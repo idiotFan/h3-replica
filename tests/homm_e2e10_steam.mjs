@@ -128,12 +128,35 @@ async function main() {
   check('铁匠铺购置战争器械成功', await evl(`__game.state.warMachines.ballista && __game.state.warMachines.ammo_cart`));
   await evl(`__game.ui.closeModal()`);
 
-  // 测试多英雄切换
+  // 测试多英雄切换 + 英雄会师交接面板
   await evl(`document.querySelectorAll('#hero-tabs .hero-tab')[1]?.click()`);
   await sleep(200);
   check('成功切换活跃英雄至副英雄', await evl(`__game.state.activeHeroIdx === 1 && __game.world.activeHeroIdx === 1`));
   await evl(`document.querySelectorAll('#hero-tabs .hero-tab')[0]?.click()`);
   await sleep(200);
+  await evl(`__game.world.events.onHeroMeet(1)`);
+  await sleep(180);
+  check('双英雄大地图会师交接面板正常打开', await evl(`document.getElementById('modal-box').textContent.includes('英雄会师')`));
+  await evl(`__game.ui.closeModal()`);
+
+  console.log('== 2.5 大地图战略冒险魔法（疾风行军/苍鹰视野/回城术/圣殿召唤） ==');
+  const mpBeforeHaste = await evl(`__game.world.hero.movePoints`);
+  await evl(`__game.castAdventureSpell('haste_march')`);
+  check('冒险法术【疾风行军】恢复 +5 移动力', await evl(`__game.world.hero.movePoints >= ${mpBeforeHaste + 4.9}`));
+  await evl(`__game.castAdventureSpell('view_air')`);
+  check('冒险法术【苍鹰视野】大范围驱散战争迷雾', await evl(`(() => {
+    let cnt = 0;
+    for (const col of __game.world.explored) for (const v of col) if (v) cnt++;
+    return cnt >= 200;
+  })()`));
+  await evl(`__game.state.hero.mp = 25; __game.world.hero.x = 20; __game.world.hero.y = 20; __game.castAdventureSpell('town_portal')`);
+  check('冒险法术【回城术】将英雄瞬间传送回城堡门前', await evl(`(() => {
+    const h = __game.world.hero, c = __game.world.castlePos;
+    return Math.max(Math.abs(h.x - c.x), Math.abs(h.y - c.y)) <= 3;
+  })()`));
+  const p2Before = await evl(`(__game.state.hero.army.find(a => a.type === 'pikeman2')?.count || 0)`);
+  await evl(`__game.state.hero.mp = 25; __game.castAdventureSpell('summon_guard')`);
+  check('冒险法术【圣殿召唤】隔空增援 8 名精锐枪兵', await evl(`(__game.state.hero.army.find(a => a.type === 'pikeman2')?.count || 0) === ${p2Before + 8}`));
 
   console.log('== 3. 三方尖碑与圣杯奇观 + 周事件 ==');
   await evl(`(() => {
@@ -162,7 +185,26 @@ async function main() {
   await waitFor(`__game.state.mode === 'battle' && __game.getBattle()?.active`, 12000);
   check('攻打敌方城堡进入专属攻城战地形', await evl(`(() => {
     const b = __game.getBattle();
-    return b && b.isSiege === true && b.obstacles.size >= 6 && !!b.siegeTowerPos && !!b.playerHeroVisual && !!b.enemyHeroVisual;
+    return b && b.isSiege === true && b.obstacles.size >= 6 && !!b.siegeTowerPos && !!b.catapultPos && b.siegeWalls.length === 6 && !!b.playerHeroVisual && !!b.enemyHeroVisual;
+  })()`));
+  // 投石车连轰 2 发，验证城墙成功轰塌破口且障碍移除！
+  const obsBeforeBreach = await evl(`__game.getBattle().obstacles.size`);
+  await evl(`__game.getBattle().speedMult = 3; __game.getBattle().fireCatapult()`);
+  await waitFor(`__game.getBattle().siegeWalls.some(w => w.hp < 2)`, 10000);
+  await evl(`__game.getBattle().fireCatapult()`);
+  await waitFor(`__game.getBattle().siegeWalls.some(w => w.breached)`, 10000);
+  check('攻城投石车 2 发轰塌城墙打开缺口', await evl(`__game.getBattle().siegeWalls.some(w => w.breached) && __game.getBattle().obstacles.size === ${obsBeforeBreach - 1}`));
+  check('经典 H3 定向近战攻击选格 API 工作正常', await evl(`(() => {
+    const b = __game.getBattle();
+    const g = b.aliveStacks(0).find(s => s.type === 'griffin');
+    const e = b.aliveStacks(1)[0];
+    if (!g || !e) return false;
+    b.active = g; b.moved = false; b.busy = false; b.activeSpell = null;
+    // 把狮鹫放到可攻击距离测试选格
+    g.col = Math.max(0, e.col - 2); g.row = e.row;
+    b.highlight();
+    const pick = b.previewMeleeAttack(e, b.hexWorld(e.col - 1, e.row));
+    return !!pick && !!pick.node && b._hoverAttackTarget === e;
   })()`));
   check('军需弹药车赋予远程部队无限弹药', await evl(`__game.getBattle().aliveStacks(0).some(s => s.t.shots && s.infiniteAmmo === true)`));
   check('狮鹫具备双倍反击次数', await evl(`(() => {

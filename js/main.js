@@ -14,7 +14,7 @@ import { UI } from './ui.js';
 import { Minimap } from './minimap.js';
 import { preloadAllAssets, preloadGroup, getBootAssets, getBackgroundAssets } from './assets/loader.js';
 import {
-  HERO_CLASSES, TOWN_BUILDINGS, ARTIFACTS_FULL, ARTIFACT_SETS,
+  HERO_CLASSES, TOWN_BUILDINGS, ADVENTURE_SPELLS, ARTIFACTS_FULL, ARTIFACT_SETS,
   LANDMARKS, SCENARIOS, WEEK_EVENTS, UNIT_TRAITS,
 } from './content.js';
 import { setAchievementListener, unlockAchievement, addCareerStat, recordVictory } from './achievements.js';
@@ -178,6 +178,7 @@ const ui = new UI({
   onSelectSpell: key => battle && battle.selectSpell(key),
   onUndo: () => undoMove(),
   onCenterHero: () => { cameraFree = false; setCameraMap(true); },
+  onAdventureSpell: () => openAdventureSpellModal(),
   onOpenCastle: () => openCastleModal(),
   onOpenHeroSheet: () => openHeroSheetModal(),
   onOpenKingdom: () => ui.openKingdom(state, world),
@@ -253,15 +254,16 @@ function applyArtifactEffect(h, worldH, art) {
 }
 
 // 回滚一件宝物的属性加成（导出给 map.js / 调试用；幂等由 takeGrant 保证）
-function revertArtifact(art) {
-  const h = state.hero;
+function revertArtifact(art, targetHero = null, targetWorldHero = null) {
+  const h = targetHero || state.hero;
+  const wh = targetWorldHero || world.hero;
   const def = ARTIFACTS_FULL[art];
   const e = def?.eff || {};
   if (e.atk) h.atk = Math.max(1, h.atk - e.atk);
   if (e.def) h.def = Math.max(1, h.def - e.def);
-  if (e.move) {
-    world.hero.moveMax = Math.max(1, world.hero.moveMax - e.move);
-    world.hero.movePoints = Math.min(world.hero.movePoints, world.hero.moveMax);
+  if (e.move && wh) {
+    wh.moveMax = Math.max(1, wh.moveMax - e.move);
+    wh.movePoints = Math.min(wh.movePoints, wh.moveMax);
   }
   if (e.mp) {
     h.mpMax = Math.max(1, h.mpMax - e.mp);
@@ -380,6 +382,63 @@ function openCastleModal() {
     },
   });
   if (guideFlag('castle')) ui.guide('城堡中可招募部队、修建经济/魔法建筑、在酒馆招募第 2 名英雄！');
+}
+
+function openAdventureSpellModal() {
+  if (state.mode !== 'map' || world.moving || world.enemyTurn || state.over) return;
+  ui.openAdventureSpells(state, key => castAdventureSpell(key));
+}
+
+function castAdventureSpell(spellKey) {
+  const sp = ADVENTURE_SPELLS[spellKey];
+  if (!sp || state.mode !== 'map' || world.moving || world.enemyTurn) return false;
+  const h = state.hero;
+  const mageTier = state.buildings?.mage_guild_3 ? 3 : (state.buildings?.mage_guild_2 ? 2 : 1);
+  const unlocked = sp.tier <= mageTier || (sp.archmageFreeTier && h.classId === 'archmage');
+  if (!unlocked) { ui.toast(`需要修建魔法塔 ${sp.tier} 级方可施放【${sp.name}】`, 'warn'); return false; }
+  if (h.mp < sp.cost) { ui.toast('英雄魔力不足', 'warn'); return false; }
+  const curWeek = Math.floor((state.day - 1) / 7) + 1;
+  if (sp.daily && h._hasteDay === state.day) { ui.toast('今日已施放过疾风行军', 'warn'); return false; }
+  if (sp.weekly && state._summonWeek === curWeek) { ui.toast('本周已施放过圣殿召唤', 'warn'); return false; }
+
+  if (spellKey === 'haste_march') {
+    h.mp -= sp.cost;
+    h._hasteDay = state.day;
+    world.hero.movePoints += 5;
+    sfx('magic');
+    worldFloater('✦ 移动力 +5', 'buff');
+    ui.toast('施放【疾风行军】：当前英雄今日移动力 +5！', 'good');
+  } else if (spellKey === 'view_air') {
+    h.mp -= sp.cost;
+    world.revealRadius(world.hero.x, world.hero.y, 12);
+    sfx('magic');
+    worldFloater('✦ 苍鹰视野', 'buff');
+    ui.toast('施放【苍鹰视野】：周围 12 格战争迷雾彻底驱散！', 'good');
+  } else if (spellKey === 'town_portal') {
+    const dest = world.teleportHeroToCastle();
+    if (!dest) { ui.toast('城堡门前已被占满，无法开启时空门', 'warn'); return false; }
+    h.mp -= sp.cost;
+    cameraFree = false;
+    setCameraMap(true);
+    playRichSfx('grail');
+    worldFloater('✦ 时空回城', 'crit');
+    ui.toast('施放【回城术】：瞬间传送回王国城堡正门！', 'good');
+    addChronicle(`${(h.name || '英雄').split(' · ')[0]} 施放【回城术】瞬返王城`);
+  } else if (spellKey === 'summon_guard') {
+    const uType = state.barracksUpgraded ? 'pikeman2' : 'pikeman';
+    const owned = h.army.find(a => a.type === uType);
+    if (!owned && h.army.length >= 7) { ui.toast('英雄部队栏位已满（上限 7 队）', 'warn'); return false; }
+    h.mp -= sp.cost;
+    state._summonWeek = curWeek;
+    if (owned) owned.count += 8; else h.army.push({ type: uType, count: 8 });
+    playRichSfx('horn');
+    worldFloater(`✦ 召唤 ${UNITS[uType].name}x8`, 'heal');
+    ui.toast(`施放【圣殿召唤】：${UNITS[uType].name} x8 跨越空间加入麾下！`, 'good');
+  }
+  addCareerStat('spellsCast', 1);
+  refreshUI();
+  saveGame();
+  return true;
 }
 
 function openHeroSheetModal() {
@@ -683,7 +742,56 @@ const world = new WorldMap(mapScene, {
   onLandmark(obj) {
     handleLandmark(obj);
   },
+  onHeroMeet(otherIdx) {
+    if (state.mode !== 'map' || state.over || otherIdx === state.activeHeroIdx) return;
+    sfx('select');
+    ui.openHeroExchange(state, otherIdx, (action, srcH, dstH, artIdx) => {
+      if (action === 'transferArtifact' && srcH && dstH && srcH.artifacts?.[artIdx]) {
+        const ak = srcH.artifacts[artIdx];
+        const srcW = world.playerHeroes[state.heroes.indexOf(srcH)];
+        const dstW = world.playerHeroes[state.heroes.indexOf(dstH)];
+        revertArtifact(ak, srcH, srcW);
+        applyArtifactEffect(dstH, dstW, ak);
+        sfx('pickup');
+      }
+      refreshUI();
+      saveGame();
+    });
+  },
   onEncounter(obj) {
+    // 经典 H3 外交机制：非 Boss 野怪在实力悬殊时有概率闻风丧胆，提议归顺或逃散（冒烟模式跳过保持测试确定性）
+    if (!SMOKE && obj.kind === 'monster' && !obj.data.boss && !obj.data.diplomacyAsked) {
+      obj.data.diplomacyAsked = true;
+      const myPow = armyPower(state.hero.army);
+      const foePow = Math.max(1, armyPower(obj.data.stacks || []));
+      const leadLv = (state.hero.skills || {}).leadership || 0;
+      const threshold = leadLv >= 2 ? 1.9 : (leadLv >= 1 ? 2.2 : 2.7);
+      const chance = leadLv >= 2 ? 0.55 : (leadLv >= 1 ? 0.42 : 0.28);
+      if (myPow >= foePow * threshold && Math.random() < chance) {
+        const lead = obj.data.stacks?.[0];
+        const canJoin = !!lead && (state.hero.army.some(a => a.type === lead.type) || state.hero.army.length < 7);
+        ui.openDiplomacyOffer(obj, canJoin, choice => {
+          if (choice === 'fight') { startBattle(obj); return; }
+          const halfGold = Math.round((obj.data.reward || 0) * 0.5);
+          state.res.gold += halfGold;
+          if (choice === 'join' && lead) {
+            const ex = state.hero.army.find(a => a.type === lead.type);
+            if (ex) ex.count += lead.count;
+            else state.hero.army.push({ type: lead.type, count: lead.count });
+            playRichSfx('horn');
+            ui.toast(`招安成功！${UNITS[lead.type].name} x${lead.count} 归顺麾下，另获金币 +${halfGold}`, 'good');
+            addChronicle(`威震敌胆：招安 ${UNITS[lead.type].name} x${lead.count}`);
+          } else {
+            playRichSfx('coin');
+            ui.toast(`弱敌望风而逃，捡取遗落金币 +${halfGold}`, 'good');
+          }
+          world.removeObject(obj);
+          refreshUI();
+          saveGame();
+        });
+        return;
+      }
+    }
     startBattle(obj);
   },
   onArrive() { refreshUI(); if (world._undoState) ui.setUndoAvailable(true); },
@@ -1589,16 +1697,22 @@ renderer.domElement.addEventListener('pointermove', e => {
     } else if (st && st.side === 0 && !battle.busy) {
       battle.clearSpellPreview();
       if (hoveredStack && hoveredStack.side === 1 && battle.attackable.has(hoveredStack.id)) {
-        battle.hideHoverPath();
-        const p = battle.previewDamage(st, hoveredStack);
+        const hitPt = uHits.length ? uHits[0].point : (hHits.length ? hHits[0].point : null);
+        const meleePick = !battle.canShoot(st) ? battle.previewMeleeAttack(hoveredStack, hitPt) : null;
+        if (!meleePick) { battle.clearAttackPreview(); battle.hideHoverPath(); }
+        const p = battle.previewDamage(st, hoveredStack, meleePick ? meleePick.steps : null);
+        const dirHtml = meleePick
+          ? `<div style="color:#6ee7b7;font-size:11px;margin-top:2px">⚔ 切入方向：${meleePick.steps > 0 ? `行军 ${meleePick.steps} 格切入` : '原地近战'}（移动鼠标可切换进攻方位）</div>`
+          : '';
         const retalHtml = p.shoot
           ? `<div class="tt-safe">✓ 远程齐射 · 无反击</div>`
           : (p.willRetaliate ? `<div class="tt-warn">⚠ 敌方将触发反击！</div>` : `<div class="tt-safe">✓ 敌方本回合已反击</div>`);
         const extraHtml = p.notes && p.notes.length ? `<div class="tt-trait">✦ ${p.notes.join(' · ')}</div>` : '';
         ui.showTooltip(e.clientX, e.clientY,
-          `<b>${p.shoot ? '射击' : '攻击'} ${hoveredStack.t.name}</b><br>预估伤害 <b>${p.min} ~ ${p.max}</b><br>预计击杀 <b>${p.killsMin} ~ ${p.killsMax}</b>${retalHtml}${extraHtml}`);
+          `<b>${p.shoot ? '射击' : '攻击'} ${hoveredStack.t.name}</b><br>预估伤害 <b>${p.min} ~ ${p.max}</b><br>预计击杀 <b>${p.killsMin} ~ ${p.killsMax}</b>${dirHtml}${retalHtml}${extraHtml}`);
         shown = true;
       } else if (hoveredStack) {
+        battle.clearAttackPreview();
         battle.hideHoverPath();
         const t = hoveredStack.t;
         const tr = (UNIT_TRAITS[hoveredStack.type] || []).map(x => x.name).join(' · ');
@@ -1609,9 +1723,11 @@ renderer.domElement.addEventListener('pointermove', e => {
           (tr ? `<div class="tt-trait">✦ ${tr}</div>` : ''));
         shown = true;
       } else if (hoverHex) {
+        battle.clearAttackPreview();
         const canStep = battle.showHoverPath(hoverHex.col, hoverHex.row);
         renderer.domElement.style.cursor = canStep ? 'pointer' : 'default';
       } else {
+        battle.clearAttackPreview();
         battle.hideHoverPath();
       }
     }
@@ -1655,6 +1771,7 @@ document.addEventListener('keydown', e => {
   if (state.mode === 'map') {
     if (e.code === 'KeyC') { openCastleModal(); return; }
     if (e.code === 'KeyH') { openHeroSheetModal(); return; }
+    if (e.code === 'KeyM') { openAdventureSpellModal(); return; }
     if (e.code === 'KeyK') { ui.openKingdom(state, world); return; }
     if (e.code === 'KeyB') { ui.openCodex(); return; }
     if (e.code === 'Tab' && state.heroes.length > 1) {
@@ -1773,6 +1890,7 @@ loop();
 
 // ---------- 调试句柄 ----------
 window.__game = { state, world, ui, getBattle: () => battle, startBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
+  castAdventureSpell,
   getCamTarget: () => controls.target, getCamPos: () => camera.position,
   // 联调/回归用
   validateSave, revertArtifact, loadRecords, bestRecord,

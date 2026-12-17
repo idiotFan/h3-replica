@@ -6,7 +6,7 @@ import { projectToScreen } from './utils.js';
 import { icon } from './icons.js';
 import { heroPortrait, unitBadge } from './portraits.js';
 import {
-  HERO_CLASSES, TAVERN_HEROES, UNIT_TRAITS, SPELL_META, TOWN_BUILDINGS,
+  HERO_CLASSES, TAVERN_HEROES, UNIT_TRAITS, SPELL_META, ADVENTURE_SPELLS, TOWN_BUILDINGS,
   WAR_MACHINES, ARTIFACTS_FULL, ARTIFACT_SETS, LANDMARKS, SCENARIOS, ACHIEVEMENTS,
 } from './content.js';
 import { getProfile, isUnlocked, achievementProgress } from './achievements.js';
@@ -55,6 +55,8 @@ export class UI {
     if (this.els.btnSpeed) this.els.btnSpeed.onclick = () => handlers.onCycleSpeed?.();
     const btnUndo = $('btn-undo');
     if (btnUndo) btnUndo.onclick = () => handlers.onUndo?.();
+    const btnAdv = $('btn-adv-spell');
+    if (btnAdv) btnAdv.onclick = () => handlers.onAdventureSpell?.();
     const btnCenter = $('btn-hero-center');
     if (btnCenter) btnCenter.onclick = () => handlers.onCenterHero?.();
 
@@ -1174,7 +1176,7 @@ export class UI {
            <h3>战术六角棋与快捷键</h3>
            <div class="card-stats" style="font-size:12.5px;line-height:1.8">
              • 大地图：<b>WASD/方向键</b>平移 · <b>右键拖拽</b>平移 · <b>滚轮</b>缩放 · <b>长按地块</b>打书签<br>
-             • 快捷面板：<b>C</b> 城堡 · <b>H</b> 英雄 · <b>K</b> 王国 · <b>B</b> 图鉴 · <b>Tab</b> 切英雄 · <b>空格</b>结束回合<br>
+             • 快捷面板：<b>C</b> 城堡 · <b>H</b> 英雄 · <b>M</b> 冒险法术 · <b>K</b> 王国 · <b>B</b> 图鉴 · <b>Tab</b> 切英雄 · <b>空格</b>结束回合<br>
              • 战场：<b>W</b> 等待 · <b>D</b> 防御 · <b>S</b> 魔法书 · <b>A</b> 自动战斗 · <b>Q</b> 即时速战 · <b>F</b> 变速(1x/2x/3x) · <b>R</b> 撤退<br>
              • 兵种特技：神射手连射、皇家狮鹫无限反击、十字军连斩、骑士冲锋、黑龙魔免+龙息穿透！
            </div>
@@ -1286,6 +1288,143 @@ export class UI {
     this.els.modalBox.querySelectorAll('.skill-card').forEach(el => {
       el.onclick = () => { this.closeModal(); onPick(el.dataset.skill); };
     });
+  }
+
+  // ---------- 大地图战略冒险魔法面板 ----------
+  openAdventureSpells(state, onCast) {
+    const h = state.hero;
+    const mageTier = state.buildings?.mage_guild_3 ? 3 : (state.buildings?.mage_guild_2 ? 2 : 1);
+    const curWeek = Math.floor((state.day - 1) / 7) + 1;
+    const cards = Object.values(ADVENTURE_SPELLS).map(sp => {
+      const unlocked = sp.tier <= mageTier || (sp.archmageFreeTier && h.classId === 'archmage');
+      const usedDaily = sp.daily && h._hasteDay === state.day;
+      const usedWeekly = sp.weekly && state._summonWeek === curWeek;
+      const noMp = h.mp < sp.cost;
+      const dis = !unlocked || usedDaily || usedWeekly || noMp;
+      const status = !unlocked ? `需魔法塔 ${sp.tier} 级`
+        : usedDaily ? '今日已施放'
+        : usedWeekly ? '本周已施放'
+        : noMp ? `魔力不足 (${h.mp}/${sp.cost})`
+        : '立即施放';
+      return `<div class="card ${!unlocked ? 'card-built' : ''}">
+        <div>
+          <div class="card-title">${icon(sp.school, 15)} ${sp.name} <small>${sp.cost} MP</small></div>
+          <div class="card-stats">${sp.desc}</div>
+        </div>
+        <div class="card-btns" style="margin-top:8px">
+          <button data-adv="${sp.id}" ${dis ? 'disabled' : ''}>${status}</button>
+        </div>
+      </div>`;
+    }).join('');
+    this.openModal(
+      `<div class="modal-title">${icon('book', 20)} 战略冒险法术 · ${h.name?.split(' · ')[0] || '英雄'}</div>
+       <div class="modal-res">当前魔力 <b>${h.mp}/${h.mpMax}</b> · 魔法塔等级 <b>Lv.${mageTier}</b></div>
+       <div class="cards-wide">${cards}</div>
+       <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭</button></div>`
+    );
+    $('btn-close-modal').onclick = () => this.closeModal();
+    this.els.modalBox.querySelectorAll('[data-adv]').forEach(btn => {
+      btn.onclick = () => {
+        if (onCast?.(btn.dataset.adv)) this.closeModal();
+      };
+    });
+  }
+
+  // ---------- 经典 H3 弱怪外交招安 / 逃散交涉 ----------
+  openDiplomacyOffer(obj, canJoin, onChoice) {
+    const lead = obj.data.stacks?.[0];
+    const u = lead ? UNITS[lead.type] : null;
+    const total = (obj.data.stacks || []).reduce((s, x) => s + x.count, 0);
+    const halfGold = Math.round((obj.data.reward || 0) * 0.5);
+    this.openModal(
+      `<div class="modal-title">${icon('crown', 20)} 敌军闻风丧胆！</div>
+       <div class="modal-res" style="display:flex;align-items:center;justify-content:center;gap:8px">
+         ${lead ? unitBadge(lead.type, 20) : ''}
+         <span>这支 <b>${u?.name || '野怪'} x${total}</b> 见你军容鼎盛，愿${canJoin ? '放下武器归顺麾下' : '丢弃部分财宝望风而逃'}！</span>
+       </div>
+       <div class="skill-cards">
+         ${canJoin ? `
+           <div class="skill-card" id="dip-join">
+             <div class="skill-name">${icon('hero', 18)} 招安归顺</div>
+             <div class="skill-desc">不费一兵一卒收编 <b>${u?.name} x${lead.count}</b> 加入军团，并获得 ${halfGold} 金币！</div>
+           </div>` : `
+           <div class="skill-card" id="dip-flee">
+             <div class="skill-name">${icon('move', 18)} 放任逃散</div>
+             <div class="skill-desc">免战清空该地敌军，捡取其遗落的 <b>+${halfGold} 金币</b></div>
+           </div>`}
+         <div class="skill-card" id="dip-fight">
+           <div class="skill-name">${icon('sword', 18)} 决不姑息·开战</div>
+           <div class="skill-desc">立即展开战斗，赢取全部经验值与 <b>${obj.data.reward || 0} 金币</b> 战利品</div>
+         </div>
+       </div>`
+    );
+    const bj = $('dip-join');
+    if (bj) bj.onclick = () => { this.closeModal(); onChoice('join'); };
+    const bf = $('dip-flee');
+    if (bf) bf.onclick = () => { this.closeModal(); onChoice('flee'); };
+    $('dip-fight').onclick = () => { this.closeModal(); onChoice('fight'); };
+  }
+
+  // ---------- 双英雄大地图近距会师：部队与宝物交接面板 ----------
+  openHeroExchange(state, otherIdx, onChange) {
+    const render = () => {
+      const hA = state.hero;
+      const hB = state.heroes[otherIdx];
+      if (!hA || !hB || hA === hB) { this.closeModal(); return; }
+      const renderCol = (h, target, sideTag) => {
+        const armyRows = h.army.map((a, idx) => {
+          const t = UNITS[a.type];
+          const canSend = h.army.length > 1 && (target.army.some(x => x.type === a.type) || target.army.length < 7);
+          return `<div class="army-manage-row">
+            <div style="display:flex;align-items:center;gap:6px">${unitBadge(a.type, 16)}<b>${t.name}</b> x${a.count}</div>
+            <button class="btn-gold btn-sm" data-ex-army="${sideTag}:${idx}" ${canSend ? '' : 'disabled'}>${sideTag === 'a' ? '调往右侧 →' : '← 调往左侧'}</button>
+          </div>`;
+        }).join('');
+        const artRows = (h.artifacts || []).map((ak, idx) => {
+          const def = ARTIFACTS_FULL[ak] || { name: ak };
+          return `<div class="army-manage-row">
+            <span style="font-size:12px;color:var(--gold)">★ ${def.name}</span>
+            <button class="btn-gold btn-sm" data-ex-art="${sideTag}:${idx}">${sideTag === 'a' ? '移交 →' : '← 移交'}</button>
+          </div>`;
+        }).join('') || '<div style="font-size:11.5px;color:var(--text-dim)">无携带宝物</div>';
+        return `<div class="panel-box">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+            ${heroPortrait(h.classId, 34)}
+            <div><b style="color:var(--gold)">${(h.name || '英雄').split(' · ')[0]} Lv.${h.level}</b><div style="font-size:11px;color:var(--text-dim)">攻${h.atk} 防${h.def} 魔${h.mp}/${h.mpMax}</div></div>
+          </div>
+          <h3>部队编组</h3>${armyRows}
+          <h3 style="margin-top:10px">随身宝物</h3>${artRows}
+        </div>`;
+      };
+      this.openModal(
+        `<div class="modal-title">${icon('hero', 20)} 英雄会师 · 部队与宝物交接</div>
+         <div class="hero-sheet-grid">${renderCol(hA, hB, 'a')}${renderCol(hB, hA, 'b')}</div>
+         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">完成交接</button></div>`
+      );
+      $('btn-close-modal').onclick = () => { this.closeModal(); onChange(); };
+      this.els.modalBox.querySelectorAll('[data-ex-army]').forEach(btn => {
+        btn.onclick = () => {
+          const [side, idxStr] = btn.dataset.exArmy.split(':');
+          const src = side === 'a' ? hA : hB, dst = side === 'a' ? hB : hA;
+          const idx = Number(idxStr);
+          if (src.army.length <= 1 || !src.army[idx]) return;
+          const st = src.army[idx];
+          const ex = dst.army.find(x => x.type === st.type);
+          if (!ex && dst.army.length >= 7) return;
+          src.army.splice(idx, 1);
+          if (ex) ex.count += st.count; else dst.army.push(st);
+          onChange(); render();
+        };
+      });
+      this.els.modalBox.querySelectorAll('[data-ex-art]').forEach(btn => {
+        btn.onclick = () => {
+          const [side, idxStr] = btn.dataset.exArt.split(':');
+          onChange('transferArtifact', side === 'a' ? hA : hB, side === 'a' ? hB : hA, Number(idxStr));
+          render();
+        };
+      });
+    };
+    render();
   }
 
   // ---------- 设置与多槽位存档 ----------

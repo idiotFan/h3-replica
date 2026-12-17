@@ -1345,6 +1345,35 @@ export class WorldMap {
     return entry;
   }
 
+  /** 回城术：瞬间将当前活跃英雄传送至王国城堡门前空地并刷新视野 */
+  teleportHeroToCastle() {
+    if (!this.castlePos) return null;
+    const cx = this.castlePos.x, cy = this.castlePos.y;
+    let dest = null;
+    for (let rad = 1; rad <= 3 && !dest; rad++) {
+      for (let dx = -rad; dx <= rad && !dest; dx++) {
+        for (let dy = -rad; dy <= rad && !dest; dy++) {
+          const x = cx + dx, y = cy + dy;
+          if (!this.inBounds(x, y) || !this.passable(x, y)) continue;
+          if (this.objects.has(key(x, y))) continue;
+          if (this.playerHeroes.some(ph => ph !== this.hero && ph.x === x && ph.y === y)) continue;
+          dest = { x, y };
+        }
+      }
+    }
+    if (!dest) return null;
+    this.clearUndo();
+    this.hero.x = dest.x;
+    this.hero.y = dest.y;
+    const w = this.tileWorld(dest.x, dest.y);
+    this.heroMesh.position.set(w.x, w.y, w.z);
+    if (this.dustPool) {
+      for (let i = 0; i < 6; i++) this.spawnDust(this.heroMesh.position);
+    }
+    this.updateFog();
+    return dest;
+  }
+
   /** 切换当前操控的活跃玩家英雄 */
   switchActiveHero(idx) {
     if (idx < 0 || idx >= this.playerHeroes.length || this.moving) return false;
@@ -1788,6 +1817,21 @@ export class WorldMap {
       this.events.onLandmark?.(obj);
       return;
     }
+    // 点击另一位我方英雄：若相邻立即打开双英雄交接面板，否则先靠近
+    const otherHeroIdx = this.playerHeroes.findIndex((ph, idx) => idx !== this.activeHeroIdx && ph.x === x && ph.y === y);
+    if (otherHeroIdx >= 0) {
+      const other = this.playerHeroes[otherHeroIdx];
+      if (Math.max(Math.abs(this.hero.x - other.x), Math.abs(this.hero.y - other.y)) <= 1) {
+        this.events.onHeroMeet?.(otherHeroIdx);
+        return;
+      }
+      const t = this.bestAdjacentTile(other);
+      if (t) {
+        this.pending = { kind: 'friendlyHero', heroIdx: otherHeroIdx };
+        this.walk(t.path);
+        return;
+      }
+    }
     if (!this.passable(x, y)) { this.events.toast('此处无法通行', 'warn'); return; }
     const p = this.findPath(this.hero.x, this.hero.y, x, y);
     if (p) this.walk(p);
@@ -1909,6 +1953,13 @@ export class WorldMap {
     if (p && p.kind === 'castle' && this.adjacentTo(p)) {
       this.events.onCastle();
       return;
+    }
+    if (p && p.kind === 'friendlyHero') {
+      const other = this.playerHeroes[p.heroIdx];
+      if (other && Math.max(Math.abs(this.hero.x - other.x), Math.abs(this.hero.y - other.y)) <= 1) {
+        this.events.onHeroMeet?.(p.heroIdx);
+        return;
+      }
     }
     this.events.onArrive();
   }

@@ -104,6 +104,26 @@ export const SPELL_META = {
   meteor:   { tier: 3, school: 'earth' },
 };
 
+// ---------- 4 大经典 H3 大地图战略冒险魔法 ----------
+export const ADVENTURE_SPELLS = {
+  haste_march: {
+    id: 'haste_march', name: '疾风行军', cost: 4, tier: 1, school: 'air', daily: true,
+    desc: '召唤顺风护行，当前英雄今日立即恢复 +5 移动力（每英雄每日一次）',
+  },
+  view_air: {
+    id: 'view_air', name: '苍鹰视野', cost: 5, tier: 1, school: 'air',
+    desc: '派遣奥术苍鹰侦察四方，永久驱散当前英雄周围 12 格战争迷雾！',
+  },
+  town_portal: {
+    id: 'town_portal', name: '回城术', cost: 8, tier: 2, school: 'earth', archmageFreeTier: true,
+    desc: '开启时空门，瞬间将当前英雄传送回王国城堡正门（需魔法塔 II 级，奥术大法师天生精通）',
+  },
+  summon_guard: {
+    id: 'summon_guard', name: '圣殿召唤', cost: 9, tier: 2, school: 'water', weekly: true,
+    desc: '从王国兵营隔空召唤 8 名枪兵（若已升兵营则为精锐枪兵）增援当前英雄（每周一次，需魔法塔 II 级）',
+  },
+};
+
 // ---------- 城堡完整建筑树 ----------
 export const TOWN_BUILDINGS = {
   city_hall: {

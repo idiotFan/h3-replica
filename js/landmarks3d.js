@@ -4,7 +4,7 @@ import * as THREE from 'three';
 // ---------- 程序化纹理缓存（石砖 / 屋瓦 / 木纹，零外部加载，永不发黑） ----------
 const TEX_CACHE = new Map();
 
-function getStoneTexture(baseHex = '#cfc7b8', mortarHex = '#8d8576') {
+export function getStoneTexture(baseHex = '#cfc7b8', mortarHex = '#8d8576') {
   const k = `stone_${baseHex}_${mortarHex}`;
   if (TEX_CACHE.has(k)) return TEX_CACHE.get(k);
   const cv = document.createElement('canvas');
@@ -32,7 +32,7 @@ function getStoneTexture(baseHex = '#cfc7b8', mortarHex = '#8d8576') {
   return tex;
 }
 
-function getRoofTexture(baseHex = '#2e62b5') {
+export function getRoofTexture(baseHex = '#2e62b5') {
   const k = `roof_${baseHex}`;
   if (TEX_CACHE.has(k)) return TEX_CACHE.get(k);
   const cv = document.createElement('canvas');
@@ -60,7 +60,7 @@ function getRoofTexture(baseHex = '#2e62b5') {
   return tex;
 }
 
-function getWoodTexture() {
+export function getWoodTexture() {
   const k = 'wood_plank';
   if (TEX_CACHE.has(k)) return TEX_CACHE.get(k);
   const cv = document.createElement('canvas');

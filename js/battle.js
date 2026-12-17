@@ -6,6 +6,7 @@ import { hexToWorld, hexNeighbors, hexDistance, Tweens, easeLinear, easeOut, ran
 import { createUnit, createHero, makeObstacle, makeTree } from './assets/factory.js';
 import { makeDetailTexture, makeCloudSprite } from './textures.js';
 import { makeAtmosphereSkyMaterial, makeLavaMaterial } from './shaders.js';
+import { getStoneTexture, getRoofTexture, getWoodTexture } from './landmarks3d.js';
 import { HERO_CLASSES, ARTIFACTS_FULL, ARTIFACT_SETS } from './content.js';
 import { playRichSfx } from './audio_ex.js';
 
@@ -384,48 +385,152 @@ export class Battle {
     return g;
   }
 
-  /** 攻城战专属：石砌城墙防线（第 9 列，中央大门与两翼留通路防卡死，飞行单位直接飞越！）+ 守城箭塔 */
+  /** 攻城战专属：石砖纹理可摧毁城墙（第 9 列）+ 守城箭塔 + 攻方 3D 投石车 */
   buildSiegeFortifications(s) {
-    const wallMat = new THREE.MeshLambertMaterial({ color: 0x9b9286 });
-    const trimMat = new THREE.MeshLambertMaterial({ color: 0xbcb3a4 });
-    const roofMat = new THREE.MeshLambertMaterial({ color: 0x9c2d2d });
-    // 第 9 列 rows 1,2,3,5,6,7 为坚固城墙，row 4 为城门缺口（可攻入），row 0 / 8 为外侧绕行缺口
+    const stoneTex = getStoneTexture('#b5aa9a', '#6d6558');
+    const trimTex = getStoneTexture('#cfc6b8', '#8c8376');
+    const roofTex = getRoofTexture('#9c2d2d');
+    const woodTex = getWoodTexture();
+    const wallMat = new THREE.MeshLambertMaterial({ map: stoneTex, color: 0xffffff });
+    const trimMat = new THREE.MeshLambertMaterial({ map: trimTex, color: 0xffffff });
+    const roofMat = new THREE.MeshLambertMaterial({ map: roofTex, color: 0xffffff });
+    const woodMat = new THREE.MeshLambertMaterial({ map: woodTex, color: 0xffffff });
+
+    this.siegeWalls = [];
+    // 第 9 列 rows 1,2,3,5,6,7 为坚固可破城墙，row 4 为城门缺口，row 0 / 8 为外侧绕行通路
     const wallRows = [1, 2, 3, 5, 6, 7];
     for (const r of wallRows) {
       this.obstacles.add(key(9, r));
       const w = this.hexWorld(9, r);
       const seg = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.45, 1.68), wallMat);
-      body.position.y = 0.72; body.castShadow = true; seg.add(body);
+      const segMat = wallMat.clone();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.96, 1.52, 1.68), segMat);
+      body.position.y = 0.76; body.castShadow = true; seg.add(body);
+      const crens = [];
       for (const dz of [-0.52, 0, 0.52]) {
-        const cren = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.34, 0.34), trimMat);
-        cren.position.set(-0.3, 1.62, dz); seg.add(cren);
+        const cren = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.34), trimMat);
+        cren.position.set(-0.3, 1.68, dz); seg.add(cren);
+        crens.push(cren);
       }
       seg.position.set(w.x, UNIT_Y, w.z);
       s.add(seg);
+      this.siegeWalls.push({ col: 9, row: r, mesh: seg, body, mat: segMat, crens, hp: 2, breached: false, pos: new THREE.Vector3(w.x, UNIT_Y + 0.9, w.z) });
     }
-    // 城门拱柱（row 4 两侧立柱，视觉壮观且允许部队杀入城内！）
+    // 城门拱柱（row 4 两侧立柱，视觉壮观且允许部队杀入城内）
     const gw = this.hexWorld(9, 4);
     for (const dz of [-0.78, 0.78]) {
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 2.3, 8), trimMat);
-      pillar.position.set(gw.x, UNIT_Y + 1.15, gw.z + dz);
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.34, 2.38, 8), trimMat);
+      pillar.position.set(gw.x, UNIT_Y + 1.19, gw.z + dz);
       pillar.castShadow = true;
       s.add(pillar);
     }
-    const arch = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.42, 1.85), trimMat);
-    arch.position.set(gw.x, UNIT_Y + 2.35, gw.z);
+    const arch = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.44, 1.90), trimMat);
+    arch.position.set(gw.x, UNIT_Y + 2.40, gw.z);
     s.add(arch);
 
     // 守城箭塔（北侧城墙顶端，每回合自动射箭支援守军）
     const tw = this.hexWorld(9, 1);
     const tower = new THREE.Group();
-    const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 2.9, 8), wallMat);
-    tb.position.y = 1.45; tower.add(tb);
-    const tr = new THREE.Mesh(new THREE.ConeGeometry(0.8, 1.1, 8), roofMat);
-    tr.position.y = 3.45; tower.add(tr);
+    const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.68, 3.0, 8), wallMat);
+    tb.position.y = 1.5; tower.add(tb);
+    const tr = new THREE.Mesh(new THREE.ConeGeometry(0.84, 1.18, 8), roofMat);
+    tr.position.y = 3.55; tower.add(tr);
     tower.position.set(tw.x + 0.35, UNIT_Y, tw.z - 0.4);
     s.add(tower);
     this.siegeTowerPos = new THREE.Vector3(tw.x + 0.35, 3.0, tw.z - 0.4);
+
+    // 攻方 3D 重型投石车（左下高地，每回合自动向城墙抛射火焰巨石轰开缺口！）
+    const cat = new THREE.Group();
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.24, 1.05), woodMat);
+    frame.position.y = 0.28; frame.castShadow = true; cat.add(frame);
+    const wheelMat = new THREE.MeshLambertMaterial({ color: 0x4b3621 });
+    for (const [wx, wz] of [[-0.5, -0.56], [0.5, -0.56], [-0.5, 0.56], [0.5, 0.56]]) {
+      const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.12, 10), wheelMat);
+      wh.rotation.x = Math.PI / 2; wh.position.set(wx, 0.24, wz); cat.add(wh);
+    }
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.95, 0.95), woodMat);
+    post.position.set(0.28, 0.76, 0); cat.add(post);
+    const armPivot = new THREE.Group();
+    armPivot.position.set(0.18, 0.72, 0);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.14, 0.16), woodMat);
+    arm.position.set(-0.45, 0.12, 0);
+    armPivot.add(arm);
+    const cup = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshLambertMaterial({ color: 0x7c7468 }));
+    cup.position.set(-1.05, 0.22, 0);
+    armPivot.add(cup);
+    armPivot.rotation.z = -0.35;
+    cat.add(armPivot);
+    cat.position.set(-OX - 2.15, 0, OZ - 1.85);
+    s.add(cat);
+    this.catapultArm = armPivot;
+    this.catapultPos = new THREE.Vector3(-OX - 2.0, 1.35, OZ - 1.85);
+  }
+
+  /** 攻城投石车抛射燃烧巨石，2 发即可彻底轰塌一段城墙打开突袭缺口 */
+  fireCatapult() {
+    if (!this.isSiege || !this.siegeWalls || !this.catapultPos) return false;
+    const intact = this.siegeWalls.filter(w => !w.breached);
+    if (!intact.length) return false;
+    intact.sort((a, b) => a.hp - b.hp || Math.abs(a.row - 4) - Math.abs(b.row - 4));
+    const targetWall = intact[0];
+
+    if (this.catapultArm) {
+      const arm = this.catapultArm;
+      Tweens.add({
+        dur: this.dur(0.24), ease: easeOut,
+        onUpdate: k => { arm.rotation.z = -0.35 - Math.sin(k * Math.PI) * 1.15; },
+        onDone: () => { arm.rotation.z = -0.35; },
+      });
+    }
+
+    const g = new THREE.Group();
+    const rock = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.28, 0),
+      new THREE.MeshLambertMaterial({ color: 0x5c534a, emissive: 0xff5a1f, emissiveIntensity: 0.7 })
+    );
+    g.add(rock);
+    const from = this.catapultPos.clone();
+    const to = targetWall.pos.clone();
+    g.position.copy(from);
+    this.root.add(g);
+
+    Tweens.add({
+      dur: this.dur(0.46), ease: easeLinear,
+      onUpdate: k => {
+        g.position.lerpVectors(from, to, k);
+        g.position.y += Math.sin(k * Math.PI) * 4.2;
+        rock.rotation.x += 0.24;
+        rock.rotation.z += 0.18;
+      },
+      onDone: () => {
+        this.root.remove(g);
+        disposeObject3D(g);
+        if (this.over) return;
+        sfx('hit');
+        this.shake(0.28);
+        this.particles.burst(to.x, to.y, to.z, { color: 0xb8aa98, n: 18, speed: 3.2, up: 3.0, life: 0.65 });
+        this.particles.burst(to.x, to.y, to.z, { color: 0xff6b2b, n: 12, speed: 2.4, up: 2.2, life: 0.45 });
+        targetWall.hp--;
+        if (targetWall.hp <= 0) {
+          targetWall.breached = true;
+          this.obstacles.delete(key(targetWall.col, targetWall.row));
+          targetWall.body.scale.set(1.15, 0.16, 1.05);
+          targetWall.body.position.y = 0.12;
+          targetWall.mat.color.setHex(0x6e655c);
+          for (const c of targetWall.crens) c.visible = false;
+          this.ui.battleLog('【攻城投石车】巨石轰塌城墙缺口！步兵可直接突入城内！', 'ally');
+          this.ui.toast('💥 城墙被投石车轰开缺口！', 'good');
+          if (this.active && this.active.side === 0 && !this.busy) this.highlight();
+        } else {
+          targetWall.body.scale.set(1, 0.72, 1);
+          targetWall.body.position.y = 0.55;
+          targetWall.body.rotation.z = 0.08;
+          targetWall.mat.color.setHex(0x9a8f82);
+          this.ui.battleLog('【攻城投石车】巨石重创城墙，城壁出现裂痕！', 'ally');
+        }
+      },
+    });
+    return true;
   }
 
   /** 左右两侧英雄指挥高台（展现双方主帅临阵施法气势！） */
@@ -590,6 +695,8 @@ export class Battle {
         this.checkEnd();
       });
     }
+    // 4) 攻城投石车：每回合自动抛射燃烧巨石轰击城墙
+    if (this.isSiege) this.fireCatapult();
   }
 
   nextTurn() {
@@ -766,11 +873,86 @@ export class Battle {
     this.attackable.clear();
     this.hideHoverPath();
     this._aoePreviewHexes = [];
+    this._hoverAttackTarget = null;
+    this._hoverAttackNode = null;
   }
 
   hideHoverPath() {
     if (!this.hoverPathDots) return;
     for (const d of this.hoverPathDots) d.visible = false;
+  }
+
+  _drawPathNodes(node) {
+    this.hideHoverPath();
+    if (!node || node.isCurrent) return;
+    const wps = [];
+    let n = node;
+    while (n && n.prev) { wps.unshift(n); n = n.prev; }
+    wps.slice(0, this.hoverPathDots.length).forEach((wp, i) => {
+      const w = this.hexWorld(wp.c, wp.r);
+      const dot = this.hoverPathDots[i];
+      dot.position.set(w.x, UNIT_Y + 0.16, w.z);
+      dot.scale.setScalar(i === wps.length - 1 ? 1.35 : 0.9);
+      dot.visible = true;
+    });
+  }
+
+  /** 经典 H3 定向近战攻击选格：根据指针落在目标敌人的方位选择精确切入格并实时预览行军线 */
+  previewMeleeAttack(target, worldPt = null) {
+    const st = this.active;
+    if (!st || st.side !== 0 || this.busy || this.over || this.activeSpell || this.canShoot(st)) return null;
+    if (!target || target.side !== 1 || !this.attackable.has(target.id)) return null;
+
+    const cands = [];
+    if (hexDistance(st.col, st.row, target.col, target.row) === 1) {
+      cands.push({ c: st.col, r: st.row, d: 0, isCurrent: true });
+    }
+    if (!this.moved) {
+      for (const [c, r] of hexNeighbors(target.col, target.row)) {
+        const node = this.reach.get(key(c, r));
+        if (node && !node.noLand) cands.push(node);
+      }
+    }
+    if (!cands.length) return null;
+
+    let chosen = cands[0];
+    if (worldPt) {
+      let bestDist = Infinity;
+      for (const cand of cands) {
+        const w = this.hexWorld(cand.c, cand.r);
+        const d2 = (w.x - worldPt.x) ** 2 + (w.z - worldPt.z) ** 2;
+        if (d2 < bestDist) { bestDist = d2; chosen = cand; }
+      }
+    } else {
+      cands.sort((a, b) => a.d - b.d);
+      chosen = cands[0];
+    }
+
+    const changed = this._hoverAttackTarget !== target ||
+      !this._hoverAttackNode ||
+      this._hoverAttackNode.c !== chosen.c ||
+      this._hoverAttackNode.r !== chosen.r;
+    this._hoverAttackTarget = target;
+    this._hoverAttackNode = chosen;
+
+    if (changed) {
+      this.highlight();
+      this._hoverAttackTarget = target;
+      this._hoverAttackNode = chosen;
+      const base = this.hexBaseColor[this.hexId(chosen.c, chosen.r)];
+      this.setHex(chosen.c, chosen.r, base.clone().lerp(new THREE.Color(0x52eb88), 0.78));
+      this.hexInst.instanceColor.needsUpdate = true;
+      this._drawPathNodes(chosen);
+    }
+    return { node: chosen, steps: chosen.isCurrent ? 0 : chosen.d };
+  }
+
+  clearAttackPreview() {
+    if (this._hoverAttackTarget || this._hoverAttackNode) {
+      this._hoverAttackTarget = null;
+      this._hoverAttackNode = null;
+      this.highlight();
+    }
   }
 
   /** 战场悬停空地时，在六角棋盘上实时绘制 3D 行军轨迹点 */
@@ -913,6 +1095,20 @@ export class Battle {
     if (target.side !== 1 || !this.attackable.has(target.id)) return;
     const st = this.active;
     if (this.canShoot(st)) { this.attack(st, target, { shoot: true }); return; }
+    // 优先使用玩家悬停选定的经典 H3 切入格（可绕后躲黑龙吐息或触发骑士冲锋最大加成）
+    if (this._hoverAttackTarget === target && this._hoverAttackNode) {
+      const chosen = this._hoverAttackNode;
+      this._hoverAttackTarget = null;
+      this._hoverAttackNode = null;
+      if (chosen.isCurrent) {
+        this.attack(st, target, {});
+        return;
+      }
+      if (!this.moved) {
+        this.moveActive(chosen, () => this.attack(st, target, {}));
+        return;
+      }
+    }
     if (hexDistance(st.col, st.row, target.col, target.row) === 1) {
       this.attack(st, target, {});
       return;
@@ -1745,9 +1941,12 @@ export class Battle {
   }
 
   // ---------- 战术伤害预估 ----------
-  previewDamage(att, def) {
+  previewDamage(att, def, overrideSteps = null) {
     const shoot = this.canShoot(att);
+    const savedMoved = att.hexesMoved;
+    if (overrideSteps !== null && !shoot) att.hexesMoved = overrideSteps;
     const { mult, notes } = this._combatModifiers(att, def, shoot);
+    att.hexesMoved = savedMoved;
     const strikes = (shoot && att.type === 'archer2') ? 2 : (!shoot && att.type === 'swordsman2' ? 2 : 1);
     if (strikes === 2) notes.push(shoot ? '双重连射x2' : '十字连斩x2');
     const baseMax = att.blessRounds > 0 ? Math.round(att.t.dmg[1] * DIFF.blessBonus) : att.t.dmg[1];
