@@ -3808,7 +3808,7 @@ export class UI {
 
       this.openModal(
         `<div class="modal-title">${icon('sword', 20)} ${i18nT('skirmish.title', '自定义战术演武场 · 自由沙盘对决')}</div>
-         <div class="cards-wide" style="grid-template-columns:repeat(2,1fr);margin-bottom:10px">${presetCards}</div>
+         <div class="cards-wide" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr));margin-bottom:10px">${presetCards}</div>
          <div class="panel-box" style="margin-bottom:10px">
            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:6px">
              <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">战场地形：</span>${themePills}</div>

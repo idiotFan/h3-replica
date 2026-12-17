@@ -132,7 +132,7 @@ async function main() {
   await evl(`document.getElementById('btn-open-skirmish')?.click()`);
   await sleep(140);
   const skModalOk = await evl(`(() => {
-    const presets = document.querySelectorAll('[data-sk-preset]').length === 4;
+    const presets = document.querySelectorAll('[data-sk-preset]').length === 6;
     const themes = document.querySelectorAll('[data-sk-theme]').length === 5;
     const hasRand = !!document.getElementById('btn-sk-rand');
     document.querySelector('[data-sk-adj="p:0:1"]')?.click();
@@ -151,7 +151,7 @@ async function main() {
   const skResOk = await evl(`!!document.getElementById('btn-skirmish-replay') && !!document.getElementById('btn-skirmish-cfg')`);
   await evl(`document.getElementById('btn-skirmish-exit')?.click()`);
   await waitFor(`__game.state.mode === 'start'`, 6000);
-  check('自定义战术演武场支持 4 大史诗预设直入 3D 决战与战后重开/回主页', skModalOk && skBattleOk && skResOk);
+  check('自定义战术演武场支持 6 大史诗预设（含铁骑闪电/双龙围城）直入 3D 决战与战后重开/回主页', skModalOk && skBattleOk && skResOk);
 
   // 测试 Steam 30 项生涯成就陈列馆 + 分类筛选页签 + 跨模式战绩总览
   await evl(`document.getElementById('btn-start-ach').click()`);

@@ -1970,6 +1970,18 @@ function endTurn() {
         ui.toast(`${eh.data.name} 向你发起了进攻！`, 'warn');
         startBattle(eh);
       } else {
+        // 敌方领主逼近警报：若有可见敌将闯入主城或英雄 7 格警戒范围内，闪烁赤红定位环提醒防备！
+        const nearFoe = (world.enemyHeroes || []).find(eh => {
+          if (!world.visible?.[eh.x]?.[eh.y]) return false;
+          const dHero = Math.hypot(eh.x - world.hero.x, eh.y - world.hero.y);
+          const dCast = world.castlePos ? Math.hypot(eh.x - world.castlePos.x, eh.y - world.castlePos.y) : 99;
+          return dHero <= 7 || dCast <= 7;
+        });
+        if (nearFoe) {
+          world.pingTile?.(nearFoe.x, nearFoe.y, 0xef4444);
+          playRichSfx('horn');
+          ui.toast(`⚠ 边防警报：敌将【${nearFoe.data?.name || '暗影领主'}】已逼近我方防线！`, 'warn');
+        }
         saveGame();
         if (!SMOKE && state.day >= 4 && (state.day - 4) % 5 === 0) triggerRandomEvent();
       }
