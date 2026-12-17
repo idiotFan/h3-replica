@@ -151,6 +151,20 @@ export class WorldMap {
       this.hero.moveMax = DIFF.moveMax;
       this.placeObjects();
     }
+    // 夜间城堡暖金灯火点光源（新局与读档均生效，日间强度为 0 零消耗，入夜点亮城门与庭院）
+    if (this.castlePos) {
+      const cwL = this.tileWorld(this.castlePos.x, this.castlePos.y);
+      this.castleNightLight = new THREE.PointLight(0xffb454, 0, 15, 1.5);
+      this.castleNightLight.position.set(cwL.x, cwL.y + 3.2, cwL.z + 1.0);
+      this.scene.add(this.castleNightLight);
+    }
+    // 东北黑龙巢穴赤红熔岩余烬光源（新局与读档均生效；未探索或屠龙后强度归零，不透穿迷雾）
+    if (this.bossPos) {
+      const bwL = this.tileWorld(this.bossPos.x, this.bossPos.y);
+      this.bossLairLight = new THREE.PointLight(0xff4210, 0, 14, 1.5);
+      this.bossLairLight.position.set(bwL.x, bwL.y + 3.0, bwL.z);
+      this.scene.add(this.bossLairLight);
+    }
     this.buildHero();
     // 恢复副英雄实体（多英雄存档）
     if (saved && Array.isArray(saved.extraHeroes)) {
@@ -261,6 +275,14 @@ export class WorldMap {
     if (this.castleNightLight) {
       this.castleNightLight.intensity = starK > 0.08
         ? starK * (2.25 + Math.sin(this.time * 3.8) * 0.25)
+        : 0;
+    }
+    if (this.bossLairLight && this.bossPos) {
+      const bossKey = `${this.bossPos.x},${this.bossPos.y}`;
+      const bossAlive = !!this.objects.get(bossKey)?.data?.boss;
+      const bossSeen = this.fogFree || !!(this.explored && this.explored[this.bossPos.x]?.[this.bossPos.y]);
+      this.bossLairLight.intensity = (bossAlive && bossSeen)
+        ? (1.55 + starK * 1.15 + Math.sin(this.time * 3.1) * 0.42)
         : 0;
     }
   }
@@ -1182,11 +1204,6 @@ export class WorldMap {
     // 城堡
     this.addObject('castle', this.castlePos.x, this.castlePos.y, {});
     used.add(key(this.castlePos.x, this.castlePos.y));
-    // 夜间城堡暖金灯火点光源（日间强度为 0 零消耗，入夜点亮城门与庭院）
-    const cwL = this.tileWorld(this.castlePos.x, this.castlePos.y);
-    this.castleNightLight = new THREE.PointLight(0xffb454, 0, 15, 1.5);
-    this.castleNightLight.position.set(cwL.x, cwL.y + 3.2, cwL.z + 1.0);
-    this.scene.add(this.castleNightLight);
 
     // 全局野怪间隔守卫：避免矿场/宝物/奇观/巡逻野怪的警戒圈重叠造成双连埋伏
     const monsterPos = [];
@@ -1858,6 +1875,7 @@ export class WorldMap {
     this._pingRing = null;
     this._pingLife = 0;
     this.castleNightLight = null;
+    this.bossLairLight = null;
     this.objects.clear();
     this.enemyHeroes = [];
     this.playerHeroes = [];

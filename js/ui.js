@@ -1750,15 +1750,27 @@ export class UI {
         : '';
       const equipHtml = `<div class="paperdoll-grid">${slotCards}</div>${extraHtml}${stashHtml}${eqSumHtml}`;
 
+      const stackPower = (a) => {
+        const t = UNITS[a.type];
+        if (!t) return 0;
+        return Math.round((t.hp * 0.45 + (t.dmg[0] + t.dmg[1]) * 3.5 + t.atk * 3 + t.def * 2 + (t.shots ? 12 : 0) + (t.fly ? 10 : 0)) * a.count);
+      };
+      const rawMight = h.army.reduce((s, a) => s + stackPower(a), 0);
+      const armyMight = Math.round(rawMight * (1 + ((h.atk || 0) + (h.def || 0)) * 0.03));
+      const totalUnits = h.army.reduce((s, a) => s + a.count, 0);
       const armyHtml = h.army.map((a, idx) => {
         const t = UNITS[a.type];
         const traits = (UNIT_TRAITS[a.type] || []).map(tr => tr.name).join(' / ');
         const canSplit = a.count >= 2 && h.army.length < 7;
+        const stPow = stackPower(a);
+        const tierBadge = t.upgraded
+          ? `<span style="font-size:9.5px;padding:0 4px;border-radius:3px;background:rgba(250,204,21,.18);border:1px solid rgba(250,204,21,.45);color:#fde047">★T${t.tier || 1}</span>`
+          : `<span style="font-size:9.5px;padding:0 4px;border-radius:3px;background:rgba(148,163,184,.14);border:1px solid rgba(148,163,184,.3);color:#cbd5e1">T${t.tier || 1}</span>`;
         return `<div class="army-manage-row">
-          <div style="display:flex;align-items:center;gap:6px">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             ${unitBadge(a.type, 16)}
-            <b>${t.name}</b> x${a.count}
-            <small style="color:var(--text-dim);margin-left:4px">攻${t.atk} 防${t.def} 伤${t.dmg[0]}-${t.dmg[1]} 速${t.spd}${traits ? ' · ' + traits : ''}</small>
+            <b>${t.name}</b> x${a.count} ${tierBadge}
+            <small style="color:var(--text-dim);margin-left:2px">攻${t.atk} 防${t.def} 伤${t.dmg[0]}-${t.dmg[1]} 速${t.spd} · <span style="color:#fde68a">战力${stPow}</span>${traits ? ' · ' + traits : ''}</small>
           </div>
           <div style="display:flex;gap:4px">
             <button class="btn-gold btn-sm" data-move-up="${idx}" ${idx === 0 ? 'disabled' : ''}>↑</button>
@@ -1813,8 +1825,8 @@ export class UI {
              ${setHtml}
            </div>
            <div class="panel-box">
-             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;border-bottom:1px solid rgba(118,92,41,.35);padding-bottom:4px">
-               <h3 style="margin:0;border:0;padding:0">${i18nT('hero.sec.army', '麾下军团（可调位与分兵）')}</h3>
+             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;border-bottom:1px solid rgba(118,92,41,.35);padding-bottom:4px;flex-wrap:wrap">
+               <h3 style="margin:0;border:0;padding:0">${i18nT('hero.sec.army', '麾下军团（可调位与分兵）')} <small id="hero-army-might" style="color:#fde047;font-weight:700;margin-left:4px">⚔ 战力 ${armyMight} · ${totalUnits}兵 (${h.army.length}/7)</small></h3>
                <button id="btn-army-tidy" class="btn-gold btn-sm" title="合并重复兵种并按战力阶位智能排序">${i18nT('hero.btn.tidy', '一键整编')}</button>
              </div>
              ${armyHtml || '<div style="font-size:12px;color:var(--text-dim)">暂无部队</div>'}
