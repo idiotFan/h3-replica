@@ -303,8 +303,20 @@ async function main() {
   const spd1 = await evl(`(() => { const b = __game.getBattle(); const before = b.speedMult; b.cycleSpeed(); return [before, b.speedMult]; })()`);
   check('战斗速度循环切换生效', spd1[0] !== spd1[1], JSON.stringify(spd1));
 
-  // 等待玩家回合释放石肤护盾
+  // 等待玩家回合打开全新学派分类魔法书 + 释放石肤护盾
   await waitFor(`(() => { const b = __game.getBattle(); return b && !b.busy && b.active && b.active.side === 0; })()`, 15000);
+  await evl(`document.getElementById('btn-spell').click()`);
+  await sleep(160);
+  check('魔法书支持 4 学派筛选页签与实算伤害数值预览', await evl(`(() => {
+    const m = document.getElementById('spell-menu');
+    if (!m) return false;
+    const hasTabs = m.querySelectorAll('[data-school]').length === 5;
+    const hasExact = m.querySelectorAll('.sp-exact').length >= 4 && m.textContent.includes('实算威力');
+    m.querySelector('[data-school="fire"]')?.click();
+    const fireOnly = m.querySelectorAll('.spell-item').length >= 2 && m.querySelectorAll('.spell-item').length <= 5;
+    __game.ui.closeSpellMenu();
+    return hasTabs && hasExact && fireOnly;
+  })()`));
   await evl(`(() => { const b = __game.getBattle(); b.castSpell('shield', b.active); })()`);
   await sleep(450);
   check('新法术【石肤护盾】正确附加 4 回合减伤', await evl(`__game.getBattle().active.shieldRounds === 4`));

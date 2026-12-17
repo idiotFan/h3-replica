@@ -19,7 +19,7 @@ import {
 } from './content.js';
 import { KINGDOM_EVENTS } from './events.js';
 import { setAchievementListener, unlockAchievement, addCareerStat, recordVictory } from './achievements.js';
-import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startMapAmbience, stopMapAmbience, playRichSfx } from './audio_ex.js';
+import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startCastleMusic, stopCastleMusic, startMapAmbience, stopMapAmbience, playRichSfx } from './audio_ex.js';
 import { setLang, getLang } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, loadCampaign, recordCampaignChapterWin } from './campaign.js';
 
@@ -353,6 +353,7 @@ function switchHero(idx) {
 function openCastleModal() {
   if (state.mode !== 'map' || state.over) return;
   playRichSfx('castle_enter');
+  if (!state.muted) startCastleMusic();
   ui.openCastle(state, () => { refreshUI(); saveGame(); }, {
     onBarracksUpgraded: () => { addChronicle('完成皇家兵营升级，解锁精锐禁卫军'); saveGame(); },
     onRecruit: (type) => {
@@ -770,6 +771,8 @@ function returnToTitleScreen() {
   saveGame();
   stopBgm();
   stopMapAmbience();
+  stopCastleMusic();
+  stopCastleMusic();
   stopBattleMusic();
   if (battle) { battle.dispose(); battle = null; }
   state.mode = 'start';
@@ -1098,10 +1101,10 @@ window.addEventListener('beforeunload', () => saveGame());
 // pagehide 比 beforeunload 可靠（移动端 / bfcache 场景 beforeunload 常不触发），
 // 两个都挂：存档 + 停掉音频。BGM 一旦被浏览器完整缓冲，光关服务器是停不下来的，
 // 必须显式 stop，否则切走标签页/关页面后音乐还在响。
-window.addEventListener('pagehide', () => { saveGame(); stopBgm(); stopMapAmbience(); stopBattleMusic(); });
+window.addEventListener('pagehide', () => { saveGame(); stopBgm(); stopMapAmbience(); stopCastleMusic(); stopBattleMusic(); });
 // 切到后台就静音，切回来再恢复（仅当仍在地图模式且未手动静音）
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { stopBgm(); stopMapAmbience(); }
+  if (document.visibilityState === 'hidden') { stopBgm(); stopMapAmbience(); stopCastleMusic(); }
   else if (!state.muted && state.mode === 'map') { startBgm(); startMapAmbience(); }
 });
 
@@ -1487,7 +1490,7 @@ function openSettings() {
       state.muted = m;
       setMuted(m);
       localStorage.setItem('homm_mute', m ? '1' : '0');
-      if (m) { stopBgm(); stopMapAmbience(); stopBattleMusic(); }
+      if (m) { stopBgm(); stopMapAmbience(); stopCastleMusic(); stopBattleMusic(); }
       else if (state.mode === 'map') { startBgm(); startMapAmbience(); }
     },
     onVolume: v => {
@@ -1577,6 +1580,7 @@ function startBattle(encounterObj) {
   setCameraBattle();
   stopBgm();
   stopMapAmbience();
+  stopCastleMusic();
   if (!state.muted) {
     playRichSfx('horn');
     startBattleMusic(!!encounterObj.data.boss || encounterObj.kind === 'enemyCastle');

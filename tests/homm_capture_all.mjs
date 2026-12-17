@@ -116,6 +116,12 @@ async function main() {
   await sleep(700);
   await shot('05_battle_grass');
 
+  // 5.5 Open Spellbook with school filter tabs & live exact damage
+  await evl(`document.getElementById('btn-spell')?.click()`);
+  await sleep(260);
+  await shot('10_spellbook');
+  await evl(`__game.ui.closeSpellMenu()`);
+
   // 6. Castle Siege Battle
   await evl(`(() => {
     const b = __game.getBattle(); if (b) b.dispose();

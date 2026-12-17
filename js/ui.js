@@ -11,7 +11,7 @@ import {
   WAR_MACHINES, ARTIFACTS_FULL, ARTIFACT_SETS, LANDMARKS, MERCENARY_POOL, SCENARIOS, MUTATORS, FORMATIONS, SKILL_META, ACHIEVEMENTS,
 } from './content.js';
 import { getProfile, isUnlocked, achievementProgress, getCommanderRank } from './achievements.js';
-import { playRichSfx } from './audio_ex.js';
+import { playRichSfx, stopCastleMusic } from './audio_ex.js';
 import { getLang, setLang, applyStaticI18n, t as i18nT } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, loadCampaign, resetCampaign } from './campaign.js';
 
@@ -456,33 +456,56 @@ export class UI {
     }
   }
 
-  // ---------- 魔法书菜单（分学派 + 魔法塔解锁阶位） ----------
+  // ---------- 魔法书菜单（4 学派页签 + 魔法塔解锁阶位 + 实时伤害/魔耗精算） ----------
   isSpellMenuOpen() { return !!$('spell-menu'); }
   closeSpellMenu() { $('spell-menu')?.remove(); }
-  toggleSpellMenu(heroMp, maxTier = 1, unlockedSpells = null) {
+  toggleSpellMenu(heroMp, maxTier = 1, unlockedSpells = null, previewFn = null) {
     this.closeSpellMenu();
+    let curSchool = 'all';
     const m = document.createElement('div');
     m.id = 'spell-menu';
     m.className = 'ornate';
-    m.innerHTML = `<div class="spell-title">${icon('book', 16)} 魔法书 · 剩余 MP ${heroMp} <small style="color:var(--text-dim);font-size:11px">（魔法塔 Lv.${maxTier}）</small></div>` +
-      `<div class="spell-grid">` +
-      Object.entries(SPELLS).map(([k, sp]) => {
-        const meta = SPELL_META[k] || { tier: 1, school: 'air' };
-        const unlocked = meta.tier <= maxTier || (unlockedSpells && unlockedSpells.includes(k));
-        const noMp = heroMp < sp.cost;
-        const dis = !unlocked || noMp;
-        return `<div class="spell-item ${dis ? 'disabled' : ''} ${!unlocked ? 'locked' : ''}" data-spell="${k}">
-           <div class="sp-head">
-             <b>${icon(meta.school, 13)} ${sp.name}</b>
-             <span class="sp-cost">${unlocked ? `${sp.cost} MP` : `需${meta.tier}阶塔`}</span>
-           </div>
-           <div class="sp-desc">${sp.desc}</div>
-         </div>`;
-      }).join('') + `</div>`;
+    const render = () => {
+      const entries = Object.entries(SPELLS).filter(([k]) => {
+        if (curSchool === 'all') return true;
+        return (SPELL_META[k]?.school || 'air') === curSchool;
+      });
+      const pills = [
+        ['all', '全部'], ['fire', '火系'], ['water', '水系'], ['air', '气系'], ['earth', '土系'],
+      ].map(([sk, lb]) => `<button class="wm-pill ${curSchool === sk ? 'active' : ''}" data-school="${sk}">${sk === 'all' ? '' : icon(sk, 11) + ' '}${lb}</button>`).join('');
+
+      m.innerHTML = `<div class="spell-head-row">
+          <div class="spell-title">${icon('book', 16)} 魔法书 · 剩余 MP <b>${heroMp}</b> <small style="color:var(--text-dim);font-size:11px">（魔法塔 Lv.${maxTier}）</small></div>
+          <button class="spell-close" id="btn-spell-close" title="关闭 (ESC)">✕</button>
+        </div>
+        <div class="wm-filters" style="margin-bottom:8px">${pills}</div>
+        <div class="spell-grid">` +
+        entries.map(([k, sp]) => {
+          const meta = SPELL_META[k] || { tier: 1, school: 'air' };
+          const unlocked = meta.tier <= maxTier || (unlockedSpells && unlockedSpells.includes(k));
+          const pv = previewFn ? previewFn(k) : { cost: sp.cost, exact: '', discounted: false };
+          const cost = pv.cost ?? sp.cost;
+          const noMp = heroMp < cost;
+          const dis = !unlocked || noMp;
+          return `<div class="spell-item ${dis ? 'disabled' : ''} ${!unlocked ? 'locked' : ''}" data-spell="${k}">
+             <div class="sp-head">
+               <b>${icon(meta.school, 13)} ${sp.name}</b>
+               <span class="sp-cost" style="${pv.discounted ? 'color:#4ade80' : ''}">${unlocked ? `${cost} MP${pv.discounted ? ' ↓' : ''}` : `需${meta.tier}阶塔`}</span>
+             </div>
+             <div class="sp-desc">${sp.desc}</div>
+             ${pv.exact ? `<div class="sp-exact">${pv.exact}</div>` : ''}
+           </div>`;
+        }).join('') + `</div>`;
+      m.querySelector('#btn-spell-close').onclick = () => this.closeSpellMenu();
+      m.querySelectorAll('[data-school]').forEach(btn => {
+        btn.onclick = () => { playRichSfx('ui_tab'); curSchool = btn.dataset.school; render(); };
+      });
+      m.querySelectorAll('.spell-item').forEach(el => {
+        el.onclick = () => { if (!el.classList.contains('disabled')) this.h.onSelectSpell(el.dataset.spell); };
+      });
+    };
+    render();
     document.body.appendChild(m);
-    m.querySelectorAll('.spell-item').forEach(el => {
-      el.onclick = () => { if (!el.classList.contains('disabled')) this.h.onSelectSpell(el.dataset.spell); };
-    });
   }
 
   // ---------- 战斗日志 ----------
@@ -593,7 +616,10 @@ export class UI {
     this.els.modalBox.innerHTML = html;
     this.els.modal.classList.remove('hidden');
   }
-  closeModal() { this.els.modal.classList.add('hidden'); }
+  closeModal() {
+    this.els.modal.classList.add('hidden');
+    stopCastleMusic();
+  }
   isModalOpen() { return !this.els.modal.classList.contains('hidden'); }
 
   // ---------- 宏大城堡系统（招募 / 城镇建设树 / 酒馆招将 / 市场与铁匠铺） ----------

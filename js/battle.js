@@ -310,7 +310,7 @@ export class Battle {
         const c = randInt(4, 8), r = randInt(0, BR - 1), k = key(c, r);
         if (this.obstacles.has(k)) continue;
         this.obstacles.add(k);
-        const ob = th.lava ? this._makeObsidianObstacle() : makeObstacle();
+        const ob = this._makeBiomeObstacle();
         const w = this.hexWorld(c, r);
         ob.position.set(w.x, UNIT_Y, w.z);
         s.add(ob);
@@ -375,16 +375,77 @@ export class Battle {
     this._aoePreviewHexes = [];
   }
 
+  /** 四大生态专属 3D 战术障碍物（草原苔石野花 / 森林倒木荧光菇 / 荒漠风化神庙断柱 / 火山黑曜石尖晶） */
+  _makeBiomeObstacle() {
+    if (this.theme.lava || this.themeKey === 'dragon') return this._makeObsidianObstacle();
+    const g = new THREE.Group();
+    if (this.themeKey === 'forest') {
+      // 森林倒木 + 苔藓斑块 + 幽蓝荧光蘑菇
+      const woodMat = new THREE.MeshLambertMaterial({ map: getWoodTexture(), color: 0x8b6b4a });
+      const mossMat = new THREE.MeshLambertMaterial({ color: 0x3b7a38 });
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 1.38, 8), woodMat);
+      log.rotation.z = Math.PI / 2;
+      log.rotation.y = rand(-0.6, 0.6);
+      log.position.set(0, 0.28, 0);
+      log.castShadow = true;
+      g.add(log);
+      const moss = new THREE.Mesh(new THREE.SphereGeometry(0.26, 7, 5), mossMat);
+      moss.scale.set(1.4, 0.42, 0.9);
+      moss.position.set(-0.12, 0.52, 0.04);
+      g.add(moss);
+      const stemMat = new THREE.MeshLambertMaterial({ color: 0xeadfc8 });
+      const capMat = new THREE.MeshBasicMaterial({ color: 0x5eead4 });
+      for (let i = 0; i < 3; i++) {
+        const sx = -0.3 + i * 0.28, sz = (i % 2 ? 0.14 : -0.14);
+        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.18, 5), stemMat);
+        st.position.set(sx, 0.55, sz); g.add(st);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.10, 6), capMat);
+        cap.position.set(sx, 0.66, sz); g.add(cap);
+      }
+      return g;
+    }
+    if (this.themeKey === 'waste') {
+      // 荒漠风化神庙断柱 + 倾斜石碑
+      const sandMat = new THREE.MeshLambertMaterial({ map: getStoneTexture('#cbb187', '#8c724b'), color: 0xffffff });
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.24, 0.92), sandMat);
+      base.position.y = 0.12; base.castShadow = true; g.add(base);
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.34, 1.18, 8), sandMat);
+      col.position.set(-0.08, 0.78, -0.04); col.rotation.z = 0.09; col.castShadow = true; g.add(col);
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.22, 0.42), sandMat);
+      slab.position.set(0.32, 0.28, 0.22); slab.rotation.set(0.2, 0.4, -0.35); slab.castShadow = true; g.add(slab);
+      return g;
+    }
+    // 草原：花岗岩苔石簇 + 精致野花
+    const rockMat = new THREE.MeshLambertMaterial({ map: getStoneTexture('#8d938c', '#575d57'), color: 0xffffff });
+    const mossMat = new THREE.MeshLambertMaterial({ color: 0x4e8c40 });
+    const r1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.58, 0), rockMat);
+    r1.scale.set(1.12, 0.88, 0.95); r1.position.set(-0.06, 0.44, 0); r1.rotation.set(0.3, rand(0, 3), 0.1); r1.castShadow = true; g.add(r1);
+    const r2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.36, 0), rockMat);
+    r2.position.set(0.38, 0.26, 0.22); r2.rotation.set(0.6, rand(0, 3), 0.2); r2.castShadow = true; g.add(r2);
+    const moss = new THREE.Mesh(new THREE.SphereGeometry(0.32, 7, 5), mossMat);
+    moss.scale.set(1.1, 0.32, 1.0); moss.position.set(-0.1, 0.82, 0.02); g.add(moss);
+    const flowerCols = [0xffdf4d, 0xfef9c3, 0xe879f9];
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.4;
+      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.075, 5, 4), new THREE.MeshBasicMaterial({ color: flowerCols[i % flowerCols.length] }));
+      fl.position.set(Math.cos(a) * 0.52, 0.16, Math.sin(a) * 0.48);
+      g.add(fl);
+    }
+    return g;
+  }
+
   _makeObsidianObstacle() {
     const g = new THREE.Group();
-    const m = new THREE.MeshLambertMaterial({ color: 0x2a2026 });
+    const m = new THREE.MeshLambertMaterial({ color: 0x261c24 });
     const ember = new THREE.MeshBasicMaterial({ color: 0xff5a1f });
-    const s1 = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.35, 5), m);
-    s1.position.y = 0.65; s1.castShadow = true; g.add(s1);
-    const s2 = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.85, 5), m);
-    s2.position.set(0.32, 0.42, 0.18); s2.rotation.z = -0.22; s2.castShadow = true; g.add(s2);
-    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 5), ember);
-    glow.position.set(0, 0.12, 0.28); g.add(glow);
+    const s1 = new THREE.Mesh(new THREE.ConeGeometry(0.44, 1.48, 5), m);
+    s1.position.y = 0.72; s1.castShadow = true; g.add(s1);
+    const s2 = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.92, 5), m);
+    s2.position.set(0.34, 0.44, 0.18); s2.rotation.z = -0.24; s2.castShadow = true; g.add(s2);
+    const s3 = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.72, 5), m);
+    s3.position.set(-0.30, 0.36, -0.14); s3.rotation.z = 0.26; s3.castShadow = true; g.add(s3);
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5), ember);
+    glow.position.set(0, 0.14, 0.28); g.add(glow);
     return g;
   }
 
@@ -1776,7 +1837,27 @@ export class Battle {
     if (this.spellRound >= this.round) { this.ui.toast('本回合已施放魔法', 'warn'); return; }
     if (this.ui.isSpellMenuOpen()) { this.ui.closeSpellMenu(); return; }
     sfx('click');
-    this.ui.toggleSpellMenu(this.heroMp, this.mageTier, this.unlockedSpells);
+    this.ui.toggleSpellMenu(this.heroMp, this.mageTier, this.unlockedSpells, k => this.getSpellPreview(k));
+  }
+
+  /** 实时精算法术有效魔耗与最终数值（综合英雄等级、魔力专精、大法师加成、三级塔与神器） */
+  getSpellPreview(key) {
+    const sp = SPELLS[key];
+    if (!sp) return { cost: 99, exact: '', discounted: false };
+    const cost = this.spellCost(key);
+    const lvl = this.hero.level;
+    const sorc = (1 + 0.15 * this.skill('sorcery')) * (1 + (this.heroBonus.spellPct || 0));
+    let exact = '';
+    if (key === 'arrow') exact = `实算威力：${Math.round((50 + 15 * (lvl - 1)) * sorc)} 雷电伤害`;
+    else if (key === 'heal') exact = `实算恢复：+${Math.round((40 + 20 * (lvl - 1)) * sorc)} 生命`;
+    else if (key === 'fireball') exact = `实算范围：${Math.round((40 + 15 * (lvl - 1)) * sorc)} 火焰伤害`;
+    else if (key === 'frost') exact = `实算冰环：${Math.round((35 + 12 * (lvl - 1)) * sorc)} 冰霜伤害 + 减速`;
+    else if (key === 'meteor') exact = `实算毁灭：${Math.round((75 + 20 * (lvl - 1)) * sorc)} 范围巨伤`;
+    else if (key === 'chain') {
+      const ds = [60 + 10 * (lvl - 1), 45 + 7 * (lvl - 1), 30 + 5 * (lvl - 1)].map(d => Math.round(d * sorc));
+      exact = `实算连锁：${ds.join(' / ')} 雷电伤害`;
+    }
+    return { cost, exact, discounted: cost < sp.cost };
   }
 
   /** 英雄专属战场绝技（4 职业各具独特高光王牌，每场战斗可用一次，快捷键 E） */

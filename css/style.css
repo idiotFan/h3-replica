@@ -436,17 +436,23 @@ h1, .cg-title, .load-title, .modal-title { font-family: "Ma Shan Zheng", "Noto S
 .end-title.lose { color: var(--danger); }
 .end-stats { text-align: center; font-size: 15px; line-height: 1.9; color: #d8c8a0; margin-top: 8px; }
 
-/* ---------- 魔法书（居中弹层） ---------- */
+/* ---------- 魔法书（居中弹层，避开底部战斗栏） ---------- */
 #spell-menu {
-  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 46;
-  width: min(440px, 94vw); max-height: 82vh; overflow-y: auto;
+  position: fixed; top: 45%; left: 50%; transform: translate(-50%, -50%); z-index: 46;
+  width: min(500px, 94vw); max-height: 70vh; overflow-y: auto;
   background: linear-gradient(180deg, #281f12, #151009);
   border: 2px solid var(--gold-dark); border-radius: 12px; padding: 14px;
   box-shadow: 0 12px 42px rgba(0,0,0,.78), 0 0 30px rgba(200,169,81,.32);
 }
 #spell-menu::-webkit-scrollbar { width: 5px; }
 #spell-menu::-webkit-scrollbar-thumb { background: var(--gold-border); border-radius: 3px; }
-.spell-title { text-align: center; color: var(--gold); font-size: 16px; font-weight: 700; margin-bottom: 10px; letter-spacing: 2px; }
+.spell-head-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px; }
+.spell-title { text-align: left; color: var(--gold); font-size: 16px; font-weight: 700; letter-spacing: 1.5px; }
+.spell-close {
+  background: rgba(42,32,16,.7); border: 1px solid var(--gold-border); color: var(--text-mid);
+  width: 26px; height: 26px; border-radius: 6px; cursor: pointer; font-size: 13px; line-height: 1;
+}
+.spell-close:hover { border-color: var(--gold); color: var(--text-hi); }
 .spell-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 7px; }
 .spell-item { background: rgba(50,40,20,.58); border: 1px solid var(--gold-border); border-radius: 7px; padding: 8px 10px; cursor: pointer; transition: all .12s; }
 .spell-item:hover:not(.disabled) { border-color: var(--gold); background: rgba(84,64,28,.7); transform: translateY(-1px); }
@@ -455,6 +461,7 @@ h1, .cg-title, .load-title, .modal-title { font-family: "Ma Shan Zheng", "Noto S
 .sp-head { display: flex; justify-content: space-between; align-items: center; font-size: 13.5px; color: var(--text-hi); gap: 4px; }
 .sp-cost { color: #93c5fd; font-size: 11.5px; font-weight: 700; }
 .sp-desc { font-size: 11px; color: var(--text-mid); margin-top: 3px; line-height: 1.4; }
+.sp-exact { font-size: 10.5px; color: #fde68a; margin-top: 4px; font-weight: 600; }
 
 /* ---------- 技能选择 ---------- */
 .skill-cards { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }

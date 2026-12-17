@@ -11,6 +11,10 @@ let battleTimer = null;
 let battleGain = null;
 let battleStep = 0;
 
+let castleTimer = null;
+let castleGain = null;
+let castleStep = 0;
+
 let ambientSrc = null;
 let ambientGain = null;
 let ambientLfo = null;
@@ -18,7 +22,7 @@ let ambientLfo = null;
 export function bindAudioContext(ac) { ctxRef = ac; }
 export function setExMuted(m) {
   mutedFlag = !!m;
-  if (mutedFlag) { stopBattleMusic(); stopMapAmbience(); }
+  if (mutedFlag) { stopBattleMusic(); stopCastleMusic(); stopMapAmbience(); }
 }
 
 export function getVolumes() {
@@ -30,6 +34,9 @@ export function setVolumes({ master, bgm, sfx } = {}) {
   if (typeof sfx === 'number')    { sfxVol = Math.max(0, Math.min(1, sfx));       localStorage.setItem('homm_vol_sfx', String(sfxVol)); }
   if (battleGain && ctxRef) {
     battleGain.gain.setTargetAtTime(0.22 * masterVol * bgmVol, ctxRef.currentTime, 0.08);
+  }
+  if (castleGain && ctxRef) {
+    castleGain.gain.setTargetAtTime(0.11 * masterVol * bgmVol, ctxRef.currentTime, 0.08);
   }
   if (ambientGain && ctxRef) {
     ambientGain.gain.setTargetAtTime(0.032 * masterVol * bgmVol, ctxRef.currentTime, 0.12);
@@ -151,6 +158,76 @@ export function stopBattleMusic() {
       g.gain.setValueAtTime(g.gain.value, t);
       g.gain.linearRampToValueAtTime(0.0005, t + 0.25);
       setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 300);
+    } catch (e) {}
+  }
+}
+
+/** 城堡殿堂柔和竖琴琶音（致敬经典 H3 城堡城镇曲，进城柔和奏响、离城平滑淡出） */
+function harpPluck(ac, dest, t, freq, dur = 1.15, vol = 0.24) {
+  const osc = ac.createOscillator();
+  const osc2 = ac.createOscillator();
+  const filt = ac.createBiquadFilter();
+  const g = ac.createGain();
+  osc.type = 'triangle';
+  osc2.type = 'sine';
+  osc.frequency.setValueAtTime(freq, t);
+  osc2.frequency.setValueAtTime(freq * 2, t);
+  filt.type = 'lowpass';
+  filt.frequency.setValueAtTime(1650, t);
+  filt.frequency.exponentialRampToValueAtTime(480, t + dur);
+  g.gain.setValueAtTime(0.0008, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.018);
+  g.gain.exponentialRampToValueAtTime(0.0006, t + dur);
+  const g2 = ac.createGain();
+  g2.gain.setValueAtTime(0.18, t);
+  osc.connect(filt);
+  osc2.connect(g2); g2.connect(filt);
+  filt.connect(g); g.connect(dest);
+  osc.start(t); osc2.start(t);
+  osc.stop(t + dur + 0.05); osc2.stop(t + dur + 0.05);
+}
+
+export function startCastleMusic() {
+  stopCastleMusic();
+  if (mutedFlag) return;
+  const ac = ensureAC();
+  if (!ac || ac.state === 'suspended') return;
+  castleGain = ac.createGain();
+  castleGain.gain.setValueAtTime(0.0008, ac.currentTime);
+  castleGain.gain.linearRampToValueAtTime(0.11 * masterVol * bgmVol, ac.currentTime + 0.65);
+  castleGain.connect(ac.destination);
+  castleStep = 0;
+
+  // 古典圣殿 C Major -> Am -> F Lydian -> G9 温柔竖琴分解和弦
+  const arp = [
+    261.63, 329.63, 392.00, 523.25, 392.00, 329.63,
+    220.00, 261.63, 329.63, 440.00, 329.63, 261.63,
+    174.61, 220.00, 261.63, 349.23, 392.00, 329.63,
+    196.00, 246.94, 293.66, 392.00, 440.00, 392.00,
+  ];
+  castleTimer = setInterval(() => {
+    if (mutedFlag || !ctxRef || !castleGain || ctxRef.state !== 'running') return;
+    const t = ctxRef.currentTime + 0.02;
+    const s = castleStep++;
+    const f = arp[s % arp.length];
+    harpPluck(ctxRef, castleGain, t, f, 1.35, s % 6 === 0 ? 0.28 : 0.18);
+    if (s % 6 === 0) {
+      harpPluck(ctxRef, castleGain, t, f * 0.5, 1.9, 0.22);
+    }
+  }, 470);
+}
+
+export function stopCastleMusic() {
+  if (castleTimer) { clearInterval(castleTimer); castleTimer = null; }
+  if (castleGain && ctxRef) {
+    const g = castleGain;
+    castleGain = null;
+    try {
+      const t = ctxRef.currentTime;
+      g.gain.cancelScheduledValues(t);
+      g.gain.setValueAtTime(g.gain.value, t);
+      g.gain.linearRampToValueAtTime(0.0004, t + 0.24);
+      setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 280);
     } catch (e) {}
   }
 }
