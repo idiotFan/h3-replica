@@ -1,0 +1,202 @@
+// ================= 无尽试炼塔（Roguelite 肉鸽爬塔战术竞技场模式） =================
+// 独立于大地图战役的纯战术高复玩模式：每波迎战递增强敌，战后 3 选 1 增援兵团/传奇神器/统帅祝福并支持战间切换阵型。
+
+import { UNITS } from './config.js';
+import { ARTIFACTS_FULL } from './content.js';
+
+const ARENA_KEY = 'homm3d_arena_best_v1';
+
+export function loadArenaRecord() {
+  try {
+    const raw = localStorage.getItem(ARENA_KEY);
+    if (!raw) return { bestWave: 0, totalWins: 0, bestClass: '' };
+    const p = JSON.parse(raw);
+    return {
+      bestWave: Math.max(0, Number(p.bestWave) || 0),
+      totalWins: Math.max(0, Number(p.totalWins) || 0),
+      bestClass: p.bestClass || '',
+    };
+  } catch (e) {
+    return { bestWave: 0, totalWins: 0, bestClass: '' };
+  }
+}
+
+export function recordArenaWave(clearedWave, classId = 'paladin') {
+  const rec = loadArenaRecord();
+  rec.totalWins++;
+  if (clearedWave > rec.bestWave) {
+    rec.bestWave = clearedWave;
+    rec.bestClass = classId;
+  }
+  try { localStorage.setItem(ARENA_KEY, JSON.stringify(rec)); } catch (e) {}
+  return rec;
+}
+
+export function createArenaStartingArmy(classId) {
+  const base = [
+    { type: 'pikeman', count: 24 },
+    { type: 'archer', count: 14 },
+    { type: 'griffin', count: 4 },
+    { type: 'swordsman', count: 5 },
+  ];
+  if (classId === 'paladin') base[3].count += 3;
+  else if (classId === 'ranger') base[1].count += 6;
+  else if (classId === 'warlord') base[2].count += 2;
+  else if (classId === 'archmage') base[0].count += 6;
+  return base;
+}
+
+const HANDCRAFTED_WAVES = [
+  {
+    wave: 1, title: '第一层 · 边境亡灵哨站', theme: 'grass', isBoss: false, isSiege: false,
+    stacks: [{ type: 'skeleton', count: 18 }, { type: 'wolf', count: 6 }],
+  },
+  {
+    wave: 2, title: '第二层 · 翡翠密林狼群', theme: 'forest', isBoss: false, isSiege: false,
+    stacks: [{ type: 'wolf', count: 12 }, { type: 'orc', count: 8 }, { type: 'skeleton', count: 14 }],
+  },
+  {
+    wave: 3, title: '第三层 · 荒原兽人战帮', theme: 'waste', isBoss: false, isSiege: false,
+    stacks: [{ type: 'orc', count: 14 }, { type: 'ghost', count: 5 }, { type: 'wolf', count: 10 }],
+  },
+  {
+    wave: 4, title: '第四层 · 暗影幽魂联军', theme: 'forest', isBoss: false, isSiege: false,
+    stacks: [{ type: 'ghost', count: 10 }, { type: 'griffin', count: 6 }, { type: 'archer', count: 14 }],
+  },
+  {
+    wave: 5, title: '第五层 · 暗影亲王要塞（首领攻城）', theme: 'siege', isBoss: false, isSiege: true,
+    enemyHero: { name: '暗影亲王 · 莫德雷德', level: 4, atk: 5, def: 5, mp: 12 },
+    stacks: [{ type: 'pikeman2', count: 16 }, { type: 'archer2', count: 10 }, { type: 'swordsman2', count: 6 }, { type: 'griffin2', count: 4 }],
+  },
+  {
+    wave: 6, title: '第六层 · 铁血圣殿铁骑', theme: 'grass', isBoss: false, isSiege: false,
+    stacks: [{ type: 'champion', count: 6 }, { type: 'griffin2', count: 7 }, { type: 'swordsman2', count: 9 }],
+  },
+  {
+    wave: 7, title: '第七层 · 熔岩双龙王座（传奇巨龙）', theme: 'dragon', isBoss: true, isSiege: false,
+    enemyHero: { name: '黑龙灾厄统领', level: 6, atk: 7, def: 7, mp: 16 },
+    stacks: [{ type: 'dragon', count: 2 }, { type: 'ghost', count: 14 }, { type: 'orc', count: 18 }],
+  },
+];
+
+export function getArenaWave(waveNum) {
+  const n = Math.max(1, Math.floor(waveNum));
+  const preset = HANDCRAFTED_WAVES[n - 1];
+  if (preset) {
+    return {
+      ...preset,
+      stacks: preset.stacks.map(s => ({ ...s })),
+      enemyHero: preset.enemyHero ? { ...preset.enemyHero } : null,
+    };
+  }
+  // 第 8 层起进入无尽传奇递进波次！
+  const scale = 1 + (n - 7) * 0.28;
+  const themes = ['grass', 'forest', 'waste', 'siege', 'dragon'];
+  const isSiege = n % 5 === 0;
+  const isBoss = !isSiege && n % 3 === 0;
+  const theme = isSiege ? 'siege' : (isBoss ? 'dragon' : themes[(n - 1) % 3]);
+  const stacks = [];
+  if (isBoss) {
+    stacks.push({ type: 'dragon', count: Math.max(2, Math.round(1.5 * scale)) });
+    stacks.push({ type: 'ghost', count: Math.round(14 * scale) });
+    stacks.push({ type: 'champion2', count: Math.round(4 * scale) });
+  } else if (isSiege) {
+    stacks.push({ type: 'champion2', count: Math.round(5 * scale) });
+    stacks.push({ type: 'archer2', count: Math.round(16 * scale) });
+    stacks.push({ type: 'griffin2', count: Math.round(8 * scale) });
+    stacks.push({ type: 'swordsman2', count: Math.round(10 * scale) });
+  } else {
+    stacks.push({ type: 'griffin2', count: Math.round(7 * scale) });
+    stacks.push({ type: 'orc', count: Math.round(18 * scale) });
+    stacks.push({ type: 'ghost', count: Math.round(11 * scale) });
+    stacks.push({ type: 'champion', count: Math.round(4 * scale) });
+  }
+  return {
+    wave: n,
+    title: `第 ${n} 层 · ${isSiege ? '暗影王城攻防' : isBoss ? '无尽龙巢试炼' : '传奇深渊军团'}`,
+    theme,
+    isBoss,
+    isSiege,
+    enemyHero: (isBoss || isSiege || n >= 9)
+      ? { name: `试炼统帅 Lv.${Math.min(15, n)}`, level: n, atk: Math.round(4 + n * 0.8), def: Math.round(4 + n * 0.8), mp: 12 + n }
+      : null,
+    stacks,
+  };
+}
+
+/** 战后 3 选 1 肉鸽奖励卡（1. 精锐增援  2. 传奇神器  3. 统帅祝福） */
+export function rollArenaDraftChoices(clearedWave, hero) {
+  const highTier = clearedWave >= 4;
+  const troopPool = highTier
+    ? [
+        { type: 'champion2', count: 3 + Math.floor(clearedWave / 3), label: '圣殿重骑增援' },
+        { type: 'griffin2',  count: 5 + Math.floor(clearedWave / 2), label: '皇家狮鹫中队' },
+        { type: 'archer2',   count: 10 + clearedWave,                label: '皇家神射手连队' },
+        { type: 'swordsman2',count: 7 + Math.floor(clearedWave / 2), label: '十字军圣殿团' },
+      ]
+    : [
+        { type: 'archer2',   count: 9,  label: '精锐神射手增援' },
+        { type: 'griffin',   count: 5,  label: '狮鹫突击中队' },
+        { type: 'swordsman', count: 7,  label: '重装剑士方阵' },
+        { type: 'pikeman2',  count: 16, label: '皇家精锐枪兵' },
+        { type: 'champion',  count: 3,  label: '王国冲锋骑士' },
+      ];
+  const tp = troopPool[Math.floor(Math.random() * troopPool.length)];
+  const uName = UNITS[tp.type]?.name || tp.type;
+  const troopChoice = {
+    id: 'troop',
+    badge: '兵团增援',
+    icon: 'sword',
+    title: `${tp.label}（${uName} ×${tp.count}）`,
+    desc: `立即将 ${tp.count} 名【${uName}】编入当前出征军团，补充战线核心火力！`,
+    unitType: tp.type,
+    unitCount: tp.count,
+  };
+
+  const owned = new Set(hero.artifacts || []);
+  const artCands = Object.keys(ARTIFACTS_FULL).filter(k => {
+    if (owned.has(k)) return false;
+    const eff = ARTIFACTS_FULL[k]?.eff || {};
+    const onlyMapMove = eff.move && Object.keys(eff).length === 1;
+    return !onlyMapMove && (highTier ? ARTIFACTS_FULL[k].rarity !== 'common' : true);
+  });
+  let artChoice;
+  if (artCands.length) {
+    const ak = artCands[Math.floor(Math.random() * artCands.length)];
+    const a = ARTIFACTS_FULL[ak];
+    artChoice = {
+      id: 'artifact',
+      badge: '宝库神器',
+      icon: 'trophy',
+      title: `获赐神器【${a.name}】`,
+      desc: `${a.desc}（立即装备生效，助你冲击更高层数！）`,
+      artifactKey: ak,
+    };
+  } else {
+    artChoice = {
+      id: 'stats',
+      badge: '神恩加护',
+      icon: 'crown',
+      title: '王者光辉（全属性跃升）',
+      desc: '英雄攻击 +2、防御 +2、魔力上限 +6，全面强化军团战力！',
+    };
+  }
+
+  const blessChoice = clearedWave % 2 === 1
+    ? {
+        id: 'revive_buff',
+        badge: '圣殿休整',
+        icon: 'star',
+        title: '战地圣光抚恤 & 攻防晋升',
+        desc: '立即恢复当前全部部队 +25% 兵力，且英雄攻击 +1、防御 +1、魔力全满！',
+      }
+    : {
+        id: 'arcane_mastery',
+        badge: '奥术赐福',
+        icon: 'book',
+        title: '高阶魔法塔赐福 & 魔力飞跃',
+        desc: '解锁全系 3 阶禁咒（含陨石风暴/寒冰之环），魔力上限 +6，并额外获赠 1 级进攻或魔力专精！',
+      };
+
+  return [troopChoice, artChoice, blessChoice];
+}

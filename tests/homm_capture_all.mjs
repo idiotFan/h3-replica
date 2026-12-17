@@ -142,6 +142,14 @@ async function main() {
   await sleep(900);
   await shot('07_battle_dragon');
 
+  // 8. Endless Arena Gauntlet Roguelite 3-Pick Draft Screen
+  await evl(`__game.startArenaRun('warlord')`);
+  await waitFor(`__game.state.arena?.active && __game.getBattle()?.active`, 15000);
+  await evl(`document.getElementById('btn-quick-resolve')?.click()`);
+  await waitFor(`document.querySelectorAll('[data-arena-pick]').length === 3`, 12000);
+  await sleep(300);
+  await shot('11_arena_draft');
+
   ws.close();
 }
 

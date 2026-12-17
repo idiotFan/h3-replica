@@ -91,6 +91,12 @@ async function main() {
   })()`));
   await evl(`__game.ui.closeModal()`);
 
+  // 测试无尽试炼塔入口弹窗
+  await evl(`document.getElementById('btn-start-arena').click()`);
+  await sleep(140);
+  check('无尽试炼塔入口弹窗正常展示首层敌情与规则', await evl(`!!document.getElementById('btn-arena-go') && document.getElementById('modal-box').textContent.includes('无尽试炼塔')`));
+  await evl(`__game.ui.closeModal()`);
+
   // 选择双王争霸 + 奥术大法师 + 黄金时代词条 + 自定义种子 + 普通难度开局
   await evl(`document.getElementById('map-seed').value = 'STEAM-98'`);
   await evl(`document.querySelector('[data-scen="twin_crowns"]').click()`);
@@ -371,6 +377,17 @@ async function main() {
   await waitFor(`__game.state.mode === 'map'`, 10000);
   check('【速战】即时决算战斗并安全返回大地图', await evl(`__game.state.mode === 'map' && __game.state.battlesWon >= 1`));
   check('战后详尽战报（部队伤亡与输出统计）已生成', await evl(`!!__game.state.lastBattleReport && __game.state.lastBattleReport.squads.length >= 1 && __game.state.battleHistory.length >= 1`));
+
+  // 测试无尽试炼塔实战闭环：启动第 1 层 -> 速战通关 -> 弹出 3 选 1 肉鸽赏赐 -> 选卡进军第 2 层！
+  await evl(`__game.startArenaRun('warlord')`);
+  await waitFor(`__game.state.arena?.active && __game.state.arena.wave === 1 && __game.getBattle()?.active`, 12000);
+  check('无尽试炼塔成功开启第 1 层实战', await evl(`__game.state.arena?.active === true && __game.state.arena.wave === 1`));
+  await evl(`document.getElementById('btn-quick-resolve').click()`);
+  await waitFor(`document.querySelectorAll('[data-arena-pick]').length === 3`, 10000);
+  check('试炼通关后自动弹出 3 选 1 肉鸽赏赐与阵型切换面板', await evl(`document.querySelectorAll('[data-arena-pick]').length === 3 && document.querySelectorAll('[data-arena-form]').length === 3`));
+  await evl(`document.querySelector('[data-arena-pick="0"]').click()`);
+  await waitFor(`__game.state.arena?.wave === 2 && __game.getBattle()?.active`, 12000);
+  check('选取肉鸽赏赐后顺利进军无尽试炼塔第 2 层', await evl(`__game.state.arena?.wave === 2 && __game.getBattle()?.themeKey === 'forest'`));
 
   console.log('\n== 运行时错误 ==');
   console.log(errors.length ? errors.join('\n') : '(无)');

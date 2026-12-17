@@ -22,6 +22,7 @@ import { setAchievementListener, unlockAchievement, addCareerStat, recordVictory
 import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startCastleMusic, stopCastleMusic, startMapAmbience, stopMapAmbience, playRichSfx } from './audio_ex.js';
 import { setLang, getLang } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, loadCampaign, recordCampaignChapterWin } from './campaign.js';
+import { createArenaStartingArmy, getArenaWave, rollArenaDraftChoices, recordArenaWave, loadArenaRecord } from './arena.js';
 
 // ---------- 冒烟测试参数（?smoke=map|battle） ----------
 const SMOKE = new URLSearchParams(location.search).get('smoke');
@@ -186,6 +187,11 @@ const ui = new UI({
       campaignChapter: chDef.chapter,
       carryHero: chDef.chapter > 1 ? prog.carryHero : null,
     });
+  }),
+  onStartArena: (heroClass) => beginGame(() => {
+    initAudio(); sfx('win');
+    setDifficulty('normal');
+    startArenaRun(heroClass || 'paladin');
   }),
   onContinueSave: () => beginGame(() => { initAudio(); continueGame(); }),
   onEndTurn: () => endTurn(),
@@ -790,10 +796,10 @@ function buildMapHoverHtml(obj) {
 }
 
 function returnToTitleScreen() {
-  saveGame();
+  if (!state.arena?.active) saveGame();
+  state.arena = null;
   stopBgm();
   stopMapAmbience();
-  stopCastleMusic();
   stopCastleMusic();
   stopBattleMusic();
   if (battle) { battle.dispose(); battle = null; }
@@ -1000,7 +1006,7 @@ function buildSavePayload() {
   };
 }
 function saveGame(keyName = SAVE_KEY) {
-  if (state.mode !== 'map' || state.over) return false;
+  if (state.mode !== 'map' || state.over || state.arena?.active) return false;
   try {
     localStorage.setItem(keyName, JSON.stringify(buildSavePayload()));
     return true;
@@ -1572,6 +1578,141 @@ function maybeSpawnEnemy() {
       sfx('lose');
       return;
     }
+  }
+}
+
+function startArenaRun(classId = 'paladin') {
+  const cls = HERO_CLASSES[classId] || HERO_CLASSES.paladin;
+  const h = createBaseHero({
+    id: 'arena_hero',
+    name: cls.name,
+    classId: cls.id,
+    army: createArenaStartingArmy(cls.id),
+  });
+  h.atk += (cls.bonus?.atk || 0) + 1;
+  h.def += (cls.bonus?.def || 0) + 1;
+  h.mpMax += (cls.bonus?.mp || 0) + 2;
+  h.mp = h.mpMax;
+  Object.assign(h.skills, cls.startSkills || {});
+  state.arena = {
+    active: true,
+    wave: 1,
+    totalKills: 0,
+    hero: h,
+    mageTier: cls.id === 'archmage' ? 2 : 1,
+    unlockedSpells: [],
+  };
+  state.over = false;
+  ui.hideStart();
+  world.setShowcaseMode(false);
+  controls.enabled = true;
+  launchArenaWave();
+}
+
+function launchArenaWave() {
+  const ar = state.arena;
+  if (!ar || !ar.active) return;
+  if (battle) { battle.dispose(); battle = null; }
+  const wDef = getArenaWave(ar.wave);
+  ar.hero.mp = ar.hero.mpMax;
+  const startArmy = ar.hero.army.map(a => ({ ...a }));
+  flashSceneFade();
+  state.mode = 'battle';
+  ui.setMode('battle');
+  setCameraBattle();
+  stopBgm();
+  stopMapAmbience();
+  stopCastleMusic();
+  if (!state.muted) {
+    playRichSfx('horn');
+    startBattleMusic(!!wDef.isBoss || !!wDef.isSiege);
+  }
+  battle = new Battle({
+    scene: battleScene,
+    playerArmy: startArmy,
+    enemyArmy: wDef.stacks.map(s => ({ ...s })),
+    hero: ar.hero,
+    enemyHero: wDef.enemyHero || null,
+    theme: wDef.theme || 'grass',
+    isSiege: !!wDef.isSiege,
+    isBoss: !!wDef.isBoss,
+    homeFortress: false,
+    mageTier: ar.mageTier,
+    unlockedSpells: ar.unlockedSpells,
+    buildings: {},
+    warMachines: { tent: ar.wave >= 3, ballista: ar.wave >= 5, ammo_cart: ar.wave >= 4 },
+    weekEvent: null,
+    shadows: state.quality !== 'low',
+    ui,
+    onSpellCast: () => addCareerStat('spellsCast', 1),
+    onLuckTrigger: () => unlockAchievement('lucky_strike'),
+    onEnd: (win, surviving, kills, report) => onArenaWaveEnd(win, surviving, kills || 0, startArmy, report),
+  });
+  ui.toast(`🗼 无尽试炼塔 · ${wDef.title}`, 'round');
+}
+
+function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
+  if (battle) { battle.dispose(); battle = null; }
+  stopBattleMusic();
+  const ar = state.arena;
+  if (!ar || !ar.active) return;
+  ar.totalKills += kills;
+  addCareerStat('totalKills', kills);
+
+  if (win === true) {
+    addCareerStat('battlesWon', 1);
+    const rec = recordArenaWave(ar.wave, ar.hero.classId);
+    // 战后抚恤复活 25% 本场阵亡伤兵，保持肉鸽爬塔流畅爽感
+    const nextArmy = [];
+    for (const st of startArmy) {
+      const rem = (surviving || []).find(x => x.type === st.type)?.count || 0;
+      const lost = Math.max(0, st.count - rem);
+      const count = rem + Math.ceil(lost * 0.25);
+      if (count > 0) nextArmy.push({ type: st.type, count });
+    }
+    ar.hero.army = nextArmy.length ? nextArmy : [{ type: 'pikeman', count: 12 }];
+    // 每层自动成长 1 级属性
+    ar.hero.level++;
+    if (ar.hero.level % 2) ar.hero.atk++; else ar.hero.def++;
+    ar.hero.mpMax += 2;
+    ar.hero.mp = ar.hero.mpMax;
+
+    const choices = rollArenaDraftChoices(ar.wave, ar.hero);
+    const nextWave = getArenaWave(ar.wave + 1);
+    playRichSfx('achievement');
+    ui.openArenaDraftModal(ar, choices, nextWave, pick => {
+      if (pick.id === 'troop') {
+        const ex = ar.hero.army.find(a => a.type === pick.unitType);
+        if (ex) ex.count += pick.unitCount;
+        else if (ar.hero.army.length < 7) ar.hero.army.push({ type: pick.unitType, count: pick.unitCount });
+        else ar.hero.army[0].count += pick.unitCount;
+      } else if (pick.id === 'artifact' && pick.artifactKey) {
+        applyArtifactEffect(ar.hero, null, pick.artifactKey);
+      } else if (pick.id === 'stats') {
+        ar.hero.atk += 2; ar.hero.def += 2; ar.hero.mpMax += 6; ar.hero.mp = ar.hero.mpMax;
+      } else if (pick.id === 'revive_buff') {
+        ar.hero.army.forEach(a => { a.count = Math.max(a.count + 1, Math.round(a.count * 1.25)); });
+        ar.hero.atk += 1; ar.hero.def += 1;
+      } else if (pick.id === 'arcane_mastery') {
+        ar.mageTier = 3;
+        ar.hero.mpMax += 6; ar.hero.mp = ar.hero.mpMax;
+        const sk = ar.hero.classId === 'archmage' ? 'sorcery' : 'offense';
+        ar.hero.skills[sk] = Math.min(3, (ar.hero.skills[sk] || 0) + 1);
+      }
+      playRichSfx('upgrade_all');
+      ar.wave++;
+      launchArenaWave();
+    }, () => {
+      returnToTitleScreen();
+    });
+    void rec;
+  } else {
+    const rec = loadArenaRecord();
+    ui.openArenaOverModal(ar, rec.bestWave, () => {
+      startArenaRun(ar.hero.classId);
+    }, () => {
+      returnToTitleScreen();
+    });
   }
 }
 
@@ -2259,7 +2400,7 @@ function loop() {
 loop();
 
 // ---------- 调试句柄 ----------
-window.__game = { state, world, ui, getBattle: () => battle, startBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
+window.__game = { state, world, ui, getBattle: () => battle, startBattle, startArenaRun, endTurn, saveGame, readSave, maybeSpawnEnemy,
   castAdventureSpell, triggerRandomEvent, setLang, getLang,
   getGpuMemory: () => ({ ...renderer.info.memory }),
   getCamTarget: () => controls.target, getCamPos: () => camera.position,
