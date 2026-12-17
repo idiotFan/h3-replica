@@ -174,10 +174,10 @@ async function main() {
   check('F1 快捷键速查浮层正常显示', await evl(`document.getElementById('modal-box').textContent.includes('快捷键与核心机制速查')`));
   await evl(`__game.ui.closeModal()`);
 
-  // 测试全屏交互式战略世界沙盘
+  // 测试全屏交互式战略世界沙盘 + 探索度进度条与快捷镜头定位
   await evl(`document.getElementById('btn-worldmap')?.click()`);
   await sleep(180);
-  check('全屏交互式世界沙盘正常打开与绘制', await evl(`!!document.getElementById('wm-canvas') && document.querySelectorAll('[data-wmf]').length === 5`));
+  check('全屏交互式世界沙盘正常打开与绘制', await evl(`!!document.getElementById('wm-canvas') && document.querySelectorAll('[data-wmf]').length === 5 && document.querySelectorAll('[data-wm-jump]').length >= 2 && document.getElementById('modal-box').textContent.includes('大陆探索度')`));
   await evl(`__game.ui.closeModal()`);
 
   // 测试多英雄切换 + 英雄会师交接面板
@@ -241,7 +241,7 @@ async function main() {
   // 测试英雄档案 6 槽装备纸娃娃网格 + 切换【铁壁护弓阵】阵型
   await evl(`document.getElementById('btn-hero-sheet')?.click()`);
   await sleep(160);
-  check('英雄档案渲染 6 槽骑士装备纸娃娃网格', await evl(`document.querySelectorAll('.paperdoll-grid .pd-slot').length === 6`));
+  check('英雄档案渲染 6 槽骑士装备纸娃娃网格', await evl(`document.querySelectorAll('.paperdoll-grid .pd-slot').length === 6 && !!document.querySelector('.form-mini-grid') && !!document.querySelector('.hero-ult-card')`));
   await evl(`document.querySelector('[data-form="box"]')?.click()`);
   await sleep(140);
   check('英雄档案切换战场阵型【铁壁护弓阵】成功', await evl(`__game.state.hero.formation === 'box'`));

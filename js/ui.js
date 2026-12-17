@@ -1120,7 +1120,8 @@ export class UI {
         state.res.gold -= 2000; state.res.wood -= 6; state.res.ore -= 6;
         const ak = pool[Math.floor(Math.random() * pool.length)];
         const a = ARTIFACTS_FULL[ak];
-        helpers.onBuyArtifact?.(ak);
+        helpers.onForgeArtifact?.(ak);
+        if (!helpers.onForgeArtifact) helpers.onBuyArtifact?.(ak);
         playRichSfx('build');
         this.toast(`🔥 神器出炉！铁匠宗师为你锻造了【${a.name}】并立即装备！`, 'good');
         onChange();
@@ -1204,15 +1205,40 @@ export class UI {
         || '<div style="font-size:12px;color:var(--text-dim)">尚未习得技能，升级后可选择</div>';
 
       const curForm = h.formation || 'balanced';
+      const fDef = FORMATIONS[curForm] || FORMATIONS.balanced;
+      // 3x8 迷你六角排布示意图（直观展示远程/前锋在战场左翼的落位！）
+      const fCells = [];
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 3; c++) {
+          const si = fDef.slots.findIndex(([sc, sr]) => sc === c && sr === r);
+          const isRangedSlot = fDef.rangedFirst && si === 0;
+          const bg = si >= 0
+            ? (isRangedSlot ? '#fbbf24' : '#3b82f6')
+            : 'rgba(255,255,255,.06)';
+          fCells.push(`<span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:14px;border-radius:3px;font-size:9px;font-weight:700;background:${bg};color:${si >= 0 ? '#0c0a07' : 'transparent'};margin-left:${r % 2 ? '8px' : '0'}">${si >= 0 ? (isRangedSlot ? '弓' : si + 1) : '·'}</span>`);
+        }
+      }
+      const formGridHtml = `<div class="form-mini-grid" style="display:grid;grid-template-columns:repeat(3,22px);gap:2px 4px;padding:6px 10px;background:rgba(12,9,5,.65);border:1px solid rgba(118,92,41,.38);border-radius:6px;flex-shrink:0" title="左翼战场部署示意（数字为部队序号，金色为远程安全角位）">${fCells.join('')}</div>`;
+      const ultCardHtml = cls?.ultimate ? `
+        <div class="hero-ult-card" style="margin-top:10px;padding:8px 10px;border-radius:7px;background:linear-gradient(135deg,rgba(88,40,124,.38),rgba(24,18,12,.82));border:1px solid #c084fc">
+          <div style="font-size:12px;color:#e9d5ff;font-weight:700">✦ 英雄战场绝技【${cls.ultimate.name}】 <small style="color:var(--text-dim)">(快捷键 E · 每战一次)</small></div>
+          <div style="font-size:11px;color:var(--text-mid);margin-top:3px;line-height:1.45">${cls.ultimate.desc}</div>
+        </div>` : '';
       const formHtml = `
         <h3 style="margin-top:12px">战场出阵阵型</h3>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:5px">
-          ${Object.values(FORMATIONS).map(f => `
-            <button class="btn-gold btn-sm ${curForm === f.id ? 'q-on' : ''}" data-form="${f.id}" title="${f.desc}">
-              ${icon(f.icon, 12)} ${f.name}
-            </button>`).join('')}
-        </div>
-        <div style="font-size:11px;color:var(--text-dim);margin-top:4px">${(FORMATIONS[curForm] || FORMATIONS.balanced).desc}</div>`;
+        <div style="display:flex;gap:10px;align-items:flex-start;margin-top:5px">
+          <div style="flex:1">
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              ${Object.values(FORMATIONS).map(f => `
+                <button class="btn-gold btn-sm ${curForm === f.id ? 'q-on' : ''}" data-form="${f.id}" title="${f.desc}">
+                  ${icon(f.icon, 12)} ${f.name}
+                </button>`).join('')}
+            </div>
+            <div style="font-size:11px;color:var(--text-dim);margin-top:5px;line-height:1.5">${fDef.desc}</div>
+            ${ultCardHtml}
+          </div>
+          ${formGridHtml}
+        </div>`;
 
       // 6 槽经典骑士装备纸娃娃网格（头盔/武器/盾牌/护甲/战靴/圣物饰品）+ 多余宝物副袋
       const SLOT_DEFS = [
@@ -1832,6 +1858,21 @@ export class UI {
     const expMines = objs.filter(o => o.kind === 'mine' && isExp(o.x, o.y));
     const expLandmarks = objs.filter(o => o.kind === 'landmark' && isExp(o.x, o.y));
     const expEnemies = objs.filter(o => (o.kind === 'monster' || o.kind === 'enemyCastle') && isExp(o.x, o.y));
+    let totalLand = 0, expLand = 0;
+    for (let x = 0; x < MW; x++) for (let y = 0; y < MH; y++) {
+      if (world.type[x][y] !== 'water') { totalLand++; if (isExp(x, y)) expLand++; }
+    }
+    const expPct = totalLand ? Math.round((expLand / totalLand) * 100) : 100;
+    const waypoints = [];
+    if (world.castlePos) waypoints.push({ label: '🏰 王国城堡', x: world.castlePos.x, y: world.castlePos.y });
+    if (world.hero) waypoints.push({ label: '⚔ 当前英雄', x: world.hero.x, y: world.hero.y });
+    for (const o of objs) {
+      if (!isExp(o.x, o.y)) continue;
+      if (o.kind === 'enemyCastle') waypoints.push({ label: `🏴 ${o.data.name || '敌方城堡'}`, x: o.x, y: o.y });
+      else if (o.kind === 'monster' && o.data.boss) waypoints.push({ label: '🐉 黑龙巢穴', x: o.x, y: o.y });
+      else if (o.kind === 'landmark' && o.data.landmark === 'grail_site') waypoints.push({ label: '🏆 传说圣杯', x: o.x, y: o.y });
+      else if (o.kind === 'landmark' && o.data.landmark === 'vault' && !o.data.cleared) waypoints.push({ label: '💎 失落宝库', x: o.x, y: o.y });
+    }
 
     const draw = () => {
       const cv = $('wm-canvas');
@@ -1925,12 +1966,22 @@ export class UI {
            <div class="panel-box">
              <h3>已探明战场情报</h3>
              <div class="wm-legend">
+               <div class="wm-leg-row" style="flex-direction:column;align-items:stretch;gap:4px">
+                 <div style="display:flex;justify-content:space-between;font-size:11.5px"><span>🗺 大陆探索度</span><b style="color:var(--gold)">${expPct}%</b></div>
+                 <div style="height:5px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden"><div style="height:100%;width:${expPct}%;background:linear-gradient(90deg,#34d399,#ffd76b)"></div></div>
+               </div>
                <div class="wm-leg-row"><span><i class="wm-dot" style="background:#fff;border:1px solid #2563eb"></i>我方英雄</span><b>${(state.heroes || [state.hero]).length} 位</b></div>
                <div class="wm-leg-row"><span><i class="wm-dot" style="background:#38bdf8"></i>已占 / 未占矿场</span><b>${expMines.filter(m => m.data.owned).length} / ${expMines.length}</b></div>
                <div class="wm-leg-row"><span><i class="wm-dot" style="background:#34d399"></i>已探明大陆奇观</span><b>${expLandmarks.length} 处</b></div>
                <div class="wm-leg-row"><span><i class="wm-dot" style="background:#f97316"></i>已探明敌军据点</span><b>${expEnemies.length} 处</b></div>
                <div class="wm-leg-row"><span><i class="wm-dot" style="background:#ffd76b"></i>远古方尖碑进度</span><b>${state.obelisksVisited || 0}/${state.obeliskTotal || 3}</b></div>
                <div class="wm-leg-row"><span><i class="wm-dot" style="background:#ffd76b"></i>已标记书签</span><b>${world.bookmarks ? world.bookmarks.size : 0} 处</b></div>
+             </div>
+             <div style="margin-top:8px">
+               <div style="font-size:11px;color:var(--gold);margin-bottom:5px;font-weight:700">快捷镜头定位</div>
+               <div style="display:flex;gap:5px;flex-wrap:wrap">
+                 ${waypoints.slice(0, 6).map(wp => `<button class="btn-gold btn-sm" data-wm-jump="${wp.x},${wp.y}">${wp.label}</button>`).join('')}
+               </div>
              </div>
              <div style="font-size:11.5px;color:var(--text-dim);margin-top:10px;line-height:1.6">
                • 点击左侧沙盘任意位置即可将 3D 镜头快速切换至该区域。<br>
@@ -1944,6 +1995,13 @@ export class UI {
       $('btn-close-modal').onclick = () => this.closeModal();
       this.els.modalBox.querySelectorAll('[data-wmf]').forEach(b => {
         b.onclick = () => { filter = b.dataset.wmf; render(); };
+      });
+      this.els.modalBox.querySelectorAll('[data-wm-jump]').forEach(b => {
+        b.onclick = () => {
+          const [jx, jy] = b.dataset.wmJump.split(',').map(Number);
+          this.closeModal();
+          onJumpTile?.(jx, jy);
+        };
       });
       const cv = $('wm-canvas');
       if (cv) cv.onclick = e => {

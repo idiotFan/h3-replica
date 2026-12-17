@@ -447,6 +447,12 @@ function openCastleModal() {
       addChronicle(`在皇家宝物商行购入【${ARTIFACTS_FULL[ak]?.name || ak}】`);
       saveGame();
     },
+    onForgeArtifact: (ak) => {
+      applyArtifactEffect(state.hero, world.hero, ak);
+      addChronicle(`在皇家神器锻造炉亲手锻造【${ARTIFACTS_FULL[ak]?.name || ak}】`);
+      unlockAchievement('relic_forger');
+      saveGame();
+    },
     onSellArtifact: (ak, val) => {
       revertArtifact(ak, state.hero, world.hero);
       state.res.gold += val;
@@ -531,6 +537,7 @@ function castAdventureSpell(spellKey) {
     worldFloater('✦ 时空回城', 'crit');
     ui.toast('施放【回城术】：瞬间传送回王国城堡正门！', 'good');
     addChronicle(`${(h.name || '英雄').split(' · ')[0]} 施放【回城术】瞬返王城`);
+    unlockAchievement('portal_walker');
   } else if (spellKey === 'summon_guard') {
     const uType = state.barracksUpgraded ? 'pikeman2' : 'pikeman';
     const owned = h.army.find(a => a.type === uType);
@@ -692,6 +699,7 @@ function handleLandmark(obj) {
       playRichSfx('grail');
       worldFloater('✦ 星界瞬移', 'crit');
       ui.toast(`穿越【${LANDMARKS[lk].name}】，瞬间传送至【${LANDMARKS[destKind].name}】！`, 'good');
+      unlockAchievement('portal_walker');
     } else {
       ui.toast('另一端星界传送门未响应', 'warn');
     }
@@ -1661,6 +1669,7 @@ function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
 
   if (win === true) {
     addCareerStat('battlesWon', 1);
+    if (ar.wave >= 5) unlockAchievement('arena_champion');
     const rec = recordArenaWave(ar.wave, ar.hero.classId);
     // 战后抚恤复活 25% 本场阵亡伤兵，保持肉鸽爬塔流畅爽感
     const nextArmy = [];
@@ -1905,7 +1914,8 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
       recordVictory({ day: state.day, diff: getDifficultyKey(), scenario: state.scenario });
       let campBanner = '';
       if (state.campaignChapter) {
-        recordCampaignChapterWin(state.campaignChapter, h, state.day);
+        const cProg = recordCampaignChapterWin(state.campaignChapter, h, state.day);
+        if (cProg.cleared[1] && cProg.cleared[2] && cProg.cleared[3]) unlockAchievement('campaign_trilogy');
         const chDef = CAMPAIGN_CHAPTERS.find(x => x.chapter === state.campaignChapter);
         campBanner = state.campaignChapter < 3
           ? `<br><span style="color:#4ade80;font-weight:700">★ 剧情战役【${chDef?.title || ''}】凯旋！下一章已解锁，英雄属性与神器已存档继承！</span>`

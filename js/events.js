@@ -167,4 +167,173 @@ export const KINGDOM_EVENTS = [
       },
     ],
   },
+  {
+    id: 'sunken_caravan',
+    title: '沉没的商船遗骸',
+    icon: 'gold',
+    desc: '退潮露出一艘搁浅在暗礁上的王国古商船，船舱里似乎还封存着成箱金币与优质橡木。',
+    choices: [
+      {
+        id: 'salvage_gold',
+        label: '打捞沉船宝库',
+        costText: '免费',
+        desc: '立即获得 金币 +1400 与 经验 +80',
+        canPick: () => true,
+        apply: (state, ctx) => {
+          state.res.gold += 1400;
+          ctx.grantXp(80);
+          return '打捞商船宝库：获得金币 +1400、经验 +80！';
+        },
+      },
+      {
+        id: 'salvage_mats',
+        label: '拆解船木与铁锚',
+        costText: '免费',
+        desc: '立即获得 木材 +8 与 矿石 +6，加速雄城建设',
+        canPick: () => true,
+        apply: (state) => {
+          state.res.wood += 8;
+          state.res.ore += 6;
+          return '收集优质船木与精铁：木材 +8、矿石 +6！';
+        },
+      },
+    ],
+  },
+  {
+    id: 'arcane_comet',
+    title: '星界彗星划过天际',
+    icon: 'book',
+    desc: '一道蔚蓝彗尾照亮破晓苍穹，魔力潮汐涌动！法师们请求举行仪式汲取星界伟力。',
+    choices: [
+      {
+        id: 'comet_ritual',
+        label: '举行星界汲魔仪式',
+        costText: '花费 500 金币',
+        desc: '当前英雄魔力上限永久 +4，并提前领悟一项 2 阶强力法术',
+        canPick: (state) => state.res.gold >= 500,
+        apply: (state) => {
+          state.res.gold -= 500;
+          state.hero.mpMax += 4;
+          state.hero.mp = state.hero.mpMax;
+          const sp = ['frost', 'blind'].find(k => !(state.unlockedSpells || []).includes(k));
+          if (sp) { state.unlockedSpells = state.unlockedSpells || []; state.unlockedSpells.push(sp); }
+          return `星界仪式圆满！魔力上限 +4${sp ? `，并领悟【${sp === 'frost' ? '寒冰之环' : '失明术'}】` : ''}！`;
+        },
+      },
+      {
+        id: 'comet_inspire',
+        label: '观星誓师·鼓舞全军',
+        costText: '免费',
+        desc: '当前英雄获得 +220 经验，并立即补满魔法值',
+        canPick: () => true,
+        apply: (state, ctx) => {
+          state.hero.mp = state.hero.mpMax;
+          ctx.grantXp(220);
+          return '全军望星宣誓：英雄经验 +220，魔力全满！';
+        },
+      },
+    ],
+  },
+  {
+    id: 'paladin_pilgrims',
+    title: '圣殿朝圣骑士团',
+    icon: 'shield',
+    desc: '一支巡游大陆的圣殿朝圣骑士队听闻你的威名，慕名来到阵前愿助一臂之力。',
+    choices: [
+      {
+        id: 'enlist_knights',
+        label: '拨付军饷收编骑士',
+        costText: '花费 650 金币',
+        desc: '立即招募 5 名剑士（若已升级兵营则为 4 名十字军！）',
+        canPick: (state) => {
+          const t = state.barracksUpgraded ? 'swordsman2' : 'swordsman';
+          return state.res.gold >= 650 && (state.hero.army.some(a => a.type === t) || state.hero.army.length < 7);
+        },
+        apply: (state) => {
+          state.res.gold -= 650;
+          const t = state.barracksUpgraded ? 'swordsman2' : 'swordsman';
+          const cnt = state.barracksUpgraded ? 4 : 5;
+          const ex = state.hero.army.find(a => a.type === t);
+          if (ex) ex.count += cnt; else state.hero.army.push({ type: t, count: cnt });
+          return `圣殿骑士团宣誓效忠：${t === 'swordsman2' ? '十字军' : '剑士'} x${cnt} 加入军团！`;
+        },
+      },
+      {
+        id: 'knight_blessing',
+        label: '受礼圣光祝福',
+        costText: '免费',
+        desc: '英雄永久 防御 +1 且获得 +150 经验',
+        canPick: () => true,
+        apply: (state, ctx) => {
+          state.hero.def += 1;
+          ctx.grantXp(150);
+          return '圣光护佑统帅：英雄永久防御 +1、经验 +150！';
+        },
+      },
+    ],
+  },
+  {
+    id: 'ancient_cartographer',
+    title: '漂泊的古老测绘师',
+    icon: 'compass',
+    desc: '一位踏遍群岛的老测绘师在营火旁歇脚，他手中的羊皮卷绘有大片未知领地的秘道。',
+    choices: [
+      {
+        id: 'buy_chart',
+        label: '重金收购秘境海图',
+        costText: '花费 400 金币',
+        desc: '驱散英雄周围 16 格辽阔迷雾并获 +120 经验',
+        canPick: (state) => state.res.gold >= 400,
+        apply: (state, ctx) => {
+          state.res.gold -= 400;
+          ctx.revealAround(16);
+          ctx.grantXp(120);
+          return '展开古老海图：周围 16 格迷雾驱散，经验 +120！';
+        },
+      },
+      {
+        id: 'ask_shortcut',
+        label: '请教林间捷径',
+        costText: '免费',
+        desc: '当前英雄今日立即恢复 +6 移动力！',
+        canPick: () => true,
+        apply: (state, ctx) => {
+          ctx.addMove(6);
+          return '掌握山川捷径：今日移动力 +6！';
+        },
+      },
+    ],
+  },
+  {
+    id: 'mercenary_envoy',
+    title: '暗影佣兵密使',
+    icon: 'skull',
+    desc: '一名披黑斗篷的佣兵密使在黎明潜入营帐，愿以金银换取一批强悍的异族雇佣兵。',
+    choices: [
+      {
+        id: 'hire_sellswords',
+        label: '雇佣幽灵暗影小队',
+        costText: '花费 900 金币',
+        desc: '立即将 5 只会生命汲取的【幽灵】收入麾下！',
+        canPick: (state) => state.res.gold >= 900 && (state.hero.army.some(a => a.type === 'ghost') || state.hero.army.length < 7),
+        apply: (state) => {
+          state.res.gold -= 900;
+          const ex = state.hero.army.find(a => a.type === 'ghost');
+          if (ex) ex.count += 5; else state.hero.army.push({ type: 'ghost', count: 5 });
+          return '签订暗影契约：幽灵 x5 听候调遣！';
+        },
+      },
+      {
+        id: 'reject_envoy',
+        label: '严词拒绝·彰显王道',
+        costText: '免费',
+        desc: '全军士气高涨：英雄永久 攻击 +1',
+        canPick: () => true,
+        apply: (state) => {
+          state.hero.atk += 1;
+          return '坚守王室荣耀：英雄永久攻击 +1！';
+        },
+      },
+    ],
+  },
 ];

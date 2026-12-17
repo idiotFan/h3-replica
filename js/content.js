@@ -386,4 +386,8 @@ export const ACHIEVEMENTS = [
   { id: 'war_engineer',   name: '攻城工程师', rarity: 'common',    icon: 'sword',   desc: '在铁匠铺购置战争器械' },
   { id: 'lucky_strike',   name: '天命所归',   rarity: 'common',    icon: 'star',    desc: '在战斗中触发幸运一击' },
   { id: 'twin_victory',   name: '大陆霸主',   rarity: 'epic',      icon: 'trophy',  desc: '在【双王争霸】或【焦土远征】剧本中获胜' },
+  { id: 'campaign_trilogy', name: '王座纪元统帅', rarity: 'legendary', icon: 'crown', desc: '通关剧情战役《王座纪元三部曲》全部三章' },
+  { id: 'arena_champion', name: '试炼塔征服者', rarity: 'epic',      icon: 'trophy',  desc: '在【无尽试炼塔】成功突破第 5 层暗影亲王要塞' },
+  { id: 'relic_forger',   name: '神匠锻魂',   rarity: 'rare',      icon: 'fire',    desc: '在皇家铁匠铺亲手锻造一件高阶上古神器' },
+  { id: 'portal_walker',  name: '星界旅者',   rarity: 'common',    icon: 'compass', desc: '使用双向星界传送门或回城术完成跨大陆跃迁' },
 ];
