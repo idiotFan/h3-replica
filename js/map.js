@@ -2355,6 +2355,7 @@ export class WorldMap {
         }
       } else if (o.kind === 'landmark') {
         if (o.mesh.userData.spinner) o.mesh.userData.spinner.rotation.z -= dt * 1.4;
+        if (o.mesh.userData.beaconSpin) o.mesh.userData.beaconSpin.rotation.y += dt * 0.95;
         if (o.mesh.userData.floatGem) {
           o.mesh.userData.floatGem.rotation.y += dt * 1.8;
           o.mesh.userData.floatGem.position.y += Math.sin(this.time * 3 + o.x) * dt * 0.14;

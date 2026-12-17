@@ -552,6 +552,17 @@ export class UI {
     this.bannerTimer = setTimeout(() => b.classList.remove('tb-anim'), 1500);
   }
 
+  /** 首领/攻城/敌方英雄开战史诗战吼浮条（非阻塞，4.5秒优雅渐隐） */
+  showBattleQuote(speaker, quote, accent = '#ef4444') {
+    $('battle-quote')?.remove();
+    const d = document.createElement('div');
+    d.id = 'battle-quote';
+    d.style.borderColor = accent;
+    d.innerHTML = `<span class="bq-spk" style="color:${accent}">⚔ ${speaker}</span><span class="bq-txt">${quote}</span>`;
+    document.body.appendChild(d);
+    setTimeout(() => d.remove(), 4500);
+  }
+
   // ---------- 战术提示 ----------
   showTooltip(x, y, html) {
     const t = $('tooltip');
@@ -854,7 +865,11 @@ export class UI {
                 <div class="card-btns"><button data-wm="${m.id}" ${can ? '' : 'disabled'}>${owned ? '已购置' : '购置'}</button></div>
               </div>
             </div>`;
-          }).join('') + `</div>` : `<div class="barracks"><span>尚未修建【皇家铁匠铺】，建成后可购置重型弩车、急救帐篷与军需弹药车。</span></div>`;
+          }).join('') + `</div>
+          <div class="barracks" style="margin-top:8px;border-color:#c084fc">
+            <span>🔥 <b>皇家神器锻造炉</b>：消耗多余建材锻造 1 件当前英雄尚未拥有的【稀有/史诗/传说】神器！（耗 2000 金币 + 6 木材 + 6 矿石）</span>
+            <button id="btn-forge-relic" class="btn-gold btn-primary" ${(state.res.gold >= 2000 && state.res.wood >= 6 && state.res.ore >= 6) ? '' : 'disabled'}>🔥 锻造上古神器</button>
+          </div>` : `<div class="barracks"><span>尚未修建【皇家铁匠铺】，建成后可购置重型弩车、急救帐篷与军需弹药车，并开启神器锻造炉。</span></div>`;
 
         const ART_PRICE = { common: 900, rare: 1800, epic: 3200, legendary: 4800 };
         const mStock = state.marketArtifacts || ['ring_haste', 'crown_kings', 'dragon_blade'];
@@ -1094,6 +1109,23 @@ export class UI {
           render();
         };
       });
+
+      // 皇家神器锻造炉（把中后期多余木材/矿石熔铸为未拥有高阶神器）
+      const forgeBtn = $('btn-forge-relic');
+      if (forgeBtn) forgeBtn.onclick = () => {
+        if (state.res.gold < 2000 || state.res.wood < 6 || state.res.ore < 6) return;
+        const owned = new Set(hero.artifacts || []);
+        const pool = Object.keys(ARTIFACTS_FULL).filter(k => !owned.has(k) && ARTIFACTS_FULL[k].rarity !== 'common');
+        if (!pool.length) { this.toast('你已集齐大陆所有高阶传说神器！', 'good'); return; }
+        state.res.gold -= 2000; state.res.wood -= 6; state.res.ore -= 6;
+        const ak = pool[Math.floor(Math.random() * pool.length)];
+        const a = ARTIFACTS_FULL[ak];
+        helpers.onBuyArtifact?.(ak);
+        playRichSfx('build');
+        this.toast(`🔥 神器出炉！铁匠宗师为你锻造了【${a.name}】并立即装备！`, 'good');
+        onChange();
+        render();
+      };
 
       // 宝物商行购入与出售
       const ART_PRICE_BIND = { common: 900, rare: 1800, epic: 3200, legendary: 4800 };

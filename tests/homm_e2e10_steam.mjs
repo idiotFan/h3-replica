@@ -153,7 +153,7 @@ async function main() {
   await sleep(200);
   check('酒馆招募第 2 名英雄成功', await evl(`__game.state.heroes.length === 2 && __game.world.playerHeroes.length === 2`));
 
-  // 切到市场与铁匠铺购置重型弩车、弹药车与宝物商行神器！
+  // 切到市场与铁匠铺购置重型弩车、弹药车、宝物商行神器与铁匠铺神器锻造炉！
   await evl(`document.querySelector('[data-tab="market"]').click()`);
   await sleep(150);
   await evl(`document.querySelector('[data-wm="ballista"]')?.click()`);
@@ -162,6 +162,10 @@ async function main() {
   await sleep(150);
   check('铁匠铺购置战争器械成功', await evl(`__game.state.warMachines.ballista && __game.state.warMachines.ammo_cart`));
   check('皇家宝物商行购入并装备传奇宝物成功', await evl(`__game.state.hero.artifacts.length >= 1`));
+  const artBeforeForge = await evl(`__game.state.hero.artifacts.length`);
+  await evl(`document.getElementById('btn-forge-relic')?.click()`);
+  await sleep(120);
+  check('铁匠铺【皇家神器锻造炉】熔铸并装备高阶神器', await evl(`__game.state.hero.artifacts.length === ${artBeforeForge + 1}`));
   await evl(`__game.ui.closeModal()`);
 
   // 测试 F1 快捷键速查面板
@@ -353,6 +357,7 @@ async function main() {
   })()`);
   await waitFor(`__game.state.mode === 'battle' && __game.getBattle()?.active`, 12000);
   check('黑龙巢穴进入熔岩火山主题战场', await evl(`__game.getBattle().isBoss === true && !!__game.getBattle().lavaMat`));
+  check('黑龙首领开战触发史诗战吼横幅', await evl(`!!document.getElementById('battle-quote') && document.getElementById('battle-quote').textContent.includes('远古黑龙')`));
 
   await waitFor(`(() => { const b = __game.getBattle(); return b && !b.busy && b.active && b.active.side === 0; })()`, 15000);
   const dragonHpBefore = await evl(`(() => { const d = __game.getBattle().aliveStacks(1).find(s => s.type === 'dragon'); return d ? d.count * d.t.hp : -1; })()`);

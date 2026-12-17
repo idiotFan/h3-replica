@@ -275,6 +275,18 @@ h1, .cg-title, .load-title, .modal-title { font-family: "Ma Shan Zheng", "Noto S
   100% { opacity: 0; transform: translate(-50%, -56%) scale(1); }
 }
 
+/* ---------- 首领与攻城史诗战吼浮条 ---------- */
+#battle-quote {
+  position: fixed; top: 98px; left: 50%; transform: translateX(-50%); z-index: 36;
+  max-width: min(680px, 90vw); padding: 8px 18px; border-radius: 10px; pointer-events: none;
+  background: linear-gradient(180deg, rgba(24,16,12,.94), rgba(12,9,7,.96));
+  border: 1.5px solid #ef4444; box-shadow: 0 8px 26px rgba(0,0,0,.68);
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center;
+  animation: toastIn .35s ease-out, toastOut .55s ease-in 3.9s forwards;
+}
+.bq-spk { font-weight: 700; font-size: 13px; letter-spacing: 1px; white-space: nowrap; }
+.bq-txt { font-size: 13px; color: var(--text-hi); }
+
 /* ---------- 提示气泡 ---------- */
 #toasts { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 90; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; transition: top .18s ease; }
 body:has(#modal:not(.hidden)) #toasts { top: 8px; }

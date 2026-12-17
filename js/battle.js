@@ -83,6 +83,26 @@ export class Battle {
     this.deploy();
     this.ui.updateBattleTools?.({ autoBattle: this.autoBattle, speedMult: this.speedMult, warMachines: this.warMachines });
     this.startRound(true);
+    this._emitOpeningWarcry();
+  }
+
+  /** 首领战 / 攻城战 / 敌方英雄对决开场史诗战吼横幅 */
+  _emitOpeningWarcry() {
+    if (this.isBoss) {
+      playRichSfx('dragon_breath');
+      this.ui.showBattleQuote?.('远古黑龙 · 熔岩霸主', '「渺小的凡人，竟敢踏足焦土王座？在黑龙吐息中化作灰烬吧！」', '#ef4444');
+    } else if (this.isSiege) {
+      const spk = this.enemyHero?.name || '暗影守城统领';
+      this.ui.showBattleQuote?.(spk, '「全军登城！箭塔满弦、死守城垣，叫王室余孽有来无回！」', '#f59e0b');
+    } else if (this.enemyHero) {
+      const taunts = [
+        '「这片大陆容不下两位王者，拔剑领死吧！」',
+        '「你的军队不过是待宰羔羊，准备迎接毁灭！」',
+        '「在绝对的暗影军威面前，任何阵型都是徒劳！」',
+      ];
+      const q = taunts[Math.floor(Math.random() * taunts.length)];
+      this.ui.showBattleQuote?.(this.enemyHero.name || '敌方领主', q, '#c084fc');
+    }
   }
 
   /** 聚合英雄职业 + 宝物 + 套装 + 建筑 + 周天象的战斗加成 */

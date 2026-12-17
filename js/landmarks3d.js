@@ -306,13 +306,28 @@ export function makeLandmarkMesh(kind) {
       break;
     }
     case 'tower': {
-      // 瞭望高塔
+      // 瞭望高塔（带旋转灯塔金光锥）
       addMesh(g, new THREE.CylinderGeometry(0.36, 0.52, 2.25, 8), stoneMat, 0, 1.12, 0);
       addMesh(g, new THREE.CylinderGeometry(0.52, 0.44, 0.22, 8), stoneMat, 0, 2.28, 0);
       addMesh(g, new THREE.ConeGeometry(0.55, 0.55, 8), matL(0x2f65bd), 0, 2.9, 0);
       const beacon = addMesh(g, new THREE.SphereGeometry(0.18, 8, 6),
         new THREE.MeshBasicMaterial({ color: 0xffe47a }), 0, 2.55, 0, false);
       beacon.userData.lamp = true;
+      const beamPivot = new THREE.Group();
+      beamPivot.position.set(0, 2.55, 0);
+      const cone = new THREE.Mesh(
+        new THREE.ConeGeometry(0.55, 3.2, 10, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0xffe88c, transparent: true, opacity: 0.22,
+          side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+        })
+      );
+      cone.rotation.z = Math.PI / 2;
+      cone.position.x = 1.6;
+      cone.userData.lamp = true;
+      beamPivot.add(cone);
+      g.add(beamPivot);
+      g.userData.beaconSpin = beamPivot;
       break;
     }
     case 'shrine': {
@@ -347,6 +362,9 @@ export function makeLandmarkMesh(kind) {
       const rune = addMesh(g, new THREE.BoxGeometry(0.12, 0.95, 0.35),
         matL(0xfde047, { emissive: 0xf59e0b, emissiveIntensity: 1.1 }), 0, 1.18, 0, false);
       rune.userData.lamp = true;
+      const obRing = addMesh(g, new THREE.TorusGeometry(0.38, 0.04, 6, 18), goldMat, 0, 2.15, 0, false);
+      obRing.rotation.x = Math.PI / 2.3;
+      g.userData.beaconSpin = obRing;
       break;
     }
     case 'dwelling_griffin': {
@@ -416,6 +434,10 @@ export function makeLandmarkMesh(kind) {
       const gate = addMesh(g, new THREE.BoxGeometry(0.42, 0.52, 0.12),
         matL(0xf59e0b, { emissive: 0xd97706, emissiveIntensity: 1.1 }), 0, 0.44, 0.82, false);
       gate.userData.lamp = true;
+      const relicOrb = addMesh(g, new THREE.OctahedronGeometry(0.24),
+        matL(0xfde047, { emissive: 0xf59e0b, emissiveIntensity: 1.3 }), 0, 2.12, 0, false);
+      relicOrb.userData.lamp = true;
+      g.userData.floatGem = relicOrb;
       break;
     }
     case 'grail_site': {
