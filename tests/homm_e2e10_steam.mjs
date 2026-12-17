@@ -152,6 +152,11 @@ async function main() {
   const mutedAfter = await evl(`__game.state.muted === true && document.getElementById('btn-mute-quick')?.textContent === '🔇'`);
   await evl(`document.getElementById('btn-mute-quick')?.click()`);
   check('顶栏快捷静音按钮支持一键静音/恢复同步', mutedAfter && await evl(`__game.state.muted === false`));
+  check('顶栏资源悬浮提示展示每日金币/木材/矿石详细收支明细', await evl(`(() => {
+    const gt = document.getElementById('r-gold')?.parentElement?.title || '';
+    const wt = document.getElementById('r-wood')?.parentElement?.title || '';
+    return gt.includes('每日金币收入明细') && gt.includes('主城基础') && wt.includes('每日木材收入');
+  })()`));
   check('顶栏昼夜天时日晷与【P 键纯净摄影模式】工作正常', await evl(`(() => {
     const dp = document.getElementById('btn-day-phase');
     if (!dp) return false;

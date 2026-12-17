@@ -201,11 +201,19 @@ export class UI {
         artGold += ARTIFACTS_FULL[ak]?.eff?.goldDay || 0;
       }
     }
-    let gold = DIFF.castleIncome + bGold + (state.capturedCastles || 0) * 500 + state.mines.gold * MINES.gold.income.gold + estatesGold + artGold;
-    if (state.weekEvent?.goldMult) gold = Math.round(gold * state.weekEvent.goldMult);
-    const wood = state.mines.sawmill * MINES.sawmill.income.wood + bonusMat;
-    const ore = state.mines.ore * MINES.ore.income.ore + bonusMat;
-    return { gold, wood, ore };
+    const castleCapGold = (state.capturedCastles || 0) * 500;
+    const minesGold = state.mines.gold * MINES.gold.income.gold;
+    let gold = DIFF.castleIncome + bGold + castleCapGold + minesGold + estatesGold + artGold;
+    const weekMult = state.weekEvent?.goldMult || 1;
+    if (weekMult !== 1) gold = Math.round(gold * weekMult);
+    const minesWood = state.mines.sawmill * MINES.sawmill.income.wood;
+    const minesOre = state.mines.ore * MINES.ore.income.ore;
+    const wood = minesWood + bonusMat;
+    const ore = minesOre + bonusMat;
+    return {
+      gold, wood, ore,
+      breakdown: { base: DIFF.castleIncome, bGold, castleCapGold, minesGold, estatesGold, artGold, weekMult, minesWood, minesOre, bonusMat },
+    };
   }
 
   // ---------- 顶部资源栏 + H3 历法 + 周事件 ----------
@@ -227,9 +235,20 @@ export class UI {
       }
     }
     const inc = this.computeDailyIncome(state);
+    const bd = inc.breakdown || {};
     this.els.rGold.innerHTML = `${state.res.gold}<small class="inc">+${inc.gold}</small>`;
     this.els.rWood.innerHTML = `${state.res.wood}<small class="inc">+${inc.wood}</small>`;
     this.els.rOre.innerHTML = `${state.res.ore}<small class="inc">+${inc.ore}</small>`;
+    const gParts = [`主城基础 +${bd.base || 0}`];
+    if (bd.bGold) gParts.push(`城镇建筑 +${bd.bGold}`);
+    if (bd.castleCapGold) gParts.push(`光复要塞 +${bd.castleCapGold}`);
+    if (bd.minesGold) gParts.push(`金矿 +${bd.minesGold}`);
+    if (bd.estatesGold) gParts.push(`理财术 +${bd.estatesGold}`);
+    if (bd.artGold) gParts.push(`宝物 +${bd.artGold}`);
+    if (bd.weekMult && bd.weekMult !== 1) gParts.push(`周天象 ×${bd.weekMult}`);
+    if (this.els.rGold?.parentElement) this.els.rGold.parentElement.title = `每日金币收入明细 (+${inc.gold}/天)：\n${gParts.join(' · ')}`;
+    if (this.els.rWood?.parentElement) this.els.rWood.parentElement.title = `每日木材收入 (+${inc.wood}/天)：伐木场 +${bd.minesWood || 0}${bd.bonusMat ? ` · 宗师理财 +${bd.bonusMat}` : ''}`;
+    if (this.els.rOre?.parentElement) this.els.rOre.parentElement.title = `每日矿石收入 (+${inc.ore}/天)：矿石场 +${bd.minesOre || 0}${bd.bonusMat ? ` · 宗师理财 +${bd.bonusMat}` : ''}`;
     // 经典 H3 体验细节：当全部未休整英雄移动力耗尽时，结束回合按钮温和闪耀翡翠金光提醒进入下一天
     const heroes = state.heroes && state.heroes.length ? state.heroes : [state.hero];
     const allSpent = heroes.every(h => h._sleeping || Math.floor(h.movePoints ?? 0) <= 0);
@@ -637,6 +656,16 @@ export class UI {
     this.bannerTimer = setTimeout(() => b.classList.remove('tb-anim'), 1500);
   }
 
+  /** 大地图敌方回合行军仪式感横幅 */
+  setEnemyTurnBanner(visible, text = '⚔ 暗影领主正在调兵遣将…') {
+    $('enemy-turn-banner')?.remove();
+    if (!visible) return;
+    const d = document.createElement('div');
+    d.id = 'enemy-turn-banner';
+    d.textContent = getLang() === 'en' ? '⚔ Enemy Lord is marching…' : text;
+    document.body.appendChild(d);
+  }
+
   /** 首领/攻城/敌方英雄开战史诗战吼浮条（非阻塞，4.5秒优雅渐隐） */
   showBattleQuote(speaker, quote, accent = '#ef4444') {
     $('battle-quote')?.remove();
@@ -762,10 +791,10 @@ export class UI {
 
       const tabsHtml = `
         <div class="tab-bar">
-          <button class="tab-btn ${activeTab === 'recruit' ? 'active' : ''}" data-tab="recruit">${icon('sword', 13)} 招募与升级</button>
-          <button class="tab-btn ${activeTab === 'build' ? 'active' : ''}" data-tab="build">${icon('castle', 13)} 城镇建设 (${Object.values(bld).filter(Boolean).length})</button>
-          <button class="tab-btn ${activeTab === 'tavern' ? 'active' : ''}" data-tab="tavern">${icon('hero', 13)} 酒馆招将 (${(state.heroes?.length || 1)}/3)</button>
-          <button class="tab-btn ${activeTab === 'market' ? 'active' : ''}" data-tab="market">${icon('gold', 13)} 市场与铁匠铺</button>
+          <button class="tab-btn ${activeTab === 'recruit' ? 'active' : ''}" data-tab="recruit">${icon('sword', 13)} ${i18nT('castle.tab.recruit', '招募与升级')}</button>
+          <button class="tab-btn ${activeTab === 'build' ? 'active' : ''}" data-tab="build">${icon('castle', 13)} ${i18nT('castle.tab.build', '城镇建设')} (${Object.values(bld).filter(Boolean).length})</button>
+          <button class="tab-btn ${activeTab === 'tavern' ? 'active' : ''}" data-tab="tavern">${icon('hero', 13)} ${i18nT('castle.tab.tavern', '酒馆招将')} (${(state.heroes?.length || 1)}/3)</button>
+          <button class="tab-btn ${activeTab === 'market' ? 'active' : ''}" data-tab="market">${icon('gold', 13)} ${i18nT('castle.tab.market', '市场与铁匠铺')}</button>
         </div>`;
 
       let bodyHtml = '';
@@ -1494,7 +1523,7 @@ export class UI {
          <div class="modal-res">${cls ? `${cls.title} · 专长：${cls.specialty}` : ''}</div>
          <div class="hero-sheet-grid">
            <div class="panel-box">
-             <h3>核心属性</h3>
+             <h3>${i18nT('hero.sec.stats', '核心属性')}</h3>
              <div class="stat-grid">
                <div class="stat-box"><span>攻击</span><b>${h.atk}</b></div>
                <div class="stat-box"><span>防御</span><b>${h.def}</b></div>
@@ -1503,16 +1532,16 @@ export class UI {
                <div class="stat-box" title="高士气可触发额外连动一次"><span>士气 / 幸运</span><b style="color:#fde047">${moralePct}% / ${luckPct}%</b></div>
                <div class="stat-box" title="综合大法师、魔力技能、三级魔法塔与神器"><span>法术增幅</span><b style="color:#c084fc">+${spellPct}%</b></div>
              </div>
-             <h3 style="margin-top:12px">已习得技能</h3>
+             <h3 style="margin-top:12px">${i18nT('hero.sec.skills', '已习得技能')}</h3>
              <div class="stat-grid">${skillsHtml}</div>
-             <h3 style="margin-top:12px">宝物与传奇套装</h3>
+             <h3 style="margin-top:12px">${i18nT('hero.sec.relics', '宝物与传奇套装')}</h3>
              ${equipHtml}
              ${setHtml}
            </div>
            <div class="panel-box">
              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;border-bottom:1px solid rgba(118,92,41,.35);padding-bottom:4px">
-               <h3 style="margin:0;border:0;padding:0">麾下军团（可调位与分兵）</h3>
-               <button id="btn-army-tidy" class="btn-gold btn-sm" title="合并重复兵种并按战力阶位智能排序">一键整编</button>
+               <h3 style="margin:0;border:0;padding:0">${i18nT('hero.sec.army', '麾下军团（可调位与分兵）')}</h3>
+               <button id="btn-army-tidy" class="btn-gold btn-sm" title="合并重复兵种并按战力阶位智能排序">${i18nT('hero.btn.tidy', '一键整编')}</button>
              </div>
              ${armyHtml || '<div style="font-size:12px;color:var(--text-dim)">暂无部队</div>'}
              ${caravanHtml}
@@ -1977,11 +2006,11 @@ export class UI {
       this.openModal(
         `<div class="modal-title">${icon('book', 20)} ${i18nT('codex.title', '英雄无敌百科图鉴')}</div>
          <div class="tab-bar">
-           <button class="tab-btn ${tab === 'units' ? 'active' : ''}" data-ct="units">兵种与特技 (${Object.keys(UNITS).length})</button>
-           <button class="tab-btn ${tab === 'spells' ? 'active' : ''}" data-ct="spells">魔法典籍 (${totalSpells})</button>
-           <button class="tab-btn ${tab === 'artifacts' ? 'active' : ''}" data-ct="artifacts">传奇宝物 (${totalArts})</button>
-           <button class="tab-btn ${tab === 'landmarks' ? 'active' : ''}" data-ct="landmarks">大陆奇观 (${totalLandmarks})</button>
-           <button class="tab-btn ${tab === 'heroes' ? 'active' : ''}" data-ct="heroes">传奇英雄 (${totalHeroes})</button>
+           <button class="tab-btn ${tab === 'units' ? 'active' : ''}" data-ct="units">${i18nT('codex.tab.units', '兵种与特技')} (${Object.keys(UNITS).length})</button>
+           <button class="tab-btn ${tab === 'spells' ? 'active' : ''}" data-ct="spells">${i18nT('codex.tab.spells', '魔法典籍')} (${totalSpells})</button>
+           <button class="tab-btn ${tab === 'artifacts' ? 'active' : ''}" data-ct="artifacts">${i18nT('codex.tab.arts', '传奇宝物')} (${totalArts})</button>
+           <button class="tab-btn ${tab === 'landmarks' ? 'active' : ''}" data-ct="landmarks">${i18nT('codex.tab.lands', '大陆奇观')} (${totalLandmarks})</button>
+           <button class="tab-btn ${tab === 'heroes' ? 'active' : ''}" data-ct="heroes">${i18nT('codex.tab.heroes', '传奇英雄')} (${totalHeroes})</button>
          </div>
          <div style="display:flex;justify-content:center;margin-bottom:10px">
            <input id="codex-search" class="seed-input" style="width:min(360px,90%);padding:6px 12px;font-size:12.5px" type="text" placeholder="🔍 输入关键词快速检索（如：飞行、次元之门、龙之圣殿、套装…）" value="${query.replace(/"/g, '&quot;')}">
@@ -2730,7 +2759,7 @@ export class UI {
   // ---------- 快捷键速查浮层（F1 随时唤出） ----------
   openHotkeyCheatsheet() {
     this.openModal(
-      `<div class="modal-title">${icon('book', 20)} 快捷键与核心机制速查 (F1)</div>
+      `<div class="modal-title">${icon('book', 20)} ${i18nT('hk.title', '快捷键与核心机制速查 (F1)')}</div>
        <div class="hero-sheet-grid">
          <div class="panel-box">
            <h3>大地图战略指令</h3>
@@ -2781,13 +2810,13 @@ export class UI {
       </div>`).join('');
 
     this.openModal(
-      `<div class="modal-title">${icon('gear', 20)} 系统设置</div>
+      `<div class="modal-title">${icon('gear', 20)} ${i18nT('set.title', '系统设置')}</div>
        <div class="set-row">
-         <span>全局静音</span>
+         <span>${i18nT('set.mute', '全局静音')}</span>
          <button id="set-mute" class="btn-gold">${muted ? '已静音' : '开启中'}</button>
        </div>
        <div class="set-row">
-         <span>主音量 / 音乐 / 音效</span>
+         <span>${i18nT('set.vol', '主音量 / 音乐 / 音效')}</span>
          <div class="set-q">
            <label style="font-size:12px">主 <input id="vol-master" class="vol-slider" type="range" min="0" max="100" value="${Math.round(v.master * 100)}"></label>
            <label style="font-size:12px">乐 <input id="vol-bgm" class="vol-slider" type="range" min="0" max="100" value="${Math.round(v.bgm * 100)}"></label>
@@ -2796,7 +2825,7 @@ export class UI {
          </div>
        </div>
        <div class="set-row">
-         <span>画面品质</span>
+         <span>${i18nT('set.quality', '画面品质')}</span>
          <div class="set-q">
            <button data-q="high" class="btn-gold ${quality === 'high' ? 'q-on' : ''}">高（阴影+泛光）</button>
            <button data-q="medium" class="btn-gold ${quality === 'medium' ? 'q-on' : ''}">中（均衡）</button>
@@ -2804,7 +2833,7 @@ export class UI {
          </div>
        </div>
        <div class="set-row">
-         <span>昼夜循环</span>
+         <span>${i18nT('set.daylock', '昼夜循环')}</span>
          <button id="set-daylock" class="btn-gold">${dayLocked ? '锁定晴朗白昼' : '自动昼夜流转'}</button>
        </div>
        <div class="set-row">
@@ -2815,11 +2844,11 @@ export class UI {
          </div>
        </div>
        <div class="set-row">
-         <span>无障碍配色（色盲高对比蓝/橙棋盘）</span>
+         <span>${i18nT('set.cb', '无障碍配色（色盲高对比蓝/橙棋盘）')}</span>
          <button id="set-colorblind" class="btn-gold ${colorblind ? 'q-on' : ''}">${colorblind ? '已开启（高对比）' : '标准奇幻配色'}</button>
        </div>
        <div class="set-row">
-         <span>界面缩放（高分屏/掌机适配）</span>
+         <span>${i18nT('set.uiscale', '界面缩放（高分屏/掌机适配）')}</span>
          <div class="set-q">
            <button data-uisc="0.9" class="btn-gold ${sc === '0.9' ? 'q-on' : ''}">紧凑 90%</button>
            <button data-uisc="1" class="btn-gold ${sc === '1' ? 'q-on' : ''}">标准 100%</button>

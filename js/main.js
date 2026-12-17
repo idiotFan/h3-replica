@@ -1674,8 +1674,9 @@ function endTurn() {
   maybeSpawnEnemy();
   world.battlePending = null;
   if (world.enemyHeroes.length) {
-    ui.toast('⚔ 敌方回合行动中…', 'round');
+    ui.setEnemyTurnBanner(true, `⚔ 敌方领主正在调兵遣将（${world.enemyHeroes.length} 支敌军）…`);
     world.runEnemyTurn().then(() => {
+      ui.setEnemyTurnBanner(false);
       world.updateFog();
       refreshUI();
       if (world.battlePending) {

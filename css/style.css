@@ -189,6 +189,21 @@ body.cb-mode .stk-label.ally .stk-hp-fill { background: linear-gradient(90deg, #
 body.cb-mode .stk-label.enemy .stk-hp-fill { background: linear-gradient(90deg, #ea580c, #fb923c); }
 body.cb-mode .toast.good { border-color: #38bdf8; color: #bae6fd; }
 body.cb-mode .toast.warn { border-color: #f97316; color: #fed7aa; }
+/* ---------- 敌方回合行军横幅（经典 H3 敌方动向仪式感） ---------- */
+#enemy-turn-banner {
+  position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 44;
+  background: linear-gradient(90deg, rgba(64,14,14,.94), rgba(110,22,22,.96), rgba(64,14,14,.94));
+  border: 1.5px solid #ef4444; border-radius: 10px; padding: 7px 22px;
+  color: #fecaca; font-size: 13.5px; font-weight: 700; letter-spacing: 2px;
+  box-shadow: 0 8px 28px rgba(0,0,0,.68), 0 0 18px rgba(239,68,68,.38);
+  pointer-events: none; overflow: hidden;
+}
+#enemy-turn-banner::after {
+  content: ""; position: absolute; left: 0; bottom: 0; height: 2.5px; width: 45%;
+  background: linear-gradient(90deg, transparent, #fca5a5, #fbbf24, transparent);
+  animation: enemySweep 1.15s linear infinite;
+}
+@keyframes enemySweep { from { transform: translateX(-110%); } to { transform: translateX(330%); } }
 .tb-res { display: flex; gap: 16px; font-size: 13.5px; align-items: center; }
 .res { display: inline-flex; align-items: center; gap: 4px; background: rgba(42,32,16,.55); padding: 3px 10px; border-radius: 16px; border: 1px solid rgba(118,92,41,.45); }
 .res b { color: var(--text-hi); margin-left: 2px; font-weight: 700; }

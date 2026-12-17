@@ -85,6 +85,32 @@ const DICT = {
   'school.water':      { zh: '水系', en: 'Water' },
   'school.air':        { zh: '气系', en: 'Air' },
   'school.earth':      { zh: '土系', en: 'Earth' },
+
+  // 核心弹窗双语支持（城堡 / 英雄 / 设置 / 百科 / 快捷键 / 冒险魔法）
+  'castle.tab.recruit': { zh: '招募与升级', en: 'Recruit & Upgrade' },
+  'castle.tab.build':   { zh: '城镇建设', en: 'Town Hall' },
+  'castle.tab.tavern':  { zh: '酒馆招将', en: 'Tavern' },
+  'castle.tab.market':  { zh: '市场与铁匠铺', en: 'Market & Smith' },
+  'hero.sec.stats':     { zh: '核心属性', en: 'Core Attributes' },
+  'hero.sec.skills':    { zh: '已习得技能', en: 'Learned Skills' },
+  'hero.sec.relics':    { zh: '宝物与传奇套装', en: 'Relics & Legendary Sets' },
+  'hero.sec.army':      { zh: '麾下军团（可调位与分兵）', en: 'Army Roster (Reorder & Split)' },
+  'hero.btn.tidy':      { zh: '一键整编', en: 'Auto-Sort' },
+  'codex.tab.units':    { zh: '兵种与特技', en: 'Units & Traits' },
+  'codex.tab.spells':   { zh: '魔法典籍', en: 'Spell Grimoire' },
+  'codex.tab.arts':     { zh: '传奇宝物', en: 'Relics' },
+  'codex.tab.lands':    { zh: '大陆奇观', en: 'Landmarks' },
+  'codex.tab.heroes':   { zh: '传奇英雄', en: 'Heroes' },
+  'set.title':          { zh: '系统设置', en: 'System Settings' },
+  'set.mute':           { zh: '全局静音', en: 'Master Mute' },
+  'set.vol':            { zh: '主音量 / 音乐 / 音效', en: 'Master / Music / SFX' },
+  'set.quality':        { zh: '画面品质', en: 'Graphics Quality' },
+  'set.daylock':        { zh: '昼夜循环', en: 'Day / Night Cycle' },
+  'set.cb':             { zh: '无障碍配色（色盲高对比蓝/橙棋盘）', en: 'Colorblind High-Contrast Mode (Blue/Orange)' },
+  'set.uiscale':        { zh: '界面缩放（高分屏/掌机适配）', en: 'UI Scale (HiDPI / Steam Deck)' },
+  'set.savefile':       { zh: '存档文件', en: 'Save File Export' },
+  'hk.title':           { zh: '快捷键与核心机制速查 (F1)', en: 'Controls & Hotkeys Reference (F1)' },
+  'ui.close':           { zh: '关闭', en: 'Close' },
 };
 
 const UNIT_EN = {
