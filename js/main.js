@@ -101,6 +101,7 @@ const state = {
   buildings: {},
   warMachines: {},
   garrison: [],
+  relicStash: [],
   weekEvent: null,
   obelisksVisited: 0,
   obeliskTotal: 3,
@@ -356,14 +357,20 @@ function addChronicle(text) {
   if (state.chronicle.length > 60) state.chronicle.splice(0, state.chronicle.length - 60);
 }
 
-// 给英雄装备宝物 + 套装检查（支持全部 12 件传奇宝物，含撤销回滚）
-function applyArtifactEffect(h, worldH, art) {
+// 给英雄装备宝物 + 套装检查（支持全部 16 件传奇宝物，含撤销回滚与行囊穿戴防刷机制）
+function applyArtifactEffect(h, worldH, art, fromStash = false) {
   const def = ARTIFACTS_FULL[art];
   const e = def?.eff || {};
   if (e.atk) h.atk += e.atk;
   if (e.def) h.def += e.def;
-  if (e.move && worldH) { worldH.moveMax += e.move; worldH.movePoints += e.move; }
-  if (e.mp) { h.mpMax += e.mp; h.mp += e.mp; }
+  if (e.move && worldH) {
+    worldH.moveMax += e.move;
+    if (!fromStash) worldH.movePoints += e.move;
+  }
+  if (e.mp) {
+    h.mpMax += e.mp;
+    if (!fromStash) h.mp += e.mp;
+  }
   h.artifacts = h.artifacts || [];
   h.artifacts.push(art);
   if (h.artifacts.length >= 4) unlockAchievement('treasure_lord');
@@ -375,7 +382,7 @@ function applyArtifactEffect(h, worldH, art) {
       if (setDef.bonus.atk) h.atk += setDef.bonus.atk;
       if (setDef.bonus.def) h.def += setDef.bonus.def;
       ui.toast(`★ 传奇套装【${setDef.name}】激活！${setDef.desc}`, 'good');
-      addChronicle(`激活传奇套装【${setDef.name}】！`);
+      if (!fromStash) addChronicle(`激活传奇套装【${setDef.name}】！`);
       playRichSfx('grail');
       world?.spawnHeroBurst?.(0xc084fc);
       unlockAchievement('set_master');
@@ -805,6 +812,29 @@ function openHeroSheetModal() {
       applyArtifactEffect(target, dstW, ak);
       playRichSfx('coin');
       ui.toast(`📦 驿车快马送达！已将【${ARTIFACTS_FULL[ak]?.name || ak}】转交给 ${(target.name || '英雄').split(' · ')[0]}！`, 'good');
+      return true;
+    },
+    onUnequipArtifact: (artKey) => {
+      const h = state.hero;
+      if (!h.artifacts || !h.artifacts.includes(artKey)) return false;
+      const wh = world.playerHeroes[state.heroes.indexOf(h)] || world.hero;
+      revertArtifact(artKey, h, wh);
+      state.relicStash = state.relicStash || [];
+      state.relicStash.push(artKey);
+      playRichSfx('ui_tab');
+      ui.toast(`🎒 已将【${ARTIFACTS_FULL[artKey]?.name || artKey}】卸下收入王国宝物行囊`, '');
+      return true;
+    },
+    onEquipFromStash: (stashIdx) => {
+      const stash = state.relicStash || [];
+      const ak = stash[stashIdx];
+      if (!ak) return false;
+      const h = state.hero;
+      const wh = world.playerHeroes[state.heroes.indexOf(h)] || world.hero;
+      stash.splice(stashIdx, 1);
+      applyArtifactEffect(h, wh, ak, true);
+      playRichSfx('pickup');
+      ui.toast(`✦ 已从王国行囊穿戴【${ARTIFACTS_FULL[ak]?.name || ak}】！`, 'good');
       return true;
     },
   });
@@ -1376,6 +1406,7 @@ function buildSavePayload() {
       buildings: state.buildings,
       warMachines: state.warMachines,
       garrison: state.garrison || [],
+      relicStash: state.relicStash || [],
       weekEvent: state.weekEvent,
       obelisksVisited: state.obelisksVisited,
       obeliskTotal: state.obeliskTotal,
@@ -1485,6 +1516,7 @@ function applySavedState(s) {
   state.buildings = s.buildings || {};
   state.warMachines = s.warMachines || {};
   state.garrison = Array.isArray(s.garrison) ? s.garrison : [];
+  state.relicStash = Array.isArray(s.relicStash) ? s.relicStash : [];
   state.weekEvent = s.weekEvent || null;
   state.obelisksVisited = s.obelisksVisited || 0;
   state.obeliskTotal = s.obeliskTotal || 3;
@@ -1633,6 +1665,7 @@ function resetState(opts = null) {
   state.buildings = {};
   state.warMachines = {};
   state.garrison = [];
+  state.relicStash = [];
   state.weekEvent = null;
   state.obelisksVisited = 0;
   state.obeliskTotal = 3;

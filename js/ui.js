@@ -538,11 +538,12 @@ export class UI {
   // ---------- 战场 UI ----------
   updateQueue(queue, active, round, nextRoundPreview = []) {
     const items = [];
+    const maxCur = (typeof window !== 'undefined' && window.innerWidth >= 1480) ? 6 : 4;
     if (active) items.push(this.queueChip(active, true));
-    for (const st of queue.slice(0, 7)) if (st.alive) items.push(this.queueChip(st, false));
+    for (const st of queue.slice(0, maxCur)) if (st.alive) items.push(this.queueChip(st, false));
     if (nextRoundPreview && nextRoundPreview.length) {
-      const slotsLeft = Math.max(2, Math.min(3, 10 - items.length));
-      items.push(`<span class="q-next-div" style="font-size:10.5px;color:var(--gold);padding:2px 6px;border-left:1px solid rgba(255,215,107,.45);opacity:.85;white-space:nowrap" title="下回合优先行动顺位预览">R${round + 1} ▶</span>`);
+      const slotsLeft = (typeof window !== 'undefined' && window.innerWidth >= 1480) ? 3 : 2;
+      items.push(`<span class="q-next-div" style="font-size:10.5px;color:var(--gold);padding:2px 5px;border-left:1px solid rgba(255,215,107,.45);opacity:.88;white-space:nowrap;flex-shrink:0" title="下回合优先行动顺位预览">R${round + 1} ▶</span>`);
       for (const ns of nextRoundPreview.slice(0, slotsLeft)) {
         if (ns.alive) items.push(this.queueChip(ns, false, true));
       }
@@ -1532,7 +1533,7 @@ export class UI {
   }
 
   // ---------- 英雄详细档案面板（属性/专长/宝物套装/编队调整/英雄换兵） ----------
-  openHeroSheet(state, onChange, { onSwitchHero, onTransferArmy, onCourierArtifact } = {}) {
+  openHeroSheet(state, onChange, { onSwitchHero, onTransferArmy, onCourierArtifact, onUnequipArtifact, onEquipFromStash } = {}) {
     const render = () => {
       const h = state.hero;
       const cls = HERO_CLASSES[h.classId];
@@ -1634,9 +1635,13 @@ export class UI {
         const ai = arts.findIndex((ak, idx) => !usedIdx.has(idx) && sd.match.includes(ARTIFACTS_FULL[ak]?.slot));
         if (ai >= 0) {
           usedIdx.add(ai);
-          const a = ARTIFACTS_FULL[arts[ai]] || { name: arts[ai], desc: '', rarity: 'common' };
+          const ak = arts[ai];
+          const a = ARTIFACTS_FULL[ak] || { name: ak, desc: '', rarity: 'common' };
           return `<div class="pd-slot filled rarity-${a.rarity}" title="${a.desc}">
-            <div class="pd-slot-lbl">${sd.label} · ${RARITY_LABEL[a.rarity] || ''}</div>
+            <div class="pd-slot-lbl" style="display:flex;justify-content:space-between;align-items:center">
+              <span>${sd.label} · ${RARITY_LABEL[a.rarity] || ''}</span>
+              ${onUnequipArtifact ? `<button class="btn-gold" data-unequip-art="${ak}" style="font-size:9.5px;padding:1px 5px;line-height:1.2" title="卸下收入王国宝物行囊供任意英雄调换">卸下</button>` : ''}
+            </div>
             <div style="font-weight:700;color:var(--gold)">${a.name}</div>
             <div style="color:var(--text-mid);font-size:10.5px">${a.desc}</div>
           </div>`;
@@ -1651,10 +1656,24 @@ export class UI {
         ? `<div class="equip-list" style="margin-top:6px">` + extras.map(ak => {
             const a = ARTIFACTS_FULL[ak] || { name: ak, desc: '', rarity: 'common' };
             return `<div class="equip-slot rarity-${a.rarity}">
-              <div style="font-weight:700;color:var(--gold)">${a.name} <small style="color:var(--text-dim)">[副槽·${RARITY_LABEL[a.rarity] || ''}]</small></div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                <div style="font-weight:700;color:var(--gold)">${a.name} <small style="color:var(--text-dim)">[副槽·${RARITY_LABEL[a.rarity] || ''}]</small></div>
+                ${onUnequipArtifact ? `<button class="btn-gold" data-unequip-art="${ak}" style="font-size:9.5px;padding:1px 5px" title="卸下收入王国宝物行囊">卸下</button>` : ''}
+              </div>
               <div style="color:var(--text-mid);margin-top:2px">${a.desc}</div>
             </div>`;
           }).join('') + `</div>` : '';
+      const stash = state.relicStash || [];
+      const stashHtml = stash.length
+        ? `<div id="relic-stash-box" style="margin-top:7px;padding:6px 8px;background:rgba(28,22,12,.72);border:1px solid rgba(212,168,68,.42);border-radius:6px">
+            <div style="font-size:11px;color:var(--gold);margin-bottom:5px;font-weight:700">🎒 王国共享宝物行囊 (${stash.length}) · 任意英雄可随时穿戴切换套装</div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap">
+              ${stash.map((ak, si) => {
+                const a = ARTIFACTS_FULL[ak] || { name: ak, desc: '', rarity: 'common', color: 0xffd76b };
+                return `<button class="btn-gold btn-sm" data-equip-stash="${si}" title="${a.desc}（点击立即由当前英雄穿戴）"><span class="dot" style="background:#${(a.color || 0xffd76b).toString(16).padStart(6, '0')}"></span>${a.name} ↑穿戴</button>`;
+              }).join('')}
+            </div>
+          </div>` : '';
       const equipTotals = { atk: 0, def: 0, mp: 0, move: 0, goldDay: 0 };
       for (const ak of arts) {
         const e = ARTIFACTS_FULL[ak]?.eff || {};
@@ -1674,7 +1693,7 @@ export class UI {
       const eqSumHtml = eqParts.length
         ? `<div id="hero-relic-summary" style="font-size:11px;color:#fde68a;background:rgba(92,68,20,.32);border:1px solid rgba(250,204,21,.35);border-radius:5px;padding:3px 7px;margin-top:5px">✦ 神器累计加成：<b>${eqParts.join(' · ')}</b></div>`
         : '';
-      const equipHtml = `<div class="paperdoll-grid">${slotCards}</div>${extraHtml}${eqSumHtml}`;
+      const equipHtml = `<div class="paperdoll-grid">${slotCards}</div>${extraHtml}${stashHtml}${eqSumHtml}`;
 
       const armyHtml = h.army.map((a, idx) => {
         const t = UNITS[a.type];
@@ -1815,6 +1834,16 @@ export class UI {
       this.els.modalBox.querySelectorAll('[data-courier-art]').forEach(btn => {
         btn.onclick = () => {
           if (onCourierArtifact?.(btn.dataset.courierArt)) { onChange(); render(); }
+        };
+      });
+      this.els.modalBox.querySelectorAll('[data-unequip-art]').forEach(btn => {
+        btn.onclick = () => {
+          if (onUnequipArtifact?.(btn.dataset.unequipArt)) { onChange(); render(); }
+        };
+      });
+      this.els.modalBox.querySelectorAll('[data-equip-stash]').forEach(btn => {
+        btn.onclick = () => {
+          if (onEquipFromStash?.(Number(btn.dataset.equipStash))) { onChange(); render(); }
         };
       });
       this.els.modalBox.querySelectorAll('[data-form]').forEach(btn => {

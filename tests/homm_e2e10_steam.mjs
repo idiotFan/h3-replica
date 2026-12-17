@@ -494,6 +494,25 @@ async function main() {
     return after === before + 5 && __game.state.garrison.length === 0;
   })()`);
   check('【皇家马厩驿车】支持跨图付费急调城堡驻防精锐直达前线英雄', caravanOk);
+  // 测试王国共享宝物行囊：卸下神器进公共行囊 -> 重新穿戴（精确回算攻防且无刷蓝漏洞）
+  const stashOk = await evl(`(() => {
+    const h = __game.state.hero;
+    if (!h.artifacts || !h.artifacts.length) return false;
+    const targetArt = h.artifacts[0];
+    const atk0 = h.atk, mp0 = h.mp;
+    document.getElementById('hb-portrait-btn')?.click();
+    const unBtn = document.querySelector(\`[data-unequip-art="\${targetArt}"]\`);
+    if (!unBtn) { __game.ui.closeModal(); return false; }
+    unBtn.click();
+    const inStash = (__game.state.relicStash || []).includes(targetArt) && !!document.getElementById('relic-stash-box');
+    const eqBtn = document.querySelector('[data-equip-stash="0"]');
+    if (!eqBtn) { __game.ui.closeModal(); return false; }
+    eqBtn.click();
+    const restored = h.artifacts.includes(targetArt) && h.atk === atk0 && h.mp <= mp0 && (__game.state.relicStash || []).length === 0;
+    __game.ui.closeModal();
+    return inStash && restored;
+  })()`);
+  check('英雄档案支持【王国共享宝物行囊】自由卸下/跨英雄穿戴神器且数值精确防刷', stashOk);
 
   // 测试暗影佣兵营地雇佣中立幽灵佣兵
   await evl(`(() => {
