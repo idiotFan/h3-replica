@@ -668,12 +668,21 @@ export class UI {
   // ---------- 魔法书菜单（4 学派页签 + 魔法塔解锁阶位 + 实时伤害/魔耗精算） ----------
   isSpellMenuOpen() { return !!$('spell-menu'); }
   closeSpellMenu() { $('spell-menu')?.remove(); }
-  toggleSpellMenu(heroMp, maxTier = 1, unlockedSpells = null, previewFn = null) {
+  toggleSpellMenu(heroMp, maxTier = 1, unlockedSpells = null, previewFn = null, meta = null) {
     this.closeSpellMenu();
     let curSchool = 'all';
     const m = document.createElement('div');
     m.id = 'spell-menu';
     m.className = 'ornate';
+    const overcharged = !!(meta?.mpMax && heroMp > meta.mpMax);
+    const bonusChips = [
+      (meta?.spellPct > 0) && `<span style="color:#c084fc">${getLang() === 'en' ? `Power +${meta.spellPct}%` : `法威 +${meta.spellPct}%`}</span>`,
+      (meta?.healPct > 0) && `<span style="color:#86efac">${getLang() === 'en' ? `Heal +${meta.healPct}%` : `治疗 +${meta.healPct}%`}</span>`,
+      (meta?.mpDiscount > 0) && `<span style="color:#67e8f9">${getLang() === 'en' ? `Cost -${meta.mpDiscount} MP` : `耗魔 -${meta.mpDiscount}`}</span>`,
+    ].filter(Boolean);
+    const bonusHtml = bonusChips.length
+      ? `<span style="margin-left:6px;padding:1px 6px;border-radius:999px;background:rgba(30,22,48,.75);border:1px solid rgba(192,132,252,.38);font-size:10.5px;display:inline-flex;gap:6px;align-items:center">${bonusChips.join(' · ')}</span>`
+      : '';
     const render = () => {
       const entries = Object.entries(SPELLS).filter(([k]) => {
         if (curSchool === 'all') return true;
@@ -688,7 +697,7 @@ export class UI {
       ].map(([sk, lb]) => `<button class="wm-pill ${curSchool === sk ? 'active' : ''}" data-school="${sk}">${sk === 'all' ? '' : icon(sk, 11) + ' '}${lb}</button>`).join('');
 
       m.innerHTML = `<div class="spell-head-row">
-          <div class="spell-title">${icon('book', 16)} ${i18nT('spell.title', '魔法书')} · MP <b>${heroMp}</b> <small style="color:var(--text-dim);font-size:11px">（Lv.${maxTier}）</small></div>
+          <div class="spell-title" style="display:flex;align-items:center;flex-wrap:wrap;gap:4px">${icon('book', 16)} ${i18nT('spell.title', '魔法书')} · MP <b style="${overcharged ? 'color:#c084fc' : ''}" title="${overcharged ? '星界魔力超载中' : ''}">${overcharged ? '⚡' : ''}${heroMp}${meta?.mpMax ? `/${meta.mpMax}` : ''}</b> <small style="color:var(--text-dim);font-size:11px">（Lv.${maxTier}）</small>${bonusHtml}</div>
           <button class="spell-close" id="btn-spell-close" title="关闭 (ESC)">✕</button>
         </div>
         <div class="wm-filters" style="margin-bottom:8px">${pills}</div>
@@ -1044,8 +1053,8 @@ export class UI {
           : '';
         bodyHtml = `${forwardBanner}${grailAngelHtml}${barracksHtml}<div class="cards">${RECRUITABLE.map(unitCard).join('')}</div>${garrisonHtml}`;
       } else if (activeTab === 'build') {
-        const growthMult = (1 + (bld.citadel ? 0.35 : 0) + (bld.castle_keep ? 0.50 : 0) + (bld.grail_shrine ? 0.50 : 0));
-        const growthTags = [bld.citadel && '内城+35%', bld.castle_keep && '巨城+50%', bld.grail_shrine && '圣杯+50%'].filter(Boolean).join(' · ') || '基础产量（修筑内城/巨城可大幅提升）';
+        const growthMult = (1 + (bld.citadel ? 0.35 : 0) + (bld.castle_keep ? 0.50 : 0) + (bld.grail_shrine ? 1.0 : 0));
+        const growthTags = [bld.citadel && '内城+35%', bld.castle_keep && '巨城+50%', bld.grail_shrine && '圣杯+100%'].filter(Boolean).join(' · ') || '基础产量（修筑内城/巨城可大幅提升）';
         const growthBanner = `<div class="barracks done" style="margin-bottom:6px;font-size:12px">
           <span>🏰 <b>每周清晨免费征召预估</b>：枪兵×${Math.round(6 * growthMult)} · 弓箭手×${Math.round(4 * growthMult)} · 每日城堡税收 +${inc.gold} 金</span>
           <span style="color:#86efac">${growthTags}</span>
@@ -3412,33 +3421,44 @@ export class UI {
     const u = lead ? UNITS[lead.type] : null;
     const total = (obj.data.stacks || []).reduce((s, x) => s + x.count, 0);
     const halfGold = Math.round((obj.data.reward || 0) * 0.5);
+    const traits = lead ? (UNIT_TRAITS[lead.type] || []).map(tr => tr.name).join(' · ') : '';
+    const statStrip = u ? `<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center;padding:6px 10px;margin:0 0 10px;border-radius:8px;background:rgba(16,12,8,.72);border:1px solid rgba(182,146,74,.32);font-size:11.5px;color:var(--text-dim)">
+      <span>攻 <b style="color:var(--text-hi)">${u.atk}</b></span>
+      <span>防 <b style="color:var(--text-hi)">${u.def}</b></span>
+      <span>伤 <b style="color:#fde047">${u.dmg[0]}-${u.dmg[1]}</b></span>
+      <span>血 <b style="color:#86efac">${u.hp}</b></span>
+      <span>速 <b style="color:#93c5fd">${u.spd}</b></span>
+      ${u.ranged ? '<span style="color:#67e8f9">🏹 远程</span>' : ''}
+      ${traits ? `<span style="color:#e9d5ff">✦ ${traits}</span>` : ''}
+    </div>` : '';
     this.openModal(
       `<div class="modal-title">${icon('crown', 20)} 敌军闻风丧胆！</div>
        <div class="modal-res" style="display:flex;align-items:center;justify-content:center;gap:8px">
          ${lead ? unitBadge(lead.type, 20) : ''}
          <span>这支 <b>${u?.name || '野怪'} x${total}</b> 见你军容鼎盛，愿${canJoin ? '放下武器归顺麾下' : '丢弃部分财宝望风而逃'}！</span>
        </div>
+       ${statStrip}
        <div class="skill-cards">
          ${canJoin ? `
-           <div class="skill-card" id="dip-join">
-             <div class="skill-name">${icon('hero', 18)} 招安归顺</div>
+           <div class="skill-card" id="dip-join" data-dip-num="1">
+             <div class="skill-name"><kbd class="sp-key">1</kbd>${icon('hero', 18)} 招安归顺</div>
              <div class="skill-desc">不费一兵一卒收编 <b>${u?.name} x${lead.count}</b> 加入军团，并获得 ${halfGold} 金币！</div>
            </div>` : `
-           <div class="skill-card" id="dip-flee">
-             <div class="skill-name">${icon('move', 18)} 放任逃散</div>
+           <div class="skill-card" id="dip-flee" data-dip-num="1">
+             <div class="skill-name"><kbd class="sp-key">1</kbd>${icon('move', 18)} 放任逃散</div>
              <div class="skill-desc">免战清空该地敌军，捡取其遗落的 <b>+${halfGold} 金币</b></div>
            </div>`}
-         <div class="skill-card" id="dip-fight">
-           <div class="skill-name">${icon('sword', 18)} 决不姑息·开战</div>
+         <div class="skill-card" id="dip-fight" data-dip-num="2">
+           <div class="skill-name"><kbd class="sp-key">2</kbd>${icon('sword', 18)} 决不姑息·开战</div>
            <div class="skill-desc">立即展开战斗，赢取全部经验值与 <b>${obj.data.reward || 0} 金币</b> 战利品</div>
          </div>
        </div>`
     );
     const bj = $('dip-join');
-    if (bj) bj.onclick = () => { this.closeModal(); onChoice('join'); };
+    if (bj) bj.onclick = () => { playRichSfx('ui_tab'); this.closeModal(); onChoice('join'); };
     const bf = $('dip-flee');
-    if (bf) bf.onclick = () => { this.closeModal(); onChoice('flee'); };
-    $('dip-fight').onclick = () => { this.closeModal(); onChoice('fight'); };
+    if (bf) bf.onclick = () => { playRichSfx('ui_tab'); this.closeModal(); onChoice('flee'); };
+    $('dip-fight').onclick = () => { playRichSfx('ui_tab'); this.closeModal(); onChoice('fight'); };
   }
 
   // ---------- 双英雄大地图近距会师：部队与宝物交接面板 ----------
@@ -3962,6 +3982,8 @@ export class UI {
     let scale = 1;
     let spectator = false;
     let customTitle = null;
+    let selUnitP = 'angel';
+    let selUnitE = 'dragon';
     let pArmy = SKIRMISH_PRESETS[0].playerArmy.map(a => ({ ...a }));
     let eArmy = SKIRMISH_PRESETS[0].enemyArmy.map(a => ({ ...a }));
     let wmState = { ...(SKIRMISH_PRESETS[0].warMachines || {}) };
@@ -3974,6 +3996,14 @@ export class UI {
       wmState = { ...(pr.warMachines || {}) };
     };
     const stepOf = (tp) => (tp === 'dragon' || tp === 'angel' || tp === 'champion' || tp === 'champion2') ? 1 : 2;
+    const defaultAddCount = (tp) => (tp === 'dragon' || tp === 'angel') ? 2 : (tp === 'champion' || tp === 'champion2') ? 5 : (tp === 'griffin2' || tp === 'swordsman2' || tp === 'ghost') ? 10 : (tp === 'pikeman' || tp === 'archer' || tp === 'skeleton') ? 20 : 14;
+    const calcPower = (arr) => arr.reduce((s, a) => {
+      const u = UNITS[a.type];
+      return s + (u ? Math.round(a.count * u.hp * (1 + (u.atk + u.def) * 0.05)) : 0);
+    }, 0);
+    const allUnitOpts = (cur) => Object.entries(UNITS).map(([k, u]) =>
+      `<option value="${k}" ${k === cur ? 'selected' : ''}>${unitName(k, u.name)} (血${u.hp}/攻${u.atk})</option>`
+    ).join('');
     const render = () => {
       const p = SKIRMISH_PRESETS.find(x => x.id === presetId) || SKIRMISH_PRESETS[0];
       const presetCards = SKIRMISH_PRESETS.map(pr => {
@@ -4001,18 +4031,27 @@ export class UI {
         ['tent', '✚ 帐篷'],
         ['ammo_cart', '📦 弹药车'],
       ].map(([k, lbl]) => `<button type="button" class="wm-pill ${wmState[k] ? 'active' : ''}" data-sk-wm="${k}">${lbl}</button>`).join('')
-        + `<button type="button" id="btn-sk-spec" class="wm-pill ${spectator ? 'active' : ''}" title="开启后双方均由战术 AI 自动决战（适合观赏天使大战黑龙等史诗对决，战中可随时按 A 接管）">🤖 AI观战</button>`;
-      const renderChip = (a, idx, side) => {
+        + `<button type="button" id="btn-sk-spec" class="wm-pill ${spectator ? 'active' : ''}" title="开启后双方均由战术 AI 自动决战（适合观赏天使大战黑龙等史诗对决，战中可随时按 A 接管）">${getLang() === 'en' ? '🤖 AI Spectator' : '🤖 AI观战'}</button>`;
+      const renderChip = (a, idx, side, canDel) => {
         const stp = stepOf(a.type);
         const colStyle = side === 'e' ? 'border-color:rgba(248,113,113,.45)' : '';
         const numCol = side === 'e' ? 'color:#fca5a5' : '';
         return `<span class="chip" style="gap:4px;${colStyle}">${unitBadge(a.type, 15)}${unitName(a.type, UNITS[a.type]?.name || a.type)}<b style="${numCol}">${a.count}</b>` +
           `<button type="button" data-sk-adj="${side}:${idx}:${-stp}" style="background:none;border:0;color:var(--text-dim);cursor:pointer;padding:0 3px;font-weight:700" title="减少数量">−</button>` +
-          `<button type="button" data-sk-adj="${side}:${idx}:${stp}" style="background:none;border:0;color:var(--gold);cursor:pointer;padding:0 3px;font-weight:700" title="增加数量">+</button></span>`;
+          `<button type="button" data-sk-adj="${side}:${idx}:${stp}" style="background:none;border:0;color:var(--gold);cursor:pointer;padding:0 3px;font-weight:700" title="增加数量">+</button>` +
+          (canDel ? `<button type="button" data-sk-del="${side}:${idx}" style="background:none;border:0;color:#f87171;cursor:pointer;padding:0 2px;font-size:11px;opacity:.75" title="移出编队">×</button>` : '') +
+          `</span>`;
       };
-      const myChips = pArmy.map((a, i) => renderChip(a, i, 'p')).join('');
-      const foeChips = eArmy.map((a, i) => renderChip(a, i, 'e')).join('');
+      const myChips = pArmy.map((a, i) => renderChip(a, i, 'p', pArmy.length > 1)).join('');
+      const foeChips = eArmy.map((a, i) => renderChip(a, i, 'e', eArmy.length > 1)).join('');
+      const pPow = calcPower(pArmy), ePow = calcPower(eArmy);
       const artNames = (p.artifacts || []).map(k => ARTIFACTS_FULL[k]?.name || k).join('、');
+      const addBar = (side, arr, curSel) => arr.length >= 6
+        ? `<div style="font-size:10.5px;color:var(--text-dim);margin-top:5px">已满 6 编队（点击 × 可腾出编制）</div>`
+        : `<div style="display:flex;gap:4px;margin-top:6px;align-items:center">
+            <select id="sk-add-sel-${side}" style="flex:1;min-width:0;padding:3px 6px;border-radius:5px;border:1px solid rgba(182,146,74,.4);background:rgba(12,9,6,.85);color:var(--text-hi);font-size:11px">${allUnitOpts(curSel)}</select>
+            <button type="button" id="btn-sk-add-${side}" class="btn-gold btn-sm" style="padding:3px 7px;font-size:11px">${getLang() === 'en' ? '+ Add' : '+ 增编'}</button>
+          </div>`;
 
       this.openModal(
         `<div class="modal-title">${icon('sword', 20)} ${i18nT('skirmish.title', '自定义战术演武场 · 自由沙盘对决')}</div>
@@ -4027,16 +4066,18 @@ export class UI {
              <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">战争器械：</span>${wmPills}</div>
            </div>
            <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:6px">
-             ✨ ${customTitle ? `<b style="color:#4ade80">🎲 ${customTitle}</b> · ` : ''}英雄 Lv.${p.heroLevel} · 魔法塔 ${p.mageTier} 阶 · 神器：<b style="color:#c084fc">${artNames || '无'}</b>（点击下方 − / + 可自由增减任意兵种数量！）
+             ✨ ${customTitle ? `<b style="color:#4ade80">🎲 ${customTitle}</b> · ` : ''}英雄 Lv.${p.heroLevel} · 魔法塔 ${p.mageTier} 阶 · 神器：<b style="color:#c084fc">${artNames || '无'}</b>（支持全 16 兵种自由增编/裁撤与数量微调！）
            </div>
            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
              <div>
-               <div style="font-size:11px;color:#93c5fd;margin-bottom:4px">🛡 我方军团</div>
+               <div style="font-size:11px;color:#93c5fd;margin-bottom:4px;display:flex;justify-content:space-between"><span>🛡 我方军团 (${pArmy.length}/6)</span><span>战力 <b>${pPow}</b></span></div>
                <div style="display:flex;gap:4px;flex-wrap:wrap">${myChips}</div>
+               ${addBar('p', pArmy, selUnitP)}
              </div>
              <div>
-               <div style="font-size:11px;color:#fca5a5;margin-bottom:4px">☠ 敌方军团（${p.enemyHero?.name || '野外军团'}）</div>
+               <div style="font-size:11px;color:#fca5a5;margin-bottom:4px;display:flex;justify-content:space-between"><span>☠ 敌方军团（${p.enemyHero?.name || '野外军团'}）</span><span>战力 <b>${ePow}</b></span></div>
                <div style="display:flex;gap:4px;flex-wrap:wrap">${foeChips}</div>
+               ${addBar('e', eArmy, selUnitE)}
              </div>
            </div>
          </div>
@@ -4093,6 +4134,37 @@ export class UI {
           render();
         };
       });
+      this.els.modalBox.querySelectorAll('[data-sk-del]').forEach(btn => {
+        btn.onclick = () => {
+          const [side, idxStr] = btn.dataset.skDel.split(':');
+          const arr = side === 'p' ? pArmy : eArmy;
+          if (arr.length <= 1) return;
+          arr.splice(Number(idxStr), 1);
+          playRichSfx('ui_tab');
+          render();
+        };
+      });
+      const wireAdd = (side, arr, setSel) => {
+        const sel = $(`sk-add-sel-${side}`);
+        const btn = $(`btn-sk-add-${side}`);
+        if (sel) sel.onchange = () => setSel(sel.value);
+        if (btn && sel) btn.onclick = () => {
+          const tp = sel.value;
+          setSel(tp);
+          if (!UNITS[tp]) return;
+          const ex = arr.find(x => x.type === tp);
+          const addCnt = defaultAddCount(tp);
+          if (ex) {
+            ex.count = Math.min(99, ex.count + addCnt);
+          } else if (arr.length < 6) {
+            arr.push({ type: tp, count: addCnt });
+          }
+          playRichSfx('coin');
+          render();
+        };
+      };
+      wireAdd('p', pArmy, v => { selUnitP = v; });
+      wireAdd('e', eArmy, v => { selUnitE = v; });
       $('btn-sk-rand').onclick = () => {
         const pick = arr => arr[Math.floor(Math.random() * arr.length)];
         theme = pick(SKIRMISH_THEMES).id;
@@ -4115,7 +4187,7 @@ export class UI {
       };
       $('btn-sk-share').onclick = () => {
         const payload = {
-          p: presetId, t: theme, c: classId, s: scale,
+          p: presetId, t: theme, c: classId, s: scale, sp: spectator ? 1 : 0,
           w: [wmState.ballista ? 1 : 0, wmState.tent ? 1 : 0, wmState.ammo_cart ? 1 : 0],
           a: pArmy.map(x => [x.type, x.count]),
           e: eArmy.map(x => [x.type, x.count]),
@@ -4145,6 +4217,7 @@ export class UI {
           if (SKIRMISH_THEMES.some(x => x.id === obj.t)) theme = obj.t;
           if (HERO_CLASSES[obj.c]) classId = obj.c;
           if ([0.75, 1, 1.25].includes(Number(obj.s))) scale = Number(obj.s);
+          if ('sp' in obj) spectator = !!obj.sp;
           if (Array.isArray(obj.w)) wmState = { ballista: !!obj.w[0], tent: !!obj.w[1], ammo_cart: !!obj.w[2] };
           pArmy = na; eArmy = ne; customTitle = '导入好友演武对局';
           playRichSfx('relic_equip');

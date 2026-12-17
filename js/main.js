@@ -3371,6 +3371,7 @@ document.addEventListener('keydown', e => {
           || (n <= 3 && document.querySelector(`#modal-box .skill-card[data-skill-num="${n}"]`))
           || (n <= 3 && document.querySelector(`#modal-box [data-arena-pick="${n - 1}"]`))
           || (n <= 3 && document.querySelector(`#modal-box [data-camp-bonus="${n - 1}"]`))
+          || (n <= 2 && document.querySelector(`#modal-box [data-dip-num="${n}"]`))
           || (n <= 3 && document.querySelector(`#modal-box .skill-card[data-ev-idx="${n - 1}"]:not(.disabled)`));
         if (target) { e.preventDefault(); target.click(); return; }
       }

@@ -2436,7 +2436,15 @@ export class Battle {
     if (this.spellRound >= this.round) { this.ui.toast('本回合已施放魔法', 'warn'); return; }
     if (this.ui.isSpellMenuOpen()) { this.ui.closeSpellMenu(); return; }
     sfx('click');
-    this.ui.toggleSpellMenu(this.heroMp, this.mageTier, this.unlockedSpells, k => this.getSpellPreview(k));
+    const spellPct = Math.round(((1 + 0.15 * this.skill('sorcery')) * (1 + (this.heroBonus.spellPct || 0)) - 1) * 100);
+    const healPct = Math.round((this.heroBonus.healPct || 0) * 100);
+    const mpDiscount = (this.skill('sorcery') >= 3 ? 1 : 0) + (this.heroBonus?.mpDiscount || 0) + (this.mutators?.includes('arcane_surge') ? 1 : 0);
+    this.ui.toggleSpellMenu(this.heroMp, this.mageTier, this.unlockedSpells, k => this.getSpellPreview(k), {
+      mpMax: this.hero.mpMax,
+      spellPct,
+      healPct,
+      mpDiscount,
+    });
   }
 
   /** 实时精算法术有效魔耗与最终数值（综合英雄等级、魔力专精、大法师加成、三级塔与神器） */
@@ -2446,13 +2454,14 @@ export class Battle {
     const cost = this.spellCost(key);
     const lvl = this.hero.level;
     const sorc = (1 + 0.15 * this.skill('sorcery')) * (1 + (this.heroBonus.spellPct || 0));
+    const healMult = 1 + (this.heroBonus.healPct || 0);
     let exact = '';
     if (key === 'arrow') exact = `实算威力：${Math.round((50 + 15 * (lvl - 1)) * sorc)} 雷电伤害`;
-    else if (key === 'heal') exact = `实算恢复：+${Math.round((40 + 20 * (lvl - 1)) * sorc)} 生命`;
+    else if (key === 'heal') exact = `实算恢复：+${Math.round((40 + 20 * (lvl - 1)) * sorc * healMult)} 生命`;
     else if (key === 'fireball') exact = `实算范围：${Math.round((40 + 15 * (lvl - 1)) * sorc)} 火焰伤害`;
     else if (key === 'frost') exact = `实算冰环：${Math.round((35 + 12 * (lvl - 1)) * sorc)} 冰霜伤害 + 减速`;
     else if (key === 'meteor') exact = `实算毁灭：${Math.round((75 + 20 * (lvl - 1)) * sorc)} 范围巨伤`;
-    else if (key === 'resurrect') exact = `实算复活：+${Math.round((110 + 35 * (lvl - 1)) * sorc)} 生命（永久复苏）`;
+    else if (key === 'resurrect') exact = `实算复活：+${Math.round((110 + 35 * (lvl - 1)) * sorc * healMult)} 生命（永久复苏）`;
     else if (key === 'prayer') exact = `全军祈祷：全体友军 +2 速/攻/防 + 祝福`;
     else if (key === 'inferno') exact = `实算火海：${Math.round((55 + 16 * (lvl - 1)) * sorc)} 2格敌阵火伤`;
     else if (key === 'chain') {
