@@ -536,10 +536,17 @@ export class UI {
   }
 
   // ---------- 战场 UI ----------
-  updateQueue(queue, active, round) {
+  updateQueue(queue, active, round, nextRoundPreview = []) {
     const items = [];
     if (active) items.push(this.queueChip(active, true));
-    for (const st of queue.slice(0, 10)) if (st.alive) items.push(this.queueChip(st, false));
+    for (const st of queue.slice(0, 7)) if (st.alive) items.push(this.queueChip(st, false));
+    if (nextRoundPreview && nextRoundPreview.length) {
+      const slotsLeft = Math.max(2, Math.min(3, 10 - items.length));
+      items.push(`<span class="q-next-div" style="font-size:10.5px;color:var(--gold);padding:2px 6px;border-left:1px solid rgba(255,215,107,.45);opacity:.85;white-space:nowrap" title="下回合优先行动顺位预览">R${round + 1} ▶</span>`);
+      for (const ns of nextRoundPreview.slice(0, slotsLeft)) {
+        if (ns.alive) items.push(this.queueChip(ns, false, true));
+      }
+    }
     this.els.queue.innerHTML = items.join('');
     this.els.queue.querySelectorAll('.q-chip').forEach(el => {
       const sid = Number(el.dataset.stackId);
@@ -551,8 +558,8 @@ export class UI {
     const ri = $('round-ind');
     if (ri) ri.textContent = i18nT('bat.roundFmt', '第 {n} 回合').replace('{n}', String(round));
   }
-  queueChip(st, isActive) {
-    return `<div class="chip q-chip ${isActive ? 'q-active' : ''}" data-stack-id="${st.id}" style="border-color:${st.side === 0 ? '#3b82f6' : '#ef4444'};cursor:pointer">
+  queueChip(st, isActive, dim = false) {
+    return `<div class="chip q-chip ${isActive ? 'q-active' : ''}" data-stack-id="${st.id}" style="border-color:${st.side === 0 ? '#3b82f6' : '#ef4444'};cursor:pointer${dim ? ';opacity:.56' : ''}">
       ${unitBadge(st.type, 15)}${unitName(st.type, st.t.name)}<b>${st.count}</b></div>`;
   }
   updateActivePanel(st, heroMp) {
@@ -834,6 +841,10 @@ export class UI {
       if (state.weekEvent?.id === 'griffin' && (type === 'griffin' || type === 'griffin2') && out.gold) {
         out.gold = Math.round(out.gold * 0.8);
       }
+      const capDisc = Math.min(0.10, (state.capturedCastles || 0) * 0.05);
+      if (capDisc > 0 && out.gold) {
+        out.gold = Math.max(10, Math.round(out.gold * (1 - capDisc)));
+      }
       return out;
     };
 
@@ -959,7 +970,11 @@ export class UI {
           ? `<div class="barracks done" style="border-color:#fde047;margin-bottom:8px"><span>👑 <b>圣杯神殿奇迹兵种已解锁</b>：可招募 6 阶天界传奇【圣殿天使】（对亡灵/黑龙 +25% 伤害，每战首回合圣光复苏友军）！</span></div>
              <div class="cards" style="margin-bottom:10px">${unitCard('angel')}</div>`
           : '';
-        bodyHtml = `${grailAngelHtml}${barracksHtml}<div class="cards">${RECRUITABLE.map(unitCard).join('')}</div>${garrisonHtml}`;
+        const capCnt = state.capturedCastles || 0;
+        const forwardBanner = capCnt > 0
+          ? `<div class="barracks done" style="border-color:#60a5fa;margin-bottom:8px;font-size:12px"><span>🏰 <b>前线要塞联合军需</b>：已光复 <b>${capCnt}</b> 座敌方城堡，每日额外进贡 +${capCnt * 500} 金，全军征兵金币享 <b style="color:#93c5fd">-${Math.min(10, capCnt * 5)}%</b> 军需折扣！</span></div>`
+          : '';
+        bodyHtml = `${forwardBanner}${grailAngelHtml}${barracksHtml}<div class="cards">${RECRUITABLE.map(unitCard).join('')}</div>${garrisonHtml}`;
       } else if (activeTab === 'build') {
         const growthMult = (1 + (bld.citadel ? 0.35 : 0) + (bld.castle_keep ? 0.50 : 0) + (bld.grail_shrine ? 0.50 : 0));
         const growthTags = [bld.citadel && '内城+35%', bld.castle_keep && '巨城+50%', bld.grail_shrine && '圣杯+50%'].filter(Boolean).join(' · ') || '基础产量（修筑内城/巨城可大幅提升）';

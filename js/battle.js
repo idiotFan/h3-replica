@@ -1593,7 +1593,10 @@ export class Battle {
     this.highlight();
     this.ui.closeSpellMenu();
     const st = this.active;
-    this.ui.updateQueue(this.queue, st, this.round);
+    const nextOrder = this.aliveStacks()
+      .sort((a, b) => this.effSpd(b) - this.effSpd(a) || a.side - b.side)
+      .slice(0, 3);
+    this.ui.updateQueue(this.queue, st, this.round, nextOrder);
     this.ui.updateActivePanel(st, this.heroMp);
     const minCost = Math.min(...Object.values(SPELLS).map(s => s.cost));
     const cls = HERO_CLASSES[this.hero.classId] || HERO_CLASSES.paladin;

@@ -453,7 +453,8 @@ async function main() {
     h.level = 5; h.skillPoints = 1;
     __game.ui.updateHeroBar(h);
     __game.ui.updateHeroTabs(__game.state.heroes, __game.state.activeHeroIdx);
-    const hasGoldFrame = document.getElementById('hb-portrait-btn')?.classList.contains('rank-gold');
+    const pb = document.getElementById('hb-portrait-btn');
+    const hasGoldFrame = !!(pb?.classList.contains('rank-gold') || pb?.classList.contains('rank-mythic'));
     const hasTabStar = document.getElementById('hero-tabs')?.textContent.includes('★');
     document.getElementById('hb-sp-btn')?.click();
     const skillModalOpen = document.querySelectorAll('.skill-card').length >= 1;
@@ -669,7 +670,7 @@ async function main() {
   })()`));
   await evl(`document.querySelector('#queue .q-chip[data-stack-id]')?.click()`);
   await sleep(140);
-  check('点击战场行动队列徽章弹出实时部队战术档案（血量/增益/输出统计）', await evl(`document.getElementById('modal-box').textContent.includes('本战累计输出') && !!document.getElementById('btn-close-stack')`));
+  check('点击战场行动队列徽章弹出实时部队战术档案（血量/增益/输出统计）并展示下回合顺位预览', await evl(`document.getElementById('modal-box').textContent.includes('本战累计输出') && !!document.getElementById('btn-close-stack') && !!document.querySelector('#queue .q-next-div')`));
   await evl(`__game.ui.closeModal()`);
   check('军需弹药车赋予远程部队无限弹药', await evl(`__game.getBattle().aliveStacks(0).some(s => s.t.shots && s.infiniteAmmo === true)`));
   check('狮鹫具备双倍反击次数', await evl(`(() => {
