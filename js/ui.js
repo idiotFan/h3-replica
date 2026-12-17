@@ -437,8 +437,10 @@ export class UI {
     this.els.queue.innerHTML = items.join('');
     this.els.queue.querySelectorAll('.q-chip').forEach(el => {
       const sid = Number(el.dataset.stackId);
+      el.title = '悬停预览威胁范围 · 点击查看部队实时战术档案 (快捷键 I)';
       el.onmouseenter = e => this.h.onQueueHover?.(sid, e);
       el.onmouseleave = () => this.h.onQueueLeave?.();
+      el.onclick = () => this.h.onQueueClick?.(sid);
     });
     const ri = $('round-ind');
     if (ri) ri.textContent = i18nT('bat.roundFmt', '第 {n} 回合').replace('{n}', String(round));
@@ -770,6 +772,13 @@ export class UI {
         };
 
         let barracksHtml;
+        const reinforceTargets = hero.army.filter(a => {
+          const allow = state.barracksUpgraded ? [...RECRUITABLE2, ...RECRUITABLE, ...(bld.grail_shrine ? ['angel'] : [])] : RECRUITABLE;
+          return allow.includes(a.type);
+        });
+        const autoRecruitBtn = reinforceTargets.length
+          ? `<button id="btn-auto-recruit" class="btn-gold btn-sm" ${state.res.gold >= 200 ? '' : 'disabled'} title="按当前军团配比消耗最多 50% 金币一键均衡补充麾下各兵种兵力">⚡ 一键均衡补兵</button>`
+          : '';
         if (state.barracksUpgraded) {
           // 计算一键进阶全部基础部队的差价
           const upPairs = [];
@@ -791,7 +800,7 @@ export class UI {
           const upAllBtn = upPairs.length
             ? `<button id="btn-upgrade-all" class="btn-gold btn-sm btn-primary" ${canUpAllNow ? '' : 'disabled'} title="补差价一次性将麾下全部基础部队进阶为精锐禁卫军">一键全部进阶 (${diffLabel})</button>`
             : '';
-          barracksHtml = `<div class="barracks done"><span>★ 兵营已升级 · 可招募精锐禁卫军并原地进阶基础部队</span>${upAllBtn}</div>
+          barracksHtml = `<div class="barracks done"><span>★ 兵营已升级 · 可招募精锐禁卫军并原地进阶基础部队</span><div style="display:flex;gap:6px;flex-wrap:wrap">${autoRecruitBtn}${upAllBtn}</div></div>
             <div class="cards">${RECRUITABLE2.map(unitCard).join('')}</div>
             <div class="sec-title">基础部队</div>`;
         } else {
@@ -799,7 +808,7 @@ export class UI {
           const can = Object.entries(BARRACKS_COST).every(([k, v]) => state.res[k] >= v);
           barracksHtml = `<div class="barracks">
               <span>升级兵营解锁全部 5 种精锐部队与进阶功能（${costText}）</span>
-              <button id="btn-up-barracks" class="btn-gold btn-primary" ${can ? '' : 'disabled'}>升级兵营</button>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">${autoRecruitBtn}<button id="btn-up-barracks" class="btn-gold btn-primary" ${can ? '' : 'disabled'}>升级兵营</button></div>
             </div>`;
         }
         const garrison = state.garrison || (state.garrison = []);
@@ -1010,6 +1019,41 @@ export class UI {
           render();
         };
       });
+
+      // 一键均衡补兵（消耗最多 50% 金币按当前军团现有可招募兵种均衡扩编）
+      const autoRecEl = $('btn-auto-recruit');
+      if (autoRecEl) autoRecEl.onclick = () => {
+        const allow = state.barracksUpgraded ? [...RECRUITABLE2, ...RECRUITABLE, ...(bld.grail_shrine ? ['angel'] : [])] : RECRUITABLE;
+        const targets = hero.army.filter(a => allow.includes(a.type));
+        if (!targets.length) return;
+        let budget = Math.floor(state.res.gold * 0.5);
+        let woodBudget = Math.floor(state.res.wood * 0.5);
+        let oreBudget = Math.floor(state.res.ore * 0.5);
+        const perBudget = Math.max(120, Math.floor(budget / targets.length));
+        const added = [];
+        for (const a of targets) {
+          const cost = effectiveUnitCost(a.type);
+          const goldUnit = cost.gold || 0;
+          let maxN = maxAffCost(cost);
+          if (goldUnit > 0) maxN = Math.min(maxN, Math.floor(Math.min(perBudget, budget) / goldUnit));
+          if (cost.wood > 0) maxN = Math.min(maxN, Math.floor(woodBudget / cost.wood));
+          if (cost.ore > 0) maxN = Math.min(maxN, Math.floor(oreBudget / cost.ore));
+          maxN = Math.min(maxN, 25);
+          if (maxN <= 0) continue;
+          for (const [k, v] of Object.entries(cost)) state.res[k] -= v * maxN;
+          budget -= goldUnit * maxN;
+          if (cost.wood) woodBudget -= cost.wood * maxN;
+          if (cost.ore) oreBudget -= cost.ore * maxN;
+          a.count += maxN;
+          added.push(`${UNITS[a.type].name}+${maxN}`);
+          helpers.onRecruit?.(a.type, maxN);
+        }
+        if (!added.length) { this.toast('当前资源不足以均衡补编，请先积累金币或木矿', 'warn'); return; }
+        playRichSfx('horn');
+        this.toast(`⚡ 一键均衡补兵完成：${added.join(' · ')}`, 'good');
+        onChange();
+        render();
+      };
 
       // 一键进阶麾下全部基础部队为精锐禁卫军
       const upAllEl = $('btn-upgrade-all');
@@ -1648,6 +1692,47 @@ export class UI {
       $('btn-camp-launch').onclick = () => onLaunch?.(bonuses[pickedIdx] || null);
     };
     renderBrief();
+  }
+
+  // ---------- 战场实时部队战术档案弹窗（点击行动队列徽章或按 I 键查阅） ----------
+  openBattleStackInspect(st, battle) {
+    if (!st || !battle) return;
+    playRichSfx('ui_tab');
+    const t = st.t;
+    const effSpd = battle.effSpd(st);
+    const rune = battle.runeAt?.(st.col, st.row);
+    const buffs = [];
+    if (st.blessRounds > 0) buffs.push(`<span class="wm-pill active" style="border-color:#fde047;color:#fde047">✨ 祝福 (${st.blessRounds}回合)</span>`);
+    if (st.bloodlustRounds > 0) buffs.push(`<span class="wm-pill active" style="border-color:#ef4444;color:#fca5a5">🩸 嗜血 (${st.bloodlustRounds}回合)</span>`);
+    if (st.shieldRounds > 0) buffs.push(`<span class="wm-pill active" style="border-color:#38bdf8;color:#7dd3fc">🛡 石肤护盾 (${st.shieldRounds}回合)</span>`);
+    if (st.slowRounds > 0) buffs.push(`<span class="wm-pill active" style="border-color:#93c5fd;color:#bfdbfe">❄ 减速 (${st.slowRounds}回合)</span>`);
+    if (st.blindRounds > 0) buffs.push(`<span class="wm-pill active" style="border-color:#a855f7;color:#d8b4fe">👁 失明 (${st.blindRounds}回合)</span>`);
+    if (st.defending) buffs.push(`<span class="wm-pill active" style="border-color:#94a3b8;color:#e2e8f0">🔰 防御姿态 (+35%防)</span>`);
+    if (rune) buffs.push(`<span class="wm-pill active" style="border-color:${rune.kind === 'power' ? '#fb923c' : '#34d399'};color:${rune.kind === 'power' ? '#fdba74' : '#6ee7b7'}">✦ ${rune.name}</span>`);
+    const traits = (UNIT_TRAITS[st.type] || []).map(tr =>
+      `<div class="wm-leg-row"><span><b style="color:var(--gold)">✦ ${tr.name}</b></span><span style="text-align:right">${tr.desc}</span></div>`
+    ).join('') || '<div style="font-size:12px;color:var(--text-dim)">标准精锐作战编队</div>';
+    const hpPct = Math.round((st.topHP / Math.max(1, t.hp)) * 100);
+    const sideColor = st.side === 0 ? '#60a5fa' : '#f87171';
+    this.openModal(
+      `<div class="modal-title">${unitBadge(st.type, 24)} ${unitName(st.type, t.name)} <small style="color:${sideColor};font-size:13px">[${st.side === 0 ? '我方战团' : '敌方军团'} · ${st.count}/${st.maxCount}]</small></div>
+       <div class="stat-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:10px">
+         <div class="stat-box"><span>当前顶兵生命</span><b>${st.topHP}/${t.hp} (${hpPct}%)</b></div>
+         <div class="stat-box"><span>攻 / 防</span><b>${t.atk} / ${t.def}</b></div>
+         <div class="stat-box"><span>单兵伤害</span><b>${t.dmg[0]}-${t.dmg[1]}</b></div>
+         <div class="stat-box"><span>实时速度</span><b style="color:${effSpd > t.spd ? '#4ade80' : effSpd < t.spd ? '#93c5fd' : 'var(--gold)'}">${effSpd}${effSpd !== t.spd ? ` (基础${t.spd})` : ''}</b></div>
+         <div class="stat-box"><span>剩余反击</span><b>${st.retaliationsLeft > 50 ? '无限' : `${st.retaliationsLeft}/${st.maxRetal}`}</b></div>
+         <div class="stat-box"><span>本战累计输出</span><b style="color:#fde047">${st.totalDmgDealt || 0} 伤</b></div>
+       </div>
+       ${t.shots ? `<div class="barracks" style="margin-bottom:8px"><span>🏹 远程弹药状态：<b>${st.infiniteAmmo ? '无限弹药（弹药车）' : `${st.shotsLeft}/${t.shots} 箭`}</b> · ${battle.canShoot(st) ? '<span style="color:#4ade80">✔ 当前可齐射</span>' : '<span style="color:#fca5a5">近身受阻/无箭</span>'}</span></div>` : ''}
+       ${buffs.length ? `<div class="wm-filters" style="margin-bottom:10px">${buffs.join('')}</div>` : ''}
+       <div class="panel-box">
+         <h3>兵种特技与战场协同</h3>
+         <div class="wm-legend">${traits}</div>
+       </div>
+       <div class="modal-btns"><button id="btn-close-stack" class="btn-gold">返回战场</button></div>`
+    );
+    $('btn-close-stack').onclick = () => this.closeModal();
   }
 
   // ---------- 兵种详情卡片弹窗（点击英雄栏部队徽章立即查阅） ----------

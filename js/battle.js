@@ -1081,6 +1081,7 @@ export class Battle {
       this.ui.battleLog(`${st.t.name} 士气高涨，再次行动！`, 'morale');
       this.beamEffect(st, 0xffd76b);
       this.particles.burst(st.mesh.position.x, 1.15, st.mesh.position.z, { color: 0xffe985, n: 22, speed: 2.2, up: 3.1, life: 0.72 });
+      if (st.side === 0) this.ui.flashVignette('gold');
       playRichSfx('horn');
       sfx('level');
       this.refreshUI();

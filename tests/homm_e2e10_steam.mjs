@@ -146,7 +146,7 @@ async function main() {
   })()`));
 
   console.log('== 2. 城镇建设树 / 3D 城堡进化 / 精锐进阶 / 多英雄 ==');
-  await evl(`__game.state.res = { gold: 30000, wood: 80, ore: 80 }`);
+  await evl(`__game.state.res = { gold: 45000, wood: 120, ore: 120 }`);
   await evl(`document.getElementById('btn-castle-quick').click()`);
   await sleep(250);
   // 升级兵营并进阶枪兵
@@ -159,6 +159,10 @@ async function main() {
   await evl(`document.getElementById('btn-upgrade-all')?.click()`);
   await sleep(200);
   check('【一键全部进阶】将剩余基础部队全员升格精锐', await evl(`__game.state.hero.army.some(a => a.type === 'archer2') && __game.state.hero.army.some(a => a.type === 'griffin2') && __game.state.hero.army.some(a => a.type === 'swordsman2')`));
+  const cntBeforeAutoRec = await evl(`__game.state.hero.army.reduce((s, a) => s + a.count, 0)`);
+  await evl(`document.getElementById('btn-auto-recruit')?.click()`);
+  await sleep(120);
+  check('城堡【一键均衡补兵】自动按配比扩编麾下各兵种', await evl(`__game.state.hero.army.reduce((s, a) => s + a.count, 0) > ${cntBeforeAutoRec}`));
 
   // 切到城镇建设，修建议会大厅、内城堡垒、魔法塔2、酒馆、市场、铁匠铺
   await evl(`document.querySelector('[data-tab="build"]').click()`);
@@ -389,6 +393,10 @@ async function main() {
     b.clearEnemyThreat();
     return cnt > 0 && hasChipId && b._threatStack === null;
   })()`));
+  await evl(`document.querySelector('#queue .q-chip[data-stack-id]')?.click()`);
+  await sleep(140);
+  check('点击战场行动队列徽章弹出实时部队战术档案（血量/增益/输出统计）', await evl(`document.getElementById('modal-box').textContent.includes('本战累计输出') && !!document.getElementById('btn-close-stack')`));
+  await evl(`__game.ui.closeModal()`);
   check('军需弹药车赋予远程部队无限弹药', await evl(`__game.getBattle().aliveStacks(0).some(s => s.t.shots && s.infiniteAmmo === true)`));
   check('狮鹫具备双倍反击次数', await evl(`(() => {
     const g = __game.getBattle().aliveStacks(0).find(s => s.type === 'griffin' || s.type === 'griffin2');

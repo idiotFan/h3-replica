@@ -274,6 +274,11 @@ const ui = new UI({
     if (battle && !battle.activeSpell) battle.clearEnemyThreat();
     ui.hideTooltip();
   },
+  onQueueClick: (stackId) => {
+    if (state.mode !== 'battle' || !battle || battle.over) return;
+    const st = battle.stacks.find(s => s.id === stackId && s.alive);
+    if (st) ui.openBattleStackInspect(st, battle);
+  },
   getCamera: () => camera,
 });
 setAchievementListener(def => ui.showAchievementToast(def));
@@ -2515,6 +2520,7 @@ document.addEventListener('keydown', e => {
     if (e.code === 'KeyF') battle.cycleSpeed?.();
     if (e.code === 'KeyL') ui.toggleBattleLog();
     if (e.code === 'KeyV') cycleBattleCamera();
+    if (e.code === 'KeyI' && battle.active) ui.openBattleStackInspect(battle.active, battle);
     if (e.code === 'KeyR') ui.confirmRetreat(() => battle.retreat());
   }
 }, true);
