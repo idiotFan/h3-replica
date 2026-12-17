@@ -84,18 +84,21 @@ const HANDCRAFTED_WAVES = [
   },
 ];
 
-export function getArenaWave(waveNum) {
+export function getArenaWave(waveNum, hardcore = false) {
   const n = Math.max(1, Math.floor(waveNum));
   const preset = HANDCRAFTED_WAVES[n - 1];
+  const hcMult = hardcore ? 1.25 : 1;
+  const hcTag = hardcore ? ' · 🔥狂暴' : '';
   if (preset) {
     return {
       ...preset,
-      stacks: preset.stacks.map(s => ({ ...s })),
+      title: preset.title + hcTag,
+      stacks: preset.stacks.map(s => ({ ...s, count: Math.max(1, Math.ceil(s.count * hcMult)) })),
       enemyHero: preset.enemyHero ? { ...preset.enemyHero } : null,
     };
   }
   // 第 8 层起进入无尽传奇递进波次！
-  const scale = 1 + (n - 7) * 0.28;
+  const scale = (1 + (n - 7) * 0.28) * hcMult;
   const themes = ['grass', 'forest', 'waste', 'siege', 'dragon'];
   const isSiege = n % 5 === 0;
   const isBoss = !isSiege && n % 3 === 0;
@@ -118,7 +121,7 @@ export function getArenaWave(waveNum) {
   }
   return {
     wave: n,
-    title: `第 ${n} 层 · ${isSiege ? '暗影王城攻防' : isBoss ? '无尽龙巢试炼' : '传奇深渊军团'}`,
+    title: `第 ${n} 层 · ${isSiege ? '暗影王城攻防' : isBoss ? '无尽龙巢试炼' : '传奇深渊军团'}${hcTag}`,
     theme,
     isBoss,
     isSiege,
@@ -130,8 +133,8 @@ export function getArenaWave(waveNum) {
 }
 
 /** 战后 3 选 1 肉鸽奖励卡（1. 精锐增援  2. 传奇神器  3. 统帅祝福） */
-export function rollArenaDraftChoices(clearedWave, hero) {
-  const highTier = clearedWave >= 4;
+export function rollArenaDraftChoices(clearedWave, hero, hardcore = false) {
+  const highTier = hardcore || clearedWave >= 4;
   const troopPool = highTier
     ? [
         { type: 'angel',     count: Math.max(1, Math.floor(clearedWave / 3)), label: '天界圣光降临' },

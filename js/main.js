@@ -191,10 +191,10 @@ const ui = new UI({
       campaignBonus: bonus,
     });
   }),
-  onStartArena: (heroClass) => beginGame(() => {
+  onStartArena: (heroClass, opts) => beginGame(() => {
     initAudio(); sfx('win');
     setDifficulty('normal');
-    startArenaRun(heroClass || 'paladin');
+    startArenaRun(heroClass || 'paladin', opts);
   }),
   onContinueSave: () => beginGame(() => { initAudio(); continueGame(); }),
   onEndTurn: () => endTurn(),
@@ -1815,7 +1815,7 @@ function maybeSpawnEnemy() {
   }
 }
 
-function startArenaRun(classId = 'paladin') {
+function startArenaRun(classId = 'paladin', opts = null) {
   const cls = HERO_CLASSES[classId] || HERO_CLASSES.paladin;
   const h = createBaseHero({
     id: 'arena_hero',
@@ -1830,6 +1830,7 @@ function startArenaRun(classId = 'paladin') {
   Object.assign(h.skills, cls.startSkills || {});
   state.arena = {
     active: true,
+    hardcore: !!opts?.hardcore,
     wave: 1,
     totalKills: 0,
     hero: h,
@@ -1847,7 +1848,7 @@ function launchArenaWave() {
   const ar = state.arena;
   if (!ar || !ar.active) return;
   if (battle) { battle.dispose(); battle = null; }
-  const wDef = getArenaWave(ar.wave);
+  const wDef = getArenaWave(ar.wave, !!ar.hardcore);
   ar.hero.mp = ar.hero.mpMax;
   const startArmy = ar.hero.army.map(a => ({ ...a }));
   flashSceneFade();
@@ -1898,12 +1899,13 @@ function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
     addCareerStat('battlesWon', 1);
     if (ar.wave >= 5) unlockAchievement('arena_champion');
     const rec = recordArenaWave(ar.wave, ar.hero.classId);
-    // 战后抚恤复活 25% 本场阵亡伤兵，保持肉鸽爬塔流畅爽感
+    // 战后抚恤复活伤兵（常规 25% / 狂暴契约 40%），保持肉鸽爬塔流畅爽感
+    const revRate = ar.hardcore ? 0.40 : 0.25;
     const nextArmy = [];
     for (const st of startArmy) {
       const rem = (surviving || []).find(x => x.type === st.type)?.count || 0;
       const lost = Math.max(0, st.count - rem);
-      const count = rem + Math.ceil(lost * 0.25);
+      const count = rem + Math.ceil(lost * revRate);
       if (count > 0) nextArmy.push({ type: st.type, count });
     }
     ar.hero.army = nextArmy.length ? nextArmy : [{ type: 'pikeman', count: 12 }];
@@ -1913,8 +1915,8 @@ function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
     ar.hero.mpMax += 2;
     ar.hero.mp = ar.hero.mpMax;
 
-    const choices = rollArenaDraftChoices(ar.wave, ar.hero);
-    const nextWave = getArenaWave(ar.wave + 1);
+    const choices = rollArenaDraftChoices(ar.wave, ar.hero, !!ar.hardcore);
+    const nextWave = getArenaWave(ar.wave + 1, !!ar.hardcore);
     playRichSfx('achievement');
     ui.openArenaDraftModal(ar, choices, nextWave, pick => {
       if (pick.id === 'troop') {

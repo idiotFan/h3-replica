@@ -229,6 +229,17 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     smokePuffs.push(puff);
   }
   g.userData.smokePuffs = smokePuffs;
+  // 城门双侧烽火火盆（昼夜皆有暖焰律动，黑夜映亮主城与暗影要塞门楼！）
+  const brazierCol = enemy ? 0xff4518 : 0xffaa22;
+  const brazierMat = matL(brazierCol, { emissive: brazierCol, emissiveIntensity: 1.35 });
+  const braziers = [];
+  for (const bx of [-0.66, 0.66]) {
+    addMesh(g, new THREE.CylinderGeometry(0.11, 0.08, 0.34, 6), darkMat, bx, 0.36, 1.36);
+    const fl = addMesh(g, new THREE.OctahedronGeometry(0.13), brazierMat, bx, 0.62, 1.36, false);
+    fl.userData.lamp = true;
+    braziers.push(fl);
+  }
+  g.userData.braziers = braziers;
   g.userData.flag = mainFlag;
   g.userData.extraFlags = flags;
   g.userData.isGrandCastle = true;

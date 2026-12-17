@@ -107,10 +107,16 @@ async function main() {
   })()`));
   await evl(`__game.ui.closeModal()`);
 
-  // 测试无尽试炼塔入口弹窗（含 4 职业独立最高层数战绩榜）
+  // 测试无尽试炼塔入口弹窗（含 4 职业独立最高层数战绩榜 + 狂暴试炼契约开关）
   await evl(`document.getElementById('btn-start-arena').click()`);
   await sleep(140);
-  check('无尽试炼塔入口弹窗正常展示首层敌情、规则与 4 职业独立战绩榜', await evl(`!!document.getElementById('btn-arena-go') && document.getElementById('modal-box').textContent.includes('无尽试炼塔') && document.querySelectorAll('#modal-box .stat-box').length === 4`));
+  const arenaHcOk = await evl(`(() => {
+    const hc = document.getElementById('btn-arena-hc');
+    if (!hc) return false;
+    hc.click();
+    return document.getElementById('modal-box').textContent.includes('已开启') && document.getElementById('modal-box').textContent.includes('40%');
+  })()`);
+  check('无尽试炼塔入口弹窗展示 4 职业战绩榜并支持【狂暴试炼契约】动态切换', arenaHcOk && await evl(`!!document.getElementById('btn-arena-go') && document.querySelectorAll('#modal-box .stat-box').length === 4`));
   await evl(`__game.ui.closeModal()`);
 
   // 选择双王争霸 + 奥术大法师 + 黄金时代词条 + 自定义种子 + 普通难度开局

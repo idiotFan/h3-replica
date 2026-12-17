@@ -1258,7 +1258,7 @@ export class WorldMap {
     this.objects.set(key(x, y), obj);
     // 登记夜间发光材质
     mesh.traverse(o => { if (o.userData.lamp && o.material) this.lampMats.push(o.material); });
-    if (kind === 'artifact' || kind === 'pickup' || kind === 'monster' ||
+    if (kind === 'artifact' || kind === 'pickup' || kind === 'monster' || kind === 'mine' ||
         kind === 'castle' || kind === 'enemyCastle' || kind === 'landmark') this.animated.push(obj);
     return obj;
   }
@@ -2609,9 +2609,19 @@ export class WorldMap {
           if (eAnim.flag) eAnim.flag.rotation.y = Math.sin(this.time * 3 + o.x) * 0.25;
           if (eAnim.cape) eAnim.cape.rotation.x = 0.25 + Math.sin(this.time * 2.2 + o.x) * 0.07;
         }
+      } else if (o.kind === 'mine') {
+        const mf = o.mesh.userData.flag;
+        if (mf) mf.rotation.y = Math.sin(this.time * 4.2 + o.x * 1.7) * 0.28;
       } else if (o.kind === 'castle' || o.kind === 'enemyCastle') {
         const f = o.mesh.userData.flag;
         if (f) f.rotation.y = Math.sin(this.time * 3 + o.x) * 0.3;
+        if (o.mesh.userData.braziers) {
+          for (let bi = 0; bi < o.mesh.userData.braziers.length; bi++) {
+            const br = o.mesh.userData.braziers[bi];
+            const sc = 0.88 + Math.sin(this.time * 8.5 + bi * 2.1 + o.x) * 0.16;
+            br.scale.set(sc, sc * 1.15, sc);
+          }
+        }
         if (o.mesh.userData.extraFlags) {
           for (let fi = 0; fi < o.mesh.userData.extraFlags.length; fi++) {
             o.mesh.userData.extraFlags[fi].rotation.y = Math.sin(this.time * 3.4 + o.x + fi) * 0.28;

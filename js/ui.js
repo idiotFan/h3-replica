@@ -104,7 +104,7 @@ export class UI {
     bindClick('btn-mute-quick', () => handlers.onToggleMute?.());
     bindClick('btn-start-codex', () => this.openCodex());
     bindClick('btn-start-campaign', () => this.openCampaignModal((ch, bonus) => handlers.onStartCampaign?.(ch, this.selectedClass, bonus)));
-    bindClick('btn-start-arena', () => this.openArenaIntroModal(() => handlers.onStartArena?.(this.selectedClass)));
+    bindClick('btn-start-arena', () => this.openArenaIntroModal(opts => handlers.onStartArena?.(this.selectedClass, opts)));
     bindClick('btn-start-ach', () => handlers.onOpenAchievements?.());
     bindClick('btn-start-help', () => this.openHelp());
     bindClick('btn-lang-toggle', () => {
@@ -2802,39 +2802,48 @@ export class UI {
   openArenaIntroModal(onBegin) {
     const rec = loadArenaRecord();
     const cls = HERO_CLASSES[this.selectedClass] || HERO_CLASSES.paladin;
-    const w1 = getArenaWave(1);
-    const w1Line = w1.stacks.map(s => `${UNITS[s.type]?.name || s.type}×${s.count}`).join('、');
-    const classRecs = Object.values(HERO_CLASSES).map(hc => {
-      const bw = rec.byClass?.[hc.id] || 0;
-      const isSel = hc.id === this.selectedClass;
-      return `<div class="stat-box" style="${isSel ? 'border-color:var(--gold)' : ''}">
-        <span style="display:flex;align-items:center;gap:5px">${heroPortrait(hc.id, 18)} ${hc.name.split(' · ')[1] || hc.title}</span>
-        <b style="color:${bw ? '#4ade80' : 'var(--text-dim)'}">${bw ? `第 ${bw} 层` : '未挑战'}</b>
-      </div>`;
-    }).join('');
-    this.openModal(
-      `<div class="modal-title">${icon('trophy', 20)} ${i18nT('arena.title', '无尽试炼塔 · 肉鸽爬塔竞技场')}</div>
-       <div class="barracks" style="margin-bottom:8px">
-         <span>最高突破记录：<b>${rec.bestWave ? `第 ${rec.bestWave} 层` : '尚未登塔'}</b> · 累计试炼胜场 <b>${rec.totalWins}</b></span>
-         <span style="color:#93c5fd">出战英雄：<b>${cls.name}</b></span>
-       </div>
-       <div class="stat-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:10px">${classRecs}</div>
-       <div class="panel-box" style="margin-bottom:12px">
-         <h3>试炼规则与肉鸽进阶</h3>
-         <div class="wm-legend">
-           <div class="wm-leg-row"><span>⚔ 递进史诗波次</span><span>连续迎战草地、密林、荒漠、暗影攻城要塞与黑龙熔岩王座，第 8 层起开启无尽传奇挑战！</span></div>
-           <div class="wm-leg-row"><span>✦ 战后 3 选 1 赏赐</span><span>每胜一层自动抚恤复活 25% 伤兵，并从【精锐兵团 / 上古神器 / 圣殿祝福】中任选一项强化！</span></div>
-           <div class="wm-leg-row"><span>🛡 独立竞技存档</span><span>独立于大地图战役之外，绝不覆盖你的王国主线进度，随时畅爽开战！</span></div>
-           <div class="wm-leg-row"><span>👁 首层敌情预览</span><span style="color:#fca5a5">${w1.title}（${w1Line}）</span></div>
+    let hardcore = false;
+    const render = () => {
+      const w1 = getArenaWave(1, hardcore);
+      const w1Line = w1.stacks.map(s => `${UNITS[s.type]?.name || s.type}×${s.count}`).join('、');
+      const classRecs = Object.values(HERO_CLASSES).map(hc => {
+        const bw = rec.byClass?.[hc.id] || 0;
+        const isSel = hc.id === this.selectedClass;
+        return `<div class="stat-box" style="${isSel ? 'border-color:var(--gold)' : ''}">
+          <span style="display:flex;align-items:center;gap:5px">${heroPortrait(hc.id, 18)} ${hc.name.split(' · ')[1] || hc.title}</span>
+          <b style="color:${bw ? '#4ade80' : 'var(--text-dim)'}">${bw ? `第 ${bw} 层` : '未挑战'}</b>
+        </div>`;
+      }).join('');
+      this.openModal(
+        `<div class="modal-title">${icon('trophy', 20)} ${i18nT('arena.title', '无尽试炼塔 · 肉鸽爬塔竞技场')}</div>
+         <div class="barracks" style="margin-bottom:8px">
+           <span>最高突破记录：<b>${rec.bestWave ? `第 ${rec.bestWave} 层` : '尚未登塔'}</b> · 累计试炼胜场 <b>${rec.totalWins}</b></span>
+           <span style="color:#93c5fd">出战英雄：<b>${cls.name}</b></span>
          </div>
-       </div>
-       <div class="modal-btns">
-         <button id="btn-arena-go" class="btn-gold btn-primary">${icon('sword', 14)} 踏入第 1 层试炼</button>
-         <button id="btn-close-modal" class="btn-gold">返回主界面</button>
-       </div>`
-    );
-    $('btn-arena-go').onclick = () => { this.closeModal(); onBegin?.(); };
-    $('btn-close-modal').onclick = () => this.closeModal();
+         <div class="stat-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:10px">${classRecs}</div>
+         <div class="panel-box" style="margin-bottom:10px">
+           <h3>试炼规则与肉鸽进阶</h3>
+           <div class="wm-legend">
+             <div class="wm-leg-row"><span>⚔ 递进史诗波次</span><span>连续迎战草地、密林、荒漠、暗影攻城要塞与黑龙熔岩王座，第 8 层起开启无尽传奇挑战！</span></div>
+             <div class="wm-leg-row"><span>✦ 战后 3 选 1 赏赐</span><span>每胜一层自动抚恤复活 ${hardcore ? '<b style="color:#fde047">40%</b>' : '25%'} 伤兵，并从【精锐兵团 / 上古神器 / 圣殿祝福】中任选一项强化！</span></div>
+             <div class="wm-leg-row"><span>🛡 独立竞技存档</span><span>独立于大地图战役之外，绝不覆盖你的王国主线进度，随时畅爽开战！</span></div>
+             <div class="wm-leg-row"><span>👁 首层敌情预览</span><span style="color:#fca5a5">${w1.title}（${w1Line}）</span></div>
+           </div>
+         </div>
+         <div class="barracks" style="margin-bottom:10px;border-color:${hardcore ? '#f97316' : 'var(--gold-border)'};cursor:pointer" id="btn-arena-hc">
+           <span>🔥 <b>狂暴试炼契约</b>：敌军兵力 +25%，但第 1 层起即解锁高阶精锐与史诗/传说神器池，且战后复活升至 40%！</span>
+           <button class="btn-gold btn-sm ${hardcore ? 'q-on' : ''}" type="button">${hardcore ? '🔥 已开启' : '未开启'}</button>
+         </div>
+         <div class="modal-btns">
+           <button id="btn-arena-go" class="btn-gold btn-primary">${icon('sword', 14)} ${hardcore ? '开启狂暴第 1 层' : '踏入第 1 层试炼'}</button>
+           <button id="btn-close-modal" class="btn-gold">返回主界面</button>
+         </div>`
+      );
+      $('btn-arena-hc').onclick = () => { hardcore = !hardcore; playRichSfx('ui_tab'); render(); };
+      $('btn-arena-go').onclick = () => { this.closeModal(); onBegin?.({ hardcore }); };
+      $('btn-close-modal').onclick = () => this.closeModal();
+    };
+    render();
   }
 
   openArenaDraftModal(arena, choices, nextWave, onPick, onExit) {
