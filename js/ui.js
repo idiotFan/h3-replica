@@ -10,7 +10,7 @@ import {
   HERO_CLASSES, TAVERN_HEROES, UNIT_TRAITS, SPELL_META, ADVENTURE_SPELLS, TOWN_BUILDINGS,
   WAR_MACHINES, ARTIFACTS_FULL, ARTIFACT_SETS, LANDMARKS, SCENARIOS, MUTATORS, FORMATIONS, SKILL_META, ACHIEVEMENTS,
 } from './content.js';
-import { getProfile, isUnlocked, achievementProgress } from './achievements.js';
+import { getProfile, isUnlocked, achievementProgress, getCommanderRank } from './achievements.js';
 import { playRichSfx } from './audio_ex.js';
 
 const $ = id => document.getElementById(id);
@@ -114,10 +114,11 @@ export class UI {
     const sp = $('scenario-picker'), sd = $('scenario-desc');
     if (sp) {
       const renderScen = () => {
+        const cleared = getProfile().clearedScenarios || {};
         sp.innerHTML = Object.values(SCENARIOS).map(sc => `
           <div class="pick-card ${this.selectedScenario === sc.id ? 'selected' : ''}" data-scen="${sc.id}">
-            <div class="pick-name">${icon(sc.id === 'ashen' ? 'fire' : sc.id === 'twin_crowns' ? 'crown' : sc.id === 'skirmish' ? 'speed' : 'map', 14)}${sc.name}</div>
-            <div class="pick-tag">${sc.tag}</div>
+            <div class="pick-name">${icon(sc.id === 'ashen' ? 'fire' : sc.id === 'twin_crowns' ? 'crown' : sc.id === 'skirmish' ? 'speed' : 'map', 14)}${sc.name}${cleared[sc.id] ? ' <small style="color:#fde047;margin-left:auto">👑</small>' : ''}</div>
+            <div class="pick-tag">${cleared[sc.id] ? `已通关 · 最佳 ${cleared[sc.id]} 天` : sc.tag}</div>
           </div>`).join('');
         const cur = SCENARIOS[this.selectedScenario] || SCENARIOS.classic;
         if (sd) sd.textContent = `${cur.desc} 目标：${cur.objective}`;
@@ -183,7 +184,7 @@ export class UI {
         artGold += ARTIFACTS_FULL[ak]?.eff?.goldDay || 0;
       }
     }
-    let gold = DIFF.castleIncome + bGold + state.mines.gold * MINES.gold.income.gold + estatesGold + artGold;
+    let gold = DIFF.castleIncome + bGold + (state.capturedCastles || 0) * 500 + state.mines.gold * MINES.gold.income.gold + estatesGold + artGold;
     if (state.weekEvent?.goldMult) gold = Math.round(gold * state.weekEvent.goldMult);
     const wood = state.mines.sawmill * MINES.sawmill.income.wood + bonusMat;
     const ore = state.mines.ore * MINES.ore.income.ore + bonusMat;
@@ -1213,6 +1214,7 @@ export class UI {
   openAchievements(records = []) {
     const prof = getProfile();
     const prog = achievementProgress();
+    const rank = getCommanderRank();
     const cards = ACHIEVEMENTS.map(a => {
       const ok = isUnlocked(a.id);
       return `<div class="ach-card ${ok ? 'unlocked' : ''} rarity-${a.rarity}">
@@ -1230,7 +1232,10 @@ export class UI {
         <span style="color:var(--text-dim)">${{ easy: '简单', normal: '普通', hard: '困难' }[r.diff] || '普通'} · ${r.date || ''}</span>
       </div>`).join('') + `</div>` : '';
     this.openModal(
-      `<div class="modal-title">${icon('trophy', 20)} 生涯成就 (${prog.done}/${prog.total})</div>
+      `<div class="modal-title">${icon('trophy', 20)} 生涯成就与名人堂 (${prog.done}/${prog.total})</div>
+       <div class="barracks done" style="justify-content:center;gap:14px">
+         <span>👑 统帅军衔：<b style="color:#fde047;font-size:15px">${rank.title}</b>（生涯荣耀点 ${rank.pts}）</span>
+       </div>
        <div class="modal-res">累计通关 ${prof.stats.wins} 次 · 总击杀 ${prof.stats.totalKills} · 施法 ${prof.stats.spellsCast} 次 · 最快通关 ${prof.stats.bestDay ? prof.stats.bestDay + ' 天' : '暂无'}</div>
        <div class="ach-grid">${cards}</div>
        ${recHtml}

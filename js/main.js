@@ -101,6 +101,7 @@ const state = {
   landmarksVisited: 0,
   unlockedSpells: [],
   chronicle: [],
+  capturedCastles: 0,
   lastBattleReport: null,
   battlesWon: 0,
   totalKills: 0,
@@ -685,7 +686,11 @@ function buildMapHoverHtml(obj) {
     const rn = { gold: '金币', wood: '木材', ore: '矿石' }[obj.data.res] || '资源';
     return `<b>${rn}堆</b><br>拾取获得 +${obj.data.amount} ${rn}`;
   }
-  if (obj.kind === 'castle') return `<b>王国城堡</b><br>点击或按 <b>C</b> 进入招募部队、建造设施与驻防调兵`;
+  if (obj.kind === 'castle') {
+    return obj.data?.captured
+      ? `<b>${obj.data.name || '光复要塞'}</b><br><span class="tt-safe">✔ 已收复前线城堡（每日进贡 +500 金）</span><br>点击可就地招募部队与驻防调兵`
+      : `<b>王国城堡</b><br>点击或按 <b>C</b> 进入招募部队、建造设施与驻防调兵`;
+  }
   return '';
 }
 
@@ -880,6 +885,7 @@ function buildSavePayload() {
       landmarksVisited: state.landmarksVisited,
       unlockedSpells: state.unlockedSpells,
       chronicle: (state.chronicle || []).slice(-60),
+      capturedCastles: state.capturedCastles || 0,
       battlesWon: state.battlesWon, totalKills: state.totalKills,
       barracksUpgraded: state.barracksUpgraded, won: state.won,
     },
@@ -985,6 +991,7 @@ function applySavedState(s) {
   state.landmarksVisited = s.landmarksVisited || 0;
   state.unlockedSpells = s.unlockedSpells || [];
   state.chronicle = Array.isArray(s.chronicle) ? s.chronicle.slice(-60) : [];
+  state.capturedCastles = s.capturedCastles || 0;
   if (Array.isArray(s.heroes) && s.heroes.length) {
     state.heroes = s.heroes.map(h => Object.assign(createBaseHero(), h, { skills: h.skills || {}, artifacts: h.artifacts || [] }));
     state.activeHeroIdx = clamp(s.activeHeroIdx || 0, 0, state.heroes.length - 1);
@@ -1077,6 +1084,8 @@ function resetState(opts = null) {
   state.landmarksVisited = 0;
   state.unlockedSpells = [];
   state.chronicle = [];
+  state.capturedCastles = 0;
+  state.lastBattleReport = null;
   state.battlesWon = 0; state.totalKills = 0; state.barracksUpgraded = false;
   state.won = false; state.over = false;
   clearGrantLog();
@@ -1529,15 +1538,20 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
     state.res.gold += reward;
     const xpGain = Math.round(encounterObj.data.stacks.reduce((s, st) => s + UNITS[st.type].hp * st.count, 0) / 8);
     const levelText = grantHeroXp(h, xpGain);
-    world.removeObject(encounterObj);
-    world.collectAt(world.hero.x, world.hero.y);
-    if (encounterObj.kind === 'enemyHero') {
-      addChronicle(`击败敌方英雄【${encounterObj.data.name}】`);
-      ui.toast(`击退了${encounterObj.data.name}！`, 'good');
-    } else if (encounterObj.kind === 'enemyCastle') {
+    if (encounterObj.kind === 'enemyCastle') {
+      // 经典 H3 征服机制：收复敌方城堡化为我方蓝色前线要塞（+500金/天且可就地招兵！）
+      world.captureEnemyCastle(encounterObj);
+      state.capturedCastles = (state.capturedCastles || 0) + 1;
       addCareerStat('castlesConquered', 1);
-      addChronicle(`攻陷敌方城堡【${encounterObj.data.name || '暗黑堡垒'}】！`);
-      ui.toast(`攻陷了【${encounterObj.data.name || '敌方城堡'}】！`, 'good');
+      addChronicle(`光复敌方城堡【${encounterObj.data.name || '暗黑堡垒'}】（每日额外进贡 +500 金）！`);
+      ui.toast(`★ 光复【${encounterObj.data.name || '敌方城堡'}】！改悬皇家蓝旗，每日进贡 +500 金且可前线招兵！`, 'good');
+    } else {
+      world.removeObject(encounterObj);
+      world.collectAt(world.hero.x, world.hero.y);
+      if (encounterObj.kind === 'enemyHero') {
+        addChronicle(`击败敌方英雄【${encounterObj.data.name}】`);
+        ui.toast(`击退了${encounterObj.data.name}！`, 'good');
+      }
     }
     saveGame();
     if (encounterObj.data.boss) {

@@ -970,7 +970,7 @@ export class WorldMap {
 
   addObject(kind, x, y, data) {
     let mesh, labelText = '', labelY = 2.2, labelColor = '#fff4d6', labelBorder = 'rgba(218,179,90,0.85)';
-    if (kind === 'castle') { mesh = createCastle('player', data.upgrades || {}); labelText = '王国城堡'; labelY = 5.8; labelColor = '#a8d4ff'; labelBorder = 'rgba(79,159,255,0.9)'; }
+    if (kind === 'castle') { mesh = createCastle('player', data.upgrades || {}); labelText = data.name || '王国城堡'; labelY = 5.8; labelColor = '#a8d4ff'; labelBorder = 'rgba(79,159,255,0.9)'; }
     else if (kind === 'enemyCastle') { mesh = createCastle('enemy', { citadel: true }); labelText = data.name || '敌方城堡'; labelY = 6.1; labelColor = '#ffaca0'; labelBorder = 'rgba(239,68,68,0.9)'; }
     else if (kind === 'mine') {
       mesh = createMine(data.mine);
@@ -987,6 +987,14 @@ export class WorldMap {
     else if (kind === 'artifact') {
       const aDef = ARTIFACTS_FULL[data.art] || ARTIFACTS[data.art] || { name: '宝物', color: 0xffd76b };
       mesh = makeArtifact(aDef.color);
+      // 传奇宝物底环微光，穿林也一目了然
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(0.42, 0.04, 6, 18),
+        new THREE.MeshBasicMaterial({ color: aDef.color || 0xffd76b, transparent: true, opacity: 0.72 })
+      );
+      halo.rotation.x = Math.PI / 2;
+      halo.position.y = 0.08;
+      mesh.add(halo);
       labelText = aDef.name;
       labelY = 1.95;
       labelColor = '#e9d5ff';
@@ -1029,9 +1037,24 @@ export class WorldMap {
     return obj;
   }
 
+  /** 攻陷敌方城堡后将其收复为我方皇家蓝色前线要塞（每日进贡 +500 金且支持前线招兵！） */
+  captureEnemyCastle(obj) {
+    if (!obj || obj.kind !== 'enemyCastle') return null;
+    const { x, y } = obj;
+    const oldName = obj.data?.name || '暗影要塞';
+    this.removeObject(obj);
+    const captured = this.addObject('castle', x, y, {
+      captured: true,
+      name: `光复 · ${oldName}`,
+      upgrades: { citadel: true },
+    });
+    this.updateFog();
+    return captured;
+  }
+
   /** 根据城镇建设进度实时升级大地图城堡 3D 模型 */
   rebuildCastleVisual(upgrades = {}) {
-    const castle = [...this.objects.values()].find(o => o.kind === 'castle');
+    const castle = [...this.objects.values()].find(o => o.kind === 'castle' && !o.data?.captured);
     if (!castle) return;
     castle.data.upgrades = { ...upgrades };
     const old = castle.mesh;

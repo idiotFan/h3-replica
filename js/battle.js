@@ -834,6 +834,9 @@ export class Battle {
       this.moved = false;
       this.ui.floaterAt(st, '士气高涨！', 'crit');
       this.ui.battleLog(`${st.t.name} 士气高涨，再次行动！`, 'morale');
+      this.beamEffect(st, 0xffd76b);
+      this.particles.burst(st.mesh.position.x, 1.15, st.mesh.position.z, { color: 0xffe985, n: 22, speed: 2.2, up: 3.1, life: 0.72 });
+      playRichSfx('horn');
       sfx('level');
       this.refreshUI();
       if (st.side === 1 || this.autoBattle) { this.busy = true; Tweens.delay(this.dur(0.45), () => this.aiAct(st)); }

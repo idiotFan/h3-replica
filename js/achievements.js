@@ -5,6 +5,7 @@ const PROFILE_KEY = 'homm3d_profile_v1';
 
 const DEFAULT_PROFILE = () => ({
   unlocked: {},          // id -> timestamp
+  clearedScenarios: {},  // scenarioId -> bestDay
   stats: {
     wins: 0,
     totalKills: 0,
@@ -25,6 +26,7 @@ function loadProfile() {
     const parsed = JSON.parse(raw);
     return {
       unlocked: parsed.unlocked || {},
+      clearedScenarios: parsed.clearedScenarios || {},
       stats: { ...DEFAULT_PROFILE().stats, ...(parsed.stats || {}) },
     };
   } catch (e) {
@@ -71,11 +73,27 @@ export function addCareerStat(key, delta = 1) {
 export function recordVictory({ day, diff, scenario }) {
   profile.stats.wins = (profile.stats.wins || 0) + 1;
   if (!profile.stats.bestDay || day < profile.stats.bestDay) profile.stats.bestDay = day;
+  if (scenario) {
+    profile.clearedScenarios = profile.clearedScenarios || {};
+    const prev = profile.clearedScenarios[scenario];
+    if (!prev || day < prev) profile.clearedScenarios[scenario] = day;
+  }
   saveProfile();
   unlockAchievement('dragon_slayer');
   if (day <= 12) unlockAchievement('speedrunner');
   if (diff === 'hard') unlockAchievement('hard_victor');
   if (scenario === 'twin_crowns' || scenario === 'ashen') unlockAchievement('twin_victory');
+}
+
+export function getCommanderRank() {
+  const done = Object.keys(profile.unlocked).length;
+  const wins = profile.stats.wins || 0;
+  const pts = done * 10 + wins * 25;
+  if (pts >= 220) return { title: '永恒至尊皇帝', tier: 'legendary', pts };
+  if (pts >= 140) return { title: '屠龙圣王',     tier: 'epic',      pts };
+  if (pts >= 80)  return { title: '王国大元帅',   tier: 'rare',      pts };
+  if (pts >= 30)  return { title: '银盾统帅',     tier: 'common',    pts };
+  return { title: '见习领主', tier: 'common', pts };
 }
 
 export function achievementProgress() {
