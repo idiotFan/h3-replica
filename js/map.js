@@ -221,6 +221,7 @@ export class WorldMap {
   _dnT = 0;
   _cA = new THREE.Color(); _cB = new THREE.Color(); _cTmp = new THREE.Color();
   updateDayNight() {
+    if (!this.sky || !this.sun) return;
     this._dnT += 1; // 由 update 调用，约 60 次/秒
     if (this._dnT % 5 !== 0) return; // 每 5 帧更新一次视觉
     const t = (this.dayTime / DAY_LEN) % 1;
