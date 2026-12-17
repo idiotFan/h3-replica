@@ -94,16 +94,21 @@ async function main() {
   check('剧情战役进入战前简报卷轴并支持皇室诏令三选一开局红利', await evl(`document.querySelectorAll('[data-camp-bonus]').length === 3 && !!document.getElementById('btn-camp-launch') && document.getElementById('modal-box').textContent.includes('CHAPTER I')`));
   await evl(`__game.ui.closeModal()`);
 
-  // 测试百科图鉴 5 大页签（含传奇英雄）+ 实时搜索过滤
+  // 测试百科图鉴 5 大页签（含兵种六维条/21法术含冒险魔法/14宝物/17奇观/10传奇英雄）+ 实时搜索过滤
   await evl(`document.getElementById('btn-start-codex').click()`);
   await sleep(140);
-  check('百科图鉴支持 5 大分类（含10位传奇英雄）与关键词搜索', await evl(`(() => {
+  check('百科图鉴支持 5 大分类（含兵种六维条、21法术含冒险魔法与10位传奇英雄）与关键词搜索', await evl(`(() => {
     const tabs = document.querySelectorAll('[data-ct]').length === 5;
+    const hasBars = document.querySelectorAll('.cdx-bars').length >= 16;
+    const boxTxt0 = document.getElementById('modal-box').textContent;
+    const dynamicCounts = boxTxt0.includes('魔法典籍 (21)') && boxTxt0.includes('传奇宝物 (14)') && boxTxt0.includes('大陆奇观 (17)');
+    document.querySelector('[data-ct="spells"]')?.click();
+    const hasAdvSpell = document.getElementById('modal-box').textContent.includes('次元之门');
     document.querySelector('[data-ct="heroes"]')?.click();
     const heroCards = document.querySelectorAll('#modal-box .card').length === 10;
     const inp = document.getElementById('codex-search');
     if (inp) { inp.value = '黑龙'; inp.dispatchEvent(new Event('input')); }
-    return tabs && heroCards;
+    return tabs && hasBars && dynamicCounts && hasAdvSpell && heroCards;
   })()`));
   await evl(`__game.ui.closeModal()`);
 
@@ -491,10 +496,11 @@ async function main() {
   })()`));
   await evl(`(() => { const b = __game.getBattle(); b.heroMp = 25; b.castSpell('prayer', b.active); })()`);
   await sleep(450);
-  check('15 法术四系终极禁咒【天界祈祷】全军提速 +2 并附加祝福', await evl(`(() => {
+  check('15 法术四系终极禁咒【天界祈祷】全军提速 +2 并附加祝福与战场彩色状态倒计时胶囊', await evl(`(() => {
     const b = __game.getBattle();
     const allies = b.aliveStacks(0);
-    return allies.length >= 2 && allies.every(a => a.prayerRounds === 3 && a.blessRounds >= 2);
+    const hasPill = [...document.querySelectorAll('.sb-pill')].some(el => el.textContent.includes('祈3'));
+    return allies.length >= 2 && allies.every(a => a.prayerRounds === 3 && a.blessRounds >= 2) && hasPill;
   })()`));
 
   // 切到黑龙火山巢穴测魔法免疫 + 6阶传奇【圣殿天使】天界裁决增伤

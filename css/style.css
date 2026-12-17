@@ -377,7 +377,15 @@ body:has(#modal:not(.hidden)) #toasts { top: 8px; }
 .stk-hp-mini { height: 3px; width: 100%; background: rgba(0,0,0,.75); border-radius: 2px; margin-top: 2px; overflow: hidden; }
 .stk-hp-fill { height: 100%; background: linear-gradient(90deg, #22c55e, #86efac); transition: width .2s; }
 .stk-label.enemy .stk-hp-fill { background: linear-gradient(90deg, #dc2626, #f87171); }
-.stk-buffs { font-size: 9px; letter-spacing: 1px; color: #fde68a; line-height: 1.1; }
+.stk-buffs { display: flex; gap: 2px; justify-content: center; flex-wrap: wrap; margin-top: 2px; }
+.sb-pill { font-size: 8.5px; line-height: 1.1; padding: 1px 3px; border-radius: 3px; font-weight: 700; letter-spacing: 0; border: 1px solid rgba(255,255,255,.25); }
+.sb-gold { background: rgba(161,98,7,.88); color: #fef08a; border-color: #facc15; }
+.sb-sky  { background: rgba(12,74,110,.9); color: #bae6fd; border-color: #38bdf8; }
+.sb-blue { background: rgba(30,58,138,.9); color: #bfdbfe; border-color: #60a5fa; }
+.sb-red  { background: rgba(127,29,29,.9); color: #fecaca; border-color: #f87171; }
+.sb-ice  { background: rgba(30,41,59,.92); color: #93c5fd; border-color: #60a5fa; }
+.sb-purp { background: rgba(88,28,135,.92); color: #e9d5ff; border-color: #c084fc; }
+.sb-gray { background: rgba(51,65,85,.9); color: #e2e8f0; border-color: #94a3b8; }
 
 /* ---------- 战术悬浮提示 ---------- */
 #tooltip {
@@ -435,6 +443,16 @@ body:has(#modal:not(.hidden)) #toasts { top: 8px; }
 .card-title small { color: var(--text-dim); font-weight: normal; font-size: 11px; }
 .card-stats { font-size: 11.5px; color: var(--text-mid); line-height: 1.52; }
 .card-trait { font-size: 10.5px; color: #fde68a; margin-top: 3px; line-height: 1.4; }
+.cdx-card-click { cursor: pointer; transition: border-color .14s, transform .14s, box-shadow .14s; }
+.cdx-card-click:hover { border-color: var(--gold); transform: translateY(-1px); box-shadow: 0 4px 14px rgba(255,215,107,.16); }
+.cdx-tier-tag { font-size: 10px; padding: 1px 5px; border-radius: 4px; background: rgba(255,215,107,.14); border: 1px solid rgba(255,215,107,.45); color: var(--gold); font-weight: 700; margin-left: auto; }
+.cdx-tier-tag.elite { background: rgba(234,179,8,.22); border-color: #facc15; color: #fef08a; }
+.cdx-tier-tag.grail { background: rgba(56,189,248,.22); border-color: #38bdf8; color: #bae6fd; }
+.cdx-bars { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3px 8px; margin: 5px 0 4px; }
+.cdx-bar-row { display: flex; align-items: center; gap: 4px; font-size: 10px; color: var(--text-dim); }
+.cdx-bar-row b { color: var(--text-hi); min-width: 22px; text-align: right; font-weight: 600; }
+.cdx-bar-track { flex: 1; height: 4px; background: rgba(0,0,0,.55); border-radius: 2px; overflow: hidden; }
+.cdx-bar-fill { height: 100%; border-radius: 2px; }
 .card-cost { font-size: 12px; color: #fbbf24; margin: 6px 0; font-weight: 600; }
 .card-btns { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
 .card-btns button {

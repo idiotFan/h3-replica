@@ -483,6 +483,7 @@ export class UI {
       st.defending && '防御中',
       st.slowRounds > 0 && `减速(${st.slowRounds})`,
       st.blessRounds > 0 && `祝福(${st.blessRounds})`,
+      st.prayerRounds > 0 && `祈祷(${st.prayerRounds})`,
       st.shieldRounds > 0 && `护盾(${st.shieldRounds})`,
       st.bloodlustRounds > 0 && `嗜血(${st.bloodlustRounds})`,
       st.blindRounds > 0 && `失明(${st.blindRounds})`,
@@ -664,13 +665,15 @@ export class UI {
   _renderStackLabelInner(el, st) {
     const hpPct = Math.max(0, Math.min(100, Math.round((st.topHP / st.t.hp) * 100)));
     const flags = [];
-    if (st.defending) flags.push('盾');
-    if (st.blessRounds > 0) flags.push('祝');
-    if (st.shieldRounds > 0) flags.push('甲');
-    if (st.bloodlustRounds > 0) flags.push('狂');
-    if (st.spdBonus > 0) flags.push('速');
-    if (st.slowRounds > 0) flags.push('缓');
-    if (st.blindRounds > 0) flags.push('盲');
+    if (st.defending) flags.push('<span class="sb-pill sb-gray">盾</span>');
+    if (st.blessRounds > 0) flags.push(`<span class="sb-pill sb-gold">祝${st.blessRounds}</span>`);
+    if (st.prayerRounds > 0) flags.push(`<span class="sb-pill sb-sky">祈${st.prayerRounds}</span>`);
+    if (st.shieldRounds > 0) flags.push(`<span class="sb-pill sb-blue">甲${st.shieldRounds}</span>`);
+    if (st.bloodlustRounds > 0) flags.push(`<span class="sb-pill sb-red">狂${st.bloodlustRounds}</span>`);
+    if (st.spdBonus > 0) flags.push('<span class="sb-pill sb-gold">速</span>');
+    if (st.slowRounds > 0) flags.push(`<span class="sb-pill sb-ice">缓${st.slowRounds}</span>`);
+    if (st.blindRounds > 0) flags.push(`<span class="sb-pill sb-purp">盲${st.blindRounds}</span>`);
+    if (st.t.shots && !st.infiniteAmmo && st.shotsLeft <= 0) flags.push('<span class="sb-pill sb-gray">无箭</span>');
     el.innerHTML = `<div>${Math.max(0, st.count)}</div>` +
       `<div class="stk-hp-mini"><div class="stk-hp-fill" style="width:${hpPct}%"></div></div>` +
       (flags.length ? `<div class="stk-buffs">${flags.join('')}</div>` : '');
@@ -1831,46 +1834,80 @@ export class UI {
     $('btn-close-modal').onclick = () => this.closeModal();
   }
 
-  // ---------- 百科图鉴（兵种特技 / 法术 / 宝物套装 / 奇观 / 传奇英雄 + 实时搜索） ----------
+  // ---------- 百科图鉴（兵种六维条/法术含冒险魔法/宝物4套装/17奇观/10传奇英雄 + 实时搜索） ----------
   openCodex() {
     let tab = 'units';
     let query = '';
+    const unitTierMeta = (k) => {
+      if (k === 'angel') return { tag: 'T6 圣杯', cls: 'grail' };
+      if (k === 'dragon') return { tag: 'T7 霸主', cls: 'elite' };
+      if (UPGRADE_BASE[k]) return { tag: '精锐进阶', cls: 'elite' };
+      if (['goblin', 'wolf', 'skeleton', 'ghost'].includes(k)) return { tag: '中立', cls: '' };
+      return { tag: '王国基础', cls: '' };
+    };
     const render = () => {
       const q = query.trim().toLowerCase();
       const match = (...parts) => !q || parts.join(' ').toLowerCase().includes(q);
+      const totalSpells = Object.keys(SPELLS).length + Object.keys(ADVENTURE_SPELLS).length;
+      const totalArts = Object.keys(ARTIFACTS_FULL).length;
+      const totalLandmarks = Object.keys(LANDMARKS).length;
+      const totalHeroes = Object.keys(HERO_CLASSES).length + TAVERN_HEROES.length;
       let body = '';
       if (tab === 'units') {
         const list = Object.entries(UNITS).filter(([k, u]) => {
           const trTxt = (UNIT_TRAITS[k] || []).map(x => x.name + x.desc).join(' ');
-          return match(k, u.name, trTxt, u.fly ? '飞行' : '', u.shots ? '远程' : '近战');
+          return match(k, u.name, trTxt, u.fly ? '飞行' : '', u.shots ? '远程' : '近战', unitTierMeta(k).tag);
         });
         body = `<div class="cards-wide">` + list.map(([k, u]) => {
           const tr = (UNIT_TRAITS[k] || []).map(x => `<div>✦ <b>${x.name}</b>：${x.desc}</div>`).join('');
-          return `<div class="card">
-            <div class="card-title">${unitBadge(k, 18)}${u.name}</div>
-            <div class="card-stats">攻${u.atk} · 防${u.def} · 伤${u.dmg[0]}-${u.dmg[1]} · 血${u.hp} · 速${u.spd}${u.shots ? ` · 箭${u.shots}` : ''}${u.fly ? ' · 飞行' : ''}</div>
-            <div class="card-trait">${tr || '基础作战单位'}</div>
+          const tm = unitTierMeta(k);
+          const atkPct = Math.min(100, Math.round(u.atk / 22 * 100));
+          const defPct = Math.min(100, Math.round(u.def / 22 * 100));
+          const hpPct = Math.min(100, Math.round(Math.min(u.hp, 200) / 200 * 100));
+          const spdPct = Math.min(100, Math.round(u.spd / 10 * 100));
+          return `<div class="card cdx-card-click ${tm.cls === 'elite' ? 'card-up' : ''}" data-cdx-unit="${k}" title="点击查阅完整兵种进化档案">
+            <div>
+              <div class="card-title">${unitBadge(k, 18)}${unitName(k, u.name)}<span class="cdx-tier-tag ${tm.cls}">${tm.tag}</span></div>
+              <div class="cdx-bars">
+                <div class="cdx-bar-row"><span>攻</span><div class="cdx-bar-track"><div class="cdx-bar-fill" style="width:${atkPct}%;background:#f59e0b"></div></div><b>${u.atk}</b></div>
+                <div class="cdx-bar-row"><span>防</span><div class="cdx-bar-track"><div class="cdx-bar-fill" style="width:${defPct}%;background:#60a5fa"></div></div><b>${u.def}</b></div>
+                <div class="cdx-bar-row"><span>血</span><div class="cdx-bar-track"><div class="cdx-bar-fill" style="width:${hpPct}%;background:#4ade80"></div></div><b>${u.hp}</b></div>
+                <div class="cdx-bar-row"><span>速</span><div class="cdx-bar-track"><div class="cdx-bar-fill" style="width:${spdPct}%;background:#c084fc"></div></div><b>${u.spd}</b></div>
+              </div>
+              <div class="card-stats">伤害 ${u.dmg[0]}-${u.dmg[1]}${u.shots ? ` · 远程 ${u.shots} 箭` : ' · 近战'}${u.fly ? ' · 飞行' : ''}</div>
+              <div class="card-trait">${tr || '基础作战单位'}</div>
+            </div>
           </div>`;
         }).join('') + `</div>`;
       } else if (tab === 'spells') {
         const list = Object.entries(SPELLS).filter(([k, sp]) => {
           const meta = SPELL_META[k] || { tier: 1, school: 'air' };
-          return match(k, sp.name, sp.desc, SCHOOL_NAME[meta.school], `${meta.tier}阶`);
+          return match(k, sp.name, sp.desc, SCHOOL_NAME[meta.school], `${meta.tier}阶`, '战场');
         });
-        body = `<div class="cards-wide">` + list.map(([k, sp]) => {
+        const advList = Object.entries(ADVENTURE_SPELLS).filter(([k, sp]) =>
+          match(k, sp.name, sp.desc, SCHOOL_NAME[sp.school], `${sp.tier}阶`, '冒险', '大地图')
+        );
+        body = (list.length ? `<div class="sec-title">⚔ 战场四系魔法典籍 (${list.length})</div><div class="cards-wide">` + list.map(([k, sp]) => {
           const meta = SPELL_META[k] || { tier: 1, school: 'air' };
-          return `<div class="card">
-            <div class="card-title">${icon(meta.school, 14)} ${sp.name} <small>${SCHOOL_NAME[meta.school]} · ${meta.tier}阶 · ${sp.cost} MP</small></div>
+          return `<div class="card ${meta.tier >= 3 ? 'card-up' : ''}">
+            <div class="card-title">${icon(meta.school, 14)} ${spellName(k, sp.name)} <small>${SCHOOL_NAME[meta.school]} · ${meta.tier}阶 · ${sp.cost} MP</small></div>
             <div class="card-stats">${sp.desc}</div>
           </div>`;
-        }).join('') + `</div>`;
+        }).join('') + `</div>` : '') +
+        (advList.length ? `<div class="sec-title" style="margin-top:12px">🗺 大地图战略冒险魔法 (${advList.length})</div><div class="cards-wide">` + advList.map(([k, sp]) => `
+          <div class="card ${sp.tier >= 3 ? 'card-up' : ''}">
+            <div class="card-title">${icon(sp.school, 14)} ${sp.name} <small>${SCHOOL_NAME[sp.school]} · ${sp.tier}阶 · ${sp.cost} MP</small></div>
+            <div class="card-stats">${sp.desc}</div>
+          </div>`).join('') + `</div>` : '');
       } else if (tab === 'artifacts') {
-        const sets = Object.values(ARTIFACT_SETS).map(s => `<div class="barracks done"><span>★ ${s.name} — ${s.desc}</span></div>`).join('');
+        const sets = `<div class="sec-title">👑 传奇宝物套装 (${Object.keys(ARTIFACT_SETS).length})</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:6px;margin-bottom:10px">` +
+          Object.values(ARTIFACT_SETS).map(s => `<div class="barracks done" style="margin-bottom:0;font-size:11.5px"><span>★ <b>${s.name}</b> — ${s.desc}</span></div>`).join('') + `</div>`;
         const list = Object.values(ARTIFACTS_FULL).filter(a => match(a.name, a.desc, RARITY_LABEL[a.rarity], a.set ? ARTIFACT_SETS[a.set]?.name : ''));
         body = sets + `<div class="cards-wide">` + list.map(a => `
-          <div class="card">
+          <div class="card rarity-${a.rarity}" style="border-color:${a.rarity === 'legendary' ? '#fbbf24' : (a.rarity === 'epic' ? '#c084fc' : (a.rarity === 'rare' ? '#60a5fa' : 'var(--gold-border)'))}">
             <div class="card-title"><span class="dot" style="background:#${a.color.toString(16).padStart(6, '0')}"></span>${a.name} <small>[${RARITY_LABEL[a.rarity]}]</small></div>
-            <div class="card-stats">${a.desc}</div>
+            <div class="card-stats">${a.desc}${a.set ? `<div style="color:#fde68a;margin-top:3px">★ 套装：${ARTIFACT_SETS[a.set]?.name || a.set}</div>` : ''}</div>
           </div>`).join('') + `</div>`;
       } else if (tab === 'heroes') {
         const starters = Object.values(HERO_CLASSES).filter(hc => match(hc.name, hc.title, hc.specialty, hc.ultimate?.name, hc.ultimate?.desc));
@@ -1905,18 +1942,18 @@ export class UI {
           </div>`).join('') + `</div>`;
       }
 
-      const emptyTip = (body.includes('class="card"')) ? '' : '<div class="barracks" style="justify-content:center"><span>未检索到匹配的图鉴条目，请尝试其他关键词</span></div>';
+      const emptyTip = (body.includes('class="card')) ? '' : '<div class="barracks" style="justify-content:center"><span>未检索到匹配的图鉴条目，请尝试其他关键词</span></div>';
       this.openModal(
         `<div class="modal-title">${icon('book', 20)} ${i18nT('codex.title', '英雄无敌百科图鉴')}</div>
          <div class="tab-bar">
            <button class="tab-btn ${tab === 'units' ? 'active' : ''}" data-ct="units">兵种与特技 (${Object.keys(UNITS).length})</button>
-           <button class="tab-btn ${tab === 'spells' ? 'active' : ''}" data-ct="spells">魔法典籍 (12)</button>
-           <button class="tab-btn ${tab === 'artifacts' ? 'active' : ''}" data-ct="artifacts">传奇宝物 (12)</button>
-           <button class="tab-btn ${tab === 'landmarks' ? 'active' : ''}" data-ct="landmarks">大陆奇观 (15)</button>
-           <button class="tab-btn ${tab === 'heroes' ? 'active' : ''}" data-ct="heroes">传奇英雄 (10)</button>
+           <button class="tab-btn ${tab === 'spells' ? 'active' : ''}" data-ct="spells">魔法典籍 (${totalSpells})</button>
+           <button class="tab-btn ${tab === 'artifacts' ? 'active' : ''}" data-ct="artifacts">传奇宝物 (${totalArts})</button>
+           <button class="tab-btn ${tab === 'landmarks' ? 'active' : ''}" data-ct="landmarks">大陆奇观 (${totalLandmarks})</button>
+           <button class="tab-btn ${tab === 'heroes' ? 'active' : ''}" data-ct="heroes">传奇英雄 (${totalHeroes})</button>
          </div>
          <div style="display:flex;justify-content:center;margin-bottom:10px">
-           <input id="codex-search" class="seed-input" style="width:min(360px,90%);padding:6px 12px;font-size:12.5px" type="text" placeholder="🔍 输入关键词快速检索（如：飞行、吸血、陨石、套装…）" value="${query.replace(/"/g, '&quot;')}">
+           <input id="codex-search" class="seed-input" style="width:min(360px,90%);padding:6px 12px;font-size:12.5px" type="text" placeholder="🔍 输入关键词快速检索（如：飞行、次元之门、龙之圣殿、套装…）" value="${query.replace(/"/g, '&quot;')}">
          </div>
          ${body}${emptyTip}
          <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭</button></div>`
@@ -1924,6 +1961,9 @@ export class UI {
       $('btn-close-modal').onclick = () => this.closeModal();
       this.els.modalBox.querySelectorAll('[data-ct]').forEach(b => {
         b.onclick = () => { tab = b.dataset.ct; playRichSfx('ui_tab'); render(); };
+      });
+      this.els.modalBox.querySelectorAll('[data-cdx-unit]').forEach(el => {
+        el.onclick = () => this.openUnitInspect(el.dataset.cdxUnit, 0);
       });
       const inp = $('codex-search');
       if (inp) {
