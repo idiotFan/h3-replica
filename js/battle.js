@@ -8,7 +8,7 @@ import { makeDetailTexture, makeCloudSprite } from './textures.js';
 import { makeAtmosphereSkyMaterial, makeLavaMaterial } from './shaders.js';
 import { getStoneTexture, getRoofTexture, getWoodTexture } from './landmarks3d.js';
 import { HERO_CLASSES, FORMATIONS, ARTIFACTS_FULL, ARTIFACT_SETS, SPELL_META } from './content.js';
-import { playRichSfx, playUnitAttackSfx } from './audio_ex.js';
+import { playRichSfx, playUnitAttackSfx, playSpellSchoolSfx } from './audio_ex.js';
 
 const { COLS: BC, ROWS: BR } = BATTLE;
 const UNIT_Y = 0.15;
@@ -718,6 +718,8 @@ export class Battle {
           this.obstacles.delete(key(targetWall.col, targetWall.row));
           targetWall.body.scale.set(1.15, 0.16, 1.05);
           targetWall.body.position.y = 0.12;
+          playRichSfx('catapult_breach');
+          this.triggerHitStop(0.075);
           targetWall.mat.color.setHex(0x6e655c);
           for (const c of targetWall.crens) c.visible = false;
           this.ui.battleLog('【攻城投石车】巨石轰塌城墙缺口！步兵可直接突入城内！', 'ally');
@@ -2052,6 +2054,7 @@ export class Battle {
       if (luck) {
         this.particles.burst(dw.x, 1.0, dw.z, { color: 0xffd76b, n: 24, speed: 3.4, up: 2.8, life: 0.65 });
         this.shake(0.32);
+        this.triggerHitStop(0.068);
         this.ui.flashVignette('gold');
         // 幸运 Lv.2 宗师特效【天命庇护】：触发幸运一击时恢复自身 10% 生命
         if (att.side === 0 && this.skill('luck') >= 2 && att.alive) {
@@ -2424,6 +2427,7 @@ export class Battle {
     const sch = SPELL_META[key]?.school || 'air';
     this._heroCastAura(0, schoolColors[sch] || 0xc084fc);
     sfx('magic');
+    playSpellSchoolSfx(sch, key);
 
     const lvl = this.hero.level;
     const sorc = (1 + 0.15 * this.skill('sorcery')) * (1 + (this.heroBonus.spellPct || 0));
@@ -2916,7 +2920,17 @@ export class Battle {
   }
 
   // ---------- 帧更新 ----------
+  /** 史诗暴击 / 破墙瞬间的微顿帧打击感（仅放慢粒子与震屏表现 ~65ms，绝不阻塞回合流程） */
+  triggerHitStop(sec = 0.065) {
+    if (this.over || this.autoBattle) return;
+    this._hitStop = Math.max(this._hitStop || 0, sec);
+  }
+
   update(dt, camera) {
+    if (this._hitStop > 0) {
+      this._hitStop = Math.max(0, this._hitStop - dt);
+      dt *= 0.08;
+    }
     dt *= this.timeScale;
     this.time += dt;
     if (this.shakeAmt > 0.005) {

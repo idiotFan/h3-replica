@@ -401,6 +401,40 @@ export function playRichSfx(kind) {
       softNote(146.83, 0.65, 0.14, 'triangle', 0.12, 760);
       softNote(220.0, 0.70, 0.10, 'sine', 0.24, 1400);
       break;
+    case 'catapult_breach': // 攻城投石车轰塌城墙震天崩裂
+      softNote(68.0, 0.55, 0.22, 'sawtooth', 0, 260);
+      softNote(92.0, 0.48, 0.18, 'triangle', 0.05, 420);
+      softNote(240.0, 0.22, 0.12, 'sawtooth', 0.10, 980);
+      softNote(165.0, 0.32, 0.11, 'triangle', 0.18, 620);
+      break;
+  }
+}
+
+/** 四大学派专属施法声效（火系爆裂烈焰 / 水系冰晶圣泉 / 气系雷霆电弧 / 土系巨岩共鸣） */
+export function playSpellSchoolSfx(school = 'air', spellKey = '') {
+  if (mutedFlag) return;
+  const ac = ensureAC();
+  if (!ac || ac.state === 'suspended') return;
+  const v = masterVol * sfxVol;
+  if (v <= 0.005) return;
+  if (school === 'fire') {
+    softNote(110, 0.34, 0.16, 'sawtooth', 0, 520);
+    softNote(196, 0.28, 0.13, 'sawtooth', 0.05, 920);
+    softNote(349.23, 0.22, 0.09, 'triangle', 0.10, 1600);
+  } else if (school === 'water') {
+    const notes = (spellKey === 'heal' || spellKey === 'bless' || spellKey === 'prayer')
+      ? [523.25, 659.25, 783.99, 1046.5]
+      : [880.0, 1174.66, 1567.98, 1318.51];
+    notes.forEach((f, i) => softNote(f, 0.36, 0.085, 'sine', i * 0.045, 3200));
+  } else if (school === 'earth') {
+    softNote(82.41, 0.42, 0.18, 'triangle', 0, 380);
+    softNote(123.47, 0.38, 0.14, 'triangle', 0.06, 620);
+    softNote(246.94, 0.34, 0.10, 'sine', 0.12, 1200);
+  } else {
+    // 气系：高频电弧爆鸣与清亮风弦
+    softNote(1396.91, 0.14, 0.09, 'sawtooth', 0, 3400);
+    softNote(1046.5, 0.18, 0.085, 'triangle', 0.04, 2800);
+    softNote(1760.0, 0.22, 0.07, 'sine', 0.08, 3800);
   }
 }
 

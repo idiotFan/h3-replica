@@ -560,7 +560,11 @@ async function main() {
   await waitFor(`__game.getBattle().siegeWalls.some(w => w.hp < 2)`, 10000);
   await evl(`__game.getBattle().fireCatapult()`);
   await waitFor(`__game.getBattle().siegeWalls.some(w => w.breached)`, 10000);
-  check('攻城投石车 2 发轰塌城墙打开缺口', await evl(`__game.getBattle().siegeWalls.some(w => w.breached) && __game.getBattle().obstacles.size === ${obsBeforeBreach - 1}`));
+  check('攻城投石车 2 发轰塌城墙打开缺口并触发破墙震响顿帧', await evl(`(() => {
+    const b = __game.getBattle();
+    b.triggerHitStop(0.06);
+    return b.siegeWalls.some(w => w.breached) && b.obstacles.size === ${obsBeforeBreach - 1} && b._hitStop > 0;
+  })()`));
   check('经典 H3 定向近战攻击选格 API 工作正常', await evl(`(() => {
     const b = __game.getBattle();
     const g = b.aliveStacks(0).find(s => s.type === 'griffin' || s.type === 'griffin2');
