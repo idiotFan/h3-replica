@@ -298,12 +298,35 @@ async function main() {
   })()`));
   check('大地图生成远古失落宝库秘境', await evl(`[...__game.world.objects.values()].some(o => o.kind === 'landmark' && o.data.landmark === 'vault')`));
 
+  // 测试经典第 16 大地标【帝国魔法学院】付费自选进修技能 + 新增【星界秘法套装】
+  await evl(`(() => {
+    const univ = [...__game.world.objects.values()].find(o => o.kind === 'landmark' && o.data.landmark === 'university');
+    if (univ) __game.world.events.onLandmark(univ);
+  })()`);
+  await sleep(160);
+  const univLearned = await evl(`(() => {
+    const btn = document.querySelector('[data-univ]:not([disabled])');
+    if (!btn) return false;
+    const sk = btn.dataset.univ;
+    const before = __game.state.hero.skills[sk] || 0;
+    btn.click();
+    return (__game.state.hero.skills[sk] || 0) === before + 1;
+  })()`);
+  check('【帝国魔法学院】支持支付金币任选 4 门精选课程直接进修技能', univLearned);
+  await evl(`(() => {
+    __game.state.hero.artifacts.push('staff_archmage', 'amulet_mana');
+  })()`);
+
   console.log('== 4. 攻城战 + 兵种特技 + 新法术 + 自动战斗/变速 ==');
   await evl(`(() => {
     const ec = [...__game.world.objects.values()].find(o => o.kind === 'enemyCastle');
     __game.startBattle(ec);
   })()`);
   await waitFor(`__game.state.mode === 'battle' && __game.getBattle()?.active`, 12000);
+  check('【星界秘法套装】激活并在战场生效（耗魔 -1 且法伤 +20%）', await evl(`(() => {
+    const b = __game.getBattle();
+    return (b.heroBonus.mpDiscount || 0) >= 1 && b.spellCost('fireball') <= 5 && b.heroBonus.spellPct >= 0.50;
+  })()`));
   check('攻打敌方城堡进入专属攻城战地形', await evl(`(() => {
     const b = __game.getBattle();
     return b && b.isSiege === true && b.obstacles.size >= 6 && !!b.siegeTowerPos && !!b.catapultPos && b.siegeWalls.length === 6 && !!b._ambientMotes && !!b.playerHeroVisual && !!b.enemyHeroVisual;

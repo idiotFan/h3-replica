@@ -158,6 +158,10 @@ export class Battle {
       if (sd && cnt >= sd.need) {
         if (sd.bonus.moralePct) out.moralePct += sd.bonus.moralePct;
         if (sd.bonus.dmgPct) out.dmgPct += sd.bonus.dmgPct;
+        if (sd.bonus.spellPct) out.spellPct += sd.bonus.spellPct;
+        if (sd.bonus.battleSpd) out.battleSpd += sd.bonus.battleSpd;
+        if (sd.bonus.luckPct) out.luckPct += sd.bonus.luckPct;
+        if (sd.bonus.mpDiscount) out.mpDiscount = (out.mpDiscount || 0) + sd.bonus.mpDiscount;
       }
     }
     return out;
@@ -2075,7 +2079,8 @@ export class Battle {
   spellCost(key) {
     const sp = SPELLS[key];
     if (!sp) return 99;
-    return this.skill('sorcery') >= 3 ? Math.max(1, sp.cost - 1) : sp.cost;
+    const disc = (this.skill('sorcery') >= 3 ? 1 : 0) + (this.heroBonus?.mpDiscount || 0);
+    return Math.max(1, sp.cost - disc);
   }
   selectSpell(key) {
     const sp = SPELLS[key];

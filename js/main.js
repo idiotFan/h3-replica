@@ -755,6 +755,32 @@ function handleLandmark(obj) {
   } else if (lk === 'mercenary_camp') {
     ui.openMercenaryCamp(obj, state, () => { refreshUI(); saveGame(); });
     return;
+  } else if (lk === 'university') {
+    obj.data.visitedHeroes = obj.data.visitedHeroes || [];
+    if (obj.data.visitedHeroes.includes(h.id)) {
+      ui.toast('此英雄已在帝国魔法学院完成深造（可派遣其他副英雄前来求学）', '');
+      return;
+    }
+    ui.openUniversity(obj, state, (sk, fee) => {
+      const def = SKILLS[sk];
+      if (!def || state.res.gold < fee) return false;
+      const cur = h.skills[sk] || 0;
+      if (cur >= def.max) return false;
+      state.res.gold -= fee;
+      h.skills[sk] = cur + 1;
+      if (sk === 'logistics') { world.hero.moveMax += 3; world.hero.movePoints += 3; }
+      if (sk === 'wisdom') { h.mpMax += 4; h.mp += 4; }
+      obj.data.visitedHeroes.push(h.id);
+      playRichSfx('grail');
+      world.spawnHeroBurst(0x60a5fa);
+      worldFloater(`✦ 习得 ${def.name} Lv.${h.skills[sk]}`, 'crit');
+      ui.toast(`帝国魔法学院毕业：习得【${def.name}】Lv.${h.skills[sk]}！`, 'good');
+      addChronicle(`${(h.name || '英雄').split(' · ')[0]} 于帝国魔法学院进修【${def.name}】Lv.${h.skills[sk]}`);
+      refreshUI();
+      saveGame();
+      return true;
+    });
+    return;
   } else if (lk === 'portal_a' || lk === 'portal_b') {
     const destKind = lk === 'portal_a' ? 'portal_b' : 'portal_a';
     const dest = world.teleportHeroToLandmark(destKind);

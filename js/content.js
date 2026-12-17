@@ -224,23 +224,27 @@ export const WAR_MACHINES = {
 
 // ---------- 扩展宝物与套装（保留基础 4 键 sword/shield/boots/book 兼容） ----------
 export const ARTIFACTS_FULL = {
-  sword:         { name: '攻击之剑',   slot: 'weapon',    rarity: 'common',    color: 0xff6b35, desc: '英雄攻击 +1',          eff: { atk: 1 } },
-  shield:        { name: '防御之盾',   slot: 'shield',    rarity: 'common',    color: 0x35a2ff, desc: '英雄防御 +1',          eff: { def: 1 } },
-  boots:         { name: '速度之靴',   slot: 'boots',     rarity: 'rare',      color: 0x7dff6a, desc: '每日移动力 +3',         eff: { move: 3 } },
-  book:          { name: '魔法之书',   slot: 'accessory', rarity: 'rare',      color: 0xc26bff, desc: '魔法值上限 +4',         eff: { mp: 4 } },
-  dragon_blade:  { name: '屠龙圣剑',   slot: 'weapon',    rarity: 'legendary', color: 0xff3b3b, desc: '英雄攻击 +3，对龙类伤害 +25%', eff: { atk: 3, dragonSlayer: true }, set: 'dragon' },
-  titan_cuirass: { name: '泰坦胸甲',   slot: 'armor',     rarity: 'epic',      color: 0x60a5fa, desc: '英雄防御 +3',          eff: { def: 3 }, set: 'royal' },
-  crown_kings:   { name: '王者金冠',   slot: 'helm',      rarity: 'epic',      color: 0xfbbf24, desc: '全属性（攻/防）+2，每日金币 +200', eff: { atk: 2, def: 2, goldDay: 200 }, set: 'royal' },
-  ring_haste:    { name: '疾风指环',   slot: 'accessory', rarity: 'rare',      color: 0x34d399, desc: '我方全部战场部队速度 +1', eff: { battleSpd: 1 } },
-  amulet_mana:   { name: '星界护符',   slot: 'accessory', rarity: 'epic',      color: 0xa855f7, desc: '魔力上限 +6，法术伤害 +15%', eff: { mp: 6, spellPct: 0.15 } },
-  clover_luck:   { name: '四叶幸运草', slot: 'relic',     rarity: 'rare',      color: 0x84cc16, desc: '我方幸运一击概率 +8%',   eff: { luckPct: 0.08 } },
-  lion_banner:   { name: '雄狮勇气旗', slot: 'relic',     rarity: 'rare',      color: 0xf59e0b, desc: '我方士气高涨概率 +8%',   eff: { moralePct: 0.08 }, set: 'royal' },
-  dragon_scale:  { name: '龙鳞宝盾',   slot: 'shield',    rarity: 'legendary', color: 0xe11d48, desc: '防御 +3，战斗减伤 10%',  eff: { def: 3, dmgReduce: 0.10 }, set: 'dragon' },
+  sword:          { name: '攻击之剑',   slot: 'weapon',    rarity: 'common',    color: 0xff6b35, desc: '英雄攻击 +1',          eff: { atk: 1 } },
+  shield:         { name: '防御之盾',   slot: 'shield',    rarity: 'common',    color: 0x35a2ff, desc: '英雄防御 +1',          eff: { def: 1 } },
+  boots:          { name: '速度之靴',   slot: 'boots',     rarity: 'rare',      color: 0x7dff6a, desc: '每日移动力 +3',         eff: { move: 3 }, set: 'wind' },
+  book:           { name: '魔法之书',   slot: 'accessory', rarity: 'rare',      color: 0xc26bff, desc: '魔法值上限 +4',         eff: { mp: 4 }, set: 'arcane' },
+  dragon_blade:   { name: '屠龙圣剑',   slot: 'weapon',    rarity: 'legendary', color: 0xff3b3b, desc: '英雄攻击 +3，对龙类伤害 +25%', eff: { atk: 3, dragonSlayer: true }, set: 'dragon' },
+  titan_cuirass:  { name: '泰坦胸甲',   slot: 'armor',     rarity: 'epic',      color: 0x60a5fa, desc: '英雄防御 +3',          eff: { def: 3 }, set: 'royal' },
+  crown_kings:    { name: '王者金冠',   slot: 'helm',      rarity: 'epic',      color: 0xfbbf24, desc: '全属性（攻/防）+2，每日金币 +200', eff: { atk: 2, def: 2, goldDay: 200 }, set: 'royal' },
+  ring_haste:     { name: '疾风指环',   slot: 'accessory', rarity: 'rare',      color: 0x34d399, desc: '我方全部战场部队速度 +1', eff: { battleSpd: 1 }, set: 'wind' },
+  amulet_mana:    { name: '星界护符',   slot: 'accessory', rarity: 'epic',      color: 0xa855f7, desc: '魔力上限 +6，法术伤害 +15%', eff: { mp: 6, spellPct: 0.15 }, set: 'arcane' },
+  clover_luck:    { name: '四叶幸运草', slot: 'relic',     rarity: 'rare',      color: 0x84cc16, desc: '我方幸运一击概率 +8%',   eff: { luckPct: 0.08 } },
+  lion_banner:    { name: '雄狮勇气旗', slot: 'relic',     rarity: 'rare',      color: 0xf59e0b, desc: '我方士气高涨概率 +8%',   eff: { moralePct: 0.08 }, set: 'royal' },
+  dragon_scale:   { name: '龙鳞宝盾',   slot: 'shield',    rarity: 'legendary', color: 0xe11d48, desc: '防御 +3，战斗减伤 10%',  eff: { def: 3, dmgReduce: 0.10 }, set: 'dragon' },
+  staff_archmage: { name: '大法师星杖', slot: 'weapon',    rarity: 'epic',      color: 0xc084fc, desc: '魔力上限 +6，法术威力 +20%', eff: { mp: 6, spellPct: 0.20 }, set: 'arcane' },
+  wind_cloak:     { name: '疾风羽翼披风', slot: 'armor',   rarity: 'epic',      color: 0x10b981, desc: '每日移动力 +3，全军速度 +1', eff: { move: 3, battleSpd: 1 }, set: 'wind' },
 };
 
 export const ARTIFACT_SETS = {
   royal:  { name: '皇室联盟套装', need: 2, desc: '集齐 2 件：全军攻防额外 +2，士气 +10%', bonus: { atk: 2, def: 2, moralePct: 0.10 } },
   dragon: { name: '屠龙尊者套装', need: 2, desc: '集齐 2 件：全军伤害 +15%，无视部分护甲', bonus: { atk: 3, dmgPct: 0.15 } },
+  arcane: { name: '星界秘法套装', need: 2, desc: '集齐 2 件：法术威力额外 +20%，战场施法耗魔 -1', bonus: { spellPct: 0.20, mpDiscount: 1 } },
+  wind:   { name: '疾风远征套装', need: 2, desc: '集齐 2 件：全军速度额外 +1，幸运一击 +10%', bonus: { battleSpd: 1, luckPct: 0.10 } },
 };
 
 // ---------- 大地图交互地标 ----------
@@ -260,6 +264,7 @@ export const LANDMARKS = {
   portal_a:           { name: '星界传送门·南', icon: 'compass', desc: '双向远古巨石传送阵：免费瞬移至岛屿远端【星界传送门·北】！' },
   portal_b:           { name: '星界传送门·北', icon: 'compass', desc: '双向远古巨石传送阵：免费瞬移回【星界传送门·南】！' },
   vault:              { name: '远古失落宝库', icon: 'trophy', desc: '高危探险秘境：击败亡灵守卫必得 2500 金币 + 一件史诗/传说神器！' },
+  university:         { name: '帝国魔法学院', icon: 'book', desc: '皇家最高学府：支付 1500 金币任选 4 门精选课程之一直接习得或进阶技能（每英雄限修一次）！', onceHero: true },
 };
 
 export const MERCENARY_POOL = [

@@ -440,6 +440,31 @@ export function makeLandmarkMesh(kind) {
       g.userData.floatGem = relicOrb;
       break;
     }
+    case 'university': {
+      // 帝国魔法学院（经典 H3 白色大理石八角圆厅 + 皇家蓝金穹顶 + 穹顶旋转星象浑天仪）
+      const marbleMat = matL(0xe5e0d4);
+      const domeMat = matL(0x2558a8);
+      addMesh(g, new THREE.CylinderGeometry(0.95, 1.05, 0.22, 8), stoneMat, 0, 0.11, 0);
+      addMesh(g, new THREE.CylinderGeometry(0.76, 0.80, 1.02, 8), marbleMat, 0, 0.72, 0);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        addMesh(g, new THREE.CylinderGeometry(0.075, 0.085, 1.02, 6), marbleMat, Math.cos(a) * 0.84, 0.72, Math.sin(a) * 0.84);
+      }
+      addMesh(g, new THREE.SphereGeometry(0.74, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), domeMat, 0, 1.20, 0);
+      const win = addMesh(g, new THREE.BoxGeometry(0.32, 0.42, 0.12),
+        matL(0xffe082, { emissive: 0xf59e0b, emissiveIntensity: 1.0 }), 0, 0.62, 0.78, false);
+      win.userData.lamp = true;
+      const astro = new THREE.Group();
+      astro.position.set(0, 2.22, 0);
+      addMesh(astro, new THREE.TorusGeometry(0.32, 0.04, 8, 20), goldMat, 0, 0, 0, false);
+      const innerRing = addMesh(astro, new THREE.TorusGeometry(0.22, 0.032, 6, 16),
+        matL(0x60a5fa, { emissive: 0x3b82f6, emissiveIntensity: 1.2 }), 0, 0, 0, false);
+      innerRing.rotation.x = Math.PI / 2;
+      innerRing.userData.lamp = true;
+      g.add(astro);
+      g.userData.spinner = astro;
+      break;
+    }
     case 'grail_site': {
       // 传说圣杯埋藏光柱
       const ring = addMesh(g, new THREE.TorusGeometry(0.7, 0.08, 8, 24), goldMat, 0, 0.18, 0, false);

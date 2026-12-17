@@ -1,6 +1,6 @@
 // ================= 冒险大地图 =================
 import * as THREE from 'three';
-import { UNITS, MAP, MINES, ARTIFACTS } from './config.js';
+import { UNITS, MAP, MINES, ARTIFACTS, SKILLS } from './config.js';
 import { DIFF } from './difficulty.js';
 import { makeNoise, fbm, rand, randInt, choice, clamp, Tweens, easeLinear, makeTextSprite, sfx, MinHeap, disposeObject3D, tiltNode } from './utils.js';
 import { createHero, createCastle, createMine, createUnit, createLandmark, makePickup, makeArtifact } from './assets/factory.js';
@@ -982,6 +982,17 @@ export class WorldMap {
     const pVault = freeTile(11);
     if (pVault) {
       this.addObject('landmark', pVault.x, pVault.y, { landmark: 'vault', cleared: false, visited: false });
+    }
+    // 经典 H3 帝国魔法学院（4 门随机精选英雄技能课程，支持付费精修至宗师！）
+    const pUniv = freeTile(8);
+    if (pUniv) {
+      const pool = Object.keys(SKILLS).slice();
+      const courses = [];
+      while (courses.length < 4 && pool.length) {
+        const idx = randInt(0, pool.length - 1);
+        courses.push(pool.splice(idx, 1)[0]);
+      }
+      this.addObject('landmark', pUniv.x, pUniv.y, { landmark: 'university', courses, visitedHeroes: [] });
     }
 
     // 普通野怪

@@ -1247,7 +1247,13 @@ export class UI {
         if (e.luckPct) luckPct += Math.round(e.luckPct * 100);
         if (e.spellPct) spellPct += Math.round(e.spellPct * 100);
       }
-      if ((setCounts.royal_alliance || 0) >= 2) moralePct += 10;
+      for (const [sk, sv] of Object.entries(ARTIFACT_SETS)) {
+        if ((setCounts[sk] || 0) >= sv.need) {
+          if (sv.bonus.moralePct) moralePct += Math.round(sv.bonus.moralePct * 100);
+          if (sv.bonus.luckPct) luckPct += Math.round(sv.bonus.luckPct * 100);
+          if (sv.bonus.spellPct) spellPct += Math.round(sv.bonus.spellPct * 100);
+        }
+      }
 
       const skillsHtml = Object.entries(h.skills || {}).filter(([, v]) => v > 0)
         .map(([k, v]) => {
@@ -1875,6 +1881,47 @@ export class UI {
     );
     $('vault-enter').onclick = () => { this.closeModal(); onEnter(); };
     $('vault-leave').onclick = () => this.closeModal();
+  }
+
+  // ---------- 帝国魔法学院（经典 H3 4 门精选课程付费进修，每英雄限修 1 门） ----------
+  openUniversity(obj, state, onLearn) {
+    const h = state.hero;
+    const courses = (obj.data.courses && obj.data.courses.length) ? obj.data.courses : ['offense', 'armorer', 'sorcery', 'logistics'];
+    const fee = 1500;
+    const cards = courses.map(sk => {
+      const def = SKILLS[sk];
+      const meta = SKILL_META[sk] || {};
+      const cur = h.skills?.[sk] || 0;
+      const maxed = cur >= def.max;
+      const canPay = state.res.gold >= fee;
+      const nextLv = cur + 1;
+      const perkTip = nextLv >= def.max && meta.perkTitle ? `<div class="card-trait">★ 满级解锁宗师特技【${meta.perkTitle}】：${meta.perkDesc}</div>` : '';
+      return `<div class="card ${maxed ? 'card-built' : ''}">
+        <div>
+          <div class="card-title">${icon(meta.icon || 'star', 16)} ${def.name} <small>Lv.${cur}/${def.max}</small></div>
+          <div class="card-stats">${def.desc}</div>
+          ${perkTip}
+        </div>
+        <div>
+          <div class="card-cost">学费 ${fee} 金币</div>
+          <div class="card-btns">
+            <button data-univ="${sk}" ${maxed || !canPay ? 'disabled' : ''}>${maxed ? '已登峰造极' : canPay ? `进修至 Lv.${nextLv}` : '金币不足'}</button>
+          </div>
+        </div>
+      </div>`;
+    }).join('');
+    this.openModal(
+      `<div class="modal-title">${icon('book', 20)} 帝国魔法学院 · 皇家进修课程</div>
+       <div class="modal-res">国库金币 <b>${state.res.gold}</b> · <b>${(h.name || '英雄').split(' · ')[0]}</b> 可自选 1 门课程直接深造（每名英雄限修一次）</div>
+       <div class="cards-wide">${cards}</div>
+       <div class="modal-btns"><button id="btn-close-univ" class="btn-gold">暂不进修</button></div>`
+    );
+    $('btn-close-univ').onclick = () => this.closeModal();
+    this.els.modalBox.querySelectorAll('[data-univ]').forEach(btn => {
+      btn.onclick = () => {
+        if (onLearn?.(btn.dataset.univ, fee)) this.closeModal();
+      };
+    });
   }
 
   // ---------- 暗影佣兵营地（雇佣中立异族部队：恶狼 / 兽人 / 幽灵） ----------
