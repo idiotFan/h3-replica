@@ -26,6 +26,9 @@ const DICT = {
   'start.seed':     { zh: '地图种子', en: 'Map Seed' },
 
   // 顶部与地图 HUD
+  'res.gold':       { zh: '金币', en: 'Gold' },
+  'res.wood':       { zh: '木材', en: 'Wood' },
+  'res.ore':        { zh: '矿石', en: 'Ore' },
   'top.castle':     { zh: '城堡', en: 'Castle' },
   'top.hero':       { zh: '英雄', en: 'Hero' },
   'top.kingdom':    { zh: '王国', en: 'Kingdom' },
@@ -46,6 +49,22 @@ const DICT = {
   'bat.auto':       { zh: '自动 (A)', en: 'Auto (A)' },
   'bat.quick':      { zh: '速战 (Q)', en: 'Quick (Q)' },
   'bat.retreat':    { zh: '撤退 (R)', en: 'Retreat (R)' },
+  'bat.log':        { zh: '日志(L)', en: 'Log(L)' },
+  'bat.cam':        { zh: '视角(V)', en: 'Cam(V)' },
+
+  // 动态内容英文映射（剧本 / 英雄 / 词条）
+  'scen.classic':      { zh: '翡翠龙岛', en: 'Emerald Isle' },
+  'scen.twin_crowns':  { zh: '双王争霸', en: 'Twin Crowns' },
+  'scen.ashen':        { zh: '焦土远征', en: 'Ashen Crusade' },
+  'scen.skirmish':     { zh: '极速遭遇战', en: 'Blitz Skirmish' },
+  'cls.paladin':       { zh: '罗兰德', en: 'Roland' },
+  'cls.archmage':      { zh: '索姆拉', en: 'Solmyr' },
+  'cls.ranger':        { zh: '格鲁', en: 'Gelu' },
+  'cls.warlord':       { zh: '泰泽', en: 'Tazar' },
+  'mut.ironman':       { zh: '☠ 铁人模式', en: '☠ Ironman' },
+  'mut.blitz_wealth':  { zh: '✦ 黄金时代', en: '✦ Golden Age' },
+  'mut.dragon_fury':   { zh: '🔥 巨龙狂潮', en: '🔥 Dragon Fury' },
+  'mut.fogless':       { zh: '👁 全图洞察', en: '👁 All-Seeing' },
 };
 
 export function getLang() { return currentLang; }
@@ -104,6 +123,11 @@ export function applyStaticI18n() {
   setText('#btn-defend', 'bat.defend');
   setText('#btn-quick-resolve', 'bat.quick');
   setText('#btn-retreat', 'bat.retreat');
+  setText('#btn-log-toggle', 'bat.log');
+  setText('#btn-cam-preset', 'bat.cam');
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    el.textContent = t(el.dataset.i18n);
+  });
 
   const langBtn = document.getElementById('btn-lang-toggle');
   if (langBtn) langBtn.textContent = currentLang === 'zh' ? '🌐 EN' : '🌐 中文';

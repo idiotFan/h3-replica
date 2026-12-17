@@ -780,6 +780,43 @@ export class WorldMap {
       this.scene.add(sRock);
       this._veg.push({ meshes: [sRock], tileOf: sTileOf, base: [sRock.instanceMatrix.array.slice()] });
     }
+
+    // 5) 奇幻草甸野花簇（明快田园点彩，焦土地貌自动跳过，已纳入战争迷雾联动）
+    const scBiome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome;
+    if (scBiome !== 'ashen') {
+      const flowerSpots = [];
+      for (let x = 3; x < MW - 3; x++) for (let y = 3; y < MH - 3; y++) {
+        if (this.type[x][y] !== 'grass' || this.pathTiles.has(key(x, y))) continue;
+        if (Math.random() < 0.28) {
+          flowerSpots.push([x, y]);
+          if (Math.random() < 0.45) flowerSpots.push([x, y]);
+        }
+      }
+      if (flowerSpots.length) {
+        const nF = flowerSpots.length;
+        const flMesh = new THREE.InstancedMesh(
+          new THREE.DodecahedronGeometry(0.10, 0),
+          new THREE.MeshBasicMaterial({ color: 0xffffff }),
+          nF
+        );
+        const fPalette = [0xfef08a, 0xffffff, 0xf9a8d4, 0xc4b5fd, 0xfde047];
+        const fc = new THREE.Color();
+        const fTileOf = new Int32Array(nF * 2);
+        flowerSpots.forEach(([x, y], idx) => {
+          const w = this.tileWorld(x, y);
+          dummy.position.set(w.x + rand(-0.78, 0.78), w.y + 0.08, w.z + rand(-0.78, 0.78));
+          dummy.scale.set(rand(0.8, 1.35), rand(0.6, 1.05), rand(0.8, 1.35));
+          dummy.rotation.set(0, rand(0, Math.PI * 2), 0);
+          dummy.updateMatrix();
+          flMesh.setMatrixAt(idx, dummy.matrix);
+          flMesh.setColorAt(idx, fc.setHex(fPalette[idx % fPalette.length]));
+          fTileOf[idx * 2] = x; fTileOf[idx * 2 + 1] = y;
+        });
+        flMesh.instanceColor.needsUpdate = true;
+        this.scene.add(flMesh);
+        this._veg.push({ meshes: [flMesh], tileOf: fTileOf, base: [flMesh.instanceMatrix.array.slice()] });
+      }
+    }
   }
 
   // ---------- 对象放置 ----------

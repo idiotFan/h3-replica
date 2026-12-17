@@ -7,7 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { MAP, UNITS, MINES, ARTIFACTS, SKILLS, UPGRADE_BASE } from './config.js';
 import { DIFF, setDifficulty, getDifficultyKey } from './difficulty.js';
-import { Tweens, initAudio, sfx, clamp, setMuted, startBgm, stopBgm, preloadSfx, refreshBgmVolume } from './utils.js';
+import { Tweens, easeOut, initAudio, sfx, clamp, setMuted, startBgm, stopBgm, preloadSfx, refreshBgmVolume } from './utils.js';
 import { WorldMap } from './map.js';
 import { Battle } from './battle.js';
 import { UI } from './ui.js';
@@ -182,6 +182,7 @@ const ui = new UI({
   onAutoBattle: () => battle && battle.toggleAutoBattle?.(),
   onQuickResolve: () => battle && battle.quickResolve?.(),
   onCycleSpeed: () => battle && battle.cycleSpeed?.(),
+  onCycleCamera: () => cycleBattleCamera(),
   onRetreat: () => battle && ui.confirmRetreat(() => battle.retreat()),
   onSettings: () => openSettings(),
   onSelectSpell: key => battle && battle.selectSpell(key),
@@ -322,7 +323,7 @@ function switchHero(idx) {
   world.forestCost = ((state.hero.skills?.logistics || 0) >= 2) ? 1.3 : 2;
   bindHeroMoveGetters(state.hero, world.hero);
   cameraFree = false;
-  setCameraMap(true);
+  glideCameraTo(world.heroMesh.position.x, world.heroMesh.position.z, 17, 13);
   sfx('select');
   refreshUI();
 }
@@ -604,9 +605,8 @@ function handleLandmark(obj) {
       if (site) {
         const sw = world.tileWorld(site.x, site.y);
         camFreeGoal.set(sw.x, 0, sw.z);
-        controls.target.set(sw.x, 0, sw.z);
-        camera.position.set(sw.x, 18, sw.z + 14);
         cameraFree = true;
+        glideCameraTo(sw.x, sw.z, 18, 14);
       }
     } else {
       ui.toast(`参悟了远古方尖碑！（圣杯线索 ${state.obelisksVisited}/${state.obeliskTotal}）`, 'good');
@@ -1024,7 +1024,45 @@ document.addEventListener('visibilitychange', () => {
   else if (!state.muted && state.mode === 'map') { startBgm(); startMapAmbience(); }
 });
 
-// ---------- 相机模式 ----------
+// ---------- 相机模式与电影级丝滑镜头运镜 ----------
+let battleCamPreset = 0;
+const BATTLE_CAM_PRESETS = [
+  { name: '标准战术视角', pos: [0, 16, 13.5], target: [0, 0, 0.5] },
+  { name: '电影低空英雄视角', pos: [-2.8, 9.8, 16.8], target: [0.5, 0.6, 0.0] },
+  { name: '高空全局棋盘视角', pos: [0, 23.5, 6.2], target: [0, 0, 0.4] },
+];
+
+function glideCameraTo(tx, tz, camY = 17, camDz = 13, dur = 0.42) {
+  const fromT = controls.target.clone();
+  const toT = new THREE.Vector3(tx, 0, tz);
+  const fromP = camera.position.clone();
+  const toP = new THREE.Vector3(tx, camY, tz + camDz);
+  Tweens.add({
+    dur, ease: easeOut,
+    onUpdate: k => {
+      controls.target.lerpVectors(fromT, toT, k);
+      camera.position.lerpVectors(fromP, toP, k);
+    },
+  });
+}
+
+function cycleBattleCamera() {
+  if (state.mode !== 'battle') return;
+  battleCamPreset = (battleCamPreset + 1) % BATTLE_CAM_PRESETS.length;
+  const p = BATTLE_CAM_PRESETS[battleCamPreset];
+  const fromT = controls.target.clone(), toT = new THREE.Vector3(...p.target);
+  const fromP = camera.position.clone(), toP = new THREE.Vector3(...p.pos);
+  sfx('click');
+  Tweens.add({
+    dur: 0.45, ease: easeOut,
+    onUpdate: k => {
+      controls.target.lerpVectors(fromT, toT, k);
+      camera.position.lerpVectors(fromP, toP, k);
+    },
+  });
+  ui.toast(`战场镜头：${p.name}`, '');
+}
+
 function setCameraMap(snap = false) {
   controls.minDistance = 8; controls.maxDistance = 45;
   controls.minPolarAngle = 0.3; controls.maxPolarAngle = 1.25;
@@ -1035,6 +1073,7 @@ function setCameraMap(snap = false) {
   }
 }
 function setCameraBattle() {
+  battleCamPreset = 0;
   controls.minDistance = 9; controls.maxDistance = 32;
   controls.minPolarAngle = 0.25; controls.maxPolarAngle = 1.2;
   controls.target.set(0, 0, 0.5);
@@ -1103,9 +1142,8 @@ function openWorldMapModal() {
   ui.openWorldMap(state, world, (tx, ty) => {
     const w = world.tileWorld(tx, ty);
     camFreeGoal.set(w.x, 0, w.z);
-    controls.target.set(w.x, 0, w.z);
-    camera.position.set(w.x, 18, w.z + 14);
     cameraFree = true;
+    glideCameraTo(w.x, w.z, 18, 14);
   });
 }
 
@@ -1954,6 +1992,7 @@ document.addEventListener('keydown', e => {
     if (e.code === 'KeyQ') battle.quickResolve?.();
     if (e.code === 'KeyF') battle.cycleSpeed?.();
     if (e.code === 'KeyL') ui.toggleBattleLog();
+    if (e.code === 'KeyV') cycleBattleCamera();
     if (e.code === 'KeyR') ui.confirmRetreat(() => battle.retreat());
   }
 }, true);

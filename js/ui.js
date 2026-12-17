@@ -12,7 +12,7 @@ import {
 } from './content.js';
 import { getProfile, isUnlocked, achievementProgress, getCommanderRank } from './achievements.js';
 import { playRichSfx } from './audio_ex.js';
-import { getLang, setLang, applyStaticI18n } from './i18n.js';
+import { getLang, setLang, applyStaticI18n, t as i18nT } from './i18n.js';
 
 const $ = id => document.getElementById(id);
 const RES_NAME = { gold: '金币', wood: '木材', ore: '矿石' };
@@ -101,9 +101,11 @@ export class UI {
     bindClick('btn-start-help', () => this.openHelp());
     bindClick('btn-lang-toggle', () => {
       setLang(getLang() === 'zh' ? 'en' : 'zh');
+      this.renderStartPickers();
       this.toast(getLang() === 'en' ? 'Switched to English UI' : '已切换为简体中文界面', 'good');
     });
     bindClick('btn-log-toggle', () => this.toggleBattleLog());
+    bindClick('btn-cam-preset', () => handlers.onCycleCamera?.());
     bindClick('qt-toggle', () => {
       this.questCollapsed = !this.questCollapsed;
       if (this.els.qtBody) this.els.qtBody.classList.toggle('hidden', this.questCollapsed);
@@ -124,7 +126,7 @@ export class UI {
         const cleared = getProfile().clearedScenarios || {};
         sp.innerHTML = Object.values(SCENARIOS).map(sc => `
           <div class="pick-card ${this.selectedScenario === sc.id ? 'selected' : ''}" data-scen="${sc.id}">
-            <div class="pick-name">${icon(sc.id === 'ashen' ? 'fire' : sc.id === 'twin_crowns' ? 'crown' : sc.id === 'skirmish' ? 'speed' : 'map', 14)}${sc.name}${cleared[sc.id] ? ' <small style="color:#fde047;margin-left:auto">👑</small>' : ''}</div>
+            <div class="pick-name">${icon(sc.id === 'ashen' ? 'fire' : sc.id === 'twin_crowns' ? 'crown' : sc.id === 'skirmish' ? 'speed' : 'map', 14)}${i18nT('scen.' + sc.id, sc.name)}${cleared[sc.id] ? ' <small style="color:#fde047;margin-left:auto">👑</small>' : ''}</div>
             <div class="pick-tag">${cleared[sc.id] ? `已通关 · 最佳 ${cleared[sc.id]} 天` : sc.tag}</div>
           </div>`).join('');
         const cur = SCENARIOS[this.selectedScenario] || SCENARIOS.classic;
@@ -143,7 +145,7 @@ export class UI {
             <div class="pick-hero-row">
               ${heroPortrait(hc.id, 32)}
               <div>
-                <div class="pick-name">${hc.name.split(' · ')[0]}</div>
+                <div class="pick-name">${i18nT('cls.' + hc.id, hc.name.split(' · ')[0])}</div>
                 <div class="pick-tag">${hc.name.split(' · ')[1] || hc.title}</div>
               </div>
             </div>
@@ -160,7 +162,7 @@ export class UI {
     if (mp) {
       const renderMuts = () => {
         mp.innerHTML = Object.values(MUTATORS).map(m => `
-          <button type="button" class="mut-pill ${this.selectedMutators.has(m.id) ? 'active' : ''}" data-mut="${m.id}" title="${m.desc}">${m.name}</button>`).join('');
+          <button type="button" class="mut-pill ${this.selectedMutators.has(m.id) ? 'active' : ''}" data-mut="${m.id}" title="${m.desc}">${i18nT('mut.' + m.id, m.name)}</button>`).join('');
         mp.querySelectorAll('[data-mut]').forEach(el => {
           el.onclick = () => {
             const k = el.dataset.mut;
@@ -204,7 +206,9 @@ export class UI {
     const month = Math.floor((d - 1) / 28) + 1;
     const week = Math.floor(((d - 1) % 28) / 7) + 1;
     const dayOfWeek = ((d - 1) % 7) + 1;
-    this.els.day.textContent = `第 ${d} 天 · ${month}月${week}周${dayOfWeek}日`;
+    this.els.day.textContent = getLang() === 'en'
+      ? `Day ${d} · M${month} W${week} D${dayOfWeek}`
+      : `第 ${d} 天 · ${month}月${week}周${dayOfWeek}日`;
     if (this.els.weekBadge) {
       if (state.weekEvent) {
         this.els.weekBadge.textContent = `✦ ${state.weekEvent.name}`;
@@ -1853,6 +1857,7 @@ export class UI {
     this.els.modalBox.querySelectorAll('button[data-lang]').forEach(btn => {
       btn.onclick = () => {
         setLang(btn.dataset.lang);
+        this.renderStartPickers();
         this.els.modalBox.querySelectorAll('button[data-lang]').forEach(b => b.classList.toggle('q-on', b === btn));
       };
     });

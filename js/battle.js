@@ -616,6 +616,23 @@ export class Battle {
       hm.rotation.y = side === 0 ? Math.PI / 2 : -Math.PI / 2;
       dais.add(hm);
       dais.position.set(xPos, 0, -OZ + 1.8);
+      // 阵营战旗（挂于旗杆侧方，迎风舒展招展）
+      const poleX = side === 0 ? -1.05 : 1.05;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.052, 3.15, 6), goldMat);
+      pole.position.set(poleX, 1.58, -0.62);
+      dais.add(pole);
+      const flagPivot = new THREE.Group();
+      flagPivot.position.set(poleX, 2.55, -0.62);
+      const cloth = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.95, 1.15, 3, 2),
+        new THREE.MeshLambertMaterial({ color: side === 0 ? 0x2563eb : 0xb91c1c, side: THREE.DoubleSide })
+      );
+      cloth.position.x = side === 0 ? 0.48 : -0.48;
+      flagPivot.add(cloth);
+      flagPivot.rotation.y = side === 0 ? 0.35 : -0.35;
+      dais.add(flagPivot);
+      this.battleBanners = this.battleBanners || [];
+      this.battleBanners.push({ pivot: flagPivot, baseY: flagPivot.rotation.y });
       s.add(dais);
       return { dais, mesh: hm };
     };
@@ -2329,6 +2346,12 @@ export class Battle {
         const f = this.fireBalls[i];
         const s = 1 + Math.sin(this.time * 9 + i * 1.7) * 0.18;
         f.scale.set(s, s * (1 + Math.sin(this.time * 13 + i) * 0.12), s);
+      }
+    }
+    if (this.battleBanners) {
+      for (let i = 0; i < this.battleBanners.length; i++) {
+        const b = this.battleBanners[i];
+        b.pivot.rotation.y = b.baseY + Math.sin(this.time * 3.4 + i * 1.8) * 0.24;
       }
     }
     if (this.active && this.active.alive && !this.cinematic) {
