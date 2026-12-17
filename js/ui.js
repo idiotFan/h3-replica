@@ -1535,11 +1535,12 @@ export class UI {
              </span>` : '';
         return `<h3 style="margin-top:12px">战役战报 · ${lr.day ? `第${lr.day}天 ` : ''}${lr.title || '遭遇战'}（${lr.rounds || 1}回合 · 杀敌${lr.kills || 0}）${navHtml}</h3>
           <div style="display:flex;flex-direction:column;gap:4px;margin-top:5px">` +
-          lr.squads.map(sq => {
+          lr.squads.map((sq, sqIdx) => {
             const pct = Math.max(4, Math.round(sq.dmg / maxDmg * 100));
-            return `<div style="font-size:11.5px;background:rgba(18,13,8,.65);padding:4px 8px;border-radius:5px">
+            const isMvp = sqIdx === 0 && sq.dmg > 0;
+            return `<div style="font-size:11.5px;background:rgba(18,13,8,.65);padding:4px 8px;border-radius:5px;${isMvp ? 'border:1px solid rgba(255,215,107,.48)' : ''}">
               <div style="display:flex;justify-content:space-between;align-items:center">
-                <span>${unitBadge(sq.type, 14)} <b>${sq.name}</b> (${sq.end}/${sq.start}${sq.lost ? ` <small style="color:#fca5a5">-${sq.lost}</small>` : ' <small style="color:#4ade80">无损</small>'})</span>
+                <span>${unitBadge(sq.type, 14)} <b>${sq.name}</b>${isMvp ? ' <small style="color:#fde047;font-weight:700">👑 MVP</small>' : ''} (${sq.end}/${sq.start}${sq.lost ? ` <small style="color:#fca5a5">-${sq.lost}</small>` : ' <small style="color:#4ade80">无损</small>'})</span>
                 <b style="color:var(--gold)">${sq.dmg} 伤</b>
               </div>
               <div style="height:4px;background:rgba(255,255,255,.08);border-radius:3px;margin-top:3px;overflow:hidden">
@@ -2558,6 +2559,8 @@ export class UI {
              <div class="wm-leg-row"><span><b>W</b> / <b>D</b></span><span>等待后置行动 / 磐石防御</span></div>
              <div class="wm-leg-row"><span><b>S</b> / <b>E</b></span><span>打开战斗魔法书 / 发动英雄绝技</span></div>
              <div class="wm-leg-row"><span><b>A</b> / <b>Q</b></span><span>切换 AI 自动战斗 / 一键即时速战</span></div>
+             <div class="wm-leg-row"><span><b>I</b> / <b>点队列</b></span><span>查看部队实时战术档案与输出统计</span></div>
+             <div class="wm-leg-row"><span><b>V</b> / <b>L</b></span><span>切换 3 档战场镜头 / 战斗详细日志</span></div>
              <div class="wm-leg-row"><span><b>F</b> / <b>R</b></span><span>切换 1x/2x/3x 变速 / 战术撤退</span></div>
              <div class="wm-leg-row"><span><b>右键</b> / <b>Esc</b></span><span>取消瞄准 / 打开系统设置</span></div>
            </div>

@@ -336,4 +336,181 @@ export const KINGDOM_EVENTS = [
       },
     ],
   },
+  {
+    id: 'dragon_relic_smuggler',
+    title: '龙巢秘宝走私商',
+    icon: 'dragon',
+    desc: '一名浑身焦痕的冒险商人悄然求见，声称从黑龙领地边缘盗出了失落古神器，愿以高价转让。',
+    choices: [
+      {
+        id: 'buy_relic',
+        label: '重金收购上古神器',
+        costText: '花费 1600 金币',
+        desc: '立即随机获得 1 件尚未拥有的【稀有/史诗/传说】神器并装备！',
+        canPick: (state) => state.res.gold >= 1600,
+        apply: (state, ctx) => {
+          state.res.gold -= 1600;
+          const nm = ctx.grantRandomArtifact();
+          return nm ? `重金收得失落古神器【${nm}】！` : '藏品已尽数收集，转为领悟 +500 经验！';
+        },
+      },
+      {
+        id: 'seize_contraband',
+        label: '查抄违禁军资',
+        costText: '免费',
+        desc: '充公其携行财物：金币 +700、经验 +140',
+        canPick: () => true,
+        apply: (state, ctx) => {
+          state.res.gold += 700;
+          ctx.grantXp(140);
+          return '查抄走私军资：国库充盈 +700 金币，经验 +140！';
+        },
+      },
+    ],
+  },
+  {
+    id: 'angel_shrine_pilgrim',
+    title: '天界朝圣神迹',
+    icon: 'grail',
+    desc: '破晓金霞穿透云层，一名身披炽白圣翼的天界使者降临营地，愿为仁德之君赐下神佑。',
+    choices: [
+      {
+        id: 'summon_angel_ally',
+        label: '敬献军粮祈求圣翼同行',
+        costText: '花费 1200 金币',
+        desc: '1 名 6 阶神话兵种【圣殿天使】降临助战（自带圣光复苏与天界裁决）！',
+        canPick: (state) => state.res.gold >= 1200 && (state.hero.army.some(a => a.type === 'angel') || state.hero.army.length < 7),
+        apply: (state) => {
+          state.res.gold -= 1200;
+          const ex = state.hero.army.find(a => a.type === 'angel');
+          if (ex) ex.count += 1; else state.hero.army.push({ type: 'angel', count: 1 });
+          return '天界神迹显现：【圣殿天使 x1】展翼加入你的皇家军团！';
+        },
+      },
+      {
+        id: 'build_wayside_altar',
+        label: '修筑圣光祭坛祈福',
+        costText: '消耗 4 木材 + 4 矿石',
+        desc: '当前英雄永久 防御 +2 且魔力全满！',
+        canPick: (state) => state.res.wood >= 4 && state.res.ore >= 4,
+        apply: (state) => {
+          state.res.wood -= 4;
+          state.res.ore -= 4;
+          state.hero.def += 2;
+          state.hero.mp = state.hero.mpMax;
+          return '圣光祭坛落成：英雄永久防御 +2，魔力全满！';
+        },
+      },
+    ],
+  },
+  {
+    id: 'arcane_eclipse',
+    title: '星界月蚀异象',
+    icon: 'book',
+    desc: '天幕突现紫金月蚀，全大陆魔力脉络共鸣震颤！随军大法师建议趁机铭刻高阶禁咒。',
+    choices: [
+      {
+        id: 'inscribe_t3_spell',
+        label: '借月蚀铭刻 3 阶禁咒',
+        costText: '花费 800 金币',
+        desc: '英雄魔力上限永久 +4，并提前解锁 1 门 3 阶终极法术（神圣复活/天界祈祷/地狱火海）！',
+        canPick: (state) => state.res.gold >= 800,
+        apply: (state) => {
+          state.res.gold -= 800;
+          state.hero.mpMax += 4;
+          state.hero.mp = state.hero.mpMax;
+          state.unlockedSpells = state.unlockedSpells || [];
+          const sp = ['prayer', 'resurrect', 'inferno', 'meteor'].find(k => !state.unlockedSpells.includes(k));
+          const names = { prayer: '天界祈祷', resurrect: '神圣复活', inferno: '地狱火海', meteor: '陨石风暴' };
+          if (sp) state.unlockedSpells.push(sp);
+          return `月蚀汲魔成功：魔力上限 +4${sp ? `，并领悟 3 阶禁咒【${names[sp]}】` : ''}！`;
+        },
+      },
+      {
+        id: 'calm_citizens',
+        label: '安抚民心·广纳商税',
+        costText: '免费',
+        desc: '稳定城邦秩序，各地商会进贡 金币 +1000',
+        canPick: () => true,
+        apply: (state) => {
+          state.res.gold += 1000;
+          return '民心安稳、商路畅通：获得商会献金 +1000！';
+        },
+      },
+    ],
+  },
+  {
+    id: 'deserted_armory',
+    title: '古战场遗弃军械库',
+    icon: 'sword',
+    desc: '先遣斥候在旧战壕废墟中掘出一座封存完好的帝国军械库，内有精良攻城器械与百炼钢甲。',
+    choices: [
+      {
+        id: 'salvage_siege_gear',
+        label: '修复远古战争器械',
+        costText: '免费',
+        desc: '免费获得 1 台尚未拥有的战争器械（弩车/急救帐篷/弹药车）；若已全齐则折换 1300 金 + 6 矿',
+        canPick: () => true,
+        apply: (state) => {
+          state.warMachines = state.warMachines || {};
+          const miss = ['ballista', 'tent', 'ammo_cart'].find(k => !state.warMachines[k]);
+          if (miss) {
+            state.warMachines[miss] = true;
+            const n = { ballista: '重型攻城弩车', tent: '战地急救帐篷', ammo_cart: '军需弹药车' }[miss];
+            return `巧匠修复军械：免费装备【${n}】！`;
+          }
+          state.res.gold += 1300;
+          state.res.ore += 6;
+          return '全军器械已齐备，拆解遗库折现：金币 +1300、矿石 +6！';
+        },
+      },
+      {
+        id: 'forge_hero_blade',
+        label: '熔炼精钢重铸佩剑',
+        costText: '免费',
+        desc: '当前英雄永久 攻击 +1 且获得 +120 经验',
+        canPick: () => true,
+        apply: (state, ctx) => {
+          state.hero.atk += 1;
+          ctx.grantXp(120);
+          return '神锋出炉：英雄永久攻击 +1，经验 +120！';
+        },
+      },
+    ],
+  },
+  {
+    id: 'emerald_ranger_pact',
+    title: '翡翠游侠林地誓约',
+    icon: 'bow',
+    desc: '隐居翡翠深林的王室神射手与狮鹫驯兽师愿与正义之师缔结同盟，助你荡平暗影。',
+    choices: [
+      {
+        id: 'recruit_marksmen',
+        label: '征召神射手精锐小队',
+        costText: '花费 750 金币',
+        desc: '立即将 6 名双连射【神射手】编入当前英雄军团！',
+        canPick: (state) => state.res.gold >= 750 && (state.hero.army.some(a => a.type === 'archer2') || state.hero.army.length < 7),
+        apply: (state) => {
+          state.res.gold -= 750;
+          const ex = state.hero.army.find(a => a.type === 'archer2');
+          if (ex) ex.count += 6; else state.hero.army.push({ type: 'archer2', count: 6 });
+          return '翡翠林地誓约生效：神射手 x6 携箭随行！';
+        },
+      },
+      {
+        id: 'recruit_royal_griffins',
+        label: '以建巢建材换取皇家狮鹫',
+        costText: '消耗 5 木材 + 5 矿石',
+        desc: '立即将 3 只无限反击【皇家狮鹫】编入当前英雄军团！',
+        canPick: (state) => state.res.wood >= 5 && state.res.ore >= 5 && (state.hero.army.some(a => a.type === 'griffin2') || state.hero.army.length < 7),
+        apply: (state) => {
+          state.res.wood -= 5;
+          state.res.ore -= 5;
+          const ex = state.hero.army.find(a => a.type === 'griffin2');
+          if (ex) ex.count += 3; else state.hero.army.push({ type: 'griffin2', count: 3 });
+          return '狮鹫巢穴回礼：皇家狮鹫 x3 展翅效忠！';
+        },
+      },
+    ],
+  },
 ];
