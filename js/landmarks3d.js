@@ -538,6 +538,37 @@ export function makeLandmarkMesh(kind) {
       g.userData.unvisitedBeam = beam;
       break;
     }
+    case 'library': {
+      // 经典 H3 启蒙图书馆（白玉大理石阶台 + 六柱古典穹顶 + 悬浮蓝金典籍星仪）
+      const marbleMat = matL(0xe5e0d4);
+      const domeMat = matL(0x2d5ca8);
+      addMesh(g, new THREE.CylinderGeometry(1.02, 1.12, 0.20, 12), marbleMat, 0, 0.10, 0);
+      addMesh(g, new THREE.CylinderGeometry(0.88, 0.96, 0.16, 12), marbleMat, 0, 0.26, 0);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        addMesh(g, new THREE.CylinderGeometry(0.08, 0.095, 1.18, 8), marbleMat, Math.cos(a) * 0.68, 0.92, Math.sin(a) * 0.68);
+      }
+      // 柱顶环檐与蓝金半球穹顶
+      addMesh(g, new THREE.CylinderGeometry(0.84, 0.84, 0.14, 12), goldMat, 0, 1.54, 0);
+      addMesh(g, new THREE.SphereGeometry(0.76, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), domeMat, 0, 1.60, 0);
+      // 穹顶金色尖塔与星仪环
+      addMesh(g, new THREE.ConeGeometry(0.14, 0.45, 8), goldMat, 0, 2.52, 0);
+      const tome = addMesh(g, new THREE.OctahedronGeometry(0.24),
+        matL(0x93c5fd, { emissive: 0x3b82f6, emissiveIntensity: 1.45 }), 0, 0.96, 0, false);
+      tome.userData.lamp = true;
+      g.userData.floatGem = tome;
+      const astrolabe = addMesh(g, new THREE.TorusGeometry(0.36, 0.038, 6, 20), goldMat, 0, 2.78, 0, false);
+      astrolabe.rotation.x = Math.PI / 3;
+      g.userData.beaconSpin = astrolabe;
+      const beam = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.22, 3.0, 8, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.20, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+      );
+      beam.position.y = 3.6;
+      g.add(beam);
+      g.userData.unvisitedBeam = beam;
+      break;
+    }
     case 'grail_site': {
       // 传说圣杯埋藏光柱
       const ring = addMesh(g, new THREE.TorusGeometry(0.7, 0.08, 8, 24), goldMat, 0, 0.18, 0, false);

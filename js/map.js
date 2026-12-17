@@ -133,7 +133,12 @@ export class WorldMap {
       if (saved.mapSeed !== undefined) this.mapSeed = saved.mapSeed;
       for (const o of saved.objects) {
         if (o.kind === 'enemyHero') this.addEnemyHero(o.x, o.y, o.data.stacks, o.data.name);
-        else this.addObject(o.kind, o.x, o.y, o.data);
+        else {
+          const added = this.addObject(o.kind, o.x, o.y, o.data);
+          if (o.kind === 'landmark' && (o.data?.visited || o.data?.cleared || o.data?.claimed)) {
+            this.markLandmarkVisited(added);
+          }
+        }
       }
       this.hero.x = saved.hero.x; this.hero.y = saved.hero.y;
       this.hero.movePoints = saved.hero.movePoints;
@@ -1182,12 +1187,27 @@ export class WorldMap {
       const questKind = choice(qTypes);
       this.addObject('landmark', pSeer.x, pSeer.y, { landmark: 'seer_hut', questKind, accepted: false, claimed: false, visited: false });
     }
+    // 经典 H3 第 19 大地标【启蒙图书馆】（英雄达 Lv.4+ 研读古代典籍，永久 攻+2/防+2/魔+4/移+2！）
+    const pLib = freeTile(8, true, true);
+    if (pLib) {
+      this.addObject('landmark', pLib.x, pLib.y, { landmark: 'library', visitedHeroes: [] });
+    }
 
-    // 普通野怪
+    // 普通野怪（尽量分散于大陆各处，避免两支野怪警戒圈重叠形成双连埋伏）
     const monsterTypes = ['wolf', 'wolf', 'skeleton', 'skeleton', 'orc', 'orc', 'ghost', 'wolf', 'orc', 'ghost'];
+    const monsterPos = [...this.objects.values()].filter(o => o.kind === 'monster').map(o => ({ x: o.x, y: o.y }));
     for (const mt of monsterTypes) {
-      const p = freeTile(6); if (!p) continue;
+      let p = null;
+      for (let t = 0; t < 6 && !p; t++) {
+        const cand = freeTile(6);
+        if (!cand) break;
+        const tooClose = monsterPos.some(mp => Math.max(Math.abs(mp.x - cand.x), Math.abs(mp.y - cand.y)) <= 4);
+        if (!tooClose || t === 5) p = cand;
+        else used.delete(key(cand.x, cand.y));
+      }
+      if (!p) continue;
       this.addMonster(p.x, p.y, mt, 1.0);
+      monsterPos.push(p);
     }
 
     // 资源拾取
@@ -1313,7 +1333,7 @@ export class WorldMap {
       const lm = LANDMARKS[data.landmark] || { name: '奇观' };
       mesh = createLandmark(data.landmark);
       labelText = data.landmark === 'grail_site' ? '★ 传说圣杯 ★' : lm.name;
-      labelY = data.landmark === 'tower' || data.landmark === 'obelisk' ? 3.2 : (data.landmark === 'dragon_utopia' ? 3.05 : 2.45);
+      labelY = data.landmark === 'tower' || data.landmark === 'obelisk' ? 3.2 : (data.landmark === 'dragon_utopia' ? 3.05 : (data.landmark === 'library' ? 2.95 : 2.45));
       labelColor = data.landmark === 'grail_site' || data.landmark === 'dragon_utopia' ? '#fde047' : '#a7f3d0';
       labelBorder = data.landmark === 'dragon_utopia' ? 'rgba(239,68,68,0.92)' : (data.landmark === 'grail_site' ? 'rgba(253,224,71,0.95)' : 'rgba(52,211,153,0.85)');
     }

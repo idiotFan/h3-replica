@@ -298,6 +298,7 @@ export const LANDMARKS = {
   university:         { name: '帝国魔法学院', icon: 'book', desc: '皇家最高学府：支付 1500 金币任选 4 门精选课程之一直接习得或进阶技能（每英雄限修一次）！', onceHero: true },
   dragon_utopia:      { name: '上古龙之圣殿', icon: 'dragon', desc: '传说级龙族宝殿：击溃守殿古龙必得 5000 金币 + 2 件史诗/传说神器 + 800 经验！' },
   seer_hut:           { name: '先知任务神龛', icon: 'star',   desc: '经典 H3 悬赏奇遇：接受先知的随机王国委托，完成后可返回神龛领取精锐军团、传奇神器或丰厚建材赏赐！', once: true },
+  library:            { name: '启蒙图书馆', icon: 'book',   desc: '经典 H3 古代典籍圣殿：英雄达到 Lv.4 及以上来访，永久获得 攻+2、防+2、魔力上限+4、每日移动力+2（每英雄限一次）！', onceHero: true },
 };
 
 export const MERCENARY_POOL = [

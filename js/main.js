@@ -14,7 +14,7 @@ import { UI } from './ui.js';
 import { Minimap } from './minimap.js';
 import { preloadAllAssets, preloadGroup, getBootAssets, getBackgroundAssets } from './assets/loader.js';
 import {
-  HERO_CLASSES, TOWN_BUILDINGS, ADVENTURE_SPELLS, ARTIFACTS_FULL, ARTIFACT_SETS,
+  HERO_CLASSES, TAVERN_HEROES, TOWN_BUILDINGS, ADVENTURE_SPELLS, ARTIFACTS_FULL, ARTIFACT_SETS,
   LANDMARKS, SCENARIOS, MUTATORS, WEEK_EVENTS, UNIT_TRAITS,
 } from './content.js';
 import { KINGDOM_EVENTS } from './events.js';
@@ -963,6 +963,36 @@ function handleLandmark(obj) {
       startBattle(utopiaEnc);
     });
     return;
+  } else if (lk === 'library') {
+    obj.data.visitedHeroes = obj.data.visitedHeroes || [];
+    if (obj.data.visitedHeroes.includes(h.id)) {
+      ui.toast('此英雄已于启蒙图书馆研读过上古典籍（可派遣其他 Lv.4+ 副英雄前来）', '');
+      return;
+    }
+    if ((h.level || 1) < 4) {
+      ui.toast(`启蒙图书馆藏有深奥古籍，需英雄达到 Lv.4 方可研读（当前 Lv.${h.level || 1}）！`, 'warn');
+      return;
+    }
+    obj.data.visitedHeroes.push(h.id);
+    h.atk += 2;
+    h.def += 2;
+    h.mpMax += 4;
+    h.mp = Math.min(h.mpMax, h.mp + 4);
+    world.hero.moveMax += 2;
+    world.hero.movePoints += 2;
+    if (obj.data.visitedHeroes.length >= (state.heroes?.length || 1)) {
+      obj.data.visited = true;
+      world.markLandmarkVisited(obj);
+    }
+    playRichSfx('grail');
+    world.spawnHeroBurst(0x60a5fa);
+    worldFloater('✦ 启蒙全属性 +2 · 魔+4 · 移+2', 'crit');
+    const hShort = (h.name || '英雄').split(' · ')[0];
+    ui.toast(`📖 ${hShort} 研读【启蒙图书馆】上古典籍！永久 攻+2、防+2、魔力上限+4、每日移动力+2！`, 'good');
+    addChronicle(`${hShort} 参悟【启蒙图书馆】，全属性获得史诗飞跃！`);
+    refreshUI();
+    saveGame();
+    return;
   } else if (lk === 'seer_hut') {
     if (obj.data.claimed) { ui.toast('先知已将秘宝相赠，愿星辰指引你的帝国！', ''); return; }
     obj.data.accepted = true;
@@ -1269,6 +1299,10 @@ function buildSavePayload() {
     level: h.level, xp: h.xp, atk: h.atk, def: h.def,
     mp: h.mp, mpMax: h.mpMax, army: h.army,
     skills: h.skills, skillPoints: h.skillPoints, artifacts: h.artifacts || [],
+    personalSpecialty: h.personalSpecialty || null,
+    goldDay: h.goldDay || 0,
+    passive: h.passive ? { ...h.passive } : null,
+    _sleeping: !!h._sleeping,
   });
   return {
     v: 2,
@@ -1302,7 +1336,7 @@ function buildSavePayload() {
   };
 }
 function saveGame(keyName = SAVE_KEY) {
-  if (state.mode !== 'map' || state.over || state.arena?.active) return false;
+  if (state.mode !== 'map' || state.over || state.arena?.active || state.skirmish) return false;
   try {
     localStorage.setItem(keyName, JSON.stringify(buildSavePayload()));
     return true;
@@ -1407,7 +1441,18 @@ function applySavedState(s) {
   state.battleHistory = Array.isArray(s.battleHistory) ? s.battleHistory.slice(0, 8) : [];
   state.lastBattleReport = state.battleHistory[0] || null;
   if (Array.isArray(s.heroes) && s.heroes.length) {
-    state.heroes = s.heroes.map(h => Object.assign(createBaseHero(), h, { skills: h.skills || {}, artifacts: h.artifacts || [] }));
+    state.heroes = s.heroes.map(h => {
+      const merged = Object.assign(createBaseHero(), h, { skills: h.skills || {}, artifacts: h.artifacts || [] });
+      if (!merged.personalSpecialty && merged.id) {
+        const tv = TAVERN_HEROES.find(x => x.id === merged.id);
+        if (tv) {
+          merged.personalSpecialty = tv.specialty;
+          if (!merged.goldDay && tv.goldDay) merged.goldDay = tv.goldDay;
+          if (!merged.passive && tv.passive) merged.passive = { ...tv.passive };
+        }
+      }
+      return merged;
+    });
     state.activeHeroIdx = clamp(s.activeHeroIdx || 0, 0, state.heroes.length - 1);
     state.hero = state.heroes[state.activeHeroIdx];
   } else {
