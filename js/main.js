@@ -2708,8 +2708,22 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
       const armyLeft = h.army.reduce((s, a) => s + a.count, 0);
       const skillText = Object.entries(h.skills).filter(([, v]) => v > 0)
         .map(([k, v]) => `${SKILLS[k].name}${v}`).join(' · ') || '无';
-      saveRecord('win');
-      recordVictory({ day: state.day, diff: getDifficultyKey(), scenario: state.scenario });
+      const diffKey = getDifficultyKey();
+      const diffMult = { easy: 0.85, normal: 1.0, hard: 1.35 }[diffKey] || 1.0;
+      const rawScore = 200
+        + Math.max(0, 140 - state.day * 4)
+        + (state.buildings?.grail_shrine ? 60 : 0)
+        + (state.capturedCastles || 0) * 35
+        + ((state.discoveredRegions?.length || 1) >= 5 ? 30 : 0)
+        + (state.mutators?.includes('ironman') ? 45 : 0)
+        + (state.mutators?.includes('dragon_fury') ? 40 : 0);
+      const campScore = Math.round(rawScore * diffMult);
+      const vRank = campScore >= 420 ? '👑 S+ · 天界大天使级'
+        : campScore >= 340 ? '🔥 S · 远古黑龙级'
+        : campScore >= 260 ? '⚔ A · 圣殿骑士级'
+        : '🛡 B · 皇家狮鹫级';
+      saveRecord('win', campScore, vRank);
+      recordVictory({ day: state.day, diff: diffKey, scenario: state.scenario });
       let campBanner = '';
       if (state.campaignChapter) {
         const cProg = recordCampaignChapterWin(state.campaignChapter, h, state.day);
@@ -2735,6 +2749,7 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
       const nextChDef = (state.campaignChapter && state.campaignChapter < 3)
         ? CAMPAIGN_CHAPTERS.find(x => x.chapter === state.campaignChapter + 1) : null;
       ui.showVictoryCG(
+        `<div style="font-size:15px;color:#fde047;font-weight:700;margin-bottom:6px">🏆 英雄殿堂评分 ${campScore} 分 · ${vRank}</div>` +
         `用时 <b>${state.day}</b> 天 · 获胜 <b>${state.battlesWon}</b> 场 · 累计击杀 <b>${state.totalKills}</b><br>` +
         `英雄 Lv.${h.level}（攻${h.atk} 防${h.def}） · 剩余兵力 ${armyLeft}<br>` +
         `<span class="cg-skills">${skillText}</span>${bestText}${honorHtml}${campBanner}`,
@@ -2811,13 +2826,15 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
 // ---------- 战绩存档 ----------
 const RECORD_KEY = 'homm3d_records';
 function loadRecords() { try { return JSON.parse(localStorage.getItem(RECORD_KEY) || '[]'); } catch (e) { return []; } }
-function saveRecord(result) {
+function saveRecord(result, score = null, rank = null) {
   // 「最近 10 局」：新记录插到最前，超出裁掉最旧的。
   // （旧实现按 胜利优先+天数升序 排序后 slice(0,10)，攒够 10 胜后新记录会被直接丢弃。）
   const recs = loadRecords();
   recs.unshift({
     result, diff: getDifficultyKey(), day: state.day, battlesWon: state.battlesWon,
     kills: state.totalKills, level: state.hero.level, atk: state.hero.atk, def: state.hero.def,
+    score: Number.isFinite(score) ? score : undefined,
+    rank: rank || undefined,
     date: new Date().toLocaleDateString('zh-CN'),
     ts: Date.now(),
   });

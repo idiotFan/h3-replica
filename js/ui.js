@@ -2663,7 +2663,7 @@ export class UI {
       }).join('') || '<div style="text-align:center;color:var(--text-dim);padding:16px">当前筛选暂无成就</div>';
       const recHtml = records.length ? `<div class="sec-title">近期战役记录</div><div class="slot-list">` +
         records.slice(0, 5).map(r => `<div class="slot-row">
-          <span><b>${r.result === 'win' ? '🏆 胜利' : '💀 战败'}</b> · ${r.day} 天 · 胜 ${r.battlesWon} 场 · 击杀 ${r.kills}</span>
+          <span><b>${r.result === 'win' ? '🏆 胜利' : '💀 战败'}</b> · ${r.day} 天 · 胜 ${r.battlesWon} 场 · 击杀 ${r.kills}${r.score ? ` · <b style="color:#fde047">${r.score}分</b>` : ''}</span>
           <span style="color:var(--text-dim)">${{ easy: '简单', normal: '普通', hard: '困难' }[r.diff] || '普通'} · ${r.date || ''}</span>
         </div>`).join('') + `</div>` : '';
       const tabs = [
