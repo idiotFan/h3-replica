@@ -243,7 +243,7 @@ const ui = new UI({
   onOpenCastle: () => openCastleModal(),
   onOpenHeroSheet: () => openHeroSheetModal(),
   onOpenSkillPicker: () => offerSkillChoices(),
-  onOpenKingdom: () => ui.openKingdom(state, world),
+  onOpenKingdom: () => ui.openKingdom(state, world, hi => switchHero(hi)),
   onOpenAchievements: () => ui.openAchievements(loadRecords()),
   onQuestClick: (qKey) => {
     if (state.mode !== 'map' || state.over || !world || !world.built) return;
@@ -2990,6 +2990,11 @@ renderer.domElement.addEventListener('pointermove', e => {
             : `<div class="tt-warn">⚔ 威胁范围：棋盘红格显示其下回合可达 ${reachCnt} 格</div>`;
         } else {
           battle.clearEnemyThreat();
+          const isUnd = hoveredStack.type === 'skeleton' || hoveredStack.type === 'ghost';
+          const mPct = isUnd ? 0 : Math.round(((DIFF.morale.player || 0.12) + 0.05 * battle.skill('leadership') + (battle.heroBonus.moralePct || 0)) * 100);
+          const lPct = Math.round(((DIFF.luck.player || 0.08) + 0.05 * battle.skill('luck') + (battle.heroBonus.luckPct || 0)) * 100);
+          const rn = battle.runeAt(hoveredStack.col, hoveredStack.row);
+          threatHtml = `<div class="tt-safe">✦ 实时士气 ${mPct}% · 幸运 ${lPct}%${rn ? ` · 驻足【${rn.name}】` : ''}</div>`;
         }
         const t = hoveredStack.t;
         const tr = (UNIT_TRAITS[hoveredStack.type] || []).map(x => x.name).join(' · ');
@@ -3079,7 +3084,7 @@ document.addEventListener('keydown', e => {
     if (e.code === 'KeyH') { openHeroSheetModal(); return; }
     if (e.code === 'KeyM') { openAdventureSpellModal(); return; }
     if (e.code === 'KeyT') { openWorldMapModal(); return; }
-    if (e.code === 'KeyK') { ui.openKingdom(state, world); return; }
+    if (e.code === 'KeyK') { ui.openKingdom(state, world, hi => switchHero(hi)); return; }
     if (e.code === 'KeyB') { ui.openCodex(); return; }
     if (e.code === 'KeyZ') { undoMove(); return; }
     if (e.code === 'KeyF' && world.heroMesh) {
@@ -3199,7 +3204,7 @@ function loop() {
         else if (btn === 'SELECT') openHeroSheetModal();
         else if (btn === 'LT') openAdventureSpellModal();
         else if (btn === 'RT' && world.heroMesh) { cameraFree = false; glideCameraTo(world.heroMesh.position.x, world.heroMesh.position.z, 17, 13); }
-        else if (btn === 'UP') ui.openKingdom(state, world);
+        else if (btn === 'UP') ui.openKingdom(state, world, hi => switchHero(hi));
         else if (btn === 'DOWN') ui.openCodex();
         else if ((btn === 'LB' || btn === 'RB') && state.heroes.length > 1) {
           switchHero((state.activeHeroIdx + (btn === 'RB' ? 1 : state.heroes.length - 1)) % state.heroes.length);

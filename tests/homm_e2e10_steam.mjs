@@ -557,11 +557,12 @@ async function main() {
   })()`));
   await evl(`document.getElementById('btn-kingdom')?.click()`);
   await sleep(120);
-  check('王国总览展示帝国总战力、皇家军师建言与一键复制地图种子按钮', await evl(`(() => {
+  check('王国总览展示帝国总战力、在编英雄军团表、皇家军师建言与一键复制地图种子按钮', await evl(`(() => {
     const txt = document.getElementById('modal-box').textContent;
     const cs = document.getElementById('btn-copy-seed');
+    const heroRows = document.querySelectorAll('[data-k-hero]').length;
     if (cs) cs.click();
-    return txt.includes('帝国总战力') && txt.includes('皇家军师建言') && !!cs && cs.textContent.includes('已复制');
+    return txt.includes('帝国总战力') && txt.includes('在编英雄军团总览') && heroRows >= 2 && txt.includes('皇家军师建言') && !!cs && cs.textContent.includes('已复制');
   })()`));
   await evl(`__game.ui.closeModal()`);
 

@@ -1856,7 +1856,7 @@ export class UI {
   }
 
   // ---------- 王国总览面板 ----------
-  openKingdom(state, world) {
+  openKingdom(state, world, onSelectHero = null) {
     const inc = this.computeDailyIncome(state);
     const objs = world ? [...world.objects.values()] : [];
     const enemyCastles = objs.filter(o => o.kind === 'enemyCastle').length;
@@ -1877,6 +1877,15 @@ export class UI {
         const u = UNITS[a.type];
         return s + (u ? Math.round((u.hp * 0.4 + (u.dmg[0] + u.dmg[1]) * 1.4 + u.atk + u.def) * a.count) : 0);
       }, 0), 0);
+    const heroRosterHtml = (state.heroes || [state.hero]).map((hr, hi) => {
+      const isAct = hi === (state.activeHeroIdx || 0);
+      const totCnt = (hr.army || []).reduce((s, a) => s + a.count, 0);
+      const mpRem = Math.floor(hr.movePoints ?? 0);
+      return `<div class="army-manage-row" style="margin-bottom:4px;${isAct ? 'border-color:var(--gold)' : ''}">
+        <span style="display:flex;align-items:center;gap:6px">${heroPortrait(hr.classId, 20)} <b>${(hr.name || '英雄').split(' · ')[0]}</b> Lv.${hr.level} <small style="color:var(--text-dim)">攻${hr.atk}/防${hr.def} · 魔${hr.mp}/${hr.mpMax} · 移${mpRem} · ${totCnt}兵</small></span>
+        ${onSelectHero ? `<button class="btn-gold btn-sm" data-k-hero="${hi}">${isAct ? '定位' : '切换'}</button>` : ''}
+      </div>`;
+    }).join('');
     const history = (state.battleHistory && state.battleHistory.length)
       ? state.battleHistory
       : (state.lastBattleReport ? [state.lastBattleReport] : []);
@@ -1921,6 +1930,8 @@ export class UI {
                <div class="stat-box"><span>帝国总战力</span><b style="color:#fde047">${totalMight}</b></div>
                <div class="stat-box"><span>在编英雄 / 驻军</span><b>${(state.heroes || [state.hero]).length} 将 · ${(state.garrison || []).reduce((s, g) => s + g.count, 0)} 守兵</b></div>
              </div>
+             <h3 style="margin-top:12px">在编英雄军团总览</h3>
+             ${heroRosterHtml}
              <h3 style="margin-top:12px">已建成城镇设施（控制要塞 ${1 + (state.capturedCastles || 0)} 座）</h3>
              <div style="font-size:12.5px;color:var(--text-mid);line-height:1.7">${bList.length ? bList.join(' · ') : '基础城堡（建议优先建造议会大厅与酒馆）'}</div>
              <h3 style="margin-top:12px">帝国编年史</h3>
@@ -1944,6 +1955,13 @@ export class UI {
       );
       $('btn-close-modal').onclick = () => this.closeModal();
       const csBtn = $('btn-copy-seed');
+      this.els.modalBox.querySelectorAll('[data-k-hero]').forEach(btn => {
+        btn.onclick = () => {
+          const hi = Number(btn.dataset.kHero);
+          this.closeModal();
+          onSelectHero?.(hi);
+        };
+      });
       if (csBtn && seedStr) csBtn.onclick = () => {
         try { navigator.clipboard?.writeText(seedStr)?.catch?.(() => {}); } catch (e) {}
         playRichSfx('ui_tab');
