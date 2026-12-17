@@ -491,6 +491,14 @@ function buildTavernRumors() {
   if (seer) {
     list.push(`神秘占卜师来信：【先知任务神龛】就在【${regOf(seer)}】（坐标 ${seer.x},${seer.y}），完成先知委托即可收获精锐兵团或传说宝物！`);
   }
+  const lh = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'lighthouse' && !o.data.visited);
+  if (lh) {
+    list.push(`水手酒馆歌谣：海岸奇观【星辰灯塔】伫立在【${regOf(lh)}】（坐标 ${lh.x},${lh.y}），点亮后可驱散十里海雾并让全军英雄永久移动力上限 +1！`);
+  }
+  const mv = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'mana_vortex');
+  if (mv) {
+    list.push(`秘法行者密报：【星界魔力漩涡】涌动于【${regOf(mv)}】（坐标 ${mv.x},${mv.y}），每周可令英雄魔力瞬间超载至双倍上限 (2× MP)！`);
+  }
   if (!list.length) {
     list.push('酒馆掌柜举杯相庆：全大陆捷报频传，英雄的威名早已响彻五大生态疆域！');
   }
@@ -3253,8 +3261,8 @@ renderer.domElement.addEventListener('pointermove', e => {
         } else {
           battle.clearEnemyThreat();
           const isUnd = hoveredStack.type === 'skeleton' || hoveredStack.type === 'ghost';
-          const mPct = isUnd ? 0 : Math.round(((DIFF.morale.player || 0.12) + 0.05 * battle.skill('leadership') + (battle.heroBonus.moralePct || 0)) * 100);
-          const lPct = Math.round(((DIFF.luck.player || 0.08) + 0.05 * battle.skill('luck') + (battle.heroBonus.luckPct || 0)) * 100);
+          const mPct = isUnd ? 0 : Math.round(((DIFF.morale?.player || 0.12) + 0.05 * battle.skill('leadership') + (battle.heroBonus.moralePct || 0)) * 100);
+          const lPct = Math.round(((DIFF.luckChance || 0.06) * battle.skill('luck') + (battle.heroBonus.luckPct || 0)) * 100);
           const rn = battle.runeAt(hoveredStack.col, hoveredStack.row);
           threatHtml = `<div class="tt-safe">✦ 实时士气 ${mPct}% · 幸运 ${lPct}%${rn ? ` · 驻足【${rn.name}】` : ''}</div>`;
         }

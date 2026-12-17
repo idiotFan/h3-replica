@@ -35,6 +35,8 @@ const RAW = {
   undo: `<path d="M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
   quest: `<path d="M6 3h10l3 3v15H6V3z" fill="#fef3c7" fill-opacity=".18" stroke="#fbbf24" stroke-width="1.5" stroke-linejoin="round"/><path d="M9 9h6M9 13h6M9 17h4" stroke="#fbbf24" stroke-width="1.5" stroke-linecap="round"/>`,
   dragon: `<path d="M4 18c2-5 5-8 8-9l2-5 3 3 3-1-2 4c1 3 1 6-1 8l-3-2-3 3-2-2-5 1z" fill="#ef4444" stroke="#7f1d1d" stroke-width="1.3" stroke-linejoin="round"/>`,
+  magic: `<polygon points="12,2 14.4,8.6 21,11 14.4,13.4 12,20 9.6,13.4 3,11 9.6,8.6" fill="#c084fc" stroke="#fef08a" stroke-width="1.3" stroke-linejoin="round"/><circle cx="18.5" cy="5.5" r="1.6" fill="#fde047"/><circle cx="5.5" cy="17.5" r="1.3" fill="#38bdf8"/>`,
+  eye: `<path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z" fill="#fef3c7" fill-opacity=".22" stroke="#fbbf24" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.4" fill="#38bdf8" stroke="#fef08a" stroke-width="1.2"/><circle cx="12" cy="12" r="1.3" fill="#0f172a"/>`,
 };
 
 const DEFS = `<defs><linearGradient id="g-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff0a6"/><stop offset="55%" stop-color="#f5c542"/><stop offset="100%" stop-color="#b47b16"/></linearGradient></defs>`;
