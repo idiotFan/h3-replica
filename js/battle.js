@@ -1585,6 +1585,11 @@ export class Battle {
         st.col = node.c; st.row = node.r;
         this.moved = true;
         this.busy = false;
+        const landedRune = this.runeAt(st.col, st.row);
+        if (landedRune) {
+          this.ui.floaterAt(st, `✦ ${landedRune.name}`, 'buff');
+          this.ui.battleLog(`✦ ${st.side === 0 ? '我方' : '敌方'} ${st.t.name} 占据【${landedRune.name}】！`, st.side === 0 ? 'ally' : 'enemy');
+        }
         if (then) { then(); return; }
         this.refreshUI();
         return;
@@ -2800,8 +2805,12 @@ export class Battle {
         if (sc > hitScore) { hitScore = sc; hitBest = e; }
       }
       let score;
+      const rune = this.runeAt(node.c, node.r);
+      const isWounded = st.count < st.maxCount || st.topHP < st.t.hp;
       if (hitBest) {
         score = hitScore + (spd - node.d) * 0.5;
+        if (rune?.kind === 'power') score += Math.abs(hitScore) * 0.22 + 12;
+        else if (rune?.kind === 'heal' && isWounded) score += 22;
       } else {
         let nearest = Infinity;
         for (const t of targets) {
@@ -2810,6 +2819,9 @@ export class Battle {
           if (w < nearest) nearest = w;
         }
         score = -1000 - nearest * 10;
+        if (rune?.kind === 'power') score += 28;
+        else if (rune?.kind === 'heal' && isWounded) score += 35;
+        else if (rune?.kind === 'mana' && (st.side === 0 || this.enemyHero?.canCast)) score += 16;
         if (st.t.shots && (st.infiniteAmmo || st.shotsLeft > 0)) score -= 300;
       }
       if (score > bestScore) { bestScore = score; bestPlan = { node, target: hitBest }; }

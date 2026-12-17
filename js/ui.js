@@ -277,9 +277,13 @@ export class UI {
     ];
     const curReg = world.hero ? getRegionAt(world.hero.x, world.hero.y, state.scenario, world.type?.length || 40, world.type?.[0]?.length || 40) : null;
     const regCount = (state.discoveredRegions || ['royal_heartland']).length;
-    const regHtml = curReg
-      ? `<div class="qt-region" style="color:${curReg.color || 'var(--gold)'}">📍 ${curReg.name} <small style="color:var(--text-dim)">(${regCount}/5 疆域)</small></div>`
+    const campCh = state.campaignChapter ? CAMPAIGN_CHAPTERS.find(x => x.chapter === state.campaignChapter) : null;
+    const campHtml = campCh
+      ? `<div style="font-size:11px;color:#fde047;background:rgba(120,82,16,.42);border:1px solid rgba(250,204,21,.45);border-radius:6px;padding:3px 7px;margin-bottom:5px;font-weight:700">📜 ${campCh.title}</div>`
       : '';
+    const regHtml = campHtml + (curReg
+      ? `<div class="qt-region" style="color:${curReg.color || 'var(--gold)'}">📍 ${curReg.name} <small style="color:var(--text-dim)">(${regCount}/5 疆域)</small></div>`
+      : '');
     this.els.qtBody.innerHTML = regHtml + items.map(it =>
       `<div class="qt-item ${it.main ? 'main' : ''} ${it.done ? 'done' : ''}" data-qt-go="${it.key}" style="cursor:pointer" title="点击快捷定位目标">
          <span class="qt-check">${it.done ? '✔' : (it.main ? '⚔' : '◇')}</span>
@@ -1478,6 +1482,13 @@ export class UI {
           </div>
         </div>` : '';
 
+      const canCaravan = !!(state.buildings?.stables_town && state.garrison && state.garrison.length > 0);
+      const caravanHtml = canCaravan ? `
+        <div style="margin-top:8px;padding:7px 9px;background:rgba(52,38,14,.52);border:1px solid rgba(250,204,21,.42);border-radius:7px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <span style="font-size:11.5px;color:#fde68a">🐎 <b>皇家马厩驿车</b>：城堡驻防待命 ${state.garrison.reduce((s, g) => s + g.count, 0)} 兵</span>
+          <button id="btn-caravan-call" class="btn-gold btn-sm" ${(state.res?.gold || 0) >= 300 ? '' : 'disabled'} title="花费 300 金币由驿车跨图急调城堡驻防部队直接汇入当前英雄军团">急调增援 (300金)</button>
+        </div>` : '';
+
       this.openModal(
         `<div class="modal-title" style="display:flex;align-items:center;justify-content:center;gap:10px">${heroPortrait(h.classId, 38)} <span>${h.name || '王国英雄'} · Lv.${h.level}</span></div>
          <div class="modal-res">${cls ? `${cls.title} · 专长：${cls.specialty}` : ''}</div>
@@ -1504,6 +1515,7 @@ export class UI {
                <button id="btn-army-tidy" class="btn-gold btn-sm" title="合并重复兵种并按战力阶位智能排序">一键整编</button>
              </div>
              ${armyHtml || '<div style="font-size:12px;color:var(--text-dim)">暂无部队</div>'}
+             ${caravanHtml}
              ${formHtml}
              ${transferHtml}
            </div>
@@ -1514,6 +1526,25 @@ export class UI {
          </div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
+      const carBtn = $('btn-caravan-call');
+      if (carBtn) carBtn.onclick = () => {
+        if ((state.res?.gold || 0) < 300 || !state.garrison?.length) return;
+        let moved = 0;
+        const remain = [];
+        for (const g of state.garrison) {
+          const own = h.army.find(a => a.type === g.type);
+          if (own) { own.count += g.count; moved += g.count; }
+          else if (h.army.length < 7) { h.army.push({ type: g.type, count: g.count }); moved += g.count; }
+          else remain.push(g);
+        }
+        if (moved <= 0) { this.toast('当前英雄部队栏位已满（上限 7 队）', 'warn'); return; }
+        state.res.gold -= 300;
+        state.garrison = remain;
+        playRichSfx('horn');
+        this.toast(`🐎 皇家驿车疾驰抵达！共 ${moved} 名城堡驻防精锐汇入军团！`, 'good');
+        onChange();
+        render();
+      };
       const tidyBtn = $('btn-army-tidy');
       if (tidyBtn) tidyBtn.onclick = () => {
         const merged = new Map();
@@ -3028,7 +3059,7 @@ export class UI {
   }
 
   // ---------- 胜利 CG ----------
-  showVictoryCG(stats, onRestart, onContinue, epilogue = '黑龙巢穴已被摧毁，大陆重归和平！') {
+  showVictoryCG(stats, onRestart, onContinue, epilogue = '黑龙巢穴已被摧毁，大陆重归和平！', onNextChapter = null) {
     this.openModal(
       `<canvas id="cg-canvas"></canvas>
        <div class="cg-content">
@@ -3036,13 +3067,15 @@ export class UI {
          <div class="cg-sub">${epilogue}</div>
          <div class="cg-stats">${stats}</div>
          <div class="modal-btns">
+           ${onNextChapter ? '<button id="btn-cg-next-ch" class="btn-gold btn-primary">⚔ 进军下一章（继承英雄）</button>' : ''}
            <button id="btn-cg-continue" class="btn-gold">继续漫游</button>
-           <button id="btn-cg-restart" class="btn-gold btn-primary">重新开始</button>
+           <button id="btn-cg-restart" class="btn-gold ${onNextChapter ? '' : 'btn-primary'}">重新开始</button>
          </div>
        </div>`
     );
     $('btn-cg-restart').onclick = onRestart;
     $('btn-cg-continue').onclick = () => { this.stopConfetti(); this.closeModal(); onContinue(); };
+    if (onNextChapter) $('btn-cg-next-ch').onclick = () => { this.stopConfetti(); this.closeModal(); onNextChapter(); };
     this.runConfetti();
   }
   runConfetti() {

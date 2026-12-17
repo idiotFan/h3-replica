@@ -351,6 +351,20 @@ async function main() {
   await sleep(140);
   check('英雄档案切换战场阵型【铁壁护弓阵】成功', await evl(`__game.state.hero.formation === 'box'`));
   await evl(`__game.ui.closeModal()`);
+  // 测试【皇家马厩驿车】跨图急调城堡驻防部队直接增援野战英雄
+  const caravanOk = await evl(`(() => {
+    __game.state.buildings.stables_town = true;
+    __game.state.garrison = [{ type: 'archer2', count: 5 }];
+    const before = __game.state.hero.army.find(a => a.type === 'archer2')?.count || 0;
+    document.getElementById('hb-portrait-btn')?.click();
+    const btn = document.getElementById('btn-caravan-call');
+    if (!btn) return false;
+    btn.click();
+    const after = __game.state.hero.army.find(a => a.type === 'archer2')?.count || 0;
+    __game.ui.closeModal();
+    return after === before + 5 && __game.state.garrison.length === 0;
+  })()`);
+  check('【皇家马厩驿车】支持跨图付费急调城堡驻防精锐直达前线英雄', caravanOk);
 
   // 测试暗影佣兵营地雇佣中立幽灵佣兵
   await evl(`(() => {

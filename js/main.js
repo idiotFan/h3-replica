@@ -2214,13 +2214,31 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
       if (state.mutators?.includes('ironman')) honorTags.push('☠ 铁人硬核通关');
       if (state.mutators?.includes('dragon_fury')) honorTags.push('🔥 巨龙狂潮征服者');
       const honorHtml = honorTags.length ? `<br><span style="color:#fde68a;font-size:12.5px">荣誉勋带：${honorTags.join(' · ')}</span>` : '';
+      const nextChDef = (state.campaignChapter && state.campaignChapter < 3)
+        ? CAMPAIGN_CHAPTERS.find(x => x.chapter === state.campaignChapter + 1) : null;
       ui.showVictoryCG(
         `用时 <b>${state.day}</b> 天 · 获胜 <b>${state.battlesWon}</b> 场 · 累计击杀 <b>${state.totalKills}</b><br>` +
         `英雄 Lv.${h.level}（攻${h.atk} 防${h.def}） · 剩余兵力 ${armyLeft}<br>` +
         `<span class="cg-skills">${skillText}</span>${bestText}${honorHtml}${campBanner}`,
         () => location.reload(),
         () => { refreshUI(); offerSkillChoices(); },
-        clsEp);
+        clsEp,
+        nextChDef ? () => {
+          const progNow = loadCampaign();
+          ui.openCampaignBriefing(nextChDef, progNow, bonus => {
+            ui.closeModal();
+            setDifficulty(nextChDef.diff || 'normal');
+            startNewGame({
+              scenario: nextChDef.scenario,
+              heroClass: progNow.carryHero?.classId || nextChDef.heroClass,
+              mapSeed: nextChDef.seed,
+              mutators: nextChDef.mutators || [],
+              campaignChapter: nextChDef.chapter,
+              carryHero: progNow.carryHero || null,
+              campaignBonus: bonus || null,
+            });
+          }, () => ui.closeModal());
+        } : null);
       return;
     }
     const mvpStr = report?.mvp ? ` · MVP ${report.mvp.name}(${report.mvp.dmg}伤)` : '';
