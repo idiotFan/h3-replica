@@ -624,6 +624,7 @@ function triggerRandomEvent(specificId = null) {
         }
       },
       addMove: n => { world.hero.movePoints += n; },
+      worldHero: world.hero,
       grantArtifact: ak => { if (ARTIFACTS_FULL[ak]) applyArtifactEffect(state.hero, world.hero, ak); },
       grantRandomArtifact: () => {
         const owned = new Set(state.hero.artifacts || []);
@@ -2849,6 +2850,7 @@ function bestRecord() {
 
 function refreshUI() {
   if ((state.res?.gold || 0) >= 10000) unlockAchievement('emperor_rich');
+  if ((state.hero?.mp || 0) >= (state.hero?.mpMax || 10) * 2) unlockAchievement('mana_overlord');
   world?.syncHeroAuras?.(state.heroes);
   world?.syncCastleGarrison?.((state.garrison || []).reduce((s, g) => s + (g.count || 0), 0));
   syncDayPhasePill();

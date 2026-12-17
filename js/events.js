@@ -779,4 +779,76 @@ export const KINGDOM_EVENTS = [
       },
     ],
   },
+  {
+    id: 'coastal_shipwreck',
+    title: '失落皇家帆船残骸',
+    icon: 'compass',
+    desc: '退潮后的落日海岸露出一艘黄金纪元皇家商船的龙骨残骸，船舱中仍封存着远古航海图与财宝箱。',
+    choices: [
+      {
+        id: 'salvage_gold',
+        label: '打捞船舱皇家财宝',
+        costText: '免费',
+        desc: '立即收获 金币 +1500 与 木材 +5，迅速壮大帝国军费！',
+        canPick: () => true,
+        apply: (state) => {
+          state.res.gold += 1500;
+          state.res.wood += 5;
+          return '打捞失落皇家帆船：金币 +1500、木材 +5！';
+        },
+      },
+      {
+        id: 'salvage_charts',
+        label: '研读星象海图与远行秘笈',
+        costText: '花费 400 金币',
+        desc: '驱散英雄周围 14 格战争迷雾，当前英雄永久 移动力上限 +1！',
+        canPick: (state) => state.res.gold >= 400,
+        apply: (state, ctx) => {
+          state.res.gold -= 400;
+          ctx.revealAround(14);
+          if (ctx.worldHero) {
+            ctx.worldHero.moveMax += 1;
+            ctx.worldHero.movePoints += 2;
+          }
+          return '破译黄金纪元星象海图：14 格迷雾驱散，当前英雄永久行军上限 +1！';
+        },
+      },
+    ],
+  },
+  {
+    id: 'obelisk_scholar',
+    title: '远古方尖碑译经师',
+    icon: 'book',
+    desc: '一位白发考古学者带来半卷残缺的圣杯石碑拓片，愿为你指点秘境方位或传授秘法修行。',
+    choices: [
+      {
+        id: 'scholar_lore',
+        label: '赞助学者研读古卷',
+        costText: '花费 600 金币',
+        desc: '英雄永久 魔力上限 +4、经验 +260，并驱散周围 10 格迷雾！',
+        canPick: (state) => state.res.gold >= 600,
+        apply: (state, ctx) => {
+          state.res.gold -= 600;
+          state.hero.mpMax += 4;
+          state.hero.mp = Math.max(state.hero.mp, state.hero.mpMax);
+          ctx.revealAround(10);
+          ctx.grantXp(260);
+          return '古卷秘法顿悟：英雄魔力上限 +4、经验 +260、周围 10 格视野大开！';
+        },
+      },
+      {
+        id: 'scholar_relic_sell',
+        label: '转售残缺石碑换取建材',
+        costText: '免费',
+        desc: '立即获得 矿石 +8、木材 +6 与 600 金币',
+        canPick: () => true,
+        apply: (state) => {
+          state.res.ore += 8;
+          state.res.wood += 6;
+          state.res.gold += 600;
+          return '交易古碑拓片入账：矿石 +8、木材 +6、金币 +600！';
+        },
+      },
+    ],
+  },
 ];

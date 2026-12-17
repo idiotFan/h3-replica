@@ -1623,6 +1623,13 @@ export class Battle {
       }
     }
     this._globalDangerCount = dangerSet.size;
+    const tb = typeof document !== 'undefined' ? document.getElementById('btn-threat-all') : null;
+    if (tb) {
+      const en = typeof document !== 'undefined' && document.body.classList.contains('lang-en');
+      tb.textContent = this.globalThreatOverlay
+        ? (en ? `Threat·${this._globalDangerCount}` : `威胁·${this._globalDangerCount}格`)
+        : (en ? 'Threat(T)' : '威胁(T)');
+    }
     // 主动格（温润琥珀金）
     this.setHex(st.col, st.row, new THREE.Color(0xc29832));
     // 可移动格（与底色柔和混色，高级半透蓝青战术格；若同时落入敌军危险域则以紫红警示混色区分安全与危险！）
@@ -3315,7 +3322,11 @@ export class Battle {
     this._disposed = true;
     this.over = true;
     const tb = typeof document !== 'undefined' ? document.getElementById('btn-threat-all') : null;
-    if (tb) tb.classList.remove('btn-active');
+    if (tb) {
+      tb.classList.remove('btn-active');
+      const en = typeof document !== 'undefined' && document.body.classList.contains('lang-en');
+      tb.textContent = en ? 'Threat(T)' : '威胁(T)';
+    }
     for (const st of this.stacks) this.ui.removeStackLabel(st);
     this.scene.environment = null;
     disposeObject3D(this.scene);
