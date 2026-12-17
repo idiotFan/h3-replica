@@ -463,6 +463,7 @@ function openCastleModal() {
       if (id === 'city_hall' || id === 'capitol') unlockAchievement('architect');
       if (id === 'mage_guild_3') unlockAchievement('archmage_tower');
       world.rebuildCastleVisual(state.buildings);
+      world.spawnCastleBurst(id === 'grail_shrine' ? 0xfde047 : id === 'mage_guild_3' ? 0xc084fc : 0x60a5fa);
       refreshUI();
       saveGame();
     },
@@ -687,6 +688,7 @@ function checkRegionDiscovery() {
     playRichSfx('ui_tab');
     ui.showRegionDiscovery(reg);
     addChronicle(`探索发现新疆域【${reg.name}】`);
+    if (state.discoveredRegions.length >= 5) unlockAchievement('cartographer');
     return reg;
   }
   return null;

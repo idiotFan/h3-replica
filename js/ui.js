@@ -15,6 +15,7 @@ import { playRichSfx, stopCastleMusic } from './audio_ex.js';
 import { getLang, setLang, applyStaticI18n, t as i18nT, unitName, spellName } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, loadCampaign, resetCampaign } from './campaign.js';
 import { loadArenaRecord, getArenaWave } from './arena.js';
+import { getRegionAt } from './regions.js';
 
 const $ = id => document.getElementById(id);
 const RES_NAME = { gold: '金币', wood: '木材', ore: '矿石' };
@@ -274,7 +275,12 @@ export class UI {
       { key: 'barracks', done: !!state.barracksUpgraded, text: '升级兵营解锁精锐禁卫军' },
       { key: 'grail', done: grailDone, text: grailDone ? '已建圣杯神殿（帝国巅峰）' : (state.grailFound ? '携带圣杯回城堡修建神殿！' : `参悟远古方尖碑 (${obFound}/${obTotal})`) },
     ];
-    this.els.qtBody.innerHTML = items.map(it =>
+    const curReg = world.hero ? getRegionAt(world.hero.x, world.hero.y, state.scenario, world.type?.length || 40, world.type?.[0]?.length || 40) : null;
+    const regCount = (state.discoveredRegions || ['royal_heartland']).length;
+    const regHtml = curReg
+      ? `<div class="qt-region" style="color:${curReg.color || 'var(--gold)'}">📍 ${curReg.name} <small style="color:var(--text-dim)">(${regCount}/5 疆域)</small></div>`
+      : '';
+    this.els.qtBody.innerHTML = regHtml + items.map(it =>
       `<div class="qt-item ${it.main ? 'main' : ''} ${it.done ? 'done' : ''}" data-qt-go="${it.key}" style="cursor:pointer" title="点击快捷定位目标">
          <span class="qt-check">${it.done ? '✔' : (it.main ? '⚔' : '◇')}</span>
          <span>${it.text}</span>
@@ -2343,6 +2349,27 @@ export class UI {
         c.lineWidth = 1.8;
         c.stroke();
       }
+
+      // 经典古地图测绘疆域水印（已发现疆域显示优雅鎏金地名，未探索区域显示神秘 ???）
+      const disc = new Set(state.discoveredRegions || ['royal_heartland']);
+      const anchors = [
+        [0.24, 0.78], [0.50, 0.50], [0.24, 0.24], [0.76, 0.24], [0.76, 0.76],
+      ];
+      c.save();
+      c.font = 'bold 11px "Noto Sans SC", sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      for (const [fx, fy] of anchors) {
+        const rx = Math.floor(fx * MW), ry = Math.floor(fy * MH);
+        const reg = getRegionAt(rx, ry, state.scenario, MW, MH);
+        const label = disc.has(reg.id) ? reg.name : '???';
+        const px = fx * SZ, py = fy * SZ;
+        c.fillStyle = 'rgba(10,8,5,0.68)';
+        c.fillText(label, px + 1, py + 1);
+        c.fillStyle = disc.has(reg.id) ? 'rgba(255,244,210,0.88)' : 'rgba(180,170,150,0.45)';
+        c.fillText(label, px, py);
+      }
+      c.restore();
     };
 
     const render = () => {
@@ -2361,7 +2388,7 @@ export class UI {
              <h3>已探明战场情报</h3>
              <div class="wm-legend">
                <div class="wm-leg-row" style="flex-direction:column;align-items:stretch;gap:4px">
-                 <div style="display:flex;justify-content:space-between;font-size:11.5px"><span>🗺 大陆探索度</span><b style="color:var(--gold)">${expPct}%</b></div>
+                 <div style="display:flex;justify-content:space-between;font-size:11.5px"><span>🗺 大陆探索度 · 疆域 ${(state.discoveredRegions || ['royal_heartland']).length}/5</span><b style="color:var(--gold)">${expPct}%</b></div>
                  <div style="height:5px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden"><div style="height:100%;width:${expPct}%;background:linear-gradient(90deg,#34d399,#ffd76b)"></div></div>
                </div>
                <div class="wm-leg-row"><span><i class="wm-dot" style="background:#fff;border:1px solid #2563eb"></i>我方英雄</span><b>${(state.heroes || [state.hero]).length} 位</b></div>

@@ -696,6 +696,36 @@ export class WorldMap {
     });
   }
 
+  /** 城镇重大建筑竣工时的城堡 3D 欢庆光柱（自动释放零显存残留） */
+  spawnCastleBurst(color = 0xfde047) {
+    if (!this.castlePos || !this.scene) return;
+    const w = this.tileWorld(this.castlePos.x, this.castlePos.y);
+    const grp = new THREE.Group();
+    grp.position.set(w.x, w.y + 0.3, w.z);
+    const ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.55, 28), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    const beamMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 1.15, 7.2, 16, 1, true), beamMat);
+    beam.position.y = 3.6;
+    grp.add(ring, beam);
+    this.scene.add(grp);
+    Tweens.add({
+      dur: 0.95, ease: easeLinear,
+      onUpdate: k => {
+        ring.scale.setScalar(1 + k * 2.1);
+        ring.position.y = k * 2.2;
+        ringMat.opacity = 0.88 * (1 - k);
+        beam.scale.set(1 + k * 0.45, 1 + k * 0.25, 1 + k * 0.45);
+        beamMat.opacity = 0.45 * (1 - k);
+      },
+      onDone: () => {
+        this.scene.remove(grp);
+        disposeObject3D(grp);
+      },
+    });
+  }
+
   /** 大地图 3D 点击地块扩散波纹光环（行军翠绿 / 强攻绯红 / 城镇奇观天蓝，自动释放零显存残留） */
   spawnMoveRipple(x, y, color = 0x4ade80) {
     if (!this.inBounds(x, y) || !this.scene) return;

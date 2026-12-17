@@ -416,4 +416,5 @@ export const ACHIEVEMENTS = [
   { id: 'relic_forger',   name: '神匠锻魂',   rarity: 'rare',      icon: 'fire',    desc: '在皇家铁匠铺亲手锻造一件高阶上古神器' },
   { id: 'portal_walker',  name: '星界旅者',   rarity: 'common',    icon: 'compass', desc: '使用双向星界传送门或回城术完成跨大陆跃迁' },
   { id: 'utopia_raider',  name: '龙殿掠夺者', rarity: 'legendary', icon: 'dragon',  desc: '攻破大地图传说秘境【上古龙之圣殿】并夺取龙族重宝' },
+  { id: 'cartographer',   name: '大陆测绘大师', rarity: 'rare',    icon: 'compass', desc: '单局踏遍奇幻群岛全部 5 大生态疆域' },
 ];
