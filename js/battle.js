@@ -1641,7 +1641,19 @@ export class Battle {
     this.hexInst.instanceColor.needsUpdate = true;
   }
 
+  syncPowerBalance() {
+    let p0 = 0, p1 = 0;
+    for (const s of this.stacks) {
+      if (!s.alive) continue;
+      const pool = Math.max(0, (s.count - 1) * s.t.hp + s.topHP);
+      const w = Math.round(pool * (1 + (s.t.atk + s.t.def) * 0.05) * (s.t.shots ? 1.15 : 1) * (s.t.fly ? 1.1 : 1));
+      if (s.side === 0) p0 += w; else p1 += w;
+    }
+    this.ui.updateBattlePower?.(p0, p1);
+  }
+
   refreshUI() {
+    this.syncPowerBalance();
     if (this._disposed) return;
     for (const s of this.aliveStacks()) {
       const blk = !!(s.t.shots && this.adjacentEnemies(s).length > 0);
@@ -1984,6 +1996,7 @@ export class Battle {
     this.ui.floaterAt(def, `-${dmg}`, dmgStyle || 'dmg');
     if (kills > 0) this.ui.floaterAt(def, `${kills} 阵亡`, 'kill', 0.32);
     this.ui.updateStackLabel(def);
+    this.syncPowerBalance();
     this.flashHit(def);
     this.shake(Math.min(0.32, 0.08 + dmg / 380));
     const elemCol = dmgStyle === 'fire' ? 0xff6b20 : dmgStyle === 'ice' ? 0x38bdf8 : dmgStyle === 'bolt' ? 0xfef08a : dmgStyle === 'holy' ? 0xfde047 : 0xffb060;

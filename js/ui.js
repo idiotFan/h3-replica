@@ -413,7 +413,7 @@ export class UI {
             `<div class="hero-name" style="cursor:pointer" id="hb-name-btn" title="点击查看英雄详情 (H)">${displayName} Lv.${hero.level}${hero.skillPoints ? ` <small id="hb-sp-btn" class="sp-tip" style="cursor:pointer;padding:1px 5px;border-radius:4px;border:1px solid rgba(194,107,255,.55);background:rgba(88,28,135,.45)" title="点击立即分配技能点">★技能点(${hero.skillPoints})</small>` : ''}</div>` +
             (cls ? `<span class="hero-class-tag">${i18nT('clstag.' + hero.classId, cls.name.split(' · ')[1] || cls.title)}</span>` : '') +
           `</div>` +
-          `<div class="hero-stats"><span>${i18nT('hero.atk')}<b>${hero.atk}</b> ${i18nT('hero.def')}<b>${hero.def}</b></span><span>${i18nT('hero.mp')} <b>${hero.mp}/${hero.mpMax}</b></span>` +
+          `<div class="hero-stats"><span>${i18nT('hero.atk')}<b>${hero.atk}</b> ${i18nT('hero.def')}<b>${hero.def}</b></span><span title="${hero.mp > hero.mpMax ? '星界魔力超载中（次日破晓不衰减）' : ''}">${i18nT('hero.mp')} <b style="${hero.mp > hero.mpMax ? 'color:#c084fc' : ''}">${hero.mp > hero.mpMax ? '⚡' : ''}${hero.mp}/${hero.mpMax}</b></span>` +
           `${hero.artifacts?.length ? `<span>${i18nT('hero.arts')} <b>${hero.artifacts.length}</b></span>` : ''}${skillText ? `<span>${skillText}</span>` : ''}</div>` +
         `</div>` +
       `</div>` +
@@ -452,6 +452,7 @@ export class UI {
     if (this.els.questTracker) this.els.questTracker.classList.toggle('hidden', mode !== 'map');
     if (this.els.heroTabs && mode !== 'map') this.els.heroTabs.classList.add('hidden');
     document.querySelectorAll('.map-only').forEach(el => el.classList.toggle('hidden', mode !== 'map'));
+    document.querySelectorAll('.battle-only').forEach(el => el.classList.toggle('hidden', mode !== 'battle'));
     const mm = $('minimap');
     if (mm) mm.classList.toggle('hidden', mode !== 'map');
     const log = $('battle-log');
@@ -583,6 +584,17 @@ export class UI {
       `<span class="ai-line">${en ? 'HP' : '生命'} ${st.topHP}/${t.hp} · ${i18nT('hero.atk')}${t.atk} ${i18nT('hero.def')}${t.def} · ${en ? 'DMG' : '伤害'} ${t.dmg[0]}-${t.dmg[1]} · ${en ? 'SPD' : '速度'} ${t.spd + (st.spdBonus || 0)}` +
       (t.shots ? ` · ${en ? 'Ammo' : '弹药'} ${st.infiniteAmmo ? '∞' : st.shotsLeft}` : '') + (buffs ? ' · ' + buffs : '') + `</span>` +
       (traits ? `<div class="ai-traits">${traits}</div>` : '');
+  }
+  updateBattlePower(allyPow, enemyPow) {
+    const bar = $('battle-power-bar');
+    if (!bar) return;
+    const tot = Math.max(1, allyPow + enemyPow);
+    const pct = Math.max(0, Math.min(100, Math.round((allyPow / tot) * 100)));
+    const al = $('bp-ally-lbl'), el = $('bp-enemy-lbl'), fill = $('bp-fill-ally');
+    if (al) al.textContent = `⚔ ${pct}%`;
+    if (el) el.textContent = `${100 - pct}% ☠`;
+    if (fill) fill.style.width = `${pct}%`;
+    bar.title = `战场实时战力天平：我军残存战力 ${allyPow} (${pct}%) vs 敌军残存战力 ${enemyPow} (${100 - pct}%)`;
   }
   updateMuteButton(muted) {
     const b = $('btn-mute-quick');
@@ -1752,7 +1764,7 @@ export class UI {
              <div class="stat-grid">
                <div class="stat-box"><span>攻击</span><b>${h.atk}</b></div>
                <div class="stat-box"><span>防御</span><b>${h.def}</b></div>
-               <div class="stat-box"><span>魔法值</span><b>${h.mp}/${h.mpMax}</b></div>
+               <div class="stat-box"><span>魔法值</span><b style="${h.mp > h.mpMax ? 'color:#c084fc' : ''}">${h.mp > h.mpMax ? '⚡' : ''}${h.mp}/${h.mpMax}</b></div>
                <div class="stat-box"><span>移动力</span><b>${Math.floor(h.movePoints ?? 0)}/${h.moveMax ?? 15}</b></div>
                <div class="stat-box" title="高士气可触发额外连动一次"><span>士气 / 幸运</span><b style="color:#fde047">${moralePct}% / ${luckPct}%</b></div>
                <div class="stat-box" title="综合大法师、魔力技能、三级魔法塔与神器"><span>法术增幅</span><b style="color:#c084fc">+${spellPct}%</b></div>

@@ -49,6 +49,14 @@
     <span class="res res-wood"><span class="res-ico" data-ico="wood"></span><span class="res-lbl" data-i18n="res.wood">木材</span> <b id="r-wood">0</b></span>
     <span class="res res-ore"><span class="res-ico" data-ico="ore"></span><span class="res-lbl" data-i18n="res.ore">矿石</span> <b id="r-ore">0</b></span>
   </div>
+  <div id="battle-power-bar" class="battle-only hidden" title="实时战场战力天平（随双方伤亡、治疗与复活实时动态演算）">
+    <span id="bp-ally-lbl" class="bp-lbl bp-ally">⚔ 50%</span>
+    <div class="bp-track">
+      <div id="bp-fill-ally" class="bp-fill-ally" style="width:50%"></div>
+      <div class="bp-mid"></div>
+    </div>
+    <span id="bp-enemy-lbl" class="bp-lbl bp-enemy">50% ☠</span>
+  </div>
   <div class="tb-right">
     <button id="btn-castle-quick" class="btn-gold btn-icon map-only" title="打开城堡建设与招募 (C)">城堡</button>
     <button id="btn-hero-sheet" class="btn-gold btn-icon map-only" title="英雄属性、宝物装备与部队编排 (H)">英雄</button>
