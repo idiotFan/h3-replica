@@ -462,4 +462,10 @@ export const ACHIEVEMENTS = [
   { id: 'spell_archmaster', name: '四系大魔导', rarity: 'epic',    icon: 'book',    desc: '在实战中施放任意 3 阶终极禁咒或【次元之门】' },
   { id: 'dragon_archangel', name: '圣光裁决者', rarity: 'legendary', icon: 'grail', desc: '统率 6 阶圣杯神话兵种【圣殿天使】直面远古黑龙' },
   { id: 'emperor_rich',   name: '帝国大财阀', rarity: 'rare',      icon: 'gold',    desc: '单局国库金币突破 10,000 或建成皇家皇宫' },
+  { id: 'lighthouse_keeper', name: '星辰守望者', rarity: 'rare',      icon: 'compass', desc: '点亮海岸奇观【星辰灯塔】，永久提升全英雄行军上限' },
+  { id: 'mana_overlord',     name: '超载奥术师', rarity: 'rare',      icon: 'book',    desc: '沐浴【星界魔力漩涡】使英雄魔力突破双倍上限' },
+  { id: 'sharpshooter_set',  name: '追风神射手', rarity: 'epic',      icon: 'sword',   desc: '集齐并激活传说套装【神射追风套装】，解锁远程零衰减射击' },
+  { id: 'skirmish_victor',   name: '演武大宗师', rarity: 'common',    icon: 'trophy',  desc: '在【自定义战术演武场】中赢得任意一场自由沙盘决战' },
+  { id: 'rally_commander',   name: '三军誓师统帅', rarity: 'common',  icon: 'star',    desc: '于【战旗集会坛】誓师或以跨日续行统筹远征军团' },
+  { id: 'arena_wave10',      name: '永恒王座主宰', rarity: 'legendary', icon: 'crown', desc: '在【无尽试炼塔】正面攻破第 10 层永恒暗影帝王王座' },
 ];

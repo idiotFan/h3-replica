@@ -153,15 +153,15 @@ async function main() {
   await waitFor(`__game.state.mode === 'start'`, 6000);
   check('自定义战术演武场支持 6 大史诗预设（含铁骑闪电/双龙围城）直入 3D 决战与战后重开/回主页', skModalOk && skBattleOk && skResOk);
 
-  // 测试 Steam 30 项生涯成就陈列馆 + 分类筛选页签 + 跨模式战绩总览
+  // 测试 Steam 36 项生涯成就陈列馆 + 分类筛选页签 + 跨模式战绩总览
   await evl(`document.getElementById('btn-start-ach').click()`);
   await sleep(140);
-  check('Steam 30 项生涯成就名人堂支持分类筛选与跨模式进度总览', await evl(`(() => {
-    const total30 = document.querySelectorAll('.ach-card').length === 30;
+  check('Steam 36 项生涯成就名人堂支持分类筛选与跨模式进度总览', await evl(`(() => {
+    const total36 = document.querySelectorAll('.ach-card').length === 36;
     const tabs = document.querySelectorAll('[data-achf]').length === 4;
     document.querySelector('[data-achf="legendary"]')?.click();
-    const legOnly = document.querySelectorAll('.ach-card').length >= 5 && document.querySelectorAll('.ach-card').length < 15;
-    return total30 && tabs && legOnly && document.getElementById('modal-box').textContent.includes('全成就达成率');
+    const legOnly = document.querySelectorAll('.ach-card').length >= 6 && document.querySelectorAll('.ach-card').length < 16;
+    return total36 && tabs && legOnly && document.getElementById('modal-box').textContent.includes('全成就达成率');
   })()`));
   await evl(`__game.ui.closeModal()`);
 

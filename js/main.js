@@ -388,6 +388,7 @@ function applyArtifactEffect(h, worldH, art, fromStash = false) {
       playRichSfx('grail');
       world?.spawnHeroBurst?.(0xc084fc);
       unlockAchievement('set_master');
+      if (def.set === 'marksman') unlockAchievement('sharpshooter_set');
     }
   }
 }
@@ -1057,6 +1058,7 @@ function handleLandmark(obj) {
     worldFloater(`🌀 双倍魔力超载 (${h.mp}/${h.mpMax})`, 'crit');
     ui.toast(`🌀 沐浴【星界魔力漩涡】！当前魔力飙升至双倍超载 (${h.mp}/${h.mpMax})，次日不会衰减！`, 'good');
     addChronicle(`引动【星界魔力漩涡】获得双倍魔力超载 (${h.mp} MP)`);
+    unlockAchievement('mana_overlord');
     refreshUI();
     saveGame();
     return;
@@ -1077,6 +1079,7 @@ function handleLandmark(obj) {
     worldFloater('🗼 星辰灯塔点亮 · 全英雄移上限+1', 'crit');
     ui.toast('🗼 点亮海岸【星辰灯塔】！驱散 10 格海岸迷雾，全英雄永久移动力上限 +1、今日 +2！', 'good');
     addChronicle(`点亮海岸奇观【星辰灯塔】，全英雄永久行军上限 +1`);
+    unlockAchievement('lighthouse_keeper');
     refreshUI();
     saveGame();
     return;
@@ -1084,6 +1087,7 @@ function handleLandmark(obj) {
     obj.data.usedDays = obj.data.usedDays || {};
     const alreadyToday = obj.data.usedDays[h.id] === state.day;
     h.rallyBuff = true;
+    unlockAchievement('rally_commander');
     if (!alreadyToday) {
       obj.data.usedDays[h.id] = state.day;
       world.hero.movePoints += 3;
@@ -2281,6 +2285,7 @@ function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
       unlockAchievement('arena_champion');
       if (ar.hardcore) unlockAchievement('arena_ascended');
     }
+    if (ar.wave >= 10) unlockAchievement('arena_wave10');
     const rec = recordArenaWave(ar.wave, ar.hero.classId);
     // 战后抚恤复活伤兵（常规 25% / 狂暴契约 40%），保持肉鸽爬塔流畅爽感
     const revRate = ar.dailyMod?.id === 'holy_aegis' ? 0.18 : (ar.hardcore ? 0.40 : 0.25);
@@ -2423,6 +2428,7 @@ function onSkirmishEnd(win, surviving, kills, report, cfg) {
   if (battle) { battle.dispose(); battle = null; }
   stopBattleMusic();
   playRichSfx(win === true ? 'victory_fanfare' : 'defeat_elegy');
+  if (win === true) unlockAchievement('skirmish_victor');
   ui.openSkirmishResultModal(
     win === true,
     cfg,

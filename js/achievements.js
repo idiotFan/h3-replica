@@ -89,6 +89,7 @@ export function getCommanderRank() {
   const done = Object.keys(profile.unlocked).length;
   const wins = profile.stats.wins || 0;
   const pts = done * 10 + wins * 25;
+  if (pts >= 320) return { title: '创世神话帝皇', tier: 'legendary', pts };
   if (pts >= 220) return { title: '永恒至尊皇帝', tier: 'legendary', pts };
   if (pts >= 140) return { title: '屠龙圣王',     tier: 'epic',      pts };
   if (pts >= 80)  return { title: '王国大元帅',   tier: 'rare',      pts };
