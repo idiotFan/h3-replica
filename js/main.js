@@ -2746,7 +2746,19 @@ function refreshUI() {
   ui.updateHeroTabs(state.heroes, state.activeHeroIdx, idx => switchHero(idx));
   const repBtn = document.getElementById('btn-last-report');
   if (repBtn) repBtn.classList.toggle('hidden', !(state.battleHistory && state.battleHistory.length > 0));
+  const contBtn = document.getElementById('btn-continue-route');
+  if (contBtn) {
+    const qg = world?.hero?.queuedGoal;
+    const show = !!qg && (world.hero.x !== qg.x || world.hero.y !== qg.y);
+    contBtn.classList.toggle('hidden', !show);
+    contBtn.classList.toggle('btn-primary', show && (world?.hero?.movePoints || 0) >= 1);
+  }
 }
+document.getElementById('btn-continue-route')?.addEventListener('click', () => {
+  if (state.mode !== 'map' || state.over) return;
+  world?.continueQueuedRoute?.();
+  refreshUI();
+});
 document.getElementById('btn-last-report')?.addEventListener('click', () => {
   if (state.mode !== 'map' || state.over) return;
   ui.openBattleReportModal(state.battleHistory || []);
@@ -3155,7 +3167,16 @@ document.addEventListener('keydown', e => {
     if (ui.isModalOpen()) { ui.closeModal(); return; }
     if (state.mode === 'map' || state.mode === 'battle') { openSettings(); return; }
   }
-  if (ui.isModalOpen()) return;
+  if (ui.isModalOpen()) {
+    if (e.code === 'Enter') {
+      const tag = document.activeElement?.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && tag !== 'BUTTON') {
+        const prim = document.querySelector('#modal-box #btn-camp-launch, #modal-box #btn-skirmish-go, #modal-box #seer-claim, #modal-box .modal-btns .btn-primary:not([disabled])');
+        if (prim) { e.preventDefault(); prim.click(); }
+      }
+    }
+    return;
+  }
   if (e.code === 'KeyP' && (state.mode === 'map' || state.mode === 'battle')) {
     e.preventDefault();
     togglePhotoMode();
@@ -3172,6 +3193,7 @@ document.addEventListener('keydown', e => {
     if (e.code === 'KeyT') { openWorldMapModal(); return; }
     if (e.code === 'KeyK') { ui.openKingdom(state, world, hi => switchHero(hi)); return; }
     if (e.code === 'KeyB') { ui.openCodex(); return; }
+    if (e.code === 'KeyG') { world?.continueQueuedRoute?.(); refreshUI(); return; }
     if (e.code === 'KeyZ') { undoMove(); return; }
     if (e.code === 'KeyF' && world.heroMesh) {
       cameraFree = false;

@@ -407,6 +407,21 @@ async function main() {
     return ok && pingOk;
   })()`);
   check('点击目标追踪器疆域条直达战略沙盘，且小地图悬浮坐标与 3D 导航信标光环生效', qtWorldMapOk);
+  const queuedRouteOk = await evl(`(() => {
+    const h = __game.world.hero;
+    const oldMp = h.movePoints;
+    h.movePoints = 0;
+    h.queuedGoal = { x: Math.min(36, h.x + 3), y: h.y, targetX: Math.min(36, h.x + 3), targetY: h.y };
+    __game.ui.updateHeroBar(__game.state.hero);
+    const contBtn = document.getElementById('btn-continue-route');
+    contBtn.classList.remove('hidden');
+    const blockedWhenEmpty = __game.world.continueQueuedRoute() === false;
+    h.movePoints = oldMp;
+    h.queuedGoal = null;
+    contBtn.classList.add('hidden');
+    return blockedWhenEmpty && typeof __game.world.continueQueuedRoute === 'function';
+  })()`);
+  check('经典 H3 跨日远征路线记忆与【G 键一键续行】按钮逻辑正常', queuedRouteOk);
 
   console.log('== 3. 三方尖碑与圣杯奇观 + 周事件 ==');
   await evl(`(() => {

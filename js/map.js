@@ -2465,8 +2465,8 @@ export class WorldMap {
   }
 
   walk(path) {
-    if (!path || !path.steps.length) { this.arrive(); return; }
-    // 按剩余移动力截断
+    if (!path || !path.steps.length) { if (this.hero) this.hero.queuedGoal = null; this.arrive(); return; }
+    // 按剩余移动力截断，并记录跨日远征预设路线供次日按 G 键一键续行（经典 H3 体验！）
     const steps = [];
     let rest = this.hero.movePoints;
     for (const st of path.steps) {
@@ -2474,7 +2474,17 @@ export class WorldMap {
       rest -= st.cost;
       steps.push(st);
     }
-    if (!steps.length) { this.events.toast('移动力不足，请结束回合', 'warn'); this.pending = null; return; }
+    if (path.steps.length > steps.length) {
+      const last = path.steps[path.steps.length - 1];
+      this.hero.queuedGoal = {
+        x: last.x, y: last.y,
+        targetX: (this.pending && this.pending.x !== undefined) ? this.pending.x : last.x,
+        targetY: (this.pending && this.pending.y !== undefined) ? this.pending.y : last.y,
+      };
+    } else {
+      this.hero.queuedGoal = null;
+    }
+    if (!steps.length) { this.events.toast('移动力不足，请结束回合（明日按 G 可继续此路线）', 'warn'); this.pending = null; this.events.onArrive?.(); return; }
     // 移动开始前记录完整撤销快照（位置 + 移动力 + 迷雾位图），路上 collectAt 触发的
     // 每一项世界变更再记入 pending，供 undoMove 逆序回滚（否则撤销只退人不退资源＝无限刷）
     this._undoState = {
@@ -2525,6 +2535,7 @@ export class WorldMap {
           if (guard) {
             this.moving = false;
             this.pending = null;
+            if (this.hero) this.hero.queuedGoal = null;
             this.clearUndo(); // 战斗会改变世界状态，被拦截后不允许撤销
             this.hidePath();
             const gName = guard.data.name || UNITS[guard.data.stacks[0].type].name;
@@ -2589,6 +2600,23 @@ export class WorldMap {
       }
     }
     this.events.onArrive();
+  }
+
+  /** 经典 H3 G 键：继续沿当前英雄昨日截断的跨日远征路线前进 */
+  continueQueuedRoute() {
+    if (this.moving || this.enemyTurn || !this.hero || !this.hero.queuedGoal) return false;
+    const q = this.hero.queuedGoal;
+    if (this.hero.x === q.x && this.hero.y === q.y) {
+      this.hero.queuedGoal = null;
+      return false;
+    }
+    if ((this.hero.movePoints || 0) < 1) {
+      this.events.toast('今日移动力不足，请按空格结束回合后再按 G 继续行军', 'warn');
+      return false;
+    }
+    this.pingTile?.(q.targetX ?? q.x, q.targetY ?? q.y, 0x4ade80);
+    this.clickTile(q.targetX ?? q.x, q.targetY ?? q.y);
+    return true;
   }
 
   // ---------- 撤销 ----------
