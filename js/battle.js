@@ -175,6 +175,11 @@ export class Battle {
         if (sd.bonus.startShield) out.startShield = true;
       }
     }
+    if (h.rallyBuff) {
+      out.moralePct += 0.12;
+      out.luckPct += 0.12;
+      out.activeSets.push('战旗誓师(+12%士气/幸运)');
+    }
     return out;
   }
 

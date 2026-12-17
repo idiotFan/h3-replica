@@ -299,6 +299,7 @@ export const LANDMARKS = {
   dragon_utopia:      { name: '上古龙之圣殿', icon: 'dragon', desc: '传说级龙族宝殿：击溃守殿古龙必得 5000 金币 + 2 件史诗/传说神器 + 800 经验！' },
   seer_hut:           { name: '先知任务神龛', icon: 'star',   desc: '经典 H3 悬赏奇遇：接受先知的随机王国委托，完成后可返回神龛领取精锐军团、传奇神器或丰厚建材赏赐！', once: true },
   library:            { name: '启蒙图书馆', icon: 'book',   desc: '经典 H3 古代典籍圣殿：英雄达到 Lv.4 及以上来访，永久获得 攻+2、防+2、魔力上限+4、每日移动力+2（每英雄限一次）！', onceHero: true },
+  rally_flag:         { name: '战旗集会坛', icon: 'crown',  desc: '经典 H3 战前誓师圣坛：今日移动力 +3，并赋予英雄下一场战斗全军士气 +12%、幸运 +12%！', daily: true },
 };
 
 export const MERCENARY_POOL = [

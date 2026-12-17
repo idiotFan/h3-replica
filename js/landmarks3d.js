@@ -569,6 +569,24 @@ export function makeLandmarkMesh(kind) {
       g.userData.unvisitedBeam = beam;
       break;
     }
+    case 'rally_flag': {
+      // 经典 H3 战旗集会坛（雕纹石阶 + 金枪战旗杆 + 飘扬绯金皇家誓师旗 + 四角火盆）
+      addMesh(g, new THREE.CylinderGeometry(0.84, 0.96, 0.24, 8), stoneMat, 0, 0.12, 0);
+      addMesh(g, new THREE.CylinderGeometry(0.45, 0.54, 0.26, 8), matL(0xc8a951), 0, 0.36, 0);
+      addMesh(g, new THREE.CylinderGeometry(0.055, 0.07, 2.35, 8), goldMat, 0, 1.55, 0);
+      const finial = addMesh(g, new THREE.OctahedronGeometry(0.18),
+        matL(0xfef08a, { emissive: 0xf59e0b, emissiveIntensity: 1.25 }), 0, 2.82, 0, false);
+      finial.userData.lamp = true;
+      g.userData.floatGem = finial;
+      const flagMesh = addMesh(g, new THREE.PlaneGeometry(1.12, 0.68),
+        matL(0xdc2626, { emissive: 0x991b1b, emissiveIntensity: 0.35, side: THREE.DoubleSide }), 0.56, 2.26, 0, false);
+      g.userData.spinner = null;
+      g.userData.beaconSpin = flagMesh;
+      const trim = addMesh(g, new THREE.BoxGeometry(1.12, 0.08, 0.02), goldMat, 0.56, 2.60, 0, false);
+      flagMesh.add(trim);
+      trim.position.set(0, 0.32, 0);
+      break;
+    }
     case 'grail_site': {
       // 传说圣杯埋藏光柱
       const ring = addMesh(g, new THREE.TorusGeometry(0.7, 0.08, 8, 24), goldMat, 0, 0.18, 0, false);

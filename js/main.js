@@ -967,6 +967,23 @@ function handleLandmark(obj) {
       startBattle(utopiaEnc);
     });
     return;
+  } else if (lk === 'rally_flag') {
+    obj.data.usedDays = obj.data.usedDays || {};
+    const alreadyToday = obj.data.usedDays[h.id] === state.day;
+    h.rallyBuff = true;
+    if (!alreadyToday) {
+      obj.data.usedDays[h.id] = state.day;
+      world.hero.movePoints += 3;
+      playRichSfx('horn');
+      world.spawnHeroBurst(0xf87171);
+      worldFloater('🚩 战旗誓师 · 移+3 · 士气/幸运+12%', 'crit');
+      ui.toast('🚩 誓师【战旗集会坛】！今日移动力 +3，下场战斗全军士气 +12%、幸运 +12%！', 'good');
+    } else {
+      ui.toast('🚩 战旗誓师状态已就绪：下场战斗全军士气 +12%、幸运 +12%（明日可再获 +3 移动力）', 'good');
+    }
+    refreshUI();
+    saveGame();
+    return;
   } else if (lk === 'library') {
     obj.data.visitedHeroes = obj.data.visitedHeroes || [];
     if (obj.data.visitedHeroes.includes(h.id)) {
@@ -2367,6 +2384,7 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
   flashSceneFade();
   const h = state.hero;
   h.mp = battle.heroMp;
+  if (h.rallyBuff) h.rallyBuff = false;
   state.totalKills += kills;
   if (kills > 0) addCareerStat('totalKills', kills);
   battle.dispose();

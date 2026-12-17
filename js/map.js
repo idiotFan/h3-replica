@@ -1266,6 +1266,11 @@ export class WorldMap {
     if (pLib) {
       this.addObject('landmark', pLib.x, pLib.y, { landmark: 'library', visitedHeroes: [] });
     }
+    // 经典 H3 第 20 大地标【战旗集会坛】（誓师加移动力 +3，并赋予下场战斗全军士气/幸运 +12%！）
+    const pRally = freeTile(5, true, true);
+    if (pRally) {
+      this.addObject('landmark', pRally.x, pRally.y, { landmark: 'rally_flag', usedDays: {} });
+    }
 
     // 普通野怪（尽量分散于大陆各处，避免两支野怪警戒圈重叠形成双连埋伏）
     const monsterTypes = ['wolf', 'wolf', 'skeleton', 'skeleton', 'orc', 'orc', 'ghost', 'wolf', 'orc', 'ghost'];
