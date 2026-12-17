@@ -276,9 +276,9 @@ export class UI {
     if (bd.heroSpecGold) gParts.push(`英雄专长 +${bd.heroSpecGold}`);
     if (bd.artGold) gParts.push(`宝物 +${bd.artGold}`);
     if (bd.weekMult && bd.weekMult !== 1) gParts.push(`周天象 ×${bd.weekMult}`);
-    if (this.els.rGold?.parentElement) this.els.rGold.parentElement.title = `每日金币收入明细 (+${inc.gold}/天)：\n${gParts.join(' · ')}`;
-    if (this.els.rWood?.parentElement) this.els.rWood.parentElement.title = `每日木材收入 (+${inc.wood}/天)：伐木场 +${bd.minesWood || 0}${bd.bonusMat ? ` · 宗师理财 +${bd.bonusMat}` : ''}`;
-    if (this.els.rOre?.parentElement) this.els.rOre.parentElement.title = `每日矿石收入 (+${inc.ore}/天)：矿石场 +${bd.minesOre || 0}${bd.bonusMat ? ` · 宗师理财 +${bd.bonusMat}` : ''}`;
+    if (this.els.rGold?.parentElement) this.els.rGold.parentElement.title = `每日金币收入明细 (+${inc.gold}/天)：\n${gParts.join(' · ')}\n（点击直达王国市场 / 城镇建设）`;
+    if (this.els.rWood?.parentElement) this.els.rWood.parentElement.title = `每日木材收入 (+${inc.wood}/天)：伐木场 +${bd.minesWood || 0}${bd.bonusMat ? ` · 宗师理财 +${bd.bonusMat}` : ''}\n（点击直达王国市场 / 城镇建设）`;
+    if (this.els.rOre?.parentElement) this.els.rOre.parentElement.title = `每日矿石收入 (+${inc.ore}/天)：矿石场 +${bd.minesOre || 0}${bd.bonusMat ? ` · 宗师理财 +${bd.bonusMat}` : ''}\n（点击直达王国市场 / 城镇建设）`;
     // 经典 H3 体验细节：当全部未休整英雄移动力耗尽时，结束回合按钮温和闪耀翡翠金光提醒进入下一天
     const heroes = state.heroes && state.heroes.length ? state.heroes : [state.hero];
     const allSpent = heroes.every(h => h._sleeping || Math.floor(h.movePoints ?? 0) <= 0);
@@ -834,7 +834,7 @@ export class UI {
 
   // ---------- 宏大城堡系统（招募 / 城镇建设树 / 酒馆招将 / 市场与铁匠铺） ----------
   openCastle(state, onChange, helpers = {}) {
-    let activeTab = 'recruit';
+    let activeTab = helpers.initialTab || 'recruit';
     let rumorIdx = 0;
     const bld = state.buildings || (state.buildings = {});
     const wm = state.warMachines || (state.warMachines = {});
@@ -1888,7 +1888,7 @@ export class UI {
       this.openModal(
         `<div class="modal-title">${icon('sword', 20)} 帝国战报详析 · 第 ${lr.day || 1} 天</div>
          <div class="barracks ${totalLost === 0 ? 'done' : ''}" style="margin-bottom:10px">
-           <span>⚔ <b>${lr.title || '遭遇战'}</b> · 历时 <b>${lr.rounds || 1}</b> 回合 · 歼敌 <b>${lr.kills || 0}</b> · 总输出 <b>${totalDmg}</b></span>
+           <span>⚔ <b>${lr.title || '遭遇战'}</b> · 历时 <b>${lr.rounds || 1}</b> 回合 · 歼敌 <b>${lr.kills || 0}</b> · 总输出 <b>${totalDmg}</b>${lr.healed ? ` · <span style="color:#4ade80">✚ 治疗 ${lr.healed}${lr.revived ? ` (复活${lr.revived})` : ''}</span>` : ''}</span>
            <span>${totalLost === 0 ? '🌟 零伤亡完美大捷！' : `阵亡 ${totalLost} 名`}</span>
          </div>
          <div class="panel-box" style="margin-bottom:10px">
@@ -3630,10 +3630,26 @@ export class UI {
       const trophyBanner = isBossMilestone
         ? `<div class="barracks done" style="margin-bottom:8px;justify-content:center;border-color:#fbbf24;background:linear-gradient(90deg,rgba(120,82,16,.45),rgba(180,120,24,.35),rgba(120,82,16,.45))"><span>🏆 <b>史诗首领捷报！成功攻破第 ${arena.wave} 层传奇王座！</b></span></div>`
         : '';
+      const maxShown = Math.max(10, arena.wave + 2);
+      const startFloor = Math.max(1, maxShown - 9);
+      const ladderPills = [];
+      for (let f = startFloor; f <= maxShown; f++) {
+        const clearedF = f <= arena.wave;
+        const nextF = f === arena.wave + 1;
+        const tag = f === 5 ? '🏰' : f === 7 || f === 9 ? '🐉' : f === 10 ? '👑' : (f % 3 === 0 ? '★' : '');
+        const style = clearedF
+          ? 'background:rgba(34,197,94,.22);border-color:#4ade80;color:#86efac'
+          : nextF
+            ? 'background:rgba(245,158,11,.28);border-color:var(--gold);color:#fde047;font-weight:700'
+            : 'opacity:.52';
+        ladderPills.push(`<span style="font-size:10.5px;padding:2px 6px;border-radius:5px;border:1px solid rgba(118,92,41,.4);${style}">${f}F${tag}</span>`);
+      }
+      const ladderHtml = `<div id="arena-ladder" style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap;margin-bottom:8px" title="试炼塔里程碑阶梯：3F 天赋突破 / 5F 王城攻城 / 7F 熔岩双龙 / 10F 永恒王座">${ladderPills.join('')}</div>`;
 
       this.openModal(
         `<div class="modal-title">${icon('crown', 20)} 第 ${arena.wave} 层试炼凯旋！</div>
          ${trophyBanner}
+         ${ladderHtml}
          <div class="barracks" style="margin-bottom:10px">
            <span>${heroPortrait(h.classId, 28)} <b>${h.name} Lv.${h.level}</b> · 攻${h.atk} 防${h.def} · 魔${h.mp}/${h.mpMax} · 累计击杀 <b>${arena.totalKills}</b></span>
            <span style="color:#4ade80">✔ 战后抚恤已自动复活 ${arena.hardcore ? '40%' : '25%'} 阵亡伤兵</span>

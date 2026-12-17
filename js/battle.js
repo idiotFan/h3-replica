@@ -79,6 +79,8 @@ export class Battle {
     this.runeHexes = new Map();
     this.time = 0;
     this.kills = 0;
+    this.totalHealed = 0;
+    this.totalRevived = 0;
     this.timeScale = 1;
     this.speedMult = Number(localStorage.getItem('homm_battle_speed') || 1);
     if (![1, 2, 3].includes(this.speedMult)) this.speedMult = 1;
@@ -1093,6 +1095,8 @@ export class Battle {
         const pool = Math.min(t.maxCount * t.t.hp, (t.count - 1) * t.t.hp + t.topHP + healAmt);
         t.count = Math.ceil(pool / t.t.hp);
         t.topHP = pool - (t.count - 1) * t.t.hp;
+        this.totalHealed += healAmt;
+        this.totalRevived += Math.max(0, t.count - before);
         this.ui.updateStackLabel(t);
         this.ui.floaterAt(t, `+${healAmt}`, 'heal');
         const rev = t.count - before;
@@ -1283,7 +1287,7 @@ export class Battle {
         type: s.type, name: s.t.name, start: s.maxCount, end: s.count,
         lost: s.maxCount - s.count, dmg: s.totalDmgDealt || 0,
       }));
-      this.onEnd(win, surviving, this.kills, { mvp, losses, squads, rounds: this.round });
+      this.onEnd(win, surviving, this.kills, { mvp, losses, squads, rounds: this.round, healed: this.totalHealed, revived: this.totalRevived });
     });
   }
 
@@ -2648,6 +2652,8 @@ export class Battle {
         this.ui.updateStackLabel(target);
         this.ui.floaterAt(target, `+${amount}`, 'heal');
         const revived = target.count - before;
+        this.totalHealed += amount;
+        this.totalRevived += Math.max(0, revived);
         this.ui.battleLog(`英雄施放【治疗术】，${target.t.name} 恢复 ${amount} 生命${revived ? `，复活 ${revived}` : ''}`, 'spell');
         done();
       });
@@ -2792,6 +2798,8 @@ export class Battle {
         target.topHP = pool - (target.count - 1) * target.t.hp;
         this.ui.updateStackLabel(target);
         const rev = target.count - before;
+        this.totalHealed += amount;
+        this.totalRevived += Math.max(0, rev);
         this.ui.floaterAt(target, rev > 0 ? `神圣复活 +${rev}` : `圣愈 +${amount}`, 'holy');
         this.ui.battleLog(`英雄施放【神圣复活】，${target.t.name} 恢复 ${amount} 生命${rev ? `并复活 ${rev} 名阵亡将士` : ''}！`, 'spell');
         done();

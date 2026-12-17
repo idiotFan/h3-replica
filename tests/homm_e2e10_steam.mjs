@@ -181,10 +181,14 @@ async function main() {
   const mutedAfter = await evl(`__game.state.muted === true && document.getElementById('btn-mute-quick')?.textContent === '🔇'`);
   await evl(`document.getElementById('btn-mute-quick')?.click()`);
   check('顶栏快捷静音按钮支持一键静音/恢复同步', mutedAfter && await evl(`__game.state.muted === false`));
-  check('顶栏资源悬浮提示展示每日金币/木材/矿石详细收支明细', await evl(`(() => {
-    const gt = document.getElementById('r-gold')?.parentElement?.title || '';
+  check('顶栏资源悬浮提示展示每日金币/木材/矿石详细收支明细且点击直达城堡建造/市场', await evl(`(() => {
+    const gp = document.getElementById('r-gold')?.parentElement;
+    const gt = gp?.title || '';
     const wt = document.getElementById('r-wood')?.parentElement?.title || '';
-    return gt.includes('每日金币收入明细') && gt.includes('主城基础') && wt.includes('每日木材收入');
+    gp?.click();
+    const openedBuild = !!document.querySelector('.tab-btn.active[data-tab="build"]');
+    __game.ui.closeModal();
+    return gt.includes('每日金币收入明细') && gt.includes('主城基础') && wt.includes('每日木材收入') && openedBuild;
   })()`));
   check('顶栏昼夜天时日晷与【P 键纯净摄影模式】工作正常', await evl(`(() => {
     const dp = document.getElementById('btn-day-phase');
@@ -878,7 +882,7 @@ async function main() {
   check('无尽试炼塔成功开启第 1 层实战', await evl(`__game.state.arena?.active === true && __game.state.arena.wave === 1`));
   await evl(`document.getElementById('btn-quick-resolve').click()`);
   await waitFor(`document.querySelectorAll('[data-arena-pick]').length === 3`, 10000);
-  check('试炼通关后自动弹出 3 选 1 肉鸽赏赐与阵型切换面板', await evl(`document.querySelectorAll('[data-arena-pick]').length === 3 && document.querySelectorAll('[data-arena-form]').length === 3`));
+  check('试炼通关后自动弹出 3 选 1 肉鸽赏赐、10 层里程碑阶梯与阵型切换面板', await evl(`document.querySelectorAll('[data-arena-pick]').length === 3 && document.querySelectorAll('[data-arena-form]').length === 3 && !!document.getElementById('arena-ladder')`));
   await evl(`document.querySelector('[data-arena-pick="0"]').click()`);
   await waitFor(`__game.state.arena?.wave === 2 && __game.getBattle()?.active`, 12000);
   check('选取肉鸽赏赐后顺利进军无尽试炼塔第 2 层', await evl(`__game.state.arena?.wave === 2 && __game.getBattle()?.themeKey === 'forest'`));

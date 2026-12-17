@@ -493,11 +493,12 @@ function buildTavernRumors() {
   return list;
 }
 
-function openCastleModal() {
+function openCastleModal(initialTab = 'recruit') {
   if (state.mode !== 'map' || state.over) return;
   playRichSfx('castle_enter');
   if (!state.muted) startCastleMusic();
   ui.openCastle(state, () => { refreshUI(); saveGame(); }, {
+    initialTab,
     getRumors: () => buildTavernRumors(),
     onBarracksUpgraded: () => { addChronicle('完成皇家兵营升级，解锁精锐禁卫军'); saveGame(); },
     onRecruit: (type) => {
@@ -2683,6 +2684,8 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
         title: encounterObj.data.name || UNITS[encounterObj.data.stacks?.[0]?.type]?.name || '遭遇战',
         rounds: report.rounds || 1,
         kills,
+        healed: report.healed || 0,
+        revived: report.revived || 0,
         squads: report.squads || [],
       };
       state.lastBattleReport = rec;
@@ -2772,6 +2775,16 @@ document.getElementById('btn-continue-route')?.addEventListener('click', () => {
 document.getElementById('btn-last-report')?.addEventListener('click', () => {
   if (state.mode !== 'map' || state.over) return;
   ui.openBattleReportModal(state.battleHistory || []);
+});
+['r-gold', 'r-wood', 'r-ore'].forEach(rid => {
+  const pill = document.getElementById(rid)?.parentElement;
+  if (pill) {
+    pill.style.cursor = 'pointer';
+    pill.addEventListener('click', () => {
+      if (state.mode !== 'map' || state.over || ui.isModalOpen()) return;
+      openCastleModal(state.buildings?.marketplace ? 'market' : 'build');
+    });
+  }
 });
 
 // ---------- 顶栏昼夜天时日晷 & 纯净摄影模式（P 键） ----------
