@@ -661,6 +661,12 @@ export class WorldMap {
 
   spawnDust(pos) {
     const d = this.dustPool[this.dustCursor++ % this.dustPool.length];
+    const tileT = this.hero ? this.type?.[this.hero.x]?.[this.hero.y] : 'grass';
+    const tint = this.scenario === 'ashen' ? 0xfdba74
+      : tileT === 'forest' ? 0x86efac
+      : this.scenario === 'twin_crowns' ? 0xe0f2fe
+      : 0xfef3c7;
+    if (d.sp.material?.color) d.sp.material.color.setHex(tint);
     d.sp.position.set(pos.x + rand(-0.2, 0.2), pos.y + 0.1, pos.z + rand(-0.2, 0.2));
     d.sp.scale.setScalar(0.5);
     d.sp.visible = true;
@@ -1080,6 +1086,11 @@ export class WorldMap {
       }
       return null;
     };
+
+    // 预先锁定所有固定地标坐标（英雄出生点/主城/黑龙巢穴/敌方主堡），杜绝任何奇观或方尖碑被后续覆盖！
+    if (this.startPos) used.add(key(this.startPos.x, this.startPos.y));
+    if (this.bossPos) used.add(key(this.bossPos.x, this.bossPos.y));
+    if (this.enemyCastlePos) used.add(key(this.enemyCastlePos.x, this.enemyCastlePos.y));
 
     // 城堡
     this.addObject('castle', this.castlePos.x, this.castlePos.y, {});

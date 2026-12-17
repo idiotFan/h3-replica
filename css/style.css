@@ -759,6 +759,12 @@ body:has(#modal:not(.hidden)) .toast.guide { display: none; }
   padding: 2px 9px; pointer-events: none; backdrop-filter: blur(4px);
 }
 .town-pano-badge b { color: var(--gold); }
+.pano-clouds { animation: panoCloudDrift 26s ease-in-out infinite alternate; }
+@keyframes panoCloudDrift { from { transform: translateX(-14px); } to { transform: translateX(18px); } }
+.pano-smoke { animation: panoSmokeRise 3.2s ease-in-out infinite alternate; }
+@keyframes panoSmokeRise { from { transform: translateY(0); opacity: .82; } to { transform: translateY(-6px); opacity: .42; } }
+.pano-orb-glow { animation: panoOrbPulse 2.1s ease-in-out infinite alternate; }
+@keyframes panoOrbPulse { from { opacity: .78; filter: drop-shadow(0 0 2px #e879f9); } to { opacity: 1; filter: drop-shadow(0 0 8px #f5d0fe); } }
 
 /* ---------- 全屏交互式战略世界沙盘 & 小地图放大按钮 ---------- */
 #btn-worldmap {

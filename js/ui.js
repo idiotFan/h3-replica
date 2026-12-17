@@ -2648,7 +2648,9 @@ export class UI {
   openSkillChoice(hero, onPick) {
     const available = Object.entries(SKILLS).filter(([k, s]) => (hero.skills[k] || 0) < s.max);
     if (!available.length) { onPick(null); return; }
-    const shuffled = available.sort(() => Math.random() - 0.5).slice(0, 2);
+    const shuffled = available.sort(() => Math.random() - 0.5).slice(0, 3);
+    const learnedStr = Object.entries(hero.skills || {}).filter(([, v]) => v > 0)
+      .map(([k, v]) => `${SKILLS[k]?.name || k} Lv.${v}`).join(' · ');
     const cards = shuffled.map(([k, s]) => {
       const cur = hero.skills[k] || 0;
       const sm = SKILL_META[k] || {};
@@ -2660,12 +2662,13 @@ export class UI {
       </div>`;
     }).join('');
     this.openModal(
-      `<div class="modal-title">${icon('star', 20)} 英雄升级 · 择一专精</div>
+      `<div class="modal-title">${icon('star', 20)} 英雄升级 · 三选一专精</div>
        <div class="barracks done" style="margin-bottom:10px;justify-content:center;gap:10px">
          ${heroPortrait(hero.classId, 30)}
          <span><b>${(hero.name || '英雄').split(' · ')[0]}</b> 晋升至 <b style="color:#fde047">Lv.${hero.level}</b>（当前 攻<b>${hero.atk}</b> 防<b>${hero.def}</b> 魔力上限<b>${hero.mpMax}</b>）</span>
        </div>
-       <div class="skill-cards">${cards}</div>`
+       <div class="skill-cards">${cards}</div>
+       ${learnedStr ? `<div style="text-align:center;font-size:11.5px;color:var(--text-dim);margin-top:10px">当前已习得：${learnedStr}</div>` : ''}`
     );
     this.els.modalBox.querySelectorAll('.skill-card').forEach(el => {
       el.onclick = () => { this.closeModal(); onPick(el.dataset.skill); };

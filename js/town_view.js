@@ -143,6 +143,7 @@ export function renderTownPanorama(state) {
         <polygon points="58,123 96,105 134,123" fill="#9a3412" stroke="#451a03" stroke-width="1.2"/>
         <path d="M84,150 V135 A12,10 0 0,1 108,135 V150 Z" fill="#2c1908"/>
         <rect x="44" y="138" width="22" height="12" fill="none" stroke="#c89e68" stroke-width="1.5"/>
+        ${hasStables ? '<path d="M90,115 A6,6 0 1,1 102,115" fill="none" stroke="#fde047" stroke-width="2" stroke-linecap="round"/>' : ''}
         <text x="96" y="164" class="pano-lbl">马厩</text>
       </g>
 
@@ -212,10 +213,10 @@ export function renderTownPanorama(state) {
 
       <!-- 5. 魔法塔（右侧山崖高耸秘法尖塔） -->
       <g class="pano-node ${hasMage2 ? 'built' : 'ghost'}" data-pano-tab="build" data-pano-id="mage_guild_2">
-        <title>${hasMage3 ? '魔法塔 III 级（已解锁陨石风暴禁咒）' : hasMage2 ? '魔法塔 II 级（已解锁 2 阶法术与回城术）' : '空地：建造【魔法塔 II/III】解锁高阶魔法'}</title>
+        <title>${hasMage3 ? '魔法塔 III 级（已解锁 4 大 3 阶禁咒与次元之门）' : hasMage2 ? '魔法塔 II 级（已解锁 2 阶法术与回城术）' : '空地：建造【魔法塔 II/III】解锁高阶魔法'}</title>
         <rect x="558" y="${hasMage3 ? 46 : 64}" width="32" height="${hasMage3 ? 100 : 82}" fill="url(#tp-stone)" stroke="#4c1d95" stroke-width="1.3"/>
         <polygon points="550,${hasMage3 ? 46 : 64} 574,${hasMage3 ? 16 : 36} 598,${hasMage3 ? 46 : 64}" fill="url(#tp-roof-purple)" stroke="#e9d5ff" stroke-width="1.1"/>
-        <circle cx="574" cy="${hasMage3 ? 13 : 32}" r="${hasMage3 ? 6.5 : 4.5}" fill="#e879f9" stroke="#fff" stroke-width="1"/>
+        <circle cx="574" cy="${hasMage3 ? 13 : 32}" r="${hasMage3 ? 6.5 : 4.5}" fill="#e879f9" stroke="#fff" stroke-width="1" class="${hasMage2 ? 'pano-orb-glow' : ''}"/>
         <rect x="569" y="84" width="10" height="16" rx="5" fill="#c084fc"/>
         <text x="574" y="162" class="pano-lbl">${hasMage3 ? '魔法塔 III' : hasMage2 ? '魔法塔 II' : '魔法塔'}</text>
       </g>
@@ -239,11 +240,11 @@ export function renderTownPanorama(state) {
         <polygon points="742,115 781,96 820,115" fill="#3f3f46" stroke="#18181b" stroke-width="1.3"/>
         <path d="M766,150 V132 A13,12 0 0,1 792,132 V150 Z" fill="#ea580c"/>
         <ellipse cx="779" cy="143" rx="8" ry="6" fill="#fde047"/>
-        ${hasSmith ? '<circle cx="801" cy="79" r="5" fill="#d6d3d1" fill-opacity="0.45"/><circle cx="807" cy="70" r="7" fill="#d6d3d1" fill-opacity="0.3"/>' : ''}
+        ${hasSmith ? '<g class="pano-smoke"><circle cx="801" cy="79" r="5" fill="#d6d3d1" fill-opacity="0.45"/><circle cx="807" cy="70" r="7" fill="#d6d3d1" fill-opacity="0.3"/></g>' : ''}
         <text x="781" y="164" class="pano-lbl">铁匠铺</text>
       </g>
     </svg>
-    ${wk ? `<div class="town-pano-week">✦ 天象：<b>${wk.name}</b></div>` : ''}
+    ${wk ? `<div class="town-pano-week">✦ 天象：<b>${wk.name}</b>${state.capturedCastles ? ` · 🏰 要塞×${1 + state.capturedCastles}` : ''}</div>` : (state.capturedCastles ? `<div class="town-pano-week">🏰 统辖要塞：<b>${1 + state.capturedCastles} 座</b></div>` : '')}
     <div class="town-pano-badge" id="pano-live-tip" data-default="已建成设施 <b>${builtCount}</b>/12 · 悬停或点击全景建筑快捷直达">已建成设施 <b>${builtCount}</b>/12 · 悬停或点击全景建筑快捷直达</div>
   </div>`;
 }
