@@ -1126,7 +1126,23 @@ export class Battle {
     this.timeScale = 0.3;
     sfx(win ? 'win' : 'lose');
     this.spawnEndParticles(win);
+    if (win) {
+      // 胜利凯旋欢呼：幸存我方军团同步跃起欢庆并绽放金色微光
+      for (const st of this.aliveStacks(0)) {
+        const baseY = st.mesh.position.y;
+        this.particles.burst(st.mesh.position.x, baseY + 0.9, st.mesh.position.z, { color: 0xffd76b, n: 10, speed: 1.6, up: 2.5, life: 0.75 });
+        Tweens.add({
+          dur: 0.95, ease: easeLinear,
+          onUpdate: k => {
+            if (this._disposed || !st.mesh) return;
+            st.mesh.position.y = baseY + Math.abs(Math.sin(k * Math.PI * 2)) * 0.36;
+          },
+          onDone: () => { if (!this._disposed && st.mesh) st.mesh.position.y = baseY; },
+        });
+      }
+    }
     Tweens.delay(1.5, () => {
+      if (this._disposed) return;
       this.timeScale = 1;
       this.cinematic = false;
       const surviving = this.aliveStacks(0).map(s => ({ type: s.type, count: s.count }));

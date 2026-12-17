@@ -2771,6 +2771,13 @@ document.addEventListener('keydown', e => {
     if (e.code === 'KeyK') { ui.openKingdom(state, world); return; }
     if (e.code === 'KeyB') { ui.openCodex(); return; }
     if (e.code === 'KeyZ') { undoMove(); return; }
+    if (e.code === 'KeyF' && world.heroMesh) {
+      cameraFree = false;
+      const hp = world.heroMesh.position;
+      glideCameraTo(hp.x, hp.z, 17, 13);
+      sfx('select');
+      return;
+    }
     if (e.code === 'Home' && world.castlePos) {
       const cw = world.tileWorld(world.castlePos.x, world.castlePos.y);
       camFreeGoal.set(cw.x, 0, cw.z);
@@ -2805,6 +2812,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (state.mode === 'battle' && battle) {
+    if (e.code === 'Space') { e.preventDefault(); battle.defendAction(); return; }
     if (e.code === 'KeyW') battle.waitAction();
     if (e.code === 'KeyD') battle.defendAction();
     if (e.code === 'KeyS') battle.spellAction();

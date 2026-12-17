@@ -844,7 +844,7 @@ body:has(#modal:not(.hidden)) .toast.guide { display: none; }
   .diff-btn { min-width: 96px; padding: 7px 14px !important; }
   #topbar { height: 42px; padding: 0 6px; gap: 4px; }
   .tb-day { font-size: 11px; letter-spacing: 0; white-space: nowrap; }
-  .tb-day-sub, .week-badge, #quest-tracker, #btn-kingdom, #btn-codex, #btn-achievements, #btn-hero-sheet, #btn-mute-quick, .res-lbl { display: none !important; }
+  .tb-day-sub, .week-badge, #btn-day-phase, #quest-tracker, #btn-kingdom, #btn-codex, #btn-achievements, #btn-hero-sheet, #btn-mute-quick, .res-lbl { display: none !important; }
   .tb-res { gap: 4px; font-size: 11px; }
   .res { padding: 2px 5px; gap: 3px; }
   .res .inc { display: none; }

@@ -1710,9 +1710,9 @@ export class UI {
                <div class="stat-box"><span>每日矿石</span><b>+${inc.ore}</b></div>
                <div class="stat-box"><span>占领矿场</span><b>${state.mines.sawmill + state.mines.ore + state.mines.gold} 座</b></div>
                <div class="stat-box"><span>帝国总战力</span><b style="color:#fde047">${totalMight}</b></div>
-               <div class="stat-box"><span>在编英雄</span><b>${(state.heroes || [state.hero]).length} 位</b></div>
+               <div class="stat-box"><span>在编英雄 / 驻军</span><b>${(state.heroes || [state.hero]).length} 将 · ${(state.garrison || []).reduce((s, g) => s + g.count, 0)} 守兵</b></div>
              </div>
-             <h3 style="margin-top:12px">已建成城镇设施</h3>
+             <h3 style="margin-top:12px">已建成城镇设施（控制要塞 ${1 + (state.capturedCastles || 0)} 座）</h3>
              <div style="font-size:12.5px;color:var(--text-mid);line-height:1.7">${bList.length ? bList.join(' · ') : '基础城堡（建议优先建造议会大厅与酒馆）'}</div>
              <h3 style="margin-top:12px">帝国编年史</h3>
              ${chronHtml}
