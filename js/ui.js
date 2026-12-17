@@ -262,7 +262,7 @@ export class UI {
     return '集结精锐军团、在英雄档案 (H) 配好阵型与宝物套装，直指东北角【黑龙巢穴】！';
   }
 
-  // ---------- 右上战役目标追踪器 ----------
+  // ---------- 右上战役目标追踪器（支持点击条目快捷导航至目标/城堡！） ----------
   updateQuestTracker(state, world) {
     if (!this.els.qtBody || !world) return;
     const objs = [...world.objects.values()];
@@ -272,17 +272,20 @@ export class UI {
     const obFound = state.obelisksVisited || 0;
     const grailDone = !!(state.buildings && state.buildings.grail_shrine);
     const items = [
-      { main: true, done: !bossAlive, text: bossAlive ? '征服东北角【黑龙巢穴】' : '已击败黑龙巢穴！' },
-      { done: enemyCastles === 0, text: enemyCastles > 0 ? `收复敌方城堡（剩余 ${enemyCastles} 座）` : '敌方城堡已全数光复！' },
-      { done: !!state.barracksUpgraded, text: '升级兵营解锁精锐禁卫军' },
-      { done: grailDone, text: grailDone ? '已建圣杯神殿（帝国巅峰）' : (state.grailFound ? '携带圣杯回城堡修建神殿！' : `参悟远古方尖碑 (${obFound}/${obTotal})`) },
+      { key: 'boss', main: true, done: !bossAlive, text: bossAlive ? '征服东北角【黑龙巢穴】' : '已击败黑龙巢穴！' },
+      { key: 'enemyCastle', done: enemyCastles === 0, text: enemyCastles > 0 ? `收复敌方城堡（剩余 ${enemyCastles} 座）` : '敌方城堡已全数光复！' },
+      { key: 'barracks', done: !!state.barracksUpgraded, text: '升级兵营解锁精锐禁卫军' },
+      { key: 'grail', done: grailDone, text: grailDone ? '已建圣杯神殿（帝国巅峰）' : (state.grailFound ? '携带圣杯回城堡修建神殿！' : `参悟远古方尖碑 (${obFound}/${obTotal})`) },
     ];
     this.els.qtBody.innerHTML = items.map(it =>
-      `<div class="qt-item ${it.main ? 'main' : ''} ${it.done ? 'done' : ''}">
+      `<div class="qt-item ${it.main ? 'main' : ''} ${it.done ? 'done' : ''}" data-qt-go="${it.key}" style="cursor:pointer" title="点击快捷定位目标">
          <span class="qt-check">${it.done ? '✔' : (it.main ? '⚔' : '◇')}</span>
          <span>${it.text}</span>
        </div>`
     ).join('');
+    this.els.qtBody.querySelectorAll('[data-qt-go]').forEach(el => {
+      el.onclick = () => this.h.onQuestClick?.(el.dataset.qtGo);
+    });
   }
 
   // ---------- 多英雄切换条 ----------
@@ -1206,6 +1209,18 @@ export class UI {
         </div>`;
       }).join('');
 
+      // 实时汇总士气率 / 幸运率 / 法术增幅（整合技能+职业+城镇建筑+宝物+套装+周天象）
+      let moralePct = (h.skills?.leadership || 0) * 8 + (state.buildings?.tavern ? 3 : 0) + (state.buildings?.castle_keep ? 5 : 0) + Math.round((state.weekEvent?.moraleTemp || 0) * 100);
+      let luckPct = (h.skills?.luck || 0) * 10 + Math.round((state.weekEvent?.luckTemp || 0) * 100);
+      let spellPct = (h.skills?.sorcery || 0) * 15 + Math.round((cls?.spellBonus || 0) * 100) + (state.buildings?.mage_guild_3 ? 15 : 0);
+      for (const ak of arts) {
+        const e = ARTIFACTS_FULL[ak]?.eff || {};
+        if (e.moralePct) moralePct += Math.round(e.moralePct * 100);
+        if (e.luckPct) luckPct += Math.round(e.luckPct * 100);
+        if (e.spellPct) spellPct += Math.round(e.spellPct * 100);
+      }
+      if ((setCounts.royal_alliance || 0) >= 2) moralePct += 10;
+
       const skillsHtml = Object.entries(h.skills || {}).filter(([, v]) => v > 0)
         .map(([k, v]) => {
           const sm = SKILL_META[k] || {};
@@ -1327,6 +1342,8 @@ export class UI {
                <div class="stat-box"><span>防御</span><b>${h.def}</b></div>
                <div class="stat-box"><span>魔法值</span><b>${h.mp}/${h.mpMax}</b></div>
                <div class="stat-box"><span>移动力</span><b>${Math.floor(h.movePoints ?? 0)}/${h.moveMax ?? 15}</b></div>
+               <div class="stat-box" title="高士气可触发额外连动一次"><span>士气 / 幸运</span><b style="color:#fde047">${moralePct}% / ${luckPct}%</b></div>
+               <div class="stat-box" title="综合大法师、魔力技能、三级魔法塔与神器"><span>法术增幅</span><b style="color:#c084fc">+${spellPct}%</b></div>
              </div>
              <h3 style="margin-top:12px">已习得技能</h3>
              <div class="stat-grid">${skillsHtml}</div>

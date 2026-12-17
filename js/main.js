@@ -213,6 +213,33 @@ const ui = new UI({
   onOpenHeroSheet: () => openHeroSheetModal(),
   onOpenKingdom: () => ui.openKingdom(state, world),
   onOpenAchievements: () => ui.openAchievements(loadRecords()),
+  onQuestClick: (qKey) => {
+    if (state.mode !== 'map' || state.over || !world || !world.built) return;
+    if (qKey === 'barracks') { openCastleModal(); return; }
+    const objs = [...world.objects.values()];
+    const exp = world.explored;
+    const isExp = o => !exp || (exp[o.x] && exp[o.x][o.y]);
+    let target = null;
+    if (qKey === 'boss') {
+      target = objs.find(o => o.kind === 'monster' && o.data.boss);
+      if (target && !isExp(target)) { ui.toast('黑龙巢穴盘踞在大陆东北角迷雾深处，请向东北探索！', 'round'); return; }
+    } else if (qKey === 'enemyCastle') {
+      target = objs.find(o => o.kind === 'enemyCastle' && isExp(o)) || objs.find(o => o.kind === 'enemyCastle');
+      if (target && !isExp(target)) { ui.toast('敌方城堡尚未探明，建议施放【苍鹰视野】或向北方探索！', 'round'); return; }
+    } else if (qKey === 'grail') {
+      if (state.grailFound && !state.buildings?.grail_shrine) { openCastleModal(); return; }
+      target = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'grail_site')
+        || objs.find(o => o.kind === 'landmark' && o.data.landmark === 'obelisk' && !o.data.visited && isExp(o));
+      if (!target) { ui.toast('请继续探索未知迷雾寻找剩余的远古方尖碑！', 'round'); return; }
+    }
+    if (target) {
+      const w = world.tileWorld(target.x, target.y);
+      camFreeGoal.set(w.x, 0, w.z);
+      cameraFree = true;
+      glideCameraTo(w.x, w.z, 17, 13);
+      sfx('select');
+    }
+  },
   onQueueHover: (stackId, ev) => {
     if (state.mode !== 'battle' || !battle || battle.busy || battle.activeSpell) return;
     const st = battle.stacks.find(s => s.id === stackId && s.alive);

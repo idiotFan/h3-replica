@@ -794,6 +794,16 @@ export class Battle {
       mesh.position.set(w.x, UNIT_Y, w.z);
       mesh.rotation.y = side === 0 ? Math.PI / 2 : -Math.PI / 2;
       mesh.userData.stack = st;
+      // 3D 状态光环底座（祝福金环 / 嗜血绯红 / 石肤天蓝 / 减速冰霜 / 失明暗紫，零文字一眼辨识）
+      const auraRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.56, 0.74, 24),
+        new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+      );
+      auraRing.rotation.x = -Math.PI / 2;
+      auraRing.position.y = 0.06;
+      auraRing.visible = false;
+      mesh.add(auraRing);
+      st.auraRing = auraRing;
       this.root.add(mesh);
       st.mesh = mesh;
       st.label = this.ui.makeStackLabel(st);
@@ -2576,6 +2586,26 @@ export class Battle {
       for (let i = 0; i < this.battleBanners.length; i++) {
         const b = this.battleBanners[i];
         b.pivot.rotation.y = b.baseY + Math.sin(this.time * 3.4 + i * 1.8) * 0.24;
+      }
+    }
+    // 实时同步 3D 部队状态光环颜色与律动（祝福/嗜血/石肤护盾/减速/失明）
+    for (const st of this.stacks) {
+      if (!st.auraRing) continue;
+      if (!st.alive) { st.auraRing.visible = false; continue; }
+      let col = null;
+      if (st.blindRounds > 0) col = 0x9333ea;
+      else if (st.bloodlustRounds > 0) col = 0xef4444;
+      else if (st.blessRounds > 0) col = 0xfde047;
+      else if (st.shieldRounds > 0) col = 0x38bdf8;
+      else if (st.slowRounds > 0) col = 0x93c5fd;
+      if (col !== null) {
+        st.auraRing.visible = true;
+        st.auraRing.material.color.setHex(col);
+        const pulse = Math.sin(this.time * 4.6 + st.id);
+        st.auraRing.scale.setScalar(1 + pulse * 0.06);
+        st.auraRing.material.opacity = 0.62 + pulse * 0.22;
+      } else {
+        st.auraRing.visible = false;
       }
     }
     if (this.active && this.active.alive && !this.cinematic) {

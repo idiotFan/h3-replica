@@ -258,7 +258,7 @@ async function main() {
   // 测试英雄档案 6 槽装备纸娃娃网格 + 切换【铁壁护弓阵】阵型
   await evl(`document.getElementById('btn-hero-sheet')?.click()`);
   await sleep(160);
-  check('英雄档案渲染 6 槽骑士装备纸娃娃网格', await evl(`document.querySelectorAll('.paperdoll-grid .pd-slot').length === 6 && !!document.querySelector('.form-mini-grid') && !!document.querySelector('.hero-ult-card')`));
+  check('英雄档案渲染 6 槽骑士装备纸娃娃网格', await evl(`document.querySelectorAll('.paperdoll-grid .pd-slot').length === 6 && !!document.querySelector('.form-mini-grid') && !!document.querySelector('.hero-ult-card') && document.getElementById('modal-box').textContent.includes('士气 / 幸运')`));
   await evl(`document.querySelector('[data-form="box"]')?.click()`);
   await sleep(140);
   check('英雄档案切换战场阵型【铁壁护弓阵】成功', await evl(`__game.state.hero.formation === 'box'`));
@@ -355,7 +355,7 @@ async function main() {
   })()`));
   await evl(`(() => { const b = __game.getBattle(); b.castSpell('shield', b.active); })()`);
   await sleep(450);
-  check('新法术【石肤护盾】正确附加 4 回合减伤', await evl(`__game.getBattle().active.shieldRounds === 4`));
+  check('新法术【石肤护盾】正确附加 4 回合减伤并点亮 3D 状态光环', await evl(`__game.getBattle().active.shieldRounds === 4 && __game.getBattle().active.auraRing?.visible === true`));
 
   // 测试大法师专属战场绝技【星界涌流】：回复魔力并重置本回合施法上限！
   const mpBeforeUlt = await evl(`__game.getBattle().heroMp`);
