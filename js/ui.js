@@ -12,7 +12,7 @@ import {
 } from './content.js';
 import { getProfile, isUnlocked, achievementProgress, getCommanderRank } from './achievements.js';
 import { playRichSfx, stopCastleMusic } from './audio_ex.js';
-import { getLang, setLang, applyStaticI18n, t as i18nT } from './i18n.js';
+import { getLang, setLang, applyStaticI18n, t as i18nT, unitName, spellName } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, loadCampaign, resetCampaign } from './campaign.js';
 import { loadArenaRecord, getArenaWave } from './arena.js';
 
@@ -325,8 +325,8 @@ export class UI {
             `<div class="hero-name" style="cursor:pointer" id="hb-name-btn" title="点击查看英雄详情 (H)">${displayName} Lv.${hero.level}${hero.skillPoints ? ' <small class="sp-tip">★技能点</small>' : ''}</div>` +
             (cls ? `<span class="hero-class-tag">${cls.name.split(' · ')[1] || cls.title}</span>` : '') +
           `</div>` +
-          `<div class="hero-stats"><span>攻<b>${hero.atk}</b> 防<b>${hero.def}</b></span><span>魔法 <b>${hero.mp}/${hero.mpMax}</b></span>` +
-          `${hero.artifacts?.length ? `<span>宝物 <b>${hero.artifacts.length}</b></span>` : ''}${skillText ? `<span>${skillText}</span>` : ''}</div>` +
+          `<div class="hero-stats"><span>${i18nT('hero.atk')}<b>${hero.atk}</b> ${i18nT('hero.def')}<b>${hero.def}</b></span><span>${i18nT('hero.mp')} <b>${hero.mp}/${hero.mpMax}</b></span>` +
+          `${hero.artifacts?.length ? `<span>${i18nT('hero.arts')} <b>${hero.artifacts.length}</b></span>` : ''}${skillText ? `<span>${skillText}</span>` : ''}</div>` +
         `</div>` +
       `</div>` +
       `<div class="xp-bar" title="当前经验 ${hero.xp}/${xpNeed}（还差 ${Math.max(0, xpNeed - hero.xp)} XP 晋升 Lv.${hero.level + 1} · 属性成长 + 技能点）"><div class="xp-fill" style="width:${xpPct}%"></div><span>${hero.xp}/${xpNeed}</span></div>`;
@@ -341,16 +341,16 @@ export class UI {
           const traits = (UNIT_TRAITS[a.type] || []).map(tr => tr.name).join(' / ');
           return `<div class="chip army-chip" data-unit-inspect="${a.type}" data-unit-count="${a.count}" style="border-color:#3b82f6;cursor:pointer" title="点击查看【${t.name}】完整兵种档案 · 攻${t.atk} 防${t.def} 伤${t.dmg[0]}-${t.dmg[1]} 血${t.hp} 速${t.spd}${traits ? ' · ' + traits : ''}">
             ${unitBadge(a.type, 15)}
-            ${t.name} <b>${a.count}</b></div>`;
+            ${unitName(a.type, t.name)} <b>${a.count}</b></div>`;
         }).join('')
-      : '<div class="chip">没有部队</div>';
+      : `<div class="chip">${getLang() === 'en' ? 'No Troops' : '没有部队'}</div>`;
     this.els.army.querySelectorAll('[data-unit-inspect]').forEach(el => {
       el.onclick = () => this.openUnitInspect(el.dataset.unitInspect, Number(el.dataset.unitCount) || 0);
     });
 
     const ratio = Math.max(0, hero.movePoints / Math.max(1, hero.moveMax));
     this.els.mpFill.style.width = (ratio * 100).toFixed(1) + '%';
-    this.els.mpText.textContent = `移动力 ${Math.floor(hero.movePoints)}/${hero.moveMax}`;
+    this.els.mpText.textContent = `${i18nT('hero.move')} ${Math.floor(hero.movePoints)}/${hero.moveMax}`;
   }
 
   // ---------- 模式切换 ----------
@@ -441,11 +441,11 @@ export class UI {
       el.onmouseleave = () => this.h.onQueueLeave?.();
     });
     const ri = $('round-ind');
-    if (ri) ri.textContent = `第 ${round} 回合`;
+    if (ri) ri.textContent = i18nT('bat.roundFmt', '第 {n} 回合').replace('{n}', String(round));
   }
   queueChip(st, isActive) {
     return `<div class="chip q-chip ${isActive ? 'q-active' : ''}" data-stack-id="${st.id}" style="border-color:${st.side === 0 ? '#3b82f6' : '#ef4444'};cursor:pointer">
-      ${unitBadge(st.type, 15)}${st.t.name}<b>${st.count}</b></div>`;
+      ${unitBadge(st.type, 15)}${unitName(st.type, st.t.name)}<b>${st.count}</b></div>`;
   }
   updateActivePanel(st, heroMp) {
     if (!st) { this.els.activeInfo.innerHTML = ''; return; }
@@ -519,11 +519,15 @@ export class UI {
         return (SPELL_META[k]?.school || 'air') === curSchool;
       });
       const pills = [
-        ['all', '全部'], ['fire', '火系'], ['water', '水系'], ['air', '气系'], ['earth', '土系'],
+        ['all', i18nT('school.all', '全部')],
+        ['fire', i18nT('school.fire', '火系')],
+        ['water', i18nT('school.water', '水系')],
+        ['air', i18nT('school.air', '气系')],
+        ['earth', i18nT('school.earth', '土系')],
       ].map(([sk, lb]) => `<button class="wm-pill ${curSchool === sk ? 'active' : ''}" data-school="${sk}">${sk === 'all' ? '' : icon(sk, 11) + ' '}${lb}</button>`).join('');
 
       m.innerHTML = `<div class="spell-head-row">
-          <div class="spell-title">${icon('book', 16)} 魔法书 · 剩余 MP <b>${heroMp}</b> <small style="color:var(--text-dim);font-size:11px">（魔法塔 Lv.${maxTier}）</small></div>
+          <div class="spell-title">${icon('book', 16)} ${i18nT('spell.title', '魔法书')} · MP <b>${heroMp}</b> <small style="color:var(--text-dim);font-size:11px">（Lv.${maxTier}）</small></div>
           <button class="spell-close" id="btn-spell-close" title="关闭 (ESC)">✕</button>
         </div>
         <div class="wm-filters" style="margin-bottom:8px">${pills}</div>
@@ -537,7 +541,7 @@ export class UI {
           const dis = !unlocked || noMp;
           return `<div class="spell-item ${dis ? 'disabled' : ''} ${!unlocked ? 'locked' : ''}" data-spell="${k}">
              <div class="sp-head">
-               <b>${icon(meta.school, 13)} ${sp.name}</b>
+               <b>${icon(meta.school, 13)} ${spellName(k, sp.name)}</b>
                <span class="sp-cost" style="${pv.discounted ? 'color:#4ade80' : ''}">${unlocked ? `${cost} MP${pv.discounted ? ' ↓' : ''}` : `需${meta.tier}阶塔`}</span>
              </div>
              <div class="sp-desc">${sp.desc}</div>

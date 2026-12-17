@@ -18,6 +18,12 @@ let castleStep = 0;
 let ambientSrc = null;
 let ambientGain = null;
 let ambientLfo = null;
+let ambientWildlifeTimer = null;
+let mapNightFactor = 0;
+
+export function setMapNightFactor(v) {
+  mapNightFactor = Math.max(0, Math.min(1, Number(v) || 0));
+}
 
 export function bindAudioContext(ac) { ctxRef = ac; }
 export function setExMuted(m) {
@@ -277,10 +283,46 @@ export function startMapAmbience() {
     ambientSrc = src;
     ambientGain = g;
     ambientLfo = lfo;
+    // 动态昼夜生态微音效（白昼偶闻林间鸟鸣，夜幕降临切换为夏夜轻柔虫鸣与远林枭啼）
+    if (ambientWildlifeTimer) clearInterval(ambientWildlifeTimer);
+    ambientWildlifeTimer = setInterval(() => {
+      if (mutedFlag || !ambientSrc || !ctxRef || ctxRef.state !== 'running') return;
+      const volScale = masterVol * bgmVol;
+      if (volScale <= 0.02) return;
+      if (mapNightFactor < 0.45) {
+        if (Math.random() > 0.44) return;
+        const base = 1750 + Math.random() * 550;
+        softNote(base, 0.09, 0.024 * volScale / Math.max(0.05, sfxVol || 1), 'sine', 0, 2600);
+        softNote(base * 1.18, 0.11, 0.020 * volScale / Math.max(0.05, sfxVol || 1), 'sine', 0.11, 2800);
+        if (Math.random() < 0.5) softNote(base * 1.06, 0.08, 0.016 * volScale / Math.max(0.05, sfxVol || 1), 'sine', 0.24, 2400);
+      } else {
+        if (Math.random() > 0.55) return;
+        const t0 = ctxRef.currentTime + 0.02;
+        if (Math.random() < 0.72) {
+          // 温柔夏夜蟋蟀三连轻吟
+          for (let ci = 0; ci < 3; ci++) {
+            const osc = ctxRef.createOscillator();
+            const cg = ctxRef.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(3450 + Math.random() * 220, t0 + ci * 0.09);
+            cg.gain.setValueAtTime(0.0002, t0 + ci * 0.09);
+            cg.gain.linearRampToValueAtTime(0.011 * volScale, t0 + ci * 0.09 + 0.018);
+            cg.gain.exponentialRampToValueAtTime(0.0002, t0 + ci * 0.09 + 0.065);
+            osc.connect(cg); cg.connect(ctxRef.destination);
+            osc.start(t0 + ci * 0.09); osc.stop(t0 + ci * 0.09 + 0.075);
+          }
+        } else {
+          // 远方森林低沉枭鸣
+          softNote(420, 0.26, 0.022 * volScale / Math.max(0.05, sfxVol || 1), 'sine', 0, 900);
+          softNote(350, 0.42, 0.020 * volScale / Math.max(0.05, sfxVol || 1), 'sine', 0.30, 800);
+        }
+      }
+    }, 3400);
   } catch (e) {}
 }
 
 export function stopMapAmbience() {
+  if (ambientWildlifeTimer) { clearInterval(ambientWildlifeTimer); ambientWildlifeTimer = null; }
   if (!ambientSrc && !ambientGain) return;
   const src = ambientSrc, g = ambientGain, lfo = ambientLfo;
   ambientSrc = null; ambientGain = null; ambientLfo = null;

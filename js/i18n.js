@@ -73,7 +73,46 @@ const DICT = {
   'castle.title':      { zh: '王国城堡', en: 'Royal Castle' },
   'kingdom.title':     { zh: '王国总览', en: 'Kingdom Overview' },
   'ach.title':         { zh: '生涯成就与名人堂', en: 'Achievements & Hall of Fame' },
+  'hero.move':         { zh: '移动力', en: 'Move' },
+  'hero.atk':          { zh: '攻', en: 'ATK' },
+  'hero.def':          { zh: '防', en: 'DEF' },
+  'hero.mp':           { zh: '魔法', en: 'MP' },
+  'hero.arts':         { zh: '宝物', en: 'Relics' },
+  'bat.roundFmt':      { zh: '第 {n} 回合', en: 'Round {n}' },
+  'spell.title':       { zh: '魔法书', en: 'Spellbook' },
+  'school.all':        { zh: '全部', en: 'All' },
+  'school.fire':       { zh: '火系', en: 'Fire' },
+  'school.water':      { zh: '水系', en: 'Water' },
+  'school.air':        { zh: '气系', en: 'Air' },
+  'school.earth':      { zh: '土系', en: 'Earth' },
 };
+
+const UNIT_EN = {
+  pikeman: 'Pikeman', pikeman2: 'Halberdier',
+  archer: 'Archer', archer2: 'Marksman',
+  griffin: 'Griffin', griffin2: 'Royal Griffin',
+  swordsman: 'Swordsman', swordsman2: 'Crusader',
+  champion: 'Champion', champion2: 'Paladin',
+  angel: 'Archangel',
+  wolf: 'Dire Wolf', skeleton: 'Skeleton', orc: 'Orc', ghost: 'Wraith', dragon: 'Black Dragon',
+};
+
+const SPELL_EN = {
+  arrow: 'Magic Arrow', bless: 'Bless', shield: 'Stone Shield',
+  haste: 'Haste', slow: 'Slow', heal: 'Cure',
+  lightning: 'Lightning Bolt', fireball: 'Fireball', bloodlust: 'Bloodlust',
+  frost: 'Frost Ring', blind: 'Blind', meteor: 'Meteor Shower',
+};
+
+export function unitName(type, fallback = '') {
+  if (currentLang === 'en' && UNIT_EN[type]) return UNIT_EN[type];
+  return fallback || type;
+}
+
+export function spellName(key, fallback = '') {
+  if (currentLang === 'en' && SPELL_EN[key]) return SPELL_EN[key];
+  return fallback || key;
+}
 
 export function getLang() { return currentLang; }
 

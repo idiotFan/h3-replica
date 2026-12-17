@@ -19,7 +19,7 @@ import {
 } from './content.js';
 import { KINGDOM_EVENTS } from './events.js';
 import { setAchievementListener, unlockAchievement, addCareerStat, recordVictory } from './achievements.js';
-import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startCastleMusic, stopCastleMusic, startMapAmbience, stopMapAmbience, playRichSfx } from './audio_ex.js';
+import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startCastleMusic, stopCastleMusic, startMapAmbience, stopMapAmbience, setMapNightFactor, playRichSfx } from './audio_ex.js';
 import { setLang, getLang } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, loadCampaign, recordCampaignChapterWin } from './campaign.js';
 import { createArenaStartingArmy, getArenaWave, rollArenaDraftChoices, recordArenaWave, loadArenaRecord } from './arena.js';
@@ -2517,6 +2517,10 @@ function loop() {
     if (bloomEnabled) composer.render(); else renderer.render(mapScene, camera);
   } else if (state.mode === 'map') {
     world.update(dt);
+    // 同步昼夜节律至大地图生态音频（白昼鸟鸣 / 夜晚虫鸣枭啼）
+    const dayPhase = ((world.dayTime || 0) / 240) % 1;
+    const nightAmt = (dayPhase < 0.22 || dayPhase > 0.80) ? 1 : (dayPhase < 0.30 ? (0.30 - dayPhase) / 0.08 : (dayPhase > 0.72 ? (dayPhase - 0.72) / 0.08 : 0));
+    setMapNightFactor(nightAmt);
     // WASD / 方向键平移：target 与 camera 同步平移，避免 OrbitControls 抵消
     let panX = 0, panZ = 0;
     if (keys.KeyW) panZ -= 1;
