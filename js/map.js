@@ -104,6 +104,7 @@ export class WorldMap {
 
     if (saved) this.loadTerrain(saved);
     else this.genTerrainTypes();
+    if (saved?.scenario) this.scenario = saved.scenario;
     this.buildTerrainMesh();
     this.buildWater();
     this.buildVegetation();
@@ -606,6 +607,34 @@ export class WorldMap {
       this.dustPool.push({ sp: d, life: 0 });
     }
     this.dustCursor = 0;
+
+    // 剧本专属动态天气环境微粒（单次 GPU DrawCall，零纹理开销）
+    const sc = this.scenario || 'classic';
+    const wMode = sc === 'ashen' ? 'embers' : sc === 'twin_crowns' ? 'snow' : 'pollen';
+    this.weatherMode = wMode;
+    const nP = 90;
+    const wPos = new Float32Array(nP * 3);
+    const wSeed = new Float32Array(nP);
+    for (let pi = 0; pi < nP; pi++) {
+      wPos[pi * 3] = rand(-34, 34);
+      wPos[pi * 3 + 1] = rand(1.4, 13.5);
+      wPos[pi * 3 + 2] = rand(-34, 34);
+      wSeed[pi] = rand(0, Math.PI * 2);
+    }
+    const wGeo = new THREE.BufferGeometry();
+    wGeo.setAttribute('position', new THREE.BufferAttribute(wPos, 3));
+    const wMat = new THREE.PointsMaterial({
+      color: wMode === 'embers' ? 0xfb923c : wMode === 'snow' ? 0xe0f2fe : 0xfef08a,
+      size: wMode === 'embers' ? 0.44 : wMode === 'snow' ? 0.36 : 0.34,
+      transparent: true,
+      opacity: wMode === 'embers' ? 0.72 : wMode === 'snow' ? 0.65 : 0.48,
+      depthTest: true,
+      depthWrite: false,
+      blending: wMode === 'snow' ? THREE.NormalBlending : THREE.AdditiveBlending,
+    });
+    this.weatherPoints = new THREE.Points(wGeo, wMat);
+    this.weatherPoints.userData.seeds = wSeed;
+    this.scene.add(this.weatherPoints);
   }
 
   spawnDust(pos) {
@@ -2345,6 +2374,35 @@ export class WorldMap {
         d.sp.scale.setScalar(d.sp.scale.x + dt * 1.2);
         d.sp.material.opacity = d.life * 0.9;
       }
+    }
+    // 剧本专属动态天气微粒更新（火山灰烬上涌 / 高原微雪飘落 / 草原金芒浮游）
+    if (this.weatherPoints) {
+      const pos = this.weatherPoints.geometry.attributes.position;
+      const arr = pos.array;
+      const seeds = this.weatherPoints.userData.seeds;
+      const mode = this.weatherMode;
+      const n = seeds.length;
+      for (let i = 0; i < n; i++) {
+        const i3 = i * 3;
+        const ph = seeds[i];
+        if (mode === 'embers') {
+          arr[i3] += Math.sin(this.time * 1.4 + ph) * dt * 0.65;
+          arr[i3 + 1] += dt * (1.1 + (i % 5) * 0.16);
+          arr[i3 + 2] += Math.cos(this.time * 1.1 + ph) * dt * 0.55;
+          if (arr[i3 + 1] > 14.5) arr[i3 + 1] = 1.2;
+        } else if (mode === 'snow') {
+          arr[i3] += (0.55 + Math.sin(this.time * 1.2 + ph) * 0.45) * dt;
+          arr[i3 + 1] -= dt * (0.95 + (i % 4) * 0.14);
+          arr[i3 + 2] += Math.cos(this.time * 0.9 + ph) * dt * 0.35;
+          if (arr[i3 + 1] < 1.1) arr[i3 + 1] = 13.8;
+          if (arr[i3] > 35) arr[i3] = -35;
+        } else {
+          arr[i3] += Math.sin(this.time * 0.8 + ph) * dt * 0.45;
+          arr[i3 + 1] += Math.sin(this.time * 1.3 + ph * 2) * dt * 0.25;
+          arr[i3 + 2] += Math.cos(this.time * 0.7 + ph) * dt * 0.45;
+        }
+      }
+      pos.needsUpdate = true;
     }
     for (const o of this.animated) {
       if (o.kind === 'artifact') {

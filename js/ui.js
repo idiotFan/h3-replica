@@ -418,6 +418,17 @@ export class UI {
   }
   setHint(text) { this.els.battleHint.textContent = text; }
 
+  /** 战场高光瞬间全屏边缘暗角辉光冲击（暴击金光 / 烈焰吐息 / 奥术绝技） */
+  flashVignette(kind = 'gold') {
+    const v = $('vignette');
+    if (!v) return;
+    v.classList.remove('vig-gold', 'vig-fire', 'vig-arcane');
+    void v.offsetWidth;
+    v.classList.add(`vig-${kind}`);
+    clearTimeout(this._vigTimer);
+    this._vigTimer = setTimeout(() => v.classList.remove('vig-gold', 'vig-fire', 'vig-arcane'), 480);
+  }
+
   // ---------- 战场 UI ----------
   updateQueue(queue, active, round) {
     const items = [];

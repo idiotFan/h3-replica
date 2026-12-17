@@ -17,11 +17,37 @@ export class Minimap {
     this.renderTerrain();
     this.t = 1;
     this.getViewTile = getViewTile || null;
-    this.cv.addEventListener('click', e => {
+    this._dragging = false;
+    this.cv.style.cursor = 'grab';
+    this.cv.title = '点击或按住拖动快速平移大地图镜头';
+    const panToEvent = e => {
       const r = this.cv.getBoundingClientRect();
-      const tx = Math.floor((e.clientX - r.left) / r.width * MAP.W);
-      const ty = Math.floor((e.clientY - r.top) / r.height * MAP.H);
+      if (!r.width || !r.height) return;
+      const tx = Math.max(0, Math.min(MAP.W - 1, Math.floor((e.clientX - r.left) / r.width * MAP.W)));
+      const ty = Math.max(0, Math.min(MAP.H - 1, Math.floor((e.clientY - r.top) / r.height * MAP.H)));
       onClickTile(tx, ty);
+    };
+    this.cv.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      this._dragging = true;
+      this.cv.style.cursor = 'grabbing';
+      try { this.cv.setPointerCapture(e.pointerId); } catch {}
+      panToEvent(e);
+    });
+    this.cv.addEventListener('pointermove', e => {
+      if (!this._dragging) return;
+      panToEvent(e);
+    });
+    const endDrag = e => {
+      if (!this._dragging) return;
+      this._dragging = false;
+      this.cv.style.cursor = 'grab';
+      try { this.cv.releasePointerCapture(e.pointerId); } catch {}
+    };
+    this.cv.addEventListener('pointerup', endDrag);
+    this.cv.addEventListener('pointercancel', endDrag);
+    this.cv.addEventListener('click', e => {
+      if (!this._dragging) panToEvent(e);
     });
   }
 

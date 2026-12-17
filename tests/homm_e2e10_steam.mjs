@@ -135,6 +135,7 @@ async function main() {
   check('进入地图后自动恢复战争迷雾', await evl(`__game.world.showcaseMode === false && __game.world.fogMesh.visible === true`));
   check('大法师职业加成生效 (MP>=16, 魔力Lv1)', await evl(`__game.state.hero.mpMax >= 16 && __game.state.hero.skills.sorcery === 1`));
   check('双王争霸生成 2 座敌方城堡', await evl(`[...__game.world.objects.values()].filter(o => o.kind === 'enemyCastle').length === 2`));
+  check('大地图启用剧本专属天气微粒与可拖拽小地图', await evl(`!!__game.world.weatherPoints && __game.world.weatherMode === 'snow' && document.querySelector('#minimap canvas')?.style.cursor === 'grab'`));
   check('大地图生成 3 座方尖碑与多项奇观', await evl(`(() => {
     const lms = [...__game.world.objects.values()].filter(o => o.kind === 'landmark');
     const obs = lms.filter(o => o.data.landmark === 'obelisk');

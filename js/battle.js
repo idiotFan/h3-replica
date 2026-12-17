@@ -1708,6 +1708,7 @@ export class Battle {
     cone.rotateX(-Math.PI / 2);
     this.root.add(cone);
     playRichSfx('dragon_breath');
+    this.ui.flashVignette('fire');
     this.particles.burst(dw.x + nx * 0.6, 0.9, dw.z + nz * 0.6, { color: 0xff5a18, n: 26, speed: 3.2, life: 0.6 });
     Tweens.add({
       dur: this.dur(0.42), ease: easeOut,
@@ -1831,6 +1832,7 @@ export class Battle {
       if (luck) {
         this.particles.burst(dw.x, 1.0, dw.z, { color: 0xffd76b, n: 24, speed: 3.4, up: 2.8, life: 0.65 });
         this.shake(0.32);
+        this.ui.flashVignette('gold');
         // 幸运 Lv.2 宗师特效【天命庇护】：触发幸运一击时恢复自身 10% 生命
         if (att.side === 0 && this.skill('luck') >= 2 && att.alive) {
           const heal = Math.max(4, Math.round(att.maxCount * att.t.hp * 0.10));
@@ -2009,6 +2011,7 @@ export class Battle {
     this.ui.closeSpellMenu();
     this._heroCastAura(0, 0xffd76b);
     playRichSfx('grail');
+    this.ui.flashVignette(ult.id === 'arcane_surge' ? 'arcane' : 'gold');
     this.ui.turnBanner(`✦ ${ult.name} ✦`, 'start');
 
     const allies = this.aliveStacks(0);
@@ -2223,6 +2226,7 @@ export class Battle {
       });
     } else if (key === 'fireball') {
       const dmg = Math.round((40 + 15 * (lvl - 1)) * sorc);
+      this.ui.flashVignette('fire');
       this.explodeEffect(target);
       Tweens.delay(this.dur(0.2), () => {
         const victims = [target];
