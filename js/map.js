@@ -2244,7 +2244,7 @@ export class WorldMap {
     }
     if (obj && obj.kind === 'castle') {
       this.spawnMoveRipple(x, y, 0x60a5fa);
-      if (this.adjacentTo(obj)) { this.events.onCastle(); return; }
+      if (this.adjacentTo(obj)) { this.events.onCastle(obj); return; }
       const t = this.bestAdjacentTile(obj);
       if (!t) { this.events.toast('无法接近城堡', 'warn'); return; }
       this.pending = obj;
@@ -2394,7 +2394,7 @@ export class WorldMap {
       return;
     }
     if (p && p.kind === 'castle' && this.adjacentTo(p)) {
-      this.events.onCastle();
+      this.events.onCastle(p);
       return;
     }
     if (p && p.kind === 'friendlyHero') {

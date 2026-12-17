@@ -22,7 +22,7 @@ import { setAchievementListener, unlockAchievement, addCareerStat, recordVictory
 import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startCastleMusic, stopCastleMusic, startMapAmbience, stopMapAmbience, setMapNightFactor, playRichSfx } from './audio_ex.js';
 import { setLang, getLang } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, loadCampaign, recordCampaignChapterWin } from './campaign.js';
-import { createArenaStartingArmy, getArenaWave, rollArenaDraftChoices, recordArenaWave, loadArenaRecord } from './arena.js';
+import { createArenaStartingArmy, getArenaWave, rollArenaDraftChoices, recordArenaWave, loadArenaRecord, saveArenaRun, loadArenaRun, clearArenaRun } from './arena.js';
 import { getRegionAt } from './regions.js';
 
 // ---------- 冒烟测试参数（?smoke=map|battle） ----------
@@ -1083,7 +1083,12 @@ const world = new WorldMap(mapScene, {
     sfx('pickup');
     refreshUI();
   },
-  onCastle() {
+  onCastle(obj) {
+    if (obj?.data?.captured && state.hero) {
+      if (state.hero.mp < state.hero.mpMax) state.hero.mp = state.hero.mpMax;
+      ui.toast(`🏰 进驻光复前线要塞【${obj.data.name || '光复要塞'}】· 已接通皇家补给并补满魔力！`, 'good');
+      refreshUI();
+    }
     openCastleModal();
   },
   onArtifact(obj) {
@@ -1819,6 +1824,30 @@ function maybeSpawnEnemy() {
 }
 
 function startArenaRun(classId = 'paladin', opts = null) {
+  if (opts && opts.resume && opts.resume.hero) {
+    const sv = opts.resume;
+    state.arena = {
+      active: true,
+      hardcore: !!sv.hardcore,
+      wave: Math.max(1, sv.wave || 1),
+      totalKills: sv.totalKills || 0,
+      hero: Object.assign(createBaseHero(), sv.hero, {
+        skills: { ...(sv.hero.skills || {}) },
+        artifacts: [...(sv.hero.artifacts || [])],
+        army: (sv.hero.army || []).map(a => ({ ...a })),
+      }),
+      mageTier: sv.mageTier || 1,
+      unlockedSpells: [...(sv.unlockedSpells || [])],
+    };
+    state.over = false;
+    ui.hideStart();
+    world.setShowcaseMode(false);
+    controls.enabled = true;
+    ui.toast(`🔄 续战无尽试炼塔第 ${state.arena.wave} 层！`, 'good');
+    launchArenaWave();
+    return;
+  }
+  clearArenaRun();
   const cls = HERO_CLASSES[classId] || HERO_CLASSES.paladin;
   const h = createBaseHero({
     id: 'arena_hero',
@@ -1850,6 +1879,7 @@ function startArenaRun(classId = 'paladin', opts = null) {
 function launchArenaWave() {
   const ar = state.arena;
   if (!ar || !ar.active) return;
+  if (ar.wave >= 2) saveArenaRun(ar);
   if (battle) { battle.dispose(); battle = null; }
   const wDef = getArenaWave(ar.wave, !!ar.hardcore);
   ar.hero.mp = ar.hero.mpMax;
@@ -1963,8 +1993,9 @@ function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
     void rec;
   } else {
     const rec = loadArenaRecord();
+    clearArenaRun();
     ui.openArenaOverModal(ar, rec.bestWave, () => {
-      startArenaRun(ar.hero.classId);
+      startArenaRun(ar.hero.classId, { hardcore: !!ar.hardcore });
     }, () => {
       returnToTitleScreen();
     });

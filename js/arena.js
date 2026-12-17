@@ -5,6 +5,51 @@ import { UNITS, SKILLS } from './config.js';
 import { ARTIFACTS_FULL, SKILL_META } from './content.js';
 
 const ARENA_KEY = 'homm3d_arena_best_v1';
+const ARENA_RUN_KEY = 'homm3d_arena_run_v1';
+
+export function saveArenaRun(ar) {
+  if (!ar || !ar.hero || (ar.wave || 1) < 2) return;
+  try {
+    localStorage.setItem(ARENA_RUN_KEY, JSON.stringify({
+      wave: ar.wave,
+      hardcore: !!ar.hardcore,
+      totalKills: ar.totalKills || 0,
+      mageTier: ar.mageTier || 1,
+      unlockedSpells: Array.isArray(ar.unlockedSpells) ? [...ar.unlockedSpells] : [],
+      hero: {
+        id: ar.hero.id || 'arena_hero',
+        name: ar.hero.name,
+        classId: ar.hero.classId || 'paladin',
+        level: ar.hero.level || 1,
+        atk: ar.hero.atk || 2,
+        def: ar.hero.def || 2,
+        mp: ar.hero.mp || ar.hero.mpMax || 10,
+        mpMax: ar.hero.mpMax || 10,
+        formation: ar.hero.formation || 'balanced',
+        skills: { ...(ar.hero.skills || {}) },
+        artifacts: [...(ar.hero.artifacts || [])],
+        army: (ar.hero.army || []).map(a => ({ type: a.type, count: a.count })),
+      },
+      savedAt: Date.now(),
+    }));
+  } catch (e) {}
+}
+
+export function loadArenaRun() {
+  try {
+    const raw = localStorage.getItem(ARENA_RUN_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw);
+    if (!p || !p.hero || !Array.isArray(p.hero.army) || !p.hero.army.length || (p.wave || 0) < 2) return null;
+    return p;
+  } catch (e) {
+    return null;
+  }
+}
+
+export function clearArenaRun() {
+  try { localStorage.removeItem(ARENA_RUN_KEY); } catch (e) {}
+}
 
 export function loadArenaRecord() {
   try {
@@ -81,6 +126,21 @@ const HANDCRAFTED_WAVES = [
     wave: 7, title: '第七层 · 熔岩双龙王座（传奇巨龙）', theme: 'dragon', isBoss: true, isSiege: false,
     enemyHero: { name: '黑龙灾厄统领', level: 6, atk: 7, def: 7, mp: 16, canCast: true },
     stacks: [{ type: 'dragon', count: 2 }, { type: 'ghost', count: 14 }, { type: 'orc', count: 18 }],
+  },
+  {
+    wave: 8, title: '第八层 · 天界双圣光镜像（圣域试炼）', theme: 'grass', isBoss: false, isSiege: false,
+    enemyHero: { name: '圣光大审判官', level: 7, atk: 8, def: 8, mp: 18, canCast: true },
+    stacks: [{ type: 'angel', count: 2 }, { type: 'champion2', count: 5 }, { type: 'archer2', count: 14 }, { type: 'swordsman2', count: 10 }],
+  },
+  {
+    wave: 9, title: '第九层 · 焦土三龙毁灭战（灾厄龙王）', theme: 'dragon', isBoss: true, isSiege: false,
+    enemyHero: { name: '焦土毁灭龙王', level: 9, atk: 10, def: 9, mp: 20, canCast: true },
+    stacks: [{ type: 'dragon', count: 3 }, { type: 'ghost', count: 16 }, { type: 'griffin2', count: 8 }],
+  },
+  {
+    wave: 10, title: '第十层 · 永恒王座终极试炼（巅峰攻城）', theme: 'siege', isBoss: true, isSiege: true,
+    enemyHero: { name: '永恒暗影帝王', level: 11, atk: 12, def: 12, mp: 24, canCast: true },
+    stacks: [{ type: 'angel', count: 2 }, { type: 'dragon', count: 2 }, { type: 'champion2', count: 7 }, { type: 'archer2', count: 18 }],
   },
 ];
 

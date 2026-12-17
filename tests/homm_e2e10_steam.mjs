@@ -614,6 +614,15 @@ async function main() {
   await evl(`(() => { __game.state.arena.wave = 3; document.getElementById('btn-quick-resolve').click(); })()`);
   await waitFor(`document.querySelectorAll('[data-arena-pick]').length === 3`, 10000);
   check('无尽试炼塔第 3 层通关解锁【里程碑天赋突破】肉鸽强化卡', await evl(`document.getElementById('modal-box').textContent.includes('里程碑天赋') && document.getElementById('modal-box').textContent.includes('天赋突破')`));
+  check('无尽试炼塔自动保存断点进度并支持入口弹窗一键续战', await evl(`(() => {
+    const raw = localStorage.getItem('homm3d_arena_run_v1');
+    if (!raw) return false;
+    const saved = JSON.parse(raw);
+    __game.ui.openArenaIntroModal(() => {});
+    const hasBtn = !!document.getElementById('btn-arena-resume');
+    __game.ui.closeModal();
+    return saved.wave >= 2 && hasBtn;
+  })()`));
 
   console.log('\n== 运行时错误 ==');
   console.log(errors.length ? errors.join('\n') : '(无)');

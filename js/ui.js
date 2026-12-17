@@ -14,7 +14,7 @@ import { getProfile, isUnlocked, achievementProgress, getCommanderRank } from '.
 import { playRichSfx, stopCastleMusic } from './audio_ex.js';
 import { getLang, setLang, applyStaticI18n, t as i18nT, unitName, spellName } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, loadCampaign, resetCampaign } from './campaign.js';
-import { loadArenaRecord, getArenaWave } from './arena.js';
+import { loadArenaRecord, getArenaWave, loadArenaRun } from './arena.js';
 import { getRegionAt } from './regions.js';
 
 const $ = id => document.getElementById(id);
@@ -2932,19 +2932,26 @@ export class UI {
           <b style="color:${bw ? '#4ade80' : 'var(--text-dim)'}">${bw ? `第 ${bw} 层` : '未挑战'}</b>
         </div>`;
       }).join('');
+      const savedRun = loadArenaRun();
+      const resumeBanner = savedRun ? `
+        <div class="barracks done" style="margin-bottom:10px;border-color:#4ade80;background:rgba(20,58,36,.52)">
+          <span>🔄 <b>未完试炼进度</b>：第 <b>${savedRun.wave}</b> 层${savedRun.hardcore ? ' (🔥狂暴)' : ''} · ${savedRun.hero.name} Lv.${savedRun.hero.level}（击杀 ${savedRun.totalKills || 0}）</span>
+          <button id="btn-arena-resume" class="btn-gold btn-primary btn-sm" type="button">⚔ 继续第 ${savedRun.wave} 层</button>
+        </div>` : '';
       this.openModal(
         `<div class="modal-title">${icon('trophy', 20)} ${i18nT('arena.title', '无尽试炼塔 · 肉鸽爬塔竞技场')}</div>
          <div class="barracks" style="margin-bottom:8px">
            <span>最高突破记录：<b>${rec.bestWave ? `第 ${rec.bestWave} 层` : '尚未登塔'}</b> · 累计试炼胜场 <b>${rec.totalWins}</b></span>
            <span style="color:#93c5fd">出战英雄：<b>${cls.name}</b></span>
          </div>
+         ${resumeBanner}
          <div class="stat-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:10px">${classRecs}</div>
          <div class="panel-box" style="margin-bottom:10px">
            <h3>试炼规则与肉鸽进阶</h3>
            <div class="wm-legend">
-             <div class="wm-leg-row"><span>⚔ 递进史诗波次</span><span>连续迎战草地、密林、荒漠、暗影攻城要塞与黑龙熔岩王座，第 8 层起开启无尽传奇挑战！</span></div>
+             <div class="wm-leg-row"><span>⚔ 10大史诗预设 + 无尽层</span><span>迎战草地、密林、攻城要塞、双龙王座、双天使圣域与第10层永恒王座，突破后进入无尽传奇！</span></div>
              <div class="wm-leg-row"><span>✦ 战后 3 选 1 赏赐</span><span>每胜一层自动抚恤复活 ${hardcore ? '<b style="color:#fde047">40%</b>' : '25%'} 伤兵，并从【精锐兵团 / 上古神器 / 圣殿祝福】中任选一项强化！</span></div>
-             <div class="wm-leg-row"><span>🛡 独立竞技存档</span><span>独立于大地图战役之外，绝不覆盖你的王国主线进度，随时畅爽开战！</span></div>
+             <div class="wm-leg-row"><span>🛡 自动断点存档</span><span>通关每层自动保存爬塔进度，绝不覆盖大地图战役存档，随时可从上次层数续战！</span></div>
              <div class="wm-leg-row"><span>👁 首层敌情预览</span><span style="color:#fca5a5">${w1.title}（${w1Line}）</span></div>
            </div>
          </div>
@@ -2957,6 +2964,8 @@ export class UI {
            <button id="btn-close-modal" class="btn-gold">返回主界面</button>
          </div>`
       );
+      const resBtn = $('btn-arena-resume');
+      if (resBtn && savedRun) resBtn.onclick = () => { this.closeModal(); onBegin?.({ resume: savedRun }); };
       $('btn-arena-hc').onclick = () => { hardcore = !hardcore; playRichSfx('ui_tab'); render(); };
       $('btn-arena-go').onclick = () => { this.closeModal(); onBegin?.({ hardcore }); };
       $('btn-close-modal').onclick = () => this.closeModal();
@@ -2988,7 +2997,7 @@ export class UI {
         `<div class="modal-title">${icon('crown', 20)} 第 ${arena.wave} 层试炼凯旋！</div>
          <div class="barracks" style="margin-bottom:10px">
            <span>${heroPortrait(h.classId, 28)} <b>${h.name} Lv.${h.level}</b> · 攻${h.atk} 防${h.def} · 魔${h.mp}/${h.mpMax} · 累计击杀 <b>${arena.totalKills}</b></span>
-           <span style="color:#4ade80">✔ 战后抚恤已自动复活 25% 阵亡伤兵</span>
+           <span style="color:#4ade80">✔ 战后抚恤已自动复活 ${arena.hardcore ? '40%' : '25%'} 阵亡伤兵</span>
          </div>
          <div class="panel-box" style="margin-bottom:10px">
            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:6px">
