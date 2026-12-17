@@ -2454,14 +2454,24 @@ export class UI {
     } else if (obj.kind === 'landmark') {
       const def = LANDMARKS[obj.data.landmark] || { name: '大陆奇观', desc: '', icon: 'star' };
       const lm = obj.data.landmark;
-      const done = !!(obj.data.visited || obj.data.cleared);
+      const done = !!(obj.data.visited || obj.data.cleared || obj.data.claimed);
       let extraStatus = '';
       if (lm === 'library') {
         const lv = state?.hero?.level || 1;
         extraStatus = done ? '本局已接受启蒙赐福' : (lv >= 4 ? '✔ 英雄已达 Lv.4，踏入即可永久全属性 +2！' : `需英雄达到 Lv.4 才可进入（当前 Lv.${lv}）`);
       } else if (lm === 'seer_hut') {
-        const sq = state?.seerQuest;
-        extraStatus = sq ? (sq.done ? '✔ 先知委托已完成并领奖' : `当前委托：${sq.title}`) : '踏入接取动态先知神龛委托（高额赏赐）';
+        if (obj.data.claimed) extraStatus = '✔ 先知委托已完成并领奖';
+        else if (obj.data.accepted) {
+          const qk = obj.data.questKind;
+          const cur = qk === 'slay_foes' ? (state?.totalKills || 0)
+            : qk === 'level_hero' ? (state?.hero?.level || 1)
+            : ((state?.mines?.sawmill || 0) + (state?.mines?.ore || 0) + (state?.mines?.gold || 0));
+          const tgt = qk === 'slay_foes' ? 30 : qk === 'level_hero' ? 3 : 2;
+          const lbl = qk === 'slay_foes' ? '斩杀敌军' : qk === 'level_hero' ? '英雄升至 Lv.3' : '占领矿场';
+          extraStatus = `进行中委托：${lbl} (${Math.min(cur, tgt)}/${tgt})${cur >= tgt ? ' · ✔ 已达标可回神龛领奖！' : ''}`;
+        } else {
+          extraStatus = '踏入接取动态先知神龛委托（高额神器与金币赏赐）';
+        }
       } else if (lm === 'mana_vortex') {
         const over = (state?.hero?.mp || 0) >= (state?.hero?.mpMax || 10) * 2;
         extraStatus = over ? '当前英雄已处于 2× 双倍魔力超载状态' : `踏入立即将英雄魔力充能至 ${(state?.hero?.mpMax || 10) * 2}（次日不衰减）`;

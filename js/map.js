@@ -311,13 +311,14 @@ export class WorldMap {
       for (let x = 0; x < MW; x++) row += ch[this.type[x][y]];
       types.push(row);
     }
+    const mainH = (this.playerHeroes && this.playerHeroes[0]) || this.hero;
     return {
       scenario: this.scenario,
       mapSeed: this.mapSeed || null,
       types,
       paths: [...this.pathTiles],
       objects: [...this.objects.values()].map(o => ({ kind: o.kind, x: o.x, y: o.y, data: o.data })),
-      hero: { x: this.hero.x, y: this.hero.y, movePoints: this.hero.movePoints, moveMax: this.hero.moveMax },
+      hero: { x: mainH.x, y: mainH.y, movePoints: mainH.movePoints, moveMax: mainH.moveMax },
       extraHeroes: this.playerHeroes.slice(1).map(h => ({ id: h.id, name: h.name, x: h.x, y: h.y, movePoints: h.movePoints, moveMax: h.moveMax })),
       startPos: this.startPos, castlePos: this.castlePos, bossPos: this.bossPos,
       explored: this.explored ? this.explored.map(col => col.map(v => v ? 1 : 0).join('')) : null,
