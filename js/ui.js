@@ -979,8 +979,12 @@ export class UI {
             </div>`;
         }
         const garrison = state.garrison || (state.garrison = []);
+        const gPower = garrison.reduce((s, g) => {
+          const u = UNITS[g.type];
+          return s + (u ? Math.round(g.count * u.hp * (1 + (u.atk + u.def) * 0.05)) : 0);
+        }, 0);
         const garrisonHtml = `
-          <div class="sec-title">城堡驻防军团（可在英雄与城堡间自由存兵换兵）</div>
+          <div class="sec-title">城堡驻防军团（可在英雄与城堡间自由存兵换兵${gPower > 0 ? ` · 驻防战力 <b style="color:#93c5fd">${gPower}</b>` : ''}）</div>
           <div class="barracks" style="border-style:solid;border-color:var(--gold-border)">
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
               <span style="color:var(--gold)">驻防：</span>
@@ -2502,8 +2506,9 @@ export class UI {
            <button class="tab-btn ${tab === 'heroes' ? 'active' : ''}" data-ct="heroes">${i18nT('codex.tab.heroes', '传奇英雄')} (${totalHeroes})</button>
            <button class="tab-btn ${tab === 'skills' ? 'active' : ''}" data-ct="skills">${i18nT('codex.tab.skills', '技能宗师')} (${Object.keys(SKILLS).length})</button>
          </div>
-         <div style="display:flex;justify-content:center;margin-bottom:10px">
-           <input id="codex-search" class="seed-input" style="width:min(360px,90%);padding:6px 12px;font-size:12.5px" type="text" placeholder="🔍 输入关键词快速检索（如：飞行、次元之门、龙之圣殿、套装…）" value="${query.replace(/"/g, '&quot;')}">
+         <div style="display:flex;justify-content:center;align-items:center;gap:6px;margin-bottom:10px">
+           <input id="codex-search" class="seed-input" style="width:min(360px,84%);padding:6px 12px;font-size:12.5px" type="text" placeholder="🔍 输入关键词快速检索（如：飞行、次元之门、龙之圣殿、套装…）" value="${query.replace(/"/g, '&quot;')}">
+           ${query.trim() ? '<button id="btn-codex-clear" class="btn-gold btn-sm" type="button" title="清空检索关键词">✕ 清空</button>' : ''}
          </div>
          ${body}${emptyTip}
          <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭</button></div>`
@@ -2525,6 +2530,8 @@ export class UI {
         if (query) { inp.focus(); inp.setSelectionRange(query.length, query.length); }
         inp.oninput = () => { query = inp.value; render(); };
       }
+      const clrBtn = $('btn-codex-clear');
+      if (clrBtn) clrBtn.onclick = () => { query = ''; playRichSfx('ui_tab'); render(); };
     };
     render();
   }
@@ -3112,7 +3119,7 @@ export class UI {
              <h3>已探明战场情报</h3>
              <div class="wm-legend">
                <div class="wm-leg-row" style="flex-direction:column;align-items:stretch;gap:4px">
-                 <div style="display:flex;justify-content:space-between;font-size:11.5px"><span>🗺 大陆探索度 · 疆域 ${(state.discoveredRegions || ['royal_heartland']).length}/5</span><b style="color:var(--gold)">${expPct}%</b></div>
+                 <div style="display:flex;justify-content:space-between;font-size:11.5px"><span>🗺 大陆探索度 · 疆域 ${(state.discoveredRegions || ['royal_heartland']).length}/5 · <small style="color:#86efac">${expPct >= 85 ? '👑 皇家制图大师' : expPct >= 55 ? '🧭 大陆开拓者' : expPct >= 25 ? '🔭 边境测绘师' : '🌱 见习斥候'}</small></span><b style="color:var(--gold)">${expPct}%</b></div>
                  <div style="height:5px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden"><div style="height:100%;width:${expPct}%;background:linear-gradient(90deg,#34d399,#ffd76b)"></div></div>
                </div>
                <div class="wm-leg-row"><span><i class="wm-dot" style="background:#fff;border:1px solid #2563eb"></i>我方英雄</span><b>${(state.heroes || [state.hero]).length} 位</b></div>
