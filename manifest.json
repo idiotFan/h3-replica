@@ -1,7 +1,7 @@
 {
-  "name": "英雄无敌 3D",
+  "name": "英雄无敌 3D · 王座纪元",
   "short_name": "英雄无敌3D",
-  "description": "Three.js 复刻《英雄无敌3》：大地图探索 + 六边形回合制战场",
+  "description": "3D 奇幻大地图探索 · 王国城镇建设 · 三部曲剧情战役 · 无尽试炼塔 · 六边形回合制战术战场",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

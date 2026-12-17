@@ -1203,17 +1203,22 @@ export class Battle {
         const tgt = wounded[0];
         const healAmt = Math.round(st.count * 35 * (st.side === 0 ? 1 + (this.heroBonus.healPct || 0) : 1));
         const before = tgt.count;
-        const pool = Math.min(tgt.maxCount * tgt.t.hp, (tgt.count - 1) * tgt.t.hp + tgt.topHP + healAmt);
+        const oldPool = (tgt.count - 1) * tgt.t.hp + tgt.topHP;
+        const pool = Math.min(tgt.maxCount * tgt.t.hp, oldPool + healAmt);
         tgt.count = Math.ceil(pool / tgt.t.hp);
         tgt.topHP = pool - (tgt.count - 1) * tgt.t.hp;
+        const rev = Math.max(0, tgt.count - before);
+        if (st.side === 0) {
+          this.totalHealed += Math.max(0, pool - oldPool);
+          this.totalRevived += rev;
+        }
         this.beamEffect(tgt, 0xfde047);
         this.ui.flashVignette('gold');
         const tw = this.hexWorld(tgt.col, tgt.row);
         this.particles.burst(tw.x, 0.95, tw.z, { color: 0xfde047, n: 22, speed: 1.5, up: 2.9, life: 0.85 });
         playRichSfx('grail');
         this.ui.updateStackLabel(tgt);
-        this.ui.floaterAt(tgt, `圣光复苏+${healAmt}`, 'heal');
-        const rev = tgt.count - before;
+        this.ui.floaterAt(tgt, rev > 0 ? `圣光复苏 +${rev}` : `圣光+${healAmt}`, 'holy');
         this.ui.battleLog(`【圣殿天使 · 圣光复苏】治愈 ${tgt.t.name} +${healAmt} 生命${rev ? `（复活 ${rev}）` : ''}！`, st.side === 0 ? 'ally' : 'enemy');
       }
     }
@@ -2478,13 +2483,17 @@ export class Battle {
       // 圣殿骑士：全军恢复 20% 生命并获 2 回合祝福
       for (const a of allies) {
         const healAmt = Math.max(12, Math.round(a.maxCount * a.t.hp * 0.2));
-        const pool = Math.min(a.maxCount * a.t.hp, (a.count - 1) * a.t.hp + a.topHP + healAmt);
+        const before = a.count;
+        const oldPool = (a.count - 1) * a.t.hp + a.topHP;
+        const pool = Math.min(a.maxCount * a.t.hp, oldPool + healAmt);
         a.count = Math.ceil(pool / a.t.hp);
         a.topHP = pool - (a.count - 1) * a.t.hp;
+        this.totalHealed += Math.max(0, pool - oldPool);
+        this.totalRevived += Math.max(0, a.count - before);
         a.blessRounds = Math.max(a.blessRounds, 2);
         this.beamEffect(a, 0xffd76b);
         this.ui.updateStackLabel(a);
-        this.ui.floaterAt(a, `圣光+${healAmt}`, 'heal');
+        this.ui.floaterAt(a, `圣光+${healAmt}`, 'holy');
       }
       this.ui.battleLog(`英雄发动绝技【圣光号令】：全军恢复 20% 生命并获得 2 回合祝福！`, 'spell');
     } else if (ult.id === 'arcane_surge') {
