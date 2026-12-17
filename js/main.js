@@ -1194,10 +1194,11 @@ function setCameraMap(snap = false) {
 }
 function setCameraBattle() {
   battleCamPreset = 0;
-  controls.minDistance = 9; controls.maxDistance = 32;
+  const portraitScale = camera.aspect < 1 ? Math.min(2.55, 1.18 / Math.max(0.45, camera.aspect)) : 1;
+  controls.minDistance = 9; controls.maxDistance = Math.round(32 * portraitScale);
   controls.minPolarAngle = 0.25; controls.maxPolarAngle = 1.2;
   controls.target.set(0, 0, 0.5);
-  camera.position.set(0, 16, 13.5);
+  camera.position.set(0, 16 * portraitScale, 13.5 * portraitScale);
 }
 
 // ---------- 游戏流程 ----------
@@ -2292,6 +2293,10 @@ document.addEventListener('keydown', e => {
     if (e.code === 'KeyT') { openWorldMapModal(); return; }
     if (e.code === 'KeyK') { ui.openKingdom(state, world); return; }
     if (e.code === 'KeyB') { ui.openCodex(); return; }
+    if (e.code === 'KeyZ') { undoMove(); return; }
+    if (e.code === 'Digit1' && state.heroes.length >= 1) { switchHero(0); return; }
+    if (e.code === 'Digit2' && state.heroes.length >= 2) { switchHero(1); return; }
+    if (e.code === 'Digit3' && state.heroes.length >= 3) { switchHero(2); return; }
     if (e.code === 'Tab' && state.heroes.length > 1) {
       e.preventDefault();
       switchHero((state.activeHeroIdx + 1) % state.heroes.length);

@@ -210,9 +210,9 @@ export class UI {
     const month = Math.floor((d - 1) / 28) + 1;
     const week = Math.floor(((d - 1) % 28) / 7) + 1;
     const dayOfWeek = ((d - 1) % 7) + 1;
-    this.els.day.textContent = getLang() === 'en'
-      ? `Day ${d} · M${month} W${week} D${dayOfWeek}`
-      : `第 ${d} 天 · ${month}月${week}周${dayOfWeek}日`;
+    this.els.day.innerHTML = getLang() === 'en'
+      ? `Day ${d}<span class="tb-day-sub"> · M${month} W${week} D${dayOfWeek}</span>`
+      : `第 ${d} 天<span class="tb-day-sub"> · ${month}月${week}周${dayOfWeek}日</span>`;
     if (this.els.weekBadge) {
       if (state.weekEvent) {
         this.els.weekBadge.textContent = `✦ ${state.weekEvent.name}`;
@@ -355,6 +355,10 @@ export class UI {
       log.classList.add('hidden');
       log.classList.remove('mobile-show');
       if (mode === 'battle') log.innerHTML = '';
+    }
+    if (mode === 'battle') {
+      // 进战清理大地图操作引导条，避免遮挡战场与首领战吼横幅
+      this.els.toasts.querySelectorAll('.toast.guide').forEach(el => el.remove());
     }
     if (mode !== 'battle') { this.els.labels.innerHTML = ''; this.closeSpellMenu(); this.hideTooltip(); }
   }
