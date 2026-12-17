@@ -56,12 +56,14 @@ export const HERO_CLASSES = {
   },
 };
 
-// ---------- 酒馆可招募副英雄池（多英雄系统） ----------
+// ---------- 酒馆可招募副英雄池（多英雄系统 · 6 位各具专长的传奇英雄） ----------
 export const TAVERN_HEROES = [
   { id: 'elena',   name: '艾琳娜 · 圣光祭司', classId: 'archmage', cost: 2000, army: [{ type: 'archer', count: 8 }, { type: 'pikeman', count: 14 }] },
   { id: 'garrick', name: '加里克 · 铁盾骑士', classId: 'paladin',  cost: 2200, army: [{ type: 'swordsman', count: 5 }, { type: 'pikeman', count: 18 }] },
   { id: 'sylva',   name: '希尔瓦 · 疾风斥候', classId: 'ranger',   cost: 1800, army: [{ type: 'archer', count: 12 }, { type: 'griffin', count: 3 }] },
   { id: 'darius',  name: '达里乌斯 · 狮鹫骑长', classId: 'warlord', cost: 2500, army: [{ type: 'griffin', count: 5 }, { type: 'swordsman', count: 4 }] },
+  { id: 'vera',    name: '维拉 · 寒冰女巫',   classId: 'archmage', cost: 2800, army: [{ type: 'archer2', count: 8 }, { type: 'griffin', count: 3 }] },
+  { id: 'kael',    name: '凯恩 · 圣殿大骑士', classId: 'paladin',  cost: 3400, army: [{ type: 'champion', count: 2 }, { type: 'swordsman2', count: 4 }] },
 ];
 
 // ---------- 兵种特色技能（战斗系统实时生效 + 图鉴展示） ----------

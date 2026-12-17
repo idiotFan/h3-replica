@@ -456,16 +456,21 @@ export class Battle {
 
   _makeObsidianObstacle() {
     const g = new THREE.Group();
-    const m = new THREE.MeshLambertMaterial({ color: 0x261c24 });
-    const ember = new THREE.MeshBasicMaterial({ color: 0xff5a1f });
-    const s1 = new THREE.Mesh(new THREE.ConeGeometry(0.44, 1.48, 5), m);
-    s1.position.y = 0.72; s1.castShadow = true; g.add(s1);
-    const s2 = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.92, 5), m);
-    s2.position.set(0.34, 0.44, 0.18); s2.rotation.z = -0.24; s2.castShadow = true; g.add(s2);
-    const s3 = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.72, 5), m);
-    s3.position.set(-0.30, 0.36, -0.14); s3.rotation.z = 0.26; s3.castShadow = true; g.add(s3);
-    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5), ember);
-    glow.position.set(0, 0.14, 0.28); g.add(glow);
+    const m = new THREE.MeshLambertMaterial({ color: 0x5c4a58, emissive: 0x3b130a, emissiveIntensity: 0.42 });
+    const vein = new THREE.MeshBasicMaterial({ color: 0xff6a1a });
+    const core = new THREE.MeshBasicMaterial({ color: 0xffd166 });
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.68, 0.22, 6), m);
+    base.position.y = 0.11; g.add(base);
+    const s1 = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.52, 5), m);
+    s1.position.y = 0.80; s1.castShadow = true; g.add(s1);
+    const s2 = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.96, 5), m);
+    s2.position.set(0.35, 0.50, 0.18); s2.rotation.z = -0.24; s2.castShadow = true; g.add(s2);
+    const s3 = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.78, 5), m);
+    s3.position.set(-0.32, 0.42, -0.14); s3.rotation.z = 0.26; s3.castShadow = true; g.add(s3);
+    const glow = new THREE.Mesh(new THREE.OctahedronGeometry(0.20, 0), vein);
+    glow.position.set(0, 0.26, 0.30); g.add(glow);
+    const ember = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 5), core);
+    ember.position.set(0.14, 0.34, 0.22); g.add(ember);
     return g;
   }
 
@@ -500,7 +505,7 @@ export class Battle {
       s.add(seg);
       this.siegeWalls.push({ col: 9, row: r, mesh: seg, body, mat: segMat, crens, hp: 2, breached: false, pos: new THREE.Vector3(w.x, UNIT_Y + 0.9, w.z) });
     }
-    // 城门拱柱（row 4 两侧立柱，视觉壮观且允许部队杀入城内）
+    // 城门拱柱 + 木质吊桥 + 升起的铁栅门齿（row 4 两侧立柱，视觉壮观且允许部队杀入城内）
     const gw = this.hexWorld(9, 4);
     for (const dz of [-0.78, 0.78]) {
       const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.34, 2.38, 8), trimMat);
@@ -511,17 +516,34 @@ export class Battle {
     const arch = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.44, 1.90), trimMat);
     arch.position.set(gw.x, UNIT_Y + 2.40, gw.z);
     s.add(arch);
+    // 木质城门吊桥（平铺地面不阻挡通行）与城门铁栅
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.06, 1.32), woodMat);
+    bridge.position.set(gw.x - 0.15, UNIT_Y + 0.04, gw.z);
+    s.add(bridge);
+    const ironMat = new THREE.MeshLambertMaterial({ color: 0x3b3d42 });
+    for (const dz of [-0.45, -0.15, 0.15, 0.45]) {
+      const spike = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.46, 0.08), ironMat);
+      spike.position.set(gw.x, UNIT_Y + 2.02, gw.z + dz);
+      s.add(spike);
+    }
 
-    // 守城箭塔（北侧城墙顶端，每回合自动射箭支援守军）
-    const tw = this.hexWorld(9, 1);
-    const tower = new THREE.Group();
-    const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.68, 3.0, 8), wallMat);
-    tb.position.y = 1.5; tower.add(tb);
-    const tr = new THREE.Mesh(new THREE.ConeGeometry(0.84, 1.18, 8), roofMat);
-    tr.position.y = 3.55; tower.add(tr);
-    tower.position.set(tw.x + 0.35, UNIT_Y, tw.z - 0.4);
-    s.add(tower);
-    this.siegeTowerPos = new THREE.Vector3(tw.x + 0.35, 3.0, tw.z - 0.4);
+    // 南北对称守城双箭塔（城墙两端对称耸立，北塔每回合自动射箭支援守军）
+    const makeSiegeTower = (wPos, zOff) => {
+      const twG = new THREE.Group();
+      const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.68, 3.0, 8), wallMat);
+      tb.position.y = 1.5; tb.castShadow = true; twG.add(tb);
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.70, 0.62, 0.24, 8), trimMat);
+      collar.position.y = 3.02; twG.add(collar);
+      const tr = new THREE.Mesh(new THREE.ConeGeometry(0.86, 1.20, 8), roofMat);
+      tr.position.y = 3.68; tr.castShadow = true; twG.add(tr);
+      twG.position.set(wPos.x + 0.35, UNIT_Y, wPos.z + zOff);
+      s.add(twG);
+    };
+    const twN = this.hexWorld(9, 1);
+    makeSiegeTower(twN, -0.45);
+    const twS = this.hexWorld(9, 7);
+    makeSiegeTower(twS, 0.45);
+    this.siegeTowerPos = new THREE.Vector3(twN.x + 0.35, 3.1, twN.z - 0.45);
 
     // 攻方 3D 重型投石车（左下高地，每回合自动向城墙抛射火焰巨石轰开缺口！）
     const cat = new THREE.Group();
