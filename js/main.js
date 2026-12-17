@@ -21,6 +21,7 @@ import { KINGDOM_EVENTS } from './events.js';
 import { setAchievementListener, unlockAchievement, addCareerStat, recordVictory } from './achievements.js';
 import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startMapAmbience, stopMapAmbience, playRichSfx } from './audio_ex.js';
 import { setLang, getLang } from './i18n.js';
+import { CAMPAIGN_CHAPTERS, loadCampaign, recordCampaignChapterWin } from './campaign.js';
 
 // ---------- 冒烟测试参数（?smoke=map|battle） ----------
 const SMOKE = new URLSearchParams(location.search).get('smoke');
@@ -85,6 +86,7 @@ const state = {
   mode: 'start', // start | map | battle
   scenario: 'classic',
   heroClass: 'paladin',
+  campaignChapter: null,
   mutators: [],
   day: 1,
   res: { gold: 3000, wood: 15, ore: 15 },
@@ -173,6 +175,18 @@ async function beginGame(fn) {
 // ---------- UI ----------
 const ui = new UI({
   onStart: (diff, opts) => beginGame(() => { initAudio(); sfx('win'); setDifficulty(diff); startNewGame(opts); }),
+  onStartCampaign: (chDef, heroClass) => beginGame(() => {
+    initAudio(); sfx('win');
+    setDifficulty(chDef.diff || 'normal');
+    const prog = loadCampaign();
+    startNewGame({
+      scenario: chDef.scenario,
+      heroClass: (chDef.chapter > 1 && prog.carryHero?.classId) ? prog.carryHero.classId : (heroClass || 'paladin'),
+      mapSeed: chDef.seed,
+      campaignChapter: chDef.chapter,
+      carryHero: chDef.chapter > 1 ? prog.carryHero : null,
+    });
+  }),
   onContinueSave: () => beginGame(() => { initAudio(); continueGame(); }),
   onEndTurn: () => endTurn(),
   onWait: () => battle && battle.waitAction(),
@@ -937,6 +951,7 @@ function buildSavePayload() {
     world: world.serialize(),
     state: {
       scenario: state.scenario, heroClass: state.heroClass,
+      campaignChapter: state.campaignChapter || null,
       mutators: state.mutators || [],
       day: state.day, res: state.res, mines: state.mines,
       hero: serHero(state.heroes[0] || state.hero),
@@ -1047,6 +1062,7 @@ function applySavedState(s) {
   if (s.diff) setDifficulty(s.diff);
   state.scenario = s.scenario || 'classic';
   state.heroClass = s.heroClass || 'paladin';
+  state.campaignChapter = s.campaignChapter || null;
   state.mutators = Array.isArray(s.mutators) ? s.mutators : [];
   state.day = s.day; state.res = s.res; state.mines = s.mines;
   state.buildings = s.buildings || {};
@@ -1158,6 +1174,7 @@ const _panDelta = new THREE.Vector3();
 function resetState(opts = null) {
   state.scenario = (opts && opts.scenario) || 'classic';
   state.heroClass = (opts && opts.heroClass) || 'paladin';
+  state.campaignChapter = (opts && opts.campaignChapter) || null;
   state.mutators = (opts && Array.isArray(opts.mutators)) ? [...opts.mutators] : [];
   const sc = SCENARIOS[state.scenario] || SCENARIOS.classic;
   state.day = 1;
@@ -1276,6 +1293,26 @@ function startNewGame(opts = null) {
   if (extraMove > 0) {
     world.hero.moveMax += extraMove;
     world.hero.movePoints = world.hero.moveMax;
+  }
+  // 跨章节战役英雄继承（第二/三章继承前章英雄等级、属性、技能、阵型与随身神器！）
+  if (opts && opts.carryHero) {
+    const ch = opts.carryHero;
+    state.hero.level = Math.max(state.hero.level, ch.level || 1);
+    state.hero.atk = Math.max(state.hero.atk, ch.atk || state.hero.atk);
+    state.hero.def = Math.max(state.hero.def, ch.def || state.hero.def);
+    state.hero.mpMax = Math.max(state.hero.mpMax, ch.mpMax || state.hero.mpMax);
+    state.hero.mp = state.hero.mpMax;
+    state.hero.formation = ch.formation || 'balanced';
+    Object.assign(state.hero.skills, ch.skills || {});
+    if (state.hero.skills.logistics) {
+      world.hero.moveMax += state.hero.skills.logistics * 2;
+      world.hero.movePoints = world.hero.moveMax;
+    }
+    state.hero.artifacts = [...(ch.artifacts || [])];
+    for (const ak of state.hero.artifacts) {
+      const e = ARTIFACTS_FULL[ak]?.eff || {};
+      if (e.move) { world.hero.moveMax += e.move; world.hero.movePoints += e.move; }
+    }
   }
   syncMultiHeroBindings();
   world.setHeroDisplayName(state.hero.name);
@@ -1699,12 +1736,20 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
         .map(([k, v]) => `${SKILLS[k].name}${v}`).join(' · ') || '无';
       saveRecord('win');
       recordVictory({ day: state.day, diff: getDifficultyKey(), scenario: state.scenario });
+      let campBanner = '';
+      if (state.campaignChapter) {
+        recordCampaignChapterWin(state.campaignChapter, h, state.day);
+        const chDef = CAMPAIGN_CHAPTERS.find(x => x.chapter === state.campaignChapter);
+        campBanner = state.campaignChapter < 3
+          ? `<br><span style="color:#4ade80;font-weight:700">★ 剧情战役【${chDef?.title || ''}】凯旋！下一章已解锁，英雄属性与神器已存档继承！</span>`
+          : `<br><span style="color:#fde047;font-weight:700">👑 《王座纪元三部曲》三章全数通关！加冕永恒统帅！</span>`;
+      }
       const best = bestRecord();
       const bestText = best ? `<br><span class="cg-best">最佳：${best.day} 天通关（${{ easy: '简单', normal: '普通', hard: '困难' }[best.diff]}）</span>` : '';
       ui.showVictoryCG(
         `用时 <b>${state.day}</b> 天 · 获胜 <b>${state.battlesWon}</b> 场 · 累计击杀 <b>${state.totalKills}</b><br>` +
         `英雄 Lv.${h.level}（攻${h.atk} 防${h.def}） · 剩余兵力 ${armyLeft}<br>` +
-        `<span class="cg-skills">${skillText}</span>${bestText}`,
+        `<span class="cg-skills">${skillText}</span>${bestText}${campBanner}`,
         () => location.reload(),
         () => { refreshUI(); offerSkillChoices(); });
       return;

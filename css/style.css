@@ -276,7 +276,7 @@ h1, .cg-title, .load-title, .modal-title { font-family: "Ma Shan Zheng", "Noto S
 }
 
 /* ---------- 提示气泡 ---------- */
-#toasts { position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 40; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; }
+#toasts { position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 90; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; }
 .toast {
   background: rgba(20,15,9,.94); border: 1px solid var(--gold-dark); border-radius: 8px;
   padding: 7px 18px; font-size: 13.5px; color: var(--text-hi);
@@ -294,7 +294,7 @@ h1, .cg-title, .load-title, .modal-title { font-family: "Ma Shan Zheng", "Noto S
 
 /* ---------- Steam 风格成就解锁弹窗（右下角） ---------- */
 #ach-toasts {
-  position: fixed; right: 16px; bottom: 194px; z-index: 55;
+  position: fixed; right: 16px; bottom: 194px; z-index: 95;
   display: flex; flex-direction: column; gap: 8px; pointer-events: none;
 }
 .ach-toast {
@@ -343,7 +343,7 @@ h1, .cg-title, .load-title, .modal-title { font-family: "Ma Shan Zheng", "Noto S
 
 /* ---------- 战术悬浮提示 ---------- */
 #tooltip {
-  position: fixed; z-index: 45; pointer-events: none; max-width: 280px;
+  position: fixed; z-index: 85; pointer-events: none; max-width: 280px;
   background: rgba(15,12,7,.96); border: 1.5px solid var(--gold-dark); border-radius: 8px;
   padding: 8px 12px; font-size: 12px; line-height: 1.55; color: var(--text-hi);
   box-shadow: 0 8px 24px rgba(0,0,0,.65);
@@ -355,7 +355,7 @@ h1, .cg-title, .load-title, .modal-title { font-family: "Ma Shan Zheng", "Noto S
 
 /* ---------- 模态框（城堡/英雄/王国/图鉴/成就/设置） ---------- */
 #modal {
-  position: fixed; inset: 0; z-index: 50; background: rgba(5,4,2,.76);
+  position: fixed; inset: 0; z-index: 80; background: rgba(5,4,2,.76);
   display: flex; align-items: center; justify-content: center;
   backdrop-filter: blur(4px);
 }

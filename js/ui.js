@@ -13,6 +13,7 @@ import {
 import { getProfile, isUnlocked, achievementProgress, getCommanderRank } from './achievements.js';
 import { playRichSfx } from './audio_ex.js';
 import { getLang, setLang, applyStaticI18n, t as i18nT } from './i18n.js';
+import { CAMPAIGN_CHAPTERS, loadCampaign, resetCampaign } from './campaign.js';
 
 const $ = id => document.getElementById(id);
 const RES_NAME = { gold: '金币', wood: '木材', ore: '矿石' };
@@ -97,6 +98,7 @@ export class UI {
     bindClick('btn-codex', () => this.openCodex());
     bindClick('btn-achievements', () => handlers.onOpenAchievements?.());
     bindClick('btn-start-codex', () => this.openCodex());
+    bindClick('btn-start-campaign', () => this.openCampaignModal(ch => handlers.onStartCampaign?.(ch, this.selectedClass)));
     bindClick('btn-start-ach', () => handlers.onOpenAchievements?.());
     bindClick('btn-start-help', () => this.openHelp());
     bindClick('btn-lang-toggle', () => {
@@ -1359,6 +1361,69 @@ export class UI {
       if (next) next.onclick = () => { if (histIdx > 0) { histIdx--; renderKingdom(); } };
     };
     renderKingdom();
+  }
+
+  // ---------- 3 章节联动剧情战役《王座纪元三部曲》选择弹窗 ----------
+  openCampaignModal(onStartChapter) {
+    const render = () => {
+      const prog = loadCampaign();
+      const ch = prog.carryHero;
+      const allCleared = prog.cleared[1] && prog.cleared[2] && prog.cleared[3];
+      const carryBanner = ch
+        ? `<div class="barracks done" style="margin-bottom:10px;justify-content:space-between">
+             <div style="display:flex;align-items:center;gap:8px">
+               ${heroPortrait(ch.classId, 32)}
+               <span><b>历战继承统帅：</b>${ch.name} Lv.${ch.level}（攻${ch.atk} 防${ch.def} 魔${ch.mpMax} · 随身神器 ${ch.artifacts?.length || 0} 件）</span>
+             </div>
+             <small style="color:#4ade80">出征第二/三章自动继承</small>
+           </div>`
+        : `<div class="barracks" style="margin-bottom:10px"><span>完成第一章后，你的英雄等级、属性、技能与全部传奇宝物将跨章节继承至后续史诗战役！</span></div>`;
+
+      const cards = CAMPAIGN_CHAPTERS.map(c => {
+        const unlocked = c.chapter <= prog.unlockedChapter;
+        const cleared = prog.cleared[c.chapter];
+        const diffLbl = { easy: '简单', normal: '普通', hard: '困难' }[c.diff] || '普通';
+        return `<div class="card ${cleared ? 'card-built' : ''}" style="${unlocked ? '' : 'opacity:.52'}">
+          <div>
+            <div class="card-title">${icon(c.chapter === 3 ? 'dragon' : c.chapter === 2 ? 'crown' : 'sword', 16)} ${c.title}
+              ${cleared ? `<small style="color:#4ade80">✔ 最佳 ${cleared.day} 天</small>` : (unlocked ? '<small style="color:#fde047">可出征</small>' : '<small>🔒 未解锁</small>')}
+            </div>
+            <div style="font-size:11.5px;color:var(--gold);margin-bottom:4px">${c.subtitle} · 难度：${diffLbl}</div>
+            <div class="card-stats" style="line-height:1.6">${c.lore}</div>
+            <div class="card-trait" style="margin-top:5px">🎯 目标：${c.goal}</div>
+            <div style="font-size:10.5px;color:var(--text-dim);margin-top:3px">✦ ${c.rewardTip}</div>
+          </div>
+          <div class="card-btns" style="margin-top:10px">
+            <button data-camp-ch="${c.chapter}" ${unlocked ? '' : 'disabled'}>${unlocked ? (cleared ? '重温此章' : '⚔ 启程出征') : '需先通关前章'}</button>
+          </div>
+        </div>`;
+      }).join('');
+
+      this.openModal(
+        `<div class="modal-title">${icon('crown', 20)} 剧情战役 · 《王座纪元三部曲》</div>
+         ${allCleared ? '<div class="barracks done" style="justify-content:center;border-color:#fbbf24"><span>👑 恭喜加冕【王座三部曲永恒统帅】殿堂荣耀！三章全数通关！</span></div>' : ''}
+         ${carryBanner}
+         <div class="cards-wide" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">${cards}</div>
+         <div class="modal-btns">
+           <button id="btn-camp-reset" class="btn-gold btn-danger btn-sm">重置战役进度</button>
+           <button id="btn-close-modal" class="btn-gold">返回主界面</button>
+         </div>`
+      );
+      $('btn-close-modal').onclick = () => this.closeModal();
+      $('btn-camp-reset').onclick = () => {
+        resetCampaign();
+        this.toast('剧情战役进度已重置', 'warn');
+        render();
+      };
+      this.els.modalBox.querySelectorAll('[data-camp-ch]').forEach(btn => {
+        btn.onclick = () => {
+          const chNum = Number(btn.dataset.campCh);
+          const def = CAMPAIGN_CHAPTERS.find(x => x.chapter === chNum);
+          if (def) { this.closeModal(); onStartChapter?.(def); }
+        };
+      });
+    };
+    render();
   }
 
   // ---------- 百科图鉴（兵种特技 / 法术 / 宝物套装 / 奇观） ----------

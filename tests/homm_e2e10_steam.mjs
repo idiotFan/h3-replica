@@ -79,6 +79,18 @@ async function main() {
   await sleep(100);
   check('双语切换回简体中文无残留', await evl(`__game.getLang() === 'zh' && document.getElementById('btn-start-codex').textContent === '图鉴百科'`));
 
+  // 测试 3 章节联动剧情战役弹窗 + 层级不被标题页遮挡
+  await evl(`document.getElementById('btn-start-campaign').click()`);
+  await sleep(160);
+  check('3 章节联动剧情战役《王座纪元三部曲》弹窗正常展示且位于标题页上方', await evl(`(() => {
+    const box = document.getElementById('modal-box');
+    if (!box || document.querySelectorAll('[data-camp-ch]').length !== 3 || !box.textContent.includes('翡翠破晓')) return false;
+    const r = box.getBoundingClientRect();
+    const topEl = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!topEl && (box === topEl || box.contains(topEl));
+  })()`));
+  await evl(`__game.ui.closeModal()`);
+
   // 选择双王争霸 + 奥术大法师 + 黄金时代词条 + 自定义种子 + 普通难度开局
   await evl(`document.getElementById('map-seed').value = 'STEAM-98'`);
   await evl(`document.querySelector('[data-scen="twin_crowns"]').click()`);

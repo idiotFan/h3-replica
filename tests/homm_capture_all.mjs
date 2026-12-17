@@ -74,6 +74,12 @@ async function main() {
   await sleep(1000);
   await shot('01_title');
 
+  // 1.5 Story Campaign 3-Chapter Modal
+  await evl(`document.getElementById('btn-start-campaign')?.click()`);
+  await sleep(350);
+  await shot('09_campaign');
+  await evl(`__game.ui.closeModal()`);
+
   // 2. Start normal game -> World Map
   await evl(`document.querySelector('button[data-diff="normal"]')?.click()`);
   await waitFor(`__game.state.mode === 'map'`, 15000);

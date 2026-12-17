@@ -20,6 +20,7 @@ const DICT = {
   'start.hard':     { zh: '困难', en: 'Hard' },
   'start.hardSub':  { zh: '硬核策略', en: 'Hardcore' },
   'start.continue': { zh: '继续上次征程', en: 'Continue Campaign' },
+  'start.campaign': { zh: '⚔ 剧情战役', en: '⚔ Campaign' },
   'start.codex':    { zh: '图鉴百科', en: 'Codex' },
   'start.ach':      { zh: '生涯成就', en: 'Achievements' },
   'start.help':     { zh: '玩法指南', en: 'Guide' },
@@ -101,6 +102,7 @@ export function applyStaticI18n() {
   setText('button[data-diff="hard"] b', 'start.hard');
   setText('button[data-diff="hard"] small', 'start.hardSub');
   setText('#btn-continue-save', 'start.continue');
+  setText('#btn-start-campaign', 'start.campaign');
   setText('#btn-start-codex', 'start.codex');
   setText('#btn-start-ach', 'start.ach');
   setText('#btn-start-help', 'start.help');

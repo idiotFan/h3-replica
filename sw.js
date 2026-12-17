@@ -36,6 +36,7 @@ const SHELL = [
   './js/town_view.js',
   './js/events.js',
   './js/i18n.js',
+  './js/campaign.js',
   './js/content.js',
   './js/achievements.js',
   './js/landmarks3d.js',
