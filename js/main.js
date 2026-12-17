@@ -2973,6 +2973,29 @@ renderer.domElement.addEventListener('pointerup', e => {
           onEngage: canEngageNow ? () => startBattle(hitObj) : null,
         });
       }
+    } else if (state.mode === 'battle' && battle && !battle.activeSpell && !ui.isModalOpen()) {
+      // 经典 H3 战场右键单位即时侦察卡（点击单位模型或其脚下六角格均可弹出完整属性/增益/战绩面板）
+      setPointer(e);
+      raycaster.setFromCamera(pointer, camera);
+      const unitMeshes = battle.stacks.filter(s => s.alive).map(s => s.mesh);
+      let hitSt = null;
+      const uHits = raycaster.intersectObjects(unitMeshes, true);
+      if (uHits.length) {
+        let g = uHits[0].object;
+        while (g && !g.userData.stack) g = g.parent;
+        if (g?.userData?.stack) hitSt = g.userData.stack;
+      }
+      if (!hitSt && battle.hexInst) {
+        const hHits = raycaster.intersectObject(battle.hexInst);
+        if (hHits.length && hHits[0].instanceId !== undefined) {
+          const id = hHits[0].instanceId;
+          hitSt = battle.stackAt(Math.floor(id / battle.hexBC), id % battle.hexBC) || null;
+        }
+      }
+      if (hitSt) {
+        sfx('click');
+        ui.openBattleStackInspect(hitSt, battle);
+      }
     }
     return;
   }
@@ -3331,6 +3354,18 @@ function loop() {
       camera.position.add(_panDelta);
       cameraFree = true;
       camFreeGoal.copy(controls.target);
+    },
+    onRightStick: (rx, ry) => {
+      const offset = camera.position.clone().sub(controls.target);
+      if (rx !== 0) {
+        offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), -rx * dt * 1.9);
+      }
+      if (ry !== 0) {
+        const len = offset.length();
+        const nextLen = clamp(len * (1 + ry * dt * 1.15), controls.minDistance || 9, controls.maxDistance || 38);
+        offset.setLength(nextLen);
+      }
+      camera.position.copy(controls.target).add(offset);
     },
     onButton: btn => {
       if (btn === 'B') {

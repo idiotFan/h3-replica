@@ -53,6 +53,12 @@ export function pollGamepad(dt, hooks) {
   if ((ax !== 0 || ay !== 0) && !hooks.modalOpen && hooks.mode === 'map') {
     hooks.onPan?.(ax, ay);
   }
+  // 右摇杆平滑旋转视角与缩放镜头（Steam Deck / Xbox 完整 3D 镜头操控）
+  const rx = Math.abs(gp.axes[2] || 0) > DEAD ? gp.axes[2] : 0;
+  const ry = Math.abs(gp.axes[3] || 0) > DEAD ? gp.axes[3] : 0;
+  if ((rx !== 0 || ry !== 0) && !hooks.modalOpen && (hooks.mode === 'map' || hooks.mode === 'battle')) {
+    hooks.onRightStick?.(rx, ry);
+  }
 
   // 标准 XInput / Steam Deck 键位边沿触发（避免按住连发）
   const map = [

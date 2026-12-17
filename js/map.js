@@ -252,9 +252,17 @@ export class WorldMap {
     }
     const cloudOp = a.cloud + (b.cloud - a.cloud) * k;
     for (const c of this.clouds) c.material.opacity = cloudOp;
-    // 夜间灯火
-    const lampI = 0.4 + starK * 1.6;
-    for (const m of this.lampMats) m.emissiveIntensity = lampI;
+    // 夜间灯火（带轻微烛火呼吸起伏 + 城堡庭院暖金夜灯）
+    const baseLamp = 0.4 + starK * 1.6;
+    for (let i = 0; i < this.lampMats.length; i++) {
+      const flick = starK > 0.12 ? (Math.sin(this.time * 4.2 + i * 1.7) * 0.14 * starK) : 0;
+      this.lampMats[i].emissiveIntensity = baseLamp + flick;
+    }
+    if (this.castleNightLight) {
+      this.castleNightLight.intensity = starK > 0.08
+        ? starK * (2.25 + Math.sin(this.time * 3.8) * 0.25)
+        : 0;
+    }
   }
 
   // ---------- 存档序列化 ----------
@@ -1174,6 +1182,11 @@ export class WorldMap {
     // 城堡
     this.addObject('castle', this.castlePos.x, this.castlePos.y, {});
     used.add(key(this.castlePos.x, this.castlePos.y));
+    // 夜间城堡暖金灯火点光源（日间强度为 0 零消耗，入夜点亮城门与庭院）
+    const cwL = this.tileWorld(this.castlePos.x, this.castlePos.y);
+    this.castleNightLight = new THREE.PointLight(0xffb454, 0, 15, 1.5);
+    this.castleNightLight.position.set(cwL.x, cwL.y + 3.2, cwL.z + 1.0);
+    this.scene.add(this.castleNightLight);
 
     // 全局野怪间隔守卫：避免矿场/宝物/奇观/巡逻野怪的警戒圈重叠造成双连埋伏
     const monsterPos = [];
@@ -1839,6 +1852,7 @@ export class WorldMap {
     this.scene.clear();
     this._pingRing = null;
     this._pingLife = 0;
+    this.castleNightLight = null;
     this.objects.clear();
     this.enemyHeroes = [];
     this.playerHeroes = [];
