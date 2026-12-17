@@ -2261,7 +2261,7 @@ export class UI {
       const bonusHtml = bonuses.map((b, i) => `
         <div class="card ${i === pickedIdx ? 'card-built' : ''}" data-camp-bonus="${i}" style="cursor:pointer;${i === pickedIdx ? 'border-color:var(--gold);box-shadow:0 0 12px rgba(255,215,107,.28)' : ''}">
           <div>
-            <div class="card-title">${icon(b.icon || 'star', 16)} ${b.title} ${i === pickedIdx ? '<small style="color:#4ade80">✔ 已选</small>' : ''}</div>
+            <div class="card-title"><kbd class="sp-key">${i + 1}</kbd>${icon(b.icon || 'star', 16)} ${b.title} ${i === pickedIdx ? '<small style="color:#4ade80">✔ 已选</small>' : ''}</div>
             <div class="card-stats">${b.desc}</div>
           </div>
         </div>`).join('');

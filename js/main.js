@@ -1492,6 +1492,8 @@ function buildSavePayload() {
     passive: h.passive ? { ...h.passive } : null,
     _sleeping: !!h._sleeping,
     rallyBuff: !!h.rallyBuff,
+    _hasteDay: h._hasteDay || 0,
+    _dimDoorDay: h._dimDoorDay || 0,
   });
   return {
     v: 2,
@@ -1523,6 +1525,7 @@ function buildSavePayload() {
       marketArtifacts: state.marketArtifacts || null,
       marketSold: state.marketSold || {},
       _marketRerollDay: state._marketRerollDay || 0,
+      _summonWeek: state._summonWeek || 0,
       _seenEvents: (state._seenEvents || []).slice(-30),
       battlesWon: state.battlesWon, totalKills: state.totalKills,
       barracksUpgraded: state.barracksUpgraded, won: state.won,
@@ -1647,6 +1650,7 @@ function applySavedState(s) {
   if (Array.isArray(s.marketArtifacts) && s.marketArtifacts.length) state.marketArtifacts = s.marketArtifacts;
   state.marketSold = (s.marketSold && typeof s.marketSold === 'object') ? s.marketSold : {};
   state._marketRerollDay = s._marketRerollDay || 0;
+  state._summonWeek = s._summonWeek || 0;
   state._seenEvents = Array.isArray(s._seenEvents) ? s._seenEvents : [];
   if (Array.isArray(s.heroes) && s.heroes.length) {
     state.heroes = s.heroes.map(h => {
@@ -3366,6 +3370,7 @@ document.addEventListener('keydown', e => {
           document.querySelector(`#modal-box button[data-adv-num="${n}"]:not([disabled])`)
           || (n <= 3 && document.querySelector(`#modal-box .skill-card[data-skill-num="${n}"]`))
           || (n <= 3 && document.querySelector(`#modal-box [data-arena-pick="${n - 1}"]`))
+          || (n <= 3 && document.querySelector(`#modal-box [data-camp-bonus="${n - 1}"]`))
           || (n <= 3 && document.querySelector(`#modal-box .skill-card[data-ev-idx="${n - 1}"]:not(.disabled)`));
         if (target) { e.preventDefault(); target.click(); return; }
       }
