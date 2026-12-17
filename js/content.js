@@ -82,6 +82,14 @@ export const TAVERN_HEROES = [
     specialty: '【王国财务官】每日王国金币额外 +300，初始习得【理财术 Lv.1】',
     startSkills: { estates: 1 }, goldDay: 300,
     army: [{ type: 'champion', count: 2 }, { type: 'swordsman2', count: 4 }] },
+  { id: 'lyra',    name: '莉拉 · 星界游侠',   classId: 'ranger',   cost: 2600,
+    specialty: '【星界箭雨】麾下远程部队伤害额外 +15%，初始习得【幸运术 Lv.1】与【后勤学 Lv.1】',
+    startSkills: { luck: 1, logistics: 1 }, passive: { rangedBonus: 0.15 },
+    army: [{ type: 'archer2', count: 10 }, { type: 'pikeman2', count: 10 }] },
+  { id: 'drako',   name: '德拉科 · 屠龙先锋', classId: 'warlord',  cost: 3600,
+    specialty: '【巨龙克星】自身攻击额外 +2，全军对黑龙额外 +25% 伤害，初始习得【进攻术 Lv.1】',
+    startSkills: { offense: 1 }, bonusAtk: 2, passive: { dragonSlayer: true },
+    army: [{ type: 'champion', count: 2 }, { type: 'griffin2', count: 4 }] },
 ];
 
 // ---------- 兵种特色技能（战斗系统实时生效 + 图鉴展示） ----------

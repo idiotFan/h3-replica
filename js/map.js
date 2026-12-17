@@ -250,7 +250,7 @@ export class WorldMap {
       this.oceanMat.uniforms.uSkyColor.value.copy(this.sky.material.uniforms.horizonColor.value);
       this.oceanMat.uniforms.uFogColor.value.copy(this.scene.fog.color);
     }
-    const cloudOp = a.cloud + (b.cloud - a.cloud) * k;
+    const cloudOp = (a.cloud + (b.cloud - a.cloud) * k) * 0.52;
     for (const c of this.clouds) c.material.opacity = cloudOp;
     // 夜间灯火（带轻微烛火呼吸起伏 + 城堡庭院暖金夜灯）
     const baseLamp = 0.4 + starK * 1.6;
@@ -504,9 +504,9 @@ export class WorldMap {
   buildAtmosphere() {
     for (let i = 0; i < 10; i++) {
       const cloud = makeCloudSprite();
-      const sc = rand(9, 18);
-      cloud.scale.set(sc, sc * 0.5, 1);
-      cloud.position.set(rand(-70, 70), rand(16, 26), rand(-70, 70));
+      const sc = rand(9, 17);
+      cloud.scale.set(sc, sc * 0.46, 1);
+      cloud.position.set(rand(-70, 70), rand(28, 38), rand(-70, 70));
       cloud.userData.speed = rand(0.4, 1.0);
       this.scene.add(cloud);
       this.clouds.push(cloud);

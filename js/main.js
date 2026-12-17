@@ -548,6 +548,7 @@ function openCastleModal(initialTab = 'recruit') {
       // 应用酒馆英雄独立个人专长（防御/魔力/移动力/王国金币/预解锁法术/战场被动）
       if (th.specialty) nh.personalSpecialty = th.specialty;
       if (th.startSkills) Object.assign(nh.skills, th.startSkills);
+      if (th.bonusAtk) nh.atk += th.bonusAtk;
       if (th.bonusDef) nh.def += th.bonusDef;
       if (th.bonusMp) { nh.mpMax += th.bonusMp; nh.mp = nh.mpMax; }
       if (th.goldDay) nh.goldDay = th.goldDay;

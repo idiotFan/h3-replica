@@ -97,16 +97,16 @@ async function main() {
   // 测试百科图鉴 5 大页签（含兵种六维条/21法术含冒险魔法/14宝物/17奇观/10传奇英雄）+ 实时搜索过滤
   await evl(`document.getElementById('btn-start-codex').click()`);
   await sleep(140);
-  check('百科图鉴支持 6 大分类（含兵种沙盘/21法术/16宝物/22奇观/10英雄/技能宗师）与搜索', await evl(`(() => {
+  check('百科图鉴支持 6 大分类（含兵种沙盘/21法术/16宝物/22奇观/12英雄/技能宗师）与搜索', await evl(`(() => {
     const tabs = document.querySelectorAll('[data-ct]').length === 6;
     const hasBars = document.querySelectorAll('.cdx-bars').length >= 16;
     const hasDuel = !!document.getElementById('cdx-duel-box') && document.getElementById('cdx-duel-box').textContent.includes('天界裁决+25%');
     const boxTxt0 = document.getElementById('modal-box').textContent;
-    const dynamicCounts = boxTxt0.includes('魔法典籍 (21)') && boxTxt0.includes('传奇宝物 (16)') && boxTxt0.includes('大陆奇观 (22)');
+    const dynamicCounts = boxTxt0.includes('魔法典籍 (21)') && boxTxt0.includes('传奇宝物 (16)') && boxTxt0.includes('大陆奇观 (22)') && boxTxt0.includes('传奇英雄 (12)');
     document.querySelector('[data-ct="spells"]')?.click();
     const hasAdvSpell = document.getElementById('modal-box').textContent.includes('次元之门');
     document.querySelector('[data-ct="heroes"]')?.click();
-    const heroCards = document.querySelectorAll('#modal-box .card').length === 10;
+    const heroCards = document.querySelectorAll('#modal-box .card').length === 12;
     document.querySelector('[data-ct="skills"]')?.click();
     const skillCards = document.querySelectorAll('#modal-box .card').length >= 7 && document.getElementById('modal-box').textContent.includes('宗师特技');
     const inp = document.getElementById('codex-search');
