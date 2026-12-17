@@ -436,7 +436,12 @@ async function main() {
   })()`));
   await evl(`document.getElementById('btn-kingdom')?.click()`);
   await sleep(120);
-  check('王国总览展示帝国总战力与皇家军师建言', await evl(`document.getElementById('modal-box').textContent.includes('帝国总战力') && document.getElementById('modal-box').textContent.includes('皇家军师建言')`));
+  check('王国总览展示帝国总战力、皇家军师建言与一键复制地图种子按钮', await evl(`(() => {
+    const txt = document.getElementById('modal-box').textContent;
+    const cs = document.getElementById('btn-copy-seed');
+    if (cs) cs.click();
+    return txt.includes('帝国总战力') && txt.includes('皇家军师建言') && !!cs && cs.textContent.includes('已复制');
+  })()`));
   await evl(`__game.ui.closeModal()`);
 
   // 测试经典第 16 大地标【帝国魔法学院】付费自选进修技能 + 新增【星界秘法套装】

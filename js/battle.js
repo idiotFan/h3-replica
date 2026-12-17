@@ -7,7 +7,7 @@ import { createUnit, createHero, makeObstacle, makeTree } from './assets/factory
 import { makeDetailTexture, makeCloudSprite } from './textures.js';
 import { makeAtmosphereSkyMaterial, makeLavaMaterial } from './shaders.js';
 import { getStoneTexture, getRoofTexture, getWoodTexture } from './landmarks3d.js';
-import { HERO_CLASSES, FORMATIONS, ARTIFACTS_FULL, ARTIFACT_SETS } from './content.js';
+import { HERO_CLASSES, FORMATIONS, ARTIFACTS_FULL, ARTIFACT_SETS, SPELL_META } from './content.js';
 import { playRichSfx, playUnitAttackSfx } from './audio_ex.js';
 
 const { COLS: BC, ROWS: BR } = BATTLE;
@@ -460,11 +460,18 @@ export class Battle {
       }
     }
 
-    // 主动单位旋转金锥标记
+    // 主动单位旋转金锥标记 + 脚下呼吸金光环（多编队大场面一眼锁定当前行动兵种）
     this.marker = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.44, 4), new THREE.MeshBasicMaterial({ color: 0xffd76b }));
     this.marker.rotation.x = Math.PI;
     this.marker.visible = false;
     s.add(this.marker);
+    this.activeRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.62, 0.80, 28),
+      new THREE.MeshBasicMaterial({ color: 0xffd76b, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false })
+    );
+    this.activeRing.rotation.x = -Math.PI / 2;
+    this.activeRing.visible = false;
+    s.add(this.activeRing);
 
     // 战场悬停路径预览点池（可视化精确行军路线）
     this.hoverPathDots = [];
@@ -2292,21 +2299,33 @@ export class Battle {
     this.refreshUI();
   }
 
-  /** 施法时让英雄指挥台释放一束奥术光环 */
+  /** 施法时让英雄指挥台释放四系元素光环 + 英雄振臂施法微跃 + 粒子爆发 */
   _heroCastAura(side, color = 0xc084fc) {
     const hv = side === 0 ? this.playerHeroVisual : this.enemyHeroVisual;
     if (!hv) return;
     const ring = new THREE.Mesh(
       new THREE.TorusGeometry(0.95, 0.08, 8, 24),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 })
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92 })
     );
     ring.rotation.x = Math.PI / 2;
     ring.position.set(hv.dais.position.x, 0.6, hv.dais.position.z);
     this.root.add(ring);
+    this.particles?.burst(hv.dais.position.x, 1.35, hv.dais.position.z, { color, n: 14, speed: 1.8, up: 2.6, life: 0.65 });
+    const baseHeroY = hv.hero ? hv.hero.position.y : 0;
     Tweens.add({
-      dur: this.dur(0.45), ease: easeOut,
-      onUpdate: k => { ring.position.y = 0.6 + k * 2.1; ring.scale.setScalar(1 + k * 0.6); ring.material.opacity = 0.9 * (1 - k); },
-      onDone: () => { disposeObject3D(ring); this.root.remove(ring); },
+      dur: this.dur(0.48), ease: easeOut,
+      onUpdate: k => {
+        if (this._disposed) return;
+        ring.position.y = 0.6 + k * 2.2;
+        ring.scale.setScalar(1 + k * 0.72);
+        ring.material.opacity = 0.92 * (1 - k);
+        if (hv.hero) hv.hero.position.y = baseHeroY + Math.sin(k * Math.PI) * 0.28;
+      },
+      onDone: () => {
+        if (hv.hero) hv.hero.position.y = baseHeroY;
+        disposeObject3D(ring);
+        this.root.remove(ring);
+      },
     });
   }
 
@@ -2381,7 +2400,9 @@ export class Battle {
     this.anyActionTaken = true;
     this.busy = true;
     this.onSpellCast?.(key);
-    this._heroCastAura(0);
+    const schoolColors = { fire: 0xf97316, water: 0x38bdf8, air: 0xfde047, earth: 0x4ade80 };
+    const sch = SPELL_META[key]?.school || 'air';
+    this._heroCastAura(0, schoolColors[sch] || 0xc084fc);
     sfx('magic');
 
     const lvl = this.hero.level;
@@ -2955,8 +2976,15 @@ export class Battle {
       this.marker.visible = true;
       this.marker.position.set(st.mesh.position.x, 1.78 + Math.sin(this.time * 4) * 0.12, st.mesh.position.z);
       this.marker.rotation.y += dt * 2.2;
+      if (this.activeRing) {
+        this.activeRing.visible = true;
+        this.activeRing.position.set(st.mesh.position.x, UNIT_Y + 0.045, st.mesh.position.z);
+        this.activeRing.scale.setScalar(0.95 + Math.sin(this.time * 4.5) * 0.08);
+        this.activeRing.material.color.setHex(st.side === 0 ? 0xffd76b : 0xf87171);
+      }
     } else {
       this.marker.visible = false;
+      if (this.activeRing) this.activeRing.visible = false;
     }
     for (const st of this.stacks) {
       if (!st.alive) continue;

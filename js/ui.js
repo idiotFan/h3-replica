@@ -1765,7 +1765,10 @@ export class UI {
     const chronHtml = chronicle.length
       ? `<div class="chronicle-list">${chronicle.slice(0, 20).map(c => `<div class="chronicle-item"><b>第${c.day}天</b>${c.text}</div>`).join('')}</div>`
       : '<div style="font-size:12px;color:var(--text-dim);margin-top:4px">征程刚刚启幕，静候史诗书写…</div>';
-    const seedBadge = world?.mapSeed ? `<small style="font-size:11px;color:var(--text-dim);margin-left:8px">种子: ${world.mapSeed}</small>` : '';
+    const seedStr = world?.mapSeed ? String(world.mapSeed) : '';
+    const seedBadge = seedStr
+      ? `<button id="btn-copy-seed" type="button" class="btn-gold btn-sm" style="margin-left:10px;vertical-align:middle;font-size:11px;padding:2px 8px" title="点击复制本地图种子分享给好友复现同图！">📋 种子: ${seedStr}</button>`
+      : '';
     const totalMight = (state.heroes || [state.hero]).reduce((sum, hr) =>
       sum + (hr.army || []).reduce((s, a) => {
         const u = UNITS[a.type];
@@ -1837,6 +1840,13 @@ export class UI {
          <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭</button></div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
+      const csBtn = $('btn-copy-seed');
+      if (csBtn && seedStr) csBtn.onclick = () => {
+        try { navigator.clipboard?.writeText(seedStr)?.catch?.(() => {}); } catch (e) {}
+        playRichSfx('ui_tab');
+        csBtn.textContent = `✔ 已复制 ${seedStr}`;
+        this.toast(`📋 已复制地图种子【${seedStr}】，可在开局界面输入复现相同大陆！`, 'good');
+      };
       const prev = $('kh-prev'), next = $('kh-next');
       if (prev) prev.onclick = () => { if (histIdx < history.length - 1) { histIdx++; renderKingdom(); } };
       if (next) next.onclick = () => { if (histIdx > 0) { histIdx--; renderKingdom(); } };

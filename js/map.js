@@ -302,6 +302,7 @@ export class WorldMap {
       }
     } else {
       baseSeed = randInt(1, 999);
+      this.mapSeed = `ISLE-${baseSeed}`;
     }
     const n1 = makeNoise(baseSeed), n2 = makeNoise(baseSeed + 137);
     const nC = makeNoise(baseSeed + 271); // 大陆遮罩噪声
