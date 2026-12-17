@@ -86,8 +86,8 @@ async function main() {
   await sleep(1000);
   await shot('02_map_day');
 
-  // 3. Castle Building Tree tab (give sample built structures to showcase evolving Castle Panorama!)
-  await evl(`__game.state.buildings = { city_hall: true, citadel: true, mage_guild_2: true, tavern: true, blacksmith: true };`);
+  // 3. Castle Building Tree tab (give sample built structures + Griffin Week to showcase evolving Castle Panorama!)
+  await evl(`__game.state.buildings = { city_hall: true, citadel: true, mage_guild_2: true, tavern: true, blacksmith: true }; __game.state.weekEvent = { id: 'griffin', name: '狮鹫之周', desc: '狮鹫繁衍生息' };`);
   await evl(`document.getElementById('btn-castle-quick')?.click()`);
   await sleep(400);
   await evl(`document.querySelector('[data-tab="build"]')?.click()`);

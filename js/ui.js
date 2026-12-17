@@ -400,11 +400,16 @@ export class UI {
     if (active) items.push(this.queueChip(active, true));
     for (const st of queue.slice(0, 10)) if (st.alive) items.push(this.queueChip(st, false));
     this.els.queue.innerHTML = items.join('');
+    this.els.queue.querySelectorAll('.q-chip').forEach(el => {
+      const sid = Number(el.dataset.stackId);
+      el.onmouseenter = e => this.h.onQueueHover?.(sid, e);
+      el.onmouseleave = () => this.h.onQueueLeave?.();
+    });
     const ri = $('round-ind');
     if (ri) ri.textContent = `第 ${round} 回合`;
   }
   queueChip(st, isActive) {
-    return `<div class="chip q-chip ${isActive ? 'q-active' : ''}" style="border-color:${st.side === 0 ? '#3b82f6' : '#ef4444'}">
+    return `<div class="chip q-chip ${isActive ? 'q-active' : ''}" data-stack-id="${st.id}" style="border-color:${st.side === 0 ? '#3b82f6' : '#ef4444'};cursor:pointer">
       ${unitBadge(st.type, 15)}${st.t.name}<b>${st.count}</b></div>`;
   }
   updateActivePanel(st, heroMp) {

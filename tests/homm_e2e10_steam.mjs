@@ -293,6 +293,15 @@ async function main() {
     const pick = b.previewMeleeAttack(e, b.hexWorld(e.col - 1, e.row));
     return !!pick && !!pick.node && b._hoverAttackTarget === e;
   })()`));
+  check('悬停敌军/队列徽章于六角棋盘高亮真实威胁范围', await evl(`(() => {
+    const b = __game.getBattle();
+    const e = b.aliveStacks(1)[0];
+    if (!e) return false;
+    const cnt = b.previewEnemyThreat(e);
+    const hasChipId = !!document.querySelector('#queue .q-chip[data-stack-id]');
+    b.clearEnemyThreat();
+    return cnt > 0 && hasChipId && b._threatStack === null;
+  })()`));
   check('军需弹药车赋予远程部队无限弹药', await evl(`__game.getBattle().aliveStacks(0).some(s => s.t.shots && s.infiniteAmmo === true)`));
   check('狮鹫具备双倍反击次数', await evl(`(() => {
     const g = __game.getBattle().aliveStacks(0).find(s => s.type === 'griffin' || s.type === 'griffin2');

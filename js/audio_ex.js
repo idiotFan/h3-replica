@@ -341,3 +341,77 @@ export function playRichSfx(kind) {
       break;
   }
 }
+
+/** 差异化兵种战斗声效（弓弦震响 / 钢剑铿锵 / 狮鹫长鸣 / 铁骑冲锋 / 恶狼低吼 / 幽魂铃音 / 巨龙咆哮） */
+export function playUnitAttackSfx(unitType, shoot = false) {
+  if (mutedFlag) return;
+  const ac = ensureAC();
+  if (!ac || ac.state === 'suspended') return;
+  const v = masterVol * sfxVol;
+  if (v <= 0.005) return;
+
+  if (shoot || unitType === 'archer' || unitType === 'archer2') {
+    // 弓弦拨弹 + 破空高频哨音
+    softNote(195, 0.11, 0.10, 'triangle', 0, 950);
+    softNote(920, 0.08, 0.055, 'sine', 0.03, 2800);
+    return;
+  }
+  switch (unitType) {
+    case 'griffin':
+    case 'griffin2': {
+      // 狮鹫鹰唳高鸣（频率滑音）
+      const t = ac.currentTime;
+      const osc = ac.createOscillator(), filt = ac.createBiquadFilter(), g = ac.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1280, t);
+      osc.frequency.exponentialRampToValueAtTime(2150, t + 0.08);
+      osc.frequency.exponentialRampToValueAtTime(980, t + 0.24);
+      filt.type = 'bandpass'; filt.frequency.setValueAtTime(1600, t); filt.Q.setValueAtTime(2.2, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.09 * v, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + 0.25);
+      osc.connect(filt); filt.connect(g); g.connect(ac.destination);
+      osc.start(t); osc.stop(t + 0.27);
+      break;
+    }
+    case 'champion':
+    case 'champion2':
+      // 铁骑冲锋号角短音 + 沉重枪击
+      softNote(146.8, 0.16, 0.13, 'triangle', 0, 680);
+      softNote(293.7, 0.22, 0.09, 'sawtooth', 0.04, 1100);
+      softNote(1180, 0.10, 0.06, 'sine', 0.07, 2600);
+      break;
+    case 'swordsman':
+    case 'swordsman2':
+    case 'pikeman':
+    case 'pikeman2':
+      // 钢刃交锋泛音清鸣
+      softNote(1320, 0.12, 0.065, 'sine', 0, 3200);
+      softNote(1975, 0.15, 0.048, 'triangle', 0.02, 3400);
+      break;
+    case 'wolf':
+      // 荒原恶狼低吼扑咬
+      softNote(135, 0.18, 0.12, 'sawtooth', 0, 440);
+      softNote(95, 0.16, 0.10, 'sawtooth', 0.05, 340);
+      break;
+    case 'ghost':
+      // 幽魂空灵摄魂铃音
+      softNote(784, 0.34, 0.075, 'sine', 0, 2200);
+      softNote(830.6, 0.36, 0.06, 'sine', 0.04, 2100);
+      break;
+    case 'skeleton':
+      // 骸骨清脆撞击
+      softNote(520, 0.07, 0.08, 'triangle', 0, 1500);
+      softNote(390, 0.08, 0.07, 'triangle', 0.04, 1200);
+      break;
+    case 'orc':
+      // 兽人重斧劈斩
+      softNote(120, 0.16, 0.13, 'triangle', 0, 520);
+      softNote(185, 0.12, 0.09, 'sawtooth', 0.03, 680);
+      break;
+    case 'dragon':
+      // 暗黑巨龙沉雷咆哮
+      playRichSfx('dragon_breath');
+      break;
+  }
+}

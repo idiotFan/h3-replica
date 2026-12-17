@@ -207,6 +207,28 @@ const ui = new UI({
   onOpenHeroSheet: () => openHeroSheetModal(),
   onOpenKingdom: () => ui.openKingdom(state, world),
   onOpenAchievements: () => ui.openAchievements(loadRecords()),
+  onQueueHover: (stackId, ev) => {
+    if (state.mode !== 'battle' || !battle || battle.busy || battle.activeSpell) return;
+    const st = battle.stacks.find(s => s.id === stackId && s.alive);
+    if (!st) return;
+    const reachCnt = battle.previewEnemyThreat(st);
+    const t = st.t;
+    const tr = (UNIT_TRAITS[st.type] || []).map(x => x.name).join(' · ');
+    const threatLine = st.side === 1
+      ? (battle.canShoot(st)
+        ? `<div class="tt-warn">🏹 远程火力：全图射程威胁</div>`
+        : `<div class="tt-warn">⚔ 威胁范围：已于棋盘红格标出 ${reachCnt} 格可达域</div>`)
+      : `<div class="tt-safe">✦ 已于战场高亮标出友军位置</div>`;
+    ui.showTooltip(ev.clientX, ev.clientY - 12,
+      `<b style="color:${st.side === 0 ? '#93c5fd' : '#fca5a5'}">${st.side === 0 ? '我方' : '敌方'} · ${t.name} x${st.count}</b><br>` +
+      `生命 ${st.topHP}/${t.hp} · 攻${t.atk} 防${t.def} · 伤${t.dmg[0]}-${t.dmg[1]} · 速${battle.effSpd(st)}<br>` +
+      `剩余反击：${st.retaliationsLeft > 50 ? '无限' : st.retaliationsLeft}${threatLine}` +
+      (tr ? `<div class="tt-trait">✦ ${tr}</div>` : ''));
+  },
+  onQueueLeave: () => {
+    if (battle && !battle.activeSpell) battle.clearEnemyThreat();
+    ui.hideTooltip();
+  },
   getCamera: () => camera,
 });
 setAchievementListener(def => ui.showAchievementToast(def));
@@ -2024,6 +2046,7 @@ renderer.domElement.addEventListener('pointermove', e => {
     } else if (st && st.side === 0 && !battle.busy) {
       battle.clearSpellPreview();
       if (hoveredStack && hoveredStack.side === 1 && battle.attackable.has(hoveredStack.id)) {
+        battle.clearEnemyThreat();
         const hitPt = uHits.length ? uHits[0].point : (hHits.length ? hHits[0].point : null);
         const meleePick = !battle.canShoot(st) ? battle.previewMeleeAttack(hoveredStack, hitPt) : null;
         if (!meleePick) { battle.clearAttackPreview(); battle.hideHoverPath(); }
@@ -2041,20 +2064,31 @@ renderer.domElement.addEventListener('pointermove', e => {
       } else if (hoveredStack) {
         battle.clearAttackPreview();
         battle.hideHoverPath();
+        let threatHtml = '';
+        if (hoveredStack.side === 1) {
+          const reachCnt = battle.previewEnemyThreat(hoveredStack);
+          threatHtml = battle.canShoot(hoveredStack)
+            ? `<div class="tt-warn">🏹 远程火力：全图射程威胁</div>`
+            : `<div class="tt-warn">⚔ 威胁范围：棋盘红格显示其下回合可达 ${reachCnt} 格</div>`;
+        } else {
+          battle.clearEnemyThreat();
+        }
         const t = hoveredStack.t;
         const tr = (UNIT_TRAITS[hoveredStack.type] || []).map(x => x.name).join(' · ');
         ui.showTooltip(e.clientX, e.clientY,
           `<b style="color:${hoveredStack.side === 0 ? '#93c5fd' : '#fca5a5'}">${hoveredStack.side === 0 ? '我方' : '敌方'} · ${t.name} x${hoveredStack.count}</b><br>` +
           `生命 ${hoveredStack.topHP}/${t.hp} · 攻${t.atk} 防${t.def} · 伤${t.dmg[0]}-${t.dmg[1]} · 速${battle.effSpd(hoveredStack)}<br>` +
-          `剩余反击：${hoveredStack.retaliationsLeft > 50 ? '无限' : hoveredStack.retaliationsLeft}` +
+          `剩余反击：${hoveredStack.retaliationsLeft > 50 ? '无限' : hoveredStack.retaliationsLeft}${threatHtml}` +
           (tr ? `<div class="tt-trait">✦ ${tr}</div>` : ''));
         shown = true;
       } else if (hoverHex) {
         battle.clearAttackPreview();
+        battle.clearEnemyThreat();
         const canStep = battle.showHoverPath(hoverHex.col, hoverHex.row);
         renderer.domElement.style.cursor = canStep ? 'pointer' : 'default';
       } else {
         battle.clearAttackPreview();
+        battle.clearEnemyThreat();
         battle.hideHoverPath();
       }
     }

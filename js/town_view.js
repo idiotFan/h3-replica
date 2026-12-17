@@ -17,6 +17,36 @@ export function renderTownPanorama(state) {
   const hasGrail = !!b.grail_shrine;
 
   const builtCount = Object.values(b).filter(Boolean).length + (hasBarracks ? 1 : 0);
+  const wk = state.weekEvent || null;
+  let festivalSvg = '';
+  if (wk?.id === 'griffin') {
+    // 狮鹫之周：3 只皇家狮鹫剪影振翅翱翔于王城晴空！
+    festivalSvg = `<g class="pano-festival-fly" fill="#1e293b" opacity="0.72">
+      <path d="M180,44 q9,-9 18,-2 q9,-7 18,2 q-9,-2 -18,4 q-9,-6 -18,-4 Z"/>
+      <path d="M235,31 q7,-7 14,-1 q7,-6 14,1 q-7,-1 -14,3 q-7,-4 -14,-3 Z"/>
+      <path d="M590,38 q10,-10 20,-2 q10,-8 20,2 q-10,-2 -20,4 q-10,-6 -20,-4 Z"/>
+    </g>`;
+  } else if (wk?.id === 'harvest' || wk?.id === 'fortune') {
+    // 丰收/幸运之周：漫天鎏金光点与丰收星辉在城头飘扬
+    festivalSvg = `<g class="pano-festival-float" fill="#fde047">
+      <circle cx="150" cy="48" r="2.4" opacity="0.85"/><circle cx="285" cy="36" r="2" opacity="0.75"/>
+      <circle cx="385" cy="28" r="2.8" opacity="0.9"/><circle cx="515" cy="34" r="2.2" opacity="0.8"/>
+      <circle cx="640" cy="44" r="2.5" opacity="0.85"/><circle cx="750" cy="52" r="2" opacity="0.7"/>
+    </g>`;
+  } else if (wk?.id === 'arcane') {
+    // 奥术涌动之周：魔法塔天穹流淌紫色星界符文辉光
+    festivalSvg = `<g class="pano-festival-pulse" stroke="#d8b4fe" fill="none" stroke-width="1.4" opacity="0.78">
+      <circle cx="574" cy="24" r="16" stroke-dasharray="4 4"/>
+      <circle cx="574" cy="24" r="26" stroke-dasharray="2 6" opacity="0.55"/>
+      <circle cx="440" cy="24" r="14" stroke-dasharray="3 4" opacity="0.5"/>
+    </g>`;
+  } else if (wk) {
+    // 勇气/疾行/征兵之周：晴空闪耀凯旋星辰
+    festivalSvg = `<g class="pano-festival-pulse" fill="#fef08a" opacity="0.82">
+      <polygon points="315,24 317,29 322,31 317,33 315,38 313,33 308,31 313,29"/>
+      <polygon points="555,20 557,24 561,26 557,28 555,32 553,28 549,26 553,24"/>
+    </g>`;
+  }
 
   return `
   <div class="town-pano-wrap" title="点击城镇全景中的建筑可快捷切换对应功能页">
@@ -89,6 +119,8 @@ export function renderTownPanorama(state) {
         <ellipse cx="755" cy="28" rx="36" ry="8"/>
         <ellipse cx="325" cy="22" rx="44" ry="7"/>
       </g>
+      <!-- 周天象动态节庆天穹 -->
+      ${festivalSvg}
 
       <!-- 远景雪峰群山 -->
       <polygon points="0,126 90,62 175,112 270,54 360,110 470,48 565,105 660,52 765,104 880,66 880,176 0,176" fill="url(#tp-mtn)" opacity="0.82"/>
@@ -210,6 +242,7 @@ export function renderTownPanorama(state) {
         <text x="781" y="164" class="pano-lbl">铁匠铺</text>
       </g>
     </svg>
+    ${wk ? `<div class="town-pano-week">✦ 天象：<b>${wk.name}</b></div>` : ''}
     <div class="town-pano-badge">已建成设施 <b>${builtCount}</b>/12 · 点击全景建筑快捷直达</div>
   </div>`;
 }

@@ -8,7 +8,7 @@ import { makeDetailTexture, makeCloudSprite } from './textures.js';
 import { makeAtmosphereSkyMaterial, makeLavaMaterial } from './shaders.js';
 import { getStoneTexture, getRoofTexture, getWoodTexture } from './landmarks3d.js';
 import { HERO_CLASSES, FORMATIONS, ARTIFACTS_FULL, ARTIFACT_SETS } from './content.js';
-import { playRichSfx } from './audio_ex.js';
+import { playRichSfx, playUnitAttackSfx } from './audio_ex.js';
 
 const { COLS: BC, ROWS: BR } = BATTLE;
 const UNIT_Y = 0.15;
@@ -1049,6 +1049,44 @@ export class Battle {
     this._aoePreviewHexes = [];
     this._hoverAttackTarget = null;
     this._hoverAttackNode = null;
+    this._threatStack = null;
+  }
+
+  /** 经典战术威胁范围预览（悬停敌军或队列徽章时，于六角棋盘高亮该单位下回合真实威胁格！） */
+  previewEnemyThreat(st) {
+    if (!st || !st.alive) return null;
+    if (this._threatStack === st) return this._threatCount || 0;
+    this.highlight();
+    this._threatStack = st;
+    if (st.side === 0) {
+      // 悬停我方单位（如队列徽章）：高亮该友军位置为明亮天蓝金环
+      const base = this.hexBaseColor[this.hexId(st.col, st.row)];
+      this.setHex(st.col, st.row, base.clone().lerp(new THREE.Color(0x60a5fa), 0.78));
+      this.hexInst.instanceColor.needsUpdate = true;
+      this._threatCount = 1;
+      return 1;
+    }
+    const reach = this.computeReach(st);
+    const dangerTint = new THREE.Color(0xdc3838);
+    let cnt = 0;
+    for (const node of reach.values()) {
+      if (node.noLand) continue;
+      const base = this.hexBaseColor[this.hexId(node.c, node.r)];
+      this.setHex(node.c, node.r, base.clone().lerp(dangerTint, 0.44));
+      cnt++;
+    }
+    this.setHex(st.col, st.row, new THREE.Color(0xef4444));
+    this.hexInst.instanceColor.needsUpdate = true;
+    this._threatCount = cnt;
+    return cnt;
+  }
+
+  clearEnemyThreat() {
+    if (this._threatStack) {
+      this._threatStack = null;
+      this._threatCount = 0;
+      this.highlight();
+    }
   }
 
   hideHoverPath() {
@@ -1688,6 +1726,7 @@ export class Battle {
         `${retaliation ? '【反击】' : (secondStrike ? '【连击】' : '')}${att.t.name}${shoot ? '射击' : '攻击'}${def.t.name}，造成 ${dmg} 伤害${luck ? '（幸运一击）' : ''}${kills ? `，击杀 ${kills}` : ''}`,
         att.side === 0 ? 'ally' : 'enemy');
       sfx(shoot ? 'shoot' : 'hit');
+      playUnitAttackSfx(att.type, shoot);
       if (!shoot) this._spawnSlashArc(def, luck ? 0xffd76b : (att.side === 0 ? 0xffe49a : 0xff7a6a));
       if (luck) {
         this.particles.burst(dw.x, 1.0, dw.z, { color: 0xffd76b, n: 24, speed: 3.4, up: 2.8, life: 0.65 });
