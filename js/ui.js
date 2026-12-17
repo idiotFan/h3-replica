@@ -561,8 +561,13 @@ export class UI {
     if (ri) ri.textContent = i18nT('bat.roundFmt', '第 {n} 回合').replace('{n}', String(round));
   }
   queueChip(st, isActive, dim = false) {
+    const statusIcon = st.blindRounds > 0 ? '<span style="color:#c084fc;font-size:10px" title="失明">👁</span>'
+      : st.enraged ? '<span style="color:#f97316;font-size:10px" title="龙血狂怒">🔥</span>'
+      : st.slowRounds > 0 ? '<span style="color:#67e8f9;font-size:10px" title="减速中">❄</span>'
+      : ((st.spdBonus || 0) > 0 || (st.prayerRounds || 0) > 0) ? '<span style="color:#fde047;font-size:10px" title="加速/祈祷中">⚡</span>'
+      : '';
     return `<div class="chip q-chip ${isActive ? 'q-active' : ''}" data-stack-id="${st.id}" style="border-color:${st.side === 0 ? '#3b82f6' : '#ef4444'};cursor:pointer${dim ? ';opacity:.56' : ''}">
-      ${unitBadge(st.type, 15)}${unitName(st.type, st.t.name)}<b>${st.count}</b></div>`;
+      ${unitBadge(st.type, 15)}${statusIcon}${unitName(st.type, st.t.name)}<b>${st.count}</b></div>`;
   }
   updateActivePanel(st, heroMp) {
     if (!st) { this.els.activeInfo.innerHTML = ''; return; }

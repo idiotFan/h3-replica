@@ -443,7 +443,10 @@ function grantHeroXp(h, xpGain) {
     levelText = ` · 升到 Lv.${h.level}，获得技能点！`;
   }
   if (leveled) playRichSfx('level_up');
-  if (leveled && state.mode === 'map') world?.spawnHeroBurst?.(0xffd76b);
+  if (leveled && state.mode === 'map') {
+    world?.spawnHeroBurst?.(0xffd76b);
+    worldFloater(`⭐ Lv.${h.level} 晋升！`, 'crit');
+  }
   return levelText;
 }
 
@@ -2798,7 +2801,23 @@ function refreshUI() {
     contBtn.classList.toggle('hidden', !show);
     contBtn.classList.toggle('btn-primary', show && (world?.hero?.movePoints || 0) >= 1);
   }
+  const interBtn = document.getElementById('btn-tile-interact');
+  if (interBtn && world?.hero) {
+    const under = world.objects?.get?.(`${world.hero.x},${world.hero.y}`);
+    const isLm = under && under.kind === 'landmark';
+    interBtn.classList.toggle('hidden', !isLm);
+    if (isLm) {
+      const lmName = LANDMARKS[under.data?.landmark]?.name || '奇观';
+      interBtn.textContent = `✦ ${lmName}`;
+      interBtn.title = `一键重访脚下【${lmName}】`;
+    }
+  }
 }
+document.getElementById('btn-tile-interact')?.addEventListener('click', () => {
+  if (state.mode !== 'map' || state.over || world.moving) return;
+  const under = world.objects?.get?.(`${world.hero.x},${world.hero.y}`);
+  if (under && under.kind === 'landmark') handleLandmark(under);
+});
 document.getElementById('btn-continue-route')?.addEventListener('click', () => {
   if (state.mode !== 'map' || state.over) return;
   world?.continueQueuedRoute?.();
