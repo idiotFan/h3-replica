@@ -84,7 +84,7 @@ export class Battle {
     this.timeScale = 1;
     this.speedMult = Number(localStorage.getItem('homm_battle_speed') || 1);
     if (![1, 2, 3].includes(this.speedMult)) this.speedMult = 1;
-    this.autoBattle = false;
+    this.autoBattle = !!o.startAutoBattle;
     this.catapultMode = 'auto';
     this.globalThreatOverlay = false;
     this._globalDangerCount = 0;

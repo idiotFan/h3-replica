@@ -1252,10 +1252,34 @@ function buildMapHoverHtml(obj) {
   return '';
 }
 
+function syncContinueSaveButton(saved = null) {
+  const bc = document.getElementById('btn-continue-save');
+  if (!bc) return;
+  const sv = saved || readSave();
+  if (!sv) { bc.classList.add('hidden'); return; }
+  bc.classList.remove('hidden');
+  const bs = sv.state;
+  if (bs?.hero) {
+    const isEn = getLang() === 'en';
+    const scKey = bs.scenario || 'classic';
+    const scName = isEn
+      ? ({ classic: 'Emerald Isle', twin_crowns: 'Twin Crowns', ashen: 'Ashen Crusade', skirmish: 'Blitz Skirmish' }[scKey] || 'Emerald Isle')
+      : (SCENARIOS[scKey]?.name || '翡翠龙岛');
+    const hShort = (bs.hero.name || (isEn ? 'Hero' : '英雄')).split(' · ')[0];
+    bc.textContent = isEn
+      ? `Continue · Day ${bs.day || 1} · ${hShort} Lv.${bs.hero.level || 1} (${scName})`
+      : `继续上次征程 · 第 ${bs.day || 1} 天 · ${hShort} Lv.${bs.hero.level || 1}（${scName}）`;
+  }
+}
+
 function returnToTitleScreen() {
   if (!state.arena?.active && !state.skirmish) saveGame();
   state.arena = null;
   state.skirmish = null;
+  togglePhotoMode(false);
+  world.setDimensionDoorMode?.(false);
+  ui.closeSpellMenu();
+  ui.hideTooltip();
   stopBgm();
   stopMapAmbience();
   stopCastleMusic();
@@ -1266,8 +1290,7 @@ function returnToTitleScreen() {
   ui.closeModal();
   const ss = document.getElementById('start-screen');
   if (ss) ss.classList.remove('hidden');
-  const bc = document.getElementById('btn-continue-save');
-  if (bc && readSave()) bc.classList.remove('hidden');
+  syncContinueSaveButton();
   world.setShowcaseMode(true);
   controls.enabled = false;
 }
@@ -2168,6 +2191,10 @@ function maybeSpawnEnemy() {
 }
 
 function startArenaRun(classId = 'paladin', opts = null) {
+  if (battle) { battle.dispose(); battle = null; }
+  state.skirmish = null;
+  togglePhotoMode(false);
+  world.setDimensionDoorMode?.(false);
   if (opts && opts.resume && opts.resume.hero) {
     const sv = opts.resume;
     state.arena = {
@@ -2358,6 +2385,10 @@ function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
 }
 
 function startSkirmishBattle(cfg = {}) {
+  if (battle) { battle.dispose(); battle = null; }
+  state.arena = null;
+  togglePhotoMode(false);
+  world.setDimensionDoorMode?.(false);
   const preset = SKIRMISH_PRESETS.find(p => p.id === cfg.presetId) || SKIRMISH_PRESETS[0];
   const classId = cfg.classId || preset.defaultClass || 'paladin';
   const theme = cfg.theme || preset.theme || 'grass';
@@ -2385,7 +2416,7 @@ function startSkirmishBattle(cfg = {}) {
   for (const art of (preset.artifacts || [])) applyArtifactEffect(h, null, art);
   h.mp = h.mpMax;
 
-  const finalCfg = { presetId: preset.id, title: cfg.title || preset.title, classId, theme, scale, playerArmy: pArmySrc, enemyArmy: eArmySrc, warMachines: wmCfg };
+  const finalCfg = { presetId: preset.id, title: cfg.title || preset.title, classId, theme, scale, spectator: !!cfg.spectator, playerArmy: pArmySrc, enemyArmy: eArmySrc, warMachines: wmCfg };
   state.skirmish = finalCfg;
   state.arena = null;
   state.over = false;
@@ -2425,12 +2456,13 @@ function startSkirmishBattle(cfg = {}) {
     warMachines: wmCfg,
     weekEvent: null,
     shadows: state.quality !== 'low',
+    startAutoBattle: !!cfg.spectator,
     ui,
     onSpellCast: () => {},
     onLuckTrigger: () => {},
     onEnd: (win, surviving, kills, report) => onSkirmishEnd(win, surviving, kills || 0, report, finalCfg),
   });
-  ui.toast(`⚔ 自定义演武场 · ${preset.title}`, 'round');
+  ui.toast(cfg.spectator ? `🤖 双AI观战演武 · ${finalCfg.title}（按 A 随时接管手动指挥）` : `⚔ 自定义演武场 · ${finalCfg.title}`, 'round');
 }
 
 function onSkirmishEnd(win, surviving, kills, report, cfg) {
@@ -3281,9 +3313,13 @@ document.addEventListener('keydown', e => {
     if (state.mode === 'map' || state.mode === 'battle') { openSettings(); return; }
   }
   if (ui.isModalOpen()) {
-    if (e.code === 'Enter') {
-      const tag = document.activeElement?.tagName;
-      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && tag !== 'BUTTON') {
+    const tag = document.activeElement?.tagName;
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+      if (/^Digit[1-6]$/.test(e.code)) {
+        const advBtn = document.querySelector(`#modal-box button[data-adv-num="${e.code.slice(5)}"]:not([disabled])`);
+        if (advBtn) { e.preventDefault(); advBtn.click(); return; }
+      }
+      if (e.code === 'Enter' && tag !== 'BUTTON') {
         const prim = document.querySelector('#modal-box #btn-camp-launch, #modal-box #btn-skirmish-go, #modal-box #seer-claim, #modal-box .modal-btns .btn-primary:not([disabled])');
         if (prim) { e.preventDefault(); prim.click(); }
       }
@@ -3595,16 +3631,7 @@ async function boot() {
   }
   void bgPromise;
   if (bootSave && state.mode === 'start') {
-    const bc = document.getElementById('btn-continue-save');
-    if (bc) {
-      bc.classList.remove('hidden');
-      const bs = bootSave.state;
-      if (bs?.hero) {
-        const scName = SCENARIOS[bs.scenario || 'classic']?.name || '翡翠龙岛';
-        const hShort = (bs.hero.name || '英雄').split(' · ')[0];
-        bc.textContent = `继续上次征程 · 第 ${bs.day || 1} 天 · ${hShort} Lv.${bs.hero.level || 1}（${scName}）`;
-      }
-    }
+    syncContinueSaveButton(bootSave);
   }
   if (state.mode === 'start' && !SMOKE && world.built) {
     world.setShowcaseMode(true);

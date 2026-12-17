@@ -3251,7 +3251,7 @@ export class UI {
     const h = state.hero;
     const mageTier = state.buildings?.mage_guild_3 ? 3 : (state.buildings?.mage_guild_2 ? 2 : 1);
     const curWeek = Math.floor((state.day - 1) / 7) + 1;
-    const cards = Object.values(ADVENTURE_SPELLS).map(sp => {
+    const cards = Object.values(ADVENTURE_SPELLS).map((sp, idx) => {
       const unlocked = sp.tier <= mageTier || (sp.archmageFreeTier && h.classId === 'archmage');
       const usedDaily = sp.daily && (sp.id === 'dimension_door' ? h._dimDoorDay === state.day : h._hasteDay === state.day);
       const usedWeekly = sp.weekly && state._summonWeek === curWeek;
@@ -3266,17 +3266,17 @@ export class UI {
         : '立即施放';
       return `<div class="card ${!unlocked ? 'card-built' : ''}">
         <div>
-          <div class="card-title">${icon(sp.school, 15)} ${sp.name} <small>${sp.cost} MP</small></div>
+          <div class="card-title"><kbd class="sp-key">${idx + 1}</kbd>${icon(sp.school, 15)} ${sp.name} <small>${sp.cost} MP</small></div>
           <div class="card-stats">${sp.desc}${multiPortal ? '<br><b style="color:#38bdf8">★ 专家回城：可自由瞬移至主城或光复要塞！</b>' : ''}</div>
         </div>
         <div class="card-btns" style="margin-top:8px">
-          <button data-adv="${sp.id}" ${dis ? 'disabled' : ''}>${status}</button>
+          <button data-adv="${sp.id}" data-adv-num="${idx + 1}" ${dis ? 'disabled' : ''}>${status}</button>
         </div>
       </div>`;
     }).join('');
     this.openModal(
-      `<div class="modal-title">${icon('book', 20)} 战略冒险法术 · ${h.name?.split(' · ')[0] || '英雄'}</div>
-       <div class="modal-res">当前魔力 <b>${h.mp}/${h.mpMax}</b> · 魔法塔等级 <b>Lv.${mageTier}</b></div>
+      `<div class="modal-title">${icon('book', 20)} ${i18nT('adv.title', '战略冒险法术')} · ${h.name?.split(' · ')[0] || '英雄'}</div>
+       <div class="modal-res">当前魔力 <b style="${h.mp > h.mpMax ? 'color:#c084fc' : ''}">${h.mp > h.mpMax ? '⚡' : ''}${h.mp}/${h.mpMax}</b> · 魔法塔等级 <b>Lv.${mageTier}</b> · <small style="color:var(--text-dim)">支持数字键 1–6 快捷施法</small></div>
        <div class="cards-wide">${cards}</div>
        <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭</button></div>`
     );
@@ -3861,6 +3861,7 @@ export class UI {
     let theme = SKIRMISH_PRESETS[0].theme;
     let classId = SKIRMISH_PRESETS[0].defaultClass || this.selectedClass || 'paladin';
     let scale = 1;
+    let spectator = false;
     let customTitle = null;
     let pArmy = SKIRMISH_PRESETS[0].playerArmy.map(a => ({ ...a }));
     let eArmy = SKIRMISH_PRESETS[0].enemyArmy.map(a => ({ ...a }));
@@ -3900,7 +3901,8 @@ export class UI {
         ['ballista', '🏹 弩车'],
         ['tent', '✚ 帐篷'],
         ['ammo_cart', '📦 弹药车'],
-      ].map(([k, lbl]) => `<button type="button" class="wm-pill ${wmState[k] ? 'active' : ''}" data-sk-wm="${k}">${lbl}</button>`).join('');
+      ].map(([k, lbl]) => `<button type="button" class="wm-pill ${wmState[k] ? 'active' : ''}" data-sk-wm="${k}">${lbl}</button>`).join('')
+        + `<button type="button" id="btn-sk-spec" class="wm-pill ${spectator ? 'active' : ''}" title="开启后双方均由战术 AI 自动决战（适合观赏天使大战黑龙等史诗对决，战中可随时按 A 接管）">🤖 AI观战</button>`;
       const renderChip = (a, idx, side) => {
         const stp = stepOf(a.type);
         const colStyle = side === 'e' ? 'border-color:rgba(248,113,113,.45)' : '';
@@ -3979,6 +3981,8 @@ export class UI {
       this.els.modalBox.querySelectorAll('[data-sk-wm]').forEach(btn => {
         btn.onclick = () => { const k = btn.dataset.skWm; wmState[k] = !wmState[k]; playRichSfx('ui_tab'); render(); };
       });
+      const specBtn = $('btn-sk-spec');
+      if (specBtn) specBtn.onclick = () => { spectator = !spectator; playRichSfx('ui_tab'); render(); };
       this.els.modalBox.querySelectorAll('[data-sk-adj]').forEach(btn => {
         btn.onclick = () => {
           const [side, idxStr, dStr] = btn.dataset.skAdj.split(':');
@@ -4055,7 +4059,7 @@ export class UI {
       if (bk && onBack) bk.onclick = () => onBack();
       $('btn-skirmish-go').onclick = () => {
         this.closeModal();
-        onLaunch?.({ presetId, title: customTitle || p.title, theme, classId, scale, playerArmy: pArmy, enemyArmy: eArmy, warMachines: wmState });
+        onLaunch?.({ presetId, title: customTitle || p.title, theme, classId, scale, spectator, playerArmy: pArmy, enemyArmy: eArmy, warMachines: wmState });
       };
       $('btn-close-modal').onclick = () => this.closeModal();
     };
