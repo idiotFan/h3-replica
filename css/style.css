@@ -237,6 +237,13 @@ body.cb-mode .toast.warn { border-color: #f97316; color: #fed7aa; }
 .res .inc { color: #7ae582; font-size: 11px; margin-left: 3px; font-weight: 500; }
 .tb-right { display: flex; gap: 6px; flex-shrink: 0; align-items: center; }
 .btn-icon { padding: 6px 10px; font-size: 12.5px; }
+/* 英文模式顶栏紧凑排版（避免 1280px 宽度下 End Turn (Space) 溢出右侧边缘） */
+body.lang-en #topbar { gap: 6px; padding: 0 10px; }
+body.lang-en .tb-day { font-size: 13.5px; letter-spacing: 0.4px; }
+body.lang-en .tb-res { gap: 8px; font-size: 12.5px; }
+body.lang-en .res { padding: 2px 8px; }
+body.lang-en .tb-right { gap: 4px; }
+body.lang-en .tb-right .btn-gold { padding: 5px 8px; font-size: 12px; white-space: nowrap; }
 
 /* ---------- 右上任务目标追踪器 ---------- */
 #quest-tracker {

@@ -986,7 +986,7 @@ export class UI {
           }
           return `<div class="card ${upgraded ? 'card-up' : ''}">
             <div>
-              <div class="card-title">${unitBadge(type, 18)}${t.name}${owned ? ` <small>已有${owned.count}</small>` : ''}</div>
+              <div class="card-title">${unitBadge(type, 18)}${unitName(type, t.name)}${owned ? ` <small>${getLang() === 'en' ? `Owned ${owned.count}` : `已有${owned.count}`}</small>` : ''}</div>
               <div class="card-stats">攻${t.atk} 防${t.def} · 伤害${t.dmg[0]}-${t.dmg[1]}<br>生命${t.hp} 速度${t.spd}${t.shots ? ` · 箭${t.shots}` : ''}${t.fly ? ' · 飞行' : ''}</div>
               ${traits ? `<div class="card-trait">✦ ${traits}</div>` : ''}
             </div>
@@ -1850,7 +1850,7 @@ export class UI {
         return `<div class="army-manage-row">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             ${unitBadge(a.type, 16)}
-            <b>${t.name}</b> x${a.count} ${tierBadge}
+            <b>${unitName(a.type, t.name)}</b> x${a.count} ${tierBadge}
             <small style="color:var(--text-dim);margin-left:2px">攻${t.atk} 防${t.def} 伤${t.dmg[0]}-${t.dmg[1]} 速${t.spd} · <span style="color:#fde68a">战力${stPow}</span>${traits ? ' · ' + traits : ''}</small>
           </div>
           <div style="display:flex;gap:4px">
@@ -1901,7 +1901,7 @@ export class UI {
              </div>
              <h3 style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:8px">
                <span>${i18nT('hero.sec.skills', '已习得技能')}</span>
-               ${(h.skillPoints || 0) > 0 ? `<button id="hs-alloc-sp" class="btn-gold btn-sm" type="button" style="border-color:#c084fc;color:#f3e8ff;background:linear-gradient(180deg,rgba(107,33,168,.85),rgba(59,7,100,.9))" title="点击立即分配待选技能点">★ 分配技能点 (${h.skillPoints})</button>` : ''}
+               ${(h.skillPoints || 0) > 0 ? `<button id="hs-alloc-sp" class="btn-gold btn-sm" type="button" style="border-color:#c084fc;color:#f3e8ff;background:linear-gradient(180deg,rgba(107,33,168,.85),rgba(59,7,100,.9))" title="${getLang() === 'en' ? 'Spend unallocated skill points' : '点击立即分配待选技能点'}">${getLang() === 'en' ? `★ Spend Points (${h.skillPoints})` : `★ 分配技能点 (${h.skillPoints})`}</button>` : ''}
              </h3>
              <div class="stat-grid">${skillsHtml}</div>
              <h3 style="margin-top:12px">${i18nT('hero.sec.relics', '宝物与传奇套装')}</h3>
