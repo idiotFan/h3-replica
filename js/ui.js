@@ -2123,7 +2123,10 @@ export class UI {
              ${heroRosterHtml}
              <h3 style="margin-top:12px">已建成城镇设施（控制要塞 ${1 + (state.capturedCastles || 0)} 座）</h3>
              <div style="font-size:12.5px;color:var(--text-mid);line-height:1.7">${bList.length ? bList.join(' · ') : '基础城堡（建议优先建造议会大厅与酒馆）'}</div>
-             <h3 style="margin-top:12px">帝国编年史</h3>
+             <h3 style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:8px">
+               <span>帝国编年史</span>
+               ${(state.chronicles || []).length ? '<button id="btn-copy-chronicles" class="btn-gold btn-sm" type="button" style="font-size:10.5px;padding:2px 7px" title="复制本局帝国编年史与战绩摘要到剪贴板">📜 复制编年史</button>' : ''}
+             </h3>
              ${chronHtml}
            </div>
            <div class="panel-box">
@@ -2174,6 +2177,18 @@ export class UI {
         playRichSfx('ui_tab');
         csBtn.textContent = `✔ 已复制 ${seedStr}`;
         this.toast(`📋 已复制地图种子【${seedStr}】，可在开局界面输入复现相同大陆！`, 'good');
+      };
+      const chBtn = $('btn-copy-chronicles');
+      if (chBtn) chBtn.onclick = () => {
+        const lines = [
+          `【英雄无敌 3D · 王座纪元 — 帝国编年史】`,
+          `剧本：${SCENARIOS[state.scenario]?.name || state.scenario} | 第 ${state.day} 天 | 帝国总战力 ${totalMight} | 胜场 ${state.battlesWon} | 击杀 ${state.totalKills}${seedStr ? ` | 种子 ${seedStr}` : ''}`,
+          ...(state.chronicles || []).map(c => `- 第 ${c.day} 天：${c.text}`),
+        ].join('\n');
+        try { navigator.clipboard?.writeText(lines)?.catch?.(() => {}); } catch (e) {}
+        playRichSfx('ui_tab');
+        chBtn.textContent = '✔ 已复制';
+        this.toast('📜 已复制帝国编年史全文到剪贴板！', 'good');
       };
       const prev = $('kh-prev'), next = $('kh-next');
       if (prev) prev.onclick = () => { if (histIdx < history.length - 1) { histIdx++; renderKingdom(); } };
@@ -2380,6 +2395,12 @@ export class UI {
         return `<div class="army-manage-row"><span>${unitBadge(s.type, 18)} <b>${unitName(s.type, u.name)} ×${s.count}</b></span><span style="color:var(--text-dim);font-size:11.5px">攻${u.atk} 防${u.def} 血${u.hp} 伤${u.dmg[0]}-${u.dmg[1]}</span></div>`;
       }).join('');
       const myPct = Math.max(8, Math.min(92, Math.round((myPow / Math.max(1, myPow + foePow)) * 100)));
+      const leadLv = (state?.hero?.skills || {}).leadership || 0;
+      const dipThreshold = leadLv >= 2 ? 1.9 : (leadLv >= 1 ? 2.2 : 2.7);
+      const dipChance = leadLv >= 2 ? 55 : (leadLv >= 1 ? 42 : 28);
+      const dipHintHtml = (obj.kind === 'monster' && !obj.data.boss && foePow > 0 && myPow >= foePow * dipThreshold)
+        ? `<div class="barracks done" style="margin-bottom:8px;border-color:#4ade80;font-size:12px"><span>🕊 <b>经典外交预判</b>：我军兵威压制，抵近时有 <b style="color:#86efac">${dipChance}%</b> 概率触发敌军闻风归顺或弃宝逃散${leadLv > 0 ? `（领导术 Lv.${leadLv} 加成）` : ''}！</span></div>`
+        : '';
       body = `
         <div class="barracks" style="margin-bottom:6px">
           <span>战力评估：${verdict}</span>
@@ -2388,6 +2409,7 @@ export class UI {
         <div id="inspect-pow-bar" style="height:7px;background:rgba(239,68,68,.55);border-radius:4px;overflow:hidden;margin-bottom:10px;border:1px solid rgba(255,215,107,.35)">
           <div style="height:100%;width:${myPct}%;background:linear-gradient(90deg,#2563eb,#60a5fa)"></div>
         </div>
+        ${dipHintHtml}
         <div class="panel-box" style="margin-bottom:10px">
           <h3>侦测敌军编成</h3>
           ${rows}
@@ -2398,22 +2420,43 @@ export class UI {
         </div>`;
     } else if (obj.kind === 'landmark') {
       const def = LANDMARKS[obj.data.landmark] || { name: '大陆奇观', desc: '', icon: 'star' };
+      const lm = obj.data.landmark;
       const done = !!(obj.data.visited || obj.data.cleared);
+      let extraStatus = '';
+      if (lm === 'library') {
+        const lv = state?.hero?.level || 1;
+        extraStatus = done ? '本局已接受启蒙赐福' : (lv >= 4 ? '✔ 英雄已达 Lv.4，踏入即可永久全属性 +2！' : `需英雄达到 Lv.4 才可进入（当前 Lv.${lv}）`);
+      } else if (lm === 'seer_hut') {
+        const sq = state?.seerQuest;
+        extraStatus = sq ? (sq.done ? '✔ 先知委托已完成并领奖' : `当前委托：${sq.title}`) : '踏入接取动态先知神龛委托（高额赏赐）';
+      } else if (lm === 'mana_vortex') {
+        const over = (state?.hero?.mp || 0) >= (state?.hero?.mpMax || 10) * 2;
+        extraStatus = over ? '当前英雄已处于 2× 双倍魔力超载状态' : `踏入立即将英雄魔力充能至 ${(state?.hero?.mpMax || 10) * 2}（次日不衰减）`;
+      } else if (lm === 'lighthouse') {
+        extraStatus = done ? '✔ 皇家舰队灯塔已点亮（全英雄每日移速 +1）' : '点亮后永久赋予我方所有英雄移动力上限 +1';
+      } else if (lm === 'dragon_utopia') {
+        extraStatus = done ? '✔ 上古龙之圣殿已攻克' : '⚠ 高危秘境：需击败远古黑龙与皇家狮鹫守军，奖励 2 件传奇神器与重金';
+      }
       title = `${icon(def.icon || 'star', 20)} ${def.name}`;
       body = `
         <div class="barracks ${done ? 'done' : ''}" style="margin-bottom:10px">
           <span>状态：<b>${done ? '✔ 已参悟 / 已通关' : '✦ 尚未探索（可前往互动）'}</b></span>
           <span>坐标：<b>(${obj.x}, ${obj.y})</b></span>
         </div>
+        ${extraStatus ? `<div class="barracks" style="margin-bottom:10px;font-size:12px;border-color:rgba(192,132,252,.45)"><span>✦ ${extraStatus}</span></div>` : ''}
         <div class="panel-box"><div style="font-size:13.5px;line-height:1.8;color:var(--text-hi)">${def.desc}</div></div>`;
     } else if (obj.kind === 'artifact') {
       const a = ARTIFACTS_FULL[obj.data.art] || { name: '上古宝物', desc: '', rarity: 'rare' };
+      const setDef = a.set && ARTIFACT_SETS[a.set];
+      const ownedArts = new Set([...(state?.hero?.artifacts || []), ...(state?.relicStash || [])]);
+      const completesSet = !!(setDef && !ownedArts.has(obj.data.art) && [...ownedArts].some(ok => ARTIFACTS_FULL[ok]?.set === a.set));
       title = `★ 遗落神器 · ${a.name}`;
       body = `
         <div class="barracks done" style="margin-bottom:10px">
           <span>品质：<b>${RARITY_LABEL[a.rarity] || '稀有'}</b></span>
-          <span>${a.set && ARTIFACT_SETS[a.set] ? `套装：${ARTIFACT_SETS[a.set].name}` : '独立传奇宝物'}</span>
+          <span>${setDef ? `套装：${setDef.name}` : '独立传奇宝物'}</span>
         </div>
+        ${completesSet ? `<div class="barracks done" style="margin-bottom:10px;border-color:#c084fc;background:linear-gradient(90deg,rgba(88,28,135,.32),rgba(180,130,40,.22));font-size:12px"><span>✦ <b style="color:#fde047">套装共鸣预警</b>：拾取即可凑齐【${setDef.name}】— ${setDef.desc}</span></div>` : ''}
         <div class="panel-box"><div style="font-size:13.5px;line-height:1.8;color:var(--text-hi)">${a.desc}</div></div>`;
     } else if (obj.kind === 'mine') {
       const m = MINES[obj.data.mine] || { name: '王国矿场', income: {} };

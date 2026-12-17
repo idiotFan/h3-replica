@@ -2610,8 +2610,8 @@ export class Battle {
     this.root.add(beam);
     Tweens.add({
       dur: this.dur(0.45), ease: easeLinear,
-      onUpdate: k => { beam.material.opacity = 0.9 * (1 - k); beam.scale.x = beam.scale.z = 1 + k * 1.6; },
-      onDone: () => { disposeObject3D(beam); this.root.remove(beam); },
+      onUpdate: k => { if (this._disposed) return; beam.material.opacity = 0.9 * (1 - k); beam.scale.x = beam.scale.z = 1 + k * 1.6; },
+      onDone: () => { if (this._disposed) return; disposeObject3D(beam); this.root.remove(beam); },
     });
   }
 
@@ -2635,10 +2635,11 @@ export class Battle {
     Tweens.add({
       dur: this.dur(0.42), ease: easeOut,
       onUpdate: k => {
+        if (this._disposed) return;
         ball.scale.setScalar(1 + k * scaleMax); ball.material.opacity = 0.88 * (1 - k);
         wave.scale.setScalar(1 + k * scaleMax * 1.25); wave.material.opacity = 0.85 * (1 - k);
       },
-      onDone: () => { disposeObject3D(ball); disposeObject3D(wave); this.root.remove(ball); this.root.remove(wave); },
+      onDone: () => { if (this._disposed) return; disposeObject3D(ball); disposeObject3D(wave); this.root.remove(ball); this.root.remove(wave); },
     });
     this.particles.burst(w.x, 0.8, w.z, { color, n: 32, speed: 3.4, life: 0.72 });
     this.shake(0.32);
@@ -2658,8 +2659,8 @@ export class Battle {
     this.root.add(line);
     Tweens.add({
       dur: this.dur(0.32), ease: easeLinear,
-      onUpdate: k => { m.opacity = 1 - k; },
-      onDone: () => { this.root.remove(line); g.dispose(); m.dispose(); },
+      onUpdate: k => { if (this._disposed) return; m.opacity = 1 - k; },
+      onDone: () => { if (this._disposed) return; this.root.remove(line); g.dispose(); m.dispose(); },
     });
   }
 

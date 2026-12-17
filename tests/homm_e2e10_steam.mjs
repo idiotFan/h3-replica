@@ -134,10 +134,11 @@ async function main() {
   const skModalOk = await evl(`(() => {
     const presets = document.querySelectorAll('[data-sk-preset]').length === 6;
     const themes = document.querySelectorAll('[data-sk-theme]').length === 5;
-    const hasRand = !!document.getElementById('btn-sk-rand') && !!document.getElementById('btn-sk-share') && !!document.getElementById('btn-sk-import');
+    const hasRand = !!document.getElementById('btn-sk-rand') && !!document.getElementById('btn-sk-share') && !!document.getElementById('btn-sk-import') && !!document.getElementById('btn-sk-spec');
+    const hasBuilder = (document.getElementById('sk-add-sel-p')?.options?.length === 16) && !!document.getElementById('btn-sk-add-p');
     document.querySelector('[data-sk-adj="p:0:1"]')?.click();
     const angBumped = document.getElementById('modal-box').textContent.includes('圣殿天使3');
-    return presets && themes && hasRand && angBumped && !!document.getElementById('btn-skirmish-go');
+    return presets && themes && hasRand && hasBuilder && angBumped && !!document.getElementById('btn-skirmish-go');
   })()`);
   await evl(`document.getElementById('btn-skirmish-go')?.click()`);
   await waitFor(`__game.state.mode === 'battle' && !!__game.getBattle()`, 10000);

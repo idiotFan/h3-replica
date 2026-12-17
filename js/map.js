@@ -837,17 +837,23 @@ export class WorldMap {
     }
   }
 
-  /** 大地图 3D 英雄荣耀光柱与扩散光环（升级 / 掘出圣杯 / 激活套装 / 传送门瞬移时触发，自动释放零泄漏） */
+  /** 大地图 3D 英雄荣耀光柱与扩散光环（共享几何体复用池，升级/圣杯/套装/瞬移零 GPU 几何体抖动） */
   spawnHeroBurst(color = 0xffd76b) {
     if (!this.heroMesh || !this.scene) return;
+    if (!this._heroBurstRingGeo) {
+      this._heroBurstRingGeo = new THREE.RingGeometry(0.42, 0.68, 24);
+      this._heroBurstRingGeo.userData.shared = true;
+      this._heroBurstBeamGeo = new THREE.CylinderGeometry(0.28, 0.48, 4.6, 12, 1, true);
+      this._heroBurstBeamGeo.userData.shared = true;
+    }
     const p = this.heroMesh.position;
     const grp = new THREE.Group();
     grp.position.set(p.x, p.y + 0.15, p.z);
     const ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.68, 24), ringMat);
+    const ring = new THREE.Mesh(this._heroBurstRingGeo, ringMat);
     ring.rotation.x = -Math.PI / 2;
     const beamMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.48, 4.6, 12, 1, true), beamMat);
+    const beam = new THREE.Mesh(this._heroBurstBeamGeo, beamMat);
     beam.position.y = 2.3;
     grp.add(ring, beam);
     this.scene.add(grp);
@@ -867,17 +873,23 @@ export class WorldMap {
     });
   }
 
-  /** 城镇重大建筑竣工时的城堡 3D 欢庆光柱（自动释放零显存残留） */
+  /** 城镇重大建筑竣工时的城堡 3D 欢庆光柱（共享几何体复用池，自动释放零显存残留） */
   spawnCastleBurst(color = 0xfde047) {
     if (!this.castlePos || !this.scene) return;
+    if (!this._castleBurstRingGeo) {
+      this._castleBurstRingGeo = new THREE.RingGeometry(1.1, 1.55, 28);
+      this._castleBurstRingGeo.userData.shared = true;
+      this._castleBurstBeamGeo = new THREE.CylinderGeometry(0.65, 1.15, 7.2, 16, 1, true);
+      this._castleBurstBeamGeo.userData.shared = true;
+    }
     const w = this.tileWorld(this.castlePos.x, this.castlePos.y);
     const grp = new THREE.Group();
     grp.position.set(w.x, w.y + 0.3, w.z);
     const ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.55, 28), ringMat);
+    const ring = new THREE.Mesh(this._castleBurstRingGeo, ringMat);
     ring.rotation.x = -Math.PI / 2;
     const beamMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 1.15, 7.2, 16, 1, true), beamMat);
+    const beam = new THREE.Mesh(this._castleBurstBeamGeo, beamMat);
     beam.position.y = 3.6;
     grp.add(ring, beam);
     this.scene.add(grp);
@@ -897,17 +909,23 @@ export class WorldMap {
     });
   }
 
-  /** 大地图 3D 点击地块扩散波纹光环（行军翠绿 / 强攻绯红 / 城镇奇观天蓝，自动释放零显存残留） */
+  /** 大地图 3D 点击地块扩散波纹光环（共享几何体复用池，自动释放零显存残留） */
   spawnMoveRipple(x, y, color = 0x4ade80) {
     if (!this.inBounds(x, y) || !this.scene) return;
+    if (!this._rippleOuterGeo) {
+      this._rippleOuterGeo = new THREE.RingGeometry(0.32, 0.48, 24);
+      this._rippleOuterGeo.userData.shared = true;
+      this._rippleInnerGeo = new THREE.RingGeometry(0.14, 0.24, 24);
+      this._rippleInnerGeo.userData.shared = true;
+    }
     const w = this.tileWorld(x, y);
     const grp = new THREE.Group();
     grp.position.set(w.x, w.y + 0.09, w.z);
     const mat1 = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false });
-    const r1 = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.48, 24), mat1);
+    const r1 = new THREE.Mesh(this._rippleOuterGeo, mat1);
     r1.rotation.x = -Math.PI / 2;
     const mat2 = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false });
-    const r2 = new THREE.Mesh(new THREE.RingGeometry(0.14, 0.24, 24), mat2);
+    const r2 = new THREE.Mesh(this._rippleInnerGeo, mat2);
     r2.rotation.x = -Math.PI / 2;
     r2.position.y = 0.01;
     grp.add(r1, r2);
@@ -1555,6 +1573,9 @@ export class WorldMap {
     const neu = createCastle('player', castle.data.upgrades);
     neu.position.copy(old.position);
     neu.userData.tile = old.userData.tile;
+    const oldMats = new Set();
+    old.traverse(o => { if (o.userData.lamp && o.material) oldMats.add(o.material); });
+    if (oldMats.size) this.lampMats = this.lampMats.filter(m => !oldMats.has(m));
     this.scene.remove(old);
     disposeObject3D(old);
     this.scene.add(neu);
@@ -1869,8 +1890,11 @@ export class WorldMap {
     this._pendingBookmarks = null;
     this.bookmarks.clear();
     this.bookmarkMeshes.clear();
-    this._bookmarkGeo = null;
-    this._bookmarkMat = null;
+    if (this._bookmarkGeo) { this._bookmarkGeo.dispose(); this._bookmarkGeo = null; }
+    if (this._bookmarkMat) { this._bookmarkMat.dispose(); this._bookmarkMat = null; }
+    for (const k of ['_heroBurstRingGeo', '_heroBurstBeamGeo', '_castleBurstRingGeo', '_castleBurstBeamGeo', '_rippleOuterGeo', '_rippleInnerGeo']) {
+      if (this[k]) { this[k].dispose(); this[k] = null; }
+    }
     disposeObject3D(this.scene);
     this.scene.clear();
     this._pingRing = null;
