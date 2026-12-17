@@ -442,6 +442,7 @@ function grantHeroXp(h, xpGain) {
     leveled = true;
     levelText = ` · 升到 Lv.${h.level}，获得技能点！`;
   }
+  if (leveled) playRichSfx('level_up');
   if (leveled && state.mode === 'map') world?.spawnHeroBurst?.(0xffd76b);
   return levelText;
 }
@@ -835,7 +836,7 @@ function openHeroSheetModal() {
       const wh = world.playerHeroes[state.heroes.indexOf(h)] || world.hero;
       stash.splice(stashIdx, 1);
       applyArtifactEffect(h, wh, ak, true);
-      playRichSfx('pickup');
+      playRichSfx('relic_equip');
       ui.toast(`✦ 已从王国行囊穿戴【${ARTIFACTS_FULL[ak]?.name || ak}】！`, 'good');
       return true;
     },
@@ -1411,6 +1412,7 @@ function buildSavePayload() {
     goldDay: h.goldDay || 0,
     passive: h.passive ? { ...h.passive } : null,
     _sleeping: !!h._sleeping,
+    rallyBuff: !!h.rallyBuff,
   });
   return {
     v: 2,
@@ -1439,6 +1441,10 @@ function buildSavePayload() {
       discoveredRegions: state.discoveredRegions || ['royal_heartland'],
       capturedCastles: state.capturedCastles || 0,
       battleHistory: (state.battleHistory || []).slice(0, 8),
+      marketArtifacts: state.marketArtifacts || null,
+      marketSold: state.marketSold || {},
+      _marketRerollDay: state._marketRerollDay || 0,
+      _seenEvents: (state._seenEvents || []).slice(-30),
       battlesWon: state.battlesWon, totalKills: state.totalKills,
       barracksUpgraded: state.barracksUpgraded, won: state.won,
     },
@@ -1550,6 +1556,10 @@ function applySavedState(s) {
   state.capturedCastles = s.capturedCastles || 0;
   state.battleHistory = Array.isArray(s.battleHistory) ? s.battleHistory.slice(0, 8) : [];
   state.lastBattleReport = state.battleHistory[0] || null;
+  if (Array.isArray(s.marketArtifacts) && s.marketArtifacts.length) state.marketArtifacts = s.marketArtifacts;
+  state.marketSold = (s.marketSold && typeof s.marketSold === 'object') ? s.marketSold : {};
+  state._marketRerollDay = s._marketRerollDay || 0;
+  state._seenEvents = Array.isArray(s._seenEvents) ? s._seenEvents : [];
   if (Array.isArray(s.heroes) && s.heroes.length) {
     state.heroes = s.heroes.map(h => {
       const merged = Object.assign(createBaseHero(), h, { skills: h.skills || {}, artifacts: h.artifacts || [] });

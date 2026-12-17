@@ -600,13 +600,15 @@ async function main() {
     __game.world.events.onLandmark(lh);
     return lh.data.visited === true && __game.world.hero.moveMax === mMax0 + 1;
   })()`));
-  check('全量存档序列化完整保留酒馆英雄个人专长、发现疆域与高阶奇观状态', await evl(`(() => {
+  check('全量存档序列化完整保留酒馆英雄个人专长、发现疆域、誓师增益与高阶奇观状态', await evl(`(() => {
     __game.saveGame();
     const sv = __game.readSave();
     const hasTavernSpec = sv?.state?.heroes?.some(x => !!x.personalSpecialty);
+    const hasRally = sv?.state?.heroes?.some(x => x.rallyBuff === true);
     const hasRegions = Array.isArray(sv?.state?.discoveredRegions) && sv.state.discoveredRegions.length >= 1;
     const hasLib = sv?.world?.objects?.some(o => o.kind === 'landmark' && o.data?.landmark === 'library' && (o.data.visitedHeroes || []).length >= 1);
-    return !__game.validateSave(sv) && hasTavernSpec && hasRegions && hasLib;
+    const hasLight = sv?.world?.objects?.some(o => o.kind === 'landmark' && o.data?.landmark === 'lighthouse' && o.data.visited === true);
+    return !__game.validateSave(sv) && hasTavernSpec && hasRally && hasRegions && hasLib && hasLight;
   })()`));
   await evl(`document.getElementById('btn-kingdom')?.click()`);
   await sleep(120);

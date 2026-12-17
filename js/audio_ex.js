@@ -407,6 +407,22 @@ export function playRichSfx(kind) {
       softNote(240.0, 0.22, 0.12, 'sawtooth', 0.10, 980);
       softNote(165.0, 0.32, 0.11, 'triangle', 0.18, 620);
       break;
+    case 'morale_proc': // 经典 H3 士气高涨再动昂扬号角
+      softNote(392.00, 0.12, 0.13, 'triangle', 0, 1800);
+      softNote(523.25, 0.13, 0.14, 'triangle', 0.08, 2200);
+      softNote(659.25, 0.14, 0.15, 'triangle', 0.16, 2500);
+      softNote(783.99, 0.38, 0.15, 'sine', 0.24, 2800);
+      break;
+    case 'luck_proc': // 经典 H3 幸运一击彩虹风铃华彩
+      [659.25, 880.00, 1046.50, 1318.51, 1567.98].forEach((f, i) => softNote(f, 0.32, 0.095, 'sine', i * 0.042, 3800));
+      break;
+    case 'level_up': // 英雄晋升皇家铜管礼赞
+      [329.63, 440.00, 554.37, 659.25, 880.00].forEach((f, i) => softNote(f, 0.48, 0.11, 'triangle', i * 0.068, 2400));
+      break;
+    case 'relic_equip': // 神器穿戴晶鸣共鸣
+      softNote(987.77, 0.16, 0.09, 'sine', 0, 3400);
+      softNote(1479.98, 0.28, 0.10, 'sine', 0.065, 3800);
+      break;
   }
 }
 

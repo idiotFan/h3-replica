@@ -1196,6 +1196,7 @@ export class Battle {
       this.moved = false;
       this.ui.floaterAt(st, '士气高涨！', 'crit');
       this.ui.battleLog(`${st.t.name} 士气高涨，再次行动！`, 'morale');
+      playRichSfx('morale_proc');
       this.beamEffect(st, 0xffd76b);
       this.particles.burst(st.mesh.position.x, 1.15, st.mesh.position.z, { color: 0xffe985, n: 22, speed: 2.2, up: 3.1, life: 0.72 });
       if (st.side === 0) this.ui.flashVignette('gold');
@@ -2202,6 +2203,7 @@ export class Battle {
       playUnitAttackSfx(att.type, shoot);
       if (!shoot) this._spawnSlashArc(def, luck ? 0xffd76b : (att.side === 0 ? 0xffe49a : 0xff7a6a));
       if (luck) {
+        playRichSfx('luck_proc');
         this.particles.burst(dw.x, 1.0, dw.z, { color: 0xffd76b, n: 24, speed: 3.4, up: 2.8, life: 0.65 });
         this.shake(0.32);
         this.triggerHitStop(0.068);
