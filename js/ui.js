@@ -1356,7 +1356,10 @@ export class UI {
              ${setHtml}
            </div>
            <div class="panel-box">
-             <h3>麾下军团（可调整战位顺序与分兵）</h3>
+             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;border-bottom:1px solid rgba(118,92,41,.35);padding-bottom:4px">
+               <h3 style="margin:0;border:0;padding:0">麾下军团（可调位与分兵）</h3>
+               <button id="btn-army-tidy" class="btn-gold btn-sm" title="合并重复兵种并按战力阶位智能排序">一键整编</button>
+             </div>
              ${armyHtml || '<div style="font-size:12px;color:var(--text-dim)">暂无部队</div>'}
              ${formHtml}
              ${transferHtml}
@@ -1368,6 +1371,18 @@ export class UI {
          </div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
+      const tidyBtn = $('btn-army-tidy');
+      if (tidyBtn) tidyBtn.onclick = () => {
+        const merged = new Map();
+        for (const a of h.army) merged.set(a.type, (merged.get(a.type) || 0) + a.count);
+        h.army = [...merged.entries()]
+          .map(([type, count]) => ({ type, count }))
+          .sort((a, b) => (UNITS[b.type]?.hp || 0) - (UNITS[a.type]?.hp || 0));
+        playRichSfx('ui_tab');
+        this.toast('军团已合并同系兵种并按阶位整编完成', 'good');
+        onChange();
+        render();
+      };
       const nh = $('btn-next-hero-modal');
       if (nh) nh.onclick = () => { onSwitchHero?.(); render(); };
 

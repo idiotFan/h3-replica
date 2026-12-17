@@ -115,11 +115,15 @@ export const SPELL_META = {
   meteor:   { tier: 3, school: 'earth' },
 };
 
-// ---------- 4 大经典 H3 大地图战略冒险魔法 ----------
+// ---------- 5 大经典 H3 大地图战略冒险魔法 ----------
 export const ADVENTURE_SPELLS = {
   haste_march: {
     id: 'haste_march', name: '疾风行军', cost: 4, tier: 1, school: 'air', daily: true,
     desc: '召唤顺风护行，当前英雄今日立即恢复 +5 移动力（每英雄每日一次）',
+  },
+  view_earth: {
+    id: 'view_earth', name: '大地洞察', cost: 3, tier: 1, school: 'earth',
+    desc: '感应全岛地脉灵气，立即揭晓大陆上所有矿场、远古方尖碑与失落宝库的精准坐标！',
   },
   view_air: {
     id: 'view_air', name: '苍鹰视野', cost: 5, tier: 1, school: 'air',

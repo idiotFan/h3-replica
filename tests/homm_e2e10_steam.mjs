@@ -212,6 +212,11 @@ async function main() {
   const mpBeforeHaste = await evl(`__game.world.hero.movePoints`);
   await evl(`__game.castAdventureSpell('haste_march')`);
   check('冒险法术【疾风行军】恢复 +5 移动力', await evl(`__game.world.hero.movePoints >= ${mpBeforeHaste + 4.9}`));
+  await evl(`__game.castAdventureSpell('view_earth')`);
+  check('冒险法术【大地洞察】揭晓全岛矿脉、方尖碑与宝库坐标', await evl(`(() => {
+    const obs = [...__game.world.objects.values()].filter(o => o.kind === 'landmark' && o.data.landmark === 'obelisk');
+    return obs.length === 3 && obs.every(o => __game.world.explored[o.x][o.y]);
+  })()`));
   await evl(`__game.castAdventureSpell('view_air')`);
   check('冒险法术【苍鹰视野】大范围驱散战争迷雾', await evl(`(() => {
     let cnt = 0;

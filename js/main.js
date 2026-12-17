@@ -552,6 +552,19 @@ function castAdventureSpell(spellKey) {
     sfx('magic');
     worldFloater('✦ 移动力 +5', 'buff');
     ui.toast('施放【疾风行军】：当前英雄今日移动力 +5！', 'good');
+  } else if (spellKey === 'view_earth') {
+    h.mp -= sp.cost;
+    let found = 0;
+    for (const o of world.objects.values()) {
+      if (o.kind === 'mine' || (o.kind === 'landmark' && (o.data.landmark === 'obelisk' || o.data.landmark === 'vault'))) {
+        world.revealRadius(o.x, o.y, 2);
+        found++;
+      }
+    }
+    sfx('magic');
+    world.spawnHeroBurst(0x4ade80);
+    worldFloater('✦ 大地洞察', 'heal');
+    ui.toast(`施放【大地洞察】：全岛 ${found} 处矿脉、方尖碑与古宝库方位已点亮（按 T 查看世界沙盘）！`, 'good');
   } else if (spellKey === 'view_air') {
     h.mp -= sp.cost;
     world.revealRadius(world.hero.x, world.hero.y, 12);
@@ -798,8 +811,14 @@ function buildMapHoverHtml(obj) {
       : ['极度致命', '#f87171'];
     const list = (obj.data.stacks || []).map(s => `${UNITS[s.type]?.name || s.type} x${s.count}`).join(' · ');
     const title = obj.data.name || `${UNITS[obj.data.stacks?.[0]?.type]?.name || '敌军'}`;
-    const guardTip = obj.kind === 'monster' ? '<div class="tt-warn">⚠ 踏入周围 8 格将触发拦截战斗</div>' : '';
-    return `<b>${title}</b> <span style="color:${col};font-weight:700">[${badge}]</span><br>` +
+    const myShare = Math.max(8, Math.min(92, Math.round((myPow / (myPow + Math.max(1, foePow))) * 100)));
+    const powBar = `<div style="margin:4px 0 3px"><div style="display:flex;justify-content:space-between;font-size:10px;color:#cbd5e1"><span>我军战力 ${Math.round(myPow)}</span><span>敌军 ${Math.round(foePow)}</span></div><div style="height:4px;border-radius:2px;background:#dc2626;overflow:hidden;margin-top:2px"><div style="height:100%;width:${myShare}%;background:#3b82f6"></div></div></div>`;
+    const guardTip = obj.data.boss
+      ? '<div class="tt-warn">🔥 首领预警：黑龙免疫伤害/控制法术，善用远程齐射与圣殿天使！</div>'
+      : obj.kind === 'enemyCastle'
+        ? '<div class="tt-warn">🏰 攻城预警：拥有可破石墙与守城箭塔，投石车将自动轰墙！</div>'
+        : obj.kind === 'monster' ? '<div class="tt-warn">⚠ 踏入周围 8 格将触发拦截战斗</div>' : '';
+    return `<b>${title}</b> <span style="color:${col};font-weight:700">[${badge}]</span>${powBar}` +
       `<span style="color:#d8c8a0">${list}</span><br>` +
       `<span style="color:#fbbf24">战利品：金币 +${obj.data.reward || 0}</span>${guardTip}`;
   }
