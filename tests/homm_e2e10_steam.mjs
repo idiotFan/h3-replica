@@ -272,7 +272,7 @@ async function main() {
   // 测试全屏交互式战略世界沙盘 + 探索度进度条与快捷镜头定位
   await evl(`document.getElementById('btn-worldmap')?.click()`);
   await sleep(180);
-  check('全屏交互式世界沙盘正常打开与绘制', await evl(`!!document.getElementById('wm-canvas') && document.querySelectorAll('[data-wmf]').length === 5 && document.querySelectorAll('[data-wm-jump]').length >= 2 && document.getElementById('modal-box').textContent.includes('大陆探索度')`));
+  check('全屏交互式世界沙盘正常打开与绘制', await evl(`!!document.getElementById('wm-canvas') && document.querySelectorAll('[data-wmf]').length === 5 && document.querySelectorAll('[data-wm-jump]').length >= 2 && document.querySelectorAll('[data-wm-reg]').length === 5 && document.getElementById('modal-box').textContent.includes('大陆探索度')`));
   await evl(`__game.ui.closeModal()`);
 
   // 测试多英雄切换 + 英雄会师交接面板

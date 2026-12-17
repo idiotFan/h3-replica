@@ -900,7 +900,13 @@ export class UI {
           : '';
         bodyHtml = `${grailAngelHtml}${barracksHtml}<div class="cards">${RECRUITABLE.map(unitCard).join('')}</div>${garrisonHtml}`;
       } else if (activeTab === 'build') {
-        bodyHtml = `<div class="cards-wide">` + Object.values(TOWN_BUILDINGS).map(b => {
+        const growthMult = (1 + (bld.citadel ? 0.35 : 0) + (bld.castle_keep ? 0.50 : 0) + (bld.grail_shrine ? 0.50 : 0));
+        const growthTags = [bld.citadel && '内城+35%', bld.castle_keep && '巨城+50%', bld.grail_shrine && '圣杯+50%'].filter(Boolean).join(' · ') || '基础产量（修筑内城/巨城可大幅提升）';
+        const growthBanner = `<div class="barracks done" style="margin-bottom:8px;font-size:12px">
+          <span>🏰 <b>每周清晨免费征召预估</b>：枪兵×${Math.round(6 * growthMult)} · 弓箭手×${Math.round(4 * growthMult)} · 每日城堡税收 +${inc.gold} 金</span>
+          <span style="color:#86efac">${growthTags}</span>
+        </div>`;
+        bodyHtml = growthBanner + `<div class="cards-wide">` + Object.values(TOWN_BUILDINGS).map(b => {
           const built = !!bld[b.id];
           const reqs = b.req || [];
           const missingReq = reqs.filter(r => r === '__grail__' ? !state.grailFound : !bld[r]);
@@ -1509,7 +1515,26 @@ export class UI {
               <div style="color:var(--text-mid);margin-top:2px">${a.desc}</div>
             </div>`;
           }).join('') + `</div>` : '';
-      const equipHtml = `<div class="paperdoll-grid">${slotCards}</div>${extraHtml}`;
+      const equipTotals = { atk: 0, def: 0, mp: 0, move: 0, goldDay: 0 };
+      for (const ak of arts) {
+        const e = ARTIFACTS_FULL[ak]?.eff || {};
+        if (e.atk) equipTotals.atk += e.atk;
+        if (e.def) equipTotals.def += e.def;
+        if (e.mp) equipTotals.mp += e.mp;
+        if (e.move) equipTotals.move += e.move;
+        if (e.goldDay) equipTotals.goldDay += e.goldDay;
+      }
+      const eqParts = [
+        equipTotals.atk && `攻+${equipTotals.atk}`,
+        equipTotals.def && `防+${equipTotals.def}`,
+        equipTotals.mp && `魔+${equipTotals.mp}`,
+        equipTotals.move && `移+${equipTotals.move}`,
+        equipTotals.goldDay && `金+${equipTotals.goldDay}/天`,
+      ].filter(Boolean);
+      const eqSumHtml = eqParts.length
+        ? `<div id="hero-relic-summary" style="font-size:11px;color:#fde68a;background:rgba(92,68,20,.32);border:1px solid rgba(250,204,21,.35);border-radius:5px;padding:3px 7px;margin-top:5px">✦ 神器累计加成：<b>${eqParts.join(' · ')}</b></div>`
+        : '';
+      const equipHtml = `<div class="paperdoll-grid">${slotCards}</div>${extraHtml}${eqSumHtml}`;
 
       const armyHtml = h.army.map((a, idx) => {
         const t = UNITS[a.type];
@@ -2660,6 +2685,17 @@ export class UI {
                <div class="wm-leg-row"><span><i class="wm-dot" style="background:#ffd76b"></i>已标记书签</span><b>${world.bookmarks ? world.bookmarks.size : 0} 处</b></div>
              </div>
              <div style="margin-top:8px">
+               <div style="font-size:11px;color:var(--gold);margin-bottom:4px;font-weight:700">🗺 五大疆域探索图鉴（点击已探明直达）</div>
+               <div style="display:flex;gap:4px;flex-wrap:wrap">
+                 ${[[0.24, 0.78], [0.50, 0.50], [0.24, 0.24], [0.76, 0.24], [0.76, 0.76]].map(([fx, fy]) => {
+                   const rx = Math.floor(fx * MW), ry = Math.floor(fy * MH);
+                   const rg = getRegionAt(rx, ry, state.scenario, MW, MH);
+                   const found = (state.discoveredRegions || ['royal_heartland']).includes(rg.id);
+                   return `<button type="button" class="wm-pill ${found ? 'active' : ''}" data-wm-reg="${rx},${ry}" ${found ? '' : 'disabled'} style="font-size:10.5px;padding:2px 7px">${found ? `✔ ${rg.name}` : '🔒 ???'}</button>`;
+                 }).join('')}
+               </div>
+             </div>
+             <div style="margin-top:8px">
                <div style="font-size:11px;color:var(--gold);margin-bottom:5px;font-weight:700">快捷镜头定位</div>
                <div style="display:flex;gap:5px;flex-wrap:wrap">
                  ${waypoints.slice(0, 6).map(wp => `<button class="btn-gold btn-sm" data-wm-jump="${wp.x},${wp.y}">${wp.label}</button>`).join('')}
@@ -2681,6 +2717,13 @@ export class UI {
       this.els.modalBox.querySelectorAll('[data-wm-jump]').forEach(b => {
         b.onclick = () => {
           const [jx, jy] = b.dataset.wmJump.split(',').map(Number);
+          this.closeModal();
+          onJumpTile?.(jx, jy);
+        };
+      });
+      this.els.modalBox.querySelectorAll('[data-wm-reg]').forEach(b => {
+        b.onclick = () => {
+          const [jx, jy] = b.dataset.wmReg.split(',').map(Number);
           this.closeModal();
           onJumpTile?.(jx, jy);
         };
