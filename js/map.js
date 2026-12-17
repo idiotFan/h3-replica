@@ -2318,6 +2318,15 @@ export class WorldMap {
             o.mesh.userData.extraFlags[fi].rotation.y = Math.sin(this.time * 3.4 + o.x + fi) * 0.28;
           }
         }
+        if (o.mesh.userData.smokePuffs) {
+          for (const puff of o.mesh.userData.smokePuffs) {
+            const p = (this.time * 0.28 + puff.userData.phase) % 1;
+            puff.position.y = puff.userData.baseY + p * 1.45;
+            puff.position.x = 0.75 + Math.sin(p * Math.PI * 2 + o.x) * 0.16;
+            puff.scale.setScalar(0.65 + p * 1.15);
+            puff.material.opacity = Math.sin(p * Math.PI) * 0.46;
+          }
+        }
       } else if (o.kind === 'landmark') {
         if (o.mesh.userData.spinner) o.mesh.userData.spinner.rotation.z -= dt * 1.4;
         if (o.mesh.userData.floatGem) {

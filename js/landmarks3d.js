@@ -209,12 +209,26 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     beam.userData.lamp = true;
   }
 
-  // 9) 最高旗杆 + 主帅战旗
+  // 9) 最高旗杆 + 主帅战旗 + 温暖炊烟烟囱（为王城注入鲜活微缩世界气息）
   const flagTop = keepTop + 1.65;
   addMesh(g, new THREE.CylinderGeometry(0.025, 0.025, 1.15, 6), goldMat, 0, flagTop - 0.1, 0, false);
   const mainFlag = addMesh(g, new THREE.PlaneGeometry(0.72, 0.40), bannerMat, 0.38, flagTop + 0.25, 0, false);
   // 旗面金徽
   addMesh(mainFlag, new THREE.PlaneGeometry(0.18, 0.18), goldMat, 0, 0, 0.01, false);
+  // 后侧石砌烟囱与袅袅飘升炊烟团
+  addMesh(g, new THREE.BoxGeometry(0.24, 0.72, 0.24), wallMat, 0.75, 0.28 + wallH + 0.32, -0.78);
+  const smokePuffs = [];
+  const smokeGeo = new THREE.SphereGeometry(0.14, 7, 6);
+  for (let si = 0; si < 3; si++) {
+    const smMat = new THREE.MeshBasicMaterial({ color: enemy ? 0x6b6060 : 0xf4efe6, transparent: true, opacity: 0.42, depthWrite: false });
+    const puff = new THREE.Mesh(smokeGeo, smMat);
+    puff.position.set(0.75, 0.28 + wallH + 0.78 + si * 0.48, -0.78);
+    puff.userData.phase = si / 3;
+    puff.userData.baseY = 0.28 + wallH + 0.76;
+    g.add(puff);
+    smokePuffs.push(puff);
+  }
+  g.userData.smokePuffs = smokePuffs;
   g.userData.flag = mainFlag;
   g.userData.extraFlags = flags;
   g.userData.isGrandCastle = true;

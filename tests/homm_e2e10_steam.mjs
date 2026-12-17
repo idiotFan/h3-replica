@@ -112,6 +112,10 @@ async function main() {
   await evl(`document.querySelector('[data-upgrade-from="pikeman"][data-upgrade-to="pikeman2"]').click()`);
   await sleep(200);
   check('枪兵成功原地进阶为精锐枪兵', await evl(`__game.state.hero.army.some(a => a.type === 'pikeman2') && !__game.state.hero.army.some(a => a.type === 'pikeman')`));
+  // 测试「一键全部进阶」把剩余的弓箭手/狮鹫/剑士全部进阶为神射手/皇家狮鹫/十字军！
+  await evl(`document.getElementById('btn-upgrade-all')?.click()`);
+  await sleep(200);
+  check('【一键全部进阶】将剩余基础部队全员升格精锐', await evl(`__game.state.hero.army.some(a => a.type === 'archer2') && __game.state.hero.army.some(a => a.type === 'griffin2') && __game.state.hero.army.some(a => a.type === 'swordsman2')`));
 
   // 切到城镇建设，修建议会大厅、内城堡垒、魔法塔2、酒馆、铁匠铺
   await evl(`document.querySelector('[data-tab="build"]').click()`);
@@ -253,7 +257,7 @@ async function main() {
   check('攻城投石车 2 发轰塌城墙打开缺口', await evl(`__game.getBattle().siegeWalls.some(w => w.breached) && __game.getBattle().obstacles.size === ${obsBeforeBreach - 1}`));
   check('经典 H3 定向近战攻击选格 API 工作正常', await evl(`(() => {
     const b = __game.getBattle();
-    const g = b.aliveStacks(0).find(s => s.type === 'griffin');
+    const g = b.aliveStacks(0).find(s => s.type === 'griffin' || s.type === 'griffin2');
     const e = b.aliveStacks(1)[0];
     if (!g || !e) return false;
     b.active = g; b.moved = false; b.busy = false; b.activeSpell = null;
@@ -265,8 +269,8 @@ async function main() {
   })()`));
   check('军需弹药车赋予远程部队无限弹药', await evl(`__game.getBattle().aliveStacks(0).some(s => s.t.shots && s.infiniteAmmo === true)`));
   check('狮鹫具备双倍反击次数', await evl(`(() => {
-    const g = __game.getBattle().aliveStacks(0).find(s => s.type === 'griffin');
-    return g && g.maxRetal === 2;
+    const g = __game.getBattle().aliveStacks(0).find(s => s.type === 'griffin' || s.type === 'griffin2');
+    return g && g.maxRetal >= 2;
   })()`));
 
   // 测试战斗变速 + 新法术石肤护盾

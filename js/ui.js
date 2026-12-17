@@ -232,6 +232,26 @@ export class UI {
     }
   }
 
+  // ---------- 智能皇家军师建言（根据实时战局给出精准战略指引） ----------
+  getAdvisorTip(state, world) {
+    const b = state.buildings || {};
+    if (state.grailFound && !b.grail_shrine) return '★ 已掘出传说圣杯！立即按 C 进入「城镇建设」免费修建【圣杯神殿】登顶帝国巅峰！';
+    if (state.barracksUpgraded && state.hero.army.some(a => Object.values(UPGRADE_BASE).includes(a.type)))
+      return '精锐兵营已就绪，回城可使用「一键全部进阶」将基础部队全员升格为皇家禁卫军！';
+    if (!b.tavern && state.res.gold >= 1000 && state.res.wood >= 5)
+      return '资源已足够修建【英雄酒馆】，招募副英雄分路探荒与运兵将大幅加速扩张！';
+    if (state.mines.sawmill + state.mines.ore === 0 && state.day <= 4)
+      return '开局优先占领城堡周边的伐木场与矿坑，为修建【议会大厅】与【内城堡垒】打牢基础。';
+    if (!b.city_hall && state.res.gold >= 2000 && state.res.wood >= 5 && state.res.ore >= 5)
+      return '国库充裕，建议立即建造【议会大厅】（每日金币额外 +500）滚起经济雪球！';
+    if ((state.obelisksVisited || 0) > 0 && (state.obelisksVisited || 0) < (state.obeliskTotal || 3))
+      return `已参悟 ${state.obelisksVisited}/${state.obeliskTotal || 3} 座方尖碑，找齐剩余碑文即可揭晓传说圣杯宝藏！`;
+    const enemyCastles = world ? [...world.objects.values()].filter(o => o.kind === 'enemyCastle').length : 0;
+    if (enemyCastles > 0 && state.day >= 7)
+      return '敌方要塞每数日派出敌将，攻克敌堡可将其改悬蓝旗收复为每日 +500 金的前线基地！';
+    return '集结精锐军团、在英雄档案 (H) 配好阵型与宝物套装，直指东北角【黑龙巢穴】！';
+  }
+
   // ---------- 右上战役目标追踪器 ----------
   updateQuestTracker(state, world) {
     if (!this.els.qtBody || !world) return;
@@ -243,7 +263,7 @@ export class UI {
     const grailDone = !!(state.buildings && state.buildings.grail_shrine);
     const items = [
       { main: true, done: !bossAlive, text: bossAlive ? '征服东北角【黑龙巢穴】' : '已击败黑龙巢穴！' },
-      { done: enemyCastles === 0, text: enemyCastles > 0 ? `摧毁敌方城堡（剩余 ${enemyCastles} 座）` : '敌方城堡已全数攻陷' },
+      { done: enemyCastles === 0, text: enemyCastles > 0 ? `收复敌方城堡（剩余 ${enemyCastles} 座）` : '敌方城堡已全数光复！' },
       { done: !!state.barracksUpgraded, text: '升级兵营解锁精锐禁卫军' },
       { done: grailDone, text: grailDone ? '已建圣杯神殿（帝国巅峰）' : (state.grailFound ? '携带圣杯回城堡修建神殿！' : `参悟远古方尖碑 (${obFound}/${obTotal})`) },
     ];
@@ -660,7 +680,27 @@ export class UI {
 
         let barracksHtml;
         if (state.barracksUpgraded) {
-          barracksHtml = `<div class="barracks done"><span>★ 兵营已升级 · 可招募精锐禁卫军并原地进阶基础部队</span></div>
+          // 计算一键进阶全部基础部队的差价
+          const upPairs = [];
+          const totalDiff = {};
+          for (const toType of RECRUITABLE2) {
+            const fromType = UPGRADE_BASE[toType];
+            const ownedBase = hero.army.find(a => a.type === fromType);
+            if (!ownedBase || ownedBase.count <= 0) continue;
+            const toCost = effectiveUnitCost(toType), fromCost = UNITS[fromType].cost;
+            const dCost = {};
+            for (const [k, v] of Object.entries(toCost)) {
+              const d = Math.max(0, v - (fromCost[k] || 0)) * ownedBase.count;
+              if (d > 0) { dCost[k] = d; totalDiff[k] = (totalDiff[k] || 0) + d; }
+            }
+            upPairs.push({ fromType, toType, count: ownedBase.count, dCost });
+          }
+          const canUpAllNow = upPairs.length > 0 && Object.entries(totalDiff).every(([k, v]) => (state.res[k] || 0) >= v);
+          const diffLabel = Object.entries(totalDiff).map(([k, v]) => `${RES_NAME[k]}${v}`).join(' ');
+          const upAllBtn = upPairs.length
+            ? `<button id="btn-upgrade-all" class="btn-gold btn-sm btn-primary" ${canUpAllNow ? '' : 'disabled'} title="补差价一次性将麾下全部基础部队进阶为精锐禁卫军">一键全部进阶 (${diffLabel})</button>`
+            : '';
+          barracksHtml = `<div class="barracks done"><span>★ 兵营已升级 · 可招募精锐禁卫军并原地进阶基础部队</span>${upAllBtn}</div>
             <div class="cards">${RECRUITABLE2.map(unitCard).join('')}</div>
             <div class="sec-title">基础部队</div>`;
         } else {
@@ -795,12 +835,12 @@ export class UI {
 
       $('btn-close-modal').onclick = () => { this.closeModal(); onChange(); };
       this.els.modalBox.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.onclick = () => { activeTab = btn.dataset.tab; render(); };
+        btn.onclick = () => { activeTab = btn.dataset.tab; playRichSfx('ui_tab'); render(); };
       });
       this.els.modalBox.querySelectorAll('.pano-node').forEach(node => {
         node.onclick = () => {
           const targetTab = node.dataset.panoTab;
-          if (targetTab && targetTab !== activeTab) { activeTab = targetTab; render(); }
+          if (targetTab && targetTab !== activeTab) { activeTab = targetTab; playRichSfx('ui_tab'); render(); }
         };
       });
       const goTav = $('btn-go-build-tavern');
@@ -838,6 +878,41 @@ export class UI {
           render();
         };
       });
+
+      // 一键进阶麾下全部基础部队为精锐禁卫军
+      const upAllEl = $('btn-upgrade-all');
+      if (upAllEl) upAllEl.onclick = () => {
+        const plan = [];
+        const sum = {};
+        for (const toType of RECRUITABLE2) {
+          const fromType = UPGRADE_BASE[toType];
+          const owned = hero.army.find(a => a.type === fromType);
+          if (!owned || owned.count <= 0) continue;
+          const toCost = effectiveUnitCost(toType), fromCost = UNITS[fromType].cost;
+          for (const [k, v] of Object.entries(toCost)) {
+            const d = Math.max(0, v - (fromCost[k] || 0)) * owned.count;
+            if (d > 0) sum[k] = (sum[k] || 0) + d;
+          }
+          plan.push({ fromType, toType, count: owned.count });
+        }
+        if (!plan.length || !Object.entries(sum).every(([k, v]) => (state.res[k] || 0) >= v)) return;
+        for (const [k, v] of Object.entries(sum)) state.res[k] -= v;
+        let totalUp = 0;
+        for (const it of plan) {
+          const idx = hero.army.findIndex(a => a.type === it.fromType);
+          if (idx < 0) continue;
+          const cnt = hero.army[idx].count;
+          hero.army.splice(idx, 1);
+          const ex = hero.army.find(a => a.type === it.toType);
+          if (ex) ex.count += cnt; else hero.army.push({ type: it.toType, count: cnt });
+          totalUp += cnt;
+          helpers.onRecruit?.(it.toType, cnt);
+        }
+        playRichSfx('upgrade_all');
+        this.toast(`★ 全军焕新！共 ${totalUp} 名士兵一键进阶为皇家精锐禁卫军！`, 'good');
+        onChange();
+        render();
+      };
 
       // 基础兵原地进阶为精锐兵
       this.els.modalBox.querySelectorAll('button[data-upgrade-from]').forEach(btn => {
@@ -1178,6 +1253,7 @@ export class UI {
       })() : '';
       this.openModal(
         `<div class="modal-title">${icon('crown', 20)} 王国总览 · ${sc.name}${seedBadge}</div>
+         <div class="barracks done" style="margin-bottom:10px"><span>🧭 <b>皇家军师建言</b>：${this.getAdvisorTip(state, world)}</span></div>
          <div class="hero-sheet-grid">
            <div class="panel-box">
              <h3>帝国经济与矿脉</h3>
@@ -1266,7 +1342,7 @@ export class UI {
       );
       $('btn-close-modal').onclick = () => this.closeModal();
       this.els.modalBox.querySelectorAll('[data-ct]').forEach(b => {
-        b.onclick = () => { tab = b.dataset.ct; render(); };
+        b.onclick = () => { tab = b.dataset.ct; playRichSfx('ui_tab'); render(); };
       });
     };
     render();

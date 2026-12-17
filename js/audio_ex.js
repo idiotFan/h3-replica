@@ -256,5 +256,11 @@ export function playRichSfx(kind) {
     case 'grail': // 掘出圣杯神圣天籁
       [392, 493.88, 587.33, 783.99, 987.77, 1174.66].forEach((f, i) => softNote(f, 0.9, 0.11, 'sine', i * 0.1, 3000));
       break;
+    case 'ui_tab': // 轻柔羊皮纸/木琴翻页微音效
+      softNote(660, 0.06, 0.045, 'triangle', 0, 1900);
+      break;
+    case 'upgrade_all': // 全军一键精锐进阶荣耀和弦
+      [293.66, 440, 587.33, 739.99, 880].forEach((f, i) => softNote(f, 0.55, 0.12, 'triangle', i * 0.065, 2200));
+      break;
   }
 }
