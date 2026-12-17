@@ -2208,11 +2208,18 @@ function startSkirmishBattle(cfg = {}) {
   const theme = cfg.theme || preset.theme || 'grass';
   const scale = Number(cfg.scale) || 1;
   const cls = HERO_CLASSES[classId] || HERO_CLASSES.paladin;
+  const pArmySrc = Array.isArray(cfg.playerArmy) && cfg.playerArmy.length
+    ? cfg.playerArmy.map(a => ({ type: a.type, count: Math.max(1, Math.round(a.count)) }))
+    : preset.playerArmy.map(a => ({ type: a.type, count: Math.max(1, Math.round(a.count * scale)) }));
+  const eArmySrc = Array.isArray(cfg.enemyArmy) && cfg.enemyArmy.length
+    ? cfg.enemyArmy.map(a => ({ type: a.type, count: Math.max(1, Math.round(a.count)) }))
+    : preset.enemyArmy.map(s => ({ ...s }));
+  const wmCfg = cfg.warMachines ? { ...cfg.warMachines } : { ...(preset.warMachines || {}) };
   const h = createBaseHero({
     id: 'skirmish_hero',
     name: cls.name,
     classId: cls.id,
-    army: preset.playerArmy.map(a => ({ type: a.type, count: Math.max(1, Math.round(a.count * scale)) })),
+    army: pArmySrc,
   });
   h.level = preset.heroLevel || 5;
   h.atk = (preset.atk || 4) + (cls.bonus?.atk || 0);
@@ -2223,7 +2230,7 @@ function startSkirmishBattle(cfg = {}) {
   for (const art of (preset.artifacts || [])) applyArtifactEffect(h, null, art);
   h.mp = h.mpMax;
 
-  const finalCfg = { presetId: preset.id, title: preset.title, classId, theme, scale };
+  const finalCfg = { presetId: preset.id, title: cfg.title || preset.title, classId, theme, scale, playerArmy: pArmySrc, enemyArmy: eArmySrc, warMachines: wmCfg };
   state.skirmish = finalCfg;
   state.arena = null;
   state.over = false;
@@ -2241,7 +2248,7 @@ function startSkirmishBattle(cfg = {}) {
   stopMapAmbience();
   stopCastleMusic();
   const isSiege = theme === 'siege' || !!preset.isSiege;
-  const isBoss = !!preset.isBoss || preset.enemyArmy.some(s => s.type === 'dragon');
+  const isBoss = !!preset.isBoss || eArmySrc.some(s => s.type === 'dragon');
   if (!state.muted) {
     playRichSfx('horn');
     startBattleMusic(isBoss || isSiege);
@@ -2249,7 +2256,7 @@ function startSkirmishBattle(cfg = {}) {
   battle = new Battle({
     scene: battleScene,
     playerArmy: h.army.map(a => ({ ...a })),
-    enemyArmy: preset.enemyArmy.map(s => ({ ...s })),
+    enemyArmy: eArmySrc.map(s => ({ ...s })),
     hero: h,
     enemyHero: preset.enemyHero ? { ...preset.enemyHero } : null,
     theme,
@@ -2260,7 +2267,7 @@ function startSkirmishBattle(cfg = {}) {
     mageTier: preset.mageTier || 2,
     unlockedSpells: preset.mageTier >= 3 ? ['meteor', 'resurrect', 'prayer', 'inferno', 'chain_lightning', 'frost', 'blind'] : ['frost', 'blind'],
     buildings: {},
-    warMachines: { ...(preset.warMachines || {}) },
+    warMachines: wmCfg,
     weekEvent: null,
     shadows: state.quality !== 'low',
     ui,

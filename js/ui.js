@@ -3606,16 +3606,29 @@ export class UI {
     $('btn-arena-home').onclick = () => { this.closeModal(); onExit?.(); };
   }
 
-  // ---------- 自定义战术演武场配置与结算 ----------
+  // ---------- 自定义战术演武场配置与结算（支持自由微调双方兵力与随机史诗对局） ----------
   openSkirmishModal(onLaunch, onBack = null) {
     let presetId = SKIRMISH_PRESETS[0].id;
     let theme = SKIRMISH_PRESETS[0].theme;
     let classId = SKIRMISH_PRESETS[0].defaultClass || this.selectedClass || 'paladin';
     let scale = 1;
+    let customTitle = null;
+    let pArmy = SKIRMISH_PRESETS[0].playerArmy.map(a => ({ ...a }));
+    let eArmy = SKIRMISH_PRESETS[0].enemyArmy.map(a => ({ ...a }));
+    let wmState = { ...(SKIRMISH_PRESETS[0].warMachines || {}) };
+    const syncPreset = (pr, sc = scale) => {
+      customTitle = null;
+      theme = pr.theme;
+      classId = pr.defaultClass || classId;
+      pArmy = pr.playerArmy.map(a => ({ type: a.type, count: Math.max(1, Math.round(a.count * sc)) }));
+      eArmy = pr.enemyArmy.map(a => ({ ...a }));
+      wmState = { ...(pr.warMachines || {}) };
+    };
+    const stepOf = (tp) => (tp === 'dragon' || tp === 'angel' || tp === 'champion' || tp === 'champion2') ? 1 : 2;
     const render = () => {
       const p = SKIRMISH_PRESETS.find(x => x.id === presetId) || SKIRMISH_PRESETS[0];
       const presetCards = SKIRMISH_PRESETS.map(pr => {
-        const active = pr.id === p.id;
+        const active = !customTitle && pr.id === p.id;
         return `<div class="card ${active ? 'card-built' : ''}" data-sk-preset="${pr.id}" style="cursor:pointer;${active ? 'border-color:var(--gold);box-shadow:0 0 12px rgba(255,215,107,.28)' : ''}">
           <div>
             <div class="card-title">${icon(pr.icon || 'sword', 15)} ${pr.title} <small style="color:#fde047">${pr.badge}</small></div>
@@ -3634,27 +3647,37 @@ export class UI {
         { v: 1,    lbl: '标准 100%' },
         { v: 1.25, lbl: '精锐 125%' },
       ].map(sc => `<button type="button" class="wm-pill ${scale === sc.v ? 'active' : ''}" data-sk-scale="${sc.v}">${sc.lbl}</button>`).join('');
-      const myChips = p.playerArmy.map(a =>
-        `<span class="chip">${unitBadge(a.type, 15)}${unitName(a.type, UNITS[a.type]?.name || a.type)}<b>${Math.max(1, Math.round(a.count * scale))}</b></span>`
-      ).join('');
-      const foeChips = p.enemyArmy.map(a =>
-        `<span class="chip" style="border-color:rgba(248,113,113,.45)">${unitBadge(a.type, 15)}${unitName(a.type, UNITS[a.type]?.name || a.type)}<b style="color:#fca5a5">${a.count}</b></span>`
-      ).join('');
+      const wmPills = [
+        ['ballista', '🏹 弩车'],
+        ['tent', '✚ 帐篷'],
+        ['ammo_cart', '📦 弹药车'],
+      ].map(([k, lbl]) => `<button type="button" class="wm-pill ${wmState[k] ? 'active' : ''}" data-sk-wm="${k}">${lbl}</button>`).join('');
+      const renderChip = (a, idx, side) => {
+        const stp = stepOf(a.type);
+        const colStyle = side === 'e' ? 'border-color:rgba(248,113,113,.45)' : '';
+        const numCol = side === 'e' ? 'color:#fca5a5' : '';
+        return `<span class="chip" style="gap:4px;${colStyle}">${unitBadge(a.type, 15)}${unitName(a.type, UNITS[a.type]?.name || a.type)}<b style="${numCol}">${a.count}</b>` +
+          `<button type="button" data-sk-adj="${side}:${idx}:${-stp}" style="background:none;border:0;color:var(--text-dim);cursor:pointer;padding:0 3px;font-weight:700" title="减少数量">−</button>` +
+          `<button type="button" data-sk-adj="${side}:${idx}:${stp}" style="background:none;border:0;color:var(--gold);cursor:pointer;padding:0 3px;font-weight:700" title="增加数量">+</button></span>`;
+      };
+      const myChips = pArmy.map((a, i) => renderChip(a, i, 'p')).join('');
+      const foeChips = eArmy.map((a, i) => renderChip(a, i, 'e')).join('');
       const artNames = (p.artifacts || []).map(k => ARTIFACTS_FULL[k]?.name || k).join('、');
 
       this.openModal(
         `<div class="modal-title">${icon('sword', 20)} ${i18nT('skirmish.title', '自定义战术演武场 · 自由沙盘对决')}</div>
          <div class="cards-wide" style="grid-template-columns:repeat(2,1fr);margin-bottom:10px">${presetCards}</div>
          <div class="panel-box" style="margin-bottom:10px">
-           <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:8px">
+           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:6px">
              <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">战场地形：</span>${themePills}</div>
              <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">我军规模：</span>${scalePills}</div>
            </div>
-           <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
-             <span style="font-size:11.5px;color:var(--gold)">统帅职业：</span>${clsPills}
+           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:6px">
+             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">统帅职业：</span>${clsPills}</div>
+             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">战争器械：</span>${wmPills}</div>
            </div>
            <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:6px">
-             ✨ 英雄 Lv.${p.heroLevel} · 魔法塔 ${p.mageTier} 阶 · 佩带神器：<b style="color:#c084fc">${artNames || '无'}</b>
+             ✨ ${customTitle ? `<b style="color:#4ade80">🎲 ${customTitle}</b> · ` : ''}英雄 Lv.${p.heroLevel} · 魔法塔 ${p.mageTier} 阶 · 神器：<b style="color:#c084fc">${artNames || '无'}</b>（点击下方 − / + 可自由增减任意兵种数量！）
            </div>
            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
              <div>
@@ -3669,6 +3692,7 @@ export class UI {
          </div>
          <div class="modal-btns">
            ${onBack ? '<button id="btn-sk-back" class="btn-gold">返回试炼塔</button>' : ''}
+           <button id="btn-sk-rand" class="btn-gold" type="button">🎲 随机史诗对局</button>
            <button id="btn-skirmish-go" class="btn-gold btn-primary">⚔ 立即开战</button>
            <button id="btn-close-modal" class="btn-gold">关闭</button>
          </div>`
@@ -3677,8 +3701,7 @@ export class UI {
         el.onclick = () => {
           presetId = el.dataset.skPreset;
           const np = SKIRMISH_PRESETS.find(x => x.id === presetId) || SKIRMISH_PRESETS[0];
-          theme = np.theme;
-          classId = np.defaultClass || classId;
+          syncPreset(np, scale);
           playRichSfx('ui_tab');
           render();
         };
@@ -3690,13 +3713,53 @@ export class UI {
         btn.onclick = () => { classId = btn.dataset.skCls; playRichSfx('ui_tab'); render(); };
       });
       this.els.modalBox.querySelectorAll('[data-sk-scale]').forEach(btn => {
-        btn.onclick = () => { scale = Number(btn.dataset.skScale) || 1; playRichSfx('ui_tab'); render(); };
+        btn.onclick = () => {
+          scale = Number(btn.dataset.skScale) || 1;
+          const np = SKIRMISH_PRESETS.find(x => x.id === presetId) || SKIRMISH_PRESETS[0];
+          pArmy = np.playerArmy.map(a => ({ type: a.type, count: Math.max(1, Math.round(a.count * scale)) }));
+          playRichSfx('ui_tab');
+          render();
+        };
       });
+      this.els.modalBox.querySelectorAll('[data-sk-wm]').forEach(btn => {
+        btn.onclick = () => { const k = btn.dataset.skWm; wmState[k] = !wmState[k]; playRichSfx('ui_tab'); render(); };
+      });
+      this.els.modalBox.querySelectorAll('[data-sk-adj]').forEach(btn => {
+        btn.onclick = () => {
+          const [side, idxStr, dStr] = btn.dataset.skAdj.split(':');
+          const arr = side === 'p' ? pArmy : eArmy;
+          const idx = Number(idxStr), d = Number(dStr);
+          if (!arr[idx]) return;
+          arr[idx].count = Math.max(1, Math.min(99, arr[idx].count + d));
+          playRichSfx('ui_tab');
+          render();
+        };
+      });
+      $('btn-sk-rand').onclick = () => {
+        const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+        theme = pick(SKIRMISH_THEMES).id;
+        classId = pick(Object.keys(HERO_CLASSES));
+        const pPool = [
+          { type: 'angel', count: 2 }, { type: 'champion2', count: 5 }, { type: 'griffin2', count: 10 },
+          { type: 'archer2', count: 18 }, { type: 'swordsman2', count: 12 }, { type: 'pikeman2', count: 24 },
+        ];
+        const ePool = [
+          { type: 'dragon', count: 2 }, { type: 'ghost', count: 14 }, { type: 'orc', count: 18 },
+          { type: 'wolf', count: 16 }, { type: 'skeleton', count: 32 }, { type: 'champion2', count: 5 },
+        ];
+        const shuf = arr => [...arr].sort(() => Math.random() - 0.5).slice(0, 4).map(x => ({ ...x }));
+        pArmy = shuf(pPool);
+        eArmy = shuf(ePool);
+        wmState = { ballista: Math.random() < 0.65, tent: Math.random() < 0.65, ammo_cart: Math.random() < 0.65 };
+        customTitle = '随机史诗沙盘对局';
+        playRichSfx('horn');
+        render();
+      };
       const bk = $('btn-sk-back');
       if (bk && onBack) bk.onclick = () => onBack();
       $('btn-skirmish-go').onclick = () => {
         this.closeModal();
-        onLaunch?.({ presetId, theme, classId, scale });
+        onLaunch?.({ presetId, title: customTitle || p.title, theme, classId, scale, playerArmy: pArmy, enemyArmy: eArmy, warMachines: wmState });
       };
       $('btn-close-modal').onclick = () => this.closeModal();
     };

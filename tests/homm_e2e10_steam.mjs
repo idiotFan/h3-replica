@@ -129,15 +129,17 @@ async function main() {
   const skModalOk = await evl(`(() => {
     const presets = document.querySelectorAll('[data-sk-preset]').length === 4;
     const themes = document.querySelectorAll('[data-sk-theme]').length === 5;
-    document.querySelector('[data-sk-scale="1.25"]')?.click();
-    return presets && themes && !!document.getElementById('btn-skirmish-go');
+    const hasRand = !!document.getElementById('btn-sk-rand');
+    document.querySelector('[data-sk-adj="p:0:1"]')?.click();
+    const angBumped = document.getElementById('modal-box').textContent.includes('圣殿天使3');
+    return presets && themes && hasRand && angBumped && !!document.getElementById('btn-skirmish-go');
   })()`);
   await evl(`document.getElementById('btn-skirmish-go')?.click()`);
   await waitFor(`__game.state.mode === 'battle' && !!__game.getBattle()`, 10000);
   await sleep(300);
   const skBattleOk = await evl(`(() => {
     const b = __game.getBattle();
-    return b && b.themeKey === 'dragon' && b.stacks.some(s => s.side === 0 && s.type === 'angel') && b.stacks.some(s => s.side === 1 && s.type === 'dragon');
+    return b && b.themeKey === 'dragon' && b.stacks.some(s => s.side === 0 && s.type === 'angel' && s.count === 3) && b.stacks.some(s => s.side === 1 && s.type === 'dragon');
   })()`);
   await evl(`__game.getBattle()?.quickResolve?.()`);
   await waitFor(`!!document.getElementById('btn-skirmish-exit')`, 10000);
