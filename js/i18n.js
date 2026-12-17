@@ -3,7 +3,11 @@
 
 const LANG_KEY = 'homm_lang';
 let currentLang = (() => {
-  try { return localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'zh'; } catch (e) { return 'zh'; }
+  try {
+    const q = new URLSearchParams(location.search).get('lang');
+    if (q === 'en' || q === 'zh') return q;
+    return localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'zh';
+  } catch (e) { return 'zh'; }
 })();
 
 const DICT = {
@@ -48,21 +52,60 @@ const DICT = {
   'bat.wait':       { zh: '等待 (W)', en: 'Wait (W)' },
   'bat.defend':     { zh: '防御 (D)', en: 'Defend (D)' },
   'bat.spell':      { zh: '魔法书 (S)', en: 'Spellbook (S)' },
+  'bat.ult':        { zh: '绝技 (E)', en: 'Ultimate (E)' },
   'bat.auto':       { zh: '自动 (A)', en: 'Auto (A)' },
   'bat.quick':      { zh: '速战 (Q)', en: 'Quick (Q)' },
   'bat.retreat':    { zh: '撤退 (R)', en: 'Retreat (R)' },
   'bat.log':        { zh: '日志(L)', en: 'Log(L)' },
   'bat.cam':        { zh: '视角(V)', en: 'Cam(V)' },
+  'hero.report':    { zh: '📊 战报', en: '📊 Reports' },
+  'hero.sleep':     { zh: '💤 休整', en: '💤 Sleep' },
+  'photo.exit':     { zh: '📷 纯净摄影模式 · 按 P / ESC 或点击此处恢复界面', en: '📷 Photo Mode · Press P / ESC or Click to Restore HUD' },
+  'skirmish.open':  { zh: '⚔ 自定义战术演武场', en: '⚔ Custom Skirmish' },
+  'skirmish.title': { zh: '自定义战术演武场 · 自由沙盘对决', en: 'Custom Tactical Skirmish · Sandbox Duel' },
+  'adv.title':      { zh: '冒险法术 · 大地图战略魔典', en: 'Adventure Magic · World Map Grimoire' },
+  'set.sfxTest':    { zh: '🔊 试听', en: '🔊 Test' },
+  'set.export':     { zh: '导出 JSON', en: 'Export JSON' },
+  'set.import':     { zh: '导入 JSON', en: 'Import JSON' },
+  'set.returnTitle':{ zh: '返回主菜单', en: 'Main Menu' },
+  'ui.back':        { zh: '返回主界面', en: 'Back' },
 
   // 动态内容英文映射（剧本 / 英雄 / 词条）
   'scen.classic':      { zh: '翡翠龙岛', en: 'Emerald Isle' },
   'scen.twin_crowns':  { zh: '双王争霸', en: 'Twin Crowns' },
   'scen.ashen':        { zh: '焦土远征', en: 'Ashen Crusade' },
   'scen.skirmish':     { zh: '极速遭遇战', en: 'Blitz Skirmish' },
+  'scentag.classic':     { zh: '经典战役', en: 'Classic Saga' },
+  'scentag.twin_crowns': { zh: '大规模战争', en: 'Grand War' },
+  'scentag.ashen':       { zh: '硬核挑战', en: 'Hardcore' },
+  'scentag.skirmish':    { zh: '15分钟快节奏', en: '15-Min Fast' },
+  'scendesc.classic':    { zh: '平衡的奇幻群岛：探索森林与矿脉、建设雄城、迎击北方暗影领主并征服东北黑龙巢穴。', en: 'Balanced fantasy archipelago: explore forests & mines, build your citadel, repel shadow lords, and slay the Black Dragon.' },
+  'scendesc.twin_crowns':{ zh: '两座敌方城堡南北夹击，资源更为富饶，需要多英雄双线作战才能笑到最后。', en: 'Two enemy citadels besiege from north and east with richer mines — master multi-hero strategy to prevail.' },
+  'scendesc.ashen':      { zh: '焦土大陆强敌环伺，守军更强但遍布传奇神器，献给热爱硬核战术的统帅。', en: 'A scorched continent teeming with fierce foes and mythic relics, crafted for veteran tactical commanders.' },
+  'scendesc.skirmish':   { zh: '开局坐拥丰厚资源与精锐兵团，直奔高强度攻防对抗，适合一局爽快速战。', en: 'Start rich with elite forces ready for immediate high-tempo siege & tactical showdowns.' },
   'cls.paladin':       { zh: '罗兰德', en: 'Roland' },
   'cls.archmage':      { zh: '索姆拉', en: 'Solmyr' },
   'cls.ranger':        { zh: '格鲁', en: 'Gelu' },
   'cls.warlord':       { zh: '泰泽', en: 'Tazar' },
+  'clstag.paladin':    { zh: '圣殿骑士', en: 'Paladin' },
+  'clstag.archmage':   { zh: '奥术大法师', en: 'Archmage' },
+  'clstag.ranger':     { zh: '翡翠游侠', en: 'Ranger' },
+  'clstag.warlord':    { zh: '狮鹫领主', en: 'Warlord' },
+  'clsdesc.paladin':   { zh: '枪兵/剑士系攻防 +1，初始习得【领导术 Lv.1】', en: 'Pikeman/Swordsman ATK & DEF +1, starts with Leadership Lv.1' },
+  'clsdesc.archmage':  { zh: '初始魔力 +6，法术伤害 +15%，初始习得【魔力 Lv.1】', en: 'Starting MP +6, Spell Power +15%, starts with Sorcery Lv.1' },
+  'clsdesc.ranger':    { zh: '初始移动力 +3，弓箭手远程伤害 +15%，初始习得【后勤学 Lv.1】', en: 'Starting Move +3, Archer Ranged DMG +15%, starts with Logistics Lv.1' },
+  'clsdesc.warlord':   { zh: '英雄攻击 +2，狮鹫系伤害 +15%，初始习得【进攻术 Lv.1】', en: 'Hero ATK +2, Griffin DMG +15%, starts with Offense Lv.1' },
+  'ult.holy_rally':    { zh: '圣光号令', en: 'Holy Rally' },
+  'ult.arcane_surge':  { zh: '星界涌流', en: 'Arcane Surge' },
+  'ult.arrow_rain':    { zh: '穿云箭雨', en: 'Arrow Rain' },
+  'ult.war_roar':      { zh: '战神咆哮', en: 'War Roar' },
+  'bat.autoStop':      { zh: '停止自动 (A)', en: 'Stop Auto (A)' },
+  'bat.spellShort':    { zh: '魔法书(S)', en: 'Spells(S)' },
+  'bat.used':          { zh: '已用', en: 'Used' },
+  'bat.ally':          { zh: '我方', en: 'Ally' },
+  'bat.enemy':         { zh: '敌方', en: 'Enemy' },
+  'bat.form':          { zh: '变阵', en: 'Form' },
+  'map.worldmap':      { zh: '沙盘 T', en: 'Map T' },
   'mut.ironman':       { zh: '☠ 铁人模式', en: '☠ Ironman' },
   'mut.blitz_wealth':  { zh: '✦ 黄金时代', en: '✦ Golden Age' },
   'mut.dragon_fury':   { zh: '🔥 巨龙狂潮', en: '🔥 Dragon Fury' },
@@ -158,11 +201,14 @@ export function t(key, fallback = '') {
 
 /** 同步刷新页面静态 DOM 文案（保持中/英无缝热切换，无需刷新） */
 export function applyStaticI18n() {
+  document.body?.classList.toggle('lang-en', currentLang === 'en');
   const setText = (sel, key) => {
     const el = document.querySelector(sel);
     if (el) el.textContent = t(key);
   };
   setText('.start-badge', 'start.badge');
+  const h1 = document.querySelector('#start-screen h1');
+  if (h1) h1.innerHTML = currentLang === 'en' ? 'Heroes of Might &amp; Magic <span>3D</span>' : '英雄无敌 <span>3D</span>';
   setText('.start-hero-header .sub', 'start.sub');
   const labels = document.querySelectorAll('#start-screen .setup-label');
   if (labels[0]) labels[0].textContent = t('start.scen');
@@ -181,6 +227,9 @@ export function applyStaticI18n() {
   setText('#btn-start-ach', 'start.ach');
   setText('#btn-start-help', 'start.help');
   setText('label[for="map-seed"]', 'start.seed');
+  const seedIn = document.getElementById('map-seed');
+  if (seedIn) seedIn.placeholder = currentLang === 'en' ? 'Random' : '随机';
+  setText('#photo-exit-pill', 'photo.exit');
 
   setText('#btn-castle-quick', 'top.castle');
   setText('#btn-hero-sheet', 'top.hero');
@@ -192,15 +241,21 @@ export function applyStaticI18n() {
   setText('.qt-title', 'qt.title');
   setText('#btn-adv-spell', 'hero.adv');
   setText('#btn-hero-center', 'hero.center');
+  setText('#btn-last-report', 'hero.report');
+  setText('#btn-hero-sleep', 'hero.sleep');
   setText('#btn-undo', 'hero.undo');
   setText('#hint', 'hint.map');
 
   setText('#btn-wait', 'bat.wait');
   setText('#btn-defend', 'bat.defend');
+  setText('#btn-spell', 'bat.spell');
+  setText('#btn-hero-ult', 'bat.ult');
+  setText('#btn-auto', 'bat.auto');
   setText('#btn-quick-resolve', 'bat.quick');
   setText('#btn-retreat', 'bat.retreat');
   setText('#btn-log-toggle', 'bat.log');
   setText('#btn-cam-preset', 'bat.cam');
+  setText('#btn-worldmap', 'map.worldmap');
   document.querySelectorAll('[data-i18n]').forEach(el => {
     el.textContent = t(el.dataset.i18n);
   });

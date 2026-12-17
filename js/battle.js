@@ -9,6 +9,7 @@ import { makeAtmosphereSkyMaterial, makeLavaMaterial } from './shaders.js';
 import { getStoneTexture, getRoofTexture, getWoodTexture } from './landmarks3d.js';
 import { HERO_CLASSES, FORMATIONS, ARTIFACTS_FULL, ARTIFACT_SETS, SPELL_META } from './content.js';
 import { playRichSfx, playUnitAttackSfx, playSpellSchoolSfx } from './audio_ex.js';
+import { t as i18nT } from './i18n.js';
 
 const { COLS: BC, ROWS: BR } = BATTLE;
 const UNIT_Y = 0.15;
@@ -1514,9 +1515,11 @@ export class Battle {
       wait: st.side === 0 && !this.moved && !this.autoBattle,
       defend: st.side === 0 && !this.autoBattle,
       spell: st.side === 0 && this.heroMp >= minCost && this.spellRound < this.round && !this.autoBattle,
-      spellText: `魔法书(S) MP:${this.heroMp}`,
+      spellText: `${i18nT('bat.spellShort', '魔法书(S)')} MP:${this.heroMp}`,
       ult: st.side === 0 && !this.ultimateUsed && !this.autoBattle,
-      ultText: this.ultimateUsed ? `${ultDef.name}(已用)` : `${ultDef.name}(E)`,
+      ultText: this.ultimateUsed
+        ? `${i18nT('ult.' + ultDef.id, ultDef.name)}(${i18nT('bat.used', '已用')})`
+        : `${i18nT('ult.' + ultDef.id, ultDef.name)}(E)`,
       ultTitle: ultDef.desc,
     });
     const canSwapFormation = this.round === 1 && !this.anyActionTaken && !this.busy && st.side === 0 && !this.autoBattle;

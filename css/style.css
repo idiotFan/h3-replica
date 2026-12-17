@@ -636,6 +636,7 @@ body:has(#modal:not(.hidden)) .toast.guide { display: none; }
   line-height: 1.08;
 }
 .start-hero-header h1 span { color: #7db8ff; text-shadow: 0 0 26px rgba(79,159,255,.7), 0 4px 10px #000; }
+body.lang-en .start-hero-header h1 { font-size: clamp(28px, 3.6vw, 44px); letter-spacing: 3px; white-space: nowrap; }
 .start-hero-header .sub { font-size: 14px; color: #f4e6c6; letter-spacing: 2.5px; margin-top: 4px; text-shadow: 0 2px 6px rgba(0,0,0,.9); }
 
 .start-card {

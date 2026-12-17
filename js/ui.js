@@ -153,10 +153,12 @@ export class UI {
         sp.innerHTML = Object.values(SCENARIOS).map(sc => `
           <div class="pick-card ${this.selectedScenario === sc.id ? 'selected' : ''}" data-scen="${sc.id}">
             <div class="pick-name">${icon(sc.id === 'ashen' ? 'fire' : sc.id === 'twin_crowns' ? 'crown' : sc.id === 'skirmish' ? 'speed' : 'map', 14)}${i18nT('scen.' + sc.id, sc.name)}${cleared[sc.id] ? ' <small style="color:#fde047;margin-left:auto">👑</small>' : ''}</div>
-            <div class="pick-tag">${cleared[sc.id] ? `已通关 · 最佳 ${cleared[sc.id]} 天` : sc.tag}</div>
+            <div class="pick-tag">${cleared[sc.id] ? (getLang() === 'en' ? `Cleared · Best ${cleared[sc.id]}d` : `已通关 · 最佳 ${cleared[sc.id]} 天`) : i18nT('scentag.' + sc.id, sc.tag)}</div>
           </div>`).join('');
         const cur = SCENARIOS[this.selectedScenario] || SCENARIOS.classic;
-        if (sd) sd.textContent = `${cur.desc} 目标：${cur.objective}`;
+        if (sd) sd.textContent = getLang() === 'en'
+          ? i18nT('scendesc.' + cur.id, cur.desc)
+          : `${cur.desc} 目标：${cur.objective}`;
         sp.querySelectorAll('[data-scen]').forEach(el => {
           el.onclick = () => { this.selectedScenario = el.dataset.scen; renderScen(); };
         });
@@ -172,12 +174,19 @@ export class UI {
               ${heroPortrait(hc.id, 32)}
               <div>
                 <div class="pick-name">${i18nT('cls.' + hc.id, hc.name.split(' · ')[0])}</div>
-                <div class="pick-tag">${hc.name.split(' · ')[1] || hc.title}</div>
+                <div class="pick-tag">${i18nT('clstag.' + hc.id, hc.name.split(' · ')[1] || hc.title)}</div>
               </div>
             </div>
           </div>`).join('');
         const cur = HERO_CLASSES[this.selectedClass] || HERO_CLASSES.paladin;
-        if (cd) cd.innerHTML = `<b>${cur.name}</b>：${cur.specialty}${cur.ultimate ? ` · 绝技【${cur.ultimate.name}】` : ''}`;
+        if (cd) {
+          if (getLang() === 'en') {
+            const ultEn = cur.ultimate ? ` · Ultimate [${i18nT('ult.' + cur.ultimate.id, cur.ultimate.name)}]` : '';
+            cd.innerHTML = `<b>${i18nT('cls.' + cur.id, cur.name)} · ${i18nT('clstag.' + cur.id, cur.title)}</b>: ${i18nT('clsdesc.' + cur.id, cur.specialty)}${ultEn}`;
+          } else {
+            cd.innerHTML = `<b>${cur.name}</b>：${cur.specialty}${cur.ultimate ? ` · 绝技【${cur.ultimate.name}】` : ''}`;
+          }
+        }
         cp.querySelectorAll('[data-cls]').forEach(el => {
           el.onclick = () => { this.selectedClass = el.dataset.cls; renderCls(); };
         });
@@ -308,11 +317,12 @@ export class UI {
     const obTotal = state.obeliskTotal || 3;
     const obFound = state.obelisksVisited || 0;
     const grailDone = !!(state.buildings && state.buildings.grail_shrine);
+    const en = getLang() === 'en';
     const items = [
-      { key: 'boss', main: true, done: !bossAlive, text: bossAlive ? '征服东北角【黑龙巢穴】' : '已击败黑龙巢穴！' },
-      { key: 'enemyCastle', done: enemyCastles === 0, text: enemyCastles > 0 ? `收复敌方城堡（剩余 ${enemyCastles} 座）` : '敌方城堡已全数光复！' },
-      { key: 'barracks', done: !!state.barracksUpgraded, text: '升级兵营解锁精锐禁卫军' },
-      { key: 'grail', done: grailDone, text: grailDone ? '已建圣杯神殿（帝国巅峰）' : (state.grailFound ? '携带圣杯回城堡修建神殿！' : `参悟远古方尖碑 (${obFound}/${obTotal})`) },
+      { key: 'boss', main: true, done: !bossAlive, text: bossAlive ? (en ? 'Conquer the [Black Dragon Lair]' : '征服东北角【黑龙巢穴】') : (en ? 'Black Dragon Defeated!' : '已击败黑龙巢穴！') },
+      { key: 'enemyCastle', done: enemyCastles === 0, text: enemyCastles > 0 ? (en ? `Capture Enemy Castle (${enemyCastles} left)` : `收复敌方城堡（剩余 ${enemyCastles} 座）`) : (en ? 'All Enemy Castles Liberated!' : '敌方城堡已全数光复！') },
+      { key: 'barracks', done: !!state.barracksUpgraded, text: en ? 'Upgrade Barracks for Elite Troops' : '升级兵营解锁精锐禁卫军' },
+      { key: 'grail', done: grailDone, text: grailDone ? (en ? 'Grail Shrine Built!' : '已建圣杯神殿（帝国巅峰）') : (state.grailFound ? (en ? 'Return Grail to Castle!' : '携带圣杯回城堡修建神殿！') : (en ? `Visit Ancient Obelisks (${obFound}/${obTotal})` : `参悟远古方尖碑 (${obFound}/${obTotal})`)) },
     ];
     const seerObj = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'seer_hut' && o.data.accepted && !o.data.claimed);
     if (seerObj) {
@@ -388,7 +398,8 @@ export class UI {
     const skillText = Object.entries(hero.skills || {}).filter(([, v]) => v > 0)
       .map(([k, v]) => `${SKILLS[k].name}${v}`).join(' ');
     const cls = HERO_CLASSES[hero.classId];
-    const displayName = hero.name ? hero.name.split(' · ')[0] : '英雄';
+    const baseName = hero.name ? hero.name.split(' · ')[0] : '英雄';
+    const displayName = (getLang() === 'en' && hero.id === 'main' && cls) ? i18nT('cls.' + hero.classId, baseName) : baseName;
     const hArts = hero.artifacts || [];
     const hasSet = Object.entries(ARTIFACT_SETS).some(([sk, sd]) => hArts.filter(k => ARTIFACTS_FULL[k]?.set === sk).length >= (sd.need || 2));
     const rankCls = (hasSet || (hero.level || 1) >= 7) ? 'rank-mythic' : ((hero.level || 1) >= 5 ? 'rank-gold' : ((hero.level || 1) >= 3 ? 'rank-silver' : ''));
@@ -399,7 +410,7 @@ export class UI {
         `<div class="hero-bar-meta">` +
           `<div class="hero-head-row">` +
             `<div class="hero-name" style="cursor:pointer" id="hb-name-btn" title="点击查看英雄详情 (H)">${displayName} Lv.${hero.level}${hero.skillPoints ? ` <small id="hb-sp-btn" class="sp-tip" style="cursor:pointer;padding:1px 5px;border-radius:4px;border:1px solid rgba(194,107,255,.55);background:rgba(88,28,135,.45)" title="点击立即分配技能点">★技能点(${hero.skillPoints})</small>` : ''}</div>` +
-            (cls ? `<span class="hero-class-tag">${cls.name.split(' · ')[1] || cls.title}</span>` : '') +
+            (cls ? `<span class="hero-class-tag">${i18nT('clstag.' + hero.classId, cls.name.split(' · ')[1] || cls.title)}</span>` : '') +
           `</div>` +
           `<div class="hero-stats"><span>${i18nT('hero.atk')}<b>${hero.atk}</b> ${i18nT('hero.def')}<b>${hero.def}</b></span><span>${i18nT('hero.mp')} <b>${hero.mp}/${hero.mpMax}</b></span>` +
           `${hero.artifacts?.length ? `<span>${i18nT('hero.arts')} <b>${hero.artifacts.length}</b></span>` : ''}${skillText ? `<span>${skillText}</span>` : ''}</div>` +
@@ -546,21 +557,22 @@ export class UI {
   updateActivePanel(st, heroMp) {
     if (!st) { this.els.activeInfo.innerHTML = ''; return; }
     const t = st.t;
-    const sideName = st.side === 0 ? '我方' : '敌方';
+    const en = getLang() === 'en';
+    const sideName = st.side === 0 ? i18nT('bat.ally', '我方') : i18nT('bat.enemy', '敌方');
     const buffs = [
-      st.defending && '防御中',
-      st.slowRounds > 0 && `减速(${st.slowRounds})`,
-      st.blessRounds > 0 && `祝福(${st.blessRounds})`,
-      st.prayerRounds > 0 && `祈祷(${st.prayerRounds})`,
-      st.shieldRounds > 0 && `护盾(${st.shieldRounds})`,
-      st.bloodlustRounds > 0 && `嗜血(${st.bloodlustRounds})`,
-      st.blindRounds > 0 && `失明(${st.blindRounds})`,
+      st.defending && (en ? 'Defending' : '防御中'),
+      st.slowRounds > 0 && `${en ? 'Slow' : '减速'}(${st.slowRounds})`,
+      st.blessRounds > 0 && `${en ? 'Bless' : '祝福'}(${st.blessRounds})`,
+      st.prayerRounds > 0 && `${en ? 'Prayer' : '祈祷'}(${st.prayerRounds})`,
+      st.shieldRounds > 0 && `${en ? 'Shield' : '护盾'}(${st.shieldRounds})`,
+      st.bloodlustRounds > 0 && `${en ? 'Fury' : '嗜血'}(${st.bloodlustRounds})`,
+      st.blindRounds > 0 && `${en ? 'Blind' : '失明'}(${st.blindRounds})`,
     ].filter(Boolean).join(' · ');
     const traits = (UNIT_TRAITS[st.type] || []).map(tr => `<span class="trait-pill" title="${tr.desc}">${tr.name}</span>`).join('');
     this.els.activeInfo.innerHTML =
-      `<b style="color:${st.side === 0 ? '#7db8ff' : '#ff9a8a'}">${sideName} · ${t.name}</b> x${st.count}` +
-      `<span class="ai-line">生命 ${st.topHP}/${t.hp} · 攻${t.atk} 防${t.def} · 伤害 ${t.dmg[0]}-${t.dmg[1]} · 速度 ${t.spd + (st.spdBonus || 0)}` +
-      (t.shots ? ` · 弹药 ${st.infiniteAmmo ? '∞' : st.shotsLeft}` : '') + (buffs ? ' · ' + buffs : '') + `</span>` +
+      `<b style="color:${st.side === 0 ? '#7db8ff' : '#ff9a8a'}">${sideName} · ${unitName(st.type, t.name)}</b> x${st.count}` +
+      `<span class="ai-line">${en ? 'HP' : '生命'} ${st.topHP}/${t.hp} · ${i18nT('hero.atk')}${t.atk} ${i18nT('hero.def')}${t.def} · ${en ? 'DMG' : '伤害'} ${t.dmg[0]}-${t.dmg[1]} · ${en ? 'SPD' : '速度'} ${t.spd + (st.spdBonus || 0)}` +
+      (t.shots ? ` · ${en ? 'Ammo' : '弹药'} ${st.infiniteAmmo ? '∞' : st.shotsLeft}` : '') + (buffs ? ' · ' + buffs : '') + `</span>` +
       (traits ? `<div class="ai-traits">${traits}</div>` : '');
   }
   updateMuteButton(muted) {
@@ -573,7 +585,7 @@ export class UI {
   updateBattleTools({ autoBattle, speedMult, warMachines, terrainTag, activeSets, canSwapFormation, formName }) {
     if (this.els.btnAuto) {
       this.els.btnAuto.classList.toggle('btn-active', !!autoBattle);
-      this.els.btnAuto.textContent = autoBattle ? '停止自动 (A)' : '自动 (A)';
+      this.els.btnAuto.textContent = autoBattle ? i18nT('bat.autoStop', '停止自动 (A)') : i18nT('bat.auto', '自动 (A)');
     }
     if (this.els.btnSpeed) {
       this.els.btnSpeed.textContent = `${speedMult || 1}x (F)`;
@@ -582,7 +594,7 @@ export class UI {
       const wm = warMachines || {};
       const list = [];
       if (canSwapFormation) {
-        list.push(`<button id="btn-battle-form" class="wm-badge" type="button" style="cursor:pointer;border-color:var(--gold);color:var(--gold);background:rgba(56,42,16,.85)" title="首回合行动前可一键切换出阵阵型（均衡/铁壁护弓/先锋突击）">🛡 变阵：${formName || '均衡'}</button>`);
+        list.push(`<button id="btn-battle-form" class="wm-badge" type="button" style="cursor:pointer;border-color:var(--gold);color:var(--gold);background:rgba(56,42,16,.85)" title="首回合行动前可一键切换出阵阵型（均衡/铁壁护弓/先锋突击）">🛡 ${i18nT('bat.form', '变阵')}：${formName || '均衡'}</button>`);
       }
       if (terrainTag) list.push(`<span class="wm-badge" style="border-color:#4ade80;color:#86efac">${terrainTag}</span>`);
       for (const sName of (activeSets || [])) {
@@ -3190,7 +3202,7 @@ export class UI {
            <label style="font-size:12px">主 <input id="vol-master" class="vol-slider" type="range" min="0" max="100" value="${Math.round(v.master * 100)}"></label>
            <label style="font-size:12px">乐 <input id="vol-bgm" class="vol-slider" type="range" min="0" max="100" value="${Math.round(v.bgm * 100)}"></label>
            <label style="font-size:12px">效 <input id="vol-sfx" class="vol-slider" type="range" min="0" max="100" value="${Math.round(v.sfx * 100)}"></label>
-           <button id="btn-sfx-test" class="btn-gold btn-sm" type="button" title="试听凯旋号角检验音量">🔊 试听</button>
+           <button id="btn-sfx-test" class="btn-gold btn-sm" type="button" title="试听凯旋号角检验音量">${i18nT('set.sfxTest', '🔊 试听')}</button>
          </div>
        </div>
        <div class="set-row">
@@ -3226,16 +3238,16 @@ export class UI {
        </div>
        ${slotRows ? `<div style="margin-top:10px"><div class="setup-label">手动存档槽位</div><div class="slot-list">${slotRows}</div></div>` : ''}
        <div class="set-row" style="margin-top:6px">
-         <span>存档文件</span>
+         <span>${i18nT('set.savefile', '存档文件')}</span>
          <div class="set-q">
-           <button id="set-export" class="btn-gold">导出 JSON</button>
-           <button id="set-import" class="btn-gold">导入 JSON</button>
+           <button id="set-export" class="btn-gold">${i18nT('set.export', '导出 JSON')}</button>
+           <button id="set-import" class="btn-gold">${i18nT('set.import', '导入 JSON')}</button>
          </div>
          <input type="file" id="set-import-file" accept="application/json,.json" hidden>
        </div>
        <div class="modal-btns">
-         ${onReturnTitle ? '<button id="btn-return-title" class="btn-gold btn-danger">返回主菜单</button>' : ''}
-         <button id="btn-close-modal" class="btn-gold">关闭</button>
+         ${onReturnTitle ? `<button id="btn-return-title" class="btn-gold btn-danger">${i18nT('set.returnTitle', '返回主菜单')}</button>` : ''}
+         <button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button>
        </div>`
     );
     let m = muted;
@@ -3382,8 +3394,8 @@ export class UI {
          </div>
          <div class="modal-btns">
            <button id="btn-arena-go" class="btn-gold btn-primary">${icon('sword', 14)} ${hardcore ? '开启狂暴第 1 层' : '踏入第 1 层试炼'}</button>
-           ${onOpenSkirmish ? '<button id="btn-open-skirmish" class="btn-gold" type="button">⚔ 自定义战术演武场</button>' : ''}
-           <button id="btn-close-modal" class="btn-gold">返回主界面</button>
+           ${onOpenSkirmish ? `<button id="btn-open-skirmish" class="btn-gold" type="button">${i18nT('skirmish.open', '⚔ 自定义战术演武场')}</button>` : ''}
+           <button id="btn-close-modal" class="btn-gold">${i18nT('ui.back', '返回主界面')}</button>
          </div>`
       );
       const resBtn = $('btn-arena-resume');
@@ -3514,7 +3526,7 @@ export class UI {
       const artNames = (p.artifacts || []).map(k => ARTIFACTS_FULL[k]?.name || k).join('、');
 
       this.openModal(
-        `<div class="modal-title">${icon('sword', 20)} 自定义战术演武场 · 自由沙盘对决</div>
+        `<div class="modal-title">${icon('sword', 20)} ${i18nT('skirmish.title', '自定义战术演武场 · 自由沙盘对决')}</div>
          <div class="cards-wide" style="grid-template-columns:repeat(2,1fr);margin-bottom:10px">${presetCards}</div>
          <div class="panel-box" style="margin-bottom:10px">
            <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:8px">

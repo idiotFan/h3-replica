@@ -1622,7 +1622,7 @@ function enterMap() {
   }, () => world.worldToTile(controls.target.x, controls.target.z));
   const wmBtn = document.createElement('button');
   wmBtn.id = 'btn-worldmap';
-  wmBtn.textContent = '沙盘 T';
+  wmBtn.textContent = getLang() === 'en' ? 'Map T' : '沙盘 T';
   wmBtn.title = '打开全屏交互式战略世界沙盘 (T)';
   wmBtn.onclick = e => { e.stopPropagation(); openWorldMapModal(); };
   mmWrap.appendChild(wmBtn);
@@ -2604,15 +2604,16 @@ let _lastPhaseText = '';
 function syncDayPhasePill() {
   const el = document.getElementById('btn-day-phase');
   if (!el || !world) return;
+  const en = getLang() === 'en';
   let txt;
   if (state.dayLocked || world.dayLocked) {
-    txt = '☀ 常昼';
+    txt = en ? '☀ Always Day' : '☀ 常昼';
   } else {
     const p = ((world.dayTime || 0) / 240) % 1;
-    txt = (p >= 0.22 && p < 0.36) ? '🌅 晨曦'
-      : (p >= 0.36 && p < 0.68) ? '☀ 正午'
-      : (p >= 0.68 && p < 0.84) ? '🌇 黄昏'
-      : '🌙 静夜';
+    txt = (p >= 0.22 && p < 0.36) ? (en ? '🌅 Dawn' : '🌅 晨曦')
+      : (p >= 0.36 && p < 0.68) ? (en ? '☀ Noon' : '☀ 正午')
+      : (p >= 0.68 && p < 0.84) ? (en ? '🌇 Dusk' : '🌇 黄昏')
+      : (en ? '🌙 Night' : '🌙 静夜');
   }
   if (txt !== _lastPhaseText) {
     _lastPhaseText = txt;

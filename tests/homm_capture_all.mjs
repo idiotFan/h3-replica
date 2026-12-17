@@ -5,6 +5,7 @@ import path from 'node:path';
 import { CHROME } from './_chrome.mjs';
 
 const OUT_DIR = process.argv[2] || 'docs/shots';
+const LANG_ARG = process.argv[3] || '';
 fs.mkdirSync(OUT_DIR, { recursive: true });
 const PORT = 9355;
 
@@ -69,7 +70,7 @@ async function main() {
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
 
   // 1. Title screen
-  await send('Page.navigate', { url: 'http://localhost:8000/' });
+  await send('Page.navigate', { url: `http://localhost:8000/${LANG_ARG ? `?lang=${LANG_ARG}` : ''}` });
   await waitFor(`window.__game && __game.isBootDone()`, 35000);
   await sleep(1000);
   await shot('01_title');
