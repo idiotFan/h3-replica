@@ -1175,31 +1175,51 @@ export class WorldMap {
     this.addObject('castle', this.castlePos.x, this.castlePos.y, {});
     used.add(key(this.castlePos.x, this.castlePos.y));
 
+    // 全局野怪间隔守卫：避免矿场/宝物/奇观/巡逻野怪的警戒圈重叠造成双连埋伏
+    const monsterPos = [];
+    const farFromMonsters = (x, y, minCheb = 4) =>
+      monsterPos.every(mp => Math.max(Math.abs(mp.x - x), Math.abs(mp.y - y)) > minCheb);
+    const placeGuardNear = (px, py, mt, mult) => {
+      const g = this.freeNeighbor(px, py, used, reach);
+      if (!g) return false;
+      if (!farFromMonsters(g.x, g.y, 4)) return false;
+      this.addMonster(g.x, g.y, mt, mult);
+      used.add(key(g.x, g.y));
+      monsterPos.push({ x: g.x, y: g.y });
+      return true;
+    };
+    const freeGuardedTile = (minDist) => {
+      for (let t = 0; t < 10; t++) {
+        const cand = freeTile(minDist);
+        if (!cand) return null;
+        if (farFromMonsters(cand.x, cand.y, 5) || t === 9) return cand;
+        used.delete(key(cand.x, cand.y));
+      }
+      return null;
+    };
+
     // 矿场 + 守卫
     for (const mk of ['sawmill', 'ore', 'gold']) {
-      const p = freeTile(6); if (!p) continue;
+      const p = freeGuardedTile(6); if (!p) continue;
       this.addObject('mine', p.x, p.y, { mine: mk, owned: false });
-      const g = this.freeNeighbor(p.x, p.y, used, reach);
-      if (g) { this.addMonster(g.x, g.y, mk === 'gold' ? 'ghost' : 'skeleton', 1.0); used.add(key(g.x, g.y)); }
+      placeGuardNear(p.x, p.y, mk === 'gold' ? 'ghost' : 'skeleton', 1.0);
     }
 
     // 宝物 + 守卫（4 件经典基础宝物 + 剧本附加传奇/史诗神器）
     const scDef = SCENARIOS[this.scenario] || SCENARIOS.classic;
     for (const ak of Object.keys(ARTIFACTS)) {
-      const p = freeTile(8); if (!p) continue;
+      const p = freeGuardedTile(8); if (!p) continue;
       this.addObject('artifact', p.x, p.y, { art: ak });
-      const g = this.freeNeighbor(p.x, p.y, used, reach);
-      if (g) { this.addMonster(g.x, g.y, choice(['orc', 'ghost', 'skeleton']), 1.3); used.add(key(g.x, g.y)); }
+      placeGuardNear(p.x, p.y, choice(['orc', 'ghost', 'skeleton']), 1.3);
     }
     const extraArtPool = Object.keys(ARTIFACTS_FULL).filter(k => !ARTIFACTS[k]);
     const extraArtCount = scDef.extraArtifacts || 3;
     for (let ai = 0; ai < extraArtCount && extraArtPool.length; ai++) {
       const pickIdx = randInt(0, extraArtPool.length - 1);
       const ak = extraArtPool.splice(pickIdx, 1)[0];
-      const p = freeTile(12); if (!p) continue;
+      const p = freeGuardedTile(12); if (!p) continue;
       this.addObject('artifact', p.x, p.y, { art: ak });
-      const g = this.freeNeighbor(p.x, p.y, used, reach);
-      if (g) { this.addMonster(g.x, g.y, choice(['ghost', 'orc']), 1.55); used.add(key(g.x, g.y)); }
+      placeGuardNear(p.x, p.y, choice(['ghost', 'orc']), 1.55);
     }
 
     // 大地图奇观地标：3 座方尖碑（100% 保底必出，集齐揭示圣杯）+ 风车/水井/马厩/角斗场/瞭望塔/圣殿/隐士屋/野外兵营
@@ -1224,8 +1244,7 @@ export class WorldMap {
       this.addObject('landmark', p.x, p.y, lData);
       // 珍贵野外兵营与圣殿配备守卫
       if (lk.startsWith('dwelling') || lk === 'shrine') {
-        const g = this.freeNeighbor(p.x, p.y, used, reach);
-        if (g) { this.addMonster(g.x, g.y, choice(['wolf', 'skeleton', 'orc']), 1.15); used.add(key(g.x, g.y)); }
+        placeGuardNear(p.x, p.y, choice(['wolf', 'skeleton', 'orc']), 1.15);
       }
     }
     // 双向星界传送门（南门近主场 / 北门通远方）+ 远古失落宝库秘境 + 魔法学院 + 龙之圣殿（100% 保底生成）
@@ -1286,16 +1305,14 @@ export class WorldMap {
       this.addObject('landmark', pLight.x, pLight.y, { landmark: 'lighthouse', visited: false });
     }
 
-    // 普通野怪（尽量分散于大陆各处，避免两支野怪警戒圈重叠形成双连埋伏）
+    // 普通野怪（严格保持警戒圈间隔，杜绝双连埋伏重叠）
     const monsterTypes = ['wolf', 'wolf', 'skeleton', 'skeleton', 'orc', 'orc', 'ghost', 'wolf', 'orc', 'ghost'];
-    const monsterPos = [...this.objects.values()].filter(o => o.kind === 'monster').map(o => ({ x: o.x, y: o.y }));
     for (const mt of monsterTypes) {
       let p = null;
-      for (let t = 0; t < 6 && !p; t++) {
+      for (let t = 0; t < 12 && !p; t++) {
         const cand = freeTile(6);
         if (!cand) break;
-        const tooClose = monsterPos.some(mp => Math.max(Math.abs(mp.x - cand.x), Math.abs(mp.y - cand.y)) <= 4);
-        if (!tooClose || t === 5) p = cand;
+        if (farFromMonsters(cand.x, cand.y, 4)) p = cand;
         else used.delete(key(cand.x, cand.y));
       }
       if (!p) continue;
