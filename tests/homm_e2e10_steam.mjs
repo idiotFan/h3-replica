@@ -712,6 +712,14 @@ async function main() {
   await sleep(500);
   const dragonHpAfter = await evl(`(() => { const d = __game.getBattle().aliveStacks(1).find(s => s.type === 'dragon'); return d ? d.count * d.t.hp : -1; })()`);
   check('黑龙【魔法免疫】完全抵挡敌对伤害法术', dragonHpBefore > 0 && dragonHpBefore === dragonHpAfter, `${dragonHpBefore} -> ${dragonHpAfter}`);
+  check('黑龙首领血量跌破半数触发【二阶段龙血狂怒】并点亮狂怒徽章', await evl(`(() => {
+    const b = __game.getBattle();
+    const d = b.aliveStacks(1).find(s => s.type === 'dragon');
+    if (!d) return false;
+    const halfDmg = Math.round(d.maxCount * d.t.hp * 0.55);
+    b.applyDamage(d, halfDmg);
+    return d.alive && d.enraged === true && d.bloodlustRounds >= 3 && d.spdBonus >= 1 && !!d.label?.textContent?.includes('🔥怒');
+  })()`));
 
   // 测试即时速战（Quick Resolve）：给玩家强力兵力并点击速战按钮，验证立即结算回地图
   await evl(`(() => {

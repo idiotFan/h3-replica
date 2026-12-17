@@ -748,6 +748,7 @@ export class UI {
     if (st.blessRounds > 0) flags.push(`<span class="sb-pill sb-gold">祝${st.blessRounds}</span>`);
     if (st.prayerRounds > 0) flags.push(`<span class="sb-pill sb-sky">祈${st.prayerRounds}</span>`);
     if (st.shieldRounds > 0) flags.push(`<span class="sb-pill sb-blue">甲${st.shieldRounds}</span>`);
+    if (st.enraged) flags.push('<span class="sb-pill sb-red">🔥怒</span>');
     if (st.bloodlustRounds > 0) flags.push(`<span class="sb-pill sb-red">狂${st.bloodlustRounds}</span>`);
     if (st.spdBonus > 0) flags.push('<span class="sb-pill sb-gold">速</span>');
     if (st.slowRounds > 0) flags.push(`<span class="sb-pill sb-ice">缓${st.slowRounds}</span>`);

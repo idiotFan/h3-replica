@@ -1826,6 +1826,25 @@ export class Battle {
     this.shake(Math.min(0.32, 0.08 + dmg / 380));
     this.particles.burst(def.mesh.position.x, 0.85, def.mesh.position.z,
       { color: 0xffb060, n: Math.min(20, 7 + Math.floor(dmg / 12)), speed: 2.3, life: 0.5 });
+    // 首领黑龙半血触发【二阶段龙血狂怒】：提速 +1、获 3 回合嗜血与熔岩震屏咆哮！
+    if (this.isBoss && def.side === 1 && def.type === 'dragon' && def.alive && !def.enraged) {
+      const maxPool = def.maxCount * def.t.hp;
+      if (pool <= maxPool * 0.5) {
+        def.enraged = true;
+        def.spdBonus = (def.spdBonus || 0) + 1;
+        def.bloodlustRounds = Math.max(def.bloodlustRounds, 3);
+        playRichSfx('dragon_breath');
+        this.ui.flashVignette('fire');
+        this.shake(0.38);
+        this.triggerHitStop(0.075);
+        this.particles.burst(def.mesh.position.x, 1.3, def.mesh.position.z,
+          { color: 0xf97316, n: 30, speed: 3.6, up: 3.4, life: 0.85 });
+        this.ui.updateStackLabel(def);
+        this.ui.floaterAt(def, '🔥 龙血狂怒！', 'crit', 0.12);
+        this.ui.showBattleQuote?.('黑龙霸主', '尔等激怒了远古龙血！烈焰狂怒降临战场！', '#f97316');
+        this.ui.battleLog('🔥 黑龙首领血量跌破半数，进入【二阶段龙血狂怒】：速度 +1 并获得 3 回合嗜血！', 'enemy');
+      }
+    }
     if (!def.alive) this.killStack(def);
     return kills;
   }
@@ -2766,6 +2785,26 @@ export class Battle {
     this._heroCastAura(1, 0xef4444);
     sfx('magic');
     const spellScale = DIFF.bossScale || 1;
+
+    // 0. 高危精锐急救：若己方高阶精锐（非魔免）损血超过 35%，优先施放【暗影治愈】(5 MP)
+    if (this.enemyHero.mp >= 5) {
+      const woundedElite = allies
+        .filter(a => a.t.hp >= 30 && !a.t.magicImmune && ((a.count - 1) * a.t.hp + a.topHP) < a.maxCount * a.t.hp * 0.65)
+        .sort((a, b) => this.threatOf(b) - this.threatOf(a))[0];
+      if (woundedElite) {
+        this.enemyHero.mp -= 5;
+        const heal = Math.round((45 + this.enemyHero.atk * 10) * spellScale);
+        const curPool = (woundedElite.count - 1) * woundedElite.t.hp + woundedElite.topHP;
+        const nextPool = Math.min(woundedElite.maxCount * woundedElite.t.hp, curPool + heal);
+        woundedElite.count = Math.ceil(nextPool / woundedElite.t.hp);
+        woundedElite.topHP = nextPool - (woundedElite.count - 1) * woundedElite.t.hp;
+        this.beamEffect(woundedElite, 0x34d399);
+        this.ui.updateStackLabel(woundedElite);
+        this.ui.floaterAt(woundedElite, `暗影治愈+${heal}`, 'heal');
+        this.ui.battleLog(`敌方英雄施放【暗影治愈】，为 ${woundedElite.t.name} 恢复 ${heal} 生命！`, 'enemy');
+        return true;
+      }
+    }
 
     // 1. 若玩家有 2 支以上部队扎堆且不误伤敌军，优先施放【暗影火球】(6 MP)
     if (this.enemyHero.mp >= 6) {
