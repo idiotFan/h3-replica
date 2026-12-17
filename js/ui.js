@@ -3455,14 +3455,22 @@ export class UI {
     const sc = uiScale || '1';
     const slotRows = ironman
       ? '<div class="barracks"><span>☠ 当前处于【铁人模式】：手动多槽位存读档已锁定，以证硬核荣耀！</span></div>'
-      : (slots || []).map(sl => `
+      : (slots || []).map(sl => {
+        const m = sl.meta;
+        const scName = m ? (SCENARIOS[m.scenario]?.name || '翡翠龙岛') : '';
+        const diffLbl = m ? ({ easy: '简单', normal: '普通', hard: '困难' }[m.diff] || '普通') : '';
+        const info = m
+          ? `<span style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap">${heroPortrait(m.classId || 'paladin', 18)} <b>槽位 ${sl.slot}</b> · <span style="color:var(--gold)">${scName}</span> · ${m.heroName || '英雄'} Lv.${m.level} · 第 ${m.day} 天 <small style="color:var(--text-dim)">[${diffLbl}${m.mutators ? `·✦${m.mutators}词条` : ''}] ${m.date}</small></span>`
+          : `<span><b>槽位 ${sl.slot}</b>：<i style="color:var(--text-dim)">空存档</i></span>`;
+        return `
       <div class="slot-row">
-        <span><b>槽位 ${sl.slot}</b>：${sl.meta ? `第 ${sl.meta.day} 天 · Lv.${sl.meta.level} (${sl.meta.date})` : '<i style="color:var(--text-dim)">空存档</i>'}</span>
-        <div style="display:flex;gap:6px">
+        ${info}
+        <div style="display:flex;gap:6px;flex-shrink:0">
           <button class="btn-gold btn-sm" data-slot-save="${sl.slot}">保存</button>
-          <button class="btn-gold btn-sm" data-slot-load="${sl.slot}" ${sl.meta ? '' : 'disabled'}>读取</button>
+          <button class="btn-gold btn-sm" data-slot-load="${sl.slot}" ${m ? '' : 'disabled'}>读取</button>
         </div>
-      </div>`).join('');
+      </div>`;
+      }).join('');
 
     this.openModal(
       `<div class="modal-title">${icon('gear', 20)} ${i18nT('set.title', '系统设置')}</div>

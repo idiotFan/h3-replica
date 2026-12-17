@@ -1491,7 +1491,16 @@ function listSaveSlots() {
     const d = readSave(SLOT_PREFIX + slot);
     return {
       slot,
-      meta: d && d.state ? { day: d.state.day, level: d.state.hero?.level || 1, date: d.savedAt || '' } : null,
+      meta: d && d.state ? {
+        day: d.state.day,
+        level: d.state.hero?.level || 1,
+        date: d.savedAt || '',
+        scenario: d.state.scenario || 'classic',
+        classId: d.state.hero?.classId || 'paladin',
+        heroName: (d.state.hero?.name || '英雄').split(' · ')[0],
+        diff: d.diff || 'normal',
+        mutators: Array.isArray(d.state.mutators) ? d.state.mutators.length : 0,
+      } : null,
     };
   });
 }

@@ -1811,11 +1811,12 @@ export class WorldMap {
         if (!this.enemyPassable(eh, st.x, st.y)) { finish(); return; }
         const from = eh.mesh.position.clone();
         const w = this.tileWorld(st.x, st.y);
+        const toPos = new THREE.Vector3(w.x, w.y, w.z);
         eh.mesh.lookAt(w.x, from.y, w.z);
         Tweens.add({
           dur: 0.16, ease: easeLinear,
           onUpdate: k => {
-            eh.mesh.position.lerpVectors(from, new THREE.Vector3(w.x, w.y, w.z), k);
+            eh.mesh.position.lerpVectors(from, toPos, k);
             eh.mesh.position.y = w.y + Math.abs(Math.sin(k * Math.PI)) * 0.15;
             // 单 mesh glb 模型：整体前后倾斜模拟马蹄节奏
             if (eh.mesh.userData.fromGltf) {
@@ -2556,11 +2557,12 @@ export class WorldMap {
       const st = steps[i];
       const from = this.heroMesh.position.clone();
       const w = this.tileWorld(st.x, st.y);
+      const toPos = new THREE.Vector3(w.x, w.y, w.z);
       this.heroMesh.lookAt(w.x, from.y, w.z);
       Tweens.add({
         dur: 0.2 * (st.cost > 1.4 ? 1.35 : 1), ease: easeLinear,
         onUpdate: k => {
-          this.heroMesh.position.lerpVectors(from, new THREE.Vector3(w.x, w.y, w.z), k);
+          this.heroMesh.position.lerpVectors(from, toPos, k);
           this.heroMesh.position.y = w.y + Math.abs(Math.sin(k * Math.PI)) * 0.18;
           // 单 mesh 模型：整体前后倾斜模拟马蹄节奏（无骨骼也能有动感）
           if (this.heroMesh.userData.fromGltf) {

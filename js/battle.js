@@ -676,7 +676,10 @@ export class Battle {
       s.add(spike);
     }
 
-    // 南北对称守城双箭塔（城墙两端对称耸立，北塔每回合自动射箭支援守军）
+    // 南北对称守城双箭塔（城墙两端对称耸立 + 迎风飘扬的绯红要塞战旗，北塔每回合自动射箭支援守军）
+    this.battleBanners = this.battleBanners || [];
+    const pennantMat = new THREE.MeshLambertMaterial({ color: 0xb91c1c, side: THREE.DoubleSide });
+    const poleMat = new THREE.MeshLambertMaterial({ color: 0xd4a844 });
     const makeSiegeTower = (wPos, zOff) => {
       const twG = new THREE.Group();
       const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.68, 3.0, 8), wallMat);
@@ -685,6 +688,15 @@ export class Battle {
       collar.position.y = 3.02; twG.add(collar);
       const tr = new THREE.Mesh(new THREE.ConeGeometry(0.86, 1.20, 8), roofMat);
       tr.position.y = 3.68; tr.castShadow = true; twG.add(tr);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 6), poleMat);
+      pole.position.y = 4.62; twG.add(pole);
+      const flagPivot = new THREE.Group();
+      flagPivot.position.set(0, 4.92, 0);
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.28), pennantMat);
+      flag.position.set(-0.34, 0, 0);
+      flagPivot.add(flag);
+      twG.add(flagPivot);
+      this.battleBanners.push({ pivot: flagPivot, baseY: 0 });
       twG.position.set(wPos.x + 0.35, UNIT_Y, wPos.z + zOff);
       s.add(twG);
     };
@@ -1821,12 +1833,16 @@ export class Battle {
       const wp = waypoints[i];
       const from = st.mesh.position.clone();
       const w = this.hexWorld(wp.c, wp.r);
+      const flyBase = st.t.fly ? 0.14 : 0;
+      const toPos = new THREE.Vector3(w.x, UNIT_Y + flyBase, w.z);
+      if (st.type === 'champion' || st.type === 'champion2') {
+        this.particles.burst(from.x, 0.24, from.z, { color: 0xd6b888, n: 4, speed: 1.0, up: 0.9, life: 0.32 });
+      }
       st.mesh.lookAt(w.x, from.y, w.z);
       Tweens.add({
         dur: this.dur(st.t.fly ? 0.12 : 0.14), ease: easeLinear,
         onUpdate: k => {
-          const flyBase = st.t.fly ? 0.14 : 0;
-          st.mesh.position.lerpVectors(from, new THREE.Vector3(w.x, UNIT_Y + flyBase, w.z), k);
+          st.mesh.position.lerpVectors(from, toPos, k);
           if (st.t.fly) {
             // 飞行兵种高空俯冲弧线 + 轻微侧倾翱翔姿态
             const isFirst = i === 0, isLast = i === waypoints.length - 1;
@@ -2777,10 +2793,12 @@ export class Battle {
       );
       rock.position.set(w.x - 3.5, 11, w.z - 2.0);
       this.root.add(rock);
+      const mFrom = new THREE.Vector3(w.x - 3.5, 11, w.z - 2.0);
+      const mTo = new THREE.Vector3(w.x, 0.5, w.z);
       Tweens.add({
         dur: this.dur(0.32), ease: easeLinear,
         onUpdate: k => {
-          rock.position.lerpVectors(new THREE.Vector3(w.x - 3.5, 11, w.z - 2.0), new THREE.Vector3(w.x, 0.5, w.z), k);
+          rock.position.lerpVectors(mFrom, mTo, k);
           rock.rotation.x += 0.25; rock.rotation.z += 0.18;
         },
         onDone: () => {
