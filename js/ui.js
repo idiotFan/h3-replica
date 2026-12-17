@@ -325,11 +325,14 @@ export class UI {
       ? hero.army.map(a => {
           const t = UNITS[a.type];
           const traits = (UNIT_TRAITS[a.type] || []).map(tr => tr.name).join(' / ');
-          return `<div class="chip army-chip" style="border-color:#3b82f6" title="${t.name} · 攻${t.atk} 防${t.def} 伤${t.dmg[0]}-${t.dmg[1]} 血${t.hp} 速${t.spd}${traits ? ' · ' + traits : ''}">
+          return `<div class="chip army-chip" data-unit-inspect="${a.type}" data-unit-count="${a.count}" style="border-color:#3b82f6;cursor:pointer" title="点击查看【${t.name}】完整兵种档案 · 攻${t.atk} 防${t.def} 伤${t.dmg[0]}-${t.dmg[1]} 血${t.hp} 速${t.spd}${traits ? ' · ' + traits : ''}">
             ${unitBadge(a.type, 15)}
             ${t.name} <b>${a.count}</b></div>`;
         }).join('')
       : '<div class="chip">没有部队</div>';
+    this.els.army.querySelectorAll('[data-unit-inspect]').forEach(el => {
+      el.onclick = () => this.openUnitInspect(el.dataset.unitInspect, Number(el.dataset.unitCount) || 0);
+    });
 
     const ratio = Math.max(0, hero.movePoints / Math.max(1, hero.moveMax));
     this.els.mpFill.style.width = (ratio * 100).toFixed(1) + '%';
@@ -1518,13 +1521,54 @@ export class UI {
     render();
   }
 
-  // ---------- 百科图鉴（兵种特技 / 法术 / 宝物套装 / 奇观） ----------
+  // ---------- 兵种详情卡片弹窗（点击英雄栏部队徽章立即查阅） ----------
+  openUnitInspect(unitType, count = 0) {
+    const u = UNITS[unitType];
+    if (!u) return;
+    playRichSfx('ui_tab');
+    const traits = (UNIT_TRAITS[unitType] || []).map(tr =>
+      `<div class="wm-leg-row"><span><b style="color:var(--gold)">✦ ${tr.name}</b></span><span style="text-align:right">${tr.desc}</span></div>`
+    ).join('') || '<div style="font-size:12px;color:var(--text-dim)">均衡可靠的基础战团</div>';
+    const upKey = Object.entries(UPGRADE_BASE).find(([, base]) => base === unitType)?.[0];
+    const baseKey = UPGRADE_BASE[unitType];
+    const evoHtml = upKey
+      ? `<div class="barracks" style="margin-top:8px;margin-bottom:0"><span>⬆ 可在升级兵营后进阶为精锐兵种：【<b>${UNITS[upKey].name}</b>】（攻${UNITS[upKey].atk} 防${UNITS[upKey].def} 血${UNITS[upKey].hp} 速${UNITS[upKey].spd}）</span></div>`
+      : (baseKey ? `<div class="barracks done" style="margin-top:8px;margin-bottom:0"><span>★ 皇家精锐兵种（由【${UNITS[baseKey].name}】进阶升格）</span></div>` : '');
+    const costStr = u.cost ? Object.entries(u.cost).map(([k, v]) => `${RES_NAME[k] || k}${v}`).join(' · ') : '中立野生/雇佣';
+    this.openModal(
+      `<div class="modal-title" style="display:flex;align-items:center;justify-content:center;gap:10px">${unitBadge(unitType, 36)}<span>${u.name}${count ? ` ×${count}` : ''}</span></div>
+       <div class="stat-grid" style="margin-bottom:10px">
+         <div class="stat-box"><span>攻击 / 防御</span><b>${u.atk} / ${u.def}</b></div>
+         <div class="stat-box"><span>单兵伤害</span><b>${u.dmg[0]} - ${u.dmg[1]}</b></div>
+         <div class="stat-box"><span>单兵生命</span><b>${u.hp} HP</b></div>
+         <div class="stat-box"><span>战场速度</span><b>${u.spd}${u.fly ? ' (飞行)' : ''}</b></div>
+         <div class="stat-box"><span>远程弹药</span><b>${u.shots ? `${u.shots} 发` : '近战单位'}</b></div>
+         <div class="stat-box"><span>招募单价</span><b>${costStr}</b></div>
+       </div>
+       <div class="panel-box">
+         <h3>兵种专属特技</h3>
+         <div class="wm-legend">${traits}</div>
+       </div>
+       ${evoHtml}
+       <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭</button></div>`
+    );
+    $('btn-close-modal').onclick = () => this.closeModal();
+  }
+
+  // ---------- 百科图鉴（兵种特技 / 法术 / 宝物套装 / 奇观 / 传奇英雄 + 实时搜索） ----------
   openCodex() {
     let tab = 'units';
+    let query = '';
     const render = () => {
+      const q = query.trim().toLowerCase();
+      const match = (...parts) => !q || parts.join(' ').toLowerCase().includes(q);
       let body = '';
       if (tab === 'units') {
-        body = `<div class="cards-wide">` + Object.entries(UNITS).map(([k, u]) => {
+        const list = Object.entries(UNITS).filter(([k, u]) => {
+          const trTxt = (UNIT_TRAITS[k] || []).map(x => x.name + x.desc).join(' ');
+          return match(k, u.name, trTxt, u.fly ? '飞行' : '', u.shots ? '远程' : '近战');
+        });
+        body = `<div class="cards-wide">` + list.map(([k, u]) => {
           const tr = (UNIT_TRAITS[k] || []).map(x => `<div>✦ <b>${x.name}</b>：${x.desc}</div>`).join('');
           return `<div class="card">
             <div class="card-title">${unitBadge(k, 18)}${u.name}</div>
@@ -1533,7 +1577,11 @@ export class UI {
           </div>`;
         }).join('') + `</div>`;
       } else if (tab === 'spells') {
-        body = `<div class="cards-wide">` + Object.entries(SPELLS).map(([k, sp]) => {
+        const list = Object.entries(SPELLS).filter(([k, sp]) => {
+          const meta = SPELL_META[k] || { tier: 1, school: 'air' };
+          return match(k, sp.name, sp.desc, SCHOOL_NAME[meta.school], `${meta.tier}阶`);
+        });
+        body = `<div class="cards-wide">` + list.map(([k, sp]) => {
           const meta = SPELL_META[k] || { tier: 1, school: 'air' };
           return `<div class="card">
             <div class="card-title">${icon(meta.school, 14)} ${sp.name} <small>${SCHOOL_NAME[meta.school]} · ${meta.tier}阶 · ${sp.cost} MP</small></div>
@@ -1542,34 +1590,70 @@ export class UI {
         }).join('') + `</div>`;
       } else if (tab === 'artifacts') {
         const sets = Object.values(ARTIFACT_SETS).map(s => `<div class="barracks done"><span>★ ${s.name} — ${s.desc}</span></div>`).join('');
-        body = sets + `<div class="cards-wide">` + Object.values(ARTIFACTS_FULL).map(a => `
+        const list = Object.values(ARTIFACTS_FULL).filter(a => match(a.name, a.desc, RARITY_LABEL[a.rarity], a.set ? ARTIFACT_SETS[a.set]?.name : ''));
+        body = sets + `<div class="cards-wide">` + list.map(a => `
           <div class="card">
             <div class="card-title"><span class="dot" style="background:#${a.color.toString(16).padStart(6, '0')}"></span>${a.name} <small>[${RARITY_LABEL[a.rarity]}]</small></div>
             <div class="card-stats">${a.desc}</div>
           </div>`).join('') + `</div>`;
+      } else if (tab === 'heroes') {
+        const starters = Object.values(HERO_CLASSES).filter(hc => match(hc.name, hc.title, hc.specialty, hc.ultimate?.name, hc.ultimate?.desc));
+        const taverns = TAVERN_HEROES.filter(th => match(th.name, HERO_CLASSES[th.classId]?.title, th.army.map(a => UNITS[a.type]?.name).join(' ')));
+        body = `<div class="sec-title">4 大起始传奇统帅（含专属战场绝技）</div><div class="cards-wide">` +
+          starters.map(hc => `<div class="card card-up">
+            <div class="pick-hero-row" style="align-items:flex-start">
+              ${heroPortrait(hc.id, 38)}
+              <div>
+                <div class="card-title">${hc.name}</div>
+                <div class="card-stats">${hc.specialty}</div>
+                ${hc.ultimate ? `<div class="card-trait">✦ 绝技【${hc.ultimate.name}】：${hc.ultimate.desc}</div>` : ''}
+              </div>
+            </div>
+          </div>`).join('') +
+          `</div><div class="sec-title" style="margin-top:10px">6 位酒馆可招募副英雄</div><div class="cards-wide">` +
+          taverns.map(th => `<div class="card">
+            <div class="pick-hero-row" style="align-items:flex-start">
+              ${heroPortrait(th.classId, 34)}
+              <div>
+                <div class="card-title">${th.name} <small>${th.cost}金</small></div>
+                <div class="card-stats">自带：${th.army.map(a => `${UNITS[a.type]?.name || a.type}×${a.count}`).join('、')}</div>
+              </div>
+            </div>
+          </div>`).join('') + `</div>`;
       } else {
-        body = `<div class="cards-wide">` + Object.values(LANDMARKS).map(lm => `
+        const list = Object.values(LANDMARKS).filter(lm => match(lm.name, lm.desc));
+        body = `<div class="cards-wide">` + list.map(lm => `
           <div class="card">
             <div class="card-title">${icon(lm.icon, 14)} ${lm.name}</div>
             <div class="card-stats">${lm.desc}</div>
           </div>`).join('') + `</div>`;
       }
 
+      const emptyTip = (body.includes('class="card"')) ? '' : '<div class="barracks" style="justify-content:center"><span>未检索到匹配的图鉴条目，请尝试其他关键词</span></div>';
       this.openModal(
-        `<div class="modal-title">${icon('book', 20)} 英雄无敌百科图鉴</div>
+        `<div class="modal-title">${icon('book', 20)} ${i18nT('codex.title', '英雄无敌百科图鉴')}</div>
          <div class="tab-bar">
            <button class="tab-btn ${tab === 'units' ? 'active' : ''}" data-ct="units">兵种与特技 (15)</button>
            <button class="tab-btn ${tab === 'spells' ? 'active' : ''}" data-ct="spells">魔法典籍 (12)</button>
            <button class="tab-btn ${tab === 'artifacts' ? 'active' : ''}" data-ct="artifacts">传奇宝物 (12)</button>
            <button class="tab-btn ${tab === 'landmarks' ? 'active' : ''}" data-ct="landmarks">大陆奇观 (15)</button>
+           <button class="tab-btn ${tab === 'heroes' ? 'active' : ''}" data-ct="heroes">传奇英雄 (10)</button>
          </div>
-         ${body}
+         <div style="display:flex;justify-content:center;margin-bottom:10px">
+           <input id="codex-search" class="seed-input" style="width:min(360px,90%);padding:6px 12px;font-size:12.5px" type="text" placeholder="🔍 输入关键词快速检索（如：飞行、吸血、陨石、套装…）" value="${query.replace(/"/g, '&quot;')}">
+         </div>
+         ${body}${emptyTip}
          <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭</button></div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
       this.els.modalBox.querySelectorAll('[data-ct]').forEach(b => {
         b.onclick = () => { tab = b.dataset.ct; playRichSfx('ui_tab'); render(); };
       });
+      const inp = $('codex-search');
+      if (inp) {
+        if (query) { inp.focus(); inp.setSelectionRange(query.length, query.length); }
+        inp.oninput = () => { query = inp.value; render(); };
+      }
     };
     render();
   }

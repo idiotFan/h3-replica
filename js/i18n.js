@@ -67,6 +67,7 @@ const DICT = {
   'mut.blitz_wealth':  { zh: '✦ 黄金时代', en: '✦ Golden Age' },
   'mut.dragon_fury':   { zh: '🔥 巨龙狂潮', en: '🔥 Dragon Fury' },
   'mut.fogless':       { zh: '👁 全图洞察', en: '👁 All-Seeing' },
+  'codex.title':       { zh: '英雄无敌百科图鉴', en: 'Encyclopedia Codex' },
 };
 
 export function getLang() { return currentLang; }

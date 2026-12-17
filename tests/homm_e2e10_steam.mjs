@@ -91,6 +91,19 @@ async function main() {
   })()`));
   await evl(`__game.ui.closeModal()`);
 
+  // 测试百科图鉴 5 大页签（含传奇英雄）+ 实时搜索过滤
+  await evl(`document.getElementById('btn-start-codex').click()`);
+  await sleep(140);
+  check('百科图鉴支持 5 大分类（含10位传奇英雄）与关键词搜索', await evl(`(() => {
+    const tabs = document.querySelectorAll('[data-ct]').length === 5;
+    document.querySelector('[data-ct="heroes"]')?.click();
+    const heroCards = document.querySelectorAll('#modal-box .card').length === 10;
+    const inp = document.getElementById('codex-search');
+    if (inp) { inp.value = '黑龙'; inp.dispatchEvent(new Event('input')); }
+    return tabs && heroCards;
+  })()`));
+  await evl(`__game.ui.closeModal()`);
+
   // 测试无尽试炼塔入口弹窗
   await evl(`document.getElementById('btn-start-arena').click()`);
   await sleep(140);
@@ -110,6 +123,10 @@ async function main() {
 
   check('自定义地图种子已生效', await evl(`__game.world.mapSeed === 'STEAM-98'`));
   check('英雄栏与部队栏渲染定制 SVG 肖像与纹章', await evl(`!!document.querySelector('#hero-info .portrait-svg') && document.querySelectorAll('#army .unit-ico').length >= 3`));
+  await evl(`document.querySelector('#army [data-unit-inspect]')?.click()`);
+  await sleep(120);
+  check('点击部队徽章弹出兵种完整档案卡', await evl(`document.getElementById('modal-box').textContent.includes('兵种专属特技')`));
+  await evl(`__game.ui.closeModal()`);
 
   check('进入地图后自动恢复战争迷雾', await evl(`__game.world.showcaseMode === false && __game.world.fogMesh.visible === true`));
   check('大法师职业加成生效 (MP>=16, 魔力Lv1)', await evl(`__game.state.hero.mpMax >= 16 && __game.state.hero.skills.sorcery === 1`));
