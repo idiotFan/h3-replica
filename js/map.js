@@ -1036,7 +1036,7 @@ export class WorldMap {
     const reach = this.reachableSet();
     const used = new Set();
     const distStart = (x, y) => Math.max(Math.abs(x - this.startPos.x), Math.abs(y - this.startPos.y));
-    const freeTile = (minDist = 5, avoidPath = true) => {
+    const freeTile = (minDist = 5, avoidPath = true, guaranteed = false) => {
       for (let tries = 0; tries < 400; tries++) {
         const x = randInt(2, MW - 3), y = randInt(2, MH - 3), k = key(x, y);
         if (this.type[x][y] !== 'grass' || !reach.has(k) || used.has(k)) continue;
@@ -1048,6 +1048,34 @@ export class WorldMap {
         if (!ok) continue;
         used.add(k);
         return { x, y };
+      }
+      if (!guaranteed) return null;
+      // 关键地标/方尖碑/传送门/秘境保底扫描：按约束由严到宽遍扫可达地块，确保 100% 必出不漏！
+      const passes = [
+        { d: minDist, pad: true, path: avoidPath },
+        { d: Math.max(5, minDist - 5), pad: true, path: false },
+        { d: 4, pad: false, path: false },
+      ];
+      for (const ps of passes) {
+        const cands = [];
+        for (let x = 2; x <= MW - 3; x++) for (let y = 2; y <= MH - 3; y++) {
+          const k = key(x, y);
+          if (this.type[x][y] !== 'grass' || !reach.has(k) || used.has(k) || this.objects.has(k)) continue;
+          if (ps.path && this.pathTiles.has(k)) continue;
+          if (distStart(x, y) < ps.d) continue;
+          if (ps.pad) {
+            let ok = true;
+            for (let dx = -1; dx <= 1 && ok; dx++) for (let dy = -1; dy <= 1 && ok; dy++)
+              if (used.has(key(x + dx, y + dy))) ok = false;
+            if (!ok) continue;
+          }
+          cands.push({ x, y });
+        }
+        if (cands.length) {
+          const pick = choice(cands);
+          used.add(key(pick.x, pick.y));
+          return pick;
+        }
       }
       return null;
     };
@@ -1083,9 +1111,9 @@ export class WorldMap {
       if (g) { this.addMonster(g.x, g.y, choice(['ghost', 'orc']), 1.55); used.add(key(g.x, g.y)); }
     }
 
-    // 大地图奇观地标：3 座方尖碑（集齐揭示圣杯）+ 风车/水井/马厩/角斗场/瞭望塔/圣殿/隐士屋/野外兵营
+    // 大地图奇观地标：3 座方尖碑（100% 保底必出，集齐揭示圣杯）+ 风车/水井/马厩/角斗场/瞭望塔/圣殿/隐士屋/野外兵营
     for (let oi = 0; oi < 3; oi++) {
-      const p = freeTile(9 + oi * 4); if (!p) continue;
+      const p = freeTile(9 + oi * 4, true, true); if (!p) continue;
       this.addObject('landmark', p.x, p.y, { landmark: 'obelisk', visited: false });
     }
     const landmarkPool = [
@@ -1109,18 +1137,18 @@ export class WorldMap {
         if (g) { this.addMonster(g.x, g.y, choice(['wolf', 'skeleton', 'orc']), 1.15); used.add(key(g.x, g.y)); }
       }
     }
-    // 双向星界传送门（南门近主场 / 北门通远方）+ 远古失落宝库秘境
-    const pSouth = freeTile(6), pNorth = freeTile(15);
+    // 双向星界传送门（南门近主场 / 北门通远方）+ 远古失落宝库秘境 + 魔法学院 + 龙之圣殿（100% 保底生成）
+    const pSouth = freeTile(6, true, true), pNorth = freeTile(15, true, true);
     if (pSouth && pNorth) {
       this.addObject('landmark', pSouth.x, pSouth.y, { landmark: 'portal_a', visited: false });
       this.addObject('landmark', pNorth.x, pNorth.y, { landmark: 'portal_b', visited: false });
     }
-    const pVault = freeTile(11);
+    const pVault = freeTile(11, true, true);
     if (pVault) {
       this.addObject('landmark', pVault.x, pVault.y, { landmark: 'vault', cleared: false, visited: false });
     }
     // 经典 H3 帝国魔法学院（4 门随机精选英雄技能课程，支持付费精修至宗师！）
-    const pUniv = freeTile(8);
+    const pUniv = freeTile(8, true, true);
     if (pUniv) {
       const pool = Object.keys(SKILLS).slice();
       const courses = [];
@@ -1131,7 +1159,7 @@ export class WorldMap {
       this.addObject('landmark', pUniv.x, pUniv.y, { landmark: 'university', courses, visitedHeroes: [] });
     }
     // 经典 H3 传说秘境【上古龙之圣殿】（高危高回报：5000 金币 + 2 件高阶传奇神器）
-    const pUtopia = freeTile(13);
+    const pUtopia = freeTile(13, true, true);
     if (pUtopia) {
       this.addObject('landmark', pUtopia.x, pUtopia.y, { landmark: 'dragon_utopia', cleared: false, visited: false });
     }
@@ -1172,7 +1200,7 @@ export class WorldMap {
 
     // 「双王争霸」剧本额外放置第二座敌方要塞！
     if ((scDef.enemyCastles || 1) >= 2) {
-      const c2 = freeTile(16);
+      const c2 = freeTile(16, true, true);
       if (c2) {
         this.addObject('enemyCastle', c2.x, c2.y, {
           stacks: [{ type: 'orc', count: bs(10) }, { type: 'skeleton', count: bs(16) }, { type: 'ghost', count: bs(8) }],
@@ -1458,6 +1486,26 @@ export class WorldMap {
     this.heroMesh.add(tag);
   }
   // 重建对象头顶标签（兵力变化后调用）
+  /** 将已参悟/已通关的大地图奇观标记为已完成（熄灭未探索光柱 + 浮标缀以翡翠 ✓） */
+  markLandmarkVisited(obj) {
+    if (!obj || obj.kind !== 'landmark') return;
+    if (obj.mesh?.userData?.unvisitedBeam) {
+      obj.mesh.userData.unvisitedBeam.visible = false;
+    }
+    if (!obj.label) return;
+    const def = LANDMARKS[obj.data.landmark] || { name: '奇观' };
+    const text = `${def.name} ✓`;
+    const pos = obj.label.position.clone();
+    const vis = obj.label.visible;
+    this.scene.remove(obj.label);
+    disposeObject3D(obj.label);
+    const label = makeTextSprite(text, { scale: 0.78, color: '#86efac', border: 'rgba(74,222,128,0.8)' });
+    label.position.copy(pos);
+    label.visible = vis;
+    this.scene.add(label);
+    obj.label = label;
+  }
+
   refreshLabel(obj) {
     if (!obj.label) return;
     this.scene.remove(obj.label);
@@ -2697,6 +2745,15 @@ export class WorldMap {
         if (o.mesh.userData.floatGem) {
           o.mesh.userData.floatGem.rotation.y += dt * 1.8;
           o.mesh.userData.floatGem.position.y += Math.sin(this.time * 3 + o.x) * dt * 0.14;
+        }
+        if (o.mesh.userData.waterPulse) {
+          const wp = (this.time * 0.85 + o.x * 0.3) % 1;
+          o.mesh.userData.waterPulse.scale.setScalar(0.55 + wp * 0.65);
+          o.mesh.userData.waterPulse.material.opacity = (1 - wp) * 0.6;
+        }
+        if (o.mesh.userData.campFire) {
+          const cf = 0.88 + Math.sin(this.time * 9.5 + o.x) * 0.18;
+          o.mesh.userData.campFire.scale.set(cf, cf * 1.2, cf);
         }
       }
     }

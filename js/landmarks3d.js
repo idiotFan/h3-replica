@@ -289,6 +289,11 @@ export function makeLandmarkMesh(kind) {
       const orb = addMesh(g, new THREE.OctahedronGeometry(0.14),
         matL(0x93c5fd, { emissive: 0x38bdf8, emissiveIntensity: 1.2 }), 0, 0.88, 0, false);
       g.userData.floatGem = orb;
+      const ripple = addMesh(g, new THREE.RingGeometry(0.16, 0.38, 18),
+        new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }),
+        0, 0.56, 0, false);
+      ripple.rotation.x = -Math.PI / 2;
+      g.userData.waterPulse = ripple;
       break;
     }
     case 'stables': {
@@ -376,6 +381,13 @@ export function makeLandmarkMesh(kind) {
       const obRing = addMesh(g, new THREE.TorusGeometry(0.38, 0.04, 6, 18), goldMat, 0, 2.15, 0, false);
       obRing.rotation.x = Math.PI / 2.3;
       g.userData.beaconSpin = obRing;
+      const spire = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.24, 3.6, 8, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+      );
+      spire.position.y = 3.8;
+      g.add(spire);
+      g.userData.unvisitedBeam = spire;
       break;
     }
     case 'dwelling_griffin': {
@@ -416,6 +428,7 @@ export function makeLandmarkMesh(kind) {
       const fire = addMesh(g, new THREE.OctahedronGeometry(0.16),
         matL(0xff8c2b, { emissive: 0xff5a18, emissiveIntensity: 1.2 }), 0.12, 0.20, 0.55, false);
       fire.userData.lamp = true;
+      g.userData.campFire = fire;
       break;
     }
     case 'portal_a':

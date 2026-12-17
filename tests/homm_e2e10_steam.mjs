@@ -325,7 +325,10 @@ async function main() {
     for (const o of obs) __game.world.events.onLandmark(o);
   })()`);
   await sleep(250);
-  check('参悟 3 座方尖碑后生成圣杯光柱', await evl(`[...__game.world.objects.values()].some(o => o.kind === 'landmark' && o.data.landmark === 'grail_site')`));
+  check('参悟 3 座方尖碑后生成圣杯光柱且方尖碑光柱熄灭标记完成', await evl(`(() => {
+    const obs = [...__game.world.objects.values()].filter(o => o.kind === 'landmark' && o.data.landmark === 'obelisk');
+    return obs.length === 3 && obs.every(o => !o.mesh?.userData?.unvisitedBeam?.visible) && [...__game.world.objects.values()].some(o => o.kind === 'landmark' && o.data.landmark === 'grail_site');
+  })()`));
   await evl(`(() => {
     const g = [...__game.world.objects.values()].find(o => o.kind === 'landmark' && o.data.landmark === 'grail_site');
     if (g) __game.world.events.onLandmark(g);

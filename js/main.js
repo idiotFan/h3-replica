@@ -24,6 +24,7 @@ import { setLang, getLang } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, loadCampaign, recordCampaignChapterWin } from './campaign.js';
 import { createArenaStartingArmy, getArenaWave, rollArenaDraftChoices, recordArenaWave, loadArenaRecord, saveArenaRun, loadArenaRun, clearArenaRun } from './arena.js';
 import { getRegionAt } from './regions.js';
+import { initGamepad, pollGamepad, isGamepadConnected } from './gamepad.js';
 
 // ---------- 冒烟测试参数（?smoke=map|battle） ----------
 const SMOKE = new URLSearchParams(location.search).get('smoke');
@@ -759,6 +760,7 @@ function handleLandmark(obj) {
   } else if (lk === 'tower') {
     if (!obj.data.visited) {
       obj.data.visited = true;
+      world.markLandmarkVisited(obj);
       world.revealRadius(obj.x, obj.y, 10);
       sfx('level');
       ui.toast('登上瞭望高塔，周围大片战争迷雾被驱散！', 'good');
@@ -806,6 +808,7 @@ function handleLandmark(obj) {
   } else if (lk === 'obelisk') {
     if (obj.data.visited) { ui.toast(`此方尖碑已参悟（进度 ${state.obelisksVisited}/${state.obeliskTotal}）`, ''); return; }
     obj.data.visited = true;
+    world.markLandmarkVisited(obj);
     state.obelisksVisited = (state.obelisksVisited || 0) + 1;
     sfx('level');
     if (state.obelisksVisited >= state.obeliskTotal && !state.grailFound) {
@@ -2180,6 +2183,7 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
     const levelText = grantHeroXp(h, xpGain);
     if (encounterObj.data.isUtopia && encounterObj.data.utopiaObj) {
       encounterObj.data.utopiaObj.data.cleared = true;
+      world.markLandmarkVisited(encounterObj.data.utopiaObj);
       grantHeroXp(h, 800);
       const picks = [];
       for (let ri = 0; ri < 2; ri++) {
@@ -2196,6 +2200,7 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
       ui.toast(`★ 征服上古龙之圣殿！斩获 5000 金币、+800 经验与双神器【${picks.join('】【')}】！`, 'good');
     } else if (encounterObj.data.isVault && encounterObj.data.vaultObj) {
       encounterObj.data.vaultObj.data.cleared = true;
+      world.markLandmarkVisited(encounterObj.data.vaultObj);
       const owned = new Set(h.artifacts || []);
       const rarePool = Object.keys(ARTIFACTS_FULL).filter(k => !owned.has(k) && (ARTIFACTS_FULL[k].rarity === 'epic' || ARTIFACTS_FULL[k].rarity === 'legendary'));
       const pick = rarePool.length ? rarePool[Math.floor(Math.random() * rarePool.length)] : 'crown_kings';
@@ -2802,8 +2807,49 @@ const clock = new THREE.Clock();
 let smokeFrames = 0;
 function loop() {
   requestAnimationFrame(loop);
-  const dt = clamp(clock.getDelta(), 0, 0.05);
+    const dt = clamp(clock.getDelta(), 0, 0.05);
   Tweens.update(dt);
+  pollGamepad(dt, {
+    mode: state.mode,
+    modalOpen: ui.isModalOpen(),
+    onPan: (ax, ay) => {
+      const speed = 18 * dt;
+      camera.getWorldDirection(_panDir);
+      _panDir.y = 0;
+      if (_panDir.lengthSq() < 1e-6) _panDir.set(0, 0, -1);
+      else _panDir.normalize();
+      _panDelta.set(_panDir.z, 0, -_panDir.x).multiplyScalar(-ax * speed);
+      _panDir.multiplyScalar(-ay * speed);
+      _panDelta.add(_panDir);
+      controls.target.add(_panDelta);
+      camera.position.add(_panDelta);
+      cameraFree = true;
+      camFreeGoal.copy(controls.target);
+    },
+    onButton: btn => {
+      if (btn === 'B') {
+        if (photoMode) { togglePhotoMode(false); return; }
+        if (ui.isModalOpen()) { ui.closeModal(); return; }
+        if (state.mode === 'map' || state.mode === 'battle') openSettings();
+        return;
+      }
+      if (ui.isModalOpen()) return;
+      if (state.mode === 'map') {
+        if (btn === 'X') openCastleModal();
+        else if (btn === 'Y') endTurn();
+        else if (btn === 'START') openWorldMapModal();
+        else if (btn === 'SELECT') openHeroSheetModal();
+        else if ((btn === 'LB' || btn === 'RB') && state.heroes.length > 1) {
+          switchHero((state.activeHeroIdx + (btn === 'RB' ? 1 : state.heroes.length - 1)) % state.heroes.length);
+        }
+      } else if (state.mode === 'battle' && battle) {
+        if (btn === 'Y') battle.waitAction();
+        else if (btn === 'X') battle.defendAction();
+        else if (btn === 'RB') battle.cycleSpeed?.();
+        else if (btn === 'LB') cycleBattleCamera();
+      }
+    },
+  });
   if (state.mode === 'start') {
     // 开始画面：金色阳光下低空环绕展示奇幻群岛与城堡（无黑雾）
     if (world.built) {
@@ -2954,6 +3000,7 @@ async function boot() {
   applyQuality();
   if (state.uiScale && state.uiScale !== '1') applyUiScale(state.uiScale);
   if (state.colorblind) document.body.classList.add('cb-mode');
+  initGamepad(msg => ui.toast(msg, 'good'));
 
   // 世界就绪：放开开始按钮
   bootDone = true;
