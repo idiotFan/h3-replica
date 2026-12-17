@@ -33,6 +33,24 @@ export function renderTownPanorama(state) {
       <circle cx="385" cy="28" r="2.8" opacity="0.9"/><circle cx="515" cy="34" r="2.2" opacity="0.8"/>
       <circle cx="640" cy="44" r="2.5" opacity="0.85"/><circle cx="750" cy="52" r="2" opacity="0.7"/>
     </g>`;
+  } else if (wk?.id === 'archangel') {
+    // 圣光降临之周：苍穹洒下金白圣光天幕与双翼圣徽，鼓舞全城圣殿军团！
+    festivalSvg = `<g class="pano-festival-pulse" opacity="0.86">
+      <polygon points="220,0 250,0 290,110 190,110" fill="#fef9c3" opacity="0.16"/>
+      <polygon points="620,0 650,0 695,110 585,110" fill="#fef9c3" opacity="0.16"/>
+      <path d="M368,34 q24,-22 52,-6 q-16,8 -38,16 Z M512,34 q-24,-22 -52,-6 q16,8 38,16 Z" fill="#fffbeb" opacity="0.88"/>
+      <circle cx="440" cy="24" r="5" fill="#fde047"/>
+      <circle cx="440" cy="24" r="11" fill="none" stroke="#fef08a" stroke-width="1.2" opacity="0.7"/>
+    </g>`;
+  } else if (wk?.id === 'alchemy') {
+    // 炼金丰饶之周：翠绿与鎏金点金符文及星屑在城邦市场与铁匠铺上空升腾！
+    festivalSvg = `<g class="pano-festival-float" opacity="0.88">
+      <polygon points="672,22 678,31 672,40 666,31" fill="#34d399" stroke="#fef08a" stroke-width="0.9"/>
+      <polygon points="780,28 785,36 780,44 775,36" fill="#fbbf24" stroke="#a7f3d0" stroke-width="0.8"/>
+      <circle cx="628" cy="46" r="2.6" fill="#34d399"/><circle cx="718" cy="36" r="2.3" fill="#fde047"/>
+      <circle cx="242" cy="42" r="2.4" fill="#34d399"/><circle cx="330" cy="30" r="2.1" fill="#fbbf24"/>
+      <circle cx="672" cy="31" r="14" fill="none" stroke="#6ee7b7" stroke-width="1" stroke-dasharray="3 4" opacity="0.65"/>
+    </g>`;
   } else if (wk?.id === 'arcane') {
     // 奥术涌动之周：魔法塔天穹流淌紫色星界符文辉光
     festivalSvg = `<g class="pano-festival-pulse" stroke="#d8b4fe" fill="none" stroke-width="1.4" opacity="0.78">

@@ -2,7 +2,7 @@
 // 独立于大地图战役的纯战术高复玩模式：每波迎战递增强敌，战后 3 选 1 增援兵团/传奇神器/统帅祝福并支持战间切换阵型。
 
 import { UNITS, SKILLS } from './config.js';
-import { ARTIFACTS_FULL, SKILL_META } from './content.js';
+import { ARTIFACTS_FULL, ARTIFACT_SETS, SKILL_META } from './content.js';
 
 const ARENA_KEY = 'homm3d_arena_best_v1';
 const ARENA_RUN_KEY = 'homm3d_arena_run_v1';
@@ -258,15 +258,28 @@ export function rollArenaDraftChoices(clearedWave, hero, hardcore = false) {
   });
   let artChoice;
   if (artCands.length) {
-    const ak = artCands[Math.floor(Math.random() * artCands.length)];
+    // 优先给玩家提供“凑齐 2 件传奇套装”的高光肉鸽联动体验（若存在未拥有的同套组件，45% 概率直推成套神器！）
+    const completing = artCands.filter(k => {
+      const sid = ARTIFACTS_FULL[k]?.set;
+      if (!sid || !ARTIFACT_SETS[sid]) return false;
+      const ownedInSet = [...owned].filter(ok => ARTIFACTS_FULL[ok]?.set === sid).length;
+      return ownedInSet === 1;
+    });
+    const ak = (completing.length && Math.random() < 0.45)
+      ? completing[Math.floor(Math.random() * completing.length)]
+      : artCands[Math.floor(Math.random() * artCands.length)];
     const a = ARTIFACTS_FULL[ak];
+    const setDef = a.set && ARTIFACT_SETS[a.set] ? ARTIFACT_SETS[a.set] : null;
+    const ownedSameSet = setDef ? [...owned].filter(ok => ARTIFACTS_FULL[ok]?.set === a.set).length : 0;
     artChoice = {
       id: 'artifact',
-      badge: '宝库神器',
+      badge: ownedSameSet >= 1 && setDef ? '★ 凑齐传奇套装' : '宝库神器',
       icon: 'trophy',
       title: `获赐神器【${a.name}】`,
       desc: `${a.desc}（立即装备生效，助你冲击更高层数！）`,
       artifactKey: ak,
+      completesSet: ownedSameSet >= 1 && setDef ? { id: a.set, name: setDef.name, desc: setDef.desc } : null,
+      setHint: ownedSameSet === 0 && setDef ? { id: a.set, name: setDef.name, desc: setDef.desc } : null,
     };
   } else {
     artChoice = {

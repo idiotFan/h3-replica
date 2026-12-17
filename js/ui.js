@@ -3641,16 +3641,29 @@ export class UI {
         `<button class="wm-pill ${curForm === f.id ? 'active' : ''}" data-arena-form="${f.id}" title="${f.desc}">${f.name}</button>`
       ).join('');
       const nextLine = nextWave.stacks.map(s => `${UNITS[s.type]?.name || s.type}×${s.count}`).join('、');
-      const cards = choices.map((ch, idx) => `
-        <div class="card card-up" style="cursor:pointer" data-arena-pick="${idx}">
+      const activeSetBadges = Object.entries(ARTIFACT_SETS)
+        .filter(([sid]) => (h.artifacts || []).filter(k => ARTIFACTS_FULL[k]?.set === sid).length >= 2)
+        .map(([, sd]) => `<span class="set-tag" style="padding:1px 6px;border-radius:4px;background:rgba(192,132,252,.22);border:1px solid #c084fc;color:#e9d5ff;font-size:10.5px">★ ${sd.name}</span>`)
+        .join(' ');
+      const cards = choices.map((ch, idx) => {
+        const synBanner = ch.completesSet
+          ? `<div style="margin-top:6px;padding:4px 7px;border-radius:5px;background:rgba(168,85,247,.22);border:1px solid rgba(192,132,252,.65);color:#f3e8ff;font-size:11px;line-height:1.45">✦ <b>凑齐套装【${ch.completesSet.name}】</b>：${ch.completesSet.desc}</div>`
+          : (ch.setHint ? `<div style="margin-top:5px;color:#fde68a;font-size:10.5px">◈ 传奇套装组件【${ch.setHint.name}】（收集 2 件：${ch.setHint.desc}）</div>` : '');
+        const cardStyle = ch.completesSet
+          ? 'cursor:pointer;border-color:#c084fc;box-shadow:0 0 18px rgba(192,132,252,.28)'
+          : 'cursor:pointer';
+        return `
+        <div class="card card-up" style="${cardStyle}" data-arena-pick="${idx}">
           <div>
-            <div class="card-title">${icon(ch.icon || 'star', 15)} ${ch.title} <small style="color:#4ade80">${ch.badge}</small></div>
+            <div class="card-title">${icon(ch.icon || 'star', 15)} ${ch.title} <small style="color:${ch.completesSet ? '#e879f9' : '#4ade80'}">${ch.badge}</small></div>
             <div class="card-stats" style="margin-top:6px;line-height:1.55">${ch.desc}</div>
+            ${synBanner}
           </div>
           <div class="card-btns" style="margin-top:10px">
             <button class="btn-gold btn-primary">✦ 选择并进军第 ${nextWave.wave} 层</button>
           </div>
-        </div>`).join('');
+        </div>`;
+      }).join('');
 
       const isBossMilestone = arena.wave === 5 || arena.wave === 7 || arena.wave >= 10;
       const trophyBanner = isBossMilestone
@@ -3686,6 +3699,7 @@ export class UI {
              <div style="display:flex;gap:5px;align-items:center"><span style="font-size:11px;color:var(--text-dim)">下战阵型：</span>${formPills}</div>
            </div>
            <div style="display:flex;gap:5px;flex-wrap:wrap">${armyChips}</div>
+           ${activeSetBadges ? `<div style="margin-top:6px;display:flex;gap:5px;flex-wrap:wrap;align-items:center"><span style="font-size:11px;color:var(--text-dim)">已激活套装：</span>${activeSetBadges}</div>` : ''}
          </div>
          <div class="sec-title">选择一项战后肉鸽赏赐（3 选 1）</div>
          <div class="cards-wide" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">${cards}</div>
