@@ -1457,6 +1457,10 @@ export class Battle {
 
   refreshUI() {
     if (this._disposed) return;
+    for (const s of this.aliveStacks()) {
+      const blk = !!(s.t.shots && this.adjacentEnemies(s).length > 0);
+      if (s._meleeBlocked !== blk) { s._meleeBlocked = blk; this.ui.updateStackLabel(s); }
+    }
     this.highlight();
     this.ui.closeSpellMenu();
     const st = this.active;

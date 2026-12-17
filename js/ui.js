@@ -707,6 +707,7 @@ export class UI {
     if (st.slowRounds > 0) flags.push(`<span class="sb-pill sb-ice">缓${st.slowRounds}</span>`);
     if (st.blindRounds > 0) flags.push(`<span class="sb-pill sb-purp">盲${st.blindRounds}</span>`);
     if (st.t.shots && !st.infiniteAmmo && st.shotsLeft <= 0) flags.push('<span class="sb-pill sb-gray">无箭</span>');
+    else if (st._meleeBlocked) flags.push('<span class="sb-pill sb-red">贴身</span>');
     el.innerHTML = `<div>${Math.max(0, st.count)}</div>` +
       `<div class="stk-hp-mini"><div class="stk-hp-fill" style="width:${hpPct}%"></div></div>` +
       (flags.length ? `<div class="stk-buffs">${flags.join('')}</div>` : '');
@@ -1003,7 +1004,10 @@ export class UI {
         const ART_PRICE = { common: 900, rare: 1800, epic: 3200, legendary: 4800 };
         const mStock = state.marketArtifacts || ['ring_haste', 'crown_kings', 'dragon_blade'];
         const artMerchantSection = bld.marketplace ? `
-          <div class="sec-title">皇家宝物商行（每周刷新货品 · 凑齐传奇套装！）</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:10px 0 6px">
+            <div class="sec-title" style="margin:0">皇家宝物商行（每周刷新货品 · 凑齐传奇套装！）</div>
+            <button id="btn-market-restock" class="btn-gold btn-sm" ${(state.res.gold >= 500 && state._marketRerollDay !== state.day) ? '' : 'disabled'} title="花费 500 金币委托商队立刻换一批全新未售宝物（每日限一次）">🔄 刷新货品 (${state._marketRerollDay === state.day ? '今日已刷' : '500金'})</button>
+          </div>
           <div class="cards-wide">` + mStock.map((ak, idx) => {
             const a = ARTIFACTS_FULL[ak];
             if (!a) return '';
@@ -1312,6 +1316,28 @@ export class UI {
         if (!helpers.onForgeArtifact) helpers.onBuyArtifact?.(ak);
         playRichSfx('build');
         this.toast(`🔥 神器出炉！铁匠宗师为你锻造了【${a.name}】并立即装备！`, 'good');
+        onChange();
+        render();
+      };
+
+      // 商行每日刷新货品（500金，每日限一次）
+      const restockBtn = $('btn-market-restock');
+      if (restockBtn) restockBtn.onclick = () => {
+        if (state.res.gold < 500 || state._marketRerollDay === state.day) return;
+        state.res.gold -= 500;
+        state._marketRerollDay = state.day;
+        const owned = new Set(hero.artifacts || []);
+        const pool = Object.keys(ARTIFACTS_FULL).filter(k => !owned.has(k));
+        const src = pool.length >= 3 ? pool : Object.keys(ARTIFACTS_FULL);
+        const picks = [];
+        const copy = [...src];
+        while (picks.length < 3 && copy.length) {
+          picks.push(copy.splice(Math.floor(Math.random() * copy.length), 1)[0]);
+        }
+        state.marketArtifacts = picks;
+        state.marketSold = {};
+        playRichSfx('coin');
+        this.toast('🔄 皇家商队送来 3 件全新传奇货品！', 'good');
         onChange();
         render();
       };
@@ -1858,6 +1884,79 @@ export class UI {
        <div class="modal-btns"><button id="btn-close-stack" class="btn-gold">返回战场</button></div>`
     );
     $('btn-close-stack').onclick = () => this.closeModal();
+  }
+
+  // ---------- 经典 H3 大地图右键快捷侦察弹窗（不消耗移动力，即时查看敌情/奇观/宝物详情） ----------
+  openMapObjectInspect(obj, state, myPow = 0, foePow = 0) {
+    if (!obj) return;
+    playRichSfx('ui_tab');
+    let title = '地图目标侦察', body = '';
+    if (obj.kind === 'monster' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle') {
+      const stacks = obj.data.stacks || [];
+      const ratio = myPow / Math.max(1, foePow);
+      const verdict = ratio >= 1.7 ? '<span style="color:#4ade80;font-weight:700">✔ 势如破竹（我方稳胜）</span>'
+        : ratio >= 1.05 ? '<span style="color:#fde047;font-weight:700">⚔ 势均力敌（讲究战术）</span>'
+        : '<span style="color:#f87171;font-weight:700">☠ 强敌环伺（建议扩编再战）</span>';
+      title = obj.kind === 'enemyCastle' ? `🏰 敌方要塞 · ${obj.data.name || '暗影堡垒'}`
+        : obj.kind === 'enemyHero' ? `⚔ 敌方领主 · ${obj.data.name || '暗影骑士'}`
+        : (obj.data.boss ? '🐉 终极首领 · 黑龙巢穴' : `⚔ 野外守军 · ${obj.data.name || UNITS[stacks[0]?.type]?.name || '怪物'}`);
+      const rows = stacks.map(s => {
+        const u = UNITS[s.type] || { name: s.type, atk: 0, def: 0, hp: 0, dmg: [0, 0] };
+        return `<div class="army-manage-row"><span>${unitBadge(s.type, 18)} <b>${unitName(s.type, u.name)} ×${s.count}</b></span><span style="color:var(--text-dim);font-size:11.5px">攻${u.atk} 防${u.def} 血${u.hp} 伤${u.dmg[0]}-${u.dmg[1]}</span></div>`;
+      }).join('');
+      body = `
+        <div class="barracks" style="margin-bottom:10px">
+          <span>战力评估：${verdict}</span>
+          <span>我方 <b>${myPow}</b> vs 敌方 <b style="color:#fca5a5">${foePow}</b></span>
+        </div>
+        <div class="panel-box" style="margin-bottom:10px">
+          <h3>侦测敌军编成</h3>
+          ${rows}
+        </div>
+        <div class="stat-grid">
+          <div class="stat-box"><span>预计战利品金币</span><b>+${obj.data.reward || 0} 金</b></div>
+          <div class="stat-box"><span>战地特殊机制</span><b>${obj.kind === 'enemyCastle' ? '攻城战 · 收复+500金/天' : (obj.data.boss ? '熔岩战场 · 魔法免疫' : '常规野外遭遇战')}</b></div>
+        </div>`;
+    } else if (obj.kind === 'landmark') {
+      const def = LANDMARKS[obj.data.landmark] || { name: '大陆奇观', desc: '', icon: 'star' };
+      const done = !!(obj.data.visited || obj.data.cleared);
+      title = `${icon(def.icon || 'star', 20)} ${def.name}`;
+      body = `
+        <div class="barracks ${done ? 'done' : ''}" style="margin-bottom:10px">
+          <span>状态：<b>${done ? '✔ 已参悟 / 已通关' : '✦ 尚未探索（可前往互动）'}</b></span>
+          <span>坐标：<b>(${obj.x}, ${obj.y})</b></span>
+        </div>
+        <div class="panel-box"><div style="font-size:13.5px;line-height:1.8;color:var(--text-hi)">${def.desc}</div></div>`;
+    } else if (obj.kind === 'artifact') {
+      const a = ARTIFACTS_FULL[obj.data.art] || { name: '上古宝物', desc: '', rarity: 'rare' };
+      title = `★ 遗落神器 · ${a.name}`;
+      body = `
+        <div class="barracks done" style="margin-bottom:10px">
+          <span>品质：<b>${RARITY_LABEL[a.rarity] || '稀有'}</b></span>
+          <span>${a.set && ARTIFACT_SETS[a.set] ? `套装：${ARTIFACT_SETS[a.set].name}` : '独立传奇宝物'}</span>
+        </div>
+        <div class="panel-box"><div style="font-size:13.5px;line-height:1.8;color:var(--text-hi)">${a.desc}</div></div>`;
+    } else if (obj.kind === 'mine') {
+      const m = MINES[obj.data.mine] || { name: '王国矿场', income: {} };
+      const incStr = Object.entries(m.income).map(([k, v]) => `${RES_NAME[k] || k} +${v}/天`).join(' · ');
+      title = `⛏ ${m.name}`;
+      body = `<div class="barracks ${obj.data.owned ? 'done' : ''}"><span>归属：<b>${obj.data.owned ? '✔ 已插皇家蓝旗（每日进贡）' : '中立无主（踏入即可占领）'}</b></span><span>产出：<b>${incStr}</b></span></div>`;
+    } else if (obj.kind === 'castle') {
+      title = `🏰 ${obj.data.name || '王国城堡'}`;
+      body = `<div class="barracks done"><span>${obj.data.captured ? '已光复的前线要塞（每日 +500 金，进驻补满魔力并直通主城补给）' : '王国首都圣光主城（按 C 随时开启建设、招募、酒馆与商行）'}</span></div>`;
+    } else if (obj.kind === 'pickup') {
+      const nMap = { gold: '金币堆', wood: '伐木堆', ore: '矿石堆', chest: '古代宝箱（金币 / 经验二选一）' };
+      title = `💰 ${nMap[obj.data.res] || '资源补给'}`;
+      body = `<div class="barracks"><span>散落于野外的无主物资，英雄行军途经即可直接拾取。</span></div>`;
+    } else {
+      return;
+    }
+    this.openModal(
+      `<div class="modal-title">${title}</div>
+       ${body}
+       <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭侦察</button></div>`
+    );
+    $('btn-close-modal').onclick = () => this.closeModal();
   }
 
   // ---------- 兵种详情卡片弹窗（点击英雄栏部队徽章立即查阅） ----------

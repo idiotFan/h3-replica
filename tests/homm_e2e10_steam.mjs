@@ -243,7 +243,25 @@ async function main() {
   await evl(`document.getElementById('btn-forge-relic')?.click()`);
   await sleep(120);
   check('铁匠铺【皇家神器锻造炉】熔铸并装备高阶神器', await evl(`__game.state.hero.artifacts.length === ${artBeforeForge + 1}`));
+  const restockOk = await evl(`(() => {
+    const btn = document.getElementById('btn-market-restock');
+    if (!btn || btn.disabled) return false;
+    btn.click();
+    return __game.state._marketRerollDay === __game.state.day && Object.keys(__game.state.marketSold || {}).length === 0 && __game.state.marketArtifacts.length === 3;
+  })()`);
+  check('皇家宝物商行支持每日 500 金一键刷新全新 3 件货品', restockOk);
   await evl(`__game.ui.closeModal()`);
+
+  // 测试经典 H3 大地图右键目标即时侦察卡片（无需耗移动力查看敌军编成与战力对比）
+  const rClickOk = await evl(`(() => {
+    const boss = [...__game.world.objects.values()].find(o => o.kind === 'monster' && o.data.boss);
+    if (!boss) return false;
+    __game.ui.openMapObjectInspect(boss, __game.state, __game.armyPower(__game.state.hero.army), __game.armyPower(boss.data.stacks));
+    const txt = document.getElementById('modal-box').textContent;
+    __game.ui.closeModal();
+    return txt.includes('黑龙巢穴') && txt.includes('战力评估') && txt.includes('侦测敌军编成');
+  })()`);
+  check('经典 H3 大地图目标右键侦察卡展示敌军编成与战力评估', rClickOk);
 
   // 测试 F1 快捷键速查面板
   await evl(`__game.ui.openHotkeyCheatsheet()`);

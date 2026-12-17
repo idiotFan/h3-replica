@@ -2504,10 +2504,43 @@ renderer.domElement.addEventListener('pointerup', e => {
   const wasLongPress = longPressFired;
   longPressFired = false;
   if (wasLongPress) { downPos = null; return; }
-  if (!downPos || downPos.b !== 0) return;
+  if (!downPos) return;
+  const btnCode = downPos.b;
   const moved = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
   downPos = null;
   if (moved > (IS_MOBILE ? 14 : 6)) return; // 拖拽视角不算点击
+  // 经典 H3 右键短按侦察：大地图右键点击可见对象弹出即时情报卡片（不消耗移动力，不影响右键拖拽旋转！）
+  if (btnCode === 2) {
+    if (state.mode === 'map' && !world.moving && !world.enemyTurn && !state.over && !ui.isModalOpen()) {
+      setPointer(e);
+      raycaster.setFromCamera(pointer, camera);
+      const objMeshes = visibleObjMeshes();
+      const hits = raycaster.intersectObjects(objMeshes, true);
+      let hitObj = null;
+      if (hits.length) {
+        let g = hits[0].object;
+        while (g && !g.userData.tile) g = g.parent;
+        if (g) hitObj = world.objects.get(`${g.userData.tile.x},${g.userData.tile.y}`) || null;
+      }
+      if (!hitObj) {
+        const th = raycaster.intersectObject(world.terrain);
+        if (th.length) {
+          const t = world.worldToTile(th[0].point.x, th[0].point.z);
+          if (world.explored?.[t.x]?.[t.y]) {
+            const cand = world.objects.get(`${t.x},${t.y}`);
+            if (cand && cand.mesh?.visible) hitObj = cand;
+          }
+        }
+      }
+      if (hitObj) {
+        const myP = armyPower(state.hero?.army || []);
+        const foeP = hitObj.data?.stacks ? armyPower(hitObj.data.stacks) : 0;
+        ui.openMapObjectInspect(hitObj, state, myP, foeP);
+      }
+    }
+    return;
+  }
+  if (btnCode !== 0) return;
   setPointer(e);
   raycaster.setFromCamera(pointer, camera);
   if (state.mode === 'map' && !world.moving && !world.enemyTurn && !state.over) {
@@ -2924,7 +2957,7 @@ loop();
 
 // ---------- 调试句柄 ----------
 window.__game = { state, world, ui, getBattle: () => battle, startBattle, startArenaRun, endTurn, saveGame, readSave, maybeSpawnEnemy,
-  castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, setLang, getLang,
+  castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, armyPower, setLang, getLang,
   getGpuMemory: () => ({ ...renderer.info.memory }),
   getCamTarget: () => controls.target, getCamPos: () => camera.position,
   // 联调/回归用
