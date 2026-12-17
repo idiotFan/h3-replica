@@ -51,17 +51,19 @@ export class Minimap {
         // 优先雷达侦测鼠标下（含 1 格容错）的已探明战略目标（城堡/黑龙/奇观/矿场/宝物）
         let hit = null;
         const objs = this.world.objects;
+        const vis = this.world.visible;
         if (objs) {
           const cand = [
             objs.get(`${tx},${ty}`),
             objs.get(`${tx + 1},${ty}`), objs.get(`${tx - 1},${ty}`),
             objs.get(`${tx},${ty + 1}`), objs.get(`${tx},${ty - 1}`),
-          ].filter(o => o && (!exp || (exp[o.x] && exp[o.x][o.y])));
+          ].filter(o => o && (!exp || (exp[o.x] && exp[o.x][o.y])) && !(o.kind === 'enemyHero' && vis && !(vis[o.x] && vis[o.x][o.y])));
           hit = cand[0] || null;
         }
         if (hit) {
           if (hit.kind === 'castle') label = `🏰 ${hit.data?.captured ? (hit.data.name || '光复要塞') : '王国城堡'} (${hit.x},${hit.y})`;
           else if (hit.kind === 'enemyCastle') label = `🏴 ${hit.data?.name || '敌方城堡'} (${hit.x},${hit.y})`;
+          else if (hit.kind === 'enemyHero') label = `☠ ${hit.data?.name || '敌方领主'} (${hit.x},${hit.y})`;
           else if (hit.kind === 'monster') label = hit.data?.boss ? `🐉 黑龙巢穴 (${hit.x},${hit.y})` : `⚔ ${hit.data?.name || '野外守军'} (${hit.x},${hit.y})`;
           else if (hit.kind === 'mine') label = `⛏ ${MINES[hit.data?.mine]?.name || '矿场'}${hit.data?.owned ? '[已占]' : ''} (${hit.x},${hit.y})`;
           else if (hit.kind === 'landmark') label = `✦ ${LANDMARKS[hit.data?.landmark]?.name || '大陆奇观'} (${hit.x},${hit.y})`;

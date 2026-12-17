@@ -2343,6 +2343,9 @@ export class UI {
       `<div class="wm-leg-row"><span><b style="color:var(--gold)">✦ ${tr.name}</b></span><span style="text-align:right">${tr.desc}</span></div>`
     ).join('') || '<div style="font-size:12px;color:var(--text-dim)">标准精锐作战编队</div>';
     const hpPct = Math.round((st.topHP / Math.max(1, t.hp)) * 100);
+    const totalHpPool = (st.count - 1) * t.hp + st.topHP;
+    const hAtk = st.side === 0 ? (battle.hero?.atk || 0) : (battle.enemyHero?.atk || 0);
+    const hDef = st.side === 0 ? (battle.hero?.def || 0) : (battle.enemyHero?.def || 0);
     const sideColor = st.side === 0 ? '#60a5fa' : '#f87171';
     const isMvp = st.side === 0 && (st.totalDmgDealt || 0) >= 240;
     const activeSetNames = st.side === 0 ? (battle.heroBonus?.activeSets || []) : [];
@@ -2357,8 +2360,8 @@ export class UI {
     this.openModal(
       `<div class="modal-title">${unitBadge(st.type, 24)} ${unitName(st.type, t.name)} ${isMvp ? '<span style="font-size:11px;padding:2px 6px;border-radius:4px;background:rgba(250,204,21,.22);border:1px solid #fde047;color:#fde047">👑 战神 MVP</span>' : ''} <small style="color:${sideColor};font-size:13px">[${st.side === 0 ? '我方战团' : '敌方军团'} · ${st.count}/${st.maxCount}]</small></div>
        <div class="stat-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:10px">
-         <div class="stat-box"><span>当前顶兵生命</span><b>${st.topHP}/${t.hp} (${hpPct}%)</b></div>
-         <div class="stat-box"><span>攻 / 防</span><b>${t.atk} / ${t.def}</b></div>
+         <div class="stat-box"><span>顶兵 / 总生命池</span><b>${st.topHP}/${t.hp} <small style="color:var(--text-dim)">(总${totalHpPool})</small></b></div>
+         <div class="stat-box"><span>攻 / 防${hAtk || hDef ? '（含统帅）' : ''}</span><b>${t.atk}${hAtk ? `<small style="color:#86efac">+${hAtk}</small>` : ''} / ${t.def}${hDef ? `<small style="color:#93c5fd">+${hDef}</small>` : ''}</b></div>
          <div class="stat-box"><span>单兵伤害</span><b>${t.dmg[0]}-${t.dmg[1]}</b></div>
          <div class="stat-box"><span>实时速度</span><b style="color:${effSpd > t.spd ? '#4ade80' : effSpd < t.spd ? '#93c5fd' : 'var(--gold)'}">${effSpd}${effSpd !== t.spd ? ` (基础${t.spd})` : ''}</b></div>
          <div class="stat-box"><span>剩余反击</span><b>${st.retaliationsLeft > 50 ? '无限' : `${st.retaliationsLeft}/${st.maxRetal}`}</b></div>
