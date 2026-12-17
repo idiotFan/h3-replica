@@ -258,7 +258,13 @@ async function main() {
   await sleep(180);
   await evl(`document.querySelector('[data-hire]')?.click()`);
   await sleep(200);
-  check('酒馆招募第 2 名英雄成功且生效独立个人专长', await evl(`__game.state.heroes.length === 2 && __game.world.playerHeroes.length === 2 && !!__game.state.heroes[1].personalSpecialty`));
+  check('酒馆招募第 2 名英雄成功且生效独立个人专长（含吟游诗人实时地图传闻）', await evl(`(() => {
+    const rb = document.getElementById('tavern-rumor-box');
+    const txt0 = rb?.textContent || '';
+    document.getElementById('btn-tavern-rumor')?.click();
+    const txt1 = document.getElementById('tavern-rumor-box')?.textContent || '';
+    return __game.state.heroes.length === 2 && __game.world.playerHeroes.length === 2 && !!__game.state.heroes[1].personalSpecialty && txt0.includes('酒馆情报传闻') && txt1 !== txt0;
+  })()`));
 
   // 切到市场与铁匠铺购置重型弩车、弹药车、宝物商行神器与铁匠铺神器锻造炉！
   await evl(`document.querySelector('[data-tab="market"]').click()`);
@@ -301,8 +307,9 @@ async function main() {
     if (!boss) return false;
     __game.ui.openMapObjectInspect(boss, __game.state, __game.armyPower(__game.state.hero.army), __game.armyPower(boss.data.stacks));
     const txt = document.getElementById('modal-box').textContent;
+    const hasBar = !!document.getElementById('inspect-pow-bar');
     __game.ui.closeModal();
-    return txt.includes('黑龙巢穴') && txt.includes('战力评估') && txt.includes('侦测敌军编成');
+    return hasBar && txt.includes('黑龙巢穴') && txt.includes('战力评估') && txt.includes('侦测敌军编成');
   })()`);
   check('经典 H3 大地图目标右键侦察卡展示敌军编成与战力评估', rClickOk);
 

@@ -820,6 +820,7 @@ export class UI {
   // ---------- 宏大城堡系统（招募 / 城镇建设树 / 酒馆招将 / 市场与铁匠铺） ----------
   openCastle(state, onChange, helpers = {}) {
     let activeTab = 'recruit';
+    let rumorIdx = 0;
     const bld = state.buildings || (state.buildings = {});
     const wm = state.warMachines || (state.warMachines = {});
 
@@ -1005,7 +1006,14 @@ export class UI {
         } else {
           const curCount = state.heroes?.length || 1;
           const hiredIds = new Set((state.heroes || []).map(h => h.id));
-          bodyHtml = `<div class="modal-army">当前已招募英雄：${curCount} / 3（切换英雄快捷键 Tab）</div>
+          const rumors = helpers.getRumors ? helpers.getRumors() : [];
+          const curRumor = rumors.length ? rumors[rumorIdx % rumors.length] : '';
+          const rumorHtml = curRumor ? `
+            <div id="tavern-rumor-box" class="barracks" style="margin-bottom:8px;border-color:rgba(212,168,68,.55);background:linear-gradient(90deg,rgba(48,34,14,.62),rgba(24,18,10,.72))">
+              <span style="font-size:12px;line-height:1.55">🍺 <b style="color:var(--gold)">酒馆情报传闻</b>：${curRumor}</span>
+              ${rumors.length > 1 ? '<button id="btn-tavern-rumor" class="btn-gold btn-sm" type="button" style="flex-shrink:0">🎲 换一条</button>' : ''}
+            </div>` : '';
+          bodyHtml = `${rumorHtml}<div class="modal-army">当前已招募英雄：${curCount} / 3（切换英雄快捷键 Tab）</div>
             <div class="cards-wide">` + TAVERN_HEROES.map(th => {
             const hired = hiredIds.has(th.id);
             const cls = HERO_CLASSES[th.classId];
@@ -1347,7 +1355,9 @@ export class UI {
         };
       });
 
-      // 酒馆招将
+      // 酒馆招将 & 吟游诗人传闻
+      const rmBtn = $('btn-tavern-rumor');
+      if (rmBtn) rmBtn.onclick = () => { rumorIdx++; playRichSfx('ui_tab'); render(); };
       this.els.modalBox.querySelectorAll('button[data-hire]').forEach(btn => {
         btn.onclick = () => {
           const th = TAVERN_HEROES.find(x => x.id === btn.dataset.hire);
@@ -2092,7 +2102,7 @@ export class UI {
   }
 
   // ---------- 经典 H3 大地图右键快捷侦察弹窗（不消耗移动力，即时查看敌情/奇观/宝物详情） ----------
-  openMapObjectInspect(obj, state, myPow = 0, foePow = 0) {
+  openMapObjectInspect(obj, state, myPow = 0, foePow = 0, opts = null) {
     if (!obj) return;
     playRichSfx('ui_tab');
     let title = '地图目标侦察', body = '';
@@ -2109,10 +2119,14 @@ export class UI {
         const u = UNITS[s.type] || { name: s.type, atk: 0, def: 0, hp: 0, dmg: [0, 0] };
         return `<div class="army-manage-row"><span>${unitBadge(s.type, 18)} <b>${unitName(s.type, u.name)} ×${s.count}</b></span><span style="color:var(--text-dim);font-size:11.5px">攻${u.atk} 防${u.def} 血${u.hp} 伤${u.dmg[0]}-${u.dmg[1]}</span></div>`;
       }).join('');
+      const myPct = Math.max(8, Math.min(92, Math.round((myPow / Math.max(1, myPow + foePow)) * 100)));
       body = `
-        <div class="barracks" style="margin-bottom:10px">
+        <div class="barracks" style="margin-bottom:6px">
           <span>战力评估：${verdict}</span>
-          <span>我方 <b>${myPow}</b> vs 敌方 <b style="color:#fca5a5">${foePow}</b></span>
+          <span>我方 <b style="color:#93c5fd">${myPow}</b> vs 敌方 <b style="color:#fca5a5">${foePow}</b></span>
+        </div>
+        <div id="inspect-pow-bar" style="height:7px;background:rgba(239,68,68,.55);border-radius:4px;overflow:hidden;margin-bottom:10px;border:1px solid rgba(255,215,107,.35)">
+          <div style="height:100%;width:${myPct}%;background:linear-gradient(90deg,#2563eb,#60a5fa)"></div>
         </div>
         <div class="panel-box" style="margin-bottom:10px">
           <h3>侦测敌军编成</h3>
@@ -2159,8 +2173,13 @@ export class UI {
     this.openModal(
       `<div class="modal-title">${title}</div>
        ${body}
-       <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭侦察</button></div>`
+       <div class="modal-btns">
+         ${opts?.isAdjacent && opts?.onEngage ? '<button id="btn-inspect-engage" class="btn-gold btn-primary">⚔ 立即强袭迎战</button>' : ''}
+         <button id="btn-close-modal" class="btn-gold">关闭侦察</button>
+       </div>`
     );
+    const engBtn = $('btn-inspect-engage');
+    if (engBtn && opts?.onEngage) engBtn.onclick = () => { this.closeModal(); opts.onEngage(); };
     $('btn-close-modal').onclick = () => this.closeModal();
   }
 

@@ -449,11 +449,44 @@ function switchHero(idx) {
   refreshUI();
 }
 
+function buildTavernRumors() {
+  const objs = world ? [...world.objects.values()] : [];
+  const wLen = world?.type?.length || 40;
+  const hLen = world?.type?.[0]?.length || 40;
+  const regOf = (o) => getRegionAt(o.x, o.y, state.scenario, wLen, hLen)?.name || '奇幻大陆';
+  const list = [];
+  const utopia = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'dragon_utopia');
+  if (utopia && !utopia.data.cleared) {
+    list.push(`吟游诗人低语：传说秘境【上古龙之圣殿】隐匿于【${regOf(utopia)}】（坐标 ${utopia.x},${utopia.y}），守殿古龙正守护着 5000 金币与双件传奇神器！`);
+  }
+  const lib = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'library');
+  if (lib) {
+    const obLeft = Math.max(0, (state.obeliskTotal || 3) - (state.obelisksVisited || 0));
+    list.push(`游方学者传闻：【启蒙图书馆】矗立在【${regOf(lib)}】（坐标 ${lib.x},${lib.y}），Lv.4 统帅研读可获永久全属性飞跃；大陆尚余 ${obLeft} 座远古方尖碑未参悟。`);
+  }
+  const boss = objs.find(o => o.kind === 'monster' && o.data.boss);
+  const ecCnt = objs.filter(o => o.kind === 'enemyCastle').length;
+  if (boss) {
+    const bp = armyPower(boss.data.stacks || []);
+    const mp = armyPower(state.hero?.army || []);
+    list.push(`边境斥候急报：东北角【黑龙巢穴】当前估算战力约 ${bp}（我军现战力 ${mp}）；尚余 ${ecCnt} 座敌方要塞与 ${world?.enemyHeroes?.length || 0} 名敌方领主活跃于北方。`);
+  }
+  const seer = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'seer_hut' && !o.data.claimed);
+  if (seer) {
+    list.push(`神秘占卜师来信：【先知任务神龛】就在【${regOf(seer)}】（坐标 ${seer.x},${seer.y}），完成先知委托即可收获精锐兵团或传说宝物！`);
+  }
+  if (!list.length) {
+    list.push('酒馆掌柜举杯相庆：全大陆捷报频传，英雄的威名早已响彻五大生态疆域！');
+  }
+  return list;
+}
+
 function openCastleModal() {
   if (state.mode !== 'map' || state.over) return;
   playRichSfx('castle_enter');
   if (!state.muted) startCastleMusic();
   ui.openCastle(state, () => { refreshUI(); saveGame(); }, {
+    getRumors: () => buildTavernRumors(),
     onBarracksUpgraded: () => { addChronicle('完成皇家兵营升级，解锁精锐禁卫军'); saveGame(); },
     onRecruit: (type) => {
       if (UPGRADE_BASE[type]) unlockAchievement('elite_army');
@@ -2785,7 +2818,11 @@ renderer.domElement.addEventListener('pointerup', e => {
       if (hitObj) {
         const myP = armyPower(state.hero?.army || []);
         const foeP = hitObj.data?.stacks ? armyPower(hitObj.data.stacks) : 0;
-        ui.openMapObjectInspect(hitObj, state, myP, foeP);
+        const canEngageNow = (hitObj.kind === 'monster' || hitObj.kind === 'enemyHero' || hitObj.kind === 'enemyCastle') && world.adjacentTo(hitObj);
+        ui.openMapObjectInspect(hitObj, state, myP, foeP, {
+          isAdjacent: canEngageNow,
+          onEngage: canEngageNow ? () => startBattle(hitObj) : null,
+        });
       }
     }
     return;
