@@ -247,6 +247,7 @@ const ui = new UI({
   onOpenAchievements: () => ui.openAchievements(loadRecords()),
   onQuestClick: (qKey) => {
     if (state.mode !== 'map' || state.over || !world || !world.built) return;
+    if (qKey === 'worldmap') { openWorldMapModal(); return; }
     if (qKey === 'barracks') { openCastleModal(); return; }
     const objs = [...world.objects.values()];
     const exp = world.explored;

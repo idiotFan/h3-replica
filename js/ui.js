@@ -346,7 +346,7 @@ export class UI {
       ? `<div class="qt-item" data-qt-go="enemyHero" style="cursor:pointer;background:rgba(127,29,29,.42);border:1px solid rgba(248,113,113,.55);border-radius:6px;padding:3px 7px;margin-bottom:5px;color:#fecaca;font-weight:700" title="点击镜头定位至入侵敌将">⚠ 敌将逼近：${visEnemy.data?.name || '暗影领主'}</div>`
       : '';
     const regHtml = campHtml + enemyWarnHtml + (curReg
-      ? `<div class="qt-region" style="color:${curReg.color || 'var(--gold)'}">📍 ${curReg.name} <small style="color:var(--text-dim)">(${regCount}/5 疆域)</small></div>`
+      ? `<div class="qt-region" data-qt-go="worldmap" style="color:${curReg.color || 'var(--gold)'};cursor:pointer" title="点击打开全屏交互式战略世界沙盘 (T)">📍 ${curReg.name} <small style="color:var(--text-dim)">(${regCount}/5 疆域)</small></div>`
       : '');
     this.els.qtBody.innerHTML = regHtml + items.map(it =>
       `<div class="qt-item ${it.main ? 'main' : ''} ${it.done ? 'done' : ''}" data-qt-go="${it.key}" style="cursor:pointer" title="点击快捷定位目标">
@@ -604,14 +604,14 @@ export class UI {
       if (canSwapFormation) {
         list.push(`<button id="btn-battle-form" class="wm-badge" type="button" style="cursor:pointer;border-color:var(--gold);color:var(--gold);background:rgba(56,42,16,.85)" title="首回合行动前可一键切换出阵阵型（均衡/铁壁护弓/先锋突击）">🛡 ${i18nT('bat.form', '变阵')}：${formName || '均衡'}</button>`);
       }
-      if (terrainTag) list.push(`<span class="wm-badge" style="border-color:#4ade80;color:#86efac">${terrainTag}</span>`);
+      if (terrainTag) list.push(`<span class="wm-badge" style="border-color:#4ade80;color:#86efac" title="当前战场地形为我军故土优势地形，触发额外士气与攻防加成">${terrainTag}</span>`);
       for (const sName of (activeSets || [])) {
-        list.push(`<span class="wm-badge" style="border-color:#c084fc;color:#e9d5ff">★ ${sName}</span>`);
+        list.push(`<span class="wm-badge" style="border-color:#c084fc;color:#e9d5ff" title="英雄已激活传奇宝物套装羁绊：${sName}">★ ${sName}</span>`);
       }
-      if (wm.ballista) list.push('<span class="wm-badge">🏹 重型弩车</span>');
-      if (wm.tent) list.push('<span class="wm-badge">✚ 急救帐篷</span>');
-      if (wm.ammo_cart) list.push('<span class="wm-badge">📦 弹药车</span>');
-      if (wm.home_fortress) list.push('<span class="wm-badge" style="border-color:#60a5fa;color:#93c5fd">🏰 主城守御</span>');
+      if (wm.ballista) list.push('<span class="wm-badge" title="重型弩车：每回合自动齐射敌方高威胁部队，造成穿甲箭矢伤害">🏹 重型弩车</span>');
+      if (wm.tent) list.push('<span class="wm-badge" title="急救帐篷：每回合自动治疗我方最危急的受伤部队">✚ 急救帐篷</span>');
+      if (wm.ammo_cart) list.push('<span class="wm-badge" title="军需弹药车：我方所有远程射手本战享受无限弹药补给">📦 弹药车</span>');
+      if (wm.home_fortress) list.push('<span class="wm-badge" style="border-color:#60a5fa;color:#93c5fd" title="主城防卫战加成：依托坚固城防，我方全体部队额外获得 +2 防御">🏰 主城守御</span>');
       this.els.warMachinesBar.innerHTML = list.join('');
       const fBtn = $('btn-battle-form');
       if (fBtn) fBtn.onclick = () => this.h.onSwapBattleFormation?.();
@@ -997,6 +997,10 @@ export class UI {
           const canAfford = Object.entries(b.cost).every(([k, v]) => (state.res[k] || 0) >= v);
           const costText = Object.entries(b.cost).filter(([, v]) => v > 0).map(([k, v]) => `${RES_NAME[k]}${v}`).join(' ') || '免费（需圣杯）';
           const reqNames = missingReq.map(r => r === '__grail__' ? '需掘出传说圣杯' : `需先建【${TOWN_BUILDINGS[r]?.name || r}】`).join('，');
+          const lackMats = !canAfford && !missingReq.length && ((b.cost.wood || 0) > (state.res.wood || 0) || (b.cost.ore || 0) > (state.res.ore || 0));
+          const goMktBtn = (!built && lackMats && bld.marketplace && (state.res.gold || 0) >= 400)
+            ? `<button data-go-market="1" class="btn-sm" title="前往皇家市场一键配平所缺建材">⚖ 配平</button>`
+            : '';
           return `<div class="card ${built ? 'card-built' : ''}" ${isRec ? 'data-rec-bld="1" style="border-color:var(--gold);box-shadow:0 0 12px rgba(255,215,107,.24)"' : ''}>
             <div>
               <div class="card-title">${icon(b.icon, 15)} ${b.name} ${built ? '<small style="color:#4ade80">✔ 已建成</small>' : (isRec ? '<small style="color:#fde047;font-weight:700">✦ 军师推荐</small>' : '')}</div>
@@ -1008,7 +1012,7 @@ export class UI {
               <div class="card-btns">
                 ${built
                   ? `<button disabled>已竣工</button>`
-                  : `<button data-build="${b.id}" ${missingReq.length || !canAfford ? 'disabled' : ''}>建造</button>`}
+                  : `${goMktBtn}<button data-build="${b.id}" ${missingReq.length || !canAfford ? 'disabled' : ''}>建造</button>`}
               </div>
             </div>
           </div>`;
@@ -1185,6 +1189,9 @@ export class UI {
       });
       const goTav = $('btn-go-build-tavern');
       if (goTav) goTav.onclick = () => { activeTab = 'build'; render(); };
+      this.els.modalBox.querySelectorAll('button[data-go-market]').forEach(btn => {
+        btn.onclick = () => { activeTab = 'market'; playRichSfx('ui_tab'); render(); };
+      });
 
       // 兵营升级
       const upBtn = $('btn-up-barracks');

@@ -396,6 +396,15 @@ async function main() {
     return !!reg && reg.id === 'dragon_wastes' && !!document.getElementById('region-banner');
   })()`);
   check('踏入新大陆生态疆域触发电影级发现横幅与探索经验奖励', regOk);
+  const qtWorldMapOk = await evl(`(() => {
+    const regEl = document.querySelector('#quest-tracker .qt-region[data-qt-go="worldmap"]');
+    if (!regEl) return false;
+    regEl.click();
+    const ok = !!document.getElementById('wm-canvas');
+    __game.ui.closeModal();
+    return ok;
+  })()`);
+  check('点击目标追踪器疆域条可一键直达全屏战略沙盘', qtWorldMapOk);
 
   console.log('== 3. 三方尖碑与圣杯奇观 + 周事件 ==');
   await evl(`(() => {
