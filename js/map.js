@@ -23,6 +23,25 @@ const SKY_KEYS = [
 const { W: MW, H: MH, TILE } = MAP;
 const key = (x, y) => x + ',' + y;
 
+// 模块级共享柔光圆形粒子贴图（避免 PointsMaterial 默认渲染硬边方块，且 shared=true 保证零显存增长）
+let _weatherDotTex = null;
+function getWeatherDotTexture() {
+  if (_weatherDotTex) return _weatherDotTex;
+  const cv = document.createElement('canvas');
+  cv.width = 32; cv.height = 32;
+  const ctx = cv.getContext('2d');
+  const g = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.45, 'rgba(255,255,255,0.72)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 32, 32);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.userData.shared = true;
+  _weatherDotTex = tex;
+  return tex;
+}
+
 export class WorldMap {
   /**
    * @param {THREE.Scene} scene
@@ -624,10 +643,12 @@ export class WorldMap {
     const wGeo = new THREE.BufferGeometry();
     wGeo.setAttribute('position', new THREE.BufferAttribute(wPos, 3));
     const wMat = new THREE.PointsMaterial({
+      map: getWeatherDotTexture(),
       color: wMode === 'embers' ? 0xfb923c : wMode === 'snow' ? 0xe0f2fe : 0xfef08a,
-      size: wMode === 'embers' ? 0.44 : wMode === 'snow' ? 0.36 : 0.34,
+      size: wMode === 'embers' ? 0.62 : wMode === 'snow' ? 0.54 : 0.50,
       transparent: true,
-      opacity: wMode === 'embers' ? 0.72 : wMode === 'snow' ? 0.65 : 0.48,
+      opacity: wMode === 'embers' ? 0.80 : wMode === 'snow' ? 0.72 : 0.56,
+      alphaTest: 0.02,
       depthTest: true,
       depthWrite: false,
       blending: wMode === 'snow' ? THREE.NormalBlending : THREE.AdditiveBlending,

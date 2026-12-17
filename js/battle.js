@@ -381,27 +381,38 @@ export class Battle {
         if (rc < 0) continue;
         const w = this.hexWorld(rc, rr);
         const grp = new THREE.Group();
-        grp.position.set(w.x, 0.055, w.z);
+        grp.position.set(w.x, UNIT_Y + 0.025, w.z);
+        const darkHalo = new THREE.Mesh(
+          new THREE.RingGeometry(0.48, 0.76, 6),
+          new THREE.MeshBasicMaterial({ color: 0x0b0e16, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false })
+        );
+        darkHalo.rotation.x = -Math.PI / 2;
         const outer = new THREE.Mesh(
           new THREE.RingGeometry(0.54, 0.72, 6),
-          new THREE.MeshBasicMaterial({ color: rd.color, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+          new THREE.MeshBasicMaterial({ color: rd.color, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false })
         );
         outer.rotation.x = -Math.PI / 2;
+        outer.position.y = 0.008;
         const inner = new THREE.Mesh(
           new THREE.RingGeometry(0.22, 0.36, 6),
-          new THREE.MeshBasicMaterial({ color: rd.inner, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+          new THREE.MeshBasicMaterial({ color: rd.inner, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false })
         );
         inner.rotation.x = -Math.PI / 2;
-        inner.position.y = 0.01;
+        inner.position.y = 0.016;
         const core = new THREE.Mesh(
-          new THREE.CircleGeometry(0.20, 6),
-          new THREE.MeshBasicMaterial({ color: rd.inner, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+          new THREE.CircleGeometry(0.22, 6),
+          new THREE.MeshBasicMaterial({ color: rd.inner, transparent: true, opacity: 0.36, side: THREE.DoubleSide, depthWrite: false })
         );
         core.rotation.x = -Math.PI / 2;
-        core.position.y = 0.005;
-        grp.add(outer, inner, core);
+        core.position.y = 0.012;
+        const crystal = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.18, 0),
+          new THREE.MeshBasicMaterial({ color: rd.inner, transparent: true, opacity: 0.9 })
+        );
+        crystal.position.y = 0.44;
+        grp.add(darkHalo, outer, inner, core, crystal);
         s.add(grp);
-        this.runeHexes.set(key(rc, rr), { ...rd, col: rc, row: rr, grp, outer, inner, core });
+        this.runeHexes.set(key(rc, rr), { ...rd, col: rc, row: rr, grp, outer, inner, core, crystal });
       }
     }
 
@@ -2714,15 +2725,23 @@ export class Battle {
         b.pivot.rotation.y = b.baseY + Math.sin(this.time * 3.4 + i * 1.8) * 0.24;
       }
     }
-    // 战场战术秘法符文六角格脉动旋转
+    // 战场战术秘法符文六角格脉动旋转（空置时上方浮现微光晶石，部队进驻后晶石隐匿不穿模）
     if (this.runeHexes && this.runeHexes.size) {
       for (const rn of this.runeHexes.values()) {
         rn.outer.rotation.z += dt * 0.55;
         rn.inner.rotation.z -= dt * 1.05;
         const p = Math.sin(this.time * 3.4 + rn.col);
-        rn.outer.material.opacity = 0.58 + p * 0.18;
-        rn.inner.material.opacity = 0.52 + p * 0.20;
-        rn.core.material.opacity = 0.20 + p * 0.08;
+        rn.outer.material.opacity = 0.78 + p * 0.16;
+        rn.inner.material.opacity = 0.74 + p * 0.18;
+        rn.core.material.opacity = 0.28 + p * 0.10;
+        if (rn.crystal) {
+          const occ = this.stackAt(rn.col, rn.row);
+          rn.crystal.visible = !occ;
+          if (!occ) {
+            rn.crystal.rotation.y += dt * 1.9;
+            rn.crystal.position.y = 0.42 + Math.sin(this.time * 3.2 + rn.row) * 0.09;
+          }
+        }
       }
     }
     // 实时同步 3D 部队状态光环颜色与律动（祝福/嗜血/石肤护盾/减速/失明）

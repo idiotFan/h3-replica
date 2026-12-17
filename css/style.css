@@ -730,10 +730,10 @@ body:has(#modal:not(.hidden)) #toasts { top: 8px; }
   transition: opacity .34s ease-out;
 }
 #scene-fade.flash { opacity: 1; transition: none; }
-.paperdoll-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 6px; }
+.paperdoll-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; margin-top: 4px; }
 .pd-slot {
   background: rgba(18,14,9,.72); border: 1px dashed rgba(118,92,41,.48); border-radius: 7px;
-  padding: 6px 8px; font-size: 11px; min-height: 44px; display: flex; flex-direction: column; justify-content: center;
+  padding: 4px 8px; font-size: 11px; min-height: 36px; display: flex; flex-direction: column; justify-content: center;
 }
 .pd-slot.filled { border-style: solid; border-color: var(--gold-dark); background: linear-gradient(135deg, rgba(58,44,18,.55), rgba(20,15,9,.85)); }
 .pd-slot.filled.rarity-epic { border-color: #c084fc; }

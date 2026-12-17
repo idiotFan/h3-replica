@@ -1229,13 +1229,15 @@ export class UI {
         const s = ARTIFACTS_FULL[ak]?.set;
         if (s) setCounts[s] = (setCounts[s] || 0) + 1;
       }
-      const setHtml = Object.entries(ARTIFACT_SETS).map(([sk, sv]) => {
-        const c = setCounts[sk] || 0;
-        const active = c >= sv.need;
-        return `<div style="font-size:11.5px;margin-top:4px;color:${active ? '#4ade80' : 'var(--text-dim)'}">
-          ${active ? '★' : '◇'} <b>${sv.name}</b> (${c}/${sv.need})：${sv.desc}
-        </div>`;
-      }).join('');
+      const setHtml = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin-top:5px">` +
+        Object.entries(ARTIFACT_SETS).map(([sk, sv]) => {
+          const c = setCounts[sk] || 0;
+          const active = c >= sv.need;
+          const brief = sv.desc.replace(/^集齐\s*\d+\s*件：/, '');
+          return `<div style="font-size:10.5px;line-height:1.35;padding:3px 6px;border-radius:5px;background:rgba(16,12,7,.55);border:1px solid ${active ? 'rgba(74,222,128,.45)' : 'rgba(118,92,41,.22)'};color:${active ? '#4ade80' : 'var(--text-dim)'}">
+            ${active ? '★' : '◇'} <b>${sv.name}</b> (${c}/${sv.need})<br><span style="opacity:.86">${brief}</span>
+          </div>`;
+        }).join('') + `</div>`;
 
       // 实时汇总士气率 / 幸运率 / 法术增幅（整合技能+职业+城镇建筑+宝物+套装+周天象）
       let moralePct = (h.skills?.leadership || 0) * 8 + (state.buildings?.tavern ? 3 : 0) + (state.buildings?.castle_keep ? 5 : 0) + Math.round((state.weekEvent?.moraleTemp || 0) * 100);
