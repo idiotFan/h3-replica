@@ -3847,8 +3847,14 @@ export class UI {
          <div class="modal-btns">
            ${onBack ? `<button id="btn-sk-back" class="btn-gold">${i18nT('skirmish.back', '返回试炼塔')}</button>` : ''}
            <button id="btn-sk-rand" class="btn-gold" type="button">${i18nT('skirmish.rand', '🎲 随机史诗对局')}</button>
+           <button id="btn-sk-share" class="btn-gold btn-sm" type="button" title="复制当前双方部队与地形配置码分享给好友挑战">📋 分享码</button>
+           <button id="btn-sk-import" class="btn-gold btn-sm" type="button" title="粘贴好友分享的 SK1 演武码一键载入同款对局">📥 导入</button>
            <button id="btn-skirmish-go" class="btn-gold btn-primary">${i18nT('skirmish.go', '⚔ 立即开战')}</button>
            <button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button>
+         </div>
+         <div id="sk-import-row" class="hidden" style="display:flex;gap:6px;margin-top:8px;align-items:center">
+           <input id="sk-import-input" type="text" placeholder="粘贴 SK1:... 演武分享码" style="flex:1;padding:5px 8px;border-radius:6px;border:1px solid var(--gold-dark);background:rgba(12,9,6,.85);color:var(--text-hi);font-size:12px" />
+           <button id="btn-sk-import-apply" class="btn-gold btn-sm btn-primary" type="button">载入对局</button>
          </div>`
       );
       this.els.modalBox.querySelectorAll('[data-sk-preset]').forEach(el => {
@@ -3909,6 +3915,47 @@ export class UI {
         playRichSfx('horn');
         render();
       };
+      $('btn-sk-share').onclick = () => {
+        const payload = {
+          p: presetId, t: theme, c: classId, s: scale,
+          w: [wmState.ballista ? 1 : 0, wmState.tent ? 1 : 0, wmState.ammo_cart ? 1 : 0],
+          a: pArmy.map(x => [x.type, x.count]),
+          e: eArmy.map(x => [x.type, x.count]),
+        };
+        const code = 'SK1:' + btoa(JSON.stringify(payload));
+        try { navigator.clipboard?.writeText(code)?.catch?.(() => {}); } catch (e) {}
+        playRichSfx('ui_tab');
+        $('btn-sk-share').textContent = '✔ 已复制';
+        this.toast('📋 已复制自定义演武分享码（SK1）到剪贴板！', 'good');
+      };
+      $('btn-sk-import').onclick = () => {
+        const row = $('sk-import-row');
+        if (row) { row.classList.toggle('hidden'); $('sk-import-input')?.focus(); }
+      };
+      $('btn-sk-import-apply').onclick = () => {
+        const raw = ($('sk-import-input')?.value || '').trim();
+        if (!raw.startsWith('SK1:')) { this.toast('无效分享码：须以 SK1: 开头', 'warn'); return; }
+        try {
+          const obj = JSON.parse(atob(raw.slice(4)));
+          const cleanArmy = arr => (Array.isArray(arr) ? arr : [])
+            .filter(x => Array.isArray(x) && UNITS[x[0]] && Number.isFinite(Number(x[1])))
+            .slice(0, 6)
+            .map(([t, n]) => ({ type: t, count: Math.max(1, Math.min(99, Math.round(Number(n)))) }));
+          const na = cleanArmy(obj.a), ne = cleanArmy(obj.e);
+          if (!na.length || !ne.length) throw new Error('empty');
+          if (SKIRMISH_PRESETS.some(x => x.id === obj.p)) presetId = obj.p;
+          if (SKIRMISH_THEMES.some(x => x.id === obj.t)) theme = obj.t;
+          if (HERO_CLASSES[obj.c]) classId = obj.c;
+          if ([0.75, 1, 1.25].includes(Number(obj.s))) scale = Number(obj.s);
+          if (Array.isArray(obj.w)) wmState = { ballista: !!obj.w[0], tent: !!obj.w[1], ammo_cart: !!obj.w[2] };
+          pArmy = na; eArmy = ne; customTitle = '导入好友演武对局';
+          playRichSfx('relic_equip');
+          this.toast('📥 已成功载入演武分享码对局配置！', 'good');
+          render();
+        } catch (err) {
+          this.toast('演武分享码格式损坏，请核对后重试', 'warn');
+        }
+      };
       const bk = $('btn-sk-back');
       if (bk && onBack) bk.onclick = () => onBack();
       $('btn-skirmish-go').onclick = () => {
@@ -3923,6 +3970,14 @@ export class UI {
   openSkirmishResultModal(win, cfg, kills, report, onReplay, onConfig, onExit) {
     const squads = [...(report?.squads || [])].sort((a, b) => (b.dmg || 0) - (a.dmg || 0));
     const totalDmg = squads.reduce((s, x) => s + (x.dmg || 0), 0);
+    const totalStart = Math.max(1, squads.reduce((s, x) => s + (x.start || 0), 0));
+    const totalEnd = squads.reduce((s, x) => s + (x.end || 0), 0);
+    const survPct = Math.round((totalEnd / totalStart) * 100);
+    const grade = !win ? { g: 'C', lbl: '惜败重整', col: '#fca5a5' }
+      : survPct >= 100 ? { g: 'S+', lbl: '零伤亡神话指挥', col: '#fde047' }
+      : survPct >= 82  ? { g: 'S',  lbl: '精锐大捷', col: '#4ade80' }
+      : survPct >= 55  ? { g: 'A',  lbl: '凯旋而归', col: '#60a5fa' }
+      : { g: 'B', lbl: '浴血惨胜', col: '#fb923c' };
     const mvp = squads[0];
     const rows = squads.slice(0, 5).map((sq, i) =>
       `<div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 6px;background:rgba(18,14,9,.6);border-radius:5px;margin-bottom:4px">
@@ -3931,18 +3986,27 @@ export class UI {
       </div>`
     ).join('');
     this.openModal(
-      `<div class="modal-title end-title ${win ? 'win' : 'lose'}">${win ? '⚔ 演武凯旋' : '☠ 演武惜败'}</div>
-       <div class="barracks ${win ? 'done' : ''}" style="margin-bottom:10px">
-         <span>剧本：<b>${cfg?.title || '战术演武'}</b> · 历时 <b>${report?.rounds || 1}</b> 回合 · 歼敌 <b>${kills || 0}</b> · 总输出 <b>${totalDmg}</b></span>
+      `<div class="modal-title end-title ${win ? 'win' : 'lose'}">${win ? '⚔ 演武凯旋' : '☠ 演武惜败'} · <span style="color:${grade.col}">${grade.g} 级</span></div>
+       <div class="barracks ${win ? 'done' : ''}" style="margin-bottom:10px;flex-wrap:wrap;gap:6px">
+         <span>剧本：<b>${cfg?.title || '战术演武'}</b> · 评级 <b style="color:${grade.col}">${grade.g}（${grade.lbl} · 存活 ${survPct}%）</b> · 历时 <b>${report?.rounds || 1}</b> 回合 · 歼敌 <b>${kills || 0}</b> · 总输出 <b>${totalDmg}</b>${report?.healed ? ` · 治疗 <b>${report.healed}</b>` : ''}</span>
          ${mvp ? `<span>👑 MVP：<b>${mvp.name}</b></span>` : ''}
        </div>
        ${rows ? `<div class="panel-box" style="margin-bottom:10px"><h3>演武输出统计</h3>${rows}</div>` : ''}
        <div class="modal-btns">
          <button id="btn-skirmish-replay" class="btn-gold btn-primary">🔄 再战一局</button>
+         <button id="btn-sk-res-copy" class="btn-gold" type="button">📋 复制战果</button>
          <button id="btn-skirmish-cfg" class="btn-gold">⚙ 调整演武配置</button>
          <button id="btn-skirmish-exit" class="btn-gold">🏠 返回主界面</button>
        </div>`
     );
+    const cpBtn = $('btn-sk-res-copy');
+    if (cpBtn) cpBtn.onclick = () => {
+      const txt = `【英雄无敌3D · 战术演武场】《${cfg?.title || '战术演武'}》${win ? '胜利' : '惜败'} · 指挥评级 ${grade.g}（存活 ${survPct}%）· ${report?.rounds || 1} 回合歼敌 ${kills || 0} · 总输出 ${totalDmg}${mvp ? ` · MVP ${mvp.name}` : ''}`;
+      try { navigator.clipboard?.writeText(txt)?.catch?.(() => {}); } catch (e) {}
+      playRichSfx('ui_tab');
+      cpBtn.textContent = '✔ 已复制战果';
+      this.toast('📋 已复制演武场战果评级到剪贴板！', 'good');
+    };
     $('btn-skirmish-replay').onclick = () => { this.closeModal(); onReplay?.(); };
     $('btn-skirmish-cfg').onclick = () => { this.closeModal(); onConfig?.(); };
     $('btn-skirmish-exit').onclick = () => { this.closeModal(); onExit?.(); };

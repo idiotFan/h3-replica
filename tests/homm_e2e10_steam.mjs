@@ -134,7 +134,7 @@ async function main() {
   const skModalOk = await evl(`(() => {
     const presets = document.querySelectorAll('[data-sk-preset]').length === 6;
     const themes = document.querySelectorAll('[data-sk-theme]').length === 5;
-    const hasRand = !!document.getElementById('btn-sk-rand');
+    const hasRand = !!document.getElementById('btn-sk-rand') && !!document.getElementById('btn-sk-share') && !!document.getElementById('btn-sk-import');
     document.querySelector('[data-sk-adj="p:0:1"]')?.click();
     const angBumped = document.getElementById('modal-box').textContent.includes('圣殿天使3');
     return presets && themes && hasRand && angBumped && !!document.getElementById('btn-skirmish-go');
@@ -148,7 +148,7 @@ async function main() {
   })()`);
   await evl(`__game.getBattle()?.quickResolve?.()`);
   await waitFor(`!!document.getElementById('btn-skirmish-exit')`, 10000);
-  const skResOk = await evl(`!!document.getElementById('btn-skirmish-replay') && !!document.getElementById('btn-skirmish-cfg')`);
+  const skResOk = await evl(`!!document.getElementById('btn-skirmish-replay') && !!document.getElementById('btn-skirmish-cfg') && !!document.getElementById('btn-sk-res-copy') && document.getElementById('modal-box').textContent.includes('评级')`);
   await evl(`document.getElementById('btn-skirmish-exit')?.click()`);
   await waitFor(`__game.state.mode === 'start'`, 6000);
   check('自定义战术演武场支持 6 大史诗预设（含铁骑闪电/双龙围城）直入 3D 决战与战后重开/回主页', skModalOk && skBattleOk && skResOk);
