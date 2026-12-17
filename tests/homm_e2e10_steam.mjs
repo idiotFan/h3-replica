@@ -623,6 +623,14 @@ async function main() {
   await waitFor(`__game.state.mode === 'map'`, 10000);
   check('【速战】即时决算战斗并安全返回大地图', await evl(`__game.state.mode === 'map' && __game.state.battlesWon >= 1`));
   check('战后详尽战报（部队伤亡与输出统计）已生成', await evl(`!!__game.state.lastBattleReport && __game.state.lastBattleReport.squads.length >= 1 && __game.state.battleHistory.length >= 1`));
+  check('英雄栏快捷【战报】按钮弹出战役输出占比与 MVP 详析弹窗', await evl(`(() => {
+    const rb = document.getElementById('btn-last-report');
+    if (!rb || rb.classList.contains('hidden')) return false;
+    rb.click();
+    const txt = document.getElementById('modal-box').textContent;
+    __game.ui.closeModal();
+    return txt.includes('帝国战报详析') && txt.includes('参战军团输出与战损明细');
+  })()`));
 
   // 测试光复敌城后【专家回城术】多城传送选择器
   await evl(`(() => {

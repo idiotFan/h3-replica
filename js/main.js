@@ -738,6 +738,20 @@ function openHeroSheetModal() {
       ui.toast(`已将 ${UNITS[moving.type].name}x${moving.count} 调遣给 ${(target.name || '英雄').split(' · ')[0]}`, 'good');
       return true;
     },
+    onCourierArtifact: (targetId) => {
+      const target = state.heroes.find(x => x.id === targetId);
+      const src = state.hero;
+      if (!target || !src.artifacts?.length || state.res.gold < 100) return false;
+      const ak = src.artifacts[src.artifacts.length - 1];
+      const srcW = world.playerHeroes[state.heroes.indexOf(src)];
+      const dstW = world.playerHeroes[state.heroes.indexOf(target)];
+      state.res.gold -= 100;
+      revertArtifact(ak, src, srcW);
+      applyArtifactEffect(target, dstW, ak);
+      playRichSfx('coin');
+      ui.toast(`📦 驿车快马送达！已将【${ARTIFACTS_FULL[ak]?.name || ak}】转交给 ${(target.name || '英雄').split(' · ')[0]}！`, 'good');
+      return true;
+    },
   });
 }
 
@@ -2421,7 +2435,13 @@ function refreshUI() {
   ui.updateQuestTracker(state, world);
   ui.updateMuteButton(state.muted);
   ui.updateHeroTabs(state.heroes, state.activeHeroIdx, idx => switchHero(idx));
+  const repBtn = document.getElementById('btn-last-report');
+  if (repBtn) repBtn.classList.toggle('hidden', !(state.battleHistory && state.battleHistory.length > 0));
 }
+document.getElementById('btn-last-report')?.addEventListener('click', () => {
+  if (state.mode !== 'map' || state.over) return;
+  ui.openBattleReportModal(state.battleHistory || []);
+});
 
 // ---------- 顶栏昼夜天时日晷 & 纯净摄影模式（P 键） ----------
 let _lastPhaseText = '';
@@ -3095,7 +3115,15 @@ async function boot() {
   void bgPromise;
   if (bootSave && state.mode === 'start') {
     const bc = document.getElementById('btn-continue-save');
-    if (bc) bc.classList.remove('hidden');
+    if (bc) {
+      bc.classList.remove('hidden');
+      const bs = bootSave.state;
+      if (bs?.hero) {
+        const scName = SCENARIOS[bs.scenario || 'classic']?.name || '翡翠龙岛';
+        const hShort = (bs.hero.name || '英雄').split(' · ')[0];
+        bc.textContent = `继续上次征程 · 第 ${bs.day || 1} 天 · ${hShort} Lv.${bs.hero.level || 1}（${scName}）`;
+      }
+    }
   }
   if (state.mode === 'start' && !SMOKE && world.built) {
     world.setShowcaseMode(true);

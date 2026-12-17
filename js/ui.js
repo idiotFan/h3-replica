@@ -1409,7 +1409,7 @@ export class UI {
   }
 
   // ---------- 英雄详细档案面板（属性/专长/宝物套装/编队调整/英雄换兵） ----------
-  openHeroSheet(state, onChange, { onSwitchHero, onTransferArmy } = {}) {
+  openHeroSheet(state, onChange, { onSwitchHero, onTransferArmy, onCourierArtifact } = {}) {
     const render = () => {
       const h = state.hero;
       const cls = HERO_CLASSES[h.classId];
@@ -1569,12 +1569,21 @@ export class UI {
       }).join('');
 
       const otherHeroes = (state.heroes || []).filter(x => x !== h);
+      const canCourierArt = !!(state.buildings?.stables_town && otherHeroes.length && arts.length > 0 && onCourierArtifact);
+      const courierArtHtml = canCourierArt ? `
+        <div style="margin-top:8px;padding-top:6px;border-top:1px dashed rgba(118,92,41,.35)">
+          <div style="font-size:11.5px;color:#fde68a;margin-bottom:5px">📦 皇家马厩神器驿递（100金 · 跨图运送随身末件宝物【${ARTIFACTS_FULL[arts[arts.length - 1]]?.name || arts[arts.length - 1]}】给同伴）：</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${otherHeroes.map(oh => `<button class="btn-gold btn-sm" data-courier-art="${oh.id}" ${(state.res?.gold || 0) >= 100 ? '' : 'disabled'}>寄给 ${(oh.name || '英雄').split(' · ')[0]} (100金)</button>`).join('')}
+          </div>
+        </div>` : '';
       const transferHtml = otherHeroes.length ? `
         <div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(118,92,41,.35)">
           <div style="font-size:12px;color:var(--gold);margin-bottom:6px">英雄间调兵（将当前英雄多余兵力调拨给其他英雄）：</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             ${otherHeroes.map(oh => `<button class="btn-gold btn-sm" data-give-to="${oh.id}">调遣 1 队给 ${(oh.name || '英雄').split(' · ')[0]}</button>`).join('')}
           </div>
+          ${courierArtHtml}
         </div>` : '';
 
       const canCaravan = !!(state.buildings?.stables_town && state.garrison && state.garrison.length > 0);
@@ -1678,6 +1687,11 @@ export class UI {
           if (onTransferArmy?.(btn.dataset.giveTo)) { onChange(); render(); }
         };
       });
+      this.els.modalBox.querySelectorAll('[data-courier-art]').forEach(btn => {
+        btn.onclick = () => {
+          if (onCourierArtifact?.(btn.dataset.courierArt)) { onChange(); render(); }
+        };
+      });
       this.els.modalBox.querySelectorAll('[data-form]').forEach(btn => {
         btn.onclick = () => {
           h.formation = btn.dataset.form;
@@ -1685,6 +1699,55 @@ export class UI {
           render();
         };
       });
+    };
+    render();
+  }
+
+  // ---------- 详尽战役战报分析弹窗（支持切换近 8 场战役，呈现伤害占比/MVP/零伤亡勋章） ----------
+  openBattleReportModal(history = []) {
+    if (!history.length) { this.toast('暂无历史战役记录', ''); return; }
+    let idx = 0;
+    const render = () => {
+      const lr = history[idx];
+      const squads = [...(lr.squads || [])].sort((a, b) => (b.dmg || 0) - (a.dmg || 0));
+      const totalDmg = Math.max(1, squads.reduce((s, x) => s + (x.dmg || 0), 0));
+      const totalLost = squads.reduce((s, x) => s + (x.lost || 0), 0);
+      const rows = squads.map((sq, i) => {
+        const share = Math.round(((sq.dmg || 0) / totalDmg) * 100);
+        const isMvp = i === 0 && (sq.dmg || 0) > 0;
+        return `<div style="background:rgba(18,14,9,.72);border:1px solid ${isMvp ? 'var(--gold)' : 'rgba(118,92,41,.38)'};border-radius:7px;padding:7px 10px;margin-bottom:6px">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px">
+            <span>${unitBadge(sq.type, 18)} <b>${unitName(sq.type, sq.name)}</b>${isMvp ? ' <small style="color:#fde047;font-weight:700">👑 全场 MVP</small>' : ''} · 存活 ${sq.end}/${sq.start}${sq.lost ? ` <small style="color:#fca5a5">(阵亡 ${sq.lost})</small>` : ' <small style="color:#4ade80">(零伤亡)</small>'}</span>
+            <b style="color:var(--gold)">${sq.dmg || 0} 伤 (${share}%)</b>
+          </div>
+          <div style="height:5px;background:rgba(255,255,255,.08);border-radius:3px;margin-top:5px;overflow:hidden">
+            <div style="height:100%;width:${Math.max(3, share)}%;background:${isMvp ? 'linear-gradient(90deg,#f59e0b,#fde047)' : 'linear-gradient(90deg,#3b82f6,#60a5fa)'}"></div>
+          </div>
+        </div>`;
+      }).join('');
+      this.openModal(
+        `<div class="modal-title">${icon('sword', 20)} 帝国战报详析 · 第 ${lr.day || 1} 天</div>
+         <div class="barracks ${totalLost === 0 ? 'done' : ''}" style="margin-bottom:10px">
+           <span>⚔ <b>${lr.title || '遭遇战'}</b> · 历时 <b>${lr.rounds || 1}</b> 回合 · 歼敌 <b>${lr.kills || 0}</b> · 总输出 <b>${totalDmg}</b></span>
+           <span>${totalLost === 0 ? '🌟 零伤亡完美大捷！' : `阵亡 ${totalLost} 名`}</span>
+         </div>
+         <div class="panel-box" style="margin-bottom:10px">
+           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+             <h3 style="margin:0;border:0;padding:0">参战军团输出与战损明细</h3>
+             ${history.length > 1 ? `<div style="display:flex;gap:6px;align-items:center">
+               <button id="br-prev" class="btn-gold btn-sm" ${idx >= history.length - 1 ? 'disabled' : ''}>◀ 上一场</button>
+               <small style="color:var(--text-dim)">${idx + 1} / ${history.length}</small>
+               <button id="br-next" class="btn-gold btn-sm" ${idx <= 0 ? 'disabled' : ''}>下一场 ▶</button>
+             </div>` : ''}
+           </div>
+           ${rows}
+         </div>
+         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭战报</button></div>`
+      );
+      $('btn-close-modal').onclick = () => this.closeModal();
+      const pv = $('br-prev'), nx = $('br-next');
+      if (pv) pv.onclick = () => { if (idx < history.length - 1) { idx++; render(); } };
+      if (nx) nx.onclick = () => { if (idx > 0) { idx--; render(); } };
     };
     render();
   }
