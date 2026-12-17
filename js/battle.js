@@ -3011,23 +3011,27 @@ export class Battle {
     return score;
   }
 
-  /** 敌方英雄每回合 4 术智能战术施法（集群暗影火球 / 减速速攻单位 / 嗜血狂暴强敌 / 精准暗影神箭） */
+  /** 敌方英雄每回合 4 术智能战术施法（集群暗影火球 / 减速速攻单位 / 嗜血狂暴强敌 / 精准暗影神箭，严格遵守黑龙魔免法则） */
   _maybeEnemyHeroCast() {
     if (!this.enemyHero?.canCast || (this.enemyHero.mp || 0) < 4 || this.enemySpellRound >= this.round) return false;
     const targets = this.aliveStacks(0);
+    const vulnTargets = targets.filter(t => t.type !== 'dragon');
     const allies = this.aliveStacks(1);
     if (!targets.length) return false;
-    this.enemySpellRound = this.round;
-    this._heroCastAura(1, 0xef4444);
-    sfx('magic');
     const spellScale = DIFF.bossScale || 1;
+    const beginCast = () => {
+      this.enemySpellRound = this.round;
+      this._heroCastAura(1, 0xef4444);
+      sfx('magic');
+    };
 
-    // 0. 高危精锐急救：若己方高阶精锐（非魔免）损血超过 35%，优先施放【暗影治愈】(5 MP)
+    // 0. 高危精锐急救：若己方高阶精锐（非魔免黑龙）损血超过 35%，优先施放【暗影治愈】(5 MP)
     if (this.enemyHero.mp >= 5) {
       const woundedElite = allies
-        .filter(a => a.t.hp >= 30 && !a.t.magicImmune && ((a.count - 1) * a.t.hp + a.topHP) < a.maxCount * a.t.hp * 0.65)
+        .filter(a => a.t.hp >= 30 && a.type !== 'dragon' && ((a.count - 1) * a.t.hp + a.topHP) < a.maxCount * a.t.hp * 0.65)
         .sort((a, b) => this.threatOf(b) - this.threatOf(a))[0];
       if (woundedElite) {
+        beginCast();
         this.enemyHero.mp -= 5;
         const heal = Math.round((45 + this.enemyHero.atk * 10) * spellScale);
         const curPool = (woundedElite.count - 1) * woundedElite.t.hp + woundedElite.topHP;
@@ -3042,20 +3046,21 @@ export class Battle {
       }
     }
 
-    // 1. 若玩家有 2 支以上部队扎堆且不误伤敌军，优先施放【暗影火球】(6 MP)
-    if (this.enemyHero.mp >= 6) {
+    // 1. 若玩家有 2 支以上非魔免部队扎堆且不误伤敌军，优先施放【暗影火球】(6 MP)
+    if (this.enemyHero.mp >= 6 && vulnTargets.length >= 2) {
       let bestCluster = null, bestCnt = 1;
-      for (const t of targets) {
+      for (const t of vulnTargets) {
         let pHits = 1, eHits = 0;
         for (const [nc, nr] of hexNeighbors(t.col, t.row)) {
           const occ = this.stackAt(nc, nr);
           if (!occ) continue;
-          if (occ.side === 0) pHits++;
+          if (occ.side === 0) { if (occ.type !== 'dragon') pHits++; }
           else eHits++;
         }
         if (pHits > bestCnt && eHits === 0) { bestCnt = pHits; bestCluster = t; }
       }
       if (bestCluster) {
+        beginCast();
         this.enemyHero.mp -= 6;
         const dmg = Math.round((28 + this.enemyHero.atk * 8) * spellScale);
         this.explodeEffect(bestCluster, 3.8, 0xdc2626);
@@ -3064,17 +3069,22 @@ export class Battle {
           const v = this.stackAt(nc, nr);
           if (v && v.side === 0) victims.push(v);
         }
-        let totKills = 0;
-        for (const v of victims) totKills += this.applyDamage(v, dmg, 'fire');
-        this.ui.battleLog(`敌方英雄施放【暗影火球】，轰击我方 ${victims.length} 支部队各受 ${dmg} 伤害${totKills ? `，阵亡 ${totKills}` : ''}`, 'enemy');
+        let totKills = 0, hitCnt = 0;
+        for (const v of victims) {
+          if (v.type === 'dragon') { this.ui.floaterAt(v, '魔免!', 'buff'); continue; }
+          hitCnt++;
+          totKills += this.applyDamage(v, dmg, 'fire');
+        }
+        this.ui.battleLog(`敌方英雄施放【暗影火球】，轰击我方 ${hitCnt} 支部队各受 ${dmg} 伤害${totKills ? `，阵亡 ${totKills}` : ''}`, 'enemy');
         return true;
       }
     }
 
-    // 2. 前两回合优先【暗影减速】牵制我方高速/飞行精锐 (4 MP)
-    if (this.round <= 2) {
-      const fastTarget = targets.find(t => t.slowRounds <= 0 && (t.t.fly || this.effSpd(t) >= 6));
+    // 2. 前两回合优先【暗影减速】牵制我方高速/飞行精锐（跳过魔免黑龙）(4 MP)
+    if (this.round <= 2 && vulnTargets.length) {
+      const fastTarget = vulnTargets.find(t => t.slowRounds <= 0 && (t.t.fly || this.effSpd(t) >= 6));
       if (fastTarget) {
+        beginCast();
         this.enemyHero.mp -= 4;
         fastTarget.slowRounds = 3;
         fastTarget.spdBonus = 0;
@@ -3086,11 +3096,12 @@ export class Battle {
       }
     }
 
-    // 3. 为己方主力近战施加【暗影嗜血】(4 MP)
-    if (allies.length >= 2 && Math.random() < 0.35) {
-      const bruiser = [...allies].filter(a => !a.t.shots && a.bloodlustRounds <= 0)
+    // 3. 为己方主力近战（非魔免黑龙）施加【暗影嗜血】(4 MP)
+    if (allies.length >= 2 && (Math.random() < 0.35 || !vulnTargets.length)) {
+      const bruiser = [...allies].filter(a => !a.t.shots && a.type !== 'dragon' && a.bloodlustRounds <= 0)
         .sort((a, b) => this.threatOf(b) - this.threatOf(a))[0];
       if (bruiser) {
+        beginCast();
         this.enemyHero.mp -= 4;
         bruiser.bloodlustRounds = 3;
         this.ui.updateStackLabel(bruiser);
@@ -3101,9 +3112,11 @@ export class Battle {
       }
     }
 
-    // 4. 兜底精准狙杀最高威胁我方单位【暗影神箭】(4 MP)
+    // 4. 兜底精准狙杀最高威胁非魔免我方单位【暗影神箭】(4 MP)
+    if (!vulnTargets.length) return false;
+    beginCast();
     this.enemyHero.mp -= 4;
-    const pick = [...targets].sort((a, b) => this.threatOf(b) - this.threatOf(a))[0];
+    const pick = [...vulnTargets].sort((a, b) => this.threatOf(b) - this.threatOf(a))[0];
     const dmg = Math.round((32 + this.enemyHero.atk * 10) * spellScale);
     const w = this.hexWorld(pick.col, pick.row);
     this.lightning(new THREE.Vector3(w.x, 8.5, w.z), new THREE.Vector3(w.x, 0.7, w.z), 0xff6b5a);

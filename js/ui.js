@@ -1200,7 +1200,7 @@ export class UI {
                 <button data-trade="sell_ore_bulk" ${state.res.ore >= 9 ? '' : 'disabled'}>9矿 → ${sellRate * 3}金</button>
               </div>
             </div>
-          </div>${autoBalHtml}` : `<div class="barracks"><span>尚未修建【王国市场】，建成后可自由兑换金币、木材与矿石。</span></div>`;
+          </div>${autoBalHtml}` : `<div class="barracks"><span>尚未修建【王国市场】，建成后可自由兑换金币、木材与矿石并开放皇家宝物商行。</span><button data-go-build="1" class="btn-gold btn-sm">前往建设</button></div>`;
 
         const smithSection = bld.blacksmith ? `
           <div class="sec-title">皇家铁匠铺 · 战争器械</div>
@@ -1222,7 +1222,7 @@ export class UI {
           <div class="barracks" style="margin-top:8px;border-color:#c084fc">
             <span>🔥 <b>皇家神器锻造炉</b>：消耗多余建材锻造 1 件当前英雄尚未拥有的【稀有/史诗/传说】神器！（耗 2000 金币 + 6 木材 + 6 矿石）</span>
             <button id="btn-forge-relic" class="btn-gold btn-primary" ${(state.res.gold >= 2000 && state.res.wood >= 6 && state.res.ore >= 6) ? '' : 'disabled'}>🔥 锻造上古神器</button>
-          </div>` : `<div class="barracks"><span>尚未修建【皇家铁匠铺】，建成后可购置重型弩车、急救帐篷与军需弹药车，并开启神器锻造炉。</span></div>`;
+          </div>` : `<div class="barracks"><span>尚未修建【皇家铁匠铺】，建成后可购置重型弩车、急救帐篷与军需弹药车，并开启神器锻造炉。</span><button data-go-build="1" class="btn-gold btn-sm">前往建设</button></div>`;
 
         const ART_PRICE = { common: 900, rare: 1800, epic: 3200, legendary: 4800 };
         const mStock = state.marketArtifacts || ['ring_haste', 'crown_kings', 'dragon_blade'];
@@ -1301,7 +1301,10 @@ export class UI {
         };
       });
       const goTav = $('btn-go-build-tavern');
-      if (goTav) goTav.onclick = () => { activeTab = 'build'; render(); };
+      if (goTav) goTav.onclick = () => { activeTab = 'build'; playRichSfx('ui_tab'); render(); };
+      this.els.modalBox.querySelectorAll('button[data-go-build]').forEach(btn => {
+        btn.onclick = () => { activeTab = 'build'; playRichSfx('ui_tab'); render(); };
+      });
       this.els.modalBox.querySelectorAll('button[data-go-market]').forEach(btn => {
         btn.onclick = () => { activeTab = 'market'; playRichSfx('ui_tab'); render(); };
       });
@@ -1889,7 +1892,10 @@ export class UI {
                <div class="stat-box" title="高士气可触发额外连动一次"><span>${i18nT('hero.stat.ml', '士气 / 幸运')}</span><b style="color:#fde047">${moralePct}% / ${luckPct}%</b></div>
                <div class="stat-box" title="综合大法师、魔力技能、三级魔法塔与神器"><span>${i18nT('hero.stat.sp', '法术增幅')}</span><b style="color:#c084fc">+${spellPct}%</b></div>
              </div>
-             <h3 style="margin-top:12px">${i18nT('hero.sec.skills', '已习得技能')}</h3>
+             <h3 style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:8px">
+               <span>${i18nT('hero.sec.skills', '已习得技能')}</span>
+               ${(h.skillPoints || 0) > 0 ? `<button id="hs-alloc-sp" class="btn-gold btn-sm" type="button" style="border-color:#c084fc;color:#f3e8ff;background:linear-gradient(180deg,rgba(107,33,168,.85),rgba(59,7,100,.9))" title="点击立即分配待选技能点">★ 分配技能点 (${h.skillPoints})</button>` : ''}
+             </h3>
              <div class="stat-grid">${skillsHtml}</div>
              <h3 style="margin-top:12px">${i18nT('hero.sec.relics', '宝物与传奇套装')}</h3>
              ${equipHtml}
@@ -1912,6 +1918,8 @@ export class UI {
          </div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
+      const spAllocBtn = $('hs-alloc-sp');
+      if (spAllocBtn) spAllocBtn.onclick = () => { this.closeModal(); this.h.onOpenSkillPicker?.(); };
       const carBtn = $('btn-caravan-call');
       if (carBtn) carBtn.onclick = () => {
         if ((state.res?.gold || 0) < 300 || !state.garrison?.length) return;
