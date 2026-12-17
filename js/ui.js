@@ -1703,6 +1703,7 @@ export class UI {
     const rune = battle.runeAt?.(st.col, st.row);
     const buffs = [];
     if (st.blessRounds > 0) buffs.push(`<span class="wm-pill active" style="border-color:#fde047;color:#fde047">✨ 祝福 (${st.blessRounds}回合)</span>`);
+    if (st.prayerRounds > 0) buffs.push(`<span class="wm-pill active" style="border-color:#38bdf8;color:#bae6fd">🙏 天界祈祷 (${st.prayerRounds}回合 · +2速/攻/防)</span>`);
     if (st.bloodlustRounds > 0) buffs.push(`<span class="wm-pill active" style="border-color:#ef4444;color:#fca5a5">🩸 嗜血 (${st.bloodlustRounds}回合)</span>`);
     if (st.shieldRounds > 0) buffs.push(`<span class="wm-pill active" style="border-color:#38bdf8;color:#7dd3fc">🛡 石肤护盾 (${st.shieldRounds}回合)</span>`);
     if (st.slowRounds > 0) buffs.push(`<span class="wm-pill active" style="border-color:#93c5fd;color:#bfdbfe">❄ 减速 (${st.slowRounds}回合)</span>`);

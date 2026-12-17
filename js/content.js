@@ -90,13 +90,16 @@ export const UNIT_TRAITS = {
   dragon:    [{ id: 'fly',      name: '黑龙展翼', desc: '高速飞越整个战场' }, { id: 'breath', name: '龙息吐焰', desc: '攻击时烈焰穿透目标背后 1 格单位！' }, { id: 'magic_immune', name: '魔法免疫', desc: '免疫所有敌方伤害与控制法术' }],
 };
 
-// ---------- 扩展法术（保留原 7 法术键名并新增 5 大经典 H3 法术） ----------
+// ---------- 扩展法术（保留原 7 法术键名并新增 8 大经典 H3 法术，凑齐 15 法术四系宗师魔法书） ----------
 export const EXTRA_SPELLS = {
   shield:    { name: '石肤护盾', cost: 4, tier: 1, school: 'earth', target: 'ally',  desc: '友军受到的近战伤害 -30%，持续 4 回合' },
   bloodlust: { name: '嗜血狂暴', cost: 4, tier: 1, school: 'fire',  target: 'ally',  desc: '友军攻击 +4 且近战伤害 +15%，持续 3 回合' },
   frost:     { name: '寒冰之环', cost: 7, tier: 2, school: 'water', target: 'enemy', desc: '冰环冻结目标周围 6 格所有部队造成 35+12/级 伤害并减速（不伤中心格）' },
   blind:     { name: '失明术',   cost: 6, tier: 2, school: 'fire',  target: 'enemy', desc: '令非亡灵/非魔免敌军失明 2 回合无法行动（受击解除）' },
   meteor:    { name: '陨石风暴', cost: 11, tier: 3, school: 'earth', target: 'enemy', desc: '召唤天外陨石轰击目标及周围 1 格，造成 75+20/级 毁灭伤害！' },
+  resurrect: { name: '神圣复活', cost: 10, tier: 3, school: 'earth', target: 'ally',  desc: '永久复活友军阵亡将士并恢复 110+35/级 巨额生命值！' },
+  prayer:    { name: '天界祈祷', cost: 9,  tier: 3, school: 'water', target: 'ally',  desc: '圣光普照全体我方部队：全军速度/攻击/防御 +2 且附带 2 回合祝福！' },
+  inferno:   { name: '地狱火海', cost: 10, tier: 3, school: 'fire',  target: 'enemy', desc: '在 2 格超大烈焰范围内焚烧所有敌方部队，造成 55+16/级 范围火伤（不伤友军）！' },
 };
 
 // 基础 7 法术所属学派与阶位（1 阶默认全解锁，保持既有测试兼容）
@@ -113,6 +116,9 @@ export const SPELL_META = {
   frost:    { tier: 2, school: 'water' },
   blind:    { tier: 2, school: 'fire' },
   meteor:   { tier: 3, school: 'earth' },
+  resurrect:{ tier: 3, school: 'earth' },
+  prayer:   { tier: 3, school: 'water' },
+  inferno:  { tier: 3, school: 'fire' },
 };
 
 // ---------- 5 大经典 H3 大地图战略冒险魔法 ----------

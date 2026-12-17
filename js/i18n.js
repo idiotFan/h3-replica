@@ -100,8 +100,9 @@ const UNIT_EN = {
 const SPELL_EN = {
   arrow: 'Magic Arrow', bless: 'Bless', shield: 'Stone Shield',
   haste: 'Haste', slow: 'Slow', heal: 'Cure',
-  lightning: 'Lightning Bolt', fireball: 'Fireball', bloodlust: 'Bloodlust',
+  chain: 'Chain Lightning', fireball: 'Fireball', bloodlust: 'Bloodlust',
   frost: 'Frost Ring', blind: 'Blind', meteor: 'Meteor Shower',
+  resurrect: 'Resurrection', prayer: 'Prayer', inferno: 'Inferno',
 };
 
 export function unitName(type, fallback = '') {

@@ -425,13 +425,20 @@ async function main() {
   await sleep(450);
   check('新法术【石肤护盾】正确附加 4 回合减伤并点亮 3D 状态光环', await evl(`__game.getBattle().active.shieldRounds === 4 && __game.getBattle().active.auraRing?.visible === true`));
 
-  // 测试大法师专属战场绝技【星界涌流】：回复魔力并重置本回合施法上限！
+  // 测试大法师专属战场绝技【星界涌流】：回复魔力并重置本回合施法上限，再连放 3 阶水系禁咒【天界祈祷】！
   const mpBeforeUlt = await evl(`__game.getBattle().heroMp`);
   await evl(`document.getElementById('btn-hero-ult').click()`);
   await sleep(250);
   check('英雄专属绝技【星界涌流】回魔并重置施法次数', await evl(`(() => {
     const b = __game.getBattle();
     return b.ultimateUsed === true && b.heroMp > ${mpBeforeUlt} && b.spellRound === 0;
+  })()`));
+  await evl(`(() => { const b = __game.getBattle(); b.heroMp = 25; b.castSpell('prayer', b.active); })()`);
+  await sleep(450);
+  check('15 法术四系终极禁咒【天界祈祷】全军提速 +2 并附加祝福', await evl(`(() => {
+    const b = __game.getBattle();
+    const allies = b.aliveStacks(0);
+    return allies.length >= 2 && allies.every(a => a.prayerRounds === 3 && a.blessRounds >= 2);
   })()`));
 
   // 切到黑龙火山巢穴测魔法免疫 + 6阶传奇【圣殿天使】天界裁决增伤

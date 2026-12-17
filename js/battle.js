@@ -861,7 +861,7 @@ export class Battle {
         shotsLeft: t.shots || 0,
         infiniteAmmo: side === 0 && !!this.warMachines.ammo_cart && !!t.shots,
         spdBonus: bonusSpd,
-        slowRounds: 0, blessRounds: 0, shieldRounds: 0, bloodlustRounds: 0, blindRounds: 0,
+        slowRounds: 0, blessRounds: 0, shieldRounds: 0, bloodlustRounds: 0, blindRounds: 0, prayerRounds: 0,
         defending: false, retaliated: false, retaliationsLeft: maxRetal, maxRetal,
         hexesMoved: 0, totalDmgDealt: 0,
         alive: true, moraleTriggered: false,
@@ -904,7 +904,7 @@ export class Battle {
 
   // ---------- 回合队列 ----------
   aliveStacks(side) { return this.stacks.filter(s => s.alive && (side === undefined || s.side === side)); }
-  effSpd(st) { return Math.max(1, Math.floor((st.t.spd + st.spdBonus) * (st.slowRounds > 0 ? 0.5 : 1))); }
+  effSpd(st) { return Math.max(1, Math.floor((st.t.spd + st.spdBonus + (st.prayerRounds > 0 ? 2 : 0)) * (st.slowRounds > 0 ? 0.5 : 1))); }
 
   startRound(first = false) {
     if (!first) {
@@ -926,6 +926,7 @@ export class Battle {
       if (st.shieldRounds > 0) st.shieldRounds--;
       if (st.bloodlustRounds > 0) st.bloodlustRounds--;
       if (st.blindRounds > 0) st.blindRounds--;
+      if (st.prayerRounds > 0) st.prayerRounds--;
       this.ui.updateStackLabel(st);
     }
     this.queue = this.aliveStacks().sort((a, b) => this.effSpd(b) - this.effSpd(a) || a.side - b.side);
@@ -1360,15 +1361,22 @@ export class Battle {
     const spKey = this.activeSpell;
     const isRing = spKey === 'frost';
     const isBurst = spKey === 'fireball' || spKey === 'meteor';
-    if (!isRing && !isBurst) return null;
+    const isWide = spKey === 'inferno';
+    if (!isRing && !isBurst && !isWide) return null;
     // 先恢复旧高亮
     this.highlight();
     const hexes = [];
-    if (isBurst) hexes.push([col, row]);
-    for (const [c, r] of hexNeighbors(col, row)) {
-      if (c >= 0 && r >= 0 && c < BC && r < BR) hexes.push([c, r]);
+    if (isWide) {
+      for (let c = 0; c < BC; c++) for (let r = 0; r < BR; r++) {
+        if (hexDistance(col, row, c, r) <= 2) hexes.push([c, r]);
+      }
+    } else {
+      if (isBurst) hexes.push([col, row]);
+      for (const [c, r] of hexNeighbors(col, row)) {
+        if (c >= 0 && r >= 0 && c < BC && r < BR) hexes.push([c, r]);
+      }
     }
-    const tint = new THREE.Color(isRing ? 0x38bdf8 : 0xff6b2b);
+    const tint = new THREE.Color(isRing ? 0x38bdf8 : isWide ? 0xef4444 : 0xff6b2b);
     const hitEnemies = [], hitAllies = [];
     for (const [c, r] of hexes) {
       const base = this.hexBaseColor[this.hexId(c, r)];
@@ -1376,7 +1384,7 @@ export class Battle {
       const occ = this.stackAt(c, r);
       if (occ) {
         if (occ.side === 1) hitEnemies.push(occ);
-        else hitAllies.push(occ);
+        else if (!isWide) hitAllies.push(occ);
       }
     }
     this.hexInst.instanceColor.needsUpdate = true;
@@ -1591,6 +1599,8 @@ export class Battle {
       D += 2;
       notes.push('主城守御+2防');
     }
+    if (att.prayerRounds > 0) { A += 2; notes.push('天界祈祷'); }
+    if (def.prayerRounds > 0) { D += 2; }
     // 枪兵反骑枪阵（面对高移速单位防御 +20%）
     if ((def.type === 'pikeman' || def.type === 'pikeman2') && att.t.spd >= 7) {
       D = Math.round(D * 1.2);
@@ -2079,6 +2089,9 @@ export class Battle {
     else if (key === 'fireball') exact = `实算范围：${Math.round((40 + 15 * (lvl - 1)) * sorc)} 火焰伤害`;
     else if (key === 'frost') exact = `实算冰环：${Math.round((35 + 12 * (lvl - 1)) * sorc)} 冰霜伤害 + 减速`;
     else if (key === 'meteor') exact = `实算毁灭：${Math.round((75 + 20 * (lvl - 1)) * sorc)} 范围巨伤`;
+    else if (key === 'resurrect') exact = `实算复活：+${Math.round((110 + 35 * (lvl - 1)) * sorc)} 生命（永久复苏）`;
+    else if (key === 'prayer') exact = `全军祈祷：全体友军 +2 速/攻/防 + 祝福`;
+    else if (key === 'inferno') exact = `实算火海：${Math.round((55 + 16 * (lvl - 1)) * sorc)} 2格敌阵火伤`;
     else if (key === 'chain') {
       const ds = [60 + 10 * (lvl - 1), 45 + 7 * (lvl - 1), 30 + 5 * (lvl - 1)].map(d => Math.round(d * sorc));
       exact = `实算连锁：${ds.join(' / ')} 雷电伤害`;
@@ -2421,6 +2434,7 @@ export class Battle {
         },
         onDone: () => {
           disposeObject3D(rock); this.root.remove(rock);
+          this.ui.flashVignette('fire');
           this.explodeEffect(target, 5.5, 0xff4411);
           const victims = [target];
           for (const [c, r] of hexNeighbors(target.col, target.row)) {
@@ -2435,6 +2449,56 @@ export class Battle {
           this.ui.battleLog(`英雄召唤【陨石风暴】！轰击 ${hitN} 支部队各造成 ${dmg} 毁灭伤害！`, 'spell');
           done();
         },
+      });
+    } else if (key === 'resurrect') {
+      const amount = Math.round((110 + 35 * (lvl - 1)) * sorc);
+      this.beamEffect(target, 0xfde047);
+      this.ui.flashVignette('gold');
+      playRichSfx('grail');
+      const w = this.hexWorld(target.col, target.row);
+      this.particles.burst(w.x, 0.9, w.z, { color: 0xfde047, n: 26, speed: 1.5, up: 3.1, life: 0.95 });
+      Tweens.delay(this.dur(0.18), () => {
+        const before = target.count;
+        const pool = Math.min(target.maxCount * target.t.hp, (target.count - 1) * target.t.hp + target.topHP + amount);
+        target.count = Math.ceil(pool / target.t.hp);
+        target.topHP = pool - (target.count - 1) * target.t.hp;
+        this.ui.updateStackLabel(target);
+        const rev = target.count - before;
+        this.ui.floaterAt(target, rev > 0 ? `神圣复活 +${rev}` : `圣愈 +${amount}`, 'heal');
+        this.ui.battleLog(`英雄施放【神圣复活】，${target.t.name} 恢复 ${amount} 生命${rev ? `并复活 ${rev} 名阵亡将士` : ''}！`, 'spell');
+        done();
+      });
+    } else if (key === 'prayer') {
+      const allies = this.aliveStacks(0);
+      this.ui.flashVignette('gold');
+      playRichSfx('grail');
+      for (const a of allies) {
+        a.prayerRounds = Math.max(a.prayerRounds || 0, 3);
+        a.blessRounds = Math.max(a.blessRounds || 0, 2);
+        this.beamEffect(a, 0x38bdf8);
+        this.ui.updateStackLabel(a);
+        this.ui.floaterAt(a, '天界祈祷！', 'buff');
+      }
+      this.ui.battleLog(`英雄施放【天界祈祷】：全军 ${allies.length} 支部队获 +2 速度/攻/防与 2 回合祝福！`, 'spell');
+      Tweens.delay(this.dur(0.24), done);
+    } else if (key === 'inferno') {
+      const dmg = Math.round((55 + 16 * (lvl - 1)) * sorc);
+      this.ui.flashVignette('fire');
+      this.explodeEffect(target, 6.8, 0xff3b14);
+      this.shake(0.32);
+      const enemies = this.aliveStacks(1).filter(e => hexDistance(target.col, target.row, e.col, e.row) <= 2);
+      for (const e of enemies) {
+        const ew = this.hexWorld(e.col, e.row);
+        this.particles.burst(ew.x, 0.9, ew.z, { color: 0xff5a18, n: 18, speed: 2.6, up: 3.0, life: 0.7 });
+      }
+      Tweens.delay(this.dur(0.24), () => {
+        let hitN = 0;
+        for (const e of enemies) {
+          if (isMagicImmune(e)) { this.ui.floaterAt(e, '魔法免疫', 'buff'); continue; }
+          this.applyDamage(e, dmg); hitN++;
+        }
+        this.ui.battleLog(`英雄召唤【地狱火海】！2格烈焰吞没 ${hitN} 支敌军各造成 ${dmg} 火伤！`, 'spell');
+        done();
       });
     } else if (key === 'chain') {
       const targets = [target];
