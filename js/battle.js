@@ -2146,6 +2146,27 @@ export class Battle {
   }
 
   /** 黑龙烈焰吐息视觉特效 + 查找目标背后 1 格被穿透的倒霉单位 */
+  /** 纯几何计算黑龙吐息沿直线穿透的目标背后单位（无特效副作用，供实战/AI/悬停预览共用） */
+  findBreathBehind(fromCol, fromRow, def, ignoreStack = null) {
+    if (!def) return null;
+    const aw = this.hexWorld(fromCol, fromRow);
+    const dw = this.hexWorld(def.col, def.row);
+    const dx = dw.x - aw.x, dz = dw.z - aw.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const nx = dx / len, nz = dz / len;
+    let behind = null, bestDot = 0.72;
+    for (const [c, r] of hexNeighbors(def.col, def.row)) {
+      const cand = this.stackAt(c, r);
+      if (!cand || !cand.alive || cand === ignoreStack) continue;
+      const cw = this.hexWorld(c, r);
+      const bx = cw.x - dw.x, bz = cw.z - dw.z;
+      const bl = Math.hypot(bx, bz) || 1;
+      const dot = (bx * nx + bz * nz) / bl;
+      if (dot > bestDot) { bestDot = dot; behind = cand; }
+    }
+    return behind;
+  }
+
   _dragonBreathBehind(att, def) {
     const aw = this.hexWorld(att.col, att.row);
     const dw = this.hexWorld(def.col, def.row);
@@ -2166,21 +2187,10 @@ export class Battle {
     this.particles.burst(dw.x + nx * 0.6, 0.9, dw.z + nz * 0.6, { color: 0xff5a18, n: 26, speed: 3.2, life: 0.6 });
     Tweens.add({
       dur: this.dur(0.42), ease: easeOut,
-      onUpdate: k => { cone.scale.set(1 + k * 0.8, 1 + k * 0.4, 1 + k * 0.8); cone.material.opacity = 0.85 * (1 - k); },
-      onDone: () => { disposeObject3D(cone); this.root.remove(cone); },
+      onUpdate: k => { if (this._disposed) return; cone.scale.set(1 + k * 0.8, 1 + k * 0.4, 1 + k * 0.8); cone.material.opacity = 0.85 * (1 - k); },
+      onDone: () => { if (this._disposed) return; disposeObject3D(cone); this.root.remove(cone); },
     });
-    // 查找紧挨 def 且沿吐息方向直线背后的单位
-    let behind = null, bestDot = 0.72;
-    for (const [c, r] of hexNeighbors(def.col, def.row)) {
-      const cand = this.stackAt(c, r);
-      if (!cand || cand === att) continue;
-      const cw = this.hexWorld(c, r);
-      const bx = cw.x - dw.x, bz = cw.z - dw.z;
-      const bl = Math.hypot(bx, bz) || 1;
-      const dot = (bx * nx + bz * nz) / bl;
-      if (dot > bestDot) { bestDot = dot; behind = cand; }
-    }
-    return behind;
+    return this.findBreathBehind(att.col, att.row, def, att);
   }
 
   /** 近战斩击弧光特效（剑光/利爪挥砍瞬间划破空间） */
@@ -3151,7 +3161,11 @@ export class Battle {
     if (adj.length) {
       let best = adj[0], bestScore = -Infinity;
       for (const t of adj) {
-        const sc = this.scoreTarget(st, t);
+        let sc = this.scoreTarget(st, t);
+        if (st.type === 'dragon') {
+          const b = this.findBreathBehind(st.col, st.row, t, st);
+          if (b) sc += b.side === foeSide ? (this.threatOf(b) * 0.75 + 35) : -(this.threatOf(b) * 0.9 + 45);
+        }
         if (sc > bestScore) { bestScore = sc; best = t; }
       }
       this.attack(st, best, {});
@@ -3160,6 +3174,7 @@ export class Battle {
 
     const reach = this.computeReach(st);
     const spd = this.effSpd(st);
+    const isJoust = st.type === 'champion' || st.type === 'champion2';
     let bestPlan = null, bestScore = -Infinity;
     for (const node of reach.values()) {
       if (node.noLand) continue;
@@ -3167,14 +3182,20 @@ export class Battle {
       for (const [c, r] of hexNeighbors(node.c, node.r)) {
         const e = this.stackAt(c, r);
         if (!e || e.side !== foeSide) continue;
-        const sc = this.scoreTarget(st, e);
+        let sc = this.scoreTarget(st, e);
+        if (st.type === 'dragon') {
+          const b = this.findBreathBehind(node.c, node.r, e, st);
+          if (b) sc += b.side === foeSide ? (this.threatOf(b) * 0.75 + 35) : -(this.threatOf(b) * 0.9 + 45);
+        }
         if (sc > hitScore) { hitScore = sc; hitBest = e; }
       }
       let score;
       const rune = this.runeAt(node.c, node.r);
       const isWounded = st.count < st.maxCount || st.topHP < st.t.hp;
+      const inMoatPenalty = (this.isSiege && !st.t.fly && st.side === 0 && this.moatHexes?.has(key(node.c, node.r))) ? -28 : 0;
       if (hitBest) {
-        score = hitScore + (spd - node.d) * 0.5;
+        const distScore = isJoust ? node.d * (st.type === 'champion2' ? 14 : 10) : (spd - node.d) * 0.5;
+        score = hitScore + distScore + inMoatPenalty;
         if (rune?.kind === 'power') score += Math.abs(hitScore) * 0.22 + 12;
         else if (rune?.kind === 'heal' && isWounded) score += 22;
       } else {
@@ -3184,7 +3205,7 @@ export class Battle {
           const w = d - this.threatOf(t) / 400;
           if (w < nearest) nearest = w;
         }
-        score = -1000 - nearest * 10;
+        score = -1000 - nearest * 10 + inMoatPenalty;
         if (rune?.kind === 'power') score += 28;
         else if (rune?.kind === 'heal' && isWounded) score += 35;
         else if (rune?.kind === 'mana' && (st.side === 0 || this.enemyHero?.canCast)) score += 16;
@@ -3200,7 +3221,11 @@ export class Battle {
       if (!adj2.length) { this.endTurn(); return; }
       let best = adj2[0], sc0 = -Infinity;
       for (const t of adj2) {
-        const sc = this.scoreTarget(st, t);
+        let sc = this.scoreTarget(st, t);
+        if (st.type === 'dragon') {
+          const b = this.findBreathBehind(st.col, st.row, t, st);
+          if (b) sc += b.side === foeSide ? (this.threatOf(b) * 0.75 + 35) : -(this.threatOf(b) * 0.9 + 45);
+        }
         if (sc > sc0) { sc0 = sc; best = t; }
       }
       this.attack(st, best, {});

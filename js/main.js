@@ -3285,6 +3285,17 @@ renderer.domElement.addEventListener('pointermove', e => {
         const dirHtml = meleePick
           ? `<div style="color:#6ee7b7;font-size:11px;margin-top:2px">⚔ 切入方向：${meleePick.steps > 0 ? `行军 ${meleePick.steps} 格切入` : '原地近战'}（移动鼠标可切换进攻方位）</div>`
           : '';
+        let breathHtml = '';
+        if (st.type === 'dragon' && !p.shoot) {
+          const fc = meleePick?.node ? meleePick.node.c : st.col;
+          const fr = meleePick?.node ? meleePick.node.r : st.row;
+          const bTarget = battle.findBreathBehind?.(fc, fr, hoveredStack, st);
+          if (bTarget) {
+            breathHtml = bTarget.side === 1
+              ? `<div class="tt-safe">🔥 龙息穿透：额外灼伤背后敌军【${bTarget.t.name}】！</div>`
+              : `<div class="tt-warn">⚠ 龙息误伤：将波及背后友军【${bTarget.t.name}】！</div>`;
+          }
+        }
         const wipeBadge = p.killsMin >= hoveredStack.count
           ? ' <span style="color:#4ade80;font-weight:700">· 💥必定全歼</span>'
           : (p.killsMax >= hoveredStack.count ? ' <span style="color:#fde047">· 有望全歼</span>' : '');
@@ -3295,7 +3306,7 @@ renderer.domElement.addEventListener('pointermove', e => {
               : `<div class="tt-safe">✓ 敌方本回合无法反击</div>`);
         const extraHtml = p.notes && p.notes.length ? `<div class="tt-trait">✦ ${p.notes.join(' · ')}</div>` : '';
         ui.showTooltip(e.clientX, e.clientY,
-          `<b>${p.shoot ? '射击' : '攻击'} ${hoveredStack.t.name}</b><br>预估伤害 <b>${p.min} ~ ${p.max}</b><br>预计击杀 <b>${p.killsMin} ~ ${p.killsMax}</b>${wipeBadge}${dirHtml}${retalHtml}${extraHtml}`);
+          `<b>${p.shoot ? '射击' : '攻击'} ${hoveredStack.t.name}</b><br>预估伤害 <b>${p.min} ~ ${p.max}</b><br>预计击杀 <b>${p.killsMin} ~ ${p.killsMax}</b>${wipeBadge}${dirHtml}${breathHtml}${retalHtml}${extraHtml}`);
         shown = true;
       } else if (hoveredStack) {
         battle.clearAttackPreview();
