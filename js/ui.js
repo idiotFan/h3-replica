@@ -2034,9 +2034,24 @@ export class UI {
            </div>
            ${rows}
          </div>
-         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭战报</button></div>`
+         <div class="modal-btns">
+           <button id="btn-copy-report" class="btn-gold btn-sm" type="button" title="复制本场战役详析战报到剪贴板">📋 复制战报</button>
+           <button id="btn-close-modal" class="btn-gold">关闭战报</button>
+         </div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
+      const crBtn = $('btn-copy-report');
+      if (crBtn) crBtn.onclick = () => {
+        const lines = [
+          `⚔【英雄无敌 3D · 战役战报】第 ${lr.day || 1} 天 · ${lr.title || '遭遇战'}`,
+          `历时 ${lr.rounds || 1} 回合 | 歼敌 ${lr.kills || 0} | 总输出 ${totalDmg} | ${totalLost === 0 ? '零伤亡完美大捷' : `阵亡 ${totalLost} 名`}${lr.healed ? ` | 治疗 ${lr.healed}` : ''}`,
+          ...squads.map((sq, i) => `- ${i === 0 && sq.dmg > 0 ? '[MVP] ' : ''}${sq.name}: 输出 ${sq.dmg || 0} (${Math.round(((sq.dmg || 0) / totalDmg) * 100)}%) · 存活 ${sq.end}/${sq.start}`),
+        ].join('\n');
+        try { navigator.clipboard?.writeText(lines)?.catch?.(() => {}); } catch (e) {}
+        playRichSfx('ui_tab');
+        crBtn.textContent = '✔ 已复制';
+        this.toast('📋 已复制战役战报到剪贴板！', 'good');
+      };
       const pv = $('br-prev'), nx = $('br-next');
       if (pv) pv.onclick = () => { if (idx < history.length - 1) { idx++; render(); } };
       if (nx) nx.onclick = () => { if (idx > 0) { idx--; render(); } };
@@ -2125,7 +2140,7 @@ export class UI {
              <div style="font-size:12.5px;color:var(--text-mid);line-height:1.7">${bList.length ? bList.join(' · ') : '基础城堡（建议优先建造议会大厅与酒馆）'}</div>
              <h3 style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:8px">
                <span>帝国编年史</span>
-               ${(state.chronicles || []).length ? '<button id="btn-copy-chronicles" class="btn-gold btn-sm" type="button" style="font-size:10.5px;padding:2px 7px" title="复制本局帝国编年史与战绩摘要到剪贴板">📜 复制编年史</button>' : ''}
+               ${chronicle.length ? '<button id="btn-copy-chronicles" class="btn-gold btn-sm" type="button" style="font-size:10.5px;padding:2px 7px" title="复制本局帝国编年史与战绩摘要到剪贴板">📜 复制编年史</button>' : ''}
              </h3>
              ${chronHtml}
            </div>
@@ -2183,7 +2198,7 @@ export class UI {
         const lines = [
           `【英雄无敌 3D · 王座纪元 — 帝国编年史】`,
           `剧本：${SCENARIOS[state.scenario]?.name || state.scenario} | 第 ${state.day} 天 | 帝国总战力 ${totalMight} | 胜场 ${state.battlesWon} | 击杀 ${state.totalKills}${seedStr ? ` | 种子 ${seedStr}` : ''}`,
-          ...(state.chronicles || []).map(c => `- 第 ${c.day} 天：${c.text}`),
+          ...(state.chronicle || []).map(c => `- 第 ${c.day} 天：${c.text}`),
         ].join('\n');
         try { navigator.clipboard?.writeText(lines)?.catch?.(() => {}); } catch (e) {}
         playRichSfx('ui_tab');
@@ -2507,8 +2522,8 @@ export class UI {
       `<div class="modal-title" style="display:flex;align-items:center;justify-content:center;gap:10px">${unitBadge(unitType, 36)}<span>${u.name}${count ? ` ×${count}` : ''}</span></div>
        <div class="stat-grid" style="margin-bottom:10px">
          <div class="stat-box"><span>攻击 / 防御</span><b>${u.atk} / ${u.def}</b></div>
-         <div class="stat-box"><span>单兵伤害</span><b>${u.dmg[0]} - ${u.dmg[1]}</b></div>
-         <div class="stat-box"><span>单兵生命</span><b>${u.hp} HP</b></div>
+         <div class="stat-box"><span>${count > 1 ? '单兵 / 整队伤害' : '单兵伤害'}</span><b>${u.dmg[0]}-${u.dmg[1]}${count > 1 ? ` <small style="color:#fde047">(${u.dmg[0] * count}-${u.dmg[1] * count})</small>` : ''}</b></div>
+         <div class="stat-box"><span>${count > 1 ? '单兵 / 总生命' : '单兵生命'}</span><b>${u.hp} HP${count > 1 ? ` <small style="color:#86efac">(总${u.hp * count})</small>` : ''}</b></div>
          <div class="stat-box"><span>战场速度</span><b>${u.spd}${u.fly ? ' (飞行)' : ''}</b></div>
          <div class="stat-box"><span>远程弹药</span><b>${u.shots ? `${u.shots} 发` : '近战单位'}</b></div>
          <div class="stat-box"><span>招募单价</span><b>${costStr}</b></div>
@@ -2540,8 +2555,8 @@ export class UI {
       const shoot = !!(a.shots);
       if (shoot && (dk === 'swordsman' || dk === 'swordsman2')) { mult *= dk === 'swordsman2' ? 0.75 : 0.8; notes.push(`重盾抗箭-${dk === 'swordsman2' ? 25 : 20}%`); }
       if (ak === 'angel' && ['skeleton', 'ghost', 'dragon'].includes(dk)) { mult *= 1.25; notes.push('天界裁决+25%'); }
-      const strikes = (ak === 'archer2' || ak === 'swordsman2') ? 2 : 1;
-      if (strikes === 2) notes.push(ak === 'archer2' ? '双重连射×2' : '十字连斩×2');
+      const strikes = (ak === 'archer2' || ak === 'swordsman2' || ak === 'wolf') ? 2 : 1;
+      if (strikes === 2) notes.push(ak === 'archer2' ? '双重连射×2' : (ak === 'wolf' ? '迅猛撕咬×2' : '十字连斩×2'));
       const min = Math.max(1, Math.round(a.dmg[0] * na * mult)) * strikes;
       const max = Math.max(1, Math.round(a.dmg[1] * na * mult)) * strikes;
       const pool = nd * d.hp;
@@ -3718,11 +3733,17 @@ export class UI {
          </div>
          <input type="file" id="set-import-file" accept="application/json,.json" hidden>
        </div>
+       <div style="text-align:center;font-size:11px;color:var(--text-dim);margin-top:8px;letter-spacing:.4px">
+         ⚔ 英雄无敌 3D · 王座纪元典藏版 · 16 兵种 · 21 法术 · 22 奇观 · 36 项 Steam 成就 · 支持 Steam Deck 手柄
+       </div>
        <div class="modal-btns">
+         <button id="btn-open-hotkeys" class="btn-gold btn-sm" type="button" title="打开快捷键与 Steam Deck 手柄速查面板 (F1)">📖 F1 键位指南</button>
          ${onReturnTitle ? `<button id="btn-return-title" class="btn-gold btn-danger">${i18nT('set.returnTitle', '返回主菜单')}</button>` : ''}
          <button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button>
        </div>`
     );
+    const hkBtn = $('btn-open-hotkeys');
+    if (hkBtn) hkBtn.onclick = () => this.openHotkeyGuide();
     let m = muted;
     $('set-mute').onclick = () => {
       m = !m;
@@ -4445,10 +4466,20 @@ export class UI {
        <div class="end-stats">${stats}</div>
        <div class="modal-btns">
          ${!win && onRetry ? '<button id="btn-retry-battle" class="btn-gold btn-primary">⚔ 重新挑战本场战斗</button>' : ''}
+         ${win ? '<button id="btn-copy-end" class="btn-gold btn-sm" type="button" title="复制本局通关荣誉评分与战绩卡片">📋 复制战绩</button>' : ''}
          ${win && onContinue ? '<button id="btn-continue" class="btn-gold">继续漫游</button>' : ''}
          <button id="btn-restart" class="btn-gold ${!win && onRetry ? '' : 'btn-primary'}">重新开始</button>
        </div>`
     );
+    const ceBtn = $('btn-copy-end');
+    if (ceBtn) ceBtn.onclick = () => {
+      const plain = (stats || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/\n{2,}/g, '\n').trim();
+      const txt = `🏆【英雄无敌 3D · 王座纪元 — 战役通关荣誉战绩】\n${plain}`;
+      try { navigator.clipboard?.writeText(txt)?.catch?.(() => {}); } catch (e) {}
+      playRichSfx('ui_tab');
+      ceBtn.textContent = '✔ 已复制';
+      this.toast('📋 已复制战役通关荣誉战绩到剪贴板！', 'good');
+    };
     $('btn-restart').onclick = onRestart;
     if (win && onContinue) $('btn-continue').onclick = () => { this.closeModal(); onContinue(); };
     if (!win && onRetry) $('btn-retry-battle').onclick = () => { this.closeModal(); onRetry(); };
