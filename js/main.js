@@ -2109,7 +2109,7 @@ function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
 
     const choices = rollArenaDraftChoices(ar.wave, ar.hero, !!ar.hardcore);
     const nextWave = getArenaWave(ar.wave + 1, !!ar.hardcore);
-    playRichSfx('achievement');
+    playRichSfx((ar.wave === 5 || ar.wave === 7 || ar.wave >= 10) ? 'victory_fanfare' : 'achievement');
     ui.openArenaDraftModal(ar, choices, nextWave, pick => {
       if (pick.id === 'troop') {
         const ex = ar.hero.army.find(a => a.type === pick.unitType);

@@ -3444,8 +3444,14 @@ export class UI {
           </div>
         </div>`).join('');
 
+      const isBossMilestone = arena.wave === 5 || arena.wave === 7 || arena.wave >= 10;
+      const trophyBanner = isBossMilestone
+        ? `<div class="barracks done" style="margin-bottom:8px;justify-content:center;border-color:#fbbf24;background:linear-gradient(90deg,rgba(120,82,16,.45),rgba(180,120,24,.35),rgba(120,82,16,.45))"><span>🏆 <b>史诗首领捷报！成功攻破第 ${arena.wave} 层传奇王座！</b></span></div>`
+        : '';
+
       this.openModal(
         `<div class="modal-title">${icon('crown', 20)} 第 ${arena.wave} 层试炼凯旋！</div>
+         ${trophyBanner}
          <div class="barracks" style="margin-bottom:10px">
            <span>${heroPortrait(h.classId, 28)} <b>${h.name} Lv.${h.level}</b> · 攻${h.atk} 防${h.def} · 魔${h.mp}/${h.mpMax} · 累计击杀 <b>${arena.totalKills}</b></span>
            <span style="color:#4ade80">✔ 战后抚恤已自动复活 ${arena.hardcore ? '40%' : '25%'} 阵亡伤兵</span>
@@ -3464,9 +3470,18 @@ export class UI {
            <span style="color:#fca5a5">${nextLine}</span>
          </div>
          <div class="modal-btns">
+           <button id="btn-arena-share" class="btn-gold" type="button">📋 复制当前战绩名片</button>
            <button id="btn-arena-exit" class="btn-gold btn-danger">光荣凯旋 · 返回主界面</button>
          </div>`
       );
+      const shBtn = $('btn-arena-share');
+      if (shBtn) shBtn.onclick = () => {
+        const cardTxt = `【英雄无敌3D · 无尽试炼塔】已突破第 ${arena.wave} 层${arena.hardcore ? ' (🔥狂暴)' : ''} · ${h.name} Lv.${h.level} · 击杀 ${arena.totalKills} · 神器 ${(h.artifacts || []).length} 件`;
+        try { navigator.clipboard?.writeText(cardTxt)?.catch?.(() => {}); } catch (e) {}
+        playRichSfx('ui_tab');
+        shBtn.textContent = '✔ 已复制战绩';
+        this.toast('📋 已复制试炼塔战绩名片到剪贴板！', 'good');
+      };
       this.els.modalBox.querySelectorAll('[data-arena-form]').forEach(btn => {
         btn.onclick = () => {
           playRichSfx('ui_tab');
@@ -3488,18 +3503,49 @@ export class UI {
 
   openArenaOverModal(arena, bestWave, onRetry, onExit) {
     const cleared = Math.max(0, arena.wave - 1);
+    const grade = (cleared >= 10 || (cleared >= 7 && arena.hardcore)) ? { g: 'S+', lbl: '永恒神话', col: '#fde047' }
+      : (cleared >= 7 || (cleared >= 5 && arena.hardcore)) ? { g: 'S', lbl: '传奇大元帅', col: '#f59e0b' }
+      : cleared >= 5 ? { g: 'A', lbl: '王室统帅', col: '#c084fc' }
+      : cleared >= 3 ? { g: 'B', lbl: '精锐战将', col: '#60a5fa' }
+      : { g: 'C', lbl: '初入试炼', col: '#94a3b8' };
+    const arts = (arena.hero.artifacts || []).map(k => ARTIFACTS_FULL[k]?.name || k);
+    const artLine = arts.length ? arts.join(' · ') : '无';
+    const shareText = `【英雄无敌3D · 无尽试炼塔战绩证书】评级 ${grade.g}（${grade.lbl}）· 突破第 ${cleared} 层${arena.hardcore ? ' [🔥狂暴契约]' : ''} · ${arena.hero.name} Lv.${arena.hero.level} · 累计击杀 ${arena.totalKills} · 收集神器 ${arts.length} 件`;
     this.openModal(
-      `<div class="modal-title">${icon('trophy', 22)} 无尽试炼塔 · 征程结算</div>
-       <div class="end-stats" style="margin:14px 0">
-         本次止步于 <b>第 ${arena.wave} 层</b>（成功突破 <b>${cleared}</b> 层）<br>
-         累计击杀强敌 <b>${arena.totalKills}</b> · 英雄等级 Lv.${arena.hero.level} · 收集神器 ${(arena.hero.artifacts || []).length} 件<br>
-         <span style="color:#fde047">★ 历史最高纪录：突破第 <b>${bestWave}</b> 层 ★</span>
+      `<div class="modal-title">${icon('trophy', 22)} 无尽试炼塔 · 荣誉战绩证书</div>
+       <div class="panel-box" style="margin:10px 0;border-color:${grade.col};background:linear-gradient(180deg,rgba(42,30,14,.62),rgba(16,12,8,.82))">
+         <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap">
+           <div style="display:flex;align-items:center;gap:10px">
+             ${heroPortrait(arena.hero.classId, 46)}
+             <div>
+               <div style="font-size:15px;font-weight:700;color:var(--gold)">${arena.hero.name} Lv.${arena.hero.level} ${arena.hardcore ? '<small style="color:#fb923c">🔥狂暴契约</small>' : ''}</div>
+               <div style="font-size:12px;color:var(--text-mid);margin-top:2px">止步第 <b>${arena.wave}</b> 层 · 成功突破 <b style="color:#4ade80">${cleared}</b> 层 · 历史最高 <b style="color:#fde047">第 ${bestWave} 层</b></div>
+             </div>
+           </div>
+           <div style="text-align:center;padding:6px 14px;border-radius:10px;border:2px solid ${grade.col};background:rgba(0,0,0,.38)">
+             <div style="font-size:26px;font-weight:900;line-height:1;color:${grade.col}">${grade.g}</div>
+             <div style="font-size:10.5px;color:${grade.col};margin-top:2px">${grade.lbl}</div>
+           </div>
+         </div>
+         <div class="stat-grid" style="grid-template-columns:repeat(3,1fr);margin-top:10px">
+           <div class="stat-box"><span>累计击杀强敌</span><b>${arena.totalKills}</b></div>
+           <div class="stat-box"><span>英雄攻 / 防</span><b>${arena.hero.atk} / ${arena.hero.def}</b></div>
+           <div class="stat-box"><span>收集传奇神器</span><b>${arts.length} 件</b></div>
+         </div>
+         <div style="font-size:11.5px;color:var(--text-dim);margin-top:8px">✨ 随身神器：<span style="color:#d8b4fe">${artLine}</span></div>
        </div>
        <div class="modal-btns">
+         <button id="btn-arena-copy" class="btn-gold" type="button">📋 复制战绩证书</button>
          <button id="btn-arena-retry" class="btn-gold btn-primary">再战试炼塔</button>
          <button id="btn-arena-home" class="btn-gold">返回主界面</button>
        </div>`
     );
+    $('btn-arena-copy').onclick = () => {
+      try { navigator.clipboard?.writeText(shareText)?.catch?.(() => {}); } catch (e) {}
+      playRichSfx('ui_tab');
+      $('btn-arena-copy').textContent = '✔ 已复制战绩证书';
+      this.toast('📋 已复制无尽试炼塔战绩证书到剪贴板！', 'good');
+    };
     $('btn-arena-retry').onclick = () => { this.closeModal(); onRetry?.(); };
     $('btn-arena-home').onclick = () => { this.closeModal(); onExit?.(); };
   }

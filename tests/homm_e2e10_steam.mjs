@@ -786,6 +786,15 @@ async function main() {
     __game.ui.closeModal();
     return saved.wave >= 2 && hasBtn;
   })()`));
+  check('无尽试炼塔结算出具 S+~C 荣誉战绩证书并支持一键复制分享', await evl(`(() => {
+    __game.ui.openArenaOverModal({ wave: 8, hardcore: false, totalKills: 142, hero: { name: '泰泽', classId: 'warlord', level: 9, atk: 12, def: 10, artifacts: ['dragon_blade', 'dragon_scale'] } }, 7, () => {}, () => {});
+    const txt = document.getElementById('modal-box').textContent;
+    const cp = document.getElementById('btn-arena-copy');
+    if (cp) cp.click();
+    const ok = txt.includes('荣誉战绩证书') && txt.includes('传奇大元帅') && !!cp && cp.textContent.includes('已复制');
+    __game.ui.closeModal();
+    return ok;
+  })()`));
   check('系统设置支持【色盲友好高对比配色】无障碍开关与【音效试听】按钮', await evl(`(() => {
     document.getElementById('btn-settings')?.click();
     const cbBtn = document.getElementById('set-colorblind');
