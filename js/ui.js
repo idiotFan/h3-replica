@@ -460,7 +460,7 @@ export class UI {
     if (log) {
       log.classList.add('hidden');
       log.classList.remove('mobile-show');
-      if (mode === 'battle') log.innerHTML = '';
+      if (mode === 'battle') this._resetBattleLog(log);
     }
     if (mode === 'battle') {
       // 进战清理大地图操作引导条，避免遮挡战场与首领战吼横幅
@@ -711,7 +711,31 @@ export class UI {
     document.body.appendChild(m);
   }
 
-  // ---------- 战斗日志 ----------
+  // ---------- 战斗日志（含 全部/我方/敌方/法术 实时战术筛选栏） ----------
+  _resetBattleLog(log) {
+    if (!log) return;
+    log.dataset.filter = 'all';
+    log.innerHTML = `
+      <div class="bl-head">
+        <button class="bl-tab active" data-blf="all" type="button">全部</button>
+        <button class="bl-tab" data-blf="ally" type="button">我方</button>
+        <button class="bl-tab" data-blf="enemy" type="button">敌方</button>
+        <button class="bl-tab" data-blf="spell" type="button">法术</button>
+        <button class="bl-close" type="button" title="收起战斗日志 (L)">✕</button>
+      </div>
+      <div class="bl-body"></div>`;
+    log.querySelectorAll('.bl-tab').forEach(btn => {
+      btn.onclick = () => {
+        playRichSfx('ui_tab');
+        log.dataset.filter = btn.dataset.blf || 'all';
+        log.querySelectorAll('.bl-tab').forEach(b => b.classList.toggle('active', b === btn));
+        const body = log.querySelector('.bl-body');
+        if (body) body.scrollTop = body.scrollHeight;
+      };
+    });
+    const clsBtn = log.querySelector('.bl-close');
+    if (clsBtn) clsBtn.onclick = () => this.toggleBattleLog();
+  }
   toggleBattleLog() {
     const log = $('battle-log');
     if (!log) return;
@@ -723,14 +747,16 @@ export class UI {
   battleLog(msg, cls = '') {
     const log = $('battle-log');
     if (!log) return;
+    if (!log.querySelector('.bl-body')) this._resetBattleLog(log);
+    const body = log.querySelector('.bl-body') || log;
     log.classList.remove('hidden');
     if (window.matchMedia('(max-width: 820px)').matches) log.classList.add('mobile-show');
     const d = document.createElement('div');
     d.className = 'log-line ' + cls;
     d.textContent = msg;
-    log.appendChild(d);
-    while (log.children.length > 60) log.firstChild.remove();
-    log.scrollTop = log.scrollHeight;
+    body.appendChild(d);
+    while (body.children.length > 65) body.firstChild.remove();
+    body.scrollTop = body.scrollHeight;
   }
 
   // ---------- 回合横幅 ----------
@@ -2195,8 +2221,18 @@ export class UI {
     ).join('') || '<div style="font-size:12px;color:var(--text-dim)">标准精锐作战编队</div>';
     const hpPct = Math.round((st.topHP / Math.max(1, t.hp)) * 100);
     const sideColor = st.side === 0 ? '#60a5fa' : '#f87171';
+    const isMvp = st.side === 0 && (st.totalDmgDealt || 0) >= 240;
+    const activeSetNames = st.side === 0 ? (battle.heroBonus?.activeSets || []) : [];
+    const setPills = activeSetNames.length
+      ? `<div class="barracks done" style="margin-bottom:8px;border-color:#c084fc"><span>★ 生效传奇套装：<b>${activeSetNames.join(' · ')}</b></span></div>`
+      : '';
+    const ammoStatus = t.shots
+      ? (st.side === 0 && battle.heroBonus?.noMeleePenalty
+          ? '<span style="color:#4ade80">✔ 神射追风·近战零衰减直射</span>'
+          : (battle.canShoot(st) ? '<span style="color:#4ade80">✔ 当前可齐射</span>' : '<span style="color:#fca5a5">近身受阻/无箭</span>'))
+      : '';
     this.openModal(
-      `<div class="modal-title">${unitBadge(st.type, 24)} ${unitName(st.type, t.name)} <small style="color:${sideColor};font-size:13px">[${st.side === 0 ? '我方战团' : '敌方军团'} · ${st.count}/${st.maxCount}]</small></div>
+      `<div class="modal-title">${unitBadge(st.type, 24)} ${unitName(st.type, t.name)} ${isMvp ? '<span style="font-size:11px;padding:2px 6px;border-radius:4px;background:rgba(250,204,21,.22);border:1px solid #fde047;color:#fde047">👑 战神 MVP</span>' : ''} <small style="color:${sideColor};font-size:13px">[${st.side === 0 ? '我方战团' : '敌方军团'} · ${st.count}/${st.maxCount}]</small></div>
        <div class="stat-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:10px">
          <div class="stat-box"><span>当前顶兵生命</span><b>${st.topHP}/${t.hp} (${hpPct}%)</b></div>
          <div class="stat-box"><span>攻 / 防</span><b>${t.atk} / ${t.def}</b></div>
@@ -2205,7 +2241,8 @@ export class UI {
          <div class="stat-box"><span>剩余反击</span><b>${st.retaliationsLeft > 50 ? '无限' : `${st.retaliationsLeft}/${st.maxRetal}`}</b></div>
          <div class="stat-box"><span>本战累计输出</span><b style="color:#fde047">${st.totalDmgDealt || 0} 伤</b></div>
        </div>
-       ${t.shots ? `<div class="barracks" style="margin-bottom:8px"><span>🏹 远程弹药状态：<b>${st.infiniteAmmo ? '无限弹药（弹药车）' : `${st.shotsLeft}/${t.shots} 箭`}</b> · ${battle.canShoot(st) ? '<span style="color:#4ade80">✔ 当前可齐射</span>' : '<span style="color:#fca5a5">近身受阻/无箭</span>'}</span></div>` : ''}
+       ${t.shots ? `<div class="barracks" style="margin-bottom:8px"><span>🏹 远程弹药状态：<b>${st.infiniteAmmo ? '无限弹药' : `${st.shotsLeft}/${t.shots} 箭`}</b> · ${ammoStatus}</span></div>` : ''}
+       ${setPills}
        ${buffs.length ? `<div class="wm-filters" style="margin-bottom:10px">${buffs.join('')}</div>` : ''}
        <div class="panel-box">
          <h3>兵种特技与战场协同</h3>
