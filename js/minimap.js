@@ -63,9 +63,9 @@ export class Minimap {
           if (hit.kind === 'castle') label = `🏰 ${hit.data?.captured ? (hit.data.name || '光复要塞') : '王国城堡'} (${hit.x},${hit.y})`;
           else if (hit.kind === 'enemyCastle') label = `🏴 ${hit.data?.name || '敌方城堡'} (${hit.x},${hit.y})`;
           else if (hit.kind === 'monster') label = hit.data?.boss ? `🐉 黑龙巢穴 (${hit.x},${hit.y})` : `⚔ ${hit.data?.name || '野外守军'} (${hit.x},${hit.y})`;
-          else if (hit.kind === 'mine') label = `⛏ ${MINES[hit.data?.mineType]?.name || '矿场'}${hit.data?.owned ? '[已占]' : ''} (${hit.x},${hit.y})`;
+          else if (hit.kind === 'mine') label = `⛏ ${MINES[hit.data?.mine]?.name || '矿场'}${hit.data?.owned ? '[已占]' : ''} (${hit.x},${hit.y})`;
           else if (hit.kind === 'landmark') label = `✦ ${LANDMARKS[hit.data?.landmark]?.name || '大陆奇观'} (${hit.x},${hit.y})`;
-          else if (hit.kind === 'artifact') label = `💎 ${ARTIFACTS_FULL[hit.data?.artifact]?.name || '传奇宝物'} (${hit.x},${hit.y})`;
+          else if (hit.kind === 'artifact') label = `💎 ${ARTIFACTS_FULL[hit.data?.art]?.name || '传奇宝物'} (${hit.x},${hit.y})`;
           else label = `${getRegionAt(tx, ty, this.world.scenario || 'classic', MAP.W, MAP.H)?.name || '奇幻群岛'} (${tx},${ty})`;
         } else {
           const reg = getRegionAt(tx, ty, this.world.scenario || 'classic', MAP.W, MAP.H);

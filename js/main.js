@@ -1235,17 +1235,35 @@ function buildMapHoverHtml(obj) {
   }
   if (obj.kind === 'artifact') {
     const a = ARTIFACTS_FULL[obj.data.art] || ARTIFACTS[obj.data.art] || { name: '宝物', desc: '' };
-    const setStr = a.set && ARTIFACT_SETS[a.set] ? `<div class="tt-trait">★ 属于【${ARTIFACT_SETS[a.set].name}】</div>` : '';
+    const ownedAll = new Set([...(state.hero?.artifacts || []), ...(state.relicStash || [])]);
+    const completes = a.set && ARTIFACT_SETS[a.set] && !ownedAll.has(obj.data.art)
+      && [...ownedAll].some(ok => ARTIFACTS_FULL[ok]?.set === a.set);
+    const setStr = a.set && ARTIFACT_SETS[a.set]
+      ? (completes ? `<div class="tt-safe">✦ 拾取即凑齐传奇套装【${ARTIFACT_SETS[a.set].name}】！</div>` : `<div class="tt-trait">★ 属于【${ARTIFACT_SETS[a.set].name}】</div>`)
+      : '';
     return `<b>${a.name}</b><br>${a.desc}${setStr}`;
   }
   if (obj.kind === 'landmark') {
     const lk = obj.data.landmark;
     if (lk === 'grail_site') return `<b style="color:#fde047">★ 传说圣杯埋藏点 ★</b><br>立即前往掘出圣杯并带回城堡修建圣杯神殿！`;
     const def = LANDMARKS[lk] || { name: '大陆奇观', desc: '' };
+    const curWeek = Math.floor(((state.day || 1) - 1) / 7) + 1;
     let status = '';
     if (def.weeklyStock) status = `<div class="tt-safe">当前可招募：${obj.data.stock || 0} 名</div>`;
     else if (lk === 'vault') status = obj.data.cleared ? '<div style="color:var(--text-dim)">✔ 已征服清空</div>' : '<div class="tt-warn">⚔ 守卫强悍 · 必掉史诗/传说神器</div>';
-    else if (obj.data.visited) status = `<div style="color:var(--text-dim)">已访问</div>`;
+    else if (lk === 'dragon_utopia') status = obj.data.cleared ? '<div style="color:var(--text-dim)">✔ 已征服上古龙殿</div>' : '<div class="tt-warn">🔥 传说级秘境 · 5000 金币 + 双传奇神器！</div>';
+    else if (lk === 'seer_hut') status = obj.data.claimed ? '<div style="color:var(--text-dim)">✔ 先知委托已完成</div>' : (obj.data.accepted ? '<div class="tt-safe">📜 委托进行中 · 达标后回访领奖</div>' : '<div class="tt-trait">✦ 点击接取先知悬赏任务</div>');
+    else if (lk === 'library') {
+      const done = (obj.data.visitedHeroes || []).includes(state.hero?.id);
+      status = done ? '<div style="color:var(--text-dim)">✔ 本英雄已研读古籍</div>' : ((state.hero?.level || 1) >= 4 ? '<div class="tt-safe">✨ 已达 Lv.4 · 可永久全属性飞跃！</div>' : `<div class="tt-warn">📖 需 Lv.4 研读（当前 Lv.${state.hero?.level || 1}）</div>`);
+    } else if (lk === 'rally_flag') {
+      const doneToday = obj.data.usedDays?.[state.hero?.id] === state.day;
+      status = doneToday ? '<div class="tt-safe">✔ 今日已誓师（下战士气/幸运+12%）</div>' : '<div class="tt-safe">🚩 点击誓师：今日移+3 · 下战士气/幸运+12%</div>';
+    } else if (lk === 'lighthouse') {
+      status = obj.data.visited ? '<div class="tt-safe">✔ 已点亮 · 全英雄永久移上限 +1</div>' : '<div class="tt-trait">🗼 点击点亮海岸 · 全英雄永久移上限 +1</div>';
+    } else if (lk === 'mana_vortex') {
+      status = obj.data.lastWeek === curWeek ? '<div style="color:var(--text-dim)">本周魔力已汲取（下周一刷新）</div>' : '<div class="tt-safe">🌀 本周可用：魔力超载至 2× 上限！</div>';
+    } else if (obj.data.visited) status = `<div style="color:var(--text-dim)">已访问</div>`;
     return `<b>${def.name}</b><br>${def.desc}${status}`;
   }
   if (obj.kind === 'pickup') {
