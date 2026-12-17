@@ -276,14 +276,17 @@ export const ARTIFACTS_FULL = {
   wind_cloak:     { name: '疾风羽翼披风', slot: 'armor',   rarity: 'epic',      color: 0x10b981, desc: '每日移动力 +3，全军速度 +1', eff: { move: 3, battleSpd: 1 }, set: 'wind' },
   halo_angel:     { name: '炽天使光环', slot: 'helm',      rarity: 'legendary', color: 0xfef08a, desc: '防御 +2，全军每战开局自动获得 2 回合【祝福】', eff: { def: 2, startBless: true }, set: 'divine' },
   chalice_dawn:   { name: '破晓圣杯',   slot: 'relic',     rarity: 'epic',      color: 0x38bdf8, desc: '魔力上限 +5，全军治疗与复活威力 +25%', eff: { mp: 5, healPct: 0.25 }, set: 'divine' },
+  elven_bow:      { name: '翡翠精灵长弓', slot: 'weapon',  rarity: 'epic',      color: 0x22c55e, desc: '攻击 +2，我方远程部队射击伤害 +18%', eff: { atk: 2, rangedBonus: 0.18 }, set: 'marksman' },
+  quiver_eternal: { name: '永恒星羽箭袋', slot: 'relic',   rarity: 'rare',      color: 0x10b981, desc: '我方远程部队享无限弹药且幸运一击 +6%', eff: { infiniteAmmo: true, luckPct: 0.06 }, set: 'marksman' },
 };
 
 export const ARTIFACT_SETS = {
-  royal:  { name: '皇室联盟套装', need: 2, desc: '集齐 2 件：全军攻防额外 +2，士气 +10%', bonus: { atk: 2, def: 2, moralePct: 0.10 } },
-  dragon: { name: '屠龙尊者套装', need: 2, desc: '集齐 2 件：全军伤害 +15%，无视部分护甲', bonus: { atk: 3, dmgPct: 0.15 } },
-  arcane: { name: '星界秘法套装', need: 2, desc: '集齐 2 件：法术威力额外 +20%，战场施法耗魔 -1', bonus: { spellPct: 0.20, mpDiscount: 1 } },
-  wind:   { name: '疾风远征套装', need: 2, desc: '集齐 2 件：全军速度额外 +1，幸运一击 +10%', bonus: { battleSpd: 1, luckPct: 0.10 } },
-  divine: { name: '圣光奇迹套装', need: 2, desc: '集齐 2 件：全军开战披覆 2 回合【石肤护盾】且士气 +12%', bonus: { startShield: true, moralePct: 0.12 } },
+  royal:    { name: '皇室联盟套装', need: 2, desc: '集齐 2 件：全军攻防额外 +2，士气 +10%', bonus: { atk: 2, def: 2, moralePct: 0.10 } },
+  dragon:   { name: '屠龙尊者套装', need: 2, desc: '集齐 2 件：全军伤害 +15%，无视部分护甲', bonus: { atk: 3, dmgPct: 0.15 } },
+  arcane:   { name: '星界秘法套装', need: 2, desc: '集齐 2 件：法术威力额外 +20%，战场施法耗魔 -1', bonus: { spellPct: 0.20, mpDiscount: 1 } },
+  wind:     { name: '疾风远征套装', need: 2, desc: '集齐 2 件：全军速度额外 +1，幸运一击 +10%', bonus: { battleSpd: 1, luckPct: 0.10 } },
+  divine:   { name: '圣光奇迹套装', need: 2, desc: '集齐 2 件：全军开战披覆 2 回合【石肤护盾】且士气 +12%', bonus: { startShield: true, moralePct: 0.12 } },
+  marksman: { name: '神射追风套装', need: 2, desc: '集齐 2 件：我方远程部队贴身亦可无惩罚射击，射击伤害额外 +15%！', bonus: { rangedBonus: 0.15, noMeleePenalty: true } },
 };
 
 // ---------- 大地图交互地标 ----------

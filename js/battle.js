@@ -168,6 +168,8 @@ export class Battle {
       if (e.dragonSlayer) out.dragonSlayer = true;
       if (e.startBless) out.startBless = true;
       if (e.healPct) out.healPct = (out.healPct || 0) + e.healPct;
+      if (e.rangedBonus) out.rangedBonus = (out.rangedBonus || 0) + e.rangedBonus;
+      if (e.infiniteAmmo) out.infiniteAmmo = true;
       if (def.set) setCounts[def.set] = (setCounts[def.set] || 0) + 1;
     }
     out.activeSets = [];
@@ -182,6 +184,8 @@ export class Battle {
         if (sd.bonus.luckPct) out.luckPct += sd.bonus.luckPct;
         if (sd.bonus.mpDiscount) out.mpDiscount = (out.mpDiscount || 0) + sd.bonus.mpDiscount;
         if (sd.bonus.startShield) out.startShield = true;
+        if (sd.bonus.rangedBonus) out.rangedBonus = (out.rangedBonus || 0) + sd.bonus.rangedBonus;
+        if (sd.bonus.noMeleePenalty) out.noMeleePenalty = true;
       }
     }
     if (h.rallyBuff) {
@@ -978,7 +982,7 @@ export class Battle {
         count: src.count, topHP: t.hp, maxCount: src.count,
         col: slot[0], row: slot[1],
         shotsLeft: t.shots || 0,
-        infiniteAmmo: side === 0 && !!this.warMachines.ammo_cart && !!t.shots,
+        infiniteAmmo: side === 0 && (!!this.warMachines.ammo_cart || !!this.heroBonus.infiniteAmmo) && !!t.shots,
         spdBonus: bonusSpd,
         slowRounds: 0, blessRounds: 0, shieldRounds: 0, bloodlustRounds: 0, blindRounds: 0, prayerRounds: 0,
         defending: false, retaliated: false, retaliationsLeft: maxRetal, maxRetal,
@@ -1339,7 +1343,7 @@ export class Battle {
       .filter(s => s && s.side !== st.side);
   }
   canShoot(st) {
-    return st.t.shots && (st.infiniteAmmo || st.shotsLeft > 0) && this.adjacentEnemies(st).length === 0;
+    return st.t.shots && (st.infiniteAmmo || st.shotsLeft > 0) && (this.adjacentEnemies(st).length === 0 || (st.side === 0 && !!this.heroBonus.noMeleePenalty));
   }
 
   computeReach(st) {
@@ -1656,7 +1660,7 @@ export class Battle {
     this.syncPowerBalance();
     if (this._disposed) return;
     for (const s of this.aliveStacks()) {
-      const blk = !!(s.t.shots && this.adjacentEnemies(s).length > 0);
+      const blk = !!(s.t.shots && this.adjacentEnemies(s).length > 0 && !(s.side === 0 && this.heroBonus.noMeleePenalty));
       if (s._meleeBlocked !== blk) { s._meleeBlocked = blk; this.ui.updateStackLabel(s); }
     }
     this.highlight();
