@@ -3238,18 +3238,41 @@ renderer.domElement.addEventListener('pointermove', e => {
 
     if (st && st.side === 0 && !battle.busy && battle.activeSpell) {
       battle.hideHoverPath();
+      const spKey = battle.activeSpell;
+      const pv = battle.getSpellPreview?.(spKey);
       const targetHex = hoveredStack ? { col: hoveredStack.col, row: hoveredStack.row } : hoverHex;
-      if (targetHex && ['fireball', 'meteor', 'frost', 'inferno'].includes(battle.activeSpell)) {
+      if (targetHex && ['fireball', 'meteor', 'frost', 'inferno'].includes(spKey)) {
         const aoe = battle.previewSpellHex(targetHex.col, targetHex.row);
         if (aoe) {
-          const spName = { fireball: '烈火火球', meteor: '陨石风暴', frost: '寒冰之环', inferno: '地狱火海' }[battle.activeSpell];
-          const foeTxt = aoe.hitEnemies.length ? aoe.hitEnemies.map(x => x.t.name).join('、') : '无敌军';
+          const spName = { fireball: '烈火火球', meteor: '陨石风暴', frost: '寒冰之环', inferno: '地狱火海' }[spKey];
+          const foeTxt = aoe.hitEnemies.length
+            ? aoe.hitEnemies.map(x => x.type === 'dragon' ? `${x.t.name}(🛡魔免)` : x.t.name).join('、')
+            : '无敌军';
           const allyWarn = aoe.hitAllies.length ? `<div class="tt-warn">⚠ 误伤警告：波及我方 ${aoe.hitAllies.map(x => x.t.name).join('、')}！</div>` : '<div class="tt-safe">✓ 无友军误伤</div>';
-          ui.showTooltip(e.clientX, e.clientY, `<b>${spName} 范围预览</b><br>命中敌军：${foeTxt}${allyWarn}`);
+          const exactLine = pv?.exact ? `<div class="tt-trait">${pv.exact}</div>` : '';
+          ui.showTooltip(e.clientX, e.clientY, `<b>${spName} 范围预览</b><br>命中敌军：${foeTxt}${exactLine}${allyWarn}`);
           shown = true;
         }
       } else {
         battle.clearSpellPreview();
+        if (hoveredStack) {
+          const spDef = SPELLS[spKey];
+          const isHostile = ['arrow', 'chain', 'slow', 'blind'].includes(spKey);
+          const isSupport = ['heal', 'resurrect', 'haste', 'bless', 'shield', 'bloodlust'].includes(spKey);
+          if (isHostile && hoveredStack.side === 1) {
+            const immuneWarn = hoveredStack.type === 'dragon'
+              ? '<div class="tt-warn">🛡 黑龙【魔法免疫】：敌对法术将被完全抵挡！</div>'
+              : (spKey === 'blind' && (hoveredStack.type === 'skeleton' || hoveredStack.type === 'ghost'))
+                ? '<div class="tt-warn">💀 【亡灵之躯】：免疫心智失明法术！</div>'
+                : (pv?.exact ? `<div class="tt-safe">✦ ${pv.exact}</div>` : `<div class="tt-safe">✓ 可施放【${spDef?.name || spKey}】</div>`);
+            ui.showTooltip(e.clientX, e.clientY, `<b>施放 ${spDef?.name || spKey} → ${hoveredStack.t.name}</b>${immuneWarn}`);
+            shown = true;
+          } else if (isSupport && hoveredStack.side === 0) {
+            const infoLine = pv?.exact ? `<div class="tt-safe">✦ ${pv.exact}</div>` : `<div class="tt-safe">✓ 为【${hoveredStack.t.name}】施加增益</div>`;
+            ui.showTooltip(e.clientX, e.clientY, `<b>施放 ${spDef?.name || spKey} → ${hoveredStack.t.name}</b>${infoLine}`);
+            shown = true;
+          }
+        }
       }
     } else if (st && st.side === 0 && !battle.busy) {
       battle.clearSpellPreview();
@@ -3262,6 +3285,9 @@ renderer.domElement.addEventListener('pointermove', e => {
         const dirHtml = meleePick
           ? `<div style="color:#6ee7b7;font-size:11px;margin-top:2px">⚔ 切入方向：${meleePick.steps > 0 ? `行军 ${meleePick.steps} 格切入` : '原地近战'}（移动鼠标可切换进攻方位）</div>`
           : '';
+        const wipeBadge = p.killsMin >= hoveredStack.count
+          ? ' <span style="color:#4ade80;font-weight:700">· 💥必定全歼</span>'
+          : (p.killsMax >= hoveredStack.count ? ' <span style="color:#fde047">· 有望全歼</span>' : '');
         const retalHtml = p.shoot
           ? `<div class="tt-safe">✓ 远程齐射 · 无反击</div>`
           : (p.willRetaliate
@@ -3269,7 +3295,7 @@ renderer.domElement.addEventListener('pointermove', e => {
               : `<div class="tt-safe">✓ 敌方本回合无法反击</div>`);
         const extraHtml = p.notes && p.notes.length ? `<div class="tt-trait">✦ ${p.notes.join(' · ')}</div>` : '';
         ui.showTooltip(e.clientX, e.clientY,
-          `<b>${p.shoot ? '射击' : '攻击'} ${hoveredStack.t.name}</b><br>预估伤害 <b>${p.min} ~ ${p.max}</b><br>预计击杀 <b>${p.killsMin} ~ ${p.killsMax}</b>${dirHtml}${retalHtml}${extraHtml}`);
+          `<b>${p.shoot ? '射击' : '攻击'} ${hoveredStack.t.name}</b><br>预估伤害 <b>${p.min} ~ ${p.max}</b><br>预计击杀 <b>${p.killsMin} ~ ${p.killsMax}</b>${wipeBadge}${dirHtml}${retalHtml}${extraHtml}`);
         shown = true;
       } else if (hoveredStack) {
         battle.clearAttackPreview();

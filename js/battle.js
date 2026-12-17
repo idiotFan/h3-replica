@@ -2956,8 +2956,8 @@ export class Battle {
     if (overrideSteps !== null && !shoot) att.hexesMoved = overrideSteps;
     const { mult, notes } = this._combatModifiers(att, def, shoot);
     att.hexesMoved = savedMoved;
-    const strikes = (shoot && att.type === 'archer2') ? 2 : (!shoot && att.type === 'swordsman2' ? 2 : 1);
-    if (strikes === 2) notes.push(shoot ? '双重连射x2' : '十字连斩x2');
+    const strikes = (shoot && att.type === 'archer2') ? 2 : (!shoot && (att.type === 'swordsman2' || att.type === 'wolf') ? 2 : 1);
+    if (strikes === 2) notes.push(shoot ? '双重连射x2' : (att.type === 'wolf' ? '迅猛撕咬x2' : '十字连斩x2'));
     const baseMax = att.blessRounds > 0 ? Math.round(att.t.dmg[1] * DIFF.blessBonus) : att.t.dmg[1];
     const min = Math.max(1, Math.round(att.t.dmg[0] * att.count * mult)) * strikes;
     const max = Math.max(1, Math.round(baseMax * att.count * mult)) * strikes;
