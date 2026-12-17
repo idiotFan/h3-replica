@@ -9,15 +9,16 @@ const ARENA_KEY = 'homm3d_arena_best_v1';
 export function loadArenaRecord() {
   try {
     const raw = localStorage.getItem(ARENA_KEY);
-    if (!raw) return { bestWave: 0, totalWins: 0, bestClass: '' };
+    if (!raw) return { bestWave: 0, totalWins: 0, bestClass: '', byClass: {} };
     const p = JSON.parse(raw);
     return {
       bestWave: Math.max(0, Number(p.bestWave) || 0),
       totalWins: Math.max(0, Number(p.totalWins) || 0),
       bestClass: p.bestClass || '',
+      byClass: (p.byClass && typeof p.byClass === 'object') ? p.byClass : {},
     };
   } catch (e) {
-    return { bestWave: 0, totalWins: 0, bestClass: '' };
+    return { bestWave: 0, totalWins: 0, bestClass: '', byClass: {} };
   }
 }
 
@@ -27,6 +28,10 @@ export function recordArenaWave(clearedWave, classId = 'paladin') {
   if (clearedWave > rec.bestWave) {
     rec.bestWave = clearedWave;
     rec.bestClass = classId;
+  }
+  rec.byClass = rec.byClass || {};
+  if (clearedWave > (rec.byClass[classId] || 0)) {
+    rec.byClass[classId] = clearedWave;
   }
   try { localStorage.setItem(ARENA_KEY, JSON.stringify(rec)); } catch (e) {}
   return rec;

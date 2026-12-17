@@ -100,7 +100,7 @@ export class UI {
     bindClick('btn-achievements', () => handlers.onOpenAchievements?.());
     bindClick('btn-mute-quick', () => handlers.onToggleMute?.());
     bindClick('btn-start-codex', () => this.openCodex());
-    bindClick('btn-start-campaign', () => this.openCampaignModal(ch => handlers.onStartCampaign?.(ch, this.selectedClass)));
+    bindClick('btn-start-campaign', () => this.openCampaignModal((ch, bonus) => handlers.onStartCampaign?.(ch, this.selectedClass, bonus)));
     bindClick('btn-start-arena', () => this.openArenaIntroModal(() => handlers.onStartArena?.(this.selectedClass)));
     bindClick('btn-start-ach', () => handlers.onOpenAchievements?.());
     bindClick('btn-start-help', () => this.openHelp());
@@ -1592,11 +1592,51 @@ export class UI {
         btn.onclick = () => {
           const chNum = Number(btn.dataset.campCh);
           const def = CAMPAIGN_CHAPTERS.find(x => x.chapter === chNum);
-          if (def) { this.closeModal(); onStartChapter?.(def); }
+          if (def) this.openCampaignBriefing(def, prog, bonus => { this.closeModal(); onStartChapter?.(def, bonus); }, render);
         };
       });
     };
     render();
+  }
+
+  // ---------- 经典 H3 剧情战役战前简报卷轴 + 皇室诏令三选一开局红利 ----------
+  openCampaignBriefing(chDef, prog, onLaunch, onBack) {
+    let pickedIdx = 0;
+    const bonuses = chDef.bonuses || [];
+    const renderBrief = () => {
+      const ch = chDef.chapter > 1 ? prog.carryHero : null;
+      const bonusHtml = bonuses.map((b, i) => `
+        <div class="card ${i === pickedIdx ? 'card-built' : ''}" data-camp-bonus="${i}" style="cursor:pointer;${i === pickedIdx ? 'border-color:var(--gold);box-shadow:0 0 12px rgba(255,215,107,.28)' : ''}">
+          <div>
+            <div class="card-title">${icon(b.icon || 'star', 16)} ${b.title} ${i === pickedIdx ? '<small style="color:#4ade80">✔ 已选</small>' : ''}</div>
+            <div class="card-stats">${b.desc}</div>
+          </div>
+        </div>`).join('');
+      this.openModal(
+        `<div style="text-align:center;font-size:11px;letter-spacing:3px;color:var(--gold);margin-bottom:2px">${chDef.roman || `CHAPTER ${chDef.chapter}`}</div>
+         <div class="modal-title">${icon(chDef.chapter === 3 ? 'dragon' : 'crown', 20)} ${chDef.title}</div>
+         <div class="panel-box" style="margin-bottom:10px;background:linear-gradient(180deg,rgba(46,34,18,.65),rgba(18,14,9,.75));border-color:rgba(212,168,68,.45)">
+           <div style="font-size:12.5px;line-height:1.85;color:var(--text-hi)">${chDef.lore}</div>
+           <div style="margin-top:8px;font-size:11.5px;color:var(--gold)">🎯 战役目标：<b>${chDef.goal}</b></div>
+         </div>
+         ${ch ? `<div class="barracks done" style="margin-bottom:10px">
+           ${heroPortrait(ch.classId, 28)}
+           <span><b>历战英雄回归：</b>${ch.name} Lv.${ch.level}（攻${ch.atk} 防${ch.def} 魔${ch.mpMax} · 神器 ${ch.artifacts?.length || 0} 件）将率军出征！</span>
+         </div>` : ''}
+         <div style="font-size:12px;color:var(--gold);font-weight:700;margin-bottom:6px">✦ 皇室战前诏令（三选一开局赏赐）</div>
+         <div class="cards-wide" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">${bonusHtml}</div>
+         <div class="modal-btns" style="margin-top:12px">
+           <button id="btn-camp-back" class="btn-gold">返回章节</button>
+           <button id="btn-camp-launch" class="btn-gold btn-primary">⚔ 挥师出征</button>
+         </div>`
+      );
+      this.els.modalBox.querySelectorAll('[data-camp-bonus]').forEach(el => {
+        el.onclick = () => { pickedIdx = Number(el.dataset.campBonus); renderBrief(); };
+      });
+      $('btn-camp-back').onclick = () => onBack?.();
+      $('btn-camp-launch').onclick = () => onLaunch?.(bonuses[pickedIdx] || null);
+    };
+    renderBrief();
   }
 
   // ---------- 兵种详情卡片弹窗（点击英雄栏部队徽章立即查阅） ----------
@@ -2568,12 +2608,21 @@ export class UI {
     const cls = HERO_CLASSES[this.selectedClass] || HERO_CLASSES.paladin;
     const w1 = getArenaWave(1);
     const w1Line = w1.stacks.map(s => `${UNITS[s.type]?.name || s.type}×${s.count}`).join('、');
+    const classRecs = Object.values(HERO_CLASSES).map(hc => {
+      const bw = rec.byClass?.[hc.id] || 0;
+      const isSel = hc.id === this.selectedClass;
+      return `<div class="stat-box" style="${isSel ? 'border-color:var(--gold)' : ''}">
+        <span style="display:flex;align-items:center;gap:5px">${heroPortrait(hc.id, 18)} ${hc.name.split(' · ')[1] || hc.title}</span>
+        <b style="color:${bw ? '#4ade80' : 'var(--text-dim)'}">${bw ? `第 ${bw} 层` : '未挑战'}</b>
+      </div>`;
+    }).join('');
     this.openModal(
       `<div class="modal-title">${icon('trophy', 20)} ${i18nT('arena.title', '无尽试炼塔 · 肉鸽爬塔竞技场')}</div>
-       <div class="barracks" style="margin-bottom:12px">
+       <div class="barracks" style="margin-bottom:8px">
          <span>最高突破记录：<b>${rec.bestWave ? `第 ${rec.bestWave} 层` : '尚未登塔'}</b> · 累计试炼胜场 <b>${rec.totalWins}</b></span>
          <span style="color:#93c5fd">出战英雄：<b>${cls.name}</b></span>
        </div>
+       <div class="stat-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:10px">${classRecs}</div>
        <div class="panel-box" style="margin-bottom:12px">
          <h3>试炼规则与肉鸽进阶</h3>
          <div class="wm-legend">

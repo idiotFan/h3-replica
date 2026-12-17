@@ -176,7 +176,7 @@ async function beginGame(fn) {
 // ---------- UI ----------
 const ui = new UI({
   onStart: (diff, opts) => beginGame(() => { initAudio(); sfx('win'); setDifficulty(diff); startNewGame(opts); }),
-  onStartCampaign: (chDef, heroClass) => beginGame(() => {
+  onStartCampaign: (chDef, heroClass, bonus = null) => beginGame(() => {
     initAudio(); sfx('win');
     setDifficulty(chDef.diff || 'normal');
     const prog = loadCampaign();
@@ -186,6 +186,7 @@ const ui = new UI({
       mapSeed: chDef.seed,
       campaignChapter: chDef.chapter,
       carryHero: chDef.chapter > 1 ? prog.carryHero : null,
+      campaignBonus: bonus,
     });
   }),
   onStartArena: (heroClass) => beginGame(() => {
@@ -1452,6 +1453,30 @@ function startNewGame(opts = null) {
       const e = ARTIFACTS_FULL[ak]?.eff || {};
       if (e.move) { world.hero.moveMax += e.move; world.hero.movePoints += e.move; }
     }
+  }
+  // 经典 H3 剧情战役战前皇室诏令三选一开局赏赐
+  if (opts && opts.campaignBonus && opts.campaignBonus.eff) {
+    const cb = opts.campaignBonus;
+    const ef = cb.eff;
+    if (ef.gold) state.res.gold += ef.gold;
+    if (ef.wood) state.res.wood += ef.wood;
+    if (ef.ore) state.res.ore += ef.ore;
+    if (ef.unit && ef.count) {
+      const own = state.hero.army.find(a => a.type === ef.unit);
+      if (own) own.count += ef.count;
+      else if (state.hero.army.length < 7) state.hero.army.push({ type: ef.unit, count: ef.count });
+    }
+    if (ef.warMachines) {
+      for (const wm of ef.warMachines) state.warMachines[wm] = true;
+    }
+    if (ef.artifact) {
+      applyArtifactEffect(state.hero, world.hero, ef.artifact);
+    }
+    addChronicle(`领受战前皇室诏令【${cb.title}】：${cb.desc}`);
+    setTimeout(() => {
+      world?.spawnHeroBurst?.(0xfde047);
+      ui.toast(`★ 皇室诏令生效【${cb.title}】：${cb.desc}`, 'good');
+    }, 350);
   }
   syncMultiHeroBindings();
   world.setHeroDisplayName(state.hero.name);

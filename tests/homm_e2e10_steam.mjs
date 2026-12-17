@@ -89,6 +89,9 @@ async function main() {
     const topEl = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return !!topEl && (box === topEl || box.contains(topEl));
   })()`));
+  await evl(`document.querySelector('[data-camp-ch="1"]')?.click()`);
+  await sleep(140);
+  check('剧情战役进入战前简报卷轴并支持皇室诏令三选一开局红利', await evl(`document.querySelectorAll('[data-camp-bonus]').length === 3 && !!document.getElementById('btn-camp-launch') && document.getElementById('modal-box').textContent.includes('CHAPTER I')`));
   await evl(`__game.ui.closeModal()`);
 
   // 测试百科图鉴 5 大页签（含传奇英雄）+ 实时搜索过滤
@@ -104,10 +107,10 @@ async function main() {
   })()`));
   await evl(`__game.ui.closeModal()`);
 
-  // 测试无尽试炼塔入口弹窗
+  // 测试无尽试炼塔入口弹窗（含 4 职业独立最高层数战绩榜）
   await evl(`document.getElementById('btn-start-arena').click()`);
   await sleep(140);
-  check('无尽试炼塔入口弹窗正常展示首层敌情与规则', await evl(`!!document.getElementById('btn-arena-go') && document.getElementById('modal-box').textContent.includes('无尽试炼塔')`));
+  check('无尽试炼塔入口弹窗正常展示首层敌情、规则与 4 职业独立战绩榜', await evl(`!!document.getElementById('btn-arena-go') && document.getElementById('modal-box').textContent.includes('无尽试炼塔') && document.querySelectorAll('#modal-box .stat-box').length === 4`));
   await evl(`__game.ui.closeModal()`);
 
   // 选择双王争霸 + 奥术大法师 + 黄金时代词条 + 自定义种子 + 普通难度开局
