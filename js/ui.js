@@ -820,7 +820,40 @@ export class UI {
             </div>`;
           }).join('') + `</div>` : `<div class="barracks"><span>尚未修建【皇家铁匠铺】，建成后可购置重型弩车、急救帐篷与军需弹药车。</span></div>`;
 
-        bodyHtml = marketSection + smithSection;
+        const ART_PRICE = { common: 900, rare: 1800, epic: 3200, legendary: 4800 };
+        const mStock = state.marketArtifacts || ['ring_haste', 'crown_kings', 'dragon_blade'];
+        const artMerchantSection = bld.marketplace ? `
+          <div class="sec-title">皇家宝物商行（每周刷新货品 · 凑齐传奇套装！）</div>
+          <div class="cards-wide">` + mStock.map((ak, idx) => {
+            const a = ARTIFACTS_FULL[ak];
+            if (!a) return '';
+            const price = ART_PRICE[a.rarity] || 1800;
+            const sold = state.marketSold && state.marketSold[idx];
+            const can = !sold && state.res.gold >= price;
+            const setTag = a.set && ARTIFACT_SETS[a.set] ? `<div class="card-trait">★ ${ARTIFACT_SETS[a.set].name}</div>` : '';
+            return `<div class="card ${sold ? 'card-built' : ''}">
+              <div>
+                <div class="card-title"><span class="dot" style="background:#${a.color.toString(16).padStart(6, '0')}"></span>${a.name} <small>[${RARITY_LABEL[a.rarity]}]</small></div>
+                <div class="card-stats">${a.desc}</div>${setTag}
+              </div>
+              <div>
+                <div class="card-cost">${sold ? '已售罄' : `金币 ${price}`}</div>
+                <div class="card-btns"><button data-buy-art="${idx}" ${can ? '' : 'disabled'}>${sold ? '已购' : '购入装备'}</button></div>
+              </div>
+            </div>`;
+          }).join('') + `</div>` + ((hero.artifacts || []).length ? `
+          <div class="barracks" style="margin-top:6px">
+            <span style="color:var(--gold)">回收闲置宝物（50% 折现）：</span>
+            <div style="display:flex;gap:5px;flex-wrap:wrap">
+              ${hero.artifacts.map((ak, ai) => {
+                const a = ARTIFACTS_FULL[ak];
+                const val = Math.round((ART_PRICE[a?.rarity] || 900) * 0.5);
+                return `<button class="btn-gold btn-sm" data-sell-art="${ai}" title="出售 ${a?.name || ak} 换取 ${val} 金币">售 ${a?.name || ak} (+${val}金)</button>`;
+              }).join('')}
+            </div>
+          </div>` : '') : '';
+
+        bodyHtml = marketSection + smithSection + artMerchantSection;
       }
 
       this.openModal(
@@ -1021,6 +1054,42 @@ export class UI {
           playRichSfx('build');
           this.toast(`购置战争器械【${m.name}】！`, 'good');
           helpers.onBuyWarMachine?.(m.id);
+          onChange();
+          render();
+        };
+      });
+
+      // 宝物商行购入与出售
+      const ART_PRICE_BIND = { common: 900, rare: 1800, epic: 3200, legendary: 4800 };
+      this.els.modalBox.querySelectorAll('button[data-buy-art]').forEach(btn => {
+        btn.onclick = () => {
+          const idx = Number(btn.dataset.buyArt);
+          const mStock = state.marketArtifacts || ['ring_haste', 'crown_kings', 'dragon_blade'];
+          const ak = mStock[idx];
+          const a = ARTIFACTS_FULL[ak];
+          if (!a) return;
+          state.marketSold = state.marketSold || {};
+          if (state.marketSold[idx]) return;
+          const price = ART_PRICE_BIND[a.rarity] || 1800;
+          if (state.res.gold < price) return;
+          state.res.gold -= price;
+          state.marketSold[idx] = true;
+          helpers.onBuyArtifact?.(ak);
+          playRichSfx('coin');
+          this.toast(`在宝物商行购得【${a.name}】并立即装备！`, 'good');
+          onChange();
+          render();
+        };
+      });
+      this.els.modalBox.querySelectorAll('button[data-sell-art]').forEach(btn => {
+        btn.onclick = () => {
+          const ai = Number(btn.dataset.sellArt);
+          const ak = (hero.artifacts || [])[ai];
+          if (!ak) return;
+          const val = Math.round((ART_PRICE_BIND[ARTIFACTS_FULL[ak]?.rarity] || 900) * 0.5);
+          helpers.onSellArtifact?.(ak, val);
+          playRichSfx('coin');
+          this.toast(`出售【${ARTIFACTS_FULL[ak]?.name || ak}】换得金币 +${val}`, 'good');
           onChange();
           render();
         };
@@ -1335,7 +1404,7 @@ export class UI {
            <button class="tab-btn ${tab === 'units' ? 'active' : ''}" data-ct="units">兵种与特技 (15)</button>
            <button class="tab-btn ${tab === 'spells' ? 'active' : ''}" data-ct="spells">魔法典籍 (12)</button>
            <button class="tab-btn ${tab === 'artifacts' ? 'active' : ''}" data-ct="artifacts">传奇宝物 (12)</button>
-           <button class="tab-btn ${tab === 'landmarks' ? 'active' : ''}" data-ct="landmarks">大陆奇观 (12)</button>
+           <button class="tab-btn ${tab === 'landmarks' ? 'active' : ''}" data-ct="landmarks">大陆奇观 (15)</button>
          </div>
          ${body}
          <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭</button></div>`
@@ -1475,6 +1544,26 @@ export class UI {
     );
     $('arena-atk').onclick = () => { this.closeModal(); onPick('atk'); };
     $('arena-def').onclick = () => { this.closeModal(); onPick('def'); };
+  }
+
+  // ---------- 远古失落宝库探险确认弹窗 ----------
+  openVaultConfirm(onEnter) {
+    this.openModal(
+      `<div class="modal-title">${icon('trophy', 20)} 远古失落宝库</div>
+       <div class="modal-res">地宫内沉睡着强大的亡灵守护军团（幽灵 + 骷髅兵 + 兽人重卫），但深处藏有惊世重宝！</div>
+       <div class="skill-cards">
+         <div class="skill-card" id="vault-enter">
+           <div class="skill-name">${icon('sword', 18)} 挥师强攻宝库</div>
+           <div class="skill-desc">击溃守卫必得 <b>2500 金币</b> + <b>1 件史诗/传说传奇神器</b>！</div>
+         </div>
+         <div class="skill-card" id="vault-leave">
+           <div class="skill-name">${icon('move', 18)} 暂且撤离</div>
+           <div class="skill-desc">待军团兵强马壮后再来开启地宫</div>
+         </div>
+       </div>`
+    );
+    $('vault-enter').onclick = () => { this.closeModal(); onEnter(); };
+    $('vault-leave').onclick = () => this.closeModal();
   }
 
   // ---------- 暗影佣兵营地（雇佣中立异族部队：恶狼 / 兽人 / 幽灵） ----------

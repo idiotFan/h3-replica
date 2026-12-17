@@ -246,6 +246,9 @@ export const LANDMARKS = {
   dwelling_archer:    { name: '林间箭塔', icon: 'bow',   desc: '占领后每周可在此额外招募弓箭手部队', recruit: 'archer', weeklyStock: 10 },
   dwelling_swordsman: { name: '骑士修道院', icon: 'shield', desc: '占领后每周可在此额外招募剑士部队', recruit: 'swordsman', weeklyStock: 5 },
   mercenary_camp:     { name: '暗影佣兵营地', icon: 'skull', desc: '每周可用纯金币雇佣中立异族佣兵（恶狼/兽人/幽灵）加入军团！', mercenary: true },
+  portal_a:           { name: '星界传送门·南', icon: 'compass', desc: '双向远古巨石传送阵：免费瞬移至岛屿远端【星界传送门·北】！' },
+  portal_b:           { name: '星界传送门·北', icon: 'compass', desc: '双向远古巨石传送阵：免费瞬移回【星界传送门·南】！' },
+  vault:              { name: '远古失落宝库', icon: 'trophy', desc: '高危探险秘境：击败亡灵守卫必得 2500 金币 + 一件史诗/传说神器！' },
 };
 
 export const MERCENARY_POOL = [

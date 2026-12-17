@@ -914,6 +914,16 @@ export class WorldMap {
         if (g) { this.addMonster(g.x, g.y, choice(['wolf', 'skeleton', 'orc']), 1.15); used.add(key(g.x, g.y)); }
       }
     }
+    // 双向星界传送门（南门近主场 / 北门通远方）+ 远古失落宝库秘境
+    const pSouth = freeTile(6), pNorth = freeTile(15);
+    if (pSouth && pNorth) {
+      this.addObject('landmark', pSouth.x, pSouth.y, { landmark: 'portal_a', visited: false });
+      this.addObject('landmark', pNorth.x, pNorth.y, { landmark: 'portal_b', visited: false });
+    }
+    const pVault = freeTile(11);
+    if (pVault) {
+      this.addObject('landmark', pVault.x, pVault.y, { landmark: 'vault', cleared: false, visited: false });
+    }
 
     // 普通野怪
     const monsterTypes = ['wolf', 'wolf', 'skeleton', 'skeleton', 'orc', 'orc', 'ghost', 'wolf', 'orc', 'ghost'];
@@ -1496,6 +1506,22 @@ export class WorldMap {
     }
     this.updateFog();
     return dest;
+  }
+
+  /** 双向星界传送门：将当前英雄瞬间传送至配对的另一端传送门 */
+  teleportHeroToLandmark(targetKind) {
+    const destObj = [...this.objects.values()].find(o => o.kind === 'landmark' && o.data.landmark === targetKind);
+    if (!destObj) return null;
+    this.clearUndo();
+    this.hero.x = destObj.x;
+    this.hero.y = destObj.y;
+    const w = this.tileWorld(destObj.x, destObj.y);
+    this.heroMesh.position.set(w.x, w.y, w.z);
+    if (this.dustPool) {
+      for (let i = 0; i < 8; i++) this.spawnDust(this.heroMesh.position);
+    }
+    this.updateFog();
+    return { x: destObj.x, y: destObj.y };
   }
 
   /** 切换当前操控的活跃玩家英雄 */

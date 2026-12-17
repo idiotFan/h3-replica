@@ -389,6 +389,35 @@ export function makeLandmarkMesh(kind) {
       fire.userData.lamp = true;
       break;
     }
+    case 'portal_a':
+    case 'portal_b': {
+      // 经典 H3 双向星界传送门（双石拱柱 + 旋转星界涡环）
+      const col = kind === 'portal_a' ? 0x38bdf8 : 0xc084fc;
+      addMesh(g, new THREE.CylinderGeometry(0.76, 0.86, 0.2, 8), stoneMat, 0, 0.1, 0);
+      addMesh(g, new THREE.BoxGeometry(0.24, 1.85, 0.28), stoneMat, -0.58, 1.05, 0);
+      addMesh(g, new THREE.BoxGeometry(0.24, 1.85, 0.28), stoneMat, 0.58, 1.05, 0);
+      addMesh(g, new THREE.BoxGeometry(1.52, 0.26, 0.34), stoneMat, 0, 2.02, 0);
+      const vortex = addMesh(g, new THREE.TorusGeometry(0.46, 0.08, 8, 20),
+        matL(col, { emissive: col, emissiveIntensity: 1.25 }), 0, 1.08, 0, false);
+      vortex.userData.lamp = true;
+      g.userData.spinner = vortex;
+      const core = addMesh(g, new THREE.CircleGeometry(0.38, 16),
+        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.45, side: THREE.DoubleSide }),
+        0, 1.08, 0, false);
+      core.userData.lamp = true;
+      break;
+    }
+    case 'vault': {
+      // 远古失落宝库（阶梯金字塔地宫 + 璀璨金顶封印）
+      addMesh(g, new THREE.BoxGeometry(1.65, 0.38, 1.65), matL(0x4b4640), 0, 0.19, 0);
+      addMesh(g, new THREE.BoxGeometry(1.25, 0.38, 1.25), stoneMat, 0, 0.57, 0);
+      addMesh(g, new THREE.BoxGeometry(0.84, 0.38, 0.84), stoneMat, 0, 0.95, 0);
+      addMesh(g, new THREE.ConeGeometry(0.55, 0.62, 4), goldMat, 0, 1.45, 0).rotation.y = Math.PI / 4;
+      const gate = addMesh(g, new THREE.BoxGeometry(0.42, 0.52, 0.12),
+        matL(0xf59e0b, { emissive: 0xd97706, emissiveIntensity: 1.1 }), 0, 0.44, 0.82, false);
+      gate.userData.lamp = true;
+      break;
+    }
     case 'grail_site': {
       // 传说圣杯埋藏光柱
       const ring = addMesh(g, new THREE.TorusGeometry(0.7, 0.08, 8, 24), goldMat, 0, 0.18, 0, false);

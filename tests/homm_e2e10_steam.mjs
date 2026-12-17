@@ -117,14 +117,14 @@ async function main() {
   await sleep(200);
   check('【一键全部进阶】将剩余基础部队全员升格精锐', await evl(`__game.state.hero.army.some(a => a.type === 'archer2') && __game.state.hero.army.some(a => a.type === 'griffin2') && __game.state.hero.army.some(a => a.type === 'swordsman2')`));
 
-  // 切到城镇建设，修建议会大厅、内城堡垒、魔法塔2、酒馆、铁匠铺
+  // 切到城镇建设，修建议会大厅、内城堡垒、魔法塔2、酒馆、市场、铁匠铺
   await evl(`document.querySelector('[data-tab="build"]').click()`);
   await sleep(150);
-  for (const bid of ['city_hall', 'citadel', 'mage_guild_2', 'tavern', 'blacksmith']) {
+  for (const bid of ['city_hall', 'citadel', 'mage_guild_2', 'tavern', 'marketplace', 'blacksmith']) {
     await evl(`document.querySelector('[data-build="${bid}"]')?.click()`);
     await sleep(120);
   }
-  check('5 座核心城镇建筑全部竣工', await evl(`['city_hall','citadel','mage_guild_2','tavern','blacksmith'].every(k => __game.state.buildings[k])`));
+  check('6 座核心城镇建筑全部竣工', await evl(`['city_hall','citadel','mage_guild_2','tavern','marketplace','blacksmith'].every(k => __game.state.buildings[k])`));
   check('交互式城堡全景画同步显现已建建筑', await evl(`!!document.querySelector('.town-pano-svg') && document.querySelectorAll('.pano-node.built').length >= 5`));
   check('魔法塔 II 提升英雄魔力上限', await evl(`__game.state.hero.mpMax >= 19`));
 
@@ -135,13 +135,15 @@ async function main() {
   await sleep(200);
   check('酒馆招募第 2 名英雄成功', await evl(`__game.state.heroes.length === 2 && __game.world.playerHeroes.length === 2`));
 
-  // 切到市场与铁匠铺购置重型弩车与弹药车
+  // 切到市场与铁匠铺购置重型弩车、弹药车与宝物商行神器！
   await evl(`document.querySelector('[data-tab="market"]').click()`);
   await sleep(150);
   await evl(`document.querySelector('[data-wm="ballista"]')?.click()`);
   await evl(`document.querySelector('[data-wm="ammo_cart"]')?.click()`);
+  await evl(`document.querySelector('[data-buy-art="0"]')?.click()`);
   await sleep(150);
   check('铁匠铺购置战争器械成功', await evl(`__game.state.warMachines.ballista && __game.state.warMachines.ammo_cart`));
+  check('皇家宝物商行购入并装备传奇宝物成功', await evl(`__game.state.hero.artifacts.length >= 1`));
   await evl(`__game.ui.closeModal()`);
 
   // 测试 F1 快捷键速查面板
@@ -233,6 +235,18 @@ async function main() {
   await sleep(140);
   check('暗影佣兵营地成功雇佣中立【幽灵】加入军团', await evl(`__game.state.hero.army.some(a => a.type === 'ghost' && a.count >= 1)`));
   await evl(`__game.ui.closeModal()`);
+
+  // 测试双向星界传送门（南门 -> 北门瞬移）与远古失落宝库生成
+  await evl(`(() => {
+    const pa = [...__game.world.objects.values()].find(o => o.kind === 'landmark' && o.data.landmark === 'portal_a');
+    if (pa) __game.world.events.onLandmark(pa);
+  })()`);
+  await sleep(150);
+  check('双向星界传送门将英雄瞬间传送至北门', await evl(`(() => {
+    const pb = [...__game.world.objects.values()].find(o => o.kind === 'landmark' && o.data.landmark === 'portal_b');
+    return !!pb && __game.world.hero.x === pb.x && __game.world.hero.y === pb.y;
+  })()`));
+  check('大地图生成远古失落宝库秘境', await evl(`[...__game.world.objects.values()].some(o => o.kind === 'landmark' && o.data.landmark === 'vault')`));
 
   console.log('== 4. 攻城战 + 兵种特技 + 新法术 + 自动战斗/变速 ==');
   await evl(`(() => {

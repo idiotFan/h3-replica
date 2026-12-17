@@ -231,6 +231,14 @@ function takeGrant(kind, data) {
 }
 function clearGrantLog() { grantLog.length = 0; }
 
+function rollMarketArtifacts() {
+  const rares = Object.keys(ARTIFACTS_FULL).filter(k => ARTIFACTS_FULL[k].rarity === 'rare');
+  const epics = Object.keys(ARTIFACTS_FULL).filter(k => ARTIFACTS_FULL[k].rarity === 'epic');
+  const legs  = Object.keys(ARTIFACTS_FULL).filter(k => ARTIFACTS_FULL[k].rarity === 'legendary');
+  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+  return [pick(rares), pick(epics), pick(legs)];
+}
+
 function addChronicle(text) {
   if (!state.chronicle) state.chronicle = [];
   state.chronicle.push({ day: state.day, text });
@@ -389,6 +397,16 @@ function openCastleModal() {
     },
     onBuyWarMachine: () => {
       unlockAchievement('war_engineer');
+      saveGame();
+    },
+    onBuyArtifact: (ak) => {
+      applyArtifactEffect(state.hero, world.hero, ak);
+      addChronicle(`在皇家宝物商行购入【${ARTIFACTS_FULL[ak]?.name || ak}】`);
+      saveGame();
+    },
+    onSellArtifact: (ak, val) => {
+      revertArtifact(ak, state.hero, world.hero);
+      state.res.gold += val;
       saveGame();
     },
   });
@@ -621,6 +639,40 @@ function handleLandmark(obj) {
   } else if (lk === 'mercenary_camp') {
     ui.openMercenaryCamp(obj, state, () => { refreshUI(); saveGame(); });
     return;
+  } else if (lk === 'portal_a' || lk === 'portal_b') {
+    const destKind = lk === 'portal_a' ? 'portal_b' : 'portal_a';
+    const dest = world.teleportHeroToLandmark(destKind);
+    if (dest) {
+      cameraFree = false;
+      const w = world.tileWorld(dest.x, dest.y);
+      glideCameraTo(w.x, w.z, 17, 13);
+      playRichSfx('grail');
+      worldFloater('✦ 星界瞬移', 'crit');
+      ui.toast(`穿越【${LANDMARKS[lk].name}】，瞬间传送至【${LANDMARKS[destKind].name}】！`, 'good');
+    } else {
+      ui.toast('另一端星界传送门未响应', 'warn');
+    }
+  } else if (lk === 'vault') {
+    if (obj.data.cleared) { ui.toast('远古失落宝库中的珍宝已被你全部取走', ''); return; }
+    ui.openVaultConfirm(() => {
+      const sc = DIFF.monsterScale || 1;
+      const vaultEnc = {
+        kind: 'monster', x: obj.x, y: obj.y,
+        data: {
+          name: '远古宝库守护军团',
+          isVault: true,
+          vaultObj: obj,
+          reward: 2500,
+          stacks: [
+            { type: 'ghost', count: Math.max(5, Math.round(8 * sc)) },
+            { type: 'skeleton', count: Math.max(14, Math.round(22 * sc)) },
+            { type: 'orc', count: Math.max(6, Math.round(10 * sc)) },
+          ],
+        },
+      };
+      startBattle(vaultEnc);
+    });
+    return;
   } else if (lk && lk.startsWith('dwelling_')) {
     ui.openDwelling(obj, state, () => { refreshUI(); saveGame(); });
     return;
@@ -683,6 +735,7 @@ function buildMapHoverHtml(obj) {
     const def = LANDMARKS[lk] || { name: '大陆奇观', desc: '' };
     let status = '';
     if (def.weeklyStock) status = `<div class="tt-safe">当前可招募：${obj.data.stock || 0} 名</div>`;
+    else if (lk === 'vault') status = obj.data.cleared ? '<div style="color:var(--text-dim)">✔ 已征服清空</div>' : '<div class="tt-warn">⚔ 守卫强悍 · 必掉史诗/传说神器</div>';
     else if (obj.data.visited) status = `<div style="color:var(--text-dim)">已访问</div>`;
     return `<b>${def.name}</b><br>${def.desc}${status}`;
   }
@@ -1141,6 +1194,8 @@ function resetState(opts = null) {
   state.unlockedSpells = [];
   state.chronicle = [];
   state.capturedCastles = 0;
+  state.marketArtifacts = rollMarketArtifacts();
+  state.marketSold = {};
   state.lastBattleReport = null;
   state.battleHistory = [];
   state.battlesWon = 0; state.totalKills = 0; state.barracksUpgraded = false;
@@ -1256,6 +1311,8 @@ function endTurn() {
   if (state.day > 1 && (state.day - 1) % 7 === 0) {
     const ev = WEEK_EVENTS[Math.floor(Math.random() * WEEK_EVENTS.length)];
     state.weekEvent = ev;
+    state.marketArtifacts = rollMarketArtifacts();
+    state.marketSold = {};
     let growthMult = 1;
     if (state.buildings.citadel) growthMult += 0.35;
     if (state.buildings.castle_keep) growthMult += 0.50;
@@ -1603,7 +1660,17 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
     state.res.gold += reward;
     const xpGain = Math.round(encounterObj.data.stacks.reduce((s, st) => s + UNITS[st.type].hp * st.count, 0) / 8);
     const levelText = grantHeroXp(h, xpGain);
-    if (encounterObj.kind === 'enemyCastle') {
+    if (encounterObj.data.isVault && encounterObj.data.vaultObj) {
+      encounterObj.data.vaultObj.data.cleared = true;
+      const owned = new Set(h.artifacts || []);
+      const rarePool = Object.keys(ARTIFACTS_FULL).filter(k => !owned.has(k) && (ARTIFACTS_FULL[k].rarity === 'epic' || ARTIFACTS_FULL[k].rarity === 'legendary'));
+      const pick = rarePool.length ? rarePool[Math.floor(Math.random() * rarePool.length)] : 'crown_kings';
+      applyArtifactEffect(h, world.hero, pick);
+      playRichSfx('grail');
+      const aName = ARTIFACTS_FULL[pick]?.name || pick;
+      addChronicle(`攻破远古失落宝库，斩获传奇神器【${aName}】与 2500 金币！`);
+      ui.toast(`★ 征服远古宝库！斩获 2500 金币与传奇神器【${aName}】！`, 'good');
+    } else if (encounterObj.kind === 'enemyCastle') {
       // 经典 H3 征服机制：收复敌方城堡化为我方蓝色前线要塞（+500金/天且可就地招兵！）
       world.captureEnemyCastle(encounterObj);
       state.capturedCastles = (state.capturedCastles || 0) + 1;
