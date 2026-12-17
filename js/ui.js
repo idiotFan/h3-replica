@@ -269,17 +269,24 @@ export class UI {
     this.els.rGold.innerHTML = `${state.res.gold}<small class="inc">+${inc.gold}</small>`;
     this.els.rWood.innerHTML = `${state.res.wood}<small class="inc">+${inc.wood}</small>`;
     this.els.rOre.innerHTML = `${state.res.ore}<small class="inc">+${inc.ore}</small>`;
-    const gParts = [`主城基础 +${bd.base || 0}`];
-    if (bd.bGold) gParts.push(`城镇建筑 +${bd.bGold}`);
-    if (bd.castleCapGold) gParts.push(`光复要塞 +${bd.castleCapGold}`);
-    if (bd.minesGold) gParts.push(`金矿 +${bd.minesGold}`);
-    if (bd.estatesGold) gParts.push(`理财术 +${bd.estatesGold}`);
-    if (bd.heroSpecGold) gParts.push(`英雄专长 +${bd.heroSpecGold}`);
-    if (bd.artGold) gParts.push(`宝物 +${bd.artGold}`);
-    if (bd.weekMult && bd.weekMult !== 1) gParts.push(`周天象 ×${bd.weekMult}`);
-    if (this.els.rGold?.parentElement) this.els.rGold.parentElement.title = `每日金币收入明细 (+${inc.gold}/天)：\n${gParts.join(' · ')}\n（点击直达王国市场 / 城镇建设）`;
-    if (this.els.rWood?.parentElement) this.els.rWood.parentElement.title = `每日木材收入 (+${inc.wood}/天)：伐木场 +${bd.minesWood || 0}${bd.bonusMat ? ` · 宗师理财 +${bd.bonusMat}` : ''}${bd.weekMat ? ` · 炼金周 +${bd.weekMat}` : ''}\n（点击直达王国市场 / 城镇建设）`;
-    if (this.els.rOre?.parentElement) this.els.rOre.parentElement.title = `每日矿石收入 (+${inc.ore}/天)：矿石场 +${bd.minesOre || 0}${bd.bonusMat ? ` · 宗师理财 +${bd.bonusMat}` : ''}${bd.weekMat ? ` · 炼金周 +${bd.weekMat}` : ''}\n（点击直达王国市场 / 城镇建设）`;
+    const enTop = getLang() === 'en';
+    const gParts = [enTop ? `Base Castle +${bd.base || 0}` : `主城基础 +${bd.base || 0}`];
+    if (bd.bGold) gParts.push(enTop ? `Buildings +${bd.bGold}` : `城镇建筑 +${bd.bGold}`);
+    if (bd.castleCapGold) gParts.push(enTop ? `Captured Forts +${bd.castleCapGold}` : `光复要塞 +${bd.castleCapGold}`);
+    if (bd.minesGold) gParts.push(enTop ? `Gold Mines +${bd.minesGold}` : `金矿 +${bd.minesGold}`);
+    if (bd.estatesGold) gParts.push(enTop ? `Estates +${bd.estatesGold}` : `理财术 +${bd.estatesGold}`);
+    if (bd.heroSpecGold) gParts.push(enTop ? `Hero Specialty +${bd.heroSpecGold}` : `英雄专长 +${bd.heroSpecGold}`);
+    if (bd.artGold) gParts.push(enTop ? `Relics +${bd.artGold}` : `宝物 +${bd.artGold}`);
+    if (bd.weekMult && bd.weekMult !== 1) gParts.push(enTop ? `Celestial Week ×${bd.weekMult}` : `周天象 ×${bd.weekMult}`);
+    if (this.els.rGold?.parentElement) this.els.rGold.parentElement.title = enTop
+      ? `Daily Gold Income (+${inc.gold}/day):\n${gParts.join(' · ')}\n(Click to open Castle / Market)`
+      : `每日金币收入明细 (+${inc.gold}/天)：\n${gParts.join(' · ')}\n（点击直达王国市场 / 城镇建设）`;
+    if (this.els.rWood?.parentElement) this.els.rWood.parentElement.title = enTop
+      ? `Daily Wood Income (+${inc.wood}/day): Sawmill +${bd.minesWood || 0}${bd.bonusMat ? ` · Master Estates +${bd.bonusMat}` : ''}${bd.weekMat ? ` · Alchemy Week +${bd.weekMat}` : ''}\n(Click to open Castle / Market)`
+      : `每日木材收入 (+${inc.wood}/天)：伐木场 +${bd.minesWood || 0}${bd.bonusMat ? ` · 宗师理财 +${bd.bonusMat}` : ''}${bd.weekMat ? ` · 炼金周 +${bd.weekMat}` : ''}\n（点击直达王国市场 / 城镇建设）`;
+    if (this.els.rOre?.parentElement) this.els.rOre.parentElement.title = enTop
+      ? `Daily Ore Income (+${inc.ore}/day): Ore Pit +${bd.minesOre || 0}${bd.bonusMat ? ` · Master Estates +${bd.bonusMat}` : ''}${bd.weekMat ? ` · Alchemy Week +${bd.weekMat}` : ''}\n(Click to open Castle / Market)`
+      : `每日矿石收入 (+${inc.ore}/天)：矿石场 +${bd.minesOre || 0}${bd.bonusMat ? ` · 宗师理财 +${bd.bonusMat}` : ''}${bd.weekMat ? ` · 炼金周 +${bd.weekMat}` : ''}\n（点击直达王国市场 / 城镇建设）`;
     // 经典 H3 体验细节：当全部未休整英雄移动力耗尽时，结束回合按钮温和闪耀翡翠金光提醒进入下一天
     const heroes = state.heroes && state.heroes.length ? state.heroes : [state.hero];
     const readyHeroes = heroes.filter(h => !h._sleeping && Math.floor(h.movePoints ?? 0) > 0);
@@ -353,10 +360,10 @@ export class UI {
       : '';
     const visEnemy = (world.enemyHeroes || []).find(eh => world.visible?.[eh.x]?.[eh.y]);
     const enemyWarnHtml = visEnemy
-      ? `<div class="qt-item" data-qt-go="enemyHero" style="cursor:pointer;background:rgba(127,29,29,.42);border:1px solid rgba(248,113,113,.55);border-radius:6px;padding:3px 7px;margin-bottom:5px;color:#fecaca;font-weight:700" title="点击镜头定位至入侵敌将">⚠ 敌将逼近：${visEnemy.data?.name || '暗影领主'}</div>`
+      ? `<div class="qt-item" data-qt-go="enemyHero" style="cursor:pointer;background:rgba(127,29,29,.42);border:1px solid rgba(248,113,113,.55);border-radius:6px;padding:3px 7px;margin-bottom:5px;color:#fecaca;font-weight:700" title="${en ? 'Click to focus enemy hero' : '点击镜头定位至入侵敌将'}">⚠ ${en ? 'Enemy Spotted' : '敌将逼近'}：${visEnemy.data?.name || (en ? 'Shadow Lord' : '暗影领主')}</div>`
       : '';
     const regHtml = campHtml + enemyWarnHtml + (curReg
-      ? `<div class="qt-region" data-qt-go="worldmap" style="color:${curReg.color || 'var(--gold)'};cursor:pointer" title="点击打开全屏交互式战略世界沙盘 (T)">📍 ${curReg.name} <small style="color:var(--text-dim)">(${regCount}/5 疆域)</small></div>`
+      ? `<div class="qt-region" data-qt-go="worldmap" style="color:${curReg.color || 'var(--gold)'};cursor:pointer" title="${en ? 'Open Fullscreen Strategic World Map (T)' : '点击打开全屏交互式战略世界沙盘 (T)'}">📍 ${curReg.name} <small style="color:var(--text-dim)">(${regCount}/5 ${en ? 'Regions' : '疆域'})</small></div>`
       : '');
     this.els.qtBody.innerHTML = regHtml + items.map(it =>
       `<div class="qt-item ${it.main ? 'main' : ''} ${it.done ? 'done' : ''}" data-qt-go="${it.key}" style="cursor:pointer" title="点击快捷定位目标">
