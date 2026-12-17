@@ -56,6 +56,7 @@ export class Battle {
     this.buildings = o.buildings || {};
     this.warMachines = o.warMachines || {};
     this.weekEvent = o.weekEvent || null;
+    this.mutators = o.mutators || [];
     this.shadows = o.shadows !== false;
 
     this.stacks = [];
@@ -2427,7 +2428,7 @@ export class Battle {
   spellCost(key) {
     const sp = SPELLS[key];
     if (!sp) return 99;
-    const disc = (this.skill('sorcery') >= 3 ? 1 : 0) + (this.heroBonus?.mpDiscount || 0);
+    const disc = (this.skill('sorcery') >= 3 ? 1 : 0) + (this.heroBonus?.mpDiscount || 0) + (this.mutators?.includes('arcane_surge') ? 1 : 0);
     return Math.max(1, sp.cost - disc);
   }
   selectSpell(key) {

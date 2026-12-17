@@ -70,7 +70,7 @@ async function main() {
   check('标题画面展示模式关闭迷雾', await evl(`__game.world.showcaseMode === true && __game.world.fogMesh.visible === false`));
   check('4 大剧本选择器存在', await evl(`document.querySelectorAll('#scenario-picker .pick-card').length === 4`));
   check('4 大英雄职业选择器存在', await evl(`document.querySelectorAll('#class-picker .pick-card').length === 4`));
-  check('4 大 Steam 挑战词条选择器存在', await evl(`document.querySelectorAll('#mutator-picker .mut-pill').length === 4`));
+  check('6 大 Steam 挑战词条选择器存在', await evl(`document.querySelectorAll('#mutator-picker .mut-pill').length === 6`));
   // 测试 Steam 全球双语热切换（中文 -> English -> 中文）
   await evl(`document.getElementById('btn-lang-toggle').click()`);
   await sleep(100);
@@ -82,9 +82,9 @@ async function main() {
   // 测试 3 章节联动剧情战役弹窗 + 层级不被标题页遮挡
   await evl(`document.getElementById('btn-start-campaign').click()`);
   await sleep(160);
-  check('3 章节联动剧情战役《王座纪元三部曲》弹窗正常展示且位于标题页上方', await evl(`(() => {
+  check('3 章节联动剧情战役《王座纪元三部曲》弹窗正常展示且含王座编年殿堂', await evl(`(() => {
     const box = document.getElementById('modal-box');
-    if (!box || document.querySelectorAll('[data-camp-ch]').length !== 3 || !box.textContent.includes('翡翠破晓')) return false;
+    if (!box || document.querySelectorAll('[data-camp-ch]').length !== 3 || !box.textContent.includes('翡翠破晓') || !document.getElementById('camp-chronicle-bar')) return false;
     const r = box.getBoundingClientRect();
     const topEl = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return !!topEl && (box === topEl || box.contains(topEl));

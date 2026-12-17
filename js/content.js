@@ -375,10 +375,12 @@ export const WEEK_EVENTS = [
 
 // ---------- Steam 高复玩挑战词条（Mutators，可选组合开启） ----------
 export const MUTATORS = {
-  ironman:      { id: 'ironman',      name: '☠ 铁人模式', desc: '禁用移动撤销与手动读档，硬核一命征战' },
-  blitz_wealth: { id: 'blitz_wealth', name: '✦ 黄金时代', desc: '开局金币 +3000、木材 +15、矿石 +15，畅快爆兵建城' },
-  dragon_fury:  { id: 'dragon_fury',  name: '🔥 巨龙狂潮', desc: '野怪每 2 天增兵且黑龙守军强化 +40%，终极试炼' },
-  fogless:      { id: 'fogless',      name: '👁 全图洞察', desc: '开局驱散全岛战争迷雾，运筹帷幄纯战略博弈' },
+  ironman:        { id: 'ironman',        name: '☠ 铁人模式', desc: '禁用移动撤销与手动读档，硬核一命征战' },
+  blitz_wealth:   { id: 'blitz_wealth',   name: '✦ 黄金时代', desc: '开局金币 +3000、木材 +15、矿石 +15，畅快爆兵建城' },
+  dragon_fury:    { id: 'dragon_fury',    name: '🔥 巨龙狂潮', desc: '野怪每 2 天增兵且黑龙守军强化 +40%，终极试炼' },
+  fogless:        { id: 'fogless',        name: '👁 全图洞察', desc: '开局驱散全岛战争迷雾，运筹帷幄纯战略博弈' },
+  arcane_surge:   { id: 'arcane_surge',   name: '✨ 法力狂潮', desc: '英雄魔力上限翻倍且战斗施法耗魔 -1，但野外魔物 +20%' },
+  elite_vanguard: { id: 'elite_vanguard', name: '⚔ 精锐先锋', desc: '开局解锁精锐兵营并率皇家禁卫军出征，但敌城与黑龙 +25%' },
 };
 
 // ---------- 3 大经典战术战场阵型（英雄档案 H 随时切换） ----------

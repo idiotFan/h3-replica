@@ -2032,7 +2032,15 @@ export class UI {
     const render = () => {
       const prog = loadCampaign();
       const ch = prog.carryHero;
-      const allCleared = prog.cleared[1] && prog.cleared[2] && prog.cleared[3];
+      const clearedNums = [1, 2, 3].filter(n => !!prog.cleared[n]);
+      const allCleared = clearedNums.length === 3;
+      const totalDays = clearedNums.reduce((s, n) => s + (prog.cleared[n]?.day || 0), 0);
+      const campTitle = allCleared ? '👑 王座纪元永恒皇帝' : clearedNums.length === 2 ? '⚔ 双王克星大元帅' : clearedNums.length === 1 ? '🛡 翡翠解放者' : '🌱 新晋王国统帅';
+      const chronicleBar = `
+        <div id="camp-chronicle-bar" class="barracks ${clearedNums.length ? 'done' : ''}" style="margin-bottom:8px;justify-content:space-between;flex-wrap:wrap;gap:6px">
+          <span style="font-size:12px">📜 <b>王座编年殿堂</b> · 进度 <b>${clearedNums.length}/3</b> 章 · 军衔 <b style="color:var(--gold)">${campTitle}</b>${clearedNums.length ? ` · 最佳累计 <b>${totalDays}</b> 天` : ''}</span>
+          ${clearedNums.length ? '<button id="btn-camp-share" class="btn-gold btn-sm" type="button">📋 复制三部曲战绩</button>' : '<small style="color:var(--text-dim)">通关各章即可点亮编年史速通纪录</small>'}
+        </div>`;
       const carryBanner = ch
         ? `<div class="barracks done" style="margin-bottom:10px;justify-content:space-between">
              <div style="display:flex;align-items:center;gap:8px">
@@ -2066,6 +2074,7 @@ export class UI {
       this.openModal(
         `<div class="modal-title">${icon('crown', 20)} ${i18nT('camp.title', '剧情战役 · 《王座纪元三部曲》')}</div>
          ${allCleared ? '<div class="barracks done" style="justify-content:center;border-color:#fbbf24"><span>👑 恭喜加冕【王座三部曲永恒统帅】殿堂荣耀！三章全数通关！</span></div>' : ''}
+         ${chronicleBar}
          ${carryBanner}
          <div class="cards-wide" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">${cards}</div>
          <div class="modal-btns">
@@ -2074,6 +2083,13 @@ export class UI {
          </div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
+      const shareCamp = $('btn-camp-share');
+      if (shareCamp) shareCamp.onclick = () => {
+        const lines = clearedNums.map(n => `第${n}章(${prog.cleared[n].day}天·${prog.cleared[n].heroName})`).join(' | ');
+        const txt = `【英雄无敌 3D · 王座纪元三部曲】${campTitle} · 已通关 ${clearedNums.length}/3 章（累计 ${totalDays} 天）· ${lines}`;
+        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).catch(() => {});
+        this.toast('📋 已复制三部曲荣誉战绩到剪贴板！', 'good');
+      };
       $('btn-camp-reset').onclick = () => {
         resetCampaign();
         this.toast('剧情战役进度已重置', 'warn');

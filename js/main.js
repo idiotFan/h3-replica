@@ -1659,6 +1659,18 @@ function resetState(opts = null) {
     h.mp = h.mpMax;
     Object.assign(h.skills, cls.startSkills || {});
   }
+  if (state.mutators.includes('arcane_surge')) {
+    h.mpMax = h.mpMax * 2;
+    h.mp = h.mpMax;
+  }
+  if (state.mutators.includes('elite_vanguard')) {
+    h.army = [
+      { type: 'pikeman2', count: 20 },
+      { type: 'archer2', count: 10 },
+      { type: 'griffin2', count: 4 },
+      { type: 'swordsman2', count: 6 },
+    ];
+  }
   state.hero = h;
   state.heroes = [h];
   state.activeHeroIdx = 0;
@@ -1679,7 +1691,7 @@ function resetState(opts = null) {
   state.marketSold = {};
   state.lastBattleReport = null;
   state.battleHistory = [];
-  state.battlesWon = 0; state.totalKills = 0; state.barracksUpgraded = false;
+  state.battlesWon = 0; state.totalKills = 0; state.barracksUpgraded = state.mutators.includes('elite_vanguard');
   state.won = false; state.over = false;
   clearGrantLog();
 }
@@ -1804,13 +1816,29 @@ function startNewGame(opts = null) {
   }
   syncMultiHeroBindings();
   world.setHeroDisplayName(state.hero.name);
-  // 挑战词条生效：全图洞察 / 巨龙狂潮
+  // 挑战词条生效：全图洞察 / 巨龙狂潮 / 法力狂潮 / 精锐先锋
   if (state.mutators.includes('fogless')) world.revealRadius(20, 20, 45);
   if (state.mutators.includes('dragon_fury')) {
     const boss = [...world.objects.values()].find(o => o.kind === 'monster' && o.data.boss);
     if (boss) {
       boss.data.stacks.forEach(s => { s.count = Math.max(1, Math.round(s.count * 1.4)); });
       world.refreshLabel(boss);
+    }
+  }
+  if (state.mutators.includes('arcane_surge')) {
+    for (const o of world.objects.values()) {
+      if (o.kind === 'monster' && !o.data.boss && Array.isArray(o.data.stacks)) {
+        o.data.stacks.forEach(s => { s.count = Math.max(1, Math.round(s.count * 1.2)); });
+        world.refreshLabel(o);
+      }
+    }
+  }
+  if (state.mutators.includes('elite_vanguard')) {
+    for (const o of world.objects.values()) {
+      if ((o.kind === 'enemyCastle' || (o.kind === 'monster' && o.data.boss)) && Array.isArray(o.data.stacks)) {
+        o.data.stacks.forEach(s => { s.count = Math.max(1, Math.round(s.count * 1.25)); });
+        world.refreshLabel(o);
+      }
     }
   }
   const mutStr = state.mutators.length ? ` · 词条：${state.mutators.map(k => MUTATORS[k]?.name || k).join(' ')}` : '';
@@ -2418,6 +2446,7 @@ function startBattle(encounterObj) {
     buildings: state.buildings || {},
     warMachines: wmPass,
     weekEvent: state.weekEvent || null,
+    mutators: state.mutators || [],
     shadows: state.quality !== 'low',
     ui,
     onSpellCast: (spKey) => {
