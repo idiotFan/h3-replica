@@ -1680,6 +1680,45 @@ export class WorldMap {
     return { x: destObj.x, y: destObj.y };
   }
 
+  /** 次元之门：开启/关闭 6 格空间跃迁范围紫金光环（关闭时彻底释放几何体，零显存泄漏） */
+  setDimensionDoorMode(active) {
+    this.dimDoorActive = !!active;
+    if (this._dimDoorRing) {
+      this.scene.remove(this._dimDoorRing);
+      disposeObject3D(this._dimDoorRing);
+      this._dimDoorRing = null;
+    }
+    if (active && this.heroMesh && this.scene) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(6 * TILE - 0.25, 6 * TILE + 0.12, 64), mat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(this.heroMesh.position.x, this.heroMesh.position.y + 0.35, this.heroMesh.position.z);
+      this.scene.add(ring);
+      this._dimDoorRing = ring;
+    }
+  }
+
+  /** 次元之门：校验距离 <= 6 且已探索可通行无阻挡后瞬间跨障传送 */
+  teleportHeroToTile(tx, ty) {
+    if (!this.inBounds(tx, ty) || !this.passable(tx, ty)) return null;
+    if (this.explored && this.explored[tx] && !this.explored[tx][ty]) return null;
+    if (Math.hypot(tx - this.hero.x, ty - this.hero.y) > 6.35) return null;
+    const occ = this.objects.get(key(tx, ty));
+    if (occ && (occ.kind === 'monster' || occ.kind === 'enemyHero' || occ.kind === 'castle' || occ.kind === 'enemyCastle')) return null;
+    if (this.playerHeroes.some(ph => ph !== this.hero && ph.x === tx && ph.y === ty)) return null;
+    this.clearUndo();
+    this.hero.x = tx;
+    this.hero.y = ty;
+    const w = this.tileWorld(tx, ty);
+    this.heroMesh.position.set(w.x, w.y, w.z);
+    if (this.dustPool) {
+      for (let i = 0; i < 8; i++) this.spawnDust(this.heroMesh.position);
+    }
+    this.updateFog();
+    this.collectAt(tx, ty, null);
+    return { x: tx, y: ty };
+  }
+
   /** 切换当前操控的活跃玩家英雄 */
   switchActiveHero(idx) {
     if (idx < 0 || idx >= this.playerHeroes.length || this.moving) return false;
@@ -2423,6 +2462,10 @@ export class WorldMap {
     this.updateDayNight();
     if (this.hoverRing && this.hoverRing.visible) {
       this.hoverRing.scale.setScalar(1 + Math.sin(this.time * 5.2) * 0.06);
+    }
+    if (this._dimDoorRing) {
+      this._dimDoorRing.rotation.z += dt * 0.35;
+      this._dimDoorRing.material.opacity = 0.56 + Math.sin(this.time * 4.2) * 0.2;
     }
     if (this.oceanMat) {
       this.oceanMat.uniforms.uTime.value = this.time;

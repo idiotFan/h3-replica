@@ -248,6 +248,28 @@ async function main() {
   const p2Before = await evl(`(__game.state.hero.army.find(a => a.type === 'pikeman2')?.count || 0)`);
   await evl(`__game.state.hero.mp = 25; __game.castAdventureSpell('summon_guard')`);
   check('冒险法术【圣殿召唤】隔空增援 8 名精锐枪兵', await evl(`(__game.state.hero.army.find(a => a.type === 'pikeman2')?.count || 0) === ${p2Before + 8}`));
+  // 测试经典第 6 冒险法术【次元之门】6 格空间瞬移 + 疆域发现横幅
+  const ddOk = await evl(`(() => {
+    __game.state.hero.mp = 25;
+    __game.castAdventureSpell('dimension_door');
+    if (!__game.world.dimDoorActive) return false;
+    const hx = __game.world.hero.x, hy = __game.world.hero.y;
+    for (let dx = -5; dx <= 5; dx++) for (let dy = -5; dy <= 5; dy++) {
+      if (Math.hypot(dx, dy) < 2 || Math.hypot(dx, dy) > 5.5) continue;
+      const tx = hx + dx, ty = hy + dy;
+      if (__game.executeDimensionDoor(tx, ty)) {
+        return __game.world.hero.x === tx && __game.world.hero.y === ty && !__game.world.dimDoorActive;
+      }
+    }
+    return false;
+  })()`);
+  check('冒险法术【次元之门】开启 6 格紫金光环并成功穿障瞬移', ddOk);
+  const regOk = await evl(`(() => {
+    __game.world.hero.x = 30; __game.world.hero.y = 8;
+    const reg = __game.checkRegionDiscovery();
+    return !!reg && reg.id === 'dragon_wastes' && !!document.getElementById('region-banner');
+  })()`);
+  check('踏入新大陆生态疆域触发电影级发现横幅与探索经验奖励', regOk);
 
   console.log('== 3. 三方尖碑与圣杯奇观 + 周事件 ==');
   await evl(`(() => {

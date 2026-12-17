@@ -23,6 +23,7 @@ import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startCastleM
 import { setLang, getLang } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, loadCampaign, recordCampaignChapterWin } from './campaign.js';
 import { createArenaStartingArmy, getArenaWave, rollArenaDraftChoices, recordArenaWave, loadArenaRecord } from './arena.js';
+import { getRegionAt } from './regions.js';
 
 // ---------- 冒烟测试参数（?smoke=map|battle） ----------
 const SMOKE = new URLSearchParams(location.search).get('smoke');
@@ -105,6 +106,7 @@ const state = {
   landmarksVisited: 0,
   unlockedSpells: [],
   chronicle: [],
+  discoveredRegions: ['royal_heartland'],
   capturedCastles: 0,
   lastBattleReport: null,
   battleHistory: [],
@@ -567,7 +569,9 @@ function castAdventureSpell(spellKey, targetCastle = null) {
   if (!unlocked) { ui.toast(`需要修建魔法塔 ${sp.tier} 级方可施放【${sp.name}】`, 'warn'); return false; }
   if (h.mp < sp.cost) { ui.toast('英雄魔力不足', 'warn'); return false; }
   const curWeek = Math.floor((state.day - 1) / 7) + 1;
-  if (sp.daily && h._hasteDay === state.day) { ui.toast('今日已施放过疾风行军', 'warn'); return false; }
+  if (sp.daily && (spellKey === 'dimension_door' ? h._dimDoorDay === state.day : h._hasteDay === state.day)) {
+    ui.toast(`今日已施放过【${sp.name}】`, 'warn'); return false;
+  }
   if (sp.weekly && state._summonWeek === curWeek) { ui.toast('本周已施放过圣殿召唤', 'warn'); return false; }
 
   if (spellKey === 'haste_march') {
@@ -627,11 +631,65 @@ function castAdventureSpell(spellKey, targetCastle = null) {
     playRichSfx('horn');
     worldFloater(`✦ 召唤 ${UNITS[uType].name}x8`, 'heal');
     ui.toast(`施放【圣殿召唤】：${UNITS[uType].name} x8 跨越空间加入麾下！`, 'good');
+  } else if (spellKey === 'dimension_door') {
+    world.setDimensionDoorMode(true);
+    sfx('magic');
+    ui.guide('✦ 次元之门已开启：点击紫环内 6 格任意可通行陆地穿障瞬移！（按 Esc 取消）');
+    return true;
   }
   addCareerStat('spellsCast', 1);
   refreshUI();
   saveGame();
   return true;
+}
+
+/** 执行次元之门跨障瞬移到指定地块 */
+function executeDimensionDoor(tx, ty) {
+  if (!world.dimDoorActive) return false;
+  const sp = ADVENTURE_SPELLS.dimension_door;
+  const h = state.hero;
+  if (h.mp < sp.cost) {
+    world.setDimensionDoorMode(false);
+    ui.toast('英雄魔力不足', 'warn');
+    return false;
+  }
+  const dest = world.teleportHeroToTile(tx, ty);
+  if (!dest) {
+    ui.toast('目标位置超出 6 格范围或无法落脚（点击紫环内空地，或按 Esc 取消）', 'warn');
+    return false;
+  }
+  world.setDimensionDoorMode(false);
+  h.mp -= sp.cost;
+  h._dimDoorDay = state.day;
+  cameraFree = false;
+  setCameraMap(true);
+  playRichSfx('grail');
+  world.spawnHeroBurst(0xc084fc);
+  worldFloater('✦ 次元之门跃迁', 'crit');
+  ui.toast(`施放【次元之门】：穿山越岭瞬移至 (${tx}, ${ty})！`, 'good');
+  addChronicle(`${(h.name || '英雄').split(' · ')[0]} 施放【次元之门】跨越空间天险`);
+  unlockAchievement('portal_walker');
+  addCareerStat('spellsCast', 1);
+  checkRegionDiscovery();
+  refreshUI();
+  saveGame();
+  return true;
+}
+
+/** 踏入新大陆生态疆域时触发电影级探索发现横幅与探索经验奖励 */
+function checkRegionDiscovery() {
+  if (state.mode !== 'map' || state.over || !world || !world.built) return null;
+  const reg = getRegionAt(world.hero.x, world.hero.y, state.scenario, MAP.W, MAP.H);
+  state.discoveredRegions = state.discoveredRegions || ['royal_heartland'];
+  if (reg && !state.discoveredRegions.includes(reg.id)) {
+    state.discoveredRegions.push(reg.id);
+    grantHeroXp(state.hero, 60);
+    playRichSfx('ui_tab');
+    ui.showRegionDiscovery(reg);
+    addChronicle(`探索发现新疆域【${reg.name}】`);
+    return reg;
+  }
+  return null;
 }
 
 function openHeroSheetModal() {
@@ -1096,7 +1154,7 @@ const world = new WorldMap(mapScene, {
     }
     startBattle(obj);
   },
-  onArrive() { refreshUI(); if (world._undoState) ui.setUndoAvailable(true); },
+  onArrive() { checkRegionDiscovery(); refreshUI(); if (world._undoState) ui.setUndoAvailable(true); },
 });
 // 英雄移动力镜像到 state.hero 方便 UI
 bindHeroMoveGetters(state.hero, world.hero);
@@ -1141,6 +1199,7 @@ function buildSavePayload() {
       landmarksVisited: state.landmarksVisited,
       unlockedSpells: state.unlockedSpells,
       chronicle: (state.chronicle || []).slice(-60),
+      discoveredRegions: state.discoveredRegions || ['royal_heartland'],
       capturedCastles: state.capturedCastles || 0,
       battleHistory: (state.battleHistory || []).slice(0, 8),
       battlesWon: state.battlesWon, totalKills: state.totalKills,
@@ -1249,6 +1308,7 @@ function applySavedState(s) {
   state.landmarksVisited = s.landmarksVisited || 0;
   state.unlockedSpells = s.unlockedSpells || [];
   state.chronicle = Array.isArray(s.chronicle) ? s.chronicle.slice(-60) : [];
+  state.discoveredRegions = Array.isArray(s.discoveredRegions) && s.discoveredRegions.length ? s.discoveredRegions : ['royal_heartland'];
   state.capturedCastles = s.capturedCastles || 0;
   state.battleHistory = Array.isArray(s.battleHistory) ? s.battleHistory.slice(0, 8) : [];
   state.lastBattleReport = state.battleHistory[0] || null;
@@ -1385,6 +1445,7 @@ function resetState(opts = null) {
   state.landmarksVisited = 0;
   state.unlockedSpells = [];
   state.chronicle = [];
+  state.discoveredRegions = ['royal_heartland'];
   state.capturedCastles = 0;
   state.marketArtifacts = rollMarketArtifacts();
   state.marketSold = {};
@@ -2313,6 +2374,14 @@ renderer.domElement.addEventListener('pointerup', e => {
   if (state.mode === 'map' && !world.moving && !world.enemyTurn && !state.over) {
     cameraFree = false; // 点击大地图恢复跟随英雄
     // 先测对象（过滤雾下不可见对象），再测地形
+    if (world.dimDoorActive) {
+      const th = raycaster.intersectObject(world.terrain);
+      if (th.length) {
+        const t = world.worldToTile(th[0].point.x, th[0].point.z);
+        executeDimensionDoor(t.x, t.y);
+      }
+      return;
+    }
     const objMeshes = visibleObjMeshes();
     let hits = raycaster.intersectObjects(objMeshes, true);
     if (hits.length) {
@@ -2505,6 +2574,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (e.code === 'Escape') {
+    if (world.dimDoorActive) { world.setDimensionDoorMode(false); ui.toast('已取消【次元之门】瞄准', ''); return; }
     if (ui.isSpellMenuOpen()) { battle?.cancelSpell(); return; }
     if (ui.isModalOpen()) { ui.closeModal(); return; }
     if (state.mode === 'map' || state.mode === 'battle') { openSettings(); return; }
@@ -2666,7 +2736,7 @@ loop();
 
 // ---------- 调试句柄 ----------
 window.__game = { state, world, ui, getBattle: () => battle, startBattle, startArenaRun, endTurn, saveGame, readSave, maybeSpawnEnemy,
-  castAdventureSpell, triggerRandomEvent, setLang, getLang,
+  castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, setLang, getLang,
   getGpuMemory: () => ({ ...renderer.info.memory }),
   getCamTarget: () => controls.target, getCamPos: () => camera.position,
   // 联调/回归用

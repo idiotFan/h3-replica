@@ -422,6 +422,22 @@ export class UI {
   }
   setHint(text) { this.els.battleHint.textContent = text; }
 
+  /** 踏入新大陆疆域时的电影级非阻塞发现横幅 */
+  showRegionDiscovery(region) {
+    if (!region) return;
+    document.getElementById('region-banner')?.remove();
+    const d = document.createElement('div');
+    d.id = 'region-banner';
+    d.className = 'region-banner';
+    d.style.borderColor = region.color || 'var(--gold)';
+    d.innerHTML = `<div class="rb-kicker">✦ 探索发现新疆域 · +60 经验</div>
+      <div class="rb-title" style="color:${region.color || 'var(--gold)'}">${region.name}</div>
+      <div class="rb-sub">${region.sub}</div>`;
+    document.body.appendChild(d);
+    setTimeout(() => d.classList.add('rb-out'), 3000);
+    setTimeout(() => d.remove(), 3600);
+  }
+
   /** 战场高光瞬间全屏边缘暗角辉光冲击（暴击金光 / 烈焰吐息 / 奥术绝技） */
   flashVignette(kind = 'gold') {
     const v = $('vignette');
@@ -2400,7 +2416,7 @@ export class UI {
     const curWeek = Math.floor((state.day - 1) / 7) + 1;
     const cards = Object.values(ADVENTURE_SPELLS).map(sp => {
       const unlocked = sp.tier <= mageTier || (sp.archmageFreeTier && h.classId === 'archmage');
-      const usedDaily = sp.daily && h._hasteDay === state.day;
+      const usedDaily = sp.daily && (sp.id === 'dimension_door' ? h._dimDoorDay === state.day : h._hasteDay === state.day);
       const usedWeekly = sp.weekly && state._summonWeek === curWeek;
       const noMp = h.mp < sp.cost;
       const dis = !unlocked || usedDaily || usedWeekly || noMp;
