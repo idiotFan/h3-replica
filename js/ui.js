@@ -282,11 +282,17 @@ export class UI {
     if (this.els.rOre?.parentElement) this.els.rOre.parentElement.title = `每日矿石收入 (+${inc.ore}/天)：矿石场 +${bd.minesOre || 0}${bd.bonusMat ? ` · 宗师理财 +${bd.bonusMat}` : ''}${bd.weekMat ? ` · 炼金周 +${bd.weekMat}` : ''}\n（点击直达王国市场 / 城镇建设）`;
     // 经典 H3 体验细节：当全部未休整英雄移动力耗尽时，结束回合按钮温和闪耀翡翠金光提醒进入下一天
     const heroes = state.heroes && state.heroes.length ? state.heroes : [state.hero];
-    const allSpent = heroes.every(h => h._sleeping || Math.floor(h.movePoints ?? 0) <= 0);
+    const readyHeroes = heroes.filter(h => !h._sleeping && Math.floor(h.movePoints ?? 0) > 0);
+    const allSpent = readyHeroes.length === 0;
     const endBtn = $('btn-endturn');
     if (endBtn) {
       endBtn.classList.toggle('btn-endturn-ready', allSpent && state.mode === 'map');
       endBtn.classList.toggle('pulse-ready', allSpent && state.mode === 'map');
+      const daysToWeek = 7 - ((d - 1) % 7);
+      const heroNote = allSpent
+        ? '✔ 全部待命英雄今日行军完毕，按空格进入下一天！'
+        : `⚠ 尚有 ${readyHeroes.length} 位英雄仍有剩余移动力未用完（按 N 键快捷切换）`;
+      endBtn.title = `进入第 ${d + 1} 天 · 预计入账：+${inc.gold} 金、+${inc.wood} 木、+${inc.ore} 矿\n下周天象刷新：${daysToWeek === 1 ? '明日破晓触发！' : `还剩 ${daysToWeek} 天`}\n${heroNote}`;
     }
   }
 
@@ -381,8 +387,9 @@ export class UI {
       const mpLeft = Math.floor(h.movePoints ?? 0);
       const readyDot = (!h._sleeping && mpLeft > 0) ? '<span style="color:#4ade80;font-size:9px" title="尚有移动力可行动">●</span>' : '';
       const spBadge = (h.skillPoints || 0) > 0 ? `<span class="sp-tip" style="color:#fde047;font-weight:700;margin-left:2px" title="尚有 ${h.skillPoints} 点未分配技能点">★</span>` : '';
+      const totArmy = (h.army || []).reduce((s, a) => s + (a.count || 0), 0);
       return `
-      <div class="hero-tab ${i === activeIdx ? 'active' : ''}" data-hi="${i}" style="${h._sleeping ? 'opacity:.65' : ''}" title="${h.name} Lv.${h.level} · 移动 ${mpLeft}/${h.moveMax ?? 15} · 魔法 ${h.mp}/${h.mpMax}${h.skillPoints ? ` · 待分配技能点 ${h.skillPoints}` : ''}（快捷键 ${i + 1}）">
+      <div class="hero-tab ${i === activeIdx ? 'active' : ''}" data-hi="${i}" style="${h._sleeping ? 'opacity:.65' : ''}" title="${h.name} Lv.${h.level} · 攻${h.atk}/防${h.def} · 兵力 ${totArmy} · 移动 ${mpLeft}/${h.moveMax ?? 15} · 魔法 ${h.mp}/${h.mpMax}${h.skillPoints ? ` · 待分配技能点 ${h.skillPoints}` : ''}（快捷键 ${i + 1}）">
         ${heroPortrait(h.classId, 20)}
         ${readyDot}<span>${h._sleeping ? '💤 ' : ''}${(h.name || '英雄').split(' · ')[0]} Lv.${h.level}${spBadge}</span>
         <span class="hero-tab-mp" style="${mpLeft > 0 && !h._sleeping ? 'color:#86efac' : ''}">${mpLeft}/${h.moveMax ?? 15}</span>
@@ -1135,7 +1142,10 @@ export class UI {
           }).join('') + `</div>`;
         }
       } else if (activeTab === 'market') {
-        const buildPriority = ['grail_shrine', 'city_hall', 'tavern', 'citadel', 'mage_guild_2', 'blacksmith', 'marketplace', 'stables', 'castle_keep', 'mage_guild_3', 'capitol'];
+        const capMkt = Math.min(2, state.capturedCastles || 0);
+        const buyRate = 350 - capMkt * 50;   // 1座城堡=350金/2材，光复要塞降至 300 / 250 金！
+        const sellRate = 300 + capMkt * 60;  // 1座城堡=300金/3材，光复要塞升至 360 / 420 金！
+        const buildPriority = ['grail_shrine', 'city_hall', 'tavern', 'citadel', 'mage_guild_2', 'blacksmith', 'marketplace', 'stables_town', 'castle_keep', 'mage_guild_3', 'capitol'];
         const nextBldId = buildPriority.find(bid => {
           const b = TOWN_BUILDINGS[bid];
           return b && !bld[bid] && (b.req || []).every(r => r === '__grail__' ? !!state.grailFound : !!bld[r]);
@@ -1144,7 +1154,7 @@ export class UI {
         const needW = nextBld ? Math.max(0, (nextBld.cost.wood || 0) - state.res.wood) : 0;
         const needO = nextBld ? Math.max(0, (nextBld.cost.ore || 0) - state.res.ore) : 0;
         const wPacks = Math.ceil(needW / 2), oPacks = Math.ceil(needO / 2);
-        const autoGold = (wPacks + oPacks) * 350;
+        const autoGold = (wPacks + oPacks) * buyRate;
         const autoBalHtml = (bld.marketplace && nextBld && (needW > 0 || needO > 0))
           ? `<div class="barracks" style="margin-top:8px;border-color:var(--gold)">
                <span>⚖ <b>军师配平建材</b>：为修建【${nextBld.name}】一键购齐缺口（${wPacks ? `+${wPacks * 2}木 ` : ''}${oPacks ? `+${oPacks * 2}矿` : ''}，共耗 <b>${autoGold}</b> 金）</span>
@@ -1152,24 +1162,26 @@ export class UI {
              </div>`
           : '';
         const marketSection = bld.marketplace ? `
-          <div class="sec-title">王国资源市场</div>
+          <div class="sec-title">王国资源市场${capMkt ? ` <small style="color:#4ade80">🏰 多城商贸优待（购${buyRate}金 / 售${sellRate}金）</small>` : ''}</div>
           <div class="market-grid">
             <div class="card">
               <div class="card-title">${icon('wood', 14)} 购入木材 / 矿石</div>
-              <div class="card-stats">用金币采购紧缺建材（350 金币 = 2 单位）</div>
+              <div class="card-stats">用金币采购紧缺建材（${buyRate} 金币 = 2 单位）</div>
               <div class="card-btns">
-                <button data-trade="buy_wood" ${state.res.gold >= 350 ? '' : 'disabled'}>350金 → 2木</button>
-                <button data-trade="buy_wood_bulk" ${state.res.gold >= 1050 ? '' : 'disabled'}>1050金 → 6木</button>
-                <button data-trade="buy_ore" ${state.res.gold >= 350 ? '' : 'disabled'}>350金 → 2矿</button>
-                <button data-trade="buy_ore_bulk" ${state.res.gold >= 1050 ? '' : 'disabled'}>1050金 → 6矿</button>
+                <button data-trade="buy_wood" ${state.res.gold >= buyRate ? '' : 'disabled'}>${buyRate}金 → 2木</button>
+                <button data-trade="buy_wood_bulk" ${state.res.gold >= buyRate * 3 ? '' : 'disabled'}>${buyRate * 3}金 → 6木</button>
+                <button data-trade="buy_ore" ${state.res.gold >= buyRate ? '' : 'disabled'}>${buyRate}金 → 2矿</button>
+                <button data-trade="buy_ore_bulk" ${state.res.gold >= buyRate * 3 ? '' : 'disabled'}>${buyRate * 3}金 → 6矿</button>
               </div>
             </div>
             <div class="card">
               <div class="card-title">${icon('gold', 14)} 出售富余资源</div>
-              <div class="card-stats">将多余木材或矿石变现招募部队（3 单位 = 300 金币）</div>
+              <div class="card-stats">将多余木材或矿石变现招募部队（3 单位 = ${sellRate} 金币）</div>
               <div class="card-btns">
-                <button data-trade="sell_wood" ${state.res.wood >= 3 ? '' : 'disabled'}>3木 → 300金</button>
-                <button data-trade="sell_ore" ${state.res.ore >= 3 ? '' : 'disabled'}>3矿 → 300金</button>
+                <button data-trade="sell_wood" ${state.res.wood >= 3 ? '' : 'disabled'}>3木 → ${sellRate}金</button>
+                <button data-trade="sell_wood_bulk" ${state.res.wood >= 9 ? '' : 'disabled'}>9木 → ${sellRate * 3}金</button>
+                <button data-trade="sell_ore" ${state.res.ore >= 3 ? '' : 'disabled'}>3矿 → ${sellRate}金</button>
+                <button data-trade="sell_ore_bulk" ${state.res.ore >= 9 ? '' : 'disabled'}>9矿 → ${sellRate * 3}金</button>
               </div>
             </div>
           </div>${autoBalHtml}` : `<div class="barracks"><span>尚未修建【王国市场】，建成后可自由兑换金币、木材与矿石。</span></div>`;
@@ -1478,10 +1490,13 @@ export class UI {
         };
       });
 
-      // 市场交易
+      // 市场交易（受光复敌方要塞数量加成：经典 H3 多城商贸优待汇率）
+      const capMktOp = Math.min(2, state.capturedCastles || 0);
+      const buyR = 350 - capMktOp * 50;
+      const sellR = 300 + capMktOp * 60;
       const autoBalBtn = $('btn-market-autobal');
       if (autoBalBtn) autoBalBtn.onclick = () => {
-        const buildPriority = ['grail_shrine', 'city_hall', 'tavern', 'citadel', 'mage_guild_2', 'blacksmith', 'marketplace', 'stables', 'castle_keep', 'mage_guild_3', 'capitol'];
+        const buildPriority = ['grail_shrine', 'city_hall', 'tavern', 'citadel', 'mage_guild_2', 'blacksmith', 'marketplace', 'stables_town', 'castle_keep', 'mage_guild_3', 'capitol'];
         const nid = buildPriority.find(bid => {
           const b = TOWN_BUILDINGS[bid];
           return b && !bld[bid] && (b.req || []).every(r => r === '__grail__' ? !!state.grailFound : !!bld[r]);
@@ -1490,7 +1505,7 @@ export class UI {
         if (!nb) return;
         const wp = Math.ceil(Math.max(0, (nb.cost.wood || 0) - state.res.wood) / 2);
         const op = Math.ceil(Math.max(0, (nb.cost.ore || 0) - state.res.ore) / 2);
-        const costG = (wp + op) * 350;
+        const costG = (wp + op) * buyR;
         if (costG <= 0 || state.res.gold < costG) return;
         state.res.gold -= costG;
         state.res.wood += wp * 2;
@@ -1503,12 +1518,14 @@ export class UI {
       this.els.modalBox.querySelectorAll('button[data-trade]').forEach(btn => {
         btn.onclick = () => {
           const act = btn.dataset.trade;
-          if (act === 'buy_wood' && state.res.gold >= 350) { state.res.gold -= 350; state.res.wood += 2; }
-          else if (act === 'buy_wood_bulk' && state.res.gold >= 1050) { state.res.gold -= 1050; state.res.wood += 6; }
-          else if (act === 'buy_ore' && state.res.gold >= 350) { state.res.gold -= 350; state.res.ore += 2; }
-          else if (act === 'buy_ore_bulk' && state.res.gold >= 1050) { state.res.gold -= 1050; state.res.ore += 6; }
-          else if (act === 'sell_wood' && state.res.wood >= 3) { state.res.wood -= 3; state.res.gold += 300; }
-          else if (act === 'sell_ore' && state.res.ore >= 3) { state.res.ore -= 3; state.res.gold += 300; }
+          if (act === 'buy_wood' && state.res.gold >= buyR) { state.res.gold -= buyR; state.res.wood += 2; }
+          else if (act === 'buy_wood_bulk' && state.res.gold >= buyR * 3) { state.res.gold -= buyR * 3; state.res.wood += 6; }
+          else if (act === 'buy_ore' && state.res.gold >= buyR) { state.res.gold -= buyR; state.res.ore += 2; }
+          else if (act === 'buy_ore_bulk' && state.res.gold >= buyR * 3) { state.res.gold -= buyR * 3; state.res.ore += 6; }
+          else if (act === 'sell_wood' && state.res.wood >= 3) { state.res.wood -= 3; state.res.gold += sellR; }
+          else if (act === 'sell_wood_bulk' && state.res.wood >= 9) { state.res.wood -= 9; state.res.gold += sellR * 3; }
+          else if (act === 'sell_ore' && state.res.ore >= 3) { state.res.ore -= 3; state.res.gold += sellR; }
+          else if (act === 'sell_ore_bulk' && state.res.ore >= 9) { state.res.ore -= 9; state.res.gold += sellR * 3; }
           else return;
           playRichSfx('coin');
           onChange();
