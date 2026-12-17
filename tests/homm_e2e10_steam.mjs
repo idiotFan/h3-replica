@@ -329,7 +329,18 @@ async function main() {
   })()`));
   check('攻打敌方城堡进入专属攻城战地形', await evl(`(() => {
     const b = __game.getBattle();
-    return b && b.isSiege === true && b.obstacles.size >= 6 && !!b.siegeTowerPos && !!b.catapultPos && b.siegeWalls.length === 6 && !!b._ambientMotes && !!b.playerHeroVisual && !!b.enemyHeroVisual;
+    return b && b.isSiege === true && b.obstacles.size >= 6 && !!b.siegeTowerPos && !!b.catapultPos && b.siegeWalls.length === 6 && !!b._ambientMotes && !!b.playerHeroVisual && !!b.enemyHeroVisual && b.runeHexes.size === 2;
+  })()`));
+  check('战场【烈焰战魂符文】为驻足单位提供 +20% 实算伤害加成', await evl(`(() => {
+    const b = __game.getBattle();
+    const pr = [...b.runeHexes.values()].find(r => r.kind === 'power');
+    const a = b.aliveStacks(0)[0], d = b.aliveStacks(1)[0];
+    if (!pr || !a || !d) return false;
+    const oc = a.col, or = a.row;
+    a.col = pr.col; a.row = pr.row;
+    const p = b.previewDamage(a, d);
+    a.col = oc; a.row = or;
+    return p.notes.includes('战魂符文+20%');
   })()`));
   check('【铁壁护弓阵】将弓箭手优先部署于 (0,0) 安全角位', await evl(`(() => {
     const a = __game.getBattle().aliveStacks(0).find(s => s.t.shots);

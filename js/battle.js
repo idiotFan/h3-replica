@@ -47,6 +47,7 @@ export class Battle {
     this.theme = THEMES[this.themeKey] || THEMES.grass;
     this.isSiege = !!o.isSiege || !!this.theme.siege;
     this.isBoss = !!o.isBoss || !!this.theme.lava;
+    this.isArena = !!o.isArena;
     this.homeFortress = !!o.homeFortress;
     this.mageTier = o.mageTier || 1;
     this.unlockedSpells = o.unlockedSpells || [];
@@ -69,6 +70,7 @@ export class Battle {
     this.reach = new Map();
     this.attackable = new Set();
     this.obstacles = new Set();
+    this.runeHexes = new Map();
     this.time = 0;
     this.kills = 0;
     this.timeScale = 1;
@@ -358,6 +360,48 @@ export class Battle {
         ob.position.set(w.x, UNIT_Y, w.z);
         s.add(ob);
         placed++;
+      }
+    }
+
+    // 战术秘法符文六角格（首领战 / 攻城战 / 试炼塔 / 敌将决战：中场刷出 2 枚发光符文供双方抢占！）
+    if (this.isBoss || this.isSiege || this.isArena || (this.enemyHero && this.enemyHero.name)) {
+      const runeDefs = [
+        { kind: 'power', name: '烈焰战魂符文', desc: '驻足此格的部队攻击伤害 +20%（敌我双方皆可抢占）', color: 0xf97316, inner: 0xfde047 },
+        { kind: 'heal',  name: '圣泉治愈符文', desc: '驻足此格的部队每回合初自动恢复 10% 生命（可复活减员）', color: 0x10b981, inner: 0x6ee7b7 },
+      ];
+      for (let ri = 0; ri < runeDefs.length; ri++) {
+        const rd = runeDefs[ri];
+        let rc = -1, rr = -1, guard = 0;
+        while (guard++ < 120) {
+          const c = randInt(4, 7);
+          const r = ri === 0 ? randInt(1, 3) : randInt(4, 6);
+          const k = key(c, r);
+          if (!this.obstacles.has(k) && !this.runeHexes.has(k)) { rc = c; rr = r; break; }
+        }
+        if (rc < 0) continue;
+        const w = this.hexWorld(rc, rr);
+        const grp = new THREE.Group();
+        grp.position.set(w.x, 0.055, w.z);
+        const outer = new THREE.Mesh(
+          new THREE.RingGeometry(0.54, 0.72, 6),
+          new THREE.MeshBasicMaterial({ color: rd.color, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+        );
+        outer.rotation.x = -Math.PI / 2;
+        const inner = new THREE.Mesh(
+          new THREE.RingGeometry(0.22, 0.36, 6),
+          new THREE.MeshBasicMaterial({ color: rd.inner, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+        );
+        inner.rotation.x = -Math.PI / 2;
+        inner.position.y = 0.01;
+        const core = new THREE.Mesh(
+          new THREE.CircleGeometry(0.20, 6),
+          new THREE.MeshBasicMaterial({ color: rd.inner, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+        );
+        core.rotation.x = -Math.PI / 2;
+        core.position.y = 0.005;
+        grp.add(outer, inner, core);
+        s.add(grp);
+        this.runeHexes.set(key(rc, rr), { ...rd, col: rc, row: rr, grp, outer, inner, core });
       }
     }
 
@@ -960,6 +1004,21 @@ export class Battle {
     st.hexesMoved = 0;
     this.moved = false;
     this.activeSpell = null;
+    // 战术地形【圣泉治愈符文】：驻足部队每回合初自动恢复 10% 生命（可复活减员）
+    const standRune = this.runeAt(st.col, st.row);
+    if (standRune && standRune.kind === 'heal' && (st.count < st.maxCount || st.topHP < st.t.hp)) {
+      const healAmt = Math.max(8, Math.round(st.maxCount * st.t.hp * 0.10));
+      const before = st.count;
+      const pool = Math.min(st.maxCount * st.t.hp, (st.count - 1) * st.t.hp + st.topHP + healAmt);
+      st.count = Math.ceil(pool / st.t.hp);
+      st.topHP = pool - (st.count - 1) * st.t.hp;
+      this.ui.updateStackLabel(st);
+      this.ui.floaterAt(st, `圣泉符文+${healAmt}`, 'heal');
+      const w = this.hexWorld(st.col, st.row);
+      this.particles.burst(w.x, 0.7, w.z, { color: 0x34d399, n: 12, speed: 1.4, up: 2.0, life: 0.6 });
+      const rev = st.count - before;
+      this.ui.battleLog(`【圣泉治愈符文】滋养 ${st.t.name} 恢复 +${healAmt} 生命${rev ? `（复活 ${rev}）` : ''}！`, st.side === 0 ? 'ally' : 'enemy');
+    }
     // 圣殿天使专属被动【圣光复苏】：每战首次行动自动以圣光治愈/复活最残损友军（每名天使恢复 35 HP）
     if (st.type === 'angel' && !st.angelReviveUsed) {
       const allies = this.aliveStacks(st.side);
@@ -1580,8 +1639,18 @@ export class Battle {
       mult *= 1.25;
       notes.push('天界裁决+25%');
     }
+    // 战术地形【烈焰战魂符文】：驻足攻击伤害 +20%
+    if (this.runeAt(att.col, att.row)?.kind === 'power') {
+      mult *= 1.20;
+      notes.push('战魂符文+20%');
+    }
 
     return { mult, notes };
+  }
+
+  /** 查询指定六角格上的战术秘法符文 */
+  runeAt(c, r) {
+    return this.runeHexes?.get(key(c, r)) || null;
   }
 
   calcDamage(att, def, { shoot = false, dmgScale = 1 } = {}) {
@@ -2643,6 +2712,17 @@ export class Battle {
       for (let i = 0; i < this.battleBanners.length; i++) {
         const b = this.battleBanners[i];
         b.pivot.rotation.y = b.baseY + Math.sin(this.time * 3.4 + i * 1.8) * 0.24;
+      }
+    }
+    // 战场战术秘法符文六角格脉动旋转
+    if (this.runeHexes && this.runeHexes.size) {
+      for (const rn of this.runeHexes.values()) {
+        rn.outer.rotation.z += dt * 0.55;
+        rn.inner.rotation.z -= dt * 1.05;
+        const p = Math.sin(this.time * 3.4 + rn.col);
+        rn.outer.material.opacity = 0.58 + p * 0.18;
+        rn.inner.material.opacity = 0.52 + p * 0.20;
+        rn.core.material.opacity = 0.20 + p * 0.08;
       }
     }
     // 实时同步 3D 部队状态光环颜色与律动（祝福/嗜血/石肤护盾/减速/失明）

@@ -1746,6 +1746,7 @@ function launchArenaWave() {
     theme: wDef.theme || 'grass',
     isSiege: !!wDef.isSiege,
     isBoss: !!wDef.isBoss,
+    isArena: true,
     homeFortress: false,
     mageTier: ar.mageTier,
     unlockedSpells: ar.unlockedSpells,
@@ -2351,6 +2352,14 @@ renderer.domElement.addEventListener('pointermove', e => {
         battle.clearAttackPreview();
         battle.clearEnemyThreat();
         const canStep = battle.showHoverPath(hoverHex.col, hoverHex.row);
+        const rune = battle.runeAt(hoverHex.col, hoverHex.row);
+        if (rune) {
+          ui.showTooltip(e.clientX, e.clientY,
+            `<b style="color:${rune.kind === 'power' ? '#fb923c' : '#34d399'}">✦ ${rune.name}</b><br>` +
+            `${rune.desc}` +
+            (canStep ? `<br><span class="tt-ok">✔ 当前单位可直接进驻占领</span>` : ''));
+          shown = true;
+        }
         renderer.domElement.style.cursor = canStep ? 'pointer' : 'default';
       } else {
         battle.clearAttackPreview();
