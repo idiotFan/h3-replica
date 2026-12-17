@@ -245,7 +245,14 @@ export const LANDMARKS = {
   dwelling_griffin:   { name: '狮鹫悬崖', icon: 'fly',   desc: '占领后每周可在此额外招募狮鹫部队', recruit: 'griffin', weeklyStock: 4 },
   dwelling_archer:    { name: '林间箭塔', icon: 'bow',   desc: '占领后每周可在此额外招募弓箭手部队', recruit: 'archer', weeklyStock: 10 },
   dwelling_swordsman: { name: '骑士修道院', icon: 'shield', desc: '占领后每周可在此额外招募剑士部队', recruit: 'swordsman', weeklyStock: 5 },
+  mercenary_camp:     { name: '暗影佣兵营地', icon: 'skull', desc: '每周可用纯金币雇佣中立异族佣兵（恶狼/兽人/幽灵）加入军团！', mercenary: true },
 };
+
+export const MERCENARY_POOL = [
+  { type: 'wolf',  gold: 130, weeklyStock: 8 },
+  { type: 'orc',   gold: 210, weeklyStock: 6 },
+  { type: 'ghost', gold: 320, weeklyStock: 4 },
+];
 
 // ---------- 4 大可玩剧本 / 地图模板 ----------
 export const SCENARIOS = {

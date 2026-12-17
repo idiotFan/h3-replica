@@ -210,12 +210,24 @@ async function main() {
   await sleep(140);
   check('王国奇遇抉择即时结算并入账', await evl(`__game.state.res.gold === ${goldBeforeEv + 1200}`));
 
-  // 测试英雄档案切换【铁壁护弓阵】阵型（将远程置入角落掩护）
+  // 测试英雄档案 6 槽装备纸娃娃网格 + 切换【铁壁护弓阵】阵型
   await evl(`document.getElementById('btn-hero-sheet')?.click()`);
   await sleep(160);
+  check('英雄档案渲染 6 槽骑士装备纸娃娃网格', await evl(`document.querySelectorAll('.paperdoll-grid .pd-slot').length === 6`));
   await evl(`document.querySelector('[data-form="box"]')?.click()`);
   await sleep(140);
   check('英雄档案切换战场阵型【铁壁护弓阵】成功', await evl(`__game.state.hero.formation === 'box'`));
+  await evl(`__game.ui.closeModal()`);
+
+  // 测试暗影佣兵营地雇佣中立幽灵佣兵
+  await evl(`(() => {
+    const mc = [...__game.world.objects.values()].find(o => o.kind === 'landmark' && o.data.landmark === 'mercenary_camp');
+    if (mc) __game.world.events.onLandmark(mc);
+  })()`);
+  await sleep(160);
+  await evl(`document.querySelector('[data-merc="ghost"][data-n="1"]')?.click()`);
+  await sleep(140);
+  check('暗影佣兵营地成功雇佣中立【幽灵】加入军团', await evl(`__game.state.hero.army.some(a => a.type === 'ghost' && a.count >= 1)`));
   await evl(`__game.ui.closeModal()`);
 
   console.log('== 4. 攻城战 + 兵种特技 + 新法术 + 自动战斗/变速 ==');

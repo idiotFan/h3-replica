@@ -618,6 +618,9 @@ function handleLandmark(obj) {
     playRichSfx('grail');
     unlockAchievement('grail_hunter');
     ui.toast('★ 掘出传说圣杯！打开城堡「城镇建设」免费修建【圣杯神殿】获得终极帝国加成！', 'good');
+  } else if (lk === 'mercenary_camp') {
+    ui.openMercenaryCamp(obj, state, () => { refreshUI(); saveGame(); });
+    return;
   } else if (lk && lk.startsWith('dwelling_')) {
     ui.openDwelling(obj, state, () => { refreshUI(); saveGame(); });
     return;
@@ -790,6 +793,15 @@ const world = new WorldMap(mapScene, {
   },
   onLandmark(obj) {
     handleLandmark(obj);
+  },
+  onEnemyRaidMine(eh, mineObj) {
+    const mk = mineObj?.data?.mine;
+    if (mk && state.mines[mk] > 0) state.mines[mk]--;
+    const mName = MINES[mk]?.name || '矿场';
+    sfx('lose');
+    ui.toast(`⚔ 警报！${eh.data?.name || '敌方英雄'} 劫掠了我方的【${mName}】！`, 'warn');
+    addChronicle(`${eh.data?.name || '敌方英雄'} 突袭劫掠了我方【${mName}】`);
+    refreshUI();
   },
   onHeroMeet(otherIdx) {
     if (state.mode !== 'map' || state.over || otherIdx === state.activeHeroIdx) return;
@@ -1444,8 +1456,16 @@ function maybeSpawnEnemy() {
   }
 }
 
+function flashSceneFade() {
+  const el = document.getElementById('scene-fade');
+  if (!el) return;
+  el.classList.add('flash');
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('flash')));
+}
+
 function startBattle(encounterObj) {
   ui.closeModal();
+  flashSceneFade();
   state.mode = 'battle';
   world.pending = null;
   world._undoState = null;
@@ -1542,6 +1562,7 @@ function offerSkillChoices() {
 
 function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 0, report = null) {
   stopBattleMusic();
+  flashSceneFade();
   const h = state.hero;
   h.mp = battle.heroMp;
   state.totalKills += kills;

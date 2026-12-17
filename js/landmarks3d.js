@@ -363,6 +363,18 @@ export function makeLandmarkMesh(kind) {
       addMesh(g, new THREE.BoxGeometry(0.28, 0.08, 0.08), goldMat, 0, 1.88, 0, false);
       break;
     }
+    case 'mercenary_camp': {
+      // 暗影佣兵营地（尖木栅栏 + 绯红战帐 + 营地火堆）
+      addMesh(g, new THREE.ConeGeometry(0.78, 1.05, 5), matL(0x8c2d2d), -0.15, 0.52, -0.1);
+      addMesh(g, new THREE.ConeGeometry(0.48, 0.72, 5), matL(0x9a5b2c), 0.48, 0.36, 0.25);
+      for (const [px, pz] of [[-0.75, 0.55], [-0.45, 0.72], [0.72, -0.45], [0.55, -0.72]]) {
+        addMesh(g, new THREE.ConeGeometry(0.08, 0.72, 5), woodMat, px, 0.36, pz);
+      }
+      const fire = addMesh(g, new THREE.OctahedronGeometry(0.16),
+        matL(0xff8c2b, { emissive: 0xff5a18, emissiveIntensity: 1.2 }), 0.12, 0.20, 0.55, false);
+      fire.userData.lamp = true;
+      break;
+    }
     case 'grail_site': {
       // 传说圣杯埋藏光柱
       const ring = addMesh(g, new THREE.TorusGeometry(0.7, 0.08, 8, 24), goldMat, 0, 0.18, 0, false);

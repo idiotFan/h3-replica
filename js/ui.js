@@ -8,7 +8,7 @@ import { heroPortrait, unitBadge } from './portraits.js';
 import { renderTownPanorama } from './town_view.js';
 import {
   HERO_CLASSES, TAVERN_HEROES, UNIT_TRAITS, SPELL_META, ADVENTURE_SPELLS, TOWN_BUILDINGS,
-  WAR_MACHINES, ARTIFACTS_FULL, ARTIFACT_SETS, LANDMARKS, SCENARIOS, MUTATORS, FORMATIONS, SKILL_META, ACHIEVEMENTS,
+  WAR_MACHINES, ARTIFACTS_FULL, ARTIFACT_SETS, LANDMARKS, MERCENARY_POOL, SCENARIOS, MUTATORS, FORMATIONS, SKILL_META, ACHIEVEMENTS,
 } from './content.js';
 import { getProfile, isUnlocked, achievementProgress, getCommanderRank } from './achievements.js';
 import { playRichSfx } from './audio_ex.js';
@@ -1002,15 +1002,42 @@ export class UI {
         </div>
         <div style="font-size:11px;color:var(--text-dim);margin-top:4px">${(FORMATIONS[curForm] || FORMATIONS.balanced).desc}</div>`;
 
-      const equipHtml = arts.length
-        ? `<div class="equip-list">` + arts.map(ak => {
+      // 6 槽经典骑士装备纸娃娃网格（头盔/武器/盾牌/护甲/战靴/圣物饰品）+ 多余宝物副袋
+      const SLOT_DEFS = [
+        { key: 'helm',   label: '头盔槽',   match: ['helm'] },
+        { key: 'weapon', label: '主手武器', match: ['weapon'] },
+        { key: 'shield', label: '副手盾牌', match: ['shield'] },
+        { key: 'armor',  label: '胸甲护具', match: ['armor'] },
+        { key: 'boots',  label: '远征战靴', match: ['boots'] },
+        { key: 'relic',  label: '圣物饰品', match: ['relic', 'accessory'] },
+      ];
+      const usedIdx = new Set();
+      const slotCards = SLOT_DEFS.map(sd => {
+        const ai = arts.findIndex((ak, idx) => !usedIdx.has(idx) && sd.match.includes(ARTIFACTS_FULL[ak]?.slot));
+        if (ai >= 0) {
+          usedIdx.add(ai);
+          const a = ARTIFACTS_FULL[arts[ai]] || { name: arts[ai], desc: '', rarity: 'common' };
+          return `<div class="pd-slot filled rarity-${a.rarity}" title="${a.desc}">
+            <div class="pd-slot-lbl">${sd.label} · ${RARITY_LABEL[a.rarity] || ''}</div>
+            <div style="font-weight:700;color:var(--gold)">${a.name}</div>
+            <div style="color:var(--text-mid);font-size:10.5px">${a.desc}</div>
+          </div>`;
+        }
+        return `<div class="pd-slot">
+          <div class="pd-slot-lbl">${sd.label}</div>
+          <div style="color:rgba(156,138,104,.55);font-size:10.5px">未装备</div>
+        </div>`;
+      }).join('');
+      const extras = arts.filter((_, idx) => !usedIdx.has(idx));
+      const extraHtml = extras.length
+        ? `<div class="equip-list" style="margin-top:6px">` + extras.map(ak => {
             const a = ARTIFACTS_FULL[ak] || { name: ak, desc: '', rarity: 'common' };
             return `<div class="equip-slot rarity-${a.rarity}">
-              <div style="font-weight:700;color:var(--gold)">${a.name} <small style="color:var(--text-dim)">[${RARITY_LABEL[a.rarity] || ''}]</small></div>
+              <div style="font-weight:700;color:var(--gold)">${a.name} <small style="color:var(--text-dim)">[副槽·${RARITY_LABEL[a.rarity] || ''}]</small></div>
               <div style="color:var(--text-mid);margin-top:2px">${a.desc}</div>
             </div>`;
-          }).join('') + `</div>`
-        : '<div style="font-size:12px;color:var(--text-dim)">尚未装备宝物，探索大陆寻找神器！</div>';
+          }).join('') + `</div>` : '';
+      const equipHtml = `<div class="paperdoll-grid">${slotCards}</div>${extraHtml}`;
 
       const armyHtml = h.army.map((a, idx) => {
         const t = UNITS[a.type];
@@ -1232,7 +1259,7 @@ export class UI {
            <button class="tab-btn ${tab === 'units' ? 'active' : ''}" data-ct="units">兵种与特技 (15)</button>
            <button class="tab-btn ${tab === 'spells' ? 'active' : ''}" data-ct="spells">魔法典籍 (12)</button>
            <button class="tab-btn ${tab === 'artifacts' ? 'active' : ''}" data-ct="artifacts">传奇宝物 (12)</button>
-           <button class="tab-btn ${tab === 'landmarks' ? 'active' : ''}" data-ct="landmarks">大陆奇观 (11)</button>
+           <button class="tab-btn ${tab === 'landmarks' ? 'active' : ''}" data-ct="landmarks">大陆奇观 (12)</button>
          </div>
          ${body}
          <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭</button></div>`
@@ -1372,6 +1399,61 @@ export class UI {
     );
     $('arena-atk').onclick = () => { this.closeModal(); onPick('atk'); };
     $('arena-def').onclick = () => { this.closeModal(); onPick('def'); };
+  }
+
+  // ---------- 暗影佣兵营地（雇佣中立异族部队：恶狼 / 兽人 / 幽灵） ----------
+  openMercenaryCamp(obj, state, onChange) {
+    const stock = obj.data.mercStock || (obj.data.mercStock = { wolf: 8, orc: 6, ghost: 4 });
+    const render = () => {
+      const cards = MERCENARY_POOL.map(m => {
+        const t = UNITS[m.type];
+        const avail = stock[m.type] || 0;
+        const afford = Math.min(avail, Math.floor(state.res.gold / m.gold));
+        const traits = (UNIT_TRAITS[m.type] || []).map(tr => tr.name).join(' · ');
+        return `<div class="card">
+          <div>
+            <div class="card-title">${unitBadge(m.type, 18)}${t.name} <small>余 ${avail}</small></div>
+            <div class="card-stats">攻${t.atk} 防${t.def} · 伤${t.dmg[0]}-${t.dmg[1]} · 血${t.hp} 速${t.spd}${t.fly ? ' · 飞行' : ''}</div>
+            ${traits ? `<div class="card-trait">✦ ${traits}</div>` : ''}
+          </div>
+          <div>
+            <div class="card-cost">纯金币 ${m.gold} / 名</div>
+            <div class="card-btns">
+              <button data-merc="${m.type}" data-n="1" ${afford >= 1 ? '' : 'disabled'}>雇佣 1</button>
+              <button data-merc="${m.type}" data-n="all" ${afford >= 1 ? '' : 'disabled'}>全部雇佣 (${afford})</button>
+            </div>
+          </div>
+        </div>`;
+      }).join('');
+      this.openModal(
+        `<div class="modal-title">${icon('skull', 20)} 暗影佣兵营地</div>
+         <div class="modal-res">国库金币 <b>${state.res.gold}</b> · 无需木矿，以重金招募凶猛中立异族佣兵！</div>
+         <div class="cards-wide">${cards}</div>
+         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">离开营地</button></div>`
+      );
+      $('btn-close-modal').onclick = () => { this.closeModal(); onChange(); };
+      this.els.modalBox.querySelectorAll('[data-merc]').forEach(btn => {
+        btn.onclick = () => {
+          const type = btn.dataset.merc;
+          const def = MERCENARY_POOL.find(x => x.type === type);
+          const avail = stock[type] || 0;
+          const maxN = Math.min(avail, Math.floor(state.res.gold / def.gold));
+          const n = btn.dataset.n === 'all' ? maxN : Math.min(1, maxN);
+          if (n <= 0) return;
+          const owned = state.hero.army.find(a => a.type === type);
+          if (!owned && state.hero.army.length >= 7) { this.toast('部队栏位已满（上限 7 队）', 'warn'); return; }
+          state.res.gold -= def.gold * n;
+          stock[type] -= n;
+          if (owned) owned.count += n;
+          else state.hero.army.push({ type, count: n });
+          playRichSfx('coin');
+          this.toast(`雇佣中立佣兵：${UNITS[type].name} x${n} 加入军团！`, 'good');
+          onChange();
+          render();
+        };
+      });
+    };
+    render();
   }
 
   // ---------- 野外兵营招募 ----------

@@ -6,7 +6,7 @@ import { makeNoise, fbm, rand, randInt, choice, clamp, Tweens, easeLinear, makeT
 import { createHero, createCastle, createMine, createUnit, createLandmark, makePickup, makeArtifact } from './assets/factory.js';
 import { makeDetailTexture, makeWaterTexture, makeCloudSprite, makeGlowSprite, makeMoonSprite, makeSkyMaterial } from './textures.js';
 import { makeOceanMaterial, makeAtmosphereSkyMaterial, bakeShoreDistanceTexture } from './shaders.js';
-import { LANDMARKS, ARTIFACTS_FULL, SCENARIOS } from './content.js';
+import { LANDMARKS, MERCENARY_POOL, ARTIFACTS_FULL, SCENARIOS } from './content.js';
 
 // 日夜循环（秒/周期）与关键帧（强化昼间饱和度与黄金黄昏质感）
 const DAY_LEN = 240;
@@ -895,14 +895,18 @@ export class WorldMap {
     }
     const landmarkPool = [
       'windmill', 'windmill', 'well', 'stables', 'tower', 'arena', 'shrine', 'witch_hut',
-      'dwelling_archer', 'dwelling_griffin', 'dwelling_swordsman',
+      'dwelling_archer', 'dwelling_griffin', 'dwelling_swordsman', 'mercenary_camp',
     ];
-    for (const lk of landmarkPool.slice(0, scDef.extraLandmarks || 10)) {
-      const minD = lk.startsWith('dwelling') || lk === 'arena' || lk === 'shrine' ? 9 : 5;
+    for (const lk of landmarkPool.slice(0, Math.max(12, scDef.extraLandmarks || 12))) {
+      const minD = lk.startsWith('dwelling') || lk === 'arena' || lk === 'shrine' || lk === 'mercenary_camp' ? 9 : 5;
       const p = freeTile(minD); if (!p) continue;
       const lDef = LANDMARKS[lk];
       const lData = { landmark: lk, visited: false, lastWeek: 0, lastDay: 0, visitedHeroes: [] };
       if (lDef?.weeklyStock) lData.stock = lDef.weeklyStock;
+      if (lDef?.mercenary) {
+        lData.mercStock = {};
+        for (const m of MERCENARY_POOL) lData.mercStock[m.type] = m.weeklyStock;
+      }
       this.addObject('landmark', p.x, p.y, lData);
       // 珍贵野外兵营与圣殿配备守卫
       if (lk.startsWith('dwelling') || lk === 'shrine') {
@@ -1296,9 +1300,18 @@ export class WorldMap {
         if (threatenedCastle) {
           target = { x: hx, y: hy };
         } else {
-          for (let i = 0; i < 12; i++) { // 巡逻游荡
-            const tx = clamp(eh.x + randInt(-8, 8), 1, MW - 2), ty = clamp(eh.y + randInt(-8, 8), 1, MH - 2);
-            if (this.enemyPassable(eh, tx, ty)) { target = { x: tx, y: ty }; break; }
+          // 策略 AI：若周边 6 格内有我方已占领矿场，主动突袭劫掠！
+          const nearMine = [...this.objects.values()].find(
+            o => o.kind === 'mine' && o.data.owned &&
+              Math.max(Math.abs(o.x - eh.x), Math.abs(o.y - eh.y)) <= 6
+          );
+          if (nearMine) {
+            target = { x: nearMine.x, y: nearMine.y, raidMine: nearMine };
+          } else {
+            for (let i = 0; i < 12; i++) { // 巡逻游荡
+              const tx = clamp(eh.x + randInt(-8, 8), 1, MW - 2), ty = clamp(eh.y + randInt(-8, 8), 1, MH - 2);
+              if (this.enemyPassable(eh, tx, ty)) { target = { x: tx, y: ty }; break; }
+            }
           }
         }
       }
@@ -1315,6 +1328,12 @@ export class WorldMap {
       const finish = () => {
         const adj = Math.max(Math.abs(eh.x - hx), Math.abs(eh.y - hy)) <= 1;
         if (adj) this.battlePending = eh;
+        else if (target?.raidMine && target.raidMine.data.owned &&
+            Math.max(Math.abs(eh.x - target.raidMine.x), Math.abs(eh.y - target.raidMine.y)) <= 1) {
+          target.raidMine.data.owned = false;
+          this._removeMineFlag(target.raidMine);
+          this.events.onEnemyRaidMine?.(eh, target.raidMine);
+        }
         resolve();
       };
       const step = () => {
@@ -1526,6 +1545,12 @@ export class WorldMap {
       const lm = LANDMARKS[o.data.landmark];
       if (lm?.weeklyStock) {
         o.data.stock = (o.data.stock || 0) + Math.max(1, Math.round(lm.weeklyStock * growthMult));
+      }
+      if (lm?.mercenary) {
+        o.data.mercStock = o.data.mercStock || {};
+        for (const m of MERCENARY_POOL) {
+          o.data.mercStock[m.type] = (o.data.mercStock[m.type] || 0) + Math.max(1, Math.round(m.weeklyStock * growthMult));
+        }
       }
     }
   }
