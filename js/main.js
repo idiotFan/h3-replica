@@ -17,6 +17,7 @@ import {
   HERO_CLASSES, TOWN_BUILDINGS, ADVENTURE_SPELLS, ARTIFACTS_FULL, ARTIFACT_SETS,
   LANDMARKS, SCENARIOS, MUTATORS, WEEK_EVENTS, UNIT_TRAITS,
 } from './content.js';
+import { KINGDOM_EVENTS } from './events.js';
 import { setAchievementListener, unlockAchievement, addCareerStat, recordVictory } from './achievements.js';
 import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startMapAmbience, stopMapAmbience, playRichSfx } from './audio_ex.js';
 
@@ -385,6 +386,41 @@ function openCastleModal() {
     },
   });
   if (guideFlag('castle')) ui.guide('城堡中可招募部队、修建经济/魔法建筑、在酒馆招募第 2 名英雄！');
+}
+
+function triggerRandomEvent(specificId = null) {
+  if (state.mode !== 'map' || state.over || ui.isModalOpen()) return false;
+  state._seenEvents = state._seenEvents || [];
+  let ev = specificId ? KINGDOM_EVENTS.find(e => e.id === specificId) : null;
+  if (!ev) {
+    let pool = KINGDOM_EVENTS.filter(e => !state._seenEvents.includes(e.id));
+    if (!pool.length) { state._seenEvents = []; pool = KINGDOM_EVENTS; }
+    ev = pool[Math.floor(Math.random() * pool.length)];
+  }
+  if (!ev) return false;
+  state._seenEvents.push(ev.id);
+  playRichSfx('castle_enter');
+  ui.openKingdomEvent(ev, state, ch => {
+    const msg = ch.apply(state, {
+      grantXp: xp => { const lt = grantHeroXp(state.hero, xp); if (lt) offerSkillChoices(); },
+      revealAround: r => world.revealRadius(world.hero.x, world.hero.y, r),
+      addMove: n => { world.hero.movePoints += n; },
+      grantRandomArtifact: () => {
+        const owned = new Set(state.hero.artifacts || []);
+        const cand = Object.keys(ARTIFACTS_FULL).filter(k => !owned.has(k) && ARTIFACTS_FULL[k].rarity !== 'common');
+        if (!cand.length) { grantHeroXp(state.hero, 500); return null; }
+        const pick = cand[Math.floor(Math.random() * cand.length)];
+        applyArtifactEffect(state.hero, world.hero, pick);
+        return ARTIFACTS_FULL[pick].name;
+      },
+    });
+    playRichSfx('coin');
+    ui.toast(`✦ ${msg}`, 'good');
+    addChronicle(`${ev.title}：${msg}`);
+    refreshUI();
+    saveGame();
+  });
+  return true;
 }
 
 function openAdventureSpellModal() {
@@ -1209,9 +1245,15 @@ function endTurn() {
         world.battlePending = null;
         ui.toast(`${eh.data.name} 向你发起了进攻！`, 'warn');
         startBattle(eh);
-      } else saveGame();
+      } else {
+        saveGame();
+        if (!SMOKE && state.day >= 4 && (state.day - 4) % 5 === 0) triggerRandomEvent();
+      }
     });
-  } else saveGame();
+  } else {
+    saveGame();
+    if (!SMOKE && state.day >= 4 && (state.day - 4) % 5 === 0) triggerRandomEvent();
+  }
 }
 
 // 撤销上一次移动
@@ -1345,6 +1387,7 @@ function maybeSpawnEnemy() {
 }
 
 function startBattle(encounterObj) {
+  ui.closeModal();
   state.mode = 'battle';
   world.pending = null;
   world._undoState = null;
@@ -1376,6 +1419,12 @@ function startBattle(encounterObj) {
 
   const startPlayerTotal = state.hero.army.reduce((s, a) => s + a.count, 0);
   const mageTier = state.buildings.mage_guild_3 ? 3 : (state.buildings.mage_guild_2 ? 2 : 1);
+  const homeFortress = !!(
+    encounterObj.kind !== 'enemyCastle' && !encounterObj.data.boss &&
+    world.castlePos && (state.buildings.citadel || state.buildings.castle_keep) &&
+    Math.max(Math.abs(world.hero.x - world.castlePos.x), Math.abs(world.hero.y - world.castlePos.y)) <= 2
+  );
+  const wmPass = { ...(state.warMachines || {}), ...(homeFortress ? { home_fortress: true } : {}) };
 
   battle = new Battle({
     scene: battleScene,
@@ -1386,10 +1435,11 @@ function startBattle(encounterObj) {
     theme,
     isSiege: encounterObj.kind === 'enemyCastle',
     isBoss: !!encounterObj.data.boss,
+    homeFortress,
     mageTier,
     unlockedSpells: state.unlockedSpells || [],
     buildings: state.buildings || {},
-    warMachines: state.warMachines || {},
+    warMachines: wmPass,
     weekEvent: state.weekEvent || null,
     shadows: state.quality !== 'low',
     ui,
@@ -1950,7 +2000,8 @@ loop();
 
 // ---------- 调试句柄 ----------
 window.__game = { state, world, ui, getBattle: () => battle, startBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
-  castAdventureSpell,
+  castAdventureSpell, triggerRandomEvent,
+  getGpuMemory: () => ({ ...renderer.info.memory }),
   getCamTarget: () => controls.target, getCamPos: () => camera.position,
   // 联调/回归用
   validateSave, revertArtifact, loadRecords, bestRecord,

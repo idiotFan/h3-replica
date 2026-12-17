@@ -188,11 +188,20 @@ async function main() {
   })()`);
   check('掘出传说圣杯', await evl(`__game.state.grailFound === true`));
 
-  // 推进到第 8 天检查周天象事件 + 编年史
+  // 推进到第 8 天检查周天象事件 + 编年史 + 破晓奇遇事件
   await evl(`(() => { __game.world.enemyHeroes.length = 0; __game.state.day = 7; __game.endTurn(); })()`);
   await sleep(300);
   check('第 8 天触发经典周天象事件', await evl(`__game.state.day === 8 && !!__game.state.weekEvent`));
   check('帝国编年史记录重大里程碑', await evl(`Array.isArray(__game.state.chronicle) && __game.state.chronicle.length >= 6`));
+
+  // 触发破晓王国奇遇事件并选择征税 (+1200 金)
+  const goldBeforeEv = await evl(`__game.state.res.gold`);
+  await evl(`__game.triggerRandomEvent('royal_tax')`);
+  await sleep(160);
+  check('破晓王国奇遇事件弹窗正常出现', await evl(`document.getElementById('modal-box').textContent.includes('破晓奇遇')`));
+  await evl(`document.querySelector('[data-ev-idx="1"]')?.click()`);
+  await sleep(140);
+  check('王国奇遇抉择即时结算并入账', await evl(`__game.state.res.gold === ${goldBeforeEv + 1200}`));
 
   console.log('== 4. 攻城战 + 兵种特技 + 新法术 + 自动战斗/变速 ==');
   await evl(`(() => {

@@ -1156,9 +1156,9 @@ export class WorldMap {
   }
 
   removeObject(obj) {
+    if (!obj) return;
     this.objects.delete(key(obj.x, obj.y));
-    this.scene.remove(obj.mesh);
-    disposeObject3D(obj.mesh);
+    if (obj.mesh) { this.scene.remove(obj.mesh); disposeObject3D(obj.mesh); }
     if (obj.label) { this.scene.remove(obj.label); disposeObject3D(obj.label); }
     const i = this.animated.indexOf(obj);
     if (i >= 0) this.animated.splice(i, 1);

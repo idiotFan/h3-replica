@@ -404,6 +404,7 @@ export class UI {
       if (wm.ballista) list.push('<span class="wm-badge">🏹 重型弩车</span>');
       if (wm.tent) list.push('<span class="wm-badge">✚ 急救帐篷</span>');
       if (wm.ammo_cart) list.push('<span class="wm-badge">📦 弹药车</span>');
+      if (wm.home_fortress) list.push('<span class="wm-badge" style="border-color:#60a5fa;color:#93c5fd">🏰 主城守御</span>');
       this.els.warMachinesBar.innerHTML = list.join('');
     }
   }
@@ -1218,6 +1219,32 @@ export class UI {
        <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">开始征服！</button></div>`
     );
     $('btn-close-modal').onclick = () => this.closeModal();
+  }
+
+  // ---------- 王国破晓奇遇与抉择事件弹窗 ----------
+  openKingdomEvent(ev, state, onPick) {
+    const cards = ev.choices.map((ch, idx) => {
+      const ok = ch.canPick ? ch.canPick(state) : true;
+      return `<div class="skill-card ${ok ? '' : 'disabled'}" data-ev-idx="${idx}" style="${ok ? '' : 'opacity:.45;pointer-events:none'}">
+        <div class="skill-name">${ch.label}</div>
+        <div style="font-size:11.5px;color:#fbbf24;margin-bottom:6px">${ch.costText || '免费'}</div>
+        <div class="skill-desc">${ch.desc}</div>
+      </div>`;
+    }).join('');
+    this.openModal(
+      `<div class="modal-title">${icon(ev.icon || 'crown', 20)} 破晓奇遇 · ${ev.title}</div>
+       <div class="modal-res">${ev.desc}</div>
+       <div class="skill-cards">${cards}</div>`
+    );
+    this.els.modalBox.querySelectorAll('[data-ev-idx]').forEach(el => {
+      el.onclick = () => {
+        const ch = ev.choices[Number(el.dataset.evIdx)];
+        if (ch && (!ch.canPick || ch.canPick(state))) {
+          this.closeModal();
+          onPick(ch);
+        }
+      };
+    });
   }
 
   // ---------- 宝箱二选一（经典 H3 金币 vs 经验） ----------

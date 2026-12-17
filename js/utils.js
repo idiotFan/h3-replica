@@ -132,7 +132,9 @@ export const TEXTURE_SLOTS = [
 ];
 
 export function disposeObject3D(obj) {
+  if (!obj) return;
   obj.traverse(o => {
+    if (o.shadow && o.shadow.map) { o.shadow.map.dispose(); o.shadow.map = null; }
     if (o.geometry && !(o.geometry.userData && o.geometry.userData.shared)) o.geometry.dispose();
     if (o.material) {
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {

@@ -47,6 +47,7 @@ export class Battle {
     this.theme = THEMES[this.themeKey] || THEMES.grass;
     this.isSiege = !!o.isSiege || !!this.theme.siege;
     this.isBoss = !!o.isBoss || !!this.theme.lava;
+    this.homeFortress = !!o.homeFortress;
     this.mageTier = o.mageTier || 1;
     this.unlockedSpells = o.unlockedSpells || [];
     this.buildings = o.buildings || {};
@@ -553,9 +554,9 @@ export class Battle {
       dragon: 0xff6b2b, siege: 0xfdba74,
     };
     const mat = new THREE.PointsMaterial({
-      color: palette[this.theme] || 0xfff3b0,
-      size: this.theme === 'dragon' ? 0.16 : 0.12,
-      transparent: true, opacity: this.theme === 'forest' || this.theme === 'dragon' ? 0.82 : 0.55,
+      color: palette[this.themeKey] || 0xfff3b0,
+      size: this.themeKey === 'dragon' ? 0.16 : 0.12,
+      transparent: true, opacity: this.themeKey === 'forest' || this.themeKey === 'dragon' ? 0.82 : 0.55,
       depthWrite: false, blending: THREE.AdditiveBlending,
     });
     const pts = new THREE.Points(geo, mat);
@@ -567,8 +568,8 @@ export class Battle {
   _updateAmbientMotes(dt) {
     const am = this._ambientMotes;
     if (!am) return;
-    const rise = this.theme === 'dragon' ? 1.15 : (this.theme === 'siege' ? 0.65 : 0.12);
-    const driftX = this.theme === 'waste' ? 1.6 : 0.35;
+    const rise = this.themeKey === 'dragon' ? 1.15 : (this.themeKey === 'siege' ? 0.65 : 0.12);
+    const driftX = this.themeKey === 'waste' ? 1.6 : 0.35;
     for (let i = 0; i < am.N; i++) {
       const ix = i * 3;
       am.pos[ix] += (driftX + Math.sin(this.time * 1.1 + am.phase[i]) * 0.25) * dt;
@@ -763,6 +764,19 @@ export class Battle {
     }
     // 4) 攻城投石车：每回合自动抛射燃烧巨石轰击城墙
     if (this.isSiege) this.fireCatapult();
+    // 5) 己方主城守御箭塔：在己方已修筑内城/巨城的城堡旁迎战时，城楼弓手每回合支援齐射！
+    if (this.homeFortress && enemies.length) {
+      const target = [...enemies].sort((a, b) => this.threatOf(b) - this.threatOf(a))[0];
+      const dmg = Math.max(12, 18 + (this.buildings.castle_keep ? 14 : 0));
+      const dw = this.hexWorld(target.col, target.row);
+      const from = new THREE.Vector3(-OX - 2.3, 3.2, -OZ + 1.8);
+      this._spawnArrowProjectile(from, new THREE.Vector3(dw.x, 0.7, dw.z), 0x60a5fa, 0.28, () => {
+        if (!target.alive || this.over) return;
+        const kills = this.applyDamage(target, dmg);
+        this.ui.battleLog(`【王国守城箭塔】箭雨支援命中 ${target.t.name}，造成 ${dmg} 伤害${kills ? `，击杀 ${kills}` : ''}`, 'ally');
+        this.checkEnd();
+      });
+    }
   }
 
   nextTurn() {
@@ -1271,6 +1285,10 @@ export class Battle {
     }
     if (def.side === 0 && ub && ub.types.includes(def.type)) {
       if (ub.def) D += ub.def;
+    }
+    if (def.side === 0 && this.homeFortress) {
+      D += 2;
+      notes.push('主城守御+2防');
     }
     // 枪兵反骑枪阵（面对高移速单位防御 +20%）
     if ((def.type === 'pikeman' || def.type === 'pikeman2') && att.t.spd >= 7) {
@@ -2311,7 +2329,9 @@ export class Battle {
 
   dispose() {
     for (const st of this.stacks) this.ui.removeStackLabel(st);
+    this.scene.environment = null;
     disposeObject3D(this.scene);
+    this.scene.clear();
   }
 }
 
