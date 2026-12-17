@@ -152,6 +152,26 @@ async function main() {
   const mutedAfter = await evl(`__game.state.muted === true && document.getElementById('btn-mute-quick')?.textContent === '🔇'`);
   await evl(`document.getElementById('btn-mute-quick')?.click()`);
   check('顶栏快捷静音按钮支持一键静音/恢复同步', mutedAfter && await evl(`__game.state.muted === false`));
+  check('顶栏昼夜天时日晷与【P 键纯净摄影模式】工作正常', await evl(`(() => {
+    const dp = document.getElementById('btn-day-phase');
+    if (!dp) return false;
+    const before = __game.state.dayLocked;
+    dp.click();
+    const toggled = __game.state.dayLocked !== before && dp.textContent.includes('常昼');
+    dp.click();
+    const pmOn = __game.togglePhotoMode(true) && document.body.classList.contains('photo-mode') && !document.getElementById('photo-exit-pill').classList.contains('hidden');
+    const pmOff = !__game.togglePhotoMode(false) && !document.body.classList.contains('photo-mode');
+    return toggled && pmOn && pmOff;
+  })()`));
+  check('高阶/套装英雄大地图 3D 荣耀冠冕光环正常点亮', await evl(`(() => {
+    const prevLv = __game.state.hero.level;
+    __game.state.hero.level = 3;
+    __game.world.syncHeroAuras(__game.state.heroes);
+    const hasAura = !!__game.world.heroMesh?.userData?.auraGroup && __game.world.heroMesh.userData.auraTier === 'gold';
+    __game.state.hero.level = prevLv;
+    __game.world.syncHeroAuras(__game.state.heroes);
+    return hasAura;
+  })()`));
   check('英雄栏与部队栏渲染定制 SVG 肖像与纹章', await evl(`!!document.querySelector('#hero-info .portrait-svg') && document.querySelectorAll('#army .unit-ico').length >= 3`));
   await evl(`document.querySelector('#army [data-unit-inspect]')?.click()`);
   await sleep(120);

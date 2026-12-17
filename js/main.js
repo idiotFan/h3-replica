@@ -1769,9 +1769,9 @@ function openSettings() {
     },
     onDayLock: locked => {
       state.dayLocked = locked;
-      world.dayLocked = locked;
-      if (locked) { world.dayTime = 240 * 0.45; world._dnT = 4; world.updateDayNight(); }
+      world.setDayLocked(locked);
       localStorage.setItem('homm_daylock', locked ? '1' : '0');
+      syncDayPhasePill();
     },
     onSaveSlot: slot => {
       if (saveGame(SLOT_PREFIX + slot)) ui.toast(`已保存到手动槽位 ${slot}`, 'good');
@@ -2293,12 +2293,62 @@ function bestRecord() {
 
 function refreshUI() {
   if ((state.res?.gold || 0) >= 10000) unlockAchievement('emperor_rich');
+  world?.syncHeroAuras?.(state.heroes);
+  syncDayPhasePill();
   ui.updateTopbar(state);
   ui.updateHeroBar(state.hero);
   ui.updateQuestTracker(state, world);
   ui.updateMuteButton(state.muted);
   ui.updateHeroTabs(state.heroes, state.activeHeroIdx, idx => switchHero(idx));
 }
+
+// ---------- 顶栏昼夜天时日晷 & 纯净摄影模式（P 键） ----------
+let _lastPhaseText = '';
+function syncDayPhasePill() {
+  const el = document.getElementById('btn-day-phase');
+  if (!el || !world) return;
+  let txt;
+  if (state.dayLocked || world.dayLocked) {
+    txt = '☀ 常昼';
+  } else {
+    const p = ((world.dayTime || 0) / 240) % 1;
+    txt = (p >= 0.22 && p < 0.36) ? '🌅 晨曦'
+      : (p >= 0.36 && p < 0.68) ? '☀ 正午'
+      : (p >= 0.68 && p < 0.84) ? '🌇 黄昏'
+      : '🌙 静夜';
+  }
+  if (txt !== _lastPhaseText) {
+    _lastPhaseText = txt;
+    el.textContent = txt;
+  }
+  el.classList.toggle('locked', !!(state.dayLocked || world.dayLocked));
+}
+document.getElementById('btn-day-phase')?.addEventListener('click', () => {
+  state.dayLocked = !state.dayLocked;
+  world.setDayLocked(state.dayLocked);
+  localStorage.setItem('homm_daylock', state.dayLocked ? '1' : '0');
+  syncDayPhasePill();
+  sfx('click');
+  ui.toast(state.dayLocked ? '☀ 已锁定晴朗常昼光照' : '🌓 已恢复动态昼夜天时流转', 'good');
+});
+
+let photoMode = false;
+function togglePhotoMode(force = null) {
+  if (state.mode !== 'map' && state.mode !== 'battle') {
+    photoMode = false;
+  } else {
+    photoMode = force === null ? !photoMode : !!force;
+  }
+  document.body.classList.toggle('photo-mode', photoMode);
+  const pill = document.getElementById('photo-exit-pill');
+  if (pill) pill.classList.toggle('hidden', !photoMode);
+  if (photoMode) {
+    ui.closeSpellMenu();
+    ui.hideTooltip();
+  }
+  return photoMode;
+}
+document.getElementById('photo-exit-pill')?.addEventListener('click', () => togglePhotoMode(false));
 
 // ---------- 输入 ----------
 const raycaster = new THREE.Raycaster();
@@ -2598,12 +2648,18 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (e.code === 'Escape') {
+    if (photoMode) { togglePhotoMode(false); return; }
     if (world.dimDoorActive) { world.setDimensionDoorMode(false); ui.toast('已取消【次元之门】瞄准', ''); return; }
     if (ui.isSpellMenuOpen()) { battle?.cancelSpell(); return; }
     if (ui.isModalOpen()) { ui.closeModal(); return; }
     if (state.mode === 'map' || state.mode === 'battle') { openSettings(); return; }
   }
   if (ui.isModalOpen()) return;
+  if (e.code === 'KeyP' && (state.mode === 'map' || state.mode === 'battle')) {
+    e.preventDefault();
+    togglePhotoMode();
+    return;
+  }
   if (e.repeat) {
     if (state.mode === 'map' && mapKey(e)) { e.preventDefault(); return; }
   }
@@ -2700,10 +2756,11 @@ function loop() {
     if (bloomEnabled) composer.render(); else renderer.render(mapScene, camera);
   } else if (state.mode === 'map') {
     world.update(dt);
-    // 同步昼夜节律至大地图生态音频（白昼鸟鸣 / 夜晚虫鸣枭啼）
+    // 同步昼夜节律至大地图生态音频（白昼鸟鸣 / 夜晚虫鸣枭啼）与顶栏日晷
     const dayPhase = ((world.dayTime || 0) / 240) % 1;
     const nightAmt = (dayPhase < 0.22 || dayPhase > 0.80) ? 1 : (dayPhase < 0.30 ? (0.30 - dayPhase) / 0.08 : (dayPhase > 0.72 ? (dayPhase - 0.72) / 0.08 : 0));
     setMapNightFactor(nightAmt);
+    syncDayPhasePill();
     // WASD / 方向键平移：target 与 camera 同步平移，避免 OrbitControls 抵消
     let panX = 0, panZ = 0;
     if (keys.KeyW) panZ -= 1;
@@ -2760,7 +2817,7 @@ loop();
 
 // ---------- 调试句柄 ----------
 window.__game = { state, world, ui, getBattle: () => battle, startBattle, startArenaRun, endTurn, saveGame, readSave, maybeSpawnEnemy,
-  castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, setLang, getLang,
+  castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, setLang, getLang,
   getGpuMemory: () => ({ ...renderer.info.memory }),
   getCamTarget: () => controls.target, getCamPos: () => camera.position,
   // 联调/回归用

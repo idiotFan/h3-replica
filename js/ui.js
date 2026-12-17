@@ -2711,7 +2711,8 @@ export class UI {
              <div class="wm-leg-row"><span><b>K</b> / <b>B</b></span><span>王国总览与编年史 / 百科图鉴</span></div>
              <div class="wm-leg-row"><span><b>Tab / 1-3 / N</b></span><span>切换多英雄 / 跳至有移动力英雄</span></div>
              <div class="wm-leg-row"><span><b>Z / 空格</b></span><span>撤销上一步移动 / 结束本日回合</span></div>
-             <div class="wm-leg-row"><span><b>长按地块</b></span><span>标记或取消金色远征书签</span></div>
+             <div class="wm-leg-row"><span><b>Home / 长按</b></span><span>镜头回城 / 标记或取消金色书签</span></div>
+             <div class="wm-leg-row"><span><b>P</b></span><span>纯净摄影模式（隐藏 HUD 截 Steam 壁纸）</span></div>
            </div>
          </div>
          <div class="panel-box">

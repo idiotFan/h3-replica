@@ -6,7 +6,7 @@ import { makeNoise, fbm, rand, randInt, choice, clamp, Tweens, easeLinear, makeT
 import { createHero, createCastle, createMine, createUnit, createLandmark, makePickup, makeArtifact } from './assets/factory.js';
 import { makeDetailTexture, makeWaterTexture, makeCloudSprite, makeGlowSprite, makeMoonSprite, makeSkyMaterial } from './textures.js';
 import { makeOceanMaterial, makeAtmosphereSkyMaterial, bakeShoreDistanceTexture } from './shaders.js';
-import { LANDMARKS, MERCENARY_POOL, ARTIFACTS_FULL, SCENARIOS } from './content.js';
+import { LANDMARKS, MERCENARY_POOL, ARTIFACTS_FULL, ARTIFACT_SETS, SCENARIOS } from './content.js';
 
 // 日夜循环（秒/周期）与关键帧（强化昼间饱和度与黄金黄昏质感）
 const DAY_LEN = 240;
@@ -664,6 +664,61 @@ export class WorldMap {
     d.sp.scale.setScalar(0.5);
     d.sp.visible = true;
     d.life = 0.55;
+  }
+
+  /** 切换常昼晴空 / 动态昼夜循环 */
+  setDayLocked(locked) {
+    this.dayLocked = !!locked;
+    if (this.dayLocked) {
+      this.dayTime = DAY_LEN * 0.5;
+      this._dnT = 4;
+      this.updateDayNight();
+    }
+  }
+
+  /** 高阶/套装统帅大地图 3D 荣耀冠冕光环（Lv.3+ 金环 / 激活传奇套装紫金星环，随 heroMesh 自动释放零泄漏） */
+  syncHeroAuras(heroesData = []) {
+    if (!this.playerHeroes) return;
+    for (let i = 0; i < this.playerHeroes.length; i++) {
+      const ph = this.playerHeroes[i];
+      const hd = heroesData[i];
+      if (!ph?.mesh || !hd) continue;
+      const arts = hd.artifacts || [];
+      let hasSet = false;
+      for (const [sk, s] of Object.entries(ARTIFACT_SETS)) {
+        if (arts.filter(k => ARTIFACTS_FULL[k]?.set === sk).length >= (s.need || 2)) { hasSet = true; break; }
+      }
+      const want = hasSet ? 'mythic' : ((hd.level || 1) >= 3 ? 'gold' : null);
+      const cur = ph.mesh.userData.auraTier || null;
+      if (want === cur) continue;
+      if (ph.mesh.userData.auraGroup) {
+        ph.mesh.remove(ph.mesh.userData.auraGroup);
+        disposeObject3D(ph.mesh.userData.auraGroup);
+        ph.mesh.userData.auraGroup = null;
+      }
+      ph.mesh.userData.auraTier = want;
+      if (!want) continue;
+      const col = want === 'mythic' ? 0xd946ef : 0xffd76b;
+      const grp = new THREE.Group();
+      grp.position.y = 0.08;
+      const outer = new THREE.Mesh(
+        new THREE.RingGeometry(0.62, 0.76, 28),
+        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+      );
+      outer.rotation.x = -Math.PI / 2;
+      grp.add(outer);
+      // 4 枚环绕星芒微晶
+      const gemGeo = new THREE.OctahedronGeometry(0.085);
+      const gemMat = new THREE.MeshBasicMaterial({ color: want === 'mythic' ? 0xf5d0fe : 0xfef08a });
+      for (let g = 0; g < 4; g++) {
+        const ang = (g / 4) * Math.PI * 2;
+        const gm = new THREE.Mesh(gemGeo, gemMat);
+        gm.position.set(Math.cos(ang) * 0.70, 0.14, Math.sin(ang) * 0.70);
+        grp.add(gm);
+      }
+      ph.mesh.add(grp);
+      ph.mesh.userData.auraGroup = grp;
+    }
   }
 
   /** 大地图 3D 英雄荣耀光柱与扩散光环（升级 / 掘出圣杯 / 激活套装 / 传送门瞬移时触发，自动释放零泄漏） */
@@ -2654,6 +2709,15 @@ export class WorldMap {
       // 单 mesh 模型待机：轻微呼吸式起伏（模拟马匹站立时的轻微摆动）
       if (this.heroMesh.userData.fromGltf) {
         tiltNode(this.heroMesh).rotation.x = Math.sin(this.time * 1.5) * 0.015;
+      }
+    }
+    if (this.playerHeroes) {
+      for (const ph of this.playerHeroes) {
+        const ag = ph?.mesh?.userData?.auraGroup;
+        if (ag) {
+          ag.rotation.y += dt * 1.15;
+          ag.position.y = 0.08 + Math.sin(this.time * 2.6) * 0.025;
+        }
       }
     }
     const hAnim = this.heroMesh.userData.anim;
