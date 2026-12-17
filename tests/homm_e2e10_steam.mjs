@@ -203,6 +203,14 @@ async function main() {
   await sleep(140);
   check('王国奇遇抉择即时结算并入账', await evl(`__game.state.res.gold === ${goldBeforeEv + 1200}`));
 
+  // 测试英雄档案切换【铁壁护弓阵】阵型（将远程置入角落掩护）
+  await evl(`document.getElementById('btn-hero-sheet')?.click()`);
+  await sleep(160);
+  await evl(`document.querySelector('[data-form="box"]')?.click()`);
+  await sleep(140);
+  check('英雄档案切换战场阵型【铁壁护弓阵】成功', await evl(`__game.state.hero.formation === 'box'`));
+  await evl(`__game.ui.closeModal()`);
+
   console.log('== 4. 攻城战 + 兵种特技 + 新法术 + 自动战斗/变速 ==');
   await evl(`(() => {
     const ec = [...__game.world.objects.values()].find(o => o.kind === 'enemyCastle');
@@ -212,6 +220,10 @@ async function main() {
   check('攻打敌方城堡进入专属攻城战地形', await evl(`(() => {
     const b = __game.getBattle();
     return b && b.isSiege === true && b.obstacles.size >= 6 && !!b.siegeTowerPos && !!b.catapultPos && b.siegeWalls.length === 6 && !!b._ambientMotes && !!b.playerHeroVisual && !!b.enemyHeroVisual;
+  })()`));
+  check('【铁壁护弓阵】将弓箭手优先部署于 (0,0) 安全角位', await evl(`(() => {
+    const a = __game.getBattle().aliveStacks(0).find(s => s.t.shots);
+    return !!a && a.col === 0 && a.row === 0;
   })()`));
   // 投石车连轰 2 发，验证城墙成功轰塌破口且障碍移除！
   const obsBeforeBreach = await evl(`__game.getBattle().obstacles.size`);
@@ -288,6 +300,7 @@ async function main() {
   await evl(`document.getElementById('btn-quick-resolve').click()`);
   await waitFor(`__game.state.mode === 'map'`, 10000);
   check('【速战】即时决算战斗并安全返回大地图', await evl(`__game.state.mode === 'map' && __game.state.battlesWon >= 1`));
+  check('战后详尽战报（部队伤亡与输出统计）已生成', await evl(`!!__game.state.lastBattleReport && __game.state.lastBattleReport.squads.length >= 1`));
 
   console.log('\n== 运行时错误 ==');
   console.log(errors.length ? errors.join('\n') : '(无)');

@@ -66,6 +66,7 @@ function createBaseHero(opts = {}) {
     mp: DIFF.heroStart.mp, mpMax: DIFF.heroStart.mpMax,
     skills: {}, skillPoints: 0,
     artifacts: [],
+    formation: 'balanced',
     army: opts.army || [
       { type: 'pikeman', count: 25 },
       { type: 'archer', count: 12 },
@@ -100,6 +101,7 @@ const state = {
   landmarksVisited: 0,
   unlockedSpells: [],
   chronicle: [],
+  lastBattleReport: null,
   battlesWon: 0,
   totalKills: 0,
   barracksUpgraded: false,
@@ -314,6 +316,7 @@ function switchHero(idx) {
   if (!world.switchActiveHero(idx)) return;
   state.activeHeroIdx = idx;
   state.hero = state.heroes[idx];
+  world.forestCost = ((state.hero.skills?.logistics || 0) >= 2) ? 1.3 : 2;
   bindHeroMoveGetters(state.hero, world.hero);
   cameraFree = false;
   setCameraMap(true);
@@ -850,6 +853,7 @@ function readSave(keyName = SAVE_KEY) {
 function buildSavePayload() {
   const serHero = h => ({
     id: h.id || 'main', name: h.name || '王国英雄', classId: h.classId || 'paladin',
+    formation: h.formation || 'balanced',
     level: h.level, xp: h.xp, atk: h.atk, def: h.def,
     mp: h.mp, mpMax: h.mpMax, army: h.army,
     skills: h.skills, skillPoints: h.skillPoints, artifacts: h.artifacts || [],
@@ -962,6 +966,7 @@ function syncMultiHeroBindings() {
     world.hero = world.playerHeroes[idx];
     world.heroMesh = world.hero.mesh;
   }
+  world.forestCost = ((state.hero?.skills?.logistics || 0) >= 2) ? 1.3 : 2;
 }
 
 function applySavedState(s) {
@@ -1462,8 +1467,17 @@ function offerSkillChoices() {
       h.skills[key] = (h.skills[key] || 0) + 1;
       h.skillPoints--;
       // 立即生效类技能
-      if (key === 'logistics') { world.hero.moveMax += 2; world.hero.movePoints += 2; }
-      if (key === 'wisdom') { h.mpMax += 4; h.mp += 4; }
+      if (key === 'logistics') {
+        world.hero.moveMax += 2; world.hero.movePoints += 2;
+        if (h.skills[key] >= 2) { world.forestCost = 1.3; ui.toast('★ 解锁宗师特效【疾风斥候】：森林移动消耗降至 1.3！', 'good'); }
+      }
+      if (key === 'wisdom') {
+        h.mpMax += 4; h.mp += 4;
+        if (h.skills[key] >= 3) {
+          for (const sp of ['frost', 'blind']) if (!state.unlockedSpells.includes(sp)) state.unlockedSpells.push(sp);
+          ui.toast('★ 解锁宗师特效【贤者之源】：自动领悟全部 2 阶强力法术！', 'good');
+        }
+      }
       ui.toast(`习得【${SKILLS[key].name}】${h.skills[key]} 级`, 'good');
       sfx('level');
       refreshUI();
@@ -1551,6 +1565,14 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
     }
     const mvpStr = report?.mvp ? ` · MVP ${report.mvp.name}(${report.mvp.dmg}伤)` : '';
     const losslessStr = (startPlayerTotal > 0 && endTotal >= startPlayerTotal) ? ' · 零阵亡完胜！' : '';
+    if (report) {
+      state.lastBattleReport = {
+        title: encounterObj.data.name || UNITS[encounterObj.data.stacks?.[0]?.type]?.name || '遭遇战',
+        rounds: report.rounds || 1,
+        kills,
+        squads: report.squads || [],
+      };
+    }
     ui.toast(`战斗胜利！金币+${reward} 经验+${xpGain}${levelText}${mvpStr}${losslessStr}`, 'good');
     if (guideFlag('firstWin')) ui.guide('按 C 打开城堡建城招兵 · 占领矿场与奇观 · 集齐 3 座方尖碑寻获圣杯！');
     state.mode = 'map';
@@ -1751,7 +1773,9 @@ renderer.domElement.addEventListener('pointermove', e => {
       renderer.domElement.style.cursor = obj ? 'pointer' : 'default';
       if (obj && !ui.isModalOpen()) {
         const html = buildMapHoverHtml(obj);
-        if (html) ui.showTooltip(e.clientX, e.clientY, html);
+        const hp = world.lastHoverPath;
+        const eta = hp ? `<div style="color:${hp.days === 1 ? '#4ade80' : '#fbbf24'};font-size:11px;margin-top:3px">🥾 ${hp.days === 1 ? `本回合直达（耗 ${hp.cost} 移动力）` : `预计 ${hp.days} 天抵达（共 ${hp.cost} 移动力）`}</div>` : '';
+        if (html) ui.showTooltip(e.clientX, e.clientY, html + eta);
         else ui.hideTooltip();
       } else {
         ui.hideTooltip();

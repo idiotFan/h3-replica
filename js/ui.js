@@ -8,7 +8,7 @@ import { heroPortrait, unitBadge } from './portraits.js';
 import { renderTownPanorama } from './town_view.js';
 import {
   HERO_CLASSES, TAVERN_HEROES, UNIT_TRAITS, SPELL_META, ADVENTURE_SPELLS, TOWN_BUILDINGS,
-  WAR_MACHINES, ARTIFACTS_FULL, ARTIFACT_SETS, LANDMARKS, SCENARIOS, MUTATORS, ACHIEVEMENTS,
+  WAR_MACHINES, ARTIFACTS_FULL, ARTIFACT_SETS, LANDMARKS, SCENARIOS, MUTATORS, FORMATIONS, SKILL_META, ACHIEVEMENTS,
 } from './content.js';
 import { getProfile, isUnlocked, achievementProgress } from './achievements.js';
 import { playRichSfx } from './audio_ex.js';
@@ -174,17 +174,19 @@ export class UI {
       if (on && TOWN_BUILDINGS[k]?.incomeGold) bGold += TOWN_BUILDINGS[k].incomeGold;
     }
     const heroes = state.heroes && state.heroes.length ? state.heroes : [state.hero];
-    let estatesGold = 0, artGold = 0;
+    let estatesGold = 0, artGold = 0, bonusMat = 0;
     for (const h of heroes) {
-      estatesGold += ((h.skills || {}).estates || 0) * 250;
+      const est = (h.skills || {}).estates || 0;
+      estatesGold += est * 250;
+      if (est >= 2) bonusMat += 1;
       for (const ak of (h.artifacts || [])) {
         artGold += ARTIFACTS_FULL[ak]?.eff?.goldDay || 0;
       }
     }
     let gold = DIFF.castleIncome + bGold + state.mines.gold * MINES.gold.income.gold + estatesGold + artGold;
     if (state.weekEvent?.goldMult) gold = Math.round(gold * state.weekEvent.goldMult);
-    const wood = state.mines.sawmill * MINES.sawmill.income.wood;
-    const ore = state.mines.ore * MINES.ore.income.ore;
+    const wood = state.mines.sawmill * MINES.sawmill.income.wood + bonusMat;
+    const ore = state.mines.ore * MINES.ore.income.ore + bonusMat;
     return { gold, wood, ore };
   }
 
@@ -959,8 +961,26 @@ export class UI {
       }).join('');
 
       const skillsHtml = Object.entries(h.skills || {}).filter(([, v]) => v > 0)
-        .map(([k, v]) => `<div class="stat-box"><span>${SKILLS[k].name}</span><b>Lv.${v}/${SKILLS[k].max}</b></div>`).join('')
+        .map(([k, v]) => {
+          const sm = SKILL_META[k] || {};
+          const maxed = v >= SKILLS[k].max;
+          return `<div class="stat-box" title="${maxed ? sm.perkDesc || '' : SKILLS[k].desc}">
+            <span>${icon(sm.icon || 'star', 13)} ${SKILLS[k].name}${maxed ? ` <small style="color:#4ade80">★${sm.perkTitle || '宗师'}</small>` : ''}</span>
+            <b>Lv.${v}/${SKILLS[k].max}</b>
+          </div>`;
+        }).join('')
         || '<div style="font-size:12px;color:var(--text-dim)">尚未习得技能，升级后可选择</div>';
+
+      const curForm = h.formation || 'balanced';
+      const formHtml = `
+        <h3 style="margin-top:12px">战场出阵阵型</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:5px">
+          ${Object.values(FORMATIONS).map(f => `
+            <button class="btn-gold btn-sm ${curForm === f.id ? 'q-on' : ''}" data-form="${f.id}" title="${f.desc}">
+              ${icon(f.icon, 12)} ${f.name}
+            </button>`).join('')}
+        </div>
+        <div style="font-size:11px;color:var(--text-dim);margin-top:4px">${(FORMATIONS[curForm] || FORMATIONS.balanced).desc}</div>`;
 
       const equipHtml = arts.length
         ? `<div class="equip-list">` + arts.map(ak => {
@@ -1019,6 +1039,7 @@ export class UI {
            <div class="panel-box">
              <h3>麾下军团（可调整战位顺序与分兵）</h3>
              ${armyHtml || '<div style="font-size:12px;color:var(--text-dim)">暂无部队</div>'}
+             ${formHtml}
              ${transferHtml}
            </div>
          </div>
@@ -1054,6 +1075,13 @@ export class UI {
           if (onTransferArmy?.(btn.dataset.giveTo)) { onChange(); render(); }
         };
       });
+      this.els.modalBox.querySelectorAll('[data-form]').forEach(btn => {
+        btn.onclick = () => {
+          h.formation = btn.dataset.form;
+          onChange();
+          render();
+        };
+      });
     };
     render();
   }
@@ -1072,6 +1100,24 @@ export class UI {
       ? `<div class="chronicle-list">${chronicle.slice(0, 20).map(c => `<div class="chronicle-item"><b>第${c.day}天</b>${c.text}</div>`).join('')}</div>`
       : '<div style="font-size:12px;color:var(--text-dim);margin-top:4px">征程刚刚启幕，静候史诗书写…</div>';
     const seedBadge = world?.mapSeed ? `<small style="font-size:11px;color:var(--text-dim);margin-left:8px">种子: ${world.mapSeed}</small>` : '';
+    const lr = state.lastBattleReport;
+    const reportHtml = lr && lr.squads?.length ? (() => {
+      const maxDmg = Math.max(1, ...lr.squads.map(s => s.dmg));
+      return `<h3 style="margin-top:12px">最近战报 · ${lr.title || '遭遇战'}（${lr.rounds || 1}回合 · 杀敌${lr.kills || 0}）</h3>
+        <div style="display:flex;flex-direction:column;gap:4px;margin-top:5px">` +
+        lr.squads.map(sq => {
+          const pct = Math.max(4, Math.round(sq.dmg / maxDmg * 100));
+          return `<div style="font-size:11.5px;background:rgba(18,13,8,.65);padding:4px 8px;border-radius:5px">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <span>${unitBadge(sq.type, 14)} <b>${sq.name}</b> (${sq.end}/${sq.start}${sq.lost ? ` <small style="color:#fca5a5">-${sq.lost}</small>` : ' <small style="color:#4ade80">无损</small>'})</span>
+              <b style="color:var(--gold)">${sq.dmg} 伤</b>
+            </div>
+            <div style="height:4px;background:rgba(255,255,255,.08);border-radius:3px;margin-top:3px;overflow:hidden">
+              <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#3b82f6,#ffd76b)"></div>
+            </div>
+          </div>`;
+        }).join('') + `</div>`;
+    })() : '';
     this.openModal(
       `<div class="modal-title">${icon('crown', 20)} 王国总览 · ${sc.name}${seedBadge}</div>
        <div class="hero-sheet-grid">
@@ -1099,6 +1145,7 @@ export class UI {
              <div class="stat-box"><span>方尖碑进度</span><b style="color:#fde047">${state.obelisksVisited || 0}/${state.obeliskTotal || 3}</b></div>
            </div>
            ${state.weekEvent ? `<div class="barracks done" style="margin-top:10px;margin-bottom:0"><span>✦ 当前周天象：${state.weekEvent.name} — ${state.weekEvent.desc}</span></div>` : ''}
+           ${reportHtml}
          </div>
        </div>
        <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭</button></div>`
@@ -1336,9 +1383,12 @@ export class UI {
     const shuffled = available.sort(() => Math.random() - 0.5).slice(0, 2);
     const cards = shuffled.map(([k, s]) => {
       const cur = hero.skills[k] || 0;
+      const sm = SKILL_META[k] || {};
+      const willMax = cur + 1 >= s.max;
       return `<div class="skill-card" data-skill="${k}">
-        <div class="skill-name">${s.name} Lv.${cur + 1}<small>（${cur}/${s.max}）</small></div>
+        <div class="skill-name">${icon(sm.icon || 'star', 17)} ${s.name} Lv.${cur + 1}<small>（${cur}/${s.max}）</small></div>
         <div class="skill-desc">${s.desc}</div>
+        ${sm.perkDesc ? `<div style="font-size:11px;margin-top:8px;color:${willMax ? '#4ade80' : '#fbbf24'}">${willMax ? '★ 本次即解锁宗师特效：' : '◇ '}${sm.perkDesc}</div>` : ''}
       </div>`;
     }).join('');
     this.openModal(

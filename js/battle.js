@@ -7,7 +7,7 @@ import { createUnit, createHero, makeObstacle, makeTree } from './assets/factory
 import { makeDetailTexture, makeCloudSprite } from './textures.js';
 import { makeAtmosphereSkyMaterial, makeLavaMaterial } from './shaders.js';
 import { getStoneTexture, getRoofTexture, getWoodTexture } from './landmarks3d.js';
-import { HERO_CLASSES, ARTIFACTS_FULL, ARTIFACT_SETS } from './content.js';
+import { HERO_CLASSES, FORMATIONS, ARTIFACTS_FULL, ARTIFACT_SETS } from './content.js';
 import { playRichSfx } from './audio_ex.js';
 
 const { COLS: BC, ROWS: BR } = BATTLE;
@@ -92,7 +92,7 @@ export class Battle {
     const arts = h.artifacts || [];
     const out = {
       spellPct: cls?.spellBonus || 0,
-      battleSpd: 0,
+      battleSpd: ((h.skills?.leadership || 0) >= 2 ? 1 : 0),
       luckPct: this.weekEvent?.luckTemp || 0,
       moralePct: (this.weekEvent?.moraleTemp || 0) + (this.buildings.tavern ? 0.03 : 0) + (this.buildings.castle_keep ? 0.05 : 0),
       dmgReduce: 0,
@@ -680,7 +680,16 @@ export class Battle {
       this.stacks.push(st);
       return st;
     };
-    this.playerArmySrc.slice(0, 7).forEach((src, i) => mk(src, 0, PLAYER_SLOTS[i]));
+    const form = FORMATIONS[this.hero?.formation || 'balanced'] || FORMATIONS.balanced;
+    const pSrc = this.playerArmySrc.slice(0, 7);
+    const orderedPlayer = form.rangedFirst
+      ? [...pSrc.filter(a => UNITS[a.type]?.shots), ...pSrc.filter(a => !UNITS[a.type]?.shots)]
+      : pSrc;
+    const startShield = (this.hero?.skills?.armorer || 0) >= 3 ? 2 : 0;
+    orderedPlayer.forEach((src, i) => {
+      const st = mk(src, 0, (form.slots[i] || PLAYER_SLOTS[i]));
+      if (startShield > 0) { st.shieldRounds = startShield; this.ui.updateStackLabel(st); }
+    });
     this.enemyArmySrc.slice(0, 7).forEach((src, i) => mk(src, 1, ENEMY_SLOTS[i]));
   }
 
@@ -859,7 +868,11 @@ export class Battle {
       const mvpSt = [...pStacks].sort((a, b) => (b.totalDmgDealt || 0) - (a.totalDmgDealt || 0))[0];
       const mvp = mvpSt && mvpSt.totalDmgDealt > 0 ? { name: mvpSt.t.name, dmg: mvpSt.totalDmgDealt } : null;
       const losses = pStacks.map(s => ({ name: s.t.name, lost: s.maxCount - s.count })).filter(x => x.lost > 0);
-      this.onEnd(win, surviving, this.kills, { mvp, losses, rounds: this.round });
+      const squads = pStacks.map(s => ({
+        type: s.type, name: s.t.name, start: s.maxCount, end: s.count,
+        lost: s.maxCount - s.count, dmg: s.totalDmgDealt || 0,
+      }));
+      this.onEnd(win, surviving, this.kills, { mvp, losses, squads, rounds: this.round });
     });
   }
 
@@ -1303,7 +1316,10 @@ export class Battle {
       : Math.max(C.minMult, 1 - C.defFactor * Math.min(D - A, C.defCap));
 
     if (!shoot && att.t.shots) mult *= DIFF.shooterMeleeMult;
-    if (att.side === 0 && !shoot) mult *= 1 + 0.1 * this.skill('offense');
+    if (att.side === 0 && !shoot) {
+      mult *= 1 + 0.1 * this.skill('offense');
+      if (this.skill('offense') >= 3) { mult *= 1.08; notes.push('战争宗师破甲'); }
+    }
     if (def.side === 0) mult *= 1 - 0.07 * this.skill('armorer');
 
     // 英雄职业兵种伤害倍率 & 套装伤害加成
@@ -1561,8 +1577,12 @@ export class Battle {
     const pStacks = this.stacks.filter(s => s.side === 0);
     const mvpSt = [...pStacks].sort((a, b) => (b.totalDmgDealt || 0) - (a.totalDmgDealt || 0))[0];
     const mvp = mvpSt && mvpSt.totalDmgDealt > 0 ? { name: mvpSt.t.name, dmg: mvpSt.totalDmgDealt } : null;
+    const squads = pStacks.map(s => ({
+      type: s.type, name: s.t.name, start: s.maxCount, end: s.count,
+      lost: s.maxCount - s.count, dmg: s.totalDmgDealt || 0,
+    }));
     sfx(win ? 'win' : 'lose');
-    this.onEnd(win, surviving, this.kills, { mvp, rounds: this.round, quick: true });
+    this.onEnd(win, surviving, this.kills, { mvp, squads, rounds: this.round, quick: true });
   }
 
   // ---------- 攻击（含连射/连斩/多反击/吸血/龙息） ----------
@@ -1591,6 +1611,15 @@ export class Battle {
       if (luck) {
         this.particles.burst(dw.x, 1.0, dw.z, { color: 0xffd76b, n: 24, speed: 3.4, up: 2.8, life: 0.65 });
         this.shake(0.32);
+        // 幸运 Lv.2 宗师特效【天命庇护】：触发幸运一击时恢复自身 10% 生命
+        if (att.side === 0 && this.skill('luck') >= 2 && att.alive) {
+          const heal = Math.max(4, Math.round(att.maxCount * att.t.hp * 0.10));
+          const pool = Math.min(att.maxCount * att.t.hp, (att.count - 1) * att.t.hp + att.topHP + heal);
+          att.count = Math.ceil(pool / att.t.hp);
+          att.topHP = pool - (att.count - 1) * att.t.hp;
+          this.ui.updateStackLabel(att);
+          this.ui.floaterAt(att, `天命+${heal}`, 'heal', 0.22);
+        }
       }
       // 重盾抗箭 / 石肤护盾格挡火花反馈
       if ((shoot && (def.type === 'swordsman' || def.type === 'swordsman2')) || (!shoot && def.shieldRounds > 0)) {
@@ -1800,9 +1829,15 @@ export class Battle {
     this.refreshUI();
     return true;
   }
+  spellCost(key) {
+    const sp = SPELLS[key];
+    if (!sp) return 99;
+    return this.skill('sorcery') >= 3 ? Math.max(1, sp.cost - 1) : sp.cost;
+  }
   selectSpell(key) {
     const sp = SPELLS[key];
-    if (!sp || this.heroMp < sp.cost) return;
+    const cost = this.spellCost(key);
+    if (!sp || this.heroMp < cost) return;
     this.activeSpell = key;
     this.ui.closeSpellMenu();
     sfx('click');
@@ -1898,7 +1933,7 @@ export class Battle {
   castSpell(key, target) {
     const sp = SPELLS[key];
     this.activeSpell = null;
-    this.heroMp -= sp.cost;
+    this.heroMp -= this.spellCost(key);
     this.spellRound = this.round;
     this.busy = true;
     this.onSpellCast?.();

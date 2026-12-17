@@ -57,6 +57,8 @@ export class WorldMap {
     this._bookmarkMat = null;        // 书签标记共享材质（所有书签共用）
     this.scenario = 'classic';       // 当前剧本 key（classic / twin_crowns / ashen / skirmish）
     this.mapSeed = null;             // 可选自定义地图种子
+    this.forestCost = 2;             // 森林移动消耗（后勤学 Lv.2 宗师降至 1.3）
+    this.lastHoverPath = null;       // 最近一次悬停路径统计（总消耗/预计抵达天数）
     this.showcaseMode = false;       // 标题界面全景展示模式（隐藏迷雾展示完整奇幻岛屿）
     this.dayLocked = false;          // 允许在设置里锁定晴朗白昼
     this.oceanMat = null;
@@ -751,6 +753,32 @@ export class WorldMap {
         meshes: [peaks, snows, rocks], tileOf: rockTileOf,
         base: [peaks.instanceMatrix.array.slice(), snows.instanceMatrix.array.slice(), rocks.instanceMatrix.array.slice()],
       });
+    }
+
+    // 4) 海岸风化礁石群（沿临海陆地边缘自然点缀，已纳入战争迷雾联动）
+    const shoreRocks = [];
+    for (let x = 2; x < MW - 2; x++) for (let y = 2; y < MH - 2; y++) {
+      if (this.type[x][y] !== 'grass') continue;
+      if (this.pathTiles.has(key(x, y))) continue;
+      const nearWater = this.type[x - 1][y] === 'water' || this.type[x + 1][y] === 'water' ||
+        this.type[x][y - 1] === 'water' || this.type[x][y + 1] === 'water';
+      if (nearWater && Math.random() < 0.24) shoreRocks.push([x, y]);
+    }
+    if (shoreRocks.length) {
+      const nS = shoreRocks.length;
+      const sRock = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.32, 0), new THREE.MeshLambertMaterial({ color: 0x7b7a72 }), nS);
+      const sTileOf = new Int32Array(nS * 2);
+      shoreRocks.forEach(([x, y], idx) => {
+        const w = this.tileWorld(x, y);
+        dummy.position.set(w.x + rand(-0.68, 0.68), w.y + 0.04, w.z + rand(-0.68, 0.68));
+        dummy.scale.set(rand(0.7, 1.35), rand(0.45, 0.85), rand(0.7, 1.35));
+        dummy.rotation.set(rand(0, 2), rand(0, 3), rand(0, 2));
+        dummy.updateMatrix();
+        sRock.setMatrixAt(idx, dummy.matrix);
+        sTileOf[idx * 2] = x; sTileOf[idx * 2 + 1] = y;
+      });
+      this.scene.add(sRock);
+      this._veg.push({ meshes: [sRock], tileOf: sTileOf, base: [sRock.instanceMatrix.array.slice()] });
     }
   }
 
@@ -1732,7 +1760,7 @@ export class WorldMap {
     const t = this.type[x][y];
     return t !== 'water' && t !== 'mountain' && !this.blockingAt(x, y);
   }
-  tileCost(x, y) { return this.type[x][y] === 'forest' ? 2 : 1; }
+  tileCost(x, y) { return this.type[x][y] === 'forest' ? (this.forestCost || 2) : 1; }
 
   findPath(sx, sy, tx, ty, passFn = null) {
     if (sx === tx && sy === ty) return { steps: [], total: 0 };
@@ -2043,6 +2071,7 @@ export class WorldMap {
   // ---------- 悬停 ----------
   hoverTile(x, y) {
     this.hidePath();
+    this.lastHoverPath = null;
     if (!this.inBounds(x, y) || this.type[x][y] === 'water' || this.type[x][y] === 'mountain') {
       this.hoverRing.visible = false;
       return null;
@@ -2082,6 +2111,10 @@ export class WorldMap {
           dot.material = acc <= this.hero.movePoints + 0.001 ? this._pathMatOk : this._pathMatFar;
           dot.visible = true;
         });
+        const totalCost = p.total;
+        const rem = Math.max(0, this.hero.movePoints);
+        const days = totalCost <= rem + 0.001 ? 1 : 1 + Math.ceil((totalCost - rem) / Math.max(1, this.hero.moveMax));
+        this.lastHoverPath = { cost: +totalCost.toFixed(1), days };
       }
     }
     return obj;

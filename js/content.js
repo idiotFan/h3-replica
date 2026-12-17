@@ -320,6 +320,38 @@ export const MUTATORS = {
   fogless:      { id: 'fogless',      name: '👁 全图洞察', desc: '开局驱散全岛战争迷雾，运筹帷幄纯战略博弈' },
 };
 
+// ---------- 3 大经典战术战场阵型（英雄档案 H 随时切换） ----------
+export const FORMATIONS = {
+  balanced: {
+    id: 'balanced', name: '均衡阵型', icon: 'shield',
+    desc: '经典均衡展布：兼顾侧翼防线与中路推进。',
+    slots: [[0, 4], [0, 2], [0, 6], [1, 3], [1, 5], [0, 1], [0, 7]],
+  },
+  box: {
+    id: 'box', name: '铁壁护弓阵', icon: 'bow',
+    desc: '远程部队缩守左上角，近战重装环绕护卫，克制飞行绕后！',
+    rangedFirst: true,
+    slots: [[0, 0], [0, 1], [1, 0], [1, 1], [0, 2], [1, 2], [1, 3]],
+  },
+  vanguard: {
+    id: 'vanguard', name: '先锋突击阵', icon: 'sword',
+    desc: '全军前压至前排纵列，最大化首回合骑士冲锋与攻城突袭！',
+    slots: [[2, 4], [2, 2], [2, 6], [1, 3], [1, 5], [1, 1], [1, 7]],
+  },
+};
+
+// ---------- 8 大技能图标与满级宗师特效 ----------
+export const SKILL_META = {
+  offense:    { icon: 'sword',   perkTitle: '战争宗师',   perkDesc: '满级(Lv.3)：近战攻击额外破甲增伤 +8%' },
+  armorer:    { icon: 'shield',  perkTitle: '钢铁壁垒',   perkDesc: '满级(Lv.3)：开战首 2 回合全军自动获【石肤护盾】' },
+  sorcery:    { icon: 'book',    perkTitle: '奥术大宗师', perkDesc: '满级(Lv.3)：所有战斗法术消耗 MP -1（最低 1）' },
+  logistics:  { icon: 'move',    perkTitle: '疾风斥候',   perkDesc: '满级(Lv.2)：穿行森林消耗由 2 降至 1.3' },
+  wisdom:     { icon: 'star',    perkTitle: '贤者之源',   perkDesc: '满级(Lv.3)：自动领悟全部 2 阶强力法术' },
+  estates:    { icon: 'gold',    perkTitle: '帝国财神',   perkDesc: '满级(Lv.2)：每日额外产出 +1 木材与 +1 矿石' },
+  luck:       { icon: 'trophy',  perkTitle: '天命庇护',   perkDesc: '满级(Lv.2)：触发幸运一击时恢复自身 10% 生命' },
+  leadership: { icon: 'crown',   perkTitle: '铁血统帅',   perkDesc: '满级(Lv.2)：战斗中我方全部部队速度 +1' },
+};
+
 // ---------- Steam 成就系统（20 项） ----------
 export const ACHIEVEMENTS = [
   { id: 'first_blood',    name: '初试锋芒',   rarity: 'common',    icon: 'sword',   desc: '赢得你的第一场战斗' },
