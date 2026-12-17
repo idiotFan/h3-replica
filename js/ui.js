@@ -289,10 +289,13 @@ export class UI {
       endBtn.classList.toggle('btn-endturn-ready', allSpent && state.mode === 'map');
       endBtn.classList.toggle('pulse-ready', allSpent && state.mode === 'map');
       const daysToWeek = 7 - ((d - 1) % 7);
+      const en = getLang() === 'en';
       const heroNote = allSpent
-        ? '✔ 全部待命英雄今日行军完毕，按空格进入下一天！'
-        : `⚠ 尚有 ${readyHeroes.length} 位英雄仍有剩余移动力未用完（按 N 键快捷切换）`;
-      endBtn.title = `进入第 ${d + 1} 天 · 预计入账：+${inc.gold} 金、+${inc.wood} 木、+${inc.ore} 矿\n下周天象刷新：${daysToWeek === 1 ? '明日破晓触发！' : `还剩 ${daysToWeek} 天`}\n${heroNote}`;
+        ? (en ? '✔ All active heroes finished moving — press Space for next day!' : '✔ 全部待命英雄今日行军完毕，按空格进入下一天！')
+        : (en ? `⚠ ${readyHeroes.length} hero(es) still have movement points (press N to cycle)` : `⚠ 尚有 ${readyHeroes.length} 位英雄仍有剩余移动力未用完（按 N 键快捷切换）`);
+      endBtn.title = en
+        ? `Advance to Day ${d + 1} · Income: +${inc.gold} Gold, +${inc.wood} Wood, +${inc.ore} Ore\nNext Celestial Week: ${daysToWeek === 1 ? 'Tomorrow Dawn!' : `in ${daysToWeek} days`}\n${heroNote}`
+        : `进入第 ${d + 1} 天 · 预计入账：+${inc.gold} 金、+${inc.wood} 木、+${inc.ore} 矿\n下周天象刷新：${daysToWeek === 1 ? '明日破晓触发！' : `还剩 ${daysToWeek} 天`}\n${heroNote}`;
     }
   }
 
@@ -607,13 +610,17 @@ export class UI {
     if (al) al.textContent = `⚔ ${pct}%`;
     if (el) el.textContent = `${100 - pct}% ☠`;
     if (fill) fill.style.width = `${pct}%`;
-    bar.title = `战场实时战力天平：我军残存战力 ${allyPow} (${pct}%) vs 敌军残存战力 ${enemyPow} (${100 - pct}%)`;
+    bar.title = getLang() === 'en'
+      ? `Battle Balance of Power: Your Forces ${allyPow} (${pct}%) vs Enemy Forces ${enemyPow} (${100 - pct}%)`
+      : `战场实时战力天平：我军残存战力 ${allyPow} (${pct}%) vs 敌军残存战力 ${enemyPow} (${100 - pct}%)`;
   }
   updateMuteButton(muted) {
     const b = $('btn-mute-quick');
     if (b) {
       b.textContent = muted ? '🔇' : '🔊';
-      b.title = muted ? '已静音（点击恢复声音）' : '声音开启中（点击一键静音）';
+      b.title = getLang() === 'en'
+        ? (muted ? 'Muted (Click to unmute)' : 'Audio On (Click to mute)')
+        : (muted ? '已静音（点击恢复声音）' : '声音开启中（点击一键静音）');
     }
   }
   updateBattleTools({ autoBattle, speedMult, warMachines, terrainTag, activeSets, canSwapFormation, formName, catapultModeLabel, enemyHero }) {
@@ -1072,7 +1079,7 @@ export class UI {
           bld.grail_shrine && '👼 圣杯神殿·天使解锁',
         ].filter(Boolean);
         const townSynergyStrip = `<div id="castle-bonus-strip" style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:8px;padding:5px 8px;border-radius:6px;background:rgba(18,14,9,.68);border:1px solid rgba(182,146,74,.32);font-size:11px">
-          <span style="color:var(--gold);font-weight:700">✦ 城镇竣工 ${bldDoneCnt}/${bldTotalCnt}</span>
+          <span style="color:var(--gold);font-weight:700">${i18nT('castle.builtCount', '✦ 城镇竣工')} ${bldDoneCnt}/${bldTotalCnt}</span>
           ${townPills.length ? townPills.map(p => `<span style="padding:1px 6px;border-radius:4px;background:rgba(74,222,128,.12);border:1px solid rgba(74,222,128,.35);color:#bbf7d0">${p}</span>`).join('') : '<span style="color:var(--text-dim)">建造议会大厅、酒馆与魔法塔开启全域王国增益</span>'}
         </div>`;
         // 皇家军师智能建城优先推荐：按战略收益顺序标出首个可建前置就绪的建筑
@@ -4058,24 +4065,24 @@ export class UI {
          <div class="cards-wide" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr));margin-bottom:10px">${presetCards}</div>
          <div class="panel-box" style="margin-bottom:10px">
            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:6px">
-             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">战场地形：</span>${themePills}</div>
-             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">我军规模：</span>${scalePills}</div>
+             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">${i18nT('sk.terrain', '战场地形：')}</span>${themePills}</div>
+             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">${i18nT('sk.scale', '我军规模：')}</span>${scalePills}</div>
            </div>
            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:6px">
-             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">统帅职业：</span>${clsPills}</div>
-             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">战争器械：</span>${wmPills}</div>
+             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">${i18nT('sk.class', '统帅职业：')}</span>${clsPills}</div>
+             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">${i18nT('sk.wm', '战争器械：')}</span>${wmPills}</div>
            </div>
            <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:6px">
              ✨ ${customTitle ? `<b style="color:#4ade80">🎲 ${customTitle}</b> · ` : ''}英雄 Lv.${p.heroLevel} · 魔法塔 ${p.mageTier} 阶 · 神器：<b style="color:#c084fc">${artNames || '无'}</b>（支持全 16 兵种自由增编/裁撤与数量微调！）
            </div>
            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
              <div>
-               <div style="font-size:11px;color:#93c5fd;margin-bottom:4px;display:flex;justify-content:space-between"><span>🛡 我方军团 (${pArmy.length}/6)</span><span>战力 <b>${pPow}</b></span></div>
+               <div style="font-size:11px;color:#93c5fd;margin-bottom:4px;display:flex;justify-content:space-between"><span>${i18nT('sk.ally', '🛡 我方军团')} (${pArmy.length}/6)</span><span>${i18nT('sk.power', '战力')} <b>${pPow}</b></span></div>
                <div style="display:flex;gap:4px;flex-wrap:wrap">${myChips}</div>
                ${addBar('p', pArmy, selUnitP)}
              </div>
              <div>
-               <div style="font-size:11px;color:#fca5a5;margin-bottom:4px;display:flex;justify-content:space-between"><span>☠ 敌方军团（${p.enemyHero?.name || '野外军团'}）</span><span>战力 <b>${ePow}</b></span></div>
+               <div style="font-size:11px;color:#fca5a5;margin-bottom:4px;display:flex;justify-content:space-between"><span>${i18nT('sk.foe', '☠ 敌方军团')}（${p.enemyHero?.name || '野外军团'}）</span><span>${i18nT('sk.power', '战力')} <b>${ePow}</b></span></div>
                <div style="display:flex;gap:4px;flex-wrap:wrap">${foeChips}</div>
                ${addBar('e', eArmy, selUnitE)}
              </div>
@@ -4084,8 +4091,8 @@ export class UI {
          <div class="modal-btns">
            ${onBack ? `<button id="btn-sk-back" class="btn-gold">${i18nT('skirmish.back', '返回试炼塔')}</button>` : ''}
            <button id="btn-sk-rand" class="btn-gold" type="button">${i18nT('skirmish.rand', '🎲 随机史诗对局')}</button>
-           <button id="btn-sk-share" class="btn-gold btn-sm" type="button" title="复制当前双方部队与地形配置码分享给好友挑战">📋 分享码</button>
-           <button id="btn-sk-import" class="btn-gold btn-sm" type="button" title="粘贴好友分享的 SK1 演武码一键载入同款对局">📥 导入</button>
+           <button id="btn-sk-share" class="btn-gold btn-sm" type="button" title="复制当前双方部队与地形配置码分享给好友挑战">${i18nT('sk.share', '📋 分享码')}</button>
+           <button id="btn-sk-import" class="btn-gold btn-sm" type="button" title="粘贴好友分享的 SK1 演武码一键载入同款对局">${i18nT('sk.import', '📥 导入')}</button>
            <button id="btn-skirmish-go" class="btn-gold btn-primary">${i18nT('skirmish.go', '⚔ 立即开战')}</button>
            <button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button>
          </div>

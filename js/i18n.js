@@ -191,6 +191,18 @@ const DICT = {
   'ach.stat.camp':      { zh: '三部曲剧情', en: 'Campaign' },
   'ach.stat.arena':     { zh: '试炼塔纪录', en: 'Arena Best' },
   'ach.stat.combat':    { zh: '总击杀 / 施法', en: 'Kills / Casts' },
+
+  // 第四轮 Steam 演武场/城堡/战场工具提示深化
+  'sk.terrain':         { zh: '战场地形：', en: 'Arena Biome:' },
+  'sk.scale':           { zh: '我军规模：', en: 'Army Scale:' },
+  'sk.class':           { zh: '统帅职业：', en: 'Commander:' },
+  'sk.wm':              { zh: '战争器械：', en: 'War Machines:' },
+  'sk.ally':            { zh: '🛡 我方军团', en: '🛡 Your Legion' },
+  'sk.foe':             { zh: '☠ 敌方军团', en: '☠ Enemy Legion' },
+  'sk.power':           { zh: '战力', en: 'Power' },
+  'sk.share':           { zh: '📋 分享码', en: '📋 Share Code' },
+  'sk.import':          { zh: '📥 导入', en: '📥 Import' },
+  'castle.builtCount':  { zh: '✦ 城镇竣工', en: '✦ Town Built' },
 };
 
 const UNIT_EN = {
