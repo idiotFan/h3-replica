@@ -1032,15 +1032,34 @@ function resetState(opts = null) {
   clearGrantLog();
 }
 
+function openWorldMapModal() {
+  if (state.mode !== 'map' || state.over) return;
+  sfx('click');
+  ui.openWorldMap(state, world, (tx, ty) => {
+    const w = world.tileWorld(tx, ty);
+    camFreeGoal.set(w.x, 0, w.z);
+    controls.target.set(w.x, 0, w.z);
+    camera.position.set(w.x, 18, w.z + 14);
+    cameraFree = true;
+  });
+}
+
 function enterMap() {
   world.setShowcaseMode(false);
-  document.getElementById('minimap').innerHTML = '';
-  minimap = new Minimap(world, document.getElementById('minimap'), (tx, ty) => {
+  const mmWrap = document.getElementById('minimap');
+  mmWrap.innerHTML = '';
+  minimap = new Minimap(world, mmWrap, (tx, ty) => {
     // 点击小地图：移动视角（自由观察），点击大地图后恢复跟随
     const w = world.tileWorld(tx, ty);
     camFreeGoal.set(w.x, 0, w.z);
     cameraFree = true;
   }, () => world.worldToTile(controls.target.x, controls.target.z));
+  const wmBtn = document.createElement('button');
+  wmBtn.id = 'btn-worldmap';
+  wmBtn.textContent = '沙盘 T';
+  wmBtn.title = '打开全屏交互式战略世界沙盘 (T)';
+  wmBtn.onclick = e => { e.stopPropagation(); openWorldMapModal(); };
+  mmWrap.appendChild(wmBtn);
   ui.hideStart();
   state.mode = 'map';
   ui.setMode('map');
@@ -1772,6 +1791,7 @@ document.addEventListener('keydown', e => {
     if (e.code === 'KeyC') { openCastleModal(); return; }
     if (e.code === 'KeyH') { openHeroSheetModal(); return; }
     if (e.code === 'KeyM') { openAdventureSpellModal(); return; }
+    if (e.code === 'KeyT') { openWorldMapModal(); return; }
     if (e.code === 'KeyK') { ui.openKingdom(state, world); return; }
     if (e.code === 'KeyB') { ui.openCodex(); return; }
     if (e.code === 'Tab' && state.heroes.length > 1) {

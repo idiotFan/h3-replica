@@ -5,6 +5,7 @@ import { DIFF } from './difficulty.js';
 import { projectToScreen } from './utils.js';
 import { icon } from './icons.js';
 import { heroPortrait, unitBadge } from './portraits.js';
+import { renderTownPanorama } from './town_view.js';
 import {
   HERO_CLASSES, TAVERN_HEROES, UNIT_TRAITS, SPELL_META, ADVENTURE_SPELLS, TOWN_BUILDINGS,
   WAR_MACHINES, ARTIFACTS_FULL, ARTIFACT_SETS, LANDMARKS, SCENARIOS, ACHIEVEMENTS,
@@ -738,6 +739,7 @@ export class UI {
         `<div class="modal-title">${icon('castle', 22)} 王国城堡</div>
          <div class="modal-res">金币 <b>${state.res.gold}</b>(+${inc.gold}/天) · 木材 <b>${state.res.wood}</b>(+${inc.wood}) · 矿石 <b>${state.res.ore}</b>(+${inc.ore})</div>
          <div class="modal-army">当前英雄部队：${armyText}</div>
+         ${renderTownPanorama(state)}
          ${tabsHtml}
          ${bodyHtml}
          <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">离开城堡</button></div>`
@@ -746,6 +748,12 @@ export class UI {
       $('btn-close-modal').onclick = () => { this.closeModal(); onChange(); };
       this.els.modalBox.querySelectorAll('.tab-btn').forEach(btn => {
         btn.onclick = () => { activeTab = btn.dataset.tab; render(); };
+      });
+      this.els.modalBox.querySelectorAll('.pano-node').forEach(node => {
+        node.onclick = () => {
+          const targetTab = node.dataset.panoTab;
+          if (targetTab && targetTab !== activeTab) { activeTab = targetTab; render(); }
+        };
       });
       const goTav = $('btn-go-build-tavern');
       if (goTav) goTav.onclick = () => { activeTab = 'build'; render(); };
@@ -1176,7 +1184,7 @@ export class UI {
            <h3>战术六角棋与快捷键</h3>
            <div class="card-stats" style="font-size:12.5px;line-height:1.8">
              • 大地图：<b>WASD/方向键</b>平移 · <b>右键拖拽</b>平移 · <b>滚轮</b>缩放 · <b>长按地块</b>打书签<br>
-             • 快捷面板：<b>C</b> 城堡 · <b>H</b> 英雄 · <b>M</b> 冒险法术 · <b>K</b> 王国 · <b>B</b> 图鉴 · <b>Tab</b> 切英雄 · <b>空格</b>结束回合<br>
+             • 快捷面板：<b>C</b> 城堡 · <b>H</b> 英雄 · <b>M</b> 冒险法术 · <b>T</b> 全景沙盘 · <b>K</b> 王国 · <b>B</b> 图鉴 · <b>Tab</b> 切英雄 · <b>空格</b>结束回合<br>
              • 战场：<b>W</b> 等待 · <b>D</b> 防御 · <b>S</b> 魔法书 · <b>A</b> 自动战斗 · <b>Q</b> 即时速战 · <b>F</b> 变速(1x/2x/3x) · <b>R</b> 撤退<br>
              • 兵种特技：神射手连射、皇家狮鹫无限反击、十字军连斩、骑士冲锋、黑龙魔免+龙息穿透！
            </div>
@@ -1288,6 +1296,145 @@ export class UI {
     this.els.modalBox.querySelectorAll('.skill-card').forEach(el => {
       el.onclick = () => { this.closeModal(); onPick(el.dataset.skill); };
     });
+  }
+
+  // ---------- 全屏交互式战略世界沙盘（点击直飞镜头 + 分类过滤） ----------
+  openWorldMap(state, world, onJumpTile) {
+    if (!world || !world.built) return;
+    let filter = 'all';
+    const SZ = 380;
+    const MW = world.type.length, MH = world.type[0].length;
+    const TERRAIN = { water: '#235985', grass: '#4f8f42', forest: '#2d6329', mountain: '#81868c' };
+
+    const objs = [...world.objects.values()];
+    const exp = world.explored;
+    const isExp = (x, y) => !exp || (exp[x] && exp[x][y]);
+    const expMines = objs.filter(o => o.kind === 'mine' && isExp(o.x, o.y));
+    const expLandmarks = objs.filter(o => o.kind === 'landmark' && isExp(o.x, o.y));
+    const expEnemies = objs.filter(o => (o.kind === 'monster' || o.kind === 'enemyCastle') && isExp(o.x, o.y));
+
+    const draw = () => {
+      const cv = $('wm-canvas');
+      if (!cv) return;
+      const c = cv.getContext('2d');
+      const s = SZ / MW;
+      for (let x = 0; x < MW; x++) for (let y = 0; y < MH; y++) {
+        const ty = world.type[x][y];
+        if (exp && !exp[x][y] && ty !== 'water') {
+          c.fillStyle = '#0c111e';
+        } else {
+          c.fillStyle = TERRAIN[ty] || '#111';
+        }
+        c.fillRect(Math.floor(x * s), Math.floor(y * s), Math.ceil(s), Math.ceil(s));
+      }
+      // 道路微亮线
+      c.fillStyle = 'rgba(214,185,134,0.45)';
+      for (const pk of (world.pathTiles || [])) {
+        const [px, py] = pk.split(',').map(Number);
+        if (!isExp(px, py)) continue;
+        c.fillRect(px * s + 1, py * s + 1, Math.max(2, s - 2), Math.max(2, s - 2));
+      }
+
+      const vis = world.visible;
+      for (const o of objs) {
+        if (!isExp(o.x, o.y)) continue;
+        if (o.kind === 'enemyHero' && vis && !(vis[o.x] && vis[o.x][o.y])) continue;
+        if (filter === 'mine' && o.kind !== 'mine') continue;
+        if (filter === 'landmark' && o.kind !== 'landmark' && o.kind !== 'artifact') continue;
+        if (filter === 'enemy' && o.kind !== 'monster' && o.kind !== 'enemyHero' && o.kind !== 'enemyCastle') continue;
+        if (filter === 'bookmark') continue;
+
+        let col = '#ffe9b0', rad = 3.2;
+        if (o.kind === 'castle') { col = '#60a5fa'; rad = 5.5; }
+        else if (o.kind === 'enemyCastle') { col = '#ef4444'; rad = 5.5; }
+        else if (o.kind === 'monster') { col = o.data.boss ? '#ff2222' : '#f97316'; rad = o.data.boss ? 5.8 : 3.5; }
+        else if (o.kind === 'enemyHero') { col = '#fb7185'; rad = 4.4; }
+        else if (o.kind === 'mine') { col = o.data.owned ? '#38bdf8' : '#eab308'; rad = 4.0; }
+        else if (o.kind === 'artifact') { col = '#c084fc'; rad = 4.0; }
+        else if (o.kind === 'landmark') { col = o.data.landmark === 'grail_site' ? '#fde047' : '#34d399'; rad = o.data.landmark === 'grail_site' ? 6.0 : 4.2; }
+
+        c.fillStyle = col;
+        c.beginPath();
+        c.arc((o.x + 0.5) * s, (o.y + 0.5) * s, rad, 0, Math.PI * 2);
+        c.fill();
+        if (rad >= 5) {
+          c.strokeStyle = '#fff';
+          c.lineWidth = 1.2;
+          c.stroke();
+        }
+      }
+
+      // 书签菱形
+      if (filter === 'all' || filter === 'bookmark') {
+        c.fillStyle = '#ffd76b';
+        for (const bk of (world.bookmarks || [])) {
+          const [bx, by] = bk.split(',').map(Number);
+          if (!isExp(bx, by)) continue;
+          const cx = (bx + 0.5) * s, cy = (by + 0.5) * s;
+          c.beginPath();
+          c.moveTo(cx, cy - 5); c.lineTo(cx + 5, cy); c.lineTo(cx, cy + 5); c.lineTo(cx - 5, cy);
+          c.closePath(); c.fill();
+        }
+      }
+
+      // 我方英雄
+      for (const ph of (world.playerHeroes || [world.hero])) {
+        const isAct = ph === world.hero;
+        c.fillStyle = isAct ? '#ffffff' : '#60a5fa';
+        c.beginPath();
+        c.arc((ph.x + 0.5) * s, (ph.y + 0.5) * s, isAct ? 5.2 : 4.2, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = '#1d4ed8';
+        c.lineWidth = 1.8;
+        c.stroke();
+      }
+    };
+
+    const render = () => {
+      const filters = [
+        ['all', '全部标注'], ['mine', '矿场'], ['landmark', '奇观与宝物'],
+        ['enemy', '敌军与敌堡'], ['bookmark', '仅看书签'],
+      ];
+      this.openModal(
+        `<div class="modal-title">${icon('map', 20)} 战略世界沙盘（点击任意处瞬移镜头）</div>
+         <div class="wm-filters">
+           ${filters.map(([k, lbl]) => `<button class="wm-pill ${filter === k ? 'active' : ''}" data-wmf="${k}">${lbl}</button>`).join('')}
+         </div>
+         <div class="worldmap-grid">
+           <canvas id="wm-canvas" class="wm-canvas" width="${SZ}" height="${SZ}"></canvas>
+           <div class="panel-box">
+             <h3>已探明战场情报</h3>
+             <div class="wm-legend">
+               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#fff;border:1px solid #2563eb"></i>我方英雄</span><b>${(state.heroes || [state.hero]).length} 位</b></div>
+               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#38bdf8"></i>已占 / 未占矿场</span><b>${expMines.filter(m => m.data.owned).length} / ${expMines.length}</b></div>
+               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#34d399"></i>已探明大陆奇观</span><b>${expLandmarks.length} 处</b></div>
+               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#f97316"></i>已探明敌军据点</span><b>${expEnemies.length} 处</b></div>
+               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#ffd76b"></i>远古方尖碑进度</span><b>${state.obelisksVisited || 0}/${state.obeliskTotal || 3}</b></div>
+               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#ffd76b"></i>已标记书签</span><b>${world.bookmarks ? world.bookmarks.size : 0} 处</b></div>
+             </div>
+             <div style="font-size:11.5px;color:var(--text-dim);margin-top:10px;line-height:1.6">
+               • 点击左侧沙盘任意位置即可将 3D 镜头快速切换至该区域。<br>
+               • 长按大地图地块可插下金色书签，方便跨日规划远征路线。
+             </div>
+           </div>
+         </div>
+         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭沙盘</button></div>`
+      );
+      draw();
+      $('btn-close-modal').onclick = () => this.closeModal();
+      this.els.modalBox.querySelectorAll('[data-wmf]').forEach(b => {
+        b.onclick = () => { filter = b.dataset.wmf; render(); };
+      });
+      const cv = $('wm-canvas');
+      if (cv) cv.onclick = e => {
+        const r = cv.getBoundingClientRect();
+        const tx = Math.max(0, Math.min(MW - 1, Math.floor((e.clientX - r.left) / r.width * MW)));
+        const ty = Math.max(0, Math.min(MH - 1, Math.floor((e.clientY - r.top) / r.height * MH)));
+        this.closeModal();
+        onJumpTile?.(tx, ty);
+      };
+    };
+    render();
   }
 
   // ---------- 大地图战略冒险魔法面板 ----------

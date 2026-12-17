@@ -297,6 +297,7 @@ export class Battle {
     // 战场边缘装饰（围栏 / 火盆 / 熔岩护城河 / 攻城城墙与箭塔）
     this.buildArenaDeco(s);
     this.buildHeroPedestals(s);
+    this._initAmbientMotes(s);
 
     // 障碍物（攻城战用城墙替代中央随机障碍；普通战放置 6 个战术障碍）
     if (this.isSiege) {
@@ -531,6 +532,70 @@ export class Battle {
       },
     });
     return true;
+  }
+
+  /** 5 大战场专属氛围微粒（草地花粉 / 古林萤火 / 焦土流沙 / 火山火星 / 攻城烟火，单 Draw Call） */
+  _initAmbientMotes(s) {
+    const N = 42;
+    const pos = new Float32Array(N * 3);
+    const phase = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      pos[i * 3] = rand(-14, 14);
+      pos[i * 3 + 1] = rand(0.4, 5.2);
+      pos[i * 3 + 2] = rand(-9, 9);
+      phase[i] = Math.random() * Math.PI * 2;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const palette = {
+      grass: 0xfff3b0, forest: 0x86efac, waste: 0xfde68a,
+      dragon: 0xff6b2b, siege: 0xfdba74,
+    };
+    const mat = new THREE.PointsMaterial({
+      color: palette[this.theme] || 0xfff3b0,
+      size: this.theme === 'dragon' ? 0.16 : 0.12,
+      transparent: true, opacity: this.theme === 'forest' || this.theme === 'dragon' ? 0.82 : 0.55,
+      depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    s.add(pts);
+    this._ambientMotes = { pts, pos, phase, N };
+  }
+
+  _updateAmbientMotes(dt) {
+    const am = this._ambientMotes;
+    if (!am) return;
+    const rise = this.theme === 'dragon' ? 1.15 : (this.theme === 'siege' ? 0.65 : 0.12);
+    const driftX = this.theme === 'waste' ? 1.6 : 0.35;
+    for (let i = 0; i < am.N; i++) {
+      const ix = i * 3;
+      am.pos[ix] += (driftX + Math.sin(this.time * 1.1 + am.phase[i]) * 0.25) * dt;
+      am.pos[ix + 1] += (rise + Math.cos(this.time * 1.6 + am.phase[i]) * 0.22) * dt;
+      am.pos[ix + 2] += Math.sin(this.time * 0.9 + am.phase[i] * 1.7) * 0.18 * dt;
+      if (am.pos[ix] > 15) am.pos[ix] = -15;
+      if (am.pos[ix + 1] > 6.2) { am.pos[ix + 1] = 0.35; am.pos[ix] = rand(-14, 14); }
+      if (am.pos[ix + 1] < 0.25) am.pos[ix + 1] = 0.35;
+    }
+    am.pts.geometry.attributes.position.needsUpdate = true;
+  }
+
+  /** 重盾/石肤减伤格挡金色火花环 */
+  _spawnShieldSpark(target) {
+    const w = this.hexWorld(target.col, target.row);
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.32, 0.54, 16),
+      new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
+    );
+    ring.position.set(w.x, 0.85, w.z);
+    ring.rotation.y = target.side === 0 ? Math.PI / 2 : -Math.PI / 2;
+    this.root.add(ring);
+    this.particles.burst(w.x, 0.85, w.z, { color: 0x93c5fd, n: 10, speed: 2.0, up: 1.5, life: 0.38 });
+    Tweens.add({
+      dur: this.dur(0.28), ease: easeOut,
+      onUpdate: k => { ring.scale.setScalar(0.8 + k * 0.85); ring.material.opacity = 0.9 * (1 - k); },
+      onDone: () => { disposeObject3D(ring); this.root.remove(ring); },
+    });
   }
 
   /** 左右两侧英雄指挥高台（展现双方主帅临阵施法气势！） */
@@ -1147,10 +1212,20 @@ export class Battle {
       const w = this.hexWorld(wp.c, wp.r);
       st.mesh.lookAt(w.x, from.y, w.z);
       Tweens.add({
-        dur: this.dur(0.14), ease: easeLinear,
+        dur: this.dur(st.t.fly ? 0.12 : 0.14), ease: easeLinear,
         onUpdate: k => {
           st.mesh.position.lerpVectors(from, new THREE.Vector3(w.x, UNIT_Y, w.z), k);
-          st.mesh.position.y = UNIT_Y + Math.abs(Math.sin(k * Math.PI)) * (st.t.fly ? 0.58 : 0.16);
+          if (st.t.fly) {
+            // 飞行兵种高空俯冲弧线 + 轻微侧倾翱翔姿态
+            const isFirst = i === 0, isLast = i === waypoints.length - 1;
+            const arcLift = (isFirst && isLast) ? Math.sin(k * Math.PI) * 1.25
+              : isFirst ? Math.sin(k * Math.PI * 0.5) * 1.15
+              : isLast ? Math.cos(k * Math.PI * 0.5) * 1.15
+              : 1.15 + Math.sin(k * Math.PI) * 0.16;
+            st.mesh.position.y = UNIT_Y + arcLift;
+          } else {
+            st.mesh.position.y = UNIT_Y + Math.abs(Math.sin(k * Math.PI)) * 0.16;
+          }
           const legs = st.mesh.userData.anim && st.mesh.userData.anim.legs;
           if (legs) for (let li = 0; li < legs.length; li++) legs[li].rotation.x = Math.sin(k * Math.PI * 2) * 0.5 * (li % 2 ? 1 : -1);
           if (st.mesh.userData.fromGltf && !legs) {
@@ -1488,7 +1563,15 @@ export class Battle {
         `${retaliation ? '【反击】' : (secondStrike ? '【连击】' : '')}${att.t.name}${shoot ? '射击' : '攻击'}${def.t.name}，造成 ${dmg} 伤害${luck ? '（幸运一击）' : ''}${kills ? `，击杀 ${kills}` : ''}`,
         att.side === 0 ? 'ally' : 'enemy');
       sfx(shoot ? 'shoot' : 'hit');
-      if (!shoot) this._spawnSlashArc(def, att.side === 0 ? 0xffe49a : 0xff7a6a);
+      if (!shoot) this._spawnSlashArc(def, luck ? 0xffd76b : (att.side === 0 ? 0xffe49a : 0xff7a6a));
+      if (luck) {
+        this.particles.burst(dw.x, 1.0, dw.z, { color: 0xffd76b, n: 24, speed: 3.4, up: 2.8, life: 0.65 });
+        this.shake(0.32);
+      }
+      // 重盾抗箭 / 石肤护盾格挡火花反馈
+      if ((shoot && (def.type === 'swordsman' || def.type === 'swordsman2')) || (!shoot && def.shieldRounds > 0)) {
+        this._spawnShieldSpark(def);
+      }
 
       // 幽灵特技：生命汲取（造成伤害的 25% 转化为自身恢复/复活）
       if (att.type === 'ghost' && att.alive && dmg > 0) {
@@ -2099,6 +2182,7 @@ export class Battle {
       this.root.position.set(0, 0, 0);
     }
     this.particles.update(dt);
+    this._updateAmbientMotes(dt);
     // 黑龙巢穴熔岩动态流动与上升火星
     if (this.lavaMat) {
       if (this.lavaMat.uniforms?.uTime) this.lavaMat.uniforms.uTime.value = this.time;

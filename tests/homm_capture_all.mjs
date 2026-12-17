@@ -80,12 +80,19 @@ async function main() {
   await sleep(1000);
   await shot('02_map_day');
 
-  // 3. Castle Building Tree tab
+  // 3. Castle Building Tree tab (give sample built structures to showcase evolving Castle Panorama!)
+  await evl(`__game.state.buildings = { city_hall: true, citadel: true, mage_guild_2: true, tavern: true, blacksmith: true };`);
   await evl(`document.getElementById('btn-castle-quick')?.click()`);
   await sleep(400);
   await evl(`document.querySelector('[data-tab="build"]')?.click()`);
   await sleep(400);
   await shot('03_town_build');
+  await evl(`__game.ui.closeModal()`);
+
+  // 3.5 Fullscreen Tactical World Map
+  await evl(`__game.world.revealRadius(__game.world.hero.x, __game.world.hero.y, 14); document.getElementById('btn-worldmap')?.click()`);
+  await sleep(400);
+  await shot('08_world_map');
   await evl(`__game.ui.closeModal()`);
 
   // 4. Hero Sheet modal

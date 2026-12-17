@@ -110,11 +110,12 @@ async function main() {
     await sleep(120);
   }
   check('5 座核心城镇建筑全部竣工', await evl(`['city_hall','citadel','mage_guild_2','tavern','blacksmith'].every(k => __game.state.buildings[k])`));
+  check('交互式城堡全景画同步显现已建建筑', await evl(`!!document.querySelector('.town-pano-svg') && document.querySelectorAll('.pano-node.built').length >= 5`));
   check('魔法塔 II 提升英雄魔力上限', await evl(`__game.state.hero.mpMax >= 19`));
 
-  // 切到酒馆招募第二名英雄
-  await evl(`document.querySelector('[data-tab="tavern"]').click()`);
-  await sleep(150);
+  // 测试直接点击全景画中的【酒馆】切换到酒馆页签并招募第二名英雄
+  await evl(`document.querySelector('.pano-node[data-pano-id="tavern"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
+  await sleep(180);
   await evl(`document.querySelector('[data-hire]')?.click()`);
   await sleep(200);
   check('酒馆招募第 2 名英雄成功', await evl(`__game.state.heroes.length === 2 && __game.world.playerHeroes.length === 2`));
@@ -126,6 +127,12 @@ async function main() {
   await evl(`document.querySelector('[data-wm="ammo_cart"]')?.click()`);
   await sleep(150);
   check('铁匠铺购置战争器械成功', await evl(`__game.state.warMachines.ballista && __game.state.warMachines.ammo_cart`));
+  await evl(`__game.ui.closeModal()`);
+
+  // 测试全屏交互式战略世界沙盘
+  await evl(`document.getElementById('btn-worldmap')?.click()`);
+  await sleep(180);
+  check('全屏交互式世界沙盘正常打开与绘制', await evl(`!!document.getElementById('wm-canvas') && document.querySelectorAll('[data-wmf]').length === 5`));
   await evl(`__game.ui.closeModal()`);
 
   // 测试多英雄切换 + 英雄会师交接面板
@@ -185,7 +192,7 @@ async function main() {
   await waitFor(`__game.state.mode === 'battle' && __game.getBattle()?.active`, 12000);
   check('攻打敌方城堡进入专属攻城战地形', await evl(`(() => {
     const b = __game.getBattle();
-    return b && b.isSiege === true && b.obstacles.size >= 6 && !!b.siegeTowerPos && !!b.catapultPos && b.siegeWalls.length === 6 && !!b.playerHeroVisual && !!b.enemyHeroVisual;
+    return b && b.isSiege === true && b.obstacles.size >= 6 && !!b.siegeTowerPos && !!b.catapultPos && b.siegeWalls.length === 6 && !!b._ambientMotes && !!b.playerHeroVisual && !!b.enemyHeroVisual;
   })()`));
   // 投石车连轰 2 发，验证城墙成功轰塌破口且障碍移除！
   const obsBeforeBreach = await evl(`__game.getBattle().obstacles.size`);

@@ -588,6 +588,57 @@ h1, .cg-title, .load-title, .modal-title { font-family: "Ma Shan Zheng", "Noto S
 }
 .chronicle-item b { color: var(--gold); margin-right: 5px; }
 
+/* ---------- 交互式幻想城堡全景画（经典 H3 城镇界面） ---------- */
+.town-pano-wrap {
+  position: relative; width: 100%; height: 158px; margin-bottom: 10px;
+  border-radius: 9px; overflow: hidden;
+  border: 1.5px solid var(--gold-dark);
+  box-shadow: inset 0 0 18px rgba(0,0,0,.55), 0 4px 16px rgba(0,0,0,.55);
+  background: #14223b;
+}
+.town-pano-svg { width: 100%; height: 100%; display: block; }
+.pano-node { cursor: pointer; transition: opacity .2s, filter .2s; }
+.pano-node.ghost { opacity: .28; filter: grayscale(.85) brightness(.8); }
+.pano-node.ghost:hover { opacity: .72; filter: grayscale(.2) drop-shadow(0 0 6px rgba(255,215,107,.75)); }
+.pano-node.built:hover { filter: brightness(1.12) drop-shadow(0 0 7px rgba(255,215,107,.7)); }
+.pano-lbl {
+  font-size: 11px; fill: #fff6d6; text-anchor: middle; font-weight: 700;
+  paint-order: stroke; stroke: rgba(16,12,8,.92); stroke-width: 3px; stroke-linejoin: round;
+  pointer-events: none;
+}
+.pano-flag { transform-box: fill-box; transform-origin: left center; animation: flagWave 2.2s ease-in-out infinite alternate; }
+@keyframes flagWave { from { transform: skewY(-4deg) scaleX(.95); } to { transform: skewY(5deg) scaleX(1.04); } }
+.town-pano-badge {
+  position: absolute; top: 6px; right: 8px; font-size: 11px; color: var(--text-hi);
+  background: rgba(16,12,8,.76); border: 1px solid var(--gold-border); border-radius: 12px;
+  padding: 2px 9px; pointer-events: none; backdrop-filter: blur(4px);
+}
+.town-pano-badge b { color: var(--gold); }
+
+/* ---------- 全屏交互式战略世界沙盘 & 小地图放大按钮 ---------- */
+#btn-worldmap {
+  position: absolute; top: 4px; left: 4px; z-index: 5;
+  padding: 2px 6px; font-size: 10px; border-radius: 5px;
+  background: rgba(18,14,10,.86); border: 1px solid var(--gold-dark); color: var(--gold);
+  cursor: pointer; font-family: inherit; font-weight: 700;
+}
+#btn-worldmap:hover { background: #5a4318; color: #fff; }
+.worldmap-grid { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: start; }
+.wm-canvas {
+  display: block; border-radius: 8px; border: 2px solid var(--gold-dark);
+  box-shadow: 0 6px 22px rgba(0,0,0,.65); cursor: crosshair; background: #0a0e1a;
+}
+.wm-filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; justify-content: center; }
+.wm-pill {
+  padding: 4px 10px; font-size: 11.5px; border-radius: 14px; cursor: pointer;
+  background: rgba(34,26,14,.85); border: 1px solid var(--gold-border); color: var(--text-mid);
+  font-family: inherit;
+}
+.wm-pill.active { background: linear-gradient(180deg, #6e521e, #3f2d0d); border-color: var(--gold); color: var(--gold-bright); font-weight: 700; }
+.wm-legend { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-mid); }
+.wm-leg-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; background: rgba(20,15,9,.65); border-radius: 5px; }
+.wm-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+
 /* ---------- 移动端适配 ---------- */
 @media (max-width: 820px) {
   #topbar { height: 42px; padding: 0 8px; }

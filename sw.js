@@ -33,6 +33,7 @@ const SHELL = [
   './js/shaders.js',
   './js/icons.js',
   './js/portraits.js',
+  './js/town_view.js',
   './js/content.js',
   './js/achievements.js',
   './js/landmarks3d.js',
