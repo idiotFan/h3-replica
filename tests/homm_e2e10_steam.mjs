@@ -97,12 +97,12 @@ async function main() {
   // 测试百科图鉴 5 大页签（含兵种六维条/21法术含冒险魔法/14宝物/17奇观/10传奇英雄）+ 实时搜索过滤
   await evl(`document.getElementById('btn-start-codex').click()`);
   await sleep(140);
-  check('百科图鉴支持 6 大分类（含兵种沙盘/21法术/16宝物/20奇观/10英雄/技能宗师）与搜索', await evl(`(() => {
+  check('百科图鉴支持 6 大分类（含兵种沙盘/21法术/16宝物/21奇观/10英雄/技能宗师）与搜索', await evl(`(() => {
     const tabs = document.querySelectorAll('[data-ct]').length === 6;
     const hasBars = document.querySelectorAll('.cdx-bars').length >= 16;
     const hasDuel = !!document.getElementById('cdx-duel-box') && document.getElementById('cdx-duel-box').textContent.includes('天界裁决+25%');
     const boxTxt0 = document.getElementById('modal-box').textContent;
-    const dynamicCounts = boxTxt0.includes('魔法典籍 (21)') && boxTxt0.includes('传奇宝物 (16)') && boxTxt0.includes('大陆奇观 (20)');
+    const dynamicCounts = boxTxt0.includes('魔法典籍 (21)') && boxTxt0.includes('传奇宝物 (16)') && boxTxt0.includes('大陆奇观 (21)');
     document.querySelector('[data-ct="spells"]')?.click();
     const hasAdvSpell = document.getElementById('modal-box').textContent.includes('次元之门');
     document.querySelector('[data-ct="heroes"]')?.click();
@@ -578,6 +578,13 @@ async function main() {
     __game.world.events.onLandmark(rf);
     return __game.world.hero.movePoints === mp0 + 3 && __game.state.hero.rallyBuff === true;
   })()`));
+  check('第 21 大地标【星辰灯塔】伫立海岸并永久赋予全英雄移动力上限 +1', await evl(`(() => {
+    const lh = [...__game.world.objects.values()].find(o => o.kind === 'landmark' && o.data.landmark === 'lighthouse');
+    if (!lh) return false;
+    const mMax0 = __game.world.hero.moveMax;
+    __game.world.events.onLandmark(lh);
+    return lh.data.visited === true && __game.world.hero.moveMax === mMax0 + 1;
+  })()`));
   check('全量存档序列化完整保留酒馆英雄个人专长、发现疆域与高阶奇观状态', await evl(`(() => {
     __game.saveGame();
     const sv = __game.readSave();
@@ -656,6 +663,16 @@ async function main() {
     return after1 === 'vanguard' && __game.state.hero.formation === 'box';
   })()`);
   check('战场第 1 回合行动前支持一键【临阵变阵】实时重排站位', formSwapOk);
+  check('攻城投石车支持手动切换轰击城墙段（智能/北段/南段）', await evl(`(() => {
+    const b = __game.getBattle();
+    const btn = document.getElementById('btn-catapult-aim');
+    if (!b || !btn) return false;
+    btn.click();
+    const m1 = b.catapultMode;
+    document.getElementById('btn-catapult-aim')?.click();
+    const m2 = b.catapultMode;
+    return m1 === 'north' && m2 === 'south';
+  })()`));
   // 投石车连轰 2 发，验证城墙成功轰塌破口且障碍移除！
   const obsBeforeBreach = await evl(`__game.getBattle().obstacles.size`);
   await evl(`__game.getBattle().speedMult = 3; __game.getBattle().fireCatapult()`);

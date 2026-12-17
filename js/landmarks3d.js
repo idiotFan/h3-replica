@@ -587,6 +587,33 @@ export function makeLandmarkMesh(kind) {
       trim.position.set(0, 0.32, 0);
       break;
     }
+    case 'lighthouse': {
+      // 经典 H3 海岸奇观【星辰灯塔】（礁石基座 + 红白环纹八角灯塔 + 铸铁观景廊 + 双束旋转金光探照灯！）
+      addMesh(g, new THREE.CylinderGeometry(0.95, 1.12, 0.35, 8), stoneMat, 0, 0.18, 0);
+      const ivoryMat = matL(0xf5f0e1);
+      const redBandMat = matL(0xb91c1c);
+      addMesh(g, new THREE.CylinderGeometry(0.62, 0.74, 0.85, 8), ivoryMat, 0, 0.76, 0);
+      addMesh(g, new THREE.CylinderGeometry(0.54, 0.62, 0.65, 8), redBandMat, 0, 1.50, 0);
+      addMesh(g, new THREE.CylinderGeometry(0.46, 0.54, 0.68, 8), ivoryMat, 0, 2.16, 0);
+      addMesh(g, new THREE.CylinderGeometry(0.66, 0.58, 0.14, 8), matL(0x334155), 0, 2.55, 0);
+      const lantern = addMesh(g, new THREE.CylinderGeometry(0.36, 0.36, 0.52, 8),
+        matL(0xfef08a, { emissive: 0xf59e0b, emissiveIntensity: 1.4 }), 0, 2.86, 0, false);
+      lantern.userData.lamp = true;
+      addMesh(g, new THREE.ConeGeometry(0.54, 0.58, 8), redBandMat, 0, 3.40, 0);
+      addMesh(g, new THREE.OctahedronGeometry(0.14), goldMat, 0, 3.76, 0, false);
+      const beamHub = new THREE.Group();
+      beamHub.position.set(0, 2.86, 0);
+      const beamMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false });
+      for (const dir of [-1, 1]) {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.4, 8, 1, true), beamMat);
+        cone.rotation.z = dir * Math.PI / 2;
+        cone.position.x = dir * 1.3;
+        beamHub.add(cone);
+      }
+      g.add(beamHub);
+      g.userData.beaconSpin = beamHub;
+      break;
+    }
     case 'grail_site': {
       // 传说圣杯埋藏光柱
       const ring = addMesh(g, new THREE.TorusGeometry(0.7, 0.08, 8, 24), goldMat, 0, 0.18, 0, false);

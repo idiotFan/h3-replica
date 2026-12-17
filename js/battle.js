@@ -83,6 +83,7 @@ export class Battle {
     this.speedMult = Number(localStorage.getItem('homm_battle_speed') || 1);
     if (![1, 2, 3].includes(this.speedMult)) this.speedMult = 1;
     this.autoBattle = false;
+    this.catapultMode = 'auto';
     this.globalThreatOverlay = false;
     this._globalDangerCount = 0;
     this.cinematic = false;
@@ -714,13 +715,36 @@ export class Battle {
     this.catapultPos = new THREE.Vector3(-OX - 2.0, 1.35, OZ - 1.85);
   }
 
+  /** 攻城战经典 H3 投石车手动切换轰击城墙段（自动寻隙 / 北段城墙 / 南段城墙） */
+  cycleCatapultMode() {
+    if (!this.isSiege || this.over) return null;
+    const order = ['auto', 'north', 'south'];
+    this.catapultMode = order[(order.indexOf(this.catapultMode) + 1) % order.length];
+    const lbl = this._catapultModeLabel();
+    sfx('click');
+    this.ui.toast(`🎯 攻城投石车锁定目标：【${lbl}】`, 'round');
+    this.refreshUI();
+    return this.catapultMode;
+  }
+  _catapultModeLabel() {
+    return this.catapultMode === 'north' ? '北段城墙' : this.catapultMode === 'south' ? '南段城墙' : '智能寻隙';
+  }
+
   /** 攻城投石车抛射燃烧巨石，2 发即可彻底轰塌一段城墙打开突袭缺口 */
   fireCatapult() {
     if (!this.isSiege || !this.siegeWalls || !this.catapultPos) return false;
     const intact = this.siegeWalls.filter(w => !w.breached);
     if (!intact.length) return false;
-    intact.sort((a, b) => a.hp - b.hp || Math.abs(a.row - 4) - Math.abs(b.row - 4));
-    const targetWall = intact[0];
+    let pool = intact;
+    if (this.catapultMode === 'north') {
+      const nPool = intact.filter(w => w.row < 4);
+      if (nPool.length) pool = nPool;
+    } else if (this.catapultMode === 'south') {
+      const sPool = intact.filter(w => w.row > 4);
+      if (sPool.length) pool = sPool;
+    }
+    pool.sort((a, b) => a.hp - b.hp || Math.abs(a.row - 4) - Math.abs(b.row - 4));
+    const targetWall = pool[0];
 
     if (this.catapultArm) {
       const arm = this.catapultArm;
@@ -1615,10 +1639,12 @@ export class Battle {
     });
     const canSwapFormation = this.round === 1 && !this.anyActionTaken && !this.busy && st.side === 0 && !this.autoBattle;
     const fDef = FORMATIONS[this.hero?.formation || 'balanced'] || FORMATIONS.balanced;
+    const hasIntactWall = this.isSiege && (this.siegeWalls || []).some(w => !w.breached);
     this.ui.updateBattleTools?.({
       autoBattle: this.autoBattle, speedMult: this.speedMult, warMachines: this.warMachines,
       terrainTag: this.heroBonus.terrainTag, activeSets: this.heroBonus.activeSets,
       canSwapFormation, formName: fDef.name,
+      catapultModeLabel: hasIntactWall ? this._catapultModeLabel() : null,
     });
     if (st.side === 0) {
       const sp = this.activeSpell ? SPELLS[this.activeSpell] : null;

@@ -214,6 +214,7 @@ const ui = new UI({
   onQuickResolve: () => battle && battle.quickResolve?.(),
   onCycleSpeed: () => battle && battle.cycleSpeed?.(),
   onSwapBattleFormation: () => battle && battle.cycleOpeningFormation?.(),
+  onCycleCatapultAim: () => battle && battle.cycleCatapultMode?.(),
   onCycleCamera: () => cycleBattleCamera(),
   onToggleThreatOverlay: () => battle && battle.toggleGlobalThreatOverlay?.(),
   onRetreat: () => battle && ui.confirmRetreat(() => battle.retreat()),
@@ -1032,6 +1033,26 @@ function handleLandmark(obj) {
       };
       startBattle(utopiaEnc);
     });
+    return;
+  } else if (lk === 'lighthouse') {
+    if (obj.data.visited) {
+      ui.toast('星辰灯塔已在王国光辉下熊熊燃烧，持续照耀全岛航道！', '');
+      return;
+    }
+    obj.data.visited = true;
+    world.markLandmarkVisited(obj);
+    world.revealRadius(obj.x, obj.y, 10);
+    for (const ph of (world.playerHeroes || [world.hero])) {
+      ph.moveMax += 1;
+      ph.movePoints += 2;
+    }
+    playRichSfx('grail');
+    world.spawnHeroBurst(0xfef08a);
+    worldFloater('🗼 星辰灯塔点亮 · 全英雄移上限+1', 'crit');
+    ui.toast('🗼 点亮海岸【星辰灯塔】！驱散 10 格海岸迷雾，全英雄永久移动力上限 +1、今日 +2！', 'good');
+    addChronicle(`点亮海岸奇观【星辰灯塔】，全英雄永久行军上限 +1`);
+    refreshUI();
+    saveGame();
     return;
   } else if (lk === 'rally_flag') {
     obj.data.usedDays = obj.data.usedDays || {};
