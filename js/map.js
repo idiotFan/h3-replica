@@ -696,6 +696,36 @@ export class WorldMap {
     });
   }
 
+  /** 大地图 3D 点击地块扩散波纹光环（行军翠绿 / 强攻绯红 / 城镇奇观天蓝，自动释放零显存残留） */
+  spawnMoveRipple(x, y, color = 0x4ade80) {
+    if (!this.inBounds(x, y) || !this.scene) return;
+    const w = this.tileWorld(x, y);
+    const grp = new THREE.Group();
+    grp.position.set(w.x, w.y + 0.09, w.z);
+    const mat1 = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false });
+    const r1 = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.48, 24), mat1);
+    r1.rotation.x = -Math.PI / 2;
+    const mat2 = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false });
+    const r2 = new THREE.Mesh(new THREE.RingGeometry(0.14, 0.24, 24), mat2);
+    r2.rotation.x = -Math.PI / 2;
+    r2.position.y = 0.01;
+    grp.add(r1, r2);
+    this.scene.add(grp);
+    Tweens.add({
+      dur: 0.42, ease: easeLinear,
+      onUpdate: k => {
+        r1.scale.setScalar(0.55 + k * 1.45);
+        r2.scale.setScalar(0.4 + k * 1.85);
+        mat1.opacity = 0.88 * (1 - k);
+        mat2.opacity = 0.65 * (1 - k);
+      },
+      onDone: () => {
+        this.scene.remove(grp);
+        disposeObject3D(grp);
+      },
+    });
+  }
+
   buildVegetation() {
     // 茂密层次森林（双层松树 + 奇幻阔叶橡树）+ 峻峭雪顶山峰 + 礁石
     const pineSpots = [];
@@ -1193,6 +1223,8 @@ export class WorldMap {
     label.position.set(w.x, w.y + labelY, w.z);
     this.scene.add(label);
     const obj = { kind, x, y, mesh, label, data, baseY: w.y };
+    const prevObj = this.objects.get(key(x, y));
+    if (prevObj) this.removeObject(prevObj);
     this.objects.set(key(x, y), obj);
     // 登记夜间发光材质
     mesh.traverse(o => { if (o.userData.lamp && o.material) this.lampMats.push(o.material); });
@@ -1372,7 +1404,19 @@ export class WorldMap {
 
   removeObject(obj) {
     if (!obj) return;
-    this.objects.delete(key(obj.x, obj.y));
+    const k = key(obj.x, obj.y);
+    const cur = this.objects.get(k);
+    if (cur && cur !== obj) {
+      this.objects.delete(k);
+      if (cur.mesh) { this.scene.remove(cur.mesh); disposeObject3D(cur.mesh); }
+      if (cur.label) { this.scene.remove(cur.label); disposeObject3D(cur.label); }
+      const ci = this.animated.indexOf(cur);
+      if (ci >= 0) this.animated.splice(ci, 1);
+      const cj = this.enemyHeroes.indexOf(cur);
+      if (cj >= 0) this.enemyHeroes.splice(cj, 1);
+    } else {
+      this.objects.delete(k);
+    }
     if (obj.mesh) { this.scene.remove(obj.mesh); disposeObject3D(obj.mesh); }
     if (obj.label) { this.scene.remove(obj.label); disposeObject3D(obj.label); }
     const i = this.animated.indexOf(obj);
@@ -2066,6 +2110,7 @@ export class WorldMap {
     if (this.moving || this.enemyTurn) return;
     const obj = this.objects.get(key(x, y));
     if (obj && (obj.kind === 'monster' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle')) {
+      this.spawnMoveRipple(x, y, 0xf87171);
       if (this.adjacentTo(obj)) { this.clearUndo(); this.events.onEncounter(obj); return; }
       const t = this.bestAdjacentTile(obj);
       if (!t) { this.events.toast('无法接近目标', 'warn'); return; }
@@ -2074,6 +2119,7 @@ export class WorldMap {
       return;
     }
     if (obj && obj.kind === 'castle') {
+      this.spawnMoveRipple(x, y, 0x60a5fa);
       if (this.adjacentTo(obj)) { this.events.onCastle(); return; }
       const t = this.bestAdjacentTile(obj);
       if (!t) { this.events.toast('无法接近城堡', 'warn'); return; }
@@ -2082,12 +2128,14 @@ export class WorldMap {
       return;
     }
     if (obj && obj.kind === 'landmark' && x === this.hero.x && y === this.hero.y) {
+      this.spawnMoveRipple(x, y, 0x60a5fa);
       this.events.onLandmark?.(obj);
       return;
     }
     // 点击另一位我方英雄：若相邻立即打开双英雄交接面板，否则先靠近
     const otherHeroIdx = this.playerHeroes.findIndex((ph, idx) => idx !== this.activeHeroIdx && ph.x === x && ph.y === y);
     if (otherHeroIdx >= 0) {
+      this.spawnMoveRipple(x, y, 0x60a5fa);
       const other = this.playerHeroes[otherHeroIdx];
       if (Math.max(Math.abs(this.hero.x - other.x), Math.abs(this.hero.y - other.y)) <= 1) {
         this.events.onHeroMeet?.(otherHeroIdx);
@@ -2102,7 +2150,10 @@ export class WorldMap {
     }
     if (!this.passable(x, y)) { this.events.toast('此处无法通行', 'warn'); return; }
     const p = this.findPath(this.hero.x, this.hero.y, x, y);
-    if (p) this.walk(p);
+    if (p) {
+      this.spawnMoveRipple(x, y, obj ? 0x60a5fa : 0x4ade80);
+      this.walk(p);
+    }
   }
 
   walk(path) {

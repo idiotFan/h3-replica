@@ -1768,21 +1768,38 @@ export class Battle {
     const tip = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.2, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
     tip.rotation.x = Math.PI / 2;
     tip.position.z = 0.42;
-    grp.add(shaft, tip);
+    const trail = new THREE.Mesh(
+      new THREE.ConeGeometry(0.055, 0.56, 5),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.58, depthWrite: false })
+    );
+    trail.rotation.x = -Math.PI / 2;
+    trail.position.z = -0.58;
+    grp.add(shaft, tip, trail);
     grp.position.copy(from);
     this.root.add(grp);
     const prev = from.clone();
     const cur = new THREE.Vector3();
+    let sparkMark = 0;
     Tweens.add({
       dur: this.dur(baseDur), ease: easeLinear,
       onUpdate: k => {
+        if (this._disposed) return;
         cur.lerpVectors(from, to, k);
         cur.y += Math.sin(k * Math.PI) * 1.35;
         grp.position.copy(cur);
         if (k > 0.02) grp.lookAt(cur.clone().sub(prev).add(cur));
+        if (k - sparkMark > 0.28) {
+          sparkMark = k;
+          this.particles.burst(cur.x, cur.y, cur.z, { color, n: 2, speed: 0.45, up: 0.2, life: 0.22 });
+        }
         prev.copy(cur);
       },
-      onDone: () => { disposeObject3D(grp); this.root.remove(grp); onHit?.(); },
+      onDone: () => {
+        if (!this._disposed) this.particles.burst(to.x, to.y, to.z, { color, n: 7, speed: 1.5, up: 0.9, life: 0.30 });
+        disposeObject3D(grp);
+        this.root.remove(grp);
+        if (!this._disposed) onHit?.();
+      },
     });
   }
 
@@ -2868,6 +2885,8 @@ export class Battle {
   }
 
   dispose() {
+    this._disposed = true;
+    this.over = true;
     for (const st of this.stacks) this.ui.removeStackLabel(st);
     this.scene.environment = null;
     disposeObject3D(this.scene);

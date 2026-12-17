@@ -2485,6 +2485,14 @@ document.addEventListener('keydown', e => {
     if (e.code === 'KeyK') { ui.openKingdom(state, world); return; }
     if (e.code === 'KeyB') { ui.openCodex(); return; }
     if (e.code === 'KeyZ') { undoMove(); return; }
+    if (e.code === 'Home' && world.castlePos) {
+      const cw = world.tileWorld(world.castlePos.x, world.castlePos.y);
+      camFreeGoal.set(cw.x, 0, cw.z);
+      cameraFree = true;
+      glideCameraTo(cw.x, cw.z, 18, 14);
+      sfx('select');
+      return;
+    }
     if (e.code === 'KeyN' && state.heroes.length > 1) {
       // 经典 H3 N 键：快速切换到下一位尚有剩余移动力的英雄
       for (let off = 1; off <= state.heroes.length; off++) {
