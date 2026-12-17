@@ -361,12 +361,16 @@ export class UI {
       sleepBtn.textContent = curH?._sleeping ? '☀ 唤醒' : '💤 休整';
       sleepBtn.classList.toggle('q-on', !!curH?._sleeping);
     }
-    bar.innerHTML = heroes.map((h, i) => `
-      <div class="hero-tab ${i === activeIdx ? 'active' : ''}" data-hi="${i}" style="${h._sleeping ? 'opacity:.65' : ''}">
+    bar.innerHTML = heroes.map((h, i) => {
+      const mpLeft = Math.floor(h.movePoints ?? 0);
+      const readyDot = (!h._sleeping && mpLeft > 0) ? '<span style="color:#4ade80;font-size:9px" title="尚有移动力可行动">●</span>' : '';
+      return `
+      <div class="hero-tab ${i === activeIdx ? 'active' : ''}" data-hi="${i}" style="${h._sleeping ? 'opacity:.65' : ''}" title="${h.name} Lv.${h.level} · 移动 ${mpLeft}/${h.moveMax ?? 15} · 魔法 ${h.mp}/${h.mpMax}（快捷键 ${i + 1}）">
         ${heroPortrait(h.classId, 20)}
-        <span>${h._sleeping ? '💤 ' : ''}${(h.name || '英雄').split(' · ')[0]} Lv.${h.level}</span>
-        <span class="hero-tab-mp">${Math.floor(h.movePoints ?? 0)}/${h.moveMax ?? 15}</span>
-      </div>`).join('');
+        ${readyDot}<span>${h._sleeping ? '💤 ' : ''}${(h.name || '英雄').split(' · ')[0]} Lv.${h.level}</span>
+        <span class="hero-tab-mp" style="${mpLeft > 0 && !h._sleeping ? 'color:#86efac' : ''}">${mpLeft}/${h.moveMax ?? 15}</span>
+      </div>`;
+    }).join('');
     bar.querySelectorAll('.hero-tab').forEach(el => {
       el.onclick = () => onSwitch?.(Number(el.dataset.hi));
     });
@@ -2129,6 +2133,27 @@ export class UI {
   openCodex() {
     let tab = 'units';
     let query = '';
+    let duelAtt = 'angel', duelDef = 'dragon', duelNa = 2, duelNd = 2;
+    const calcDuel = (ak, na, dk, nd) => {
+      const a = UNITS[ak], d = UNITS[dk];
+      if (!a || !d) return { min: 0, max: 0, killsMin: 0, killsMax: 0, notes: [] };
+      const notes = [];
+      let D = d.def;
+      if ((dk === 'pikeman' || dk === 'pikeman2') && a.spd >= 7) { D = Math.round(D * 1.2); notes.push('反骑枪阵+20%防'); }
+      const diff = a.atk - D;
+      let mult = diff >= 0 ? (1 + 0.05 * Math.min(diff, 20)) : Math.max(0.3, 1 - 0.025 * Math.min(-diff, 28));
+      const shoot = !!(a.shots);
+      if (shoot && (dk === 'swordsman' || dk === 'swordsman2')) { mult *= dk === 'swordsman2' ? 0.75 : 0.8; notes.push(`重盾抗箭-${dk === 'swordsman2' ? 25 : 20}%`); }
+      if (ak === 'angel' && ['skeleton', 'ghost', 'dragon'].includes(dk)) { mult *= 1.25; notes.push('天界裁决+25%'); }
+      const strikes = (ak === 'archer2' || ak === 'swordsman2') ? 2 : 1;
+      if (strikes === 2) notes.push(ak === 'archer2' ? '双重连射×2' : '十字连斩×2');
+      const min = Math.max(1, Math.round(a.dmg[0] * na * mult)) * strikes;
+      const max = Math.max(1, Math.round(a.dmg[1] * na * mult)) * strikes;
+      const pool = nd * d.hp;
+      const killsMin = Math.min(nd, Math.floor(min / d.hp));
+      const killsMax = Math.min(nd, Math.floor(max / d.hp));
+      return { min, max, killsMin, killsMax, pool, notes };
+    };
     const unitTierMeta = (k) => {
       if (k === 'angel') return { tag: 'T6 圣杯', cls: 'grail' };
       if (k === 'dragon') return { tag: 'T7 霸主', cls: 'elite' };
@@ -2149,7 +2174,27 @@ export class UI {
           const trTxt = (UNIT_TRAITS[k] || []).map(x => x.name + x.desc).join(' ');
           return match(k, u.name, trTxt, u.fly ? '飞行' : '', u.shots ? '远程' : '近战', unitTierMeta(k).tag);
         });
-        body = `<div class="cards-wide">` + list.map(([k, u]) => {
+        const uOpts = Object.entries(UNITS).map(([k, u]) => `<option value="${k}">${u.name}</option>`).join('');
+        const fwd = calcDuel(duelAtt, duelNa, duelDef, duelNd);
+        const rev = calcDuel(duelDef, Math.max(1, duelNd - Math.floor((fwd.killsMin + fwd.killsMax) / 2)), duelAtt, duelNa);
+        const duelBox = `
+          <div id="cdx-duel-box" class="panel-box" style="margin-bottom:10px;padding:9px 12px;border-color:rgba(255,215,107,.45)">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+              <b style="color:var(--gold);font-size:12.5px">⚔ 兵种克制与伤害演算沙盘</b>
+              <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:12px">
+                <select id="cdx-duel-att" class="seed-input" style="padding:3px 6px;font-size:12px">${uOpts.replace(`value="${duelAtt}"`, `value="${duelAtt}" selected`)}</select>
+                <span>×</span><input id="cdx-duel-na" class="seed-input" type="number" min="1" max="999" value="${duelNa}" style="width:52px;padding:3px 5px;font-size:12px">
+                <b style="color:#f87171">VS</b>
+                <select id="cdx-duel-def" class="seed-input" style="padding:3px 6px;font-size:12px">${uOpts.replace(`value="${duelDef}"`, `value="${duelDef}" selected`)}</select>
+                <span>×</span><input id="cdx-duel-nd" class="seed-input" type="number" min="1" max="999" value="${duelNd}" style="width:52px;padding:3px 5px;font-size:12px">
+              </div>
+            </div>
+            <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--text-hi)">
+              <span>先手预估伤害：<b style="color:#fde047">${fwd.min} ~ ${fwd.max}</b>（预计击杀 <b style="color:#4ade80">${fwd.killsMin}~${fwd.killsMax}</b> 名）${fwd.notes.length ? ` <small style="color:#93c5fd">[${fwd.notes.join(' · ')}]</small>` : ''}</span>
+              <span style="color:#fca5a5">残存反击预估：<b>${rev.min} ~ ${rev.max}</b> 伤（折损 ${rev.killsMin}~${rev.killsMax} 名）</span>
+            </div>
+          </div>`;
+        body = duelBox + `<div class="cards-wide">` + list.map(([k, u]) => {
           const tr = (UNIT_TRAITS[k] || []).map(x => `<div>✦ <b>${x.name}</b>：${x.desc}</div>`).join('');
           const tm = unitTierMeta(k);
           const atkPct = Math.min(100, Math.round(u.atk / 22 * 100));
@@ -2257,6 +2302,11 @@ export class UI {
       this.els.modalBox.querySelectorAll('[data-cdx-unit]').forEach(el => {
         el.onclick = () => this.openUnitInspect(el.dataset.cdxUnit, 0);
       });
+      const dAtt = $('cdx-duel-att'), dDef = $('cdx-duel-def'), dNa = $('cdx-duel-na'), dNd = $('cdx-duel-nd');
+      if (dAtt) dAtt.onchange = () => { duelAtt = dAtt.value; render(); };
+      if (dDef) dDef.onchange = () => { duelDef = dDef.value; render(); };
+      if (dNa) dNa.onchange = () => { duelNa = Math.max(1, Math.min(999, Number(dNa.value) || 1)); render(); };
+      if (dNd) dNd.onchange = () => { duelNd = Math.max(1, Math.min(999, Number(dNd.value) || 1)); render(); };
       const inp = $('codex-search');
       if (inp) {
         if (query) { inp.focus(); inp.setSelectionRange(query.length, query.length); }

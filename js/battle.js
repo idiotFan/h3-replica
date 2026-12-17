@@ -1075,12 +1075,15 @@ export class Battle {
       if (wounded.length) {
         st.angelReviveUsed = true;
         const tgt = wounded[0];
-        const healAmt = st.count * 35;
+        const healAmt = Math.round(st.count * 35 * (st.side === 0 ? 1 + (this.heroBonus.healPct || 0) : 1));
         const before = tgt.count;
         const pool = Math.min(tgt.maxCount * tgt.t.hp, (tgt.count - 1) * tgt.t.hp + tgt.topHP + healAmt);
         tgt.count = Math.ceil(pool / tgt.t.hp);
         tgt.topHP = pool - (tgt.count - 1) * tgt.t.hp;
         this.beamEffect(tgt, 0xfde047);
+        this.ui.flashVignette('gold');
+        const tw = this.hexWorld(tgt.col, tgt.row);
+        this.particles.burst(tw.x, 0.95, tw.z, { color: 0xfde047, n: 22, speed: 1.5, up: 2.9, life: 0.85 });
         playRichSfx('grail');
         this.ui.updateStackLabel(tgt);
         this.ui.floaterAt(tgt, `圣光复苏+${healAmt}`, 'heal');

@@ -100,6 +100,7 @@ async function main() {
   check('百科图鉴支持 5 大分类（含兵种六维条、21法术含冒险魔法与10位传奇英雄）与关键词搜索', await evl(`(() => {
     const tabs = document.querySelectorAll('[data-ct]').length === 5;
     const hasBars = document.querySelectorAll('.cdx-bars').length >= 16;
+    const hasDuel = !!document.getElementById('cdx-duel-box') && document.getElementById('cdx-duel-box').textContent.includes('天界裁决+25%');
     const boxTxt0 = document.getElementById('modal-box').textContent;
     const dynamicCounts = boxTxt0.includes('魔法典籍 (21)') && boxTxt0.includes('传奇宝物 (16)') && boxTxt0.includes('大陆奇观 (18)');
     document.querySelector('[data-ct="spells"]')?.click();
@@ -108,7 +109,7 @@ async function main() {
     const heroCards = document.querySelectorAll('#modal-box .card').length === 10;
     const inp = document.getElementById('codex-search');
     if (inp) { inp.value = '黑龙'; inp.dispatchEvent(new Event('input')); }
-    return tabs && hasBars && dynamicCounts && hasAdvSpell && heroCards;
+    return tabs && hasBars && hasDuel && dynamicCounts && hasAdvSpell && heroCards;
   })()`));
   await evl(`__game.ui.closeModal()`);
 
