@@ -591,6 +591,10 @@ body:has(#modal:not(.hidden)) #toasts { top: 8px; }
 .portrait-svg { width: 100%; height: 100%; display: block; }
 .unit-ico { display: inline-block; vertical-align: middle; flex-shrink: 0; filter: drop-shadow(0 1px 2px rgba(0,0,0,.85)); }
 .hero-bar-top { display: flex; align-items: center; gap: 9px; margin-bottom: 5px; }
+.hero-portrait-btn {
+  cursor: pointer; border-radius: 9px; transition: transform .15s ease, filter .15s ease;
+}
+.hero-portrait-btn:hover { transform: scale(1.06); filter: drop-shadow(0 0 8px rgba(255,215,107,.55)); }
 .hero-bar-meta { flex: 1; min-width: 0; }
 .pick-hero-row { display: flex; align-items: center; gap: 8px; }
 .seed-row {

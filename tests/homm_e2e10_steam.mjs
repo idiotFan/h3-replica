@@ -264,10 +264,11 @@ async function main() {
   await sleep(140);
   check('王国奇遇抉择即时结算并入账', await evl(`__game.state.res.gold === ${goldBeforeEv + 1200}`));
 
-  // 测试英雄档案 6 槽装备纸娃娃网格 + 切换【铁壁护弓阵】阵型
-  await evl(`document.getElementById('btn-hero-sheet')?.click()`);
+  // 测试点击左下角英雄头像直接打开英雄档案 + 6 槽装备纸娃娃网格 + 切换【铁壁护弓阵】阵型
+  check('底栏经验条悬停提示显示距下一级所需经验', await evl(`!!document.querySelector('#herobar .xp-bar')?.title?.includes('晋升 Lv.')`));
+  await evl(`document.getElementById('hb-portrait-btn')?.click()`);
   await sleep(160);
-  check('英雄档案渲染 6 槽骑士装备纸娃娃网格', await evl(`document.querySelectorAll('.paperdoll-grid .pd-slot').length === 6 && !!document.querySelector('.form-mini-grid') && !!document.querySelector('.hero-ult-card') && document.getElementById('modal-box').textContent.includes('士气 / 幸运')`));
+  check('点击底栏英雄头像打开英雄档案并渲染 6 槽装备纸娃娃网格', await evl(`document.querySelectorAll('.paperdoll-grid .pd-slot').length === 6 && !!document.querySelector('.form-mini-grid') && !!document.querySelector('.hero-ult-card') && document.getElementById('modal-box').textContent.includes('士气 / 幸运')`));
   await evl(`document.querySelector('[data-form="box"]')?.click()`);
   await sleep(140);
   check('英雄档案切换战场阵型【铁壁护弓阵】成功', await evl(`__game.state.hero.formation === 'box'`));
@@ -391,7 +392,7 @@ async function main() {
     const drg = b.aliveStacks(1).find(s => s.type === 'dragon');
     if (!ang || !drg) return false;
     const p = b.previewDamage(ang, drg);
-    return p.notes.includes('天界裁决+25%') && ang.t.spd === 12;
+    return p.notes.includes('天界裁决+25%') && ang.t.spd === 12 && ang.mesh.position.y > 0.21;
   })()`));
   check('黑龙首领开战触发史诗战吼横幅', await evl(`!!document.getElementById('battle-quote') && document.getElementById('battle-quote').textContent.includes('远古黑龙')`));
 
@@ -418,6 +419,24 @@ async function main() {
   await waitFor(`__game.state.mode === 'map'`, 10000);
   check('【速战】即时决算战斗并安全返回大地图', await evl(`__game.state.mode === 'map' && __game.state.battlesWon >= 1`));
   check('战后详尽战报（部队伤亡与输出统计）已生成', await evl(`!!__game.state.lastBattleReport && __game.state.lastBattleReport.squads.length >= 1 && __game.state.battleHistory.length >= 1`));
+
+  // 测试光复敌城后【专家回城术】多城传送选择器
+  await evl(`(() => {
+    const ec = [...__game.world.objects.values()].find(o => o.kind === 'enemyCastle');
+    if (ec) __game.world.captureEnemyCastle(ec);
+    __game.state.hero.mp = 25;
+    __game.castAdventureSpell('town_portal');
+  })()`);
+  await sleep(160);
+  check('拥有多座城堡时【专家回城术】弹出目的地选择器并可瞬移光复要塞', await evl(`(() => {
+    const btns = document.querySelectorAll('[data-tp-idx]');
+    if (btns.length < 2) return false;
+    const castles = __game.world.getPlayerCastles();
+    btns[1].click();
+    const h = __game.world.hero;
+    const c = castles[1];
+    return Math.max(Math.abs(h.x - c.x), Math.abs(h.y - c.y)) <= 3;
+  })()`));
 
   // 测试无尽试炼塔实战闭环：启动第 1 层 -> 速战通关 -> 弹出 3 选 1 肉鸽赏赐 -> 选卡进军第 2 层！
   await evl(`__game.startArenaRun('warlord')`);

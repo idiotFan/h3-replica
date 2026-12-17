@@ -541,10 +541,10 @@ function triggerRandomEvent(specificId = null) {
 
 function openAdventureSpellModal() {
   if (state.mode !== 'map' || world.moving || world.enemyTurn || state.over) return;
-  ui.openAdventureSpells(state, key => castAdventureSpell(key));
+  ui.openAdventureSpells(state, key => castAdventureSpell(key), world.getPlayerCastles());
 }
 
-function castAdventureSpell(spellKey) {
+function castAdventureSpell(spellKey, targetCastle = null) {
   const sp = ADVENTURE_SPELLS[spellKey];
   if (!sp || state.mode !== 'map' || world.moving || world.enemyTurn) return false;
   const h = state.hero;
@@ -583,16 +583,25 @@ function castAdventureSpell(spellKey) {
     worldFloater('✦ 苍鹰视野', 'buff');
     ui.toast('施放【苍鹰视野】：周围 12 格战争迷雾彻底驱散！', 'good');
   } else if (spellKey === 'town_portal') {
-    const dest = world.teleportHeroToCastle();
-    if (!dest) { ui.toast('城堡门前已被占满，无法开启时空门', 'warn'); return false; }
+    const castles = world.getPlayerCastles();
+    if (!targetCastle && castles.length > 1) {
+      ui.openTownPortalPicker(castles, chosen => {
+        if (castAdventureSpell('town_portal', chosen)) ui.closeModal();
+      });
+      return false;
+    }
+    const chosen = targetCastle || castles[0] || world.castlePos;
+    const dest = world.teleportHeroToCastle(chosen);
+    if (!dest) { ui.toast('目标城堡门前已被占满，无法开启时空门', 'warn'); return false; }
     h.mp -= sp.cost;
     cameraFree = false;
     setCameraMap(true);
     playRichSfx('grail');
     world.spawnHeroBurst(0x38bdf8);
-    worldFloater('✦ 时空回城', 'crit');
-    ui.toast('施放【回城术】：瞬间传送回王国城堡正门！', 'good');
-    addChronicle(`${(h.name || '英雄').split(' · ')[0]} 施放【回城术】瞬返王城`);
+    const cname = chosen?.name || '王国城堡正门';
+    worldFloater(`✦ 传送 · ${cname.split(' · ')[0]}`, 'crit');
+    ui.toast(`施放【回城术】：瞬间传送至【${cname}】门前！`, 'good');
+    addChronicle(`${(h.name || '英雄').split(' · ')[0]} 施放【回城术】瞬抵${cname}`);
     unlockAchievement('portal_walker');
   } else if (spellKey === 'summon_guard') {
     const uType = state.barracksUpgraded ? 'pikeman2' : 'pikeman';

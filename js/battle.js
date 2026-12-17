@@ -810,7 +810,8 @@ export class Battle {
       };
       const mesh = createUnit(src.type, side);
       const w = this.hexWorld(st.col, st.row);
-      mesh.position.set(w.x, UNIT_Y, w.z);
+      const flyBase = st.t.fly ? 0.14 : 0;
+      mesh.position.set(w.x, UNIT_Y + flyBase, w.z);
       mesh.rotation.y = side === 0 ? Math.PI / 2 : -Math.PI / 2;
       mesh.userData.stack = st;
       // 3D 状态光环底座（祝福金环 / 嗜血绯红 / 石肤天蓝 / 减速冰霜 / 失明暗紫，零文字一眼辨识）
@@ -819,7 +820,7 @@ export class Battle {
         new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
       );
       auraRing.rotation.x = -Math.PI / 2;
-      auraRing.position.y = 0.06;
+      auraRing.position.y = 0.06 - flyBase;
       auraRing.visible = false;
       mesh.add(auraRing);
       st.auraRing = auraRing;
@@ -1458,7 +1459,8 @@ export class Battle {
       Tweens.add({
         dur: this.dur(st.t.fly ? 0.12 : 0.14), ease: easeLinear,
         onUpdate: k => {
-          st.mesh.position.lerpVectors(from, new THREE.Vector3(w.x, UNIT_Y, w.z), k);
+          const flyBase = st.t.fly ? 0.14 : 0;
+          st.mesh.position.lerpVectors(from, new THREE.Vector3(w.x, UNIT_Y + flyBase, w.z), k);
           if (st.t.fly) {
             // 飞行兵种高空俯冲弧线 + 轻微侧倾翱翔姿态
             const isFirst = i === 0, isLast = i === waypoints.length - 1;
@@ -1466,7 +1468,7 @@ export class Battle {
               : isFirst ? Math.sin(k * Math.PI * 0.5) * 1.15
               : isLast ? Math.cos(k * Math.PI * 0.5) * 1.15
               : 1.15 + Math.sin(k * Math.PI) * 0.16;
-            st.mesh.position.y = UNIT_Y + arcLift;
+            st.mesh.position.y = UNIT_Y + flyBase + arcLift;
           } else {
             st.mesh.position.y = UNIT_Y + Math.abs(Math.sin(k * Math.PI)) * 0.16;
           }
@@ -2665,7 +2667,11 @@ export class Battle {
     for (const st of this.stacks) {
       if (!st.alive) continue;
       if (!this.busy) {
-        st.mesh.position.y = UNIT_Y + Math.sin(this.time * 2.5 + st.id) * 0.02;
+        const hoverY = st.t.fly
+          ? (0.14 + Math.sin(this.time * 3.0 + st.id) * 0.065)
+          : (Math.sin(this.time * 2.5 + st.id) * 0.02);
+        st.mesh.position.y = UNIT_Y + hoverY;
+        if (st.auraRing && st.t.fly) st.auraRing.position.y = 0.06 - hoverY;
         if (st.mesh.userData.fromGltf) {
           const anim = st.mesh.userData.anim;
           if (!anim || !anim.legs) tiltNode(st.mesh).rotation.x = Math.sin(this.time * 1.5 + st.id) * 0.015;

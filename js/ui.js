@@ -319,17 +319,21 @@ export class UI {
     const displayName = hero.name ? hero.name.split(' · ')[0] : '英雄';
     this.els.heroInfo.innerHTML =
       `<div class="hero-bar-top">` +
-        `${heroPortrait(hero.classId, 42)}` +
+        `<div class="hero-portrait-btn" id="hb-portrait-btn" title="点击打开【英雄档案 / 宝物 / 阵型】(H)">${heroPortrait(hero.classId, 42)}</div>` +
         `<div class="hero-bar-meta">` +
           `<div class="hero-head-row">` +
-            `<div class="hero-name">${displayName} Lv.${hero.level}${hero.skillPoints ? ' <small class="sp-tip">★技能点</small>' : ''}</div>` +
+            `<div class="hero-name" style="cursor:pointer" id="hb-name-btn" title="点击查看英雄详情 (H)">${displayName} Lv.${hero.level}${hero.skillPoints ? ' <small class="sp-tip">★技能点</small>' : ''}</div>` +
             (cls ? `<span class="hero-class-tag">${cls.name.split(' · ')[1] || cls.title}</span>` : '') +
           `</div>` +
           `<div class="hero-stats"><span>攻<b>${hero.atk}</b> 防<b>${hero.def}</b></span><span>魔法 <b>${hero.mp}/${hero.mpMax}</b></span>` +
           `${hero.artifacts?.length ? `<span>宝物 <b>${hero.artifacts.length}</b></span>` : ''}${skillText ? `<span>${skillText}</span>` : ''}</div>` +
         `</div>` +
       `</div>` +
-      `<div class="xp-bar"><div class="xp-fill" style="width:${xpPct}%"></div><span>${hero.xp}/${xpNeed}</span></div>`;
+      `<div class="xp-bar" title="当前经验 ${hero.xp}/${xpNeed}（还差 ${Math.max(0, xpNeed - hero.xp)} XP 晋升 Lv.${hero.level + 1} · 属性成长 + 技能点）"><div class="xp-fill" style="width:${xpPct}%"></div><span>${hero.xp}/${xpNeed}</span></div>`;
+    const pBtn = $('hb-portrait-btn');
+    if (pBtn) pBtn.onclick = () => this.h.onOpenHeroSheet?.();
+    const nBtn = $('hb-name-btn');
+    if (nBtn) nBtn.onclick = () => this.h.onOpenHeroSheet?.();
 
     this.els.army.innerHTML = hero.army.length
       ? hero.army.map(a => {
@@ -2155,7 +2159,7 @@ export class UI {
   }
 
   // ---------- 大地图战略冒险魔法面板 ----------
-  openAdventureSpells(state, onCast) {
+  openAdventureSpells(state, onCast, castles = []) {
     const h = state.hero;
     const mageTier = state.buildings?.mage_guild_3 ? 3 : (state.buildings?.mage_guild_2 ? 2 : 1);
     const curWeek = Math.floor((state.day - 1) / 7) + 1;
@@ -2165,15 +2169,17 @@ export class UI {
       const usedWeekly = sp.weekly && state._summonWeek === curWeek;
       const noMp = h.mp < sp.cost;
       const dis = !unlocked || usedDaily || usedWeekly || noMp;
+      const multiPortal = sp.id === 'town_portal' && castles.length > 1;
       const status = !unlocked ? `需魔法塔 ${sp.tier} 级`
         : usedDaily ? '今日已施放'
         : usedWeekly ? '本周已施放'
         : noMp ? `魔力不足 (${h.mp}/${sp.cost})`
+        : multiPortal ? `选择城堡 (${castles.length} 座)`
         : '立即施放';
       return `<div class="card ${!unlocked ? 'card-built' : ''}">
         <div>
           <div class="card-title">${icon(sp.school, 15)} ${sp.name} <small>${sp.cost} MP</small></div>
-          <div class="card-stats">${sp.desc}</div>
+          <div class="card-stats">${sp.desc}${multiPortal ? '<br><b style="color:#38bdf8">★ 专家回城：可自由瞬移至主城或光复要塞！</b>' : ''}</div>
         </div>
         <div class="card-btns" style="margin-top:8px">
           <button data-adv="${sp.id}" ${dis ? 'disabled' : ''}>${status}</button>
@@ -2191,6 +2197,25 @@ export class UI {
       btn.onclick = () => {
         if (onCast?.(btn.dataset.adv)) this.closeModal();
       };
+    });
+  }
+
+  // ---------- 专家回城术：多城堡时空传送目的地选择器 ----------
+  openTownPortalPicker(castles, onPick) {
+    const cards = castles.map((c, idx) => `
+      <div class="skill-card" data-tp-idx="${idx}" style="cursor:pointer">
+        <div class="skill-name">${icon(c.captured ? 'sword' : 'crown', 17)} ${c.name}</div>
+        <div class="skill-desc">${c.captured ? '已光复的前线战略要塞（可快速突袭黑龙巢穴与远征北部疆域）' : '王国主城（支持修建建筑、进阶皇家精锐、参悟圣杯与酒馆招贤）'} · 坐标 (${c.x}, ${c.y})</div>
+      </div>`).join('');
+    this.openModal(
+      `<div class="modal-title">${icon('magic', 20)} 专家回城术 · 选择时空门目的地</div>
+       <div class="modal-res">你已掌控 <b>${castles.length}</b> 座城堡，可任选其一瞬间跃迁！</div>
+       <div class="skill-cards">${cards}</div>
+       <div class="modal-btns"><button id="btn-close-tp" class="btn-gold">取消</button></div>`
+    );
+    $('btn-close-tp').onclick = () => this.closeModal();
+    this.els.modalBox.querySelectorAll('[data-tp-idx]').forEach(el => {
+      el.onclick = () => onPick?.(castles[Number(el.dataset.tpIdx)]);
     });
   }
 

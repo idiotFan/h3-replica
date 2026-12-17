@@ -1509,10 +1509,26 @@ export class WorldMap {
     return entry;
   }
 
-  /** 回城术：瞬间将当前活跃英雄传送至王国城堡门前空地并刷新视野 */
-  teleportHeroToCastle() {
-    if (!this.castlePos) return null;
-    const cx = this.castlePos.x, cy = this.castlePos.y;
+  /** 返回玩家拥有的所有城堡列表（主城在前，光复的前线敌城在后） */
+  getPlayerCastles() {
+    const list = [];
+    for (const o of this.objects.values()) {
+      if (o.kind !== 'castle') continue;
+      list.push({
+        x: o.x, y: o.y,
+        captured: !!o.data?.captured,
+        name: o.data?.captured ? (o.data.name || '光复 · 暗影要塞') : '王国首都 · 圣光主城',
+      });
+    }
+    list.sort((a, b) => Number(a.captured) - Number(b.captured));
+    return list;
+  }
+
+  /** 回城术：瞬间将当前活跃英雄传送至指定城堡（默认主城）门前空地并刷新视野 */
+  teleportHeroToCastle(targetPos = null) {
+    const pos = targetPos || this.castlePos;
+    if (!pos) return null;
+    const cx = pos.x, cy = pos.y;
     let dest = null;
     for (let rad = 1; rad <= 3 && !dest; rad++) {
       for (let dx = -rad; dx <= rad && !dest; dx++) {
