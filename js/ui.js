@@ -66,6 +66,8 @@ export class UI {
     if (btnAdv) btnAdv.onclick = () => handlers.onAdventureSpell?.();
     const btnCenter = $('btn-hero-center');
     if (btnCenter) btnCenter.onclick = () => handlers.onCenterHero?.();
+    const btnSleep = $('btn-hero-sleep');
+    if (btnSleep) btnSleep.onclick = () => handlers.onToggleHeroSleep?.();
 
     const seedInput = $('map-seed');
     const randSeedBtn = $('btn-rand-seed');
@@ -227,19 +229,13 @@ export class UI {
     this.els.rGold.innerHTML = `${state.res.gold}<small class="inc">+${inc.gold}</small>`;
     this.els.rWood.innerHTML = `${state.res.wood}<small class="inc">+${inc.wood}</small>`;
     this.els.rOre.innerHTML = `${state.res.ore}<small class="inc">+${inc.ore}</small>`;
-    // 经典 H3 体验细节：当全部英雄移动力耗尽时，结束回合按钮温和闪耀翡翠金光提醒进入下一天
+    // 经典 H3 体验细节：当全部未休整英雄移动力耗尽时，结束回合按钮温和闪耀翡翠金光提醒进入下一天
+    const heroes = state.heroes && state.heroes.length ? state.heroes : [state.hero];
+    const allSpent = heroes.every(h => h._sleeping || Math.floor(h.movePoints ?? 0) <= 0);
     const endBtn = $('btn-endturn');
-    if (endBtn && state.heroes?.length) {
-      const allSpent = state.heroes.every(h => (h.movePoints ?? 1) < 1);
-      endBtn.classList.toggle('btn-endturn-ready', allSpent);
-    }
-
-    // 所有英雄移动力耗尽时，让结束回合按钮呼吸提示
-    const btnEnd = $('btn-endturn');
-    if (btnEnd) {
-      const heroes = state.heroes && state.heroes.length ? state.heroes : [state.hero];
-      const allSpent = heroes.every(h => Math.floor(h.movePoints ?? 0) <= 0);
-      btnEnd.classList.toggle('pulse-ready', allSpent && state.mode === 'map');
+    if (endBtn) {
+      endBtn.classList.toggle('btn-endturn-ready', allSpent && state.mode === 'map');
+      endBtn.classList.toggle('pulse-ready', allSpent && state.mode === 'map');
     }
   }
 
@@ -292,16 +288,24 @@ export class UI {
   // ---------- 多英雄切换条 ----------
   updateHeroTabs(heroes, activeIdx, onSwitch) {
     const bar = this.els.heroTabs;
+    const sleepBtn = $('btn-hero-sleep');
     if (!bar) return;
     if (!heroes || heroes.length <= 1) {
       bar.classList.add('hidden');
+      if (sleepBtn) sleepBtn.classList.add('hidden');
       return;
     }
     bar.classList.remove('hidden');
+    if (sleepBtn) {
+      const curH = heroes[activeIdx];
+      sleepBtn.classList.remove('hidden');
+      sleepBtn.textContent = curH?._sleeping ? '☀ 唤醒' : '💤 休整';
+      sleepBtn.classList.toggle('q-on', !!curH?._sleeping);
+    }
     bar.innerHTML = heroes.map((h, i) => `
-      <div class="hero-tab ${i === activeIdx ? 'active' : ''}" data-hi="${i}">
+      <div class="hero-tab ${i === activeIdx ? 'active' : ''}" data-hi="${i}" style="${h._sleeping ? 'opacity:.65' : ''}">
         ${heroPortrait(h.classId, 20)}
-        <span>${(h.name || '英雄').split(' · ')[0]} Lv.${h.level}</span>
+        <span>${h._sleeping ? '💤 ' : ''}${(h.name || '英雄').split(' · ')[0]} Lv.${h.level}</span>
         <span class="hero-tab-mp">${Math.floor(h.movePoints ?? 0)}/${h.moveMax ?? 15}</span>
       </div>`).join('');
     bar.querySelectorAll('.hero-tab').forEach(el => {
@@ -978,10 +982,19 @@ export class UI {
       this.els.modalBox.querySelectorAll('.tab-btn').forEach(btn => {
         btn.onclick = () => { activeTab = btn.dataset.tab; playRichSfx('ui_tab'); render(); };
       });
+      const liveTip = $('pano-live-tip');
       this.els.modalBox.querySelectorAll('.pano-node').forEach(node => {
         node.onclick = () => {
           const targetTab = node.dataset.panoTab;
           if (targetTab && targetTab !== activeTab) { activeTab = targetTab; playRichSfx('ui_tab'); render(); }
+        };
+        node.onmouseenter = () => {
+          if (!liveTip) return;
+          const tEl = node.querySelector('title');
+          if (tEl && tEl.textContent) liveTip.innerHTML = `✦ <b>${tEl.textContent}</b>`;
+        };
+        node.onmouseleave = () => {
+          if (liveTip && liveTip.dataset.default) liveTip.innerHTML = liveTip.dataset.default;
         };
       });
       const goTav = $('btn-go-build-tavern');
@@ -2197,7 +2210,11 @@ export class UI {
       </div>`;
     }).join('');
     this.openModal(
-      `<div class="modal-title">${icon('star', 20)} 英雄升级 · 选择技能</div>
+      `<div class="modal-title">${icon('star', 20)} 英雄升级 · 择一专精</div>
+       <div class="barracks done" style="margin-bottom:10px;justify-content:center;gap:10px">
+         ${heroPortrait(hero.classId, 30)}
+         <span><b>${(hero.name || '英雄').split(' · ')[0]}</b> 晋升至 <b style="color:#fde047">Lv.${hero.level}</b>（当前 攻<b>${hero.atk}</b> 防<b>${hero.def}</b> 魔力上限<b>${hero.mpMax}</b>）</span>
+       </div>
        <div class="skill-cards">${cards}</div>`
     );
     this.els.modalBox.querySelectorAll('.skill-card').forEach(el => {

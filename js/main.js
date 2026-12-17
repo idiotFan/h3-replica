@@ -220,6 +220,14 @@ const ui = new UI({
   onSelectSpell: key => battle && battle.selectSpell(key),
   onUndo: () => undoMove(),
   onCenterHero: () => { cameraFree = false; setCameraMap(true); },
+  onToggleHeroSleep: () => {
+    if (state.mode !== 'map' || state.heroes.length <= 1) return;
+    state.hero._sleeping = !state.hero._sleeping;
+    sfx('click');
+    const nm = (state.hero.name || '英雄').split(' · ')[0];
+    ui.toast(state.hero._sleeping ? `💤 ${nm} 已设为今日休整（N 键自动跳过，次日自动唤醒）` : `☀ ${nm} 已结束休整恢复待命`, '');
+    refreshUI();
+  },
   onAdventureSpell: () => openAdventureSpellModal(),
   onOpenCastle: () => openCastleModal(),
   onOpenHeroSheet: () => openHeroSheetModal(),
@@ -1532,6 +1540,7 @@ function continueGame() {
 
 function endTurn() {
   if (state.mode !== 'map' || world.moving || world.enemyTurn || state.over) return;
+  for (const hr of state.heroes) hr._sleeping = false;
   state.day++;
   world.day = state.day;
 
@@ -2522,12 +2531,12 @@ document.addEventListener('keydown', e => {
       return;
     }
     if (e.code === 'KeyN' && state.heroes.length > 1) {
-      // 经典 H3 N 键：快速切换到下一位尚有剩余移动力的英雄
+      // 经典 H3 N 键：快速切换到下一位未休整且尚有剩余移动力的英雄
       for (let off = 1; off <= state.heroes.length; off++) {
         const ni = (state.activeHeroIdx + off) % state.heroes.length;
-        if ((world.playerHeroes[ni]?.movePoints || 0) >= 1) { switchHero(ni); return; }
+        if (!state.heroes[ni]?._sleeping && (world.playerHeroes[ni]?.movePoints || 0) >= 1) { switchHero(ni); return; }
       }
-      ui.toast('所有英雄今日移动力均已耗尽，可按空格结束回合', '');
+      ui.toast('所有待命英雄今日移动力均已耗尽，可按空格结束回合', '');
       return;
     }
     if (e.code === 'Digit1' && state.heroes.length >= 1) { switchHero(0); return; }

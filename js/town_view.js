@@ -244,6 +244,6 @@ export function renderTownPanorama(state) {
       </g>
     </svg>
     ${wk ? `<div class="town-pano-week">✦ 天象：<b>${wk.name}</b></div>` : ''}
-    <div class="town-pano-badge">已建成设施 <b>${builtCount}</b>/12 · 点击全景建筑快捷直达</div>
+    <div class="town-pano-badge" id="pano-live-tip" data-default="已建成设施 <b>${builtCount}</b>/12 · 悬停或点击全景建筑快捷直达">已建成设施 <b>${builtCount}</b>/12 · 悬停或点击全景建筑快捷直达</div>
   </div>`;
 }

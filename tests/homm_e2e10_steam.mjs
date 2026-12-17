@@ -213,6 +213,11 @@ async function main() {
   await evl(`document.querySelectorAll('#hero-tabs .hero-tab')[1]?.click()`);
   await sleep(200);
   check('成功切换活跃英雄至副英雄', await evl(`__game.state.activeHeroIdx === 1 && __game.world.activeHeroIdx === 1`));
+  await evl(`document.getElementById('btn-hero-sleep')?.click()`);
+  await sleep(100);
+  const sleepOk = await evl(`__game.state.hero._sleeping === true && document.getElementById('btn-hero-sleep')?.textContent.includes('唤醒')`);
+  await evl(`document.getElementById('btn-hero-sleep')?.click()`);
+  check('经典 H3 副英雄【今日休整/唤醒】开关工作正常', sleepOk && await evl(`__game.state.hero._sleeping === false`));
   await evl(`document.querySelectorAll('#hero-tabs .hero-tab')[0]?.click()`);
   await sleep(200);
   await evl(`__game.world.events.onHeroMeet(1)`);
