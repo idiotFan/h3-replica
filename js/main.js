@@ -2355,11 +2355,13 @@ function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
     }
     if (ar.wave >= 10) unlockAchievement('arena_wave10');
     const rec = recordArenaWave(ar.wave, ar.hero.classId);
-    // 战后抚恤复活伤兵（常规 25% / 狂暴契约 40%），保持肉鸽爬塔流畅爽感
+    // 战后抚恤复活伤兵（常规 25% / 狂暴契约 40%，titan_clash 需折算回标准编制防滚雪球膨胀）
+    const titanMult = ar.dailyMod?.id === 'titan_clash' ? 1.35 : 1;
     const revRate = ar.dailyMod?.id === 'holy_aegis' ? 0.18 : (ar.hardcore ? 0.40 : 0.25);
     const nextArmy = [];
     for (const st of startArmy) {
-      const rem = (surviving || []).find(x => x.type === st.type)?.count || 0;
+      const rawRem = (surviving || []).find(x => x.type === st.type)?.count || 0;
+      const rem = titanMult > 1 ? Math.min(st.count, Math.round(rawRem / titanMult)) : Math.min(st.count, rawRem);
       const lost = Math.max(0, st.count - rem);
       const count = rem + Math.ceil(lost * revRate);
       if (count > 0) nextArmy.push({ type: st.type, count });
@@ -2409,7 +2411,7 @@ function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
     const rec = loadArenaRecord();
     clearArenaRun();
     ui.openArenaOverModal(ar, rec.bestWave, () => {
-      startArenaRun(ar.hero.classId, { hardcore: !!ar.hardcore });
+      startArenaRun(ar.hero.classId, { hardcore: !!ar.hardcore, dailyMod: ar.dailyMod || null });
     }, () => {
       returnToTitleScreen();
     });
@@ -2465,8 +2467,8 @@ function startSkirmishBattle(cfg = {}) {
   stopBgm();
   stopMapAmbience();
   stopCastleMusic();
-  const isSiege = theme === 'siege' || !!preset.isSiege;
-  const isBoss = !!preset.isBoss || eArmySrc.some(s => s.type === 'dragon');
+  const isSiege = theme === 'siege';
+  const isBoss = eArmySrc.some(s => s.type === 'dragon');
   if (!state.muted) {
     playRichSfx('horn');
     startBattleMusic(isBoss || isSiege);
@@ -2483,7 +2485,7 @@ function startSkirmishBattle(cfg = {}) {
     isArena: true,
     homeFortress: false,
     mageTier: preset.mageTier || 2,
-    unlockedSpells: preset.mageTier >= 3 ? ['meteor', 'resurrect', 'prayer', 'inferno', 'chain_lightning', 'frost', 'blind'] : ['frost', 'blind'],
+    unlockedSpells: preset.mageTier >= 3 ? ['meteor', 'resurrect', 'prayer', 'inferno', 'chain', 'frost', 'blind'] : ['frost', 'blind'],
     buildings: {},
     warMachines: wmCfg,
     weekEvent: null,
