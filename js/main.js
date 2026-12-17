@@ -258,6 +258,8 @@ const ui = new UI({
       if (!target) { ui.toast('请继续探索未知迷雾寻找剩余的远古方尖碑！', 'round'); return; }
     } else if (qKey === 'seer') {
       target = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'seer_hut');
+    } else if (qKey === 'enemyHero') {
+      target = (world.enemyHeroes || []).find(eh => world.visible?.[eh.x]?.[eh.y]) || world.enemyHeroes?.[0] || null;
     }
     if (target) {
       const w = world.tileWorld(target.x, target.y);
@@ -1677,12 +1679,19 @@ function endTurn() {
     if (state.buildings.castle_keep) growthMult += 0.50;
     if (state.buildings.grail_shrine) growthMult += 1.0;
     world.onNewWeek(growthMult);
-    // 免费周增援部队加入主英雄
+    // 免费周增援部队加入主英雄（若已升级精锐兵营则直接增援精锐形态；若 7 格满编则自动入驻城堡驻防绝不浪费！）
     const grantUnit = ({ type, count }) => {
+      const upType = state.barracksUpgraded ? Object.entries(UPGRADE_BASE).find(([, b]) => b === type)?.[0] : null;
+      const realType = upType || type;
       const bonusCount = Math.max(1, Math.round(count * growthMult));
-      const owned = state.heroes[0].army.find(a => a.type === type);
+      const owned = state.heroes[0].army.find(a => a.type === realType);
       if (owned) owned.count += bonusCount;
-      else if (state.heroes[0].army.length < 7) state.heroes[0].army.push({ type, count: bonusCount });
+      else if (state.heroes[0].army.length < 7) state.heroes[0].army.push({ type: realType, count: bonusCount });
+      else {
+        state.garrison = state.garrison || [];
+        const gEx = state.garrison.find(g => g.type === realType);
+        if (gEx) gEx.count += bonusCount; else state.garrison.push({ type: realType, count: bonusCount });
+      }
     };
     if (ev.freeUnit) grantUnit(ev.freeUnit);
     if (ev.freeUnits) ev.freeUnits.forEach(grantUnit);
@@ -2690,10 +2699,10 @@ renderer.domElement.addEventListener('pointermove', e => {
     if (st && st.side === 0 && !battle.busy && battle.activeSpell) {
       battle.hideHoverPath();
       const targetHex = hoveredStack ? { col: hoveredStack.col, row: hoveredStack.row } : hoverHex;
-      if (targetHex && ['fireball', 'meteor', 'frost'].includes(battle.activeSpell)) {
+      if (targetHex && ['fireball', 'meteor', 'frost', 'inferno'].includes(battle.activeSpell)) {
         const aoe = battle.previewSpellHex(targetHex.col, targetHex.row);
         if (aoe) {
-          const spName = { fireball: '烈火火球', meteor: '陨石风暴', frost: '寒冰之环' }[battle.activeSpell];
+          const spName = { fireball: '烈火火球', meteor: '陨石风暴', frost: '寒冰之环', inferno: '地狱火海' }[battle.activeSpell];
           const foeTxt = aoe.hitEnemies.length ? aoe.hitEnemies.map(x => x.t.name).join('、') : '无敌军';
           const allyWarn = aoe.hitAllies.length ? `<div class="tt-warn">⚠ 误伤警告：波及我方 ${aoe.hitAllies.map(x => x.t.name).join('、')}！</div>` : '<div class="tt-safe">✓ 无友军误伤</div>';
           ui.showTooltip(e.clientX, e.clientY, `<b>${spName} 范围预览</b><br>命中敌军：${foeTxt}${allyWarn}`);
@@ -2715,7 +2724,9 @@ renderer.domElement.addEventListener('pointermove', e => {
           : '';
         const retalHtml = p.shoot
           ? `<div class="tt-safe">✓ 远程齐射 · 无反击</div>`
-          : (p.willRetaliate ? `<div class="tt-warn">⚠ 敌方将触发反击！</div>` : `<div class="tt-safe">✓ 敌方本回合已反击</div>`);
+          : (p.willRetaliate
+              ? `<div class="tt-warn">⚠ 敌方反击预估：受 <b>${p.retalMin}~${p.retalMax}</b> 伤${p.retalKillsMax > 0 ? `（约折损 ≤${p.retalKillsMax} 名）` : '（预计无阵亡）'}</div>`
+              : `<div class="tt-safe">✓ 敌方本回合无法反击</div>`);
         const extraHtml = p.notes && p.notes.length ? `<div class="tt-trait">✦ ${p.notes.join(' · ')}</div>` : '';
         ui.showTooltip(e.clientX, e.clientY,
           `<b>${p.shoot ? '射击' : '攻击'} ${hoveredStack.t.name}</b><br>预估伤害 <b>${p.min} ~ ${p.max}</b><br>预计击杀 <b>${p.killsMin} ~ ${p.killsMax}</b>${dirHtml}${retalHtml}${extraHtml}`);
@@ -2858,6 +2869,11 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (state.mode === 'battle' && battle) {
+    if (ui.isSpellMenuOpen() && /^Digit[1-9]$/.test(e.code)) {
+      const n = e.code.slice(5);
+      const item = document.querySelector(`#spell-menu .spell-item[data-sp-num="${n}"]:not(.disabled)`);
+      if (item) { e.preventDefault(); item.click(); return; }
+    }
     if (e.code === 'Space') { e.preventDefault(); battle.defendAction(); return; }
     if (e.code === 'KeyW') battle.waitAction();
     if (e.code === 'KeyD') battle.defendAction();

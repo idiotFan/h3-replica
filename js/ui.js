@@ -310,7 +310,11 @@ export class UI {
     const campHtml = campCh
       ? `<div style="font-size:11px;color:#fde047;background:rgba(120,82,16,.42);border:1px solid rgba(250,204,21,.45);border-radius:6px;padding:3px 7px;margin-bottom:5px;font-weight:700">📜 ${campCh.title}</div>`
       : '';
-    const regHtml = campHtml + (curReg
+    const visEnemy = (world.enemyHeroes || []).find(eh => world.visible?.[eh.x]?.[eh.y]);
+    const enemyWarnHtml = visEnemy
+      ? `<div class="qt-item" data-qt-go="enemyHero" style="cursor:pointer;background:rgba(127,29,29,.42);border:1px solid rgba(248,113,113,.55);border-radius:6px;padding:3px 7px;margin-bottom:5px;color:#fecaca;font-weight:700" title="点击镜头定位至入侵敌将">⚠ 敌将逼近：${visEnemy.data?.name || '暗影领主'}</div>`
+      : '';
+    const regHtml = campHtml + enemyWarnHtml + (curReg
       ? `<div class="qt-region" style="color:${curReg.color || 'var(--gold)'}">📍 ${curReg.name} <small style="color:var(--text-dim)">(${regCount}/5 疆域)</small></div>`
       : '');
     this.els.qtBody.innerHTML = regHtml + items.map(it =>
@@ -602,16 +606,17 @@ export class UI {
         </div>
         <div class="wm-filters" style="margin-bottom:8px">${pills}</div>
         <div class="spell-grid">` +
-        entries.map(([k, sp]) => {
+        entries.map(([k, sp], idx) => {
           const meta = SPELL_META[k] || { tier: 1, school: 'air' };
           const unlocked = meta.tier <= maxTier || (unlockedSpells && unlockedSpells.includes(k));
           const pv = previewFn ? previewFn(k) : { cost: sp.cost, exact: '', discounted: false };
           const cost = pv.cost ?? sp.cost;
           const noMp = heroMp < cost;
           const dis = !unlocked || noMp;
-          return `<div class="spell-item ${dis ? 'disabled' : ''} ${!unlocked ? 'locked' : ''}" data-spell="${k}">
+          const hk = idx < 9 ? `<kbd class="sp-key">${idx + 1}</kbd>` : '';
+          return `<div class="spell-item ${dis ? 'disabled' : ''} ${!unlocked ? 'locked' : ''}" data-spell="${k}" data-sp-num="${idx + 1}">
              <div class="sp-head">
-               <b>${icon(meta.school, 13)} ${spellName(k, sp.name)}</b>
+               <b>${hk}${icon(meta.school, 13)} ${spellName(k, sp.name)}</b>
                <span class="sp-cost" style="${pv.discounted ? 'color:#4ade80' : ''}">${unlocked ? `${cost} MP${pv.discounted ? ' ↓' : ''}` : `需${meta.tier}阶塔`}</span>
              </div>
              <div class="sp-desc">${sp.desc}</div>

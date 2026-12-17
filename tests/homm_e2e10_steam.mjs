@@ -515,7 +515,8 @@ async function main() {
     g.col = Math.max(0, e.col - 2); g.row = e.row;
     b.highlight();
     const pick = b.previewMeleeAttack(e, b.hexWorld(e.col - 1, e.row));
-    return !!pick && !!pick.node && b._hoverAttackTarget === e;
+    const pv = b.previewDamage(g, e, pick ? pick.steps : 1);
+    return !!pick && !!pick.node && b._hoverAttackTarget === e && (!pv.willRetaliate || (pv.retalMin > 0 && pv.retalMax >= pv.retalMin));
   })()`));
   check('悬停敌军/队列徽章于六角棋盘高亮真实威胁范围', await evl(`(() => {
     const b = __game.getBattle();
@@ -578,7 +579,10 @@ async function main() {
   // 切到黑龙火山巢穴测魔法免疫 + 6阶传奇【圣殿天使】天界裁决增伤
   await evl(`(() => {
     const b = __game.getBattle(); if (b) b.dispose();
-    if (!__game.state.hero.army.some(a => a.type === 'angel')) __game.state.hero.army.push({ type: 'angel', count: 2 });
+    if (!__game.state.hero.army.some(a => a.type === 'angel')) {
+      if (__game.state.hero.army.length >= 7) __game.state.hero.army[__game.state.hero.army.length - 1] = { type: 'angel', count: 2 };
+      else __game.state.hero.army.push({ type: 'angel', count: 2 });
+    }
     const boss = [...__game.world.objects.values()].find(o => o.kind === 'monster' && o.data.boss);
     __game.startBattle(boss);
   })()`);

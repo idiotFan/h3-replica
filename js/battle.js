@@ -2667,7 +2667,18 @@ export class Battle {
       return rest <= 0 ? def.count : def.count - Math.ceil(rest / def.t.hp);
     };
     const willRetaliate = !shoot && def.retaliationsLeft > 0 && def.blindRounds <= 0 && killsOf(min) < def.count;
-    return { min, max, killsMin: killsOf(min), killsMax: killsOf(max), shoot, willRetaliate, notes };
+    let retalMin = 0, retalMax = 0, retalKillsMax = 0;
+    if (willRetaliate) {
+      const avgKills = Math.floor((killsOf(min) + killsOf(max)) / 2);
+      const survCount = Math.max(1, def.count - avgKills);
+      const { mult: rMult } = this._combatModifiers(def, att, false);
+      retalMin = Math.max(1, Math.round(def.t.dmg[0] * survCount * rMult));
+      retalMax = Math.max(1, Math.round(def.t.dmg[1] * survCount * rMult));
+      const attPool = (att.count - 1) * att.t.hp + att.topHP;
+      const rem = attPool - retalMax;
+      retalKillsMax = rem <= 0 ? att.count : att.count - Math.ceil(rem / att.t.hp);
+    }
+    return { min, max, killsMin: killsOf(min), killsMax: killsOf(max), shoot, willRetaliate, retalMin, retalMax, retalKillsMax, notes };
   }
 
   // ---------- 战术 AI（兼容敌方 AI 与我方自动战斗） ----------

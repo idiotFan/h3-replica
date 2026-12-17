@@ -561,6 +561,7 @@ body:has(#modal:not(.hidden)) .toast.guide { display: none; }
 .spell-close:hover { border-color: var(--gold); color: var(--text-hi); }
 .spell-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 7px; }
 .spell-item { background: rgba(50,40,20,.58); border: 1px solid var(--gold-border); border-radius: 7px; padding: 8px 10px; cursor: pointer; transition: all .12s; }
+.sp-key { display: inline-block; min-width: 15px; text-align: center; font-size: 9.5px; padding: 0 3px; border-radius: 3px; margin-right: 3px; background: rgba(255,215,107,.16); border: 1px solid rgba(255,215,107,.45); color: var(--gold); font-family: inherit; }
 .spell-item:hover:not(.disabled) { border-color: var(--gold); background: rgba(84,64,28,.7); transform: translateY(-1px); }
 .spell-item.disabled { opacity: .4; cursor: not-allowed; }
 .spell-item.locked { opacity: .48; border-style: dashed; }
