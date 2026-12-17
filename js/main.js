@@ -205,6 +205,7 @@ const ui = new UI({
   onAutoBattle: () => battle && battle.toggleAutoBattle?.(),
   onQuickResolve: () => battle && battle.quickResolve?.(),
   onCycleSpeed: () => battle && battle.cycleSpeed?.(),
+  onSwapBattleFormation: () => battle && battle.cycleOpeningFormation?.(),
   onCycleCamera: () => cycleBattleCamera(),
   onRetreat: () => battle && ui.confirmRetreat(() => battle.retreat()),
   onSettings: () => openSettings(),
@@ -670,6 +671,7 @@ function executeDimensionDoor(tx, ty) {
   ui.toast(`施放【次元之门】：穿山越岭瞬移至 (${tx}, ${ty})！`, 'good');
   addChronicle(`${(h.name || '英雄').split(' · ')[0]} 施放【次元之门】跨越空间天险`);
   unlockAchievement('portal_walker');
+  unlockAchievement('spell_archmaster');
   addCareerStat('spellsCast', 1);
   checkRegionDiscovery();
   refreshUI();
@@ -1880,7 +1882,10 @@ function launchArenaWave() {
     weekEvent: null,
     shadows: state.quality !== 'low',
     ui,
-    onSpellCast: () => addCareerStat('spellsCast', 1),
+    onSpellCast: (spKey) => {
+      addCareerStat('spellsCast', 1);
+      if (['meteor', 'resurrect', 'prayer', 'inferno'].includes(spKey)) unlockAchievement('spell_archmaster');
+    },
     onLuckTrigger: () => unlockAchievement('lucky_strike'),
     onEnd: (win, surviving, kills, report) => onArenaWaveEnd(win, surviving, kills || 0, startArmy, report),
   });
@@ -1897,7 +1902,10 @@ function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
 
   if (win === true) {
     addCareerStat('battlesWon', 1);
-    if (ar.wave >= 5) unlockAchievement('arena_champion');
+    if (ar.wave >= 5) {
+      unlockAchievement('arena_champion');
+      if (ar.hardcore) unlockAchievement('arena_ascended');
+    }
     const rec = recordArenaWave(ar.wave, ar.hero.classId);
     // 战后抚恤复活伤兵（常规 25% / 狂暴契约 40%），保持肉鸽爬塔流畅爽感
     const revRate = ar.hardcore ? 0.40 : 0.25;
@@ -2037,7 +2045,10 @@ function startBattle(encounterObj) {
     weekEvent: state.weekEvent || null,
     shadows: state.quality !== 'low',
     ui,
-    onSpellCast: () => addCareerStat('spellsCast', 1),
+    onSpellCast: (spKey) => {
+      addCareerStat('spellsCast', 1);
+      if (['meteor', 'resurrect', 'prayer', 'inferno'].includes(spKey)) unlockAchievement('spell_archmaster');
+    },
     onLuckTrigger: () => unlockAchievement('lucky_strike'),
     onEnd: (win, surviving, kills, report) => onBattleEnd(win, surviving, encounterObj, kills || 0, startPlayerTotal, report),
   });

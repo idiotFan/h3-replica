@@ -398,6 +398,17 @@ async function main() {
     const a = __game.getBattle().aliveStacks(0).find(s => s.t.shots);
     return !!a && a.col === 0 && a.row === 0;
   })()`));
+  // 测试第 1 回合开战前一键【临阵变阵】并切回铁壁护弓阵
+  const formSwapOk = await evl(`(() => {
+    const btn = document.getElementById('btn-battle-form');
+    if (!btn) return false;
+    btn.click();
+    const after1 = __game.state.hero.formation;
+    document.getElementById('btn-battle-form')?.click();
+    document.getElementById('btn-battle-form')?.click();
+    return after1 === 'vanguard' && __game.state.hero.formation === 'box';
+  })()`);
+  check('战场第 1 回合行动前支持一键【临阵变阵】实时重排站位', formSwapOk);
   // 投石车连轰 2 发，验证城墙成功轰塌破口且障碍移除！
   const obsBeforeBreach = await evl(`__game.getBattle().obstacles.size`);
   await evl(`__game.getBattle().speedMult = 3; __game.getBattle().fireCatapult()`);

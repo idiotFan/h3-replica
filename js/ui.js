@@ -501,7 +501,7 @@ export class UI {
       b.title = muted ? '已静音（点击恢复声音）' : '声音开启中（点击一键静音）';
     }
   }
-  updateBattleTools({ autoBattle, speedMult, warMachines, terrainTag, activeSets }) {
+  updateBattleTools({ autoBattle, speedMult, warMachines, terrainTag, activeSets, canSwapFormation, formName }) {
     if (this.els.btnAuto) {
       this.els.btnAuto.classList.toggle('btn-active', !!autoBattle);
       this.els.btnAuto.textContent = autoBattle ? '停止自动 (A)' : '自动 (A)';
@@ -512,6 +512,9 @@ export class UI {
     if (this.els.warMachinesBar) {
       const wm = warMachines || {};
       const list = [];
+      if (canSwapFormation) {
+        list.push(`<button id="btn-battle-form" class="wm-badge" type="button" style="cursor:pointer;border-color:var(--gold);color:var(--gold);background:rgba(56,42,16,.85)" title="首回合行动前可一键切换出阵阵型（均衡/铁壁护弓/先锋突击）">🛡 变阵：${formName || '均衡'}</button>`);
+      }
       if (terrainTag) list.push(`<span class="wm-badge" style="border-color:#4ade80;color:#86efac">${terrainTag}</span>`);
       for (const sName of (activeSets || [])) {
         list.push(`<span class="wm-badge" style="border-color:#c084fc;color:#e9d5ff">★ ${sName}</span>`);
@@ -521,6 +524,8 @@ export class UI {
       if (wm.ammo_cart) list.push('<span class="wm-badge">📦 弹药车</span>');
       if (wm.home_fortress) list.push('<span class="wm-badge" style="border-color:#60a5fa;color:#93c5fd">🏰 主城守御</span>');
       this.els.warMachinesBar.innerHTML = list.join('');
+      const fBtn = $('btn-battle-form');
+      if (fBtn) fBtn.onclick = () => this.h.onSwapBattleFormation?.();
     }
   }
   setBattleButtons({ wait, defend, spell, spellText, ult, ultText, ultTitle }) {

@@ -417,4 +417,6 @@ export const ACHIEVEMENTS = [
   { id: 'portal_walker',  name: '星界旅者',   rarity: 'common',    icon: 'compass', desc: '使用双向星界传送门或回城术完成跨大陆跃迁' },
   { id: 'utopia_raider',  name: '龙殿掠夺者', rarity: 'legendary', icon: 'dragon',  desc: '攻破大地图传说秘境【上古龙之圣殿】并夺取龙族重宝' },
   { id: 'cartographer',   name: '大陆测绘大师', rarity: 'rare',    icon: 'compass', desc: '单局踏遍奇幻群岛全部 5 大生态疆域' },
+  { id: 'arena_ascended', name: '狂暴试炼霸主', rarity: 'legendary', icon: 'fire',  desc: '开启【狂暴试炼契约】并在无尽试炼塔突破第 5 层' },
+  { id: 'spell_archmaster', name: '四系大魔导', rarity: 'epic',    icon: 'book',    desc: '在实战中施放任意 3 阶终极禁咒或【次元之门】' },
 ];

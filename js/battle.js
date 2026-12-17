@@ -61,6 +61,7 @@ export class Battle {
     this.round = 1;
     this.active = null;
     this.moved = false;
+    this.anyActionTaken = false;
     this.busy = false;
     this.over = false;
     this.activeSpell = null;
@@ -1004,7 +1005,7 @@ export class Battle {
   }
 
   nextTurn() {
-    if (this.over) return;
+    if (this.over || this._disposed) return;
     if (!this.queue.length) { this.startRound(); return; }
     const st = this.queue.shift();
     if (!st.alive) { this.nextTurn(); return; }
@@ -1120,6 +1121,7 @@ export class Battle {
 
   // ---------- 战斗结算动画 ----------
   playEndCinematic(win) {
+    if (this._disposed) return;
     this.cinematic = true;
     this.timeScale = 0.3;
     sfx(win ? 'win' : 'lose');
@@ -1452,6 +1454,7 @@ export class Battle {
   }
 
   refreshUI() {
+    if (this._disposed) return;
     this.highlight();
     this.ui.closeSpellMenu();
     const st = this.active;
@@ -1468,6 +1471,13 @@ export class Battle {
       ult: st.side === 0 && !this.ultimateUsed && !this.autoBattle,
       ultText: this.ultimateUsed ? `${ultDef.name}(已用)` : `${ultDef.name}(E)`,
       ultTitle: ultDef.desc,
+    });
+    const canSwapFormation = this.round === 1 && !this.anyActionTaken && !this.busy && st.side === 0 && !this.autoBattle;
+    const fDef = FORMATIONS[this.hero?.formation || 'balanced'] || FORMATIONS.balanced;
+    this.ui.updateBattleTools?.({
+      autoBattle: this.autoBattle, speedMult: this.speedMult, warMachines: this.warMachines,
+      terrainTag: this.heroBonus.terrainTag, activeSets: this.heroBonus.activeSets,
+      canSwapFormation, formName: fDef.name,
     });
     if (st.side === 0) {
       const sp = this.activeSpell ? SPELLS[this.activeSpell] : null;
@@ -1531,8 +1541,37 @@ export class Battle {
     this.moveActive(best, () => this.attack(st, target, {}));
   }
 
+  /** 经典战术技能体验：第 1 回合首次行动前支持一键临阵变阵（均衡/铁壁护弓/先锋突击） */
+  cycleOpeningFormation() {
+    if (this.round !== 1 || this.anyActionTaken || this.busy || !this.active || this.active.side !== 0 || this.autoBattle) return false;
+    const order = ['balanced', 'box', 'vanguard'];
+    const cur = this.hero?.formation || 'balanced';
+    const nextKey = order[(order.indexOf(cur) + 1) % order.length];
+    this.hero.formation = nextKey;
+    const form = FORMATIONS[nextKey] || FORMATIONS.balanced;
+    const allies = this.aliveStacks(0);
+    const ordered = form.rangedFirst
+      ? [...allies.filter(s => s.t.shots), ...allies.filter(s => !s.t.shots)]
+      : allies;
+    ordered.forEach((st, i) => {
+      const slot = form.slots[i] || PLAYER_SLOTS[i];
+      if (!slot) return;
+      st.col = slot[0];
+      st.row = slot[1];
+      const w = this.hexWorld(st.col, st.row);
+      const flyBase = st.t.fly ? 0.14 : 0;
+      st.mesh.position.set(w.x, UNIT_Y + flyBase, w.z);
+      this.ui.updateStackLabel(st);
+    });
+    sfx('select');
+    this.ui.toast(`🛡 临阵变阵：已切换为【${form.name}】！`, 'good');
+    this.refreshUI();
+    return true;
+  }
+
   // ---------- 移动 ----------
   moveActive(node, then) {
+    this.anyActionTaken = true;
     const st = this.active;
     this.busy = true;
     this.clearHighlight();
@@ -2068,7 +2107,7 @@ export class Battle {
   }
 
   finishAction() {
-    if (this.over) return;
+    if (this.over || this._disposed) return;
     if (this._pendingSecond) {
       const { att, def } = this._pendingSecond;
       this._pendingSecond = null;
@@ -2083,6 +2122,7 @@ export class Battle {
   // ---------- 等待 / 防御 / 魔法 ----------
   waitAction() {
     if (this.busy || !this.active || this.active.side !== 0 || this.moved) return;
+    this.anyActionTaken = true;
     sfx('click');
     this.ui.battleLog(`${this.active.t.name} 等待`, 'round');
     this.queue.push(this.active);
@@ -2091,6 +2131,7 @@ export class Battle {
 
   defendAction() {
     if (this.busy || !this.active || this.active.side !== 0) return;
+    this.anyActionTaken = true;
     this.active.defending = true;
     this.ui.updateStackLabel(this.active);
     sfx('block');
@@ -2138,6 +2179,7 @@ export class Battle {
     const cls = HERO_CLASSES[this.hero.classId] || HERO_CLASSES.paladin;
     const ult = cls.ultimate || { id: 'holy_rally', name: '圣光号令' };
     this.ultimateUsed = true;
+    this.anyActionTaken = true;
     this.ui.closeSpellMenu();
     this._heroCastAura(0, 0xffd76b);
     playRichSfx('grail');
@@ -2309,14 +2351,15 @@ export class Battle {
     this.activeSpell = null;
     this.heroMp -= this.spellCost(key);
     this.spellRound = this.round;
+    this.anyActionTaken = true;
     this.busy = true;
-    this.onSpellCast?.();
+    this.onSpellCast?.(key);
     this._heroCastAura(0);
     sfx('magic');
 
     const lvl = this.hero.level;
     const sorc = (1 + 0.15 * this.skill('sorcery')) * (1 + (this.heroBonus.spellPct || 0));
-    const done = () => { this.busy = false; this.checkEnd() || this.refreshUI(); };
+    const done = () => { if (this._disposed) return; this.busy = false; this.checkEnd() || this.refreshUI(); };
 
     // 黑龙魔法免疫校验（单点敌方法术）
     const isMagicImmune = st => st && st.type === 'dragon';
@@ -2712,6 +2755,7 @@ export class Battle {
   }
 
   aiAct(st) {
+    if (this._disposed) return;
     if (this.over || !st.alive) { this.endTurn(); return; }
     const foeSide = st.side === 0 ? 1 : 0;
     const targets = this.aliveStacks(foeSide);
