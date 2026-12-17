@@ -101,7 +101,7 @@ async function main() {
     const tabs = document.querySelectorAll('[data-ct]').length === 5;
     const hasBars = document.querySelectorAll('.cdx-bars').length >= 16;
     const boxTxt0 = document.getElementById('modal-box').textContent;
-    const dynamicCounts = boxTxt0.includes('魔法典籍 (21)') && boxTxt0.includes('传奇宝物 (14)') && boxTxt0.includes('大陆奇观 (18)');
+    const dynamicCounts = boxTxt0.includes('魔法典籍 (21)') && boxTxt0.includes('传奇宝物 (16)') && boxTxt0.includes('大陆奇观 (18)');
     document.querySelector('[data-ct="spells"]')?.click();
     const hasAdvSpell = document.getElementById('modal-box').textContent.includes('次元之门');
     document.querySelector('[data-ct="heroes"]')?.click();
@@ -603,6 +603,15 @@ async function main() {
     return { ok: p.notes.includes('天界裁决+25%') && ang.t.spd === 12 && ang.mesh.position.y > 0.21, y: +ang.mesh.position.y.toFixed(3), spd: ang.t.spd, notes: p.notes };
   })()`);
   check('6 阶圣杯传奇兵种【圣殿天使】正常部署并触发对黑龙【天界裁决+25%】', angDiag.ok, JSON.stringify(angDiag));
+  check('第 5 传奇套装【圣光奇迹套装】激活并在首回合赋予全军祝福与石肤护盾', await evl(`(() => {
+    const b = __game.getBattle();
+    const h = __game.state.hero;
+    const prev = [...(h.artifacts || [])];
+    h.artifacts = [...prev, 'halo_angel', 'chalice_dawn'];
+    const hb = b._computeHeroBonuses();
+    h.artifacts = prev;
+    return hb.startBless === true && hb.startShield === true && hb.healPct >= 0.25 && hb.activeSets.includes('圣光奇迹套装');
+  })()`));
   check('黑龙首领开战触发史诗战吼横幅', await evl(`!!document.getElementById('battle-quote') && document.getElementById('battle-quote').textContent.includes('远古黑龙')`));
 
   await waitFor(`(() => { const b = __game.getBattle(); return b && !b.busy && b.active && b.active.side === 0; })()`, 15000);

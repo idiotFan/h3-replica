@@ -154,6 +154,8 @@ export class Battle {
       if (e.moralePct) out.moralePct += e.moralePct;
       if (e.dmgReduce) out.dmgReduce += e.dmgReduce;
       if (e.dragonSlayer) out.dragonSlayer = true;
+      if (e.startBless) out.startBless = true;
+      if (e.healPct) out.healPct = (out.healPct || 0) + e.healPct;
       if (def.set) setCounts[def.set] = (setCounts[def.set] || 0) + 1;
     }
     out.activeSets = [];
@@ -167,6 +169,7 @@ export class Battle {
         if (sd.bonus.battleSpd) out.battleSpd += sd.bonus.battleSpd;
         if (sd.bonus.luckPct) out.luckPct += sd.bonus.luckPct;
         if (sd.bonus.mpDiscount) out.mpDiscount = (out.mpDiscount || 0) + sd.bonus.mpDiscount;
+        if (sd.bonus.startShield) out.startShield = true;
       }
     }
     return out;
@@ -928,6 +931,14 @@ export class Battle {
       sfx('turn');
     } else {
       this.ui.turnBanner(this.isSiege ? '攻城战打响！' : (this.isBoss ? '决战黑龙巢穴！' : '战斗开始！'), 'start');
+      if (this.heroBonus.startBless) {
+        for (const a of this.aliveStacks(0)) a.blessRounds = Math.max(a.blessRounds, 3);
+        this.ui.battleLog('✦ 【炽天使光环】圣光照耀，我方全军开战获得 2 回合【祝福】！', 'ally');
+      }
+      if (this.heroBonus.startShield) {
+        for (const a of this.aliveStacks(0)) a.shieldRounds = Math.max(a.shieldRounds, 3);
+        this.ui.battleLog('✦ 【圣光奇迹套装】激活，我方全军开战披覆 2 回合【石肤护盾】！', 'ally');
+      }
     }
     for (const st of this.aliveStacks()) {
       st.retaliated = false;
@@ -2431,7 +2442,7 @@ export class Battle {
         done();
       });
     } else if (key === 'heal') {
-      const amount = Math.round((40 + 20 * (lvl - 1)) * sorc);
+      const amount = Math.round((40 + 20 * (lvl - 1)) * sorc * (1 + (this.heroBonus.healPct || 0)));
       this.beamEffect(target, 0x7dff6a);
       const w = this.hexWorld(target.col, target.row);
       this.particles.burst(w.x, 0.7, w.z, { color: 0x7dff6a, n: 18, speed: 0.9, up: 2.5, life: 0.9 });
@@ -2574,7 +2585,7 @@ export class Battle {
         },
       });
     } else if (key === 'resurrect') {
-      const amount = Math.round((110 + 35 * (lvl - 1)) * sorc);
+      const amount = Math.round((110 + 35 * (lvl - 1)) * sorc * (1 + (this.heroBonus.healPct || 0)));
       this.beamEffect(target, 0xfde047);
       this.ui.flashVignette('gold');
       playRichSfx('grail');

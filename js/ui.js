@@ -109,7 +109,14 @@ export class UI {
     bindClick('btn-start-help', () => this.openHelp());
     bindClick('btn-lang-toggle', () => {
       setLang(getLang() === 'zh' ? 'en' : 'zh');
-      this.renderStartPickers();
+      // 标题页同步呈现指挥官军衔与成就达成进度
+    const achBtn = $('btn-start-ach');
+    if (achBtn && getLang() === 'zh') {
+      const pr = achievementProgress();
+      const rk = getCommanderRank();
+      achBtn.title = `当前军衔：${rk.title}（成就 ${pr.done}/${pr.total}）`;
+    }
+    this.renderStartPickers();
       this.toast(getLang() === 'en' ? 'Switched to English UI' : '已切换为简体中文界面', 'good');
     });
     bindClick('btn-log-toggle', () => this.toggleBattleLog());
@@ -122,6 +129,13 @@ export class UI {
     });
 
     // 渲染标题页剧本与职业选择器并应用语言偏好
+    // 标题页同步呈现指挥官军衔与成就达成进度
+    const achBtn = $('btn-start-ach');
+    if (achBtn && getLang() === 'zh') {
+      const pr = achievementProgress();
+      const rk = getCommanderRank();
+      achBtn.title = `当前军衔：${rk.title}（成就 ${pr.done}/${pr.total}）`;
+    }
     this.renderStartPickers();
     applyStaticI18n();
   }
@@ -1420,13 +1434,15 @@ export class UI {
         const s = ARTIFACTS_FULL[ak]?.set;
         if (s) setCounts[s] = (setCounts[s] || 0) + 1;
       }
-      const setHtml = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin-top:5px">` +
-        Object.entries(ARTIFACT_SETS).map(([sk, sv]) => {
+      const setEntries = Object.entries(ARTIFACT_SETS);
+      const setHtml = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;margin-top:5px">` +
+        setEntries.map(([sk, sv], si) => {
           const c = setCounts[sk] || 0;
           const active = c >= sv.need;
           const brief = sv.desc.replace(/^集齐\s*\d+\s*件：/, '');
-          return `<div style="font-size:10.5px;line-height:1.35;padding:3px 6px;border-radius:5px;background:rgba(16,12,7,.55);border:1px solid ${active ? 'rgba(74,222,128,.45)' : 'rgba(118,92,41,.22)'};color:${active ? '#4ade80' : 'var(--text-dim)'}">
-            ${active ? '★' : '◇'} <b>${sv.name}</b> (${c}/${sv.need})<br><span style="opacity:.86">${brief}</span>
+          const spanLast = (setEntries.length % 2 === 1 && si === setEntries.length - 1) ? 'grid-column:1 / -1;' : '';
+          return `<div style="${spanLast}font-size:10px;line-height:1.32;padding:3px 6px;border-radius:5px;background:rgba(16,12,7,.55);border:1px solid ${active ? 'rgba(74,222,128,.45)' : 'rgba(118,92,41,.22)'};color:${active ? '#4ade80' : 'var(--text-dim)'}">
+            ${active ? '★' : '◇'} <b>${sv.name}</b> (${c}/${sv.need})${spanLast ? ' — ' : '<br>'}<span style="opacity:.86">${brief}</span>
           </div>`;
         }).join('') + `</div>`;
 
@@ -3203,7 +3219,14 @@ export class UI {
     this.els.modalBox.querySelectorAll('button[data-lang]').forEach(btn => {
       btn.onclick = () => {
         setLang(btn.dataset.lang);
-        this.renderStartPickers();
+        // 标题页同步呈现指挥官军衔与成就达成进度
+    const achBtn = $('btn-start-ach');
+    if (achBtn && getLang() === 'zh') {
+      const pr = achievementProgress();
+      const rk = getCommanderRank();
+      achBtn.title = `当前军衔：${rk.title}（成就 ${pr.done}/${pr.total}）`;
+    }
+    this.renderStartPickers();
         this.els.modalBox.querySelectorAll('button[data-lang]').forEach(b => b.classList.toggle('q-on', b === btn));
       };
     });

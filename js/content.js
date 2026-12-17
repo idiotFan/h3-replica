@@ -248,6 +248,8 @@ export const ARTIFACTS_FULL = {
   dragon_scale:   { name: '龙鳞宝盾',   slot: 'shield',    rarity: 'legendary', color: 0xe11d48, desc: '防御 +3，战斗减伤 10%',  eff: { def: 3, dmgReduce: 0.10 }, set: 'dragon' },
   staff_archmage: { name: '大法师星杖', slot: 'weapon',    rarity: 'epic',      color: 0xc084fc, desc: '魔力上限 +6，法术威力 +20%', eff: { mp: 6, spellPct: 0.20 }, set: 'arcane' },
   wind_cloak:     { name: '疾风羽翼披风', slot: 'armor',   rarity: 'epic',      color: 0x10b981, desc: '每日移动力 +3，全军速度 +1', eff: { move: 3, battleSpd: 1 }, set: 'wind' },
+  halo_angel:     { name: '炽天使光环', slot: 'helm',      rarity: 'legendary', color: 0xfef08a, desc: '防御 +2，全军每战开局自动获得 2 回合【祝福】', eff: { def: 2, startBless: true }, set: 'divine' },
+  chalice_dawn:   { name: '破晓圣杯',   slot: 'relic',     rarity: 'epic',      color: 0x38bdf8, desc: '魔力上限 +5，全军治疗与复活威力 +25%', eff: { mp: 5, healPct: 0.25 }, set: 'divine' },
 };
 
 export const ARTIFACT_SETS = {
@@ -255,6 +257,7 @@ export const ARTIFACT_SETS = {
   dragon: { name: '屠龙尊者套装', need: 2, desc: '集齐 2 件：全军伤害 +15%，无视部分护甲', bonus: { atk: 3, dmgPct: 0.15 } },
   arcane: { name: '星界秘法套装', need: 2, desc: '集齐 2 件：法术威力额外 +20%，战场施法耗魔 -1', bonus: { spellPct: 0.20, mpDiscount: 1 } },
   wind:   { name: '疾风远征套装', need: 2, desc: '集齐 2 件：全军速度额外 +1，幸运一击 +10%', bonus: { battleSpd: 1, luckPct: 0.10 } },
+  divine: { name: '圣光奇迹套装', need: 2, desc: '集齐 2 件：全军开战披覆 2 回合【石肤护盾】且士气 +12%', bonus: { startShield: true, moralePct: 0.12 } },
 };
 
 // ---------- 大地图交互地标 ----------
