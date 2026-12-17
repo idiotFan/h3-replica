@@ -1684,10 +1684,11 @@ window.addEventListener('beforeunload', () => saveGame());
 // 两个都挂：存档 + 停掉音频。BGM 一旦被浏览器完整缓冲，光关服务器是停不下来的，
 // 必须显式 stop，否则切走标签页/关页面后音乐还在响。
 window.addEventListener('pagehide', () => { saveGame(); stopBgm(); stopMapAmbience(); stopCastleMusic(); stopBattleMusic(); });
-// 切到后台就静音，切回来再恢复（仅当仍在地图模式且未手动静音）
+// 切到后台就静音，切回来再恢复（同时覆盖大地图与战斗 BGM，切走标签页绝不残留背景音）
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { stopBgm(); stopMapAmbience(); stopCastleMusic(); }
+  if (document.visibilityState === 'hidden') { stopBgm(); stopMapAmbience(); stopCastleMusic(); stopBattleMusic(); }
   else if (!state.muted && state.mode === 'map') { startBgm(); startMapAmbience(); }
+  else if (!state.muted && state.mode === 'battle' && battle) { startBattleMusic(!!battle.isBoss); }
 });
 
 // ---------- 相机模式与电影级丝滑镜头运镜 ----------
@@ -3517,6 +3518,8 @@ window.addEventListener('resize', () => {
 
 // ---------- 主循环 ----------
 const clock = new THREE.Clock();
+const _gpOffset = new THREE.Vector3();
+const _gpUpAxis = new THREE.Vector3(0, 1, 0);
 let smokeFrames = 0;
 function loop() {
   requestAnimationFrame(loop);
@@ -3540,20 +3543,22 @@ function loop() {
       camFreeGoal.copy(controls.target);
     },
     onRightStick: (rx, ry) => {
-      const offset = camera.position.clone().sub(controls.target);
+      _gpOffset.copy(camera.position).sub(controls.target);
       if (rx !== 0) {
-        offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), -rx * dt * 1.9);
+        _gpOffset.applyAxisAngle(_gpUpAxis, -rx * dt * 1.9);
       }
       if (ry !== 0) {
-        const len = offset.length();
+        const len = _gpOffset.length();
         const nextLen = clamp(len * (1 + ry * dt * 1.15), controls.minDistance || 9, controls.maxDistance || 38);
-        offset.setLength(nextLen);
+        _gpOffset.setLength(nextLen);
       }
-      camera.position.copy(controls.target).add(offset);
+      camera.position.copy(controls.target).add(_gpOffset);
     },
     onButton: btn => {
       if (btn === 'B') {
         if (photoMode) { togglePhotoMode(false); return; }
+        if (world.dimDoorActive) { world.setDimensionDoorMode(false); ui.toast('已取消【次元之门】瞄准', ''); return; }
+        if (ui.isSpellMenuOpen()) { battle?.cancelSpell(); return; }
         if (ui.isModalOpen()) { ui.closeModal(); return; }
         if (state.mode === 'map' || state.mode === 'battle') openSettings();
         return;
