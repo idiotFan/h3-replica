@@ -800,6 +800,7 @@ export class UI {
     if (st.blindRounds > 0) flags.push(`<span class="sb-pill sb-purp">盲${st.blindRounds}</span>`);
     if (st.t.shots && !st.infiniteAmmo && st.shotsLeft <= 0) flags.push('<span class="sb-pill sb-gray">无箭</span>');
     else if (st._meleeBlocked) flags.push('<span class="sb-pill sb-red">贴身</span>');
+    if (st.side === 0 && (st.totalDmgDealt || 0) >= 240) flags.unshift('<span class="sb-pill sb-gold">👑战神</span>');
     el.innerHTML = `<div>${Math.max(0, st.count)}</div>` +
       `<div class="stk-hp-mini"><div class="stk-hp-fill" style="width:${hpPct}%"></div></div>` +
       (flags.length ? `<div class="stk-buffs">${flags.join('')}</div>` : '');

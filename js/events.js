@@ -27,7 +27,7 @@ export const KINGDOM_EVENTS = [
         desc: '当前英雄获得 +180 经验并回复全部魔法值',
         canPick: () => true,
         apply: (state, ctx) => {
-          state.hero.mp = state.hero.mpMax;
+          state.hero.mp = Math.max(state.hero.mp, state.hero.mpMax);
           ctx.grantXp(180);
           return '与星界行商彻夜长谈：经验 +180，魔力完全恢复！';
         },
@@ -671,6 +671,110 @@ export const KINGDOM_EVENTS = [
           state.res.gold += 750;
           ctx.grantXp(120);
           return '缴获密探密金：金币 +750、经验 +120！';
+        },
+      },
+    ],
+  },
+  {
+    id: 'celestial_comet',
+    title: '星陨天象·上古圣辉',
+    icon: 'magic',
+    desc: '破晓前夕一颗璀璨彗星划过天际，陨落在不远处的荒谷之中，散发出澎湃的星界魔力与星陨秘银矿脉！',
+    choices: [
+      {
+        id: 'comet_mana',
+        label: '引动星陨魔力潮汐',
+        costText: '免费',
+        desc: '当前英雄魔力立即超载至 2× 上限（次日不衰减），并获 +220 经验！',
+        canPick: () => true,
+        apply: (state, ctx) => {
+          state.hero.mp = Math.max(state.hero.mp, state.hero.mpMax * 2);
+          ctx.grantXp(220);
+          return `沐浴星陨圣辉：魔力超载至 ${state.hero.mp}/${state.hero.mpMax}，经验 +220！`;
+        },
+      },
+      {
+        id: 'comet_ore',
+        label: '开采星陨秘银矿坑',
+        costText: '免费',
+        desc: '立即收获 矿石 +10 与 1200 金币，大幅加速帝国建设！',
+        canPick: () => true,
+        apply: (state) => {
+          state.res.ore += 10;
+          state.res.gold += 1200;
+          return '星陨秘银大丰收：矿石 +10、金币 +1200！';
+        },
+      },
+    ],
+  },
+  {
+    id: 'wandering_paladins',
+    title: '巡礼圣殿十字军',
+    icon: 'shield',
+    desc: '一队远道巡礼的圣殿十字军路过营地，仰慕陛下的抗龙伟业，愿投效麾下或为全军举行战前圣光祝祷。',
+    choices: [
+      {
+        id: 'hire_crusaders',
+        label: '礼聘十字军入伍',
+        costText: '花费 1100 金币',
+        desc: '立即获得 十字军 x4 加入当前英雄（满编则自动入驻城堡驻防）！',
+        canPick: (state) => state.res.gold >= 1100,
+        apply: (state) => {
+          state.res.gold -= 1100;
+          const ex = state.hero.army.find(a => a.type === 'swordsman2');
+          if (ex) ex.count += 4;
+          else if (state.hero.army.length < 7) state.hero.army.push({ type: 'swordsman2', count: 4 });
+          else {
+            state.garrison = state.garrison || [];
+            const gEx = state.garrison.find(g => g.type === 'swordsman2');
+            if (gEx) gEx.count += 4; else state.garrison.push({ type: 'swordsman2', count: 4 });
+          }
+          return '巡礼圣殿十字军 x4 誓死追随陛下征战！';
+        },
+      },
+      {
+        id: 'paladin_blessing',
+        label: '接受圣光骑士祝祷',
+        costText: '免费',
+        desc: '当前英雄永久 防御 +1，且下场战斗全军士气/幸运 +12%！',
+        canPick: () => true,
+        apply: (state) => {
+          state.hero.def += 1;
+          state.hero.rallyBuff = true;
+          return '圣光祝祷降临：英雄永久防御 +1，下场战斗全军士气/幸运 +12%！';
+        },
+      },
+    ],
+  },
+  {
+    id: 'elven_fletcher',
+    title: '翡翠精灵制箭宗师',
+    icon: 'bow',
+    desc: '隐居翡翠密林的精灵制箭大师愿为你打造一只失传的【永恒星羽箭袋】，或赠予一批优质铁桦木料。',
+    choices: [
+      {
+        id: 'craft_quiver',
+        label: '锻制【永恒星羽箭袋】',
+        costText: '花费 900 金币',
+        desc: '立即装备【神射追风套装】部件：远程部队享无限弹药且幸运 +6%！',
+        canPick: (state) => state.res.gold >= 900,
+        apply: (state, ctx) => {
+          state.res.gold -= 900;
+          ctx.grantArtifact?.('quiver_eternal');
+          return '获得精灵神物【永恒星羽箭袋】（神射追风套装部件）！';
+        },
+      },
+      {
+        id: 'accept_timber',
+        label: '接受铁桦良木与军资',
+        costText: '免费',
+        desc: '立即获得 木材 +8、金币 +500 与 经验 +150',
+        canPick: () => true,
+        apply: (state, ctx) => {
+          state.res.wood += 8;
+          state.res.gold += 500;
+          ctx.grantXp(150);
+          return '精灵宗师馈赠：木材 +8、金币 +500、经验 +150！';
         },
       },
     ],
