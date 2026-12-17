@@ -3119,12 +3119,20 @@ function loop() {
         else if (btn === 'Y') endTurn();
         else if (btn === 'START') openWorldMapModal();
         else if (btn === 'SELECT') openHeroSheetModal();
+        else if (btn === 'LT') openAdventureSpellModal();
+        else if (btn === 'RT' && world.heroMesh) { cameraFree = false; glideCameraTo(world.heroMesh.position.x, world.heroMesh.position.z, 17, 13); }
+        else if (btn === 'UP') ui.openKingdom(state, world);
+        else if (btn === 'DOWN') ui.openCodex();
         else if ((btn === 'LB' || btn === 'RB') && state.heroes.length > 1) {
           switchHero((state.activeHeroIdx + (btn === 'RB' ? 1 : state.heroes.length - 1)) % state.heroes.length);
         }
       } else if (state.mode === 'battle' && battle) {
         if (btn === 'Y') battle.waitAction();
         else if (btn === 'X') battle.defendAction();
+        else if (btn === 'LT') battle.spellAction();
+        else if (btn === 'RT') battle.useHeroUltimate?.();
+        else if (btn === 'START') battle.toggleAutoBattle?.();
+        else if (btn === 'SELECT' && battle.active) ui.openBattleStackInspect(battle.active, battle);
         else if (btn === 'RB') battle.cycleSpeed?.();
         else if (btn === 'LB') cycleBattleCamera();
       }

@@ -965,16 +965,24 @@ export class UI {
           <span>🏰 <b>每周清晨免费征召预估</b>：枪兵×${Math.round(6 * growthMult)} · 弓箭手×${Math.round(4 * growthMult)} · 每日城堡税收 +${inc.gold} 金</span>
           <span style="color:#86efac">${growthTags}</span>
         </div>`;
+        // 皇家军师智能建城优先推荐：按战略收益顺序标出首个可建前置就绪的建筑
+        const buildPriority = ['grail_shrine', 'city_hall', 'tavern', 'citadel', 'mage_guild_2', 'blacksmith', 'marketplace', 'stables', 'castle_keep', 'mage_guild_3', 'capitol'];
+        const recBldId = buildPriority.find(bid => {
+          const b = TOWN_BUILDINGS[bid];
+          if (!b || bld[bid]) return false;
+          return (b.req || []).every(r => r === '__grail__' ? !!state.grailFound : !!bld[r]);
+        }) || null;
         bodyHtml = growthBanner + `<div class="cards-wide">` + Object.values(TOWN_BUILDINGS).map(b => {
           const built = !!bld[b.id];
+          const isRec = !built && b.id === recBldId;
           const reqs = b.req || [];
           const missingReq = reqs.filter(r => r === '__grail__' ? !state.grailFound : !bld[r]);
           const canAfford = Object.entries(b.cost).every(([k, v]) => (state.res[k] || 0) >= v);
           const costText = Object.entries(b.cost).filter(([, v]) => v > 0).map(([k, v]) => `${RES_NAME[k]}${v}`).join(' ') || '免费（需圣杯）';
           const reqNames = missingReq.map(r => r === '__grail__' ? '需掘出传说圣杯' : `需先建【${TOWN_BUILDINGS[r]?.name || r}】`).join('，');
-          return `<div class="card ${built ? 'card-built' : ''}">
+          return `<div class="card ${built ? 'card-built' : ''}" ${isRec ? 'data-rec-bld="1" style="border-color:var(--gold);box-shadow:0 0 12px rgba(255,215,107,.24)"' : ''}>
             <div>
-              <div class="card-title">${icon(b.icon, 15)} ${b.name} ${built ? '<small style="color:#4ade80">✔ 已建成</small>' : ''}</div>
+              <div class="card-title">${icon(b.icon, 15)} ${b.name} ${built ? '<small style="color:#4ade80">✔ 已建成</small>' : (isRec ? '<small style="color:#fde047;font-weight:700">✦ 军师推荐</small>' : '')}</div>
               <div class="card-stats">${b.desc}</div>
               ${reqNames && !built ? `<div class="card-trait" style="color:#fca5a5">${reqNames}</div>` : ''}
             </div>
@@ -3170,7 +3178,14 @@ export class UI {
            </div>
          </div>
        </div>
-       <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭</button></div>`
+       <div class="panel-box" style="margin-top:10px">
+         <h3>🎮 Steam Deck / Xbox 手柄原生操控</h3>
+         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:11.5px;color:var(--text-mid)">
+           <div><b style="color:var(--gold)">大地图：</b>左摇杆移镜 · <b>X</b>城堡 · <b>Y</b>结束回合 · <b>LT</b>冒险法术 · <b>RT</b>回英雄 · <b>LB/RB</b>切英雄 · <b>Start/Select</b>沙盘/英雄</div>
+           <div><b style="color:var(--gold)">六角战场：</b><b>Y</b>等待 · <b>X</b>防御 · <b>LT</b>魔法书 · <b>RT</b>绝技 · <b>LB/RB</b>切视角/变速 · <b>Start</b>自动战斗 · <b>B</b>返回/设置</div>
+         </div>
+       </div>
+       <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button></div>`
     );
     $('btn-close-modal').onclick = () => this.closeModal();
   }

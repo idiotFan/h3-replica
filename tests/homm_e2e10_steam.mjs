@@ -250,7 +250,7 @@ async function main() {
     await sleep(120);
   }
   check('6 座核心城镇建筑全部竣工', await evl(`['city_hall','citadel','mage_guild_2','tavern','marketplace','blacksmith'].every(k => __game.state.buildings[k])`));
-  check('交互式城堡全景画同步显现已建建筑', await evl(`!!document.querySelector('.town-pano-svg') && document.querySelectorAll('.pano-node.built').length >= 5`));
+  check('交互式城堡全景画同步显现已建建筑并标出军师智能推荐建筑', await evl(`!!document.querySelector('.town-pano-svg') && document.querySelectorAll('.pano-node.built').length >= 5 && !!document.querySelector('[data-rec-bld="1"]')`));
   check('魔法塔 II 提升英雄魔力上限', await evl(`__game.state.hero.mpMax >= 19`));
 
   // 测试直接点击全景画中的【酒馆】切换到酒馆页签并招募第二名英雄
@@ -296,7 +296,10 @@ async function main() {
   // 测试 F1 快捷键速查面板
   await evl(`__game.ui.openHotkeyCheatsheet()`);
   await sleep(140);
-  check('F1 快捷键速查浮层正常显示', await evl(`document.getElementById('modal-box').textContent.includes('快捷键与核心机制速查')`));
+  check('F1 快捷键速查浮层正常显示（含 Steam Deck 手柄键位指南）', await evl(`(() => {
+    const t = document.getElementById('modal-box').textContent;
+    return t.includes('快捷键与核心机制速查') && t.includes('Steam Deck');
+  })()`));
   await evl(`__game.ui.closeModal()`);
 
   // 测试全屏交互式战略世界沙盘 + 探索度进度条与快捷镜头定位

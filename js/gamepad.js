@@ -62,8 +62,12 @@ export function pollGamepad(dt, hooks) {
     [3, 'Y'],
     [4, 'LB'],
     [5, 'RB'],
+    [6, 'LT'],
+    [7, 'RT'],
     [8, 'SELECT'],
     [9, 'START'],
+    [12, 'UP'],
+    [13, 'DOWN'],
   ];
   for (const [idx, name] of map) {
     const pressed = !!gp.buttons[idx]?.pressed;
