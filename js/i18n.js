@@ -144,6 +144,7 @@ const DICT = {
   'codex.tab.arts':     { zh: '传奇宝物', en: 'Relics' },
   'codex.tab.lands':    { zh: '大陆奇观', en: 'Landmarks' },
   'codex.tab.heroes':   { zh: '传奇英雄', en: 'Heroes' },
+  'codex.tab.skills':   { zh: '技能宗师', en: 'Skills' },
   'set.title':          { zh: '系统设置', en: 'System Settings' },
   'set.mute':           { zh: '全局静音', en: 'Master Mute' },
   'set.vol':            { zh: '主音量 / 音乐 / 音效', en: 'Master / Music / SFX' },

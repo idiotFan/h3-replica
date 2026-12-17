@@ -2358,6 +2358,21 @@ export class UI {
               </div>
             </div>
           </div>`).join('') + `</div>`;
+      } else if (tab === 'skills') {
+        const sList = Object.entries(SKILLS).filter(([sk, def]) => {
+          const meta = SKILL_META[sk] || {};
+          return match(sk, def.name, def.desc, meta.perkTitle || '', meta.perkDesc || '');
+        });
+        body = `<div class="cards-wide">` + sList.map(([sk, def]) => {
+          const meta = SKILL_META[sk] || {};
+          return `<div class="card">
+            <div>
+              <div class="card-title">${icon(meta.icon || 'star', 15)} ${def.name} <small style="color:var(--gold)">最高 Lv.${def.max || 3}</small></div>
+              <div class="card-stats" style="margin-top:4px;line-height:1.55">${def.desc}</div>
+              ${meta.perkTitle ? `<div class="card-trait" style="margin-top:6px">★ 宗师特技【${meta.perkTitle}】：${meta.perkDesc}</div>` : ''}
+            </div>
+          </div>`;
+        }).join('') + `</div>`;
       } else {
         const list = Object.values(LANDMARKS).filter(lm => match(lm.name, lm.desc));
         body = `<div class="cards-wide">` + list.map(lm => `
@@ -2376,6 +2391,7 @@ export class UI {
            <button class="tab-btn ${tab === 'artifacts' ? 'active' : ''}" data-ct="artifacts">${i18nT('codex.tab.arts', '传奇宝物')} (${totalArts})</button>
            <button class="tab-btn ${tab === 'landmarks' ? 'active' : ''}" data-ct="landmarks">${i18nT('codex.tab.lands', '大陆奇观')} (${totalLandmarks})</button>
            <button class="tab-btn ${tab === 'heroes' ? 'active' : ''}" data-ct="heroes">${i18nT('codex.tab.heroes', '传奇英雄')} (${totalHeroes})</button>
+           <button class="tab-btn ${tab === 'skills' ? 'active' : ''}" data-ct="skills">${i18nT('codex.tab.skills', '技能宗师')} (${Object.keys(SKILLS).length})</button>
          </div>
          <div style="display:flex;justify-content:center;margin-bottom:10px">
            <input id="codex-search" class="seed-input" style="width:min(360px,90%);padding:6px 12px;font-size:12.5px" type="text" placeholder="🔍 输入关键词快速检索（如：飞行、次元之门、龙之圣殿、套装…）" value="${query.replace(/"/g, '&quot;')}">
@@ -2860,7 +2876,17 @@ export class UI {
       if (o.kind === 'enemyCastle') waypoints.push({ label: `🏴 ${o.data.name || '敌方城堡'}`, x: o.x, y: o.y });
       else if (o.kind === 'monster' && o.data.boss) waypoints.push({ label: '🐉 黑龙巢穴', x: o.x, y: o.y });
       else if (o.kind === 'landmark' && o.data.landmark === 'grail_site') waypoints.push({ label: '🏆 传说圣杯', x: o.x, y: o.y });
+      else if (o.kind === 'landmark' && o.data.landmark === 'dragon_utopia' && !o.data.cleared) waypoints.push({ label: '🔥 龙之圣殿', x: o.x, y: o.y });
+      else if (o.kind === 'landmark' && o.data.landmark === 'library') waypoints.push({ label: '📖 启蒙图书馆', x: o.x, y: o.y });
+      else if (o.kind === 'landmark' && o.data.landmark === 'seer_hut' && !o.data.claimed) waypoints.push({ label: '🔮 先知神龛', x: o.x, y: o.y });
       else if (o.kind === 'landmark' && o.data.landmark === 'vault' && !o.data.cleared) waypoints.push({ label: '💎 失落宝库', x: o.x, y: o.y });
+    }
+    let bmIdx = 1;
+    for (const bk of (world.bookmarks || [])) {
+      const [bx, by] = bk.split(',').map(Number);
+      if (Number.isFinite(bx) && Number.isFinite(by)) {
+        waypoints.push({ label: `📌 书签#${bmIdx++} (${bx},${by})`, x: bx, y: by });
+      }
     }
 
     const draw = () => {

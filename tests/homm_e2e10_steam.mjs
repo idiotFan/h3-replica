@@ -97,8 +97,8 @@ async function main() {
   // 测试百科图鉴 5 大页签（含兵种六维条/21法术含冒险魔法/14宝物/17奇观/10传奇英雄）+ 实时搜索过滤
   await evl(`document.getElementById('btn-start-codex').click()`);
   await sleep(140);
-  check('百科图鉴支持 5 大分类（含兵种六维条、21法术含冒险魔法与10位传奇英雄）与关键词搜索', await evl(`(() => {
-    const tabs = document.querySelectorAll('[data-ct]').length === 5;
+  check('百科图鉴支持 6 大分类（含兵种沙盘/21法术/16宝物/20奇观/10英雄/技能宗师）与搜索', await evl(`(() => {
+    const tabs = document.querySelectorAll('[data-ct]').length === 6;
     const hasBars = document.querySelectorAll('.cdx-bars').length >= 16;
     const hasDuel = !!document.getElementById('cdx-duel-box') && document.getElementById('cdx-duel-box').textContent.includes('天界裁决+25%');
     const boxTxt0 = document.getElementById('modal-box').textContent;
@@ -107,9 +107,11 @@ async function main() {
     const hasAdvSpell = document.getElementById('modal-box').textContent.includes('次元之门');
     document.querySelector('[data-ct="heroes"]')?.click();
     const heroCards = document.querySelectorAll('#modal-box .card').length === 10;
+    document.querySelector('[data-ct="skills"]')?.click();
+    const skillCards = document.querySelectorAll('#modal-box .card').length >= 7 && document.getElementById('modal-box').textContent.includes('宗师特技');
     const inp = document.getElementById('codex-search');
     if (inp) { inp.value = '黑龙'; inp.dispatchEvent(new Event('input')); }
-    return tabs && hasBars && hasDuel && dynamicCounts && hasAdvSpell && heroCards;
+    return tabs && hasBars && hasDuel && dynamicCounts && hasAdvSpell && heroCards && skillCards;
   })()`));
   await evl(`__game.ui.closeModal()`);
 
@@ -324,11 +326,11 @@ async function main() {
   })()`));
   await evl(`__game.ui.closeModal()`);
 
-  // 测试全屏交互式战略世界沙盘 + 探索度进度条与快捷镜头定位
-  await evl(`document.getElementById('btn-worldmap')?.click()`);
+  // 测试全屏交互式战略世界沙盘 + 探索度进度条 + 金色书签快捷镜头定位
+  await evl(`__game.world.toggleBookmark?.(10, 10); document.getElementById('btn-worldmap')?.click()`);
   await sleep(180);
-  check('全屏交互式世界沙盘正常打开与绘制', await evl(`!!document.getElementById('wm-canvas') && document.querySelectorAll('[data-wmf]').length === 5 && document.querySelectorAll('[data-wm-jump]').length >= 2 && document.querySelectorAll('[data-wm-reg]').length === 5 && document.getElementById('modal-box').textContent.includes('大陆探索度')`));
-  await evl(`__game.ui.closeModal()`);
+  check('全屏交互式世界沙盘正常打开与绘制（含书签快捷跳转）', await evl(`!!document.getElementById('wm-canvas') && document.querySelectorAll('[data-wmf]').length === 5 && document.querySelectorAll('[data-wm-jump]').length >= 3 && document.querySelectorAll('[data-wm-reg]').length === 5 && document.getElementById('modal-box').textContent.includes('书签#1') && document.getElementById('modal-box').textContent.includes('大陆探索度')`));
+  await evl(`__game.world.toggleBookmark?.(10, 10); __game.ui.closeModal()`);
 
   // 测试多英雄切换 + 英雄会师交接面板
   await evl(`document.querySelectorAll('#hero-tabs .hero-tab')[1]?.click()`);
