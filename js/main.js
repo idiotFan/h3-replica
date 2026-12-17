@@ -437,7 +437,7 @@ function grantHeroXp(h, xpGain) {
     h.xp -= h.level * DIFF.xpThreshold;
     h.level++;
     if (h.level % 2) h.atk++; else h.def++;
-    h.mpMax += 2; h.mp = h.mpMax;
+    h.mpMax += 2; h.mp = Math.max(h.mp + 2, h.mpMax);
     h.skillPoints++;
     leveled = true;
     levelText = ` · 升到 Lv.${h.level}，获得技能点！`;
@@ -863,7 +863,7 @@ function handleLandmark(obj) {
   } else if (lk === 'well') {
     if (obj.data.lastDay === state.day && h.mp >= h.mpMax) { ui.toast('英雄魔法值已满', ''); return; }
     obj.data.lastDay = state.day;
-    h.mp = h.mpMax;
+    h.mp = Math.max(h.mp, h.mpMax);
     sfx('magic');
     ui.toast(`饮用魔法水井之水，魔法值完全恢复 (${h.mp}/${h.mpMax})！`, 'good');
   } else if (lk === 'stables') {
@@ -1035,6 +1035,26 @@ function handleLandmark(obj) {
       };
       startBattle(utopiaEnc);
     });
+    return;
+  } else if (lk === 'mana_vortex') {
+    if (obj.data.lastWeek === curWeek) {
+      ui.toast('星界魔力漩涡本周灵力已竭，将于下周一破晓重新汇聚！', '');
+      return;
+    }
+    const targetMp = h.mpMax * 2;
+    if (h.mp >= targetMp) {
+      ui.toast(`英雄魔力已处于双倍超载巅峰 (${h.mp}/${h.mpMax})！`, '');
+      return;
+    }
+    obj.data.lastWeek = curWeek;
+    h.mp = targetMp;
+    playRichSfx('dimension_door');
+    world.spawnHeroBurst(0xa855f7);
+    worldFloater(`🌀 双倍魔力超载 (${h.mp}/${h.mpMax})`, 'crit');
+    ui.toast(`🌀 沐浴【星界魔力漩涡】！当前魔力飙升至双倍超载 (${h.mp}/${h.mpMax})，次日不会衰减！`, 'good');
+    addChronicle(`引动【星界魔力漩涡】获得双倍魔力超载 (${h.mp} MP)`);
+    refreshUI();
+    saveGame();
     return;
   } else if (lk === 'lighthouse') {
     if (obj.data.visited) {
@@ -1936,7 +1956,7 @@ function endTurn() {
     if (ph) ph.movePoints = ph.moveMax + weekMove;
   }
   for (const h of state.heroes) {
-    h.mp = h.mpMax + weekMp;
+    h.mp = Math.max(h.mp, h.mpMax + weekMp);
   }
 
   world._undoState = null;

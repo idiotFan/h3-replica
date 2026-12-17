@@ -2443,8 +2443,8 @@ export class Battle {
       }
       this.ui.battleLog(`英雄发动绝技【圣光号令】：全军恢复 20% 生命并获得 2 回合祝福！`, 'spell');
     } else if (ult.id === 'arcane_surge') {
-      // 奥术大法师：立即回复 10 点魔力并重置本回合施法次数（可连放两发禁咒！）
-      this.heroMp = Math.min(this.hero.mpMax + 10, this.heroMp + 10);
+      // 奥术大法师：立即回复 10 点魔力并重置本回合施法次数（可连放两发禁咒，兼容魔力漩涡双倍超载！）
+      this.heroMp = Math.min(this.hero.mpMax * 2 + 10, this.heroMp + 10);
       this.spellRound = 0;
       for (const a of allies) this.particles.burst(a.mesh.position.x, 1.0, a.mesh.position.z, { color: 0xc084fc, n: 10, speed: 1.6, up: 2.2, life: 0.65 });
       this.ui.toast('✦ 【星界涌流】魔力 +10，本回合施法次数已重置！', 'good');

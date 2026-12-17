@@ -301,6 +301,7 @@ export const LANDMARKS = {
   library:            { name: '启蒙图书馆', icon: 'book',   desc: '经典 H3 古代典籍圣殿：英雄达到 Lv.4 及以上来访，永久获得 攻+2、防+2、魔力上限+4、每日移动力+2（每英雄限一次）！', onceHero: true },
   rally_flag:         { name: '战旗集会坛', icon: 'crown',  desc: '经典 H3 战前誓师圣坛：今日移动力 +3，并赋予英雄下一场战斗全军士气 +12%、幸运 +12%！', daily: true },
   lighthouse:         { name: '星辰灯塔',   icon: 'eye',    desc: '经典 H3 海岸古塔：点亮灯塔驱散 10 格海岸迷雾，并赋予王国全员英雄永久移动力上限 +1、今日移动力 +2！', once: true },
+  mana_vortex:        { name: '星界魔力漩涡', icon: 'magic', desc: '经典 H3 魔力奇观：每周可为来访英雄注入超载魔力，使当前魔法值飙升至上限的 2 倍（次日不衰减）！', weekly: true },
 };
 
 export const MERCENARY_POOL = [

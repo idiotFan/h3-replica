@@ -619,6 +619,34 @@ export function makeLandmarkMesh(kind) {
       addMesh(g, new THREE.CylinderGeometry(0.04, 0.04, 0.36, 6), pierMat, 1.48, 0.16, 0.30);
       break;
     }
+    case 'mana_vortex': {
+      // 经典 H3 星界魔力漩涡（黑曜石符文池 + 双层同心紫青晶环 + 悬浮跃动魔力结晶核）
+      addMesh(g, new THREE.CylinderGeometry(0.92, 1.04, 0.24, 8), matL(0x2e2942), 0, 0.12, 0);
+      const pool = addMesh(g, new THREE.CylinderGeometry(0.74, 0.78, 0.06, 16),
+        matL(0x4c1d95, { emissive: 0x7c3aed, emissiveIntensity: 0.9 }), 0, 0.25, 0, false);
+      pool.userData.lamp = true;
+      const ringHub = new THREE.Group();
+      ringHub.position.set(0, 1.05, 0);
+      const r1 = new THREE.Mesh(
+        new THREE.TorusGeometry(0.62, 0.055, 8, 24),
+        matL(0x38bdf8, { emissive: 0x0ea5e9, emissiveIntensity: 1.25 })
+      );
+      r1.rotation.x = Math.PI * 0.35;
+      const r2 = new THREE.Mesh(
+        new THREE.TorusGeometry(0.42, 0.045, 8, 20),
+        matL(0xc084fc, { emissive: 0xa855f7, emissiveIntensity: 1.35 })
+      );
+      r2.rotation.y = Math.PI * 0.4;
+      r2.rotation.x = -Math.PI * 0.28;
+      ringHub.add(r1, r2);
+      g.add(ringHub);
+      g.userData.beaconSpin = ringHub;
+      const core = addMesh(g, new THREE.OctahedronGeometry(0.24),
+        matL(0xe0f2fe, { emissive: 0x38bdf8, emissiveIntensity: 1.5 }), 0, 1.08, 0, false);
+      core.userData.lamp = true;
+      g.userData.floatGem = core;
+      break;
+    }
     case 'grail_site': {
       // 传说圣杯埋藏光柱
       const ring = addMesh(g, new THREE.TorusGeometry(0.7, 0.08, 8, 24), goldMat, 0, 0.18, 0, false);

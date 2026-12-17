@@ -1318,6 +1318,11 @@ export class WorldMap {
       used.add(key(pLight.x, pLight.y));
       this.addObject('landmark', pLight.x, pLight.y, { landmark: 'lighthouse', visited: false });
     }
+    // 经典 H3 第 22 大地标【星界魔力漩涡】（每周一次将英雄当前魔力超载至 2× mpMax！）
+    const pVortex = freeTile(7, true, true);
+    if (pVortex) {
+      this.addObject('landmark', pVortex.x, pVortex.y, { landmark: 'mana_vortex', lastWeek: 0 });
+    }
 
     // 普通野怪（严格保持警戒圈间隔，杜绝双连埋伏重叠）
     const monsterTypes = ['wolf', 'wolf', 'skeleton', 'skeleton', 'orc', 'orc', 'ghost', 'wolf', 'orc', 'ghost'];
