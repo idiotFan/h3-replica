@@ -119,6 +119,18 @@ async function main() {
   check('无尽试炼塔入口弹窗展示 4 职业战绩榜并支持【狂暴试炼契约】动态切换', arenaHcOk && await evl(`!!document.getElementById('btn-arena-go') && document.querySelectorAll('#modal-box .stat-box').length === 4`));
   await evl(`__game.ui.closeModal()`);
 
+  // 测试 Steam 30 项生涯成就陈列馆 + 分类筛选页签 + 跨模式战绩总览
+  await evl(`document.getElementById('btn-start-ach').click()`);
+  await sleep(140);
+  check('Steam 30 项生涯成就名人堂支持分类筛选与跨模式进度总览', await evl(`(() => {
+    const total30 = document.querySelectorAll('.ach-card').length === 30;
+    const tabs = document.querySelectorAll('[data-achf]').length === 4;
+    document.querySelector('[data-achf="legendary"]')?.click();
+    const legOnly = document.querySelectorAll('.ach-card').length >= 5 && document.querySelectorAll('.ach-card').length < 15;
+    return total30 && tabs && legOnly && document.getElementById('modal-box').textContent.includes('全成就达成率');
+  })()`));
+  await evl(`__game.ui.closeModal()`);
+
   // 选择双王争霸 + 奥术大法师 + 黄金时代词条 + 自定义种子 + 普通难度开局
   await evl(`document.getElementById('map-seed').value = 'STEAM-98'`);
   await evl(`document.querySelector('[data-scen="twin_crowns"]').click()`);

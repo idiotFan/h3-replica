@@ -927,7 +927,9 @@ export class UI {
               <div class="card-stats">用金币采购紧缺建材（350 金币 = 2 单位）</div>
               <div class="card-btns">
                 <button data-trade="buy_wood" ${state.res.gold >= 350 ? '' : 'disabled'}>350金 → 2木</button>
+                <button data-trade="buy_wood_bulk" ${state.res.gold >= 1050 ? '' : 'disabled'}>1050金 → 6木</button>
                 <button data-trade="buy_ore" ${state.res.gold >= 350 ? '' : 'disabled'}>350金 → 2矿</button>
+                <button data-trade="buy_ore_bulk" ${state.res.gold >= 1050 ? '' : 'disabled'}>1050金 → 6矿</button>
               </div>
             </div>
             <div class="card">
@@ -1233,7 +1235,9 @@ export class UI {
         btn.onclick = () => {
           const act = btn.dataset.trade;
           if (act === 'buy_wood' && state.res.gold >= 350) { state.res.gold -= 350; state.res.wood += 2; }
+          else if (act === 'buy_wood_bulk' && state.res.gold >= 1050) { state.res.gold -= 1050; state.res.wood += 6; }
           else if (act === 'buy_ore' && state.res.gold >= 350) { state.res.gold -= 350; state.res.ore += 2; }
+          else if (act === 'buy_ore_bulk' && state.res.gold >= 1050) { state.res.gold -= 1050; state.res.ore += 6; }
           else if (act === 'sell_wood' && state.res.wood >= 3) { state.res.wood -= 3; state.res.gold += 300; }
           else if (act === 'sell_ore' && state.res.ore >= 3) { state.res.ore -= 3; state.res.gold += 300; }
           else return;
@@ -1930,38 +1934,75 @@ export class UI {
     render();
   }
 
-  // ---------- 生涯成就与历史战绩 ----------
+  // ---------- 生涯成就与历史战绩（Steam 30 成就陈列馆 + 跨模式战绩总览 + 分类筛选） ----------
   openAchievements(records = []) {
     const prof = getProfile();
     const prog = achievementProgress();
     const rank = getCommanderRank();
-    const cards = ACHIEVEMENTS.map(a => {
-      const ok = isUnlocked(a.id);
-      return `<div class="ach-card ${ok ? 'unlocked' : ''} rarity-${a.rarity}">
-        <div class="ach-ico">${icon(a.icon, 20)}</div>
-        <div>
-          <div style="font-weight:700;font-size:13.5px;color:${ok ? 'var(--gold)' : 'var(--text-mid)'}">${a.name} ${ok ? '✔' : ''}</div>
-          <div style="font-size:11px;color:var(--text-mid)">${a.desc}</div>
-          <div style="font-size:10px;color:var(--text-dim);margin-top:2px">${RARITY_LABEL[a.rarity]}</div>
-        </div>
-      </div>`;
-    }).join('');
-    const recHtml = records.length ? `<div class="sec-title">近期战役记录</div><div class="slot-list">` +
-      records.slice(0, 5).map(r => `<div class="slot-row">
-        <span><b>${r.result === 'win' ? '🏆 胜利' : '💀 战败'}</b> · ${r.day} 天 · 胜 ${r.battlesWon} 场 · 击杀 ${r.kills}</span>
-        <span style="color:var(--text-dim)">${{ easy: '简单', normal: '普通', hard: '困难' }[r.diff] || '普通'} · ${r.date || ''}</span>
-      </div>`).join('') + `</div>` : '';
-    this.openModal(
-      `<div class="modal-title">${icon('trophy', 20)} ${i18nT('ach.title', '生涯成就与名人堂')} (${prog.done}/${prog.total})</div>
-       <div class="barracks done" style="justify-content:center;gap:14px">
-         <span>👑 统帅军衔：<b style="color:#fde047;font-size:15px">${rank.title}</b>（生涯荣耀点 ${rank.pts}）</span>
-       </div>
-       <div class="modal-res">累计通关 ${prof.stats.wins} 次 · 总击杀 ${prof.stats.totalKills} · 施法 ${prof.stats.spellsCast} 次 · 最快通关 ${prof.stats.bestDay ? prof.stats.bestDay + ' 天' : '暂无'}</div>
-       <div class="ach-grid">${cards}</div>
-       ${recHtml}
-       <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭</button></div>`
-    );
-    $('btn-close-modal').onclick = () => this.closeModal();
+    const camp = loadCampaign();
+    const arenaRec = loadArenaRecord();
+    const campCleared = [1, 2, 3].filter(ch => !!camp.cleared?.[ch]).length;
+    const pct = prog.total ? Math.round(prog.done / prog.total * 100) : 0;
+    let filter = 'all';
+
+    const render = () => {
+      const list = ACHIEVEMENTS.filter(a => {
+        const ok = isUnlocked(a.id);
+        if (filter === 'unlocked') return ok;
+        if (filter === 'locked') return !ok;
+        if (filter === 'legendary') return a.rarity === 'legendary';
+        return true;
+      });
+      const cards = list.map(a => {
+        const ok = isUnlocked(a.id);
+        return `<div class="ach-card ${ok ? 'unlocked' : ''} rarity-${a.rarity}">
+          <div class="ach-ico">${icon(a.icon, 20)}</div>
+          <div>
+            <div style="font-weight:700;font-size:13px;color:${ok ? 'var(--gold)' : 'var(--text-mid)'}">${a.name} ${ok ? '✔' : ''}</div>
+            <div style="font-size:11px;color:var(--text-mid)">${a.desc}</div>
+            <div style="font-size:10px;color:var(--text-dim);margin-top:2px">${RARITY_LABEL[a.rarity]}</div>
+          </div>
+        </div>`;
+      }).join('') || '<div style="text-align:center;color:var(--text-dim);padding:16px">当前筛选暂无成就</div>';
+      const recHtml = records.length ? `<div class="sec-title">近期战役记录</div><div class="slot-list">` +
+        records.slice(0, 5).map(r => `<div class="slot-row">
+          <span><b>${r.result === 'win' ? '🏆 胜利' : '💀 战败'}</b> · ${r.day} 天 · 胜 ${r.battlesWon} 场 · 击杀 ${r.kills}</span>
+          <span style="color:var(--text-dim)">${{ easy: '简单', normal: '普通', hard: '困难' }[r.diff] || '普通'} · ${r.date || ''}</span>
+        </div>`).join('') + `</div>` : '';
+      const tabs = [
+        ['all', `全部 (${ACHIEVEMENTS.length})`],
+        ['unlocked', `已解锁 (${prog.done})`],
+        ['locked', `未解锁 (${prog.total - prog.done})`],
+        ['legendary', '👑 传说成就'],
+      ].map(([k, lb]) => `<button class="wm-pill ${filter === k ? 'active' : ''}" data-achf="${k}">${lb}</button>`).join('');
+      this.openModal(
+        `<div class="modal-title">${icon('trophy', 20)} ${i18nT('ach.title', '生涯成就与名人堂')} (${prog.done}/${prog.total})</div>
+         <div class="barracks done" style="flex-direction:column;gap:6px;align-items:stretch;margin-bottom:8px">
+           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+             <span>👑 统帅军衔：<b style="color:#fde047;font-size:14.5px">${rank.title}</b>（荣耀点 ${rank.pts}）</span>
+             <span style="color:var(--gold);font-size:12px">全成就达成率 <b>${pct}%</b></span>
+           </div>
+           <div style="height:5px;background:rgba(255,255,255,.1);border-radius:3px;overflow:hidden">
+             <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#f59e0b,#fde047,#4ade80)"></div>
+           </div>
+         </div>
+         <div class="stat-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:8px">
+           <div class="stat-box"><span>战役通关 / 最快</span><b>${prof.stats.wins}次 / ${prof.stats.bestDay ? prof.stats.bestDay + '天' : '—'}</b></div>
+           <div class="stat-box"><span>三部曲剧情</span><b style="color:#fde047">${campCleared}/3 章</b></div>
+           <div class="stat-box"><span>试炼塔纪录</span><b style="color:#4ade80">${arenaRec.bestWave ? `第 ${arenaRec.bestWave} 层` : '未登塔'}</b></div>
+           <div class="stat-box"><span>总击杀 / 施法</span><b>${prof.stats.totalKills} / ${prof.stats.spellsCast}</b></div>
+         </div>
+         <div class="wm-filters" style="margin-bottom:8px">${tabs}</div>
+         <div class="ach-grid">${cards}</div>
+         ${recHtml}
+         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭</button></div>`
+      );
+      $('btn-close-modal').onclick = () => this.closeModal();
+      this.els.modalBox.querySelectorAll('[data-achf]').forEach(btn => {
+        btn.onclick = () => { playRichSfx('ui_tab'); filter = btn.dataset.achf; render(); };
+      });
+    };
+    render();
   }
 
   // ---------- 玩法指南 ----------

@@ -462,6 +462,7 @@ function openCastleModal() {
         playRichSfx('grail');
       }
       if (id === 'city_hall' || id === 'capitol') unlockAchievement('architect');
+      if (id === 'capitol') unlockAchievement('emperor_rich');
       if (id === 'mage_guild_3') unlockAchievement('archmage_tower');
       world.rebuildCastleVisual(state.buildings);
       world.spawnCastleBurst(id === 'grail_shrine' ? 0xfde047 : id === 'mage_guild_3' ? 0xc084fc : 0x60a5fa);
@@ -1864,6 +1865,9 @@ function launchArenaWave() {
     playRichSfx('horn');
     startBattleMusic(!!wDef.isBoss || !!wDef.isSiege);
   }
+  if (wDef.isBoss && ar.hero.army.some(a => a.type === 'angel')) {
+    unlockAchievement('dragon_archangel');
+  }
   battle = new Battle({
     scene: battleScene,
     playerArmy: startArmy,
@@ -2028,6 +2032,9 @@ function startBattle(encounterObj) {
   );
   const wmPass = { ...(state.warMachines || {}), ...(homeFortress ? { home_fortress: true } : {}) };
 
+  if (encounterObj.data.boss && state.hero.army.some(a => a.type === 'angel')) {
+    unlockAchievement('dragon_archangel');
+  }
   battle = new Battle({
     scene: battleScene,
     playerArmy: state.hero.army.map(a => ({ ...a })),
@@ -2285,6 +2292,7 @@ function bestRecord() {
 }
 
 function refreshUI() {
+  if ((state.res?.gold || 0) >= 10000) unlockAchievement('emperor_rich');
   ui.updateTopbar(state);
   ui.updateHeroBar(state.hero);
   ui.updateQuestTracker(state, world);

@@ -419,4 +419,6 @@ export const ACHIEVEMENTS = [
   { id: 'cartographer',   name: '大陆测绘大师', rarity: 'rare',    icon: 'compass', desc: '单局踏遍奇幻群岛全部 5 大生态疆域' },
   { id: 'arena_ascended', name: '狂暴试炼霸主', rarity: 'legendary', icon: 'fire',  desc: '开启【狂暴试炼契约】并在无尽试炼塔突破第 5 层' },
   { id: 'spell_archmaster', name: '四系大魔导', rarity: 'epic',    icon: 'book',    desc: '在实战中施放任意 3 阶终极禁咒或【次元之门】' },
+  { id: 'dragon_archangel', name: '圣光裁决者', rarity: 'legendary', icon: 'grail', desc: '统率 6 阶圣杯神话兵种【圣殿天使】直面远古黑龙' },
+  { id: 'emperor_rich',   name: '帝国大财阀', rarity: 'rare',      icon: 'gold',    desc: '单局国库金币突破 10,000 或建成皇家皇宫' },
 ];
