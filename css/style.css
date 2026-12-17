@@ -696,7 +696,20 @@ body:has(#modal:not(.hidden)) .toast.guide { display: none; }
 .rb-sub { font-size: 11.5px; color: var(--text-mid); margin-top: 2px; }
 @keyframes regionIn { from { opacity: 0; transform: translate(-50%, -14px) scale(.95); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
 .hero-portrait-btn {
-  cursor: pointer; border-radius: 9px; transition: transform .15s ease, filter .15s ease;
+  cursor: pointer; border-radius: 9px; padding: 2px; border: 2px solid rgba(180,140,68,.55);
+  transition: transform .15s ease, filter .15s ease, border-color .25s ease, box-shadow .25s ease;
+}
+.hero-portrait-btn.rank-silver {
+  border-color: #93c5fd;
+  box-shadow: 0 0 8px rgba(147,197,253,.42);
+}
+.hero-portrait-btn.rank-gold {
+  border-color: #ffd76b;
+  box-shadow: 0 0 11px rgba(255,215,107,.58);
+}
+.hero-portrait-btn.rank-mythic {
+  border-color: #e879f9;
+  box-shadow: 0 0 13px rgba(217,70,239,.65), inset 0 0 6px rgba(255,215,107,.45);
 }
 .hero-portrait-btn:hover { transform: scale(1.06); filter: drop-shadow(0 0 8px rgba(255,215,107,.55)); }
 .hero-bar-meta { flex: 1; min-width: 0; }

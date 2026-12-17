@@ -368,10 +368,11 @@ export class UI {
     bar.innerHTML = heroes.map((h, i) => {
       const mpLeft = Math.floor(h.movePoints ?? 0);
       const readyDot = (!h._sleeping && mpLeft > 0) ? '<span style="color:#4ade80;font-size:9px" title="尚有移动力可行动">●</span>' : '';
+      const spBadge = (h.skillPoints || 0) > 0 ? `<span class="sp-tip" style="color:#fde047;font-weight:700;margin-left:2px" title="尚有 ${h.skillPoints} 点未分配技能点">★</span>` : '';
       return `
-      <div class="hero-tab ${i === activeIdx ? 'active' : ''}" data-hi="${i}" style="${h._sleeping ? 'opacity:.65' : ''}" title="${h.name} Lv.${h.level} · 移动 ${mpLeft}/${h.moveMax ?? 15} · 魔法 ${h.mp}/${h.mpMax}（快捷键 ${i + 1}）">
+      <div class="hero-tab ${i === activeIdx ? 'active' : ''}" data-hi="${i}" style="${h._sleeping ? 'opacity:.65' : ''}" title="${h.name} Lv.${h.level} · 移动 ${mpLeft}/${h.moveMax ?? 15} · 魔法 ${h.mp}/${h.mpMax}${h.skillPoints ? ` · 待分配技能点 ${h.skillPoints}` : ''}（快捷键 ${i + 1}）">
         ${heroPortrait(h.classId, 20)}
-        ${readyDot}<span>${h._sleeping ? '💤 ' : ''}${(h.name || '英雄').split(' · ')[0]} Lv.${h.level}</span>
+        ${readyDot}<span>${h._sleeping ? '💤 ' : ''}${(h.name || '英雄').split(' · ')[0]} Lv.${h.level}${spBadge}</span>
         <span class="hero-tab-mp" style="${mpLeft > 0 && !h._sleeping ? 'color:#86efac' : ''}">${mpLeft}/${h.moveMax ?? 15}</span>
       </div>`;
     }).join('');
@@ -388,12 +389,16 @@ export class UI {
       .map(([k, v]) => `${SKILLS[k].name}${v}`).join(' ');
     const cls = HERO_CLASSES[hero.classId];
     const displayName = hero.name ? hero.name.split(' · ')[0] : '英雄';
+    const hArts = hero.artifacts || [];
+    const hasSet = Object.entries(ARTIFACT_SETS).some(([sk, sd]) => hArts.filter(k => ARTIFACTS_FULL[k]?.set === sk).length >= (sd.need || 2));
+    const rankCls = (hasSet || (hero.level || 1) >= 7) ? 'rank-mythic' : ((hero.level || 1) >= 5 ? 'rank-gold' : ((hero.level || 1) >= 3 ? 'rank-silver' : ''));
+    const rankTitle = rankCls === 'rank-mythic' ? '神话统帅' : rankCls === 'rank-gold' ? '皇家大元帅' : rankCls === 'rank-silver' ? '王国将领' : '初阶统帅';
     this.els.heroInfo.innerHTML =
       `<div class="hero-bar-top">` +
-        `<div class="hero-portrait-btn" id="hb-portrait-btn" title="点击打开【英雄档案 / 宝物 / 阵型】(H)">${heroPortrait(hero.classId, 42)}</div>` +
+        `<div class="hero-portrait-btn ${rankCls}" id="hb-portrait-btn" title="点击打开【英雄档案 / 宝物 / 阵型】(H) · 威望阶位：${rankTitle}">${heroPortrait(hero.classId, 42)}</div>` +
         `<div class="hero-bar-meta">` +
           `<div class="hero-head-row">` +
-            `<div class="hero-name" style="cursor:pointer" id="hb-name-btn" title="点击查看英雄详情 (H)">${displayName} Lv.${hero.level}${hero.skillPoints ? ' <small class="sp-tip">★技能点</small>' : ''}</div>` +
+            `<div class="hero-name" style="cursor:pointer" id="hb-name-btn" title="点击查看英雄详情 (H)">${displayName} Lv.${hero.level}${hero.skillPoints ? ` <small id="hb-sp-btn" class="sp-tip" style="cursor:pointer;padding:1px 5px;border-radius:4px;border:1px solid rgba(194,107,255,.55);background:rgba(88,28,135,.45)" title="点击立即分配技能点">★技能点(${hero.skillPoints})</small>` : ''}</div>` +
             (cls ? `<span class="hero-class-tag">${cls.name.split(' · ')[1] || cls.title}</span>` : '') +
           `</div>` +
           `<div class="hero-stats"><span>${i18nT('hero.atk')}<b>${hero.atk}</b> ${i18nT('hero.def')}<b>${hero.def}</b></span><span>${i18nT('hero.mp')} <b>${hero.mp}/${hero.mpMax}</b></span>` +
@@ -405,6 +410,8 @@ export class UI {
     if (pBtn) pBtn.onclick = () => this.h.onOpenHeroSheet?.();
     const nBtn = $('hb-name-btn');
     if (nBtn) nBtn.onclick = () => this.h.onOpenHeroSheet?.();
+    const spBtn = $('hb-sp-btn');
+    if (spBtn) spBtn.onclick = (e) => { e.stopPropagation(); this.h.onOpenSkillPicker?.(); };
 
     this.els.army.innerHTML = hero.army.length
       ? hero.army.map(a => {

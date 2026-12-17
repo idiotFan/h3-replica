@@ -241,6 +241,7 @@ const ui = new UI({
   onAdventureSpell: () => openAdventureSpellModal(),
   onOpenCastle: () => openCastleModal(),
   onOpenHeroSheet: () => openHeroSheetModal(),
+  onOpenSkillPicker: () => offerSkillChoices(),
   onOpenKingdom: () => ui.openKingdom(state, world),
   onOpenAchievements: () => ui.openAchievements(loadRecords()),
   onQuestClick: (qKey) => {

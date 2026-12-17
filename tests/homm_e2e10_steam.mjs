@@ -417,6 +417,22 @@ async function main() {
 
   // 测试点击左下角英雄头像直接打开英雄档案 + 6 槽装备纸娃娃网格 + 切换【铁壁护弓阵】阵型
   check('底栏经验条悬停提示显示距下一级所需经验', await evl(`!!document.querySelector('#herobar .xp-bar')?.title?.includes('晋升 Lv.')`));
+  check('英雄威望头像框随等级/套装进阶且底栏与副将页签支持快捷分配技能点', await evl(`(() => {
+    const h = __game.state.hero;
+    const oldLv = h.level, oldSp = h.skillPoints || 0;
+    h.level = 5; h.skillPoints = 1;
+    __game.ui.updateHeroBar(h);
+    __game.ui.updateHeroTabs(__game.state.heroes, __game.state.activeHeroIdx);
+    const hasGoldFrame = document.getElementById('hb-portrait-btn')?.classList.contains('rank-gold');
+    const hasTabStar = document.getElementById('hero-tabs')?.textContent.includes('★');
+    document.getElementById('hb-sp-btn')?.click();
+    const skillModalOpen = document.querySelectorAll('.skill-card').length >= 1;
+    __game.ui.closeModal();
+    h.level = oldLv; h.skillPoints = oldSp;
+    __game.ui.updateHeroBar(h);
+    __game.ui.updateHeroTabs(__game.state.heroes, __game.state.activeHeroIdx);
+    return hasGoldFrame && hasTabStar && skillModalOpen;
+  })()`));
   await evl(`document.getElementById('hb-portrait-btn')?.click()`);
   await sleep(160);
   check('点击底栏英雄头像打开英雄档案并渲染 6 槽装备纸娃娃网格', await evl(`document.querySelectorAll('.paperdoll-grid .pd-slot').length === 6 && !!document.querySelector('.form-mini-grid') && !!document.querySelector('.hero-ult-card') && document.getElementById('modal-box').textContent.includes('士气 / 幸运')`));
