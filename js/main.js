@@ -22,7 +22,7 @@ import { setAchievementListener, unlockAchievement, addCareerStat, recordVictory
 import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startCastleMusic, stopCastleMusic, startMapAmbience, stopMapAmbience, setMapNightFactor, playRichSfx } from './audio_ex.js';
 import { setLang, getLang } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, loadCampaign, recordCampaignChapterWin } from './campaign.js';
-import { createArenaStartingArmy, getArenaWave, rollArenaDraftChoices, recordArenaWave, loadArenaRecord, saveArenaRun, loadArenaRun, clearArenaRun } from './arena.js';
+import { createArenaStartingArmy, getArenaWave, rollArenaDraftChoices, recordArenaWave, loadArenaRecord, saveArenaRun, loadArenaRun, clearArenaRun, SKIRMISH_PRESETS } from './arena.js';
 import { getRegionAt } from './regions.js';
 import { initGamepad, pollGamepad, isGamepadConnected } from './gamepad.js';
 
@@ -197,6 +197,11 @@ const ui = new UI({
     initAudio(); sfx('win');
     setDifficulty('normal');
     startArenaRun(heroClass || 'paladin', opts);
+  }),
+  onStartSkirmish: (cfg) => beginGame(() => {
+    initAudio(); sfx('win');
+    setDifficulty('normal');
+    startSkirmishBattle(cfg);
   }),
   onContinueSave: () => beginGame(() => { initAudio(); continueGame(); }),
   onEndTurn: () => endTurn(),
@@ -1080,8 +1085,9 @@ function buildMapHoverHtml(obj) {
 }
 
 function returnToTitleScreen() {
-  if (!state.arena?.active) saveGame();
+  if (!state.arena?.active && !state.skirmish) saveGame();
   state.arena = null;
+  state.skirmish = null;
   stopBgm();
   stopMapAmbience();
   stopCastleMusic();
@@ -1974,6 +1980,8 @@ function launchArenaWave() {
   if (!ar || !ar.active) return;
   if (ar.wave >= 2) saveArenaRun(ar);
   if (battle) { battle.dispose(); battle = null; }
+  battleScene = new THREE.Scene();
+  battleScene.environment = envMap;
   const wDef = getArenaWave(ar.wave, !!ar.hardcore);
   ar.hero.mp = ar.hero.mpMax;
   const startArmy = ar.hero.army.map(a => ({ ...a }));
@@ -2093,6 +2101,93 @@ function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
       returnToTitleScreen();
     });
   }
+}
+
+function startSkirmishBattle(cfg = {}) {
+  const preset = SKIRMISH_PRESETS.find(p => p.id === cfg.presetId) || SKIRMISH_PRESETS[0];
+  const classId = cfg.classId || preset.defaultClass || 'paladin';
+  const theme = cfg.theme || preset.theme || 'grass';
+  const scale = Number(cfg.scale) || 1;
+  const cls = HERO_CLASSES[classId] || HERO_CLASSES.paladin;
+  const h = createBaseHero({
+    id: 'skirmish_hero',
+    name: cls.name,
+    classId: cls.id,
+    army: preset.playerArmy.map(a => ({ type: a.type, count: Math.max(1, Math.round(a.count * scale)) })),
+  });
+  h.level = preset.heroLevel || 5;
+  h.atk = (preset.atk || 4) + (cls.bonus?.atk || 0);
+  h.def = (preset.def || 4) + (cls.bonus?.def || 0);
+  h.mpMax = (preset.mpMax || 18) + (cls.bonus?.mp || 0);
+  h.mp = h.mpMax;
+  h.skills = { ...(cls.startSkills || {}), ...(preset.skills || {}) };
+  for (const art of (preset.artifacts || [])) applyArtifactEffect(h, null, art);
+  h.mp = h.mpMax;
+
+  const finalCfg = { presetId: preset.id, title: preset.title, classId, theme, scale };
+  state.skirmish = finalCfg;
+  state.arena = null;
+  state.over = false;
+  ui.hideStart();
+  world.setShowcaseMode(false);
+  controls.enabled = true;
+  if (battle) { battle.dispose(); battle = null; }
+  battleScene = new THREE.Scene();
+  battleScene.environment = envMap;
+  flashSceneFade();
+  state.mode = 'battle';
+  ui.setMode('battle');
+  setCameraBattle();
+  stopBgm();
+  stopMapAmbience();
+  stopCastleMusic();
+  const isSiege = theme === 'siege' || !!preset.isSiege;
+  const isBoss = !!preset.isBoss || preset.enemyArmy.some(s => s.type === 'dragon');
+  if (!state.muted) {
+    playRichSfx('horn');
+    startBattleMusic(isBoss || isSiege);
+  }
+  battle = new Battle({
+    scene: battleScene,
+    playerArmy: h.army.map(a => ({ ...a })),
+    enemyArmy: preset.enemyArmy.map(s => ({ ...s })),
+    hero: h,
+    enemyHero: preset.enemyHero ? { ...preset.enemyHero } : null,
+    theme,
+    isSiege,
+    isBoss,
+    isArena: true,
+    homeFortress: false,
+    mageTier: preset.mageTier || 2,
+    unlockedSpells: preset.mageTier >= 3 ? ['meteor', 'resurrect', 'prayer', 'inferno', 'chain_lightning', 'frost', 'blind'] : ['frost', 'blind'],
+    buildings: {},
+    warMachines: { ...(preset.warMachines || {}) },
+    weekEvent: null,
+    shadows: state.quality !== 'low',
+    ui,
+    onSpellCast: () => {},
+    onLuckTrigger: () => {},
+    onEnd: (win, surviving, kills, report) => onSkirmishEnd(win, surviving, kills || 0, report, finalCfg),
+  });
+  ui.toast(`⚔ 自定义演武场 · ${preset.title}`, 'round');
+}
+
+function onSkirmishEnd(win, surviving, kills, report, cfg) {
+  if (battle) { battle.dispose(); battle = null; }
+  stopBattleMusic();
+  playRichSfx(win === true ? 'victory_fanfare' : 'defeat_elegy');
+  ui.openSkirmishResultModal(
+    win === true,
+    cfg,
+    kills,
+    report,
+    () => startSkirmishBattle(cfg),
+    () => {
+      returnToTitleScreen();
+      ui.openSkirmishModal(newCfg => startSkirmishBattle(newCfg));
+    },
+    () => returnToTitleScreen()
+  );
 }
 
 function flashSceneFade() {
@@ -3057,7 +3152,7 @@ function loop() {
 loop();
 
 // ---------- 调试句柄 ----------
-window.__game = { state, world, ui, getBattle: () => battle, startBattle, startArenaRun, endTurn, saveGame, readSave, maybeSpawnEnemy,
+window.__game = { state, world, ui, getBattle: () => battle, startBattle, startArenaRun, startSkirmishBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
   castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, armyPower, setLang, getLang,
   getGpuMemory: () => ({ ...renderer.info.memory }),
   getCamTarget: () => controls.target, getCamPos: () => camera.position,

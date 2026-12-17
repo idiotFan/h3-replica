@@ -123,7 +123,28 @@ async function main() {
     return document.getElementById('modal-box').textContent.includes('已开启') && document.getElementById('modal-box').textContent.includes('40%');
   })()`);
   check('无尽试炼塔入口弹窗展示 4 职业战绩榜并支持【狂暴试炼契约】动态切换', arenaHcOk && await evl(`!!document.getElementById('btn-arena-go') && document.querySelectorAll('#modal-box .stat-box').length === 4`));
-  await evl(`__game.ui.closeModal()`);
+  // 测试自定义战术演武场（标题页冷启动直入黑龙熔岩演武场，同时检验冷启动 battleScene 初始化）
+  await evl(`document.getElementById('btn-open-skirmish')?.click()`);
+  await sleep(140);
+  const skModalOk = await evl(`(() => {
+    const presets = document.querySelectorAll('[data-sk-preset]').length === 4;
+    const themes = document.querySelectorAll('[data-sk-theme]').length === 5;
+    document.querySelector('[data-sk-scale="1.25"]')?.click();
+    return presets && themes && !!document.getElementById('btn-skirmish-go');
+  })()`);
+  await evl(`document.getElementById('btn-skirmish-go')?.click()`);
+  await waitFor(`__game.state.mode === 'battle' && !!__game.getBattle()`, 10000);
+  await sleep(300);
+  const skBattleOk = await evl(`(() => {
+    const b = __game.getBattle();
+    return b && b.themeKey === 'dragon' && b.stacks.some(s => s.side === 0 && s.type === 'angel') && b.stacks.some(s => s.side === 1 && s.type === 'dragon');
+  })()`);
+  await evl(`__game.getBattle()?.quickResolve?.()`);
+  await waitFor(`!!document.getElementById('btn-skirmish-exit')`, 10000);
+  const skResOk = await evl(`!!document.getElementById('btn-skirmish-replay') && !!document.getElementById('btn-skirmish-cfg')`);
+  await evl(`document.getElementById('btn-skirmish-exit')?.click()`);
+  await waitFor(`__game.state.mode === 'start'`, 6000);
+  check('自定义战术演武场支持 4 大史诗预设直入 3D 决战与战后重开/回主页', skModalOk && skBattleOk && skResOk);
 
   // 测试 Steam 30 项生涯成就陈列馆 + 分类筛选页签 + 跨模式战绩总览
   await evl(`document.getElementById('btn-start-ach').click()`);

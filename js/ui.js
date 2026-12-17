@@ -14,7 +14,7 @@ import { getProfile, isUnlocked, achievementProgress, getCommanderRank } from '.
 import { playRichSfx, stopCastleMusic } from './audio_ex.js';
 import { getLang, setLang, applyStaticI18n, t as i18nT, unitName, spellName } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, loadCampaign, resetCampaign } from './campaign.js';
-import { loadArenaRecord, getArenaWave, loadArenaRun } from './arena.js';
+import { loadArenaRecord, getArenaWave, loadArenaRun, SKIRMISH_PRESETS, SKIRMISH_THEMES } from './arena.js';
 import { getRegionAt } from './regions.js';
 
 const $ = id => document.getElementById(id);
@@ -104,7 +104,11 @@ export class UI {
     bindClick('btn-mute-quick', () => handlers.onToggleMute?.());
     bindClick('btn-start-codex', () => this.openCodex());
     bindClick('btn-start-campaign', () => this.openCampaignModal((ch, bonus) => handlers.onStartCampaign?.(ch, this.selectedClass, bonus)));
-    bindClick('btn-start-arena', () => this.openArenaIntroModal(opts => handlers.onStartArena?.(this.selectedClass, opts)));
+    const openArenaHub = () => this.openArenaIntroModal(
+      opts => handlers.onStartArena?.(this.selectedClass, opts),
+      () => this.openSkirmishModal(cfg => handlers.onStartSkirmish?.(cfg), openArenaHub)
+    );
+    bindClick('btn-start-arena', openArenaHub);
     bindClick('btn-start-ach', () => handlers.onOpenAchievements?.());
     bindClick('btn-start-help', () => this.openHelp());
     bindClick('btn-lang-toggle', () => {
@@ -3326,7 +3330,7 @@ export class UI {
   }
 
   // ---------- 无尽试炼塔入口 / 战间 3 选 1 肉鸽草稿 / 试炼结算 ----------
-  openArenaIntroModal(onBegin) {
+  openArenaIntroModal(onBegin, onOpenSkirmish = null) {
     const rec = loadArenaRecord();
     const cls = HERO_CLASSES[this.selectedClass] || HERO_CLASSES.paladin;
     let hardcore = false;
@@ -3370,6 +3374,7 @@ export class UI {
          </div>
          <div class="modal-btns">
            <button id="btn-arena-go" class="btn-gold btn-primary">${icon('sword', 14)} ${hardcore ? '开启狂暴第 1 层' : '踏入第 1 层试炼'}</button>
+           ${onOpenSkirmish ? '<button id="btn-open-skirmish" class="btn-gold" type="button">⚔ 自定义战术演武场</button>' : ''}
            <button id="btn-close-modal" class="btn-gold">返回主界面</button>
          </div>`
       );
@@ -3377,6 +3382,8 @@ export class UI {
       if (resBtn && savedRun) resBtn.onclick = () => { this.closeModal(); onBegin?.({ resume: savedRun }); };
       $('btn-arena-hc').onclick = () => { hardcore = !hardcore; playRichSfx('ui_tab'); render(); };
       $('btn-arena-go').onclick = () => { this.closeModal(); onBegin?.({ hardcore }); };
+      const skBtn = $('btn-open-skirmish');
+      if (skBtn && onOpenSkirmish) skBtn.onclick = () => { playRichSfx('ui_tab'); onOpenSkirmish(); };
       $('btn-close-modal').onclick = () => this.closeModal();
     };
     render();
@@ -3460,6 +3467,131 @@ export class UI {
     );
     $('btn-arena-retry').onclick = () => { this.closeModal(); onRetry?.(); };
     $('btn-arena-home').onclick = () => { this.closeModal(); onExit?.(); };
+  }
+
+  // ---------- 自定义战术演武场配置与结算 ----------
+  openSkirmishModal(onLaunch, onBack = null) {
+    let presetId = SKIRMISH_PRESETS[0].id;
+    let theme = SKIRMISH_PRESETS[0].theme;
+    let classId = SKIRMISH_PRESETS[0].defaultClass || this.selectedClass || 'paladin';
+    let scale = 1;
+    const render = () => {
+      const p = SKIRMISH_PRESETS.find(x => x.id === presetId) || SKIRMISH_PRESETS[0];
+      const presetCards = SKIRMISH_PRESETS.map(pr => {
+        const active = pr.id === p.id;
+        return `<div class="card ${active ? 'card-built' : ''}" data-sk-preset="${pr.id}" style="cursor:pointer;${active ? 'border-color:var(--gold);box-shadow:0 0 12px rgba(255,215,107,.28)' : ''}">
+          <div>
+            <div class="card-title">${icon(pr.icon || 'sword', 15)} ${pr.title} <small style="color:#fde047">${pr.badge}</small></div>
+            <div class="card-stats" style="font-size:11.5px;line-height:1.5;margin-top:4px">${pr.desc}</div>
+          </div>
+        </div>`;
+      }).join('');
+      const themePills = SKIRMISH_THEMES.map(tm =>
+        `<button type="button" class="wm-pill ${theme === tm.id ? 'active' : ''}" data-sk-theme="${tm.id}">${tm.name}</button>`
+      ).join('');
+      const clsPills = Object.values(HERO_CLASSES).map(hc =>
+        `<button type="button" class="wm-pill ${classId === hc.id ? 'active' : ''}" data-sk-cls="${hc.id}">${heroPortrait(hc.id, 15)} ${hc.name.split(' · ')[0]}</button>`
+      ).join('');
+      const scalePills = [
+        { v: 0.75, lbl: '硬核 75%' },
+        { v: 1,    lbl: '标准 100%' },
+        { v: 1.25, lbl: '精锐 125%' },
+      ].map(sc => `<button type="button" class="wm-pill ${scale === sc.v ? 'active' : ''}" data-sk-scale="${sc.v}">${sc.lbl}</button>`).join('');
+      const myChips = p.playerArmy.map(a =>
+        `<span class="chip">${unitBadge(a.type, 15)}${unitName(a.type, UNITS[a.type]?.name || a.type)}<b>${Math.max(1, Math.round(a.count * scale))}</b></span>`
+      ).join('');
+      const foeChips = p.enemyArmy.map(a =>
+        `<span class="chip" style="border-color:rgba(248,113,113,.45)">${unitBadge(a.type, 15)}${unitName(a.type, UNITS[a.type]?.name || a.type)}<b style="color:#fca5a5">${a.count}</b></span>`
+      ).join('');
+      const artNames = (p.artifacts || []).map(k => ARTIFACTS_FULL[k]?.name || k).join('、');
+
+      this.openModal(
+        `<div class="modal-title">${icon('sword', 20)} 自定义战术演武场 · 自由沙盘对决</div>
+         <div class="cards-wide" style="grid-template-columns:repeat(2,1fr);margin-bottom:10px">${presetCards}</div>
+         <div class="panel-box" style="margin-bottom:10px">
+           <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:8px">
+             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">战场地形：</span>${themePills}</div>
+             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">我军规模：</span>${scalePills}</div>
+           </div>
+           <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+             <span style="font-size:11.5px;color:var(--gold)">统帅职业：</span>${clsPills}
+           </div>
+           <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:6px">
+             ✨ 英雄 Lv.${p.heroLevel} · 魔法塔 ${p.mageTier} 阶 · 佩带神器：<b style="color:#c084fc">${artNames || '无'}</b>
+           </div>
+           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+             <div>
+               <div style="font-size:11px;color:#93c5fd;margin-bottom:4px">🛡 我方军团</div>
+               <div style="display:flex;gap:4px;flex-wrap:wrap">${myChips}</div>
+             </div>
+             <div>
+               <div style="font-size:11px;color:#fca5a5;margin-bottom:4px">☠ 敌方军团（${p.enemyHero?.name || '野外军团'}）</div>
+               <div style="display:flex;gap:4px;flex-wrap:wrap">${foeChips}</div>
+             </div>
+           </div>
+         </div>
+         <div class="modal-btns">
+           ${onBack ? '<button id="btn-sk-back" class="btn-gold">返回试炼塔</button>' : ''}
+           <button id="btn-skirmish-go" class="btn-gold btn-primary">⚔ 立即开战</button>
+           <button id="btn-close-modal" class="btn-gold">关闭</button>
+         </div>`
+      );
+      this.els.modalBox.querySelectorAll('[data-sk-preset]').forEach(el => {
+        el.onclick = () => {
+          presetId = el.dataset.skPreset;
+          const np = SKIRMISH_PRESETS.find(x => x.id === presetId) || SKIRMISH_PRESETS[0];
+          theme = np.theme;
+          classId = np.defaultClass || classId;
+          playRichSfx('ui_tab');
+          render();
+        };
+      });
+      this.els.modalBox.querySelectorAll('[data-sk-theme]').forEach(btn => {
+        btn.onclick = () => { theme = btn.dataset.skTheme; playRichSfx('ui_tab'); render(); };
+      });
+      this.els.modalBox.querySelectorAll('[data-sk-cls]').forEach(btn => {
+        btn.onclick = () => { classId = btn.dataset.skCls; playRichSfx('ui_tab'); render(); };
+      });
+      this.els.modalBox.querySelectorAll('[data-sk-scale]').forEach(btn => {
+        btn.onclick = () => { scale = Number(btn.dataset.skScale) || 1; playRichSfx('ui_tab'); render(); };
+      });
+      const bk = $('btn-sk-back');
+      if (bk && onBack) bk.onclick = () => onBack();
+      $('btn-skirmish-go').onclick = () => {
+        this.closeModal();
+        onLaunch?.({ presetId, theme, classId, scale });
+      };
+      $('btn-close-modal').onclick = () => this.closeModal();
+    };
+    render();
+  }
+
+  openSkirmishResultModal(win, cfg, kills, report, onReplay, onConfig, onExit) {
+    const squads = [...(report?.squads || [])].sort((a, b) => (b.dmg || 0) - (a.dmg || 0));
+    const totalDmg = squads.reduce((s, x) => s + (x.dmg || 0), 0);
+    const mvp = squads[0];
+    const rows = squads.slice(0, 5).map((sq, i) =>
+      `<div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 6px;background:rgba(18,14,9,.6);border-radius:5px;margin-bottom:4px">
+        <span>${unitBadge(sq.type, 16)} <b>${unitName(sq.type, sq.name)}</b>${i === 0 && sq.dmg > 0 ? ' <small style="color:#fde047">👑 MVP</small>' : ''} · 存活 ${sq.end}/${sq.start}</span>
+        <b style="color:var(--gold)">${sq.dmg || 0} 伤</b>
+      </div>`
+    ).join('');
+    this.openModal(
+      `<div class="modal-title end-title ${win ? 'win' : 'lose'}">${win ? '⚔ 演武凯旋' : '☠ 演武惜败'}</div>
+       <div class="barracks ${win ? 'done' : ''}" style="margin-bottom:10px">
+         <span>剧本：<b>${cfg?.title || '战术演武'}</b> · 历时 <b>${report?.rounds || 1}</b> 回合 · 歼敌 <b>${kills || 0}</b> · 总输出 <b>${totalDmg}</b></span>
+         ${mvp ? `<span>👑 MVP：<b>${mvp.name}</b></span>` : ''}
+       </div>
+       ${rows ? `<div class="panel-box" style="margin-bottom:10px"><h3>演武输出统计</h3>${rows}</div>` : ''}
+       <div class="modal-btns">
+         <button id="btn-skirmish-replay" class="btn-gold btn-primary">🔄 再战一局</button>
+         <button id="btn-skirmish-cfg" class="btn-gold">⚙ 调整演武配置</button>
+         <button id="btn-skirmish-exit" class="btn-gold">🏠 返回主界面</button>
+       </div>`
+    );
+    $('btn-skirmish-replay').onclick = () => { this.closeModal(); onReplay?.(); };
+    $('btn-skirmish-cfg').onclick = () => { this.closeModal(); onConfig?.(); };
+    $('btn-skirmish-exit').onclick = () => { this.closeModal(); onExit?.(); };
   }
 
   // ---------- 撤退确认 ----------
