@@ -117,3 +117,121 @@ export function recordCampaignChapterWin(chapterNum, hero, day) {
   saveCampaign(data);
   return data;
 }
+
+// ================= 三部曲章节专属中期剧情急电（第 4 天 / 第 9 天破晓触发） =================
+function addArmyUnit(state, type, count) {
+  const h = state.hero;
+  const ex = h.army.find(a => a.type === type);
+  if (ex) ex.count += count;
+  else if (h.army.length < 7) h.army.push({ type, count });
+  else {
+    state.garrison = state.garrison || [];
+    const gEx = state.garrison.find(g => g.type === type);
+    if (gEx) gEx.count += count; else state.garrison.push({ type, count });
+  }
+}
+
+export const CAMPAIGN_DISPATCHES = [
+  {
+    id: 'ch1_d4', chapter: 1, day: 4, icon: 'sword',
+    title: '【第一章战报】翡翠边境的烽烟',
+    desc: '斥候连夜疾驰回城：北方暗影游骑正在骚扰翡翠村镇，而城南的古矿坑刚刚清理出新的矿脉。陛下请决断今日军务重心！',
+    choices: [
+      {
+        label: '驰援边境义勇军（精锐枪兵 ×8 + 500 经验）',
+        hint: '立刻扩充前线步兵战力',
+        apply: (st, ctx) => { addArmyUnit(st, 'pikeman2', 8); ctx.grantXp(500); return '边境义勇宣誓效忠：精锐枪兵 ×8 加入军团，英雄 +500 经验！'; },
+      },
+      {
+        label: '抢采翡翠古矿脉（+1200 金币、+6 木、+6 矿）',
+        hint: '加速议会大厅与核心建筑竣工',
+        apply: (st) => { st.res.gold += 1200; st.res.wood += 6; st.res.ore += 6; return '古矿脉大丰收：国库 +1200 金、木材 +6、矿石 +6！'; },
+      },
+    ],
+  },
+  {
+    id: 'ch1_d9', chapter: 1, day: 9, icon: 'crown',
+    title: '【第一章密使】圣光大教堂的赐福',
+    desc: '王都圣光大主教派来特使，赞颂你在翡翠龙岛的英勇征伐，并愿在以下两项皇家支援中择一相助：',
+    choices: [
+      {
+        label: '接纳皇家狮鹫中队（皇家狮鹫 ×3 + 魔力全满）',
+        hint: '高空飞行突击利器，攻城绝配',
+        apply: (st) => { addArmyUnit(st, 'griffin2', 3); st.hero.mp = st.hero.mpMax; return '皇家狮鹫 ×3 展翅归队，英雄魔力完全充盈！'; },
+      },
+      {
+        label: '启迪星界侦察仪（揭晓黑龙巢穴与敌城迷雾 + 300 经验）',
+        hint: '精准掌握终局目标方位',
+        apply: (st, ctx) => { ctx.revealBoss(); ctx.grantXp(300); return '星界星盘照亮敌城与黑龙巢穴方位，英雄 +300 经验！'; },
+      },
+    ],
+  },
+  {
+    id: 'ch2_d4', chapter: 2, day: 4, icon: 'compass',
+    title: '【第二章密报】截获双王联军密函',
+    desc: '前线哨骑在高原隘口截获了两名暗影亲王往来的密函与一支运粮车队。军情如火，请你即刻定夺！',
+    choices: [
+      {
+        label: '破译双城布防图（揭晓全部敌城与龙巢 + 移动力 +5）',
+        hint: '先发制人，抢占双线进攻主动权',
+        apply: (st, ctx) => { ctx.revealBoss(); ctx.addMove(5); return '破译暗影布防图：双堡与龙巢全现，今日行军移动力 +5！'; },
+      },
+      {
+        label: '突袭暗影辎重队（+1800 金币、+8 矿石）',
+        hint: '大笔军费支持酒馆招将与铁匠铺器械',
+        apply: (st) => { st.res.gold += 1800; st.res.ore += 8; return '成功劫获敌军辎重：国库 +1800 金、矿石 +8！'; },
+      },
+    ],
+  },
+  {
+    id: 'ch2_d9', chapter: 2, day: 9, icon: 'bow',
+    title: '【第二章重聚】翡翠旧部千里来投',
+    desc: '听闻统帅在双王高原浴血奋战，曾在第一章追随你的翡翠老兵翻山越岭赶赴大营，士气如虹！',
+    choices: [
+      {
+        label: '整编神射手联队（神射手 ×10）',
+        hint: '双重连射火力瞬间压制敌军',
+        apply: (st) => { addArmyUnit(st, 'archer2', 10); return '翡翠老兵重披战袍：神射手 ×10 编入主力军团！'; },
+      },
+      {
+        label: '全军阅兵授勋（英雄永久 攻+1 防+1 + 400 经验）',
+        hint: '历战统帅属性将跨章继承至终章',
+        apply: (st, ctx) => { st.hero.atk += 1; st.hero.def += 1; ctx.grantXp(400); return '全军士气鼎沸：英雄永久 攻+1、防+1，并获 +400 经验！'; },
+      },
+    ],
+  },
+  {
+    id: 'ch3_d4', chapter: 3, day: 4, icon: 'dragon',
+    title: '【终章急电】焦土火山前哨的抉择',
+    desc: '滚烫的熔岩灰烬席卷焦土大陆，黑龙军团的压迫感扑面而来。工匠与斥候同时呈上紧急方案：',
+    choices: [
+      {
+        label: '熔铸远古龙炎神器（获赠一件稀有/史诗宝物）',
+        hint: '快速成型强力传奇套装',
+        apply: (st, ctx) => { const n = ctx.grantRandomArtifact(); return n ? `焦土锻炉锻成传奇宝物【${n}】！` : '锻炉经验充盈：英雄获 +500 经验！'; },
+      },
+      {
+        label: '全军星界急行军（今日移动力 +6 + 魔力上限 +3）',
+        hint: '抢在黑龙增援前拿下关键矿脉与秘境',
+        apply: (st, ctx) => { ctx.addMove(6); st.hero.mpMax += 3; st.hero.mp += 3; return '疾风魔力灌注：今日移动力 +6、魔力上限 +3！'; },
+      },
+    ],
+  },
+  {
+    id: 'ch3_d9', chapter: 3, day: 9, icon: 'trophy',
+    title: '【终章号角】王座纪元的最终决战',
+    desc: '帝国议会与圣殿骑士团倾尽最后底蕴驰援焦土前线，全大陆的目光正聚焦在黑龙熔岩王座之上！',
+    choices: [
+      {
+        label: '率领圣殿重骑冲锋（圣殿骑士 ×4 + 英雄攻击 +2）',
+        hint: '顶级重骑正面撕裂黑龙防线',
+        apply: (st) => { addArmyUnit(st, 'champion2', 4); st.hero.atk += 2; return '圣殿骑士团倾力驰援：圣殿骑士 ×4 加入军团，英雄攻击 +2！'; },
+      },
+      {
+        label: '开启帝国法力洪流（魔力上限 +6、魔力全满 + 2500 金币）',
+        hint: '决战禁咒连发与全城终极扩军',
+        apply: (st) => { st.hero.mpMax += 6; st.hero.mp = st.hero.mpMax; st.res.gold += 2500; return '帝国圣泉奔涌：魔力上限 +6、魔力全满、国库 +2500 金！'; },
+      },
+    ],
+  },
+];

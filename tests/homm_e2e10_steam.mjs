@@ -397,6 +397,23 @@ async function main() {
   await evl(`document.querySelector('[data-ev-idx="1"]')?.click()`);
   await sleep(140);
   check('王国奇遇抉择即时结算并入账', await evl(`__game.state.res.gold === ${goldBeforeEv + 1200}`));
+  // 测试剧情战役三部曲专属章节战报急电（第 1 章第 4 天触发）
+  const campDispOk = await evl(`(() => {
+    const prevCh = __game.state.campaignChapter;
+    const prevDay = __game.state.day;
+    const g0 = __game.state.res.gold;
+    __game.state.campaignChapter = 1;
+    __game.state.day = Math.max(4, prevDay);
+    const ok = __game.triggerRandomEvent();
+    const txt = document.getElementById('modal-box')?.textContent || '';
+    const isCh1 = ok && txt.includes('第一章战报');
+    document.querySelector('[data-ev-idx="1"]')?.click();
+    const gotGold = __game.state.res.gold === g0 + 1200;
+    __game.state.campaignChapter = prevCh;
+    __game.state.day = prevDay;
+    return isCh1 && gotGold;
+  })()`);
+  check('剧情战役三部曲触发专属章节战报急电与战略抉择结算', campDispOk);
 
   // 测试点击左下角英雄头像直接打开英雄档案 + 6 槽装备纸娃娃网格 + 切换【铁壁护弓阵】阵型
   check('底栏经验条悬停提示显示距下一级所需经验', await evl(`!!document.querySelector('#herobar .xp-bar')?.title?.includes('晋升 Lv.')`));

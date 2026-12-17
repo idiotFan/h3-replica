@@ -21,7 +21,7 @@ import { KINGDOM_EVENTS } from './events.js';
 import { setAchievementListener, unlockAchievement, addCareerStat, recordVictory } from './achievements.js';
 import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startCastleMusic, stopCastleMusic, startMapAmbience, stopMapAmbience, setMapNightFactor, playRichSfx } from './audio_ex.js';
 import { setLang, getLang } from './i18n.js';
-import { CAMPAIGN_CHAPTERS, loadCampaign, recordCampaignChapterWin } from './campaign.js';
+import { CAMPAIGN_CHAPTERS, CAMPAIGN_DISPATCHES, loadCampaign, recordCampaignChapterWin } from './campaign.js';
 import { createArenaStartingArmy, getArenaWave, rollArenaDraftChoices, recordArenaWave, loadArenaRecord, saveArenaRun, loadArenaRun, clearArenaRun, SKIRMISH_PRESETS } from './arena.js';
 import { getRegionAt } from './regions.js';
 import { initGamepad, pollGamepad, isGamepadConnected } from './gamepad.js';
@@ -548,7 +548,10 @@ function openCastleModal() {
 function triggerRandomEvent(specificId = null) {
   if (state.mode !== 'map' || state.over || ui.isModalOpen()) return false;
   state._seenEvents = state._seenEvents || [];
-  let ev = specificId ? KINGDOM_EVENTS.find(e => e.id === specificId) : null;
+  let ev = specificId ? (CAMPAIGN_DISPATCHES.find(e => e.id === specificId) || KINGDOM_EVENTS.find(e => e.id === specificId)) : null;
+  if (!ev && state.campaignChapter) {
+    ev = CAMPAIGN_DISPATCHES.find(d => d.chapter === state.campaignChapter && state.day >= d.day && !state._seenEvents.includes(d.id)) || null;
+  }
   if (!ev) {
     let pool = KINGDOM_EVENTS.filter(e => !state._seenEvents.includes(e.id));
     if (!pool.length) { state._seenEvents = []; pool = KINGDOM_EVENTS; }
