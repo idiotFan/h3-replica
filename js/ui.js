@@ -786,7 +786,11 @@ export class UI {
               ${hero.army.length > 1 ? hero.army.map((a, ai) => `<button class="btn-gold btn-sm" data-g-put="${ai}" title="存入城堡驻防">存 ${UNITS[a.type].name}</button>`).join('') : '<small style="color:var(--text-dim)">至少保留 1 队护卫英雄</small>'}
             </div>
           </div>`;
-        bodyHtml = `${barracksHtml}<div class="cards">${RECRUITABLE.map(unitCard).join('')}</div>${garrisonHtml}`;
+        const grailAngelHtml = bld.grail_shrine
+          ? `<div class="barracks done" style="border-color:#fde047;margin-bottom:8px"><span>👑 <b>圣杯神殿奇迹兵种已解锁</b>：可招募 6 阶天界传奇【圣殿天使】（对亡灵/黑龙 +25% 伤害，每战首回合圣光复苏友军）！</span></div>
+             <div class="cards" style="margin-bottom:10px">${unitCard('angel')}</div>`
+          : '';
+        bodyHtml = `${grailAngelHtml}${barracksHtml}<div class="cards">${RECRUITABLE.map(unitCard).join('')}</div>${garrisonHtml}`;
       } else if (activeTab === 'build') {
         bodyHtml = `<div class="cards-wide">` + Object.values(TOWN_BUILDINGS).map(b => {
           const built = !!bld[b.id];
@@ -1660,7 +1664,7 @@ export class UI {
       this.openModal(
         `<div class="modal-title">${icon('book', 20)} ${i18nT('codex.title', '英雄无敌百科图鉴')}</div>
          <div class="tab-bar">
-           <button class="tab-btn ${tab === 'units' ? 'active' : ''}" data-ct="units">兵种与特技 (15)</button>
+           <button class="tab-btn ${tab === 'units' ? 'active' : ''}" data-ct="units">兵种与特技 (${Object.keys(UNITS).length})</button>
            <button class="tab-btn ${tab === 'spells' ? 'active' : ''}" data-ct="spells">魔法典籍 (12)</button>
            <button class="tab-btn ${tab === 'artifacts' ? 'active' : ''}" data-ct="artifacts">传奇宝物 (12)</button>
            <button class="tab-btn ${tab === 'landmarks' ? 'active' : ''}" data-ct="landmarks">大陆奇观 (15)</button>

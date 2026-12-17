@@ -129,6 +129,7 @@ export function rollArenaDraftChoices(clearedWave, hero) {
   const highTier = clearedWave >= 4;
   const troopPool = highTier
     ? [
+        { type: 'angel',     count: Math.max(1, Math.floor(clearedWave / 3)), label: '天界圣光降临' },
         { type: 'champion2', count: 3 + Math.floor(clearedWave / 3), label: '圣殿重骑增援' },
         { type: 'griffin2',  count: 5 + Math.floor(clearedWave / 2), label: '皇家狮鹫中队' },
         { type: 'archer2',   count: 10 + clearedWave,                label: '皇家神射手连队' },

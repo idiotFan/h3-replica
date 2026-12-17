@@ -13,6 +13,8 @@ export const UNITS = {
   griffin2:   { name:'皇家狮鹫', atk:10, def:10, dmg:[5,8],   hp:34,  spd:7, fly:true, cost:{gold:280,wood:2}, color:0xdbab4e },
   swordsman2: { name:'十字军',   atk:12, def:14, dmg:[8,12],  hp:48,  spd:6, cost:{gold:420,ore:2},          color:0xa5b0c2 },
   champion2:  { name:'精英骑士', atk:19, def:19, dmg:[28,36], hp:135, spd:9, cost:{gold:1300,wood:3,ore:3},  color:0x4060b8 },
+  // 圣杯神殿专属 6 阶传奇奇迹兵种（建成圣杯神殿或无尽试炼高层可获）
+  angel:      { name:'圣殿天使', atk:22, def:22, dmg:[35,45], hp:200, spd:12, fly:true, cost:{gold:2400,wood:3,ore:3}, color:0xfde047, mythic:true },
   // 野怪（不可招募）
   wolf:      { name:'恶狼',   atk:3,  def:2,  dmg:[2,4],   hp:12,  spd:6, color:0x5b5b66 },
   skeleton:  { name:'骷髅兵', atk:4,  def:4,  dmg:[2,3],   hp:15,  spd:4, color:0xd8d8c8 },

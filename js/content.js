@@ -78,6 +78,11 @@ export const UNIT_TRAITS = {
   swordsman2:[{ id: 'doublestrike', name: '十字连斩', desc: '近战攻击连续挥砍两次（敌方仅在首次后反击）！' }, { id: 'shieldwall', name: '圣盾护甲', desc: '受到远程伤害降低 25%' }],
   champion:  [{ id: 'joust',    name: '骑枪冲锋', desc: '攻击前每移动 1 格，伤害额外提升 +6%（最高 +36%）' }],
   champion2: [{ id: 'joust',    name: '圣殿冲锋', desc: '攻击前每移动 1 格，伤害额外提升 +8%（最高 +48%）' }],
+  angel:     [
+    { id: 'fly',          name: '圣光羽翼', desc: '极速 12 振翅飞越全战场' },
+    { id: 'divine_smite', name: '天界裁决', desc: '对亡灵（骷髅/幽灵）与暗黑巨龙造成额外 +25% 神圣破魔伤害！' },
+    { id: 'angel_revive', name: '圣光复苏', desc: '每场战斗首次行动时自动治愈/复活最残损友军（每名天使恢复 35 HP）' },
+  ],
   wolf:      [{ id: 'doublestrike', name: '迅猛撕咬', desc: '凶猛的连续扑击，近战攻击可连击两次' }],
   skeleton:  [{ id: 'undead',   name: '亡灵之躯', desc: '免疫士气波动与失明等心智法术' }],
   orc:       [{ id: 'rage',     name: '兽人狂怒', desc: '兵力低于半数时攻击伤害提升 +25%' }],
@@ -192,7 +197,7 @@ export const TOWN_BUILDINGS = {
   grail_shrine: {
     id: 'grail_shrine', name: '圣杯神殿', icon: 'grail', category: 'special',
     cost: { gold: 0, wood: 0, ore: 0 }, req: ['__grail__'],
-    desc: '供奉传说圣杯：每日金币 +2500，每周兵力翻倍，全英雄全属性 +2！',
+    desc: '供奉传说圣杯：每日金币 +2500，每周兵力翻倍，全英雄全属性 +2，并解锁 6 阶传奇【圣殿天使】招募！',
     incomeGold: 2500, growthMult: 1.0,
   },
 };

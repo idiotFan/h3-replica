@@ -936,6 +936,27 @@ export class Battle {
     st.hexesMoved = 0;
     this.moved = false;
     this.activeSpell = null;
+    // 圣殿天使专属被动【圣光复苏】：每战首次行动自动以圣光治愈/复活最残损友军（每名天使恢复 35 HP）
+    if (st.type === 'angel' && !st.angelReviveUsed) {
+      const allies = this.aliveStacks(st.side);
+      const wounded = allies.filter(a => a.count < a.maxCount || a.topHP < a.t.hp)
+        .sort((a, b) => ((a.count - 1) * a.t.hp + a.topHP) / (a.maxCount * a.t.hp) - ((b.count - 1) * b.t.hp + b.topHP) / (b.maxCount * b.t.hp));
+      if (wounded.length) {
+        st.angelReviveUsed = true;
+        const tgt = wounded[0];
+        const healAmt = st.count * 35;
+        const before = tgt.count;
+        const pool = Math.min(tgt.maxCount * tgt.t.hp, (tgt.count - 1) * tgt.t.hp + tgt.topHP + healAmt);
+        tgt.count = Math.ceil(pool / tgt.t.hp);
+        tgt.topHP = pool - (tgt.count - 1) * tgt.t.hp;
+        this.beamEffect(tgt, 0xfde047);
+        playRichSfx('grail');
+        this.ui.updateStackLabel(tgt);
+        this.ui.floaterAt(tgt, `圣光复苏+${healAmt}`, 'heal');
+        const rev = tgt.count - before;
+        this.ui.battleLog(`【圣殿天使 · 圣光复苏】治愈 ${tgt.t.name} +${healAmt} 生命${rev ? `（复活 ${rev}）` : ''}！`, st.side === 0 ? 'ally' : 'enemy');
+      }
+    }
     this.refreshUI();
     if (st.side === 1) {
       this.busy = true;
@@ -1527,6 +1548,11 @@ export class Battle {
     if (att.type === 'orc' && att.count <= att.maxCount * 0.5) {
       mult *= 1.25;
       notes.push('兽人狂怒');
+    }
+    // 圣殿天使【天界裁决】：对亡灵与黑龙额外造成 +25% 神圣破魔伤害
+    if (att.type === 'angel' && (def.type === 'skeleton' || def.type === 'ghost' || def.type === 'dragon')) {
+      mult *= 1.25;
+      notes.push('天界裁决+25%');
     }
 
     return { mult, notes };

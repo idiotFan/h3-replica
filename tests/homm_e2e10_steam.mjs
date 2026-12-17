@@ -366,14 +366,23 @@ async function main() {
     return b.ultimateUsed === true && b.heroMp > ${mpBeforeUlt} && b.spellRound === 0;
   })()`));
 
-  // 切到黑龙火山巢穴测魔法免疫
+  // 切到黑龙火山巢穴测魔法免疫 + 6阶传奇【圣殿天使】天界裁决增伤
   await evl(`(() => {
     const b = __game.getBattle(); if (b) b.dispose();
+    if (!__game.state.hero.army.some(a => a.type === 'angel')) __game.state.hero.army.push({ type: 'angel', count: 2 });
     const boss = [...__game.world.objects.values()].find(o => o.kind === 'monster' && o.data.boss);
     __game.startBattle(boss);
   })()`);
   await waitFor(`__game.state.mode === 'battle' && __game.getBattle()?.active`, 12000);
   check('黑龙巢穴进入熔岩火山主题战场', await evl(`__game.getBattle().isBoss === true && !!__game.getBattle().lavaMat`));
+  check('6 阶圣杯传奇兵种【圣殿天使】正常部署并触发对黑龙【天界裁决+25%】', await evl(`(() => {
+    const b = __game.getBattle();
+    const ang = b.aliveStacks(0).find(s => s.type === 'angel');
+    const drg = b.aliveStacks(1).find(s => s.type === 'dragon');
+    if (!ang || !drg) return false;
+    const p = b.previewDamage(ang, drg);
+    return p.notes.includes('天界裁决+25%') && ang.t.spd === 12;
+  })()`));
   check('黑龙首领开战触发史诗战吼横幅', await evl(`!!document.getElementById('battle-quote') && document.getElementById('battle-quote').textContent.includes('远古黑龙')`));
 
   await waitFor(`(() => { const b = __game.getBattle(); return b && !b.busy && b.active && b.active.side === 0; })()`, 15000);

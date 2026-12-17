@@ -272,6 +272,45 @@ export function makeUnit(type, side) {
       g.scale.setScalar(1.3);
       break;
     }
+    case 'angel': {
+      // 6 阶圣杯传奇奇迹兵种：洁白金甲大天使 + 悬浮光环 + 舒展羽翼 + 炽金圣剑
+      const goldGlow = { emissive: 0xd97706, emissiveIntensity: 0.55 };
+      const haloGlow = { emissive: 0xfde047, emissiveIntensity: 1.1 };
+      const wingMat = { emissive: 0xfef3c7, emissiveIntensity: 0.25, side: THREE.DoubleSide };
+      // 洁白战袍下摆 + 金甲胸甲
+      g.add(cone(0.32, 0.72, 0xf8fafc, 0, 0.42, 0, 10));
+      g.add(cyl(0.18, 0.22, 0.46, 0xfbbf24, 0, 0.88, 0, 8, goldGlow));
+      g.add(box(0.14, 0.36, 0.08, 0xdc2626, 0, 0.46, 0.24)); // 皇室绯红腰带
+      g.add(sph(0.15, SKIN, 0, 1.24, 0));
+      // 头顶悬浮圣光环
+      const halo = mesh(new THREE.TorusGeometry(0.17, 0.025, 8, 20), M(0xfde047, haloGlow), 0, 1.48, 0);
+      halo.rotation.x = Math.PI / 2;
+      g.add(halo);
+      // 双肩金甲与炽金光刃大剑
+      g.add(sph(0.10, 0xfde047, -0.22, 1.04, 0, goldGlow));
+      g.add(sph(0.10, 0xfde047, 0.22, 1.04, 0, goldGlow));
+      const sword = box(0.055, 1.08, 0.10, 0xffe484, 0.30, 1.18, 0.28, haloGlow);
+      sword.rotation.x = 0.28;
+      g.add(sword);
+      g.add(box(0.24, 0.05, 0.06, 0xf59e0b, 0.30, 0.74, 0.14, goldGlow));
+      // 舒展双层纯白圣光羽翼（战斗中自动扇动）
+      const mkAngelWing = s => {
+        const w = new THREE.Group();
+        w.position.set(0.16 * s, 1.02, -0.14);
+        const upper = box(0.76, 0.32, 0.04, 0xfffbeb, 0.36 * s, 0.22, -0.06, wingMat);
+        upper.rotation.z = s * 0.42;
+        const lower = box(0.58, 0.24, 0.04, 0xfef3c7, 0.26 * s, -0.04, -0.10, wingMat);
+        lower.rotation.z = s * 0.15;
+        w.add(upper, lower);
+        w.rotation.y = -s * 0.32;
+        g.add(w);
+        return w;
+      };
+      anim.wings = [mkAngelWing(-1), mkAngelWing(1)];
+      anim.wingBase = 0.22;
+      g.scale.setScalar(1.22);
+      break;
+    }
   }
   // 精锐形态：金色肩饰 + 微放大
   if (upgraded) {

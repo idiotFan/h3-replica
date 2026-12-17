@@ -132,13 +132,15 @@ async function main() {
   await sleep(900);
   await shot('06_battle_siege');
 
-  // 7. Black Dragon Volcanic Lair Battle
+  // 7. Black Dragon Volcanic Lair Battle (with Grail Archangels + Stone Shield Aura showcase!)
   await evl(`(() => {
     const b = __game.getBattle(); if (b) b.dispose();
+    if (!__game.state.hero.army.some(a => a.type === 'angel')) __game.state.hero.army.push({ type: 'angel', count: 2 });
     const obj = [...__game.world.objects.values()].find(o => o.kind === 'monster' && o.data.boss);
     if (obj) __game.startBattle(obj);
   })()`);
   await waitFor(`__game.state.mode === 'battle' && __game.getBattle()?.active`, 15000);
+  await evl(`(() => { const b = __game.getBattle(); const a = b?.aliveStacks(0)[0]; if (a) a.blessRounds = 3; })()`);
   await sleep(900);
   await shot('07_battle_dragon');
 

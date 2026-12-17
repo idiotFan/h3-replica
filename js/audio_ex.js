@@ -413,5 +413,11 @@ export function playUnitAttackSfx(unitType, shoot = false) {
       // 暗黑巨龙沉雷咆哮
       playRichSfx('dragon_breath');
       break;
+    case 'angel':
+      // 圣殿天使光剑神圣钟鸣
+      softNote(523.25, 0.26, 0.10, 'sine', 0, 2800);
+      softNote(783.99, 0.30, 0.09, 'triangle', 0.04, 3000);
+      softNote(1046.5, 0.36, 0.08, 'sine', 0.08, 3400);
+      break;
   }
 }
