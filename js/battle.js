@@ -125,6 +125,8 @@ export class Battle {
       terrainDef: 0,
       terrainTag: null,
       dragonSlayer: false,
+      healPct: h.passive?.healPct || 0,
+      griffinDmg: h.passive?.griffinDmg || 0,
       unitBonus: cls?.unitBonus || null,
     };
     // 经典 H3 原生地形主场加成（职业 × 战场生态协同）
@@ -1725,6 +1727,10 @@ export class Battle {
       notes.push('专长增伤');
     }
     if (att.side === 0 && this.heroBonus.dmgPct > 0) mult *= (1 + this.heroBonus.dmgPct);
+    if (att.side === 0 && this.heroBonus.griffinDmg > 0 && (att.type === 'griffin' || att.type === 'griffin2')) {
+      mult *= (1 + this.heroBonus.griffinDmg);
+      notes.push('苍穹统领+20%');
+    }
     if (att.side === 0 && shoot && this.heroBonus.rangedBonus > 0) { mult *= (1 + this.heroBonus.rangedBonus); notes.push('林地狙击'); }
     if (att.side === 0 && this.heroBonus.dragonSlayer && def.type === 'dragon') {
       mult *= 1.25;

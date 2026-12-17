@@ -490,11 +490,22 @@ function openCastleModal() {
         nh.mp = nh.mpMax;
         Object.assign(nh.skills, cls.startSkills || {});
       }
+      // 应用酒馆英雄独立个人专长（防御/魔力/移动力/王国金币/预解锁法术/战场被动）
+      if (th.specialty) nh.personalSpecialty = th.specialty;
+      if (th.startSkills) Object.assign(nh.skills, th.startSkills);
+      if (th.bonusDef) nh.def += th.bonusDef;
+      if (th.bonusMp) { nh.mpMax += th.bonusMp; nh.mp = nh.mpMax; }
+      if (th.goldDay) nh.goldDay = th.goldDay;
+      if (th.passive) nh.passive = { ...th.passive };
+      if (th.grantSpell && !(state.unlockedSpells || []).includes(th.grantSpell)) {
+        state.unlockedSpells = state.unlockedSpells || [];
+        state.unlockedSpells.push(th.grantSpell);
+      }
       // 应用已有城镇全局加成（魔法塔/马厩/圣杯）
       if (state.buildings.mage_guild_2) { nh.mpMax += 3; nh.mp += 3; }
       if (state.buildings.mage_guild_3) { nh.mpMax += 4; nh.mp += 4; }
       if (state.buildings.grail_shrine) { nh.atk += 2; nh.def += 2; }
-      const baseMove = DIFF.moveMax + (cls?.bonus?.move || 0) + (state.buildings.stables_town ? 2 : 0);
+      const baseMove = DIFF.moveMax + (cls?.bonus?.move || 0) + (th.bonusMove || 0) + ((nh.skills.logistics || 0) * 2) + (state.buildings.stables_town ? 2 : 0);
       const wEntry = world.spawnPlayerHeroMesh({ id: nh.id, name: nh.name, movePoints: baseMove, moveMax: baseMove });
       bindHeroMoveGetters(nh, wEntry);
       state.heroes.push(nh);

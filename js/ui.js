@@ -206,18 +206,19 @@ export class UI {
       if (on && TOWN_BUILDINGS[k]?.incomeGold) bGold += TOWN_BUILDINGS[k].incomeGold;
     }
     const heroes = state.heroes && state.heroes.length ? state.heroes : [state.hero];
-    let estatesGold = 0, artGold = 0, bonusMat = 0;
+    let estatesGold = 0, artGold = 0, heroSpecGold = 0, bonusMat = 0;
     for (const h of heroes) {
       const est = (h.skills || {}).estates || 0;
       estatesGold += est * 250;
       if (est >= 2) bonusMat += 1;
+      if (h.goldDay) heroSpecGold += h.goldDay;
       for (const ak of (h.artifacts || [])) {
         artGold += ARTIFACTS_FULL[ak]?.eff?.goldDay || 0;
       }
     }
     const castleCapGold = (state.capturedCastles || 0) * 500;
     const minesGold = state.mines.gold * MINES.gold.income.gold;
-    let gold = DIFF.castleIncome + bGold + castleCapGold + minesGold + estatesGold + artGold;
+    let gold = DIFF.castleIncome + bGold + castleCapGold + minesGold + estatesGold + artGold + heroSpecGold;
     const weekMult = state.weekEvent?.goldMult || 1;
     if (weekMult !== 1) gold = Math.round(gold * weekMult);
     const minesWood = state.mines.sawmill * MINES.sawmill.income.wood;
@@ -226,7 +227,7 @@ export class UI {
     const ore = minesOre + bonusMat;
     return {
       gold, wood, ore,
-      breakdown: { base: DIFF.castleIncome, bGold, castleCapGold, minesGold, estatesGold, artGold, weekMult, minesWood, minesOre, bonusMat },
+      breakdown: { base: DIFF.castleIncome, bGold, castleCapGold, minesGold, estatesGold, artGold, heroSpecGold, weekMult, minesWood, minesOre, bonusMat },
     };
   }
 
@@ -258,6 +259,7 @@ export class UI {
     if (bd.castleCapGold) gParts.push(`光复要塞 +${bd.castleCapGold}`);
     if (bd.minesGold) gParts.push(`金矿 +${bd.minesGold}`);
     if (bd.estatesGold) gParts.push(`理财术 +${bd.estatesGold}`);
+    if (bd.heroSpecGold) gParts.push(`英雄专长 +${bd.heroSpecGold}`);
     if (bd.artGold) gParts.push(`宝物 +${bd.artGold}`);
     if (bd.weekMult && bd.weekMult !== 1) gParts.push(`周天象 ×${bd.weekMult}`);
     if (this.els.rGold?.parentElement) this.els.rGold.parentElement.title = `每日金币收入明细 (+${inc.gold}/天)：\n${gParts.join(' · ')}`;
@@ -978,7 +980,8 @@ export class UI {
                 ${heroPortrait(th.classId, 38)}
                 <div>
                   <div class="card-title">${th.name}</div>
-                  <div class="card-stats">职业：${cls?.title || ''}<br>专长：${cls?.specialty || ''}<br>自带部队：${armyStr}</div>
+                  <div class="card-stats">职业：${cls?.title || ''}<br>自带部队：${armyStr}</div>
+                  ${th.specialty ? `<div class="card-trait">✦ ${th.specialty}</div>` : ''}
                 </div>
               </div>
               <div>
@@ -1611,7 +1614,7 @@ export class UI {
 
       this.openModal(
         `<div class="modal-title" style="display:flex;align-items:center;justify-content:center;gap:10px">${heroPortrait(h.classId, 38)} <span>${h.name || '王国英雄'} · Lv.${h.level}</span></div>
-         <div class="modal-res">${cls ? `${cls.title} · 专长：${cls.specialty}` : ''}</div>
+         <div class="modal-res">${cls ? `${cls.title} · 专长：${h.personalSpecialty || cls.specialty}` : ''}</div>
          <div class="hero-sheet-grid">
            <div class="panel-box">
              <h3>${i18nT('hero.sec.stats', '核心属性')}</h3>
@@ -2218,6 +2221,7 @@ export class UI {
               <div>
                 <div class="card-title">${th.name} <small>${th.cost}金</small></div>
                 <div class="card-stats">自带：${th.army.map(a => `${UNITS[a.type]?.name || a.type}×${a.count}`).join('、')}</div>
+                ${th.specialty ? `<div class="card-trait">✦ ${th.specialty}</div>` : ''}
               </div>
             </div>
           </div>`).join('') + `</div>`;

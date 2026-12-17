@@ -228,7 +228,7 @@ async function main() {
   await sleep(180);
   await evl(`document.querySelector('[data-hire]')?.click()`);
   await sleep(200);
-  check('酒馆招募第 2 名英雄成功', await evl(`__game.state.heroes.length === 2 && __game.world.playerHeroes.length === 2`));
+  check('酒馆招募第 2 名英雄成功且生效独立个人专长', await evl(`__game.state.heroes.length === 2 && __game.world.playerHeroes.length === 2 && !!__game.state.heroes[1].personalSpecialty`));
 
   // 切到市场与铁匠铺购置重型弩车、弹药车、宝物商行神器与铁匠铺神器锻造炉！
   await evl(`document.querySelector('[data-tab="market"]').click()`);

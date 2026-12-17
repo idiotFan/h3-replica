@@ -56,14 +56,32 @@ export const HERO_CLASSES = {
   },
 };
 
-// ---------- 酒馆可招募副英雄池（多英雄系统 · 6 位各具专长的传奇英雄） ----------
+// ---------- 酒馆可招募副英雄池（多英雄系统 · 6 位各具独立专长的传奇英雄） ----------
 export const TAVERN_HEROES = [
-  { id: 'elena',   name: '艾琳娜 · 圣光祭司', classId: 'archmage', cost: 2000, army: [{ type: 'archer', count: 8 }, { type: 'pikeman', count: 14 }] },
-  { id: 'garrick', name: '加里克 · 铁盾骑士', classId: 'paladin',  cost: 2200, army: [{ type: 'swordsman', count: 5 }, { type: 'pikeman', count: 18 }] },
-  { id: 'sylva',   name: '希尔瓦 · 疾风斥候', classId: 'ranger',   cost: 1800, army: [{ type: 'archer', count: 12 }, { type: 'griffin', count: 3 }] },
-  { id: 'darius',  name: '达里乌斯 · 狮鹫骑长', classId: 'warlord', cost: 2500, army: [{ type: 'griffin', count: 5 }, { type: 'swordsman', count: 4 }] },
-  { id: 'vera',    name: '维拉 · 寒冰女巫',   classId: 'archmage', cost: 2800, army: [{ type: 'archer2', count: 8 }, { type: 'griffin', count: 3 }] },
-  { id: 'kael',    name: '凯恩 · 圣殿大骑士', classId: 'paladin',  cost: 3400, army: [{ type: 'champion', count: 2 }, { type: 'swordsman2', count: 4 }] },
+  { id: 'elena',   name: '艾琳娜 · 圣光祭司', classId: 'archmage', cost: 2000,
+    specialty: '【圣光牧首】治疗与复活法术威力 +25%，初始习得【魔力 Lv.1】',
+    startSkills: { sorcery: 1 }, passive: { healPct: 0.25 },
+    army: [{ type: 'archer', count: 8 }, { type: 'pikeman', count: 14 }] },
+  { id: 'garrick', name: '加里克 · 铁盾骑士', classId: 'paladin',  cost: 2200,
+    specialty: '【钢铁壁垒】自身防御额外 +2，初始习得【防御术 Lv.1】',
+    startSkills: { armorer: 1 }, bonusDef: 2,
+    army: [{ type: 'swordsman', count: 5 }, { type: 'pikeman', count: 18 }] },
+  { id: 'sylva',   name: '希尔瓦 · 疾风斥候', classId: 'ranger',   cost: 1800,
+    specialty: '【风行斥候】每日移动力额外 +3，初始习得【后勤学 Lv.1】',
+    startSkills: { logistics: 1 }, bonusMove: 3,
+    army: [{ type: 'archer', count: 12 }, { type: 'griffin', count: 3 }] },
+  { id: 'darius',  name: '达里乌斯 · 狮鹫骑长', classId: 'warlord', cost: 2500,
+    specialty: '【苍穹统领】麾下狮鹫系伤害额外 +20%，初始习得【领导术 Lv.1】',
+    startSkills: { leadership: 1 }, passive: { griffinDmg: 0.20 },
+    army: [{ type: 'griffin', count: 5 }, { type: 'swordsman', count: 4 }] },
+  { id: 'vera',    name: '维拉 · 寒冰女巫',   classId: 'archmage', cost: 2800,
+    specialty: '【霜星学者】魔力上限额外 +5，入伍即解锁 2 阶【寒冰之环】！',
+    startSkills: { wisdom: 1 }, bonusMp: 5, grantSpell: 'frost',
+    army: [{ type: 'archer2', count: 8 }, { type: 'griffin', count: 3 }] },
+  { id: 'kael',    name: '凯恩 · 圣殿大骑士', classId: 'paladin',  cost: 3400,
+    specialty: '【王国财务官】每日王国金币额外 +300，初始习得【理财术 Lv.1】',
+    startSkills: { estates: 1 }, goldDay: 300,
+    army: [{ type: 'champion', count: 2 }, { type: 'swordsman2', count: 4 }] },
 ];
 
 // ---------- 兵种特色技能（战斗系统实时生效 + 图鉴展示） ----------
