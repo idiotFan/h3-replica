@@ -2294,6 +2294,15 @@ document.addEventListener('keydown', e => {
     if (e.code === 'KeyK') { ui.openKingdom(state, world); return; }
     if (e.code === 'KeyB') { ui.openCodex(); return; }
     if (e.code === 'KeyZ') { undoMove(); return; }
+    if (e.code === 'KeyN' && state.heroes.length > 1) {
+      // 经典 H3 N 键：快速切换到下一位尚有剩余移动力的英雄
+      for (let off = 1; off <= state.heroes.length; off++) {
+        const ni = (state.activeHeroIdx + off) % state.heroes.length;
+        if ((world.playerHeroes[ni]?.movePoints || 0) >= 1) { switchHero(ni); return; }
+      }
+      ui.toast('所有英雄今日移动力均已耗尽，可按空格结束回合', '');
+      return;
+    }
     if (e.code === 'Digit1' && state.heroes.length >= 1) { switchHero(0); return; }
     if (e.code === 'Digit2' && state.heroes.length >= 2) { switchHero(1); return; }
     if (e.code === 'Digit3' && state.heroes.length >= 3) { switchHero(2); return; }

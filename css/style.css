@@ -58,6 +58,12 @@ h1, .cg-title, .load-title, .modal-title { font-family: "Ma Shan Zheng", "Noto S
   background: linear-gradient(180deg, #7c5b1e 0%, #4e360f 100%);
   border-color: var(--gold); color: #fff8de; font-weight: 700;
 }
+.btn-gold.btn-endturn-ready {
+  border-color: #4ade80;
+  box-shadow: 0 0 14px rgba(74,222,128,.55), inset 0 1px 0 rgba(255,255,255,.35);
+  animation: endReadyPulse 1.6s ease-in-out infinite alternate;
+}
+@keyframes endReadyPulse { from { box-shadow: 0 0 8px rgba(74,222,128,.35); } to { box-shadow: 0 0 18px rgba(74,222,128,.85); } }
 .btn-gold.btn-primary:hover:not(:disabled) {
   background: linear-gradient(180deg, #9a7226 0%, #634514 100%);
   box-shadow: 0 0 18px rgba(255,215,107,.55);

@@ -65,7 +65,7 @@ const HANDCRAFTED_WAVES = [
   },
   {
     wave: 5, title: '第五层 · 暗影亲王要塞（首领攻城）', theme: 'siege', isBoss: false, isSiege: true,
-    enemyHero: { name: '暗影亲王 · 莫德雷德', level: 4, atk: 5, def: 5, mp: 12 },
+    enemyHero: { name: '暗影亲王 · 莫德雷德', level: 4, atk: 5, def: 5, mp: 12, canCast: true },
     stacks: [{ type: 'pikeman2', count: 16 }, { type: 'archer2', count: 10 }, { type: 'swordsman2', count: 6 }, { type: 'griffin2', count: 4 }],
   },
   {
@@ -74,7 +74,7 @@ const HANDCRAFTED_WAVES = [
   },
   {
     wave: 7, title: '第七层 · 熔岩双龙王座（传奇巨龙）', theme: 'dragon', isBoss: true, isSiege: false,
-    enemyHero: { name: '黑龙灾厄统领', level: 6, atk: 7, def: 7, mp: 16 },
+    enemyHero: { name: '黑龙灾厄统领', level: 6, atk: 7, def: 7, mp: 16, canCast: true },
     stacks: [{ type: 'dragon', count: 2 }, { type: 'ghost', count: 14 }, { type: 'orc', count: 18 }],
   },
 ];
@@ -118,7 +118,7 @@ export function getArenaWave(waveNum) {
     isBoss,
     isSiege,
     enemyHero: (isBoss || isSiege || n >= 9)
-      ? { name: `试炼统帅 Lv.${Math.min(15, n)}`, level: n, atk: Math.round(4 + n * 0.8), def: Math.round(4 + n * 0.8), mp: 12 + n }
+      ? { name: `试炼统帅 Lv.${Math.min(15, n)}`, level: n, atk: Math.round(4 + n * 0.8), def: Math.round(4 + n * 0.8), mp: 12 + n, canCast: true }
       : null,
     stacks,
   };

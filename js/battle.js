@@ -2386,18 +2386,80 @@ export class Battle {
     return score;
   }
 
-  /** 敌方英雄每回合智能施法（魔法神箭/减速/嗜血） */
+  /** 敌方英雄每回合 4 术智能战术施法（集群暗影火球 / 减速速攻单位 / 嗜血狂暴强敌 / 精准暗影神箭） */
   _maybeEnemyHeroCast() {
     if (!this.enemyHero?.canCast || (this.enemyHero.mp || 0) < 4 || this.enemySpellRound >= this.round) return false;
     const targets = this.aliveStacks(0);
+    const allies = this.aliveStacks(1);
     if (!targets.length) return false;
     this.enemySpellRound = this.round;
-    this.enemyHero.mp -= 4;
     this._heroCastAura(1, 0xef4444);
     sfx('magic');
-    // 优先集火最脆高威胁我方射手，或释放魔法神箭
+    const spellScale = DIFF.bossScale || 1;
+
+    // 1. 若玩家有 2 支以上部队扎堆且不误伤敌军，优先施放【暗影火球】(6 MP)
+    if (this.enemyHero.mp >= 6) {
+      let bestCluster = null, bestCnt = 1;
+      for (const t of targets) {
+        let pHits = 1, eHits = 0;
+        for (const [nc, nr] of hexNeighbors(t.col, t.row)) {
+          const occ = this.stackAt(nc, nr);
+          if (!occ) continue;
+          if (occ.side === 0) pHits++;
+          else eHits++;
+        }
+        if (pHits > bestCnt && eHits === 0) { bestCnt = pHits; bestCluster = t; }
+      }
+      if (bestCluster) {
+        this.enemyHero.mp -= 6;
+        const dmg = Math.round((28 + this.enemyHero.atk * 8) * spellScale);
+        this.explodeEffect(bestCluster, 3.8, 0xdc2626);
+        const victims = [bestCluster];
+        for (const [nc, nr] of hexNeighbors(bestCluster.col, bestCluster.row)) {
+          const v = this.stackAt(nc, nr);
+          if (v && v.side === 0) victims.push(v);
+        }
+        let totKills = 0;
+        for (const v of victims) totKills += this.applyDamage(v, dmg);
+        this.ui.battleLog(`敌方英雄施放【暗影火球】，轰击我方 ${victims.length} 支部队各受 ${dmg} 伤害${totKills ? `，阵亡 ${totKills}` : ''}`, 'enemy');
+        return true;
+      }
+    }
+
+    // 2. 前两回合优先【暗影减速】牵制我方高速/飞行精锐 (4 MP)
+    if (this.round <= 2) {
+      const fastTarget = targets.find(t => t.slowRounds <= 0 && (t.t.fly || this.effSpd(t) >= 6));
+      if (fastTarget) {
+        this.enemyHero.mp -= 4;
+        fastTarget.slowRounds = 3;
+        fastTarget.spdBonus = 0;
+        this.ui.updateStackLabel(fastTarget);
+        this.beamEffect(fastTarget, 0xa855f7);
+        this.ui.floaterAt(fastTarget, '暗影减速', 'buff');
+        this.ui.battleLog(`敌方英雄施放【暗影减速】，${fastTarget.t.name} 速度减半持续 3 回合！`, 'enemy');
+        return true;
+      }
+    }
+
+    // 3. 为己方主力近战施加【暗影嗜血】(4 MP)
+    if (allies.length >= 2 && Math.random() < 0.35) {
+      const bruiser = [...allies].filter(a => !a.t.shots && a.bloodlustRounds <= 0)
+        .sort((a, b) => this.threatOf(b) - this.threatOf(a))[0];
+      if (bruiser) {
+        this.enemyHero.mp -= 4;
+        bruiser.bloodlustRounds = 3;
+        this.ui.updateStackLabel(bruiser);
+        this.beamEffect(bruiser, 0xef4444);
+        this.ui.floaterAt(bruiser, '暗影嗜血', 'crit');
+        this.ui.battleLog(`敌方英雄对 ${bruiser.t.name} 施放【暗影嗜血】，攻击大幅提升！`, 'enemy');
+        return true;
+      }
+    }
+
+    // 4. 兜底精准狙杀最高威胁我方单位【暗影神箭】(4 MP)
+    this.enemyHero.mp -= 4;
     const pick = [...targets].sort((a, b) => this.threatOf(b) - this.threatOf(a))[0];
-    const dmg = Math.round((32 + this.enemyHero.atk * 10) * DIFF.bossScale);
+    const dmg = Math.round((32 + this.enemyHero.atk * 10) * spellScale);
     const w = this.hexWorld(pick.col, pick.row);
     this.lightning(new THREE.Vector3(w.x, 8.5, w.z), new THREE.Vector3(w.x, 0.7, w.z), 0xff6b5a);
     const kills = this.applyDamage(pick, dmg);
