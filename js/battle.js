@@ -83,7 +83,7 @@ export class Battle {
 
     this.buildField();
     this.deploy();
-    this.ui.updateBattleTools?.({ autoBattle: this.autoBattle, speedMult: this.speedMult, warMachines: this.warMachines, terrainTag: this.heroBonus.terrainTag });
+    this.ui.updateBattleTools?.({ autoBattle: this.autoBattle, speedMult: this.speedMult, warMachines: this.warMachines, terrainTag: this.heroBonus.terrainTag, activeSets: this.heroBonus.activeSets });
     this.startRound(true);
     this._emitOpeningWarcry();
   }
@@ -155,9 +155,11 @@ export class Battle {
       if (e.dragonSlayer) out.dragonSlayer = true;
       if (def.set) setCounts[def.set] = (setCounts[def.set] || 0) + 1;
     }
+    out.activeSets = [];
     for (const [sk, cnt] of Object.entries(setCounts)) {
       const sd = ARTIFACT_SETS[sk];
       if (sd && cnt >= sd.need) {
+        out.activeSets.push(sd.name);
         if (sd.bonus.moralePct) out.moralePct += sd.bonus.moralePct;
         if (sd.bonus.dmgPct) out.dmgPct += sd.bonus.dmgPct;
         if (sd.bonus.spellPct) out.spellPct += sd.bonus.spellPct;
@@ -176,7 +178,7 @@ export class Battle {
     if (this.over) return;
     this.autoBattle = !this.autoBattle;
     sfx('click');
-    this.ui.updateBattleTools?.({ autoBattle: this.autoBattle, speedMult: this.speedMult, warMachines: this.warMachines, terrainTag: this.heroBonus.terrainTag });
+    this.ui.updateBattleTools?.({ autoBattle: this.autoBattle, speedMult: this.speedMult, warMachines: this.warMachines, terrainTag: this.heroBonus.terrainTag, activeSets: this.heroBonus.activeSets });
     this.ui.toast(this.autoBattle ? '已开启 AI 自动战斗（按 A 随时接管）' : '已切换回手动指挥', 'round');
     if (this.autoBattle && !this.busy && this.active && this.active.side === 0) {
       this.busy = true;
@@ -188,7 +190,7 @@ export class Battle {
     this.speedMult = this.speedMult === 1 ? 2 : (this.speedMult === 2 ? 3 : 1);
     try { localStorage.setItem('homm_battle_speed', String(this.speedMult)); } catch (e) {}
     sfx('click');
-    this.ui.updateBattleTools?.({ autoBattle: this.autoBattle, speedMult: this.speedMult, warMachines: this.warMachines, terrainTag: this.heroBonus.terrainTag });
+    this.ui.updateBattleTools?.({ autoBattle: this.autoBattle, speedMult: this.speedMult, warMachines: this.warMachines, terrainTag: this.heroBonus.terrainTag, activeSets: this.heroBonus.activeSets });
     this.ui.toast(`战斗速度：${this.speedMult}x`, '');
   }
 
@@ -369,12 +371,15 @@ export class Battle {
         { kind: 'power', name: '烈焰战魂符文', desc: '驻足此格的部队攻击伤害 +20%（敌我双方皆可抢占）', color: 0xf97316, inner: 0xfde047 },
         { kind: 'heal',  name: '圣泉治愈符文', desc: '驻足此格的部队每回合初自动恢复 10% 生命（可复活减员）', color: 0x10b981, inner: 0x6ee7b7 },
       ];
+      if (this.isBoss || this.isArena) {
+        runeDefs.push({ kind: 'mana', name: '星界涌泉符文', desc: '我方部队驻足此格，每回合初为英雄回复 +3 魔法值！', color: 0xa855f7, inner: 0x93c5fd });
+      }
       for (let ri = 0; ri < runeDefs.length; ri++) {
         const rd = runeDefs[ri];
         let rc = -1, rr = -1, guard = 0;
         while (guard++ < 120) {
-          const c = randInt(4, 7);
-          const r = ri === 0 ? randInt(1, 3) : randInt(4, 6);
+          const c = ri === 2 ? randInt(3, 6) : randInt(4, 7);
+          const r = ri === 0 ? randInt(1, 3) : (ri === 1 ? randInt(4, 6) : randInt(2, 5));
           const k = key(c, r);
           if (!this.obstacles.has(k) && !this.runeHexes.has(k)) { rc = c; rr = r; break; }
         }
@@ -1030,6 +1035,16 @@ export class Battle {
       this.particles.burst(w.x, 0.7, w.z, { color: 0x34d399, n: 12, speed: 1.4, up: 2.0, life: 0.6 });
       const rev = st.count - before;
       this.ui.battleLog(`【圣泉治愈符文】滋养 ${st.t.name} 恢复 +${healAmt} 生命${rev ? `（复活 ${rev}）` : ''}！`, st.side === 0 ? 'ally' : 'enemy');
+    } else if (standRune && standRune.kind === 'mana' && st.side === 0) {
+      const cap = (this.hero.mpMax || 10) + 6;
+      const gain = Math.min(3, Math.max(0, cap - this.heroMp));
+      if (gain > 0) {
+        this.heroMp += gain;
+        const w = this.hexWorld(st.col, st.row);
+        this.particles.burst(w.x, 0.85, w.z, { color: 0xc084fc, n: 14, speed: 1.5, up: 2.4, life: 0.65 });
+        this.ui.floaterAt(st, `星界回魔 +${gain}MP`, 'buff');
+        this.ui.battleLog(`【星界涌泉符文】共鸣：${st.t.name} 为英雄引导回复 +${gain} 魔力！`, 'spell');
+      }
     }
     // 圣殿天使专属被动【圣光复苏】：每战首次行动自动以圣光治愈/复活最残损友军（每名天使恢复 35 HP）
     if (st.type === 'angel' && !st.angelReviveUsed) {

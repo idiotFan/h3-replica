@@ -2530,8 +2530,9 @@ renderer.domElement.addEventListener('pointermove', e => {
         const canStep = battle.showHoverPath(hoverHex.col, hoverHex.row);
         const rune = battle.runeAt(hoverHex.col, hoverHex.row);
         if (rune) {
+          const rCol = rune.kind === 'power' ? '#fb923c' : (rune.kind === 'mana' ? '#c084fc' : '#34d399');
           ui.showTooltip(e.clientX, e.clientY,
-            `<b style="color:${rune.kind === 'power' ? '#fb923c' : '#34d399'}">✦ ${rune.name}</b><br>` +
+            `<b style="color:${rCol}">✦ ${rune.name}</b><br>` +
             `${rune.desc}` +
             (canStep ? `<br><span class="tt-ok">✔ 当前单位可直接进驻占领</span>` : ''));
           shown = true;

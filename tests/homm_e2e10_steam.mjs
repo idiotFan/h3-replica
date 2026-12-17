@@ -476,8 +476,8 @@ async function main() {
     __game.startBattle(boss);
   })()`);
   await waitFor(`__game.state.mode === 'battle' && __game.getBattle()?.active`, 12000);
-  check('黑龙巢穴进入熔岩火山主题战场', await evl(`__game.getBattle().isBoss === true && !!__game.getBattle().lavaMat`));
-  check('大法师在龙巢/奥术生态触发原生地形【星界共鸣】加成', await evl(`!!__game.getBattle().heroBonus.terrainTag && document.getElementById('war-machines-bar').textContent.includes('星界共鸣')`));
+  check('黑龙巢穴进入熔岩火山主题战场', await evl(`__game.getBattle().isBoss === true && !!__game.getBattle().lavaMat && __game.getBattle().runeHexes.size === 3`));
+  check('大法师在龙巢/奥术生态触发原生地形【星界共鸣】加成与战场套装徽章展示', await evl(`!!__game.getBattle().heroBonus.terrainTag && document.getElementById('war-machines-bar').textContent.includes('星界共鸣') && document.getElementById('war-machines-bar').textContent.includes('星界秘法套装')`));
   const angDiag = await evl(`(() => {
     const b = __game.getBattle();
     const ang = b.aliveStacks(0).find(s => s.type === 'angel');

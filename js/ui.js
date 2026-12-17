@@ -501,7 +501,7 @@ export class UI {
       b.title = muted ? '已静音（点击恢复声音）' : '声音开启中（点击一键静音）';
     }
   }
-  updateBattleTools({ autoBattle, speedMult, warMachines, terrainTag }) {
+  updateBattleTools({ autoBattle, speedMult, warMachines, terrainTag, activeSets }) {
     if (this.els.btnAuto) {
       this.els.btnAuto.classList.toggle('btn-active', !!autoBattle);
       this.els.btnAuto.textContent = autoBattle ? '停止自动 (A)' : '自动 (A)';
@@ -513,6 +513,9 @@ export class UI {
       const wm = warMachines || {};
       const list = [];
       if (terrainTag) list.push(`<span class="wm-badge" style="border-color:#4ade80;color:#86efac">${terrainTag}</span>`);
+      for (const sName of (activeSets || [])) {
+        list.push(`<span class="wm-badge" style="border-color:#c084fc;color:#e9d5ff">★ ${sName}</span>`);
+      }
       if (wm.ballista) list.push('<span class="wm-badge">🏹 重型弩车</span>');
       if (wm.tent) list.push('<span class="wm-badge">✚ 急救帐篷</span>');
       if (wm.ammo_cart) list.push('<span class="wm-badge">📦 弹药车</span>');
@@ -843,7 +846,7 @@ export class UI {
           <div class="barracks" style="border-style:solid;border-color:var(--gold-border)">
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
               <span style="color:var(--gold)">驻防：</span>
-              ${garrison.length ? garrison.map((g, gi) => `<button class="btn-gold btn-sm" data-g-take="${gi}" title="点击编入当前英雄">${UNITS[g.type].name} x${g.count} ↑取出</button>`).join('') : '<span style="color:var(--text-dim)">空</span>'}
+              ${garrison.length ? garrison.map((g, gi) => `<button class="btn-gold btn-sm" data-g-take="${gi}" title="点击编入当前英雄">${UNITS[g.type].name} x${g.count} ↑取出</button>`).join('') + (garrison.length >= 1 ? '<button class="btn-gold btn-sm btn-primary" id="btn-g-take-all" title="一次性将驻防部队全部编入当前英雄">↑ 全部取出</button>' : '') : '<span style="color:var(--text-dim)">空</span>'}
             </div>
             <div style="display:flex;gap:4px;flex-wrap:wrap">
               ${hero.army.length > 1 ? hero.army.map((a, ai) => `<button class="btn-gold btn-sm" data-g-put="${ai}" title="存入城堡驻防">存 ${UNITS[a.type].name}</button>`).join('') : '<small style="color:var(--text-dim)">至少保留 1 队护卫英雄</small>'}
@@ -1177,6 +1180,19 @@ export class UI {
           onChange(); render();
         };
       });
+      const gTakeAll = $('btn-g-take-all');
+      if (gTakeAll) gTakeAll.onclick = () => {
+        const g = state.garrison || [];
+        let moved = 0;
+        for (let gi = g.length - 1; gi >= 0; gi--) {
+          const st = g[gi];
+          const ex = hero.army.find(x => x.type === st.type);
+          if (ex) { ex.count += st.count; g.splice(gi, 1); moved++; }
+          else if (hero.army.length < 7) { hero.army.push(st); g.splice(gi, 1); moved++; }
+        }
+        if (moved) { playRichSfx('horn'); this.toast(`已将 ${moved} 支驻防部队全部编入英雄军团！`, 'good'); onChange(); render(); }
+        else this.toast('英雄部队栏位已满（上限 7 队）', 'warn');
+      };
 
       // 建造城镇建筑
       this.els.modalBox.querySelectorAll('button[data-build]').forEach(btn => {
