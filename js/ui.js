@@ -623,6 +623,7 @@ export class UI {
     this.els.btnDefend.disabled = !defend;
     this.els.btnSpell.disabled = !spell;
     this.els.btnSpell.textContent = spellText || '魔法书';
+    this.els.btnSpell.classList.toggle('btn-spell-ready', !!spell);
     if (this.els.btnUlt) {
       this.els.btnUlt.disabled = !ult;
       if (ultText) this.els.btnUlt.textContent = ultText;

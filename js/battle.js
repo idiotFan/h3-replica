@@ -1734,8 +1734,8 @@ export class Battle {
           const moatDmg = Math.max(10, Math.round(18 * (DIFF.bossScale || 1)));
           const mw = this.hexWorld(st.col, st.row);
           this.particles.burst(mw.x, 0.55, mw.z, { color: 0x38bdf8, n: 18, speed: 2.2, up: 2.6, life: 0.55 });
-          const mkills = this.applyDamage(st, moatDmg);
-          this.ui.floaterAt(st, `🌊 护城河 -${moatDmg}`, 'dmg', 0.14);
+          const mkills = this.applyDamage(st, moatDmg, 'ice');
+          this.ui.floaterAt(st, `🌊 护城河 -${moatDmg}`, 'ice', 0.14);
           this.ui.battleLog(`🌊 ${st.t.name} 涉入敌城【护城河】被迫停步，遭暗桩刺伤 ${moatDmg}${mkills ? `（阵亡 ${mkills}）` : ''}！`, 'enemy');
           if (!st.alive || this.checkEnd()) { if (!this.over) this.nextTurn(); return; }
         }
@@ -1905,7 +1905,7 @@ export class Battle {
     return { dmg: Math.max(1, Math.round(base * mult)), luck, notes };
   }
 
-  applyDamage(def, dmg) {
+  applyDamage(def, dmg, dmgStyle = 'dmg') {
     if (def.side === 0) sfx('hurt');
     // 受击解除失明
     if (def.blindRounds > 0) {
@@ -1922,13 +1922,14 @@ export class Battle {
     }
     const kills = oldCount - def.count;
     if (kills > 0 && def.side === 1) this.kills += kills;
-    this.ui.floaterAt(def, `-${dmg}`, 'dmg');
+    this.ui.floaterAt(def, `-${dmg}`, dmgStyle || 'dmg');
     if (kills > 0) this.ui.floaterAt(def, `${kills} 阵亡`, 'kill', 0.32);
     this.ui.updateStackLabel(def);
     this.flashHit(def);
     this.shake(Math.min(0.32, 0.08 + dmg / 380));
+    const elemCol = dmgStyle === 'fire' ? 0xff6b20 : dmgStyle === 'ice' ? 0x38bdf8 : dmgStyle === 'bolt' ? 0xfef08a : dmgStyle === 'holy' ? 0xfde047 : 0xffb060;
     this.particles.burst(def.mesh.position.x, 0.85, def.mesh.position.z,
-      { color: 0xffb060, n: Math.min(20, 7 + Math.floor(dmg / 12)), speed: 2.3, life: 0.5 });
+      { color: elemCol, n: Math.min(20, 7 + Math.floor(dmg / 12)), speed: 2.3, life: 0.5 });
     // 首领黑龙半血触发【二阶段龙血狂怒】：提速 +1、获 3 回合嗜血与熔岩震屏咆哮！
     if (this.isBoss && def.side === 1 && def.type === 'dragon' && def.alive && !def.enraged) {
       const maxPool = def.maxCount * def.t.hp;
@@ -2439,8 +2440,10 @@ export class Battle {
     this.refreshUI();
   }
   cancelSpell() {
+    const wasAiming = !!this.activeSpell;
     this.activeSpell = null;
     this.ui.closeSpellMenu();
+    if (wasAiming) this.ui.toast('已取消法术施放', '');
     this.refreshUI();
   }
 
@@ -2572,7 +2575,7 @@ export class Battle {
       this.lightning(new THREE.Vector3(w.x + rand(-1, 1), 9, w.z + rand(-1, 1)), new THREE.Vector3(w.x, 0.6, w.z), 0xc8e8ff);
       this.shake(0.18);
       Tweens.delay(this.dur(0.15), () => {
-        const kills = this.applyDamage(target, dmg);
+        const kills = this.applyDamage(target, dmg, 'bolt');
         this.ui.battleLog(`英雄施放【魔法神箭】，${target.t.name} 受到 ${dmg} 伤害${kills ? `，击杀 ${kills}` : ''}`, 'spell');
         done();
       });
@@ -2605,7 +2608,7 @@ export class Battle {
         let hitN = 0;
         for (const v of victims) {
           if (isMagicImmune(v)) { this.ui.floaterAt(v, '魔法免疫', 'buff'); continue; }
-          this.applyDamage(v, dmg); hitN++;
+          this.applyDamage(v, dmg, 'fire'); hitN++;
         }
         this.ui.battleLog(`英雄施放【烈火火球】，${hitN} 支部队各受到 ${dmg} 伤害`, 'spell');
         done();
@@ -2680,7 +2683,7 @@ export class Battle {
           if (!v) continue;
           if (isMagicImmune(v)) { this.ui.floaterAt(v, '魔法免疫', 'buff'); continue; }
           v.slowRounds = Math.max(v.slowRounds, 2);
-          this.applyDamage(v, dmg);
+          this.applyDamage(v, dmg, 'ice');
           hits++;
         }
         this.ui.battleLog(`英雄施放【寒冰之环】，冻结外环 ${hits} 支部队各受 ${dmg} 伤害并减速`, 'spell');
@@ -2713,7 +2716,7 @@ export class Battle {
           let hitN = 0;
           for (const v of victims) {
             if (isMagicImmune(v)) { this.ui.floaterAt(v, '魔法免疫', 'buff'); continue; }
-            this.applyDamage(v, dmg); hitN++;
+            this.applyDamage(v, dmg, 'fire'); hitN++;
           }
           this.ui.battleLog(`英雄召唤【陨石风暴】！轰击 ${hitN} 支部队各造成 ${dmg} 毁灭伤害！`, 'spell');
           done();
@@ -2733,7 +2736,7 @@ export class Battle {
         target.topHP = pool - (target.count - 1) * target.t.hp;
         this.ui.updateStackLabel(target);
         const rev = target.count - before;
-        this.ui.floaterAt(target, rev > 0 ? `神圣复活 +${rev}` : `圣愈 +${amount}`, 'heal');
+        this.ui.floaterAt(target, rev > 0 ? `神圣复活 +${rev}` : `圣愈 +${amount}`, 'holy');
         this.ui.battleLog(`英雄施放【神圣复活】，${target.t.name} 恢复 ${amount} 生命${rev ? `并复活 ${rev} 名阵亡将士` : ''}！`, 'spell');
         done();
       });
@@ -2764,7 +2767,7 @@ export class Battle {
         let hitN = 0;
         for (const e of enemies) {
           if (isMagicImmune(e)) { this.ui.floaterAt(e, '魔法免疫', 'buff'); continue; }
-          this.applyDamage(e, dmg); hitN++;
+          this.applyDamage(e, dmg, 'fire'); hitN++;
         }
         this.ui.battleLog(`英雄召唤【地狱火海】！2格烈焰吞没 ${hitN} 支敌军各造成 ${dmg} 火伤！`, 'spell');
         done();
@@ -2789,7 +2792,7 @@ export class Battle {
           if (isMagicImmune(t)) {
             this.ui.floaterAt(t, '魔法免疫', 'buff');
           } else {
-            const kills = this.applyDamage(t, dmgs[i]);
+            const kills = this.applyDamage(t, dmgs[i], 'bolt');
             this.ui.battleLog(`【连环闪电】第${i + 1}击命中 ${t.t.name}，${dmgs[i]} 伤害${kills ? `，击杀 ${kills}` : ''}`, 'spell');
           }
         }
@@ -2932,7 +2935,7 @@ export class Battle {
           if (v && v.side === 0) victims.push(v);
         }
         let totKills = 0;
-        for (const v of victims) totKills += this.applyDamage(v, dmg);
+        for (const v of victims) totKills += this.applyDamage(v, dmg, 'fire');
         this.ui.battleLog(`敌方英雄施放【暗影火球】，轰击我方 ${victims.length} 支部队各受 ${dmg} 伤害${totKills ? `，阵亡 ${totKills}` : ''}`, 'enemy');
         return true;
       }
@@ -3153,6 +3156,10 @@ export class Battle {
       } else {
         st.auraRing.visible = false;
       }
+    }
+    if (this.cinematic && camera) {
+      if (!this._cineCamGoal) this._cineCamGoal = camera.position.clone().multiplyScalar(0.87);
+      camera.position.lerp(this._cineCamGoal, Math.min(1, dt * 1.4));
     }
     if (this.active && this.active.alive && !this.cinematic) {
       const st = this.active;
