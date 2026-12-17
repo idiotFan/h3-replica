@@ -2766,7 +2766,7 @@ export class UI {
   }
 
   // ---------- 设置与多槽位存档 ----------
-  openSettings({ muted, quality, volumes, dayLocked, uiScale, ironman, slots, onMute, onVolume, onQuality, onDayLock, onUiScale, onSaveSlot, onLoadSlot, onReturnTitle, onExport, onImport }) {
+  openSettings({ muted, quality, volumes, dayLocked, uiScale, colorblind, ironman, slots, onMute, onVolume, onQuality, onDayLock, onUiScale, onColorblind, onSaveSlot, onLoadSlot, onReturnTitle, onExport, onImport }) {
     const v = volumes || { master: 0.85, bgm: 0.7, sfx: 0.85 };
     const sc = uiScale || '1';
     const slotRows = ironman
@@ -2792,6 +2792,7 @@ export class UI {
            <label style="font-size:12px">主 <input id="vol-master" class="vol-slider" type="range" min="0" max="100" value="${Math.round(v.master * 100)}"></label>
            <label style="font-size:12px">乐 <input id="vol-bgm" class="vol-slider" type="range" min="0" max="100" value="${Math.round(v.bgm * 100)}"></label>
            <label style="font-size:12px">效 <input id="vol-sfx" class="vol-slider" type="range" min="0" max="100" value="${Math.round(v.sfx * 100)}"></label>
+           <button id="btn-sfx-test" class="btn-gold btn-sm" type="button" title="试听凯旋号角检验音量">🔊 试听</button>
          </div>
        </div>
        <div class="set-row">
@@ -2812,6 +2813,10 @@ export class UI {
            <button data-lang="zh" class="btn-gold ${getLang() === 'zh' ? 'q-on' : ''}">简体中文</button>
            <button data-lang="en" class="btn-gold ${getLang() === 'en' ? 'q-on' : ''}">English</button>
          </div>
+       </div>
+       <div class="set-row">
+         <span>无障碍配色（色盲高对比蓝/橙棋盘）</span>
+         <button id="set-colorblind" class="btn-gold ${colorblind ? 'q-on' : ''}">${colorblind ? '已开启（高对比）' : '标准奇幻配色'}</button>
        </div>
        <div class="set-row">
          <span>界面缩放（高分屏/掌机适配）</span>
@@ -2848,6 +2853,17 @@ export class UI {
     bindVol('vol-master', 'master');
     bindVol('vol-bgm', 'bgm');
     bindVol('vol-sfx', 'sfx');
+    const stBtn = $('btn-sfx-test');
+    if (stBtn) stBtn.onclick = () => { playRichSfx('victory_fanfare'); this.toast('🔊 正在试听凯旋号角音效', ''); };
+
+    let cb = !!colorblind;
+    const cbBtn = $('set-colorblind');
+    if (cbBtn) cbBtn.onclick = () => {
+      cb = !cb;
+      onColorblind?.(cb);
+      cbBtn.textContent = cb ? '已开启（高对比）' : '标准奇幻配色';
+      cbBtn.classList.toggle('q-on', cb);
+    };
 
     let dl = !!dayLocked;
     $('set-daylock').onclick = () => {

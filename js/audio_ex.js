@@ -381,6 +381,26 @@ export function playRichSfx(kind) {
     case 'upgrade_all': // 全军一键精锐进阶荣耀和弦
       [293.66, 440, 587.33, 739.99, 880].forEach((f, i) => softNote(f, 0.55, 0.12, 'triangle', i * 0.065, 2200));
       break;
+    case 'victory_fanfare': // 凯旋交响号角（D大调荣耀三连音 + 长音和弦）
+      [293.66, 369.99, 440.00, 587.33].forEach((f, i) => softNote(f, 0.36, 0.14, 'triangle', i * 0.09, 1900));
+      [587.33, 739.99, 880.00, 1174.66].forEach(f => softNote(f, 1.05, 0.10, 'sine', 0.42, 2600));
+      break;
+    case 'defeat_elegy': // 战败哀歌（D小调下行竖琴）
+      [392.00, 349.23, 329.63, 293.66, 220.00].forEach((f, i) => softNote(f, 0.65, 0.10, 'triangle', i * 0.14, 1100));
+      break;
+    case 'dimension_door': // 次元之门星界空灵跃迁琶音
+      [329.63, 493.88, 659.25, 987.77, 1318.51].forEach((f, i) => softNote(f, 0.55, 0.095, 'sine', i * 0.055, 3400));
+      break;
+    case 'region_discover': // 新大陆疆域发现史诗铜管竖琴
+      softNote(261.63, 0.42, 0.11, 'triangle', 0, 1400);
+      softNote(392.00, 0.48, 0.12, 'triangle', 0.11, 1700);
+      softNote(523.25, 0.72, 0.12, 'sine', 0.22, 2400);
+      break;
+    case 'utopia_roar': // 上古龙之圣殿深渊回响
+      softNote(98.0, 0.75, 0.18, 'sawtooth', 0, 420);
+      softNote(146.83, 0.65, 0.14, 'triangle', 0.12, 760);
+      softNote(220.0, 0.70, 0.10, 'sine', 0.24, 1400);
+      break;
   }
 }
 

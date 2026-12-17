@@ -182,6 +182,13 @@ body.photo-mode #labels {
   backdrop-filter: blur(6px); box-shadow: 0 4px 18px rgba(0,0,0,.55); transition: opacity .2s;
 }
 #photo-exit-pill:hover { background: rgba(46,34,16,.92); border-color: var(--gold); }
+/* ---------- 色盲友好高对比无障碍配色（Okabe-Ito 蓝/橙高辨识方案） ---------- */
+body.cb-mode .stk-label.ally { border-color: #38bdf8; color: #e0f2fe; }
+body.cb-mode .stk-label.enemy { border-color: #f97316; color: #ffedd5; }
+body.cb-mode .stk-label.ally .stk-hp-fill { background: linear-gradient(90deg, #0284c7, #38bdf8); }
+body.cb-mode .stk-label.enemy .stk-hp-fill { background: linear-gradient(90deg, #ea580c, #fb923c); }
+body.cb-mode .toast.good { border-color: #38bdf8; color: #bae6fd; }
+body.cb-mode .toast.warn { border-color: #f97316; color: #fed7aa; }
 .tb-res { display: flex; gap: 16px; font-size: 13.5px; align-items: center; }
 .res { display: inline-flex; align-items: center; gap: 4px; background: rgba(42,32,16,.55); padding: 3px 10px; border-radius: 16px; border: 1px solid rgba(118,92,41,.45); }
 .res b { color: var(--text-hi); margin-left: 2px; font-weight: 700; }

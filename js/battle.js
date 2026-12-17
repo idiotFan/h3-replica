@@ -1252,16 +1252,17 @@ export class Battle {
       this._threatCount = 1;
       return 1;
     }
+    const cb = typeof document !== 'undefined' && document.body.classList.contains('cb-mode');
     const reach = this.computeReach(st);
-    const dangerTint = new THREE.Color(0xdc3838);
+    const dangerTint = new THREE.Color(cb ? 0xd946ef : 0xdc3838);
     let cnt = 0;
     for (const node of reach.values()) {
       if (node.noLand) continue;
       const base = this.hexBaseColor[this.hexId(node.c, node.r)];
-      this.setHex(node.c, node.r, base.clone().lerp(dangerTint, 0.44));
+      this.setHex(node.c, node.r, base.clone().lerp(dangerTint, cb ? 0.54 : 0.44));
       cnt++;
     }
-    this.setHex(st.col, st.row, new THREE.Color(0xef4444));
+    this.setHex(st.col, st.row, new THREE.Color(cb ? 0xf97316 : 0xef4444));
     this.hexInst.instanceColor.needsUpdate = true;
     this._threatCount = cnt;
     return cnt;
@@ -1419,16 +1420,17 @@ export class Battle {
     this.clearHighlight();
     const st = this.active;
     if (!st || st.side !== 0) { this.hexInst.instanceColor.needsUpdate = true; return; }
+    const cb = typeof document !== 'undefined' && document.body.classList.contains('cb-mode');
     // 主动格（温润琥珀金）
     this.setHex(st.col, st.row, new THREE.Color(0xc29832));
-    // 可移动格（与底色柔和混色，高级半透蓝青战术格）
+    // 可移动格（与底色柔和混色，高级半透蓝青战术格；色盲模式高对比天青）
     if (!this.moved) {
       this.reach = this.computeReach(st);
-      const tintMove = new THREE.Color(0x3a88c8);
+      const tintMove = new THREE.Color(cb ? 0x0ea5e9 : 0x3a88c8);
       for (const node of this.reach.values()) {
         if (node.noLand) continue;
         const base = this.hexBaseColor[this.hexId(node.c, node.r)];
-        this.setHex(node.c, node.r, base.clone().lerp(tintMove, 0.52));
+        this.setHex(node.c, node.r, base.clone().lerp(tintMove, cb ? 0.65 : 0.52));
       }
     }
     // 可攻击敌人
@@ -1446,7 +1448,7 @@ export class Battle {
         }
       }
     }
-    const atkC = new THREE.Color(0xc94238);
+    const atkC = new THREE.Color(cb ? 0xf97316 : 0xc94238);
     for (const e of this.aliveStacks(1)) {
       if (this.attackable.has(e.id)) this.setHex(e.col, e.row, atkC);
     }

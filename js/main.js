@@ -85,6 +85,7 @@ const state = {
   muted: savedMute === '1',
   dayLocked: localStorage.getItem('homm_daylock') === '1',
   uiScale: localStorage.getItem('homm_uiscale') || '1',
+  colorblind: localStorage.getItem('homm_colorblind') === '1',
   mode: 'start', // start | map | battle
   scenario: 'classic',
   heroClass: 'paladin',
@@ -666,7 +667,7 @@ function executeDimensionDoor(tx, ty) {
   h._dimDoorDay = state.day;
   cameraFree = false;
   setCameraMap(true);
-  playRichSfx('grail');
+  playRichSfx('dimension_door');
   world.spawnHeroBurst(0xc084fc);
   worldFloater('✦ 次元之门跃迁', 'crit');
   ui.toast(`施放【次元之门】：穿山越岭瞬移至 (${tx}, ${ty})！`, 'good');
@@ -688,7 +689,7 @@ function checkRegionDiscovery() {
   if (reg && !state.discoveredRegions.includes(reg.id)) {
     state.discoveredRegions.push(reg.id);
     grantHeroXp(state.hero, 60);
-    playRichSfx('ui_tab');
+    playRichSfx('region_discover');
     ui.showRegionDiscovery(reg);
     addChronicle(`探索发现新疆域【${reg.name}】`);
     if (state.discoveredRegions.length >= 5) unlockAchievement('cartographer');
@@ -896,6 +897,7 @@ function handleLandmark(obj) {
     return;
   } else if (lk === 'dragon_utopia') {
     if (obj.data.cleared) { ui.toast('上古龙之圣殿中的龙族重宝已被你收入囊中', ''); return; }
+    playRichSfx('utopia_roar');
     ui.openDragonUtopiaConfirm(() => {
       const sc = DIFF.monsterScale || 1;
       const utopiaEnc = {
@@ -1752,9 +1754,16 @@ function openSettings() {
     volumes: getVolumes(),
     dayLocked: state.dayLocked,
     uiScale: state.uiScale,
+    colorblind: state.colorblind,
     ironman: !!state.mutators?.includes('ironman'),
     slots: state.mode === 'map' ? listSaveSlots() : [],
     onUiScale: sc => applyUiScale(sc),
+    onColorblind: on => {
+      state.colorblind = !!on;
+      localStorage.setItem('homm_colorblind', state.colorblind ? '1' : '0');
+      document.body.classList.toggle('cb-mode', state.colorblind);
+      battle?.highlight?.();
+    },
     onMute: m => {
       state.muted = m;
       setMuted(m);
@@ -2212,6 +2221,7 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
     saveGame();
     if (encounterObj.data.boss) {
       addChronicle('斩杀暗黑巨龙，统御奇幻大陆！');
+      playRichSfx('victory_fanfare');
       state.won = true;
       state.mode = 'map';
       ui.setMode('map');
@@ -2296,6 +2306,7 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
     refreshUI();
     offerSkillChoices();
   } else {
+    playRichSfx('defeat_elegy');
     state.over = true;
     saveRecord('lose');
     state.mode = 'map';
@@ -2941,6 +2952,7 @@ async function boot() {
   }
   applyQuality();
   if (state.uiScale && state.uiScale !== '1') applyUiScale(state.uiScale);
+  if (state.colorblind) document.body.classList.add('cb-mode');
 
   // 世界就绪：放开开始按钮
   bootDone = true;

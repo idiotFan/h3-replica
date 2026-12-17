@@ -623,6 +623,19 @@ async function main() {
     __game.ui.closeModal();
     return saved.wave >= 2 && hasBtn;
   })()`));
+  check('系统设置支持【色盲友好高对比配色】无障碍开关与【音效试听】按钮', await evl(`(() => {
+    document.getElementById('btn-settings')?.click();
+    const cbBtn = document.getElementById('set-colorblind');
+    const stBtn = document.getElementById('btn-sfx-test');
+    if (!cbBtn || !stBtn) return false;
+    stBtn.click();
+    cbBtn.click();
+    const on = document.body.classList.contains('cb-mode') && __game.state.colorblind === true;
+    cbBtn.click();
+    const off = !document.body.classList.contains('cb-mode') && __game.state.colorblind === false;
+    __game.ui.closeModal();
+    return on && off;
+  })()`));
 
   console.log('\n== 运行时错误 ==');
   console.log(errors.length ? errors.join('\n') : '(无)');
