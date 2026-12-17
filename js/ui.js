@@ -4009,7 +4009,7 @@ export class UI {
       return s + (u ? Math.round(a.count * u.hp * (1 + (u.atk + u.def) * 0.05)) : 0);
     }, 0);
     const allUnitOpts = (cur) => Object.entries(UNITS).map(([k, u]) =>
-      `<option value="${k}" ${k === cur ? 'selected' : ''}>${unitName(k, u.name)} (血${u.hp}/攻${u.atk})</option>`
+      `<option value="${k}" ${k === cur ? 'selected' : ''}>${unitName(k, u.name)} (${getLang() === 'en' ? `HP ${u.hp}/ATK ${u.atk}` : `血${u.hp}/攻${u.atk}`})</option>`
     ).join('');
     const render = () => {
       const p = SKIRMISH_PRESETS.find(x => x.id === presetId) || SKIRMISH_PRESETS[0];
@@ -4082,7 +4082,7 @@ export class UI {
                ${addBar('p', pArmy, selUnitP)}
              </div>
              <div>
-               <div style="font-size:11px;color:#fca5a5;margin-bottom:4px;display:flex;justify-content:space-between"><span>${i18nT('sk.foe', '☠ 敌方军团')}（${p.enemyHero?.name || '野外军团'}）</span><span>${i18nT('sk.power', '战力')} <b>${ePow}</b></span></div>
+               <div style="font-size:11px;color:#fca5a5;margin-bottom:4px;display:flex;justify-content:space-between"><span>${i18nT('sk.foe', '☠ 敌方军团')} (${eArmy.length}/6 · ${p.enemyHero?.name || '野外军团'})</span><span>${i18nT('sk.power', '战力')} <b>${ePow}</b></span></div>
                <div style="display:flex;gap:4px;flex-wrap:wrap">${foeChips}</div>
                ${addBar('e', eArmy, selUnitE)}
              </div>
