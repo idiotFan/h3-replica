@@ -2186,10 +2186,10 @@ export class UI {
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px">
               <b style="color:var(--gold);font-size:12.5px">⚔ 兵种克制与伤害演算沙盘</b>
               <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:12px">
-                <select id="cdx-duel-att" class="seed-input" style="padding:3px 6px;font-size:12px">${uOpts.replace(`value="${duelAtt}"`, `value="${duelAtt}" selected`)}</select>
+                <select id="cdx-duel-att" class="seed-input" style="width:auto;min-width:112px;padding:3px 6px;font-size:12px">${uOpts.replace(`value="${duelAtt}"`, `value="${duelAtt}" selected`)}</select>
                 <span>×</span><input id="cdx-duel-na" class="seed-input" type="number" min="1" max="999" value="${duelNa}" style="width:52px;padding:3px 5px;font-size:12px">
                 <b style="color:#f87171">VS</b>
-                <select id="cdx-duel-def" class="seed-input" style="padding:3px 6px;font-size:12px">${uOpts.replace(`value="${duelDef}"`, `value="${duelDef}" selected`)}</select>
+                <select id="cdx-duel-def" class="seed-input" style="width:auto;min-width:112px;padding:3px 6px;font-size:12px">${uOpts.replace(`value="${duelDef}"`, `value="${duelDef}" selected`)}</select>
                 <span>×</span><input id="cdx-duel-nd" class="seed-input" type="number" min="1" max="999" value="${duelNd}" style="width:52px;padding:3px 5px;font-size:12px">
               </div>
             </div>

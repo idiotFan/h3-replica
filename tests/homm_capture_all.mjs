@@ -80,6 +80,19 @@ async function main() {
   await shot('09_campaign');
   await evl(`__game.ui.closeModal()`);
 
+  // 1.6 Codex Unit Duel Simulator & Custom Skirmish Modal
+  await evl(`document.getElementById('btn-start-codex')?.click()`);
+  await sleep(320);
+  await shot('12_codex_duel');
+  await evl(`__game.ui.closeModal()`);
+
+  await evl(`document.getElementById('btn-start-arena')?.click()`);
+  await sleep(220);
+  await evl(`document.getElementById('btn-open-skirmish')?.click()`);
+  await sleep(320);
+  await shot('13_skirmish_modal');
+  await evl(`__game.ui.closeModal()`);
+
   // 2. Start normal game -> World Map
   await evl(`document.querySelector('button[data-diff="normal"]')?.click()`);
   await waitFor(`__game.state.mode === 'map'`, 15000);

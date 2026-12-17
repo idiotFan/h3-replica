@@ -662,6 +662,44 @@ export class WorldMap {
     this.weatherPoints = new THREE.Points(wGeo, wMat);
     this.weatherPoints.userData.seeds = wSeed;
     this.scene.add(this.weatherPoints);
+
+    // 夜间林间奇幻萤火虫（复用共享光点纹理，黄昏与黑夜于密林间轻盈浮舞，白昼自动隐匿零干扰）
+    const forestSpots = [];
+    for (let x = 2; x < MW - 2; x++) for (let y = 2; y < MH - 2; y++) {
+      if (this.type[x][y] === 'forest') forestSpots.push([x, y]);
+    }
+    if (forestSpots.length) {
+      const fCnt = Math.min(48, forestSpots.length * 2);
+      const fPos = new Float32Array(fCnt * 3);
+      const fBase = new Float32Array(fCnt * 3);
+      const fPh = new Float32Array(fCnt);
+      for (let fi = 0; fi < fCnt; fi++) {
+        const [fx, fy] = forestSpots[Math.floor(Math.random() * forestSpots.length)];
+        const fw = this.tileWorld(fx, fy);
+        const bx = fw.x + rand(-0.9, 0.9), by = fw.y + rand(0.55, 1.85), bz = fw.z + rand(-0.9, 0.9);
+        fPos[fi * 3] = fBase[fi * 3] = bx;
+        fPos[fi * 3 + 1] = fBase[fi * 3 + 1] = by;
+        fPos[fi * 3 + 2] = fBase[fi * 3 + 2] = bz;
+        fPh[fi] = rand(0, Math.PI * 2);
+      }
+      const fGeo = new THREE.BufferGeometry();
+      fGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3));
+      const fMat = new THREE.PointsMaterial({
+        map: getWeatherDotTexture(),
+        color: 0xd9f99d,
+        size: 0.42,
+        transparent: true,
+        opacity: 0,
+        alphaTest: 0.02,
+        depthTest: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      this.fireflies = new THREE.Points(fGeo, fMat);
+      this.fireflies.userData = { base: fBase, ph: fPh };
+      this.fireflies.visible = false;
+      this.scene.add(this.fireflies);
+    }
   }
 
   spawnDust(pos) {
@@ -676,6 +714,42 @@ export class WorldMap {
     d.sp.scale.setScalar(0.5);
     d.sp.visible = true;
     d.life = 0.55;
+  }
+
+  /** 根据主城驻防兵力实时升降城门皇家驻军战旗（无驻军时彻底释放显存） */
+  syncCastleGarrison(totalCount = 0) {
+    const castle = [...this.objects.values()].find(o => o.kind === 'castle' && !o.data?.captured);
+    if (!castle?.mesh) return;
+    const hasGarrison = totalCount > 0;
+    const cur = !!castle.mesh.userData.garrisonBanner;
+    if (hasGarrison === cur) return;
+    if (!hasGarrison && castle.mesh.userData.garrisonBanner) {
+      castle.mesh.remove(castle.mesh.userData.garrisonBanner);
+      disposeObject3D(castle.mesh.userData.garrisonBanner);
+      castle.mesh.userData.garrisonBanner = null;
+      return;
+    }
+    const grp = new THREE.Group();
+    grp.position.set(-1.18, 0, 1.05);
+    const pole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.035, 0.045, 1.85, 6),
+      new THREE.MeshLambertMaterial({ color: 0xe6c86e })
+    );
+    pole.position.y = 0.92;
+    const cloth = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.68, 0.44),
+      new THREE.MeshLambertMaterial({ color: 0x2563eb, emissive: 0x1d4ed8, emissiveIntensity: 0.32, side: THREE.DoubleSide })
+    );
+    cloth.position.set(0.36, 1.56, 0);
+    const finial = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.11),
+      new THREE.MeshBasicMaterial({ color: 0xffd76b })
+    );
+    finial.position.y = 1.90;
+    grp.add(pole, cloth, finial);
+    grp.userData.cloth = cloth;
+    castle.mesh.add(grp);
+    castle.mesh.userData.garrisonBanner = grp;
   }
 
   /** 切换常昼晴空 / 动态昼夜循环 */
@@ -1715,6 +1789,8 @@ export class WorldMap {
     this._fogCanvas = null; this._fogCtx = null;
     this.fogMesh = null;
     this._veg = null;
+    this.fireflies = null;
+    this.weatherPoints = null;
     this.explored = null; this.visible = null;
     this._pendingExplored = null;
     this._pendingBookmarks = null;
@@ -2715,6 +2791,28 @@ export class WorldMap {
       }
       pos.needsUpdate = true;
     }
+    // 夜间林间奇幻萤火虫平滑呼吸与渐隐渐现
+    if (this.fireflies) {
+      const ph = ((this.dayTime || 0) / DAY_LEN) % 1;
+      const nightAmt = (ph < 0.22 || ph > 0.80) ? 1 : (ph < 0.30 ? (0.30 - ph) / 0.08 : (ph > 0.72 ? (ph - 0.72) / 0.08 : 0));
+      if (nightAmt < 0.05) {
+        this.fireflies.visible = false;
+      } else {
+        this.fireflies.visible = true;
+        this.fireflies.material.opacity = nightAmt * (0.62 + Math.sin(this.time * 3.1) * 0.22);
+        const fPos = this.fireflies.geometry.attributes.position;
+        const arr = fPos.array;
+        const base = this.fireflies.userData.base;
+        const seeds = this.fireflies.userData.ph;
+        for (let fi = 0; fi < seeds.length; fi++) {
+          const i3 = fi * 3, sp = seeds[fi];
+          arr[i3] = base[i3] + Math.sin(this.time * 1.1 + sp) * 0.45;
+          arr[i3 + 1] = base[i3 + 1] + Math.sin(this.time * 1.7 + sp * 1.4) * 0.28;
+          arr[i3 + 2] = base[i3 + 2] + Math.cos(this.time * 0.95 + sp) * 0.45;
+        }
+        fPos.needsUpdate = true;
+      }
+    }
     for (const o of this.animated) {
       if (o.kind === 'artifact') {
         o.mesh.position.y = o.baseY + 0.15 + Math.sin(this.time * 2 + o.x) * 0.12;
@@ -2768,6 +2866,9 @@ export class WorldMap {
           for (let fi = 0; fi < o.mesh.userData.extraFlags.length; fi++) {
             o.mesh.userData.extraFlags[fi].rotation.y = Math.sin(this.time * 3.4 + o.x + fi) * 0.28;
           }
+        }
+        if (o.mesh.userData.garrisonBanner?.userData?.cloth) {
+          o.mesh.userData.garrisonBanner.userData.cloth.rotation.y = Math.sin(this.time * 4.4 + o.x) * 0.32;
         }
         if (o.mesh.userData.smokePuffs) {
           for (const puff of o.mesh.userData.smokePuffs) {

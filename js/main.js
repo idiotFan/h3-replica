@@ -2580,6 +2580,7 @@ function bestRecord() {
 function refreshUI() {
   if ((state.res?.gold || 0) >= 10000) unlockAchievement('emperor_rich');
   world?.syncHeroAuras?.(state.heroes);
+  world?.syncCastleGarrison?.((state.garrison || []).reduce((s, g) => s + (g.count || 0), 0));
   syncDayPhasePill();
   ui.updateTopbar(state);
   ui.updateHeroBar(state.hero);
