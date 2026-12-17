@@ -12,6 +12,7 @@ import {
 } from './content.js';
 import { getProfile, isUnlocked, achievementProgress, getCommanderRank } from './achievements.js';
 import { playRichSfx } from './audio_ex.js';
+import { getLang, setLang, applyStaticI18n } from './i18n.js';
 
 const $ = id => document.getElementById(id);
 const RES_NAME = { gold: '金币', wood: '木材', ore: '矿石' };
@@ -98,6 +99,11 @@ export class UI {
     bindClick('btn-start-codex', () => this.openCodex());
     bindClick('btn-start-ach', () => handlers.onOpenAchievements?.());
     bindClick('btn-start-help', () => this.openHelp());
+    bindClick('btn-lang-toggle', () => {
+      setLang(getLang() === 'zh' ? 'en' : 'zh');
+      this.toast(getLang() === 'en' ? 'Switched to English UI' : '已切换为简体中文界面', 'good');
+    });
+    bindClick('btn-log-toggle', () => this.toggleBattleLog());
     bindClick('qt-toggle', () => {
       this.questCollapsed = !this.questCollapsed;
       if (this.els.qtBody) this.els.qtBody.classList.toggle('hidden', this.questCollapsed);
@@ -105,8 +111,9 @@ export class UI {
       if (t) t.textContent = this.questCollapsed ? '+' : '−';
     });
 
-    // 渲染标题页剧本与职业选择器
+    // 渲染标题页剧本与职业选择器并应用语言偏好
     this.renderStartPickers();
+    applyStaticI18n();
   }
 
   // ---------- 开始画面剧本与英雄职业选择器 ----------
@@ -453,6 +460,14 @@ export class UI {
   }
 
   // ---------- 战斗日志 ----------
+  toggleBattleLog() {
+    const log = $('battle-log');
+    if (!log) return;
+    log.classList.toggle('hidden');
+    if (!log.classList.contains('hidden') && window.matchMedia('(max-width: 820px)').matches) {
+      log.classList.add('mobile-show');
+    }
+  }
   battleLog(msg, cls = '') {
     const log = $('battle-log');
     if (!log) return;
@@ -1101,57 +1116,73 @@ export class UI {
       ? `<div class="chronicle-list">${chronicle.slice(0, 20).map(c => `<div class="chronicle-item"><b>第${c.day}天</b>${c.text}</div>`).join('')}</div>`
       : '<div style="font-size:12px;color:var(--text-dim);margin-top:4px">征程刚刚启幕，静候史诗书写…</div>';
     const seedBadge = world?.mapSeed ? `<small style="font-size:11px;color:var(--text-dim);margin-left:8px">种子: ${world.mapSeed}</small>` : '';
-    const lr = state.lastBattleReport;
-    const reportHtml = lr && lr.squads?.length ? (() => {
-      const maxDmg = Math.max(1, ...lr.squads.map(s => s.dmg));
-      return `<h3 style="margin-top:12px">最近战报 · ${lr.title || '遭遇战'}（${lr.rounds || 1}回合 · 杀敌${lr.kills || 0}）</h3>
-        <div style="display:flex;flex-direction:column;gap:4px;margin-top:5px">` +
-        lr.squads.map(sq => {
-          const pct = Math.max(4, Math.round(sq.dmg / maxDmg * 100));
-          return `<div style="font-size:11.5px;background:rgba(18,13,8,.65);padding:4px 8px;border-radius:5px">
-            <div style="display:flex;justify-content:space-between;align-items:center">
-              <span>${unitBadge(sq.type, 14)} <b>${sq.name}</b> (${sq.end}/${sq.start}${sq.lost ? ` <small style="color:#fca5a5">-${sq.lost}</small>` : ' <small style="color:#4ade80">无损</small>'})</span>
-              <b style="color:var(--gold)">${sq.dmg} 伤</b>
-            </div>
-            <div style="height:4px;background:rgba(255,255,255,.08);border-radius:3px;margin-top:3px;overflow:hidden">
-              <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#3b82f6,#ffd76b)"></div>
-            </div>
-          </div>`;
-        }).join('') + `</div>`;
-    })() : '';
-    this.openModal(
-      `<div class="modal-title">${icon('crown', 20)} 王国总览 · ${sc.name}${seedBadge}</div>
-       <div class="hero-sheet-grid">
-         <div class="panel-box">
-           <h3>帝国经济与矿脉</h3>
-           <div class="stat-grid">
-             <div class="stat-box"><span>每日金币</span><b>+${inc.gold}</b></div>
-             <div class="stat-box"><span>每日木材</span><b>+${inc.wood}</b></div>
-             <div class="stat-box"><span>每日矿石</span><b>+${inc.ore}</b></div>
-             <div class="stat-box"><span>占领矿场</span><b>${state.mines.sawmill + state.mines.ore + state.mines.gold} 座</b></div>
+    const history = (state.battleHistory && state.battleHistory.length)
+      ? state.battleHistory
+      : (state.lastBattleReport ? [state.lastBattleReport] : []);
+    let histIdx = 0;
+    const renderKingdom = () => {
+      const lr = history[histIdx] || null;
+      const reportHtml = lr && lr.squads?.length ? (() => {
+        const maxDmg = Math.max(1, ...lr.squads.map(s => s.dmg));
+        const navHtml = history.length > 1
+          ? `<span style="float:right;display:inline-flex;gap:4px">
+               <button class="btn-gold btn-sm" id="kh-prev" ${histIdx >= history.length - 1 ? 'disabled' : ''}>◀</button>
+               <small style="color:var(--text-dim);align-self:center">${histIdx + 1}/${history.length}</small>
+               <button class="btn-gold btn-sm" id="kh-next" ${histIdx <= 0 ? 'disabled' : ''}>▶</button>
+             </span>` : '';
+        return `<h3 style="margin-top:12px">战役战报 · ${lr.day ? `第${lr.day}天 ` : ''}${lr.title || '遭遇战'}（${lr.rounds || 1}回合 · 杀敌${lr.kills || 0}）${navHtml}</h3>
+          <div style="display:flex;flex-direction:column;gap:4px;margin-top:5px">` +
+          lr.squads.map(sq => {
+            const pct = Math.max(4, Math.round(sq.dmg / maxDmg * 100));
+            return `<div style="font-size:11.5px;background:rgba(18,13,8,.65);padding:4px 8px;border-radius:5px">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <span>${unitBadge(sq.type, 14)} <b>${sq.name}</b> (${sq.end}/${sq.start}${sq.lost ? ` <small style="color:#fca5a5">-${sq.lost}</small>` : ' <small style="color:#4ade80">无损</small>'})</span>
+                <b style="color:var(--gold)">${sq.dmg} 伤</b>
+              </div>
+              <div style="height:4px;background:rgba(255,255,255,.08);border-radius:3px;margin-top:3px;overflow:hidden">
+                <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#3b82f6,#ffd76b)"></div>
+              </div>
+            </div>`;
+          }).join('') + `</div>`;
+      })() : '';
+      this.openModal(
+        `<div class="modal-title">${icon('crown', 20)} 王国总览 · ${sc.name}${seedBadge}</div>
+         <div class="hero-sheet-grid">
+           <div class="panel-box">
+             <h3>帝国经济与矿脉</h3>
+             <div class="stat-grid">
+               <div class="stat-box"><span>每日金币</span><b>+${inc.gold}</b></div>
+               <div class="stat-box"><span>每日木材</span><b>+${inc.wood}</b></div>
+               <div class="stat-box"><span>每日矿石</span><b>+${inc.ore}</b></div>
+               <div class="stat-box"><span>占领矿场</span><b>${state.mines.sawmill + state.mines.ore + state.mines.gold} 座</b></div>
+             </div>
+             <h3 style="margin-top:12px">已建成城镇设施</h3>
+             <div style="font-size:12.5px;color:var(--text-mid);line-height:1.7">${bList.length ? bList.join(' · ') : '基础城堡（建议优先建造议会大厅与酒馆）'}</div>
+             <h3 style="margin-top:12px">帝国编年史</h3>
+             ${chronHtml}
            </div>
-           <h3 style="margin-top:12px">已建成城镇设施</h3>
-           <div style="font-size:12.5px;color:var(--text-mid);line-height:1.7">${bList.length ? bList.join(' · ') : '基础城堡（建议优先建造议会大厅与酒馆）'}</div>
-           <h3 style="margin-top:12px">帝国编年史</h3>
-           ${chronHtml}
-         </div>
-         <div class="panel-box">
-           <h3>战局情报与圣杯线索</h3>
-           <div class="stat-grid">
-             <div class="stat-box"><span>已胜场次</span><b>${state.battlesWon}</b></div>
-             <div class="stat-box"><span>累计击杀</span><b>${state.totalKills}</b></div>
-             <div class="stat-box"><span>敌方城堡</span><b style="color:#fca5a5">${enemyCastles} 座</b></div>
-             <div class="stat-box"><span>敌方英雄</span><b style="color:#fca5a5">${enemyHeroes} 名</b></div>
-             <div class="stat-box"><span>野外魔物</span><b>${monstersLeft} 处</b></div>
-             <div class="stat-box"><span>方尖碑进度</span><b style="color:#fde047">${state.obelisksVisited || 0}/${state.obeliskTotal || 3}</b></div>
+           <div class="panel-box">
+             <h3>战局情报与圣杯线索</h3>
+             <div class="stat-grid">
+               <div class="stat-box"><span>已胜场次</span><b>${state.battlesWon}</b></div>
+               <div class="stat-box"><span>累计击杀</span><b>${state.totalKills}</b></div>
+               <div class="stat-box"><span>敌方城堡</span><b style="color:#fca5a5">${enemyCastles} 座</b></div>
+               <div class="stat-box"><span>敌方英雄</span><b style="color:#fca5a5">${enemyHeroes} 名</b></div>
+               <div class="stat-box"><span>野外魔物</span><b>${monstersLeft} 处</b></div>
+               <div class="stat-box"><span>方尖碑进度</span><b style="color:#fde047">${state.obelisksVisited || 0}/${state.obeliskTotal || 3}</b></div>
+             </div>
+             ${state.weekEvent ? `<div class="barracks done" style="margin-top:10px;margin-bottom:0"><span>✦ 当前周天象：${state.weekEvent.name} — ${state.weekEvent.desc}</span></div>` : ''}
+             ${reportHtml}
            </div>
-           ${state.weekEvent ? `<div class="barracks done" style="margin-top:10px;margin-bottom:0"><span>✦ 当前周天象：${state.weekEvent.name} — ${state.weekEvent.desc}</span></div>` : ''}
-           ${reportHtml}
          </div>
-       </div>
-       <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭</button></div>`
-    );
-    $('btn-close-modal').onclick = () => this.closeModal();
+         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭</button></div>`
+      );
+      $('btn-close-modal').onclick = () => this.closeModal();
+      const prev = $('kh-prev'), next = $('kh-next');
+      if (prev) prev.onclick = () => { if (histIdx < history.length - 1) { histIdx++; renderKingdom(); } };
+      if (next) next.onclick = () => { if (histIdx > 0) { histIdx--; renderKingdom(); } };
+    };
+    renderKingdom();
   }
 
   // ---------- 百科图鉴（兵种特技 / 法术 / 宝物套装 / 奇观） ----------
@@ -1758,6 +1789,13 @@ export class UI {
          <button id="set-daylock" class="btn-gold">${dayLocked ? '锁定晴朗白昼' : '自动昼夜流转'}</button>
        </div>
        <div class="set-row">
+         <span>界面语言 / Language</span>
+         <div class="set-q">
+           <button data-lang="zh" class="btn-gold ${getLang() === 'zh' ? 'q-on' : ''}">简体中文</button>
+           <button data-lang="en" class="btn-gold ${getLang() === 'en' ? 'q-on' : ''}">English</button>
+         </div>
+       </div>
+       <div class="set-row">
          <span>界面缩放（高分屏/掌机适配）</span>
          <div class="set-q">
            <button data-uisc="0.9" class="btn-gold ${sc === '0.9' ? 'q-on' : ''}">紧凑 90%</button>
@@ -1810,6 +1848,12 @@ export class UI {
       btn.onclick = () => {
         onUiScale?.(btn.dataset.uisc);
         this.els.modalBox.querySelectorAll('button[data-uisc]').forEach(b => b.classList.toggle('q-on', b === btn));
+      };
+    });
+    this.els.modalBox.querySelectorAll('button[data-lang]').forEach(btn => {
+      btn.onclick = () => {
+        setLang(btn.dataset.lang);
+        this.els.modalBox.querySelectorAll('button[data-lang]').forEach(b => b.classList.toggle('q-on', b === btn));
       };
     });
     this.els.modalBox.querySelectorAll('[data-slot-save]').forEach(btn => {

@@ -1,0 +1,110 @@
+// ================= Steam 全球发行双语框架（简体中文 / English 无缝切换） =================
+// 默认简体中文（zh），可在标题页与设置面板一键切换英文界面（en）面向 Steam 全球玩家
+
+const LANG_KEY = 'homm_lang';
+let currentLang = (() => {
+  try { return localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'zh'; } catch (e) { return 'zh'; }
+})();
+
+const DICT = {
+  // 标题画面
+  'start.badge':    { zh: 'HEROES OF MIGHT & MAGIC 3D · 王座纪元', en: 'HEROES OF MIGHT & MAGIC 3D · AGE OF THRONES' },
+  'start.sub':      { zh: '奇幻大地图探索 · 城镇建设 · 多英雄史诗 · 六边形回合制战术', en: '3D Fantasy Exploration · Town Building · Multi-Hero Epic · Hex Tactical Combat' },
+  'start.scen':     { zh: '选择战役剧本', en: 'SELECT CAMPAIGN SCENARIO' },
+  'start.hero':     { zh: '选择起始英雄', en: 'SELECT STARTING HERO' },
+  'start.diffTip':  { zh: '选择难度 · 启程征战', en: 'CHOOSE DIFFICULTY · EMBARK' },
+  'start.easy':     { zh: '简单', en: 'Easy' },
+  'start.easySub':  { zh: '轻松探索', en: 'Relaxed' },
+  'start.norm':     { zh: '普通', en: 'Normal' },
+  'start.normSub':  { zh: '标准体验', en: 'Balanced' },
+  'start.hard':     { zh: '困难', en: 'Hard' },
+  'start.hardSub':  { zh: '硬核策略', en: 'Hardcore' },
+  'start.continue': { zh: '继续上次征程', en: 'Continue Campaign' },
+  'start.codex':    { zh: '图鉴百科', en: 'Codex' },
+  'start.ach':      { zh: '生涯成就', en: 'Achievements' },
+  'start.help':     { zh: '玩法指南', en: 'Guide' },
+  'start.seed':     { zh: '地图种子', en: 'Map Seed' },
+
+  // 顶部与地图 HUD
+  'top.castle':     { zh: '城堡', en: 'Castle' },
+  'top.hero':       { zh: '英雄', en: 'Hero' },
+  'top.kingdom':    { zh: '王国', en: 'Kingdom' },
+  'top.codex':      { zh: '图鉴', en: 'Codex' },
+  'top.ach':        { zh: '成就', en: 'Awards' },
+  'top.settings':   { zh: '设置', en: 'Settings' },
+  'top.endturn':    { zh: '结束回合 (空格)', en: 'End Turn (Space)' },
+  'qt.title':       { zh: '战役目标', en: 'Campaign Goals' },
+  'hero.adv':       { zh: '冒险法术 (M)', en: 'Adv. Magic (M)' },
+  'hero.center':    { zh: '定位英雄', en: 'Focus Hero' },
+  'hero.undo':      { zh: '撤销移动', en: 'Undo Move' },
+  'hint.map':       { zh: '左键移动 · WASD平移 · 右键旋转 · C城堡 H英雄 M魔法 T沙盘 K王国 · 空格结束回合 · F1帮助', en: 'Click Move · WASD Pan · RMB Rotate · C Castle H Hero M Magic T Map K Kingdom · Space End Turn · F1 Help' },
+
+  // 战场 HUD
+  'bat.wait':       { zh: '等待 (W)', en: 'Wait (W)' },
+  'bat.defend':     { zh: '防御 (D)', en: 'Defend (D)' },
+  'bat.spell':      { zh: '魔法书 (S)', en: 'Spellbook (S)' },
+  'bat.auto':       { zh: '自动 (A)', en: 'Auto (A)' },
+  'bat.quick':      { zh: '速战 (Q)', en: 'Quick (Q)' },
+  'bat.retreat':    { zh: '撤退 (R)', en: 'Retreat (R)' },
+};
+
+export function getLang() { return currentLang; }
+
+export function setLang(lang) {
+  currentLang = lang === 'en' ? 'en' : 'zh';
+  try { localStorage.setItem(LANG_KEY, currentLang); } catch (e) {}
+  applyStaticI18n();
+  return currentLang;
+}
+
+export function t(key, fallback = '') {
+  const row = DICT[key];
+  if (!row) return fallback || key;
+  return row[currentLang] || row.zh || fallback;
+}
+
+/** 同步刷新页面静态 DOM 文案（保持中/英无缝热切换，无需刷新） */
+export function applyStaticI18n() {
+  const setText = (sel, key) => {
+    const el = document.querySelector(sel);
+    if (el) el.textContent = t(key);
+  };
+  setText('.start-badge', 'start.badge');
+  setText('.start-hero-header .sub', 'start.sub');
+  const labels = document.querySelectorAll('#start-screen .setup-label');
+  if (labels[0]) labels[0].textContent = t('start.scen');
+  if (labels[1]) labels[1].textContent = t('start.hero');
+  setText('.diff-tip', 'start.diffTip');
+  setText('button[data-diff="easy"] b', 'start.easy');
+  setText('button[data-diff="easy"] small', 'start.easySub');
+  setText('button[data-diff="normal"] b', 'start.norm');
+  setText('button[data-diff="normal"] small', 'start.normSub');
+  setText('button[data-diff="hard"] b', 'start.hard');
+  setText('button[data-diff="hard"] small', 'start.hardSub');
+  setText('#btn-continue-save', 'start.continue');
+  setText('#btn-start-codex', 'start.codex');
+  setText('#btn-start-ach', 'start.ach');
+  setText('#btn-start-help', 'start.help');
+  setText('label[for="map-seed"]', 'start.seed');
+
+  setText('#btn-castle-quick', 'top.castle');
+  setText('#btn-hero-sheet', 'top.hero');
+  setText('#btn-kingdom', 'top.kingdom');
+  setText('#btn-codex', 'top.codex');
+  setText('#btn-achievements', 'top.ach');
+  setText('#btn-settings', 'top.settings');
+  setText('#btn-endturn', 'top.endturn');
+  setText('.qt-title', 'qt.title');
+  setText('#btn-adv-spell', 'hero.adv');
+  setText('#btn-hero-center', 'hero.center');
+  setText('#btn-undo', 'hero.undo');
+  setText('#hint', 'hint.map');
+
+  setText('#btn-wait', 'bat.wait');
+  setText('#btn-defend', 'bat.defend');
+  setText('#btn-quick-resolve', 'bat.quick');
+  setText('#btn-retreat', 'bat.retreat');
+
+  const langBtn = document.getElementById('btn-lang-toggle');
+  if (langBtn) langBtn.textContent = currentLang === 'zh' ? '🌐 EN' : '🌐 中文';
+}

@@ -1016,6 +1016,23 @@ export class WorldMap {
       // 缩放 wrapper 则补偿量一起缩放，底部始终贴合 y=0。与 refreshObjectMeshes 保持一致。
       mesh.scale.multiplyScalar(data.boss ? 1.5 : 1.15);
       const total = data.stacks.reduce((s, st) => s + st.count, 0);
+      // 强力野怪营地旁点缀微光篝火（黄昏与黑夜点亮冒险氛围）
+      if (total >= 14 || data.boss) {
+        const camp = new THREE.Group();
+        const logM = new THREE.MeshLambertMaterial({ color: 0x4b321d });
+        const l1 = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.34, 5), logM);
+        l1.rotation.z = Math.PI / 2; l1.position.y = 0.05; camp.add(l1);
+        const l2 = l1.clone(); l2.rotation.y = Math.PI / 2; camp.add(l2);
+        const ember = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.11, 0),
+          new THREE.MeshBasicMaterial({ color: data.boss ? 0xff4518 : 0xffa030 })
+        );
+        ember.position.y = 0.14;
+        ember.userData.lamp = true;
+        camp.add(ember);
+        camp.position.set(0.55, 0, 0.42);
+        mesh.add(camp);
+      }
       labelText = data.name || `${UNITS[mainType].name} x${total}`;
       labelY = data.boss ? 3.4 : 2.15;
       labelColor = data.boss ? '#ffd76b' : '#ffb4a8';

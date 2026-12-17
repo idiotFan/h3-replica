@@ -20,6 +20,7 @@ import {
 import { KINGDOM_EVENTS } from './events.js';
 import { setAchievementListener, unlockAchievement, addCareerStat, recordVictory } from './achievements.js';
 import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startMapAmbience, stopMapAmbience, playRichSfx } from './audio_ex.js';
+import { setLang, getLang } from './i18n.js';
 
 // ---------- 冒烟测试参数（?smoke=map|battle） ----------
 const SMOKE = new URLSearchParams(location.search).get('smoke');
@@ -103,6 +104,7 @@ const state = {
   chronicle: [],
   capturedCastles: 0,
   lastBattleReport: null,
+  battleHistory: [],
   battlesWon: 0,
   totalKills: 0,
   barracksUpgraded: false,
@@ -886,6 +888,7 @@ function buildSavePayload() {
       unlockedSpells: state.unlockedSpells,
       chronicle: (state.chronicle || []).slice(-60),
       capturedCastles: state.capturedCastles || 0,
+      battleHistory: (state.battleHistory || []).slice(0, 8),
       battlesWon: state.battlesWon, totalKills: state.totalKills,
       barracksUpgraded: state.barracksUpgraded, won: state.won,
     },
@@ -992,6 +995,8 @@ function applySavedState(s) {
   state.unlockedSpells = s.unlockedSpells || [];
   state.chronicle = Array.isArray(s.chronicle) ? s.chronicle.slice(-60) : [];
   state.capturedCastles = s.capturedCastles || 0;
+  state.battleHistory = Array.isArray(s.battleHistory) ? s.battleHistory.slice(0, 8) : [];
+  state.lastBattleReport = state.battleHistory[0] || null;
   if (Array.isArray(s.heroes) && s.heroes.length) {
     state.heroes = s.heroes.map(h => Object.assign(createBaseHero(), h, { skills: h.skills || {}, artifacts: h.artifacts || [] }));
     state.activeHeroIdx = clamp(s.activeHeroIdx || 0, 0, state.heroes.length - 1);
@@ -1086,6 +1091,7 @@ function resetState(opts = null) {
   state.chronicle = [];
   state.capturedCastles = 0;
   state.lastBattleReport = null;
+  state.battleHistory = [];
   state.battlesWon = 0; state.totalKills = 0; state.barracksUpgraded = false;
   state.won = false; state.over = false;
   clearGrantLog();
@@ -1580,12 +1586,17 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
     const mvpStr = report?.mvp ? ` · MVP ${report.mvp.name}(${report.mvp.dmg}伤)` : '';
     const losslessStr = (startPlayerTotal > 0 && endTotal >= startPlayerTotal) ? ' · 零阵亡完胜！' : '';
     if (report) {
-      state.lastBattleReport = {
+      const rec = {
+        day: state.day,
         title: encounterObj.data.name || UNITS[encounterObj.data.stacks?.[0]?.type]?.name || '遭遇战',
         rounds: report.rounds || 1,
         kills,
         squads: report.squads || [],
       };
+      state.lastBattleReport = rec;
+      state.battleHistory = state.battleHistory || [];
+      state.battleHistory.unshift(rec);
+      if (state.battleHistory.length > 8) state.battleHistory.length = 8;
     }
     ui.toast(`战斗胜利！金币+${reward} 经验+${xpGain}${levelText}${mvpStr}${losslessStr}`, 'good');
     if (guideFlag('firstWin')) ui.guide('按 C 打开城堡建城招兵 · 占领矿场与奇观 · 集齐 3 座方尖碑寻获圣杯！');
@@ -1942,6 +1953,7 @@ document.addEventListener('keydown', e => {
     if (e.code === 'KeyA') battle.toggleAutoBattle?.();
     if (e.code === 'KeyQ') battle.quickResolve?.();
     if (e.code === 'KeyF') battle.cycleSpeed?.();
+    if (e.code === 'KeyL') ui.toggleBattleLog();
     if (e.code === 'KeyR') ui.confirmRetreat(() => battle.retreat());
   }
 }, true);
@@ -2038,7 +2050,7 @@ loop();
 
 // ---------- 调试句柄 ----------
 window.__game = { state, world, ui, getBattle: () => battle, startBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
-  castAdventureSpell, triggerRandomEvent,
+  castAdventureSpell, triggerRandomEvent, setLang, getLang,
   getGpuMemory: () => ({ ...renderer.info.memory }),
   getCamTarget: () => controls.target, getCamPos: () => camera.position,
   // 联调/回归用

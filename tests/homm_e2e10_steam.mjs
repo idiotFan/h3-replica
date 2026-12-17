@@ -71,6 +71,13 @@ async function main() {
   check('4 大剧本选择器存在', await evl(`document.querySelectorAll('#scenario-picker .pick-card').length === 4`));
   check('4 大英雄职业选择器存在', await evl(`document.querySelectorAll('#class-picker .pick-card').length === 4`));
   check('4 大 Steam 挑战词条选择器存在', await evl(`document.querySelectorAll('#mutator-picker .mut-pill').length === 4`));
+  // 测试 Steam 全球双语热切换（中文 -> English -> 中文）
+  await evl(`document.getElementById('btn-lang-toggle').click()`);
+  await sleep(100);
+  check('中/英双语一键热切换至 English 生效', await evl(`__game.getLang() === 'en' && document.getElementById('btn-start-codex').textContent === 'Codex'`));
+  await evl(`document.getElementById('btn-lang-toggle').click()`);
+  await sleep(100);
+  check('双语切换回简体中文无残留', await evl(`__game.getLang() === 'zh' && document.getElementById('btn-start-codex').textContent === '图鉴百科'`));
 
   // 选择双王争霸 + 奥术大法师 + 黄金时代词条 + 自定义种子 + 普通难度开局
   await evl(`document.getElementById('map-seed').value = 'STEAM-98'`);
@@ -300,7 +307,7 @@ async function main() {
   await evl(`document.getElementById('btn-quick-resolve').click()`);
   await waitFor(`__game.state.mode === 'map'`, 10000);
   check('【速战】即时决算战斗并安全返回大地图', await evl(`__game.state.mode === 'map' && __game.state.battlesWon >= 1`));
-  check('战后详尽战报（部队伤亡与输出统计）已生成', await evl(`!!__game.state.lastBattleReport && __game.state.lastBattleReport.squads.length >= 1`));
+  check('战后详尽战报（部队伤亡与输出统计）已生成', await evl(`!!__game.state.lastBattleReport && __game.state.lastBattleReport.squads.length >= 1 && __game.state.battleHistory.length >= 1`));
 
   console.log('\n== 运行时错误 ==');
   console.log(errors.length ? errors.join('\n') : '(无)');
