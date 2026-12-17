@@ -1,5 +1,6 @@
 // ================= 小地图 =================
-import { MAP } from './config.js';
+import { MAP, MINES } from './config.js';
+import { LANDMARKS, ARTIFACTS_FULL } from './content.js';
 import { getRegionAt } from './regions.js';
 
 const TERRAIN_COLORS = { water: '#2e6f9e', grass: '#4f9140', forest: '#2f6b2a', mountain: '#8a8d91' };
@@ -47,8 +48,29 @@ export class Minimap {
       if (!isExplored && !isWater) {
         label = `未知迷雾 (${tx},${ty})`;
       } else {
-        const reg = getRegionAt(tx, ty, this.world.scenario || 'classic', MAP.W, MAP.H);
-        label = `${isWater ? '无尽沧海' : (reg?.name || '奇幻群岛')} (${tx},${ty})`;
+        // 优先雷达侦测鼠标下（含 1 格容错）的已探明战略目标（城堡/黑龙/奇观/矿场/宝物）
+        let hit = null;
+        const objs = this.world.objects;
+        if (objs) {
+          const cand = [
+            objs.get(`${tx},${ty}`),
+            objs.get(`${tx + 1},${ty}`), objs.get(`${tx - 1},${ty}`),
+            objs.get(`${tx},${ty + 1}`), objs.get(`${tx},${ty - 1}`),
+          ].filter(o => o && (!exp || (exp[o.x] && exp[o.x][o.y])));
+          hit = cand[0] || null;
+        }
+        if (hit) {
+          if (hit.kind === 'castle') label = `🏰 ${hit.data?.captured ? (hit.data.name || '光复要塞') : '王国城堡'} (${hit.x},${hit.y})`;
+          else if (hit.kind === 'enemyCastle') label = `🏴 ${hit.data?.name || '敌方城堡'} (${hit.x},${hit.y})`;
+          else if (hit.kind === 'monster') label = hit.data?.boss ? `🐉 黑龙巢穴 (${hit.x},${hit.y})` : `⚔ ${hit.data?.name || '野外守军'} (${hit.x},${hit.y})`;
+          else if (hit.kind === 'mine') label = `⛏ ${MINES[hit.data?.mineType]?.name || '矿场'}${hit.data?.owned ? '[已占]' : ''} (${hit.x},${hit.y})`;
+          else if (hit.kind === 'landmark') label = `✦ ${LANDMARKS[hit.data?.landmark]?.name || '大陆奇观'} (${hit.x},${hit.y})`;
+          else if (hit.kind === 'artifact') label = `💎 ${ARTIFACTS_FULL[hit.data?.artifact]?.name || '传奇宝物'} (${hit.x},${hit.y})`;
+          else label = `${getRegionAt(tx, ty, this.world.scenario || 'classic', MAP.W, MAP.H)?.name || '奇幻群岛'} (${tx},${ty})`;
+        } else {
+          const reg = getRegionAt(tx, ty, this.world.scenario || 'classic', MAP.W, MAP.H);
+          label = `${isWater ? '无尽沧海' : (reg?.name || '奇幻群岛')} (${tx},${ty})`;
+        }
       }
       this.hoverTip.textContent = label;
       this.hoverTip.classList.remove('hidden');
@@ -150,6 +172,23 @@ export class Minimap {
       c.fill();
     }
     const h = this.world.hero;
+    // 若英雄存在跨日预设远征路线，于小地图绘制虚线航向与金色目的地圆环
+    if (h?.queuedGoal && (h.queuedGoal.x !== h.x || h.queuedGoal.y !== h.y)) {
+      const qg = h.queuedGoal;
+      c.save();
+      c.strokeStyle = 'rgba(253,224,71,0.82)';
+      c.lineWidth = 1.25;
+      c.setLineDash([3, 3]);
+      c.beginPath();
+      c.moveTo((h.x + 0.5) * s, (h.y + 0.5) * s);
+      c.lineTo((qg.x + 0.5) * s, (qg.y + 0.5) * s);
+      c.stroke();
+      c.setLineDash([]);
+      c.beginPath();
+      c.arc((qg.x + 0.5) * s, (qg.y + 0.5) * s, 3.2, 0, Math.PI * 2);
+      c.stroke();
+      c.restore();
+    }
     c.fillStyle = Math.floor(performance.now() / 400) % 2 ? '#ffffff' : '#3b82f6';
     c.beginPath();
     c.arc((h.x + 0.5) * s, (h.y + 0.5) * s, 3.5, 0, Math.PI * 2);

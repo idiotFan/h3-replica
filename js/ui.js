@@ -3166,6 +3166,23 @@ export class UI {
         }
       }
 
+      // 英雄跨日预设路线虚线与金色目标环
+      const qg = world.hero?.queuedGoal;
+      if (qg && (qg.x !== world.hero.x || qg.y !== world.hero.y)) {
+        c.save();
+        c.strokeStyle = 'rgba(253,224,71,0.88)';
+        c.lineWidth = 1.8;
+        c.setLineDash([5, 4]);
+        c.beginPath();
+        c.moveTo((world.hero.x + 0.5) * s, (world.hero.y + 0.5) * s);
+        c.lineTo((qg.x + 0.5) * s, (qg.y + 0.5) * s);
+        c.stroke();
+        c.setLineDash([]);
+        c.beginPath();
+        c.arc((qg.x + 0.5) * s, (qg.y + 0.5) * s, 5.2, 0, Math.PI * 2);
+        c.stroke();
+        c.restore();
+      }
       // 书签菱形
       if (filter === 'all' || filter === 'bookmark') {
         c.fillStyle = '#ffd76b';
