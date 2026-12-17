@@ -2779,11 +2779,14 @@ export class UI {
         ['locked', `${i18nT('ach.tab.locked', '未解锁')} (${prog.total - prog.done})`],
         ['legendary', i18nT('ach.tab.legendary', '👑 传说成就')],
       ].map(([k, lb]) => `<button class="wm-pill ${filter === k ? 'active' : ''}" data-achf="${k}">${lb}</button>`).join('');
+      const nextHint = rank.nextTitle
+        ? `距晋升【${rank.nextTitle}】还差 <b>${Math.max(0, rank.nextPts - rank.pts)}</b> 荣耀点`
+        : '<b style="color:#fde047">✦ 已登顶最高神话统帅军衔！</b>';
       this.openModal(
         `<div class="modal-title">${icon('trophy', 20)} ${i18nT('ach.title', '生涯成就与名人堂')} (${prog.done}/${prog.total})</div>
          <div class="barracks done" style="flex-direction:column;gap:6px;align-items:stretch;margin-bottom:8px">
            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-             <span>👑 统帅军衔：<b style="color:#fde047;font-size:14.5px">${rank.title}</b>（荣耀点 ${rank.pts}）</span>
+             <span>👑 统帅军衔：<b style="color:#fde047;font-size:14.5px">${rank.title}</b>（荣耀点 ${rank.pts} · ${nextHint}）</span>
              <span style="color:var(--gold);font-size:12px">全成就达成率 <b>${pct}%</b></span>
            </div>
            <div style="height:5px;background:rgba(255,255,255,.1);border-radius:3px;overflow:hidden">
@@ -2799,9 +2802,25 @@ export class UI {
          <div class="wm-filters" style="margin-bottom:8px">${tabs}</div>
          <div class="ach-grid">${cards}</div>
          ${recHtml}
-         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button></div>`
+         <div class="modal-btns">
+           <button id="btn-copy-career" class="btn-gold btn-sm" type="button" title="复制生涯统帅荣誉名片与战绩摘要到剪贴板">📋 复制荣誉名片</button>
+           <button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button>
+         </div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
+      const ccBtn = $('btn-copy-career');
+      if (ccBtn) ccBtn.onclick = () => {
+        const card = [
+          `👑【英雄无敌 3D · 王座纪元 — 统帅生涯荣誉名片】`,
+          `军衔：${rank.title}（荣耀点 ${rank.pts}） | Steam 成就：${prog.done}/${prog.total} (${pct}%)`,
+          `战役通关：${prof.stats.wins} 次（最快 ${prof.stats.bestDay ? prof.stats.bestDay + ' 天' : '—'}） | 三部曲剧情：${campCleared}/3 章`,
+          `无尽试炼塔最高：${arenaRec.bestWave ? `第 ${arenaRec.bestWave} 层` : '未登塔'} | 累计击杀：${prof.stats.totalKills} | 累计施法：${prof.stats.spellsCast}`,
+        ].join('\n');
+        try { navigator.clipboard?.writeText(card)?.catch?.(() => {}); } catch (e) {}
+        playRichSfx('ui_tab');
+        ccBtn.textContent = '✔ 已复制名片';
+        this.toast('📋 已复制统帅生涯荣誉名片到剪贴板！', 'good');
+      };
       this.els.modalBox.querySelectorAll('[data-achf]').forEach(btn => {
         btn.onclick = () => { playRichSfx('ui_tab'); filter = btn.dataset.achf; render(); };
       });
@@ -2812,24 +2831,24 @@ export class UI {
   // ---------- 玩法指南 ----------
   openHelp() {
     this.openModal(
-      `<div class="modal-title">${icon('compass', 20)} 征战指南</div>
+      `<div class="modal-title">${icon('compass', 20)} 征战指南 · 王座纪元典藏版</div>
        <div class="hero-sheet-grid">
          <div class="panel-box">
-           <h3>大地图战略</h3>
+           <h3>四大游戏模式与大地图战略</h3>
            <div class="card-stats" style="font-size:12.5px;line-height:1.8">
-             • 率领英雄探索岛屿：占领<b>矿场</b>获取每日收入，访问<b>风车/水井/角斗场/方尖碑</b>强化军团。<br>
-             • <b>野怪警戒圈</b>：踏入野怪周围 8 格会立即开战，且每 3 天增兵。<br>
-             • <b>城堡建设</b>：按 <b>C</b> 建城招兵！修酒馆可招 3 名英雄，修魔法塔解锁高阶禁咒。<br>
-             • <b>方尖碑与圣杯</b>：参悟 3 座方尖碑揭晓圣杯埋藏点，带回城堡建造圣杯神殿！
+             • <b>四大模式</b>：4 大自由战役剧本 · 3 章节联动《王座纪元三部曲》· 肉鸽【无尽试炼塔】· 全 16 兵种【自定义演武场】（含 <code>SK1:</code> 分享码与 AI 观战）。<br>
+             • <b>城建与多英雄</b>：按 <b>C</b> 修筑 11 座核心城镇建筑、招 3 名传奇副将与锻造神器；<b>18 件宝物 / 6 套传奇套装</b>支持全王国共享行囊自由换装。<br>
+             • <b>22 大奇观与圣杯</b>：参悟 3 座方尖碑掘出圣杯修建【圣杯神殿】解锁 6 阶<b>圣殿天使</b>；探索先知神龛、启蒙图书馆、星辰灯塔、魔力漩涡与龙之圣殿！<br>
+             • <b>右键侦察与外交</b>：大地图右键点击任意敌军/奇观/宝物不耗移动力即时侦察战力、外交归顺率与套装共鸣。
            </div>
          </div>
          <div class="panel-box">
-           <h3>战术六角棋与快捷键</h3>
+           <h3>六角棋战术与全套快捷键</h3>
            <div class="card-stats" style="font-size:12.5px;line-height:1.8">
-             • 大地图：<b>WASD/方向键</b>平移 · <b>右键拖拽</b>平移 · <b>滚轮</b>缩放 · <b>长按地块</b>打书签<br>
-             • 快捷面板：<b>C</b> 城堡 · <b>H</b> 英雄 · <b>M</b> 冒险法术 · <b>T</b> 全景沙盘 · <b>K</b> 王国 · <b>B</b> 图鉴 · <b>Tab</b> 切英雄 · <b>空格</b>结束回合<br>
-             • 战场：<b>W</b> 等待 · <b>D</b> 防御 · <b>S</b> 魔法书 · <b>A</b> 自动战斗 · <b>Q</b> 即时速战 · <b>F</b> 变速(1x/2x/3x) · <b>R</b> 撤退<br>
-             • 兵种特技：神射手连射、皇家狮鹫无限反击、十字军连斩、骑士冲锋、黑龙魔免+龙息穿透！
+             • 大地图：<b>WASD/方向键</b>平移 · <b>右键拖拽</b>旋转 · <b>滚轮</b>缩放 · <b>G</b> 跨日续行 · <b>P</b> 纯净摄影模式<br>
+             • 快捷面板：<b>C</b> 城堡 · <b>H</b> 英雄 · <b>M</b> 冒险法术 · <b>T</b> 世界沙盘 · <b>K</b> 王国 · <b>B</b> 图鉴 · <b>N/Tab</b> 切英雄 · <b>空格</b>结束回合 · <b>F1</b> 完整键位与手柄指南<br>
+             • 战场：<b>W</b> 等待 · <b>D</b> 防御 · <b>S</b> 魔法书(1–9快施) · <b>E</b> 职业绝技 · <b>T</b> 全局危险域 · <b>V</b> 视角 · <b>A</b> 自动 · <b>Q</b> 速战 · <b>F</b> 变速 · <b>R</b> 撤退<br>
+             • 兵种特技：圣殿天使天界裁决+圣光复苏、神射手连射、皇家狮鹫无限反击、十字军连斩、骑士冲锋、黑龙魔免+龙息穿透！
            </div>
          </div>
        </div>

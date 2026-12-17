@@ -89,12 +89,12 @@ export function getCommanderRank() {
   const done = Object.keys(profile.unlocked).length;
   const wins = profile.stats.wins || 0;
   const pts = done * 10 + wins * 25;
-  if (pts >= 320) return { title: '创世神话帝皇', tier: 'legendary', pts };
-  if (pts >= 220) return { title: '永恒至尊皇帝', tier: 'legendary', pts };
-  if (pts >= 140) return { title: '屠龙圣王',     tier: 'epic',      pts };
-  if (pts >= 80)  return { title: '王国大元帅',   tier: 'rare',      pts };
-  if (pts >= 30)  return { title: '银盾统帅',     tier: 'common',    pts };
-  return { title: '见习领主', tier: 'common', pts };
+  if (pts >= 320) return { title: '创世神话帝皇', tier: 'legendary', pts, nextTitle: null, nextPts: 320 };
+  if (pts >= 220) return { title: '永恒至尊皇帝', tier: 'legendary', pts, nextTitle: '创世神话帝皇', nextPts: 320 };
+  if (pts >= 140) return { title: '屠龙圣王',     tier: 'epic',      pts, nextTitle: '永恒至尊皇帝', nextPts: 220 };
+  if (pts >= 80)  return { title: '王国大元帅',   tier: 'rare',      pts, nextTitle: '屠龙圣王',     nextPts: 140 };
+  if (pts >= 30)  return { title: '银盾统帅',     tier: 'common',    pts, nextTitle: '王国大元帅',   nextPts: 80 };
+  return { title: '见习领主', tier: 'common', pts, nextTitle: '银盾统帅', nextPts: 30 };
 }
 
 export function achievementProgress() {

@@ -411,7 +411,8 @@ body.cb-mode .toast.warn { border-color: #f97316; color: #fed7aa; }
 
 /* ---------- 提示气泡 ---------- */
 #toasts { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 90; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; transition: top .18s ease; }
-body:has(#modal:not(.hidden)) #toasts { top: 8px; }
+body:has(#modal:not(.hidden)) #toasts, body:has(#spell-menu) #toasts { top: 8px; }
+body:has(#spell-menu) #battle-quote { opacity: 0 !important; }
 body:has(#modal:not(.hidden)) .toast.guide { display: none; }
 .toast {
   background: rgba(20,15,9,.94); border: 1px solid var(--gold-dark); border-radius: 8px;
@@ -596,7 +597,7 @@ body:has(#modal:not(.hidden)) .toast.guide { display: none; }
 
 /* ---------- 魔法书（居中弹层，避开底部战斗栏） ---------- */
 #spell-menu {
-  position: fixed; top: 45%; left: 50%; transform: translate(-50%, -50%); z-index: 46;
+  position: fixed; top: 45%; left: 50%; transform: translate(-50%, -50%); z-index: 95;
   width: min(500px, 94vw); max-height: 70vh; overflow-y: auto;
   background: linear-gradient(180deg, #281f12, #151009);
   border: 2px solid var(--gold-dark); border-radius: 12px; padding: 14px;
