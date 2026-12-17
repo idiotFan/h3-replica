@@ -402,9 +402,11 @@ async function main() {
     regEl.click();
     const ok = !!document.getElementById('wm-canvas');
     __game.ui.closeModal();
-    return ok;
+    __game.world.pingTile(__game.world.hero.x, __game.world.hero.y, 0xffd76b);
+    const pingOk = !!__game.world._pingRing && __game.world._pingRing.visible === true && !!document.querySelector('#minimap .mm-hover-tip');
+    return ok && pingOk;
   })()`);
-  check('点击目标追踪器疆域条可一键直达全屏战略沙盘', qtWorldMapOk);
+  check('点击目标追踪器疆域条直达战略沙盘，且小地图悬浮坐标与 3D 导航信标光环生效', qtWorldMapOk);
 
   console.log('== 3. 三方尖碑与圣杯奇观 + 周事件 ==');
   await evl(`(() => {

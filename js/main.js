@@ -275,6 +275,7 @@ const ui = new UI({
       camFreeGoal.set(w.x, 0, w.z);
       cameraFree = true;
       glideCameraTo(w.x, w.z, 17, 13);
+      world.pingTile?.(target.x, target.y, (qKey === 'boss' || qKey === 'enemyHero' || qKey === 'enemyCastle') ? 0xf87171 : 0xffd76b);
       sfx('select');
     }
   },
@@ -1704,6 +1705,7 @@ function openWorldMapModal() {
     camFreeGoal.set(w.x, 0, w.z);
     cameraFree = true;
     glideCameraTo(w.x, w.z, 18, 14);
+    world.pingTile?.(tx, ty, 0xffd76b);
   });
 }
 

@@ -294,6 +294,12 @@ body.cb-mode .toast.warn { border-color: #f97316; color: #fed7aa; }
   opacity: .96; cursor: pointer;
 }
 #minimap canvas { display: block; }
+.mm-hover-tip {
+  position: absolute; top: 4px; left: 4px; right: 4px; pointer-events: none; z-index: 6;
+  background: rgba(14, 11, 7, 0.88); border: 1px solid rgba(212, 168, 68, 0.52);
+  color: #fde68a; font-size: 10px; font-weight: 600; text-align: center;
+  padding: 2px 5px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 
 /* ---------- 战场栏（战斗模式，底部两行） ---------- */
 #battlebar {

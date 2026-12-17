@@ -1,5 +1,6 @@
 // ================= 小地图 =================
 import { MAP } from './config.js';
+import { getRegionAt } from './regions.js';
 
 const TERRAIN_COLORS = { water: '#2e6f9e', grass: '#4f9140', forest: '#2f6b2a', mountain: '#8a8d91' };
 const SIZE = 168;
@@ -10,6 +11,9 @@ export class Minimap {
     this.cv = document.createElement('canvas');
     this.cv.width = SIZE; this.cv.height = SIZE;
     container.appendChild(this.cv);
+    this.hoverTip = document.createElement('div');
+    this.hoverTip.className = 'mm-hover-tip hidden';
+    container.appendChild(this.hoverTip);
     this.ctx = this.cv.getContext('2d');
     // 地形静态缓存
     this.terrainCache = document.createElement('canvas');
@@ -20,12 +24,34 @@ export class Minimap {
     this._dragging = false;
     this.cv.style.cursor = 'grab';
     this.cv.title = '点击或按住拖动快速平移大地图镜头';
-    const panToEvent = e => {
+    const tileFromEvent = e => {
       const r = this.cv.getBoundingClientRect();
-      if (!r.width || !r.height) return;
-      const tx = Math.max(0, Math.min(MAP.W - 1, Math.floor((e.clientX - r.left) / r.width * MAP.W)));
-      const ty = Math.max(0, Math.min(MAP.H - 1, Math.floor((e.clientY - r.top) / r.height * MAP.H)));
-      onClickTile(tx, ty);
+      if (!r.width || !r.height) return null;
+      return {
+        tx: Math.max(0, Math.min(MAP.W - 1, Math.floor((e.clientX - r.left) / r.width * MAP.W))),
+        ty: Math.max(0, Math.min(MAP.H - 1, Math.floor((e.clientY - r.top) / r.height * MAP.H))),
+      };
+    };
+    const panToEvent = e => {
+      const pos = tileFromEvent(e);
+      if (pos) onClickTile(pos.tx, pos.ty);
+    };
+    const updateHoverTip = e => {
+      const pos = tileFromEvent(e);
+      if (!pos) return;
+      const { tx, ty } = pos;
+      const exp = this.world.explored;
+      const isWater = this.world.type?.[tx]?.[ty] === 'water';
+      const isExplored = !exp || !!(exp[tx] && exp[tx][ty]);
+      let label = '';
+      if (!isExplored && !isWater) {
+        label = `未知迷雾 (${tx},${ty})`;
+      } else {
+        const reg = getRegionAt(tx, ty, this.world.scenario || 'classic', MAP.W, MAP.H);
+        label = `${isWater ? '无尽沧海' : (reg?.name || '奇幻群岛')} (${tx},${ty})`;
+      }
+      this.hoverTip.textContent = label;
+      this.hoverTip.classList.remove('hidden');
     };
     this.cv.addEventListener('pointerdown', e => {
       if (e.button !== 0) return;
@@ -35,8 +61,12 @@ export class Minimap {
       panToEvent(e);
     });
     this.cv.addEventListener('pointermove', e => {
+      updateHoverTip(e);
       if (!this._dragging) return;
       panToEvent(e);
+    });
+    this.cv.addEventListener('pointerleave', () => {
+      this.hoverTip.classList.add('hidden');
     });
     const endDrag = e => {
       if (!this._dragging) return;

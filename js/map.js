@@ -1805,6 +1805,8 @@ export class WorldMap {
     this._bookmarkMat = null;
     disposeObject3D(this.scene);
     this.scene.clear();
+    this._pingRing = null;
+    this._pingLife = 0;
     this.objects.clear();
     this.enemyHeroes = [];
     this.playerHeroes = [];
@@ -2708,11 +2710,41 @@ export class WorldMap {
     return obj;
   }
 
+  /** 在大地图指定地块闪烁 3D 战略定位信标光环（复用单个网格零 GPU 泄漏） */
+  pingTile(tx, ty, color = 0xffd76b) {
+    if (!this.scene) return;
+    if (!this._pingRing) {
+      const geo = new THREE.RingGeometry(0.62, 0.96, 28);
+      geo.rotateX(-Math.PI / 2);
+      const mat = new THREE.MeshBasicMaterial({
+        color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, depthTest: false,
+      });
+      this._pingRing = new THREE.Mesh(geo, mat);
+      this._pingRing.renderOrder = 16;
+      this._pingRing.visible = false;
+      this.scene.add(this._pingRing);
+    }
+    const w = this.tileWorld(tx, ty);
+    this._pingRing.position.set(w.x, Math.max(0.24, (this.height?.[tx]?.[ty] || 0) + 0.24), w.z);
+    this._pingRing.material.color.setHex(color);
+    this._pingRing.visible = true;
+    this._pingLife = 1.9;
+    this._pingMax = 1.9;
+  }
+
   // ---------- 帧更新 ----------
   update(dt) {
     this.time += dt;
     if (!this.dayLocked) this.dayTime += dt;
     this.updateDayNight();
+    if (this._pingRing && this._pingLife > 0) {
+      this._pingLife = Math.max(0, this._pingLife - dt);
+      const prog = 1 - (this._pingLife / (this._pingMax || 1.9));
+      const wave = (prog * 2) % 1;
+      this._pingRing.scale.setScalar(0.55 + wave * 2.15);
+      this._pingRing.material.opacity = (1 - wave) * (1 - prog * 0.35) * 0.92;
+      if (this._pingLife <= 0) this._pingRing.visible = false;
+    }
     if (this.hoverRing && this.hoverRing.visible) {
       this.hoverRing.scale.setScalar(1 + Math.sin(this.time * 5.2) * 0.06);
     }
