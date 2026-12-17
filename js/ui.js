@@ -1172,7 +1172,7 @@ export class UI {
          ${renderTownPanorama(state)}
          ${tabsHtml}
          ${bodyHtml}
-         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">离开城堡</button></div>`
+         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${i18nT('castle.leave', '离开城堡')}</button></div>`
       );
 
       $('btn-close-modal').onclick = () => { this.closeModal(); onChange(); };
@@ -1984,10 +1984,10 @@ export class UI {
                <div class="stat-box"><span>每日木材</span><b>+${inc.wood}</b></div>
                <div class="stat-box"><span>每日矿石</span><b>+${inc.ore}</b></div>
                <div class="stat-box"><span>占领矿场</span><b>${state.mines.sawmill + state.mines.ore + state.mines.gold} 座</b></div>
-               <div class="stat-box"><span>帝国总战力</span><b style="color:#fde047">${totalMight}</b></div>
+               <div class="stat-box"><span>${i18nT('kingdom.might', '帝国总战力')}</span><b style="color:#fde047">${totalMight}</b></div>
                <div class="stat-box"><span>在编英雄 / 驻军</span><b>${(state.heroes || [state.hero]).length} 将 · ${(state.garrison || []).reduce((s, g) => s + g.count, 0)} 守兵</b></div>
              </div>
-             <h3 style="margin-top:12px">在编英雄军团总览</h3>
+             <h3 style="margin-top:12px">${i18nT('kingdom.roster', '在编英雄军团总览')}</h3>
              ${heroRosterHtml}
              <h3 style="margin-top:12px">已建成城镇设施（控制要塞 ${1 + (state.capturedCastles || 0)} 座）</h3>
              <div style="font-size:12.5px;color:var(--text-mid);line-height:1.7">${bList.length ? bList.join(' · ') : '基础城堡（建议优先建造议会大厅与酒馆）'}</div>
@@ -2083,8 +2083,8 @@ export class UI {
          ${carryBanner}
          <div class="cards-wide" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">${cards}</div>
          <div class="modal-btns">
-           <button id="btn-camp-reset" class="btn-gold btn-danger btn-sm">重置战役进度</button>
-           <button id="btn-close-modal" class="btn-gold">返回主界面</button>
+           <button id="btn-camp-reset" class="btn-gold btn-danger btn-sm">${i18nT('camp.reset', '重置战役进度')}</button>
+           <button id="btn-close-modal" class="btn-gold">${i18nT('ui.back', '返回主界面')}</button>
          </div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
@@ -3817,10 +3817,10 @@ export class UI {
            </div>
          </div>
          <div class="modal-btns">
-           ${onBack ? '<button id="btn-sk-back" class="btn-gold">返回试炼塔</button>' : ''}
-           <button id="btn-sk-rand" class="btn-gold" type="button">🎲 随机史诗对局</button>
-           <button id="btn-skirmish-go" class="btn-gold btn-primary">⚔ 立即开战</button>
-           <button id="btn-close-modal" class="btn-gold">关闭</button>
+           ${onBack ? `<button id="btn-sk-back" class="btn-gold">${i18nT('skirmish.back', '返回试炼塔')}</button>` : ''}
+           <button id="btn-sk-rand" class="btn-gold" type="button">${i18nT('skirmish.rand', '🎲 随机史诗对局')}</button>
+           <button id="btn-skirmish-go" class="btn-gold btn-primary">${i18nT('skirmish.go', '⚔ 立即开战')}</button>
+           <button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button>
          </div>`
       );
       this.els.modalBox.querySelectorAll('[data-sk-preset]').forEach(el => {

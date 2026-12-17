@@ -158,6 +158,17 @@ const DICT = {
   'set.savefile':       { zh: '存档文件', en: 'Save File Export' },
   'hk.title':           { zh: '快捷键与核心机制速查 (F1)', en: 'Controls & Hotkeys Reference (F1)' },
   'ui.close':           { zh: '关闭', en: 'Close' },
+  'ui.back':            { zh: '返回主界面', en: 'Back to Title' },
+  'castle.leave':       { zh: '离开城堡', en: 'Leave Castle' },
+  'skirmish.open':      { zh: '⚔ 自定义战术演武场', en: '⚔ Custom Tactical Skirmish' },
+  'skirmish.title':     { zh: '自定义战术演武场 · 自由沙盘对决', en: 'Custom Tactical Skirmish · Free Battle Sandbox' },
+  'skirmish.rand':      { zh: '🎲 随机史诗对局', en: '🎲 Random Epic Duel' },
+  'skirmish.go':        { zh: '⚔ 立即开战', en: '⚔ Launch Battle' },
+  'skirmish.back':      { zh: '返回试炼塔', en: 'Back to Tower' },
+  'kingdom.might':      { zh: '帝国总战力', en: 'Empire Total Might' },
+  'kingdom.roster':     { zh: '在编英雄军团总览', en: 'Active Hero Legion Roster' },
+  'kingdom.advisor':    { zh: '皇家军师建言', en: 'Royal Advisor Counsel' },
+  'camp.reset':         { zh: '重置战役进度', en: 'Reset Campaign' },
 };
 
 const UNIT_EN = {

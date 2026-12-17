@@ -158,15 +158,31 @@ export function getArenaWave(waveNum, hardcore = false) {
       enemyHero: preset.enemyHero ? { ...preset.enemyHero } : null,
     };
   }
-  // 第 8 层起进入无尽传奇递进波次！
+  // 第 11 层起进入无尽神话传奇递进波次（轮换史诗 Boss 称号、复合天界/黑龙编成与动态攻城）！
   const scale = (1 + (n - 7) * 0.28) * hcMult;
   const themes = ['grass', 'forest', 'waste', 'siege', 'dragon'];
   const isSiege = n % 5 === 0;
   const isBoss = !isSiege && n % 3 === 0;
   const theme = isSiege ? 'siege' : (isBoss ? 'dragon' : themes[(n - 1) % 3]);
+  const MYTHIC_BOSSES = [
+    { title: '焦土灭世龙王议会', hero: '熔岩灾厄龙皇' },
+    { title: '天界陨落圣光军团', hero: '炽焰大审判官' },
+    { title: '永夜冥渊幽魂统御', hero: '苍白冥界大君' },
+    { title: '星界黑龙终焉战阵', hero: '深渊星界霸主' },
+  ];
+  const MYTHIC_SIEGES = [
+    { title: '永恒暗影王城攻防', hero: '暗影摄政大公' },
+    { title: '焦土黑曜要塞强袭', hero: '黑曜铁壁元帅' },
+  ];
+  const MYTHIC_LEGIONS = [
+    { title: '深渊铁血禁卫先锋', hero: '深渊征伐战将' },
+    { title: '天穹狮鹫裁决团',   hero: '狂风狮鹫统领' },
+    { title: '上古魔灵混编军团', hero: '暗影术士督军' },
+  ];
   const stacks = [];
   if (isBoss) {
     stacks.push({ type: 'dragon', count: Math.max(2, Math.round(1.5 * scale)) });
+    if (n >= 12) stacks.push({ type: 'angel', count: Math.max(1, Math.floor((n - 9) / 3)) });
     stacks.push({ type: 'ghost', count: Math.round(14 * scale) });
     stacks.push({ type: 'champion2', count: Math.round(4 * scale) });
   } else if (isSiege) {
@@ -180,15 +196,25 @@ export function getArenaWave(waveNum, hardcore = false) {
     stacks.push({ type: 'ghost', count: Math.round(11 * scale) });
     stacks.push({ type: 'champion', count: Math.round(4 * scale) });
   }
+  const ep = isSiege
+    ? MYTHIC_SIEGES[Math.floor(n / 5) % MYTHIC_SIEGES.length]
+    : isBoss
+      ? MYTHIC_BOSSES[Math.floor(n / 3) % MYTHIC_BOSSES.length]
+      : MYTHIC_LEGIONS[n % MYTHIC_LEGIONS.length];
   return {
     wave: n,
-    title: `第 ${n} 层 · ${isSiege ? '暗影王城攻防' : isBoss ? '无尽龙巢试炼' : '传奇深渊军团'}${hcTag}`,
+    title: `第 ${n} 层 · ${ep.title}${hcTag}`,
     theme,
     isBoss,
     isSiege,
-    enemyHero: (isBoss || isSiege || n >= 9)
-      ? { name: `试炼统帅 Lv.${Math.min(15, n)}`, level: n, atk: Math.round(4 + n * 0.8), def: Math.round(4 + n * 0.8), mp: 12 + n, canCast: true }
-      : null,
+    enemyHero: {
+      name: `${ep.hero} Lv.${Math.min(20, n)}`,
+      level: n,
+      atk: Math.round(4 + n * 0.8),
+      def: Math.round(4 + n * 0.8),
+      mp: 12 + n,
+      canCast: true,
+    },
     stacks,
   };
 }
