@@ -81,7 +81,7 @@ export class Battle {
 
     this.buildField();
     this.deploy();
-    this.ui.updateBattleTools?.({ autoBattle: this.autoBattle, speedMult: this.speedMult, warMachines: this.warMachines });
+    this.ui.updateBattleTools?.({ autoBattle: this.autoBattle, speedMult: this.speedMult, warMachines: this.warMachines, terrainTag: this.heroBonus.terrainTag });
     this.startRound(true);
     this._emitOpeningWarcry();
   }
@@ -117,9 +117,28 @@ export class Battle {
       moralePct: (this.weekEvent?.moraleTemp || 0) + (this.buildings.tavern ? 0.03 : 0) + (this.buildings.castle_keep ? 0.05 : 0),
       dmgReduce: 0,
       dmgPct: 0,
+      rangedBonus: 0,
+      terrainAtk: 0,
+      terrainDef: 0,
+      terrainTag: null,
       dragonSlayer: false,
       unitBonus: cls?.unitBonus || null,
     };
+    // 经典 H3 原生地形主场加成（职业 × 战场生态协同）
+    const cid = h.classId || 'paladin';
+    if (cid === 'ranger' && this.themeKey === 'forest') {
+      out.battleSpd += 1; out.rangedBonus += 0.10;
+      out.terrainTag = '🌲 林地主场 (速+1 射+10%)';
+    } else if (cid === 'paladin' && (this.themeKey === 'grass' || this.themeKey === 'siege')) {
+      out.terrainDef += 1; out.moralePct += 0.05;
+      out.terrainTag = '🛡 圣光主场 (防+1 士气+5%)';
+    } else if (cid === 'warlord' && (this.themeKey === 'waste' || this.themeKey === 'dragon')) {
+      out.terrainAtk += 1; out.dmgPct += 0.08;
+      out.terrainTag = '🔥 焦土战意 (攻+1 伤+8%)';
+    } else if (cid === 'archmage' && (this.themeKey === 'dragon' || this.weekEvent?.id === 'arcane')) {
+      out.spellPct += 0.15;
+      out.terrainTag = '✦ 星界共鸣 (法伤+15%)';
+    }
     if (this.buildings.mage_guild_3) out.spellPct += 0.15;
     const setCounts = {};
     for (const ak of arts) {
@@ -151,7 +170,7 @@ export class Battle {
     if (this.over) return;
     this.autoBattle = !this.autoBattle;
     sfx('click');
-    this.ui.updateBattleTools?.({ autoBattle: this.autoBattle, speedMult: this.speedMult, warMachines: this.warMachines });
+    this.ui.updateBattleTools?.({ autoBattle: this.autoBattle, speedMult: this.speedMult, warMachines: this.warMachines, terrainTag: this.heroBonus.terrainTag });
     this.ui.toast(this.autoBattle ? '已开启 AI 自动战斗（按 A 随时接管）' : '已切换回手动指挥', 'round');
     if (this.autoBattle && !this.busy && this.active && this.active.side === 0) {
       this.busy = true;
@@ -163,7 +182,7 @@ export class Battle {
     this.speedMult = this.speedMult === 1 ? 2 : (this.speedMult === 2 ? 3 : 1);
     try { localStorage.setItem('homm_battle_speed', String(this.speedMult)); } catch (e) {}
     sfx('click');
-    this.ui.updateBattleTools?.({ autoBattle: this.autoBattle, speedMult: this.speedMult, warMachines: this.warMachines });
+    this.ui.updateBattleTools?.({ autoBattle: this.autoBattle, speedMult: this.speedMult, warMachines: this.warMachines, terrainTag: this.heroBonus.terrainTag });
     this.ui.toast(`战斗速度：${this.speedMult}x`, '');
   }
 
@@ -1477,8 +1496,8 @@ export class Battle {
   skill(key) { return (this.hero.skills && this.hero.skills[key]) || 0; }
 
   _combatModifiers(att, def, shoot) {
-    const heroA = att.side === 0 ? this.hero.atk : this.enemyHero.atk;
-    const heroD = def.side === 0 ? this.hero.def : this.enemyHero.def;
+    const heroA = att.side === 0 ? (this.hero.atk + (this.heroBonus.terrainAtk || 0)) : this.enemyHero.atk;
+    const heroD = def.side === 0 ? (this.hero.def + (this.heroBonus.terrainDef || 0)) : this.enemyHero.def;
     let A = att.t.atk + heroA + (att.bloodlustRounds > 0 ? 4 : 0);
     let D = def.t.def + heroD;
     const notes = [];
@@ -1520,6 +1539,7 @@ export class Battle {
       notes.push('专长增伤');
     }
     if (att.side === 0 && this.heroBonus.dmgPct > 0) mult *= (1 + this.heroBonus.dmgPct);
+    if (att.side === 0 && shoot && this.heroBonus.rangedBonus > 0) { mult *= (1 + this.heroBonus.rangedBonus); notes.push('林地狙击'); }
     if (att.side === 0 && this.heroBonus.dragonSlayer && def.type === 'dragon') {
       mult *= 1.25;
       notes.push('屠龙+25%');

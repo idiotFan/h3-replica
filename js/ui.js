@@ -98,6 +98,7 @@ export class UI {
     bindClick('btn-kingdom', () => handlers.onOpenKingdom?.());
     bindClick('btn-codex', () => this.openCodex());
     bindClick('btn-achievements', () => handlers.onOpenAchievements?.());
+    bindClick('btn-mute-quick', () => handlers.onToggleMute?.());
     bindClick('btn-start-codex', () => this.openCodex());
     bindClick('btn-start-campaign', () => this.openCampaignModal(ch => handlers.onStartCampaign?.(ch, this.selectedClass)));
     bindClick('btn-start-arena', () => this.openArenaIntroModal(() => handlers.onStartArena?.(this.selectedClass)));
@@ -450,7 +451,14 @@ export class UI {
       (t.shots ? ` · 弹药 ${st.infiniteAmmo ? '∞' : st.shotsLeft}` : '') + (buffs ? ' · ' + buffs : '') + `</span>` +
       (traits ? `<div class="ai-traits">${traits}</div>` : '');
   }
-  updateBattleTools({ autoBattle, speedMult, warMachines }) {
+  updateMuteButton(muted) {
+    const b = $('btn-mute-quick');
+    if (b) {
+      b.textContent = muted ? '🔇' : '🔊';
+      b.title = muted ? '已静音（点击恢复声音）' : '声音开启中（点击一键静音）';
+    }
+  }
+  updateBattleTools({ autoBattle, speedMult, warMachines, terrainTag }) {
     if (this.els.btnAuto) {
       this.els.btnAuto.classList.toggle('btn-active', !!autoBattle);
       this.els.btnAuto.textContent = autoBattle ? '停止自动 (A)' : '自动 (A)';
@@ -461,6 +469,7 @@ export class UI {
     if (this.els.warMachinesBar) {
       const wm = warMachines || {};
       const list = [];
+      if (terrainTag) list.push(`<span class="wm-badge" style="border-color:#4ade80;color:#86efac">${terrainTag}</span>`);
       if (wm.ballista) list.push('<span class="wm-badge">🏹 重型弩车</span>');
       if (wm.tent) list.push('<span class="wm-badge">✚ 急救帐篷</span>');
       if (wm.ammo_cart) list.push('<span class="wm-badge">📦 弹药车</span>');

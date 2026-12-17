@@ -205,6 +205,17 @@ const ui = new UI({
   onCycleCamera: () => cycleBattleCamera(),
   onRetreat: () => battle && ui.confirmRetreat(() => battle.retreat()),
   onSettings: () => openSettings(),
+  onToggleMute: () => {
+    const m = !state.muted;
+    state.muted = m;
+    setMuted(m);
+    localStorage.setItem('homm_mute', m ? '1' : '0');
+    ui.updateMuteButton(m);
+    if (m) { stopBgm(); stopMapAmbience(); stopCastleMusic(); stopBattleMusic(); }
+    else if (state.mode === 'map') { startBgm(); startMapAmbience(); }
+    else if (state.mode === 'battle' && battle) { startBattleMusic(!!battle.isBoss || !!battle.isSiege); }
+    ui.toast(m ? '🔇 已静音' : '🔊 声音已恢复', '');
+  },
   onSelectSpell: key => battle && battle.selectSpell(key),
   onUndo: () => undoMove(),
   onCenterHero: () => { cameraFree = false; setCameraMap(true); },
@@ -1482,6 +1493,7 @@ function endTurn() {
   const inc = ui.computeDailyIncome(state);
   state.res.gold += inc.gold; state.res.wood += inc.wood; state.res.ore += inc.ore;
   sfx('click');
+  worldFloater(`+${inc.gold}金${inc.wood ? ` +${inc.wood}木` : ''}${inc.ore ? ` +${inc.ore}矿` : ''}`, 'crit');
   ui.toast(`第 ${state.day} 天：金币+${inc.gold} 木材+${inc.wood} 矿石+${inc.ore}`, 'good');
   refreshUI();
   // 野怪每 3 天增长兵力（巨龙狂潮词条下每 2 天增长！）
@@ -1580,6 +1592,7 @@ function openSettings() {
       state.muted = m;
       setMuted(m);
       localStorage.setItem('homm_mute', m ? '1' : '0');
+      ui.updateMuteButton(m);
       if (m) { stopBgm(); stopMapAmbience(); stopCastleMusic(); stopBattleMusic(); }
       else if (state.mode === 'map') { startBgm(); startMapAmbience(); }
     },
@@ -2058,6 +2071,7 @@ function refreshUI() {
   ui.updateTopbar(state);
   ui.updateHeroBar(state.hero);
   ui.updateQuestTracker(state, world);
+  ui.updateMuteButton(state.muted);
   ui.updateHeroTabs(state.heroes, state.activeHeroIdx, idx => switchHero(idx));
 }
 

@@ -122,6 +122,10 @@ async function main() {
   check('挑战词条【黄金时代】生效 (开局金币>=6000)', await evl(`__game.state.mutators.includes('blitz_wealth') && __game.state.res.gold >= 6000`));
 
   check('自定义地图种子已生效', await evl(`__game.world.mapSeed === 'STEAM-98'`));
+  await evl(`document.getElementById('btn-mute-quick')?.click()`);
+  const mutedAfter = await evl(`__game.state.muted === true && document.getElementById('btn-mute-quick')?.textContent === '🔇'`);
+  await evl(`document.getElementById('btn-mute-quick')?.click()`);
+  check('顶栏快捷静音按钮支持一键静音/恢复同步', mutedAfter && await evl(`__game.state.muted === false`));
   check('英雄栏与部队栏渲染定制 SVG 肖像与纹章', await evl(`!!document.querySelector('#hero-info .portrait-svg') && document.querySelectorAll('#army .unit-ico').length >= 3`));
   await evl(`document.querySelector('#army [data-unit-inspect]')?.click()`);
   await sleep(120);
@@ -380,6 +384,7 @@ async function main() {
   })()`);
   await waitFor(`__game.state.mode === 'battle' && __game.getBattle()?.active`, 12000);
   check('黑龙巢穴进入熔岩火山主题战场', await evl(`__game.getBattle().isBoss === true && !!__game.getBattle().lavaMat`));
+  check('大法师在龙巢/奥术生态触发原生地形【星界共鸣】加成', await evl(`!!__game.getBattle().heroBonus.terrainTag && document.getElementById('war-machines-bar').textContent.includes('星界共鸣')`));
   check('6 阶圣杯传奇兵种【圣殿天使】正常部署并触发对黑龙【天界裁决+25%】', await evl(`(() => {
     const b = __game.getBattle();
     const ang = b.aliveStacks(0).find(s => s.type === 'angel');
