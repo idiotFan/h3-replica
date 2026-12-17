@@ -199,6 +199,8 @@ export class Battle {
       else if (this.arenaMod.id === 'swift_wind') { out.battleSpd += 2; out.luckPct += 0.10; }
       else if (this.arenaMod.id === 'holy_aegis') out.startShield = true;
       else if (this.arenaMod.id === 'glass_cannon') { out.dmgPct += 0.25; out.spellPct += 0.25; }
+      else if (this.arenaMod.id === 'marksman_blessing') { out.rangedBonus = (out.rangedBonus || 0) + 0.20; out.infiniteAmmo = true; }
+      else if (this.arenaMod.id === 'vanguard_glory') { out.startBless = true; out.luckPct += 0.12; }
     }
     return out;
   }

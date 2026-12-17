@@ -331,11 +331,13 @@ export function rollArenaDraftChoices(clearedWave, hero, hardcore = false) {
 }
 
 export const DAILY_ARENA_MODIFIERS = [
-  { id: 'mana_surge',   name: '奥术潮汐', desc: '英雄魔力上限 +10、施法耗魔 -1，畅享高阶禁咒连发！' },
-  { id: 'swift_wind',   name: '疾风破阵', desc: '我方全军速度 +2、幸运 +10%，先发制人抢占符文！' },
-  { id: 'titan_clash',  name: '泰坦死斗', desc: '双方兵力规模额外 +35%，爽快百人大军团史诗混战！' },
-  { id: 'holy_aegis',   name: '圣光庇佑', desc: '我军每战开局披覆 2 回合【石肤护盾】，但战后抚恤为 18%！' },
-  { id: 'glass_cannon', name: '烈焰狂澜', desc: '双方伤害与法术威力全面 +25%，极速高爆策略决胜！' },
+  { id: 'mana_surge',        name: '奥术潮汐', desc: '英雄魔力上限 +10、施法耗魔 -1，畅享高阶禁咒连发！' },
+  { id: 'swift_wind',        name: '疾风破阵', desc: '我方全军速度 +2、幸运 +10%，先发制人抢占符文！' },
+  { id: 'titan_clash',       name: '泰坦死斗', desc: '双方兵力规模额外 +35%，爽快百人大军团史诗混战！' },
+  { id: 'holy_aegis',        name: '圣光庇佑', desc: '我军每战开局披覆 2 回合【石肤护盾】，但战后抚恤为 18%！' },
+  { id: 'glass_cannon',      name: '烈焰狂澜', desc: '双方伤害与法术威力全面 +25%，极速高爆策略决胜！' },
+  { id: 'marksman_blessing', name: '神射圣域', desc: '我方远程部队伤害 +20% 且获无限弹药，尽享穿云箭雨压制！' },
+  { id: 'vanguard_glory',    name: '先登死士', desc: '我军每战开局自动获 2 回合【祝福】且暴击幸运 +12%！' },
 ];
 
 export function getDailyArenaModifier(dateStr = null) {

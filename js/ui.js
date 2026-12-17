@@ -1205,8 +1205,16 @@ export class UI {
             const price = ART_PRICE[a.rarity] || 1800;
             const sold = state.marketSold && state.marketSold[idx];
             const can = !sold && state.res.gold >= price;
-            const setTag = a.set && ARTIFACT_SETS[a.set] ? `<div class="card-trait">★ ${ARTIFACT_SETS[a.set].name}</div>` : '';
-            return `<div class="card ${sold ? 'card-built' : ''}">
+            const allOwned = new Set([...(hero.artifacts || []), ...(state.relicStash || [])]);
+            const completesSet = !sold && a.set && ARTIFACT_SETS[a.set] && !allOwned.has(ak)
+              && [...allOwned].some(ok => ARTIFACTS_FULL[ok]?.set === a.set);
+            const setTag = a.set && ARTIFACT_SETS[a.set]
+              ? (completesSet
+                  ? `<div class="card-trait" style="color:#e879f9;font-weight:700">✦ 购入即凑齐【${ARTIFACT_SETS[a.set].name}】！</div>`
+                  : `<div class="card-trait">★ ${ARTIFACT_SETS[a.set].name}</div>`)
+              : '';
+            const synStyle = completesSet ? 'style="border-color:#c084fc;box-shadow:0 0 14px rgba(192,132,252,.28)"' : '';
+            return `<div class="card ${sold ? 'card-built' : ''}" ${synStyle}>
               <div>
                 <div class="card-title"><span class="dot" style="background:#${a.color.toString(16).padStart(6, '0')}"></span>${a.name} <small>[${RARITY_LABEL[a.rarity]}]</small></div>
                 <div class="card-stats">${a.desc}</div>${setTag}
@@ -2151,13 +2159,20 @@ export class UI {
           <span style="font-size:12px">📜 <b>王座编年殿堂</b> · 进度 <b>${clearedNums.length}/3</b> 章 · 军衔 <b style="color:var(--gold)">${campTitle}</b>${clearedNums.length ? ` · 最佳累计 <b>${totalDays}</b> 天` : ''}</span>
           ${clearedNums.length ? '<button id="btn-camp-share" class="btn-gold btn-sm" type="button">📋 复制三部曲战绩</button>' : '<small style="color:var(--text-dim)">通关各章即可点亮编年史速通纪录</small>'}
         </div>`;
+      const carryArtNames = (ch?.artifacts || []).map(k => ARTIFACTS_FULL[k]?.name || k);
+      const carryArtHtml = carryArtNames.length
+        ? `<div style="font-size:11px;color:#e9d5ff;margin-top:3px">✦ 继承神器：${carryArtNames.slice(0, 4).join(' · ')}${carryArtNames.length > 4 ? ` 等 ${carryArtNames.length} 件` : ''}</div>`
+        : '';
       const carryBanner = ch
         ? `<div class="barracks done" style="margin-bottom:10px;justify-content:space-between">
              <div style="display:flex;align-items:center;gap:8px">
                ${heroPortrait(ch.classId, 32)}
-               <span><b>历战继承统帅：</b>${ch.name} Lv.${ch.level}（攻${ch.atk} 防${ch.def} 魔${ch.mpMax} · 随身神器 ${ch.artifacts?.length || 0} 件）</span>
+               <div>
+                 <span><b>历战继承统帅：</b>${ch.name} Lv.${ch.level}（攻${ch.atk} 防${ch.def} 魔${ch.mpMax} · 随身神器 ${ch.artifacts?.length || 0} 件）</span>
+                 ${carryArtHtml}
+               </div>
              </div>
-             <small style="color:#4ade80">出征第二/三章自动继承</small>
+             <small style="color:#4ade80;flex-shrink:0">出征第二/三章自动继承</small>
            </div>`
         : `<div class="barracks" style="margin-bottom:10px"><span>完成第一章后，你的英雄等级、属性、技能与全部传奇宝物将跨章节继承至后续史诗战役！</span></div>`;
 
@@ -3693,7 +3708,7 @@ export class UI {
       this.openModal(
         `<div class="modal-title">${icon('trophy', 20)} ${i18nT('arena.title', '无尽试炼塔 · 肉鸽爬塔竞技场')}</div>
          <div class="barracks" style="margin-bottom:8px">
-           <span>最高突破记录：<b>${rec.bestWave ? `第 ${rec.bestWave} 层` : '尚未登塔'}</b> · 累计试炼胜场 <b>${rec.totalWins}</b></span>
+           <span>最高突破记录：<b>${rec.bestWave ? `第 ${rec.bestWave} 层` : '尚未登塔'}</b>${rec.bestWave >= 10 ? ' <small style="color:#fde047;font-weight:700">👑 永恒王座主宰</small>' : ''} · 累计试炼胜场 <b>${rec.totalWins}</b></span>
            <span style="color:#93c5fd">出战英雄：<b>${cls.name}</b></span>
          </div>
          ${resumeBanner}
