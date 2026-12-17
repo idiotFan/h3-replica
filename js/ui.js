@@ -717,10 +717,10 @@ export class UI {
     log.dataset.filter = 'all';
     log.innerHTML = `
       <div class="bl-head">
-        <button class="bl-tab active" data-blf="all" type="button">全部</button>
-        <button class="bl-tab" data-blf="ally" type="button">我方</button>
-        <button class="bl-tab" data-blf="enemy" type="button">敌方</button>
-        <button class="bl-tab" data-blf="spell" type="button">法术</button>
+        <button class="bl-tab active" data-blf="all" type="button">${i18nT('bl.all', '全部')}</button>
+        <button class="bl-tab" data-blf="ally" type="button">${i18nT('bl.ally', '我方')}</button>
+        <button class="bl-tab" data-blf="enemy" type="button">${i18nT('bl.enemy', '敌方')}</button>
+        <button class="bl-tab" data-blf="spell" type="button">${i18nT('bl.spell', '法术')}</button>
         <button class="bl-close" type="button" title="收起战斗日志 (L)">✕</button>
       </div>
       <div class="bl-body"></div>`;
@@ -1661,7 +1661,7 @@ export class UI {
           <div style="font-size:11px;color:var(--text-mid);margin-top:3px;line-height:1.45">${cls.ultimate.desc}</div>
         </div>` : '';
       const formHtml = `
-        <h3 style="margin-top:12px">战场出阵阵型</h3>
+        <h3 style="margin-top:12px">${i18nT('hero.form.title', '战场出阵阵型')}</h3>
         <div style="display:flex;gap:10px;align-items:flex-start;margin-top:5px">
           <div style="flex:1">
             <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -1758,14 +1758,23 @@ export class UI {
       const rawMight = h.army.reduce((s, a) => s + stackPower(a), 0);
       const armyMight = Math.round(rawMight * (1 + ((h.atk || 0) + (h.def || 0)) * 0.03));
       const totalUnits = h.army.reduce((s, a) => s + a.count, 0);
+      const UNIT_TIER = {
+        pikeman: 1, pikeman2: 1, wolf: 1, skeleton: 1,
+        archer: 2, archer2: 2, orc: 2,
+        griffin: 3, griffin2: 3,
+        swordsman: 4, swordsman2: 4, ghost: 4,
+        champion: 5, champion2: 5,
+        angel: 6, dragon: 6,
+      };
       const armyHtml = h.army.map((a, idx) => {
         const t = UNITS[a.type];
         const traits = (UNIT_TRAITS[a.type] || []).map(tr => tr.name).join(' / ');
         const canSplit = a.count >= 2 && h.army.length < 7;
         const stPow = stackPower(a);
+        const uTier = UNIT_TIER[a.type] || 1;
         const tierBadge = t.upgraded
-          ? `<span style="font-size:9.5px;padding:0 4px;border-radius:3px;background:rgba(250,204,21,.18);border:1px solid rgba(250,204,21,.45);color:#fde047">★T${t.tier || 1}</span>`
-          : `<span style="font-size:9.5px;padding:0 4px;border-radius:3px;background:rgba(148,163,184,.14);border:1px solid rgba(148,163,184,.3);color:#cbd5e1">T${t.tier || 1}</span>`;
+          ? `<span style="font-size:9.5px;padding:0 4px;border-radius:3px;background:rgba(250,204,21,.18);border:1px solid rgba(250,204,21,.45);color:#fde047">★T${uTier}</span>`
+          : `<span style="font-size:9.5px;padding:0 4px;border-radius:3px;background:rgba(148,163,184,.14);border:1px solid rgba(148,163,184,.3);color:#cbd5e1">T${uTier}</span>`;
         return `<div class="army-manage-row">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             ${unitBadge(a.type, 16)}
@@ -1811,12 +1820,12 @@ export class UI {
            <div class="panel-box">
              <h3>${i18nT('hero.sec.stats', '核心属性')}</h3>
              <div class="stat-grid">
-               <div class="stat-box"><span>攻击</span><b>${h.atk}</b></div>
-               <div class="stat-box"><span>防御</span><b>${h.def}</b></div>
-               <div class="stat-box"><span>魔法值</span><b style="${h.mp > h.mpMax ? 'color:#c084fc' : ''}">${h.mp > h.mpMax ? '⚡' : ''}${h.mp}/${h.mpMax}</b></div>
-               <div class="stat-box"><span>移动力</span><b>${Math.floor(h.movePoints ?? 0)}/${h.moveMax ?? 15}</b></div>
-               <div class="stat-box" title="高士气可触发额外连动一次"><span>士气 / 幸运</span><b style="color:#fde047">${moralePct}% / ${luckPct}%</b></div>
-               <div class="stat-box" title="综合大法师、魔力技能、三级魔法塔与神器"><span>法术增幅</span><b style="color:#c084fc">+${spellPct}%</b></div>
+               <div class="stat-box"><span>${i18nT('hero.stat.atk', '攻击')}</span><b>${h.atk}</b></div>
+               <div class="stat-box"><span>${i18nT('hero.stat.def', '防御')}</span><b>${h.def}</b></div>
+               <div class="stat-box"><span>${i18nT('hero.stat.mp', '魔法值')}</span><b style="${h.mp > h.mpMax ? 'color:#c084fc' : ''}">${h.mp > h.mpMax ? '⚡' : ''}${h.mp}/${h.mpMax}</b></div>
+               <div class="stat-box"><span>${i18nT('hero.stat.move', '移动力')}</span><b>${Math.floor(h.movePoints ?? 0)}/${h.moveMax ?? 15}</b></div>
+               <div class="stat-box" title="高士气可触发额外连动一次"><span>${i18nT('hero.stat.ml', '士气 / 幸运')}</span><b style="color:#fde047">${moralePct}% / ${luckPct}%</b></div>
+               <div class="stat-box" title="综合大法师、魔力技能、三级魔法塔与神器"><span>${i18nT('hero.stat.sp', '法术增幅')}</span><b style="color:#c084fc">+${spellPct}%</b></div>
              </div>
              <h3 style="margin-top:12px">${i18nT('hero.sec.skills', '已习得技能')}</h3>
              <div class="stat-grid">${skillsHtml}</div>
@@ -1825,9 +1834,9 @@ export class UI {
              ${setHtml}
            </div>
            <div class="panel-box">
-             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;border-bottom:1px solid rgba(118,92,41,.35);padding-bottom:4px;flex-wrap:wrap">
-               <h3 style="margin:0;border:0;padding:0">${i18nT('hero.sec.army', '麾下军团（可调位与分兵）')} <small id="hero-army-might" style="color:#fde047;font-weight:700;margin-left:4px">⚔ 战力 ${armyMight} · ${totalUnits}兵 (${h.army.length}/7)</small></h3>
-               <button id="btn-army-tidy" class="btn-gold btn-sm" title="合并重复兵种并按战力阶位智能排序">${i18nT('hero.btn.tidy', '一键整编')}</button>
+             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;border-bottom:1px solid rgba(118,92,41,.35);padding-bottom:4px;flex-wrap:nowrap">
+               <h3 style="margin:0;border:0;padding:0;white-space:nowrap">${i18nT('hero.sec.army', '麾下军团')} <small id="hero-army-might" style="color:#fde047;font-weight:700;font-size:11px;margin-left:3px">⚔${armyMight} · ${totalUnits}兵(${h.army.length}/7)</small></h3>
+               <button id="btn-army-tidy" class="btn-gold btn-sm" style="flex-shrink:0" title="合并重复兵种并按战力阶位智能排序">${i18nT('hero.btn.tidy', '一键整编')}</button>
              </div>
              ${armyHtml || '<div style="font-size:12px;color:var(--text-dim)">暂无部队</div>'}
              ${caravanHtml}
@@ -1836,8 +1845,8 @@ export class UI {
            </div>
          </div>
          <div class="modal-btns">
-           ${(state.heroes?.length || 1) > 1 ? '<button id="btn-next-hero-modal" class="btn-gold">切换下一位英雄</button>' : ''}
-           <button id="btn-close-modal" class="btn-gold">关闭</button>
+           ${(state.heroes?.length || 1) > 1 ? `<button id="btn-next-hero-modal" class="btn-gold">${i18nT('hero.next', '切换下一位英雄')}</button>` : ''}
+           <button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button>
          </div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
@@ -2558,11 +2567,11 @@ export class UI {
            <button class="tab-btn ${tab === 'skills' ? 'active' : ''}" data-ct="skills">${i18nT('codex.tab.skills', '技能宗师')} (${Object.keys(SKILLS).length})</button>
          </div>
          <div style="display:flex;justify-content:center;align-items:center;gap:6px;margin-bottom:10px">
-           <input id="codex-search" class="seed-input" style="width:min(360px,84%);padding:6px 12px;font-size:12.5px" type="text" placeholder="🔍 输入关键词快速检索（如：飞行、次元之门、龙之圣殿、套装…）" value="${query.replace(/"/g, '&quot;')}">
-           ${query.trim() ? '<button id="btn-codex-clear" class="btn-gold btn-sm" type="button" title="清空检索关键词">✕ 清空</button>' : ''}
+           <input id="codex-search" class="seed-input" style="width:min(360px,84%);padding:6px 12px;font-size:12.5px" type="text" placeholder="${i18nT('codex.search', '🔍 输入关键词快速检索（如：飞行、次元之门、龙之圣殿、套装…）')}" value="${query.replace(/"/g, '&quot;')}">
+           ${query.trim() ? `<button id="btn-codex-clear" class="btn-gold btn-sm" type="button" title="清空检索关键词">${i18nT('codex.clear', '✕ 清空')}</button>` : ''}
          </div>
          ${body}${emptyTip}
-         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭</button></div>`
+         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button></div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
       this.els.modalBox.querySelectorAll('[data-ct]').forEach(b => {
@@ -2623,10 +2632,10 @@ export class UI {
           <span style="color:var(--text-dim)">${{ easy: '简单', normal: '普通', hard: '困难' }[r.diff] || '普通'} · ${r.date || ''}</span>
         </div>`).join('') + `</div>` : '';
       const tabs = [
-        ['all', `全部 (${ACHIEVEMENTS.length})`],
-        ['unlocked', `已解锁 (${prog.done})`],
-        ['locked', `未解锁 (${prog.total - prog.done})`],
-        ['legendary', '👑 传说成就'],
+        ['all', `${i18nT('ach.tab.all', '全部')} (${ACHIEVEMENTS.length})`],
+        ['unlocked', `${i18nT('ach.tab.unlocked', '已解锁')} (${prog.done})`],
+        ['locked', `${i18nT('ach.tab.locked', '未解锁')} (${prog.total - prog.done})`],
+        ['legendary', i18nT('ach.tab.legendary', '👑 传说成就')],
       ].map(([k, lb]) => `<button class="wm-pill ${filter === k ? 'active' : ''}" data-achf="${k}">${lb}</button>`).join('');
       this.openModal(
         `<div class="modal-title">${icon('trophy', 20)} ${i18nT('ach.title', '生涯成就与名人堂')} (${prog.done}/${prog.total})</div>
@@ -2640,15 +2649,15 @@ export class UI {
            </div>
          </div>
          <div class="stat-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:8px">
-           <div class="stat-box"><span>战役通关 / 最快</span><b>${prof.stats.wins}次 / ${prof.stats.bestDay ? prof.stats.bestDay + '天' : '—'}</b></div>
-           <div class="stat-box"><span>三部曲剧情</span><b style="color:#fde047">${campCleared}/3 章</b></div>
-           <div class="stat-box"><span>试炼塔纪录</span><b style="color:#4ade80">${arenaRec.bestWave ? `第 ${arenaRec.bestWave} 层` : '未登塔'}</b></div>
-           <div class="stat-box"><span>总击杀 / 施法</span><b>${prof.stats.totalKills} / ${prof.stats.spellsCast}</b></div>
+           <div class="stat-box"><span>${i18nT('ach.stat.wins', '战役通关 / 最快')}</span><b>${prof.stats.wins}次 / ${prof.stats.bestDay ? prof.stats.bestDay + '天' : '—'}</b></div>
+           <div class="stat-box"><span>${i18nT('ach.stat.camp', '三部曲剧情')}</span><b style="color:#fde047">${campCleared}/3 章</b></div>
+           <div class="stat-box"><span>${i18nT('ach.stat.arena', '试炼塔纪录')}</span><b style="color:#4ade80">${arenaRec.bestWave ? `第 ${arenaRec.bestWave} 层` : '未登塔'}</b></div>
+           <div class="stat-box"><span>${i18nT('ach.stat.combat', '总击杀 / 施法')}</span><b>${prof.stats.totalKills} / ${prof.stats.spellsCast}</b></div>
          </div>
          <div class="wm-filters" style="margin-bottom:8px">${tabs}</div>
          <div class="ach-grid">${cards}</div>
          ${recHtml}
-         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭</button></div>`
+         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button></div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
       this.els.modalBox.querySelectorAll('[data-achf]').forEach(btn => {

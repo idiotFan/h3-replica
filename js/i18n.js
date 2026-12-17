@@ -62,14 +62,11 @@ const DICT = {
   'hero.report':    { zh: '📊 战报', en: '📊 Reports' },
   'hero.sleep':     { zh: '💤 休整', en: '💤 Sleep' },
   'photo.exit':     { zh: '📷 纯净摄影模式 · 按 P / ESC 或点击此处恢复界面', en: '📷 Photo Mode · Press P / ESC or Click to Restore HUD' },
-  'skirmish.open':  { zh: '⚔ 自定义战术演武场', en: '⚔ Custom Skirmish' },
-  'skirmish.title': { zh: '自定义战术演武场 · 自由沙盘对决', en: 'Custom Tactical Skirmish · Sandbox Duel' },
   'adv.title':      { zh: '冒险法术 · 大地图战略魔典', en: 'Adventure Magic · World Map Grimoire' },
   'set.sfxTest':    { zh: '🔊 试听', en: '🔊 Test' },
   'set.export':     { zh: '导出 JSON', en: 'Export JSON' },
   'set.import':     { zh: '导入 JSON', en: 'Import JSON' },
   'set.returnTitle':{ zh: '返回主菜单', en: 'Main Menu' },
-  'ui.back':        { zh: '返回主界面', en: 'Back' },
 
   // 动态内容英文映射（剧本 / 英雄 / 词条）
   'scen.classic':      { zh: '翡翠龙岛', en: 'Emerald Isle' },
@@ -140,7 +137,7 @@ const DICT = {
   'hero.sec.stats':     { zh: '核心属性', en: 'Core Attributes' },
   'hero.sec.skills':    { zh: '已习得技能', en: 'Learned Skills' },
   'hero.sec.relics':    { zh: '宝物与传奇套装', en: 'Relics & Legendary Sets' },
-  'hero.sec.army':      { zh: '麾下军团（可调位与分兵）', en: 'Army Roster (Reorder & Split)' },
+  'hero.sec.army':      { zh: '麾下军团', en: 'Army Roster' },
   'hero.btn.tidy':      { zh: '一键整编', en: 'Auto-Sort' },
   'codex.tab.units':    { zh: '兵种与特技', en: 'Units & Traits' },
   'codex.tab.spells':   { zh: '魔法典籍', en: 'Spell Grimoire' },
@@ -169,6 +166,31 @@ const DICT = {
   'kingdom.roster':     { zh: '在编英雄军团总览', en: 'Active Hero Legion Roster' },
   'kingdom.advisor':    { zh: '皇家军师建言', en: 'Royal Advisor Counsel' },
   'camp.reset':         { zh: '重置战役进度', en: 'Reset Campaign' },
+
+  // 第三轮 Steam 全球化双语深化（战斗日志/英雄档案/图鉴/成就/续行）
+  'bl.all':             { zh: '全部', en: 'All' },
+  'bl.ally':            { zh: '我方', en: 'Ally' },
+  'bl.enemy':           { zh: '敌方', en: 'Foe' },
+  'bl.spell':           { zh: '法术', en: 'Spell' },
+  'hero.stat.atk':      { zh: '攻击', en: 'Attack' },
+  'hero.stat.def':      { zh: '防御', en: 'Defense' },
+  'hero.stat.mp':       { zh: '魔法值', en: 'Mana' },
+  'hero.stat.move':     { zh: '移动力', en: 'Movement' },
+  'hero.stat.ml':       { zh: '士气 / 幸运', en: 'Morale / Luck' },
+  'hero.stat.sp':       { zh: '法术增幅', en: 'Spell Power' },
+  'hero.form.title':    { zh: '战场出阵阵型', en: 'Battle Formation' },
+  'hero.next':          { zh: '切换下一位英雄', en: 'Next Hero' },
+  'hero.continueRoute': { zh: '🧭 续行 (G)', en: '🧭 Resume (G)' },
+  'codex.search':       { zh: '🔍 输入关键词快速检索（如：飞行、次元之门、龙之圣殿、套装…）', en: '🔍 Search codex (e.g. Flying, Portal, Dragon, Set…)' },
+  'codex.clear':        { zh: '✕ 清空', en: '✕ Clear' },
+  'ach.tab.all':        { zh: '全部', en: 'All' },
+  'ach.tab.unlocked':   { zh: '已解锁', en: 'Unlocked' },
+  'ach.tab.locked':     { zh: '未解锁', en: 'Locked' },
+  'ach.tab.legendary':  { zh: '👑 传说成就', en: '👑 Legendary' },
+  'ach.stat.wins':      { zh: '战役通关 / 最快', en: 'Victories / Best' },
+  'ach.stat.camp':      { zh: '三部曲剧情', en: 'Campaign' },
+  'ach.stat.arena':     { zh: '试炼塔纪录', en: 'Arena Best' },
+  'ach.stat.combat':    { zh: '总击杀 / 施法', en: 'Kills / Casts' },
 };
 
 const UNIT_EN = {
@@ -258,6 +280,7 @@ export function applyStaticI18n() {
   setText('#btn-hero-center', 'hero.center');
   setText('#btn-last-report', 'hero.report');
   setText('#btn-hero-sleep', 'hero.sleep');
+  setText('#btn-continue-route', 'hero.continueRoute');
   setText('#btn-undo', 'hero.undo');
   setText('#hint', 'hint.map');
 
