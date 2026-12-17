@@ -1470,6 +1470,11 @@ export class UI {
       ? `<div class="chronicle-list">${chronicle.slice(0, 20).map(c => `<div class="chronicle-item"><b>第${c.day}天</b>${c.text}</div>`).join('')}</div>`
       : '<div style="font-size:12px;color:var(--text-dim);margin-top:4px">征程刚刚启幕，静候史诗书写…</div>';
     const seedBadge = world?.mapSeed ? `<small style="font-size:11px;color:var(--text-dim);margin-left:8px">种子: ${world.mapSeed}</small>` : '';
+    const totalMight = (state.heroes || [state.hero]).reduce((sum, hr) =>
+      sum + (hr.army || []).reduce((s, a) => {
+        const u = UNITS[a.type];
+        return s + (u ? Math.round((u.hp * 0.4 + (u.dmg[0] + u.dmg[1]) * 1.4 + u.atk + u.def) * a.count) : 0);
+      }, 0), 0);
     const history = (state.battleHistory && state.battleHistory.length)
       ? state.battleHistory
       : (state.lastBattleReport ? [state.lastBattleReport] : []);
@@ -1510,6 +1515,8 @@ export class UI {
                <div class="stat-box"><span>每日木材</span><b>+${inc.wood}</b></div>
                <div class="stat-box"><span>每日矿石</span><b>+${inc.ore}</b></div>
                <div class="stat-box"><span>占领矿场</span><b>${state.mines.sawmill + state.mines.ore + state.mines.gold} 座</b></div>
+               <div class="stat-box"><span>帝国总战力</span><b style="color:#fde047">${totalMight}</b></div>
+               <div class="stat-box"><span>在编英雄</span><b>${(state.heroes || [state.hero]).length} 位</b></div>
              </div>
              <h3 style="margin-top:12px">已建成城镇设施</h3>
              <div style="font-size:12.5px;color:var(--text-mid);line-height:1.7">${bList.length ? bList.join(' · ') : '基础城堡（建议优先建造议会大厅与酒馆）'}</div>
@@ -1907,6 +1914,26 @@ export class UI {
     );
     $('arena-atk').onclick = () => { this.closeModal(); onPick('atk'); };
     $('arena-def').onclick = () => { this.closeModal(); onPick('def'); };
+  }
+
+  // ---------- 上古龙之圣殿高危秘境确认弹窗 ----------
+  openDragonUtopiaConfirm(onEnter) {
+    this.openModal(
+      `<div class="modal-title">${icon('dragon', 20)} 上古龙之圣殿 · 传说级秘境</div>
+       <div class="modal-res" style="color:#fca5a5">警告：圣殿深处蛰伏着【远古黑龙 + 皇家狮鹫 + 幽灵】守卫军团，凶险异常，却藏有全大陆最丰厚的龙族重宝！</div>
+       <div class="skill-cards">
+         <div class="skill-card" id="utopia-enter" style="border-color:rgba(245,158,11,.6)">
+           <div class="skill-name">${icon('sword', 18)} 强袭上古龙之圣殿</div>
+           <div class="skill-desc">击溃守殿古龙必得 <b>5000 金币</b> + <b>2 件史诗/传说神器</b> + <b>800 经验</b>！</div>
+         </div>
+         <div class="skill-card" id="utopia-leave">
+           <div class="skill-name">${icon('move', 18)} 暂且避其锋芒</div>
+           <div class="skill-desc">先集结高阶精锐军团与治疗/防御法术后再来挑战</div>
+         </div>
+       </div>`
+    );
+    $('utopia-enter').onclick = () => { this.closeModal(); onEnter?.(); };
+    $('utopia-leave').onclick = () => this.closeModal();
   }
 
   // ---------- 远古失落宝库探险确认弹窗 ----------

@@ -568,7 +568,7 @@ function castAdventureSpell(spellKey, targetCastle = null) {
     h.mp -= sp.cost;
     let found = 0;
     for (const o of world.objects.values()) {
-      if (o.kind === 'mine' || (o.kind === 'landmark' && (o.data.landmark === 'obelisk' || o.data.landmark === 'vault'))) {
+      if (o.kind === 'mine' || (o.kind === 'landmark' && (o.data.landmark === 'obelisk' || o.data.landmark === 'vault' || o.data.landmark === 'dragon_utopia' || o.data.landmark === 'university'))) {
         world.revealRadius(o.x, o.y, 2);
         found++;
       }
@@ -816,6 +816,28 @@ function handleLandmark(obj) {
         },
       };
       startBattle(vaultEnc);
+    });
+    return;
+  } else if (lk === 'dragon_utopia') {
+    if (obj.data.cleared) { ui.toast('上古龙之圣殿中的龙族重宝已被你收入囊中', ''); return; }
+    ui.openDragonUtopiaConfirm(() => {
+      const sc = DIFF.monsterScale || 1;
+      const utopiaEnc = {
+        kind: 'monster', x: obj.x, y: obj.y,
+        data: {
+          name: '上古龙之圣殿 · 守殿龙群',
+          isUtopia: true,
+          utopiaObj: obj,
+          theme: 'dragon',
+          reward: 5000,
+          stacks: [
+            { type: 'dragon', count: sc >= 1.2 ? 2 : 1 },
+            { type: 'griffin2', count: Math.max(3, Math.round(4 * sc)) },
+            { type: 'ghost', count: Math.max(5, Math.round(7 * sc)) },
+          ],
+        },
+      };
+      startBattle(utopiaEnc);
     });
     return;
   } else if (lk && lk.startsWith('dwelling_')) {
@@ -1883,14 +1905,14 @@ function startBattle(encounterObj) {
   stopCastleMusic();
   if (!state.muted) {
     playRichSfx('horn');
-    startBattleMusic(!!encounterObj.data.boss || encounterObj.kind === 'enemyCastle');
+    startBattleMusic(!!encounterObj.data.boss || !!encounterObj.data.isUtopia || encounterObj.kind === 'enemyCastle');
   }
   sfx('hit');
 
-  // 按遭遇类型与地形选择专属史诗战场主题（含黑龙火山巢穴与攻城战！）
+  // 按遭遇类型与地形选择专属史诗战场主题（含黑龙火山巢穴、龙之圣殿与攻城战！）
   const tileT = world.type[world.hero.x][world.hero.y];
   let theme = tileT === 'forest' ? 'forest' : (state.scenario === 'ashen' ? 'waste' : (Math.random() < 0.18 ? 'waste' : 'grass'));
-  if (encounterObj.data.boss) theme = 'dragon';
+  if (encounterObj.data.boss || encounterObj.data.isUtopia) theme = 'dragon';
   else if (encounterObj.kind === 'enemyCastle') theme = 'siege';
 
   const startPlayerTotal = state.hero.army.reduce((s, a) => s + a.count, 0);
@@ -2001,7 +2023,23 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
     state.res.gold += reward;
     const xpGain = Math.round(encounterObj.data.stacks.reduce((s, st) => s + UNITS[st.type].hp * st.count, 0) / 8);
     const levelText = grantHeroXp(h, xpGain);
-    if (encounterObj.data.isVault && encounterObj.data.vaultObj) {
+    if (encounterObj.data.isUtopia && encounterObj.data.utopiaObj) {
+      encounterObj.data.utopiaObj.data.cleared = true;
+      grantHeroXp(h, 800);
+      const picks = [];
+      for (let ri = 0; ri < 2; ri++) {
+        const owned = new Set(h.artifacts || []);
+        const rarePool = Object.keys(ARTIFACTS_FULL).filter(k => !owned.has(k) && (ARTIFACTS_FULL[k].rarity === 'epic' || ARTIFACTS_FULL[k].rarity === 'legendary'));
+        const pick = rarePool.length ? rarePool[Math.floor(Math.random() * rarePool.length)] : (ri === 0 ? 'dragon_blade' : 'dragon_scale');
+        applyArtifactEffect(h, world.hero, pick);
+        picks.push(ARTIFACTS_FULL[pick]?.name || pick);
+      }
+      playRichSfx('grail');
+      world.spawnHeroBurst(0xf59e0b);
+      unlockAchievement('utopia_raider');
+      addChronicle(`攻破传说秘境【上古龙之圣殿】，夺得 5000 金币与双神器【${picks.join('、')}】！`);
+      ui.toast(`★ 征服上古龙之圣殿！斩获 5000 金币、+800 经验与双神器【${picks.join('】【')}】！`, 'good');
+    } else if (encounterObj.data.isVault && encounterObj.data.vaultObj) {
       encounterObj.data.vaultObj.data.cleared = true;
       const owned = new Set(h.artifacts || []);
       const rarePool = Object.keys(ARTIFACTS_FULL).filter(k => !owned.has(k) && (ARTIFACTS_FULL[k].rarity === 'epic' || ARTIFACTS_FULL[k].rarity === 'legendary'));

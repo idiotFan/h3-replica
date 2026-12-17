@@ -465,6 +465,31 @@ export function makeLandmarkMesh(kind) {
       g.userData.spinner = astro;
       break;
     }
+    case 'dragon_utopia': {
+      // 经典 H3 上古龙之圣殿（黑曜阶梯宝台 + 鎏金龙角拱殿 + 双焰火盆 + 悬浮红金龙心晶石）
+      const obsMat = matL(0x2a242c);
+      const lavaGlow = matL(0xff6b2b, { emissive: 0xea580c, emissiveIntensity: 1.25 });
+      addMesh(g, new THREE.CylinderGeometry(1.08, 1.22, 0.24, 6), obsMat, 0, 0.12, 0);
+      addMesh(g, new THREE.CylinderGeometry(0.84, 0.94, 0.24, 6), obsMat, 0, 0.36, 0);
+      // 四角鎏金龙柱与双火盆
+      for (const [px, pz] of [[-0.62, -0.52], [0.62, -0.52], [-0.62, 0.52], [0.62, 0.52]]) {
+        addMesh(g, new THREE.CylinderGeometry(0.09, 0.11, 1.35, 6), obsMat, px, 1.05, pz);
+        addMesh(g, new THREE.ConeGeometry(0.14, 0.36, 5), goldMat, px, 1.88, pz);
+      }
+      // 鎏金穹顶冠冕
+      addMesh(g, new THREE.ConeGeometry(0.74, 0.72, 6), goldMat, 0, 1.86, 0);
+      // 前方双赤焰火盆
+      for (const bx of [-0.52, 0.52]) {
+        const fl = addMesh(g, new THREE.OctahedronGeometry(0.14), lavaGlow, bx, 0.66, 0.84, false);
+        fl.userData.lamp = true;
+      }
+      // 悬浮龙心晶石
+      const heart = addMesh(g, new THREE.OctahedronGeometry(0.28),
+        matL(0xfef08a, { emissive: 0xf59e0b, emissiveIntensity: 1.45 }), 0, 2.55, 0, false);
+      heart.userData.lamp = true;
+      g.userData.floatGem = heart;
+      break;
+    }
     case 'grail_site': {
       // 传说圣杯埋藏光柱
       const ring = addMesh(g, new THREE.TorusGeometry(0.7, 0.08, 8, 24), goldMat, 0, 0.18, 0, false);

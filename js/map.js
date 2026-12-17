@@ -1015,6 +1015,11 @@ export class WorldMap {
       }
       this.addObject('landmark', pUniv.x, pUniv.y, { landmark: 'university', courses, visitedHeroes: [] });
     }
+    // 经典 H3 传说秘境【上古龙之圣殿】（高危高回报：5000 金币 + 2 件高阶传奇神器）
+    const pUtopia = freeTile(13);
+    if (pUtopia) {
+      this.addObject('landmark', pUtopia.x, pUtopia.y, { landmark: 'dragon_utopia', cleared: false, visited: false });
+    }
 
     // 普通野怪
     const monsterTypes = ['wolf', 'wolf', 'skeleton', 'skeleton', 'orc', 'orc', 'ghost', 'wolf', 'orc', 'ghost'];
@@ -1146,9 +1151,9 @@ export class WorldMap {
       const lm = LANDMARKS[data.landmark] || { name: '奇观' };
       mesh = createLandmark(data.landmark);
       labelText = data.landmark === 'grail_site' ? '★ 传说圣杯 ★' : lm.name;
-      labelY = data.landmark === 'tower' || data.landmark === 'obelisk' ? 3.2 : 2.45;
-      labelColor = data.landmark === 'grail_site' ? '#fde047' : '#a7f3d0';
-      labelBorder = data.landmark === 'grail_site' ? 'rgba(253,224,71,0.95)' : 'rgba(52,211,153,0.85)';
+      labelY = data.landmark === 'tower' || data.landmark === 'obelisk' ? 3.2 : (data.landmark === 'dragon_utopia' ? 3.05 : 2.45);
+      labelColor = data.landmark === 'grail_site' || data.landmark === 'dragon_utopia' ? '#fde047' : '#a7f3d0';
+      labelBorder = data.landmark === 'dragon_utopia' ? 'rgba(239,68,68,0.92)' : (data.landmark === 'grail_site' ? 'rgba(253,224,71,0.95)' : 'rgba(52,211,153,0.85)');
     }
     else if (kind === 'monster') {
       const mainType = data.stacks[0].type;

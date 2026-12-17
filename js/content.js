@@ -265,6 +265,7 @@ export const LANDMARKS = {
   portal_b:           { name: '星界传送门·北', icon: 'compass', desc: '双向远古巨石传送阵：免费瞬移回【星界传送门·南】！' },
   vault:              { name: '远古失落宝库', icon: 'trophy', desc: '高危探险秘境：击败亡灵守卫必得 2500 金币 + 一件史诗/传说神器！' },
   university:         { name: '帝国魔法学院', icon: 'book', desc: '皇家最高学府：支付 1500 金币任选 4 门精选课程之一直接习得或进阶技能（每英雄限修一次）！', onceHero: true },
+  dragon_utopia:      { name: '上古龙之圣殿', icon: 'dragon', desc: '传说级龙族宝殿：击溃守殿古龙必得 5000 金币 + 2 件史诗/传说神器 + 800 经验！' },
 };
 
 export const MERCENARY_POOL = [
@@ -404,4 +405,5 @@ export const ACHIEVEMENTS = [
   { id: 'arena_champion', name: '试炼塔征服者', rarity: 'epic',      icon: 'trophy',  desc: '在【无尽试炼塔】成功突破第 5 层暗影亲王要塞' },
   { id: 'relic_forger',   name: '神匠锻魂',   rarity: 'rare',      icon: 'fire',    desc: '在皇家铁匠铺亲手锻造一件高阶上古神器' },
   { id: 'portal_walker',  name: '星界旅者',   rarity: 'common',    icon: 'compass', desc: '使用双向星界传送门或回城术完成跨大陆跃迁' },
+  { id: 'utopia_raider',  name: '龙殿掠夺者', rarity: 'legendary', icon: 'dragon',  desc: '攻破大地图传说秘境【上古龙之圣殿】并夺取龙族重宝' },
 ];

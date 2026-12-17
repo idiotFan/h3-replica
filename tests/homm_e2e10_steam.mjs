@@ -300,6 +300,18 @@ async function main() {
     return !!pb && __game.world.hero.x === pb.x && __game.world.hero.y === pb.y;
   })()`));
   check('大地图生成远古失落宝库秘境', await evl(`[...__game.world.objects.values()].some(o => o.kind === 'landmark' && o.data.landmark === 'vault')`));
+  check('大地图生成传说秘境【上古龙之圣殿】并支持高危强袭确认弹窗', await evl(`(() => {
+    const ut = [...__game.world.objects.values()].find(o => o.kind === 'landmark' && o.data.landmark === 'dragon_utopia');
+    if (!ut) return false;
+    __game.world.events.onLandmark(ut);
+    const ok = !!document.getElementById('utopia-enter') && document.getElementById('modal-box').textContent.includes('5000 金币');
+    __game.ui.closeModal();
+    return ok;
+  })()`));
+  await evl(`document.getElementById('btn-kingdom')?.click()`);
+  await sleep(120);
+  check('王国总览展示帝国总战力与皇家军师建言', await evl(`document.getElementById('modal-box').textContent.includes('帝国总战力') && document.getElementById('modal-box').textContent.includes('皇家军师建言')`));
+  await evl(`__game.ui.closeModal()`);
 
   // 测试经典第 16 大地标【帝国魔法学院】付费自选进修技能 + 新增【星界秘法套装】
   await evl(`(() => {
