@@ -294,6 +294,16 @@ export class UI {
       { key: 'barracks', done: !!state.barracksUpgraded, text: '升级兵营解锁精锐禁卫军' },
       { key: 'grail', done: grailDone, text: grailDone ? '已建圣杯神殿（帝国巅峰）' : (state.grailFound ? '携带圣杯回城堡修建神殿！' : `参悟远古方尖碑 (${obFound}/${obTotal})`) },
     ];
+    const seerObj = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'seer_hut' && o.data.accepted && !o.data.claimed);
+    if (seerObj) {
+      const qk = seerObj.data.questKind;
+      const cur = qk === 'slay_foes' ? (state.totalKills || 0)
+        : qk === 'level_hero' ? (state.hero?.level || 1)
+        : ((state.mines?.sawmill || 0) + (state.mines?.ore || 0) + (state.mines?.gold || 0));
+      const tgt = qk === 'slay_foes' ? 30 : qk === 'level_hero' ? 3 : 2;
+      const lbl = qk === 'slay_foes' ? '先知悬赏：斩杀敌军' : qk === 'level_hero' ? '先知悬赏：英雄升至 Lv.3' : '先知悬赏：占领矿场';
+      items.push({ key: 'seer', done: cur >= tgt, text: `${lbl} (${Math.min(cur, tgt)}/${tgt})` });
+    }
     const curReg = world.hero ? getRegionAt(world.hero.x, world.hero.y, state.scenario, world.type?.length || 40, world.type?.[0]?.length || 40) : null;
     const regCount = (state.discoveredRegions || ['royal_heartland']).length;
     const campCh = state.campaignChapter ? CAMPAIGN_CHAPTERS.find(x => x.chapter === state.campaignChapter) : null;
@@ -2325,6 +2335,60 @@ export class UI {
   }
 
   // ---------- 上古龙之圣殿高危秘境确认弹窗 ----------
+  // ---------- 经典 H3 第 18 大地标【先知任务神龛】动态王国悬赏弹窗 ----------
+  openSeerHut(obj, state, onClaim) {
+    const qk = obj.data.questKind || 'slay_foes';
+    const meta = {
+      slay_foes: {
+        title: '驱逐暗影 · 战功悬赏',
+        req: '累计在战场击杀至少 30 名敌军士兵',
+        cur: state.totalKills || 0, target: 30,
+        reward: '1800 金币 + 精锐枪兵 ×12（若未升兵营则为枪兵 ×12）',
+      },
+      level_hero: {
+        title: '统帅历练 · 进阶悬赏',
+        req: '将当前英雄等级历练至 Lv.3 及以上',
+        cur: state.hero?.level || 1, target: 3,
+        reward: '随机 1 件稀有/史诗传奇神器 + 500 经验！',
+      },
+      claim_mines: {
+        title: '复兴矿脉 · 建设悬赏',
+        req: '占领全岛任意 2 座资源矿场（伐木场 / 矿石场 / 金矿）',
+        cur: (state.mines?.sawmill || 0) + (state.mines?.ore || 0) + (state.mines?.gold || 0), target: 2,
+        reward: '1500 金币 + 木材 +12 + 矿石 +12！',
+      },
+    }[qk] || { title: '先知委托', req: '完成任务', cur: 0, target: 1, reward: '丰厚奖励' };
+    const ready = meta.cur >= meta.target;
+    const pct = Math.min(100, Math.round((meta.cur / Math.max(1, meta.target)) * 100));
+    this.openModal(
+      `<div class="modal-title">${icon('star', 20)} 先知任务神龛 · ${meta.title}</div>
+       <div class="panel-box" style="margin-bottom:10px">
+         <div style="font-size:13.5px;color:var(--text-hi);line-height:1.75">「年轻的统帅，星辰指引你来到此地。若能完成这桩王国试炼，老朽愿将尘封的秘宝相赠！」</div>
+         <div style="margin-top:8px;font-size:12.5px;color:var(--gold)">✦ 悬赏要求：<b>${meta.req}</b></div>
+         <div style="margin-top:8px">
+           <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px">
+             <span>当前完成进度</span><b style="color:${ready ? '#4ade80' : '#fde047'}">${Math.min(meta.cur, meta.target)} / ${meta.target} (${pct}%)</b>
+           </div>
+           <div style="height:7px;background:rgba(0,0,0,.55);border-radius:4px;overflow:hidden;border:1px solid rgba(118,92,41,.4)">
+             <div style="height:100%;width:${pct}%;background:${ready ? 'linear-gradient(90deg,#22c55e,#86efac)' : 'linear-gradient(90deg,#b8882a,#ffd76b)'}"></div>
+           </div>
+         </div>
+       </div>
+       <div class="barracks done" style="margin-bottom:10px">
+         <span>🎁 <b>先知赏赐</b>：${meta.reward}</span>
+       </div>
+       <div class="modal-btns">
+         ${ready ? '<button id="seer-claim" class="btn-gold btn-primary">✦ 领取先知赏赐</button>' : '<button id="seer-accept" class="btn-gold btn-primary">✔ 铭记委托并继续征程</button>'}
+         <button id="btn-close-modal" class="btn-gold">离开神龛</button>
+       </div>`
+    );
+    const cl = $('seer-claim');
+    if (cl) cl.onclick = () => { this.closeModal(); onClaim?.(); };
+    const ac = $('seer-accept');
+    if (ac) ac.onclick = () => { this.closeModal(); this.toast('📜 已将先知委托记入右上角战役目标！', 'good'); };
+    $('btn-close-modal').onclick = () => this.closeModal();
+  }
+
   openDragonUtopiaConfirm(onEnter) {
     this.openModal(
       `<div class="modal-title">${icon('dragon', 20)} 上古龙之圣殿 · 传说级秘境</div>

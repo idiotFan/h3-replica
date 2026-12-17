@@ -101,7 +101,7 @@ async function main() {
     const tabs = document.querySelectorAll('[data-ct]').length === 5;
     const hasBars = document.querySelectorAll('.cdx-bars').length >= 16;
     const boxTxt0 = document.getElementById('modal-box').textContent;
-    const dynamicCounts = boxTxt0.includes('魔法典籍 (21)') && boxTxt0.includes('传奇宝物 (14)') && boxTxt0.includes('大陆奇观 (17)');
+    const dynamicCounts = boxTxt0.includes('魔法典籍 (21)') && boxTxt0.includes('传奇宝物 (14)') && boxTxt0.includes('大陆奇观 (18)');
     document.querySelector('[data-ct="spells"]')?.click();
     const hasAdvSpell = document.getElementById('modal-box').textContent.includes('次元之门');
     document.querySelector('[data-ct="heroes"]')?.click();
@@ -421,6 +421,18 @@ async function main() {
     const ok = !!document.getElementById('utopia-enter') && document.getElementById('modal-box').textContent.includes('5000 金币');
     __game.ui.closeModal();
     return ok;
+  })()`));
+  check('第 18 大地标【先知任务神龛】生成动态王国委托并支持达标领奖与光柱熄灭', await evl(`(() => {
+    const sh = [...__game.world.objects.values()].find(o => o.kind === 'landmark' && o.data.landmark === 'seer_hut');
+    if (!sh) return false;
+    __game.state.totalKills = Math.max(__game.state.totalKills || 0, 35);
+    __game.state.hero.level = Math.max(__game.state.hero.level || 1, 3);
+    __game.state.mines.sawmill = Math.max(__game.state.mines.sawmill || 0, 2);
+    __game.world.events.onLandmark(sh);
+    const claimBtn = document.getElementById('seer-claim');
+    if (!claimBtn) { __game.ui.closeModal(); return false; }
+    claimBtn.click();
+    return sh.data.claimed === true && !sh.mesh?.userData?.unvisitedBeam?.visible;
   })()`));
   await evl(`document.getElementById('btn-kingdom')?.click()`);
   await sleep(120);

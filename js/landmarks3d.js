@@ -514,6 +514,30 @@ export function makeLandmarkMesh(kind) {
       g.userData.floatGem = heart;
       break;
     }
+    case 'seer_hut': {
+      // 经典 H3 先知任务神龛（青苔圆坛 + 翠金穹顶亭 + 旋转预言星环 + 悬浮翠金先知宝珠）
+      addMesh(g, new THREE.CylinderGeometry(0.88, 0.98, 0.22, 8), stoneMat, 0, 0.11, 0);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        addMesh(g, new THREE.CylinderGeometry(0.08, 0.10, 1.15, 6), woodMat, Math.cos(a) * 0.62, 0.78, Math.sin(a) * 0.62);
+      }
+      addMesh(g, new THREE.ConeGeometry(0.95, 0.72, 8), matL(0x286b4e), 0, 1.68, 0);
+      const orb = addMesh(g, new THREE.OctahedronGeometry(0.24),
+        matL(0x6ee7b7, { emissive: 0x10b981, emissiveIntensity: 1.3 }), 0, 0.96, 0, false);
+      orb.userData.lamp = true;
+      g.userData.floatGem = orb;
+      const ring = addMesh(g, new THREE.TorusGeometry(0.42, 0.045, 6, 20), goldMat, 0, 2.22, 0, false);
+      ring.rotation.x = Math.PI / 2.6;
+      g.userData.beaconSpin = ring;
+      const beam = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.22, 3.2, 8, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+      );
+      beam.position.y = 3.5;
+      g.add(beam);
+      g.userData.unvisitedBeam = beam;
+      break;
+    }
     case 'grail_site': {
       // 传说圣杯埋藏光柱
       const ring = addMesh(g, new THREE.TorusGeometry(0.7, 0.08, 8, 24), goldMat, 0, 0.18, 0, false);

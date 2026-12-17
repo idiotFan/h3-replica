@@ -1163,6 +1163,13 @@ export class WorldMap {
     if (pUtopia) {
       this.addObject('landmark', pUtopia.x, pUtopia.y, { landmark: 'dragon_utopia', cleared: false, visited: false });
     }
+    // 经典 H3 第 18 大地标【先知任务神龛】（随机生成动态悬赏任务，完成即可回神龛领大奖！）
+    const pSeer = freeTile(6, true, true);
+    if (pSeer) {
+      const qTypes = ['slay_foes', 'level_hero', 'claim_mines'];
+      const questKind = choice(qTypes);
+      this.addObject('landmark', pSeer.x, pSeer.y, { landmark: 'seer_hut', questKind, accepted: false, claimed: false, visited: false });
+    }
 
     // 普通野怪
     const monsterTypes = ['wolf', 'wolf', 'skeleton', 'skeleton', 'orc', 'orc', 'ghost', 'wolf', 'orc', 'ghost'];

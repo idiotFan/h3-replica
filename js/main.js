@@ -256,6 +256,8 @@ const ui = new UI({
       target = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'grail_site')
         || objs.find(o => o.kind === 'landmark' && o.data.landmark === 'obelisk' && !o.data.visited && isExp(o));
       if (!target) { ui.toast('请继续探索未知迷雾寻找剩余的远古方尖碑！', 'round'); return; }
+    } else if (qKey === 'seer') {
+      target = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'seer_hut');
     }
     if (target) {
       const w = world.tileWorld(target.x, target.y);
@@ -541,7 +543,15 @@ function triggerRandomEvent(specificId = null) {
     const msg = ch.apply(state, {
       grantXp: xp => { const lt = grantHeroXp(state.hero, xp); if (lt) offerSkillChoices(); },
       revealAround: r => world.revealRadius(world.hero.x, world.hero.y, r),
+      revealRadius: r => world.revealRadius(world.hero.x, world.hero.y, r),
+      revealBoss: () => {
+        if (world.bossPos) world.revealRadius(world.bossPos.x, world.bossPos.y, 7);
+        for (const o of world.objects.values()) {
+          if (o.kind === 'enemyCastle') world.revealRadius(o.x, o.y, 6);
+        }
+      },
       addMove: n => { world.hero.movePoints += n; },
+      grantArtifact: ak => { if (ARTIFACTS_FULL[ak]) applyArtifactEffect(state.hero, world.hero, ak); },
       grantRandomArtifact: () => {
         const owned = new Set(state.hero.artifacts || []);
         const cand = Object.keys(ARTIFACTS_FULL).filter(k => !owned.has(k) && ARTIFACTS_FULL[k].rarity !== 'common');
@@ -919,6 +929,42 @@ function handleLandmark(obj) {
         },
       };
       startBattle(utopiaEnc);
+    });
+    return;
+  } else if (lk === 'seer_hut') {
+    if (obj.data.claimed) { ui.toast('先知已将秘宝相赠，愿星辰指引你的帝国！', ''); return; }
+    obj.data.accepted = true;
+    refreshUI();
+    ui.openSeerHut(obj, state, () => {
+      obj.data.claimed = true;
+      obj.data.visited = true;
+      world.markLandmarkVisited(obj);
+      const qk = obj.data.questKind || 'slay_foes';
+      let msg = '';
+      if (qk === 'slay_foes') {
+        state.res.gold += 1800;
+        const tp = state.barracksUpgraded ? 'pikeman2' : 'pikeman';
+        const ex = h.army.find(a => a.type === tp);
+        if (ex) ex.count += 12; else if (h.army.length < 7) h.army.push({ type: tp, count: 12 });
+        msg = `完成先知战功委托：获得 1800 金币与 ${UNITS[tp].name} ×12！`;
+      } else if (qk === 'level_hero') {
+        const owned = new Set(h.artifacts || []);
+        const pool = Object.keys(ARTIFACTS_FULL).filter(k => !owned.has(k) && (ARTIFACTS_FULL[k].rarity === 'rare' || ARTIFACTS_FULL[k].rarity === 'epic'));
+        const pick = pool.length ? pool[Math.floor(Math.random() * pool.length)] : 'ring_haste';
+        applyArtifactEffect(h, world.hero, pick);
+        const lt = grantHeroXp(h, 500);
+        if (lt) offerSkillChoices();
+        msg = `完成先知历练委托：获赠传奇宝物【${ARTIFACTS_FULL[pick]?.name || pick}】与 +500 经验！`;
+      } else {
+        state.res.gold += 1500; state.res.wood += 12; state.res.ore += 12;
+        msg = '完成先知矿脉委托：获得 1500 金币、木材 +12、矿石 +12！';
+      }
+      playRichSfx('grail');
+      world.spawnHeroBurst(0x34d399);
+      addChronicle(msg);
+      ui.toast(`★ ${msg}`, 'good');
+      refreshUI();
+      saveGame();
     });
     return;
   } else if (lk && lk.startsWith('dwelling_')) {

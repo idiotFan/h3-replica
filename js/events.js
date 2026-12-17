@@ -513,4 +513,166 @@ export const KINGDOM_EVENTS = [
       },
     ],
   },
+  {
+    id: 'elven_traders',
+    title: '银月精灵远航商队',
+    icon: 'wood',
+    desc: '来自外海银月群岛的精灵商队停靠在海岸，他们愿以高价收购王国富余的木矿，或以秘酿灵泉为英雄祝福。',
+    choices: [
+      {
+        id: 'sell_bulk_mats',
+        label: '出售 6 木 + 6 矿换取重金',
+        costText: '消耗 6 木 + 6 矿',
+        desc: '立即获得 2200 金币，迅速填满国库！',
+        canPick: (state) => state.res.wood >= 6 && state.res.ore >= 6,
+        apply: (state) => {
+          state.res.wood -= 6; state.res.ore -= 6; state.res.gold += 2200;
+          return '精灵商队豪掷千金：金币 +2200！';
+        },
+      },
+      {
+        id: 'elven_elixir',
+        label: '以礼相待·获赠银月灵泉',
+        costText: '免费',
+        desc: '英雄魔力上限永久 +2、立即补满魔法，且今日移动力 +4',
+        canPick: () => true,
+        apply: (state, ctx) => {
+          state.hero.mpMax += 2; state.hero.mp = state.hero.mpMax;
+          ctx.addMove(4);
+          return '饮下银月灵泉：魔力上限 +2、魔力回满，今日移动力 +4！';
+        },
+      },
+    ],
+  },
+  {
+    id: 'ancient_monolith',
+    title: '破晓远古星辰石碑',
+    icon: 'compass',
+    desc: '晨雾散尽，一座铭刻着星界古文的石碑在营地外发出璀璨微光，似乎回应着统帅的号令。',
+    choices: [
+      {
+        id: 'monolith_vision',
+        label: '共鸣星图·驱散大片迷雾',
+        costText: '免费',
+        desc: '驱散当前英雄周围 14 格超大范围战争迷雾，并获得 +150 经验',
+        canPick: () => true,
+        apply: (state, ctx) => {
+          ctx.revealRadius(14);
+          ctx.grantXp(150);
+          return '星图共鸣：周围 14 格战争迷雾尽散，经验 +150！';
+        },
+      },
+      {
+        id: 'monolith_might',
+        label: '铭刻战意·强化统帅武艺',
+        costText: '免费',
+        desc: '当前英雄永久 攻击 +1、防御 +1',
+        canPick: () => true,
+        apply: (state) => {
+          state.hero.atk += 1; state.hero.def += 1;
+          return '石碑战意加持：英雄永久攻击 +1、防御 +1！';
+        },
+      },
+    ],
+  },
+  {
+    id: 'fallen_paladin',
+    title: '陨落圣骑的遗愿',
+    icon: 'shield',
+    desc: '巡逻骑兵在古战场遗址发现一位昔日王国圣骑士的雕像与衣冠冢，石台供奉着一件尘封的军团遗物。',
+    choices: [
+      {
+        id: 'claim_heirloom',
+        label: '恭敬承接圣骑遗物',
+        costText: '免费',
+        desc: '立即免费获得 1 件尚未拥有的【稀有/精良】传奇宝物！',
+        canPick: () => true,
+        apply: (state, ctx) => {
+          const owned = new Set(state.hero.artifacts || []);
+          const pool = ['lion_banner', 'clover_luck', 'ring_haste', 'boots', 'book', 'sword', 'shield'].filter(k => !owned.has(k));
+          const pick = pool[0] || 'sword';
+          ctx.grantArtifact?.(pick);
+          return '承接先烈遗志：免费装备传奇宝物一件！';
+        },
+      },
+      {
+        id: 'honor_guard',
+        label: '厚葬忠魂·感召圣殿十字军',
+        costText: '花费 400 金币',
+        desc: '4 名双连斩【十字军】感佩统帅仁义加入麾下！',
+        canPick: (state) => state.res.gold >= 400 && (state.hero.army.some(a => a.type === 'swordsman2') || state.hero.army.length < 7),
+        apply: (state) => {
+          state.res.gold -= 400;
+          const ex = state.hero.army.find(a => a.type === 'swordsman2');
+          if (ex) ex.count += 4; else state.hero.army.push({ type: 'swordsman2', count: 4 });
+          return '忠魂感召：十字军 x4 挥剑加入我军！';
+        },
+      },
+    ],
+  },
+  {
+    id: 'royal_festival',
+    title: '丰收节王国大庆典',
+    icon: 'crown',
+    desc: '王国领地迎来丰收庆典，百姓欢呼雀跃！你可以借机招募志愿民兵或减税蓄力。',
+    choices: [
+      {
+        id: 'festival_levy',
+        label: '号召热血青年从军报国',
+        costText: '免费',
+        desc: '立即免费招募 18 名精锐枪兵（或枪兵）投入战场！',
+        canPick: (state) => state.hero.army.some(a => a.type === (state.barracksUpgraded ? 'pikeman2' : 'pikeman')) || state.hero.army.length < 7,
+        apply: (state) => {
+          const tp = state.barracksUpgraded ? 'pikeman2' : 'pikeman';
+          const ex = state.hero.army.find(a => a.type === tp);
+          if (ex) ex.count += 18; else state.hero.army.push({ type: tp, count: 18 });
+          return `丰收庆典应征入伍：${tp === 'pikeman2' ? '精锐枪兵' : '枪兵'} x18 加入军团！`;
+        },
+      },
+      {
+        id: 'festival_treasury',
+        label: '征收庆典商市税赋',
+        costText: '免费',
+        desc: '立即入账 金币 +1500、木材 +4、矿石 +4',
+        canPick: () => true,
+        apply: (state) => {
+          state.res.gold += 1500; state.res.wood += 4; state.res.ore += 4;
+          return '庆典商市繁盛：金币 +1500、木材 +4、矿石 +4！';
+        },
+      },
+    ],
+  },
+  {
+    id: 'shadow_spy',
+    title: '暗影密探的高价情报',
+    icon: 'skull',
+    desc: '一名神秘斗篷客潜入大帐，声称掌握敌方城堡与黑龙巢穴的布防图，愿以金币或秘密交换。',
+    choices: [
+      {
+        id: 'buy_intel',
+        label: '重金买下敌军布防图',
+        costText: '花费 500 金币',
+        desc: '揭晓敌方要塞与黑龙巢穴周围迷雾，且英雄获得 +300 经验！',
+        canPick: (state) => state.res.gold >= 500,
+        apply: (state, ctx) => {
+          state.res.gold -= 500;
+          ctx.revealBoss?.();
+          ctx.grantXp(300);
+          return '掌控敌情！敌堡与黑龙巢穴视野已揭晓，经验 +300！';
+        },
+      },
+      {
+        id: 'capture_spy',
+        label: '识破诡计·缴获随身盘缠',
+        costText: '免费',
+        desc: '当场识破双面间谍，缴获 750 金币并激发士气（+120 经验）',
+        canPick: () => true,
+        apply: (state, ctx) => {
+          state.res.gold += 750;
+          ctx.grantXp(120);
+          return '缴获密探密金：金币 +750、经验 +120！';
+        },
+      },
+    ],
+  },
 ];

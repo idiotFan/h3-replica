@@ -184,7 +184,7 @@ export const TOWN_BUILDINGS = {
   mage_guild_3: {
     id: 'mage_guild_3', name: '魔法塔 III 级', icon: 'book', category: 'magic',
     cost: { gold: 3000, wood: 10, ore: 10 }, req: ['mage_guild_2'],
-    desc: '解锁 3 阶禁咒【陨石风暴】，法术威力 +15%，魔力上限再 +4',
+    desc: '解锁 3 阶四系终极禁咒【陨石风暴/神圣复活/天界祈祷/地狱火海】及【次元之门】，法术威力 +15%，魔力上限再 +4',
     mpBonus: 4, spellBonus: 0.15,
   },
   tavern: {
@@ -195,17 +195,17 @@ export const TOWN_BUILDINGS = {
   marketplace: {
     id: 'marketplace', name: '王国市场', icon: 'gold', category: 'economy',
     cost: { gold: 800, wood: 4, ore: 4 }, req: [],
-    desc: '开放资源交易所，自由兑换金币、木材与矿石',
+    desc: '开放资源交易所（含批量换购）及皇家宝物商行（支持每日刷新货品）',
   },
   blacksmith: {
     id: 'blacksmith', name: '皇家铁匠铺', icon: 'sword', category: 'military',
     cost: { gold: 1200, wood: 4, ore: 6 }, req: [],
-    desc: '可购买战争器械【重型弩车】与【战地急救帐篷】辅助作战',
+    desc: '可购买三大战争器械（重型弩车/急救帐篷/弹药车），并开启皇家神器锻造炉',
   },
   stables_town: {
     id: 'stables_town', name: '皇家马厩', icon: 'move', category: 'utility',
     cost: { gold: 1500, wood: 8, ore: 2 }, req: [],
-    desc: '所有英雄每日移动力上限 +2，骑士系招募费用 -10%',
+    desc: '所有英雄每日移动力上限 +2，骑士系招募 -10%，并解锁跨图【驿车急调驻军】',
     moveBonus: 2,
   },
   grail_shrine: {
@@ -276,6 +276,7 @@ export const LANDMARKS = {
   vault:              { name: '远古失落宝库', icon: 'trophy', desc: '高危探险秘境：击败亡灵守卫必得 2500 金币 + 一件史诗/传说神器！' },
   university:         { name: '帝国魔法学院', icon: 'book', desc: '皇家最高学府：支付 1500 金币任选 4 门精选课程之一直接习得或进阶技能（每英雄限修一次）！', onceHero: true },
   dragon_utopia:      { name: '上古龙之圣殿', icon: 'dragon', desc: '传说级龙族宝殿：击溃守殿古龙必得 5000 金币 + 2 件史诗/传说神器 + 800 经验！' },
+  seer_hut:           { name: '先知任务神龛', icon: 'star',   desc: '经典 H3 悬赏奇遇：接受先知的随机王国委托，完成后可返回神龛领取精锐军团、传奇神器或丰厚建材赏赐！', once: true },
 };
 
 export const MERCENARY_POOL = [
