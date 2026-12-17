@@ -280,6 +280,19 @@ async function main() {
     return __game.state._marketRerollDay === __game.state.day && Object.keys(__game.state.marketSold || {}).length === 0 && __game.state.marketArtifacts.length === 3;
   })()`);
   check('皇家宝物商行支持每日 500 金一键刷新全新 3 件货品', restockOk);
+  const autoBalOk = await evl(`(() => {
+    const ow = __game.state.res.wood, oo = __game.state.res.ore;
+    __game.state.res.wood = 0; __game.state.res.ore = 0;
+    document.querySelector('[data-tab="build"]')?.click();
+    document.querySelector('[data-tab="market"]')?.click();
+    const btn = document.getElementById('btn-market-autobal');
+    if (!btn || btn.disabled) return false;
+    btn.click();
+    const bought = __game.state.res.wood > 0 || __game.state.res.ore > 0;
+    __game.state.res.wood = ow; __game.state.res.ore = oo;
+    return bought;
+  })()`);
+  check('王国市场支持【军师配平建材】一键按下一推荐建筑缺口购齐木矿', autoBalOk);
   await evl(`__game.ui.closeModal()`);
 
   // 测试经典 H3 大地图右键目标即时侦察卡片（无需耗移动力查看敌军编成与战力对比）

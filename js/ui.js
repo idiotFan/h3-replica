@@ -1030,6 +1030,22 @@ export class UI {
           }).join('') + `</div>`;
         }
       } else if (activeTab === 'market') {
+        const buildPriority = ['grail_shrine', 'city_hall', 'tavern', 'citadel', 'mage_guild_2', 'blacksmith', 'marketplace', 'stables', 'castle_keep', 'mage_guild_3', 'capitol'];
+        const nextBldId = buildPriority.find(bid => {
+          const b = TOWN_BUILDINGS[bid];
+          return b && !bld[bid] && (b.req || []).every(r => r === '__grail__' ? !!state.grailFound : !!bld[r]);
+        });
+        const nextBld = nextBldId ? TOWN_BUILDINGS[nextBldId] : null;
+        const needW = nextBld ? Math.max(0, (nextBld.cost.wood || 0) - state.res.wood) : 0;
+        const needO = nextBld ? Math.max(0, (nextBld.cost.ore || 0) - state.res.ore) : 0;
+        const wPacks = Math.ceil(needW / 2), oPacks = Math.ceil(needO / 2);
+        const autoGold = (wPacks + oPacks) * 350;
+        const autoBalHtml = (bld.marketplace && nextBld && (needW > 0 || needO > 0))
+          ? `<div class="barracks" style="margin-top:8px;border-color:var(--gold)">
+               <span>⚖ <b>军师配平建材</b>：为修建【${nextBld.name}】一键购齐缺口（${wPacks ? `+${wPacks * 2}木 ` : ''}${oPacks ? `+${oPacks * 2}矿` : ''}，共耗 <b>${autoGold}</b> 金）</span>
+               <button id="btn-market-autobal" class="btn-gold btn-primary btn-sm" ${state.res.gold >= autoGold ? '' : 'disabled'}>⚖ 一键补齐建材</button>
+             </div>`
+          : '';
         const marketSection = bld.marketplace ? `
           <div class="sec-title">王国资源市场</div>
           <div class="market-grid">
@@ -1051,7 +1067,7 @@ export class UI {
                 <button data-trade="sell_ore" ${state.res.ore >= 3 ? '' : 'disabled'}>3矿 → 300金</button>
               </div>
             </div>
-          </div>` : `<div class="barracks"><span>尚未修建【王国市场】，建成后可自由兑换金币、木材与矿石。</span></div>`;
+          </div>${autoBalHtml}` : `<div class="barracks"><span>尚未修建【王国市场】，建成后可自由兑换金币、木材与矿石。</span></div>`;
 
         const smithSection = bld.blacksmith ? `
           <div class="sec-title">皇家铁匠铺 · 战争器械</div>
@@ -1345,6 +1361,27 @@ export class UI {
       });
 
       // 市场交易
+      const autoBalBtn = $('btn-market-autobal');
+      if (autoBalBtn) autoBalBtn.onclick = () => {
+        const buildPriority = ['grail_shrine', 'city_hall', 'tavern', 'citadel', 'mage_guild_2', 'blacksmith', 'marketplace', 'stables', 'castle_keep', 'mage_guild_3', 'capitol'];
+        const nid = buildPriority.find(bid => {
+          const b = TOWN_BUILDINGS[bid];
+          return b && !bld[bid] && (b.req || []).every(r => r === '__grail__' ? !!state.grailFound : !!bld[r]);
+        });
+        const nb = nid ? TOWN_BUILDINGS[nid] : null;
+        if (!nb) return;
+        const wp = Math.ceil(Math.max(0, (nb.cost.wood || 0) - state.res.wood) / 2);
+        const op = Math.ceil(Math.max(0, (nb.cost.ore || 0) - state.res.ore) / 2);
+        const costG = (wp + op) * 350;
+        if (costG <= 0 || state.res.gold < costG) return;
+        state.res.gold -= costG;
+        state.res.wood += wp * 2;
+        state.res.ore += op * 2;
+        playRichSfx('coin');
+        this.toast(`⚖ 已为【${nb.name}】一键补齐建材（${wp ? `+${wp * 2}木 ` : ''}${op ? `+${op * 2}矿` : ''}，耗 ${costG} 金）！`, 'good');
+        onChange();
+        render();
+      };
       this.els.modalBox.querySelectorAll('button[data-trade]').forEach(btn => {
         btn.onclick = () => {
           const act = btn.dataset.trade;
@@ -3699,11 +3736,19 @@ export class UI {
          <div class="cg-stats">${stats}</div>
          <div class="modal-btns">
            ${onNextChapter ? '<button id="btn-cg-next-ch" class="btn-gold btn-primary">⚔ 进军下一章（继承英雄）</button>' : ''}
+           <button id="btn-cg-copy" class="btn-gold" type="button">📋 复制通关战报</button>
            <button id="btn-cg-continue" class="btn-gold">继续漫游</button>
            <button id="btn-cg-restart" class="btn-gold ${onNextChapter ? '' : 'btn-primary'}">重新开始</button>
          </div>
        </div>`
     );
+    $('btn-cg-copy').onclick = () => {
+      const plain = `【英雄无敌3D · 史诗凯旋】${epilogue} | ${String(stats || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}`;
+      try { navigator.clipboard?.writeText(plain)?.catch?.(() => {}); } catch (e) {}
+      playRichSfx('ui_tab');
+      $('btn-cg-copy').textContent = '✔ 已复制战报';
+      this.toast('📋 已复制史诗通关战报到剪贴板！', 'good');
+    };
     $('btn-cg-restart').onclick = onRestart;
     $('btn-cg-continue').onclick = () => { this.stopConfetti(); this.closeModal(); onContinue(); };
     if (onNextChapter) $('btn-cg-next-ch').onclick = () => { this.stopConfetti(); this.closeModal(); onNextChapter(); };
