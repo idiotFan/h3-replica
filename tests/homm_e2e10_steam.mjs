@@ -580,9 +580,9 @@ async function main() {
     const b = __game.getBattle();
     return (b.heroBonus.mpDiscount || 0) >= 1 && b.spellCost('fireball') <= 5 && b.heroBonus.spellPct >= 0.50;
   })()`));
-  check('攻打敌方城堡进入专属攻城战地形', await evl(`(() => {
+  check('攻打敌方城堡进入专属攻城战地形（含 3D 护城河阻滞机制与双箭塔）', await evl(`(() => {
     const b = __game.getBattle();
-    return b && b.isSiege === true && b.obstacles.size >= 6 && !!b.siegeTowerPos && !!b.catapultPos && b.siegeWalls.length === 6 && !!b._ambientMotes && !!b.playerHeroVisual && !!b.enemyHeroVisual && b.runeHexes.size === 2;
+    return b && b.isSiege === true && b.obstacles.size >= 6 && !!b.siegeTowerPos && !!b.catapultPos && b.siegeWalls.length === 6 && b.moatHexes?.size === 6 && !b.moatHexes.has('8,4') && !!b._ambientMotes && !!b.playerHeroVisual && !!b.enemyHeroVisual && b.runeHexes.size === 2;
   })()`));
   check('战场【烈焰战魂符文】为驻足单位提供 +20% 实算伤害加成', await evl(`(() => {
     const b = __game.getBattle();

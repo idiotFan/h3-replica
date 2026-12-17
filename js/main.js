@@ -2958,6 +2958,12 @@ renderer.domElement.addEventListener('pointermove', e => {
             `${rune.desc}` +
             (canStep ? `<br><span class="tt-ok">✔ 当前单位可直接进驻占领</span>` : ''));
           shown = true;
+        } else if (battle.moatHexes?.has(`${hoverHex.col},${hoverHex.row}`)) {
+          ui.showTooltip(e.clientX, e.clientY,
+            `<b style="color:#38bdf8">🌊 城堡护城河（暗桩陷阱）</b><br>` +
+            `非飞行陆军踏入将立即停步并受到暗桩刺伤！<br>` +
+            `<span class="tt-safe">✦ 飞行部队可直接飞越 · 中路木质吊桥可安全通过</span>`);
+          shown = true;
         }
         renderer.domElement.style.cursor = canStep ? 'pointer' : 'default';
       } else {

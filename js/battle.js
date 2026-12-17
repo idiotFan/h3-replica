@@ -72,6 +72,8 @@ export class Battle {
     this.reach = new Map();
     this.attackable = new Set();
     this.obstacles = new Set();
+    this.moatHexes = new Set();
+    this.moatMeshes = [];
     this.runeHexes = new Map();
     this.time = 0;
     this.kills = 0;
@@ -393,7 +395,7 @@ export class Battle {
           const c = ri === 2 ? randInt(3, 6) : randInt(4, 7);
           const r = ri === 0 ? randInt(1, 3) : (ri === 1 ? randInt(4, 6) : randInt(2, 5));
           const k = key(c, r);
-          if (!this.obstacles.has(k) && !this.runeHexes.has(k)) { rc = c; rr = r; break; }
+          if (!this.obstacles.has(k) && !this.runeHexes.has(k) && !this.moatHexes.has(k)) { rc = c; rr = r; break; }
         }
         if (rc < 0) continue;
         const w = this.hexWorld(rc, rr);
@@ -606,6 +608,33 @@ export class Battle {
       seg.position.set(w.x, UNIT_Y, w.z);
       s.add(seg);
       this.siegeWalls.push({ col: 9, row: r, mesh: seg, body, mat: segMat, crens, hp: 2, breached: false, pos: new THREE.Vector3(w.x, UNIT_Y + 0.9, w.z) });
+    }
+    // 经典 H3 城堡护城河（城墙前第 8 列 rows 1,2,3,5,6,7 为深蓝尖刺护城河；中路 row 4 为木质安全吊桥，飞行单位可飞越！）
+    const moatWaterMat = new THREE.MeshLambertMaterial({ color: 0x0e4d7a, emissive: 0x0369a1, emissiveIntensity: 0.42, transparent: true, opacity: 0.84 });
+    const moatRimMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
+    const stakeMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+    for (const r of wallRows) {
+      const mk = key(8, r);
+      this.moatHexes.add(mk);
+      const mw = this.hexWorld(8, r);
+      const mg = new THREE.Group();
+      mg.position.set(mw.x, UNIT_Y + 0.02, mw.z);
+      const pool = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.86, 0.04, 6), moatWaterMat.clone());
+      pool.rotation.y = Math.PI / 6;
+      mg.add(pool);
+      const rim = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.84, 6), moatRimMat.clone());
+      rim.rotation.x = -Math.PI / 2;
+      rim.rotation.z = Math.PI / 6;
+      rim.position.y = 0.025;
+      mg.add(rim);
+      for (let si = 0; si < 3; si++) {
+        const ang = (si / 3) * Math.PI * 2 + 0.5;
+        const st = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.22, 4), stakeMat);
+        st.position.set(Math.cos(ang) * 0.42, 0.11, Math.sin(ang) * 0.42);
+        mg.add(st);
+      }
+      s.add(mg);
+      this.moatMeshes.push({ pool, rim, row: r });
     }
     // 城门拱柱 + 木质吊桥 + 升起的铁栅门齿（row 4 两侧立柱，视觉壮观且允许部队杀入城内）
     const gw = this.hexWorld(9, 4);
@@ -939,6 +968,11 @@ export class Battle {
       this.ui.battleLog(`—— 第 ${this.round} 回合 ——`, 'round');
       this.ui.turnBanner(`第 ${this.round} 回合`, 'round');
       sfx('turn');
+      if (this.buildings?.grail_shrine && this.heroMp < this.hero.mpMax) {
+        const gain = Math.min(3, this.hero.mpMax - this.heroMp);
+        this.heroMp += gain;
+        this.ui.battleLog(`✦ 【圣杯神殿】星泉共鸣：英雄每回合自动回复 +${gain} 魔力！`, 'spell');
+      }
     } else {
       this.ui.turnBanner(this.isSiege ? '攻城战打响！' : (this.isBoss ? '决战黑龙巢穴！' : '战斗开始！'), 'start');
       if (this.heroBonus.startBless) {
@@ -1263,7 +1297,9 @@ export class Battle {
           continue;
         }
         const node = { c: nc, r: nr, d: cur.d + 1, prev: cur, noLand: false };
-        res.set(k, node); q.push(node);
+        res.set(k, node);
+        // 经典 H3 护城河：非飞行部队踏入护城河后移动力立即耗尽（停步于此格），飞行部队可直接飞越
+        if (st.t.fly || !this.moatHexes?.has(k)) q.push(node);
       }
     }
     res.delete(key(st.col, st.row));
@@ -1644,6 +1680,15 @@ export class Battle {
         if (landedRune) {
           this.ui.floaterAt(st, `✦ ${landedRune.name}`, 'buff');
           this.ui.battleLog(`✦ ${st.side === 0 ? '我方' : '敌方'} ${st.t.name} 占据【${landedRune.name}】！`, st.side === 0 ? 'ally' : 'enemy');
+        }
+        if (this.isSiege && !st.t.fly && st.side === 0 && this.moatHexes?.has(key(st.col, st.row))) {
+          const moatDmg = Math.max(10, Math.round(18 * (DIFF.bossScale || 1)));
+          const mw = this.hexWorld(st.col, st.row);
+          this.particles.burst(mw.x, 0.55, mw.z, { color: 0x38bdf8, n: 18, speed: 2.2, up: 2.6, life: 0.55 });
+          const mkills = this.applyDamage(st, moatDmg);
+          this.ui.floaterAt(st, `🌊 护城河 -${moatDmg}`, 'dmg', 0.14);
+          this.ui.battleLog(`🌊 ${st.t.name} 涉入敌城【护城河】被迫停步，遭暗桩刺伤 ${moatDmg}${mkills ? `（阵亡 ${mkills}）` : ''}！`, 'enemy');
+          if (!st.alive || this.checkEnd()) { if (!this.over) this.nextTurn(); return; }
         }
         if (then) { then(); return; }
         this.refreshUI();
@@ -3011,6 +3056,13 @@ export class Battle {
       for (let i = 0; i < this.battleBanners.length; i++) {
         const b = this.battleBanners[i];
         b.pivot.rotation.y = b.baseY + Math.sin(this.time * 3.4 + i * 1.8) * 0.24;
+      }
+    }
+    if (this.moatMeshes && this.moatMeshes.length) {
+      for (const mm of this.moatMeshes) {
+        const wv = Math.sin(this.time * 2.8 + mm.row * 0.9);
+        mm.pool.material.emissiveIntensity = 0.36 + wv * 0.12;
+        mm.rim.material.opacity = 0.45 + wv * 0.14;
       }
     }
     // 战场战术秘法符文六角格脉动旋转（空置时上方浮现微光晶石，部队进驻后晶石隐匿不穿模）
