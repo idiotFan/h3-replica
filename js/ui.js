@@ -14,7 +14,7 @@ import { getProfile, isUnlocked, achievementProgress, getCommanderRank } from '.
 import { playRichSfx, stopCastleMusic } from './audio_ex.js';
 import { getLang, setLang, applyStaticI18n, t as i18nT, unitName, spellName } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, loadCampaign, resetCampaign } from './campaign.js';
-import { loadArenaRecord, getArenaWave, loadArenaRun, SKIRMISH_PRESETS, SKIRMISH_THEMES } from './arena.js';
+import { loadArenaRecord, getArenaWave, loadArenaRun, SKIRMISH_PRESETS, SKIRMISH_THEMES, getDailyArenaModifier } from './arena.js';
 import { getRegionAt } from './regions.js';
 
 const $ = id => document.getElementById(id);
@@ -3450,16 +3450,19 @@ export class UI {
   openArenaIntroModal(onBegin, onOpenSkirmish = null) {
     const rec = loadArenaRecord();
     const cls = HERO_CLASSES[this.selectedClass] || HERO_CLASSES.paladin;
+    const dailyMod = getDailyArenaModifier();
     let hardcore = false;
+    let useDaily = false;
     const render = () => {
       const w1 = getArenaWave(1, hardcore);
       const w1Line = w1.stacks.map(s => `${UNITS[s.type]?.name || s.type}×${s.count}`).join('、');
       const classRecs = Object.values(HERO_CLASSES).map(hc => {
         const bw = rec.byClass?.[hc.id] || 0;
+        const medal = bw >= 10 ? '👑 ' : bw >= 5 ? '🥈 ' : bw >= 3 ? '🥉 ' : '';
         const isSel = hc.id === this.selectedClass;
         return `<div class="stat-box" style="${isSel ? 'border-color:var(--gold)' : ''}">
           <span style="display:flex;align-items:center;gap:5px">${heroPortrait(hc.id, 18)} ${hc.name.split(' · ')[1] || hc.title}</span>
-          <b style="color:${bw ? '#4ade80' : 'var(--text-dim)'}">${bw ? `第 ${bw} 层` : '未挑战'}</b>
+          <b style="color:${bw ? '#4ade80' : 'var(--text-dim)'}">${bw ? `${medal}第 ${bw} 层` : '未挑战'}</b>
         </div>`;
       }).join('');
       const savedRun = loadArenaRun();
@@ -3485,9 +3488,13 @@ export class UI {
              <div class="wm-leg-row"><span>👁 首层敌情预览</span><span style="color:#fca5a5">${w1.title}（${w1Line}）</span></div>
            </div>
          </div>
-         <div class="barracks" style="margin-bottom:10px;border-color:${hardcore ? '#f97316' : 'var(--gold-border)'};cursor:pointer" id="btn-arena-hc">
+         <div class="barracks" style="margin-bottom:8px;border-color:${hardcore ? '#f97316' : 'var(--gold-border)'};cursor:pointer" id="btn-arena-hc">
            <span>🔥 <b>狂暴试炼契约</b>：敌军兵力 +25%，但第 1 层起即解锁高阶精锐与史诗/传说神器池，且战后复活升至 40%！</span>
            <button class="btn-gold btn-sm ${hardcore ? 'q-on' : ''}" type="button">${hardcore ? '🔥 已开启' : '未开启'}</button>
+         </div>
+         <div class="barracks" style="margin-bottom:10px;border-color:${useDaily ? '#c084fc' : 'var(--gold-border)'};cursor:pointer" id="btn-arena-daily">
+           <span>⚡ <b>今日试炼异变【${dailyMod.name}】</b>（${dailyMod.date}）：${dailyMod.desc}</span>
+           <button class="btn-gold btn-sm ${useDaily ? 'q-on' : ''}" type="button">${useDaily ? '⚡ 已启用' : '未启用'}</button>
          </div>
          <div class="modal-btns">
            <button id="btn-arena-go" class="btn-gold btn-primary">${icon('sword', 14)} ${hardcore ? '开启狂暴第 1 层' : '踏入第 1 层试炼'}</button>
@@ -3498,7 +3505,8 @@ export class UI {
       const resBtn = $('btn-arena-resume');
       if (resBtn && savedRun) resBtn.onclick = () => { this.closeModal(); onBegin?.({ resume: savedRun }); };
       $('btn-arena-hc').onclick = () => { hardcore = !hardcore; playRichSfx('ui_tab'); render(); };
-      $('btn-arena-go').onclick = () => { this.closeModal(); onBegin?.({ hardcore }); };
+      $('btn-arena-daily').onclick = () => { useDaily = !useDaily; playRichSfx('ui_tab'); render(); };
+      $('btn-arena-go').onclick = () => { this.closeModal(); onBegin?.({ hardcore, dailyMod: useDaily ? dailyMod : null }); };
       const skBtn = $('btn-open-skirmish');
       if (skBtn && onOpenSkirmish) skBtn.onclick = () => { playRichSfx('ui_tab'); onOpenSkirmish(); };
       $('btn-close-modal').onclick = () => this.closeModal();

@@ -2027,6 +2027,7 @@ function startArenaRun(classId = 'paladin', opts = null) {
     state.arena = {
       active: true,
       hardcore: !!sv.hardcore,
+      dailyMod: sv.dailyMod || null,
       wave: Math.max(1, sv.wave || 1),
       totalKills: sv.totalKills || 0,
       hero: Object.assign(createBaseHero(), sv.hero, {
@@ -2058,9 +2059,12 @@ function startArenaRun(classId = 'paladin', opts = null) {
   h.mpMax += (cls.bonus?.mp || 0) + 2;
   h.mp = h.mpMax;
   Object.assign(h.skills, cls.startSkills || {});
+  const dailyMod = opts?.dailyMod || null;
+  if (dailyMod?.id === 'mana_surge') { h.mpMax += 10; h.mp = h.mpMax; }
   state.arena = {
     active: true,
     hardcore: !!opts?.hardcore,
+    dailyMod,
     wave: 1,
     totalKills: 0,
     hero: h,
@@ -2083,7 +2087,10 @@ function launchArenaWave() {
   battleScene.environment = envMap;
   const wDef = getArenaWave(ar.wave, !!ar.hardcore);
   ar.hero.mp = ar.hero.mpMax;
+  const titanMult = ar.dailyMod?.id === 'titan_clash' ? 1.35 : 1;
   const startArmy = ar.hero.army.map(a => ({ ...a }));
+  const battlePlayerArmy = ar.hero.army.map(a => ({ type: a.type, count: Math.max(1, Math.round(a.count * titanMult)) }));
+  const battleEnemyArmy = wDef.stacks.map(s => ({ type: s.type, count: Math.max(1, Math.round(s.count * titanMult)) }));
   flashSceneFade();
   state.mode = 'battle';
   ui.setMode('battle');
@@ -2100,14 +2107,15 @@ function launchArenaWave() {
   }
   battle = new Battle({
     scene: battleScene,
-    playerArmy: startArmy,
-    enemyArmy: wDef.stacks.map(s => ({ ...s })),
+    playerArmy: battlePlayerArmy,
+    enemyArmy: battleEnemyArmy,
     hero: ar.hero,
     enemyHero: wDef.enemyHero || null,
     theme: wDef.theme || 'grass',
     isSiege: !!wDef.isSiege,
     isBoss: !!wDef.isBoss,
     isArena: true,
+    arenaMod: ar.dailyMod || null,
     homeFortress: false,
     mageTier: ar.mageTier,
     unlockedSpells: ar.unlockedSpells,
@@ -2142,7 +2150,7 @@ function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
     }
     const rec = recordArenaWave(ar.wave, ar.hero.classId);
     // 战后抚恤复活伤兵（常规 25% / 狂暴契约 40%），保持肉鸽爬塔流畅爽感
-    const revRate = ar.hardcore ? 0.40 : 0.25;
+    const revRate = ar.dailyMod?.id === 'holy_aegis' ? 0.18 : (ar.hardcore ? 0.40 : 0.25);
     const nextArmy = [];
     for (const st of startArmy) {
       const rem = (surviving || []).find(x => x.type === st.type)?.count || 0;

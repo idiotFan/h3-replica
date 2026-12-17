@@ -49,6 +49,7 @@ export class Battle {
     this.isSiege = !!o.isSiege || !!this.theme.siege;
     this.isBoss = !!o.isBoss || !!this.theme.lava;
     this.isArena = !!o.isArena;
+    this.arenaMod = o.arenaMod || null;
     this.homeFortress = !!o.homeFortress;
     this.mageTier = o.mageTier || 1;
     this.unlockedSpells = o.unlockedSpells || [];
@@ -181,6 +182,13 @@ export class Battle {
       out.moralePct += 0.12;
       out.luckPct += 0.12;
       out.activeSets.push('战旗誓师(+12%士气/幸运)');
+    }
+    if (this.arenaMod) {
+      out.activeSets.push(`⚡ ${this.arenaMod.name}`);
+      if (this.arenaMod.id === 'mana_surge') out.mpDiscount = (out.mpDiscount || 0) + 1;
+      else if (this.arenaMod.id === 'swift_wind') { out.battleSpd += 2; out.luckPct += 0.10; }
+      else if (this.arenaMod.id === 'holy_aegis') out.startShield = true;
+      else if (this.arenaMod.id === 'glass_cannon') { out.dmgPct += 0.25; out.spellPct += 0.25; }
     }
     return out;
   }
@@ -1785,6 +1793,7 @@ export class Battle {
       notes.push('专长增伤');
     }
     if (att.side === 0 && this.heroBonus.dmgPct > 0) mult *= (1 + this.heroBonus.dmgPct);
+    if (att.side === 1 && this.arenaMod?.id === 'glass_cannon') mult *= 1.25;
     if (att.side === 0 && this.heroBonus.griffinDmg > 0 && (att.type === 'griffin' || att.type === 'griffin2')) {
       mult *= (1 + this.heroBonus.griffinDmg);
       notes.push('苍穹统领+20%');

@@ -120,11 +120,14 @@ async function main() {
   await sleep(140);
   const arenaHcOk = await evl(`(() => {
     const hc = document.getElementById('btn-arena-hc');
-    if (!hc) return false;
+    const dm = document.getElementById('btn-arena-daily');
+    if (!hc || !dm) return false;
     hc.click();
-    return document.getElementById('modal-box').textContent.includes('已开启') && document.getElementById('modal-box').textContent.includes('40%');
+    document.getElementById('btn-arena-daily')?.click();
+    const txt = document.getElementById('modal-box').textContent;
+    return txt.includes('已开启') && txt.includes('40%') && txt.includes('今日试炼异变') && txt.includes('已启用');
   })()`);
-  check('无尽试炼塔入口弹窗展示 4 职业战绩榜并支持【狂暴试炼契约】动态切换', arenaHcOk && await evl(`!!document.getElementById('btn-arena-go') && document.querySelectorAll('#modal-box .stat-box').length === 4`));
+  check('无尽试炼塔入口弹窗展示 4 职业战绩榜、狂暴契约与【今日试炼异变】动态切换', arenaHcOk && await evl(`!!document.getElementById('btn-arena-go') && document.querySelectorAll('#modal-box .stat-box').length === 4`));
   // 测试自定义战术演武场（标题页冷启动直入黑龙熔岩演武场，同时检验冷启动 battleScene 初始化）
   await evl(`document.getElementById('btn-open-skirmish')?.click()`);
   await sleep(140);
