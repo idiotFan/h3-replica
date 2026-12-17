@@ -103,10 +103,11 @@ export function renderTownPanorama(state) {
       <rect width="880" height="176" fill="url(#tp-sky)"/>
       <circle cx="440" cy="88" r="105" fill="url(#tp-sun)"/>
 
-      <!-- 圣杯通天神圣光柱（建成圣杯神殿后降临） -->
+      <!-- 圣杯通天神圣光柱 + 圣殿天使圣光羽翼徽记（建成圣杯神殿后降临） -->
       ${hasGrail ? `
         <g class="pano-grail">
           <rect x="416" y="0" width="48" height="125" fill="url(#tp-grail-beam)"/>
+          <path d="M405,36 q14,-14 30,-2 q-10,6 -22,12 Z M475,36 q-14,-14 -30,-2 q10,6 22,12 Z" fill="#fffbeb" opacity="0.82"/>
           <polygon points="440,14 449,38 440,46 431,38" fill="#fffbeb" stroke="#fbbf24" stroke-width="1.2"/>
           <circle cx="440" cy="34" r="18" fill="url(#tp-sun)"/>
         </g>` : ''}

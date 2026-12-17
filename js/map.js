@@ -616,6 +616,36 @@ export class WorldMap {
     d.life = 0.55;
   }
 
+  /** 大地图 3D 英雄荣耀光柱与扩散光环（升级 / 掘出圣杯 / 激活套装 / 传送门瞬移时触发，自动释放零泄漏） */
+  spawnHeroBurst(color = 0xffd76b) {
+    if (!this.heroMesh || !this.scene) return;
+    const p = this.heroMesh.position;
+    const grp = new THREE.Group();
+    grp.position.set(p.x, p.y + 0.15, p.z);
+    const ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.68, 24), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    const beamMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.48, 4.6, 12, 1, true), beamMat);
+    beam.position.y = 2.3;
+    grp.add(ring, beam);
+    this.scene.add(grp);
+    Tweens.add({
+      dur: 0.85, ease: easeLinear,
+      onUpdate: k => {
+        ring.scale.setScalar(1 + k * 2.6);
+        ring.position.y = k * 1.4;
+        ringMat.opacity = 0.9 * (1 - k);
+        beam.scale.set(1 + k * 0.6, 1 + k * 0.35, 1 + k * 0.6);
+        beamMat.opacity = 0.55 * (1 - k);
+      },
+      onDone: () => {
+        this.scene.remove(grp);
+        disposeObject3D(grp);
+      },
+    });
+  }
+
   buildVegetation() {
     // 茂密层次森林（双层松树 + 奇幻阔叶橡树）+ 峻峭雪顶山峰 + 礁石
     const pineSpots = [];

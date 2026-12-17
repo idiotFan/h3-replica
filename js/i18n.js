@@ -68,6 +68,11 @@ const DICT = {
   'mut.dragon_fury':   { zh: '🔥 巨龙狂潮', en: '🔥 Dragon Fury' },
   'mut.fogless':       { zh: '👁 全图洞察', en: '👁 All-Seeing' },
   'codex.title':       { zh: '英雄无敌百科图鉴', en: 'Encyclopedia Codex' },
+  'camp.title':        { zh: '剧情战役 · 《王座纪元三部曲》', en: 'Story Campaign · Age of Thrones Trilogy' },
+  'arena.title':       { zh: '无尽试炼塔 · 肉鸽爬塔竞技场', en: 'Endless Arena Tower · Roguelite Gauntlet' },
+  'castle.title':      { zh: '王国城堡', en: 'Royal Castle' },
+  'kingdom.title':     { zh: '王国总览', en: 'Kingdom Overview' },
+  'ach.title':         { zh: '生涯成就与名人堂', en: 'Achievements & Hall of Fame' },
 };
 
 export function getLang() { return currentLang; }

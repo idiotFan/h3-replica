@@ -335,6 +335,7 @@ function applyArtifactEffect(h, worldH, art) {
       ui.toast(`★ 传奇套装【${setDef.name}】激活！${setDef.desc}`, 'good');
       addChronicle(`激活传奇套装【${setDef.name}】！`);
       playRichSfx('grail');
+      world?.spawnHeroBurst?.(0xc084fc);
       unlockAchievement('set_master');
     }
   }
@@ -380,14 +381,17 @@ function bindHeroMoveGetters(h, worldHeroObj) {
 function grantHeroXp(h, xpGain) {
   h.xp += xpGain;
   let levelText = '';
+  let leveled = false;
   while (h.xp >= h.level * DIFF.xpThreshold) {
     h.xp -= h.level * DIFF.xpThreshold;
     h.level++;
     if (h.level % 2) h.atk++; else h.def++;
     h.mpMax += 2; h.mp = h.mpMax;
     h.skillPoints++;
+    leveled = true;
     levelText = ` · 升到 Lv.${h.level}，获得技能点！`;
   }
+  if (leveled && state.mode === 'map') world?.spawnHeroBurst?.(0xffd76b);
   return levelText;
 }
 
@@ -561,6 +565,7 @@ function castAdventureSpell(spellKey) {
     cameraFree = false;
     setCameraMap(true);
     playRichSfx('grail');
+    world.spawnHeroBurst(0x38bdf8);
     worldFloater('✦ 时空回城', 'crit');
     ui.toast('施放【回城术】：瞬间传送回王国城堡正门！', 'good');
     addChronicle(`${(h.name || '英雄').split(' · ')[0]} 施放【回城术】瞬返王城`);
@@ -711,6 +716,7 @@ function handleLandmark(obj) {
     state.grailFound = true;
     addChronicle('掘出传说圣杯！');
     playRichSfx('grail');
+    world.spawnHeroBurst(0xfde047);
     unlockAchievement('grail_hunter');
     ui.toast('★ 掘出传说圣杯！打开城堡「城镇建设」免费修建【圣杯神殿】获得终极帝国加成！', 'good');
   } else if (lk === 'mercenary_camp') {
@@ -724,6 +730,7 @@ function handleLandmark(obj) {
       const w = world.tileWorld(dest.x, dest.y);
       glideCameraTo(w.x, w.z, 17, 13);
       playRichSfx('grail');
+      world.spawnHeroBurst(0xc084fc);
       worldFloater('✦ 星界瞬移', 'crit');
       ui.toast(`穿越【${LANDMARKS[lk].name}】，瞬间传送至【${LANDMARKS[destKind].name}】！`, 'good');
       unlockAchievement('portal_walker');
@@ -1951,12 +1958,24 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
       }
       const best = bestRecord();
       const bestText = best ? `<br><span class="cg-best">最佳：${best.day} 天通关（${{ easy: '简单', normal: '普通', hard: '困难' }[best.diff]}）</span>` : '';
+      const clsEp = {
+        paladin: '圣殿骑士重铸黄金王冠，光明与秩序再度照耀群岛百年！',
+        archmage: '奥术大法师将龙焰封印入星界尖塔，魔网重归宁静与繁荣！',
+        ranger: '翡翠游侠的银箭射穿千年阴霾，古林与村落重迎自由晨风！',
+        warlord: '狮鹫领主的铁血旌旗插上焦土王座，威名传颂整片奇幻大陆！',
+      }[h.classId || state.heroClass] || '黑龙巢穴已被摧毁，大陆重归和平！';
+      const honorTags = [];
+      if (state.buildings?.grail_shrine) honorTags.push('👑 圣杯神殿纪元');
+      if (state.mutators?.includes('ironman')) honorTags.push('☠ 铁人硬核通关');
+      if (state.mutators?.includes('dragon_fury')) honorTags.push('🔥 巨龙狂潮征服者');
+      const honorHtml = honorTags.length ? `<br><span style="color:#fde68a;font-size:12.5px">荣誉勋带：${honorTags.join(' · ')}</span>` : '';
       ui.showVictoryCG(
         `用时 <b>${state.day}</b> 天 · 获胜 <b>${state.battlesWon}</b> 场 · 累计击杀 <b>${state.totalKills}</b><br>` +
         `英雄 Lv.${h.level}（攻${h.atk} 防${h.def}） · 剩余兵力 ${armyLeft}<br>` +
-        `<span class="cg-skills">${skillText}</span>${bestText}${campBanner}`,
+        `<span class="cg-skills">${skillText}</span>${bestText}${honorHtml}${campBanner}`,
         () => location.reload(),
-        () => { refreshUI(); offerSkillChoices(); });
+        () => { refreshUI(); offerSkillChoices(); },
+        clsEp);
       return;
     }
     const mvpStr = report?.mvp ? ` · MVP ${report.mvp.name}(${report.mvp.dmg}伤)` : '';

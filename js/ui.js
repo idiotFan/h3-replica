@@ -928,7 +928,7 @@ export class UI {
       }
 
       this.openModal(
-        `<div class="modal-title">${icon('castle', 22)} 王国城堡</div>
+        `<div class="modal-title">${icon('castle', 22)} ${i18nT('castle.title', '王国城堡')}</div>
          <div class="modal-res">金币 <b>${state.res.gold}</b>(+${inc.gold}/天) · 木材 <b>${state.res.wood}</b>(+${inc.wood}) · 矿石 <b>${state.res.ore}</b>(+${inc.ore})</div>
          <div class="modal-army">当前英雄部队：${armyText}</div>
          ${renderTownPanorama(state)}
@@ -1449,7 +1449,7 @@ export class UI {
           }).join('') + `</div>`;
       })() : '';
       this.openModal(
-        `<div class="modal-title">${icon('crown', 20)} 王国总览 · ${sc.name}${seedBadge}</div>
+        `<div class="modal-title">${icon('crown', 20)} ${i18nT('kingdom.title', '王国总览')} · ${sc.name}${seedBadge}</div>
          <div class="barracks done" style="margin-bottom:10px"><span>🧭 <b>皇家军师建言</b>：${this.getAdvisorTip(state, world)}</span></div>
          <div class="hero-sheet-grid">
            <div class="panel-box">
@@ -1526,7 +1526,7 @@ export class UI {
       }).join('');
 
       this.openModal(
-        `<div class="modal-title">${icon('crown', 20)} 剧情战役 · 《王座纪元三部曲》</div>
+        `<div class="modal-title">${icon('crown', 20)} ${i18nT('camp.title', '剧情战役 · 《王座纪元三部曲》')}</div>
          ${allCleared ? '<div class="barracks done" style="justify-content:center;border-color:#fbbf24"><span>👑 恭喜加冕【王座三部曲永恒统帅】殿堂荣耀！三章全数通关！</span></div>' : ''}
          ${carryBanner}
          <div class="cards-wide" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">${cards}</div>
@@ -1711,7 +1711,7 @@ export class UI {
         <span style="color:var(--text-dim)">${{ easy: '简单', normal: '普通', hard: '困难' }[r.diff] || '普通'} · ${r.date || ''}</span>
       </div>`).join('') + `</div>` : '';
     this.openModal(
-      `<div class="modal-title">${icon('trophy', 20)} 生涯成就与名人堂 (${prog.done}/${prog.total})</div>
+      `<div class="modal-title">${icon('trophy', 20)} ${i18nT('ach.title', '生涯成就与名人堂')} (${prog.done}/${prog.total})</div>
        <div class="barracks done" style="justify-content:center;gap:14px">
          <span>👑 统帅军衔：<b style="color:#fde047;font-size:15px">${rank.title}</b>（生涯荣耀点 ${rank.pts}）</span>
        </div>
@@ -2460,7 +2460,7 @@ export class UI {
     const w1 = getArenaWave(1);
     const w1Line = w1.stacks.map(s => `${UNITS[s.type]?.name || s.type}×${s.count}`).join('、');
     this.openModal(
-      `<div class="modal-title">${icon('trophy', 20)} 无尽试炼塔 · 肉鸽爬塔竞技场</div>
+      `<div class="modal-title">${icon('trophy', 20)} ${i18nT('arena.title', '无尽试炼塔 · 肉鸽爬塔竞技场')}</div>
        <div class="barracks" style="margin-bottom:12px">
          <span>最高突破记录：<b>${rec.bestWave ? `第 ${rec.bestWave} 层` : '尚未登塔'}</b> · 累计试炼胜场 <b>${rec.totalWins}</b></span>
          <span style="color:#93c5fd">出战英雄：<b>${cls.name}</b></span>
@@ -2578,12 +2578,12 @@ export class UI {
   }
 
   // ---------- 胜利 CG ----------
-  showVictoryCG(stats, onRestart, onContinue) {
+  showVictoryCG(stats, onRestart, onContinue, epilogue = '黑龙巢穴已被摧毁，大陆重归和平！') {
     this.openModal(
       `<canvas id="cg-canvas"></canvas>
        <div class="cg-content">
          <div class="cg-title">胜 利</div>
-         <div class="cg-sub">黑龙巢穴已被摧毁，大陆重归和平！</div>
+         <div class="cg-sub">${epilogue}</div>
          <div class="cg-stats">${stats}</div>
          <div class="modal-btns">
            <button id="btn-cg-continue" class="btn-gold">继续漫游</button>
