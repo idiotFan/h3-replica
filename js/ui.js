@@ -722,15 +722,13 @@ export class UI {
         <button class="bl-tab" data-blf="enemy" type="button">${i18nT('bl.enemy', '敌方')}</button>
         <button class="bl-tab" data-blf="spell" type="button">${i18nT('bl.spell', '法术')}</button>
         <button class="bl-close" type="button" title="收起战斗日志 (L)">✕</button>
-      </div>
-      <div class="bl-body"></div>`;
+      </div>`;
     log.querySelectorAll('.bl-tab').forEach(btn => {
       btn.onclick = () => {
         playRichSfx('ui_tab');
         log.dataset.filter = btn.dataset.blf || 'all';
         log.querySelectorAll('.bl-tab').forEach(b => b.classList.toggle('active', b === btn));
-        const body = log.querySelector('.bl-body');
-        if (body) body.scrollTop = body.scrollHeight;
+        log.scrollTop = log.scrollHeight;
       };
     });
     const clsBtn = log.querySelector('.bl-close');
@@ -747,16 +745,19 @@ export class UI {
   battleLog(msg, cls = '') {
     const log = $('battle-log');
     if (!log) return;
-    if (!log.querySelector('.bl-body')) this._resetBattleLog(log);
-    const body = log.querySelector('.bl-body') || log;
+    if (!log.querySelector('.bl-head')) this._resetBattleLog(log);
     log.classList.remove('hidden');
     if (window.matchMedia('(max-width: 820px)').matches) log.classList.add('mobile-show');
     const d = document.createElement('div');
     d.className = 'log-line ' + cls;
     d.textContent = msg;
-    body.appendChild(d);
-    while (body.children.length > 65) body.firstChild.remove();
-    body.scrollTop = body.scrollHeight;
+    log.appendChild(d);
+    while (log.children.length > 66) {
+      const firstLine = log.querySelector('.log-line');
+      if (firstLine) firstLine.remove();
+      else break;
+    }
+    log.scrollTop = log.scrollHeight;
   }
 
   // ---------- 回合横幅 ----------
