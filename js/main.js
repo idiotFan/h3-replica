@@ -3316,8 +3316,13 @@ document.addEventListener('keydown', e => {
     const tag = document.activeElement?.tagName;
     if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
       if (/^Digit[1-6]$/.test(e.code)) {
-        const advBtn = document.querySelector(`#modal-box button[data-adv-num="${e.code.slice(5)}"]:not([disabled])`);
-        if (advBtn) { e.preventDefault(); advBtn.click(); return; }
+        const n = Number(e.code.slice(5));
+        const target =
+          document.querySelector(`#modal-box button[data-adv-num="${n}"]:not([disabled])`)
+          || (n <= 3 && document.querySelector(`#modal-box .skill-card[data-skill-num="${n}"]`))
+          || (n <= 3 && document.querySelector(`#modal-box [data-arena-pick="${n - 1}"]`))
+          || (n <= 3 && document.querySelector(`#modal-box .skill-card[data-ev-idx="${n - 1}"]:not(.disabled)`));
+        if (target) { e.preventDefault(); target.click(); return; }
       }
       if (e.code === 'Enter' && tag !== 'BUTTON') {
         const prim = document.querySelector('#modal-box #btn-camp-launch, #modal-box #btn-skirmish-go, #modal-box #seer-claim, #modal-box .modal-btns .btn-primary:not([disabled])');

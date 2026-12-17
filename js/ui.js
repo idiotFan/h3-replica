@@ -1035,18 +1035,34 @@ export class UI {
       } else if (activeTab === 'build') {
         const growthMult = (1 + (bld.citadel ? 0.35 : 0) + (bld.castle_keep ? 0.50 : 0) + (bld.grail_shrine ? 0.50 : 0));
         const growthTags = [bld.citadel && '内城+35%', bld.castle_keep && '巨城+50%', bld.grail_shrine && '圣杯+50%'].filter(Boolean).join(' · ') || '基础产量（修筑内城/巨城可大幅提升）';
-        const growthBanner = `<div class="barracks done" style="margin-bottom:8px;font-size:12px">
+        const growthBanner = `<div class="barracks done" style="margin-bottom:6px;font-size:12px">
           <span>🏰 <b>每周清晨免费征召预估</b>：枪兵×${Math.round(6 * growthMult)} · 弓箭手×${Math.round(4 * growthMult)} · 每日城堡税收 +${inc.gold} 金</span>
           <span style="color:#86efac">${growthTags}</span>
         </div>`;
+        const bldDoneCnt = Object.keys(TOWN_BUILDINGS).filter(k => !!bld[k]).length;
+        const bldTotalCnt = Object.keys(TOWN_BUILDINGS).length;
+        const townPills = [
+          bld.city_hall && (bld.capitol ? '👑 皇宫税收+2000/天' : '🏛 议会税收+500/天'),
+          bld.tavern && '🍺 酒馆士气+3%',
+          bld.castle_keep && '🛡 巨城士气+5%·攻防工事',
+          bld.mage_guild_3 ? '🔮 3阶禁咒·法伤+15%' : (bld.mage_guild_2 && '🔮 2阶法术·回城术'),
+          bld.stables_town && '🐎 马厩全英雄移+2',
+          bld.marketplace && '⚖ 皇家市场配平',
+          bld.blacksmith && '⚒ 铁匠铺器械与锻炉',
+          bld.grail_shrine && '👼 圣杯神殿·天使解锁',
+        ].filter(Boolean);
+        const townSynergyStrip = `<div id="castle-bonus-strip" style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:8px;padding:5px 8px;border-radius:6px;background:rgba(18,14,9,.68);border:1px solid rgba(182,146,74,.32);font-size:11px">
+          <span style="color:var(--gold);font-weight:700">✦ 城镇竣工 ${bldDoneCnt}/${bldTotalCnt}</span>
+          ${townPills.length ? townPills.map(p => `<span style="padding:1px 6px;border-radius:4px;background:rgba(74,222,128,.12);border:1px solid rgba(74,222,128,.35);color:#bbf7d0">${p}</span>`).join('') : '<span style="color:var(--text-dim)">建造议会大厅、酒馆与魔法塔开启全域王国增益</span>'}
+        </div>`;
         // 皇家军师智能建城优先推荐：按战略收益顺序标出首个可建前置就绪的建筑
-        const buildPriority = ['grail_shrine', 'city_hall', 'tavern', 'citadel', 'mage_guild_2', 'blacksmith', 'marketplace', 'stables', 'castle_keep', 'mage_guild_3', 'capitol'];
+        const buildPriority = ['grail_shrine', 'city_hall', 'tavern', 'citadel', 'mage_guild_2', 'blacksmith', 'marketplace', 'stables_town', 'castle_keep', 'mage_guild_3', 'capitol'];
         const recBldId = buildPriority.find(bid => {
           const b = TOWN_BUILDINGS[bid];
           if (!b || bld[bid]) return false;
           return (b.req || []).every(r => r === '__grail__' ? !!state.grailFound : !!bld[r]);
         }) || null;
-        bodyHtml = growthBanner + `<div class="cards-wide">` + Object.values(TOWN_BUILDINGS).map(b => {
+        bodyHtml = growthBanner + townSynergyStrip + `<div class="cards-wide">` + Object.values(TOWN_BUILDINGS).map(b => {
           const built = !!bld[b.id];
           const isRec = !built && b.id === recBldId;
           const reqs = b.req || [];
@@ -2076,6 +2092,24 @@ export class UI {
                <div class="stat-box"><span>方尖碑进度</span><b style="color:#fde047">${state.obelisksVisited || 0}/${state.obeliskTotal || 3}</b></div>
              </div>
              ${state.weekEvent ? `<div class="barracks done" style="margin-top:10px;margin-bottom:0"><span>✦ 当前周天象：${state.weekEvent.name} — ${state.weekEvent.desc}</span></div>` : ''}
+             ${(() => {
+               const mw = world?.type?.length || 36, mh = world?.type?.[0]?.length || 36;
+               const discSet = new Set(state.discoveredRegions || ['royal_heartland']);
+               const regTags = [[0.24, 0.78], [0.50, 0.50], [0.24, 0.24], [0.76, 0.24], [0.76, 0.76]].map(([fx, fy]) => {
+                 const rg = getRegionAt(Math.floor(fx * mw), Math.floor(fy * mh), state.scenario, mw, mh);
+                 const ok = discSet.has(rg.id);
+                 return `<span style="font-size:10.5px;padding:1px 6px;border-radius:4px;border:1px solid ${ok ? 'rgba(74,222,128,.45)' : 'rgba(148,163,184,.22)'};background:${ok ? 'rgba(34,197,94,.14)' : 'rgba(15,23,42,.45)'};color:${ok ? '#86efac' : 'var(--text-dim)'}">${ok ? `✔ ${rg.name}` : '◇ 未探明'}</span>`;
+               }).join('');
+               const muts = (state.mutators || []).map(mk => MUTATORS[mk]?.name).filter(Boolean);
+               const mutLine = muts.length ? `<div style="margin-top:5px;font-size:11px;color:#fbbf24">✦ 挑战词条：${muts.join(' · ')}</div>` : '';
+               const stashLen = (state.relicStash || []).length;
+               const stashLine = stashLen ? `<div style="margin-top:4px;font-size:11px;color:#c084fc">🎒 王国共享行囊待配宝物：<b>${stashLen}</b> 件</div>` : '';
+               return `<div style="margin-top:10px;padding:7px 9px;border-radius:6px;background:rgba(16,12,8,.55);border:1px solid rgba(118,92,41,.35)">
+                 <div style="font-size:11.5px;color:var(--gold);font-weight:700;margin-bottom:5px">🗺 大陆五大疆域探索 (${discSet.size}/5)</div>
+                 <div style="display:flex;gap:4px;flex-wrap:wrap">${regTags}</div>
+                 ${mutLine}${stashLine}
+               </div>`;
+             })()}
              ${reportHtml}
            </div>
          </div>
@@ -2702,7 +2736,7 @@ export class UI {
     const cards = ev.choices.map((ch, idx) => {
       const ok = ch.canPick ? ch.canPick(state) : true;
       return `<div class="skill-card ${ok ? '' : 'disabled'}" data-ev-idx="${idx}" style="${ok ? '' : 'opacity:.45;pointer-events:none'}">
-        <div class="skill-name">${ch.label}</div>
+        <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${ch.label}</div>
         <div style="font-size:11.5px;color:#fbbf24;margin-bottom:6px">${ch.costText || '免费'}</div>
         <div class="skill-desc">${ch.desc}</div>
       </div>`;
@@ -3002,12 +3036,12 @@ export class UI {
     const shuffled = available.sort(() => Math.random() - 0.5).slice(0, 3);
     const learnedStr = Object.entries(hero.skills || {}).filter(([, v]) => v > 0)
       .map(([k, v]) => `${SKILLS[k]?.name || k} Lv.${v}`).join(' · ');
-    const cards = shuffled.map(([k, s]) => {
+    const cards = shuffled.map(([k, s], idx) => {
       const cur = hero.skills[k] || 0;
       const sm = SKILL_META[k] || {};
       const willMax = cur + 1 >= s.max;
-      return `<div class="skill-card" data-skill="${k}">
-        <div class="skill-name">${icon(sm.icon || 'star', 17)} ${s.name} Lv.${cur + 1}<small>（${cur}/${s.max}）</small></div>
+      return `<div class="skill-card" data-skill="${k}" data-skill-num="${idx + 1}">
+        <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${icon(sm.icon || 'star', 17)} ${s.name} Lv.${cur + 1}<small>（${cur}/${s.max}）</small></div>
         <div class="skill-desc">${s.desc}</div>
         ${sm.perkDesc ? `<div style="font-size:11px;margin-top:8px;color:${willMax ? '#4ade80' : '#fbbf24'}">${willMax ? '★ 本次即解锁宗师特效：' : '◇ '}${sm.perkDesc}</div>` : ''}
       </div>`;
@@ -3430,17 +3464,17 @@ export class UI {
              <div class="wm-leg-row"><span><b>W</b> / <b>D</b></span><span>等待后置行动 / 磐石防御</span></div>
              <div class="wm-leg-row"><span><b>S</b> / <b>E</b></span><span>打开战斗魔法书 / 发动英雄绝技</span></div>
              <div class="wm-leg-row"><span><b>A</b> / <b>Q</b></span><span>切换 AI 自动战斗 / 一键即时速战</span></div>
-             <div class="wm-leg-row"><span><b>I</b> / <b>点队列</b></span><span>查看部队实时战术档案与输出统计</span></div>
+             <div class="wm-leg-row"><span><b>I</b> / <b>右键部队</b></span><span>查看部队实时战术档案、套装与输出统计</span></div>
              <div class="wm-leg-row"><span><b>V</b> / <b>L</b> / <b>T</b></span><span>切换 3 档镜头 / 战斗日志 / 全局敌军危险域</span></div>
-             <div class="wm-leg-row"><span><b>F</b> / <b>R</b></span><span>切换 1x/2x/3x 变速 / 战术撤退</span></div>
-             <div class="wm-leg-row"><span><b>右键</b> / <b>Esc</b></span><span>取消瞄准 / 打开系统设置</span></div>
+             <div class="wm-leg-row"><span><b>1-9</b> / <b>1-3</b></span><span>魔法书/冒险魔法速施 · 升级/肉鸽/奇遇速选</span></div>
+             <div class="wm-leg-row"><span><b>F</b> / <b>R</b> / <b>Enter</b></span><span>1x-3x 变速 / 战术撤退 / 弹窗快捷确认</span></div>
            </div>
          </div>
        </div>
        <div class="panel-box" style="margin-top:10px">
          <h3>🎮 Steam Deck / Xbox 手柄原生操控</h3>
          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:11.5px;color:var(--text-mid)">
-           <div><b style="color:var(--gold)">大地图：</b>左摇杆移镜 · <b>X</b>城堡 · <b>Y</b>结束回合 · <b>LT</b>冒险法术 · <b>RT</b>回英雄 · <b>LB/RB</b>切英雄 · <b>Start/Select</b>沙盘/英雄</div>
+           <div><b style="color:var(--gold)">大地图：</b>左摇杆移镜 · <b>右摇杆</b>旋转/缩放 · <b>X</b>城堡 · <b>Y</b>结束回合 · <b>LT/RT</b>魔法/英雄 · <b>LB/RB</b>切英雄</div>
            <div><b style="color:var(--gold)">六角战场：</b><b>Y</b>等待 · <b>X</b>防御 · <b>LT</b>魔法书 · <b>RT</b>绝技 · <b>LB/RB</b>切视角/变速 · <b>Start</b>自动战斗 · <b>B</b>返回/设置</div>
          </div>
        </div>
@@ -3722,7 +3756,7 @@ export class UI {
         return `
         <div class="card card-up" style="${cardStyle}" data-arena-pick="${idx}">
           <div>
-            <div class="card-title">${icon(ch.icon || 'star', 15)} ${ch.title} <small style="color:${ch.completesSet ? '#e879f9' : '#4ade80'}">${ch.badge}</small></div>
+            <div class="card-title"><kbd class="sp-key">${idx + 1}</kbd>${icon(ch.icon || 'star', 15)} ${ch.title} <small style="color:${ch.completesSet ? '#e879f9' : '#4ade80'}">${ch.badge}</small></div>
             <div class="card-stats" style="margin-top:6px;line-height:1.55">${ch.desc}</div>
             ${synBanner}
           </div>
