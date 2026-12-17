@@ -4,15 +4,15 @@
 export const UNITS = {
   pikeman:   { name:'枪兵',   atk:2,  def:2,  dmg:[1,3],   hp:10,  spd:4, cost:{gold:60},                 color:0x7f96b8 },
   archer:    { name:'弓箭手', atk:4,  def:3,  dmg:[2,3],   hp:12,  spd:4, shots:16, cost:{gold:100},      color:0x3f8f4f },
-  griffin:   { name:'狮鹫',   atk:8,  def:8,  dmg:[3,6],   hp:25,  spd:6, fly:true, cost:{gold:200,wood:2}, color:0xc9963c },
-  swordsman: { name:'剑士',   atk:10, def:12, dmg:[6,9],  hp:35,  spd:5, cost:{gold:300,ore:2},          color:0x8d99ae },
-  champion:  { name:'骑士',   atk:16, def:16, dmg:[20,25], hp:100, spd:8, cost:{gold:1000,wood:5,ore:5},  color:0x33518f },
+  griffin:   { name:'狮鹫',   atk:8,  def:8,  dmg:[4,7],   hp:26,  spd:6, fly:true, cost:{gold:200,wood:1}, color:0xc9963c },
+  swordsman: { name:'剑士',   atk:10, def:12, dmg:[6,10],  hp:38,  spd:5, cost:{gold:300,ore:1},          color:0x8d99ae },
+  champion:  { name:'骑士',   atk:16, def:16, dmg:[22,28], hp:110, spd:8, cost:{gold:900,wood:2,ore:2},   color:0x33518f },
   // 精锐升级形态（兵营升级后可招募）
-  pikeman2:   { name:'精锐枪兵', atk:3,  def:3,  dmg:[2,4],   hp:12,  spd:5, cost:{gold:90},                 color:0x94a8cc },
+  pikeman2:   { name:'精锐枪兵', atk:3,  def:3,  dmg:[2,4],   hp:13,  spd:5, cost:{gold:90},                 color:0x94a8cc },
   archer2:    { name:'神射手',   atk:6,  def:4,  dmg:[3,4],   hp:12,  spd:5, shots:24, cost:{gold:150},      color:0x4faa5f },
-  griffin2:   { name:'皇家狮鹫', atk:10, def:10, dmg:[4,7],   hp:30,  spd:7, fly:true, cost:{gold:300,wood:3}, color:0xdbab4e },
-  swordsman2: { name:'十字军',   atk:12, def:14, dmg:[8,11],  hp:45,  spd:6, cost:{gold:450,ore:3},          color:0xa5b0c2 },
-  champion2:  { name:'精英骑士', atk:19, def:19, dmg:[25,30], hp:120, spd:9, cost:{gold:1500,wood:8,ore:8}, color:0x4060b8 },
+  griffin2:   { name:'皇家狮鹫', atk:10, def:10, dmg:[5,8],   hp:34,  spd:7, fly:true, cost:{gold:280,wood:2}, color:0xdbab4e },
+  swordsman2: { name:'十字军',   atk:12, def:14, dmg:[8,12],  hp:48,  spd:6, cost:{gold:420,ore:2},          color:0xa5b0c2 },
+  champion2:  { name:'精英骑士', atk:19, def:19, dmg:[28,36], hp:135, spd:9, cost:{gold:1300,wood:3,ore:3},  color:0x4060b8 },
   // 野怪（不可招募）
   wolf:      { name:'恶狼',   atk:3,  def:2,  dmg:[2,4],   hp:12,  spd:6, color:0x5b5b66 },
   skeleton:  { name:'骷髅兵', atk:4,  def:4,  dmg:[2,3],   hp:15,  spd:4, color:0xd8d8c8 },

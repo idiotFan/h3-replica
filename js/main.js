@@ -15,7 +15,7 @@ import { Minimap } from './minimap.js';
 import { preloadAllAssets, preloadGroup, getBootAssets, getBackgroundAssets } from './assets/loader.js';
 import {
   HERO_CLASSES, TOWN_BUILDINGS, ADVENTURE_SPELLS, ARTIFACTS_FULL, ARTIFACT_SETS,
-  LANDMARKS, SCENARIOS, WEEK_EVENTS, UNIT_TRAITS,
+  LANDMARKS, SCENARIOS, MUTATORS, WEEK_EVENTS, UNIT_TRAITS,
 } from './content.js';
 import { setAchievementListener, unlockAchievement, addCareerStat, recordVictory } from './achievements.js';
 import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startMapAmbience, stopMapAmbience, playRichSfx } from './audio_ex.js';
@@ -78,9 +78,11 @@ const state = {
   quality: savedQuality || (IS_MOBILE ? 'low' : 'high'),
   muted: savedMute === '1',
   dayLocked: localStorage.getItem('homm_daylock') === '1',
+  uiScale: localStorage.getItem('homm_uiscale') || '1',
   mode: 'start', // start | map | battle
   scenario: 'classic',
   heroClass: 'paladin',
+  mutators: [],
   day: 1,
   res: { gold: 3000, wood: 15, ore: 15 },
   mines: { sawmill: 0, ore: 0, gold: 0 },
@@ -170,6 +172,7 @@ const ui = new UI({
   onWait: () => battle && battle.waitAction(),
   onDefend: () => battle && battle.defendAction(),
   onSpell: () => battle && battle.spellAction(),
+  onHeroUltimate: () => battle && battle.useHeroUltimate?.(),
   onAutoBattle: () => battle && battle.toggleAutoBattle?.(),
   onQuickResolve: () => battle && battle.quickResolve?.(),
   onCycleSpeed: () => battle && battle.cycleSpeed?.(),
@@ -822,6 +825,7 @@ function buildSavePayload() {
     world: world.serialize(),
     state: {
       scenario: state.scenario, heroClass: state.heroClass,
+      mutators: state.mutators || [],
       day: state.day, res: state.res, mines: state.mines,
       hero: serHero(state.heroes[0] || state.hero),
       heroes: state.heroes.map(serHero),
@@ -928,6 +932,7 @@ function applySavedState(s) {
   if (s.diff) setDifficulty(s.diff);
   state.scenario = s.scenario || 'classic';
   state.heroClass = s.heroClass || 'paladin';
+  state.mutators = Array.isArray(s.mutators) ? s.mutators : [];
   state.day = s.day; state.res = s.res; state.mines = s.mines;
   state.buildings = s.buildings || {};
   state.warMachines = s.warMachines || {};
@@ -996,10 +1001,14 @@ const _panDelta = new THREE.Vector3();
 function resetState(opts = null) {
   state.scenario = (opts && opts.scenario) || 'classic';
   state.heroClass = (opts && opts.heroClass) || 'paladin';
+  state.mutators = (opts && Array.isArray(opts.mutators)) ? [...opts.mutators] : [];
   const sc = SCENARIOS[state.scenario] || SCENARIOS.classic;
   state.day = 1;
   state.res = { ...DIFF.startRes };
   if (opts && sc.startGoldBonus) state.res.gold += sc.startGoldBonus;
+  if (state.mutators.includes('blitz_wealth')) {
+    state.res.gold += 3000; state.res.wood += 15; state.res.ore += 15;
+  }
   state.mines = { sawmill: 0, ore: 0, gold: 0 };
   const cls = opts ? (HERO_CLASSES[state.heroClass] || HERO_CLASSES.paladin) : null;
   const h = createBaseHero({
@@ -1109,9 +1118,19 @@ function startNewGame(opts = null) {
   }
   syncMultiHeroBindings();
   world.setHeroDisplayName(state.hero.name);
-  addChronicle(`率领【${state.hero.name}】开启《${sc.name}》征程${world.mapSeed ? `（种子 ${world.mapSeed}）` : ''}`);
+  // 挑战词条生效：全图洞察 / 巨龙狂潮
+  if (state.mutators.includes('fogless')) world.revealRadius(20, 20, 45);
+  if (state.mutators.includes('dragon_fury')) {
+    const boss = [...world.objects.values()].find(o => o.kind === 'monster' && o.data.boss);
+    if (boss) {
+      boss.data.stacks.forEach(s => { s.count = Math.max(1, Math.round(s.count * 1.4)); });
+      world.refreshLabel(boss);
+    }
+  }
+  const mutStr = state.mutators.length ? ` · 词条：${state.mutators.map(k => MUTATORS[k]?.name || k).join(' ')}` : '';
+  addChronicle(`率领【${state.hero.name}】开启《${sc.name}》征程${world.mapSeed ? `（种子 ${world.mapSeed}）` : ''}${mutStr}`);
   enterMap();
-  ui.toast(`【${sc.name}】征程启幕！按 C 建城招兵，点击地块探索大陆`, 'good');
+  ui.toast(`【${sc.name}】征程启幕！按 C 建城招兵，按 F1 查看全快捷键`, 'good');
 }
 function continueGame() {
   world.dayLocked = state.dayLocked;
@@ -1172,8 +1191,9 @@ function endTurn() {
   sfx('click');
   ui.toast(`第 ${state.day} 天：金币+${inc.gold} 木材+${inc.wood} 矿石+${inc.ore}`, 'good');
   refreshUI();
-  // 野怪每 3 天增长兵力
-  if (state.day % 3 === 0) {
+  // 野怪每 3 天增长兵力（巨龙狂潮词条下每 2 天增长！）
+  const growStep = state.mutators?.includes('dragon_fury') ? 2 : 3;
+  if (state.day % growStep === 0) {
     world.growMonsters();
     ui.toast('野外的怪物势力壮大了…', 'warn');
   }
@@ -1196,6 +1216,7 @@ function endTurn() {
 
 // 撤销上一次移动
 function undoMove() {
+  if (state.mutators?.includes('ironman')) { ui.toast('☠ 铁人模式禁用移动撤销', 'warn'); return; }
   if (state.mode !== 'map' || world.moving) return;
   const ok = world.undoMove();
   if (ok) {
@@ -1236,13 +1257,26 @@ function applyQuality() {
     });
   }
 }
+function applyUiScale(sc) {
+  const val = ['0.9', '1', '1.1'].includes(String(sc)) ? String(sc) : '1';
+  state.uiScale = val;
+  localStorage.setItem('homm_uiscale', val);
+  for (const id of ['topbar', 'herobar', 'quest-tracker', 'battlebar', 'modal-box']) {
+    const el = document.getElementById(id);
+    if (el) el.style.zoom = val;
+  }
+}
+
 function openSettings() {
   ui.openSettings({
     muted: state.muted,
     quality: state.quality,
     volumes: getVolumes(),
     dayLocked: state.dayLocked,
+    uiScale: state.uiScale,
+    ironman: !!state.mutators?.includes('ironman'),
     slots: state.mode === 'map' ? listSaveSlots() : [],
+    onUiScale: sc => applyUiScale(sc),
     onMute: m => {
       state.muted = m;
       setMuted(m);
@@ -1777,6 +1811,11 @@ function mapKey(e) {
 }
 // capture 阶段监听，避免被其它元素抢走
 document.addEventListener('keydown', e => {
+  if (e.code === 'F1') {
+    e.preventDefault();
+    if (ui.isModalOpen()) ui.closeModal(); else ui.openHotkeyCheatsheet();
+    return;
+  }
   if (e.code === 'Escape') {
     if (ui.isSpellMenuOpen()) { battle?.cancelSpell(); return; }
     if (ui.isModalOpen()) { ui.closeModal(); return; }
@@ -1811,6 +1850,7 @@ document.addEventListener('keydown', e => {
     if (e.code === 'KeyW') battle.waitAction();
     if (e.code === 'KeyD') battle.defendAction();
     if (e.code === 'KeyS') battle.spellAction();
+    if (e.code === 'KeyE') battle.useHeroUltimate?.();
     if (e.code === 'KeyA') battle.toggleAutoBattle?.();
     if (e.code === 'KeyQ') battle.quickResolve?.();
     if (e.code === 'KeyF') battle.cycleSpeed?.();
@@ -1983,6 +2023,7 @@ async function boot() {
     world.setShowcaseMode(true);
   }
   applyQuality();
+  if (state.uiScale && state.uiScale !== '1') applyUiScale(state.uiScale);
 
   // 世界就绪：放开开始按钮
   bootDone = true;

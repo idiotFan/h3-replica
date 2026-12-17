@@ -64,6 +64,7 @@ export class Battle {
     this.activeSpell = null;
     this.spellRound = 0;
     this.enemySpellRound = 0;
+    this.ultimateUsed = false;
     this.reach = new Map();
     this.attackable = new Set();
     this.obstacles = new Set();
@@ -1120,11 +1121,16 @@ export class Battle {
     this.ui.updateQueue(this.queue, st, this.round);
     this.ui.updateActivePanel(st, this.heroMp);
     const minCost = Math.min(...Object.values(SPELLS).map(s => s.cost));
+    const cls = HERO_CLASSES[this.hero.classId] || HERO_CLASSES.paladin;
+    const ultDef = cls.ultimate || { name: '英雄绝技' };
     this.ui.setBattleButtons({
       wait: st.side === 0 && !this.moved && !this.autoBattle,
       defend: st.side === 0 && !this.autoBattle,
       spell: st.side === 0 && this.heroMp >= minCost && this.spellRound < this.round && !this.autoBattle,
       spellText: `魔法书(S) MP:${this.heroMp}`,
+      ult: st.side === 0 && !this.ultimateUsed && !this.autoBattle,
+      ultText: this.ultimateUsed ? `${ultDef.name}(已用)` : `${ultDef.name}(E)`,
+      ultTitle: ultDef.desc,
     });
     if (st.side === 0) {
       const sp = this.activeSpell ? SPELLS[this.activeSpell] : null;
@@ -1704,6 +1710,77 @@ export class Battle {
     if (this.ui.isSpellMenuOpen()) { this.ui.closeSpellMenu(); return; }
     sfx('click');
     this.ui.toggleSpellMenu(this.heroMp, this.mageTier, this.unlockedSpells);
+  }
+
+  /** 英雄专属战场绝技（4 职业各具独特高光王牌，每场战斗可用一次，快捷键 E） */
+  useHeroUltimate() {
+    if (this.busy || this.over || !this.active || this.active.side !== 0 || this.autoBattle) return false;
+    if (this.ultimateUsed) { this.ui.toast('本场战斗的英雄绝技已经施放过了', 'warn'); return false; }
+    const cls = HERO_CLASSES[this.hero.classId] || HERO_CLASSES.paladin;
+    const ult = cls.ultimate || { id: 'holy_rally', name: '圣光号令' };
+    this.ultimateUsed = true;
+    this.ui.closeSpellMenu();
+    this._heroCastAura(0, 0xffd76b);
+    playRichSfx('grail');
+    this.ui.turnBanner(`✦ ${ult.name} ✦`, 'start');
+
+    const allies = this.aliveStacks(0);
+    const enemies = this.aliveStacks(1);
+
+    if (ult.id === 'holy_rally') {
+      // 圣殿骑士：全军恢复 20% 生命并获 2 回合祝福
+      for (const a of allies) {
+        const healAmt = Math.max(12, Math.round(a.maxCount * a.t.hp * 0.2));
+        const pool = Math.min(a.maxCount * a.t.hp, (a.count - 1) * a.t.hp + a.topHP + healAmt);
+        a.count = Math.ceil(pool / a.t.hp);
+        a.topHP = pool - (a.count - 1) * a.t.hp;
+        a.blessRounds = Math.max(a.blessRounds, 2);
+        this.beamEffect(a, 0xffd76b);
+        this.ui.updateStackLabel(a);
+        this.ui.floaterAt(a, `圣光+${healAmt}`, 'heal');
+      }
+      this.ui.battleLog(`英雄发动绝技【圣光号令】：全军恢复 20% 生命并获得 2 回合祝福！`, 'spell');
+    } else if (ult.id === 'arcane_surge') {
+      // 奥术大法师：立即回复 10 点魔力并重置本回合施法次数（可连放两发禁咒！）
+      this.heroMp = Math.min(this.hero.mpMax + 10, this.heroMp + 10);
+      this.spellRound = 0;
+      for (const a of allies) this.particles.burst(a.mesh.position.x, 1.0, a.mesh.position.z, { color: 0xc084fc, n: 10, speed: 1.6, up: 2.2, life: 0.65 });
+      this.ui.toast('✦ 【星界涌流】魔力 +10，本回合施法次数已重置！', 'good');
+      this.ui.battleLog(`英雄发动绝技【星界涌流】：回复 10 点魔力，可立即再次施法！`, 'spell');
+    } else if (ult.id === 'arrow_rain') {
+      // 翡翠游侠：无视魔法免疫的全屏物理穿云箭雨（连黑龙也能重创！）
+      this.busy = true;
+      const dmg = 26 + this.hero.level * 10 + this.hero.atk * 4;
+      let pendingHits = enemies.length;
+      if (!pendingHits) { this.busy = false; this.refreshUI(); return true; }
+      for (const e of enemies) {
+        const dw = this.hexWorld(e.col, e.row);
+        const start = new THREE.Vector3(-OX - 1.5, 4.8, rand(-3, 3));
+        this._spawnArrowProjectile(start, new THREE.Vector3(dw.x, 0.7, dw.z), 0x4ade80, 0.34, () => {
+          if (e.alive && !this.over) {
+            const kills = this.applyDamage(e, dmg);
+            this.ui.battleLog(`【穿云箭雨】命中 ${e.t.name} 造成 ${dmg} 物理伤害${kills ? `，击杀 ${kills}` : ''}`, 'ally');
+          }
+          if (--pendingHits <= 0) {
+            this.busy = false;
+            this.checkEnd() || this.refreshUI();
+          }
+        });
+      }
+      return true;
+    } else if (ult.id === 'iron_charge') {
+      // 狮鹫领主：全军速度 +2 且获得 2 回合嗜血狂暴
+      for (const a of allies) {
+        a.spdBonus += 2;
+        a.bloodlustRounds = Math.max(a.bloodlustRounds, 2);
+        this.beamEffect(a, 0xf97316);
+        this.ui.updateStackLabel(a);
+        this.ui.floaterAt(a, '铁血冲锋！', 'crit');
+      }
+      this.ui.battleLog(`英雄发动绝技【铁血冲锋】：全军速度 +2 并进入 2 回合嗜血狂暴！`, 'spell');
+    }
+    this.refreshUI();
+    return true;
   }
   selectSpell(key) {
     const sp = SPELLS[key];

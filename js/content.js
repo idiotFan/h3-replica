@@ -13,6 +13,7 @@ export const HERO_CLASSES = {
     bonus: { atk: 1, def: 1, mp: 0, move: 0 },
     startSkills: { leadership: 1 },
     unitBonus: { types: ['pikeman', 'pikeman2', 'swordsman', 'swordsman2'], atk: 1, def: 1 },
+    ultimate: { id: 'holy_rally', name: '圣光号令', desc: '全军恢复 20% 生命并获得 2 回合【祝福】（每场一次）' },
   },
   archmage: {
     id: 'archmage',
@@ -25,6 +26,7 @@ export const HERO_CLASSES = {
     bonus: { atk: 0, def: 0, mp: 6, move: 0 },
     startSkills: { sorcery: 1 },
     spellBonus: 0.20,
+    ultimate: { id: 'arcane_surge', name: '星界涌流', desc: '立即恢复 10 点魔力，且本回合可额外再施法 1 次（每场一次）' },
   },
   ranger: {
     id: 'ranger',
@@ -37,6 +39,7 @@ export const HERO_CLASSES = {
     bonus: { atk: 1, def: 0, mp: 0, move: 2 },
     startSkills: { logistics: 1 },
     unitBonus: { types: ['archer', 'archer2'], dmgMult: 1.20 },
+    ultimate: { id: 'arrow_rain', name: '穿云箭雨', desc: '万箭齐发覆盖敌方全体，造成无视魔免的物理穿甲伤害！（每场一次）' },
   },
   warlord: {
     id: 'warlord',
@@ -49,6 +52,7 @@ export const HERO_CLASSES = {
     bonus: { atk: 2, def: 0, mp: 0, move: 0 },
     startSkills: { offense: 1 },
     unitBonus: { types: ['griffin', 'griffin2', 'champion', 'champion2'], dmgMult: 1.15 },
+    ultimate: { id: 'iron_charge', name: '铁血冲锋', desc: '全军速度 +2 并立即获得 2 回合【嗜血狂暴】（每场一次）' },
   },
 };
 
@@ -307,6 +311,14 @@ export const WEEK_EVENTS = [
   { id: 'march',    name: '疾行之周', desc: '道路畅通！本周所有英雄每日移动力 +3',   moveTemp: 3 },
   { id: 'conscript',name: '征兵之周', desc: '民心所向！城堡免费征召 12 名枪兵与 6 名弓箭手', freeUnits: [{ type: 'pikeman', count: 12 }, { type: 'archer', count: 6 }] },
 ];
+
+// ---------- Steam 高复玩挑战词条（Mutators，可选组合开启） ----------
+export const MUTATORS = {
+  ironman:      { id: 'ironman',      name: '☠ 铁人模式', desc: '禁用移动撤销与手动读档，硬核一命征战' },
+  blitz_wealth: { id: 'blitz_wealth', name: '✦ 黄金时代', desc: '开局金币 +3000、木材 +15、矿石 +15，畅快爆兵建城' },
+  dragon_fury:  { id: 'dragon_fury',  name: '🔥 巨龙狂潮', desc: '野怪每 2 天增兵且黑龙守军强化 +40%，终极试炼' },
+  fogless:      { id: 'fogless',      name: '👁 全图洞察', desc: '开局驱散全岛战争迷雾，运筹帷幄纯战略博弈' },
+};
 
 // ---------- Steam 成就系统（20 项） ----------
 export const ACHIEVEMENTS = [

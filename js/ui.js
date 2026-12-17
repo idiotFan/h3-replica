@@ -8,7 +8,7 @@ import { heroPortrait, unitBadge } from './portraits.js';
 import { renderTownPanorama } from './town_view.js';
 import {
   HERO_CLASSES, TAVERN_HEROES, UNIT_TRAITS, SPELL_META, ADVENTURE_SPELLS, TOWN_BUILDINGS,
-  WAR_MACHINES, ARTIFACTS_FULL, ARTIFACT_SETS, LANDMARKS, SCENARIOS, ACHIEVEMENTS,
+  WAR_MACHINES, ARTIFACTS_FULL, ARTIFACT_SETS, LANDMARKS, SCENARIOS, MUTATORS, ACHIEVEMENTS,
 } from './content.js';
 import { getProfile, isUnlocked, achievementProgress } from './achievements.js';
 import { playRichSfx } from './audio_ex.js';
@@ -23,6 +23,7 @@ export class UI {
     this.h = handlers;
     this.selectedScenario = 'classic';
     this.selectedClass = 'paladin';
+    this.selectedMutators = new Set();
     this.questCollapsed = false;
     this.els = {
       topbar: $('topbar'), day: $('day'), weekBadge: $('week-badge'),
@@ -32,6 +33,7 @@ export class UI {
       mpFill: $('mp-fill'), mpText: $('mp-text'),
       battlebar: $('battlebar'), queue: $('queue'), activeInfo: $('active-info'),
       btnWait: $('btn-wait'), btnDefend: $('btn-defend'), btnSpell: $('btn-spell'),
+      btnUlt: $('btn-hero-ult'),
       btnAuto: $('btn-auto'), btnQuick: $('btn-quick-resolve'), btnSpeed: $('btn-speed'),
       warMachinesBar: $('war-machines-bar'),
       battleHint: $('battle-hint'),
@@ -51,6 +53,7 @@ export class UI {
     this.els.btnWait.onclick = () => handlers.onWait();
     this.els.btnDefend.onclick = () => handlers.onDefend();
     this.els.btnSpell.onclick = () => handlers.onSpell();
+    if (this.els.btnUlt) this.els.btnUlt.onclick = () => handlers.onHeroUltimate?.();
     if (this.els.btnAuto) this.els.btnAuto.onclick = () => handlers.onAutoBattle?.();
     if (this.els.btnQuick) this.els.btnQuick.onclick = () => handlers.onQuickResolve?.();
     if (this.els.btnSpeed) this.els.btnSpeed.onclick = () => handlers.onCycleSpeed?.();
@@ -77,6 +80,7 @@ export class UI {
           scenario: this.selectedScenario,
           heroClass: this.selectedClass,
           mapSeed: rawSeed || null,
+          mutators: [...this.selectedMutators],
         });
       };
     });
@@ -137,12 +141,28 @@ export class UI {
             </div>
           </div>`).join('');
         const cur = HERO_CLASSES[this.selectedClass] || HERO_CLASSES.paladin;
-        if (cd) cd.innerHTML = `<b>${cur.name}</b>：${cur.specialty}`;
+        if (cd) cd.innerHTML = `<b>${cur.name}</b>：${cur.specialty}${cur.ultimate ? ` · 绝技【${cur.ultimate.name}】` : ''}`;
         cp.querySelectorAll('[data-cls]').forEach(el => {
           el.onclick = () => { this.selectedClass = el.dataset.cls; renderCls(); };
         });
       };
       renderCls();
+    }
+    const mp = $('mutator-picker');
+    if (mp) {
+      const renderMuts = () => {
+        mp.innerHTML = Object.values(MUTATORS).map(m => `
+          <button type="button" class="mut-pill ${this.selectedMutators.has(m.id) ? 'active' : ''}" data-mut="${m.id}" title="${m.desc}">${m.name}</button>`).join('');
+        mp.querySelectorAll('[data-mut]').forEach(el => {
+          el.onclick = () => {
+            const k = el.dataset.mut;
+            if (this.selectedMutators.has(k)) this.selectedMutators.delete(k);
+            else this.selectedMutators.add(k);
+            renderMuts();
+          };
+        });
+      };
+      renderMuts();
     }
   }
 
@@ -387,11 +407,16 @@ export class UI {
       this.els.warMachinesBar.innerHTML = list.join('');
     }
   }
-  setBattleButtons({ wait, defend, spell, spellText }) {
+  setBattleButtons({ wait, defend, spell, spellText, ult, ultText, ultTitle }) {
     this.els.btnWait.disabled = !wait;
     this.els.btnDefend.disabled = !defend;
     this.els.btnSpell.disabled = !spell;
     this.els.btnSpell.textContent = spellText || '魔法书';
+    if (this.els.btnUlt) {
+      this.els.btnUlt.disabled = !ult;
+      if (ultText) this.els.btnUlt.textContent = ultText;
+      if (ultTitle) this.els.btnUlt.title = ultTitle;
+    }
   }
 
   // ---------- 魔法书菜单（分学派 + 魔法塔解锁阶位） ----------
@@ -1574,10 +1599,48 @@ export class UI {
     render();
   }
 
+  // ---------- 快捷键速查浮层（F1 随时唤出） ----------
+  openHotkeyCheatsheet() {
+    this.openModal(
+      `<div class="modal-title">${icon('book', 20)} 快捷键与核心机制速查 (F1)</div>
+       <div class="hero-sheet-grid">
+         <div class="panel-box">
+           <h3>大地图战略指令</h3>
+           <div class="wm-legend">
+             <div class="wm-leg-row"><span><b>C</b> / 点击城堡</span><span>进入城堡（全景/建设/招兵/酒馆）</span></div>
+             <div class="wm-leg-row"><span><b>H</b></span><span>英雄档案、技能、宝物套装与分兵</span></div>
+             <div class="wm-leg-row"><span><b>M</b></span><span>战略冒险法术（回城术/苍鹰视野）</span></div>
+             <div class="wm-leg-row"><span><b>T</b></span><span>全屏交互式战略世界沙盘</span></div>
+             <div class="wm-leg-row"><span><b>K</b> / <b>B</b></span><span>王国总览与编年史 / 百科图鉴</span></div>
+             <div class="wm-leg-row"><span><b>Tab</b></span><span>在多英雄之间快速切换操控</span></div>
+             <div class="wm-leg-row"><span><b>空格</b></span><span>结束本日回合</span></div>
+             <div class="wm-leg-row"><span><b>长按地块</b></span><span>标记或取消金色远征书签</span></div>
+           </div>
+         </div>
+         <div class="panel-box">
+           <h3>六角战场战术指令</h3>
+           <div class="wm-legend">
+             <div class="wm-leg-row"><span><b>悬停敌军方位</b></span><span>选择不同切入格（触发冲锋/躲龙息）</span></div>
+             <div class="wm-leg-row"><span><b>W</b> / <b>D</b></span><span>等待后置行动 / 磐石防御</span></div>
+             <div class="wm-leg-row"><span><b>S</b> / <b>E</b></span><span>打开战斗魔法书 / 发动英雄绝技</span></div>
+             <div class="wm-leg-row"><span><b>A</b> / <b>Q</b></span><span>切换 AI 自动战斗 / 一键即时速战</span></div>
+             <div class="wm-leg-row"><span><b>F</b> / <b>R</b></span><span>切换 1x/2x/3x 变速 / 战术撤退</span></div>
+             <div class="wm-leg-row"><span><b>右键</b> / <b>Esc</b></span><span>取消瞄准 / 打开系统设置</span></div>
+           </div>
+         </div>
+       </div>
+       <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭</button></div>`
+    );
+    $('btn-close-modal').onclick = () => this.closeModal();
+  }
+
   // ---------- 设置与多槽位存档 ----------
-  openSettings({ muted, quality, volumes, dayLocked, slots, onMute, onVolume, onQuality, onDayLock, onSaveSlot, onLoadSlot, onReturnTitle, onExport, onImport }) {
+  openSettings({ muted, quality, volumes, dayLocked, uiScale, ironman, slots, onMute, onVolume, onQuality, onDayLock, onUiScale, onSaveSlot, onLoadSlot, onReturnTitle, onExport, onImport }) {
     const v = volumes || { master: 0.85, bgm: 0.7, sfx: 0.85 };
-    const slotRows = (slots || []).map(sl => `
+    const sc = uiScale || '1';
+    const slotRows = ironman
+      ? '<div class="barracks"><span>☠ 当前处于【铁人模式】：手动多槽位存读档已锁定，以证硬核荣耀！</span></div>'
+      : (slots || []).map(sl => `
       <div class="slot-row">
         <span><b>槽位 ${sl.slot}</b>：${sl.meta ? `第 ${sl.meta.day} 天 · Lv.${sl.meta.level} (${sl.meta.date})` : '<i style="color:var(--text-dim)">空存档</i>'}</span>
         <div style="display:flex;gap:6px">
@@ -1611,6 +1674,14 @@ export class UI {
        <div class="set-row">
          <span>昼夜循环</span>
          <button id="set-daylock" class="btn-gold">${dayLocked ? '锁定晴朗白昼' : '自动昼夜流转'}</button>
+       </div>
+       <div class="set-row">
+         <span>界面缩放（高分屏/掌机适配）</span>
+         <div class="set-q">
+           <button data-uisc="0.9" class="btn-gold ${sc === '0.9' ? 'q-on' : ''}">紧凑 90%</button>
+           <button data-uisc="1" class="btn-gold ${sc === '1' ? 'q-on' : ''}">标准 100%</button>
+           <button data-uisc="1.1" class="btn-gold ${sc === '1.1' ? 'q-on' : ''}">放大 110%</button>
+         </div>
        </div>
        ${slotRows ? `<div style="margin-top:10px"><div class="setup-label">手动存档槽位</div><div class="slot-list">${slotRows}</div></div>` : ''}
        <div class="set-row" style="margin-top:6px">
@@ -1651,6 +1722,12 @@ export class UI {
       btn.onclick = () => {
         onQuality(btn.dataset.q);
         this.els.modalBox.querySelectorAll('button[data-q]').forEach(b => b.classList.toggle('q-on', b === btn));
+      };
+    });
+    this.els.modalBox.querySelectorAll('button[data-uisc]').forEach(btn => {
+      btn.onclick = () => {
+        onUiScale?.(btn.dataset.uisc);
+        this.els.modalBox.querySelectorAll('button[data-uisc]').forEach(b => b.classList.toggle('q-on', b === btn));
       };
     });
     this.els.modalBox.querySelectorAll('[data-slot-save]').forEach(btn => {

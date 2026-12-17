@@ -70,14 +70,18 @@ async function main() {
   check('标题画面展示模式关闭迷雾', await evl(`__game.world.showcaseMode === true && __game.world.fogMesh.visible === false`));
   check('4 大剧本选择器存在', await evl(`document.querySelectorAll('#scenario-picker .pick-card').length === 4`));
   check('4 大英雄职业选择器存在', await evl(`document.querySelectorAll('#class-picker .pick-card').length === 4`));
+  check('4 大 Steam 挑战词条选择器存在', await evl(`document.querySelectorAll('#mutator-picker .mut-pill').length === 4`));
 
-  // 选择双王争霸 + 奥术大法师 + 自定义种子 + 普通难度开局
+  // 选择双王争霸 + 奥术大法师 + 黄金时代词条 + 自定义种子 + 普通难度开局
   await evl(`document.getElementById('map-seed').value = 'STEAM-98'`);
   await evl(`document.querySelector('[data-scen="twin_crowns"]').click()`);
   await evl(`document.querySelector('[data-cls="archmage"]').click()`);
+  await evl(`document.querySelector('[data-mut="blitz_wealth"]').click()`);
   await evl(`document.querySelector('button[data-diff="normal"]').click()`);
   await waitFor(`__game.state.mode === 'map'`, 15000);
   await sleep(400);
+
+  check('挑战词条【黄金时代】生效 (开局金币>=6000)', await evl(`__game.state.mutators.includes('blitz_wealth') && __game.state.res.gold >= 6000`));
 
   check('自定义地图种子已生效', await evl(`__game.world.mapSeed === 'STEAM-98'`));
   check('英雄栏与部队栏渲染定制 SVG 肖像与纹章', await evl(`!!document.querySelector('#hero-info .portrait-svg') && document.querySelectorAll('#army .unit-ico').length >= 3`));
@@ -127,6 +131,12 @@ async function main() {
   await evl(`document.querySelector('[data-wm="ammo_cart"]')?.click()`);
   await sleep(150);
   check('铁匠铺购置战争器械成功', await evl(`__game.state.warMachines.ballista && __game.state.warMachines.ammo_cart`));
+  await evl(`__game.ui.closeModal()`);
+
+  // 测试 F1 快捷键速查面板
+  await evl(`__game.ui.openHotkeyCheatsheet()`);
+  await sleep(140);
+  check('F1 快捷键速查浮层正常显示', await evl(`document.getElementById('modal-box').textContent.includes('快捷键与核心机制速查')`));
   await evl(`__game.ui.closeModal()`);
 
   // 测试全屏交互式战略世界沙盘
@@ -228,6 +238,15 @@ async function main() {
   await evl(`(() => { const b = __game.getBattle(); b.castSpell('shield', b.active); })()`);
   await sleep(450);
   check('新法术【石肤护盾】正确附加 4 回合减伤', await evl(`__game.getBattle().active.shieldRounds === 4`));
+
+  // 测试大法师专属战场绝技【星界涌流】：回复魔力并重置本回合施法上限！
+  const mpBeforeUlt = await evl(`__game.getBattle().heroMp`);
+  await evl(`document.getElementById('btn-hero-ult').click()`);
+  await sleep(250);
+  check('英雄专属绝技【星界涌流】回魔并重置施法次数', await evl(`(() => {
+    const b = __game.getBattle();
+    return b.ultimateUsed === true && b.heroMp > ${mpBeforeUlt} && b.spellRound === 0;
+  })()`));
 
   // 切到黑龙火山巢穴测魔法免疫
   await evl(`(() => {
