@@ -657,6 +657,15 @@ async function main() {
     b.clearEnemyThreat();
     return cnt > 0 && hasChipId && b._threatStack === null;
   })()`));
+  check('战场支持一键【全局敌军危险域(T)】区分安全蓝格与敌军可达危区', await evl(`(() => {
+    const btn = document.getElementById('btn-threat-all');
+    if (!btn) return false;
+    btn.click();
+    const b = __game.getBattle();
+    const onOk = b.globalThreatOverlay === true && b._globalDangerCount > 0 && btn.classList.contains('btn-active');
+    btn.click();
+    return onOk && b.globalThreatOverlay === false && !btn.classList.contains('btn-active');
+  })()`));
   await evl(`document.querySelector('#queue .q-chip[data-stack-id]')?.click()`);
   await sleep(140);
   check('点击战场行动队列徽章弹出实时部队战术档案（血量/增益/输出统计）', await evl(`document.getElementById('modal-box').textContent.includes('本战累计输出') && !!document.getElementById('btn-close-stack')`));

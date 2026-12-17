@@ -214,6 +214,7 @@ const ui = new UI({
   onCycleSpeed: () => battle && battle.cycleSpeed?.(),
   onSwapBattleFormation: () => battle && battle.cycleOpeningFormation?.(),
   onCycleCamera: () => cycleBattleCamera(),
+  onToggleThreatOverlay: () => battle && battle.toggleGlobalThreatOverlay?.(),
   onRetreat: () => battle && ui.confirmRetreat(() => battle.retreat()),
   onSettings: () => openSettings(),
   onToggleMute: () => {
@@ -3137,6 +3138,7 @@ document.addEventListener('keydown', e => {
     if (e.code === 'KeyF') battle.cycleSpeed?.();
     if (e.code === 'KeyL') ui.toggleBattleLog();
     if (e.code === 'KeyV') cycleBattleCamera();
+    if (e.code === 'KeyT') battle.toggleGlobalThreatOverlay?.();
     if (e.code === 'KeyI' && battle.active) ui.openBattleStackInspect(battle.active, battle);
     if (e.code === 'KeyR') ui.confirmRetreat(() => battle.retreat());
   }

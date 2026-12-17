@@ -125,6 +125,7 @@ export class UI {
     });
     bindClick('btn-log-toggle', () => this.toggleBattleLog());
     bindClick('btn-cam-preset', () => handlers.onCycleCamera?.());
+    bindClick('btn-threat-all', () => handlers.onToggleThreatOverlay?.());
     bindClick('qt-toggle', () => {
       this.questCollapsed = !this.questCollapsed;
       if (this.els.qtBody) this.els.qtBody.classList.toggle('hidden', this.questCollapsed);
@@ -3254,7 +3255,7 @@ export class UI {
              <div class="wm-leg-row"><span><b>S</b> / <b>E</b></span><span>打开战斗魔法书 / 发动英雄绝技</span></div>
              <div class="wm-leg-row"><span><b>A</b> / <b>Q</b></span><span>切换 AI 自动战斗 / 一键即时速战</span></div>
              <div class="wm-leg-row"><span><b>I</b> / <b>点队列</b></span><span>查看部队实时战术档案与输出统计</span></div>
-             <div class="wm-leg-row"><span><b>V</b> / <b>L</b></span><span>切换 3 档战场镜头 / 战斗详细日志</span></div>
+             <div class="wm-leg-row"><span><b>V</b> / <b>L</b> / <b>T</b></span><span>切换 3 档镜头 / 战斗日志 / 全局敌军危险域</span></div>
              <div class="wm-leg-row"><span><b>F</b> / <b>R</b></span><span>切换 1x/2x/3x 变速 / 战术撤退</span></div>
              <div class="wm-leg-row"><span><b>右键</b> / <b>Esc</b></span><span>取消瞄准 / 打开系统设置</span></div>
            </div>

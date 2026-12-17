@@ -58,6 +58,7 @@ const DICT = {
   'bat.retreat':    { zh: '撤退 (R)', en: 'Retreat (R)' },
   'bat.log':        { zh: '日志(L)', en: 'Log(L)' },
   'bat.cam':        { zh: '视角(V)', en: 'Cam(V)' },
+  'bat.threat':     { zh: '威胁(T)', en: 'Threat(T)' },
   'hero.report':    { zh: '📊 战报', en: '📊 Reports' },
   'hero.sleep':     { zh: '💤 休整', en: '💤 Sleep' },
   'photo.exit':     { zh: '📷 纯净摄影模式 · 按 P / ESC 或点击此处恢复界面', en: '📷 Photo Mode · Press P / ESC or Click to Restore HUD' },
@@ -256,6 +257,7 @@ export function applyStaticI18n() {
   setText('#btn-retreat', 'bat.retreat');
   setText('#btn-log-toggle', 'bat.log');
   setText('#btn-cam-preset', 'bat.cam');
+  setText('#btn-threat-all', 'bat.threat');
   setText('#btn-worldmap', 'map.worldmap');
   document.querySelectorAll('[data-i18n]').forEach(el => {
     el.textContent = t(el.dataset.i18n);

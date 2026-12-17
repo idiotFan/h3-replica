@@ -82,6 +82,8 @@ export class Battle {
     this.speedMult = Number(localStorage.getItem('homm_battle_speed') || 1);
     if (![1, 2, 3].includes(this.speedMult)) this.speedMult = 1;
     this.autoBattle = false;
+    this.globalThreatOverlay = false;
+    this._globalDangerCount = 0;
     this.cinematic = false;
 
     this.heroBonus = this._computeHeroBonuses();
@@ -1507,21 +1509,57 @@ export class Battle {
     }
   }
 
+  toggleGlobalThreatOverlay() {
+    if (this.over) return false;
+    this.globalThreatOverlay = !this.globalThreatOverlay;
+    sfx('click');
+    const btn = typeof document !== 'undefined' ? document.getElementById('btn-threat-all') : null;
+    if (btn) btn.classList.toggle('btn-active', this.globalThreatOverlay);
+    this.highlight();
+    this.ui.toast(
+      this.globalThreatOverlay
+        ? `👁 全局敌军危险域已开启（已标出 ${this._globalDangerCount} 格敌军可达域，蓝格为安全走位）`
+        : '已关闭全局敌军危险域',
+      this.globalThreatOverlay ? 'warn' : ''
+    );
+    return this.globalThreatOverlay;
+  }
+
   highlight() {
     this.clearHighlight();
     const st = this.active;
     if (!st || st.side !== 0) { this.hexInst.instanceColor.needsUpdate = true; return; }
     const cb = typeof document !== 'undefined' && document.body.classList.contains('cb-mode');
+    // 若开启【全局敌军危险域(T)】，先统计所有存活敌军下回合可达区域
+    const dangerSet = new Set();
+    if (this.globalThreatOverlay) {
+      for (const e of this.aliveStacks(1)) {
+        if (e.blindRounds > 0) continue;
+        const er = this.computeReach(e);
+        for (const node of er.values()) {
+          if (!node.noLand) dangerSet.add(key(node.c, node.r));
+        }
+      }
+      const dangerTint = new THREE.Color(cb ? 0xd946ef : 0xdc3838);
+      for (const dk of dangerSet) {
+        const [dc, dr] = dk.split(',').map(Number);
+        const base = this.hexBaseColor[this.hexId(dc, dr)];
+        this.setHex(dc, dr, base.clone().lerp(dangerTint, cb ? 0.50 : 0.38));
+      }
+    }
+    this._globalDangerCount = dangerSet.size;
     // 主动格（温润琥珀金）
     this.setHex(st.col, st.row, new THREE.Color(0xc29832));
-    // 可移动格（与底色柔和混色，高级半透蓝青战术格；色盲模式高对比天青）
+    // 可移动格（与底色柔和混色，高级半透蓝青战术格；若同时落入敌军危险域则以紫红警示混色区分安全与危险！）
     if (!this.moved) {
       this.reach = this.computeReach(st);
       const tintMove = new THREE.Color(cb ? 0x0ea5e9 : 0x3a88c8);
+      const tintContested = new THREE.Color(cb ? 0xa855f7 : 0x9b4dca);
       for (const node of this.reach.values()) {
         if (node.noLand) continue;
         const base = this.hexBaseColor[this.hexId(node.c, node.r)];
-        this.setHex(node.c, node.r, base.clone().lerp(tintMove, cb ? 0.65 : 0.52));
+        const inDanger = dangerSet.has(key(node.c, node.r));
+        this.setHex(node.c, node.r, base.clone().lerp(inDanger ? tintContested : tintMove, cb ? 0.65 : 0.52));
       }
     }
     // 可攻击敌人
@@ -3161,6 +3199,8 @@ export class Battle {
   dispose() {
     this._disposed = true;
     this.over = true;
+    const tb = typeof document !== 'undefined' ? document.getElementById('btn-threat-all') : null;
+    if (tb) tb.classList.remove('btn-active');
     for (const st of this.stacks) this.ui.removeStackLabel(st);
     this.scene.environment = null;
     disposeObject3D(this.scene);
