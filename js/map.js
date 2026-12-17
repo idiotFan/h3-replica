@@ -1290,16 +1290,17 @@ export class WorldMap {
     if (pRally) {
       this.addObject('landmark', pRally.x, pRally.y, { landmark: 'rally_flag', usedDays: {} });
     }
-    // 经典 H3 第 21 大地标【星辰灯塔】（优先伫立于临海可达崖岸，点亮海岸迷雾并永久 +1 全军每日移动力上限！）
+    // 经典 H3 第 21 大地标【星辰灯塔】（伫立于远离城堡 >=4 格的临海可达崖岸，绝不遮挡主城剪影）
     const coastCands = [];
     for (let x = 2; x <= MW - 3; x++) for (let y = 2; y <= MH - 3; y++) {
       const k = key(x, y);
       if (this.type[x][y] !== 'grass' || !reach.has(k) || used.has(k) || this.objects.has(k) || this.pathTiles.has(k)) continue;
-      if (distStart(x, y) < 5) continue;
+      if (distStart(x, y) < 6) continue;
+      if (this.castlePos && Math.hypot(x - this.castlePos.x, y - this.castlePos.y) < 4.5) continue;
       const nearSea = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => this.type[x + dx]?.[y + dy] === 'water');
       if (nearSea) coastCands.push({ x, y });
     }
-    let pLight = coastCands.length ? choice(coastCands) : freeTile(6, true, true);
+    let pLight = coastCands.length ? choice(coastCands) : freeTile(7, true, true);
     if (pLight) {
       used.add(key(pLight.x, pLight.y));
       this.addObject('landmark', pLight.x, pLight.y, { landmark: 'lighthouse', visited: false });

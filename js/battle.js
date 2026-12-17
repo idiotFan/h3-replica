@@ -713,6 +713,41 @@ export class Battle {
     s.add(cat);
     this.catapultArm = armPivot;
     this.catapultPos = new THREE.Vector3(-OX - 2.0, 1.35, OZ - 1.85);
+    // 攻城投石车实时锁定准星环（清晰标注下一发巨石轰击的城墙段）
+    const retGeo = new THREE.RingGeometry(0.68, 0.88, 24);
+    retGeo.rotateX(-Math.PI / 2);
+    const retMat = new THREE.MeshBasicMaterial({
+      color: 0xfb923c, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false,
+    });
+    this.catapultTargetRing = new THREE.Mesh(retGeo, retMat);
+    this.catapultTargetRing.visible = false;
+    s.add(this.catapultTargetRing);
+    this._syncCatapultReticle();
+  }
+
+  _pickCatapultTarget() {
+    if (!this.isSiege || !this.siegeWalls) return null;
+    const intact = this.siegeWalls.filter(w => !w.breached);
+    if (!intact.length) return null;
+    let pool = intact;
+    if (this.catapultMode === 'north') {
+      const nPool = intact.filter(w => w.row < 4);
+      if (nPool.length) pool = nPool;
+    } else if (this.catapultMode === 'south') {
+      const sPool = intact.filter(w => w.row > 4);
+      if (sPool.length) pool = sPool;
+    }
+    pool.sort((a, b) => a.hp - b.hp || Math.abs(a.row - 4) - Math.abs(b.row - 4));
+    return pool[0];
+  }
+
+  _syncCatapultReticle() {
+    if (!this.catapultTargetRing) return;
+    const tw = this._pickCatapultTarget();
+    if (!tw) { this.catapultTargetRing.visible = false; return; }
+    const pos = this.hexWorld(tw.col, tw.row);
+    this.catapultTargetRing.position.set(pos.x, UNIT_Y + 0.12, pos.z);
+    this.catapultTargetRing.visible = true;
   }
 
   /** 攻城战经典 H3 投石车手动切换轰击城墙段（自动寻隙 / 北段城墙 / 南段城墙） */
@@ -721,6 +756,7 @@ export class Battle {
     const order = ['auto', 'north', 'south'];
     this.catapultMode = order[(order.indexOf(this.catapultMode) + 1) % order.length];
     const lbl = this._catapultModeLabel();
+    this._syncCatapultReticle();
     sfx('click');
     this.ui.toast(`🎯 攻城投石车锁定目标：【${lbl}】`, 'round');
     this.refreshUI();
@@ -733,18 +769,8 @@ export class Battle {
   /** 攻城投石车抛射燃烧巨石，2 发即可彻底轰塌一段城墙打开突袭缺口 */
   fireCatapult() {
     if (!this.isSiege || !this.siegeWalls || !this.catapultPos) return false;
-    const intact = this.siegeWalls.filter(w => !w.breached);
-    if (!intact.length) return false;
-    let pool = intact;
-    if (this.catapultMode === 'north') {
-      const nPool = intact.filter(w => w.row < 4);
-      if (nPool.length) pool = nPool;
-    } else if (this.catapultMode === 'south') {
-      const sPool = intact.filter(w => w.row > 4);
-      if (sPool.length) pool = sPool;
-    }
-    pool.sort((a, b) => a.hp - b.hp || Math.abs(a.row - 4) - Math.abs(b.row - 4));
-    const targetWall = pool[0];
+    const targetWall = this._pickCatapultTarget();
+    if (!targetWall) return false;
 
     if (this.catapultArm) {
       const arm = this.catapultArm;
@@ -794,6 +820,7 @@ export class Battle {
           for (const c of targetWall.crens) c.visible = false;
           this.ui.battleLog('【攻城投石车】巨石轰塌城墙缺口！步兵可直接突入城内！', 'ally');
           this.ui.toast('💥 城墙被投石车轰开缺口！', 'good');
+          this._syncCatapultReticle();
           if (this.active && this.active.side === 0 && !this.busy) this.highlight();
         } else {
           targetWall.body.scale.set(1, 0.72, 1);
@@ -3185,6 +3212,10 @@ export class Battle {
       } else {
         st.auraRing.visible = false;
       }
+    }
+    if (this.catapultTargetRing && this.catapultTargetRing.visible) {
+      this.catapultTargetRing.scale.setScalar(0.92 + Math.sin(this.time * 5.4) * 0.11);
+      this.catapultTargetRing.material.opacity = 0.62 + Math.sin(this.time * 5.4) * 0.28;
     }
     if (this.cinematic && camera) {
       if (!this._cineCamGoal) this._cineCamGoal = camera.position.clone().multiplyScalar(0.87);

@@ -612,6 +612,11 @@ export function makeLandmarkMesh(kind) {
       }
       g.add(beamHub);
       g.userData.beaconSpin = beamHub;
+      // 灯塔脚下的迷你木质栈桥与系泊小帆船，丰富海港生活细节
+      const pierMat = matL(0x7c5330);
+      addMesh(g, new THREE.BoxGeometry(0.92, 0.08, 0.36), pierMat, 1.08, 0.14, 0.15);
+      addMesh(g, new THREE.CylinderGeometry(0.04, 0.04, 0.36, 6), pierMat, 1.48, 0.16, 0.0);
+      addMesh(g, new THREE.CylinderGeometry(0.04, 0.04, 0.36, 6), pierMat, 1.48, 0.16, 0.30);
       break;
     }
     case 'grail_site': {
