@@ -2914,18 +2914,20 @@ export class UI {
   stopConfetti() { if (this.confettiTimer) cancelAnimationFrame(this.confettiTimer); }
 
   // ---------- 结算画面 ----------
-  showEnd(win, stats, onRestart, onContinue) {
+  showEnd(win, stats, onRestart, onContinue, onRetry = null) {
     const title = win ? '胜 利' : '战 败';
     this.openModal(
       `<div class="modal-title end-title ${win ? 'win' : 'lose'}">${title}</div>
        <div class="end-stats">${stats}</div>
        <div class="modal-btns">
+         ${!win && onRetry ? '<button id="btn-retry-battle" class="btn-gold btn-primary">⚔ 重新挑战本场战斗</button>' : ''}
          ${win && onContinue ? '<button id="btn-continue" class="btn-gold">继续漫游</button>' : ''}
-         <button id="btn-restart" class="btn-gold btn-primary">重新开始</button>
+         <button id="btn-restart" class="btn-gold ${!win && onRetry ? '' : 'btn-primary'}">重新开始</button>
        </div>`
     );
     $('btn-restart').onclick = onRestart;
     if (win && onContinue) $('btn-continue').onclick = () => { this.closeModal(); onContinue(); };
+    if (!win && onRetry) $('btn-retry-battle').onclick = () => { this.closeModal(); onRetry(); };
   }
 
   hideStart() { this.els.startScreen.classList.add('hidden'); }

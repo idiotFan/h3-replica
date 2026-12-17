@@ -2382,7 +2382,12 @@ export class WorldMap {
       this.hoverRing.material.color.set(0xffe9b0);
       return null;
     }
-    this.hoverRing.material.color.set(obj ? (obj.kind === 'monster' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle' ? 0xff5a4a : 0xffd76b) : 0x6ee7b7);
+    this.hoverRing.material.color.set(
+      !obj ? 0x6ee7b7
+        : (obj.kind === 'monster' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle') ? 0xff5a4a
+        : (obj.kind === 'artifact' || obj.kind === 'pickup' || obj.data?.landmark === 'dragon_utopia' || obj.data?.landmark === 'grail_site') ? 0xffd76b
+        : 0x38bdf8
+    );
     // 路径预览（支持空地及可交互目标；本回合可达用翡翠色，超步数用琥珀橙色，经典 H3 风格）
     if (!this.moving && !(x === this.hero.x && y === this.hero.y)) {
       let p = null;
@@ -2416,6 +2421,9 @@ export class WorldMap {
     this.time += dt;
     if (!this.dayLocked) this.dayTime += dt;
     this.updateDayNight();
+    if (this.hoverRing && this.hoverRing.visible) {
+      this.hoverRing.scale.setScalar(1 + Math.sin(this.time * 5.2) * 0.06);
+    }
     if (this.oceanMat) {
       this.oceanMat.uniforms.uTime.value = this.time;
     } else {

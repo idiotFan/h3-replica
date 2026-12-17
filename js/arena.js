@@ -1,8 +1,8 @@
 // ================= 无尽试炼塔（Roguelite 肉鸽爬塔战术竞技场模式） =================
 // 独立于大地图战役的纯战术高复玩模式：每波迎战递增强敌，战后 3 选 1 增援兵团/传奇神器/统帅祝福并支持战间切换阵型。
 
-import { UNITS } from './config.js';
-import { ARTIFACTS_FULL } from './content.js';
+import { UNITS, SKILLS } from './config.js';
+import { ARTIFACTS_FULL, SKILL_META } from './content.js';
 
 const ARENA_KEY = 'homm3d_arena_best_v1';
 
@@ -188,21 +188,41 @@ export function rollArenaDraftChoices(clearedWave, hero) {
     };
   }
 
-  const blessChoice = clearedWave % 2 === 1
-    ? {
-        id: 'revive_buff',
-        badge: '圣殿休整',
-        icon: 'star',
-        title: '战地圣光抚恤 & 攻防晋升',
-        desc: '立即恢复当前全部部队 +25% 兵力，且英雄攻击 +1、防御 +1、魔力全满！',
-      }
-    : {
-        id: 'arcane_mastery',
-        badge: '奥术赐福',
-        icon: 'book',
-        title: '高阶魔法塔赐福 & 魔力飞跃',
-        desc: '解锁全系 3 阶禁咒（含陨石风暴/寒冰之环），魔力上限 +6，并额外获赠 1 级进攻或魔力专精！',
-      };
+  let blessChoice;
+  if (clearedWave % 3 === 0) {
+    // 里程碑层（第 3/6/9 层）：宗师统帅天赋突破！
+    const combatSkills = ['offense', 'armorer', 'sorcery', 'luck', 'leadership'];
+    const cands = combatSkills.filter(sk => (hero.skills?.[sk] || 0) < (SKILLS[sk]?.max || 3));
+    const sk = cands.length ? cands[Math.floor(Math.random() * cands.length)] : 'offense';
+    const curLv = hero.skills?.[sk] || 0;
+    const def = SKILLS[sk];
+    const meta = SKILL_META[sk] || {};
+    const willMax = curLv + 1 >= (def?.max || 3);
+    blessChoice = {
+      id: 'talent_breakthrough',
+      badge: '里程碑天赋',
+      icon: meta.icon || 'crown',
+      skillKey: sk,
+      title: `天赋突破【${def?.name || sk} Lv.${Math.min(def?.max || 3, curLv + 1)}】`,
+      desc: `${willMax && meta.perkTitle ? `★ 解锁宗师特技【${meta.perkTitle}】：${meta.perkDesc}！` : (def?.desc || '')} 并恢复全军 +20% 兵力与魔力！`,
+    };
+  } else if (clearedWave % 2 === 1) {
+    blessChoice = {
+      id: 'revive_buff',
+      badge: '圣殿休整',
+      icon: 'star',
+      title: '战地圣光抚恤 & 攻防晋升',
+      desc: '立即恢复当前全部部队 +25% 兵力，且英雄攻击 +1、防御 +1、魔力全满！',
+    };
+  } else {
+    blessChoice = {
+      id: 'arcane_mastery',
+      badge: '奥术赐福',
+      icon: 'book',
+      title: '高阶魔法塔赐福 & 魔力飞跃',
+      desc: '解锁全系 3 阶禁咒（含神圣复活/天界祈祷/地狱火海/陨石风暴），魔力上限 +6，并额外获赠 1 级进攻或魔力专精！',
+    };
+  }
 
   return [troopChoice, artChoice, blessChoice];
 }

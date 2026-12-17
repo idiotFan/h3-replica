@@ -451,14 +451,15 @@ async function main() {
   await waitFor(`__game.state.mode === 'battle' && __game.getBattle()?.active`, 12000);
   check('黑龙巢穴进入熔岩火山主题战场', await evl(`__game.getBattle().isBoss === true && !!__game.getBattle().lavaMat`));
   check('大法师在龙巢/奥术生态触发原生地形【星界共鸣】加成', await evl(`!!__game.getBattle().heroBonus.terrainTag && document.getElementById('war-machines-bar').textContent.includes('星界共鸣')`));
-  check('6 阶圣杯传奇兵种【圣殿天使】正常部署并触发对黑龙【天界裁决+25%】', await evl(`(() => {
+  const angDiag = await evl(`(() => {
     const b = __game.getBattle();
     const ang = b.aliveStacks(0).find(s => s.type === 'angel');
     const drg = b.aliveStacks(1).find(s => s.type === 'dragon');
-    if (!ang || !drg) return false;
+    if (!ang || !drg) return { ok: false, hasAng: !!ang, hasDrg: !!drg, army: __game.state.hero.army.map(a => a.type) };
     const p = b.previewDamage(ang, drg);
-    return p.notes.includes('天界裁决+25%') && ang.t.spd === 12 && ang.mesh.position.y > 0.21;
-  })()`));
+    return { ok: p.notes.includes('天界裁决+25%') && ang.t.spd === 12 && ang.mesh.position.y > 0.21, y: +ang.mesh.position.y.toFixed(3), spd: ang.t.spd, notes: p.notes };
+  })()`);
+  check('6 阶圣杯传奇兵种【圣殿天使】正常部署并触发对黑龙【天界裁决+25%】', angDiag.ok, JSON.stringify(angDiag));
   check('黑龙首领开战触发史诗战吼横幅', await evl(`!!document.getElementById('battle-quote') && document.getElementById('battle-quote').textContent.includes('远古黑龙')`));
 
   await waitFor(`(() => { const b = __game.getBattle(); return b && !b.busy && b.active && b.active.side === 0; })()`, 15000);
@@ -513,6 +514,10 @@ async function main() {
   await evl(`document.querySelector('[data-arena-pick="0"]').click()`);
   await waitFor(`__game.state.arena?.wave === 2 && __game.getBattle()?.active`, 12000);
   check('选取肉鸽赏赐后顺利进军无尽试炼塔第 2 层', await evl(`__game.state.arena?.wave === 2 && __game.getBattle()?.themeKey === 'forest'`));
+  // 校验第 3 层里程碑天赋突破肉鸽卡正常生成
+  await evl(`(() => { __game.state.arena.wave = 3; document.getElementById('btn-quick-resolve').click(); })()`);
+  await waitFor(`document.querySelectorAll('[data-arena-pick]').length === 3`, 10000);
+  check('无尽试炼塔第 3 层通关解锁【里程碑天赋突破】肉鸽强化卡', await evl(`document.getElementById('modal-box').textContent.includes('里程碑天赋') && document.getElementById('modal-box').textContent.includes('天赋突破')`));
 
   console.log('\n== 运行时错误 ==');
   console.log(errors.length ? errors.join('\n') : '(无)');

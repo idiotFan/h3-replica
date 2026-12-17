@@ -1862,6 +1862,11 @@ function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
         ar.hero.mpMax += 6; ar.hero.mp = ar.hero.mpMax;
         const sk = ar.hero.classId === 'archmage' ? 'sorcery' : 'offense';
         ar.hero.skills[sk] = Math.min(3, (ar.hero.skills[sk] || 0) + 1);
+      } else if (pick.id === 'talent_breakthrough' && pick.skillKey) {
+        const sk = pick.skillKey;
+        ar.hero.skills[sk] = Math.min(SKILLS[sk]?.max || 3, (ar.hero.skills[sk] || 0) + 1);
+        ar.hero.army.forEach(a => { a.count = Math.max(a.count + 1, Math.round(a.count * 1.20)); });
+        ar.hero.mp = ar.hero.mpMax;
       }
       playRichSfx('upgrade_all');
       ar.wave++;
@@ -1887,9 +1892,21 @@ function flashSceneFade() {
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('flash')));
 }
 
+let preBattleSnapshot = null;
+
 function startBattle(encounterObj) {
   ui.closeModal();
   flashSceneFade();
+  if (!state.mutators?.includes('ironman') && !state.arena?.active) {
+    preBattleSnapshot = {
+      heroId: state.hero.id,
+      army: state.hero.army.map(a => ({ ...a })),
+      mp: state.hero.mp,
+      encounterObj,
+    };
+  } else {
+    preBattleSnapshot = null;
+  }
   state.mode = 'battle';
   world.pending = null;
   world._undoState = null;
@@ -2143,9 +2160,20 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
     state.mode = 'map';
     ui.setMode('map');
     setCameraMap();
+    const canRetry = !state.mutators?.includes('ironman') && preBattleSnapshot && preBattleSnapshot.encounterObj === encounterObj;
+    const retryNote = canRetry
+      ? '<br><small style="color:#93c5fd">✦ 可点击下方「重新挑战本场战斗」恢复战前兵力再战一局！</small>'
+      : (state.mutators?.includes('ironman') ? '<br><small style="color:#fca5a5">☠ 铁人模式已锁定，禁止重战</small>' : '');
     ui.showEnd(false,
-      `你的军队全军覆没…<br>坚持 ${state.day} 天 · 获胜 ${state.battlesWon} 场 · 累计击杀 ${state.totalKills} · 英雄 Lv.${h.level}`,
-      () => location.reload(), null);
+      `你的军队全军覆没…<br>坚持 ${state.day} 天 · 获胜 ${state.battlesWon} 场 · 累计击杀 ${state.totalKills} · 英雄 Lv.${h.level}${retryNote}`,
+      () => location.reload(), null,
+      canRetry ? () => {
+        state.over = false;
+        state.hero.army = preBattleSnapshot.army.map(a => ({ ...a }));
+        state.hero.mp = preBattleSnapshot.mp;
+        refreshUI();
+        startBattle(preBattleSnapshot.encounterObj);
+      } : null);
   }
 }
 
