@@ -237,11 +237,12 @@ export class UI {
     if (weekMult !== 1) gold = Math.round(gold * weekMult);
     const minesWood = state.mines.sawmill * MINES.sawmill.income.wood;
     const minesOre = state.mines.ore * MINES.ore.income.ore;
-    const wood = minesWood + bonusMat;
-    const ore = minesOre + bonusMat;
+    const weekMat = state.weekEvent?.matBonus || 0;
+    const wood = minesWood + bonusMat + weekMat;
+    const ore = minesOre + bonusMat + weekMat;
     return {
       gold, wood, ore,
-      breakdown: { base: DIFF.castleIncome, bGold, castleCapGold, minesGold, estatesGold, artGold, heroSpecGold, weekMult, minesWood, minesOre, bonusMat },
+      breakdown: { base: DIFF.castleIncome, bGold, castleCapGold, minesGold, estatesGold, artGold, heroSpecGold, weekMult, minesWood, minesOre, bonusMat, weekMat },
     };
   }
 
@@ -277,8 +278,8 @@ export class UI {
     if (bd.artGold) gParts.push(`宝物 +${bd.artGold}`);
     if (bd.weekMult && bd.weekMult !== 1) gParts.push(`周天象 ×${bd.weekMult}`);
     if (this.els.rGold?.parentElement) this.els.rGold.parentElement.title = `每日金币收入明细 (+${inc.gold}/天)：\n${gParts.join(' · ')}\n（点击直达王国市场 / 城镇建设）`;
-    if (this.els.rWood?.parentElement) this.els.rWood.parentElement.title = `每日木材收入 (+${inc.wood}/天)：伐木场 +${bd.minesWood || 0}${bd.bonusMat ? ` · 宗师理财 +${bd.bonusMat}` : ''}\n（点击直达王国市场 / 城镇建设）`;
-    if (this.els.rOre?.parentElement) this.els.rOre.parentElement.title = `每日矿石收入 (+${inc.ore}/天)：矿石场 +${bd.minesOre || 0}${bd.bonusMat ? ` · 宗师理财 +${bd.bonusMat}` : ''}\n（点击直达王国市场 / 城镇建设）`;
+    if (this.els.rWood?.parentElement) this.els.rWood.parentElement.title = `每日木材收入 (+${inc.wood}/天)：伐木场 +${bd.minesWood || 0}${bd.bonusMat ? ` · 宗师理财 +${bd.bonusMat}` : ''}${bd.weekMat ? ` · 炼金周 +${bd.weekMat}` : ''}\n（点击直达王国市场 / 城镇建设）`;
+    if (this.els.rOre?.parentElement) this.els.rOre.parentElement.title = `每日矿石收入 (+${inc.ore}/天)：矿石场 +${bd.minesOre || 0}${bd.bonusMat ? ` · 宗师理财 +${bd.bonusMat}` : ''}${bd.weekMat ? ` · 炼金周 +${bd.weekMat}` : ''}\n（点击直达王国市场 / 城镇建设）`;
     // 经典 H3 体验细节：当全部未休整英雄移动力耗尽时，结束回合按钮温和闪耀翡翠金光提醒进入下一天
     const heroes = state.heroes && state.heroes.length ? state.heroes : [state.hero];
     const allSpent = heroes.every(h => h._sleeping || Math.floor(h.movePoints ?? 0) <= 0);

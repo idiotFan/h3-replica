@@ -384,6 +384,8 @@ export const WEEK_EVENTS = [
   { id: 'fortune',  name: '幸运星之周', desc: '吉星高照！本周我方幸运一击概率额外 +8%', luckTemp: 0.08 },
   { id: 'march',    name: '疾行之周', desc: '道路畅通！本周所有英雄每日移动力 +3',   moveTemp: 3 },
   { id: 'conscript',name: '征兵之周', desc: '民心所向！城堡免费征召 12 名枪兵与 6 名弓箭手', freeUnits: [{ type: 'pikeman', count: 12 }, { type: 'archer', count: 6 }] },
+  { id: 'archangel',name: '圣光降临之周', desc: '天界赐福！本周全军士气 +12%、治疗/复活 +25%，并增援 2 名十字军', moraleTemp: 0.12, healTemp: 0.25, freeUnit: { type: 'swordsman2', count: 2 } },
+  { id: 'alchemy',  name: '炼金丰饶之周', desc: '工匠云集！本周每日木材额外 +2、矿石额外 +2，速筑皇家雄城', matBonus: 2 },
 ];
 
 // ---------- Steam 高复玩挑战词条（Mutators，可选组合开启） ----------

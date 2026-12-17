@@ -135,7 +135,7 @@ export class Battle {
       terrainDef: 0,
       terrainTag: null,
       dragonSlayer: !!h.passive?.dragonSlayer,
-      healPct: h.passive?.healPct || 0,
+      healPct: (h.passive?.healPct || 0) + (this.weekEvent?.healTemp || 0),
       griffinDmg: h.passive?.griffinDmg || 0,
       unitBonus: cls?.unitBonus || null,
     };
