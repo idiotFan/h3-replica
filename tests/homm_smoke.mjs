@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 
 const url = process.argv[2];
 const waitSec = parseFloat(process.argv[3] || '20');
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+import { CHROME } from './_chrome.mjs';
 const PORT = 9333;
 
 const chrome = spawn(CHROME, [

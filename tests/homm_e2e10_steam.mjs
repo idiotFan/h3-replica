@@ -1,0 +1,223 @@
+// Steam 典藏版全量新系统端到端回归测试（城镇建设/多英雄/奇观圣杯/兵种特技/攻城战/12法术/周事件/成就）
+import { spawn } from 'node:child_process';
+import { CHROME } from './_chrome.mjs';
+
+const PORT = 9345;
+const URL_GAME = 'http://localhost:8000/';
+
+const chrome = spawn(CHROME, [
+  '--headless=new', '--disable-gpu', '--no-sandbox', '--enable-unsafe-swiftshader',
+  `--remote-debugging-port=${PORT}`, '--window-size=1280,720', 'about:blank',
+], { stdio: 'ignore' });
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let idSeq = 1;
+const pending = new Map();
+const errors = [];
+let ws;
+
+const send = (method, params = {}) => new Promise(res => {
+  const id = idSeq++;
+  pending.set(id, res);
+  ws.send(JSON.stringify({ id, method, params }));
+});
+
+async function evl(expression) {
+  const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+  if (r.result?.exceptionDetails) throw new Error('eval失败: ' + JSON.stringify(r.result.exceptionDetails).slice(0, 300));
+  return r.result?.result?.value;
+}
+
+let passCount = 0, failCount = 0;
+function check(name, cond, extra = '') {
+  if (cond) { passCount++; console.log(`  ✔ ${name}`); }
+  else { failCount++; console.log(`  ✘ ${name} ${extra}`); }
+}
+
+async function waitFor(expr, timeoutMs = 30000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    try { if (await evl(`!!(${expr})`)) return true; } catch (e) {}
+    await sleep(250);
+  }
+  return false;
+}
+
+async function main() {
+  let wsUrl = null;
+  for (let i = 0; i < 30 && !wsUrl; i++) {
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+      wsUrl = list.find(t => t.type === 'page')?.webSocketDebuggerUrl;
+    } catch (e) {}
+    if (!wsUrl) await sleep(500);
+  }
+  ws = new WebSocket(wsUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+  ws.onmessage = ev => {
+    const msg = JSON.parse(ev.data);
+    if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); }
+    if (msg.method === 'Runtime.exceptionThrown')
+      errors.push(JSON.stringify(msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text).slice(0, 300));
+  };
+  await send('Runtime.enable');
+  await send('Page.enable');
+  await send('Page.navigate', { url: URL_GAME });
+  await waitFor(`window.__game && __game.isBootDone()`, 35000);
+  await sleep(500);
+
+  console.log('== 1. 开始画面剧本/英雄选择与全景展示 ==');
+  check('标题画面展示模式关闭迷雾', await evl(`__game.world.showcaseMode === true && __game.world.fogMesh.visible === false`));
+  check('4 大剧本选择器存在', await evl(`document.querySelectorAll('#scenario-picker .pick-card').length === 4`));
+  check('4 大英雄职业选择器存在', await evl(`document.querySelectorAll('#class-picker .pick-card').length === 4`));
+
+  // 选择双王争霸 + 奥术大法师 + 自定义种子 + 普通难度开局
+  await evl(`document.getElementById('map-seed').value = 'STEAM-98'`);
+  await evl(`document.querySelector('[data-scen="twin_crowns"]').click()`);
+  await evl(`document.querySelector('[data-cls="archmage"]').click()`);
+  await evl(`document.querySelector('button[data-diff="normal"]').click()`);
+  await waitFor(`__game.state.mode === 'map'`, 15000);
+  await sleep(400);
+
+  check('自定义地图种子已生效', await evl(`__game.world.mapSeed === 'STEAM-98'`));
+  check('英雄栏与部队栏渲染定制 SVG 肖像与纹章', await evl(`!!document.querySelector('#hero-info .portrait-svg') && document.querySelectorAll('#army .unit-ico').length >= 3`));
+
+  check('进入地图后自动恢复战争迷雾', await evl(`__game.world.showcaseMode === false && __game.world.fogMesh.visible === true`));
+  check('大法师职业加成生效 (MP>=16, 魔力Lv1)', await evl(`__game.state.hero.mpMax >= 16 && __game.state.hero.skills.sorcery === 1`));
+  check('双王争霸生成 2 座敌方城堡', await evl(`[...__game.world.objects.values()].filter(o => o.kind === 'enemyCastle').length === 2`));
+  check('大地图生成 3 座方尖碑与多项奇观', await evl(`(() => {
+    const lms = [...__game.world.objects.values()].filter(o => o.kind === 'landmark');
+    const obs = lms.filter(o => o.data.landmark === 'obelisk');
+    return obs.length === 3 && lms.length >= 10;
+  })()`));
+
+  console.log('== 2. 城镇建设树 / 3D 城堡进化 / 精锐进阶 / 多英雄 ==');
+  await evl(`__game.state.res = { gold: 30000, wood: 80, ore: 80 }`);
+  await evl(`document.getElementById('btn-castle-quick').click()`);
+  await sleep(250);
+  // 升级兵营并进阶枪兵
+  await evl(`document.getElementById('btn-up-barracks').click()`);
+  await sleep(200);
+  await evl(`document.querySelector('[data-upgrade-from="pikeman"][data-upgrade-to="pikeman2"]').click()`);
+  await sleep(200);
+  check('枪兵成功原地进阶为精锐枪兵', await evl(`__game.state.hero.army.some(a => a.type === 'pikeman2') && !__game.state.hero.army.some(a => a.type === 'pikeman')`));
+
+  // 切到城镇建设，修建议会大厅、内城堡垒、魔法塔2、酒馆、铁匠铺
+  await evl(`document.querySelector('[data-tab="build"]').click()`);
+  await sleep(150);
+  for (const bid of ['city_hall', 'citadel', 'mage_guild_2', 'tavern', 'blacksmith']) {
+    await evl(`document.querySelector('[data-build="${bid}"]')?.click()`);
+    await sleep(120);
+  }
+  check('5 座核心城镇建筑全部竣工', await evl(`['city_hall','citadel','mage_guild_2','tavern','blacksmith'].every(k => __game.state.buildings[k])`));
+  check('魔法塔 II 提升英雄魔力上限', await evl(`__game.state.hero.mpMax >= 19`));
+
+  // 切到酒馆招募第二名英雄
+  await evl(`document.querySelector('[data-tab="tavern"]').click()`);
+  await sleep(150);
+  await evl(`document.querySelector('[data-hire]')?.click()`);
+  await sleep(200);
+  check('酒馆招募第 2 名英雄成功', await evl(`__game.state.heroes.length === 2 && __game.world.playerHeroes.length === 2`));
+
+  // 切到市场与铁匠铺购置重型弩车与弹药车
+  await evl(`document.querySelector('[data-tab="market"]').click()`);
+  await sleep(150);
+  await evl(`document.querySelector('[data-wm="ballista"]')?.click()`);
+  await evl(`document.querySelector('[data-wm="ammo_cart"]')?.click()`);
+  await sleep(150);
+  check('铁匠铺购置战争器械成功', await evl(`__game.state.warMachines.ballista && __game.state.warMachines.ammo_cart`));
+  await evl(`__game.ui.closeModal()`);
+
+  // 测试多英雄切换
+  await evl(`document.querySelectorAll('#hero-tabs .hero-tab')[1]?.click()`);
+  await sleep(200);
+  check('成功切换活跃英雄至副英雄', await evl(`__game.state.activeHeroIdx === 1 && __game.world.activeHeroIdx === 1`));
+  await evl(`document.querySelectorAll('#hero-tabs .hero-tab')[0]?.click()`);
+  await sleep(200);
+
+  console.log('== 3. 三方尖碑与圣杯奇观 + 周事件 ==');
+  await evl(`(() => {
+    const obs = [...__game.world.objects.values()].filter(o => o.kind === 'landmark' && o.data.landmark === 'obelisk');
+    for (const o of obs) __game.world.events.onLandmark(o);
+  })()`);
+  await sleep(250);
+  check('参悟 3 座方尖碑后生成圣杯光柱', await evl(`[...__game.world.objects.values()].some(o => o.kind === 'landmark' && o.data.landmark === 'grail_site')`));
+  await evl(`(() => {
+    const g = [...__game.world.objects.values()].find(o => o.kind === 'landmark' && o.data.landmark === 'grail_site');
+    if (g) __game.world.events.onLandmark(g);
+  })()`);
+  check('掘出传说圣杯', await evl(`__game.state.grailFound === true`));
+
+  // 推进到第 8 天检查周天象事件 + 编年史
+  await evl(`(() => { __game.world.enemyHeroes.length = 0; __game.state.day = 7; __game.endTurn(); })()`);
+  await sleep(300);
+  check('第 8 天触发经典周天象事件', await evl(`__game.state.day === 8 && !!__game.state.weekEvent`));
+  check('帝国编年史记录重大里程碑', await evl(`Array.isArray(__game.state.chronicle) && __game.state.chronicle.length >= 6`));
+
+  console.log('== 4. 攻城战 + 兵种特技 + 新法术 + 自动战斗/变速 ==');
+  await evl(`(() => {
+    const ec = [...__game.world.objects.values()].find(o => o.kind === 'enemyCastle');
+    __game.startBattle(ec);
+  })()`);
+  await waitFor(`__game.state.mode === 'battle' && __game.getBattle()?.active`, 12000);
+  check('攻打敌方城堡进入专属攻城战地形', await evl(`(() => {
+    const b = __game.getBattle();
+    return b && b.isSiege === true && b.obstacles.size >= 6 && !!b.siegeTowerPos && !!b.playerHeroVisual && !!b.enemyHeroVisual;
+  })()`));
+  check('军需弹药车赋予远程部队无限弹药', await evl(`__game.getBattle().aliveStacks(0).some(s => s.t.shots && s.infiniteAmmo === true)`));
+  check('狮鹫具备双倍反击次数', await evl(`(() => {
+    const g = __game.getBattle().aliveStacks(0).find(s => s.type === 'griffin');
+    return g && g.maxRetal === 2;
+  })()`));
+
+  // 测试战斗变速 + 新法术石肤护盾
+  const spd1 = await evl(`(() => { const b = __game.getBattle(); const before = b.speedMult; b.cycleSpeed(); return [before, b.speedMult]; })()`);
+  check('战斗速度循环切换生效', spd1[0] !== spd1[1], JSON.stringify(spd1));
+
+  // 等待玩家回合释放石肤护盾
+  await waitFor(`(() => { const b = __game.getBattle(); return b && !b.busy && b.active && b.active.side === 0; })()`, 15000);
+  await evl(`(() => { const b = __game.getBattle(); b.castSpell('shield', b.active); })()`);
+  await sleep(450);
+  check('新法术【石肤护盾】正确附加 4 回合减伤', await evl(`__game.getBattle().active.shieldRounds === 4`));
+
+  // 切到黑龙火山巢穴测魔法免疫
+  await evl(`(() => {
+    const b = __game.getBattle(); if (b) b.dispose();
+    const boss = [...__game.world.objects.values()].find(o => o.kind === 'monster' && o.data.boss);
+    __game.startBattle(boss);
+  })()`);
+  await waitFor(`__game.state.mode === 'battle' && __game.getBattle()?.active`, 12000);
+  check('黑龙巢穴进入熔岩火山主题战场', await evl(`__game.getBattle().isBoss === true && !!__game.getBattle().lavaMat`));
+
+  await waitFor(`(() => { const b = __game.getBattle(); return b && !b.busy && b.active && b.active.side === 0; })()`, 15000);
+  const dragonHpBefore = await evl(`(() => { const d = __game.getBattle().aliveStacks(1).find(s => s.type === 'dragon'); return d ? d.count * d.t.hp : -1; })()`);
+  await evl(`(() => {
+    const b = __game.getBattle();
+    const d = b.aliveStacks(1).find(s => s.type === 'dragon');
+    b.castSpell('arrow', d);
+  })()`);
+  await sleep(500);
+  const dragonHpAfter = await evl(`(() => { const d = __game.getBattle().aliveStacks(1).find(s => s.type === 'dragon'); return d ? d.count * d.t.hp : -1; })()`);
+  check('黑龙【魔法免疫】完全抵挡敌对伤害法术', dragonHpBefore > 0 && dragonHpBefore === dragonHpAfter, `${dragonHpBefore} -> ${dragonHpAfter}`);
+
+  // 测试即时速战（Quick Resolve）：给玩家强力兵力并点击速战按钮，验证立即结算回地图
+  await evl(`(() => {
+    const b = __game.getBattle(); if (b) b.dispose();
+    __game.state.hero.army = [{ type: 'champion2', count: 40 }, { type: 'archer2', count: 60 }];
+    const mob = [...__game.world.objects.values()].find(o => o.kind === 'monster' && !o.data.boss);
+    __game.startBattle(mob);
+  })()`);
+  await waitFor(`__game.state.mode === 'battle' && __game.getBattle()?.active`, 12000);
+  await evl(`document.getElementById('btn-quick-resolve').click()`);
+  await waitFor(`__game.state.mode === 'map'`, 10000);
+  check('【速战】即时决算战斗并安全返回大地图', await evl(`__game.state.mode === 'map' && __game.state.battlesWon >= 1`));
+
+  console.log('\n== 运行时错误 ==');
+  console.log(errors.length ? errors.join('\n') : '(无)');
+  console.log(`\n结果: ${passCount} 通过, ${failCount} 失败, ${errors.length} 个运行时错误`);
+  ws.close();
+  if (failCount > 0 || errors.length > 0) process.exitCode = 1;
+}
+
+main().catch(e => { console.error('FAIL:', e); process.exitCode = 1; })
+  .finally(() => { chrome.kill(); setTimeout(() => process.exit(process.exitCode || 0), 500); });

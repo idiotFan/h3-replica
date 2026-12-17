@@ -1,0 +1,386 @@
+// ================= 高精度风格化 3D 建筑与大地图奇观地标 =================
+import * as THREE from 'three';
+
+// ---------- 程序化纹理缓存（石砖 / 屋瓦 / 木纹，零外部加载，永不发黑） ----------
+const TEX_CACHE = new Map();
+
+function getStoneTexture(baseHex = '#cfc7b8', mortarHex = '#8d8576') {
+  const k = `stone_${baseHex}_${mortarHex}`;
+  if (TEX_CACHE.has(k)) return TEX_CACHE.get(k);
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = mortarHex;
+  ctx.fillRect(0, 0, 128, 128);
+  const rows = 8, cols = 4;
+  const rh = 128 / rows, cw = 128 / cols;
+  for (let r = 0; r < rows; r++) {
+    const off = (r % 2) * (cw * 0.5);
+    for (let c = -1; c <= cols; c++) {
+      const shade = 0.92 + Math.random() * 0.16;
+      const col = new THREE.Color(baseHex).multiplyScalar(shade);
+      ctx.fillStyle = '#' + col.getHexString();
+      ctx.fillRect(c * cw + off + 1.5, r * rh + 1.5, cw - 3, rh - 3);
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.userData.shared = true;
+  TEX_CACHE.set(k, tex);
+  return tex;
+}
+
+function getRoofTexture(baseHex = '#2e62b5') {
+  const k = `roof_${baseHex}`;
+  if (TEX_CACHE.has(k)) return TEX_CACHE.get(k);
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 128; y += 16) {
+    ctx.fillStyle = 'rgba(0,0,0,0.16)';
+    ctx.fillRect(0, y + 13, 128, 3);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillRect(0, y, 128, 2);
+    const off = ((y / 16) % 2) * 12;
+    for (let x = -12; x < 128; x += 24) {
+      ctx.fillStyle = 'rgba(0,0,0,0.12)';
+      ctx.fillRect(x + off, y, 2, 16);
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.userData.shared = true;
+  TEX_CACHE.set(k, tex);
+  return tex;
+}
+
+function getWoodTexture() {
+  const k = 'wood_plank';
+  if (TEX_CACHE.has(k)) return TEX_CACHE.get(k);
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#8b6337';
+  ctx.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 128; y += 16) {
+    const shade = 0.88 + Math.random() * 0.22;
+    const c = new THREE.Color('#8f673a').multiplyScalar(shade);
+    ctx.fillStyle = '#' + c.getHexString();
+    ctx.fillRect(0, y + 1, 128, 14);
+    ctx.fillStyle = 'rgba(40,22,8,0.28)';
+    ctx.fillRect(0, y, 128, 1.5);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.userData.shared = true;
+  TEX_CACHE.set(k, tex);
+  return tex;
+}
+
+// ---------- 辅助构建函数 ----------
+const matL = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
+function addMesh(parent, geo, mat, x = 0, y = 0, z = 0, shadow = true) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.castShadow = shadow;
+  m.receiveShadow = false; // 建筑关闭自阴影，彻底杜绝大建筑变黑
+  parent.add(m);
+  return m;
+}
+
+/**
+ * 构建精美的中世纪城堡（支持根据建设等级升级外观！）
+ * @param {'player'|'enemy'} faction
+ * @param {object} [upgrades] { citadel, castle_keep, mage_guild_2, mage_guild_3, grail_shrine }
+ */
+export function makeGrandCastle(faction = 'player', upgrades = {}) {
+  const enemy = faction === 'enemy';
+  const g = new THREE.Group();
+
+  const stoneTex = getStoneTexture(enemy ? '#a39892' : '#ded6c6', enemy ? '#5d5552' : '#9c9282');
+  const roofHex = enemy ? '#9c2d2d' : '#2f65bd';
+  const roofTex = getRoofTexture(roofHex);
+  const woodTex = getWoodTexture();
+
+  const wallMat = matL(0xffffff, { map: stoneTex });
+  const trimMat = matL(enemy ? 0x7b716b : 0xe8e1d3);
+  const roofMat = matL(0xffffff, { map: roofTex });
+  const goldMat = matL(0xf0c446, { emissive: 0x5c4200, emissiveIntensity: 0.35 });
+  const woodMat = matL(0xffffff, { map: woodTex });
+  const darkMat = matL(0x2a2016);
+  const bannerMat = matL(enemy ? 0xc0322b : 0x2b6fe8, { side: THREE.DoubleSide });
+
+  const hasCitadel = !!upgrades.citadel || !!upgrades.castle_keep;
+  const hasKeep = !!upgrades.castle_keep;
+  const hasMage = !!upgrades.mage_guild_2 || !!upgrades.mage_guild_3;
+  const hasGrail = !!upgrades.grail_shrine;
+
+  // 1) 石砌高台基座
+  addMesh(g, new THREE.BoxGeometry(3.2, 0.28, 3.2), trimMat, 0, 0.14, 0);
+
+  // 2) 外城墙体（加高随城防等级）
+  const wallH = hasKeep ? 1.42 : (hasCitadel ? 1.25 : 1.08);
+  addMesh(g, new THREE.BoxGeometry(2.75, wallH, 2.75), wallMat, 0, 0.28 + wallH / 2, 0);
+
+  // 石檐腰线
+  addMesh(g, new THREE.BoxGeometry(2.86, 0.11, 2.86), trimMat, 0, 0.28 + wallH, 0);
+
+  // 3) 环城女墙城垛
+  const crenY = 0.28 + wallH + 0.14;
+  for (let i = -2; i <= 2; i++) {
+    if (i === 0) continue; // 正门留空给门楼
+    const p = i * 0.56;
+    addMesh(g, new THREE.BoxGeometry(0.28, 0.24, 0.16), trimMat, p, crenY, 1.34);
+    addMesh(g, new THREE.BoxGeometry(0.28, 0.24, 0.16), trimMat, p, crenY, -1.34);
+    addMesh(g, new THREE.BoxGeometry(0.16, 0.24, 0.28), trimMat, 1.34, crenY, p);
+    addMesh(g, new THREE.BoxGeometry(0.16, 0.24, 0.28), trimMat, -1.34, crenY, p);
+  }
+
+  // 4) 正门拱门楼 + 吊桥 + 铁闸
+  addMesh(g, new THREE.BoxGeometry(1.15, wallH + 0.45, 0.55), wallMat, 0, 0.28 + (wallH + 0.45) / 2, 1.32);
+  addMesh(g, new THREE.BoxGeometry(0.64, 0.78, 0.18), darkMat, 0, 0.66, 1.56);
+  // 拱门顶金纹饰
+  addMesh(g, new THREE.BoxGeometry(0.76, 0.1, 0.22), goldMat, 0, 1.08, 1.56);
+  // 木吊桥
+  addMesh(g, new THREE.BoxGeometry(0.68, 0.08, 0.55), woodMat, 0, 0.16, 1.82);
+
+  // 门前双火盆（温暖自发光）
+  const fireMat = new THREE.MeshBasicMaterial({ color: 0xffa63d });
+  for (const sx of [-0.62, 0.62]) {
+    addMesh(g, new THREE.CylinderGeometry(0.12, 0.08, 0.34, 8), trimMat, sx, 0.45, 1.66);
+    const fl = addMesh(g, new THREE.OctahedronGeometry(0.11), fireMat, sx, 0.68, 1.66, false);
+    fl.userData.lamp = true;
+  }
+
+  // 5) 四角圆柱箭塔 + 锥顶 + 金色塔尖
+  const towerH = hasKeep ? 2.35 : (hasCitadel ? 2.08 : 1.85);
+  const flags = [];
+  for (const [tx, tz] of [[-1.32, -1.32], [1.32, -1.32], [-1.32, 1.32], [1.32, 1.32]]) {
+    addMesh(g, new THREE.CylinderGeometry(0.36, 0.42, towerH, 10), wallMat, tx, 0.28 + towerH / 2, tz);
+    addMesh(g, new THREE.CylinderGeometry(0.43, 0.41, 0.14, 10), trimMat, tx, 0.28 + towerH, tz);
+    addMesh(g, new THREE.ConeGeometry(0.52, 0.78, 10), roofMat, tx, 0.28 + towerH + 0.44, tz);
+    addMesh(g, new THREE.SphereGeometry(0.08, 8, 6), goldMat, tx, 0.28 + towerH + 0.85, tz, false);
+    if (hasCitadel) {
+      addMesh(g, new THREE.CylinderGeometry(0.018, 0.018, 0.55, 6), goldMat, tx, 0.28 + towerH + 1.12, tz, false);
+      const tf = addMesh(g, new THREE.PlaneGeometry(0.32, 0.18), bannerMat, tx + 0.17, 0.28 + towerH + 1.28, tz, false);
+      flags.push(tf);
+    }
+  }
+
+  // 6) 中央主堡塔楼 + 双层尖顶 + 温暖发光花窗
+  const keepH = hasKeep ? 2.4 : (hasCitadel ? 2.05 : 1.75);
+  addMesh(g, new THREE.BoxGeometry(1.48, keepH, 1.48), wallMat, 0, 0.28 + wallH * 0.55 + keepH / 2, 0);
+  const keepTop = 0.28 + wallH * 0.55 + keepH;
+  addMesh(g, new THREE.BoxGeometry(1.58, 0.14, 1.58), trimMat, 0, keepTop, 0);
+  addMesh(g, new THREE.ConeGeometry(1.18, 1.05, 4), roofMat, 0, keepTop + 0.56, 0).rotation.y = Math.PI / 4;
+  addMesh(g, new THREE.SphereGeometry(0.12, 8, 6), goldMat, 0, keepTop + 1.12, 0, false);
+
+  // 主堡四面发光窗（夜间自动亮起）
+  const winMat = matL(0xffdf7a, { emissive: 0xffae33, emissiveIntensity: 0.65 });
+  const winY = keepTop - 0.55;
+  for (const wx of [-0.36, 0.36]) {
+    const w1 = addMesh(g, new THREE.BoxGeometry(0.22, 0.34, 0.06), winMat, wx, winY, 0.75, false);
+    const w2 = addMesh(g, new THREE.BoxGeometry(0.22, 0.34, 0.06), winMat, wx, winY, -0.75, false);
+    w1.userData.lamp = w2.userData.lamp = true;
+  }
+
+  // 7) 魔法塔尖顶（建造魔法塔后出现紫色星界尖塔！）
+  if (hasMage) {
+    const mageMat = matL(0x7c3aed, { emissive: 0x5b21b6, emissiveIntensity: 0.5 });
+    const crystalMat = matL(0xd8b4fe, { emissive: 0xa855f7, emissiveIntensity: 1.2 });
+    addMesh(g, new THREE.CylinderGeometry(0.26, 0.32, 2.5, 8), wallMat, -0.82, 1.8, -0.72);
+    addMesh(g, new THREE.ConeGeometry(0.36, 0.9, 8), mageMat, -0.82, 3.45, -0.72);
+    const orb = addMesh(g, new THREE.OctahedronGeometry(0.18), crystalMat, -0.82, 4.12, -0.72, false);
+    orb.userData.lamp = true;
+  }
+
+  // 8) 圣杯神殿光柱（建成圣杯神殿后冲天金光）
+  if (hasGrail) {
+    const beam = addMesh(g, new THREE.CylinderGeometry(0.18, 0.42, 6.5, 12, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xffe484, transparent: true, opacity: 0.36, side: THREE.DoubleSide, depthWrite: false }),
+      0, keepTop + 3.4, 0, false);
+    beam.userData.lamp = true;
+  }
+
+  // 9) 最高旗杆 + 主帅战旗
+  const flagTop = keepTop + 1.65;
+  addMesh(g, new THREE.CylinderGeometry(0.025, 0.025, 1.15, 6), goldMat, 0, flagTop - 0.1, 0, false);
+  const mainFlag = addMesh(g, new THREE.PlaneGeometry(0.72, 0.40), bannerMat, 0.38, flagTop + 0.25, 0, false);
+  // 旗面金徽
+  addMesh(mainFlag, new THREE.PlaneGeometry(0.18, 0.18), goldMat, 0, 0, 0.01, false);
+  g.userData.flag = mainFlag;
+  g.userData.extraFlags = flags;
+  g.userData.isGrandCastle = true;
+  return g;
+}
+
+/**
+ * 构建大地图奇观地标 3D 模型
+ * @param {string} kind LANDMARKS key
+ */
+export function makeLandmarkMesh(kind) {
+  const g = new THREE.Group();
+  const stoneTex = getStoneTexture('#d8d0c0', '#8f8778');
+  const woodTex = getWoodTexture();
+  const stoneMat = matL(0xffffff, { map: stoneTex });
+  const woodMat = matL(0xffffff, { map: woodTex });
+  const goldMat = matL(0xf5c542, { emissive: 0x6b4b00, emissiveIntensity: 0.35 });
+
+  switch (kind) {
+    case 'windmill': {
+      // 磨坊塔身 + 屋顶 + 旋转风帆
+      addMesh(g, new THREE.CylinderGeometry(0.42, 0.62, 1.45, 8), stoneMat, 0, 0.72, 0);
+      addMesh(g, new THREE.ConeGeometry(0.56, 0.55, 8), matL(0xb34a2e), 0, 1.68, 0);
+      addMesh(g, new THREE.BoxGeometry(0.32, 0.46, 0.1), woodMat, 0, 0.24, 0.56);
+      const hub = new THREE.Group();
+      hub.position.set(0, 1.32, 0.52);
+      const sailMat = matL(0xf5ebd6, { side: THREE.DoubleSide });
+      for (let i = 0; i < 4; i++) {
+        const arm = new THREE.Group();
+        arm.rotation.z = (Math.PI / 2) * i;
+        addMesh(arm, new THREE.BoxGeometry(0.06, 0.92, 0.05), woodMat, 0, 0.46, 0);
+        addMesh(arm, new THREE.BoxGeometry(0.26, 0.68, 0.02), sailMat, 0.14, 0.52, 0.03);
+        hub.add(arm);
+      }
+      g.add(hub);
+      g.userData.spinner = hub;
+      break;
+    }
+    case 'well': {
+      // 魔法水井
+      addMesh(g, new THREE.CylinderGeometry(0.58, 0.64, 0.52, 12), stoneMat, 0, 0.26, 0);
+      const water = addMesh(g, new THREE.CylinderGeometry(0.46, 0.46, 0.08, 12),
+        matL(0x38bdf8, { emissive: 0x0ea5e9, emissiveIntensity: 0.9 }), 0, 0.50, 0, false);
+      water.userData.lamp = true;
+      for (const sx of [-0.46, 0.46]) addMesh(g, new THREE.CylinderGeometry(0.05, 0.05, 0.95, 6), woodMat, sx, 0.85, 0);
+      addMesh(g, new THREE.ConeGeometry(0.75, 0.45, 4), matL(0x2d68b8), 0, 1.50, 0).rotation.y = Math.PI / 4;
+      const orb = addMesh(g, new THREE.OctahedronGeometry(0.14),
+        matL(0x93c5fd, { emissive: 0x38bdf8, emissiveIntensity: 1.2 }), 0, 0.88, 0, false);
+      g.userData.floatGem = orb;
+      break;
+    }
+    case 'stables': {
+      // 驿站马厩
+      addMesh(g, new THREE.BoxGeometry(1.35, 0.78, 0.95), woodMat, 0, 0.39, -0.1);
+      const r1 = addMesh(g, new THREE.BoxGeometry(1.52, 0.12, 0.65), matL(0x9a3d28), 0, 0.92, -0.35);
+      r1.rotation.x = -0.38;
+      const r2 = addMesh(g, new THREE.BoxGeometry(1.52, 0.12, 0.65), matL(0x9a3d28), 0, 0.92, 0.15);
+      r2.rotation.x = 0.38;
+      // 围栏与草垛
+      addMesh(g, new THREE.BoxGeometry(1.4, 0.08, 0.08), woodMat, 0, 0.32, 0.75);
+      addMesh(g, new THREE.CylinderGeometry(0.22, 0.25, 0.32, 8), matL(0xe5c158), -0.55, 0.16, 0.52);
+      addMesh(g, new THREE.BoxGeometry(0.28, 0.28, 0.06), goldMat, 0, 0.85, 0.39);
+      break;
+    }
+    case 'arena': {
+      // 皇家角斗场（环柱石圈 + 战旗）
+      addMesh(g, new THREE.CylinderGeometry(0.95, 1.02, 0.18, 12), matL(0xc8b282), 0, 0.09, 0);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        addMesh(g, new THREE.CylinderGeometry(0.11, 0.13, 0.95, 6), stoneMat, Math.cos(a) * 0.78, 0.56, Math.sin(a) * 0.78);
+      }
+      addMesh(g, new THREE.TorusGeometry(0.78, 0.10, 6, 16), stoneMat, 0, 1.06, 0).rotation.x = Math.PI / 2;
+      const sword = addMesh(g, new THREE.ConeGeometry(0.14, 0.95, 4), goldMat, 0, 0.65, 0);
+      g.userData.floatGem = sword;
+      break;
+    }
+    case 'tower': {
+      // 瞭望高塔
+      addMesh(g, new THREE.CylinderGeometry(0.36, 0.52, 2.25, 8), stoneMat, 0, 1.12, 0);
+      addMesh(g, new THREE.CylinderGeometry(0.52, 0.44, 0.22, 8), stoneMat, 0, 2.28, 0);
+      addMesh(g, new THREE.ConeGeometry(0.55, 0.55, 8), matL(0x2f65bd), 0, 2.9, 0);
+      const beacon = addMesh(g, new THREE.SphereGeometry(0.18, 8, 6),
+        new THREE.MeshBasicMaterial({ color: 0xffe47a }), 0, 2.55, 0, false);
+      beacon.userData.lamp = true;
+      break;
+    }
+    case 'shrine': {
+      // 秘法圣殿（大理石神柱 + 悬浮奥术水晶）
+      addMesh(g, new THREE.CylinderGeometry(0.82, 0.92, 0.22, 8), stoneMat, 0, 0.11, 0);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        addMesh(g, new THREE.CylinderGeometry(0.09, 0.11, 1.2, 8), matL(0xece6d8), Math.cos(a) * 0.62, 0.8, Math.sin(a) * 0.62);
+      }
+      addMesh(g, new THREE.CylinderGeometry(0.72, 0.72, 0.14, 8), matL(0xece6d8), 0, 1.44, 0);
+      const gem = addMesh(g, new THREE.OctahedronGeometry(0.28),
+        matL(0xc084fc, { emissive: 0xa855f7, emissiveIntensity: 1.15 }), 0, 0.95, 0, false);
+      gem.userData.lamp = true;
+      g.userData.floatGem = gem;
+      break;
+    }
+    case 'witch_hut': {
+      // 隐士木屋
+      addMesh(g, new THREE.BoxGeometry(0.95, 0.82, 0.95), woodMat, 0, 0.55, 0);
+      const roof = addMesh(g, new THREE.ConeGeometry(0.88, 0.92, 6), matL(0x4c2b6b), 0, 1.4, 0);
+      roof.rotation.z = 0.12;
+      const win = addMesh(g, new THREE.BoxGeometry(0.24, 0.26, 0.08),
+        matL(0xc4b5fd, { emissive: 0x9333ea, emissiveIntensity: 1.0 }), 0, 0.62, 0.48, false);
+      win.userData.lamp = true;
+      break;
+    }
+    case 'obelisk': {
+      // 远古方尖碑
+      addMesh(g, new THREE.BoxGeometry(0.95, 0.28, 0.95), stoneMat, 0, 0.14, 0);
+      addMesh(g, new THREE.CylinderGeometry(0.22, 0.38, 1.85, 4), matL(0x3a4152), 0, 1.18, 0).rotation.y = Math.PI / 4;
+      addMesh(g, new THREE.ConeGeometry(0.22, 0.36, 4), goldMat, 0, 2.28, 0).rotation.y = Math.PI / 4;
+      const rune = addMesh(g, new THREE.BoxGeometry(0.12, 0.95, 0.35),
+        matL(0xfde047, { emissive: 0xf59e0b, emissiveIntensity: 1.1 }), 0, 1.18, 0, false);
+      rune.userData.lamp = true;
+      break;
+    }
+    case 'dwelling_griffin': {
+      // 狮鹫悬崖巢穴
+      addMesh(g, new THREE.DodecahedronGeometry(0.75), stoneMat, 0, 0.55, 0);
+      addMesh(g, new THREE.DodecahedronGeometry(0.55), stoneMat, 0.35, 0.95, -0.15);
+      addMesh(g, new THREE.TorusGeometry(0.45, 0.12, 6, 12), matL(0x9a7538), 0.15, 1.38, -0.05).rotation.x = Math.PI / 2;
+      const crest = addMesh(g, new THREE.OctahedronGeometry(0.20), goldMat, 0.15, 1.72, -0.05, false);
+      g.userData.floatGem = crest;
+      break;
+    }
+    case 'dwelling_archer': {
+      // 林间箭塔
+      for (const [x, z] of [[-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]]) {
+        addMesh(g, new THREE.CylinderGeometry(0.06, 0.08, 1.25, 6), woodMat, x, 0.62, z);
+      }
+      addMesh(g, new THREE.BoxGeometry(1.05, 0.42, 1.05), woodMat, 0, 1.32, 0);
+      addMesh(g, new THREE.ConeGeometry(0.85, 0.58, 4), matL(0x2f7a41), 0, 1.82, 0).rotation.y = Math.PI / 4;
+      // 箭靶
+      addMesh(g, new THREE.CylinderGeometry(0.24, 0.24, 0.08, 12), matL(0xef4444), 0.72, 0.45, 0.45).rotation.z = Math.PI / 2;
+      break;
+    }
+    case 'dwelling_swordsman': {
+      // 骑士修道院
+      addMesh(g, new THREE.BoxGeometry(1.25, 0.92, 1.05), stoneMat, 0, 0.46, 0);
+      addMesh(g, new THREE.ConeGeometry(0.92, 0.72, 4), matL(0x2f65bd), 0, 1.28, 0).rotation.y = Math.PI / 4;
+      addMesh(g, new THREE.BoxGeometry(0.08, 0.42, 0.08), goldMat, 0, 1.82, 0, false);
+      addMesh(g, new THREE.BoxGeometry(0.28, 0.08, 0.08), goldMat, 0, 1.88, 0, false);
+      break;
+    }
+    case 'grail_site': {
+      // 传说圣杯埋藏光柱
+      const ring = addMesh(g, new THREE.TorusGeometry(0.7, 0.08, 8, 24), goldMat, 0, 0.18, 0, false);
+      ring.rotation.x = Math.PI / 2;
+      const beam = addMesh(g, new THREE.CylinderGeometry(0.28, 0.52, 5.5, 12, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xffe484, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }),
+        0, 2.8, 0, false);
+      beam.userData.lamp = true;
+      const cup = addMesh(g, new THREE.OctahedronGeometry(0.32),
+        matL(0xffe484, { emissive: 0xf59e0b, emissiveIntensity: 1.4 }), 0, 1.2, 0, false);
+      g.userData.floatGem = cup;
+      break;
+    }
+    default: {
+      addMesh(g, new THREE.OctahedronGeometry(0.4), goldMat, 0, 0.7, 0);
+    }
+  }
+
+  g.userData.landmarkKind = kind;
+  return g;
+}

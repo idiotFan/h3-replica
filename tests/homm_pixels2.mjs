@@ -1,7 +1,7 @@
 // 渲染像素分析 v2：CDP 截图 → 页内解码采样
 import { spawn } from 'node:child_process';
 const [url, waitSec] = process.argv.slice(2);
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+import { CHROME } from './_chrome.mjs';
 const PORT = 9337;
 const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-sandbox', '--enable-unsafe-swiftshader',
   `--remote-debugging-port=${PORT}`, '--window-size=1280,800', 'about:blank'], { stdio: 'ignore' });

@@ -1,7 +1,7 @@
 // 新功能测试：小地图/路径预览/魔法书/伤害预估/士气/战斗日志/存读档
 import { spawn } from 'node:child_process';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+import { CHROME } from './_chrome.mjs';
 const PORT = 9338;
 const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-sandbox', '--enable-unsafe-swiftshader',
   `--remote-debugging-port=${PORT}`, '--window-size=1280,800', 'about:blank'], { stdio: 'ignore' });

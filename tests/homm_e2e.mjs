@@ -1,7 +1,7 @@
 // 深度功能测试：移动 → 战斗全流程 → 回地图 → 结束回合
 import { spawn } from 'node:child_process';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+import { CHROME } from './_chrome.mjs';
 const PORT = 9334;
 const URL_GAME = 'http://localhost:8000/?smoke=map';
 

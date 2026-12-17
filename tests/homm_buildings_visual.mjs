@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const BASE = process.argv[2] || 'http://localhost:8000';
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+import { CHROME } from './_chrome.mjs';
 const PORT = 9355;
 const OUT = join(process.cwd(), 'art', 'preview', 'buildings_test');
 mkdirSync(OUT, { recursive: true });

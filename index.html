@@ -4,13 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#c8a951">
-<meta name="description" content="Three.js 复刻《英雄无敌3》：大地图探索 + 六边形回合制战场">
+<meta name="description" content="英雄无敌 3D · 王座纪元：3D 大地图奇幻探索 + 六边形回合制战术战场 + 城镇建设 + 多英雄史诗战役">
 <link rel="manifest" href="manifest.json">
-<title>英雄无敌 3D · Three.js</title>
+<title>英雄无敌 3D · 王座纪元</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2 L28 7 V16 C28 24 22 29 16 31 C10 29 4 24 4 16 V7 Z' fill='%23c8a951'/%3E%3Cpath d='M16 5 L25 9 V16 C25 22 20 26 16 28 C12 26 7 22 7 16 V9 Z' fill='%23241c0e'/%3E%3Cpath d='M16 8 L19 13 L16 24 L13 13 Z' fill='%23ffd76b'/%3E%3C/svg%3E">
 <!-- 字体走国内可达的 Google Fonts 镜像（loli.net），display=swap 保证加载慢时立即用系统字体兜底 -->
 <link rel="preconnect" href="https://fonts.loli.net">
 <link rel="preconnect" href="https://gstatic.loli.net" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet" media="none">
 <link href="https://fonts.loli.net/css2?family=Ma+Shan+Zheng&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 <script type="importmap">
@@ -25,28 +26,59 @@
 <body>
 <div id="game"></div>
 <div id="vignette"></div>
-<div id="loading"><div class="load-inner"><div class="load-title">英雄无敌 3D</div><div class="load-bar"><div class="load-fill"></div></div><div class="load-tip">正在加载大陆…</div></div></div>
-
-<!-- 顶部资源栏 -->
-<div id="topbar" class="hidden">
-  <span id="day" class="tb-day">第 1 天</span>
-  <div class="tb-res">
-    <span class="res"><i class="dot gold"></i>金币 <b id="r-gold">0</b></span>
-    <span class="res"><i class="dot wood"></i>木材 <b id="r-wood">0</b></span>
-    <span class="res"><i class="dot ore"></i>矿石 <b id="r-ore">0</b></span>
-  </div>
-  <div class="tb-right">
-    <button id="btn-settings" class="btn-gold btn-icon">设置</button>
-    <button id="btn-endturn" class="btn-gold">结束回合 (空格)</button>
+<div id="loading">
+  <div class="load-inner">
+    <div class="load-crest">⚔</div>
+    <div class="load-title">英雄无敌 3D</div>
+    <div class="load-sub">王 座 纪 元</div>
+    <div class="load-bar"><div class="load-fill"></div></div>
+    <div class="load-tip">正在唤醒奇幻大陆…</div>
   </div>
 </div>
 
-<!-- 英雄栏（地图模式） -->
+<!-- 顶部王国资源与指挥栏 -->
+<div id="topbar" class="hidden">
+  <div class="tb-left">
+    <span id="day" class="tb-day">第 1 天</span>
+    <span id="week-badge" class="week-badge hidden" title="本周天象事件"></span>
+  </div>
+  <div class="tb-res">
+    <span class="res res-gold"><span class="res-ico" data-ico="gold"></span>金币 <b id="r-gold">0</b></span>
+    <span class="res res-wood"><span class="res-ico" data-ico="wood"></span>木材 <b id="r-wood">0</b></span>
+    <span class="res res-ore"><span class="res-ico" data-ico="ore"></span>矿石 <b id="r-ore">0</b></span>
+  </div>
+  <div class="tb-right">
+    <button id="btn-castle-quick" class="btn-gold btn-icon map-only" title="打开城堡建设与招募 (C)">城堡</button>
+    <button id="btn-hero-sheet" class="btn-gold btn-icon map-only" title="英雄属性、宝物装备与部队编排 (H)">英雄</button>
+    <button id="btn-kingdom" class="btn-gold btn-icon map-only" title="王国经济、矿脉与圣杯线索 (K)">王国</button>
+    <button id="btn-codex" class="btn-gold btn-icon" title="兵种特技、法术与奇观图鉴 (B)">图鉴</button>
+    <button id="btn-achievements" class="btn-gold btn-icon" title="生涯战绩与 Steam 成就">成就</button>
+    <button id="btn-settings" class="btn-gold btn-icon" title="音量、画质与多槽位存档 (Esc)">设置</button>
+    <button id="btn-endturn" class="btn-gold btn-primary map-only">结束回合 (空格)</button>
+  </div>
+</div>
+
+<!-- 右上任务目标追踪器（地图模式） -->
+<div id="quest-tracker" class="hidden ornate">
+  <div class="qt-head">
+    <span class="qt-title">战役目标</span>
+    <button id="qt-toggle" class="qt-btn" title="折叠/展开">−</button>
+  </div>
+  <div id="qt-body"></div>
+</div>
+
+<!-- 多英雄快速切换栏（地图模式） -->
+<div id="hero-tabs" class="hidden"></div>
+
+<!-- 英雄栏（地图模式，左下） -->
 <div id="herobar" class="hidden ornate">
   <div id="hero-info"></div>
   <div id="army"></div>
   <div id="mp-bar"><div id="mp-fill"></div><span id="mp-text"></span></div>
-  <button id="btn-undo" class="btn-gold hidden">撤销移动</button>
+  <div class="hero-bar-actions">
+    <button id="btn-undo" class="btn-gold hidden">撤销移动</button>
+    <button id="btn-hero-center" class="btn-gold btn-sm" title="镜头定位到当前英雄">定位英雄</button>
+  </div>
 </div>
 
 <!-- 战场栏（战斗模式） -->
@@ -57,19 +89,24 @@
     <div id="active-info"></div>
   </div>
   <div class="bb-bottom">
+    <div id="war-machines-bar"></div>
     <div class="b-actions">
       <button id="btn-wait" class="btn-gold">等待 (W)</button>
       <button id="btn-defend" class="btn-gold">防御 (D)</button>
       <button id="btn-spell" class="btn-gold">魔法书 (S)</button>
+      <button id="btn-auto" class="btn-gold" title="AI 自动接管我方部队战斗 (A)">自动 (A)</button>
+      <button id="btn-quick-resolve" class="btn-gold" title="立即结算本场战斗胜负与战损 (Q)">速战 (Q)</button>
+      <button id="btn-speed" class="btn-gold" title="切换战斗动画速度 (F)">1x (F)</button>
       <button id="btn-retreat" class="btn-gold btn-danger">撤退 (R)</button>
     </div>
   </div>
   <div id="battle-hint"></div>
 </div>
 
-<div id="hint" class="hidden">WASD/方向键平移地图 · 左键点击移动/交互 · 右键拖拽平移 · 拖拽旋转 · 滚轮缩放</div>
+<div id="hint" class="hidden">左键移动 · WASD平移 · 右键旋转 · C城堡 H英雄 K王国 Tab切英雄 · 空格结束回合</div>
 
 <div id="toasts"></div>
+<div id="ach-toasts"></div>
 <div id="floaters"></div>
 <div id="labels"></div>
 <div id="minimap" class="hidden"></div>
@@ -78,30 +115,48 @@
 
 <div id="modal" class="hidden"><div id="modal-box" class="ornate"></div></div>
 
-<!-- 开始画面 -->
+<!-- 开始画面（全景 3D 奇幻岛屿 + 典藏版战役配置面板） -->
 <div id="start-screen">
-  <div class="start-box">
-    <h1>英雄无敌 <span>3D</span></h1>
-    <p class="sub">Three.js 复刻 · 大地图探索 + 六边形战场</p>
-    <div class="start-help">
-      <p>率领你的军队在大陆上探索：收集资源、占领矿场、拾取宝物、招募部队。<br>
-      野怪会<b>拦截</b>踏入其警戒范围（周围一圈）的英雄，且<b>每 3 天增长兵力</b>——清怪别拖太久！</p>
-      <p>小心北方的<b>敌方阵营</b>：敌方英雄会在地图上游荡追击你，敌方城堡每 5 天派出援军——尽早摧毁它！</p>
-      <p>击败东北角的<b>黑龙巢穴</b>即可赢得胜利；全军覆没则失败。</p>
-      <p class="keys">操作：点击移动 / 进攻 · 空格结束回合 · 战斗中 W等待 D防御 S魔法书 R撤退<br>
-      升级获得技能点学习技能 · 城堡可升级兵营招募精锐部队<br>
-      右下角小地图点击查看全图 · 每回合自动存档</p>
+  <div class="start-shell">
+    <div class="start-hero-header">
+      <div class="start-badge">HEROES OF MIGHT &amp; MAGIC 3D · 王座纪元</div>
+      <h1>英雄无敌 <span>3D</span></h1>
+      <p class="sub">奇幻大地图探索 · 城镇建设 · 多英雄史诗 · 六边形回合制战术</p>
     </div>
-    <div class="diff-row">
-      <span class="diff-tip">选择难度开始</span>
-      <div class="start-btns">
-        <button data-diff="easy" class="btn-gold big">简单</button>
-        <button data-diff="normal" class="btn-gold big">普通</button>
-        <button data-diff="hard" class="btn-gold big">困难</button>
+
+    <div class="start-card ornate">
+      <div class="setup-section">
+        <div class="setup-label">选择战役剧本</div>
+        <div id="scenario-picker" class="picker-grid picker-4"></div>
+        <div id="scenario-desc" class="setup-desc"></div>
       </div>
-    </div>
-    <div class="start-btns">
-      <button id="btn-continue-save" class="btn-gold big hidden">继续游戏</button>
+
+      <div class="setup-section">
+        <div class="setup-label">选择起始英雄</div>
+        <div id="class-picker" class="picker-grid picker-4"></div>
+        <div id="class-desc" class="setup-desc"></div>
+      </div>
+
+      <div class="diff-row">
+        <span class="diff-tip">选择难度 · 启程征战</span>
+        <div class="start-btns">
+          <button data-diff="easy" class="btn-gold big diff-btn"><b>简单</b><small>轻松探索</small></button>
+          <button data-diff="normal" class="btn-gold big diff-btn diff-rec"><b>普通</b><small>标准体验</small></button>
+          <button data-diff="hard" class="btn-gold big diff-btn"><b>困难</b><small>硬核策略</small></button>
+        </div>
+      </div>
+
+      <div class="start-footer-btns">
+        <button id="btn-continue-save" class="btn-gold btn-primary hidden">继续上次征程</button>
+        <button id="btn-start-codex" class="btn-gold">图鉴百科</button>
+        <button id="btn-start-ach" class="btn-gold">生涯成就</button>
+        <button id="btn-start-help" class="btn-gold">玩法指南</button>
+        <span class="seed-row" title="留空为每次随机生成新大陆；输入相同种子可复现同款地形">
+          <label for="map-seed">地图种子</label>
+          <input id="map-seed" class="seed-input" type="text" maxlength="16" placeholder="随机">
+          <button id="btn-rand-seed" class="btn-gold btn-sm" type="button" title="生成随机种子">🎲</button>
+        </span>
+      </div>
     </div>
   </div>
 </div>
@@ -109,8 +164,6 @@
 <script type="module" src="js/main.js"></script>
 <script>
   // ============ Service Worker 注册与版本轮换（PWA 离线支持）============
-  // 生产（https）默认启用；localhost 平时跳过避免旧缓存干扰开发，
-  // 需要本地验证 SW 生命周期时用 ?sw=1 显式打开（SW 在 localhost 无需 HTTPS 也能跑）。
   const SW_LOCALHOST = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
   const SW_ENABLED = ('serviceWorker' in navigator) && (
     location.protocol === 'https:' ||
@@ -118,15 +171,12 @@
   );
 
   if (SW_ENABLED) {
-    // 本次页面加载时是否已被某个 SW 控制：
-    // false = 首次安装（不需要刷新，页面本来就是最新的）；true = 版本更新（新 SW 接管后需要刷新）
     const hadController = !!navigator.serviceWorker.controller;
     const RELOAD_KEY = 'h3-sw-reload-at';
-    const RELOAD_GUARD_MS = 10000;   // 10 秒内只允许因 SW 更新自动刷新一次
-    const CHECK_MIN_GAP_MS = 60000;  // 两次 update() 至少间隔 60 秒
+    const RELOAD_GUARD_MS = 10000;
+    const CHECK_MIN_GAP_MS = 60000;
     let reloading = false;
 
-    // 新 SW 进入 installed（等待中）就催它立刻接管
     const promote = (sw) => {
       if (!sw) return;
       const kick = () => {
@@ -138,43 +188,33 @@
       sw.addEventListener('statechange', kick);
     };
 
-    // 新 SW 接管 → 刷新一次拿到新代码。
-    // 防死循环用「时间窗节流」而不是一次性标志：一次性标志会让长开的标签页在
-    // 第二次发版时永远收不到更新；时间窗既挡得住 reload→controllerchange→reload
-    // 的病态循环，又不影响之后的正常轮换。
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadController) return;   // 首次安装不刷新，避免打断正在进行的游戏
+      if (!hadController) return;
       if (reloading) return;
       try {
         const last = Number(sessionStorage.getItem(RELOAD_KEY)) || 0;
         if (Date.now() - last < RELOAD_GUARD_MS) return;
         sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
-      } catch (e) { /* 隐私模式下 sessionStorage 不可用，退化为只靠 reloading 页内标志 */ }
+      } catch (e) {}
       reloading = true;
       location.reload();
     });
 
     const boot = () => {
-      // updateViaCache:'none' —— 取 sw.js 时绕过 HTTP 缓存，
-      // 否则 nginx 的强缓存头会让浏览器拿旧字节比对，永远发现不了新版本。
       navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
         promote(reg.waiting);
         promote(reg.installing);
         reg.addEventListener('updatefound', () => promote(reg.installing));
 
-        // 【P0 关键】主动检查更新。
-        // 浏览器只在导航时做「软更新」，且对 sw.js 有 24 小时启发式节流，
-        // 光靠用户正常导航根本不会去比对新字节 —— 老用户会被旧 SW 长期钉死。
-        // 这里每次页面加载 / 切回前台 / 断网重连都强制比对一次。
         let lastCheck = 0;
         const checkUpdate = () => {
           const now = Date.now();
-          if (now - lastCheck < CHECK_MIN_GAP_MS) return;   // 频繁切标签时别狂打请求
+          if (now - lastCheck < CHECK_MIN_GAP_MS) return;
           lastCheck = now;
-          reg.update().catch(() => {});                     // 离线时会 reject，忽略即可
+          reg.update().catch(() => {});
         };
 
-        checkUpdate();                                       // 注册后立刻查一次
+        checkUpdate();
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'visible') checkUpdate();
         });
@@ -182,9 +222,6 @@
       }).catch(e => console.warn('[sw] 注册失败', e));
     };
 
-    // 原则上等 load 事件再注册（不跟首屏抢带宽），但 load 会被 three.js CDN、
-    // 字体等第三方资源拖住 —— CDN 一慢/一挂 load 就可能永远不触发，
-    // 注册和更新检查跟着一起丢失（老用户就此拿不到新版）。所以加 3 秒兜底。
     let booted = false;
     const bootOnce = () => { if (!booted) { booted = true; boot(); } };
     if (document.readyState === 'complete') bootOnce();

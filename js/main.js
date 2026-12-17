@@ -5,14 +5,20 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { MAP, UNITS, MINES, ARTIFACTS, SKILLS } from './config.js';
+import { MAP, UNITS, MINES, ARTIFACTS, SKILLS, UPGRADE_BASE } from './config.js';
 import { DIFF, setDifficulty, getDifficultyKey } from './difficulty.js';
-import { Tweens, initAudio, sfx, clamp, setMuted, startBgm, stopBgm, preloadSfx } from './utils.js';
+import { Tweens, initAudio, sfx, clamp, setMuted, startBgm, stopBgm, preloadSfx, refreshBgmVolume } from './utils.js';
 import { WorldMap } from './map.js';
 import { Battle } from './battle.js';
 import { UI } from './ui.js';
 import { Minimap } from './minimap.js';
 import { preloadAllAssets, preloadGroup, getBootAssets, getBackgroundAssets } from './assets/loader.js';
+import {
+  HERO_CLASSES, TOWN_BUILDINGS, ARTIFACTS_FULL, ARTIFACT_SETS,
+  LANDMARKS, SCENARIOS, WEEK_EVENTS, UNIT_TRAITS,
+} from './content.js';
+import { setAchievementListener, unlockAchievement, addCareerStat, recordVictory } from './achievements.js';
+import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startMapAmbience, stopMapAmbience, playRichSfx } from './audio_ex.js';
 
 // ---------- 冒烟测试参数（?smoke=map|battle） ----------
 const SMOKE = new URLSearchParams(location.search).get('smoke');
@@ -49,30 +55,55 @@ controls.enablePan = true;
 controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
 
 // ---------- 游戏状态 ----------
-const state = {
-  quality: savedQuality || (IS_MOBILE ? 'low' : 'high'),
-  muted: savedMute === '1',
-  mode: 'start', // start | map | battle
-  day: 1,
-  res: { gold: 3000, wood: 15, ore: 15 },
-  mines: { sawmill: 0, ore: 0, gold: 0 },
-  hero: {
-    level: 1, xp: 0, atk: 1, def: 1, mp: 10, mpMax: 10,
+function createBaseHero(opts = {}) {
+  return {
+    id: opts.id || 'main',
+    name: opts.name || '王国英雄',
+    classId: opts.classId || 'paladin',
+    level: 1, xp: 0,
+    atk: DIFF.heroStart.atk, def: DIFF.heroStart.def,
+    mp: DIFF.heroStart.mp, mpMax: DIFF.heroStart.mpMax,
     skills: {}, skillPoints: 0,
-    army: [
+    artifacts: [],
+    army: opts.army || [
       { type: 'pikeman', count: 25 },
       { type: 'archer', count: 12 },
       { type: 'griffin', count: 4 },
       { type: 'swordsman', count: 6 },
     ],
-    // x, y, movePoints, moveMax 由 world.hero 持有，这里镜像
-  },
+  };
+}
+
+const state = {
+  quality: savedQuality || (IS_MOBILE ? 'low' : 'high'),
+  muted: savedMute === '1',
+  dayLocked: localStorage.getItem('homm_daylock') === '1',
+  mode: 'start', // start | map | battle
+  scenario: 'classic',
+  heroClass: 'paladin',
+  day: 1,
+  res: { gold: 3000, wood: 15, ore: 15 },
+  mines: { sawmill: 0, ore: 0, gold: 0 },
+  hero: createBaseHero(),
+  heroes: [],
+  activeHeroIdx: 0,
+  buildings: {},
+  warMachines: {},
+  garrison: [],
+  weekEvent: null,
+  obelisksVisited: 0,
+  obeliskTotal: 3,
+  grailFound: false,
+  landmarksVisited: 0,
+  unlockedSpells: [],
+  chronicle: [],
   battlesWon: 0,
   totalKills: 0,
   barracksUpgraded: false,
   won: false,
   over: false,
 };
+state.heroes = [state.hero];
 
 // ---------- 场景 ----------
 const mapScene = new THREE.Scene();
@@ -94,9 +125,10 @@ mapScene.environment = envMap;
 const composer = new EffectComposer(renderer);
 const renderPass = new RenderPass(mapScene, camera);
 composer.addPass(renderPass);
+// 半分辨率 Bloom（泛光本身即柔和模糊，半分辨率观感无损且大幅提升帧率）
 const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.5,   // strength：发光强度
+  new THREE.Vector2(Math.max(1, Math.floor(window.innerWidth / 2)), Math.max(1, Math.floor(window.innerHeight / 2))),
+  0.48,  // strength：发光强度
   0.4,   // radius：扩散半径
   0.85,  // threshold：只让亮度>0.85 的部分发光（emissive 元素）
 );
@@ -132,18 +164,27 @@ async function beginGame(fn) {
 
 // ---------- UI ----------
 const ui = new UI({
-  onStart: (diff) => beginGame(() => { initAudio(); sfx('win'); setDifficulty(diff); startNewGame(); }),
+  onStart: (diff, opts) => beginGame(() => { initAudio(); sfx('win'); setDifficulty(diff); startNewGame(opts); }),
   onContinueSave: () => beginGame(() => { initAudio(); continueGame(); }),
   onEndTurn: () => endTurn(),
   onWait: () => battle && battle.waitAction(),
   onDefend: () => battle && battle.defendAction(),
   onSpell: () => battle && battle.spellAction(),
+  onAutoBattle: () => battle && battle.toggleAutoBattle?.(),
+  onQuickResolve: () => battle && battle.quickResolve?.(),
+  onCycleSpeed: () => battle && battle.cycleSpeed?.(),
   onRetreat: () => battle && ui.confirmRetreat(() => battle.retreat()),
   onSettings: () => openSettings(),
   onSelectSpell: key => battle && battle.selectSpell(key),
   onUndo: () => undoMove(),
+  onCenterHero: () => { cameraFree = false; setCameraMap(true); },
+  onOpenCastle: () => openCastleModal(),
+  onOpenHeroSheet: () => openHeroSheetModal(),
+  onOpenKingdom: () => ui.openKingdom(state, world),
+  onOpenAchievements: () => ui.openAchievements(loadRecords()),
   getCamera: () => camera,
 });
+setAchievementListener(def => ui.showAchievementToast(def));
 
 // ---------- 拾取账本（供 undoMove 回滚 main.js 侧的资源 / 宝物属性） ----------
 // map.js 的 undoMove 会对每一件本次移动中拾取的东西回调 events.onUndoPickup(kind, data)。
@@ -179,19 +220,389 @@ function takeGrant(kind, data) {
 }
 function clearGrantLog() { grantLog.length = 0; }
 
+function addChronicle(text) {
+  if (!state.chronicle) state.chronicle = [];
+  state.chronicle.push({ day: state.day, text });
+  if (state.chronicle.length > 60) state.chronicle.splice(0, state.chronicle.length - 60);
+}
+
+// 给英雄装备宝物 + 套装检查（支持全部 12 件传奇宝物，含撤销回滚）
+function applyArtifactEffect(h, worldH, art) {
+  const def = ARTIFACTS_FULL[art];
+  const e = def?.eff || {};
+  if (e.atk) h.atk += e.atk;
+  if (e.def) h.def += e.def;
+  if (e.move && worldH) { worldH.moveMax += e.move; worldH.movePoints += e.move; }
+  if (e.mp) { h.mpMax += e.mp; h.mp += e.mp; }
+  h.artifacts = h.artifacts || [];
+  h.artifacts.push(art);
+  if (h.artifacts.length >= 4) unlockAchievement('treasure_lord');
+  // 检查套装是否刚被激活
+  if (def?.set) {
+    const cnt = h.artifacts.filter(k => ARTIFACTS_FULL[k]?.set === def.set).length;
+    const setDef = ARTIFACT_SETS[def.set];
+    if (setDef && cnt === setDef.need) {
+      if (setDef.bonus.atk) h.atk += setDef.bonus.atk;
+      if (setDef.bonus.def) h.def += setDef.bonus.def;
+      ui.toast(`★ 传奇套装【${setDef.name}】激活！${setDef.desc}`, 'good');
+      addChronicle(`激活传奇套装【${setDef.name}】！`);
+      playRichSfx('grail');
+      unlockAchievement('set_master');
+    }
+  }
+}
+
 // 回滚一件宝物的属性加成（导出给 map.js / 调试用；幂等由 takeGrant 保证）
 function revertArtifact(art) {
   const h = state.hero;
-  if (art === 'sword') h.atk = Math.max(1, h.atk - 1);
-  else if (art === 'shield') h.def = Math.max(1, h.def - 1);
-  else if (art === 'boots') {
-    world.hero.moveMax = Math.max(1, world.hero.moveMax - 3);
-    // 不直接减 movePoints：undoMove 已从快照恢复它，这里只做上限收敛
+  const def = ARTIFACTS_FULL[art];
+  const e = def?.eff || {};
+  if (e.atk) h.atk = Math.max(1, h.atk - e.atk);
+  if (e.def) h.def = Math.max(1, h.def - e.def);
+  if (e.move) {
+    world.hero.moveMax = Math.max(1, world.hero.moveMax - e.move);
     world.hero.movePoints = Math.min(world.hero.movePoints, world.hero.moveMax);
-  } else if (art === 'book') {
-    h.mpMax = Math.max(1, h.mpMax - 4);
+  }
+  if (e.mp) {
+    h.mpMax = Math.max(1, h.mpMax - e.mp);
     h.mp = Math.min(h.mp, h.mpMax);
   }
+  if (Array.isArray(h.artifacts)) {
+    const idx = h.artifacts.lastIndexOf(art);
+    if (idx >= 0) {
+      if (def?.set) {
+        const cntBefore = h.artifacts.filter(k => ARTIFACTS_FULL[k]?.set === def.set).length;
+        const setDef = ARTIFACT_SETS[def.set];
+        if (setDef && cntBefore === setDef.need) {
+          if (setDef.bonus.atk) h.atk = Math.max(1, h.atk - setDef.bonus.atk);
+          if (setDef.bonus.def) h.def = Math.max(1, h.def - setDef.bonus.def);
+        }
+      }
+      h.artifacts.splice(idx, 1);
+    }
+  }
+}
+
+function bindHeroMoveGetters(h, worldHeroObj) {
+  Object.defineProperty(h, 'movePoints', { get: () => worldHeroObj.movePoints, configurable: true });
+  Object.defineProperty(h, 'moveMax', { get: () => worldHeroObj.moveMax, configurable: true });
+}
+
+function grantHeroXp(h, xpGain) {
+  h.xp += xpGain;
+  let levelText = '';
+  while (h.xp >= h.level * DIFF.xpThreshold) {
+    h.xp -= h.level * DIFF.xpThreshold;
+    h.level++;
+    if (h.level % 2) h.atk++; else h.def++;
+    h.mpMax += 2; h.mp = h.mpMax;
+    h.skillPoints++;
+    levelText = ` · 升到 Lv.${h.level}，获得技能点！`;
+  }
+  return levelText;
+}
+
+function switchHero(idx) {
+  if (state.mode !== 'map' || world.moving || world.enemyTurn) return;
+  if (idx < 0 || idx >= state.heroes.length) return;
+  if (!world.switchActiveHero(idx)) return;
+  state.activeHeroIdx = idx;
+  state.hero = state.heroes[idx];
+  bindHeroMoveGetters(state.hero, world.hero);
+  cameraFree = false;
+  setCameraMap(true);
+  sfx('select');
+  refreshUI();
+}
+
+function openCastleModal() {
+  if (state.mode !== 'map' || state.over) return;
+  playRichSfx('castle_enter');
+  ui.openCastle(state, () => { refreshUI(); saveGame(); }, {
+    onBarracksUpgraded: () => { addChronicle('完成皇家兵营升级，解锁精锐禁卫军'); saveGame(); },
+    onRecruit: (type) => {
+      if (UPGRADE_BASE[type]) unlockAchievement('elite_army');
+      saveGame();
+    },
+    onBuild: (id) => {
+      const b = TOWN_BUILDINGS[id];
+      if (!b) return;
+      addChronicle(`建成城镇设施【${b.name}】`);
+      if (b.mpBonus) {
+        for (const h of state.heroes) { h.mpMax += b.mpBonus; h.mp += b.mpBonus; }
+      }
+      if (b.moveBonus) {
+        for (const ph of world.playerHeroes) { ph.moveMax += b.moveBonus; ph.movePoints += b.moveBonus; }
+      }
+      if (id === 'grail_shrine') {
+        for (const h of state.heroes) { h.atk += 2; h.def += 2; }
+        playRichSfx('grail');
+      }
+      if (id === 'city_hall' || id === 'capitol') unlockAchievement('architect');
+      if (id === 'mage_guild_3') unlockAchievement('archmage_tower');
+      world.rebuildCastleVisual(state.buildings);
+      refreshUI();
+      saveGame();
+    },
+    onHireHero: (th) => {
+      if (state.heroes.length >= 3 || state.res.gold < th.cost) return false;
+      state.res.gold -= th.cost;
+      const cls = HERO_CLASSES[th.classId];
+      const nh = createBaseHero({
+        id: th.id, name: th.name, classId: th.classId,
+        army: th.army.map(a => ({ ...a })),
+      });
+      if (cls) {
+        nh.atk += cls.bonus.atk || 0;
+        nh.def += cls.bonus.def || 0;
+        nh.mpMax += cls.bonus.mp || 0;
+        nh.mp = nh.mpMax;
+        Object.assign(nh.skills, cls.startSkills || {});
+      }
+      // 应用已有城镇全局加成（魔法塔/马厩/圣杯）
+      if (state.buildings.mage_guild_2) { nh.mpMax += 3; nh.mp += 3; }
+      if (state.buildings.mage_guild_3) { nh.mpMax += 4; nh.mp += 4; }
+      if (state.buildings.grail_shrine) { nh.atk += 2; nh.def += 2; }
+      const baseMove = DIFF.moveMax + (cls?.bonus?.move || 0) + (state.buildings.stables_town ? 2 : 0);
+      const wEntry = world.spawnPlayerHeroMesh({ id: nh.id, name: nh.name, movePoints: baseMove, moveMax: baseMove });
+      bindHeroMoveGetters(nh, wEntry);
+      state.heroes.push(nh);
+      addChronicle(`在酒馆招募英雄【${nh.name}】出征`);
+      unlockAchievement('two_heroes');
+      ui.toast(`招募了新英雄【${nh.name}】！按 Tab 切换操控`, 'good');
+      refreshUI();
+      saveGame();
+      return true;
+    },
+    onBuyWarMachine: () => {
+      unlockAchievement('war_engineer');
+      saveGame();
+    },
+  });
+  if (guideFlag('castle')) ui.guide('城堡中可招募部队、修建经济/魔法建筑、在酒馆招募第 2 名英雄！');
+}
+
+function openHeroSheetModal() {
+  if (state.mode !== 'map' || state.over) return;
+  sfx('click');
+  ui.openHeroSheet(state, () => { refreshUI(); saveGame(); }, {
+    onSwitchHero: () => {
+      if (state.heroes.length > 1) switchHero((state.activeHeroIdx + 1) % state.heroes.length);
+    },
+    onTransferArmy: (targetId) => {
+      const target = state.heroes.find(x => x.id === targetId);
+      const src = state.hero;
+      if (!target || src.army.length <= 1) {
+        ui.toast('至少须保留 1 支部队护卫当前英雄', 'warn');
+        return false;
+      }
+      const moving = src.army[src.army.length - 1];
+      const existing = target.army.find(a => a.type === moving.type);
+      if (!existing && target.army.length >= 7) {
+        ui.toast('目标英雄部队栏位已满', 'warn');
+        return false;
+      }
+      src.army.pop();
+      if (existing) existing.count += moving.count;
+      else target.army.push(moving);
+      sfx('click');
+      ui.toast(`已将 ${UNITS[moving.type].name}x${moving.count} 调遣给 ${(target.name || '英雄').split(' · ')[0]}`, 'good');
+      return true;
+    },
+  });
+}
+
+function handleLandmark(obj) {
+  const lk = obj.data.landmark;
+  const h = state.hero;
+  const curWeek = Math.floor((state.day - 1) / 7) + 1;
+  state.landmarksVisited = (state.landmarksVisited || 0) + 1;
+  addCareerStat('landmarksVisited', 1);
+  if (state.landmarksVisited >= 5) unlockAchievement('explorer');
+
+  if (lk === 'windmill') {
+    if (obj.data.lastWeek === curWeek) { ui.toast('风车本周的物资已经领取过了', ''); return; }
+    obj.data.lastWeek = curWeek;
+    const roll = Math.random();
+    if (roll < 0.45) { const g = 400 + Math.floor(Math.random() * 4) * 100; state.res.gold += g; ui.toast(`风车磨坊赠予金币 +${g}`, 'good'); }
+    else if (roll < 0.72) { const w = 3 + Math.floor(Math.random() * 3); state.res.wood += w; ui.toast(`风车磨坊赠予木材 +${w}`, 'good'); }
+    else { const o = 3 + Math.floor(Math.random() * 3); state.res.ore += o; ui.toast(`风车磨坊赠予矿石 +${o}`, 'good'); }
+    playRichSfx('coin');
+  } else if (lk === 'well') {
+    if (obj.data.lastDay === state.day && h.mp >= h.mpMax) { ui.toast('英雄魔法值已满', ''); return; }
+    obj.data.lastDay = state.day;
+    h.mp = h.mpMax;
+    sfx('magic');
+    ui.toast(`饮用魔法水井之水，魔法值完全恢复 (${h.mp}/${h.mpMax})！`, 'good');
+  } else if (lk === 'stables') {
+    if (obj.data.lastWeek === curWeek) { ui.toast('本周已在驿站马厩更换过骏马', ''); return; }
+    obj.data.lastWeek = curWeek;
+    world.hero.movePoints += 4;
+    sfx('level');
+    ui.toast('驿站马厩为你备好快马：今日移动力 +4！', 'good');
+  } else if (lk === 'tower') {
+    if (!obj.data.visited) {
+      obj.data.visited = true;
+      world.revealRadius(obj.x, obj.y, 10);
+      sfx('level');
+      ui.toast('登上瞭望高塔，周围大片战争迷雾被驱散！', 'good');
+    } else {
+      ui.toast('此瞭望高塔的视野已全部探索', '');
+    }
+  } else if (lk === 'arena') {
+    const vh = obj.data.visitedHeroes || (obj.data.visitedHeroes = []);
+    if (vh.includes(h.id)) { ui.toast('当前英雄已在皇家角斗场受训过', ''); return; }
+    ui.openArenaChoice(choice => {
+      vh.push(h.id);
+      if (choice === 'atk') { h.atk += 2; ui.toast('角斗场特训完成：永久攻击 +2！', 'good'); }
+      else { h.def += 2; ui.toast('角斗场特训完成：永久防御 +2！', 'good'); }
+      sfx('level');
+      refreshUI();
+      saveGame();
+    });
+    return;
+  } else if (lk === 'shrine') {
+    const vh = obj.data.visitedHeroes || (obj.data.visitedHeroes = []);
+    if (vh.includes(h.id)) { ui.toast('当前英雄已参悟过此秘法圣殿', ''); return; }
+    vh.push(h.id);
+    h.mpMax += 3; h.mp += 3;
+    const rareSpells = ['frost', 'blind', 'meteor'].filter(s => !state.unlockedSpells.includes(s));
+    let msg = '参悟秘法圣殿：魔力上限 +3';
+    if (rareSpells.length) {
+      const sp = rareSpells[0];
+      state.unlockedSpells.push(sp);
+      msg += `，并提前领悟高阶法术【${{ frost: '寒冰之环', blind: '失明术', meteor: '陨石风暴' }[sp]}】！`;
+    }
+    sfx('magic');
+    ui.toast(msg, 'good');
+  } else if (lk === 'witch_hut') {
+    const vh = obj.data.visitedHeroes || (obj.data.visitedHeroes = []);
+    if (vh.includes(h.id)) { ui.toast('隐士已经向这位英雄倾囊相授了', ''); return; }
+    const avail = Object.entries(SKILLS).filter(([k, s]) => (h.skills[k] || 0) < s.max);
+    if (!avail.length) { ui.toast('英雄已精通全部技能！', 'good'); return; }
+    vh.push(h.id);
+    const [sk, sDef] = avail[Math.floor(Math.random() * avail.length)];
+    h.skills[sk] = (h.skills[sk] || 0) + 1;
+    if (sk === 'logistics') { world.hero.moveMax += 2; world.hero.movePoints += 2; }
+    if (sk === 'wisdom') { h.mpMax += 4; h.mp += 4; }
+    sfx('level');
+    ui.toast(`隐士小屋赐教：免费习得【${sDef.name}】Lv.${h.skills[sk]}！`, 'good');
+  } else if (lk === 'obelisk') {
+    if (obj.data.visited) { ui.toast(`此方尖碑已参悟（进度 ${state.obelisksVisited}/${state.obeliskTotal}）`, ''); return; }
+    obj.data.visited = true;
+    state.obelisksVisited = (state.obelisksVisited || 0) + 1;
+    sfx('level');
+    if (state.obelisksVisited >= state.obeliskTotal && !state.grailFound) {
+      const site = world.spawnGrailSite();
+      addChronicle('参悟全部远古方尖碑，圣杯位置显圣于岛心！');
+      playRichSfx('grail');
+      ui.toast('★ 三座方尖碑全部参悟！传说圣杯的金色光柱已在岛屿中央现身！', 'good');
+      if (site) {
+        const sw = world.tileWorld(site.x, site.y);
+        camFreeGoal.set(sw.x, 0, sw.z);
+        controls.target.set(sw.x, 0, sw.z);
+        camera.position.set(sw.x, 18, sw.z + 14);
+        cameraFree = true;
+      }
+    } else {
+      ui.toast(`参悟了远古方尖碑！（圣杯线索 ${state.obelisksVisited}/${state.obeliskTotal}）`, 'good');
+    }
+  } else if (lk === 'grail_site') {
+    world.removeObject(obj);
+    state.grailFound = true;
+    addChronicle('掘出传说圣杯！');
+    playRichSfx('grail');
+    unlockAchievement('grail_hunter');
+    ui.toast('★ 掘出传说圣杯！打开城堡「城镇建设」免费修建【圣杯神殿】获得终极帝国加成！', 'good');
+  } else if (lk && lk.startsWith('dwelling_')) {
+    ui.openDwelling(obj, state, () => { refreshUI(); saveGame(); });
+    return;
+  }
+  refreshUI();
+  saveGame();
+}
+
+function worldFloater(text, cls = 'buff') {
+  if (!world.heroMesh || state.mode !== 'map') return;
+  const v = world.heroMesh.position.clone();
+  v.y += 2.2;
+  ui.floater3D(v, text, cls, 0);
+}
+
+/** 计算军队综合战力（供大地图悬停威胁度评估） */
+function armyPower(stacks = []) {
+  let p = 0;
+  for (const s of stacks) {
+    const u = UNITS[s.type];
+    if (!u) continue;
+    const per = u.hp * 0.65 + (u.dmg[0] + u.dmg[1]) * 1.9 + u.atk * 2.2 + u.def * 1.6;
+    p += s.count * per * (u.shots ? 1.25 : 1) * (u.fly ? 1.15 : 1);
+  }
+  return p;
+}
+
+/** 构造大地图悬停详尽战术提示 */
+function buildMapHoverHtml(obj) {
+  if (!obj) return '';
+  if (obj.kind === 'monster' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle') {
+    const myPow = Math.max(1, armyPower(state.hero.army));
+    const foePow = armyPower(obj.data.stacks || []);
+    const ratio = foePow / myPow;
+    const [badge, col] = ratio < 0.45 ? ['胜券在握', '#4ade80']
+      : ratio < 0.85 ? ['势均力敌', '#fde047']
+      : ratio < 1.35 ? ['颇具威胁', '#fb923c']
+      : ['极度致命', '#f87171'];
+    const list = (obj.data.stacks || []).map(s => `${UNITS[s.type]?.name || s.type} x${s.count}`).join(' · ');
+    const title = obj.data.name || `${UNITS[obj.data.stacks?.[0]?.type]?.name || '敌军'}`;
+    const guardTip = obj.kind === 'monster' ? '<div class="tt-warn">⚠ 踏入周围 8 格将触发拦截战斗</div>' : '';
+    return `<b>${title}</b> <span style="color:${col};font-weight:700">[${badge}]</span><br>` +
+      `<span style="color:#d8c8a0">${list}</span><br>` +
+      `<span style="color:#fbbf24">战利品：金币 +${obj.data.reward || 0}</span>${guardTip}`;
+  }
+  if (obj.kind === 'mine') {
+    const m = MINES[obj.data.mine];
+    const inc = Object.entries(m.income).map(([k, v]) => `${{ gold: '金币', wood: '木材', ore: '矿石' }[k]}+${v}/天`).join(' ');
+    return `<b>${m.name}</b><br>产出：${inc}<br>` +
+      (obj.data.owned ? '<span class="tt-safe">✔ 已被我方占领</span>' : '<span class="tt-trait">点击占领以获得每日收益</span>');
+  }
+  if (obj.kind === 'artifact') {
+    const a = ARTIFACTS_FULL[obj.data.art] || ARTIFACTS[obj.data.art] || { name: '宝物', desc: '' };
+    const setStr = a.set && ARTIFACT_SETS[a.set] ? `<div class="tt-trait">★ 属于【${ARTIFACT_SETS[a.set].name}】</div>` : '';
+    return `<b>${a.name}</b><br>${a.desc}${setStr}`;
+  }
+  if (obj.kind === 'landmark') {
+    const lk = obj.data.landmark;
+    if (lk === 'grail_site') return `<b style="color:#fde047">★ 传说圣杯埋藏点 ★</b><br>立即前往掘出圣杯并带回城堡修建圣杯神殿！`;
+    const def = LANDMARKS[lk] || { name: '大陆奇观', desc: '' };
+    let status = '';
+    if (def.weeklyStock) status = `<div class="tt-safe">当前可招募：${obj.data.stock || 0} 名</div>`;
+    else if (obj.data.visited) status = `<div style="color:var(--text-dim)">已访问</div>`;
+    return `<b>${def.name}</b><br>${def.desc}${status}`;
+  }
+  if (obj.kind === 'pickup') {
+    if (obj.data.res === 'chest') return `<b>古代宝箱</b><br>拾取可任选：<b>+${obj.data.amount} 金币</b> 或 <b>+${Math.round(obj.data.amount * 0.25)} 经验</b>`;
+    const rn = { gold: '金币', wood: '木材', ore: '矿石' }[obj.data.res] || '资源';
+    return `<b>${rn}堆</b><br>拾取获得 +${obj.data.amount} ${rn}`;
+  }
+  if (obj.kind === 'castle') return `<b>王国城堡</b><br>点击或按 <b>C</b> 进入招募部队、建造设施与驻防调兵`;
+  return '';
+}
+
+function returnToTitleScreen() {
+  saveGame();
+  stopBgm();
+  stopMapAmbience();
+  stopBattleMusic();
+  if (battle) { battle.dispose(); battle = null; }
+  state.mode = 'start';
+  ui.setMode('start');
+  ui.closeModal();
+  const ss = document.getElementById('start-screen');
+  if (ss) ss.classList.remove('hidden');
+  const bc = document.getElementById('btn-continue-save');
+  if (bc && readSave()) bc.classList.remove('hidden');
+  world.setShowcaseMode(true);
+  controls.enabled = false;
 }
 
 // ---------- 地图事件 ----------
@@ -216,9 +627,32 @@ const world = new WorldMap(mapScene, {
   },
   onPickup(obj) {
     const d = obj.data;
-    if (d.res === 'gold' || d.res === 'chest') { state.res.gold += d.amount; ui.toast(`获得金币 +${d.amount}`, 'good'); }
-    else if (d.res === 'wood') { state.res.wood += d.amount; ui.toast(`获得木材 +${d.amount}`, 'good'); }
-    else { state.res.ore += d.amount; ui.toast(`获得矿石 +${d.amount}`, 'good'); }
+    // 古代宝箱在正式游玩时弹出经典 H3「金币 vs 经验」二选一；冒烟模式下直接发金币保持无阻塞
+    if (d.res === 'chest' && !SMOKE) {
+      world.clearUndo();
+      ui.setUndoAvailable(false);
+      const goldAmt = d.amount;
+      const xpAmt = Math.round(goldAmt * 0.25);
+      sfx('pickup');
+      ui.openChestChoice(goldAmt, xpAmt, pick => {
+        if (pick === 'gold') {
+          state.res.gold += goldAmt;
+          playRichSfx('coin');
+          ui.toast(`从宝箱获得金币 +${goldAmt}`, 'good');
+        } else {
+          const lvTxt = grantHeroXp(state.hero, xpAmt);
+          sfx('level');
+          ui.toast(`研读宝箱兵书：经验 +${xpAmt}${lvTxt}`, 'good');
+          offerSkillChoices();
+        }
+        refreshUI();
+        saveGame();
+      });
+      return;
+    }
+    if (d.res === 'gold' || d.res === 'chest') { state.res.gold += d.amount; ui.toast(`获得金币 +${d.amount}`, 'good'); worldFloater(`+${d.amount} 金币`, 'crit'); playRichSfx('coin'); }
+    else if (d.res === 'wood') { state.res.wood += d.amount; ui.toast(`获得木材 +${d.amount}`, 'good'); worldFloater(`+${d.amount} 木材`, 'heal'); }
+    else { state.res.ore += d.amount; ui.toast(`获得矿石 +${d.amount}`, 'good'); worldFloater(`+${d.amount} 矿石`, 'buff'); }
     logGrant('pickup', d);
     sfx('pickup');
     refreshUI();
@@ -229,24 +663,25 @@ const world = new WorldMap(mapScene, {
     logGrant('mine', obj.data);
     const inc = Object.entries(m.income).map(([k, v]) => `${{ gold: '金币', wood: '木材', ore: '矿石' }[k]}+${v}/天`).join(' ');
     ui.toast(`占领了${m.name}（${inc}）`, 'good');
+    worldFloater(`占领${m.name}`, 'crit');
+    if (state.mines.sawmill > 0 && state.mines.ore > 0 && state.mines.gold > 0) unlockAchievement('mine_baron');
     sfx('pickup');
+    refreshUI();
   },
   onCastle() {
-    sfx('click');
-    ui.openCastle(state, refreshUI);
-    if (guideFlag('castle')) ui.guide('招募部队扩充军力 · 金币不足时可结束回合积累收入 · 兵营可升级招募精锐');
+    openCastleModal();
   },
   onArtifact(obj) {
-    const a = ARTIFACTS[obj.data.art];
-    const h = state.hero;
-    if (obj.data.art === 'sword') h.atk++;
-    else if (obj.data.art === 'shield') h.def++;
-    else if (obj.data.art === 'boots') { world.hero.moveMax += 3; world.hero.movePoints += 3; }
-    else if (obj.data.art === 'book') { h.mpMax += 4; h.mp += 4; }
+    const a = ARTIFACTS_FULL[obj.data.art] || ARTIFACTS[obj.data.art] || { name: '神秘宝物', desc: '' };
+    applyArtifactEffect(state.hero, world.hero, obj.data.art);
     logGrant('artifact', obj.data);
     ui.toast(`拾取宝物【${a.name}】：${a.desc}`, 'good');
+    worldFloater(`★ ${a.name}`, 'crit');
     sfx('level');
     refreshUI();
+  },
+  onLandmark(obj) {
+    handleLandmark(obj);
   },
   onEncounter(obj) {
     startBattle(obj);
@@ -254,34 +689,79 @@ const world = new WorldMap(mapScene, {
   onArrive() { refreshUI(); if (world._undoState) ui.setUndoAvailable(true); },
 });
 // 英雄移动力镜像到 state.hero 方便 UI
-Object.defineProperty(state.hero, 'movePoints', { get: () => world.hero.movePoints });
-Object.defineProperty(state.hero, 'moveMax', { get: () => world.hero.moveMax });
+bindHeroMoveGetters(state.hero, world.hero);
 
-// ---------- 存档 ----------
+// ---------- 存档（自动存档 + 3 个手动槽位） ----------
 const SAVE_KEY = 'homm3d_save';
-function readSave() {
+const SLOT_PREFIX = 'homm3d_slot_';
+function readSave(keyName = SAVE_KEY) {
   try {
-    const s = localStorage.getItem(SAVE_KEY);
+    const s = localStorage.getItem(keyName);
     return s ? JSON.parse(s) : null;
   } catch (e) { return null; }
 }
-function saveGame() {
-  if (state.mode !== 'map' || state.over) return;
+function buildSavePayload() {
+  const serHero = h => ({
+    id: h.id || 'main', name: h.name || '王国英雄', classId: h.classId || 'paladin',
+    level: h.level, xp: h.xp, atk: h.atk, def: h.def,
+    mp: h.mp, mpMax: h.mpMax, army: h.army,
+    skills: h.skills, skillPoints: h.skillPoints, artifacts: h.artifacts || [],
+  });
+  return {
+    v: 2,
+    savedAt: new Date().toLocaleString('zh-CN'),
+    diff: getDifficultyKey(),
+    world: world.serialize(),
+    state: {
+      scenario: state.scenario, heroClass: state.heroClass,
+      day: state.day, res: state.res, mines: state.mines,
+      hero: serHero(state.heroes[0] || state.hero),
+      heroes: state.heroes.map(serHero),
+      activeHeroIdx: state.activeHeroIdx,
+      buildings: state.buildings,
+      warMachines: state.warMachines,
+      garrison: state.garrison || [],
+      weekEvent: state.weekEvent,
+      obelisksVisited: state.obelisksVisited,
+      obeliskTotal: state.obeliskTotal,
+      grailFound: state.grailFound,
+      landmarksVisited: state.landmarksVisited,
+      unlockedSpells: state.unlockedSpells,
+      chronicle: (state.chronicle || []).slice(-60),
+      battlesWon: state.battlesWon, totalKills: state.totalKills,
+      barracksUpgraded: state.barracksUpgraded, won: state.won,
+    },
+  };
+}
+function saveGame(keyName = SAVE_KEY) {
+  if (state.mode !== 'map' || state.over) return false;
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify({
-      v: 1,
-      diff: getDifficultyKey(),
-      world: world.serialize(),
-      state: {
-        day: state.day, res: state.res, mines: state.mines,
-        hero: { level: state.hero.level, xp: state.hero.xp, atk: state.hero.atk, def: state.hero.def,
-                mp: state.hero.mp, mpMax: state.hero.mpMax, army: state.hero.army,
-                skills: state.hero.skills, skillPoints: state.hero.skillPoints },
-        battlesWon: state.battlesWon, totalKills: state.totalKills,
-        barracksUpgraded: state.barracksUpgraded, won: state.won,
-      },
-    }));
-  } catch (e) { /* 存储不可用时忽略 */ }
+    localStorage.setItem(keyName, JSON.stringify(buildSavePayload()));
+    return true;
+  } catch (e) { return false; }
+}
+function listSaveSlots() {
+  return [1, 2, 3].map(slot => {
+    const d = readSave(SLOT_PREFIX + slot);
+    return {
+      slot,
+      meta: d && d.state ? { day: d.state.day, level: d.state.hero?.level || 1, date: d.savedAt || '' } : null,
+    };
+  });
+}
+function loadFromSlot(slot) {
+  const data = readSave(SLOT_PREFIX + slot);
+  if (!data || validateSave(data)) { ui.toast('槽位存档无效或已损坏', 'warn'); return; }
+  localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+  world.dispose();
+  if (data.diff) setDifficulty(data.diff);
+  applySavedState(data.state);
+  world.scenario = state.scenario || 'classic';
+  world.build(data.world);
+  syncMultiHeroBindings();
+  if (Object.keys(state.buildings || {}).length) world.rebuildCastleVisual(state.buildings);
+  enterMap();
+  ui.toast(`已读取手动存档槽位 ${slot}`, 'good');
 }
 // 存档结构校验：返回 null 表示合法，否则返回中文原因（用于 toast）
 // 只放行真正能被 applySavedState + world.build 消费的结构，避免导入畸形数据后
@@ -322,12 +802,47 @@ function validateSave(data) {
   return null;
 }
 
+function syncMultiHeroBindings() {
+  for (let i = 0; i < state.heroes.length; i++) {
+    if (world.playerHeroes[i]) bindHeroMoveGetters(state.heroes[i], world.playerHeroes[i]);
+  }
+  const idx = clamp(state.activeHeroIdx || 0, 0, Math.max(0, state.heroes.length - 1));
+  state.activeHeroIdx = idx;
+  state.hero = state.heroes[idx];
+  if (world.playerHeroes[idx]) {
+    world.activeHeroIdx = idx;
+    world.hero = world.playerHeroes[idx];
+    world.heroMesh = world.hero.mesh;
+  }
+}
+
 function applySavedState(s) {
   if (s.diff) setDifficulty(s.diff);
+  state.scenario = s.scenario || 'classic';
+  state.heroClass = s.heroClass || 'paladin';
   state.day = s.day; state.res = s.res; state.mines = s.mines;
-  Object.assign(state.hero, s.hero);
-  state.hero.skills = s.hero.skills || {};
-  state.hero.skillPoints = s.hero.skillPoints || 0;
+  state.buildings = s.buildings || {};
+  state.warMachines = s.warMachines || {};
+  state.garrison = Array.isArray(s.garrison) ? s.garrison : [];
+  state.weekEvent = s.weekEvent || null;
+  state.obelisksVisited = s.obelisksVisited || 0;
+  state.obeliskTotal = s.obeliskTotal || 3;
+  state.grailFound = !!s.grailFound;
+  state.landmarksVisited = s.landmarksVisited || 0;
+  state.unlockedSpells = s.unlockedSpells || [];
+  state.chronicle = Array.isArray(s.chronicle) ? s.chronicle.slice(-60) : [];
+  if (Array.isArray(s.heroes) && s.heroes.length) {
+    state.heroes = s.heroes.map(h => Object.assign(createBaseHero(), h, { skills: h.skills || {}, artifacts: h.artifacts || [] }));
+    state.activeHeroIdx = clamp(s.activeHeroIdx || 0, 0, state.heroes.length - 1);
+    state.hero = state.heroes[state.activeHeroIdx];
+  } else {
+    Object.assign(state.hero, s.hero);
+    state.hero.skills = s.hero.skills || {};
+    state.hero.skillPoints = s.hero.skillPoints || 0;
+    state.hero.artifacts = s.hero.artifacts || [];
+    state.heroes = [state.hero];
+    state.activeHeroIdx = 0;
+  }
   state.battlesWon = s.battlesWon || 0; state.won = s.won;
   state.totalKills = s.totalKills || 0;
   state.barracksUpgraded = !!s.barracksUpgraded;
@@ -336,11 +851,11 @@ window.addEventListener('beforeunload', () => saveGame());
 // pagehide 比 beforeunload 可靠（移动端 / bfcache 场景 beforeunload 常不触发），
 // 两个都挂：存档 + 停掉音频。BGM 一旦被浏览器完整缓冲，光关服务器是停不下来的，
 // 必须显式 stop，否则切走标签页/关页面后音乐还在响。
-window.addEventListener('pagehide', () => { saveGame(); stopBgm(); });
+window.addEventListener('pagehide', () => { saveGame(); stopBgm(); stopMapAmbience(); stopBattleMusic(); });
 // 切到后台就静音，切回来再恢复（仅当仍在地图模式且未手动静音）
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') stopBgm();
-  else if (!state.muted && state.mode === 'map') startBgm();
+  if (document.visibilityState === 'hidden') { stopBgm(); stopMapAmbience(); }
+  else if (!state.muted && state.mode === 'map') { startBgm(); startMapAmbience(); }
 });
 
 // ---------- 相机模式 ----------
@@ -370,24 +885,47 @@ const keys = {};
 const _panDir = new THREE.Vector3();
 const _panDelta = new THREE.Vector3();
 
-function resetState() {
+function resetState(opts = null) {
+  state.scenario = (opts && opts.scenario) || 'classic';
+  state.heroClass = (opts && opts.heroClass) || 'paladin';
+  const sc = SCENARIOS[state.scenario] || SCENARIOS.classic;
   state.day = 1;
   state.res = { ...DIFF.startRes };
+  if (opts && sc.startGoldBonus) state.res.gold += sc.startGoldBonus;
   state.mines = { sawmill: 0, ore: 0, gold: 0 };
-  state.hero.level = 1; state.hero.xp = 0;
-  state.hero.atk = DIFF.heroStart.atk; state.hero.def = DIFF.heroStart.def;
-  state.hero.mp = DIFF.heroStart.mp; state.hero.mpMax = DIFF.heroStart.mpMax;
-  state.hero.skills = {}; state.hero.skillPoints = 0;
-  state.hero.army = [
-    { type: 'pikeman', count: 25 }, { type: 'archer', count: 12 },
-    { type: 'griffin', count: 4 }, { type: 'swordsman', count: 6 },
-  ];
+  const cls = opts ? (HERO_CLASSES[state.heroClass] || HERO_CLASSES.paladin) : null;
+  const h = createBaseHero({
+    id: 'main',
+    name: cls ? cls.name : '王国英雄',
+    classId: state.heroClass,
+  });
+  if (cls) {
+    h.atk += cls.bonus.atk || 0;
+    h.def += cls.bonus.def || 0;
+    h.mpMax += cls.bonus.mp || 0;
+    h.mp = h.mpMax;
+    Object.assign(h.skills, cls.startSkills || {});
+  }
+  state.hero = h;
+  state.heroes = [h];
+  state.activeHeroIdx = 0;
+  state.buildings = {};
+  state.warMachines = {};
+  state.garrison = [];
+  state.weekEvent = null;
+  state.obelisksVisited = 0;
+  state.obeliskTotal = 3;
+  state.grailFound = false;
+  state.landmarksVisited = 0;
+  state.unlockedSpells = [];
+  state.chronicle = [];
   state.battlesWon = 0; state.totalKills = 0; state.barracksUpgraded = false;
   state.won = false; state.over = false;
   clearGrantLog();
 }
 
 function enterMap() {
+  world.setShowcaseMode(false);
   document.getElementById('minimap').innerHTML = '';
   minimap = new Minimap(world, document.getElementById('minimap'), (tx, ty) => {
     // 点击小地图：移动视角（自由观察），点击大地图后恢复跟随
@@ -409,6 +947,7 @@ function enterMap() {
   // （曾因换成 4.6MB 完整曲目而延后 2 秒，现已无必要。）
   preloadSfx();                        // 预热音效文件，避免首次触发时才现拉造成延迟
   startBgm();
+  if (!state.muted) startMapAmbience();
   guideStep();
 }
 
@@ -425,18 +964,33 @@ function guideStep() {
   if (guideFlag('enter')) ui.guide('点击地块移动英雄 · 滚轮缩放 · 右键拖拽旋转视角');
 }
 
-function startNewGame() {
-  // 始终重建世界：setDifficulty 已在 onStart 回调中先于本函数调用，
-  // 重建确保新世界正确烘焙当前难度（野怪初始兵力/移动力/收入等）。
-  // boot() 里的预构建用的是默认 normal 难度，必须在此覆盖。
+function startNewGame(opts = null) {
   world.dispose();
-  resetState();
+  resetState(opts);
+  world.scenario = state.scenario;
+  world.mapSeed = (opts && opts.mapSeed) || null;
+  world.dayLocked = state.dayLocked;
   world.build(null);
   world.fromSave = false;
+  // 应用英雄职业与剧本的初始移动力加成
+  const sc = SCENARIOS[state.scenario] || SCENARIOS.classic;
+  const cls = opts ? HERO_CLASSES[state.heroClass] : null;
+  const extraMove = (cls?.bonus?.move || 0) + (opts && sc.startMoveBonus ? sc.startMoveBonus : 0);
+  if (extraMove > 0) {
+    world.hero.moveMax += extraMove;
+    world.hero.movePoints = world.hero.moveMax;
+  }
+  syncMultiHeroBindings();
+  world.setHeroDisplayName(state.hero.name);
+  addChronicle(`率领【${state.hero.name}】开启《${sc.name}》征程${world.mapSeed ? `（种子 ${world.mapSeed}）` : ''}`);
   enterMap();
-  ui.toast('点击地块移动，探索地图吧', 'good');
+  ui.toast(`【${sc.name}】征程启幕！按 C 建城招兵，点击地块探索大陆`, 'good');
 }
 function continueGame() {
+  world.dayLocked = state.dayLocked;
+  syncMultiHeroBindings();
+  world.setHeroDisplayName(state.hero.name);
+  if (Object.keys(state.buildings || {}).length) world.rebuildCastleVisual(state.buildings);
   enterMap();
   ui.toast('存档已读取，继续你的征程', 'good');
 }
@@ -445,32 +999,63 @@ function endTurn() {
   if (state.mode !== 'map' || world.moving || world.enemyTurn || state.over) return;
   state.day++;
   world.day = state.day;
-  world.hero.movePoints = world.hero.moveMax;
-  // 结束回合后清除撤销状态
+
+  // 每 7 天触发经典 H3 周天象事件 + 野外兵营刷新 + 周免费增援
+  if (state.day > 1 && (state.day - 1) % 7 === 0) {
+    const ev = WEEK_EVENTS[Math.floor(Math.random() * WEEK_EVENTS.length)];
+    state.weekEvent = ev;
+    let growthMult = 1;
+    if (state.buildings.citadel) growthMult += 0.35;
+    if (state.buildings.castle_keep) growthMult += 0.50;
+    if (state.buildings.grail_shrine) growthMult += 1.0;
+    world.onNewWeek(growthMult);
+    // 免费周增援部队加入主英雄
+    const grantUnit = ({ type, count }) => {
+      const bonusCount = Math.max(1, Math.round(count * growthMult));
+      const owned = state.heroes[0].army.find(a => a.type === type);
+      if (owned) owned.count += bonusCount;
+      else if (state.heroes[0].army.length < 7) state.heroes[0].army.push({ type, count: bonusCount });
+    };
+    if (ev.freeUnit) grantUnit(ev.freeUnit);
+    if (ev.freeUnits) ev.freeUnits.forEach(grantUnit);
+    playRichSfx('week');
+    addChronicle(`新周天象降临：【${ev.name}】`);
+    ui.turnBanner(ev.name, 'round');
+    ui.toast(`✦ 新的一周【${ev.name}】：${ev.desc}`, 'round');
+  }
+
+  // 所有已招募玩家英雄恢复每日移动力与魔法值
+  const weekMove = state.weekEvent?.moveTemp || 0;
+  const weekMp = state.weekEvent?.mpTemp || 0;
+  for (let i = 0; i < world.playerHeroes.length; i++) {
+    const ph = world.playerHeroes[i];
+    if (ph) ph.movePoints = ph.moveMax + weekMove;
+  }
+  for (const h of state.heroes) {
+    h.mp = h.mpMax + weekMp;
+  }
+
   world._undoState = null;
   clearGrantLog();
   ui.setUndoAvailable(false);
-  // 收入
-  let gold = DIFF.castleIncome + state.mines.gold * MINES.gold.income.gold + (state.hero.skills.estates || 0) * 250;
-  let wood = state.mines.sawmill * MINES.sawmill.income.wood;
-  let ore = state.mines.ore * MINES.ore.income.ore;
-  state.res.gold += gold; state.res.wood += wood; state.res.ore += ore;
-  state.hero.mp = state.hero.mpMax;
+
+  // 王国每日总收入（城堡基础 + 议会/皇宫/圣杯 + 矿场 + 理财术 + 宝物 + 丰收之周）
+  const inc = ui.computeDailyIncome(state);
+  state.res.gold += inc.gold; state.res.wood += inc.wood; state.res.ore += inc.ore;
   sfx('click');
-  ui.toast(`第 ${state.day} 天：金币+${gold} 木材+${wood} 矿石+${ore}`, 'good');
+  ui.toast(`第 ${state.day} 天：金币+${inc.gold} 木材+${inc.wood} 矿石+${inc.ore}`, 'good');
   refreshUI();
-  // 野怪每 3 天增长兵力（线性增量，有上限，系数受难度控制）
+  // 野怪每 3 天增长兵力
   if (state.day % 3 === 0) {
     world.growMonsters();
     ui.toast('野外的怪物势力壮大了…', 'warn');
   }
-  // 敌方城堡增援
   maybeSpawnEnemy();
-  // 敌方行动阶段
   world.battlePending = null;
   if (world.enemyHeroes.length) {
+    ui.toast('⚔ 敌方回合行动中…', 'round');
     world.runEnemyTurn().then(() => {
-      world.updateFog(); // 敌方移动后刷新迷雾（敌方英雄进入视野时显示）
+      world.updateFog();
       refreshUI();
       if (world.battlePending) {
         const eh = world.battlePending;
@@ -528,25 +1113,43 @@ function openSettings() {
   ui.openSettings({
     muted: state.muted,
     quality: state.quality,
+    volumes: getVolumes(),
+    dayLocked: state.dayLocked,
+    slots: state.mode === 'map' ? listSaveSlots() : [],
     onMute: m => {
       state.muted = m;
       setMuted(m);
       localStorage.setItem('homm_mute', m ? '1' : '0');
-      if (m) stopBgm(); else if (state.mode === 'map') startBgm();
+      if (m) { stopBgm(); stopMapAmbience(); stopBattleMusic(); }
+      else if (state.mode === 'map') { startBgm(); startMapAmbience(); }
+    },
+    onVolume: v => {
+      setVolumes(v);
+      refreshBgmVolume();
     },
     onQuality: q => {
       state.quality = q;
       localStorage.setItem('homm_quality', q);
       applyQuality();
     },
+    onDayLock: locked => {
+      state.dayLocked = locked;
+      world.dayLocked = locked;
+      if (locked) { world.dayTime = 240 * 0.45; world._dnT = 4; world.updateDayNight(); }
+      localStorage.setItem('homm_daylock', locked ? '1' : '0');
+    },
+    onSaveSlot: slot => {
+      if (saveGame(SLOT_PREFIX + slot)) ui.toast(`已保存到手动槽位 ${slot}`, 'good');
+      else ui.toast('仅可在大地图模式下保存', 'warn');
+    },
+    onLoadSlot: slot => loadFromSlot(slot),
+    onReturnTitle: () => returnToTitleScreen(),
     onExport: () => {
-      // 导出前先落盘当前进度，避免导出的是上一次自动存档的旧快照
       saveGame();
       const s = localStorage.getItem(SAVE_KEY);
       return s || null;
     },
     onImport: (text) => {
-      // 导入存档：结构校验通过才写入 localStorage，刷新生效
       let data;
       try { data = JSON.parse(text); } catch (e) {
         ui.toast('导入失败：不是合法的 JSON 存档', 'warn');
@@ -583,25 +1186,36 @@ function maybeSpawnEnemy() {
 function startBattle(encounterObj) {
   state.mode = 'battle';
   world.pending = null;
-  // 进入战斗后清除撤销状态（战斗会改变世界状态，不允许撤销）
   world._undoState = null;
   clearGrantLog();
   ui.setUndoAvailable(false);
   battleScene = new THREE.Scene();
-  battleScene.environment = envMap; // 战场也用环境贴图，金属反射一致
+  battleScene.environment = envMap;
   const enemyArmy = encounterObj.data.stacks.map(s => ({ ...s }));
-  // 敌方英雄/城堡给予敌军属性加成
-  let enemyHero = { atk: 0, def: 0 };
+  let enemyHero = { atk: 0, def: 0, canCast: false };
   if (encounterObj.kind === 'enemyHero')
-    enemyHero = { atk: 1 + Math.floor(state.day / DIFF.enemyHeroAtkRate), def: 1 + Math.floor(state.day / DIFF.enemyHeroDefRate) };
+    enemyHero = { atk: 1 + Math.floor(state.day / DIFF.enemyHeroAtkRate), def: 1 + Math.floor(state.day / DIFF.enemyHeroDefRate), canCast: true, mp: 8 + state.day };
   else if (encounterObj.kind === 'enemyCastle')
-    enemyHero = { atk: 3, def: 3 };
+    enemyHero = { atk: 3, def: 3, canCast: true, mp: 14 };
   ui.setMode('battle');
   setCameraBattle();
+  stopBgm();
+  stopMapAmbience();
+  if (!state.muted) {
+    playRichSfx('horn');
+    startBattleMusic(!!encounterObj.data.boss || encounterObj.kind === 'enemyCastle');
+  }
   sfx('hit');
-  // 按所在地形选择战场主题
+
+  // 按遭遇类型与地形选择专属史诗战场主题（含黑龙火山巢穴与攻城战！）
   const tileT = world.type[world.hero.x][world.hero.y];
-  const theme = tileT === 'forest' ? 'forest' : (Math.random() < 0.2 ? 'waste' : 'grass');
+  let theme = tileT === 'forest' ? 'forest' : (state.scenario === 'ashen' ? 'waste' : (Math.random() < 0.18 ? 'waste' : 'grass'));
+  if (encounterObj.data.boss) theme = 'dragon';
+  else if (encounterObj.kind === 'enemyCastle') theme = 'siege';
+
+  const startPlayerTotal = state.hero.army.reduce((s, a) => s + a.count, 0);
+  const mageTier = state.buildings.mage_guild_3 ? 3 : (state.buildings.mage_guild_2 ? 2 : 1);
+
   battle = new Battle({
     scene: battleScene,
     playerArmy: state.hero.army.map(a => ({ ...a })),
@@ -609,12 +1223,22 @@ function startBattle(encounterObj) {
     hero: state.hero,
     enemyHero,
     theme,
+    isSiege: encounterObj.kind === 'enemyCastle',
+    isBoss: !!encounterObj.data.boss,
+    mageTier,
+    unlockedSpells: state.unlockedSpells || [],
+    buildings: state.buildings || {},
+    warMachines: state.warMachines || {},
+    weekEvent: state.weekEvent || null,
     shadows: state.quality !== 'low',
     ui,
-    onEnd: (win, surviving, kills) => onBattleEnd(win, surviving, encounterObj, kills || 0),
+    onSpellCast: () => addCareerStat('spellsCast', 1),
+    onLuckTrigger: () => unlockAchievement('lucky_strike'),
+    onEnd: (win, surviving, kills, report) => onBattleEnd(win, surviving, encounterObj, kills || 0, startPlayerTotal, report),
   });
-  const title = encounterObj.kind === 'enemyHero' ? `${encounterObj.data.name} 杀到阵前！` :
-    encounterObj.kind === 'enemyCastle' ? '攻打敌方城堡！' : '遭遇敌人，战斗开始！';
+  const title = encounterObj.data.boss ? '⚔ 决战黑龙巢穴！' :
+    encounterObj.kind === 'enemyHero' ? `${encounterObj.data.name} 杀到阵前！` :
+    encounterObj.kind === 'enemyCastle' ? `🏰 攻城战：进军【${encounterObj.data.name || '敌方城堡'}】！` : '遭遇敌人，战斗开始！';
   ui.toast(title, 'warn');
 }
 
@@ -638,16 +1262,18 @@ function offerSkillChoices() {
   });
 }
 
-function onBattleEnd(result, surviving, encounterObj, kills) {
+function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 0, report = null) {
+  stopBattleMusic();
   const h = state.hero;
   h.mp = battle.heroMp;
   state.totalKills += kills;
+  if (kills > 0) addCareerStat('totalKills', kills);
   battle.dispose();
   battle = null;
 
   // 撤退：损失 25% 兵力逃回地图
   if (result === 'retreat') {
-    if (!surviving.length) { // 无处可逃
+    if (!surviving.length) {
       state.over = true;
       ui.setMode('map');
       ui.showEnd(false, `撤退失败，军队全军覆没…<br>坚持 ${state.day} 天 · 获胜 ${state.battlesWon} 场 · 英雄 Lv.${h.level}`,
@@ -655,9 +1281,10 @@ function onBattleEnd(result, surviving, encounterObj, kills) {
       return;
     }
     h.army = surviving;
-    h.mp = 0; // 撤退惩罚：魔法值清零，当日无法再施法
+    h.mp = 0;
     state.mode = 'map';
     ui.setMode('map');
+    if (!state.muted) { startBgm(); startMapAmbience(); }
     setCameraMap();
     refreshUI();
     saveGame();
@@ -668,40 +1295,39 @@ function onBattleEnd(result, surviving, encounterObj, kills) {
   const win = result === true;
   if (win) {
     state.battlesWon++;
+    unlockAchievement('first_blood');
+    const endTotal = surviving.reduce((s, a) => s + a.count, 0);
+    if (startPlayerTotal > 0 && endTotal >= startPlayerTotal) unlockAchievement('flawless');
+
     h.army = surviving;
     const reward = encounterObj.data.reward || 0;
     state.res.gold += reward;
-    // 经验
     const xpGain = Math.round(encounterObj.data.stacks.reduce((s, st) => s + UNITS[st.type].hp * st.count, 0) / 8);
-    h.xp += xpGain;
-    let levelText = '';
-    while (h.xp >= h.level * DIFF.xpThreshold) {
-      h.xp -= h.level * DIFF.xpThreshold;
-      h.level++;
-      if (h.level % 2) h.atk++; else h.def++;
-      h.mpMax += 2; h.mp = h.mpMax;
-      h.skillPoints++;
-      levelText = ` · 升到 Lv.${h.level}，获得技能点！`;
-    }
-    // 胜利音效已在战斗结算动画（Battle.playEndCinematic）中播放，此处不再重复
+    const levelText = grantHeroXp(h, xpGain);
     world.removeObject(encounterObj);
-    // 警戒圈拦截战获胜后，拾取英雄脚下被守护的资源/宝物/矿场
     world.collectAt(world.hero.x, world.hero.y);
-    if (encounterObj.kind === 'enemyHero')
+    if (encounterObj.kind === 'enemyHero') {
+      addChronicle(`击败敌方英雄【${encounterObj.data.name}】`);
       ui.toast(`击退了${encounterObj.data.name}！`, 'good');
-    else if (encounterObj.kind === 'enemyCastle')
-      ui.toast('摧毁了敌方城堡！敌军不会再增援了。', 'good');
+    } else if (encounterObj.kind === 'enemyCastle') {
+      addCareerStat('castlesConquered', 1);
+      addChronicle(`攻陷敌方城堡【${encounterObj.data.name || '暗黑堡垒'}】！`);
+      ui.toast(`攻陷了【${encounterObj.data.name || '敌方城堡'}】！`, 'good');
+    }
     saveGame();
     if (encounterObj.data.boss) {
+      addChronicle('斩杀暗黑巨龙，统御奇幻大陆！');
       state.won = true;
       state.mode = 'map';
       ui.setMode('map');
+      if (!state.muted) startBgm();
       setCameraMap();
       refreshUI();
       const armyLeft = h.army.reduce((s, a) => s + a.count, 0);
       const skillText = Object.entries(h.skills).filter(([, v]) => v > 0)
         .map(([k, v]) => `${SKILLS[k].name}${v}`).join(' · ') || '无';
       saveRecord('win');
+      recordVictory({ day: state.day, diff: getDifficultyKey(), scenario: state.scenario });
       const best = bestRecord();
       const bestText = best ? `<br><span class="cg-best">最佳：${best.day} 天通关（${{ easy: '简单', normal: '普通', hard: '困难' }[best.diff]}）</span>` : '';
       ui.showVictoryCG(
@@ -712,16 +1338,18 @@ function onBattleEnd(result, surviving, encounterObj, kills) {
         () => { refreshUI(); offerSkillChoices(); });
       return;
     }
-    ui.toast(`战斗胜利！金币+${reward} 经验+${xpGain}${levelText}`, 'good');
-    if (guideFlag('firstWin')) ui.guide('回城堡可招募部队 · 占领矿场增加每日收入 · 探索东北角寻找黑龙巢穴');
+    const mvpStr = report?.mvp ? ` · MVP ${report.mvp.name}(${report.mvp.dmg}伤)` : '';
+    const losslessStr = (startPlayerTotal > 0 && endTotal >= startPlayerTotal) ? ' · 零阵亡完胜！' : '';
+    ui.toast(`战斗胜利！金币+${reward} 经验+${xpGain}${levelText}${mvpStr}${losslessStr}`, 'good');
+    if (guideFlag('firstWin')) ui.guide('按 C 打开城堡建城招兵 · 占领矿场与奇观 · 集齐 3 座方尖碑寻获圣杯！');
     state.mode = 'map';
     ui.setMode('map');
+    if (!state.muted) { startBgm(); startMapAmbience(); }
     setCameraMap();
     refreshUI();
     offerSkillChoices();
   } else {
     state.over = true;
-    // 失败音效已在战斗结算动画（Battle.playEndCinematic）中播放，此处不再重复
     saveRecord('lose');
     state.mode = 'map';
     ui.setMode('map');
@@ -757,6 +1385,8 @@ function bestRecord() {
 function refreshUI() {
   ui.updateTopbar(state);
   ui.updateHeroBar(state.hero);
+  ui.updateQuestTracker(state, world);
+  ui.updateHeroTabs(state.heroes, state.activeHeroIdx, idx => switchHero(idx));
 }
 
 // ---------- 输入 ----------
@@ -908,39 +1538,85 @@ renderer.domElement.addEventListener('pointermove', e => {
       const t = world.worldToTile(hits[0].point.x, hits[0].point.z);
       const obj = world.hoverTile(t.x, t.y);
       renderer.domElement.style.cursor = obj ? 'pointer' : 'default';
+      if (obj && !ui.isModalOpen()) {
+        const html = buildMapHoverHtml(obj);
+        if (html) ui.showTooltip(e.clientX, e.clientY, html);
+        else ui.hideTooltip();
+      } else {
+        ui.hideTooltip();
+      }
     } else {
       world.hoverRing.visible = false;
       world.hidePath();
+      ui.hideTooltip();
     }
   } else if (state.mode === 'battle' && battle) {
-    // 伤害预估提示（与点选同口径：命中模型或其所在格都算）
     const st = battle.active;
     let shown = false;
-    if (st && st.side === 0 && !battle.busy && !battle.activeSpell) {
-      raycaster.setFromCamera(pointer, camera);
-      let target = null;
-      const unitMeshes = battle.stacks.filter(s => s.alive && s.side === 1).map(s => s.mesh);
-      const hits = raycaster.intersectObjects(unitMeshes, true);
-      if (hits.length) {
-        let g = hits[0].object;
-        while (g && !g.userData.stack) g = g.parent;
-        target = (g && g.userData.stack) || null;
-      } else {
-        const hHits = raycaster.intersectObject(battle.hexInst);
-        if (hHits.length && hHits[0].instanceId !== undefined) {
-          const id = hHits[0].instanceId;
-          const occ = battle.stackAt(Math.floor(id / battle.hexBC), id % battle.hexBC);
-          if (occ && occ.side === 1) target = occ;
+    raycaster.setFromCamera(pointer, camera);
+    let hoverHex = null;
+    const hHits = raycaster.intersectObject(battle.hexInst);
+    if (hHits.length && hHits[0].instanceId !== undefined) {
+      const id = hHits[0].instanceId;
+      hoverHex = { col: Math.floor(id / battle.hexBC), row: id % battle.hexBC };
+    }
+    let hoveredStack = null;
+    const allUnitMeshes = battle.stacks.filter(s => s.alive).map(s => s.mesh);
+    const uHits = raycaster.intersectObjects(allUnitMeshes, true);
+    if (uHits.length) {
+      let g = uHits[0].object;
+      while (g && !g.userData.stack) g = g.parent;
+      hoveredStack = (g && g.userData.stack) || null;
+    } else if (hoverHex) {
+      hoveredStack = battle.stackAt(hoverHex.col, hoverHex.row);
+    }
+
+    if (st && st.side === 0 && !battle.busy && battle.activeSpell) {
+      battle.hideHoverPath();
+      const targetHex = hoveredStack ? { col: hoveredStack.col, row: hoveredStack.row } : hoverHex;
+      if (targetHex && ['fireball', 'meteor', 'frost'].includes(battle.activeSpell)) {
+        const aoe = battle.previewSpellHex(targetHex.col, targetHex.row);
+        if (aoe) {
+          const spName = { fireball: '烈火火球', meteor: '陨石风暴', frost: '寒冰之环' }[battle.activeSpell];
+          const foeTxt = aoe.hitEnemies.length ? aoe.hitEnemies.map(x => x.t.name).join('、') : '无敌军';
+          const allyWarn = aoe.hitAllies.length ? `<div class="tt-warn">⚠ 误伤警告：波及我方 ${aoe.hitAllies.map(x => x.t.name).join('、')}！</div>` : '<div class="tt-safe">✓ 无友军误伤</div>';
+          ui.showTooltip(e.clientX, e.clientY, `<b>${spName} 范围预览</b><br>命中敌军：${foeTxt}${allyWarn}`);
+          shown = true;
         }
+      } else {
+        battle.clearSpellPreview();
       }
-      if (target && battle.attackable.has(target.id)) {
-        const p = battle.previewDamage(st, target);
+    } else if (st && st.side === 0 && !battle.busy) {
+      battle.clearSpellPreview();
+      if (hoveredStack && hoveredStack.side === 1 && battle.attackable.has(hoveredStack.id)) {
+        battle.hideHoverPath();
+        const p = battle.previewDamage(st, hoveredStack);
+        const retalHtml = p.shoot
+          ? `<div class="tt-safe">✓ 远程齐射 · 无反击</div>`
+          : (p.willRetaliate ? `<div class="tt-warn">⚠ 敌方将触发反击！</div>` : `<div class="tt-safe">✓ 敌方本回合已反击</div>`);
+        const extraHtml = p.notes && p.notes.length ? `<div class="tt-trait">✦ ${p.notes.join(' · ')}</div>` : '';
         ui.showTooltip(e.clientX, e.clientY,
-          `<b>${p.shoot ? '射击' : '攻击'} ${target.t.name}</b><br>伤害 ${p.min} ~ ${p.max}<br>击杀 ${p.killsMin} ~ ${p.killsMax}`);
+          `<b>${p.shoot ? '射击' : '攻击'} ${hoveredStack.t.name}</b><br>预估伤害 <b>${p.min} ~ ${p.max}</b><br>预计击杀 <b>${p.killsMin} ~ ${p.killsMax}</b>${retalHtml}${extraHtml}`);
         shown = true;
+      } else if (hoveredStack) {
+        battle.hideHoverPath();
+        const t = hoveredStack.t;
+        const tr = (UNIT_TRAITS[hoveredStack.type] || []).map(x => x.name).join(' · ');
+        ui.showTooltip(e.clientX, e.clientY,
+          `<b style="color:${hoveredStack.side === 0 ? '#93c5fd' : '#fca5a5'}">${hoveredStack.side === 0 ? '我方' : '敌方'} · ${t.name} x${hoveredStack.count}</b><br>` +
+          `生命 ${hoveredStack.topHP}/${t.hp} · 攻${t.atk} 防${t.def} · 伤${t.dmg[0]}-${t.dmg[1]} · 速${battle.effSpd(hoveredStack)}<br>` +
+          `剩余反击：${hoveredStack.retaliationsLeft > 50 ? '无限' : hoveredStack.retaliationsLeft}` +
+          (tr ? `<div class="tt-trait">✦ ${tr}</div>` : ''));
+        shown = true;
+      } else if (hoverHex) {
+        const canStep = battle.showHoverPath(hoverHex.col, hoverHex.row);
+        renderer.domElement.style.cursor = canStep ? 'pointer' : 'default';
+      } else {
+        battle.hideHoverPath();
       }
     }
-    renderer.domElement.style.cursor = battle.activeSpell ? 'crosshair' : (shown ? 'pointer' : 'default');
+    if (battle.activeSpell) renderer.domElement.style.cursor = 'crosshair';
+    else if (shown) renderer.domElement.style.cursor = 'pointer';
     if (!shown) ui.hideTooltip();
   }
 });
@@ -966,12 +1642,26 @@ function mapKey(e) {
 }
 // capture 阶段监听，避免被其它元素抢走
 document.addEventListener('keydown', e => {
+  if (e.code === 'Escape') {
+    if (ui.isSpellMenuOpen()) { battle?.cancelSpell(); return; }
+    if (ui.isModalOpen()) { ui.closeModal(); return; }
+    if (state.mode === 'map' || state.mode === 'battle') { openSettings(); return; }
+  }
+  if (ui.isModalOpen()) return;
   if (e.repeat) {
-    // 允许长按持续平移，但空格/战斗键不重复触发
     if (state.mode === 'map' && mapKey(e)) { e.preventDefault(); return; }
   }
   if (e.code === 'Space' && state.mode === 'map') { e.preventDefault(); endTurn(); return; }
   if (state.mode === 'map') {
+    if (e.code === 'KeyC') { openCastleModal(); return; }
+    if (e.code === 'KeyH') { openHeroSheetModal(); return; }
+    if (e.code === 'KeyK') { ui.openKingdom(state, world); return; }
+    if (e.code === 'KeyB') { ui.openCodex(); return; }
+    if (e.code === 'Tab' && state.heroes.length > 1) {
+      e.preventDefault();
+      switchHero((state.activeHeroIdx + 1) % state.heroes.length);
+      return;
+    }
     const mk = mapKey(e);
     if (mk) {
       e.preventDefault();
@@ -984,6 +1674,9 @@ document.addEventListener('keydown', e => {
     if (e.code === 'KeyW') battle.waitAction();
     if (e.code === 'KeyD') battle.defendAction();
     if (e.code === 'KeyS') battle.spellAction();
+    if (e.code === 'KeyA') battle.toggleAutoBattle?.();
+    if (e.code === 'KeyQ') battle.quickResolve?.();
+    if (e.code === 'KeyF') battle.cycleSpeed?.();
     if (e.code === 'KeyR') ui.confirmRetreat(() => battle.retreat());
   }
 }, true);
@@ -1001,7 +1694,7 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
-  bloomPass.setSize(window.innerWidth, window.innerHeight);
+  bloomPass.setSize(Math.max(1, Math.floor(window.innerWidth / 2)), Math.max(1, Math.floor(window.innerHeight / 2)));
 });
 
 // ---------- 主循环 ----------
@@ -1012,12 +1705,14 @@ function loop() {
   const dt = clamp(clock.getDelta(), 0, 0.05);
   Tweens.update(dt);
   if (state.mode === 'start') {
-    // 开始画面：世界缓慢旋转展示
+    // 开始画面：金色阳光下低空环绕展示奇幻群岛与城堡（无黑雾）
     if (world.built) {
       world.update(dt);
-      const t = performance.now() * 0.00004;
-      camera.position.set(Math.cos(t) * 58, 36, Math.sin(t) * 58);
-      camera.lookAt(0, 0, 0);
+      const t = performance.now() * 0.000075;
+      const cx = world.castlePos ? (world.castlePos.x - MAP.W / 2 + 0.5) * MAP.TILE * 0.35 : 0;
+      const cz = world.castlePos ? (world.castlePos.y - MAP.H / 2 + 0.5) * MAP.TILE * 0.35 : 0;
+      camera.position.set(cx + Math.cos(t) * 44, 24 + Math.sin(t * 2) * 3, cz + Math.sin(t) * 44);
+      camera.lookAt(cx, 1.2, cz);
     }
     if (bloomEnabled) composer.render(); else renderer.render(mapScene, camera);
   } else if (state.mode === 'map') {
@@ -1126,10 +1821,14 @@ async function boot() {
   if (!world.built) {
     if (bootSave) {
       applySavedState(bootSave.state);
+      world.scenario = state.scenario || 'classic';
       world.build(bootSave.world);
+      syncMultiHeroBindings();
+      if (Object.keys(state.buildings || {}).length) world.rebuildCastleVisual(state.buildings);
       world.fromSave = true;
     } else {
       world.build(null);
+      syncMultiHeroBindings();
       world.fromSave = false;
     }
   }
@@ -1141,6 +1840,9 @@ async function boot() {
   if (bootSave && state.mode === 'start') {
     const bc = document.getElementById('btn-continue-save');
     if (bc) bc.classList.remove('hidden');
+  }
+  if (state.mode === 'start' && !SMOKE && world.built) {
+    world.setShowcaseMode(true);
   }
   applyQuality();
 

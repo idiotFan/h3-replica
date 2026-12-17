@@ -1,7 +1,7 @@
 // 第四轮测试：技能树/新法术/撤退/精锐兵种/胜利CG
 import { spawn } from 'node:child_process';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+import { CHROME } from './_chrome.mjs';
 const PORT = 9341;
 const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-sandbox', '--enable-unsafe-swiftshader',
   `--remote-debugging-port=${PORT}`, '--window-size=1280,800', 'about:blank'], { stdio: 'ignore' });
@@ -143,11 +143,15 @@ async function main() {
   })()`));
   await evl(`(() => { if (window.__origRandom) { Math.random = window.__origRandom; delete window.__origRandom; } return true; })()`);
   console.log('== 4. 撤退 ==');
+  await waitPlayerTurn();
   await evl(`__game.getBattle().defendAction()`);
   await waitPlayerTurn();
   const armyBefore = await evl(`JSON.stringify(__game.state.hero.army)`);
   await evl(`__game.getBattle().retreat()`);
-  await sleep(1500);
+  for (let i = 0; i < 25; i++) {
+    if (await evl(`__game.state.mode === 'map'`)) break;
+    await sleep(300);
+  }
   check('撤退返回地图', await evl(`__game.state.mode === 'map'`));
   check('撤退损失约25%', await evl(`(() => {
     const before = JSON.parse('${armyBefore.replace(/'/g, "\\'")}');

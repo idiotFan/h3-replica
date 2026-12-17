@@ -1,17 +1,29 @@
 // ================= 程序化纹理（Canvas 生成） =================
 import * as THREE from 'three';
 
-// 地面细节噪点纹理（乘在顶点色上，消除纯色塑料感）
+// 地面细节噪点纹理（ painterly 有机草叶/砂石微纹，乘在顶点色上消除塑料感）
 export function makeDetailTexture(repeat = 48) {
   const cv = document.createElement('canvas');
-  cv.width = cv.height = 128;
+  cv.width = cv.height = 256;
   const ctx = cv.getContext('2d');
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 1100; i++) {
-    const g = 228 + Math.floor(Math.random() * 27);
+  ctx.fillStyle = '#f5f5f5';
+  ctx.fillRect(0, 0, 256, 256);
+  // 柔和斑块底噪（低频起伏）
+  for (let i = 0; i < 160; i++) {
+    const x = Math.random() * 256, y = Math.random() * 256, r = 10 + Math.random() * 22;
+    const g = Math.random() < 0.5 ? 236 : 252;
+    const grad = ctx.createRadialGradient(x, y, 1, x, y, r);
+    grad.addColorStop(0, `rgba(${g},${g},${g},0.35)`);
+    grad.addColorStop(1, `rgba(${g},${g},${g},0)`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // 细密草纹与微砂点
+  for (let i = 0; i < 2400; i++) {
+    const g = 218 + Math.floor(Math.random() * 37);
     ctx.fillStyle = `rgb(${g},${g},${g})`;
-    ctx.fillRect(Math.random() * 128, Math.random() * 128, 2, 2);
+    const w = Math.random() < 0.35 ? 3 : 2;
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, w, 2);
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;

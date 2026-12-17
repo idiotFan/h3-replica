@@ -15,7 +15,7 @@
 //      把实例矩阵清零来隐藏；对象本就有 o.mesh.visible = expl，无需额外处理
 import { spawn } from 'node:child_process';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+import { CHROME } from './_chrome.mjs';
 const PORT = 9342;
 const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-sandbox', '--enable-unsafe-swiftshader',
   `--remote-debugging-port=${PORT}`, '--window-size=1000,700', 'about:blank'], { stdio: 'ignore' });

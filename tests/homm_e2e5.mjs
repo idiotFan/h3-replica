@@ -1,6 +1,6 @@
 // 第五轮测试：出品向优化 + 评审修复
 import { spawn } from 'node:child_process';
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+import { CHROME } from './_chrome.mjs';
 const PORT = 9351;
 const chrome = spawn(CHROME, ['--headless=new','--disable-gpu','--no-sandbox','--enable-unsafe-swiftshader',
   `--remote-debugging-port=${PORT}`,'--window-size=1280,800','about:blank'], { stdio: 'ignore' });

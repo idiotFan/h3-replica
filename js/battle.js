@@ -1,44 +1,56 @@
-// ================= 六边形战场回合制战斗 =================
+// ================= Steam 级六边形回合制战术战场 =================
 import * as THREE from 'three';
 import { UNITS, BATTLE, SPELLS } from './config.js';
 import { DIFF, damageCoef } from './difficulty.js';
 import { hexToWorld, hexNeighbors, hexDistance, Tweens, easeLinear, easeOut, rand, randInt, clamp, sfx, disposeObject3D, tiltNode } from './utils.js';
-import { createUnit, makeObstacle, makeTree } from './assets/factory.js';
-import { makeDetailTexture, makeSkyMaterial, makeCloudSprite } from './textures.js';
+import { createUnit, createHero, makeObstacle, makeTree } from './assets/factory.js';
+import { makeDetailTexture, makeCloudSprite } from './textures.js';
+import { makeAtmosphereSkyMaterial, makeLavaMaterial } from './shaders.js';
+import { HERO_CLASSES, ARTIFACTS_FULL, ARTIFACT_SETS } from './content.js';
+import { playRichSfx } from './audio_ex.js';
 
 const { COLS: BC, ROWS: BR } = BATTLE;
-const UNIT_Y = 0.15; // 单位站立高度 = 倒角六边形顶面
+const UNIT_Y = 0.15;
 
-// 地貌主题（按战斗发生地）
+// 5 大史诗地貌战场主题（草地 / 古林 / 焦土 / 黑龙火山巢穴 / 城堡攻城战）
 const THEMES = {
-  grass:  { ground: 0x3a5c33, hexA: 0x4c7a45, hexB: 0x568a4d, fog: 0x8fb8d8, skyTop: 0x4a8fd8, skyHor: 0xb8d8f0, trees: 16 },
-  forest: { ground: 0x2a4426, hexA: 0x3a6134, hexB: 0x446e3c, fog: 0x7aa88a, skyTop: 0x3a7ab8, skyHor: 0x9fc0b8, trees: 26 },
-  waste:  { ground: 0x5c4a33, hexA: 0x8a7a55, hexB: 0x97865f, fog: 0xc8b090, skyTop: 0x6a9ac8, skyHor: 0xe0cba0, trees: 6 },
+  grass:  { ground: 0x3f6837, hexA: 0x528449, hexB: 0x5c9451, fog: 0x9ac6e8, skyTop: 0x2e7bd4, skyHor: 0xbfe0f7, sunCol: 0xfff4dd, sunI: 1.65, trees: 18 },
+  forest: { ground: 0x2b4a28, hexA: 0x3b6735, hexB: 0x45763f, fog: 0x7cb096, skyTop: 0x2a699e, skyHor: 0xa2ccb8, sunCol: 0xfff0cc, sunI: 1.45, trees: 28 },
+  waste:  { ground: 0x624d36, hexA: 0x8f7c58, hexB: 0x9e8963, fog: 0xd1b694, skyTop: 0x5f8db8, skyHor: 0xe6cda0, sunCol: 0xffe4b5, sunI: 1.6,  trees: 6 },
+  dragon: { ground: 0x261a1a, hexA: 0x423131, hexB: 0x4f3a38, fog: 0x52211c, skyTop: 0x260c12, skyHor: 0xb84324, sunCol: 0xff9a5a, sunI: 1.55, trees: 0, lava: true },
+  siege:  { ground: 0x4a5244, hexA: 0x66735c, hexB: 0x728067, fog: 0x98b2c8, skyTop: 0x3b679e, skyHor: 0xc2d4e4, sunCol: 0xfff0d4, sunI: 1.55, trees: 10, siege: true },
 };
+
 const key = (c, r) => c + ',' + r;
-const OX = (BC - 1) * 1.5 / 2;          // 战场居中偏移
+const OX = (BC - 1) * 1.5 / 2;
 const OZ = ((BR - 1) + 0.5) * Math.sqrt(3) / 2;
 
 const PLAYER_SLOTS = [[0, 4], [0, 2], [0, 6], [1, 3], [1, 5], [0, 1], [0, 7]];
-const ENEMY_SLOTS = [[12, 4], [12, 2], [12, 6], [11, 3], [11, 5], [12, 1], [12, 7]];
+const ENEMY_SLOTS  = [[12, 4], [12, 2], [12, 6], [11, 3], [11, 5], [12, 1], [12, 7]];
 
 let STACK_ID = 1;
 
 export class Battle {
-  /**
-   * @param {object} o { scene, playerArmy, enemyArmy, hero, ui, onEnd }
-   * hero: { atk, def, mp, level }
-   */
   constructor(o) {
     this.scene = o.scene;
     this.ui = o.ui;
     this.onEnd = o.onEnd;
+    this.onSpellCast = o.onSpellCast || null;
+    this.onLuckTrigger = o.onLuckTrigger || null;
     this.hero = o.hero;
     this.heroMp = o.hero.mp;
-    this.enemyHero = o.enemyHero || { atk: 0, def: 0 }; // 敌方英雄属性加成
+    this.enemyHero = o.enemyHero || { atk: 0, def: 0, canCast: false, mp: 0 };
     this.playerArmySrc = o.playerArmy;
     this.enemyArmySrc = o.enemyArmy;
-    this.theme = THEMES[o.theme] || THEMES.grass;
+    this.themeKey = o.theme || 'grass';
+    this.theme = THEMES[this.themeKey] || THEMES.grass;
+    this.isSiege = !!o.isSiege || !!this.theme.siege;
+    this.isBoss = !!o.isBoss || !!this.theme.lava;
+    this.mageTier = o.mageTier || 1;
+    this.unlockedSpells = o.unlockedSpells || [];
+    this.buildings = o.buildings || {};
+    this.warMachines = o.warMachines || {};
+    this.weekEvent = o.weekEvent || null;
     this.shadows = o.shadows !== false;
 
     this.stacks = [];
@@ -48,19 +60,88 @@ export class Battle {
     this.moved = false;
     this.busy = false;
     this.over = false;
-    this.activeSpell = null;  // 正在瞄准的法术 key
-    this.spellRound = 0;      // 本回合是否已施法
+    this.activeSpell = null;
+    this.spellRound = 0;
+    this.enemySpellRound = 0;
     this.reach = new Map();
     this.attackable = new Set();
     this.obstacles = new Set();
     this.time = 0;
-    this.kills = 0;           // 本场击杀的敌方单位数（结算统计用）
-    this.timeScale = 1;       // 时间缩放（结算慢镜头用）
-    this.cinematic = false;   // 结算动画进行中（锁定输入、隐藏标记）
+    this.kills = 0;
+    this.timeScale = 1;
+    this.speedMult = Number(localStorage.getItem('homm_battle_speed') || 1);
+    if (![1, 2, 3].includes(this.speedMult)) this.speedMult = 1;
+    this.autoBattle = false;
+    this.cinematic = false;
+
+    this.heroBonus = this._computeHeroBonuses();
 
     this.buildField();
     this.deploy();
+    this.ui.updateBattleTools?.({ autoBattle: this.autoBattle, speedMult: this.speedMult, warMachines: this.warMachines });
     this.startRound(true);
+  }
+
+  /** 聚合英雄职业 + 宝物 + 套装 + 建筑 + 周天象的战斗加成 */
+  _computeHeroBonuses() {
+    const h = this.hero || {};
+    const cls = HERO_CLASSES[h.classId];
+    const arts = h.artifacts || [];
+    const out = {
+      spellPct: cls?.spellBonus || 0,
+      battleSpd: 0,
+      luckPct: this.weekEvent?.luckTemp || 0,
+      moralePct: (this.weekEvent?.moraleTemp || 0) + (this.buildings.tavern ? 0.03 : 0) + (this.buildings.castle_keep ? 0.05 : 0),
+      dmgReduce: 0,
+      dmgPct: 0,
+      dragonSlayer: false,
+      unitBonus: cls?.unitBonus || null,
+    };
+    if (this.buildings.mage_guild_3) out.spellPct += 0.15;
+    const setCounts = {};
+    for (const ak of arts) {
+      const def = ARTIFACTS_FULL[ak];
+      if (!def) continue;
+      const e = def.eff || {};
+      if (e.battleSpd) out.battleSpd += e.battleSpd;
+      if (e.spellPct) out.spellPct += e.spellPct;
+      if (e.luckPct) out.luckPct += e.luckPct;
+      if (e.moralePct) out.moralePct += e.moralePct;
+      if (e.dmgReduce) out.dmgReduce += e.dmgReduce;
+      if (e.dragonSlayer) out.dragonSlayer = true;
+      if (def.set) setCounts[def.set] = (setCounts[def.set] || 0) + 1;
+    }
+    for (const [sk, cnt] of Object.entries(setCounts)) {
+      const sd = ARTIFACT_SETS[sk];
+      if (sd && cnt >= sd.need) {
+        if (sd.bonus.moralePct) out.moralePct += sd.bonus.moralePct;
+        if (sd.bonus.dmgPct) out.dmgPct += sd.bonus.dmgPct;
+      }
+    }
+    return out;
+  }
+
+  /** 动画时长随玩家设定的战斗速度（1x/2x/3x）缩放 */
+  dur(sec) { return sec / this.speedMult; }
+
+  toggleAutoBattle() {
+    if (this.over) return;
+    this.autoBattle = !this.autoBattle;
+    sfx('click');
+    this.ui.updateBattleTools?.({ autoBattle: this.autoBattle, speedMult: this.speedMult, warMachines: this.warMachines });
+    this.ui.toast(this.autoBattle ? '已开启 AI 自动战斗（按 A 随时接管）' : '已切换回手动指挥', 'round');
+    if (this.autoBattle && !this.busy && this.active && this.active.side === 0) {
+      this.busy = true;
+      Tweens.delay(this.dur(0.25), () => this.aiAct(this.active));
+    }
+  }
+
+  cycleSpeed() {
+    this.speedMult = this.speedMult === 1 ? 2 : (this.speedMult === 2 ? 3 : 1);
+    try { localStorage.setItem('homm_battle_speed', String(this.speedMult)); } catch (e) {}
+    sfx('click');
+    this.ui.updateBattleTools?.({ autoBattle: this.autoBattle, speedMult: this.speedMult, warMachines: this.warMachines });
+    this.ui.toast(`战斗速度：${this.speedMult}x`, '');
   }
 
   // ---------- 场景搭建 ----------
@@ -70,99 +151,117 @@ export class Battle {
   }
 
   buildField() {
-    // 根节点（震屏时整体偏移）
     this.root = new THREE.Group();
     this.scene.add(this.root);
     const s = this.root;
     this.shakeAmt = 0;
     this.particles = new Particles(s);
-    // 背景/雾/灯光挂 scene（不随震屏偏移）
+
     const sc = this.scene;
     const th = this.theme;
     sc.background = new THREE.Color(th.fog);
-    sc.fog = new THREE.Fog(th.fog, 40, 110);
-    // 天空穹顶 + 云
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(120, 20, 10), makeSkyMaterial(th.skyTop, th.skyHor));
+    sc.fog = new THREE.Fog(th.fog, 42, 120);
+
+    // 大气天空穹顶
+    const sky = new THREE.Mesh(
+      new THREE.SphereGeometry(130, 24, 12),
+      makeAtmosphereSkyMaterial(th.skyTop, th.skyHor, th.sunCol)
+    );
     sky.frustumCulled = false;
     sc.add(sky);
-    // 云必须放在相机活动球【之外】：相机绕 (0,0,0.5) 公转、距离上限 32
-    // （见 main.js setCameraBattle）。原先撒在 x/z∈[-35,35]、y∈[10,16] 的方盒里，
-    // 与相机活动范围完全重叠——实测近半数云在某些机位会挡在镜头与战场之间。
-    // 改成环形分布：水平半径 45~70（远超 maxDistance 32）、高度 22~34。
-    for (let i = 0; i < 5; i++) {
+
+    // 远景环形云朵（严格位于相机活动球外，绝不遮挡战场）
+    for (let i = 0; i < 6; i++) {
       const cloud = makeCloudSprite();
-      const s2 = rand(9, 15);                       // 放远了，等比放大保持观感
+      const s2 = rand(10, 16);
       cloud.scale.set(s2, s2 * 0.5, 1);
-      const ang = (i / 5) * Math.PI * 2 + rand(-0.4, 0.4);
-      const rad = rand(45, 70);
+      const ang = (i / 6) * Math.PI * 2 + rand(-0.35, 0.35);
+      const rad = rand(48, 72);
       cloud.position.set(Math.cos(ang) * rad, rand(22, 34), Math.sin(ang) * rad);
-      cloud.renderOrder = -1;                       // 双保险：永远先于战场内容绘制
-      if (cloud.material) cloud.material.depthWrite = false;
+      cloud.renderOrder = -1;
+      if (cloud.material) {
+        cloud.material.depthWrite = false;
+        if (th.lava) cloud.material.color.setHex(0x8a483c);
+      }
       sc.add(cloud);
     }
-    sc.add(new THREE.HemisphereLight(0xd8ecff, 0x2f4a2a, 1.0));
-    const sun = new THREE.DirectionalLight(0xfff2d8, 1.6);
+
+    sc.add(new THREE.HemisphereLight(th.lava ? 0xffb080 : 0xdff0ff, th.lava ? 0x3b120e : 0x304c2c, 1.05));
+    const sun = new THREE.DirectionalLight(th.sunCol || 0xfff2d8, th.sunI || 1.6);
     sun.position.set(18, 30, 12);
     sun.castShadow = this.shadows;
     sun.shadow.mapSize.set(1024, 1024);
-    Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, far: 80 });
+    Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, far: 85 });
     sun.shadow.bias = -0.0005;
     sc.add(sun);
 
-    // 地面（提高细分，细节纹理更清晰）
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(34, 24, 48, 32),
+    // 宽广外围地景平面（告别悬空方板！）
+    const outerGround = new THREE.Mesh(
+      new THREE.PlaneGeometry(140, 140, 24, 24),
+      new THREE.MeshLambertMaterial({ color: th.lava ? 0x221010 : th.ground })
+    );
+    outerGround.rotation.x = -Math.PI / 2;
+    outerGround.position.y = -0.25;
+    s.add(outerGround);
+
+    // 核心战场地面（加宽容纳左右英雄指挥高台，零穿模）
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(42, 26, 48, 32),
       new THREE.MeshStandardMaterial({
-        color: th.ground, map: makeDetailTexture(18),
-        roughness: 0.92, metalness: 0.0,
-      }));
+        color: th.ground, map: makeDetailTexture(22),
+        roughness: 0.90, metalness: 0.0,
+      })
+    );
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.02;
     ground.receiveShadow = true;
     s.add(ground);
 
-    // 六边形棋盘：倒角挤出体 + InstancedMesh（精度↑、无闪烁）
+    // 远景丘陵环带（增强战场空间纵深感）
+    const hillMat = new THREE.MeshLambertMaterial({ color: th.lava ? 0x2e1717 : th.ground });
+    for (let i = 0; i < 14; i++) {
+      const ang = (i / 14) * Math.PI * 2;
+      const dist = rand(26, 38);
+      const r = rand(4.5, 9.5);
+      const h = rand(2.2, 5.2);
+      const hill = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), hillMat);
+      hill.position.set(Math.cos(ang) * dist, h * 0.35 - 0.5, Math.sin(ang) * dist);
+      s.add(hill);
+    }
+
+    // 六边形倒角棋盘（InstancedMesh）
     const HEX_Y = 0.0;
     const hexShape = new THREE.Shape();
     const HEX_R = 0.94;
     for (let i = 0; i < 6; i++) {
-      const a = (Math.PI / 3) * i; // pointy-top 对齐现有布局
+      const a = (Math.PI / 3) * i;
       const px = Math.cos(a) * HEX_R, py = Math.sin(a) * HEX_R;
       if (i === 0) hexShape.moveTo(px, py); else hexShape.lineTo(px, py);
     }
     hexShape.closePath();
     const hexGeo = new THREE.ExtrudeGeometry(hexShape, {
-      depth: 0.11,
-      bevelEnabled: true,
-      bevelThickness: 0.028,
-      bevelSize: 0.032,
-      bevelSegments: 3,
-      curveSegments: 1,
+      depth: 0.11, bevelEnabled: true, bevelThickness: 0.028, bevelSize: 0.032, bevelSegments: 3, curveSegments: 1,
     });
     hexGeo.rotateX(-Math.PI / 2);
-    hexGeo.translate(0, 0.02, 0); // 顶面略抬高
+    hexGeo.translate(0, 0.02, 0);
     hexGeo.computeVertexNormals();
 
     const cA = new THREE.Color(th.hexA), cB = new THREE.Color(th.hexB);
     this.hexBC = BR;
     this.hexInst = new THREE.InstancedMesh(hexGeo,
       new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: 0.82,
-        metalness: 0.05,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
+        color: 0xffffff, roughness: 0.84, metalness: 0.04,
+        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
       }), BC * BR);
     this.hexInst.receiveShadow = true;
     this.hexInst.castShadow = false;
     this.hexBaseColor = [];
     const _dummy = new THREE.Object3D();
-    // 顶面描边（略高于倒角面）
-    const edgeY = 0.14;
+    const edgeY = 0.145;
     const edgePos = [];
     for (let i = 0; i < 6; i++) {
       const a = (Math.PI / 3) * i;
-      edgePos.push(Math.cos(a) * 0.9, edgeY, Math.sin(a) * 0.9);
+      edgePos.push(Math.cos(a) * 0.91, edgeY, Math.sin(a) * 0.91);
     }
     const allEdge = [];
     for (let c = 0; c < BC; c++) {
@@ -186,72 +285,195 @@ export class Battle {
     this.hexInst.instanceColor.needsUpdate = true;
     this.hexInst.userData.hexField = true;
     s.add(this.hexInst);
+
     const edgeGeo = new THREE.BufferGeometry();
     edgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(allEdge, 3));
     const edges = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({
-      color: 0x142414, transparent: true, opacity: 0.55, depthWrite: false,
+      color: th.lava ? 0x6b281c : 0x182b18, transparent: true, opacity: 0.48, depthWrite: false,
     }));
     s.add(edges);
 
-    // 围栏 + 角落火盆
+    // 战场边缘装饰（围栏 / 火盆 / 熔岩护城河 / 攻城城墙与箭塔）
     this.buildArenaDeco(s);
+    this.buildHeroPedestals(s);
 
-    // 障碍物
-    let placed = 0, guard = 0;
-    while (placed < 6 && guard++ < 200) {
-      const c = randInt(4, 8), r = randInt(0, BR - 1), k = key(c, r);
-      if (this.obstacles.has(k)) continue;
-      this.obstacles.add(k);
-      const ob = makeObstacle();
-      const w = this.hexWorld(c, r);
-      ob.position.set(w.x, UNIT_Y, w.z);
-      s.add(ob);
-      placed++;
+    // 障碍物（攻城战用城墙替代中央随机障碍；普通战放置 6 个战术障碍）
+    if (this.isSiege) {
+      this.buildSiegeFortifications(s);
+    } else {
+      let placed = 0, guard = 0;
+      while (placed < 6 && guard++ < 200) {
+        const c = randInt(4, 8), r = randInt(0, BR - 1), k = key(c, r);
+        if (this.obstacles.has(k)) continue;
+        this.obstacles.add(k);
+        const ob = th.lava ? this._makeObsidianObstacle() : makeObstacle();
+        const w = this.hexWorld(c, r);
+        ob.position.set(w.x, UNIT_Y, w.z);
+        s.add(ob);
+        placed++;
+      }
     }
 
-    // 四周装饰树（数量随主题）
+    // 周围景观树 / 黑曜石尖峰
     for (let i = 0; i < th.trees; i++) {
       const t = makeTree();
       const ang = (i / th.trees) * Math.PI * 2;
-      const rx = Math.cos(ang) * (13 + Math.random() * 3);
-      const rz = Math.sin(ang) * (9 + Math.random() * 2.5);
-      t.position.set(rx, 0, rz);
-      t.scale.setScalar(1 + Math.random() * 0.8);
+      const rx = Math.cos(ang) * (14.5 + Math.random() * 4.5);
+      const rz = Math.sin(ang) * (10.2 + Math.random() * 3.5);
+      t.position.set(rx, -0.05, rz);
+      t.scale.setScalar(1.1 + Math.random() * 0.9);
       s.add(t);
     }
+    if (th.lava) {
+      // 黑龙火山巢穴：动态熔岩裂纹护城沟 + 暖橙火山点光源 + 黑曜石尖峰
+      const lavaMat = makeLavaMaterial();
+      this.lavaMat = lavaMat;
+      const LW = OX + 4.4, LD = OZ + 2.5;
+      const addLavaBand = (w, d, x, z) => {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), lavaMat);
+        m.rotation.x = -Math.PI / 2;
+        m.position.set(x, 0.01, z);
+        s.add(m);
+      };
+      addLavaBand(LW * 2 + 4.8, 2.2, 0, -LD - 1.1);
+      addLavaBand(LW * 2 + 4.8, 2.2, 0, LD + 1.1);
+      addLavaBand(2.2, LD * 2 + 4.4, -LW - 1.1, 0);
+      addLavaBand(2.2, LD * 2 + 4.4, LW + 1.1, 0);
+      const lavaLight = new THREE.PointLight(0xff6b2b, 2.2, 32);
+      lavaLight.position.set(4, 3.8, 0);
+      s.add(lavaLight);
+      const obsMat = new THREE.MeshLambertMaterial({ color: 0x261e24 });
+      for (let i = 0; i < 14; i++) {
+        const ang = (i / 14) * Math.PI * 2;
+        const spire = new THREE.Mesh(new THREE.ConeGeometry(rand(0.7, 1.3), rand(3.8, 7.2), 5), obsMat);
+        spire.position.set(Math.cos(ang) * rand(17, 21), 1.6, Math.sin(ang) * rand(12, 15));
+        spire.rotation.z = rand(-0.2, 0.2);
+        s.add(spire);
+      }
+    }
 
-    // 主动单位标记
-    this.marker = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.4, 4), new THREE.MeshBasicMaterial({ color: 0xffd76b }));
+    // 主动单位旋转金锥标记
+    this.marker = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.44, 4), new THREE.MeshBasicMaterial({ color: 0xffd76b }));
     this.marker.rotation.x = Math.PI;
     this.marker.visible = false;
     s.add(this.marker);
+
+    // 战场悬停路径预览点池（可视化精确行军路线）
+    this.hoverPathDots = [];
+    const hpGeo = new THREE.OctahedronGeometry(0.14, 0);
+    const hpMat = new THREE.MeshBasicMaterial({ color: 0xffe985 });
+    for (let i = 0; i < 16; i++) {
+      const d = new THREE.Mesh(hpGeo, hpMat);
+      d.visible = false;
+      s.add(d);
+      this.hoverPathDots.push(d);
+    }
+    this._aoePreviewHexes = [];
   }
 
-  // 战场边缘装饰：石栏 + 火盆
+  _makeObsidianObstacle() {
+    const g = new THREE.Group();
+    const m = new THREE.MeshLambertMaterial({ color: 0x2a2026 });
+    const ember = new THREE.MeshBasicMaterial({ color: 0xff5a1f });
+    const s1 = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.35, 5), m);
+    s1.position.y = 0.65; s1.castShadow = true; g.add(s1);
+    const s2 = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.85, 5), m);
+    s2.position.set(0.32, 0.42, 0.18); s2.rotation.z = -0.22; s2.castShadow = true; g.add(s2);
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 5), ember);
+    glow.position.set(0, 0.12, 0.28); g.add(glow);
+    return g;
+  }
+
+  /** 攻城战专属：石砌城墙防线（第 9 列，中央大门与两翼留通路防卡死，飞行单位直接飞越！）+ 守城箭塔 */
+  buildSiegeFortifications(s) {
+    const wallMat = new THREE.MeshLambertMaterial({ color: 0x9b9286 });
+    const trimMat = new THREE.MeshLambertMaterial({ color: 0xbcb3a4 });
+    const roofMat = new THREE.MeshLambertMaterial({ color: 0x9c2d2d });
+    // 第 9 列 rows 1,2,3,5,6,7 为坚固城墙，row 4 为城门缺口（可攻入），row 0 / 8 为外侧绕行缺口
+    const wallRows = [1, 2, 3, 5, 6, 7];
+    for (const r of wallRows) {
+      this.obstacles.add(key(9, r));
+      const w = this.hexWorld(9, r);
+      const seg = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.45, 1.68), wallMat);
+      body.position.y = 0.72; body.castShadow = true; seg.add(body);
+      for (const dz of [-0.52, 0, 0.52]) {
+        const cren = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.34, 0.34), trimMat);
+        cren.position.set(-0.3, 1.62, dz); seg.add(cren);
+      }
+      seg.position.set(w.x, UNIT_Y, w.z);
+      s.add(seg);
+    }
+    // 城门拱柱（row 4 两侧立柱，视觉壮观且允许部队杀入城内！）
+    const gw = this.hexWorld(9, 4);
+    for (const dz of [-0.78, 0.78]) {
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 2.3, 8), trimMat);
+      pillar.position.set(gw.x, UNIT_Y + 1.15, gw.z + dz);
+      pillar.castShadow = true;
+      s.add(pillar);
+    }
+    const arch = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.42, 1.85), trimMat);
+    arch.position.set(gw.x, UNIT_Y + 2.35, gw.z);
+    s.add(arch);
+
+    // 守城箭塔（北侧城墙顶端，每回合自动射箭支援守军）
+    const tw = this.hexWorld(9, 1);
+    const tower = new THREE.Group();
+    const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 2.9, 8), wallMat);
+    tb.position.y = 1.45; tower.add(tb);
+    const tr = new THREE.Mesh(new THREE.ConeGeometry(0.8, 1.1, 8), roofMat);
+    tr.position.y = 3.45; tower.add(tr);
+    tower.position.set(tw.x + 0.35, UNIT_Y, tw.z - 0.4);
+    s.add(tower);
+    this.siegeTowerPos = new THREE.Vector3(tw.x + 0.35, 3.0, tw.z - 0.4);
+  }
+
+  /** 左右两侧英雄指挥高台（展现双方主帅临阵施法气势！） */
+  buildHeroPedestals(s) {
+    const daisMat = new THREE.MeshLambertMaterial({ color: 0x7c7468 });
+    const goldMat = new THREE.MeshLambertMaterial({ color: 0xd4af37, emissive: 0x443300, emissiveIntensity: 0.3 });
+
+    const placeHero = (side, xPos) => {
+      const dais = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.25, 0.42, 8), daisMat);
+      base.position.y = 0.21; base.receiveShadow = true; dais.add(base);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.06, 6, 20), goldMat);
+      rim.rotation.x = Math.PI / 2; rim.position.y = 0.42; dais.add(rim);
+      const hm = createHero(side === 0 ? 'player' : 'enemy');
+      hm.position.set(0, 0.42, 0);
+      hm.rotation.y = side === 0 ? Math.PI / 2 : -Math.PI / 2;
+      dais.add(hm);
+      dais.position.set(xPos, 0, -OZ + 1.8);
+      s.add(dais);
+      return { dais, mesh: hm };
+    };
+
+    this.playerHeroVisual = placeHero(0, -OX - 2.35);
+    if (this.enemyHero && (this.enemyHero.atk > 0 || this.enemyHero.canCast)) {
+      this.enemyHeroVisual = placeHero(1, OX + 2.35);
+    }
+  }
+
+  // 战场边缘装饰：石栏 + 火盆（宽度包住英雄指挥台，无穿模）
   buildArenaDeco(s) {
-    const wallMat = new THREE.MeshLambertMaterial({ color: 0x6a6558 });
-    const FW = OX + 1.6, FD = OZ + 1.6;
+    const wallMat = new THREE.MeshLambertMaterial({ color: this.theme.lava ? 0x3b2828 : 0x756e60 });
+    const FW = OX + 4.1, FD = OZ + 1.8;
     const mkWall = (w, d, x, z) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.5, d), wallMat);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.48, d), wallMat);
       m.position.set(x, 0.16, z);
       m.castShadow = m.receiveShadow = true;
       s.add(m);
     };
-    mkWall(FW * 2 + 1, 0.4, 0, -FD);
-    mkWall(FW * 2 + 1, 0.4, 0, FD);
-    mkWall(0.4, FD * 2, -FW, 0);
-    mkWall(0.4, FD * 2, FW, 0);
-    // 火盆
+    mkWall(FW * 2 + 1, 0.36, 0, -FD);
+    mkWall(FW * 2 + 1, 0.36, 0, FD);
+    mkWall(0.36, FD * 2, -FW, 0);
+    mkWall(0.36, FD * 2, FW, 0);
     const fireBalls = [];
     for (const [x, z] of [[-FW, -FD], [FW, -FD], [-FW, FD], [FW, FD]]) {
-      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.18, 0.5, 8), wallMat);
-      bowl.position.set(x, 0.6, z);
-      bowl.castShadow = true;
-      s.add(bowl);
-      const fire = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6),
-        new THREE.MeshBasicMaterial({ color: 0xff8a2a }));
-      fire.position.set(x, 0.95, z);
-      s.add(fire);
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.2, 0.55, 8), wallMat);
+      bowl.position.set(x, 0.62, z); bowl.castShadow = true; s.add(bowl);
+      const fire = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff9230 }));
+      fire.position.set(x, 0.98, z); s.add(fire);
       fireBalls.push(fire);
     }
     this.fireBalls = fireBalls;
@@ -260,14 +482,19 @@ export class Battle {
   deploy() {
     const mk = (src, side, slot) => {
       const t = UNITS[src.type];
+      const bonusSpd = side === 0 ? (this.heroBonus.battleSpd || 0) : 0;
+      const maxRetal = src.type === 'griffin2' ? 99 : (src.type === 'griffin' ? 2 : 1);
       const st = {
         id: STACK_ID++, side, type: src.type, t,
         count: src.count, topHP: t.hp, maxCount: src.count,
         col: slot[0], row: slot[1],
-        shotsLeft: t.shots || 0, spdBonus: 0,
-        slowRounds: 0, blessRounds: 0,
-        defending: false, retaliated: false, alive: true,
-        moraleTriggered: false,
+        shotsLeft: t.shots || 0,
+        infiniteAmmo: side === 0 && !!this.warMachines.ammo_cart && !!t.shots,
+        spdBonus: bonusSpd,
+        slowRounds: 0, blessRounds: 0, shieldRounds: 0, bloodlustRounds: 0, blindRounds: 0,
+        defending: false, retaliated: false, retaliationsLeft: maxRetal, maxRetal,
+        hexesMoved: 0, totalDmgDealt: 0,
+        alive: true, moraleTriggered: false,
         mesh: null, label: null,
       };
       const mesh = createUnit(src.type, side);
@@ -287,7 +514,6 @@ export class Battle {
 
   // ---------- 回合队列 ----------
   aliveStacks(side) { return this.stacks.filter(s => s.alive && (side === undefined || s.side === side)); }
-  // 有效速度（含加速/减速）
   effSpd(st) { return Math.max(1, Math.floor((st.t.spd + st.spdBonus) * (st.slowRounds > 0 ? 0.5 : 1))); }
 
   startRound(first = false) {
@@ -296,17 +522,74 @@ export class Battle {
       this.ui.toast(`第 ${this.round} 回合`, 'round');
       this.ui.battleLog(`—— 第 ${this.round} 回合 ——`, 'round');
       this.ui.turnBanner(`第 ${this.round} 回合`, 'round');
-      sfx('turn');                      // 新回合提示音
+      sfx('turn');
     } else {
-      this.ui.turnBanner('战斗开始！', 'start');
+      this.ui.turnBanner(this.isSiege ? '攻城战打响！' : (this.isBoss ? '决战黑龙巢穴！' : '战斗开始！'), 'start');
     }
     for (const st of this.aliveStacks()) {
-      st.retaliated = false; st.defending = false;
+      st.retaliated = false;
+      st.retaliationsLeft = st.maxRetal;
+      st.defending = false;
+      st.hexesMoved = 0;
       if (st.slowRounds > 0) st.slowRounds--;
       if (st.blessRounds > 0) st.blessRounds--;
+      if (st.shieldRounds > 0) st.shieldRounds--;
+      if (st.bloodlustRounds > 0) st.bloodlustRounds--;
+      if (st.blindRounds > 0) st.blindRounds--;
+      this.ui.updateStackLabel(st);
     }
     this.queue = this.aliveStacks().sort((a, b) => this.effSpd(b) - this.effSpd(a) || a.side - b.side);
-    this.nextTurn();
+
+    // 每回合初触发战争器械与守城箭塔（非首回合立即自动支援，避免阻塞单元测试首帧状态）
+    if (!first) this._triggerRoundMachines();
+    if (!this.checkEnd()) this.nextTurn();
+  }
+
+  /** 战争器械（重型弩车/急救帐篷）与攻城箭塔每回合支援 */
+  _triggerRoundMachines() {
+    const enemies = this.aliveStacks(1);
+    const allies = this.aliveStacks(0);
+    // 1) 重型弩车：射向敌方威胁最高单位
+    if (this.warMachines.ballista && enemies.length) {
+      const target = [...enemies].sort((a, b) => this.threatOf(b) - this.threatOf(a))[0];
+      const dmg = 20 + this.hero.atk * 5;
+      const from = new THREE.Vector3(-OX - 2.0, 1.3, 0);
+      const dw = this.hexWorld(target.col, target.row);
+      this._spawnArrowProjectile(from, new THREE.Vector3(dw.x, 0.7, dw.z), 0xffd76b, 0.28, () => {
+        if (!target.alive || this.over) return;
+        const kills = this.applyDamage(target, dmg);
+        this.ui.battleLog(`【重型弩车】齐射命中 ${target.t.name}，造成 ${dmg} 伤害${kills ? `，击杀 ${kills}` : ''}`, 'ally');
+        this.checkEnd();
+      });
+    }
+    // 2) 战地急救帐篷：治疗最受伤的我方单位
+    if (this.warMachines.tent && allies.length) {
+      const wounded = allies.filter(a => a.count < a.maxCount || a.topHP < a.t.hp);
+      if (wounded.length) {
+        const t = wounded[0];
+        const healAmt = 24 + this.hero.level * 10;
+        const before = t.count;
+        const pool = Math.min(t.maxCount * t.t.hp, (t.count - 1) * t.t.hp + t.topHP + healAmt);
+        t.count = Math.ceil(pool / t.t.hp);
+        t.topHP = pool - (t.count - 1) * t.t.hp;
+        this.ui.updateStackLabel(t);
+        this.ui.floaterAt(t, `+${healAmt}`, 'heal');
+        const rev = t.count - before;
+        this.ui.battleLog(`【急救帐篷】治疗 ${t.t.name} +${healAmt} HP${rev ? `（复活 ${rev}）` : ''}`, 'ally');
+      }
+    }
+    // 3) 攻城箭塔：敌方城堡箭塔每回合射击我方随机部队
+    if (this.isSiege && this.siegeTowerPos && allies.length) {
+      const target = [...allies].sort((a, b) => this.threatOf(b) - this.threatOf(a))[0];
+      const dmg = Math.max(8, Math.round(16 * DIFF.bossScale));
+      const dw = this.hexWorld(target.col, target.row);
+      this._spawnArrowProjectile(this.siegeTowerPos.clone(), new THREE.Vector3(dw.x, 0.7, dw.z), 0xff6b5a, 0.30, () => {
+        if (!target.alive || this.over) return;
+        const kills = this.applyDamage(target, dmg);
+        this.ui.battleLog(`【敌城箭塔】冷箭命中 ${target.t.name}，造成 ${dmg} 伤害${kills ? `，阵亡 ${kills}` : ''}`, 'enemy');
+        this.checkEnd();
+      });
+    }
   }
 
   nextTurn() {
@@ -314,15 +597,26 @@ export class Battle {
     if (!this.queue.length) { this.startRound(); return; }
     const st = this.queue.shift();
     if (!st.alive) { this.nextTurn(); return; }
+    // 失明状态跳过本回合行动！
+    if (st.blindRounds > 0) {
+      this.ui.floaterAt(st, '失明中…', 'buff');
+      this.ui.battleLog(`${st.t.name} 处于失明状态，跳过本回合行动`, 'round');
+      this.nextTurn();
+      return;
+    }
     this.active = st;
     st.defending = false;
     st.moraleTriggered = false;
+    st.hexesMoved = 0;
     this.moved = false;
     this.activeSpell = null;
     this.refreshUI();
     if (st.side === 1) {
       this.busy = true;
-      Tweens.delay(0.65, () => this.aiAct(st));
+      Tweens.delay(this.dur(0.55), () => this.aiAct(st));
+    } else if (this.autoBattle) {
+      this.busy = true;
+      Tweens.delay(this.dur(0.32), () => this.aiAct(st));
     }
   }
 
@@ -331,18 +625,22 @@ export class Battle {
     this.clearHighlight();
     this.marker.visible = false;
     this.busy = false;
-    // 士气高涨：行动后概率再动一次（玩家与敌方均可，受难度控制）
     const st = this.active;
-    const moraleChance = (st && st.side === 0 ? DIFF.morale.player : DIFF.morale.enemy) + (st && st.side === 0 ? 0.05 * this.skill('leadership') : 0);
+    const isUndead = st && (st.type === 'skeleton' || st.type === 'ghost');
+    const moraleChance = isUndead ? 0 : (
+      (st && st.side === 0 ? DIFF.morale.player : DIFF.morale.enemy)
+      + (st && st.side === 0 ? 0.05 * this.skill('leadership') + this.heroBonus.moralePct : 0)
+    );
     if (acted && st && st.alive && !st.moraleTriggered && Math.random() < moraleChance) {
       st.moraleTriggered = true;
       st.defending = false;
+      st.hexesMoved = 0;
       this.moved = false;
-      this.ui.floaterAt(st, '士气高涨', 'buff');
+      this.ui.floaterAt(st, '士气高涨！', 'crit');
       this.ui.battleLog(`${st.t.name} 士气高涨，再次行动！`, 'morale');
       sfx('level');
       this.refreshUI();
-      if (st.side === 1) { this.busy = true; Tweens.delay(0.65, () => this.aiAct(st)); }
+      if (st.side === 1 || this.autoBattle) { this.busy = true; Tweens.delay(this.dur(0.45), () => this.aiAct(st)); }
       return;
     }
     this.checkEnd() || this.nextTurn();
@@ -355,74 +653,64 @@ export class Battle {
     this.clearHighlight();
     this.marker.visible = false;
     const win = e === 0;
-    // 略作停顿让最后一击动画播完，再进入慢镜头结算（不直接 onEnd）
     Tweens.delay(0.4, () => this.playEndCinematic(win));
     return true;
   }
 
-  // ---------- 战斗结算动画（慢镜头 + 粒子 + 音效） ----------
-  // 胜利：金色粒子上飘 + 凯旋音效；失败：红色粒子下沉 + 低沉音效
+  // ---------- 战斗结算动画 ----------
   playEndCinematic(win) {
-    this.cinematic = true;             // 锁定输入（over 已为 true，此处冗余保护）
-    this.timeScale = 0.3;              // 慢镜头
-    sfx(win ? 'win' : 'lose');         // 凯旋 / 低沉音效
-    this.spawnEndParticles(win);       // 金色上飘 / 红色下沉
-    // 1.5 秒慢镜头后恢复常速并回调结算，总时长约 1.9 秒
+    this.cinematic = true;
+    this.timeScale = 0.3;
+    sfx(win ? 'win' : 'lose');
+    this.spawnEndParticles(win);
     Tweens.delay(1.5, () => {
       this.timeScale = 1;
       this.cinematic = false;
       const surviving = this.aliveStacks(0).map(s => ({ type: s.type, count: s.count }));
-      this.onEnd(win, surviving, this.kills);
+      // 统计本战 MVP（输出最高的我方部队）与各兵种阵亡明细
+      const pStacks = this.stacks.filter(s => s.side === 0);
+      const mvpSt = [...pStacks].sort((a, b) => (b.totalDmgDealt || 0) - (a.totalDmgDealt || 0))[0];
+      const mvp = mvpSt && mvpSt.totalDmgDealt > 0 ? { name: mvpSt.t.name, dmg: mvpSt.totalDmgDealt } : null;
+      const losses = pStacks.map(s => ({ name: s.t.name, lost: s.maxCount - s.count })).filter(x => x.lost > 0);
+      this.onEnd(win, surviving, this.kills, { mvp, losses, rounds: this.round });
     });
   }
 
-  // 结算粒子：50 个粒子从战场中心散开，胜利向上飘、失败向下沉，整体渐隐
-  // 使用独立 THREE.Points + Tweens 驱动，不受 timeScale 影响
   spawnEndParticles(win) {
-    const N = 50;
+    const N = 60;
     const pos = new Float32Array(N * 3);
     const vel = [];
     for (let i = 0; i < N; i++) {
-      pos[i * 3]     = rand(-0.8, 0.8);          // 战场中心附近随机起点
+      pos[i * 3] = rand(-1.2, 1.2);
       pos[i * 3 + 1] = 0.5 + rand(-0.2, 0.2);
-      pos[i * 3 + 2] = rand(-0.8, 0.8);
-      const a = Math.random() * Math.PI * 2;
-      const r = rand(0.4, 1.2);
-      vel.push({
-        x: Math.cos(a) * r,
-        y: win ? rand(2.0, 3.5) : rand(-2.6, -1.2),  // 胜利上飘 / 失败下沉
-        z: Math.sin(a) * r,
-      });
+      pos[i * 3 + 2] = rand(-1.2, 1.2);
+      const a = Math.random() * Math.PI * 2, r = rand(0.5, 1.6);
+      vel.push({ x: Math.cos(a) * r, y: win ? rand(2.2, 3.8) : rand(-2.6, -1.2), z: Math.sin(a) * r });
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     const mat = new THREE.PointsMaterial({
-      color: win ? 0xffd76b : 0xff4444,
-      size: 0.28, transparent: true, opacity: 1,
+      color: win ? 0xffd76b : 0xff4444, size: 0.3, transparent: true, opacity: 1,
       depthWrite: false, blending: THREE.AdditiveBlending,
     });
     const points = new THREE.Points(geo, mat);
     points.frustumCulled = false;
     this.root.add(points);
-    const D = 1.5;                     // 粒子动画时长（真实秒）
+    const D = 1.5;
     let prevK = 0;
     Tweens.add({
       dur: D, ease: easeLinear,
       onUpdate: k => {
-        const dt = (k - prevK) * D;    // 由进度差换算真实时间步长
-        prevK = k;
+        const dt = (k - prevK) * D; prevK = k;
         for (let i = 0; i < N; i++) {
-          pos[i * 3]     += vel[i].x * dt;
+          pos[i * 3] += vel[i].x * dt;
           pos[i * 3 + 1] += vel[i].y * dt;
           pos[i * 3 + 2] += vel[i].z * dt;
         }
         geo.attributes.position.needsUpdate = true;
-        mat.opacity = 1 - k;           // 渐隐
+        mat.opacity = 1 - k;
       },
-      onDone: () => {
-        this.root.remove(points);
-        geo.dispose(); mat.dispose();
-      },
+      onDone: () => { this.root.remove(points); geo.dispose(); mat.dispose(); },
     });
   }
 
@@ -436,7 +724,7 @@ export class Battle {
       .filter(s => s && s.side !== st.side);
   }
   canShoot(st) {
-    return st.t.shots && st.shotsLeft > 0 && this.adjacentEnemies(st).length === 0;
+    return st.t.shots && (st.infiniteAmmo || st.shotsLeft > 0) && this.adjacentEnemies(st).length === 0;
   }
 
   computeReach(st) {
@@ -454,7 +742,7 @@ export class Battle {
         if (res.has(k)) continue;
         const occ = this.stackAt(nc, nr), blocked = this.obstacles.has(k);
         if (occ || blocked) {
-          if (st.t.fly) { // 飞行单位可越过但不能停留
+          if (st.t.fly) {
             const node = { c: nc, r: nr, d: cur.d + 1, prev: cur, noLand: true };
             res.set(k, node); q.push(node);
           }
@@ -468,7 +756,7 @@ export class Battle {
     return res;
   }
 
-  // ---------- 高亮（InstancedMesh instanceColor） ----------
+  // ---------- 精致混色六角战术高亮（保留棋盘质感，告别刺眼大蓝块） ----------
   hexId(c, r) { return c * this.hexBC + r; }
   setHex(c, r, hex) { this.hexInst.setColorAt(this.hexId(c, r), hex); }
   clearHighlight() {
@@ -476,21 +764,84 @@ export class Battle {
     this.hexInst.instanceColor.needsUpdate = true;
     this.reach.clear();
     this.attackable.clear();
+    this.hideHoverPath();
+    this._aoePreviewHexes = [];
+  }
+
+  hideHoverPath() {
+    if (!this.hoverPathDots) return;
+    for (const d of this.hoverPathDots) d.visible = false;
+  }
+
+  /** 战场悬停空地时，在六角棋盘上实时绘制 3D 行军轨迹点 */
+  showHoverPath(col, row) {
+    this.hideHoverPath();
+    if (this.busy || this.over || this.moved || this.activeSpell) return false;
+    const node = this.reach.get(key(col, row));
+    if (!node || node.noLand) return false;
+    const wps = [];
+    let n = node;
+    while (n && n.prev) { wps.unshift(n); n = n.prev; }
+    wps.slice(0, this.hoverPathDots.length).forEach((wp, i) => {
+      const w = this.hexWorld(wp.c, wp.r);
+      const dot = this.hoverPathDots[i];
+      dot.position.set(w.x, UNIT_Y + 0.16, w.z);
+      dot.scale.setScalar(i === wps.length - 1 ? 1.35 : 0.9);
+      dot.visible = true;
+    });
+    return true;
+  }
+
+  /** 范围法术（火球/陨石/寒冰之环）瞄准悬停时，高亮真实影响范围并返回敌我波及清单 */
+  previewSpellHex(col, row) {
+    if (!this.activeSpell) return null;
+    const spKey = this.activeSpell;
+    const isRing = spKey === 'frost';
+    const isBurst = spKey === 'fireball' || spKey === 'meteor';
+    if (!isRing && !isBurst) return null;
+    // 先恢复旧高亮
+    this.highlight();
+    const hexes = [];
+    if (isBurst) hexes.push([col, row]);
+    for (const [c, r] of hexNeighbors(col, row)) {
+      if (c >= 0 && r >= 0 && c < BC && r < BR) hexes.push([c, r]);
+    }
+    const tint = new THREE.Color(isRing ? 0x38bdf8 : 0xff6b2b);
+    const hitEnemies = [], hitAllies = [];
+    for (const [c, r] of hexes) {
+      const base = this.hexBaseColor[this.hexId(c, r)];
+      this.setHex(c, r, base.clone().lerp(tint, 0.72));
+      const occ = this.stackAt(c, r);
+      if (occ) {
+        if (occ.side === 1) hitEnemies.push(occ);
+        else hitAllies.push(occ);
+      }
+    }
+    this.hexInst.instanceColor.needsUpdate = true;
+    this._aoePreviewHexes = hexes;
+    return { hitEnemies, hitAllies };
+  }
+  clearSpellPreview() {
+    if (this._aoePreviewHexes && this._aoePreviewHexes.length) {
+      this._aoePreviewHexes = [];
+      this.highlight();
+    }
   }
 
   highlight() {
     this.clearHighlight();
     const st = this.active;
     if (!st || st.side !== 0) { this.hexInst.instanceColor.needsUpdate = true; return; }
-    // 主动格（亮金）
-    this.setHex(st.col, st.row, new THREE.Color(0x8a7322));
-    // 可移动格
+    // 主动格（温润琥珀金）
+    this.setHex(st.col, st.row, new THREE.Color(0xc29832));
+    // 可移动格（与底色柔和混色，高级半透蓝青战术格）
     if (!this.moved) {
       this.reach = this.computeReach(st);
-      const moveC = new THREE.Color(0x3f6f9e);
+      const tintMove = new THREE.Color(0x3a88c8);
       for (const node of this.reach.values()) {
         if (node.noLand) continue;
-        this.setHex(node.c, node.r, moveC);
+        const base = this.hexBaseColor[this.hexId(node.c, node.r)];
+        this.setHex(node.c, node.r, base.clone().lerp(tintMove, 0.52));
       }
     }
     // 可攻击敌人
@@ -508,11 +859,11 @@ export class Battle {
         }
       }
     }
-    const atkC = new THREE.Color(0xa5443a);
+    const atkC = new THREE.Color(0xc94238);
     for (const e of this.aliveStacks(1)) {
       if (this.attackable.has(e.id)) this.setHex(e.col, e.row, atkC);
     }
-    this.hexInst.instanceColor.needsUpdate = true; // 批量更新一次
+    this.hexInst.instanceColor.needsUpdate = true;
   }
 
   refreshUI() {
@@ -523,16 +874,16 @@ export class Battle {
     this.ui.updateActivePanel(st, this.heroMp);
     const minCost = Math.min(...Object.values(SPELLS).map(s => s.cost));
     this.ui.setBattleButtons({
-      wait: st.side === 0 && !this.moved,
-      defend: st.side === 0,
-      spell: st.side === 0 && this.heroMp >= minCost && this.spellRound < this.round,
+      wait: st.side === 0 && !this.moved && !this.autoBattle,
+      defend: st.side === 0 && !this.autoBattle,
+      spell: st.side === 0 && this.heroMp >= minCost && this.spellRound < this.round && !this.autoBattle,
       spellText: `魔法书(S) MP:${this.heroMp}`,
     });
     if (st.side === 0) {
       const sp = this.activeSpell ? SPELLS[this.activeSpell] : null;
       this.ui.setHint(sp ? `点击${sp.target === 'ally' ? '友军' : '敌方'}单位施放【${sp.name}】（右键取消）` :
         this.moved ? '点击红色格敌人攻击，或按「防御」结束行动' :
-        '点击蓝色格移动，点击敌人移动并攻击');
+        '点击高亮格移动，点击敌人移动并攻击');
     } else {
       this.ui.setHint('敌方行动中…');
     }
@@ -540,7 +891,7 @@ export class Battle {
 
   // ---------- 输入 ----------
   onHexClick(col, row) {
-    if (this.busy || this.over || !this.active || this.active.side !== 0) return;
+    if (this.busy || this.over || !this.active || this.active.side !== 0 || this.autoBattle) return;
     if (this.activeSpell) { this.cancelSpell(); return; }
     this.ui.closeSpellMenu();
     if (this.moved) return;
@@ -551,7 +902,7 @@ export class Battle {
   }
 
   onStackClick(target) {
-    if (this.busy || this.over || !this.active || this.active.side !== 0) return;
+    if (this.busy || this.over || !this.active || this.active.side !== 0 || this.autoBattle) return;
     if (this.activeSpell) {
       const sp = SPELLS[this.activeSpell];
       const ok = sp.target === 'ally' ? target.side === 0 : target.side === 1;
@@ -561,15 +912,12 @@ export class Battle {
     }
     if (target.side !== 1 || !this.attackable.has(target.id)) return;
     const st = this.active;
-    // 远程直射
     if (this.canShoot(st)) { this.attack(st, target, { shoot: true }); return; }
-    // 近战：相邻直接打，否则走过去打
     if (hexDistance(st.col, st.row, target.col, target.row) === 1) {
       this.attack(st, target, {});
       return;
     }
     if (this.moved) return;
-    // 找目标相邻的最佳落点
     let best = null;
     for (const [c, r] of hexNeighbors(target.col, target.row)) {
       const node = this.reach.get(key(c, r));
@@ -584,10 +932,10 @@ export class Battle {
     const st = this.active;
     this.busy = true;
     this.clearHighlight();
-    // 还原路径
     const waypoints = [];
     let n = node;
     while (n && n.prev) { waypoints.unshift(n); n = n.prev; }
+    st.hexesMoved = waypoints.length;
     let i = 0;
     const step = () => {
       if (i >= waypoints.length) {
@@ -603,17 +951,16 @@ export class Battle {
       const w = this.hexWorld(wp.c, wp.r);
       st.mesh.lookAt(w.x, from.y, w.z);
       Tweens.add({
-        dur: 0.14, ease: easeLinear,
+        dur: this.dur(0.14), ease: easeLinear,
         onUpdate: k => {
           st.mesh.position.lerpVectors(from, new THREE.Vector3(w.x, UNIT_Y, w.z), k);
-          st.mesh.position.y = UNIT_Y + Math.abs(Math.sin(k * Math.PI)) * (st.t.fly ? 0.5 : 0.15);
+          st.mesh.position.y = UNIT_Y + Math.abs(Math.sin(k * Math.PI)) * (st.t.fly ? 0.58 : 0.16);
           const legs = st.mesh.userData.anim && st.mesh.userData.anim.legs;
           if (legs) for (let li = 0; li < legs.length; li++) legs[li].rotation.x = Math.sin(k * Math.PI * 2) * 0.5 * (li % 2 ? 1 : -1);
-          // 单 mesh glb 模型：整体前后倾斜模拟步态（无骨骼也能有动感）
           if (st.mesh.userData.fromGltf && !legs) {
-            const t = tiltNode(st.mesh);                             // 写子节点，勿写被 lookAt 控制的本体
-            t.rotation.x = Math.sin(k * Math.PI * 4) * 0.08;         // 前后颠簸
-            t.rotation.z = Math.sin(k * Math.PI * 2) * 0.04;         // 左右轻晃
+            const t = tiltNode(st.mesh);
+            t.rotation.x = Math.sin(k * Math.PI * 4) * 0.08;
+            t.rotation.z = Math.sin(k * Math.PI * 2) * 0.04;
           }
         },
         onDone: () => {
@@ -621,8 +968,7 @@ export class Battle {
           if (legs) for (const leg of legs) leg.rotation.x = 0;
           if (st.mesh.userData.fromGltf && !legs) {
             const t = tiltNode(st.mesh);
-            t.rotation.x = 0;
-            t.rotation.z = 0;
+            t.rotation.x = 0; t.rotation.z = 0;
           }
           i++; step();
         },
@@ -631,38 +977,103 @@ export class Battle {
     step();
   }
 
-  // ---------- 伤害 ----------
+  // ---------- 伤害公式（融合全部兵种特技 + 职业专长 + 宝物套装 + 法术状态） ----------
   skill(key) { return (this.hero.skills && this.hero.skills[key]) || 0; }
 
-  calcDamage(att, def, { shoot = false } = {}) {
+  _combatModifiers(att, def, shoot) {
     const heroA = att.side === 0 ? this.hero.atk : this.enemyHero.atk;
     const heroD = def.side === 0 ? this.hero.def : this.enemyHero.def;
-    const A = att.t.atk + heroA;
+    let A = att.t.atk + heroA + (att.bloodlustRounds > 0 ? 4 : 0);
     let D = def.t.def + heroD;
+    const notes = [];
+
+    // 英雄职业兵种专长（攻防加成）
+    const ub = this.heroBonus.unitBonus;
+    if (att.side === 0 && ub && ub.types.includes(att.type)) {
+      if (ub.atk) A += ub.atk;
+    }
+    if (def.side === 0 && ub && ub.types.includes(def.type)) {
+      if (ub.def) D += ub.def;
+    }
+    // 枪兵反骑枪阵（面对高移速单位防御 +20%）
+    if ((def.type === 'pikeman' || def.type === 'pikeman2') && att.t.spd >= 7) {
+      D = Math.round(D * 1.2);
+      notes.push('枪阵防御');
+    }
     if (def.defending) D = Math.round(D * DIFF.defendBonus);
-    // 祝福：造成最大伤害加成
-    const base = (att.blessRounds > 0
-      ? Math.round(att.t.dmg[1] * DIFF.blessBonus)
-      : randInt(att.t.dmg[0], att.t.dmg[1])) * att.count;
-    // 倍率系数按「攻击方阵营」取组：玩家组与敌方组随难度反向变化
-    // （单组时困难档会把敌方输出一起削弱，方向反了）
+
     const C = damageCoef(att.side);
     let mult = A >= D
       ? 1 + C.atkFactor * Math.min(A - D, C.atkCap)
       : Math.max(C.minMult, 1 - C.defFactor * Math.min(D - A, C.defCap));
-    if (!shoot && att.t.shots) mult *= DIFF.shooterMeleeMult; // 射手近战减伤
-    if (att.side === 0 && !shoot) mult *= 1 + 0.1 * this.skill('offense');   // 进攻术
-    if (def.side === 0) mult *= 1 - 0.07 * this.skill('armorer');            // 防御术
-    // 幸运一击
-    let luck = false;
-    if (att.side === 0 && this.skill('luck') > 0 && Math.random() < DIFF.luckChance * this.skill('luck')) {
-      mult *= 2; luck = true;
+
+    if (!shoot && att.t.shots) mult *= DIFF.shooterMeleeMult;
+    if (att.side === 0 && !shoot) mult *= 1 + 0.1 * this.skill('offense');
+    if (def.side === 0) mult *= 1 - 0.07 * this.skill('armorer');
+
+    // 英雄职业兵种伤害倍率 & 套装伤害加成
+    if (att.side === 0 && ub && ub.types.includes(att.type) && ub.dmgMult) {
+      mult *= ub.dmgMult;
+      notes.push('专长增伤');
     }
-    return { dmg: Math.max(1, Math.round(base * mult)), luck };
+    if (att.side === 0 && this.heroBonus.dmgPct > 0) mult *= (1 + this.heroBonus.dmgPct);
+    if (att.side === 0 && this.heroBonus.dragonSlayer && def.type === 'dragon') {
+      mult *= 1.25;
+      notes.push('屠龙+25%');
+    }
+    if (def.side === 0 && this.heroBonus.dmgReduce > 0) mult *= (1 - this.heroBonus.dmgReduce);
+
+    // 法术 Buff/Debuff
+    if (att.bloodlustRounds > 0 && !shoot) { mult *= 1.15; notes.push('嗜血'); }
+    if (def.shieldRounds > 0 && !shoot) { mult *= 0.70; notes.push('石肤-30%'); }
+
+    // 剑士/十字军重盾抗箭
+    if (shoot && (def.type === 'swordsman' || def.type === 'swordsman2')) {
+      const red = def.type === 'swordsman2' ? 0.25 : 0.20;
+      mult *= (1 - red);
+      notes.push(`重盾-${Math.round(red * 100)}%`);
+    }
+    // 骑士/精英骑士：骑枪冲锋（枪兵免疫）
+    if (!shoot && (att.type === 'champion' || att.type === 'champion2') && att.hexesMoved > 0 &&
+        def.type !== 'pikeman' && def.type !== 'pikeman2') {
+      const perHex = att.type === 'champion2' ? 0.08 : 0.06;
+      const bonus = Math.min(6, att.hexesMoved) * perHex;
+      mult *= (1 + bonus);
+      notes.push(`骑枪冲锋+${Math.round(bonus * 100)}%`);
+    }
+    // 兽人狂怒（低于半血 +25%）
+    if (att.type === 'orc' && att.count <= att.maxCount * 0.5) {
+      mult *= 1.25;
+      notes.push('兽人狂怒');
+    }
+
+    return { mult, notes };
+  }
+
+  calcDamage(att, def, { shoot = false, dmgScale = 1 } = {}) {
+    const base = (att.blessRounds > 0
+      ? Math.round(att.t.dmg[1] * DIFF.blessBonus)
+      : randInt(att.t.dmg[0], att.t.dmg[1])) * att.count;
+    const { mult: baseMult, notes } = this._combatModifiers(att, def, shoot);
+    let mult = baseMult * dmgScale;
+    let luck = false;
+    const luckProb = att.side === 0
+      ? (DIFF.luckChance * this.skill('luck') + this.heroBonus.luckPct)
+      : 0;
+    if (att.side === 0 && luckProb > 0 && Math.random() < luckProb) {
+      mult *= 2; luck = true;
+      this.onLuckTrigger?.();
+    }
+    return { dmg: Math.max(1, Math.round(base * mult)), luck, notes };
   }
 
   applyDamage(def, dmg) {
-    if (def.side === 0) sfx('hurt');    // 我方挨打：额外的闷响，强化「被打疼了」的反馈
+    if (def.side === 0) sfx('hurt');
+    // 受击解除失明
+    if (def.blindRounds > 0) {
+      def.blindRounds = 0;
+      this.ui.floaterAt(def, '解除失明', 'buff', 0.15);
+    }
     const pool = (def.count - 1) * def.t.hp + def.topHP - dmg;
     const oldCount = def.count;
     if (pool <= 0) {
@@ -674,52 +1085,46 @@ export class Battle {
     const kills = oldCount - def.count;
     if (kills > 0 && def.side === 1) this.kills += kills;
     this.ui.floaterAt(def, `-${dmg}`, 'dmg');
-    if (kills > 0) this.ui.floaterAt(def, `${kills} 阵亡`, 'kill', 0.35);
+    if (kills > 0) this.ui.floaterAt(def, `${kills} 阵亡`, 'kill', 0.32);
     this.ui.updateStackLabel(def);
     this.flashHit(def);
-    this.shake(Math.min(0.3, 0.08 + dmg / 400));
-    this.particles.burst(def.mesh.position.x, 0.8, def.mesh.position.z,
-      { color: 0xffb060, n: Math.min(18, 6 + Math.floor(dmg / 12)), speed: 2.2, life: 0.5 });
+    this.shake(Math.min(0.32, 0.08 + dmg / 380));
+    this.particles.burst(def.mesh.position.x, 0.85, def.mesh.position.z,
+      { color: 0xffb060, n: Math.min(20, 7 + Math.floor(dmg / 12)), speed: 2.3, life: 0.5 });
     if (!def.alive) this.killStack(def);
     return kills;
   }
 
-  // 受击红闪
   flashHit(st) {
     const mats = [];
     st.mesh.traverse(o => { if (o.material && o.material.emissive) mats.push(o.material); });
     const orig = mats.map(m => m.emissive.getHex());
     for (const m of mats) m.emissive.setRGB(0.85, 0.2, 0.1);
     Tweens.add({
-      dur: 0.28, ease: easeLinear,
+      dur: this.dur(0.28), ease: easeLinear,
       onUpdate: k => { const v = 1 - k; for (const m of mats) m.emissive.setRGB(0.85 * v, 0.2 * v, 0.1 * v); },
       onDone: () => mats.forEach((m, i) => m.emissive.setHex(orig[i])),
     });
   }
 
-  // 震屏
   shake(amt) { this.shakeAmt = Math.max(this.shakeAmt, amt); }
 
   killStack(st) {
     const mesh = st.mesh;
-    sfx('death');                       // 阵亡：低沉下坠音
+    sfx('death');
     this.ui.removeStackLabel(st);
     this.particles.burst(mesh.position.x, 1.0, mesh.position.z,
-      { color: 0x9a9a9a, n: 16, speed: 1.2, up: 2.6, life: 1.0 });
-    // 倒地 + 下沉
+      { color: 0x9a9a9a, n: 18, speed: 1.3, up: 2.6, life: 1.0 });
     const fallDir = st.side === 0 ? 1 : -1;
     Tweens.add({
-      dur: 0.5, ease: easeOut,
-      onUpdate: k => {
-        mesh.rotation.z = fallDir * k * 1.35;
-        mesh.position.y = UNIT_Y - k * 0.18;
-      },
+      dur: this.dur(0.45), ease: easeOut,
+      onUpdate: k => { mesh.rotation.z = fallDir * k * 1.35; mesh.position.y = UNIT_Y - k * 0.18; },
     });
     Tweens.add({
-      dur: 0.35, ease: easeLinear, onUpdate: () => {},
+      dur: this.dur(0.32), ease: easeLinear, onUpdate: () => {},
       onDone: () => {
         Tweens.add({
-          dur: 0.5,
+          dur: this.dur(0.45),
           onUpdate: k => { mesh.position.y = UNIT_Y - 0.18 - k * 0.5; mesh.scale.setScalar(1 - k * 0.6); },
           onDone: () => { this.root.remove(mesh); disposeObject3D(mesh); },
         });
@@ -727,8 +1132,146 @@ export class Battle {
     });
   }
 
-  // ---------- 攻击 ----------
-  attack(att, def, { shoot = false, retaliation = false } = {}) {
+  /** 真实 3D 羽箭弹道（随速度切线朝向 + 发光尾迹粒子） */
+  _spawnArrowProjectile(from, to, color = 0xffe9a0, baseDur = 0.28, onHit) {
+    const grp = new THREE.Group();
+    const shaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.028, 0.028, 0.72, 6),
+      new THREE.MeshBasicMaterial({ color })
+    );
+    shaft.rotation.x = Math.PI / 2;
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.2, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    tip.rotation.x = Math.PI / 2;
+    tip.position.z = 0.42;
+    grp.add(shaft, tip);
+    grp.position.copy(from);
+    this.root.add(grp);
+    const prev = from.clone();
+    const cur = new THREE.Vector3();
+    Tweens.add({
+      dur: this.dur(baseDur), ease: easeLinear,
+      onUpdate: k => {
+        cur.lerpVectors(from, to, k);
+        cur.y += Math.sin(k * Math.PI) * 1.35;
+        grp.position.copy(cur);
+        if (k > 0.02) grp.lookAt(cur.clone().sub(prev).add(cur));
+        prev.copy(cur);
+      },
+      onDone: () => { disposeObject3D(grp); this.root.remove(grp); onHit?.(); },
+    });
+  }
+
+  /** 黑龙烈焰吐息视觉特效 + 查找目标背后 1 格被穿透的倒霉单位 */
+  _dragonBreathBehind(att, def) {
+    const aw = this.hexWorld(att.col, att.row);
+    const dw = this.hexWorld(def.col, def.row);
+    const dx = dw.x - aw.x, dz = dw.z - aw.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const nx = dx / len, nz = dz / len;
+    // 火焰喷吐锥
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(0.65, 2.8, 10, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xff621a, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+    );
+    cone.position.set(dw.x + nx * 0.4, 0.85, dw.z + nz * 0.4);
+    cone.lookAt(dw.x + nx * 3.5, 0.85, dw.z + nz * 3.5);
+    cone.rotateX(-Math.PI / 2);
+    this.root.add(cone);
+    playRichSfx('dragon_breath');
+    this.particles.burst(dw.x + nx * 0.6, 0.9, dw.z + nz * 0.6, { color: 0xff5a18, n: 26, speed: 3.2, life: 0.6 });
+    Tweens.add({
+      dur: this.dur(0.42), ease: easeOut,
+      onUpdate: k => { cone.scale.set(1 + k * 0.8, 1 + k * 0.4, 1 + k * 0.8); cone.material.opacity = 0.85 * (1 - k); },
+      onDone: () => { disposeObject3D(cone); this.root.remove(cone); },
+    });
+    // 查找紧挨 def 且沿吐息方向直线背后的单位
+    let behind = null, bestDot = 0.72;
+    for (const [c, r] of hexNeighbors(def.col, def.row)) {
+      const cand = this.stackAt(c, r);
+      if (!cand || cand === att) continue;
+      const cw = this.hexWorld(c, r);
+      const bx = cw.x - dw.x, bz = cw.z - dw.z;
+      const bl = Math.hypot(bx, bz) || 1;
+      const dot = (bx * nx + bz * nz) / bl;
+      if (dot > bestDot) { bestDot = dot; behind = cand; }
+    }
+    return behind;
+  }
+
+  /** 近战斩击弧光特效（剑光/利爪挥砍瞬间划破空间） */
+  _spawnSlashArc(target, color = 0xffe49a) {
+    const w = this.hexWorld(target.col, target.row);
+    const arc = new THREE.Mesh(
+      new THREE.TorusGeometry(0.62, 0.055, 6, 18, Math.PI * 0.95),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, side: THREE.DoubleSide })
+    );
+    arc.position.set(w.x, 0.85, w.z);
+    arc.rotation.set(rand(-0.4, 0.4), rand(0, Math.PI * 2), rand(-0.6, 0.6));
+    this.root.add(arc);
+    Tweens.add({
+      dur: this.dur(0.24), ease: easeOut,
+      onUpdate: k => { arc.scale.setScalar(0.75 + k * 0.65); arc.rotation.z += 0.16; arc.material.opacity = 0.95 * (1 - k); },
+      onDone: () => { disposeObject3D(arc); this.root.remove(arc); },
+    });
+  }
+
+  /** 一键即时决算（零动画高速战术模拟，省去清扫低级野怪的漫长等待） */
+  quickResolve() {
+    if (this.over || this.cinematic) return;
+    this.busy = true;
+    this.over = true;
+    this.clearHighlight();
+    this.marker.visible = false;
+    let guard = 0;
+    while (this.aliveStacks(0).length && this.aliveStacks(1).length && guard++ < 80) {
+      const turnOrder = this.aliveStacks().sort((a, b) => this.effSpd(b) - this.effSpd(a) || a.side - b.side);
+      for (const st of turnOrder) st.retaliationsLeft = st.maxRetal;
+      for (const st of turnOrder) {
+        if (!st.alive) continue;
+        const foes = this.aliveStacks(st.side === 0 ? 1 : 0);
+        if (!foes.length) break;
+        const target = [...foes].sort((a, b) => this.scoreTarget(st, b, { shoot: !!st.t.shots }) - this.scoreTarget(st, a, { shoot: !!st.t.shots }))[0];
+        const shoot = !!(st.t.shots && (st.infiniteAmmo || st.shotsLeft > 0));
+        const strikes = (shoot && st.type === 'archer2') || (!shoot && (st.type === 'swordsman2' || st.type === 'wolf')) ? 2 : 1;
+        for (let si = 0; si < strikes && st.alive && target.alive; si++) {
+          if (shoot && !st.infiniteAmmo) st.shotsLeft = Math.max(0, st.shotsLeft - 1);
+          const { dmg } = this.calcDamage(st, target, { shoot, dmgScale: si === 1 && st.type === 'wolf' ? 0.6 : 1 });
+          st.totalDmgDealt = (st.totalDmgDealt || 0) + dmg;
+          const pool = (target.count - 1) * target.t.hp + target.topHP - dmg;
+          const oldC = target.count;
+          if (pool <= 0) { target.count = 0; target.alive = false; }
+          else { target.count = Math.ceil(pool / target.t.hp); target.topHP = pool - (target.count - 1) * target.t.hp; }
+          if (target.side === 1) this.kills += (oldC - target.count);
+          // 幽灵吸血
+          if (st.type === 'ghost' && st.alive) {
+            const p2 = Math.min(st.maxCount * st.t.hp, (st.count - 1) * st.t.hp + st.topHP + Math.round(dmg * 0.25));
+            st.count = Math.ceil(p2 / st.t.hp); st.topHP = p2 - (st.count - 1) * st.t.hp;
+          }
+          // 反击（仅首次近战后）
+          if (si === 0 && !shoot && target.alive && target.retaliationsLeft > 0) {
+            target.retaliationsLeft--;
+            const back = this.calcDamage(target, st, { shoot: false }).dmg;
+            const pA = (st.count - 1) * st.t.hp + st.topHP - back;
+            const oldA = st.count;
+            if (pA <= 0) { st.count = 0; st.alive = false; }
+            else { st.count = Math.ceil(pA / st.t.hp); st.topHP = pA - (st.count - 1) * st.t.hp; }
+            if (st.side === 1) this.kills += (oldA - st.count);
+          }
+        }
+      }
+      this.round++;
+    }
+    const win = this.aliveStacks(1).length === 0;
+    const surviving = this.aliveStacks(0).map(s => ({ type: s.type, count: s.count }));
+    const pStacks = this.stacks.filter(s => s.side === 0);
+    const mvpSt = [...pStacks].sort((a, b) => (b.totalDmgDealt || 0) - (a.totalDmgDealt || 0))[0];
+    const mvp = mvpSt && mvpSt.totalDmgDealt > 0 ? { name: mvpSt.t.name, dmg: mvpSt.totalDmgDealt } : null;
+    sfx(win ? 'win' : 'lose');
+    this.onEnd(win, surviving, this.kills, { mvp, rounds: this.round, quick: true });
+  }
+
+  // ---------- 攻击（含连射/连斩/多反击/吸血/龙息） ----------
+  attack(att, def, { shoot = false, retaliation = false, secondStrike = false } = {}) {
     this.busy = true;
     this.clearHighlight();
     const dw = this.hexWorld(def.col, def.row);
@@ -736,56 +1279,106 @@ export class Battle {
     def.mesh.lookAt(att.mesh.position.x, def.mesh.position.y, att.mesh.position.z);
 
     const doDamage = () => {
-      const { dmg, luck } = this.calcDamage(att, def, { shoot });
+      const dmgScale = secondStrike && att.type === 'wolf' ? 0.6 : 1.0;
+      const { dmg, luck } = this.calcDamage(att, def, { shoot, dmgScale });
+      att.totalDmgDealt = (att.totalDmgDealt || 0) + dmg;
       const kills = this.applyDamage(def, dmg);
-      if (luck) this.ui.floaterAt(def, '幸运一击！', 'buff', 0.1);
+      if (luck) this.ui.floaterAt(def, '幸运一击！', 'crit', 0.1);
+      if (!shoot && (att.type === 'champion' || att.type === 'champion2') && att.hexesMoved >= 2 && !retaliation && !secondStrike) {
+        const pct = Math.min(6, att.hexesMoved) * (att.type === 'champion2' ? 8 : 6);
+        this.ui.floaterAt(att, `骑枪冲锋+${pct}%`, 'crit', 0.05);
+      }
       this.ui.battleLog(
-        `${retaliation ? '【反击】' : ''}${att.t.name}${shoot ? '射击' : '攻击'}${def.t.name}，造成 ${dmg} 伤害${luck ? '（幸运一击）' : ''}${kills ? `，击杀 ${kills}` : ''}`,
+        `${retaliation ? '【反击】' : (secondStrike ? '【连击】' : '')}${att.t.name}${shoot ? '射击' : '攻击'}${def.t.name}，造成 ${dmg} 伤害${luck ? '（幸运一击）' : ''}${kills ? `，击杀 ${kills}` : ''}`,
         att.side === 0 ? 'ally' : 'enemy');
       sfx(shoot ? 'shoot' : 'hit');
-      // 反击
-      if (!shoot && !retaliation && def.alive && !def.retaliated &&
-          hexDistance(att.col, att.row, def.col, def.row) === 1) {
-        def.retaliated = true;
-        Tweens.delay(0.4, () => {
-          if (def.alive && att.alive) this.attack(def, att, { retaliation: true });
+      if (!shoot) this._spawnSlashArc(def, att.side === 0 ? 0xffe49a : 0xff7a6a);
+
+      // 幽灵特技：生命汲取（造成伤害的 25% 转化为自身恢复/复活）
+      if (att.type === 'ghost' && att.alive && dmg > 0) {
+        const drain = Math.max(1, Math.round(dmg * 0.25));
+        const pool = Math.min(att.maxCount * att.t.hp, (att.count - 1) * att.t.hp + att.topHP + drain);
+        att.count = Math.ceil(pool / att.t.hp);
+        att.topHP = pool - (att.count - 1) * att.t.hp;
+        this.ui.updateStackLabel(att);
+        this.ui.floaterAt(att, `汲取+${drain}`, 'heal', 0.2);
+        this.particles.burst(att.mesh.position.x, 0.9, att.mesh.position.z, { color: 0x38bdf8, n: 10, speed: 1.2, up: 1.6, life: 0.55 });
+      }
+
+      // 黑龙特技：烈焰吐息穿透目标背后 1 格！
+      if (att.type === 'dragon' && !shoot && !retaliation) {
+        const behind = this._dragonBreathBehind(att, def);
+        if (behind && behind.alive) {
+          const bDmg = Math.max(1, Math.round(dmg * 0.75));
+          const bKills = this.applyDamage(behind, bDmg);
+          this.ui.battleLog(`【黑龙吐息】烈焰穿透命中背后 ${behind.t.name}，造成 ${bDmg} 伤害${bKills ? `，击杀 ${bKills}` : ''}`, att.side === 0 ? 'ally' : 'enemy');
+        }
+      }
+
+      // 神射手：双重连射（第二箭）
+      if (shoot && !secondStrike && att.type === 'archer2' && att.alive && def.alive && (att.infiniteAmmo || att.shotsLeft > 0)) {
+        Tweens.delay(this.dur(0.24), () => {
+          if (att.alive && def.alive && !this.over) this.attack(att, def, { shoot: true, secondStrike: true });
           else this.finishAction();
         });
+        return;
+      }
+
+      // 反击判定（狮鹫 2 次反击，皇家狮鹫无限反击！）
+      const canRetaliate = !shoot && !retaliation && !secondStrike && def.alive &&
+        def.retaliationsLeft > 0 && def.blindRounds <= 0 &&
+        hexDistance(att.col, att.row, def.col, def.row) === 1;
+
+      const wantDoubleMelee = !shoot && !retaliation && !secondStrike &&
+        (att.type === 'swordsman2' || att.type === 'wolf');
+
+      const afterRetal = () => {
+        if (wantDoubleMelee && att.alive && def.alive && !this.over) {
+          Tweens.delay(this.dur(0.22), () => {
+            if (att.alive && def.alive && !this.over) this.attack(att, def, { secondStrike: true });
+            else this.finishAction();
+          });
+        } else {
+          this.finishAction();
+        }
+      };
+
+      if (canRetaliate) {
+        def.retaliationsLeft--;
+        if (def.retaliationsLeft <= 0) def.retaliated = true;
+        Tweens.delay(this.dur(0.36), () => {
+          if (def.alive && att.alive && !this.over) {
+            this.attack(def, att, { retaliation: true });
+            // 如果原攻方具备十字军/恶狼连击，将在反击完后由 _pendingSecond 接力
+            if (wantDoubleMelee) this._pendingSecond = { att, def };
+          } else afterRetal();
+        });
       } else {
-        Tweens.delay(0.25, () => this.finishAction());
+        Tweens.delay(this.dur(0.24), afterRetal);
       }
     };
 
     if (shoot) {
-      att.shotsLeft--;
-      sfx('arrow');                     // 箭矢破空
-      // 箭矢
+      if (!att.infiniteAmmo) att.shotsLeft--;
+      sfx('arrow');
       const aw = this.hexWorld(att.col, att.row);
-      const arrow = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6),
-        new THREE.MeshBasicMaterial({ color: 0xffe9a0 }));
-      arrow.position.set(aw.x, 0.9, aw.z);
-      this.root.add(arrow);
-      const from = arrow.position.clone();
-      const to = new THREE.Vector3(dw.x, 0.7, dw.z);
-      Tweens.add({
-        dur: 0.28, ease: easeLinear,
-        onUpdate: k => {
-          arrow.position.lerpVectors(from, to, k);
-          arrow.position.y += Math.sin(k * Math.PI) * 1.2;
-        },
-      onDone: () => { disposeObject3D(arrow); this.root.remove(arrow); doDamage(); },
-      });
+      this._spawnArrowProjectile(
+        new THREE.Vector3(aw.x, 0.95, aw.z),
+        new THREE.Vector3(dw.x, 0.72, dw.z),
+        att.type === 'archer2' ? 0x86efac : 0xffe9a0,
+        0.26,
+        doDamage
+      );
     } else {
-      // 近战突进
       const from = att.mesh.position.clone();
-      const lunge = new THREE.Vector3(dw.x, UNIT_Y, dw.z).sub(from).multiplyScalar(0.45).add(from);
+      const lunge = new THREE.Vector3(dw.x, UNIT_Y, dw.z).sub(from).multiplyScalar(0.48).add(from);
       Tweens.add({
-        dur: 0.13, ease: easeOut,
+        dur: this.dur(0.12), ease: easeOut,
         onUpdate: k => att.mesh.position.lerpVectors(from, lunge, k),
         onDone: () => {
           doDamage();
           Tweens.add({
-            dur: 0.16,
+            dur: this.dur(0.15),
             onUpdate: k => att.mesh.position.lerpVectors(lunge, from, k),
           });
         },
@@ -795,6 +1388,14 @@ export class Battle {
 
   finishAction() {
     if (this.over) return;
+    if (this._pendingSecond) {
+      const { att, def } = this._pendingSecond;
+      this._pendingSecond = null;
+      if (att.alive && def.alive) {
+        this.attack(att, def, { secondStrike: true });
+        return;
+      }
+    }
     this.endTurn();
   }
 
@@ -803,16 +1404,17 @@ export class Battle {
     if (this.busy || !this.active || this.active.side !== 0 || this.moved) return;
     sfx('click');
     this.ui.battleLog(`${this.active.t.name} 等待`, 'round');
-    this.queue.push(this.active); // 排到队尾
+    this.queue.push(this.active);
     this.endTurn(false);
   }
 
   defendAction() {
     if (this.busy || !this.active || this.active.side !== 0) return;
     this.active.defending = true;
-    sfx('block');                       // 举盾格挡
+    this.ui.updateStackLabel(this.active);
+    sfx('block');
     this.ui.floaterAt(this.active, '防御', 'buff');
-    this.ui.battleLog(`${this.active.t.name} 防御（防御力 +20%）`, 'round');
+    this.ui.battleLog(`${this.active.t.name} 防御（防御力 +${Math.round((DIFF.defendBonus - 1) * 100)}%）`, 'round');
     sfx('click');
     this.endTurn();
   }
@@ -822,7 +1424,7 @@ export class Battle {
     if (this.spellRound >= this.round) { this.ui.toast('本回合已施放魔法', 'warn'); return; }
     if (this.ui.isSpellMenuOpen()) { this.ui.closeSpellMenu(); return; }
     sfx('click');
-    this.ui.toggleSpellMenu(this.heroMp);
+    this.ui.toggleSpellMenu(this.heroMp, this.mageTier, this.unlockedSpells);
   }
   selectSpell(key) {
     const sp = SPELLS[key];
@@ -838,38 +1440,68 @@ export class Battle {
     this.refreshUI();
   }
 
+  /** 施法时让英雄指挥台释放一束奥术光环 */
+  _heroCastAura(side, color = 0xc084fc) {
+    const hv = side === 0 ? this.playerHeroVisual : this.enemyHeroVisual;
+    if (!hv) return;
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.95, 0.08, 8, 24),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(hv.dais.position.x, 0.6, hv.dais.position.z);
+    this.root.add(ring);
+    Tweens.add({
+      dur: this.dur(0.45), ease: easeOut,
+      onUpdate: k => { ring.position.y = 0.6 + k * 2.1; ring.scale.setScalar(1 + k * 0.6); ring.material.opacity = 0.9 * (1 - k); },
+      onDone: () => { disposeObject3D(ring); this.root.remove(ring); },
+    });
+  }
+
   beamEffect(target, color) {
     const w = this.hexWorld(target.col, target.row);
     const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.3, 9, 8),
+      new THREE.CylinderGeometry(0.2, 0.36, 9.5, 10),
       new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 })
     );
-    beam.position.set(w.x, 4.5, w.z);
+    beam.position.set(w.x, 4.7, w.z);
     this.root.add(beam);
     Tweens.add({
-      dur: 0.45, ease: easeLinear,
-      onUpdate: k => { beam.material.opacity = 0.9 * (1 - k); beam.scale.x = beam.scale.z = 1 + k * 1.5; },
+      dur: this.dur(0.45), ease: easeLinear,
+      onUpdate: k => { beam.material.opacity = 0.9 * (1 - k); beam.scale.x = beam.scale.z = 1 + k * 1.6; },
       onDone: () => { disposeObject3D(beam); this.root.remove(beam); },
     });
   }
-  explodeEffect(target) {
-    sfx('fireball');                    // 火球轰鸣
+
+  explodeEffect(target, scaleMax = 4.2, color = 0xff7a2a) {
+    sfx('fireball');
     const w = this.hexWorld(target.col, target.row);
     const ball = new THREE.Mesh(
       new THREE.SphereGeometry(0.5, 12, 10),
-      new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0.85 })
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.88 })
     );
     ball.position.set(w.x, 0.6, w.z);
     this.root.add(ball);
+    // 地面冲击波光环
+    const wave = new THREE.Mesh(
+      new THREE.RingGeometry(0.3, 0.65, 24),
+      new THREE.MeshBasicMaterial({ color: 0xffd76b, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+    );
+    wave.rotation.x = -Math.PI / 2;
+    wave.position.set(w.x, 0.22, w.z);
+    this.root.add(wave);
     Tweens.add({
-      dur: 0.4, ease: easeOut,
-      onUpdate: k => { ball.scale.setScalar(1 + k * 4); ball.material.opacity = 0.85 * (1 - k); },
-      onDone: () => { disposeObject3D(ball); this.root.remove(ball); },
+      dur: this.dur(0.42), ease: easeOut,
+      onUpdate: k => {
+        ball.scale.setScalar(1 + k * scaleMax); ball.material.opacity = 0.88 * (1 - k);
+        wave.scale.setScalar(1 + k * scaleMax * 1.25); wave.material.opacity = 0.85 * (1 - k);
+      },
+      onDone: () => { disposeObject3D(ball); disposeObject3D(wave); this.root.remove(ball); this.root.remove(wave); },
     });
-    this.particles.burst(w.x, 0.8, w.z, { color: 0xff7a2a, n: 26, speed: 3.2, life: 0.7 });
-    this.shake(0.3);
+    this.particles.burst(w.x, 0.8, w.z, { color, n: 32, speed: 3.4, life: 0.72 });
+    this.shake(0.32);
   }
-  // 折线闪电
+
   lightning(from, to, color = 0x9fd8ff) {
     const pts = [];
     const segs = 9;
@@ -883,7 +1515,7 @@ export class Battle {
     const line = new THREE.Line(g, m);
     this.root.add(line);
     Tweens.add({
-      dur: 0.32, ease: easeLinear,
+      dur: this.dur(0.32), ease: easeLinear,
       onUpdate: k => { m.opacity = 1 - k; },
       onDone: () => { this.root.remove(line); g.dispose(); m.dispose(); },
     });
@@ -895,18 +1527,31 @@ export class Battle {
     this.heroMp -= sp.cost;
     this.spellRound = this.round;
     this.busy = true;
+    this.onSpellCast?.();
+    this._heroCastAura(0);
     sfx('magic');
+
     const lvl = this.hero.level;
-    const sorc = 1 + 0.15 * this.skill('sorcery'); // 魔力加成
+    const sorc = (1 + 0.15 * this.skill('sorcery')) * (1 + (this.heroBonus.spellPct || 0));
     const done = () => { this.busy = false; this.checkEnd() || this.refreshUI(); };
+
+    // 黑龙魔法免疫校验（单点敌方法术）
+    const isMagicImmune = st => st && st.type === 'dragon';
+    if (sp.target === 'enemy' && ['arrow', 'slow', 'blind'].includes(key) && isMagicImmune(target)) {
+      this.beamEffect(target, 0xc084fc);
+      this.ui.floaterAt(target, '魔法免疫！', 'buff');
+      this.ui.battleLog(`黑龙免疫了【${sp.name}】！`, 'spell');
+      Tweens.delay(this.dur(0.25), done);
+      return;
+    }
+
     if (key === 'arrow') {
       const dmg = Math.round((50 + 15 * (lvl - 1)) * sorc);
-      // 天降闪电
       const w = this.hexWorld(target.col, target.row);
       this.lightning(new THREE.Vector3(w.x + rand(-1, 1), 9, w.z + rand(-1, 1)), new THREE.Vector3(w.x, 0.6, w.z), 0x9fd8ff);
       this.lightning(new THREE.Vector3(w.x + rand(-1, 1), 9, w.z + rand(-1, 1)), new THREE.Vector3(w.x, 0.6, w.z), 0xc8e8ff);
       this.shake(0.18);
-      Tweens.delay(0.15, () => {
+      Tweens.delay(this.dur(0.15), () => {
         const kills = this.applyDamage(target, dmg);
         this.ui.battleLog(`英雄施放【魔法神箭】，${target.t.name} 受到 ${dmg} 伤害${kills ? `，击杀 ${kills}` : ''}`, 'spell');
         done();
@@ -915,8 +1560,8 @@ export class Battle {
       const amount = Math.round((40 + 20 * (lvl - 1)) * sorc);
       this.beamEffect(target, 0x7dff6a);
       const w = this.hexWorld(target.col, target.row);
-      this.particles.burst(w.x, 0.7, w.z, { color: 0x7dff6a, n: 16, speed: 0.9, up: 2.4, life: 0.9 });
-      Tweens.delay(0.15, () => {
+      this.particles.burst(w.x, 0.7, w.z, { color: 0x7dff6a, n: 18, speed: 0.9, up: 2.5, life: 0.9 });
+      Tweens.delay(this.dur(0.15), () => {
         const before = target.count;
         const pool = Math.min(target.maxCount * target.t.hp, (target.count - 1) * target.t.hp + target.topHP + amount);
         target.count = Math.ceil(pool / target.t.hp);
@@ -930,66 +1575,154 @@ export class Battle {
     } else if (key === 'fireball') {
       const dmg = Math.round((40 + 15 * (lvl - 1)) * sorc);
       this.explodeEffect(target);
-      Tweens.delay(0.2, () => {
+      Tweens.delay(this.dur(0.2), () => {
         const victims = [target];
         for (const [c, r] of hexNeighbors(target.col, target.row)) {
           const v = this.stackAt(c, r);
           if (v) victims.push(v);
         }
-        for (const v of victims) this.applyDamage(v, dmg);
-        this.ui.battleLog(`英雄施放【烈火火球】，${victims.length} 支部队各受到 ${dmg} 伤害`, 'spell');
+        let hitN = 0;
+        for (const v of victims) {
+          if (isMagicImmune(v)) { this.ui.floaterAt(v, '魔法免疫', 'buff'); continue; }
+          this.applyDamage(v, dmg); hitN++;
+        }
+        this.ui.battleLog(`英雄施放【烈火火球】，${hitN} 支部队各受到 ${dmg} 伤害`, 'spell');
         done();
       });
     } else if (key === 'haste') {
       target.spdBonus += 3;
       target.slowRounds = 0;
+      this.ui.updateStackLabel(target);
       const w = this.hexWorld(target.col, target.row);
-      this.particles.burst(w.x, 0.5, w.z, { color: 0x7db3ff, n: 12, speed: 1.2, up: 1.8, life: 0.6 });
+      this.particles.burst(w.x, 0.5, w.z, { color: 0x7db3ff, n: 14, speed: 1.3, up: 1.9, life: 0.6 });
       this.ui.floaterAt(target, '速度+3', 'buff');
       this.ui.battleLog(`英雄施放【攻击加速】，${target.t.name} 速度 +3`, 'spell');
       done();
     } else if (key === 'slow') {
-      target.slowRounds = 3; // 持续 2 个敌方回合（含本回合）
+      target.slowRounds = 3;
       target.spdBonus = 0;
+      this.ui.updateStackLabel(target);
       this.beamEffect(target, 0x8a9fd8);
       const w = this.hexWorld(target.col, target.row);
       this.particles.burst(w.x, 0.6, w.z, { color: 0x8a9fd8, n: 12, speed: 0.8, up: 1.2, life: 0.8 });
       this.ui.floaterAt(target, '减速', 'buff');
       this.ui.battleLog(`英雄施放【减速】，${target.t.name} 速度减半`, 'spell');
-      Tweens.delay(0.15, done);
+      Tweens.delay(this.dur(0.15), done);
     } else if (key === 'bless') {
-      target.blessRounds = 4; // 持续 3 个己方回合（含本回合）
+      target.blessRounds = 4;
+      this.ui.updateStackLabel(target);
       this.beamEffect(target, 0xffd76b);
       const w = this.hexWorld(target.col, target.row);
       this.particles.burst(w.x, 0.7, w.z, { color: 0xffd76b, n: 16, speed: 1.0, up: 2.2, life: 0.8 });
       this.ui.floaterAt(target, '祝福', 'buff');
       this.ui.battleLog(`英雄施放【祝福】，${target.t.name} 将造成最大伤害`, 'spell');
-      Tweens.delay(0.15, done);
+      Tweens.delay(this.dur(0.15), done);
+    } else if (key === 'shield') {
+      target.shieldRounds = 4;
+      this.ui.updateStackLabel(target);
+      this.beamEffect(target, 0xd4af37);
+      this.ui.floaterAt(target, '石肤护盾', 'buff');
+      this.ui.battleLog(`英雄施放【石肤护盾】，${target.t.name} 受到近战伤害 -30%`, 'spell');
+      Tweens.delay(this.dur(0.15), done);
+    } else if (key === 'bloodlust') {
+      target.bloodlustRounds = 3;
+      this.ui.updateStackLabel(target);
+      this.beamEffect(target, 0xef4444);
+      this.ui.floaterAt(target, '嗜血狂暴', 'crit');
+      this.ui.battleLog(`英雄施放【嗜血狂暴】，${target.t.name} 攻击 +4 且近战伤害 +15%`, 'spell');
+      Tweens.delay(this.dur(0.15), done);
+    } else if (key === 'blind') {
+      if (target.type === 'skeleton' || target.type === 'ghost') {
+        this.ui.floaterAt(target, '亡灵免疫！', 'buff');
+        this.ui.battleLog(`亡灵部队免疫【失明术】！`, 'spell');
+      } else {
+        target.blindRounds = 2;
+        this.ui.updateStackLabel(target);
+        this.beamEffect(target, 0xfbbf24);
+        this.ui.floaterAt(target, '失明！', 'buff');
+        this.ui.battleLog(`英雄施放【失明术】，${target.t.name} 暂时无法行动`, 'spell');
+      }
+      Tweens.delay(this.dur(0.2), done);
+    } else if (key === 'frost') {
+      const dmg = Math.round((35 + 12 * (lvl - 1)) * sorc);
+      const ringHexes = hexNeighbors(target.col, target.row);
+      for (const [c, r] of ringHexes) {
+        if (c < 0 || r < 0 || c >= BC || r >= BR) continue;
+        const w = this.hexWorld(c, r);
+        this.particles.burst(w.x, 0.7, w.z, { color: 0x38bdf8, n: 10, speed: 1.6, up: 2.2, life: 0.65 });
+      }
+      this.shake(0.22);
+      Tweens.delay(this.dur(0.2), () => {
+        let hits = 0;
+        for (const [c, r] of ringHexes) {
+          const v = this.stackAt(c, r);
+          if (!v) continue;
+          if (isMagicImmune(v)) { this.ui.floaterAt(v, '魔法免疫', 'buff'); continue; }
+          v.slowRounds = Math.max(v.slowRounds, 2);
+          this.applyDamage(v, dmg);
+          hits++;
+        }
+        this.ui.battleLog(`英雄施放【寒冰之环】，冻结外环 ${hits} 支部队各受 ${dmg} 伤害并减速`, 'spell');
+        done();
+      });
+    } else if (key === 'meteor') {
+      const dmg = Math.round((75 + 20 * (lvl - 1)) * sorc);
+      const w = this.hexWorld(target.col, target.row);
+      const rock = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.68),
+        new THREE.MeshBasicMaterial({ color: 0xff5a18 })
+      );
+      rock.position.set(w.x - 3.5, 11, w.z - 2.0);
+      this.root.add(rock);
+      Tweens.add({
+        dur: this.dur(0.32), ease: easeLinear,
+        onUpdate: k => {
+          rock.position.lerpVectors(new THREE.Vector3(w.x - 3.5, 11, w.z - 2.0), new THREE.Vector3(w.x, 0.5, w.z), k);
+          rock.rotation.x += 0.25; rock.rotation.z += 0.18;
+        },
+        onDone: () => {
+          disposeObject3D(rock); this.root.remove(rock);
+          this.explodeEffect(target, 5.5, 0xff4411);
+          const victims = [target];
+          for (const [c, r] of hexNeighbors(target.col, target.row)) {
+            const v = this.stackAt(c, r);
+            if (v) victims.push(v);
+          }
+          let hitN = 0;
+          for (const v of victims) {
+            if (isMagicImmune(v)) { this.ui.floaterAt(v, '魔法免疫', 'buff'); continue; }
+            this.applyDamage(v, dmg); hitN++;
+          }
+          this.ui.battleLog(`英雄召唤【陨石风暴】！轰击 ${hitN} 支部队各造成 ${dmg} 毁灭伤害！`, 'spell');
+          done();
+        },
+      });
     } else if (key === 'chain') {
-      // 连环闪电：目标 + 最近的至多 2 个其他敌人
       const targets = [target];
       const others = this.aliveStacks(1).filter(s => s !== target)
         .sort((a, b) => hexDistance(target.col, target.row, a.col, a.row) - hexDistance(target.col, target.row, b.col, b.row));
       targets.push(...others.slice(0, 2));
       const dmgs = [60 + 10 * (lvl - 1), 45 + 7 * (lvl - 1), 30 + 5 * (lvl - 1)].map(d => Math.round(d * sorc));
-      let i = 0;
-      let prevPos = null;
+      let i = 0, prevPos = null;
       const strike = () => {
         if (i >= targets.length) { done(); return; }
         const t = targets[i];
         if (t.alive) {
           const w = this.hexWorld(t.col, t.row);
           const toPos = new THREE.Vector3(w.x, 0.7, w.z);
-          // 从天而降 + 链到上一个目标
           this.lightning(new THREE.Vector3(w.x + rand(-0.8, 0.8), 8.5, w.z + rand(-0.8, 0.8)), toPos, 0xc8e8ff);
           if (prevPos) this.lightning(prevPos, toPos, 0x9fd8ff);
           prevPos = toPos;
           this.shake(0.14);
-          const kills = this.applyDamage(t, dmgs[i]);
-          this.ui.battleLog(`【连环闪电】第${i + 1}击命中 ${t.t.name}，${dmgs[i]} 伤害${kills ? `，击杀 ${kills}` : ''}`, 'spell');
+          if (isMagicImmune(t)) {
+            this.ui.floaterAt(t, '魔法免疫', 'buff');
+          } else {
+            const kills = this.applyDamage(t, dmgs[i]);
+            this.ui.battleLog(`【连环闪电】第${i + 1}击命中 ${t.t.name}，${dmgs[i]} 伤害${kills ? `，击杀 ${kills}` : ''}`, 'spell');
+          }
         }
         i++;
-        Tweens.delay(0.3, strike);
+        Tweens.delay(this.dur(0.28), strike);
       };
       strike();
     }
@@ -1008,82 +1741,87 @@ export class Battle {
     }
     this.ui.battleLog('英雄下令撤退！损失 25% 兵力', 'round');
     sfx('lose');
-    Tweens.delay(0.5, () => this.onEnd('retreat', surviving, this.kills));
+    Tweens.delay(0.22, () => this.onEnd('retreat', surviving, this.kills));
   }
 
-  // ---------- 伤害预估 ----------
+  // ---------- 战术伤害预估 ----------
   previewDamage(att, def) {
     const shoot = this.canShoot(att);
-    const heroA = att.side === 0 ? this.hero.atk : this.enemyHero.atk;
-    const heroD = def.side === 0 ? this.hero.def : this.enemyHero.def;
-    const A = att.t.atk + heroA;
-    let D = def.t.def + heroD;
-    if (def.defending) D = Math.round(D * DIFF.defendBonus);
-    // 与 calcDamage 保持同一套分阵营系数，否则预估与实伤会对不上
-    const C = damageCoef(att.side);
-    let mult = A >= D
-      ? 1 + C.atkFactor * Math.min(A - D, C.atkCap)
-      : Math.max(C.minMult, 1 - C.defFactor * Math.min(D - A, C.defCap));
-    if (!shoot && att.t.shots) mult *= DIFF.shooterMeleeMult;
-    if (att.side === 0 && !shoot) mult *= 1 + 0.1 * this.skill('offense');
-    if (def.side === 0) mult *= 1 - 0.07 * this.skill('armorer');
+    const { mult, notes } = this._combatModifiers(att, def, shoot);
+    const strikes = (shoot && att.type === 'archer2') ? 2 : (!shoot && att.type === 'swordsman2' ? 2 : 1);
+    if (strikes === 2) notes.push(shoot ? '双重连射x2' : '十字连斩x2');
     const baseMax = att.blessRounds > 0 ? Math.round(att.t.dmg[1] * DIFF.blessBonus) : att.t.dmg[1];
-    const min = Math.max(1, Math.round(att.t.dmg[0] * att.count * mult));
-    const max = Math.max(1, Math.round(baseMax * att.count * mult));
+    const min = Math.max(1, Math.round(att.t.dmg[0] * att.count * mult)) * strikes;
+    const max = Math.max(1, Math.round(baseMax * att.count * mult)) * strikes;
     const pool = (def.count - 1) * def.t.hp + def.topHP;
     const killsOf = dmg => {
       const rest = pool - dmg;
       return rest <= 0 ? def.count : def.count - Math.ceil(rest / def.t.hp);
     };
-    return { min, max, killsMin: killsOf(min), killsMax: killsOf(max), shoot };
+    const willRetaliate = !shoot && def.retaliationsLeft > 0 && def.blindRounds <= 0 && killsOf(min) < def.count;
+    return { min, max, killsMin: killsOf(min), killsMax: killsOf(max), shoot, willRetaliate, notes };
   }
 
-  // ---------- AI ----------
-  // ---------- AI 辅助：目标价值评估 ----------
-  /** 一支部队的「威胁值」：输出能力 x 存活量。用来判断谁最该被优先干掉。 */
+  // ---------- 战术 AI（兼容敌方 AI 与我方自动战斗） ----------
   threatOf(st) {
     const t = st.t;
     const dmg = (t.dmg[0] + t.dmg[1]) / 2 * st.count;
-    const rangedBonus = t.shots && st.shotsLeft > 0 ? 1.35 : 1;   // 射手不用近身，威胁更持久
-    const flyBonus = t.fly ? 1.15 : 1;                             // 飞行机动性强
-    return dmg * rangedBonus * flyBonus;
+    const rangedBonus = t.shots && (st.infiniteAmmo || st.shotsLeft > 0) ? 1.35 : 1;
+    const flyBonus = t.fly ? 1.15 : 1;
+    const doubleBonus = (st.type === 'archer2' || st.type === 'swordsman2') ? 1.4 : 1;
+    return dmg * rangedBonus * flyBonus * doubleBonus;
   }
 
-  /** 一支部队剩余总血量（用于判断能否一击打死）。 */
   poolOf(st) { return (st.count - 1) * st.t.hp + st.topHP; }
 
-  /**
-   * 攻击目标打分：预期伤害 + 击杀奖励 + 威胁权重 - 反击惩罚。
-   * 这是 AI 从「打最近的」升级为「打最该打的」的核心。
-   */
   scoreTarget(att, def, { shoot = false } = {}) {
     const p = this.previewDamage(att, def);
     const avg = (p.min + p.max) / 2;
     const pool = this.poolOf(def);
     let score = avg;
-    // 能一击打死：巨大加成（少一支部队 = 永久少一份输出）
     if (avg >= pool) score += this.threatOf(def) * 2.2;
     else {
-      // 打不死也按「削掉对方多少威胁」计价
       score += this.threatOf(def) * (avg / Math.max(pool, 1)) * 1.1;
-      // 残血目标优先（补刀价值高）
       const hpRatio = pool / Math.max(this.poolOf({ ...def, count: def.maxCount, topHP: def.t.hp }), 1);
       if (hpRatio < 0.34) score *= 1.25;
     }
-    // 近战会吃反击：按对方反打的期望伤害折价（已反击过的不算）
-    if (!shoot && def.alive && !def.retaliated) {
+    if (!shoot && def.alive && !def.retaliated && def.retaliationsLeft > 0 && def.blindRounds <= 0) {
       const back = this.previewDamage(def, att);
       score -= (back.min + back.max) / 2 * 0.6;
     }
     return score;
   }
 
+  /** 敌方英雄每回合智能施法（魔法神箭/减速/嗜血） */
+  _maybeEnemyHeroCast() {
+    if (!this.enemyHero?.canCast || (this.enemyHero.mp || 0) < 4 || this.enemySpellRound >= this.round) return false;
+    const targets = this.aliveStacks(0);
+    if (!targets.length) return false;
+    this.enemySpellRound = this.round;
+    this.enemyHero.mp -= 4;
+    this._heroCastAura(1, 0xef4444);
+    sfx('magic');
+    // 优先集火最脆高威胁我方射手，或释放魔法神箭
+    const pick = [...targets].sort((a, b) => this.threatOf(b) - this.threatOf(a))[0];
+    const dmg = Math.round((32 + this.enemyHero.atk * 10) * DIFF.bossScale);
+    const w = this.hexWorld(pick.col, pick.row);
+    this.lightning(new THREE.Vector3(w.x, 8.5, w.z), new THREE.Vector3(w.x, 0.7, w.z), 0xff6b5a);
+    const kills = this.applyDamage(pick, dmg);
+    this.ui.battleLog(`敌方英雄施放【暗影神箭】，${pick.t.name} 受到 ${dmg} 伤害${kills ? `，阵亡 ${kills}` : ''}`, 'enemy');
+    return true;
+  }
+
   aiAct(st) {
     if (this.over || !st.alive) { this.endTurn(); return; }
-    const targets = this.aliveStacks(0);
+    const foeSide = st.side === 0 ? 1 : 0;
+    const targets = this.aliveStacks(foeSide);
     if (!targets.length) { this.endTurn(); return; }
 
-    // —— 远程：不再「射最近的」，改为射收益最高的（优先秒杀 / 优先干掉射手）——
+    // 敌方英雄回合施法机会
+    if (st.side === 1 && this._maybeEnemyHeroCast()) {
+      if (this.checkEnd()) return;
+    }
+
     if (this.canShoot(st)) {
       let best = targets[0], bestScore = -Infinity;
       for (const t of targets) {
@@ -1094,7 +1832,6 @@ export class Battle {
       return;
     }
 
-    // —— 近战且已贴身：在相邻目标里挑收益最高的（原来是取 adj[0]，等于随机）——
     const adj = this.adjacentEnemies(st);
     if (adj.length) {
       let best = adj[0], bestScore = -Infinity;
@@ -1106,35 +1843,30 @@ export class Battle {
       return;
     }
 
-    // —— 需要移动：评估「移动到某格 + 攻击某目标」的组合收益 ——
     const reach = this.computeReach(st);
     const spd = this.effSpd(st);
     let bestPlan = null, bestScore = -Infinity;
     for (const node of reach.values()) {
       if (node.noLand) continue;
-      // 该格相邻有哪些敌人？
       let hitBest = null, hitScore = -Infinity;
       for (const [c, r] of hexNeighbors(node.c, node.r)) {
         const e = this.stackAt(c, r);
-        if (!e || e.side !== 0) continue;
+        if (!e || e.side !== foeSide) continue;
         const sc = this.scoreTarget(st, e);
         if (sc > hitScore) { hitScore = sc; hitBest = e; }
       }
       let score;
       if (hitBest) {
-        // 本回合就能打到：收益 = 攻击得分，早到一步略微加分
         score = hitScore + (spd - node.d) * 0.5;
       } else {
-        // 打不到：按「离最有价值目标更近」计分，负值确保永远劣于能打到的方案
-        let nearest = Infinity, nearestT = null;
+        let nearest = Infinity;
         for (const t of targets) {
           const d = hexDistance(node.c, node.r, t.col, t.row);
-          const w = d - this.threatOf(t) / 400;     // 威胁高的目标更值得靠近
-          if (w < nearest) { nearest = w; nearestT = t; }
+          const w = d - this.threatOf(t) / 400;
+          if (w < nearest) nearest = w;
         }
         score = -1000 - nearest * 10;
-        // 射手被逼近战会被减半伤害，所以让己方射手尽量别主动贴脸（保持距离找机会）
-        if (st.t.shots && st.shotsLeft > 0) score -= 300;
+        if (st.t.shots && (st.infiniteAmmo || st.shotsLeft > 0)) score -= 300;
       }
       if (score > bestScore) { bestScore = score; bestPlan = { node, target: hitBest }; }
     }
@@ -1142,7 +1874,6 @@ export class Battle {
     if (!bestPlan) { st.defending = true; this.endTurn(); return; }
     this.active = st;
     this.moveActive(bestPlan.node, () => {
-      // 移动后重新确认目标仍可打（期间可能已阵亡）
       const adj2 = this.adjacentEnemies(st);
       if (!adj2.length) { this.endTurn(); return; }
       let best = adj2[0], sc0 = -Infinity;
@@ -1156,21 +1887,27 @@ export class Battle {
 
   // ---------- 帧更新 ----------
   update(dt, camera) {
-    dt *= this.timeScale;  // 结算慢镜头缩放（影响场景动画，不影响 Tweens 计时）
+    dt *= this.timeScale;
     this.time += dt;
-    // 震屏衰减
     if (this.shakeAmt > 0.005) {
       this.root.position.set(
         (Math.random() - 0.5) * 2 * this.shakeAmt,
         (Math.random() - 0.5) * 1 * this.shakeAmt,
         (Math.random() - 0.5) * 2 * this.shakeAmt);
-      this.shakeAmt *= Math.pow(0.02, dt); // 快速衰减
+      this.shakeAmt *= Math.pow(0.02, dt);
     } else if (this.shakeAmt !== 0) {
       this.shakeAmt = 0;
       this.root.position.set(0, 0, 0);
     }
     this.particles.update(dt);
-    // 火盆火焰跳动
+    // 黑龙巢穴熔岩动态流动与上升火星
+    if (this.lavaMat) {
+      if (this.lavaMat.uniforms?.uTime) this.lavaMat.uniforms.uTime.value = this.time;
+      if (Math.random() < dt * 9) {
+        const a = Math.random() * Math.PI * 2;
+        this.particles.burst(Math.cos(a) * 14, 0.25, Math.sin(a) * 10, { color: 0xff7824, n: 1, speed: 0.55, up: 3.6, life: 1.35 });
+      }
+    }
     if (this.fireBalls) {
       for (let i = 0; i < this.fireBalls.length; i++) {
         const f = this.fireBalls[i];
@@ -1178,21 +1915,18 @@ export class Battle {
         f.scale.set(s, s * (1 + Math.sin(this.time * 13 + i) * 0.12), s);
       }
     }
-    // 主动单位标记（结算动画期间隐藏）
     if (this.active && this.active.alive && !this.cinematic) {
       const st = this.active;
       this.marker.visible = true;
-      this.marker.position.set(st.mesh.position.x, 1.7 + Math.sin(this.time * 4) * 0.12, st.mesh.position.z);
-      this.marker.rotation.y += dt * 2;
+      this.marker.position.set(st.mesh.position.x, 1.78 + Math.sin(this.time * 4) * 0.12, st.mesh.position.z);
+      this.marker.rotation.y += dt * 2.2;
     } else {
       this.marker.visible = false;
     }
-    // 待机动画 + 标签位置
     for (const st of this.stacks) {
       if (!st.alive) continue;
       if (!this.busy) {
         st.mesh.position.y = UNIT_Y + Math.sin(this.time * 2.5 + st.id) * 0.02;
-        // 单 mesh glb 模型待机：轻微呼吸式起伏
         if (st.mesh.userData.fromGltf) {
           const anim = st.mesh.userData.anim;
           if (!anim || !anim.legs) tiltNode(st.mesh).rotation.x = Math.sin(this.time * 1.5 + st.id) * 0.015;
@@ -1224,7 +1958,7 @@ export class Battle {
 // ================= 粒子系统（加法混合光点池） =================
 class Particles {
   constructor(root) {
-    this.N = 600;
+    this.N = 700;
     this.pos = new Float32Array(this.N * 3);
     this.col = new Float32Array(this.N * 3);
     this.vel = new Float32Array(this.N * 3);
@@ -1234,7 +1968,7 @@ class Particles {
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
     this.geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
     this.points = new THREE.Points(this.geo, new THREE.PointsMaterial({
-      size: 0.13, vertexColors: true, transparent: true, opacity: 0.95,
+      size: 0.14, vertexColors: true, transparent: true, opacity: 0.95,
       depthWrite: false, blending: THREE.AdditiveBlending,
     }));
     this.points.frustumCulled = false;
@@ -1272,7 +2006,7 @@ class Particles {
       this.pos[i * 3] += this.vel[i * 3] * dt;
       this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
       this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
-      this.vel[i * 3 + 1] -= 5.5 * dt; // 重力
+      this.vel[i * 3 + 1] -= 5.2 * dt;
     }
     if (any) this.geo.attributes.position.needsUpdate = true;
   }

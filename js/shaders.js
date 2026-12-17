@@ -1,0 +1,332 @@
+// ================= 自定义风格化 GLSL 着色器与程序化材质 =================
+import * as THREE from 'three';
+
+/**
+ * 风格化奇幻海洋 ShaderMaterial：
+ * - 浅滩碧绿 → 近海蔚蓝 → 深海藏青（根据地形岸线距离贴图平滑过渡）
+ * - 海岸线动态白色浪花拍岸（随时间推进与消散）
+ * - 多频波纹法线 + 阳光波光高光 + 菲涅耳天空倒影 + 昼夜雾气融合
+ *
+ * @param {THREE.DataTexture|null} shoreTex  R通道=岸距[0..1]（0=陆地/贴岸, 1=远海），G通道=水深
+ * @param {number} mapWorldW  大地图世界宽度（如 80）
+ * @param {number} mapWorldH  大地图世界高度（如 80）
+ */
+export function makeOceanMaterial(shoreTex, mapWorldW = 80, mapWorldH = 80) {
+  return new THREE.ShaderMaterial({
+    transparent: false,
+    depthWrite: true,
+    uniforms: {
+      uTime:       { value: 0 },
+      uSunDir:     { value: new THREE.Vector3(0.55, 0.72, 0.32).normalize() },
+      uSunColor:   { value: new THREE.Color(0xfff2d8) },
+      uSunInt:     { value: 1.4 },
+      uSkyColor:   { value: new THREE.Color(0x87b5e0) },
+      uFogColor:   { value: new THREE.Color(0x87b5e0) },
+      uFogNear:    { value: 72.0 },
+      uFogFar:     { value: 190.0 },
+      uShallowCol: { value: new THREE.Color(0x3ba8b2) },
+      uMidCol:     { value: new THREE.Color(0x1f6494) },
+      uDeepCol:    { value: new THREE.Color(0x11365e) },
+      uShoreTex:   { value: shoreTex },
+      uMapSize:    { value: new THREE.Vector2(mapWorldW, mapWorldH) },
+      uHasShore:   { value: shoreTex ? 1.0 : 0.0 },
+    },
+    vertexShader: /* glsl */`
+      uniform float uTime;
+      varying vec3 vWorldPos;
+      varying float vFogDepth;
+
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        // 轻微全局海面起伏
+        float w = sin(wp.x * 0.22 + uTime * 1.15) * 0.045
+                + cos(wp.z * 0.27 - uTime * 0.95) * 0.04;
+        wp.y += w;
+        vWorldPos = wp.xyz;
+        vec4 mvPosition = viewMatrix * wp;
+        vFogDepth = -mvPosition.z;
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: /* glsl */`
+      uniform float uTime;
+      uniform vec3 uSunDir;
+      uniform vec3 uSunColor;
+      uniform float uSunInt;
+      uniform vec3 uSkyColor;
+      uniform vec3 uFogColor;
+      uniform float uFogNear;
+      uniform float uFogFar;
+      uniform vec3 uShallowCol;
+      uniform vec3 uMidCol;
+      uniform vec3 uDeepCol;
+      uniform sampler2D uShoreTex;
+      uniform vec2 uMapSize;
+      uniform float uHasShore;
+
+      varying vec3 vWorldPos;
+      varying float vFogDepth;
+
+      // 简易平滑噪声（无贴图依赖、极轻量）
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      }
+      float fbm2(vec2 p) {
+        float v = 0.0;
+        v += 0.55 * vnoise(p);
+        v += 0.30 * vnoise(p * 2.07 + vec2(17.1, 31.4));
+        v += 0.15 * vnoise(p * 4.13 - vec2(11.7, 8.3));
+        return v;
+      }
+
+      void main() {
+        vec2 xz = vWorldPos.xz;
+        float t = uTime;
+
+        // 1) 岸距采样（地图范围外平滑线性外推，彻底消除边界直缝！）
+        float shoreDist = 1.0;
+        if (uHasShore > 0.5) {
+          vec2 uv = xz / uMapSize + 0.5;
+          vec2 clampedUv = clamp(uv, vec2(0.002), vec2(0.998));
+          float edgeDist = texture2D(uShoreTex, clampedUv).r;
+          vec2 over = max(abs(uv - 0.5) - 0.5, vec2(0.0)) * uMapSize;
+          // 地图每格 TILE=2，MAX_DIST=5.5 格 = 11.0 世界单位
+          shoreDist = clamp(edgeDist + length(over) / 11.0, 0.0, 1.0);
+        }
+
+        // 2) 多向海浪波纹噪声与法线扰动
+        vec2 p1 = xz * 0.28 + vec2(t * 0.35, t * 0.22);
+        vec2 p2 = xz * 0.52 + vec2(-t * 0.28, t * 0.41);
+        float n1 = fbm2(p1);
+        float n2 = fbm2(p2);
+        float wave = (n1 + n2) * 0.5;
+
+        // 近似法线（风格化波光）
+        float eps = 0.22;
+        float wx = (fbm2(p1 + vec2(eps, 0.0)) + fbm2(p2 + vec2(eps, 0.0))) * 0.5 - wave;
+        float wz = (fbm2(p1 + vec2(0.0, eps)) + fbm2(p2 + vec2(0.0, eps))) * 0.5 - wave;
+        vec3 N = normalize(vec3(-wx * 1.9, 1.0, -wz * 1.9));
+
+        // 3) 水深色彩梯度
+        float shallowMask = 1.0 - smoothstep(0.02, 0.34, shoreDist);
+        float deepMask = smoothstep(0.30, 0.92, shoreDist);
+        vec3 waterCol = mix(uMidCol, uDeepCol, deepMask);
+        waterCol = mix(waterCol, uShallowCol, shallowMask);
+
+        // 风格化水面波峰亮纹（柔和卡通水纹）
+        float crest = smoothstep(0.62, 0.78, wave);
+        waterCol += vec3(0.08, 0.13, 0.16) * crest * (0.45 + 0.55 * clamp(uSunInt, 0.2, 1.5));
+
+        // 4) 海岸精致拍岸白沫（细腻双层涌浪环）
+        if (shoreDist < 0.20) {
+          float foamBand = 1.0 - smoothstep(0.0, 0.17, shoreDist);
+          float ripple = sin(shoreDist * 48.0 - t * 2.4 + n1 * 5.2);
+          float foam1 = smoothstep(0.66, 0.92, ripple) * foamBand;
+          float foamEdge = (1.0 - smoothstep(0.0, 0.055, shoreDist)) * (0.55 + 0.45 * n2);
+          float foam = clamp(max(foam1 * 0.62, foamEdge), 0.0, 1.0);
+          vec3 foamCol = mix(vec3(0.62, 0.72, 0.84), vec3(0.97, 0.99, 1.0), clamp(uSunInt * 0.78, 0.25, 1.0));
+          waterCol = mix(waterCol, foamCol, foam * 0.76);
+        }
+
+        // 5) 光照 + 阳光高光 + 菲涅耳天空反射
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 L = normalize(uSunDir);
+        float ndl = max(dot(N, L), 0.0);
+        float ambient = 0.42 + 0.28 * clamp(uSunInt, 0.15, 1.4);
+        vec3 lit = waterCol * (ambient + ndl * 0.52 * clamp(uSunInt, 0.15, 1.5)) * mix(vec3(0.7, 0.78, 0.95), uSunColor, clamp(uSunInt * 0.7, 0.0, 1.0));
+
+        // 菲涅耳天空倒影
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
+        lit = mix(lit, uSkyColor * 0.92, clamp(fresnel * 0.48, 0.0, 0.52));
+
+        // 阳光波光闪烁（仅白天/黄昏）
+        vec3 H = normalize(L + V);
+        float spec = pow(max(dot(N, H), 0.0), 64.0) * max(L.y, 0.0);
+        float sparkle = smoothstep(0.56, 0.86, n2) * spec * 1.35 * clamp(uSunInt, 0.0, 1.6);
+        lit += uSunColor * sparkle;
+
+        // 6) 距离雾融合
+        float fogFactor = smoothstep(uFogNear, uFogFar, vFogDepth);
+        vec3 finalCol = mix(lit, uFogColor, fogFactor);
+
+        gl_FragColor = vec4(finalCol, 1.0);
+      }
+    `,
+  });
+}
+
+/**
+ * 增强大气天空穹顶：天顶→中天→地平线暖晕 + 太阳方向散射光晕
+ */
+export function makeAtmosphereSkyMaterial(top = 0x3b7fd0, horizon = 0xa8d4f0, sunCol = 0xfff2d8) {
+  return new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      topColor:     { value: new THREE.Color(top) },
+      horizonColor: { value: new THREE.Color(horizon) },
+      sunColor:     { value: new THREE.Color(sunCol) },
+      sunDir:       { value: new THREE.Vector3(0.55, 0.65, 0.35).normalize() },
+      sunGlow:      { value: 0.45 },
+    },
+    vertexShader: /* glsl */`
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */`
+      uniform vec3 topColor;
+      uniform vec3 horizonColor;
+      uniform vec3 sunColor;
+      uniform vec3 sunDir;
+      uniform float sunGlow;
+      varying vec3 vDir;
+
+      void main() {
+        vec3 d = normalize(vDir);
+        float h = clamp(d.y, 0.0, 1.0);
+        vec3 col = mix(horizonColor, topColor, pow(h, 0.52));
+        // 地平线柔和薄雾带
+        float horBand = exp(-abs(d.y) * 9.0) * 0.16;
+        col = mix(col, horizonColor * 1.12, horBand);
+        // 太阳大气散射光晕
+        float sDot = max(dot(d, normalize(sunDir)), 0.0);
+        float halo = pow(sDot, 8.0) * 0.25 + pow(sDot, 48.0) * 0.45;
+        col += sunColor * halo * sunGlow;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+}
+
+/**
+ * 根据大地图地形数组烘焙岸距贴图（用于海洋 Shader 浅滩与浪花）
+ * R = 归一化到 [0, 1] 的距最近陆地格距离（0=陆地/岸边, 1=远海>=5格）
+ */
+export function bakeShoreDistanceTexture(typeGrid, MW, MH) {
+  const MAX_DIST = 5.5;
+  const dist = new Float32Array(MW * MH);
+  const qx = new Int16Array(MW * MH);
+  const qy = new Int16Array(MW * MH);
+  let head = 0, tail = 0;
+
+  for (let y = 0; y < MH; y++) {
+    for (let x = 0; x < MW; x++) {
+      const idx = y * MW + x;
+      if (typeGrid[x] && typeGrid[x][y] !== 'water') {
+        dist[idx] = 0;
+        qx[tail] = x; qy[tail] = y; tail++;
+      } else {
+        dist[idx] = 999;
+      }
+    }
+  }
+  const dirs = [[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[-1,1,1.414],[1,-1,1.414],[-1,-1,1.414]];
+  while (head < tail) {
+    const cx = qx[head], cy = qy[head]; head++;
+    const cd = dist[cy * MW + cx];
+    if (cd >= MAX_DIST) continue;
+    for (const [dx, dy, cost] of dirs) {
+      const nx = cx + dx, ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx >= MW || ny >= MH) continue;
+      const ni = ny * MW + nx;
+      const nd = cd + cost;
+      if (nd < dist[ni]) {
+        dist[ni] = nd;
+        qx[tail] = nx; qy[tail] = ny; tail++;
+      }
+    }
+  }
+
+  // 写入 RGBA DataTexture（flipY=false 匹配 xz/mapSize + 0.5，其中 z=+ => v=1 => y=MH-1）
+  const data = new Uint8Array(MW * MH * 4);
+  for (let y = 0; y < MH; y++) {
+    for (let x = 0; x < MW; x++) {
+      const v = Math.min(1, dist[y * MW + x] / MAX_DIST);
+      const b = Math.round(v * 255);
+      const o = (y * MW + x) * 4;
+      data[o] = b; data[o + 1] = b; data[o + 2] = b; data[o + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, MW, MH, THREE.RGBAFormat);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.flipY = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * 黑龙火山巢穴专属：动态熔岩裂缝 ShaderMaterial（深暗火山玄武岩外壳 + 缓缓流淌的炽烈熔岩脉络）
+ */
+export function makeLavaMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+    },
+    vertexShader: /* glsl */`
+      varying vec3 vPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */`
+      uniform float uTime;
+      varying vec3 vPos;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(127.1, 311.7));
+        p += dot(p, p + 34.5);
+        return fract(p.x * p.y);
+      }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash21(i), hash21(i + vec2(1,0)), f.x),
+                   mix(hash21(i + vec2(0,1)), hash21(i + vec2(1,1)), f.x), f.y);
+      }
+      float fbm(vec2 p) {
+        float v = 0.0;
+        v += 0.55 * vnoise(p);
+        v += 0.30 * vnoise(p * 2.1 + vec2(9.2, 4.7));
+        v += 0.15 * vnoise(p * 4.3 - vec2(3.1, 7.8));
+        return v;
+      }
+
+      void main() {
+        vec2 p = vPos.xz * 0.42;
+        float n1 = fbm(p + vec2(uTime * 0.18, -uTime * 0.12));
+        float n2 = fbm(p * 1.65 - vec2(uTime * 0.11, uTime * 0.16) + n1 * 1.4);
+        float pulse = 0.88 + 0.12 * sin(uTime * 2.5 + n1 * 6.0);
+        // 暗黑熔岩壳 vs 炽热橙金裂隙
+        vec3 crust = vec3(0.14, 0.06, 0.05);
+        vec3 red   = vec3(0.78, 0.16, 0.04);
+        vec3 hot   = vec3(1.0,  0.56, 0.10);
+        vec3 core  = vec3(1.0,  0.90, 0.45);
+        vec3 col = mix(crust, red, smoothstep(0.30, 0.56, n2));
+        col = mix(col, hot, smoothstep(0.55, 0.74, n2));
+        col = mix(col, core, smoothstep(0.74, 0.88, n2) * pulse);
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+}

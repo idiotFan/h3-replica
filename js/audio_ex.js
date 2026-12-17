@@ -1,0 +1,260 @@
+// ================= 扩展动态音频系统（音量独立控制 + 战斗鼓乐 + 城堡竖琴 + UI 微音效） =================
+// 设计原则：温柔耐听的中世纪器乐质感（滤波三角波/正弦波+柔和包络），绝不做刺耳方波
+
+let ctxRef = null;
+let mutedFlag = false;
+let masterVol = Number(localStorage.getItem('homm_vol_master') ?? 0.85);
+let bgmVol    = Number(localStorage.getItem('homm_vol_bgm') ?? 0.7);
+let sfxVol    = Number(localStorage.getItem('homm_vol_sfx') ?? 0.85);
+
+let battleTimer = null;
+let battleGain = null;
+let battleStep = 0;
+
+let ambientSrc = null;
+let ambientGain = null;
+let ambientLfo = null;
+
+export function bindAudioContext(ac) { ctxRef = ac; }
+export function setExMuted(m) {
+  mutedFlag = !!m;
+  if (mutedFlag) { stopBattleMusic(); stopMapAmbience(); }
+}
+
+export function getVolumes() {
+  return { master: masterVol, bgm: bgmVol, sfx: sfxVol };
+}
+export function setVolumes({ master, bgm, sfx } = {}) {
+  if (typeof master === 'number') { masterVol = Math.max(0, Math.min(1, master)); localStorage.setItem('homm_vol_master', String(masterVol)); }
+  if (typeof bgm === 'number')    { bgmVol = Math.max(0, Math.min(1, bgm));       localStorage.setItem('homm_vol_bgm', String(bgmVol)); }
+  if (typeof sfx === 'number')    { sfxVol = Math.max(0, Math.min(1, sfx));       localStorage.setItem('homm_vol_sfx', String(sfxVol)); }
+  if (battleGain && ctxRef) {
+    battleGain.gain.setTargetAtTime(0.22 * masterVol * bgmVol, ctxRef.currentTime, 0.08);
+  }
+  if (ambientGain && ctxRef) {
+    ambientGain.gain.setTargetAtTime(0.032 * masterVol * bgmVol, ctxRef.currentTime, 0.12);
+  }
+}
+export function effectiveBgmGain(base = 0.35) { return mutedFlag ? 0 : base * masterVol * bgmVol; }
+export function effectiveSfxGain(base = 0.50) { return mutedFlag ? 0 : base * masterVol * sfxVol; }
+
+function ensureAC() {
+  if (!ctxRef) {
+    try { ctxRef = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
+  }
+  if (ctxRef.state === 'suspended') ctxRef.resume().catch(() => {});
+  return ctxRef;
+}
+
+// 柔和单音（带低通滤波，偏竖琴/管弦质感）
+function softNote(freq, dur, vol = 0.12, type = 'triangle', delay = 0, filterHz = 1600) {
+  if (mutedFlag) return;
+  const ac = ensureAC();
+  if (!ac) return;
+  const v = vol * masterVol * sfxVol;
+  if (v <= 0.001) return;
+  const t = ac.currentTime + delay;
+  const osc = ac.createOscillator();
+  const filt = ac.createBiquadFilter();
+  const g = ac.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  filt.type = 'lowpass';
+  filt.frequency.setValueAtTime(filterHz, t);
+  filt.frequency.exponentialRampToValueAtTime(Math.max(220, filterHz * 0.35), t + dur);
+  g.gain.setValueAtTime(0.0005, t);
+  g.gain.linearRampToValueAtTime(v, t + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+  osc.connect(filt); filt.connect(g); g.connect(ac.destination);
+  osc.start(t); osc.stop(t + dur + 0.04);
+}
+
+// 低沉战鼓打击（用于战斗背景与开战号角）
+function warDrum(ac, dest, t, pitch = 92, vol = 0.24) {
+  const osc = ac.createOscillator();
+  const g = ac.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(pitch * 1.45, t);
+  osc.frequency.exponentialRampToValueAtTime(pitch * 0.55, t + 0.16);
+  g.gain.setValueAtTime(0.001, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+  osc.connect(g); g.connect(dest);
+  osc.start(t); osc.stop(t + 0.26);
+}
+
+// 中世纪管弦小调拨弦（战斗紧张律动）
+function battleString(ac, dest, t, freq, dur = 0.28, vol = 0.09) {
+  const osc = ac.createOscillator();
+  const filt = ac.createBiquadFilter();
+  const g = ac.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(freq, t);
+  filt.type = 'lowpass';
+  filt.frequency.setValueAtTime(1100, t);
+  filt.frequency.exponentialRampToValueAtTime(360, t + dur);
+  g.gain.setValueAtTime(0.001, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  osc.connect(filt); filt.connect(g); g.connect(dest);
+  osc.start(t); osc.stop(t + dur + 0.03);
+}
+
+/** 启动动态中世纪战斗鼓乐（D小调英雄史诗节拍） */
+export function startBattleMusic(isBoss = false) {
+  stopBattleMusic();
+  if (mutedFlag) return;
+  const ac = ensureAC();
+  if (!ac || ac.state === 'suspended') return;
+  battleGain = ac.createGain();
+  battleGain.gain.setValueAtTime(0.001, ac.currentTime);
+  battleGain.gain.linearRampToValueAtTime(0.22 * masterVol * bgmVol, ac.currentTime + 0.6);
+  battleGain.connect(ac.destination);
+  battleStep = 0;
+
+  // D Dorian / D Minor 史诗低音进行
+  const bassSeq = isBoss
+    ? [146.83, 146.83, 130.81, 146.83, 174.61, 164.81, 130.81, 110.00]
+    : [146.83, 146.83, 164.81, 174.61, 146.83, 130.81, 110.00, 130.81];
+  const melodySeq = isBoss
+    ? [293.66, 0, 349.23, 329.63, 293.66, 0, 261.63, 220.00, 293.66, 0, 440.00, 392.00, 349.23, 329.63, 293.66, 0]
+    : [293.66, 0, 329.63, 349.23, 440.00, 0, 349.23, 329.63, 293.66, 0, 261.63, 293.66, 329.63, 0, 220.00, 0];
+
+  const stepMs = isBoss ? 255 : 290;
+  battleTimer = setInterval(() => {
+    if (mutedFlag || !ctxRef || !battleGain || ctxRef.state !== 'running') return;
+    const t = ctxRef.currentTime + 0.02;
+    const s = battleStep++;
+    // 1/8 拍定音鼓节奏
+    if (s % 4 === 0) warDrum(ctxRef, battleGain, t, isBoss ? 78 : 88, 0.30);
+    else if (s % 4 === 2) warDrum(ctxRef, battleGain, t, 108, 0.16);
+    else if (isBoss && s % 4 === 3) warDrum(ctxRef, battleGain, t, 96, 0.12);
+    // 弦乐低音
+    if (s % 2 === 0) {
+      const bf = bassSeq[Math.floor(s / 2) % bassSeq.length];
+      battleString(ctxRef, battleGain, t, bf, 0.45, 0.11);
+    }
+    // 主题旋律
+    const mf = melodySeq[s % melodySeq.length];
+    if (mf > 0) battleString(ctxRef, battleGain, t, mf, 0.38, 0.075);
+  }, stepMs);
+}
+
+export function stopBattleMusic() {
+  if (battleTimer) { clearInterval(battleTimer); battleTimer = null; }
+  if (battleGain && ctxRef) {
+    const g = battleGain;
+    battleGain = null;
+    try {
+      const t = ctxRef.currentTime;
+      g.gain.cancelScheduledValues(t);
+      g.gain.setValueAtTime(g.gain.value, t);
+      g.gain.linearRampToValueAtTime(0.0005, t + 0.25);
+      setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 300);
+    } catch (e) {}
+  }
+}
+
+/** 大地图轻柔海岸微风与远潮环境音（柔和滤波粉噪 + 慢速潮汐起伏，不喧宾夺主） */
+export function startMapAmbience() {
+  if (mutedFlag || ambientSrc) return;
+  const ac = ensureAC();
+  if (!ac || ac.state === 'suspended') return;
+  try {
+    const len = ac.sampleRate * 3;
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const data = buf.getChannelData(0);
+    // 软化粉噪模拟海风微澜
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + w * 0.029;
+      b1 = 0.985 * b1 + w * 0.032;
+      b2 = 0.950 * b2 + w * 0.048;
+      data[i] = (b0 + b1 + b2) * 0.45;
+    }
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+
+    const filt = ac.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.setValueAtTime(420, ac.currentTime);
+
+    const lfo = ac.createOscillator();
+    const lfoGain = ac.createGain();
+    lfo.frequency.setValueAtTime(0.13, ac.currentTime);
+    lfoGain.gain.setValueAtTime(160, ac.currentTime);
+    lfo.connect(lfoGain);
+    lfoGain.connect(filt.frequency);
+
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0005, ac.currentTime);
+    g.gain.linearRampToValueAtTime(0.032 * masterVol * bgmVol, ac.currentTime + 1.2);
+
+    src.connect(filt);
+    filt.connect(g);
+    g.connect(ac.destination);
+    src.start();
+    lfo.start();
+    ambientSrc = src;
+    ambientGain = g;
+    ambientLfo = lfo;
+  } catch (e) {}
+}
+
+export function stopMapAmbience() {
+  if (!ambientSrc && !ambientGain) return;
+  const src = ambientSrc, g = ambientGain, lfo = ambientLfo;
+  ambientSrc = null; ambientGain = null; ambientLfo = null;
+  try {
+    if (g && ctxRef) {
+      const t = ctxRef.currentTime;
+      g.gain.cancelScheduledValues(t);
+      g.gain.setValueAtTime(g.gain.value, t);
+      g.gain.linearRampToValueAtTime(0.0001, t + 0.3);
+    }
+    setTimeout(() => {
+      try { src?.stop(); src?.disconnect(); } catch (e) {}
+      try { lfo?.stop(); lfo?.disconnect(); } catch (e) {}
+      try { g?.disconnect(); } catch (e) {}
+    }, 340);
+  } catch (e) {}
+}
+
+/** 丰富情境音效（建筑锤击/金币叮当/新周号角/成就解锁/宝箱开启/圣杯） */
+export function playRichSfx(kind) {
+  if (mutedFlag) return;
+  switch (kind) {
+    case 'build': // 建筑落成：石木锤音 + 荣耀和弦
+      softNote(220, 0.14, 0.18, 'triangle', 0, 900);
+      softNote(330, 0.18, 0.15, 'triangle', 0.08, 1200);
+      softNote(440, 0.32, 0.15, 'triangle', 0.16, 1600);
+      softNote(554.37, 0.40, 0.13, 'sine', 0.22, 2000);
+      break;
+    case 'coin': // 金币清脆声
+      softNote(1318.5, 0.10, 0.11, 'sine', 0, 3200);
+      softNote(1760.0, 0.18, 0.12, 'sine', 0.06, 3600);
+      break;
+    case 'week': // 新一周号角 + 竖琴琶音
+      [293.66, 369.99, 440.00, 587.33].forEach((f, i) => softNote(f, 0.55, 0.11, 'triangle', i * 0.09, 1400));
+      break;
+    case 'achievement': // Steam 成就解锁华丽金铃和弦
+      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => softNote(f, 0.65, 0.11, 'sine', i * 0.075, 2800));
+      break;
+    case 'castle_enter': // 进入城堡竖琴琶音
+      [261.63, 329.63, 392.00, 523.25].forEach((f, i) => softNote(f, 0.45, 0.09, 'triangle', i * 0.065, 1800));
+      break;
+    case 'horn': // 开战/攻城号角
+      softNote(196.0, 0.5, 0.16, 'sawtooth', 0, 720);
+      softNote(293.66, 0.7, 0.14, 'sawtooth', 0.18, 920);
+      break;
+    case 'dragon_breath': // 黑龙吐息低吼
+      softNote(110, 0.45, 0.22, 'sawtooth', 0, 480);
+      softNote(82, 0.55, 0.20, 'sawtooth', 0.10, 360);
+      break;
+    case 'grail': // 掘出圣杯神圣天籁
+      [392, 493.88, 587.33, 783.99, 987.77, 1174.66].forEach((f, i) => softNote(f, 0.9, 0.11, 'sine', i * 0.1, 3000));
+      break;
+  }
+}

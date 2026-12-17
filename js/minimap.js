@@ -64,8 +64,9 @@ export class Minimap {
       else if (o.kind === 'castle') c.fillStyle = '#4f9fff';
       else if (o.kind === 'mine') c.fillStyle = o.data.owned ? '#7db3ff' : '#c8963c';
       else if (o.kind === 'artifact') c.fillStyle = '#c26bff';
+      else if (o.kind === 'landmark') c.fillStyle = o.data.landmark === 'grail_site' ? '#fde047' : '#34d399';
       else c.fillStyle = '#ffe9b0';
-      const sz = o.kind === 'castle' || o.kind === 'enemyCastle' || o.data.boss ? 5 : 3;
+      const sz = o.kind === 'castle' || o.kind === 'enemyCastle' || o.data.boss || o.data.landmark === 'grail_site' ? 5 : 3;
       c.fillRect((o.x + 0.5) * s - sz / 2, (o.y + 0.5) * s - sz / 2, sz, sz);
     }
     // 书签标记（仅已探索的显示黄色菱形）
@@ -84,7 +85,14 @@ export class Minimap {
         c.fill();
       }
     }
-    // 英雄（闪烁圆点）
+    // 全部我方英雄（副英雄亮蓝点，当前英雄闪烁白/蓝圆点）
+    for (const ph of (this.world.playerHeroes || [this.world.hero])) {
+      if (!ph || ph === this.world.hero) continue;
+      c.fillStyle = '#60a5fa';
+      c.beginPath();
+      c.arc((ph.x + 0.5) * s, (ph.y + 0.5) * s, 2.8, 0, Math.PI * 2);
+      c.fill();
+    }
     const h = this.world.hero;
     c.fillStyle = Math.floor(performance.now() / 400) % 2 ? '#ffffff' : '#3b82f6';
     c.beginPath();

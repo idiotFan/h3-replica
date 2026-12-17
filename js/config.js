@@ -48,7 +48,9 @@ export const MAP = { W: 40, H: 40, TILE: 2, MOVE_MAX: 15 };
 // 战场常量
 export const BATTLE = { COLS: 13, ROWS: 9 };
 
-// 英雄法术（魔法书）
+import { EXTRA_SPELLS } from './content.js';
+
+// 英雄法术（魔法书：基础 7 种 + 5 种扩展经典法术）
 export const SPELLS = {
   arrow:    { name:'魔法神箭', cost:4, target:'enemy', desc:'对单个敌人造成 50+15/级 伤害' },
   heal:     { name:'治疗术',   cost:5, target:'ally',  desc:'恢复 40+20/级 生命，可复活阵亡单位' },
@@ -57,6 +59,7 @@ export const SPELLS = {
   slow:     { name:'减速',     cost:4, target:'enemy', desc:'敌军速度减半，持续 3 回合' },
   bless:    { name:'祝福',     cost:4, target:'ally',  desc:'友军造成最大伤害 +20%，持续 4 回合' },
   chain:    { name:'连环闪电', cost:8, target:'enemy', desc:'闪电在最多 3 个敌军间跳跃，伤害依次递减' },
+  ...EXTRA_SPELLS,
 };
 
 // 士气高涨概率（行动后额外行动一次）

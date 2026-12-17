@@ -1,5 +1,6 @@
 // ================= 工具库 =================
 import * as THREE from 'three';
+import { bindAudioContext, setExMuted, effectiveBgmGain, effectiveSfxGain } from './audio_ex.js';
 
 export const rand = (a, b) => a + Math.random() * (b - a);
 export const randInt = (a, b) => Math.floor(rand(a, b + 1));
@@ -71,29 +72,45 @@ export function hexDistance(c1, r1, c2, r2) {
   return (Math.abs(x1 - x2) + Math.abs(y1 - y2) + Math.abs(z1 - z2)) / 2;
 }
 
-// ---------- 文字精灵（地图标签） ----------
-export function makeTextSprite(text, { size = 44, color = '#fff', bg = 'rgba(18,14,8,0.78)', pad = 16, scale = 1 } = {}) {
+// ---------- 文字精灵（精致描金奇幻名牌） ----------
+export function makeTextSprite(text, { size = 40, color = '#fff4d6', bg = 'rgba(18,14,10,0.86)', border = 'rgba(218,179,90,0.82)', pad = 16, scale = 1 } = {}) {
   const lines = text.split('\n');
   const cv = document.createElement('canvas');
   let ctx = cv.getContext('2d');
-  const font = `bold ${size}px "PingFang SC","Microsoft YaHei",sans-serif`;
+  const font = `700 ${size}px "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif`;
   ctx.font = font;
   const w = Math.max(...lines.map(l => ctx.measureText(l).width));
-  cv.width = Math.ceil(w + pad * 2);
-  cv.height = Math.ceil(size * 1.3 * lines.length + pad * 2);
+  cv.width = Math.ceil(w + pad * 2.4);
+  cv.height = Math.ceil(size * 1.32 * lines.length + pad * 1.6);
   ctx = cv.getContext('2d');
-  // 圆角底
-  ctx.fillStyle = bg;
+  // 渐变底板 + 细金边
   const r = 14;
+  const bw = 3;
+  const grad = ctx.createLinearGradient(0, 0, 0, cv.height);
+  grad.addColorStop(0, 'rgba(36,28,16,0.92)');
+  grad.addColorStop(1, bg);
+  ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.moveTo(r, 0); ctx.arcTo(cv.width, 0, cv.width, cv.height, r); ctx.arcTo(cv.width, cv.height, 0, cv.height, r);
-  ctx.arcTo(0, cv.height, 0, 0, r); ctx.arcTo(0, 0, cv.width, 0, r); ctx.closePath(); ctx.fill();
-  ctx.font = font; ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  lines.forEach((l, i) => ctx.fillText(l, cv.width / 2, pad + size * 0.65 + i * size * 1.3));
+  ctx.moveTo(r, bw); ctx.arcTo(cv.width - bw, bw, cv.width - bw, cv.height - bw, r);
+  ctx.arcTo(cv.width - bw, cv.height - bw, bw, cv.height - bw, r);
+  ctx.arcTo(bw, cv.height - bw, bw, bw, r); ctx.arcTo(bw, bw, cv.width - bw, bw, r);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.font = font;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0,0,0,0.88)';
+  ctx.shadowBlur = 4;
+  ctx.shadowOffsetY = 2;
+  ctx.fillStyle = color;
+  lines.forEach((l, i) => ctx.fillText(l, cv.width / 2, pad * 0.8 + size * 0.66 + i * size * 1.32));
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-  sp.scale.set(cv.width / 110 * scale, cv.height / 110 * scale, 1);
+  sp.scale.set(cv.width / 114 * scale, cv.height / 114 * scale, 1);
   return sp;
 }
 
@@ -164,11 +181,16 @@ export function projectToScreen(v3, camera, out = {}) {
 // ---------- 简易合成音效 ----------
 let AC = null;
 let MUTED = false;
-export function setMuted(m) { MUTED = m; }
+export function setMuted(m) { MUTED = m; setExMuted(m); }
 export function isMuted() { return MUTED; }
 export function initAudio() {
-  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* 无音频环境 */ } }
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); bindAudioContext(AC); } catch (e) { /* 无音频环境 */ } }
   if (AC && AC.state === 'suspended') AC.resume();
+}
+export function refreshBgmVolume() {
+  if (AC && bgmGainNode) {
+    bgmGainNode.gain.setTargetAtTime(effectiveBgmGain(BGM_VOL), AC.currentTime, 0.08);
+  }
 }
 function tone(f0, f1, dur, type = 'square', vol = 0.15, delay = 0) {
   if (!AC) return;
@@ -239,7 +261,7 @@ function playSfxBuffer(buf) {
   const src = AC.createBufferSource();
   src.buffer = buf;
   const g = AC.createGain();
-  g.gain.value = SFX_VOL;
+  g.gain.value = effectiveSfxGain(SFX_VOL);
   src.connect(g); g.connect(AC.destination);
   src.start();
   src.onended = () => { src.disconnect(); g.disconnect(); };
@@ -417,7 +439,7 @@ export function startBgm() {
     const g = AC.createGain();
     const t = AC.currentTime;
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(BGM_VOL, t + BGM_FADE_IN);
+    g.gain.linearRampToValueAtTime(effectiveBgmGain(BGM_VOL), t + BGM_FADE_IN);
     src.connect(g); g.connect(AC.destination);
     src.start(t);
     bgmSrcNode = src; bgmGainNode = g;

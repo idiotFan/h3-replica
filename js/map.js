@@ -3,19 +3,21 @@ import * as THREE from 'three';
 import { UNITS, MAP, MINES, ARTIFACTS } from './config.js';
 import { DIFF } from './difficulty.js';
 import { makeNoise, fbm, rand, randInt, choice, clamp, Tweens, easeLinear, makeTextSprite, sfx, MinHeap, disposeObject3D, tiltNode } from './utils.js';
-import { createHero, createCastle, createMine, createUnit, makePickup, makeArtifact } from './assets/factory.js';
+import { createHero, createCastle, createMine, createUnit, createLandmark, makePickup, makeArtifact } from './assets/factory.js';
 import { makeDetailTexture, makeWaterTexture, makeCloudSprite, makeGlowSprite, makeMoonSprite, makeSkyMaterial } from './textures.js';
+import { makeOceanMaterial, makeAtmosphereSkyMaterial, bakeShoreDistanceTexture } from './shaders.js';
+import { LANDMARKS, ARTIFACTS_FULL, SCENARIOS } from './content.js';
 
-// 日夜循环（秒/周期）与关键帧
+// 日夜循环（秒/周期）与关键帧（强化昼间饱和度与黄金黄昏质感）
 const DAY_LEN = 240;
 const SKY_KEYS = [
-  { t: 0.0,  top: 0x0a0e2a, hor: 0x182040, sunI: 0.15, hemiI: 0.32, fog: 0x0a0e2a, sunC: 0x8ab0ff, star: 1,   cloud: 0.25 },
-  { t: 0.22, top: 0x5a7ab8, hor: 0xf0b08a, sunI: 0.85, hemiI: 0.65, fog: 0xc8a88a, sunC: 0xffd0a0, star: 0,   cloud: 0.75 },
-  { t: 0.35, top: 0x4a8fd8, hor: 0x9fc8e8, sunI: 1.5,  hemiI: 0.95, fog: 0x87b5e0, sunC: 0xfff2d8, star: 0,   cloud: 0.95 },
-  { t: 0.68, top: 0x4a8fd8, hor: 0x9fc8e8, sunI: 1.5,  hemiI: 0.95, fog: 0x87b5e0, sunC: 0xfff2d8, star: 0,   cloud: 0.95 },
-  { t: 0.8,  top: 0x4a3a6a, hor: 0xf08a5a, sunI: 0.9,  hemiI: 0.55, fog: 0xd89a7a, sunC: 0xff9a50, star: 0,   cloud: 0.65 },
-  { t: 0.92, top: 0x0a0e2a, hor: 0x182040, sunI: 0.15, hemiI: 0.32, fog: 0x0a0e2a, sunC: 0x8ab0ff, star: 1,   cloud: 0.25 },
-  { t: 1.0,  top: 0x0a0e2a, hor: 0x182040, sunI: 0.15, hemiI: 0.32, fog: 0x0a0e2a, sunC: 0x8ab0ff, star: 1,   cloud: 0.25 },
+  { t: 0.0,  top: 0x0b1230, hor: 0x1d2a52, sunI: 0.22, hemiI: 0.38, fog: 0x142042, sunC: 0x99bfff, star: 1,   cloud: 0.28, glow: 0.12 },
+  { t: 0.22, top: 0x4676c4, hor: 0xf6b98b, sunI: 1.05, hemiI: 0.72, fog: 0xd9b08e, sunC: 0xffd29b, star: 0,   cloud: 0.80, glow: 0.75 },
+  { t: 0.35, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.02, fog: 0x8cc2eb, sunC: 0xfff5de, star: 0,   cloud: 0.95, glow: 0.45 },
+  { t: 0.68, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.02, fog: 0x8cc2eb, sunC: 0xfff5de, star: 0,   cloud: 0.95, glow: 0.45 },
+  { t: 0.80, top: 0x4b3b75, hor: 0xf58e58, sunI: 1.02, hemiI: 0.64, fog: 0xdca07c, sunC: 0xff9b4d, star: 0,   cloud: 0.72, glow: 0.85 },
+  { t: 0.92, top: 0x0b1230, hor: 0x1d2a52, sunI: 0.22, hemiI: 0.38, fog: 0x142042, sunC: 0x99bfff, star: 1,   cloud: 0.28, glow: 0.12 },
+  { t: 1.0,  top: 0x0b1230, hor: 0x1d2a52, sunI: 0.22, hemiI: 0.38, fog: 0x142042, sunC: 0x99bfff, star: 1,   cloud: 0.28, glow: 0.12 },
 ];
 
 const { W: MW, H: MH, TILE } = MAP;
@@ -53,6 +55,14 @@ export class WorldMap {
     this.bookmarkMeshes = new Map(); // 书签 3D 标记 "x,y" -> Mesh
     this._bookmarkGeo = null;        // 书签标记共享几何体（所有书签共用）
     this._bookmarkMat = null;        // 书签标记共享材质（所有书签共用）
+    this.scenario = 'classic';       // 当前剧本 key（classic / twin_crowns / ashen / skirmish）
+    this.mapSeed = null;             // 可选自定义地图种子
+    this.showcaseMode = false;       // 标题界面全景展示模式（隐藏迷雾展示完整奇幻岛屿）
+    this.dayLocked = false;          // 允许在设置里锁定晴朗白昼
+    this.oceanMat = null;
+    this.shoreTex = null;
+    this.playerHeroes = [];          // 多英雄列表：[{ id, name, x, y, movePoints, moveMax, mesh }]
+    this.activeHeroIdx = 0;
   }
   // 视野半径（受移动力影响，骑靴/后勤学也间接提升探索）
   get sightRadius() { return Math.max(4, Math.round(DIFF.moveMax / 3) + 2); }
@@ -97,6 +107,8 @@ export class WorldMap {
     this.buildVegetation();
     this.buildAtmosphere();
     if (saved) {
+      if (saved.scenario) this.scenario = saved.scenario;
+      if (saved.mapSeed !== undefined) this.mapSeed = saved.mapSeed;
       for (const o of saved.objects) {
         if (o.kind === 'enemyHero') this.addEnemyHero(o.x, o.y, o.data.stacks, o.data.name);
         else this.addObject(o.kind, o.x, o.y, o.data);
@@ -113,6 +125,12 @@ export class WorldMap {
       this.placeObjects();
     }
     this.buildHero();
+    // 恢复副英雄实体（多英雄存档）
+    if (saved && Array.isArray(saved.extraHeroes)) {
+      for (const eh of saved.extraHeroes) {
+        this.spawnPlayerHeroMesh(eh);
+      }
+    }
     this.buildHover();
     this.buildFog();
     // 恢复存档中的书签标记
@@ -131,7 +149,7 @@ export class WorldMap {
 
   // ---------- 天空穹顶 / 星月 ----------
   buildSky(s) {
-    this.sky = new THREE.Mesh(new THREE.SphereGeometry(230, 24, 12), makeSkyMaterial());
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(235, 32, 16), makeAtmosphereSkyMaterial());
     this.sky.frustumCulled = false;
     s.add(this.sky);
     // 星星
@@ -192,10 +210,23 @@ export class WorldMap {
     this.moonSprite.position.set(-Math.cos(ang) * 195, -sy * 195, -0.35 * 195);
     this.moonSprite.material.opacity = starK * 0.95;
     this.stars.material.opacity = starK;
+    // 同步大气天空光晕与海洋着色器光照
+    if (this.sky?.material?.uniforms?.sunDir) {
+      this.sky.material.uniforms.sunDir.value.copy(this.sun.position).normalize();
+      this.sky.material.uniforms.sunColor.value.copy(this.sun.color);
+      this.sky.material.uniforms.sunGlow.value = (a.glow ?? 0.45) + ((b.glow ?? 0.45) - (a.glow ?? 0.45)) * k;
+    }
+    if (this.oceanMat) {
+      this.oceanMat.uniforms.uSunDir.value.copy(this.sun.position).normalize();
+      this.oceanMat.uniforms.uSunColor.value.copy(this.sun.color);
+      this.oceanMat.uniforms.uSunInt.value = this.sun.intensity;
+      this.oceanMat.uniforms.uSkyColor.value.copy(this.sky.material.uniforms.horizonColor.value);
+      this.oceanMat.uniforms.uFogColor.value.copy(this.scene.fog.color);
+    }
     const cloudOp = a.cloud + (b.cloud - a.cloud) * k;
     for (const c of this.clouds) c.material.opacity = cloudOp;
     // 夜间灯火
-    const lampI = 0.25 + starK * 1.5;
+    const lampI = 0.4 + starK * 1.6;
     for (const m of this.lampMats) m.emissiveIntensity = lampI;
   }
 
@@ -223,10 +254,13 @@ export class WorldMap {
       types.push(row);
     }
     return {
+      scenario: this.scenario,
+      mapSeed: this.mapSeed || null,
       types,
       paths: [...this.pathTiles],
       objects: [...this.objects.values()].map(o => ({ kind: o.kind, x: o.x, y: o.y, data: o.data })),
       hero: { x: this.hero.x, y: this.hero.y, movePoints: this.hero.movePoints, moveMax: this.hero.moveMax },
+      extraHeroes: this.playerHeroes.slice(1).map(h => ({ id: h.id, name: h.name, x: h.x, y: h.y, movePoints: h.movePoints, moveMax: h.moveMax })),
       startPos: this.startPos, castlePos: this.castlePos, bossPos: this.bossPos,
       explored: this.explored ? this.explored.map(col => col.map(v => v ? 1 : 0).join('')) : null,
       bookmarks: [...this.bookmarks],
@@ -234,8 +268,21 @@ export class WorldMap {
   }
 
   genTerrainTypes() {
-    const n1 = makeNoise(randInt(1, 999)), n2 = makeNoise(randInt(1, 999));
-    const nC = makeNoise(randInt(1, 999)); // 大陆遮罩噪声
+    let baseSeed;
+    if (this.mapSeed != null && String(this.mapSeed).trim() !== '') {
+      const s = String(this.mapSeed).trim();
+      const num = Number(s);
+      if (Number.isFinite(num) && num !== 0) baseSeed = Math.abs(Math.floor(num)) % 99991 + 1;
+      else {
+        let h = 2166136261;
+        for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+        baseSeed = (Math.abs(h) % 99991) + 1;
+      }
+    } else {
+      baseSeed = randInt(1, 999);
+    }
+    const n1 = makeNoise(baseSeed), n2 = makeNoise(baseSeed + 137);
+    const nC = makeNoise(baseSeed + 271); // 大陆遮罩噪声
     this.type = [];
     const cx = MW / 2 - 0.5, cy = MH / 2 - 0.5;
     const maxR = Math.min(MW, MH) / 2 - 1.5;
@@ -266,10 +313,11 @@ export class WorldMap {
         this.type[x][y] = t;
       }
     }
-    // 出生点 / 城堡 / Boss 区域清空
+    // 出生点 / 城堡 / Boss 区域圆形平滑清空（避免海岸出现方角）
     const clear = (cx, cy, r) => {
+      const r2 = r * r + 1.1;
       for (let x = cx - r; x <= cx + r; x++) for (let y = cy - r; y <= cy + r; y++)
-        if (this.inBounds(x, y)) this.type[x][y] = 'grass';
+        if (this.inBounds(x, y) && (x - cx) ** 2 + (y - cy) ** 2 <= r2) this.type[x][y] = 'grass';
     };
     this.startPos = { x: 4, y: MH - 6 };
     this.castlePos = { x: 8, y: MH - 6 };
@@ -337,13 +385,22 @@ export class WorldMap {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
-    const cGrass = new THREE.Color(0x5da24a), cGrass2 = new THREE.Color(0x4f9140);
-    const cSand = new THREE.Color(0xb3a06b), cRock = new THREE.Color(0x8a8d91), cSnow = new THREE.Color(0xe8ecef);
-    const cDeep = new THREE.Color(0x51683f);
-    const cDirt = new THREE.Color(0x9a7d55);
-    const cFoam = new THREE.Color(0xd8e8e0);
+    const scDef = SCENARIOS[this.scenario] || SCENARIOS.classic;
+    const biome = scDef.biome || 'emerald';
+    const cGrass  = new THREE.Color(biome === 'ashen' ? 0x6f6845 : biome === 'highland' ? 0x5d9652 : 0x5db348);
+    const cGrass2 = new THREE.Color(biome === 'ashen' ? 0x595238 : biome === 'highland' ? 0x4b7f48 : 0x48943c);
+    const cSand   = new THREE.Color(biome === 'ashen' ? 0x8f7d65 : 0xd8c38a);
+    const cRock   = new THREE.Color(biome === 'ashen' ? 0x4a4548 : 0x7c828c);
+    const cSnow   = new THREE.Color(biome === 'ashen' ? 0x7c5850 : 0xf0f4f8);
+    const cDeep   = new THREE.Color(biome === 'ashen' ? 0x4a4c35 : 0x3a6d33);
+    const cDirt   = new THREE.Color(biome === 'ashen' ? 0x6f5a46 : 0xa88a5b);
+    const cFoam   = new THREE.Color(0xe6f2ec);
+    const cScorch = new THREE.Color(0x3a2b2a);
+    const cEmber  = new THREE.Color(0x8c3520);
     const tmp = new THREE.Color();
     const vertAt = {}; // "gx,gz" -> 顶点索引
+    const bx = this.bossPos ? this.bossPos.x : MW - 6;
+    const by = this.bossPos ? this.bossPos.y : 5;
     for (let i = 0; i < pos.count; i++) {
       const px = pos.getX(i), pz = pos.getZ(i);
       const gx = clamp(Math.round(px / TILE + MW / 2), 0, MW);
@@ -351,24 +408,37 @@ export class WorldMap {
       vertAt[gx + ',' + gz] = i;
       const h = vh[gx][gz];
       pos.setY(i, h);
-      if (h < -0.55) { tmp.copy(cSand); if (h > -0.78) tmp.lerp(cFoam, 0.45); } // 近岸泡沫
-      else if (h < 0.5) tmp.copy(cGrass).lerp(cGrass2, Math.random());
-      else if (h < 1.1) tmp.copy(cDeep).lerp(cGrass2, Math.random() * 0.5);
-      else if (h < 2.6) tmp.copy(cRock);
+      if (h < -0.52) { tmp.copy(cSand); if (h > -0.78) tmp.lerp(cFoam, 0.35); }
+      else if (h < -0.15) tmp.copy(cSand).lerp(cGrass, clamp((h + 0.52) / 0.37, 0, 1));
+      else if (h < 0.48) tmp.copy(cGrass).lerp(cGrass2, Math.random());
+      else if (h < 1.15) tmp.copy(cDeep).lerp(cGrass2, Math.random() * 0.45);
+      else if (h < 2.45) tmp.copy(cRock);
       else tmp.copy(cSnow);
-      tmp.offsetHSL(0, 0, (Math.random() - 0.5) * 0.03);
+      // 东北黑龙巢穴周边的焦土火山地貌 + 北方敌堡暗影侵蚀地貌
+      if (h > -0.45) {
+        const dBoss = Math.hypot(gx - bx, gz - by);
+        if (dBoss < 5.2) {
+          const k = Math.pow(1 - dBoss / 5.2, 1.35);
+          tmp.lerp(dBoss < 2.2 && Math.random() < 0.35 ? cEmber : cScorch, k * 0.85);
+        }
+        if (this.enemyCastlePos) {
+          const dEC = Math.hypot(gx - this.enemyCastlePos.x, gz - this.enemyCastlePos.y);
+          if (dEC < 4.8) tmp.lerp(cScorch, Math.pow(1 - dEC / 4.8, 1.5) * 0.52);
+        }
+      }
+      tmp.offsetHSL(0, 0, (Math.random() - 0.5) * 0.032);
       colors[i * 3] = tmp.r; colors[i * 3 + 1] = tmp.g; colors[i * 3 + 2] = tmp.b;
     }
-    // 主路染成土路（颜色 + 微降高度）
+    // 主路染成石子驿道（颜色 + 微降高度）
     for (const pk of this.pathTiles) {
       const [px, py] = pk.split(',').map(Number);
       for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
         const vi = vertAt[(px + dx) + ',' + (py + dy)];
         if (vi === undefined) continue;
         tmp.setRGB(colors[vi * 3], colors[vi * 3 + 1], colors[vi * 3 + 2]);
-        tmp.lerp(cDirt, 0.62);
+        tmp.lerp(cDirt, 0.65);
         colors[vi * 3] = tmp.r; colors[vi * 3 + 1] = tmp.g; colors[vi * 3 + 2] = tmp.b;
-        if (pos.getY(vi) > 0.1) pos.setY(vi, pos.getY(vi) - 0.05);
+        if (pos.getY(vi) > 0.1) pos.setY(vi, pos.getY(vi) - 0.045);
       }
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -380,19 +450,17 @@ export class WorldMap {
   }
 
   buildWater() {
-    // 外海平面：与地形内水域同色同纹，高度对齐，消除视觉断层
-    const ws = MW * TILE * 2.2, hs = MH * TILE * 2.2;
-    const geo = new THREE.PlaneGeometry(ws, hs);
+    // 风格化奇幻海洋 Shader：延展至天际线并完全融入雾气，彻底无边界缝隙
+    const ws = MW * TILE * 5.2, hs = MH * TILE * 5.2;
+    const geo = new THREE.PlaneGeometry(ws, hs, 72, 72);
     geo.rotateX(-Math.PI / 2);
-    this.waterTex = makeWaterTexture();
-    // repeat 按平面大小设置，让内外水域纹理密度一致
-    this.waterTex.repeat.set(22, 22);
-    // 外海用纯色+纹理，不透明（避免半透明露出黑色背景）
-    this.water = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({
-      map: this.waterTex, transparent: true, opacity: 0.92,
-    }));
-    this.water.position.y = -0.55;
-    this.water.receiveShadow = true;
+    if (this.shoreTex) { this.shoreTex.dispose(); this.shoreTex = null; }
+    this.shoreTex = bakeShoreDistanceTexture(this.type, MW, MH);
+    this.oceanMat = makeOceanMaterial(this.shoreTex, MW * TILE, MH * TILE);
+    this.waterTex = this.shoreTex;
+    this.water = new THREE.Mesh(geo, this.oceanMat);
+    this.water.position.y = -0.52;
+    this.water.receiveShadow = false;
     this.scene.add(this.water);
   }
 
@@ -482,6 +550,51 @@ export class WorldMap {
       this.scene.add(g);
       this.butterflies.push(g);
     }
+    // 沿海盘旋海鸥/雄鹰（高空展翅飞翔，增添活世界氛围）
+    this.birds = [];
+    const birdMat = new THREE.MeshLambertMaterial({ color: 0xf4f4f6, side: THREE.DoubleSide });
+    for (let bi = 0; bi < 6; bi++) {
+      const bg = new THREE.Group();
+      const bw1 = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.18), birdMat);
+      const bw2 = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.18), birdMat);
+      bw1.position.x = -0.26; bw2.position.x = 0.26;
+      bg.add(bw1, bw2);
+      bg.userData = { w1: bw1, w2: bw2, r: rand(20, 36), ph: rand(0, Math.PI * 2), sp: rand(0.12, 0.22), h: rand(10, 16) };
+      this.scene.add(bg);
+      this.birds.push(bg);
+    }
+    // 驿道暖光石灯柱（沿主路稀疏点缀，黄昏/夜晚亮起暖金灯火，且受战争迷雾正确遮蔽）
+    const lanternSpots = [];
+    let lStep = 0;
+    for (const pk of this.pathTiles) {
+      if (lStep++ % 6 !== 0) continue;
+      const [lx, ly] = pk.split(',').map(Number);
+      if (this.inBounds(lx, ly) && this.type[lx][ly] === 'grass') lanternSpots.push([lx, ly]);
+    }
+    if (lanternSpots.length) {
+      const nL = lanternSpots.length;
+      const post = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.04, 0.055, 0.9, 6), new THREE.MeshLambertMaterial({ color: 0x5c4a32 }), nL);
+      const lampMat = new THREE.MeshLambertMaterial({ color: 0xffe484, emissive: 0xffaa22, emissiveIntensity: 0.7 });
+      this.lampMats.push(lampMat);
+      const lamp = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.11), lampMat, nL);
+      const lTileOf = new Int32Array(nL * 2);
+      lanternSpots.forEach(([x, y], idx) => {
+        const w = this.tileWorld(x, y);
+        const ox = w.x + 0.62, oz = w.z + 0.55;
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(1);
+        dummy.position.set(ox, w.y + 0.45, oz);
+        dummy.updateMatrix();
+        post.setMatrixAt(idx, dummy.matrix);
+        dummy.position.set(ox, w.y + 0.96, oz);
+        dummy.updateMatrix();
+        lamp.setMatrixAt(idx, dummy.matrix);
+        lTileOf[idx * 2] = x; lTileOf[idx * 2 + 1] = y;
+      });
+      this.scene.add(post, lamp);
+      this._veg = this._veg || [];
+      this._veg.push({ meshes: [post, lamp], tileOf: lTileOf, base: [post.instanceMatrix.array.slice(), lamp.instanceMatrix.array.slice()] });
+    }
     // 英雄扬尘（对象池）
     this.dustPool = [];
     for (let i = 0; i < 14; i++) {
@@ -502,62 +615,143 @@ export class WorldMap {
   }
 
   buildVegetation() {
-    // 树（实例化）
-    const treeTiles = [];
+    // 茂密层次森林（双层松树 + 奇幻阔叶橡树）+ 峻峭雪顶山峰 + 礁石
+    const pineSpots = [];
+    const oakSpots = [];
     const rockTiles = [];
     for (let x = 0; x < MW; x++) for (let y = 0; y < MH; y++) {
-      if (this.type[x][y] === 'forest') treeTiles.push([x, y]);
+      if (this.type[x][y] === 'forest') {
+        const n = randInt(2, 3);
+        for (let k = 0; k < n; k++) {
+          if (Math.random() < 0.68) pineSpots.push([x, y]);
+          else oakSpots.push([x, y]);
+        }
+      }
       if (this.type[x][y] === 'mountain') rockTiles.push([x, y]);
     }
     const dummy = new THREE.Object3D();
-    let count = 0;
-    for (const [x, y] of treeTiles) count += randInt(1, 3);
-    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.11, 0.55, 6), new THREE.MeshLambertMaterial({ color: 0x6b4f2a }), count);
-    const leaf = new THREE.InstancedMesh(new THREE.ConeGeometry(0.42, 1.1, 7), new THREE.MeshLambertMaterial({ color: 0xffffff }), count);
-    trunk.castShadow = leaf.castShadow = true;
-    let i = 0;
-    const leafColor = new THREE.Color();
-    // 记录每个实例属于哪一格 + 原始矩阵，供迷雾按格隐藏（见 _updateVegetationFog）
-    const treeTileOf = new Int32Array(count * 2);
-    for (const [x, y] of treeTiles) {
-      const n = randInt(1, 3);
-      const w = this.tileWorld(x, y);
-      for (let k = 0; k < n; k++) {
-        const sc = rand(0.8, 1.4);
-        dummy.position.set(w.x + rand(-0.7, 0.7), w.y + 0.27 * sc, w.z + rand(-0.7, 0.7));
+    this._veg = this._veg || [];
+
+    // 1) 双层丰满松树（树干 + 下层宽冠 + 上层尖冠）
+    if (pineSpots.length) {
+      const nP = pineSpots.length;
+      const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09, 0.15, 0.72, 6), new THREE.MeshLambertMaterial({ color: 0x6b4b28 }), nP);
+      const crown1 = new THREE.InstancedMesh(new THREE.ConeGeometry(0.62, 1.18, 7), new THREE.MeshLambertMaterial({ color: 0xffffff }), nP);
+      const crown2 = new THREE.InstancedMesh(new THREE.ConeGeometry(0.44, 0.98, 7), new THREE.MeshLambertMaterial({ color: 0xffffff }), nP);
+      trunk.castShadow = crown1.castShadow = crown2.castShadow = true;
+      const lc1 = new THREE.Color(), lc2 = new THREE.Color();
+      const tileOf = new Int32Array(nP * 2);
+      const scDef = SCENARIOS[this.scenario] || SCENARIOS.classic;
+      const isAshen = scDef.biome === 'ashen';
+      pineSpots.forEach(([x, y], idx) => {
+        const w = this.tileWorld(x, y);
+        const sc = rand(0.88, 1.48);
+        const ox = w.x + rand(-0.72, 0.72), oz = w.z + rand(-0.72, 0.72);
+        const rotY = rand(0, Math.PI * 2);
+        dummy.rotation.set(0, rotY, 0);
         dummy.scale.setScalar(sc);
-        dummy.rotation.y = rand(0, Math.PI * 2);
+        dummy.position.set(ox, w.y + 0.34 * sc, oz);
         dummy.updateMatrix();
-        trunk.setMatrixAt(i, dummy.matrix);
-        dummy.position.y = w.y + (0.55 + 0.5) * sc;
+        trunk.setMatrixAt(idx, dummy.matrix);
+        dummy.position.set(ox, w.y + 1.02 * sc, oz);
         dummy.updateMatrix();
-        leaf.setMatrixAt(i, dummy.matrix);
-        leaf.setColorAt(i, leafColor.setHSL(0.3 + Math.random() * 0.05, 0.45, 0.22 + Math.random() * 0.12));
-        treeTileOf[i * 2] = x; treeTileOf[i * 2 + 1] = y;
-        i++;
-      }
+        crown1.setMatrixAt(idx, dummy.matrix);
+        dummy.position.set(ox, w.y + 1.62 * sc, oz);
+        dummy.updateMatrix();
+        crown2.setMatrixAt(idx, dummy.matrix);
+        const hue = isAshen ? 0.08 + Math.random() * 0.06 : 0.29 + Math.random() * 0.07;
+        const sat = isAshen ? 0.32 : 0.48 + Math.random() * 0.12;
+        const lit = 0.23 + Math.random() * 0.11;
+        crown1.setColorAt(idx, lc1.setHSL(hue, sat, lit));
+        crown2.setColorAt(idx, lc2.setHSL(hue, sat, lit + 0.06));
+        tileOf[idx * 2] = x; tileOf[idx * 2 + 1] = y;
+      });
+      crown1.instanceColor.needsUpdate = true;
+      crown2.instanceColor.needsUpdate = true;
+      this.scene.add(trunk, crown1, crown2);
+      this._veg.push({
+        meshes: [trunk, crown1, crown2], tileOf,
+        base: [trunk.instanceMatrix.array.slice(), crown1.instanceMatrix.array.slice(), crown2.instanceMatrix.array.slice()],
+      });
     }
-    leaf.instanceColor.needsUpdate = true;
-    this.scene.add(trunk, leaf);
-    this._veg = this._veg || [];
-    this._veg.push({ meshes: [trunk, leaf], tileOf: treeTileOf,
-                     base: [trunk.instanceMatrix.array.slice(), leaf.instanceMatrix.array.slice()] });
-    // 山地岩石
-    const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.45), new THREE.MeshLambertMaterial({ color: 0x7a7d81 }), rockTiles.length);
-    rocks.castShadow = true;
-    const rockTileOf = new Int32Array(rockTiles.length * 2);
-    rockTiles.forEach(([x, y], idx) => {
-      const w = this.tileWorld(x, y);
-      dummy.position.set(w.x + rand(-0.4, 0.4), w.y + 0.15, w.z + rand(-0.4, 0.4));
-      dummy.scale.setScalar(rand(0.6, 1.5));
-      dummy.rotation.set(rand(0, 3), rand(0, 3), rand(0, 3));
-      dummy.updateMatrix();
-      rocks.setMatrixAt(idx, dummy.matrix);
-      rockTileOf[idx * 2] = x; rockTileOf[idx * 2 + 1] = y;
-    });
-    this.scene.add(rocks);
-    this._veg = this._veg || [];
-    this._veg.push({ meshes: [rocks], tileOf: rockTileOf, base: [rocks.instanceMatrix.array.slice()] });
+
+    // 2) 奇幻阔叶橡树（增加树种层次与剪影变化）
+    if (oakSpots.length) {
+      const nO = oakSpots.length;
+      const oTrunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.10, 0.16, 0.78, 6), new THREE.MeshLambertMaterial({ color: 0x705030 }), nO);
+      const oLeaf = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.58, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), nO);
+      oTrunk.castShadow = oLeaf.castShadow = true;
+      const oc = new THREE.Color();
+      const tileOf = new Int32Array(nO * 2);
+      oakSpots.forEach(([x, y], idx) => {
+        const w = this.tileWorld(x, y);
+        const sc = rand(0.85, 1.35);
+        const ox = w.x + rand(-0.7, 0.7), oz = w.z + rand(-0.7, 0.7);
+        dummy.rotation.set(0, rand(0, Math.PI * 2), 0);
+        dummy.scale.setScalar(sc);
+        dummy.position.set(ox, w.y + 0.36 * sc, oz);
+        dummy.updateMatrix();
+        oTrunk.setMatrixAt(idx, dummy.matrix);
+        dummy.position.set(ox, w.y + 1.05 * sc, oz);
+        dummy.scale.set(sc * 1.1, sc * 0.88, sc * 1.1);
+        dummy.updateMatrix();
+        oLeaf.setMatrixAt(idx, dummy.matrix);
+        oLeaf.setColorAt(idx, oc.setHSL(0.24 + Math.random() * 0.08, 0.50, 0.30 + Math.random() * 0.12));
+        tileOf[idx * 2] = x; tileOf[idx * 2 + 1] = y;
+      });
+      oLeaf.instanceColor.needsUpdate = true;
+      this.scene.add(oTrunk, oLeaf);
+      this._veg.push({
+        meshes: [oTrunk, oLeaf], tileOf,
+        base: [oTrunk.instanceMatrix.array.slice(), oLeaf.instanceMatrix.array.slice()],
+      });
+    }
+
+    // 3) 峻峭山峰 + 雪顶 + 巨岩（让山脉更有史诗感）
+    if (rockTiles.length) {
+      const nR = rockTiles.length;
+      const peaks = new THREE.InstancedMesh(new THREE.ConeGeometry(1.02, 2.25, 6), new THREE.MeshLambertMaterial({ color: 0xffffff }), nR);
+      const snows = new THREE.InstancedMesh(new THREE.ConeGeometry(0.46, 0.92, 6), new THREE.MeshLambertMaterial({ color: 0xf1f5f9 }), nR);
+      const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.46), new THREE.MeshLambertMaterial({ color: 0x767c86 }), nR);
+      peaks.castShadow = rocks.castShadow = true;
+      const pc = new THREE.Color();
+      const rockTileOf = new Int32Array(nR * 2);
+      rockTiles.forEach(([x, y], idx) => {
+        const w = this.tileWorld(x, y);
+        const sc = rand(0.75, 1.35);
+        const ox = w.x + rand(-0.22, 0.22), oz = w.z + rand(-0.22, 0.22);
+        const ry = rand(0, Math.PI * 2);
+        dummy.rotation.set(0, ry, 0);
+        dummy.scale.set(sc, sc * rand(0.85, 1.25), sc);
+        dummy.position.set(ox, w.y + 0.52 * sc, oz);
+        dummy.updateMatrix();
+        peaks.setMatrixAt(idx, dummy.matrix);
+        peaks.setColorAt(idx, pc.setHSL(0.60, 0.08, 0.42 + Math.random() * 0.12));
+        // 高山峰顶附雪帽
+        if (sc > 0.96) {
+          dummy.position.set(ox, w.y + 1.22 * sc, oz);
+          dummy.scale.set(sc * 0.96, sc * 0.96, sc * 0.96);
+          dummy.updateMatrix();
+          snows.setMatrixAt(idx, dummy.matrix);
+        } else {
+          dummy.scale.set(0, 0, 0);
+          dummy.updateMatrix();
+          snows.setMatrixAt(idx, dummy.matrix);
+        }
+        dummy.position.set(w.x + rand(-0.6, 0.6), w.y + 0.12, w.z + rand(-0.6, 0.6));
+        dummy.scale.setScalar(rand(0.55, 1.15));
+        dummy.rotation.set(rand(0, 3), rand(0, 3), rand(0, 3));
+        dummy.updateMatrix();
+        rocks.setMatrixAt(idx, dummy.matrix);
+        rockTileOf[idx * 2] = x; rockTileOf[idx * 2 + 1] = y;
+      });
+      peaks.instanceColor.needsUpdate = true;
+      this.scene.add(peaks, snows, rocks);
+      this._veg.push({
+        meshes: [peaks, snows, rocks], tileOf: rockTileOf,
+        base: [peaks.instanceMatrix.array.slice(), snows.instanceMatrix.array.slice(), rocks.instanceMatrix.array.slice()],
+      });
+    }
   }
 
   // ---------- 对象放置 ----------
@@ -610,12 +804,46 @@ export class WorldMap {
       if (g) { this.addMonster(g.x, g.y, mk === 'gold' ? 'ghost' : 'skeleton', 1.0); used.add(key(g.x, g.y)); }
     }
 
-    // 宝物 + 守卫
+    // 宝物 + 守卫（4 件经典基础宝物 + 剧本附加传奇/史诗神器）
+    const scDef = SCENARIOS[this.scenario] || SCENARIOS.classic;
     for (const ak of Object.keys(ARTIFACTS)) {
       const p = freeTile(8); if (!p) continue;
       this.addObject('artifact', p.x, p.y, { art: ak });
       const g = this.freeNeighbor(p.x, p.y, used, reach);
       if (g) { this.addMonster(g.x, g.y, choice(['orc', 'ghost', 'skeleton']), 1.3); used.add(key(g.x, g.y)); }
+    }
+    const extraArtPool = Object.keys(ARTIFACTS_FULL).filter(k => !ARTIFACTS[k]);
+    const extraArtCount = scDef.extraArtifacts || 3;
+    for (let ai = 0; ai < extraArtCount && extraArtPool.length; ai++) {
+      const pickIdx = randInt(0, extraArtPool.length - 1);
+      const ak = extraArtPool.splice(pickIdx, 1)[0];
+      const p = freeTile(12); if (!p) continue;
+      this.addObject('artifact', p.x, p.y, { art: ak });
+      const g = this.freeNeighbor(p.x, p.y, used, reach);
+      if (g) { this.addMonster(g.x, g.y, choice(['ghost', 'orc']), 1.55); used.add(key(g.x, g.y)); }
+    }
+
+    // 大地图奇观地标：3 座方尖碑（集齐揭示圣杯）+ 风车/水井/马厩/角斗场/瞭望塔/圣殿/隐士屋/野外兵营
+    for (let oi = 0; oi < 3; oi++) {
+      const p = freeTile(9 + oi * 4); if (!p) continue;
+      this.addObject('landmark', p.x, p.y, { landmark: 'obelisk', visited: false });
+    }
+    const landmarkPool = [
+      'windmill', 'windmill', 'well', 'stables', 'tower', 'arena', 'shrine', 'witch_hut',
+      'dwelling_archer', 'dwelling_griffin', 'dwelling_swordsman',
+    ];
+    for (const lk of landmarkPool.slice(0, scDef.extraLandmarks || 10)) {
+      const minD = lk.startsWith('dwelling') || lk === 'arena' || lk === 'shrine' ? 9 : 5;
+      const p = freeTile(minD); if (!p) continue;
+      const lDef = LANDMARKS[lk];
+      const lData = { landmark: lk, visited: false, lastWeek: 0, lastDay: 0, visitedHeroes: [] };
+      if (lDef?.weeklyStock) lData.stock = lDef.weeklyStock;
+      this.addObject('landmark', p.x, p.y, lData);
+      // 珍贵野外兵营与圣殿配备守卫
+      if (lk.startsWith('dwelling') || lk === 'shrine') {
+        const g = this.freeNeighbor(p.x, p.y, used, reach);
+        if (g) { this.addMonster(g.x, g.y, choice(['wolf', 'skeleton', 'orc']), 1.15); used.add(key(g.x, g.y)); }
+      }
     }
 
     // 普通野怪
@@ -633,10 +861,9 @@ export class WorldMap {
       this.addObject('pickup', p.x, p.y, { res: pk, amount });
     }
 
-    // 决胜战兵力随难度缩放（difficulty.js 的 bossScale：0.7 / 1.0 / 1.4）。
-    // Math.max(1, …) 不可省略：简单档 dragon 2*0.7=1.4 尚可，但任何 count 为 1 的
-    // 兵种乘 0.7 后会被 round 成 0，整队消失。
-    const bs = n => Math.max(1, Math.round(n * DIFF.bossScale));
+    // 决胜战兵力随难度与剧本缩放（difficulty.js 的 bossScale：0.7 / 1.0 / 1.4）。
+    const bMult = DIFF.bossScale * (scDef.bossGuardMult || 1.0);
+    const bs = n => Math.max(1, Math.round(n * bMult));
 
     // Boss 黑龙巢穴
     this.addObject('monster', this.bossPos.x, this.bossPos.y, {
@@ -647,12 +874,24 @@ export class WorldMap {
     // 敌方城堡（定期派出敌方英雄）
     this.addObject('enemyCastle', this.enemyCastlePos.x, this.enemyCastlePos.y, {
       stacks: [{ type: 'orc', count: bs(12) }, { type: 'skeleton', count: bs(18) }, { type: 'wolf', count: bs(10) }, { type: 'ghost', count: bs(6) }],
-      reward: 3000, name: '敌方城堡',
+      reward: 3000, name: '暗影要塞',
     });
     used.add(key(this.enemyCastlePos.x, this.enemyCastlePos.y));
-    // 初始敌方英雄
     const ep = this.freeNeighbor(this.enemyCastlePos.x, this.enemyCastlePos.y, used, reach);
     if (ep) this.spawnEnemyHero(ep.x, ep.y);
+
+    // 「双王争霸」剧本额外放置第二座敌方要塞！
+    if ((scDef.enemyCastles || 1) >= 2) {
+      const c2 = freeTile(16);
+      if (c2) {
+        this.addObject('enemyCastle', c2.x, c2.y, {
+          stacks: [{ type: 'orc', count: bs(10) }, { type: 'skeleton', count: bs(16) }, { type: 'ghost', count: bs(8) }],
+          reward: 3200, name: '血棘堡垒',
+        });
+        const ep2 = this.freeNeighbor(c2.x, c2.y, used, reach);
+        if (ep2) this.spawnEnemyHero(ep2.x, ep2.y);
+      }
+    }
   }
 
   // 敌方英雄军队（随天数增强，系数受难度控制）
@@ -702,16 +941,37 @@ export class WorldMap {
   }
 
   addObject(kind, x, y, data) {
-    let mesh, labelText = '', labelY = 2.2;
-    if (kind === 'castle') { mesh = createCastle('player'); labelText = '城堡'; labelY = 4.2; }
-    else if (kind === 'enemyCastle') { mesh = createCastle('enemy'); labelText = data.name || '敌方城堡'; labelY = 4.2; }
-    else if (kind === 'mine') { mesh = createMine(data.mine); labelText = MINES[data.mine].name; }
+    let mesh, labelText = '', labelY = 2.2, labelColor = '#fff4d6', labelBorder = 'rgba(218,179,90,0.85)';
+    if (kind === 'castle') { mesh = createCastle('player', data.upgrades || {}); labelText = '王国城堡'; labelY = 5.8; labelColor = '#a8d4ff'; labelBorder = 'rgba(79,159,255,0.9)'; }
+    else if (kind === 'enemyCastle') { mesh = createCastle('enemy', { citadel: true }); labelText = data.name || '敌方城堡'; labelY = 6.1; labelColor = '#ffaca0'; labelBorder = 'rgba(239,68,68,0.9)'; }
+    else if (kind === 'mine') {
+      mesh = createMine(data.mine);
+      labelText = MINES[data.mine].name;
+      labelY = 2.3;
+      // 读档或已占领矿场自动补插皇家蓝旗
+      if (data.owned) this._attachMineFlag(mesh);
+    }
     else if (kind === 'pickup') {
       mesh = makePickup(data.res);
       labelText = { gold: '金币', wood: '木材', ore: '矿石', chest: '宝箱' }[data.res];
-      labelY = 1.6;
+      labelY = 1.65;
     }
-    else if (kind === 'artifact') { mesh = makeArtifact(ARTIFACTS[data.art].color); labelText = ARTIFACTS[data.art].name; labelY = 1.9; }
+    else if (kind === 'artifact') {
+      const aDef = ARTIFACTS_FULL[data.art] || ARTIFACTS[data.art] || { name: '宝物', color: 0xffd76b };
+      mesh = makeArtifact(aDef.color);
+      labelText = aDef.name;
+      labelY = 1.95;
+      labelColor = '#e9d5ff';
+      labelBorder = 'rgba(192,132,252,0.9)';
+    }
+    else if (kind === 'landmark') {
+      const lm = LANDMARKS[data.landmark] || { name: '奇观' };
+      mesh = createLandmark(data.landmark);
+      labelText = data.landmark === 'grail_site' ? '★ 传说圣杯 ★' : lm.name;
+      labelY = data.landmark === 'tower' || data.landmark === 'obelisk' ? 3.2 : 2.45;
+      labelColor = data.landmark === 'grail_site' ? '#fde047' : '#a7f3d0';
+      labelBorder = data.landmark === 'grail_site' ? 'rgba(253,224,71,0.95)' : 'rgba(52,211,153,0.85)';
+    }
     else if (kind === 'monster') {
       const mainType = data.stacks[0].type;
       mesh = createUnit(mainType, 1);
@@ -721,13 +981,15 @@ export class WorldMap {
       mesh.scale.multiplyScalar(data.boss ? 1.5 : 1.15);
       const total = data.stacks.reduce((s, st) => s + st.count, 0);
       labelText = data.name || `${UNITS[mainType].name} x${total}`;
-      labelY = data.boss ? 3.2 : 2.0;
+      labelY = data.boss ? 3.4 : 2.15;
+      labelColor = data.boss ? '#ffd76b' : '#ffb4a8';
+      labelBorder = data.boss ? 'rgba(245,158,11,0.95)' : 'rgba(239,68,68,0.88)';
     }
     const w = this.tileWorld(x, y);
     mesh.position.set(w.x, w.y, w.z);
     mesh.userData.tile = { x, y };
     this.scene.add(mesh);
-    const label = makeTextSprite(labelText, { scale: 0.85, color: kind === 'monster' ? '#ff9a8a' : '#ffe9b0' });
+    const label = makeTextSprite(labelText, { scale: 0.85, color: labelColor, border: labelBorder });
     label.position.set(w.x, w.y + labelY, w.z);
     this.scene.add(label);
     const obj = { kind, x, y, mesh, label, data, baseY: w.y };
@@ -735,8 +997,25 @@ export class WorldMap {
     // 登记夜间发光材质
     mesh.traverse(o => { if (o.userData.lamp && o.material) this.lampMats.push(o.material); });
     if (kind === 'artifact' || kind === 'pickup' || kind === 'monster' ||
-        kind === 'castle' || kind === 'enemyCastle') this.animated.push(obj);
+        kind === 'castle' || kind === 'enemyCastle' || kind === 'landmark') this.animated.push(obj);
     return obj;
+  }
+
+  /** 根据城镇建设进度实时升级大地图城堡 3D 模型 */
+  rebuildCastleVisual(upgrades = {}) {
+    const castle = [...this.objects.values()].find(o => o.kind === 'castle');
+    if (!castle) return;
+    castle.data.upgrades = { ...upgrades };
+    const old = castle.mesh;
+    const neu = createCastle('player', castle.data.upgrades);
+    neu.position.copy(old.position);
+    neu.userData.tile = old.userData.tile;
+    this.scene.remove(old);
+    disposeObject3D(old);
+    this.scene.add(neu);
+    castle.mesh = neu;
+    neu.traverse(o => { if (o.userData.lamp && o.material) this.lampMats.push(o.material); });
+    this.updateFog();
   }
 
   // ---------- 敌方英雄 ----------
@@ -822,6 +1101,30 @@ export class WorldMap {
     this.updateFog();
   }
 
+  /** 给已占领矿场插上皇家蓝旗（采集与读档共用，保证视觉一致） */
+  _attachMineFlag(mesh) {
+    if (!mesh || mesh.userData.flag) return;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 1.05, 6), new THREE.MeshLambertMaterial({ color: 0x8a6b3d }));
+    pole.position.set(0.6, 1.25, 0.4);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.25), new THREE.MeshLambertMaterial({ color: 0x3b82f6, side: THREE.DoubleSide }));
+    flag.position.set(0.81, 1.62, 0.4);
+    pole.userData.mineFlag = true;
+    flag.userData.mineFlag = true;
+    mesh.add(pole, flag);
+    mesh.userData.flag = flag;
+  }
+
+  /** 更新主英雄 3D 头顶名牌文字（与玩家所选职业名同步） */
+  setHeroDisplayName(name) {
+    if (!this.heroMesh || !name) return;
+    const oldTag = this.heroMesh.children.find(c => c.isSprite);
+    if (oldTag) { this.heroMesh.remove(oldTag); disposeObject3D(oldTag); }
+    const shortName = name.split(' · ')[0];
+    const tag = makeTextSprite(shortName, { scale: 0.62, color: '#a8d4ff', border: 'rgba(79,159,255,0.9)' });
+    tag.position.set(0, 2.55, 0);
+    tag.visible = !this.showcaseMode;
+    this.heroMesh.add(tag);
+  }
   // 重建对象头顶标签（兵力变化后调用）
   refreshLabel(obj) {
     if (!obj.label) return;
@@ -881,14 +1184,27 @@ export class WorldMap {
       if (dist <= DIFF.enemyChaseRange) {
         target = { x: hx, y: hy }; // 追击玩家
       } else {
-        for (let i = 0; i < 12; i++) { // 游荡
-          const tx = clamp(eh.x + randInt(-8, 8), 1, MW - 2), ty = clamp(eh.y + randInt(-8, 8), 1, MH - 2);
-          if (this.enemyPassable(eh, tx, ty)) { target = { x: tx, y: ty }; break; }
+        // 策略升级：若玩家逼近任意一座敌方城堡 8 格内，敌方英雄主动回防截击！
+        const threatenedCastle = [...this.objects.values()].find(
+          o => o.kind === 'enemyCastle' && Math.max(Math.abs(o.x - hx), Math.abs(o.y - hy)) <= 8
+        );
+        if (threatenedCastle) {
+          target = { x: hx, y: hy };
+        } else {
+          for (let i = 0; i < 12; i++) { // 巡逻游荡
+            const tx = clamp(eh.x + randInt(-8, 8), 1, MW - 2), ty = clamp(eh.y + randInt(-8, 8), 1, MH - 2);
+            if (this.enemyPassable(eh, tx, ty)) { target = { x: tx, y: ty }; break; }
+          }
         }
       }
       if (!target) { resolve(); return; }
-      const path = this.findPath(eh.x, eh.y, target.x, target.y);
-      if (!path || !path.steps.length) { resolve(); return; }
+      const enemyPass = (x, y) => (x === target.x && y === target.y) || this.enemyPassable(eh, x, y);
+      const path = this.findPath(eh.x, eh.y, target.x, target.y, enemyPass);
+      if (!path || !path.steps.length) {
+        if (Math.max(Math.abs(eh.x - hx), Math.abs(eh.y - hy)) <= 1) this.battlePending = eh;
+        resolve();
+        return;
+      }
       const steps = path.steps.slice(0, DIFF.enemyStepsPerDay);
       let i = 0;
       const finish = () => {
@@ -948,8 +1264,11 @@ export class WorldMap {
   // ---------- 场景销毁（开新游戏时重建） ----------
   dispose() {
     if (this._fogTex) { this._fogTex.dispose(); this._fogTex = null; }
+    if (this.shoreTex) { this.shoreTex.dispose(); this.shoreTex = null; }
+    this.oceanMat = null;
     this._fogCanvas = null; this._fogCtx = null;
     this.fogMesh = null;
+    this._veg = null;
     this.explored = null; this.visible = null;
     this._pendingExplored = null;
     this._pendingBookmarks = null;
@@ -961,6 +1280,8 @@ export class WorldMap {
     this.scene.clear();
     this.objects.clear();
     this.enemyHeroes = [];
+    this.playerHeroes = [];
+    this.activeHeroIdx = 0;
     this.animated = [];
     this.clouds = [];
     this.lampMats = [];
@@ -973,32 +1294,123 @@ export class WorldMap {
     this._undoState = null;
   }
 
-  // ---------- 英雄 ----------
+  // ---------- 英雄与多英雄管理 ----------
   buildHero() {
     this.heroMesh = createHero('player');
     const w = this.tileWorld(this.hero.x, this.hero.y);
     this.heroMesh.position.set(w.x, w.y, w.z);
     this.scene.add(this.heroMesh);
-    // 名字标签（跟随英雄）
-    const nameTag = makeTextSprite('我方英雄', { scale: 0.62, color: '#9fc8f8' });
-    nameTag.position.set(0, 2.5, 0);
+    const nameTag = makeTextSprite('我方英雄', { scale: 0.62, color: '#a8d4ff', border: 'rgba(79,159,255,0.9)' });
+    nameTag.position.set(0, 2.55, 0);
     this.heroMesh.add(nameTag);
+    this.hero.mesh = this.heroMesh;
+    this.playerHeroes = [this.hero];
+    this.activeHeroIdx = 0;
+  }
+
+  /** 在城堡旁生成一位新招募的玩家副英雄实体 */
+  spawnPlayerHeroMesh(hInfo) {
+    let sx = hInfo.x, sy = hInfo.y;
+    if (sx == null || sy == null) {
+      // 在城堡周围找一个空格出生
+      const c = this.castlePos || this.startPos;
+      outer: for (let r = 1; r <= 3; r++) {
+        for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) {
+          const nx = c.x + dx, ny = c.y + dy;
+          if (this.passable(nx, ny) && !this.playerHeroes.some(ph => ph.x === nx && ph.y === ny)) {
+            sx = nx; sy = ny; break outer;
+          }
+        }
+      }
+      if (sx == null) { sx = this.startPos.x; sy = this.startPos.y; }
+    }
+    const mesh = createHero('player');
+    const w = this.tileWorld(sx, sy);
+    mesh.position.set(w.x, w.y, w.z);
+    this.scene.add(mesh);
+    const shortName = (hInfo.name || '副英雄').split(' · ')[0];
+    const tag = makeTextSprite(shortName, { scale: 0.62, color: '#93c5fd', border: 'rgba(79,159,255,0.9)' });
+    tag.position.set(0, 2.55, 0);
+    mesh.add(tag);
+    const entry = {
+      id: hInfo.id,
+      name: hInfo.name,
+      x: sx, y: sy,
+      movePoints: hInfo.movePoints ?? DIFF.moveMax,
+      moveMax: hInfo.moveMax ?? DIFF.moveMax,
+      mesh,
+    };
+    this.playerHeroes.push(entry);
+    this.updateFog();
+    return entry;
+  }
+
+  /** 切换当前操控的活跃玩家英雄 */
+  switchActiveHero(idx) {
+    if (idx < 0 || idx >= this.playerHeroes.length || this.moving) return false;
+    this.activeHeroIdx = idx;
+    this.hero = this.playerHeroes[idx];
+    this.heroMesh = this.hero.mesh;
+    this._undoState = null;
+    this.hidePath();
+    this.updateFog();
+    return true;
+  }
+
+  /** 瞭望塔等奇观：永久驱散指定半径内的战争迷雾 */
+  revealRadius(cx, cy, r = 9) {
+    if (!this.explored) return;
+    const r2 = r * r;
+    for (let x = Math.max(0, cx - r); x <= Math.min(MW - 1, cx + r); x++) {
+      for (let y = Math.max(0, cy - r); y <= Math.min(MH - 1, cy + r); y++) {
+        if ((x - cx) ** 2 + (y - cy) ** 2 <= r2) this.explored[x][y] = true;
+      }
+    }
+    this.updateFog();
+  }
+
+  /** 集齐 3 座方尖碑后在岛屿中心附近生成发光圣杯埋藏点 */
+  spawnGrailSite() {
+    const reach = this.reachableSet();
+    let best = null;
+    for (let tries = 0; tries < 250; tries++) {
+      const x = randInt(8, MW - 9), y = randInt(8, MH - 9), k = key(x, y);
+      if (this.type[x][y] === 'grass' && reach.has(k) && !this.objects.has(k)) {
+        best = { x, y }; break;
+      }
+    }
+    if (!best) return null;
+    const obj = this.addObject('landmark', best.x, best.y, { landmark: 'grail_site', visited: false });
+    this.revealRadius(best.x, best.y, 4);
+    return obj;
+  }
+
+  /** 每周刷新风车与野外兵营产量 */
+  onNewWeek(growthMult = 1) {
+    for (const o of this.objects.values()) {
+      if (o.kind !== 'landmark') continue;
+      const lm = LANDMARKS[o.data.landmark];
+      if (lm?.weeklyStock) {
+        o.data.stock = (o.data.stock || 0) + Math.max(1, Math.round(lm.weeklyStock * growthMult));
+      }
+    }
   }
 
   buildHover() {
     this.hoverRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.8, 0.06, 8, 28),
-      new THREE.MeshBasicMaterial({ color: 0xffe9b0, transparent: true, opacity: 0.9 })
+      new THREE.TorusGeometry(0.84, 0.065, 8, 28),
+      new THREE.MeshBasicMaterial({ color: 0xffe9b0, transparent: true, opacity: 0.92 })
     );
     this.hoverRing.rotation.x = -Math.PI / 2;
     this.hoverRing.visible = false;
     this.scene.add(this.hoverRing);
-    // 路径预览点（对象池）
+    // 路径预览点（双色对象池：本回合可达翡翠金 / 超出移动力琥珀橙）
     this.pathDots = [];
-    const dotGeo = new THREE.SphereGeometry(0.13, 8, 6);
-    const dotMat = new THREE.MeshBasicMaterial({ color: 0xffd76b });
-    for (let i = 0; i < 30; i++) {
-      const d = new THREE.Mesh(dotGeo, dotMat);
+    const dotGeo = new THREE.OctahedronGeometry(0.16, 0);
+    this._pathMatOk = new THREE.MeshBasicMaterial({ color: 0x6ee7b7 });
+    this._pathMatFar = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+    for (let i = 0; i < 36; i++) {
+      const d = new THREE.Mesh(dotGeo, this._pathMatOk);
       d.visible = false;
       this.scene.add(d);
       this.pathDots.push(d);
@@ -1144,6 +1556,10 @@ export class WorldMap {
     if (!this.fogMesh) return;
     for (let x = 0; x < MW; x++) for (let y = 0; y < MH; y++) this.visible[x][y] = false;
     this.revealAround(this.hero.x, this.hero.y);
+    // 所有已招募的玩家英雄均同步提供视野
+    for (const ph of this.playerHeroes) {
+      if (ph && ph !== this.hero) this.revealAround(ph.x, ph.y);
+    }
     // 城堡提供少量常驻视野
     const castle = [...this.objects.values()].find(o => o.kind === 'castle');
     if (castle) {
@@ -1163,6 +1579,29 @@ export class WorldMap {
       if (o.label) o.label.visible = o.mesh.visible;
     }
   }
+  /** 标题全景展示模式：在开始画面隐藏迷雾并露出植被与建筑，正式开局后立即恢复迷雾 */
+  setShowcaseMode(on) {
+    this.showcaseMode = !!on;
+    if (this.fogMesh) this.fogMesh.visible = !this.showcaseMode;
+    this._updateVegetationFog();
+    if (this.showcaseMode) {
+      for (const o of this.objects.values()) {
+        if (o.mesh) o.mesh.visible = true;
+        if (o.label) o.label.visible = false; // 标题背景干净无浮字
+      }
+      if (this.heroMesh) {
+        const tag = this.heroMesh.children.find(c => c.isSprite);
+        if (tag) tag.visible = false;
+      }
+    } else {
+      if (this.heroMesh) {
+        const tag = this.heroMesh.children.find(c => c.isSprite);
+        if (tag) tag.visible = true;
+      }
+      this.updateFog();
+    }
+  }
+
   // 按已探索状态隐藏植被实例。
   // InstancedMesh 是单次 draw call，没法像普通对象那样按格 .visible=false，
   // 所以改写实例矩阵：未探索格的实例缩放归零（等于不可见），已探索恢复原矩阵。
@@ -1176,7 +1615,7 @@ export class WorldMap {
       grp.hidden = grp.hidden || new Uint8Array(n);
       for (let i = 0; i < n; i++) {
         const x = tileOf[i * 2], y = tileOf[i * 2 + 1];
-        const expl = this.explored[x] && this.explored[x][y];
+        const expl = this.showcaseMode || (this.explored[x] && this.explored[x][y]);
         const want = expl ? 0 : 1;
         if (grp.hidden[i] === want) continue;
         grp.hidden[i] = want;
@@ -1191,47 +1630,55 @@ export class WorldMap {
     }
   }
 
-  // 将 explored/visible 状态绘制到迷雾画布
+  // 将 explored/visible 状态绘制到迷雾画布（深邃暮蓝风暴云雾质感）
   _drawFogTexture() {
     const ctx = this._fogCtx, SS = this._fogSS;
     const W = MW * SS, H = MH * SS;
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, W, H);
-    // 1) 基底：未探索=近不透明黑，已探索=半透明灰（让树冠/建筑穿透可见）
-    //
-    // ★ 水格一律不画雾，保持全透明。两个理由：
-    //   a. 游戏没有船，英雄只能走陆地——远离海岸的水格【永远无法被探索】
-    //      （实测占全图 43%），涂黑就是一块永久消不掉的大黑板。
-    //   b. 迷雾平面只盖地图范围，而水面网格延伸到地图外。地图外的海是亮的、
-    //      地图内未探索的海是近黑，两者拼在一起就是用户看到的「直边大黑块」。
-    //      水不遮雾后，图内海 = 图外海，边界彻底消失。
-    //   战争迷雾的信息意义全在陆地上（怪、矿、宝物、敌堡都在陆地），不受影响。
+    // 1) 基底：未探索=深邃暮蓝云帷（alpha≥242 确保 e2e9 严格遮蔽），已探索=柔和薄雾（保留鲜艳地貌）
+    // ★ 水格一律不画雾，保持全透明。
     for (let x = 0; x < MW; x++) for (let y = 0; y < MH; y++) {
       if (this.type[x][y] === 'water') continue;   // 水格永远清澈
-      ctx.fillStyle = this.explored[x][y] ? 'rgba(10,14,28,0.52)' : 'rgba(6,9,18,0.97)';
+      ctx.fillStyle = this.explored[x][y] ? 'rgba(18,26,48,0.42)' : 'rgba(14,22,42,0.95)';
       ctx.fillRect(x * SS, y * SS, SS, SS);
     }
     // 2) 可见格：径向渐变擦出软边圆形视野（destination-out 减小已有 alpha）
-    //    R 略大于 1 格 → 相邻可见格的渐变重叠融合，形成平滑圆形边缘
     ctx.globalCompositeOperation = 'destination-out';
-    const R = SS * 1.35;
+    const R = SS * 1.45;
     for (let x = 0; x < MW; x++) for (let y = 0; y < MH; y++) {
       if (!this.visible[x][y]) continue;
       const cx = (x + 0.5) * SS, cy = (y + 0.5) * SS;
       const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
-      g.addColorStop(0, 'rgba(0,0,0,1)');    // 中心完全擦除（完全可见）
-      g.addColorStop(0.55, 'rgba(0,0,0,0.92)');
-      g.addColorStop(1, 'rgba(0,0,0,0)');    // 边缘不擦除（过渡到已探索灰）
+      g.addColorStop(0, 'rgba(0,0,0,1)');
+      g.addColorStop(0.58, 'rgba(0,0,0,0.93)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
       ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
     }
-    // 3) 重绘未探索格，盖住径向渐变溢出到未探索区域的擦除（水格同样跳过）
+    // 3) 重绘未探索格，并在其内部叠加连续柔和暮蓝云雾（零格块锯齿，且严格保持 alpha≥244）
     ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = 'rgba(13,20,38,0.96)';
     for (let x = 0; x < MW; x++) for (let y = 0; y < MH; y++) {
       if (this.type[x][y] === 'water') continue;
       if (!this.explored[x][y]) {
-        ctx.fillStyle = 'rgba(6,9,18,0.97)';
         ctx.fillRect(x * SS, y * SS, SS, SS);
+      }
+    }
+    // 用 source-atop 只在已有非透明雾像素上绘制大型平滑柔和云团高光（绝不溢出到清澈水面！）
+    ctx.globalCompositeOperation = 'source-atop';
+    for (let cx = 2; cx < MW; cx += 4) {
+      for (let cy = 2; cy < MH; cy += 4) {
+        if (this.type[cx]?.[cy] === 'water' || this.explored[cx]?.[cy]) continue;
+        const px = (cx + ((cx * 7 + cy * 13) % 5 - 2) * 0.35) * SS;
+        const py = (cy + ((cx * 11 + cy * 3) % 5 - 2) * 0.35) * SS;
+        const rad = SS * 3.4;
+        const cg = ctx.createRadialGradient(px, py, 0, px, py, rad);
+        cg.addColorStop(0, 'rgba(42,60,98,0.28)');
+        cg.addColorStop(0.6, 'rgba(28,42,74,0.12)');
+        cg.addColorStop(1, 'rgba(13,20,38,0)');
+        ctx.fillStyle = cg;
+        ctx.fillRect(px - rad, py - rad, rad * 2, rad * 2);
       }
     }
     ctx.globalCompositeOperation = 'source-over';
@@ -1258,8 +1705,9 @@ export class WorldMap {
   }
   tileCost(x, y) { return this.type[x][y] === 'forest' ? 2 : 1; }
 
-  findPath(sx, sy, tx, ty) {
+  findPath(sx, sy, tx, ty, passFn = null) {
     if (sx === tx && sy === ty) return { steps: [], total: 0 };
+    const canPass = passFn || ((x, y) => this.passable(x, y));
     const open = new MinHeap();
     const gScore = new Map([[key(sx, sy), 0]]);
     const came = new Map();
@@ -1274,10 +1722,10 @@ export class WorldMap {
       for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
         if (!dx && !dy) continue;
         const nx = cur.x + dx, ny = cur.y + dy;
-        if (!this.passable(nx, ny)) continue;
+        if (!canPass(nx, ny)) continue;
         const diag = dx !== 0 && dy !== 0;
         // 禁止穿墙角（两侧都必须可通行，不能贴障碍角斜滑）
-        if (diag && (!this.passable(cur.x + dx, cur.y) || !this.passable(cur.x, cur.y + dy))) continue;
+        if (diag && (!canPass(cur.x + dx, cur.y) || !canPass(cur.x, cur.y + dy))) continue;
         const cost = cg + (diag ? 1.5 : 1) * this.tileCost(nx, ny);
         const nk = key(nx, ny);
         if (cost < (gScore.get(nk) ?? Infinity)) {
@@ -1334,6 +1782,10 @@ export class WorldMap {
       if (!t) { this.events.toast('无法接近城堡', 'warn'); return; }
       this.pending = obj;
       this.walk(t.path);
+      return;
+    }
+    if (obj && obj.kind === 'landmark' && x === this.hero.x && y === this.hero.y) {
+      this.events.onLandmark?.(obj);
       return;
     }
     if (!this.passable(x, y)) { this.events.toast('此处无法通行', 'warn'); return; }
@@ -1429,15 +1881,7 @@ export class WorldMap {
     }
     else if (obj.kind === 'mine' && !obj.data.owned) {
       obj.data.owned = true;
-      // 占领后插上蓝色旗帜（打上 mineFlag 标记，撤销时按标记摘除）
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 6), new THREE.MeshLambertMaterial({ color: 0x8a6b3d }));
-      pole.position.set(0.6, 1.2, 0.4);
-      const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.22), new THREE.MeshLambertMaterial({ color: 0x3b82f6, side: THREE.DoubleSide }));
-      flag.position.set(0.78, 1.52, 0.4);
-      pole.userData.mineFlag = true;
-      flag.userData.mineFlag = true;
-      obj.mesh.add(pole, flag);
-      obj.mesh.userData.flag = flag;
+      this._attachMineFlag(obj.mesh);
       if (undo) undo.pending.push({ kind: 'mine', x: obj.x, y: obj.y, data: obj.data, obj });
       this.events.onMine(obj);
     }
@@ -1445,6 +1889,11 @@ export class WorldMap {
       if (undo) undo.pending.push({ kind: 'artifact', x: obj.x, y: obj.y, data: obj.data });
       this.removeObject(obj);
       this.events.onArtifact(obj);
+    }
+    else if (obj.kind === 'landmark') {
+      // 奇观地标访问不可撤销（会改属性/迷雾/圣杯），先清撤销再交由 main.js 结算
+      this.clearUndo();
+      this.events.onLandmark?.(obj);
     }
   }
 
@@ -1562,15 +2011,25 @@ export class WorldMap {
       this.hoverRing.material.color.set(0xffe9b0);
       return null;
     }
-    this.hoverRing.material.color.set(obj ? (obj.kind === 'monster' ? 0xff6b5a : 0xffd76b) : 0xffe9b0);
-    // 路径预览（可达且移动力足够时）
-    if (!obj && !this.moving && this.passable(x, y) && !(x === this.hero.x && y === this.hero.y)) {
-      const p = this.findPath(this.hero.x, this.hero.y, x, y);
-      if (p && p.steps.length && p.total <= this.hero.movePoints + 0.001) {
+    this.hoverRing.material.color.set(obj ? (obj.kind === 'monster' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle' ? 0xff5a4a : 0xffd76b) : 0x6ee7b7);
+    // 路径预览（支持空地及可交互目标；本回合可达用翡翠色，超步数用琥珀橙色，经典 H3 风格）
+    if (!this.moving && !(x === this.hero.x && y === this.hero.y)) {
+      let p = null;
+      if (obj && (obj.kind === 'monster' || obj.kind === 'castle' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle')) {
+        const adj = this.bestAdjacentTile(obj);
+        if (adj) p = adj.path;
+      } else if (this.passable(x, y)) {
+        p = this.findPath(this.hero.x, this.hero.y, x, y);
+      }
+      if (p && p.steps.length) {
+        let acc = 0;
         p.steps.slice(0, this.pathDots.length).forEach((st, i) => {
+          acc += st.cost;
+          const dot = this.pathDots[i];
           const sw = this.tileWorld(st.x, st.y);
-          this.pathDots[i].position.set(sw.x, sw.y + 0.25, sw.z);
-          this.pathDots[i].visible = true;
+          dot.position.set(sw.x, sw.y + 0.28, sw.z);
+          dot.material = acc <= this.hero.movePoints + 0.001 ? this._pathMatOk : this._pathMatFar;
+          dot.visible = true;
         });
       }
     }
@@ -1580,18 +2039,22 @@ export class WorldMap {
   // ---------- 帧更新 ----------
   update(dt) {
     this.time += dt;
-    this.dayTime += dt;
+    if (!this.dayLocked) this.dayTime += dt;
     this.updateDayNight();
-    this.water.position.y = -0.55 + Math.sin(this.time * 0.8) * 0.05;
-    if (this.waterTex) {
-      this.waterTex.offset.x += dt * 0.015;
-      this.waterTex.offset.y += dt * 0.009;
+    if (this.oceanMat) {
+      this.oceanMat.uniforms.uTime.value = this.time;
+    } else {
+      this.water.position.y = -0.55 + Math.sin(this.time * 0.8) * 0.05;
+      if (this.waterTex) {
+        this.waterTex.offset.x += dt * 0.015;
+        this.waterTex.offset.y += dt * 0.009;
+      }
     }
     for (const c of this.clouds) {
       c.position.x += c.userData.speed * dt;
       if (c.position.x > 80) c.position.x = -80;
     }
-    // 蝴蝶
+    // 蝴蝶与高空海鸥
     if (this.butterflies) {
       for (const b of this.butterflies) {
         const u = b.userData;
@@ -1601,6 +2064,17 @@ export class WorldMap {
         const flap = Math.sin(this.time * 16 + u.ph) * 0.7;
         u.w1.rotation.y = 0.5 + flap;
         u.w2.rotation.y = -0.5 - flap;
+      }
+    }
+    if (this.birds) {
+      for (const bd of this.birds) {
+        const u = bd.userData;
+        const a = this.time * u.sp + u.ph;
+        bd.position.set(Math.cos(a) * u.r, u.h + Math.sin(this.time * 0.9 + u.ph) * 0.9, Math.sin(a) * u.r);
+        bd.rotation.y = -a;
+        const flap = Math.sin(this.time * 5.2 + u.ph) * 0.42;
+        u.w1.rotation.z = flap;
+        u.w2.rotation.z = -flap;
       }
     }
     // 扬尘
@@ -1653,6 +2127,17 @@ export class WorldMap {
       } else if (o.kind === 'castle' || o.kind === 'enemyCastle') {
         const f = o.mesh.userData.flag;
         if (f) f.rotation.y = Math.sin(this.time * 3 + o.x) * 0.3;
+        if (o.mesh.userData.extraFlags) {
+          for (let fi = 0; fi < o.mesh.userData.extraFlags.length; fi++) {
+            o.mesh.userData.extraFlags[fi].rotation.y = Math.sin(this.time * 3.4 + o.x + fi) * 0.28;
+          }
+        }
+      } else if (o.kind === 'landmark') {
+        if (o.mesh.userData.spinner) o.mesh.userData.spinner.rotation.z -= dt * 1.4;
+        if (o.mesh.userData.floatGem) {
+          o.mesh.userData.floatGem.rotation.y += dt * 1.8;
+          o.mesh.userData.floatGem.position.y += Math.sin(this.time * 3 + o.x) * dt * 0.14;
+        }
       }
     }
     // 书签标记旋转动画（圆环绕法线自转，吸引视线）

@@ -11,7 +11,7 @@
 //       与 lookAt 控制的本体解耦（utils.js 的 tiltNode()）。
 import { spawn } from 'node:child_process';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+import { CHROME } from './_chrome.mjs';
 const PORT = 9340;
 const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-sandbox', '--enable-unsafe-swiftshader',
   `--remote-debugging-port=${PORT}`, '--window-size=1000,700', 'about:blank'], { stdio: 'ignore' });
