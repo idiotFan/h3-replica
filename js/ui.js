@@ -609,7 +609,7 @@ export class UI {
       b.title = muted ? '已静音（点击恢复声音）' : '声音开启中（点击一键静音）';
     }
   }
-  updateBattleTools({ autoBattle, speedMult, warMachines, terrainTag, activeSets, canSwapFormation, formName, catapultModeLabel }) {
+  updateBattleTools({ autoBattle, speedMult, warMachines, terrainTag, activeSets, canSwapFormation, formName, catapultModeLabel, enemyHero }) {
     if (this.els.btnAuto) {
       this.els.btnAuto.classList.toggle('btn-active', !!autoBattle);
       this.els.btnAuto.textContent = autoBattle ? i18nT('bat.autoStop', '停止自动 (A)') : i18nT('bat.auto', '自动 (A)');
@@ -625,6 +625,10 @@ export class UI {
       }
       if (catapultModeLabel) {
         list.push(`<button id="btn-catapult-aim" class="wm-badge" type="button" style="cursor:pointer;border-color:#fb923c;color:#fed7aa;background:rgba(82,36,12,.85)" title="点击切换攻城投石车本战优先轰击的城墙段（智能寻隙 / 北段城墙 / 南段城墙）">🎯 投石：${catapultModeLabel}</button>`);
+      }
+      if (enemyHero && enemyHero.name) {
+        const ehShort = enemyHero.name.split(' · ')[0].slice(0, 6);
+        list.push(`<span class="wm-badge" style="border-color:rgba(248,113,113,.65);color:#fecaca;background:rgba(127,29,29,.42)" title="敌方主帅：${enemyHero.name} · 攻击 ${enemyHero.atk} / 防御 ${enemyHero.def}${enemyHero.canCast ? ` · 剩余魔力 ${enemyHero.mp} MP（每回合可施放暗影法术）` : ''}">☠ ${ehShort}${enemyHero.canCast ? ` 魔${enemyHero.mp}` : ` ${enemyHero.atk}/${enemyHero.def}`}</span>`);
       }
       if (terrainTag) list.push(`<span class="wm-badge" style="border-color:#4ade80;color:#86efac" title="当前战场地形为我军故土优势地形，触发额外士气与攻防加成">${terrainTag}</span>`);
       for (const sName of (activeSets || [])) {

@@ -214,7 +214,7 @@ export const KINGDOM_EVENTS = [
         apply: (state) => {
           state.res.gold -= 500;
           state.hero.mpMax += 4;
-          state.hero.mp = state.hero.mpMax;
+          state.hero.mp = Math.max(state.hero.mp + 4, state.hero.mpMax);
           const sp = ['frost', 'blind'].find(k => !(state.unlockedSpells || []).includes(k));
           if (sp) { state.unlockedSpells = state.unlockedSpells || []; state.unlockedSpells.push(sp); }
           return `星界仪式圆满！魔力上限 +4${sp ? `，并领悟【${sp === 'frost' ? '寒冰之环' : '失明术'}】` : ''}！`;
@@ -227,7 +227,7 @@ export const KINGDOM_EVENTS = [
         desc: '当前英雄获得 +220 经验，并立即补满魔法值',
         canPick: () => true,
         apply: (state, ctx) => {
-          state.hero.mp = state.hero.mpMax;
+          state.hero.mp = Math.max(state.hero.mp, state.hero.mpMax);
           ctx.grantXp(220);
           return '全军望星宣誓：英雄经验 +220，魔力全满！';
         },
@@ -397,7 +397,7 @@ export const KINGDOM_EVENTS = [
           state.res.wood -= 4;
           state.res.ore -= 4;
           state.hero.def += 2;
-          state.hero.mp = state.hero.mpMax;
+          state.hero.mp = Math.max(state.hero.mp, state.hero.mpMax);
           return '圣光祭坛落成：英雄永久防御 +2，魔力全满！';
         },
       },
@@ -418,7 +418,7 @@ export const KINGDOM_EVENTS = [
         apply: (state) => {
           state.res.gold -= 800;
           state.hero.mpMax += 4;
-          state.hero.mp = state.hero.mpMax;
+          state.hero.mp = Math.max(state.hero.mp + 4, state.hero.mpMax);
           state.unlockedSpells = state.unlockedSpells || [];
           const sp = ['prayer', 'resurrect', 'inferno', 'meteor'].find(k => !state.unlockedSpells.includes(k));
           const names = { prayer: '天界祈祷', resurrect: '神圣复活', inferno: '地狱火海', meteor: '陨石风暴' };
@@ -537,7 +537,7 @@ export const KINGDOM_EVENTS = [
         desc: '英雄魔力上限永久 +2、立即补满魔法，且今日移动力 +4',
         canPick: () => true,
         apply: (state, ctx) => {
-          state.hero.mpMax += 2; state.hero.mp = state.hero.mpMax;
+          state.hero.mpMax += 2; state.hero.mp = Math.max(state.hero.mp + 2, state.hero.mpMax);
           ctx.addMove(4);
           return '饮下银月灵泉：魔力上限 +2、魔力回满，今日移动力 +4！';
         },

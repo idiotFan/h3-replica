@@ -157,7 +157,7 @@ export const CAMPAIGN_DISPATCHES = [
       {
         label: '接纳皇家狮鹫中队（皇家狮鹫 ×3 + 魔力全满）',
         hint: '高空飞行突击利器，攻城绝配',
-        apply: (st) => { addArmyUnit(st, 'griffin2', 3); st.hero.mp = st.hero.mpMax; return '皇家狮鹫 ×3 展翅归队，英雄魔力完全充盈！'; },
+        apply: (st) => { addArmyUnit(st, 'griffin2', 3); st.hero.mp = Math.max(st.hero.mp, st.hero.mpMax); return '皇家狮鹫 ×3 展翅归队，英雄魔力完全充盈！'; },
       },
       {
         label: '启迪星界侦察仪（揭晓黑龙巢穴与敌城迷雾 + 300 经验）',
@@ -230,7 +230,7 @@ export const CAMPAIGN_DISPATCHES = [
       {
         label: '开启帝国法力洪流（魔力上限 +6、魔力全满 + 2500 金币）',
         hint: '决战禁咒连发与全城终极扩军',
-        apply: (st) => { st.hero.mpMax += 6; st.hero.mp = st.hero.mpMax; st.res.gold += 2500; return '帝国圣泉奔涌：魔力上限 +6、魔力全满、国库 +2500 金！'; },
+        apply: (st) => { st.hero.mpMax += 6; st.hero.mp = Math.max(st.hero.mp + 6, st.hero.mpMax); st.res.gold += 2500; return '帝国圣泉奔涌：魔力上限 +6、魔力全满、国库 +2500 金！'; },
       },
     ],
   },

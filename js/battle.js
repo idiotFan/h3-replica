@@ -1692,7 +1692,7 @@ export class Battle {
       .slice(0, 3);
     this.ui.updateQueue(this.queue, st, this.round, nextOrder);
     this.ui.updateActivePanel(st, this.heroMp);
-    const minCost = Math.min(...Object.values(SPELLS).map(s => s.cost));
+    const minCost = Math.min(...Object.keys(SPELLS).map(k => this.spellCost(k)));
     const cls = HERO_CLASSES[this.hero.classId] || HERO_CLASSES.paladin;
     const ultDef = cls.ultimate || { name: '英雄绝技' };
     this.ui.setBattleButtons({
@@ -1714,6 +1714,9 @@ export class Battle {
       terrainTag: this.heroBonus.terrainTag, activeSets: this.heroBonus.activeSets,
       canSwapFormation, formName: fDef.name,
       catapultModeLabel: hasIntactWall ? this._catapultModeLabel() : null,
+      enemyHero: (this.enemyHero && this.enemyHero.name)
+        ? { name: this.enemyHero.name, atk: this.enemyHero.atk || 0, def: this.enemyHero.def || 0, mp: this.enemyHero.mp || 0, canCast: !!this.enemyHero.canCast }
+        : null,
     });
     if (st.side === 0) {
       const sp = this.activeSpell ? SPELLS[this.activeSpell] : null;

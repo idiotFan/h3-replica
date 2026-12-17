@@ -1124,7 +1124,7 @@ function handleLandmark(obj) {
     h.atk += 2;
     h.def += 2;
     h.mpMax += 4;
-    h.mp = Math.min(h.mpMax, h.mp + 4);
+    h.mp += 4;
     world.hero.moveMax += 2;
     world.hero.movePoints += 2;
     if (obj.data.visitedHeroes.length >= (state.heroes?.length || 1)) {
