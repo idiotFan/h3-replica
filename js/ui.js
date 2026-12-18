@@ -994,7 +994,7 @@ export class UI {
               <div class="card-cost">${costText}</div>
               <div class="card-btns">
                 ${[1, 5, 10].map(n => `<button data-type="${type}" data-n="${n}" ${dis || afford < n ? 'disabled' : ''}>+${n}</button>`).join('')}
-                <button data-type="${type}" data-n="max" ${dis ? 'disabled' : ''}>最大(${Math.max(0, afford)})</button>
+                <button data-type="${type}" data-n="max" ${dis ? 'disabled' : ''}>${getLang() === 'en' ? `Max(${Math.max(0, afford)})` : `最大(${Math.max(0, afford)})`}</button>
                 ${upgradeBtnHtml}
               </div>
             </div>
@@ -1749,13 +1749,14 @@ export class UI {
         </div>`;
 
       // 6 槽经典骑士装备纸娃娃网格（头盔/武器/盾牌/护甲/战靴/圣物饰品）+ 多余宝物副袋
+      const enHs = getLang() === 'en';
       const SLOT_DEFS = [
-        { key: 'helm',   label: '头盔槽',   match: ['helm'] },
-        { key: 'weapon', label: '主手武器', match: ['weapon'] },
-        { key: 'shield', label: '副手盾牌', match: ['shield'] },
-        { key: 'armor',  label: '胸甲护具', match: ['armor'] },
-        { key: 'boots',  label: '远征战靴', match: ['boots'] },
-        { key: 'relic',  label: '圣物饰品', match: ['relic', 'accessory'] },
+        { key: 'helm',   label: enHs ? 'Helm'   : '头盔槽',   match: ['helm'] },
+        { key: 'weapon', label: enHs ? 'Weapon' : '主手武器', match: ['weapon'] },
+        { key: 'shield', label: enHs ? 'Shield' : '副手盾牌', match: ['shield'] },
+        { key: 'armor',  label: enHs ? 'Armor'  : '胸甲护具', match: ['armor'] },
+        { key: 'boots',  label: enHs ? 'Boots'  : '远征战靴', match: ['boots'] },
+        { key: 'relic',  label: enHs ? 'Relic'  : '圣物饰品', match: ['relic', 'accessory'] },
       ];
       const usedIdx = new Set();
       const slotCards = SLOT_DEFS.map(sd => {
@@ -1767,7 +1768,7 @@ export class UI {
           return `<div class="pd-slot filled rarity-${a.rarity}" title="${a.desc}">
             <div class="pd-slot-lbl" style="display:flex;justify-content:space-between;align-items:center">
               <span>${sd.label} · ${RARITY_LABEL[a.rarity] || ''}</span>
-              ${onUnequipArtifact ? `<button class="btn-gold" data-unequip-art="${ak}" style="font-size:9.5px;padding:1px 5px;line-height:1.2" title="卸下收入王国宝物行囊供任意英雄调换">卸下</button>` : ''}
+              ${onUnequipArtifact ? `<button class="btn-gold" data-unequip-art="${ak}" style="font-size:9.5px;padding:1px 5px;line-height:1.2" title="卸下收入王国宝物行囊供任意英雄调换">${enHs ? 'Unequip' : '卸下'}</button>` : ''}
             </div>
             <div style="font-weight:700;color:var(--gold)">${a.name}</div>
             <div style="color:var(--text-mid);font-size:10.5px">${a.desc}</div>
@@ -1775,7 +1776,7 @@ export class UI {
         }
         return `<div class="pd-slot">
           <div class="pd-slot-lbl">${sd.label}</div>
-          <div style="color:rgba(156,138,104,.55);font-size:10.5px">未装备</div>
+          <div style="color:rgba(156,138,104,.55);font-size:10.5px">${enHs ? 'Empty' : '未装备'}</div>
         </div>`;
       }).join('');
       const extras = arts.filter((_, idx) => !usedIdx.has(idx));
@@ -2580,10 +2581,10 @@ export class UI {
       const shoot = !!(a.shots);
       if (shoot && (dk === 'swordsman' || dk === 'swordsman2')) { mult *= dk === 'swordsman2' ? 0.75 : 0.8; notes.push(`重盾抗箭-${dk === 'swordsman2' ? 25 : 20}%`); }
       if (ak === 'angel' && ['skeleton', 'ghost', 'dragon'].includes(dk)) { mult *= 1.25; notes.push('天界裁决+25%'); }
-      const strikes = (ak === 'archer2' || ak === 'swordsman2' || ak === 'wolf') ? 2 : 1;
-      if (strikes === 2) notes.push(ak === 'archer2' ? '双重连射×2' : (ak === 'wolf' ? '迅猛撕咬×2' : '十字连斩×2'));
-      const min = Math.max(1, Math.round(a.dmg[0] * na * mult)) * strikes;
-      const max = Math.max(1, Math.round(a.dmg[1] * na * mult)) * strikes;
+      const strikeMult = (ak === 'archer2' || ak === 'swordsman2') ? 2 : (ak === 'wolf' ? 1.6 : 1);
+      if (strikeMult > 1) notes.push(ak === 'archer2' ? '双重连射×2' : (ak === 'wolf' ? '迅猛撕咬×1.6' : '十字连斩×2'));
+      const min = Math.max(1, Math.round(a.dmg[0] * na * mult * strikeMult));
+      const max = Math.max(1, Math.round(a.dmg[1] * na * mult * strikeMult));
       const pool = nd * d.hp;
       const killsMin = Math.min(nd, Math.floor(min / d.hp));
       const killsMax = Math.min(nd, Math.floor(max / d.hp));

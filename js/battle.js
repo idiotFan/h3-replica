@@ -2278,6 +2278,7 @@ export class Battle {
     def.mesh.lookAt(att.mesh.position.x, def.mesh.position.y, att.mesh.position.z);
 
     const doDamage = () => {
+      const wasBlinded = def.blindRounds > 0;
       const dmgScale = secondStrike && att.type === 'wolf' ? 0.6 : 1.0;
       const { dmg, luck } = this.calcDamage(att, def, { shoot, dmgScale });
       att.totalDmgDealt = (att.totalDmgDealt || 0) + dmg;
@@ -2302,9 +2303,13 @@ export class Battle {
         // 幸运 Lv.2 宗师特效【天命庇护】：触发幸运一击时恢复自身 10% 生命
         if (att.side === 0 && this.skill('luck') >= 2 && att.alive) {
           const heal = Math.max(4, Math.round(att.maxCount * att.t.hp * 0.10));
-          const pool = Math.min(att.maxCount * att.t.hp, (att.count - 1) * att.t.hp + att.topHP + heal);
+          const prevCnt = att.count;
+          const oldPool = (att.count - 1) * att.t.hp + att.topHP;
+          const pool = Math.min(att.maxCount * att.t.hp, oldPool + heal);
           att.count = Math.ceil(pool / att.t.hp);
           att.topHP = pool - (att.count - 1) * att.t.hp;
+          this.totalHealed += Math.max(0, pool - oldPool);
+          this.totalRevived += Math.max(0, att.count - prevCnt);
           this.ui.updateStackLabel(att);
           this.ui.floaterAt(att, `天命+${heal}`, 'heal', 0.22);
         }
@@ -2317,9 +2322,15 @@ export class Battle {
       // 幽灵特技：生命汲取（造成伤害的 25% 转化为自身恢复/复活）
       if (att.type === 'ghost' && att.alive && dmg > 0) {
         const drain = Math.max(1, Math.round(dmg * 0.25));
-        const pool = Math.min(att.maxCount * att.t.hp, (att.count - 1) * att.t.hp + att.topHP + drain);
+        const prevCnt = att.count;
+        const oldPool = (att.count - 1) * att.t.hp + att.topHP;
+        const pool = Math.min(att.maxCount * att.t.hp, oldPool + drain);
         att.count = Math.ceil(pool / att.t.hp);
         att.topHP = pool - (att.count - 1) * att.t.hp;
+        if (att.side === 0) {
+          this.totalHealed += Math.max(0, pool - oldPool);
+          this.totalRevived += Math.max(0, att.count - prevCnt);
+        }
         this.ui.updateStackLabel(att);
         this.ui.floaterAt(att, `汲取+${drain}`, 'heal', 0.2);
         this.particles.burst(att.mesh.position.x, 0.9, att.mesh.position.z, { color: 0x38bdf8, n: 10, speed: 1.2, up: 1.6, life: 0.55 });
@@ -2344,8 +2355,8 @@ export class Battle {
         return;
       }
 
-      // 反击判定（狮鹫 2 次反击，皇家狮鹫无限反击！）
-      const canRetaliate = !shoot && !retaliation && !secondStrike && def.alive &&
+      // 反击判定（狮鹫 2 次反击，皇家狮鹫无限反击；受击惊醒失明当次不反击，与伤害预估严格一致！）
+      const canRetaliate = !shoot && !retaliation && !secondStrike && !wasBlinded && def.alive &&
         def.retaliationsLeft > 0 && def.blindRounds <= 0 &&
         hexDistance(att.col, att.row, def.col, def.row) === 1;
 
@@ -2966,11 +2977,11 @@ export class Battle {
     if (overrideSteps !== null && !shoot) att.hexesMoved = overrideSteps;
     const { mult, notes } = this._combatModifiers(att, def, shoot);
     att.hexesMoved = savedMoved;
-    const strikes = (shoot && att.type === 'archer2') ? 2 : (!shoot && (att.type === 'swordsman2' || att.type === 'wolf') ? 2 : 1);
-    if (strikes === 2) notes.push(shoot ? '双重连射x2' : (att.type === 'wolf' ? '迅猛撕咬x2' : '十字连斩x2'));
+    const strikeMult = (shoot && att.type === 'archer2') ? 2 : (!shoot && att.type === 'swordsman2' ? 2 : (!shoot && att.type === 'wolf' ? 1.6 : 1));
+    if (strikeMult > 1) notes.push(shoot ? '双重连射×2' : (att.type === 'wolf' ? '迅猛撕咬×1.6' : '十字连斩×2'));
     const baseMax = att.blessRounds > 0 ? Math.round(att.t.dmg[1] * DIFF.blessBonus) : att.t.dmg[1];
-    const min = Math.max(1, Math.round(att.t.dmg[0] * att.count * mult)) * strikes;
-    const max = Math.max(1, Math.round(baseMax * att.count * mult)) * strikes;
+    const min = Math.max(1, Math.round(att.t.dmg[0] * att.count * mult * strikeMult));
+    const max = Math.max(1, Math.round(baseMax * att.count * mult * strikeMult));
     const pool = (def.count - 1) * def.t.hp + def.topHP;
     const killsOf = dmg => {
       const rest = pool - dmg;
