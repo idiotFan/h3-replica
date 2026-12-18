@@ -203,6 +203,8 @@ const DICT = {
   'sk.share':           { zh: '📋 分享码', en: '📋 Share Code' },
   'sk.import':          { zh: '📥 导入', en: '📥 Import' },
   'castle.builtCount':  { zh: '✦ 城镇竣工', en: '✦ Town Built' },
+  'hero.revisit':       { zh: '✦ 重访', en: '✦ Revisit' },
+  'set.hotkeys':        { zh: '📖 F1 键位指南', en: '📖 F1 Hotkeys' },
 };
 
 const UNIT_EN = {
@@ -251,6 +253,8 @@ export function t(key, fallback = '') {
 /** 同步刷新页面静态 DOM 文案（保持中/英无缝热切换，无需刷新） */
 export function applyStaticI18n() {
   if (typeof document === 'undefined') return;
+  document.documentElement.lang = currentLang === 'en' ? 'en' : 'zh-CN';
+  document.title = currentLang === 'en' ? 'Heroes of Might & Magic 3D · Age of Thrones' : '英雄无敌 3D · 王座纪元';
   document.body?.classList.toggle('lang-en', currentLang === 'en');
   const setText = (sel, key) => {
     const el = document.querySelector(sel);
@@ -293,6 +297,7 @@ export function applyStaticI18n() {
   setText('#btn-hero-center', 'hero.center');
   setText('#btn-last-report', 'hero.report');
   setText('#btn-hero-sleep', 'hero.sleep');
+  setText('#btn-tile-interact', 'hero.revisit');
   setText('#btn-continue-route', 'hero.continueRoute');
   setText('#btn-undo', 'hero.undo');
   setText('#hint', 'hint.map');

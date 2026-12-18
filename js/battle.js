@@ -9,7 +9,7 @@ import { makeAtmosphereSkyMaterial, makeLavaMaterial } from './shaders.js';
 import { getStoneTexture, getRoofTexture, getWoodTexture } from './landmarks3d.js';
 import { HERO_CLASSES, FORMATIONS, ARTIFACTS_FULL, ARTIFACT_SETS, SPELL_META } from './content.js';
 import { playRichSfx, playUnitAttackSfx, playSpellSchoolSfx } from './audio_ex.js';
-import { t as i18nT } from './i18n.js';
+import { t as i18nT, getLang, spellName } from './i18n.js';
 
 const { COLS: BC, ROWS: BR } = BATTLE;
 const UNIT_Y = 0.15;
@@ -1723,13 +1723,16 @@ export class Battle {
         ? { name: this.enemyHero.name, atk: this.enemyHero.atk || 0, def: this.enemyHero.def || 0, mp: this.enemyHero.mp || 0, canCast: !!this.enemyHero.canCast }
         : null,
     });
+    const en = getLang() === 'en';
     if (st.side === 0) {
       const sp = this.activeSpell ? SPELLS[this.activeSpell] : null;
-      this.ui.setHint(sp ? `点击${sp.target === 'ally' ? '友军' : '敌方'}单位施放【${sp.name}】（右键取消）` :
-        this.moved ? '点击红色格敌人攻击，或按「防御」结束行动' :
-        '点击高亮格移动，点击敌人移动并攻击');
+      this.ui.setHint(sp
+        ? (en ? `Click ${sp.target === 'ally' ? 'an allied' : 'an enemy'} unit to cast [${spellName(this.activeSpell, sp.name)}] (RMB to cancel)` : `点击${sp.target === 'ally' ? '友军' : '敌方'}单位施放【${sp.name}】（右键取消）`)
+        : (this.moved
+          ? (en ? 'Click an adjacent red enemy to attack, or Defend (D) to end turn' : '点击红色格敌人攻击，或按「防御」结束行动')
+          : (en ? 'Click a highlighted hex to move, or click an enemy to move & attack' : '点击高亮格移动，点击敌人移动并攻击')));
     } else {
-      this.ui.setHint('敌方行动中…');
+      this.ui.setHint(en ? 'Enemy acting…' : '敌方行动中…');
     }
   }
 

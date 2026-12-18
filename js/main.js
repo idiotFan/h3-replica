@@ -20,7 +20,7 @@ import {
 import { KINGDOM_EVENTS } from './events.js';
 import { setAchievementListener, unlockAchievement, addCareerStat, recordVictory } from './achievements.js';
 import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startCastleMusic, stopCastleMusic, startMapAmbience, stopMapAmbience, setMapNightFactor, playRichSfx } from './audio_ex.js';
-import { setLang, getLang } from './i18n.js';
+import { setLang, getLang, t as i18nT } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, CAMPAIGN_DISPATCHES, loadCampaign, recordCampaignChapterWin } from './campaign.js';
 import { createArenaStartingArmy, getArenaWave, rollArenaDraftChoices, recordArenaWave, loadArenaRecord, saveArenaRun, loadArenaRun, clearArenaRun, SKIRMISH_PRESETS } from './arena.js';
 import { getRegionAt } from './regions.js';
@@ -1975,7 +1975,9 @@ function startNewGame(opts = null) {
   const mutStr = state.mutators.length ? ` · 词条：${state.mutators.map(k => MUTATORS[k]?.name || k).join(' ')}` : '';
   addChronicle(`率领【${state.hero.name}】开启《${sc.name}》征程${world.mapSeed ? `（种子 ${world.mapSeed}）` : ''}${mutStr}`);
   enterMap();
-  ui.toast(`【${sc.name}】征程启幕！按 C 建城招兵，按 F1 查看全快捷键`, 'good');
+  ui.toast(getLang() === 'en'
+    ? `[${i18nT('scen.' + state.scenario, sc.name)}] Campaign begins! Press C for Castle, F1 for Hotkeys.`
+    : `【${sc.name}】征程启幕！按 C 建城招兵，按 F1 查看全快捷键`, 'good');
 }
 function continueGame() {
   world.dayLocked = state.dayLocked;
@@ -2166,6 +2168,12 @@ function openSettings() {
       ui.updateMuteButton(m);
       if (m) { stopBgm(); stopMapAmbience(); stopCastleMusic(); stopBattleMusic(); }
       else if (state.mode === 'map') { startBgm(); startMapAmbience(); }
+      else if (state.mode === 'battle' && battle) { startBattleMusic(!!battle.isBoss || !!battle.isSiege); }
+    },
+    onLangChange: () => {
+      if (state.mode === 'map') refreshUI();
+      else if (state.mode === 'battle' && battle) battle.refreshUI();
+      else ui.updateTopbar?.(state);
     },
     onVolume: v => {
       setVolumes(v);
