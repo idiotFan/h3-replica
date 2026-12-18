@@ -922,7 +922,8 @@ async function main() {
     document.getElementById('btn-settings')?.click();
     const cbBtn = document.getElementById('set-colorblind');
     const stBtn = document.getElementById('btn-sfx-test');
-    if (!cbBtn || !stBtn) return false;
+    const hkBtn = document.getElementById('btn-open-hotkeys');
+    if (!cbBtn || !stBtn || !hkBtn) return false;
     stBtn.click();
     cbBtn.click();
     const on = document.body.classList.contains('cb-mode') && __game.state.colorblind === true;
@@ -930,6 +931,80 @@ async function main() {
     const off = !document.body.classList.contains('cb-mode') && __game.state.colorblind === false;
     __game.ui.closeModal();
     return on && off;
+  })()`));
+
+  check('多英雄存档序列化即使操控副英雄仍严格保留主英雄坐标与移动力', await evl(`(() => {
+    const w = __game.world;
+    if (!w?.playerHeroes || w.playerHeroes.length < 2) return false;
+    const h0 = w.playerHeroes[0], h1 = w.playerHeroes[1];
+    h0.x = 6; h0.y = 30; h0.movePoints = 11;
+    h1.x = 12; h1.y = 24; h1.movePoints = 5;
+    const prevHero = w.hero;
+    w.hero = h1;
+    const ser = w.serialize();
+    w.hero = prevHero;
+    return ser.hero.x === 6 && ser.hero.y === 30 && ser.hero.movePoints === 11
+      && ser.extraHeroes[0]?.x === 12 && ser.extraHeroes[0]?.y === 24;
+  })()`));
+
+  check('全 8 技能满级后升级弹出【神话进阶】无限属性突破三选一防卡死', await evl(`(() => {
+    const fakeHero = {
+      name: '罗兰德', classId: 'paladin', level: 25, atk: 15, def: 15, mpMax: 30,
+      skills: { offense: 3, armorer: 3, sorcery: 3, logistics: 3, wisdom: 3, estates: 3, luck: 3, leadership: 3 },
+    };
+    let picked = null;
+    __game.ui.openSkillChoice(fakeHero, k => { picked = k; });
+    const cards = document.querySelectorAll('#modal-box .skill-card');
+    const txt = document.getElementById('modal-box').textContent;
+    cards[0]?.click();
+    return cards.length === 3 && txt.includes('战神淬炼') && picked === '__atk';
+  })()`));
+
+  check('大地图右键侦察卡展示精准外交归顺概率与地面宝物套装凑齐预警', await evl(`(() => {
+    const prevSk = __game.state.hero.skills;
+    const prevArts = __game.state.hero.artifacts;
+    __game.state.hero.skills = { leadership: 2 };
+    __game.ui.openMapObjectInspect({
+      kind: 'monster', x: 5, y: 5,
+      data: { name: '林地狼群', reward: 200, stacks: [{ type: 'wolf', count: 5 }] }
+    }, __game.state, 4000, 1000);
+    const dipOk = document.getElementById('modal-box').textContent.includes('55%');
+    __game.state.hero.artifacts = ['dragon_blade'];
+    __game.ui.openMapObjectInspect({ kind: 'artifact', x: 6, y: 6, data: { art: 'dragon_scale' } }, __game.state);
+    const setOk = document.getElementById('modal-box').textContent.includes('套装共鸣预警');
+    __game.ui.closeModal();
+    __game.state.hero.skills = prevSk;
+    __game.state.hero.artifacts = prevArts;
+    return dipOk && setOk;
+  })()`));
+
+  check('魔法书顶栏支持双倍超载魔力⚡标识与法威/治疗/耗魔汇总胶囊', await evl(`(() => {
+    __game.ui.toggleSpellMenu(38, 3, null, null, { mpMax: 20, spellPct: 25, healPct: 20, mpDiscount: 1 });
+    const txt = document.getElementById('spell-menu')?.textContent || '';
+    __game.ui.closeSpellMenu();
+    return txt.includes('⚡38/20') && txt.includes('法威 +25%') && txt.includes('治疗 +20%') && txt.includes('耗魔 -1');
+  })()`));
+
+  check('生涯成就名人堂展示下一军衔晋升进度与一键复制荣誉名片', await evl(`(() => {
+    __game.ui.openAchievements([]);
+    const txt = document.getElementById('modal-box').textContent;
+    const cc = document.getElementById('btn-copy-career');
+    if (cc) cc.click();
+    const ok = (txt.includes('距晋升') || txt.includes('最高神话统帅')) && !!cc && cc.textContent.includes('已复制');
+    __game.ui.closeModal();
+    return ok;
+  })()`));
+
+  check('英文模式 1280px 顶栏紧凑布局确保 End Turn 按钮完整不裁切', await evl(`(() => {
+    const tb = document.getElementById('topbar');
+    const wasHidden = tb.classList.contains('hidden');
+    tb.classList.remove('hidden');
+    document.getElementById('btn-endturn').classList.remove('hidden');
+    document.body.classList.add('lang-en');
+    const r = document.getElementById('btn-endturn').getBoundingClientRect();
+    document.body.classList.remove('lang-en');
+    if (wasHidden) tb.classList.add('hidden');
+    return r.width > 40 && r.right <= 1280.5;
   })()`));
 
   console.log('\n== 运行时错误 ==');
