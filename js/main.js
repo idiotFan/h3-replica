@@ -2993,7 +2993,9 @@ document.getElementById('btn-day-phase')?.addEventListener('click', () => {
 });
 
 let photoMode = false;
+let _photoIdleTimer = null;
 function togglePhotoMode(force = null) {
+  const prev = photoMode;
   if (state.mode !== 'map' && state.mode !== 'battle') {
     photoMode = false;
   } else {
@@ -3001,11 +3003,19 @@ function togglePhotoMode(force = null) {
   }
   document.body.classList.toggle('photo-mode', photoMode);
   const pill = document.getElementById('photo-exit-pill');
-  if (pill) pill.classList.toggle('hidden', !photoMode);
+  if (_photoIdleTimer) { clearTimeout(_photoIdleTimer); _photoIdleTimer = null; }
+  if (pill) {
+    pill.classList.toggle('hidden', !photoMode);
+    pill.classList.remove('photo-idle');
+    if (photoMode) {
+      _photoIdleTimer = setTimeout(() => { if (photoMode) pill.classList.add('photo-idle'); }, 2600);
+    }
+  }
   if (photoMode) {
     ui.closeSpellMenu();
     ui.hideTooltip();
   }
+  if (force === null && photoMode !== prev) sfx('select');
   return photoMode;
 }
 document.getElementById('photo-exit-pill')?.addEventListener('click', () => togglePhotoMode(false));
@@ -3453,6 +3463,12 @@ document.addEventListener('keydown', e => {
   }
   if (e.repeat) {
     if (state.mode === 'map' && mapKey(e)) { e.preventDefault(); return; }
+  }
+  if (photoMode) {
+    // 摄影模式下仅允许 WASD/方向键平移镜头，防止误触空格结束回合或战场撤退
+    const k = state.mode === 'map' ? mapKey(e) : null;
+    if (k) { keys[k] = true; e.preventDefault(); }
+    return;
   }
   if (e.code === 'Space' && state.mode === 'map') { e.preventDefault(); endTurn(); return; }
   if (state.mode === 'map') {

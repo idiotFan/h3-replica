@@ -197,8 +197,11 @@ body.photo-mode #battlebar,
 body.photo-mode #minimap,
 body.photo-mode #quest-tracker,
 body.photo-mode #battle-log,
+body.photo-mode #battle-quote,
 body.photo-mode #hint,
 body.photo-mode #toasts,
+body.photo-mode #ach-toasts,
+body.photo-mode #floaters,
 body.photo-mode #labels {
   opacity: 0 !important; pointer-events: none !important; transition: opacity .22s ease;
 }
@@ -206,9 +209,10 @@ body.photo-mode #labels {
   position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 98;
   background: rgba(14,11,7,.76); border: 1px solid rgba(255,215,107,.55); border-radius: 20px;
   padding: 6px 16px; color: #fde68a; font-size: 12px; font-family: inherit; cursor: pointer;
-  backdrop-filter: blur(6px); box-shadow: 0 4px 18px rgba(0,0,0,.55); transition: opacity .2s;
+  backdrop-filter: blur(6px); box-shadow: 0 4px 18px rgba(0,0,0,.55); transition: opacity .45s ease, background .2s, border-color .2s;
 }
-#photo-exit-pill:hover { background: rgba(46,34,16,.92); border-color: var(--gold); }
+#photo-exit-pill.photo-idle { opacity: .14; }
+#photo-exit-pill:hover { opacity: 1; background: rgba(46,34,16,.92); border-color: var(--gold); }
 /* ---------- 色盲友好高对比无障碍配色（Okabe-Ito 蓝/橙高辨识方案） ---------- */
 body.cb-mode .stk-label.ally { border-color: #38bdf8; color: #e0f2fe; }
 body.cb-mode .stk-label.enemy { border-color: #f97316; color: #ffedd5; }
