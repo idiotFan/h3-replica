@@ -250,6 +250,7 @@ export function t(key, fallback = '') {
 
 /** 同步刷新页面静态 DOM 文案（保持中/英无缝热切换，无需刷新） */
 export function applyStaticI18n() {
+  if (typeof document === 'undefined') return;
   document.body?.classList.toggle('lang-en', currentLang === 'en');
   const setText = (sel, key) => {
     const el = document.querySelector(sel);
