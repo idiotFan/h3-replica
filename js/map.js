@@ -1827,19 +1827,21 @@ export class WorldMap {
         }
         resolve();
       };
+      const _ehFrom = new THREE.Vector3();
+      const _ehTo = new THREE.Vector3();
       const step = () => {
         if (i >= steps.length) { finish(); return; }
         const st = steps[i];
         if (st.x === hx && st.y === hy) { finish(); return; } // 不进入玩家格，相邻即交战
         if (!this.enemyPassable(eh, st.x, st.y)) { finish(); return; }
-        const from = eh.mesh.position.clone();
+        _ehFrom.copy(eh.mesh.position);
         const w = this.tileWorld(st.x, st.y);
-        const toPos = new THREE.Vector3(w.x, w.y, w.z);
-        eh.mesh.lookAt(w.x, from.y, w.z);
+        _ehTo.set(w.x, w.y, w.z);
+        eh.mesh.lookAt(w.x, _ehFrom.y, w.z);
         Tweens.add({
           dur: 0.16, ease: easeLinear,
           onUpdate: k => {
-            eh.mesh.position.lerpVectors(from, toPos, k);
+            eh.mesh.position.lerpVectors(_ehFrom, _ehTo, k);
             eh.mesh.position.y = w.y + Math.abs(Math.sin(k * Math.PI)) * 0.15;
             // 单 mesh glb 模型：整体前后倾斜模拟马蹄节奏
             if (eh.mesh.userData.fromGltf) {

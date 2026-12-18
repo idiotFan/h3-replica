@@ -557,7 +557,7 @@ export const KINGDOM_EVENTS = [
         desc: '驱散当前英雄周围 14 格超大范围战争迷雾，并获得 +150 经验',
         canPick: () => true,
         apply: (state, ctx) => {
-          ctx.revealRadius(14);
+          ctx.revealAround(14);
           ctx.grantXp(150);
           return '星图共鸣：周围 14 格战争迷雾尽散，经验 +150！';
         },
