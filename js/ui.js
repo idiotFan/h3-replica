@@ -3813,7 +3813,7 @@ export class UI {
        </div>`
     );
     const hkBtn = $('btn-open-hotkeys');
-    if (hkBtn) hkBtn.onclick = () => this.openHotkeyGuide();
+    if (hkBtn) hkBtn.onclick = () => this.openHotkeyCheatsheet();
     let m = muted;
     $('set-mute').onclick = () => {
       m = !m;

@@ -459,6 +459,7 @@ function switchHero(idx) {
   state.hero = state.heroes[idx];
   world.forestCost = ((state.hero.skills?.logistics || 0) >= 2) ? 1.3 : 2;
   bindHeroMoveGetters(state.hero, world.hero);
+  ui.setUndoAvailable(false);
   cameraFree = false;
   glideCameraTo(world.heroMesh.position.x, world.heroMesh.position.z, 17, 13);
   sfx('select');

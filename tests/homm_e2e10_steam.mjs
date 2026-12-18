@@ -918,7 +918,7 @@ async function main() {
     __game.ui.closeModal();
     return ok;
   })()`));
-  check('系统设置支持【色盲友好高对比配色】无障碍开关与【音效试听】按钮', await evl(`(() => {
+  check('系统设置支持【色盲友好高对比配色】、【音效试听】与【F1 键位指南】跳转', await evl(`(() => {
     document.getElementById('btn-settings')?.click();
     const cbBtn = document.getElementById('set-colorblind');
     const stBtn = document.getElementById('btn-sfx-test');
@@ -929,8 +929,10 @@ async function main() {
     const on = document.body.classList.contains('cb-mode') && __game.state.colorblind === true;
     cbBtn.click();
     const off = !document.body.classList.contains('cb-mode') && __game.state.colorblind === false;
+    hkBtn.click();
+    const hkOk = document.getElementById('modal-box').textContent.includes('快捷键');
     __game.ui.closeModal();
-    return on && off;
+    return on && off && hkOk;
   })()`));
 
   check('多英雄存档序列化即使操控副英雄仍严格保留主英雄坐标与移动力', await evl(`(() => {
