@@ -826,6 +826,18 @@ async function main() {
     h.artifacts = prev;
     return hb.startBless === true && hb.startShield === true && hb.healPct >= 0.25 && hb.activeSets.includes('圣光奇迹套装');
   })()`));
+  check('传奇宝物套装按不同组件严格去重（双同件不误触，双异件正常激活）', await evl(`(() => {
+    const b = __game.getBattle();
+    const h = __game.state.hero;
+    if (!b || !h) return false;
+    const prev = [...(h.artifacts || [])];
+    h.artifacts = ['dragon_blade', 'dragon_blade'];
+    const dup = b._computeHeroBonuses();
+    h.artifacts = ['dragon_blade', 'dragon_scale'];
+    const dist = b._computeHeroBonuses();
+    h.artifacts = prev;
+    return !dup.activeSets.includes('屠龙尊者套装') && dist.activeSets.includes('屠龙尊者套装');
+  })()`));
   check('黑龙首领开战触发史诗战吼横幅', await evl(`!!document.getElementById('battle-quote') && document.getElementById('battle-quote').textContent.includes('远古黑龙')`));
 
   await waitFor(`(() => { const b = __game.getBattle(); return b && !b.busy && b.active && b.active.side === 0; })()`, 15000);

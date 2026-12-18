@@ -373,14 +373,15 @@ function applyArtifactEffect(h, worldH, art, fromStash = false) {
     h.mpMax += e.mp;
     if (!fromStash) h.mp += e.mp;
   }
+  const beforeSet = def?.set ? new Set((h.artifacts || []).filter(k => ARTIFACTS_FULL[k]?.set === def.set)).size : 0;
   h.artifacts = h.artifacts || [];
   h.artifacts.push(art);
   if (h.artifacts.length >= 4) unlockAchievement('treasure_lord');
-  // 检查套装是否刚被激活
+  // 检查套装是否刚被激活（按不同组件去重，避免重复件误触或反复刷属性）
   if (def?.set) {
-    const cnt = h.artifacts.filter(k => ARTIFACTS_FULL[k]?.set === def.set).length;
+    const afterSet = new Set(h.artifacts.filter(k => ARTIFACTS_FULL[k]?.set === def.set)).size;
     const setDef = ARTIFACT_SETS[def.set];
-    if (setDef && cnt === setDef.need) {
+    if (setDef && beforeSet < setDef.need && afterSet >= setDef.need) {
       if (setDef.bonus.atk) h.atk += setDef.bonus.atk;
       if (setDef.bonus.def) h.def += setDef.bonus.def;
       ui.toast(`★ 传奇套装【${setDef.name}】激活！${setDef.desc}`, 'good');
@@ -412,15 +413,16 @@ function revertArtifact(art, targetHero = null, targetWorldHero = null) {
   if (Array.isArray(h.artifacts)) {
     const idx = h.artifacts.lastIndexOf(art);
     if (idx >= 0) {
+      const beforeSet = def?.set ? new Set(h.artifacts.filter(k => ARTIFACTS_FULL[k]?.set === def.set)).size : 0;
+      h.artifacts.splice(idx, 1);
       if (def?.set) {
-        const cntBefore = h.artifacts.filter(k => ARTIFACTS_FULL[k]?.set === def.set).length;
+        const afterSet = new Set(h.artifacts.filter(k => ARTIFACTS_FULL[k]?.set === def.set)).size;
         const setDef = ARTIFACT_SETS[def.set];
-        if (setDef && cntBefore === setDef.need) {
+        if (setDef && beforeSet >= setDef.need && afterSet < setDef.need) {
           if (setDef.bonus.atk) h.atk = Math.max(1, h.atk - setDef.bonus.atk);
           if (setDef.bonus.def) h.def = Math.max(1, h.def - setDef.bonus.def);
         }
       }
-      h.artifacts.splice(idx, 1);
     }
   }
 }
@@ -828,7 +830,7 @@ function openHeroSheetModal() {
       const dstW = world.playerHeroes[state.heroes.indexOf(target)];
       state.res.gold -= 100;
       revertArtifact(ak, src, srcW);
-      applyArtifactEffect(target, dstW, ak);
+      applyArtifactEffect(target, dstW, ak, true);
       playRichSfx('coin');
       ui.toast(`📦 驿车快马送达！已将【${ARTIFACTS_FULL[ak]?.name || ak}】转交给 ${(target.name || '英雄').split(' · ')[0]}！`, 'good');
       return true;
@@ -1426,7 +1428,7 @@ const world = new WorldMap(mapScene, {
         const srcW = world.playerHeroes[state.heroes.indexOf(srcH)];
         const dstW = world.playerHeroes[state.heroes.indexOf(dstH)];
         revertArtifact(ak, srcH, srcW);
-        applyArtifactEffect(dstH, dstW, ak);
+        applyArtifactEffect(dstH, dstW, ak, true);
         sfx('pickup');
       }
       refreshUI();

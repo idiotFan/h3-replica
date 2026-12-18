@@ -21,6 +21,10 @@ const $ = id => document.getElementById(id);
 const RES_NAME = { gold: '金币', wood: '木材', ore: '矿石' };
 const RARITY_LABEL = { common: '精良', rare: '稀有', epic: '史诗', legendary: '传说' };
 const SCHOOL_NAME = { fire: '火系', water: '水系', air: '气系', earth: '土系' };
+const calcArmyPower = (arr = []) => arr.reduce((s, a) => {
+  const u = UNITS[a.type];
+  return s + (u ? Math.round(a.count * u.hp * (1 + (u.atk + u.def) * 0.05)) : 0);
+}, 0);
 
 export class UI {
   constructor(handlers) {
@@ -1692,12 +1696,13 @@ export class UI {
       const h = state.hero;
       const cls = HERO_CLASSES[h.classId];
       const arts = h.artifacts || [];
-      // 计算已激活的套装
-      const setCounts = {};
+      // 计算已激活的套装（按不同组件去重）
+      const setPieces = {};
       for (const ak of arts) {
         const s = ARTIFACTS_FULL[ak]?.set;
-        if (s) setCounts[s] = (setCounts[s] || 0) + 1;
+        if (s) (setPieces[s] ||= new Set()).add(ak);
       }
+      const setCounts = Object.fromEntries(Object.entries(setPieces).map(([k, v]) => [k, v.size]));
       const setEntries = Object.entries(ARTIFACT_SETS);
       const setHtml = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;margin-top:5px">` +
         setEntries.map(([sk, sv], si) => {
@@ -3634,16 +3639,16 @@ export class UI {
           </div>`;
         }).join('');
         const artRows = (h.artifacts || []).map((ak, idx) => {
-          const def = ARTIFACTS_FULL[ak] || { name: ak };
-          return `<div class="army-manage-row">
-            <span style="font-size:12px;color:var(--gold)">★ ${def.name}</span>
+          const def = ARTIFACTS_FULL[ak] || { name: ak, desc: '' };
+          return `<div class="army-manage-row" title="${def.desc || def.name}">
+            <span style="font-size:12px;color:var(--gold)">★ ${def.name} <small style="color:var(--text-dim)">${def.desc ? `(${def.desc.split('，')[0]})` : ''}</small></span>
             <button class="btn-gold btn-sm" data-ex-art="${sideTag}:${idx}">${sideTag === 'a' ? '移交 →' : '← 移交'}</button>
           </div>`;
         }).join('') || '<div style="font-size:11.5px;color:var(--text-dim)">无携带宝物</div>';
         return `<div class="panel-box">
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
             ${heroPortrait(h.classId, 34)}
-            <div><b style="color:var(--gold)">${(h.name || '英雄').split(' · ')[0]} Lv.${h.level}</b><div style="font-size:11px;color:var(--text-dim)">攻${h.atk} 防${h.def} 魔${h.mp}/${h.mpMax}</div></div>
+            <div><b style="color:var(--gold)">${(h.name || '英雄').split(' · ')[0]} Lv.${h.level}</b><div style="font-size:11px;color:var(--text-dim)">攻${h.atk} 防${h.def} 魔${h.mp}/${h.mpMax} · <b style="color:#fde68a">⚔ 战力 ${calcArmyPower(h.army)}</b></div></div>
           </div>
           <h3>部队编组</h3>${armyRows}
           <h3 style="margin-top:10px">随身宝物</h3>${artRows}
@@ -3666,6 +3671,7 @@ export class UI {
           if (!ex && dst.army.length >= 7) return;
           src.army.splice(idx, 1);
           if (ex) ex.count += st.count; else dst.army.push(st);
+          playRichSfx('ui_tab');
           onChange(); render();
         };
       });
@@ -3991,7 +3997,7 @@ export class UI {
       ).join('');
       const nextLine = nextWave.stacks.map(s => `${UNITS[s.type]?.name || s.type}×${s.count}`).join('、');
       const activeSetBadges = Object.entries(ARTIFACT_SETS)
-        .filter(([sid]) => (h.artifacts || []).filter(k => ARTIFACTS_FULL[k]?.set === sid).length >= 2)
+        .filter(([sid, sd]) => new Set((h.artifacts || []).filter(k => ARTIFACTS_FULL[k]?.set === sid)).size >= (sd.need || 2))
         .map(([, sd]) => `<span class="set-tag" style="padding:1px 6px;border-radius:4px;background:rgba(192,132,252,.22);border:1px solid #c084fc;color:#e9d5ff;font-size:10.5px">★ ${sd.name}</span>`)
         .join(' ');
       const cards = choices.map((ch, idx) => {

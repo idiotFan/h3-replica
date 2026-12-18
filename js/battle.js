@@ -155,7 +155,7 @@ export class Battle {
       out.terrainTag = '✦ 星界共鸣 (法伤+15%)';
     }
     if (this.buildings.mage_guild_3) out.spellPct += 0.15;
-    const setCounts = {};
+    const setPieces = {};
     for (const ak of arts) {
       const def = ARTIFACTS_FULL[ak];
       if (!def) continue;
@@ -170,12 +170,12 @@ export class Battle {
       if (e.healPct) out.healPct = (out.healPct || 0) + e.healPct;
       if (e.rangedBonus) out.rangedBonus = (out.rangedBonus || 0) + e.rangedBonus;
       if (e.infiniteAmmo) out.infiniteAmmo = true;
-      if (def.set) setCounts[def.set] = (setCounts[def.set] || 0) + 1;
+      if (def.set) (setPieces[def.set] ||= new Set()).add(ak);
     }
     out.activeSets = [];
-    for (const [sk, cnt] of Object.entries(setCounts)) {
+    for (const [sk, pieces] of Object.entries(setPieces)) {
       const sd = ARTIFACT_SETS[sk];
-      if (sd && cnt >= sd.need) {
+      if (sd && pieces.size >= sd.need) {
         out.activeSets.push(sd.name);
         if (sd.bonus.moralePct) out.moralePct += sd.bonus.moralePct;
         if (sd.bonus.dmgPct) out.dmgPct += sd.bonus.dmgPct;
