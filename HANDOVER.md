@@ -9,10 +9,10 @@
 
 | | |
 |---|---|
-| 代码 | **27 个零构建 ES Module（~22,700 行前端代码）**，已完整纳入 `sw.js` PWA 缓存 |
-| 内容规模 | 4 大游戏模式（4 自由剧本 / 3 章节联动剧情《王座纪元三部曲》/ 无尽试炼塔 / 全 16 兵种演武场）、12 传奇英雄、16 兵种（含圣杯 6 阶圣殿天使）、11 城镇建筑树 + 交互式 SVG 全景、18 宝物 6 套装、21 法术、22 座 3D 奇观、9 周天象、25 破晓奇遇、36 项 Steam 成就、中/英双语热切换、Steam Deck 手柄、色盲模式 |
+| 代码 | **27 个零构建 ES Module（21,744 行 JS / 22,962 行总前端代码）**，已完整纳入 `sw.js` PWA 缓存 |
+| 内容规模 | 4 大游戏模式（4 自由剧本 / 3 章节联动剧情《王座纪元三部曲》/ 无尽试炼塔 / 全 16 兵种演武场）、12 传奇英雄、16 兵种（含圣杯 6 阶圣殿天使）、11 城镇建筑树 + 交互式 SVG 全景、18 宝物 6 套装（严格按组件去重 + 共享宝物行囊）、21 法术、22 座 3D 奇观、9 周天象、25 破晓奇遇、36 项 Steam 成就、中/英双语热切换、Steam Deck 手柄、色盲模式 |
 | 城堡 P0 | **已彻底解决**：`js/assets/factory.js` 保持城堡 `USE_GLB = false`，改用 `js/landmarks3d.js` 程序化纹理宏伟城堡 `makeGrandCastle()` 并支持内城/巨城/皇宫/魔法塔/圣杯神殿 3D 实时外观进化（`homm_e2e9` 黑像素校验持续通过） |
-| 质量验证 | **`node tests/run_all.mjs` 11/11 E2E 套件全通过** + `homm_soak_gpu.mjs` 8 连战 GPU 零泄漏 PASS + `balance_sim.mjs` 平衡仿真 PASS + `homm_responsive_audit.mjs`（Steam Deck 1280×800 / 移动端 390×844）0 错误 + 27 模块跨符号/图标/音效/SW 审计 `ISSUES = 0` |
+| 质量验证 | **`node tests/run_all.mjs` 11/11 E2E 套件全通过**（含 `homm_e2e10_steam.mjs` **121/121 项断言 0 错误**）+ `homm_soak_gpu.mjs` 8 连战 GPU 零泄漏 PASS + `balance_sim.mjs` 平衡仿真 PASS + `homm_responsive_audit.mjs`（Steam Deck 1280×800 / 移动端 390×844）0 错误 + 多英雄真实存档重载闭环 PASS + 27 模块跨符号/DOM/类方法/图标/音效/SW 审计 `ISSUES = 0` |
 | 资产红线 | **严禁运行 `npm run gen:blender` / `npm run gen:glb`**，避免覆盖 `art/export/` 已精压的 Meshy 兵种与英雄 GLB 模型 |
 
 ---
