@@ -134,15 +134,38 @@ export class UI {
     });
 
     // 渲染标题页剧本与职业选择器并应用语言偏好
-    // 标题页同步呈现指挥官军衔与成就达成进度
-    const achBtn = $('btn-start-ach');
-    if (achBtn && getLang() === 'zh') {
-      const pr = achievementProgress();
-      const rk = getCommanderRank();
-      achBtn.title = `当前军衔：${rk.title}（成就 ${pr.done}/${pr.total}）`;
-    }
+    this.syncStartProgressTooltips();
     this.renderStartPickers();
     applyStaticI18n();
+  }
+
+  /** 刷新主界面入口按钮的实时跨模式进度提示（军衔成就 / 三部曲章节 / 试炼塔纪录） */
+  syncStartProgressTooltips() {
+    const en = getLang() === 'en';
+    const achBtn = $('btn-start-ach');
+    if (achBtn) {
+      const pr = achievementProgress();
+      const rk = getCommanderRank();
+      achBtn.title = en
+        ? `Commander Rank: ${rk.title} · Achievements ${pr.done}/${pr.total}`
+        : `当前军衔：${rk.title}（成就 ${pr.done}/${pr.total}）`;
+    }
+    const campBtn = $('btn-start-campaign');
+    if (campBtn) {
+      const cp = loadCampaign();
+      const clr = [1, 2, 3].filter(n => !!cp.cleared?.[n]).length;
+      campBtn.title = en
+        ? `Age of Thrones Trilogy: ${clr}/3 Chapters Cleared`
+        : `《王座纪元三部曲》进度：已通关 ${clr}/3 章`;
+    }
+    const arenaBtn = $('btn-start-arena');
+    if (arenaBtn) {
+      const ar = loadArenaRecord();
+      const run = loadArenaRun();
+      arenaBtn.title = en
+        ? `Endless Arena Tower · Best: ${ar.bestWave ? `Wave ${ar.bestWave}` : 'None'}${run ? ` (Saved Wave ${run.wave} ready)` : ''}`
+        : `无尽试炼塔 · 最高纪录：${ar.bestWave ? `第 ${ar.bestWave} 层` : '暂未登塔'}${run ? `（存有第 ${run.wave} 层断点进度）` : ''}`;
+    }
   }
 
   // ---------- 开始画面剧本与英雄职业选择器 ----------
@@ -557,20 +580,24 @@ export class UI {
   // ---------- 战场 UI ----------
   updateQueue(queue, active, round, nextRoundPreview = []) {
     const items = [];
+    const stackMap = new Map();
     const maxCur = (typeof window !== 'undefined' && window.innerWidth >= 1480) ? 6 : 4;
-    if (active) items.push(this.queueChip(active, true));
-    for (const st of queue.slice(0, maxCur)) if (st.alive) items.push(this.queueChip(st, false));
+    if (active) { stackMap.set(active.id, active); items.push(this.queueChip(active, true)); }
+    for (const st of queue.slice(0, maxCur)) if (st.alive) { stackMap.set(st.id, st); items.push(this.queueChip(st, false)); }
     if (nextRoundPreview && nextRoundPreview.length) {
       const slotsLeft = (typeof window !== 'undefined' && window.innerWidth >= 1480) ? 3 : 2;
       items.push(`<span class="q-next-div" style="font-size:10.5px;color:var(--gold);padding:2px 5px;border-left:1px solid rgba(255,215,107,.45);opacity:.88;white-space:nowrap;flex-shrink:0" title="下回合优先行动顺位预览">R${round + 1} ▶</span>`);
       for (const ns of nextRoundPreview.slice(0, slotsLeft)) {
-        if (ns.alive) items.push(this.queueChip(ns, false, true));
+        if (ns.alive) { stackMap.set(ns.id, ns); items.push(this.queueChip(ns, false, true)); }
       }
     }
     this.els.queue.innerHTML = items.join('');
     this.els.queue.querySelectorAll('.q-chip').forEach(el => {
       const sid = Number(el.dataset.stackId);
-      el.title = '悬停预览威胁范围 · 点击查看部队实时战术档案 (快捷键 I)';
+      const st = stackMap.get(sid);
+      el.title = st
+        ? `${st.side === 0 ? '我方' : '敌方'} · ${st.t.name} ×${st.count} · 顶兵 ${st.topHP}/${st.t.hp} · 攻${st.t.atk}/防${st.t.def} · 速${st.t.spd + (st.spdBonus || 0)}\n悬停高亮威胁范围 · 点击查看部队实时战术档案 (I)`
+        : '悬停预览威胁范围 · 点击查看部队实时战术档案 (快捷键 I)';
       el.onmouseenter = e => this.h.onQueueHover?.(sid, e);
       el.onmouseleave = () => this.h.onQueueLeave?.();
       el.onclick = () => this.h.onQueueClick?.(sid);
@@ -2522,11 +2549,14 @@ export class UI {
        ${body}
        <div class="modal-btns">
          ${opts?.isAdjacent && opts?.onEngage ? '<button id="btn-inspect-engage" class="btn-gold btn-primary">⚔ 立即强袭迎战</button>' : ''}
+         ${opts?.onEnterCastle ? '<button id="btn-inspect-castle" class="btn-gold btn-primary">🏰 进入城堡</button>' : ''}
          <button id="btn-close-modal" class="btn-gold">关闭侦察</button>
        </div>`
     );
     const engBtn = $('btn-inspect-engage');
     if (engBtn && opts?.onEngage) engBtn.onclick = () => { this.closeModal(); opts.onEngage(); };
+    const casBtn = $('btn-inspect-castle');
+    if (casBtn && opts?.onEnterCastle) casBtn.onclick = () => { this.closeModal(); opts.onEnterCastle(); };
     $('btn-close-modal').onclick = () => this.closeModal();
   }
 

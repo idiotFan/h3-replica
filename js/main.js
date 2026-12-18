@@ -1318,6 +1318,8 @@ function returnToTitleScreen() {
   const ss = document.getElementById('start-screen');
   if (ss) ss.classList.remove('hidden');
   syncContinueSaveButton();
+  ui.renderStartPickers();
+  ui.syncStartProgressTooltips();
   world.setShowcaseMode(true);
   controls.enabled = false;
 }
@@ -3120,6 +3122,7 @@ renderer.domElement.addEventListener('pointerup', e => {
         ui.openMapObjectInspect(hitObj, state, myP, foeP, {
           isAdjacent: canEngageNow,
           onEngage: canEngageNow ? () => startBattle(hitObj) : null,
+          onEnterCastle: hitObj.kind === 'castle' ? () => openCastleModal() : null,
         });
       }
     } else if (state.mode === 'battle' && battle && !battle.activeSpell && !ui.isModalOpen()) {
