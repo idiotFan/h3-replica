@@ -2618,9 +2618,19 @@ function offerSkillChoices() {
   const h = state.hero;
   if (h.skillPoints <= 0) return;
   ui.openSkillChoice(h, key => {
-    if (key) {
+    if (!key) return;
+    h.skillPoints--;
+    if (key === '__atk') {
+      h.atk += 1;
+      ui.toast('★ 神话进阶【战神淬炼】：永久攻击力 +1！', 'good');
+    } else if (key === '__def') {
+      h.def += 1;
+      ui.toast('★ 神话进阶【圣盾铁壁】：永久防御力 +1！', 'good');
+    } else if (key === '__mp') {
+      h.mpMax += 4; h.mp += 4;
+      ui.toast('★ 神话进阶【星泉启迪】：永久魔力上限 +4！', 'good');
+    } else if (SKILLS[key]) {
       h.skills[key] = (h.skills[key] || 0) + 1;
-      h.skillPoints--;
       // 立即生效类技能
       if (key === 'logistics') {
         world.hero.moveMax += 2; world.hero.movePoints += 2;
@@ -2634,11 +2644,11 @@ function offerSkillChoices() {
         }
       }
       ui.toast(`习得【${SKILLS[key].name}】${h.skills[key]} 级`, 'good');
-      sfx('level');
-      refreshUI();
-      saveGame();
-      offerSkillChoices(); // 还有技能点继续选
     }
+    sfx('level');
+    refreshUI();
+    saveGame();
+    offerSkillChoices(); // 还有技能点继续选
   });
 }
 

@@ -3202,20 +3202,34 @@ export class UI {
   // ---------- 技能选择（升级） ----------
   openSkillChoice(hero, onPick) {
     const available = Object.entries(SKILLS).filter(([k, s]) => (hero.skills[k] || 0) < s.max);
-    if (!available.length) { onPick(null); return; }
-    const shuffled = available.sort(() => Math.random() - 0.5).slice(0, 3);
     const learnedStr = Object.entries(hero.skills || {}).filter(([, v]) => v > 0)
       .map(([k, v]) => `${SKILLS[k]?.name || k} Lv.${v}`).join(' · ');
-    const cards = shuffled.map(([k, s], idx) => {
-      const cur = hero.skills[k] || 0;
-      const sm = SKILL_META[k] || {};
-      const willMax = cur + 1 >= s.max;
-      return `<div class="skill-card" data-skill="${k}" data-skill-num="${idx + 1}">
-        <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${icon(sm.icon || 'star', 17)} ${s.name} Lv.${cur + 1}<small>（${cur}/${s.max}）</small></div>
-        <div class="skill-desc">${s.desc}</div>
-        ${sm.perkDesc ? `<div style="font-size:11px;margin-top:8px;color:${willMax ? '#4ade80' : '#fbbf24'}">${willMax ? '★ 本次即解锁宗师特效：' : '◇ '}${sm.perkDesc}</div>` : ''}
-      </div>`;
-    }).join('');
+    let cards;
+    if (!available.length) {
+      // 全 8 技能登峰造极后的无限神话进阶三选一（杜绝后期技能点卡死！）
+      const mythic = [
+        { k: '__atk', icon: 'sword', name: '战神淬炼（神话进阶）', desc: '全技能已臻宗师！永久提升英雄攻击力 +1，率军无坚不摧！' },
+        { k: '__def', icon: 'shield', name: '圣盾铁壁（神话进阶）', desc: '全技能已臻宗师！永久提升英雄防御力 +1，全军固若金汤！' },
+        { k: '__mp',  icon: 'book',   name: '星泉启迪（神话进阶）', desc: '全技能已臻宗师！永久提升魔力上限 +4 并立即回复 4 点魔力！' },
+      ];
+      cards = mythic.map((m, idx) => `<div class="skill-card" data-skill="${m.k}" data-skill-num="${idx + 1}">
+        <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${icon(m.icon, 17)} ${m.name}</div>
+        <div class="skill-desc">${m.desc}</div>
+        <div style="font-size:11px;margin-top:8px;color:#fde047">★ 传奇统帅终极属性突破</div>
+      </div>`).join('');
+    } else {
+      const shuffled = available.sort(() => Math.random() - 0.5).slice(0, 3);
+      cards = shuffled.map(([k, s], idx) => {
+        const cur = hero.skills[k] || 0;
+        const sm = SKILL_META[k] || {};
+        const willMax = cur + 1 >= s.max;
+        return `<div class="skill-card" data-skill="${k}" data-skill-num="${idx + 1}">
+          <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${icon(sm.icon || 'star', 17)} ${s.name} Lv.${cur + 1}<small>（${cur}/${s.max}）</small></div>
+          <div class="skill-desc">${s.desc}</div>
+          ${sm.perkDesc ? `<div style="font-size:11px;margin-top:8px;color:${willMax ? '#4ade80' : '#fbbf24'}">${willMax ? '★ 本次即解锁宗师特效：' : '◇ '}${sm.perkDesc}</div>` : ''}
+        </div>`;
+      }).join('');
+    }
     this.openModal(
       `<div class="modal-title">${icon('star', 20)} 英雄升级 · 三选一专精</div>
        <div class="barracks done" style="margin-bottom:10px;justify-content:center;gap:10px">
