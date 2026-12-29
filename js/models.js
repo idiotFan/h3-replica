@@ -485,8 +485,107 @@ export function makeMine(kind) {
   return g;
 }
 
+// ---------- 博物馆级木材原木垛拾取物（树皮松木 + 浅奶油年轮端面 + 锻铁绑链 + 斜倚伐木手斧 + 劈木铁楔与木屑） ----------
+export function makeWood() {
+  const g = new THREE.Group();
+  const barkDark  = P(0x78502c, { roughness: 0.86, metalness: 0.02, envMapIntensity: 0.42 });
+  const barkWarm  = P(0x936438, { roughness: 0.82, metalness: 0.02, envMapIntensity: 0.44 });
+  const cambium   = P(0xb2824b, { roughness: 0.78, metalness: 0.02, envMapIntensity: 0.42 });
+  const sapCream  = P(0xefdeb8, { roughness: 0.72, metalness: 0.02, envMapIntensity: 0.44 });
+  const ringAmber = P(0xc89d60, { roughness: 0.76, metalness: 0.02, envMapIntensity: 0.42 });
+  const heartPith = P(0x966738, { roughness: 0.80, metalness: 0.02, envMapIntensity: 0.40 });
+  const hickory   = P(0xc49256, { roughness: 0.72, metalness: 0.04, envMapIntensity: 0.44 });
+  const leather   = P(0x693e1e, { roughness: 0.80, metalness: 0.04, envMapIntensity: 0.38 });
+  const ironChain = P(0x647286, { roughness: 0.38, metalness: 0.56, emissive: 0x161d28, emissiveIntensity: 0.16, envMapIntensity: 0.50 });
+  const steelEdge = P(0xdfe8f4, { roughness: 0.22, metalness: 0.58, emissive: 0x2c3a4e, emissiveIntensity: 0.22, envMapIntensity: 0.52 });
+  const brassPin  = P(0xf2c144, { roughness: 0.28, metalness: 0.66, emissive: 0x6b4800, emissiveIntensity: 0.22, envMapIntensity: 0.50 });
+
+  // 1) 垫底双横枕木托（精准落于 y = 0，避免原木陷土并呈现林场精致码放感）
+  for (const sx of [-0.26, 0.26]) {
+    g.add(
+      pbrPart(cylGeo(0.036, 0.038, 0.64, 8), barkDark, sx, 0.036, 0, Math.PI / 2, 0, 0),
+      pbrPart(cylGeo(0.026, 0.026, 0.65, 8), sapCream, sx, 0.036, 0, Math.PI / 2, 0, 0, false)
+    );
+  }
+
+  // 2) 3-2-1 树皮松木原木金字塔（每根皆具外树皮 + 韧皮层 + 浅奶油木白边材 + 琥珀年轮 + 心材髓心 5 层精细端面！）
+  const logDefs = [
+    [0, 0.155, -0.22, 0.88, 0],
+    [0, 0.155,  0.00, 0.90, 1],
+    [0, 0.155,  0.22, 0.86, 0],
+    [0, 0.340, -0.11, 0.88, 1],
+    [0, 0.340,  0.11, 0.86, 0],
+    [0, 0.525,  0.00, 0.88, 1],
+  ];
+  for (let i = 0; i < logDefs.length; i++) {
+    const [lx, ly, lz, len, alt] = logDefs[i];
+    g.add(
+      pbrPart(cylGeo(0.106, 0.110, len, 12), alt ? barkWarm : barkDark, lx, ly, lz, 0, 0, Math.PI / 2),
+      pbrPart(cylGeo(0.095, 0.095, len + 0.008, 12), cambium, lx, ly, lz, 0, 0, Math.PI / 2, false),
+      pbrPart(cylGeo(0.086, 0.086, len + 0.014, 12), sapCream, lx, ly, lz, 0, 0, Math.PI / 2, false),
+      pbrPart(cylGeo(0.056, 0.056, len + 0.018, 10), ringAmber, lx, ly, lz, 0, 0, Math.PI / 2, false),
+      pbrPart(cylGeo(0.026, 0.026, len + 0.022, 8), heartPith, lx, ly, lz, 0, 0, Math.PI / 2, false)
+    );
+    // 微妙树皮节疤（仅点缀于外露原木侧面，增加自然手工感）
+    if (i === 2 || i === 4 || i === 5) {
+      g.add(pbrPart(octGeo(0.022), barkDark, (i % 2 ? 0.12 : -0.16), ly + 0.05, lz + 0.095, 0.2, 0.4, 0, false));
+    }
+  }
+
+  // 3) 紧贴三角垛体的锻铁捆扎铁链双箍（贴合松木外缘 + 交错链节 + 前侧锻铁锁扣与黄铜锁销）
+  for (const cx of [-0.21, 0.21]) {
+    const chainRing = pbrPart(torusGeo(0.285, 0.016, 6, 18), ironChain, cx, 0.29, 0, 0, Math.PI / 2, 0, false);
+    chainRing.scale.set(1.06, 0.94, 1);
+    g.add(chainRing);
+    for (let li = 0; li < 6; li++) {
+      const a = (li / 6) * Math.PI * 2 + 0.30;
+      const ly = 0.29 + Math.sin(a) * 0.268;
+      const lz = Math.cos(a) * 0.302;
+      if (ly < 0.06) continue;
+      g.add(pbrPart(torusGeo(0.024, 0.008, 5, 10), ironChain, cx, ly, lz, a + 0.5, 0.35, 0, false));
+    }
+    g.add(
+      pbrPart(boxGeo(0.044, 0.062, 0.036), ironChain, cx, 0.24, 0.312, 0.2, 0, 0, false),
+      pbrPart(cylGeo(0.011, 0.011, 0.062, 6), brassPin, cx, 0.24, 0.324, 0, 0, Math.PI / 2, false)
+    );
+  }
+
+  // 4) 斜倚在原木垛右前缘（远离铁链零穿模！）的精致伐木手斧（核桃木柄 + 皮革握把 + 锻铁斧首 + 闪亮精钢斧刃）
+  const axe = new THREE.Group();
+  axe.position.set(0.35, 0.24, 0.39);
+  axe.rotation.set(0.42, -0.52, -0.34);
+  axe.add(
+    pbrPart(cylGeo(0.020, 0.024, 0.54, 8), hickory, 0, 0, 0),
+    pbrPart(cylGeo(0.025, 0.026, 0.14, 8), leather, 0, -0.17, 0, 0, 0, 0, false),
+    pbrPart(torusGeo(0.025, 0.006, 5, 10), brassPin, 0, -0.10, 0, Math.PI / 2, 0, 0, false),
+    // 锻铁斧颈与亮银扇形精钢斧刃
+    pbrPart(boxGeo(0.072, 0.092, 0.042), ironChain, 0.01, 0.21, 0),
+    pbrPart(boxGeo(0.112, 0.132, 0.026), ironChain, -0.055, 0.215, 0, 0, 0, 0.10),
+    pbrPart(boxGeo(0.052, 0.148, 0.015), steelEdge, -0.112, 0.220, 0, 0, 0, 0.10, false),
+    pbrPart(boxGeo(0.036, 0.068, 0.040), ironChain, 0.054, 0.21, 0, 0, 0, 0, false)
+  );
+  g.add(axe);
+
+  // 5) 前左侧劈开半圆薪木 + 楔入裂缝的亮银锻铁劈木楔 + 散落新鲜浅奶油木屑片
+  const splitLog = new THREE.Group();
+  splitLog.position.set(-0.24, 0.072, 0.40);
+  splitLog.rotation.y = 0.32;
+  splitLog.add(
+    pbrPart(cylGeo(0.072, 0.075, 0.34, 8), barkWarm, 0, 0, 0, 0, 0, Math.PI / 2),
+    pbrPart(cylGeo(0.058, 0.058, 0.352, 8), sapCream, 0, 0, 0, 0, 0, Math.PI / 2, false),
+    pbrPart(coneGeo(0.046, 0.135, 4), ironChain, 0.02, 0.088, 0.01, Math.PI, Math.PI / 4, -0.14),
+    pbrPart(boxGeo(0.058, 0.022, 0.058), steelEdge, 0.01, 0.152, 0.01, 0, 0, -0.14, false)
+  );
+  g.add(splitLog);
+  for (const [wx, wz, ry, sx] of [[-0.04, 0.44, 0.4, 0.09], [0.09, 0.41, -0.6, 0.075], [-0.38, 0.34, 1.1, 0.08]]) {
+    g.add(pbrPart(boxGeo(sx, 0.018, 0.036), sapCream, wx, 0.012, wz, 0.05, ry, 0.08, false));
+  }
+  return g;
+}
+
 // ---------- 资源拾取物（商业级 PBR 收藏道具：HDR 金属反差校准零泛光，全共享几何零泄漏） ----------
 export function makePickup(kind) {
+  if (kind === 'wood') return makeWood();
   const g = new THREE.Group();
   if (kind === 'gold') {
     const goldBright = P(0xfad24d, { roughness: 0.22, metalness: 0.70, emissive: 0x7a5200, emissiveIntensity: 0.28, envMapIntensity: 0.56 });
@@ -543,35 +642,6 @@ export function makePickup(kind) {
     g.add(
       pbrPart(cylGeo(0.085, 0.135, 0.28, 4), goldBright, -0.20, 0.08, 0.19, Math.PI / 2, Math.PI / 4, 0.35),
       pbrPart(cylGeo(0.072, 0.115, 0.23, 4), goldGlint, -0.04, 0.14, 0.16, Math.PI / 2, Math.PI / 4, -0.48)
-    );
-  } else if (kind === 'wood') {
-    const barkDark = P(0x5b3b1f, { roughness: 0.90, metalness: 0.02, envMapIntensity: 0.38 });
-    const barkWarm = P(0x754e29, { roughness: 0.88, metalness: 0.02, envMapIntensity: 0.40 });
-    const heartwood = P(0xd6bc8c, { roughness: 0.78, metalness: 0.02, envMapIntensity: 0.42 });
-    const ringCore = P(0x9e7342, { roughness: 0.82, metalness: 0.02, envMapIntensity: 0.40 });
-    const ropeMat = P(0xba995f, { roughness: 0.85, metalness: 0.04, envMapIntensity: 0.40 });
-    const steelMat = P(0xa4b2c4, { roughness: 0.28, metalness: 0.82, envMapIntensity: 0.54 });
-    // 3-2-1 金字塔原木垛（带浅色年轮木芯端面！）
-    const logPos = [
-      [0, 0.11, -0.22, 0], [0, 0.11, 0.0, 1], [0, 0.11, 0.22, 0],
-      [0, 0.29, -0.11, 1], [0, 0.29, 0.11, 0],
-      [0, 0.47, 0.0, 1],
-    ];
-    for (const [lx, ly, lz, alt] of logPos) {
-      g.add(
-        pbrPart(cylGeo(0.105, 0.108, 0.84, 10), alt ? barkWarm : barkDark, lx, ly, lz, 0, 0, Math.PI / 2),
-        pbrPart(cylGeo(0.088, 0.088, 0.852, 10), heartwood, lx, ly, lz, 0, 0, Math.PI / 2, false),
-        pbrPart(cylGeo(0.042, 0.042, 0.86, 8), ringCore, lx, ly, lz, 0, 0, Math.PI / 2, false)
-      );
-    }
-    for (const rx of [-0.24, 0.24]) {
-      const band = pbrPart(torusGeo(0.285, 0.024, 6, 16), ropeMat, rx, 0.24, 0, 0, Math.PI / 2, 0, false);
-      band.scale.set(1.06, 0.92, 1);
-      g.add(band);
-    }
-    g.add(
-      pbrPart(cylGeo(0.022, 0.025, 0.42, 6), barkWarm, 0.08, 0.64, 0.02, 0.18, 0.2, -0.45),
-      pbrPart(boxGeo(0.16, 0.11, 0.03), steelMat, -0.02, 0.56, 0.0, 0.18, 0.2, -0.45)
     );
   } else if (kind === 'ore') {
     const rockDark = P(0x4b525e, { roughness: 0.86, metalness: 0.12, envMapIntensity: 0.42 });
