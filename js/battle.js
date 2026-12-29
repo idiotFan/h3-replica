@@ -34,6 +34,7 @@ const ENEMY_SLOTS  = [[12, 4], [12, 2], [12, 6], [11, 3], [11, 5], [12, 1], [12,
 let STACK_ID = 1;
 let _sharedDecalGeo = null;
 let _sharedSpellOrbGeo = null;
+let _sharedImpactRingGeo = null;
 function getSharedDecalGeo() {
   if (!_sharedDecalGeo) {
     _sharedDecalGeo = new THREE.CircleGeometry(1.0, 24);
@@ -48,6 +49,14 @@ function getSharedSpellOrbGeo() {
     _sharedSpellOrbGeo.userData.shared = true;
   }
   return _sharedSpellOrbGeo;
+}
+function getSharedImpactRingGeo() {
+  if (!_sharedImpactRingGeo) {
+    _sharedImpactRingGeo = new THREE.RingGeometry(0.32, 0.54, 24);
+    _sharedImpactRingGeo.rotateX(-Math.PI / 2);
+    _sharedImpactRingGeo.userData.shared = true;
+  }
+  return _sharedImpactRingGeo;
 }
 
 export class Battle {
@@ -708,8 +717,8 @@ export class Battle {
       }
       s.add(farKeep);
     } else if (this.themeKey === 'waste') {
-      // 焦土荒漠：风化上古神庙断柱廊与斜立石门
-      const sandStone = new THREE.MeshStandardMaterial({ map: getStoneTexture('#bfa178', '#7d6442'), color: 0xe6d4b8, roughness: 0.90, envMapIntensity: 0.42 });
+      // 焦土荒漠：风化上古神庙断柱廊与斜立石门（复用共享自然岩贴图 + 材质暖砂染色，零额外纹理增长）
+      const sandStone = new THREE.MeshStandardMaterial({ map: makeNaturalRockTexture('#8e948c', '#545b54'), color: 0xe6cfa4, roughness: 0.90, envMapIntensity: 0.42 });
       for (let i = 0; i < 6; i++) {
         const px = -12.5 + i * 5.0;
         this._backdropZones.push({ x: px, z: -11.8, r: 3.4 });
@@ -724,9 +733,9 @@ export class Battle {
       const lintel = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.48, 0.92), sandStone);
       lintel.position.set(-10.0, 4.05, -11.8); s.add(lintel);
     } else if (this.themeKey === 'dragon' || this.theme.lava) {
-      // 黑龙巢穴：两侧玄武岩熔岩拱门峭壁 + 贴合岩坡直泻入河的熔岩瀑布与飞溅熔池（绝不悬空穿模！）
-      const cliffTex = makeNaturalRockTexture('#462e34', '#1d1014');
-      const cliffMat = new THREE.MeshStandardMaterial({ map: cliffTex, color: 0xd8c4c8, roughness: 0.92, metalness: 0.12, emissive: 0x3b0f06, emissiveIntensity: 0.26, envMapIntensity: 0.36 });
+      // 黑龙巢穴：两侧玄武岩熔岩拱门峭壁 + 贴合岩坡直泻入河的熔岩瀑布与飞溅熔池（复用共享自然岩贴图，零额外纹理增长！）
+      const cliffTex = makeNaturalRockTexture('#8e948c', '#545b54');
+      const cliffMat = new THREE.MeshStandardMaterial({ map: cliffTex, color: 0x5c3e46, roughness: 0.92, metalness: 0.12, emissive: 0x3b0f06, emissiveIntensity: 0.26, envMapIntensity: 0.36 });
       const fallLavaMat = this.lavaMat || makeLavaMaterial();
       if (!this.lavaMat) this.lavaMat = fallLavaMat;
       for (const cx of [-8.8, 8.8]) {
@@ -810,8 +819,8 @@ export class Battle {
       return g;
     }
     if (this.themeKey === 'waste') {
-      // 荒漠风化神庙断柱 + 倾斜石碑
-      const sandMat = new THREE.MeshStandardMaterial({ map: makeNaturalRockTexture('#ccb288', '#8d734c'), color: 0xffffff, roughness: 0.90, envMapIntensity: 0.38 });
+      // 荒漠风化神庙断柱 + 倾斜石碑（复用共享自然岩贴图，零额外显存）
+      const sandMat = new THREE.MeshStandardMaterial({ map: makeNaturalRockTexture('#8e948c', '#545b54'), color: 0xe5cca0, roughness: 0.90, envMapIntensity: 0.38 });
       const base = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.24, 0.92), sandMat);
       base.position.y = 0.12; base.castShadow = true; g.add(base);
       const col = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.34, 1.18, 8), sandMat);
@@ -848,13 +857,13 @@ export class Battle {
 
   _makeObsidianObstacle() {
     const g = new THREE.Group();
-    const rockTex = makeNaturalRockTexture('#46343d', '#1e1419');
+    const rockTex = makeNaturalRockTexture('#8e948c', '#545b54');
     const m = new THREE.MeshStandardMaterial({
-      map: rockTex, color: 0xd8c6ce, roughness: 0.84, metalness: 0.18,
+      map: rockTex, color: 0x624a56, roughness: 0.84, metalness: 0.18,
       emissive: 0x3b1208, emissiveIntensity: 0.34, envMapIntensity: 0.42,
     });
     const darkRock = new THREE.MeshStandardMaterial({
-      map: rockTex, color: 0xa28c96, roughness: 0.78, metalness: 0.26,
+      map: rockTex, color: 0x48353f, roughness: 0.78, metalness: 0.26,
       emissive: 0x280c06, emissiveIntensity: 0.26, envMapIntensity: 0.44,
     });
     const fissureMat = new THREE.MeshStandardMaterial({
@@ -2174,13 +2183,92 @@ export class Battle {
       !this.autoBattle && !this.activeSpell && this.active && this.active.side === 0;
   }
 
+  /** 战场地形/战术要素悬停说明（秘法符文 / 攻城护城河 / 攻城城墙，供 UI 显示战术提示） */
+  describeHexFeature(col, row) {
+    const en = getLang() === 'en';
+    const rn = this.runeAt(col, row);
+    if (rn) {
+      const enMap = {
+        power: { title: '🔥 Flame Valor Rune', desc: 'Unit standing here gains +20% Attack Damage (contestable by both sides)' },
+        heal:  { title: '💚 Sacred Spring Rune', desc: 'Unit standing here heals 10% HP at the start of its turn (can revive)' },
+        mana:  { title: '✦ Astral Font Rune', desc: 'Allied unit standing here restores +3 Hero MP at turn start' },
+      };
+      return en && enMap[rn.kind]
+        ? { ...enMap[rn.kind], tone: rn.kind === 'power' ? 'warn' : 'good' }
+        : { title: `✦ ${rn.name}`, desc: rn.desc, tone: rn.kind === 'power' ? 'warn' : 'good' };
+    }
+    const k = key(col, row);
+    if (this.isSiege && this.moatHexes?.has(k)) {
+      return en
+        ? { title: '🌊 Castle Moat', desc: 'Ground attackers entering the moat halt immediately & take spike damage (flyers ignore)', tone: 'warn' }
+        : { title: '🌊 城堡护城河', desc: '我方陆军涉入即被迫停步并遭寒铁暗桩刺伤（飞行单位可飞越，中路吊桥安全通行）', tone: 'warn' };
+    }
+    if (this.isSiege && this.siegeWalls) {
+      const w = this.siegeWalls.find(sw => sw.col === col && sw.row === row);
+      if (w) {
+        if (w.breached) {
+          return en
+            ? { title: '💥 Breached Wall', desc: 'Rubble breach — ground units can now charge straight into the fortress!', tone: 'good' }
+            : { title: '💥 城墙缺口', desc: '投石车已轰塌此段城墙，步兵与骑兵可直接杀入城内！', tone: 'good' };
+        }
+        return en
+          ? { title: `🏰 Fortress Wall (HP ${w.hp}/2)`, desc: 'Blocks ground movement; Catapult breaches in 2 hits (press Catapult mode to target)', tone: 'info' }
+          : { title: `🏰 攻城城墙（耐久 ${w.hp}/2）`, desc: '阻挡陆军通行，攻城投石车每回合自动轰击，2 发即可彻底破壁！', tone: 'info' };
+      }
+    }
+    return null;
+  }
+
   _repositionStack(st, col, row) {
+    const prevPos = st.mesh.position.clone();
     st.col = col; st.row = row;
     const w = this.hexWorld(col, row);
     const flyBase = st.t.fly ? 0.14 : 0;
-    st.mesh.position.set(w.x, UNIT_Y + flyBase, w.z);
+    const dest = new THREE.Vector3(w.x, UNIT_Y + flyBase, w.z);
+    // 立即锁定逻辑坐标与终点附近表现，并附带 0.18s 丝滑换位滑步与战术光环反馈
+    st.mesh.position.copy(dest);
+    if (prevPos.distanceToSquared(dest) > 0.04) {
+      const gen = (st._reposeGen = (st._reposeGen || 0) + 1);
+      playRigAnim(st.mesh, 'walk', { fade: 0.05, timeScale: 1.4, force: true });
+      Tweens.add({
+        dur: 0.18, ease: easeOut,
+        onUpdate: k => {
+          if (this._disposed || st._reposeGen !== gen || !st.alive) return;
+          st.mesh.position.lerpVectors(prevPos, dest, k);
+          st.mesh.position.y = UNIT_Y + flyBase + Math.sin(k * Math.PI) * 0.22;
+        },
+        onDone: () => {
+          if (this._disposed || st._reposeGen !== gen || !st.alive) return;
+          st.mesh.position.copy(dest);
+          playRigAnim(st.mesh, 'idle', { fade: 0.1, loop: true });
+        },
+      });
+    }
+    this._spawnImpactRing(w.x, w.z, 0x34d399, 1.55);
     this.particles.burst(w.x, 0.7, w.z, { color: 0x34d399, n: 12, speed: 1.4, up: 2.0, life: 0.45 });
     this.ui.updateStackLabel(st);
+  }
+
+  /** 共享几何地面冲击波光环（骑枪冲锋/天界裁决/黑龙重击/暴击/战术换位共用，零 GPU 显存增长） */
+  _spawnImpactRing(x, z, color = 0xffe484, maxScale = 2.2) {
+    if (!this.root || this._disposed) return;
+    const mat = new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: 0.88, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const ring = new THREE.Mesh(getSharedImpactRingGeo(), mat);
+    ring.position.set(x, UNIT_Y + 0.05, z);
+    ring.scale.setScalar(0.5);
+    this.root.add(ring);
+    Tweens.add({
+      dur: this.dur(0.36), ease: easeOut,
+      onUpdate: k => {
+        if (this._disposed) return;
+        ring.scale.setScalar(0.5 + k * maxScale);
+        mat.opacity = 0.88 * (1 - k);
+      },
+      onDone: () => { if (!this._disposed) { mat.dispose(); this.root.remove(ring); } },
+    });
   }
 
   onHexClick(col, row) {
@@ -3009,6 +3097,7 @@ export class Battle {
         this._spawnSlashArc(def, slashCol);
         if (secondStrike) this._spawnSlashArc(def, 0xfde047); // 二连斩交叉十字斩光
         if ((att.type === 'champion' || att.type === 'champion2') && att.hexesMoved >= 2 && !retaliation && !secondStrike) {
+          this._spawnImpactRing(dw.x, dw.z, 0xffe484, 2.4);
           this.particles.burst(dw.x, 0.55, dw.z, { color: 0xffe484, n: 22, speed: 3.0, up: 2.2, life: 0.52 });
           this.shake(0.24);
         }
@@ -3017,12 +3106,17 @@ export class Battle {
         }
         if (att.type === 'angel' && (def.type === 'skeleton' || def.type === 'ghost' || def.type === 'dragon')) {
           if (att.side === 0) this.tacticsStats.celestialSmites++;
+          this._spawnImpactRing(dw.x, dw.z, 0xfde047, 2.5);
           this.beamEffect(def, 0xfde047);
           this.ui.floaterAt(def, '✦ 天界裁决！', 'holy', 0.16);
+        }
+        if (att.type === 'dragon') {
+          this._spawnImpactRing(dw.x, dw.z, 0xff6b20, 2.6);
         }
       }
       if (luck) {
         playRichSfx('luck_proc');
+        this._spawnImpactRing(dw.x, dw.z, 0xffd76b, 2.8);
         this.onCameraPunch?.(def.mesh.position, 0.28);
         this.particles.burst(dw.x, 1.0, dw.z, { color: 0xffd76b, n: 24, speed: 3.4, up: 2.8, life: 0.65 });
         this.shake(0.32);
@@ -4255,8 +4349,11 @@ export class Battle {
       for (const dm of this.dyingMeshes) updateRigAnim(dm, dt);
     }
     if (this.cinematic && camera) {
-      if (!this._cineCamGoal) this._cineCamGoal = camera.position.clone().multiplyScalar(0.87);
-      camera.position.lerp(this._cineCamGoal, Math.min(1, dt * 1.4));
+      if (!this._cineCamGoal) {
+        this._cineCamGoal = camera.position.clone().multiplyScalar(0.86);
+        this._cineCamGoal.x += 1.65;
+      }
+      camera.position.lerp(this._cineCamGoal, Math.min(1, dt * 1.45));
     }
     if (this.active && this.active.alive && !this.cinematic) {
       const st = this.active;

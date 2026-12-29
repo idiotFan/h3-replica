@@ -24,6 +24,8 @@ let _contactShadowGeo = null;
 let _contactShadowTex = null;
 let _factionTorusGeo = null;
 let _factionHaloGeo = null;
+let _factionEliteGeo = null;
+const ELITE_RING_KEYS = new Set(['pikeman2', 'archer2', 'griffin2', 'swordsman2', 'champion2', 'angel', 'dragon']);
 
 function getContactShadowAssets() {
   if (!_contactShadowGeo) {
@@ -224,7 +226,7 @@ function applyTeamColor(root, side, def, single = isSingleMesh(def)) {
  * @param {THREE.Object3D} root
  * @param {0|1} side
  */
-function addFactionRing(root, side) {
+function addFactionRing(root, side, isElite = false) {
   if (root.userData.ring) return root.userData.ring;
   const isEnemy = side === 1;
   const ringC = isEnemy ? 0xef4444 : 0x3b82f6;
@@ -239,6 +241,10 @@ function addFactionRing(root, side) {
   if (!_factionHaloGeo) {
     _factionHaloGeo = new THREE.RingGeometry(0.50, 0.80, 28);
     _factionHaloGeo.userData.shared = true;
+  }
+  if (!_factionEliteGeo) {
+    _factionEliteGeo = new THREE.TorusGeometry(0.56, 0.028, 6, 32);
+    _factionEliteGeo.userData.shared = true;
   }
   // 实心环：自发光，暗处/阴影里也看得见
   const torus = new THREE.Mesh(
@@ -270,6 +276,18 @@ function addFactionRing(root, side) {
     m.castShadow = false;
     m.receiveShadow = false;
     group.add(m);
+  }
+  // 精锐二阶/传奇神话兵种专属鎏金外嵌细环（远景一眼辨识精锐军团，共享几何零显存增长）
+  if (isElite) {
+    const goldRim = new THREE.Mesh(
+      _factionEliteGeo,
+      new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.86, depthWrite: false })
+    );
+    goldRim.rotation.x = -Math.PI / 2;
+    goldRim.position.y = 0.056;
+    goldRim.castShadow = false;
+    goldRim.receiveShadow = false;
+    group.add(goldRim);
   }
 
   // 脉冲：敌方明显（速度快/幅度大，峰值越过 bloom threshold 会轻微泛光），
@@ -377,7 +395,8 @@ function finalize(root, def, side, rigKey = null) {
   root.userData.animNode = root;
   // 队伍色环与柔光接地接触阴影加在 wrapper（地面层）：不随模型抬高，也不跟着颠簸倾斜
   if (side !== undefined) {
-    addFactionRing(wrapper, side);
+    const unitKey = rigKey || root.userData.type;
+    addFactionRing(wrapper, side, ELITE_RING_KEYS.has(unitKey));
     const shR = rigKey === 'dragon' ? 1.55 : (rigKey === 'champion' || rigKey === 'champion2' || rigKey === 'hero_player' || rigKey === 'hero_enemy' ? 1.28 : 0.96);
     addContactShadow(wrapper, shR, 0.78);
   } else {
@@ -394,6 +413,7 @@ function finalize(root, def, side, rigKey = null) {
 export function createUnit(type, side) {
   if (type === 'angel') {
     const angelRoot = createSculptedAngel(side);
+    angelRoot.userData.type = 'angel';
     angelRoot.userData.skipSingleNorm = true;
     angelRoot.userData.skipTeamTint = true;
     return finalize(angelRoot, { targetH: 1.72 }, side, null);
