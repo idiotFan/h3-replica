@@ -156,6 +156,23 @@ export class Minimap {
           c.fillRect(Math.floor(x * s), Math.floor(y * s), Math.ceil(s), Math.ceil(s));
     }
     const vis = this.world.visible;
+    // 1) 敌方势力淡红警戒光晕（已探索可见野怪 3×3 警戒圈 / 敌堡 / 当前可见敌方英雄）
+    for (const o of this.world.objects.values()) {
+      const expl = exp && exp[o.x] && exp[o.x][o.y];
+      if (expl === false) continue;
+      if (o.kind === 'enemyHero' && vis && !(vis[o.x] && vis[o.x][o.y])) continue;
+      if (o.kind !== 'monster' && o.kind !== 'enemyCastle' && o.kind !== 'enemyHero') continue;
+      const ox = (o.x + 0.5) * s, oy = (o.y + 0.5) * s;
+      const rad = o.data?.boss ? s * 2.15 : (o.kind === 'enemyCastle' ? s * 2.0 : (o.kind === 'enemyHero' ? s * 1.75 : s * 1.55));
+      c.fillStyle = o.data?.boss ? 'rgba(239,68,68,0.34)'
+        : o.kind === 'enemyHero' ? 'rgba(248,113,113,0.38)'
+        : o.kind === 'enemyCastle' ? 'rgba(220,38,38,0.28)'
+        : 'rgba(239,68,68,0.20)';
+      c.beginPath();
+      c.arc(ox, oy, rad, 0, Math.PI * 2);
+      c.fill();
+    }
+    // 2) 战略目标图标点
     for (const o of this.world.objects.values()) {
       const expl = exp && exp[o.x] && exp[o.x][o.y];
       if (expl === false) continue; // 未探索不显示
@@ -204,25 +221,41 @@ export class Minimap {
       c.fill();
     }
     const h = this.world.hero;
-    // 若英雄存在跨日预设远征路线，于小地图绘制虚线航向与金色目的地圆环
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
+    // 若英雄存在跨日预设远征路线，于小地图绘制虚线航向与动态脉动瞄准十字准星
     if (h?.queuedGoal && (h.queuedGoal.x !== h.x || h.queuedGoal.y !== h.y)) {
       const qg = h.queuedGoal;
+      const qx = ((qg.targetX ?? qg.x) + 0.5) * s;
+      const qy = ((qg.targetY ?? qg.y) + 0.5) * s;
+      const cr = 3.4 + pulse * 1.4;
       c.save();
       c.strokeStyle = 'rgba(253,224,71,0.82)';
       c.lineWidth = 1.25;
       c.setLineDash([3, 3]);
       c.beginPath();
       c.moveTo((h.x + 0.5) * s, (h.y + 0.5) * s);
-      c.lineTo((qg.x + 0.5) * s, (qg.y + 0.5) * s);
+      c.lineTo(qx, qy);
       c.stroke();
       c.setLineDash([]);
+      // 脉动瞄准外环 + 四向十字准星
+      c.strokeStyle = `rgba(253,224,71,${(0.65 + pulse * 0.35).toFixed(2)})`;
+      c.lineWidth = 1.2;
       c.beginPath();
-      c.arc((qg.x + 0.5) * s, (qg.y + 0.5) * s, 3.2, 0, Math.PI * 2);
+      c.arc(qx, qy, cr, 0, Math.PI * 2);
       c.stroke();
+      c.beginPath();
+      c.moveTo(qx - cr - 2.2, qy); c.lineTo(qx - cr + 1.2, qy);
+      c.moveTo(qx + cr - 1.2, qy); c.lineTo(qx + cr + 2.2, qy);
+      c.moveTo(qx, qy - cr - 2.2); c.lineTo(qx, qy - cr + 1.2);
+      c.moveTo(qx, qy + cr - 1.2); c.lineTo(qx, qy + cr + 2.2);
+      c.stroke();
+      c.fillStyle = '#4ade80';
+      c.beginPath();
+      c.arc(qx, qy, 1.6, 0, Math.PI * 2);
+      c.fill();
       c.restore();
     }
     const hx = (h.x + 0.5) * s, hy = (h.y + 0.5) * s;
-    const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
     c.strokeStyle = `rgba(255,215,107,${(0.45 + pulse * 0.45).toFixed(2)})`;
     c.lineWidth = 1.25;
     c.beginPath();
