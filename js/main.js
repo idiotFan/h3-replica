@@ -261,7 +261,7 @@ const ui = new UI({
   },
   onSelectSpell: key => battle && battle.selectSpell(key),
   onUndo: () => undoMove(),
-  onCenterHero: () => { cameraFree = false; setCameraMap(true); },
+  onCenterHero: () => { focusHeroSmooth(0.32); },
   onToggleHeroSleep: () => {
     if (state.mode !== 'map' || state.heroes.length <= 1) return;
     state.hero._sleeping = !state.hero._sleeping;
@@ -1432,6 +1432,7 @@ function returnToTitleScreen() {
   stopBattleMusic();
   if (battle) { battle.dispose(); battle = null; }
   resetBattleCameraPunch();
+  cancelMapCamGlide();
   keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = keys.KeyQ = keys.KeyE = false;
   camOrbitVel = 0;
   state.mode = 'start';
@@ -1829,18 +1830,51 @@ const BATTLE_CAM_PRESETS = [
 ];
 const easeInOutCubic = k => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
 
-function glideCameraTo(tx, tz, camY = 17, camDz = 13, dur = 0.42) {
+let _mapCamTween = null;
+function cancelMapCamGlide() {
+  if (_mapCamTween) {
+    _mapCamTween.dead = true;
+    _mapCamTween = null;
+  }
+}
+
+function glideCameraTo(tx, tz, camY = 17, camDz = 13, dur = 0.32, opts = null) {
+  cancelMapCamGlide();
   const fromT = controls.target.clone();
   const toT = new THREE.Vector3(tx, 0, tz);
   const fromP = camera.position.clone();
-  const toP = new THREE.Vector3(tx, camY, tz + camDz);
-  Tweens.add({
-    dur, ease: easeOut,
+  const toP = opts?.preserveOffset
+    ? fromP.clone().sub(fromT).add(toT)
+    : new THREE.Vector3(tx, camY, tz + camDz);
+  if (opts?.freeAfter === true) {
+    cameraFree = true;
+    camFreeGoal.copy(toT);
+  }
+  _mapCamTween = Tweens.add({
+    dur, ease: easeInOutCubic,
     onUpdate: k => {
+      if (state.mode !== 'map') { cancelMapCamGlide(); return; }
       controls.target.lerpVectors(fromT, toT, k);
       camera.position.lerpVectors(fromP, toP, k);
+      if (cameraFree) camFreeGoal.copy(controls.target);
+    },
+    onDone: () => {
+      _mapCamTween = null;
+      if (opts?.freeAfter === false) cameraFree = false;
+      else if (cameraFree) camFreeGoal.copy(controls.target);
     },
   });
+}
+
+function focusHeroSmooth(dur = 0.32) {
+  if (state.mode !== 'map' || !world?.heroMesh) return false;
+  camOrbitVel = 0;
+  const hp = world.heroMesh.position;
+  // 过渡期间保持 cameraFree=true 防止默认跟随 lerp 与平滑飞跃打架，落地后自动恢复跟随
+  cameraFree = true;
+  glideCameraTo(hp.x, hp.z, hp.y + 17, 13, dur, { freeAfter: false });
+  sfx('select');
+  return true;
 }
 
 let _battleIntroCamTween = null;
@@ -1850,7 +1884,10 @@ function cancelBattleIntroCam() {
     _battleIntroCamTween = null;
   }
 }
-controls.addEventListener('start', cancelBattleIntroCam);
+controls.addEventListener('start', () => {
+  cancelBattleIntroCam();
+  cancelMapCamGlide();
+});
 
 function cycleBattleCamera() {
   if (state.mode !== 'battle') return;
@@ -1921,6 +1958,7 @@ function triggerBattleCameraPunch(worldPos, strength = 0.3) {
 
 function setCameraMap(snap = false) {
   resetBattleCameraPunch();
+  cancelMapCamGlide();
   controls.minDistance = 8; controls.maxDistance = 45;
   controls.minPolarAngle = 0.3; controls.maxPolarAngle = 1.25;
   const hp = world.heroMesh.position;
@@ -1932,6 +1970,7 @@ function setCameraMap(snap = false) {
 }
 function setCameraBattle() {
   resetBattleCameraPunch();
+  cancelMapCamGlide();
   keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = keys.KeyQ = keys.KeyE = false;
   camOrbitVel = 0;
   battleCamPreset = 0;
@@ -2046,11 +2085,14 @@ function enterMap() {
   world.setShowcaseMode(false);
   const mmWrap = document.getElementById('minimap');
   mmWrap.innerHTML = '';
+  let lastMinimapJumpTs = 0;
   minimap = new Minimap(world, mmWrap, (tx, ty) => {
-    // 点击小地图：移动视角（自由观察），点击大地图后恢复跟随
+    // 点击/拖动小地图：0.32s 三次缓动丝滑飞跃镜头（连续拖动时自动短平滑跟手，操作 WASD/鼠标拖拽立即让权）
     const w = world.tileWorld(tx, ty);
-    camFreeGoal.set(w.x, 0, w.z);
-    cameraFree = true;
+    const now = performance.now();
+    const rapidDrag = (now - lastMinimapJumpTs) < 85;
+    lastMinimapJumpTs = now;
+    glideCameraTo(w.x, w.z, 17, 13, rapidDrag ? 0.10 : 0.32, { preserveOffset: true, freeAfter: true });
   }, () => world.worldToTile(controls.target.x, controls.target.z));
   const wmBtn = document.createElement('button');
   wmBtn.id = 'btn-worldmap';
@@ -2227,8 +2269,8 @@ function endTurn() {
     if (ev.freeUnits) ev.freeUnits.forEach(grantUnit);
     playRichSfx('week');
     addChronicle(`新周天象降临：【${ev.name}】`);
-    ui.turnBanner(ev.name, 'round');
-    ui.toast(`✦ 新的一周【${ev.name}】：${ev.desc}`, 'round');
+    ui.showWeekBanner(ev, state.day);
+    ui.toast(`✦ 新周天象降临：【${ev.name}】`, 'week');
   }
 
   // 所有已招募玩家英雄恢复每日移动力与魔法值
@@ -3225,12 +3267,14 @@ function togglePhotoMode(force = null) {
   if (photoMode) {
     battle?.highlightStackFromQueue?.(null);
     ui.setTacticsRibbonVisible(false);
+    ui.setAutoBattleIndicator(false);
     ui.closeSpellMenu();
     ui.clearStackHoverPreview();
     ui.hideTooltip();
   } else if (state.mode === 'battle' && battle) {
     const showTac = battle.round === 1 && !battle.anyActionTaken && !battle.over && !battle.autoBattle && !battle.busy && battle.active?.side === 0;
     ui.setTacticsRibbonVisible(showTac, !!battle.tacticsSelected);
+    ui.setAutoBattleIndicator(!!battle.autoBattle && !battle.over);
   }
   if (force === null && photoMode !== prev) sfx('select');
   return photoMode;
@@ -3748,17 +3792,12 @@ document.addEventListener('keydown', e => {
     if (e.code === 'KeyG') { world?.continueQueuedRoute?.(); refreshUI(); return; }
     if (e.code === 'KeyZ') { undoMove(); return; }
     if (e.code === 'KeyF' && world.heroMesh) {
-      cameraFree = false;
-      const hp = world.heroMesh.position;
-      glideCameraTo(hp.x, hp.z, 17, 13);
-      sfx('select');
+      focusHeroSmooth(0.32);
       return;
     }
     if (e.code === 'Home' && world.castlePos) {
       const cw = world.tileWorld(world.castlePos.x, world.castlePos.y);
-      camFreeGoal.set(cw.x, 0, cw.z);
-      cameraFree = true;
-      glideCameraTo(cw.x, cw.z, 18, 14);
+      glideCameraTo(cw.x, cw.z, 18, 14, 0.32, { freeAfter: true });
       sfx('select');
       return;
     }
@@ -3843,6 +3882,7 @@ function loop() {
     mode: state.mode,
     modalOpen: ui.isModalOpen(),
     onPan: (ax, ay) => {
+      cancelMapCamGlide();
       const speed = 18 * dt;
       camera.getWorldDirection(_panDir);
       _panDir.y = 0;
@@ -3857,6 +3897,7 @@ function loop() {
       camFreeGoal.copy(controls.target);
     },
     onRightStick: (rx, ry) => {
+      cancelMapCamGlide();
       _gpOffset.copy(camera.position).sub(controls.target);
       if (rx !== 0) {
         _gpOffset.applyAxisAngle(_gpUpAxis, -rx * dt * 1.9);
@@ -3884,7 +3925,7 @@ function loop() {
         else if (btn === 'START') openWorldMapModal();
         else if (btn === 'SELECT') openHeroSheetModal();
         else if (btn === 'LT') openAdventureSpellModal();
-        else if (btn === 'RT' && world.heroMesh) { cameraFree = false; glideCameraTo(world.heroMesh.position.x, world.heroMesh.position.z, 17, 13); }
+        else if (btn === 'RT' && world.heroMesh) { focusHeroSmooth(0.32); }
         else if (btn === 'UP') ui.openKingdom(state, world, hi => switchHero(hi));
         else if (btn === 'DOWN') ui.openCodex();
         else if ((btn === 'LB' || btn === 'RB') && state.heroes.length > 1) {
@@ -3925,6 +3966,7 @@ function loop() {
     const rotTarget = (!modalOpen ? ((keys.KeyQ ? 1 : 0) - (keys.KeyE ? 1 : 0)) : 0) * 1.55;
     camOrbitVel += (rotTarget - camOrbitVel) * Math.min(1, dt * 11);
     if (Math.abs(camOrbitVel) > 0.002) {
+      cancelMapCamGlide();
       _gpOffset.copy(camera.position).sub(controls.target);
       _gpOffset.applyAxisAngle(_gpUpAxis, camOrbitVel * dt);
       camera.position.copy(controls.target).add(_gpOffset);
@@ -3941,6 +3983,7 @@ function loop() {
     }
     const panning = panX !== 0 || panZ !== 0;
     if (panning) {
+      cancelMapCamGlide();
       const speed = 18 * dt; // 适中速度
       camera.getWorldDirection(_panDir);
       _panDir.y = 0;
@@ -3954,13 +3997,13 @@ function loop() {
       camera.position.add(_panDelta);
       cameraFree = true;
       camFreeGoal.copy(controls.target);
-    } else if (!cameraFree) {
-      // 仅非自由观察时跟随英雄
+    } else if (!_mapCamTween && !cameraFree) {
+      // 仅非自由观察且无飞跃补间时跟随英雄
       const goal = world.heroMesh.position;
       _camBefore.copy(controls.target);
       controls.target.lerp(goal, 1 - Math.pow(0.001, dt));
       camera.position.add(_camDelta.copy(controls.target).sub(_camBefore));
-    } else {
+    } else if (!_mapCamTween) {
       // 自由观察静止时保持 target，防止阻尼把视角拽走
       camFreeGoal.copy(controls.target);
     }
@@ -3972,6 +4015,7 @@ function loop() {
     battle.update(dt, camera);
     const showTactics = !photoMode && battle.round === 1 && !battle.anyActionTaken && !battle.over && !battle.autoBattle && !battle.busy && battle.active?.side === 0;
     ui.setTacticsRibbonVisible(showTactics, !!battle.tacticsSelected);
+    ui.setAutoBattleIndicator(!photoMode && !!battle.autoBattle && !battle.over);
     controls.update();
     renderPass.scene = battleScene; // 切换后期处理到战场场景
     if (bloomEnabled) composer.render(); else renderer.render(battleScene, camera);
@@ -3993,6 +4037,7 @@ loop();
 window.__game = { state, world, ui, getBattle: () => battle, startBattle, startArenaRun, startSkirmishBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
   castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, armyPower, setLang, getLang,
   cycleBattleCamera, getBattleCamPreset: () => battleCamPreset, playUiSfx, worldFloater,
+  focusHeroSmooth, glideCameraTo, cancelMapCamGlide, isMapCamGliding: () => !!_mapCamTween,
   getGpuMemory: () => ({ ...renderer.info.memory }),
   getCamTarget: () => controls.target, getCamPos: () => camera.position, triggerBattleCameraPunch,
   // 联调/回归用

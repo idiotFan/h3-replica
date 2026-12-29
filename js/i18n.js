@@ -261,6 +261,25 @@ const DICT = {
   'cam.classic':        { zh: '标准战术视角', en: 'Classic Isometric' },
   'cam.low':            { zh: '电影低空英雄视角', en: 'Dramatic Low Action' },
   'cam.high':           { zh: '高空全局棋盘视角', en: 'High Tactical Overhead' },
+
+  // 第九轮 Wave 6 图鉴筛选/六维条、元素法术书、自动战斗徽章与星象周报
+  'cdx.uf.all':         { zh: '全部', en: 'All' },
+  'cdx.uf.base':        { zh: '王国基础', en: 'Kingdom Core' },
+  'cdx.uf.elite':       { zh: '精锐进阶', en: 'Elite & Mythic' },
+  'cdx.uf.wild':        { zh: '野怪首领', en: 'Monsters & Boss' },
+  'cdx.stat.hp':        { zh: '生命', en: 'HP' },
+  'cdx.stat.atk':       { zh: '攻击', en: 'ATK' },
+  'cdx.stat.def':       { zh: '防御', en: 'DEF' },
+  'cdx.stat.spd':       { zh: '速度', en: 'SPD' },
+  'sp.scope.single':    { zh: '单体', en: 'Single' },
+  'sp.scope.blast7':    { zh: '7格爆炸', en: '7-Hex Blast' },
+  'sp.scope.ring6':     { zh: '6格冰环', en: '6-Hex Ring' },
+  'sp.scope.inferno2':  { zh: '2格火海', en: '2-Hex Inferno' },
+  'sp.scope.chain3':    { zh: '3目标连锁', en: '3-Target Chain' },
+  'sp.scope.all':       { zh: '全军', en: 'All Allies' },
+  'sp.shortfall':       { zh: '缺 {n} MP', en: 'Need +{n} MP' },
+  'bat.autoBanner':     { zh: '🤖 AI 自动指挥中 · 按 A 接管', en: '🤖 Auto-Battle Active · Press A to Take Over' },
+  'week.kicker':        { zh: '星象宣谕 · 第 {m} 月 第 {w} 周', en: 'ASTROLOGERS PROCLAIM · MONTH {m} WEEK {w}' },
 };
 
 const UNIT_EN = {
