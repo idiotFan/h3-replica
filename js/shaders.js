@@ -423,3 +423,46 @@ export function makePortalVortexMaterial(colorHex = 0x38bdf8, accentHex = 0xc084
     `,
   });
 }
+
+/**
+ * 攻城战护城河动态水流着色器（深邃暗蓝流动水波 + 六角边缘白沫反光）
+ */
+export function makeMoatWaterMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 },
+    },
+    vertexShader: /* glsl */`
+      varying vec2 vUv;
+      varying vec3 vWp;
+      void main() {
+        vUv = uv;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWp = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */`
+      uniform float uTime;
+      varying vec2 vUv;
+      varying vec3 vWp;
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0;
+        float r = length(p);
+        float w1 = sin(vWp.z * 3.8 + uTime * 2.4 + sin(vWp.x * 2.6)) * 0.5 + 0.5;
+        float w2 = cos(vWp.z * 6.2 - uTime * 1.9 + vWp.x * 4.0) * 0.5 + 0.5;
+        float wave = w1 * 0.6 + w2 * 0.4;
+        vec3 deep = vec3(0.04, 0.22, 0.42);
+        vec3 mid  = vec3(0.09, 0.45, 0.68);
+        vec3 foam = vec3(0.68, 0.90, 1.0);
+        vec3 col = mix(deep, mid, wave);
+        float rimFoam = smoothstep(0.68, 0.96, r) * (0.55 + 0.45 * w2);
+        float crest = smoothstep(0.76, 0.95, wave) * 0.35;
+        col = mix(col, foam, clamp(rimFoam * 0.72 + crest, 0.0, 0.85));
+        gl_FragColor = vec4(col, 0.92);
+      }
+    `,
+  });
+}

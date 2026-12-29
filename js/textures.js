@@ -202,3 +202,74 @@ export function makeCloudSprite() {
   }));
   return sp;
 }
+
+// 战场地面法术印记纹理（焦土灼痕 / 寒冰霜环 / 圣光符印，全局缓存共享零显存增长）
+const _battleDecalCache = new Map();
+export function makeBattleDecalTexture(kind = 'scorch') {
+  if (_battleDecalCache.has(kind)) return _battleDecalCache.get(kind);
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const ctx = cv.getContext('2d');
+  const cx = 64, cy = 64;
+  if (kind === 'scorch') {
+    const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, 60);
+    g.addColorStop(0, 'rgba(18, 10, 8, 0.82)');
+    g.addColorStop(0.45, 'rgba(34, 16, 10, 0.65)');
+    g.addColorStop(0.75, 'rgba(68, 28, 12, 0.28)');
+    g.addColorStop(1, 'rgba(20, 10, 8, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    // 焦裂辐射纹与余烬微光
+    ctx.strokeStyle = 'rgba(255, 118, 36, 0.45)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + 0.3;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 6, cy + Math.sin(a) * 6);
+      ctx.lineTo(cx + Math.cos(a + 0.14) * 26, cy + Math.sin(a + 0.14) * 26);
+      ctx.lineTo(cx + Math.cos(a - 0.08) * 44, cy + Math.sin(a - 0.08) * 44);
+      ctx.stroke();
+    }
+  } else if (kind === 'frost') {
+    const g = ctx.createRadialGradient(cx, cy, 6, cx, cy, 60);
+    g.addColorStop(0, 'rgba(186, 230, 253, 0.55)');
+    g.addColorStop(0.55, 'rgba(56, 189, 248, 0.38)');
+    g.addColorStop(0.85, 'rgba(14, 165, 233, 0.18)');
+    g.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.72)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(a) * 50, cy + Math.sin(a) * 50);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 32, cy + Math.sin(a) * 32);
+      ctx.lineTo(cx + Math.cos(a + 0.3) * 42, cy + Math.sin(a + 0.3) * 42);
+      ctx.moveTo(cx + Math.cos(a) * 32, cy + Math.sin(a) * 32);
+      ctx.lineTo(cx + Math.cos(a - 0.3) * 42, cy + Math.sin(a - 0.3) * 42);
+      ctx.stroke();
+    }
+  } else {
+    // holy: 神圣祝福/复活金色符环
+    const g = ctx.createRadialGradient(cx, cy, 8, cx, cy, 60);
+    g.addColorStop(0, 'rgba(254, 240, 138, 0.48)');
+    g.addColorStop(0.6, 'rgba(250, 204, 21, 0.24)');
+    g.addColorStop(1, 'rgba(250, 204, 21, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(cx, cy, 42, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(cx, cy, 28, 0, Math.PI * 2); ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData.shared = true;
+  _battleDecalCache.set(kind, tex);
+  return tex;
+}
