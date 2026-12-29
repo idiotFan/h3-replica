@@ -2979,6 +2979,8 @@ function startBattle(encounterObj) {
   state.mode = 'battle';
   world.pending = null;
   world._undoState = null;
+  world?.setHoverTile?.(null);
+  world?.hidePath?.();
   clearGrantLog();
   ui.setUndoAvailable(false);
   battleScene = new THREE.Scene();
@@ -3691,9 +3693,18 @@ renderer.domElement.addEventListener('pointermove', e => {
     if (hits.length) {
       const t = world.worldToTile(hits[0].point.x, hits[0].point.z);
       const obj = world.hoverTile(t.x, t.y);
+      const hpNow = world.lastHoverPath;
+      const isCombatTarget = !!(hpNow?.ambush || (obj && (obj.kind === 'monster' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle')));
+      const isInteractTarget = !!(obj && (obj.kind === 'castle' || obj.kind === 'mine' || obj.kind === 'landmark' || obj.kind === 'pickup' || obj.kind === 'artifact'));
+      const hoverIntent = isCombatTarget ? 'combat' : (isInteractTarget ? 'interact' : 'walk');
+      const hoverTint = isCombatTarget ? 0xef4444 : (isInteractTarget ? 0xfde047 : (hpNow?.days > 1 ? 0xfbbf24 : 0x4ade80));
+      world?.setHoverTile?.(t.x, t.y, hoverTint);
+      if (world?._previewPathSteps?.length && typeof world.showPath === 'function' && !world._destPinGroup?.visible) {
+        world.showPath(world._previewPathSteps, hoverIntent);
+      }
       renderer.domElement.style.cursor = obj ? 'pointer' : 'default';
       if (!ui.isModalOpen() && !photoMode) {
-        const hp = world.lastHoverPath;
+        const hp = hpNow;
         const en = getLang() === 'en';
         const eta = hp
           ? `<div style="color:${hp.days === 1 ? '#4ade80' : '#fbbf24'};font-size:11px;margin-top:3px">🥾 ${
@@ -3721,6 +3732,7 @@ renderer.domElement.addEventListener('pointermove', e => {
       }
     } else {
       world.hoverRing.visible = false;
+      world?.setHoverTile?.(null);
       world.hidePath();
       ui.hideTooltip();
     }
@@ -3985,6 +3997,8 @@ function getBattleHexFeature(bat, col, row) {
 }
 renderer.domElement.addEventListener('pointerleave', () => {
   ui.clearStackHoverPreview();
+  world?.setHoverTile?.(null);
+  if (state.mode === 'map' && !world.moving) world?.hidePath?.();
   if (_spellHoverInfo) {
     _spellHoverInfo = null;
     if (state.mode === 'battle' && battle?.activeSpell) syncSpellCastBar();

@@ -369,6 +369,15 @@ const DICT = {
   'kw.activeHero':        { zh: '★ 当前', en: '★ Active' },
   'kw.focus':             { zh: '📍 定位', en: '📍 Focus' },
   'kw.switch':            { zh: '⚔ 切换', en: '⚔ Switch' },
+
+  // 第十五轮 Wave 12 元素魔典、典藏图鉴与 36 成就名人堂蜡封/进度徽章
+  'ach.seal.done':        { zh: '✦ 已授勋', en: '✦ EARNED' },
+  'ach.seal.lock':        { zh: '未解锁', en: 'LOCKED' },
+  'ach.cat.common':       { zh: '精良', en: 'Common' },
+  'ach.cat.rare':         { zh: '稀有', en: 'Rare' },
+  'ach.cat.epic':         { zh: '史诗', en: 'Epic' },
+  'ach.cat.legendary':    { zh: '传说', en: 'Legendary' },
+  'adv.emptySchool':      { zh: '该学派暂无战略冒险法术，点击「全部」浏览全集', en: 'No adventure spells in this school — select All' },
 };
 
 const UNIT_EN = {

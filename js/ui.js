@@ -1117,15 +1117,15 @@ export class UI {
     let curSchool = 'all';
     const m = document.createElement('div');
     m.id = 'spell-menu';
-    m.className = 'ornate';
+    m.className = 'ornate grimoire-panel';
     const overcharged = !!(meta?.mpMax && heroMp > meta.mpMax);
     const bonusChips = [
-      (meta?.spellPct > 0) && `<span style="color:#c084fc">${getLang() === 'en' ? `Power +${meta.spellPct}%` : `法威 +${meta.spellPct}%`}</span>`,
-      (meta?.healPct > 0) && `<span style="color:#86efac">${getLang() === 'en' ? `Heal +${meta.healPct}%` : `治疗 +${meta.healPct}%`}</span>`,
-      (meta?.mpDiscount > 0) && `<span style="color:#67e8f9">${getLang() === 'en' ? `Cost -${meta.mpDiscount} MP` : `耗魔 -${meta.mpDiscount}`}</span>`,
+      (meta?.spellPct > 0) && `<span class="gr-bonus-chip is-pow">${getLang() === 'en' ? `Power +${meta.spellPct}%` : `法威 +${meta.spellPct}%`}</span>`,
+      (meta?.healPct > 0) && `<span class="gr-bonus-chip is-heal">${getLang() === 'en' ? `Heal +${meta.healPct}%` : `治疗 +${meta.healPct}%`}</span>`,
+      (meta?.mpDiscount > 0) && `<span class="gr-bonus-chip is-mp">${getLang() === 'en' ? `Cost -${meta.mpDiscount} MP` : `耗魔 -${meta.mpDiscount}`}</span>`,
     ].filter(Boolean);
     const bonusHtml = bonusChips.length
-      ? `<span style="margin-left:6px;padding:1px 6px;border-radius:999px;background:rgba(30,22,48,.75);border:1px solid rgba(192,132,252,.38);font-size:10.5px;display:inline-flex;gap:6px;align-items:center">${bonusChips.join(' · ')}</span>`
+      ? `<span class="gr-bonus-strip">${bonusChips.join('')}</span>`
       : '';
     const SPELL_SCOPE = {
       fireball: { key: 'sp.scope.blast7', fb: '7格爆炸', cls: 'aoe' },
@@ -1135,9 +1135,15 @@ export class UI {
       chain:    { key: 'sp.scope.chain3', fb: '3目标连锁', cls: 'aoe' },
       prayer:   { key: 'sp.scope.all', fb: '全军', cls: 'all' },
     };
+    const allSpells = Object.entries(SPELLS);
+    const schoolCounts = { all: allSpells.length, fire: 0, water: 0, air: 0, earth: 0 };
+    for (const [k] of allSpells) {
+      const sc = SPELL_META[k]?.school || 'air';
+      if (sc in schoolCounts) schoolCounts[sc]++;
+    }
     const render = () => {
       const en = getLang() === 'en';
-      const entries = Object.entries(SPELLS).filter(([k]) => {
+      const entries = allSpells.filter(([k]) => {
         if (curSchool === 'all') return true;
         return (SPELL_META[k]?.school || 'air') === curSchool;
       });
@@ -1147,13 +1153,13 @@ export class UI {
         ['water', i18nT('school.water', '水系')],
         ['air', i18nT('school.air', '气系')],
         ['earth', i18nT('school.earth', '土系')],
-      ].map(([sk, lb]) => `<button class="wm-pill ${sk !== 'all' ? `sp-school-${sk}` : ''} ${curSchool === sk ? 'active' : ''}" data-school="${sk}">${sk === 'all' ? '' : icon(sk, 11) + ' '}${lb}</button>`).join('');
+      ].map(([sk, lb]) => `<button class="wm-pill gr-school-pill ${sk !== 'all' ? `sp-school-${sk}` : ''} ${curSchool === sk ? 'active' : ''}" data-school="${sk}">${sk === 'all' ? '✦ ' : icon(sk, 11) + ' '}${lb}<small class="gr-pill-cnt">${schoolCounts[sk] || 0}</small></button>`).join('');
 
-      m.innerHTML = `<div class="spell-head-row">
-          <div class="spell-title" style="display:flex;align-items:center;flex-wrap:wrap;gap:4px">${icon('book', 16)} ${i18nT('spell.title', '魔法书')} · MP <b style="${overcharged ? 'color:#c084fc' : ''}" title="${overcharged ? '星界魔力超载中' : ''}">${overcharged ? '⚡' : ''}${heroMp}${meta?.mpMax ? `/${meta.mpMax}` : ''}</b> <small style="color:var(--text-dim);font-size:11px">（Lv.${maxTier}）</small>${bonusHtml}</div>
+      m.innerHTML = `<div class="spell-head-row gr-head-row">
+          <div class="spell-title" style="display:flex;align-items:center;flex-wrap:wrap;gap:5px"><span class="gr-tome-crest">${icon('book', 16)}</span> ${i18nT('spell.title', '魔法书')} <span class="gr-mp-badge ${overcharged ? 'is-over' : ''}" title="${overcharged ? '星界魔力超载中' : ''}">◆ MP <b>${overcharged ? '⚡' : ''}${heroMp}${meta?.mpMax ? `/${meta.mpMax}` : ''}</b></span> <small class="gr-tier-badge">Lv.${maxTier}</small>${bonusHtml}</div>
           <button class="spell-close" id="btn-spell-close" title="关闭 (ESC)">✕</button>
         </div>
-        <div class="wm-filters" style="margin-bottom:8px">${pills}</div>
+        <div class="wm-filters gr-filters" style="margin-bottom:8px">${pills}</div>
         <div class="spell-grid">` +
         entries.map(([k, sp], idx) => {
           const spMeta = SPELL_META[k] || { tier: 1, school: 'air' };
@@ -1169,10 +1175,11 @@ export class UI {
           const shortfallHtml = (unlocked && noMp)
             ? `<span class="sp-shortfall">${i18nT('sp.shortfall', '缺 {n} MP').replace('{n}', String(deficit))}</span>`
             : '';
+          const costPillCls = !unlocked ? 'is-locked' : (noMp ? 'sp-cost-short' : (pv.discounted ? 'is-disc' : ''));
           return `<div class="spell-item sp-school-${spMeta.school} ${dis ? 'disabled' : ''} ${!unlocked ? 'locked' : ''}" data-spell="${k}" data-school-card="${spMeta.school}" data-sp-num="${idx + 1}">
              <div class="sp-head">
-               <b>${hk}${icon(spMeta.school, 13)} ${spellName(k, sp.name)}</b>
-               <span class="sp-cost ${unlocked && noMp ? 'sp-cost-short' : ''}" style="${pv.discounted && !noMp ? 'color:#4ade80' : ''}">${unlocked ? `${cost} MP${pv.discounted ? ' ↓' : ''}` : (en ? `Guild Lv.${spMeta.tier}` : `需${spMeta.tier}阶塔`)}</span>
+               <b class="sp-name-wrap">${hk}<span class="sp-school-orb sp-orb-${spMeta.school}">${icon(spMeta.school, 13)}</span> ${spellName(k, sp.name)}</b>
+               <span class="sp-cost sp-cost-pill ${costPillCls}">${unlocked ? `◆ ${cost} MP${pv.discounted ? ' ↓' : ''}` : (en ? `Guild Lv.${spMeta.tier}` : `需${spMeta.tier}阶塔`)}</span>
              </div>
              <div class="sp-meta-row">
                <span class="sp-scope sp-scope-${sc.cls}">${scopeLabel}</span>
@@ -1180,7 +1187,7 @@ export class UI {
                ${shortfallHtml}
              </div>
              <div class="sp-desc">${sp.desc}</div>
-             ${pv.exact ? `<div class="sp-exact">${pv.exact}</div>` : ''}
+             ${pv.exact ? `<div class="sp-exact">✦ ${pv.exact}</div>` : ''}
            </div>`;
         }).join('') + `</div>`;
       m.querySelector('#btn-spell-close').onclick = () => this.closeSpellMenu();
@@ -3649,16 +3656,22 @@ export class UI {
           const atkPct = Math.max(6, Math.min(100, Math.round((u.atk / statMax.atk) * 100)));
           const defPct = Math.max(6, Math.min(100, Math.round((u.def / statMax.def) * 100)));
           const spdPct = Math.max(8, Math.min(100, Math.round((u.spd / statMax.spd) * 100)));
-          return `<div class="card cdx-card-click ${tm.cls === 'elite' || tm.cls === 'grail' ? 'card-up' : ''}" data-cdx-unit="${k}" data-cdx-cat="${unitCategory(k)}" title="${en ? 'Click to inspect unit dossier' : '点击查阅完整兵种进化档案'}">
+          return `<div class="card cdx-card-click cdx-unit-card ${tm.cls === 'elite' || tm.cls === 'grail' ? 'card-up' : ''}" data-cdx-unit="${k}" data-cdx-cat="${unitCategory(k)}" title="${en ? 'Click to inspect unit dossier' : '点击查阅完整兵种进化档案'}">
             <div>
-              <div class="card-title">${unitBadge(k, 18)}${unitName(k, u.name)}<span class="cdx-tier-tag ${tm.cls}">${tm.tag}</span></div>
+              <div class="cdx-card-head">
+                <span class="cdx-unit-medallion is-${tm.cls || 'core'}">${unitBadge(k, 28)}</span>
+                <div class="cdx-head-meta">
+                  <div class="card-title" style="margin:0">${unitName(k, u.name)}</div>
+                  <div class="card-stats" style="margin-top:1px">${en ? 'DMG' : '伤害'} ${u.dmg[0]}-${u.dmg[1]}${u.shots ? (en ? ` · Ranged ${u.shots}` : ` · 远程 ${u.shots} 箭`) : (en ? ' · Melee' : ' · 近战')}${u.fly ? (en ? ' · Flying' : ' · 飞行') : ''}</div>
+                </div>
+                <span class="cdx-tier-tag ${tm.cls}">${tm.tag}</span>
+              </div>
               <div class="cdx-bars">
                 <div class="cdx-bar-row"><span class="cdx-bar-lbl">${lblHp}</span><div class="cdx-bar-track"><div class="cdx-bar-fill stat-hp" style="width:${hpPct}%"></div></div><b>${u.hp}</b></div>
                 <div class="cdx-bar-row"><span class="cdx-bar-lbl">${lblAtk}</span><div class="cdx-bar-track"><div class="cdx-bar-fill stat-atk" style="width:${atkPct}%"></div></div><b>${u.atk}</b></div>
                 <div class="cdx-bar-row"><span class="cdx-bar-lbl">${lblDef}</span><div class="cdx-bar-track"><div class="cdx-bar-fill stat-def" style="width:${defPct}%"></div></div><b>${u.def}</b></div>
                 <div class="cdx-bar-row"><span class="cdx-bar-lbl">${lblSpd}</span><div class="cdx-bar-track"><div class="cdx-bar-fill stat-spd" style="width:${spdPct}%"></div></div><b>${u.spd}</b></div>
               </div>
-              <div class="card-stats">${en ? 'DMG' : '伤害'} ${u.dmg[0]}-${u.dmg[1]}${u.shots ? (en ? ` · Ranged ${u.shots}` : ` · 远程 ${u.shots} 箭`) : (en ? ' · Melee' : ' · 近战')}${u.fly ? (en ? ' · Flying' : ' · 飞行') : ''}</div>
               ${badgesHtml}
               <div class="card-trait">${tr || (en ? 'Standard combat unit' : '基础作战单位')}</div>
             </div>
@@ -3674,46 +3687,68 @@ export class UI {
         );
         body = (list.length ? `<div class="sec-title">⚔ 战场四系魔法典籍 (${list.length})</div><div class="cards-wide">` + list.map(([k, sp]) => {
           const meta = SPELL_META[k] || { tier: 1, school: 'air' };
-          return `<div class="card ${meta.tier >= 3 ? 'card-up' : ''}">
-            <div class="card-title">${icon(meta.school, 14)} ${spellName(k, sp.name)} <small>${SCHOOL_NAME[meta.school]} · ${meta.tier}阶 · ${sp.cost} MP</small></div>
-            <div class="card-stats">${sp.desc}</div>
+          return `<div class="card cdx-spell-card sp-school-${meta.school} ${meta.tier >= 3 ? 'card-up' : ''}">
+            <div class="cdx-card-head">
+              <span class="cdx-icon-medallion sp-orb-${meta.school}">${icon(meta.school, 18)}</span>
+              <div class="cdx-head-meta">
+                <div class="card-title" style="margin:0">${spellName(k, sp.name)}</div>
+                <small style="color:var(--text-dim)">${SCHOOL_NAME[meta.school]} · ${meta.tier}阶</small>
+              </div>
+              <span class="sp-cost-pill">◆ ${sp.cost} MP</span>
+            </div>
+            <div class="card-stats" style="margin-top:6px">${sp.desc}</div>
           </div>`;
         }).join('') + `</div>` : '') +
         (advList.length ? `<div class="sec-title" style="margin-top:12px">🗺 大地图战略冒险魔法 (${advList.length})</div><div class="cards-wide">` + advList.map(([k, sp]) => `
-          <div class="card ${sp.tier >= 3 ? 'card-up' : ''}">
-            <div class="card-title">${icon(sp.school, 14)} ${sp.name} <small>${SCHOOL_NAME[sp.school]} · ${sp.tier}阶 · ${sp.cost} MP</small></div>
-            <div class="card-stats">${sp.desc}</div>
+          <div class="card cdx-spell-card sp-school-${sp.school} ${sp.tier >= 3 ? 'card-up' : ''}">
+            <div class="cdx-card-head">
+              <span class="cdx-icon-medallion sp-orb-${sp.school}">${icon(sp.school, 18)}</span>
+              <div class="cdx-head-meta">
+                <div class="card-title" style="margin:0">${sp.name}</div>
+                <small style="color:var(--text-dim)">${SCHOOL_NAME[sp.school]} · ${sp.tier}阶</small>
+              </div>
+              <span class="sp-cost-pill">◆ ${sp.cost} MP</span>
+            </div>
+            <div class="card-stats" style="margin-top:6px">${sp.desc}</div>
           </div>`).join('') + `</div>` : '');
       } else if (tab === 'artifacts') {
         const sets = `<div class="sec-title">👑 传奇宝物套装 (${Object.keys(ARTIFACT_SETS).length})</div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:6px;margin-bottom:10px">` +
           Object.values(ARTIFACT_SETS).map(s => `<div class="barracks done" style="margin-bottom:0;font-size:11.5px"><span>★ <b>${s.name}</b> — ${s.desc}</span></div>`).join('') + `</div>`;
         const list = Object.values(ARTIFACTS_FULL).filter(a => match(a.name, a.desc, RARITY_LABEL[a.rarity], a.set ? ARTIFACT_SETS[a.set]?.name : ''));
-        body = sets + `<div class="cards-wide">` + list.map(a => `
-          <div class="card rarity-${a.rarity}" style="border-color:${a.rarity === 'legendary' ? '#fbbf24' : (a.rarity === 'epic' ? '#c084fc' : (a.rarity === 'rare' ? '#60a5fa' : 'var(--gold-border)'))}">
-            <div class="card-title"><span class="dot" style="background:#${a.color.toString(16).padStart(6, '0')}"></span>${a.name} <small>[${RARITY_LABEL[a.rarity]}]</small></div>
-            <div class="card-stats">${a.desc}${a.set ? `<div style="color:#fde68a;margin-top:3px">★ 套装：${ARTIFACT_SETS[a.set]?.name || a.set}</div>` : ''}</div>
-          </div>`).join('') + `</div>`;
+        body = sets + `<div class="cards-wide">` + list.map(a => {
+          const hex = `#${a.color.toString(16).padStart(6, '0')}`;
+          return `<div class="card cdx-relic-card rarity-${a.rarity}" style="border-color:${a.rarity === 'legendary' ? '#fbbf24' : (a.rarity === 'epic' ? '#c084fc' : (a.rarity === 'rare' ? '#60a5fa' : 'var(--gold-border)'))}">
+            <div class="cdx-card-head">
+              <span class="cdx-relic-orb" style="border-color:${hex};box-shadow:0 0 10px ${hex}55"><span class="dot" style="background:${hex};width:11px;height:11px;margin:0;box-shadow:0 0 8px ${hex}"></span></span>
+              <div class="cdx-head-meta">
+                <div class="card-title" style="margin:0">${a.name}</div>
+              </div>
+              <span class="cdx-tier-tag ${a.rarity === 'legendary' ? 'elite' : (a.rarity === 'epic' ? 'grail' : '')}">[${RARITY_LABEL[a.rarity]}]</span>
+            </div>
+            <div class="card-stats" style="margin-top:6px">${a.desc}${a.set ? `<div style="color:#fde68a;margin-top:3px">★ 套装：${ARTIFACT_SETS[a.set]?.name || a.set}</div>` : ''}</div>
+          </div>`;
+        }).join('') + `</div>`;
       } else if (tab === 'heroes') {
         const starters = Object.values(HERO_CLASSES).filter(hc => match(hc.name, hc.title, hc.specialty, hc.ultimate?.name, hc.ultimate?.desc));
         const taverns = TAVERN_HEROES.filter(th => match(th.name, HERO_CLASSES[th.classId]?.title, th.army.map(a => UNITS[a.type]?.name).join(' ')));
         body = `<div class="sec-title">4 大起始传奇统帅（含专属战场绝技）</div><div class="cards-wide">` +
-          starters.map(hc => `<div class="card card-up">
-            <div class="pick-hero-row" style="align-items:flex-start">
-              ${heroPortrait(hc.id, 38)}
-              <div>
-                <div class="card-title">${hc.name}</div>
+          starters.map(hc => `<div class="card card-up cdx-hero-card">
+            <div class="pick-hero-row" style="align-items:flex-start;gap:10px">
+              <span class="cdx-portrait-frame is-starter">${heroPortrait(hc.id, 42)}</span>
+              <div style="min-width:0;flex:1">
+                <div class="card-title" style="margin-bottom:2px">${hc.name}<span class="cdx-tier-tag elite">${hc.title}</span></div>
                 <div class="card-stats">${hc.specialty}</div>
                 ${hc.ultimate ? `<div class="card-trait">✦ 绝技【${hc.ultimate.name}】：${hc.ultimate.desc}</div>` : ''}
               </div>
             </div>
           </div>`).join('') +
           `</div><div class="sec-title" style="margin-top:10px">6 位酒馆可招募副英雄</div><div class="cards-wide">` +
-          taverns.map(th => `<div class="card">
-            <div class="pick-hero-row" style="align-items:flex-start">
-              ${heroPortrait(th.classId, 34)}
-              <div>
-                <div class="card-title">${th.name} <small>${th.cost}金</small></div>
+          taverns.map(th => `<div class="card cdx-hero-card">
+            <div class="pick-hero-row" style="align-items:flex-start;gap:10px">
+              <span class="cdx-portrait-frame">${heroPortrait(th.classId, 38)}</span>
+              <div style="min-width:0;flex:1">
+                <div class="card-title" style="margin-bottom:2px">${th.name} <span class="cdx-tier-tag">${th.cost}金</span></div>
                 <div class="card-stats">自带：${th.army.map(a => `${UNITS[a.type]?.name || a.type}×${a.count}`).join('、')}</div>
                 ${th.specialty ? `<div class="card-trait">✦ ${th.specialty}</div>` : ''}
               </div>
@@ -3726,20 +3761,30 @@ export class UI {
         });
         body = `<div class="cards-wide">` + sList.map(([sk, def]) => {
           const meta = SKILL_META[sk] || {};
-          return `<div class="card">
+          return `<div class="card cdx-skill-card">
             <div>
-              <div class="card-title">${icon(meta.icon || 'star', 15)} ${def.name} <small style="color:var(--gold)">最高 Lv.${def.max || 3}</small></div>
-              <div class="card-stats" style="margin-top:4px;line-height:1.55">${def.desc}</div>
-              ${meta.perkTitle ? `<div class="card-trait" style="margin-top:6px">★ 宗师特技【${meta.perkTitle}】：${meta.perkDesc}</div>` : ''}
+              <div class="cdx-card-head">
+                <span class="cdx-icon-medallion">${icon(meta.icon || 'star', 18)}</span>
+                <div class="cdx-head-meta">
+                  <div class="card-title" style="margin:0">${def.name}</div>
+                  <div style="margin-top:2px">${this._renderSkillPips(def.max || 3, def.max || 3)}</div>
+                </div>
+                <span class="cdx-tier-tag elite">最高 Lv.${def.max || 3}</span>
+              </div>
+              <div class="card-stats" style="margin-top:6px;line-height:1.55">${def.desc}</div>
+              ${meta.perkTitle ? `<div class="card-trait cdx-gm-box" style="margin-top:6px">★ 宗师特技【${meta.perkTitle}】：${meta.perkDesc}</div>` : ''}
             </div>
           </div>`;
         }).join('') + `</div>`;
       } else {
         const list = Object.values(LANDMARKS).filter(lm => match(lm.name, lm.desc));
         body = `<div class="cards-wide">` + list.map(lm => `
-          <div class="card">
-            <div class="card-title">${icon(lm.icon, 14)} ${lm.name}</div>
-            <div class="card-stats">${lm.desc}</div>
+          <div class="card cdx-landmark-card">
+            <div class="cdx-card-head">
+              <span class="cdx-icon-medallion">${icon(lm.icon, 18)}</span>
+              <div class="cdx-head-meta"><div class="card-title" style="margin:0">${lm.name}</div></div>
+            </div>
+            <div class="card-stats" style="margin-top:6px">${lm.desc}</div>
           </div>`).join('') + `</div>`;
       }
 
@@ -3800,6 +3845,13 @@ export class UI {
     const pct = prog.total ? Math.round(prog.done / prog.total * 100) : 0;
     let filter = 'all';
 
+    const rarityTiers = ['common', 'rare', 'epic', 'legendary'];
+    const tierStats = rarityTiers.map(rt => {
+      const subset = ACHIEVEMENTS.filter(a => a.rarity === rt);
+      const done = subset.filter(a => isUnlocked(a.id)).length;
+      return { rt, done, total: subset.length, pct: subset.length ? Math.round((done / subset.length) * 100) : 0 };
+    });
+
     const render = () => {
       const list = ACHIEVEMENTS.filter(a => {
         const ok = isUnlocked(a.id);
@@ -3808,17 +3860,30 @@ export class UI {
         if (filter === 'legendary') return a.rarity === 'legendary';
         return true;
       });
+      const doneLbl = i18nT('ach.seal.done', '✦ 已授勋');
+      const lockLbl = i18nT('ach.seal.lock', '未解锁');
       const cards = list.map(a => {
         const ok = isUnlocked(a.id);
-        return `<div class="ach-card ${ok ? 'unlocked' : ''} rarity-${a.rarity}">
-          <div class="ach-ico">${icon(a.icon, 20)}</div>
-          <div>
-            <div style="font-weight:700;font-size:13px;color:${ok ? 'var(--gold)' : 'var(--text-mid)'}">${a.name} ${ok ? '✔' : ''}</div>
-            <div style="font-size:11px;color:var(--text-mid)">${a.desc}</div>
-            <div style="font-size:10px;color:var(--text-dim);margin-top:2px">${RARITY_LABEL[a.rarity]}</div>
+        return `<div class="ach-card ${ok ? 'unlocked' : 'is-locked'} rarity-${a.rarity}">
+          <div class="ach-medallion rarity-${a.rarity}">${icon(a.icon, 20)}</div>
+          <div class="ach-body">
+            <div class="ach-title-row">
+              <span class="ach-name" style="color:${ok ? 'var(--gold)' : 'var(--text-mid)'}">${a.name} ${ok ? '✔' : ''}</span>
+              <span class="ach-wax-seal ${ok ? 'is-done' : 'is-lock'}">${ok ? doneLbl : lockLbl}</span>
+            </div>
+            <div class="ach-desc">${a.desc}</div>
+            <div class="ach-foot-row"><span class="ach-rarity-pill rarity-${a.rarity}">${RARITY_LABEL[a.rarity]}</span></div>
           </div>
         </div>`;
       }).join('') || '<div style="text-align:center;color:var(--text-dim);padding:16px">当前筛选暂无成就</div>';
+      const catStripHtml = `<div class="ach-cat-strip" id="ach-cat-strip">` +
+        tierStats.map(ts => {
+          const lbl = i18nT('ach.cat.' + ts.rt, RARITY_LABEL[ts.rt]);
+          return `<div class="ach-cat-pill rarity-${ts.rt} ${ts.done === ts.total && ts.total > 0 ? 'is-complete' : ''}">
+            <div class="ach-cat-top"><span>${lbl}</span><b>${ts.done}/${ts.total}</b></div>
+            <div class="ach-cat-track"><div class="ach-cat-fill" style="width:${ts.pct}%"></div></div>
+          </div>`;
+        }).join('') + `</div>`;
       const recHtml = records.length ? `<div class="sec-title">近期战役记录</div><div class="slot-list">` +
         records.slice(0, 5).map(r => `<div class="slot-row">
           <span><b>${r.result === 'win' ? '🏆 胜利' : '💀 战败'}</b> · ${r.day} 天 · 胜 ${r.battlesWon} 场 · 击杀 ${r.kills}${r.score ? ` · <b style="color:#fde047">${r.score}分</b>` : ''}</span>
@@ -3850,6 +3915,7 @@ export class UI {
            <div class="stat-box"><span>${i18nT('ach.stat.arena', '试炼塔纪录')}</span><b style="color:#4ade80">${arenaRec.bestWave ? `第 ${arenaRec.bestWave} 层` : '未登塔'}</b></div>
            <div class="stat-box"><span>${i18nT('ach.stat.combat', '总击杀 / 施法')}</span><b>${prof.stats.totalKills} / ${prof.stats.spellsCast}</b></div>
          </div>
+         ${catStripHtml}
          <div class="wm-filters" style="margin-bottom:8px">${tabs}</div>
          <div class="ach-grid">${cards}</div>
          ${recHtml}
@@ -4522,47 +4588,102 @@ export class UI {
     render();
   }
 
-  // ---------- 大地图战略冒险魔法面板 ----------
+  // ---------- 大地图战略冒险魔法面板（四系元素魔典筛选 + 实时效用精算 + 魔晶徽章） ----------
   openAdventureSpells(state, onCast, castles = []) {
     playUiSfx('scroll_open');
     const h = state.hero;
     const mageTier = state.buildings?.mage_guild_3 ? 3 : (state.buildings?.mage_guild_2 ? 2 : 1);
     const curWeek = Math.floor((state.day - 1) / 7) + 1;
-    const cards = Object.values(ADVENTURE_SPELLS).map((sp, idx) => {
-      const unlocked = sp.tier <= mageTier || (sp.archmageFreeTier && h.classId === 'archmage');
-      const usedDaily = sp.daily && (sp.id === 'dimension_door' ? h._dimDoorDay === state.day : h._hasteDay === state.day);
-      const usedWeekly = sp.weekly && state._summonWeek === curWeek;
-      const noMp = h.mp < sp.cost;
-      const dis = !unlocked || usedDaily || usedWeekly || noMp;
-      const multiPortal = sp.id === 'town_portal' && castles.length > 1;
-      const status = !unlocked ? `需魔法塔 ${sp.tier} 级`
-        : usedDaily ? '今日已施放'
-        : usedWeekly ? '本周已施放'
-        : noMp ? `魔力不足 (${h.mp}/${sp.cost})`
-        : multiPortal ? `选择城堡 (${castles.length} 座)`
-        : '立即施放';
-      return `<div class="card ${!unlocked ? 'card-built' : ''}">
-        <div>
-          <div class="card-title"><kbd class="sp-key">${idx + 1}</kbd>${icon(sp.school, 15)} ${sp.name} <small>${sp.cost} MP</small></div>
-          <div class="card-stats">${sp.desc}${multiPortal ? '<br><b style="color:#38bdf8">★ 专家回城：可自由瞬移至主城或光复要塞！</b>' : ''}</div>
-        </div>
-        <div class="card-btns" style="margin-top:8px">
-          <button data-adv="${sp.id}" data-adv-num="${idx + 1}" ${dis ? 'disabled' : ''}>${status}</button>
-        </div>
-      </div>`;
-    }).join('');
-    this.openModal(
-      `<div class="modal-title">${icon('book', 20)} ${i18nT('adv.title', '战略冒险法术')} · ${h.name?.split(' · ')[0] || '英雄'}</div>
-       <div class="modal-res">当前魔力 <b style="${h.mp > h.mpMax ? 'color:#c084fc' : ''}">${h.mp > h.mpMax ? '⚡' : ''}${h.mp}/${h.mpMax}</b> · 魔法塔等级 <b>Lv.${mageTier}</b> · <small style="color:var(--text-dim)">支持数字键 1–6 快捷施法</small></div>
-       <div class="cards-wide">${cards}</div>
-       <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭</button></div>`
-    );
-    $('btn-close-modal').onclick = () => this.closeModal();
-    this.els.modalBox.querySelectorAll('[data-adv]').forEach(btn => {
-      btn.onclick = () => {
-        if (onCast?.(btn.dataset.adv)) this.closeModal();
-      };
-    });
+    const allAdv = Object.values(ADVENTURE_SPELLS);
+    const advCounts = { all: allAdv.length, fire: 0, water: 0, air: 0, earth: 0 };
+    for (const sp of allAdv) {
+      if (sp.school in advCounts) advCounts[sp.school]++;
+    }
+    let curSchool = 'all';
+
+    const advPotency = (sp) => {
+      const en = getLang() === 'en';
+      switch (sp.id) {
+        case 'haste_march': return en ? 'Effect: +5 Move Points today' : '实算效用：立即恢复 +5 移动力';
+        case 'view_earth': return en ? 'Effect: Reveals all Mines, Obelisks & Vaults' : '实算效用：揭晓全岛矿脉 / 方尖碑 / 宝库';
+        case 'view_air': return en ? 'Effect: Clears 12-tile Fog Radius' : '实算效用：永久驱散周围 12 格战争迷雾';
+        case 'town_portal': return castles.length > 1
+          ? (en ? `Effect: Teleport to any of ${castles.length} Castles` : `实算效用：自由瞬移至 ${castles.length} 座掌控城堡`)
+          : (en ? 'Effect: Instant Teleport to Home Castle' : '实算效用：瞬间跃迁回王国主城');
+        case 'summon_guard': {
+          const uName = state.barracksUpgraded ? (en ? '8 Halberdiers' : '8 名精锐枪兵') : (en ? '8 Pikemen' : '8 名枪兵');
+          return en ? `Effect: Summons ${uName} (Weekly)` : `实算效用：隔空增援 ${uName}（每周一次）`;
+        }
+        case 'dimension_door': return en ? 'Effect: Blink up to 6 tiles across terrain' : '实算效用：6 格穿障瞬移（每日一次）';
+        default: return '';
+      }
+    };
+
+    const render = () => {
+      const en = getLang() === 'en';
+      const pills = [
+        ['all', i18nT('school.all', '全部')],
+        ['fire', i18nT('school.fire', '火系')],
+        ['water', i18nT('school.water', '水系')],
+        ['air', i18nT('school.air', '气系')],
+        ['earth', i18nT('school.earth', '土系')],
+      ].map(([sk, lb]) => `<button type="button" class="wm-pill gr-school-pill ${sk !== 'all' ? `sp-school-${sk}` : ''} ${curSchool === sk ? 'active' : ''}" data-adv-school="${sk}">${sk === 'all' ? '✦ ' : icon(sk, 11) + ' '}${lb}<small class="gr-pill-cnt">${advCounts[sk] || 0}</small></button>`).join('');
+
+      const list = allAdv.filter(sp => curSchool === 'all' || sp.school === curSchool);
+      const cards = list.map(sp => {
+        const idx = allAdv.indexOf(sp);
+        const unlocked = sp.tier <= mageTier || (sp.archmageFreeTier && h.classId === 'archmage');
+        const usedDaily = sp.daily && (sp.id === 'dimension_door' ? h._dimDoorDay === state.day : h._hasteDay === state.day);
+        const usedWeekly = sp.weekly && state._summonWeek === curWeek;
+        const noMp = h.mp < sp.cost;
+        const dis = !unlocked || usedDaily || usedWeekly || noMp;
+        const multiPortal = sp.id === 'town_portal' && castles.length > 1;
+        const status = !unlocked ? `需魔法塔 ${sp.tier} 级`
+          : usedDaily ? '今日已施放'
+          : usedWeekly ? '本周已施放'
+          : noMp ? `魔力不足 (${h.mp}/${sp.cost})`
+          : multiPortal ? `选择城堡 (${castles.length} 座)`
+          : '立即施放';
+        const costCls = !unlocked ? 'is-locked' : (noMp ? 'sp-cost-short' : '');
+        const potTxt = advPotency(sp);
+        return `<div class="card adv-spell-card sp-school-${sp.school} ${!unlocked ? 'card-built is-locked' : ''}" data-adv-school-card="${sp.school}">
+          <div>
+            <div class="sp-head" style="margin-bottom:4px">
+              <b class="sp-name-wrap"><kbd class="sp-key">${idx + 1}</kbd><span class="sp-school-orb sp-orb-${sp.school}">${icon(sp.school, 13)}</span> ${sp.name}</b>
+              <span class="sp-cost sp-cost-pill ${costCls}">◆ ${sp.cost} MP</span>
+            </div>
+            <div class="sp-meta-row" style="margin-bottom:4px">
+              <span class="sp-tier-chip">${SCHOOL_NAME[sp.school] || sp.school}</span>
+              <span class="sp-tier-chip">T${sp.tier}</span>
+              ${sp.archmageFreeTier && h.classId === 'archmage' ? `<span class="sp-scope sp-scope-all">${en ? 'Archmage Mastery' : '大法师天生精通'}</span>` : ''}
+            </div>
+            <div class="card-stats">${sp.desc}${multiPortal ? '<br><b style="color:#38bdf8">★ 专家回城：可自由瞬移至主城或光复要塞！</b>' : ''}</div>
+            ${potTxt ? `<div class="sp-exact">✦ ${potTxt}</div>` : ''}
+          </div>
+          <div class="card-btns" style="margin-top:8px">
+            <button data-adv="${sp.id}" data-adv-num="${idx + 1}" class="${dis ? '' : 'btn-primary'}" ${dis ? 'disabled' : ''}>${status}</button>
+          </div>
+        </div>`;
+      }).join('') || `<div class="barracks" style="justify-content:center;grid-column:1/-1"><span>${i18nT('adv.emptySchool', '该学派暂无战略冒险法术，点击「全部」浏览全集')}</span></div>`;
+
+      this.openModal(
+        `<div class="modal-title">${icon('book', 20)} ${i18nT('adv.title', '战略冒险法术')} · ${h.name?.split(' · ')[0] || '英雄'}</div>
+         <div class="modal-res">当前魔力 <b style="${h.mp > h.mpMax ? 'color:#c084fc' : ''}">${h.mp > h.mpMax ? '⚡' : ''}${h.mp}/${h.mpMax}</b> · 魔法塔等级 <b>Lv.${mageTier}</b> · <small style="color:var(--text-dim)">支持数字键 1–6 快捷施法</small></div>
+         <div class="wm-filters gr-filters" id="adv-school-filters" style="margin-bottom:10px">${pills}</div>
+         <div class="cards-wide">${cards}</div>
+         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button></div>`
+      );
+      $('btn-close-modal').onclick = () => this.closeModal();
+      this.els.modalBox.querySelectorAll('[data-adv-school]').forEach(btn => {
+        btn.onclick = () => { playRichSfx('ui_tab'); curSchool = btn.dataset.advSchool || 'all'; render(); };
+      });
+      this.els.modalBox.querySelectorAll('[data-adv]').forEach(btn => {
+        btn.onclick = () => {
+          if (onCast?.(btn.dataset.adv)) this.closeModal();
+        };
+      });
+    };
+    render();
   }
 
   // ---------- 专家回城术：多城堡时空传送目的地选择器 ----------
