@@ -1,9 +1,13 @@
 // ================= 小地图 =================
 import { MAP, MINES } from './config.js';
-import { LANDMARKS, ARTIFACTS_FULL } from './content.js';
+import { LANDMARKS, ARTIFACTS_FULL, SCENARIOS } from './content.js';
 import { getRegionAt } from './regions.js';
 
-const TERRAIN_COLORS = { water: '#2e6f9e', grass: '#4f9140', forest: '#2f6b2a', mountain: '#8a8d91' };
+const BIOME_PALETTES = {
+  emerald:  { water: '#235c8a', shallow: '#3b88b8', grass: '#539c44', forest: '#2e6a2a', mountain: '#7c848e', snow: '#e4edf5', road: '#c2a673' },
+  highland: { water: '#225580', shallow: '#3882b0', grass: '#548c4d', forest: '#2a5d34', mountain: '#7a8391', snow: '#eef4fa', road: '#b89f72' },
+  ashen:    { water: '#254259', shallow: '#3b647d', grass: '#6a6343', forest: '#464731', mountain: '#4e484c', snow: '#8c6358', road: '#826b55' },
+};
 const SIZE = 168;
 
 export class Minimap {
@@ -108,9 +112,28 @@ export class Minimap {
   renderTerrain() {
     const c = this.terrainCache.getContext('2d');
     const s = SIZE / MAP.W;
+    const scDef = SCENARIOS[this.world.scenario] || SCENARIOS.classic;
+    const pal = BIOME_PALETTES[scDef.biome] || BIOME_PALETTES.emerald;
+    const ty = this.world.type;
+    const th = this.world.tileH;
+    const roads = this.world.pathTiles;
     for (let x = 0; x < MAP.W; x++) for (let y = 0; y < MAP.H; y++) {
-      const col = this.world.type[x];
-      c.fillStyle = (col && TERRAIN_COLORS[col[y]]) || '#000';
+      const t = ty[x]?.[y];
+      let fill = '#000';
+      if (t === 'water') {
+        const nearLand = (ty[x - 1]?.[y] && ty[x - 1][y] !== 'water') ||
+          (ty[x + 1]?.[y] && ty[x + 1][y] !== 'water') ||
+          (ty[x]?.[y - 1] && ty[x][y - 1] !== 'water') ||
+          (ty[x]?.[y + 1] && ty[x][y + 1] !== 'water');
+        fill = nearLand ? pal.shallow : pal.water;
+      } else if (t === 'mountain') {
+        fill = (th?.[x]?.[y] ?? 0) > 2.2 ? pal.snow : pal.mountain;
+      } else if (t === 'grass' && roads?.has(`${x},${y}`)) {
+        fill = pal.road;
+      } else {
+        fill = pal[t] || pal.grass;
+      }
+      c.fillStyle = fill;
       c.fillRect(Math.floor(x * s), Math.floor(y * s), Math.ceil(s), Math.ceil(s));
     }
   }
@@ -146,8 +169,15 @@ export class Minimap {
       else if (o.kind === 'artifact') c.fillStyle = '#c26bff';
       else if (o.kind === 'landmark') c.fillStyle = o.data.landmark === 'grail_site' ? '#fde047' : '#34d399';
       else c.fillStyle = '#ffe9b0';
-      const sz = o.kind === 'castle' || o.kind === 'enemyCastle' || o.data.boss || o.data.landmark === 'grail_site' ? 5 : 3;
-      c.fillRect((o.x + 0.5) * s - sz / 2, (o.y + 0.5) * s - sz / 2, sz, sz);
+      const isMajor = o.kind === 'castle' || o.kind === 'enemyCastle' || o.data.boss || o.data.landmark === 'grail_site';
+      const sz = isMajor ? 5 : 3;
+      const rx = (o.x + 0.5) * s - sz / 2, ry = (o.y + 0.5) * s - sz / 2;
+      c.fillRect(rx, ry, sz, sz);
+      if (isMajor) {
+        c.strokeStyle = 'rgba(0,0,0,0.68)';
+        c.lineWidth = 0.9;
+        c.strokeRect(rx, ry, sz, sz);
+      }
     }
     // 书签标记（仅已探索的显示黄色菱形）
     if (this.world.bookmarks && this.world.bookmarks.size) {
@@ -191,10 +221,20 @@ export class Minimap {
       c.stroke();
       c.restore();
     }
+    const hx = (h.x + 0.5) * s, hy = (h.y + 0.5) * s;
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
+    c.strokeStyle = `rgba(255,215,107,${(0.45 + pulse * 0.45).toFixed(2)})`;
+    c.lineWidth = 1.25;
+    c.beginPath();
+    c.arc(hx, hy, 4.6 + pulse * 1.2, 0, Math.PI * 2);
+    c.stroke();
     c.fillStyle = Math.floor(performance.now() / 400) % 2 ? '#ffffff' : '#3b82f6';
     c.beginPath();
-    c.arc((h.x + 0.5) * s, (h.y + 0.5) * s, 3.5, 0, Math.PI * 2);
+    c.arc(hx, hy, 3.4, 0, Math.PI * 2);
     c.fill();
+    c.strokeStyle = 'rgba(0,0,0,0.75)';
+    c.lineWidth = 1;
+    c.stroke();
     // 当前视野框
     if (this.getViewTile) {
       const v = this.getViewTile();
