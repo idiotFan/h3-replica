@@ -116,6 +116,7 @@ function normalizeSingleMeshMaterial(root) {
         m.metalness = 0.15;
       }
       if (typeof m.roughness === 'number' && m.roughness < 0.35) m.roughness = 0.65;
+      if (typeof m.envMapIntensity === 'number') m.envMapIntensity = 0.72;
     }
   });
 }
@@ -471,7 +472,17 @@ export function createMine(kind) {
     if (gltf) {
       const root = cloneGltfScene(gltf);
       if (root) {
-        root.traverse((o) => { if (o.isMesh) o.receiveShadow = false; });
+        root.traverse((o) => {
+          if (o.isMesh) {
+            o.receiveShadow = false;
+            for (const m of matsOf(o)) {
+              if (!m) continue;
+              if (typeof m.envMapIntensity === 'number') m.envMapIntensity = 0.36;
+              if (typeof m.roughness === 'number') m.roughness = Math.max(m.roughness, 0.78);
+              if (m.color) m.color.multiplyScalar(0.84);
+            }
+          }
+        });
         return finalize(root, def);
       }
     }
