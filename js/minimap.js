@@ -11,10 +11,10 @@ const BIOME_PALETTES = {
     volcanic: '#423332', volcanicEmber: '#a84424', coastInk: 'rgba(26, 20, 14, 0.76)',
   },
   highland: {
-    water: '#1d4972', midWater: '#275c8c', shallow: '#3a86b2',
-    sand: '#bfb084', grass: '#598d52', forest: '#265934', forestDot: '#193d24',
-    mountain: '#788190', snow: '#f0f5fa', road: '#bfa578', roadEdge: '#6e5c3e',
-    volcanic: '#3f3134', volcanicEmber: '#9e3e22', coastInk: 'rgba(22, 22, 26, 0.76)',
+    water: '#1b4770', midWater: '#276094', shallow: '#469ac4',
+    sand: '#c9bd96', grass: '#5d915e', forest: '#265c44', forestDot: '#1b4435',
+    mountain: '#788496', snow: '#f2f7fc', road: '#c2aa7c', roadEdge: '#6e5c3e',
+    volcanic: '#3f3134', volcanicEmber: '#9e3e22', coastInk: 'rgba(20, 22, 28, 0.78)',
   },
   ashen: {
     water: '#1d364a', midWater: '#264760', shallow: '#3b6780',
@@ -189,7 +189,7 @@ export class Minimap {
 
       let fill = pal.grass;
       if (t === 'mountain') {
-        fill = h > 2.15 ? pal.snow : pal.mountain;
+        fill = h > (scDef.biome === 'highland' ? 1.88 : 2.15) ? pal.snow : pal.mountain;
       } else if (dBoss < 4.6) {
         fill = (dBoss < 2.2 && ((x * 7 + y * 13) % 3 === 0)) ? pal.volcanicEmber : pal.volcanic;
       } else if (t === 'forest') {
