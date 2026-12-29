@@ -249,6 +249,18 @@ const DICT = {
   'q.retalInf':         { zh: '✓ 无限反击', en: '✓ Unlimited Retaliation' },
   'q.retalSpent':       { zh: '✕ 本回合已消耗反击', en: '✕ Retaliation Spent' },
   'q.buffs':            { zh: '当前状态', en: 'Active Effects' },
+
+  // 第八轮 Wave 5 商业级战前布阵浮带、战术荣誉勋章与丝滑镜头
+  'bat.tacticsRibbon':  { zh: '🛡 战前布阵 · 点击友军互换站位或点前两列调位', en: '🛡 Pre-Battle Tactics · Click Allies to Swap or Cols 1–2 to Deploy' },
+  'br.medal.flank':     { zh: '⚡ 夹击破敌', en: '⚡ Flanking Strike' },
+  'br.medal.joust':     { zh: '🏇 骑枪破阵', en: '🏇 Jousting Charge' },
+  'br.medal.smite':     { zh: '✦ 天界裁决', en: '✦ Celestial Smite' },
+  'br.medal.siege':     { zh: '🏰 破城先锋', en: '🏰 Siege Breacher' },
+  'br.medal.flawless':  { zh: '☀ 零伤亡大捷', en: '☀ Flawless Victory' },
+  'br.medalsTitle':     { zh: '战术荣誉勋章', en: 'Tactical Medals' },
+  'cam.classic':        { zh: '标准战术视角', en: 'Classic Isometric' },
+  'cam.low':            { zh: '电影低空英雄视角', en: 'Dramatic Low Action' },
+  'cam.high':           { zh: '高空全局棋盘视角', en: 'High Tactical Overhead' },
 };
 
 const UNIT_EN = {
@@ -302,7 +314,10 @@ export function applyStaticI18n() {
   document.body?.classList.toggle('lang-en', currentLang === 'en');
   const setText = (sel, key) => {
     const el = document.querySelector(sel);
-    if (el) el.textContent = t(key);
+    if (!el) return;
+    const dot = el.querySelector('.btn-dot');
+    el.textContent = t(key);
+    if (dot) el.appendChild(dot);
   };
   setText('.start-badge', 'start.badge');
   const h1 = document.querySelector('#start-screen h1');

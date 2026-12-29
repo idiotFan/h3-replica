@@ -11,7 +11,7 @@ import {
   WAR_MACHINES, ARTIFACTS_FULL, ARTIFACT_SETS, LANDMARKS, MERCENARY_POOL, SCENARIOS, MUTATORS, FORMATIONS, SKILL_META, ACHIEVEMENTS,
 } from './content.js';
 import { getProfile, isUnlocked, achievementProgress, getCommanderRank } from './achievements.js';
-import { playRichSfx, stopCastleMusic } from './audio_ex.js';
+import { playRichSfx, playUiSfx, stopCastleMusic } from './audio_ex.js';
 import { getLang, setLang, applyStaticI18n, t as i18nT, unitName, spellName } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, loadCampaign, resetCampaign } from './campaign.js';
 import { loadArenaRecord, getArenaWave, loadArenaRun, SKIRMISH_PRESETS, SKIRMISH_THEMES, getDailyArenaModifier } from './arena.js';
@@ -331,6 +331,53 @@ export class UI {
         ? `Advance to Day ${d + 1} · Income: +${inc.gold} Gold, +${inc.wood} Wood, +${inc.ore} Ore\nNext Celestial Week: ${daysToWeek === 1 ? 'Tomorrow Dawn!' : `in ${daysToWeek} days`}\n${heroNote}`
         : `进入第 ${d + 1} 天 · 预计入账：+${inc.gold} 金、+${inc.wood} 木、+${inc.ore} 矿\n下周天象刷新：${daysToWeek === 1 ? '明日破晓触发！' : `还剩 ${daysToWeek} 天`}\n${heroNote}`;
     }
+    this.syncCastleReadyDot(state);
+  }
+
+  /** 检测城堡是否有可立即建造的城镇建筑/兵营升级，或有驻防部队等待编入 */
+  hasCastleReadyActions(state) {
+    if (!state) return { ready: false, canBuild: false, hasGarrison: false, buildCount: 0, garrisonCount: 0 };
+    const bld = state.buildings || {};
+    const res = state.res || {};
+    let buildCount = 0;
+    for (const b of Object.values(TOWN_BUILDINGS)) {
+      if (bld[b.id]) continue;
+      const reqsOk = (b.req || []).every(r => r === '__grail__' ? !!state.grailFound : !!bld[r]);
+      if (!reqsOk) continue;
+      const afford = Object.entries(b.cost || {}).every(([k, v]) => (res[k] || 0) >= v);
+      if (afford) buildCount++;
+    }
+    if (!state.barracksUpgraded && Object.entries(BARRACKS_COST).every(([k, v]) => (res[k] || 0) >= v)) {
+      buildCount++;
+    }
+    const garrisonCount = (state.garrison || []).reduce((s, g) => s + Math.max(0, g?.count || 0), 0);
+    const canBuild = buildCount > 0;
+    const hasGarrison = garrisonCount > 0;
+    return { ready: canBuild || hasGarrison, canBuild, hasGarrison, buildCount, garrisonCount };
+  }
+
+  /** 同步顶栏城堡按钮脉冲金点提示（绝不改变 1280px 英文/中文按钮宽度） */
+  syncCastleReadyDot(state) {
+    const castleBtn = $('btn-castle-quick') || $('btn-castle');
+    if (!castleBtn) return;
+    let dot = castleBtn.querySelector('.btn-dot');
+    if (!dot) {
+      dot = document.createElement('span');
+      dot.className = 'btn-dot hidden';
+      dot.setAttribute('aria-hidden', 'true');
+      castleBtn.appendChild(dot);
+    }
+    const info = this.hasCastleReadyActions(state);
+    const show = info.ready && state?.mode === 'map';
+    dot.classList.toggle('hidden', !show);
+    castleBtn.classList.toggle('has-ready-dot', show);
+    const en = getLang() === 'en';
+    const hints = [];
+    if (info.canBuild) hints.push(en ? `${info.buildCount} buildable upgrade(s)` : `有 ${info.buildCount} 项建筑可立即兴建`);
+    if (info.hasGarrison) hints.push(en ? `${info.garrisonCount} garrison troop(s) waiting` : `驻防待编入兵力 ${info.garrisonCount} 名`);
+    castleBtn.title = en
+      ? `Open Castle Construction & Recruitment (C)${hints.length ? `\n✦ ${hints.join(' · ')}` : ''}`
+      : `打开城堡建设与招募 (C)${hints.length ? `\n✦ ${hints.join(' · ')}` : ''}`;
   }
 
   // ---------- 智能皇家军师建言（根据实时战局给出精准战略指引） ----------
@@ -510,7 +557,17 @@ export class UI {
       // 进战清理大地图操作引导条，避免遮挡战场与首领战吼横幅
       this.els.toasts.querySelectorAll('.toast.guide').forEach(el => el.remove());
     }
-    if (mode !== 'battle') { this.clearStackHoverPreview(); this.els.labels.innerHTML = ''; this.closeSpellMenu(); this.hideTooltip(); }
+    if (mode !== 'battle') {
+      this.setTacticsRibbonVisible(false);
+      this.clearStackHoverPreview();
+      this.els.labels.innerHTML = '';
+      this.closeSpellMenu();
+      this.hideTooltip();
+    }
+    if (mode !== 'map') {
+      const cDot = ($('btn-castle-quick') || $('btn-castle'))?.querySelector('.btn-dot');
+      if (cDot) cDot.classList.add('hidden');
+    }
   }
 
   setUndoAvailable(available) {
@@ -623,8 +680,14 @@ export class UI {
       } else {
         el.title = '悬停预览威胁范围 · 点击查看部队实时战术档案 (快捷键 I)';
       }
-      el.onmouseenter = e => this.h.onQueueHover?.(sid, e);
-      el.onmouseleave = () => this.h.onQueueLeave?.();
+      el.onmouseenter = e => {
+        el.classList.add('q-hovered');
+        this.h.onQueueHover?.(sid, e);
+      };
+      el.onmouseleave = () => {
+        el.classList.remove('q-hovered');
+        this.h.onQueueLeave?.();
+      };
       el.onclick = () => this.h.onQueueClick?.(sid);
     });
     const ri = $('round-ind');
@@ -728,6 +791,40 @@ export class UI {
       const cBtn = $('btn-catapult-aim');
       if (cBtn) cBtn.onclick = () => this.h.onCycleCatapultAim?.();
     }
+    this.setTacticsRibbonVisible(!!canSwapFormation);
+  }
+
+  /** 首回合战前布阵悬浮金带（行动后或摄影模式自动优雅淡出，零每帧 DOM 抖动） */
+  setTacticsRibbonVisible(visible, selecting = false) {
+    if (typeof document === 'undefined') return;
+    const isPhoto = !!document.body?.classList.contains('photo-mode');
+    const show = !!visible && !isPhoto;
+    const key = `${show ? 1 : 0}:${selecting ? 1 : 0}:${getLang()}`;
+    let el = $('tactics-ribbon');
+    if (this._tacticsRibbonKey === key && (show ? !!el : true)) return;
+    this._tacticsRibbonKey = key;
+    if (show) {
+      const text = i18nT('bat.tacticsRibbon', '🛡 战前布阵 · 点击友军互换站位或点前两列调位');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'tactics-ribbon';
+        el.className = 'tactics-out';
+        el.dataset.i18n = 'bat.tacticsRibbon';
+        el.setAttribute('aria-live', 'polite');
+        el.textContent = text;
+        document.body.appendChild(el);
+        requestAnimationFrame(() => {
+          if (this._tacticsRibbonKey?.startsWith('1:')) el.classList.remove('tactics-out');
+        });
+      } else {
+        if (el.textContent !== text) el.textContent = text;
+        el.classList.remove('tactics-out');
+      }
+      el.classList.toggle('is-selecting', !!selecting);
+    } else if (el) {
+      el.classList.remove('is-selecting');
+      el.classList.add('tactics-out');
+    }
   }
   setBattleButtons({ wait, defend, spell, spellText, ult, ultText, ultTitle }) {
     this.els.btnWait.disabled = !wait;
@@ -747,6 +844,7 @@ export class UI {
   closeSpellMenu() { $('spell-menu')?.remove(); }
   toggleSpellMenu(heroMp, maxTier = 1, unlockedSpells = null, previewFn = null, meta = null) {
     this.closeSpellMenu();
+    playUiSfx('page');
     let curSchool = 'all';
     const m = document.createElement('div');
     m.id = 'spell-menu';
@@ -1005,6 +1103,7 @@ export class UI {
   }
   floater3D(v3, text, cls = '', delay = 0) {
     setTimeout(() => {
+      if (typeof document !== 'undefined' && document.body?.classList.contains('photo-mode')) return;
       const cam = this.h.getCamera();
       if (!cam) return;
       const p = projectToScreen(v3, cam, {});
@@ -1016,8 +1115,56 @@ export class UI {
       d.style.left = (p.x + jitterX).toFixed(1) + 'px';
       d.style.top = p.y.toFixed(1) + 'px';
       this.els.floaters.appendChild(d);
-      d.addEventListener('animationend', () => d.remove());
+      const cleanup = () => d.remove();
+      d.addEventListener('animationend', cleanup, { once: true });
+      setTimeout(cleanup, 1350);
     }, delay * 1000);
+  }
+
+  /**
+   * 大地图 3D 世界坐标投影触感飘字（自动在摄影模式抑制，1.15s 弹跳上升动画后安全移除）
+   * @param {THREE.Vector3|{x:number,y:number,z:number}} worldPos3D
+   * @param {THREE.Camera} camera
+   * @param {string} text
+   * @param {string} style 'gold'|'wood'|'ore'|'relic'|'mana'|'buff'|'heal'|'xp'|'crit'|'holy'|'warn'
+   */
+  _wfVec = new THREE.Vector3();
+  _wfRecent = [];
+  worldFloaterAt(worldPos3D, camera, text, style = 'gold') {
+    if (!worldPos3D || !text || !this.els.floaters) return null;
+    if (typeof document !== 'undefined' && document.body?.classList.contains('photo-mode')) return null;
+    const cam = camera || this.h.getCamera?.();
+    if (!cam) return null;
+    const vx = Number(worldPos3D.x), vy = Number(worldPos3D.y), vz = Number(worldPos3D.z);
+    if (!Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(vz)) return null;
+    this._wfVec.set(vx, vy, vz);
+    const p = projectToScreen(this._wfVec, cam, {});
+    if (p.behind || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
+    if (p.x < -120 || p.x > window.innerWidth + 120 || p.y < -80 || p.y > window.innerHeight + 80) return null;
+
+    // 防止同格短时间连续弹字重叠：350ms 内邻近飘字自动向上错开 24px
+    const now = performance.now();
+    this._wfRecent = this._wfRecent.filter(r => now - r.t < 380);
+    let stackOffset = 0;
+    for (const r of this._wfRecent) {
+      if (Math.hypot(r.x - p.x, r.y - p.y) < 76) stackOffset += 24;
+    }
+    const sx = Math.max(64, Math.min(window.innerWidth - 64, p.x + (Math.random() - 0.5) * 10));
+    const sy = Math.max(72, Math.min(window.innerHeight - 72, p.y - stackOffset));
+    this._wfRecent.push({ x: sx, y: sy, t: now });
+
+    const safeStyle = String(style || 'gold').replace(/[^a-z0-9_-]/gi, '') || 'gold';
+    const d = document.createElement('div');
+    d.className = `floater world-floater wf-${safeStyle}`;
+    d.textContent = text;
+    d.style.left = sx.toFixed(1) + 'px';
+    d.style.top = sy.toFixed(1) + 'px';
+    this.els.floaters.appendChild(d);
+    let removed = false;
+    const cleanup = () => { if (!removed) { removed = true; d.remove(); } };
+    d.addEventListener('animationend', cleanup, { once: true });
+    setTimeout(cleanup, 1220);
+    return d;
   }
 
   // ---------- 模态框 ----------
@@ -1440,7 +1587,7 @@ export class UI {
       if (upBtn) upBtn.onclick = () => {
         for (const [k, v] of Object.entries(BARRACKS_COST)) state.res[k] -= v;
         state.barracksUpgraded = true;
-        playRichSfx('build');
+        playUiSfx('build');
         this.toast('兵营升级完成！精锐禁卫军开放招募与进阶', 'good');
         helpers.onBarracksUpgraded?.();
         onChange();
@@ -1460,7 +1607,7 @@ export class UI {
           const owned = hero.army.find(a => a.type === type);
           if (owned) owned.count += n;
           else hero.army.push({ type, count: n });
-          playRichSfx('coin');
+          playUiSfx('recruit');
           this.toast(`招募了 ${t.name} x${n}`, 'good');
           helpers.onRecruit?.(type, n);
           onChange();
@@ -1497,7 +1644,7 @@ export class UI {
           helpers.onRecruit?.(a.type, maxN);
         }
         if (!added.length) { this.toast('当前资源不足以均衡补编，请先积累金币或木矿', 'warn'); return; }
-        playRichSfx('horn');
+        playUiSfx('recruit');
         this.toast(`⚡ 一键均衡补兵完成：${added.join(' · ')}`, 'good');
         onChange();
         render();
@@ -1612,7 +1759,7 @@ export class UI {
           if (!b || bld[id]) return;
           for (const [k, v] of Object.entries(b.cost)) state.res[k] -= v;
           bld[id] = true;
-          playRichSfx('build');
+          playUiSfx('build');
           this.toast(`【${b.name}】建造完成！`, 'good');
           helpers.onBuild?.(id);
           onChange();
@@ -1705,7 +1852,7 @@ export class UI {
         const a = ARTIFACTS_FULL[ak];
         helpers.onForgeArtifact?.(ak);
         if (!helpers.onForgeArtifact) helpers.onBuyArtifact?.(ak);
-        playRichSfx('build');
+        playUiSfx('equip');
         this.toast(`🔥 神器出炉！铁匠宗师为你锻造了【${a.name}】并立即装备！`, 'good');
         onChange();
         render();
@@ -1749,7 +1896,7 @@ export class UI {
           state.res.gold -= price;
           state.marketSold[idx] = true;
           helpers.onBuyArtifact?.(ak);
-          playRichSfx('coin');
+          playUiSfx('equip');
           this.toast(`在宝物商行购得【${a.name}】并立即装备！`, 'good');
           onChange();
           render();
@@ -2131,14 +2278,70 @@ export class UI {
     render();
   }
 
-  // ---------- 商业级战报殿堂公共渲染器（MVP 焦点卡 + 相对输出进度条） ----------
-  _renderSquadBreakdownHtml(squads = []) {
+  // ---------- 商业级战报殿堂公共渲染器（MVP 焦点卡 + 战术荣誉勋章 + 相对输出进度条） ----------
+  _renderTacticalMedals(meta = null, totalLost = 0) {
+    const en = getLang() === 'en';
+    const tac = (meta && typeof meta === 'object')
+      ? (meta.tactics || meta.meta?.tactics || null)
+      : null;
+    const isWin = meta ? (meta.win !== false) : false;
+    const medals = [];
+    if (tac && (tac.flankHits || 0) > 0) {
+      const n = tac.flankHits;
+      medals.push({
+        id: 'flank', cls: 'br-medal-flank',
+        label: `${i18nT('br.medal.flank', '⚡ 夹击破敌')}${n > 1 ? ` ×${n}` : ''}`,
+        tip: en ? `Triggered ${n} flanking pincer strike(s) (+12% DMG)` : `本战共触发 ${n} 次侧翼夹击包抄增伤`,
+      });
+    }
+    if (tac && (tac.joustHits || 0) > 0) {
+      const n = tac.joustHits;
+      medals.push({
+        id: 'joust', cls: 'br-medal-joust',
+        label: `${i18nT('br.medal.joust', '🏇 骑枪破阵')}${n > 1 ? ` ×${n}` : ''}`,
+        tip: en ? `Delivered ${n} cavalry jousting charge(s)` : `本战发动 ${n} 次铁骑长枪冲锋破阵`,
+      });
+    }
+    if (tac && (tac.celestialSmites || 0) > 0) {
+      const n = tac.celestialSmites;
+      medals.push({
+        id: 'smite', cls: 'br-medal-smite',
+        label: `${i18nT('br.medal.smite', '✦ 天界裁决')}${n > 1 ? ` ×${n}` : ''}`,
+        tip: en ? `Unleashed ${n} Archangel Celestial Smite(s)` : `圣殿天使发动 ${n} 次天界裁决神圣打击`,
+      });
+    }
+    if (tac && (tac.wallsBreached || 0) > 0) {
+      const n = tac.wallsBreached;
+      medals.push({
+        id: 'siege', cls: 'br-medal-siege',
+        label: `${i18nT('br.medal.siege', '🏰 破城先锋')}${n > 1 ? ` ×${n}` : ''}`,
+        tip: en ? `Breached ${n} fortress wall segment(s)` : `攻城投石车轰塌 ${n} 段敌城石墙`,
+      });
+    }
+    if (meta && totalLost === 0 && isWin) {
+      medals.push({
+        id: 'flawless', cls: 'br-medal-flawless',
+        label: i18nT('br.medal.flawless', '☀ 零伤亡大捷'),
+        tip: en ? 'Achieved victory with zero unit casualties!' : '全军零阵亡完美统帅大捷！',
+      });
+    }
+    const medalsHtml = medals.length
+      ? `<div class="br-medals" aria-label="${i18nT('br.medalsTitle', '战术荣誉勋章')}">${medals.map(m =>
+          `<span class="br-medal ${m.cls}" data-medal="${m.id}" title="${m.tip}">${m.label}</span>`
+        ).join('')}</div>`
+      : '';
+    return { medals, medalsHtml };
+  }
+
+  _renderSquadBreakdownHtml(squads = [], meta = null) {
     const en = getLang() === 'en';
     const sorted = [...squads].sort((a, b) => (b.dmg || 0) - (a.dmg || 0));
     const totalDmg = Math.max(1, sorted.reduce((s, x) => s + (x.dmg || 0), 0));
+    const totalLost = sorted.reduce((s, x) => s + (x.lost || 0), 0);
     const maxDmg = Math.max(1, sorted[0]?.dmg || 1);
     const mvp = sorted[0] && (sorted[0].dmg || 0) > 0 ? sorted[0] : null;
     const mvpShare = mvp ? Math.round(((mvp.dmg || 0) / totalDmg) * 100) : 0;
+    const { medals, medalsHtml } = this._renderTacticalMedals(meta, totalLost);
     const mvpHtml = mvp ? `
       <div class="br-mvp-spotlight">
         <div class="br-mvp-ico">${unitBadge(mvp.type, 34)}</div>
@@ -2166,18 +2369,17 @@ export class UI {
         <div class="br-bar-track"><div class="br-bar-fill ${isMvp ? 'mvp' : ''}" style="width:${relPct}%"></div></div>
       </div>`;
     }).join('');
-    return { sorted, totalDmg, mvp, mvpHtml, rowsHtml };
+    return { sorted, totalDmg, totalLost, mvp, mvpHtml, medals, medalsHtml, rowsHtml };
   }
 
-  // ---------- 详尽战役战报分析弹窗（支持切换近 8 场战役，呈现剧院级纹章/MVP 聚焦/伤害进度条/奖励胶囊） ----------
+  // ---------- 详尽战役战报分析弹窗（支持切换近 8 场战役，呈现剧院级纹章/战术勋章/MVP 聚焦/伤害进度条/奖励胶囊） ----------
   openBattleReportModal(history = []) {
     if (!history.length) { this.toast('暂无历史战役记录', ''); return; }
     let idx = 0;
     const render = () => {
       const en = getLang() === 'en';
       const lr = history[idx];
-      const { sorted: squads, totalDmg, mvpHtml, rowsHtml } = this._renderSquadBreakdownHtml(lr.squads || []);
-      const totalLost = squads.reduce((s, x) => s + (x.lost || 0), 0);
+      const { sorted: squads, totalDmg, totalLost, mvpHtml, medalsHtml, rowsHtml } = this._renderSquadBreakdownHtml(lr.squads || [], lr);
       const isWin = lr.win !== false;
       const pills = [
         `<span class="br-pill">⏱ ${i18nT('br.rounds', '回合')} <b>${lr.rounds || 1}</b></span>`,
@@ -2197,6 +2399,7 @@ export class UI {
            <div class="br-crest-sub"><b>${lr.title || (en ? 'Skirmish' : '遭遇战')}</b> ${outcomeBadge}</div>
          </div>
          <div class="br-pills">${pills}</div>
+         ${medalsHtml}
          ${mvpHtml}
          <div class="panel-box" style="margin-bottom:10px">
            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
@@ -2734,6 +2937,7 @@ export class UI {
 
   // ---------- 百科图鉴（兵种六维条/法术含冒险魔法/宝物4套装/17奇观/10传奇英雄 + 实时搜索） ----------
   openCodex() {
+    playUiSfx('page');
     let tab = 'units';
     let query = '';
     let duelAtt = 'angel', duelDef = 'dragon', duelNa = 2, duelNd = 2, duelHeroAtk = 0;
@@ -3315,7 +3519,7 @@ export class UI {
           stock[type] -= n;
           if (owned) owned.count += n;
           else state.hero.army.push({ type, count: n });
-          playRichSfx('coin');
+          playUiSfx('recruit');
           this.toast(`雇佣中立佣兵：${UNITS[type].name} x${n} 加入军团！`, 'good');
           onChange();
           render();
@@ -3356,7 +3560,7 @@ export class UI {
         obj.data.stock -= n;
         if (owned) owned.count += n;
         else state.hero.army.push({ type, count: n });
-        playRichSfx('coin');
+        playUiSfx('recruit');
         this.toast(`在${lm.name}招募了 ${t.name} x${n}`, 'good');
         onChange();
         render();
@@ -3651,6 +3855,7 @@ export class UI {
 
   // ---------- 大地图战略冒险魔法面板 ----------
   openAdventureSpells(state, onCast, castles = []) {
+    playUiSfx('page');
     const h = state.hero;
     const mageTier = state.buildings?.mage_guild_3 ? 3 : (state.buildings?.mage_guild_2 ? 2 : 1);
     const curWeek = Math.floor((state.day - 1) / 7) + 1;
@@ -4585,7 +4790,10 @@ export class UI {
 
   openSkirmishResultModal(win, cfg, kills, report, onReplay, onConfig, onExit) {
     const en = getLang() === 'en';
-    const { sorted: squads, totalDmg, mvp, mvpHtml, rowsHtml } = this._renderSquadBreakdownHtml(report?.squads || []);
+    const { sorted: squads, totalDmg, mvp, mvpHtml, medalsHtml, rowsHtml } = this._renderSquadBreakdownHtml(
+      report?.squads || [],
+      { ...(report || {}), win }
+    );
     const totalStart = Math.max(1, squads.reduce((s, x) => s + (x.start || 0), 0));
     const totalEnd = squads.reduce((s, x) => s + (x.end || 0), 0);
     const survPct = Math.round((totalEnd / totalStart) * 100);
@@ -4608,6 +4816,7 @@ export class UI {
          <div class="modal-title end-title ${win ? 'win' : 'lose'}" style="margin-bottom:2px">${win ? (en ? '⚔ SKIRMISH VICTORY' : '⚔ 演武凯旋') : (en ? '☠ SKIRMISH DEFEAT' : '☠ 演武惜败')} · <span style="color:${grade.col}">${grade.g} 级</span></div>
        </div>
        <div class="br-pills">${pills}</div>
+       ${medalsHtml}
        ${mvpHtml}
        ${rowsHtml ? `<div class="panel-box" style="margin-bottom:10px"><h3>${i18nT('br.squadBreakdown', '参战军团输出与战损明细')}</h3>${rowsHtml}</div>` : ''}
        <div class="modal-btns">

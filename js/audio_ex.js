@@ -934,3 +934,94 @@ export function playUnitAttackSfx(unitType, shoot = false) {
     }
   } catch (e) {}
 }
+
+// 商业级非侵入式 UI 拟音防抖表（避免批量招募/连点叠音削波）
+const _uiSfxLastAt = Object.create(null);
+
+/**
+ * 商业级程序化 UI 与成就拟音（零音频文件依赖，AudioContext 挂起或不可用时静默安全返回）
+ * @param {'build'|'equip'|'recruit'|'page'} kind
+ * @returns {boolean} 是否成功调度播放
+ */
+export function playUiSfx(kind) {
+  if (mutedFlag || !kind) return false;
+  let ac = null;
+  try { ac = ensureAC(); } catch (e) { return false; }
+  if (!ac || ac.state !== 'running') return false;
+  const v = masterVol * sfxVol;
+  if (v <= 0.002) return false;
+  const nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  if (nowMs - (_uiSfxLastAt[kind] || 0) < 65) return false;
+  _uiSfxLastAt[kind] = nowMs;
+
+  try {
+    const t = ac.currentTime;
+    switch (kind) {
+      case 'build': {
+        // 城堡落成：铁砧金属敲击瞬态 + 厚实木石落位 + 暖色中世纪铜管大三和弦
+        warDrum(ac, ac.destination, t, 118, 0.13 * v, -0.06);
+        noiseBurst(ac, ac.destination, t, {
+          dur: 0.055, vol: 0.065 * v, filterType: 'bandpass',
+          freqStart: 2600, freqEnd: 1150, q: 2.4, attack: 0.003, pan: -0.08,
+        });
+        // 铁砧清脆泛音敲鸣
+        softNote(1046.5, 0.16, 0.068, 'sine', 0, 3400, -0.10);
+        softNote(2093.0, 0.13, 0.042, 'sine', 0.006, 4000, 0.10);
+        softNote(1567.98, 0.18, 0.036, 'triangle', 0.014, 3000, 0);
+        // 温暖铜管荣耀和弦（D4 - A4 - F#5）
+        battleBrass(ac, ac.destination, t + 0.045, 293.66, 0.44, 0.062 * v, -0.16);
+        battleBrass(ac, ac.destination, t + 0.085, 440.00, 0.46, 0.056 * v, 0.16);
+        softNote(587.33, 0.48, 0.064, 'triangle', 0.125, 2000, 0.06);
+        softNote(739.99, 0.52, 0.048, 'sine', 0.155, 2400, -0.06);
+        return true;
+      }
+      case 'equip': {
+        // 宝物穿戴：金属搭扣微闪 + 晶莹竖琴琶音铃鸣
+        noiseBurst(ac, ac.destination, t, {
+          dur: 0.048, vol: 0.050 * v, filterType: 'bandpass',
+          freqStart: 3800, freqEnd: 2200, q: 3.2, attack: 0.004, pan: -0.10,
+        });
+        softNote(1975.53, 0.14, 0.048, 'sine', 0.005, 4200, 0.12);
+        const chime = [
+          [587.33, -0.18, 0.020],
+          [880.00, 0.16, 0.062],
+          [1174.66, -0.10, 0.104],
+          [1479.98, 0.12, 0.148],
+        ];
+        for (const [freq, pan, delay] of chime) {
+          harpPluck(ac, ac.destination, t + delay, freq, 0.52, 0.082 * v, pan);
+        }
+        return true;
+      }
+      case 'recruit': {
+        // 招募部队：干脆两拍行军鼓点 + 昂扬号角三连音
+        warDrum(ac, ac.destination, t, 106, 0.13 * v, -0.12);
+        snareBrush(ac, ac.destination, t + 0.012, 0.046 * v, 0.14);
+        warDrum(ac, ac.destination, t + 0.092, 118, 0.11 * v, 0.10);
+        snareBrush(ac, ac.destination, t + 0.098, 0.052 * v, -0.12);
+        // 清亮集结号角（G4 -> C5 -> D5）
+        battleBrass(ac, ac.destination, t + 0.055, 392.00, 0.19, 0.058 * v, -0.08);
+        battleBrass(ac, ac.destination, t + 0.145, 523.25, 0.22, 0.062 * v, 0.08);
+        softNote(587.33, 0.34, 0.072, 'triangle', 0.225, 2200, 0);
+        return true;
+      }
+      case 'page': {
+        // 翻开魔法书 / 百科图鉴：轻柔羊皮纸翻页摩挲 + 极轻古籍书脊共鸣
+        noiseBurst(ac, ac.destination, t, {
+          dur: 0.115, vol: 0.058 * v, filterType: 'bandpass',
+          freqStart: 2350, freqEnd: 920, q: 1.55, attack: 0.022, pan: -0.12,
+        });
+        noiseBurst(ac, ac.destination, t + 0.058, {
+          dur: 0.082, vol: 0.038 * v, filterType: 'bandpass',
+          freqStart: 1580, freqEnd: 680, q: 1.35, attack: 0.016, pan: 0.14,
+        });
+        softNote(310, 0.065, 0.024, 'sine', 0.012, 720, 0);
+        return true;
+      }
+      default:
+        return false;
+    }
+  } catch (e) {
+    return false;
+  }
+}
