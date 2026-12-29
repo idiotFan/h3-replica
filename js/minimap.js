@@ -329,9 +329,12 @@ export class Minimap {
 
   update(dt) {
     this.t += dt;
-    if (this.t < 0.25) return; // 4Hz 刷新
+    if (this.t < 0.10) return; // 10Hz 丝滑刷新（保障雷达脉冲与视野角标流畅度）
     this.t = 0;
     const c = this.ctx, s = SIZE / MAP.W;
+    const now = performance.now();
+    const radarWave1 = (now % 1800) / 1800;
+    const radarWave2 = ((now + 900) % 1800) / 1800;
     c.drawImage(this.terrainCache, 0, 0);
     // 战争迷雾：未探索区域涂黑。
     // 水格跳过，与主视图口径一致——没有船，远海永远探索不到，涂黑只会让
@@ -383,6 +386,19 @@ export class Minimap {
         c.lineWidth = 1.0;
         c.stroke();
       } else if (o.kind === 'monster' && o.data.boss) {
+        // 黑龙巢穴动态雷达警示脉冲双环（仅已探索可见，绝不透雾）
+        c.save();
+        c.lineWidth = 1.15;
+        c.strokeStyle = `rgba(248, 113, 113, ${((1 - radarWave1) * 0.78).toFixed(2)})`;
+        c.beginPath();
+        c.arc(cx, cy, 4.2 + radarWave1 * 7.8, 0, Math.PI * 2);
+        c.stroke();
+        c.lineWidth = 0.85;
+        c.strokeStyle = `rgba(253, 224, 71, ${((1 - radarWave2) * 0.52).toFixed(2)})`;
+        c.beginPath();
+        c.arc(cx, cy, 4.0 + radarWave2 * 6.4, 0, Math.PI * 2);
+        c.stroke();
+        c.restore();
         drawDiamond(c, cx, cy, 4.0);
         c.fillStyle = '#ff2222';
         c.fill();
@@ -393,6 +409,21 @@ export class Minimap {
         const lk = o.data.landmark;
         const done = !!(o.data.visited || o.data.cleared || o.data.claimed);
         if (lk === 'grail_site') {
+          // 传说圣杯埋藏点圣金脉动雷达指引环（未掘出前柔和脉冲提示）
+          if (!done) {
+            c.save();
+            c.lineWidth = 1.2;
+            c.strokeStyle = `rgba(253, 224, 71, ${((1 - radarWave1) * 0.88).toFixed(2)})`;
+            c.beginPath();
+            c.arc(cx, cy, 4.2 + radarWave1 * 8.4, 0, Math.PI * 2);
+            c.stroke();
+            c.lineWidth = 0.85;
+            c.strokeStyle = `rgba(254, 249, 195, ${((1 - radarWave2) * 0.56).toFixed(2)})`;
+            c.beginPath();
+            c.arc(cx, cy, 4.0 + radarWave2 * 6.8, 0, Math.PI * 2);
+            c.stroke();
+            c.restore();
+          }
           drawDiamond(c, cx, cy, 4.0);
           c.fillStyle = '#fde047';
           c.fill();
@@ -499,12 +530,49 @@ export class Minimap {
     c.strokeStyle = 'rgba(0,0,0,0.75)';
     c.lineWidth = 1;
     c.stroke();
-    // 当前视野框
+    // 中世纪鎏金四角取景括号视野框 + 柔和暖金半透明视窗微晕
     if (this.getViewTile) {
       const v = this.getViewTile();
-      c.strokeStyle = 'rgba(255,255,255,.75)';
-      c.lineWidth = 1;
-      c.strokeRect((v.x - 4) * s, (v.y - 3) * s, 8 * s, 6 * s);
+      const vx = (v.x - 4) * s;
+      const vy = (v.y - 3) * s;
+      const vw = 8 * s;
+      const vh = 6 * s;
+      const bLen = Math.min(7.5, vw * 0.28, vh * 0.30);
+      c.save();
+      c.fillStyle = 'rgba(253, 232, 168, 0.11)';
+      c.fillRect(vx, vy, vw, vh);
+      c.strokeStyle = 'rgba(255, 240, 192, 0.24)';
+      c.lineWidth = 0.75;
+      c.strokeRect(vx + 0.5, vy + 0.5, vw - 1, vh - 1);
+      const traceBrackets = () => {
+        c.beginPath();
+        // 左上角
+        c.moveTo(vx, vy + bLen); c.lineTo(vx, vy); c.lineTo(vx + bLen, vy);
+        // 右上角
+        c.moveTo(vx + vw - bLen, vy); c.lineTo(vx + vw, vy); c.lineTo(vx + vw, vy + bLen);
+        // 右下角
+        c.moveTo(vx + vw, vy + vh - bLen); c.lineTo(vx + vw, vy + vh); c.lineTo(vx + vw - bLen, vy + vh);
+        // 左下角
+        c.moveTo(vx + bLen, vy + vh); c.lineTo(vx, vy + vh); c.lineTo(vx, vy + vh - bLen);
+      };
+      c.lineCap = 'square';
+      c.lineJoin = 'miter';
+      // 暗墨描边托底（在雪山/沙滩/暗雾上皆清晰锐利）
+      traceBrackets();
+      c.strokeStyle = 'rgba(12, 10, 6, 0.80)';
+      c.lineWidth = 2.6;
+      c.stroke();
+      // 锻金中世纪括号主体
+      traceBrackets();
+      c.strokeStyle = '#f3cb68';
+      c.lineWidth = 1.45;
+      c.stroke();
+      // 拐角微高光铆点
+      c.fillStyle = '#fff4cc';
+      for (const [cx, cy] of [[vx, vy], [vx + vw, vy], [vx + vw, vy + vh], [vx, vy + vh]]) {
+        c.fillRect(cx - 0.8, cy - 0.8, 1.6, 1.6);
+      }
+      c.restore();
     }
   }
 }
