@@ -3,8 +3,15 @@ import * as THREE from 'three';
 import { UPGRADE_BASE } from './config.js';
 
 const M = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
+const P = (c, o = {}) => new THREE.MeshStandardMaterial({
+  color: c,
+  roughness: o.roughness ?? 0.65,
+  metalness: o.metalness ?? 0.12,
+  envMapIntensity: o.envMapIntensity ?? 0.65,
+  ...o,
+});
 
-// 几何体缓存（同规格共享，标记 shared 避免被 dispose）
+// 几何体缓存（同规格共享，标记 shared 避免被 dispose，保障 8 连战 GPU 零增长）
 const GEO_CACHE = new Map();
 function cachedGeo(key, make) {
   if (!GEO_CACHE.has(key)) {
@@ -18,11 +25,24 @@ const boxGeo = (w, h, d) => cachedGeo(`b${w},${h},${d}`, () => new THREE.BoxGeom
 const cylGeo = (rt, rb, h, s) => cachedGeo(`c${rt},${rb},${h},${s}`, () => new THREE.CylinderGeometry(rt, rb, h, s));
 const coneGeo = (r, h, s) => cachedGeo(`k${r},${h},${s}`, () => new THREE.ConeGeometry(r, h, s));
 const sphGeo = r => cachedGeo(`s${r}`, () => new THREE.SphereGeometry(r, 10, 8));
+const octGeo = (r, d = 0) => cachedGeo(`o${r},${d}`, () => new THREE.OctahedronGeometry(r, d));
+const dodecGeo = (r, d = 0) => cachedGeo(`d${r},${d}`, () => new THREE.DodecahedronGeometry(r, d));
+const torusGeo = (r, t, rs = 8, ts = 24, arc = Math.PI * 2) =>
+  cachedGeo(`t${r},${t},${rs},${ts},${arc.toFixed(3)}`, () => new THREE.TorusGeometry(r, t, rs, ts, arc));
+const planeGeo = (w, h) => cachedGeo(`p${w},${h}`, () => new THREE.PlaneGeometry(w, h));
 
 function mesh(geo, mat, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
   m.castShadow = true;
+  return m;
+}
+function pbrPart(geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, shadow = true) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.rotation.set(rx, ry, rz);
+  m.castShadow = shadow;
+  m.receiveShadow = false;
   return m;
 }
 const box = (w, h, d, c, x, y, z, o) => mesh(boxGeo(w, h, d), M(c, o), x, y, z);
@@ -77,7 +97,7 @@ export function makeUnit(type, side) {
   const g = new THREE.Group();
   const anim = {};
   const ringC = upgraded ? 0xd4af37 : (side === 0 ? 0x3b82f6 : 0xef4444);
-  const ring = mesh(new THREE.TorusGeometry(0.42, 0.05, 8, 24), M(ringC), 0, 0.04, 0);
+  const ring = mesh(torusGeo(0.42, 0.05, 8, 24), M(ringC), 0, 0.04, 0);
   ring.rotation.x = -Math.PI / 2;
   ring.castShadow = false;
   g.add(ring);
@@ -86,7 +106,7 @@ export function makeUnit(type, side) {
 
   // 人形单位通用件：队伍色披风
   const addCape = (y = 0.62, w = 0.3, h = 0.42) => {
-    const cape = mesh(new THREE.PlaneGeometry(w, h), M(teamC, { side: THREE.DoubleSide }), 0, y, -0.17);
+    const cape = mesh(planeGeo(w, h), M(teamC, { side: THREE.DoubleSide }), 0, y, -0.17);
     cape.rotation.x = 0.22;
     g.add(cape);
     anim.cape = cape;
@@ -108,7 +128,7 @@ export function makeUnit(type, side) {
       g.add(cyl(0.15, 0.2, 0.48, 0x3f8f4f, 0, 0.49, 0));
       g.add(sph(0.13, SKIN, 0, 0.86, 0));
       g.add(cone(0.16, 0.24, 0x2c6b38, 0, 0.98, 0));
-      const bow = mesh(new THREE.TorusGeometry(0.2, 0.022, 6, 16, Math.PI * 1.4), M(0x8a6b3d), 0.24, 0.6, 0);
+      const bow = mesh(torusGeo(0.2, 0.022, 6, 16, Math.PI * 1.4), M(0x8a6b3d), 0.24, 0.6, 0);
       bow.rotation.set(0, Math.PI / 2, Math.PI / 2 - 0.7); g.add(bow);
       g.add(box(0.1, 0.26, 0.12, 0x6b4f2a, -0.14, 0.62, -0.12));
       addCape(0.58, 0.26, 0.36);
@@ -166,7 +186,7 @@ export function makeUnit(type, side) {
       g.add(cone(0.05, 0.16, teamC, 0, 1.5, -0.02));
       const lance = cyl(0.025, 0.025, 1.25, 0x8a6b3d, 0.2, 1.05, 0.25); lance.rotation.x = 1.1; g.add(lance);
       g.add(cone(0.06, 0.14, 0xd4af37, 0.2, 1.36, 0.78));
-      const cape = mesh(new THREE.PlaneGeometry(0.3, 0.44), M(teamC, { side: THREE.DoubleSide }), 0, 0.95, -0.3);
+      const cape = mesh(planeGeo(0.3, 0.44), M(teamC, { side: THREE.DoubleSide }), 0, 0.95, -0.3);
       cape.rotation.x = 0.25;
       g.add(cape);
       anim.cape = cape;
@@ -283,7 +303,7 @@ export function makeUnit(type, side) {
       g.add(box(0.14, 0.36, 0.08, 0xdc2626, 0, 0.46, 0.24)); // 皇室绯红腰带
       g.add(sph(0.15, SKIN, 0, 1.24, 0));
       // 头顶悬浮圣光环
-      const halo = mesh(new THREE.TorusGeometry(0.17, 0.025, 8, 20), M(0xfde047, haloGlow), 0, 1.48, 0);
+      const halo = mesh(torusGeo(0.17, 0.025, 8, 20), M(0xfde047, haloGlow), 0, 1.48, 0);
       halo.rotation.x = Math.PI / 2;
       g.add(halo);
       // 双肩金甲与炽金光刃大剑
@@ -338,14 +358,14 @@ export function makeHero(faction = 'player') {
   g.add(sph(0.13, SKIN, 0, 1.34, -0.02));
   g.add(cone(0.14, 0.22, 0xcfd6dd, 0, 1.49, -0.02));
   g.add(cone(0.05, 0.18, main, 0, 1.62, -0.02));
-  const cape = mesh(new THREE.PlaneGeometry(0.36, 0.52), M(main, { side: THREE.DoubleSide }), 0, 1.02, -0.32);
+  const cape = mesh(planeGeo(0.36, 0.52), M(main, { side: THREE.DoubleSide }), 0, 1.02, -0.32);
   cape.rotation.x = 0.25;
   g.add(cape);
   const lance = cyl(0.025, 0.025, 1.3, 0x8a6b3d, 0.24, 1.05, 0.3); lance.rotation.x = 1.05; g.add(lance);
   g.add(cone(0.06, 0.16, 0xd4af37, 0.24, 1.42, 0.82));
   // 旗帜
   g.add(cyl(0.02, 0.02, 1.1, 0x8a6b3d, -0.2, 1.3, -0.35));
-  const flag = mesh(new THREE.PlaneGeometry(0.42, 0.26), M(main, { side: THREE.DoubleSide }), 0.03, 1.72, -0.35);
+  const flag = mesh(planeGeo(0.42, 0.26), M(main, { side: THREE.DoubleSide }), 0.03, 1.72, -0.35);
   g.add(flag);
   g.userData.anim = { legs: h.legs, cape, flag };
   return g;
@@ -378,7 +398,7 @@ export function makeCastle(faction = 'player') {
   win1.userData.lamp = win2.userData.lamp = true;
   g.add(win1, win2);
   g.add(cyl(0.02, 0.02, 1.0, 0x8a6b3d, 0, 3.4, 0));
-  const flag = mesh(new THREE.PlaneGeometry(0.5, 0.3), M(roof, { side: THREE.DoubleSide }), 0.27, 3.7, 0);
+  const flag = mesh(planeGeo(0.5, 0.3), M(roof, { side: THREE.DoubleSide }), 0.27, 3.7, 0);
   g.add(flag);
   g.userData.flag = flag;
   return g;
@@ -392,7 +412,7 @@ export function makeMine(kind) {
     const roof = box(1.3, 0.08, 1.1, 0x6b4f2a, 0, 0.78, 0); roof.rotation.z = 0.12; g.add(roof);
     g.add(cyl(0.12, 0.12, 0.9, 0x9a7b4d, -0.8, 0.12, 0.3));
     g.add(cyl(0.12, 0.12, 0.9, 0x8a6b3d, -0.8, 0.36, 0.3));
-    const wheel = mesh(new THREE.TorusGeometry(0.3, 0.06, 8, 14), M(0x7a5b30), 0.62, 0.35, 0);
+    const wheel = mesh(torusGeo(0.3, 0.06, 8, 14), M(0x7a5b30), 0.62, 0.35, 0);
     wheel.rotation.y = Math.PI / 2; g.add(wheel);
     g.userData.wheel = wheel;
   } else {
@@ -402,58 +422,216 @@ export function makeMine(kind) {
     g.add(box(0.1, 0.7, 0.1, 0x8a6b3d, -0.35, 0.35, 0.35));
     g.add(box(0.1, 0.7, 0.1, 0x8a6b3d, 0.35, 0.35, 0.35));
     g.add(box(0.8, 0.1, 0.1, 0x8a6b3d, 0, 0.72, 0.35));
-    const ore = mesh(new THREE.DodecahedronGeometry(0.22), M(kind === 'gold' ? 0xd4af37 : rockC,
+    const ore = mesh(dodecGeo(0.22), M(kind === 'gold' ? 0xd4af37 : rockC,
       kind === 'gold' ? { emissive: 0x554400 } : {}), 0.55, 0.2, 0.5);
     g.add(ore);
-    g.add(mesh(new THREE.DodecahedronGeometry(0.16), M(rockC), 0.85, 0.14, 0.35));
+    g.add(mesh(dodecGeo(0.16), M(rockC), 0.85, 0.14, 0.35));
   }
   return g;
 }
 
-// ---------- 资源拾取物 ----------
+// ---------- 资源拾取物（商业级 PBR 收藏道具：金属金币袋/堆、捆绑年轮原木、晶脉矿石簇、鎏金铁箍宝箱） ----------
 export function makePickup(kind) {
   const g = new THREE.Group();
   if (kind === 'gold') {
-    g.add(cyl(0.28, 0.3, 0.08, 0xd4af37, 0, 0.05, 0, 12, { emissive: 0x443300 }));
-    g.add(cyl(0.22, 0.24, 0.08, 0xe0bf47, 0.05, 0.13, 0.03, 12, { emissive: 0x443300 }));
-    g.add(cyl(0.16, 0.18, 0.08, 0xd4af37, -0.03, 0.21, -0.02, 12, { emissive: 0x443300 }));
+    const goldBright = P(0xf7cd4c, { roughness: 0.22, metalness: 0.86, emissive: 0x6b4700, emissiveIntensity: 0.26, envMapIntensity: 0.78 });
+    const goldRich = P(0xdba528, { roughness: 0.28, metalness: 0.84, emissive: 0x4f3200, emissiveIntensity: 0.18, envMapIntensity: 0.74 });
+    const leatherMat = P(0x6b4226, { roughness: 0.78, metalness: 0.05, envMapIntensity: 0.45 });
+    const cordMat = P(0xe8c468, { roughness: 0.55, metalness: 0.25, envMapIntensity: 0.55 });
+    // 鼓胀皮质金币袋（主体 + 束口褶 + 金色抽绳）
+    const pouch = pbrPart(sphGeo(0.24), leatherMat, -0.18, 0.21, -0.08);
+    pouch.scale.set(1.0, 0.92, 0.96);
+    g.add(
+      pouch,
+      pbrPart(cylGeo(0.11, 0.16, 0.10, 10), leatherMat, -0.18, 0.41, -0.08),
+      pbrPart(coneGeo(0.14, 0.12, 10), leatherMat, -0.18, 0.49, -0.08, Math.PI, 0, 0),
+      pbrPart(torusGeo(0.115, 0.022, 6, 14), cordMat, -0.18, 0.42, -0.08, Math.PI / 2, 0, 0, false)
+    );
+    // 三叠错落厚金币塔（单枚压边金币叠加，金属反光清晰）
+    const stackDefs = [
+      [0.16, 0.06, 5],
+      [0.02, 0.24, 3],
+      [0.26, -0.16, 4],
+    ];
+    for (const [sx, sz, n] of stackDefs) {
+      for (let i = 0; i < n; i++) {
+        const coin = pbrPart(cylGeo(0.115, 0.118, 0.044, 14), i % 2 ? goldBright : goldRich,
+          sx + (i % 2 ? 0.008 : -0.006), 0.024 + i * 0.044, sz + (i % 2 ? -0.006 : 0.007));
+        g.add(coin);
+      }
+    }
+    // 散落金币与一枚梯形金锭
+    g.add(
+      pbrPart(cylGeo(0.095, 0.095, 0.032, 12), goldBright, -0.08, 0.018, 0.30, 0.12, 0, -0.08),
+      pbrPart(cylGeo(0.09, 0.09, 0.03, 12), goldRich, 0.34, 0.018, 0.12, -0.10, 0, 0.14),
+      pbrPart(cylGeo(0.09, 0.14, 0.28, 4), goldBright, -0.20, 0.08, 0.18, Math.PI / 2, Math.PI / 4, 0.35)
+    );
   } else if (kind === 'wood') {
-    const l1 = cyl(0.11, 0.11, 0.8, 0x8a6b3d, 0, 0.11, 0); l1.rotation.z = Math.PI / 2; g.add(l1);
-    const l2 = cyl(0.11, 0.11, 0.8, 0x9a7b4d, 0, 0.11, 0.22); l2.rotation.z = Math.PI / 2; g.add(l2);
-    const l3 = cyl(0.11, 0.11, 0.8, 0x8a6b3d, 0, 0.32, 0.11); l3.rotation.z = Math.PI / 2; g.add(l3);
+    const barkDark = P(0x614023, { roughness: 0.90, metalness: 0.02, envMapIntensity: 0.42 });
+    const barkWarm = P(0x7c542e, { roughness: 0.88, metalness: 0.02, envMapIntensity: 0.44 });
+    const heartwood = P(0xdec597, { roughness: 0.78, metalness: 0.02, envMapIntensity: 0.48 });
+    const ringCore = P(0xa87c49, { roughness: 0.82, metalness: 0.02, envMapIntensity: 0.45 });
+    const ropeMat = P(0xc4a46a, { roughness: 0.85, metalness: 0.04, envMapIntensity: 0.45 });
+    const steelMat = P(0xb0bccb, { roughness: 0.32, metalness: 0.78, envMapIntensity: 0.72 });
+    // 3-2-1 金字塔原木垛（带浅色年轮木芯端面！）
+    const logPos = [
+      [0, 0.11, -0.22, 0], [0, 0.11, 0.0, 1], [0, 0.11, 0.22, 0],
+      [0, 0.29, -0.11, 1], [0, 0.29, 0.11, 0],
+      [0, 0.47, 0.0, 1],
+    ];
+    for (const [lx, ly, lz, alt] of logPos) {
+      g.add(
+        pbrPart(cylGeo(0.105, 0.108, 0.84, 10), alt ? barkWarm : barkDark, lx, ly, lz, 0, 0, Math.PI / 2),
+        pbrPart(cylGeo(0.088, 0.088, 0.852, 10), heartwood, lx, ly, lz, 0, 0, Math.PI / 2, false),
+        pbrPart(cylGeo(0.042, 0.042, 0.86, 8), ringCore, lx, ly, lz, 0, 0, Math.PI / 2, false)
+      );
+    }
+    // 两道捆扎麻绳箍带
+    for (const rx of [-0.24, 0.24]) {
+      const band = pbrPart(torusGeo(0.285, 0.024, 6, 16), ropeMat, rx, 0.24, 0, 0, Math.PI / 2, 0, false);
+      band.scale.set(1.06, 0.92, 1);
+      g.add(band);
+    }
+    // 顶部斜插一把精致伐木小手斧，凸显木料收藏品辨识度
+    g.add(
+      pbrPart(cylGeo(0.022, 0.025, 0.42, 6), barkWarm, 0.08, 0.64, 0.02, 0.18, 0.2, -0.45),
+      pbrPart(boxGeo(0.16, 0.11, 0.03), steelMat, -0.02, 0.56, 0.0, 0.18, 0.2, -0.45)
+    );
   } else if (kind === 'ore') {
-    g.add(mesh(new THREE.DodecahedronGeometry(0.26), M(0x7a7d81), 0, 0.2, 0));
-    g.add(mesh(new THREE.DodecahedronGeometry(0.18), M(0x8a8d91), 0.3, 0.13, 0.15));
-    g.add(mesh(new THREE.DodecahedronGeometry(0.14), M(0x6a6d71), -0.25, 0.1, 0.2));
+    const rockDark = P(0x4b515c, { roughness: 0.88, metalness: 0.12, envMapIntensity: 0.48 });
+    const rockMid = P(0x666e7b, { roughness: 0.82, metalness: 0.18, envMapIntensity: 0.52 });
+    const ironGlint = P(0xb6c4d6, { roughness: 0.24, metalness: 0.82, envMapIntensity: 0.78 });
+    const crystalVein = P(0x93c5fd, { roughness: 0.18, metalness: 0.45, emissive: 0x2563eb, emissiveIntensity: 0.34, envMapIntensity: 0.75 });
+    // 厚重花岗矿岩基座 + 簇生精铁矿晶尖峰与闪光金属脉
+    const baseRock = pbrPart(dodecGeo(0.32), rockDark, 0, 0.18, 0, 0.2, 0.4, 0.1);
+    baseRock.scale.set(1.18, 0.72, 1.05);
+    const sideRock = pbrPart(dodecGeo(0.22), rockMid, 0.26, 0.14, 0.14, 0.5, 0.9, 0.2);
+    const backRock = pbrPart(dodecGeo(0.19), rockDark, -0.24, 0.12, -0.14, 0.3, 1.4, 0.4);
+    g.add(baseRock, sideRock, backRock);
+    // 多角度金属晶体矿簇
+    const shards = [
+      [0.02, 0.40, 0.02, 0.12, 0.3, -0.10, 0.13, 0.46, ironGlint],
+      [-0.14, 0.34, 0.12, 0.35, 0.6, 0.32, 0.10, 0.36, crystalVein],
+      [0.18, 0.32, -0.10, -0.28, 0.2, -0.36, 0.10, 0.34, ironGlint],
+      [0.06, 0.28, 0.24, 0.42, 0.1, -0.12, 0.085, 0.28, crystalVein],
+      [-0.22, 0.24, -0.02, -0.16, 0.8, 0.48, 0.08, 0.26, ironGlint],
+    ];
+    for (const [x, y, z, rx, ry, rz, r, h, mat] of shards) {
+      g.add(pbrPart(coneGeo(r, h, 5), mat, x, y, z, rx, ry, rz));
+    }
+    // 晶核星辉棱钻
+    g.add(pbrPart(octGeo(0.10), crystalVein, -0.04, 0.32, 0.16, 0.3, 0.6, 0.2, false));
   } else {
-    g.add(box(0.55, 0.3, 0.38, 0x6b4f2a, 0, 0.15, 0));
-    const lid = box(0.55, 0.14, 0.38, 0x8a6b3d, 0, 0.36, -0.06); lid.rotation.x = -0.5; g.add(lid);
-    g.add(box(0.58, 0.06, 0.4, 0xd4af37, 0, 0.28, 0));
+    // 商业级鎏金铁箍秘宝宝箱（胡桃木箱身 + 拱形微启箱盖 + 锻铁包角 + 鎏金框边 + 发光金锁扣 + 溢出金币堆）
+    const woodMat = P(0x633a1d, { roughness: 0.72, metalness: 0.06, envMapIntensity: 0.48 });
+    const woodLidMat = P(0x784825, { roughness: 0.68, metalness: 0.06, envMapIntensity: 0.50 });
+    const ironMat = P(0x363e4a, { roughness: 0.36, metalness: 0.78, envMapIntensity: 0.68 });
+    const goldTrim = P(0xf5c542, { roughness: 0.24, metalness: 0.84, emissive: 0x6b4700, emissiveIntensity: 0.26, envMapIntensity: 0.78 });
+    const claspGlow = P(0xffe066, { roughness: 0.18, metalness: 0.62, emissive: 0xf59e0b, emissiveIntensity: 0.72, envMapIntensity: 0.75 });
+    // 箱体与底脚
+    g.add(
+      pbrPart(boxGeo(0.62, 0.32, 0.42), woodMat, 0, 0.17, 0),
+      pbrPart(boxGeo(0.66, 0.05, 0.46), ironMat, 0, 0.03, 0),
+      pbrPart(boxGeo(0.65, 0.045, 0.45), goldTrim, 0, 0.31, 0)
+    );
+    // 锻铁加固竖箍带（左右双环）
+    for (const bx of [-0.24, 0.24]) {
+      g.add(pbrPart(boxGeo(0.065, 0.34, 0.45), ironMat, bx, 0.17, 0));
+      g.add(pbrPart(boxGeo(0.03, 0.35, 0.46), goldTrim, bx, 0.17, 0));
+    }
+    // 略微开启的拱形桶盖（后铰链翻起，露出闪耀财宝）
+    const lidPivot = new THREE.Group();
+    lidPivot.position.set(0, 0.33, -0.20);
+    lidPivot.rotation.x = -0.34;
+    const archLid = pbrPart(cylGeo(0.205, 0.205, 0.62, 12), woodLidMat, 0, 0.04, 0.20, 0, 0, Math.PI / 2);
+    archLid.scale.set(0.65, 1, 1);
+    lidPivot.add(
+      archLid,
+      pbrPart(boxGeo(0.64, 0.06, 0.42), woodLidMat, 0, 0.03, 0.20),
+      pbrPart(boxGeo(0.065, 0.16, 0.44), ironMat, -0.24, 0.07, 0.20),
+      pbrPart(boxGeo(0.065, 0.16, 0.44), ironMat, 0.24, 0.07, 0.20),
+      pbrPart(boxGeo(0.65, 0.04, 0.05), goldTrim, 0, 0.03, 0.41)
+    );
+    g.add(lidPivot);
+    // 箱内溢出的璀璨金币辉光 + 前方鎏金发光锁扣
+    g.add(
+      pbrPart(boxGeo(0.50, 0.08, 0.30), claspGlow, 0, 0.32, 0.02, 0, 0, 0, false),
+      pbrPart(boxGeo(0.13, 0.14, 0.05), goldTrim, 0, 0.27, 0.225),
+      pbrPart(octGeo(0.052), claspGlow, 0, 0.27, 0.255, 0, 0, 0, false)
+    );
   }
   return g;
 }
 
-// ---------- 宝物 ----------
+// ---------- 宝物（悬浮双环圣物石台 + 鎏金托爪 + 璀璨多面晶核） ----------
 export function makeArtifact(color) {
   const g = new THREE.Group();
-  const gem = mesh(new THREE.OctahedronGeometry(0.28), M(color, { emissive: color, emissiveIntensity: 0.45 }), 0, 0.7, 0);
+  const baseCol = color || 0xf59e0b;
+  const stoneMat = P(0xc8bfb0, { roughness: 0.78, metalness: 0.08, envMapIntensity: 0.50 });
+  const goldMat = P(0xf5c542, { roughness: 0.25, metalness: 0.84, emissive: 0x6b4700, emissiveIntensity: 0.24, envMapIntensity: 0.78 });
+  const gemMat = P(baseCol, { roughness: 0.16, metalness: 0.35, emissive: baseCol, emissiveIntensity: 0.58, envMapIntensity: 0.85 });
+  const ringGlowMat = P(baseCol, { roughness: 0.22, metalness: 0.52, emissive: baseCol, emissiveIntensity: 0.48, envMapIntensity: 0.75 });
+
+  // 雕花阶梯圣物石座 + 鎏金四向托爪
+  g.add(
+    pbrPart(cylGeo(0.32, 0.40, 0.12, 8), stoneMat, 0, 0.06, 0),
+    pbrPart(cylGeo(0.24, 0.29, 0.10, 8), stoneMat, 0, 0.17, 0),
+    pbrPart(torusGeo(0.27, 0.024, 6, 18), goldMat, 0, 0.22, 0, Math.PI / 2, 0, 0, false)
+  );
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    g.add(pbrPart(coneGeo(0.036, 0.18, 4), goldMat, Math.cos(a) * 0.23, 0.30, Math.sin(a) * 0.23, Math.sin(a) * 0.26, 0, -Math.cos(a) * 0.26));
+  }
+
+  // 中央悬浮璀璨宝钻 + 鎏金赤道戒托
+  const gem = pbrPart(octGeo(0.26), gemMat, 0, 0.74, 0, 0, 0, 0, false);
+  gem.scale.set(0.92, 1.24, 0.92);
+  const bezel = pbrPart(torusGeo(0.25, 0.022, 6, 16), goldMat, 0, 0, 0, Math.PI / 2, 0, 0, false);
+  gem.add(bezel);
   g.add(gem);
-  const ring = mesh(new THREE.TorusGeometry(0.42, 0.03, 8, 24), M(color, { emissive: color, emissiveIntensity: 0.3 }), 0, 0.7, 0);
-  g.add(ring);
+
+  // 双层交错圣物星环（外环鎏金带四向金珠 + 内环奥术能流环）
+  const outerRing = new THREE.Group();
+  outerRing.position.set(0, 0.74, 0);
+  const rOut = pbrPart(torusGeo(0.45, 0.028, 8, 24), goldMat, 0, 0, 0, 0.32, 0, 0.24, false);
+  outerRing.add(rOut);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    rOut.add(pbrPart(octGeo(0.042), goldMat, Math.cos(a) * 0.45, Math.sin(a) * 0.45, 0, 0, 0, 0, false));
+  }
+  const rIn = pbrPart(torusGeo(0.35, 0.020, 8, 20), ringGlowMat, 0, 0, 0, -0.58, 0.45, -0.30, false);
+  outerRing.add(rIn);
+  g.add(outerRing);
+
   g.userData.gem = gem;
-  g.userData.spinRing = ring;
+  g.userData.spinRing = outerRing;
   return g;
 }
 
-// ---------- 战场障碍物 ----------
+// ---------- 战场障碍物（PBR 苔石簇 / 奇幻古树桩，全共享几何零泄漏） ----------
 export function makeObstacle() {
   const g = new THREE.Group();
   if (Math.random() < 0.5) {
-    g.add(mesh(new THREE.DodecahedronGeometry(0.4), M(0x6a6d71), 0, 0.3, 0));
-    g.add(mesh(new THREE.DodecahedronGeometry(0.25), M(0x7a7d81), 0.35, 0.18, 0.2));
+    const rockMain = P(0x646a72, { roughness: 0.90, metalness: 0.06, envMapIntensity: 0.45 });
+    const rockSub = P(0x787f88, { roughness: 0.86, metalness: 0.08, envMapIntensity: 0.45 });
+    const mossMat = P(0x4a6f3d, { roughness: 0.92, metalness: 0.02, envMapIntensity: 0.42 });
+    const r1 = mesh(dodecGeo(0.42), rockMain, 0, 0.30, 0);
+    r1.scale.set(1.08, 0.88, 1.0);
+    const r2 = mesh(dodecGeo(0.26), rockSub, 0.34, 0.18, 0.20);
+    const r3 = mesh(dodecGeo(0.18), rockMain, -0.28, 0.12, -0.18);
+    const moss = mesh(sphGeo(0.22), mossMat, -0.06, 0.52, 0.04);
+    moss.scale.set(1.15, 0.38, 0.95);
+    g.add(r1, r2, r3, moss);
   } else {
-    g.add(cyl(0.14, 0.2, 0.5, 0x6b4f2a, 0, 0.25, 0));
-    g.add(sph(0.3, 0x3d6b35, 0, 0.62, 0));
+    const trunkMat = P(0x654626, { roughness: 0.92, metalness: 0.02, envMapIntensity: 0.42 });
+    const leaf1 = P(0x366430, { roughness: 0.86, metalness: 0.02, envMapIntensity: 0.45 });
+    const leaf2 = P(0x4a8240, { roughness: 0.84, metalness: 0.02, envMapIntensity: 0.46 });
+    g.add(
+      mesh(cylGeo(0.14, 0.22, 0.54, 8), trunkMat, 0, 0.27, 0),
+      mesh(sphGeo(0.32), leaf1, 0, 0.66, 0),
+      mesh(sphGeo(0.24), leaf2, 0.18, 0.78, 0.10),
+      mesh(sphGeo(0.22), leaf2, -0.16, 0.74, -0.08)
+    );
   }
   return g;
 }
@@ -461,10 +639,10 @@ export function makeObstacle() {
 // ---------- 装饰树（三层错落奇幻古松 + 粗壮树干 + 共享几何防泄漏） ----------
 export function makeTree() {
   const g = new THREE.Group();
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3e20, roughness: 0.92, metalness: 0.02 });
-  const leaf1 = new THREE.MeshStandardMaterial({ color: 0x2d5a2b, roughness: 0.86, metalness: 0.02 });
-  const leaf2 = new THREE.MeshStandardMaterial({ color: 0x3f7a38, roughness: 0.84, metalness: 0.02 });
-  const leaf3 = new THREE.MeshStandardMaterial({ color: 0x589b49, roughness: 0.82, metalness: 0.02 });
+  const trunkMat = P(0x5c3e20, { roughness: 0.92, metalness: 0.02, envMapIntensity: 0.42 });
+  const leaf1 = P(0x2d5a2b, { roughness: 0.86, metalness: 0.02, envMapIntensity: 0.45 });
+  const leaf2 = P(0x3f7a38, { roughness: 0.84, metalness: 0.02, envMapIntensity: 0.46 });
+  const leaf3 = P(0x589b49, { roughness: 0.82, metalness: 0.02, envMapIntensity: 0.48 });
   g.add(mesh(cylGeo(0.08, 0.14, 0.62, 7), trunkMat, 0, 0.31, 0));
   const c1 = mesh(coneGeo(0.56, 0.92, 7), leaf1, 0, 0.88, 0);
   const c2 = mesh(coneGeo(0.42, 0.80, 7), leaf2, 0, 1.38, 0); c2.rotation.y = 0.45;
