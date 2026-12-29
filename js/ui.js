@@ -2028,15 +2028,21 @@ export class UI {
         if (s) (setPieces[s] ||= new Set()).add(ak);
       }
       const setCounts = Object.fromEntries(Object.entries(setPieces).map(([k, v]) => [k, v.size]));
+      const enHs = getLang() === 'en';
       const setEntries = Object.entries(ARTIFACT_SETS);
-      const setHtml = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;margin-top:5px">` +
+      const setHtml = `<div class="hero-sets-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:5px 8px;margin-top:6px">` +
         setEntries.map(([sk, sv], si) => {
           const c = setCounts[sk] || 0;
           const active = c >= sv.need;
+          const partial = !active && c > 0;
           const brief = sv.desc.replace(/^集齐\s*\d+\s*件：/, '');
           const spanLast = (setEntries.length % 2 === 1 && si === setEntries.length - 1) ? 'grid-column:1 / -1;' : '';
-          return `<div style="${spanLast}font-size:10px;line-height:1.32;padding:3px 6px;border-radius:5px;background:rgba(16,12,7,.55);border:1px solid ${active ? 'rgba(74,222,128,.45)' : 'rgba(118,92,41,.22)'};color:${active ? '#4ade80' : 'var(--text-dim)'}">
-            ${active ? '★' : '◇'} <b>${sv.name}</b> (${c}/${sv.need})${spanLast ? ' — ' : '<br>'}<span style="opacity:.86">${brief}</span>
+          const stateCls = active ? 'is-active' : (partial ? 'is-partial' : '');
+          const statePill = active
+            ? `<span class="hs-set-badge" data-set-pill="active">✦ ${c}/${sv.need} ${i18nT('hero.set.active', '套装共鸣已激活')}</span>`
+            : (partial ? `<span class="hs-set-badge" data-set-pill="partial">◇ ${c}/${sv.need} ${i18nT('hero.set.partial', '缺另一件激活套装')}</span>` : `<span style="opacity:.72">(${c}/${sv.need})</span>`);
+          return `<div class="hs-set-card ${stateCls}" data-hero-set="${sk}" style="${spanLast}">
+            ${active ? '★' : '◇'} <b>${sv.name}</b> ${statePill}${spanLast ? ' — ' : '<br>'}<span style="opacity:.86">${brief}</span>
           </div>`;
         }).join('') + `</div>`;
 
@@ -2105,8 +2111,7 @@ export class UI {
           ${formGridHtml}
         </div>`;
 
-      // 6 槽经典骑士装备纸娃娃网格（头盔/武器/盾牌/护甲/战靴/圣物饰品）+ 多余宝物副袋
-      const enHs = getLang() === 'en';
+      // 6 槽经典骑士装备纸娃娃网格（头盔/武器/盾牌/护甲/战靴/圣物饰品）+ 传奇套装共鸣微光 + 多余宝物副袋
       const SLOT_DEFS = [
         { key: 'helm',   label: enHs ? 'Helm'   : '头盔槽',   match: ['helm'] },
         { key: 'weapon', label: enHs ? 'Weapon' : '主手武器', match: ['weapon'] },
@@ -2115,6 +2120,23 @@ export class UI {
         { key: 'boots',  label: enHs ? 'Boots'  : '远征战靴', match: ['boots'] },
         { key: 'relic',  label: enHs ? 'Relic'  : '圣物饰品', match: ['relic', 'accessory'] },
       ];
+      const renderPieceSetBadge = (a) => {
+        const sk = a?.set;
+        const sd = sk && ARTIFACT_SETS[sk];
+        if (!sd) return { cls: '', html: '' };
+        const cnt = setCounts[sk] || 0;
+        const need = sd.need || 2;
+        if (cnt >= need) {
+          return {
+            cls: 'pd-set-active',
+            html: `<div class="pd-set-pill active" data-set-status="active" title="${sd.desc}">✦ ${cnt}/${need} ${i18nT('hero.set.active', '套装共鸣已激活')}</div>`,
+          };
+        }
+        return {
+          cls: 'pd-set-partial',
+          html: `<div class="pd-set-pill partial" data-set-status="partial" title="${sd.desc}">◇ ${cnt}/${need} ${i18nT('hero.set.partial', '缺另一件激活套装')}</div>`,
+        };
+      };
       const usedIdx = new Set();
       const slotCards = SLOT_DEFS.map(sd => {
         const ai = arts.findIndex((ak, idx) => !usedIdx.has(idx) && sd.match.includes(ARTIFACTS_FULL[ak]?.slot));
@@ -2122,13 +2144,15 @@ export class UI {
           usedIdx.add(ai);
           const ak = arts[ai];
           const a = ARTIFACTS_FULL[ak] || { name: ak, desc: '', rarity: 'common' };
-          return `<div class="pd-slot filled rarity-${a.rarity}" title="${a.desc}">
+          const setUi = renderPieceSetBadge(a);
+          return `<div class="pd-slot filled rarity-${a.rarity} ${setUi.cls}" title="${a.desc}">
             <div class="pd-slot-lbl" style="display:flex;justify-content:space-between;align-items:center">
               <span>${sd.label} · ${RARITY_LABEL[a.rarity] || ''}</span>
               ${onUnequipArtifact ? `<button class="btn-gold" data-unequip-art="${ak}" style="font-size:9.5px;padding:1px 5px;line-height:1.2" title="卸下收入王国宝物行囊供任意英雄调换">${enHs ? 'Unequip' : '卸下'}</button>` : ''}
             </div>
             <div style="font-weight:700;color:var(--gold)">${a.name}</div>
             <div style="color:var(--text-mid);font-size:10.5px">${a.desc}</div>
+            ${setUi.html}
           </div>`;
         }
         return `<div class="pd-slot">
@@ -2140,12 +2164,14 @@ export class UI {
       const extraHtml = extras.length
         ? `<div class="equip-list" style="margin-top:6px">` + extras.map(ak => {
             const a = ARTIFACTS_FULL[ak] || { name: ak, desc: '', rarity: 'common' };
-            return `<div class="equip-slot rarity-${a.rarity}">
+            const setUi = renderPieceSetBadge(a);
+            return `<div class="equip-slot rarity-${a.rarity} ${setUi.cls}">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
                 <div style="font-weight:700;color:var(--gold)">${a.name} <small style="color:var(--text-dim)">[副槽·${RARITY_LABEL[a.rarity] || ''}]</small></div>
-                ${onUnequipArtifact ? `<button class="btn-gold" data-unequip-art="${ak}" style="font-size:9.5px;padding:1px 5px" title="卸下收入王国宝物行囊">卸下</button>` : ''}
+                ${onUnequipArtifact ? `<button class="btn-gold" data-unequip-art="${ak}" style="font-size:9.5px;padding:1px 5px" title="卸下收入王国宝物行囊">${enHs ? 'Unequip' : '卸下'}</button>` : ''}
               </div>
               <div style="color:var(--text-mid);margin-top:2px">${a.desc}</div>
+              ${setUi.html}
             </div>`;
           }).join('') + `</div>` : '';
       const stash = state.relicStash || [];
@@ -2806,58 +2832,155 @@ export class UI {
     renderBrief();
   }
 
-  // ---------- 战场实时部队战术档案弹窗（点击行动队列徽章或按 I 键查阅） ----------
+  // ---------- 战场实时部队战术档案弹窗（右键单位 / 点击行动队列徽章 / 按 I 键查阅） ----------
+  showUnitInspect(st, battle) { return this.openBattleStackInspect(st, battle); }
   openBattleStackInspect(st, battle) {
     if (!st || !battle) return;
-    playRichSfx('ui_tab');
+    playUiSfx('page');
+    const en = getLang() === 'en';
     const t = st.t;
     const effSpd = battle.effSpd(st);
     const rune = battle.runeAt?.(st.col, st.row);
-    const buffs = [];
-    if (st.blessRounds > 0) buffs.push(`<span class="wm-pill active" style="border-color:#fde047;color:#fde047">✨ 祝福 (${st.blessRounds}回合)</span>`);
-    if (st.prayerRounds > 0) buffs.push(`<span class="wm-pill active" style="border-color:#38bdf8;color:#bae6fd">🙏 天界祈祷 (${st.prayerRounds}回合 · +2速/攻/防)</span>`);
-    if (st.bloodlustRounds > 0) buffs.push(`<span class="wm-pill active" style="border-color:#ef4444;color:#fca5a5">🩸 嗜血 (${st.bloodlustRounds}回合)</span>`);
-    if (st.shieldRounds > 0) buffs.push(`<span class="wm-pill active" style="border-color:#38bdf8;color:#7dd3fc">🛡 石肤护盾 (${st.shieldRounds}回合)</span>`);
-    if (st.slowRounds > 0) buffs.push(`<span class="wm-pill active" style="border-color:#93c5fd;color:#bfdbfe">❄ 减速 (${st.slowRounds}回合)</span>`);
-    if (st.blindRounds > 0) buffs.push(`<span class="wm-pill active" style="border-color:#a855f7;color:#d8b4fe">👁 失明 (${st.blindRounds}回合)</span>`);
-    if (st.defending) buffs.push(`<span class="wm-pill active" style="border-color:#94a3b8;color:#e2e8f0">🔰 防御姿态 (+35%防)</span>`);
-    if (rune) buffs.push(`<span class="wm-pill active" style="border-color:${rune.kind === 'power' ? '#fb923c' : '#34d399'};color:${rune.kind === 'power' ? '#fdba74' : '#6ee7b7'}">✦ ${rune.name}</span>`);
-    const traits = (UNIT_TRAITS[st.type] || []).map(tr =>
+    const rdTxt = n => i18nT('dos.roundsLeft', '剩 {n} 回合').replace('{n}', String(n));
+    const buffCards = [];
+    if (st.blessRounds > 0) buffCards.push({ cls: 'is-gold', icon: '✨', name: en ? 'Bless' : '祝福', sub: en ? '+20% Max DMG' : '最大伤害 +20%', rd: rdTxt(st.blessRounds) });
+    if (st.prayerRounds > 0) buffCards.push({ cls: 'is-sky', icon: '☀', name: en ? 'Prayer' : '天界祈祷', sub: en ? '+2 SPD/ATK/DEF' : '+2 速/攻/防', rd: rdTxt(st.prayerRounds) });
+    if (st.bloodlustRounds > 0) buffCards.push({ cls: 'is-gold', icon: '🩸', name: en ? 'Bloodlust' : '嗜血狂暴', sub: en ? '+4 ATK · +15% Melee' : '攻+4 · 近战+15%', rd: rdTxt(st.bloodlustRounds) });
+    if (st.shieldRounds > 0) buffCards.push({ cls: 'is-sky', icon: '🛡', name: en ? 'Stone Shield' : '石肤护盾', sub: en ? '-30% Melee DMG Taken' : '所受近战伤 -30%', rd: rdTxt(st.shieldRounds) });
+    if ((st.spdBonus || 0) > 0 && !(st.prayerRounds > 0)) buffCards.push({ cls: 'is-buff', icon: '⚡', name: en ? 'Haste' : '攻击加速', sub: en ? `+${st.spdBonus} SPD` : `速度 +${st.spdBonus}`, rd: en ? 'Battle' : '本战有效' });
+    if (st.defending) buffCards.push({ cls: 'is-buff', icon: '🔰', name: en ? 'Defending' : '防御姿态', sub: en ? '+35% DEF' : '防御力 +35%', rd: en ? '1 rd' : '本回合' });
+    if (st.enraged) buffCards.push({ cls: 'is-debuff', icon: '🔥', name: en ? 'Dragon Rage' : '龙血狂怒', sub: en ? 'Frenzied Boss Aura' : '攻速与伤害激增', rd: en ? 'Active' : '持续生效' });
+    if (st.slowRounds > 0) buffCards.push({ cls: 'is-debuff', icon: '❄', name: en ? 'Slow' : '减速', sub: en ? '-50% Movement SPD' : '速度减半', rd: rdTxt(st.slowRounds) });
+    if (st.blindRounds > 0) buffCards.push({ cls: 'is-debuff', icon: '👁', name: en ? 'Blind' : '失明', sub: en ? 'Incapacitated' : '无法行动（受击解除）', rd: rdTxt(st.blindRounds) });
+    if (rune) buffCards.push({ cls: rune.kind === 'power' ? 'is-gold' : 'is-buff', icon: '✦', name: rune.name, sub: en ? 'Battlefield Rune' : '战场符文加持', rd: en ? 'On Hex' : '驻足生效' });
+
+    const traitTone = (id) => {
+      if (id === 'fly') return 'tb-sky';
+      if (id === 'divine_smite' || id === 'angel_revive') return 'tb-holy';
+      if (id === 'breath' || id === 'magic_immune' || id === 'rage') return 'tb-fire';
+      if (id === 'undead' || id === 'drain') return 'tb-void';
+      if (id === 'brace' || id === 'shieldwall') return 'tb-steel';
+      return '';
+    };
+    const traitList = UNIT_TRAITS[st.type] || [];
+    const traitBadgesHtml = traitList.length
+      ? `<div class="cdx-trait-badges" style="margin-bottom:7px">${traitList.map(tr => `<span class="cdx-trait-badge ${traitTone(tr.id)}" title="${tr.desc}">✦ ${tr.name}</span>`).join('')}</div>`
+      : '';
+    const traits = traitList.map(tr =>
       `<div class="wm-leg-row"><span><b style="color:var(--gold)">✦ ${tr.name}</b></span><span style="text-align:right">${tr.desc}</span></div>`
-    ).join('') || '<div style="font-size:12px;color:var(--text-dim)">标准精锐作战编队</div>';
-    const hpPct = Math.round((st.topHP / Math.max(1, t.hp)) * 100);
-    const totalHpPool = (st.count - 1) * t.hp + st.topHP;
+    ).join('') || `<div style="font-size:12px;color:var(--text-dim)">${en ? 'Standard disciplined combat stack' : '标准精锐作战编队'}</div>`;
+
+    const hpPct = Math.max(0, Math.min(100, Math.round((st.topHP / Math.max(1, t.hp)) * 100)));
+    const hpStateCls = hpPct <= 35 ? 'low' : (hpPct <= 68 ? 'mid' : '');
+    const totalHpPool = Math.max(0, (st.count - 1) * t.hp + st.topHP);
+    const maxHpPool = Math.max(1, (st.maxCount || st.count) * t.hp);
+    const poolPct = Math.max(0, Math.min(100, Math.round((totalHpPool / maxHpPool) * 100)));
+
     const hAtk = st.side === 0 ? (battle.hero?.atk || 0) : (battle.enemyHero?.atk || 0);
     const hDef = st.side === 0 ? (battle.hero?.def || 0) : (battle.enemyHero?.def || 0);
-    const sideColor = st.side === 0 ? '#60a5fa' : '#f87171';
+    const allUnits = Object.values(UNITS);
+    const maxHp = Math.max(1, ...allUnits.map(u => u.hp || 0));
+    const maxAtk = Math.max(1, ...allUnits.map(u => u.atk || 0));
+    const maxDef = Math.max(1, ...allUnits.map(u => u.def || 0));
+    const maxDmg = Math.max(1, ...allUnits.map(u => u.dmg?.[1] || 1));
+    const maxSpd = Math.max(1, ...allUnits.map(u => u.spd || 0));
+
+    const barHp = Math.max(5, Math.min(100, Math.round((t.hp / maxHp) * 100)));
+    const barAtk = Math.max(6, Math.min(100, Math.round(((t.atk + hAtk) / (maxAtk + 6)) * 100)));
+    const barDef = Math.max(6, Math.min(100, Math.round(((t.def + hDef) / (maxDef + 6)) * 100)));
+    const barDmg = Math.max(6, Math.min(100, Math.round((t.dmg[1] / maxDmg) * 100)));
+    const barSpd = Math.max(8, Math.min(100, Math.round((effSpd / maxSpd) * 100)));
+
     const isMvp = st.side === 0 && (st.totalDmgDealt || 0) >= 240;
     const activeSetNames = st.side === 0 ? (battle.heroBonus?.activeSets || []) : [];
     const setPills = activeSetNames.length
-      ? `<div class="barracks done" style="margin-bottom:8px;border-color:#c084fc"><span>★ 生效传奇套装：<b>${activeSetNames.join(' · ')}</b></span></div>`
+      ? `<div class="barracks done" style="margin-bottom:8px;border-color:#fde047"><span>★ ${en ? 'Active Artifact Sets' : '生效传奇套装'}：<b>${activeSetNames.join(' · ')}</b></span></div>`
       : '';
-    const ammoStatus = t.shots
-      ? (st.side === 0 && battle.heroBonus?.noMeleePenalty
-          ? '<span style="color:#4ade80">✔ 神射追风·近战零衰减直射</span>'
-          : (battle.canShoot(st) ? '<span style="color:#4ade80">✔ 当前可齐射</span>' : '<span style="color:#fca5a5">近身受阻/无箭</span>'))
-      : '';
+    const retalInf = st.retaliationsLeft > 50;
+    const retalReady = retalInf || (!st.retaliated && st.retaliationsLeft > 0);
+    const retalDisplay = retalInf
+      ? `<span style="color:#4ade80">${i18nT('dos.retalInf', '∞ 无限')}</span>`
+      : `<span style="color:${retalReady ? '#86efac' : '#94a3b8'}">${st.retaliationsLeft} / ${st.maxRetal}</span>`;
+
+    let ammoDisplay;
+    if (t.shots) {
+      const canFire = battle.canShoot(st);
+      const ammoCountStr = st.infiniteAmmo ? i18nT('dos.ammoInf', '∞ 无限弹药') : `${st.shotsLeft} / ${t.shots}`;
+      const ammoState = (st.side === 0 && battle.heroBonus?.noMeleePenalty)
+        ? (en ? 'No Melee Penalty' : '近战直射')
+        : (canFire ? (en ? 'Ready' : '可齐射') : (en ? 'Blocked/Empty' : '受阻/无箭'));
+      ammoDisplay = `<b style="color:${canFire ? '#86efac' : '#fca5a5'}">🏹 ${ammoCountStr}</b><small style="color:var(--text-mid)">${ammoState}</small>`;
+    } else {
+      ammoDisplay = `<b>⚔ ${i18nT('dos.melee', '近战单位')}</b><small style="color:var(--text-mid)">${t.fly ? (en ? 'Flying' : '高空飞行') : (en ? 'Ground' : '地面部队')}</small>`;
+    }
+
+    const buffsHtml = buffCards.length
+      ? `<div class="dos-buffs-grid">${buffCards.map(b =>
+          `<div class="dos-buff-card ${b.cls}">
+             <div><b>${b.icon} ${b.name}</b><span class="dos-buff-sub">${b.sub}</span></div>
+             <span class="dos-buff-rd">${b.rd}</span>
+           </div>`
+        ).join('')}</div>`
+      : `<div style="font-size:11.5px;color:var(--text-dim);margin-bottom:10px;text-align:center">${i18nT('dos.noBuffs', '当前无活跃法术增益或减益')}</div>`;
+
     this.openModal(
-      `<div class="modal-title">${unitBadge(st.type, 24)} ${unitName(st.type, t.name)} ${isMvp ? '<span style="font-size:11px;padding:2px 6px;border-radius:4px;background:rgba(250,204,21,.22);border:1px solid #fde047;color:#fde047">👑 战神 MVP</span>' : ''} <small style="color:${sideColor};font-size:13px">[${st.side === 0 ? '我方战团' : '敌方军团'} · ${st.count}/${st.maxCount}]</small></div>
-       <div class="stat-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:10px">
-         <div class="stat-box"><span>顶兵 / 总生命池</span><b>${st.topHP}/${t.hp} <small style="color:var(--text-dim)">(总${totalHpPool})</small></b></div>
-         <div class="stat-box"><span>攻 / 防${hAtk || hDef ? '（含统帅）' : ''}</span><b>${t.atk}${hAtk ? `<small style="color:#86efac">+${hAtk}</small>` : ''} / ${t.def}${hDef ? `<small style="color:#93c5fd">+${hDef}</small>` : ''}</b></div>
-         <div class="stat-box"><span>单兵伤害</span><b>${t.dmg[0]}-${t.dmg[1]}</b></div>
-         <div class="stat-box"><span>实时速度</span><b style="color:${effSpd > t.spd ? '#4ade80' : effSpd < t.spd ? '#93c5fd' : 'var(--gold)'}">${effSpd}${effSpd !== t.spd ? ` (基础${t.spd})` : ''}</b></div>
-         <div class="stat-box"><span>剩余反击</span><b>${st.retaliationsLeft > 50 ? '无限' : `${st.retaliationsLeft}/${st.maxRetal}`}</b></div>
-         <div class="stat-box"><span>本战累计输出</span><b style="color:#fde047">${st.totalDmgDealt || 0} 伤</b></div>
+      `<div class="dos-head ${st.side === 0 ? 'ally' : 'enemy'}">
+         <div class="dos-crest">${unitBadge(st.type, 34)}</div>
+         <div class="dos-head-meta">
+           <div class="dos-title-row">
+             <span class="dos-name">${unitName(st.type, t.name)}</span>
+             <span class="dos-side-pill">${st.side === 0 ? i18nT('dos.ally', '我方战团') : i18nT('dos.enemy', '敌方军团')} · ${st.count}/${st.maxCount}</span>
+             ${isMvp ? `<span style="font-size:10.5px;padding:1px 7px;border-radius:999px;background:rgba(250,204,21,.22);border:1px solid #fde047;color:#fde047;font-weight:700">👑 ${en ? 'MVP' : '战神 MVP'}</span>` : ''}
+           </div>
+           <div style="font-size:11.5px;color:var(--text-mid);margin-top:2px">${en ? `Hex (${st.col}, ${st.row}) · Stack Power ${Math.round(totalHpPool * 0.65)}` : `战场坐标 (${st.col}, ${st.row}) · 存续率 ${poolPct}%`}</div>
+         </div>
+         <div class="dos-dmg-badge">
+           <small>${i18nT('dos.battleDmg', '本战累计输出')}</small>
+           <b>${st.totalDmgDealt || 0}</b>
+         </div>
        </div>
-       ${t.shots ? `<div class="barracks" style="margin-bottom:8px"><span>🏹 远程弹药状态：<b>${st.infiniteAmmo ? '无限弹药' : `${st.shotsLeft}/${t.shots} 箭`}</b> · ${ammoStatus}</span></div>` : ''}
+       <div class="dos-hp-panel">
+         <div class="dos-hp-box">
+           <div class="dos-hp-top"><span>${i18nT('dos.topHp', '顶兵生命')}</span><b>${st.topHP} / ${t.hp} <small style="color:var(--text-dim)">(${hpPct}%)</small></b></div>
+           <div class="dos-hp-track"><div class="dos-hp-fill top-hp ${hpStateCls}" style="width:${hpPct}%"></div></div>
+         </div>
+         <div class="dos-hp-box">
+           <div class="dos-hp-top"><span>${i18nT('dos.totalHp', '总生命池')}</span><b>${totalHpPool} / ${maxHpPool} <small style="color:var(--text-dim)">(${poolPct}%)</small></b></div>
+           <div class="dos-hp-track"><div class="dos-hp-fill pool-hp" style="width:${poolPct}%"></div></div>
+         </div>
+       </div>
+       <div class="dos-stat-bars">
+         <div class="cdx-bar-row"><span class="cdx-bar-lbl">${i18nT('cdx.stat.hp', '生命')}</span><div class="cdx-bar-track"><div class="cdx-bar-fill stat-hp" style="width:${barHp}%"></div></div><b>${t.hp}</b></div>
+         <div class="cdx-bar-row"><span class="cdx-bar-lbl">${i18nT('cdx.stat.atk', '攻击')}</span><div class="cdx-bar-track"><div class="cdx-bar-fill stat-atk" style="width:${barAtk}%"></div></div><b>${t.atk}${hAtk ? `<small style="color:#86efac">+${hAtk}</small>` : ''}</b></div>
+         <div class="cdx-bar-row"><span class="cdx-bar-lbl">${i18nT('cdx.stat.def', '防御')}</span><div class="cdx-bar-track"><div class="cdx-bar-fill stat-def" style="width:${barDef}%"></div></div><b>${t.def}${hDef ? `<small style="color:#93c5fd">+${hDef}</small>` : ''}</b></div>
+         <div class="cdx-bar-row"><span class="cdx-bar-lbl">${i18nT('dos.dmg', '伤害')}</span><div class="cdx-bar-track"><div class="cdx-bar-fill stat-dmg" style="width:${barDmg}%"></div></div><b>${t.dmg[0]}-${t.dmg[1]}</b></div>
+         <div class="cdx-bar-row" style="grid-column:1 / -1"><span class="cdx-bar-lbl">${i18nT('cdx.stat.spd', '速度')}</span><div class="cdx-bar-track"><div class="cdx-bar-fill stat-spd" style="width:${barSpd}%"></div></div><b style="color:${effSpd > t.spd ? '#4ade80' : effSpd < t.spd ? '#93c5fd' : 'var(--gold)'}">${effSpd}${effSpd !== t.spd ? ` (${t.spd})` : ''}</b></div>
+       </div>
+       <div class="dos-counters">
+         <div class="dos-counter ${retalReady ? 'is-ready' : 'is-spent'}">
+           <small>${i18nT('dos.retal', '剩余反击')}</small>
+           <b>${retalDisplay}</b>
+         </div>
+         <div class="dos-counter">
+           <small>${i18nT('dos.ammo', '远程弹药')}</small>
+           ${ammoDisplay}
+         </div>
+         <div class="dos-counter">
+           <small>${i18nT('dos.battleDmg', '本战累计输出')}</small>
+           <b style="color:#fde047">⚔ ${st.totalDmgDealt || 0} ${en ? 'DMG' : '伤'}</b>
+         </div>
+       </div>
        ${setPills}
-       ${buffs.length ? `<div class="wm-filters" style="margin-bottom:10px">${buffs.join('')}</div>` : ''}
-       <div class="panel-box">
-         <h3>兵种特技与战场协同</h3>
+       <div class="panel-box" style="margin-bottom:8px;padding:9px 11px">
+         <h3 style="margin-bottom:6px">${i18nT('dos.buffsTitle', '当前战场状态与增益')}</h3>
+         ${buffsHtml}
+       </div>
+       <div class="panel-box" style="padding:9px 11px">
+         <h3 style="margin-bottom:6px">${i18nT('dos.traitsTitle', '兵种特技与战场协同')}</h3>
+         ${traitBadgesHtml}
          <div class="wm-legend">${traits}</div>
        </div>
-       <div class="modal-btns"><button id="btn-close-stack" class="btn-gold">返回战场</button></div>`
+       <div class="modal-btns"><button id="btn-close-stack" class="btn-gold">${i18nT('dos.close', '返回战场')}</button></div>`
     );
     $('btn-close-stack').onclick = () => this.closeModal();
   }

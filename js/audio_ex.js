@@ -235,53 +235,71 @@ function battleBrass(ac, dest, t, freq, dur = 0.95, vol = 0.085, pan = 0.14) {
   oscA.stop(t + dur + 0.05); oscB.stop(t + dur + 0.05);
 }
 
-/** 启动动态中世纪战斗鼓乐（D小调交响定音鼓 + 失谐弦乐合奏 + 英雄圆号） */
-export function startBattleMusic(isBoss = false) {
+/** 启动动态中世纪战斗鼓乐（D小调交响定音鼓 + 失谐弦乐合奏 + 英雄圆号；首领/攻城自动开启史诗低音铜管与双定音鼓强化） */
+export function startBattleMusic(isBossOrSiege = false) {
   stopBattleMusic();
   if (mutedFlag) return;
-  const ac = ensureAC();
-  if (!ac || ac.state === 'suspended') return;
-  battleGain = ac.createGain();
-  battleGain.gain.setValueAtTime(0.001, ac.currentTime);
-  battleGain.gain.linearRampToValueAtTime(0.22 * masterVol * bgmVol, ac.currentTime + 0.6);
-  battleGain.connect(ac.destination);
-  battleStep = 0;
+  let ac = null;
+  try { ac = ensureAC(); } catch (e) { return; }
+  if (!ac || ac.state !== 'running') return;
+  const intense = !!isBossOrSiege;
+  try {
+    battleGain = ac.createGain();
+    battleGain.gain.setValueAtTime(0.001, ac.currentTime);
+    battleGain.gain.linearRampToValueAtTime((intense ? 0.25 : 0.22) * masterVol * bgmVol, ac.currentTime + 0.6);
+    battleGain.connect(ac.destination);
+    battleStep = 0;
 
-  // D Dorian / D Minor 史诗低音进行
-  const bassSeq = isBoss
-    ? [146.83, 146.83, 130.81, 146.83, 174.61, 164.81, 130.81, 110.00]
-    : [146.83, 146.83, 164.81, 174.61, 146.83, 130.81, 110.00, 130.81];
-  const melodySeq = isBoss
-    ? [293.66, 0, 349.23, 329.63, 293.66, 0, 261.63, 220.00, 293.66, 0, 440.00, 392.00, 349.23, 329.63, 293.66, 0]
-    : [293.66, 0, 329.63, 349.23, 440.00, 0, 349.23, 329.63, 293.66, 0, 261.63, 293.66, 329.63, 0, 220.00, 0];
+    // D Dorian / D Minor 史诗低音进行
+    const bassSeq = intense
+      ? [146.83, 146.83, 130.81, 146.83, 174.61, 164.81, 130.81, 110.00]
+      : [146.83, 146.83, 164.81, 174.61, 146.83, 130.81, 110.00, 130.81];
+    const melodySeq = intense
+      ? [293.66, 0, 349.23, 329.63, 293.66, 0, 261.63, 220.00, 293.66, 0, 440.00, 392.00, 349.23, 329.63, 293.66, 0]
+      : [293.66, 0, 329.63, 349.23, 440.00, 0, 349.23, 329.63, 293.66, 0, 261.63, 293.66, 329.63, 0, 220.00, 0];
 
-  const stepMs = isBoss ? 255 : 290;
-  battleTimer = setInterval(() => {
-    if (mutedFlag || !ctxRef || !battleGain || ctxRef.state !== 'running') return;
-    try {
-      const t = ctxRef.currentTime + 0.02;
-      const s = battleStep++;
-      // 1/8 拍交响定音鼓与军鼓刷奏
-      if (s % 4 === 0) warDrum(ctxRef, battleGain, t, isBoss ? 76 : 86, 0.28, -0.10);
-      else if (s % 4 === 2) warDrum(ctxRef, battleGain, t, 108, 0.16, 0.12);
-      else if (isBoss && s % 4 === 3) warDrum(ctxRef, battleGain, t, 94, 0.12, -0.06);
-      if (s % 4 === 1 || (isBoss && s % 4 === 3)) snareBrush(ctxRef, battleGain, t, isBoss ? 0.065 : 0.042, 0.22);
-      // 大提琴/低音弦乐合奏托底
-      if (s % 2 === 0) {
-        const bf = bassSeq[Math.floor(s / 2) % bassSeq.length];
-        battleString(ctxRef, battleGain, t, bf, 0.50, 0.10, { pan: -0.22, bright: 680, attack: 0.03 });
-        // 小节首拍叠奏暖厚中世纪圆号五度/八度长音
-        if (s % 8 === 0) {
-          battleBrass(ctxRef, battleGain, t, bf * (isBoss ? 1.5 : 1.0), 1.05, isBoss ? 0.085 : 0.065, 0.20);
+    const stepMs = intense ? 245 : 290;
+    battleTimer = setInterval(() => {
+      if (mutedFlag || !ctxRef || !battleGain || ctxRef.state !== 'running') return;
+      try {
+        const t = ctxRef.currentTime + 0.02;
+        const s = battleStep++;
+        // 1/8 拍交响定音鼓与军鼓刷奏（Boss/攻城战叠加深沉双定音鼓滚奏与战鼓重压）
+        if (s % 4 === 0) {
+          warDrum(ctxRef, battleGain, t, intense ? 68 : 86, intense ? 0.32 : 0.28, -0.10);
+          if (intense && s % 8 === 0) {
+            warDrum(ctxRef, battleGain, t + 0.015, 55, 0.20, 0.14);
+          }
+        } else if (s % 4 === 2) {
+          warDrum(ctxRef, battleGain, t, intense ? 102 : 108, intense ? 0.19 : 0.16, 0.12);
+        } else if (intense && s % 4 === 3) {
+          warDrum(ctxRef, battleGain, t, 88, 0.15, -0.08);
+          if (s % 8 === 7) warDrum(ctxRef, battleGain, t + 0.115, 78, 0.16, 0.08);
         }
-      }
-      // 主题小提琴弦乐旋律
-      const mf = melodySeq[s % melodySeq.length];
-      if (mf > 0) {
-        battleString(ctxRef, battleGain, t, mf, 0.44, 0.072, { pan: 0.18, bright: isBoss ? 1240 : 1120, attack: 0.038 });
-      }
-    } catch (e) {}
-  }, stepMs);
+        if (s % 4 === 1 || (intense && s % 4 === 3)) snareBrush(ctxRef, battleGain, t, intense ? 0.072 : 0.042, 0.22);
+        // 大提琴/低音弦乐合奏托底
+        if (s % 2 === 0) {
+          const bf = bassSeq[Math.floor(s / 2) % bassSeq.length];
+          battleString(ctxRef, battleGain, t, bf, 0.50, intense ? 0.115 : 0.10, { pan: -0.22, bright: intense ? 760 : 680, attack: 0.03 });
+          // 小节首拍叠奏暖厚中世纪圆号五度/八度长音（Boss/攻城战额外注入超低八度低音铜管压迫感）
+          if (s % 8 === 0) {
+            battleBrass(ctxRef, battleGain, t, bf * (intense ? 1.5 : 1.0), 1.08, intense ? 0.095 : 0.065, 0.20);
+            if (intense) {
+              battleBrass(ctxRef, battleGain, t, bf * 0.5, 1.35, 0.105, -0.22);
+            }
+          } else if (intense && s % 8 === 6) {
+            // 小节尾声低音铜管紧张推进张力音
+            battleBrass(ctxRef, battleGain, t, bf * 0.75, 0.48, 0.082, -0.14);
+          }
+        }
+        // 主题小提琴弦乐旋律
+        const mf = melodySeq[s % melodySeq.length];
+        if (mf > 0) {
+          battleString(ctxRef, battleGain, t, mf, 0.44, intense ? 0.082 : 0.072, { pan: 0.18, bright: intense ? 1320 : 1120, attack: 0.038 });
+        }
+      } catch (e) {}
+    }, stepMs);
+  } catch (e) {}
 }
 
 export function stopBattleMusic() {
@@ -940,7 +958,7 @@ const _uiSfxLastAt = Object.create(null);
 
 /**
  * 商业级程序化 UI 与成就拟音（零音频文件依赖，AudioContext 挂起或不可用时静默安全返回）
- * @param {'build'|'equip'|'recruit'|'page'} kind
+ * @param {'build'|'equip'|'recruit'|'page'|'victory'|'defeat'} kind
  * @returns {boolean} 是否成功调度播放
  */
 export function playUiSfx(kind) {
@@ -1016,6 +1034,44 @@ export function playUiSfx(kind) {
           freqStart: 1580, freqEnd: 680, q: 1.35, attack: 0.016, pan: 0.14,
         });
         softNote(310, 0.065, 0.024, 'sine', 0.012, 720, 0);
+        return true;
+      }
+      case 'victory': {
+        // 交响凯旋号角（D大调定音鼓滚奏 + 荣耀铜管三连音 + 宽阔弦乐竖琴长和弦）
+        warDrum(ac, ac.destination, t, 73.42, 0.16 * v, -0.14);
+        warDrum(ac, ac.destination, t + 0.11, 110.0, 0.13 * v, 0.12);
+        warDrum(ac, ac.destination, t + 0.34, 73.42, 0.20 * v, 0);
+        const fanfare = [
+          [293.66, 0.00, 0.22, -0.14],
+          [369.99, 0.11, 0.22, 0.12],
+          [440.00, 0.22, 0.24, -0.08],
+          [587.33, 0.34, 0.92, 0.06],
+        ];
+        for (const [f, d, dur, pan] of fanfare) {
+          battleBrass(ac, ac.destination, t + d, f, dur, 0.068 * v, pan);
+        }
+        // 丰满弦乐 + 竖琴凯旋终结和弦（D4 - F#4 - A4 - D5 - F#5）
+        battleString(ac, ac.destination, t + 0.34, 146.83, 1.05, 0.085 * v, { pan: -0.22, bright: 920, attack: 0.06 });
+        battleString(ac, ac.destination, t + 0.36, 293.66, 1.02, 0.072 * v, { pan: 0.20, bright: 1250, attack: 0.06 });
+        battleString(ac, ac.destination, t + 0.38, 369.99, 0.98, 0.064 * v, { pan: -0.10, bright: 1450, attack: 0.07 });
+        [587.33, 739.99, 880.00, 1174.66].forEach((f, idx) => {
+          harpPluck(ac, ac.destination, t + 0.36 + idx * 0.048, f, 0.95, 0.072 * v, (idx - 1.5) * 0.14);
+        });
+        return true;
+      }
+      case 'defeat': {
+        // 悲壮战败挽歌和弦（低沉闷鼓 + D小调下行铜管 + 忧郁厚重弦乐长音）
+        warDrum(ac, ac.destination, t, 65.41, 0.15 * v, 0);
+        battleBrass(ac, ac.destination, t + 0.02, 349.23, 0.34, 0.056 * v, -0.14);
+        battleBrass(ac, ac.destination, t + 0.24, 329.63, 0.34, 0.052 * v, 0.10);
+        battleBrass(ac, ac.destination, t + 0.46, 293.66, 1.05, 0.062 * v, -0.06);
+        battleBrass(ac, ac.destination, t + 0.46, 146.83, 1.15, 0.072 * v, 0.14);
+        battleString(ac, ac.destination, t + 0.44, 146.83, 1.20, 0.082 * v, { pan: -0.20, bright: 520, attack: 0.09 });
+        battleString(ac, ac.destination, t + 0.48, 174.61, 1.16, 0.068 * v, { pan: 0.18, bright: 620, attack: 0.09 });
+        battleString(ac, ac.destination, t + 0.50, 220.00, 1.12, 0.060 * v, { pan: 0, bright: 720, attack: 0.09 });
+        [349.23, 329.63, 293.66, 220.00].forEach((f, idx) => {
+          harpPluck(ac, ac.destination, t + 0.14 + idx * 0.16, f, 0.85, 0.052 * v, (idx - 1.5) * 0.12);
+        });
         return true;
       }
       default:
