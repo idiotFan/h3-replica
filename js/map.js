@@ -14,8 +14,8 @@ const DAY_LEN = 240;
 const SKY_KEYS = [
   { t: 0.0,  top: 0x091230, hor: 0x1a2d5a, sunI: 0.36, hemiI: 0.46, fog: 0x132246, sunC: 0xb2d0ff, hemiSky: 0x628cd4, hemiGnd: 0x1a263a, rimC: 0x88b8ff, rimI: 0.42, star: 1,    cloud: 0.28, glow: 0.16 },
   { t: 0.22, top: 0x4676c4, hor: 0xf7be8e, sunI: 1.12, hemiI: 0.78, fog: 0xdab290, sunC: 0xffd096, hemiSky: 0xfde2c8, hemiGnd: 0x4d4a3a, rimC: 0xb9c8ff, rimI: 0.48, star: 0,    cloud: 0.80, glow: 0.82 },
-  { t: 0.35, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.02, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x3d5a3a, rimC: 0x9ecaff, rimI: 0.45, star: 0,    cloud: 0.95, glow: 0.45 },
-  { t: 0.68, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.02, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x3d5a3a, rimC: 0x9ecaff, rimI: 0.45, star: 0,    cloud: 0.95, glow: 0.45 },
+  { t: 0.35, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.95, glow: 0.45 },
+  { t: 0.68, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.95, glow: 0.45 },
   { t: 0.80, top: 0x3c2f72, hor: 0xf69154, sunI: 1.18, hemiI: 0.74, fog: 0xd6967a, sunC: 0xff9f45, hemiSky: 0xb8a4ec, hemiGnd: 0x3c3448, rimC: 0x9f92f6, rimI: 0.56, star: 0.18, cloud: 0.74, glow: 0.92 },
   { t: 0.92, top: 0x091230, hor: 0x1a2d5a, sunI: 0.36, hemiI: 0.46, fog: 0x132246, sunC: 0xb2d0ff, hemiSky: 0x628cd4, hemiGnd: 0x1a263a, rimC: 0x88b8ff, rimI: 0.42, star: 1,    cloud: 0.28, glow: 0.16 },
   { t: 1.0,  top: 0x091230, hor: 0x1a2d5a, sunI: 0.36, hemiI: 0.46, fog: 0x132246, sunC: 0xb2d0ff, hemiSky: 0x628cd4, hemiGnd: 0x1a263a, rimC: 0x88b8ff, rimI: 0.42, star: 1,    cloud: 0.28, glow: 0.16 },
@@ -327,10 +327,10 @@ export class WorldMap {
     s.fog = new THREE.Fog(0x87b5e0, 70, 180);
 
     // 光照
-    this.hemi = new THREE.HemisphereLight(0xcfe8ff, 0x3d5a3a, 0.95);
+    this.hemi = new THREE.HemisphereLight(0xcfe8ff, 0x526b4e, 1.12);
     s.add(this.hemi);
-    const sun = new THREE.DirectionalLight(0xfff2d8, 1.5);
-    sun.position.set(50, 70, 25);
+    const sun = new THREE.DirectionalLight(0xfff2d8, 1.55);
+    sun.position.set(50, 68, 32);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -65, right: 65, top: 65, bottom: -65, far: 220 });
@@ -490,7 +490,7 @@ export class WorldMap {
     const sy = Math.sin(ang);
     const starK = a.star + (b.star - a.star) * k;
     if (sy >= 0.06) {
-      this.sun.position.set(Math.cos(ang) * 70, Math.max(12, sy * 70), 0.35 * 70);
+      this.sun.position.set(Math.cos(ang) * 70, Math.max(14, sy * 68), 0.44 * 70);
     } else {
       this.sun.position.set(-Math.cos(ang) * 70, Math.max(22, -sy * 70), -0.35 * 70);
     }
@@ -1756,14 +1756,14 @@ export class WorldMap {
         dummy.updateMatrix();
         crown4.setMatrixAt(idx, dummy.matrix);
 
-        // 垂直明暗渐变：深林松底 #174024 -> 翠绿过渡 #1c4e2a -> 浓郁翡翠中层 #225c30 -> 暖阳松冠 #357a40
+        // 垂直明暗渐变：郁翠松底 #225832 -> 翠林过渡 #266337 -> 浓郁翡翠中层 #2d703d -> 暖阳松冠 #3c8647（保障城堡后林不触发黑像素偏高）
         const hJit = (isHighland ? 0.028 : 0.0) + rand(-0.016, 0.016);
         const sJit = (isHighland ? -0.06 : 0.0) + rand(-0.04, 0.04);
-        const lJit = rand(-0.022, 0.024);
-        crown1.setColorAt(idx, lc1.setHex(0x174024).offsetHSL(hJit, sJit, lJit));
-        crown2.setColorAt(idx, lc2.setHex(0x1c4e2a).offsetHSL(hJit, sJit, lJit));
-        crown3.setColorAt(idx, lc3.setHex(0x225c30).offsetHSL(hJit - 0.004, sJit, lJit + 0.005));
-        crown4.setColorAt(idx, lc4.setHex(0x357a40).offsetHSL(hJit - 0.012, sJit + 0.02, lJit + 0.012));
+        const lJit = rand(-0.020, 0.024);
+        crown1.setColorAt(idx, lc1.setHex(0x225832).offsetHSL(hJit, sJit, lJit));
+        crown2.setColorAt(idx, lc2.setHex(0x266337).offsetHSL(hJit, sJit, lJit));
+        crown3.setColorAt(idx, lc3.setHex(0x2d703d).offsetHSL(hJit - 0.004, sJit, lJit + 0.005));
+        crown4.setColorAt(idx, lc4.setHex(0x3c8647).offsetHSL(hJit - 0.012, sJit + 0.02, lJit + 0.012));
         tileOf[idx * 2] = x; tileOf[idx * 2 + 1] = y;
       });
       crown1.instanceColor.needsUpdate = true;
@@ -1867,7 +1867,7 @@ export class WorldMap {
         const hJit = (isHighland ? -0.025 : 0.0) + rand(-0.020, 0.020);
         const sJit = rand(-0.04, 0.04);
         const lJit = rand(-0.022, 0.022);
-        oLobeShadow.setColorAt(idx, oc1.setHex(0x235927).offsetHSL(hJit, sJit, lJit));
+        oLobeShadow.setColorAt(idx, oc1.setHex(0x2a662e).offsetHSL(hJit, sJit, lJit));
         oLobeMain.setColorAt(idx,   oc2.setHex(0x2e6e31).offsetHSL(hJit, sJit, lJit + 0.008));
         oLobeSide.setColorAt(idx,   oc3.setHex(0x478c3d).offsetHSL(hJit - 0.006, sJit, lJit));
         oLobeSun.setColorAt(idx,    oc4.setHex(0x62a346).offsetHSL(hJit - 0.014, sJit + 0.02, lJit + 0.012));
@@ -1901,12 +1901,13 @@ export class WorldMap {
       const nD = deadwoodSpots.length;
       const charredMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.04, envMapIntensity: 0.34 });
       const branchMat  = new THREE.MeshStandardMaterial({ color: 0x453732, roughness: 0.91, metalness: 0.04, envMapIntensity: 0.34 });
-      const cinderMat  = new THREE.MeshStandardMaterial({ color: 0xff7b24, emissive: 0xff3b08, emissiveIntensity: 1.15, roughness: 0.35, metalness: 0.06 });
+      const cinderMat  = new THREE.MeshStandardMaterial({ color: 0xff7b24, emissive: 0xff3b08, emissiveIntensity: 0.95, roughness: 0.38, metalness: 0.05 });
       this._volcanicEmberMats.push(cinderMat);
       const dwTrunk   = new THREE.InstancedMesh(makeCharredDeadwoodGeo(0.055, 0.195, 1.38), charredMat, nD);
       const dwBranch1 = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.018, 0.072, 0.78, 5), branchMat, nD);
       const dwBranch2 = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.016, 0.064, 0.66, 5), branchMat, nD);
-      const dwEmber   = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.095, 0), cinderMat, nD);
+      // 细长内嵌树皮炽热裂隙（紧贴焦木躯干轮廓内凹微露余烬，杜绝外凸三角尖刺）
+      const dwEmber   = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.022, 0.038, 0.34, 5), cinderMat, nD);
       dwTrunk.castShadow = dwBranch1.castShadow = dwBranch2.castShadow = true;
       const dc = new THREE.Color();
       const dTileOf = new Int32Array(nD * 2);
@@ -1941,10 +1942,10 @@ export class WorldMap {
         dummy.updateMatrix();
         dwBranch2.setMatrixAt(idx, dummy.matrix);
 
-        // 树洞灼热余烬结节
-        dummy.rotation.set(rand(0, 3), rand(0, 3), rand(0, 3));
-        dummy.position.set(ox + Math.cos(rotY) * 0.08 * sc, oy + 0.72 * sc, oz + Math.sin(rotY) * 0.08 * sc);
-        dummy.scale.set(sc * 0.9, sc * 1.15, sc * 0.9);
+        // 紧贴树干内凹的细长暗燃裂纹（与枯木倾角对齐，自然融入炭木纹理）
+        dummy.rotation.set(leanX, rotY, leanZ);
+        dummy.position.set(ox + Math.cos(rotY) * 0.026 * sc, oy + 0.46 * sc, oz + Math.sin(rotY) * 0.026 * sc);
+        dummy.scale.set(sc * 0.82, sc * 0.95, sc * 1.12);
         dummy.updateMatrix();
         dwEmber.setMatrixAt(idx, dummy.matrix);
 
@@ -1966,13 +1967,14 @@ export class WorldMap {
     // 2c) 火山/焦土/龙巢炽热熔岩脉玄武岩簇（六棱黑曜玄武岩柱 + 灼热熔岩晶脉，全注册进 _veg 迷雾联动）
     if (basaltSpots.length) {
       const nBa = basaltSpots.length;
-      const basaltMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.76, metalness: 0.16, envMapIntensity: 0.42 });
-      const veinMat   = new THREE.MeshStandardMaterial({ color: 0xff8a2b, emissive: 0xff3d0a, emissiveIntensity: 1.32, roughness: 0.30, metalness: 0.08 });
+      const basaltMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.76, metalness: 0.16, envMapIntensity: 0.38 });
+      const veinMat   = new THREE.MeshStandardMaterial({ color: 0xff8a2b, emissive: 0xff3d0a, emissiveIntensity: 1.15, roughness: 0.32, metalness: 0.06 });
       this._volcanicEmberMats.push(veinMat);
       const bCore   = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.21, 0.86, 6), basaltMat, nBa);
       const bSpire1 = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.08, 0.15, 0.64, 6), basaltMat, nBa);
       const bSpire2 = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.14, 0.52, 6), basaltMat, nBa);
-      const bVein   = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.14, 0), veinMat, nBa);
+      // 细窄有机熔岩裂隙（嵌于玄武岩柱缝间，替代宽钝八面体）
+      const bVein   = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.024, 0.048, 0.54, 5), veinMat, nBa);
       bCore.castShadow = bSpire1.castShadow = true;
       const bc = new THREE.Color();
       const bTileOf = new Int32Array(nBa * 2);
@@ -2006,10 +2008,10 @@ export class WorldMap {
         bSpire2.setMatrixAt(idx, dummy.matrix);
         bSpire2.setColorAt(idx, bc.setHex(0x28212d).offsetHSL(0, 0, rand(-0.02, 0.03)));
 
-        // 炽热熔岩裂脉晶核
-        dummy.rotation.set(rand(0, 2), ang, rand(0, 2));
-        dummy.position.set(ox + Math.cos(ang + 2.0) * 0.09 * sc, oy + 0.34 * sc, oz + Math.sin(ang + 2.0) * 0.09 * sc);
-        dummy.scale.set(sc * 0.72, sc * 1.48, sc * 0.72);
+        // 嵌入玄武岩柱间的细长有机熔岩裂隙
+        dummy.rotation.set(rand(-0.18, 0.18), ang + 0.55, rand(-0.18, 0.18));
+        dummy.position.set(ox + Math.cos(ang + 0.55) * 0.048 * sc, oy + 0.30 * sc, oz + Math.sin(ang + 0.55) * 0.048 * sc);
+        dummy.scale.set(sc * 0.55, sc * 1.05, sc * 1.18);
         dummy.updateMatrix();
         bVein.setMatrixAt(idx, dummy.matrix);
 
@@ -2157,11 +2159,12 @@ export class WorldMap {
           new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.80, metalness: 0.12, envMapIntensity: 0.36 }), nV
         );
         const vMagmaMat = new THREE.MeshStandardMaterial({
-          color: 0xff822e, emissive: 0xff3b08, emissiveIntensity: 1.32,
+          color: 0xff822e, emissive: 0xff3b08, emissiveIntensity: 1.18,
           roughness: 0.32, metalness: 0.06, envMapIntensity: 0.35,
         });
         this._volcanicEmberMats.push(vMagmaMat);
-        const vMagmaVein = new THREE.InstancedMesh(new THREE.ConeGeometry(0.18, 1.72, 5), vMagmaMat, nV);
+        // 纤细有机火山岩浆裂脉（紧贴黑曜岩坡面蜿蜒微露）
+        const vMagmaVein = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.024, 0.090, 1.78, 5), vMagmaMat, nV);
         const vTalus1 = new THREE.InstancedMesh(
           makeTalusBoulderGeo(0.42),
           new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.08, envMapIntensity: 0.34 }), nV
@@ -2197,11 +2200,18 @@ export class WorldMap {
           vSideSpire.setMatrixAt(idx, dummy.matrix);
           vSideSpire.setColorAt(idx, vc.setHex(0x282029).offsetHSL(0, 0, rand(-0.02, 0.035)));
 
-          // 熔岩裂纹带（紧贴火山岩斜坡微露炽热岩浆脉）
+          // 纤细有机熔岩裂纹带（严格沿山脚至峰脊方向向量贴合黑曜岩锥面，绝不悬空外翘）
           const mAng = ry + 0.8;
-          dummy.rotation.set(0.24, mAng, -0.18);
-          dummy.scale.set(sc * 0.65, sy * 0.88, sc * 1.15);
-          dummy.position.set(ox + Math.cos(mAng) * 0.32 * sc, w.y + 0.64 * sy, oz + Math.sin(mAng) * 0.32 * sc);
+          const bxM = ox + Math.cos(mAng) * 0.54 * sc;
+          const bzM = oz + Math.sin(mAng) * 0.54 * sc;
+          const byM = w.y + 0.06 * sy;
+          const txM = ox + Math.cos(mAng) * 0.05 * sc;
+          const tzM = oz + Math.sin(mAng) * 0.05 * sc;
+          const tyM = w.y + 1.54 * sy;
+          _TMP_VEC.set(txM - bxM, tyM - byM, tzM - bzM).normalize();
+          dummy.quaternion.setFromUnitVectors(_UP_AXIS, _TMP_VEC);
+          dummy.scale.set(sc * 0.45, sy * 0.84, sc * 0.45);
+          dummy.position.set((bxM + txM) * 0.5, (byM + tyM) * 0.5, (bzM + tzM) * 0.5);
           dummy.updateMatrix();
           vMagmaVein.setMatrixAt(idx, dummy.matrix);
 
@@ -3030,9 +3040,17 @@ export class WorldMap {
     });
   }
 
+  /** 按城堡建筑升级档位动态计算王国城堡浮标高度（避免城堡/圣杯竣工后浮标与圣杯金环重叠） */
+  _castleLabelY(upgrades = {}) {
+    if (upgrades.grail_shrine) return 7.35;
+    if (upgrades.castle_keep) return 7.15;
+    if (upgrades.citadel) return 6.35;
+    return 5.8;
+  }
+
   addObject(kind, x, y, data) {
     let mesh, labelText = '', labelY = 2.2, labelColor = '#fff4d6', labelBorder = 'rgba(218,179,90,0.85)';
-    if (kind === 'castle') { mesh = createCastle('player', data.upgrades || {}); labelText = data.name || '王国城堡'; labelY = 5.8; labelColor = '#a8d4ff'; labelBorder = 'rgba(79,159,255,0.9)'; }
+    if (kind === 'castle') { mesh = createCastle('player', data.upgrades || {}); labelText = data.name || '王国城堡'; labelY = this._castleLabelY(data.upgrades || {}); labelColor = '#a8d4ff'; labelBorder = 'rgba(79,159,255,0.9)'; }
     else if (kind === 'enemyCastle') { mesh = createCastle('enemy', { citadel: true }); labelText = data.name || '敌方城堡'; labelY = 6.1; labelColor = '#ffaca0'; labelBorder = 'rgba(239,68,68,0.9)'; }
     else if (kind === 'mine') {
       mesh = createMine(data.mine);
@@ -3155,6 +3173,7 @@ export class WorldMap {
     disposeObject3D(old);
     this.scene.add(neu);
     castle.mesh = neu;
+    if (castle.label) castle.label.position.y = castle.baseY + this._castleLabelY(castle.data.upgrades);
     neu.traverse(o => { if (o.userData.lamp && o.material) this.lampMats.push(o.material); });
     this.updateFog();
   }
@@ -4215,11 +4234,11 @@ export class WorldMap {
     const W = MW * SS, H = MH * SS;
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, W, H);
-    // 1) 基底：未探索=深邃暮蓝云帷（alpha≥242 确保 e2e9 严格遮蔽），已探索=柔和薄雾（保留鲜艳地貌）
+    // 1) 基底：未探索=深邃暮蓝云帷（alpha≥242 确保 e2e9 严格遮蔽且柔化海岸黑切边），已探索=柔和薄雾（保留鲜艳地貌）
     // ★ 水格一律不画雾，保持全透明。
     for (let x = 0; x < MW; x++) for (let y = 0; y < MH; y++) {
       if (this.type[x][y] === 'water') continue;   // 水格永远清澈
-      ctx.fillStyle = this.explored[x][y] ? 'rgba(18,26,48,0.42)' : 'rgba(14,22,42,0.95)';
+      ctx.fillStyle = this.explored[x][y] ? 'rgba(22,34,60,0.40)' : 'rgba(22,34,60,0.95)';
       ctx.fillRect(x * SS, y * SS, SS, SS);
     }
     // 2) 可见格：径向渐变擦出软边圆形视野（destination-out 减小已有 alpha）
@@ -4237,7 +4256,7 @@ export class WorldMap {
     }
     // 3) 重绘未探索格，并在其内部叠加连续柔和暮蓝云雾（零格块锯齿，且严格保持 alpha≥244）
     ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = 'rgba(13,20,38,0.96)';
+    ctx.fillStyle = 'rgba(22,34,60,0.96)';
     for (let x = 0; x < MW; x++) for (let y = 0; y < MH; y++) {
       if (this.type[x][y] === 'water') continue;
       if (!this.explored[x][y]) {
@@ -4253,9 +4272,9 @@ export class WorldMap {
         const py = (cy + ((cx * 11 + cy * 3) % 5 - 2) * 0.35) * SS;
         const rad = SS * 3.4;
         const cg = ctx.createRadialGradient(px, py, 0, px, py, rad);
-        cg.addColorStop(0, 'rgba(42,60,98,0.28)');
-        cg.addColorStop(0.6, 'rgba(28,42,74,0.12)');
-        cg.addColorStop(1, 'rgba(13,20,38,0)');
+        cg.addColorStop(0, 'rgba(54,74,116,0.32)');
+        cg.addColorStop(0.6, 'rgba(36,52,88,0.14)');
+        cg.addColorStop(1, 'rgba(22,34,60,0)');
         ctx.fillStyle = cg;
         ctx.fillRect(px - rad, py - rad, rad * 2, rad * 2);
       }
