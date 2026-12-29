@@ -430,14 +430,14 @@ export function makeMine(kind) {
   return g;
 }
 
-// ---------- 资源拾取物（商业级 PBR 收藏道具：金属金币袋/堆、捆绑年轮原木、晶脉矿石簇、鎏金铁箍宝箱） ----------
+// ---------- 资源拾取物（商业级 PBR 收藏道具：HDR 金属反差校准零泛光，全共享几何零泄漏） ----------
 export function makePickup(kind) {
   const g = new THREE.Group();
   if (kind === 'gold') {
-    const goldBright = P(0xf7cd4c, { roughness: 0.22, metalness: 0.86, emissive: 0x6b4700, emissiveIntensity: 0.26, envMapIntensity: 0.78 });
-    const goldRich = P(0xdba528, { roughness: 0.28, metalness: 0.84, emissive: 0x4f3200, emissiveIntensity: 0.18, envMapIntensity: 0.74 });
-    const leatherMat = P(0x6b4226, { roughness: 0.78, metalness: 0.05, envMapIntensity: 0.45 });
-    const cordMat = P(0xe8c468, { roughness: 0.55, metalness: 0.25, envMapIntensity: 0.55 });
+    const goldBright = P(0xfad24d, { roughness: 0.24, metalness: 0.68, emissive: 0x7a5200, emissiveIntensity: 0.26, envMapIntensity: 0.56 });
+    const goldRich = P(0xe0a928, { roughness: 0.30, metalness: 0.64, emissive: 0x593900, emissiveIntensity: 0.20, envMapIntensity: 0.50 });
+    const leatherMat = P(0x633b20, { roughness: 0.80, metalness: 0.05, envMapIntensity: 0.40 });
+    const cordMat = P(0xdeb655, { roughness: 0.52, metalness: 0.30, envMapIntensity: 0.45 });
     // 鼓胀皮质金币袋（主体 + 束口褶 + 金色抽绳）
     const pouch = pbrPart(sphGeo(0.24), leatherMat, -0.18, 0.21, -0.08);
     pouch.scale.set(1.0, 0.92, 0.96);
@@ -447,7 +447,7 @@ export function makePickup(kind) {
       pbrPart(coneGeo(0.14, 0.12, 10), leatherMat, -0.18, 0.49, -0.08, Math.PI, 0, 0),
       pbrPart(torusGeo(0.115, 0.022, 6, 14), cordMat, -0.18, 0.42, -0.08, Math.PI / 2, 0, 0, false)
     );
-    // 三叠错落厚金币塔（单枚压边金币叠加，金属反光清晰）
+    // 三叠错落厚金币塔（压边金币交替反光清晰）
     const stackDefs = [
       [0.16, 0.06, 5],
       [0.02, 0.24, 3],
@@ -467,12 +467,12 @@ export function makePickup(kind) {
       pbrPart(cylGeo(0.09, 0.14, 0.28, 4), goldBright, -0.20, 0.08, 0.18, Math.PI / 2, Math.PI / 4, 0.35)
     );
   } else if (kind === 'wood') {
-    const barkDark = P(0x614023, { roughness: 0.90, metalness: 0.02, envMapIntensity: 0.42 });
-    const barkWarm = P(0x7c542e, { roughness: 0.88, metalness: 0.02, envMapIntensity: 0.44 });
-    const heartwood = P(0xdec597, { roughness: 0.78, metalness: 0.02, envMapIntensity: 0.48 });
-    const ringCore = P(0xa87c49, { roughness: 0.82, metalness: 0.02, envMapIntensity: 0.45 });
-    const ropeMat = P(0xc4a46a, { roughness: 0.85, metalness: 0.04, envMapIntensity: 0.45 });
-    const steelMat = P(0xb0bccb, { roughness: 0.32, metalness: 0.78, envMapIntensity: 0.72 });
+    const barkDark = P(0x5b3b1f, { roughness: 0.90, metalness: 0.02, envMapIntensity: 0.38 });
+    const barkWarm = P(0x754e29, { roughness: 0.88, metalness: 0.02, envMapIntensity: 0.40 });
+    const heartwood = P(0xd6bc8c, { roughness: 0.78, metalness: 0.02, envMapIntensity: 0.42 });
+    const ringCore = P(0x9e7342, { roughness: 0.82, metalness: 0.02, envMapIntensity: 0.40 });
+    const ropeMat = P(0xba995f, { roughness: 0.85, metalness: 0.04, envMapIntensity: 0.40 });
+    const steelMat = P(0xa4b2c4, { roughness: 0.28, metalness: 0.82, envMapIntensity: 0.54 });
     // 3-2-1 金字塔原木垛（带浅色年轮木芯端面！）
     const logPos = [
       [0, 0.11, -0.22, 0], [0, 0.11, 0.0, 1], [0, 0.11, 0.22, 0],
@@ -486,29 +486,25 @@ export function makePickup(kind) {
         pbrPart(cylGeo(0.042, 0.042, 0.86, 8), ringCore, lx, ly, lz, 0, 0, Math.PI / 2, false)
       );
     }
-    // 两道捆扎麻绳箍带
     for (const rx of [-0.24, 0.24]) {
       const band = pbrPart(torusGeo(0.285, 0.024, 6, 16), ropeMat, rx, 0.24, 0, 0, Math.PI / 2, 0, false);
       band.scale.set(1.06, 0.92, 1);
       g.add(band);
     }
-    // 顶部斜插一把精致伐木小手斧，凸显木料收藏品辨识度
     g.add(
       pbrPart(cylGeo(0.022, 0.025, 0.42, 6), barkWarm, 0.08, 0.64, 0.02, 0.18, 0.2, -0.45),
       pbrPart(boxGeo(0.16, 0.11, 0.03), steelMat, -0.02, 0.56, 0.0, 0.18, 0.2, -0.45)
     );
   } else if (kind === 'ore') {
-    const rockDark = P(0x4b515c, { roughness: 0.88, metalness: 0.12, envMapIntensity: 0.48 });
-    const rockMid = P(0x666e7b, { roughness: 0.82, metalness: 0.18, envMapIntensity: 0.52 });
-    const ironGlint = P(0xb6c4d6, { roughness: 0.24, metalness: 0.82, envMapIntensity: 0.78 });
-    const crystalVein = P(0x93c5fd, { roughness: 0.18, metalness: 0.45, emissive: 0x2563eb, emissiveIntensity: 0.34, envMapIntensity: 0.75 });
-    // 厚重花岗矿岩基座 + 簇生精铁矿晶尖峰与闪光金属脉
+    const rockDark = P(0x464c57, { roughness: 0.88, metalness: 0.12, envMapIntensity: 0.42 });
+    const rockMid = P(0x5e6674, { roughness: 0.82, metalness: 0.18, envMapIntensity: 0.44 });
+    const ironGlint = P(0xa8b8cc, { roughness: 0.22, metalness: 0.86, envMapIntensity: 0.56 });
+    const crystalVein = P(0x7cb9fa, { roughness: 0.20, metalness: 0.42, emissive: 0x2563eb, emissiveIntensity: 0.28, envMapIntensity: 0.52 });
     const baseRock = pbrPart(dodecGeo(0.32), rockDark, 0, 0.18, 0, 0.2, 0.4, 0.1);
     baseRock.scale.set(1.18, 0.72, 1.05);
     const sideRock = pbrPart(dodecGeo(0.22), rockMid, 0.26, 0.14, 0.14, 0.5, 0.9, 0.2);
     const backRock = pbrPart(dodecGeo(0.19), rockDark, -0.24, 0.12, -0.14, 0.3, 1.4, 0.4);
     g.add(baseRock, sideRock, backRock);
-    // 多角度金属晶体矿簇
     const shards = [
       [0.02, 0.40, 0.02, 0.12, 0.3, -0.10, 0.13, 0.46, ironGlint],
       [-0.14, 0.34, 0.12, 0.35, 0.6, 0.32, 0.10, 0.36, crystalVein],
@@ -519,27 +515,23 @@ export function makePickup(kind) {
     for (const [x, y, z, rx, ry, rz, r, h, mat] of shards) {
       g.add(pbrPart(coneGeo(r, h, 5), mat, x, y, z, rx, ry, rz));
     }
-    // 晶核星辉棱钻
     g.add(pbrPart(octGeo(0.10), crystalVein, -0.04, 0.32, 0.16, 0.3, 0.6, 0.2, false));
   } else {
-    // 商业级鎏金铁箍秘宝宝箱（胡桃木箱身 + 拱形微启箱盖 + 锻铁包角 + 鎏金框边 + 发光金锁扣 + 溢出金币堆）
-    const woodMat = P(0x633a1d, { roughness: 0.72, metalness: 0.06, envMapIntensity: 0.48 });
-    const woodLidMat = P(0x784825, { roughness: 0.68, metalness: 0.06, envMapIntensity: 0.50 });
-    const ironMat = P(0x363e4a, { roughness: 0.36, metalness: 0.78, envMapIntensity: 0.68 });
-    const goldTrim = P(0xf5c542, { roughness: 0.24, metalness: 0.84, emissive: 0x6b4700, emissiveIntensity: 0.26, envMapIntensity: 0.78 });
-    const claspGlow = P(0xffe066, { roughness: 0.18, metalness: 0.62, emissive: 0xf59e0b, emissiveIntensity: 0.72, envMapIntensity: 0.75 });
-    // 箱体与底脚
+    // 商业级鎏金铁箍秘宝宝箱（校准 HDR 金属对比度防过曝泛光 + 溢出宝石金币粒）
+    const woodMat = P(0x5e361a, { roughness: 0.72, metalness: 0.06, envMapIntensity: 0.42 });
+    const woodLidMat = P(0x734422, { roughness: 0.68, metalness: 0.06, envMapIntensity: 0.44 });
+    const ironMat = P(0x3a4350, { roughness: 0.34, metalness: 0.80, envMapIntensity: 0.52 });
+    const goldTrim = P(0xf5c844, { roughness: 0.25, metalness: 0.68, emissive: 0x724c00, emissiveIntensity: 0.24, envMapIntensity: 0.55 });
+    const claspGlow = P(0xfcd55a, { roughness: 0.22, metalness: 0.52, emissive: 0xd98a00, emissiveIntensity: 0.46, envMapIntensity: 0.54 });
     g.add(
       pbrPart(boxGeo(0.62, 0.32, 0.42), woodMat, 0, 0.17, 0),
       pbrPart(boxGeo(0.66, 0.05, 0.46), ironMat, 0, 0.03, 0),
       pbrPart(boxGeo(0.65, 0.045, 0.45), goldTrim, 0, 0.31, 0)
     );
-    // 锻铁加固竖箍带（左右双环）
     for (const bx of [-0.24, 0.24]) {
       g.add(pbrPart(boxGeo(0.065, 0.34, 0.45), ironMat, bx, 0.17, 0));
       g.add(pbrPart(boxGeo(0.03, 0.35, 0.46), goldTrim, bx, 0.17, 0));
     }
-    // 略微开启的拱形桶盖（后铰链翻起，露出闪耀财宝）
     const lidPivot = new THREE.Group();
     lidPivot.position.set(0, 0.33, -0.20);
     lidPivot.rotation.x = -0.34;
@@ -553,9 +545,10 @@ export function makePickup(kind) {
       pbrPart(boxGeo(0.65, 0.04, 0.05), goldTrim, 0, 0.03, 0.41)
     );
     g.add(lidPivot);
-    // 箱内溢出的璀璨金币辉光 + 前方鎏金发光锁扣
     g.add(
       pbrPart(boxGeo(0.50, 0.08, 0.30), claspGlow, 0, 0.32, 0.02, 0, 0, 0, false),
+      pbrPart(octGeo(0.046), goldTrim, -0.12, 0.37, 0.08, 0, 0.4, 0, false),
+      pbrPart(octGeo(0.042), goldTrim, 0.11, 0.37, 0.06, 0.3, 0, 0, false),
       pbrPart(boxGeo(0.13, 0.14, 0.05), goldTrim, 0, 0.27, 0.225),
       pbrPart(octGeo(0.052), claspGlow, 0, 0.27, 0.255, 0, 0, 0, false)
     );
@@ -563,18 +556,20 @@ export function makePickup(kind) {
   return g;
 }
 
-// ---------- 宝物（悬浮双环圣物石台 + 鎏金托爪 + 璀璨多面晶核） ----------
+// ---------- 宝物（悬浮双环圣物石台 + 鎏金托爪 + 清晰反差多面晶核，HDR 零泛光过曝） ----------
 export function makeArtifact(color) {
   const g = new THREE.Group();
   const baseCol = color || 0xf59e0b;
-  const stoneMat = P(0xc8bfb0, { roughness: 0.78, metalness: 0.08, envMapIntensity: 0.50 });
-  const goldMat = P(0xf5c542, { roughness: 0.25, metalness: 0.84, emissive: 0x6b4700, emissiveIntensity: 0.24, envMapIntensity: 0.78 });
-  const gemMat = P(baseCol, { roughness: 0.16, metalness: 0.35, emissive: baseCol, emissiveIntensity: 0.58, envMapIntensity: 0.85 });
-  const ringGlowMat = P(baseCol, { roughness: 0.22, metalness: 0.52, emissive: baseCol, emissiveIntensity: 0.48, envMapIntensity: 0.75 });
+  const stoneMat = P(0xbfb5a4, { roughness: 0.80, metalness: 0.06, envMapIntensity: 0.42 });
+  const bronzeMat = P(0x6b502a, { roughness: 0.44, metalness: 0.68, envMapIntensity: 0.46 });
+  const goldMat = P(0xf5c844, { roughness: 0.24, metalness: 0.70, emissive: 0x6e4900, emissiveIntensity: 0.22, envMapIntensity: 0.55 });
+  const gemMat = P(baseCol, { roughness: 0.18, metalness: 0.32, emissive: baseCol, emissiveIntensity: 0.40, envMapIntensity: 0.54 });
+  const ringGlowMat = P(baseCol, { roughness: 0.24, metalness: 0.50, emissive: baseCol, emissiveIntensity: 0.34, envMapIntensity: 0.50 });
 
-  // 雕花阶梯圣物石座 + 鎏金四向托爪
+  // 雕花阶梯圣物石座 + 青铜阴影槽 + 鎏金四向托爪
   g.add(
     pbrPart(cylGeo(0.32, 0.40, 0.12, 8), stoneMat, 0, 0.06, 0),
+    pbrPart(torusGeo(0.35, 0.022, 6, 18), bronzeMat, 0, 0.12, 0, Math.PI / 2, 0, 0, false),
     pbrPart(cylGeo(0.24, 0.29, 0.10, 8), stoneMat, 0, 0.17, 0),
     pbrPart(torusGeo(0.27, 0.024, 6, 18), goldMat, 0, 0.22, 0, Math.PI / 2, 0, 0, false)
   );
