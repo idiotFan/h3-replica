@@ -636,17 +636,32 @@ export function makeObstacle() {
   return g;
 }
 
-// ---------- 装饰树（三层错落奇幻古松 + 粗壮树干 + 共享几何防泄漏） ----------
+// ---------- 装饰树（四层错角高山针叶古松 + 粗壮树根干 + 深松至翠林阶梯渐层 + 全共享几何防泄漏） ----------
 export function makeTree() {
   const g = new THREE.Group();
-  const trunkMat = P(0x5c3e20, { roughness: 0.92, metalness: 0.02, envMapIntensity: 0.42 });
-  const leaf1 = P(0x2d5a2b, { roughness: 0.86, metalness: 0.02, envMapIntensity: 0.45 });
-  const leaf2 = P(0x3f7a38, { roughness: 0.84, metalness: 0.02, envMapIntensity: 0.46 });
-  const leaf3 = P(0x589b49, { roughness: 0.82, metalness: 0.02, envMapIntensity: 0.48 });
-  g.add(mesh(cylGeo(0.08, 0.14, 0.62, 7), trunkMat, 0, 0.31, 0));
-  const c1 = mesh(coneGeo(0.56, 0.92, 7), leaf1, 0, 0.88, 0);
-  const c2 = mesh(coneGeo(0.42, 0.80, 7), leaf2, 0, 1.38, 0); c2.rotation.y = 0.45;
-  const c3 = mesh(coneGeo(0.26, 0.64, 7), leaf3, 0, 1.82, 0); c3.rotation.y = 0.9;
-  g.add(c1, c2, c3);
+  const trunkMat = P(0x5a3b22, { roughness: 0.94, metalness: 0.02, envMapIntensity: 0.38 });
+  const rootMat = P(0x462c18, { roughness: 0.95, metalness: 0.02, envMapIntensity: 0.36 });
+  const pineBase = P(0x173f22, { roughness: 0.92, metalness: 0.02, envMapIntensity: 0.36 });
+  const pineLow  = P(0x21552e, { roughness: 0.89, metalness: 0.02, envMapIntensity: 0.39 });
+  const pineMid  = P(0x2d6e3a, { roughness: 0.86, metalness: 0.02, envMapIntensity: 0.40 });
+  const pineTop  = P(0x3e8647, { roughness: 0.84, metalness: 0.02, envMapIntensity: 0.42 });
+
+  // 粗壮锥形主干 + 三向抓地树根
+  g.add(pbrPart(cylGeo(0.11, 0.19, 0.78, 7), trunkMat, 0, 0.38, 0));
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.4;
+    g.add(pbrPart(coneGeo(0.09, 0.34, 5), rootMat, Math.cos(a) * 0.16, 0.10, Math.sin(a) * 0.16, Math.sin(a) * 0.50, 0, -Math.cos(a) * 0.50));
+  }
+
+  // 四层宽展阶梯针叶松冠（每层错开约半个棱角形成星芒松枝剪影 + 明显明暗阶差）
+  const t1 = pbrPart(coneGeo(0.74, 0.62, 7), pineBase, 0.02, 0.80, -0.02, 0.04, 0.00, -0.03);
+  const t2 = pbrPart(coneGeo(0.60, 0.56, 7), pineLow, -0.03, 1.24, 0.03, -0.03, 0.45, 0.04);
+  const t3 = pbrPart(coneGeo(0.45, 0.52, 7), pineMid, 0.02, 1.66, -0.02, 0.03, 0.90, -0.03);
+  const t4 = pbrPart(coneGeo(0.28, 0.50, 6), pineTop, -0.01, 2.08, 0.01, -0.02, 1.35, 0.02);
+  // 三簇探出枝桠（打破对称圆锥轮廓，俯视与平视皆显苍劲古松质感）
+  const b1 = pbrPart(coneGeo(0.36, 0.44, 6), pineBase, 0.38, 0.78, 0.22, 0.18, 0.4, -0.26);
+  const b2 = pbrPart(coneGeo(0.32, 0.42, 6), pineLow, -0.34, 1.06, -0.20, -0.16, 1.1, 0.24);
+  const b3 = pbrPart(coneGeo(0.26, 0.38, 6), pineMid, 0.22, 1.44, -0.26, -0.15, 1.9, -0.18);
+  g.add(t1, t2, t3, t4, b1, b2, b3);
   return g;
 }
