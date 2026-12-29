@@ -19,6 +19,10 @@ let ambientSrc = null;
 let ambientGain = null;
 let ambientLfo = null;
 let ambientWildlifeTimer = null;
+let mapMusicTimer = null;
+let mapMusicGain = null;
+let mapMusicStep = 0;
+let mapMusicDucked = false;
 let mapNightFactor = 0;
 
 export function setMapNightFactor(v) {
@@ -28,7 +32,7 @@ export function setMapNightFactor(v) {
 export function bindAudioContext(ac) { ctxRef = ac; }
 export function setExMuted(m) {
   mutedFlag = !!m;
-  if (mutedFlag) { stopBattleMusic(); stopCastleMusic(); stopMapAmbience(); }
+  if (mutedFlag) { stopBattleMusic(); stopCastleMusic(); stopMapMusic(); stopMapAmbience(); }
 }
 
 export function getVolumes() {
@@ -46,6 +50,10 @@ export function setVolumes({ master, bgm, sfx } = {}) {
   }
   if (ambientGain && ctxRef) {
     ambientGain.gain.setTargetAtTime(0.032 * masterVol * bgmVol, ctxRef.currentTime, 0.12);
+  }
+  if (mapMusicGain && ctxRef) {
+    const target = mapMusicDucked ? 0.0004 : (0.052 * masterVol * bgmVol);
+    mapMusicGain.gain.setTargetAtTime(target, ctxRef.currentTime, 0.12);
   }
 }
 export function effectiveBgmGain(base = 0.35) { return mutedFlag ? 0 : base * masterVol * bgmVol; }
@@ -349,6 +357,10 @@ export function startCastleMusic() {
   if (mutedFlag) return;
   const ac = ensureAC();
   if (!ac || ac.state === 'suspended') return;
+  if (mapMusicGain && ctxRef) {
+    mapMusicDucked = true;
+    try { mapMusicGain.gain.setTargetAtTime(0.0004, ctxRef.currentTime, 0.15); } catch (e) {}
+  }
   castleGain = ac.createGain();
   castleGain.gain.setValueAtTime(0.0008, ac.currentTime);
   castleGain.gain.linearRampToValueAtTime(0.11 * masterVol * bgmVol, ac.currentTime + 0.65);
@@ -380,6 +392,12 @@ export function startCastleMusic() {
 
 export function stopCastleMusic() {
   if (castleTimer) { clearInterval(castleTimer); castleTimer = null; }
+  if (mapMusicDucked && mapMusicGain && ctxRef && !mutedFlag) {
+    mapMusicDucked = false;
+    try { mapMusicGain.gain.setTargetAtTime(0.052 * masterVol * bgmVol, ctxRef.currentTime, 0.22); } catch (e) {}
+  } else {
+    mapMusicDucked = false;
+  }
   if (castleGain && ctxRef) {
     const g = castleGain;
     castleGain = null;
@@ -393,8 +411,107 @@ export function stopCastleMusic() {
   }
 }
 
-/** 大地图轻柔海岸微风与远潮环境音（柔和滤波粉噪 + 慢速潮汐起伏，不喧宾夺主） */
+/** 大地图田园奇幻长笛音色（柔和气声 + 温暖正弦微颤，与城堡竖琴/战场管弦统一调式） */
+function pastoralFlute(ac, dest, t, freq, dur = 0.85, vol = 0.16, pan = -0.18) {
+  const osc = ac.createOscillator();
+  const lfo = ac.createOscillator();
+  const lfoG = ac.createGain();
+  const filt = ac.createBiquadFilter();
+  const g = ac.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(freq, t);
+  lfo.type = 'sine';
+  lfo.frequency.setValueAtTime(4.8, t);
+  lfoG.gain.setValueAtTime(freq * 0.006, t);
+  lfo.connect(lfoG); lfoG.connect(osc.frequency);
+  filt.type = 'lowpass';
+  filt.frequency.setValueAtTime(1450, t);
+  filt.frequency.exponentialRampToValueAtTime(860, t + dur);
+  g.gain.setValueAtTime(0.0005, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.09);
+  g.gain.setValueAtTime(vol * 0.84, t + dur * 0.65);
+  g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+  osc.connect(filt); filt.connect(g);
+  connectWithPan(ac, g, dest, pan);
+  osc.start(t); lfo.start(t);
+  osc.stop(t + dur + 0.06); lfo.stop(t + dur + 0.06);
+  // 极轻微木笛起吹气声
+  noiseBurst(ac, dest, t, { dur: 0.07, vol: vol * 0.12, filterType: 'bandpass', freqStart: freq * 1.9, freqEnd: freq * 1.4, q: 3.5, attack: 0.02, pan });
+}
+
+/** 启动大地图奇幻探索伴奏（D Dorian / G Major 长笛 + 立体声竖琴 + 柔和弦乐垫音，随昼夜自然变化） */
+export function startMapMusic() {
+  stopMapMusic();
+  if (mutedFlag) return;
+  const ac = ensureAC();
+  if (!ac || ac.state === 'suspended') return;
+  try {
+    mapMusicDucked = !!castleTimer;
+    mapMusicGain = ac.createGain();
+    mapMusicGain.gain.setValueAtTime(0.0005, ac.currentTime);
+    const target = mapMusicDucked ? 0.0004 : (0.052 * masterVol * bgmVol);
+    mapMusicGain.gain.linearRampToValueAtTime(target, ac.currentTime + 1.1);
+    mapMusicGain.connect(ac.destination);
+    mapMusicStep = 0;
+
+    // 统一中世纪史诗调式：D Dorian 悠远行旅旋律与分解竖琴（衔接城堡 C/Am 与战斗 D Minor）
+    const harpSeq = [
+      293.66, 349.23, 440.00, 523.25, 440.00, 349.23,
+      261.63, 329.63, 392.00, 493.88, 392.00, 329.63,
+      220.00, 293.66, 349.23, 440.00, 392.00, 329.63,
+      196.00, 246.94, 293.66, 392.00, 349.23, 293.66,
+    ];
+    const flutePhrase = [
+      587.33, 0, 0, 659.25, 587.33, 0,
+      523.25, 0, 440.00, 0, 0, 0,
+      440.00, 0, 523.25, 587.33, 0, 523.25,
+      493.88, 0, 440.00, 0, 392.00, 0,
+    ];
+    mapMusicTimer = setInterval(() => {
+      if (mutedFlag || !ctxRef || !mapMusicGain || ctxRef.state !== 'running' || mapMusicDucked) return;
+      try {
+        const t = ctxRef.currentTime + 0.025;
+        const s = mapMusicStep++;
+        const hf = harpSeq[s % harpSeq.length];
+        const isNight = mapNightFactor >= 0.55;
+        // 夜晚放缓竖琴密度，突出静谧星夜氛围
+        if (!isNight || s % 2 === 0) {
+          const pan = ((s % 6) - 2.5) * 0.14;
+          harpPluck(ctxRef, mapMusicGain, t, hf, isNight ? 1.85 : 1.35, (s % 6 === 0 ? 0.24 : 0.14), pan);
+        }
+        // 每 6 拍铺入温暖低音弦乐垫音
+        if (s % 6 === 0) {
+          castlePad(ctxRef, mapMusicGain, t, hf * 0.5, 3.1, isNight ? 0.11 : 0.085);
+        }
+        // 白昼轻吹田园长笛主题（夜幕时更低柔空灵）
+        const fl = flutePhrase[s % flutePhrase.length];
+        if (fl > 0 && (!isNight || s % 12 === 0)) {
+          pastoralFlute(ctxRef, mapMusicGain, t, isNight ? fl * 0.5 : fl, isNight ? 1.3 : 0.92, isNight ? 0.11 : 0.15, -0.22);
+        }
+      } catch (e) {}
+    }, 540);
+  } catch (e) {}
+}
+
+export function stopMapMusic() {
+  if (mapMusicTimer) { clearInterval(mapMusicTimer); mapMusicTimer = null; }
+  mapMusicDucked = false;
+  if (mapMusicGain && ctxRef) {
+    const g = mapMusicGain;
+    mapMusicGain = null;
+    try {
+      const t = ctxRef.currentTime;
+      g.gain.cancelScheduledValues(t);
+      g.gain.setValueAtTime(g.gain.value, t);
+      g.gain.linearRampToValueAtTime(0.0002, t + 0.30);
+      setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 340);
+    } catch (e) {}
+  }
+}
+
+/** 大地图轻柔海岸微风与远潮环境音（柔和滤波粉噪 + 慢速潮汐起伏 + 统一探索乐章，不喧宾夺主） */
 export function startMapAmbience() {
+  startMapMusic();
   if (mutedFlag || ambientSrc) return;
   const ac = ensureAC();
   if (!ac || ac.state === 'suspended') return;
@@ -477,6 +594,7 @@ export function startMapAmbience() {
 }
 
 export function stopMapAmbience() {
+  stopMapMusic();
   if (ambientWildlifeTimer) { clearInterval(ambientWildlifeTimer); ambientWildlifeTimer = null; }
   if (!ambientSrc && !ambientGain) return;
   const src = ambientSrc, g = ambientGain, lfo = ambientLfo;

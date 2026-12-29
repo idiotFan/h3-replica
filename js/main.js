@@ -308,18 +308,39 @@ const ui = new UI({
     if (state.mode !== 'battle' || !battle || battle.busy || battle.activeSpell) return;
     const st = battle.stacks.find(s => s.id === stackId && s.alive);
     if (!st) return;
+    const en = getLang() === 'en';
     const reachCnt = battle.previewEnemyThreat(st);
     const t = st.t;
     const tr = (UNIT_TRAITS[st.type] || []).map(x => x.name).join(' · ');
+    const buffs = [
+      st.defending && (en ? '🛡 Defend' : '🛡 防御'),
+      st.blessRounds > 0 && `✦ ${en ? 'Bless' : '祝福'}(${st.blessRounds})`,
+      st.prayerRounds > 0 && `☀ ${en ? 'Prayer' : '祈祷'}(${st.prayerRounds})`,
+      st.shieldRounds > 0 && `🛡 ${en ? 'Shield' : '护盾'}(${st.shieldRounds})`,
+      st.enraged && (en ? '🔥 Enraged' : '🔥 狂怒'),
+      st.bloodlustRounds > 0 && `🩸 ${en ? 'Fury' : '嗜血'}(${st.bloodlustRounds})`,
+      (st.spdBonus || 0) > 0 && (en ? '⚡ Haste' : '⚡ 加速'),
+      st.slowRounds > 0 && `❄ ${en ? 'Slow' : '减速'}(${st.slowRounds})`,
+      st.blindRounds > 0 && `👁 ${en ? 'Blind' : '失明'}(${st.blindRounds})`,
+    ].filter(Boolean);
+    const buffLine = buffs.length
+      ? `<div class="tt-trait">${i18nT('q.buffs', '当前状态')}：${buffs.join(' · ')}</div>`
+      : '';
+    const retalSpent = st.retaliated || st.retaliationsLeft <= 0;
+    const retalLine = st.retaliationsLeft > 50
+      ? `<div class="tt-safe">${i18nT('q.retalInf', '✓ 无限反击')}</div>`
+      : retalSpent
+        ? `<div class="tt-warn">${i18nT('q.retalSpent', '✕ 本回合已消耗反击')}</div>`
+        : `<div class="tt-safe">${i18nT('q.retalReady', '✓ 可反击')}（${st.retaliationsLeft}）</div>`;
     const threatLine = st.side === 1
       ? (battle.canShoot(st)
         ? `<div class="tt-warn">🏹 远程火力：全图射程威胁</div>`
         : `<div class="tt-warn">⚔ 威胁范围：已于棋盘红格标出 ${reachCnt} 格可达域</div>`)
       : `<div class="tt-safe">✦ 已于战场高亮标出友军位置</div>`;
     ui.showTooltip(ev.clientX, ev.clientY - 12,
-      `<b style="color:${st.side === 0 ? '#93c5fd' : '#fca5a5'}">${st.side === 0 ? '我方' : '敌方'} · ${t.name} x${st.count}</b><br>` +
-      `生命 ${st.topHP}/${t.hp} · 攻${t.atk} 防${t.def} · 伤${t.dmg[0]}-${t.dmg[1]} · 速${battle.effSpd(st)}<br>` +
-      `剩余反击：${st.retaliationsLeft > 50 ? '无限' : st.retaliationsLeft}${threatLine}` +
+      `<b style="color:${st.side === 0 ? '#93c5fd' : '#fca5a5'}">${st.side === 0 ? (en ? 'Ally' : '我方') : (en ? 'Enemy' : '敌方')} · ${t.name} x${st.count}</b><br>` +
+      `${en ? 'HP' : '生命'} ${st.topHP}/${t.hp} · ${en ? 'ATK' : '攻'}${t.atk} ${en ? 'DEF' : '防'}${t.def} · ${en ? 'DMG' : '伤'}${t.dmg[0]}-${t.dmg[1]} · ${en ? 'SPD' : '速'}${battle.effSpd(st)}` +
+      `${buffLine}${retalLine}${threatLine}` +
       (tr ? `<div class="tt-trait">✦ ${tr}</div>` : ''));
   },
   onQueueLeave: () => {
@@ -1752,8 +1773,18 @@ function glideCameraTo(tx, tz, camY = 17, camDz = 13, dur = 0.42) {
   });
 }
 
+let _battleIntroCamTween = null;
+function cancelBattleIntroCam() {
+  if (_battleIntroCamTween) {
+    _battleIntroCamTween.dead = true;
+    _battleIntroCamTween = null;
+  }
+}
+controls.addEventListener('start', cancelBattleIntroCam);
+
 function cycleBattleCamera() {
   if (state.mode !== 'battle') return;
+  cancelBattleIntroCam();
   battleCamPreset = (battleCamPreset + 1) % BATTLE_CAM_PRESETS.length;
   const p = BATTLE_CAM_PRESETS[battleCamPreset];
   const fromT = controls.target.clone(), toT = new THREE.Vector3(...p.target);
@@ -1771,6 +1802,7 @@ function cycleBattleCamera() {
 
 let _camPunchTween = null;
 function resetBattleCameraPunch() {
+  cancelBattleIntroCam();
   if (_camPunchTween) { _camPunchTween.dead = true; _camPunchTween = null; }
   if (camera.fov !== 50) {
     camera.fov = 50;
@@ -1782,6 +1814,7 @@ function resetBattleCameraPunch() {
 function triggerBattleCameraPunch(worldPos, strength = 0.3) {
   void worldPos;
   if (state.mode !== 'battle') return;
+  cancelBattleIntroCam();
   if (_camPunchTween) { _camPunchTween.dead = true; _camPunchTween = null; }
   const s = clamp(Number(strength) || 0.3, 0.08, 0.85);
   const drop = s * 7.5;
@@ -1828,8 +1861,22 @@ function setCameraBattle() {
   const portraitScale = camera.aspect < 1 ? Math.min(2.55, 1.18 / Math.max(0.45, camera.aspect)) : 1;
   controls.minDistance = 9; controls.maxDistance = Math.round(32 * portraitScale);
   controls.minPolarAngle = 0.25; controls.maxPolarAngle = 1.2;
-  controls.target.set(0, 0, 0.5);
-  camera.position.set(0, 16 * portraitScale, 13.5 * portraitScale);
+  const toT = new THREE.Vector3(0, 0, 0.5);
+  const toP = new THREE.Vector3(0, 16 * portraitScale, 13.5 * portraitScale);
+  const fromT = new THREE.Vector3(0, 0.35, 0.85);
+  const fromP = new THREE.Vector3(0, 18.6 * portraitScale, 16.2 * portraitScale);
+  controls.target.copy(fromT);
+  camera.position.copy(fromP);
+  // 0.45s 电影级入场镜头平缓落位（玩家拖拽/缩放/触发镜头微震时立即让权）
+  _battleIntroCamTween = Tweens.add({
+    dur: 0.45, ease: easeOut,
+    onUpdate: k => {
+      if (state.mode !== 'battle') { cancelBattleIntroCam(); return; }
+      controls.target.lerpVectors(fromT, toT, k);
+      camera.position.lerpVectors(fromP, toP, k);
+    },
+    onDone: () => { _battleIntroCamTween = null; },
+  });
 }
 
 // ---------- 游戏流程 ----------
@@ -2920,6 +2967,9 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
       const rec = {
         day: state.day,
         title: encounterObj.data.name || UNITS[encounterObj.data.stacks?.[0]?.type]?.name || '遭遇战',
+        win: true,
+        reward,
+        xpGain,
         rounds: report.rounds || 1,
         kills,
         healed: report.healed || 0,
