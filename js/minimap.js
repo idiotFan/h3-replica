@@ -63,42 +63,64 @@ export class Minimap {
     this.t = 1;
     this.getViewTile = getViewTile || null;
     this._dragging = false;
+    this._hoverObj = null;
+    this._hoverTile = null;
     this.cv.style.cursor = 'grab';
     this.cv.title = '点击或按住拖动快速平移大地图镜头';
     const tileFromEvent = e => {
       const r = this.cv.getBoundingClientRect();
       if (!r.width || !r.height) return null;
+      const fx = (e.clientX - r.left) / r.width * MAP.W;
+      const fy = (e.clientY - r.top) / r.height * MAP.H;
       return {
-        tx: Math.max(0, Math.min(MAP.W - 1, Math.floor((e.clientX - r.left) / r.width * MAP.W))),
-        ty: Math.max(0, Math.min(MAP.H - 1, Math.floor((e.clientY - r.top) / r.height * MAP.H))),
+        tx: Math.max(0, Math.min(MAP.W - 1, Math.floor(fx))),
+        ty: Math.max(0, Math.min(MAP.H - 1, Math.floor(fy))),
+        fx, fy,
       };
     };
     const panToEvent = e => {
       const pos = tileFromEvent(e);
       if (pos) onClickTile(pos.tx, pos.ty);
     };
+    const strategicRank = o => {
+      if (o.kind === 'castle' || o.kind === 'enemyCastle') return 0;
+      if (o.kind === 'monster' && o.data?.boss) return 1;
+      if (o.kind === 'landmark' && o.data?.landmark === 'grail_site') return 2;
+      if (o.kind === 'landmark') return 3;
+      if (o.kind === 'enemyHero') return 4;
+      if (o.kind === 'mine') return 5;
+      if (o.kind === 'artifact') return 6;
+      return 7;
+    };
     const updateHoverTip = e => {
       const pos = tileFromEvent(e);
       if (!pos) return;
-      const { tx, ty } = pos;
+      const { tx, ty, fx, fy } = pos;
       const exp = this.world.explored;
       const isWater = this.world.type?.[tx]?.[ty] === 'water';
       const isExplored = !exp || !!(exp[tx] && exp[tx][ty]);
       let label = '';
+      let hit = null;
       if (!isExplored && !isWater) {
         label = `未知迷雾 (${tx},${ty})`;
       } else {
-        // 优先雷达侦测鼠标下（含 1 格容错）的已探明战略目标（城堡/黑龙/奇观/矿场/宝物）
-        let hit = null;
+        // 优先雷达侦测鼠标下（含周边 1 格精密距离加权）的已探明战略目标（城堡/黑龙/奇观/矿场/宝物）
         const objs = this.world.objects;
         const vis = this.world.visible;
         if (objs) {
-          const cand = [
-            objs.get(`${tx},${ty}`),
-            objs.get(`${tx + 1},${ty}`), objs.get(`${tx - 1},${ty}`),
-            objs.get(`${tx},${ty + 1}`), objs.get(`${tx},${ty - 1}`),
-          ].filter(o => o && (!exp || (exp[o.x] && exp[o.x][o.y])) && !(o.kind === 'enemyHero' && vis && !(vis[o.x] && vis[o.x][o.y])));
-          hit = cand[0] || null;
+          const cand = [];
+          for (let dx = -1; dx <= 1; dx++) {
+            for (let dy = -1; dy <= 1; dy++) {
+              const o = objs.get(`${tx + dx},${ty + dy}`);
+              if (!o) continue;
+              if (exp && !(exp[o.x] && exp[o.x][o.y])) continue;
+              if (o.kind === 'enemyHero' && vis && !(vis[o.x] && vis[o.x][o.y])) continue;
+              const d = Math.hypot((o.x + 0.5) - fx, (o.y + 0.5) - fy);
+              if (d <= 1.48) cand.push({ o, d, rank: strategicRank(o) });
+            }
+          }
+          cand.sort((a, b) => (a.d < 0.72 && b.d >= 0.72) ? -1 : (b.d < 0.72 && a.d >= 0.72) ? 1 : (a.rank - b.rank) || (a.d - b.d));
+          hit = cand[0]?.o || null;
         }
         if (hit) {
           if (hit.kind === 'castle') label = `🏰 ${hit.data?.captured ? (hit.data.name || '光复要塞') : '王国城堡'} (${hit.x},${hit.y})`;
@@ -114,8 +136,18 @@ export class Minimap {
           label = `${isWater ? '无尽沧海' : (reg?.name || '奇幻群岛')} (${tx},${ty})`;
         }
       }
+      const prevHit = this._hoverObj;
+      this._hoverObj = hit;
+      this._hoverTile = { tx, ty };
+      if (!this._dragging) {
+        this.cv.style.cursor = hit ? 'pointer' : 'grab';
+      }
       this.hoverTip.textContent = label;
       this.hoverTip.classList.remove('hidden');
+      if (prevHit !== hit) {
+        this.t = 1;
+        this.update(0);
+      }
     };
     this.cv.addEventListener('pointerdown', e => {
       if (e.button !== 0) return;
@@ -131,11 +163,19 @@ export class Minimap {
     });
     this.cv.addEventListener('pointerleave', () => {
       this.hoverTip.classList.add('hidden');
+      const hadHover = !!this._hoverObj;
+      this._hoverObj = null;
+      this._hoverTile = null;
+      if (!this._dragging) this.cv.style.cursor = 'grab';
+      if (hadHover) {
+        this.t = 1;
+        this.update(0);
+      }
     });
     const endDrag = e => {
       if (!this._dragging) return;
       this._dragging = false;
-      this.cv.style.cursor = 'grab';
+      this.cv.style.cursor = this._hoverObj ? 'pointer' : 'grab';
       try { this.cv.releasePointerCapture(e.pointerId); } catch {}
     };
     this.cv.addEventListener('pointerup', endDrag);
@@ -456,6 +496,76 @@ export class Minimap {
         else c.fillStyle = '#ffe9b0';
         const sz = 3;
         c.fillRect(cx - sz / 2, cy - sz / 2, sz, sz);
+      }
+    }
+    // Wave 9：小地图战略地标/城堡/黑龙巢穴悬停柔光聚焦环（清晰交互反馈且完全不阻断点击/拖拽平移）
+    if (this._hoverObj) {
+      const ho = this._hoverObj;
+      const liveObj = this.world.objects?.get(`${ho.x},${ho.y}`);
+      const stillExpl = !exp || !!(exp[ho.x] && exp[ho.x][ho.y]);
+      const stillVis = !(ho.kind === 'enemyHero' && vis && !(vis[ho.x] && vis[ho.x][ho.y]));
+      if (liveObj === ho && stillExpl && stillVis) {
+        const hx = (ho.x + 0.5) * s, hy = (ho.y + 0.5) * s;
+        const hp = 0.5 + 0.5 * Math.sin(now / 210);
+        const isMajor = ho.kind === 'castle' || ho.kind === 'enemyCastle' ||
+          (ho.kind === 'monster' && ho.data?.boss) ||
+          (ho.kind === 'landmark' && (ho.data?.landmark === 'grail_site' || ho.data?.landmark === 'dragon_utopia'));
+        let rgb = '253, 224, 71';
+        let core = '#fef08a';
+        if (ho.kind === 'castle') { rgb = '96, 165, 250'; core = '#fde047'; }
+        else if (ho.kind === 'enemyCastle' || ho.kind === 'enemyHero' || ho.kind === 'monster') {
+          rgb = '248, 113, 113';
+          core = ho.data?.boss ? '#fde047' : '#fecaca';
+        } else if (ho.kind === 'landmark') {
+          const lk = ho.data?.landmark;
+          if (lk === 'grail_site' || lk === 'dragon_utopia') { rgb = '253, 224, 71'; core = '#fef9c3'; }
+          else if (lk === 'obelisk' || lk === 'shrine' || lk === 'vault' || lk === 'library' || lk === 'university' || lk === 'seer_hut' || lk === 'mana_vortex') {
+            rgb = '56, 189, 248'; core = '#e0f2fe';
+          } else { rgb = '52, 211, 153'; core = '#d1fae5'; }
+        } else if (ho.kind === 'mine') {
+          rgb = ho.data?.owned ? '125, 179, 255' : '251, 191, 36';
+          core = ho.data?.owned ? '#dbeafe' : '#fef3c7';
+        } else if (ho.kind === 'artifact') {
+          rgb = '192, 132, 252'; core = '#f3e8ff';
+        }
+        const ringR = (isMajor ? 6.2 : 5.0) + hp * 1.4;
+        c.save();
+        // 1) 柔和径向光晕托底
+        const g = c.createRadialGradient(hx, hy, 1.0, hx, hy, ringR + 4.5);
+        g.addColorStop(0, `rgba(${rgb}, ${(0.34 + hp * 0.14).toFixed(2)})`);
+        g.addColorStop(0.65, `rgba(${rgb}, 0.14)`);
+        g.addColorStop(1, `rgba(${rgb}, 0)`);
+        c.fillStyle = g;
+        c.beginPath();
+        c.arc(hx, hy, ringR + 4.5, 0, Math.PI * 2);
+        c.fill();
+        // 2) 暗墨描边 + 明锐发光聚焦外环
+        c.strokeStyle = 'rgba(8, 10, 16, 0.58)';
+        c.lineWidth = 2.4;
+        c.beginPath();
+        c.arc(hx, hy, ringR, 0, Math.PI * 2);
+        c.stroke();
+        c.strokeStyle = `rgba(${rgb}, ${(0.76 + hp * 0.22).toFixed(2)})`;
+        c.lineWidth = 1.25;
+        c.beginPath();
+        c.arc(hx, hy, ringR, 0, Math.PI * 2);
+        c.stroke();
+        // 3) 精致四向微星罗盘准星刻度
+        const spin = (now * 0.0014) % (Math.PI * 2);
+        c.strokeStyle = core;
+        c.lineWidth = 1.05;
+        c.beginPath();
+        for (let k = 0; k < 4; k++) {
+          const a = spin + k * (Math.PI / 2);
+          const ca = Math.cos(a), sa = Math.sin(a);
+          c.moveTo(hx + ca * (ringR - 1.1), hy + sa * (ringR - 1.1));
+          c.lineTo(hx + ca * (ringR + 2.3), hy + sa * (ringR + 2.3));
+        }
+        c.stroke();
+        c.restore();
+      } else {
+        this._hoverObj = null;
+        if (!this._dragging) this.cv.style.cursor = 'grab';
       }
     }
     // 书签标记（仅已探索的显示黄色菱形）
