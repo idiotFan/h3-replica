@@ -47,6 +47,8 @@ const SHELL = [
   './js/models.js',
   './js/assets/manifest.js',
   './js/assets/loader.js',
+  './js/assets/rigging.js',
+  './js/assets/angel_model.js',
   './js/assets/factory.js',
 ];
 

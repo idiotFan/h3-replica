@@ -16,6 +16,54 @@ import {
 } from './manifest.js';
 import { getCached, cloneGltfScene } from './loader.js';
 import { makeGrandCastle, makeLandmarkMesh } from '../landmarks3d.js';
+import { rigCharacterMesh } from './rigging.js';
+import { createSculptedAngel } from './angel_model.js';
+
+// 全局共享柔光接触阴影与阵营环几何（零 GPU 显存增长）
+let _contactShadowGeo = null;
+let _contactShadowTex = null;
+let _factionTorusGeo = null;
+let _factionHaloGeo = null;
+
+function getContactShadowAssets() {
+  if (!_contactShadowGeo) {
+    _contactShadowGeo = new THREE.CircleGeometry(0.62, 24);
+    _contactShadowGeo.rotateX(-Math.PI / 2);
+    _contactShadowGeo.userData.shared = true;
+  }
+  if (!_contactShadowTex) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 64;
+    const ctx = cv.getContext('2d');
+    const g = ctx.createRadialGradient(32, 32, 3, 32, 32, 31);
+    g.addColorStop(0, 'rgba(6,10,18,0.58)');
+    g.addColorStop(0.55, 'rgba(6,10,18,0.28)');
+    g.addColorStop(1, 'rgba(6,10,18,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    _contactShadowTex = new THREE.CanvasTexture(cv);
+    _contactShadowTex.userData.shared = true;
+  }
+  return { geo: _contactShadowGeo, tex: _contactShadowTex };
+}
+
+export function addContactShadow(root, radius = 1.0, opacity = 0.82) {
+  if (!root || root.userData.contactShadow) return null;
+  const { geo, tex } = getContactShadowAssets();
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex, transparent: true, opacity, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  });
+  const m = new THREE.Mesh(geo, mat);
+  m.position.y = 0.018;
+  m.scale.setScalar(radius);
+  m.castShadow = false;
+  m.receiveShadow = false;
+  m.renderOrder = 1;
+  root.add(m);
+  root.userData.contactShadow = m;
+  return m;
+}
 
 /** 材质取数组化（glTF 材质可能是数组） */
 function matsOf(mesh) {
@@ -183,25 +231,33 @@ function addFactionRing(root, side) {
   const group = new THREE.Group();
   group.name = 'FactionRing';
 
+  if (!_factionTorusGeo) {
+    _factionTorusGeo = new THREE.TorusGeometry(0.44, 0.068, 8, 28);
+    _factionTorusGeo.userData.shared = true;
+  }
+  if (!_factionHaloGeo) {
+    _factionHaloGeo = new THREE.RingGeometry(0.50, 0.80, 28);
+    _factionHaloGeo.userData.shared = true;
+  }
   // 实心环：自发光，暗处/阴影里也看得见
   const torus = new THREE.Mesh(
-    new THREE.TorusGeometry(0.44, 0.07, 8, 28),
+    _factionTorusGeo,
     new THREE.MeshLambertMaterial({
       color: ringC,
       emissive: ringC,
-      emissiveIntensity: isEnemy ? 0.75 : 0.8,
+      emissiveIntensity: isEnemy ? 0.72 : 0.76,
     })
   );
   torus.rotation.x = -Math.PI / 2;
-  torus.position.y = 0.05;
+  torus.position.y = 0.048;
 
   // 外圈柔光盘：俯视时扩大可辨识面积
   const halo = new THREE.Mesh(
-    new THREE.RingGeometry(0.5, 0.8, 28),
+    _factionHaloGeo,
     new THREE.MeshBasicMaterial({
       color: ringC,
       transparent: true,
-      opacity: isEnemy ? 0.3 : 0.22,
+      opacity: isEnemy ? 0.28 : 0.22,
       depthWrite: false,
       side: THREE.DoubleSide,
     })
@@ -237,10 +293,14 @@ function addFactionRing(root, side) {
   return group;
 }
 
-function finalize(root, def, side) {
+function finalize(root, def, side, rigKey = null) {
   if (!root) return null;
   // manifest 标记优先，名字探测兜底（资产被换成 Meshy 重制版时自愈）
   const single = isSingleMesh(def) || detectSingleMesh(root);
+  // 商业级 GPU 骨骼绑定：对所有 Meshy 单网格角色在缩放落地前构建局部骨骼与 SkinnedMesh
+  if (rigKey && !root.userData.hasSkeleton) {
+    rigCharacterMesh(root, rigKey);
+  }
   // 目标高度归一化：AI 生成的模型（Meshy）不论体型都被归一化到最长轴 ≈1.9，
   // 直接用固定 scale 会让相对体型全乱（实测黑龙 1.45 反而矮于枪兵 1.90）。
   // 改为按 manifest 的 targetH 把渲染高度对齐到设计值，换任何模型都自愈。
@@ -254,8 +314,8 @@ function finalize(root, def, side) {
     root.scale.multiplyScalar(def.scale);   // 无 targetH 的资产（建筑）沿用固定倍率
   }
   if (def?.rotY) root.rotation.y += def.rotY;   // 朝向修正（glb 默认朝向 → 项目 -Y 前方）
-  if (single) normalizeSingleMeshMaterial(root);
-  if (side !== undefined) {
+  if (single && !root.userData.skipSingleNorm) normalizeSingleMeshMaterial(root);
+  if (side !== undefined && !root.userData.skipTeamTint) {
     applyTeamColor(root, side, def, single);
   }
   // 兼容旧动画系统
@@ -314,8 +374,14 @@ function finalize(root, def, side) {
   root.userData.root = root;
   // 倾斜动画节点：所有 rotation.x/.z 的颠簸摇晃都必须写这里，不要写 wrapper
   root.userData.animNode = root;
-  // 队伍色环加在 wrapper（地面层）：不随模型抬高，也不跟着颠簸倾斜
-  if (side !== undefined) addFactionRing(wrapper, side);
+  // 队伍色环与柔光接地接触阴影加在 wrapper（地面层）：不随模型抬高，也不跟着颠簸倾斜
+  if (side !== undefined) {
+    addFactionRing(wrapper, side);
+    const shR = rigKey === 'dragon' ? 1.55 : (rigKey === 'champion' || rigKey === 'champion2' || rigKey === 'hero_player' || rigKey === 'hero_enemy' ? 1.28 : 0.96);
+    addContactShadow(wrapper, shR, 0.78);
+  } else {
+    addContactShadow(wrapper, 1.35, 0.65);
+  }
   return wrapper;
 }
 
@@ -325,6 +391,12 @@ function finalize(root, def, side) {
  * @param {0|1} side
  */
 export function createUnit(type, side) {
+  if (type === 'angel') {
+    const angelRoot = createSculptedAngel(side);
+    angelRoot.userData.skipSingleNorm = true;
+    angelRoot.userData.skipTeamTint = true;
+    return finalize(angelRoot, { targetH: 1.72 }, side, null);
+  }
   const def = UNIT_ASSETS[type];
   if (def && hasGlb(def)) {
     const gltf = getCached(def.path);
@@ -332,7 +404,7 @@ export function createUnit(type, side) {
       const root = cloneGltfScene(gltf);
       if (root) {
         root.userData.type = type;
-        return finalize(root, def, side);
+        return finalize(root, def, side, type);
       }
     }
   }
@@ -351,7 +423,7 @@ export function createHero(faction = 'player') {
     const gltf = getCached(def.path);
     if (gltf) {
       const root = cloneGltfScene(gltf);
-      if (root) return finalize(root, def, side);
+      if (root) return finalize(root, def, side, faction === 'enemy' ? 'hero_enemy' : 'hero_player');
     }
   }
   return makeHeroPrim(faction);

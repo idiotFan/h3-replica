@@ -133,7 +133,15 @@ export const TEXTURE_SLOTS = [
 
 export function disposeObject3D(obj) {
   if (!obj) return;
+  const seenRigs = new Set();
   obj.traverse(o => {
+    if (o.userData?.rig && !seenRigs.has(o.userData.rig)) {
+      seenRigs.add(o.userData.rig);
+      try { o.userData.rig.dispose?.(); } catch (e) {}
+    }
+    if (o.isSkinnedMesh && o.skeleton && typeof o.skeleton.dispose === 'function') {
+      o.skeleton.dispose();
+    }
     if (o.shadow && o.shadow.map) { o.shadow.map.dispose(); o.shadow.map = null; }
     if (o.geometry && !(o.geometry.userData && o.geometry.userData.shared)) o.geometry.dispose();
     if (o.material) {

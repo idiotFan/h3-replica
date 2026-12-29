@@ -126,27 +126,51 @@ const mapScene = new THREE.Scene();
 let battleScene = null;
 let battle = null;
 
-// ---------- PMREM 环境贴图（让金属/盔甲有真实反射，告别塑料感）----------
+// ---------- 商业级三点布光 PMREM 奇幻天穹环境贴图（赋予盔甲/金饰/龙鳞冷暖高光反射）----------
 const pmrem = new THREE.PMREMGenerator(renderer);
 pmrem.compileEquirectangularShader();
-// 用程序化天空+半球光生成环境贴图，无需加载 HDR 文件
 const _envScene = new THREE.Scene();
-_envScene.background = new THREE.Color(0x87b5e0);
-_envScene.add(new THREE.HemisphereLight(0xcfe8ff, 0x3d5a3a, 1.0));
-const envMap = pmrem.fromScene(_envScene, 0.04).texture;
+_envScene.background = new THREE.Color(0x6da6dc);
+// 上层苍穹渐变穹顶 + 下层草地暖土漫反射 + 黄金太阳高光盘 + 侧后冷青补光片
+const _envSky = new THREE.Mesh(
+  new THREE.SphereGeometry(20, 24, 16),
+  new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec3 vDir; void main(){
+      vec3 d = normalize(vDir);
+      vec3 zenith = vec3(0.22, 0.48, 0.82);
+      vec3 horizon = vec3(0.86, 0.88, 0.84);
+      vec3 ground = vec3(0.24, 0.30, 0.22);
+      vec3 col = d.y >= 0.0 ? mix(horizon, zenith, pow(d.y, 0.55)) : mix(horizon * 0.72, ground, pow(-d.y, 0.45));
+      // 主暖太阳高光核（让金属盔甲呈现暖金边缘高光）
+      vec3 sunD = normalize(vec3(0.55, 0.68, 0.38));
+      float s = max(dot(d, sunD), 0.0);
+      col += vec3(2.4, 2.0, 1.45) * pow(s, 28.0) + vec3(0.65, 0.52, 0.32) * pow(s, 4.0);
+      // 侧后冷蓝天空补光（勾勒暗色铠甲与黑龙轮廓）
+      vec3 rimD = normalize(vec3(-0.68, 0.42, -0.58));
+      col += vec3(0.42, 0.68, 1.05) * pow(max(dot(d, rimD), 0.0), 6.0);
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+  })
+);
+_envScene.add(_envSky);
+const envMap = pmrem.fromScene(_envScene, 0.03).texture;
+_envSky.geometry.dispose();
+_envSky.material.dispose();
 pmrem.dispose();
 mapScene.environment = envMap;
 
-// ---------- 后期处理（Bloom：让发光眼/窗口/法术更亮更酷）----------
+// ---------- 后期处理（电影级克制 Bloom：突出圣光、熔岩、法术与夜灯而不糊画面）----------
 const composer = new EffectComposer(renderer);
 const renderPass = new RenderPass(mapScene, camera);
 composer.addPass(renderPass);
 // 半分辨率 Bloom（泛光本身即柔和模糊，半分辨率观感无损且大幅提升帧率）
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(Math.max(1, Math.floor(window.innerWidth / 2)), Math.max(1, Math.floor(window.innerHeight / 2))),
-  0.48,  // strength：发光强度
-  0.4,   // radius：扩散半径
-  0.85,  // threshold：只让亮度>0.85 的部分发光（emissive 元素）
+  0.42,  // strength：精致发光强度
+  0.45,  // radius：柔和扩散半径
+  0.86,  // threshold：只让亮度>0.86 的高光发光（圣光/法术/火盆/夜灯）
 );
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());

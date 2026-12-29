@@ -4,9 +4,10 @@ import { UNITS, BATTLE, SPELLS } from './config.js';
 import { DIFF, damageCoef } from './difficulty.js';
 import { hexToWorld, hexNeighbors, hexDistance, Tweens, easeLinear, easeOut, rand, randInt, clamp, sfx, disposeObject3D, tiltNode } from './utils.js';
 import { createUnit, createHero, makeObstacle, makeTree } from './assets/factory.js';
-import { makeDetailTexture, makeCloudSprite } from './textures.js';
-import { makeAtmosphereSkyMaterial, makeLavaMaterial } from './shaders.js';
-import { getStoneTexture, getRoofTexture, getWoodTexture } from './landmarks3d.js';
+import { playRigAnim, setRigBaseLoop, updateRigAnim } from './assets/rigging.js';
+import { makeDetailTexture, makeCloudSprite, makeSoftParticleTexture, makeHexTileTexture } from './textures.js';
+import { makeAtmosphereSkyMaterial, makeLavaMaterial, makeGrailBeamMaterial } from './shaders.js';
+import { getStoneTexture, getStoneBumpTexture, getRoofTexture, getWoodTexture } from './landmarks3d.js';
 import { HERO_CLASSES, FORMATIONS, ARTIFACTS_FULL, ARTIFACT_SETS, SPELL_META } from './content.js';
 import { playRichSfx, playUnitAttackSfx, playSpellSchoolSfx } from './audio_ex.js';
 import { t as i18nT, getLang, spellName } from './i18n.js';
@@ -39,6 +40,7 @@ export class Battle {
     this.onEnd = o.onEnd;
     this.onSpellCast = o.onSpellCast || null;
     this.onLuckTrigger = o.onLuckTrigger || null;
+    this.onCameraPunch = o.onCameraPunch || null;
     this.hero = o.hero;
     this.heroMp = o.hero.mp;
     this.enemyHero = o.enemyHero || { atk: 0, def: 0, canCast: false, mp: 0 };
@@ -89,6 +91,8 @@ export class Battle {
     this.globalThreatOverlay = false;
     this._globalDangerCount = 0;
     this.cinematic = false;
+    this.dyingMeshes = [];
+    this.tacticsSelected = null;
 
     this.heroBonus = this._computeHeroBonuses();
 
@@ -271,18 +275,26 @@ export class Battle {
     }
 
     sc.add(new THREE.HemisphereLight(th.lava ? 0xffb080 : 0xdff0ff, th.lava ? 0x3b120e : 0x304c2c, 1.05));
-    const sun = new THREE.DirectionalLight(th.sunCol || 0xfff2d8, th.sunI || 1.6);
+    const sun = new THREE.DirectionalLight(th.sunCol || 0xfff2d8, th.sunI || 1.65);
     sun.position.set(18, 30, 12);
     sun.castShadow = this.shadows;
-    sun.shadow.mapSize.set(1024, 1024);
-    Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, far: 85 });
+    sun.shadow.mapSize.set(this.shadows ? 2048 : 1024, this.shadows ? 2048 : 1024);
+    Object.assign(sun.shadow.camera, { left: -21, right: 21, top: 21, bottom: -21, far: 85 });
     sun.shadow.bias = -0.0005;
     sc.add(sun);
+    // 商业级轮廓背光 Rim Light（不投阴影零开销，勾勒黑龙/重甲骑士金属边光）
+    const rim = new THREE.DirectionalLight(th.lava ? 0xff7b42 : 0x9ecaff, th.lava ? 0.85 : 0.65);
+    rim.position.set(-20, 16, -22);
+    sc.add(rim);
 
-    // 宽广外围地景平面（告别悬空方板！）
+    // 宽广外围地景平面（含手绘地表纹理，告别单调纯色平板）
     const outerGround = new THREE.Mesh(
       new THREE.PlaneGeometry(140, 140, 24, 24),
-      new THREE.MeshLambertMaterial({ color: th.lava ? 0x221010 : th.ground })
+      new THREE.MeshStandardMaterial({
+        color: th.lava ? 0x261212 : th.ground,
+        map: makeDetailTexture(48),
+        roughness: 0.94, metalness: 0.0,
+      })
     );
     outerGround.rotation.x = -Math.PI / 2;
     outerGround.position.y = -0.25;
@@ -302,7 +314,7 @@ export class Battle {
     s.add(ground);
 
     // 远景丘陵环带（增强战场空间纵深感）
-    const hillMat = new THREE.MeshLambertMaterial({ color: th.lava ? 0x2e1717 : th.ground });
+    const hillMat = new THREE.MeshStandardMaterial({ color: th.lava ? 0x331818 : th.ground, roughness: 0.92, metalness: 0.02 });
     for (let i = 0; i < 14; i++) {
       const ang = (i / 14) * Math.PI * 2;
       const dist = rand(26, 38);
@@ -313,7 +325,7 @@ export class Battle {
       s.add(hill);
     }
 
-    // 六边形倒角棋盘（InstancedMesh）
+    // 六边形倒角棋盘（InstancedMesh + 微浮雕棋盘表面纹理）
     const HEX_Y = 0.0;
     const hexShape = new THREE.Shape();
     const HEX_R = 0.94;
@@ -334,7 +346,7 @@ export class Battle {
     this.hexBC = BR;
     this.hexInst = new THREE.InstancedMesh(hexGeo,
       new THREE.MeshStandardMaterial({
-        color: 0xffffff, roughness: 0.84, metalness: 0.04,
+        color: 0xffffff, map: makeHexTileTexture(), roughness: 0.80, metalness: 0.05,
         polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
       }), BC * BR);
     this.hexInst.receiveShadow = true;
@@ -516,6 +528,26 @@ export class Battle {
       s.add(d);
       this.hoverPathDots.push(d);
     }
+    // 3D 定向近战切入剑锋指示箭（悬停可攻击敌军时在精确切入格指向敌军）
+    this.meleeArrow = new THREE.Group();
+    const arrowMat = new THREE.MeshBasicMaterial({ color: 0xffd76b, transparent: true, opacity: 0.92 });
+    const aShaft = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.56), arrowMat);
+    aShaft.position.set(0, 0.24, 0.20);
+    const aTip = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.36, 4), arrowMat);
+    aTip.rotation.x = Math.PI / 2;
+    aTip.rotation.y = Math.PI / 4;
+    aTip.position.set(0, 0.24, 0.62);
+    this.meleeArrow.add(aShaft, aTip);
+    this.meleeArrow.visible = false;
+    s.add(this.meleeArrow);
+    // 3D 范围法术轰炸指示环（悬停火球/陨石/寒冰/火海时脉动标定爆炸边界）
+    this.aoeRing = new THREE.Mesh(
+      new THREE.RingGeometry(2.05, 2.32, 36),
+      new THREE.MeshBasicMaterial({ color: 0xff6b2b, transparent: true, opacity: 0.82, side: THREE.DoubleSide, depthWrite: false })
+    );
+    this.aoeRing.rotation.x = -Math.PI / 2;
+    this.aoeRing.visible = false;
+    s.add(this.aoeRing);
     this._aoePreviewHexes = [];
   }
 
@@ -600,17 +632,18 @@ export class Battle {
 
   /** 攻城战专属：石砖纹理可摧毁城墙（第 9 列）+ 守城箭塔 + 攻方 3D 投石车 */
   buildSiegeFortifications(s) {
-    const stoneTex = getStoneTexture('#b5aa9a', '#6d6558');
-    const trimTex = getStoneTexture('#cfc6b8', '#8c8376');
+    const stoneTex = getStoneTexture('#bcb2a3', '#6b6357');
+    const stoneBump = getStoneBumpTexture();
+    const trimTex = getStoneTexture('#d8d0c2', '#8c8376');
     const roofTex = getRoofTexture('#9c2d2d');
     const woodTex = getWoodTexture();
-    const wallMat = new THREE.MeshLambertMaterial({ map: stoneTex, color: 0xffffff });
-    const trimMat = new THREE.MeshLambertMaterial({ map: trimTex, color: 0xffffff });
-    const roofMat = new THREE.MeshLambertMaterial({ map: roofTex, color: 0xffffff });
-    const woodMat = new THREE.MeshLambertMaterial({ map: woodTex, color: 0xffffff });
+    const wallMat = new THREE.MeshStandardMaterial({ map: stoneTex, bumpMap: stoneBump, bumpScale: 0.04, color: 0xffffff, roughness: 0.86, metalness: 0.04 });
+    const trimMat = new THREE.MeshStandardMaterial({ map: trimTex, color: 0xffffff, roughness: 0.78, metalness: 0.06 });
+    const roofMat = new THREE.MeshStandardMaterial({ map: roofTex, color: 0xffffff, roughness: 0.56, metalness: 0.14 });
+    const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, color: 0xffffff, roughness: 0.82, metalness: 0.04 });
 
     this.siegeWalls = [];
-    // 第 9 列 rows 1,2,3,5,6,7 为坚固可破城墙，row 4 为城门缺口，row 0 / 8 为外侧绕行通路
+    // 第 9 列 rows 1,2,3,5,6,7 为坚固可破城墙（含箭垛/木质马道/墙体扶壁），row 4 为城门缺口
     const wallRows = [1, 2, 3, 5, 6, 7];
     for (const r of wallRows) {
       this.obstacles.add(key(9, r));
@@ -618,8 +651,13 @@ export class Battle {
       const seg = new THREE.Group();
       const segMat = wallMat.clone();
       const body = new THREE.Mesh(new THREE.BoxGeometry(0.96, 1.52, 1.68), segMat);
-      body.position.y = 0.76; body.castShadow = true; seg.add(body);
-      const crens = [];
+      body.position.y = 0.76; body.castShadow = true; body.receiveShadow = true; seg.add(body);
+      // 外墙石扶壁 + 内侧木质守城马道
+      const buttress = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.18, 0.34), trimMat);
+      buttress.position.set(-0.52, 0.59, 0); seg.add(buttress);
+      const walkway = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.10, 1.62), woodMat);
+      walkway.position.set(0.46, 1.24, 0); seg.add(walkway);
+      const crens = [buttress, walkway];
       for (const dz of [-0.52, 0, 0.52]) {
         const cren = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.34), trimMat);
         cren.position.set(-0.3, 1.68, dz); seg.add(cren);
@@ -872,9 +910,11 @@ export class Battle {
       dragon: 0xff6b2b, siege: 0xfdba74,
     };
     const mat = new THREE.PointsMaterial({
+      map: makeSoftParticleTexture(),
       color: palette[this.themeKey] || 0xfff3b0,
-      size: this.themeKey === 'dragon' ? 0.16 : 0.12,
-      transparent: true, opacity: this.themeKey === 'forest' || this.themeKey === 'dragon' ? 0.82 : 0.55,
+      size: this.themeKey === 'dragon' ? 0.34 : 0.26,
+      transparent: true, opacity: this.themeKey === 'forest' || this.themeKey === 'dragon' ? 0.86 : 0.62,
+      alphaTest: 0.01,
       depthWrite: false, blending: THREE.AdditiveBlending,
     });
     const pts = new THREE.Points(geo, mat);
@@ -918,35 +958,49 @@ export class Battle {
     });
   }
 
-  /** 左右两侧英雄指挥高台（展现双方主帅临阵施法气势！） */
+  /** 左右两侧英雄指挥高台（雕花双层石坛 + 阵营金环 + 迎风旗帜，展现主帅临阵施法气势！） */
   buildHeroPedestals(s) {
-    const daisMat = new THREE.MeshLambertMaterial({ color: 0x7c7468 });
-    const goldMat = new THREE.MeshLambertMaterial({ color: 0xd4af37, emissive: 0x443300, emissiveIntensity: 0.3 });
+    const stoneTex = getStoneTexture('#9d9486', '#5e574e');
+    const daisMat = new THREE.MeshStandardMaterial({ map: stoneTex, color: 0xe6dfd2, roughness: 0.82, metalness: 0.06 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xe8c04d, roughness: 0.32, metalness: 0.72, emissive: 0x5c4200, emissiveIntensity: 0.28 });
 
     const placeHero = (side, xPos) => {
       const dais = new THREE.Group();
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.25, 0.42, 8), daisMat);
-      base.position.y = 0.21; base.receiveShadow = true; dais.add(base);
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.06, 6, 20), goldMat);
-      rim.rotation.x = Math.PI / 2; rim.position.y = 0.42; dais.add(rim);
+      const lower = new THREE.Mesh(new THREE.CylinderGeometry(1.24, 1.44, 0.22, 8), daisMat);
+      lower.position.y = 0.11; lower.receiveShadow = true; lower.castShadow = true; dais.add(lower);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 1.16, 0.26, 8), daisMat);
+      base.position.y = 0.33; base.receiveShadow = true; base.castShadow = true; dais.add(base);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(1.04, 0.055, 8, 24), goldMat);
+      rim.rotation.x = Math.PI / 2; rim.position.y = 0.46; dais.add(rim);
+      const sigil = new THREE.Mesh(
+        new THREE.RingGeometry(0.68, 0.90, 24),
+        new THREE.MeshBasicMaterial({ color: side === 0 ? 0x60a5fa : 0xf87171, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false })
+      );
+      sigil.rotation.x = -Math.PI / 2; sigil.position.y = 0.47; dais.add(sigil);
       const hm = createHero(side === 0 ? 'player' : 'enemy');
-      hm.position.set(0, 0.42, 0);
+      hm.position.set(0, 0.46, 0);
       hm.rotation.y = side === 0 ? Math.PI / 2 : -Math.PI / 2;
       dais.add(hm);
       dais.position.set(xPos, 0, -OZ + 1.8);
-      // 阵营战旗（挂于旗杆侧方，迎风舒展招展）
+      // 阵营战旗（挂于旗杆侧方，迎风舒展招展 + 鎏金徽章）
       const poleX = side === 0 ? -1.05 : 1.05;
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.052, 3.15, 6), goldMat);
-      pole.position.set(poleX, 1.58, -0.62);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.052, 3.25, 6), goldMat);
+      pole.position.set(poleX, 1.62, -0.62);
       dais.add(pole);
+      const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), goldMat);
+      finial.position.set(poleX, 3.28, -0.62);
+      dais.add(finial);
       const flagPivot = new THREE.Group();
-      flagPivot.position.set(poleX, 2.55, -0.62);
+      flagPivot.position.set(poleX, 2.58, -0.62);
       const cloth = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.95, 1.15, 3, 2),
-        new THREE.MeshLambertMaterial({ color: side === 0 ? 0x2563eb : 0xb91c1c, side: THREE.DoubleSide })
+        new THREE.PlaneGeometry(0.98, 1.18, 3, 2),
+        new THREE.MeshStandardMaterial({ color: side === 0 ? 0x2563eb : 0xb91c1c, roughness: 0.65, metalness: 0.08, side: THREE.DoubleSide })
       );
-      cloth.position.x = side === 0 ? 0.48 : -0.48;
-      flagPivot.add(cloth);
+      cloth.position.x = side === 0 ? 0.50 : -0.50;
+      const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), goldMat);
+      crest.scale.set(1, 1.25, 0.25);
+      crest.position.set(side === 0 ? 0.50 : -0.50, 0.05, 0);
+      flagPivot.add(cloth, crest);
       flagPivot.rotation.y = side === 0 ? 0.35 : -0.35;
       dais.add(flagPivot);
       this.battleBanners = this.battleBanners || [];
@@ -961,26 +1015,43 @@ export class Battle {
     }
   }
 
-  // 战场边缘装饰：石栏 + 火盆（宽度包住英雄指挥台，无穿模）
+  // 战场边缘装饰：石砌矮墙 + 垛口石柱 + 炽焰四角火盆（宽敞包住英雄指挥台，无穿模）
   buildArenaDeco(s) {
-    const wallMat = new THREE.MeshLambertMaterial({ color: this.theme.lava ? 0x3b2828 : 0x756e60 });
+    const wallTex = getStoneTexture(this.theme.lava ? '#4b3638' : '#8a8274', this.theme.lava ? '#24181a' : '#585148');
+    const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, color: 0xffffff, roughness: 0.88, metalness: 0.04 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: this.theme.lava ? 0x5c3c36 : 0xaba292, roughness: 0.78, metalness: 0.08 });
     const FW = OX + 4.1, FD = OZ + 1.8;
     const mkWall = (w, d, x, z) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.48, d), wallMat);
-      m.position.set(x, 0.16, z);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.50, d), wallMat);
+      m.position.set(x, 0.17, z);
       m.castShadow = m.receiveShadow = true;
       s.add(m);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.09, d + 0.08), trimMat);
+      cap.position.set(x, 0.45, z);
+      s.add(cap);
     };
-    mkWall(FW * 2 + 1, 0.36, 0, -FD);
-    mkWall(FW * 2 + 1, 0.36, 0, FD);
-    mkWall(0.36, FD * 2, -FW, 0);
-    mkWall(0.36, FD * 2, FW, 0);
+    mkWall(FW * 2 + 1, 0.40, 0, -FD);
+    mkWall(FW * 2 + 1, 0.40, 0, FD);
+    mkWall(0.40, FD * 2, -FW, 0);
+    mkWall(0.40, FD * 2, FW, 0);
+    // 沿南北矮墙点缀石柱墩
+    for (let px = -FW + 4; px <= FW - 4; px += 6.5) {
+      for (const pz of [-FD, FD]) {
+        const pil = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.74, 0.62), trimMat);
+        pil.position.set(px, 0.28, pz); pil.castShadow = true; s.add(pil);
+      }
+    }
     const fireBalls = [];
     for (const [x, z] of [[-FW, -FD], [FW, -FD], [-FW, FD], [FW, FD]]) {
-      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.2, 0.55, 8), wallMat);
-      bowl.position.set(x, 0.62, z); bowl.castShadow = true; s.add(bowl);
-      const fire = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff9230 }));
-      fire.position.set(x, 0.98, z); s.add(fire);
+      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.40, 0.48, 0.55, 8), trimMat);
+      ped.position.set(x, 0.28, z); ped.castShadow = true; s.add(ped);
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.22, 0.36, 8), wallMat);
+      bowl.position.set(x, 0.72, z); bowl.castShadow = true; s.add(bowl);
+      const fire = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.24, 1),
+        new THREE.MeshBasicMaterial({ color: 0xff9a34 })
+      );
+      fire.position.set(x, 1.04, z); s.add(fire);
       fireBalls.push(fire);
     }
     this.fireBalls = fireBalls;
@@ -1010,16 +1081,33 @@ export class Battle {
       mesh.position.set(w.x, UNIT_Y + flyBase, w.z);
       mesh.rotation.y = side === 0 ? Math.PI / 2 : -Math.PI / 2;
       mesh.userData.stack = st;
-      // 3D 状态光环底座（祝福金环 / 嗜血绯红 / 石肤天蓝 / 减速冰霜 / 失明暗紫，零文字一眼辨识）
+    // 3D 状态光环底座 + 防御六角盾徽（共享几何零显存增长）
+      if (!Battle._sharedAuraGeo) {
+        Battle._sharedAuraGeo = new THREE.RingGeometry(0.56, 0.74, 24);
+        Battle._sharedAuraGeo.rotateX(-Math.PI / 2);
+        Battle._sharedAuraGeo.userData.shared = true;
+      }
+      if (!Battle._sharedDefendGeo) {
+        Battle._sharedDefendGeo = new THREE.CylinderGeometry(0.38, 0.30, 0.06, 6);
+        Battle._sharedDefendGeo.rotateX(Math.PI / 2);
+        Battle._sharedDefendGeo.userData.shared = true;
+      }
       const auraRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.56, 0.74, 24),
+        Battle._sharedAuraGeo,
         new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
       );
-      auraRing.rotation.x = -Math.PI / 2;
       auraRing.position.y = 0.06 - flyBase;
       auraRing.visible = false;
       mesh.add(auraRing);
       st.auraRing = auraRing;
+      const defCrest = new THREE.Mesh(
+        Battle._sharedDefendGeo,
+        new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.52, side: THREE.DoubleSide, depthWrite: false })
+      );
+      defCrest.position.set(0, 0.85, 0.52);
+      defCrest.visible = false;
+      mesh.add(defCrest);
+      st.defCrest = defCrest;
       this.root.add(mesh);
       st.mesh = mesh;
       st.label = this.ui.makeStackLabel(st);
@@ -1069,7 +1157,10 @@ export class Battle {
     for (const st of this.aliveStacks()) {
       st.retaliated = false;
       st.retaliationsLeft = st.maxRetal;
-      st.defending = false;
+      if (st.defending) {
+        st.defending = false;
+        setRigBaseLoop(st.mesh, 'idle');
+      }
       st.hexesMoved = 0;
       if (st.slowRounds > 0) st.slowRounds--;
       if (st.blessRounds > 0) st.blessRounds--;
@@ -1163,7 +1254,10 @@ export class Battle {
       return;
     }
     this.active = st;
-    st.defending = false;
+    if (st.defending) {
+      st.defending = false;
+      setRigBaseLoop(st.mesh, 'idle');
+    }
     st.moraleTriggered = false;
     st.hexesMoved = 0;
     this.moved = false;
@@ -1217,6 +1311,7 @@ export class Battle {
         const tw = this.hexWorld(tgt.col, tgt.row);
         this.particles.burst(tw.x, 0.95, tw.z, { color: 0xfde047, n: 22, speed: 1.5, up: 2.9, life: 0.85 });
         playRichSfx('grail');
+        playRigAnim(st.mesh, 'cast', { fade: 0.08, timeScale: this.speedMult, force: true });
         this.ui.updateStackLabel(tgt);
         this.ui.floaterAt(tgt, rev > 0 ? `圣光复苏 +${rev}` : `圣光+${healAmt}`, 'holy');
         this.ui.battleLog(`【圣殿天使 · 圣光复苏】治愈 ${tgt.t.name} +${healAmt} 生命${rev ? `（复活 ${rev}）` : ''}！`, st.side === 0 ? 'ally' : 'enemy');
@@ -1282,19 +1377,21 @@ export class Battle {
     sfx(win ? 'win' : 'lose');
     this.spawnEndParticles(win);
     if (win) {
-      // 胜利凯旋欢呼：幸存我方军团同步跃起欢庆并绽放金色微光
+      // 胜利凯旋欢呼：幸存我方军团同步触发骨骼 victory 欢呼动画并绽放金色微光
       for (const st of this.aliveStacks(0)) {
+        playRigAnim(st.mesh, 'victory', { fade: 0.12, timeScale: 1.0, force: true });
         const baseY = st.mesh.position.y;
-        this.particles.burst(st.mesh.position.x, baseY + 0.9, st.mesh.position.z, { color: 0xffd76b, n: 10, speed: 1.6, up: 2.5, life: 0.75 });
+        this.particles.burst(st.mesh.position.x, baseY + 0.9, st.mesh.position.z, { color: 0xffd76b, n: 12, speed: 1.6, up: 2.6, life: 0.78 });
         Tweens.add({
           dur: 0.95, ease: easeLinear,
           onUpdate: k => {
             if (this._disposed || !st.mesh) return;
-            st.mesh.position.y = baseY + Math.abs(Math.sin(k * Math.PI * 2)) * 0.36;
+            st.mesh.position.y = baseY + Math.abs(Math.sin(k * Math.PI * 2)) * 0.28;
           },
           onDone: () => { if (!this._disposed && st.mesh) st.mesh.position.y = baseY; },
         });
       }
+      if (this.playerHeroVisual?.mesh) playRigAnim(this.playerHeroVisual.mesh, 'victory', { fade: 0.12, force: true });
     }
     Tweens.delay(1.5, () => {
       if (this._disposed) return;
@@ -1405,6 +1502,8 @@ export class Battle {
     this.reach.clear();
     this.attackable.clear();
     this.hideHoverPath();
+    if (this.meleeArrow) this.meleeArrow.visible = false;
+    if (this.aoeRing) this.aoeRing.visible = false;
     this._aoePreviewHexes = [];
     this._hoverAttackTarget = null;
     this._hoverAttackNode = null;
@@ -1515,6 +1614,14 @@ export class Battle {
       this.setHex(chosen.c, chosen.r, base.clone().lerp(new THREE.Color(0x52eb88), 0.78));
       this.hexInst.instanceColor.needsUpdate = true;
       this._drawPathNodes(chosen);
+      // 3D 指向性近战切入剑锋指示箭（直观标识从哪一格切入攻击）
+      if (this.meleeArrow) {
+        const cw = this.hexWorld(chosen.c, chosen.r);
+        const tw = this.hexWorld(target.col, target.row);
+        this.meleeArrow.position.set(cw.x, UNIT_Y + 0.04, cw.z);
+        this.meleeArrow.lookAt(tw.x, UNIT_Y + 0.04, tw.z);
+        this.meleeArrow.visible = true;
+      }
     }
     return { node: chosen, steps: chosen.isCurrent ? 0 : chosen.d };
   }
@@ -1580,9 +1687,18 @@ export class Battle {
     }
     this.hexInst.instanceColor.needsUpdate = true;
     this._aoePreviewHexes = hexes;
+    if (this.aoeRing) {
+      const cw = this.hexWorld(col, row);
+      this.aoeRing.position.set(cw.x, UNIT_Y + 0.09, cw.z);
+      const rScale = isWide ? 1.65 : 1.05;
+      this.aoeRing.scale.setScalar(rScale);
+      this.aoeRing.material.color.setHex(hitAllies.length ? 0xef4444 : (isRing ? 0x38bdf8 : 0xff7a2a));
+      this.aoeRing.visible = true;
+    }
     return { hitEnemies, hitAllies };
   }
   clearSpellPreview() {
+    if (this.aoeRing) this.aoeRing.visible = false;
     if (this._aoePreviewHexes && this._aoePreviewHexes.length) {
       this._aoePreviewHexes = [];
       this.highlight();
@@ -1668,6 +1784,18 @@ export class Battle {
     for (const e of this.aliveStacks(1)) {
       if (this.attackable.has(e.id)) this.setHex(e.col, e.row, atkC);
     }
+    // 战前战术布阵模式（第 1 回合首次行动前点击任意友军）：高亮 0–1 列可部署格与所选部队
+    if (this.tacticsSelected && this.tacticsSelected.alive && this.round === 1 && !this.anyActionTaken && !this.activeSpell) {
+      const tacTint = new THREE.Color(0x34d399);
+      for (let c = 0; c <= 1; c++) {
+        for (let r = 0; r < BR; r++) {
+          if (this.obstacles.has(key(c, r))) continue;
+          const base = this.hexBaseColor[this.hexId(c, r)];
+          this.setHex(c, r, base.clone().lerp(tacTint, 0.56));
+        }
+      }
+      this.setHex(this.tacticsSelected.col, this.tacticsSelected.row, new THREE.Color(0xfde047));
+    }
     this.hexInst.instanceColor.needsUpdate = true;
   }
 
@@ -1737,10 +1865,35 @@ export class Battle {
   }
 
   // ---------- 输入 ----------
+  _canUseTactics() {
+    return this.round === 1 && !this.anyActionTaken && !this.busy && !this.over &&
+      !this.autoBattle && !this.activeSpell && this.active && this.active.side === 0;
+  }
+
+  _repositionStack(st, col, row) {
+    st.col = col; st.row = row;
+    const w = this.hexWorld(col, row);
+    const flyBase = st.t.fly ? 0.14 : 0;
+    st.mesh.position.set(w.x, UNIT_Y + flyBase, w.z);
+    this.particles.burst(w.x, 0.7, w.z, { color: 0x34d399, n: 12, speed: 1.4, up: 2.0, life: 0.45 });
+    this.ui.updateStackLabel(st);
+  }
+
   onHexClick(col, row) {
     if (this.busy || this.over || !this.active || this.active.side !== 0 || this.autoBattle) return;
     if (this.activeSpell) { this.cancelSpell(); return; }
     this.ui.closeSpellMenu();
+    // 战前战术布阵：已选中友军时点击 0–1 列空位直接自由换位（不消耗行动）
+    if (this.tacticsSelected && this._canUseTactics() && col <= 1 && !this.obstacles.has(key(col, row)) && !this.stackAt(col, row)) {
+      const pick = this.tacticsSelected;
+      this.tacticsSelected = null;
+      this._repositionStack(pick, col, row);
+      sfx('select');
+      this.ui.toast(`🛡 战术布阵：${pick.t.name} 已调整至 (${col + 1}, ${row + 1})`, 'good');
+      this.refreshUI();
+      return;
+    }
+    this.tacticsSelected = null;
     if (this.moved) return;
     const node = this.reach.get(key(col, row));
     if (!node || node.noLand) return;
@@ -1757,6 +1910,29 @@ export class Battle {
       else this.ui.toast(sp.target === 'ally' ? '请选择友军单位' : '请选择敌方单位', 'warn');
       return;
     }
+    // 战前自由战术布阵：第 1 回合开战前点击我方任意部队可自由互换位置或调位至前两列！
+    if (target.side === 0 && this._canUseTactics()) {
+      if (!this.tacticsSelected) {
+        this.tacticsSelected = target;
+        sfx('select');
+        this.ui.toast(`🛡 战术布阵：已选中【${target.t.name}】· 点 0–1 列空位移动，或点另一友军互换站位`, '');
+        this.highlight();
+      } else if (this.tacticsSelected === target) {
+        this.tacticsSelected = null;
+        this.highlight();
+      } else {
+        const a = this.tacticsSelected;
+        this.tacticsSelected = null;
+        const ac = a.col, ar = a.row;
+        this._repositionStack(a, target.col, target.row);
+        this._repositionStack(target, ac, ar);
+        sfx('select');
+        this.ui.toast(`🛡 战术布阵：【${a.t.name}】与【${target.t.name}】已互换阵位！`, 'good');
+        this.refreshUI();
+      }
+      return;
+    }
+    this.tacticsSelected = null;
     if (target.side !== 1 || !this.attackable.has(target.id)) return;
     const st = this.active;
     if (this.canShoot(st)) { this.attack(st, target, { shoot: true }); return; }
@@ -1819,6 +1995,7 @@ export class Battle {
   // ---------- 移动 ----------
   moveActive(node, then) {
     this.anyActionTaken = true;
+    this.tacticsSelected = null;
     const st = this.active;
     this.busy = true;
     this.clearHighlight();
@@ -1826,9 +2003,12 @@ export class Battle {
     let n = node;
     while (n && n.prev) { waypoints.unshift(n); n = n.prev; }
     st.hexesMoved = waypoints.length;
+    // 启动真实骨骼行走/奔腾/振翅动画
+    playRigAnim(st.mesh, 'walk', { fade: 0.08, loop: true, timeScale: this.speedMult * (st.t.fly ? 1.2 : 1.1) });
     let i = 0;
     const step = () => {
       if (i >= waypoints.length) {
+        playRigAnim(st.mesh, 'idle', { fade: 0.14, loop: true });
         st.col = node.c; st.row = node.r;
         this.moved = true;
         this.busy = false;
@@ -1856,7 +2036,13 @@ export class Battle {
       const flyBase = st.t.fly ? 0.14 : 0;
       const toPos = new THREE.Vector3(w.x, UNIT_Y + flyBase, w.z);
       if (st.type === 'champion' || st.type === 'champion2') {
-        this.particles.burst(from.x, 0.24, from.z, { color: 0xd6b888, n: 4, speed: 1.0, up: 0.9, life: 0.32 });
+        this.particles.burst(from.x, 0.24, from.z, { color: 0xd6b888, n: 5, speed: 1.1, up: 0.9, life: 0.34 });
+      } else if (st.type === 'angel') {
+        this.particles.burst(from.x, 0.72, from.z, { color: 0xfef08a, n: 3, speed: 0.7, up: 0.6, life: 0.36 });
+      } else if (st.type === 'dragon') {
+        this.particles.burst(from.x, 0.52, from.z, { color: 0xff6b2b, n: 3, speed: 0.8, up: 0.8, life: 0.32 });
+      } else if (st.type === 'ghost') {
+        this.particles.burst(from.x, 0.52, from.z, { color: 0x7dd3fc, n: 3, speed: 0.6, up: 0.7, life: 0.34 });
       }
       st.mesh.lookAt(w.x, from.y, w.z);
       Tweens.add({
@@ -1872,11 +2058,11 @@ export class Battle {
               : 1.15 + Math.sin(k * Math.PI) * 0.16;
             st.mesh.position.y = UNIT_Y + flyBase + arcLift;
           } else {
-            st.mesh.position.y = UNIT_Y + Math.abs(Math.sin(k * Math.PI)) * 0.16;
+            st.mesh.position.y = UNIT_Y + Math.abs(Math.sin(k * Math.PI)) * (st.mesh.userData.hasSkeleton ? 0.10 : 0.16);
           }
           const legs = st.mesh.userData.anim && st.mesh.userData.anim.legs;
           if (legs) for (let li = 0; li < legs.length; li++) legs[li].rotation.x = Math.sin(k * Math.PI * 2) * 0.5 * (li % 2 ? 1 : -1);
-          if (st.mesh.userData.fromGltf && !legs) {
+          if (st.mesh.userData.fromGltf && !legs && !st.mesh.userData.hasSkeleton) {
             const t = tiltNode(st.mesh);
             t.rotation.x = Math.sin(k * Math.PI * 4) * 0.08;
             t.rotation.z = Math.sin(k * Math.PI * 2) * 0.04;
@@ -1885,7 +2071,7 @@ export class Battle {
         onDone: () => {
           const legs = st.mesh.userData.anim && st.mesh.userData.anim.legs;
           if (legs) for (const leg of legs) leg.rotation.x = 0;
-          if (st.mesh.userData.fromGltf && !legs) {
+          if (st.mesh.userData.fromGltf && !legs && !st.mesh.userData.hasSkeleton) {
             const t = tiltNode(st.mesh);
             t.rotation.x = 0; t.rotation.z = 0;
           }
@@ -1990,8 +2176,34 @@ export class Battle {
       mult *= 1.20;
       notes.push('战魂符文+20%');
     }
+    // 战术走位【夹击包抄 +12%】：近战攻击已被另一支友军在侧后牵制的敌人，获得夹击增伤！
+    if (!shoot && this._isFlankingAttack(att, def, att._previewCol, att._previewRow)) {
+      mult *= 1.12;
+      notes.push('夹击包抄+12%');
+    }
 
     return { mult, notes };
+  }
+
+  _isFlankingAttack(att, def, fromCol = null, fromRow = null) {
+    if (!att || !def) return false;
+    const ac = fromCol !== null && fromCol !== undefined ? fromCol : att.col;
+    const ar = fromRow !== null && fromRow !== undefined ? fromRow : att.row;
+    const aw = this.hexWorld(ac, ar);
+    const dw = this.hexWorld(def.col, def.row);
+    const ax = aw.x - dw.x, az = aw.z - dw.z;
+    const al = Math.hypot(ax, az) || 1;
+    for (const [nc, nr] of hexNeighbors(def.col, def.row)) {
+      const ally = this.stackAt(nc, nr);
+      if (!ally || !ally.alive || ally === att || ally.side !== att.side) continue;
+      if (ally.blindRounds > 0) continue;
+      const ow = this.hexWorld(nc, nr);
+      const ox = ow.x - dw.x, oz = ow.z - dw.z;
+      const ol = Math.hypot(ox, oz) || 1;
+      // 夹角 > 75°（侧翼或背刺夹击）即触发包抄加成
+      if ((ax * ox + az * oz) / (al * ol) < 0.25) return true;
+    }
+    return false;
   }
 
   /** 查询指定六角格上的战术秘法符文 */
@@ -2038,6 +2250,7 @@ export class Battle {
     this.ui.updateStackLabel(def);
     this.syncPowerBalance();
     this.flashHit(def);
+    if (def.alive) playRigAnim(def.mesh, 'hit', { fade: 0.05, timeScale: this.speedMult * 1.1, force: true });
     this.shake(Math.min(0.32, 0.08 + dmg / 380));
     const elemCol = dmgStyle === 'fire' ? 0xff6b20 : dmgStyle === 'ice' ? 0x38bdf8 : dmgStyle === 'bolt' ? 0xfef08a : dmgStyle === 'holy' ? 0xfde047 : 0xffb060;
     this.particles.burst(def.mesh.position.x, 0.85, def.mesh.position.z,
@@ -2050,6 +2263,8 @@ export class Battle {
         def.spdBonus = (def.spdBonus || 0) + 1;
         def.bloodlustRounds = Math.max(def.bloodlustRounds, 3);
         playRichSfx('dragon_breath');
+        playRigAnim(def.mesh, 'cast', { fade: 0.08, timeScale: 1.0, force: true });
+        this.onCameraPunch?.(def.mesh.position, 0.45);
         this.ui.flashVignette('fire');
         this.shake(0.38);
         this.triggerHitStop(0.075);
@@ -2083,8 +2298,37 @@ export class Battle {
     const mesh = st.mesh;
     sfx('death');
     this.ui.removeStackLabel(st);
+    if (st.auraRing) st.auraRing.visible = false;
+    if (st.defCrest) st.defCrest.visible = false;
     this.particles.burst(mesh.position.x, 1.0, mesh.position.z,
-      { color: 0x9a9a9a, n: 18, speed: 1.3, up: 2.6, life: 1.0 });
+      { color: st.type === 'ghost' ? 0x7dd3fc : 0xc8c0b4, n: 22, speed: 1.5, up: 2.8, life: 1.05 });
+    if (mesh.userData.hasSkeleton) {
+      // 真实骨骼倒地动画（跪倒/折翼/倒伏），不再硬板纸侧翻！
+      playRigAnim(mesh, 'death', { fade: 0.06, timeScale: this.speedMult, force: true });
+      this.dyingMeshes.push(mesh);
+      const startY = mesh.position.y;
+      Tweens.add({
+        dur: this.dur(0.62), ease: easeOut,
+        onUpdate: k => { if (!this._disposed) mesh.position.y = startY - k * 0.22; },
+        onDone: () => {
+          Tweens.add({
+            dur: this.dur(0.42), ease: easeLinear,
+            onUpdate: k => {
+              if (this._disposed) return;
+              mesh.position.y = startY - 0.22 - k * 0.48;
+              mesh.scale.setScalar(1 - k * 0.45);
+            },
+            onDone: () => {
+              const idx = this.dyingMeshes.indexOf(mesh);
+              if (idx >= 0) this.dyingMeshes.splice(idx, 1);
+              this.root.remove(mesh);
+              disposeObject3D(mesh);
+            },
+          });
+        },
+      });
+      return;
+    }
     const fallDir = st.side === 0 ? 1 : -1;
     Tweens.add({
       dur: this.dur(0.45), ease: easeOut,
@@ -2176,22 +2420,35 @@ export class Battle {
     const dx = dw.x - aw.x, dz = dw.z - aw.z;
     const len = Math.hypot(dx, dz) || 1;
     const nx = dx / len, nz = dz / len;
-    // 火焰喷吐锥
-    const cone = new THREE.Mesh(
-      new THREE.ConeGeometry(0.65, 2.8, 10, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0xff621a, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+    // 多层体积烈焰喷吐锥（外层炽橙炎浪 + 内层白金等离子焰心）
+    const grp = new THREE.Group();
+    grp.position.set(dw.x + nx * 0.35, 0.88, dw.z + nz * 0.35);
+    grp.lookAt(dw.x + nx * 3.6, 0.88, dw.z + nz * 3.6);
+    const outerCone = new THREE.Mesh(
+      new THREE.ConeGeometry(0.72, 2.95, 12, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xff5a14, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
     );
-    cone.position.set(dw.x + nx * 0.4, 0.85, dw.z + nz * 0.4);
-    cone.lookAt(dw.x + nx * 3.5, 0.85, dw.z + nz * 3.5);
-    cone.rotateX(-Math.PI / 2);
-    this.root.add(cone);
+    outerCone.rotateX(-Math.PI / 2);
+    const coreCone = new THREE.Mesh(
+      new THREE.ConeGeometry(0.36, 2.45, 10, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xffe484, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+    );
+    coreCone.rotateX(-Math.PI / 2);
+    grp.add(outerCone, coreCone);
+    this.root.add(grp);
     playRichSfx('dragon_breath');
+    this.onCameraPunch?.(grp.position, 0.32);
     this.ui.flashVignette('fire');
-    this.particles.burst(dw.x + nx * 0.6, 0.9, dw.z + nz * 0.6, { color: 0xff5a18, n: 26, speed: 3.2, life: 0.6 });
+    this.particles.burst(dw.x + nx * 0.6, 0.9, dw.z + nz * 0.6, { color: 0xff6b20, n: 32, speed: 3.4, life: 0.65 });
     Tweens.add({
-      dur: this.dur(0.42), ease: easeOut,
-      onUpdate: k => { if (this._disposed) return; cone.scale.set(1 + k * 0.8, 1 + k * 0.4, 1 + k * 0.8); cone.material.opacity = 0.85 * (1 - k); },
-      onDone: () => { if (this._disposed) return; disposeObject3D(cone); this.root.remove(cone); },
+      dur: this.dur(0.45), ease: easeOut,
+      onUpdate: k => {
+        if (this._disposed) return;
+        grp.scale.set(1 + k * 0.85, 1 + k * 0.85, 1 + k * 0.42);
+        outerCone.material.opacity = 0.78 * (1 - k);
+        coreCone.material.opacity = 0.92 * (1 - k);
+      },
+      onDone: () => { if (this._disposed) return; disposeObject3D(grp); this.root.remove(grp); },
     });
     return this.findBreathBehind(att.col, att.row, def, att);
   }
@@ -2296,9 +2553,17 @@ export class Battle {
         att.side === 0 ? 'ally' : 'enemy');
       sfx(shoot ? 'shoot' : 'hit');
       playUnitAttackSfx(att.type, shoot);
-      if (!shoot) this._spawnSlashArc(def, luck ? 0xffd76b : (att.side === 0 ? 0xffe49a : 0xff7a6a));
+      if (!shoot) {
+        const slashCol = luck ? 0xffd76b : (att.type === 'angel' ? 0xfef08a : att.type === 'ghost' ? 0x7dd3fc : (att.side === 0 ? 0xffe49a : 0xff7a6a));
+        this._spawnSlashArc(def, slashCol);
+        if (att.type === 'angel' && (def.type === 'skeleton' || def.type === 'ghost' || def.type === 'dragon')) {
+          this.beamEffect(def, 0xfde047);
+          this.ui.floaterAt(def, '✦ 天界裁决！', 'holy', 0.16);
+        }
+      }
       if (luck) {
         playRichSfx('luck_proc');
+        this.onCameraPunch?.(def.mesh.position, 0.28);
         this.particles.burst(dw.x, 1.0, dw.z, { color: 0xffd76b, n: 24, speed: 3.4, up: 2.8, life: 0.65 });
         this.shake(0.32);
         this.triggerHitStop(0.068);
@@ -2392,27 +2657,35 @@ export class Battle {
       }
     };
 
+    // 触发真实骨骼攻击动画（拉弓放箭 / 举剑蓄力斩 / 战马枪刺 / 龙颈吐息）
+    playRigAnim(att.mesh, 'attack', { fade: 0.06, timeScale: this.speedMult * 1.15, force: true });
+
     if (shoot) {
       if (!att.infiniteAmmo) att.shotsLeft--;
-      sfx('arrow');
-      const aw = this.hexWorld(att.col, att.row);
-      this._spawnArrowProjectile(
-        new THREE.Vector3(aw.x, 0.95, aw.z),
-        new THREE.Vector3(dw.x, 0.72, dw.z),
-        att.type === 'archer2' ? 0x86efac : 0xffe9a0,
-        0.26,
-        doDamage
-      );
+      const fireDelay = att.mesh.userData.hasSkeleton ? this.dur(0.11) : 0;
+      const fireShot = () => {
+        if (this._disposed) return;
+        sfx('arrow');
+        const aw = this.hexWorld(att.col, att.row);
+        this._spawnArrowProjectile(
+          new THREE.Vector3(aw.x, 0.98, aw.z),
+          new THREE.Vector3(dw.x, 0.72, dw.z),
+          att.type === 'archer2' ? 0x86efac : 0xffe9a0,
+          0.26,
+          doDamage
+        );
+      };
+      if (fireDelay > 0) Tweens.delay(fireDelay, fireShot); else fireShot();
     } else {
       const from = att.mesh.position.clone();
-      const lunge = new THREE.Vector3(dw.x, UNIT_Y, dw.z).sub(from).multiplyScalar(0.48).add(from);
+      const lunge = new THREE.Vector3(dw.x, from.y, dw.z).sub(from).multiplyScalar(0.42).add(from);
       Tweens.add({
-        dur: this.dur(0.12), ease: easeOut,
+        dur: this.dur(0.15), ease: easeOut,
         onUpdate: k => att.mesh.position.lerpVectors(from, lunge, k),
         onDone: () => {
           doDamage();
           Tweens.add({
-            dur: this.dur(0.15),
+            dur: this.dur(0.17),
             onUpdate: k => att.mesh.position.lerpVectors(lunge, from, k),
           });
         },
@@ -2446,7 +2719,10 @@ export class Battle {
   defendAction() {
     if (this.busy || !this.active || this.active.side !== 0) return;
     this.anyActionTaken = true;
+    this.tacticsSelected = null;
     this.active.defending = true;
+    setRigBaseLoop(this.active.mesh, 'defend');
+    playRigAnim(this.active.mesh, 'defend', { fade: 0.14, loop: true });
     this.ui.updateStackLabel(this.active);
     sfx('block');
     this.ui.floaterAt(this.active, '防御', 'buff');
@@ -2505,6 +2781,7 @@ export class Battle {
     this.anyActionTaken = true;
     this.ui.closeSpellMenu();
     this._heroCastAura(0, 0xffd76b);
+    this.onCameraPunch?.(this.playerHeroVisual?.dais?.position, 0.36);
     playRichSfx('grail');
     this.ui.flashVignette(ult.id === 'arcane_surge' ? 'arcane' : 'gold');
     this.ui.turnBanner(`✦ ${ult.name} ✦`, 'start');
@@ -2594,30 +2871,33 @@ export class Battle {
     this.refreshUI();
   }
 
-  /** 施法时让英雄指挥台释放四系元素光环 + 英雄振臂施法微跃 + 粒子爆发 */
+  /** 施法时让英雄指挥台释放四系元素光环 + 真实战马扬蹄/主帅振臂骨骼施法动画 + 粒子爆发 */
   _heroCastAura(side, color = 0xc084fc) {
     const hv = side === 0 ? this.playerHeroVisual : this.enemyHeroVisual;
     if (!hv) return;
+    const heroMesh = hv.mesh;
+    if (heroMesh) playRigAnim(heroMesh, 'cast', { fade: 0.08, timeScale: this.speedMult, force: true });
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.95, 0.08, 8, 24),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92 })
+      new THREE.TorusGeometry(1.02, 0.075, 8, 28),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false })
     );
     ring.rotation.x = Math.PI / 2;
-    ring.position.set(hv.dais.position.x, 0.6, hv.dais.position.z);
+    ring.position.set(hv.dais.position.x, 0.56, hv.dais.position.z);
     this.root.add(ring);
-    this.particles?.burst(hv.dais.position.x, 1.35, hv.dais.position.z, { color, n: 14, speed: 1.8, up: 2.6, life: 0.65 });
-    const baseHeroY = hv.hero ? hv.hero.position.y : 0;
+    this.particles?.burst(hv.dais.position.x, 1.35, hv.dais.position.z, { color, n: 18, speed: 2.0, up: 2.8, life: 0.68 });
+    const baseHeroY = heroMesh ? heroMesh.position.y : 0.46;
     Tweens.add({
-      dur: this.dur(0.48), ease: easeOut,
+      dur: this.dur(0.52), ease: easeOut,
       onUpdate: k => {
         if (this._disposed) return;
-        ring.position.y = 0.6 + k * 2.2;
-        ring.scale.setScalar(1 + k * 0.72);
+        ring.position.y = 0.56 + k * 2.3;
+        ring.scale.setScalar(1 + k * 0.78);
+        ring.rotation.z += 0.12;
         ring.material.opacity = 0.92 * (1 - k);
-        if (hv.hero) hv.hero.position.y = baseHeroY + Math.sin(k * Math.PI) * 0.28;
+        if (heroMesh) heroMesh.position.y = baseHeroY + Math.sin(k * Math.PI) * 0.22;
       },
       onDone: () => {
-        if (hv.hero) hv.hero.position.y = baseHeroY;
+        if (heroMesh) heroMesh.position.y = baseHeroY;
         disposeObject3D(ring);
         this.root.remove(ring);
       },
@@ -2626,15 +2906,18 @@ export class Battle {
 
   beamEffect(target, color) {
     const w = this.hexWorld(target.col, target.row);
-    const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.2, 0.36, 9.5, 10),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 })
-    );
+    const beamMat = makeGrailBeamMaterial(color, 0.85);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.55, 9.5, 14, 1, true), beamMat);
     beam.position.set(w.x, 4.7, w.z);
     this.root.add(beam);
     Tweens.add({
-      dur: this.dur(0.45), ease: easeLinear,
-      onUpdate: k => { if (this._disposed) return; beam.material.opacity = 0.9 * (1 - k); beam.scale.x = beam.scale.z = 1 + k * 1.6; },
+      dur: this.dur(0.52), ease: easeLinear,
+      onUpdate: k => {
+        if (this._disposed) return;
+        beamMat.uniforms.uTime.value = k * 2.4;
+        beamMat.uniforms.uOpacity.value = 0.85 * (1 - k);
+        beam.scale.x = beam.scale.z = 0.9 + k * 1.4;
+      },
       onDone: () => { if (this._disposed) return; disposeObject3D(beam); this.root.remove(beam); },
     });
   }
@@ -2820,11 +3103,35 @@ export class Battle {
     } else if (key === 'frost') {
       const dmg = Math.round((35 + 12 * (lvl - 1)) * sorc);
       const ringHexes = hexNeighbors(target.col, target.row);
+      // 破土冰晶尖刺阵 + 寒冰冲击环
+      const iceGrp = new THREE.Group();
+      const iceMat = new THREE.MeshStandardMaterial({
+        color: 0x7dd3fc, emissive: 0x0284c7, emissiveIntensity: 0.75,
+        roughness: 0.18, metalness: 0.2, transparent: true, opacity: 0.88,
+      });
+      const spikes = [];
       for (const [c, r] of ringHexes) {
         if (c < 0 || r < 0 || c >= BC || r >= BR) continue;
         const w = this.hexWorld(c, r);
-        this.particles.burst(w.x, 0.7, w.z, { color: 0x38bdf8, n: 10, speed: 1.6, up: 2.2, life: 0.65 });
+        this.particles.burst(w.x, 0.7, w.z, { color: 0x38bdf8, n: 12, speed: 1.8, up: 2.4, life: 0.7 });
+        const spk = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.65, 5), iceMat);
+        spk.position.set(w.x, -0.5, w.z);
+        spk.rotation.set(rand(-0.2, 0.2), rand(0, 3), rand(-0.2, 0.2));
+        iceGrp.add(spk);
+        spikes.push(spk);
       }
+      this.root.add(iceGrp);
+      Tweens.add({
+        dur: this.dur(0.68), ease: easeOut,
+        onUpdate: k => {
+          if (this._disposed) return;
+          const up = k < 0.35 ? k / 0.35 : 1;
+          const fade = k > 0.6 ? (1 - k) / 0.4 : 1;
+          for (const spk of spikes) spk.position.y = -0.5 + up * 1.15;
+          iceMat.opacity = 0.88 * fade;
+        },
+        onDone: () => { if (!this._disposed) { disposeObject3D(iceGrp); this.root.remove(iceGrp); } },
+      });
       this.shake(0.22);
       Tweens.delay(this.dur(0.2), () => {
         let hits = 0;
@@ -2842,38 +3149,62 @@ export class Battle {
     } else if (key === 'meteor') {
       const dmg = Math.round((75 + 20 * (lvl - 1)) * sorc);
       const w = this.hexWorld(target.col, target.row);
-      const rock = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(0.68),
-        new THREE.MeshBasicMaterial({ color: 0xff5a18 })
-      );
-      rock.position.set(w.x - 3.5, 11, w.z - 2.0);
-      this.root.add(rock);
-      const mFrom = new THREE.Vector3(w.x - 3.5, 11, w.z - 2.0);
-      const mTo = new THREE.Vector3(w.x, 0.5, w.z);
-      Tweens.add({
-        dur: this.dur(0.32), ease: easeLinear,
-        onUpdate: k => {
-          rock.position.lerpVectors(mFrom, mTo, k);
-          rock.rotation.x += 0.25; rock.rotation.z += 0.18;
-        },
-        onDone: () => {
-          disposeObject3D(rock); this.root.remove(rock);
-          this.ui.flashVignette('fire');
-          this.explodeEffect(target, 5.5, 0xff4411);
-          const victims = [target];
-          for (const [c, r] of hexNeighbors(target.col, target.row)) {
-            const v = this.stackAt(c, r);
-            if (v) victims.push(v);
-          }
-          let hitN = 0;
-          for (const v of victims) {
-            if (isMagicImmune(v)) { this.ui.floaterAt(v, '魔法免疫', 'buff'); continue; }
-            this.applyDamage(v, dmg, 'fire'); hitN++;
-          }
-          this.ui.battleLog(`英雄召唤【陨石风暴】！轰击 ${hitN} 支部队各造成 ${dmg} 毁灭伤害！`, 'spell');
-          done();
-        },
-      });
+      // 三联天外陨石雨呼啸砸落 + 熔岩尾迹 + 震撼爆炸！
+      const meteors = [
+        { ox: 0, oz: 0, delay: 0, scale: 1.0 },
+        { ox: -1.15, oz: 0.72, delay: 0.06, scale: 0.76 },
+        { ox: 1.05, oz: -0.68, delay: 0.11, scale: 0.72 },
+      ];
+      let landed = 0;
+      for (const mt of meteors) {
+        Tweens.delay(this.dur(mt.delay), () => {
+          if (this._disposed) return;
+          const rock = new THREE.Mesh(
+            new THREE.DodecahedronGeometry(0.64 * mt.scale, 0),
+            new THREE.MeshStandardMaterial({ color: 0x3b2218, emissive: 0xff5a18, emissiveIntensity: 1.5, roughness: 0.7 })
+          );
+          const mFrom = new THREE.Vector3(w.x + mt.ox - 4.2, 12.5, w.z + mt.oz - 2.4);
+          const mTo = new THREE.Vector3(w.x + mt.ox, 0.45, w.z + mt.oz);
+          rock.position.copy(mFrom);
+          this.root.add(rock);
+          let trailMark = 0;
+          Tweens.add({
+            dur: this.dur(0.32), ease: easeLinear,
+            onUpdate: k => {
+              if (this._disposed) return;
+              rock.position.lerpVectors(mFrom, mTo, k);
+              rock.rotation.x += 0.25; rock.rotation.z += 0.18;
+              if (k - trailMark > 0.16) {
+                trailMark = k;
+                this.particles.burst(rock.position.x, rock.position.y, rock.position.z, { color: 0xff6b20, n: 4, speed: 0.9, up: 0.8, life: 0.35 });
+              }
+            },
+            onDone: () => {
+              disposeObject3D(rock); this.root.remove(rock);
+              if (this._disposed) return;
+              if (++landed === 1) {
+                this.ui.flashVignette('fire');
+                this.onCameraPunch?.(mTo, 0.42);
+                this.explodeEffect(target, 5.8, 0xff4411);
+                const victims = [target];
+                for (const [c, r] of hexNeighbors(target.col, target.row)) {
+                  const v = this.stackAt(c, r);
+                  if (v) victims.push(v);
+                }
+                let hitN = 0;
+                for (const v of victims) {
+                  if (isMagicImmune(v)) { this.ui.floaterAt(v, '魔法免疫', 'buff'); continue; }
+                  this.applyDamage(v, dmg, 'fire'); hitN++;
+                }
+                this.ui.battleLog(`英雄召唤【陨石风暴】！轰击 ${hitN} 支部队各造成 ${dmg} 毁灭伤害！`, 'spell');
+                done();
+              } else {
+                this.particles.burst(mTo.x, 0.7, mTo.z, { color: 0xff6b20, n: 18, speed: 2.8, up: 2.6, life: 0.58 });
+              }
+            },
+          });
+        });
+      }
     } else if (key === 'resurrect') {
       const amount = Math.round((110 + 35 * (lvl - 1)) * sorc * (1 + (this.heroBonus.healPct || 0)));
       this.beamEffect(target, 0xfde047);
@@ -2910,12 +3241,14 @@ export class Battle {
     } else if (key === 'inferno') {
       const dmg = Math.round((55 + 16 * (lvl - 1)) * sorc);
       this.ui.flashVignette('fire');
+      this.onCameraPunch?.(target.mesh.position, 0.38);
       this.explodeEffect(target, 6.8, 0xff3b14);
       this.shake(0.32);
       const enemies = this.aliveStacks(1).filter(e => hexDistance(target.col, target.row, e.col, e.row) <= 2);
       for (const e of enemies) {
+        this.beamEffect(e, 0xff4810);
         const ew = this.hexWorld(e.col, e.row);
-        this.particles.burst(ew.x, 0.9, ew.z, { color: 0xff5a18, n: 18, speed: 2.6, up: 3.0, life: 0.7 });
+        this.particles.burst(ew.x, 0.9, ew.z, { color: 0xff5a18, n: 22, speed: 2.8, up: 3.4, life: 0.78 });
       }
       Tweens.delay(this.dur(0.24), () => {
         let hitN = 0;
@@ -2974,12 +3307,14 @@ export class Battle {
   }
 
   // ---------- 战术伤害预估 ----------
-  previewDamage(att, def, overrideSteps = null) {
+  previewDamage(att, def, overrideSteps = null, overrideNode = null) {
     const shoot = this.canShoot(att);
     const savedMoved = att.hexesMoved;
     if (overrideSteps !== null && !shoot) att.hexesMoved = overrideSteps;
+    if (overrideNode && !shoot) { att._previewCol = overrideNode.c; att._previewRow = overrideNode.r; }
     const { mult, notes } = this._combatModifiers(att, def, shoot);
     att.hexesMoved = savedMoved;
+    att._previewCol = undefined; att._previewRow = undefined;
     const strikeMult = (shoot && att.type === 'archer2') ? 2 : (!shoot && att.type === 'swordsman2' ? 2 : (!shoot && att.type === 'wolf' ? 1.6 : 1));
     if (strikeMult > 1) notes.push(shoot ? '双重连射×2' : (att.type === 'wolf' ? '迅猛撕咬×1.6' : '十字连斩×2'));
     const baseMax = att.blessRounds > 0 ? Math.round(att.t.dmg[1] * DIFF.blessBonus) : att.t.dmg[1];
@@ -3343,6 +3678,19 @@ export class Battle {
       this.catapultTargetRing.scale.setScalar(0.92 + Math.sin(this.time * 5.4) * 0.11);
       this.catapultTargetRing.material.opacity = 0.62 + Math.sin(this.time * 5.4) * 0.28;
     }
+    if (this.aoeRing && this.aoeRing.visible) {
+      this.aoeRing.rotation.z += dt * 0.9;
+      this.aoeRing.material.opacity = 0.56 + Math.sin(this.time * 6.0) * 0.24;
+    }
+    if (this.meleeArrow && this.meleeArrow.visible) {
+      this.meleeArrow.position.y = UNIT_Y + 0.04 + Math.sin(this.time * 7.5) * 0.045;
+    }
+    // 更新左右指挥台主帅骨骼待机/施法动画 & 阵亡单位倒地骨骼动画
+    if (this.playerHeroVisual?.mesh) updateRigAnim(this.playerHeroVisual.mesh, dt);
+    if (this.enemyHeroVisual?.mesh) updateRigAnim(this.enemyHeroVisual.mesh, dt);
+    if (this.dyingMeshes && this.dyingMeshes.length) {
+      for (const dm of this.dyingMeshes) updateRigAnim(dm, dt);
+    }
     if (this.cinematic && camera) {
       if (!this._cineCamGoal) this._cineCamGoal = camera.position.clone().multiplyScalar(0.87);
       camera.position.lerp(this._cineCamGoal, Math.min(1, dt * 1.4));
@@ -3364,16 +3712,32 @@ export class Battle {
     }
     for (const st of this.stacks) {
       if (!st.alive) continue;
+      updateRigAnim(st.mesh, dt);
+      if (st.defCrest) {
+        st.defCrest.visible = !!st.defending;
+        if (st.defending) st.defCrest.material.opacity = 0.42 + Math.sin(this.time * 4.2 + st.id) * 0.16;
+      }
       if (!this.busy) {
         const hoverY = st.t.fly
           ? (0.14 + Math.sin(this.time * 3.0 + st.id) * 0.065)
-          : (Math.sin(this.time * 2.5 + st.id) * 0.02);
+          : (st.mesh.userData.hasSkeleton ? 0 : Math.sin(this.time * 2.5 + st.id) * 0.02);
         st.mesh.position.y = UNIT_Y + hoverY;
         if (st.auraRing && st.t.fly) st.auraRing.position.y = 0.06 - hoverY;
-        if (st.mesh.userData.fromGltf) {
+        // 接地投影随飞行高度动态柔化缩放（真实悬空空间感）
+        const cs = st.mesh.userData.contactShadow;
+        if (cs && st.t.fly) {
+          cs.position.y = 0.018 - hoverY;
+          const lift = Math.max(0, st.mesh.position.y - UNIT_Y);
+          cs.material.opacity = Math.max(0.28, 0.78 - lift * 0.25);
+        }
+        if (st.mesh.userData.fromGltf && !st.mesh.userData.hasSkeleton) {
           const anim = st.mesh.userData.anim;
           if (!anim || !anim.legs) tiltNode(st.mesh).rotation.x = Math.sin(this.time * 1.5 + st.id) * 0.015;
         }
+      } else if (st.t.fly && st.mesh.userData.contactShadow) {
+        const lift = Math.max(0, st.mesh.position.y - UNIT_Y);
+        st.mesh.userData.contactShadow.position.y = 0.018 - lift;
+        st.mesh.userData.contactShadow.material.opacity = Math.max(0.22, 0.78 - lift * 0.34);
       }
       const anim = st.mesh.userData.anim;
       if (anim) {
@@ -3421,7 +3785,9 @@ class Particles {
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
     this.geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
     this.points = new THREE.Points(this.geo, new THREE.PointsMaterial({
-      size: 0.14, vertexColors: true, transparent: true, opacity: 0.95,
+      map: makeSoftParticleTexture(),
+      size: 0.36, vertexColors: true, transparent: true, opacity: 0.95,
+      alphaTest: 0.01,
       depthWrite: false, blending: THREE.AdditiveBlending,
     }));
     this.points.frustumCulled = false;

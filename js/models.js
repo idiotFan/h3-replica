@@ -458,11 +458,17 @@ export function makeObstacle() {
   return g;
 }
 
-// ---------- 装饰树 ----------
+// ---------- 装饰树（三层错落奇幻古松 + 粗壮树干 + 共享几何防泄漏） ----------
 export function makeTree() {
   const g = new THREE.Group();
-  g.add(cyl(0.07, 0.1, 0.5, 0x6b4f2a, 0, 0.25, 0));
-  g.add(cone(0.4, 1.0, 0x3d6b35, 0, 0.95, 0));
-  g.add(cone(0.28, 0.7, 0x5a9a4a, 0, 1.45, 0));
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3e20, roughness: 0.92, metalness: 0.02 });
+  const leaf1 = new THREE.MeshStandardMaterial({ color: 0x2d5a2b, roughness: 0.86, metalness: 0.02 });
+  const leaf2 = new THREE.MeshStandardMaterial({ color: 0x3f7a38, roughness: 0.84, metalness: 0.02 });
+  const leaf3 = new THREE.MeshStandardMaterial({ color: 0x589b49, roughness: 0.82, metalness: 0.02 });
+  g.add(mesh(cylGeo(0.08, 0.14, 0.62, 7), trunkMat, 0, 0.31, 0));
+  const c1 = mesh(coneGeo(0.56, 0.92, 7), leaf1, 0, 0.88, 0);
+  const c2 = mesh(coneGeo(0.42, 0.80, 7), leaf2, 0, 1.38, 0); c2.rotation.y = 0.45;
+  const c3 = mesh(coneGeo(0.26, 0.64, 7), leaf3, 0, 1.82, 0); c3.rotation.y = 0.9;
+  g.add(c1, c2, c3);
   return g;
 }

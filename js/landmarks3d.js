@@ -1,26 +1,44 @@
-// ================= 高精度风格化 3D 建筑与大地图奇观地标 =================
+// ================= 商业级 PBR 风格化 3D 建筑与大地图奇观地标 =================
 import * as THREE from 'three';
+import { makeGrailBeamMaterial, makePortalVortexMaterial } from './shaders.js';
 
-// ---------- 程序化纹理缓存（石砖 / 屋瓦 / 木纹，零外部加载，永不发黑） ----------
+// ---------- 高精度程序化纹理缓存（256² 石砖/屋瓦/木纹 + 凹凸贴图，零外部加载，永不发黑） ----------
 const TEX_CACHE = new Map();
 
+function seededRand(s) {
+  let seed = s >>> 0;
+  return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+}
+
 export function getStoneTexture(baseHex = '#cfc7b8', mortarHex = '#8d8576') {
-  const k = `stone_${baseHex}_${mortarHex}`;
+  const k = `stone2_${baseHex}_${mortarHex}`;
   if (TEX_CACHE.has(k)) return TEX_CACHE.get(k);
+  const S = 256;
   const cv = document.createElement('canvas');
-  cv.width = cv.height = 128;
+  cv.width = cv.height = S;
   const ctx = cv.getContext('2d');
+  const rnd = seededRand(baseHex.charCodeAt(1) * 977 + 13);
   ctx.fillStyle = mortarHex;
-  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillRect(0, 0, S, S);
   const rows = 8, cols = 4;
-  const rh = 128 / rows, cw = 128 / cols;
+  const rh = S / rows, cw = S / cols;
   for (let r = 0; r < rows; r++) {
     const off = (r % 2) * (cw * 0.5);
     for (let c = -1; c <= cols; c++) {
-      const shade = 0.92 + Math.random() * 0.16;
+      const shade = 0.89 + rnd() * 0.20;
       const col = new THREE.Color(baseHex).multiplyScalar(shade);
+      const bx = c * cw + off + 2.5, by = r * rh + 2.5, bw = cw - 5, bh = rh - 5;
       ctx.fillStyle = '#' + col.getHexString();
-      ctx.fillRect(c * cw + off + 1.5, r * rh + 1.5, cw - 3, rh - 3);
+      ctx.fillRect(bx, by, bw, bh);
+      // 顶部阳光倒角高光 + 底部微妙阴影（立体砌石感）
+      ctx.fillStyle = 'rgba(255,252,240,0.18)';
+      ctx.fillRect(bx, by, bw, 3);
+      ctx.fillStyle = 'rgba(30,24,18,0.16)';
+      ctx.fillRect(bx, by + bh - 3, bw, 3);
+      for (let p = 0; p < 6; p++) {
+        ctx.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(20,16,12,0.10)';
+        ctx.fillRect(bx + rnd() * (bw - 4), by + rnd() * (bh - 4), 4, 3);
+      }
     }
   }
   const tex = new THREE.CanvasTexture(cv);
@@ -32,23 +50,62 @@ export function getStoneTexture(baseHex = '#cfc7b8', mortarHex = '#8d8576') {
   return tex;
 }
 
-export function getRoofTexture(baseHex = '#2e62b5') {
-  const k = `roof_${baseHex}`;
-  if (TEX_CACHE.has(k)) return TEX_CACHE.get(k);
+export function getStoneBumpTexture() {
+  if (TEX_CACHE.has('stone_bump')) return TEX_CACHE.get('stone_bump');
+  const S = 256;
   const cv = document.createElement('canvas');
-  cv.width = cv.height = 128;
+  cv.width = cv.height = S;
   const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#383838';
+  ctx.fillRect(0, 0, S, S);
+  const rows = 8, cols = 4, rh = S / rows, cw = S / cols;
+  for (let r = 0; r < rows; r++) {
+    const off = (r % 2) * (cw * 0.5);
+    for (let c = -1; c <= cols; c++) {
+      ctx.fillStyle = '#e0e0e0';
+      ctx.fillRect(c * cw + off + 3, r * rh + 3, cw - 6, rh - 6);
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.userData.shared = true;
+  TEX_CACHE.set('stone_bump', tex);
+  return tex;
+}
+
+export function getRoofTexture(baseHex = '#2e62b5') {
+  const k = `roof2_${baseHex}`;
+  if (TEX_CACHE.has(k)) return TEX_CACHE.get(k);
+  const S = 256;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const ctx = cv.getContext('2d');
+  const rnd = seededRand(baseHex.charCodeAt(2) * 313 + 7);
   ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 128, 128);
-  for (let y = 0; y < 128; y += 16) {
-    ctx.fillStyle = 'rgba(0,0,0,0.16)';
-    ctx.fillRect(0, y + 13, 128, 3);
-    ctx.fillStyle = 'rgba(255,255,255,0.12)';
-    ctx.fillRect(0, y, 128, 2);
-    const off = ((y / 16) % 2) * 12;
-    for (let x = -12; x < 128; x += 24) {
-      ctx.fillStyle = 'rgba(0,0,0,0.12)';
-      ctx.fillRect(x + off, y, 2, 16);
+  ctx.fillRect(0, 0, S, S);
+  const rowH = 24, colW = 28;
+  for (let row = 0; row < Math.ceil(S / rowH) + 1; row++) {
+    const y = row * rowH;
+    const off = (row % 2) * (colW * 0.5);
+    for (let x = -colW; x < S + colW; x += colW) {
+      const shade = 0.88 + rnd() * 0.22;
+      const col = new THREE.Color(baseHex).multiplyScalar(shade);
+      ctx.fillStyle = '#' + col.getHexString();
+      ctx.beginPath();
+      ctx.arc(x + off + colW * 0.5, y + rowH * 0.45, colW * 0.52, 0, Math.PI, false);
+      ctx.lineTo(x + off, y);
+      ctx.lineTo(x + off + colW, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(x + off + colW * 0.5, y + rowH * 0.36, colW * 0.44, 0.2, Math.PI - 0.2, false);
+      ctx.stroke();
     }
   }
   const tex = new THREE.CanvasTexture(cv);
@@ -61,31 +118,48 @@ export function getRoofTexture(baseHex = '#2e62b5') {
 }
 
 export function getWoodTexture() {
-  const k = 'wood_plank';
+  const k = 'wood_plank2';
   if (TEX_CACHE.has(k)) return TEX_CACHE.get(k);
+  const S = 256;
   const cv = document.createElement('canvas');
-  cv.width = cv.height = 128;
+  cv.width = cv.height = S;
   const ctx = cv.getContext('2d');
-  ctx.fillStyle = '#8b6337';
-  ctx.fillRect(0, 0, 128, 128);
-  for (let y = 0; y < 128; y += 16) {
-    const shade = 0.88 + Math.random() * 0.22;
-    const c = new THREE.Color('#8f673a').multiplyScalar(shade);
+  const rnd = seededRand(9012);
+  ctx.fillStyle = '#7e5830';
+  ctx.fillRect(0, 0, S, S);
+  for (let y = 0; y < S; y += 32) {
+    const shade = 0.86 + rnd() * 0.24;
+    const c = new THREE.Color('#8e6538').multiplyScalar(shade);
     ctx.fillStyle = '#' + c.getHexString();
-    ctx.fillRect(0, y + 1, 128, 14);
-    ctx.fillStyle = 'rgba(40,22,8,0.28)';
-    ctx.fillRect(0, y, 128, 1.5);
+    ctx.fillRect(0, y + 2, S, 29);
+    ctx.strokeStyle = 'rgba(55,32,12,0.18)';
+    ctx.lineWidth = 1.2;
+    for (let j = 0; j < 4; j++) {
+      ctx.beginPath();
+      const yy = y + 6 + j * 6;
+      ctx.moveTo(0, yy);
+      ctx.bezierCurveTo(80, yy + (rnd() - 0.5) * 4, 170, yy + (rnd() - 0.5) * 4, S, yy);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(32,18,6,0.34)';
+    ctx.fillRect(0, y, S, 2.5);
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
   tex.userData.shared = true;
   TEX_CACHE.set(k, tex);
   return tex;
 }
 
-// ---------- 辅助构建函数 ----------
-const matL = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
+// ---------- 辅助构建函数（PBR Standard 兼具金属屋顶与石材凹凸质感，保持高明度防变黑） ----------
+const matL = (color, extra = {}) => new THREE.MeshStandardMaterial({
+  color,
+  roughness: extra.roughness ?? 0.78,
+  metalness: extra.metalness ?? 0.06,
+  ...extra,
+});
 function addMesh(parent, geo, mat, x = 0, y = 0, z = 0, shadow = true) {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
@@ -104,18 +178,21 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
   const enemy = faction === 'enemy';
   const g = new THREE.Group();
 
-  const stoneTex = getStoneTexture(enemy ? '#a39892' : '#ded6c6', enemy ? '#5d5552' : '#9c9282');
-  const roofHex = enemy ? '#9c2d2d' : '#2f65bd';
+  const stoneTex = getStoneTexture(enemy ? '#aba09a' : '#e2dacb', enemy ? '#675e5a' : '#9e9484');
+  const stoneBump = getStoneBumpTexture();
+  const roofHex = enemy ? '#9c2d2d' : '#2c5ca8';
   const roofTex = getRoofTexture(roofHex);
   const woodTex = getWoodTexture();
 
-  const wallMat = matL(0xffffff, { map: stoneTex });
-  const trimMat = matL(enemy ? 0x7b716b : 0xe8e1d3);
-  const roofMat = matL(0xffffff, { map: roofTex });
-  const goldMat = matL(0xf0c446, { emissive: 0x5c4200, emissiveIntensity: 0.35 });
-  const woodMat = matL(0xffffff, { map: woodTex });
-  const darkMat = matL(0x2a2016);
-  const bannerMat = matL(enemy ? 0xc0322b : 0x2b6fe8, { side: THREE.DoubleSide });
+  const wallMat = matL(0xffffff, { map: stoneTex, bumpMap: stoneBump, bumpScale: 0.035, roughness: 0.84, metalness: 0.04 });
+  const trimMat = matL(enemy ? 0x8a7f78 : 0xebe4d6, { roughness: 0.72, metalness: 0.08 });
+  const roofMat = matL(0xffffff, { map: roofTex, roughness: 0.56, metalness: 0.14 });
+  const goldMat = matL(0xf5cb52, { roughness: 0.30, metalness: 0.72, emissive: 0x6b4b00, emissiveIntensity: 0.32 });
+  const woodMat = matL(0xffffff, { map: woodTex, roughness: 0.82, metalness: 0.04 });
+  const darkMat = matL(0x2a2016, { roughness: 0.9, metalness: 0.15 });
+  const ironMat = matL(0x4b5260, { roughness: 0.42, metalness: 0.65 });
+  const bannerMat = matL(enemy ? 0xc0322b : 0x2b6fe8, { side: THREE.DoubleSide, roughness: 0.68, metalness: 0.05 });
+  const shaderMats = [];
 
   const hasCitadel = !!upgrades.citadel || !!upgrades.castle_keep;
   const hasKeep = !!upgrades.castle_keep;
@@ -143,13 +220,25 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     addMesh(g, new THREE.BoxGeometry(0.16, 0.24, 0.28), trimMat, -1.34, crenY, p);
   }
 
-  // 4) 正门拱门楼 + 吊桥 + 铁闸
-  addMesh(g, new THREE.BoxGeometry(1.15, wallH + 0.45, 0.55), wallMat, 0, 0.28 + (wallH + 0.45) / 2, 1.32);
+  // 4) 正门拱门楼 + 吊桥 + 铁闸门齿 + 皇家石雕门徽 + 外墙扶壁
+  addMesh(g, new THREE.BoxGeometry(1.18, wallH + 0.48, 0.58), wallMat, 0, 0.28 + (wallH + 0.48) / 2, 1.32);
+  addMesh(g, new THREE.BoxGeometry(1.28, 0.12, 0.66), trimMat, 0, 0.28 + wallH + 0.48, 1.32);
   addMesh(g, new THREE.BoxGeometry(0.64, 0.78, 0.18), darkMat, 0, 0.66, 1.56);
-  // 拱门顶金纹饰
-  addMesh(g, new THREE.BoxGeometry(0.76, 0.1, 0.22), goldMat, 0, 1.08, 1.56);
-  // 木吊桥
-  addMesh(g, new THREE.BoxGeometry(0.68, 0.08, 0.55), woodMat, 0, 0.16, 1.82);
+  for (const gx of [-0.22, -0.08, 0.08, 0.22]) {
+    addMesh(g, new THREE.CylinderGeometry(0.018, 0.018, 0.72, 6), ironMat, gx, 0.66, 1.62, false);
+  }
+  addMesh(g, new THREE.BoxGeometry(0.62, 0.04, 0.04), ironMat, 0, 0.80, 1.62, false);
+  addMesh(g, new THREE.BoxGeometry(0.78, 0.11, 0.24), goldMat, 0, 1.09, 1.58);
+  addMesh(g, new THREE.OctahedronGeometry(0.14, 0), goldMat, 0, 1.38, 1.64, false);
+  addMesh(g, new THREE.BoxGeometry(0.70, 0.09, 0.62), woodMat, 0, 0.16, 1.86);
+  for (const cx of [-0.32, 0.32]) {
+    const chain = addMesh(g, new THREE.CylinderGeometry(0.016, 0.016, 0.82, 5), ironMat, cx, 0.52, 1.82, false);
+    chain.rotation.x = 0.46;
+  }
+  for (const bx of [-0.88, 0.88]) {
+    addMesh(g, new THREE.BoxGeometry(0.22, wallH * 0.86, 0.22), trimMat, bx, 0.28 + wallH * 0.43, 1.38);
+    addMesh(g, new THREE.BoxGeometry(0.22, wallH * 0.86, 0.22), trimMat, bx, 0.28 + wallH * 0.43, -1.38);
+  }
 
   // 门前双火盆（温暖自发光）
   const fireMat = new THREE.MeshBasicMaterial({ color: 0xffa63d });
@@ -201,12 +290,16 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     orb.userData.lamp = true;
   }
 
-  // 8) 圣杯神殿光柱（建成圣杯神殿后冲天金光）
+  // 8) 圣杯神殿体积光柱（自定义羽化圣光 GLSL Shader，彻底告别僵硬实体黄杆！）
   if (hasGrail) {
-    const beam = addMesh(g, new THREE.CylinderGeometry(0.18, 0.42, 6.5, 12, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0xffe484, transparent: true, opacity: 0.36, side: THREE.DoubleSide, depthWrite: false }),
-      0, keepTop + 3.4, 0, false);
+    const beamMat = makeGrailBeamMaterial(0xffe484, 0.52);
+    shaderMats.push(beamMat);
+    const beam = addMesh(g, new THREE.CylinderGeometry(0.22, 0.68, 6.2, 16, 1, true),
+      beamMat, 0, keepTop + 3.1, 0, false);
     beam.userData.lamp = true;
+    const grailHalo = addMesh(g, new THREE.TorusGeometry(0.55, 0.035, 8, 24), goldMat, 0, keepTop + 1.25, 0, false);
+    grailHalo.rotation.x = Math.PI / 2;
+    g.userData.grailHalo = grailHalo;
   }
 
   // 9) 最高旗杆 + 主帅战旗 + 温暖炊烟烟囱（为王城注入鲜活微缩世界气息）
@@ -242,6 +335,7 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
   g.userData.braziers = braziers;
   g.userData.flag = mainFlag;
   g.userData.extraFlags = flags;
+  g.userData.shaderMats = shaderMats;
   g.userData.isGrandCastle = true;
   return g;
 }
@@ -381,13 +475,15 @@ export function makeLandmarkMesh(kind) {
       const obRing = addMesh(g, new THREE.TorusGeometry(0.38, 0.04, 6, 18), goldMat, 0, 2.15, 0, false);
       obRing.rotation.x = Math.PI / 2.3;
       g.userData.beaconSpin = obRing;
+      const spireMat = makeGrailBeamMaterial(0xfde047, 0.36);
       const spire = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.08, 0.24, 3.6, 8, 1, true),
-        new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+        new THREE.CylinderGeometry(0.10, 0.32, 3.6, 12, 1, true),
+        spireMat
       );
       spire.position.y = 3.8;
       g.add(spire);
       g.userData.unvisitedBeam = spire;
+      g.userData.shaderMats = [spireMat];
       break;
     }
     case 'dwelling_griffin': {
@@ -433,8 +529,9 @@ export function makeLandmarkMesh(kind) {
     }
     case 'portal_a':
     case 'portal_b': {
-      // 经典 H3 双向星界传送门（双石拱柱 + 旋转星界涡环）
+      // 经典 H3 双向星界传送门（双石拱柱 + 动态旋转星界涡流 GLSL 着色器）
       const col = kind === 'portal_a' ? 0x38bdf8 : 0xc084fc;
+      const colB = kind === 'portal_a' ? 0x818cf8 : 0xf472b6;
       addMesh(g, new THREE.CylinderGeometry(0.76, 0.86, 0.2, 8), stoneMat, 0, 0.1, 0);
       addMesh(g, new THREE.BoxGeometry(0.24, 1.85, 0.28), stoneMat, -0.58, 1.05, 0);
       addMesh(g, new THREE.BoxGeometry(0.24, 1.85, 0.28), stoneMat, 0.58, 1.05, 0);
@@ -443,10 +540,10 @@ export function makeLandmarkMesh(kind) {
         matL(col, { emissive: col, emissiveIntensity: 1.25 }), 0, 1.08, 0, false);
       vortex.userData.lamp = true;
       g.userData.spinner = vortex;
-      const core = addMesh(g, new THREE.CircleGeometry(0.38, 16),
-        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.45, side: THREE.DoubleSide }),
-        0, 1.08, 0, false);
+      const vMat = makePortalVortexMaterial(col, colB);
+      const core = addMesh(g, new THREE.CircleGeometry(0.44, 20), vMat, 0, 1.08, 0, false);
       core.userData.lamp = true;
+      g.userData.shaderMats = [vMat];
       break;
     }
     case 'vault': {
@@ -529,13 +626,15 @@ export function makeLandmarkMesh(kind) {
       const ring = addMesh(g, new THREE.TorusGeometry(0.42, 0.045, 6, 20), goldMat, 0, 2.22, 0, false);
       ring.rotation.x = Math.PI / 2.6;
       g.userData.beaconSpin = ring;
+      const beamMat = makeGrailBeamMaterial(0x34d399, 0.34);
       const beam = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.08, 0.22, 3.2, 8, 1, true),
-        new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+        new THREE.CylinderGeometry(0.10, 0.30, 3.2, 12, 1, true),
+        beamMat
       );
       beam.position.y = 3.5;
       g.add(beam);
       g.userData.unvisitedBeam = beam;
+      g.userData.shaderMats = [beamMat];
       break;
     }
     case 'library': {
@@ -560,13 +659,15 @@ export function makeLandmarkMesh(kind) {
       const astrolabe = addMesh(g, new THREE.TorusGeometry(0.36, 0.038, 6, 20), goldMat, 0, 2.78, 0, false);
       astrolabe.rotation.x = Math.PI / 3;
       g.userData.beaconSpin = astrolabe;
+      const beamMat = makeGrailBeamMaterial(0x60a5fa, 0.32);
       const beam = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.08, 0.22, 3.0, 8, 1, true),
-        new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.20, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+        new THREE.CylinderGeometry(0.10, 0.30, 3.0, 12, 1, true),
+        beamMat
       );
       beam.position.y = 3.6;
       g.add(beam);
       g.userData.unvisitedBeam = beam;
+      g.userData.shaderMats = [beamMat];
       break;
     }
     case 'rally_flag': {
@@ -622,9 +723,11 @@ export function makeLandmarkMesh(kind) {
     case 'mana_vortex': {
       // 经典 H3 星界魔力漩涡（黑曜石符文池 + 双层同心紫青晶环 + 悬浮跃动魔力结晶核）
       addMesh(g, new THREE.CylinderGeometry(0.92, 1.04, 0.24, 8), matL(0x2e2942), 0, 0.12, 0);
-      const pool = addMesh(g, new THREE.CylinderGeometry(0.74, 0.78, 0.06, 16),
-        matL(0x4c1d95, { emissive: 0x7c3aed, emissiveIntensity: 0.9 }), 0, 0.25, 0, false);
+      const poolVortex = makePortalVortexMaterial(0x7c3aed, 0x38bdf8);
+      const pool = addMesh(g, new THREE.CircleGeometry(0.76, 20), poolVortex, 0, 0.27, 0, false);
+      pool.rotation.x = -Math.PI / 2;
       pool.userData.lamp = true;
+      g.userData.shaderMats = [poolVortex];
       const ringHub = new THREE.Group();
       ringHub.position.set(0, 1.05, 0);
       const r1 = new THREE.Mesh(
@@ -648,13 +751,14 @@ export function makeLandmarkMesh(kind) {
       break;
     }
     case 'grail_site': {
-      // 传说圣杯埋藏光柱
+      // 传说圣杯埋藏点（动态体积圣光柱 + 旋转金环）
       const ring = addMesh(g, new THREE.TorusGeometry(0.7, 0.08, 8, 24), goldMat, 0, 0.18, 0, false);
       ring.rotation.x = Math.PI / 2;
-      const beam = addMesh(g, new THREE.CylinderGeometry(0.28, 0.52, 5.5, 12, 1, true),
-        new THREE.MeshBasicMaterial({ color: 0xffe484, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }),
-        0, 2.8, 0, false);
+      const gBeamMat = makeGrailBeamMaterial(0xffe484, 0.68);
+      const beam = addMesh(g, new THREE.CylinderGeometry(0.26, 0.64, 5.6, 16, 1, true),
+        gBeamMat, 0, 2.8, 0, false);
       beam.userData.lamp = true;
+      g.userData.shaderMats = [gBeamMat];
       const cup = addMesh(g, new THREE.OctahedronGeometry(0.32),
         matL(0xffe484, { emissive: 0xf59e0b, emissiveIntensity: 1.4 }), 0, 1.2, 0, false);
       g.userData.floatGem = cup;

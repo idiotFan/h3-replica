@@ -330,3 +330,96 @@ export function makeLavaMaterial() {
     `,
   });
 }
+
+/**
+ * 商业级体积圣光柱着色器（圣杯神殿 / 圣杯埋藏点 / 奇观信标专用）
+ * 柔边缘菲涅耳渐隐 + 上下羽化 + 缓缓上升的金色圣光流纹，彻底替代实心圆柱杆！
+ */
+export function makeGrailBeamMaterial(colorHex = 0xffe484, opacity = 0.58) {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime:    { value: 0 },
+      uColor:   { value: new THREE.Color(colorHex) },
+      uOpacity: { value: opacity },
+    },
+    vertexShader: /* glsl */`
+      varying vec2 vUv;
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+      void main() {
+        vUv = uv;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vNormal = normalize(normalMatrix * normal);
+        vViewDir = normalize(-mvPos.xyz);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: /* glsl */`
+      uniform float uTime;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+      void main() {
+        // 底部柔和起辉 + 顶部羽化消散
+        float vFade = smoothstep(0.0, 0.14, vUv.y) * (1.0 - smoothstep(0.45, 1.0, vUv.y));
+        // 边缘菲涅耳柔化（圆柱侧边缘无硬线）
+        float edge = pow(abs(dot(normalize(vNormal), normalize(vViewDir))), 1.35);
+        // 双频螺旋升腾圣光丝带
+        float ray1 = 0.65 + 0.35 * sin(vUv.x * 25.1327 - uTime * 1.4 + vUv.y * 4.5);
+        float ray2 = 0.72 + 0.28 * cos(vUv.x * 37.6991 + uTime * 1.9 - vUv.y * 7.2);
+        float alpha = vFade * edge * ray1 * ray2 * uOpacity;
+        vec3 col = mix(uColor, vec3(1.0, 0.98, 0.90), 0.35 * ray1);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+}
+
+/**
+ * 星界传送门 / 魔力漩涡动态能量涡流着色器
+ */
+export function makePortalVortexMaterial(colorHex = 0x38bdf8, accentHex = 0xc084fc) {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime:   { value: 0 },
+      uColorA: { value: new THREE.Color(colorHex) },
+      uColorB: { value: new THREE.Color(accentHex) },
+    },
+    vertexShader: /* glsl */`
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */`
+      uniform float uTime;
+      uniform vec3 uColorA;
+      uniform vec3 uColorB;
+      varying vec2 vUv;
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0;
+        float r = length(p);
+        if (r > 1.0) discard;
+        float ang = atan(p.y, p.x);
+        float swirl = sin(ang * 4.0 + r * 11.0 - uTime * 3.8) * 0.5 + 0.5;
+        float ring = sin(r * 16.0 - uTime * 4.5) * 0.5 + 0.5;
+        float core = 1.0 - smoothstep(0.0, 0.42, r);
+        float edge = 1.0 - smoothstep(0.68, 1.0, r);
+        vec3 col = mix(uColorA, uColorB, swirl * 0.72 + ring * 0.28) + vec3(0.55) * core;
+        float alpha = edge * (0.42 + 0.48 * swirl + 0.25 * core);
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
+      }
+    `,
+  });
+}

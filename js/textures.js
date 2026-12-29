@@ -1,33 +1,98 @@
-// ================= 程序化纹理（Canvas 生成） =================
+// ================= 程序化纹理（商业级手绘质感 · Canvas 共享缓存） =================
 import * as THREE from 'three';
 
-// 地面细节噪点纹理（ painterly 有机草叶/砂石微纹，乘在顶点色上消除塑料感）
+const _SHARED_TEX_CACHE = new Map();
+
+// 地面细节噪点纹理（512² 手绘笔触有机草叶/砂石微纹，共享缓存零显存增长）
 export function makeDetailTexture(repeat = 48) {
+  const key = `detail_${repeat}`;
+  if (_SHARED_TEX_CACHE.has(key)) return _SHARED_TEX_CACHE.get(key);
+  const S = 512;
   const cv = document.createElement('canvas');
-  cv.width = cv.height = 256;
+  cv.width = cv.height = S;
   const ctx = cv.getContext('2d');
-  ctx.fillStyle = '#f5f5f5';
-  ctx.fillRect(0, 0, 256, 256);
-  // 柔和斑块底噪（低频起伏）
-  for (let i = 0; i < 160; i++) {
-    const x = Math.random() * 256, y = Math.random() * 256, r = 10 + Math.random() * 22;
-    const g = Math.random() < 0.5 ? 236 : 252;
-    const grad = ctx.createRadialGradient(x, y, 1, x, y, r);
-    grad.addColorStop(0, `rgba(${g},${g},${g},0.35)`);
-    grad.addColorStop(1, `rgba(${g},${g},${g},0)`);
+  ctx.fillStyle = '#f3f2ec';
+  ctx.fillRect(0, 0, S, S);
+  // 1) 多尺度手绘水彩斑块（模拟自然草坪/泥土起伏）
+  let seed = 1337;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  for (let i = 0; i < 240; i++) {
+    const x = rnd() * S, y = rnd() * S, r = 14 + rnd() * 38;
+    const warm = rnd() < 0.5;
+    const rC = warm ? 248 : 226, gC = warm ? 246 : 234, bC = warm ? 236 : 224;
+    const grad = ctx.createRadialGradient(x, y, 2, x, y, r);
+    grad.addColorStop(0, `rgba(${rC},${gC},${bC},0.34)`);
+    grad.addColorStop(1, `rgba(${rC},${gC},${bC},0)`);
     ctx.fillStyle = grad;
     ctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  // 细密草纹与微砂点
-  for (let i = 0; i < 2400; i++) {
-    const g = 218 + Math.floor(Math.random() * 37);
-    ctx.fillStyle = `rgb(${g},${g},${g})`;
-    const w = Math.random() < 0.35 ? 3 : 2;
-    ctx.fillRect(Math.random() * 256, Math.random() * 256, w, 2);
+  // 2) 斜向微草丝笔触与柔和石粒（营造奇幻手绘绘本感）
+  for (let i = 0; i < 4200; i++) {
+    const x = rnd() * S, y = rnd() * S;
+    const v = 212 + Math.floor(rnd() * 42);
+    ctx.fillStyle = `rgba(${v},${v + 2},${v - 2},0.55)`;
+    const w = rnd() < 0.32 ? 4 : 2;
+    const h = rnd() < 0.45 ? 3 : 2;
+    ctx.fillRect(x, y, w, h);
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeat, repeat);
+  tex.userData.shared = true;
+  _SHARED_TEX_CACHE.set(key, tex);
+  return tex;
+}
+
+// 战场六边形战术格微浮雕表面纹理（赋予棋盘石纹/草纹高级质感，共享缓存）
+export function makeHexTileTexture() {
+  if (_SHARED_TEX_CACHE.has('hex_tile')) return _SHARED_TEX_CACHE.get('hex_tile');
+  const S = 128;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#f2f2ee';
+  ctx.fillRect(0, 0, S, S);
+  let seed = 4242;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  for (let i = 0; i < 90; i++) {
+    const x = rnd() * S, y = rnd() * S, r = 6 + rnd() * 18;
+    const g = 228 + Math.floor(rnd() * 26);
+    const gr = ctx.createRadialGradient(x, y, 1, x, y, r);
+    gr.addColorStop(0, `rgba(${g},${g},${g - 3},0.35)`);
+    gr.addColorStop(1, `rgba(${g},${g},${g - 3},0)`);
+    ctx.fillStyle = gr;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  for (let i = 0; i < 700; i++) {
+    const v = 216 + Math.floor(rnd() * 38);
+    ctx.fillStyle = `rgba(${v},${v},${v},0.48)`;
+    ctx.fillRect(rnd() * S, rnd() * S, 2, 2);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(0.5, 0.5);
+  tex.userData.shared = true;
+  _SHARED_TEX_CACHE.set('hex_tile', tex);
+  return tex;
+}
+
+// 商业级柔光圆点粒子贴图（彻底告别方块像素粒子，共享缓存零泄漏）
+export function makeSoftParticleTexture() {
+  if (_SHARED_TEX_CACHE.has('soft_particle')) return _SHARED_TEX_CACHE.get('soft_particle');
+  const S = 64;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const ctx = cv.getContext('2d');
+  const g = ctx.createRadialGradient(S / 2, S / 2, 1, S / 2, S / 2, S / 2);
+  g.addColorStop(0.0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.28, 'rgba(255,255,255,0.92)');
+  g.addColorStop(0.62, 'rgba(255,255,255,0.34)');
+  g.addColorStop(1.0, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.userData.shared = true;
+  _SHARED_TEX_CACHE.set('soft_particle', tex);
   return tex;
 }
 
