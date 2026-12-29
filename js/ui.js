@@ -55,6 +55,10 @@ export class UI {
     document.querySelectorAll('.res-ico[data-ico]').forEach(el => {
       el.innerHTML = icon(el.dataset.ico, 15);
     });
+    // 将多英雄快捷切换条无缝停靠至英雄栏顶缘（单英雄时隐藏零干扰，2+ 英雄时一点击切）
+    if (this.els.herobar && this.els.heroTabs && this.els.heroTabs.parentElement !== this.els.herobar) {
+      this.els.herobar.prepend(this.els.heroTabs);
+    }
 
     // 绑定按钮
     $('btn-endturn').onclick = () => handlers.onEndTurn();
@@ -414,10 +418,10 @@ export class UI {
     const grailDone = !!(state.buildings && state.buildings.grail_shrine);
     const en = getLang() === 'en';
     const items = [
-      { key: 'boss', main: true, done: !bossAlive, text: bossAlive ? (en ? 'Conquer the [Black Dragon Lair]' : '征服东北角【黑龙巢穴】') : (en ? 'Black Dragon Defeated!' : '已击败黑龙巢穴！') },
-      { key: 'enemyCastle', done: enemyCastles === 0, text: enemyCastles > 0 ? (en ? `Capture Enemy Castle (${enemyCastles} left)` : `收复敌方城堡（剩余 ${enemyCastles} 座）`) : (en ? 'All Enemy Castles Liberated!' : '敌方城堡已全数光复！') },
-      { key: 'barracks', done: !!state.barracksUpgraded, text: en ? 'Upgrade Barracks for Elite Troops' : '升级兵营解锁精锐禁卫军' },
-      { key: 'grail', done: grailDone, text: grailDone ? (en ? 'Grail Shrine Built!' : '已建圣杯神殿（帝国巅峰）') : (state.grailFound ? (en ? 'Return Grail to Castle!' : '携带圣杯回城堡修建神殿！') : (en ? `Visit Ancient Obelisks (${obFound}/${obTotal})` : `参悟远古方尖碑 (${obFound}/${obTotal})`)) },
+      { key: 'boss', main: true, done: !bossAlive, goIcon: 'compass', text: bossAlive ? (en ? 'Conquer the [Black Dragon Lair]' : '征服东北角【黑龙巢穴】') : (en ? 'Black Dragon Defeated!' : '已击败黑龙巢穴！') },
+      { key: 'enemyCastle', done: enemyCastles === 0, goIcon: 'compass', text: enemyCastles > 0 ? (en ? `Capture Enemy Castle (${enemyCastles} left)` : `收复敌方城堡（剩余 ${enemyCastles} 座）`) : (en ? 'All Enemy Castles Liberated!' : '敌方城堡已全数光复！') },
+      { key: 'barracks', done: !!state.barracksUpgraded, goIcon: state.barracksUpgraded ? 'compass' : 'castle', text: en ? 'Upgrade Barracks for Elite Troops' : '升级兵营解锁精锐禁卫军' },
+      { key: 'grail', done: grailDone, goIcon: (state.grailFound && !grailDone) ? 'castle' : 'compass', text: grailDone ? (en ? 'Grail Shrine Built!' : '已建圣杯神殿（帝国巅峰）') : (state.grailFound ? (en ? 'Return Grail to Castle!' : '携带圣杯回城堡修建神殿！') : (en ? `Visit Ancient Obelisks (${obFound}/${obTotal})` : `参悟远古方尖碑 (${obFound}/${obTotal})`)) },
     ];
     const seerObj = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'seer_hut' && o.data.accepted && !o.data.claimed);
     if (seerObj) {
@@ -426,8 +430,12 @@ export class UI {
         : qk === 'level_hero' ? (state.hero?.level || 1)
         : ((state.mines?.sawmill || 0) + (state.mines?.ore || 0) + (state.mines?.gold || 0));
       const tgt = qk === 'slay_foes' ? 30 : qk === 'level_hero' ? 3 : 2;
-      const lbl = qk === 'slay_foes' ? '先知悬赏：斩杀敌军' : qk === 'level_hero' ? '先知悬赏：英雄升至 Lv.3' : '先知悬赏：占领矿场';
-      items.push({ key: 'seer', done: cur >= tgt, text: `${lbl} (${Math.min(cur, tgt)}/${tgt})` });
+      const lbl = qk === 'slay_foes'
+        ? (en ? 'Seer Quest: Slay Foes' : '先知悬赏：斩杀敌军')
+        : qk === 'level_hero'
+          ? (en ? 'Seer Quest: Reach Hero Lv.3' : '先知悬赏：英雄升至 Lv.3')
+          : (en ? 'Seer Quest: Capture Mines' : '先知悬赏：占领矿场');
+      items.push({ key: 'seer', done: cur >= tgt, goIcon: 'compass', text: `${lbl} (${Math.min(cur, tgt)}/${tgt})` });
     }
     const curReg = world.hero ? getRegionAt(world.hero.x, world.hero.y, state.scenario, world.type?.length || 40, world.type?.[0]?.length || 40) : null;
     const regCount = (state.discoveredRegions || ['royal_heartland']).length;
@@ -437,53 +445,75 @@ export class UI {
       : '';
     const visEnemy = (world.enemyHeroes || []).find(eh => world.visible?.[eh.x]?.[eh.y]);
     const enemyWarnHtml = visEnemy
-      ? `<div class="qt-item" data-qt-go="enemyHero" style="cursor:pointer;background:rgba(127,29,29,.42);border:1px solid rgba(248,113,113,.55);border-radius:6px;padding:3px 7px;margin-bottom:5px;color:#fecaca;font-weight:700" title="${en ? 'Click to focus enemy hero' : '点击镜头定位至入侵敌将'}">⚠ ${en ? 'Enemy Spotted' : '敌将逼近'}：${visEnemy.data?.name || (en ? 'Shadow Lord' : '暗影领主')}</div>`
+      ? `<button type="button" class="qt-item qt-warn-item" data-qt-go="enemyHero" title="${en ? 'Click to focus enemy hero' : '点击镜头平滑飞跃至入侵敌将'}"><span class="qt-check">⚠</span><span class="qt-label">${en ? 'Enemy Spotted' : '敌将逼近'}：${visEnemy.data?.name || (en ? 'Shadow Lord' : '暗影领主')}</span><span class="qt-go-ico" aria-hidden="true">${icon('compass', 12)}</span></button>`
       : '';
     const regHtml = campHtml + enemyWarnHtml + (curReg
       ? `<div class="qt-region" data-qt-go="worldmap" style="color:${curReg.color || 'var(--gold)'};cursor:pointer" title="${en ? 'Open Fullscreen Strategic World Map (T)' : '点击打开全屏交互式战略世界沙盘 (T)'}">📍 ${curReg.name} <small style="color:var(--text-dim)">(${regCount}/5 ${en ? 'Regions' : '疆域'})</small></div>`
       : '');
+    const flyTip = i18nT('qt.flyTip', '点击平滑飞跃镜头定位目标');
+    const castleTip = i18nT('qt.castleTip', '点击打开城堡建设与招募');
     this.els.qtBody.innerHTML = regHtml + items.map(it =>
-      `<div class="qt-item ${it.main ? 'main' : ''} ${it.done ? 'done' : ''}" data-qt-go="${it.key}" style="cursor:pointer" title="点击快捷定位目标">
+      `<button type="button" class="qt-item ${it.main ? 'main' : ''} ${it.done ? 'done' : ''}" data-qt-go="${it.key}" title="${it.goIcon === 'castle' ? castleTip : flyTip}">
          <span class="qt-check">${it.done ? '✔' : (it.main ? '⚔' : '◇')}</span>
-         <span>${it.text}</span>
-       </div>`
+         <span class="qt-label">${it.text}</span>
+         <span class="qt-go-ico" aria-hidden="true">${icon(it.goIcon || 'compass', 12)}</span>
+       </button>`
     ).join('');
     this.els.qtBody.querySelectorAll('[data-qt-go]').forEach(el => {
       el.onclick = () => this.h.onQuestClick?.(el.dataset.qtGo);
     });
   }
 
-  // ---------- 多英雄切换条 ----------
+  // ---------- 多英雄快捷切换胶囊（直嵌英雄栏顶缘，单英雄零干扰） ----------
   updateHeroTabs(heroes, activeIdx, onSwitch) {
     const bar = this.els.heroTabs;
     const sleepBtn = $('btn-hero-sleep');
+    if (onSwitch) this._onHeroSwitch = onSwitch;
     if (!bar) return;
-    if (!heroes || heroes.length <= 1) {
+    const multi = Array.isArray(heroes) && heroes.length > 1;
+    if (this.els.herobar) this.els.herobar.classList.toggle('has-multi-hero', multi);
+    if (!multi) {
       bar.classList.add('hidden');
+      bar.innerHTML = '';
       if (sleepBtn) sleepBtn.classList.add('hidden');
       return;
     }
     bar.classList.remove('hidden');
+    const en = getLang() === 'en';
     if (sleepBtn) {
       const curH = heroes[activeIdx];
       sleepBtn.classList.remove('hidden');
-      sleepBtn.textContent = curH?._sleeping ? '☀ 唤醒' : '💤 休整';
+      sleepBtn.textContent = curH?._sleeping ? (en ? '☀ Wake' : '☀ 唤醒') : (en ? '💤 Sleep' : '💤 休整');
       sleepBtn.classList.toggle('q-on', !!curH?._sleeping);
     }
+    const rosterTip = i18nT('hero.rosterTip', '点击切换英雄 · 快捷键 Tab / N / 1-3');
     bar.innerHTML = heroes.map((h, i) => {
-      const mpLeft = Math.floor(h.movePoints ?? 0);
-      const readyDot = (!h._sleeping && mpLeft > 0) ? '<span style="color:#4ade80;font-size:9px" title="尚有移动力可行动">●</span>' : '';
-      const spBadge = (h.skillPoints || 0) > 0 ? `<span class="sp-tip" style="color:#fde047;font-weight:700;margin-left:2px" title="尚有 ${h.skillPoints} 点未分配技能点">★</span>` : '';
+      const mpMax = Math.max(1, Number(h.moveMax ?? 15));
+      const mpLeft = Math.max(0, Math.floor(h.movePoints ?? 0));
+      const mpPct = Math.max(0, Math.min(100, Math.round((mpLeft / mpMax) * 100)));
+      const mpCls = (h._sleeping || mpLeft <= 0) ? 'mp-low' : (mpPct >= 50 ? 'mp-ok' : 'mp-mid');
+      const readyDot = (!h._sleeping && mpLeft > 0) ? `<span class="hb-pill-ready" title="${en ? 'Movement remaining' : '尚有移动力可行动'}"></span>` : '';
+      const spBadge = (h.skillPoints || 0) > 0 ? `<span class="sp-tip hb-pill-sp" title="${en ? `${h.skillPoints} unspent skill point(s)` : `尚有 ${h.skillPoints} 点未分配技能点`}">★</span>` : '';
       const totArmy = (h.army || []).reduce((s, a) => s + (a.count || 0), 0);
+      const shortName = (h.name || (en ? 'Hero' : '英雄')).split(' · ')[0];
+      const tip = en
+        ? `${shortName} Lv.${h.level} · ATK ${h.atk}/DEF ${h.def} · Troops ${totArmy} · Move ${mpLeft}/${mpMax} · MP ${h.mp}/${h.mpMax}${h.skillPoints ? ` · Skill Pts ${h.skillPoints}` : ''} (Key ${i + 1})`
+        : `${h.name} Lv.${h.level} · 攻${h.atk}/防${h.def} · 兵力 ${totArmy} · 移动 ${mpLeft}/${mpMax} · 魔法 ${h.mp}/${h.mpMax}${h.skillPoints ? ` · 待分配技能点 ${h.skillPoints}` : ''}（快捷键 ${i + 1}）`;
       return `
-      <div class="hero-tab ${i === activeIdx ? 'active' : ''}" data-hi="${i}" style="${h._sleeping ? 'opacity:.65' : ''}" title="${h.name} Lv.${h.level} · 攻${h.atk}/防${h.def} · 兵力 ${totArmy} · 移动 ${mpLeft}/${h.moveMax ?? 15} · 魔法 ${h.mp}/${h.mpMax}${h.skillPoints ? ` · 待分配技能点 ${h.skillPoints}` : ''}（快捷键 ${i + 1}）">
-        ${heroPortrait(h.classId, 20)}
-        ${readyDot}<span>${h._sleeping ? '💤 ' : ''}${(h.name || '英雄').split(' · ')[0]} Lv.${h.level}${spBadge}</span>
-        <span class="hero-tab-mp" style="${mpLeft > 0 && !h._sleeping ? 'color:#86efac' : ''}">${mpLeft}/${h.moveMax ?? 15}</span>
-      </div>`;
-    }).join('');
+      <button type="button" class="hero-tab hb-hero-pill ${i === activeIdx ? 'active' : ''} ${h._sleeping ? 'is-sleeping' : ''}" data-hi="${i}" title="${tip}">
+        <span class="hb-pill-ava">${heroPortrait(h.classId, 24)}${readyDot}</span>
+        <span class="hb-pill-body">
+          <span class="hb-pill-name">${h._sleeping ? '💤 ' : ''}${shortName}<small>Lv.${h.level}</small>${spBadge}</span>
+          <span class="hb-pill-mp-row">
+            <span class="hb-pill-mp-track"><span class="hb-pill-mp-fill ${mpCls}" style="width:${mpPct}%"></span></span>
+            <span class="hero-tab-mp">${mpLeft}/${mpMax}</span>
+          </span>
+        </span>
+      </button>`;
+    }).join('') + `<span class="hb-roster-hk" title="${rosterTip}">Tab/N</span>`;
+    const switchCb = onSwitch || this._onHeroSwitch || this.h.onSwitchHeroIdx;
     bar.querySelectorAll('.hero-tab').forEach(el => {
-      el.onclick = () => onSwitch?.(Number(el.dataset.hi));
+      el.onclick = () => switchCb?.(Number(el.dataset.hi));
     });
   }
 
@@ -563,6 +593,7 @@ export class UI {
     if (mode !== 'battle') {
       this.setTacticsRibbonVisible(false);
       this.setAutoBattleIndicator(false);
+      this.hideSpellCastBar();
       this.clearStackHoverPreview();
       this.els.labels.innerHTML = '';
       this.closeSpellMenu();
@@ -913,6 +944,156 @@ export class UI {
       el.classList.remove('is-selecting');
       el.classList.add('tactics-out');
     }
+  }
+
+  /** 将 battle.getSpellPreview(key).exact 适配中/英双语精算威力展示 */
+  _formatSpellPotency(spellKey, exactStr = '') {
+    const en = getLang() === 'en';
+    const raw = String(exactStr || '').trim();
+    if (!en) {
+      if (raw) return raw;
+      const fallback = i18nT('scb.pot.' + spellKey, '');
+      return fallback !== ('scb.pot.' + spellKey) ? fallback : (SPELLS[spellKey]?.desc || '');
+    }
+    if (raw) {
+      const nums = raw.match(/\+?\d+/g) || [];
+      if (spellKey === 'arrow' && nums[0]) return `Est. DMG: ${nums[0]} Lightning`;
+      if (spellKey === 'heal' && nums[0]) return `Est. Heal: ${nums[0].startsWith('+') ? nums[0] : '+' + nums[0]} HP`;
+      if (spellKey === 'fireball' && nums[0]) return `Est. AoE: ${nums[0]} Fire DMG`;
+      if (spellKey === 'frost' && nums[0]) return `Est. Ring: ${nums[0]} Frost + Slow`;
+      if (spellKey === 'meteor' && nums[0]) return `Est. Blast: ${nums[0]} AoE DMG`;
+      if (spellKey === 'resurrect' && nums[0]) return `Est. Revive: ${nums[0].startsWith('+') ? nums[0] : '+' + nums[0]} HP`;
+      if (spellKey === 'prayer') return 'All Allies: +2 SPD/ATK/DEF + Bless';
+      if (spellKey === 'inferno' && nums[0]) return `Est. Inferno: ${nums[0]} Fire (2-Hex)`;
+      if (spellKey === 'chain' && nums.length) return `Est. Chain: ${nums.slice(0, 3).join(' / ')} DMG`;
+      return raw;
+    }
+    const enPot = i18nT('scb.pot.' + spellKey, '');
+    return enPot !== ('scb.pot.' + spellKey) ? enPot : '';
+  }
+
+  /** 隐藏战场施法瞄准浮条（施法完成 / 取消 / 战终 / 摄影模式自动退场） */
+  hideSpellCastBar() {
+    if (typeof document === 'undefined') return;
+    this._spellBarKey = 'hidden';
+    const el = $('spell-cast-bar');
+    if (el) {
+      el.classList.add('scb-out');
+      el.removeAttribute('data-spell');
+    }
+  }
+
+  /** 战场激活法术时的元素主题浮动瞄准条（含实时威力精算、AoE 命中/友军误伤预警与一键取消） */
+  setSpellCastBar(info) {
+    if (typeof document === 'undefined') return null;
+    const isPhoto = !!document.body?.classList.contains('photo-mode');
+    if (!info || !info.key || isPhoto) {
+      this.hideSpellCastBar();
+      return null;
+    }
+    const spKey = info.key;
+    const sp = SPELLS[spKey];
+    if (!sp) {
+      this.hideSpellCastBar();
+      return null;
+    }
+    const lang = getLang();
+    const en = lang === 'en';
+    const school = SPELL_META[spKey]?.school || 'air';
+    const pv = info.preview || { cost: sp.cost, exact: '' };
+    const cost = pv.cost ?? sp.cost;
+    const potency = this._formatSpellPotency(spKey, pv.exact);
+    const hv = info.hover || null;
+    const allyTotal = Math.max(0, Number(info.allyCount ?? 0));
+
+    let primaryTxt = '';
+    let primaryTone = 'hint';
+    let warnTxt = '';
+    let safeTxt = '';
+
+    if (hv && hv.kind === 'aoe') {
+      const foeN = Math.max(0, Number(hv.hitEnemies || 0));
+      const allyN = Math.max(0, Number(hv.hitAllies || 0));
+      const immN = Math.max(0, Number(hv.immuneCount || 0));
+      if (foeN > 0) {
+        primaryTxt = i18nT('scb.aoeHitFoe', '🔥 将命中 {n} 支敌军').replace('{n}', String(foeN));
+        if (immN > 0) primaryTxt += en ? ` (${immN} Immune)` : `（含${immN}魔免）`;
+        primaryTone = 'hit';
+      } else {
+        primaryTxt = i18nT('scb.aoeZeroFoe', '🎯 当前范围未覆盖敌军');
+        primaryTone = 'muted';
+      }
+      if (allyN > 0) {
+        warnTxt = i18nT('scb.aoeWarnAlly', '⚠ 注意：波及 {n} 支友军!').replace('{n}', String(allyN));
+      } else if (foeN > 0) {
+        safeTxt = i18nT('scb.aoeSafe', '✓ 无友军误伤');
+      }
+    } else if (hv && hv.kind === 'chain') {
+      if (hv.immuneDragon) {
+        warnTxt = i18nT('scb.immuneDragon', '🛡 黑龙魔法免疫！');
+        primaryTxt = i18nT('scb.targetOne', '🎯 目标：{name}').replace('{name}', hv.targetName || '');
+        primaryTone = 'muted';
+      } else {
+        const cnt = Math.max(1, Number(hv.chainCount || 1));
+        primaryTxt = i18nT('scb.chainHit', '⚡ 连锁命中 {n} 支敌军').replace('{n}', String(cnt));
+        primaryTone = 'hit';
+      }
+    } else if (hv && hv.kind === 'single') {
+      primaryTxt = i18nT('scb.targetOne', '🎯 目标：{name}').replace('{name}', hv.targetName || '');
+      primaryTone = 'hit';
+      if (hv.immuneDragon) warnTxt = i18nT('scb.immuneDragon', '🛡 黑龙魔法免疫！');
+      else if (hv.immuneUndead) warnTxt = i18nT('scb.immuneUndead', '💀 亡灵免疫失明！');
+    } else if (hv && hv.kind === 'all_allies') {
+      const cnt = Math.max(1, Number(hv.allyCount || allyTotal || 1));
+      primaryTxt = i18nT('scb.aimAllAllies', '☀ 点击任意友军施放全军祈祷 ({n} 支友军)').replace('{n}', String(cnt));
+      primaryTone = 'hit';
+    } else if (['fireball', 'meteor', 'frost', 'inferno'].includes(spKey)) {
+      primaryTxt = i18nT('scb.aimAoe', '🎯 悬停战场预览法术范围，点击施放');
+    } else if (spKey === 'prayer') {
+      primaryTxt = i18nT('scb.aimAllAllies', '☀ 点击任意友军施放全军祈祷 ({n} 支友军)').replace('{n}', String(Math.max(1, allyTotal)));
+    } else {
+      primaryTxt = sp.target === 'ally'
+        ? i18nT('scb.aimAlly', '✦ 点击友军目标施放')
+        : i18nT('scb.aimEnemy', '🎯 点击敌方目标施放');
+    }
+
+    const sig = [spKey, school, cost, potency, primaryTone, primaryTxt, warnTxt, safeTxt, lang].join('|');
+    let el = $('spell-cast-bar');
+    if (this._spellBarKey === sig && el && !el.classList.contains('scb-out')) {
+      return el;
+    }
+    this._spellBarKey = sig;
+
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'spell-cast-bar';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      document.body.appendChild(el);
+    }
+    el.className = `scb-bar scb-${school}`;
+    el.dataset.spell = spKey;
+    el.dataset.school = school;
+
+    const dispName = spellName(spKey, sp.name);
+    const cancelLbl = i18nT('scb.cancel', '取消 (右键)');
+    el.innerHTML =
+      `<div class="scb-main">` +
+        `<span class="scb-ico">${icon(school, 16)}</span>` +
+        `<span class="scb-name">${dispName}</span>` +
+        `<span class="scb-cost">${cost} MP</span>` +
+        (potency ? `<span class="scb-potency">${potency}</span>` : '') +
+      `</div>` +
+      `<span class="scb-sep" aria-hidden="true"></span>` +
+      `<div class="scb-target-row">` +
+        `<span class="scb-target scb-tone-${primaryTone}">${primaryTxt}</span>` +
+        (warnTxt ? `<span class="scb-warn">${warnTxt}</span>` : '') +
+        (!warnTxt && safeTxt ? `<span class="scb-safe">${safeTxt}</span>` : '') +
+      `</div>` +
+      `<button type="button" id="btn-spell-cast-cancel" class="scb-cancel">${cancelLbl}</button>`;
+    const cBtn = el.querySelector('#btn-spell-cast-cancel');
+    if (cBtn) cBtn.onclick = () => this.h.onCancelSpell?.();
+    return el;
   }
   setBattleButtons({ wait, defend, spell, spellText, ult, ultText, ultTitle }) {
     this.els.btnWait.disabled = !wait;

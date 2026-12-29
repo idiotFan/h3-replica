@@ -844,31 +844,85 @@ export function playRichSfx(kind) {
   }
 }
 
-/** 四大学派专属施法声效（火系爆裂烈焰 / 水系冰晶圣泉 / 气系雷霆电弧 / 土系巨岩共鸣） */
+/** 四大学派专属施法声效（火系爆裂烈焰 / 水系冰晶圣泉 / 气系雷霆电弧 / 土系巨岩共鸣；含深潜次低音与立体声泛音辉光，AudioContext 挂起时静默安全） */
 export function playSpellSchoolSfx(school = 'air', spellKey = '') {
-  if (mutedFlag) return;
-  const ac = ensureAC();
-  if (!ac || ac.state === 'suspended') return;
+  if (mutedFlag) return false;
+  let ac = null;
+  try { ac = ensureAC(); } catch (e) { return false; }
+  if (!ac || ac.state !== 'running') return false;
   const v = masterVol * sfxVol;
-  if (v <= 0.005) return;
-  if (school === 'fire') {
-    softNote(110, 0.34, 0.16, 'sawtooth', 0, 520);
-    softNote(196, 0.28, 0.13, 'sawtooth', 0.05, 920);
-    softNote(349.23, 0.22, 0.09, 'triangle', 0.10, 1600);
-  } else if (school === 'water') {
-    const notes = (spellKey === 'heal' || spellKey === 'bless' || spellKey === 'prayer')
-      ? [523.25, 659.25, 783.99, 1046.5]
-      : [880.0, 1174.66, 1567.98, 1318.51];
-    notes.forEach((f, i) => softNote(f, 0.36, 0.085, 'sine', i * 0.045, 3200));
-  } else if (school === 'earth') {
-    softNote(82.41, 0.42, 0.18, 'triangle', 0, 380);
-    softNote(123.47, 0.38, 0.14, 'triangle', 0.06, 620);
-    softNote(246.94, 0.34, 0.10, 'sine', 0.12, 1200);
-  } else {
-    // 气系：高频电弧爆鸣与清亮风弦
-    softNote(1396.91, 0.14, 0.09, 'sawtooth', 0, 3400);
-    softNote(1046.5, 0.18, 0.085, 'triangle', 0.04, 2800);
-    softNote(1760.0, 0.22, 0.07, 'sine', 0.08, 3800);
+  if (v <= 0.005) return false;
+  try {
+    const t = ac.currentTime;
+    const subGlide = (f0, f1, dur, vol, delay = 0) => {
+      const st = t + delay;
+      const osc = ac.createOscillator();
+      const g = ac.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f0, st);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(24, f1), st + dur);
+      g.gain.setValueAtTime(0.0005, st);
+      g.gain.linearRampToValueAtTime(vol * v, st + Math.min(0.024, dur * 0.25));
+      g.gain.exponentialRampToValueAtTime(0.0004, st + dur);
+      osc.connect(g); g.connect(ac.destination);
+      osc.start(st); osc.stop(st + dur + 0.04);
+    };
+
+    if (school === 'fire') {
+      // 火系：炙热次低音爆燃 + 火焰气浪 + 烈焰铜管和声微光
+      subGlide(98, 40, 0.42, 0.20, 0);
+      noiseBurst(ac, ac.destination, t, {
+        dur: 0.30, vol: 0.105 * v, filterType: 'bandpass',
+        freqStart: 1450, freqEnd: 340, q: 1.2, attack: 0.016, pan: -0.10,
+      });
+      softNote(110, 0.38, 0.15, 'sawtooth', 0, 560, -0.12);
+      softNote(196, 0.32, 0.125, 'sawtooth', 0.045, 980, 0.12);
+      softNote(349.23, 0.28, 0.09, 'triangle', 0.095, 1750, -0.08);
+      softNote(698.46, 0.26, 0.045, 'sine', 0.12, 2900, 0.16);
+      softNote(880.0, 0.24, 0.036, 'sine', 0.15, 3400, -0.16);
+    } else if (school === 'water') {
+      // 水系：柔和深水共鸣垫音 + 圣泉竖琴 / 寒冰晶铃立体声泛音瀑布
+      const isHoly = (spellKey === 'heal' || spellKey === 'bless' || spellKey === 'prayer');
+      subGlide(isHoly ? 130.81 : 146.83, isHoly ? 98.0 : 82.41, 0.46, 0.11, 0);
+      noiseBurst(ac, ac.destination, t, {
+        dur: 0.22, vol: (isHoly ? 0.042 : 0.072) * v, filterType: 'bandpass',
+        freqStart: isHoly ? 2400 : 3800, freqEnd: isHoly ? 1300 : 1650, q: 2.2, attack: 0.025, pan: 0.08,
+      });
+      const notes = isHoly
+        ? [523.25, 659.25, 783.99, 1046.5, 1318.51]
+        : [880.0, 1174.66, 1567.98, 1975.53, 1318.51];
+      notes.forEach((f, i) => {
+        const pan = (i % 2 === 0 ? -1 : 1) * (0.12 + i * 0.03);
+        softNote(f, 0.44, 0.082, 'sine', i * 0.042, 3400, pan);
+        softNote(f * 2, 0.30, 0.028, 'sine', i * 0.042 + 0.015, 4400, -pan);
+      });
+    } else if (school === 'earth') {
+      // 土系：大地沉震次低音 + 巨岩定音鼓轰鸣 + 古老五度泛音共鸣
+      subGlide(66, 30, 0.50, 0.22, 0);
+      warDrum(ac, ac.destination, t, 74, 0.14 * v, 0);
+      noiseBurst(ac, ac.destination, t + 0.01, {
+        dur: 0.32, vol: 0.095 * v, filterType: 'lowpass',
+        freqStart: 420, freqEnd: 130, q: 1.0, attack: 0.02,
+      });
+      softNote(82.41, 0.46, 0.17, 'triangle', 0, 420, -0.10);
+      softNote(123.47, 0.42, 0.135, 'triangle', 0.055, 680, 0.10);
+      softNote(246.94, 0.38, 0.095, 'sine', 0.11, 1350, -0.06);
+      softNote(369.99, 0.36, 0.055, 'sine', 0.15, 2200, 0.14);
+    } else {
+      // 气系：次低雷鸣托底 + 疾风破空噪波 + 高频电弧闪耀泛音
+      subGlide(118, 48, 0.28, 0.14, 0.01);
+      noiseBurst(ac, ac.destination, t, {
+        dur: 0.18, vol: 0.088 * v, filterType: 'bandpass',
+        freqStart: 3600, freqEnd: 1150, q: 1.9, attack: 0.006, pan: -0.14,
+      });
+      softNote(1396.91, 0.16, 0.088, 'sawtooth', 0, 3500, -0.16);
+      softNote(1046.5, 0.20, 0.084, 'triangle', 0.036, 2900, 0.14);
+      softNote(1760.0, 0.24, 0.072, 'sine', 0.072, 4000, -0.10);
+      softNote(2349.32, 0.26, 0.044, 'sine', 0.105, 4600, 0.18);
+    }
+    return true;
+  } catch (e) {
+    return false;
   }
 }
 
@@ -1066,7 +1120,7 @@ const _uiSfxLastAt = Object.create(null);
 
 /**
  * 商业级程序化 UI 与成就拟音（零音频文件依赖，AudioContext 挂起或不可用时静默安全返回）
- * @param {'build'|'equip'|'recruit'|'page'|'victory'|'defeat'|'swap'|'flank'|'discover'} kind
+ * @param {'build'|'equip'|'recruit'|'page'|'victory'|'defeat'|'swap'|'flank'|'discover'|'fire_hit'|'ice_shatter'|'bolt_crack'|'holy_bell'|'siege_horn'} kind
  * @returns {boolean} 是否成功调度播放
  */
 export function playUiSfx(kind) {
@@ -1212,6 +1266,114 @@ export function playUiSfx(kind) {
         notes.forEach((f, idx) => {
           harpPluck(ac, ac.destination, t + 0.04 + idx * 0.062, f, 0.78, 0.072 * v, (idx - 2) * 0.12);
         });
+        return true;
+      }
+      case 'fire_hit': {
+        // 烈焰命中爆燃：次低音冲击波 + 炽焰轰鸣 + 火星噼啪高音爆裂
+        const sub = ac.createOscillator(), sg = ac.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(118, t);
+        sub.frequency.exponentialRampToValueAtTime(34, t + 0.28);
+        sg.gain.setValueAtTime(0.001, t);
+        sg.gain.linearRampToValueAtTime(0.24 * v, t + 0.014);
+        sg.gain.exponentialRampToValueAtTime(0.0005, t + 0.30);
+        sub.connect(sg); sg.connect(ac.destination);
+        sub.start(t); sub.stop(t + 0.33);
+        noiseBurst(ac, ac.destination, t, {
+          dur: 0.28, vol: 0.145 * v, filterType: 'bandpass',
+          freqStart: 1650, freqEnd: 290, q: 1.15, attack: 0.010, pan: -0.08,
+        });
+        noiseBurst(ac, ac.destination, t + 0.045, {
+          dur: 0.16, vol: 0.082 * v, filterType: 'highpass',
+          freqStart: 3200, freqEnd: 1350, q: 1.0, attack: 0.006, pan: 0.16,
+        });
+        softNote(146.83, 0.26, 0.11, 'sawtooth', 0, 560, 0.06);
+        softNote(220.00, 0.22, 0.075, 'triangle', 0.03, 980, -0.10);
+        return true;
+      }
+      case 'ice_shatter': {
+        // 寒冰碎裂：冰层脆断 + 立体声冰晶玻璃碎片高频叮当回响
+        const snap = ac.createOscillator(), spg = ac.createGain();
+        snap.type = 'sine';
+        snap.frequency.setValueAtTime(240, t);
+        snap.frequency.exponentialRampToValueAtTime(72, t + 0.13);
+        spg.gain.setValueAtTime(0.0008, t);
+        spg.gain.linearRampToValueAtTime(0.14 * v, t + 0.006);
+        spg.gain.exponentialRampToValueAtTime(0.0005, t + 0.14);
+        snap.connect(spg); spg.connect(ac.destination);
+        snap.start(t); snap.stop(t + 0.16);
+        noiseBurst(ac, ac.destination, t, {
+          dur: 0.12, vol: 0.105 * v, filterType: 'highpass',
+          freqStart: 4200, freqEnd: 1850, q: 1.6, attack: 0.003, pan: -0.10,
+        });
+        const shards = [
+          [2637.02, 0.000, 0.24, -0.22],
+          [3135.96, 0.022, 0.22, 0.24],
+          [3520.00, 0.048, 0.26, -0.14],
+          [4186.01, 0.074, 0.20, 0.18],
+          [2093.00, 0.036, 0.28, 0.04],
+        ];
+        for (const [f, d, dur, pan] of shards) {
+          softNote(f, dur, 0.048, 'sine', d, 4800, pan);
+        }
+        return true;
+      }
+      case 'bolt_crack': {
+        // 雷霆霹雳：瞬态高压电弧脆响 + 扫频电鞭 + 低频闷雷尾音
+        noiseBurst(ac, ac.destination, t, {
+          dur: 0.095, vol: 0.135 * v, filterType: 'bandpass',
+          freqStart: 5200, freqEnd: 920, q: 2.4, attack: 0.002, pan: -0.12,
+        });
+        const arc = ac.createOscillator(), af = ac.createBiquadFilter(), ag = ac.createGain();
+        arc.type = 'sawtooth';
+        arc.frequency.setValueAtTime(2400, t);
+        arc.frequency.exponentialRampToValueAtTime(270, t + 0.13);
+        af.type = 'bandpass';
+        af.frequency.setValueAtTime(1950, t);
+        af.Q.setValueAtTime(1.8, t);
+        ag.gain.setValueAtTime(0.0008, t);
+        ag.gain.linearRampToValueAtTime(0.115 * v, t + 0.005);
+        ag.gain.exponentialRampToValueAtTime(0.0005, t + 0.14);
+        arc.connect(af); af.connect(ag);
+        connectWithPan(ac, ag, ac.destination, 0.12);
+        arc.start(t); arc.stop(t + 0.16);
+        noiseBurst(ac, ac.destination, t + 0.046, {
+          dur: 0.085, vol: 0.085 * v, filterType: 'bandpass',
+          freqStart: 3600, freqEnd: 1100, q: 2.0, attack: 0.003, pan: 0.18,
+        });
+        warDrum(ac, ac.destination, t + 0.024, 68, 0.16 * v, 0);
+        return true;
+      }
+      case 'holy_bell': {
+        // 圣殿天钟：圣洁铜钟主音与泛音微失谐共鸣 + 清辉竖琴三连音
+        const partials = [
+          [523.25, 0.85, 0.082, -0.14],
+          [783.99, 0.72, 0.062, 0.14],
+          [1046.50, 0.68, 0.068, -0.08],
+          [1567.98, 0.56, 0.044, 0.12],
+          [2093.00, 0.44, 0.030, 0],
+        ];
+        for (const [f, dur, vol, pan] of partials) {
+          softNote(f, dur, vol, 'sine', 0, 3800, pan);
+          softNote(f * 1.0028, dur * 0.92, vol * 0.55, 'sine', 0.008, 3400, -pan);
+        }
+        [523.25, 783.99, 1046.50].forEach((f, idx) => {
+          harpPluck(ac, ac.destination, t + 0.035 + idx * 0.055, f, 0.72, 0.068 * v, (idx - 1) * 0.14);
+        });
+        return true;
+      }
+      case 'siege_horn': {
+        // 攻城与竞技场史诗战号渐强：双声部低音中世纪铜管五度齐鸣 + 战鼓滚奏托底
+        warDrum(ac, ac.destination, t, 73.42, 0.17 * v, -0.12);
+        warDrum(ac, ac.destination, t + 0.21, 82.41, 0.14 * v, 0.12);
+        noiseBurst(ac, ac.destination, t, {
+          dur: 0.17, vol: 0.052 * v, filterType: 'bandpass',
+          freqStart: 640, freqEnd: 340, q: 1.5, attack: 0.04,
+        });
+        battleBrass(ac, ac.destination, t, 146.83, 1.18, 0.082 * v, -0.20);
+        battleBrass(ac, ac.destination, t + 0.04, 220.00, 1.12, 0.072 * v, 0.20);
+        battleBrass(ac, ac.destination, t + 0.15, 293.66, 0.98, 0.064 * v, 0);
+        battleString(ac, ac.destination, t + 0.18, 146.83, 1.05, 0.068 * v, { pan: 0.12, bright: 780, attack: 0.12 });
         return true;
       }
       default:
