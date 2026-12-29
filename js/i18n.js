@@ -169,9 +169,10 @@ const DICT = {
 
   // 第三轮 Steam 全球化双语深化（战斗日志/英雄档案/图鉴/成就/续行）
   'bl.all':             { zh: '全部', en: 'All' },
+  'bl.combat':          { zh: '交锋', en: 'Combat' },
   'bl.ally':            { zh: '我方', en: 'Ally' },
   'bl.enemy':           { zh: '敌方', en: 'Foe' },
-  'bl.spell':           { zh: '法术', en: 'Spell' },
+  'bl.spell':           { zh: '法术', en: 'Magic' },
   'hero.stat.atk':      { zh: '攻击', en: 'Attack' },
   'hero.stat.def':      { zh: '防御', en: 'Defense' },
   'hero.stat.mp':       { zh: '魔法值', en: 'Mana' },
@@ -357,6 +358,17 @@ const DICT = {
   'camp.decree':          { zh: '✦ 皇室战前诏令（三选一开局赏赐）', en: '✦ Royal Pre-War Decree (Pick 1 Bonus)' },
   'arena.milestones':     { zh: '3/6/9 层突破 · 试炼塔里程碑', en: '3/6/9F Breakthrough · Tower Milestones' },
   'sk.powerBalance':      { zh: '双方实时战力天平', en: 'Live Army Power Balance' },
+
+  // 第十四轮 Wave 11 王国作战室经济总览、酒馆/市场/铁匠铺与战斗日志分类筛选
+  'kw.daily':             { zh: '/天', en: '/d' },
+  'kw.weekly':            { zh: '/周', en: '/wk' },
+  'kw.treasury':          { zh: '国库与周产总览', en: 'Treasury & Weekly Projection' },
+  'kw.mines':             { zh: '控制矿脉', en: 'Mines Held' },
+  'kw.forts':             { zh: '控制要塞', en: 'Citadels' },
+  'kw.garrison':          { zh: '城堡驻军', en: 'Garrison' },
+  'kw.activeHero':        { zh: '★ 当前', en: '★ Active' },
+  'kw.focus':             { zh: '📍 定位', en: '📍 Focus' },
+  'kw.switch':            { zh: '⚔ 切换', en: '⚔ Switch' },
 };
 
 const UNIT_EN = {

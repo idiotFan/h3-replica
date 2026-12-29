@@ -1120,7 +1120,7 @@ const _uiSfxLastAt = Object.create(null);
 
 /**
  * 商业级程序化 UI 与成就拟音（零音频文件依赖，AudioContext 挂起或不可用时静默安全返回）
- * @param {'build'|'equip'|'recruit'|'page'|'victory'|'defeat'|'swap'|'flank'|'discover'|'fire_hit'|'ice_shatter'|'bolt_crack'|'holy_bell'|'siege_horn'} kind
+ * @param {'build'|'equip'|'recruit'|'page'|'victory'|'defeat'|'swap'|'flank'|'discover'|'fire_hit'|'ice_shatter'|'bolt_crack'|'holy_bell'|'siege_horn'|'anvil_forge'|'coin_trade'|'scroll_open'|'compass_chime'} kind
  * @returns {boolean} 是否成功调度播放
  */
 export function playUiSfx(kind) {
@@ -1374,6 +1374,60 @@ export function playUiSfx(kind) {
         battleBrass(ac, ac.destination, t + 0.04, 220.00, 1.12, 0.072 * v, 0.20);
         battleBrass(ac, ac.destination, t + 0.15, 293.66, 0.98, 0.064 * v, 0);
         battleString(ac, ac.destination, t + 0.18, 146.83, 1.05, 0.068 * v, { pan: 0.12, bright: 780, attack: 0.12 });
+        return true;
+      }
+      case 'anvil_forge': {
+        // 铁匠铺锻造：重锤砧响 + 精钢高亮金属泛音 + 淬火蒸汽嘶鸣
+        warDrum(ac, ac.destination, t, 112, 0.15 * v, -0.06);
+        softNote(1244.51, 0.26, 0.082, 'triangle', 0, 3800, -0.12);
+        softNote(2489.02, 0.22, 0.054, 'sine', 0.004, 4600, 0.12);
+        softNote(3520.00, 0.16, 0.032, 'sine', 0.010, 4800, 0);
+        softNote(1661.22, 0.20, 0.042, 'triangle', 0.055, 3400, 0.08);
+        noiseBurst(ac, ac.destination, t + 0.085, {
+          dur: 0.22, vol: 0.072 * v, filterType: 'highpass',
+          freqStart: 2900, freqEnd: 920, q: 1.1, attack: 0.018, pan: 0.10,
+        });
+        return true;
+      }
+      case 'coin_trade': {
+        // 皇家市场金币成交：皮袋轻摩 + 清脆四连金铃叠落
+        noiseBurst(ac, ac.destination, t, {
+          dur: 0.045, vol: 0.042 * v, filterType: 'bandpass',
+          freqStart: 2100, freqEnd: 1150, q: 1.6, attack: 0.005, pan: -0.08,
+        });
+        const clinks = [
+          [1760.00, 0.000, 0.13, -0.14],
+          [2349.32, 0.032, 0.15, 0.14],
+          [2637.02, 0.066, 0.16, -0.08],
+          [3135.96, 0.100, 0.18, 0.12],
+        ];
+        for (const [f, d, dur, pan] of clinks) {
+          softNote(f, dur, 0.058, 'sine', d, 4400, pan);
+        }
+        return true;
+      }
+      case 'scroll_open': {
+        // 典籍/卷轴展开：两段羊皮纸舒展摩挲 + 木轴低鸣 + 轻灵微辉
+        noiseBurst(ac, ac.destination, t, {
+          dur: 0.13, vol: 0.062 * v, filterType: 'bandpass',
+          freqStart: 1850, freqEnd: 720, q: 1.45, attack: 0.022, pan: -0.14,
+        });
+        noiseBurst(ac, ac.destination, t + 0.062, {
+          dur: 0.09, vol: 0.042 * v, filterType: 'bandpass',
+          freqStart: 2600, freqEnd: 1180, q: 1.6, attack: 0.015, pan: 0.14,
+        });
+        softNote(349.23, 0.09, 0.028, 'triangle', 0.015, 880, 0);
+        softNote(1046.50, 0.16, 0.030, 'sine', 0.048, 3200, 0.08);
+        return true;
+      }
+      case 'compass_chime': {
+        // 罗盘定位跃迁：黄铜指针轻扣 + 晶莹五度导航竖琴双音
+        noiseBurst(ac, ac.destination, t, {
+          dur: 0.026, vol: 0.048 * v, filterType: 'bandpass',
+          freqStart: 4200, freqEnd: 2400, q: 2.8, attack: 0.002, pan: -0.06,
+        });
+        harpPluck(ac, ac.destination, t + 0.012, 783.99, 0.42, 0.078 * v, -0.14);
+        harpPluck(ac, ac.destination, t + 0.076, 1174.66, 0.54, 0.086 * v, 0.14);
         return true;
       }
       default:

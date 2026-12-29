@@ -1113,7 +1113,7 @@ export class UI {
   closeSpellMenu() { $('spell-menu')?.remove(); }
   toggleSpellMenu(heroMp, maxTier = 1, unlockedSpells = null, previewFn = null, meta = null) {
     this.closeSpellMenu();
-    playUiSfx('page');
+    playUiSfx('scroll_open');
     let curSchool = 'all';
     const m = document.createElement('div');
     m.id = 'spell-menu';
@@ -1195,15 +1195,14 @@ export class UI {
     document.body.appendChild(m);
   }
 
-  // ---------- 战斗日志（含 全部/我方/敌方/法术 实时战术筛选栏） ----------
+  // ---------- 战斗日志（含 全部/交锋/法术 紧凑筛选胶囊 + 语义色彩分类条） ----------
   _resetBattleLog(log) {
     if (!log) return;
     log.dataset.filter = 'all';
     log.innerHTML = `
       <div class="bl-head">
         <button class="bl-tab active" data-blf="all" type="button">${i18nT('bl.all', '全部')}</button>
-        <button class="bl-tab" data-blf="ally" type="button">${i18nT('bl.ally', '我方')}</button>
-        <button class="bl-tab" data-blf="enemy" type="button">${i18nT('bl.enemy', '敌方')}</button>
+        <button class="bl-tab" data-blf="combat" type="button">${i18nT('bl.combat', '交锋')}</button>
         <button class="bl-tab" data-blf="spell" type="button">${i18nT('bl.spell', '法术')}</button>
         <button class="bl-close" type="button" title="收起战斗日志 (L)">✕</button>
       </div>`;
@@ -1226,14 +1225,24 @@ export class UI {
       log.classList.add('mobile-show');
     }
   }
+  _classifyBattleLog(msg = '', cls = '') {
+    const s = String(msg || '');
+    if (cls === 'round') return 'cat-round';
+    if (/恢复|治疗|复活|圣愈|祝福|祈祷|护盾|加速|圣光|复苏|防御|Heal|Revive|Bless|Prayer|Shield|Haste|Defend/i.test(s)) return 'cat-heal';
+    if (cls === 'morale' || /投石车|城墙|缺口|攻城|士气|幸运|绝技|狂怒|护城河|Catapult|Wall|Breach|Morale|Luck|Ultimate|Siege/i.test(s)) return 'cat-siege';
+    if (cls === 'spell' || /施放|魔法|火球|寒冰|闪电|陨石|火海|失明|减速|免疫|Spell|Magic|Fireball|Frost|Lightning|Meteor/i.test(s)) return 'cat-magic';
+    return 'cat-combat';
+  }
   battleLog(msg, cls = '') {
     const log = $('battle-log');
     if (!log) return;
     if (!log.querySelector('.bl-head')) this._resetBattleLog(log);
     log.classList.remove('hidden');
     if (window.matchMedia('(max-width: 820px)').matches) log.classList.add('mobile-show');
+    const cat = this._classifyBattleLog(msg, cls);
     const d = document.createElement('div');
-    d.className = 'log-line ' + cls;
+    d.className = `log-line ${cls} ${cat}`.trim();
+    d.dataset.cat = cat;
     d.textContent = msg;
     log.appendChild(d);
     while (log.children.length > 66) {
@@ -1710,8 +1719,11 @@ export class UI {
           const rumors = helpers.getRumors ? helpers.getRumors() : [];
           const curRumor = rumors.length ? rumors[rumorIdx % rumors.length] : '';
           const rumorHtml = curRumor ? `
-            <div id="tavern-rumor-box" class="barracks" style="margin-bottom:8px;border-color:rgba(212,168,68,.55);background:linear-gradient(90deg,rgba(48,34,14,.62),rgba(24,18,10,.72))">
-              <span style="font-size:12px;line-height:1.55">🍺 <b style="color:var(--gold)">酒馆情报传闻</b>：${curRumor}</span>
+            <div id="tavern-rumor-box" class="tavern-rumor-quote">
+              <div class="tavern-rumor-main">
+                <div class="tavern-rumor-kicker">🍺 酒馆情报传闻 · 吟游诗人密报</div>
+                <blockquote class="tavern-rumor-text">“${curRumor}”</blockquote>
+              </div>
               ${rumors.length > 1 ? '<button id="btn-tavern-rumor" class="btn-gold btn-sm" type="button" style="flex-shrink:0">🎲 换一条</button>' : ''}
             </div>` : '';
           bodyHtml = `${rumorHtml}<div class="modal-army">当前已招募英雄：${curCount} / 3（切换英雄快捷键 Tab）</div>
@@ -1719,20 +1731,21 @@ export class UI {
             const hired = hiredIds.has(th.id);
             const cls = HERO_CLASSES[th.classId];
             const can = !hired && curCount < 3 && state.res.gold >= th.cost;
-            const armyStr = th.army.map(a => `${UNITS[a.type].name}x${a.count}`).join('、');
-            return `<div class="card ${hired ? 'card-built' : ''}">
-              <div class="pick-hero-row" style="align-items:flex-start">
-                ${heroPortrait(th.classId, 38)}
-                <div>
-                  <div class="card-title">${th.name}</div>
-                  <div class="card-stats">职业：${cls?.title || ''}<br>自带部队：${armyStr}</div>
-                  ${th.specialty ? `<div class="card-trait">✦ ${th.specialty}</div>` : ''}
+            const armyChips = th.army.map(a => `<span class="tavern-unit-chip">${unitBadge(a.type, 16)}${UNITS[a.type].name}<b>×${a.count}</b></span>`).join('');
+            return `<div class="card tavern-hero-card ${hired ? 'card-built' : ''}">
+              <div class="tavern-hero-top">
+                <span class="tavern-portrait-frame">${heroPortrait(th.classId, 44)}</span>
+                <div class="tavern-hero-meta">
+                  <div class="card-title" style="margin-bottom:2px">${th.name}</div>
+                  <span class="tavern-cls-pill">${icon('hero', 11)} ${cls?.title || ''}</span>
+                  ${th.specialty ? `<div class="tavern-spec-badge">${icon('star', 11)} ${th.specialty}</div>` : ''}
                 </div>
               </div>
-              <div>
-                <div class="card-cost">${hired ? '已在麾下' : `金币 ${th.cost}`}</div>
-                <div class="card-btns">
-                  <button data-hire="${th.id}" ${can ? '' : 'disabled'}>${hired ? '已招募' : (curCount >= 3 ? '已达上限' : '招募出征')}</button>
+              <div class="tavern-army-row">${armyChips}</div>
+              <div class="tavern-hero-foot">
+                <div class="card-cost" style="margin:0">${hired ? '<span style="color:#4ade80">✔ 已在麾下</span>' : `${icon('gold', 13)} 金币 <b>${th.cost}</b>`}</div>
+                <div class="card-btns" style="margin:0">
+                  <button data-hire="${th.id}" class="${can ? 'btn-primary' : ''}" ${can ? '' : 'disabled'}>${hired ? '已招募' : (curCount >= 3 ? '已达上限' : '⚔ 招募出征')}</button>
                 </div>
               </div>
             </div>`;
@@ -1753,28 +1766,40 @@ export class UI {
         const wPacks = Math.ceil(needW / 2), oPacks = Math.ceil(needO / 2);
         const autoGold = (wPacks + oPacks) * buyRate;
         const autoBalHtml = (bld.marketplace && nextBld && (needW > 0 || needO > 0))
-          ? `<div class="barracks" style="margin-top:8px;border-color:var(--gold)">
+          ? `<div class="barracks mkt-autobal-bar" style="margin-top:8px">
                <span>⚖ <b>军师配平建材</b>：为修建【${nextBld.name}】一键购齐缺口（${wPacks ? `+${wPacks * 2}木 ` : ''}${oPacks ? `+${oPacks * 2}矿` : ''}，共耗 <b>${autoGold}</b> 金）</span>
                <button id="btn-market-autobal" class="btn-gold btn-primary btn-sm" ${state.res.gold >= autoGold ? '' : 'disabled'}>⚖ 一键补齐建材</button>
              </div>`
           : '';
         const marketSection = bld.marketplace ? `
-          <div class="sec-title">王国资源市场${capMkt ? ` <small style="color:#4ade80">🏰 多城商贸优待（购${buyRate}金 / 售${sellRate}金）</small>` : ''}</div>
+          <div class="sec-title">${icon('gold', 14)} 王国资源市场${capMkt ? ` <small style="color:#4ade80">🏰 多城商贸优待（购${buyRate}金 / 售${sellRate}金）</small>` : ''}</div>
           <div class="market-grid">
-            <div class="card">
-              <div class="card-title">${icon('wood', 14)} 购入木材 / 矿石</div>
-              <div class="card-stats">用金币采购紧缺建材（${buyRate} 金币 = 2 单位）</div>
-              <div class="card-btns">
-                <button data-trade="buy_wood" ${state.res.gold >= buyRate ? '' : 'disabled'}>${buyRate}金 → 2木</button>
-                <button data-trade="buy_wood_bulk" ${state.res.gold >= buyRate * 3 ? '' : 'disabled'}>${buyRate * 3}金 → 6木</button>
-                <button data-trade="buy_ore" ${state.res.gold >= buyRate ? '' : 'disabled'}>${buyRate}金 → 2矿</button>
-                <button data-trade="buy_ore_bulk" ${state.res.gold >= buyRate * 3 ? '' : 'disabled'}>${buyRate * 3}金 → 6矿</button>
+            <div class="card mkt-exchange-card is-buy">
+              <div class="mkt-ex-head">
+                <span class="mkt-jewel-pair">${icon('wood', 18)}${icon('ore', 18)}</span>
+                <div>
+                  <div class="card-title" style="margin:0">购入木材 / 矿石</div>
+                  <div class="mkt-rate-badge">${icon('gold', 12)} ${buyRate} 金 ⇄ 2 建材</div>
+                </div>
+              </div>
+              <div class="card-stats" style="margin:5px 0 8px">用国库金币即时采购紧缺建材（${buyRate} 金币 = 2 单位）</div>
+              <div class="card-btns mkt-trade-btns">
+                <button data-trade="buy_wood" ${state.res.gold >= buyRate ? '' : 'disabled'}>${icon('wood', 12)} ${buyRate}金 → 2木</button>
+                <button data-trade="buy_wood_bulk" ${state.res.gold >= buyRate * 3 ? '' : 'disabled'}>${icon('wood', 12)} ${buyRate * 3}金 → 6木</button>
+                <button data-trade="buy_ore" ${state.res.gold >= buyRate ? '' : 'disabled'}>${icon('ore', 12)} ${buyRate}金 → 2矿</button>
+                <button data-trade="buy_ore_bulk" ${state.res.gold >= buyRate * 3 ? '' : 'disabled'}>${icon('ore', 12)} ${buyRate * 3}金 → 6矿</button>
               </div>
             </div>
-            <div class="card">
-              <div class="card-title">${icon('gold', 14)} 出售富余资源</div>
-              <div class="card-stats">将多余木材或矿石变现招募部队（3 单位 = ${sellRate} 金币）</div>
-              <div class="card-btns">
+            <div class="card mkt-exchange-card is-sell">
+              <div class="mkt-ex-head">
+                <span class="mkt-jewel-pair">${icon('gold', 18)}</span>
+                <div>
+                  <div class="card-title" style="margin:0">出售富余资源</div>
+                  <div class="mkt-rate-badge">3 建材 ⇄ ${icon('gold', 12)} ${sellRate} 金</div>
+                </div>
+              </div>
+              <div class="card-stats" style="margin:5px 0 8px">将多余木材或矿石变现招募部队（3 单位 = ${sellRate} 金币）</div>
+              <div class="card-btns mkt-trade-btns">
                 <button data-trade="sell_wood" ${state.res.wood >= 3 ? '' : 'disabled'}>3木 → ${sellRate}金</button>
                 <button data-trade="sell_wood_bulk" ${state.res.wood >= 9 ? '' : 'disabled'}>9木 → ${sellRate * 3}金</button>
                 <button data-trade="sell_ore" ${state.res.ore >= 3 ? '' : 'disabled'}>3矿 → ${sellRate}金</button>
@@ -1783,26 +1808,41 @@ export class UI {
             </div>
           </div>${autoBalHtml}` : `<div class="barracks"><span>尚未修建【王国市场】，建成后可自由兑换金币、木材与矿石并开放皇家宝物商行。</span><button data-go-build="1" class="btn-gold btn-sm">前往建设</button></div>`;
 
+        const wmIconMap = { ballista: 'bow', tent: 'shield', ammo_cart: 'ore' };
         const smithSection = bld.blacksmith ? `
-          <div class="sec-title">皇家铁匠铺 · 战争器械</div>
+          <div class="sec-title">${icon('fire', 14)} 皇家铁匠铺 · 战争器械与锻炉</div>
           <div class="cards-wide">` + Object.values(WAR_MACHINES).map(m => {
             const owned = !!wm[m.id];
             const can = !owned && Object.entries(m.cost).every(([k, v]) => (state.res[k] || 0) >= v);
             const costStr = Object.entries(m.cost).map(([k, v]) => `${RES_NAME[k]}${v}`).join(' ');
-            return `<div class="card ${owned ? 'card-built' : ''}">
+            return `<div class="card forge-wm-card ${owned ? 'card-built is-owned' : ''}">
               <div>
-                <div class="card-title">${icon('sword', 14)} ${m.name} ${owned ? '<small style="color:#4ade80">✔ 已装备</small>' : ''}</div>
-                <div class="card-stats">${m.desc}</div>
+                <div class="forge-wm-head">
+                  <span class="forge-wm-orb">${icon(wmIconMap[m.id] || 'sword', 17)}</span>
+                  <div class="forge-wm-meta">
+                    <div class="card-title" style="margin:0">${m.name}</div>
+                    ${owned ? '<span class="forge-active-badge">✔ 已装备 · 全军生效</span>' : '<span class="forge-slot-badge">⚒ 战争器械</span>'}
+                  </div>
+                </div>
+                <div class="card-stats" style="margin-top:6px">${m.desc}</div>
               </div>
-              <div>
-                <div class="card-cost">${owned ? '全军通用' : costStr}</div>
-                <div class="card-btns"><button data-wm="${m.id}" ${can ? '' : 'disabled'}>${owned ? '已购置' : '购置'}</button></div>
+              <div class="forge-wm-foot">
+                <div class="card-cost" style="margin:0">${owned ? '全军通用' : costStr}</div>
+                <div class="card-btns" style="margin:0"><button data-wm="${m.id}" class="${can ? 'btn-primary' : ''}" ${can ? '' : 'disabled'}>${owned ? '已购置' : '⚒ 锻造购置'}</button></div>
               </div>
             </div>`;
           }).join('') + `</div>
-          <div class="barracks" style="margin-top:8px;border-color:#c084fc">
-            <span>🔥 <b>皇家神器锻造炉</b>：消耗多余建材锻造 1 件当前英雄尚未拥有的【稀有/史诗/传说】神器！（耗 2000 金币 + 6 木材 + 6 矿石）</span>
-            <button id="btn-forge-relic" class="btn-gold btn-primary" ${(state.res.gold >= 2000 && state.res.wood >= 6 && state.res.ore >= 6) ? '' : 'disabled'}>🔥 锻造上古神器</button>
+          <div class="forge-hearth-box">
+            <div class="forge-hearth-info">
+              <div class="forge-hearth-title">${icon('fire', 17)} <b>皇家神器锻造炉</b> <span class="forge-hearth-pill">稀有 / 史诗 / 传说</span></div>
+              <div class="forge-hearth-desc">熔铸多余建材锻造 1 件当前英雄尚未拥有的高阶传奇神器，出炉即刻装备！</div>
+              <div class="forge-cost-pills">
+                <span>${icon('gold', 12)} 2000 金币</span>
+                <span>${icon('wood', 12)} 6 木材</span>
+                <span>${icon('ore', 12)} 6 矿石</span>
+              </div>
+            </div>
+            <button id="btn-forge-relic" class="btn-gold btn-primary forge-go-btn" ${(state.res.gold >= 2000 && state.res.wood >= 6 && state.res.ore >= 6) ? '' : 'disabled'}>🔥 锻造上古神器</button>
           </div>` : `<div class="barracks"><span>尚未修建【皇家铁匠铺】，建成后可购置重型弩车、急救帐篷与军需弹药车，并开启神器锻造炉。</span><button data-go-build="1" class="btn-gold btn-sm">前往建设</button></div>`;
 
         const ART_PRICE = { common: 900, rare: 1800, epic: 3200, legendary: 4800 };
@@ -2110,7 +2150,7 @@ export class UI {
         state.res.gold -= costG;
         state.res.wood += wp * 2;
         state.res.ore += op * 2;
-        playRichSfx('coin');
+        playUiSfx('coin_trade');
         this.toast(`⚖ 已为【${nb.name}】一键补齐建材（${wp ? `+${wp * 2}木 ` : ''}${op ? `+${op * 2}矿` : ''}，耗 ${costG} 金）！`, 'good');
         onChange();
         render();
@@ -2127,7 +2167,7 @@ export class UI {
           else if (act === 'sell_ore' && state.res.ore >= 3) { state.res.ore -= 3; state.res.gold += sellR; }
           else if (act === 'sell_ore_bulk' && state.res.ore >= 9) { state.res.ore -= 9; state.res.gold += sellR * 3; }
           else return;
-          playRichSfx('coin');
+          playUiSfx('coin_trade');
           onChange();
           render();
         };
@@ -2140,7 +2180,7 @@ export class UI {
           if (!m || wm[m.id]) return;
           for (const [k, v] of Object.entries(m.cost)) state.res[k] -= v;
           wm[m.id] = true;
-          playRichSfx('build');
+          playUiSfx('anvil_forge');
           this.toast(`购置战争器械【${m.name}】！`, 'good');
           helpers.onBuyWarMachine?.(m.id);
           onChange();
@@ -2160,7 +2200,7 @@ export class UI {
         const a = ARTIFACTS_FULL[ak];
         helpers.onForgeArtifact?.(ak);
         if (!helpers.onForgeArtifact) helpers.onBuyArtifact?.(ak);
-        playUiSfx('equip');
+        playUiSfx('anvil_forge');
         this.toast(`🔥 神器出炉！铁匠宗师为你锻造了【${a.name}】并立即装备！`, 'good');
         onChange();
         render();
@@ -2182,7 +2222,7 @@ export class UI {
         }
         state.marketArtifacts = picks;
         state.marketSold = {};
-        playRichSfx('coin');
+        playUiSfx('coin_trade');
         this.toast('🔄 皇家商队送来 3 件全新传奇货品！', 'good');
         onChange();
         render();
@@ -2204,7 +2244,7 @@ export class UI {
           state.res.gold -= price;
           state.marketSold[idx] = true;
           helpers.onBuyArtifact?.(ak);
-          playUiSfx('equip');
+          playUiSfx('coin_trade');
           this.toast(`在宝物商行购得【${a.name}】并立即装备！`, 'good');
           onChange();
           render();
@@ -2217,7 +2257,7 @@ export class UI {
           if (!ak) return;
           const val = Math.round((ART_PRICE_BIND[ARTIFACTS_FULL[ak]?.rarity] || 900) * 0.5);
           helpers.onSellArtifact?.(ak, val);
-          playRichSfx('coin');
+          playUiSfx('coin_trade');
           this.toast(`出售【${ARTIFACTS_FULL[ak]?.name || ak}】换得金币 +${val}`, 'good');
           onChange();
           render();
@@ -2300,7 +2340,7 @@ export class UI {
               ${pipsHtml}
               ${maxed ? `<span class="sk-gm-chip">${gmTag}${sm.perkTitle ? ` · ${sm.perkTitle}` : ''}</span>` : ''}
             </div>
-            ${maxed && sm.perkDesc ? `<div class="sk-box-perk">${sm.perkDesc}</div>` : ''}
+            ${maxed && sm.perkDesc ? `<div class="sk-box-perk">${sm.perkDesc}</div>` : `<div class="sk-box-desc">${skDef.desc}</div>`}
           </div>`;
         }).join('')
         || '<div style="font-size:12px;color:var(--text-dim)">尚未习得技能，升级后可选择</div>';
@@ -2517,7 +2557,7 @@ export class UI {
                <span>${i18nT('hero.sec.skills', '已习得技能')}</span>
                ${(h.skillPoints || 0) > 0 ? `<button id="hs-alloc-sp" class="btn-gold btn-sm" type="button" style="border-color:#c084fc;color:#f3e8ff;background:linear-gradient(180deg,rgba(107,33,168,.85),rgba(59,7,100,.9))" title="${getLang() === 'en' ? 'Spend unallocated skill points' : '点击立即分配待选技能点'}">${getLang() === 'en' ? `★ Spend Points (${h.skillPoints})` : `★ 分配技能点 (${h.skillPoints})`}</button>` : ''}
              </h3>
-             <div class="stat-grid">${skillsHtml}</div>
+             <div class="stat-grid hero-skills-grid">${skillsHtml}</div>
              <h3 style="margin-top:12px">${i18nT('hero.sec.relics', '宝物与传奇套装')}</h3>
              ${equipHtml}
              ${setHtml}
@@ -2783,8 +2823,9 @@ export class UI {
     render();
   }
 
-  // ---------- 王国总览面板 ----------
+  // ---------- 王国作战室总览面板（K） ----------
   openKingdom(state, world, onSelectHero = null) {
+    playUiSfx('scroll_open');
     const inc = this.computeDailyIncome(state);
     const objs = world ? [...world.objects.values()] : [];
     const enemyCastles = objs.filter(o => o.kind === 'enemyCastle').length;
@@ -2800,18 +2841,76 @@ export class UI {
     const seedBadge = seedStr
       ? `<button id="btn-copy-seed" type="button" class="btn-gold btn-sm" style="margin-left:10px;vertical-align:middle;font-size:11px;padding:2px 8px" title="点击复制本地图种子分享给好友复现同图！">📋 种子: ${seedStr}</button>`
       : '';
-    const totalMight = (state.heroes || [state.hero]).reduce((sum, hr) =>
+    const heroesList = state.heroes && state.heroes.length ? state.heroes : [state.hero];
+    const totalMight = heroesList.reduce((sum, hr) =>
       sum + (hr.army || []).reduce((s, a) => {
         const u = UNITS[a.type];
         return s + (u ? Math.round((u.hp * 0.4 + (u.dmg[0] + u.dmg[1]) * 1.4 + u.atk + u.def) * a.count) : 0);
       }, 0), 0);
-    const heroRosterHtml = (state.heroes || [state.hero]).map((hr, hi) => {
+    const garrisonCnt = (state.garrison || []).reduce((s, g) => s + g.count, 0);
+    const totalMines = (state.mines?.sawmill || 0) + (state.mines?.ore || 0) + (state.mines?.gold || 0);
+    const fortsHeld = 1 + (state.capturedCastles || 0);
+    const daySuffix = i18nT('kw.daily', '/天');
+    const wkSuffix = i18nT('kw.weekly', '/周');
+
+    const resLedgerHtml = `
+      <div class="kw-res-grid" id="kw-res-ledger">
+        <div class="kw-res-tile is-gold">
+          <div class="kw-res-top"><span class="kw-jewel">${icon('gold', 20)}</span><span class="kw-res-lbl">${i18nT('res.gold', '金币')}</span></div>
+          <div class="kw-res-stock">${state.res.gold}</div>
+          <div class="kw-res-proj"><span class="kw-day">+${inc.gold}${daySuffix}</span><span class="kw-wk">+${inc.gold * 7}${wkSuffix}</span></div>
+        </div>
+        <div class="kw-res-tile is-wood">
+          <div class="kw-res-top"><span class="kw-jewel">${icon('wood', 20)}</span><span class="kw-res-lbl">${i18nT('res.wood', '木材')}</span></div>
+          <div class="kw-res-stock">${state.res.wood}</div>
+          <div class="kw-res-proj"><span class="kw-day">+${inc.wood}${daySuffix}</span><span class="kw-wk">+${inc.wood * 7}${wkSuffix}</span></div>
+        </div>
+        <div class="kw-res-tile is-ore">
+          <div class="kw-res-top"><span class="kw-jewel">${icon('ore', 20)}</span><span class="kw-res-lbl">${i18nT('res.ore', '矿石')}</span></div>
+          <div class="kw-res-stock">${state.res.ore}</div>
+          <div class="kw-res-proj"><span class="kw-day">+${inc.ore}${daySuffix}</span><span class="kw-wk">+${inc.ore * 7}${wkSuffix}</span></div>
+        </div>
+      </div>
+      <div class="kw-territory-strip">
+        <span class="kw-ter-pill is-might">${icon('sword', 12)} ${i18nT('kingdom.might', '帝国总战力')} <b>${totalMight}</b></span>
+        <span class="kw-ter-pill">${icon('castle', 12)} ${i18nT('kw.forts', '控制要塞')} <b>${fortsHeld}</b></span>
+        <span class="kw-ter-pill">${icon('ore', 12)} ${i18nT('kw.mines', '控制矿脉')} <b>${totalMines}</b> <small>(金${state.mines.gold}·木${state.mines.sawmill}·矿${state.mines.ore})</small></span>
+        <span class="kw-ter-pill">${icon('shield', 12)} ${i18nT('kw.garrison', '城堡驻军')} <b>${garrisonCnt}</b></span>
+      </div>`;
+
+    const heroRosterHtml = heroesList.map((hr, hi) => {
       const isAct = hi === (state.activeHeroIdx || 0);
-      const totCnt = (hr.army || []).reduce((s, a) => s + a.count, 0);
-      const mpRem = Math.floor(hr.movePoints ?? 0);
-      return `<div class="army-manage-row" style="margin-bottom:4px;${isAct ? 'border-color:var(--gold)' : ''}">
-        <span style="display:flex;align-items:center;gap:6px">${heroPortrait(hr.classId, 20)} <b>${(hr.name || '英雄').split(' · ')[0]}</b> Lv.${hr.level} <small style="color:var(--text-dim)">攻${hr.atk}/防${hr.def} · 魔${hr.mp}/${hr.mpMax} · 移${mpRem} · ${totCnt}兵</small></span>
-        ${onSelectHero ? `<button class="btn-gold btn-sm" data-k-hero="${hi}">${isAct ? '定位' : '切换'}</button>` : ''}
+      const cls = HERO_CLASSES[hr.classId];
+      const mpMax = Math.max(1, Number(hr.moveMax ?? 15));
+      const mpRem = Math.max(0, Math.floor(hr.movePoints ?? 0));
+      const mpPct = Math.max(0, Math.min(100, Math.round((mpRem / mpMax) * 100)));
+      const mpCls = (hr._sleeping || mpRem <= 0) ? 'mp-low' : (mpPct >= 50 ? 'mp-ok' : 'mp-mid');
+      const armyBadges = (hr.army || []).map(a =>
+        `<span class="kw-army-chip" title="${UNITS[a.type]?.name || a.type} ×${a.count}">${unitBadge(a.type, 22)}<b>${a.count}</b></span>`
+      ).join('') || '<span style="font-size:11px;color:var(--text-dim)">无部队</span>';
+      const actionLbl = isAct ? i18nT('kw.focus', '📍 定位') : i18nT('kw.switch', '⚔ 切换');
+      return `<div class="kw-hero-card ${isAct ? 'is-active' : ''}" data-k-hero="${hi}" role="button" tabindex="0" title="点击切换并定位镜头至此英雄">
+        <div class="kw-hero-head">
+          <span class="kw-hero-ava">${heroPortrait(hr.classId, 36)}</span>
+          <div class="kw-hero-info">
+            <div class="kw-hero-name-row">
+              <b>${(hr.name || '英雄').split(' · ')[0]}</b>
+              <span class="kw-lv-pill">Lv.${hr.level}</span>
+              ${cls ? `<small class="kw-cls-lbl">${cls.title}</small>` : ''}
+              ${isAct ? `<span class="kw-act-pill">${i18nT('kw.activeHero', '★ 当前')}</span>` : ''}
+            </div>
+            <div class="kw-hero-stats">
+              <span>攻<b>${hr.atk}</b> / 防<b>${hr.def}</b></span>
+              <span>魔<b>${hr.mp}/${hr.mpMax}</b></span>
+              <span class="kw-mp-inline">
+                <span class="kw-mp-track"><span class="kw-mp-fill ${mpCls}" style="width:${mpPct}%"></span></span>
+                <small>${mpRem}/${mpMax}</small>
+              </span>
+            </div>
+          </div>
+          ${onSelectHero ? `<span class="kw-hero-go">${actionLbl}</span>` : ''}
+        </div>
+        <div class="kw-army-strip">${armyBadges}</div>
       </div>`;
     }).join('');
     const history = (state.battleHistory && state.battleHistory.length)
@@ -2849,18 +2948,11 @@ export class UI {
          <div class="barracks done" style="margin-bottom:10px"><span>🧭 <b>皇家军师建言</b>：${this.getAdvisorTip(state, world)}</span></div>
          <div class="hero-sheet-grid">
            <div class="panel-box">
-             <h3>帝国经济与矿脉</h3>
-             <div class="stat-grid">
-               <div class="stat-box"><span>每日金币</span><b>+${inc.gold}</b></div>
-               <div class="stat-box"><span>每日木材</span><b>+${inc.wood}</b></div>
-               <div class="stat-box"><span>每日矿石</span><b>+${inc.ore}</b></div>
-               <div class="stat-box"><span>占领矿场</span><b>${state.mines.sawmill + state.mines.ore + state.mines.gold} 座</b></div>
-               <div class="stat-box"><span>${i18nT('kingdom.might', '帝国总战力')}</span><b style="color:#fde047">${totalMight}</b></div>
-               <div class="stat-box"><span>在编英雄 / 驻军</span><b>${(state.heroes || [state.hero]).length} 将 · ${(state.garrison || []).reduce((s, g) => s + g.count, 0)} 守兵</b></div>
-             </div>
+             <h3>${i18nT('kw.treasury', '国库与周产总览')}</h3>
+             ${resLedgerHtml}
              <h3 style="margin-top:12px">${i18nT('kingdom.roster', '在编英雄军团总览')}</h3>
-             ${heroRosterHtml}
-             <h3 style="margin-top:12px">已建成城镇设施（控制要塞 ${1 + (state.capturedCastles || 0)} 座）</h3>
+             <div class="kw-roster-list">${heroRosterHtml}</div>
+             <h3 style="margin-top:12px">已建成城镇设施（控制要塞 ${fortsHeld} 座）</h3>
              <div style="font-size:12.5px;color:var(--text-mid);line-height:1.7">${bList.length ? bList.join(' · ') : '基础城堡（建议优先建造议会大厅与酒馆）'}</div>
              <h3 style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:8px">
                <span>帝国编年史</span>
@@ -2904,9 +2996,9 @@ export class UI {
       );
       $('btn-close-modal').onclick = () => this.closeModal();
       const csBtn = $('btn-copy-seed');
-      this.els.modalBox.querySelectorAll('[data-k-hero]').forEach(btn => {
-        btn.onclick = () => {
-          const hi = Number(btn.dataset.kHero);
+      this.els.modalBox.querySelectorAll('[data-k-hero]').forEach(el => {
+        el.onclick = () => {
+          const hi = Number(el.dataset.kHero);
           this.closeModal();
           onSelectHero?.(hi);
         };
@@ -2938,6 +3030,7 @@ export class UI {
 
   // ---------- 3 章节联动剧情战役《王座纪元三部曲》选择弹窗 ----------
   openCampaignModal(onStartChapter) {
+    playUiSfx('scroll_open');
     const render = () => {
       const prog = loadCampaign();
       const ch = prog.carryHero;
@@ -3431,7 +3524,7 @@ export class UI {
 
   // ---------- 百科图鉴（兵种六维条/法术含冒险魔法/宝物4套装/17奇观/10传奇英雄 + 实时搜索） ----------
   openCodex() {
-    playUiSfx('page');
+    playUiSfx('scroll_open');
     let tab = 'units';
     let unitFilter = 'all';
     let query = '';
@@ -4431,7 +4524,7 @@ export class UI {
 
   // ---------- 大地图战略冒险魔法面板 ----------
   openAdventureSpells(state, onCast, castles = []) {
-    playUiSfx('page');
+    playUiSfx('scroll_open');
     const h = state.hero;
     const mageTier = state.buildings?.mage_guild_3 ? 3 : (state.buildings?.mage_guild_2 ? 2 : 1);
     const curWeek = Math.floor((state.day - 1) / 7) + 1;
