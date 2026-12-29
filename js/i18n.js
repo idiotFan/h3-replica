@@ -280,6 +280,26 @@ const DICT = {
   'sp.shortfall':       { zh: '缺 {n} MP', en: 'Need +{n} MP' },
   'bat.autoBanner':     { zh: '🤖 AI 自动指挥中 · 按 A 接管', en: '🤖 Auto-Battle Active · Press A to Take Over' },
   'week.kicker':        { zh: '星象宣谕 · 第 {m} 月 第 {w} 周', en: 'ASTROLOGERS PROCLAIM · MONTH {m} WEEK {w}' },
+
+  // 第十轮 Wave 7 战场右键部队战术档案、传奇套装共鸣与交响音画
+  'dos.ally':           { zh: '我方战团', en: 'Allied Stack' },
+  'dos.enemy':          { zh: '敌方军团', en: 'Enemy Stack' },
+  'dos.topHp':          { zh: '顶兵生命', en: 'Top Unit HP' },
+  'dos.totalHp':        { zh: '总生命池', en: 'Total Stack HP' },
+  'dos.dmg':            { zh: '伤害', en: 'DMG' },
+  'dos.retal':          { zh: '剩余反击', en: 'Retaliations' },
+  'dos.retalInf':       { zh: '∞ 无限', en: '∞ Unlimited' },
+  'dos.ammo':           { zh: '远程弹药', en: 'Ammo' },
+  'dos.ammoInf':        { zh: '∞ 无限弹药', en: '∞ Unlimited' },
+  'dos.melee':          { zh: '近战单位', en: 'Melee Unit' },
+  'dos.battleDmg':      { zh: '本战累计输出', en: 'Battle DMG' },
+  'dos.buffsTitle':     { zh: '当前战场状态与增益', en: 'Active Buffs & Debuffs' },
+  'dos.noBuffs':        { zh: '当前无活跃法术增益或减益', en: 'No active spell buffs or debuffs' },
+  'dos.roundsLeft':     { zh: '剩 {n} 回合', en: '{n} rds left' },
+  'dos.traitsTitle':    { zh: '兵种特技与战场协同', en: 'Unit Traits & Synergy' },
+  'dos.close':          { zh: '返回战场', en: 'Return to Battle' },
+  'hero.set.active':    { zh: '套装共鸣已激活', en: 'Set Resonance Active' },
+  'hero.set.partial':   { zh: '缺另一件激活套装', en: '1 Piece Needed for Set' },
 };
 
 const UNIT_EN = {

@@ -1818,7 +1818,7 @@ window.addEventListener('pagehide', () => { saveGame(); stopBgm(); stopMapAmbien
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { stopBgm(); stopMapAmbience(); stopCastleMusic(); stopBattleMusic(); }
   else if (!state.muted && state.mode === 'map') { startBgm(); startMapAmbience(); }
-  else if (!state.muted && state.mode === 'battle' && battle) { startBattleMusic(!!battle.isBoss); }
+  else if (!state.muted && state.mode === 'battle' && battle) { startBattleMusic(!!battle.isBoss || !!battle.isSiege); }
 });
 
 // ---------- 相机模式与电影级丝滑镜头运镜 ----------
@@ -2635,7 +2635,8 @@ function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
 
     const choices = rollArenaDraftChoices(ar.wave, ar.hero, !!ar.hardcore);
     const nextWave = getArenaWave(ar.wave + 1, !!ar.hardcore);
-    playRichSfx((ar.wave === 5 || ar.wave === 7 || ar.wave >= 10) ? 'victory_fanfare' : 'achievement');
+    if (ar.wave === 5 || ar.wave === 7 || ar.wave >= 10) playUiSfx('victory');
+    else playRichSfx('achievement');
     ui.openArenaDraftModal(ar, choices, nextWave, pick => {
       if (pick.id === 'troop') {
         const ex = ar.hero.army.find(a => a.type === pick.unitType);
@@ -2670,6 +2671,7 @@ function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
   } else {
     const rec = loadArenaRecord();
     clearArenaRun();
+    playUiSfx('defeat');
     ui.openArenaOverModal(ar, rec.bestWave, () => {
       startArenaRun(ar.hero.classId, { hardcore: !!ar.hardcore, dailyMod: ar.dailyMod || null });
     }, () => {
@@ -2763,7 +2765,7 @@ function startSkirmishBattle(cfg = {}) {
 function onSkirmishEnd(win, surviving, kills, report, cfg) {
   if (battle) { battle.dispose(); battle = null; }
   stopBattleMusic();
-  playRichSfx(win === true ? 'victory_fanfare' : 'defeat_elegy');
+  playUiSfx(win === true ? 'victory' : 'defeat');
   if (win === true) unlockAchievement('skirmish_victor');
   ui.openSkirmishResultModal(
     win === true,
@@ -3004,7 +3006,7 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
     saveGame();
     if (encounterObj.data.boss) {
       addChronicle('斩杀暗黑巨龙，统御奇幻大陆！');
-      playRichSfx('victory_fanfare');
+      playUiSfx('victory');
       state.won = true;
       state.mode = 'map';
       ui.setMode('map');
@@ -3101,6 +3103,7 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
       state.battleHistory.unshift(rec);
       if (state.battleHistory.length > 8) state.battleHistory.length = 8;
     }
+    playUiSfx('victory');
     ui.toast(`战斗胜利！金币+${reward} 经验+${xpGain}${levelText}${mvpStr}${losslessStr}`, 'good');
     if (guideFlag('firstWin')) ui.guide('按 C 打开城堡建城招兵 · 占领矿场与奇观 · 集齐 3 座方尖碑寻获圣杯！');
     state.mode = 'map';
@@ -3110,7 +3113,7 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
     refreshUI();
     offerSkillChoices();
   } else {
-    playRichSfx('defeat_elegy');
+    playUiSfx('defeat');
     state.over = true;
     saveRecord('lose');
     state.mode = 'map';
