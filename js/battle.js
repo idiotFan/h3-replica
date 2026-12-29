@@ -659,10 +659,10 @@ export class Battle {
     this.queueHighlightRing.rotation.x = -Math.PI / 2;
     this.queueHighlightRing.visible = false;
     s.add(this.queueHighlightRing);
-    // 战前战术换位选中高光六角环（直观标定当前待调换站位的我方部队）
+    // 战前战术换位选中高光六角环（外径大于所有兵种阵营光环，确保重骑/圣殿天使选中时清晰可见）
     this.tacticsRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.68, 0.86, 6),
-      new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.RingGeometry(0.84, 1.04, 6),
+      new THREE.MeshBasicMaterial({ color: 0x10f9a8, transparent: true, opacity: 0.95, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
     );
     this.tacticsRing.rotation.x = -Math.PI / 2;
     this.tacticsRing.visible = false;
@@ -2182,7 +2182,7 @@ export class Battle {
       this.setHex(this.tacticsSelected.col, this.tacticsSelected.row, new THREE.Color(0xfde047));
       if (this.tacticsRing) {
         const tw = this.hexWorld(this.tacticsSelected.col, this.tacticsSelected.row);
-        this.tacticsRing.position.set(tw.x, UNIT_Y + 0.075, tw.z);
+        this.tacticsRing.position.set(tw.x, UNIT_Y + 0.095, tw.z);
         this.tacticsRing.visible = true;
       }
     }
