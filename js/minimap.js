@@ -10,6 +10,27 @@ const BIOME_PALETTES = {
 };
 const SIZE = 168;
 
+function drawDiamond(c, x, y, r) {
+  c.beginPath();
+  c.moveTo(x, y - r);
+  c.lineTo(x + r, y);
+  c.lineTo(x, y + r);
+  c.lineTo(x - r, y);
+  c.closePath();
+}
+
+function drawStar4(c, x, y, rOut, rIn) {
+  c.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const ang = (i * Math.PI) / 4 - Math.PI / 2;
+    const r = (i % 2 === 0) ? rOut : rIn;
+    const px = x + Math.cos(ang) * r;
+    const py = y + Math.sin(ang) * r;
+    if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+  }
+  c.closePath();
+}
+
 export class Minimap {
   constructor(world, container, onClickTile, getViewTile) {
     this.world = world;
@@ -172,28 +193,70 @@ export class Minimap {
       c.arc(ox, oy, rad, 0, Math.PI * 2);
       c.fill();
     }
-    // 2) 战略目标图标点
+    // 2) 战略目标图标点（圣杯/城堡金蓝菱徽、未参悟奇观星芒、已参悟暗淡圆点、野怪/矿场/宝物清晰区分）
     for (const o of this.world.objects.values()) {
       const expl = exp && exp[o.x] && exp[o.x][o.y];
       if (expl === false) continue; // 未探索不显示
       // 敌方英雄仅当前可见时显示
       if (o.kind === 'enemyHero' && vis && !(vis[o.x] && vis[o.x][o.y])) continue;
-      if (o.kind === 'monster') c.fillStyle = o.data.boss ? '#ff2222' : '#e05545';
-      else if (o.kind === 'enemyHero') c.fillStyle = '#ff5a4a';
-      else if (o.kind === 'enemyCastle') c.fillStyle = '#c0392b';
-      else if (o.kind === 'castle') c.fillStyle = '#4f9fff';
-      else if (o.kind === 'mine') c.fillStyle = o.data.owned ? '#7db3ff' : '#c8963c';
-      else if (o.kind === 'artifact') c.fillStyle = '#c26bff';
-      else if (o.kind === 'landmark') c.fillStyle = o.data.landmark === 'grail_site' ? '#fde047' : '#34d399';
-      else c.fillStyle = '#ffe9b0';
-      const isMajor = o.kind === 'castle' || o.kind === 'enemyCastle' || o.data.boss || o.data.landmark === 'grail_site';
-      const sz = isMajor ? 5 : 3;
-      const rx = (o.x + 0.5) * s - sz / 2, ry = (o.y + 0.5) * s - sz / 2;
-      c.fillRect(rx, ry, sz, sz);
-      if (isMajor) {
-        c.strokeStyle = 'rgba(0,0,0,0.68)';
-        c.lineWidth = 0.9;
-        c.strokeRect(rx, ry, sz, sz);
+      const cx = (o.x + 0.5) * s, cy = (o.y + 0.5) * s;
+      if (o.kind === 'castle') {
+        drawDiamond(c, cx, cy, 3.8);
+        c.fillStyle = '#4f9fff';
+        c.fill();
+        c.strokeStyle = '#fde047';
+        c.lineWidth = 1.0;
+        c.stroke();
+      } else if (o.kind === 'enemyCastle') {
+        drawDiamond(c, cx, cy, 3.8);
+        c.fillStyle = '#dc2626';
+        c.fill();
+        c.strokeStyle = 'rgba(0,0,0,0.85)';
+        c.lineWidth = 1.0;
+        c.stroke();
+      } else if (o.kind === 'monster' && o.data.boss) {
+        drawDiamond(c, cx, cy, 4.0);
+        c.fillStyle = '#ff2222';
+        c.fill();
+        c.strokeStyle = '#fde047';
+        c.lineWidth = 1.0;
+        c.stroke();
+      } else if (o.kind === 'landmark') {
+        const lk = o.data.landmark;
+        const done = !!(o.data.visited || o.data.cleared || o.data.claimed);
+        if (lk === 'grail_site') {
+          drawDiamond(c, cx, cy, 4.0);
+          c.fillStyle = '#fde047';
+          c.fill();
+          c.strokeStyle = 'rgba(0,0,0,0.85)';
+          c.lineWidth = 0.9;
+          c.stroke();
+        } else if (done) {
+          c.fillStyle = 'rgba(148,163,184,0.68)';
+          c.beginPath();
+          c.arc(cx, cy, 1.55, 0, Math.PI * 2);
+          c.fill();
+        } else {
+          const isMajorPoi = lk === 'obelisk' || lk === 'shrine' || lk === 'dragon_utopia' ||
+            lk === 'vault' || lk === 'library' || lk === 'university' || lk === 'seer_hut' || lk === 'mana_vortex';
+          drawStar4(c, cx, cy, isMajorPoi ? 3.4 : 2.7, isMajorPoi ? 1.3 : 1.05);
+          c.fillStyle = lk === 'dragon_utopia' ? '#fbbf24' : (isMajorPoi ? '#22d3ee' : '#34d399');
+          c.fill();
+          c.strokeStyle = 'rgba(10,14,26,0.75)';
+          c.lineWidth = 0.7;
+          c.stroke();
+        }
+      } else if (o.kind === 'artifact') {
+        drawDiamond(c, cx, cy, 2.5);
+        c.fillStyle = '#c084fc';
+        c.fill();
+      } else {
+        if (o.kind === 'monster') c.fillStyle = '#e05545';
+        else if (o.kind === 'enemyHero') c.fillStyle = '#ff5a4a';
+        else if (o.kind === 'mine') c.fillStyle = o.data.owned ? '#7db3ff' : '#d4a03e';
+        else c.fillStyle = '#ffe9b0';
+        const sz = 3;
+        c.fillRect(cx - sz / 2, cy - sz / 2, sz, sz);
       }
     }
     // 书签标记（仅已探索的显示黄色菱形）
