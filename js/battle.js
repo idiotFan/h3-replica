@@ -35,6 +35,8 @@ let STACK_ID = 1;
 let _sharedDecalGeo = null;
 let _sharedSpellOrbGeo = null;
 let _sharedImpactRingGeo = null;
+let _sharedHaloTorusGeo = null;
+let _sharedArrowGeos = null;
 function getSharedDecalGeo() {
   if (!_sharedDecalGeo) {
     _sharedDecalGeo = new THREE.CircleGeometry(1.0, 24);
@@ -57,6 +59,31 @@ function getSharedImpactRingGeo() {
     _sharedImpactRingGeo.userData.shared = true;
   }
   return _sharedImpactRingGeo;
+}
+function getSharedHaloTorusGeo() {
+  if (!_sharedHaloTorusGeo) {
+    _sharedHaloTorusGeo = new THREE.TorusGeometry(0.68, 0.048, 8, 28);
+    _sharedHaloTorusGeo.rotateX(Math.PI / 2);
+    _sharedHaloTorusGeo.userData.shared = true;
+  }
+  return _sharedHaloTorusGeo;
+}
+function getSharedArrowGeos() {
+  if (!_sharedArrowGeos) {
+    const shaft = new THREE.CylinderGeometry(0.028, 0.028, 0.72, 6);
+    shaft.rotateX(Math.PI / 2);
+    shaft.userData.shared = true;
+    const tip = new THREE.ConeGeometry(0.065, 0.2, 6);
+    tip.rotateX(Math.PI / 2);
+    tip.userData.shared = true;
+    const trail = new THREE.ConeGeometry(0.068, 0.68, 5);
+    trail.rotateX(-Math.PI / 2);
+    trail.userData.shared = true;
+    const fletch = new THREE.PlaneGeometry(0.14, 0.22);
+    fletch.userData.shared = true;
+    _sharedArrowGeos = { shaft, tip, trail, fletch };
+  }
+  return _sharedArrowGeos;
 }
 
 export class Battle {
@@ -632,6 +659,14 @@ export class Battle {
     this.queueHighlightRing.rotation.x = -Math.PI / 2;
     this.queueHighlightRing.visible = false;
     s.add(this.queueHighlightRing);
+    // 战前战术换位选中高光六角环（直观标定当前待调换站位的我方部队）
+    this.tacticsRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.68, 0.86, 6),
+      new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
+    );
+    this.tacticsRing.rotation.x = -Math.PI / 2;
+    this.tacticsRing.visible = false;
+    s.add(this.tacticsRing);
     this._queueHighlightStack = null;
     this._aoePreviewHexes = [];
   }
@@ -1516,20 +1551,22 @@ export class Battle {
   _triggerRoundMachines() {
     const enemies = this.aliveStacks(1);
     const allies = this.aliveStacks(0);
-    // 1) 重型弩车：射向敌方威胁最高单位
+    // 1) 重型弩车：从攻方北侧器械位轰出强化重弩箭，附带膛口火花与命中冲击环
     if (this.warMachines.ballista && enemies.length) {
       const target = [...enemies].sort((a, b) => this.threatOf(b) - this.threatOf(a))[0];
       const dmg = 20 + this.hero.atk * 5;
-      const from = new THREE.Vector3(-OX - 2.0, 1.3, 0);
+      const from = new THREE.Vector3(-OX - 2.35, 1.15, -2.5);
       const dw = this.hexWorld(target.col, target.row);
+      this.particles.burst(from.x + 0.35, from.y, from.z, { color: 0xffd76b, n: 10, speed: 2.1, up: 0.8, life: 0.34 });
       this._spawnArrowProjectile(from, new THREE.Vector3(dw.x, 0.7, dw.z), 0xffd76b, 0.28, () => {
         if (!target.alive || this.over) return;
+        this._spawnImpactRing(dw.x, dw.z, 0xffd76b, 1.75);
         const kills = this.applyDamage(target, dmg);
         this.ui.battleLog(`【重型弩车】齐射命中 ${target.t.name}，造成 ${dmg} 伤害${kills ? `，击杀 ${kills}` : ''}`, 'ally');
         this.checkEnd();
-      });
+      }, { scale: 1.38, flaming: true });
     }
-    // 2) 战地急救帐篷：治疗最受伤的我方单位
+    // 2) 战地急救帐篷：治疗最受伤的我方单位（升起翡翠圣愈光柱与升腾光环）
     if (this.warMachines.tent && allies.length) {
       const wounded = allies.filter(a => a.count < a.maxCount || a.topHP < a.t.hp);
       if (wounded.length) {
@@ -1541,13 +1578,17 @@ export class Battle {
         t.topHP = pool - (t.count - 1) * t.t.hp;
         this.totalHealed += healAmt;
         this.totalRevived += Math.max(0, t.count - before);
+        const tw = this.hexWorld(t.col, t.row);
+        this.beamEffect(t, 0x34d399);
+        this._spawnAscendingHalo(tw.x, tw.z, 0x4ade80, 1.85, 1.08);
+        this.particles.burst(tw.x, 0.75, tw.z, { color: 0x4ade80, n: 16, speed: 1.1, up: 2.3, life: 0.78 });
         this.ui.updateStackLabel(t);
         this.ui.floaterAt(t, `+${healAmt}`, 'heal');
         const rev = t.count - before;
         this.ui.battleLog(`【急救帐篷】治疗 ${t.t.name} +${healAmt} HP${rev ? `（复活 ${rev}）` : ''}`, 'ally');
       }
     }
-    // 3) 攻城箭塔：敌方城堡箭塔每回合射击我方随机部队
+    // 3) 攻城箭塔：敌方城堡箭塔每回合射击我方随机部队（炽焰火箭尾迹）
     if (this.isSiege && this.siegeTowerPos && allies.length) {
       const target = [...allies].sort((a, b) => this.threatOf(b) - this.threatOf(a))[0];
       const dmg = Math.max(8, Math.round(16 * DIFF.bossScale));
@@ -1557,7 +1598,7 @@ export class Battle {
         const kills = this.applyDamage(target, dmg);
         this.ui.battleLog(`【敌城箭塔】冷箭命中 ${target.t.name}，造成 ${dmg} 伤害${kills ? `，阵亡 ${kills}` : ''}`, 'enemy');
         this.checkEnd();
-      });
+      }, { scale: 1.18, flaming: true });
     }
     // 4) 攻城投石车：每回合自动抛射燃烧巨石轰击城墙
     if (this.isSiege) this.fireCatapult();
@@ -1572,7 +1613,7 @@ export class Battle {
         const kills = this.applyDamage(target, dmg);
         this.ui.battleLog(`【王国守城箭塔】箭雨支援命中 ${target.t.name}，造成 ${dmg} 伤害${kills ? `，击杀 ${kills}` : ''}`, 'ally');
         this.checkEnd();
-      });
+      }, { scale: 1.16, flaming: true });
     }
   }
 
@@ -1644,6 +1685,9 @@ export class Battle {
         this.beamEffect(tgt, 0xfde047);
         this.ui.flashVignette('gold');
         const tw = this.hexWorld(tgt.col, tgt.row);
+        this._spawnGroundDecal(tgt.col, tgt.row, 'holy', 1.2);
+        this._spawnImpactRing(tw.x, tw.z, 0xfde047, 2.1);
+        this._spawnAscendingHalo(tw.x, tw.z, 0xfff3a8, 2.25, 1.15);
         this.particles.burst(tw.x, 0.95, tw.z, { color: 0xfde047, n: 22, speed: 1.5, up: 2.9, life: 0.85 });
         playRichSfx('grail');
         playRigAnim(st.mesh, 'cast', { fade: 0.08, timeScale: this.speedMult, force: true });
@@ -1839,6 +1883,7 @@ export class Battle {
     this.hideHoverPath();
     if (this.meleeArrow) this.meleeArrow.visible = false;
     if (this.aoeRing) this.aoeRing.visible = false;
+    if (this.tacticsRing) this.tacticsRing.visible = false;
     this._aoePreviewHexes = [];
     this._hoverAttackTarget = null;
     this._hoverAttackNode = null;
@@ -2135,6 +2180,11 @@ export class Battle {
         }
       }
       this.setHex(this.tacticsSelected.col, this.tacticsSelected.row, new THREE.Color(0xfde047));
+      if (this.tacticsRing) {
+        const tw = this.hexWorld(this.tacticsSelected.col, this.tacticsSelected.row);
+        this.tacticsRing.position.set(tw.x, UNIT_Y + 0.075, tw.z);
+        this.tacticsRing.visible = true;
+      }
     }
     this.hexInst.instanceColor.needsUpdate = true;
   }
@@ -2295,6 +2345,30 @@ export class Battle {
         mat.opacity = 0.88 * (1 - k);
       },
       onDone: () => { if (!this._disposed) { mat.dispose(); this.root.remove(ring); } },
+    });
+  }
+
+  /** 共享几何升腾圣光/奥术光环（神圣复活/天界祈祷/祝福/天使复苏/急救帐篷共用，零 GPU 显存泄漏） */
+  _spawnAscendingHalo(x, z, color = 0xfde047, height = 2.1, maxScale = 1.25) {
+    if (!this.root || this._disposed) return;
+    const mat = new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: 0.92,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const halo = new THREE.Mesh(getSharedHaloTorusGeo(), mat);
+    halo.position.set(x, UNIT_Y + 0.14, z);
+    halo.scale.setScalar(0.75);
+    this.root.add(halo);
+    Tweens.add({
+      dur: this.dur(0.62), ease: easeOut,
+      onUpdate: k => {
+        if (this._disposed) return;
+        halo.position.y = UNIT_Y + 0.14 + k * height;
+        halo.scale.setScalar(0.75 + Math.sin(k * Math.PI * 0.85) * (maxScale - 0.75));
+        halo.rotation.y += 0.12;
+        mat.opacity = 0.92 * (1 - k);
+      },
+      onDone: () => { if (!this._disposed) { mat.dispose(); this.root.remove(halo); } },
     });
   }
 
@@ -2912,35 +2986,33 @@ export class Battle {
     });
   }
 
-  /** 真实 3D 羽箭弹道（随速度切线朝向 + 发光尾迹粒子） */
-  _spawnArrowProjectile(from, to, color = 0xffe9a0, baseDur = 0.28, onHit) {
+  /** 真实 3D 羽箭弹道（共享几何零泄漏 + 随速度切线朝向 + 发光/炽焰尾迹粒子） */
+  _spawnArrowProjectile(from, to, color = 0xffe9a0, baseDur = 0.28, onHit, { scale = 1.0, flaming = false } = {}) {
+    const geos = getSharedArrowGeos();
     const grp = new THREE.Group();
-    const shaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.028, 0.028, 0.72, 6),
-      new THREE.MeshBasicMaterial({ color })
-    );
-    shaft.rotation.x = Math.PI / 2;
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.2, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    tip.rotation.x = Math.PI / 2;
+    const shaft = new THREE.Mesh(geos.shaft, new THREE.MeshBasicMaterial({ color }));
+    const tip = new THREE.Mesh(geos.tip, new THREE.MeshBasicMaterial({ color: flaming ? 0xffd180 : 0xffffff }));
     tip.position.z = 0.42;
     const trail = new THREE.Mesh(
-      new THREE.ConeGeometry(0.068, 0.68, 5),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.66, blending: THREE.AdditiveBlending, depthWrite: false })
+      geos.trail,
+      new THREE.MeshBasicMaterial({ color: flaming ? 0xff6b20 : color, transparent: true, opacity: flaming ? 0.82 : 0.66, blending: THREE.AdditiveBlending, depthWrite: false })
     );
-    trail.rotation.x = -Math.PI / 2;
     trail.position.z = -0.60;
     // 十字立体箭羽（提升远程射击/箭雨/弩车飞行辨识度）
-    const fletchMat = new THREE.MeshBasicMaterial({ color: 0xfff8e1, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
-    const fl1 = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.22), fletchMat);
+    const fletchMat = new THREE.MeshBasicMaterial({ color: flaming ? 0xffe4a0 : 0xfff8e1, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
+    const fl1 = new THREE.Mesh(geos.fletch, fletchMat);
     fl1.position.set(0, 0, -0.32); fl1.rotation.x = Math.PI / 2;
-    const fl2 = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.22), fletchMat);
+    const fl2 = new THREE.Mesh(geos.fletch, fletchMat);
     fl2.position.set(0, 0, -0.32); fl2.rotation.y = Math.PI / 2; fl2.rotation.x = Math.PI / 2;
     grp.add(shaft, tip, trail, fl1, fl2);
+    if (scale !== 1.0) grp.scale.setScalar(scale);
     grp.position.copy(from);
     this.root.add(grp);
     const prev = from.clone();
     const cur = new THREE.Vector3();
     let sparkMark = 0;
+    const sparkStep = flaming ? 0.16 : 0.28;
+    const sparkCol = flaming ? 0xff6b20 : color;
     Tweens.add({
       dur: this.dur(baseDur), ease: easeLinear,
       onUpdate: k => {
@@ -2949,14 +3021,14 @@ export class Battle {
         cur.y += Math.sin(k * Math.PI) * 1.35;
         grp.position.copy(cur);
         if (k > 0.02) grp.lookAt(cur.clone().sub(prev).add(cur));
-        if (k - sparkMark > 0.28) {
+        if (k - sparkMark > sparkStep) {
           sparkMark = k;
-          this.particles.burst(cur.x, cur.y, cur.z, { color, n: 2, speed: 0.45, up: 0.2, life: 0.22 });
+          this.particles.burst(cur.x, cur.y, cur.z, { color: sparkCol, n: flaming ? 3 : 2, speed: flaming ? 0.7 : 0.45, up: flaming ? 0.55 : 0.2, life: flaming ? 0.30 : 0.22 });
         }
         prev.copy(cur);
       },
       onDone: () => {
-        if (!this._disposed) this.particles.burst(to.x, to.y, to.z, { color, n: 7, speed: 1.5, up: 0.9, life: 0.30 });
+        if (!this._disposed) this.particles.burst(to.x, to.y, to.z, { color: sparkCol, n: flaming ? 11 : 7, speed: flaming ? 1.9 : 1.5, up: 0.95, life: 0.32 });
         disposeObject3D(grp);
         this.root.remove(grp);
         if (!this._disposed) onHit?.();
@@ -3283,13 +3355,26 @@ export class Battle {
         if (this._disposed) return;
         sfx('arrow');
         const aw = this.hexWorld(att.col, att.row);
+        const colHex = att.type === 'archer2' ? 0x86efac : 0xffe9a0;
         this._spawnArrowProjectile(
           new THREE.Vector3(aw.x, 0.98, aw.z),
           new THREE.Vector3(dw.x, 0.72, dw.z),
-          att.type === 'archer2' ? 0x86efac : 0xffe9a0,
+          colHex,
           0.26,
           doDamage
         );
+        // 精锐神射手专属双箭齐飞光羽伴随弹道（纯视觉强化连射辨识度，共享几何零泄漏）
+        if (att.type === 'archer2') {
+          const zOff = secondStrike ? -0.22 : 0.22;
+          this._spawnArrowProjectile(
+            new THREE.Vector3(aw.x, 1.04, aw.z + zOff),
+            new THREE.Vector3(dw.x, 0.76, dw.z + zOff * 0.65),
+            0xd9f99d,
+            0.27,
+            null,
+            { scale: 0.86 }
+          );
+        }
       };
       if (fireDelay > 0) Tweens.delay(fireDelay, fireShot); else fireShot();
     } else {
@@ -3703,6 +3788,7 @@ export class Battle {
       this.ui.updateStackLabel(target);
       this.beamEffect(target, 0xffd76b);
       const w = this.hexWorld(target.col, target.row);
+      this._spawnAscendingHalo(w.x, w.z, 0xffd76b, 1.75, 1.08);
       this.particles.burst(w.x, 0.7, w.z, { color: 0xffd76b, n: 16, speed: 1.0, up: 2.2, life: 0.8 });
       this.ui.floaterAt(target, '祝福', 'buff');
       this.ui.battleLog(`英雄施放【祝福】，${target.t.name} 将造成最大伤害`, 'spell');
@@ -3887,7 +3973,13 @@ export class Battle {
       this._spawnGroundDecal(target.col, target.row, 'holy', 1.35);
       const rw = this.hexWorld(target.col, target.row);
       this._spawnImpactRing(rw.x, rw.z, 0xfde047, 2.3);
-      Tweens.delay(this.dur(0.14), () => { if (!this._disposed) this._spawnImpactRing(rw.x, rw.z, 0xfff8dc, 1.8); });
+      this._spawnAscendingHalo(rw.x, rw.z, 0xfde047, 2.45, 1.28);
+      Tweens.delay(this.dur(0.14), () => {
+        if (!this._disposed) {
+          this._spawnImpactRing(rw.x, rw.z, 0xfff8dc, 1.8);
+          this._spawnAscendingHalo(rw.x, rw.z, 0xfff8dc, 2.1, 1.02);
+        }
+      });
       this.ui.flashVignette('gold');
       playRichSfx('grail');
       const w = this.hexWorld(target.col, target.row);
@@ -3913,6 +4005,8 @@ export class Battle {
         a.prayerRounds = Math.max(a.prayerRounds || 0, 3);
         a.blessRounds = Math.max(a.blessRounds || 0, 2);
         this.beamEffect(a, 0x38bdf8);
+        const aw = this.hexWorld(a.col, a.row);
+        this._spawnAscendingHalo(aw.x, aw.z, 0x7dd3fc, 1.9, 1.12);
         this.ui.updateStackLabel(a);
         this.ui.floaterAt(a, '天界祈祷！', 'buff');
       }
@@ -4330,6 +4424,11 @@ export class Battle {
     }
     if (this.hoverLandRing && this.hoverLandRing.visible) {
       this.hoverLandRing.scale.setScalar(0.94 + Math.sin(this.time * 6.2) * 0.08);
+    }
+    if (this.tacticsRing && this.tacticsRing.visible) {
+      const tp = Math.sin(this.time * 5.8);
+      this.tacticsRing.scale.setScalar(0.96 + tp * 0.09);
+      this.tacticsRing.material.opacity = 0.70 + tp * 0.24;
     }
     // 战场战术秘法符文六角格脉动旋转（空置时上方浮现微光晶石，部队进驻后晶石隐匿不穿模）
     if (this.runeHexes && this.runeHexes.size) {
