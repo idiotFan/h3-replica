@@ -246,6 +246,97 @@ function makeTalusBoulderGeo(radius) {
   return geo;
 }
 
+// ---------- Wave 8 海岸木制码头组合几何辅助（零临时显存残留） ----------
+function mergeStaticGeos(parts) {
+  const nonIdx = parts.map(g => {
+    const out = g.index ? g.toNonIndexed() : g;
+    if (!out.attributes.normal) out.computeVertexNormals();
+    if (out !== g) g.dispose();
+    return out;
+  });
+  let totalVerts = 0;
+  for (const g of nonIdx) totalVerts += g.attributes.position.count;
+  const posArr = new Float32Array(totalVerts * 3);
+  const normArr = new Float32Array(totalVerts * 3);
+  let off = 0;
+  for (const g of nonIdx) {
+    posArr.set(g.attributes.position.array, off);
+    normArr.set(g.attributes.normal.array, off);
+    off += g.attributes.position.array.length;
+    g.dispose();
+  }
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
+  return merged;
+}
+
+function makePierDeckGeo() {
+  // 主栈道木板台面 + 两侧纵梁 + 岸边微倾登桥斜坡（local +Z 伸向海面）
+  const parts = [];
+  const deck = new THREE.BoxGeometry(0.74, 0.075, 1.56);
+  deck.translate(0, 0, 0.86);
+  parts.push(deck);
+  for (const sx of [-0.30, 0.30]) {
+    const rail = new THREE.BoxGeometry(0.08, 0.09, 1.54);
+    rail.translate(sx, -0.065, 0.86);
+    parts.push(rail);
+  }
+  const ramp = new THREE.BoxGeometry(0.70, 0.065, 0.44);
+  ramp.rotateX(0.28);
+  ramp.translate(0, -0.04, -0.04);
+  parts.push(ramp);
+  return mergeStaticGeos(parts);
+}
+
+function makePierPlanksGeo() {
+  // 错落横向木板条与系船绳护缘，凸显手工绘本木码头细节
+  const parts = [];
+  for (let i = 0; i < 8; i++) {
+    const plank = new THREE.BoxGeometry(0.78, 0.028, 0.135);
+    plank.translate((i % 2 ? 0.015 : -0.015), 0.048, 0.16 + i * 0.195);
+    parts.push(plank);
+  }
+  const headTrim = new THREE.BoxGeometry(0.82, 0.05, 0.08);
+  headTrim.translate(0, 0.055, 1.62);
+  parts.push(headTrim);
+  return mergeStaticGeos(parts);
+}
+
+function makePierPilingsGeo() {
+  // 6 根浸水圆木桥桩 + 码头前端高耸系船柱与灯架立杆
+  const parts = [];
+  for (const sz of [0.28, 0.94, 1.56]) {
+    for (const sx of [-0.33, 0.33]) {
+      const tall = sz > 1.4 ? 0.96 : 0.78;
+      const post = new THREE.CylinderGeometry(0.052, 0.068, tall, 6);
+      post.translate(sx, (sz > 1.4 ? -0.10 : -0.19), sz);
+      parts.push(post);
+    }
+  }
+  // 码头远端左侧小巧渔港灯杆
+  const lampPole = new THREE.CylinderGeometry(0.026, 0.036, 0.72, 6);
+  lampPole.translate(-0.33, 0.56, 1.56);
+  parts.push(lampPole);
+  const lampArm = new THREE.BoxGeometry(0.22, 0.03, 0.03);
+  lampArm.translate(-0.24, 0.88, 1.56);
+  parts.push(lampArm);
+  return mergeStaticGeos(parts);
+}
+
+function makePierCargoGeo() {
+  // 码头补给木箱与系泊缆绳卷（增强港口生活气息）
+  const parts = [];
+  const crate = new THREE.BoxGeometry(0.22, 0.20, 0.22);
+  crate.rotateY(0.26);
+  crate.translate(0.16, 0.15, 1.24);
+  parts.push(crate);
+  const barrel = new THREE.CylinderGeometry(0.085, 0.095, 0.22, 7);
+  barrel.translate(-0.14, 0.16, 1.08);
+  parts.push(barrel);
+  return mergeStaticGeos(parts);
+}
+
 export class WorldMap {
   /**
    * @param {THREE.Scene} scene
@@ -380,6 +471,9 @@ export class WorldMap {
       this.hero.moveMax = DIFF.moveMax;
       this.placeObjects();
     }
+    // Wave 8 活世界细节：临海木制码头（注册进 _veg 迷雾联动）+ 城堡/铁匠矿炉/隐士小屋烟囱炊烟微粒池
+    this.buildCoastalPiers();
+    this.buildSmokeWisps();
     // 夜间城堡暖金灯火点光源（新局与读档均生效，日间强度为 0 零消耗，入夜点亮城门与庭院）
     if (this.castlePos) {
       const cwL = this.tileWorld(this.castlePos.x, this.castlePos.y);
@@ -722,16 +816,17 @@ export class WorldMap {
     const colors = new Float32Array(pos.count * 3);
     const scDef = SCENARIOS[this.scenario] || SCENARIOS.classic;
     const biome = scDef.biome || 'emerald';
-    const cGrass      = new THREE.Color(biome === 'ashen' ? 0x6f6845 : biome === 'highland' ? 0x5d9652 : 0x5eb849);
-    const cGrass2     = new THREE.Color(biome === 'ashen' ? 0x564f35 : biome === 'highland' ? 0x477b44 : 0x45923a);
-    const cMeadowSun  = new THREE.Color(biome === 'ashen' ? 0x83774f : biome === 'highland' ? 0x76aa5e : 0x76c756);
+    const isSkirmish = this.scenario === 'skirmish';
+    const cGrass      = new THREE.Color(biome === 'ashen' ? 0x766e4a : biome === 'highland' ? 0x5c945c : isSkirmish ? 0x65ba4a : 0x5eb849);
+    const cGrass2     = new THREE.Color(biome === 'ashen' ? 0x5e563c : biome === 'highland' ? 0x44754b : isSkirmish ? 0x4a953b : 0x45923a);
+    const cMeadowSun  = new THREE.Color(biome === 'ashen' ? 0x83774f : biome === 'highland' ? 0x82b278 : isSkirmish ? 0x90cf56 : 0x76c756);
     const cWetSand    = new THREE.Color(biome === 'ashen' ? 0x544638 : 0x8c7148);
-    const cSand       = new THREE.Color(biome === 'ashen' ? 0x917e64 : 0xdec88d);
-    const cPebble     = new THREE.Color(biome === 'ashen' ? 0x6b5d4e : 0xbfa983);
-    const cRock       = new THREE.Color(biome === 'ashen' ? 0x494348 : 0x7a838f);
-    const cFrostRock  = new THREE.Color(biome === 'ashen' ? 0x695452 : 0xb9c7d8);
+    const cSand       = new THREE.Color(biome === 'ashen' ? 0x917e64 : biome === 'highland' ? 0xd2c499 : 0xdec88d);
+    const cPebble     = new THREE.Color(biome === 'ashen' ? 0x6b5d4e : biome === 'highland' ? 0xadb8c2 : 0xbfa983);
+    const cRock       = new THREE.Color(biome === 'ashen' ? 0x494348 : biome === 'highland' ? 0x748092 : 0x7a838f);
+    const cFrostRock  = new THREE.Color(biome === 'ashen' ? 0x695452 : biome === 'highland' ? 0xc4d4e6 : 0xb9c7d8);
     const cSnow       = new THREE.Color(biome === 'ashen' ? 0x8c6358 : 0xf8fbff);
-    const cDeep       = new THREE.Color(biome === 'ashen' ? 0x484a33 : 0x376a32);
+    const cDeep       = new THREE.Color(biome === 'ashen' ? 0x484a33 : biome === 'highland' ? 0x2f5e48 : 0x376a32);
     const cRoadCore   = new THREE.Color(biome === 'ashen' ? 0x826c56 : 0xc9b07e);
     const cRoadBorder = new THREE.Color(biome === 'ashen' ? 0x5a4838 : 0x8c724b);
     const cFoam       = new THREE.Color(0xeaf5f0);
@@ -775,16 +870,20 @@ export class WorldMap {
         const kF = clamp((h - 0.48) / 0.67, 0, 1);
         tmp.copy(cGrass2).lerp(cDeep, 0.45 + kF * 0.45);
         if (kF > 0.72) tmp.lerp(cRock, (kF - 0.72) / 0.28 * 0.45);
-      } else if (h < 1.85) {
-        const kR = clamp((h - 1.15) / 0.70, 0, 1);
-        tmp.copy(cRock).lerp(cFrostRock, kR * 0.32 + pnHi * 0.14);
-      } else if (h < 2.28) {
-        // 积雪微覆的高寒山脊带
-        const kDust = clamp((h - 1.85) / 0.43 + (pn - 0.48) * 0.28, 0, 1);
+      } else if (h < (biome === 'highland' ? 1.66 : 1.85)) {
+        const limR = biome === 'highland' ? 1.66 : 1.85;
+        const kR = clamp((h - 1.15) / (limR - 1.15), 0, 1);
+        tmp.copy(cRock).lerp(cFrostRock, kR * (biome === 'highland' ? 0.50 : 0.32) + pnHi * 0.14);
+      } else if (h < (biome === 'highland' ? 2.02 : 2.28)) {
+        // 积雪微覆的高寒山脊带（双王高地剧本雪线略低，呈现凛冽雪域山脊层次）
+        const loS = biome === 'highland' ? 1.66 : 1.85;
+        const hiS = biome === 'highland' ? 2.02 : 2.28;
+        const kDust = clamp((h - loS) / (hiS - loS) + (pn - 0.48) * 0.28, 0, 1);
         tmp.copy(cFrostRock).lerp(cSnow, kDust);
       } else {
         // 明亮皑雪山峰（高脊微提亮，迎光更通透）
-        const kPeak = clamp((h - 2.28) / 0.85, 0, 1);
+        const hiS = biome === 'highland' ? 2.02 : 2.28;
+        const kPeak = clamp((h - hiS) / 0.85, 0, 1);
         tmp.copy(cSnow).lerp(cFoam, (1 - kPeak) * 0.12);
         tmp.offsetHSL(0, 0, kPeak * 0.04);
       }
@@ -1648,6 +1747,7 @@ export class WorldMap {
     const scDef = SCENARIOS[this.scenario] || SCENARIOS.classic;
     const isAshen = scDef.biome === 'ashen';
     const isHighland = scDef.biome === 'highland';
+    const isSkirmish = this.scenario === 'skirmish';
     const bx = this.bossPos ? this.bossPos.x : -999;
     const by = this.bossPos ? this.bossPos.y : -999;
 
@@ -1756,14 +1856,20 @@ export class WorldMap {
         dummy.updateMatrix();
         crown4.setMatrixAt(idx, dummy.matrix);
 
-        // 垂直明暗渐变：郁翠松底 #225832 -> 翠林过渡 #266337 -> 浓郁翡翠中层 #2d703d -> 暖阳松冠 #3c8647（保障城堡后林不触发黑像素偏高）
-        const hJit = (isHighland ? 0.028 : 0.0) + rand(-0.016, 0.016);
-        const sJit = (isHighland ? -0.06 : 0.0) + rand(-0.04, 0.04);
-        const lJit = rand(-0.020, 0.024);
+        // 垂直明暗渐变：郁翠松底 #225832 -> 翠林过渡 #266337 -> 浓郁翡翠中层 #2d703d -> 暖阳松冠 #3c8647
+        // 双王高地剧本中为青松覆以清冽蓝杉霜色与高坡顶层轻霜，凸显北方高地辨识度
+        const hJit = (isHighland ? 0.048 : 0.0) + rand(-0.016, 0.016);
+        const sJit = (isHighland ? -0.10 : 0.0) + rand(-0.04, 0.04);
+        const lJit = (isHighland ? 0.018 : 0.0) + rand(-0.020, 0.024);
         crown1.setColorAt(idx, lc1.setHex(0x225832).offsetHSL(hJit, sJit, lJit));
         crown2.setColorAt(idx, lc2.setHex(0x266337).offsetHSL(hJit, sJit, lJit));
-        crown3.setColorAt(idx, lc3.setHex(0x2d703d).offsetHSL(hJit - 0.004, sJit, lJit + 0.005));
-        crown4.setColorAt(idx, lc4.setHex(0x3c8647).offsetHSL(hJit - 0.012, sJit + 0.02, lJit + 0.012));
+        crown3.setColorAt(idx, lc3.setHex(0x2d703d).offsetHSL(hJit - 0.004, sJit, lJit + 0.008));
+        if (isHighland && (oy > 0.42 || idx % 3 === 0)) {
+          // 霜雪轻覆的北方高地寒松冠顶
+          crown4.setColorAt(idx, lc4.setHex(0xbcd4e4).offsetHSL(0, rand(-0.04, 0.04), rand(-0.03, 0.03)));
+        } else {
+          crown4.setColorAt(idx, lc4.setHex(0x3c8647).offsetHSL(hJit - 0.012, sJit + 0.02, lJit + 0.012));
+        }
         tileOf[idx * 2] = x; tileOf[idx * 2 + 1] = y;
       });
       crown1.instanceColor.needsUpdate = true;
@@ -1864,13 +1970,21 @@ export class WorldMap {
         dummy.updateMatrix();
         oLobeSun.setMatrixAt(idx, dummy.matrix);
 
-        const hJit = (isHighland ? -0.025 : 0.0) + rand(-0.020, 0.020);
+        const hJit = (isHighland ? -0.028 : 0.0) + rand(-0.020, 0.020);
         const sJit = rand(-0.04, 0.04);
         const lJit = rand(-0.022, 0.022);
-        oLobeShadow.setColorAt(idx, oc1.setHex(0x2a662e).offsetHSL(hJit, sJit, lJit));
-        oLobeMain.setColorAt(idx,   oc2.setHex(0x2e6e31).offsetHSL(hJit, sJit, lJit + 0.008));
-        oLobeSide.setColorAt(idx,   oc3.setHex(0x478c3d).offsetHSL(hJit - 0.006, sJit, lJit));
-        oLobeSun.setColorAt(idx,    oc4.setHex(0x62a346).offsetHSL(hJit - 0.014, sJit + 0.02, lJit + 0.012));
+        if (isSkirmish && idx % 3 === 0) {
+          // 极速遭遇战点缀金秋暖琥珀阔叶冠，赋予明快盛会锦标赛氛围
+          oLobeShadow.setColorAt(idx, oc1.setHex(0x6e5523).offsetHSL(rand(-0.015, 0.015), sJit, lJit));
+          oLobeMain.setColorAt(idx,   oc2.setHex(0x9a732a).offsetHSL(rand(-0.015, 0.015), sJit, lJit + 0.01));
+          oLobeSide.setColorAt(idx,   oc3.setHex(0xbc8e32).offsetHSL(rand(-0.015, 0.015), sJit, lJit));
+          oLobeSun.setColorAt(idx,    oc4.setHex(0xd8b146).offsetHSL(rand(-0.015, 0.015), sJit, lJit + 0.015));
+        } else {
+          oLobeShadow.setColorAt(idx, oc1.setHex(0x2a662e).offsetHSL(hJit, sJit, lJit));
+          oLobeMain.setColorAt(idx,   oc2.setHex(0x2e6e31).offsetHSL(hJit, sJit, lJit + 0.008));
+          oLobeSide.setColorAt(idx,   oc3.setHex(0x478c3d).offsetHSL(hJit - 0.006, sJit, lJit));
+          oLobeSun.setColorAt(idx,    oc4.setHex(0x62a346).offsetHSL(hJit - 0.014, sJit + 0.02, lJit + 0.012));
+        }
         tileOf[idx * 2] = x; tileOf[idx * 2 + 1] = y;
       });
       oLobeShadow.instanceColor.needsUpdate = true;
@@ -1926,7 +2040,7 @@ export class WorldMap {
         dummy.position.set(ox, oy + 0.64 * sc, oz);
         dummy.updateMatrix();
         dwTrunk.setMatrixAt(idx, dummy.matrix);
-        dwTrunk.setColorAt(idx, dc.setHex(0x3c2f29).offsetHSL(0, 0, rand(-0.025, 0.04)));
+        dwTrunk.setColorAt(idx, dc.setHex(0x453831).offsetHSL(0, 0, rand(-0.025, 0.04)));
 
         // 枯枝 1（斜向苍穹撕裂状）
         dummy.rotation.set(leanX + 0.58, rotY + 0.6, leanZ - 0.42);
@@ -2725,6 +2839,216 @@ export class WorldMap {
       this._surfFoamMesh = surfMesh;
       this._veg.push({ meshes: [surfMesh], tileOf: sfTileOf, base: [surfMesh.instanceMatrix.array.slice()] });
     }
+  }
+
+  /** Wave 8：精选临海木制渔港码头（紧邻主城/星辰灯塔/驿道湾岸 2~4 处，全注册进 _veg 迷雾联动且不扰乱水格零雾） */
+  buildCoastalPiers() {
+    this._veg = this._veg || [];
+    const card4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const lighthouseObj = [...this.objects.values()].find(o => o.kind === 'landmark' && o.data?.landmark === 'lighthouse');
+    const cands = [];
+    for (let x = 2; x < MW - 2; x++) for (let y = 2; y < MH - 2; y++) {
+      if (this.type[x][y] !== 'grass') continue;
+      const k = key(x, y);
+      if (this.objects.has(k) || this.pathTiles.has(k)) continue;
+      if (this.startPos && Math.hypot(x - this.startPos.x, y - this.startPos.y) < 1.5) continue;
+      if (this.castlePos && x === this.castlePos.x && y === this.castlePos.y) continue;
+      if (this.bossPos && Math.hypot(x - this.bossPos.x, y - this.bossPos.y) < 3.5) continue;
+      // 寻找面向开阔水域的纯正海岸方向（水格正前方 2 格均为水，保证栈桥优美探入碧波而不插进对岸）
+      let bestDir = null;
+      for (const [dx, dy] of card4) {
+        if (this.type[x + dx]?.[y + dy] === 'water' && this.type[x + dx * 2]?.[y + dy * 2] === 'water') {
+          bestDir = [dx, dy];
+          break;
+        }
+      }
+      if (!bestDir) continue;
+      const dCastle = this.castlePos ? Math.hypot(x - this.castlePos.x, y - this.castlePos.y) : 99;
+      const dLight = lighthouseObj ? Math.hypot(x - lighthouseObj.x, y - lighthouseObj.y) : 99;
+      let nearRoad = false;
+      for (let rx = -2; rx <= 2 && !nearRoad; rx++) for (let ry = -2; ry <= 2 && !nearRoad; ry++) {
+        if (this.pathTiles.has(key(x + rx, y + ry))) nearRoad = true;
+      }
+      let score = 0;
+      if (dCastle >= 1.5 && dCastle <= 4.5) score += 100 - dCastle * 8;
+      if (dLight >= 1.0 && dLight <= 4.0) score += 85 - dLight * 8;
+      if (nearRoad) score += 28;
+      cands.push({ x, y, dx: bestDir[0], dy: bestDir[1], score, dCastle, dLight });
+    }
+    if (!cands.length) return;
+    cands.sort((a, b) => b.score - a.score);
+    const chosen = [];
+    for (const c of cands) {
+      if (chosen.length >= 4) break;
+      if (chosen.every(p => Math.hypot(p.x - c.x, p.y - c.y) >= 6.5)) {
+        chosen.push(c);
+      }
+    }
+    if (!chosen.length) return;
+
+    const nP = chosen.length;
+    const isAshen = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome === 'ashen';
+    const deckMat    = new THREE.MeshStandardMaterial({ color: isAshen ? 0x625042 : 0x906c46, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.32 });
+    const plankMat   = new THREE.MeshStandardMaterial({ color: isAshen ? 0x4b3c32 : 0x6d4e30, roughness: 0.92, metalness: 0.02, envMapIntensity: 0.30 });
+    const pilingMat  = new THREE.MeshStandardMaterial({ color: isAshen ? 0x3b2f28 : 0x523922, roughness: 0.92, metalness: 0.02, envMapIntensity: 0.28 });
+    const cargoMat   = new THREE.MeshStandardMaterial({ color: isAshen ? 0x6b5642 : 0xa37c4c, roughness: 0.88, metalness: 0.03, envMapIntensity: 0.32 });
+    const lanternMat = new THREE.MeshStandardMaterial({
+      color: 0xffe494, emissive: 0xffa629, emissiveIntensity: 0.65,
+      roughness: 0.32, metalness: 0.08, envMapIntensity: 0.36,
+    });
+    this.lampMats.push(lanternMat);
+
+    const pierDeck    = new THREE.InstancedMesh(makePierDeckGeo(), deckMat, nP);
+    const pierPlanks  = new THREE.InstancedMesh(makePierPlanksGeo(), plankMat, nP);
+    const pierPilings = new THREE.InstancedMesh(makePierPilingsGeo(), pilingMat, nP);
+    const pierCargo   = new THREE.InstancedMesh(makePierCargoGeo(), cargoMat, nP);
+    const pierLantern = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.068, 0), lanternMat, nP);
+    pierDeck.castShadow = pierPilings.castShadow = pierCargo.castShadow = true;
+
+    const dummy = new THREE.Object3D();
+    const pTileOf = new Int32Array(nP * 2);
+    const WATER_Y = -0.52;
+    chosen.forEach((p, idx) => {
+      const w = this.tileWorld(p.x, p.y);
+      const rotY = Math.atan2(p.dx, p.dy); // local +Z 指向开阔海面
+      // 立足临海滩坡边缘，桥面稳居海面之上 +0.34（远高于浪峰且与岸坡自然衔接）
+      const bx = w.x + p.dx * 0.42;
+      const bz = w.z + p.dy * 0.42;
+      const by = WATER_Y + 0.34;
+      dummy.position.set(bx, by, bz);
+      dummy.rotation.set(0, rotY, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      pierDeck.setMatrixAt(idx, dummy.matrix);
+      pierPlanks.setMatrixAt(idx, dummy.matrix);
+      pierPilings.setMatrixAt(idx, dummy.matrix);
+      pierCargo.setMatrixAt(idx, dummy.matrix);
+
+      // 悬于码头前端灯臂末端的渔港暖灯（局部坐标 (-0.15, 0.80, 1.56) 经 rotY 旋转）
+      const lx = -0.15, lz = 1.56;
+      const sinR = Math.sin(rotY), cosR = Math.cos(rotY);
+      dummy.position.set(bx + lx * cosR + lz * sinR, by + 0.80, bz - lx * sinR + lz * cosR);
+      dummy.rotation.set(0, rotY, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      pierLantern.setMatrixAt(idx, dummy.matrix);
+
+      pTileOf[idx * 2] = p.x; pTileOf[idx * 2 + 1] = p.y;
+    });
+
+    this.scene.add(pierDeck, pierPlanks, pierPilings, pierCargo, pierLantern);
+    this._coastalPierTiles = chosen;
+    this._veg.push({
+      meshes: [pierDeck, pierPlanks, pierPilings, pierCargo, pierLantern],
+      tileOf: pTileOf,
+      base: [
+        pierDeck.instanceMatrix.array.slice(),
+        pierPlanks.instanceMatrix.array.slice(),
+        pierPilings.instanceMatrix.array.slice(),
+        pierCargo.instanceMatrix.array.slice(),
+        pierLantern.instanceMatrix.array.slice(),
+      ],
+    });
+  }
+
+  /** Wave 8：单批次复用池化烟囱与矿炉升腾炊烟系统（约 60 枚柔光粒子，严格受战争迷雾遮蔽，零每帧分配与显存泄漏） */
+  buildSmokeWisps() {
+    const emitters = [];
+    for (const o of this.objects.values()) {
+      const w = this.tileWorld(o.x, o.y);
+      if (o.kind === 'castle') {
+        emitters.push({ tx: o.x, ty: o.y, x: w.x + 0.72, y: w.y + 3.45, z: w.z - 0.36, riseH: 2.55, r: 0.95, g: 0.92, b: 0.88, maxAlpha: 0.50 });
+      } else if (o.kind === 'enemyCastle') {
+        emitters.push({ tx: o.x, ty: o.y, x: w.x + 0.64, y: w.y + 3.65, z: w.z - 0.32, riseH: 2.85, r: 0.48, g: 0.42, b: 0.46, maxAlpha: 0.54 });
+      } else if (o.kind === 'landmark' && o.data?.landmark === 'witch_hut') {
+        emitters.push({ tx: o.x, ty: o.y, x: w.x + 0.34, y: w.y + 1.94, z: w.z - 0.18, riseH: 2.20, r: 0.84, g: 0.92, b: 0.84, maxAlpha: 0.48 });
+      } else if (o.kind === 'mine' && (o.data?.mine === 'ore' || o.data?.mine === 'sawmill')) {
+        emitters.push({ tx: o.x, ty: o.y, x: w.x + 0.28, y: w.y + 1.56, z: w.z - 0.12, riseH: 2.00, r: 0.88, g: 0.84, b: 0.80, maxAlpha: 0.46 });
+      }
+    }
+    this._smokeEmitters = emitters;
+    if (!emitters.length) { this._smokePoints = null; return; }
+
+    const N = 60;
+    const pos = new Float32Array(N * 3);
+    const col = new Float32Array(N * 3);
+    const size = new Float32Array(N);
+    const alpha = new Float32Array(N);
+    const meta = [];
+    for (let i = 0; i < N; i++) {
+      const emIdx = i % emitters.length;
+      const em = emitters[emIdx];
+      const slotInEm = Math.floor(i / emitters.length);
+      const perEm = Math.max(1, Math.ceil(N / emitters.length));
+      const phase0 = (slotInEm / perEm) + rand(-0.04, 0.04);
+      meta.push({
+        emIdx,
+        phase0: ((phase0 % 1) + 1) % 1,
+        speed: rand(0.15, 0.22),
+        seed: rand(0, Math.PI * 2),
+        driftX: rand(0.45, 0.78),
+        driftZ: rand(-0.22, 0.24),
+      });
+      pos[i * 3] = em.x;
+      pos[i * 3 + 1] = -30;
+      pos[i * 3 + 2] = em.z;
+      col[i * 3] = em.r;
+      col[i * 3 + 1] = em.g;
+      col[i * 3 + 2] = em.b;
+      size[i] = 0.5;
+      alpha[i] = 0;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+    geo.setAttribute('aAlpha', new THREE.BufferAttribute(alpha, 1));
+
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+      uniforms: {
+        uTex: { value: makeSoftParticleTexture() }, // 全局共享贴图，零显存新增
+        uPixelRatio: { value: Math.min(typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1, 2) },
+      },
+      vertexShader: /* glsl */`
+        attribute float aSize;
+        attribute float aAlpha;
+        attribute vec3 aColor;
+        uniform float uPixelRatio;
+        varying vec3 vColor;
+        varying float vAlpha;
+        void main() {
+          vColor = aColor;
+          vAlpha = aAlpha;
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = clamp((aSize * 210.0 * uPixelRatio) / max(-mvPosition.z, 1.0), 0.0, 44.0);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform sampler2D uTex;
+        varying vec3 vColor;
+        varying float vAlpha;
+        void main() {
+          if (vAlpha <= 0.004) discard;
+          vec4 tex = texture2D(uTex, gl_PointCoord);
+          float a = tex.a * vAlpha;
+          if (a <= 0.004) discard;
+          gl_FragColor = vec4(vColor, a);
+        }
+      `,
+    });
+
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    pts.renderOrder = 6;
+    pts.userData.meta = meta;
+    this.scene.add(pts);
+    this._smokePoints = pts;
   }
 
   // ---------- 对象放置 ----------
@@ -3552,6 +3876,9 @@ export class WorldMap {
     this._veg = null;
     this.fireflies = null;
     this.weatherPoints = null;
+    this._smokePoints = null;
+    this._smokeEmitters = null;
+    this._coastalPierTiles = null;
     this.explored = null; this.visible = null;
     this._pendingExplored = null;
     this._pendingBookmarks = null;
@@ -5117,6 +5444,41 @@ export class WorldMap {
         }
         fPos.needsUpdate = true;
       }
+    }
+    // Wave 8：池化烟囱与矿炉升腾炊烟微粒更新（零每帧分配，严格隐匿未探索迷雾烟源）
+    if (this._smokePoints && this._smokeEmitters && this._smokeEmitters.length) {
+      const geo = this._smokePoints.geometry;
+      const posAttr = geo.attributes.position;
+      const sizeAttr = geo.attributes.aSize;
+      const alphaAttr = geo.attributes.aAlpha;
+      const pArr = posAttr.array;
+      const sArr = sizeAttr.array;
+      const aArr = alphaAttr.array;
+      const meta = this._smokePoints.userData.meta;
+      const ems = this._smokeEmitters;
+      const dayDim = 1.0 - nightAmt * 0.35;
+      for (let si = 0; si < meta.length; si++) {
+        const m = meta[si];
+        const em = ems[m.emIdx];
+        const expl = this.showcaseMode || !this.explored || !!(this.explored[em.tx]?.[em.ty]);
+        const i3 = si * 3;
+        if (!expl) {
+          pArr[i3 + 1] = -30;
+          aArr[si] = 0;
+          continue;
+        }
+        const p = (this.time * m.speed + m.phase0) % 1;
+        const sway = Math.sin(this.time * 1.35 + m.seed + p * 3.8) * (0.10 + p * 0.22);
+        const swayZ = Math.cos(this.time * 1.05 + m.seed + p * 3.2) * (0.08 + p * 0.18);
+        pArr[i3] = em.x + p * m.driftX + sway;
+        pArr[i3 + 1] = em.y + p * em.riseH;
+        pArr[i3 + 2] = em.z + p * m.driftZ + swayZ;
+        sArr[si] = 0.42 + p * 0.85;
+        aArr[si] = Math.sin(p * Math.PI) * em.maxAlpha * dayDim;
+      }
+      posAttr.needsUpdate = true;
+      sizeAttr.needsUpdate = true;
+      alphaAttr.needsUpdate = true;
     }
     // 驱动可见敌方英雄 GPU 骨骼动画（迷雾外跳过零开销，避免在 animated 中重复步进）
     if (this.enemyHeroes) {
