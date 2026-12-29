@@ -796,6 +796,14 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
   }
   addMesh(g, boxG(0.54, enemy ? 0.044 : 0.036, 0.04), portcullisMat, 0, 0.84, 1.64, false);
   addMesh(g, boxG(0.54, enemy ? 0.044 : 0.036, 0.04), portcullisMat, 0, 0.62, 1.64, false);
+  // 铁闸门交叉铆钉（鎏金铆钉）+ 门拱横梁与中央拉环
+  for (const gx of [-0.20, -0.07, 0.07, 0.20]) {
+    for (const gy of [0.84, 0.62]) {
+      addMesh(g, octG(0.020), goldMat, gx, gy, 1.664, false);
+    }
+  }
+  addMesh(g, boxG(0.60, 0.042, 0.07), enemy ? darkIronMat : trimMat, 0, 0.94, 1.645, false);
+  addMesh(g, torG(0.042, 0.010, 5, 10), goldMat, 0, 0.73, 1.666, false);
   if (enemy) {
     // 暗黑城门锻铁拱眉尖齿与斜撑交叉铁栅
     const brow = addMesh(g, torG(0.29, 0.026, 6, 12, Math.PI), darkIronMat, 0, 0.88, 1.66, false);
@@ -843,15 +851,22 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     addMesh(g, getShieldCrestGeo(), bannerMat, 0, 1.38, 1.71, false);
     addMesh(g, octG(0.058), goldMat, 0, 1.39, 1.74, false);
   }
-  // 门楼二层温暖发光哥特小窗（敌方为尖拱炽红柳叶窗 + 锻铁尖框）
+  // 门楼与主堡暖光窗口/火把核心高光材质（提前声明供门楼窗与火把共用）
+  const torchCoreMat = matL(enemy ? 0xffba70 : 0xfff0a2, { emissive: enemy ? 0xff7a22 : 0xffd54f, emissiveIntensity: 1.38, roughness: 0.24, envMapIntensity: 0.45 });
+  // 门楼二层温暖发光哥特小窗（带窗台倒角挑檐 + 内嵌暖光深度核；敌方为尖拱炽红柳叶窗 + 锻铁尖框）
   if (enemy) {
     addMesh(g, getLancetGeo(0.24, 0.32, 0.05), darkIronMat, 0, gateTopY - 0.25, 1.65, false);
     const gateWin = addMesh(g, getLancetGeo(0.16, 0.24, 0.065), winMat, 0, gateTopY - 0.25, 1.665, false);
     gateWin.userData.lamp = true;
     addMesh(g, boxG(0.024, 0.22, 0.08), darkIronMat, 0, gateTopY - 0.26, 1.67, false);
+    addMesh(g, boxG(0.28, 0.042, 0.10), trimMat, 0, gateTopY - 0.41, 1.67, false);
   } else {
-    const gateWin = addMesh(g, boxG(0.18, 0.24, 0.06), winMat, 0, gateTopY - 0.26, 1.66, false);
+    addMesh(g, boxG(0.26, 0.30, 0.045), trimMat, 0, gateTopY - 0.26, 1.65, false);
+    const gateWin = addMesh(g, boxG(0.18, 0.24, 0.06), winMat, 0, gateTopY - 0.26, 1.662, false);
     gateWin.userData.lamp = true;
+    const gateCore = addMesh(g, boxG(0.10, 0.14, 0.07), torchCoreMat, 0, gateTopY - 0.26, 1.666, false);
+    gateCore.userData.lamp = true;
+    addMesh(g, boxG(0.28, 0.042, 0.10), trimMat, 0, gateTopY - 0.42, 1.67, false);
   }
   // 双锻铁挂架灯笼（门柱左右暖光垂挂铁笼灯）
   for (const lx of [-0.46, 0.46]) {
@@ -870,12 +885,24 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     const chain = addMesh(g, cylG(0.015, 0.015, 0.86, 5), ironMat, cx, 0.56, 1.88, false);
     chain.rotation.x = 0.48;
   }
+  // 吊桥入口两侧对称仪仗竖幡立柱与鎏金矛尖冠饰（Framing flanking banner finials）
+  for (const sx of [-0.46, 0.46]) {
+    addMesh(g, cylG(0.055, 0.068, 0.09, 8), trimMat, sx, 0.15, 2.02, false);
+    addMesh(g, cylG(0.016, 0.020, 0.82, 6), rodMat, sx, 0.58, 2.02, false);
+    if (enemy) {
+      addMesh(g, coneG(0.030, 0.14, 4), darkIronMat, sx, 1.05, 2.02, false);
+    } else {
+      addMesh(g, octG(0.036), goldMat, sx, 1.03, 2.02, false);
+    }
+    const gPen = addMesh(g, plnG(0.24, 0.14), bannerMat, sx + (sx > 0 ? 0.12 : -0.12), 0.88, 2.02, false);
+    addMesh(gPen, boxG(0.24, 0.018, 0.012), goldMat, 0, 0.065, 0, false);
+    addMesh(gPen, boxG(0.24, 0.018, 0.012), goldMat, 0, -0.065, 0, false);
+  }
 
   // 门前双石座烽火火盆 + 城垣四角与门楼庭院跃动壁挂火把（全部登记 braziers 错峰摇曳 + userData.lamp 昼夜自发光）
   const brazierCol = enemy ? 0xff4518 : 0xffaa22;
   const brazierMat = matL(brazierCol, { emissive: brazierCol, emissiveIntensity: 1.15, envMapIntensity: 0.45 });
   const torchFlameMat = matL(enemy ? 0xff4c18 : 0xff9b22, { emissive: enemy ? 0xe6290c : 0xff7a12, emissiveIntensity: 1.24, roughness: 0.34, envMapIntensity: 0.45 });
-  const torchCoreMat = matL(enemy ? 0xffba70 : 0xfff0a2, { emissive: enemy ? 0xff7a22 : 0xffd54f, emissiveIntensity: 1.38, roughness: 0.24, envMapIntensity: 0.45 });
   const braziers = [];
   for (const bx of [-0.66, 0.66]) {
     addMesh(g, boxG(0.24, 0.10, 0.24), trimMat, bx, 0.10, 1.74);
@@ -1065,12 +1092,16 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
         wMesh.userData.lamp = true;
         addMesh(g, boxG(0.026, 0.36, 0.09), darkIronMat, wx, winY + 0.01, wz, false);
         addMesh(g, boxG(0.18, 0.026, 0.09), darkIronMat, wx, winY + 0.03, wz, false);
+        addMesh(g, boxG(0.32, 0.045, 0.11), trimMat, wx, winY - 0.22, wz, false);
       } else {
         addMesh(g, boxG(0.28, 0.42, 0.05), trimMat, wx, winY, wz, false);
         const wMesh = addMesh(g, boxG(0.20, 0.34, 0.07), winMat, wx, winY, wz, false);
         wMesh.userData.lamp = true;
+        const wCore = addMesh(g, boxG(0.12, 0.22, 0.076), torchCoreMat, wx, winY, wz, false);
+        wCore.userData.lamp = true;
         addMesh(g, boxG(0.03, 0.34, 0.085), trimMat, wx, winY, wz, false);
         addMesh(g, boxG(0.22, 0.03, 0.085), trimMat, wx, winY + 0.04, wz, false);
+        addMesh(g, boxG(0.32, 0.045, 0.11), trimMat, wx, winY - 0.22, wz, false);
       }
     }
   }

@@ -280,6 +280,8 @@ export function renderTownPanorama(state) {
           .pano-furnace-glow { transform-box: fill-box; transform-origin: center; animation: tpFurnacePulse 1.75s ease-in-out infinite alternate; }
           .pano-furnace-core { transform-box: fill-box; transform-origin: center; animation: tpFurnaceCore 1.35s ease-in-out infinite alternate; }
           .pano-forge-spark { animation: tpEmberRise 2.4s ease-in-out infinite; }
+          .pano-chimney-spark { animation: tpChimneySpark 2.8s ease-out infinite; }
+          .pano-grail-rays { transform-box: fill-box; transform-origin: center; animation: tpGrailRays 6.5s ease-in-out infinite alternate; }
           .pano-spire-birds-a { animation: tpBirdsGlideA 18s ease-in-out infinite alternate; }
           .pano-spire-birds-b { animation: tpBirdsGlideB 23s ease-in-out infinite alternate; }
           .pano-bird-wing { transform-box: fill-box; transform-origin: center; animation: tpBirdFlap 1.15s ease-in-out infinite alternate; }
@@ -301,6 +303,8 @@ export function renderTownPanorama(state) {
           @keyframes tpFurnacePulse { from { opacity: .54; transform: scale(.94); } to { opacity: .94; transform: scale(1.08); } }
           @keyframes tpFurnaceCore { from { opacity: .82; transform: scale(.95, .92); } to { opacity: 1; transform: scale(1.06, 1.10); } }
           @keyframes tpEmberRise { 0% { transform: translateY(3px); opacity: 0; } 35% { opacity: .95; } 100% { transform: translateY(-9px); opacity: 0; } }
+          @keyframes tpChimneySpark { 0% { transform: translate(0px, 4px) scale(1); opacity: 0; } 22% { opacity: .95; } 72% { opacity: .65; } 100% { transform: translate(7px, -22px) scale(.45); opacity: 0; } }
+          @keyframes tpGrailRays { from { transform: rotate(-6deg) scale(.96); opacity: .68; } to { transform: rotate(6deg) scale(1.05); opacity: .96; } }
           @keyframes tpBirdsGlideA { from { transform: translate(-26px, 2px); } to { transform: translate(34px, -4px); } }
           @keyframes tpBirdsGlideB { from { transform: translate(24px, -2px); } to { transform: translate(-30px, 3px); } }
           @keyframes tpBirdFlap { from { transform: scaleY(.82); } to { transform: scaleY(1.16); } }
@@ -354,6 +358,11 @@ export function renderTownPanorama(state) {
           <stop offset="45%" stop-color="#ffe57f" stop-opacity="0.48"/>
           <stop offset="100%" stop-color="#ffd54f" stop-opacity="0.82"/>
         </linearGradient>
+        <radialGradient id="${pid}-grail-halo" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#fffbeb" stop-opacity="0.82"/>
+          <stop offset="46%" stop-color="#fde047" stop-opacity="0.34"/>
+          <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+        </radialGradient>
         <linearGradient id="${pid}-mtn-far" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="#7c92b6"/>
           <stop offset="55%" stop-color="#52678a"/>
@@ -445,11 +454,22 @@ export function renderTownPanorama(state) {
         <polygon points="440,86 622,0 695,0"/>
       </g>
 
-      <!-- 圣杯通天神圣光柱 + 鎏金光环 + 圣殿天使圣光羽翼徽记（建成圣杯神殿后降临，顶部保留充足画幅留白） -->
+      <!-- 圣杯通天神圣光柱 + 柔和天界太阳圣芒 + 鎏金光环 + 圣殿天使圣光羽翼徽记（建成圣杯神殿后降临，顶部保留充足画幅留白） -->
       ${hasGrail ? `
-        <g class="pano-grail">
+        <g class="pano-grail" pointer-events="none">
           <rect x="412" y="0" width="56" height="128" fill="url(#${pid}-grail-beam)"/>
           <rect x="428" y="0" width="24" height="128" fill="#fffbeb" opacity="0.24"/>
+          <circle cx="440" cy="40" r="36" fill="url(#${pid}-grail-halo)"/>
+          <g class="pano-grail-rays" fill="#fef08a" opacity="0.42">
+            <polygon points="440,40 434,15 446,15"/>
+            <polygon points="440,40 460,18 468,26"/>
+            <polygon points="440,40 474,36 474,44"/>
+            <polygon points="440,40 466,56 458,64"/>
+            <polygon points="440,40 446,66 434,66"/>
+            <polygon points="440,40 422,64 414,56"/>
+            <polygon points="440,40 406,44 406,36"/>
+            <polygon points="440,40 412,26 420,18"/>
+          </g>
           <circle cx="440" cy="40" r="25" fill="none" stroke="#fde047" stroke-width="1" stroke-dasharray="5 4" opacity="0.74"/>
           <circle cx="440" cy="40" r="16" fill="none" stroke="#fffbeb" stroke-width="1.2" opacity="0.88"/>
           <path d="M402,42 q15,-16 33,-2 q-11,6 -24,13 Z M478,42 q-15,-16 -33,-2 q11,6 24,13 Z" fill="#fffbeb" stroke="#fbbf24" stroke-width="0.6" opacity="0.94" filter="url(#${pid}-glow)"/>
@@ -526,7 +546,7 @@ export function renderTownPanorama(state) {
 
       <!-- 1. 皇家马厩（左坡红瓦木棚与围栏） -->
       <g class="pano-node ${hasStables ? 'built' : 'ghost'}" data-pano-tab="${hasStables ? 'recruit' : 'build'}" data-pano-id="stables_town">
-        <title>${hasStables ? '皇家马厩（已建成）：英雄每日移动力 +2' : '空地：可修建【皇家马厩】'}</title>
+        <title>${hasStables ? '皇家马厩 · Royal Stables（每日移动力 +2）' : '空地：可修建【皇家马厩】 · Empty Plot: Build Royal Stables'}</title>
         <ellipse cx="96" cy="151" rx="46" ry="5.5" fill="#0d1b0e" opacity="0.38"/>
         <ellipse class="pano-hover-ring" cx="96" cy="151" rx="49" ry="7" fill="none" stroke="#fde047" stroke-width="1.4" stroke-dasharray="4 3"/>
         <rect x="64" y="122" width="64" height="28" rx="2" fill="#8b6337" stroke="#452b11" stroke-width="1.2"/>
@@ -543,7 +563,7 @@ export function renderTownPanorama(state) {
 
       <!-- 2. 英雄酒馆（左前都铎木构暖窗） -->
       <g class="pano-node ${hasTavern ? 'built' : 'ghost'}" data-pano-tab="tavern" data-pano-id="tavern">
-        <title>${hasTavern ? '英雄酒馆（点击招募副英雄）' : '空地：建造【英雄酒馆】可招募最多 3 名英雄'}</title>
+        <title>${hasTavern ? '英雄酒馆 · Hero Tavern（点击招募副英雄）' : '空地：建造【英雄酒馆】 · Empty Plot: Build Hero Tavern'}</title>
         <ellipse cx="193" cy="151" rx="42" ry="5.5" fill="#0d1b0e" opacity="0.38"/>
         <ellipse class="pano-hover-ring" cx="193" cy="151" rx="45" ry="7" fill="none" stroke="#fde047" stroke-width="1.4" stroke-dasharray="4 3"/>
         <rect x="160" y="114" width="66" height="36" fill="#dfd0b2" stroke="#5c4326" stroke-width="1.4"/>
@@ -564,7 +584,7 @@ export function renderTownPanorama(state) {
 
       <!-- 3. 皇家兵营（左侧城垣下 · 配皇家纹章旗帜与光照层次） -->
       <g class="pano-node built" data-pano-tab="recruit" data-pano-id="barracks">
-        <title>${hasBarracks ? '精锐禁卫军兵营（已升级 · 点击招募）' : '王国兵营（点击招募或升级精锐兵营）'}</title>
+        <title>${hasBarracks ? '精锐禁卫军兵营 · Elite Royal Barracks（点击招募）' : '王国兵营 · Kingdom Barracks（招募或升级精锐兵营）'}</title>
         <ellipse cx="296" cy="147" rx="46" ry="5.5" fill="#0d1b0e" opacity="0.38"/>
         <ellipse class="pano-hover-ring" cx="296" cy="147" rx="49" ry="7" fill="none" stroke="#fde047" stroke-width="1.4" stroke-dasharray="4 3"/>
         <rect x="258" y="106" width="76" height="40" fill="url(#${pid}-stone)" stroke="#6b6254" stroke-width="1.3"/>
@@ -582,7 +602,7 @@ export function renderTownPanorama(state) {
 
       <!-- 4. 中央宏伟主城堡 + 议会大厅/皇家皇宫 + 内城/巨城进化（哥特拱门 + 皇家蓝金挂毯 + 鎏金雕饰） -->
       <g class="pano-node built" data-pano-tab="build" data-pano-id="citadel">
-        <title>${hasKeep ? '皇家巨城' : hasCitadel ? '内城堡垒' : '王国主城'}${hasCapitol ? ' · 皇家皇宫' : hasHall ? ' · 议会大厅' : ''}</title>
+        <title>${hasKeep ? '皇家巨城' : hasCitadel ? '内城堡垒' : '王国主城'}${hasCapitol ? ' / 皇家皇宫' : hasHall ? ' / 议会大厅' : ''} · ${hasKeep ? 'Grand Castle Keep' : hasCitadel ? 'Citadel' : 'Town Keep'}${hasCapitol ? ' / Capitol' : hasHall ? ' / City Hall' : ''}</title>
         <ellipse cx="440" cy="145" rx="100" ry="8.5" fill="#0d1b0e" opacity="0.40"/>
         <ellipse class="pano-hover-ring" cx="440" cy="145" rx="104" ry="10.5" fill="none" stroke="#fde047" stroke-width="1.6" stroke-dasharray="5 3.5"/>
         <!-- 外城墙基底与块石刻线 -->
@@ -673,7 +693,7 @@ export function renderTownPanorama(state) {
 
       <!-- 5. 魔法塔（右侧山崖高耸秘法尖塔 + 星界晶环） -->
       <g class="pano-node ${hasMage2 ? 'built' : 'ghost'}" data-pano-tab="build" data-pano-id="mage_guild_2">
-        <title>${hasMage3 ? '魔法塔 III 级（已解锁 4 大 3 阶禁咒与次元之门）' : hasMage2 ? '魔法塔 II 级（已解锁 2 阶法术与回城术）' : '空地：建造【魔法塔 II/III】解锁高阶魔法'}</title>
+        <title>${hasMage3 ? '魔法塔 III 级 · Mage Guild III（3 阶禁咒与次元之门）' : hasMage2 ? '魔法塔 II 级 · Mage Guild II（2 阶法术与回城术）' : '空地：建造【魔法塔 II/III】 · Empty Plot: Build Mage Guild'}</title>
         <ellipse cx="574" cy="147" rx="25" ry="4.5" fill="#0d1b0e" opacity="0.38"/>
         <ellipse class="pano-hover-ring" cx="574" cy="147" rx="29" ry="6.2" fill="none" stroke="#e9d5ff" stroke-width="1.4" stroke-dasharray="4 3"/>
         <rect x="558" y="${hasMage3 ? 52 : 64}" width="32" height="${hasMage3 ? 94 : 82}" fill="url(#${pid}-stone)" stroke="#4c1d95" stroke-width="1.3"/>
@@ -688,7 +708,7 @@ export function renderTownPanorama(state) {
 
       <!-- 6. 王国市场（右中彩帐商行 + 金币货摊） -->
       <g class="pano-node ${hasMarket ? 'built' : 'ghost'}" data-pano-tab="market" data-pano-id="marketplace">
-        <title>${hasMarket ? '王国市场（点击交易资源）' : '空地：建造【王国市场】开放资源交易'}</title>
+        <title>${hasMarket ? '王国市场 · Kingdom Marketplace（点击交易资源）' : '空地：建造【王国市场】 · Empty Plot: Build Marketplace'}</title>
         <ellipse cx="672" cy="149" rx="46" ry="5.5" fill="#0d1b0e" opacity="0.38"/>
         <ellipse class="pano-hover-ring" cx="672" cy="149" rx="49" ry="7" fill="none" stroke="#fde047" stroke-width="1.4" stroke-dasharray="4 3"/>
         <rect x="634" y="120" width="76" height="28" fill="#efe3c8" stroke="#78350f" stroke-width="1.2"/>
@@ -702,9 +722,9 @@ export function renderTownPanorama(state) {
         <text x="672" y="164" class="pano-lbl">市场</text>
       </g>
 
-      <!-- 7. 皇家铁匠铺（最右熔炉动态搏动暖光 + 跃动锻火星屑 + 石烟囱袅袅青烟） -->
+      <!-- 7. 皇家铁匠铺（最右熔炉动态搏动暖光 + 跃动锻火星屑 + 石烟囱袅袅青烟与跃升金火星） -->
       <g class="pano-node ${hasSmith ? 'built' : 'ghost'}" data-pano-tab="market" data-pano-id="blacksmith">
-        <title>${hasSmith ? '皇家铁匠铺（点击购置战争器械）' : '空地：建造【皇家铁匠铺】购置弩车与急救帐篷'}</title>
+        <title>${hasSmith ? '皇家铁匠铺 · Royal Blacksmith（战争器械与圣物锻造）' : '空地：建造【皇家铁匠铺】 · Empty Plot: Build Blacksmith'}</title>
         <ellipse cx="781" cy="151" rx="42" ry="5.5" fill="#0d1b0e" opacity="0.40"/>
         <ellipse class="pano-hover-ring" cx="781" cy="151" rx="45" ry="7" fill="none" stroke="#fbbf24" stroke-width="1.4" stroke-dasharray="4 3"/>
         <rect x="748" y="114" width="66" height="36" fill="#6b635b" stroke="#292524" stroke-width="1.4"/>
@@ -715,7 +735,14 @@ export function renderTownPanorama(state) {
         <ellipse cx="779" cy="143" rx="9" ry="6.2" fill="#fb923c" class="pano-furnace-core" filter="url(#${pid}-glow)"/>
         <ellipse cx="779" cy="144" rx="5.5" ry="3.8" fill="#fef08a" class="pano-furnace-core"/>
         ${hasSmith ? '<g class="pano-forge-spark" fill="#fde047" pointer-events="none"><circle cx="775" cy="136" r="1.2"/><circle cx="783" cy="134" r="1.0"/><circle cx="779" cy="131" r="1.1"/></g>' : ''}
-        ${hasSmith ? '<g class="pano-smoke"><circle cx="801" cy="77" r="5" fill="#e7e5e4" fill-opacity="0.50"/><circle cx="807" cy="67" r="7.5" fill="#d6d3d1" fill-opacity="0.34"/></g>' : ''}
+        ${hasSmith ? `<g class="pano-smoke" pointer-events="none"><circle cx="801" cy="77" r="5" fill="#e7e5e4" fill-opacity="0.50"/><circle cx="807" cy="67" r="7.5" fill="#d6d3d1" fill-opacity="0.34"/></g>
+        <g class="pano-chimney-sparks" pointer-events="none">
+          <ellipse cx="801" cy="84" rx="6.5" ry="2.2" fill="#fb923c" opacity="0.55" class="pano-furnace-core"/>
+          <circle class="pano-chimney-spark" cx="799" cy="81" r="1.35" fill="#fef08a"/>
+          <circle class="pano-chimney-spark" cx="803" cy="79" r="1.15" fill="#fbbf24" style="animation-delay:.7s"/>
+          <circle class="pano-chimney-spark" cx="797" cy="77" r="1.05" fill="#fb923c" style="animation-delay:1.4s"/>
+          <circle class="pano-chimney-spark" cx="805" cy="75" r="1.2" fill="#fde047" style="animation-delay:2.05s"/>
+        </g>` : ''}
         <text x="781" y="164" class="pano-lbl">铁匠铺</text>
       </g>
 
