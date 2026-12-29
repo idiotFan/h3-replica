@@ -3906,10 +3906,10 @@ export class WorldMap {
         fPos.needsUpdate = true;
       }
     }
-    // 驱动全部敌方英雄 GPU 骨骼动画（避免在 animated 中重复步进）
+    // 驱动可见敌方英雄 GPU 骨骼动画（迷雾外跳过零开销，避免在 animated 中重复步进）
     if (this.enemyHeroes) {
       for (const eh of this.enemyHeroes) {
-        if (eh?.mesh) updateRigAnim(eh.mesh, dt);
+        if (eh?.mesh && eh.mesh.visible) updateRigAnim(eh.mesh, dt);
       }
     }
     for (const o of this.animated) {
@@ -3918,6 +3918,7 @@ export class WorldMap {
         o.mesh.position.y = o.baseY + 0.15 + hoverBoost + Math.sin(this.time * 2 + o.x) * 0.12;
         o.mesh.rotation.y += dt * (this._hoveredObj === o ? 2.6 : 1.5);
       } else if (o.kind === 'monster') {
+        if (!o.mesh.visible) continue;
         updateRigAnim(o.mesh, dt);
         const mType = o.data?.stacks?.[0]?.type;
         const isFloat = mType === 'ghost' || mType === 'dragon';

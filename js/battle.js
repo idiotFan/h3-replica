@@ -295,7 +295,7 @@ export class Battle {
     const sun = new THREE.DirectionalLight(th.sunCol || 0xfff2d8, th.sunI || 1.65);
     sun.position.set(18, 30, 12);
     sun.castShadow = this.shadows;
-    sun.shadow.mapSize.set(this.shadows ? 2048 : 1024, this.shadows ? 2048 : 1024);
+    sun.shadow.mapSize.set(1024, 1024);
     Object.assign(sun.shadow.camera, { left: -21, right: 21, top: 21, bottom: -21, far: 85 });
     sun.shadow.bias = -0.0005;
     sc.add(sun);
