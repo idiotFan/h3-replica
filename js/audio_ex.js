@@ -59,61 +59,175 @@ function ensureAC() {
   return ctxRef;
 }
 
+// 缓存一份公共粉白混合噪波缓冲，供战鼓皮面/箭矢破空/龙息烈焰/羽翼扑风复用（零逐帧分配）
+let noiseBufRef = null;
+let noiseBufAc = null;
+function getNoiseBuffer(ac) {
+  if (noiseBufRef && noiseBufAc === ac) return noiseBufRef;
+  const len = Math.max(1, Math.floor(ac.sampleRate * 1.2));
+  const buf = ac.createBuffer(1, len, ac.sampleRate);
+  const d = buf.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < len; i++) {
+    const w = Math.random() * 2 - 1;
+    last = 0.55 * last + 0.45 * w;
+    d[i] = w * 0.65 + last * 0.55;
+  }
+  noiseBufRef = buf;
+  noiseBufAc = ac;
+  return buf;
+}
+
+// 安全连接立体声声像（不支持 StereoPannerNode 的极简环境自动直连）
+function connectWithPan(ac, src, dest, pan = 0) {
+  if (pan && typeof ac.createStereoPanner === 'function') {
+    const p = ac.createStereoPanner();
+    p.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, pan)), ac.currentTime);
+    src.connect(p);
+    p.connect(dest);
+    return;
+  }
+  src.connect(dest);
+}
+
+// 滤波噪波突发（用于弓弦破空、火焰爆裂、振翅风压、骨裂、战鼓皮击）
+function noiseBurst(ac, dest, t, {
+  dur = 0.14, vol = 0.08, filterType = 'bandpass',
+  freqStart = 1200, freqEnd = 420, q = 1.4, attack = 0.008, pan = 0,
+} = {}) {
+  if (!ac || !dest || vol <= 0.0005) return;
+  const src = ac.createBufferSource();
+  src.buffer = getNoiseBuffer(ac);
+  const filt = ac.createBiquadFilter();
+  filt.type = filterType;
+  filt.Q.setValueAtTime(q, t);
+  filt.frequency.setValueAtTime(Math.max(40, freqStart), t);
+  filt.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), t + Math.max(0.02, dur));
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0004, t);
+  g.gain.linearRampToValueAtTime(vol, t + Math.min(attack, dur * 0.4));
+  g.gain.exponentialRampToValueAtTime(0.0004, t + dur);
+  src.connect(filt);
+  filt.connect(g);
+  connectWithPan(ac, g, dest, pan);
+  src.start(t, Math.random() * 0.4, dur + 0.04);
+  src.stop(t + dur + 0.05);
+}
+
 // 柔和单音（带低通滤波，偏竖琴/管弦质感）
-function softNote(freq, dur, vol = 0.12, type = 'triangle', delay = 0, filterHz = 1600) {
+function softNote(freq, dur, vol = 0.12, type = 'triangle', delay = 0, filterHz = 1600, pan = 0) {
   if (mutedFlag) return;
   const ac = ensureAC();
-  if (!ac) return;
+  if (!ac || ac.state === 'suspended') return;
   const v = vol * masterVol * sfxVol;
   if (v <= 0.001) return;
-  const t = ac.currentTime + delay;
-  const osc = ac.createOscillator();
-  const filt = ac.createBiquadFilter();
-  const g = ac.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, t);
-  filt.type = 'lowpass';
-  filt.frequency.setValueAtTime(filterHz, t);
-  filt.frequency.exponentialRampToValueAtTime(Math.max(220, filterHz * 0.35), t + dur);
-  g.gain.setValueAtTime(0.0005, t);
-  g.gain.linearRampToValueAtTime(v, t + 0.015);
-  g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
-  osc.connect(filt); filt.connect(g); g.connect(ac.destination);
-  osc.start(t); osc.stop(t + dur + 0.04);
+  try {
+    const t = ac.currentTime + delay;
+    const osc = ac.createOscillator();
+    const filt = ac.createBiquadFilter();
+    const g = ac.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    filt.type = 'lowpass';
+    filt.frequency.setValueAtTime(filterHz, t);
+    filt.frequency.exponentialRampToValueAtTime(Math.max(200, filterHz * 0.35), t + dur);
+    g.gain.setValueAtTime(0.0005, t);
+    g.gain.linearRampToValueAtTime(v, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+    osc.connect(filt); filt.connect(g);
+    connectWithPan(ac, g, ac.destination, pan);
+    osc.start(t); osc.stop(t + dur + 0.04);
+  } catch (e) {}
 }
 
-// 低沉战鼓打击（用于战斗背景与开战号角）
-function warDrum(ac, dest, t, pitch = 92, vol = 0.24) {
+// 交响定音鼓打击（皮面瞬态 + 深沉腔体下潜 + 泛音共鸣）
+function warDrum(ac, dest, t, pitch = 92, vol = 0.24, pan = 0) {
   const osc = ac.createOscillator();
+  const body = ac.createOscillator();
+  const bodyGain = ac.createGain();
   const g = ac.createGain();
   osc.type = 'sine';
-  osc.frequency.setValueAtTime(pitch * 1.45, t);
-  osc.frequency.exponentialRampToValueAtTime(pitch * 0.55, t + 0.16);
+  osc.frequency.setValueAtTime(pitch * 1.52, t);
+  osc.frequency.exponentialRampToValueAtTime(pitch * 0.52, t + 0.18);
+  body.type = 'triangle';
+  body.frequency.setValueAtTime(pitch * 1.98, t);
+  body.frequency.exponentialRampToValueAtTime(pitch * 0.96, t + 0.11);
+  bodyGain.gain.setValueAtTime(0.22, t);
   g.gain.setValueAtTime(0.001, t);
-  g.gain.linearRampToValueAtTime(vol, t + 0.008);
-  g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
-  osc.connect(g); g.connect(dest);
-  osc.start(t); osc.stop(t + 0.26);
+  g.gain.linearRampToValueAtTime(vol, t + 0.009);
+  g.gain.exponentialRampToValueAtTime(0.0008, t + 0.28);
+  osc.connect(g);
+  body.connect(bodyGain); bodyGain.connect(g);
+  connectWithPan(ac, g, dest, pan);
+  osc.start(t); body.start(t);
+  osc.stop(t + 0.30); body.stop(t + 0.14);
+  noiseBurst(ac, dest, t, { dur: 0.036, vol: vol * 0.28, filterType: 'bandpass', freqStart: 360, freqEnd: 140, q: 1.2, attack: 0.003, pan });
 }
 
-// 中世纪管弦小调拨弦（战斗紧张律动）
-function battleString(ac, dest, t, freq, dur = 0.28, vol = 0.09) {
-  const osc = ac.createOscillator();
+// 行军军鼓轻刷（增添战场节拍张力，无刺耳高频）
+function snareBrush(ac, dest, t, vol = 0.06, pan = 0.18) {
+  noiseBurst(ac, dest, t, { dur: 0.075, vol, filterType: 'bandpass', freqStart: 1650, freqEnd: 780, q: 1.1, attack: 0.004, pan });
+}
+
+// 暖音双振子微失谐管弦弦乐（立体声合奏质感，柔和低通包络杜绝方波疲劳）
+function battleString(ac, dest, t, freq, dur = 0.34, vol = 0.09, { pan = 0, bright = 1050, attack = 0.032 } = {}) {
+  const oscA = ac.createOscillator();
+  const oscB = ac.createOscillator();
   const filt = ac.createBiquadFilter();
   const g = ac.createGain();
-  osc.type = 'sawtooth';
-  osc.frequency.setValueAtTime(freq, t);
+  oscA.type = 'sawtooth';
+  oscB.type = 'triangle';
+  oscA.frequency.setValueAtTime(freq, t);
+  oscB.frequency.setValueAtTime(freq, t);
+  oscA.detune.setValueAtTime(-5.5, t);
+  oscB.detune.setValueAtTime(6.0, t);
   filt.type = 'lowpass';
-  filt.frequency.setValueAtTime(1100, t);
-  filt.frequency.exponentialRampToValueAtTime(360, t + dur);
-  g.gain.setValueAtTime(0.001, t);
-  g.gain.linearRampToValueAtTime(vol, t + 0.02);
-  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  osc.connect(filt); filt.connect(g); g.connect(dest);
-  osc.start(t); osc.stop(t + dur + 0.03);
+  filt.Q.setValueAtTime(0.85, t);
+  filt.frequency.setValueAtTime(Math.max(260, bright * 0.52), t);
+  filt.frequency.linearRampToValueAtTime(bright, t + Math.min(attack * 1.4, dur * 0.35));
+  filt.frequency.exponentialRampToValueAtTime(Math.max(240, bright * 0.34), t + dur);
+  g.gain.setValueAtTime(0.0008, t);
+  g.gain.linearRampToValueAtTime(vol, t + Math.min(attack, dur * 0.35));
+  g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  const gB = ac.createGain();
+  gB.gain.setValueAtTime(0.72, t);
+  oscA.connect(filt);
+  oscB.connect(gB); gB.connect(filt);
+  filt.connect(g);
+  connectWithPan(ac, g, dest, pan);
+  oscA.start(t); oscB.start(t);
+  oscA.stop(t + dur + 0.04); oscB.stop(t + dur + 0.04);
 }
 
-/** 启动动态中世纪战斗鼓乐（D小调英雄史诗节拍） */
+// 史诗中世纪圆号铜管长音（小节重拍宏大托底）
+function battleBrass(ac, dest, t, freq, dur = 0.95, vol = 0.085, pan = 0.14) {
+  const oscA = ac.createOscillator();
+  const oscB = ac.createOscillator();
+  const filt = ac.createBiquadFilter();
+  const g = ac.createGain();
+  oscA.type = 'sawtooth';
+  oscB.type = 'sawtooth';
+  oscA.frequency.setValueAtTime(freq, t);
+  oscB.frequency.setValueAtTime(freq, t);
+  oscA.detune.setValueAtTime(-7, t);
+  oscB.detune.setValueAtTime(7, t);
+  filt.type = 'lowpass';
+  filt.Q.setValueAtTime(1.1, t);
+  filt.frequency.setValueAtTime(320, t);
+  filt.frequency.linearRampToValueAtTime(880, t + 0.12);
+  filt.frequency.exponentialRampToValueAtTime(410, t + dur);
+  g.gain.setValueAtTime(0.0006, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.095);
+  g.gain.setValueAtTime(vol * 0.88, t + dur * 0.68);
+  g.gain.exponentialRampToValueAtTime(0.0006, t + dur);
+  oscA.connect(filt); oscB.connect(filt);
+  filt.connect(g);
+  connectWithPan(ac, g, dest, pan);
+  oscA.start(t); oscB.start(t);
+  oscA.stop(t + dur + 0.05); oscB.stop(t + dur + 0.05);
+}
+
+/** 启动动态中世纪战斗鼓乐（D小调交响定音鼓 + 失谐弦乐合奏 + 英雄圆号） */
 export function startBattleMusic(isBoss = false) {
   stopBattleMusic();
   if (mutedFlag) return;
@@ -136,20 +250,29 @@ export function startBattleMusic(isBoss = false) {
   const stepMs = isBoss ? 255 : 290;
   battleTimer = setInterval(() => {
     if (mutedFlag || !ctxRef || !battleGain || ctxRef.state !== 'running') return;
-    const t = ctxRef.currentTime + 0.02;
-    const s = battleStep++;
-    // 1/8 拍定音鼓节奏
-    if (s % 4 === 0) warDrum(ctxRef, battleGain, t, isBoss ? 78 : 88, 0.30);
-    else if (s % 4 === 2) warDrum(ctxRef, battleGain, t, 108, 0.16);
-    else if (isBoss && s % 4 === 3) warDrum(ctxRef, battleGain, t, 96, 0.12);
-    // 弦乐低音
-    if (s % 2 === 0) {
-      const bf = bassSeq[Math.floor(s / 2) % bassSeq.length];
-      battleString(ctxRef, battleGain, t, bf, 0.45, 0.11);
-    }
-    // 主题旋律
-    const mf = melodySeq[s % melodySeq.length];
-    if (mf > 0) battleString(ctxRef, battleGain, t, mf, 0.38, 0.075);
+    try {
+      const t = ctxRef.currentTime + 0.02;
+      const s = battleStep++;
+      // 1/8 拍交响定音鼓与军鼓刷奏
+      if (s % 4 === 0) warDrum(ctxRef, battleGain, t, isBoss ? 76 : 86, 0.28, -0.10);
+      else if (s % 4 === 2) warDrum(ctxRef, battleGain, t, 108, 0.16, 0.12);
+      else if (isBoss && s % 4 === 3) warDrum(ctxRef, battleGain, t, 94, 0.12, -0.06);
+      if (s % 4 === 1 || (isBoss && s % 4 === 3)) snareBrush(ctxRef, battleGain, t, isBoss ? 0.065 : 0.042, 0.22);
+      // 大提琴/低音弦乐合奏托底
+      if (s % 2 === 0) {
+        const bf = bassSeq[Math.floor(s / 2) % bassSeq.length];
+        battleString(ctxRef, battleGain, t, bf, 0.50, 0.10, { pan: -0.22, bright: 680, attack: 0.03 });
+        // 小节首拍叠奏暖厚中世纪圆号五度/八度长音
+        if (s % 8 === 0) {
+          battleBrass(ctxRef, battleGain, t, bf * (isBoss ? 1.5 : 1.0), 1.05, isBoss ? 0.085 : 0.065, 0.20);
+        }
+      }
+      // 主题小提琴弦乐旋律
+      const mf = melodySeq[s % melodySeq.length];
+      if (mf > 0) {
+        battleString(ctxRef, battleGain, t, mf, 0.44, 0.072, { pan: 0.18, bright: isBoss ? 1240 : 1120, attack: 0.038 });
+      }
+    } catch (e) {}
   }, stepMs);
 }
 
@@ -168,8 +291,8 @@ export function stopBattleMusic() {
   }
 }
 
-/** 城堡殿堂柔和竖琴琶音（致敬经典 H3 城堡城镇曲，进城柔和奏响、离城平滑淡出） */
-function harpPluck(ac, dest, t, freq, dur = 1.15, vol = 0.24) {
+/** 城堡殿堂柔和竖琴琶音（致敬经典 H3 城堡城镇曲，立体声微展 + 温暖圣殿弦乐铺底） */
+function harpPluck(ac, dest, t, freq, dur = 1.15, vol = 0.24, pan = 0) {
   const osc = ac.createOscillator();
   const osc2 = ac.createOscillator();
   const filt = ac.createBiquadFilter();
@@ -178,19 +301,47 @@ function harpPluck(ac, dest, t, freq, dur = 1.15, vol = 0.24) {
   osc2.type = 'sine';
   osc.frequency.setValueAtTime(freq, t);
   osc2.frequency.setValueAtTime(freq * 2, t);
+  osc2.detune.setValueAtTime(3.5, t);
   filt.type = 'lowpass';
-  filt.frequency.setValueAtTime(1650, t);
-  filt.frequency.exponentialRampToValueAtTime(480, t + dur);
+  filt.frequency.setValueAtTime(1780, t);
+  filt.frequency.exponentialRampToValueAtTime(460, t + dur);
   g.gain.setValueAtTime(0.0008, t);
   g.gain.linearRampToValueAtTime(vol, t + 0.018);
   g.gain.exponentialRampToValueAtTime(0.0006, t + dur);
   const g2 = ac.createGain();
-  g2.gain.setValueAtTime(0.18, t);
+  g2.gain.setValueAtTime(0.20, t);
   osc.connect(filt);
   osc2.connect(g2); g2.connect(filt);
-  filt.connect(g); g.connect(dest);
+  filt.connect(g);
+  connectWithPan(ac, g, dest, pan);
   osc.start(t); osc2.start(t);
   osc.stop(t + dur + 0.05); osc2.stop(t + dur + 0.05);
+}
+
+function castlePad(ac, dest, t, freq, dur = 2.6, vol = 0.09) {
+  const oscA = ac.createOscillator();
+  const oscB = ac.createOscillator();
+  const filt = ac.createBiquadFilter();
+  const g = ac.createGain();
+  oscA.type = 'triangle';
+  oscB.type = 'sine';
+  oscA.frequency.setValueAtTime(freq, t);
+  oscB.frequency.setValueAtTime(freq * 1.5, t);
+  oscA.detune.setValueAtTime(-4, t);
+  oscB.detune.setValueAtTime(4, t);
+  filt.type = 'lowpass';
+  filt.frequency.setValueAtTime(680, t);
+  g.gain.setValueAtTime(0.0005, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.55);
+  g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+  const gB = ac.createGain();
+  gB.gain.setValueAtTime(0.55, t);
+  oscA.connect(filt);
+  oscB.connect(gB); gB.connect(filt);
+  filt.connect(g);
+  g.connect(dest);
+  oscA.start(t); oscB.start(t);
+  oscA.stop(t + dur + 0.06); oscB.stop(t + dur + 0.06);
 }
 
 export function startCastleMusic() {
@@ -213,13 +364,17 @@ export function startCastleMusic() {
   ];
   castleTimer = setInterval(() => {
     if (mutedFlag || !ctxRef || !castleGain || ctxRef.state !== 'running') return;
-    const t = ctxRef.currentTime + 0.02;
-    const s = castleStep++;
-    const f = arp[s % arp.length];
-    harpPluck(ctxRef, castleGain, t, f, 1.35, s % 6 === 0 ? 0.28 : 0.18);
-    if (s % 6 === 0) {
-      harpPluck(ctxRef, castleGain, t, f * 0.5, 1.9, 0.22);
-    }
+    try {
+      const t = ctxRef.currentTime + 0.02;
+      const s = castleStep++;
+      const f = arp[s % arp.length];
+      const pan = ((s % 6) - 2.5) * 0.11;
+      harpPluck(ctxRef, castleGain, t, f, 1.38, s % 6 === 0 ? 0.28 : 0.18, pan);
+      if (s % 6 === 0) {
+        harpPluck(ctxRef, castleGain, t, f * 0.5, 1.95, 0.22, -0.12);
+        castlePad(ctxRef, castleGain, t, f * 0.5, 2.75, 0.095);
+      }
+    } catch (e) {}
   }, 470);
 }
 
@@ -368,10 +523,29 @@ export function playRichSfx(kind) {
       softNote(196.0, 0.5, 0.16, 'sawtooth', 0, 720);
       softNote(293.66, 0.7, 0.14, 'sawtooth', 0.18, 920);
       break;
-    case 'dragon_breath': // 黑龙吐息低吼
-      softNote(110, 0.45, 0.22, 'sawtooth', 0, 480);
-      softNote(82, 0.55, 0.20, 'sawtooth', 0.10, 360);
+    case 'dragon_breath': { // 黑龙吐息：超低频震地轰鸣 + 炙热烈焰爆裂噪波
+      const ac = ensureAC();
+      const v = masterVol * sfxVol;
+      if (ac && ac.state === 'running' && v > 0.005) {
+        try {
+          const t = ac.currentTime;
+          const sub = ac.createOscillator(), sg = ac.createGain();
+          sub.type = 'sine';
+          sub.frequency.setValueAtTime(68, t);
+          sub.frequency.exponentialRampToValueAtTime(34, t + 0.55);
+          sg.gain.setValueAtTime(0.001, t);
+          sg.gain.linearRampToValueAtTime(0.26 * v, t + 0.04);
+          sg.gain.exponentialRampToValueAtTime(0.0005, t + 0.60);
+          sub.connect(sg); sg.connect(ac.destination);
+          sub.start(t); sub.stop(t + 0.64);
+          noiseBurst(ac, ac.destination, t, { dur: 0.48, vol: 0.18 * v, filterType: 'bandpass', freqStart: 1350, freqEnd: 280, q: 1.1, attack: 0.03 });
+          noiseBurst(ac, ac.destination, t + 0.08, { dur: 0.34, vol: 0.11 * v, filterType: 'highpass', freqStart: 2200, freqEnd: 950, q: 0.9, attack: 0.02 });
+        } catch (e) {}
+      }
+      softNote(108, 0.48, 0.18, 'sawtooth', 0, 460);
+      softNote(78, 0.58, 0.16, 'sawtooth', 0.08, 340);
       break;
+    }
     case 'grail': // 掘出圣杯神圣天籁
       [392, 493.88, 587.33, 783.99, 987.77, 1174.66].forEach((f, i) => softNote(f, 0.9, 0.11, 'sine', i * 0.1, 3000));
       break;
@@ -454,7 +628,7 @@ export function playSpellSchoolSfx(school = 'air', spellKey = '') {
   }
 }
 
-/** 差异化兵种战斗声效（弓弦震响 / 钢剑铿锵 / 狮鹫长鸣 / 铁骑冲锋 / 恶狼低吼 / 幽魂铃音 / 巨龙咆哮） */
+/** 商业级全 16 兵种分层战斗拟音（圣光合唱剑鸣 / 巨龙深渊火吼 / 铁骑雷鸣马蹄 / 十字军重钢双斩 / 弓弦破空 / 狮鹫鹰唳振翅 / 幽魂回响） */
 export function playUnitAttackSfx(unitType, shoot = false) {
   if (mutedFlag) return;
   const ac = ensureAC();
@@ -462,74 +636,183 @@ export function playUnitAttackSfx(unitType, shoot = false) {
   const v = masterVol * sfxVol;
   if (v <= 0.005) return;
 
-  if (shoot || unitType === 'archer' || unitType === 'archer2') {
-    // 弓弦拨弹 + 破空高频哨音
-    softNote(195, 0.11, 0.10, 'triangle', 0, 950);
-    softNote(920, 0.08, 0.055, 'sine', 0.03, 2800);
-    return;
-  }
-  switch (unitType) {
-    case 'griffin':
-    case 'griffin2': {
-      // 狮鹫鹰唳高鸣（频率滑音）
-      const t = ac.currentTime;
-      const osc = ac.createOscillator(), filt = ac.createBiquadFilter(), g = ac.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(1280, t);
-      osc.frequency.exponentialRampToValueAtTime(2150, t + 0.08);
-      osc.frequency.exponentialRampToValueAtTime(980, t + 0.24);
-      filt.type = 'bandpass'; filt.frequency.setValueAtTime(1600, t); filt.Q.setValueAtTime(2.2, t);
-      g.gain.setValueAtTime(0.001, t);
-      g.gain.linearRampToValueAtTime(0.09 * v, t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0005, t + 0.25);
-      osc.connect(filt); filt.connect(g); g.connect(ac.destination);
-      osc.start(t); osc.stop(t + 0.27);
-      break;
+  try {
+    const t = ac.currentTime;
+    const sweepTone = (f0, f1, dur, vol, type = 'triangle', delay = 0, filterType = 'lowpass', filtHz = 1800, pan = 0) => {
+      const st = t + delay;
+      const osc = ac.createOscillator();
+      const filt = ac.createBiquadFilter();
+      const g = ac.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(f0, st);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(28, f1), st + dur);
+      filt.type = filterType;
+      filt.frequency.setValueAtTime(filtHz, st);
+      if (filterType === 'bandpass') filt.Q.setValueAtTime(2.0, st);
+      g.gain.setValueAtTime(0.0005, st);
+      g.gain.linearRampToValueAtTime(vol * v, st + Math.min(0.015, dur * 0.3));
+      g.gain.exponentialRampToValueAtTime(0.0005, st + dur);
+      osc.connect(filt); filt.connect(g);
+      connectWithPan(ac, g, ac.destination, pan);
+      osc.start(st); osc.stop(st + dur + 0.04);
+    };
+
+    if (shoot || unitType === 'archer' || unitType === 'archer2') {
+      const elite = unitType === 'archer2';
+      // 紧绷弓弦拨弹 + 羽箭破空气流啸音（神射手叠加清亮高频穿甲尾音）
+      sweepTone(elite ? 285 : 235, elite ? 145 : 128, 0.095, elite ? 0.13 : 0.11, 'triangle', 0, 'lowpass', 1100);
+      noiseBurst(ac, ac.destination, t + 0.012, {
+        dur: elite ? 0.13 : 0.10, vol: (elite ? 0.10 : 0.08) * v,
+        filterType: 'bandpass', freqStart: elite ? 3400 : 2600, freqEnd: elite ? 1350 : 980, q: 1.8, attack: 0.006,
+      });
+      if (elite) {
+        softNote(1568, 0.09, 0.048, 'sine', 0.025, 3600, 0.12);
+      } else {
+        softNote(980, 0.07, 0.042, 'sine', 0.028, 2600, -0.08);
+      }
+      return;
     }
-    case 'champion':
-    case 'champion2':
-      // 铁骑冲锋号角短音 + 沉重枪击
-      softNote(146.8, 0.16, 0.13, 'triangle', 0, 680);
-      softNote(293.7, 0.22, 0.09, 'sawtooth', 0.04, 1100);
-      softNote(1180, 0.10, 0.06, 'sine', 0.07, 2600);
-      break;
-    case 'swordsman':
-    case 'swordsman2':
-    case 'pikeman':
-    case 'pikeman2':
-      // 钢刃交锋泛音清鸣
-      softNote(1320, 0.12, 0.065, 'sine', 0, 3200);
-      softNote(1975, 0.15, 0.048, 'triangle', 0.02, 3400);
-      break;
-    case 'wolf':
-      // 荒原恶狼低吼扑咬
-      softNote(135, 0.18, 0.12, 'sawtooth', 0, 440);
-      softNote(95, 0.16, 0.10, 'sawtooth', 0.05, 340);
-      break;
-    case 'ghost':
-      // 幽魂空灵摄魂铃音
-      softNote(784, 0.34, 0.075, 'sine', 0, 2200);
-      softNote(830.6, 0.36, 0.06, 'sine', 0.04, 2100);
-      break;
-    case 'skeleton':
-      // 骸骨清脆撞击
-      softNote(520, 0.07, 0.08, 'triangle', 0, 1500);
-      softNote(390, 0.08, 0.07, 'triangle', 0.04, 1200);
-      break;
-    case 'orc':
-      // 兽人重斧劈斩
-      softNote(120, 0.16, 0.13, 'triangle', 0, 520);
-      softNote(185, 0.12, 0.09, 'sawtooth', 0.03, 680);
-      break;
-    case 'dragon':
-      // 暗黑巨龙沉雷咆哮
-      playRichSfx('dragon_breath');
-      break;
-    case 'angel':
-      // 圣殿天使光剑神圣钟鸣
-      softNote(523.25, 0.26, 0.10, 'sine', 0, 2800);
-      softNote(783.99, 0.30, 0.09, 'triangle', 0.04, 3000);
-      softNote(1046.5, 0.36, 0.08, 'sine', 0.08, 3400);
-      break;
-  }
+
+    switch (unitType) {
+      case 'pikeman': {
+        // 枪兵：木杆破风突刺 + 铁矛尖脆鸣
+        noiseBurst(ac, ac.destination, t, { dur: 0.09, vol: 0.075 * v, filterType: 'bandpass', freqStart: 780, freqEnd: 320, q: 1.3 });
+        softNote(1160, 0.11, 0.068, 'sine', 0.018, 3000);
+        softNote(1740, 0.12, 0.045, 'triangle', 0.026, 3200);
+        break;
+      }
+      case 'pikeman2': {
+        // 精锐枪兵（戟兵）：重型长戟横扫风压 + 厚重合金劈斩共鸣
+        noiseBurst(ac, ac.destination, t, { dur: 0.12, vol: 0.095 * v, filterType: 'bandpass', freqStart: 620, freqEnd: 240, q: 1.2 });
+        sweepTone(180, 88, 0.11, 0.10, 'triangle', 0.01, 'lowpass', 520);
+        softNote(880, 0.15, 0.075, 'triangle', 0.02, 2600);
+        softNote(1480, 0.18, 0.058, 'sine', 0.03, 3400);
+        softNote(2220, 0.14, 0.038, 'sine', 0.036, 3800);
+        break;
+      }
+      case 'swordsman': {
+        // 剑士：长剑疾挥气刃 + 精钢清脆交锋
+        noiseBurst(ac, ac.destination, t, { dur: 0.085, vol: 0.08 * v, filterType: 'bandpass', freqStart: 1900, freqEnd: 740, q: 1.5 });
+        softNote(1320, 0.13, 0.072, 'sine', 0.015, 3200);
+        softNote(2010, 0.16, 0.052, 'triangle', 0.022, 3500);
+        break;
+      }
+      case 'swordsman2': {
+        // 十字军：厚重阔剑双连斩（双重重钢铿锵 + 钝击低频）
+        noiseBurst(ac, ac.destination, t, { dur: 0.09, vol: 0.095 * v, filterType: 'bandpass', freqStart: 1750, freqEnd: 620, q: 1.4 });
+        sweepTone(165, 76, 0.10, 0.11, 'triangle', 0, 'lowpass', 480);
+        softNote(980, 0.14, 0.082, 'triangle', 0.012, 2900, -0.14);
+        softNote(1620, 0.17, 0.064, 'sine', 0.018, 3600, -0.14);
+        // 第二记十字重钢回斩
+        noiseBurst(ac, ac.destination, t + 0.105, { dur: 0.095, vol: 0.09 * v, filterType: 'bandpass', freqStart: 2050, freqEnd: 760, q: 1.5 });
+        softNote(1140, 0.15, 0.080, 'triangle', 0.11, 3100, 0.16);
+        softNote(1860, 0.19, 0.062, 'sine', 0.116, 3800, 0.16);
+        break;
+      }
+      case 'griffin':
+      case 'griffin2': {
+        // 狮鹫 / 皇家狮鹫：高亢鹰唳滑音 + 宽大双翼振风呼啸
+        const royal = unitType === 'griffin2';
+        noiseBurst(ac, ac.destination, t, { dur: 0.22, vol: (royal ? 0.12 : 0.095) * v, filterType: 'bandpass', freqStart: 540, freqEnd: 170, q: 1.1, attack: 0.025 });
+        const osc = ac.createOscillator(), filt = ac.createBiquadFilter(), g = ac.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(royal ? 1420 : 1280, t + 0.02);
+        osc.frequency.exponentialRampToValueAtTime(royal ? 2420 : 2150, t + 0.095);
+        osc.frequency.exponentialRampToValueAtTime(royal ? 1060 : 960, t + 0.26);
+        filt.type = 'bandpass'; filt.frequency.setValueAtTime(royal ? 1820 : 1600, t); filt.Q.setValueAtTime(2.3, t);
+        g.gain.setValueAtTime(0.0006, t + 0.02);
+        g.gain.linearRampToValueAtTime((royal ? 0.105 : 0.088) * v, t + 0.045);
+        g.gain.exponentialRampToValueAtTime(0.0005, t + 0.27);
+        osc.connect(filt); filt.connect(g); connectWithPan(ac, g, ac.destination, 0.10);
+        osc.start(t + 0.02); osc.stop(t + 0.29);
+        if (royal) {
+          noiseBurst(ac, ac.destination, t + 0.12, { dur: 0.16, vol: 0.085 * v, filterType: 'bandpass', freqStart: 640, freqEnd: 210, q: 1.2 });
+          softNote(2120, 0.14, 0.042, 'sine', 0.06, 3600, -0.12);
+        }
+        break;
+      }
+      case 'champion':
+      case 'champion2': {
+        // 骑士 / 精英骑士：雷鸣三连战马铁蹄 + 重型骑枪破甲撞击（圣骑叠加荣耀铜鸣）
+        const elite = unitType === 'champion2';
+        [0, 0.058, 0.112].forEach((dt, idx) => {
+          sweepTone(108 - idx * 6, 48, 0.07, 0.12 + idx * 0.02, 'sine', dt, 'lowpass', 320, (idx - 1) * 0.14);
+          noiseBurst(ac, ac.destination, t + dt, { dur: 0.045, vol: 0.07 * v, filterType: 'lowpass', freqStart: 420, freqEnd: 140, q: 0.9 });
+        });
+        // 骑枪冲锋破甲撞击
+        softNote(146.83, 0.20, 0.13, 'triangle', 0.12, 680);
+        softNote(293.66, 0.24, 0.095, 'sawtooth', 0.135, 1080);
+        softNote(1280, 0.14, 0.075, 'sine', 0.14, 3000);
+        if (elite) {
+          softNote(587.33, 0.28, 0.065, 'triangle', 0.15, 2400, 0.15);
+          softNote(880.00, 0.30, 0.055, 'sine', 0.17, 2900, -0.15);
+        }
+        break;
+      }
+      case 'angel': {
+        // 圣殿天使：天界和声圣咏微光 + 炽焰圣剑晶鸣斩击
+        noiseBurst(ac, ac.destination, t, { dur: 0.24, vol: 0.075 * v, filterType: 'bandpass', freqStart: 2400, freqEnd: 1100, q: 1.4, attack: 0.03 });
+        // 立体声微失谐圣咏和弦（C5-E5-G5-C6）
+        [
+          [523.25, -0.22, 0],
+          [659.25, 0.22, 0.025],
+          [783.99, -0.14, 0.05],
+          [1046.50, 0.14, 0.075],
+        ].forEach(([f, pan, d]) => {
+          softNote(f, 0.44, 0.078, 'sine', d, 2900, pan);
+          softNote(f * 1.003, 0.42, 0.050, 'triangle', d + 0.008, 2500, -pan);
+        });
+        // 圣剑炽光金属铃鸣
+        softNote(1567.98, 0.28, 0.068, 'sine', 0.03, 3800);
+        softNote(2349.32, 0.24, 0.045, 'sine', 0.045, 4200);
+        break;
+      }
+      case 'wolf': {
+        // 恶狼：低沉喉音咆哮 + 迅捷利齿咬合双击
+        sweepTone(158, 86, 0.19, 0.13, 'sawtooth', 0, 'lowpass', 460);
+        sweepTone(112, 68, 0.17, 0.10, 'sawtooth', 0.04, 'lowpass', 360);
+        noiseBurst(ac, ac.destination, t + 0.03, { dur: 0.06, vol: 0.10 * v, filterType: 'bandpass', freqStart: 1500, freqEnd: 560, q: 1.6 });
+        noiseBurst(ac, ac.destination, t + 0.115, { dur: 0.055, vol: 0.08 * v, filterType: 'bandpass', freqStart: 1700, freqEnd: 680, q: 1.7 });
+        break;
+      }
+      case 'skeleton': {
+        // 骷髅兵：空心干脆骸骨连击喀嗒声 + 锈刃刮擦
+        [
+          [660, 0, -0.10],
+          [490, 0.038, 0.10],
+          [820, 0.074, -0.06],
+        ].forEach(([f, d, pan]) => {
+          softNote(f, 0.06, 0.085, 'triangle', d, 1650, pan);
+          noiseBurst(ac, ac.destination, t + d, { dur: 0.032, vol: 0.075 * v, filterType: 'bandpass', freqStart: f * 2.1, freqEnd: f, q: 2.8, attack: 0.002, pan });
+        });
+        break;
+      }
+      case 'orc': {
+        // 兽人：沉闷战吼 + 重型铁斧劈砍钝响
+        sweepTone(134, 58, 0.17, 0.15, 'triangle', 0, 'lowpass', 460);
+        sweepTone(195, 118, 0.15, 0.10, 'sawtooth', 0.02, 'lowpass', 580);
+        noiseBurst(ac, ac.destination, t + 0.025, { dur: 0.12, vol: 0.11 * v, filterType: 'bandpass', freqStart: 480, freqEnd: 165, q: 1.1 });
+        break;
+      }
+      case 'ghost': {
+        // 幽灵：阴森空灵共振扫频 + 诡谲摄魂双音拍频
+        noiseBurst(ac, ac.destination, t, { dur: 0.34, vol: 0.085 * v, filterType: 'bandpass', freqStart: 980, freqEnd: 310, q: 4.2, attack: 0.04 });
+        sweepTone(690, 320, 0.38, 0.088, 'sine', 0.01, 'bandpass', 720, -0.18);
+        softNote(740.0, 0.38, 0.062, 'sine', 0.02, 2200, 0.18);
+        softNote(783.99, 0.40, 0.055, 'sine', 0.05, 2100, -0.14);
+        break;
+      }
+      case 'dragon': {
+        // 黑龙：深渊超低频震地轰鸣 + 爆裂龙息烈焰
+        playRichSfx('dragon_breath');
+        break;
+      }
+      default: {
+        // 兜底近战钢鸣
+        softNote(1180, 0.12, 0.065, 'sine', 0, 2900);
+        softNote(1760, 0.14, 0.045, 'triangle', 0.02, 3200);
+        break;
+      }
+    }
+  } catch (e) {}
 }

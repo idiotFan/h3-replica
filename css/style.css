@@ -543,6 +543,38 @@ body:has(#modal:not(.hidden)) .toast.guide { display: none; }
 }
 .stk-label.ally { border-color: var(--blue); color: #bfdbfe; }
 .stk-label.enemy { border-color: var(--red); color: #fecaca; }
+.stk-label.stk-targeted {
+  border-color: var(--gold) !important;
+  box-shadow: 0 0 14px rgba(251, 191, 36, .64), 0 3px 12px rgba(0, 0, 0, .74);
+  z-index: 4;
+}
+.stk-preview {
+  position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+  padding: 2px 8px; border-radius: 999px;
+  background: linear-gradient(180deg, rgba(38, 16, 12, .95), rgba(16, 9, 7, .96));
+  border: 1px solid rgba(251, 191, 36, .80);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .74), 0 0 12px rgba(248, 113, 113, .30), inset 0 1px 0 rgba(255, 240, 190, .28);
+  font-size: 11px; font-weight: 700; letter-spacing: .2px; pointer-events: none;
+  animation: stkPvIn .14s cubic-bezier(.22, 1, .36, 1);
+}
+.stk-preview::after {
+  content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
+  border: 4px solid transparent; border-top-color: rgba(251, 191, 36, .84);
+}
+.stk-pv-dmg { color: #fef08a; }
+.stk-pv-sep { color: rgba(255, 215, 107, .45); }
+.stk-pv-kill { color: #fca5a5; }
+.stk-pv-kill.wipe { color: #4ade80; text-shadow: 0 0 8px rgba(74, 222, 128, .68); }
+.stk-pv-kill.maybe-wipe { color: #fde047; }
+.stk-pv-flank {
+  margin-left: 2px; padding: 0 4px; border-radius: 4px; font-size: 9.5px;
+  background: rgba(217, 119, 6, .48); border: 1px solid rgba(251, 191, 36, .78); color: #fff3c4;
+}
+@keyframes stkPvIn {
+  from { opacity: 0; transform: translate(-50%, 4px) scale(.92); }
+  to   { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
 .stk-hp-mini { height: 3px; width: 100%; background: rgba(0,0,0,.75); border-radius: 2px; margin-top: 2px; overflow: hidden; }
 .stk-hp-fill { height: 100%; background: linear-gradient(90deg, #22c55e, #86efac); transition: width .2s; }
 .stk-label.enemy .stk-hp-fill { background: linear-gradient(90deg, #dc2626, #f87171); }
@@ -598,6 +630,53 @@ span.tt-warn, span.tt-safe, span.tt-trait, span.tt-flank, span.tt-ok {
   border-left-color: #fbbf24;
   box-shadow: inset 0 0 0 1px rgba(251, 191, 36, .46), 0 0 10px rgba(251, 191, 36, .20);
   text-shadow: 0 1px 2px rgba(0, 0, 0, .75);
+}
+.tt-warn.tt-ambush {
+  color: #ffe4e6; font-weight: 700;
+  background: linear-gradient(90deg, rgba(220, 38, 38, .44), rgba(127, 29, 29, .20));
+  border-left-color: #ef4444;
+  box-shadow: inset 0 0 0 1px rgba(248, 113, 113, .48), 0 0 12px rgba(239, 68, 68, .22);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .80);
+}
+.tt-head-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+}
+.tt-threat-badge {
+  display: inline-flex; align-items: center; gap: 3px;
+  font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px;
+  border: 1px solid; white-space: nowrap; letter-spacing: .2px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14);
+}
+.tt-threat-badge.tier-easy {
+  color: #bbf7d0; background: rgba(22, 101, 52, .42); border-color: rgba(74, 222, 128, .62);
+}
+.tt-threat-badge.tier-even {
+  color: #fef08a; background: rgba(133, 77, 14, .44); border-color: rgba(250, 204, 21, .64);
+}
+.tt-threat-badge.tier-hard {
+  color: #fed7aa; background: rgba(154, 52, 18, .46); border-color: rgba(251, 146, 60, .68);
+}
+.tt-threat-badge.tier-deadly {
+  color: #fecaca; background: rgba(153, 27, 27, .54); border-color: rgba(248, 113, 113, .76);
+  box-shadow: 0 0 8px rgba(239, 68, 68, .32), inset 0 1px 0 rgba(255, 220, 220, .18);
+}
+.tt-pow-wrap { margin: 5px 0 4px; }
+.tt-pow-meta {
+  display: flex; justify-content: space-between; align-items: center; gap: 6px;
+  font-size: 10px; color: #cbd5e1;
+}
+.tt-pow-meta b { color: var(--text-hi); font-weight: 700; }
+.tt-pow-ratio {
+  color: #fde68a; font-weight: 700; padding: 0 5px; border-radius: 4px;
+  background: rgba(255, 215, 107, .12); border: 1px solid rgba(255, 215, 107, .26);
+}
+.tt-pow-track {
+  height: 5px; border-radius: 3px; background: linear-gradient(90deg, #b91c1c, #ef4444);
+  overflow: hidden; margin-top: 3px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .65);
+}
+.tt-pow-fill {
+  height: 100%; background: linear-gradient(90deg, #2563eb, #60a5fa);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28);
 }
 
 /* ---------- 模态框（城堡/英雄/王国/图鉴/成就/设置） ---------- */

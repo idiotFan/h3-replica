@@ -1234,25 +1234,31 @@ function armyPower(stacks = []) {
 function buildMapHoverHtml(obj) {
   if (!obj) return '';
   if (obj.kind === 'monster' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle') {
+    const en = getLang() === 'en';
     const myPow = Math.max(1, armyPower(state.hero.army));
     const foePow = armyPower(obj.data.stacks || []);
     const ratio = foePow / myPow;
-    const [badge, col] = ratio < 0.45 ? ['胜券在握', '#4ade80']
-      : ratio < 0.85 ? ['势均力敌', '#fde047']
-      : ratio < 1.35 ? ['颇具威胁', '#fb923c']
-      : ['极度致命', '#f87171'];
+    const [tierCls, tierKey, tierFallback] = ratio < 0.50
+      ? ['tier-easy', 'threat.easy', '🟢 轻松碾压']
+      : ratio < 0.92
+        ? ['tier-even', 'threat.even', '🟡 旗鼓相当']
+        : ratio < 1.38
+          ? ['tier-hard', 'threat.hard', '🟠 劲敌警示']
+          : ['tier-deadly', 'threat.deadly', '🔴 极度危险'];
+    const badge = i18nT(tierKey, tierFallback);
+    const ratioPct = Math.round(ratio * 100);
     const list = (obj.data.stacks || []).map(s => `${UNITS[s.type]?.name || s.type} x${s.count}`).join(' · ');
     const title = obj.data.name || `${UNITS[obj.data.stacks?.[0]?.type]?.name || '敌军'}`;
     const myShare = Math.max(8, Math.min(92, Math.round((myPow / (myPow + Math.max(1, foePow))) * 100)));
-    const powBar = `<div style="margin:4px 0 3px"><div style="display:flex;justify-content:space-between;font-size:10px;color:#cbd5e1"><span>我军战力 ${Math.round(myPow)}</span><span>敌军 ${Math.round(foePow)}</span></div><div style="height:4px;border-radius:2px;background:#dc2626;overflow:hidden;margin-top:2px"><div style="height:100%;width:${myShare}%;background:#3b82f6"></div></div></div>`;
+    const powBar = `<div class="tt-pow-wrap"><div class="tt-pow-meta"><span>${en ? 'Ally' : '我军战力'} <b>${Math.round(myPow)}</b></span><span class="tt-pow-ratio">${en ? 'Foe/Ally' : '敌/我'} ${ratioPct}%</span><span>${en ? 'Foe' : '敌军'} <b>${Math.round(foePow)}</b></span></div><div class="tt-pow-track"><div class="tt-pow-fill" style="width:${myShare}%"></div></div></div>`;
     const guardTip = obj.data.boss
       ? '<div class="tt-warn">🔥 首领预警：黑龙免疫伤害/控制法术，善用远程齐射与圣殿天使！</div>'
       : obj.kind === 'enemyCastle'
         ? '<div class="tt-warn">🏰 攻城预警：拥有可破石墙与守城箭塔，投石车将自动轰墙！</div>'
-        : obj.kind === 'monster' ? '<div class="tt-warn">⚠ 踏入周围 8 格将触发拦截战斗</div>' : '';
-    return `<b>${title}</b> <span style="color:${col};font-weight:700">[${badge}]</span>${powBar}` +
+        : obj.kind === 'monster' ? '<div class="tt-warn">⚠ 踏入周围 8 格将触发拦截战斗（右键可快速侦察）</div>' : '';
+    return `<div class="tt-head-row"><b>${title}</b><span class="tt-threat-badge ${tierCls}">${badge}</span></div>${powBar}` +
       `<span style="color:#d8c8a0">${list}</span><br>` +
-      `<span style="color:#fbbf24">战利品：金币 +${obj.data.reward || 0}</span>${guardTip}`;
+      `<span style="color:#fbbf24">${en ? 'Loot: Gold' : '战利品：金币'} +${obj.data.reward || 0}</span>${guardTip}`;
   }
   if (obj.kind === 'mine') {
     const m = MINES[obj.data.mine];
@@ -1333,6 +1339,7 @@ function returnToTitleScreen() {
   togglePhotoMode(false);
   world.setDimensionDoorMode?.(false);
   ui.closeSpellMenu();
+  ui.clearStackHoverPreview();
   ui.hideTooltip();
   stopBgm();
   stopMapAmbience();
@@ -3089,6 +3096,7 @@ function togglePhotoMode(force = null) {
   }
   if (photoMode) {
     ui.closeSpellMenu();
+    ui.clearStackHoverPreview();
     ui.hideTooltip();
   }
   if (force === null && photoMode !== prev) sfx('select');
@@ -3275,6 +3283,7 @@ renderer.domElement.addEventListener('pointerup', e => {
       world.clickTile(t.x, t.y);
     }
   } else if (state.mode === 'battle' && battle) {
+    ui.clearStackHoverPreview();
     // 先测单位，再测格子
     const unitMeshes = battle.stacks.filter(s => s.alive).map(s => s.mesh);
     let hits = raycaster.intersectObjects(unitMeshes, true);
@@ -3325,7 +3334,7 @@ renderer.domElement.addEventListener('pointermove', e => {
             }</div>`
           : '';
         const ambushWarn = hp && hp.ambush
-          ? `<div class="tt-warn">${i18nT('map.ambushWarn', '⚔ 埋伏预警：路线途经【{name}】警戒圈，将被拦截开战！').replace('{name}', hp.ambush)}</div>`
+          ? `<div class="tt-warn tt-ambush">${i18nT('map.ambushWarn', '⚔ 埋伏预警：路线途经【{name}】警戒圈，将被拦截开战！').replace('{name}', hp.ambush)}</div>`
           : '';
         if (obj) {
           const html = buildMapHoverHtml(obj);
@@ -3368,6 +3377,7 @@ renderer.domElement.addEventListener('pointermove', e => {
     }
 
     if (st && st.side === 0 && !battle.busy && battle.activeSpell) {
+      ui.clearStackHoverPreview();
       battle.hideHoverPath();
       const spKey = battle.activeSpell;
       const pv = battle.getSpellPreview?.(spKey);
@@ -3441,10 +3451,12 @@ renderer.domElement.addEventListener('pointermove', e => {
           ? `<div class="tt-flank">${i18nT('tt.flankBonus', '⚔ 夹击包抄+12%：侧翼合围触发战术增伤！')}</div>`
           : '';
         const extraHtml = otherNotes.length ? `<div class="tt-trait">✦ ${otherNotes.join(' · ')}</div>` : '';
+        ui.setStackHoverPreview(hoveredStack, p);
         ui.showTooltip(e.clientX, e.clientY,
           `<b>${p.shoot ? '射击' : '攻击'} ${hoveredStack.t.name}</b><br>预估伤害 <b>${p.min} ~ ${p.max}</b><br>预计击杀 <b>${p.killsMin} ~ ${p.killsMax}</b>${wipeBadge}${dirHtml}${flankHtml}${breathHtml}${retalHtml}${extraHtml}`);
         shown = true;
       } else if (hoveredStack) {
+        ui.clearStackHoverPreview();
         battle.clearAttackPreview();
         battle.hideHoverPath();
         let threatHtml = '';
@@ -3476,6 +3488,7 @@ renderer.domElement.addEventListener('pointermove', e => {
           (tr ? `<div class="tt-trait">✦ ${tr}</div>` : ''));
         shown = true;
       } else if (hoverHex) {
+        ui.clearStackHoverPreview();
         battle.clearAttackPreview();
         battle.clearEnemyThreat();
         const canStep = battle.showHoverPath(hoverHex.col, hoverHex.row);
@@ -3503,15 +3516,22 @@ renderer.domElement.addEventListener('pointermove', e => {
         }
         renderer.domElement.style.cursor = (canStep || canTacticsDrop) ? 'pointer' : 'default';
       } else {
+        ui.clearStackHoverPreview();
         battle.clearAttackPreview();
         battle.clearEnemyThreat();
         battle.hideHoverPath();
       }
+    } else {
+      ui.clearStackHoverPreview();
     }
     if (battle.activeSpell) renderer.domElement.style.cursor = 'crosshair';
     else if (shown) renderer.domElement.style.cursor = 'pointer';
     if (!shown) ui.hideTooltip();
   }
+});
+renderer.domElement.addEventListener('pointerleave', () => {
+  ui.clearStackHoverPreview();
+  if (state.mode === 'map' || state.mode === 'battle') ui.hideTooltip();
 });
 
 // 指针被系统取消（多指手势接管、滚动接管、触摸中断）：必须清定时器，
