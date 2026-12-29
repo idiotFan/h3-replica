@@ -5,7 +5,7 @@ import { DIFF, damageCoef } from './difficulty.js';
 import { hexToWorld, hexNeighbors, hexDistance, Tweens, easeLinear, easeOut, rand, randInt, clamp, sfx, disposeObject3D, tiltNode } from './utils.js';
 import { createUnit, createHero, makeObstacle, makeTree } from './assets/factory.js';
 import { playRigAnim, setRigBaseLoop, updateRigAnim } from './assets/rigging.js';
-import { makeDetailTexture, makeCloudSprite, makeSoftParticleTexture, makeHexTileTexture, makeBattleDecalTexture } from './textures.js';
+import { makeDetailTexture, makeCloudSprite, makeSoftParticleTexture, makeHexTileTexture, makeBattleDecalTexture, makeNaturalRockTexture } from './textures.js';
 import { makeAtmosphereSkyMaterial, makeLavaMaterial, makeGrailBeamMaterial, makeMoatWaterMaterial } from './shaders.js';
 import { getStoneTexture, getStoneBumpTexture, getRoofTexture, getWoodTexture } from './landmarks3d.js';
 import { HERO_CLASSES, FORMATIONS, ARTIFACTS_FULL, ARTIFACT_SETS, SPELL_META } from './content.js';
@@ -501,14 +501,20 @@ export class Battle {
       }
     }
 
-    // 周围景观树 / 黑曜石尖峰
+    // 周围景观树 / 黑曜石尖峰（严格避开外景营帐/符文石/神庙柱廊/熔岩峭壁，绝不穿模！）
+    const zones = this._backdropZones || [];
     for (let i = 0; i < th.trees; i++) {
-      const t = makeTree();
       const ang = (i / th.trees) * Math.PI * 2;
-      const rx = Math.cos(ang) * (14.5 + Math.random() * 4.5);
-      const rz = Math.sin(ang) * (10.2 + Math.random() * 3.5);
+      let rx = Math.cos(ang) * (14.5 + Math.random() * 4.5);
+      let rz = Math.sin(ang) * (10.2 + Math.random() * 3.5);
+      let blocked = false;
+      for (const z of zones) {
+        if (Math.hypot(rx - z.x, rz - z.z) < (z.r || 3.8)) { blocked = true; break; }
+      }
+      if (blocked) continue;
+      const t = makeTree();
       t.position.set(rx, -0.05, rz);
-      t.scale.setScalar(1.1 + Math.random() * 0.9);
+      t.scale.setScalar(1.05 + Math.random() * 0.78);
       s.add(t);
     }
     if (th.lava) {
@@ -637,6 +643,7 @@ export class Battle {
   /** 5 大战场专属史诗外景叙事建筑（森林圣光丁达尔光柱 / 草原锦标赛营帐与远山城堡 / 荒漠神庙断柱廊 / 黑龙岩浆瀑布峭壁 / 攻城盾墙军械） */
   _buildBiomeBackdrop(s) {
     this._sunBeams = [];
+    this._backdropZones = [];
     const stoneTex = getStoneTexture('#968b7c', '#544d44');
     const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, color: 0xd6cfc2, roughness: 0.90, metalness: 0.03, envMapIntensity: 0.38 });
     const woodMat = new THREE.MeshStandardMaterial({ map: getWoodTexture(), color: 0xb8966e, roughness: 0.88, envMapIntensity: 0.38 });
@@ -654,39 +661,50 @@ export class Battle {
       }
       const runeMat = new THREE.MeshStandardMaterial({ color: 0x5eead4, emissive: 0x14b8a6, emissiveIntensity: 0.9, roughness: 0.4 });
       for (const [rx, rz] of [[-12.5, -10.2], [12.5, -10.2]]) {
+        this._backdropZones.push({ x: rx, z: rz, r: 3.6 });
         const monolith = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.8, 0.6), stoneMat);
         monolith.position.set(rx, 1.3, rz); monolith.rotation.y = rx < 0 ? 0.3 : -0.3; s.add(monolith);
         const rune = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), runeMat);
         rune.position.set(rx, 1.85, rz + 0.34); s.add(rune);
       }
     } else if (this.themeKey === 'grass') {
-      // 草原平原：北侧皇家骑士锦标赛营帐 + 远山城堡轮廓剪影
-      const tentRoofMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.72, envMapIntensity: 0.45 });
-      const tentClothMat = new THREE.MeshStandardMaterial({ color: 0xe8dec8, roughness: 0.86, envMapIntensity: 0.42 });
-      const goldFinMat = new THREE.MeshStandardMaterial({ color: 0xe8c04d, metalness: 0.65, roughness: 0.36 });
-      for (const [tx, tz, col] of [[-9.8, -11.8, 0x2563eb], [9.8, -11.8, 0xb91c1c]]) {
+      // 草原平原：北侧皇家骑士锦标赛营帐（带条纹帷幕、三角战旗与严格避树区）+ 完整取景的远山城堡
+      const tentClothMat = new THREE.MeshStandardMaterial({ color: 0xe6dcc4, roughness: 0.86, envMapIntensity: 0.40 });
+      const goldFinMat = new THREE.MeshStandardMaterial({ color: 0xe8c04d, metalness: 0.65, roughness: 0.36, envMapIntensity: 0.6 });
+      const trimBandMat = new THREE.MeshStandardMaterial({ color: 0xd4a93a, roughness: 0.55, metalness: 0.35, envMapIntensity: 0.5 });
+      for (const [tx, tz, col] of [[-10.2, -11.4, 0x2456b8], [10.2, -11.4, 0xa82424]]) {
+        this._backdropZones.push({ x: tx, z: tz, r: 4.2 });
         const tg = new THREE.Group();
         tg.position.set(tx, -0.05, tz);
-        const body = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.28, 1.55, 8), tentClothMat);
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.32, 1.55, 8), tentClothMat);
         body.position.y = 0.78; tg.add(body);
-        const rMat = col === 0x2563eb ? tentRoofMat : new THREE.MeshStandardMaterial({ color: col, roughness: 0.72, envMapIntensity: 0.45 });
-        const roof = new THREE.Mesh(new THREE.ConeGeometry(1.42, 1.35, 8), rMat);
-        roof.position.y = 2.22; tg.add(roof);
-        const fin = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), goldFinMat);
-        fin.position.y = 2.98; tg.add(fin);
+        const rMat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.74, envMapIntensity: 0.42 });
+        const valance = new THREE.Mesh(new THREE.CylinderGeometry(1.36, 1.36, 0.22, 8), rMat);
+        valance.position.y = 1.52; tg.add(valance);
+        const goldBand = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.04, 6, 16), trimBandMat);
+        goldBand.rotation.x = Math.PI / 2; goldBand.position.y = 1.62; tg.add(goldBand);
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(1.48, 1.48, 8), rMat);
+        roof.position.y = 2.34; tg.add(roof);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.95, 6), goldFinMat);
+        pole.position.y = 3.45; tg.add(pole);
+        const pen = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.28), new THREE.MeshStandardMaterial({ color: col, side: THREE.DoubleSide, roughness: 0.7 }));
+        pen.position.set(0.38, 3.74, 0); tg.add(pen);
         s.add(tg);
       }
-      // 远景山脊城堡剪影
+      // 远景山脊城堡剪影（前移至 z=-24 完整框入视野不裁顶）
       const farKeep = new THREE.Group();
-      farKeep.position.set(0, 1.4, -34);
-      const keepSilMat = new THREE.MeshStandardMaterial({ color: 0x5d7285, roughness: 0.94, envMapIntensity: 0.25 });
-      const kBody = new THREE.Mesh(new THREE.BoxGeometry(5.6, 4.4, 3.2), keepSilMat);
-      kBody.position.y = 2.2; farKeep.add(kBody);
+      farKeep.position.set(0, 0.55, -24.5);
+      farKeep.scale.setScalar(0.78);
+      const keepSilMat = new THREE.MeshStandardMaterial({ color: 0x647a8e, roughness: 0.94, envMapIntensity: 0.25 });
+      const keepRoofSil = new THREE.MeshStandardMaterial({ color: 0x3b5878, roughness: 0.85, envMapIntensity: 0.28 });
+      const kBody = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.6, 2.8), keepSilMat);
+      kBody.position.y = 1.8; farKeep.add(kBody);
       for (const kx of [-2.8, 0, 2.8]) {
-        const kt = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.9, kx === 0 ? 7.2 : 5.6, 8), keepSilMat);
-        kt.position.set(kx, kx === 0 ? 3.6 : 2.8, 0); farKeep.add(kt);
-        const kr = new THREE.Mesh(new THREE.ConeGeometry(1.05, 1.9, 8), keepSilMat);
-        kr.position.set(kx, kx === 0 ? 8.1 : 6.5, 0); farKeep.add(kr);
+        const th = kx === 0 ? 5.6 : 4.4;
+        const kt = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.82, th, 8), keepSilMat);
+        kt.position.set(kx, th * 0.5, 0); farKeep.add(kt);
+        const kr = new THREE.Mesh(new THREE.ConeGeometry(0.98, 1.65, 8), keepRoofSil);
+        kr.position.set(kx, th + 0.8, 0); farKeep.add(kr);
       }
       s.add(farKeep);
     } else if (this.themeKey === 'waste') {
@@ -694,6 +712,7 @@ export class Battle {
       const sandStone = new THREE.MeshStandardMaterial({ map: getStoneTexture('#bfa178', '#7d6442'), color: 0xe6d4b8, roughness: 0.90, envMapIntensity: 0.42 });
       for (let i = 0; i < 6; i++) {
         const px = -12.5 + i * 5.0;
+        this._backdropZones.push({ x: px, z: -11.8, r: 3.4 });
         const ph = (i % 2 === 0) ? 3.8 : 2.5;
         const col = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.44, ph, 8), sandStone);
         col.position.set(px, ph * 0.5 - 0.05, -11.8);
@@ -705,17 +724,35 @@ export class Battle {
       const lintel = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.48, 0.92), sandStone);
       lintel.position.set(-10.0, 4.05, -11.8); s.add(lintel);
     } else if (this.themeKey === 'dragon' || this.theme.lava) {
-      // 黑龙巢穴：远景火山玄武岩峭壁拱门与倾泻入河的熔岩瀑布
-      const cliffMat = new THREE.MeshStandardMaterial({ color: 0x3b262a, roughness: 0.92, metalness: 0.12, emissive: 0x451208, emissiveIntensity: 0.28, envMapIntensity: 0.38 });
+      // 黑龙巢穴：两侧玄武岩熔岩拱门峭壁 + 贴合岩坡直泻入河的熔岩瀑布与飞溅熔池（绝不悬空穿模！）
+      const cliffTex = makeNaturalRockTexture('#462e34', '#1d1014');
+      const cliffMat = new THREE.MeshStandardMaterial({ map: cliffTex, color: 0xd8c4c8, roughness: 0.92, metalness: 0.12, emissive: 0x3b0f06, emissiveIntensity: 0.26, envMapIntensity: 0.36 });
       const fallLavaMat = this.lavaMat || makeLavaMaterial();
       if (!this.lavaMat) this.lavaMat = fallLavaMat;
-      for (const cx of [-9.5, 9.5]) {
-        const cliff = new THREE.Mesh(new THREE.ConeGeometry(4.4, 9.5, 6), cliffMat);
-        cliff.position.set(cx, 4.2, -16.2); s.add(cliff);
-        const lavaFall = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 6.2), fallLavaMat);
-        lavaFall.position.set(cx, 2.8, -13.6);
-        lavaFall.rotation.x = -0.22;
-        s.add(lavaFall);
+      for (const cx of [-8.8, 8.8]) {
+        this._backdropZones.push({ x: cx, z: -12.6, r: 4.5 });
+        const grp = new THREE.Group();
+        grp.position.set(cx, 0, -12.6);
+        // 左右岩肩夹持熔岩口，形成自然瀑布泄洪道
+        const shoulderL = new THREE.Mesh(new THREE.DodecahedronGeometry(2.35, 0), cliffMat);
+        shoulderL.scale.set(1.0, 2.05, 0.95); shoulderL.position.set(-1.95, 2.1, -0.6); grp.add(shoulderL);
+        const shoulderR = new THREE.Mesh(new THREE.DodecahedronGeometry(2.25, 0), cliffMat);
+        shoulderR.scale.set(1.0, 1.95, 0.95); shoulderR.position.set(1.95, 2.0, -0.6); grp.add(shoulderR);
+        const backPeak = new THREE.Mesh(new THREE.ConeGeometry(3.4, 7.2, 6), cliffMat);
+        backPeak.position.set(0, 3.4, -2.2); grp.add(backPeak);
+        const archCap = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.95, 1.6), cliffMat);
+        archCap.position.set(0, 4.35, -0.45); archCap.rotation.z = cx < 0 ? 0.06 : -0.06; grp.add(archCap);
+        // 顺坡直泻入熔岩护城河的熔岩流带（从 y=4.05 无缝落至 y=0.04 熔池！）
+        const lavaFall = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 4.35), fallLavaMat);
+        lavaFall.position.set(0, 2.05, 0.42);
+        lavaFall.rotation.x = -0.24;
+        grp.add(lavaFall);
+        // 底部飞溅发光熔池
+        const splash = new THREE.Mesh(new THREE.CircleGeometry(1.35, 14), fallLavaMat);
+        splash.rotation.x = -Math.PI / 2;
+        splash.position.set(0, 0.06, 1.12);
+        grp.add(splash);
+        s.add(grp);
       }
     } else if (this.isSiege) {
       // 攻城战：攻方侧木质攻城防箭盾墙 + 箭矢补给木桶
@@ -730,38 +767,51 @@ export class Battle {
     }
   }
 
-  /** 四大生态专属 3D 战术障碍物（草原苔石野花 / 森林倒木荧光菇 / 荒漠风化神庙断柱 / 火山黑曜石尖晶） */
+  /** 四大生态专属 3D 战术障碍物（草原自然花岗岩苔石 / 森林风化橡木倒木与暖光蘑菇 / 荒漠风化神庙断柱 / 火山黑曜石裂纹尖晶） */
   _makeBiomeObstacle() {
     if (this.theme.lava || this.themeKey === 'dragon') return this._makeObsidianObstacle();
     const g = new THREE.Group();
     if (this.themeKey === 'forest') {
-      // 森林倒木 + 苔藓斑块 + 幽蓝荧光蘑菇
-      const woodMat = new THREE.MeshLambertMaterial({ map: getWoodTexture(), color: 0x8b6b4a });
-      const mossMat = new THREE.MeshLambertMaterial({ color: 0x3b7a38 });
-      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 1.38, 8), woodMat);
+      // 森林风化橡木倒木（暖褐树皮 + 浅色木芯断切面 + 断枝岔节 + 柔和苔藓与暖玉林间菇）
+      const woodMat = new THREE.MeshStandardMaterial({ map: getWoodTexture(), color: 0xb88b5a, roughness: 0.88, envMapIntensity: 0.36 });
+      const endGrainMat = new THREE.MeshStandardMaterial({ color: 0xd8be94, roughness: 0.90, envMapIntensity: 0.34 });
+      const mossMat = new THREE.MeshStandardMaterial({ color: 0x45823d, roughness: 0.92, envMapIntensity: 0.32 });
+      const yaw = rand(-1.45, 1.45);
+      const logGrp = new THREE.Group();
+      logGrp.rotation.y = yaw;
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.31, 1.42, 9), woodMat);
       log.rotation.z = Math.PI / 2;
-      log.rotation.y = rand(-0.6, 0.6);
-      log.position.set(0, 0.28, 0);
+      log.position.set(0, 0.25, 0);
       log.castShadow = true;
-      g.add(log);
-      const moss = new THREE.Mesh(new THREE.SphereGeometry(0.26, 7, 5), mossMat);
-      moss.scale.set(1.4, 0.42, 0.9);
-      moss.position.set(-0.12, 0.52, 0.04);
-      g.add(moss);
-      const stemMat = new THREE.MeshLambertMaterial({ color: 0xeadfc8 });
-      const capMat = new THREE.MeshBasicMaterial({ color: 0x5eead4 });
-      for (let i = 0; i < 3; i++) {
-        const sx = -0.3 + i * 0.28, sz = (i % 2 ? 0.14 : -0.14);
-        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.18, 5), stemMat);
-        st.position.set(sx, 0.55, sz); g.add(st);
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.10, 6), capMat);
-        cap.position.set(sx, 0.66, sz); g.add(cap);
+      logGrp.add(log);
+      for (const [ex, er] of [[-0.715, 0.22], [0.715, 0.28]]) {
+        const cut = new THREE.Mesh(new THREE.CircleGeometry(er, 9), endGrainMat);
+        cut.rotation.y = ex < 0 ? -Math.PI / 2 : Math.PI / 2;
+        cut.position.set(ex, 0.25, 0);
+        logGrp.add(cut);
       }
+      // 断枝岔节增强自然有机轮廓
+      const stub = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.11, 0.36, 6), woodMat);
+      stub.position.set(0.22, 0.44, 0.16); stub.rotation.set(0.55, 0.2, -0.45); logGrp.add(stub);
+      const moss1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), mossMat);
+      moss1.scale.set(1.5, 0.36, 0.95); moss1.position.set(-0.18, 0.46, 0.04); logGrp.add(moss1);
+      const moss2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16, 0), mossMat);
+      moss2.scale.set(1.2, 0.34, 0.85); moss2.position.set(0.30, 0.42, -0.06); logGrp.add(moss2);
+      const stemMat = new THREE.MeshStandardMaterial({ color: 0xe6dac4, roughness: 0.85 });
+      const capMat = new THREE.MeshStandardMaterial({ color: 0xf4c878, emissive: 0xd98a2b, emissiveIntensity: 0.42, roughness: 0.65 });
+      for (let i = 0; i < 3; i++) {
+        const sx = -0.32 + i * 0.26, sz = (i % 2 ? 0.16 : -0.14);
+        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.038, 0.16, 5), stemMat);
+        st.position.set(sx, 0.50, sz); logGrp.add(st);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.085, 7), capMat);
+        cap.position.set(sx, 0.60, sz); logGrp.add(cap);
+      }
+      g.add(logGrp);
       return g;
     }
     if (this.themeKey === 'waste') {
       // 荒漠风化神庙断柱 + 倾斜石碑
-      const sandMat = new THREE.MeshLambertMaterial({ map: getStoneTexture('#cbb187', '#8c724b'), color: 0xffffff });
+      const sandMat = new THREE.MeshStandardMaterial({ map: makeNaturalRockTexture('#ccb288', '#8d734c'), color: 0xffffff, roughness: 0.90, envMapIntensity: 0.38 });
       const base = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.24, 0.92), sandMat);
       base.position.y = 0.12; base.castShadow = true; g.add(base);
       const col = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.34, 1.18, 8), sandMat);
@@ -770,20 +820,27 @@ export class Battle {
       slab.position.set(0.32, 0.28, 0.22); slab.rotation.set(0.2, 0.4, -0.35); slab.castShadow = true; g.add(slab);
       return g;
     }
-    // 草原：花岗岩苔石簇 + 精致野花
-    const rockMat = new THREE.MeshLambertMaterial({ map: getStoneTexture('#8d938c', '#575d57'), color: 0xffffff });
-    const mossMat = new THREE.MeshLambertMaterial({ color: 0x4e8c40 });
-    const r1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.58, 0), rockMat);
-    r1.scale.set(1.12, 0.88, 0.95); r1.position.set(-0.06, 0.44, 0); r1.rotation.set(0.3, rand(0, 3), 0.1); r1.castShadow = true; g.add(r1);
+    // 草原：自然花岗岩风化苔石簇（绝无砌砖线！）+ 精致野花
+    const rockMat = new THREE.MeshStandardMaterial({
+      map: makeNaturalRockTexture('#8e948c', '#545b54'),
+      color: 0xffffff, roughness: 0.92, metalness: 0.03, envMapIntensity: 0.36,
+    });
+    const mossMat = new THREE.MeshStandardMaterial({ color: 0x4b873e, roughness: 0.92, envMapIntensity: 0.30 });
+    const r1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.56, 0), rockMat);
+    r1.scale.set(1.16, 0.84, 0.94); r1.position.set(-0.06, 0.40, 0); r1.rotation.set(0.3, rand(0, 3), 0.1); r1.castShadow = true; g.add(r1);
     const r2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.36, 0), rockMat);
-    r2.position.set(0.38, 0.26, 0.22); r2.rotation.set(0.6, rand(0, 3), 0.2); r2.castShadow = true; g.add(r2);
-    const moss = new THREE.Mesh(new THREE.SphereGeometry(0.32, 7, 5), mossMat);
-    moss.scale.set(1.1, 0.32, 1.0); moss.position.set(-0.1, 0.82, 0.02); g.add(moss);
-    const flowerCols = [0xffdf4d, 0xfef9c3, 0xe879f9];
+    r2.scale.set(1.1, 0.78, 0.95); r2.position.set(0.38, 0.24, 0.22); r2.rotation.set(0.6, rand(0, 3), 0.2); r2.castShadow = true; g.add(r2);
+    const r3 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), rockMat);
+    r3.position.set(-0.42, 0.18, 0.26); r3.rotation.set(0.2, rand(0, 3), 0.5); g.add(r3);
+    const moss1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), mossMat);
+    moss1.scale.set(1.2, 0.28, 0.95); moss1.position.set(-0.10, 0.76, 0.02); g.add(moss1);
+    const moss2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18, 0), mossMat);
+    moss2.scale.set(1.1, 0.26, 0.9); moss2.position.set(0.34, 0.46, 0.20); g.add(moss2);
+    const flowerCols = [0xe8cf5a, 0xe8e0c4, 0xd48ad8];
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + 0.4;
-      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.075, 5, 4), new THREE.MeshBasicMaterial({ color: flowerCols[i % flowerCols.length] }));
-      fl.position.set(Math.cos(a) * 0.52, 0.16, Math.sin(a) * 0.48);
+      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.068, 5, 4), new THREE.MeshStandardMaterial({ color: flowerCols[i % flowerCols.length], roughness: 0.85, envMapIntensity: 0.25 }));
+      fl.position.set(Math.cos(a) * 0.54, 0.14, Math.sin(a) * 0.48);
       g.add(fl);
     }
     return g;
@@ -791,47 +848,40 @@ export class Battle {
 
   _makeObsidianObstacle() {
     const g = new THREE.Group();
-    const stoneTex = getStoneTexture('#4b3a44', '#22171d');
-    const stoneBump = getStoneBumpTexture();
+    const rockTex = makeNaturalRockTexture('#46343d', '#1e1419');
     const m = new THREE.MeshStandardMaterial({
-      map: stoneTex, bumpMap: stoneBump, bumpScale: 0.055,
-      color: 0xffffff, roughness: 0.86, metalness: 0.16,
-      emissive: 0x3b1208, emissiveIntensity: 0.36, envMapIntensity: 0.42,
+      map: rockTex, color: 0xd8c6ce, roughness: 0.84, metalness: 0.18,
+      emissive: 0x3b1208, emissiveIntensity: 0.34, envMapIntensity: 0.42,
     });
     const darkRock = new THREE.MeshStandardMaterial({
-      map: stoneTex, bumpMap: stoneBump, bumpScale: 0.05,
-      color: 0xb8a2ac, roughness: 0.82, metalness: 0.22,
-      emissive: 0x2a0c06, emissiveIntensity: 0.28, envMapIntensity: 0.45,
+      map: rockTex, color: 0xa28c96, roughness: 0.78, metalness: 0.26,
+      emissive: 0x280c06, emissiveIntensity: 0.26, envMapIntensity: 0.44,
     });
-    const vein = new THREE.MeshStandardMaterial({
-      color: 0xff7a24, emissive: 0xff5a12, emissiveIntensity: 1.35, roughness: 0.3,
+    const fissureMat = new THREE.MeshStandardMaterial({
+      color: 0xff7020, emissive: 0xff4e0a, emissiveIntensity: 1.35, roughness: 0.3,
     });
-    const core = new THREE.MeshBasicMaterial({ color: 0xffd978 });
-    // 阶梯火山玄武岩基座 + 裂纹岩块
-    const base = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62, 0), darkRock);
-    base.scale.set(1.15, 0.36, 1.05);
-    base.position.y = 0.16; base.castShadow = true; base.receiveShadow = true; g.add(base);
-    // 多棱不规则黑曜石主峰与侧棱晶
-    const s1 = new THREE.Mesh(new THREE.ConeGeometry(0.38, 1.46, 6), m);
-    s1.scale.set(1.0, 1.0, 0.82);
-    s1.position.set(-0.04, 0.82, -0.02); s1.rotation.set(0.06, rand(0, 3), -0.08); s1.castShadow = true; g.add(s1);
-    const s2 = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.98, 5), darkRock);
-    s2.position.set(0.36, 0.54, 0.18); s2.rotation.set(0.14, 0.8, -0.32); s2.castShadow = true; g.add(s2);
-    const s3 = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.82, 5), m);
-    s3.position.set(-0.34, 0.46, 0.12); s3.rotation.set(-0.12, 1.9, 0.30); s3.castShadow = true; g.add(s3);
-    const s4 = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.62, 5), darkRock);
-    s4.position.set(0.06, 0.38, -0.34); s4.rotation.set(-0.28, 0.4, 0.12); s4.castShadow = true; g.add(s4);
-    // 嵌于岩缝深处的熔岩晶体脉络（告别单一突兀橘块）
-    for (const [vx, vy, vz, sc] of [[0.14, 0.34, 0.24, 0.12], [-0.18, 0.42, 0.20, 0.09], [0.24, 0.26, -0.14, 0.08]]) {
-      const cr = new THREE.Mesh(new THREE.OctahedronGeometry(sc, 0), vein);
-      cr.scale.set(0.8, 1.6, 0.8);
-      cr.position.set(vx, vy, vz);
-      cr.rotation.set(rand(-0.3, 0.3), rand(0, 3), rand(-0.3, 0.3));
-      g.add(cr);
-    }
-    const ember = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), core);
-    ember.scale.set(0.7, 1.5, 0.7);
-    ember.position.set(0.10, 0.38, 0.26); g.add(ember);
+    // 不规则阶梯黑曜石岩座 + 交错斜棱玄武岩晶簇
+    const base = new THREE.Mesh(new THREE.DodecahedronGeometry(0.60, 0), darkRock);
+    base.scale.set(1.18, 0.34, 1.04);
+    base.position.y = 0.15; base.rotation.y = rand(0, 3); base.castShadow = true; base.receiveShadow = true; g.add(base);
+    const s1 = new THREE.Mesh(new THREE.ConeGeometry(0.36, 1.48, 5), m);
+    s1.scale.set(1.05, 1.0, 0.78);
+    s1.position.set(-0.06, 0.80, -0.02); s1.rotation.set(0.08, rand(0, 3), -0.11); s1.castShadow = true; g.add(s1);
+    const s2 = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.02, 5), darkRock);
+    s2.position.set(0.36, 0.54, 0.16); s2.rotation.set(0.16, 0.9, -0.34); s2.castShadow = true; g.add(s2);
+    const s3 = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.84, 5), m);
+    s3.position.set(-0.34, 0.46, 0.12); s3.rotation.set(-0.14, 1.9, 0.32); s3.castShadow = true; g.add(s3);
+    const s4 = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.64, 5), darkRock);
+    s4.position.set(0.08, 0.38, -0.34); s4.rotation.set(-0.30, 0.4, 0.14); s4.castShadow = true; g.add(s4);
+    // 单道斜贯岩体的狭长熔岩裂隙脉纹（彻底消除对称双亮点像"眼睛"的违和感！）
+    const vein1 = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.62, 0.08), fissureMat);
+    vein1.position.set(0.10, 0.44, 0.22);
+    vein1.rotation.set(0.18, 0.35, -0.38);
+    g.add(vein1);
+    const vein2 = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.36, 0.07), fissureMat);
+    vein2.position.set(-0.18, 0.28, 0.26);
+    vein2.rotation.set(0.24, -0.4, 0.52);
+    g.add(vein2);
     return g;
   }
 

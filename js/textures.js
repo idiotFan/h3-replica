@@ -297,3 +297,49 @@ export function makeBattleDecalTexture(kind = 'scorch') {
   _battleDecalCache.set(kind, tex);
   return tex;
 }
+
+// 自然风化花岗岩/玄武岩肌理贴图（用于战场自然岩块障碍，绝不出现人工砌砖直线，全局缓存共享）
+export function makeNaturalRockTexture(baseHex = '#7c827b', darkHex = '#484e48') {
+  const key = `natrock_${baseHex}_${darkHex}`;
+  if (_SHARED_TEX_CACHE.has(key)) return _SHARED_TEX_CACHE.get(key);
+  const S = 128;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, S, S);
+  let seed = 8821;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  // 不规则有机斑块与自然风化节理
+  for (let i = 0; i < 85; i++) {
+    const x = rnd() * S, y = rnd() * S, r = 8 + rnd() * 24;
+    const isDark = rnd() < 0.55;
+    const gr = ctx.createRadialGradient(x, y, 1, x, y, r);
+    gr.addColorStop(0, isDark ? darkHex : 'rgba(225,228,220,0.28)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = isDark ? 0.34 : 0.28;
+    ctx.fillStyle = gr;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  ctx.globalAlpha = 0.26;
+  ctx.strokeStyle = darkHex;
+  ctx.lineWidth = 1.4;
+  for (let i = 0; i < 14; i++) {
+    let x = rnd() * S, y = rnd() * S;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let s = 0; s < 4; s++) {
+      x += (rnd() - 0.5) * 24;
+      y += (rnd() - 0.5) * 24;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData.shared = true;
+  _SHARED_TEX_CACHE.set(key, tex);
+  return tex;
+}
