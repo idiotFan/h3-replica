@@ -5,9 +5,9 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { MAP, UNITS, MINES, ARTIFACTS, SKILLS, UPGRADE_BASE } from './config.js';
+import { MAP, UNITS, MINES, ARTIFACTS, SKILLS, SPELLS, UPGRADE_BASE } from './config.js';
 import { DIFF, setDifficulty, getDifficultyKey } from './difficulty.js';
-import { Tweens, easeOut, initAudio, sfx, clamp, setMuted, startBgm, stopBgm, preloadSfx, refreshBgmVolume } from './utils.js';
+import { Tweens, easeOut, easeLinear, initAudio, sfx, clamp, setMuted, startBgm, stopBgm, preloadSfx, refreshBgmVolume } from './utils.js';
 import { WorldMap } from './map.js';
 import { Battle } from './battle.js';
 import { UI } from './ui.js';
@@ -1339,6 +1339,9 @@ function returnToTitleScreen() {
   stopCastleMusic();
   stopBattleMusic();
   if (battle) { battle.dispose(); battle = null; }
+  resetBattleCameraPunch();
+  keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = keys.KeyQ = keys.KeyE = false;
+  camOrbitVel = 0;
   state.mode = 'start';
   ui.setMode('start');
   ui.closeModal();
@@ -1759,16 +1762,61 @@ function cycleBattleCamera() {
   ui.toast(`战场镜头：${p.name}`, '');
 }
 
+let _camPunchTween = null;
+function resetBattleCameraPunch() {
+  if (_camPunchTween) { _camPunchTween.dead = true; _camPunchTween = null; }
+  if (camera.fov !== 50) {
+    camera.fov = 50;
+    camera.updateProjectionMatrix();
+  }
+}
+
+/** 电影级非侵入式镜头 FOV 冲击感（绝不干扰 OrbitControls 目标与位置） */
+function triggerBattleCameraPunch(worldPos, strength = 0.3) {
+  void worldPos;
+  if (state.mode !== 'battle') return;
+  if (_camPunchTween) { _camPunchTween.dead = true; _camPunchTween = null; }
+  const s = clamp(Number(strength) || 0.3, 0.08, 0.85);
+  const drop = s * 7.5;
+  _camPunchTween = Tweens.add({
+    dur: 0.38,
+    ease: easeLinear,
+    onUpdate: k => {
+      if (state.mode !== 'battle') {
+        resetBattleCameraPunch();
+        return;
+      }
+      const env = k < 0.24
+        ? Math.sin((k / 0.24) * (Math.PI / 2))
+        : Math.pow(1 - (k - 0.24) / 0.76, 2.2);
+      camera.fov = 50 - drop * env;
+      camera.updateProjectionMatrix();
+    },
+    onDone: () => {
+      _camPunchTween = null;
+      if (camera.fov !== 50) {
+        camera.fov = 50;
+        camera.updateProjectionMatrix();
+      }
+    },
+  });
+}
+
 function setCameraMap(snap = false) {
+  resetBattleCameraPunch();
   controls.minDistance = 8; controls.maxDistance = 45;
   controls.minPolarAngle = 0.3; controls.maxPolarAngle = 1.25;
   const hp = world.heroMesh.position;
   if (snap) {
+    camOrbitVel = 0;
     controls.target.copy(hp);
     camera.position.set(hp.x, hp.y + 17, hp.z + 13);
   }
 }
 function setCameraBattle() {
+  resetBattleCameraPunch();
+  keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = keys.KeyQ = keys.KeyE = false;
+  camOrbitVel = 0;
   battleCamPreset = 0;
   const portraitScale = camera.aspect < 1 ? Math.min(2.55, 1.18 / Math.max(0.45, camera.aspect)) : 1;
   controls.minDistance = 9; controls.maxDistance = Math.round(32 * portraitScale);
@@ -1780,6 +1828,7 @@ function setCameraBattle() {
 // ---------- 游戏流程 ----------
 let minimap = null;
 let cameraFree = false;
+let camOrbitVel = 0;
 const camFreeGoal = new THREE.Vector3();
 const _camBefore = new THREE.Vector3();
 const _camDelta = new THREE.Vector3();
@@ -2371,6 +2420,7 @@ function launchArenaWave() {
       if (['meteor', 'resurrect', 'prayer', 'inferno'].includes(spKey)) unlockAchievement('spell_archmaster');
     },
     onLuckTrigger: () => unlockAchievement('lucky_strike'),
+    onCameraPunch: (p, s) => triggerBattleCameraPunch(p, s),
     onEnd: (win, surviving, kills, report) => onArenaWaveEnd(win, surviving, kills || 0, startArmy, report),
   });
   ui.toast(`🗼 无尽试炼塔 · ${wDef.title}`, 'round');
@@ -2531,6 +2581,7 @@ function startSkirmishBattle(cfg = {}) {
     ui,
     onSpellCast: () => {},
     onLuckTrigger: () => {},
+    onCameraPunch: (p, s) => triggerBattleCameraPunch(p, s),
     onEnd: (win, surviving, kills, report) => onSkirmishEnd(win, surviving, kills || 0, report, finalCfg),
   });
   ui.toast(cfg.spectator ? `🤖 双AI观战演武 · ${finalCfg.title}（按 A 随时接管手动指挥）` : `⚔ 自定义演武场 · ${finalCfg.title}`, 'round');
@@ -2642,6 +2693,7 @@ function startBattle(encounterObj) {
       if (['meteor', 'resurrect', 'prayer', 'inferno'].includes(spKey)) unlockAchievement('spell_archmaster');
     },
     onLuckTrigger: () => unlockAchievement('lucky_strike'),
+    onCameraPunch: (p, s) => triggerBattleCameraPunch(p, s),
     onEnd: (win, surviving, kills, report) => onBattleEnd(win, surviving, encounterObj, kills || 0, startPlayerTotal, report),
   });
   const title = encounterObj.data.boss ? '⚔ 决战黑龙巢穴！' :
@@ -3262,12 +3314,30 @@ renderer.domElement.addEventListener('pointermove', e => {
       const t = world.worldToTile(hits[0].point.x, hits[0].point.z);
       const obj = world.hoverTile(t.x, t.y);
       renderer.domElement.style.cursor = obj ? 'pointer' : 'default';
-      if (obj && !ui.isModalOpen()) {
-        const html = buildMapHoverHtml(obj);
+      if (!ui.isModalOpen() && !photoMode) {
         const hp = world.lastHoverPath;
-        const eta = hp ? `<div style="color:${hp.days === 1 ? '#4ade80' : '#fbbf24'};font-size:11px;margin-top:3px">🥾 ${hp.days === 1 ? `本回合直达（耗 ${hp.cost} 移动力）` : `预计 ${hp.days} 天抵达（共 ${hp.cost} 移动力）`}</div>` : '';
-        if (html) ui.showTooltip(e.clientX, e.clientY, html + eta);
-        else ui.hideTooltip();
+        const en = getLang() === 'en';
+        const eta = hp
+          ? `<div style="color:${hp.days === 1 ? '#4ade80' : '#fbbf24'};font-size:11px;margin-top:3px">🥾 ${
+              en
+                ? (hp.days === 1 ? `Reachable this turn (${hp.cost} Move)` : `ETA ${hp.days} days (${hp.cost} Move total)`)
+                : (hp.days === 1 ? `本回合直达（耗 ${hp.cost} 移动力）` : `预计 ${hp.days} 天抵达（共 ${hp.cost} 移动力）`)
+            }</div>`
+          : '';
+        const ambushWarn = hp && hp.ambush
+          ? `<div class="tt-warn">${i18nT('map.ambushWarn', '⚔ 埋伏预警：路线途经【{name}】警戒圈，将被拦截开战！').replace('{name}', hp.ambush)}</div>`
+          : '';
+        if (obj) {
+          const html = buildMapHoverHtml(obj);
+          if (html) ui.showTooltip(e.clientX, e.clientY, html + eta + ambushWarn);
+          else if (ambushWarn) ui.showTooltip(e.clientX, e.clientY, ambushWarn + eta);
+          else ui.hideTooltip();
+        } else if (hp && hp.ambush) {
+          const warnTitle = `<b style="color:#fca5a5">${i18nT('map.ambushTitle', '⚠ 警戒行军路线')}</b>`;
+          ui.showTooltip(e.clientX, e.clientY, warnTitle + ambushWarn + eta);
+        } else {
+          ui.hideTooltip();
+        }
       } else {
         ui.hideTooltip();
       }
@@ -3342,7 +3412,7 @@ renderer.domElement.addEventListener('pointermove', e => {
         const hitPt = uHits.length ? uHits[0].point : (hHits.length ? hHits[0].point : null);
         const meleePick = !battle.canShoot(st) ? battle.previewMeleeAttack(hoveredStack, hitPt) : null;
         if (!meleePick) { battle.clearAttackPreview(); battle.hideHoverPath(); }
-        const p = battle.previewDamage(st, hoveredStack, meleePick ? meleePick.steps : null);
+        const p = battle.previewDamage(st, hoveredStack, meleePick ? meleePick.steps : null, meleePick ? meleePick.node : null);
         const dirHtml = meleePick
           ? `<div style="color:#6ee7b7;font-size:11px;margin-top:2px">⚔ 切入方向：${meleePick.steps > 0 ? `行军 ${meleePick.steps} 格切入` : '原地近战'}（移动鼠标可切换进攻方位）</div>`
           : '';
@@ -3365,9 +3435,14 @@ renderer.domElement.addEventListener('pointermove', e => {
           : (p.willRetaliate
               ? `<div class="tt-warn">⚠ 敌方反击预估：受 <b>${p.retalMin}~${p.retalMax}</b> 伤${p.retalKillsMax > 0 ? `（约折损 ≤${p.retalKillsMax} 名）` : '（预计无阵亡）'}</div>`
               : `<div class="tt-safe">✓ 敌方本回合无法反击</div>`);
-        const extraHtml = p.notes && p.notes.length ? `<div class="tt-trait">✦ ${p.notes.join(' · ')}</div>` : '';
+        const hasFlank = p.notes && p.notes.some(n => n.includes('夹击包抄'));
+        const otherNotes = (p.notes || []).filter(n => !n.includes('夹击包抄'));
+        const flankHtml = hasFlank
+          ? `<div class="tt-flank">${i18nT('tt.flankBonus', '⚔ 夹击包抄+12%：侧翼合围触发战术增伤！')}</div>`
+          : '';
+        const extraHtml = otherNotes.length ? `<div class="tt-trait">✦ ${otherNotes.join(' · ')}</div>` : '';
         ui.showTooltip(e.clientX, e.clientY,
-          `<b>${p.shoot ? '射击' : '攻击'} ${hoveredStack.t.name}</b><br>预估伤害 <b>${p.min} ~ ${p.max}</b><br>预计击杀 <b>${p.killsMin} ~ ${p.killsMax}</b>${wipeBadge}${dirHtml}${breathHtml}${retalHtml}${extraHtml}`);
+          `<b>${p.shoot ? '射击' : '攻击'} ${hoveredStack.t.name}</b><br>预估伤害 <b>${p.min} ~ ${p.max}</b><br>预计击杀 <b>${p.killsMin} ~ ${p.killsMax}</b>${wipeBadge}${dirHtml}${flankHtml}${breathHtml}${retalHtml}${extraHtml}`);
         shown = true;
       } else if (hoveredStack) {
         battle.clearAttackPreview();
@@ -3385,6 +3460,12 @@ renderer.domElement.addEventListener('pointermove', e => {
           const lPct = Math.round(((DIFF.luckChance || 0.06) * battle.skill('luck') + (battle.heroBonus.luckPct || 0)) * 100);
           const rn = battle.runeAt(hoveredStack.col, hoveredStack.row);
           threatHtml = `<div class="tt-safe">✦ 实时士气 ${mPct}% · 幸运 ${lPct}%${rn ? ` · 驻足【${rn.name}】` : ''}</div>`;
+          if (battle.round === 1 && !battle.anyActionTaken && !battle.activeSpell) {
+            const tacText = battle.tacticsSelected === hoveredStack
+              ? i18nT('tt.tacticsSelected', '🛡 战前战术布阵（已选中）：点前两列空位调位，或点另一友军互换')
+              : i18nT('tt.tacticsTip', '🛡 战前战术布阵：左键点击可自由换位或调整至前两列');
+            threatHtml += `<div class="tt-flank">${tacText}</div>`;
+          }
         }
         const t = hoveredStack.t;
         const tr = (UNIT_TRAITS[hoveredStack.type] || []).map(x => x.name).join(' · ');
@@ -3399,7 +3480,14 @@ renderer.domElement.addEventListener('pointermove', e => {
         battle.clearEnemyThreat();
         const canStep = battle.showHoverPath(hoverHex.col, hoverHex.row);
         const rune = battle.runeAt(hoverHex.col, hoverHex.row);
-        if (rune) {
+        const canTacticsDrop = battle.tacticsSelected && battle.round === 1 && !battle.anyActionTaken && !battle.activeSpell
+          && hoverHex.col <= 1 && !battle.obstacles?.has(`${hoverHex.col},${hoverHex.row}`) && !battle.stackAt(hoverHex.col, hoverHex.row);
+        if (canTacticsDrop) {
+          ui.showTooltip(e.clientX, e.clientY,
+            `<b style="color:#fde047">${i18nT('tt.tacticsDrop', '🛡 战术布阵落位点')}</b>` +
+            `<div class="tt-flank">${i18nT('tt.tacticsDropDesc', '✔ 点击将【{name}】调整至此格（不消耗行动）').replace('{name}', battle.tacticsSelected.t.name)}</div>`);
+          shown = true;
+        } else if (rune) {
           const rCol = rune.kind === 'power' ? '#fb923c' : (rune.kind === 'mana' ? '#c084fc' : '#34d399');
           ui.showTooltip(e.clientX, e.clientY,
             `<b style="color:${rCol}">✦ ${rune.name}</b><br>` +
@@ -3413,7 +3501,7 @@ renderer.domElement.addEventListener('pointermove', e => {
             `<span class="tt-safe">✦ 飞行部队可直接飞越 · 中路木质吊桥可安全通过</span>`);
           shown = true;
         }
-        renderer.domElement.style.cursor = canStep ? 'pointer' : 'default';
+        renderer.domElement.style.cursor = (canStep || canTacticsDrop) ? 'pointer' : 'default';
       } else {
         battle.clearAttackPreview();
         battle.clearEnemyThreat();
@@ -3443,6 +3531,8 @@ function mapKey(e) {
   if (c === 'KeyA' || c === 'ArrowLeft' || k === 'a') return 'KeyA';
   if (c === 'KeyS' || c === 'ArrowDown' || k === 's') return 'KeyS';
   if (c === 'KeyD' || c === 'ArrowRight' || k === 'd') return 'KeyD';
+  if (c === 'KeyQ' || k === 'q') return 'KeyQ';
+  if (c === 'KeyE' || k === 'e') return 'KeyE';
   return null;
 }
 // capture 阶段监听，避免被其它元素抢走
@@ -3489,7 +3579,7 @@ document.addEventListener('keydown', e => {
     if (state.mode === 'map' && mapKey(e)) { e.preventDefault(); return; }
   }
   if (photoMode) {
-    // 摄影模式下仅允许 WASD/方向键平移镜头，防止误触空格结束回合或战场撤退
+    // 摄影模式下仅允许大地图 WASD/方向键平移与 Q/E 环绕镜头，防止误触空格结束回合或战场撤退
     const k = state.mode === 'map' ? mapKey(e) : null;
     if (k) { keys[k] = true; e.preventDefault(); }
     return;
@@ -3540,7 +3630,7 @@ document.addEventListener('keydown', e => {
     if (mk) {
       e.preventDefault();
       keys[mk] = true;
-      cameraFree = true;
+      if (mk !== 'KeyQ' && mk !== 'KeyE') cameraFree = true;
     }
     return;
   }
@@ -3570,7 +3660,8 @@ document.addEventListener('keyup', e => {
   if (mk) keys[mk] = false;
 }, true);
 window.addEventListener('blur', () => {
-  keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = false;
+  keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = keys.KeyQ = keys.KeyE = false;
+  camOrbitVel = 0;
   cancelPointerTracking(); // 失焦时不会再收到 pointerup，必须主动清掉长按定时器
 });
 
@@ -3672,12 +3763,25 @@ function loop() {
     const nightAmt = (dayPhase < 0.22 || dayPhase > 0.80) ? 1 : (dayPhase < 0.30 ? (0.30 - dayPhase) / 0.08 : (dayPhase > 0.72 ? (dayPhase - 0.72) / 0.08 : 0));
     setMapNightFactor(nightAmt);
     syncDayPhasePill();
+    const modalOpen = ui.isModalOpen();
+    // Q / E 键丝滑环绕旋转镜头（绕 controls.target 绕 Y 轴，经典 PC 策略手感，模态框打开时静默停转）
+    const rotTarget = (!modalOpen ? ((keys.KeyQ ? 1 : 0) - (keys.KeyE ? 1 : 0)) : 0) * 1.55;
+    camOrbitVel += (rotTarget - camOrbitVel) * Math.min(1, dt * 11);
+    if (Math.abs(camOrbitVel) > 0.002) {
+      _gpOffset.copy(camera.position).sub(controls.target);
+      _gpOffset.applyAxisAngle(_gpUpAxis, camOrbitVel * dt);
+      camera.position.copy(controls.target).add(_gpOffset);
+    } else {
+      camOrbitVel = 0;
+    }
     // WASD / 方向键平移：target 与 camera 同步平移，避免 OrbitControls 抵消
     let panX = 0, panZ = 0;
-    if (keys.KeyW) panZ -= 1;
-    if (keys.KeyS) panZ += 1;
-    if (keys.KeyA) panX -= 1;
-    if (keys.KeyD) panX += 1;
+    if (!modalOpen) {
+      if (keys.KeyW) panZ -= 1;
+      if (keys.KeyS) panZ += 1;
+      if (keys.KeyA) panX -= 1;
+      if (keys.KeyD) panX += 1;
+    }
     const panning = panX !== 0 || panZ !== 0;
     if (panning) {
       const speed = 18 * dt; // 适中速度
@@ -3730,7 +3834,7 @@ loop();
 window.__game = { state, world, ui, getBattle: () => battle, startBattle, startArenaRun, startSkirmishBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
   castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, armyPower, setLang, getLang,
   getGpuMemory: () => ({ ...renderer.info.memory }),
-  getCamTarget: () => controls.target, getCamPos: () => camera.position,
+  getCamTarget: () => controls.target, getCamPos: () => camera.position, triggerBattleCameraPunch,
   // 联调/回归用
   validateSave, revertArtifact, loadRecords, bestRecord,
   isBootDone: () => bootDone, whenBootReady: () => bootPromise };

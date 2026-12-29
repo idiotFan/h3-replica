@@ -673,7 +673,14 @@ export class UI {
       const wm = warMachines || {};
       const list = [];
       if (canSwapFormation) {
-        list.push(`<button id="btn-battle-form" class="wm-badge" type="button" style="cursor:pointer;border-color:var(--gold);color:var(--gold);background:rgba(56,42,16,.85)" title="首回合行动前可一键切换出阵阵型（均衡/铁壁护弓/先锋突击）">🛡 ${i18nT('bat.form', '变阵')}：${formName || '均衡'}</button>`);
+        const en = getLang() === 'en';
+        const fMap = { '均衡阵型': 'Balanced', '铁壁护弓阵': 'Archer Box', '先锋突击阵': 'Vanguard' };
+        const fShort = en
+          ? (fMap[formName] || formName || 'Balanced')
+          : (formName || '均衡阵型').replace(/阵型?$/, '');
+        const tacLbl = `${i18nT('bat.tactics', '战前布阵 / 点友军换位')} · ${fShort}`;
+        const tacTitle = i18nT('bat.tacticsTitle', '首回合行动前：点击一键切换阵型（均衡/铁壁护弓/先锋突击），或直接左键点击我方部队自由换位 / 调至前两列');
+        list.push(`<button id="btn-battle-form" class="wm-badge wm-tactics-btn" type="button" title="${tacTitle}">🛡 ${tacLbl}</button>`);
       }
       if (catapultModeLabel) {
         list.push(`<button id="btn-catapult-aim" class="wm-badge" type="button" style="cursor:pointer;border-color:#fb923c;color:#fed7aa;background:rgba(82,36,12,.85)" title="点击切换攻城投石车本战优先轰击的城墙段（智能寻隙 / 北段城墙 / 南段城墙）">🎯 投石：${catapultModeLabel}</button>`);
@@ -865,7 +872,7 @@ export class UI {
     const t = $('tooltip');
     t.innerHTML = html;
     t.classList.remove('hidden');
-    t.style.left = Math.min(window.innerWidth - 290, x) + 'px';
+    t.style.left = Math.max(8, Math.min(window.innerWidth - 324, x)) + 'px';
     t.style.top = Math.max(80, y) + 'px';
   }
   hideTooltip() { $('tooltip').classList.add('hidden'); }
@@ -3690,6 +3697,7 @@ export class UI {
   openHotkeyCheatsheet() {
     const en = getLang() === 'en';
     const mapRows = en ? [
+      [`<b>${i18nT('cam.orbitKey', 'WASD / Q·E')}</b>`, i18nT('cam.orbitDesc', 'Smooth Camera Pan / Q & E Orbit Rotation')],
       ['<b>C</b> / Click Castle', 'Enter Castle (Panorama / Build / Recruit / Tavern)'],
       ['<b>H</b>', 'Hero Sheet, Skills, Relic Sets & Army Split'],
       ['<b>M</b>', 'Adventure Magic (Town Portal / Eagle Eye / Dim. Door)'],
@@ -3700,6 +3708,7 @@ export class UI {
       ['<b>Home / Long-Press</b>', 'Center on Castle / Toggle Golden Map Bookmark'],
       ['<b>P</b>', 'Pure Photo Mode (Hide HUD for Steam Screenshots)'],
     ] : [
+      [`<b>${i18nT('cam.orbitKey', 'WASD / Q·E')}</b>`, i18nT('cam.orbitDesc', '平滑平移镜头 / Q·E 键丝滑环绕旋转视角')],
       ['<b>C</b> / 点击城堡', '进入城堡（全景/建设/招兵/酒馆）'],
       ['<b>H</b>', '英雄档案、技能、宝物套装与分兵'],
       ['<b>M</b>', '战略冒险法术（回城术/苍鹰视野）'],
@@ -3711,7 +3720,8 @@ export class UI {
       ['<b>P</b>', '纯净摄影模式（隐藏 HUD 截 Steam 壁纸）'],
     ];
     const batRows = en ? [
-      ['<b>Hover Enemy Hex</b>', 'Pick Melee Approach Angle (Charge / Dodge Breath)'],
+      [`<b>${i18nT('hk.tacticsKey', 'R1 Click Ally')}</b>`, i18nT('hk.tacticsDesc', 'Pre-battle Tactics: Swap allies or move to cols 1–2 · Flanking +12%')],
+      ['<b>Hover Enemy Hex</b>', 'Pick Melee Approach Angle (Charge / Flanking / Breath)'],
       ['<b>W</b> / <b>D</b>', 'Wait (Act Later) / Defend (+30% DEF)'],
       ['<b>S</b> / <b>E</b>', 'Open Spellbook / Cast Hero Class Ultimate'],
       ['<b>A</b> / <b>Q</b>', 'Toggle AI Auto-Battle / Instant Quick Resolve'],
@@ -3720,7 +3730,8 @@ export class UI {
       ['<b>1-9</b> / <b>1-3</b>', 'Quick-Cast Spells · Quick-Pick Level/Roguelite Cards'],
       ['<b>F</b> / <b>R</b> / <b>Enter</b>', '1x-3x Speed / Retreat / Quick-Confirm Modal'],
     ] : [
-      ['<b>悬停敌军方位</b>', '选择不同切入格（触发冲锋/躲龙息）'],
+      [`<b>${i18nT('hk.tacticsKey', '首回合点友军')}</b>`, i18nT('hk.tacticsDesc', '战前战术布阵：自由换位或调整至前两列 · 侧翼近战触发夹击+12%')],
+      ['<b>悬停敌军方位</b>', '选择不同切入格（触发冲锋 / 夹击包抄+12% / 躲龙息）'],
       ['<b>W</b> / <b>D</b>', '等待后置行动 / 磐石防御'],
       ['<b>S</b> / <b>E</b>', '打开战斗魔法书 / 发动英雄绝技'],
       ['<b>A</b> / <b>Q</b>', '切换 AI 自动战斗 / 一键即时速战'],
