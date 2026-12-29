@@ -24,11 +24,12 @@ const SKY_KEYS = [
 const { W: MW, H: MH, TILE } = MAP;
 const key = (x, y) => x + ',' + y;
 
-// 模块级复用的临时四元数与向量（零每帧 GC，用于野怪警戒平滑转向与悬停地贴法线对齐）
+// 模块级复用的临时四元数与向量（零每帧 GC，用于野怪警戒平滑转向、悬停地贴法线对齐与港湾帆船轻摇）
 const _UP_AXIS = new THREE.Vector3(0, 1, 0);
 const _TMP_QUAT = new THREE.Quaternion();
 const _TMP_VEC = new THREE.Vector3();
 const _PARTICLE_COL_TARGET = new THREE.Color();
+const _BOAT_DUMMY = new THREE.Object3D();
 
 // ---------- Wave 5 风格化奇幻植被 / 驿道 / 飞鹰程序化雕塑几何辅助 ----------
 function makeGnarledTrunkGeo(rTop, rBot, height, radialSegs = 7, flareAmp = 0.28) {
@@ -432,6 +433,190 @@ function makeRoadsideWallCapGeo() {
   return mergeStaticGeos(parts);
 }
 
+// ---------- Wave 10 海岸木帆船 / 荒野风化石冢 / 旅人营火组合几何辅助（零临时显存残留） ----------
+function makeSailboatHullGeo() {
+  // 雕塑化弧线木帆船船身（局部 +Z 为尖锐船艏，底部龙骨收窄，船舷两头微翘，带木质划桨座板与船首斜桅）
+  const parts = [];
+  const hull = new THREE.BoxGeometry(0.50, 0.26, 1.18, 4, 3, 8);
+  const pos = hull.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const nz = clamp(z / 0.59, -1, 1);         // -1 船艉, +1 船艏
+    const ny = clamp((y + 0.13) / 0.26, 0, 1); // 0 龙骨底, 1 船舷顶
+    const bowTaper = nz > 0 ? Math.pow(Math.max(0.04, 1 - nz * 0.94), 0.62) : (0.58 + 0.42 * (1 + nz));
+    const keelTaper = 0.40 + 0.60 * Math.pow(ny, 0.68);
+    x *= bowTaper * keelTaper;
+    // 经典中世纪帆船翘首舷弧（sheer curve）
+    y += (nz * nz) * 0.085 + Math.max(0, nz) * 0.055;
+    // 船舱顶面内凹，塑造真实敞口木船舱
+    if (ny > 0.85 && Math.abs(x) < 0.14 && nz > -0.68 && nz < 0.58) {
+      y -= 0.06;
+    }
+    pos.setXYZ(i, x, y + 0.08, z);
+  }
+  hull.computeVertexNormals();
+  parts.push(hull);
+  // 两条舱内横木坐板
+  for (const bz of [-0.22, 0.16]) {
+    const bench = new THREE.BoxGeometry(0.32, 0.032, 0.10);
+    bench.translate(0, 0.18, bz);
+    parts.push(bench);
+  }
+  return mergeStaticGeos(parts);
+}
+
+function makeSailboatTrimGeo() {
+  // 桅杆 + 主横桁 + 下帆杆 + 船首斜桅 + 船艉小舵
+  const parts = [];
+  const mast = new THREE.CylinderGeometry(0.022, 0.036, 1.38, 6);
+  mast.translate(0, 0.80, 0.04);
+  parts.push(mast);
+  const yard = new THREE.CylinderGeometry(0.015, 0.018, 0.72, 5);
+  yard.rotateZ(Math.PI / 2);
+  yard.translate(0, 1.24, 0.07);
+  parts.push(yard);
+  const boom = new THREE.CylinderGeometry(0.014, 0.018, 0.68, 5);
+  boom.rotateZ(Math.PI / 2);
+  boom.translate(0, 0.44, 0.07);
+  parts.push(boom);
+  const bowsprit = new THREE.CylinderGeometry(0.012, 0.022, 0.42, 5);
+  bowsprit.rotateX(Math.PI / 2 - 0.34);
+  bowsprit.translate(0, 0.30, 0.68);
+  parts.push(bowsprit);
+  const rudder = new THREE.BoxGeometry(0.03, 0.24, 0.12);
+  rudder.translate(0, 0.08, -0.60);
+  parts.push(rudder);
+  return mergeStaticGeos(parts);
+}
+
+function makeSailboatSailGeo() {
+  // 迎风饱满鼓胀的奶油亚麻主方帆（双面鼓弧，兼顾正反视角，零额外贴图）
+  const parts = [];
+  const sail = new THREE.PlaneGeometry(0.66, 0.76, 5, 5);
+  const pos = sail.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const u = clamp(x / 0.66 + 0.5, 0, 1);
+    const v = clamp(y / 0.76 + 0.5, 0, 1);
+    // 顶部微收窄呈梯形风帆，中部沿 +Z 饱满鼓风
+    const topScale = 1.04 - v * 0.14;
+    x *= topScale;
+    const belly = Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * 0.17 + Math.sin(v * Math.PI) * 0.05;
+    z += belly;
+    pos.setXYZ(i, x, y + 0.84, z + 0.09);
+  }
+  sail.computeVertexNormals();
+  parts.push(sail);
+  // 船艏小巧三角前帆（jib staysail，丰富剪影轮廓）
+  const jib = new THREE.BufferGeometry();
+  const jVerts = new Float32Array([
+    0.0, 1.32, 0.06,
+    0.0, 0.38, 0.78,
+    0.04, 0.46, 0.18,
+  ]);
+  jib.setAttribute('position', new THREE.BufferAttribute(jVerts, 3));
+  jib.computeVertexNormals();
+  parts.push(jib);
+  return mergeStaticGeos(parts);
+}
+
+function makeSailboatPennantGeo() {
+  // 桅顶随风舒展的微型王国三角桅旗
+  const parts = [];
+  const flag = new THREE.BoxGeometry(0.018, 0.10, 0.28);
+  flag.translate(0, 1.46, -0.13);
+  parts.push(flag);
+  const finial = new THREE.OctahedronGeometry(0.036, 0);
+  finial.translate(0, 1.52, 0.04);
+  parts.push(finial);
+  return mergeStaticGeos(parts);
+}
+
+function makeStandingCairnGeo() {
+  // 荒野古石阵 / 苔藓风化立石（1 尊微倾主立石 + 2 尊伴生矮石碑 + 堆叠石冢基石）
+  const parts = [];
+  const main = new THREE.CylinderGeometry(0.08, 0.17, 0.84, 6, 2);
+  main.rotateZ(0.09);
+  main.rotateX(-0.05);
+  main.translate(0, 0.36, 0);
+  parts.push(main);
+  const side1 = new THREE.CylinderGeometry(0.06, 0.13, 0.54, 5, 1);
+  side1.rotateZ(-0.18);
+  side1.translate(-0.26, 0.22, 0.14);
+  parts.push(side1);
+  const side2 = new THREE.CylinderGeometry(0.055, 0.12, 0.44, 5, 1);
+  side2.rotateX(0.16);
+  side2.translate(0.24, 0.18, -0.12);
+  parts.push(side2);
+  // 石冢基座碎砾
+  for (const [bx, bz, r] of [[0.14, 0.20, 0.11], [-0.14, -0.18, 0.10], [0.02, 0.26, 0.085]]) {
+    const rock = new THREE.DodecahedronGeometry(r, 0);
+    rock.scale(1.2, 0.65, 1.1);
+    rock.translate(bx, 0.05, bz);
+    parts.push(rock);
+  }
+  return mergeStaticGeos(parts);
+}
+
+function makeCairnMossCapGeo() {
+  // 古立石顶端风化苔藓 / 寒霜石冠微饰
+  const parts = [];
+  const cap1 = new THREE.DodecahedronGeometry(0.095, 0);
+  cap1.scale(1.15, 0.52, 1.05);
+  cap1.translate(-0.03, 0.77, -0.02);
+  parts.push(cap1);
+  const cap2 = new THREE.DodecahedronGeometry(0.072, 0);
+  cap2.scale(1.1, 0.5, 1.0);
+  cap2.translate(-0.30, 0.48, 0.14);
+  parts.push(cap2);
+  return mergeStaticGeos(parts);
+}
+
+function makeCampfireRingGeo() {
+  // 旅人营火石圈（7 枚围炉砾石 + 4 根交叉柴薪 + 一根供旅人歇脚的倒木坐凳）
+  const parts = [];
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    const st = new THREE.DodecahedronGeometry(0.072, 0);
+    st.scale(1.15, 0.65, 1.0);
+    st.translate(Math.cos(a) * 0.22, 0.04, Math.sin(a) * 0.22);
+    parts.push(st);
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI + 0.35;
+    const log = new THREE.CylinderGeometry(0.026, 0.032, 0.34, 5);
+    log.rotateZ(Math.PI / 2 - 0.22);
+    log.rotateY(a);
+    log.translate(Math.cos(a) * 0.03, 0.07, Math.sin(a) * 0.03);
+    parts.push(log);
+  }
+  // 篝火旁旅人歇脚原木座
+  const seat = new THREE.CylinderGeometry(0.068, 0.074, 0.46, 6);
+  seat.rotateZ(Math.PI / 2);
+  seat.rotateY(0.45);
+  seat.translate(0.36, 0.065, 0.28);
+  parts.push(seat);
+  return mergeStaticGeos(parts);
+}
+
+function makeCampfireFlameGeo() {
+  // 跃动多层绘本风格篝火火舌（主火芯 + 双偏心副火苗）
+  const parts = [];
+  const core = new THREE.ConeGeometry(0.105, 0.32, 5);
+  core.translate(0, 0.22, 0);
+  parts.push(core);
+  const f1 = new THREE.ConeGeometry(0.068, 0.22, 5);
+  f1.rotateZ(0.24);
+  f1.translate(-0.055, 0.17, 0.035);
+  parts.push(f1);
+  const f2 = new THREE.ConeGeometry(0.062, 0.20, 5);
+  f2.rotateZ(-0.22);
+  f2.rotateX(0.18);
+  f2.translate(0.05, 0.16, -0.03);
+  parts.push(f2);
+  return mergeStaticGeos(parts);
+}
+
 export class WorldMap {
   /**
    * @param {THREE.Scene} scene
@@ -567,9 +752,11 @@ export class WorldMap {
       this.hero.moveMax = DIFF.moveMax;
       this.placeObjects();
     }
-    // Wave 8/9 活世界细节：临海木制码头 + 皇家石拱堤道/路畔石墙（100% 注册进 _veg 迷雾联动）+ 炊烟与高山云雾微粒池
+    // Wave 8/9/10 活世界细节：临海木制码头 + 港湾泊船 + 皇家石拱堤道/路畔石墙 + 荒野古石冢/旅人营火（100% 注册进 _veg 迷雾联动）+ 炊烟与高山云雾微粒池
     this.buildCoastalPiers();
+    this.buildHarborSailboats();
     this.buildRoadCauseways();
+    this.buildWildernessCairnsAndCampfires();
     this.buildSmokeWisps();
     this.buildMountainMist();
     // 夜间城堡暖金灯火点光源（新局与读档均生效，日间强度为 0 零消耗，入夜点亮城门与庭院）
@@ -820,6 +1007,14 @@ export class WorldMap {
         if (this._roadLampHaloMat?.uniforms?.uOpacity) {
           this._roadLampHaloMat.uniforms.uOpacity.value = clamp(duskGlow * 0.86 * flick, 0, 0.92);
         }
+      }
+    }
+    // Wave 10：荒野旅人营火暖琥珀地光与跃动火晕（白昼微暖，黄昏与静夜熠熠生辉）
+    if (this._campfirePoolMat) {
+      const cFlick = 0.90 + Math.sin(this.time * 7.8) * 0.06 + Math.sin(this.time * 13.4) * 0.04;
+      this._campfirePoolMat.opacity = clamp((0.14 + duskGlow * 0.44) * cFlick, 0.08, 0.62);
+      if (this._campfireHaloMat?.uniforms?.uOpacity) {
+        this._campfireHaloMat.uniforms.uOpacity.value = clamp((0.28 + duskGlow * 0.62) * cFlick, 0.20, 0.94);
       }
     }
     if (this.castleNightLight) {
@@ -3326,6 +3521,98 @@ export class WorldMap {
     });
   }
 
+  /** Wave 10：紧邻木制渔港码头停泊的风格化木帆船 / 轻舟（注册进 _veg 归属临岸陆地格，随波轻摇且零每帧分配与零水雾） */
+  buildHarborSailboats() {
+    this._veg = this._veg || [];
+    this._harborBoatMeta = null;
+    this._harborBoatTiles = [];
+    const piers = this._coastalPierTiles || [];
+    if (!piers.length) return;
+
+    const boats = [];
+    const WATER_Y = -0.52;
+    for (let i = 0; i < piers.length; i++) {
+      const p = piers[i];
+      const tx = -p.dy, ty = p.dx; // 沿海岸切向（码头左右两侧）
+      // 优先挑选一侧远岸纯水域作为泊位（同时检查前 1 格与前 2 格侧翼水格），确保帆船全船漂浮在清澈碧波湾面绝不搁浅岸沙
+      const clearSide = sgn =>
+        this.type[p.x + p.dx + tx * sgn]?.[p.y + p.dy + ty * sgn] === 'water' &&
+        this.type[p.x + p.dx * 2 + tx * sgn]?.[p.y + p.dy * 2 + ty * sgn] === 'water';
+      const sideSign = clearSide(1) ? 1 : (clearSide(-1) ? -1 : 0);
+      const w = this.tileWorld(p.x, p.y);
+      const seaDist = sideSign === 0 ? 2.86 : 2.38;
+      const latDist = sideSign * 0.96;
+      const bx = w.x + p.dx * seaDist + tx * latDist;
+      const bz = w.z + p.dy * seaDist + ty * latDist;
+      const baseRotY = Math.atan2(p.dx, p.dy) + (sideSign >= 0 ? 0.34 : -0.34);
+      const sc = rand(0.92, 1.08);
+      boats.push({
+        tileX: p.x, tileY: p.y,
+        x: bx, y: WATER_Y - 0.02, z: bz,
+        rotY: baseRotY,
+        scale: sc,
+        phase: rand(0, Math.PI * 2),
+      });
+    }
+    if (!boats.length) return;
+
+    const nB = boats.length;
+    const scDef = SCENARIOS[this.scenario] || SCENARIOS.classic;
+    const biome = scDef.biome || 'emerald';
+    const isAshen = biome === 'ashen';
+    const isHighland = biome === 'highland';
+
+    const hullMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0x5c463a : 0x7c5130, roughness: 0.88, metalness: 0.03, envMapIntensity: 0.32,
+    });
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0x45352c : 0x5a3b22, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.30,
+    });
+    const sailMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0xd0c4b2 : (isHighland ? 0xf2f6fa : 0xf7ecd4),
+      roughness: 0.86, metalness: 0.0, envMapIntensity: 0.28, side: THREE.DoubleSide,
+    });
+    const pennantMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0xf59e0b : (isHighland ? 0x38bdf8 : 0x3b82f6),
+      roughness: 0.72, metalness: 0.06, envMapIntensity: 0.32,
+    });
+
+    const boatHull    = new THREE.InstancedMesh(makeSailboatHullGeo(), hullMat, nB);
+    const boatTrim    = new THREE.InstancedMesh(makeSailboatTrimGeo(), trimMat, nB);
+    const boatSail    = new THREE.InstancedMesh(makeSailboatSailGeo(), sailMat, nB);
+    const boatPennant = new THREE.InstancedMesh(makeSailboatPennantGeo(), pennantMat, nB);
+    boatHull.castShadow = boatSail.castShadow = true;
+
+    const bTileOf = new Int32Array(nB * 2);
+    boats.forEach((b, idx) => {
+      _BOAT_DUMMY.position.set(b.x, b.y, b.z);
+      _BOAT_DUMMY.rotation.set(0, b.rotY, 0);
+      _BOAT_DUMMY.scale.setScalar(b.scale);
+      _BOAT_DUMMY.updateMatrix();
+      boatHull.setMatrixAt(idx, _BOAT_DUMMY.matrix);
+      boatTrim.setMatrixAt(idx, _BOAT_DUMMY.matrix);
+      boatSail.setMatrixAt(idx, _BOAT_DUMMY.matrix);
+      boatPennant.setMatrixAt(idx, _BOAT_DUMMY.matrix);
+      bTileOf[idx * 2] = b.tileX;
+      bTileOf[idx * 2 + 1] = b.tileY;
+    });
+
+    this.scene.add(boatHull, boatTrim, boatSail, boatPennant);
+    const vegGroup = {
+      meshes: [boatHull, boatTrim, boatSail, boatPennant],
+      tileOf: bTileOf,
+      base: [
+        boatHull.instanceMatrix.array.slice(),
+        boatTrim.instanceMatrix.array.slice(),
+        boatSail.instanceMatrix.array.slice(),
+        boatPennant.instanceMatrix.array.slice(),
+      ],
+    };
+    this._veg.push(vegGroup);
+    this._harborBoatTiles = boats.map(b => ({ x: b.tileX, y: b.tileY }));
+    this._harborBoatMeta = { vegGroup, items: boats };
+  }
+
   /** Wave 8：单批次复用池化烟囱与矿炉升腾炊烟系统（约 60 枚柔光粒子，严格受战争迷雾遮蔽，零每帧分配与显存泄漏） */
   buildSmokeWisps() {
     const emitters = [];
@@ -3614,6 +3901,258 @@ export class WorldMap {
         tileOf: rsTileOf,
         base: [rsWall.instanceMatrix.array.slice(), rsCoping.instanceMatrix.array.slice()],
       });
+    }
+  }
+
+  /** Wave 10：荒野驿道与佣兵营地周边的风化苔藓古石冢 & 暖光跃动旅人营火（100% 注册进 _veg 归属陆地草格，零显存泄漏） */
+  buildWildernessCairnsAndCampfires() {
+    this._veg = this._veg || [];
+    this._wildernessCairns = [];
+    this._wildernessCampfires = [];
+    const usedSpot = new Set();
+
+    const isFreeGrass = (x, y, minCoreDist = 2.6) => {
+      if (!this.inBounds(x, y) || x < 2 || y < 2 || x >= MW - 2 || y >= MH - 2) return false;
+      if (this.type[x][y] !== 'grass') return false;
+      const k = key(x, y);
+      if (this.objects.has(k) || this.pathTiles.has(k) || usedSpot.has(k)) return false;
+      if (this.startPos && Math.hypot(x - this.startPos.x, y - this.startPos.y) < 2.2) return false;
+      if (this.castlePos && Math.hypot(x - this.castlePos.x, y - this.castlePos.y) < minCoreDist) return false;
+      if (this.enemyCastlePos && Math.hypot(x - this.enemyCastlePos.x, y - this.enemyCastlePos.y) < minCoreDist) return false;
+      if (this.bossPos && Math.hypot(x - this.bossPos.x, y - this.bossPos.y) < 3.6) return false;
+      // 避开直接临海滩坡，确保营火与石冢稳立干燥草甸
+      if (this.type[x - 1]?.[y] === 'water' || this.type[x + 1]?.[y] === 'water' ||
+          this.type[x]?.[y - 1] === 'water' || this.type[x]?.[y + 1] === 'water') return false;
+      return true;
+    };
+
+    const campfireSpots = [];
+    const cairnSpots = [];
+    const card4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+    // 1) 优先在佣兵营地 / 马厩 / 角斗场 / 战旗集会坛旁点亮 1 簇旅人营火
+    const campLandmarks = ['mercenary_camp', 'stables', 'arena', 'rally_flag', 'witch_hut'];
+    for (const o of this.objects.values()) {
+      if (campfireSpots.length >= 4) break;
+      if (o.kind !== 'landmark' || !campLandmarks.includes(o.data?.landmark)) continue;
+      for (const [dx, dy] of card4) {
+        const nx = o.x + dx, ny = o.y + dy;
+        if (!isFreeGrass(nx, ny, 2.5)) continue;
+        if (campfireSpots.some(c => Math.hypot(c.x - nx, c.y - ny) < 5.0)) continue;
+        usedSpot.add(key(nx, ny));
+        campfireSpots.push({ x: nx, y: ny, near: o.data.landmark });
+        break;
+      }
+    }
+
+    // 2) 沿荒野皇家驿道两侧精选其余旅人营火歇脚点（总计约 6~8 处）与风化古石冢（约 8~12 处）
+    const roadArr = [...this.pathTiles];
+    for (let i = 0; i < roadArr.length; i++) {
+      const [rx, ry] = roadArr[i].split(',').map(Number);
+      for (const [dx, dy] of card4) {
+        const nx = rx + dx, ny = ry + dy;
+        if (!isFreeGrass(nx, ny, 3.2)) continue;
+        if (campfireSpots.length < 7 && (i % 9 === 3) &&
+            campfireSpots.every(c => Math.hypot(c.x - nx, c.y - ny) >= 6.8)) {
+          usedSpot.add(key(nx, ny));
+          campfireSpots.push({ x: nx, y: ny, near: 'road' });
+          break;
+        }
+        if (cairnSpots.length < 11 && (i % 5 === 1) &&
+            cairnSpots.every(c => Math.hypot(c.x - nx, c.y - ny) >= 5.4) &&
+            campfireSpots.every(c => Math.hypot(c.x - nx, c.y - ny) >= 2.6)) {
+          usedSpot.add(key(nx, ny));
+          cairnSpots.push({ x: nx, y: ny });
+          break;
+        }
+      }
+    }
+
+    const scDef = SCENARIOS[this.scenario] || SCENARIOS.classic;
+    const biome = scDef.biome || 'emerald';
+    const isAshen = biome === 'ashen';
+    const isHighland = biome === 'highland';
+    const dummy = new THREE.Object3D();
+    const colTmp = new THREE.Color();
+
+    // A) 荒野风化古石冢（苔藓/霜冠双材质层次，100% 注册进 _veg）
+    if (cairnSpots.length) {
+      const nCa = cairnSpots.length;
+      const stoneHex = isAshen ? 0x52494d : (isHighland ? 0x808c9a : 0x8b8678);
+      const mossHex  = isAshen ? 0x7a6558 : (isHighland ? 0xcad8e6 : 0x5a8248);
+      const cBodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.91, metalness: 0.02, envMapIntensity: 0.30 });
+      const cCapMat  = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.28 });
+      const cairnBody = new THREE.InstancedMesh(makeStandingCairnGeo(), cBodyMat, nCa);
+      const cairnCap  = new THREE.InstancedMesh(makeCairnMossCapGeo(), cCapMat, nCa);
+      cairnBody.castShadow = true;
+      const caTileOf = new Int32Array(nCa * 2);
+      cairnSpots.forEach((s, idx) => {
+        const w = this.tileWorld(s.x, s.y);
+        const ox = w.x + rand(-0.42, 0.42);
+        const oz = w.z + rand(-0.42, 0.42);
+        const gy = this.sampleVh(clamp(ox / TILE + MW / 2, 0, MW), clamp(oz / TILE + MH / 2, 0, MH));
+        const sc = rand(0.86, 1.24);
+        dummy.position.set(ox, Math.max(w.y - 0.02, gy - 0.02), oz);
+        dummy.rotation.set(rand(-0.04, 0.04), rand(0, Math.PI * 2), rand(-0.04, 0.04));
+        dummy.scale.set(sc, sc * rand(0.92, 1.15), sc);
+        dummy.updateMatrix();
+        cairnBody.setMatrixAt(idx, dummy.matrix);
+        cairnCap.setMatrixAt(idx, dummy.matrix);
+        const jL = rand(-0.035, 0.035);
+        cairnBody.setColorAt(idx, colTmp.setHex(stoneHex).offsetHSL(0, rand(-0.02, 0.02), jL));
+        cairnCap.setColorAt(idx, colTmp.setHex(mossHex).offsetHSL(rand(-0.015, 0.015), rand(-0.03, 0.03), jL));
+        caTileOf[idx * 2] = s.x; caTileOf[idx * 2 + 1] = s.y;
+      });
+      cairnBody.instanceColor.needsUpdate = true;
+      cairnCap.instanceColor.needsUpdate = true;
+      this.scene.add(cairnBody, cairnCap);
+      this._veg.push({
+        meshes: [cairnBody, cairnCap],
+        tileOf: caTileOf,
+        base: [cairnBody.instanceMatrix.array.slice(), cairnCap.instanceMatrix.array.slice()],
+      });
+      this._wildernessCairns = cairnSpots;
+    }
+
+    // B) 荒野旅人跃动营火（石圈柴薪 + 发光火舌 + 地面暖琥珀光池 + 镜头朝向火光柔晕，100% 注册进 _veg 且 +0 贴图）
+    if (campfireSpots.length) {
+      const nCf = campfireSpots.length;
+      const ringMat = new THREE.MeshStandardMaterial({
+        color: isAshen ? 0x4c403c : 0x6c5944, roughness: 0.92, metalness: 0.02, envMapIntensity: 0.28,
+      });
+      const flameMat = new THREE.MeshStandardMaterial({
+        color: 0xffd56a, emissive: 0xff6214, emissiveIntensity: 1.35,
+        roughness: 0.30, metalness: 0.02, envMapIntensity: 0.32,
+      });
+      this.lampMats.push(flameMat);
+      this._campfireFlameMat = flameMat;
+
+      const cfRing  = new THREE.InstancedMesh(makeCampfireRingGeo(), ringMat, nCf);
+      const cfFlame = new THREE.InstancedMesh(makeCampfireFlameGeo(), flameMat, nCf);
+      cfRing.castShadow = true;
+
+      // 地面暖金篝火光晕池（复用全局共享柔光粒子贴图，零显存新增）
+      const cfPoolGeo = new THREE.PlaneGeometry(2.15, 2.15);
+      cfPoolGeo.rotateX(-Math.PI / 2);
+      const cfPoolMat = new THREE.MeshBasicMaterial({
+        map: makeSoftParticleTexture(),
+        color: 0xff9f38,
+        transparent: true,
+        opacity: 0.18,
+        depthTest: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+      const cfPool = new THREE.InstancedMesh(cfPoolGeo, cfPoolMat, nCf);
+      cfPool.renderOrder = 4;
+      this._campfirePoolMat = cfPoolMat;
+
+      // 镜头朝向柔光火焰空气晕（程序化径向着色器，零贴图分配，_veg 零矩阵自动丢弃）
+      const cfHaloGeo = new THREE.PlaneGeometry(0.84, 0.84);
+      const cfHaloMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthTest: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uOpacity: { value: 0.32 },
+          uTime: { value: 0 },
+        },
+        vertexShader: /* glsl */`
+          uniform float uTime;
+          varying vec2 vUv;
+          varying float vAlive;
+          varying float vFlick;
+          void main() {
+            vUv = uv;
+            #ifdef USE_INSTANCING
+              float instScale = length(instanceMatrix[0].xyz);
+              vAlive = step(0.001, instScale);
+              vec3 worldC = instanceMatrix[3].xyz;
+              float phase = fract(sin(dot(worldC.xz, vec2(19.31, 61.17))) * 43758.5453) * 6.28318;
+              vFlick = 0.84 + 0.16 * sin(uTime * 8.4 + phase) * cos(uTime * 5.1 + phase * 0.7);
+              vec4 mvCenter = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+              mvCenter.xy += position.xy * instScale * (0.92 + 0.14 * vFlick);
+              gl_Position = projectionMatrix * mvCenter;
+            #else
+              vAlive = 1.0;
+              vFlick = 1.0;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            #endif
+          }
+        `,
+        fragmentShader: /* glsl */`
+          uniform float uOpacity;
+          varying vec2 vUv;
+          varying float vAlive;
+          varying float vFlick;
+          void main() {
+            if (vAlive < 0.5 || uOpacity <= 0.004) discard;
+            vec2 p = vUv - 0.5;
+            float r2 = dot(p, p);
+            if (r2 >= 0.25) discard;
+            float inner = exp(-r2 * 22.0);
+            float outer = exp(-r2 * 6.8) * 0.52;
+            float alpha = clamp((inner + outer) * uOpacity * vFlick, 0.0, 0.94);
+            if (alpha <= 0.005) discard;
+            vec3 col = mix(vec3(1.0, 0.46, 0.10), vec3(1.0, 0.92, 0.62), clamp(inner * 1.15, 0.0, 1.0));
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
+      });
+      const cfHalo = new THREE.InstancedMesh(cfHaloGeo, cfHaloMat, nCf);
+      cfHalo.renderOrder = 5;
+      this._campfireHaloMat = cfHaloMat;
+      this._campfireHaloMesh = cfHalo;
+      this._campfireFlameMesh = cfFlame;
+
+      const cfTileOf = new Int32Array(nCf * 2);
+      campfireSpots.forEach((s, idx) => {
+        const w = this.tileWorld(s.x, s.y);
+        const ox = w.x + rand(-0.34, 0.34);
+        const oz = w.z + rand(-0.34, 0.34);
+        const gy = this.sampleVh(clamp(ox / TILE + MW / 2, 0, MW), clamp(oz / TILE + MH / 2, 0, MH));
+        const by = Math.max(w.y - 0.01, gy - 0.01);
+        const ry = rand(0, Math.PI * 2);
+        const sc = rand(0.92, 1.14);
+
+        dummy.position.set(ox, by, oz);
+        dummy.rotation.set(0, ry, 0);
+        dummy.scale.setScalar(sc);
+        dummy.updateMatrix();
+        cfRing.setMatrixAt(idx, dummy.matrix);
+        cfFlame.setMatrixAt(idx, dummy.matrix);
+
+        dummy.position.set(ox, by + 0.24 * sc, oz);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(sc);
+        dummy.updateMatrix();
+        cfHalo.setMatrixAt(idx, dummy.matrix);
+
+        dummy.position.set(ox, by + 0.06, oz);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(sc);
+        dummy.updateMatrix();
+        cfPool.setMatrixAt(idx, dummy.matrix);
+
+        cfTileOf[idx * 2] = s.x; cfTileOf[idx * 2 + 1] = s.y;
+      });
+
+      this.scene.add(cfRing, cfFlame, cfPool, cfHalo);
+      this._veg.push({
+        meshes: [cfRing, cfFlame, cfPool, cfHalo],
+        tileOf: cfTileOf,
+        base: [
+          cfRing.instanceMatrix.array.slice(),
+          cfFlame.instanceMatrix.array.slice(),
+          cfPool.instanceMatrix.array.slice(),
+          cfHalo.instanceMatrix.array.slice(),
+        ],
+      });
+      this._wildernessCampfires = campfireSpots;
     }
   }
 
@@ -4574,7 +5113,11 @@ export class WorldMap {
     this._mountainMistPoints = null;
     this._mountainMistAnchors = null;
     this._coastalPierTiles = null;
+    this._harborBoatMeta = null;
+    this._harborBoatTiles = null;
     this._causewayTiles = null;
+    this._wildernessCairns = null;
+    this._wildernessCampfires = null;
     this.stars = null;
     this.explored = null; this.visible = null;
     this._pendingExplored = null;
@@ -4620,6 +5163,11 @@ export class WorldMap {
     this._roadLampPoolMesh = null;
     this._roadLampHaloMat = null;
     this._roadLampHaloMesh = null;
+    this._campfireFlameMat = null;
+    this._campfirePoolMat = null;
+    this._campfireHaloMat = null;
+    this._campfireHaloMesh = null;
+    this._campfireFlameMesh = null;
     this.rimLight = null;
     this._pingRing = null;
     this._pingLife = 0;
@@ -5955,6 +6503,41 @@ export class WorldMap {
     }
     if (this._roadLampHaloMat?.uniforms?.uTime && this._roadLampHaloMesh?.visible) {
       this._roadLampHaloMat.uniforms.uTime.value = this.time;
+    }
+    if (this._campfireHaloMat?.uniforms?.uTime) {
+      this._campfireHaloMat.uniforms.uTime.value = this.time;
+    }
+    if (this._campfireFlameMat) {
+      const ph = ((this.dayTime || 0) / DAY_LEN) % 1;
+      const dusk = (ph < 0.22 || ph > 0.80) ? 1 : (ph < 0.30 ? (0.30 - ph) / 0.08 : (ph > 0.72 ? (ph - 0.72) / 0.08 : 0));
+      this._campfireFlameMat.emissiveIntensity = 1.05 + dusk * 1.15 + Math.sin(this.time * 9.2) * 0.28 + Math.sin(this.time * 15.1) * 0.14;
+    }
+    // Wave 10：港湾木帆船随波轻柔起伏摇曳（零每帧分配，严格跳过 _veg 迷雾隐藏实例！）
+    if (this._harborBoatMeta) {
+      const { vegGroup, items } = this._harborBoatMeta;
+      const hidden = vegGroup.hidden;
+      const meshes = vegGroup.meshes;
+      let anyVisible = false;
+      for (let bi = 0; bi < items.length; bi++) {
+        if (hidden && hidden[bi] === 1) continue;
+        anyVisible = true;
+        const b = items[bi];
+        const tB = this.time * 1.55 + b.phase;
+        const bobY = Math.sin(tB) * 0.052 + Math.cos(tB * 0.65) * 0.018;
+        const roll = Math.sin(tB * 0.85 + 0.7) * 0.068;
+        const pitch = Math.cos(tB * 0.72) * 0.038;
+        const yawSway = Math.sin(tB * 0.42) * 0.045;
+        _BOAT_DUMMY.position.set(b.x, b.y + bobY, b.z);
+        _BOAT_DUMMY.rotation.set(pitch, b.rotY + yawSway, roll);
+        _BOAT_DUMMY.scale.setScalar(b.scale);
+        _BOAT_DUMMY.updateMatrix();
+        for (let m = 0; m < meshes.length; m++) {
+          meshes[m].setMatrixAt(bi, _BOAT_DUMMY.matrix);
+        }
+      }
+      if (anyVisible) {
+        for (let m = 0; m < meshes.length; m++) meshes[m].instanceMatrix.needsUpdate = true;
+      }
     }
     if (this.stars?.visible && this.stars.material?.uniforms?.uTime) {
       this.stars.material.uniforms.uTime.value = this.time;

@@ -2,6 +2,85 @@
 import { MAP, MINES } from './config.js';
 import { LANDMARKS, ARTIFACTS_FULL, SCENARIOS } from './content.js';
 import { getRegionAt } from './regions.js';
+import { getLang } from './i18n.js';
+
+const LANDMARK_EN = {
+  grail_site: 'Holy Grail',
+  obelisk: 'Obelisk',
+  windmill: 'Windmill',
+  well: 'Magic Well',
+  stables: 'Stables',
+  tower: 'Watchtower',
+  arena: 'Arena',
+  shrine: 'Shrine',
+  witch_hut: 'Witch Hut',
+  dwelling_archer: 'Archery',
+  dwelling_griffin: 'Griffin Cliff',
+  dwelling_swordsman: 'Barracks',
+  mercenary_camp: 'Merc Camp',
+  portal_a: 'South Portal',
+  portal_b: 'North Portal',
+  vault: 'Lost Vault',
+  university: 'University',
+  dragon_utopia: 'Dragon Utopia',
+  seer_hut: 'Seer Hut',
+  library: 'Library',
+  rally_flag: 'Rally Flag',
+  lighthouse: 'Lighthouse',
+  mana_vortex: 'Mana Vortex',
+};
+
+const MINE_EN = {
+  sawmill: 'Sawmill',
+  ore: 'Ore Pit',
+  gold: 'Gold Mine',
+};
+
+function getObjectTagName(o) {
+  const en = getLang() === 'en';
+  if (o.kind === 'castle') {
+    if (en) return o.data?.captured ? 'Liberated Fort' : 'Kingdom Castle';
+    return o.data?.captured ? (o.data.name || '光复要塞') : '王国城堡';
+  }
+  if (o.kind === 'enemyCastle') {
+    if (en) return o.data?.name === '血棘堡垒' ? 'Thorn Keep' : 'Dread Citadel';
+    return o.data?.name || '暗影要塞';
+  }
+  if (o.kind === 'monster') {
+    if (o.data?.boss) return en ? 'Dragon Lair' : '黑龙巢穴';
+    return en ? 'Guard Camp' : (o.data?.name || '野外守军');
+  }
+  if (o.kind === 'enemyHero') {
+    return en ? 'Enemy Lord' : (o.data?.name || '敌方领主');
+  }
+  if (o.kind === 'mine') {
+    const mk = o.data?.mine;
+    return en ? (MINE_EN[mk] || 'Mine') : (MINES[mk]?.name || '矿场');
+  }
+  if (o.kind === 'landmark') {
+    const lk = o.data?.landmark;
+    return en ? (LANDMARK_EN[lk] || 'Landmark') : (LANDMARKS[lk]?.name || '奇观');
+  }
+  if (o.kind === 'artifact') {
+    return en ? 'Relic' : (ARTIFACTS_FULL[o.data?.art]?.name || '传奇宝物');
+  }
+  return '';
+}
+
+function drawRoundedRectPath(c, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  c.beginPath();
+  c.moveTo(x + rad, y);
+  c.lineTo(x + w - rad, y);
+  c.quadraticCurveTo(x + w, y, x + w, y + rad);
+  c.lineTo(x + w, y + h - rad);
+  c.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  c.lineTo(x + rad, y + h);
+  c.quadraticCurveTo(x, y + h, x, y + h - rad);
+  c.lineTo(x, y + rad);
+  c.quadraticCurveTo(x, y, x + rad, y);
+  c.closePath();
+}
 
 const BIOME_PALETTES = {
   emerald: {
@@ -65,6 +144,7 @@ export class Minimap {
     this._dragging = false;
     this._hoverObj = null;
     this._hoverTile = null;
+    this._hoverTagRect = null;
     this.cv.style.cursor = 'grab';
     this.cv.title = '点击或按住拖动快速平移大地图镜头';
     const tileFromEvent = e => {
@@ -499,6 +579,7 @@ export class Minimap {
       }
     }
     // Wave 9：小地图战略地标/城堡/黑龙巢穴悬停柔光聚焦环（清晰交互反馈且完全不阻断点击/拖拽平移）
+    let activeHoverTag = null;
     if (this._hoverObj) {
       const ho = this._hoverObj;
       const liveObj = this.world.objects?.get(`${ho.x},${ho.y}`);
@@ -563,6 +644,12 @@ export class Minimap {
         }
         c.stroke();
         c.restore();
+
+        // 收集 Wave 10 小地图画布内暗金微铭牌数据（留待视野框之后最顶层绘制，永不被视野框遮挡）
+        const tagText = getObjectTagName(ho);
+        if (tagText) {
+          activeHoverTag = { hx, hy, ringR, text: tagText, rgb, core };
+        }
       } else {
         this._hoverObj = null;
         if (!this._dragging) this.cv.style.cursor = 'grab';
@@ -683,6 +770,95 @@ export class Minimap {
         c.fillRect(cx - 0.8, cy - 0.8, 1.6, 1.6);
       }
       c.restore();
+    }
+    // Wave 10：小地图画布内战略目标中世纪暗金微铭牌（严守画布边界裁剪，绝不溢出且双语兼容）
+    if (activeHoverTag) {
+      const { hx, hy, ringR, text, rgb, core } = activeHoverTag;
+      c.save();
+      c.font = 'bold 9.5px "Microsoft YaHei", "PingFang SC", system-ui, sans-serif';
+      let label = text;
+      const maxTextW = SIZE - 26;
+      while (label.length > 2 && c.measureText(label).width > maxTextW) {
+        label = label.slice(0, -1);
+      }
+      if (label !== text) label = label.slice(0, -1) + '…';
+      const tw = c.measureText(label).width;
+      const pw = Math.min(SIZE - 6, Math.ceil(tw + 16));
+      const ph = 16;
+      let bx = hx - pw / 2;
+      let by = hy - ringR - ph - 5;
+      let placedBelow = false;
+      // 避开画布上沿及左上角「沙盘 T」按钮区（0..56, 0..24）
+      if (by < 4 || (bx < 56 && by < 24)) {
+        by = hy + ringR + 5;
+        placedBelow = true;
+      }
+      if (by + ph > SIZE - 3) {
+        by = Math.max(3, hy - ringR - ph - 5);
+        placedBelow = false;
+      }
+      bx = Math.max(3, Math.min(SIZE - pw - 3, Math.round(bx)));
+      by = Math.max(3, Math.min(SIZE - ph - 3, Math.round(by)));
+
+      // 投影与暗金羊皮纸圆角底牌
+      drawRoundedRectPath(c, bx, by + 1.2, pw, ph, 4);
+      c.fillStyle = 'rgba(0, 0, 0, 0.56)';
+      c.fill();
+
+      drawRoundedRectPath(c, bx, by, pw, ph, 4);
+      const bg = c.createLinearGradient(bx, by, bx, by + ph);
+      bg.addColorStop(0, 'rgba(28, 22, 14, 0.95)');
+      bg.addColorStop(1, 'rgba(13, 11, 10, 0.95)');
+      c.fillStyle = bg;
+      c.fill();
+
+      // 顶部内侧暖金高光细丝 + 鎏金描边
+      c.strokeStyle = 'rgba(255, 240, 192, 0.22)';
+      c.lineWidth = 0.7;
+      c.beginPath();
+      c.moveTo(bx + 4, by + 1.1);
+      c.lineTo(bx + pw - 4, by + 1.1);
+      c.stroke();
+
+      drawRoundedRectPath(c, bx + 0.5, by + 0.5, pw - 1, ph - 1, 3.8);
+      c.strokeStyle = '#d4a64a';
+      c.lineWidth = 1.0;
+      c.stroke();
+
+      // 指向高亮环的小三角指示尖角
+      const tipX = Math.max(bx + 5, Math.min(bx + pw - 5, hx));
+      c.fillStyle = '#d4a64a';
+      c.beginPath();
+      if (placedBelow) {
+        c.moveTo(tipX, by - 2.6);
+        c.lineTo(tipX - 2.8, by + 0.6);
+        c.lineTo(tipX + 2.8, by + 0.6);
+      } else {
+        c.moveTo(tipX, by + ph + 2.6);
+        c.lineTo(tipX - 2.8, by + ph - 0.6);
+        c.lineTo(tipX + 2.8, by + ph - 0.6);
+      }
+      c.closePath();
+      c.fill();
+
+      // 左侧语义星菱徽点 + 明锐暖金铭牌文字
+      drawDiamond(c, bx + 6.5, by + ph * 0.5, 2.3);
+      c.fillStyle = core;
+      c.fill();
+      c.strokeStyle = `rgba(${rgb}, 0.9)`;
+      c.lineWidth = 0.6;
+      c.stroke();
+
+      c.textBaseline = 'middle';
+      c.textAlign = 'left';
+      c.fillStyle = 'rgba(0, 0, 0, 0.85)';
+      c.fillText(label, bx + 11.8, by + ph * 0.5 + 0.9);
+      c.fillStyle = '#fff3cf';
+      c.fillText(label, bx + 11.2, by + ph * 0.5 + 0.3);
+      c.restore();
+      this._hoverTagRect = { x: bx, y: by, w: pw, h: ph, text: label };
+    } else {
+      this._hoverTagRect = null;
     }
   }
 }
