@@ -130,6 +130,7 @@ export class Minimap {
     this.world = world;
     this.cv = document.createElement('canvas');
     this.cv.width = SIZE; this.cv.height = SIZE;
+    this.cv.__minimap = this;
     container.appendChild(this.cv);
     this.hoverTip = document.createElement('div');
     this.hoverTip.className = 'mm-hover-tip hidden';
@@ -145,6 +146,12 @@ export class Minimap {
     this._hoverObj = null;
     this._hoverTile = null;
     this._hoverTagRect = null;
+    this._hoverAlpha = 0;
+    this._lastHoverDraw = null;
+    this._pathInkAlpha = 0;
+    this._cachedTrailPts = null;
+    this._cachedTrailIntent = null;
+    this._lastTerritoryHalos = { player: 0, enemy: 0 };
     this.cv.style.cursor = 'grab';
     this.cv.title = '点击或按住拖动快速平移大地图镜头';
     const tileFromEvent = e => {
@@ -498,16 +505,58 @@ export class Minimap {
   update(dt) {
     this.t += dt;
     if (this.t < 0.10) return; // 10Hz 丝滑刷新（保障雷达脉冲与视野角标流畅度）
+    const stepDt = dt > 0 ? Math.min(this.t, 0.20) : 0.10;
     this.t = 0;
     const c = this.ctx, s = SIZE / MAP.W;
     const now = performance.now();
     const radarWave1 = (now % 1800) / 1800;
     const radarWave2 = ((now + 900) % 1800) / 1800;
     c.drawImage(this.terrainCache, 0, 0);
+    // Wave 13：已探明我方皇家蓝与敌方赤红城堡领土柔光晕（绘制于战争迷雾掩膜之前，确保任何外晕自动被未探索迷雾严密裁剪、零透雾！）
+    const exp = this.world.explored;
+    let playerTerritory = 0, enemyTerritory = 0;
+    if (this.world.objects) {
+      c.save();
+      for (const o of this.world.objects.values()) {
+        if (o.kind !== 'castle' && o.kind !== 'enemyCastle') continue;
+        const expl = !exp || !!(exp[o.x] && exp[o.x][o.y]);
+        if (!expl) continue;
+        const cx = (o.x + 0.5) * s, cy = (o.y + 0.5) * s;
+        const shimmer = 0.5 + 0.5 * Math.sin(now / 1350 + o.x * 0.7 + o.y * 0.5);
+        const isPlayer = o.kind === 'castle';
+        if (isPlayer) playerTerritory++; else enemyTerritory++;
+        const haloR = s * (3.25 + shimmer * 0.28);
+        const g = c.createRadialGradient(cx, cy, s * 0.35, cx, cy, haloR);
+        if (isPlayer) {
+          g.addColorStop(0, `rgba(59, 130, 246, ${(0.24 + shimmer * 0.08).toFixed(2)})`);
+          g.addColorStop(0.58, `rgba(96, 165, 250, ${(0.10 + shimmer * 0.04).toFixed(2)})`);
+          g.addColorStop(1, 'rgba(59, 130, 246, 0)');
+        } else {
+          g.addColorStop(0, `rgba(220, 38, 38, ${(0.26 + shimmer * 0.08).toFixed(2)})`);
+          g.addColorStop(0.58, `rgba(239, 68, 68, ${(0.11 + shimmer * 0.04).toFixed(2)})`);
+          g.addColorStop(1, 'rgba(220, 38, 38, 0)');
+        }
+        c.fillStyle = g;
+        c.beginPath();
+        c.arc(cx, cy, haloR, 0, Math.PI * 2);
+        c.fill();
+        // 古海图虚线领土疆界环
+        c.strokeStyle = isPlayer
+          ? `rgba(147, 197, 253, ${(0.24 + shimmer * 0.12).toFixed(2)})`
+          : `rgba(248, 113, 113, ${(0.26 + shimmer * 0.12).toFixed(2)})`;
+        c.lineWidth = 0.85;
+        c.setLineDash([2.3, 2.5]);
+        c.beginPath();
+        c.arc(cx, cy, s * 2.45, 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+      }
+      c.restore();
+    }
+    this._lastTerritoryHalos = { player: playerTerritory, enemy: enemyTerritory };
     // 战争迷雾：未探索区域涂黑。
     // 水格跳过，与主视图口径一致——没有船，远海永远探索不到，涂黑只会让
     // 小地图常年一片黑（水格占全图 43%），完全失去导航价值。
-    const exp = this.world.explored;
     if (exp) {
       c.fillStyle = '#0a0e1a';
       const ty = this.world.type;
@@ -683,16 +732,17 @@ export class Minimap {
         c.fillRect(cx - sz / 2, cy - sz / 2, sz, sz);
       }
     }
-    // Wave 9：小地图战略地标/城堡/黑龙巢穴悬停柔光聚焦环（清晰交互反馈且完全不阻断点击/拖拽平移）
+    // Wave 9/13：小地图战略地标/城堡/黑龙巢穴悬停柔光聚焦环（平滑渐显渐隐过渡，清晰交互反馈且不阻断点击/拖拽平移）
     let activeHoverTag = null;
+    let validHoverNow = false;
     if (this._hoverObj) {
       const ho = this._hoverObj;
       const liveObj = this.world.objects?.get(`${ho.x},${ho.y}`);
       const stillExpl = !exp || !!(exp[ho.x] && exp[ho.x][ho.y]);
       const stillVis = !(ho.kind === 'enemyHero' && vis && !(vis[ho.x] && vis[ho.x][ho.y]));
       if (liveObj === ho && stillExpl && stillVis) {
+        validHoverNow = true;
         const hx = (ho.x + 0.5) * s, hy = (ho.y + 0.5) * s;
-        const hp = 0.5 + 0.5 * Math.sin(now / 210);
         const isMajor = ho.kind === 'castle' || ho.kind === 'enemyCastle' ||
           (ho.kind === 'monster' && ho.data?.boss) ||
           (ho.kind === 'landmark' && (ho.data?.landmark === 'grail_site' || ho.data?.landmark === 'dragon_utopia'));
@@ -714,50 +764,67 @@ export class Minimap {
         } else if (ho.kind === 'artifact') {
           rgb = '192, 132, 252'; core = '#f3e8ff';
         }
-        const ringR = (isMajor ? 6.2 : 5.0) + hp * 1.4;
-        c.save();
-        // 1) 柔和径向光晕托底
-        const g = c.createRadialGradient(hx, hy, 1.0, hx, hy, ringR + 4.5);
-        g.addColorStop(0, `rgba(${rgb}, ${(0.34 + hp * 0.14).toFixed(2)})`);
-        g.addColorStop(0.65, `rgba(${rgb}, 0.14)`);
-        g.addColorStop(1, `rgba(${rgb}, 0)`);
-        c.fillStyle = g;
-        c.beginPath();
-        c.arc(hx, hy, ringR + 4.5, 0, Math.PI * 2);
-        c.fill();
-        // 2) 暗墨描边 + 明锐发光聚焦外环
-        c.strokeStyle = 'rgba(8, 10, 16, 0.58)';
-        c.lineWidth = 2.4;
-        c.beginPath();
-        c.arc(hx, hy, ringR, 0, Math.PI * 2);
-        c.stroke();
-        c.strokeStyle = `rgba(${rgb}, ${(0.76 + hp * 0.22).toFixed(2)})`;
-        c.lineWidth = 1.25;
-        c.beginPath();
-        c.arc(hx, hy, ringR, 0, Math.PI * 2);
-        c.stroke();
-        // 3) 精致四向微星罗盘准星刻度
-        const spin = (now * 0.0014) % (Math.PI * 2);
-        c.strokeStyle = core;
-        c.lineWidth = 1.05;
-        c.beginPath();
-        for (let k = 0; k < 4; k++) {
-          const a = spin + k * (Math.PI / 2);
-          const ca = Math.cos(a), sa = Math.sin(a);
-          c.moveTo(hx + ca * (ringR - 1.1), hy + sa * (ringR - 1.1));
-          c.lineTo(hx + ca * (ringR + 2.3), hy + sa * (ringR + 2.3));
-        }
-        c.stroke();
-        c.restore();
-
-        // 收集 Wave 10 小地图画布内暗金微铭牌数据（留待视野框之后最顶层绘制，永不被视野框遮挡）
-        const tagText = getObjectTagName(ho);
-        if (tagText) {
-          activeHoverTag = { hx, hy, ringR, text: tagText, rgb, core };
-        }
+        this._lastHoverDraw = { hx, hy, isMajor, rgb, core, text: getObjectTagName(ho) };
       } else {
         this._hoverObj = null;
         if (!this._dragging) this.cv.style.cursor = 'grab';
+      }
+    }
+    const hoverLerp = Math.min(1, stepDt * 9.5);
+    if (validHoverNow) {
+      this._hoverAlpha = dt === 0 ? Math.max(this._hoverAlpha, 0.58) : (this._hoverAlpha + (1 - this._hoverAlpha) * hoverLerp);
+      if (this._hoverAlpha > 0.98) this._hoverAlpha = 1;
+    } else {
+      this._hoverAlpha = Math.max(0, this._hoverAlpha - stepDt * 5.8);
+      if (this._hoverAlpha <= 0.02) {
+        this._hoverAlpha = 0;
+        this._lastHoverDraw = null;
+      }
+    }
+    if (this._hoverAlpha > 0.02 && this._lastHoverDraw) {
+      const { hx, hy, isMajor, rgb, core, text } = this._lastHoverDraw;
+      const ha = this._hoverAlpha;
+      const hp = 0.5 + 0.5 * Math.sin(now / 210);
+      const ringR = (isMajor ? 6.2 : 5.0) + hp * 1.4 + (1 - ha) * 1.6;
+      c.save();
+      c.globalAlpha *= ha;
+      // 1) 柔和径向光晕托底
+      const g = c.createRadialGradient(hx, hy, 1.0, hx, hy, ringR + 4.5);
+      g.addColorStop(0, `rgba(${rgb}, ${(0.34 + hp * 0.14).toFixed(2)})`);
+      g.addColorStop(0.65, `rgba(${rgb}, 0.14)`);
+      g.addColorStop(1, `rgba(${rgb}, 0)`);
+      c.fillStyle = g;
+      c.beginPath();
+      c.arc(hx, hy, ringR + 4.5, 0, Math.PI * 2);
+      c.fill();
+      // 2) 暗墨描边 + 明锐发光聚焦外环
+      c.strokeStyle = 'rgba(8, 10, 16, 0.58)';
+      c.lineWidth = 2.4;
+      c.beginPath();
+      c.arc(hx, hy, ringR, 0, Math.PI * 2);
+      c.stroke();
+      c.strokeStyle = `rgba(${rgb}, ${(0.76 + hp * 0.22).toFixed(2)})`;
+      c.lineWidth = 1.25;
+      c.beginPath();
+      c.arc(hx, hy, ringR, 0, Math.PI * 2);
+      c.stroke();
+      // 3) 精致四向微星罗盘准星刻度
+      const spin = (now * 0.0014) % (Math.PI * 2);
+      c.strokeStyle = core;
+      c.lineWidth = 1.05;
+      c.beginPath();
+      for (let k = 0; k < 4; k++) {
+        const a = spin + k * (Math.PI / 2);
+        const ca = Math.cos(a), sa = Math.sin(a);
+        c.moveTo(hx + ca * (ringR - 1.1), hy + sa * (ringR - 1.1));
+        c.lineTo(hx + ca * (ringR + 2.3), hy + sa * (ringR + 2.3));
+      }
+      c.stroke();
+      c.restore();
+
+      // 收集 Wave 10/13 小地图画布内暗金微铭牌数据（留待视野框之后最顶层绘制，同步平滑透明度）
+      if (validHoverNow && text) {
+        activeHoverTag = { hx, hy, ringR, text, rgb, core, alpha: ha };
       }
     }
     // 书签标记（仅已探索的显示黄色菱形）
@@ -786,11 +853,12 @@ export class Minimap {
     }
     const h = this.world.hero;
     const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
-    // Wave 12：英雄行军/悬停路径迷你羊皮纸金墨虚线轨迹（严格裁剪在已探索区域内，绘制于悬停铭牌下方绝不遮挡铭牌与按钮）
+    // Wave 12/13：英雄行军/悬停路径迷你羊皮纸金墨虚线轨迹（平滑渐显渐隐，严格裁剪在已探索区域内，绘制于悬停铭牌下方绝不遮挡铭牌与按钮）
     const rawTrail = (this.world._activeWalkSteps && this.world._activeWalkSteps.length)
       ? this.world._activeWalkSteps
       : this.world._previewPathSteps;
     this._lastPathInkPoints = 0;
+    let livePts = null;
     if (h && Array.isArray(rawTrail) && rawTrail.length) {
       const pts = [{ x: (h.x + 0.5) * s, y: (h.y + 0.5) * s }];
       for (let ti = 0; ti < rawTrail.length; ti++) {
@@ -799,43 +867,61 @@ export class Minimap {
         pts.push({ x: (st.x + 0.5) * s, y: (st.y + 0.5) * s });
       }
       if (pts.length >= 2) {
+        livePts = pts;
         this._lastPathInkPoints = pts.length;
-        const intentHex = this.world._previewPathIntent;
-        const inkCol = intentHex === 0xef4444 ? '#f87171' : '#fde047';
-        const dashOff = -(now * 0.012) % 6;
-        c.save();
-        c.lineCap = 'round';
-        c.lineJoin = 'round';
-        c.setLineDash([3.0, 2.5]);
-        c.lineDashOffset = dashOff;
-        // 暗墨描边托底（高对比不糊）
-        c.strokeStyle = 'rgba(14, 10, 6, 0.68)';
-        c.lineWidth = 2.3;
-        c.beginPath();
-        c.moveTo(pts[0].x, pts[0].y);
-        for (let pi = 1; pi < pts.length; pi++) c.lineTo(pts[pi].x, pts[pi].y);
-        c.stroke();
-        // 鎏金墨线主体
-        c.strokeStyle = inkCol;
-        c.lineWidth = 1.25;
-        c.beginPath();
-        c.moveTo(pts[0].x, pts[0].y);
-        for (let pi = 1; pi < pts.length; pi++) c.lineTo(pts[pi].x, pts[pi].y);
-        c.stroke();
-        c.setLineDash([]);
-        // 终点发光金点与呼吸小环
-        const endPt = pts[pts.length - 1];
-        c.strokeStyle = intentHex === 0xef4444 ? 'rgba(248,113,113,0.72)' : 'rgba(253,224,71,0.78)';
-        c.lineWidth = 1.0;
-        c.beginPath();
-        c.arc(endPt.x, endPt.y, 2.8 + pulse * 0.9, 0, Math.PI * 2);
-        c.stroke();
-        c.fillStyle = inkCol;
-        c.beginPath();
-        c.arc(endPt.x, endPt.y, 1.5, 0, Math.PI * 2);
-        c.fill();
-        c.restore();
+        this._cachedTrailPts = pts;
+        this._cachedTrailIntent = this.world._previewPathIntent;
       }
+    }
+    const pathLerp = Math.min(1, stepDt * 9.0);
+    if (livePts) {
+      this._pathInkAlpha = Math.max(this._pathInkAlpha + (1 - this._pathInkAlpha) * pathLerp, 0.72);
+      if (this._pathInkAlpha > 0.98) this._pathInkAlpha = 1;
+    } else {
+      this._pathInkAlpha = Math.max(0, this._pathInkAlpha - stepDt * 5.2);
+      if (this._pathInkAlpha <= 0.02) {
+        this._pathInkAlpha = 0;
+        this._cachedTrailPts = null;
+      }
+    }
+    const drawPts = livePts || this._cachedTrailPts;
+    if (drawPts && drawPts.length >= 2 && this._pathInkAlpha > 0.02) {
+      const intentHex = livePts ? this.world._previewPathIntent : this._cachedTrailIntent;
+      const inkCol = intentHex === 0xef4444 ? '#f87171' : '#fde047';
+      const dashOff = -(now * 0.012) % 6;
+      c.save();
+      c.globalAlpha *= this._pathInkAlpha;
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      c.setLineDash([3.0, 2.5]);
+      c.lineDashOffset = dashOff;
+      // 暗墨描边托底（高对比不糊）
+      c.strokeStyle = 'rgba(14, 10, 6, 0.68)';
+      c.lineWidth = 2.3;
+      c.beginPath();
+      c.moveTo(drawPts[0].x, drawPts[0].y);
+      for (let pi = 1; pi < drawPts.length; pi++) c.lineTo(drawPts[pi].x, drawPts[pi].y);
+      c.stroke();
+      // 鎏金墨线主体
+      c.strokeStyle = inkCol;
+      c.lineWidth = 1.25;
+      c.beginPath();
+      c.moveTo(drawPts[0].x, drawPts[0].y);
+      for (let pi = 1; pi < drawPts.length; pi++) c.lineTo(drawPts[pi].x, drawPts[pi].y);
+      c.stroke();
+      c.setLineDash([]);
+      // 终点发光金点与呼吸小环
+      const endPt = drawPts[drawPts.length - 1];
+      c.strokeStyle = intentHex === 0xef4444 ? 'rgba(248,113,113,0.72)' : 'rgba(253,224,71,0.78)';
+      c.lineWidth = 1.0;
+      c.beginPath();
+      c.arc(endPt.x, endPt.y, 2.8 + pulse * 0.9, 0, Math.PI * 2);
+      c.stroke();
+      c.fillStyle = inkCol;
+      c.beginPath();
+      c.arc(endPt.x, endPt.y, 1.5, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
     }
     // 若英雄存在跨日预设远征路线，于小地图绘制虚线航向与动态脉动瞄准十字准星
     if (h?.queuedGoal && (h.queuedGoal.x !== h.x || h.queuedGoal.y !== h.y)) {
@@ -935,10 +1021,11 @@ export class Minimap {
       }
       c.restore();
     }
-    // Wave 10：小地图画布内战略目标中世纪暗金微铭牌（严守画布边界裁剪，绝不溢出且双语兼容）
+    // Wave 10/13：小地图画布内战略目标中世纪暗金微铭牌（严守画布边界裁剪，绝不溢出且双语兼容）
     if (activeHoverTag) {
-      const { hx, hy, ringR, text, rgb, core } = activeHoverTag;
+      const { hx, hy, ringR, text, rgb, core, alpha = 1 } = activeHoverTag;
       c.save();
+      c.globalAlpha *= alpha;
       c.font = 'bold 9.5px "Microsoft YaHei", "PingFang SC", system-ui, sans-serif';
       let label = text;
       const maxTextW = SIZE - 26;
