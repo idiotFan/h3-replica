@@ -302,6 +302,7 @@ const ui = new UI({
         const cw = world.tileWorld(world.castlePos.x, world.castlePos.y);
         focusWorldPos(cw.x, cw.z, { dur: 0.42 });
         world.pingTile?.(world.castlePos.x, world.castlePos.y, 0xffd76b);
+        playUiSfx('compass_chime');
         sfx('select');
       }
       return;
@@ -328,6 +329,7 @@ const ui = new UI({
         .replace('{name}', en ? labelEn : labelZh)
         .replace('{dir}', dirLbl);
       ui.toast(msg, 'round');
+      playUiSfx('compass_chime');
       sfx('select');
     };
 
@@ -386,6 +388,7 @@ const ui = new UI({
       const w = world.tileWorld(target.x, target.y);
       focusWorldPos(w.x, w.z, { dur: 0.45 });
       world.pingTile?.(target.x, target.y, pingColor);
+      playUiSfx('compass_chime');
       sfx('select');
     }
   },
@@ -590,6 +593,11 @@ function grantHeroXp(h, xpGain) {
 function switchHero(idx) {
   if (state.mode !== 'map' || world.moving || world.enemyTurn) return;
   if (idx < 0 || idx >= state.heroes.length) return;
+  if (idx === state.activeHeroIdx) {
+    focusHeroSmooth(0.36);
+    playUiSfx('compass_chime');
+    return;
+  }
   if (!world.switchActiveHero(idx)) return;
   state.activeHeroIdx = idx;
   state.hero = state.heroes[idx];
@@ -598,6 +606,7 @@ function switchHero(idx) {
   ui.setUndoAvailable(false);
   cameraFree = false;
   glideCameraTo(world.heroMesh.position.x, world.heroMesh.position.z, 17, 13);
+  playUiSfx('compass_chime');
   sfx('select');
   refreshUI();
 }
