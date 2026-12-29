@@ -19,7 +19,7 @@ import {
 } from './content.js';
 import { KINGDOM_EVENTS } from './events.js';
 import { setAchievementListener, unlockAchievement, addCareerStat, recordVictory } from './achievements.js';
-import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startCastleMusic, stopCastleMusic, startMapAmbience, stopMapAmbience, setMapNightFactor, playRichSfx } from './audio_ex.js';
+import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startCastleMusic, stopCastleMusic, startMapAmbience, stopMapAmbience, setMapNightFactor, playRichSfx, playUiSfx } from './audio_ex.js';
 import { setLang, getLang, t as i18nT } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, CAMPAIGN_DISPATCHES, loadCampaign, recordCampaignChapterWin } from './campaign.js';
 import { createArenaStartingArmy, getArenaWave, rollArenaDraftChoices, recordArenaWave, loadArenaRecord, saveArenaRun, loadArenaRun, clearArenaRun, SKIRMISH_PRESETS } from './arena.js';
@@ -232,7 +232,12 @@ const ui = new UI({
   onEndTurn: () => endTurn(),
   onWait: () => battle && battle.waitAction(),
   onDefend: () => battle && battle.defendAction(),
-  onSpell: () => battle && battle.spellAction(),
+  onSpell: () => {
+    if (!battle) return;
+    const wasOpen = ui.isSpellMenuOpen();
+    battle.spellAction();
+    if (!wasOpen && ui.isSpellMenuOpen()) playUiSfx('page');
+  },
   onHeroUltimate: () => battle && battle.useHeroUltimate?.(),
   onAutoBattle: () => battle && battle.toggleAutoBattle?.(),
   onQuickResolve: () => battle && battle.quickResolve?.(),
@@ -305,9 +310,11 @@ const ui = new UI({
     }
   },
   onQueueHover: (stackId, ev) => {
-    if (state.mode !== 'battle' || !battle || battle.busy || battle.activeSpell) return;
+    if (state.mode !== 'battle' || !battle || battle.over) return;
     const st = battle.stacks.find(s => s.id === stackId && s.alive);
     if (!st) return;
+    battle?.highlightStackFromQueue?.(st);
+    if (battle.busy || battle.activeSpell) return;
     const en = getLang() === 'en';
     const reachCnt = battle.previewEnemyThreat(st);
     const t = st.t;
@@ -344,11 +351,13 @@ const ui = new UI({
       (tr ? `<div class="tt-trait">✦ ${tr}</div>` : ''));
   },
   onQueueLeave: () => {
+    battle?.highlightStackFromQueue?.(null);
     if (battle && !battle.activeSpell) battle.clearEnemyThreat();
     ui.hideTooltip();
   },
   onQueueClick: (stackId) => {
     if (state.mode !== 'battle' || !battle || battle.over) return;
+    battle?.highlightStackFromQueue?.(null);
     const st = battle.stacks.find(s => s.id === stackId && s.alive);
     if (st) ui.openBattleStackInspect(st, battle);
   },
@@ -560,14 +569,16 @@ function openCastleModal(initialTab = 'recruit') {
   ui.openCastle(state, () => { refreshUI(); saveGame(); }, {
     initialTab,
     getRumors: () => buildTavernRumors(),
-    onBarracksUpgraded: () => { addChronicle('完成皇家兵营升级，解锁精锐禁卫军'); saveGame(); },
+    onBarracksUpgraded: () => { playUiSfx('build'); addChronicle('完成皇家兵营升级，解锁精锐禁卫军'); saveGame(); },
     onRecruit: (type) => {
+      playUiSfx('recruit');
       if (UPGRADE_BASE[type]) unlockAchievement('elite_army');
       saveGame();
     },
     onBuild: (id) => {
       const b = TOWN_BUILDINGS[id];
       if (!b) return;
+      playUiSfx('build');
       addChronicle(`建成城镇设施【${b.name}】`);
       if (b.mpBonus) {
         for (const h of state.heroes) { h.mpMax += b.mpBonus; h.mp += b.mpBonus; }
@@ -635,11 +646,13 @@ function openCastleModal(initialTab = 'recruit') {
     },
     onBuyArtifact: (ak) => {
       applyArtifactEffect(state.hero, world.hero, ak);
+      playUiSfx('equip');
       addChronicle(`在皇家宝物商行购入【${ARTIFACTS_FULL[ak]?.name || ak}】`);
       saveGame();
     },
     onForgeArtifact: (ak) => {
       applyArtifactEffect(state.hero, world.hero, ak);
+      playUiSfx('equip');
       addChronicle(`在皇家神器锻造炉亲手锻造【${ARTIFACTS_FULL[ak]?.name || ak}】`);
       unlockAchievement('relic_forger');
       saveGame();
@@ -702,6 +715,7 @@ function triggerRandomEvent(specificId = null) {
 
 function openAdventureSpellModal() {
   if (state.mode !== 'map' || world.moving || world.enemyTurn || state.over) return;
+  playUiSfx('page');
   ui.openAdventureSpells(state, key => castAdventureSpell(key), world.getPlayerCastles());
 }
 
@@ -876,7 +890,7 @@ function openHeroSheetModal() {
       state.res.gold -= 100;
       revertArtifact(ak, src, srcW);
       applyArtifactEffect(target, dstW, ak, true);
-      playRichSfx('coin');
+      playUiSfx('equip');
       ui.toast(`📦 驿车快马送达！已将【${ARTIFACTS_FULL[ak]?.name || ak}】转交给 ${(target.name || '英雄').split(' · ')[0]}！`, 'good');
       return true;
     },
@@ -899,7 +913,7 @@ function openHeroSheetModal() {
       const wh = world.playerHeroes[state.heroes.indexOf(h)] || world.hero;
       stash.splice(stashIdx, 1);
       applyArtifactEffect(h, wh, ak, true);
-      playRichSfx('relic_equip');
+      playUiSfx('equip');
       ui.toast(`✦ 已从王国行囊穿戴【${ARTIFACTS_FULL[ak]?.name || ak}】！`, 'good');
       return true;
     },
@@ -918,21 +932,36 @@ function handleLandmark(obj) {
     if (obj.data.lastWeek === curWeek) { ui.toast('风车本周的物资已经领取过了', ''); return; }
     obj.data.lastWeek = curWeek;
     const roll = Math.random();
-    if (roll < 0.45) { const g = 400 + Math.floor(Math.random() * 4) * 100; state.res.gold += g; ui.toast(`风车磨坊赠予金币 +${g}`, 'good'); }
-    else if (roll < 0.72) { const w = 3 + Math.floor(Math.random() * 3); state.res.wood += w; ui.toast(`风车磨坊赠予木材 +${w}`, 'good'); }
-    else { const o = 3 + Math.floor(Math.random() * 3); state.res.ore += o; ui.toast(`风车磨坊赠予矿石 +${o}`, 'good'); }
+    if (roll < 0.45) {
+      const g = 400 + Math.floor(Math.random() * 4) * 100;
+      state.res.gold += g;
+      ui.toast(`风车磨坊赠予金币 +${g}`, 'good');
+      worldFloater(`+${g} 金币`, 'gold', obj);
+    } else if (roll < 0.72) {
+      const w = 3 + Math.floor(Math.random() * 3);
+      state.res.wood += w;
+      ui.toast(`风车磨坊赠予木材 +${w}`, 'good');
+      worldFloater(`+${w} 木材`, 'wood', obj);
+    } else {
+      const o = 3 + Math.floor(Math.random() * 3);
+      state.res.ore += o;
+      ui.toast(`风车磨坊赠予矿石 +${o}`, 'good');
+      worldFloater(`+${o} 矿石`, 'ore', obj);
+    }
     playRichSfx('coin');
   } else if (lk === 'well') {
     if (obj.data.lastDay === state.day && h.mp >= h.mpMax) { ui.toast('英雄魔法值已满', ''); return; }
     obj.data.lastDay = state.day;
     h.mp = Math.max(h.mp, h.mpMax);
     sfx('magic');
+    worldFloater('⚡ 魔力回满', 'mana', obj);
     ui.toast(`饮用魔法水井之水，魔法值完全恢复 (${h.mp}/${h.mpMax})！`, 'good');
   } else if (lk === 'stables') {
     if (obj.data.lastWeek === curWeek) { ui.toast('本周已在驿站马厩更换过骏马', ''); return; }
     obj.data.lastWeek = curWeek;
     world.hero.movePoints += 4;
     sfx('level');
+    worldFloater('🐎 移动力 +4', 'buff', obj);
     ui.toast('驿站马厩为你备好快马：今日移动力 +4！', 'good');
   } else if (lk === 'tower') {
     if (!obj.data.visited) {
@@ -940,6 +969,7 @@ function handleLandmark(obj) {
       world.markLandmarkVisited(obj);
       world.revealRadius(obj.x, obj.y, 10);
       sfx('level');
+      worldFloater('🔭 视野驱散', 'buff', obj);
       ui.toast('登上瞭望高塔，周围大片战争迷雾被驱散！', 'good');
     } else {
       ui.toast('此瞭望高塔的视野已全部探索', '');
@@ -949,8 +979,8 @@ function handleLandmark(obj) {
     if (vh.includes(h.id)) { ui.toast('当前英雄已在皇家角斗场受训过', ''); return; }
     ui.openArenaChoice(choice => {
       vh.push(h.id);
-      if (choice === 'atk') { h.atk += 2; ui.toast('角斗场特训完成：永久攻击 +2！', 'good'); }
-      else { h.def += 2; ui.toast('角斗场特训完成：永久防御 +2！', 'good'); }
+      if (choice === 'atk') { h.atk += 2; ui.toast('角斗场特训完成：永久攻击 +2！', 'good'); worldFloater('⚔ 攻击 +2', 'gold', obj); }
+      else { h.def += 2; ui.toast('角斗场特训完成：永久防御 +2！', 'good'); worldFloater('🛡 防御 +2', 'gold', obj); }
       sfx('level');
       refreshUI();
       saveGame();
@@ -963,12 +993,15 @@ function handleLandmark(obj) {
     h.mpMax += 3; h.mp += 3;
     const rareSpells = ['frost', 'blind', 'meteor'].filter(s => !state.unlockedSpells.includes(s));
     let msg = '参悟秘法圣殿：魔力上限 +3';
+    let spLabel = '';
     if (rareSpells.length) {
       const sp = rareSpells[0];
       state.unlockedSpells.push(sp);
-      msg += `，并提前领悟高阶法术【${{ frost: '寒冰之环', blind: '失明术', meteor: '陨石风暴' }[sp]}】！`;
+      spLabel = { frost: '寒冰之环', blind: '失明术', meteor: '陨石风暴' }[sp];
+      msg += `，并提前领悟高阶法术【${spLabel}】！`;
     }
     sfx('magic');
+    worldFloater(spLabel ? `✨ 魔力+3 · 领悟${spLabel}` : '✨ 魔力上限 +3', 'mana', obj);
     ui.toast(msg, 'good');
   } else if (lk === 'witch_hut') {
     const vh = obj.data.visitedHeroes || (obj.data.visitedHeroes = []);
@@ -981,6 +1014,7 @@ function handleLandmark(obj) {
     if (sk === 'logistics') { world.hero.moveMax += 2; world.hero.movePoints += 2; }
     if (sk === 'wisdom') { h.mpMax += 4; h.mp += 4; }
     sfx('level');
+    worldFloater(`✦ 习得 ${sDef.name} Lv.${h.skills[sk]}`, 'relic', obj);
     ui.toast(`隐士小屋赐教：免费习得【${sDef.name}】Lv.${h.skills[sk]}！`, 'good');
   } else if (lk === 'obelisk') {
     if (obj.data.visited) { ui.toast(`此方尖碑已参悟（进度 ${state.obelisksVisited}/${state.obeliskTotal}）`, ''); return; }
@@ -992,6 +1026,7 @@ function handleLandmark(obj) {
       const site = world.spawnGrailSite();
       addChronicle('参悟全部远古方尖碑，圣杯位置显圣于岛心！');
       playRichSfx('grail');
+      worldFloater('✦ 圣杯坐标已显圣!', 'holy', obj);
       ui.toast('★ 三座方尖碑全部参悟！传说圣杯的金色光柱已在岛屿中央现身！', 'good');
       if (site) {
         const sw = world.tileWorld(site.x, site.y);
@@ -1000,6 +1035,7 @@ function handleLandmark(obj) {
         glideCameraTo(sw.x, sw.z, 18, 14);
       }
     } else {
+      worldFloater(`🗿 圣杯线索 ${state.obelisksVisited}/${state.obeliskTotal}`, 'gold', obj);
       ui.toast(`参悟了远古方尖碑！（圣杯线索 ${state.obelisksVisited}/${state.obeliskTotal}）`, 'good');
     }
   } else if (lk === 'grail_site') {
@@ -1008,6 +1044,7 @@ function handleLandmark(obj) {
     addChronicle('掘出传说圣杯！');
     playRichSfx('grail');
     world.spawnHeroBurst(0xfde047);
+    worldFloater('👑 掘出传说圣杯!', 'holy', obj);
     unlockAchievement('grail_hunter');
     ui.toast('★ 掘出传说圣杯！打开城堡「城镇建设」免费修建【圣杯神殿】获得终极帝国加成！', 'good');
   } else if (lk === 'mercenary_camp') {
@@ -1031,7 +1068,7 @@ function handleLandmark(obj) {
       obj.data.visitedHeroes.push(h.id);
       playRichSfx('grail');
       world.spawnHeroBurst(0x60a5fa);
-      worldFloater(`✦ 习得 ${def.name} Lv.${h.skills[sk]}`, 'crit');
+      worldFloater(`✦ 习得 ${def.name} Lv.${h.skills[sk]}`, 'mana', obj);
       ui.toast(`帝国魔法学院毕业：习得【${def.name}】Lv.${h.skills[sk]}！`, 'good');
       addChronicle(`${(h.name || '英雄').split(' · ')[0]} 于帝国魔法学院进修【${def.name}】Lv.${h.skills[sk]}`);
       refreshUI();
@@ -1048,7 +1085,7 @@ function handleLandmark(obj) {
       glideCameraTo(w.x, w.z, 17, 13);
       playRichSfx('grail');
       world.spawnHeroBurst(0xc084fc);
-      worldFloater('✦ 星界瞬移', 'crit');
+      worldFloater('✦ 星界瞬移', 'mana', dest);
       ui.toast(`穿越【${LANDMARKS[lk].name}】，瞬间传送至【${LANDMARKS[destKind].name}】！`, 'good');
       unlockAchievement('portal_walker');
     } else {
@@ -1112,7 +1149,7 @@ function handleLandmark(obj) {
     h.mp = targetMp;
     playRichSfx('dimension_door');
     world.spawnHeroBurst(0xa855f7);
-    worldFloater(`🌀 双倍魔力超载 (${h.mp}/${h.mpMax})`, 'crit');
+    worldFloater(`🌀 双倍魔力超载 (${h.mp}/${h.mpMax})`, 'mana', obj);
     ui.toast(`🌀 沐浴【星界魔力漩涡】！当前魔力飙升至双倍超载 (${h.mp}/${h.mpMax})，次日不会衰减！`, 'good');
     addChronicle(`引动【星界魔力漩涡】获得双倍魔力超载 (${h.mp} MP)`);
     unlockAchievement('mana_overlord');
@@ -1133,7 +1170,7 @@ function handleLandmark(obj) {
     }
     playRichSfx('grail');
     world.spawnHeroBurst(0xfef08a);
-    worldFloater('🗼 星辰灯塔点亮 · 全英雄移上限+1', 'crit');
+    worldFloater('🗼 星辰灯塔点亮 · 全英雄移上限+1', 'gold', obj);
     ui.toast('🗼 点亮海岸【星辰灯塔】！驱散 10 格海岸迷雾，全英雄永久移动力上限 +1、今日 +2！', 'good');
     addChronicle(`点亮海岸奇观【星辰灯塔】，全英雄永久行军上限 +1`);
     unlockAchievement('lighthouse_keeper');
@@ -1150,7 +1187,7 @@ function handleLandmark(obj) {
       world.hero.movePoints += 3;
       playRichSfx('horn');
       world.spawnHeroBurst(0xf87171);
-      worldFloater('🚩 战旗誓师 · 移+3 · 士气/幸运+12%', 'crit');
+      worldFloater('🚩 战旗誓师 · 移+3 · 士气/幸运+12%', 'gold', obj);
       ui.toast('🚩 誓师【战旗集会坛】！今日移动力 +3，下场战斗全军士气 +12%、幸运 +12%！', 'good');
     } else {
       ui.toast('🚩 战旗誓师状态已就绪：下场战斗全军士气 +12%、幸运 +12%（明日可再获 +3 移动力）', 'good');
@@ -1181,7 +1218,7 @@ function handleLandmark(obj) {
     }
     playRichSfx('grail');
     world.spawnHeroBurst(0x60a5fa);
-    worldFloater('✦ 启蒙全属性 +2 · 魔+4 · 移+2', 'crit');
+    worldFloater('📖 启蒙全属性 +2 · 魔+4 · 移+2', 'mana', obj);
     const hShort = (h.name || '英雄').split(' · ')[0];
     ui.toast(`📖 ${hShort} 研读【启蒙图书馆】上古典籍！永久 攻+2、防+2、魔力上限+4、每日移动力+2！`, 'good');
     addChronicle(`${hShort} 参悟【启蒙图书馆】，全属性获得史诗飞跃！`);
@@ -1209,6 +1246,7 @@ function handleLandmark(obj) {
         const pool = Object.keys(ARTIFACTS_FULL).filter(k => !owned.has(k) && (ARTIFACTS_FULL[k].rarity === 'rare' || ARTIFACTS_FULL[k].rarity === 'epic'));
         const pick = pool.length ? pool[Math.floor(Math.random() * pool.length)] : 'ring_haste';
         applyArtifactEffect(h, world.hero, pick);
+        playUiSfx('equip');
         const lt = grantHeroXp(h, 500);
         if (lt) offerSkillChoices();
         msg = `完成先知历练委托：获赠传奇宝物【${ARTIFACTS_FULL[pick]?.name || pick}】与 +500 经验！`;
@@ -1218,6 +1256,7 @@ function handleLandmark(obj) {
       }
       playRichSfx('grail');
       world.spawnHeroBurst(0x34d399);
+      worldFloater('★ 先知委托达成!', 'relic', obj);
       addChronicle(msg);
       ui.toast(`★ ${msg}`, 'good');
       refreshUI();
@@ -1232,11 +1271,36 @@ function handleLandmark(obj) {
   saveGame();
 }
 
-function worldFloater(text, cls = 'buff') {
-  if (!world.heroMesh || state.mode !== 'map') return;
-  const v = world.heroMesh.position.clone();
-  v.y += 2.2;
-  ui.floater3D(v, text, cls, 0);
+/** 将大地图对象/格坐标解析为带高度偏移的 3D 世界坐标（兼容 tileToWorld / tileCenter / tileWorld） */
+function getWorldTilePos3D(target = null, yOffset = 2.15) {
+  if (target) {
+    if (target.isVector3) return new THREE.Vector3(target.x, target.y + yOffset, target.z);
+    if (Number.isFinite(target.x) && Number.isFinite(target.y) && !Number.isFinite(target.z)) {
+      const tw = world.tileToWorld?.(target.x, target.y)
+        || world.tileCenter?.(target.x, target.y)
+        || (world.inBounds?.(target.x, target.y) ? world.tileWorld?.(target.x, target.y) : null);
+      if (tw && Number.isFinite(tw.x) && Number.isFinite(tw.z)) {
+        return new THREE.Vector3(tw.x, (Number.isFinite(tw.y) ? tw.y : 0) + yOffset, tw.z);
+      }
+    }
+    if (target.mesh?.position) {
+      return new THREE.Vector3(target.mesh.position.x, target.mesh.position.y + yOffset, target.mesh.position.z);
+    }
+    if (Number.isFinite(target.x) && Number.isFinite(target.z)) {
+      return new THREE.Vector3(target.x, (Number.isFinite(target.y) ? target.y : 0) + yOffset, target.z);
+    }
+  }
+  if (world.heroMesh?.position) {
+    return new THREE.Vector3(world.heroMesh.position.x, world.heroMesh.position.y + yOffset, world.heroMesh.position.z);
+  }
+  return null;
+}
+
+function worldFloater(text, style = 'gold', target = null) {
+  if (state.mode !== 'map' || !text) return null;
+  const pos = getWorldTilePos3D(target, 2.2);
+  if (!pos) return null;
+  return ui.worldFloaterAt(pos, camera, text, style);
 }
 
 /** 计算军队综合战力（供大地图悬停威胁度评估） */
@@ -1415,10 +1479,12 @@ const world = new WorldMap(mapScene, {
         if (pick === 'gold') {
           state.res.gold += goldAmt;
           playRichSfx('coin');
+          worldFloater(`+${goldAmt} 金币`, 'gold', obj);
           ui.toast(`从宝箱获得金币 +${goldAmt}`, 'good');
         } else {
           const lvTxt = grantHeroXp(state.hero, xpAmt);
           sfx('level');
+          worldFloater(`+${xpAmt} 经验`, 'xp', obj);
           ui.toast(`研读宝箱兵书：经验 +${xpAmt}${lvTxt}`, 'good');
           offerSkillChoices();
         }
@@ -1427,9 +1493,9 @@ const world = new WorldMap(mapScene, {
       });
       return;
     }
-    if (d.res === 'gold' || d.res === 'chest') { state.res.gold += d.amount; ui.toast(`获得金币 +${d.amount}`, 'good'); worldFloater(`+${d.amount} 金币`, 'crit'); playRichSfx('coin'); }
-    else if (d.res === 'wood') { state.res.wood += d.amount; ui.toast(`获得木材 +${d.amount}`, 'good'); worldFloater(`+${d.amount} 木材`, 'heal'); }
-    else { state.res.ore += d.amount; ui.toast(`获得矿石 +${d.amount}`, 'good'); worldFloater(`+${d.amount} 矿石`, 'buff'); }
+    if (d.res === 'gold' || d.res === 'chest') { state.res.gold += d.amount; ui.toast(`获得金币 +${d.amount}`, 'good'); worldFloater(`+${d.amount} 金币`, 'gold', obj); playRichSfx('coin'); }
+    else if (d.res === 'wood') { state.res.wood += d.amount; ui.toast(`获得木材 +${d.amount}`, 'good'); worldFloater(`+${d.amount} 木材`, 'wood', obj); }
+    else { state.res.ore += d.amount; ui.toast(`获得矿石 +${d.amount}`, 'good'); worldFloater(`+${d.amount} 矿石`, 'ore', obj); }
     logGrant('pickup', d);
     sfx('pickup');
     refreshUI();
@@ -1439,8 +1505,9 @@ const world = new WorldMap(mapScene, {
     state.mines[obj.data.mine]++;
     logGrant('mine', obj.data);
     const inc = Object.entries(m.income).map(([k, v]) => `${{ gold: '金币', wood: '木材', ore: '矿石' }[k]}+${v}/天`).join(' ');
+    const mineStyle = obj.data.mine === 'sawmill' ? 'wood' : (obj.data.mine === 'ore' ? 'ore' : 'gold');
     ui.toast(`占领了${m.name}（${inc}）`, 'good');
-    worldFloater(`占领${m.name}`, 'crit');
+    worldFloater(`🚩 占领${m.name} · ${inc}`, mineStyle, obj);
     if (state.mines.sawmill > 0 && state.mines.ore > 0 && state.mines.gold > 0) unlockAchievement('mine_baron');
     sfx('pickup');
     refreshUI();
@@ -1458,7 +1525,8 @@ const world = new WorldMap(mapScene, {
     applyArtifactEffect(state.hero, world.hero, obj.data.art);
     logGrant('artifact', obj.data);
     ui.toast(`拾取宝物【${a.name}】：${a.desc}`, 'good');
-    worldFloater(`★ ${a.name}`, 'crit');
+    worldFloater(`✦ 发现宝物 · ${a.name}`, 'relic', obj);
+    playUiSfx('equip');
     sfx('level');
     refreshUI();
   },
@@ -1484,6 +1552,7 @@ const world = new WorldMap(mapScene, {
         const dstW = world.playerHeroes[state.heroes.indexOf(dstH)];
         revertArtifact(ak, srcH, srcW);
         applyArtifactEffect(dstH, dstW, ak, true);
+        playUiSfx('equip');
         sfx('pickup');
       }
       refreshUI();
@@ -1754,10 +1823,11 @@ document.addEventListener('visibilitychange', () => {
 // ---------- 相机模式与电影级丝滑镜头运镜 ----------
 let battleCamPreset = 0;
 const BATTLE_CAM_PRESETS = [
-  { name: '标准战术视角', pos: [0, 16, 13.5], target: [0, 0, 0.5] },
-  { name: '电影低空英雄视角', pos: [-2.8, 9.8, 16.8], target: [0.5, 0.6, 0.0] },
-  { name: '高空全局棋盘视角', pos: [0, 23.5, 6.2], target: [0, 0, 0.4] },
+  { key: 'cam.classic', name: '标准战术视角', pos: [0, 16, 13.5], target: [0, 0, 0.5] },
+  { key: 'cam.low',     name: '电影低空英雄视角', pos: [-2.8, 9.8, 16.8], target: [0.5, 0.6, 0.0] },
+  { key: 'cam.high',    name: '高空全局棋盘视角', pos: [0, 23.5, 6.2], target: [0, 0, 0.4] },
 ];
+const easeInOutCubic = k => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
 
 function glideCameraTo(tx, tz, camY = 17, camDz = 13, dur = 0.42) {
   const fromT = controls.target.clone();
@@ -1787,17 +1857,24 @@ function cycleBattleCamera() {
   cancelBattleIntroCam();
   battleCamPreset = (battleCamPreset + 1) % BATTLE_CAM_PRESETS.length;
   const p = BATTLE_CAM_PRESETS[battleCamPreset];
-  const fromT = controls.target.clone(), toT = new THREE.Vector3(...p.target);
-  const fromP = camera.position.clone(), toP = new THREE.Vector3(...p.pos);
+  const portraitScale = camera.aspect < 1 ? Math.min(2.55, 1.18 / Math.max(0.45, camera.aspect)) : 1;
+  const fromT = controls.target.clone();
+  const toT = new THREE.Vector3(...p.target);
+  const fromP = camera.position.clone();
+  const toP = new THREE.Vector3(p.pos[0] * portraitScale, p.pos[1] * portraitScale, p.pos[2] * portraitScale);
   sfx('click');
-  Tweens.add({
-    dur: 0.45, ease: easeOut,
+  _battleIntroCamTween = Tweens.add({
+    dur: 0.38,
+    ease: easeInOutCubic,
     onUpdate: k => {
+      if (state.mode !== 'battle') { cancelBattleIntroCam(); return; }
       controls.target.lerpVectors(fromT, toT, k);
       camera.position.lerpVectors(fromP, toP, k);
     },
+    onDone: () => { _battleIntroCamTween = null; },
   });
-  ui.toast(`战场镜头：${p.name}`, '');
+  const label = i18nT(p.key, p.name);
+  ui.toast(getLang() === 'en' ? `Camera: ${label}` : `战场镜头：${label}`, '');
 }
 
 let _camPunchTween = null;
@@ -2975,6 +3052,7 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
         healed: report.healed || 0,
         revived: report.revived || 0,
         squads: report.squads || [],
+        tactics: report.tactics ? { ...report.tactics } : (report.meta?.tactics ? { ...report.meta.tactics } : null),
       };
       state.lastBattleReport = rec;
       state.battleHistory = state.battleHistory || [];
@@ -3145,9 +3223,14 @@ function togglePhotoMode(force = null) {
     }
   }
   if (photoMode) {
+    battle?.highlightStackFromQueue?.(null);
+    ui.setTacticsRibbonVisible(false);
     ui.closeSpellMenu();
     ui.clearStackHoverPreview();
     ui.hideTooltip();
+  } else if (state.mode === 'battle' && battle) {
+    const showTac = battle.round === 1 && !battle.anyActionTaken && !battle.over && !battle.autoBattle && !battle.busy && battle.active?.side === 0;
+    ui.setTacticsRibbonVisible(showTac, !!battle.tacticsSelected);
   }
   if (force === null && photoMode !== prev) sfx('select');
   return photoMode;
@@ -3661,7 +3744,7 @@ document.addEventListener('keydown', e => {
     if (e.code === 'KeyM') { openAdventureSpellModal(); return; }
     if (e.code === 'KeyT') { openWorldMapModal(); return; }
     if (e.code === 'KeyK') { ui.openKingdom(state, world, hi => switchHero(hi)); return; }
-    if (e.code === 'KeyB') { ui.openCodex(); return; }
+    if (e.code === 'KeyB') { playUiSfx('page'); ui.openCodex(); return; }
     if (e.code === 'KeyG') { world?.continueQueuedRoute?.(); refreshUI(); return; }
     if (e.code === 'KeyZ') { undoMove(); return; }
     if (e.code === 'KeyF' && world.heroMesh) {
@@ -3713,7 +3796,11 @@ document.addEventListener('keydown', e => {
     if (e.code === 'Space') { e.preventDefault(); battle.defendAction(); return; }
     if (e.code === 'KeyW') battle.waitAction();
     if (e.code === 'KeyD') battle.defendAction();
-    if (e.code === 'KeyS') battle.spellAction();
+    if (e.code === 'KeyS') {
+      const wasOpen = ui.isSpellMenuOpen();
+      battle.spellAction();
+      if (!wasOpen && ui.isSpellMenuOpen()) playUiSfx('page');
+    }
     if (e.code === 'KeyE') battle.useHeroUltimate?.();
     if (e.code === 'KeyA') battle.toggleAutoBattle?.();
     if (e.code === 'KeyQ') battle.quickResolve?.();
@@ -3883,6 +3970,8 @@ function loop() {
     if (bloomEnabled) composer.render(); else renderer.render(mapScene, camera);
   } else if (state.mode === 'battle' && battle) {
     battle.update(dt, camera);
+    const showTactics = !photoMode && battle.round === 1 && !battle.anyActionTaken && !battle.over && !battle.autoBattle && !battle.busy && battle.active?.side === 0;
+    ui.setTacticsRibbonVisible(showTactics, !!battle.tacticsSelected);
     controls.update();
     renderPass.scene = battleScene; // 切换后期处理到战场场景
     if (bloomEnabled) composer.render(); else renderer.render(battleScene, camera);
@@ -3903,6 +3992,7 @@ loop();
 // ---------- 调试句柄 ----------
 window.__game = { state, world, ui, getBattle: () => battle, startBattle, startArenaRun, startSkirmishBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
   castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, armyPower, setLang, getLang,
+  cycleBattleCamera, getBattleCamPreset: () => battleCamPreset, playUiSfx, worldFloater,
   getGpuMemory: () => ({ ...renderer.info.memory }),
   getCamTarget: () => controls.target, getCamPos: () => camera.position, triggerBattleCameraPunch,
   // 联调/回归用
