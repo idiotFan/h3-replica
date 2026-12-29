@@ -1,4 +1,5 @@
-// 第 11 轮：GPU 骨骼绑定（SkinnedMesh + AnimationMixer）、雕塑级圣殿天使、战前战术布阵与夹击包抄回归测试
+// 第 11 轮：GPU 骨骼绑定（SkinnedMesh + AnimationMixer）、雕塑级圣殿天使、
+// 大地图警戒圈/方向箭头/奇观信标/跨日目标信标、战前布阵/夹击包抄/攻城护城河/地痕/受击闪红安全回归测试
 // 零第三方依赖，复用 Chrome CDP 模式（独立端口 9348）
 import { spawn } from 'node:child_process';
 import { CHROME } from './_chrome.mjs';
@@ -35,11 +36,6 @@ let passCount = 0, failCount = 0;
 function check(name, cond, extra = '') {
   if (cond) { passCount++; console.log(`  ✔ ${name}`); }
   else { failCount++; console.log(`  ✘ ${name} ${extra}`); }
-}
-
-function optionalCheck(name, cond, extra = '') {
-  if (cond) console.log(`  ✔ [可选/待合入] ${name}`);
-  else console.log(`  ℹ [可选/待合入] ${name} ${extra}`);
 }
 
 async function waitFor(expr, timeoutMs = 35000) {
@@ -92,27 +88,23 @@ async function main() {
 
   console.log('\n== 1. 大地图英雄与野怪 GPU SkinnedMesh 骨骼审计 ==');
   const heroRig = await evl(`(() => {
-    const inspect = (mesh) => {
-      if (!mesh) return null;
-      let skinnedCount = 0, maxSkelBones = 0, hasSkinAttrs = false;
-      mesh.traverse(o => {
-        if (o.isSkinnedMesh) {
-          skinnedCount++;
-          const bl = o.skeleton?.bones?.length || 0;
-          if (bl > maxSkelBones) maxSkelBones = bl;
-          if (o.geometry?.attributes?.skinIndex && o.geometry?.attributes?.skinWeight) hasSkinAttrs = true;
-        }
-      });
-      return {
-        hasSkeleton: mesh.userData?.hasSkeleton === true,
-        boneCount: mesh.userData?.boneCount || 0,
-        skinnedCount,
-        maxSkelBones,
-        hasSkinAttrs,
-        hasRig: !!mesh.userData?.rig,
-      };
+    const m = __game.world.heroMesh;
+    if (!m) return null;
+    let skinnedCount = 0, maxSkelBones = 0, hasSkinAttrs = false;
+    m.traverse(o => {
+      if (o.isSkinnedMesh) {
+        skinnedCount++;
+        const bl = o.skeleton?.bones?.length || 0;
+        if (bl > maxSkelBones) maxSkelBones = bl;
+        if (o.geometry?.attributes?.skinIndex && o.geometry?.attributes?.skinWeight) hasSkinAttrs = true;
+      }
+    });
+    return {
+      hasSkeleton: m.userData?.hasSkeleton === true,
+      boneCount: m.userData?.boneCount || 0,
+      skinnedCount, maxSkelBones, hasSkinAttrs,
+      hasRig: !!m.userData?.rig,
     };
-    return inspect(__game.world.heroMesh);
   })()`);
   check(
     `大地图玩家英雄为 GPU SkinnedMesh（boneCount=${heroRig?.boneCount}, skinned=${heroRig?.skinnedCount}）`,
@@ -160,8 +152,182 @@ async function main() {
     );
   }
 
-  console.log('\n== 2. 战场单位（GLB + 雕塑级圣殿天使）GPU 骨骼与材质绑定 ==');
+  console.log('\n== 2. 大地图 Wave-1/2 硬性验收（3x3警戒圈/3D方向箭头/采集星辉/跨日信标/奇观就绪环） ==');
+  const mapWaveAudit = await evl(`(() => {
+    const w = __game.world;
+    // 先开全图探索以确保任何野怪与伏击格均可悬停测试
+    w.revealRadius(w.hero.x, w.hero.y, 45);
+    w.hidePath();
+
+    // 1) 3D 方向箭头路径点（ExtrudeGeometry）
+    const chevronGeoType = w.pathDots?.[0]?.geometry?.type || '';
+    const isExtrudeChevron = chevronGeoType === 'ExtrudeGeometry';
+
+    // 2) _guardZoneMesh 在悬停野怪与悬停伏击路径时亮起，hidePath 后熄灭
+    const hasGuardMesh = !!w._guardZoneMesh;
+    const initiallyHidden = w._guardZoneMesh?.visible === false;
+    const mobs = [...w.objects.values()].filter(o => o.kind === 'monster' && !o.data.boss);
+    mobs.sort((a, b) => Math.hypot(a.x - w.hero.x, a.y - w.hero.y) - Math.hypot(b.x - w.hero.x, b.y - w.hero.y));
+    const mob = mobs[0];
+
+    let monsterHoverVisible = false, chevronsShown = 0;
+    if (mob) {
+      w.hoverTile(mob.x, mob.y);
+      monsterHoverVisible = w._guardZoneMesh?.visible === true;
+      chevronsShown = w.pathDots.filter(d => d.visible).length;
+    }
+
+    // 找一个位于某野怪 3x3 警戒圈内的可通行空地以验证伏击检测与红框显示
+    let ambushDetected = false, ambushGuardName = null, ambushZoneVisible = false;
+    for (const m of mobs) {
+      for (let dx = -1; dx <= 1 && !ambushDetected; dx++) {
+        for (let dy = -1; dy <= 1 && !ambushDetected; dy++) {
+          if (dx === 0 && dy === 0) continue;
+          const tx = m.x + dx, ty = m.y + dy;
+          if (!w.inBounds(tx, ty) || !w.passable(tx, ty)) continue;
+          if (w.objects.has(tx + ',' + ty) || (tx === w.hero.x && ty === w.hero.y)) continue;
+          w.hoverTile(tx, ty);
+          if (w.lastHoverPath?.ambush && w._guardZoneMesh?.visible === true) {
+            ambushDetected = true;
+            ambushGuardName = w.lastHoverPath.ambush;
+            ambushZoneVisible = w._guardZoneMesh.visible === true;
+          }
+        }
+      }
+      if (ambushDetected) break;
+    }
+    w.hidePath();
+    const hiddenAfterClear = w._guardZoneMesh?.visible === false && w.pathDots.every(d => !d.visible);
+
+    // 3) spawnTileSparkle 存在且可安全调用
+    const hasSparkle = typeof w.spawnTileSparkle === 'function';
+    if (hasSparkle) w.spawnTileSparkle(w.hero.x, w.hero.y, 0xffd76b);
+
+    // 4) _queuedGoalMesh 在设置 hero.queuedGoal 后精确定位并显示，清空后隐藏
+    const hasQueuedMesh = !!w._queuedGoalMesh;
+    let queuedPosOk = false, queuedHiddenOk = false;
+    if (hasQueuedMesh) {
+      let qx = w.hero.x, qy = w.hero.y;
+      for (let r = 2; r <= 6; r++) {
+        if (w.inBounds(w.hero.x + r, w.hero.y) && w.passable(w.hero.x + r, w.hero.y)) {
+          qx = w.hero.x + r; qy = w.hero.y; break;
+        }
+      }
+      const prevGoal = w.hero.queuedGoal;
+      w.hero.queuedGoal = { x: qx, y: qy, targetX: qx, targetY: qy };
+      w.update(0.05);
+      const qw = w.tileWorld(qx, qy);
+      const dist = Math.hypot(w._queuedGoalMesh.position.x - qw.x, w._queuedGoalMesh.position.z - qw.z);
+      queuedPosOk = w._queuedGoalMesh.visible === true && dist < 0.05;
+      w.hero.queuedGoal = prevGoal || null;
+      w.update(0.05);
+      queuedHiddenOk = w._queuedGoalMesh.visible === false;
+    }
+
+    // 5) 奇观就绪环 readyRing 挂载、markLandmarkVisited 隐藏、onNewWeek 周刷新恢复
+    const allLmWithRing = [...w.objects.values()].filter(o => o.kind === 'landmark' && o.mesh?.userData?.readyRing);
+    const weeklyLm = allLmWithRing.find(o =>
+      ['windmill', 'mercenary_camp', 'mana_vortex', 'dwelling_archer', 'dwelling_griffin', 'dwelling_swordsman'].includes(o.data?.landmark)
+    );
+    let readyRingCycleOk = false, lmKind = null;
+    if (weeklyLm) {
+      lmKind = weeklyLm.data.landmark;
+      const beforeVis = weeklyLm.mesh.userData.readyRing.visible === true;
+      w.markLandmarkVisited(weeklyLm);
+      const afterVisitHidden = weeklyLm.mesh.userData.readyRing.visible === false;
+      w.onNewWeek(1);
+      const afterWeekRestored = weeklyLm.mesh.userData.readyRing.visible === true;
+      readyRingCycleOk = beforeVis && afterVisitHidden && afterWeekRestored;
+    }
+
+    return {
+      chevronGeoType, isExtrudeChevron, chevronsShown,
+      hasGuardMesh, initiallyHidden, monsterHoverVisible,
+      ambushDetected, ambushGuardName, ambushZoneVisible, hiddenAfterClear,
+      hasSparkle,
+      hasQueuedMesh, queuedPosOk, queuedHiddenOk,
+      lmRingCount: allLmWithRing.length, lmKind, readyRingCycleOk,
+    };
+  })()`);
+
+  check(
+    `大地图 3D 路径点升级为 ExtrudeGeometry 方向箭头 (${mapWaveAudit.chevronGeoType}, 悬停显示 ${mapWaveAudit.chevronsShown} 枚)`,
+    mapWaveAudit.isExtrudeChevron && mapWaveAudit.chevronsShown >= 1,
+    JSON.stringify(mapWaveAudit)
+  );
+  check(
+    `3×3 野怪警戒圈 (_guardZoneMesh) 悬停野怪与伏击路径 [${mapWaveAudit.ambushGuardName}] 时亮起且 hidePath 熄灭`,
+    mapWaveAudit.hasGuardMesh && mapWaveAudit.initiallyHidden && mapWaveAudit.monsterHoverVisible && mapWaveAudit.ambushDetected && mapWaveAudit.ambushZoneVisible && mapWaveAudit.hiddenAfterClear,
+    JSON.stringify(mapWaveAudit)
+  );
+  check(
+    `大地图采集星辉函数 (spawnTileSparkle) 存在且无异常`,
+    mapWaveAudit.hasSparkle
+  );
+  check(
+    `跨日远征目的地信标 (_queuedGoalMesh) 随 hero.queuedGoal 精准定位显示与清除`,
+    mapWaveAudit.hasQueuedMesh && mapWaveAudit.queuedPosOk && mapWaveAudit.queuedHiddenOk,
+    JSON.stringify({ hasQueuedMesh: mapWaveAudit.hasQueuedMesh, queuedPosOk: mapWaveAudit.queuedPosOk, queuedHiddenOk: mapWaveAudit.queuedHiddenOk })
+  );
+  check(
+    `奇观就绪环 (readyRing, 共 ${mapWaveAudit.lmRingCount} 座) 在 [${mapWaveAudit.lmKind}] 参悟后熄灭且跨周 onNewWeek 恢复`,
+    mapWaveAudit.lmRingCount >= 5 && mapWaveAudit.readyRingCycleOk,
+    JSON.stringify({ lmRingCount: mapWaveAudit.lmRingCount, lmKind: mapWaveAudit.lmKind, readyRingCycleOk: mapWaveAudit.readyRingCycleOk })
+  );
+
+  console.log('\n== 3. 攻城战护城河着色器 + 持久地痕 + 英雄奥术弹道验证 ==');
   await evl(`(() => {
+    __game.state.hero.army = [
+      { type: 'angel', count: 3 },
+      { type: 'champion', count: 6 },
+      { type: 'pikeman', count: 16 },
+    ];
+    __game.state.hero.mp = 30;
+    const ec = [...__game.world.objects.values()].find(o => o.kind === 'enemyCastle');
+    __game.startBattle(ec);
+  })()`);
+  const siegeReady = await waitFor(
+    `__game.state.mode === 'battle' && !!__game.getBattle()?.active && __game.getBattle().isSiege === true && !__game.getBattle().busy`,
+    15000
+  );
+  check('进入攻城战场且处于可操作状态', siegeReady);
+  await sleep(250);
+
+  const siegeVfxAudit = await evl(`(() => {
+    const b = __game.getBattle();
+    const hasMoatMat = !!(b.moatWaterMat && b.moatWaterMat.isShaderMaterial && b.moatWaterMat.uniforms?.uTime);
+    const moatHexCount = b.moatHexes?.size || 0;
+    const rootChildrenBefore = b.root?.children?.length || 0;
+    const hasDecalFn = typeof b._spawnGroundDecal === 'function';
+    const hasBoltFn = typeof b._spawnHeroSpellBolt === 'function';
+    const foe = b.aliveStacks(1)[0];
+    if (hasDecalFn) {
+      b._spawnGroundDecal(4, 4, 'scorch', 1.2);
+      b._spawnGroundDecal(5, 4, 'frost', 1.35);
+    }
+    const rootChildrenAfterDecal = b.root?.children?.length || 0;
+    if (hasBoltFn && foe) b._spawnHeroSpellBolt(0, foe, 0x38bdf8);
+    const rootChildrenAfterBolt = b.root?.children?.length || 0;
+    return {
+      hasMoatMat, moatHexCount, hasDecalFn, hasBoltFn,
+      decalAdded: rootChildrenAfterDecal >= rootChildrenBefore + 2,
+      boltAdded: rootChildrenAfterBolt >= rootChildrenAfterDecal + 1,
+    };
+  })()`);
+  check(
+    `攻城战动态护城河着色器 (moatWaterMat, ${siegeVfxAudit.moatHexCount} 格) 正常激活`,
+    siegeVfxAudit.hasMoatMat && siegeVfxAudit.moatHexCount >= 4,
+    JSON.stringify(siegeVfxAudit)
+  );
+  check(
+    `战场持久地痕 (_spawnGroundDecal) 与英雄施法奥术弹道 (_spawnHeroSpellBolt) 正确生成`,
+    siegeVfxAudit.hasDecalFn && siegeVfxAudit.hasBoltFn && siegeVfxAudit.decalAdded && siegeVfxAudit.boltAdded,
+    JSON.stringify(siegeVfxAudit)
+  );
+
+  console.log('\n== 4. 黑龙巢穴战场单位（GLB + 雕塑级圣殿天使）骨骼、材质与镜头微震 ==');
+  await evl(`(() => {
+    const old = __game.getBattle(); if (old) old.dispose();
     __game.state.hero.army = [
       { type: 'pikeman', count: 16 },
       { type: 'archer', count: 14 },
@@ -191,32 +357,24 @@ async function main() {
         if (o.isBone) boneNodes++;
       });
       out.push({
-        type: st.type,
-        side: st.side,
+        type: st.type, side: st.side,
         hasSkeleton: st.mesh?.userData?.hasSkeleton === true,
         boneCount: st.mesh?.userData?.boneCount || 0,
-        skinnedCount,
-        boneNodes,
+        skinnedCount, boneNodes,
         hasRig: !!st.mesh?.userData?.rig,
       });
     }
-    let heroSkinned = 0;
-    b.playerHeroVisual?.mesh?.traverse(o => { if (o.isSkinnedMesh) heroSkinned++; });
+    const hasCameraPunch = typeof b.onCameraPunch === 'function';
+    if (hasCameraPunch) b.onCameraPunch(b.playerHeroVisual?.dais?.position, 0.3);
     return {
       stacks: out,
-      heroPedestal: {
-        exists: !!b.playerHeroVisual?.mesh,
-        hasSkeleton: b.playerHeroVisual?.mesh?.userData?.hasSkeleton === true,
-        boneCount: b.playerHeroVisual?.mesh?.userData?.boneCount || 0,
-        heroSkinned,
-      },
+      hasCameraPunch,
       particleTex: !!b.particles?.points?.material?.map?.isTexture,
       hexTex: !!b.hexInst?.material?.map?.isTexture,
     };
   })()`);
 
-  const requiredGlbTypes = ['pikeman', 'archer', 'griffin', 'champion', 'dragon'];
-  for (const t of requiredGlbTypes) {
+  for (const t of ['pikeman', 'archer', 'griffin', 'champion', 'dragon']) {
     const entry = stackAudit.stacks.find(s => s.type === t);
     check(
       `战场 GLB 兵种 [${t}] 为 GPU SkinnedMesh (boneCount=${entry?.boneCount}, skinned=${entry?.skinnedCount})`,
@@ -236,12 +394,118 @@ async function main() {
     JSON.stringify(stackAudit.stacks.filter(s => !s.hasSkeleton || s.boneCount < 7))
   );
   check(
-    `战场软粒子贴图与六角格微浮雕贴图均已绑定`,
-    stackAudit.particleTex && stackAudit.hexTex,
-    `particleTex=${stackAudit.particleTex}, hexTex=${stackAudit.hexTex}`
+    `战场软粒子贴图、六角格微浮雕贴图与镜头微震回调 (onCameraPunch) 均已绑定`,
+    stackAudit.particleTex && stackAudit.hexTex && stackAudit.hasCameraPunch,
+    `particleTex=${stackAudit.particleTex}, hexTex=${stackAudit.hexTex}, onCameraPunch=${stackAudit.hasCameraPunch}`
   );
 
-  console.log('\n== 3. 英雄指挥高台施法动画 (_heroCastAura) ==');
+  console.log('\n== 5. Wave-2 战场 UX（头顶预估条 / 已反击徽章 / 高体型标签高度 / 重叠 flashHit 安全恢复） ==');
+  const uxAudit = await evl(`(() => {
+    const b = __game.getBattle();
+    const ui = __game.ui;
+    const foe = b.aliveStacks(1)[0];
+    if (!foe) return { ok: false, reason: 'no_enemy' };
+
+    // 1) ui.setStackHoverPreview / clearStackHoverPreview
+    ui.setStackHoverPreview(foe, { min: 120, max: 180, killsMin: 1, killsMax: 2, notes: ['夹击包抄+12%'] });
+    const pvEl = foe.label?.querySelector('.stk-preview');
+    const previewRendered = !!pvEl && pvEl.textContent.includes('120-180') && !!pvEl.querySelector('.stk-pv-flank') && foe.label.classList.contains('stk-targeted');
+    ui.clearStackHoverPreview();
+    const previewCleared = !foe.label?.querySelector('.stk-preview') && !foe.label?.classList.contains('stk-targeted');
+
+    // 2) 已反击徽章（无反 / NoRet）
+    const origRet = foe.retaliationsLeft, origRetBool = foe.retaliated;
+    foe.retaliationsLeft = 0;
+    foe.retaliated = true;
+    ui.updateStackLabel(foe);
+    const pillTxt = foe.label?.textContent || '';
+    const retalPillShown = (pillTxt.includes('无反') || pillTxt.includes('NoRet')) && !!foe.label?.querySelector('.sb-pill.sb-gray');
+    foe.retaliationsLeft = origRet;
+    foe.retaliated = origRetBool;
+    ui.updateStackLabel(foe);
+    const retalPillCleared = !(foe.label?.textContent || '').includes('无反') && !(foe.label?.textContent || '').includes('NoRet');
+
+    // 3) 高体型单位标签高度分级（dragon > angel > champion > pikeman -> 同世界坐标投影后屏幕 Y 递增）
+    const cam = ui.h.getCamera();
+    const refPos = b.stacks[0].mesh.position.clone();
+    const sampleY = (type) => {
+      const div = document.createElement('div');
+      const fake = { alive: true, retaliated: false, retaliationsLeft: 1, _lblRetalSpent: false, type, mesh: { position: refPos }, label: div };
+      ui.positionStackLabel(fake, cam);
+      const part = (div.style.transform || '').split('translate(').pop() || '';
+      const yStr = (part.split(',')[1] || '').trim();
+      return parseFloat(yStr);
+    };
+    const yDragon = sampleY('dragon');
+    const yAngel = sampleY('angel');
+    const yChamp = sampleY('champion');
+    const yPike = sampleY('pikeman');
+    const tallLabelOrderOk = Number.isFinite(yDragon) && yDragon < yAngel && yAngel < yChamp && yChamp < yPike;
+
+    return {
+      previewRendered, previewCleared,
+      retalPillShown, retalPillCleared,
+      tallLabelOrderOk, yDragon, yAngel, yChamp, yPike,
+    };
+  })()`);
+  check(
+    `头顶战术预估丝带 (setStackHoverPreview / clearStackHoverPreview) 渲染与清除正常`,
+    uxAudit.previewRendered && uxAudit.previewCleared,
+    JSON.stringify(uxAudit)
+  );
+  check(
+    `已反击状态徽章 (无反 / NoRet) 随 retaliationsLeft<=0 自动显现并还原`,
+    uxAudit.retalPillShown && uxAudit.retalPillCleared,
+    JSON.stringify(uxAudit)
+  );
+  check(
+    `高体型单位头顶标签分级防遮挡 (screenY: dragon=${uxAudit.yDragon} < angel=${uxAudit.yAngel} < champ=${uxAudit.yChamp} < pike=${uxAudit.yPike})`,
+    uxAudit.tallLabelOrderOk,
+    JSON.stringify(uxAudit)
+  );
+
+  // 4) 重叠 flashHit 安全性：50ms 内连调两次 flashHit，结束后原自发光 hex 100% 精确还原
+  const flashAudit = await evl(`(async () => {
+    const b = __game.getBattle();
+    const ang = b.aliveStacks(0).find(s => s.type === 'angel');
+    const drg = b.aliveStacks(1).find(s => s.type === 'dragon');
+    const collectMats = (st) => {
+      const list = [];
+      st.mesh.traverse(o => {
+        if (!o.isMesh || !o.material || !o.material.emissive) return;
+        let p = o;
+        while (p) { if (p.name === 'FactionRing') return; p = p.parent; }
+        list.push(o.material);
+      });
+      return list;
+    };
+    const targets = [ang, drg].filter(Boolean);
+    const origMap = targets.map(st => ({ st, mats: collectMats(st).map(m => ({ m, hex: m.emissive.getHex() })) }));
+    for (const st of targets) b.flashHit(st);
+    await new Promise(r => setTimeout(r, 50));
+    const t2 = b.time;
+    for (const st of targets) b.flashHit(st);
+    // 等待游戏仿真时间至少推进 0.45s（超过 dur=0.28s，防止软件渲染低帧率下按墙钟误判）
+    const w0 = Date.now();
+    while (b.time < t2 + 0.45 && Date.now() - w0 < 6000) {
+      await new Promise(r => setTimeout(r, 60));
+    }
+    const mismatches = [];
+    for (const { st, mats } of origMap) {
+      for (const { m, hex } of mats) {
+        const cur = m.emissive.getHex();
+        if (cur !== hex) mismatches.push({ type: st.type, want: hex.toString(16), got: cur.toString(16) });
+      }
+    }
+    return { checked: origMap.reduce((s, x) => s + x.mats.length, 0), mismatches };
+  })()`);
+  check(
+    `50ms 重叠调用两次 flashHit 后原自发光材质 100% 精确还原 (检核 ${flashAudit.checked} 份材质)`,
+    flashAudit.checked > 0 && flashAudit.mismatches.length === 0,
+    JSON.stringify(flashAudit.mismatches.slice(0, 5))
+  );
+
+  console.log('\n== 6. 英雄指挥高台施法动画 (_heroCastAura) ==');
   const castAudit = await evl(`(() => {
     const b = __game.getBattle();
     const hm = b.playerHeroVisual?.mesh;
@@ -263,7 +527,7 @@ async function main() {
         if (d > maxDelta) maxDelta = d;
       }
     }
-    return { ok: stateAfter === 'cast' && maxDelta > 1e-3 && !hasNaN, stateAfter, maxDelta: +maxDelta.toFixed(4), hasNaN, boneCount: bones.length };
+    return { ok: stateAfter === 'cast' && maxDelta > 1e-3 && !hasNaN, stateAfter, maxDelta: +maxDelta.toFixed(4), hasNaN };
   })()`);
   check(
     `英雄高台 _heroCastAura(0) 触发骨骼 cast 动画且骨骼四元数真实驱动 (Δ=${castAudit.maxDelta})`,
@@ -271,7 +535,7 @@ async function main() {
     JSON.stringify(castAudit)
   );
 
-  console.log('\n== 4. 第 1 回合战前战术布阵（点击互换 + 0-1 列空位调位） ==');
+  console.log('\n== 7. 第 1 回合战前战术布阵（点击互换 + 0-1 列空位调位） ==');
   const tacticsAudit = await evl(`(() => {
     const b = __game.getBattle();
     const allies = b.aliveStacks(0);
@@ -281,14 +545,12 @@ async function main() {
     const a = allies[0], c = allies[1];
     const a0 = [a.col, a.row], c0 = [c.col, c.row];
 
-    // 1) 点击两支友军互换站位
     b.onStackClick(a);
     const selectedOk = b.tacticsSelected === a;
     b.onStackClick(c);
     const swappedOk = a.col === c0[0] && a.row === c0[1] && c.col === a0[0] && c.row === a0[1];
     const noActionAfterSwap = b.anyActionTaken === false && b.tacticsSelected === null;
 
-    // 2) 选中友军后点击 0-1 列空位自由调位
     let emptyHex = null;
     for (let col = 0; col <= 1 && !emptyHex; col++) {
       for (let row = 0; row < 9 && !emptyHex; row++) {
@@ -302,7 +564,6 @@ async function main() {
       moveOk = a.col === emptyHex[0] && a.row === emptyHex[1];
       noActionAfterMove = b.anyActionTaken === false && b.tacticsSelected === null;
     }
-
     return {
       ok: preRound === 1 && !preAct && selectedOk && swappedOk && noActionAfterSwap && moveOk && noActionAfterMove,
       preRound, preAct, selectedOk, swappedOk, noActionAfterSwap, moveOk, noActionAfterMove, emptyHex,
@@ -314,7 +575,7 @@ async function main() {
     JSON.stringify(tacticsAudit)
   );
 
-  console.log('\n== 5. 战术夹击包抄 (+12%) 伤害预览审计 ==');
+  console.log('\n== 8. 战术夹击包抄 (+12%) 伤害预览审计 ==');
   const flankAudit = await evl(`(() => {
     const b = __game.getBattle();
     const att = b.aliveStacks(0).find(s => s.type === 'pikeman' || s.type === 'champion');
@@ -327,17 +588,14 @@ async function main() {
       [helper, helper.col, helper.row],
       [def, def.col, def.row],
     ];
-    // 把敌军放在内部偶数列 (6, 4)，友军 helper 置于东侧 (7, 4)，攻击者置于对侧 (5, 3)（180° 夹角）
     def.col = 6; def.row = 4;
     helper.col = 7; helper.row = 4;
     att.col = 5; att.row = 3;
     const directPrev = b.previewDamage(att, def);
 
-    // 测试第 4 参数 overrideNode 远距预判夹击
     att.col = 0; att.row = 4;
     const overridePrev = b.previewDamage(att, def, 2, { c: 5, r: 3 });
 
-    // 移走侧翼友军对比无夹击伤害
     helper.col = 0; helper.row = 0;
     const noFlankPrev = b.previewDamage(att, def, 2, { c: 5, r: 3 });
 
@@ -348,11 +606,10 @@ async function main() {
         && overridePrev.notes.includes('夹击包抄+12%')
         && !noFlankPrev.notes.includes('夹击包抄+12%')
         && overridePrev.max > noFlankPrev.max,
-      directNotes: directPrev.notes,
-      overrideNotes: overridePrev.notes,
-      noFlankNotes: noFlankPrev.notes,
       flankMax: overridePrev.max,
       noFlankMax: noFlankPrev.max,
+      directNotes: directPrev.notes,
+      overrideNotes: overridePrev.notes,
     };
   })()`);
   check(
@@ -361,7 +618,7 @@ async function main() {
     JSON.stringify(flankAudit)
   );
 
-  console.log('\n== 6. AnimationMixer 全 8 套骨骼动作（idle/walk/attack/hit/defend/cast/victory/death）实时驱动验证 ==');
+  console.log('\n== 9. AnimationMixer 全 8 套骨骼动作（idle/walk/attack/hit/defend/cast/victory/death）实时驱动验证 ==');
   const clipResults = await evl(`(() => {
     const b = __game.getBattle();
     const CLIPS = ['idle', 'walk', 'attack', 'hit', 'defend', 'cast', 'victory', 'death'];
@@ -409,31 +666,6 @@ async function main() {
       JSON.stringify(r)
     );
   }
-
-  console.log('\n== 7. 大地图警戒圈与方向箭头可选探针（待 @map-craft / @combat-ux 合入后锁定） ==');
-  const mapPolishProbe = await evl(`(() => {
-    const b = __game.getBattle();
-    const hasCameraPunchHook = typeof b?.onCameraPunch === 'function';
-    if (b) b.dispose();
-    const w = __game.world;
-    const hasGuardZoneMesh = !!w?._guardZoneMesh;
-    const hasSparkleFn = typeof w?.spawnTileSparkle === 'function';
-    const dotType = w?.pathDots?.[0]?.geometry?.type || '';
-    const isArrowChevron = /Cone|Extrude|Buffer/i.test(dotType) && dotType !== 'OctahedronGeometry';
-    let ambushFieldSeen = false;
-    const mob = [...(w?.objects?.values() || [])].find(o => o.kind === 'monster' && !o.data.boss);
-    if (mob && typeof w.hoverTile === 'function') {
-      w.hoverTile(mob.x, mob.y);
-      ambushFieldSeen = !!(w._guardZoneMesh?.visible) || (w.lastHoverPath && 'ambush' in w.lastHoverPath);
-      w.hidePath?.();
-    }
-    return { hasGuardZoneMesh, hasSparkleFn, dotType, isArrowChevron, ambushFieldSeen, hasCameraPunchHook };
-  })()`);
-  optionalCheck('大地图 3x3 警戒圈网格 (_guardZoneMesh)', mapPolishProbe.hasGuardZoneMesh, `(当前未合入)`);
-  optionalCheck(`大地图 3D 方向箭头路径点 (geo=${mapPolishProbe.dotType})`, mapPolishProbe.isArrowChevron, `(当前为 ${mapPolishProbe.dotType})`);
-  optionalCheck('大地图警戒圈悬停/埋伏预警 (ambush / _guardZoneMesh.visible)', mapPolishProbe.ambushFieldSeen, `(待 @map-craft 合入)`);
-  optionalCheck('大地图采集星辉特效 (spawnTileSparkle)', mapPolishProbe.hasSparkleFn, `(待 @map-craft 合入)`);
-  optionalCheck('战场镜头微震回调 (onCameraPunch)', mapPolishProbe.hasCameraPunchHook, `(待 @combat-ux 合入)`);
 
   console.log('\n== 运行时错误 ==');
   console.log(errors.length ? errors.join('\n') : '(无)');

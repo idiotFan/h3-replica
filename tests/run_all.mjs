@@ -16,6 +16,7 @@ const TESTS = [
   ['homm_e2e8.mjs', []],
   ['homm_e2e9.mjs', []],
   ['homm_e2e10_steam.mjs', []],
+  ['homm_e2e11_rig_polish.mjs', []],
 ];
 
 const only = process.argv.slice(2);
