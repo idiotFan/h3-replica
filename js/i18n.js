@@ -46,7 +46,7 @@ const DICT = {
   'hero.adv':       { zh: '冒险法术 (M)', en: 'Adv. Magic (M)' },
   'hero.center':    { zh: '定位英雄', en: 'Focus Hero' },
   'hero.undo':      { zh: '撤销移动', en: 'Undo Move' },
-  'hint.map':       { zh: '左键移动 · WASD平移 · 右键旋转 · C城堡 H英雄 M魔法 T沙盘 K王国 · 空格结束回合 · F1帮助', en: 'Click Move · WASD Pan · RMB Rotate · C Castle H Hero M Magic T Map K Kingdom · Space End Turn · F1 Help' },
+  'hint.map':       { zh: '左键移动 · WASD平移 · Q/E旋转 · C城堡 H英雄 M魔法 T沙盘 K王国 · 空格结束回合 · F1帮助', en: 'Click Move · WASD Pan · Q/E Orbit · C Castle H Hero M Magic T Map K Kingdom · Space End Turn · F1 Help' },
 
   // 战场 HUD
   'bat.wait':       { zh: '等待 (W)', en: 'Wait (W)' },
@@ -205,6 +205,22 @@ const DICT = {
   'castle.builtCount':  { zh: '✦ 城镇竣工', en: '✦ Town Built' },
   'hero.revisit':       { zh: '✦ 重访', en: '✦ Revisit' },
   'set.hotkeys':        { zh: '📖 F1 键位指南', en: '📖 F1 Hotkeys' },
+
+  // 第五轮 商业级战术手感、战前布阵、夹击包抄、警戒预警与 Q/E 镜头环绕
+  'bat.tactics':        { zh: '战前布阵 / 点友军换位', en: 'Tactics / Click Ally' },
+  'bat.tacticsTitle':   { zh: '首回合行动前：点击一键切换阵型（均衡/铁壁护弓/先锋突击），或直接左键点击我方部队自由换位 / 调至前两列', en: 'Pre-battle Tactics (Round 1): Click to cycle formation, or click allied units on the hex grid to swap / reposition in cols 1–2' },
+  'tt.tacticsTip':      { zh: '🛡 战前战术布阵：左键点击可自由换位或调整至前两列', en: '🛡 Pre-battle Tactics: Left-click to swap with an ally or reposition to cols 1–2' },
+  'tt.tacticsSelected': { zh: '🛡 战前战术布阵（已选中）：点前两列空位调位，或点另一友军互换', en: '🛡 Tactics Selected: Click empty col 1–2 hex to move, or another ally to swap' },
+  'tt.tacticsDrop':     { zh: '🛡 战术布阵落位点', en: '🛡 Tactics Deployment Hex' },
+  'tt.tacticsDropDesc': { zh: '✔ 点击将【{name}】调整至此格（不消耗行动）', en: '✔ Click to deploy [{name}] here (free action)' },
+  'tt.flankBonus':      { zh: '⚔ 夹击包抄+12%：侧翼合围触发战术增伤！', en: '⚔ Flanking +12%: Side/rear pincer tactical bonus!' },
+  'bat.flank':          { zh: '夹击包抄+12%', en: 'Flanking +12%' },
+  'map.ambushWarn':     { zh: '⚔ 埋伏预警：路线途经【{name}】警戒圈，将被拦截开战！', en: '⚔ Ambush Warning: Path crosses [{name}] guard zone — battle will trigger!' },
+  'map.ambushTitle':    { zh: '⚠ 警戒行军路线', en: '⚠ Guarded March Route' },
+  'cam.orbitKey':       { zh: 'WASD / Q·E', en: 'WASD / Q·E' },
+  'cam.orbitDesc':      { zh: '平滑平移镜头 / Q·E 键丝滑环绕旋转视角', en: 'Smooth Camera Pan / Q & E Orbit Rotation' },
+  'hk.tacticsKey':      { zh: '首回合点友军', en: 'R1 Click Ally' },
+  'hk.tacticsDesc':     { zh: '战前战术布阵：自由换位或调整至前两列 · 侧翼近战触发夹击+12%', en: 'Pre-battle Tactics: Swap allies or move to cols 1–2 · Flanking +12%' },
 };
 
 const UNIT_EN = {
