@@ -8,6 +8,7 @@ import { makeDetailTexture, makeWaterTexture, makeCloudSprite, makeGlowSprite, m
 import { makeOceanMaterial, makeAtmosphereSkyMaterial, bakeShoreDistanceTexture } from './shaders.js';
 import { playRigAnim, updateRigAnim } from './assets/rigging.js';
 import { LANDMARKS, MERCENARY_POOL, ARTIFACTS_FULL, ARTIFACT_SETS, SCENARIOS } from './content.js';
+import { getRegionAt } from './regions.js';
 
 // 日夜循环（秒/周期）与关键帧（明朗白昼 / 琥珀金霞黄昏+薰衣草靛蓝轮廓光 / 清辉银蓝月夜）
 const DAY_LEN = 240;
@@ -617,6 +618,88 @@ function makeCampfireFlameGeo() {
   return mergeStaticGeos(parts);
 }
 
+// ---------- Wave 11 海岸白鸥 / 疆域界碑石柱程序化雕塑几何辅助（零临时显存残留） ----------
+function makeSeagullBodyGeo() {
+  // 轻盈流线型海鸥躯干与窄燕尾（朝向 +Z，与雄鹰宽体尾羽形成鲜明剪影区分）
+  const sh = new THREE.Shape();
+  sh.moveTo(0.0, 0.22);
+  sh.lineTo(0.044, 0.06);
+  sh.lineTo(0.032, -0.10);
+  sh.lineTo(0.078, -0.24);
+  sh.lineTo(0.0, -0.20);
+  sh.lineTo(-0.078, -0.24);
+  sh.lineTo(-0.032, -0.10);
+  sh.lineTo(-0.044, 0.06);
+  sh.closePath();
+  const geo = new THREE.ShapeGeometry(sh, 2);
+  geo.rotateX(-Math.PI / 2);
+  return geo;
+}
+
+function makeSeagullWingGeo() {
+  // 修长优雅的折角海鸥右翼内中段（M 形海鸟轮廓，左翼镜像复用零冗余显存）
+  const sh = new THREE.Shape();
+  sh.moveTo(0.0, 0.055);
+  sh.lineTo(0.26, 0.115);
+  sh.lineTo(0.42, 0.025);
+  sh.lineTo(0.36, -0.055);
+  sh.lineTo(0.18, -0.025);
+  sh.lineTo(0.0, -0.055);
+  sh.closePath();
+  const geo = new THREE.ShapeGeometry(sh, 2);
+  geo.rotateX(-Math.PI / 2);
+  return geo;
+}
+
+function makeSeagullWingTipGeo() {
+  // 海鸥标志性深灰黑翼尖飞羽（与雪白羽翼形成极高辨识度海岸剪影）
+  const sh = new THREE.Shape();
+  sh.moveTo(0.39, 0.032);
+  sh.lineTo(0.60, -0.085);
+  sh.lineTo(0.54, -0.125);
+  sh.lineTo(0.34, -0.052);
+  sh.closePath();
+  const geo = new THREE.ShapeGeometry(sh, 1);
+  geo.rotateX(-Math.PI / 2);
+  return geo;
+}
+
+function makeWaystoneBodyGeo() {
+  // 疆域交界处风化苔藓石刻界碑（阶梯六棱底座 + 锥形四面雕纹石碑 + 颈环石线 + 伴生界石）
+  const parts = [];
+  const plinth = new THREE.CylinderGeometry(0.22, 0.28, 0.16, 6);
+  plinth.translate(0, 0.06, 0);
+  parts.push(plinth);
+  const shaft = new THREE.CylinderGeometry(0.105, 0.17, 0.94, 4);
+  shaft.rotateY(Math.PI / 4);
+  shaft.translate(0, 0.56, 0);
+  parts.push(shaft);
+  const collar = new THREE.BoxGeometry(0.24, 0.075, 0.24);
+  collar.translate(0, 0.84, 0);
+  parts.push(collar);
+  const sideRock = new THREE.DodecahedronGeometry(0.11, 0);
+  sideRock.scale(1.2, 0.72, 1.0);
+  sideRock.translate(0.24, 0.05, 0.14);
+  parts.push(sideRock);
+  return mergeStaticGeos(parts);
+}
+
+function makeWaystoneBrassCapGeo() {
+  // 界碑顶端皇家鎏金黄铜锥帽 + 菱晶宝顶 + 疆域铭牌铜饰框
+  const parts = [];
+  const cap = new THREE.ConeGeometry(0.145, 0.16, 4);
+  cap.rotateY(Math.PI / 4);
+  cap.translate(0, 1.09, 0);
+  parts.push(cap);
+  const finial = new THREE.OctahedronGeometry(0.058, 0);
+  finial.translate(0, 1.22, 0);
+  parts.push(finial);
+  const plaque = new THREE.BoxGeometry(0.16, 0.22, 0.235);
+  plaque.translate(0, 0.62, 0);
+  parts.push(plaque);
+  return mergeStaticGeos(parts);
+}
+
 export class WorldMap {
   /**
    * @param {THREE.Scene} scene
@@ -752,10 +835,12 @@ export class WorldMap {
       this.hero.moveMax = DIFF.moveMax;
       this.placeObjects();
     }
-    // Wave 8/9/10 活世界细节：临海木制码头 + 港湾泊船 + 皇家石拱堤道/路畔石墙 + 荒野古石冢/旅人营火（100% 注册进 _veg 迷雾联动）+ 炊烟与高山云雾微粒池
+    // Wave 8/9/10/11 活世界细节：临海木制码头 + 港湾泊船 + 盘旋海岸白鸥 + 皇家石拱堤道/疆域界碑 + 荒野古石冢/旅人营火 + 炊烟与高山云雾微粒池
     this.buildCoastalPiers();
     this.buildHarborSailboats();
+    this.buildCoastalSeagulls();
     this.buildRoadCauseways();
+    this.buildRegionalWaystones();
     this.buildWildernessCairnsAndCampfires();
     this.buildSmokeWisps();
     this.buildMountainMist();
@@ -817,9 +902,10 @@ export class WorldMap {
     ];
     for (let i = 0; i < nStars; i++) {
       const a = Math.random() * Math.PI * 2;
-      const e = 0.05 + Math.pow(Math.random(), 0.78) * (Math.PI * 0.44);
+      // 略微压低最低星穹仰角（e = 0.015..0.44），确保默认俯仰机位下地平线上方亦可见数十颗闪烁繁星
+      const e = 0.015 + Math.pow(Math.random(), 0.96) * (Math.PI * 0.425);
       starPos[i * 3] = Math.cos(a) * Math.cos(e) * 222;
-      starPos[i * 3 + 1] = Math.sin(e) * 222 + 4;
+      starPos[i * 3 + 1] = Math.sin(e) * 222 + 1.2;
       starPos[i * 3 + 2] = Math.sin(a) * Math.cos(e) * 222;
       const tier = Math.random();
       starSize[i] = tier > 0.91 ? rand(4.2, 6.2) : (tier > 0.68 ? rand(2.4, 3.8) : rand(1.2, 2.2));
@@ -858,10 +944,11 @@ export class WorldMap {
         varying float vBig;
         void main() {
           vColor = aColor;
-          float tw = 0.62 + 0.38 * sin(uTime * aSpeed + aPhase);
+          float lowHorizon = 1.0 - smoothstep(3.0, 56.0, position.y);
+          float tw = (0.62 + 0.38 * sin(uTime * aSpeed + aPhase)) * (1.0 + 0.55 * lowHorizon);
           vTwinkle = tw;
           vBig = smoothstep(3.4, 5.2, aSize);
-          gl_PointSize = aSize * uPixelRatio * (0.86 + 0.24 * tw);
+          gl_PointSize = aSize * uPixelRatio * (0.86 + 0.24 * min(tw, 1.35)) * (1.0 + 0.16 * lowHorizon);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
@@ -1718,10 +1805,12 @@ export class WorldMap {
     const nP = 110;
     const wPos = new Float32Array(nP * 3);
     const wSeed = new Float32Array(nP);
+    const wY = new Float32Array(nP);
     const wStart = this.castlePos ? this.tileWorld(this.castlePos.x, this.castlePos.y) : { x: 0, z: 0 };
     for (let pi = 0; pi < nP; pi++) {
       wPos[pi * 3] = wStart.x + rand(-26, 26);
-      wPos[pi * 3 + 1] = rand(1.4, 12.5);
+      wY[pi] = rand(0.9, wMode === 'snow' ? 9.0 : 5.4);
+      wPos[pi * 3 + 1] = wY[pi];
       wPos[pi * 3 + 2] = wStart.z + rand(-26, 26);
       wSeed[pi] = rand(0, Math.PI * 2);
     }
@@ -1738,52 +1827,108 @@ export class WorldMap {
       depthWrite: false,
       blending: wMode === 'snow' ? THREE.NormalBlending : THREE.AdditiveBlending,
     });
-    for (let pi = 0; pi < nP; pi++) {
-      wPos[pi * 3 + 1] = rand(0.9, wMode === 'snow' ? 9.0 : 5.4);
-    }
     this.weatherPoints = new THREE.Points(wGeo, wMat);
     this.weatherPoints.frustumCulled = false;
     this.weatherPoints.userData.seeds = wSeed;
+    this.weatherPoints.userData.ys = wY;
     this.scene.add(this.weatherPoints);
 
-    // 夜间林间奇幻萤火虫（复用共享光点纹理，黄昏与黑夜于已探索密林间轻盈浮舞，白昼与未探索迷雾自动隐匿）
-    const forestSpots = [];
+    // Wave 11：单批次池化昼夜生态微粒场（白昼为已探索草甸与林间空地的暖金阳光花粉/蝶尘，黄昏与静夜无缝转为琥珀翠绿脉动林间萤火虫；
+    // 复用共享 makeSoftParticleTexture 零新增贴图，严格逐粒子 aAlpha 战争迷雾遮蔽，零每帧分配！）
+    const clearingSpots = [];
     for (let x = 2; x < MW - 2; x++) for (let y = 2; y < MH - 2; y++) {
-      if (this.type[x][y] === 'forest') forestSpots.push([x, y]);
+      const t = this.type[x][y];
+      if (t === 'forest') clearingSpots.push([x, y, 1.0]);
+      else if (t === 'grass' && ((x * 11 + y * 17) % 3 === 0)) clearingSpots.push([x, y, 0.0]);
     }
-    if (forestSpots.length) {
-      const fCnt = Math.min(48, forestSpots.length * 2);
+    if (clearingSpots.length) {
+      const fCnt = Math.min(72, Math.max(36, clearingSpots.length));
       const fPos = new Float32Array(fCnt * 3);
       const fBase = new Float32Array(fCnt * 3);
       const fPh = new Float32Array(fCnt);
+      const fSize = new Float32Array(fCnt);
+      const fAlpha = new Float32Array(fCnt);
+      const fKind = new Float32Array(fCnt);
       const fTileOf = new Int16Array(fCnt * 2);
       for (let fi = 0; fi < fCnt; fi++) {
-        const [fx, fy] = forestSpots[Math.floor(Math.random() * forestSpots.length)];
+        const [fx, fy, kind] = clearingSpots[Math.floor((fi * 37 + Math.random() * clearingSpots.length) % clearingSpots.length)];
         const fw = this.tileWorld(fx, fy);
-        const bx = fw.x + rand(-0.9, 0.9), by = fw.y + rand(0.55, 1.85), bz = fw.z + rand(-0.9, 0.9);
+        const bx = fw.x + rand(-0.92, 0.92), by = fw.y + rand(0.45, 1.85), bz = fw.z + rand(-0.92, 0.92);
         fPos[fi * 3] = fBase[fi * 3] = bx;
-        fPos[fi * 3 + 1] = fBase[fi * 3 + 1] = by;
+        fPos[fi * 3 + 1] = -30;
+        fBase[fi * 3 + 1] = by;
         fPos[fi * 3 + 2] = fBase[fi * 3 + 2] = bz;
         fPh[fi] = rand(0, Math.PI * 2);
+        fSize[fi] = kind > 0.5 ? rand(0.42, 0.64) : rand(0.32, 0.52);
+        fAlpha[fi] = 0;
+        fKind[fi] = kind;
         fTileOf[fi * 2] = fx; fTileOf[fi * 2 + 1] = fy;
       }
       const fGeo = new THREE.BufferGeometry();
       fGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3));
-      const fMat = new THREE.PointsMaterial({
-        map: makeSoftParticleTexture(),
-        color: 0xd9f99d,
-        size: 0.44,
+      fGeo.setAttribute('aSize', new THREE.BufferAttribute(fSize, 1));
+      fGeo.setAttribute('aAlpha', new THREE.BufferAttribute(fAlpha, 1));
+      fGeo.setAttribute('aPhase', new THREE.BufferAttribute(fPh, 1));
+      fGeo.setAttribute('aKind', new THREE.BufferAttribute(fKind, 1));
+      const scBiome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
+      const dayColHex = scBiome === 'ashen' ? 0xfdba74 : (scBiome === 'highland' ? 0xe0f2fe : 0xffe899);
+      const nightColHex = scBiome === 'ashen' ? 0xff9f38 : 0xcbf976;
+      const fMat = new THREE.ShaderMaterial({
         transparent: true,
-        opacity: 0,
-        alphaTest: 0.02,
         depthTest: true,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
+        uniforms: {
+          uTex: { value: makeSoftParticleTexture() }, // 复用全局共享柔光粒子贴图，零显存新增
+          uTime: { value: 0 },
+          uNightAmt: { value: 0 },
+          uDayCol: { value: new THREE.Color(dayColHex) },
+          uNightCol: { value: new THREE.Color(nightColHex) },
+          uPixelRatio: { value: Math.min(typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1, 2) },
+        },
+        vertexShader: /* glsl */`
+          attribute float aSize;
+          attribute float aAlpha;
+          attribute float aPhase;
+          attribute float aKind;
+          uniform float uTime;
+          uniform float uNightAmt;
+          uniform vec3 uDayCol;
+          uniform vec3 uNightCol;
+          uniform float uPixelRatio;
+          varying vec3 vColor;
+          varying float vAlpha;
+          void main() {
+            float blinkDay = 0.68 + 0.32 * sin(uTime * 1.9 + aPhase);
+            float blinkNight = 0.24 + 0.76 * pow(0.5 + 0.5 * sin(uTime * 2.8 + aPhase * 1.7), 2.1);
+            float blink = mix(blinkDay, blinkNight, uNightAmt);
+            float sizeBoost = mix(0.92, 1.24 + 0.18 * aKind, uNightAmt);
+            vColor = mix(uDayCol, mix(uNightCol, vec3(1.0, 0.91, 0.48), 0.32 * (1.0 - aKind)), uNightAmt);
+            vAlpha = aAlpha * blink * mix(0.46, 0.92, uNightAmt);
+            vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+            gl_PointSize = clamp((aSize * sizeBoost * 240.0 * uPixelRatio) / max(-mvPosition.z, 1.0), 0.0, 36.0);
+            gl_Position = projectionMatrix * mvPosition;
+          }
+        `,
+        fragmentShader: /* glsl */`
+          uniform sampler2D uTex;
+          varying vec3 vColor;
+          varying float vAlpha;
+          void main() {
+            if (vAlpha <= 0.004) discard;
+            vec4 tex = texture2D(uTex, gl_PointCoord);
+            float a = tex.a * vAlpha;
+            if (a <= 0.004) discard;
+            gl_FragColor = vec4(vColor, a);
+          }
+        `,
       });
       this.fireflies = new THREE.Points(fGeo, fMat);
-      this.fireflies.userData = { base: fBase, ph: fPh, tileOf: fTileOf };
-      this.fireflies.visible = false;
+      this.fireflies.frustumCulled = false;
+      this.fireflies.renderOrder = 6;
+      this.fireflies.userData = { base: fBase, ph: fPh, kind: fKind, tileOf: fTileOf };
       this.scene.add(this.fireflies);
+      this._meadowMotePoints = this.fireflies;
     }
   }
 
@@ -1925,6 +2070,28 @@ export class WorldMap {
       this._stepRingGeo.rotateX(-Math.PI / 2);
       this._stepRingGeo.userData.shared = true;
     }
+    if (!this._seagullBodyGeo) {
+      this._seagullBodyGeo = makeSeagullBodyGeo();
+      this._seagullBodyGeo.userData.shared = true;
+    }
+    if (!this._seagullWingGeo) {
+      this._seagullWingGeo = makeSeagullWingGeo();
+      this._seagullWingGeo.userData.shared = true;
+    }
+    if (!this._seagullTipGeo) {
+      this._seagullTipGeo = makeSeagullWingTipGeo();
+      this._seagullTipGeo.userData.shared = true;
+    }
+    if (!this._obeliskAuraShellGeo) {
+      const shGeo = new THREE.CylinderGeometry(0.24, 0.46, 2.35, 4, 4, true);
+      shGeo.rotateY(Math.PI / 4);
+      shGeo.userData.shared = true;
+      this._obeliskAuraShellGeo = shGeo;
+    }
+    if (!this._obeliskRuneMoteGeo) {
+      this._obeliskRuneMoteGeo = new THREE.OctahedronGeometry(0.062, 0);
+      this._obeliskRuneMoteGeo.userData.shared = true;
+    }
     if (this._prewarmGroup) {
       this.scene.remove(this._prewarmGroup);
       disposeObject3D(this._prewarmGroup);
@@ -1940,6 +2107,8 @@ export class WorldMap {
       this._auraRingGeo, this._auraGemGeo, this._castleBurstRingGeo, this._castleBurstBeamGeo,
       this._rippleOuterGeo, this._rippleInnerGeo, this._sparkleGeo, this._sparkleRingGeo,
       this._sparkleDiscGeo, this._readyRingGeo, this._stepRingGeo,
+      this._seagullBodyGeo, this._seagullWingGeo, this._seagullTipGeo,
+      this._obeliskAuraShellGeo, this._obeliskRuneMoteGeo,
       this._butterflyWingGeo, this._hawkBodyGeo, this._hawkWingGeo,
     ].filter(Boolean);
     let lastMesh = null;
@@ -3613,6 +3782,96 @@ export class WorldMap {
     this._harborBoatMeta = { vegGroup, items: boats };
   }
 
+  /** Wave 11：盘旋于港湾与碧海码头的 7 只优雅海岸白鸥（与高山褐色雄鹰剪影/高度/椭圆航迹鲜明区分，严格受迷雾遮蔽且零每帧分配） */
+  buildCoastalSeagulls() {
+    this.seagulls = [];
+    if (!this._seagullBodyGeo) this._prewarmSharedEffectGeos();
+    const isAshen = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome === 'ashen';
+    this._seagullBodyMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0xdad5cf : 0xf6f9fc, roughness: 0.80, metalness: 0.02, envMapIntensity: 0.30, side: THREE.DoubleSide,
+    });
+    this._seagullWingMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0xc2bcb5 : 0xe4edf6, roughness: 0.82, metalness: 0.02, envMapIntensity: 0.30, side: THREE.DoubleSide,
+    });
+    this._seagullTipMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0x2c282b : 0x3b4452, roughness: 0.84, metalness: 0.04, envMapIntensity: 0.28, side: THREE.DoubleSide,
+    });
+
+    // 优先围绕渔港码头与开阔临海湾岸选取 7 处锚点（锚定陆岸格以便严格迷雾隐匿）
+    const anchors = [];
+    for (const p of (this._coastalPierTiles || [])) {
+      const w = this.tileWorld(p.x, p.y);
+      anchors.push({
+        tx: p.x, ty: p.y,
+        cx: w.x + p.dx * 2.6, cz: w.z + p.dy * 2.6,
+        rx: rand(3.2, 4.8), rz: rand(2.2, 3.4),
+        tilt: Math.atan2(p.dx, p.dy),
+      });
+    }
+    const coastPool = [];
+    const card4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (let x = 2; x < MW - 2; x += 2) for (let y = 2; y < MH - 2; y += 2) {
+      if (this.type[x][y] !== 'grass') continue;
+      for (const [dx, dy] of card4) {
+        if (this.type[x + dx]?.[y + dy] === 'water' && this.type[x + dx * 2]?.[y + dy * 2] === 'water') {
+          coastPool.push({ x, y, dx, dy });
+          break;
+        }
+      }
+    }
+    while (anchors.length < 7 && coastPool.length) {
+      const pickIdx = Math.floor(Math.random() * coastPool.length);
+      const c = coastPool.splice(pickIdx, 1)[0];
+      if (anchors.some(a => Math.hypot(a.tx - c.x, a.ty - c.y) < 4.5) && coastPool.length > 3) continue;
+      const w = this.tileWorld(c.x, c.y);
+      anchors.push({
+        tx: c.x, ty: c.y,
+        cx: w.x + c.dx * 2.8, cz: w.z + c.dy * 2.8,
+        rx: rand(3.4, 5.2), rz: rand(2.3, 3.6),
+        tilt: Math.atan2(c.dx, c.dy),
+      });
+    }
+
+    for (let gi = 0; gi < anchors.length; gi++) {
+      const anc = anchors[gi];
+      const gg = new THREE.Group();
+      gg.rotation.order = 'YXZ';
+      const body = new THREE.Mesh(this._seagullBodyGeo, this._seagullBodyMat);
+      const wingRGrp = new THREE.Group();
+      wingRGrp.position.set(0.025, 0.01, 0.02);
+      wingRGrp.add(
+        new THREE.Mesh(this._seagullWingGeo, this._seagullWingMat),
+        new THREE.Mesh(this._seagullTipGeo, this._seagullTipMat)
+      );
+      const wingLGrp = new THREE.Group();
+      wingLGrp.position.set(-0.025, 0.01, 0.02);
+      wingLGrp.scale.x = -1;
+      wingLGrp.add(
+        new THREE.Mesh(this._seagullWingGeo, this._seagullWingMat),
+        new THREE.Mesh(this._seagullTipGeo, this._seagullTipMat)
+      );
+      gg.add(body, wingRGrp, wingLGrp);
+      gg.scale.setScalar(rand(0.76, 0.98));
+      const dir = gi % 2 === 0 ? 1 : -1;
+      gg.userData = {
+        w1: wingLGrp, w2: wingRGrp,
+        tx: anc.tx, ty: anc.ty,
+        cx: anc.cx, cz: anc.cz,
+        rx: anc.rx, rz: anc.rz,
+        cosT: Math.cos(anc.tilt), sinT: Math.sin(anc.tilt),
+        h: rand(3.7, 6.0),
+        ph: rand(0, Math.PI * 2),
+        sp: rand(0.32, 0.48),
+        dir,
+        flapFreq: rand(5.8, 7.2),
+        glideOffset: rand(0, Math.PI * 2),
+      };
+      gg.visible = false;
+      this.scene.add(gg);
+      this.seagulls.push(gg);
+    }
+  }
+
   /** Wave 8：单批次复用池化烟囱与矿炉升腾炊烟系统（约 60 枚柔光粒子，严格受战争迷雾遮蔽，零每帧分配与显存泄漏） */
   buildSmokeWisps() {
     const emitters = [];
@@ -3902,6 +4161,87 @@ export class WorldMap {
         base: [rsWall.instanceMatrix.array.slice(), rsCoping.instanceMatrix.array.slice()],
       });
     }
+  }
+
+  /** Wave 11：大陆五大疆域交界驿道处的苔藓石刻界碑（带皇家鎏金黄铜顶冠，100% 注册进 _veg 归属陆地路格） */
+  buildRegionalWaystones() {
+    this._veg = this._veg || [];
+    this._frontierWaystones = [];
+    if (!this.pathTiles || !this.pathTiles.size) return;
+
+    const card4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const diag4 = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+    const sc = this.scenario || 'classic';
+    const spots = [];
+
+    const tryScan = (dirs) => {
+      for (const pk of this.pathTiles) {
+        const [rx, ry] = pk.split(',').map(Number);
+        if (!this.inBounds(rx, ry) || this.type[rx][ry] !== 'grass') continue;
+        if (this.objects.has(pk)) continue;
+        if (this.startPos && Math.hypot(rx - this.startPos.x, ry - this.startPos.y) < 2.2) continue;
+        if (this.castlePos && Math.hypot(rx - this.castlePos.x, ry - this.castlePos.y) < 2.2) continue;
+        if (this.enemyCastlePos && Math.hypot(rx - this.enemyCastlePos.x, ry - this.enemyCastlePos.y) < 2.2) continue;
+        if (this.bossPos && Math.hypot(rx - this.bossPos.x, ry - this.bossPos.y) < 2.2) continue;
+        const regA = getRegionAt(rx, ry, sc, MW, MH).id;
+        for (const [dx, dy] of dirs) {
+          const nx = rx + dx, ny = ry + dy;
+          if (!this.inBounds(nx, ny) || !this.pathTiles.has(key(nx, ny))) continue;
+          const regB = getRegionAt(nx, ny, sc, MW, MH).id;
+          if (regA !== regB) {
+            if (spots.every(s => Math.hypot(s.x - rx, s.y - ry) >= 3.6)) {
+              spots.push({ x: rx, y: ry, dx, dy, from: regA, to: regB });
+            }
+            break;
+          }
+        }
+      }
+    };
+    tryScan(card4);
+    if (spots.length < 2) tryScan(diag4);
+    if (!spots.length) return;
+
+    const nW = spots.length;
+    const biome = (SCENARIOS[sc] || SCENARIOS.classic).biome || 'emerald';
+    const stoneHex = biome === 'ashen' ? 0x62575a : (biome === 'highland' ? 0x909ca8 : 0x9a9484);
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.89, metalness: 0.03, envMapIntensity: 0.32 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xe3bc5b, roughness: 0.38, metalness: 0.68, envMapIntensity: 0.42 });
+
+    const wsBody = new THREE.InstancedMesh(makeWaystoneBodyGeo(), stoneMat, nW);
+    const wsCap  = new THREE.InstancedMesh(makeWaystoneBrassCapGeo(), brassMat, nW);
+    wsBody.castShadow = true;
+
+    const dummy = new THREE.Object3D();
+    const colTmp = new THREE.Color();
+    const wsTileOf = new Int32Array(nW * 2);
+    spots.forEach((s, idx) => {
+      const w = this.tileWorld(s.x, s.y);
+      // 垂直于跨疆界道路方向偏置至路肩（远离路心行走通道）
+      const len = Math.hypot(s.dx, s.dy) || 1;
+      const px = -s.dy / len, pz = s.dx / len;
+      const side = idx % 2 === 0 ? 1 : -1;
+      const wx = w.x + px * side * 0.72;
+      const wz = w.z + pz * side * 0.72;
+      const gy = this.sampleVh(clamp(wx / TILE + MW / 2, 0, MW), clamp(wz / TILE + MH / 2, 0, MH));
+      const wy = Math.max(w.y - 0.02, gy - 0.02);
+      const rotY = Math.atan2(s.dx, s.dy);
+      dummy.position.set(wx, wy, wz);
+      dummy.rotation.set(0, rotY, 0);
+      dummy.scale.setScalar(rand(0.94, 1.08));
+      dummy.updateMatrix();
+      wsBody.setMatrixAt(idx, dummy.matrix);
+      wsCap.setMatrixAt(idx, dummy.matrix);
+      wsBody.setColorAt(idx, colTmp.setHex(stoneHex).offsetHSL(rand(-0.01, 0.02), rand(-0.02, 0.02), rand(-0.03, 0.03)));
+      wsTileOf[idx * 2] = s.x; wsTileOf[idx * 2 + 1] = s.y;
+    });
+    wsBody.instanceColor.needsUpdate = true;
+    this.scene.add(wsBody, wsCap);
+    this._veg.push({
+      meshes: [wsBody, wsCap],
+      tileOf: wsTileOf,
+      base: [wsBody.instanceMatrix.array.slice(), wsCap.instanceMatrix.array.slice()],
+    });
+    this._frontierWaystones = spots;
   }
 
   /** Wave 10：荒野驿道与佣兵营地周边的风化苔藓古石冢 & 暖光跃动旅人营火（100% 注册进 _veg 归属陆地草格，零显存泄漏） */
@@ -4892,7 +5232,95 @@ export class WorldMap {
     mesh.userData.readyRing = ring;
   }
 
-  /** 将已参悟/已通关的大地图奇观标记为已完成（熄灭未探索光柱与就绪金环 + 浮标缀以翡翠 ✓） */
+  /** Wave 11：为已参悟方尖碑挂载青金符文共鸣光幕与盘旋升腾符文微晶（全复用预热共享几何体，随 obj.mesh 迷雾隐匿且零显存增量） */
+  _attachObeliskResonance(obj) {
+    const mesh = obj?.mesh;
+    if (!mesh || mesh.userData.obeliskResonance) return;
+    if (!this._obeliskAuraShellGeo || !this._obeliskRuneMoteGeo || !this._readyRingGeo) {
+      this._prewarmSharedEffectGeos();
+    }
+    const grp = new THREE.Group();
+    // 1) 青金蚀刻符文流光柱幕（程序化流动符文光带着色器，零贴图分配）
+    const shellMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: this.time || 0 },
+      },
+      vertexShader: /* glsl */`
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uTime;
+        varying vec2 vUv;
+        void main() {
+          float vFade = smoothstep(0.0, 0.22, vUv.y) * smoothstep(1.0, 0.62, vUv.y);
+          float band1 = smoothstep(0.45, 0.92, sin(vUv.y * 22.0 - uTime * 2.8 + sin(vUv.x * 12.566) * 0.9));
+          float glyph = smoothstep(0.58, 0.95, cos(vUv.x * 25.132 + uTime * 0.9) * sin(vUv.y * 34.0 - uTime * 2.2));
+          float pulse = 0.72 + 0.28 * sin(uTime * 2.4);
+          float alpha = vFade * (0.14 + 0.24 * band1 + 0.28 * glyph) * pulse;
+          if (alpha <= 0.008) discard;
+          vec3 cyan = vec3(0.22, 0.80, 0.98);
+          vec3 gold = vec3(1.00, 0.86, 0.36);
+          vec3 col = mix(cyan, gold, clamp(glyph * 0.85 + 0.25 * band1, 0.0, 1.0));
+          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.68));
+        }
+      `,
+    });
+    const shell = new THREE.Mesh(this._obeliskAuraShellGeo, shellMat);
+    shell.position.y = 1.24;
+    shell.renderOrder = 5;
+    grp.add(shell);
+
+    // 2) 地面青金共鸣符环（复用预热 _readyRingGeo）
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.44,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const ring = new THREE.Mesh(this._readyRingGeo, ringMat);
+    ring.position.y = 0.09;
+    ring.scale.setScalar(0.84);
+    ring.renderOrder = 4;
+    grp.add(ring);
+
+    // 3) 6 枚盘旋升腾的青金符文微晶（全复用预热 _obeliskRuneMoteGeo）
+    const cyanMoteMat = new THREE.MeshBasicMaterial({
+      color: 0x67e8f9, transparent: true, opacity: 0.86, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const goldMoteMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a, transparent: true, opacity: 0.86, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const motes = [];
+    for (let i = 0; i < 6; i++) {
+      const m = new THREE.Mesh(this._obeliskRuneMoteGeo, i % 2 === 0 ? cyanMoteMat : goldMoteMat);
+      m.renderOrder = 6;
+      grp.add(m);
+      motes.push({
+        mesh: m,
+        ang0: (i / 6) * Math.PI * 2,
+        phase: i / 6,
+        radius: 0.44 + (i % 2) * 0.14,
+      });
+    }
+    mesh.add(grp);
+    mesh.userData.obeliskResonance = { grp, shellMat, ring, motes };
+  }
+
+  /** 将已参悟/已通关的大地图奇观标记为已完成（熄灭未探索光柱与就绪金环 + 方尖碑点亮青金共鸣 + 浮标缀以翡翠 ✓） */
   markLandmarkVisited(obj) {
     if (!obj || obj.kind !== 'landmark') return;
     if (obj.mesh?.userData?.unvisitedBeam) {
@@ -4900,6 +5328,9 @@ export class WorldMap {
     }
     if (obj.mesh?.userData?.readyRing) {
       obj.mesh.userData.readyRing.visible = false;
+    }
+    if (obj.data?.landmark === 'obelisk') {
+      this._attachObeliskResonance(obj);
     }
     if (!obj.label) return;
     const def = LANDMARKS[obj.data.landmark] || { name: '奇观' };
@@ -5107,6 +5538,7 @@ export class WorldMap {
     this.fogMesh = null;
     this._veg = null;
     this.fireflies = null;
+    this._meadowMotePoints = null;
     this.weatherPoints = null;
     this._smokePoints = null;
     this._smokeEmitters = null;
@@ -5116,6 +5548,7 @@ export class WorldMap {
     this._harborBoatMeta = null;
     this._harborBoatTiles = null;
     this._causewayTiles = null;
+    this._frontierWaystones = null;
     this._wildernessCairns = null;
     this._wildernessCampfires = null;
     this.stars = null;
@@ -5131,7 +5564,9 @@ export class WorldMap {
       '_auraRingGeo', '_auraGemGeo',
       '_castleBurstRingGeo', '_castleBurstBeamGeo',
       '_rippleOuterGeo', '_rippleInnerGeo', '_sparkleGeo', '_sparkleRingGeo', '_sparkleDiscGeo',
-      '_pathChevronGeo', '_readyRingGeo', '_stepRingGeo', '_butterflyWingGeo', '_hawkBodyGeo', '_hawkWingGeo',
+      '_pathChevronGeo', '_readyRingGeo', '_stepRingGeo', '_butterflyWingGeo',
+      '_hawkBodyGeo', '_hawkWingGeo', '_seagullBodyGeo', '_seagullWingGeo', '_seagullTipGeo',
+      '_obeliskAuraShellGeo', '_obeliskRuneMoteGeo',
     ]) {
       if (this[k]) { this[k].dispose(); this[k] = null; }
     }
@@ -5140,6 +5575,9 @@ export class WorldMap {
     this._prewarmGroup = null;
     this._hawkBodyMat = null;
     this._hawkWingMat = null;
+    this._seagullBodyMat = null;
+    this._seagullWingMat = null;
+    this._seagullTipMat = null;
     for (const mk of ['_pathMatDay1', '_pathMatDay2', '_pathMatDay3', '_pathMatAmbush']) {
       if (this[mk]) { this[mk].dispose(); this[mk] = null; }
     }
@@ -5181,6 +5619,7 @@ export class WorldMap {
     this.clouds = [];
     this.birds = [];
     this.hawks = [];
+    this.seagulls = [];
     this.butterflies = [];
     this.dustPool = [];
     this.lampMats = [];
@@ -6614,6 +7053,46 @@ export class WorldMap {
         u.w2.rotation.z = flap;
       }
     }
+    // Wave 11：海岸盘旋白鸥椭圆滑翔与振翅（零每帧分配，严格迷雾门控：未探索海岸或未探索陆地上空绝不显露！）
+    if (this.seagulls && this.seagulls.length) {
+      for (const sg of this.seagulls) {
+        const u = sg.userData;
+        const anchorExpl = this.showcaseMode || !this.explored || !!(this.explored[u.tx]?.[u.ty]);
+        if (!anchorExpl) {
+          sg.visible = false;
+          continue;
+        }
+        const dir = u.dir || 1;
+        const a = this.time * u.sp * dir + u.ph;
+        const lx = Math.cos(a) * u.rx;
+        const lz = Math.sin(a) * u.rz;
+        const px = u.cx + lx * u.cosT - lz * u.sinT;
+        const pz = u.cz + lx * u.sinT + lz * u.cosT;
+        const gx = Math.floor(px / TILE + MW / 2);
+        const gy = Math.floor(pz / TILE + MH / 2);
+        const overWater = !this.inBounds(gx, gy) || this.type[gx]?.[gy] === 'water';
+        if (!overWater && !isExploredWorld(px, pz)) {
+          sg.visible = false;
+          continue;
+        }
+        sg.visible = true;
+        const py = u.h + Math.sin(this.time * 1.15 + u.ph) * 0.45;
+        sg.position.set(px, py, pz);
+        // 椭圆切线向量经旋转对齐海鸥机头 +Z
+        const dlx = -Math.sin(a) * u.rx * dir;
+        const dlz = Math.cos(a) * u.rz * dir;
+        const vx = dlx * u.cosT - dlz * u.sinT;
+        const vz = dlx * u.sinT + dlz * u.cosT;
+        sg.rotation.y = Math.atan2(vx, vz);
+        sg.rotation.x = -Math.cos(this.time * 1.15 + u.ph) * 0.06;
+        sg.rotation.z = -dir * 0.20;
+        const glideCycle = 0.5 + 0.5 * Math.sin(this.time * 0.92 + u.glideOffset);
+        const flapAmp = glideCycle > 0.42 ? 0.46 * ((glideCycle - 0.42) / 0.58) : 0.04;
+        const flap = 0.14 + Math.sin(this.time * u.flapFreq + u.ph) * flapAmp;
+        u.w1.rotation.z = -flap;
+        u.w2.rotation.z = flap;
+      }
+    }
     // 扬尘
     if (this.dustPool) {
       for (const d of this.dustPool) {
@@ -6653,29 +7132,26 @@ export class WorldMap {
       }
       const activeMode = (this.weatherMode === 'embers' || nearBossLair)
         ? 'embers'
-        : (nightAmt > 0.38 ? 'fireflies' : this.weatherMode);
-      this._activeParticleBiome = activeMode;
+        : this.weatherMode;
+      this._activeParticleBiome = (nightAmt > 0.38 && activeMode === 'pollen') ? 'fireflies' : activeMode;
       const mat = this.weatherPoints.material;
       const lerpK = Math.min(1, dt * 3.5);
+      const pollenNightScale = Math.max(0.05, 1 - nightAmt * 0.92);
       if (activeMode === 'embers') {
         _PARTICLE_COL_TARGET.setHex(0xff7e2e);
         mat.size = THREE.MathUtils.lerp(mat.size, 0.38, lerpK);
         mat.opacity = THREE.MathUtils.lerp(mat.opacity, 0.80, lerpK);
         mat.blending = THREE.AdditiveBlending;
-      } else if (activeMode === 'fireflies') {
-        _PARTICLE_COL_TARGET.setHex(0xd9f99d);
-        mat.size = THREE.MathUtils.lerp(mat.size, 0.34, lerpK);
-        mat.opacity = THREE.MathUtils.lerp(mat.opacity, 0.54 + Math.sin(this.time * 3.2) * 0.16, lerpK);
-        mat.blending = THREE.AdditiveBlending;
       } else if (activeMode === 'snow') {
         _PARTICLE_COL_TARGET.setHex(0xe0f2fe);
         mat.size = THREE.MathUtils.lerp(mat.size, 0.34, lerpK);
-        mat.opacity = THREE.MathUtils.lerp(mat.opacity, 0.64, lerpK);
+        mat.opacity = THREE.MathUtils.lerp(mat.opacity, 0.64 * (1 - nightAmt * 0.32), lerpK);
         mat.blending = THREE.NormalBlending;
       } else {
+        // 白昼暖阳花粉于夜间强衰减（* Math.max(0.05, 1 - night * 0.92)），让静夜林间萤火独领风骚且深蓝夜海零白点
         _PARTICLE_COL_TARGET.setHex(0xffe899);
         mat.size = THREE.MathUtils.lerp(mat.size, 0.26, lerpK);
-        mat.opacity = THREE.MathUtils.lerp(mat.opacity, 0.44, lerpK);
+        mat.opacity = THREE.MathUtils.lerp(mat.opacity, 0.44 * pollenNightScale, Math.min(1, dt * 6.5));
         mat.blending = THREE.AdditiveBlending;
       }
       mat.color.lerp(_PARTICLE_COL_TARGET, lerpK);
@@ -6683,35 +7159,32 @@ export class WorldMap {
       const pos = this.weatherPoints.geometry.attributes.position;
       const arr = pos.array;
       const seeds = this.weatherPoints.userData.seeds;
+      const ys = this.weatherPoints.userData.ys;
       const n = seeds.length;
       const boxR = 24;
       const span = boxR * 2;
+      const landOnly = activeMode === 'pollen';
       for (let i = 0; i < n; i++) {
         const i3 = i * 3;
         const ph = seeds[i];
+        let ly = ys ? ys[i] : arr[i3 + 1];
         if (activeMode === 'embers') {
           arr[i3] += Math.sin(this.time * 1.5 + ph) * dt * 0.72;
-          arr[i3 + 1] += dt * (1.20 + (i % 5) * 0.16);
+          ly += dt * (1.20 + (i % 5) * 0.16);
           arr[i3 + 2] += Math.cos(this.time * 1.2 + ph) * dt * 0.62;
-          if (arr[i3 + 1] > 8.6) arr[i3 + 1] = 0.8;
-        } else if (activeMode === 'fireflies') {
-          arr[i3] += Math.sin(this.time * 1.25 + ph) * dt * 0.58;
-          arr[i3 + 1] += Math.sin(this.time * 1.85 + ph * 1.7) * dt * 0.32;
-          arr[i3 + 2] += Math.cos(this.time * 1.05 + ph) * dt * 0.58;
-          if (arr[i3 + 1] > 4.6) arr[i3 + 1] -= dt * 1.8;
-          if (arr[i3 + 1] < 0.9) arr[i3 + 1] = 1.1;
+          if (ly > 8.6) ly = 0.8;
         } else if (activeMode === 'snow') {
           arr[i3] += (0.55 + Math.sin(this.time * 1.2 + ph) * 0.45) * dt;
-          arr[i3 + 1] -= dt * (0.95 + (i % 4) * 0.14);
+          ly -= dt * (0.95 + (i % 4) * 0.14);
           arr[i3 + 2] += Math.cos(this.time * 0.9 + ph) * dt * 0.35;
-          if (arr[i3 + 1] < 0.9) arr[i3 + 1] = 9.2;
+          if (ly < 0.9) ly = 9.2;
         } else {
-          // 翡翠山谷阳光花粉与轻盈花瓣（低中空漂浮，不遮挡镜头）
+          // 翡翠山谷阳光花粉与轻盈花瓣（严格约束在已探索陆地上空，绝不飘散至深蓝海面！）
           arr[i3] += (0.26 + Math.sin(this.time * 0.85 + ph) * 0.44) * dt;
-          arr[i3 + 1] += Math.sin(this.time * 1.35 + ph * 2.0) * dt * 0.24;
+          ly += Math.sin(this.time * 1.35 + ph * 2.0) * dt * 0.24;
           arr[i3 + 2] += Math.cos(this.time * 0.72 + ph) * dt * 0.42;
-          if (arr[i3 + 1] > 5.4) arr[i3 + 1] -= dt * 1.5;
-          if (arr[i3 + 1] < 0.9) arr[i3 + 1] = 4.6;
+          if (ly > 5.4) ly -= dt * 1.5;
+          if (ly < 0.9) ly = 4.6;
         }
         // 随镜头平滑环形包裹，确保移至任意生态区域始终充盈氛围微粒
         const dx = arr[i3] - focus.x;
@@ -6720,35 +7193,53 @@ export class WorldMap {
         else if (dx < -boxR) arr[i3] += span;
         if (dz > boxR) arr[i3 + 2] -= span;
         else if (dz < -boxR) arr[i3 + 2] += span;
+        if (ys) ys[i] = ly;
+        if (landOnly) {
+          const wtx = Math.floor(arr[i3] / TILE + MW / 2);
+          const wty = Math.floor(arr[i3 + 2] / TILE + MH / 2);
+          const onLand = this.inBounds(wtx, wty) && this.type[wtx][wty] !== 'water' &&
+            (this.showcaseMode || !this.explored || !!(this.explored[wtx]?.[wty]));
+          arr[i3 + 1] = onLand ? ly : -30;
+        } else {
+          arr[i3 + 1] = ly;
+        }
       }
       pos.needsUpdate = true;
     }
-    // 夜间林间奇幻萤火虫平滑呼吸与渐隐渐现（未探索林地压入地底隐藏，不透迷雾）
+    // Wave 11：昼夜草甸暖阳花粉 / 林间脉动萤火虫微粒池更新（白昼暖金微尘，入夜无缝化作脉动萤火；未探索迷雾逐粒子归零隐藏！）
     if (this.fireflies) {
-      if (nightAmt < 0.05) {
-        this.fireflies.visible = false;
-      } else {
-        this.fireflies.visible = true;
-        this.fireflies.material.opacity = nightAmt * (0.64 + Math.sin(this.time * 3.1) * 0.22);
-        const fPos = this.fireflies.geometry.attributes.position;
-        const arr = fPos.array;
-        const base = this.fireflies.userData.base;
-        const seeds = this.fireflies.userData.ph;
-        const tileOf = this.fireflies.userData.tileOf;
-        for (let fi = 0; fi < seeds.length; fi++) {
-          const i3 = fi * 3, sp = seeds[fi];
-          const expl = !tileOf || this.showcaseMode || !this.explored
-            || !!(this.explored[tileOf[fi * 2]]?.[tileOf[fi * 2 + 1]]);
-          if (!expl) {
-            arr[i3 + 1] = -20;
-            continue;
-          }
-          arr[i3] = base[i3] + Math.sin(this.time * 1.1 + sp) * 0.45;
-          arr[i3 + 1] = base[i3 + 1] + Math.sin(this.time * 1.7 + sp * 1.4) * 0.28;
-          arr[i3 + 2] = base[i3 + 2] + Math.cos(this.time * 0.95 + sp) * 0.45;
-        }
-        fPos.needsUpdate = true;
+      const fMat = this.fireflies.material;
+      if (fMat?.uniforms) {
+        fMat.uniforms.uTime.value = this.time;
+        fMat.uniforms.uNightAmt.value = nightAmt;
       }
+      const fPos = this.fireflies.geometry.attributes.position;
+      const fAlpha = this.fireflies.geometry.attributes.aAlpha;
+      const arr = fPos.array;
+      const aArr = fAlpha.array;
+      const base = this.fireflies.userData.base;
+      const seeds = this.fireflies.userData.ph;
+      const kinds = this.fireflies.userData.kind;
+      const tileOf = this.fireflies.userData.tileOf;
+      for (let fi = 0; fi < seeds.length; fi++) {
+        const i3 = fi * 3, sp = seeds[fi];
+        const expl = !tileOf || this.showcaseMode || !this.explored
+          || !!(this.explored[tileOf[fi * 2]]?.[tileOf[fi * 2 + 1]]);
+        if (!expl) {
+          arr[i3 + 1] = -30;
+          aArr[fi] = 0;
+          continue;
+        }
+        const isWood = kinds && kinds[fi] > 0.5;
+        const driftSp = isWood ? 1.05 : 0.78;
+        arr[i3] = base[i3] + Math.sin(this.time * driftSp + sp) * 0.48;
+        arr[i3 + 1] = base[i3 + 1] + Math.sin(this.time * (driftSp + 0.55) + sp * 1.4) * 0.28;
+        arr[i3 + 2] = base[i3 + 2] + Math.cos(this.time * (driftSp - 0.12) + sp) * 0.48;
+        // 白昼草甸微尘更显，夜间林间萤火更盛
+        aArr[fi] = isWood ? (0.55 + nightAmt * 0.45) : (0.85 - nightAmt * 0.22);
+      }
+      fPos.needsUpdate = true;
+      fAlpha.needsUpdate = true;
     }
     // Wave 8：池化烟囱与矿炉升腾炊烟微粒更新（零每帧分配，严格隐匿未探索迷雾烟源）
     if (this._smokePoints && this._smokeEmitters && this._smokeEmitters.length) {
@@ -6954,6 +7445,26 @@ export class WorldMap {
         if (o.mesh.userData.campFire) {
           const cf = 0.88 + Math.sin(this.time * 9.5 + o.x) * 0.18;
           o.mesh.userData.campFire.scale.set(cf, cf * 1.2, cf);
+        }
+        if (o.mesh.visible && o.mesh.userData.obeliskResonance) {
+          const res = o.mesh.userData.obeliskResonance;
+          if (res.shellMat?.uniforms?.uTime) res.shellMat.uniforms.uTime.value = this.time;
+          if (res.ring) {
+            const pR = 0.5 + 0.5 * Math.sin(this.time * 2.4 + o.x);
+            res.ring.scale.setScalar(0.80 + pR * 0.12);
+            res.ring.material.opacity = 0.30 + pR * 0.24;
+          }
+          if (res.motes) {
+            for (let mi = 0; mi < res.motes.length; mi++) {
+              const mt = res.motes[mi];
+              const cyc = (this.time * 0.34 + mt.phase) % 1;
+              const ang = mt.ang0 + this.time * 1.15;
+              const rad = mt.radius * (1.0 - cyc * 0.35);
+              mt.mesh.position.set(Math.cos(ang) * rad, 0.26 + cyc * 2.35, Math.sin(ang) * rad);
+              mt.mesh.rotation.y = this.time * 2.6 + mi;
+              mt.mesh.scale.setScalar(Math.sin(cyc * Math.PI) * 1.15);
+            }
+          }
         }
       }
     }
