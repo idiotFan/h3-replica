@@ -4,6 +4,7 @@ import { UNITS, BATTLE, SPELLS } from './config.js';
 import { DIFF, damageCoef } from './difficulty.js';
 import { hexToWorld, hexNeighbors, hexDistance, Tweens, easeLinear, easeOut, rand, randInt, clamp, sfx, disposeObject3D, tiltNode } from './utils.js';
 import { createUnit, createHero, makeObstacle, makeTree } from './assets/factory.js';
+import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel } from './models.js';
 import { playRigAnim, setRigBaseLoop, updateRigAnim } from './assets/rigging.js';
 import { makeDetailTexture, makeCloudSprite, makeSoftParticleTexture, makeHexTileTexture, makeBattleDecalTexture, makeNaturalRockTexture } from './textures.js';
 import { makeAtmosphereSkyMaterial, makeLavaMaterial, makeGrailBeamMaterial, makeMoatWaterMaterial } from './shaders.js';
@@ -462,6 +463,7 @@ export class Battle {
     this.buildArenaDeco(s);
     this._buildBiomeBackdrop(s);
     this.buildHeroPedestals(s);
+    this.buildWarMachines(s);
     this._initAmbientMotes(s);
 
     // 障碍物（攻城战用城墙替代中央随机障碍；普通战放置 6 个战术障碍）
@@ -799,8 +801,11 @@ export class Battle {
         s.add(grp);
       }
     } else if (this.isSiege) {
-      // 攻城战：攻方侧木质攻城防箭盾墙 + 箭矢补给木桶
-      for (const mz of [-2.4, 2.6]) {
+      // 攻城战：攻方侧木质攻城防箭盾墙（若已部署实模战争器械则自动让位防穿模）
+      const shieldZs = [];
+      if (!this.warMachines?.ballista) shieldZs.push(-2.4);
+      if (!this.warMachines?.tent) shieldZs.push(2.6);
+      for (const mz of shieldZs) {
         const shield = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.25, 1.65), woodMat);
         shield.position.set(-OX - 2.65, 0.62, mz);
         shield.rotation.z = -0.22;
@@ -1385,6 +1390,44 @@ export class Battle {
     }
   }
 
+  /** 攻方阵地 3D 战争机器实模（重型弩车 / 弹药补给车 / 战地急救帐篷，全部复用共享几何零显存增长） */
+  buildWarMachines(s) {
+    this.ballistaMesh = null;
+    this.ballistaPos = null;
+    this.tentMesh = null;
+    this.tentPos = null;
+    this.ammoCartMesh = null;
+    const wm = this.warMachines || {};
+    if (wm.ballista) {
+      const bm = makeBallistaModel();
+      const bx = -OX - 2.20, bz = -1.55;
+      bm.position.set(bx, 0, bz);
+      bm.scale.setScalar(1.08);
+      bm.userData.baseX = bx;
+      s.add(bm);
+      this.ballistaMesh = bm;
+      this.ballistaPos = new THREE.Vector3(bx + 0.55, 0.92, bz);
+    }
+    if (wm.ammo_cart) {
+      const ac = makeAmmoCartModel();
+      ac.position.set(-OX - 2.30, 0, 0.85);
+      ac.rotation.y = 0.14;
+      ac.scale.setScalar(1.04);
+      s.add(ac);
+      this.ammoCartMesh = ac;
+    }
+    if (wm.tent) {
+      const tm = makeFirstAidTentModel();
+      const tx = -OX - 2.38, tz = 3.15;
+      tm.position.set(tx, 0, tz);
+      tm.rotation.y = -0.18;
+      tm.scale.setScalar(1.08);
+      s.add(tm);
+      this.tentMesh = tm;
+      this.tentPos = new THREE.Vector3(tx + 0.45, 0.95, tz);
+    }
+  }
+
   // 战场边缘装饰：石砌矮墙 + 垛口石柱 + 炽焰四角火盆（克制 envMapIntensity 突出砌石质感）
   buildArenaDeco(s) {
     const wallTex = getStoneTexture(this.theme.lava ? '#493436' : '#7b7366', this.theme.lava ? '#24181a' : '#4a433b');
@@ -1551,13 +1594,33 @@ export class Battle {
   _triggerRoundMachines() {
     const enemies = this.aliveStacks(1);
     const allies = this.aliveStacks(0);
-    // 1) 重型弩车：从攻方北侧器械位轰出强化重弩箭，附带膛口火花与命中冲击环
+    // 1) 重型弩车：从 3D 实模弩车位转向瞄准并伴随发射后坐力轰出重弩箭，附带膛口火花与命中冲击环
     if (this.warMachines.ballista && enemies.length) {
       const target = [...enemies].sort((a, b) => this.threatOf(b) - this.threatOf(a))[0];
       const dmg = 20 + this.hero.atk * 5;
-      const from = new THREE.Vector3(-OX - 2.35, 1.15, -2.5);
+      const from = this.ballistaPos ? this.ballistaPos.clone() : new THREE.Vector3(-OX - 2.35, 1.15, -1.55);
       const dw = this.hexWorld(target.col, target.row);
-      this.particles.burst(from.x + 0.35, from.y, from.z, { color: 0xffd76b, n: 10, speed: 2.1, up: 0.8, life: 0.34 });
+      if (this.ballistaMesh) {
+        const bm = this.ballistaMesh;
+        const baseX = bm.userData.baseX ?? bm.position.x;
+        const aimYaw = Math.atan2(-(dw.z - bm.position.z), dw.x - bm.position.x);
+        bm.rotation.y = clamp(aimYaw, -0.42, 0.42);
+        const bolt = bm.userData.bolt;
+        if (bolt) bolt.visible = false;
+        Tweens.add({
+          dur: this.dur(0.32), ease: easeOut,
+          onUpdate: k => {
+            if (this._disposed) return;
+            bm.position.x = baseX - Math.sin(k * Math.PI) * 0.22;
+          },
+          onDone: () => {
+            if (this._disposed) return;
+            bm.position.x = baseX;
+            if (bolt) bolt.visible = true;
+          },
+        });
+      }
+      this.particles.burst(from.x + 0.25, from.y, from.z, { color: 0xffd76b, n: 10, speed: 2.1, up: 0.8, life: 0.34 });
       this._spawnArrowProjectile(from, new THREE.Vector3(dw.x, 0.7, dw.z), 0xffd76b, 0.28, () => {
         if (!target.alive || this.over) return;
         this._spawnImpactRing(dw.x, dw.z, 0xffd76b, 1.75);
@@ -1566,7 +1629,7 @@ export class Battle {
         this.checkEnd();
       }, { scale: 1.38, flaming: true });
     }
-    // 2) 战地急救帐篷：治疗最受伤的我方单位（升起翡翠圣愈光柱与升腾光环）
+    // 2) 战地急救帐篷：从 3D 急救帐篷位涌出翡翠圣光脉冲，治疗最受伤的我方单位
     if (this.warMachines.tent && allies.length) {
       const wounded = allies.filter(a => a.count < a.maxCount || a.topHP < a.t.hp);
       if (wounded.length) {
@@ -1578,6 +1641,10 @@ export class Battle {
         t.topHP = pool - (t.count - 1) * t.t.hp;
         this.totalHealed += healAmt;
         this.totalRevived += Math.max(0, t.count - before);
+        if (this.tentPos) {
+          this.particles.burst(this.tentPos.x, this.tentPos.y, this.tentPos.z, { color: 0x4ade80, n: 12, speed: 1.3, up: 2.0, life: 0.65 });
+          this._spawnImpactRing(this.tentPos.x - 0.45, this.tentPos.z, 0x4ade80, 1.45);
+        }
         const tw = this.hexWorld(t.col, t.row);
         this.beamEffect(t, 0x34d399);
         this._spawnAscendingHalo(tw.x, tw.z, 0x4ade80, 1.85, 1.08);
