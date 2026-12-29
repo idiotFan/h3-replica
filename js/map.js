@@ -289,8 +289,12 @@ export class WorldMap {
     }
     const cloudOp = (a.cloud + (b.cloud - a.cloud) * k) * 0.52;
     for (const c of this.clouds) c.material.opacity = cloudOp;
-    // 黄昏与夜间暖光灯火（带柔和烛火呼吸起伏 + 城堡庭院暖金夜灯）
+    // 黄昏与夜间暖光灯火（带柔和烛火呼吸起伏 + 城堡庭院暖金夜灯），同时柔化草甸野花亮度防夜色泛白过曝
     const duskGlow = clamp(starK + (t > 0.72 && t < 0.88 ? Math.sin(((t - 0.72) / 0.16) * Math.PI) * 0.65 : 0), 0, 1);
+    if (this._flowerMats) {
+      const flDim = 1.0 - duskGlow * 0.45;
+      for (const fm of this._flowerMats) fm.color.setRGB(flDim, flDim, flDim);
+    }
     const baseLamp = 0.42 + duskGlow * 1.75;
     for (let i = 0; i < this.lampMats.length; i++) {
       const flick = duskGlow > 0.12 ? (Math.sin(this.time * 4.2 + i * 1.7) * 0.16 * duskGlow) : 0;
@@ -719,12 +723,15 @@ export class WorldMap {
     // 注册进迷雾隐藏机制——否则未探索黑区上会露出绿色小锥体（远看像小树）
     this._veg = this._veg || [];
     this._veg.push({ meshes: [tuft], tileOf: tuftTileOf, base: [tuft.instanceMatrix.array.slice()] });
-    // 野花
+    // 野花（柔和暖奶油与淡彩，避免黄昏/夜间触发泛光变白点）
+    const flowerMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.16 });
     const flower = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(0.07, 6, 5),
-      new THREE.MeshLambertMaterial({ color: 0xffffff }), flowerSpots.length);
+      new THREE.SphereGeometry(0.068, 6, 5),
+      flowerMat, flowerSpots.length);
+    this._flowerMats = this._flowerMats || [];
+    this._flowerMats.push(flowerMat);
     const fColor = new THREE.Color();
-    const palette = [0xffe9f0, 0xffd76b, 0xc58aff, 0xff9a8a, 0xffffff];
+    const palette = [0xd8c8ce, 0xd8be74, 0xb394cf, 0xd4968c, 0xd6d0bc];
     flowerSpots.forEach(([x, y], idx) => {
       const w = this.tileWorld(x, y);
       dummy.position.set(w.x + rand(-0.8, 0.8), w.y + 0.12, w.z + rand(-0.8, 0.8));
@@ -1413,12 +1420,15 @@ export class WorldMap {
       }
       if (flowerSpots.length) {
         const nF = flowerSpots.length;
+        const flMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.16 });
         const flMesh = new THREE.InstancedMesh(
-          new THREE.DodecahedronGeometry(0.10, 0),
-          new THREE.MeshBasicMaterial({ color: 0xffffff }),
+          new THREE.DodecahedronGeometry(0.095, 0),
+          flMat,
           nF
         );
-        const fPalette = [0xfef08a, 0xffffff, 0xf9a8d4, 0xc4b5fd, 0xfde047];
+        this._flowerMats = this._flowerMats || [];
+        this._flowerMats.push(flMat);
+        const fPalette = [0xdac97e, 0xd6d0bc, 0xd49ab8, 0xb3a5d9, 0xd4bb68];
         const fc = new THREE.Color();
         const fTileOf = new Int32Array(nF * 2);
         flowerSpots.forEach(([x, y], idx) => {
@@ -2198,7 +2208,7 @@ export class WorldMap {
   _attachLandmarkReadyRing(mesh, visible = true) {
     if (!mesh || mesh.userData.readyRing) return;
     if (!this._readyRingGeo) {
-      this._readyRingGeo = new THREE.RingGeometry(0.92, 1.14, 32);
+      this._readyRingGeo = new THREE.RingGeometry(0.74, 0.90, 32);
       this._readyRingGeo.rotateX(-Math.PI / 2);
       this._readyRingGeo.userData.shared = true;
     }
@@ -2464,6 +2474,7 @@ export class WorldMap {
     if (this._hoverRestoring) this._hoverRestoring.clear();
     this._queuedGoalMesh = null;
     this._windSwayMeshes = null;
+    this._flowerMats = null;
     this._lavaEmberMat = null;
     this._roadLampMat = null;
     this.rimLight = null;
@@ -4005,8 +4016,8 @@ export class WorldMap {
       } else if (o.kind === 'landmark') {
         if (o.mesh.userData.readyRing && o.mesh.userData.readyRing.visible) {
           const rs = 0.5 + 0.5 * Math.sin(this.time * 2.8 + o.x * 0.9 + o.y * 0.7);
-          o.mesh.userData.readyRing.scale.setScalar(0.94 + rs * 0.14);
-          o.mesh.userData.readyRing.material.opacity = 0.32 + rs * 0.34;
+          o.mesh.userData.readyRing.scale.setScalar(0.95 + rs * 0.08);
+          o.mesh.userData.readyRing.material.opacity = 0.32 + rs * 0.30;
         }
         if (o.mesh.userData.shaderMats) {
           for (const sm of o.mesh.userData.shaderMats) {
