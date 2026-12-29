@@ -411,24 +411,27 @@ function getObsidianTexture() {
   cv.width = cv.height = S;
   const ctx = cv.getContext('2d');
   const rnd = seededRand(4049);
-  ctx.fillStyle = '#241e29';
+  // 校准 HDR ACES 下的黑曜石紫灰基岩明度（富雕凿石砖立体感与炽金龙脉，彻底杜绝压黑！）
+  ctx.fillStyle = '#3d3447';
   ctx.fillRect(0, 0, S, S);
   const rows = 8, cols = 4, rh = S / rows, cw = S / cols;
   for (let r = 0; r < rows; r++) {
     const off = (r % 2) * (cw * 0.5);
     for (let c = -1; c <= cols; c++) {
-      const shade = 0.85 + rnd() * 0.30;
-      const col = new THREE.Color('#342c3d').multiplyScalar(shade);
+      const shade = 0.88 + rnd() * 0.24;
+      const col = new THREE.Color('#5a4f68').multiplyScalar(shade);
       const bx = c * cw + off + 2.5, by = r * rh + 2.5, bw = cw - 5, bh = rh - 5;
       ctx.fillStyle = '#' + col.getHexString();
       ctx.fillRect(bx, by, bw, bh);
-      ctx.fillStyle = 'rgba(245,180,66,0.16)';
-      ctx.fillRect(bx, by, bw, 2.2);
+      ctx.fillStyle = 'rgba(255,204,112,0.24)';
+      ctx.fillRect(bx, by, bw, 2.5);
+      ctx.fillStyle = 'rgba(20,14,26,0.18)';
+      ctx.fillRect(bx, by + bh - 2.5, bw, 2.5);
     }
   }
-  // 细金脉龙纹裂隙
-  ctx.strokeStyle = 'rgba(235,140,36,0.38)';
-  ctx.lineWidth = 2;
+  // 炽金龙纹脉络裂隙
+  ctx.strokeStyle = 'rgba(248,162,48,0.52)';
+  ctx.lineWidth = 2.4;
   for (let i = 0; i < 6; i++) {
     ctx.beginPath();
     let vx = rnd() * S, vy = rnd() * S;
@@ -868,9 +871,11 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     chain.rotation.x = 0.48;
   }
 
-  // 门前双石座烽火火盆（昼夜暖焰律动，保留 braziers 动画钩子）
+  // 门前双石座烽火火盆 + 城垣四角与门楼庭院跃动壁挂火把（全部登记 braziers 错峰摇曳 + userData.lamp 昼夜自发光）
   const brazierCol = enemy ? 0xff4518 : 0xffaa22;
   const brazierMat = matL(brazierCol, { emissive: brazierCol, emissiveIntensity: 1.15, envMapIntensity: 0.45 });
+  const torchFlameMat = matL(enemy ? 0xff4c18 : 0xff9b22, { emissive: enemy ? 0xe6290c : 0xff7a12, emissiveIntensity: 1.24, roughness: 0.34, envMapIntensity: 0.45 });
+  const torchCoreMat = matL(enemy ? 0xffba70 : 0xfff0a2, { emissive: enemy ? 0xff7a22 : 0xffd54f, emissiveIntensity: 1.38, roughness: 0.24, envMapIntensity: 0.45 });
   const braziers = [];
   for (const bx of [-0.66, 0.66]) {
     addMesh(g, boxG(0.24, 0.10, 0.24), trimMat, bx, 0.10, 1.74);
@@ -879,6 +884,36 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     const fl = addMesh(g, octG(0.12), brazierMat, bx, 0.58, 1.74, false);
     fl.userData.lamp = true;
     braziers.push(fl);
+  }
+  const addLivingTorch = (parent, x, y, z, tiltX = 0, tiltZ = 0) => {
+    const holder = new THREE.Group();
+    holder.position.set(x, y, z);
+    holder.rotation.set(tiltX, 0, tiltZ);
+    const bracketMat = enemy ? darkIronMat : ironMat;
+    addMesh(holder, cylG(0.024, 0.028, 0.26, 6), bracketMat, 0, 0.13, 0, false);
+    addMesh(holder, cylG(0.064, 0.036, 0.08, 6), bracketMat, 0, 0.27, 0, false);
+    addMesh(holder, torG(0.064, 0.014, 5, 10), rodMat, 0, 0.31, 0, false).rotation.x = Math.PI / 2;
+    const flamePivot = new THREE.Group();
+    flamePivot.position.set(0, 0.32, 0);
+    const outerFlame = addMesh(flamePivot, coneG(0.056, 0.18, 6), torchFlameMat, 0, 0.08, 0, false);
+    outerFlame.userData.lamp = true;
+    const coreFlame = addMesh(flamePivot, octG(0.040), torchCoreMat, 0, 0.05, 0, false);
+    coreFlame.userData.lamp = true;
+    holder.add(flamePivot);
+    parent.add(holder);
+    braziers.push(flamePivot);
+  };
+  // 四角城垣女墙垛口火把（严对齐垛口正中空隙，零穿模！）
+  for (const [rx, rz] of [[-0.84, 1.41], [0.84, 1.41], [-0.84, -1.41], [0.84, -1.41]]) {
+    addLivingTorch(g, rx, wallTopY + 0.09, rz, 0, 0);
+  }
+  // 门楼正面双壁挂火把 + 内庭门楼后廊双守卫火把
+  for (const sx of [-0.32, 0.32]) {
+    addMesh(g, boxG(0.045, 0.045, 0.10), enemy ? darkIronMat : ironMat, sx, gateTopY - 0.28, 1.65, false);
+    addLivingTorch(g, sx, gateTopY - 0.28, 1.68, 0.30, sx > 0 ? -0.10 : 0.10);
+  }
+  for (const cx of [-0.44, 0.44]) {
+    addLivingTorch(g, cx, gateTopY + 0.09, 1.08, 0, 0);
   }
 
   // 4) 醒目垂挂阵营纹章壁挂挂毯（外城前墙双挂毯 + 前角箭塔正面双竖幡，敌方配锻铁长矛挂杆！）
@@ -1963,7 +1998,7 @@ export function makeLandmarkMesh(kind) {
     }
     case 'dragon_utopia': {
       // 7) AAA 上古龙之圣殿（黑曜金脉三层阶梯金字塔神殿 + 正面台阶 + 双侧雕石龙翼方尖碑 + 熔金祭坛与悬浮龙心晶石）
-      const obsMat = matL(0xffffff, { map: getObsidianTexture(), bumpMap: stoneBump, bumpScale: 0.034, roughness: 0.62, metalness: 0.26, envMapIntensity: 0.44 });
+      const obsMat = matL(0xffffff, { map: getObsidianTexture(), bumpMap: stoneBump, bumpScale: 0.034, roughness: 0.62, metalness: 0.24, emissive: 0x261510, emissiveIntensity: 0.26, envMapIntensity: 0.44 });
       const lavaGlow = matL(0xff722c, { emissive: 0xea580c, emissiveIntensity: 1.18, envMapIntensity: 0.45 });
       // 三级黑曜石阶梯金字塔基台 + 熔岩金沟槽 + 鎏金檐边
       addMesh(g, boxG(2.14, 0.26, 2.04), obsMat, 0, 0.13, -0.04);
@@ -2003,14 +2038,46 @@ export function makeLandmarkMesh(kind) {
       const altarFire = addMesh(g, octG(0.18), lavaGlow, 0, 1.24, -0.04, false);
       altarFire.userData.lamp = true;
       g.userData.campFire = altarFire;
-      // 悬浮炽金龙心晶石 + 旋转鎏金龙环
-      const heart = addMesh(g, octG(0.28),
-        matL(0xfef08a, { emissive: 0xf59e0b, emissiveIntensity: 1.32 }), 0, 2.86, -0.04, false);
+      // 悬浮炽金龙心晶石 + 旋转鎏金龙环与四枚绕行熔金秘晶簇（beaconSpin）+ 中层缓旋龙炎星晶环（grailHalo）
+      const dragonShardAmber = matL(0xfde047, { emissive: 0xf59e0b, emissiveIntensity: 1.32, roughness: 0.24, envMapIntensity: 0.45 });
+      const dragonShardMagma = matL(0xff7838, { emissive: 0xea580c, emissiveIntensity: 1.24, roughness: 0.28, envMapIntensity: 0.45 });
+      const heart = addMesh(g, octG(0.28), dragonShardAmber, 0, 2.86, -0.04, false);
       heart.userData.lamp = true;
       g.userData.floatGem = heart;
-      const dRing = addMesh(g, torG(0.42, 0.032, 6, 18), goldMat, 0, 2.86, -0.04, false);
+      const dragonCrownOrbit = new THREE.Group();
+      dragonCrownOrbit.position.set(0, 2.86, -0.04);
+      const dRing = addMesh(dragonCrownOrbit, torG(0.42, 0.032, 6, 18), goldMat, 0, 0, 0, false);
       dRing.rotation.x = Math.PI / 2.6;
-      g.userData.beaconSpin = dRing;
+      for (let di = 0; di < 4; di++) {
+        const da = (di / 4) * Math.PI * 2;
+        const sx = Math.cos(da) * 0.58, sz = Math.sin(da) * 0.58;
+        const sy = di % 2 === 0 ? 0.10 : -0.10;
+        const shard = addMesh(dragonCrownOrbit, octG(0.095), di % 2 === 0 ? dragonShardAmber : dragonShardMagma, sx, sy, sz, false);
+        shard.scale.set(0.54, 1.85, 0.54);
+        shard.rotation.set(Math.sin(da) * 0.26, -da, -Math.cos(da) * 0.26);
+        shard.userData.lamp = true;
+        const collar = addMesh(dragonCrownOrbit, torG(0.064, 0.013, 5, 10), goldMat, sx, sy, sz, false);
+        collar.rotation.x = Math.PI / 2;
+      }
+      g.add(dragonCrownOrbit);
+      g.userData.beaconSpin = dragonCrownOrbit;
+      // 中层围绕神殿立柱外缘缓旋的 4 枚浮空秘法龙晶碎（挂 grailHalo，水平公转 + 柔和岁差倾角）
+      const dragonMidOrbit = new THREE.Group();
+      dragonMidOrbit.position.set(0, 1.54, -0.04);
+      dragonMidOrbit.rotation.x = Math.PI / 2;
+      addMesh(dragonMidOrbit, torG(0.92, 0.016, 5, 24), goldMat, 0, 0, 0, false);
+      for (let mi = 0; mi < 4; mi++) {
+        const ma = (mi / 4) * Math.PI * 2 + Math.PI / 4;
+        const mx = Math.cos(ma) * 0.94, my = Math.sin(ma) * 0.94;
+        const mz = mi % 2 === 0 ? -0.10 : 0.10;
+        const mShard = addMesh(dragonMidOrbit, octG(0.11), mi % 2 === 0 ? dragonShardMagma : dragonShardAmber, mx, my, mz, false);
+        mShard.scale.set(0.55, 1.85, 0.55);
+        mShard.rotation.x = Math.PI / 2;
+        mShard.userData.lamp = true;
+        addMesh(dragonMidOrbit, torG(0.068, 0.014, 5, 10), goldMat, mx, my, mz, false);
+      }
+      g.add(dragonMidOrbit);
+      g.userData.grailHalo = dragonMidOrbit;
       break;
     }
     case 'seer_hut': {
@@ -2233,7 +2300,7 @@ export function makeLandmarkMesh(kind) {
       pool.rotation.x = -Math.PI / 2;
       pool.userData.lamp = true;
       g.userData.shaderMats = [poolVortex];
-      // 悬浮旋转双晶环与 4 枚环绕魔力晶簇（beaconSpin）
+      // 悬浮旋转双晶环与内外两层环绕魔力晶簇（beaconSpin）+ 高空缓旋星界秘晶冠环（grailHalo）
       const ringHub = new THREE.Group();
       ringHub.position.set(0, 1.12, 0);
       const r1 = addMesh(ringHub, torG(0.66, 0.05, 8, 24), cyanGlow, 0, 0, 0, false);
@@ -2243,16 +2310,46 @@ export function makeLandmarkMesh(kind) {
       r2.rotation.x = -Math.PI * 0.28;
       for (let ci = 0; ci < 4; ci++) {
         const ca = (ci / 4) * Math.PI * 2;
-        const sh = addMesh(ringHub, octG(0.11), ci % 2 === 0 ? vioGlow : cyanGlow, Math.cos(ca) * 0.66, (ci % 2 ? 0.16 : -0.16), Math.sin(ca) * 0.66, false);
-        sh.scale.set(0.65, 1.6, 0.65);
+        const sx = Math.cos(ca) * 0.66, sy = ci % 2 ? 0.16 : -0.16, sz = Math.sin(ca) * 0.66;
+        const sh = addMesh(ringHub, octG(0.11), ci % 2 === 0 ? vioGlow : cyanGlow, sx, sy, sz, false);
+        sh.scale.set(0.65, 1.65, 0.65);
         sh.userData.lamp = true;
+        addMesh(ringHub, torG(0.072, 0.014, 5, 10), goldMat, sx, sy, sz, false).rotation.x = Math.PI / 2;
+        // 交错内环 4 枚精巧秘法晶棱
+        const ia = ca + Math.PI / 4;
+        const ish = addMesh(ringHub, octG(0.068), ci % 2 === 0 ? cyanGlow : vioGlow, Math.cos(ia) * 0.46, ci % 2 ? -0.22 : 0.22, Math.sin(ia) * 0.46, false);
+        ish.scale.set(0.55, 1.75, 0.55);
+        ish.rotation.set(Math.sin(ia) * 0.32, -ia, -Math.cos(ia) * 0.32);
+        ish.userData.lamp = true;
       }
       g.add(ringHub);
       g.userData.beaconSpin = ringHub;
-      const core = addMesh(g, octG(0.26),
-        matL(0xe0f2fe, { emissive: 0x38bdf8, emissiveIntensity: 1.42 }), 0, 1.14, 0, false);
+      // 上层星界秘法晶碎公转冠环（grailHalo，绕竖轴缓旋并伴轻微岁差倾角，6 枚蓝紫棱晶）
+      const upperShardOrbit = new THREE.Group();
+      upperShardOrbit.position.set(0, 1.72, 0);
+      upperShardOrbit.rotation.x = Math.PI / 2;
+      addMesh(upperShardOrbit, torG(0.76, 0.018, 6, 24), goldMat, 0, 0, 0, false);
+      for (let ui = 0; ui < 6; ui++) {
+        const ua = (ui / 6) * Math.PI * 2;
+        const ux = Math.cos(ua) * 0.78, uy = Math.sin(ua) * 0.78;
+        const uz = ui % 2 === 0 ? -0.10 : 0.10;
+        const uShard = addMesh(upperShardOrbit, octG(0.078), ui % 2 === 0 ? cyanGlow : vioGlow, ux, uy, uz, false);
+        uShard.scale.set(0.52, 1.85, 0.52);
+        uShard.rotation.x = Math.PI / 2;
+        uShard.userData.lamp = true;
+      }
+      g.add(upperShardOrbit);
+      g.userData.grailHalo = upperShardOrbit;
+      // 悬浮魔力晶核组（floatGem：主棱晶 + 鎏金赤道符环）
+      const coreGrp = new THREE.Group();
+      coreGrp.position.set(0, 1.14, 0);
+      const core = addMesh(coreGrp, octG(0.25),
+        matL(0xe0f2fe, { emissive: 0x38bdf8, emissiveIntensity: 1.40, envMapIntensity: 0.45 }), 0, 0, 0, false);
       core.userData.lamp = true;
-      g.userData.floatGem = core;
+      const coreRing = addMesh(coreGrp, torG(0.24, 0.018, 5, 16), goldMat, 0, 0, 0, false);
+      coreRing.rotation.x = Math.PI / 2.4;
+      g.add(coreGrp);
+      g.userData.floatGem = coreGrp;
       break;
     }
     case 'grail_site': {
