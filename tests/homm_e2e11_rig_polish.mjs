@@ -390,6 +390,74 @@ async function main() {
     g.ui.closeModal();
     st.hero.artifacts = prevArts;
 
+    // 7) Wave-8 Living World: pooled smoke (_smokePoints), coastal wooden piers (_veg 100% fog-aligned),
+    //    Enemy Dread Citadel gothic lancet lamps (recvShadow=0, dark-pixel < 22%), modal tooltip auto-clear & #region-banner
+    const smokeOk = !!(w._smokePoints && w._smokePoints.isPoints && w._smokeEmitters && w._smokeEmitters.length >= 2);
+    const pierCount = Array.isArray(w._coastalPierTiles) ? w._coastalPierTiles.length : 0;
+    let vegMis = 0, vegTot = 0;
+    for (const grp of (w._veg || [])) {
+      const n = grp.tileOf.length / 2; vegTot += n;
+      for (let i = 0; i < n; i++) {
+        const tx = grp.tileOf[i * 2], ty = grp.tileOf[i * 2 + 1];
+        const expl = !!(w.explored?.[tx]?.[ty]);
+        const hid = !!(grp.hidden && grp.hidden[i] === 1);
+        if (hid !== !expl) vegMis++;
+      }
+    }
+
+    // Enemy Dread Citadel audit (recvShadow=0, gothic crimson lancet lamps, offscreen dark-pixel < 22%)
+    const ecObj = [...w.objects.values()].find(o => o.kind === 'enemyCastle');
+    let ecRecvShadow = -1, ecLampCount = 0, ecDarkPct = 100;
+    if (ecObj?.mesh) {
+      w.revealRadius(ecObj.x, ecObj.y, 5);
+      w.updateFog();
+      ecRecvShadow = 0;
+      ecObj.mesh.traverse(o => {
+        if (o.isMesh) {
+          if (o.receiveShadow) ecRecvShadow++;
+          if (o.userData?.lamp) ecLampCount++;
+        }
+      });
+      const ep = ecObj.mesh.position, W = 400, H = 300;
+      const rr = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
+      rr.setSize(W, H); rr.outputColorSpace = THREE.SRGBColorSpace;
+      rr.toneMapping = THREE.ACESFilmicToneMapping; rr.toneMappingExposure = 1.15;
+      const cam = new THREE.PerspectiveCamera(50, W / H, 0.1, 500);
+      cam.position.set(ep.x + 2, ep.y + 3.2, ep.z + 11);
+      cam.lookAt(ep.x, ep.y + 1.3, ep.z);
+      rr.render(w.scene, cam);
+      const c2 = document.createElement('canvas');
+      c2.width = W; c2.height = H;
+      const ctx2 = c2.getContext('2d');
+      ctx2.drawImage(rr.domElement, 0, 0);
+      const b = ctx2.getImageData(0, 0, W, H).data;
+      let blk = 0, n = 0;
+      for (let y = Math.floor(H * 0.25); y < H * 0.72; y++)
+        for (let x = Math.floor(W * 0.30); x < W * 0.70; x++) {
+          const i = (y * W + x) * 4; n++;
+          if (b[i] < 25 && b[i + 1] < 25 && b[i + 2] < 25) blk++;
+        }
+      rr.dispose();
+      ecDarkPct = +(blk / n * 100).toFixed(1);
+    }
+
+    // Modal tooltip auto-clear
+    g.ui.showTooltip(120, 120, '<b>Hover Test</b>');
+    const ttVisibleBefore = !document.getElementById('tooltip')?.classList.contains('hidden');
+    g.ui.openModal('<div>Tooltip Clear Check</div>');
+    const ttHiddenOnOpen = !!document.getElementById('tooltip')?.classList.contains('hidden');
+    g.ui.closeModal();
+
+    // Cinematic #region-banner display & Photo Mode suppression
+    const rbEl = g.ui.showRegionDiscovery({ name: '王室翡翠河谷', color: '#fbbf24' }, { xp: 60 });
+    const rbShown = !!rbEl && !!document.getElementById('region-banner');
+    g.ui.hideRegionDiscovery();
+    g.togglePhotoMode(true);
+    const rbBlockedInPhoto = g.ui.showRegionDiscovery({ name: '王室翡翠河谷', color: '#fbbf24' }, { xp: 60 }) === null
+      && !document.getElementById('region-banner');
+    g.togglePhotoMode(false);
+    g.ui.hideRegionDiscovery();
+
     return {
       renderedIcons, dupIds, brokenRefs, extUrls,
       baseLabelY: +baseLabelY.toFixed(2),
@@ -400,6 +468,9 @@ async function main() {
       wfOk, castleDotOk,
       filterCount, allCards, filteredCards,
       activeSetSlots, partialSetSlots, activeSetPills,
+      smokeOk, smokeEmitters: w._smokeEmitters?.length || 0, pierCount, vegTot, vegMis,
+      ecRecvShadow, ecLampCount, ecDarkPct,
+      ttVisibleBefore, ttHiddenOnOpen, rbShown, rbBlockedInPhoto,
     };
   })()`);
 
@@ -433,12 +504,27 @@ async function main() {
     p2MapAudit.activeSetSlots >= 2 && p2MapAudit.activeSetPills >= 2 && p2MapAudit.partialSetSlots >= 1,
     JSON.stringify({ activeSetSlots: p2MapAudit.activeSetSlots, partialSetSlots: p2MapAudit.partialSetSlots, activeSetPills: p2MapAudit.activeSetPills })
   );
+  check(
+    `Wave-8 池化炊烟 (_smokePoints, ${p2MapAudit.smokeEmitters} 烟源) 与临海木码头 (${p2MapAudit.pierCount} 座) 及 _veg 迷雾 100% 对齐 (${p2MapAudit.vegTot} 实例, mis=${p2MapAudit.vegMis})`,
+    p2MapAudit.smokeOk && p2MapAudit.pierCount >= 2 && p2MapAudit.vegMis === 0,
+    JSON.stringify({ smokeOk: p2MapAudit.smokeOk, pierCount: p2MapAudit.pierCount, vegTot: p2MapAudit.vegTot, vegMis: p2MapAudit.vegMis })
+  );
+  check(
+    `敌方暗黑哥特要塞 (enemyCastle) 零阴影穿帮、猩红尖拱窗灯 (${p2MapAudit.ecLampCount} 盏) 且暗像素 < 22% (${p2MapAudit.ecDarkPct}%)`,
+    p2MapAudit.ecRecvShadow === 0 && p2MapAudit.ecLampCount >= 4 && p2MapAudit.ecDarkPct < 22,
+    JSON.stringify({ ecRecvShadow: p2MapAudit.ecRecvShadow, ecLampCount: p2MapAudit.ecLampCount, ecDarkPct: p2MapAudit.ecDarkPct })
+  );
+  check(
+    `弹窗开启自动清除悬浮提示 (openModal->hideTooltip) 且疆域发现丝带 (#region-banner) 摄影模式自动隐匿`,
+    p2MapAudit.ttVisibleBefore && p2MapAudit.ttHiddenOnOpen && p2MapAudit.rbShown && p2MapAudit.rbBlockedInPhoto,
+    JSON.stringify({ ttVisibleBefore: p2MapAudit.ttVisibleBefore, ttHiddenOnOpen: p2MapAudit.ttHiddenOnOpen, rbShown: p2MapAudit.rbShown, rbBlockedInPhoto: p2MapAudit.rbBlockedInPhoto })
+  );
 
-  console.log('\n== 3. 攻城战护城河着色器 + 持久地痕 + 英雄奥术弹道验证 ==');
+  console.log('\n== 3. 攻城战护城河着色器 + 持久地痕 + 英雄奥术弹道 + 地形悬停提示 + 精锐鎏金环验证 ==');
   await evl(`(() => {
     __game.state.hero.army = [
       { type: 'angel', count: 3 },
-      { type: 'champion', count: 6 },
+      { type: 'champion2', count: 6 },
       { type: 'pikeman', count: 16 },
     ];
     __game.state.hero.mp = 30;
@@ -467,10 +553,35 @@ async function main() {
     const rootChildrenAfterDecal = b.root?.children?.length || 0;
     if (hasBoltFn && foe) b._spawnHeroSpellBolt(0, foe, 0x38bdf8);
     const rootChildrenAfterBolt = b.root?.children?.length || 0;
+
+    // Wave-8: battle.describeHexFeature(col, row) on Rune, Siege Moat, and Siege Wall
+    const firstMoatKey = [...(b.moatHexes || [])][0];
+    const [mc, mr] = firstMoatKey ? firstMoatKey.split(',').map(Number) : [-1, -1];
+    const moatFeat = firstMoatKey ? b.describeHexFeature?.(mc, mr) : null;
+    const firstWall = (b.siegeWalls || [])[0];
+    const wallFeat = firstWall ? b.describeHexFeature?.(firstWall.col, firstWall.row) : null;
+    const firstRuneKey = [...(b.runeHexes?.keys?.() || [])][0];
+    const [rc, rr] = firstRuneKey ? firstRuneKey.split(',').map(Number) : [-1, -1];
+    const runeFeat = firstRuneKey ? b.describeHexFeature?.(rc, rr) : null;
+    const validFeat = f => !!(f && typeof f.title === 'string' && f.title.length > 0 && typeof f.desc === 'string' && f.desc.length > 0 && typeof f.tone === 'string');
+
+    // Wave-8: Tier-2 / Mythic golden FactionRing elite trim (champion2/angel have gold rim, basic pikeman does not)
+    const hasGoldRim = (st) => {
+      const fr = st?.mesh?.getObjectByName?.('FactionRing');
+      if (!fr) return false;
+      return fr.children.some(ch => ch.isMesh && ch.material?.color?.getHex?.() === 0xfde047);
+    };
+    const champ2St = b.stacks.find(s => s.type === 'champion2');
+    const angelSt = b.stacks.find(s => s.type === 'angel');
+    const pikeSt = b.stacks.find(s => s.type === 'pikeman');
+
     return {
       hasMoatMat, moatHexCount, hasDecalFn, hasBoltFn,
       decalAdded: rootChildrenAfterDecal >= rootChildrenBefore + 2,
       boltAdded: rootChildrenAfterBolt >= rootChildrenAfterDecal + 1,
+      moatFeatOk: validFeat(moatFeat), wallFeatOk: validFeat(wallFeat), runeFeatOk: validFeat(runeFeat),
+      moatTitle: moatFeat?.title, wallTitle: wallFeat?.title, runeTitle: runeFeat?.title,
+      champ2Gold: hasGoldRim(champ2St), angelGold: hasGoldRim(angelSt), pikeGold: hasGoldRim(pikeSt),
     };
   })()`);
   check(
@@ -482,6 +593,16 @@ async function main() {
     `战场持久地痕 (_spawnGroundDecal) 与英雄施法奥术弹道 (_spawnHeroSpellBolt) 正确生成`,
     siegeVfxAudit.hasDecalFn && siegeVfxAudit.hasBoltFn && siegeVfxAudit.decalAdded && siegeVfxAudit.boltAdded,
     JSON.stringify(siegeVfxAudit)
+  );
+  check(
+    `战场地形要素悬停接口 (describeHexFeature) 完整覆盖护城河[${siegeVfxAudit.moatTitle}] / 城墙[${siegeVfxAudit.wallTitle}] / 符文[${siegeVfxAudit.runeTitle}]`,
+    siegeVfxAudit.moatFeatOk && siegeVfxAudit.wallFeatOk && siegeVfxAudit.runeFeatOk,
+    JSON.stringify({ moatFeatOk: siegeVfxAudit.moatFeatOk, wallFeatOk: siegeVfxAudit.wallFeatOk, runeFeatOk: siegeVfxAudit.runeFeatOk })
+  );
+  check(
+    `精锐/传奇鎏金阵营外环精准区分 (champion2=${siegeVfxAudit.champ2Gold}, angel=${siegeVfxAudit.angelGold}, pikeman=${siegeVfxAudit.pikeGold})`,
+    siegeVfxAudit.champ2Gold === true && siegeVfxAudit.angelGold === true && siegeVfxAudit.pikeGold === false,
+    JSON.stringify({ champ2Gold: siegeVfxAudit.champ2Gold, angelGold: siegeVfxAudit.angelGold, pikeGold: siegeVfxAudit.pikeGold })
   );
 
   console.log('\n== 4. 黑龙巢穴战场单位（GLB + 雕塑级圣殿天使）骨骼、材质与镜头微震 ==');
@@ -860,16 +981,20 @@ async function main() {
     const dossierBars = modalRoot.querySelectorAll('.cdx-bar-fill, .dos-hp-fill').length;
     g.ui.closeModal();
 
-    // 4) Battle tacticsStats schema intact
+    // 4) Battle tacticsStats schema intact + Black Dragon elite gold FactionRing verified
     const ts = b.tacticsStats || null;
     const tacticsKeys = ['flankHits', 'joustHits', 'wallsBreached', 'celestialSmites', 'luckyStrikes'];
     const tacticsOk = !!ts && tacticsKeys.every(k => typeof ts[k] === 'number' && Number.isFinite(ts[k]));
+    const dragonSt = b.stacks.find(s => s.type === 'dragon');
+    const dragonGoldRim = !!dragonSt?.mesh?.getObjectByName?.('FactionRing')?.children?.some(
+      ch => ch.isMesh && ch.material?.color?.getHex?.() === 0xfde047
+    );
 
     return {
       qCount: qItems.length, qClassAdded, qHoverShow, qHoverHide,
       ribShownPreAction, ribHiddenAfterAction,
       hasCloseBtn, dossierHasDmg, dossierBars,
-      tacticsOk, tacticsStats: ts,
+      tacticsOk, tacticsStats: ts, dragonGoldRim,
     };
   })()`);
 
@@ -889,9 +1014,9 @@ async function main() {
     JSON.stringify({ hasCloseBtn: p2BattleAudit.hasCloseBtn, dossierHasDmg: p2BattleAudit.dossierHasDmg, dossierBars: p2BattleAudit.dossierBars })
   );
   check(
-    `战场战术勋章统计结构 (battle.tacticsStats) 全部 5 项指标就绪`,
-    p2BattleAudit.tacticsOk,
-    JSON.stringify(p2BattleAudit.tacticsStats)
+    `战场战术勋章统计结构 (battle.tacticsStats) 全部 5 项指标就绪且黑龙首领佩戴鎏金精锐环 (${p2BattleAudit.dragonGoldRim})`,
+    p2BattleAudit.tacticsOk && p2BattleAudit.dragonGoldRim === true,
+    JSON.stringify({ tacticsStats: p2BattleAudit.tacticsStats, dragonGoldRim: p2BattleAudit.dragonGoldRim })
   );
 
   console.log('\n== 运行时错误 ==');
