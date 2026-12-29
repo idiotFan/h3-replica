@@ -110,7 +110,10 @@ async function main() {
   await waitPlayerTurn();
   const enemyCountBefore = await evl(`__game.getBattle().aliveStacks(1).reduce((s, e) => s + e.count, 0)`);
   await evl(`(() => { const b = __game.getBattle(); b.selectSpell('fireball'); b.castSpell('fireball', b.aliveStacks(1)[0]); })()`);
-  await sleep(1000);
+  for (let i = 0; i < 30; i++) {
+    if (await evl(`!__game.getBattle()?.busy`)) break;
+    await sleep(250);
+  }
   const enemyCountAfter = await evl(`__game.getBattle().aliveStacks(1).reduce((s, e) => s + e.count, 0)`);
   check('火球造成伤害', enemyCountAfter < enemyCountBefore, `${enemyCountBefore} -> ${enemyCountAfter}`);
 
@@ -136,7 +139,12 @@ async function main() {
   await sleep(2000);
   check('返回地图', await evl(`__game.state.mode === 'map'`));
   const savedDay = await evl(`(() => { __game.endTurn(); return __game.state.day; })()`);
-  await sleep(5000); // 敌方行动结束后才会写入存档
+  // 等敌方回合走完并写入自动存档（兼容软件渲染低帧率）
+  for (let i = 0; i < 40; i++) {
+    const ready = await evl(`(() => { const s = __game.readSave(); return !__game.world.enemyTurn && !!(s && s.state.day === ${savedDay}); })()`);
+    if (ready) break;
+    await sleep(400);
+  }
   check('自动存档写入', await evl(`(() => { const s = __game.readSave(); return s && s.state.day === ${savedDay} && s.world.objects.length > 10; })()`));
 
   console.log('== 7. 读档 ==');

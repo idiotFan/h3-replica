@@ -306,7 +306,7 @@ export class Battle {
 
     // 宽广外围地景平面（含手绘地表纹理，告别单调纯色平板）
     const outerGround = new THREE.Mesh(
-      new THREE.PlaneGeometry(140, 140, 24, 24),
+      new THREE.PlaneGeometry(140, 140, 1, 1),
       new THREE.MeshStandardMaterial({
         color: th.lava ? 0x261212 : th.ground,
         map: makeDetailTexture(48),
@@ -319,7 +319,7 @@ export class Battle {
 
     // 核心战场地面（加宽容纳左右英雄指挥高台，零穿模）
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(42, 26, 48, 32),
+      new THREE.PlaneGeometry(42, 26, 1, 1),
       new THREE.MeshStandardMaterial({
         color: th.ground, map: makeDetailTexture(22),
         roughness: 0.90, metalness: 0.0,
