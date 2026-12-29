@@ -528,19 +528,25 @@ export function createSculptedAngel(side = 0) {
   const wingGuardGeo = geoOf('ang_wguard', () => new THREE.BoxGeometry(0.24, 0.13, 0.075));
   const wingGuardTrimGeo = geoOf('ang_wgtrim', () => new THREE.BoxGeometry(0.26, 0.036, 0.088));
   const wingJointCapGeo = geoOf('ang_wjcap', () => new THREE.OctahedronGeometry(0.064, 0));
+  const wingJointRingGeo = geoOf('ang_wjring', () => new THREE.TorusGeometry(0.074, 0.012, 6, 14));
+  const wingCrestGemGeo = geoOf('ang_wgem', () => new THREE.OctahedronGeometry(0.034, 0));
 
   const buildWingSide = (inBone, outBone, dir) => {
     const primGeo = makePrimaryGeo(dir);
     const wGuard = makePart(wingGuardGeo, goldMat, dir * 0.11, 0.09, -0.01, 0.10, -dir * 0.22, dir * 0.42);
     const wGuardInlay = makePart(wingGuardTrimGeo, ivoryMat, dir * 0.11, 0.06, 0.0, 0.10, -dir * 0.22, dir * 0.42);
+    const wGuardGem = makePart(wingCrestGemGeo, bladeMat, dir * 0.11, 0.095, 0.032, 0, 0, 0, false);
     const wJointCap = makePart(wingJointCapGeo, goldMat, dir * 0.42, 0.21, -0.03, 0, 0, 0);
-    inBone.add(wGuard, wGuardInlay, wJointCap);
+    const wJointRing = makePart(wingJointRingGeo, bladeMat, dir * 0.42, 0.21, -0.025, 0.15, -dir * 0.28, 0, false);
+    inBone.add(wGuard, wGuardInlay, wGuardGem, wJointCap, wJointRing);
     const sparIn = makePart(geoOf('ang_spar', () => new THREE.CylinderGeometry(0.022, 0.034, 0.54, 6)), goldMat,
       dir * 0.24, 0.12, -0.02, 0, 0, -dir * 1.15);
     inBone.add(sparIn);
     const sparOut = makePart(geoOf('ang_spar_out', () => new THREE.CylinderGeometry(0.015, 0.022, 0.44, 6)), goldMat,
       dir * 0.20, 0.05, -0.02, 0, 0, -dir * 1.45);
-    outBone.add(sparOut);
+    const sparTipGem = makePart(wingCrestGemGeo, bladeMat, dir * 0.36, 0.01, -0.01, 0, 0, dir * 0.4, false);
+    sparTipGem.scale.set(0.68, 1.45, 0.68);
+    outBone.add(sparOut, sparTipGem);
 
     // 内翼 6 根丰满弧形次级飞羽
     for (let i = 0; i < 6; i++) {

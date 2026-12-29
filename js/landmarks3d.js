@@ -1309,11 +1309,17 @@ export function makeLandmarkMesh(kind) {
     case 'windmill': {
       // 1) AAA 风车磨坊（石砌磨坊底室 + 都铎半木挑出二层 + 陡坡挑檐陶瓦顶 + 侧面木水车 + 饱满粮袋与旋转风帆）
       addMesh(g, cylG(0.76, 0.84, 0.18, 8), trimMat, 0, 0.09, 0);
-      // 底层石砌磨坊基室
+      // 底层石砌磨坊基室 + 木制入口阶梯 + 门廊暖光挂灯
       addMesh(g, cylG(0.56, 0.66, 0.76, 8), stoneMat, 0, 0.54, 0);
       addMesh(g, boxG(0.42, 0.52, 0.14), trimMat, 0, 0.40, 0.58);
       addMesh(g, boxG(0.32, 0.44, 0.16), woodMat, 0, 0.38, 0.59);
       addMesh(g, boxG(0.46, 0.07, 0.18), trimMat, 0, 0.68, 0.58, false);
+      // 磨坊门前两级橡木入口阶梯与扶手桩 + 门口暖光壁挂灯笼
+      addMesh(g, boxG(0.48, 0.08, 0.16), woodMat, 0, 0.14, 0.72, false);
+      addMesh(g, boxG(0.54, 0.08, 0.18), darkWoodMat, 0, 0.05, 0.85, false);
+      addMesh(g, cylG(0.025, 0.028, 0.24, 6), darkWoodMat, -0.25, 0.17, 0.86, false);
+      addMesh(g, cylG(0.025, 0.028, 0.24, 6), darkWoodMat, 0.25, 0.17, 0.86, false);
+      addLanternSconce(g, 0.30, 0.66, 0.60, 0.18, 0);
       // 二层挑出木梁 + 都铎半木结构上层（Timber-frame Tudor upper story）
       addMesh(g, boxG(1.16, 0.10, 1.12), darkWoodMat, 0, 0.94, 0);
       addMesh(g, boxG(1.06, 0.76, 1.00), tudorMat, 0, 1.36, 0);
@@ -1352,12 +1358,22 @@ export function makeLandmarkMesh(kind) {
       g.add(wheelGrp);
       // 水车下方清澈溪槽
       addMesh(g, boxG(0.32, 0.08, 0.96), matL(0x38bdf8, { roughness: 0.22, envMapIntensity: 0.45 }), 0.68, 0.08, 0.04, false);
-      // 门前饱满麻布粮袋堆与面粉桶
+      // 门前饱满麻绳扎口粮袋堆与面粉桶
       const sackMat = matL(0xd6c398, { roughness: 0.92, envMapIntensity: 0.36 });
-      const s1 = addMesh(g, sphG(0.16, 8, 7), sackMat, -0.58, 0.24, 0.50); s1.scale.set(0.95, 1.25, 0.85);
-      const s2 = addMesh(g, sphG(0.14, 8, 7), sackMat, -0.36, 0.21, 0.64); s2.scale.set(1.0, 1.15, 0.9);
-      const s3 = addMesh(g, sphG(0.13, 8, 7), sackMat, -0.48, 0.40, 0.54); s3.scale.set(1.15, 0.85, 0.9);
+      const twineMat = matL(0x9b7444, { roughness: 0.88, envMapIntensity: 0.36 });
+      const addGrainSack = (sx, sy, sz, scX, scY, scZ) => {
+        const s = addMesh(g, sphG(0.15, 8, 7), sackMat, sx, sy, sz);
+        s.scale.set(scX, scY, scZ);
+        addMesh(g, torG(0.055, 0.016, 5, 10), twineMat, sx, sy + 0.13 * scY, sz, false).rotation.x = Math.PI / 2;
+        addMesh(g, coneG(0.068, 0.075, 7), sackMat, sx, sy + 0.17 * scY, sz, false).rotation.x = Math.PI;
+      };
+      addGrainSack(-0.58, 0.24, 0.50, 1.0, 1.25, 0.90);
+      addGrainSack(-0.38, 0.21, 0.68, 0.95, 1.12, 0.88);
+      addGrainSack(-0.48, 0.42, 0.54, 1.10, 0.88, 0.92);
+      addGrainSack(-0.74, 0.19, 0.62, 0.86, 1.05, 0.86);
       addMesh(g, cylG(0.12, 0.13, 0.26, 8), woodMat, 0.44, 0.24, 0.62);
+      addMesh(g, torG(0.128, 0.014, 5, 12), ironMat, 0.44, 0.30, 0.62, false).rotation.x = Math.PI / 2;
+      addMesh(g, torG(0.132, 0.014, 5, 12), ironMat, 0.44, 0.18, 0.62, false).rotation.x = Math.PI / 2;
       // 正面风车轮毂与四翼格栅布帆（保留 spinner 动画钩子，留足挑檐净空！）
       const hub = new THREE.Group();
       hub.position.set(0, 1.66, 0.68);
@@ -1510,10 +1526,33 @@ export function makeLandmarkMesh(kind) {
         addMesh(g, cylG(0.068, 0.082, 0.56, 8), marbleMat, px, 1.18, pz);
         addMesh(g, boxG(0.18, 0.075, 0.18), goldMat, px, 1.48, pz, false);
       }
-      // 下层拱廊腰梁 + 上层冠环 + 鎏金檐边
+      // 下层拱廊腰梁 + 上层冠环 + 鎏金檐边 + 观众席女墙皇家纹章盾牌与四角锻铁壁挂火把
       addMesh(g, torG(0.92, 0.085, 8, 22), stoneMat, 0, 0.88, 0).rotation.x = Math.PI / 2;
       addMesh(g, torG(0.92, 0.09, 8, 22), trimMat, 0, 1.50, 0).rotation.x = Math.PI / 2;
       addMesh(g, torG(0.92, 0.036, 6, 22), goldMat, 0, 1.59, 0, false).rotation.x = Math.PI / 2;
+      // 观众席女墙环廊 6 面交替绯金/皇蓝纹章盾牌（避让正南入口拱道）
+      const arenaShieldAngles = [0.64, 1.38, 2.28, -2.28, -1.38, -0.64];
+      for (let si = 0; si < arenaShieldAngles.length; si++) {
+        const sa = arenaShieldAngles[si];
+        addHeraldicShield(g, Math.sin(sa) * 1.00, 1.46, Math.cos(sa) * 1.00, sa, si % 2 === 0 ? 0x991b1b : 0x1d4ed8, 0.72);
+      }
+      // 角斗场四角高挂铁艺火把托架与炽热火焰（userData.lamp = true）
+      const arenaTorchFlameMat = matL(0xff9b22, { emissive: 0xff7a12, emissiveIntensity: 1.18, roughness: 0.34, envMapIntensity: 0.45 });
+      for (const ta of [0.44, -0.44, 2.08, -2.08]) {
+        const tx = Math.sin(ta) * 1.04, tz = Math.cos(ta) * 1.04;
+        const tGrp = new THREE.Group();
+        tGrp.position.set(tx, 0.94, tz);
+        tGrp.rotation.y = ta;
+        addMesh(tGrp, boxG(0.042, 0.042, 0.14), ironMat, 0, 0, 0.03, false);
+        addMesh(tGrp, cylG(0.024, 0.028, 0.24, 6), ironMat, 0, 0.09, 0.10, false);
+        addMesh(tGrp, cylG(0.062, 0.034, 0.07, 6), ironMat, 0, 0.22, 0.10, false);
+        addMesh(tGrp, torG(0.062, 0.013, 5, 10), goldMat, 0, 0.255, 0.10, false).rotation.x = Math.PI / 2;
+        const fl = addMesh(tGrp, coneG(0.056, 0.17, 6), arenaTorchFlameMat, 0, 0.34, 0.10, false);
+        fl.userData.lamp = true;
+        const core = addMesh(tGrp, octG(0.038), winMat, 0, 0.31, 0.10, false);
+        core.userData.lamp = true;
+        g.add(tGrp);
+      }
       // 环廊绯红与鎏金天幕遮阳篷旗（Crimson-gold velarium awning banners）
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
@@ -2431,6 +2470,123 @@ export function makeLandmarkMesh(kind) {
       const halo = addMesh(g, torG(0.46, 0.032, 8, 22), goldMat, 0, 1.26, 0, false);
       halo.rotation.x = Math.PI / 2;
       g.userData.grailHalo = halo;
+      break;
+    }
+    case 'mine_gold':
+    case 'mine_ore': {
+      // AAA 矿脉矿洞微缩景观（岩峰矿洞 + 粗橡木坑道支架 + 洞口暖光挂灯 + 木枕铁轨与满载矿车 + 堆叠金锭/矿石堆）
+      const isGold = kind === 'mine_gold';
+      const rockMat = matL(isGold ? 0x7c715c : 0x5c6472, { map: stoneTex, bumpMap: stoneBump, bumpScale: 0.036, roughness: 0.86, metalness: 0.08, envMapIntensity: 0.40 });
+      const rockTrim = matL(isGold ? 0x918368 : 0x707887, { roughness: 0.82, metalness: 0.12, envMapIntensity: 0.42 });
+      const tunnelMat = matL(0x282322, { emissive: isGold ? 0x452b06 : 0x162236, emissiveIntensity: 0.36, roughness: 0.94, envMapIntensity: 0.32 });
+      const oreMat = isGold
+        ? matL(0xf5c842, { roughness: 0.26, metalness: 0.72, emissive: 0x704c00, emissiveIntensity: 0.34, envMapIntensity: 0.45 })
+        : matL(0x60a5fa, { roughness: 0.22, metalness: 0.42, emissive: 0x1d4ed8, emissiveIntensity: 0.38, envMapIntensity: 0.45 });
+      const oreAltMat = isGold
+        ? matL(0xfde68a, { roughness: 0.24, metalness: 0.68, emissive: 0x855a00, emissiveIntensity: 0.36, envMapIntensity: 0.45 })
+        : matL(0xfbbf24, { roughness: 0.22, metalness: 0.40, emissive: 0xb45309, emissiveIntensity: 0.38, envMapIntensity: 0.45 });
+      const dodec = (r) => geoOf(`dodec_m_${r}`, () => new THREE.DodecahedronGeometry(r));
+      // 叠层山岩矿体基岩
+      addMesh(g, boxG(1.56, 0.14, 1.44), trimMat, 0, 0.07, -0.08);
+      const peakMain = addMesh(g, dodec(0.76), rockMat, 0, 0.64, -0.34);
+      peakMain.scale.set(1.24, 0.96, 0.92);
+      addMesh(g, dodec(0.52), rockTrim, -0.58, 0.48, -0.26);
+      addMesh(g, dodec(0.48), rockMat, 0.58, 0.44, -0.24);
+      // 嵌于山体岩壁的闪耀矿脉晶棱
+      addMesh(g, octG(0.14), oreMat, -0.54, 0.78, -0.08, false);
+      addMesh(g, octG(0.12), oreAltMat, 0.52, 0.74, -0.06, false);
+      // 矿洞深洞口与重型橡木门框托梁
+      addMesh(g, boxG(0.68, 0.68, 0.24), tunnelMat, 0, 0.44, 0.22, false);
+      addMesh(g, boxG(0.12, 0.78, 0.14), darkWoodMat, -0.38, 0.48, 0.30);
+      addMesh(g, boxG(0.12, 0.78, 0.14), darkWoodMat, 0.38, 0.48, 0.30);
+      addMesh(g, boxG(0.96, 0.12, 0.18), woodMat, 0, 0.89, 0.30);
+      addMesh(g, boxG(0.08, 0.22, 0.10), darkWoodMat, -0.26, 0.75, 0.30, false).rotation.z = -0.68;
+      addMesh(g, boxG(0.08, 0.22, 0.10), darkWoodMat, 0.26, 0.75, 0.30, false).rotation.z = 0.68;
+      // 洞口右柱暖光铁艺挂灯（userData.lamp = true）+ 洞额小盾徽
+      addLanternSconce(g, 0.42, 0.72, 0.36, 0.12, 0);
+      addHeraldicShield(g, 0, 1.00, 0.39, 0, isGold ? 0xb45309 : 0x334155, 0.62);
+      // 洞口延伸木枕与双股铁轨（Timber minecart rail sleepers + iron rails）
+      for (let ri = 0; ri < 5; ri++) {
+        addMesh(g, boxG(0.56, 0.036, 0.07), darkWoodMat, 0, 0.145, 0.24 + ri * 0.21, false);
+      }
+      for (const rx of [-0.18, 0.18]) {
+        addMesh(g, boxG(0.036, 0.036, 1.02), ironMat, rx, 0.175, 0.66, false);
+      }
+      // 轨上满载金矿/晶矿的铁箍矿车
+      const cart = new THREE.Group();
+      cart.position.set(0, 0.24, 0.78);
+      addMesh(cart, boxG(0.36, 0.22, 0.44), darkWoodMat, 0, 0.11, 0);
+      addMesh(cart, boxG(0.39, 0.04, 0.47), ironMat, 0, 0.20, 0, false);
+      for (const [wx, wz] of [[-0.18, -0.14], [0.18, -0.14], [-0.18, 0.14], [0.18, 0.14]]) {
+        addMesh(cart, cylG(0.058, 0.058, 0.036, 8), ironMat, wx, 0.0, wz, false).rotation.z = Math.PI / 2;
+      }
+      addMesh(cart, dodec(0.12), oreMat, -0.06, 0.25, -0.04, false);
+      addMesh(cart, dodec(0.11), oreAltMat, 0.07, 0.24, 0.06, false);
+      addMesh(cart, octG(0.09), oreMat, 0.0, 0.30, 0.0, false);
+      g.add(cart);
+      // 洞口两侧堆叠原矿石/精炼金锭与矿镐
+      addMesh(g, dodec(0.20), oreMat, 0.66, 0.24, 0.46);
+      addMesh(g, dodec(0.16), rockTrim, 0.84, 0.20, 0.30);
+      addMesh(g, octG(0.11), oreAltMat, 0.74, 0.35, 0.44, false);
+      addMesh(g, dodec(0.17), rockMat, -0.66, 0.22, 0.44);
+      addMesh(g, octG(0.10), oreMat, -0.60, 0.34, 0.48, false);
+      // 倚靠在左侧门框的锻铁矿镐
+      const pick = new THREE.Group();
+      pick.position.set(-0.48, 0.38, 0.42);
+      pick.rotation.set(-0.18, 0.32, 0.24);
+      addMesh(pick, cylG(0.018, 0.020, 0.50, 6), woodMat, 0, 0, 0, false);
+      addMesh(pick, boxG(0.30, 0.038, 0.034), ironMat, 0, 0.22, 0, false);
+      g.add(pick);
+      break;
+    }
+    case 'mine_sawmill': {
+      // AAA 皇家锯木厂微缩景观（都铎木构锯坊 + 旋转水车 + 门廊暖光挂灯 + 原木滑轨木枕 + 叠放原木垛与新切木板堆）
+      const sawRoof = roofM('#8f3f26');
+      const heartMat = matL(0xd8bf90, { roughness: 0.78, metalness: 0.02, envMapIntensity: 0.40 });
+      addMesh(g, boxG(1.68, 0.14, 1.44), stoneMat, 0, 0.07, -0.06);
+      // 主体木坊 + 陡坡红瓦双坡屋顶
+      addMesh(g, boxG(1.22, 0.78, 0.98), woodMat, -0.06, 0.52, -0.18);
+      addMesh(g, getGableRoofGeo(1.24, 0.46, 0.98), tudorMat, -0.06, 0.91, -0.18);
+      const srL = addMesh(g, boxG(0.90, 0.09, 1.18), sawRoof, -0.38, 1.14, -0.18);
+      srL.rotation.z = 0.62;
+      const srR = addMesh(g, boxG(0.90, 0.09, 1.18), sawRoof, 0.26, 1.14, -0.18);
+      srR.rotation.z = -0.62;
+      addMesh(g, boxG(0.09, 0.09, 1.24), darkWoodMat, -0.06, 1.40, -0.18, false);
+      // 正面宽大原木送料门洞 + 门廊暖光挂灯（userData.lamp = true）
+      addMesh(g, boxG(0.46, 0.54, 0.10), matL(0x2d1f14, { roughness: 0.92 }), -0.06, 0.42, 0.30, false);
+      addMesh(g, boxG(0.54, 0.07, 0.14), darkWoodMat, -0.06, 0.72, 0.32, false);
+      addLanternSconce(g, 0.30, 0.70, 0.34, 0.14, 0);
+      // 门前送料木枕滑轨与双铁轨
+      for (let ri = 0; ri < 4; ri++) {
+        addMesh(g, boxG(0.54, 0.036, 0.065), darkWoodMat, -0.06, 0.15, 0.34 + ri * 0.19, false);
+      }
+      for (const rx of [-0.22, 0.10]) {
+        addMesh(g, boxG(0.032, 0.032, 0.80), ironMat, rx, 0.18, 0.62, false);
+      }
+      // 轨上待切粗原木与圆锯钢盘
+      addMesh(g, cylG(0.10, 0.10, 0.66, 8), darkWoodMat, -0.06, 0.28, 0.58).rotation.x = Math.PI / 2;
+      addMesh(g, cylG(0.075, 0.075, 0.68, 8), heartMat, -0.06, 0.28, 0.58, false).rotation.x = Math.PI / 2;
+      addMesh(g, cylG(0.18, 0.18, 0.022, 12), ironMat, 0.06, 0.30, 0.36, false).rotation.z = Math.PI / 2;
+      // 右侧旋转木制驱动水车（保留 spinner / wheel 钩子）
+      const sawWheel = new THREE.Group();
+      sawWheel.position.set(0.68, 0.52, -0.14);
+      addMesh(sawWheel, torG(0.38, 0.04, 6, 14), darkWoodMat, 0, 0, 0, false).rotation.y = Math.PI / 2;
+      addMesh(sawWheel, cylG(0.05, 0.05, 0.20, 6), ironMat, 0, 0, 0, false).rotation.z = Math.PI / 2;
+      for (let wi = 0; wi < 4; wi++) {
+        const sp = addMesh(sawWheel, boxG(0.032, 0.72, 0.04), darkWoodMat, 0, 0, 0, false);
+        sp.rotation.x = (wi / 4) * Math.PI;
+      }
+      g.add(sawWheel);
+      g.userData.wheel = sawWheel;
+      g.userData.spinner = sawWheel;
+      // 左侧 3-2-1 叠放原木垛 + 浅色木芯年轮 + 右前新锯整齐木板堆
+      for (const [lx, ly, lz] of [[-0.64, 0.23, 0.36], [-0.64, 0.23, 0.58], [-0.64, 0.42, 0.47]]) {
+        addMesh(g, cylG(0.095, 0.098, 0.76, 8), woodMat, lx, ly, lz).rotation.z = Math.PI / 2;
+        addMesh(g, cylG(0.072, 0.072, 0.775, 8), heartMat, lx, ly, lz, false).rotation.z = Math.PI / 2;
+      }
+      for (let pi = 0; pi < 3; pi++) {
+        addMesh(g, boxG(0.46, 0.055, 0.24), heartMat, 0.56, 0.17 + pi * 0.062, 0.48, false);
+      }
       break;
     }
     default: {
