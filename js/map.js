@@ -182,6 +182,70 @@ function makeHawkBodyGeo() {
   return geo;
 }
 
+// ---------- Wave 6 雕塑分层峻峰 / 雪冠 / 碎石坡几何辅助 ----------
+function makeStratifiedCragGeo(radius, height, radialSegs = 7, heightSegs = 4, ridgeAmp = 0.24) {
+  const geo = new THREE.ConeGeometry(radius, height, radialSegs, heightSegs, false);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const ny = clamp((y + height * 0.5) / height, 0, 1);
+    const r = Math.hypot(x, z);
+    if (r > 0.001) {
+      const ang = Math.atan2(z, x);
+      // 岩层阶梯断崖 + 尖锐山脊棱线（打破光滑圆锥感）
+      const strata = 1 + 0.075 * Math.sin(ny * Math.PI * 5.0);
+      const ridge = 1 + (ridgeAmp * Math.cos(ang * 3 + 0.5) + 0.13 * Math.sin(ang * 5 - 0.85)) * (1 - ny * 0.32);
+      const s = strata * ridge;
+      x *= s; z *= s;
+    }
+    // 峰顶轻微斜倾，雕琢不对称险峻断崖轮廓
+    x += ny * radius * 0.16;
+    z -= ny * radius * 0.10;
+    pos.setXYZ(i, x, y, z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function makeSnowCapGeo(radius, height, radialSegs = 7) {
+  const geo = new THREE.ConeGeometry(radius, height, radialSegs, 3, false);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const ny = clamp((y + height * 0.5) / height, 0, 1);
+    const r = Math.hypot(x, z);
+    if (r > 0.001) {
+      const ang = Math.atan2(z, x);
+      const finger = 0.16 * Math.cos(ang * 3 + 0.5) + 0.10 * Math.sin(ang * 5 - 0.85);
+      const s = 1 + finger * (1 - ny * 0.35);
+      x *= s; z *= s;
+      // 底部雪线沿山谷锯齿状自然垂落
+      if (ny < 0.25) y -= Math.max(0, finger) * height * 0.30;
+    }
+    x += ny * radius * 0.16;
+    z -= ny * radius * 0.10;
+    pos.setXYZ(i, x, y, z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function makeTalusBoulderGeo(radius) {
+  const geo = new THREE.DodecahedronGeometry(radius, 0);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const ang = Math.atan2(z, x);
+    const shear = 1 + 0.16 * Math.sin(ang * 2.0 + 0.7) + 0.10 * Math.cos(y * 6.0);
+    x *= shear;
+    z *= (2.0 - shear) * 0.52 + 0.48;
+    if (y < -radius * 0.25) y *= 0.65; // 底部微压平，稳重贴合山麓碎石坡
+    pos.setXYZ(i, x, y, z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export class WorldMap {
   /**
    * @param {THREE.Scene} scene
@@ -292,6 +356,7 @@ export class WorldMap {
     this.buildWater();
     this.buildVegetation();
     this.buildAtmosphere();
+    this._prewarmSharedEffectGeos();
     if (saved) {
       if (saved.scenario) this.scenario = saved.scenario;
       if (saved.mapSeed !== undefined) this.mapSeed = saved.mapSeed;
@@ -1184,9 +1249,112 @@ export class WorldMap {
     }
   }
 
-  /** 高阶/套装统帅大地图 3D 荣耀冠冕光环（Lv.3+ 金环 / 激活传奇套装紫金星环，随 heroMesh 自动释放零泄漏） */
+  /** 预热所有大地图共享特效几何体并完成首帧 GPU 缓冲上传（保证局中升级/冠冕/星辉/光柱零新增 GPU 几何体分配） */
+  _prewarmSharedEffectGeos() {
+    if (!this._heroBurstRingGeo) {
+      this._heroBurstRingGeo = new THREE.RingGeometry(0.42, 0.68, 28);
+      this._heroBurstRingGeo.userData.shared = true;
+    }
+    if (!this._heroBurstRingInnerGeo) {
+      this._heroBurstRingInnerGeo = new THREE.RingGeometry(0.24, 0.40, 24);
+      this._heroBurstRingInnerGeo.userData.shared = true;
+    }
+    if (!this._heroBurstBeamGeo) {
+      const bGeo = new THREE.CylinderGeometry(0.18, 0.56, 4.8, 16, 6, true);
+      const pos = bGeo.attributes.position;
+      const cols = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const ny = clamp((pos.getY(i) + 2.4) / 4.8, 0, 1); // 0=底部, 1=顶部
+        // 底部柔和起辉 + 顶部平滑羽化渐隐至 0（配合 AdditiveBlending 彻底消除硬切圆柱顶边）
+        const fade = Math.pow(1 - ny, 1.85) * THREE.MathUtils.smoothstep(ny, 0.0, 0.14);
+        cols[i * 3] = fade;
+        cols[i * 3 + 1] = fade * 0.96;
+        cols[i * 3 + 2] = fade * 0.82;
+      }
+      bGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      bGeo.userData.shared = true;
+      this._heroBurstBeamGeo = bGeo;
+    }
+    if (!this._heroBurstSparkGeo) {
+      this._heroBurstSparkGeo = new THREE.OctahedronGeometry(0.085, 0);
+      this._heroBurstSparkGeo.userData.shared = true;
+    }
+    if (!this._auraRingGeo) {
+      this._auraRingGeo = new THREE.RingGeometry(0.62, 0.76, 28);
+      this._auraRingGeo.userData.shared = true;
+    }
+    if (!this._auraGemGeo) {
+      this._auraGemGeo = new THREE.OctahedronGeometry(0.085, 0);
+      this._auraGemGeo.userData.shared = true;
+    }
+    if (!this._castleBurstRingGeo) {
+      this._castleBurstRingGeo = new THREE.RingGeometry(1.1, 1.55, 28);
+      this._castleBurstRingGeo.userData.shared = true;
+    }
+    if (!this._castleBurstBeamGeo) {
+      this._castleBurstBeamGeo = new THREE.CylinderGeometry(0.65, 1.15, 7.2, 16, 1, true);
+      this._castleBurstBeamGeo.userData.shared = true;
+    }
+    if (!this._rippleOuterGeo) {
+      this._rippleOuterGeo = new THREE.RingGeometry(0.32, 0.48, 24);
+      this._rippleOuterGeo.userData.shared = true;
+    }
+    if (!this._rippleInnerGeo) {
+      this._rippleInnerGeo = new THREE.RingGeometry(0.14, 0.24, 24);
+      this._rippleInnerGeo.userData.shared = true;
+    }
+    if (!this._sparkleGeo) {
+      this._sparkleGeo = new THREE.OctahedronGeometry(0.11, 0);
+      this._sparkleGeo.userData.shared = true;
+    }
+    if (!this._sparkleRingGeo) {
+      this._sparkleRingGeo = new THREE.RingGeometry(0.24, 0.42, 24);
+      this._sparkleRingGeo.userData.shared = true;
+    }
+    if (!this._sparkleDiscGeo) {
+      this._sparkleDiscGeo = new THREE.PlaneGeometry(1.4, 1.4);
+      this._sparkleDiscGeo.rotateX(-Math.PI / 2);
+      this._sparkleDiscGeo.userData.shared = true;
+    }
+    if (!this._readyRingGeo) {
+      this._readyRingGeo = new THREE.RingGeometry(0.74, 0.90, 32);
+      this._readyRingGeo.rotateX(-Math.PI / 2);
+      this._readyRingGeo.userData.shared = true;
+    }
+    if (this._prewarmGroup) {
+      this.scene.remove(this._prewarmGroup);
+      disposeObject3D(this._prewarmGroup);
+      this._prewarmGroup = null;
+    }
+    // 亚像素地底预热节点：首帧 WebGL 完成全部共享几何体缓冲上传后于 onAfterRender 立即隐匿，局中零几何体抖动
+    const grp = new THREE.Group();
+    grp.position.set(0, -80, 0);
+    grp.scale.setScalar(0.0001);
+    const dummyMat = new THREE.MeshBasicMaterial({ color: 0x000000, depthWrite: false, depthTest: true });
+    const sharedList = [
+      this._heroBurstRingGeo, this._heroBurstRingInnerGeo, this._heroBurstBeamGeo, this._heroBurstSparkGeo,
+      this._auraRingGeo, this._auraGemGeo, this._castleBurstRingGeo, this._castleBurstBeamGeo,
+      this._rippleOuterGeo, this._rippleInnerGeo, this._sparkleGeo, this._sparkleRingGeo,
+      this._sparkleDiscGeo, this._readyRingGeo,
+    ];
+    let lastMesh = null;
+    for (const geo of sharedList) {
+      const m = new THREE.Mesh(geo, dummyMat);
+      m.frustumCulled = false;
+      grp.add(m);
+      lastMesh = m;
+    }
+    if (lastMesh) {
+      lastMesh.onAfterRender = () => { grp.visible = false; };
+    }
+    this.scene.add(grp);
+    this._prewarmGroup = grp;
+  }
+
+  /** 高阶/套装统帅大地图 3D 荣耀冠冕光环（Lv.3+ 金环 / 激活传奇套装紫金星环，复用预热共享几何体零显存增量） */
   syncHeroAuras(heroesData = []) {
     if (!this.playerHeroes) return;
+    if (!this._auraRingGeo || !this._auraGemGeo) this._prewarmSharedEffectGeos();
     for (let i = 0; i < this.playerHeroes.length; i++) {
       const ph = this.playerHeroes[i];
       const hd = heroesData[i];
@@ -1210,17 +1378,16 @@ export class WorldMap {
       const grp = new THREE.Group();
       grp.position.y = 0.08;
       const outer = new THREE.Mesh(
-        new THREE.RingGeometry(0.62, 0.76, 28),
+        this._auraRingGeo,
         new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
       );
       outer.rotation.x = -Math.PI / 2;
       grp.add(outer);
-      // 4 枚环绕星芒微晶
-      const gemGeo = new THREE.OctahedronGeometry(0.085);
+      // 4 枚环绕星芒微晶（复用预热共享几何体）
       const gemMat = new THREE.MeshBasicMaterial({ color: want === 'mythic' ? 0xf5d0fe : 0xfef08a });
       for (let g = 0; g < 4; g++) {
         const ang = (g / 4) * Math.PI * 2;
-        const gm = new THREE.Mesh(gemGeo, gemMat);
+        const gm = new THREE.Mesh(this._auraGemGeo, gemMat);
         gm.position.set(Math.cos(ang) * 0.70, 0.14, Math.sin(ang) * 0.70);
         grp.add(gm);
       }
@@ -1229,34 +1396,96 @@ export class WorldMap {
     }
   }
 
-  /** 大地图 3D 英雄荣耀光柱与扩散光环（共享几何体复用池，升级/圣杯/套装/瞬移零 GPU 几何体抖动） */
+  /** 大地图 3D 英雄荣耀光柱与双升金环星雨特效（全复用预热共享几何体池，升级/圣杯/套装/瞬移零新增 GPU 几何体） */
   spawnHeroBurst(color = 0xffd76b) {
     if (!this.heroMesh || !this.scene) return;
-    if (!this._heroBurstRingGeo) {
-      this._heroBurstRingGeo = new THREE.RingGeometry(0.42, 0.68, 24);
-      this._heroBurstRingGeo.userData.shared = true;
-      this._heroBurstBeamGeo = new THREE.CylinderGeometry(0.28, 0.48, 4.6, 12, 1, true);
-      this._heroBurstBeamGeo.userData.shared = true;
+    if (!this._heroBurstRingGeo || !this._heroBurstRingInnerGeo || !this._heroBurstSparkGeo) {
+      this._prewarmSharedEffectGeos();
     }
     const p = this.heroMesh.position;
     const grp = new THREE.Group();
     grp.position.set(p.x, p.y + 0.15, p.z);
-    const ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false });
+
+    // 1) 外层升腾荣耀金环
+    const ringMat = new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: 0.92, side: THREE.DoubleSide,
+      depthWrite: false, blending: THREE.AdditiveBlending,
+    });
     const ring = new THREE.Mesh(this._heroBurstRingGeo, ringMat);
     ring.rotation.x = -Math.PI / 2;
-    const beamMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
+
+    // 2) 错拍升腾内层星冠双环（错开 0.14 相位升得更高，层次丰盈）
+    const innerCol = new THREE.Color(color).lerp(new THREE.Color(0xfff8d6), 0.45);
+    const ring2Mat = new THREE.MeshBasicMaterial({
+      color: innerCol, transparent: true, opacity: 0, side: THREE.DoubleSide,
+      depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const ring2 = new THREE.Mesh(this._heroBurstRingInnerGeo, ring2Mat);
+    ring2.rotation.x = -Math.PI / 2;
+    ring2.position.y = 0.18;
+
+    // 3) 顶部羽化圣光柱（顶点色平滑淡出，绝无硬切圆柱顶边）
+    const beamMat = new THREE.MeshBasicMaterial({
+      color, vertexColors: true, transparent: true, opacity: 0.46, side: THREE.DoubleSide,
+      depthWrite: false, blending: THREE.AdditiveBlending,
+    });
     const beam = new THREE.Mesh(this._heroBurstBeamGeo, beamMat);
-    beam.position.y = 2.3;
-    grp.add(ring, beam);
+    beam.position.y = 2.4;
+
+    grp.add(ring, ring2, beam);
+
+    // 4) 16 枚螺旋升腾璀璨星雨微晶（全复用预热共享 _heroBurstSparkGeo）
+    const sparkMat = new THREE.MeshBasicMaterial({
+      color: 0xfff6c2, transparent: true, opacity: 1.0,
+      depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const sparks = [];
+    const nSparks = 16;
+    for (let i = 0; i < nSparks; i++) {
+      const ang0 = (i / nSparks) * Math.PI * 2 + rand(-0.18, 0.18);
+      const sm = new THREE.Mesh(this._heroBurstSparkGeo, sparkMat);
+      const baseSc = rand(0.95, 1.65);
+      sm.scale.setScalar(baseSc);
+      grp.add(sm);
+      sparks.push({
+        m: sm,
+        ang0,
+        r0: rand(0.45, 0.72),
+        r1: rand(1.15, 1.85),
+        swirl: rand(1.6, 2.8) * (i % 2 ? 1 : -1),
+        vy: rand(2.6, 4.1),
+        spin: rand(6, 12),
+        baseSc,
+        twinkle: rand(0, Math.PI * 2),
+      });
+    }
+
     this.scene.add(grp);
     Tweens.add({
-      dur: 0.85, ease: easeLinear,
+      dur: 0.95, ease: easeLinear,
       onUpdate: k => {
-        ring.scale.setScalar(1 + k * 2.6);
-        ring.position.y = k * 1.4;
-        ringMat.opacity = 0.9 * (1 - k);
-        beam.scale.set(1 + k * 0.6, 1 + k * 0.35, 1 + k * 0.6);
-        beamMat.opacity = 0.55 * (1 - k);
+        ring.scale.setScalar(0.95 + k * 2.65);
+        ring.position.y = k * 1.85;
+        ringMat.opacity = 0.94 * (1 - k);
+
+        const k2 = clamp((k - 0.12) / 0.88, 0, 1);
+        ring2.scale.setScalar(0.90 + k2 * 2.30);
+        ring2.position.y = 0.22 + k2 * 2.85;
+        ring2Mat.opacity = k2 > 0 ? Math.sin(k2 * Math.PI) * 0.94 : 0;
+
+        beam.scale.set(1 + k * 0.55, 1 + k * 0.30, 1 + k * 0.55);
+        beamMat.opacity = 0.46 * (1 - k);
+
+        sparkMat.opacity = clamp(1 - k * k, 0, 1);
+        for (const s of sparks) {
+          const ang = s.ang0 + k * s.swirl;
+          const r = THREE.MathUtils.lerp(s.r0, s.r1, k);
+          const y = 0.25 + s.vy * k - 1.20 * k * k;
+          s.m.position.set(Math.cos(ang) * r, y, Math.sin(ang) * r);
+          s.m.rotation.set(k * s.spin * 0.7, k * s.spin, 0);
+          const tw = 0.65 + 0.35 * Math.sin(k * 18 + s.twinkle);
+          s.m.scale.setScalar(s.baseSc * tw * (1 - k * 0.45));
+        }
       },
       onDone: () => {
         this.scene.remove(grp);
@@ -1801,50 +2030,215 @@ export class WorldMap {
       });
     }
 
-    // 3) 峻峭山峰 + 雪顶 + 巨岩（PBR 材质配合轮廓光，凸显雪脊立体感）
+    // 3) Wave 6 雕塑分层峻峰山脉群（高山花岗板岩双峰+雪冠+碎石坡 / 焦土与黑龙周边熔岩黑曜岩尖峰，100% 注册进 _veg）
     if (rockTiles.length) {
-      const nR = rockTiles.length;
-      const peaks = new THREE.InstancedMesh(new THREE.ConeGeometry(1.02, 2.25, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.03, envMapIntensity: 0.35 }), nR);
-      const snows = new THREE.InstancedMesh(new THREE.ConeGeometry(0.47, 0.94, 6), new THREE.MeshStandardMaterial({ color: isAshen ? 0x8e6b62 : 0xf0f6fc, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.32 }), nR);
-      const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.46), new THREE.MeshStandardMaterial({ color: isAshen ? 0x453d44 : 0x767c86, roughness: 0.88, metalness: 0.03, envMapIntensity: 0.35 }), nR);
-      peaks.castShadow = rocks.castShadow = true;
-      const pc = new THREE.Color();
-      const rockTileOf = new Int32Array(nR * 2);
-      rockTiles.forEach(([x, y], idx) => {
-        const w = this.tileWorld(x, y);
-        const sc = rand(0.75, 1.35);
-        const ox = w.x + rand(-0.22, 0.22), oz = w.z + rand(-0.22, 0.22);
-        const ry = rand(0, Math.PI * 2);
-        dummy.rotation.set(0, ry, 0);
-        dummy.scale.set(sc, sc * rand(0.85, 1.25), sc);
-        dummy.position.set(ox, w.y + 0.52 * sc, oz);
-        dummy.updateMatrix();
-        peaks.setMatrixAt(idx, dummy.matrix);
-        peaks.setColorAt(idx, pc.setHSL(0.60, 0.08, 0.42 + Math.random() * 0.12));
-        // 高山峰顶附雪帽
-        if (sc > 0.96) {
-          dummy.position.set(ox, w.y + 1.22 * sc, oz);
-          dummy.scale.set(sc * 0.96, sc * 0.96, sc * 0.96);
+      const alpineMountains = [];
+      const volcanicMountains = [];
+      for (const [x, y] of rockTiles) {
+        const dBoss = Math.hypot(x - bx, y - by);
+        if (isAshen || (this.bossPos && dBoss <= 7.5)) volcanicMountains.push([x, y]);
+        else alpineMountains.push([x, y]);
+      }
+
+      // 3a) 高山花岗/板岩分层双峰 + 皑雪帽 + 山麓碎石坡（envMapIntensity <= 0.36）
+      if (alpineMountains.length) {
+        const nA = alpineMountains.length;
+        const mMainPeak = new THREE.InstancedMesh(
+          makeStratifiedCragGeo(1.06, 2.45, 7, 4, 0.24),
+          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90, metalness: 0.04, envMapIntensity: 0.34 }), nA
+        );
+        const mSideCrag = new THREE.InstancedMesh(
+          makeStratifiedCragGeo(0.76, 1.68, 6, 3, 0.26),
+          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.91, metalness: 0.04, envMapIntensity: 0.32 }), nA
+        );
+        const mSnowCap = new THREE.InstancedMesh(
+          makeSnowCapGeo(0.55, 1.04, 7),
+          new THREE.MeshStandardMaterial({ color: isHighland ? 0xe5eef8 : 0xdce6f0, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.34 }), nA
+        );
+        const mTalus1 = new THREE.InstancedMesh(
+          makeTalusBoulderGeo(0.42),
+          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90, metalness: 0.03, envMapIntensity: 0.32 }), nA
+        );
+        const mTalus2 = new THREE.InstancedMesh(
+          makeTalusBoulderGeo(0.30),
+          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.91, metalness: 0.03, envMapIntensity: 0.32 }), nA
+        );
+        mMainPeak.castShadow = mSideCrag.castShadow = mTalus1.castShadow = true;
+        const mc1 = new THREE.Color(), mc2 = new THREE.Color(), tc1 = new THREE.Color();
+        const aTileOf = new Int32Array(nA * 2);
+        alpineMountains.forEach(([x, y], idx) => {
+          const w = this.tileWorld(x, y);
+          const sc = rand(0.80, 1.32);
+          const sy = sc * rand(0.90, 1.24);
+          const ox = w.x + rand(-0.20, 0.20), oz = w.z + rand(-0.20, 0.20);
+          const ry = rand(0, Math.PI * 2);
+
+          // 主峰（花岗岩灰 #6c737c 与冷板岩 #555c66 层次混色）
+          dummy.rotation.set(rand(-0.04, 0.04), ry, rand(-0.04, 0.04));
+          dummy.scale.set(sc, sy, sc * rand(0.92, 1.08));
+          dummy.position.set(ox, w.y + 0.56 * sy, oz);
           dummy.updateMatrix();
-          snows.setMatrixAt(idx, dummy.matrix);
-        } else {
-          dummy.scale.set(0, 0, 0);
+          mMainPeak.setMatrixAt(idx, dummy.matrix);
+          mMainPeak.setColorAt(idx, mc1.setHex(idx % 2 === 0 ? 0x6c737c : 0x5d656f).offsetHSL(0, 0, rand(-0.03, 0.04)));
+
+          // 侧翼副峰（错位紧贴主峰形成群峰剪影）
+          const sideAng = ry + 1.85 + rand(-0.4, 0.4);
+          const sx = ox + Math.cos(sideAng) * 0.56 * sc;
+          const sz = oz + Math.sin(sideAng) * 0.56 * sc;
+          const sSc = sc * rand(0.74, 0.96);
+          const sSy = sSc * rand(0.84, 1.12);
+          dummy.rotation.set(rand(-0.06, 0.06), sideAng + 0.7, rand(-0.06, 0.06));
+          dummy.scale.set(sSc, sSy, sSc * rand(0.90, 1.10));
+          dummy.position.set(sx, w.y + 0.34 * sSy, sz);
           dummy.updateMatrix();
-          snows.setMatrixAt(idx, dummy.matrix);
-        }
-        dummy.position.set(w.x + rand(-0.6, 0.6), w.y + 0.12, w.z + rand(-0.6, 0.6));
-        dummy.scale.setScalar(rand(0.55, 1.15));
-        dummy.rotation.set(rand(0, 3), rand(0, 3), rand(0, 3));
-        dummy.updateMatrix();
-        rocks.setMatrixAt(idx, dummy.matrix);
-        rockTileOf[idx * 2] = x; rockTileOf[idx * 2 + 1] = y;
-      });
-      peaks.instanceColor.needsUpdate = true;
-      this.scene.add(peaks, snows, rocks);
-      this._veg.push({
-        meshes: [peaks, snows, rocks], tileOf: rockTileOf,
-        base: [peaks.instanceMatrix.array.slice(), snows.instanceMatrix.array.slice(), rocks.instanceMatrix.array.slice()],
-      });
+          mSideCrag.setMatrixAt(idx, dummy.matrix);
+          mSideCrag.setColorAt(idx, mc2.setHex(0x555c66).offsetHSL(0, 0, rand(-0.03, 0.035)));
+
+          // 高峰向阳皑雪冠（匹配主峰偏心与高度）
+          if (sy > 0.88) {
+            dummy.rotation.set(0, ry, 0);
+            dummy.position.set(ox + Math.cos(ry) * 0.02 * sc, w.y + 1.24 * sy, oz - Math.sin(ry) * 0.02 * sc);
+            dummy.scale.set(sc * 0.98, sy * 0.96, sc * 0.98);
+            dummy.updateMatrix();
+            mSnowCap.setMatrixAt(idx, dummy.matrix);
+          } else {
+            dummy.scale.set(0, 0, 0);
+            dummy.updateMatrix();
+            mSnowCap.setMatrixAt(idx, dummy.matrix);
+          }
+
+          // 山麓崩落碎石巨岩 1 & 2（贴合实际地形高程）
+          const tAng1 = ry + 3.8 + rand(-0.5, 0.5);
+          const g1 = groundAt(x, y, ox + Math.cos(tAng1) * 0.72, oz + Math.sin(tAng1) * 0.72);
+          dummy.position.set(g1.x, g1.y + 0.12, g1.z);
+          dummy.scale.set(rand(0.75, 1.25), rand(0.55, 0.92), rand(0.75, 1.20));
+          dummy.rotation.set(rand(-0.3, 0.3), rand(0, Math.PI * 2), rand(-0.3, 0.3));
+          dummy.updateMatrix();
+          mTalus1.setMatrixAt(idx, dummy.matrix);
+          mTalus1.setColorAt(idx, tc1.setHex(0x636a74).offsetHSL(0, 0, rand(-0.03, 0.04)));
+
+          const tAng2 = ry + 5.2 + rand(-0.5, 0.5);
+          const g2 = groundAt(x, y, ox + Math.cos(tAng2) * 0.66, oz + Math.sin(tAng2) * 0.66);
+          dummy.position.set(g2.x, g2.y + 0.09, g2.z);
+          dummy.scale.set(rand(0.68, 1.18), rand(0.50, 0.86), rand(0.68, 1.15));
+          dummy.rotation.set(rand(-0.4, 0.4), rand(0, Math.PI * 2), rand(-0.4, 0.4));
+          dummy.updateMatrix();
+          mTalus2.setMatrixAt(idx, dummy.matrix);
+          mTalus2.setColorAt(idx, tc1.setHex(0x555c66).offsetHSL(0, 0, rand(-0.025, 0.04)));
+
+          aTileOf[idx * 2] = x; aTileOf[idx * 2 + 1] = y;
+        });
+        mMainPeak.instanceColor.needsUpdate = true;
+        mSideCrag.instanceColor.needsUpdate = true;
+        mTalus1.instanceColor.needsUpdate = true;
+        mTalus2.instanceColor.needsUpdate = true;
+        this.scene.add(mMainPeak, mSideCrag, mSnowCap, mTalus1, mTalus2);
+        this._veg.push({
+          meshes: [mMainPeak, mSideCrag, mSnowCap, mTalus1, mTalus2], tileOf: aTileOf,
+          base: [
+            mMainPeak.instanceMatrix.array.slice(),
+            mSideCrag.instanceMatrix.array.slice(),
+            mSnowCap.instanceMatrix.array.slice(),
+            mTalus1.instanceMatrix.array.slice(),
+            mTalus2.instanceMatrix.array.slice(),
+          ],
+        });
+      }
+
+      // 3b) 焦土剧本与黑龙巢穴周边：灼热熔岩裂脉黑曜岩尖峰 + 火山碎石坡（envMapIntensity <= 0.38）
+      if (volcanicMountains.length) {
+        const nV = volcanicMountains.length;
+        const vMainSpire = new THREE.InstancedMesh(
+          makeStratifiedCragGeo(0.98, 2.55, 6, 4, 0.30),
+          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.14, envMapIntensity: 0.38 }), nV
+        );
+        const vSideSpire = new THREE.InstancedMesh(
+          makeStratifiedCragGeo(0.70, 1.76, 6, 3, 0.28),
+          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.80, metalness: 0.12, envMapIntensity: 0.36 }), nV
+        );
+        const vMagmaMat = new THREE.MeshStandardMaterial({
+          color: 0xff822e, emissive: 0xff3b08, emissiveIntensity: 1.32,
+          roughness: 0.32, metalness: 0.06, envMapIntensity: 0.35,
+        });
+        this._volcanicEmberMats.push(vMagmaMat);
+        const vMagmaVein = new THREE.InstancedMesh(new THREE.ConeGeometry(0.18, 1.72, 5), vMagmaMat, nV);
+        const vTalus1 = new THREE.InstancedMesh(
+          makeTalusBoulderGeo(0.42),
+          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.08, envMapIntensity: 0.34 }), nV
+        );
+        const vTalus2 = new THREE.InstancedMesh(
+          makeTalusBoulderGeo(0.30),
+          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.06, envMapIntensity: 0.34 }), nV
+        );
+        vMainSpire.castShadow = vSideSpire.castShadow = vTalus1.castShadow = true;
+        const vc = new THREE.Color();
+        const vTileOf = new Int32Array(nV * 2);
+        volcanicMountains.forEach(([x, y], idx) => {
+          const w = this.tileWorld(x, y);
+          const sc = rand(0.80, 1.32);
+          const sy = sc * rand(0.94, 1.28);
+          const ox = w.x + rand(-0.20, 0.20), oz = w.z + rand(-0.20, 0.20);
+          const ry = rand(0, Math.PI * 2);
+
+          dummy.rotation.set(rand(-0.06, 0.06), ry, rand(-0.06, 0.06));
+          dummy.scale.set(sc, sy, sc * rand(0.90, 1.08));
+          dummy.position.set(ox, w.y + 0.58 * sy, oz);
+          dummy.updateMatrix();
+          vMainSpire.setMatrixAt(idx, dummy.matrix);
+          vMainSpire.setColorAt(idx, vc.setHex(idx % 2 === 0 ? 0x352c36 : 0x2b232c).offsetHSL(0, 0, rand(-0.02, 0.04)));
+
+          const sideAng = ry + 2.0 + rand(-0.4, 0.4);
+          const sSc = sc * rand(0.72, 0.95);
+          const sSy = sSc * rand(0.88, 1.18);
+          dummy.rotation.set(rand(-0.12, 0.12), sideAng, rand(-0.12, 0.12));
+          dummy.scale.set(sSc, sSy, sSc);
+          dummy.position.set(ox + Math.cos(sideAng) * 0.54 * sc, w.y + 0.36 * sSy, oz + Math.sin(sideAng) * 0.54 * sc);
+          dummy.updateMatrix();
+          vSideSpire.setMatrixAt(idx, dummy.matrix);
+          vSideSpire.setColorAt(idx, vc.setHex(0x282029).offsetHSL(0, 0, rand(-0.02, 0.035)));
+
+          // 熔岩裂纹带（紧贴火山岩斜坡微露炽热岩浆脉）
+          const mAng = ry + 0.8;
+          dummy.rotation.set(0.24, mAng, -0.18);
+          dummy.scale.set(sc * 0.65, sy * 0.88, sc * 1.15);
+          dummy.position.set(ox + Math.cos(mAng) * 0.32 * sc, w.y + 0.64 * sy, oz + Math.sin(mAng) * 0.32 * sc);
+          dummy.updateMatrix();
+          vMagmaVein.setMatrixAt(idx, dummy.matrix);
+
+          const g1 = groundAt(x, y, ox + Math.cos(ry + 3.7) * 0.72, oz + Math.sin(ry + 3.7) * 0.72);
+          dummy.position.set(g1.x, g1.y + 0.12, g1.z);
+          dummy.scale.set(rand(0.75, 1.25), rand(0.55, 0.90), rand(0.75, 1.20));
+          dummy.rotation.set(rand(-0.3, 0.3), rand(0, Math.PI * 2), rand(-0.3, 0.3));
+          dummy.updateMatrix();
+          vTalus1.setMatrixAt(idx, dummy.matrix);
+          vTalus1.setColorAt(idx, vc.setHex(0x3a2f34).offsetHSL(0, 0, rand(-0.02, 0.03)));
+
+          const g2 = groundAt(x, y, ox + Math.cos(ry + 5.1) * 0.65, oz + Math.sin(ry + 5.1) * 0.65);
+          dummy.position.set(g2.x, g2.y + 0.09, g2.z);
+          dummy.scale.set(rand(0.68, 1.16), rand(0.50, 0.85), rand(0.68, 1.14));
+          dummy.rotation.set(rand(-0.4, 0.4), rand(0, Math.PI * 2), rand(-0.4, 0.4));
+          dummy.updateMatrix();
+          vTalus2.setMatrixAt(idx, dummy.matrix);
+          vTalus2.setColorAt(idx, vc.setHex(0x2e252a).offsetHSL(0, 0, rand(-0.02, 0.03)));
+
+          vTileOf[idx * 2] = x; vTileOf[idx * 2 + 1] = y;
+        });
+        vMainSpire.instanceColor.needsUpdate = true;
+        vSideSpire.instanceColor.needsUpdate = true;
+        vTalus1.instanceColor.needsUpdate = true;
+        vTalus2.instanceColor.needsUpdate = true;
+        this.scene.add(vMainSpire, vSideSpire, vMagmaVein, vTalus1, vTalus2);
+        this._veg.push({
+          meshes: [vMainSpire, vSideSpire, vMagmaVein, vTalus1, vTalus2], tileOf: vTileOf,
+          base: [
+            vMainSpire.instanceMatrix.array.slice(),
+            vSideSpire.instanceMatrix.array.slice(),
+            vMagmaVein.instanceMatrix.array.slice(),
+            vTalus1.instanceMatrix.array.slice(),
+            vTalus2.instanceMatrix.array.slice(),
+          ],
+        });
+      }
     }
 
     // 4) 海岸风化礁石群（沿临海陆地边缘自然点缀，已纳入战争迷雾联动）
@@ -3147,12 +3541,15 @@ export class WorldMap {
     if (this._bookmarkGeo) { this._bookmarkGeo.dispose(); this._bookmarkGeo = null; }
     if (this._bookmarkMat) { this._bookmarkMat.dispose(); this._bookmarkMat = null; }
     for (const k of [
-      '_heroBurstRingGeo', '_heroBurstBeamGeo', '_castleBurstRingGeo', '_castleBurstBeamGeo',
+      '_heroBurstRingGeo', '_heroBurstRingInnerGeo', '_heroBurstBeamGeo', '_heroBurstSparkGeo',
+      '_auraRingGeo', '_auraGemGeo',
+      '_castleBurstRingGeo', '_castleBurstBeamGeo',
       '_rippleOuterGeo', '_rippleInnerGeo', '_sparkleGeo', '_sparkleRingGeo', '_sparkleDiscGeo',
       '_pathChevronGeo', '_readyRingGeo', '_hawkBodyGeo', '_hawkWingGeo',
     ]) {
       if (this[k]) { this[k].dispose(); this[k] = null; }
     }
+    this._prewarmGroup = null;
     this._hawkBodyMat = null;
     this._hawkWingMat = null;
     for (const mk of ['_pathMatDay1', '_pathMatDay2', '_pathMatDay3', '_pathMatAmbush']) {
