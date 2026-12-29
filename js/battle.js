@@ -37,6 +37,7 @@ let _sharedDecalGeo = null;
 let _sharedSpellOrbGeo = null;
 let _sharedImpactRingGeo = null;
 let _sharedHaloTorusGeo = null;
+let _sharedBeamGeo = null;
 let _sharedArrowGeos = null;
 function getSharedDecalGeo() {
   if (!_sharedDecalGeo) {
@@ -68,6 +69,13 @@ function getSharedHaloTorusGeo() {
     _sharedHaloTorusGeo.userData.shared = true;
   }
   return _sharedHaloTorusGeo;
+}
+function getSharedBeamGeo() {
+  if (!_sharedBeamGeo) {
+    _sharedBeamGeo = new THREE.CylinderGeometry(0.28, 0.55, 9.5, 14, 1, true);
+    _sharedBeamGeo.userData.shared = true;
+  }
+  return _sharedBeamGeo;
 }
 function getSharedArrowGeos() {
   if (!_sharedArrowGeos) {
@@ -1424,6 +1432,8 @@ export class Battle {
       tm.scale.setScalar(1.08);
       s.add(tm);
       this.tentMesh = tm;
+      this.tentLamps = [];
+      tm.traverse(o => { if (o.isMesh && o.userData?.lamp && o.material?.emissive) this.tentLamps.push(o.material); });
       this.tentPos = new THREE.Vector3(tx + 0.45, 0.95, tz);
     }
   }
@@ -1792,7 +1802,10 @@ export class Battle {
       this.ui.floaterAt(st, '士气高涨！', 'crit');
       this.ui.battleLog(`${st.t.name} 士气高涨，再次行动！`, 'morale');
       playRichSfx('morale_proc');
+      playRigAnim(st.mesh, 'victory', { fade: 0.06, timeScale: this.speedMult * 1.05, force: true });
       this.beamEffect(st, 0xffd76b);
+      this._spawnImpactRing(st.mesh.position.x, st.mesh.position.z, 0xffd76b, 2.2);
+      this._spawnAscendingHalo(st.mesh.position.x, st.mesh.position.z, 0xffe985, 2.05, 1.18);
       this.particles.burst(st.mesh.position.x, 1.15, st.mesh.position.z, { color: 0xffe985, n: 22, speed: 2.2, up: 3.1, life: 0.72 });
       if (st.side === 0) this.ui.flashVignette('gold');
       playRichSfx('horn');
@@ -3260,6 +3273,7 @@ export class Battle {
       }
       if (!shoot && att.side === 0 && !retaliation && !secondStrike && notes?.includes('夹击包抄+12%')) {
         this.tacticsStats.flankHits++;
+        this._spawnImpactRing(dw.x, dw.z, 0x38bdf8, 1.95);
         this.ui.floaterAt(def, '⚡ 夹击+12%', 'crit', 0.18);
       }
       if (!shoot && (att.type === 'champion' || att.type === 'champion2') && att.hexesMoved >= 2 && !retaliation && !secondStrike) {
@@ -3645,13 +3659,12 @@ export class Battle {
     if (!hv) return;
     const heroMesh = hv.mesh;
     if (heroMesh) playRigAnim(heroMesh, 'cast', { fade: 0.08, timeScale: this.speedMult, force: true });
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(1.02, 0.075, 8, 28),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false })
-    );
-    ring.rotation.x = Math.PI / 2;
+    const ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false });
+    const ring = new THREE.Mesh(getSharedHaloTorusGeo(), ringMat);
     ring.position.set(hv.dais.position.x, 0.56, hv.dais.position.z);
+    ring.scale.setScalar(1.48);
     this.root.add(ring);
+    if (hv.sigil) hv.sigil.userData._castBoost = 1.0;
     this.particles?.burst(hv.dais.position.x, 1.35, hv.dais.position.z, { color, n: 18, speed: 2.0, up: 2.8, life: 0.68 });
     const baseHeroY = heroMesh ? heroMesh.position.y : 0.46;
     Tweens.add({
@@ -3659,14 +3672,14 @@ export class Battle {
       onUpdate: k => {
         if (this._disposed) return;
         ring.position.y = 0.56 + k * 2.3;
-        ring.scale.setScalar(1 + k * 0.78);
-        ring.rotation.z += 0.12;
-        ring.material.opacity = 0.92 * (1 - k);
+        ring.scale.setScalar(1.48 + k * 1.15);
+        ring.rotation.y += 0.12;
+        ringMat.opacity = 0.92 * (1 - k);
         if (heroMesh) heroMesh.position.y = baseHeroY + Math.sin(k * Math.PI) * 0.22;
       },
       onDone: () => {
         if (heroMesh) heroMesh.position.y = baseHeroY;
-        disposeObject3D(ring);
+        ringMat.dispose();
         this.root.remove(ring);
       },
     });
@@ -3675,7 +3688,7 @@ export class Battle {
   beamEffect(target, color) {
     const w = this.hexWorld(target.col, target.row);
     const beamMat = makeGrailBeamMaterial(color, 0.85);
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.55, 9.5, 14, 1, true), beamMat);
+    const beam = new THREE.Mesh(getSharedBeamGeo(), beamMat);
     beam.position.set(w.x, 4.7, w.z);
     this.root.add(beam);
     Tweens.add({
@@ -4479,6 +4492,18 @@ export class Battle {
         const b = this.battleBanners[i];
         b.pivot.rotation.y = b.baseY + Math.sin(this.time * 3.4 + i * 1.8) * 0.24;
       }
+    }
+    // 英雄指挥台魔纹呼吸脉动（施法时短暂爆发增亮）+ 急救帐篷灯笼微光律动
+    for (const hv of [this.playerHeroVisual, this.enemyHeroVisual]) {
+      if (!hv?.sigil?.material) continue;
+      if (hv.sigil.userData._castBoost > 0) hv.sigil.userData._castBoost = Math.max(0, hv.sigil.userData._castBoost - dt * 1.6);
+      const boost = hv.sigil.userData._castBoost || 0;
+      hv.sigil.material.opacity = 0.30 + Math.sin(this.time * 2.6) * 0.08 + boost * 0.45;
+      hv.sigil.scale.setScalar(1 + Math.sin(this.time * 2.6) * 0.03 + boost * 0.14);
+    }
+    if (this.tentLamps && this.tentLamps.length) {
+      const lp = 1.05 + Math.sin(this.time * 5.2) * 0.22;
+      for (const m of this.tentLamps) m.emissiveIntensity = lp;
     }
     if (this.moatWaterMat?.uniforms?.uTime) {
       this.moatWaterMat.uniforms.uTime.value = this.time;
