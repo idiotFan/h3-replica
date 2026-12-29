@@ -495,13 +495,28 @@ export class Battle {
       const lavaLight = new THREE.PointLight(0xff6b2b, 2.2, 32);
       lavaLight.position.set(4, 3.8, 0);
       s.add(lavaLight);
-      const obsMat = new THREE.MeshLambertMaterial({ color: 0x261e24 });
+      // 火山黑曜石玄武岩尖峰群（带底部熔岩反光与阶梯簇岩，告别纯黑单锥！）
+      const obsMat = new THREE.MeshStandardMaterial({
+        color: 0x4c363a, roughness: 0.86, metalness: 0.12,
+        emissive: 0x61190a, emissiveIntensity: 0.34, envMapIntensity: 0.45,
+      });
+      const emberBaseMat = new THREE.MeshBasicMaterial({ color: 0xff6b20, transparent: true, opacity: 0.72 });
       for (let i = 0; i < 14; i++) {
         const ang = (i / 14) * Math.PI * 2;
-        const spire = new THREE.Mesh(new THREE.ConeGeometry(rand(0.7, 1.3), rand(3.8, 7.2), 5), obsMat);
-        spire.position.set(Math.cos(ang) * rand(17, 21), 1.6, Math.sin(ang) * rand(12, 15));
-        spire.rotation.z = rand(-0.2, 0.2);
-        s.add(spire);
+        const distX = rand(18.5, 23), distZ = rand(13.2, 16.5);
+        const h = rand(3.2, 6.2), r = rand(0.85, 1.45);
+        const cg = new THREE.Group();
+        cg.position.set(Math.cos(ang) * distX, -0.2, Math.sin(ang) * distZ);
+        const mainSpire = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6), obsMat);
+        mainSpire.position.y = h * 0.45;
+        mainSpire.rotation.set(rand(-0.12, 0.12), rand(0, 3), rand(-0.18, 0.18));
+        const sideSpire = new THREE.Mesh(new THREE.ConeGeometry(r * 0.62, h * 0.58, 5), obsMat);
+        sideSpire.position.set(r * 0.55, h * 0.25, r * 0.25);
+        sideSpire.rotation.z = -0.32;
+        const baseGlow = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.9, r * 1.15, 0.35, 6), emberBaseMat);
+        baseGlow.position.y = 0.15;
+        cg.add(mainSpire, sideSpire, baseGlow);
+        s.add(cg);
       }
     }
 
@@ -632,15 +647,15 @@ export class Battle {
 
   /** 攻城战专属：石砖纹理可摧毁城墙（第 9 列）+ 守城箭塔 + 攻方 3D 投石车 */
   buildSiegeFortifications(s) {
-    const stoneTex = getStoneTexture('#bcb2a3', '#6b6357');
+    const stoneTex = getStoneTexture('#a39785', '#544d43');
     const stoneBump = getStoneBumpTexture();
-    const trimTex = getStoneTexture('#d8d0c2', '#8c8376');
-    const roofTex = getRoofTexture('#9c2d2d');
+    const trimTex = getStoneTexture('#bcb19f', '#6d6559');
+    const roofTex = getRoofTexture('#8c2626');
     const woodTex = getWoodTexture();
-    const wallMat = new THREE.MeshStandardMaterial({ map: stoneTex, bumpMap: stoneBump, bumpScale: 0.04, color: 0xffffff, roughness: 0.86, metalness: 0.04 });
-    const trimMat = new THREE.MeshStandardMaterial({ map: trimTex, color: 0xffffff, roughness: 0.78, metalness: 0.06 });
-    const roofMat = new THREE.MeshStandardMaterial({ map: roofTex, color: 0xffffff, roughness: 0.56, metalness: 0.14 });
-    const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, color: 0xffffff, roughness: 0.82, metalness: 0.04 });
+    const wallMat = new THREE.MeshStandardMaterial({ map: stoneTex, bumpMap: stoneBump, bumpScale: 0.045, color: 0xffffff, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.42 });
+    const trimMat = new THREE.MeshStandardMaterial({ map: trimTex, color: 0xffffff, roughness: 0.84, metalness: 0.04, envMapIntensity: 0.45 });
+    const roofMat = new THREE.MeshStandardMaterial({ map: roofTex, color: 0xffffff, roughness: 0.60, metalness: 0.12, envMapIntensity: 0.55 });
+    const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, color: 0xffffff, roughness: 0.86, metalness: 0.03, envMapIntensity: 0.42 });
 
     this.siegeWalls = [];
     // 第 9 列 rows 1,2,3,5,6,7 为坚固可破城墙（含箭垛/木质马道/墙体扶壁），row 4 为城门缺口
@@ -746,24 +761,37 @@ export class Battle {
     makeSiegeTower(twS, 0.45);
     this.siegeTowerPos = new THREE.Vector3(twN.x + 0.35, 3.1, twN.z - 0.45);
 
-    // 攻方 3D 重型投石车（左下高地，每回合自动向城墙抛射火焰巨石轰开缺口！）
+    // 攻方 3D 重型投石车（木铁框架 + 扭力绳轴 + 炽燃巨石弹巢，每回合自动轰墙！）
     const cat = new THREE.Group();
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.24, 1.05), woodMat);
+    const ironCatMat = new THREE.MeshStandardMaterial({ color: 0x3f444d, roughness: 0.45, metalness: 0.68, envMapIntensity: 0.6 });
+    const ropeMat = new THREE.MeshStandardMaterial({ color: 0xb89660, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.4 });
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.24, 1.12), woodMat);
     frame.position.y = 0.28; frame.castShadow = true; cat.add(frame);
-    const wheelMat = new THREE.MeshLambertMaterial({ color: 0x4b3621 });
-    for (const [wx, wz] of [[-0.5, -0.56], [0.5, -0.56], [-0.5, 0.56], [0.5, 0.56]]) {
-      const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.12, 10), wheelMat);
-      wh.rotation.x = Math.PI / 2; wh.position.set(wx, 0.24, wz); cat.add(wh);
+    // 铁箍加固横梁与扭力绳卷轴
+    const bandF = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.28, 1.18), ironCatMat);
+    bandF.position.set(0.55, 0.28, 0); cat.add(bandF);
+    const bandB = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.28, 1.18), ironCatMat);
+    bandB.position.set(-0.55, 0.28, 0); cat.add(bandB);
+    const torsion = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 1.16, 10), ropeMat);
+    torsion.rotation.x = Math.PI / 2; torsion.position.set(0.22, 0.52, 0); cat.add(torsion);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x4b3621, roughness: 0.86, envMapIntensity: 0.4 });
+    for (const [wx, wz] of [[-0.54, -0.60], [0.54, -0.60], [-0.54, 0.60], [0.54, 0.60]]) {
+      const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.12, 12), wheelMat);
+      wh.rotation.x = Math.PI / 2; wh.position.set(wx, 0.26, wz); cat.add(wh);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.16, 8), ironCatMat);
+      hub.rotation.x = Math.PI / 2; hub.position.set(wx, 0.26, wz); cat.add(hub);
     }
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.95, 0.95), woodMat);
-    post.position.set(0.28, 0.76, 0); cat.add(post);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.20, 1.02, 1.02), woodMat);
+    post.position.set(0.28, 0.78, 0); post.castShadow = true; cat.add(post);
+    const crossbar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 1.14), ironCatMat);
+    crossbar.position.set(0.28, 1.24, 0); cat.add(crossbar);
     const armPivot = new THREE.Group();
     armPivot.position.set(0.18, 0.72, 0);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.14, 0.16), woodMat);
-    arm.position.set(-0.45, 0.12, 0);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.14, 0.16), woodMat);
+    arm.position.set(-0.48, 0.12, 0);
     armPivot.add(arm);
-    const cup = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshLambertMaterial({ color: 0x7c7468 }));
-    cup.position.set(-1.05, 0.22, 0);
+    const cup = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), new THREE.MeshStandardMaterial({ color: 0x5c463c, emissive: 0xff5a18, emissiveIntensity: 0.75, roughness: 0.8 }));
+    cup.position.set(-1.12, 0.24, 0);
     armPivot.add(cup);
     armPivot.rotation.z = -0.35;
     cat.add(armPivot);
@@ -960,9 +988,9 @@ export class Battle {
 
   /** 左右两侧英雄指挥高台（雕花双层石坛 + 阵营金环 + 迎风旗帜，展现主帅临阵施法气势！） */
   buildHeroPedestals(s) {
-    const stoneTex = getStoneTexture('#9d9486', '#5e574e');
-    const daisMat = new THREE.MeshStandardMaterial({ map: stoneTex, color: 0xe6dfd2, roughness: 0.82, metalness: 0.06 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xe8c04d, roughness: 0.32, metalness: 0.72, emissive: 0x5c4200, emissiveIntensity: 0.28 });
+    const stoneTex = getStoneTexture('#968b7c', '#534c44');
+    const daisMat = new THREE.MeshStandardMaterial({ map: stoneTex, color: 0xd6cec0, roughness: 0.88, metalness: 0.04, envMapIntensity: 0.45 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xe8c04d, roughness: 0.34, metalness: 0.72, emissive: 0x5c4200, emissiveIntensity: 0.26, envMapIntensity: 0.75 });
 
     const placeHero = (side, xPos) => {
       const dais = new THREE.Group();
@@ -1015,11 +1043,11 @@ export class Battle {
     }
   }
 
-  // 战场边缘装饰：石砌矮墙 + 垛口石柱 + 炽焰四角火盆（宽敞包住英雄指挥台，无穿模）
+  // 战场边缘装饰：石砌矮墙 + 垛口石柱 + 炽焰四角火盆（克制 envMapIntensity 突出砌石质感）
   buildArenaDeco(s) {
-    const wallTex = getStoneTexture(this.theme.lava ? '#4b3638' : '#8a8274', this.theme.lava ? '#24181a' : '#585148');
-    const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, color: 0xffffff, roughness: 0.88, metalness: 0.04 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: this.theme.lava ? 0x5c3c36 : 0xaba292, roughness: 0.78, metalness: 0.08 });
+    const wallTex = getStoneTexture(this.theme.lava ? '#493436' : '#7b7366', this.theme.lava ? '#24181a' : '#4a433b');
+    const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, color: 0xffffff, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.42 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: this.theme.lava ? 0x583834 : 0x938a7c, roughness: 0.86, metalness: 0.04, envMapIntensity: 0.42 });
     const FW = OX + 4.1, FD = OZ + 1.8;
     const mkWall = (w, d, x, z) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.50, d), wallMat);
@@ -1753,16 +1781,19 @@ export class Battle {
     }
     // 主动格（温润琥珀金）
     this.setHex(st.col, st.row, new THREE.Color(0xc29832));
-    // 可移动格（与底色柔和混色，高级半透蓝青战术格；若同时落入敌军危险域则以紫红警示混色区分安全与危险！）
+    // 可移动格（克制混色权重，保留草地/森林/焦土/火山黑曜石原生地貌氛围，不泛白冲淡质感！）
     if (!this.moved) {
       this.reach = this.computeReach(st);
-      const tintMove = new THREE.Color(cb ? 0x0ea5e9 : 0x3a88c8);
+      const isLava = !!this.theme.lava;
+      const tintMove = new THREE.Color(cb ? 0x0ea5e9 : (isLava ? 0x3b6ca8 : 0x2f7ec0));
       const tintContested = new THREE.Color(cb ? 0xa855f7 : 0x9b4dca);
+      const moveAlpha = cb ? 0.52 : (isLava ? 0.24 : 0.28);
+      const dangerAlpha = cb ? 0.56 : 0.40;
       for (const node of this.reach.values()) {
         if (node.noLand) continue;
         const base = this.hexBaseColor[this.hexId(node.c, node.r)];
         const inDanger = dangerSet.has(key(node.c, node.r));
-        this.setHex(node.c, node.r, base.clone().lerp(inDanger ? tintContested : tintMove, cb ? 0.65 : 0.52));
+        this.setHex(node.c, node.r, base.clone().lerp(inDanger ? tintContested : tintMove, inDanger ? dangerAlpha : moveAlpha));
       }
     }
     // 可攻击敌人
