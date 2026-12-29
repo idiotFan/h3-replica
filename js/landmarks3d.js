@@ -1268,6 +1268,43 @@ export function makeLandmarkMesh(kind) {
   const winMat = matL(0xffdf7a, { emissive: 0xffa826, emissiveIntensity: 0.85, roughness: 0.35, envMapIntensity: 0.44 });
   const roofM = (hex) => matL(0xffffff, { map: getRoofTexture(hex), roughness: 0.56, metalness: 0.14, envMapIntensity: 0.42 });
 
+  // 地标通用中世纪纹章盾牌 & 暖光铁艺挂灯/柱灯助手（全共享几何、零自阴影、严格 envMapIntensity <= 0.45）
+  const addHeraldicShield = (parent, x, y, z, rotY = 0, fieldHex = 0x1d4ed8, sc = 1.0) => {
+    const shGrp = new THREE.Group();
+    shGrp.position.set(x, y, z);
+    shGrp.rotation.y = rotY;
+    shGrp.scale.setScalar(sc);
+    const rim = addMesh(shGrp, getShieldCrestGeo(), goldMat, 0, 0, 0, false);
+    rim.scale.set(1.18, 1.18, 0.82);
+    const field = addMesh(shGrp, getShieldCrestGeo(), matL(fieldHex, { roughness: 0.54, metalness: 0.16, envMapIntensity: 0.42 }), 0, 0, 0.014, false);
+    field.scale.set(0.88, 0.88, 0.85);
+    addMesh(shGrp, octG(0.042), goldMat, 0, 0.01, 0.040, false);
+    parent.add(shGrp);
+    return shGrp;
+  };
+  const addLanternSconce = (parent, x, y, z, rotY = 0, postH = 0) => {
+    const lanGrp = new THREE.Group();
+    lanGrp.position.set(x, y, z);
+    lanGrp.rotation.y = rotY;
+    if (postH > 0) {
+      addMesh(lanGrp, cylG(0.028, 0.036, postH, 6), ironMat, 0, postH * 0.5, 0, false);
+      addMesh(lanGrp, cylG(0.052, 0.068, 0.06, 6), trimMat, 0, 0.03, 0, false);
+      addMesh(lanGrp, boxG(0.035, 0.035, 0.15), ironMat, 0, postH - 0.02, 0.06, false);
+      addMesh(lanGrp, coneG(0.072, 0.065, 6), ironMat, 0, postH - 0.06, 0.12, false);
+      const core = addMesh(lanGrp, octG(0.068), winMat, 0, postH - 0.13, 0.12, false);
+      core.userData.lamp = true;
+      addMesh(lanGrp, coneG(0.046, 0.042, 6), ironMat, 0, postH - 0.20, 0.12, false).rotation.x = Math.PI;
+    } else {
+      addMesh(lanGrp, boxG(0.042, 0.042, 0.14), ironMat, 0, 0.08, 0.04, false);
+      addMesh(lanGrp, coneG(0.068, 0.055, 6), ironMat, 0, 0.05, 0.10, false);
+      const core = addMesh(lanGrp, octG(0.068), winMat, 0, -0.02, 0.10, false);
+      core.userData.lamp = true;
+      addMesh(lanGrp, coneG(0.046, 0.042, 6), ironMat, 0, -0.09, 0.10, false).rotation.x = Math.PI;
+    }
+    parent.add(lanGrp);
+    return lanGrp;
+  };
+
   switch (kind) {
     case 'windmill': {
       // 1) AAA 风车磨坊（石砌磨坊底室 + 都铎半木挑出二层 + 陡坡挑檐陶瓦顶 + 侧面木水车 + 饱满粮袋与旋转风帆）
@@ -1412,14 +1449,20 @@ export function makeLandmarkMesh(kind) {
       addMesh(g, boxG(0.28, 0.24, 0.06), darkWoodMat, 0, 1.18, 0.39, false);
       addMesh(g, boxG(0.06, 0.06, 0.36), darkWoodMat, 0, 1.42, 0.48, false);
       addMesh(g, torG(0.14, 0.030, 6, 14, Math.PI * 1.35), goldMat, 0, 0.92, 0.42, false).rotation.z = -0.55;
-      // 暖光马厩壁挂灯笼
-      addMesh(g, boxG(0.04, 0.04, 0.12), ironMat, 0.44, 0.80, 0.42, false);
-      const lantern = addMesh(g, octG(0.085), winMat, 0.44, 0.72, 0.46, false);
-      lantern.userData.lamp = true;
-      // 三面木栅栏牧场围栏（Corral fence）
+      // 双侧对称暖光铁艺壁挂灯笼 + 正面双皇家骑兵纹章盾牌
+      addLanternSconce(g, 0.44, 0.74, 0.38, 0, 0);
+      addLanternSconce(g, -0.44, 0.74, 0.38, 0, 0);
+      addHeraldicShield(g, -0.56, 0.94, 0.40, 0, 0x991b1b, 0.78);
+      addHeraldicShield(g, 0.56, 0.94, 0.40, 0, 0x1d4ed8, 0.78);
+      // 三面木栅栏牧场围栏（Corral fence）+ 入口双暖光柱顶灯笼
       const posts = [[-0.84, 0.32], [-0.84, 0.84], [-0.36, 0.84], [0.22, 0.84], [0.84, 0.84], [0.84, 0.32]];
       for (const [fx, fz] of posts) {
         addMesh(g, cylG(0.04, 0.048, 0.46, 6), darkWoodMat, fx, 0.23, fz);
+      }
+      for (const gx of [-0.36, 0.22]) {
+        addMesh(g, coneG(0.062, 0.05, 6), ironMat, gx, 0.56, 0.84, false);
+        const postLan = addMesh(g, octG(0.058), winMat, gx, 0.50, 0.84, false);
+        postLan.userData.lamp = true;
       }
       // 围栏横杆（前两段留出马道口 + 左右侧栏）
       for (const ry of [0.20, 0.36]) {
@@ -1779,10 +1822,15 @@ export function makeLandmarkMesh(kind) {
         addMesh(g, boxG(0.16, 0.94, 0.24), trimMat, bx, 0.62, 0.34);
         addMesh(g, boxG(0.16, 0.94, 0.24), trimMat, bx, 0.62, -0.44);
       }
-      // 铁箍拱门 + 暖光花窗 + 双垂挂皇家蓝幡
+      // 铁箍拱门 + 门楣皇家十字军纹章盾牌 + 双扶壁暖光铁艺挂灯 + 暖光花窗 + 双垂挂皇家蓝幡
       addMesh(g, boxG(0.44, 0.60, 0.10), darkWoodMat, 0, 0.48, 0.50);
       addMesh(g, boxG(0.46, 0.05, 0.12), ironMat, 0, 0.62, 0.50, false);
       addMesh(g, boxG(0.50, 0.08, 0.14), goldMat, 0, 0.80, 0.50, false);
+      addHeraldicShield(g, 0, 0.99, 0.52, 0, 0x1d4ed8, 0.96);
+      addHeraldicShield(g, -0.79, 0.66, 0.34, -Math.PI / 2, 0x1d4ed8, 0.82);
+      addHeraldicShield(g, 0.79, 0.66, 0.34, Math.PI / 2, 0x1d4ed8, 0.82);
+      addLanternSconce(g, -0.70, 0.82, 0.46, 0, 0);
+      addLanternSconce(g, 0.70, 0.82, 0.46, 0, 0);
       const swTap = matL(0xffffff, { map: getTapestryTexture(false), side: THREE.DoubleSide, roughness: 0.70, envMapIntensity: 0.42 });
       for (const wx of [-0.42, 0.42]) {
         const sw = addMesh(g, boxG(0.16, 0.32, 0.06), winMat, wx, 0.88, 0.50, false);
@@ -1829,6 +1877,11 @@ export function makeLandmarkMesh(kind) {
       addMesh(g, cylG(0.024, 0.028, 0.44, 5), woodMat, -0.44, 0.22, 0.30, false);
       addMesh(g, cylG(0.14, 0.14, 0.04, 10), ironMat, -0.66, 0.26, 0.35, false).rotation.x = Math.PI / 2;
       addMesh(g, boxG(0.04, 0.48, 0.02), ironMat, -0.52, 0.34, 0.33, false);
+      // 帅帐门额绯金佣兵盾徽 + 外侧尖木防线战盾 + 营口对称双铁艺暖光灯柱
+      addHeraldicShield(g, -0.22, 0.64, 0.62, 0, 0x991b1b, 0.92);
+      addHeraldicShield(g, -0.84, 0.50, 0.54, -0.52, 0xb45309, 0.78);
+      addLanternSconce(g, -0.44, 0.08, 0.88, 0.28, 0.68);
+      addLanternSconce(g, 0.60, 0.08, 0.74, -0.35, 0.68);
       // 篝火围石圈 + 吊锅铁架 + 动态火焰（保留 campFire 钩子）
       addMesh(g, torG(0.26, 0.06, 6, 10), stoneMat, 0.18, 0.10, 0.62).rotation.x = Math.PI / 2;
       addMesh(g, cylG(0.018, 0.02, 0.56, 5), ironMat, 0.02, 0.28, 0.62, false).rotation.z = -0.26;
@@ -1946,13 +1999,19 @@ export function makeLandmarkMesh(kind) {
       addMesh(g, cylG(1.04, 1.14, 0.20, 12), stoneMat, 0, 0.10, 0);
       addMesh(g, cylG(0.92, 0.98, 0.10, 12), marbleMat, 0, 0.24, 0);
       addMesh(g, cylG(0.76, 0.80, 1.02, 12), marbleMat, 0, 0.78, 0);
-      // 8 根带鎏金柱头的大理石柱廊
+      // 8 根带鎏金柱头的大理石柱廊 + 4 盏对角暖光书院铁艺挂灯 + 4 面正方位帝国星院纹章盾牌
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2;
         const px = Math.cos(a) * 0.88, pz = Math.sin(a) * 0.88;
         addMesh(g, cylG(0.068, 0.082, 1.02, 8), marbleMat, px, 0.78, pz);
         addMesh(g, cylG(0.10, 0.078, 0.08, 8), goldMat, px, 1.28, pz, false);
         addMesh(g, cylG(0.095, 0.11, 0.07, 8), trimMat, px, 0.30, pz, false);
+        if (i % 2 === 1) {
+          addLanternSconce(g, Math.cos(a) * 0.93, 1.02, Math.sin(a) * 0.93, Math.atan2(px, pz), 0);
+        }
+      }
+      for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) {
+        addHeraldicShield(g, Math.sin(a) * 0.93, 1.22, Math.cos(a) * 0.93, a, 0x1e40af, 0.86);
       }
       // 暖光拱形学院长窗
       for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) {
