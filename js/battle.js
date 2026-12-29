@@ -1086,6 +1086,12 @@ export class Battle {
     if (!this.isSiege || !this.siegeWalls) return null;
     const intact = this.siegeWalls.filter(w => !w.breached);
     if (!intact.length) return null;
+    // 支持玩家直接点击城墙段手动精准锁定（破壁后自动退回当前模式）
+    if (this.catapultManualRow !== undefined && this.catapultManualRow !== null) {
+      const manual = intact.find(w => w.row === this.catapultManualRow);
+      if (manual) return manual;
+      this.catapultManualRow = null;
+    }
     let pool = intact;
     if (this.catapultMode === 'north') {
       const nPool = intact.filter(w => w.row < 4);
@@ -1096,6 +1102,22 @@ export class Battle {
     }
     pool.sort((a, b) => a.hp - b.hp || Math.abs(a.row - 4) - Math.abs(b.row - 4));
     return pool[0];
+  }
+
+  /** 攻城战经典精准投石：直接点击完好城墙段即可锁定该段轰击 */
+  setCatapultTargetRow(row) {
+    if (!this.isSiege || this.over || !this.siegeWalls) return false;
+    const wall = this.siegeWalls.find(w => w.row === row && !w.breached);
+    if (!wall) return false;
+    this.catapultManualRow = row;
+    this._syncCatapultReticle();
+    const wp = this.hexWorld(wall.col, wall.row);
+    this._spawnImpactRing(wp.x, wp.z, 0xfb923c, 1.45);
+    sfx('click');
+    const en = getLang() === 'en';
+    this.ui.toast(en ? `🎯 Catapult locked onto Wall Row ${row + 1} (HP ${wall.hp}/2)` : `🎯 攻城投石车精准锁定第 ${row + 1} 行城墙（耐久 ${wall.hp}/2）！`, 'round');
+    this.refreshUI();
+    return true;
   }
 
   _syncCatapultReticle() {
@@ -1110,6 +1132,7 @@ export class Battle {
   /** 攻城战经典 H3 投石车手动切换轰击城墙段（自动寻隙 / 北段城墙 / 南段城墙） */
   cycleCatapultMode() {
     if (!this.isSiege || this.over) return null;
+    this.catapultManualRow = null;
     const order = ['auto', 'north', 'south'];
     this.catapultMode = order[(order.indexOf(this.catapultMode) + 1) % order.length];
     const lbl = this._catapultModeLabel();
@@ -1120,6 +1143,10 @@ export class Battle {
     return this.catapultMode;
   }
   _catapultModeLabel() {
+    if (this.catapultManualRow !== undefined && this.catapultManualRow !== null) {
+      const intact = this.siegeWalls?.some(w => w.row === this.catapultManualRow && !w.breached);
+      if (intact) return getLang() === 'en' ? `Wall #${this.catapultManualRow + 1}` : `锁定第${this.catapultManualRow + 1}段`;
+    }
     return this.catapultMode === 'north' ? '北段城墙' : this.catapultMode === 'south' ? '南段城墙' : '智能寻隙';
   }
 
@@ -2285,6 +2312,12 @@ export class Battle {
       this.refreshUI();
       return;
     }
+    // 攻城战：直接点击完好城墙段，手动精准锁定攻城投石车轰击目标
+    if (this.isSiege && col === 9 && this.siegeWalls?.some(w => w.row === row && !w.breached)) {
+      this.tacticsSelected = null;
+      this.setCatapultTargetRow(row);
+      return;
+    }
     this.tacticsSelected = null;
     if (this.moved) return;
     const node = this.reach.get(key(col, row));
@@ -2395,13 +2428,22 @@ export class Battle {
     let n = node;
     while (n && n.prev) { waypoints.unshift(n); n = n.prev; }
     st.hexesMoved = waypoints.length;
-    // 启动真实骨骼行走/奔腾/振翅动画
+    // 启动真实骨骼行走/奔腾/振翅动画 + 飞行兵种起飞气浪光环
     playRigAnim(st.mesh, 'walk', { fade: 0.08, loop: true, timeScale: this.speedMult * (st.t.fly ? 1.2 : 1.1) });
+    if (st.t.fly) {
+      const gustCol = st.type === 'dragon' ? 0xff7a2a : (st.type === 'angel' ? 0xfef08a : 0xdbeafe);
+      this._spawnImpactRing(st.mesh.position.x, st.mesh.position.z, gustCol, 1.5);
+    }
     let i = 0;
     const step = () => {
       if (i >= waypoints.length) {
         playRigAnim(st.mesh, 'idle', { fade: 0.14, loop: true });
         st.col = node.c; st.row = node.r;
+        if (st.t.fly) {
+          const lw = this.hexWorld(st.col, st.row);
+          const gustCol = st.type === 'dragon' ? 0xff7a2a : (st.type === 'angel' ? 0xfef08a : 0xdbeafe);
+          this._spawnImpactRing(lw.x, lw.z, gustCol, 1.65);
+        }
         this.moved = true;
         this.busy = false;
         const landedRune = this.runeAt(st.col, st.row);
@@ -3156,6 +3198,24 @@ export class Battle {
         this.ui.updateStackLabel(att);
         this.ui.floaterAt(att, `汲取+${drain}`, 'heal', 0.2);
         this.particles.burst(att.mesh.position.x, 0.9, att.mesh.position.z, { color: 0x38bdf8, n: 10, speed: 1.2, up: 1.6, life: 0.55 });
+        // 幽灵汲魂灵球从受击目标反向飞回幽灵体内（直观呈现生命汲取！）
+        const sFrom = new THREE.Vector3(dw.x, 0.9, dw.z);
+        const sTo = new THREE.Vector3(att.mesh.position.x, 0.95, att.mesh.position.z);
+        const sMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false });
+        const sOrb = new THREE.Mesh(getSharedSpellOrbGeo(), sMat);
+        sOrb.position.copy(sFrom);
+        sOrb.scale.setScalar(0.75);
+        this.root.add(sOrb);
+        Tweens.add({
+          dur: this.dur(0.32), ease: easeOut,
+          onUpdate: k => {
+            if (this._disposed) return;
+            sOrb.position.lerpVectors(sFrom, sTo, k);
+            sOrb.position.y += Math.sin(k * Math.PI) * 0.85;
+            sMat.opacity = 0.92 * (1 - k * 0.35);
+          },
+          onDone: () => { if (!this._disposed) { sMat.dispose(); this.root.remove(sOrb); } },
+        });
       }
 
       // 黑龙特技：烈焰吐息穿透目标背后 1 格！
@@ -3825,6 +3885,9 @@ export class Battle {
       const amount = Math.round((110 + 35 * (lvl - 1)) * sorc * (1 + (this.heroBonus.healPct || 0)));
       this.beamEffect(target, 0xfde047);
       this._spawnGroundDecal(target.col, target.row, 'holy', 1.35);
+      const rw = this.hexWorld(target.col, target.row);
+      this._spawnImpactRing(rw.x, rw.z, 0xfde047, 2.3);
+      Tweens.delay(this.dur(0.14), () => { if (!this._disposed) this._spawnImpactRing(rw.x, rw.z, 0xfff8dc, 1.8); });
       this.ui.flashVignette('gold');
       playRichSfx('grail');
       const w = this.hexWorld(target.col, target.row);
@@ -3860,6 +3923,9 @@ export class Battle {
       this.ui.flashVignette('fire');
       this.onCameraPunch?.(target.mesh.position, 0.38);
       this.explodeEffect(target, 6.8, 0xff3b14);
+      const iw = this.hexWorld(target.col, target.row);
+      this._spawnImpactRing(iw.x, iw.z, 0xff5a14, 4.2);
+      Tweens.delay(this.dur(0.12), () => { if (!this._disposed) this._spawnImpactRing(iw.x, iw.z, 0xffd76b, 3.6); });
       this.shake(0.32);
       const enemies = this.aliveStacks(1).filter(e => hexDistance(target.col, target.row, e.col, e.row) <= 2);
       for (const e of enemies) {
@@ -4242,6 +4308,9 @@ export class Battle {
         const f = this.fireBalls[i];
         const s = 1 + Math.sin(this.time * 9 + i * 1.7) * 0.18;
         f.scale.set(s, s * (1 + Math.sin(this.time * 13 + i) * 0.12), s);
+        if (Math.random() < dt * 2.2) {
+          this.particles.burst(f.position.x, f.position.y + 0.15, f.position.z, { color: 0xff9a34, n: 1, speed: 0.35, up: 1.8, life: 0.72 });
+        }
       }
     }
     if (this.battleBanners) {
