@@ -567,12 +567,12 @@ export class Battle {
 
     // 战场悬停路径方向箭池（升级为 3D 方向金箭 + 落点战术光环）
     this.hoverPathDots = [];
-    const hpGeo = new THREE.ConeGeometry(0.16, 0.44, 4);
+    const hpGeo = new THREE.ConeGeometry(0.20, 0.54, 4);
     hpGeo.rotateX(Math.PI / 2);
-    const hpMat = new THREE.MeshBasicMaterial({ color: 0xffe985, transparent: true, opacity: 0.9 });
+    const hpMat = new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.94 });
     for (let i = 0; i < 16; i++) {
       const d = new THREE.Mesh(hpGeo, hpMat);
-      d.scale.set(1.0, 0.45, 1.0);
+      d.scale.set(1.0, 0.42, 1.0);
       d.visible = false;
       s.add(d);
       this.hoverPathDots.push(d);
@@ -1850,10 +1850,10 @@ export class Battle {
     if (!this.moved) {
       this.reach = this.computeReach(st);
       const isLava = !!this.theme.lava;
-      const tintMove = new THREE.Color(cb ? 0x0ea5e9 : (isLava ? 0x3b6ca8 : 0x2f7ec0));
+      const tintMove = new THREE.Color(cb ? 0x0ea5e9 : (isLava ? 0x3b6ca8 : 0x3890d8));
       const tintContested = new THREE.Color(cb ? 0xa855f7 : 0x9b4dca);
-      const moveAlpha = cb ? 0.52 : (isLava ? 0.24 : 0.28);
-      const dangerAlpha = cb ? 0.56 : 0.40;
+      const moveAlpha = cb ? 0.50 : (isLava ? 0.22 : 0.16);
+      const dangerAlpha = cb ? 0.56 : 0.36;
       for (const node of this.reach.values()) {
         if (node.noLand) continue;
         const base = this.hexBaseColor[this.hexId(node.c, node.r)];

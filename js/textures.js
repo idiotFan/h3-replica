@@ -11,29 +11,53 @@ export function makeDetailTexture(repeat = 48) {
   const cv = document.createElement('canvas');
   cv.width = cv.height = S;
   const ctx = cv.getContext('2d');
-  ctx.fillStyle = '#f3f2ec';
+  ctx.fillStyle = '#ebe9e1';
   ctx.fillRect(0, 0, S, S);
-  // 1) 多尺度手绘水彩斑块（模拟自然草坪/泥土起伏）
+  // 1) 多尺度手绘水彩斑块（可无缝平铺包裹，营造真实奇幻手绘地表起伏与明暗肌理）
   let seed = 1337;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-  for (let i = 0; i < 240; i++) {
-    const x = rnd() * S, y = rnd() * S, r = 14 + rnd() * 38;
-    const warm = rnd() < 0.5;
-    const rC = warm ? 248 : 226, gC = warm ? 246 : 234, bC = warm ? 236 : 224;
-    const grad = ctx.createRadialGradient(x, y, 2, x, y, r);
-    grad.addColorStop(0, `rgba(${rC},${gC},${bC},0.34)`);
-    grad.addColorStop(1, `rgba(${rC},${gC},${bC},0)`);
-    ctx.fillStyle = grad;
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  const drawTiled = (fn, x, y, pad) => {
+    fn(x, y);
+    if (x < pad) fn(x + S, y);
+    if (x > S - pad) fn(x - S, y);
+    if (y < pad) fn(x, y + S);
+    if (y > S - pad) fn(x, y - S);
+  };
+  for (let i = 0; i < 280; i++) {
+    const x = rnd() * S, y = rnd() * S, r = 16 + rnd() * 44;
+    const bright = rnd() < 0.48;
+    const rC = bright ? 252 : 196, gC = bright ? 250 : 204, bC = bright ? 240 : 194;
+    const a = bright ? 0.34 : 0.30;
+    drawTiled((px, py) => {
+      const grad = ctx.createRadialGradient(px, py, 2, px, py, r);
+      grad.addColorStop(0, `rgba(${rC},${gC},${bC},${a})`);
+      grad.addColorStop(1, `rgba(${rC},${gC},${bC},0)`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(px - r, py - r, r * 2, r * 2);
+    }, x, y, r);
   }
-  // 2) 斜向微草丝笔触与柔和石粒（营造奇幻手绘绘本感）
-  for (let i = 0; i < 4200; i++) {
+  // 2) 斜向手绘草丝/砂砾细笔触（高低光双层，拉升俯视视角下的地表精致度）
+  for (let i = 0; i < 4800; i++) {
     const x = rnd() * S, y = rnd() * S;
-    const v = 212 + Math.floor(rnd() * 42);
-    ctx.fillStyle = `rgba(${v},${v + 2},${v - 2},0.55)`;
-    const w = rnd() < 0.32 ? 4 : 2;
+    const dark = rnd() < 0.46;
+    const v = dark ? (176 + Math.floor(rnd() * 34)) : (232 + Math.floor(rnd() * 23));
+    ctx.fillStyle = `rgba(${v},${Math.min(255, v + 3)},${Math.max(0, v - 3)},${dark ? 0.48 : 0.44})`;
+    const w = rnd() < 0.35 ? 5 : 2;
     const h = rnd() < 0.45 ? 3 : 2;
     ctx.fillRect(x, y, w, h);
+  }
+  // 3) 细腻弧形手绘草簇纹（增强魔兽/英雄无敌绘本感）
+  ctx.lineWidth = 1.4;
+  for (let i = 0; i < 520; i++) {
+    const x = rnd() * S, y = rnd() * S;
+    const bright = rnd() < 0.5;
+    ctx.strokeStyle = bright ? 'rgba(255,254,244,0.34)' : 'rgba(155,165,148,0.32)';
+    const len = 5 + rnd() * 7;
+    const bend = (rnd() - 0.5) * 4;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + bend, y - len * 0.6, x + bend * 1.5, y - len);
+    ctx.stroke();
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -50,22 +74,22 @@ export function makeHexTileTexture() {
   const cv = document.createElement('canvas');
   cv.width = cv.height = S;
   const ctx = cv.getContext('2d');
-  ctx.fillStyle = '#f2f2ee';
+  ctx.fillStyle = '#ecebe4';
   ctx.fillRect(0, 0, S, S);
   let seed = 4242;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-  for (let i = 0; i < 90; i++) {
-    const x = rnd() * S, y = rnd() * S, r = 6 + rnd() * 18;
-    const g = 228 + Math.floor(rnd() * 26);
+  for (let i = 0; i < 110; i++) {
+    const x = rnd() * S, y = rnd() * S, r = 6 + rnd() * 20;
+    const g = rnd() < 0.5 ? (234 + Math.floor(rnd() * 20)) : (192 + Math.floor(rnd() * 24));
     const gr = ctx.createRadialGradient(x, y, 1, x, y, r);
-    gr.addColorStop(0, `rgba(${g},${g},${g - 3},0.35)`);
+    gr.addColorStop(0, `rgba(${g},${g},${g - 3},0.38)`);
     gr.addColorStop(1, `rgba(${g},${g},${g - 3},0)`);
     ctx.fillStyle = gr;
     ctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  for (let i = 0; i < 700; i++) {
-    const v = 216 + Math.floor(rnd() * 38);
-    ctx.fillStyle = `rgba(${v},${v},${v},0.48)`;
+  for (let i = 0; i < 900; i++) {
+    const v = rnd() < 0.5 ? (184 + Math.floor(rnd() * 28)) : (230 + Math.floor(rnd() * 24));
+    ctx.fillStyle = `rgba(${v},${v},${v - 2},0.46)`;
     ctx.fillRect(rnd() * S, rnd() * S, 2, 2);
   }
   const tex = new THREE.CanvasTexture(cv);
