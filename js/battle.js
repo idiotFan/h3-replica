@@ -552,9 +552,12 @@ export class Battle {
       }
     }
 
-    // 主动单位旋转金锥标记 + 脚下呼吸金光环（多编队大场面一眼锁定当前行动兵种）
-    this.marker = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.44, 4), new THREE.MeshBasicMaterial({ color: 0xffd76b }));
-    this.marker.rotation.x = Math.PI;
+    // 主动单位旋转菱形金标 + 脚下呼吸金光环（精巧克制且随高大兵种自动抬高，绝不遮挡天使光环/黑龙龙角）
+    this.marker = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.18, 0),
+      new THREE.MeshBasicMaterial({ color: 0xffdf70 })
+    );
+    this.marker.scale.set(0.85, 1.35, 0.85);
     this.marker.visible = false;
     s.add(this.marker);
     this.activeRing = new THREE.Mesh(
@@ -668,21 +671,47 @@ export class Battle {
 
   _makeObsidianObstacle() {
     const g = new THREE.Group();
-    const m = new THREE.MeshLambertMaterial({ color: 0x5c4a58, emissive: 0x3b130a, emissiveIntensity: 0.42 });
-    const vein = new THREE.MeshBasicMaterial({ color: 0xff6a1a });
-    const core = new THREE.MeshBasicMaterial({ color: 0xffd166 });
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.68, 0.22, 6), m);
-    base.position.y = 0.11; g.add(base);
-    const s1 = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.52, 5), m);
-    s1.position.y = 0.80; s1.castShadow = true; g.add(s1);
-    const s2 = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.96, 5), m);
-    s2.position.set(0.35, 0.50, 0.18); s2.rotation.z = -0.24; s2.castShadow = true; g.add(s2);
-    const s3 = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.78, 5), m);
-    s3.position.set(-0.32, 0.42, -0.14); s3.rotation.z = 0.26; s3.castShadow = true; g.add(s3);
-    const glow = new THREE.Mesh(new THREE.OctahedronGeometry(0.20, 0), vein);
-    glow.position.set(0, 0.26, 0.30); g.add(glow);
-    const ember = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 5), core);
-    ember.position.set(0.14, 0.34, 0.22); g.add(ember);
+    const stoneTex = getStoneTexture('#4b3a44', '#22171d');
+    const stoneBump = getStoneBumpTexture();
+    const m = new THREE.MeshStandardMaterial({
+      map: stoneTex, bumpMap: stoneBump, bumpScale: 0.055,
+      color: 0xffffff, roughness: 0.86, metalness: 0.16,
+      emissive: 0x3b1208, emissiveIntensity: 0.36, envMapIntensity: 0.42,
+    });
+    const darkRock = new THREE.MeshStandardMaterial({
+      map: stoneTex, bumpMap: stoneBump, bumpScale: 0.05,
+      color: 0xb8a2ac, roughness: 0.82, metalness: 0.22,
+      emissive: 0x2a0c06, emissiveIntensity: 0.28, envMapIntensity: 0.45,
+    });
+    const vein = new THREE.MeshStandardMaterial({
+      color: 0xff7a24, emissive: 0xff5a12, emissiveIntensity: 1.35, roughness: 0.3,
+    });
+    const core = new THREE.MeshBasicMaterial({ color: 0xffd978 });
+    // 阶梯火山玄武岩基座 + 裂纹岩块
+    const base = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62, 0), darkRock);
+    base.scale.set(1.15, 0.36, 1.05);
+    base.position.y = 0.16; base.castShadow = true; base.receiveShadow = true; g.add(base);
+    // 多棱不规则黑曜石主峰与侧棱晶
+    const s1 = new THREE.Mesh(new THREE.ConeGeometry(0.38, 1.46, 6), m);
+    s1.scale.set(1.0, 1.0, 0.82);
+    s1.position.set(-0.04, 0.82, -0.02); s1.rotation.set(0.06, rand(0, 3), -0.08); s1.castShadow = true; g.add(s1);
+    const s2 = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.98, 5), darkRock);
+    s2.position.set(0.36, 0.54, 0.18); s2.rotation.set(0.14, 0.8, -0.32); s2.castShadow = true; g.add(s2);
+    const s3 = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.82, 5), m);
+    s3.position.set(-0.34, 0.46, 0.12); s3.rotation.set(-0.12, 1.9, 0.30); s3.castShadow = true; g.add(s3);
+    const s4 = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.62, 5), darkRock);
+    s4.position.set(0.06, 0.38, -0.34); s4.rotation.set(-0.28, 0.4, 0.12); s4.castShadow = true; g.add(s4);
+    // 嵌于岩缝深处的熔岩晶体脉络（告别单一突兀橘块）
+    for (const [vx, vy, vz, sc] of [[0.14, 0.34, 0.24, 0.12], [-0.18, 0.42, 0.20, 0.09], [0.24, 0.26, -0.14, 0.08]]) {
+      const cr = new THREE.Mesh(new THREE.OctahedronGeometry(sc, 0), vein);
+      cr.scale.set(0.8, 1.6, 0.8);
+      cr.position.set(vx, vy, vz);
+      cr.rotation.set(rand(-0.3, 0.3), rand(0, 3), rand(-0.3, 0.3));
+      g.add(cr);
+    }
+    const ember = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), core);
+    ember.scale.set(0.7, 1.5, 0.7);
+    ember.position.set(0.10, 0.38, 0.26); g.add(ember);
     return g;
   }
 
@@ -3929,8 +3958,9 @@ export class Battle {
     }
     if (this.active && this.active.alive && !this.cinematic) {
       const st = this.active;
+      const markerBaseY = st.type === 'dragon' ? 2.38 : st.type === 'angel' ? 2.30 : (st.type === 'champion' || st.type === 'champion2' ? 2.04 : 1.78);
       this.marker.visible = true;
-      this.marker.position.set(st.mesh.position.x, 1.78 + Math.sin(this.time * 4) * 0.12, st.mesh.position.z);
+      this.marker.position.set(st.mesh.position.x, markerBaseY + Math.sin(this.time * 4) * 0.10, st.mesh.position.z);
       this.marker.rotation.y += dt * 2.2;
       if (this.activeRing) {
         this.activeRing.visible = true;
