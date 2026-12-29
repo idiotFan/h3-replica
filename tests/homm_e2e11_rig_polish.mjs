@@ -275,6 +275,165 @@ async function main() {
     JSON.stringify({ lmRingCount: mapWaveAudit.lmRingCount, lmKind: mapWaveAudit.lmKind, readyRingCycleOk: mapWaveAudit.readyRingCycleOk })
   );
 
+  console.log('\n== 2b. Phase-2 商业化验收（35枚鎏金图标 / 城堡标牌抬升与暗像素 / 盘旋雄鹰与预热零分配 / 飘字・红点・图鉴筛选・套装共鸣）==');
+  const p2MapAudit = await evl(`(async () => {
+    const THREE = await import('three');
+    const { icon } = await import('/js/icons.js');
+    const g = __game, w = g.world, st = g.state;
+
+    // 1) 35-icon metallic SVG library: unique gradient IDs across repeated renders, zero broken/duplicate/external URLs
+    const ICON_NAMES = [
+      'gold','wood','ore','crystal','sword','shield','mp','move','castle','hero',
+      'book','skull','crown','trophy','gear','star','fire','water','air','earth',
+      'speed','wait','retreat','auto','grail','map','compass','calendar','undo','fly',
+      'bow','quest','dragon','magic','eye',
+    ];
+    const ids = new Set();
+    let dupIds = 0, brokenRefs = 0, extUrls = 0, renderedIcons = 0;
+    for (let pass = 0; pass < 2; pass++) {
+      for (const name of ICON_NAMES) {
+        const html = icon(name, 18);
+        if (!html.includes('<svg')) continue;
+        renderedIcons++;
+        if (/https?:|data:/i.test(html)) extUrls++;
+        const localIds = new Set();
+        for (const m of html.matchAll(/\\bid="(ic-[a-z0-9-]+)"/g)) {
+          if (ids.has(m[1])) dupIds++;
+          ids.add(m[1]);
+          localIds.add(m[1]);
+        }
+        for (const m of html.matchAll(/url\\(#(ic-[a-z0-9-]+)\\)/g)) {
+          if (!localIds.has(m[1])) brokenRefs++;
+        }
+      }
+    }
+
+    // 2) Dynamic castle label elevation when upgraded + full-upgraded castle dark-pixel < 25%
+    const castleObj = [...w.objects.values()].find(o => o.kind === 'castle');
+    const baseLabelY = castleObj?.label?.position?.y ?? 0;
+    const prevBuildings = { ...st.buildings };
+    const fullUpgrades = {
+      citadel: true, castle_keep: true, capitol: true,
+      mage_guild_2: true, mage_guild_3: true, grail_shrine: true,
+    };
+    w.rebuildCastleVisual(fullUpgrades);
+    const upgradedLabelY = castleObj?.label?.position?.y ?? 0;
+    // Offscreen e2e9-style castle dark-pixel check on FULL UPGRADED castle
+    let fullDarkPct = 100;
+    if (castleObj) {
+      const p = castleObj.mesh.position, W = 400, H = 300;
+      const rr = new THREE.WebGLRenderer({ antialias: false });
+      rr.setSize(W, H); rr.outputColorSpace = THREE.SRGBColorSpace;
+      rr.toneMapping = THREE.ACESFilmicToneMapping; rr.toneMappingExposure = 1.15;
+      const cam = new THREE.PerspectiveCamera(50, W / H, 0.1, 500);
+      cam.position.set(p.x + 2, p.y + 3.2, p.z + 11);
+      cam.lookAt(p.x, p.y + 1.3, p.z);
+      const rt = new THREE.WebGLRenderTarget(W, H);
+      rr.setRenderTarget(rt); rr.render(w.scene, cam); rr.setRenderTarget(null);
+      const b = new Uint8Array(W * H * 4);
+      rr.readRenderTargetPixels(rt, 0, 0, W, H, b);
+      let blk = 0, n = 0;
+      for (let y = Math.floor(H * 0.30); y < H * 0.72; y++)
+        for (let x = Math.floor(W * 0.30); x < W * 0.70; x++) {
+          const i = (y * W + x) * 4; n++;
+          if (b[i] < 25 && b[i + 1] < 25 && b[i + 2] < 25) blk++;
+        }
+      rt.dispose(); rr.dispose();
+      fullDarkPct = +(blk / n * 100).toFixed(1);
+    }
+    w.rebuildCastleVisual(prevBuildings);
+
+    // 3) Soaring hawks & pre-warmed FX pool (0 GPU delta on spawnHeroBurst)
+    const hawksCount = Array.isArray(w.hawks) ? w.hawks.length : 0;
+    const hawksAliasOk = w.hawks === w.birds && hawksCount >= 4;
+    const hasPrewarmFn = typeof w._prewarmSharedEffectGeos === 'function';
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+    const memBefore = g.getGpuMemory();
+    w.spawnHeroBurst(0xffd76b);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+    const memAfter = g.getGpuMemory();
+    const burstGeoDelta = memAfter.geometries - memBefore.geometries;
+    const burstTexDelta = memAfter.textures - memBefore.textures;
+
+    // 4) 3D-projected world floater (ui.worldFloaterAt) & castle ready-dot (#btn-castle-quick .btn-dot)
+    const wfEl = g.worldFloater('+500 金币', 'gold');
+    const wfOk = !!wfEl && wfEl.classList.contains('world-floater') && Number.isFinite(parseFloat(wfEl.style.left));
+    if (wfEl) wfEl.remove();
+
+    const prevGold = st.res.gold, prevWood = st.res.wood, prevOre = st.res.ore;
+    st.res.gold = 9500; st.res.wood = 20; st.res.ore = 20;
+    g.ui.updateTopbar(st);
+    const cDot = document.querySelector('#btn-castle-quick .btn-dot');
+    const castleDotOk = !!cDot && !cDot.classList.contains('hidden');
+    st.res.gold = prevGold; st.res.wood = prevWood; st.res.ore = prevOre;
+    g.ui.updateTopbar(st);
+
+    // 5) Bestiary #cdx-unit-filters (4 filter pills)
+    g.ui.openCodex();
+    const unitTab = document.querySelector('[data-ct="units"]');
+    if (unitTab) unitTab.click();
+    const modalRoot = g.ui.els?.modalBox || document.getElementById('modal-box') || document;
+    const filterPills = [...modalRoot.querySelectorAll('#cdx-unit-filters button')];
+    const filterCount = filterPills.length;
+    const allCards = modalRoot.querySelectorAll('.cdx-card-click').length;
+    if (filterPills[1]) filterPills[1].click();
+    const filteredCards = modalRoot.querySelectorAll('.cdx-card-click').length;
+    g.ui.closeModal();
+
+    // 6) Hero Paper-Doll Legendary Set Resonance Glow (2/2 active + 1/2 partial)
+    const prevArts = [...(st.hero.artifacts || [])];
+    st.hero.artifacts = ['dragon_blade', 'dragon_scale', 'boots'];
+    g.ui.openHeroSheet(st, () => {});
+    const activeSetSlots = modalRoot.querySelectorAll('.pd-slot.pd-set-active').length;
+    const partialSetSlots = modalRoot.querySelectorAll('.pd-slot.pd-set-partial').length;
+    const activeSetPills = modalRoot.querySelectorAll('.pd-set-pill.active').length;
+    g.ui.closeModal();
+    st.hero.artifacts = prevArts;
+
+    return {
+      renderedIcons, dupIds, brokenRefs, extUrls,
+      baseLabelY: +baseLabelY.toFixed(2),
+      upgradedLabelY: +upgradedLabelY.toFixed(2),
+      labelLift: +(upgradedLabelY - baseLabelY).toFixed(2),
+      fullDarkPct,
+      hawksCount, hawksAliasOk, hasPrewarmFn, burstGeoDelta, burstTexDelta,
+      wfOk, castleDotOk,
+      filterCount, allCards, filteredCards,
+      activeSetSlots, partialSetSlots, activeSetPills,
+    };
+  })()`);
+
+  check(
+    `35 枚鎏金 SVG 图标库双轮渲染零重复/零断链/零外链 (${p2MapAudit.renderedIcons}/70, dup=${p2MapAudit.dupIds}, broken=${p2MapAudit.brokenRefs})`,
+    p2MapAudit.renderedIcons === 70 && p2MapAudit.dupIds === 0 && p2MapAudit.brokenRefs === 0 && p2MapAudit.extUrls === 0,
+    JSON.stringify(p2MapAudit)
+  );
+  check(
+    `满级城堡标牌自动抬升 (+${p2MapAudit.labelLift}m) 且离屏暗像素占比 < 25% (${p2MapAudit.fullDarkPct}%)`,
+    p2MapAudit.labelLift >= 1.0 && p2MapAudit.fullDarkPct < 25,
+    JSON.stringify({ base: p2MapAudit.baseLabelY, up: p2MapAudit.upgradedLabelY, fullDarkPct: p2MapAudit.fullDarkPct })
+  );
+  check(
+    `盘旋雄鹰 (${p2MapAudit.hawksCount} 只) 与预热特效几何池就绪且 spawnHeroBurst 零新增显存 (geoΔ=${p2MapAudit.burstGeoDelta}, texΔ=${p2MapAudit.burstTexDelta})`,
+    p2MapAudit.hawksAliasOk && p2MapAudit.hasPrewarmFn && p2MapAudit.burstGeoDelta === 0 && p2MapAudit.burstTexDelta === 0,
+    JSON.stringify({ hawksCount: p2MapAudit.hawksCount, hasPrewarmFn: p2MapAudit.hasPrewarmFn, burstGeoDelta: p2MapAudit.burstGeoDelta, burstTexDelta: p2MapAudit.burstTexDelta })
+  );
+  check(
+    `3D 投影大地图飘字 (worldFloaterAt) 与城堡可建红点 (#btn-castle-quick .btn-dot) 正常激活`,
+    p2MapAudit.wfOk && p2MapAudit.castleDotOk,
+    JSON.stringify({ wfOk: p2MapAudit.wfOk, castleDotOk: p2MapAudit.castleDotOk })
+  );
+  check(
+    `图鉴百科 4 档快速筛选胶囊 (#cdx-unit-filters=${p2MapAudit.filterCount}, 筛选 ${p2MapAudit.allCards}->${p2MapAudit.filteredCards}) 正常响应`,
+    p2MapAudit.filterCount === 4 && p2MapAudit.allCards > p2MapAudit.filteredCards && p2MapAudit.filteredCards >= 3,
+    JSON.stringify({ filterCount: p2MapAudit.filterCount, allCards: p2MapAudit.allCards, filteredCards: p2MapAudit.filteredCards })
+  );
+  check(
+    `英雄装备纸娃娃传奇套装共鸣微光生效 (2/2 激活槽=${p2MapAudit.activeSetSlots}, 1/2 部件槽=${p2MapAudit.partialSetSlots})`,
+    p2MapAudit.activeSetSlots >= 2 && p2MapAudit.activeSetPills >= 2 && p2MapAudit.partialSetSlots >= 1,
+    JSON.stringify({ activeSetSlots: p2MapAudit.activeSetSlots, partialSetSlots: p2MapAudit.partialSetSlots, activeSetPills: p2MapAudit.activeSetPills })
+  );
+
   console.log('\n== 3. 攻城战护城河着色器 + 持久地痕 + 英雄奥术弹道验证 ==');
   await evl(`(() => {
     __game.state.hero.army = [
@@ -666,6 +825,74 @@ async function main() {
       JSON.stringify(r)
     );
   }
+
+  console.log('\n== 10. Phase-2 战场商业化验收（队列悬停3D光环 / 战前布阵丝带自动隐藏 / 右键兵种战术档案 / tacticsStats）==');
+  const p2BattleAudit = await evl(`(async () => {
+    const g = __game, b = g.getBattle();
+    // 1) #queue hover -> battle.highlightStackFromQueue -> 3D queueHighlightRing
+    const qItems = [...document.querySelectorAll('#queue .q-chip')];
+    let qHoverShow = false, qHoverHide = false, qClassAdded = false;
+    if (qItems.length) {
+      qItems[0].onmouseenter?.(new MouseEvent('mouseenter'));
+      qClassAdded = qItems[0].classList.contains('q-hovered');
+      qHoverShow = !!b.queueHighlightRing?.visible;
+      qItems[0].onmouseleave?.(new MouseEvent('mouseleave'));
+      qHoverHide = !b.queueHighlightRing?.visible && !qItems[0].classList.contains('q-hovered');
+    }
+
+    // 2) #tactics-ribbon visible in Round-1 pre-action, auto-hides when anyActionTaken=true
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+    const ribBefore = document.getElementById('tactics-ribbon');
+    const ribShownPreAction = !!ribBefore && !ribBefore.classList.contains('tactics-out');
+    const prevAct = b.anyActionTaken;
+    b.anyActionTaken = true;
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+    const ribHiddenAfterAction = !!ribBefore && ribBefore.classList.contains('tactics-out');
+    b.anyActionTaken = prevAct;
+
+    // 3) Tactical Unit RMB Dossier (openBattleStackInspect)
+    const inspectSt = b.active || b.stacks[0];
+    g.ui.openBattleStackInspect(inspectSt, b);
+    const modalRoot = g.ui.els?.modalBox || document.getElementById('modal-box') || document;
+    const bodyText = modalRoot.textContent || '';
+    const hasCloseBtn = !!document.getElementById('btn-close-stack');
+    const dossierHasDmg = bodyText.includes('本战累计输出') || bodyText.includes('Damage Dealt');
+    const dossierBars = modalRoot.querySelectorAll('.cdx-bar-fill, .dos-hp-fill').length;
+    g.ui.closeModal();
+
+    // 4) Battle tacticsStats schema intact
+    const ts = b.tacticsStats || null;
+    const tacticsKeys = ['flankHits', 'joustHits', 'wallsBreached', 'celestialSmites', 'luckyStrikes'];
+    const tacticsOk = !!ts && tacticsKeys.every(k => typeof ts[k] === 'number' && Number.isFinite(ts[k]));
+
+    return {
+      qCount: qItems.length, qClassAdded, qHoverShow, qHoverHide,
+      ribShownPreAction, ribHiddenAfterAction,
+      hasCloseBtn, dossierHasDmg, dossierBars,
+      tacticsOk, tacticsStats: ts,
+    };
+  })()`);
+
+  check(
+    `行动队列悬停联动 3D 战场定位光环 (#queue=${p2BattleAudit.qCount}, show=${p2BattleAudit.qHoverShow}, hide=${p2BattleAudit.qHoverHide})`,
+    p2BattleAudit.qCount >= 2 && p2BattleAudit.qClassAdded && p2BattleAudit.qHoverShow && p2BattleAudit.qHoverHide,
+    JSON.stringify(p2BattleAudit)
+  );
+  check(
+    `第 1 回合战前布阵丝带 (#tactics-ribbon) 初始显现且行动后自动淡出隐藏`,
+    p2BattleAudit.ribShownPreAction && p2BattleAudit.ribHiddenAfterAction,
+    JSON.stringify({ ribShownPreAction: p2BattleAudit.ribShownPreAction, ribHiddenAfterAction: p2BattleAudit.ribHiddenAfterAction })
+  );
+  check(
+    `右键兵种战术档案 (openBattleStackInspect) 渲染完整属性条与关闭按钮 (bars=${p2BattleAudit.dossierBars})`,
+    p2BattleAudit.hasCloseBtn && p2BattleAudit.dossierHasDmg && p2BattleAudit.dossierBars >= 4,
+    JSON.stringify({ hasCloseBtn: p2BattleAudit.hasCloseBtn, dossierHasDmg: p2BattleAudit.dossierHasDmg, dossierBars: p2BattleAudit.dossierBars })
+  );
+  check(
+    `战场战术勋章统计结构 (battle.tacticsStats) 全部 5 项指标就绪`,
+    p2BattleAudit.tacticsOk,
+    JSON.stringify(p2BattleAudit.tacticsStats)
+  );
 
   console.log('\n== 运行时错误 ==');
   console.log(errors.length ? errors.join('\n') : '(无)');
