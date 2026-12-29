@@ -4,9 +4,24 @@ import { LANDMARKS, ARTIFACTS_FULL, SCENARIOS } from './content.js';
 import { getRegionAt } from './regions.js';
 
 const BIOME_PALETTES = {
-  emerald:  { water: '#235c8a', shallow: '#3b88b8', grass: '#539c44', forest: '#2e6a2a', mountain: '#7c848e', snow: '#e4edf5', road: '#c2a673' },
-  highland: { water: '#225580', shallow: '#3882b0', grass: '#548c4d', forest: '#2a5d34', mountain: '#7a8391', snow: '#eef4fa', road: '#b89f72' },
-  ashen:    { water: '#254259', shallow: '#3b647d', grass: '#6a6343', forest: '#464731', mountain: '#4e484c', snow: '#8c6358', road: '#826b55' },
+  emerald: {
+    water: '#1e4e78', midWater: '#286494', shallow: '#3d8fba',
+    sand: '#ccb57e', grass: '#5b9e4a', forest: '#2b662b', forestDot: '#1b471e',
+    mountain: '#7c828b', snow: '#e8eff5', road: '#c9ad78', roadEdge: '#7b633c',
+    volcanic: '#423332', volcanicEmber: '#a84424', coastInk: 'rgba(26, 20, 14, 0.76)',
+  },
+  highland: {
+    water: '#1d4972', midWater: '#275c8c', shallow: '#3a86b2',
+    sand: '#bfb084', grass: '#598d52', forest: '#265934', forestDot: '#193d24',
+    mountain: '#788190', snow: '#f0f5fa', road: '#bfa578', roadEdge: '#6e5c3e',
+    volcanic: '#3f3134', volcanicEmber: '#9e3e22', coastInk: 'rgba(22, 22, 26, 0.76)',
+  },
+  ashen: {
+    water: '#1d364a', midWater: '#264760', shallow: '#3b6780',
+    sand: '#7a6852', grass: '#6d6445', forest: '#464134', forestDot: '#2c2621',
+    mountain: '#4e464b', snow: '#8c6358', road: '#897056', roadEdge: '#4c3b2e',
+    volcanic: '#372828', volcanicEmber: '#c24a20', coastInk: 'rgba(20, 14, 12, 0.82)',
+  },
 };
 const SIZE = 168;
 
@@ -138,25 +153,178 @@ export class Minimap {
     const ty = this.world.type;
     const th = this.world.tileH;
     const roads = this.world.pathTiles;
+    const bx = this.world.bossPos ? this.world.bossPos.x : -999;
+    const by = this.world.bossPos ? this.world.bossPos.y : -999;
+    const ecx = this.world.enemyCastlePos ? this.world.enemyCastlePos.x : -999;
+    const ecy = this.world.enemyCastlePos ? this.world.enemyCastlePos.y : -999;
+
+    const isWater = (x, y) => !ty[x] || ty[x][y] === 'water';
+    const isLand = (x, y) => x >= 0 && y >= 0 && x < MAP.W && y < MAP.H && ty[x] && ty[x][y] !== 'water';
+
+    // 1) 基底生态地貌（三阶海深 + 沙滩过渡 + 森林点彩 + 火山龙巢焦土 + 雪脊山脉）
     for (let x = 0; x < MAP.W; x++) for (let y = 0; y < MAP.H; y++) {
       const t = ty[x]?.[y];
-      let fill = '#000';
+      const px = Math.floor(x * s), py = Math.floor(y * s);
+      const pw = Math.ceil(s), ph = Math.ceil(s);
       if (t === 'water') {
-        const nearLand = (ty[x - 1]?.[y] && ty[x - 1][y] !== 'water') ||
-          (ty[x + 1]?.[y] && ty[x + 1][y] !== 'water') ||
-          (ty[x]?.[y - 1] && ty[x][y - 1] !== 'water') ||
-          (ty[x]?.[y + 1] && ty[x][y + 1] !== 'water');
-        fill = nearLand ? pal.shallow : pal.water;
-      } else if (t === 'mountain') {
-        fill = (th?.[x]?.[y] ?? 0) > 2.2 ? pal.snow : pal.mountain;
-      } else if (t === 'grass' && roads?.has(`${x},${y}`)) {
-        fill = pal.road;
+        const near1 = isLand(x - 1, y) || isLand(x + 1, y) || isLand(x, y - 1) || isLand(x, y + 1);
+        const near2 = !near1 && (
+          isLand(x - 2, y) || isLand(x + 2, y) || isLand(x, y - 2) || isLand(x, y + 2) ||
+          isLand(x - 1, y - 1) || isLand(x + 1, y - 1) || isLand(x - 1, y + 1) || isLand(x + 1, y + 1)
+        );
+        c.fillStyle = near1 ? pal.shallow : (near2 ? pal.midWater : pal.water);
+        c.fillRect(px, py, pw, ph);
+        // 贴岸浅水微弱海浪线纹
+        if (near1) {
+          c.fillStyle = 'rgba(235, 248, 255, 0.14)';
+          c.fillRect(px, py, pw, ph);
+        }
+        continue;
+      }
+
+      const h = th?.[x]?.[y] ?? 0;
+      const dBoss = Math.hypot(x - bx, y - by);
+      const dEC = Math.hypot(x - ecx, y - ecy);
+      const nearSea = isWater(x - 1, y) || isWater(x + 1, y) || isWater(x, y - 1) || isWater(x, y + 1);
+
+      let fill = pal.grass;
+      if (t === 'mountain') {
+        fill = h > 2.15 ? pal.snow : pal.mountain;
+      } else if (dBoss < 4.6) {
+        fill = (dBoss < 2.2 && ((x * 7 + y * 13) % 3 === 0)) ? pal.volcanicEmber : pal.volcanic;
+      } else if (t === 'forest') {
+        fill = pal.forest;
+      } else if (nearSea && !roads?.has(`${x},${y}`)) {
+        fill = pal.sand;
       } else {
         fill = pal[t] || pal.grass;
       }
       c.fillStyle = fill;
-      c.fillRect(Math.floor(x * s), Math.floor(y * s), Math.ceil(s), Math.ceil(s));
+      c.fillRect(px, py, pw, ph);
+
+      // 敌方要塞周边微暗影侵蚀
+      if (dEC < 3.6 && t !== 'mountain') {
+        c.fillStyle = `rgba(38, 24, 34, ${(0.36 * (1 - dEC / 3.6)).toFixed(2)})`;
+        c.fillRect(px, py, pw, ph);
+      }
+
+      // 2) 手绘奇幻山体坡面阴影（西北受光 -> 东南落影的柔和高程浮雕着色）
+      if (th) {
+        const hL = th[Math.max(0, x - 1)]?.[y] ?? h;
+        const hR = th[Math.min(MAP.W - 1, x + 1)]?.[y] ?? h;
+        const hU = th[x]?.[Math.max(0, y - 1)] ?? h;
+        const hD = th[x]?.[Math.min(MAP.H - 1, y + 1)] ?? h;
+        const slope = -((hR - hL) + (hD - hU)) * 0.24;
+        const shade = Math.max(-0.30, Math.min(0.28, slope));
+        if (shade > 0.025) {
+          c.fillStyle = `rgba(255, 246, 214, ${shade.toFixed(2)})`;
+          c.fillRect(px, py, pw, ph);
+        } else if (shade < -0.025) {
+          c.fillStyle = `rgba(14, 18, 30, ${(-shade).toFixed(2)})`;
+          c.fillRect(px, py, pw, ph);
+        }
+      }
+
+      // 3) 森林手绘树冠点彩与高岭山脊微勾勒
+      if (t === 'forest' && dBoss >= 4.6) {
+        c.fillStyle = pal.forestDot;
+        const cx = (x + 0.5) * s, cy = (y + 0.5) * s;
+        c.beginPath();
+        c.arc(cx - s * 0.16, cy - s * 0.10, s * 0.24, 0, Math.PI * 2);
+        c.arc(cx + s * 0.18, cy + s * 0.14, s * 0.22, 0, Math.PI * 2);
+        c.fill();
+      } else if (t === 'mountain' && h > 1.7) {
+        // 羊皮纸地图山峰三角勾线（微提立体感）
+        c.strokeStyle = 'rgba(28, 26, 28, 0.34)';
+        c.lineWidth = 0.85;
+        c.beginPath();
+        c.moveTo(x * s + 0.6, (y + 0.86) * s);
+        c.lineTo((x + 0.5) * s, (y + 0.16) * s);
+        c.lineTo((x + 0.94) * s, (y + 0.86) * s);
+        c.stroke();
+      }
     }
+
+    // 4) 手绘连续皇家石砌驿道（外描暖棕路缘 + 内填羊皮纸金砂路面）
+    if (roads && roads.size) {
+      c.save();
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      const drawRoadPass = (strokeStyle, lineWidth) => {
+        c.strokeStyle = strokeStyle;
+        c.lineWidth = lineWidth;
+        c.beginPath();
+        for (const rk of roads) {
+          const [rx, ry] = rk.split(',').map(Number);
+          if (!isLand(rx, ry)) continue;
+          const cx = (rx + 0.5) * s, cy = (ry + 0.5) * s;
+          let linked = false;
+          for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+            if (roads.has(`${rx + dx},${ry + dy}`) && isLand(rx + dx, ry + dy)) {
+              c.moveTo(cx, cy);
+              c.lineTo((rx + dx + 0.5) * s, (ry + dy + 0.5) * s);
+              linked = true;
+            }
+          }
+          if (!linked) {
+            c.moveTo(cx - 0.1, cy);
+            c.lineTo(cx + 0.1, cy);
+          }
+        }
+        c.stroke();
+      };
+      drawRoadPass(pal.roadEdge, Math.max(2.6, s * 0.72));
+      drawRoadPass(pal.road, Math.max(1.5, s * 0.44));
+      c.restore();
+    }
+
+    // 5) 精致深墨色海岸线轮廓 + 柔白近岸浪花高光（赋予羊皮纸奇幻海图级清晰度）
+    c.save();
+    c.lineCap = 'round';
+    // 先沿海水侧画柔和浅浪高光
+    c.strokeStyle = 'rgba(232, 246, 255, 0.26)';
+    c.lineWidth = 1.6;
+    c.beginPath();
+    for (let x = 0; x < MAP.W; x++) for (let y = 0; y < MAP.H; y++) {
+      if (!isLand(x, y)) continue;
+      const x0 = x * s, y0 = y * s, x1 = (x + 1) * s, y1 = (y + 1) * s;
+      if (isWater(x, y - 1)) { c.moveTo(x0, y0 - 0.7); c.lineTo(x1, y0 - 0.7); }
+      if (isWater(x, y + 1)) { c.moveTo(x0, y1 + 0.7); c.lineTo(x1, y1 + 0.7); }
+      if (isWater(x - 1, y)) { c.moveTo(x0 - 0.7, y0); c.lineTo(x0 - 0.7, y1); }
+      if (isWater(x + 1, y)) { c.moveTo(x1 + 0.7, y0); c.lineTo(x1 + 0.7, y1); }
+    }
+    c.stroke();
+    // 再沿陆海交界勾勒暗墨岸线
+    c.strokeStyle = pal.coastInk;
+    c.lineWidth = 1.15;
+    c.beginPath();
+    for (let x = 0; x < MAP.W; x++) for (let y = 0; y < MAP.H; y++) {
+      if (!isLand(x, y)) continue;
+      const x0 = x * s, y0 = y * s, x1 = (x + 1) * s, y1 = (y + 1) * s;
+      if (isWater(x, y - 1)) { c.moveTo(x0, y0); c.lineTo(x1, y0); }
+      if (isWater(x, y + 1)) { c.moveTo(x0, y1); c.lineTo(x1, y1); }
+      if (isWater(x - 1, y)) { c.moveTo(x0, y0); c.lineTo(x0, y1); }
+      if (isWater(x + 1, y)) { c.moveTo(x1, y0); c.lineTo(x1, y1); }
+    }
+    c.stroke();
+
+    // 6) 复古羊皮纸海图暗角与极淡航海罗盘纬线（不干扰任何单位/战略图标辨识度）
+    c.strokeStyle = 'rgba(245, 224, 176, 0.06)';
+    c.lineWidth = 0.7;
+    c.beginPath();
+    for (let g = 1; g < 4; g++) {
+      const p = (SIZE / 4) * g;
+      c.moveTo(p, 0); c.lineTo(p, SIZE);
+      c.moveTo(0, p); c.lineTo(SIZE, p);
+    }
+    c.stroke();
+    const vig = c.createRadialGradient(SIZE * 0.5, SIZE * 0.5, SIZE * 0.24, SIZE * 0.5, SIZE * 0.5, SIZE * 0.72);
+    vig.addColorStop(0, 'rgba(255, 236, 186, 0.05)');
+    vig.addColorStop(0.72, 'rgba(20, 14, 8, 0.04)');
+    vig.addColorStop(1, 'rgba(10, 8, 6, 0.24)');
+    c.fillStyle = vig;
+    c.fillRect(0, 0, SIZE, SIZE);
+    c.restore();
   }
 
   update(dt) {
