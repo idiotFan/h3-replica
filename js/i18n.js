@@ -300,6 +300,17 @@ const DICT = {
   'dos.close':          { zh: '返回战场', en: 'Return to Battle' },
   'hero.set.active':    { zh: '套装共鸣已激活', en: 'Set Resonance Active' },
   'hero.set.partial':   { zh: '缺另一件激活套装', en: '1 Piece Needed for Set' },
+
+  // 第十一轮 Wave 8 疆域发现典藏横幅与战场地形战术提示
+  'region.prefix':        { zh: '发现新疆域', en: 'New Region' },
+  'region.reward':        { zh: '✦ 探索奖励 +{xp} 经验', en: '✦ Discovery Bonus +{xp} XP' },
+  'tt.hexStepClaim':      { zh: '✔ 当前单位可直接进驻占领', en: '✔ Active unit can move here to claim' },
+  'tt.wallTitle':         { zh: '🏰 守城城墙 {hp}/2', en: '🏰 Fortress Wall {hp}/2' },
+  'tt.wallDesc':          { zh: '坚固城墙阻挡陆军通行；己方投石车每回合自动轰击，2 发即可轰塌缺口（飞行兵种可直越）。', en: 'Blocks ground units; your Catapult breaches it in 2 hits (flyers pass freely).' },
+  'tt.wallBreachedTitle': { zh: '🧱 已轰塌城墙缺口', en: '🧱 Breached Wall Gap' },
+  'tt.wallBreachedDesc':  { zh: '投石车已轰开缺口，我方陆军可直接长驱直入！', en: 'Breached by Catapult — ground troops can march right through!' },
+  'tt.moatTitle':         { zh: '🌊 护城河', en: '🌊 Castle Moat' },
+  'tt.moatDesc':          { zh: '非飞行陆军踏入将立即停步并遭暗桩刺伤！飞行兵种可飞越，中路木质吊桥可安全通过。', en: 'Ground units stop and suffer spike damage! Flyers cross freely; central drawbridge is safe.' },
 };
 
 const UNIT_EN = {

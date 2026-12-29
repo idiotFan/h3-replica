@@ -18,15 +18,58 @@ let castleStep = 0;
 let ambientSrc = null;
 let ambientGain = null;
 let ambientLfo = null;
+let ambientFilt = null;
+let ambientCoastFilt = null;
+let ambientCoastGain = null;
+let ambientVolcOsc = null;
+let ambientVolcFilt = null;
+let ambientVolcGain = null;
+let ambientVolcLfo = null;
 let ambientWildlifeTimer = null;
 let mapMusicTimer = null;
 let mapMusicGain = null;
 let mapMusicStep = 0;
 let mapMusicDucked = false;
 let mapNightFactor = 0;
+let mapVolcanicFactor = 0;
+let mapCoastalFactor = 0;
 
 export function setMapNightFactor(v) {
   mapNightFactor = Math.max(0, Math.min(1, Number(v) || 0));
+}
+
+function _applyMapBiomeAudio() {
+  if (!ctxRef || ctxRef.state !== 'running') return;
+  try {
+    const t = ctxRef.currentTime;
+    const scale = mutedFlag ? 0 : (masterVol * bgmVol);
+    if (ambientFilt) {
+      const hz = Math.max(220, 420 + 170 * mapCoastalFactor - 130 * mapVolcanicFactor);
+      ambientFilt.frequency.setTargetAtTime(hz, t, 0.25);
+    }
+    if (ambientCoastGain) {
+      const cg = scale > 0.001 ? Math.max(0.0001, (0.0004 + 0.022 * mapCoastalFactor) * scale) : 0.0001;
+      ambientCoastGain.gain.setTargetAtTime(cg, t, 0.25);
+    }
+    if (ambientVolcGain) {
+      const vg = scale > 0.001 ? Math.max(0.0001, (0.0003 + 0.036 * mapVolcanicFactor) * scale) : 0.0001;
+      ambientVolcGain.gain.setTargetAtTime(vg, t, 0.28);
+    }
+  } catch (e) {}
+}
+
+/**
+ * 动态大地图生态声场调节（镜头扫过东北黑龙火山焦域渐入低沉地脉轰鸣，扫过海岸渐入柔和远潮海风微光；AudioContext 挂起或不可用时静默安全）
+ * @param {number} volcanicAmt 0..1 火山焦域浓度
+ * @param {number} coastalAmt  0..1 海岸水域浓度
+ */
+export function setMapBiomeFactor(volcanicAmt = 0, coastalAmt = 0) {
+  const v = Number.isFinite(Number(volcanicAmt)) ? Math.max(0, Math.min(1, Number(volcanicAmt))) : 0;
+  const c = Number.isFinite(Number(coastalAmt)) ? Math.max(0, Math.min(1, Number(coastalAmt))) : 0;
+  mapVolcanicFactor = v;
+  mapCoastalFactor = c;
+  _applyMapBiomeAudio();
+  return { volcanic: mapVolcanicFactor, coastal: mapCoastalFactor };
 }
 
 export function bindAudioContext(ac) { ctxRef = ac; }
@@ -51,6 +94,7 @@ export function setVolumes({ master, bgm, sfx } = {}) {
   if (ambientGain && ctxRef) {
     ambientGain.gain.setTargetAtTime(0.032 * masterVol * bgmVol, ctxRef.currentTime, 0.12);
   }
+  _applyMapBiomeAudio();
   if (mapMusicGain && ctxRef) {
     const target = mapMusicDucked ? 0.0004 : (0.052 * masterVol * bgmVol);
     mapMusicGain.gain.setTargetAtTime(target, ctxRef.currentTime, 0.12);
@@ -568,11 +612,61 @@ export function startMapAmbience() {
     src.connect(filt);
     filt.connect(g);
     g.connect(ac.destination);
+
+    // 海岸远潮海风微光支路（柔和带通空气波涛声，由 mapCoastalFactor 平滑调制）
+    const coastFilt = ac.createBiquadFilter();
+    coastFilt.type = 'bandpass';
+    coastFilt.frequency.setValueAtTime(1180, ac.currentTime);
+    coastFilt.Q.setValueAtTime(1.4, ac.currentTime);
+    const coastLfoGain = ac.createGain();
+    coastLfoGain.gain.setValueAtTime(280, ac.currentTime);
+    lfo.connect(coastLfoGain);
+    coastLfoGain.connect(coastFilt.frequency);
+    const coastGain = ac.createGain();
+    coastGain.gain.setValueAtTime(0.0001, ac.currentTime);
+    src.connect(coastFilt);
+    coastFilt.connect(coastGain);
+    coastGain.connect(ac.destination);
+
+    // 东北黑龙焦域地脉低频轰鸣支路（46Hz 超低正弦 + 110Hz 深层熔岩低通滤波，由 mapVolcanicFactor 平滑调制）
+    const volcOsc = ac.createOscillator();
+    volcOsc.type = 'sine';
+    volcOsc.frequency.setValueAtTime(46, ac.currentTime);
+    const volcLfo = ac.createOscillator();
+    volcLfo.type = 'sine';
+    volcLfo.frequency.setValueAtTime(0.09, ac.currentTime);
+    const volcLfoG = ac.createGain();
+    volcLfoG.gain.setValueAtTime(5.5, ac.currentTime);
+    volcLfo.connect(volcLfoG);
+    volcLfoG.connect(volcOsc.frequency);
+    const volcFilt = ac.createBiquadFilter();
+    volcFilt.type = 'lowpass';
+    volcFilt.frequency.setValueAtTime(112, ac.currentTime);
+    const volcOscMix = ac.createGain();
+    volcOscMix.gain.setValueAtTime(0.42, ac.currentTime);
+    const volcGain = ac.createGain();
+    volcGain.gain.setValueAtTime(0.0001, ac.currentTime);
+    src.connect(volcFilt);
+    volcOsc.connect(volcOscMix);
+    volcOscMix.connect(volcFilt);
+    volcFilt.connect(volcGain);
+    volcGain.connect(ac.destination);
+
     src.start();
     lfo.start();
+    volcOsc.start();
+    volcLfo.start();
     ambientSrc = src;
     ambientGain = g;
     ambientLfo = lfo;
+    ambientFilt = filt;
+    ambientCoastFilt = coastFilt;
+    ambientCoastGain = coastGain;
+    ambientVolcOsc = volcOsc;
+    ambientVolcFilt = volcFilt;
+    ambientVolcGain = volcGain;
+    ambientVolcLfo = volcLfo;
+    _applyMapBiomeAudio();
     // 动态昼夜生态微音效（白昼偶闻林间鸟鸣，夜幕降临切换为夏夜轻柔虫鸣与远林枭啼）
     if (ambientWildlifeTimer) clearInterval(ambientWildlifeTimer);
     ambientWildlifeTimer = setInterval(() => {
@@ -615,19 +709,33 @@ export function stopMapAmbience() {
   stopMapMusic();
   if (ambientWildlifeTimer) { clearInterval(ambientWildlifeTimer); ambientWildlifeTimer = null; }
   if (!ambientSrc && !ambientGain) return;
-  const src = ambientSrc, g = ambientGain, lfo = ambientLfo;
-  ambientSrc = null; ambientGain = null; ambientLfo = null;
+  const src = ambientSrc, g = ambientGain, lfo = ambientLfo, filt = ambientFilt;
+  const cFilt = ambientCoastFilt, cGain = ambientCoastGain;
+  const vOsc = ambientVolcOsc, vFilt = ambientVolcFilt, vGain = ambientVolcGain, vLfo = ambientVolcLfo;
+  ambientSrc = null; ambientGain = null; ambientLfo = null; ambientFilt = null;
+  ambientCoastFilt = null; ambientCoastGain = null;
+  ambientVolcOsc = null; ambientVolcFilt = null; ambientVolcGain = null; ambientVolcLfo = null;
   try {
-    if (g && ctxRef) {
+    if (ctxRef) {
       const t = ctxRef.currentTime;
-      g.gain.cancelScheduledValues(t);
-      g.gain.setValueAtTime(g.gain.value, t);
-      g.gain.linearRampToValueAtTime(0.0001, t + 0.3);
+      for (const node of [g, cGain, vGain]) {
+        if (!node) continue;
+        node.gain.cancelScheduledValues(t);
+        node.gain.setValueAtTime(Math.max(0.0001, node.gain.value), t);
+        node.gain.linearRampToValueAtTime(0.0001, t + 0.3);
+      }
     }
     setTimeout(() => {
       try { src?.stop(); src?.disconnect(); } catch (e) {}
       try { lfo?.stop(); lfo?.disconnect(); } catch (e) {}
+      try { vOsc?.stop(); vOsc?.disconnect(); } catch (e) {}
+      try { vLfo?.stop(); vLfo?.disconnect(); } catch (e) {}
+      try { filt?.disconnect(); } catch (e) {}
+      try { cFilt?.disconnect(); } catch (e) {}
+      try { vFilt?.disconnect(); } catch (e) {}
       try { g?.disconnect(); } catch (e) {}
+      try { cGain?.disconnect(); } catch (e) {}
+      try { vGain?.disconnect(); } catch (e) {}
     }, 340);
   } catch (e) {}
 }
@@ -958,7 +1066,7 @@ const _uiSfxLastAt = Object.create(null);
 
 /**
  * 商业级程序化 UI 与成就拟音（零音频文件依赖，AudioContext 挂起或不可用时静默安全返回）
- * @param {'build'|'equip'|'recruit'|'page'|'victory'|'defeat'} kind
+ * @param {'build'|'equip'|'recruit'|'page'|'victory'|'defeat'|'swap'|'flank'|'discover'} kind
  * @returns {boolean} 是否成功调度播放
  */
 export function playUiSfx(kind) {
@@ -1071,6 +1179,38 @@ export function playUiSfx(kind) {
         battleString(ac, ac.destination, t + 0.50, 220.00, 1.12, 0.060 * v, { pan: 0, bright: 720, attack: 0.09 });
         [349.23, 329.63, 293.66, 220.00].forEach((f, idx) => {
           harpPluck(ac, ac.destination, t + 0.14 + idx * 0.16, f, 0.85, 0.052 * v, (idx - 1.5) * 0.12);
+        });
+        return true;
+      }
+      case 'swap': {
+        // 战前布阵换位：干脆甲片/石砖滑移 + 轻巧铠甲落定脆鸣
+        noiseBurst(ac, ac.destination, t, {
+          dur: 0.095, vol: 0.064 * v, filterType: 'bandpass',
+          freqStart: 760, freqEnd: 310, q: 1.45, attack: 0.010, pan: -0.10,
+        });
+        warDrum(ac, ac.destination, t + 0.032, 134, 0.075 * v, 0.06);
+        softNote(840.0, 0.085, 0.048, 'triangle', 0.022, 2400, -0.12);
+        softNote(1260.0, 0.11, 0.040, 'sine', 0.050, 3400, 0.12);
+        return true;
+      }
+      case 'flank': {
+        // 侧翼夹击破敌：利落锋刃破空 + 立体声精钢晶鸣微闪
+        noiseBurst(ac, ac.destination, t, {
+          dur: 0.082, vol: 0.068 * v, filterType: 'bandpass',
+          freqStart: 3250, freqEnd: 1420, q: 2.1, attack: 0.004, pan: -0.14,
+        });
+        softNote(1480.0, 0.13, 0.058, 'sine', 0.008, 4200, -0.18);
+        softNote(2217.46, 0.16, 0.048, 'sine', 0.032, 4600, 0.18);
+        softNote(2960.0, 0.14, 0.032, 'triangle', 0.056, 4800, 0);
+        return true;
+      }
+      case 'discover': {
+        // 探索发现新疆域：温暖中世纪圆号五度长音 + 晶莹竖琴上升琶音和弦
+        battleBrass(ac, ac.destination, t, 261.63, 0.56, 0.058 * v, -0.16);
+        battleBrass(ac, ac.destination, t + 0.10, 392.00, 0.74, 0.064 * v, 0.14);
+        const notes = [392.00, 523.25, 659.25, 783.99, 1046.50];
+        notes.forEach((f, idx) => {
+          harpPluck(ac, ac.destination, t + 0.04 + idx * 0.062, f, 0.78, 0.072 * v, (idx - 2) * 0.12);
         });
         return true;
       }

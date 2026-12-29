@@ -615,20 +615,38 @@ export class UI {
   }
   setHint(text) { this.els.battleHint.textContent = text; }
 
-  /** 踏入新大陆疆域时的电影级非阻塞发现横幅 */
-  showRegionDiscovery(region) {
-    if (!region) return;
+  /** 立即收起疆域发现横幅（摄影模式或弹窗打开时防遮挡） */
+  hideRegionDiscovery() {
+    clearTimeout(this._rbFadeTimer);
+    clearTimeout(this._rbRemoveTimer);
+    this._rbFadeTimer = null;
+    this._rbRemoveTimer = null;
     document.getElementById('region-banner')?.remove();
+  }
+
+  /** 踏入新大陆疆域时的羊皮纸鎏金电影级发现横幅（自动避开摄影模式与弹窗，2.8s 优雅淡出，中英双语） */
+  showRegionDiscovery(region, opts = {}) {
+    if (!region) return null;
+    if (typeof document !== 'undefined' && document.body?.classList.contains('photo-mode')) return null;
+    if (this.isModalOpen()) return null;
+    this.hideRegionDiscovery();
+    const xp = Number.isFinite(Number(opts.xp)) ? Math.max(0, Math.round(Number(opts.xp))) : 60;
+    const prefix = i18nT('region.prefix', '发现新疆域');
+    const rewardText = opts.rewardText || (xp > 0 ? i18nT('region.reward', '✦ 探索奖励 +{xp} 经验').replace('{xp}', String(xp)) : '');
+    const accent = region.color || 'var(--gold-bright)';
     const d = document.createElement('div');
     d.id = 'region-banner';
     d.className = 'region-banner';
-    d.style.borderColor = region.color || 'var(--gold)';
-    d.innerHTML = `<div class="rb-kicker">✦ 探索发现新疆域 · +60 经验</div>
-      <div class="rb-title" style="color:${region.color || 'var(--gold)'}">${region.name}</div>
-      <div class="rb-sub">${region.sub}</div>`;
+    d.style.borderColor = accent;
+    d.innerHTML =
+      `<div class="rb-title" style="color:${accent}">✦ ${prefix} · ${region.name} ✦</div>` +
+      `<div class="rb-orn"></div>` +
+      (rewardText ? `<div class="rb-reward">${rewardText}</div>` : '') +
+      (region.sub ? `<div class="rb-sub">${region.sub}</div>` : '');
     document.body.appendChild(d);
-    setTimeout(() => d.classList.add('rb-out'), 3000);
-    setTimeout(() => d.remove(), 3600);
+    this._rbFadeTimer = setTimeout(() => d.classList.add('rb-out'), 2320);
+    this._rbRemoveTimer = setTimeout(() => { d.remove(); this._rbFadeTimer = null; this._rbRemoveTimer = null; }, 2800);
+    return d;
   }
 
   /** 战场高光瞬间全屏边缘暗角辉光冲击（暴击金光 / 烈焰吐息 / 奥术绝技） */
@@ -1083,12 +1101,27 @@ export class UI {
   // ---------- 战术提示 ----------
   showTooltip(x, y, html) {
     const t = $('tooltip');
+    if (!t) return;
     t.innerHTML = html;
     t.classList.remove('hidden');
     t.style.left = Math.max(8, Math.min(window.innerWidth - 324, x)) + 'px';
     t.style.top = Math.max(80, y) + 'px';
   }
-  hideTooltip() { $('tooltip').classList.add('hidden'); }
+  hideTooltip() { $('tooltip')?.classList.add('hidden'); }
+
+  /** 格式化战场特殊地块（符文 / 护城河 / 攻城城墙）战术悬浮提示卡片 */
+  formatHexFeatureTooltip(feat, { canStep = false } = {}) {
+    if (!feat || !feat.title) return '';
+    const tone = String(feat.tone || 'gold').toLowerCase();
+    const cls = (tone === 'fire' || tone === 'power' || tone === 'warn' || tone === 'danger') ? 'tt-feat-fire'
+      : (tone === 'water' || tone === 'ice' || tone === 'moat' || tone === 'sky') ? 'tt-feat-water'
+      : (tone === 'mana' || tone === 'arcane' || tone === 'purple') ? 'tt-feat-mana'
+      : (tone === 'heal' || tone === 'good' || tone === 'safe' || tone === 'emerald') ? 'tt-feat-heal'
+      : 'tt-feat-wall';
+    const descHtml = feat.desc ? `<div class="tt-feat-desc">${feat.desc}</div>` : '';
+    const stepHtml = canStep ? `<div class="tt-safe">${i18nT('tt.hexStepClaim', '✔ 当前单位可直接进驻占领')}</div>` : '';
+    return `<div class="tt-feat-head ${cls}">${feat.title}</div>${descHtml}${stepHtml}`;
+  }
 
   // ---------- 战场单位标签（数量 + 顶层血条 + 状态徽章 + 头顶战术伤害预览） ----------
   _hoverPreviewStack = null;
@@ -1259,10 +1292,14 @@ export class UI {
 
   // ---------- 模态框 ----------
   openModal(html) {
+    this.hideTooltip();
+    this.clearStackHoverPreview();
+    this.hideRegionDiscovery();
     this.els.modalBox.innerHTML = html;
     this.els.modal.classList.remove('hidden');
   }
   closeModal() {
+    this.hideTooltip();
     this.els.modal.classList.add('hidden');
     stopCastleMusic();
   }
