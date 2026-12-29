@@ -4,11 +4,12 @@
 
 const RAW = {
   gold:
-    `<defs><radialGradient id="ic-gold-f" cx="35%" cy="30%" r="72%"><stop offset="0%" stop-color="#fff8c9"/><stop offset="48%" stop-color="#f7c948"/><stop offset="100%" stop-color="#a6680c"/></radialGradient></defs>` +
+    `<defs><radialGradient id="ic-gold-f" cx="35%" cy="30%" r="72%"><stop offset="0%" stop-color="#fffce0"/><stop offset="46%" stop-color="#f7ca44"/><stop offset="100%" stop-color="#9c5e08"/></radialGradient></defs>` +
     `<circle cx="12" cy="12" r="9.2" fill="url(#ic-gold-f)" stroke="#7c520d" stroke-width="1.4"/>` +
-    `<circle cx="12" cy="12" r="6" fill="none" stroke="#fff7cf" stroke-opacity=".68" stroke-width="1"/>` +
+    `<circle cx="12" cy="12" r="6.2" fill="none" stroke="#fff9d6" stroke-opacity=".76" stroke-width="1.05"/>` +
     `<path d="M12 6.8v10.4M9.4 9.8c0-1.1 1.1-1.8 2.6-1.8s2.6.7 2.6 1.8c0 2-5.2 1.7-5.2 3.8 0 1.1 1.1 1.9 2.6 1.9s2.6-.8 2.6-1.9" fill="none" stroke="#5a3605" stroke-width="1.5" stroke-linecap="round"/>` +
-    `<path d="M7.5 6.8a6.8 6.8 0 015.5-2.1" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="1.1" stroke-linecap="round"/>`,
+    `<path d="M7.3 6.8a6.8 6.8 0 015.8-2.1" fill="none" stroke="#ffffff" stroke-opacity=".72" stroke-width="1.2" stroke-linecap="round"/>` +
+    `<circle cx="8.2" cy="7.4" r="0.7" fill="#ffffff" fill-opacity=".85"/>`,
 
   wood:
     `<defs><linearGradient id="ic-wood-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#c98e52"/><stop offset="55%" stop-color="#96612e"/><stop offset="100%" stop-color="#5e3a17"/></linearGradient><radialGradient id="ic-wood-e" cx="45%" cy="40%" r="60%"><stop offset="0%" stop-color="#f5dfb6"/><stop offset="65%" stop-color="#d8ae74"/><stop offset="100%" stop-color="#9e6d36"/></radialGradient></defs>` +
@@ -19,17 +20,19 @@ const RAW = {
     `<circle cx="14.4" cy="15.7" r="2.3" fill="url(#ic-wood-e)" stroke="#472a0e" stroke-width="1.1"/><circle cx="14.4" cy="15.7" r="0.8" fill="#8b5a2b"/>`,
 
   ore:
-    `<defs><linearGradient id="ic-ore-m" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#cbd5e1"/><stop offset="50%" stop-color="#7c8796"/><stop offset="100%" stop-color="#3f4754"/></linearGradient><linearGradient id="ic-ore-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#e0f2fe"/><stop offset="100%" stop-color="#38bdf8"/></linearGradient></defs>` +
-    `<polygon points="3.5,18 5.8,8.8 12,4.5 19.2,7.8 21,17.2 13.8,20.2" fill="url(#ic-ore-m)" stroke="#2b313b" stroke-width="1.35" stroke-linejoin="round"/>` +
-    `<polygon points="12,4.5 19.2,7.8 15,13 9,10.8" fill="#e2e8f0" fill-opacity=".62"/>` +
-    `<polygon points="5.8,8.8 9,10.8 10,18.2 3.5,18" fill="#334155" fill-opacity=".48"/>` +
-    `<polygon points="13.2,9.2 16.4,10.6 14.5,14.8 11.8,13" fill="url(#ic-ore-g)" stroke="#e0f2fe" stroke-width="0.6"/>`,
+    `<defs><linearGradient id="ic-ore-m" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#dce6f2"/><stop offset="50%" stop-color="#7c8796"/><stop offset="100%" stop-color="#3a424f"/></linearGradient><linearGradient id="ic-ore-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f0f9ff"/><stop offset="100%" stop-color="#38bdf8"/></linearGradient><linearGradient id="ic-ore-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fef08a"/><stop offset="100%" stop-color="#d97706"/></linearGradient></defs>` +
+    `<polygon points="3.5,18 5.8,8.8 12,4.5 19.2,7.8 21,17.2 13.8,20.2" fill="url(#ic-ore-m)" stroke="#262c36" stroke-width="1.35" stroke-linejoin="round"/>` +
+    `<polygon points="12,4.5 19.2,7.8 15,13 9,10.8" fill="#e2e8f0" fill-opacity=".68"/>` +
+    `<polygon points="5.8,8.8 9,10.8 10,18.2 3.5,18" fill="#334155" fill-opacity=".50"/>` +
+    `<polygon points="13.0,9.0 16.4,10.5 14.5,14.8 11.6,12.8" fill="url(#ic-ore-g)" stroke="#e0f2fe" stroke-width="0.65"/>` +
+    `<polygon points="7.4,11.6 10.2,12.8 9.2,16.2 6.8,14.8" fill="url(#ic-ore-a)" stroke="#fef9c3" stroke-width="0.55"/>`,
 
   crystal:
-    `<defs><linearGradient id="ic-cry-m" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f5d0fe"/><stop offset="45%" stop-color="#c084fc"/><stop offset="100%" stop-color="#6b21a8"/></linearGradient></defs>` +
+    `<defs><linearGradient id="ic-cry-m" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fae8ff"/><stop offset="45%" stop-color="#c084fc"/><stop offset="100%" stop-color="#581c87"/></linearGradient></defs>` +
     `<polygon points="12,2 19.2,8.8 15.2,22 8.8,22 4.8,8.8" fill="url(#ic-cry-m)" stroke="#4c1d95" stroke-width="1.35" stroke-linejoin="round"/>` +
-    `<polygon points="12,2 19.2,8.8 12,12.8 4.8,8.8" fill="#fae8ff" fill-opacity=".65"/>` +
-    `<path d="M12 2v20M4.8 8.8L12 12.8l7.2-4" fill="none" stroke="#ffffff" stroke-opacity=".45" stroke-width="0.9"/>`,
+    `<polygon points="12,2 19.2,8.8 12,12.8 4.8,8.8" fill="#fae8ff" fill-opacity=".70"/>` +
+    `<path d="M12 2v20M4.8 8.8L12 12.8l7.2-4" fill="none" stroke="#ffffff" stroke-opacity=".60" stroke-width="0.95"/>` +
+    `<circle cx="10.2" cy="7.2" r="0.85" fill="#ffffff" fill-opacity=".9"/>`,
 
   sword:
     `<defs><linearGradient id="ic-sw-bl" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="48%" stop-color="#cbd5e1"/><stop offset="100%" stop-color="#64748b"/></linearGradient><linearGradient id="ic-sw-gd" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fef08a"/><stop offset="100%" stop-color="#b45309"/></linearGradient></defs>` +
@@ -81,11 +84,12 @@ const RAW = {
     `<path d="M10.4 16.5v3M12 16.5v3M13.6 16.5v3" stroke="#475569" stroke-width="0.95"/>`,
 
   crown:
-    `<defs><linearGradient id="ic-cr-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff6bd"/><stop offset="48%" stop-color="#fbbf24"/><stop offset="100%" stop-color="#b45309"/></linearGradient></defs>` +
+    `<defs><linearGradient id="ic-cr-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff9cc"/><stop offset="46%" stop-color="#fbbf24"/><stop offset="100%" stop-color="#a84a08"/></linearGradient></defs>` +
     `<path d="M3 16.8L5 6.8l4.4 4L12 4.8l2.6 6 4.4-4 2 10H3z" fill="url(#ic-cr-g)" stroke="#78350f" stroke-width="1.35" stroke-linejoin="round"/>` +
+    `<path d="M5.4 8.2l3.8 3.4L12 6.0" fill="none" stroke="#ffffff" stroke-opacity=".68" stroke-width="0.8" stroke-linecap="round"/>` +
     `<rect x="3" y="16.8" width="18" height="3.2" rx="1" fill="#d97706" stroke="#78350f" stroke-width="1.2"/>` +
-    `<circle cx="12" cy="13.2" r="1.3" fill="#ef4444" stroke="#fef08a" stroke-width="0.55"/>` +
-    `<circle cx="7.4" cy="14" r="1.0" fill="#38bdf8"/><circle cx="16.6" cy="14" r="1.0" fill="#38bdf8"/>`,
+    `<circle cx="12" cy="13.2" r="1.4" fill="#ef4444" stroke="#fef08a" stroke-width="0.6"/><circle cx="11.6" cy="12.7" r="0.45" fill="#ffffff"/>` +
+    `<circle cx="7.4" cy="14" r="1.05" fill="#38bdf8"/><circle cx="16.6" cy="14" r="1.05" fill="#38bdf8"/>`,
 
   trophy:
     `<defs><linearGradient id="ic-tr-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff7c2"/><stop offset="48%" stop-color="#fbbf24"/><stop offset="100%" stop-color="#9a5b08"/></linearGradient></defs>` +
@@ -152,9 +156,10 @@ const RAW = {
     `<rect x="7.2" y="13" width="3" height="2.6" rx="0.5" fill="#fbbf24" fill-opacity=".85"/>`,
 
   grail:
-    `<defs><linearGradient id="ic-gr-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fffce0"/><stop offset="48%" stop-color="#fde047"/><stop offset="100%" stop-color="#b45309"/></linearGradient></defs>` +
+    `<defs><linearGradient id="ic-gr-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fffef0"/><stop offset="46%" stop-color="#fde047"/><stop offset="100%" stop-color="#a84a08"/></linearGradient></defs>` +
     `<path d="M6.8 3h10.4l-1.5 7.5a3.7 3.7 0 01-7.4 0L6.8 3zM12 14.2v5M7.8 21h8.4" fill="url(#ic-gr-g)" stroke="#854d0e" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>` +
-    `<circle cx="12" cy="7.6" r="1.4" fill="#ef4444" stroke="#fffbeb" stroke-width="0.55"/>`,
+    `<path d="M8.4 4.4l.7 4.4" stroke="#ffffff" stroke-opacity=".76" stroke-width="0.95" stroke-linecap="round"/>` +
+    `<circle cx="12" cy="7.6" r="1.5" fill="#ef4444" stroke="#fffbeb" stroke-width="0.6"/><circle cx="11.5" cy="7.1" r="0.45" fill="#ffffff"/>`,
 
   fly:
     `<defs><linearGradient id="ic-fl-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fffbeb"/><stop offset="52%" stop-color="#fde68a"/><stop offset="100%" stop-color="#d97706"/></linearGradient></defs>` +

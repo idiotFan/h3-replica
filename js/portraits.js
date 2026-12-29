@@ -2,93 +2,132 @@
 // 零网络/外部依赖、确定性唯一渐变 ID，兼顾 15px 队列微缩辨识度与 46px 招募/英雄栏商业级华丽质感。
 
 const HERO_PORTRAITS = {
-  // 圣殿骑士：银钢飞翼重盔 + 鎏金十字额冠 + 圣蓝双眸 + 皇家蓝金肩甲
+  // 圣殿骑士：鎏金双层内倒角相框 + 暖金背光轮晕 + 银钢飞翼重盔 + 鎏金十字额冠 + 圣蓝辉眸
   paladin: `<svg viewBox="0 0 40 40" class="portrait-svg">` +
     `<defs>` +
-      `<radialGradient id="hp-pal-bg" cx="50%" cy="38%" r="65%"><stop offset="0%" stop-color="#2959b8"/><stop offset="60%" stop-color="#152b63"/><stop offset="100%" stop-color="#091124"/></radialGradient>` +
-      `<linearGradient id="hp-pal-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff4b8"/><stop offset="45%" stop-color="#f5c542"/><stop offset="100%" stop-color="#9a630a"/></linearGradient>` +
-      `<linearGradient id="hp-pal-steel" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f1f5f9"/><stop offset="50%" stop-color="#94a3b8"/><stop offset="100%" stop-color="#475569"/></linearGradient>` +
+      `<radialGradient id="hp-pal-bg" cx="50%" cy="36%" r="68%"><stop offset="0%" stop-color="#3168cf"/><stop offset="56%" stop-color="#152b63"/><stop offset="100%" stop-color="#070e1f"/></radialGradient>` +
+      `<radialGradient id="hp-pal-rim" cx="50%" cy="38%" r="44%"><stop offset="0%" stop-color="#fef08a" stop-opacity="0.40"/><stop offset="55%" stop-color="#60a5fa" stop-opacity="0.22"/><stop offset="100%" stop-color="#60a5fa" stop-opacity="0"/></radialGradient>` +
+      `<linearGradient id="hp-pal-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff8cc"/><stop offset="42%" stop-color="#f7ca44"/><stop offset="78%" stop-color="#c98512"/><stop offset="100%" stop-color="#7c4706"/></linearGradient>` +
+      `<linearGradient id="hp-pal-bevel" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fffef0" stop-opacity="0.88"/><stop offset="50%" stop-color="#f5c542" stop-opacity="0.38"/><stop offset="100%" stop-color="#fef08a" stop-opacity="0.72"/></linearGradient>` +
+      `<linearGradient id="hp-pal-steel" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="38%" stop-color="#dce6f2"/><stop offset="74%" stop-color="#8b9db5"/><stop offset="100%" stop-color="#3b495e"/></linearGradient>` +
     `</defs>` +
     `<rect width="40" height="40" rx="6" fill="url(#hp-pal-bg)"/>` +
-    `<circle cx="20" cy="18" r="14" fill="#60a5fa" opacity="0.14"/>` +
-    `<path d="M5 38c1.5-6.5 6.5-9.5 15-9.5s13.5 3 15 9.5z" fill="#1d4ed8" stroke="url(#hp-pal-gold)" stroke-width="1.3"/>` +
-    `<path d="M7 35c1.8-4 5-6 8.5-6.5l2 5.5H7zm26 0c-1.8-4-5-6-8.5-6.5l-2 5.5H33z" fill="url(#hp-pal-steel)" stroke="url(#hp-pal-gold)" stroke-width="0.9"/>` +
-    `<path d="M9.5 17.5L5 10.5l6.5 2.8L10 17.5zm21 0L35 10.5l-6.5 2.8L30 17.5z" fill="url(#hp-pal-gold)" stroke="#78350f" stroke-width="0.6"/>` +
-    `<path d="M20 5.5l9.5 4.6v8.4c0 6.4-3.8 11.2-9.5 14-5.7-2.8-9.5-7.6-9.5-14v-8.4L20 5.5z" fill="url(#hp-pal-steel)" stroke="url(#hp-pal-gold)" stroke-width="1.5"/>` +
-    `<path d="M20 6.2l8.5 4.1v7.8c0 5.8-3.4 10.2-8.5 12.8" fill="#0f172a" opacity="0.18"/>` +
-    `<path d="M12.2 16.5h15.6v3.4H12.2z" fill="#0f172a"/>` +
-    `<path d="M15.2 18.2h3.4M21.4 18.2h3.4" stroke="#7dd3fc" stroke-width="1.8" stroke-linecap="round"/>` +
-    `<path d="M20 7.5v22.5M14.2 13.2h11.6" stroke="url(#hp-pal-gold)" stroke-width="1.7" stroke-linecap="round"/>` +
-    `<polygon points="20,9.5 22,12.5 20,15 18,12.5" fill="#fef08a" stroke="#92400e" stroke-width="0.6"/>` +
-    `<rect x="1.2" y="1.2" width="37.6" height="37.6" rx="5.2" fill="none" stroke="url(#hp-pal-gold)" stroke-width="1.5"/>` +
-    `<circle cx="4.5" cy="4.5" r="1.1" fill="#fef08a"/><circle cx="35.5" cy="4.5" r="1.1" fill="#fef08a"/><circle cx="4.5" cy="35.5" r="1.1" fill="#fef08a"/><circle cx="35.5" cy="35.5" r="1.1" fill="#fef08a"/>` +
+    `<circle cx="20" cy="17.5" r="15.5" fill="url(#hp-pal-rim)"/>` +
+    `<path d="M5 38c1.5-6.5 6.5-9.5 15-9.5s13.5 3 15 9.5z" fill="#1d4ed8" stroke="url(#hp-pal-gold)" stroke-width="1.35"/>` +
+    `<path d="M7 35c1.8-4 5-6 8.5-6.5l2 5.5H7zm26 0c-1.8-4-5-6-8.5-6.5l-2 5.5H33z" fill="url(#hp-pal-steel)" stroke="url(#hp-pal-gold)" stroke-width="0.95"/>` +
+    `<path d="M7.6 34.4c1.6-3.2 4.3-4.9 7.2-5.4M32.4 34.4c-1.6-3.2-4.3-4.9-7.2-5.4" fill="none" stroke="#fffef0" stroke-width="0.65" opacity="0.75"/>` +
+    `<path d="M9.5 17.5L4.8 10.2l6.7 2.9L10 17.5zm21 0L35.2 10.2l-6.7 2.9L30 17.5z" fill="url(#hp-pal-gold)" stroke="#78350f" stroke-width="0.65" stroke-linejoin="round"/>` +
+    `<path d="M5.9 11.2l4.8 2.1M34.1 11.2l-4.8 2.1" stroke="#fffef0" stroke-width="0.6" opacity="0.85"/>` +
+    `<path d="M20 5.4l9.6 4.7v8.4c0 6.5-3.8 11.3-9.6 14.1-5.8-2.8-9.6-7.6-9.6-14.1v-8.4L20 5.4z" fill="url(#hp-pal-steel)" stroke="url(#hp-pal-gold)" stroke-width="1.5" stroke-linejoin="round"/>` +
+    `<path d="M20 6.2l8.6 4.2v7.8c0 5.8-3.4 10.2-8.6 12.8" fill="#0b1326" opacity="0.24"/>` +
+    `<path d="M11.6 10.7L20 6.6" fill="none" stroke="#ffffff" stroke-width="0.9" stroke-linecap="round" opacity="0.88"/>` +
+    `<path d="M12.2 16.5h15.6v3.5H12.2z" fill="#091120" stroke="#78350f" stroke-width="0.4"/>` +
+    `<path d="M15.1 18.2h3.5M21.4 18.2h3.5" stroke="#7dd3fc" stroke-width="1.9" stroke-linecap="round"/>` +
+    `<circle cx="16.8" cy="18.2" r="0.65" fill="#ffffff"/><circle cx="23.2" cy="18.2" r="0.65" fill="#ffffff"/>` +
+    `<path d="M20 7.4v22.7M14.1 13.2h11.8" stroke="url(#hp-pal-gold)" stroke-width="1.75" stroke-linecap="round"/>` +
+    `<path d="M20 8.0v21.5" stroke="#fffef2" stroke-width="0.55" opacity="0.72"/>` +
+    `<polygon points="20,9.4 22.1,12.5 20,15.1 17.9,12.5" fill="#fef08a" stroke="#92400e" stroke-width="0.6"/>` +
+    `<rect x="1.0" y="1.0" width="38" height="38" rx="5.4" fill="none" stroke="url(#hp-pal-gold)" stroke-width="1.6"/>` +
+    `<rect x="2.3" y="2.3" width="35.4" height="35.4" rx="4.3" fill="none" stroke="#070d1c" stroke-width="0.7" opacity="0.65"/>` +
+    `<rect x="3.0" y="3.0" width="34" height="34" rx="3.8" fill="none" stroke="url(#hp-pal-bevel)" stroke-width="0.7"/>` +
+    `<polygon points="4.5,3.2 5.7,4.5 4.5,5.8 3.3,4.5" fill="#fff8cc"/><polygon points="35.5,3.2 36.7,4.5 35.5,5.8 34.3,4.5" fill="#fff8cc"/>` +
+    `<polygon points="4.5,34.2 5.7,35.5 4.5,36.8 3.3,35.5" fill="#fde047"/><polygon points="35.5,34.2 36.7,35.5 35.5,36.8 34.3,35.5" fill="#fde047"/>` +
     `</svg>`,
 
-  // 奥术大法师：星界深紫兜帽 + 浮空星符冠晶 + 秘法紫青双瞳 + 鎏金法袍领饰
+  // 奥术大法师：鎏金内倒角相框 + 暖紫星界逆光晕 + 深紫兜帽高光脊 + 浮空星符冠晶 + 秘法蓝白双瞳
   archmage: `<svg viewBox="0 0 40 40" class="portrait-svg">` +
     `<defs>` +
-      `<radialGradient id="hp-mag-bg" cx="50%" cy="35%" r="68%"><stop offset="0%" stop-color="#6d28d9"/><stop offset="55%" stop-color="#2e1065"/><stop offset="100%" stop-color="#0b0518"/></radialGradient>` +
-      `<linearGradient id="hp-mag-cloak" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#8b5cf6"/><stop offset="55%" stop-color="#5b21b6"/><stop offset="100%" stop-color="#2e1065"/></linearGradient>` +
-      `<linearGradient id="hp-mag-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fef08a"/><stop offset="50%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#92400e"/></linearGradient>` +
+      `<radialGradient id="hp-mag-bg" cx="50%" cy="34%" r="68%"><stop offset="0%" stop-color="#7c3aed"/><stop offset="54%" stop-color="#2e1065"/><stop offset="100%" stop-color="#090416"/></radialGradient>` +
+      `<radialGradient id="hp-mag-rim" cx="50%" cy="36%" r="44%"><stop offset="0%" stop-color="#f0abfc" stop-opacity="0.42"/><stop offset="55%" stop-color="#38bdf8" stop-opacity="0.20"/><stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/></radialGradient>` +
+      `<linearGradient id="hp-mag-cloak" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#a78bfa"/><stop offset="48%" stop-color="#6d28d9"/><stop offset="100%" stop-color="#240b52"/></linearGradient>` +
+      `<linearGradient id="hp-mag-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff8cc"/><stop offset="46%" stop-color="#f7ca44"/><stop offset="100%" stop-color="#8c4d08"/></linearGradient>` +
+      `<linearGradient id="hp-mag-bevel" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f5d0fe" stop-opacity="0.88"/><stop offset="50%" stop-color="#c084fc" stop-opacity="0.40"/><stop offset="100%" stop-color="#fef08a" stop-opacity="0.72"/></linearGradient>` +
     `</defs>` +
     `<rect width="40" height="40" rx="6" fill="url(#hp-mag-bg)"/>` +
-    `<circle cx="20" cy="18" r="14" fill="none" stroke="#c084fc" stroke-width="0.7" stroke-dasharray="2.5 2.5" opacity="0.48"/>` +
-    `<circle cx="8.5" cy="11" r="1" fill="#e9d5ff" opacity="0.8"/><circle cx="32" cy="12" r="1.2" fill="#7dd3fc" opacity="0.85"/><circle cx="31" cy="24" r="0.9" fill="#fde047" opacity="0.75"/>` +
-    `<path d="M5.5 38L11 26h18l5.5 12z" fill="#3b0764" stroke="url(#hp-mag-gold)" stroke-width="1.3"/>` +
-    `<path d="M20 4.5L8.5 30.5h23L20 4.5z" fill="url(#hp-mag-cloak)" stroke="#e9d5ff" stroke-width="1.3" stroke-linejoin="round"/>` +
-    `<path d="M20 11.5c-4.5 0-7.5 4.2-7.5 9.2 0 4.8 3.2 7.8 7.5 7.8s7.5-3 7.5-7.8c0-5-3-9.2-7.5-9.2z" fill="#120926" stroke="url(#hp-mag-gold)" stroke-width="1"/>` +
-    `<ellipse cx="17.2" cy="20.2" rx="2.1" ry="1.2" fill="#38bdf8"/><circle cx="17.2" cy="20.2" r="0.8" fill="#ffffff"/>` +
-    `<ellipse cx="22.8" cy="20.2" rx="2.1" ry="1.2" fill="#38bdf8"/><circle cx="22.8" cy="20.2" r="0.8" fill="#ffffff"/>` +
-    `<polygon points="20,7.5 22.6,12 20,15.5 17.4,12" fill="#fef08a" stroke="#f59e0b" stroke-width="0.8"/>` +
-    `<path d="M12.5 32.5h15" stroke="url(#hp-mag-gold)" stroke-width="2" stroke-linecap="round"/>` +
-    `<polygon points="20,29.5 22.5,32.5 20,35.5 17.5,32.5" fill="#e879f9" stroke="#fef08a" stroke-width="0.8"/>` +
-    `<rect x="1.2" y="1.2" width="37.6" height="37.6" rx="5.2" fill="none" stroke="url(#hp-mag-gold)" stroke-width="1.5"/>` +
-    `<circle cx="4.5" cy="4.5" r="1.1" fill="#e9d5ff"/><circle cx="35.5" cy="4.5" r="1.1" fill="#e9d5ff"/><circle cx="4.5" cy="35.5" r="1.1" fill="#e9d5ff"/><circle cx="35.5" cy="35.5" r="1.1" fill="#e9d5ff"/>` +
+    `<circle cx="20" cy="17.5" r="15.5" fill="url(#hp-mag-rim)"/>` +
+    `<circle cx="20" cy="18" r="13.8" fill="none" stroke="#d8b4fe" stroke-width="0.75" stroke-dasharray="2.5 2.5" opacity="0.55"/>` +
+    `<circle cx="8.5" cy="11" r="1.05" fill="#f5d0fe" opacity="0.86"/><circle cx="32" cy="12" r="1.25" fill="#7dd3fc" opacity="0.9"/><circle cx="31" cy="24" r="0.95" fill="#fde047" opacity="0.82"/>` +
+    `<path d="M5.5 38L11 26h18l5.5 12z" fill="#3b0764" stroke="url(#hp-mag-gold)" stroke-width="1.35"/>` +
+    `<path d="M20 4.4L8.4 30.6h23.2L20 4.4z" fill="url(#hp-mag-cloak)" stroke="#f5d0fe" stroke-width="1.3" stroke-linejoin="round"/>` +
+    `<path d="M20 5.4L9.8 29.4" fill="none" stroke="#ffffff" stroke-width="0.75" opacity="0.72" stroke-linecap="round"/>` +
+    `<path d="M20 5.4l10.2 24H20z" fill="#12062b" opacity="0.22"/>` +
+    `<path d="M20 11.4c-4.6 0-7.6 4.2-7.6 9.3 0 4.8 3.2 7.9 7.6 7.9s7.6-3.1 7.6-7.9c0-5.1-3-9.3-7.6-9.3z" fill="#0d0620" stroke="url(#hp-mag-gold)" stroke-width="1.1"/>` +
+    `<ellipse cx="17.1" cy="20.2" rx="2.2" ry="1.25" fill="#38bdf8"/><circle cx="17.1" cy="20.2" r="0.85" fill="#ffffff"/>` +
+    `<ellipse cx="22.9" cy="20.2" rx="2.2" ry="1.25" fill="#38bdf8"/><circle cx="22.9" cy="20.2" r="0.85" fill="#ffffff"/>` +
+    `<polygon points="20,7.2 22.8,11.9 20,15.6 17.2,11.9" fill="#fef08a" stroke="#f59e0b" stroke-width="0.8"/>` +
+    `<circle cx="19.6" cy="10.8" r="0.65" fill="#ffffff"/>` +
+    `<path d="M12.2 32.5h15.6" stroke="url(#hp-mag-gold)" stroke-width="2.1" stroke-linecap="round"/>` +
+    `<polygon points="20,29.4 22.6,32.5 20,35.6 17.4,32.5" fill="#e879f9" stroke="#fef08a" stroke-width="0.8"/>` +
+    `<rect x="1.0" y="1.0" width="38" height="38" rx="5.4" fill="none" stroke="url(#hp-mag-gold)" stroke-width="1.6"/>` +
+    `<rect x="2.3" y="2.3" width="35.4" height="35.4" rx="4.3" fill="none" stroke="#0b0518" stroke-width="0.7" opacity="0.65"/>` +
+    `<rect x="3.0" y="3.0" width="34" height="34" rx="3.8" fill="none" stroke="url(#hp-mag-bevel)" stroke-width="0.7"/>` +
+    `<polygon points="4.5,3.2 5.7,4.5 4.5,5.8 3.3,4.5" fill="#f5d0fe"/><polygon points="35.5,3.2 36.7,4.5 35.5,5.8 34.3,4.5" fill="#f5d0fe"/>` +
+    `<polygon points="4.5,34.2 5.7,35.5 4.5,36.8 3.3,35.5" fill="#e9d5ff"/><polygon points="35.5,34.2 36.7,35.5 35.5,36.8 34.3,35.5" fill="#e9d5ff"/>` +
     `</svg>`,
 
-  // 翡翠游侠：翠林叠层猎手兜帽 + 鎏金叶纹胸扣 + 锐利琥珀鹰眼 + 紫杉反曲长弓
+  // 翡翠游侠：鎏金内倒角相框 + 晨林暖金逆光 + 翠林叠层猎手兜帽 + 鎏金叶纹胸扣 + 锐利琥珀鹰眼 + 反曲长弓
   ranger: `<svg viewBox="0 0 40 40" class="portrait-svg">` +
     `<defs>` +
-      `<radialGradient id="hp-rng-bg" cx="45%" cy="35%" r="68%"><stop offset="0%" stop-color="#1e6b3a"/><stop offset="60%" stop-color="#0d3b21"/><stop offset="100%" stop-color="#04190d"/></radialGradient>` +
-      `<linearGradient id="hp-rng-hood" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#22c55e"/><stop offset="55%" stop-color="#15803d"/><stop offset="100%" stop-color="#0b4622"/></linearGradient>` +
-      `<linearGradient id="hp-rng-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fef08a"/><stop offset="55%" stop-color="#d97706"/><stop offset="100%" stop-color="#78350f"/></linearGradient>` +
+      `<radialGradient id="hp-rng-bg" cx="44%" cy="34%" r="68%"><stop offset="0%" stop-color="#227d44"/><stop offset="56%" stop-color="#0d3b21"/><stop offset="100%" stop-color="#04150b"/></radialGradient>` +
+      `<radialGradient id="hp-rng-rim" cx="48%" cy="36%" r="44%"><stop offset="0%" stop-color="#fef08a" stop-opacity="0.34"/><stop offset="58%" stop-color="#4ade80" stop-opacity="0.18"/><stop offset="100%" stop-color="#4ade80" stop-opacity="0"/></radialGradient>` +
+      `<linearGradient id="hp-rng-hood" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4ade80"/><stop offset="48%" stop-color="#15803d"/><stop offset="100%" stop-color="#08381b"/></linearGradient>` +
+      `<linearGradient id="hp-rng-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff8cc"/><stop offset="48%" stop-color="#f5c542"/><stop offset="100%" stop-color="#854408"/></linearGradient>` +
+      `<linearGradient id="hp-rng-bevel" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#dcfce7" stop-opacity="0.86"/><stop offset="50%" stop-color="#f5c542" stop-opacity="0.38"/><stop offset="100%" stop-color="#86efac" stop-opacity="0.72"/></linearGradient>` +
     `</defs>` +
     `<rect width="40" height="40" rx="6" fill="url(#hp-rng-bg)"/>` +
-    `<path d="M29 7.5c5.5 5 5.5 19.5 0 24.5" fill="none" stroke="url(#hp-rng-gold)" stroke-width="2.2" stroke-linecap="round"/>` +
-    `<line x1="29" y1="8" x2="29" y2="31.5" stroke="#e2e8f0" stroke-width="0.9" opacity="0.8"/>` +
-    `<path d="M6 38c1.5-6 6-9.5 13-9.5s11.5 3.5 13 9.5z" fill="#14532d" stroke="url(#hp-rng-gold)" stroke-width="1.2"/>` +
-    `<path d="M19 6.2c-7.4 2.2-11.2 9.5-10.2 22.8h20.4C30.2 15.7 26.4 8.4 19 6.2z" fill="url(#hp-rng-hood)" stroke="#86efac" stroke-width="1.2"/>` +
-    `<path d="M19 11.2c-4.2 1.2-6.2 5-6 10.6 0 3.6 2.6 6.2 6 6.2s6-2.6 6-6.2c.2-5.6-1.8-9.4-6-10.6z" fill="#072213"/>` +
+    `<circle cx="19.5" cy="17.5" r="15.5" fill="url(#hp-rng-rim)"/>` +
+    `<path d="M29.2 7.4c5.5 5 5.5 19.6 0 24.6" fill="none" stroke="url(#hp-rng-gold)" stroke-width="2.3" stroke-linecap="round"/>` +
+    `<path d="M29.7 8.4c4.5 4.4 4.5 17.8 0 22.4" fill="none" stroke="#fffef0" stroke-width="0.65" opacity="0.7" stroke-linecap="round"/>` +
+    `<line x1="29.2" y1="8" x2="29.2" y2="31.5" stroke="#e2e8f0" stroke-width="0.95" opacity="0.86"/>` +
+    `<path d="M6 38c1.5-6 6-9.5 13-9.5s11.5 3.5 13 9.5z" fill="#14532d" stroke="url(#hp-rng-gold)" stroke-width="1.3"/>` +
+    `<path d="M19 6.0c-7.5 2.2-11.3 9.6-10.3 23h20.6C30.3 15.6 26.5 8.2 19 6.0z" fill="url(#hp-rng-hood)" stroke="#bbf7d0" stroke-width="1.2"/>` +
+    `<path d="M19 6.8c-6.2 2.0-9.4 8.2-9.0 20.6" fill="none" stroke="#ffffff" stroke-width="0.7" opacity="0.68" stroke-linecap="round"/>` +
+    `<path d="M19 6.8c6.2 2.0 9.4 8.2 9.0 21.6H19z" fill="#052111" opacity="0.24"/>` +
+    `<path d="M19 11.2c-4.2 1.2-6.2 5-6 10.6 0 3.6 2.6 6.2 6 6.2s6-2.6 6-6.2c.2-5.6-1.8-9.4-6-10.6z" fill="#061f11" stroke="#4ade80" stroke-width="0.45" opacity="0.95"/>` +
     `<path d="M14.2 21.8c1.2 3.2 2.8 4.8 4.8 4.8s3.6-1.6 4.8-4.8c-1.8-1-3.4-1.4-4.8-1.4s-3 .4-4.8 1.4z" fill="#eab38f"/>` +
-    `<path d="M15.6 19.4l2.2.4M22.4 19.4l-2.2.4" stroke="#fde047" stroke-width="1.6" stroke-linecap="round"/>` +
-    `<path d="M10.5 33.5l19-13.5" stroke="#fef08a" stroke-width="1.4" stroke-linecap="round"/>` +
-    `<polygon points="31.5,18.6 27.6,19.4 29.4,22.2" fill="#e2e8f0"/>` +
-    `<ellipse cx="19" cy="31" rx="3.2" ry="2" fill="url(#hp-rng-gold)" stroke="#14532d" stroke-width="0.6"/>` +
-    `<rect x="1.2" y="1.2" width="37.6" height="37.6" rx="5.2" fill="none" stroke="url(#hp-rng-gold)" stroke-width="1.5"/>` +
-    `<circle cx="4.5" cy="4.5" r="1.1" fill="#86efac"/><circle cx="35.5" cy="4.5" r="1.1" fill="#86efac"/><circle cx="4.5" cy="35.5" r="1.1" fill="#86efac"/><circle cx="35.5" cy="35.5" r="1.1" fill="#86efac"/>` +
+    `<path d="M15.4 19.4l2.4.45M22.6 19.4l-2.4.45" stroke="#fef08a" stroke-width="1.75" stroke-linecap="round"/>` +
+    `<circle cx="16.8" cy="19.6" r="0.55" fill="#ffffff"/><circle cx="21.2" cy="19.6" r="0.55" fill="#ffffff"/>` +
+    `<path d="M10.5 33.5l19-13.5" stroke="#fef08a" stroke-width="1.5" stroke-linecap="round"/>` +
+    `<polygon points="31.8,18.4 27.6,19.4 29.5,22.4" fill="#f8fafc" stroke="#475569" stroke-width="0.4"/>` +
+    `<ellipse cx="19" cy="31" rx="3.4" ry="2.1" fill="url(#hp-rng-gold)" stroke="#14532d" stroke-width="0.65"/>` +
+    `<circle cx="18.6" cy="30.6" r="0.55" fill="#fffef0"/>` +
+    `<rect x="1.0" y="1.0" width="38" height="38" rx="5.4" fill="none" stroke="url(#hp-rng-gold)" stroke-width="1.6"/>` +
+    `<rect x="2.3" y="2.3" width="35.4" height="35.4" rx="4.3" fill="none" stroke="#04190d" stroke-width="0.7" opacity="0.65"/>` +
+    `<rect x="3.0" y="3.0" width="34" height="34" rx="3.8" fill="none" stroke="url(#hp-rng-bevel)" stroke-width="0.7"/>` +
+    `<polygon points="4.5,3.2 5.7,4.5 4.5,5.8 3.3,4.5" fill="#bbf7d0"/><polygon points="35.5,3.2 36.7,4.5 35.5,5.8 34.3,4.5" fill="#bbf7d0"/>` +
+    `<polygon points="4.5,34.2 5.7,35.5 4.5,36.8 3.3,35.5" fill="#86efac"/><polygon points="35.5,34.2 36.7,35.5 35.5,36.8 34.3,35.5" fill="#86efac"/>` +
     `</svg>`,
 
-  // 绯红战神：炽炎绯红战意背景 + 亮象牙骨角双弯重盔 + 精锻亮钢护面 + 炽红怒目 + 鎏金战纹
+  // 绯红战神：鎏金内倒角相框 + 炽焰暖橙背光 + 象牙双弯骨角重盔 + 精锻钢面高光脊 + 炽红怒目
   warlord: `<svg viewBox="0 0 40 40" class="portrait-svg">` +
     `<defs>` +
-      `<radialGradient id="hp-war-bg" cx="50%" cy="38%" r="68%"><stop offset="0%" stop-color="#dc2626"/><stop offset="52%" stop-color="#7f1d1d"/><stop offset="100%" stop-color="#220605"/></radialGradient>` +
-      `<linearGradient id="hp-war-iron" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#cbd5e1"/><stop offset="50%" stop-color="#64748b"/><stop offset="100%" stop-color="#334155"/></linearGradient>` +
-      `<linearGradient id="hp-war-horn" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fffbeb"/><stop offset="55%" stop-color="#f3e2be"/><stop offset="100%" stop-color="#b49b72"/></linearGradient>` +
-      `<linearGradient id="hp-war-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff099"/><stop offset="50%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#9a3412"/></linearGradient>` +
+      `<radialGradient id="hp-war-bg" cx="50%" cy="36%" r="68%"><stop offset="0%" stop-color="#e12d2d"/><stop offset="52%" stop-color="#7f1d1d"/><stop offset="100%" stop-color="#1e0505"/></radialGradient>` +
+      `<radialGradient id="hp-war-rim" cx="50%" cy="38%" r="45%"><stop offset="0%" stop-color="#fde047" stop-opacity="0.38"/><stop offset="55%" stop-color="#fb923c" stop-opacity="0.24"/><stop offset="100%" stop-color="#fb923c" stop-opacity="0"/></radialGradient>` +
+      `<linearGradient id="hp-war-iron" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f1f5f9"/><stop offset="44%" stop-color="#8b9ab0"/><stop offset="78%" stop-color="#475569"/><stop offset="100%" stop-color="#1e293b"/></linearGradient>` +
+      `<linearGradient id="hp-war-horn" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="52%" stop-color="#f5e3be"/><stop offset="100%" stop-color="#9e7f52"/></linearGradient>` +
+      `<linearGradient id="hp-war-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff8cc"/><stop offset="46%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#8c2d0c"/></linearGradient>` +
+      `<linearGradient id="hp-war-bevel" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fff3b0" stop-opacity="0.88"/><stop offset="50%" stop-color="#fb923c" stop-opacity="0.42"/><stop offset="100%" stop-color="#fde047" stop-opacity="0.72"/></linearGradient>` +
     `</defs>` +
     `<rect width="40" height="40" rx="6" fill="url(#hp-war-bg)"/>` +
-    `<circle cx="20" cy="18" r="14" fill="#fb923c" opacity="0.16"/>` +
-    `<path d="M5 38c1.8-6.5 6.8-9.5 15-9.5s13.2 3 15 9.5z" fill="#991b1b" stroke="url(#hp-war-gold)" stroke-width="1.4"/>` +
-    `<path d="M11 16.5C4.8 14 4 7.8 9 4.8c1.4 3.6 3.2 5.4 6 6.8zm18 0c6.2-2.5 7-8.7 2-11.7-1.4 3.6-3.2 5.4-6 6.8z" fill="url(#hp-war-horn)" stroke="#78350f" stroke-width="0.9"/>` +
+    `<circle cx="20" cy="17.5" r="15.5" fill="url(#hp-war-rim)"/>` +
+    `<circle cx="8.2" cy="24" r="0.9" fill="#fde047" opacity="0.78"/><circle cx="32.2" cy="22" r="1.0" fill="#fb923c" opacity="0.82"/>` +
+    `<path d="M5 38c1.8-6.5 6.8-9.5 15-9.5s13.2 3 15 9.5z" fill="#991b1b" stroke="url(#hp-war-gold)" stroke-width="1.45"/>` +
+    `<path d="M11 16.5C4.8 14 4 7.8 9 4.8c1.4 3.6 3.2 5.4 6 6.8zm18 0c6.2-2.5 7-8.7 2-11.7-1.4 3.6-3.2 5.4-6 6.8z" fill="url(#hp-war-horn)" stroke="#78350f" stroke-width="0.9" stroke-linejoin="round"/>` +
+    `<path d="M8.6 6.2c-1.8 2.2-1.2 5.4 1.8 7.5M31.4 6.2c1.8 2.2 1.2 5.4-1.8 7.5" fill="none" stroke="#ffffff" stroke-width="0.65" opacity="0.82" stroke-linecap="round"/>` +
     `<path d="M11.2 15.8c0-6.2 17.6-6.2 17.6 0v11.8c0 4.2-3.8 6.8-8.8 6.8s-8.8-2.6-8.8-6.8V15.8z" fill="url(#hp-war-iron)" stroke="url(#hp-war-gold)" stroke-width="1.6"/>` +
-    `<path d="M20 9.5v24" stroke="url(#hp-war-gold)" stroke-width="1.6"/>` +
-    `<path d="M12.8 18.6h14.4v4.2H12.8z" fill="#180808"/>` +
-    `<path d="M14.5 20.7h4M21.5 20.7h4" stroke="#ff4522" stroke-width="1.9" stroke-linecap="round"/>` +
-    `<circle cx="16.8" cy="20.7" r="1.0" fill="#fef08a"/><circle cx="23.2" cy="20.7" r="1.0" fill="#fef08a"/>` +
-    `<path d="M12.8 15.2h14.4" stroke="url(#hp-war-gold)" stroke-width="1.6"/>` +
-    `<path d="M15.5 27.2h9M17 30.2h6" stroke="#e2e8f0" stroke-width="1.2" stroke-linecap="round"/>` +
-    `<rect x="1.2" y="1.2" width="37.6" height="37.6" rx="5.2" fill="none" stroke="url(#hp-war-gold)" stroke-width="1.5"/>` +
-    `<circle cx="4.5" cy="4.5" r="1.1" fill="#fde047"/><circle cx="35.5" cy="4.5" r="1.1" fill="#fde047"/><circle cx="4.5" cy="35.5" r="1.1" fill="#fde047"/><circle cx="35.5" cy="35.5" r="1.1" fill="#fde047"/>` +
+    `<path d="M20 11.2c5.4 0 8.2 2.2 8.2 5.2v10.8c0 3.6-3.2 6.0-8.2 6.4z" fill="#0f172a" opacity="0.22"/>` +
+    `<path d="M12.4 14.2c1.2-2.6 4.0-3.8 7.2-3.8" fill="none" stroke="#ffffff" stroke-width="0.85" opacity="0.82" stroke-linecap="round"/>` +
+    `<path d="M20 9.5v24" stroke="url(#hp-war-gold)" stroke-width="1.65"/>` +
+    `<path d="M12.8 18.6h14.4v4.2H12.8z" fill="#160606"/>` +
+    `<path d="M14.4 20.7h4.2M21.4 20.7h4.2" stroke="#ff4522" stroke-width="2.0" stroke-linecap="round"/>` +
+    `<circle cx="16.8" cy="20.7" r="1.05" fill="#fef08a"/><circle cx="23.2" cy="20.7" r="1.05" fill="#fef08a"/>` +
+    `<path d="M12.8 15.2h14.4" stroke="url(#hp-war-gold)" stroke-width="1.65"/>` +
+    `<path d="M15.5 27.2h9M17 30.2h6" stroke="#f1f5f9" stroke-width="1.25" stroke-linecap="round"/>` +
+    `<rect x="1.0" y="1.0" width="38" height="38" rx="5.4" fill="none" stroke="url(#hp-war-gold)" stroke-width="1.6"/>` +
+    `<rect x="2.3" y="2.3" width="35.4" height="35.4" rx="4.3" fill="none" stroke="#1e0505" stroke-width="0.7" opacity="0.65"/>` +
+    `<rect x="3.0" y="3.0" width="34" height="34" rx="3.8" fill="none" stroke="url(#hp-war-bevel)" stroke-width="0.7"/>` +
+    `<polygon points="4.5,3.2 5.7,4.5 4.5,5.8 3.3,4.5" fill="#fff3b0"/><polygon points="35.5,3.2 36.7,4.5 35.5,5.8 34.3,4.5" fill="#fff3b0"/>` +
+    `<polygon points="4.5,34.2 5.7,35.5 4.5,36.8 3.3,35.5" fill="#fde047"/><polygon points="35.5,34.2 36.7,35.5 35.5,36.8 34.3,35.5" fill="#fde047"/>` +
     `</svg>`,
 };
 
