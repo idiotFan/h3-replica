@@ -19,7 +19,7 @@ import {
 } from './content.js';
 import { KINGDOM_EVENTS } from './events.js';
 import { setAchievementListener, unlockAchievement, addCareerStat, recordVictory } from './achievements.js';
-import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startCastleMusic, stopCastleMusic, startMapAmbience, stopMapAmbience, setMapNightFactor, playRichSfx, playUiSfx } from './audio_ex.js';
+import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startCastleMusic, stopCastleMusic, startMapAmbience, stopMapAmbience, setMapNightFactor, setMapBiomeFactor, playRichSfx, playUiSfx } from './audio_ex.js';
 import { setLang, getLang, t as i18nT } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, CAMPAIGN_DISPATCHES, loadCampaign, recordCampaignChapterWin } from './campaign.js';
 import { createArenaStartingArmy, getArenaWave, rollArenaDraftChoices, recordArenaWave, loadArenaRecord, saveArenaRun, loadArenaRun, clearArenaRun, SKIRMISH_PRESETS } from './arena.js';
@@ -242,7 +242,12 @@ const ui = new UI({
   onAutoBattle: () => battle && battle.toggleAutoBattle?.(),
   onQuickResolve: () => battle && battle.quickResolve?.(),
   onCycleSpeed: () => battle && battle.cycleSpeed?.(),
-  onSwapBattleFormation: () => battle && battle.cycleOpeningFormation?.(),
+  onSwapBattleFormation: () => {
+    if (!battle) return;
+    const prevForm = battle.formation;
+    battle.cycleOpeningFormation?.();
+    if (battle.formation !== prevForm) playUiSfx('swap');
+  },
   onCycleCatapultAim: () => battle && battle.cycleCatapultMode?.(),
   onCycleCamera: () => cycleBattleCamera(),
   onToggleThreatOverlay: () => battle && battle.toggleGlobalThreatOverlay?.(),
@@ -844,8 +849,9 @@ function checkRegionDiscovery() {
   if (reg && !state.discoveredRegions.includes(reg.id)) {
     state.discoveredRegions.push(reg.id);
     grantHeroXp(state.hero, 60);
-    playRichSfx('region_discover');
-    ui.showRegionDiscovery(reg);
+    playUiSfx('discover');
+    ui.showRegionDiscovery(reg, { xp: 60 });
+    worldFloater(getLang() === 'en' ? '+60 XP' : '+60 经验', 'xp');
     addChronicle(`探索发现新疆域【${reg.name}】`);
     if (state.discoveredRegions.length >= 5) unlockAchievement('cartographer');
     return reg;
@@ -3271,6 +3277,7 @@ function togglePhotoMode(force = null) {
     battle?.highlightStackFromQueue?.(null);
     ui.setTacticsRibbonVisible(false);
     ui.setAutoBattleIndicator(false);
+    ui.hideRegionDiscovery();
     ui.closeSpellMenu();
     ui.clearStackHoverPreview();
     ui.hideTooltip();
@@ -3464,13 +3471,21 @@ renderer.domElement.addEventListener('pointerup', e => {
     }
   } else if (state.mode === 'battle' && battle) {
     ui.clearStackHoverPreview();
+    const runBattleActionWithSwapSfx = (fn) => {
+      const sel = battle.tacticsSelected;
+      const prevPos = sel ? `${sel.col},${sel.row}` : null;
+      fn();
+      if (sel && !battle.tacticsSelected && `${sel.col},${sel.row}` !== prevPos) {
+        playUiSfx('swap');
+      }
+    };
     // 先测单位，再测格子
     const unitMeshes = battle.stacks.filter(s => s.alive).map(s => s.mesh);
     let hits = raycaster.intersectObjects(unitMeshes, true);
     if (hits.length) {
       let g = hits[0].object;
       while (g && !g.userData.stack) g = g.parent;
-      if (g) { battle.onStackClick(g.userData.stack); return; }
+      if (g) { runBattleActionWithSwapSfx(() => battle.onStackClick(g.userData.stack)); return; }
     }
     hits = raycaster.intersectObject(battle.hexInst);
     if (hits.length && hits[0].instanceId !== undefined) {
@@ -3478,8 +3493,8 @@ renderer.domElement.addEventListener('pointerup', e => {
       const col = Math.floor(id / battle.hexBC), row = id % battle.hexBC;
       // 点到单位所在格 = 点到该单位（放宽点选判定，不必精确命中模型）
       const occ = battle.stackAt(col, row);
-      if (occ) { battle.onStackClick(occ); return; }
-      battle.onHexClick(col, row);
+      if (occ) { runBattleActionWithSwapSfx(() => battle.onStackClick(occ)); return; }
+      runBattleActionWithSwapSfx(() => battle.onHexClick(col, row));
     }
   }
 });
@@ -3538,6 +3553,7 @@ renderer.domElement.addEventListener('pointermove', e => {
   } else if (state.mode === 'battle' && battle) {
     const st = battle.active;
     let shown = false;
+    let pointerCursor = false;
     raycaster.setFromCamera(pointer, camera);
     let hoverHex = null;
     const hHits = raycaster.intersectObject(battle.hexInst);
@@ -3552,8 +3568,21 @@ renderer.domElement.addEventListener('pointermove', e => {
       let g = uHits[0].object;
       while (g && !g.userData.stack) g = g.parent;
       hoveredStack = (g && g.userData.stack) || null;
-    } else if (hoverHex) {
-      hoveredStack = battle.stackAt(hoverHex.col, hoverHex.row);
+    } else {
+      // 攻城战悬停高耸 3D 城墙体时精准归属至城墙所在六角格（不穿透误指后方空格）
+      if (battle.isSiege && battle.siegeWalls?.length) {
+        const wallMeshes = [];
+        for (const w of battle.siegeWalls) { if (!w.breached && w.mesh) wallMeshes.push(w.mesh); }
+        if (wallMeshes.length) {
+          const wHits = raycaster.intersectObjects(wallMeshes, true);
+          if (wHits.length && (!hHits.length || wHits[0].distance <= hHits[0].distance + 0.05)) {
+            let wg = wHits[0].object;
+            const hitWall = battle.siegeWalls.find(w => w.mesh && (wg === w.mesh || wg.parent === w.mesh || wg.parent?.parent === w.mesh));
+            if (hitWall) hoverHex = { col: hitWall.col, row: hitWall.row };
+          }
+        }
+      }
+      if (hoverHex) hoveredStack = battle.stackAt(hoverHex.col, hoverHex.row);
     }
 
     if (st && st.side === 0 && !battle.busy && battle.activeSpell) {
@@ -3635,6 +3664,7 @@ renderer.domElement.addEventListener('pointermove', e => {
         ui.showTooltip(e.clientX, e.clientY,
           `<b>${p.shoot ? '射击' : '攻击'} ${hoveredStack.t.name}</b><br>预估伤害 <b>${p.min} ~ ${p.max}</b><br>预计击杀 <b>${p.killsMin} ~ ${p.killsMax}</b>${wipeBadge}${dirHtml}${flankHtml}${breathHtml}${retalHtml}${extraHtml}`);
         shown = true;
+        pointerCursor = true;
       } else if (hoveredStack) {
         ui.clearStackHoverPreview();
         battle.clearAttackPreview();
@@ -3667,12 +3697,12 @@ renderer.domElement.addEventListener('pointermove', e => {
           `剩余反击：${hoveredStack.retaliationsLeft > 50 ? '无限' : hoveredStack.retaliationsLeft}${threatHtml}` +
           (tr ? `<div class="tt-trait">✦ ${tr}</div>` : ''));
         shown = true;
+        pointerCursor = true;
       } else if (hoverHex) {
         ui.clearStackHoverPreview();
         battle.clearAttackPreview();
         battle.clearEnemyThreat();
         const canStep = battle.showHoverPath(hoverHex.col, hoverHex.row);
-        const rune = battle.runeAt(hoverHex.col, hoverHex.row);
         const canTacticsDrop = battle.tacticsSelected && battle.round === 1 && !battle.anyActionTaken && !battle.activeSpell
           && hoverHex.col <= 1 && !battle.obstacles?.has(`${hoverHex.col},${hoverHex.row}`) && !battle.stackAt(hoverHex.col, hoverHex.row);
         if (canTacticsDrop) {
@@ -3680,21 +3710,17 @@ renderer.domElement.addEventListener('pointermove', e => {
             `<b style="color:#fde047">${i18nT('tt.tacticsDrop', '🛡 战术布阵落位点')}</b>` +
             `<div class="tt-flank">${i18nT('tt.tacticsDropDesc', '✔ 点击将【{name}】调整至此格（不消耗行动）').replace('{name}', battle.tacticsSelected.t.name)}</div>`);
           shown = true;
-        } else if (rune) {
-          const rCol = rune.kind === 'power' ? '#fb923c' : (rune.kind === 'mana' ? '#c084fc' : '#34d399');
-          ui.showTooltip(e.clientX, e.clientY,
-            `<b style="color:${rCol}">✦ ${rune.name}</b><br>` +
-            `${rune.desc}` +
-            (canStep ? `<br><span class="tt-ok">✔ 当前单位可直接进驻占领</span>` : ''));
-          shown = true;
-        } else if (battle.moatHexes?.has(`${hoverHex.col},${hoverHex.row}`)) {
-          ui.showTooltip(e.clientX, e.clientY,
-            `<b style="color:#38bdf8">🌊 城堡护城河（暗桩陷阱）</b><br>` +
-            `非飞行陆军踏入将立即停步并受到暗桩刺伤！<br>` +
-            `<span class="tt-safe">✦ 飞行部队可直接飞越 · 中路木质吊桥可安全通过</span>`);
-          shown = true;
+          pointerCursor = true;
+        } else {
+          const feat = getBattleHexFeature(battle, hoverHex.col, hoverHex.row);
+          if (feat) {
+            const tone = String(feat.tone || '').toLowerCase();
+            const isClaimable = canStep && feat.claimable !== false && !['wall', 'siege', 'moat', 'water'].includes(tone);
+            ui.showTooltip(e.clientX, e.clientY, ui.formatHexFeatureTooltip(feat, { canStep: isClaimable }));
+            shown = true;
+          }
+          pointerCursor = canStep;
         }
-        renderer.domElement.style.cursor = (canStep || canTacticsDrop) ? 'pointer' : 'default';
       } else {
         ui.clearStackHoverPreview();
         battle.clearAttackPreview();
@@ -3705,10 +3731,53 @@ renderer.domElement.addEventListener('pointermove', e => {
       ui.clearStackHoverPreview();
     }
     if (battle.activeSpell) renderer.domElement.style.cursor = 'crosshair';
-    else if (shown) renderer.domElement.style.cursor = 'pointer';
+    else if (pointerCursor) renderer.domElement.style.cursor = 'pointer';
+    else renderer.domElement.style.cursor = 'default';
     if (!shown) ui.hideTooltip();
   }
 });
+
+/** 查询战场空六角格地形特征（优先调用 battle.describeHexFeature，并兼容符文/护城河/城墙兜底） */
+function getBattleHexFeature(bat, col, row) {
+  if (!bat) return null;
+  if (typeof bat.describeHexFeature === 'function') {
+    return bat.describeHexFeature(col, row) || null;
+  }
+  const rune = bat.runeAt?.(col, row);
+  if (rune) {
+    const ico = rune.kind === 'power' ? '🔥' : (rune.kind === 'mana' ? '✨' : '💚');
+    const tone = rune.kind === 'power' ? 'fire' : (rune.kind === 'mana' ? 'mana' : 'heal');
+    return { title: `${ico} ${rune.name}`, desc: rune.desc, tone, claimable: true };
+  }
+  if (bat.moatHexes?.has(`${col},${row}`)) {
+    return {
+      title: i18nT('tt.moatTitle', '🌊 护城河'),
+      desc: i18nT('tt.moatDesc', '非飞行陆军踏入将立即停步并遭暗桩刺伤！飞行兵种可飞越，中路木质吊桥可安全通过。'),
+      tone: 'water',
+      claimable: false,
+    };
+  }
+  if (bat.isSiege && bat.siegeWalls?.length) {
+    const wall = bat.siegeWalls.find(w => w.col === col && w.row === row);
+    if (wall) {
+      if (wall.breached) {
+        return {
+          title: i18nT('tt.wallBreachedTitle', '🧱 已轰塌城墙缺口'),
+          desc: i18nT('tt.wallBreachedDesc', '投石车已轰开缺口，我方陆军可直接长驱直入！'),
+          tone: 'heal',
+          claimable: false,
+        };
+      }
+      return {
+        title: i18nT('tt.wallTitle', '🏰 守城城墙 {hp}/2').replace('{hp}', String(Math.max(0, wall.hp ?? 2))),
+        desc: i18nT('tt.wallDesc', '坚固城墙阻挡陆军通行；己方投石车每回合自动轰击，2 发即可轰塌缺口（飞行兵种可直越）。'),
+        tone: 'wall',
+        claimable: false,
+      };
+    }
+  }
+  return null;
+}
 renderer.domElement.addEventListener('pointerleave', () => {
   ui.clearStackHoverPreview();
   if (state.mode === 'map' || state.mode === 'battle') ui.hideTooltip();
@@ -3877,6 +3946,48 @@ const clock = new THREE.Clock();
 const _gpOffset = new THREE.Vector3();
 const _gpUpAxis = new THREE.Vector3(0, 1, 0);
 let smokeFrames = 0;
+let _lastBiomeAudioAt = 0;
+let _lastBattleRef = null;
+let _lastBattleFlankHits = 0;
+
+/** 根据大地图镜头焦点坐标平滑计算东北火山焦域与海岸水域声场权重（零每帧分配） */
+function syncMapBiomeAudio() {
+  const now = performance.now();
+  if (now - _lastBiomeAudioAt < 120) return;
+  _lastBiomeAudioAt = now;
+  if (!world?.built || !world.type?.length) return;
+  const t = world.worldToTile(controls.target.x, controls.target.z);
+  const wLen = world.type.length || MAP.W;
+  const hLen = world.type[0]?.length || MAP.H;
+  const tx = clamp(Math.round(t.x), 0, wLen - 1);
+  const ty = clamp(Math.round(t.y), 0, hLen - 1);
+
+  // 东北黑龙火山焦域权重（结合距龙巢距离、东北象限与灰烬剧本基线）
+  let volcanic = state.scenario === 'ashen' ? 0.38 : 0;
+  const bx = world.bossPos ? world.bossPos.x : Math.round(wLen * 0.80);
+  const by = world.bossPos ? world.bossPos.y : Math.round(hLen * 0.18);
+  const bossDist = Math.hypot(tx - bx, ty - by);
+  volcanic = Math.max(volcanic, clamp(1 - bossDist / 11.5, 0, 1));
+  const rx = tx / Math.max(1, wLen);
+  const ry = ty / Math.max(1, hLen);
+  if (rx > 0.50 && ry < 0.50) {
+    const neK = clamp(((rx - 0.50) / 0.38) * ((0.50 - ry) / 0.38), 0, 1);
+    volcanic = Math.max(volcanic, neK * 0.72);
+  }
+
+  // 海岸远潮权重（5×5 步长 2 采样周边 9 格水域占比，零分配）
+  let waterHits = 0;
+  for (let dx = -4; dx <= 4; dx += 4) {
+    for (let dy = -4; dy <= 4; dy += 4) {
+      const sx = tx + dx, sy = ty + dy;
+      if (sx < 0 || sy < 0 || sx >= wLen || sy >= hLen || world.type[sx]?.[sy] === 'water') {
+        waterHits++;
+      }
+    }
+  }
+  const coastal = clamp((waterHits / 9) * 1.45, 0, 1) * (1 - volcanic * 0.42);
+  setMapBiomeFactor(volcanic, coastal);
+}
 function loop() {
   requestAnimationFrame(loop);
     const dt = clamp(clock.getDelta(), 0, 0.05);
@@ -3963,6 +4074,7 @@ function loop() {
     const dayPhase = ((world.dayTime || 0) / 240) % 1;
     const nightAmt = (dayPhase < 0.22 || dayPhase > 0.80) ? 1 : (dayPhase < 0.30 ? (0.30 - dayPhase) / 0.08 : (dayPhase > 0.72 ? (dayPhase - 0.72) / 0.08 : 0));
     setMapNightFactor(nightAmt);
+    syncMapBiomeAudio();
     syncDayPhasePill();
     const modalOpen = ui.isModalOpen();
     // Q / E 键丝滑环绕旋转镜头（绕 controls.target 绕 Y 轴，经典 PC 策略手感，模态框打开时静默停转）
@@ -4016,6 +4128,16 @@ function loop() {
     if (bloomEnabled) composer.render(); else renderer.render(mapScene, camera);
   } else if (state.mode === 'battle' && battle) {
     battle.update(dt, camera);
+    if (battle !== _lastBattleRef) {
+      _lastBattleRef = battle;
+      _lastBattleFlankHits = battle.tacticsStats?.flankHits || 0;
+    } else {
+      const curFlanks = battle.tacticsStats?.flankHits || 0;
+      if (curFlanks > _lastBattleFlankHits) {
+        _lastBattleFlankHits = curFlanks;
+        playUiSfx('flank');
+      }
+    }
     const showTactics = !photoMode && battle.round === 1 && !battle.anyActionTaken && !battle.over && !battle.autoBattle && !battle.busy && battle.active?.side === 0;
     ui.setTacticsRibbonVisible(showTactics, !!battle.tacticsSelected);
     ui.setAutoBattleIndicator(!photoMode && !!battle.autoBattle && !battle.over);
@@ -4039,7 +4161,8 @@ loop();
 // ---------- 调试句柄 ----------
 window.__game = { state, world, ui, getBattle: () => battle, startBattle, startArenaRun, startSkirmishBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
   castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, armyPower, setLang, getLang,
-  cycleBattleCamera, getBattleCamPreset: () => battleCamPreset, playUiSfx, worldFloater,
+  cycleBattleCamera, getBattleCamPreset: () => battleCamPreset, playUiSfx, setMapBiomeFactor, worldFloater,
+  getBattleHexFeature: (col, row) => getBattleHexFeature(battle, col, row),
   focusHeroSmooth, glideCameraTo, cancelMapCamGlide, isMapCamGliding: () => !!_mapCamTween,
   getGpuMemory: () => ({ ...renderer.info.memory }),
   getCamTarget: () => controls.target, getCamPos: () => camera.position, triggerBattleCameraPunch,
