@@ -210,26 +210,26 @@ export function renderTownPanorama(state) {
       <circle cx="672" cy="29" r="16" fill="none" stroke="#6ee7b7" stroke-width="1.1" stroke-dasharray="3 4" opacity="0.78"/>
     </g>`;
   } else if (wkId === 'arcane') {
-    // 奥术涌动之周：星界紫青极光丝带 + 双层奥术星环 + 魔法塔 III 秘法雷电弧！
-    const orbY = hasMage3 ? 13 : 32;
+    // 奥术涌动之周：星界紫青极光丝带 + 双层奥术星环 + 魔法塔 III 秘法雷电弧（顶部留足呼吸余量，绝不贴边！）
+    const orbY = hasMage3 ? 19 : 34;
     festivalSvg = `<g pointer-events="none">
       <g class="pano-aurora">
         <path d="M-20,42 Q180,10 380,36 T760,22 L900,34 L900,62 Q700,44 480,62 T-20,66 Z" fill="url(#${pid}-aurora-purple)" opacity="0.62"/>
         <path d="M40,26 Q250,52 470,22 T860,38 L860,52 Q640,36 450,50 T40,40 Z" fill="url(#${pid}-aurora-cyan)" opacity="0.44"/>
       </g>
       <g class="pano-festival-pulse" stroke="#d8b4fe" fill="none" stroke-width="1.4" opacity="0.88">
-        <circle cx="574" cy="${orbY}" r="18" stroke-dasharray="4 4"/>
-        <circle cx="574" cy="${orbY}" r="30" stroke-dasharray="2 6" opacity="0.66"/>
-        <circle cx="440" cy="24" r="16" stroke-dasharray="3 4" opacity="0.58"/>
-        <polygon points="574,${orbY - 12} 577,${orbY - 4} 585,${orbY - 1} 577,${orbY + 2} 574,${orbY + 10} 571,${orbY + 2} 563,${orbY - 1} 571,${orbY - 4}" fill="#f0abfc" stroke="none" opacity="0.88"/>
+        <circle cx="574" cy="${orbY}" r="16" stroke-dasharray="4 4"/>
+        <circle cx="574" cy="${orbY}" r="26" stroke-dasharray="2 6" opacity="0.62"/>
+        <circle cx="440" cy="28" r="15" stroke-dasharray="3 4" opacity="0.58"/>
+        <polygon points="574,${orbY - 11} 577,${orbY - 3} 585,${orbY} 577,${orbY + 3} 574,${orbY + 11} 571,${orbY + 3} 563,${orbY} 571,${orbY - 3}" fill="#f0abfc" stroke="none" opacity="0.88"/>
       </g>
       <g class="pano-arcane-arc" fill="none" stroke-linecap="round" stroke-linejoin="round" filter="url(#${pid}-glow)">
         <polyline points="544,${orbY + 22} 555,${orbY + 10} 560,${orbY + 16} 574,${orbY}" stroke="#f0abfc" stroke-width="1.7"/>
         <polyline points="606,${orbY + 20} 594,${orbY + 8} 588,${orbY + 14} 574,${orbY}" stroke="#38bdf8" stroke-width="1.6"/>
-        ${hasMage3 ? `<polyline points="560,44 548,56 556,66 544,82" stroke="#f0abfc" stroke-width="1.55" opacity="0.96"/>
-          <polyline points="588,44 600,56 592,66 604,80" stroke="#7dd3fc" stroke-width="1.55" opacity="0.92"/>
-          <polyline points="574,18 564,46 571,58 558,76" stroke="#e879f9" stroke-width="1.35" opacity="0.92"/>
-          <polyline points="574,18 588,42 581,56 594,74" stroke="#7dd3fc" stroke-width="1.35" opacity="0.88"/>` : ''}
+        ${hasMage3 ? `<polyline points="560,49 548,60 556,70 544,85" stroke="#f0abfc" stroke-width="1.55" opacity="0.96"/>
+          <polyline points="588,49 600,60 592,70 604,84" stroke="#7dd3fc" stroke-width="1.55" opacity="0.92"/>
+          <polyline points="574,24 564,50 571,62 558,79" stroke="#e879f9" stroke-width="1.35" opacity="0.92"/>
+          <polyline points="574,24 588,46 581,60 594,77" stroke="#7dd3fc" stroke-width="1.35" opacity="0.88"/>` : ''}
       </g>
     </g>`;
   } else if (wkId === 'valor') {
@@ -280,6 +280,17 @@ export function renderTownPanorama(state) {
           .pano-furnace-glow { transform-box: fill-box; transform-origin: center; animation: tpFurnacePulse 1.75s ease-in-out infinite alternate; }
           .pano-furnace-core { transform-box: fill-box; transform-origin: center; animation: tpFurnaceCore 1.35s ease-in-out infinite alternate; }
           .pano-forge-spark { animation: tpEmberRise 2.4s ease-in-out infinite; }
+          .pano-spire-birds-a { animation: tpBirdsGlideA 18s ease-in-out infinite alternate; }
+          .pano-spire-birds-b { animation: tpBirdsGlideB 23s ease-in-out infinite alternate; }
+          .pano-bird-wing { transform-box: fill-box; transform-origin: center; animation: tpBirdFlap 1.15s ease-in-out infinite alternate; }
+          .pano-torch-halo { transform-box: fill-box; transform-origin: center; animation: tpTorchHalo 1.45s ease-in-out infinite alternate; }
+          .pano-torch-flame { transform-box: fill-box; transform-origin: center bottom; animation: tpTorchFlame 0.95s ease-in-out infinite alternate; }
+          .pano-node { transform-box: fill-box; transform-origin: center bottom; transition: transform .22s cubic-bezier(.22,1,.36,1), filter .22s ease, opacity .22s ease; }
+          .pano-node .pano-hover-ring { opacity: 0; transition: opacity .22s ease; pointer-events: none; }
+          .pano-node.built:hover { transform: translateY(-2px); filter: brightness(1.16) drop-shadow(0 0 8px rgba(255,220,115,.82)); }
+          .pano-node.ghost:hover { transform: translateY(-1.5px); opacity: .80; filter: grayscale(.12) drop-shadow(0 0 7px rgba(255,215,107,.82)); }
+          .pano-node:hover .pano-hover-ring { opacity: .92; }
+          .pano-node:hover .pano-lbl { fill: #fff6c2; }
           @keyframes tpCloudSlow { from { transform: translateX(14px); } to { transform: translateX(-16px); } }
           @keyframes tpAuroraWave { from { transform: translate(-10px, 1px); opacity: .72; } to { transform: translate(12px, -3px); opacity: 1; } }
           @keyframes tpArcFlash { 0%, 100% { opacity: .48; } 35% { opacity: 1; } 52% { opacity: .58; } 68% { opacity: .96; } }
@@ -290,6 +301,11 @@ export function renderTownPanorama(state) {
           @keyframes tpFurnacePulse { from { opacity: .54; transform: scale(.94); } to { opacity: .94; transform: scale(1.08); } }
           @keyframes tpFurnaceCore { from { opacity: .82; transform: scale(.95, .92); } to { opacity: 1; transform: scale(1.06, 1.10); } }
           @keyframes tpEmberRise { 0% { transform: translateY(3px); opacity: 0; } 35% { opacity: .95; } 100% { transform: translateY(-9px); opacity: 0; } }
+          @keyframes tpBirdsGlideA { from { transform: translate(-26px, 2px); } to { transform: translate(34px, -4px); } }
+          @keyframes tpBirdsGlideB { from { transform: translate(24px, -2px); } to { transform: translate(-30px, 3px); } }
+          @keyframes tpBirdFlap { from { transform: scaleY(.82); } to { transform: scaleY(1.16); } }
+          @keyframes tpTorchHalo { from { opacity: .52; transform: scale(.90); } to { opacity: .92; transform: scale(1.12); } }
+          @keyframes tpTorchFlame { from { transform: scale(.92, .90) skewX(-3deg); opacity: .86; } to { transform: scale(1.08, 1.14) skewX(3deg); opacity: 1; } }
         </style>
         <linearGradient id="${pid}-sky" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="${theme.sky[0]}"/>
@@ -401,6 +417,12 @@ export function renderTownPanorama(state) {
           <stop offset="72%" stop-color="#ea580c" stop-opacity="0.34"/>
           <stop offset="100%" stop-color="#c2410c" stop-opacity="0"/>
         </radialGradient>
+        <radialGradient id="${pid}-torch-glow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#fffbeb" stop-opacity="0.95"/>
+          <stop offset="40%" stop-color="#fbbf24" stop-opacity="0.62"/>
+          <stop offset="76%" stop-color="#f97316" stop-opacity="0.22"/>
+          <stop offset="100%" stop-color="#ea580c" stop-opacity="0"/>
+        </radialGradient>
         <filter id="${pid}-glow" x="-30%" y="-30%" width="160%" height="160%">
           <feGaussianBlur stdDeviation="2.2" result="blur"/>
           <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
@@ -423,19 +445,19 @@ export function renderTownPanorama(state) {
         <polygon points="440,86 622,0 695,0"/>
       </g>
 
-      <!-- 圣杯通天神圣光柱 + 鎏金光环 + 圣殿天使圣光羽翼徽记（建成圣杯神殿后降临） -->
+      <!-- 圣杯通天神圣光柱 + 鎏金光环 + 圣殿天使圣光羽翼徽记（建成圣杯神殿后降临，顶部保留充足画幅留白） -->
       ${hasGrail ? `
         <g class="pano-grail">
           <rect x="412" y="0" width="56" height="128" fill="url(#${pid}-grail-beam)"/>
           <rect x="428" y="0" width="24" height="128" fill="#fffbeb" opacity="0.24"/>
-          <circle cx="440" cy="34" r="27" fill="none" stroke="#fde047" stroke-width="1" stroke-dasharray="5 4" opacity="0.74"/>
-          <circle cx="440" cy="34" r="17" fill="none" stroke="#fffbeb" stroke-width="1.2" opacity="0.88"/>
-          <path d="M402,36 q15,-16 33,-2 q-11,6 -24,13 Z M478,36 q-15,-16 -33,-2 q11,6 24,13 Z" fill="#fffbeb" stroke="#fbbf24" stroke-width="0.6" opacity="0.94" filter="url(#${pid}-glow)"/>
-          <polygon points="440,11 449,38 440,48 431,38" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.2" filter="url(#${pid}-glow)"/>
-          <circle cx="440" cy="34" r="22" fill="url(#${pid}-sun)"/>
+          <circle cx="440" cy="40" r="25" fill="none" stroke="#fde047" stroke-width="1" stroke-dasharray="5 4" opacity="0.74"/>
+          <circle cx="440" cy="40" r="16" fill="none" stroke="#fffbeb" stroke-width="1.2" opacity="0.88"/>
+          <path d="M402,42 q15,-16 33,-2 q-11,6 -24,13 Z M478,42 q-15,-16 -33,-2 q11,6 24,13 Z" fill="#fffbeb" stroke="#fbbf24" stroke-width="0.6" opacity="0.94" filter="url(#${pid}-glow)"/>
+          <polygon points="440,17 449,44 440,54 431,44" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.2" filter="url(#${pid}-glow)"/>
+          <circle cx="440" cy="40" r="21" fill="url(#${pid}-sun)"/>
           <g class="pano-festival-float" fill="#fef08a" opacity="0.9">
-            <circle cx="406" cy="56" r="1.8"/><circle cx="474" cy="50" r="1.8"/>
-            <circle cx="418" cy="22" r="1.5"/><circle cx="462" cy="18" r="1.5"/>
+            <circle cx="406" cy="61" r="1.8"/><circle cx="474" cy="55" r="1.8"/>
+            <circle cx="418" cy="27" r="1.5"/><circle cx="462" cy="24" r="1.5"/>
           </g>
         </g>` : ''}
 
@@ -457,6 +479,20 @@ export function renderTownPanorama(state) {
       </g>
       <!-- 周天象动态节庆天穹 -->
       ${festivalSvg}
+
+      <!-- 盘旋王城尖塔天际线的动态飞鸟剪影（pointer-events=none） -->
+      <g class="pano-spire-birds" pointer-events="none" fill="none" stroke="${wkId === 'arcane' ? '#f5d0fe' : '#1e293b'}" stroke-linecap="round" stroke-linejoin="round">
+        <g class="pano-spire-birds-a" opacity="${wkId === 'arcane' ? '0.68' : '0.62'}">
+          <path class="pano-bird-wing" d="M294,42 q4,-4 8,0 q4,-4 8,0" stroke-width="1.25"/>
+          <path class="pano-bird-wing" d="M318,34 q3,-3.2 6,0 q3,-3.2 6,0" stroke-width="1.05" style="animation-delay:.35s"/>
+          <path class="pano-bird-wing" d="M338,44 q2.8,-2.8 5.6,0 q2.8,-2.8 5.6,0" stroke-width="0.95" style="animation-delay:.68s"/>
+        </g>
+        <g class="pano-spire-birds-b" opacity="${wkId === 'arcane' ? '0.64' : '0.56'}">
+          <path class="pano-bird-wing" d="M518,30 q3.8,-3.8 7.6,0 q3.8,-3.8 7.6,0" stroke-width="1.2" style="animation-delay:.22s"/>
+          <path class="pano-bird-wing" d="M542,39 q3,-3 6,0 q3,-3 6,0" stroke-width="1.0" style="animation-delay:.58s"/>
+          <path class="pano-bird-wing" d="M622,26 q2.6,-2.6 5.2,0 q2.6,-2.6 5.2,0" stroke-width="0.9" style="animation-delay:.84s"/>
+        </g>
+      </g>
 
       <!-- 远景双层阿尔卑斯雪峰群山（后层淡雾山脊 + 前层暖金日照雪峰） -->
       <polygon points="0,122 52,72 132,108 214,62 315,104 412,56 520,102 612,58 724,98 825,62 880,92 880,176 0,176" fill="url(#${pid}-mtn-far)" opacity="0.56"/>
@@ -492,6 +528,7 @@ export function renderTownPanorama(state) {
       <g class="pano-node ${hasStables ? 'built' : 'ghost'}" data-pano-tab="${hasStables ? 'recruit' : 'build'}" data-pano-id="stables_town">
         <title>${hasStables ? '皇家马厩（已建成）：英雄每日移动力 +2' : '空地：可修建【皇家马厩】'}</title>
         <ellipse cx="96" cy="151" rx="46" ry="5.5" fill="#0d1b0e" opacity="0.38"/>
+        <ellipse class="pano-hover-ring" cx="96" cy="151" rx="49" ry="7" fill="none" stroke="#fde047" stroke-width="1.4" stroke-dasharray="4 3"/>
         <rect x="64" y="122" width="64" height="28" rx="2" fill="#8b6337" stroke="#452b11" stroke-width="1.2"/>
         <rect x="112" y="122" width="16" height="28" fill="#6b4a26" opacity="0.55"/>
         <line x1="64" y1="132" x2="128" y2="132" stroke="#5c3a18" stroke-width="1"/>
@@ -508,6 +545,7 @@ export function renderTownPanorama(state) {
       <g class="pano-node ${hasTavern ? 'built' : 'ghost'}" data-pano-tab="tavern" data-pano-id="tavern">
         <title>${hasTavern ? '英雄酒馆（点击招募副英雄）' : '空地：建造【英雄酒馆】可招募最多 3 名英雄'}</title>
         <ellipse cx="193" cy="151" rx="42" ry="5.5" fill="#0d1b0e" opacity="0.38"/>
+        <ellipse class="pano-hover-ring" cx="193" cy="151" rx="45" ry="7" fill="none" stroke="#fde047" stroke-width="1.4" stroke-dasharray="4 3"/>
         <rect x="160" y="114" width="66" height="36" fill="#dfd0b2" stroke="#5c4326" stroke-width="1.4"/>
         <rect x="210" y="114" width="16" height="36" fill="#b9a585" opacity="0.5"/>
         <line x1="160" y1="130" x2="226" y2="130" stroke="#5c4326" stroke-width="2"/>
@@ -528,6 +566,7 @@ export function renderTownPanorama(state) {
       <g class="pano-node built" data-pano-tab="recruit" data-pano-id="barracks">
         <title>${hasBarracks ? '精锐禁卫军兵营（已升级 · 点击招募）' : '王国兵营（点击招募或升级精锐兵营）'}</title>
         <ellipse cx="296" cy="147" rx="46" ry="5.5" fill="#0d1b0e" opacity="0.38"/>
+        <ellipse class="pano-hover-ring" cx="296" cy="147" rx="49" ry="7" fill="none" stroke="#fde047" stroke-width="1.4" stroke-dasharray="4 3"/>
         <rect x="258" y="106" width="76" height="40" fill="url(#${pid}-stone)" stroke="#6b6254" stroke-width="1.3"/>
         <line x1="258" y1="118" x2="334" y2="118" stroke="${hasBarracks ? '#f5c542' : '#9c927f'}" stroke-width="1.3"/>
         <polygon points="251,107 296,84 341,107" fill="${hasBarracks ? `url(#${pid}-roof-gold)` : `url(#${pid}-roof-blue)`}" stroke="#27272a" stroke-width="1.2"/>
@@ -545,6 +584,7 @@ export function renderTownPanorama(state) {
       <g class="pano-node built" data-pano-tab="build" data-pano-id="citadel">
         <title>${hasKeep ? '皇家巨城' : hasCitadel ? '内城堡垒' : '王国主城'}${hasCapitol ? ' · 皇家皇宫' : hasHall ? ' · 议会大厅' : ''}</title>
         <ellipse cx="440" cy="145" rx="100" ry="8.5" fill="#0d1b0e" opacity="0.40"/>
+        <ellipse class="pano-hover-ring" cx="440" cy="145" rx="104" ry="10.5" fill="none" stroke="#fde047" stroke-width="1.6" stroke-dasharray="5 3.5"/>
         <!-- 外城墙基底与块石刻线 -->
         <rect x="356" y="96" width="168" height="48" fill="url(#${pid}-stone)" stroke="#6b6254" stroke-width="1.5"/>
         <line x1="356" y1="112" x2="524" y2="112" stroke="#7d7262" stroke-width="0.6" opacity="0.55"/>
@@ -563,12 +603,12 @@ export function renderTownPanorama(state) {
         <!-- 中央主楼（议会大厅/皇宫升级） -->
         <rect x="400" y="${hasCapitol ? 56 : hasHall ? 66 : 74}" width="80" height="${hasCapitol ? 68 : hasHall ? 58 : 50}" fill="url(#${pid}-stone)" stroke="${hasCapitol ? '#b45309' : '#5c5346'}" stroke-width="1.4"/>
         ${hasCapitol
-          ? `<path d="M400,56 Q440,18 480,56 Z" fill="url(#${pid}-roof-gold)" stroke="#92400e" stroke-width="1.5"/>
-             <path d="M416,56 Q440,26 464,56" fill="none" stroke="#fff7c2" stroke-width="1.3" opacity="0.88"/>
+          ? `<path d="M400,56 Q440,23 480,56 Z" fill="url(#${pid}-roof-gold)" stroke="#92400e" stroke-width="1.5"/>
+             <path d="M416,56 Q440,30 464,56" fill="none" stroke="#fff7c2" stroke-width="1.3" opacity="0.88"/>
              <line x1="400" y1="57" x2="480" y2="57" stroke="#fef08a" stroke-width="2.2"/>
-             <line x1="440" y1="33" x2="440" y2="12" stroke="#fef08a" stroke-width="2.4" filter="url(#${pid}-glow)"/>
-             <polygon points="440,12 458,17 440,22" fill="#2563eb" stroke="#fde047" stroke-width="0.6" class="pano-flag"/>
-             <circle cx="440" cy="12" r="3.6" fill="#fffbeb" stroke="#f59e0b" stroke-width="1" filter="url(#${pid}-glow)"/>
+             <line x1="440" y1="38" x2="440" y2="17" stroke="#fef08a" stroke-width="2.4" filter="url(#${pid}-glow)"/>
+             <polygon points="440,17 458,22 440,27" fill="#2563eb" stroke="#fde047" stroke-width="0.6" class="pano-flag"/>
+             <circle cx="440" cy="17" r="3.6" fill="#fffbeb" stroke="#f59e0b" stroke-width="1" filter="url(#${pid}-glow)"/>
              <circle cx="440" cy="70" r="6.5" fill="#fde68a" stroke="#b45309" stroke-width="1.2"/>`
           : `<polygon points="394,${hasHall ? 66 : 74} 440,${hasHall ? 35 : 46} 486,${hasHall ? 66 : 74}" fill="url(#${pid}-roof-blue)" stroke="#172554" stroke-width="1.4"/>
              <line x1="396" y1="${hasHall ? 66 : 74}" x2="484" y2="${hasHall ? 66 : 74}" stroke="${hasHall ? '#fde047' : '#93c5fd'}" stroke-width="1.4"/>
@@ -585,6 +625,25 @@ export function renderTownPanorama(state) {
         <line x1="440" y1="111" x2="440" y2="144" stroke="#78716c" stroke-width="0.9" opacity="0.75"/>
         <line x1="446" y1="114" x2="446" y2="144" stroke="#78716c" stroke-width="0.9" opacity="0.75"/>
         <polygon points="440,104 445,110 440,115 435,110" fill="#fde047" stroke="#92400e" stroke-width="0.6"/>
+        <!-- 门楼双侧跃动火把暖晕 + 城垣垛口守卫火炬光环 -->
+        <g class="pano-gatehouse-torches" pointer-events="none">
+          <circle class="pano-torch-halo" cx="417" cy="123" r="10.5" fill="url(#${pid}-torch-glow)"/>
+          <circle class="pano-torch-halo" cx="463" cy="123" r="10.5" fill="url(#${pid}-torch-glow)" style="animation-delay:.45s"/>
+          <circle class="pano-torch-halo" cx="373" cy="91" r="8.5" fill="url(#${pid}-torch-glow)" style="animation-delay:.25s"/>
+          <circle class="pano-torch-halo" cx="507" cy="91" r="8.5" fill="url(#${pid}-torch-glow)" style="animation-delay:.72s"/>
+          <rect x="415.8" y="124" width="2.4" height="6.5" rx="0.8" fill="#57534e"/>
+          <rect x="461.8" y="124" width="2.4" height="6.5" rx="0.8" fill="#57534e"/>
+          <rect x="372" y="92" width="2.0" height="5.0" rx="0.6" fill="#57534e"/>
+          <rect x="506" y="92" width="2.0" height="5.0" rx="0.6" fill="#57534e"/>
+          <path class="pano-torch-flame" d="M417,118 q2.6,3.2 0,6.2 q-2.6,-3 0,-6.2 Z" fill="#fb923c"/>
+          <circle class="pano-torch-flame" cx="417" cy="122.4" r="1.4" fill="#fef08a"/>
+          <path class="pano-torch-flame" d="M463,118 q2.6,3.2 0,6.2 q-2.6,-3 0,-6.2 Z" fill="#fb923c" style="animation-delay:.38s"/>
+          <circle class="pano-torch-flame" cx="463" cy="122.4" r="1.4" fill="#fef08a" style="animation-delay:.38s"/>
+          <path class="pano-torch-flame" d="M373,87 q2.2,2.8 0,5.2 q-2.2,-2.4 0,-5.2 Z" fill="#fb923c" style="animation-delay:.2s"/>
+          <circle class="pano-torch-flame" cx="373" cy="90.8" r="1.15" fill="#fef08a" style="animation-delay:.2s"/>
+          <path class="pano-torch-flame" d="M507,87 q2.2,2.8 0,5.2 q-2.2,-2.4 0,-5.2 Z" fill="#fb923c" style="animation-delay:.62s"/>
+          <circle class="pano-torch-flame" cx="507" cy="90.8" r="1.15" fill="#fef08a" style="animation-delay:.62s"/>
+        </g>
         <!-- 内城/巨城双侧高塔（鎏金屋檐 + 皇家飘旗 + 悬塔小窗） -->
         ${hasCitadel ? `
           <rect x="351" y="${hasKeep ? 44 : 58}" width="27" height="${hasKeep ? 100 : 86}" fill="url(#${pid}-stone)" stroke="${hasKeep ? '#a16207' : '#5c5346'}" stroke-width="1.3"/>
@@ -616,12 +675,13 @@ export function renderTownPanorama(state) {
       <g class="pano-node ${hasMage2 ? 'built' : 'ghost'}" data-pano-tab="build" data-pano-id="mage_guild_2">
         <title>${hasMage3 ? '魔法塔 III 级（已解锁 4 大 3 阶禁咒与次元之门）' : hasMage2 ? '魔法塔 II 级（已解锁 2 阶法术与回城术）' : '空地：建造【魔法塔 II/III】解锁高阶魔法'}</title>
         <ellipse cx="574" cy="147" rx="25" ry="4.5" fill="#0d1b0e" opacity="0.38"/>
-        <rect x="558" y="${hasMage3 ? 46 : 64}" width="32" height="${hasMage3 ? 100 : 82}" fill="url(#${pid}-stone)" stroke="#4c1d95" stroke-width="1.3"/>
-        <line x1="558" y1="${hasMage3 ? 50 : 68}" x2="590" y2="${hasMage3 ? 50 : 68}" stroke="#e9d5ff" stroke-width="1.5"/>
-        <polygon points="549,${hasMage3 ? 46 : 64} 574,${hasMage3 ? 15 : 35} 599,${hasMage3 ? 46 : 64}" fill="url(#${pid}-roof-purple)" stroke="#e9d5ff" stroke-width="1.1"/>
-        ${hasMage3 ? '<ellipse cx="574" cy="13" rx="14" ry="5" fill="none" stroke="#fde047" stroke-width="1.1" opacity="0.85"/>' : ''}
-        ${hasMage2 ? `<circle cx="574" cy="${hasMage3 ? 13 : 32}" r="${hasMage3 ? 13 : 9}" fill="#e879f9" opacity="0.30"/>` : ''}
-        <circle cx="574" cy="${hasMage3 ? 13 : 32}" r="${hasMage3 ? 6.5 : 4.5}" fill="#f0abfc" stroke="#fff" stroke-width="1" class="${hasMage2 ? 'pano-orb-glow' : ''}" filter="url(#${pid}-glow)"/>
+        <ellipse class="pano-hover-ring" cx="574" cy="147" rx="29" ry="6.2" fill="none" stroke="#e9d5ff" stroke-width="1.4" stroke-dasharray="4 3"/>
+        <rect x="558" y="${hasMage3 ? 52 : 64}" width="32" height="${hasMage3 ? 94 : 82}" fill="url(#${pid}-stone)" stroke="#4c1d95" stroke-width="1.3"/>
+        <line x1="558" y1="${hasMage3 ? 56 : 68}" x2="590" y2="${hasMage3 ? 56 : 68}" stroke="#e9d5ff" stroke-width="1.5"/>
+        <polygon points="549,${hasMage3 ? 52 : 64} 574,${hasMage3 ? 21 : 37} 599,${hasMage3 ? 52 : 64}" fill="url(#${pid}-roof-purple)" stroke="#e9d5ff" stroke-width="1.1"/>
+        ${hasMage3 ? '<ellipse cx="574" cy="19" rx="14" ry="5" fill="none" stroke="#fde047" stroke-width="1.1" opacity="0.85"/>' : ''}
+        ${hasMage2 ? `<circle cx="574" cy="${hasMage3 ? 19 : 34}" r="${hasMage3 ? 12 : 9}" fill="#e879f9" opacity="0.30"/>` : ''}
+        <circle cx="574" cy="${hasMage3 ? 19 : 34}" r="${hasMage3 ? 6.2 : 4.5}" fill="#f0abfc" stroke="#fff" stroke-width="1" class="${hasMage2 ? 'pano-orb-glow' : ''}" filter="url(#${pid}-glow)"/>
         <rect x="569" y="84" width="10" height="16" rx="5" fill="#d8b4fe" stroke="#6b21a8" stroke-width="0.8"/>
         <text x="574" y="162" class="pano-lbl">${hasMage3 ? '魔法塔 III' : hasMage2 ? '魔法塔 II' : '魔法塔'}</text>
       </g>
@@ -630,6 +690,7 @@ export function renderTownPanorama(state) {
       <g class="pano-node ${hasMarket ? 'built' : 'ghost'}" data-pano-tab="market" data-pano-id="marketplace">
         <title>${hasMarket ? '王国市场（点击交易资源）' : '空地：建造【王国市场】开放资源交易'}</title>
         <ellipse cx="672" cy="149" rx="46" ry="5.5" fill="#0d1b0e" opacity="0.38"/>
+        <ellipse class="pano-hover-ring" cx="672" cy="149" rx="49" ry="7" fill="none" stroke="#fde047" stroke-width="1.4" stroke-dasharray="4 3"/>
         <rect x="634" y="120" width="76" height="28" fill="#efe3c8" stroke="#78350f" stroke-width="1.2"/>
         <polygon points="627,121 672,96 717,121" fill="#d97706" stroke="#78350f" stroke-width="1.2"/>
         <path d="M645,120 L654,105 L663,120 M681,120 L690,105 L699,120" fill="#fef3c7" opacity="0.90"/>
@@ -645,6 +706,7 @@ export function renderTownPanorama(state) {
       <g class="pano-node ${hasSmith ? 'built' : 'ghost'}" data-pano-tab="market" data-pano-id="blacksmith">
         <title>${hasSmith ? '皇家铁匠铺（点击购置战争器械）' : '空地：建造【皇家铁匠铺】购置弩车与急救帐篷'}</title>
         <ellipse cx="781" cy="151" rx="42" ry="5.5" fill="#0d1b0e" opacity="0.40"/>
+        <ellipse class="pano-hover-ring" cx="781" cy="151" rx="45" ry="7" fill="none" stroke="#fbbf24" stroke-width="1.4" stroke-dasharray="4 3"/>
         <rect x="748" y="114" width="66" height="36" fill="#6b635b" stroke="#292524" stroke-width="1.4"/>
         <rect x="794" y="84" width="14" height="32" fill="#57534e" stroke="#292524" stroke-width="1.2"/>
         <polygon points="741,115 781,94 821,115" fill="#3f3f46" stroke="#18181b" stroke-width="1.3"/>
