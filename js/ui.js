@@ -287,8 +287,11 @@ export class UI {
         this.els.weekBadge.textContent = `✦ ${state.weekEvent.name}`;
         this.els.weekBadge.title = state.weekEvent.desc;
         this.els.weekBadge.classList.remove('hidden');
+        this.els.weekBadge.style.cursor = 'pointer';
+        this.els.weekBadge.onclick = () => this.showWeekBanner(state.weekEvent, state.day);
       } else {
         this.els.weekBadge.classList.add('hidden');
+        this.els.weekBadge.onclick = null;
       }
     }
     const inc = this.computeDailyIncome(state);
@@ -559,6 +562,7 @@ export class UI {
     }
     if (mode !== 'battle') {
       this.setTacticsRibbonVisible(false);
+      this.setAutoBattleIndicator(false);
       this.clearStackHoverPreview();
       this.els.labels.innerHTML = '';
       this.closeSpellMenu();
@@ -792,6 +796,72 @@ export class UI {
       if (cBtn) cBtn.onclick = () => this.h.onCycleCatapultAim?.();
     }
     this.setTacticsRibbonVisible(!!canSwapFormation);
+    this.setAutoBattleIndicator(!!autoBattle);
+  }
+
+  /** 自动战斗实时状态脉冲胶囊（按 A 或点击立即接管，摄影模式自动隐藏，零每帧 DOM 抖动） */
+  setAutoBattleIndicator(visible) {
+    if (typeof document === 'undefined') return;
+    const isPhoto = !!document.body?.classList.contains('photo-mode');
+    const show = !!visible && !isPhoto;
+    const key = `${show ? 1 : 0}:${getLang()}`;
+    let el = $('auto-battle-pill');
+    if (this._autoPillKey === key && (show ? !!el : true)) return;
+    this._autoPillKey = key;
+    if (show) {
+      const text = i18nT('bat.autoBanner', '🤖 AI 自动指挥中 · 按 A 接管');
+      if (!el) {
+        el = document.createElement('button');
+        el.id = 'auto-battle-pill';
+        el.type = 'button';
+        el.className = 'auto-pill-out';
+        el.dataset.i18n = 'bat.autoBanner';
+        el.setAttribute('aria-live', 'polite');
+        el.title = getLang() === 'en' ? 'Click or press A to resume manual control' : '点击此处或按 A 键立即接管手动指挥';
+        el.textContent = text;
+        el.onclick = () => this.h.onAutoBattle?.();
+        document.body.appendChild(el);
+        requestAnimationFrame(() => {
+          if (this._autoPillKey?.startsWith('1:')) el.classList.remove('auto-pill-out');
+        });
+      } else {
+        if (el.textContent !== text) el.textContent = text;
+        el.title = getLang() === 'en' ? 'Click or press A to resume manual control' : '点击此处或按 A 键立即接管手动指挥';
+        el.classList.remove('auto-pill-out');
+      }
+    } else if (el) {
+      el.classList.add('auto-pill-out');
+    }
+  }
+
+  /** 新周星象宣谕仪式感横幅（经典 H3 星象播报，非阻塞，3.8s 优雅淡出） */
+  showWeekBanner(weekEvent, day = 8) {
+    if (!weekEvent || typeof document === 'undefined') return null;
+    if (document.body?.classList.contains('photo-mode')) return null;
+    $('week-banner')?.remove();
+    clearTimeout(this._weekBannerFadeTimer);
+    clearTimeout(this._weekBannerRmTimer);
+    const month = Math.floor((Math.max(1, day) - 1) / 28) + 1;
+    const week = Math.floor(((Math.max(1, day) - 1) % 28) / 7) + 1;
+    const iconMap = {
+      harvest: '🌾', griffin: '🦅', arcane: '🔮', valor: '⚔',
+      fortune: '🍀', march: '🐎', conscript: '🛡', archangel: '☀', alchemy: '⚗',
+    };
+    const glyph = iconMap[weekEvent.id] || '✦';
+    const kicker = i18nT('week.kicker', '星象宣谕 · 第 {m} 月 第 {w} 周')
+      .replace('{m}', String(month)).replace('{w}', String(week));
+    const d = document.createElement('div');
+    d.id = 'week-banner';
+    d.setAttribute('role', 'status');
+    d.innerHTML = `
+      <div class="wb-kicker">✦ ${kicker} ✦</div>
+      <div class="wb-title"><span>${glyph}</span><span>${weekEvent.name}</span><span>${glyph}</span></div>
+      <div class="wb-orn"></div>
+      <div class="wb-desc">${weekEvent.desc || ''}</div>`;
+    document.body.appendChild(d);
+    this._weekBannerFadeTimer = setTimeout(() => d.classList.add('wb-out'), 3300);
+    this._weekBannerRmTimer = setTimeout(() => d.remove(), 3900);
+    return d;
   }
 
   /** 首回合战前布阵悬浮金带（行动后或摄影模式自动优雅淡出，零每帧 DOM 抖动） */
@@ -858,7 +928,16 @@ export class UI {
     const bonusHtml = bonusChips.length
       ? `<span style="margin-left:6px;padding:1px 6px;border-radius:999px;background:rgba(30,22,48,.75);border:1px solid rgba(192,132,252,.38);font-size:10.5px;display:inline-flex;gap:6px;align-items:center">${bonusChips.join(' · ')}</span>`
       : '';
+    const SPELL_SCOPE = {
+      fireball: { key: 'sp.scope.blast7', fb: '7格爆炸', cls: 'aoe' },
+      meteor:   { key: 'sp.scope.blast7', fb: '7格爆炸', cls: 'aoe' },
+      frost:    { key: 'sp.scope.ring6', fb: '6格冰环', cls: 'aoe' },
+      inferno:  { key: 'sp.scope.inferno2', fb: '2格火海', cls: 'aoe' },
+      chain:    { key: 'sp.scope.chain3', fb: '3目标连锁', cls: 'aoe' },
+      prayer:   { key: 'sp.scope.all', fb: '全军', cls: 'all' },
+    };
     const render = () => {
+      const en = getLang() === 'en';
       const entries = Object.entries(SPELLS).filter(([k]) => {
         if (curSchool === 'all') return true;
         return (SPELL_META[k]?.school || 'air') === curSchool;
@@ -869,7 +948,7 @@ export class UI {
         ['water', i18nT('school.water', '水系')],
         ['air', i18nT('school.air', '气系')],
         ['earth', i18nT('school.earth', '土系')],
-      ].map(([sk, lb]) => `<button class="wm-pill ${curSchool === sk ? 'active' : ''}" data-school="${sk}">${sk === 'all' ? '' : icon(sk, 11) + ' '}${lb}</button>`).join('');
+      ].map(([sk, lb]) => `<button class="wm-pill ${sk !== 'all' ? `sp-school-${sk}` : ''} ${curSchool === sk ? 'active' : ''}" data-school="${sk}">${sk === 'all' ? '' : icon(sk, 11) + ' '}${lb}</button>`).join('');
 
       m.innerHTML = `<div class="spell-head-row">
           <div class="spell-title" style="display:flex;align-items:center;flex-wrap:wrap;gap:4px">${icon('book', 16)} ${i18nT('spell.title', '魔法书')} · MP <b style="${overcharged ? 'color:#c084fc' : ''}" title="${overcharged ? '星界魔力超载中' : ''}">${overcharged ? '⚡' : ''}${heroMp}${meta?.mpMax ? `/${meta.mpMax}` : ''}</b> <small style="color:var(--text-dim);font-size:11px">（Lv.${maxTier}）</small>${bonusHtml}</div>
@@ -878,17 +957,28 @@ export class UI {
         <div class="wm-filters" style="margin-bottom:8px">${pills}</div>
         <div class="spell-grid">` +
         entries.map(([k, sp], idx) => {
-          const meta = SPELL_META[k] || { tier: 1, school: 'air' };
-          const unlocked = meta.tier <= maxTier || (unlockedSpells && unlockedSpells.includes(k));
+          const spMeta = SPELL_META[k] || { tier: 1, school: 'air' };
+          const unlocked = spMeta.tier <= maxTier || (unlockedSpells && unlockedSpells.includes(k));
           const pv = previewFn ? previewFn(k) : { cost: sp.cost, exact: '', discounted: false };
           const cost = pv.cost ?? sp.cost;
           const noMp = heroMp < cost;
+          const deficit = Math.max(0, cost - heroMp);
           const dis = !unlocked || noMp;
           const hk = idx < 9 ? `<kbd class="sp-key">${idx + 1}</kbd>` : '';
-          return `<div class="spell-item ${dis ? 'disabled' : ''} ${!unlocked ? 'locked' : ''}" data-spell="${k}" data-sp-num="${idx + 1}">
+          const sc = SPELL_SCOPE[k] || { key: 'sp.scope.single', fb: '单体', cls: 'single' };
+          const scopeLabel = i18nT(sc.key, sc.fb);
+          const shortfallHtml = (unlocked && noMp)
+            ? `<span class="sp-shortfall">${i18nT('sp.shortfall', '缺 {n} MP').replace('{n}', String(deficit))}</span>`
+            : '';
+          return `<div class="spell-item sp-school-${spMeta.school} ${dis ? 'disabled' : ''} ${!unlocked ? 'locked' : ''}" data-spell="${k}" data-school-card="${spMeta.school}" data-sp-num="${idx + 1}">
              <div class="sp-head">
-               <b>${hk}${icon(meta.school, 13)} ${spellName(k, sp.name)}</b>
-               <span class="sp-cost" style="${pv.discounted ? 'color:#4ade80' : ''}">${unlocked ? `${cost} MP${pv.discounted ? ' ↓' : ''}` : `需${meta.tier}阶塔`}</span>
+               <b>${hk}${icon(spMeta.school, 13)} ${spellName(k, sp.name)}</b>
+               <span class="sp-cost ${unlocked && noMp ? 'sp-cost-short' : ''}" style="${pv.discounted && !noMp ? 'color:#4ade80' : ''}">${unlocked ? `${cost} MP${pv.discounted ? ' ↓' : ''}` : (en ? `Guild Lv.${spMeta.tier}` : `需${spMeta.tier}阶塔`)}</span>
+             </div>
+             <div class="sp-meta-row">
+               <span class="sp-scope sp-scope-${sc.cls}">${scopeLabel}</span>
+               <span class="sp-tier-chip">T${spMeta.tier}</span>
+               ${shortfallHtml}
              </div>
              <div class="sp-desc">${sp.desc}</div>
              ${pv.exact ? `<div class="sp-exact">${pv.exact}</div>` : ''}
@@ -2939,8 +3029,29 @@ export class UI {
   openCodex() {
     playUiSfx('page');
     let tab = 'units';
+    let unitFilter = 'all';
     let query = '';
     let duelAtt = 'angel', duelDef = 'dragon', duelNa = 2, duelNd = 2, duelHeroAtk = 0;
+    const allUnitVals = Object.values(UNITS);
+    const statMax = {
+      hp: Math.max(1, ...allUnitVals.map(u => u.hp || 0)),
+      atk: Math.max(1, ...allUnitVals.map(u => u.atk || 0)),
+      def: Math.max(1, ...allUnitVals.map(u => u.def || 0)),
+      spd: Math.max(1, ...allUnitVals.map(u => u.spd || 0)),
+    };
+    const unitCategory = (k) => {
+      if (['wolf', 'skeleton', 'orc', 'ghost', 'dragon'].includes(k)) return 'wild';
+      if (k === 'angel' || !!UPGRADE_BASE[k]) return 'elite';
+      return 'base';
+    };
+    const traitBadgeTone = (id) => {
+      if (id === 'fly') return 'tb-sky';
+      if (id === 'divine_smite' || id === 'angel_revive') return 'tb-holy';
+      if (id === 'breath' || id === 'magic_immune' || id === 'rage') return 'tb-fire';
+      if (id === 'undead' || id === 'drain') return 'tb-void';
+      if (id === 'brace' || id === 'shieldwall') return 'tb-steel';
+      return '';
+    };
     const calcDuel = (ak, na, dk, nd, heroBonusAtk = 0) => {
       const a = UNITS[ak], d = UNITS[dk];
       if (!a || !d) return { min: 0, max: 0, killsMin: 0, killsMax: 0, notes: [] };
@@ -2963,13 +3074,15 @@ export class UI {
       return { min, max, killsMin, killsMax, pool, notes };
     };
     const unitTierMeta = (k) => {
-      if (k === 'angel') return { tag: 'T6 圣杯', cls: 'grail' };
-      if (k === 'dragon') return { tag: 'T7 霸主', cls: 'elite' };
-      if (UPGRADE_BASE[k]) return { tag: '精锐进阶', cls: 'elite' };
-      if (['orc', 'wolf', 'skeleton', 'ghost'].includes(k)) return { tag: '中立', cls: '' };
-      return { tag: '王国基础', cls: '' };
+      const en = getLang() === 'en';
+      if (k === 'angel') return { tag: en ? 'T6 Grail' : 'T6 圣杯', cls: 'grail' };
+      if (k === 'dragon') return { tag: en ? 'T7 Boss' : 'T7 霸主', cls: 'wild' };
+      if (UPGRADE_BASE[k]) return { tag: en ? 'Elite' : '精锐进阶', cls: 'elite' };
+      if (['orc', 'wolf', 'skeleton', 'ghost'].includes(k)) return { tag: en ? 'Monster' : '野怪', cls: 'wild' };
+      return { tag: en ? 'Core' : '王国基础', cls: '' };
     };
     const render = () => {
+      const en = getLang() === 'en';
       const q = query.trim().toLowerCase();
       const match = (...parts) => !q || parts.join(' ').toLowerCase().includes(q);
       const totalSpells = Object.keys(SPELLS).length + Object.keys(ADVENTURE_SPELLS).length;
@@ -2978,10 +3091,23 @@ export class UI {
       const totalHeroes = Object.keys(HERO_CLASSES).length + TAVERN_HEROES.length;
       let body = '';
       if (tab === 'units') {
-        const list = Object.entries(UNITS).filter(([k, u]) => {
+        const allEntries = Object.entries(UNITS);
+        const ufCounts = { all: allEntries.length, base: 0, elite: 0, wild: 0 };
+        for (const [k] of allEntries) ufCounts[unitCategory(k)]++;
+        const list = allEntries.filter(([k, u]) => {
+          if (unitFilter !== 'all' && unitCategory(k) !== unitFilter) return false;
           const trTxt = (UNIT_TRAITS[k] || []).map(x => x.name + x.desc).join(' ');
-          return match(k, u.name, trTxt, u.fly ? '飞行' : '', u.shots ? '远程' : '近战', unitTierMeta(k).tag);
+          return match(k, u.name, unitName(k, u.name), trTxt, u.fly ? '飞行 flying' : '', u.shots ? '远程 ranged' : '近战 melee', unitTierMeta(k).tag);
         });
+        const ufPills = [
+          ['all', 'cdx.uf.all', '全部'],
+          ['base', 'cdx.uf.base', '王国基础'],
+          ['elite', 'cdx.uf.elite', '精锐进阶'],
+          ['wild', 'cdx.uf.wild', '野怪首领'],
+        ].map(([fk, ik, fb]) =>
+          `<button type="button" class="wm-pill ${unitFilter === fk ? 'active' : ''}" data-cdx-uf="${fk}">${i18nT(ik, fb)} <small>(${ufCounts[fk]})</small></button>`
+        ).join('');
+        const unitFilterBar = `<div id="cdx-unit-filters" class="cdx-unit-filters">${ufPills}</div>`;
         const uOpts = Object.entries(UNITS).map(([k, u]) => `<option value="${k}">${u.name}</option>`).join('');
         const fwd = calcDuel(duelAtt, duelNa, duelDef, duelNd, duelHeroAtk);
         const wiped = fwd.killsMin >= duelNd;
@@ -3011,24 +3137,33 @@ export class UI {
               ${retalHtml}
             </div>
           </div>`;
-        body = duelBox + `<div class="cards-wide">` + list.map(([k, u]) => {
-          const tr = (UNIT_TRAITS[k] || []).map(x => `<div>✦ <b>${x.name}</b>：${x.desc}</div>`).join('');
+        const lblHp = i18nT('cdx.stat.hp', '生命');
+        const lblAtk = i18nT('cdx.stat.atk', '攻击');
+        const lblDef = i18nT('cdx.stat.def', '防御');
+        const lblSpd = i18nT('cdx.stat.spd', '速度');
+        body = duelBox + unitFilterBar + `<div class="cards-wide">` + list.map(([k, u]) => {
+          const traitList = UNIT_TRAITS[k] || [];
+          const badgesHtml = traitList.length
+            ? `<div class="cdx-trait-badges">${traitList.map(x => `<span class="cdx-trait-badge ${traitBadgeTone(x.id)}" title="${x.desc}">✦ ${x.name}</span>`).join('')}</div>`
+            : '';
+          const tr = traitList.map(x => `<div><b>${x.name}</b>：${x.desc}</div>`).join('');
           const tm = unitTierMeta(k);
-          const atkPct = Math.min(100, Math.round(u.atk / 22 * 100));
-          const defPct = Math.min(100, Math.round(u.def / 22 * 100));
-          const hpPct = Math.min(100, Math.round(Math.min(u.hp, 200) / 200 * 100));
-          const spdPct = Math.min(100, Math.round(u.spd / 10 * 100));
-          return `<div class="card cdx-card-click ${tm.cls === 'elite' ? 'card-up' : ''}" data-cdx-unit="${k}" title="点击查阅完整兵种进化档案">
+          const hpPct = Math.max(5, Math.min(100, Math.round((u.hp / statMax.hp) * 100)));
+          const atkPct = Math.max(6, Math.min(100, Math.round((u.atk / statMax.atk) * 100)));
+          const defPct = Math.max(6, Math.min(100, Math.round((u.def / statMax.def) * 100)));
+          const spdPct = Math.max(8, Math.min(100, Math.round((u.spd / statMax.spd) * 100)));
+          return `<div class="card cdx-card-click ${tm.cls === 'elite' || tm.cls === 'grail' ? 'card-up' : ''}" data-cdx-unit="${k}" data-cdx-cat="${unitCategory(k)}" title="${en ? 'Click to inspect unit dossier' : '点击查阅完整兵种进化档案'}">
             <div>
               <div class="card-title">${unitBadge(k, 18)}${unitName(k, u.name)}<span class="cdx-tier-tag ${tm.cls}">${tm.tag}</span></div>
               <div class="cdx-bars">
-                <div class="cdx-bar-row"><span>攻</span><div class="cdx-bar-track"><div class="cdx-bar-fill" style="width:${atkPct}%;background:#f59e0b"></div></div><b>${u.atk}</b></div>
-                <div class="cdx-bar-row"><span>防</span><div class="cdx-bar-track"><div class="cdx-bar-fill" style="width:${defPct}%;background:#60a5fa"></div></div><b>${u.def}</b></div>
-                <div class="cdx-bar-row"><span>血</span><div class="cdx-bar-track"><div class="cdx-bar-fill" style="width:${hpPct}%;background:#4ade80"></div></div><b>${u.hp}</b></div>
-                <div class="cdx-bar-row"><span>速</span><div class="cdx-bar-track"><div class="cdx-bar-fill" style="width:${spdPct}%;background:#c084fc"></div></div><b>${u.spd}</b></div>
+                <div class="cdx-bar-row"><span class="cdx-bar-lbl">${lblHp}</span><div class="cdx-bar-track"><div class="cdx-bar-fill stat-hp" style="width:${hpPct}%"></div></div><b>${u.hp}</b></div>
+                <div class="cdx-bar-row"><span class="cdx-bar-lbl">${lblAtk}</span><div class="cdx-bar-track"><div class="cdx-bar-fill stat-atk" style="width:${atkPct}%"></div></div><b>${u.atk}</b></div>
+                <div class="cdx-bar-row"><span class="cdx-bar-lbl">${lblDef}</span><div class="cdx-bar-track"><div class="cdx-bar-fill stat-def" style="width:${defPct}%"></div></div><b>${u.def}</b></div>
+                <div class="cdx-bar-row"><span class="cdx-bar-lbl">${lblSpd}</span><div class="cdx-bar-track"><div class="cdx-bar-fill stat-spd" style="width:${spdPct}%"></div></div><b>${u.spd}</b></div>
               </div>
-              <div class="card-stats">伤害 ${u.dmg[0]}-${u.dmg[1]}${u.shots ? ` · 远程 ${u.shots} 箭` : ' · 近战'}${u.fly ? ' · 飞行' : ''}</div>
-              <div class="card-trait">${tr || '基础作战单位'}</div>
+              <div class="card-stats">${en ? 'DMG' : '伤害'} ${u.dmg[0]}-${u.dmg[1]}${u.shots ? (en ? ` · Ranged ${u.shots}` : ` · 远程 ${u.shots} 箭`) : (en ? ' · Melee' : ' · 近战')}${u.fly ? (en ? ' · Flying' : ' · 飞行') : ''}</div>
+              ${badgesHtml}
+              <div class="card-trait">${tr || (en ? 'Standard combat unit' : '基础作战单位')}</div>
             </div>
           </div>`;
         }).join('') + `</div>`;
@@ -3132,6 +3267,9 @@ export class UI {
       $('btn-close-modal').onclick = () => this.closeModal();
       this.els.modalBox.querySelectorAll('[data-ct]').forEach(b => {
         b.onclick = () => { tab = b.dataset.ct; playRichSfx('ui_tab'); render(); };
+      });
+      this.els.modalBox.querySelectorAll('[data-cdx-uf]').forEach(b => {
+        b.onclick = () => { unitFilter = b.dataset.cdxUf || 'all'; playRichSfx('ui_tab'); render(); };
       });
       this.els.modalBox.querySelectorAll('[data-cdx-unit]').forEach(el => {
         el.onclick = () => this.openUnitInspect(el.dataset.cdxUnit, 0);
