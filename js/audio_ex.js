@@ -790,8 +790,14 @@ export function playRichSfx(kind) {
       softNote(78, 0.58, 0.16, 'sawtooth', 0.08, 340);
       break;
     }
-    case 'grail': // 掘出圣杯神圣天籁
-      [392, 493.88, 587.33, 783.99, 987.77, 1174.66].forEach((f, i) => softNote(f, 0.9, 0.11, 'sine', i * 0.1, 3000));
+    case 'grail': // 掘出圣杯神圣天籁（暖金低八度铺底 + 晶莹立体声高八度圣光微辉）
+      softNote(196.00, 1.10, 0.085, 'triangle', 0, 920, -0.14);
+      softNote(293.66, 1.05, 0.072, 'triangle', 0.06, 1180, 0.14);
+      [392, 493.88, 587.33, 783.99, 987.77, 1174.66].forEach((f, i) => {
+        const pan = ((i % 2) ? 1 : -1) * 0.14;
+        softNote(f, 0.92, 0.108, 'sine', i * 0.095, 3100, pan);
+        if (i >= 3) softNote(f * 2, 0.72, 0.036, 'sine', i * 0.095 + 0.025, 4400, -pan);
+      });
       break;
     case 'ui_tab': // 轻柔羊皮纸/木琴翻页微音效
       softNote(660, 0.06, 0.045, 'triangle', 0, 1900);
@@ -799,9 +805,14 @@ export function playRichSfx(kind) {
     case 'upgrade_all': // 全军一键精锐进阶荣耀和弦
       [293.66, 440, 587.33, 739.99, 880].forEach((f, i) => softNote(f, 0.55, 0.12, 'triangle', i * 0.065, 2200));
       break;
-    case 'victory_fanfare': // 凯旋交响号角（D大调荣耀三连音 + 长音和弦）
-      [293.66, 369.99, 440.00, 587.33].forEach((f, i) => softNote(f, 0.36, 0.14, 'triangle', i * 0.09, 1900));
-      [587.33, 739.99, 880.00, 1174.66].forEach(f => softNote(f, 1.05, 0.10, 'sine', 0.42, 2600));
+    case 'victory_fanfare': // 凯旋交响号角（D大调低八度托底 + 荣耀三连音 + 高八度温暖辉光）
+      softNote(146.83, 1.25, 0.11, 'triangle', 0.36, 760, 0);
+      [293.66, 369.99, 440.00, 587.33].forEach((f, i) => softNote(f, 0.38, 0.135, 'triangle', i * 0.09, 1950, (i - 1.5) * 0.09));
+      [587.33, 739.99, 880.00, 1174.66].forEach((f, i) => {
+        const pan = (i - 1.5) * 0.12;
+        softNote(f, 1.08, 0.10, 'sine', 0.42, 2700, pan);
+        softNote(f * 2, 0.78, 0.030, 'sine', 0.46 + i * 0.025, 4200, -pan);
+      });
       break;
     case 'defeat_elegy': // 战败哀歌（D小调下行竖琴）
       [392.00, 349.23, 329.63, 293.66, 220.00].forEach((f, i) => softNote(f, 0.65, 0.10, 'triangle', i * 0.14, 1100));
@@ -834,8 +845,14 @@ export function playRichSfx(kind) {
     case 'luck_proc': // 经典 H3 幸运一击彩虹风铃华彩
       [659.25, 880.00, 1046.50, 1318.51, 1567.98].forEach((f, i) => softNote(f, 0.32, 0.095, 'sine', i * 0.042, 3800));
       break;
-    case 'level_up': // 英雄晋升皇家铜管礼赞
-      [329.63, 440.00, 554.37, 659.25, 880.00].forEach((f, i) => softNote(f, 0.48, 0.11, 'triangle', i * 0.068, 2400));
+    case 'level_up': // 英雄晋升皇家铜管礼赞（含温暖低八度共鸣与柔和上八度星辉）
+    case 'levelup':
+      softNote(220.00, 0.72, 0.095, 'triangle', 0, 1100, -0.10);
+      [329.63, 440.00, 554.37, 659.25, 880.00].forEach((f, i) => {
+        const pan = (i - 2) * 0.09;
+        softNote(f, 0.52, 0.108, 'triangle', i * 0.065, 2450, pan);
+        if (i >= 2) softNote(f * 2, 0.46, 0.032, 'sine', i * 0.065 + 0.02, 4200, -pan);
+      });
       break;
     case 'relic_equip': // 神器穿戴晶鸣共鸣
       softNote(987.77, 0.16, 0.09, 'sine', 0, 3400);
@@ -1120,7 +1137,7 @@ const _uiSfxLastAt = Object.create(null);
 
 /**
  * 商业级程序化 UI 与成就拟音（零音频文件依赖，AudioContext 挂起或不可用时静默安全返回）
- * @param {'build'|'equip'|'recruit'|'page'|'victory'|'defeat'|'swap'|'flank'|'discover'|'fire_hit'|'ice_shatter'|'bolt_crack'|'holy_bell'|'siege_horn'|'anvil_forge'|'coin_trade'|'scroll_open'|'compass_chime'} kind
+ * @param {'build'|'equip'|'recruit'|'page'|'victory'|'defeat'|'swap'|'flank'|'discover'|'fire_hit'|'ice_shatter'|'bolt_crack'|'holy_bell'|'siege_horn'|'anvil_forge'|'coin_trade'|'scroll_open'|'compass_chime'|'levelup'|'grail'} kind
  * @returns {boolean} 是否成功调度播放
  */
 export function playUiSfx(kind) {
@@ -1217,7 +1234,10 @@ export function playUiSfx(kind) {
         battleString(ac, ac.destination, t + 0.36, 293.66, 1.02, 0.072 * v, { pan: 0.20, bright: 1250, attack: 0.06 });
         battleString(ac, ac.destination, t + 0.38, 369.99, 0.98, 0.064 * v, { pan: -0.10, bright: 1450, attack: 0.07 });
         [587.33, 739.99, 880.00, 1174.66].forEach((f, idx) => {
-          harpPluck(ac, ac.destination, t + 0.36 + idx * 0.048, f, 0.95, 0.072 * v, (idx - 1.5) * 0.14);
+          const pan = (idx - 1.5) * 0.14;
+          harpPluck(ac, ac.destination, t + 0.36 + idx * 0.048, f, 0.95, 0.072 * v, pan);
+          // 柔和上八度星辉泛音（温暖包络，无刺耳高频）
+          softNote(f * 2, 0.72, 0.026, 'sine', 0.40 + idx * 0.048, 4100, -pan);
         });
         return true;
       }
@@ -1377,15 +1397,40 @@ export function playUiSfx(kind) {
         return true;
       }
       case 'anvil_forge': {
-        // 铁匠铺锻造：重锤砧响 + 精钢高亮金属泛音 + 淬火蒸汽嘶鸣
+        // 铁匠铺锻造：重锤砧响 + 暖铜八度余韵 + 精钢高亮泛音与淬火微辉
         warDrum(ac, ac.destination, t, 112, 0.15 * v, -0.06);
-        softNote(1244.51, 0.26, 0.082, 'triangle', 0, 3800, -0.12);
-        softNote(2489.02, 0.22, 0.054, 'sine', 0.004, 4600, 0.12);
-        softNote(3520.00, 0.16, 0.032, 'sine', 0.010, 4800, 0);
-        softNote(1661.22, 0.20, 0.042, 'triangle', 0.055, 3400, 0.08);
+        softNote(622.25, 0.36, 0.056, 'triangle', 0.006, 2200, -0.10);
+        softNote(1244.51, 0.28, 0.082, 'triangle', 0, 3800, -0.12);
+        softNote(1864.66, 0.30, 0.036, 'sine', 0.022, 4200, 0.14);
+        softNote(2489.02, 0.26, 0.054, 'sine', 0.004, 4600, 0.12);
+        softNote(3520.00, 0.18, 0.030, 'sine', 0.010, 4800, 0);
+        softNote(1661.22, 0.22, 0.042, 'triangle', 0.055, 3400, 0.08);
         noiseBurst(ac, ac.destination, t + 0.085, {
           dur: 0.22, vol: 0.072 * v, filterType: 'highpass',
           freqStart: 2900, freqEnd: 920, q: 1.1, attack: 0.018, pan: 0.10,
+        });
+        return true;
+      }
+      case 'levelup': {
+        // 英雄升级：皇家铜管温暖上行 + 立体声柔和高八度星辉竖琴
+        battleBrass(ac, ac.destination, t, 220.00, 0.42, 0.058 * v, -0.14);
+        battleBrass(ac, ac.destination, t + 0.07, 329.63, 0.46, 0.062 * v, 0.14);
+        battleString(ac, ac.destination, t + 0.14, 440.00, 0.68, 0.064 * v, { pan: 0, bright: 1350, attack: 0.04 });
+        [440.00, 554.37, 659.25, 880.00].forEach((f, idx) => {
+          const pan = (idx - 1.5) * 0.14;
+          harpPluck(ac, ac.destination, t + 0.08 + idx * 0.058, f, 0.62, 0.074 * v, pan);
+          softNote(f * 2, 0.48, 0.026, 'sine', 0.12 + idx * 0.058, 4200, -pan);
+        });
+        return true;
+      }
+      case 'grail': {
+        // 圣杯神殿/天界祈福：宽阔低八度温暖弦乐 + 圣光竖琴与双八度微辉
+        battleString(ac, ac.destination, t, 196.00, 1.12, 0.076 * v, { pan: -0.18, bright: 980, attack: 0.07 });
+        battleString(ac, ac.destination, t + 0.04, 293.66, 1.08, 0.068 * v, { pan: 0.18, bright: 1220, attack: 0.07 });
+        [392.00, 493.88, 587.33, 783.99, 1174.66].forEach((f, idx) => {
+          const pan = ((idx % 2) ? 1 : -1) * 0.15;
+          harpPluck(ac, ac.destination, t + 0.04 + idx * 0.085, f, 0.92, 0.072 * v, pan);
+          softNote(f * 2, 0.66, 0.025, 'sine', 0.08 + idx * 0.085, 4300, -pan);
         });
         return true;
       }
