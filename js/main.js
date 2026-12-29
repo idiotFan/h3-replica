@@ -19,8 +19,8 @@ import {
 } from './content.js';
 import { KINGDOM_EVENTS } from './events.js';
 import { setAchievementListener, unlockAchievement, addCareerStat, recordVictory } from './achievements.js';
-import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startCastleMusic, stopCastleMusic, startMapAmbience, stopMapAmbience, setMapNightFactor, setMapBiomeFactor, playRichSfx, playUiSfx } from './audio_ex.js';
-import { setLang, getLang, t as i18nT } from './i18n.js';
+import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startCastleMusic, stopCastleMusic, startMapAmbience, stopMapAmbience, setMapNightFactor, setMapBiomeFactor, playRichSfx, playUiSfx, playSpellSchoolSfx } from './audio_ex.js';
+import { setLang, getLang, t as i18nT, unitName } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, CAMPAIGN_DISPATCHES, loadCampaign, recordCampaignChapterWin } from './campaign.js';
 import { createArenaStartingArmy, getArenaWave, rollArenaDraftChoices, recordArenaWave, loadArenaRecord, saveArenaRun, loadArenaRun, clearArenaRun, SKIRMISH_PRESETS } from './arena.js';
 import { getRegionAt } from './regions.js';
@@ -264,7 +264,19 @@ const ui = new UI({
     else if (state.mode === 'battle' && battle) { startBattleMusic(!!battle.isBoss || !!battle.isSiege); }
     ui.toast(m ? '🔇 已静音' : '🔊 声音已恢复', '');
   },
-  onSelectSpell: key => battle && battle.selectSpell(key),
+  onSelectSpell: key => {
+    if (!battle) return;
+    battle.selectSpell(key);
+    _spellHoverInfo = null;
+    syncSpellCastBar();
+  },
+  onCancelSpell: () => {
+    if (!battle) { ui.hideSpellCastBar(); return; }
+    _spellHoverInfo = null;
+    battle.cancelSpell();
+    ui.hideSpellCastBar();
+  },
+  onSwitchHeroIdx: idx => switchHero(idx),
   onUndo: () => undoMove(),
   onCenterHero: () => { focusHeroSmooth(0.32); },
   onToggleHeroSleep: () => {
@@ -284,33 +296,96 @@ const ui = new UI({
   onQuestClick: (qKey) => {
     if (state.mode !== 'map' || state.over || !world || !world.built) return;
     if (qKey === 'worldmap') { openWorldMapModal(); return; }
-    if (qKey === 'barracks') { openCastleModal(); return; }
+    if (qKey === 'barracks') {
+      if (!state.barracksUpgraded) { openCastleModal('recruit'); return; }
+      if (world.castlePos) {
+        const cw = world.tileWorld(world.castlePos.x, world.castlePos.y);
+        focusWorldPos(cw.x, cw.z, { dur: 0.42 });
+        world.pingTile?.(world.castlePos.x, world.castlePos.y, 0xffd76b);
+        sfx('select');
+      }
+      return;
+    }
+    const en = getLang() === 'en';
     const objs = [...world.objects.values()];
     const exp = world.explored;
     const isExp = o => !exp || (exp[o.x] && exp[o.x][o.y]);
+    const distFromHero = o => world.hero ? Math.hypot(o.x - world.hero.x, o.y - world.hero.y) : 0;
+    const pickNearest = arr => arr.slice().sort((a, b) => distFromHero(a) - distFromHero(b))[0] || null;
+    const panTowardFog = (goalTile, labelZh, labelEn) => {
+      const origin = world.hero ? world.tileWorld(world.hero.x, world.hero.y) : { x: controls.target.x, z: controls.target.z };
+      const dest = world.tileWorld(goalTile.x, goalTile.y);
+      const dx = dest.x - origin.x;
+      const dz = dest.z - origin.z;
+      const dist = Math.hypot(dx, dz) || 1;
+      const step = clamp(dist * 0.34, 4.5, 11.5);
+      const nx = origin.x + (dx / dist) * step;
+      const nz = origin.z + (dz / dist) * step;
+      focusWorldPos(nx, nz, { dur: 0.44 });
+      const dirKey = compassDirectionKey(goalTile.x - (world.hero?.x ?? Math.round(MAP.W / 2)), goalTile.y - (world.hero?.y ?? Math.round(MAP.H / 2)));
+      const dirLbl = i18nT('qt.dir.' + dirKey, dirKey);
+      const msg = i18nT('qt.fogCompass', '🧭 【{name}】尚在【{dir}】迷雾深处，已沿方位微移视野！')
+        .replace('{name}', en ? labelEn : labelZh)
+        .replace('{dir}', dirLbl);
+      ui.toast(msg, 'round');
+      sfx('select');
+    };
+
     let target = null;
+    let pingColor = 0xffd76b;
     if (qKey === 'boss') {
-      target = objs.find(o => o.kind === 'monster' && o.data.boss);
-      if (target && !isExp(target)) { ui.toast('黑龙巢穴盘踞在大陆东北角迷雾深处，请向东北探索！', 'round'); return; }
+      const bossObj = objs.find(o => o.kind === 'monster' && o.data.boss) || world.bossPos || null;
+      if (!bossObj) { ui.toast(en ? '✔ Black Dragon Lair already conquered!' : '✔ 黑龙巢穴已被征服！', 'good'); return; }
+      if (!isExp(bossObj)) { panTowardFog(bossObj, '黑龙巢穴', 'Black Dragon Lair'); return; }
+      target = bossObj;
+      pingColor = 0xf87171;
     } else if (qKey === 'enemyCastle') {
-      target = objs.find(o => o.kind === 'enemyCastle' && isExp(o)) || objs.find(o => o.kind === 'enemyCastle');
-      if (target && !isExp(target)) { ui.toast('敌方城堡尚未探明，建议施放【苍鹰视野】或向北方探索！', 'round'); return; }
+      const allEC = objs.filter(o => o.kind === 'enemyCastle');
+      const expEC = allEC.filter(isExp);
+      if (expEC.length) {
+        target = pickNearest(expEC);
+        pingColor = 0xf87171;
+      } else if (allEC.length) {
+        panTowardFog(pickNearest(allEC), '敌方城堡', 'Enemy Castle');
+        return;
+      } else {
+        const cap = objs.find(o => o.kind === 'castle' && o.data?.captured) || world.castlePos;
+        target = cap || null;
+        pingColor = 0x60a5fa;
+      }
     } else if (qKey === 'grail') {
-      if (state.grailFound && !state.buildings?.grail_shrine) { openCastleModal(); return; }
-      target = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'grail_site')
-        || objs.find(o => o.kind === 'landmark' && o.data.landmark === 'obelisk' && !o.data.visited && isExp(o));
-      if (!target) { ui.toast('请继续探索未知迷雾寻找剩余的远古方尖碑！', 'round'); return; }
+      if (state.grailFound && !state.buildings?.grail_shrine) { openCastleModal('build'); return; }
+      const grailSite = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'grail_site');
+      if (grailSite) {
+        target = grailSite;
+        pingColor = 0xfde047;
+      } else {
+        const unvisitedObs = objs.filter(o => o.kind === 'landmark' && o.data.landmark === 'obelisk' && !o.data.visited);
+        const expObs = unvisitedObs.filter(isExp);
+        if (expObs.length) {
+          target = pickNearest(expObs);
+          pingColor = 0xffd76b;
+        } else if (unvisitedObs.length) {
+          panTowardFog(pickNearest(unvisitedObs), '远古方尖碑', 'Ancient Obelisk');
+          return;
+        } else if (world.castlePos) {
+          target = world.castlePos;
+          pingColor = 0xfde047;
+        }
+      }
     } else if (qKey === 'seer') {
-      target = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'seer_hut');
+      const seer = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'seer_hut');
+      if (seer && !isExp(seer)) { panTowardFog(seer, '先知任务神龛', 'Seer Hut'); return; }
+      target = seer || null;
     } else if (qKey === 'enemyHero') {
-      target = (world.enemyHeroes || []).find(eh => world.visible?.[eh.x]?.[eh.y]) || world.enemyHeroes?.[0] || null;
+      const visEnemies = (world.enemyHeroes || []).filter(eh => world.visible?.[eh.x]?.[eh.y]);
+      target = pickNearest(visEnemies) || world.enemyHeroes?.[0] || null;
+      pingColor = 0xf87171;
     }
     if (target) {
       const w = world.tileWorld(target.x, target.y);
-      camFreeGoal.set(w.x, 0, w.z);
-      cameraFree = true;
-      glideCameraTo(w.x, w.z, 17, 13);
-      world.pingTile?.(target.x, target.y, (qKey === 'boss' || qKey === 'enemyHero' || qKey === 'enemyCastle') ? 0xf87171 : 0xffd76b);
+      focusWorldPos(w.x, w.z, { dur: 0.45 });
+      world.pingTile?.(target.x, target.y, pingColor);
       sfx('select');
     }
   },
@@ -1883,6 +1958,82 @@ function focusHeroSmooth(dur = 0.32) {
   return true;
 }
 
+/** 平滑飞跃大地图镜头至指定世界坐标（自动约束边界并切为自由观察态，防止跟随抖动） */
+function focusWorldPos(xOrPos, zOrOpts, optsMaybe = null) {
+  if (state.mode !== 'map' || !world?.built) return false;
+  let wx, wz, opts;
+  if (xOrPos && typeof xOrPos === 'object') {
+    wx = Number(xOrPos.x);
+    wz = Number(xOrPos.z ?? xOrPos.y);
+    opts = zOrOpts || {};
+  } else {
+    wx = Number(xOrPos);
+    wz = Number(zOrOpts);
+    opts = optsMaybe || {};
+  }
+  if (!Number.isFinite(wx) || !Number.isFinite(wz)) return false;
+  const halfW = ((world.type?.length || MAP.W) * MAP.TILE) * 0.5;
+  const halfH = ((world.type?.[0]?.length || MAP.H) * MAP.TILE) * 0.5;
+  wx = clamp(wx, -halfW + 2, halfW - 2);
+  wz = clamp(wz, -halfH + 2, halfH - 2);
+  camOrbitVel = 0;
+  cameraFree = true;
+  camFreeGoal.set(wx, 0, wz);
+  const dur = Number.isFinite(opts.dur) ? opts.dur : 0.45;
+  glideCameraTo(wx, wz, opts.camY ?? 17, opts.camDz ?? 13, dur, {
+    freeAfter: opts.freeAfter ?? true,
+    preserveOffset: opts.preserveOffset ?? false,
+  });
+  return true;
+}
+
+/** 根据格位偏移 (dx, dy) 计算 8 方位罗盘键（+x 为东，-y 为北） */
+function compassDirectionKey(dx, dy) {
+  if (Math.hypot(dx, dy) < 0.01) return 'N';
+  const deg = (Math.atan2(-dy, dx) * 180 / Math.PI + 360) % 360;
+  const dirs = ['E', 'NE', 'N', 'NW', 'W', 'SW', 'S', 'SE'];
+  return dirs[Math.round(deg / 45) % 8];
+}
+
+/** 按法术学派与命中节拍触发分层元素命中音效（火爆/冰碎/雷裂/圣钟，AudioContext 挂起时安全零报错） */
+function playSpellImpactAccent(spKey) {
+  if (state.muted || !spKey) return;
+  const map = {
+    fireball:  ['fire_hit', 160],
+    inferno:   ['fire_hit', 175],
+    meteor:    ['fire_hit', 260],
+    frost:     ['ice_shatter', 140],
+    arrow:     ['bolt_crack', 110],
+    chain:     ['bolt_crack', 95],
+    heal:      ['holy_bell', 120],
+    bless:     ['holy_bell', 115],
+    prayer:    ['holy_bell', 125],
+    resurrect: ['holy_bell', 135],
+  };
+  const cfg = map[spKey];
+  if (!cfg) return;
+  const [sfxKind, delayMs] = cfg;
+  const activeBattle = battle;
+  setTimeout(() => {
+    if (state.muted || !activeBattle || activeBattle._disposed) return;
+    playUiSfx(sfxKind);
+  }, delayMs);
+}
+
+let _spellHoverInfo = null;
+function syncSpellCastBar(hoverOverride = undefined) {
+  if (hoverOverride !== undefined) _spellHoverInfo = hoverOverride;
+  if (state.mode !== 'battle' || !battle || photoMode || battle.over || battle.busy || !battle.activeSpell) {
+    _spellHoverInfo = null;
+    ui.hideSpellCastBar();
+    return null;
+  }
+  const key = battle.activeSpell;
+  const preview = battle.getSpellPreview?.(key) || null;
+  const allyCount = battle.aliveStacks ? battle.aliveStacks(0).length : 0;
+  return ui.setSpellCastBar({ key, preview, hover: _spellHoverInfo, allyCount });
+}
+
 let _battleIntroCamTween = null;
 function cancelBattleIntroCam() {
   if (_battleIntroCamTween) {
@@ -2569,7 +2720,7 @@ function launchArenaWave() {
   stopMapAmbience();
   stopCastleMusic();
   if (!state.muted) {
-    playRichSfx('horn');
+    playUiSfx('siege_horn');
     startBattleMusic(!!wDef.isBoss || !!wDef.isSiege);
   }
   if (wDef.isBoss && ar.hero.army.some(a => a.type === 'angel')) {
@@ -2595,6 +2746,9 @@ function launchArenaWave() {
     shadows: state.quality !== 'low',
     ui,
     onSpellCast: (spKey) => {
+      _spellHoverInfo = null;
+      ui.hideSpellCastBar();
+      playSpellImpactAccent(spKey);
       addCareerStat('spellsCast', 1);
       if (['meteor', 'resurrect', 'prayer', 'inferno'].includes(spKey)) unlockAchievement('spell_archmaster');
     },
@@ -2738,7 +2892,7 @@ function startSkirmishBattle(cfg = {}) {
   const isSiege = theme === 'siege';
   const isBoss = eArmySrc.some(s => s.type === 'dragon');
   if (!state.muted) {
-    playRichSfx('horn');
+    playUiSfx('siege_horn');
     startBattleMusic(isBoss || isSiege);
   }
   battle = new Battle({
@@ -2760,7 +2914,11 @@ function startSkirmishBattle(cfg = {}) {
     shadows: state.quality !== 'low',
     startAutoBattle: !!cfg.spectator,
     ui,
-    onSpellCast: () => {},
+    onSpellCast: (spKey) => {
+      _spellHoverInfo = null;
+      ui.hideSpellCastBar();
+      playSpellImpactAccent(spKey);
+    },
     onLuckTrigger: () => {},
     onCameraPunch: (p, s) => triggerBattleCameraPunch(p, s),
     onEnd: (win, surviving, kills, report) => onSkirmishEnd(win, surviving, kills || 0, report, finalCfg),
@@ -2828,8 +2986,10 @@ function startBattle(encounterObj) {
   stopMapAmbience();
   stopCastleMusic();
   if (!state.muted) {
-    playRichSfx('horn');
-    startBattleMusic(!!encounterObj.data.boss || !!encounterObj.data.isUtopia || encounterObj.kind === 'enemyCastle');
+    const isEpicBattle = !!encounterObj.data.boss || !!encounterObj.data.isUtopia || encounterObj.kind === 'enemyCastle';
+    if (isEpicBattle) playUiSfx('siege_horn');
+    else playRichSfx('horn');
+    startBattleMusic(isEpicBattle);
   }
   sfx('hit');
 
@@ -2870,6 +3030,9 @@ function startBattle(encounterObj) {
     shadows: state.quality !== 'low',
     ui,
     onSpellCast: (spKey) => {
+      _spellHoverInfo = null;
+      ui.hideSpellCastBar();
+      playSpellImpactAccent(spKey);
       addCareerStat('spellsCast', 1);
       if (['meteor', 'resurrect', 'prayer', 'inferno'].includes(spKey)) unlockAchievement('spell_archmaster');
     },
@@ -3277,14 +3440,16 @@ function togglePhotoMode(force = null) {
     battle?.highlightStackFromQueue?.(null);
     ui.setTacticsRibbonVisible(false);
     ui.setAutoBattleIndicator(false);
+    ui.hideSpellCastBar();
     ui.hideRegionDiscovery();
     ui.closeSpellMenu();
     ui.clearStackHoverPreview();
     ui.hideTooltip();
   } else if (state.mode === 'battle' && battle) {
-    const showTac = battle.round === 1 && !battle.anyActionTaken && !battle.over && !battle.autoBattle && !battle.busy && battle.active?.side === 0;
+    const showTac = !battle.activeSpell && battle.round === 1 && !battle.anyActionTaken && !battle.over && !battle.autoBattle && !battle.busy && battle.active?.side === 0;
     ui.setTacticsRibbonVisible(showTac, !!battle.tacticsSelected);
     ui.setAutoBattleIndicator(!!battle.autoBattle && !battle.over);
+    syncSpellCastBar();
   }
   if (force === null && photoMode !== prev) sfx('select');
   return photoMode;
@@ -3594,6 +3759,12 @@ renderer.domElement.addEventListener('pointermove', e => {
       if (targetHex && ['fireball', 'meteor', 'frost', 'inferno'].includes(spKey)) {
         const aoe = battle.previewSpellHex(targetHex.col, targetHex.row);
         if (aoe) {
+          _spellHoverInfo = {
+            kind: 'aoe',
+            hitEnemies: aoe.hitEnemies.length,
+            hitAllies: aoe.hitAllies.length,
+            immuneCount: aoe.hitEnemies.filter(x => x.type === 'dragon').length,
+          };
           const spName = { fireball: '烈火火球', meteor: '陨石风暴', frost: '寒冰之环', inferno: '地狱火海' }[spKey];
           const foeTxt = aoe.hitEnemies.length
             ? aoe.hitEnemies.map(x => x.type === 'dragon' ? `${x.t.name}(🛡魔免)` : x.t.name).join('、')
@@ -3602,28 +3773,53 @@ renderer.domElement.addEventListener('pointermove', e => {
           const exactLine = pv?.exact ? `<div class="tt-trait">${pv.exact}</div>` : '';
           ui.showTooltip(e.clientX, e.clientY, `<b>${spName} 范围预览</b><br>命中敌军：${foeTxt}${exactLine}${allyWarn}`);
           shown = true;
+        } else {
+          _spellHoverInfo = null;
         }
       } else {
         battle.clearSpellPreview();
+        _spellHoverInfo = null;
+        if (spKey === 'prayer') {
+          _spellHoverInfo = { kind: 'all_allies', allyCount: battle.aliveStacks(0).length };
+        }
         if (hoveredStack) {
           const spDef = SPELLS[spKey];
           const isHostile = ['arrow', 'chain', 'slow', 'blind'].includes(spKey);
           const isSupport = ['heal', 'resurrect', 'haste', 'bless', 'shield', 'bloodlust'].includes(spKey);
           if (isHostile && hoveredStack.side === 1) {
-            const immuneWarn = hoveredStack.type === 'dragon'
+            const immuneDragon = hoveredStack.type === 'dragon';
+            const immuneUndead = spKey === 'blind' && (hoveredStack.type === 'skeleton' || hoveredStack.type === 'ghost');
+            if (spKey === 'chain') {
+              _spellHoverInfo = {
+                kind: 'chain',
+                chainCount: Math.min(3, battle.aliveStacks(1).length),
+                targetName: unitName(hoveredStack.type, hoveredStack.t.name),
+                immuneDragon,
+              };
+            } else {
+              _spellHoverInfo = {
+                kind: 'single',
+                targetName: unitName(hoveredStack.type, hoveredStack.t.name),
+                immuneDragon,
+                immuneUndead,
+              };
+            }
+            const immuneWarn = immuneDragon
               ? '<div class="tt-warn">🛡 黑龙【魔法免疫】：敌对法术将被完全抵挡！</div>'
-              : (spKey === 'blind' && (hoveredStack.type === 'skeleton' || hoveredStack.type === 'ghost'))
+              : immuneUndead
                 ? '<div class="tt-warn">💀 【亡灵之躯】：免疫心智失明法术！</div>'
                 : (pv?.exact ? `<div class="tt-safe">✦ ${pv.exact}</div>` : `<div class="tt-safe">✓ 可施放【${spDef?.name || spKey}】</div>`);
             ui.showTooltip(e.clientX, e.clientY, `<b>施放 ${spDef?.name || spKey} → ${hoveredStack.t.name}</b>${immuneWarn}`);
             shown = true;
           } else if (isSupport && hoveredStack.side === 0) {
+            _spellHoverInfo = { kind: 'single', targetName: unitName(hoveredStack.type, hoveredStack.t.name) };
             const infoLine = pv?.exact ? `<div class="tt-safe">✦ ${pv.exact}</div>` : `<div class="tt-safe">✓ 为【${hoveredStack.t.name}】施加增益</div>`;
             ui.showTooltip(e.clientX, e.clientY, `<b>施放 ${spDef?.name || spKey} → ${hoveredStack.t.name}</b>${infoLine}`);
             shown = true;
           }
         }
       }
+      syncSpellCastBar();
     } else if (st && st.side === 0 && !battle.busy) {
       battle.clearSpellPreview();
       if (hoveredStack && hoveredStack.side === 1 && battle.attackable.has(hoveredStack.id)) {
@@ -3780,6 +3976,10 @@ function getBattleHexFeature(bat, col, row) {
 }
 renderer.domElement.addEventListener('pointerleave', () => {
   ui.clearStackHoverPreview();
+  if (_spellHoverInfo) {
+    _spellHoverInfo = null;
+    if (state.mode === 'battle' && battle?.activeSpell) syncSpellCastBar();
+  }
   if (state.mode === 'map' || state.mode === 'battle') ui.hideTooltip();
 });
 
@@ -3791,7 +3991,11 @@ renderer.domElement.addEventListener('pointercancel', cancelPointerTracking);
 
 renderer.domElement.addEventListener('contextmenu', e => {
   e.preventDefault();
-  if (battle && battle.activeSpell) battle.cancelSpell();
+  if (battle && battle.activeSpell) {
+    _spellHoverInfo = null;
+    battle.cancelSpell();
+    ui.hideSpellCastBar();
+  }
 });
 
 function mapKey(e) {
@@ -3814,7 +4018,7 @@ document.addEventListener('keydown', e => {
   if (e.code === 'Escape') {
     if (photoMode) { togglePhotoMode(false); return; }
     if (world.dimDoorActive) { world.setDimensionDoorMode(false); ui.toast('已取消【次元之门】瞄准', ''); return; }
-    if (ui.isSpellMenuOpen()) { battle?.cancelSpell(); return; }
+    if (ui.isSpellMenuOpen() || battle?.activeSpell) { _spellHoverInfo = null; battle?.cancelSpell(); ui.hideSpellCastBar(); return; }
     if (ui.isModalOpen()) { ui.closeModal(); return; }
     if (state.mode === 'map' || state.mode === 'battle') { openSettings(); return; }
   }
@@ -4027,7 +4231,7 @@ function loop() {
       if (btn === 'B') {
         if (photoMode) { togglePhotoMode(false); return; }
         if (world.dimDoorActive) { world.setDimensionDoorMode(false); ui.toast('已取消【次元之门】瞄准', ''); return; }
-        if (ui.isSpellMenuOpen()) { battle?.cancelSpell(); return; }
+        if (ui.isSpellMenuOpen() || battle?.activeSpell) { _spellHoverInfo = null; battle?.cancelSpell(); ui.hideSpellCastBar(); return; }
         if (ui.isModalOpen()) { ui.closeModal(); return; }
         if (state.mode === 'map' || state.mode === 'battle') openSettings();
         return;
@@ -4138,9 +4342,10 @@ function loop() {
         playUiSfx('flank');
       }
     }
-    const showTactics = !photoMode && battle.round === 1 && !battle.anyActionTaken && !battle.over && !battle.autoBattle && !battle.busy && battle.active?.side === 0;
+    const showTactics = !photoMode && !battle.activeSpell && battle.round === 1 && !battle.anyActionTaken && !battle.over && !battle.autoBattle && !battle.busy && battle.active?.side === 0;
     ui.setTacticsRibbonVisible(showTactics, !!battle.tacticsSelected);
     ui.setAutoBattleIndicator(!photoMode && !!battle.autoBattle && !battle.over);
+    syncSpellCastBar();
     controls.update();
     renderPass.scene = battleScene; // 切换后期处理到战场场景
     if (bloomEnabled) composer.render(); else renderer.render(battleScene, camera);
@@ -4161,9 +4366,10 @@ loop();
 // ---------- 调试句柄 ----------
 window.__game = { state, world, ui, getBattle: () => battle, startBattle, startArenaRun, startSkirmishBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
   castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, armyPower, setLang, getLang,
-  cycleBattleCamera, getBattleCamPreset: () => battleCamPreset, playUiSfx, setMapBiomeFactor, worldFloater,
+  cycleBattleCamera, getBattleCamPreset: () => battleCamPreset, playUiSfx, playSpellSchoolSfx, setMapBiomeFactor, worldFloater,
   getBattleHexFeature: (col, row) => getBattleHexFeature(battle, col, row),
-  focusHeroSmooth, glideCameraTo, cancelMapCamGlide, isMapCamGliding: () => !!_mapCamTween,
+  focusHeroSmooth, focusWorldPos, glideCameraTo, cancelMapCamGlide, isMapCamGliding: () => !!_mapCamTween,
+  syncSpellCastBar,
   getGpuMemory: () => ({ ...renderer.info.memory }),
   getCamTarget: () => controls.target, getCamPos: () => camera.position, triggerBattleCameraPunch,
   // 联调/回归用
