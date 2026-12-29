@@ -473,6 +473,25 @@ export class Minimap {
     c.moveTo(sx0, sy0 - 2.2); c.lineTo(sx0, sy0); c.lineTo(sx0 + 18, sy0); c.lineTo(sx0 + 18, sy0 - 2.2);
     c.moveTo(sx0 + 9, sy0 - 1.6); c.lineTo(sx0 + 9, sy0);
     c.stroke();
+
+    // 6d) Wave 12：典藏羊皮纸海图内框鎏金细线与四边罗盘经纬微刻度（自动避让左上角「沙盘 T」按钮区）
+    c.strokeStyle = 'rgba(243, 203, 104, 0.22)';
+    c.lineWidth = 0.75;
+    c.strokeRect(1.5, 1.5, SIZE - 3, SIZE - 3);
+    c.strokeStyle = 'rgba(246, 220, 152, 0.30)';
+    c.lineWidth = 0.7;
+    c.beginPath();
+    for (let k = 14; k <= SIZE - 14; k += 14) {
+      // 上边（跳过左上角 0..56 沙盘按钮区）
+      if (k > 56) { c.moveTo(k, 1.5); c.lineTo(k, 4.3); }
+      // 下边（跳过左下比例尺与右下罗盘角）
+      if (k > 28 && k < SIZE - 26) { c.moveTo(k, SIZE - 1.5); c.lineTo(k, SIZE - 4.3); }
+      // 左边（跳过左上按钮区与左下角）
+      if (k > 24 && k < SIZE - 18) { c.moveTo(1.5, k); c.lineTo(4.3, k); }
+      // 右边（跳过右下罗盘角）
+      if (k < SIZE - 26) { c.moveTo(SIZE - 1.5, k); c.lineTo(SIZE - 4.3, k); }
+    }
+    c.stroke();
     c.restore();
   }
 
@@ -767,6 +786,57 @@ export class Minimap {
     }
     const h = this.world.hero;
     const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
+    // Wave 12：英雄行军/悬停路径迷你羊皮纸金墨虚线轨迹（严格裁剪在已探索区域内，绘制于悬停铭牌下方绝不遮挡铭牌与按钮）
+    const rawTrail = (this.world._activeWalkSteps && this.world._activeWalkSteps.length)
+      ? this.world._activeWalkSteps
+      : this.world._previewPathSteps;
+    this._lastPathInkPoints = 0;
+    if (h && Array.isArray(rawTrail) && rawTrail.length) {
+      const pts = [{ x: (h.x + 0.5) * s, y: (h.y + 0.5) * s }];
+      for (let ti = 0; ti < rawTrail.length; ti++) {
+        const st = rawTrail[ti];
+        if (exp && !(exp[st.x] && exp[st.x][st.y])) break; // 严格止于迷雾边界，绝不透雾
+        pts.push({ x: (st.x + 0.5) * s, y: (st.y + 0.5) * s });
+      }
+      if (pts.length >= 2) {
+        this._lastPathInkPoints = pts.length;
+        const intentHex = this.world._previewPathIntent;
+        const inkCol = intentHex === 0xef4444 ? '#f87171' : '#fde047';
+        const dashOff = -(now * 0.012) % 6;
+        c.save();
+        c.lineCap = 'round';
+        c.lineJoin = 'round';
+        c.setLineDash([3.0, 2.5]);
+        c.lineDashOffset = dashOff;
+        // 暗墨描边托底（高对比不糊）
+        c.strokeStyle = 'rgba(14, 10, 6, 0.68)';
+        c.lineWidth = 2.3;
+        c.beginPath();
+        c.moveTo(pts[0].x, pts[0].y);
+        for (let pi = 1; pi < pts.length; pi++) c.lineTo(pts[pi].x, pts[pi].y);
+        c.stroke();
+        // 鎏金墨线主体
+        c.strokeStyle = inkCol;
+        c.lineWidth = 1.25;
+        c.beginPath();
+        c.moveTo(pts[0].x, pts[0].y);
+        for (let pi = 1; pi < pts.length; pi++) c.lineTo(pts[pi].x, pts[pi].y);
+        c.stroke();
+        c.setLineDash([]);
+        // 终点发光金点与呼吸小环
+        const endPt = pts[pts.length - 1];
+        c.strokeStyle = intentHex === 0xef4444 ? 'rgba(248,113,113,0.72)' : 'rgba(253,224,71,0.78)';
+        c.lineWidth = 1.0;
+        c.beginPath();
+        c.arc(endPt.x, endPt.y, 2.8 + pulse * 0.9, 0, Math.PI * 2);
+        c.stroke();
+        c.fillStyle = inkCol;
+        c.beginPath();
+        c.arc(endPt.x, endPt.y, 1.5, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
+    }
     // 若英雄存在跨日预设远征路线，于小地图绘制虚线航向与动态脉动瞄准十字准星
     if (h?.queuedGoal && (h.queuedGoal.x !== h.x || h.queuedGoal.y !== h.y)) {
       const qg = h.queuedGoal;
