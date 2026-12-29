@@ -346,13 +346,30 @@ export function createSculptedAngel(side = 0) {
   const helmCheekL = makePart(geoOf('ang_cheek', () => new THREE.BoxGeometry(0.048, 0.12, 0.13)), ivoryMat, -0.108, 0.06, 0.035, 0, 0.25, 0.12);
   const helmCheekR = makePart(geoOf('ang_cheek', () => new THREE.BoxGeometry(0.048, 0.12, 0.13)), ivoryMat, 0.108, 0.06, 0.035, 0, -0.25, -0.12);
   const visorBar = makePart(geoOf('ang_visor_h', () => new THREE.BoxGeometry(0.15, 0.032, 0.04)), visorMat, 0, 0.105, 0.118, 0, 0, 0, false);
-  // T形面甲缝内苍蓝金辉发光双目（Luminous azure-gold glowing eyes）
-  const eyeGeo = geoOf('ang_eye_glow', () => new THREE.BoxGeometry(0.034, 0.013, 0.012));
-  const eyeCoreGeo = geoOf('ang_eye_core', () => new THREE.OctahedronGeometry(0.0085, 0));
-  const eyeL = makePart(eyeGeo, eyeGlowMat, -0.040, 0.106, 0.136, 0, -0.16, 0.12, false);
-  const eyeR = makePart(eyeGeo, eyeGlowMat, 0.040, 0.106, 0.136, 0, 0.16, -0.12, false);
-  const pupilL = makePart(eyeCoreGeo, eyePupilMat, -0.038, 0.106, 0.141, 0, 0, 0, false);
-  const pupilR = makePart(eyeCoreGeo, eyePupilMat, 0.038, 0.106, 0.141, 0, 0, 0, false);
+  // T形面甲缝内流线型尖细苍蓝金辉发光双目（雕塑渐细眉眼狭缝，非生硬方块！）
+  const makeEyeSlitGeo = (dir) => geoOf(dir < 0 ? 'ang_eye_slit_l' : 'ang_eye_slit_r', () => {
+    const sh = new THREE.Shape();
+    if (dir > 0) {
+      sh.moveTo(-0.017, -0.002);
+      sh.quadraticCurveTo(-0.002, 0.0085, 0.018, 0.0055);
+      sh.quadraticCurveTo(0.004, -0.0065, -0.017, -0.002);
+    } else {
+      sh.moveTo(0.017, -0.002);
+      sh.quadraticCurveTo(-0.004, -0.0065, -0.018, 0.0055);
+      sh.quadraticCurveTo(0.002, 0.0085, 0.017, -0.002);
+    }
+    sh.closePath();
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.010, bevelEnabled: false });
+    g.translate(0, 0, -0.005);
+    return g;
+  });
+  const eyeCoreGeo = geoOf('ang_eye_core_v2', () => new THREE.OctahedronGeometry(0.0065, 0));
+  const eyeL = makePart(makeEyeSlitGeo(-1), eyeGlowMat, -0.041, 0.106, 0.135, 0, -0.18, 0.04, false);
+  const eyeR = makePart(makeEyeSlitGeo(1), eyeGlowMat, 0.041, 0.106, 0.135, 0, 0.18, -0.04, false);
+  const pupilL = makePart(eyeCoreGeo, eyePupilMat, -0.039, 0.106, 0.141, 0, 0, 0, false);
+  pupilL.scale.set(1.5, 0.72, 0.7);
+  const pupilR = makePart(eyeCoreGeo, eyePupilMat, 0.039, 0.106, 0.141, 0, 0, 0, false);
+  pupilR.scale.set(1.5, 0.72, 0.7);
   const nasalGuard = makePart(geoOf('ang_nasal', () => new THREE.BoxGeometry(0.026, 0.11, 0.038)), goldMat, 0, 0.085, 0.128);
   const crown = makePart(geoOf('ang_crown', () => new THREE.TorusGeometry(0.138, 0.022, 6, 16)), goldMat, 0, 0.17, 0.01, Math.PI / 2 - 0.15);
   const helmComb = makePart(geoOf('ang_hcomb', () => new THREE.BoxGeometry(0.030, 0.095, 0.22)), goldMat, 0, 0.245, -0.02, -0.12);
@@ -406,6 +423,8 @@ export function createSculptedAngel(side = 0) {
   const pauldronFinGeo = geoOf('ang_pauld_fin', () => new THREE.BoxGeometry(0.028, 0.068, 0.18));
   const shoulderJointGeo = geoOf('ang_sh_joint', () => new THREE.SphereGeometry(0.082, 10, 8));
   const upperArmGeo = geoOf('ang_uarm', () => new THREE.CylinderGeometry(0.074, 0.066, 0.28, 10));
+  const bicepCuffGeo = geoOf('ang_bicep_cuff', () => new THREE.CylinderGeometry(0.081, 0.074, 0.15, 10));
+  const bicepRimGeo = geoOf('ang_bicep_rim', () => new THREE.TorusGeometry(0.079, 0.014, 6, 14));
   const elbowCopGeo = geoOf('ang_elbow', () => new THREE.SphereGeometry(0.070, 10, 8));
   const elbowWingGeo = geoOf('ang_ewing', () => new THREE.ConeGeometry(0.045, 0.11, 4));
   const foreArmGeo = geoOf('ang_farm', () => new THREE.CylinderGeometry(0.066, 0.058, 0.26, 10));
@@ -413,11 +432,14 @@ export function createSculptedAngel(side = 0) {
   const gauntletGeo = geoOf('ang_hand', () => new THREE.SphereGeometry(0.062, 10, 8));
 
   bArmL.add(
-    makePart(shoulderJointGeo, silverMat, 0.0, 0.0, 0.0),
+    makePart(shoulderJointGeo, goldMat, 0.0, 0.0, 0.0),
     makePart(pauldronGeo, goldMat, -0.02, 0.05, 0, 0, 0, 0.35),
     makePart(pauldronSubGeo, ivoryMat, -0.05, -0.02, 0, 0, 0, 0.38),
     makePart(pauldronFinGeo, goldMat, -0.02, 0.125, 0, 0, 0, 0.32),
-    makePart(upperArmGeo, silverMat, -0.028, -0.12, 0.01, -0.08, 0, -0.22)
+    makePart(upperArmGeo, ivoryMat, -0.028, -0.12, 0.01, -0.08, 0, -0.22),
+    makePart(bicepCuffGeo, goldMat, -0.028, -0.125, 0.01, -0.08, 0, -0.22),
+    makePart(bicepRimGeo, ivoryMat, -0.016, -0.065, 0.006, Math.PI / 2 - 0.08, 0, -0.22),
+    makePart(bicepRimGeo, goldMat, -0.040, -0.185, 0.014, Math.PI / 2 - 0.08, 0, -0.22)
   );
   bForearmL.add(
     makePart(elbowCopGeo, goldMat, 0, 0, 0),
@@ -429,11 +451,14 @@ export function createSculptedAngel(side = 0) {
   );
 
   bArmR.add(
-    makePart(shoulderJointGeo, silverMat, 0.0, 0.0, 0.0),
+    makePart(shoulderJointGeo, goldMat, 0.0, 0.0, 0.0),
     makePart(pauldronGeo, goldMat, 0.02, 0.05, 0, 0, 0, -0.35),
     makePart(pauldronSubGeo, ivoryMat, 0.05, -0.02, 0, 0, 0, -0.38),
     makePart(pauldronFinGeo, goldMat, 0.02, 0.125, 0, 0, 0, -0.32),
-    makePart(upperArmGeo, silverMat, 0.028, -0.12, 0.01, -0.08, 0, 0.22)
+    makePart(upperArmGeo, ivoryMat, 0.028, -0.12, 0.01, -0.08, 0, 0.22),
+    makePart(bicepCuffGeo, goldMat, 0.028, -0.125, 0.01, -0.08, 0, 0.22),
+    makePart(bicepRimGeo, ivoryMat, 0.016, -0.065, 0.006, Math.PI / 2 - 0.08, 0, 0.22),
+    makePart(bicepRimGeo, goldMat, 0.040, -0.185, 0.014, Math.PI / 2 - 0.08, 0, 0.22)
   );
   bForearmR.add(
     makePart(elbowCopGeo, goldMat, 0, 0, 0),

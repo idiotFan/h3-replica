@@ -631,32 +631,55 @@ export function makeObstacle() {
   return g;
 }
 
-// ---------- 装饰树（四层错角高山针叶古松 + 粗壮树根干 + 深松至翠林阶梯渐层 + 全共享几何防泄漏） ----------
+// 雕塑波浪锯齿松冠层共享几何（与大地图手雕奇幻松林风格统一，100% cachedGeo 零泄漏）
+const scallopedPineGeo = (r, h, segs = 12, jag = 0.24) => cachedGeo(`spine_${r}_${h}_${segs}_${jag}`, () => {
+  const g = new THREE.ConeGeometry(r, h, segs, 3);
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const rad = Math.hypot(x, z);
+    if (rad < 1e-4) continue;
+    const ang = Math.atan2(z, x);
+    // 0(顶) -> 1(底裙边)
+    const t = Math.max(0, Math.min(1, (h * 0.5 - y) / h));
+    const lobe = Math.cos(ang * (segs * 0.5)); // 交错伸展松枝尖角与凹缺
+    const asym = 1 + 0.08 * Math.sin(ang * 3 + 0.7);
+    const scaleR = (1 + jag * lobe * t) * asym;
+    pos.setX(i, x * scaleR);
+    pos.setZ(i, z * scaleR);
+    // 伸出枝梢微微下垂，营造真实针叶垂枝剪影
+    pos.setY(i, y - lobe * 0.075 * h * t * t);
+  }
+  g.computeVertexNormals();
+  return g;
+});
+
+// ---------- 装饰树（四层手雕波浪锯齿高山针叶古松 + 粗壮树根干 + 深松至翠林阶梯渐层 + 全共享几何防泄漏） ----------
 export function makeTree() {
   const g = new THREE.Group();
-  const trunkMat = P(0x5a3b22, { roughness: 0.94, metalness: 0.02, envMapIntensity: 0.38 });
-  const rootMat = P(0x462c18, { roughness: 0.95, metalness: 0.02, envMapIntensity: 0.36 });
-  const pineBase = P(0x173f22, { roughness: 0.92, metalness: 0.02, envMapIntensity: 0.36 });
-  const pineLow  = P(0x21552e, { roughness: 0.89, metalness: 0.02, envMapIntensity: 0.39 });
-  const pineMid  = P(0x2d6e3a, { roughness: 0.86, metalness: 0.02, envMapIntensity: 0.40 });
-  const pineTop  = P(0x3e8647, { roughness: 0.84, metalness: 0.02, envMapIntensity: 0.42 });
+  const trunkMat = P(0x56381f, { roughness: 0.94, metalness: 0.02, envMapIntensity: 0.36 });
+  const rootMat = P(0x432a17, { roughness: 0.95, metalness: 0.02, envMapIntensity: 0.35 });
+  const pineBase = P(0x1d4d2a, { roughness: 0.91, metalness: 0.02, envMapIntensity: 0.36 });
+  const pineLow  = P(0x255e33, { roughness: 0.89, metalness: 0.02, envMapIntensity: 0.38 });
+  const pineMid  = P(0x31733f, { roughness: 0.86, metalness: 0.02, envMapIntensity: 0.39 });
+  const pineTop  = P(0x418a4c, { roughness: 0.84, metalness: 0.02, envMapIntensity: 0.40 });
 
   // 粗壮锥形主干 + 三向抓地树根
-  g.add(pbrPart(cylGeo(0.11, 0.19, 0.78, 7), trunkMat, 0, 0.38, 0));
+  g.add(pbrPart(cylGeo(0.11, 0.20, 0.80, 7), trunkMat, 0, 0.39, 0));
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2 + 0.4;
     g.add(pbrPart(coneGeo(0.09, 0.34, 5), rootMat, Math.cos(a) * 0.16, 0.10, Math.sin(a) * 0.16, Math.sin(a) * 0.50, 0, -Math.cos(a) * 0.50));
   }
 
-  // 四层宽展阶梯针叶松冠（每层错开约半个棱角形成星芒松枝剪影 + 明显明暗阶差）
-  const t1 = pbrPart(coneGeo(0.74, 0.62, 7), pineBase, 0.02, 0.80, -0.02, 0.04, 0.00, -0.03);
-  const t2 = pbrPart(coneGeo(0.60, 0.56, 7), pineLow, -0.03, 1.24, 0.03, -0.03, 0.45, 0.04);
-  const t3 = pbrPart(coneGeo(0.45, 0.52, 7), pineMid, 0.02, 1.66, -0.02, 0.03, 0.90, -0.03);
-  const t4 = pbrPart(coneGeo(0.28, 0.50, 6), pineTop, -0.01, 2.08, 0.01, -0.02, 1.35, 0.02);
-  // 三簇探出枝桠（打破对称圆锥轮廓，俯视与平视皆显苍劲古松质感）
-  const b1 = pbrPart(coneGeo(0.36, 0.44, 6), pineBase, 0.38, 0.78, 0.22, 0.18, 0.4, -0.26);
-  const b2 = pbrPart(coneGeo(0.32, 0.42, 6), pineLow, -0.34, 1.06, -0.20, -0.16, 1.1, 0.24);
-  const b3 = pbrPart(coneGeo(0.26, 0.38, 6), pineMid, 0.22, 1.44, -0.26, -0.15, 1.9, -0.18);
+  // 四层手雕波浪锯齿松冠（错角叠翠 + 垂枝松裙剪影）
+  const t1 = pbrPart(scallopedPineGeo(0.76, 0.64, 12, 0.24), pineBase, 0.02, 0.82, -0.02, 0.04, 0.00, -0.03);
+  const t2 = pbrPart(scallopedPineGeo(0.62, 0.58, 12, 0.23), pineLow, -0.03, 1.26, 0.03, -0.03, 0.48, 0.04);
+  const t3 = pbrPart(scallopedPineGeo(0.47, 0.54, 10, 0.22), pineMid, 0.02, 1.68, -0.02, 0.03, 0.94, -0.03);
+  const t4 = pbrPart(scallopedPineGeo(0.30, 0.50, 10, 0.20), pineTop, -0.01, 2.10, 0.01, -0.02, 1.40, 0.02);
+  // 三簇手雕探出侧枝桠
+  const b1 = pbrPart(scallopedPineGeo(0.36, 0.44, 10, 0.22), pineBase, 0.38, 0.80, 0.22, 0.18, 0.4, -0.26);
+  const b2 = pbrPart(scallopedPineGeo(0.32, 0.42, 10, 0.22), pineLow, -0.34, 1.08, -0.20, -0.16, 1.1, 0.24);
+  const b3 = pbrPart(scallopedPineGeo(0.26, 0.38, 8, 0.20), pineMid, 0.22, 1.46, -0.26, -0.15, 1.9, -0.18);
   g.add(t1, t2, t3, t4, b1, b2, b3);
   return g;
 }

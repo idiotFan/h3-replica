@@ -1354,8 +1354,8 @@ export function makeLandmarkMesh(kind) {
       break;
     }
     case 'witch_hut': {
-      // 4) AAA 隐士女巫木屋（高脚木桩门廊 + 歪斜木构屋身 + 三段弯折女巫尖帽鳞瓦屋顶 + 发光秘法符文圆窗 + 石砌烟囱与袅袅青烟团 + 冒泡绿药大坩埚）
-      const witchRoof = roofM('#5a2c82');
+      // 4) AAA 隐士女巫木屋（高脚木桩门廊 + 歪斜木构屋身 + 三段弯折做旧暗紫女巫尖帽鳞瓦屋顶 + 发光秘法符文圆窗 + 石砌烟囱与袅袅青烟团 + 冒泡绿药大坩埚）
+      const witchRoof = matL(0xffffff, { map: getRoofTexture('#462b63'), roughness: 0.82, metalness: 0.05, envMapIntensity: 0.36 });
       // 粗壮树桩高脚支柱与斜撑
       for (const [sx, sz] of [[-0.48, -0.44], [0.48, -0.44], [-0.48, 0.44], [0.48, 0.44]]) {
         const st = addMesh(g, cylG(0.065, 0.085, 0.40, 6), darkWoodMat, sx, 0.20, sz);
