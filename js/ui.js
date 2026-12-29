@@ -510,7 +510,7 @@ export class UI {
       // 进战清理大地图操作引导条，避免遮挡战场与首领战吼横幅
       this.els.toasts.querySelectorAll('.toast.guide').forEach(el => el.remove());
     }
-    if (mode !== 'battle') { this.els.labels.innerHTML = ''; this.closeSpellMenu(); this.hideTooltip(); }
+    if (mode !== 'battle') { this.clearStackHoverPreview(); this.els.labels.innerHTML = ''; this.closeSpellMenu(); this.hideTooltip(); }
   }
 
   setUndoAvailable(available) {
@@ -877,7 +877,9 @@ export class UI {
   }
   hideTooltip() { $('tooltip').classList.add('hidden'); }
 
-  // ---------- 战场单位标签（数量 + 顶层血条 + 状态徽章） ----------
+  // ---------- 战场单位标签（数量 + 顶层血条 + 状态徽章 + 头顶战术伤害预览） ----------
+  _hoverPreviewStack = null;
+  _hoverPreviewHtml = '';
   makeStackLabel(st) {
     const d = document.createElement('div');
     d.className = 'stk-label ' + (st.side === 0 ? 'ally' : 'enemy');
@@ -897,21 +899,73 @@ export class UI {
     if (st.spdBonus > 0) flags.push('<span class="sb-pill sb-gold">速</span>');
     if (st.slowRounds > 0) flags.push(`<span class="sb-pill sb-ice">缓${st.slowRounds}</span>`);
     if (st.blindRounds > 0) flags.push(`<span class="sb-pill sb-purp">盲${st.blindRounds}</span>`);
+    const retalSpent = !!(st.alive && (st.retaliated || st.retaliationsLeft <= 0));
+    st._lblRetalSpent = retalSpent;
+    if (retalSpent) {
+      flags.push(`<span class="sb-pill sb-gray" title="${i18nT('stk.noRetalTip', '本回合已反击')}">${i18nT('stk.noRetal', '无反')}</span>`);
+    }
     if (st.t.shots && !st.infiniteAmmo && st.shotsLeft <= 0) flags.push('<span class="sb-pill sb-gray">无箭</span>');
     else if (st._meleeBlocked) flags.push('<span class="sb-pill sb-red">贴身</span>');
     if (st.side === 0 && (st.totalDmgDealt || 0) >= 240) flags.unshift('<span class="sb-pill sb-gold">👑战神</span>');
-    el.innerHTML = `<div>${Math.max(0, st.count)}</div>` +
+    const pvHtml = (this._hoverPreviewStack === st && this._hoverPreviewHtml)
+      ? `<div class="stk-preview">${this._hoverPreviewHtml}</div>`
+      : '';
+    el.innerHTML = `${pvHtml}<div>${Math.max(0, st.count)}</div>` +
       `<div class="stk-hp-mini"><div class="stk-hp-fill" style="width:${hpPct}%"></div></div>` +
       (flags.length ? `<div class="stk-buffs">${flags.join('')}</div>` : '');
   }
+  setStackHoverPreview(stack, preview) {
+    if (!stack || !stack.label || !preview) { this.clearStackHoverPreview(); return; }
+    if (this._hoverPreviewStack && this._hoverPreviewStack !== stack) {
+      this.clearStackHoverPreview();
+    }
+    const wipeAll = preview.killsMin >= stack.count;
+    const wipePossible = !wipeAll && preview.killsMax >= stack.count;
+    const hasFlank = !!(preview.notes && preview.notes.some(n => n.includes('夹击包抄')));
+    const dmgPart = `⚔ ${preview.min}-${preview.max}`;
+    const killPart = wipeAll
+      ? i18nT('stk.wipe', '💥 全歼!')
+      : (preview.killsMin === preview.killsMax ? `💀 ${preview.killsMin}` : `💀 ${preview.killsMin}-${preview.killsMax}`);
+    const flankPart = hasFlank ? `<span class="stk-pv-flank">${i18nT('stk.flankShort', '⚡夹击')}</span>` : '';
+    const html = `<span class="stk-pv-dmg">${dmgPart}</span><span class="stk-pv-sep">·</span><span class="stk-pv-kill${wipeAll ? ' wipe' : (wipePossible ? ' maybe-wipe' : '')}">${killPart}</span>${flankPart}`;
+    if (this._hoverPreviewStack === stack && this._hoverPreviewHtml === html && stack.label.querySelector('.stk-preview')) {
+      return;
+    }
+    this._hoverPreviewStack = stack;
+    this._hoverPreviewHtml = html;
+    stack.label.classList.add('stk-targeted');
+    let ribbon = stack.label.querySelector('.stk-preview');
+    if (!ribbon) {
+      ribbon = document.createElement('div');
+      ribbon.className = 'stk-preview';
+      stack.label.prepend(ribbon);
+    }
+    ribbon.innerHTML = html;
+  }
+  clearStackHoverPreview() {
+    if (this._hoverPreviewStack?.label) {
+      this._hoverPreviewStack.label.classList.remove('stk-targeted');
+      this._hoverPreviewStack.label.querySelector('.stk-preview')?.remove();
+    }
+    this._hoverPreviewStack = null;
+    this._hoverPreviewHtml = '';
+  }
   updateStackLabel(st) { if (st.label) this._renderStackLabelInner(st.label, st); }
-  removeStackLabel(st) { if (st.label) { st.label.remove(); st.label = null; } }
+  removeStackLabel(st) {
+    if (this._hoverPreviewStack === st) { this._hoverPreviewStack = null; this._hoverPreviewHtml = ''; }
+    if (st.label) { st.label.remove(); st.label = null; }
+  }
   _lblV = new THREE.Vector3();
   _lblP = {};
   positionStackLabel(st, camera) {
     if (!st.label) return;
+    const retalSpent = !!(st.alive && (st.retaliated || st.retaliationsLeft <= 0));
+    if (st._lblRetalSpent !== retalSpent) this._renderStackLabelInner(st.label, st);
     this._lblV.copy(st.mesh.position);
-    this._lblV.y += st.type === 'dragon' ? 2.15 : 1.5;
+    this._lblV.y += st.type === 'dragon' ? 2.25
+      : st.type === 'angel' ? 2.15
+      : (st.type === 'champion' || st.type === 'champion2') ? 1.88
+      : 1.56;
     const p = projectToScreen(this._lblV, camera, this._lblP);
     st.label.style.display = p.behind ? 'none' : 'block';
     st.label.style.transform = `translate(-50%,-100%) translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`;
@@ -2456,10 +2510,16 @@ export class UI {
     let title = '地图目标侦察', body = '';
     if (obj.kind === 'monster' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle') {
       const stacks = obj.data.stacks || [];
-      const ratio = myPow / Math.max(1, foePow);
-      const verdict = ratio >= 1.7 ? '<span style="color:#4ade80;font-weight:700">✔ 势如破竹（我方稳胜）</span>'
-        : ratio >= 1.05 ? '<span style="color:#fde047;font-weight:700">⚔ 势均力敌（讲究战术）</span>'
-        : '<span style="color:#f87171;font-weight:700">☠ 强敌环伺（建议扩编再战）</span>';
+      const foeRatio = foePow / Math.max(1, myPow);
+      const [tierCls, tierKey, tierFallback] = foeRatio < 0.50
+        ? ['tier-easy', 'threat.easy', '🟢 轻松碾压']
+        : foeRatio < 0.92
+          ? ['tier-even', 'threat.even', '🟡 旗鼓相当']
+          : foeRatio < 1.38
+            ? ['tier-hard', 'threat.hard', '🟠 劲敌警示']
+            : ['tier-deadly', 'threat.deadly', '🔴 极度危险'];
+      const ratioPct = Math.round(foeRatio * 100);
+      const verdict = `<span class="tt-threat-badge ${tierCls}">${i18nT(tierKey, tierFallback)}</span> <small style="color:var(--text-dim)">(敌/我 ${ratioPct}%)</small>`;
       title = obj.kind === 'enemyCastle' ? `🏰 敌方要塞 · ${obj.data.name || '暗影堡垒'}`
         : obj.kind === 'enemyHero' ? `⚔ 敌方领主 · ${obj.data.name || '暗影骑士'}`
         : (obj.data.boss ? '🐉 终极首领 · 黑龙巢穴' : `⚔ 野外守军 · ${obj.data.name || UNITS[stacks[0]?.type]?.name || '怪物'}`);

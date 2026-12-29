@@ -221,6 +221,16 @@ const DICT = {
   'cam.orbitDesc':      { zh: '平滑平移镜头 / Q·E 键丝滑环绕旋转视角', en: 'Smooth Camera Pan / Q & E Orbit Rotation' },
   'hk.tacticsKey':      { zh: '首回合点友军', en: 'R1 Click Ally' },
   'hk.tacticsDesc':     { zh: '战前战术布阵：自由换位或调整至前两列 · 侧翼近战触发夹击+12%', en: 'Pre-battle Tactics: Swap allies or move to cols 1–2 · Flanking +12%' },
+
+  // 第六轮 战场头顶直觉预览、无反击徽章与大地图四档威胁评级
+  'threat.easy':        { zh: '🟢 轻松碾压', en: '🟢 Trivial' },
+  'threat.even':        { zh: '🟡 旗鼓相当', en: '🟡 Even Match' },
+  'threat.hard':        { zh: '🟠 劲敌警示', en: '🟠 Challenging' },
+  'threat.deadly':      { zh: '🔴 极度危险', en: '🔴 Deadly' },
+  'stk.noRetal':        { zh: '无反', en: 'NoRet' },
+  'stk.noRetalTip':     { zh: '本回合已反击', en: 'Retaliation already spent this round' },
+  'stk.wipe':           { zh: '💥 全歼!', en: '💥 WIPE!' },
+  'stk.flankShort':     { zh: '⚡夹击', en: '⚡Flank' },
 };
 
 const UNIT_EN = {
