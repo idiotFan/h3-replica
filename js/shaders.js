@@ -119,25 +119,33 @@ export function makeOceanMaterial(shoreTex, mapWorldW = 80, mapWorldH = 80) {
         float wz = (fbm2(p1 + vec2(0.0, eps)) + fbm2(p2 + vec2(0.0, eps))) * 0.5 - wave;
         vec3 N = normalize(vec3(-wx * 1.9, 1.0, -wz * 1.9));
 
-        // 3) 水深色彩梯度
-        float shallowMask = 1.0 - smoothstep(0.02, 0.34, shoreDist);
+        // 3) 水深色彩梯度 + 浅海阳光焦散折射波纹（商业级通透浅滩质感）
+        float shallowMask = 1.0 - smoothstep(0.02, 0.36, shoreDist);
         float deepMask = smoothstep(0.30, 0.92, shoreDist);
         vec3 waterCol = mix(uMidCol, uDeepCol, deepMask);
         waterCol = mix(waterCol, uShallowCol, shallowMask);
+        if (shallowMask > 0.02) {
+          float c1 = sin(xz.x * 2.1 + t * 1.45 + n1 * 4.2) * cos(xz.y * 2.3 - t * 1.2 + n2 * 3.8);
+          float c2 = sin((xz.x - xz.y) * 1.65 - t * 1.1 + n2 * 3.4);
+          float caustic = smoothstep(0.42, 0.88, (c1 * 0.5 + 0.5) * 0.6 + (c2 * 0.5 + 0.5) * 0.4);
+          waterCol += vec3(0.16, 0.28, 0.26) * caustic * shallowMask * clamp(uSunInt * 0.65, 0.12, 0.95);
+        }
 
         // 风格化水面波峰亮纹（柔和卡通水纹）
-        float crest = smoothstep(0.62, 0.78, wave);
-        waterCol += vec3(0.08, 0.13, 0.16) * crest * (0.45 + 0.55 * clamp(uSunInt, 0.2, 1.5));
+        float crest = smoothstep(0.60, 0.78, wave);
+        waterCol += vec3(0.09, 0.14, 0.18) * crest * (0.45 + 0.55 * clamp(uSunInt, 0.2, 1.5));
 
-        // 4) 海岸精致拍岸白沫（细腻双层涌浪环）
-        if (shoreDist < 0.20) {
-          float foamBand = 1.0 - smoothstep(0.0, 0.17, shoreDist);
-          float ripple = sin(shoreDist * 48.0 - t * 2.4 + n1 * 5.2);
-          float foam1 = smoothstep(0.66, 0.92, ripple) * foamBand;
-          float foamEdge = (1.0 - smoothstep(0.0, 0.055, shoreDist)) * (0.55 + 0.45 * n2);
-          float foam = clamp(max(foam1 * 0.62, foamEdge), 0.0, 1.0);
-          vec3 foamCol = mix(vec3(0.62, 0.72, 0.84), vec3(0.97, 0.99, 1.0), clamp(uSunInt * 0.78, 0.25, 1.0));
-          waterCol = mix(waterCol, foamCol, foam * 0.76);
+        // 4) 海岸精致拍岸白沫（细腻双层涌浪蕾丝环）
+        if (shoreDist < 0.22) {
+          float foamBand = 1.0 - smoothstep(0.0, 0.19, shoreDist);
+          float ripple = sin(shoreDist * 52.0 - t * 2.5 + n1 * 5.6);
+          float foam1 = smoothstep(0.64, 0.91, ripple) * foamBand;
+          float ripple2 = sin(shoreDist * 32.0 - t * 1.8 - n2 * 4.4);
+          float foam2 = smoothstep(0.76, 0.95, ripple2) * foamBand * 0.45;
+          float foamEdge = (1.0 - smoothstep(0.0, 0.058, shoreDist)) * (0.58 + 0.42 * n2);
+          float foam = clamp(max(max(foam1 * 0.64, foam2), foamEdge), 0.0, 1.0);
+          vec3 foamCol = mix(vec3(0.64, 0.74, 0.86), vec3(0.98, 0.995, 1.0), clamp(uSunInt * 0.80, 0.25, 1.0));
+          waterCol = mix(waterCol, foamCol, foam * 0.78);
         }
 
         // 5) 光照 + 阳光高光 + 菲涅耳天空反射

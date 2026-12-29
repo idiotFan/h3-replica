@@ -2668,8 +2668,26 @@ export class Battle {
     this.ui.removeStackLabel(st);
     if (st.auraRing) st.auraRing.visible = false;
     if (st.defCrest) st.defCrest.visible = false;
+    const soulCol = st.type === 'dragon' ? 0xff6b20 : (st.type === 'angel' ? 0xfde047 : (st.type === 'ghost' || st.type === 'skeleton' ? 0x7dd3fc : (st.side === 0 ? 0x93c5fd : 0xfca5a5)));
     this.particles.burst(mesh.position.x, 1.0, mesh.position.z,
-      { color: st.type === 'ghost' ? 0x7dd3fc : 0xc8c0b4, n: 22, speed: 1.5, up: 2.8, life: 1.05 });
+      { color: soulCol, n: 26, speed: 1.7, up: 3.1, life: 1.05 });
+    // 全灭震撼魂环与升腾英灵光柱（强化歼灭整支部队的仪式感，播完即刻释放零泄漏）
+    const deathRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.32, 0.56, 24),
+      new THREE.MeshBasicMaterial({ color: soulCol, transparent: true, opacity: 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    deathRing.rotation.x = -Math.PI / 2;
+    deathRing.position.set(mesh.position.x, UNIT_Y + 0.06, mesh.position.z);
+    this.root.add(deathRing);
+    Tweens.add({
+      dur: this.dur(0.55), ease: easeOut,
+      onUpdate: k => {
+        if (this._disposed) return;
+        deathRing.scale.setScalar(1 + k * 2.1);
+        deathRing.material.opacity = 0.85 * (1 - k);
+      },
+      onDone: () => { if (!this._disposed) { disposeObject3D(deathRing); this.root.remove(deathRing); } },
+    });
     if (mesh.userData.hasSkeleton) {
       // 真实骨骼倒地动画（跪倒/折翼/倒伏），不再硬板纸侧翻！
       playRigAnim(mesh, 'death', { fade: 0.06, timeScale: this.speedMult, force: true });
@@ -2726,12 +2744,18 @@ export class Battle {
     tip.rotation.x = Math.PI / 2;
     tip.position.z = 0.42;
     const trail = new THREE.Mesh(
-      new THREE.ConeGeometry(0.055, 0.56, 5),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.58, depthWrite: false })
+      new THREE.ConeGeometry(0.068, 0.68, 5),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.66, blending: THREE.AdditiveBlending, depthWrite: false })
     );
     trail.rotation.x = -Math.PI / 2;
-    trail.position.z = -0.58;
-    grp.add(shaft, tip, trail);
+    trail.position.z = -0.60;
+    // 十字立体箭羽（提升远程射击/箭雨/弩车飞行辨识度）
+    const fletchMat = new THREE.MeshBasicMaterial({ color: 0xfff8e1, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
+    const fl1 = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.22), fletchMat);
+    fl1.position.set(0, 0, -0.32); fl1.rotation.x = Math.PI / 2;
+    const fl2 = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.22), fletchMat);
+    fl2.position.set(0, 0, -0.32); fl2.rotation.y = Math.PI / 2; fl2.rotation.x = Math.PI / 2;
+    grp.add(shaft, tip, trail, fl1, fl2);
     grp.position.copy(from);
     this.root.add(grp);
     const prev = from.clone();
@@ -3395,6 +3419,19 @@ export class Battle {
       const w = this.hexWorld(target.col, target.row);
       this.lightning(new THREE.Vector3(w.x + rand(-1, 1), 9, w.z + rand(-1, 1)), new THREE.Vector3(w.x, 0.6, w.z), 0x9fd8ff);
       this.lightning(new THREE.Vector3(w.x + rand(-1, 1), 9, w.z + rand(-1, 1)), new THREE.Vector3(w.x, 0.6, w.z), 0xc8e8ff);
+      this.particles.burst(w.x, 0.8, w.z, { color: 0x7dd3fc, n: 20, speed: 2.8, up: 2.0, life: 0.45 });
+      const impRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.28, 0.52, 24),
+        new THREE.MeshBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.92, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      impRing.rotation.x = -Math.PI / 2;
+      impRing.position.set(w.x, UNIT_Y + 0.08, w.z);
+      this.root.add(impRing);
+      Tweens.add({
+        dur: this.dur(0.36), ease: easeOut,
+        onUpdate: k => { if (!this._disposed) { impRing.scale.setScalar(1 + k * 2.2); impRing.material.opacity = 0.92 * (1 - k); } },
+        onDone: () => { if (!this._disposed) { disposeObject3D(impRing); this.root.remove(impRing); } },
+      });
       this.shake(0.18);
       Tweens.delay(this.dur(0.15), () => {
         const kills = this.applyDamage(target, dmg, 'bolt');
