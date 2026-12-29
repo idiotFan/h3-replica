@@ -398,7 +398,8 @@ export class Minimap {
       c.restore();
     }
 
-    // 5) 精致深墨色海岸线轮廓 + 柔白近岸浪花高光（赋予羊皮纸奇幻海图级清晰度）
+    // 5) 精致深墨色海岸线轮廓 + 柔白近岸浪花高光（赋予羊皮纸奇幻海图级清晰度），并缓存海岸边供动态已探索水纹轮廓使用
+    this._coastEdges = [];
     c.save();
     c.lineCap = 'round';
     // 先沿海水侧画柔和浅浪高光
@@ -408,10 +409,10 @@ export class Minimap {
     for (let x = 0; x < MAP.W; x++) for (let y = 0; y < MAP.H; y++) {
       if (!isLand(x, y)) continue;
       const x0 = x * s, y0 = y * s, x1 = (x + 1) * s, y1 = (y + 1) * s;
-      if (isWater(x, y - 1)) { c.moveTo(x0, y0 - 0.7); c.lineTo(x1, y0 - 0.7); }
-      if (isWater(x, y + 1)) { c.moveTo(x0, y1 + 0.7); c.lineTo(x1, y1 + 0.7); }
-      if (isWater(x - 1, y)) { c.moveTo(x0 - 0.7, y0); c.lineTo(x0 - 0.7, y1); }
-      if (isWater(x + 1, y)) { c.moveTo(x1 + 0.7, y0); c.lineTo(x1 + 0.7, y1); }
+      if (isWater(x, y - 1)) { c.moveTo(x0, y0 - 0.7); c.lineTo(x1, y0 - 0.7); this._coastEdges.push({ x, y, dx: 0, dy: -1 }); }
+      if (isWater(x, y + 1)) { c.moveTo(x0, y1 + 0.7); c.lineTo(x1, y1 + 0.7); this._coastEdges.push({ x, y, dx: 0, dy: 1 }); }
+      if (isWater(x - 1, y)) { c.moveTo(x0 - 0.7, y0); c.lineTo(x0 - 0.7, y1); this._coastEdges.push({ x, y, dx: -1, dy: 0 }); }
+      if (isWater(x + 1, y)) { c.moveTo(x1 + 0.7, y0); c.lineTo(x1 + 0.7, y1); this._coastEdges.push({ x, y, dx: 1, dy: 0 }); }
     }
     c.stroke();
     // 再沿陆海交界勾勒暗墨岸线
@@ -428,7 +429,7 @@ export class Minimap {
     }
     c.stroke();
 
-    // 6) 复古羊皮纸海图暗角与极淡航海罗盘纬线（不干扰任何单位/战略图标辨识度）
+    // 6) 复古羊皮纸海图暗角、淡雅航海罗盘纬线 + 边角微雕风向罗盘花与海图比例尺（位于强制远海边框，绝不遮挡陆地/城堡/按钮）
     c.strokeStyle = 'rgba(245, 224, 176, 0.06)';
     c.lineWidth = 0.7;
     c.beginPath();
@@ -444,6 +445,34 @@ export class Minimap {
     vig.addColorStop(1, 'rgba(10, 8, 6, 0.24)');
     c.fillStyle = vig;
     c.fillRect(0, 0, SIZE, SIZE);
+
+    // 6b) 右下角淡金古海图八芒罗盘玫瑰（位于强制外海角 152,152，雅致通透零遮挡）
+    const rcx = SIZE - 14.5, rcy = SIZE - 14.5;
+    c.strokeStyle = 'rgba(246, 220, 152, 0.24)';
+    c.lineWidth = 0.7;
+    c.beginPath();
+    c.arc(rcx, rcy, 8.2, 0, Math.PI * 2);
+    c.stroke();
+    drawStar4(c, rcx, rcy, 7.6, 1.8);
+    c.fillStyle = 'rgba(246, 220, 152, 0.26)';
+    c.fill();
+    c.strokeStyle = 'rgba(255, 240, 194, 0.34)';
+    c.lineWidth = 0.65;
+    c.stroke();
+    c.fillStyle = 'rgba(255, 242, 200, 0.42)';
+    c.font = 'bold 6px Georgia, serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText('N', rcx, rcy - 10.6);
+
+    // 6c) 左下角淡金古海图微比例尺（位于强制外海边，零干扰）
+    const sx0 = 6.5, sy0 = SIZE - 6.5;
+    c.strokeStyle = 'rgba(246, 220, 152, 0.30)';
+    c.lineWidth = 0.9;
+    c.beginPath();
+    c.moveTo(sx0, sy0 - 2.2); c.lineTo(sx0, sy0); c.lineTo(sx0 + 18, sy0); c.lineTo(sx0 + 18, sy0 - 2.2);
+    c.moveTo(sx0 + 9, sy0 - 1.6); c.lineTo(sx0 + 9, sy0);
+    c.stroke();
     c.restore();
   }
 
@@ -466,6 +495,45 @@ export class Minimap {
       for (let x = 0; x < MAP.W; x++) for (let y = 0; y < MAP.H; y++)
         if (!exp[x][y] && !(ty[x] && ty[x][y] === 'water'))
           c.fillRect(Math.floor(x * s), Math.floor(y * s), Math.ceil(s), Math.ceil(s));
+    }
+    // Wave 11：古羊皮纸海图双层贴岸水纹等深波线（严格仅绘制在已探索海岸线外侧海面，绝不透雾！）
+    if (this._coastEdges && this._coastEdges.length) {
+      const ripBreath = 0.5 + 0.5 * Math.sin(now / 1100);
+      c.save();
+      c.lineCap = 'round';
+      // 内环柔和近岸等深线
+      c.strokeStyle = `rgba(218, 242, 255, ${(0.22 + ripBreath * 0.10).toFixed(2)})`;
+      c.lineWidth = 0.85;
+      c.beginPath();
+      for (let i = 0; i < this._coastEdges.length; i++) {
+        const e = this._coastEdges[i];
+        if (exp && !(exp[e.x] && exp[e.x][e.y])) continue;
+        const x0 = e.x * s, y0 = e.y * s, x1 = (e.x + 1) * s, y1 = (e.y + 1) * s;
+        const off = 1.65 + ripBreath * 0.35;
+        if (e.dy === -1) { c.moveTo(x0, y0 - off); c.lineTo(x1, y0 - off); }
+        else if (e.dy === 1) { c.moveTo(x0, y1 + off); c.lineTo(x1, y1 + off); }
+        else if (e.dx === -1) { c.moveTo(x0 - off, y0); c.lineTo(x0 - off, y1); }
+        else if (e.dx === 1) { c.moveTo(x1 + off, y0); c.lineTo(x1 + off, y1); }
+      }
+      c.stroke();
+      // 外环淡雅海图虚线波纹
+      c.strokeStyle = `rgba(186, 226, 248, ${(0.12 + (1 - ripBreath) * 0.08).toFixed(2)})`;
+      c.lineWidth = 0.65;
+      c.setLineDash([2.2, 2.2]);
+      c.beginPath();
+      for (let i = 0; i < this._coastEdges.length; i++) {
+        const e = this._coastEdges[i];
+        if (exp && !(exp[e.x] && exp[e.x][e.y])) continue;
+        const x0 = e.x * s, y0 = e.y * s, x1 = (e.x + 1) * s, y1 = (e.y + 1) * s;
+        const off2 = 3.55 - ripBreath * 0.30;
+        if (e.dy === -1) { c.moveTo(x0, y0 - off2); c.lineTo(x1, y0 - off2); }
+        else if (e.dy === 1) { c.moveTo(x0, y1 + off2); c.lineTo(x1, y1 + off2); }
+        else if (e.dx === -1) { c.moveTo(x0 - off2, y0); c.lineTo(x0 - off2, y1); }
+        else if (e.dx === 1) { c.moveTo(x1 + off2, y0); c.lineTo(x1 + off2, y1); }
+      }
+      c.stroke();
+      c.setLineDash([]);
+      c.restore();
     }
     const vis = this.world.visible;
     // 1) 敌方势力淡红警戒光晕（已探索可见野怪 3×3 警戒圈 / 敌堡 / 当前可见敌方英雄）
@@ -499,6 +567,14 @@ export class Minimap {
         c.lineWidth = 1.0;
         c.stroke();
       } else if (o.kind === 'enemyCastle') {
+        // Wave 11：已探明敌方城堡任务目标脉动赤金信标环（严格不透雾）
+        c.save();
+        c.lineWidth = 1.0;
+        c.strokeStyle = `rgba(248, 113, 113, ${((1 - radarWave2) * 0.62).toFixed(2)})`;
+        c.beginPath();
+        c.arc(cx, cy, 4.0 + radarWave2 * 5.8, 0, Math.PI * 2);
+        c.stroke();
+        c.restore();
         drawDiamond(c, cx, cy, 3.8);
         c.fillStyle = '#dc2626';
         c.fill();
@@ -558,6 +634,16 @@ export class Minimap {
         } else {
           const isMajorPoi = lk === 'obelisk' || lk === 'shrine' || lk === 'dragon_utopia' ||
             lk === 'vault' || lk === 'library' || lk === 'university' || lk === 'seer_hut' || lk === 'mana_vortex';
+          // Wave 11：已探明未参悟远古方尖碑青金任务目标脉动信标环（引导圣杯主线探索，严守不透雾）
+          if (lk === 'obelisk') {
+            c.save();
+            c.lineWidth = 0.95;
+            c.strokeStyle = `rgba(56, 189, 248, ${((1 - radarWave1) * 0.64).toFixed(2)})`;
+            c.beginPath();
+            c.arc(cx, cy, 3.4 + radarWave1 * 4.8, 0, Math.PI * 2);
+            c.stroke();
+            c.restore();
+          }
           drawStar4(c, cx, cy, isMajorPoi ? 3.4 : 2.7, isMajorPoi ? 1.3 : 1.05);
           c.fillStyle = lk === 'dragon_utopia' ? '#fbbf24' : (isMajorPoi ? '#22d3ee' : '#34d399');
           c.fill();
@@ -715,11 +801,19 @@ export class Minimap {
       c.restore();
     }
     const hx = (h.x + 0.5) * s, hy = (h.y + 0.5) * s;
-    c.strokeStyle = `rgba(255,215,107,${(0.45 + pulse * 0.45).toFixed(2)})`;
+    // Wave 11：当前活跃英雄金青双频脉动定位信标环（柔和青辉扩散波 + 鎏金呼吸内环）
+    c.save();
+    c.strokeStyle = `rgba(56, 189, 248, ${((1 - radarWave1) * 0.58).toFixed(2)})`;
+    c.lineWidth = 0.95;
+    c.beginPath();
+    c.arc(hx, hy, 4.4 + radarWave1 * 5.6, 0, Math.PI * 2);
+    c.stroke();
+    c.strokeStyle = `rgba(255, 215, 107, ${(0.50 + pulse * 0.44).toFixed(2)})`;
     c.lineWidth = 1.25;
     c.beginPath();
-    c.arc(hx, hy, 4.6 + pulse * 1.2, 0, Math.PI * 2);
+    c.arc(hx, hy, 4.6 + pulse * 1.15, 0, Math.PI * 2);
     c.stroke();
+    c.restore();
     c.fillStyle = Math.floor(performance.now() / 400) % 2 ? '#ffffff' : '#3b82f6';
     c.beginPath();
     c.arc(hx, hy, 3.4, 0, Math.PI * 2);
