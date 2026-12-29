@@ -153,6 +153,31 @@ export function getWoodTexture() {
   return tex;
 }
 
+function getSearchlightBeamTexture() {
+  const k = 'searchlight_beam_fade';
+  if (TEX_CACHE.has(k)) return TEX_CACHE.get(k);
+  const cv = document.createElement('canvas');
+  cv.width = 32;
+  cv.height = 128;
+  const ctx = cv.getContext('2d');
+  // ConeGeometry 顶点 (v=1 -> 画布顶部 y=0) 在灯笼源头最亮，敞口末端 (v=0 -> 画布底部 y=128) 平滑羽化至完全透明，彻底消除硬切圆口！
+  const gr = ctx.createLinearGradient(0, 0, 0, 128);
+  gr.addColorStop(0.00, 'rgba(255,250,210,0.92)');
+  gr.addColorStop(0.18, 'rgba(255,238,160,0.68)');
+  gr.addColorStop(0.48, 'rgba(255,228,132,0.28)');
+  gr.addColorStop(0.78, 'rgba(255,220,115,0.06)');
+  gr.addColorStop(1.00, 'rgba(255,220,115,0.00)');
+  ctx.fillStyle = gr;
+  ctx.fillRect(0, 0, 32, 128);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.userData.shared = true;
+  TEX_CACHE.set(k, tex);
+  return tex;
+}
+
 // ---------- 辅助构建函数（PBR Standard 兼具金属屋顶与石材凹凸质感，校准 envMapIntensity 防发白、关闭自阴影防变黑） ----------
 const matL = (color, extra = {}) => new THREE.MeshStandardMaterial({
   color,
@@ -510,15 +535,13 @@ export function makeLandmarkMesh(kind) {
       beacon.userData.lamp = true;
       const beamPivot = new THREE.Group();
       beamPivot.position.set(0, 2.68, 0);
-      const cone = new THREE.Mesh(
-        new THREE.ConeGeometry(0.56, 3.2, 10, 1, true),
-        new THREE.MeshBasicMaterial({
-          color: 0xffe88c, transparent: true, opacity: 0.24,
-          side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
-        })
-      );
+      const towerBeamMat = new THREE.MeshBasicMaterial({
+        map: getSearchlightBeamTexture(), color: 0xffe88c, transparent: true, opacity: 0.55,
+        side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+      });
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.62, 3.4, 16, 1, true), towerBeamMat);
       cone.rotation.z = Math.PI / 2;
-      cone.position.x = 1.6;
+      cone.position.x = 1.7;
       cone.receiveShadow = false;
       cone.userData.lamp = true;
       beamPivot.add(cone);
@@ -883,16 +906,25 @@ export function makeLandmarkMesh(kind) {
       addMesh(g, new THREE.OctahedronGeometry(0.14), goldMat, 0, 3.78, 0, false);
       const beamHub = new THREE.Group();
       beamHub.position.set(0, 2.86, 0);
-      const beamMat = new THREE.MeshBasicMaterial({
-        color: 0xfef08a, transparent: true, opacity: 0.30,
+      const beamTex = getSearchlightBeamTexture();
+      const beamOuterMat = new THREE.MeshBasicMaterial({
+        map: beamTex, color: 0xfef08a, transparent: true, opacity: 0.52,
+        side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+      });
+      const beamCoreMat = new THREE.MeshBasicMaterial({
+        map: beamTex, color: 0xfffbeb, transparent: true, opacity: 0.42,
         side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
       });
       for (const dir of [-1, 1]) {
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.4, 8, 1, true), beamMat);
-        cone.rotation.z = dir * Math.PI / 2;
-        cone.position.x = dir * 1.3;
-        cone.receiveShadow = false;
-        beamHub.add(cone);
+        const outerCone = new THREE.Mesh(new THREE.ConeGeometry(0.66, 3.0, 16, 1, true), beamOuterMat);
+        outerCone.rotation.z = dir * Math.PI / 2;
+        outerCone.position.x = dir * 1.55;
+        outerCone.receiveShadow = false;
+        const coreCone = new THREE.Mesh(new THREE.ConeGeometry(0.28, 2.4, 12, 1, true), beamCoreMat);
+        coreCone.rotation.z = dir * Math.PI / 2;
+        coreCone.position.x = dir * 1.25;
+        coreCone.receiveShadow = false;
+        beamHub.add(outerCone, coreCone);
       }
       g.add(beamHub);
       g.userData.beaconSpin = beamHub;

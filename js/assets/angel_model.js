@@ -180,10 +180,10 @@ export function createSculptedAngel(side = 0) {
   const bHead = new THREE.Bone(); bHead.name = 'Head'; bHead.position.set(0, 0.34, 0.02); bChest.add(bHead);
 
   const bArmL = new THREE.Bone(); bArmL.name = 'ArmL'; bArmL.position.set(-0.24, 0.22, 0); bChest.add(bArmL);
-  const bForearmL = new THREE.Bone(); bForearmL.name = 'ForearmL'; bForearmL.position.set(-0.08, -0.26, 0.04); bArmL.add(bForearmL);
+  const bForearmL = new THREE.Bone(); bForearmL.name = 'ForearmL'; bForearmL.position.set(-0.055, -0.24, 0.02); bArmL.add(bForearmL);
 
   const bArmR = new THREE.Bone(); bArmR.name = 'ArmR'; bArmR.position.set(0.24, 0.22, 0); bChest.add(bArmR);
-  const bForearmR = new THREE.Bone(); bForearmR.name = 'ForearmR'; bForearmR.position.set(0.08, -0.26, 0.06); bArmR.add(bForearmR);
+  const bForearmR = new THREE.Bone(); bForearmR.name = 'ForearmR'; bForearmR.position.set(0.055, -0.24, 0.02); bArmR.add(bForearmR);
 
   const bWingLIn = new THREE.Bone(); bWingLIn.name = 'WingLInner'; bWingLIn.position.set(-0.14, 0.22, -0.14); bChest.add(bWingLIn);
   const bWingLOut = new THREE.Bone(); bWingLOut.name = 'WingLOuter'; bWingLOut.position.set(-0.46, 0.22, -0.06); bWingLIn.add(bWingLOut);
@@ -196,12 +196,17 @@ export function createSculptedAngel(side = 0) {
   const bones = [bRoot, bPelvis, bChest, bHead, bArmL, bForearmL, bArmR, bForearmR, bWingLIn, bWingLOut, bWingRIn, bWingROut, bCape];
   root.add(bRoot);
 
-  // 2) 下身：流畅折褶圣袍（带鎏金裙边）+ 外倾绯红战裙绶带（零穿模）+ 多层象牙白/鎏金裙甲护腰 + 银甲护胫
-  const skirt = makePart(geoOf('ang_skirt', () => new THREE.CylinderGeometry(0.17, 0.33, 0.64, 14)), robeMat, 0, -0.34, 0);
+  // 2) 下身：流畅折褶圣袍（带鎏金裙边）+ 实心叠层腹甲腰柱（无缝贯通髋部与胸甲，任何视角/动作零镂空！）+ 外倾绯红战裙 + 多层裙甲
+  const skirt = makePart(geoOf('ang_skirt', () => new THREE.CylinderGeometry(0.18, 0.33, 0.64, 14)), robeMat, 0, -0.34, 0);
   const skirtHem = makePart(geoOf('ang_shem', () => new THREE.TorusGeometry(0.328, 0.022, 6, 18)), goldMat, 0, -0.65, 0, Math.PI / 2);
-  const waistBelt = makePart(geoOf('ang_belt', () => new THREE.CylinderGeometry(0.195, 0.195, 0.105, 12)), goldMat, 0, -0.02, 0);
-  const beltBuckle = makePart(geoOf('ang_buckle', () => new THREE.OctahedronGeometry(0.058, 0)), bladeMat, 0, -0.02, 0.21, 0, 0, 0, false);
-  // ★ 锥形圣袍（y=-0.02 处 r=0.17 -> y=-0.66 处 r=0.33，斜率 +0.25），前绶带需 rx=-0.255 使底端向前(+Z)外展贴合，彻底零穿模！
+  // 实心雕塑腰腹核心柱（从骨盆 y=-0.04 一直向上贯入胸甲内部 y=+0.34，配球形腰关节 + 双道鎏金腹甲叠环）
+  const abdomenCore = makePart(geoOf('ang_abd_core', () => new THREE.CylinderGeometry(0.172, 0.192, 0.38, 12)), ivoryMat, 0, 0.15, 0);
+  const waistJointBall = makePart(geoOf('ang_wjoint', () => new THREE.SphereGeometry(0.172, 12, 10)), ivoryMat, 0, 0.30, 0);
+  const fauldRib1 = makePart(geoOf('ang_fauld1', () => new THREE.TorusGeometry(0.184, 0.028, 8, 16)), goldMat, 0, 0.09, 0, Math.PI / 2);
+  const fauldRib2 = makePart(geoOf('ang_fauld2', () => new THREE.TorusGeometry(0.176, 0.026, 8, 16)), goldMat, 0, 0.18, 0, Math.PI / 2);
+  const waistBelt = makePart(geoOf('ang_belt', () => new THREE.CylinderGeometry(0.205, 0.205, 0.125, 14)), goldMat, 0, 0.00, 0);
+  const beltBuckle = makePart(geoOf('ang_buckle', () => new THREE.OctahedronGeometry(0.062, 0)), bladeMat, 0, 0.00, 0.215, 0, 0, 0, false);
+  // ★ 锥形圣袍（y=-0.02 处 r=0.18 -> y=-0.66 处 r=0.33，斜率 +0.25），前绶带需 rx=-0.255 使底端向前(+Z)外展贴合，彻底零穿模！
   const tabardF = makePart(geoOf('ang_tabard', () => new THREE.BoxGeometry(0.15, 0.56, 0.036)), sashMat, 0, -0.32, 0.275, -0.255);
   const tabardTrim = makePart(geoOf('ang_ttrim', () => new THREE.BoxGeometry(0.175, 0.055, 0.044)), goldMat, 0, -0.57, 0.340, -0.255);
   const tabardStripe = makePart(geoOf('ang_tstripe', () => new THREE.BoxGeometry(0.032, 0.48, 0.042)), goldMat, 0, -0.32, 0.283, -0.255);
@@ -227,19 +232,21 @@ export function createSculptedAngel(side = 0) {
   const kneeR = makePart(kneeGeo, goldMat, 0.10, -0.38, 0.085);
   const bootL = makePart(geoOf('ang_boot', () => new THREE.BoxGeometry(0.095, 0.085, 0.17)), goldMat, -0.10, -0.68, 0.06);
   const bootR = makePart(geoOf('ang_boot', () => new THREE.BoxGeometry(0.095, 0.085, 0.17)), goldMat, 0.10, -0.68, 0.06);
-  bPelvis.add(skirt, skirtHem, waistBelt, beltBuckle, tabardF, tabardTrim, tabardStripe, legL, legR, kneeL, kneeR, bootL, bootR);
+  bPelvis.add(skirt, skirtHem, abdomenCore, waistJointBall, fauldRib1, fauldRib2, waistBelt, beltBuckle, tabardF, tabardTrim, tabardStripe, legL, legR, kneeL, kneeR, bootL, bootR);
 
-  // 3) 胸甲：象牙白精锻内甲 + 鎏金雕花胸甲片 + V形金饰肋线 + 炽光胸徽
-  const cuirass = makePart(geoOf('ang_chest', () => new THREE.CylinderGeometry(0.21, 0.16, 0.42, 12)), ivoryMat, 0, 0.10, 0);
-  const chestPlate = makePart(geoOf('ang_cplate', () => new THREE.SphereGeometry(0.19, 10, 8)), goldMat, 0, 0.14, 0.065);
-  chestPlate.scale.set(1.06, 1.0, 0.66);
-  const chestRibGeo = geoOf('ang_crib', () => new THREE.BoxGeometry(0.18, 0.028, 0.03));
-  const ribL = makePart(chestRibGeo, goldMat, -0.09, 0.19, 0.165, 0, -0.22, -0.32);
-  const ribR = makePart(chestRibGeo, goldMat, 0.09, 0.19, 0.165, 0, 0.22, 0.32);
-  const emblem = makePart(geoOf('ang_emblem', () => new THREE.OctahedronGeometry(0.075, 0)), bladeMat, 0, 0.16, 0.195, 0, 0, 0, false);
-  const collar = makePart(geoOf('ang_collar', () => new THREE.TorusGeometry(0.135, 0.036, 8, 16)), goldMat, 0, 0.29, 0, Math.PI / 2);
-  const gorget = makePart(geoOf('ang_gorget', () => new THREE.TorusGeometry(0.155, 0.02, 6, 16)), ivoryMat, 0, 0.26, 0.02, Math.PI / 2);
-  bChest.add(cuirass, chestPlate, ribL, ribR, emblem, collar, gorget);
+  // 3) 胸甲：饱满象牙白精锻胸腹甲（向下延伸与腰腹核心深叠合）+ 鎏金雕花胸甲片 + 下腹盾片 + 颈柱
+  const cuirass = makePart(geoOf('ang_chest', () => new THREE.CylinderGeometry(0.228, 0.172, 0.50, 14)), ivoryMat, 0, 0.06, 0);
+  const chestPlate = makePart(geoOf('ang_cplate', () => new THREE.SphereGeometry(0.205, 12, 10)), goldMat, 0, 0.14, 0.065);
+  chestPlate.scale.set(1.08, 1.04, 0.68);
+  const plackart = makePart(geoOf('ang_plackart', () => new THREE.CylinderGeometry(0.185, 0.155, 0.22, 12)), goldMat, 0, -0.09, 0.025);
+  const chestRibGeo = geoOf('ang_crib', () => new THREE.BoxGeometry(0.19, 0.030, 0.032));
+  const ribL = makePart(chestRibGeo, goldMat, -0.09, 0.19, 0.175, 0, -0.22, -0.32);
+  const ribR = makePart(chestRibGeo, goldMat, 0.09, 0.19, 0.175, 0, 0.22, 0.32);
+  const emblem = makePart(geoOf('ang_emblem', () => new THREE.OctahedronGeometry(0.075, 0)), bladeMat, 0, 0.16, 0.205, 0, 0, 0, false);
+  const neckCore = makePart(geoOf('ang_neck', () => new THREE.CylinderGeometry(0.078, 0.095, 0.15, 10)), silverMat, 0, 0.32, 0.01);
+  const collar = makePart(geoOf('ang_collar', () => new THREE.TorusGeometry(0.14, 0.038, 8, 16)), goldMat, 0, 0.29, 0, Math.PI / 2);
+  const gorget = makePart(geoOf('ang_gorget', () => new THREE.TorusGeometry(0.162, 0.022, 6, 16)), ivoryMat, 0, 0.26, 0.02, Math.PI / 2);
+  bChest.add(cuirass, chestPlate, plackart, ribL, ribR, emblem, neckCore, collar, gorget);
 
   // 4) 头部：圣翼战盔 + T形深钢面甲缝 + 鎏金冠冕脊饰 + 太阳翼盔羽 + 双层圣光环（配四向星芒）
   const head = makePart(geoOf('ang_head', () => new THREE.SphereGeometry(0.128, 12, 10)), skinMat, 0, 0.09, 0);
@@ -275,41 +282,53 @@ export function createSculptedAngel(side = 0) {
   }
   bHead.add(head, helmDome, helmCheekL, helmCheekR, visorBar, nasalGuard, crown, helmComb, diademCrest, diademGem, helmWingL, helmWingR, haloOuter, haloInner);
 
-  // 5) 双臂 + 多层鎏金/象牙白叠层护肩 + 臂甲 + 炽金符文能量鞘圣剑
-  const pauldronGeo = geoOf('ang_pauld', () => new THREE.SphereGeometry(0.125, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.65));
-  const pauldronSubGeo = geoOf('ang_pauld_sub', () => new THREE.CylinderGeometry(0.115, 0.135, 0.075, 10, 1, true));
-  const pauldronFinGeo = geoOf('ang_pauld_fin', () => new THREE.BoxGeometry(0.026, 0.065, 0.17));
-  const upperArmGeo = geoOf('ang_uarm', () => new THREE.CylinderGeometry(0.055, 0.048, 0.26, 8));
-  const foreArmGeo = geoOf('ang_farm', () => new THREE.CylinderGeometry(0.050, 0.043, 0.26, 8));
-  const vambraceRimGeo = geoOf('ang_vrim', () => new THREE.TorusGeometry(0.052, 0.012, 6, 12));
+  // 5) 双臂：厚实球形肩/肘无缝装甲关节 + 多层鎏金/象牙白叠层护肩 + 宽厚臂甲护手 + 炽金符文能量鞘圣剑
+  const pauldronGeo = geoOf('ang_pauld', () => new THREE.SphereGeometry(0.132, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.66));
+  const pauldronSubGeo = geoOf('ang_pauld_sub', () => new THREE.CylinderGeometry(0.118, 0.140, 0.08, 10, 1, true));
+  const pauldronFinGeo = geoOf('ang_pauld_fin', () => new THREE.BoxGeometry(0.028, 0.068, 0.18));
+  const shoulderJointGeo = geoOf('ang_sh_joint', () => new THREE.SphereGeometry(0.082, 10, 8));
+  const upperArmGeo = geoOf('ang_uarm', () => new THREE.CylinderGeometry(0.074, 0.066, 0.28, 10));
+  const elbowCopGeo = geoOf('ang_elbow', () => new THREE.SphereGeometry(0.070, 10, 8));
+  const elbowWingGeo = geoOf('ang_ewing', () => new THREE.ConeGeometry(0.045, 0.11, 4));
+  const foreArmGeo = geoOf('ang_farm', () => new THREE.CylinderGeometry(0.066, 0.058, 0.26, 10));
+  const vambraceRimGeo = geoOf('ang_vrim', () => new THREE.TorusGeometry(0.066, 0.015, 6, 14));
+  const gauntletGeo = geoOf('ang_hand', () => new THREE.SphereGeometry(0.062, 10, 8));
 
   bArmL.add(
+    makePart(shoulderJointGeo, silverMat, 0.0, 0.0, 0.0),
     makePart(pauldronGeo, goldMat, -0.02, 0.05, 0, 0, 0, 0.35),
     makePart(pauldronSubGeo, ivoryMat, -0.05, -0.02, 0, 0, 0, 0.38),
-    makePart(pauldronFinGeo, goldMat, -0.02, 0.12, 0, 0, 0, 0.32),
-    makePart(upperArmGeo, silverMat, -0.04, -0.12, 0.02, 0, 0, -0.20)
+    makePart(pauldronFinGeo, goldMat, -0.02, 0.125, 0, 0, 0, 0.32),
+    makePart(upperArmGeo, silverMat, -0.028, -0.12, 0.01, -0.08, 0, -0.22)
   );
   bForearmL.add(
-    makePart(foreArmGeo, goldMat, -0.02, -0.10, 0.05, -0.35, 0, -0.10),
-    makePart(vambraceRimGeo, ivoryMat, -0.01, -0.03, 0.03, Math.PI / 2 - 0.35, 0, -0.10),
-    makePart(geoOf('ang_hand', () => new THREE.SphereGeometry(0.046, 8, 6)), skinMat, -0.03, -0.23, 0.10)
+    makePart(elbowCopGeo, goldMat, 0, 0, 0),
+    makePart(elbowWingGeo, goldMat, -0.055, 0.01, -0.02, 0, 0, 1.25),
+    makePart(foreArmGeo, goldMat, -0.01, -0.11, 0.045, -0.38, 0, -0.08),
+    makePart(vambraceRimGeo, ivoryMat, -0.006, -0.06, 0.026, Math.PI / 2 - 0.38, 0, -0.08),
+    makePart(vambraceRimGeo, ivoryMat, -0.014, -0.18, 0.075, Math.PI / 2 - 0.38, 0, -0.08),
+    makePart(gauntletGeo, goldMat, -0.02, -0.22, 0.095)
   );
 
   bArmR.add(
+    makePart(shoulderJointGeo, silverMat, 0.0, 0.0, 0.0),
     makePart(pauldronGeo, goldMat, 0.02, 0.05, 0, 0, 0, -0.35),
     makePart(pauldronSubGeo, ivoryMat, 0.05, -0.02, 0, 0, 0, -0.38),
-    makePart(pauldronFinGeo, goldMat, 0.02, 0.12, 0, 0, 0, -0.32),
-    makePart(upperArmGeo, silverMat, 0.04, -0.12, 0.02, 0, 0, 0.20)
+    makePart(pauldronFinGeo, goldMat, 0.02, 0.125, 0, 0, 0, -0.32),
+    makePart(upperArmGeo, silverMat, 0.028, -0.12, 0.01, -0.08, 0, 0.22)
   );
   bForearmR.add(
-    makePart(foreArmGeo, goldMat, 0.02, -0.10, 0.05, -0.45, 0, 0.10),
-    makePart(vambraceRimGeo, ivoryMat, 0.01, -0.03, 0.03, Math.PI / 2 - 0.45, 0, 0.10),
-    makePart(geoOf('ang_hand', () => new THREE.SphereGeometry(0.046, 8, 6)), skinMat, 0.03, -0.22, 0.12)
+    makePart(elbowCopGeo, goldMat, 0, 0, 0),
+    makePart(elbowWingGeo, goldMat, 0.055, 0.01, -0.02, 0, 0, -1.25),
+    makePart(foreArmGeo, goldMat, 0.01, -0.11, 0.052, -0.44, 0, 0.08),
+    makePart(vambraceRimGeo, ivoryMat, 0.006, -0.06, 0.030, Math.PI / 2 - 0.44, 0, 0.08),
+    makePart(vambraceRimGeo, ivoryMat, 0.014, -0.18, 0.084, Math.PI / 2 - 0.44, 0, 0.08),
+    makePart(gauntletGeo, goldMat, 0.02, -0.22, 0.108)
   );
 
-  // 炽金符文圣剑（翼形护手 + 实心发光剑身 + 半透明叠加符文能量光鞘！）
+  // 炽金符文圣剑（翼形护手 + 实心发光剑身 + 半透明叠加符文能量光鞘，紧密握持于右铠手！）
   const sword = new THREE.Group();
-  sword.position.set(0.04, -0.20, 0.16);
+  sword.position.set(0.025, -0.21, 0.125);
   sword.rotation.set(0.68, 0, -0.08);
   const guardWingGeo = geoOf('ang_gwing', () => new THREE.ConeGeometry(0.045, 0.16, 4));
   sword.add(
