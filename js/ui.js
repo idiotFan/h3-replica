@@ -599,9 +599,30 @@ export class UI {
     this.els.queue.querySelectorAll('.q-chip').forEach(el => {
       const sid = Number(el.dataset.stackId);
       const st = stackMap.get(sid);
-      el.title = st
-        ? `${st.side === 0 ? '我方' : '敌方'} · ${st.t.name} ×${st.count} · 顶兵 ${st.topHP}/${st.t.hp} · 攻${st.t.atk}/防${st.t.def} · 速${st.t.spd + (st.spdBonus || 0)}\n悬停高亮威胁范围 · 点击查看部队实时战术档案 (I)`
-        : '悬停预览威胁范围 · 点击查看部队实时战术档案 (快捷键 I)';
+      if (st) {
+        const en = getLang() === 'en';
+        const buffs = [
+          st.defending && (en ? 'Defend' : '防御'),
+          st.blessRounds > 0 && `${en ? 'Bless' : '祝福'}(${st.blessRounds})`,
+          st.prayerRounds > 0 && `${en ? 'Prayer' : '祈祷'}(${st.prayerRounds})`,
+          st.shieldRounds > 0 && `${en ? 'Shield' : '护盾'}(${st.shieldRounds})`,
+          st.enraged && (en ? 'Enraged' : '狂怒'),
+          st.bloodlustRounds > 0 && `${en ? 'Fury' : '嗜血'}(${st.bloodlustRounds})`,
+          (st.spdBonus || 0) > 0 && (en ? 'Haste' : '加速'),
+          st.slowRounds > 0 && `${en ? 'Slow' : '减速'}(${st.slowRounds})`,
+          st.blindRounds > 0 && `${en ? 'Blind' : '失明'}(${st.blindRounds})`,
+        ].filter(Boolean);
+        const retalTxt = st.retaliationsLeft > 50
+          ? i18nT('q.retalInf', '✓ 无限反击')
+          : (st.retaliated || st.retaliationsLeft <= 0)
+            ? i18nT('q.retalSpent', '✕ 本回合已消耗反击')
+            : `${i18nT('q.retalReady', '✓ 可反击')} (${st.retaliationsLeft})`;
+        el.title = en
+          ? `${st.side === 0 ? 'Ally' : 'Enemy'} · ${unitName(st.type, st.t.name)} ×${st.count} · HP ${st.topHP}/${st.t.hp} · ATK ${st.t.atk} / DEF ${st.t.def} · DMG ${st.t.dmg[0]}-${st.t.dmg[1]} · SPD ${st.t.spd + (st.spdBonus || 0)}\n${retalTxt}${buffs.length ? ` · ${buffs.join(', ')}` : ''}\nHover for threat zone · Click to inspect (I)`
+          : `${st.side === 0 ? '我方' : '敌方'} · ${st.t.name} ×${st.count} · 生命 ${st.topHP}/${st.t.hp} · 攻${st.t.atk}/防${st.t.def} · 伤${st.t.dmg[0]}-${st.t.dmg[1]} · 速${st.t.spd + (st.spdBonus || 0)}\n${retalTxt}${buffs.length ? ` · ${buffs.join(' / ')}` : ''}\n悬停高亮威胁范围 · 点击查看部队实时战术档案 (I)`;
+      } else {
+        el.title = '悬停预览威胁范围 · 点击查看部队实时战术档案 (快捷键 I)';
+      }
       el.onmouseenter = e => this.h.onQueueHover?.(sid, e);
       el.onmouseleave = () => this.h.onQueueLeave?.();
       el.onclick = () => this.h.onQueueClick?.(sid);
@@ -610,13 +631,17 @@ export class UI {
     if (ri) ri.textContent = i18nT('bat.roundFmt', '第 {n} 回合').replace('{n}', String(round));
   }
   queueChip(st, isActive, dim = false) {
-    const statusIcon = st.blindRounds > 0 ? '<span style="color:#c084fc;font-size:10px" title="失明">👁</span>'
-      : st.enraged ? '<span style="color:#f97316;font-size:10px" title="龙血狂怒">🔥</span>'
-      : st.slowRounds > 0 ? '<span style="color:#67e8f9;font-size:10px" title="减速中">❄</span>'
-      : ((st.spdBonus || 0) > 0 || (st.prayerRounds || 0) > 0) ? '<span style="color:#fde047;font-size:10px" title="加速/祈祷中">⚡</span>'
+    const statusIcon = st.blindRounds > 0 ? '<span class="q-st" style="color:#c084fc" title="失明">👁</span>'
+      : st.enraged ? '<span class="q-st" style="color:#f97316" title="龙血狂怒">🔥</span>'
+      : st.slowRounds > 0 ? '<span class="q-st" style="color:#67e8f9" title="减速中">❄</span>'
+      : ((st.spdBonus || 0) > 0 || (st.prayerRounds || 0) > 0) ? '<span class="q-st" style="color:#fde047" title="加速/祈祷中">⚡</span>'
+      : (st.defending ? '<span class="q-st" style="color:#cbd5e1" title="防御中">🛡</span>' : '');
+    const retalDot = (st.alive && (st.retaliated || st.retaliationsLeft <= 0))
+      ? `<span class="q-noret" title="${i18nT('stk.noRetalTip', '本回合已反击')}">·</span>`
       : '';
-    return `<div class="chip q-chip ${isActive ? 'q-active' : ''}" data-stack-id="${st.id}" style="border-color:${st.side === 0 ? '#3b82f6' : '#ef4444'};cursor:pointer${dim ? ';opacity:.56' : ''}">
-      ${unitBadge(st.type, 15)}${statusIcon}${unitName(st.type, st.t.name)}<b>${st.count}</b></div>`;
+    const sideCls = st.side === 0 ? 'q-ally' : 'q-enemy';
+    return `<div class="chip q-chip ${sideCls} ${isActive ? 'q-active' : ''} ${dim ? 'q-dim' : ''}" data-stack-id="${st.id}" style="cursor:pointer">
+      ${unitBadge(st.type, 15)}${statusIcon}<span class="q-name">${unitName(st.type, st.t.name)}</span><b class="q-cnt">${st.count}</b>${retalDot}</div>`;
   }
   updateActivePanel(st, heroMp) {
     if (!st) { this.els.activeInfo.innerHTML = ''; return; }
@@ -971,10 +996,11 @@ export class UI {
     st.label.style.transform = `translate(-50%,-100%) translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`;
   }
 
-  // ---------- 飘字 ----------
+  // ---------- 飘字（弹性弹出 + 错位防重叠） ----------
   floaterAt(st, text, cls = '', delay = 0) {
     const v = st.mesh.position.clone();
-    v.y += 1.35;
+    v.y += (st.type === 'dragon' ? 1.85 : st.type === 'angel' ? 1.75 : 1.38);
+    if (cls === 'kill') v.y -= 0.22;
     this.floater3D(v, text, cls, delay);
   }
   floater3D(v3, text, cls = '', delay = 0) {
@@ -986,8 +1012,9 @@ export class UI {
       const d = document.createElement('div');
       d.className = 'floater ' + cls;
       d.textContent = text;
-      d.style.left = p.x + 'px';
-      d.style.top = p.y + 'px';
+      const jitterX = (cls === 'kill' || cls === 'crit' || cls === 'holy') ? ((Math.random() - 0.5) * 18) : ((Math.random() - 0.5) * 10);
+      d.style.left = (p.x + jitterX).toFixed(1) + 'px';
+      d.style.top = p.y.toFixed(1) + 'px';
       this.els.floaters.appendChild(d);
       d.addEventListener('animationend', () => d.remove());
     }, delay * 1000);
@@ -2104,48 +2131,87 @@ export class UI {
     render();
   }
 
-  // ---------- 详尽战役战报分析弹窗（支持切换近 8 场战役，呈现伤害占比/MVP/零伤亡勋章） ----------
+  // ---------- 商业级战报殿堂公共渲染器（MVP 焦点卡 + 相对输出进度条） ----------
+  _renderSquadBreakdownHtml(squads = []) {
+    const en = getLang() === 'en';
+    const sorted = [...squads].sort((a, b) => (b.dmg || 0) - (a.dmg || 0));
+    const totalDmg = Math.max(1, sorted.reduce((s, x) => s + (x.dmg || 0), 0));
+    const maxDmg = Math.max(1, sorted[0]?.dmg || 1);
+    const mvp = sorted[0] && (sorted[0].dmg || 0) > 0 ? sorted[0] : null;
+    const mvpShare = mvp ? Math.round(((mvp.dmg || 0) / totalDmg) * 100) : 0;
+    const mvpHtml = mvp ? `
+      <div class="br-mvp-spotlight">
+        <div class="br-mvp-ico">${unitBadge(mvp.type, 34)}</div>
+        <div class="br-mvp-meta">
+          <div class="br-mvp-kicker">${i18nT('br.mvp', '👑 全场 MVP')}</div>
+          <div class="br-mvp-name">${unitName(mvp.type, mvp.name)} <small>${en ? `Alive ${mvp.end}/${mvp.start}` : `存活 ${mvp.end}/${mvp.start}`}${mvp.lost ? ` <span class="br-lost">(-${mvp.lost})</span>` : ` <span class="br-safe">(${en ? 'No Loss' : '零伤亡'})</span>`}</small></div>
+        </div>
+        <div class="br-mvp-stat">
+          <b>${mvp.dmg || 0}</b>
+          <small>${i18nT('br.dmgShare', '伤害占比')} ${mvpShare}%</small>
+        </div>
+      </div>` : '';
+    const rowsHtml = sorted.map((sq, i) => {
+      const share = Math.round(((sq.dmg || 0) / totalDmg) * 100);
+      const relPct = Math.max(4, Math.round(((sq.dmg || 0) / maxDmg) * 100));
+      const isMvp = i === 0 && (sq.dmg || 0) > 0;
+      const survTxt = en
+        ? `Alive ${sq.end}/${sq.start}${sq.lost ? ` <small class="br-lost">(-${sq.lost})</small>` : ' <small class="br-safe">(0 lost)</small>'}`
+        : `存活 ${sq.end}/${sq.start}${sq.lost ? ` <small class="br-lost">(阵亡 ${sq.lost})</small>` : ' <small class="br-safe">(零伤亡)</small>'}`;
+      return `<div class="br-squad-row ${isMvp ? 'is-mvp' : ''}">
+        <div class="br-squad-top">
+          <span class="br-squad-id">${unitBadge(sq.type, 18)} <b>${unitName(sq.type, sq.name)}</b>${isMvp ? ` <span class="br-mvp-tag">${i18nT('br.mvp', '👑 全场 MVP')}</span>` : ''} · <span class="br-surv">${survTxt}</span></span>
+          <b class="br-dmg-val">${sq.dmg || 0} ${en ? 'DMG' : '伤'} <small>(${share}%)</small></b>
+        </div>
+        <div class="br-bar-track"><div class="br-bar-fill ${isMvp ? 'mvp' : ''}" style="width:${relPct}%"></div></div>
+      </div>`;
+    }).join('');
+    return { sorted, totalDmg, mvp, mvpHtml, rowsHtml };
+  }
+
+  // ---------- 详尽战役战报分析弹窗（支持切换近 8 场战役，呈现剧院级纹章/MVP 聚焦/伤害进度条/奖励胶囊） ----------
   openBattleReportModal(history = []) {
     if (!history.length) { this.toast('暂无历史战役记录', ''); return; }
     let idx = 0;
     const render = () => {
+      const en = getLang() === 'en';
       const lr = history[idx];
-      const squads = [...(lr.squads || [])].sort((a, b) => (b.dmg || 0) - (a.dmg || 0));
-      const totalDmg = Math.max(1, squads.reduce((s, x) => s + (x.dmg || 0), 0));
+      const { sorted: squads, totalDmg, mvpHtml, rowsHtml } = this._renderSquadBreakdownHtml(lr.squads || []);
       const totalLost = squads.reduce((s, x) => s + (x.lost || 0), 0);
-      const rows = squads.map((sq, i) => {
-        const share = Math.round(((sq.dmg || 0) / totalDmg) * 100);
-        const isMvp = i === 0 && (sq.dmg || 0) > 0;
-        return `<div style="background:rgba(18,14,9,.72);border:1px solid ${isMvp ? 'var(--gold)' : 'rgba(118,92,41,.38)'};border-radius:7px;padding:7px 10px;margin-bottom:6px">
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px">
-            <span>${unitBadge(sq.type, 18)} <b>${unitName(sq.type, sq.name)}</b>${isMvp ? ' <small style="color:#fde047;font-weight:700">👑 全场 MVP</small>' : ''} · 存活 ${sq.end}/${sq.start}${sq.lost ? ` <small style="color:#fca5a5">(阵亡 ${sq.lost})</small>` : ' <small style="color:#4ade80">(零伤亡)</small>'}</span>
-            <b style="color:var(--gold)">${sq.dmg || 0} 伤 (${share}%)</b>
-          </div>
-          <div style="height:5px;background:rgba(255,255,255,.08);border-radius:3px;margin-top:5px;overflow:hidden">
-            <div style="height:100%;width:${Math.max(3, share)}%;background:${isMvp ? 'linear-gradient(90deg,#f59e0b,#fde047)' : 'linear-gradient(90deg,#3b82f6,#60a5fa)'}"></div>
-          </div>
-        </div>`;
-      }).join('');
+      const isWin = lr.win !== false;
+      const pills = [
+        `<span class="br-pill">⏱ ${i18nT('br.rounds', '回合')} <b>${lr.rounds || 1}</b></span>`,
+        `<span class="br-pill">💀 ${i18nT('br.kills', '歼敌')} <b>${lr.kills || 0}</b></span>`,
+        `<span class="br-pill">⚔ ${i18nT('br.totalDmg', '总输出')} <b>${totalDmg}</b></span>`,
+        (lr.reward > 0) && `<span class="br-pill gold">💰 ${i18nT('br.goldLoot', '金币')} <b>+${lr.reward}</b></span>`,
+        (lr.xpGain > 0) && `<span class="br-pill purp">⭐ ${i18nT('br.xpGain', '经验')} <b>+${lr.xpGain}</b></span>`,
+        (lr.healed > 0) && `<span class="br-pill heal">✚ ${en ? 'Heal' : '治疗'} <b>${lr.healed}${lr.revived ? ` (+${lr.revived})` : ''}</b></span>`,
+      ].filter(Boolean).join('');
+      const outcomeBadge = totalLost === 0
+        ? `<span class="br-outcome lossless">${i18nT('br.lossless', '🌟 零伤亡完美大捷！')}</span>`
+        : `<span class="br-outcome ${isWin ? 'win' : 'lose'}">${isWin ? i18nT('br.victory', '⚔ 凯旋大捷') : i18nT('br.defeat', '☠ 惜败重整')} · ${en ? `Lost ${totalLost}` : `阵亡 ${totalLost} 名`}</span>`;
       this.openModal(
-        `<div class="modal-title">${icon('sword', 20)} 帝国战报详析 · 第 ${lr.day || 1} 天</div>
-         <div class="barracks ${totalLost === 0 ? 'done' : ''}" style="margin-bottom:10px">
-           <span>⚔ <b>${lr.title || '遭遇战'}</b> · 历时 <b>${lr.rounds || 1}</b> 回合 · 歼敌 <b>${lr.kills || 0}</b> · 总输出 <b>${totalDmg}</b>${lr.healed ? ` · <span style="color:#4ade80">✚ 治疗 ${lr.healed}${lr.revived ? ` (复活${lr.revived})` : ''}</span>` : ''}</span>
-           <span>${totalLost === 0 ? '🌟 零伤亡完美大捷！' : `阵亡 ${totalLost} 名`}</span>
+        `<div class="br-crest-head ${isWin ? 'win' : 'lose'}">
+           <div class="br-crest-emblem">${icon('sword', 24)}</div>
+           <div class="modal-title" style="margin-bottom:2px">${i18nT('br.title', '帝国战报详析')} · ${en ? `Day ${lr.day || 1}` : `第 ${lr.day || 1} 天`}</div>
+           <div class="br-crest-sub"><b>${lr.title || (en ? 'Skirmish' : '遭遇战')}</b> ${outcomeBadge}</div>
          </div>
+         <div class="br-pills">${pills}</div>
+         ${mvpHtml}
          <div class="panel-box" style="margin-bottom:10px">
            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-             <h3 style="margin:0;border:0;padding:0">参战军团输出与战损明细</h3>
+             <h3 style="margin:0;border:0;padding:0">${i18nT('br.squadBreakdown', '参战军团输出与战损明细')}</h3>
              ${history.length > 1 ? `<div style="display:flex;gap:6px;align-items:center">
-               <button id="br-prev" class="btn-gold btn-sm" ${idx >= history.length - 1 ? 'disabled' : ''}>◀ 上一场</button>
+               <button id="br-prev" class="btn-gold btn-sm" ${idx >= history.length - 1 ? 'disabled' : ''}>◀ ${en ? 'Prev' : '上一场'}</button>
                <small style="color:var(--text-dim)">${idx + 1} / ${history.length}</small>
-               <button id="br-next" class="btn-gold btn-sm" ${idx <= 0 ? 'disabled' : ''}>下一场 ▶</button>
+               <button id="br-next" class="btn-gold btn-sm" ${idx <= 0 ? 'disabled' : ''}>${en ? 'Next' : '下一场'} ▶</button>
              </div>` : ''}
            </div>
-           ${rows}
+           ${rowsHtml}
          </div>
          <div class="modal-btns">
-           <button id="btn-copy-report" class="btn-gold btn-sm" type="button" title="复制本场战役详析战报到剪贴板">📋 复制战报</button>
-           <button id="btn-close-modal" class="btn-gold">关闭战报</button>
+           <button id="btn-copy-report" class="btn-gold btn-sm" type="button" title="复制本场战役详析战报到剪贴板">📋 ${en ? 'Copy Report' : '复制战报'}</button>
+           <button id="btn-close-modal" class="btn-gold">${en ? 'Close' : '关闭战报'}</button>
          </div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
@@ -2158,7 +2224,7 @@ export class UI {
         ].join('\n');
         try { navigator.clipboard?.writeText(lines)?.catch?.(() => {}); } catch (e) {}
         playRichSfx('ui_tab');
-        crBtn.textContent = '✔ 已复制';
+        crBtn.textContent = en ? '✔ Copied' : '✔ 已复制';
         this.toast('📋 已复制战役战报到剪贴板！', 'good');
       };
       const pv = $('br-prev'), nx = $('br-next');
@@ -4518,35 +4584,37 @@ export class UI {
   }
 
   openSkirmishResultModal(win, cfg, kills, report, onReplay, onConfig, onExit) {
-    const squads = [...(report?.squads || [])].sort((a, b) => (b.dmg || 0) - (a.dmg || 0));
-    const totalDmg = squads.reduce((s, x) => s + (x.dmg || 0), 0);
+    const en = getLang() === 'en';
+    const { sorted: squads, totalDmg, mvp, mvpHtml, rowsHtml } = this._renderSquadBreakdownHtml(report?.squads || []);
     const totalStart = Math.max(1, squads.reduce((s, x) => s + (x.start || 0), 0));
     const totalEnd = squads.reduce((s, x) => s + (x.end || 0), 0);
     const survPct = Math.round((totalEnd / totalStart) * 100);
-    const grade = !win ? { g: 'C', lbl: '惜败重整', col: '#fca5a5' }
-      : survPct >= 100 ? { g: 'S+', lbl: '零伤亡神话指挥', col: '#fde047' }
-      : survPct >= 82  ? { g: 'S',  lbl: '精锐大捷', col: '#4ade80' }
-      : survPct >= 55  ? { g: 'A',  lbl: '凯旋而归', col: '#60a5fa' }
-      : { g: 'B', lbl: '浴血惨胜', col: '#fb923c' };
-    const mvp = squads[0];
-    const rows = squads.slice(0, 5).map((sq, i) =>
-      `<div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 6px;background:rgba(18,14,9,.6);border-radius:5px;margin-bottom:4px">
-        <span>${unitBadge(sq.type, 16)} <b>${unitName(sq.type, sq.name)}</b>${i === 0 && sq.dmg > 0 ? ' <small style="color:#fde047">👑 MVP</small>' : ''} · 存活 ${sq.end}/${sq.start}</span>
-        <b style="color:var(--gold)">${sq.dmg || 0} 伤</b>
-      </div>`
-    ).join('');
+    const grade = !win ? { g: 'C', lbl: en ? 'Regroup' : '惜败重整', col: '#fca5a5' }
+      : survPct >= 100 ? { g: 'S+', lbl: en ? 'Flawless Mythic' : '零伤亡神话指挥', col: '#fde047' }
+      : survPct >= 82  ? { g: 'S',  lbl: en ? 'Decisive Victory' : '精锐大捷', col: '#4ade80' }
+      : survPct >= 55  ? { g: 'A',  lbl: en ? 'Triumphant' : '凯旋而归', col: '#60a5fa' }
+      : { g: 'B', lbl: en ? 'Hard-Fought' : '浴血惨胜', col: '#fb923c' };
+    const pills = [
+      `<span class="br-pill">📜 <b>${cfg?.title || (en ? 'Tactical Skirmish' : '战术演武')}</b></span>`,
+      `<span class="br-pill gold">🏅 ${en ? 'Grade' : '评级'} <b style="color:${grade.col}">${grade.g} · ${grade.lbl}</b> (${survPct}%)</span>`,
+      `<span class="br-pill">⏱ ${i18nT('br.rounds', '回合')} <b>${report?.rounds || 1}</b></span>`,
+      `<span class="br-pill">💀 ${i18nT('br.kills', '歼敌')} <b>${kills || 0}</b></span>`,
+      `<span class="br-pill">⚔ ${i18nT('br.totalDmg', '总输出')} <b>${totalDmg}</b></span>`,
+      (report?.healed > 0) && `<span class="br-pill heal">✚ ${en ? 'Heal' : '治疗'} <b>${report.healed}</b></span>`,
+    ].filter(Boolean).join('');
     this.openModal(
-      `<div class="modal-title end-title ${win ? 'win' : 'lose'}">${win ? '⚔ 演武凯旋' : '☠ 演武惜败'} · <span style="color:${grade.col}">${grade.g} 级</span></div>
-       <div class="barracks ${win ? 'done' : ''}" style="margin-bottom:10px;flex-wrap:wrap;gap:6px">
-         <span>剧本：<b>${cfg?.title || '战术演武'}</b> · 评级 <b style="color:${grade.col}">${grade.g}（${grade.lbl} · 存活 ${survPct}%）</b> · 历时 <b>${report?.rounds || 1}</b> 回合 · 歼敌 <b>${kills || 0}</b> · 总输出 <b>${totalDmg}</b>${report?.healed ? ` · 治疗 <b>${report.healed}</b>` : ''}</span>
-         ${mvp ? `<span>👑 MVP：<b>${mvp.name}</b></span>` : ''}
+      `<div class="br-crest-head ${win ? 'win' : 'lose'}">
+         <div class="br-crest-emblem">${icon(win ? 'trophy' : 'skull', 26)}</div>
+         <div class="modal-title end-title ${win ? 'win' : 'lose'}" style="margin-bottom:2px">${win ? (en ? '⚔ SKIRMISH VICTORY' : '⚔ 演武凯旋') : (en ? '☠ SKIRMISH DEFEAT' : '☠ 演武惜败')} · <span style="color:${grade.col}">${grade.g} 级</span></div>
        </div>
-       ${rows ? `<div class="panel-box" style="margin-bottom:10px"><h3>演武输出统计</h3>${rows}</div>` : ''}
+       <div class="br-pills">${pills}</div>
+       ${mvpHtml}
+       ${rowsHtml ? `<div class="panel-box" style="margin-bottom:10px"><h3>${i18nT('br.squadBreakdown', '参战军团输出与战损明细')}</h3>${rowsHtml}</div>` : ''}
        <div class="modal-btns">
-         <button id="btn-skirmish-replay" class="btn-gold btn-primary">🔄 再战一局</button>
-         <button id="btn-sk-res-copy" class="btn-gold" type="button">📋 复制战果</button>
-         <button id="btn-skirmish-cfg" class="btn-gold">⚙ 调整演武配置</button>
-         <button id="btn-skirmish-exit" class="btn-gold">🏠 返回主界面</button>
+         <button id="btn-skirmish-replay" class="btn-gold btn-primary">🔄 ${en ? 'Rematch' : '再战一局'}</button>
+         <button id="btn-sk-res-copy" class="btn-gold" type="button">📋 ${en ? 'Copy Result' : '复制战果'}</button>
+         <button id="btn-skirmish-cfg" class="btn-gold">⚙ ${en ? 'Edit Setup' : '调整演武配置'}</button>
+         <button id="btn-skirmish-exit" class="btn-gold">🏠 ${en ? 'Main Menu' : '返回主界面'}</button>
        </div>`
     );
     const cpBtn = $('btn-sk-res-copy');
@@ -4554,7 +4622,7 @@ export class UI {
       const txt = `【英雄无敌3D · 战术演武场】《${cfg?.title || '战术演武'}》${win ? '胜利' : '惜败'} · 指挥评级 ${grade.g}（存活 ${survPct}%）· ${report?.rounds || 1} 回合歼敌 ${kills || 0} · 总输出 ${totalDmg}${mvp ? ` · MVP ${mvp.name}` : ''}`;
       try { navigator.clipboard?.writeText(txt)?.catch?.(() => {}); } catch (e) {}
       playRichSfx('ui_tab');
-      cpBtn.textContent = '✔ 已复制战果';
+      cpBtn.textContent = en ? '✔ Copied' : '✔ 已复制战果';
       this.toast('📋 已复制演武场战果评级到剪贴板！', 'good');
     };
     $('btn-skirmish-replay').onclick = () => { this.closeModal(); onReplay?.(); };
@@ -4646,9 +4714,13 @@ export class UI {
 
   // ---------- 结算画面 ----------
   showEnd(win, stats, onRestart, onContinue, onRetry = null) {
-    const title = win ? '胜 利' : '战 败';
+    const en = getLang() === 'en';
+    const title = win ? (en ? 'VICTORY' : '胜 利') : (en ? 'DEFEAT' : '战 败');
     this.openModal(
-      `<div class="modal-title end-title ${win ? 'win' : 'lose'}">${title}</div>
+      `<div class="br-crest-head ${win ? 'win' : 'lose'}">
+         <div class="br-crest-emblem">${icon(win ? 'trophy' : 'skull', 28)}</div>
+         <div class="modal-title end-title ${win ? 'win' : 'lose'}" style="margin-bottom:2px">${title}</div>
+       </div>
        <div class="end-stats">${stats}</div>
        <div class="modal-btns">
          ${!win && onRetry ? '<button id="btn-retry-battle" class="btn-gold btn-primary">⚔ 重新挑战本场战斗</button>' : ''}

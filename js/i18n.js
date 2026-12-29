@@ -231,6 +231,24 @@ const DICT = {
   'stk.noRetalTip':     { zh: '本回合已反击', en: 'Retaliation already spent this round' },
   'stk.wipe':           { zh: '💥 全歼!', en: '💥 WIPE!' },
   'stk.flankShort':     { zh: '⚡夹击', en: '⚡Flank' },
+
+  // 第七轮 商业级战报殿堂、MVP 聚焦、行动队列悬停详解与战果呈现
+  'br.title':           { zh: '帝国战报详析', en: 'Imperial Battle Report' },
+  'br.mvp':             { zh: '👑 全场 MVP', en: '👑 Battle MVP' },
+  'br.lossless':        { zh: '🌟 零伤亡完美大捷！', en: '🌟 Flawless Victory!' },
+  'br.victory':         { zh: '⚔ 凯旋大捷', en: '⚔ Glorious Victory' },
+  'br.defeat':          { zh: '☠ 惜败重整', en: '☠ Valiant Defeat' },
+  'br.squadBreakdown':  { zh: '参战军团输出与战损明细', en: 'Squad Damage & Casualty Breakdown' },
+  'br.dmgShare':        { zh: '伤害占比', en: 'DMG Share' },
+  'br.rounds':          { zh: '回合', en: 'Rounds' },
+  'br.kills':           { zh: '歼敌', en: 'Kills' },
+  'br.totalDmg':        { zh: '总输出', en: 'Total DMG' },
+  'br.goldLoot':        { zh: '金币', en: 'Gold' },
+  'br.xpGain':          { zh: '经验', en: 'XP' },
+  'q.retalReady':       { zh: '✓ 可反击', en: '✓ Retaliation Ready' },
+  'q.retalInf':         { zh: '✓ 无限反击', en: '✓ Unlimited Retaliation' },
+  'q.retalSpent':       { zh: '✕ 本回合已消耗反击', en: '✕ Retaliation Spent' },
+  'q.buffs':            { zh: '当前状态', en: 'Active Effects' },
 };
 
 const UNIT_EN = {
