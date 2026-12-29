@@ -344,6 +344,19 @@ const DICT = {
   'qt.dir.W':             { zh: '正西', en: 'West' },
   'qt.dir.NW':            { zh: '西北', en: 'Northwest' },
   'hero.rosterTip':       { zh: '点击切换英雄 · 快捷键 Tab / N / 1-3', en: 'Click to switch hero · Keys Tab / N / 1-3' },
+
+  // 第十三轮 Wave 10 技能三晶阶位与宗师质变、史诗战役三部曲进程条、无尽试炼塔与演武场视觉升级
+  'skill.tier.basic':     { zh: '初级', en: 'Basic' },
+  'skill.tier.adv':       { zh: '高级', en: 'Advanced' },
+  'skill.tier.exp':       { zh: '宗师', en: 'Expert' },
+  'skill.gmTag':          { zh: '✦ 宗师质变', en: '✦ Grandmaster' },
+  'skill.gmReady':        { zh: '✦ 本次解锁宗师质变', en: '✦ Unlocks Grandmaster Perk' },
+  'camp.stepper.ch1':     { zh: '第一章 翡翠破晓', en: 'Ch.1 Emerald Dawn' },
+  'camp.stepper.ch2':     { zh: '第二章 双王之影', en: 'Ch.2 Twin Crowns' },
+  'camp.stepper.ch3':     { zh: '终章 焦土终焉', en: 'Finale Ashen Throne' },
+  'camp.decree':          { zh: '✦ 皇室战前诏令（三选一开局赏赐）', en: '✦ Royal Pre-War Decree (Pick 1 Bonus)' },
+  'arena.milestones':     { zh: '3/6/9 层突破 · 试炼塔里程碑', en: '3/6/9F Breakthrough · Tower Milestones' },
+  'sk.powerBalance':      { zh: '双方实时战力天平', en: 'Live Army Power Balance' },
 };
 
 const UNIT_EN = {

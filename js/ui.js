@@ -2284,11 +2284,23 @@ export class UI {
 
       const skillsHtml = Object.entries(h.skills || {}).filter(([, v]) => v > 0)
         .map(([k, v]) => {
+          const skDef = SKILLS[k];
+          if (!skDef) return '';
           const sm = SKILL_META[k] || {};
-          const maxed = v >= SKILLS[k].max;
-          return `<div class="stat-box" title="${maxed ? sm.perkDesc || '' : SKILLS[k].desc}">
-            <span>${icon(sm.icon || 'star', 13)} ${SKILLS[k].name}${maxed ? ` <small style="color:#4ade80">★${sm.perkTitle || '宗师'}</small>` : ''}</span>
-            <b>Lv.${v}/${SKILLS[k].max}</b>
+          const maxLv = skDef.max || 3;
+          const maxed = v >= maxLv;
+          const pipsHtml = this._renderSkillPips(v, maxLv);
+          const gmTag = i18nT('skill.gmTag', '✦ 宗师质变');
+          return `<div class="stat-box skill-badge-box ${maxed ? 'skill-box-gm' : ''}" data-skill-key="${k}" data-skill-lv="${v}" title="${maxed ? (sm.perkDesc || skDef.desc) : skDef.desc}">
+            <div class="sk-box-main">
+              <span class="sk-box-title">${icon(sm.icon || 'star', 14)} <b>${skDef.name}</b></span>
+              <b class="sk-lv-num">Lv.${v}/${maxLv}</b>
+            </div>
+            <div class="sk-box-pips-row">
+              ${pipsHtml}
+              ${maxed ? `<span class="sk-gm-chip">${gmTag}${sm.perkTitle ? ` · ${sm.perkTitle}` : ''}</span>` : ''}
+            </div>
+            ${maxed && sm.perkDesc ? `<div class="sk-box-perk">${sm.perkDesc}</div>` : ''}
           </div>`;
         }).join('')
         || '<div style="font-size:12px;color:var(--text-dim)">尚未习得技能，升级后可选择</div>';
@@ -2929,10 +2941,36 @@ export class UI {
     const render = () => {
       const prog = loadCampaign();
       const ch = prog.carryHero;
+      const en = getLang() === 'en';
       const clearedNums = [1, 2, 3].filter(n => !!prog.cleared[n]);
       const allCleared = clearedNums.length === 3;
       const totalDays = clearedNums.reduce((s, n) => s + (prog.cleared[n]?.day || 0), 0);
       const campTitle = allCleared ? '👑 王座纪元永恒皇帝' : clearedNums.length === 2 ? '⚔ 双王克星大元帅' : clearedNums.length === 1 ? '🛡 翡翠解放者' : '🌱 新晋王国统帅';
+
+      const stepLabels = [
+        i18nT('camp.stepper.ch1', '第一章 翡翠破晓'),
+        i18nT('camp.stepper.ch2', '第二章 双王之影'),
+        i18nT('camp.stepper.ch3', '终章 焦土终焉'),
+      ];
+      const romanMap = ['I', 'II', 'III'];
+      const stepperHtml = `<div id="camp-stepper" class="camp-stepper">` +
+        CAMPAIGN_CHAPTERS.map((c, idx) => {
+          const unlocked = c.chapter <= prog.unlockedChapter;
+          const cleared = !!prog.cleared[c.chapter];
+          const isCurrent = unlocked && !cleared && c.chapter === prog.unlockedChapter;
+          const stateCls = cleared ? 'is-cleared' : (isCurrent ? 'is-current' : (unlocked ? 'is-unlocked' : 'is-locked'));
+          const statusSub = cleared
+            ? (en ? `✔ Best ${prog.cleared[c.chapter].day}d` : `✔ ${prog.cleared[c.chapter].day}天通关`)
+            : (unlocked ? (en ? '⚔ Ready' : '⚔ 可出征') : (en ? '🔒 Locked' : '🔒 未解锁'));
+          const conn = idx < 2
+            ? `<div class="camp-step-line ${cleared ? 'is-lit' : ''}" aria-hidden="true"><span>→</span></div>`
+            : '';
+          return `<button type="button" class="camp-step-node ${stateCls}" data-camp-step="${c.chapter}" ${unlocked ? '' : 'disabled'}>
+            <span class="camp-step-orb">${cleared ? '✔' : romanMap[idx]}</span>
+            <span class="camp-step-txt"><b>${stepLabels[idx]}</b><small>${statusSub}</small></span>
+          </button>${conn}`;
+        }).join('') + `</div>`;
+
       const chronicleBar = `
         <div id="camp-chronicle-bar" class="barracks ${clearedNums.length ? 'done' : ''}" style="margin-bottom:8px;justify-content:space-between;flex-wrap:wrap;gap:6px">
           <span style="font-size:12px">📜 <b>王座编年殿堂</b> · 进度 <b>${clearedNums.length}/3</b> 章 · 军衔 <b style="color:var(--gold)">${campTitle}</b>${clearedNums.length ? ` · 最佳累计 <b>${totalDays}</b> 天` : ''}</span>
@@ -2959,18 +2997,26 @@ export class UI {
         const unlocked = c.chapter <= prog.unlockedChapter;
         const cleared = prog.cleared[c.chapter];
         const diffLbl = { easy: '简单', normal: '普通', hard: '困难' }[c.diff] || '普通';
-        return `<div class="card ${cleared ? 'card-built' : ''}" style="${unlocked ? '' : 'opacity:.52'}">
+        const crestIco = c.chapter === 3 ? 'dragon' : c.chapter === 2 ? 'crown' : 'sword';
+        return `<div class="card camp-card camp-ch-${c.chapter} ${cleared ? 'card-built' : ''} ${unlocked ? '' : 'is-locked'}">
           <div>
-            <div class="card-title">${icon(c.chapter === 3 ? 'dragon' : c.chapter === 2 ? 'crown' : 'sword', 16)} ${c.title}
-              ${cleared ? `<small style="color:#4ade80">✔ 最佳 ${cleared.day} 天</small>` : (unlocked ? '<small style="color:#fde047">可出征</small>' : '<small>🔒 未解锁</small>')}
+            <div class="camp-crest-banner">
+              <div class="camp-crest-medallion">${icon(crestIco, 22)}</div>
+              <div class="camp-crest-meta">
+                <div class="camp-roman">${c.roman || `CHAPTER ${c.chapter}`}</div>
+                <div class="camp-crest-title">${c.title}</div>
+                <div class="camp-crest-sub">${c.subtitle} · 难度：${diffLbl}</div>
+              </div>
+              <span class="camp-status-seal ${cleared ? 'is-cleared' : (unlocked ? 'is-open' : 'is-locked')}">
+                ${cleared ? `✔ 最佳 ${cleared.day} 天` : (unlocked ? '⚔ 可出征' : '🔒 未解锁')}
+              </span>
             </div>
-            <div style="font-size:11.5px;color:var(--gold);margin-bottom:4px">${c.subtitle} · 难度：${diffLbl}</div>
-            <div class="card-stats" style="line-height:1.6">${c.lore}</div>
-            <div class="card-trait" style="margin-top:5px">🎯 目标：${c.goal}</div>
-            <div style="font-size:10.5px;color:var(--text-dim);margin-top:3px">✦ ${c.rewardTip}</div>
+            <div class="card-stats camp-lore-text">${c.lore}</div>
+            <div class="card-trait camp-goal-ribbon">🎯 目标：${c.goal}</div>
+            <div class="camp-reward-note">✦ ${c.rewardTip}</div>
           </div>
           <div class="card-btns" style="margin-top:10px">
-            <button data-camp-ch="${c.chapter}" ${unlocked ? '' : 'disabled'}>${unlocked ? (cleared ? '重温此章' : '⚔ 启程出征') : '需先通关前章'}</button>
+            <button data-camp-ch="${c.chapter}" class="${unlocked ? 'btn-primary' : ''}" ${unlocked ? '' : 'disabled'}>${unlocked ? (cleared ? '重温此章' : '⚔ 启程出征') : '需先通关前章'}</button>
           </div>
         </div>`;
       }).join('');
@@ -2978,9 +3024,10 @@ export class UI {
       this.openModal(
         `<div class="modal-title">${icon('crown', 20)} ${i18nT('camp.title', '剧情战役 · 《王座纪元三部曲》')}</div>
          ${allCleared ? '<div class="barracks done" style="justify-content:center;border-color:#fbbf24"><span>👑 恭喜加冕【王座三部曲永恒统帅】殿堂荣耀！三章全数通关！</span></div>' : ''}
+         ${stepperHtml}
          ${chronicleBar}
          ${carryBanner}
-         <div class="cards-wide" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">${cards}</div>
+         <div class="cards-wide camp-cards-grid">${cards}</div>
          <div class="modal-btns">
            <button id="btn-camp-reset" class="btn-gold btn-danger btn-sm">${i18nT('camp.reset', '重置战役进度')}</button>
            <button id="btn-close-modal" class="btn-gold">${i18nT('ui.back', '返回主界面')}</button>
@@ -2999,12 +3046,17 @@ export class UI {
         this.toast('剧情战役进度已重置', 'warn');
         render();
       };
+      const openCh = (chNum) => {
+        const def = CAMPAIGN_CHAPTERS.find(x => x.chapter === chNum);
+        if (def && def.chapter <= prog.unlockedChapter) {
+          this.openCampaignBriefing(def, prog, bonus => { this.closeModal(); onStartChapter?.(def, bonus); }, render);
+        }
+      };
       this.els.modalBox.querySelectorAll('[data-camp-ch]').forEach(btn => {
-        btn.onclick = () => {
-          const chNum = Number(btn.dataset.campCh);
-          const def = CAMPAIGN_CHAPTERS.find(x => x.chapter === chNum);
-          if (def) this.openCampaignBriefing(def, prog, bonus => { this.closeModal(); onStartChapter?.(def, bonus); }, render);
-        };
+        btn.onclick = () => openCh(Number(btn.dataset.campCh));
+      });
+      this.els.modalBox.querySelectorAll('[data-camp-step]').forEach(btn => {
+        btn.onclick = () => openCh(Number(btn.dataset.campStep));
       });
     };
     render();
@@ -3016,33 +3068,44 @@ export class UI {
     const bonuses = chDef.bonuses || [];
     const renderBrief = () => {
       const ch = chDef.chapter > 1 ? prog.carryHero : null;
+      const decreeNum = ['I', 'II', 'III'];
       const bonusHtml = bonuses.map((b, i) => `
-        <div class="card ${i === pickedIdx ? 'card-built' : ''}" data-camp-bonus="${i}" style="cursor:pointer;${i === pickedIdx ? 'border-color:var(--gold);box-shadow:0 0 12px rgba(255,215,107,.28)' : ''}">
-          <div>
-            <div class="card-title"><kbd class="sp-key">${i + 1}</kbd>${icon(b.icon || 'star', 16)} ${b.title} ${i === pickedIdx ? '<small style="color:#4ade80">✔ 已选</small>' : ''}</div>
-            <div class="card-stats">${b.desc}</div>
+        <div class="card camp-decree-card ${i === pickedIdx ? 'card-built is-selected' : ''}" data-camp-bonus="${i}">
+          <div class="camp-decree-top">
+            <span class="camp-decree-ribbon"><kbd class="sp-key">${i + 1}</kbd> 诏令 ${decreeNum[i] || (i + 1)}</span>
+            ${i === pickedIdx ? '<span class="camp-decree-check">✔ 已颁行</span>' : '<span class="camp-decree-pick">点击择定</span>'}
+          </div>
+          <div class="camp-decree-body">
+            <span class="camp-decree-orb">${icon(b.icon || 'star', 18)}</span>
+            <div>
+              <div class="camp-decree-title">${b.title}</div>
+              <div class="card-stats">${b.desc}</div>
+            </div>
           </div>
         </div>`).join('');
       this.openModal(
-        `<div style="text-align:center;font-size:11px;letter-spacing:3px;color:var(--gold);margin-bottom:2px">${chDef.roman || `CHAPTER ${chDef.chapter}`}</div>
-         <div class="modal-title">${icon(chDef.chapter === 3 ? 'dragon' : 'crown', 20)} ${chDef.title}</div>
-         <div class="panel-box" style="margin-bottom:10px;background:linear-gradient(180deg,rgba(46,34,18,.65),rgba(18,14,9,.75));border-color:rgba(212,168,68,.45)">
+        `<div class="camp-brief-header camp-ch-${chDef.chapter}">
+           <div class="camp-brief-roman">${chDef.roman || `CHAPTER ${chDef.chapter}`}</div>
+           <div class="modal-title" style="margin-bottom:4px">${icon(chDef.chapter === 3 ? 'dragon' : chDef.chapter === 2 ? 'crown' : 'sword', 22)} ${chDef.title}</div>
+           <div class="camp-brief-orn" aria-hidden="true"></div>
+         </div>
+         <div class="panel-box camp-scroll-box">
            <div style="font-size:12.5px;line-height:1.85;color:var(--text-hi)">${chDef.lore}</div>
-           <div style="margin-top:8px;font-size:11.5px;color:var(--gold)">🎯 战役目标：<b>${chDef.goal}</b></div>
+           <div class="camp-goal-ribbon" style="margin-top:8px">🎯 战役目标：<b>${chDef.goal}</b></div>
          </div>
          ${ch ? `<div class="barracks done" style="margin-bottom:10px">
            ${heroPortrait(ch.classId, 28)}
            <span><b>历战英雄回归：</b>${ch.name} Lv.${ch.level}（攻${ch.atk} 防${ch.def} 魔${ch.mpMax} · 神器 ${ch.artifacts?.length || 0} 件）将率军出征！</span>
          </div>` : ''}
-         <div style="font-size:12px;color:var(--gold);font-weight:700;margin-bottom:6px">✦ 皇室战前诏令（三选一开局赏赐）</div>
-         <div class="cards-wide" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">${bonusHtml}</div>
+         <div class="sec-title" style="margin-top:4px">${i18nT('camp.decree', '✦ 皇室战前诏令（三选一开局赏赐）')}</div>
+         <div class="cards-wide camp-decree-grid">${bonusHtml}</div>
          <div class="modal-btns" style="margin-top:12px">
            <button id="btn-camp-back" class="btn-gold">返回章节</button>
            <button id="btn-camp-launch" class="btn-gold btn-primary">⚔ 挥师出征</button>
          </div>`
       );
       this.els.modalBox.querySelectorAll('[data-camp-bonus]').forEach(el => {
-        el.onclick = () => { pickedIdx = Number(el.dataset.campBonus); renderBrief(); };
+        el.onclick = () => { pickedIdx = Number(el.dataset.campBonus); playRichSfx('ui_tab'); renderBrief(); };
       });
       $('btn-camp-back').onclick = () => onBack?.();
       $('btn-camp-launch').onclick = () => onLaunch?.(bonuses[pickedIdx] || null);
@@ -4051,10 +4114,35 @@ export class UI {
   }
 
   // ---------- 技能选择（升级） ----------
+  /** 渲染 3 晶技能精通菱形徽章（初级 ◆ ◇ ◇ / 高级 ◆ ◆ ◇ / 宗师 ◆ ◆ ◆，支持升级预览脉冲） */
+  _renderSkillPips(curLv = 0, maxLv = 3, nextLv = null) {
+    const safeMax = Math.max(1, Number(maxLv) || 3);
+    const cur = Math.max(0, Math.min(safeMax, Number(curLv) || 0));
+    const nxt = nextLv !== null ? Math.max(cur, Math.min(safeMax, Number(nextLv) || 0)) : cur;
+    const toPipCount = lv => (lv >= safeMax ? 3 : (lv <= 0 ? 0 : (safeMax === 2 ? 1 : Math.min(2, lv))));
+    const curPips = toPipCount(cur);
+    const nxtPips = toPipCount(nxt);
+    const isGm = nxt >= safeMax;
+    const tierLbl = isGm
+      ? i18nT('skill.tier.exp', '宗师')
+      : (nxtPips >= 2 ? i18nT('skill.tier.adv', '高级') : i18nT('skill.tier.basic', '初级'));
+    const diamonds = [0, 1, 2].map(i => {
+      const lit = i < curPips;
+      const preview = !lit && i < nxtPips;
+      const gmCls = isGm && (lit || preview) ? 'is-gm' : '';
+      const cls = lit ? `is-lit ${gmCls}` : (preview ? `is-next ${gmCls}` : 'is-empty');
+      return `<span class="sk-pip ${cls}" aria-hidden="true">${(lit || preview) ? '◆' : '◇'}</span>`;
+    }).join('');
+    return `<span class="sk-pips ${isGm ? 'is-gm' : ''}" title="${tierLbl} (${nxt}/${safeMax})">${diamonds}<span class="sk-tier-lbl">${tierLbl}</span></span>`;
+  }
+
+  openLevelUpModal(hero, onPick) { return this.openSkillChoice(hero, onPick); }
   openSkillChoice(hero, onPick) {
     const available = Object.entries(SKILLS).filter(([k, s]) => (hero.skills[k] || 0) < s.max);
     const learnedStr = Object.entries(hero.skills || {}).filter(([, v]) => v > 0)
       .map(([k, v]) => `${SKILLS[k]?.name || k} Lv.${v}`).join(' · ');
+    const gmTag = i18nT('skill.gmTag', '✦ 宗师质变');
+    const gmReady = i18nT('skill.gmReady', '✦ 本次解锁宗师质变');
     let cards;
     if (!available.length) {
       // 全 8 技能登峰造极后的无限神话进阶三选一（杜绝后期技能点卡死！）
@@ -4063,10 +4151,12 @@ export class UI {
         { k: '__def', icon: 'shield', name: '圣盾铁壁（神话进阶）', desc: '全技能已臻宗师！永久提升英雄防御力 +1，全军固若金汤！' },
         { k: '__mp',  icon: 'book',   name: '星泉启迪（神话进阶）', desc: '全技能已臻宗师！永久提升魔力上限 +4 并立即回复 4 点魔力！' },
       ];
-      cards = mythic.map((m, idx) => `<div class="skill-card" data-skill="${m.k}" data-skill-num="${idx + 1}">
+      cards = mythic.map((m, idx) => `<div class="skill-card skill-card-gm" data-skill="${m.k}" data-skill-num="${idx + 1}">
+        <div class="sk-gm-ribbon">${gmTag}</div>
         <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${icon(m.icon, 17)} ${m.name}</div>
+        <div class="sk-card-pips">${this._renderSkillPips(3, 3, 3)}</div>
         <div class="skill-desc">${m.desc}</div>
-        <div style="font-size:11px;margin-top:8px;color:#fde047">★ 传奇统帅终极属性突破</div>
+        <div class="sk-gm-perk-box">★ 传奇统帅终极属性突破</div>
       </div>`).join('');
     } else {
       const shuffled = available.sort(() => Math.random() - 0.5).slice(0, 3);
@@ -4074,10 +4164,17 @@ export class UI {
         const cur = hero.skills[k] || 0;
         const sm = SKILL_META[k] || {};
         const willMax = cur + 1 >= s.max;
-        return `<div class="skill-card" data-skill="${k}" data-skill-num="${idx + 1}">
+        const pipsHtml = this._renderSkillPips(cur, s.max, cur + 1);
+        return `<div class="skill-card ${willMax ? 'skill-card-gm' : ''}" data-skill="${k}" data-skill-num="${idx + 1}">
+          ${willMax ? `<div class="sk-gm-ribbon">${gmTag}${sm.perkTitle ? ` · ${sm.perkTitle}` : ''}</div>` : ''}
           <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${icon(sm.icon || 'star', 17)} ${s.name} Lv.${cur + 1}<small>（${cur}/${s.max}）</small></div>
+          <div class="sk-card-pips">${pipsHtml}</div>
           <div class="skill-desc">${s.desc}</div>
-          ${sm.perkDesc ? `<div style="font-size:11px;margin-top:8px;color:${willMax ? '#4ade80' : '#fbbf24'}">${willMax ? '★ 本次即解锁宗师特效：' : '◇ '}${sm.perkDesc}</div>` : ''}
+          ${sm.perkDesc
+            ? (willMax
+                ? `<div class="sk-gm-perk-box"><b>${gmReady}：</b>${sm.perkDesc}</div>`
+                : `<div class="sk-gm-preview">◇ ${sm.perkDesc}</div>`)
+            : ''}
         </div>`;
       }).join('');
     }
@@ -4804,13 +4901,44 @@ export class UI {
           <span>🔄 <b>未完试炼进度</b>：第 <b>${savedRun.wave}</b> 层${savedRun.hardcore ? ' (🔥狂暴)' : ''} · ${savedRun.hero.name} Lv.${savedRun.hero.level}（击杀 ${savedRun.totalKills || 0}）</span>
           <button id="btn-arena-resume" class="btn-gold btn-primary btn-sm" type="button">⚔ 继续第 ${savedRun.wave} 层</button>
         </div>` : '';
+      const milestoneDefs = [
+        { f: 3, tag: '✦ 3F 突破', sub: '天赋突破', key: true },
+        { f: 5, tag: '🏰 5F 攻城', sub: '暗影要塞', key: false },
+        { f: 6, tag: '✦ 6F 突破', sub: '天赋突破', key: true },
+        { f: 7, tag: '🐉 7F 双龙', sub: '熔岩王座', key: false },
+        { f: 9, tag: '✦ 9F 突破', sub: '终极突破', key: true },
+        { f: 10, tag: '👑 10F 王座', sub: '永恒试炼', key: false },
+      ];
+      const milestonesHtml = `
+        <div id="arena-milestones" class="arena-milestone-bar">
+          <div class="arena-ms-head"><span>✦ ${i18nT('arena.milestones', '3/6/9 层突破 · 试炼塔里程碑')}</span><small>每逢 3/6/9 层解锁里程碑天赋突破</small></div>
+          <div class="arena-ms-track">
+            ${milestoneDefs.map(ms => {
+              const reached = (rec.bestWave || 0) >= ms.f;
+              return `<div class="arena-ms-node ${ms.key ? 'is-breakthrough' : 'is-boss'} ${reached ? 'is-reached' : ''}" data-ms-floor="${ms.f}">
+                <b>${ms.tag}</b><small>${reached ? '✔ 已登顶' : ms.sub}</small>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>`;
       this.openModal(
         `<div class="modal-title">${icon('trophy', 20)} ${i18nT('arena.title', '无尽试炼塔 · 肉鸽爬塔竞技场')}</div>
-         <div class="barracks" style="margin-bottom:8px">
-           <span>最高突破记录：<b>${rec.bestWave ? `第 ${rec.bestWave} 层` : '尚未登塔'}</b>${rec.bestWave >= 10 ? ' <small style="color:#fde047;font-weight:700">👑 永恒王座主宰</small>' : ''} · 累计试炼胜场 <b>${rec.totalWins}</b></span>
-           <span style="color:#93c5fd">出战英雄：<b>${cls.name}</b></span>
+         <div class="arena-hero-banner">
+           <div id="arena-floor-badge" class="arena-floor-orb ${rec.bestWave >= 10 ? 'is-mythic' : ''}">
+             <span class="arena-floor-num">${rec.bestWave ? `${rec.bestWave}F` : '1F'}</span>
+             <small>${rec.bestWave ? '最高层' : '启程'}</small>
+           </div>
+           <div class="arena-hero-summary">
+             <div class="arena-summary-line">最高突破记录：<b>${rec.bestWave ? `第 ${rec.bestWave} 层` : '尚未登塔'}</b>${rec.bestWave >= 10 ? ' <span class="arena-crown-pill">👑 永恒王座主宰</span>' : ''} · 累计试炼胜场 <b>${rec.totalWins}</b></div>
+             <div class="arena-summary-sub">突破第 3/6/9 层触发【里程碑天赋突破】，第 5/7/10 层迎战攻城与传奇巨龙王座！</div>
+           </div>
+           <div class="arena-commander-pill">
+             ${heroPortrait(cls.id, 30)}
+             <div><small>出战统帅</small><b>${cls.name}</b></div>
+           </div>
          </div>
          ${resumeBanner}
+         ${milestonesHtml}
          <div class="stat-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:10px">${classRecs}</div>
          <div class="panel-box" style="margin-bottom:10px">
            <h3>试炼规则与肉鸽进阶</h3>
@@ -4821,13 +4949,21 @@ export class UI {
              <div class="wm-leg-row"><span>👁 首层敌情预览</span><span style="color:#fca5a5">${w1.title}（${w1Line}）</span></div>
            </div>
          </div>
-         <div class="barracks" style="margin-bottom:8px;border-color:${hardcore ? '#f97316' : 'var(--gold-border)'};cursor:pointer" id="btn-arena-hc">
-           <span>🔥 <b>狂暴试炼契约</b>：敌军兵力 +25%，但第 1 层起即解锁高阶精锐与史诗/传说神器池，且战后复活升至 40%！</span>
-           <button class="btn-gold btn-sm ${hardcore ? 'q-on' : ''}" type="button">${hardcore ? '🔥 已开启' : '未开启'}</button>
-         </div>
-         <div class="barracks" style="margin-bottom:10px;border-color:${useDaily ? '#c084fc' : 'var(--gold-border)'};cursor:pointer" id="btn-arena-daily">
-           <span>⚡ <b>今日试炼异变【${dailyMod.name}】</b>（${dailyMod.date}）：${dailyMod.desc}</span>
-           <button class="btn-gold btn-sm ${useDaily ? 'q-on' : ''}" type="button">${useDaily ? '⚡ 已启用' : '未启用'}</button>
+         <div class="arena-contracts-grid">
+           <div class="barracks arena-contract-card is-hc ${hardcore ? 'is-active' : ''}" id="btn-arena-hc">
+             <div class="arena-ct-body">
+               <span class="arena-mut-pill pill-hc">🔥 狂暴契约</span>
+               <span><b>狂暴试炼契约</b>：敌军兵力 +25%，但第 1 层起即解锁高阶精锐与史诗/传说神器池，且战后复活升至 40%！</span>
+             </div>
+             <button class="btn-gold btn-sm ${hardcore ? 'q-on' : ''}" type="button">${hardcore ? '🔥 已开启' : '未开启'}</button>
+           </div>
+           <div class="barracks arena-contract-card is-daily ${useDaily ? 'is-active' : ''}" id="btn-arena-daily">
+             <div class="arena-ct-body">
+               <span class="arena-mut-pill pill-daily">⚡ 今日异变</span>
+               <span><b>今日试炼异变【${dailyMod.name}】</b>（${dailyMod.date}）：${dailyMod.desc}</span>
+             </div>
+             <button class="btn-gold btn-sm ${useDaily ? 'q-on' : ''}" type="button">${useDaily ? '⚡ 已启用' : '未启用'}</button>
+           </div>
          </div>
          <div class="modal-btns">
            <button id="btn-arena-go" class="btn-gold btn-primary">${icon('sword', 14)} ${hardcore ? '开启狂暴第 1 层' : '踏入第 1 层试炼'}</button>
@@ -4890,15 +5026,13 @@ export class UI {
       for (let f = startFloor; f <= maxShown; f++) {
         const clearedF = f <= arena.wave;
         const nextF = f === arena.wave + 1;
-        const tag = f === 5 ? '🏰' : f === 7 || f === 9 ? '🐉' : f === 10 ? '👑' : (f % 3 === 0 ? '★' : '');
-        const style = clearedF
-          ? 'background:rgba(34,197,94,.22);border-color:#4ade80;color:#86efac'
-          : nextF
-            ? 'background:rgba(245,158,11,.28);border-color:var(--gold);color:#fde047;font-weight:700'
-            : 'opacity:.52';
-        ladderPills.push(`<span style="font-size:10.5px;padding:2px 6px;border-radius:5px;border:1px solid rgba(118,92,41,.4);${style}">${f}F${tag}</span>`);
+        const isBreak = f % 3 === 0;
+        const isBossF = f === 5 || f === 7 || f === 9 || f === 10;
+        const tag = f === 5 ? '🏰' : f === 7 || f === 9 ? '🐉' : f === 10 ? '👑' : (isBreak ? '✦' : '');
+        const cls = clearedF ? 'is-cleared' : (nextF ? 'is-next' : (isBreak ? 'is-break' : (isBossF ? 'is-boss' : 'is-future')));
+        ladderPills.push(`<span class="arena-lad-pill ${cls}">${f}F${tag}</span>`);
       }
-      const ladderHtml = `<div id="arena-ladder" style="display:flex;gap:4px;justify-content:center;flex-wrap:wrap;margin-bottom:8px" title="试炼塔里程碑阶梯：3F 天赋突破 / 5F 王城攻城 / 7F 熔岩双龙 / 10F 永恒王座">${ladderPills.join('')}</div>`;
+      const ladderHtml = `<div id="arena-ladder" class="arena-ladder-bar" title="试炼塔里程碑阶梯：3/6/9F 天赋突破 · 5F 王城攻城 · 7F 熔岩双龙 · 10F 永恒王座">${ladderPills.join('')}</div>`;
 
       this.openModal(
         `<div class="modal-title">${icon('crown', 20)} 第 ${arena.wave} 层试炼凯旋！</div>
@@ -5037,11 +5171,16 @@ export class UI {
       const p = SKIRMISH_PRESETS.find(x => x.id === presetId) || SKIRMISH_PRESETS[0];
       const presetCards = SKIRMISH_PRESETS.map(pr => {
         const active = !customTitle && pr.id === p.id;
-        return `<div class="card ${active ? 'card-built' : ''}" data-sk-preset="${pr.id}" style="cursor:pointer;${active ? 'border-color:var(--gold);box-shadow:0 0 12px rgba(255,215,107,.28)' : ''}">
-          <div>
-            <div class="card-title">${icon(pr.icon || 'sword', 15)} ${pr.title} <small style="color:#fde047">${pr.badge}</small></div>
-            <div class="card-stats" style="font-size:11.5px;line-height:1.5;margin-top:4px">${pr.desc}</div>
+        return `<div class="card sk-preset-card ${active ? 'card-built is-active' : ''}" data-sk-preset="${pr.id}">
+          <div class="sk-preset-head">
+            <span class="sk-preset-orb">${icon(pr.icon || 'sword', 16)}</span>
+            <div class="sk-preset-meta">
+              <div class="sk-preset-title">${pr.title}</div>
+              <span class="sk-preset-badge">${pr.badge}</span>
+            </div>
+            ${active ? '<span class="sk-preset-check">✔</span>' : ''}
           </div>
+          <div class="card-stats sk-preset-desc">${pr.desc}</div>
         </div>`;
       }).join('');
       const themePills = SKIRMISH_THEMES.map(tm =>
@@ -5061,30 +5200,44 @@ export class UI {
         ['ammo_cart', '📦 弹药车'],
       ].map(([k, lbl]) => `<button type="button" class="wm-pill ${wmState[k] ? 'active' : ''}" data-sk-wm="${k}">${lbl}</button>`).join('')
         + `<button type="button" id="btn-sk-spec" class="wm-pill ${spectator ? 'active' : ''}" title="开启后双方均由战术 AI 自动决战（适合观赏天使大战黑龙等史诗对决，战中可随时按 A 接管）">${getLang() === 'en' ? '🤖 AI Spectator' : '🤖 AI观战'}</button>`;
-      const renderChip = (a, idx, side, canDel) => {
+      const renderTroopRow = (a, idx, side, canDel) => {
         const stp = stepOf(a.type);
-        const colStyle = side === 'e' ? 'border-color:rgba(248,113,113,.45)' : '';
-        const numCol = side === 'e' ? 'color:#fca5a5' : '';
-        return `<span class="chip" style="gap:4px;${colStyle}">${unitBadge(a.type, 15)}${unitName(a.type, UNITS[a.type]?.name || a.type)}<b style="${numCol}">${a.count}</b>` +
-          `<button type="button" data-sk-adj="${side}:${idx}:${-stp}" style="background:none;border:0;color:var(--text-dim);cursor:pointer;padding:0 3px;font-weight:700" title="减少数量">−</button>` +
-          `<button type="button" data-sk-adj="${side}:${idx}:${stp}" style="background:none;border:0;color:var(--gold);cursor:pointer;padding:0 3px;font-weight:700" title="增加数量">+</button>` +
-          (canDel ? `<button type="button" data-sk-del="${side}:${idx}" style="background:none;border:0;color:#f87171;cursor:pointer;padding:0 2px;font-size:11px;opacity:.75" title="移出编队">×</button>` : '') +
-          `</span>`;
+        const u = UNITS[a.type] || { name: a.type, hp: 10, atk: 2, def: 2, spd: 4 };
+        const isEnemy = side === 'e';
+        const enSk = getLang() === 'en';
+        const statSub = enSk
+          ? `HP ${u.hp} · ATK ${u.atk} · SPD ${u.spd}`
+          : `血${u.hp} · 攻${u.atk} · 速${u.spd}`;
+        return `<div class="sk-troop-row ${isEnemy ? 'is-enemy' : 'is-ally'}">
+          <span class="sk-unit-crest">${unitBadge(a.type, 22)}</span>
+          <div class="sk-troop-info">
+            <span class="sk-u-title">${unitName(a.type, u.name)}<b class="sk-u-cnt">${a.count}</b></span>
+            <span class="sk-u-sub">${statSub}</span>
+          </div>
+          <div class="sk-troop-ctrl">
+            <button type="button" class="sk-adj-btn" data-sk-adj="${side}:${idx}:${-stp}" title="减少数量">−</button>
+            <button type="button" class="sk-adj-btn is-plus" data-sk-adj="${side}:${idx}:${stp}" title="增加数量">+</button>
+            ${canDel ? `<button type="button" class="sk-del-btn" data-sk-del="${side}:${idx}" title="移出编队">×</button>` : ''}
+          </div>
+        </div>`;
       };
-      const myChips = pArmy.map((a, i) => renderChip(a, i, 'p', pArmy.length > 1)).join('');
-      const foeChips = eArmy.map((a, i) => renderChip(a, i, 'e', eArmy.length > 1)).join('');
+      const myRows = pArmy.map((a, i) => renderTroopRow(a, i, 'p', pArmy.length > 1)).join('');
+      const foeRows = eArmy.map((a, i) => renderTroopRow(a, i, 'e', eArmy.length > 1)).join('');
       const pPow = calcPower(pArmy), ePow = calcPower(eArmy);
+      const totPow = Math.max(1, pPow + ePow);
+      const pPct = Math.max(6, Math.min(94, Math.round((pPow / totPow) * 100)));
+      const ePct = 100 - pPct;
       const artNames = (p.artifacts || []).map(k => ARTIFACTS_FULL[k]?.name || k).join('、');
       const addBar = (side, arr, curSel) => arr.length >= 6
         ? `<div style="font-size:10.5px;color:var(--text-dim);margin-top:5px">已满 6 编队（点击 × 可腾出编制）</div>`
         : `<div style="display:flex;gap:4px;margin-top:6px;align-items:center">
-            <select id="sk-add-sel-${side}" style="flex:1;min-width:0;padding:3px 6px;border-radius:5px;border:1px solid rgba(182,146,74,.4);background:rgba(12,9,6,.85);color:var(--text-hi);font-size:11px">${allUnitOpts(curSel)}</select>
-            <button type="button" id="btn-sk-add-${side}" class="btn-gold btn-sm" style="padding:3px 7px;font-size:11px">${getLang() === 'en' ? '+ Add' : '+ 增编'}</button>
+            <select id="sk-add-sel-${side}" style="flex:1;min-width:0;padding:4px 6px;border-radius:5px;border:1px solid rgba(182,146,74,.4);background:rgba(12,9,6,.85);color:var(--text-hi);font-size:11px">${allUnitOpts(curSel)}</select>
+            <button type="button" id="btn-sk-add-${side}" class="btn-gold btn-sm" style="padding:4px 8px;font-size:11px">${getLang() === 'en' ? '+ Add' : '+ 增编'}</button>
           </div>`;
 
       this.openModal(
         `<div class="modal-title">${icon('sword', 20)} ${i18nT('skirmish.title', '自定义战术演武场 · 自由沙盘对决')}</div>
-         <div class="cards-wide" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr));margin-bottom:10px">${presetCards}</div>
+         <div class="cards-wide sk-presets-grid" style="margin-bottom:10px">${presetCards}</div>
          <div class="panel-box" style="margin-bottom:10px">
            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:6px">
              <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">${i18nT('sk.terrain', '战场地形：')}</span>${themePills}</div>
@@ -5094,18 +5247,26 @@ export class UI {
              <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">${i18nT('sk.class', '统帅职业：')}</span>${clsPills}</div>
              <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">${i18nT('sk.wm', '战争器械：')}</span>${wmPills}</div>
            </div>
-           <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:6px">
+           <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:8px">
              ✨ ${customTitle ? `<b style="color:#4ade80">🎲 ${customTitle}</b> · ` : ''}英雄 Lv.${p.heroLevel} · 魔法塔 ${p.mageTier} 阶 · 神器：<b style="color:#c084fc">${artNames || '无'}</b>（支持全 16 兵种自由增编/裁撤与数量微调！）
            </div>
-           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-             <div>
-               <div style="font-size:11px;color:#93c5fd;margin-bottom:4px;display:flex;justify-content:space-between"><span>${i18nT('sk.ally', '🛡 我方军团')} (${pArmy.length}/6)</span><span>${i18nT('sk.power', '战力')} <b>${pPow}</b></span></div>
-               <div style="display:flex;gap:4px;flex-wrap:wrap">${myChips}</div>
+           <div id="sk-power-bar" class="sk-power-balance" title="${i18nT('sk.powerBalance', '双方实时战力天平')}">
+             <span class="sk-pb-lbl is-ally">🛡 ${pPct}% <small>(${pPow})</small></span>
+             <div class="sk-pb-track">
+               <div class="sk-pb-fill-ally" style="width:${pPct}%"></div>
+               <div class="sk-pb-clash" style="left:${pPct}%"></div>
+             </div>
+             <span class="sk-pb-lbl is-enemy"><small>(${ePow})</small> ${ePct}% ☠</span>
+           </div>
+           <div class="sk-armies-grid">
+             <div class="sk-army-panel sk-ally-panel">
+               <div class="sk-army-head is-ally"><span>${i18nT('sk.ally', '🛡 我方军团')} (${pArmy.length}/6)</span><span>${i18nT('sk.power', '战力')} <b>${pPow}</b></span></div>
+               <div class="sk-troop-list">${myRows}</div>
                ${addBar('p', pArmy, selUnitP)}
              </div>
-             <div>
-               <div style="font-size:11px;color:#fca5a5;margin-bottom:4px;display:flex;justify-content:space-between"><span>${i18nT('sk.foe', '☠ 敌方军团')} (${eArmy.length}/6 · ${p.enemyHero?.name || '野外军团'})</span><span>${i18nT('sk.power', '战力')} <b>${ePow}</b></span></div>
-               <div style="display:flex;gap:4px;flex-wrap:wrap">${foeChips}</div>
+             <div class="sk-army-panel sk-enemy-panel">
+               <div class="sk-army-head is-enemy"><span>${i18nT('sk.foe', '☠ 敌方军团')} (${eArmy.length}/6 · ${p.enemyHero?.name || '野外军团'})</span><span>${i18nT('sk.power', '战力')} <b>${ePow}</b></span></div>
+               <div class="sk-troop-list">${foeRows}</div>
                ${addBar('e', eArmy, selUnitE)}
              </div>
            </div>
