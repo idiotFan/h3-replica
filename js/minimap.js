@@ -152,6 +152,7 @@ export class Minimap {
     this._cachedTrailPts = null;
     this._cachedTrailIntent = null;
     this._lastTerritoryHalos = { player: 0, enemy: 0 };
+    this._lastMinePips = { gold: 0, sawmill: 0, ore: 0, owned: 0 };
     this.cv.style.cursor = 'grab';
     this.cv.title = '点击或按住拖动快速平移大地图镜头';
     const tileFromEvent = e => {
@@ -620,7 +621,8 @@ export class Minimap {
       c.arc(ox, oy, rad, 0, Math.PI * 2);
       c.fill();
     }
-    // 2) 战略目标图标点（圣杯/城堡金蓝菱徽、未参悟奇观星芒、已参悟暗淡圆点、野怪/矿场/宝物清晰区分）
+    // 2) 战略目标图标点（圣杯/城堡金蓝菱徽、未参悟奇观星芒、已参悟暗淡圆点、矿场分类宝石点与野怪/宝物清晰区分）
+    const minePips = { gold: 0, sawmill: 0, ore: 0, owned: 0 };
     for (const o of this.world.objects.values()) {
       const expl = exp && exp[o.x] && exp[o.x][o.y];
       if (expl === false) continue; // 未探索不显示
@@ -723,15 +725,39 @@ export class Minimap {
         drawDiamond(c, cx, cy, 2.5);
         c.fillStyle = '#c084fc';
         c.fill();
+      } else if (o.kind === 'mine') {
+        // Wave 14：已探索矿场分类彩色宝石标点（金矿暖金 / 伐木场松绿 / 矿石坑钢蓝；已占领外嵌皇家蓝控权光环）
+        const mk = o.data?.mine || 'gold';
+        if (mk === 'gold') minePips.gold++;
+        else if (mk === 'sawmill') minePips.sawmill++;
+        else minePips.ore++;
+        if (o.data?.owned) minePips.owned++;
+        const fillCol = mk === 'sawmill' ? '#34d399' : (mk === 'ore' ? '#7dd3fc' : '#fbbf24');
+        const coreCol = mk === 'sawmill' ? '#d1fae5' : (mk === 'ore' ? '#e0f2fe' : '#fef3c7');
+        if (o.data?.owned) {
+          c.strokeStyle = 'rgba(96, 165, 250, 0.92)';
+          c.lineWidth = 1.05;
+          c.beginPath();
+          c.arc(cx, cy, 3.85, 0, Math.PI * 2);
+          c.stroke();
+        }
+        drawDiamond(c, cx, cy, 2.85);
+        c.fillStyle = fillCol;
+        c.fill();
+        c.strokeStyle = 'rgba(10, 12, 18, 0.85)';
+        c.lineWidth = 0.8;
+        c.stroke();
+        c.fillStyle = coreCol;
+        c.fillRect(cx - 0.65, cy - 0.65, 1.3, 1.3);
       } else {
         if (o.kind === 'monster') c.fillStyle = '#e05545';
         else if (o.kind === 'enemyHero') c.fillStyle = '#ff5a4a';
-        else if (o.kind === 'mine') c.fillStyle = o.data.owned ? '#7db3ff' : '#d4a03e';
         else c.fillStyle = '#ffe9b0';
         const sz = 3;
         c.fillRect(cx - sz / 2, cy - sz / 2, sz, sz);
       }
     }
+    this._lastMinePips = minePips;
     // Wave 9/13：小地图战略地标/城堡/黑龙巢穴悬停柔光聚焦环（平滑渐显渐隐过渡，清晰交互反馈且不阻断点击/拖拽平移）
     let activeHoverTag = null;
     let validHoverNow = false;
@@ -977,47 +1003,73 @@ export class Minimap {
     c.strokeStyle = 'rgba(0,0,0,0.75)';
     c.lineWidth = 1;
     c.stroke();
-    // 中世纪鎏金四角取景括号视野框 + 柔和暖金半透明视窗微晕
+    // Wave 14：古制图师黄铜雕花放大镜视野框（柔金边缘微光 + 双重倒角 L 形黄铜角括 + 四边中点微刻度 + 角铆高光）
     if (this.getViewTile) {
       const v = this.getViewTile();
       const vx = (v.x - 4) * s;
       const vy = (v.y - 3) * s;
       const vw = 8 * s;
       const vh = 6 * s;
-      const bLen = Math.min(7.5, vw * 0.28, vh * 0.30);
+      const bLen = Math.min(8.2, vw * 0.30, vh * 0.32);
+      const midX = vx + vw * 0.5;
+      const midY = vy + vh * 0.5;
       c.save();
-      c.fillStyle = 'rgba(253, 232, 168, 0.11)';
+      // 1) 柔和暖金黄铜镜头微晕与柔和外溢光边
+      c.fillStyle = 'rgba(253, 232, 168, 0.095)';
       c.fillRect(vx, vy, vw, vh);
-      c.strokeStyle = 'rgba(255, 240, 192, 0.24)';
+      c.strokeStyle = 'rgba(243, 203, 104, 0.18)';
+      c.lineWidth = 3.0;
+      c.strokeRect(vx, vy, vw, vh);
+      c.strokeStyle = 'rgba(28, 20, 10, 0.65)';
+      c.lineWidth = 1.3;
+      c.strokeRect(vx + 0.4, vy + 0.4, vw - 0.8, vh - 0.8);
+      c.strokeStyle = 'rgba(246, 214, 128, 0.46)';
       c.lineWidth = 0.75;
       c.strokeRect(vx + 0.5, vy + 0.5, vw - 1, vh - 1);
-      const traceBrackets = () => {
+      // 2) 四边中点精密制图师微刻线
+      c.strokeStyle = 'rgba(254, 240, 178, 0.62)';
+      c.lineWidth = 0.85;
+      c.beginPath();
+      c.moveTo(midX, vy - 0.4); c.lineTo(midX, vy + 2.3);
+      c.moveTo(midX, vy + vh + 0.4); c.lineTo(midX, vy + vh - 2.3);
+      c.moveTo(vx - 0.4, midY); c.lineTo(vx + 2.3, midY);
+      c.moveTo(vx + vw + 0.4, midY); c.lineTo(vx + vw - 2.3, midY);
+      c.stroke();
+      const traceBrackets = (inset = 0) => {
+        const x0 = vx + inset, y0 = vy + inset;
+        const x1 = vx + vw - inset, y1 = vy + vh - inset;
+        const bl = Math.max(3, bLen - inset * 1.2);
         c.beginPath();
         // 左上角
-        c.moveTo(vx, vy + bLen); c.lineTo(vx, vy); c.lineTo(vx + bLen, vy);
+        c.moveTo(x0, y0 + bl); c.lineTo(x0, y0); c.lineTo(x0 + bl, y0);
         // 右上角
-        c.moveTo(vx + vw - bLen, vy); c.lineTo(vx + vw, vy); c.lineTo(vx + vw, vy + bLen);
+        c.moveTo(x1 - bl, y0); c.lineTo(x1, y0); c.lineTo(x1, y0 + bl);
         // 右下角
-        c.moveTo(vx + vw, vy + vh - bLen); c.lineTo(vx + vw, vy + vh); c.lineTo(vx + vw - bLen, vy + vh);
+        c.moveTo(x1, y1 - bl); c.lineTo(x1, y1); c.lineTo(x1 - bl, y1);
         // 左下角
-        c.moveTo(vx + bLen, vy + vh); c.lineTo(vx, vy + vh); c.lineTo(vx, vy + vh - bLen);
+        c.moveTo(x0 + bl, y1); c.lineTo(x0, y1); c.lineTo(x0, y1 - bl);
       };
       c.lineCap = 'square';
       c.lineJoin = 'miter';
       // 暗墨描边托底（在雪山/沙滩/暗雾上皆清晰锐利）
-      traceBrackets();
-      c.strokeStyle = 'rgba(12, 10, 6, 0.80)';
-      c.lineWidth = 2.6;
+      traceBrackets(0);
+      c.strokeStyle = 'rgba(12, 10, 6, 0.84)';
+      c.lineWidth = 2.8;
       c.stroke();
-      // 锻金中世纪括号主体
-      traceBrackets();
-      c.strokeStyle = '#f3cb68';
-      c.lineWidth = 1.45;
+      // 精锻古黄铜角括主体
+      traceBrackets(0);
+      c.strokeStyle = '#e5b84b';
+      c.lineWidth = 1.55;
       c.stroke();
-      // 拐角微高光铆点
-      c.fillStyle = '#fff4cc';
+      // 内侧流金微高光倒角细丝
+      traceBrackets(0.95);
+      c.strokeStyle = 'rgba(255, 246, 206, 0.65)';
+      c.lineWidth = 0.65;
+      c.stroke();
+      // 拐角黄铜铆钉高光点
+      c.fillStyle = '#fff6d6';
       for (const [cx, cy] of [[vx, vy], [vx + vw, vy], [vx + vw, vy + vh], [vx, vy + vh]]) {
-        c.fillRect(cx - 0.8, cy - 0.8, 1.6, 1.6);
+        c.fillRect(cx - 0.85, cy - 0.85, 1.7, 1.7);
       }
       c.restore();
     }
