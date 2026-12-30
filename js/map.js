@@ -93,6 +93,23 @@ function mapWorldIntentColor(intentHex, cbMode) {
   if (intentHex === 0xfde047 || intentHex === 0xfbbf24) return 0x56b4e9;
   return 0x009e73;
 }
+function getMineFlagPalette(faction, cbMode) {
+  if (faction === 'enemy') {
+    return cbMode ? { cloth: 0xd55e00, finial: 0xfdba74 } : { cloth: 0xef4444, finial: 0xf59e0b };
+  }
+  return cbMode ? { cloth: 0x56b4e9, finial: 0xf0e442 } : { cloth: 0x3b82f6, finial: 0xfde047 };
+}
+function clonePlainData(val) {
+  if (val === null || val === undefined || typeof val !== 'object') return val;
+  if (Array.isArray(val)) return val.map(clonePlainData);
+  const out = {};
+  for (const k of Object.keys(val)) {
+    const v = val[k];
+    if (typeof v === 'function') continue;
+    out[k] = clonePlainData(v);
+  }
+  return out;
+}
 
 // 日夜循环（秒/周期）与关键帧（明朗白昼 / 琥珀玫金晚霞黄昏 / 清辉银靛星夜，严保陆地与主城通透明晰）
 const DAY_LEN = 240;
@@ -1871,23 +1888,48 @@ export class WorldMap {
       if (saved.scenario) this.scenario = saved.scenario;
       if (saved.mapSeed !== undefined) this.mapSeed = saved.mapSeed;
       for (const o of saved.objects) {
-        if (o.kind === 'enemyHero') this.addEnemyHero(o.x, o.y, o.data.stacks, o.data.name);
+        const clonedData = clonePlainData(o.data || {});
+        if (o.kind === 'enemyHero') this.addEnemyHero(o.x, o.y, clonedData.stacks || [], clonedData.name);
         else {
-          const added = this.addObject(o.kind, o.x, o.y, o.data);
-          if (o.kind === 'landmark' && (o.data?.visited || o.data?.cleared || o.data?.claimed)) {
+          const added = this.addObject(o.kind, o.x, o.y, clonedData);
+          if (o.kind === 'landmark' && (clonedData.visited || clonedData.cleared || clonedData.claimed)) {
             this.markLandmarkVisited(added, { silent: true });
           }
         }
       }
-      this.hero.x = saved.hero.x; this.hero.y = saved.hero.y;
-      this.hero.movePoints = saved.hero.movePoints;
-      this.hero.moveMax = saved.hero.moveMax;
+      const sh = saved.hero || {};
+      this.hero = {
+        id: sh.id ?? 'hero_0',
+        name: sh.name ?? null,
+        x: Number.isFinite(sh.x) ? sh.x : (this.startPos?.x ?? 4),
+        y: Number.isFinite(sh.y) ? sh.y : (this.startPos?.y ?? (MH - 6)),
+        movePoints: Number.isFinite(sh.movePoints) ? sh.movePoints : DIFF.moveMax,
+        moveMax: Number.isFinite(sh.moveMax) ? sh.moveMax : DIFF.moveMax,
+        sleeping: !!sh.sleeping,
+        queuedGoal: sh.queuedGoal ? { ...sh.queuedGoal } : null,
+      };
+      this.grailPos = saved.grailPos ? { x: saved.grailPos.x, y: saved.grailPos.y } : null;
+      if (!this.grailPos) {
+        for (const o of this.objects.values()) {
+          if (o.kind === 'landmark' && o.data?.landmark === 'grail_site') {
+            this.grailPos = { x: o.x, y: o.y };
+            break;
+          }
+        }
+      }
     } else {
-      // 重置英雄到出生点 + 刷新移动力（确保新难度生效）
-      this.hero.x = this.startPos.x;
-      this.hero.y = this.startPos.y;
-      this.hero.movePoints = DIFF.moveMax;
-      this.hero.moveMax = DIFF.moveMax;
+      // 重置英雄到出生点 + 刷新移动力（确保新难度生效且不残留上局睡眠/跨日路线）
+      this.hero = {
+        id: 'hero_0',
+        name: null,
+        x: this.startPos.x,
+        y: this.startPos.y,
+        movePoints: DIFF.moveMax,
+        moveMax: DIFF.moveMax,
+        sleeping: false,
+        queuedGoal: null,
+      };
+      this.grailPos = null;
       this.placeObjects();
     }
     // Wave 8/9/10/11/12 活世界细节：临海木制码头 + 港湾泊船与水纹 + 盘旋海岸白鸥 + 皇家石拱堤道/疆域界碑 + 荒野石冢/营火/叙事古迹 + 炊烟与高山云雾微粒池
@@ -1952,10 +1994,19 @@ export class WorldMap {
       this.scene.add(this.bossLairLight);
     }
     this.buildHero();
-    // 恢复副英雄实体（多英雄存档）
+    // 恢复副英雄实体（多英雄存档）与存档前活跃英雄索引
     if (saved && Array.isArray(saved.extraHeroes)) {
       for (const eh of saved.extraHeroes) {
         this.spawnPlayerHeroMesh(eh);
+      }
+    }
+    if (saved && Number.isInteger(saved.activeHeroIdx) && saved.activeHeroIdx > 0 && saved.activeHeroIdx < this.playerHeroes.length) {
+      this.activeHeroIdx = saved.activeHeroIdx;
+      this.hero = this.playerHeroes[saved.activeHeroIdx];
+      this.heroMesh = this.hero.mesh;
+      if (this._heroCompassBase && this.heroMesh) {
+        const cgY = this.heroMesh.userData.groundY ?? this.heroMesh.position.y;
+        this._heroCompassBase.position.set(this.heroMesh.position.x, cgY + 0.07, this.heroMesh.position.z);
       }
     }
     this.buildHover();
@@ -2865,12 +2916,12 @@ export class WorldMap {
       this.type[x] = [];
       for (let y = 0; y < MH; y++) this.type[x][y] = ch[saved.types[y][x]] || 'grass';
     }
-    this.startPos = saved.startPos;
-    this.castlePos = saved.castlePos;
-    this.bossPos = saved.bossPos;
+    this.startPos = saved.startPos ? { x: saved.startPos.x, y: saved.startPos.y } : { x: 4, y: MH - 6 };
+    this.castlePos = saved.castlePos ? { x: saved.castlePos.x, y: saved.castlePos.y } : null;
+    this.bossPos = saved.bossPos ? { x: saved.bossPos.x, y: saved.bossPos.y } : null;
     this.pathTiles = new Set(saved.paths || []);
-    this._pendingExplored = saved.explored || null; // buildFog 会读取
-    this._pendingBookmarks = saved.bookmarks || null; // build() 中恢复
+    this._pendingExplored = saved.explored ? saved.explored.slice() : null; // buildFog 会读取
+    this._pendingBookmarks = saved.bookmarks ? saved.bookmarks.slice() : null; // build() 中恢复
   }
   serialize() {
     const ch = { water: 'w', grass: 'g', forest: 'f', mountain: 'm' };
@@ -2881,15 +2932,29 @@ export class WorldMap {
       types.push(row);
     }
     const mainH = (this.playerHeroes && this.playerHeroes[0]) || this.hero;
+    const serializeHero = (h, defId) => ({
+      id: h.id ?? defId,
+      name: h.name ?? null,
+      x: h.x,
+      y: h.y,
+      movePoints: h.movePoints,
+      moveMax: h.moveMax,
+      sleeping: !!h.sleeping,
+      queuedGoal: h.queuedGoal ? { ...h.queuedGoal } : null,
+    });
     return {
       scenario: this.scenario,
       mapSeed: this.mapSeed || null,
       types,
       paths: [...this.pathTiles],
-      objects: [...this.objects.values()].map(o => ({ kind: o.kind, x: o.x, y: o.y, data: o.data })),
-      hero: { x: mainH.x, y: mainH.y, movePoints: mainH.movePoints, moveMax: mainH.moveMax },
-      extraHeroes: this.playerHeroes.slice(1).map(h => ({ id: h.id, name: h.name, x: h.x, y: h.y, movePoints: h.movePoints, moveMax: h.moveMax })),
-      startPos: this.startPos, castlePos: this.castlePos, bossPos: this.bossPos,
+      objects: [...this.objects.values()].map(o => ({ kind: o.kind, x: o.x, y: o.y, data: clonePlainData(o.data || {}) })),
+      hero: serializeHero(mainH, 'hero_0'),
+      extraHeroes: (this.playerHeroes || []).slice(1).map((h, idx) => serializeHero(h, `hero_${idx + 1}`)),
+      activeHeroIdx: this.activeHeroIdx || 0,
+      startPos: this.startPos ? { x: this.startPos.x, y: this.startPos.y } : null,
+      castlePos: this.castlePos ? { x: this.castlePos.x, y: this.castlePos.y } : null,
+      bossPos: this.bossPos ? { x: this.bossPos.x, y: this.bossPos.y } : null,
+      grailPos: this.grailPos ? { x: this.grailPos.x, y: this.grailPos.y } : null,
       explored: this.explored ? this.explored.map(col => col.map(v => v ? 1 : 0).join('')) : null,
       bookmarks: [...this.bookmarks],
     };
@@ -13647,8 +13712,9 @@ export class WorldMap {
     if (!mesh || mesh.userData.territoryAura) return;
     if (!this._readyRingGeo) this._prewarmSharedEffectGeos();
     const isEnemy = faction === 'enemy';
+    const cbNow = isWorldCbMode();
     const mat = new THREE.MeshBasicMaterial({
-      color: isEnemy ? 0xef4444 : 0x38bdf8,
+      color: isEnemy ? (cbNow ? 0xd55e00 : 0xef4444) : (cbNow ? 0x56b4e9 : 0x38bdf8),
       transparent: true,
       opacity: isEnemy ? 0.34 : 0.36,
       side: THREE.DoubleSide,
@@ -13949,18 +14015,21 @@ export class WorldMap {
     mesh.userData.mineShimmerRing = ring;
   }
 
-  /** Wave 27：给已占领矿场插上迎风燕尾阵营战旗（player 皇家蓝鎏金 / enemy 猩红暗金，全复用预热共享几何体 -> geoΔ=0, texΔ=0，同时静默收起中立探索微光环） */
+  /** Wave 27/73：给已占领矿场插上迎风燕尾阵营战旗（player 皇家蓝/cb-mode 天蓝 #56B4E9 / enemy 猩红/cb-mode 朱橙 #D55E00，全复用预热共享几何体 -> geoΔ=0, texΔ=0，同时静默收起中立探索微光环） */
   _attachMineFlag(mesh, owner = 'player') {
     if (!mesh) return;
     const faction = owner === 'enemy' ? 'enemy' : 'player';
+    const cbNow = isWorldCbMode();
+    const pal = getMineFlagPalette(faction, cbNow);
     if (mesh.userData.mineShimmerRing) mesh.userData.mineShimmerRing.visible = false;
     if (mesh.userData.flag) {
-      if (mesh.userData.flagOwner !== faction) {
-        mesh.userData.flag.material.color.setHex(faction === 'enemy' ? 0xef4444 : 0x3b82f6);
+      if (mesh.userData.flagOwner !== faction || mesh.userData.flagCbMode !== cbNow) {
+        mesh.userData.flag.material.color.setHex(pal.cloth);
         if (mesh.userData.flagFinial?.material) {
-          mesh.userData.flagFinial.material.color.setHex(faction === 'enemy' ? 0xf59e0b : 0xfde047);
+          mesh.userData.flagFinial.material.color.setHex(pal.finial);
         }
         mesh.userData.flagOwner = faction;
+        mesh.userData.flagCbMode = cbNow;
       }
       return;
     }
@@ -13972,13 +14041,13 @@ export class WorldMap {
     pole.receiveShadow = false;
     const finial = new THREE.Mesh(
       this._mineFlagFinialGeo,
-      new THREE.MeshBasicMaterial({ color: faction === 'enemy' ? 0xf59e0b : 0xfde047 })
+      new THREE.MeshBasicMaterial({ color: pal.finial })
     );
     finial.position.set(0.60, 1.83, 0.40);
     finial.receiveShadow = false;
     const flag = new THREE.Mesh(
       this._mineFlagClothGeo,
-      new THREE.MeshLambertMaterial({ color: faction === 'enemy' ? 0xef4444 : 0x3b82f6, side: THREE.DoubleSide })
+      new THREE.MeshLambertMaterial({ color: pal.cloth, side: THREE.DoubleSide })
     );
     flag.position.set(0.60, 1.63, 0.40);
     flag.receiveShadow = false;
@@ -13989,6 +14058,7 @@ export class WorldMap {
     mesh.userData.flag = flag;
     mesh.userData.flagFinial = finial;
     mesh.userData.flagOwner = faction;
+    mesh.userData.flagCbMode = cbNow;
   }
 
   /** Wave 72：矿场阵营归属单源权威同步（player / enemy / null 中立），同时修正敌方劫掠与撤销拾取遗留的 owner 失同步并实时推进 _worldStateRev 驱动小地图 1 帧刷新 */
@@ -14794,6 +14864,8 @@ export class WorldMap {
     this.moving = false;
     this.pending = null;
     this._undoState = null;
+    this.grailPos = null;
+    this._lastPathCbMode = null;
   }
 
   // ---------- 英雄与多英雄管理 ----------
@@ -14804,7 +14876,9 @@ export class WorldMap {
     this.heroMesh.position.set(w.x, gy, w.z);
     this._syncHeroGroundContact(this.heroMesh, gy, 0, this._lastGroundOnBridge);
     this.scene.add(this.heroMesh);
-    const heroLabelText = getLang() === 'en' ? 'Ally Hero' : '我方英雄';
+    const heroLabelText = this.hero?.name
+      ? localizeWorldName(String(this.hero.name).split(' · ')[0], 'Ally Hero')
+      : (getLang() === 'en' ? 'Ally Hero' : '我方英雄');
     const nameTag = makeTextSprite(heroLabelText, { scale: 0.62, color: '#a8d4ff', border: 'rgba(79,159,255,0.9)' });
     nameTag.userData.labelText = heroLabelText;
     nameTag.position.set(0, 2.55, 0);
@@ -15034,6 +15108,7 @@ export class WorldMap {
       movePoints: hInfo.movePoints ?? DIFF.moveMax,
       moveMax: hInfo.moveMax ?? DIFF.moveMax,
       sleeping: !!hInfo.sleeping,
+      queuedGoal: hInfo.queuedGoal ? { ...hInfo.queuedGoal } : null,
       mesh,
     };
     this.playerHeroes.push(entry);
@@ -15807,13 +15882,13 @@ export class WorldMap {
     for (const ph of this.playerHeroes) {
       if (ph && ph !== this.hero) this.revealAround(ph.x, ph.y);
     }
-    // 城堡提供少量常驻视野
-    const castle = [...this.objects.values()].find(o => o.kind === 'castle');
-    if (castle) {
+    // 所有我方城堡（含主城与光复前线要塞）均提供常驻半径 3 视野
+    for (const o of this.objects.values()) {
+      if (o.kind !== 'castle') continue;
       const r = 3, r2 = r * r;
-      for (let x = Math.max(0, castle.x - r); x <= Math.min(MW - 1, castle.x + r); x++)
-        for (let y = Math.max(0, castle.y - r); y <= Math.min(MH - 1, castle.y + r); y++)
-          if ((x - castle.x) ** 2 + (y - castle.y) ** 2 <= r2) this.explored[x][y] = true;
+      for (let x = Math.max(0, o.x - r); x <= Math.min(MW - 1, o.x + r); x++)
+        for (let y = Math.max(0, o.y - r); y <= Math.min(MH - 1, o.y + r); y++)
+          if ((x - o.x) ** 2 + (y - o.y) ** 2 <= r2) this.explored[x][y] = true;
     }
     this._drawFogTexture();
     this._updateVegetationFog();
@@ -17295,6 +17370,25 @@ export class WorldMap {
       if (this._guardZoneMesh?.material?.uniforms?.uColor) {
         this._guardZoneMesh.material.uniforms.uColor.value.setHex(cbNowWorld ? 0xd55e00 : 0xef4444);
       }
+      // Wave 73：1 帧零分配同步全图 3D 矿场阵营旗帜与城堡领土光环的 Normal <-> Okabe-Ito cb-mode 配色
+      if (this.objects) {
+        for (const o of this.objects.values()) {
+          if (o.kind === 'mine' && o.mesh?.userData?.flag) {
+            const own = o.mesh.userData.flagOwner || o.data?.owner || (o.data?.owned ? 'player' : null);
+            if (own) {
+              const pal = getMineFlagPalette(own, cbNowWorld);
+              o.mesh.userData.flag.material?.color?.setHex(pal.cloth);
+              o.mesh.userData.flagFinial?.material?.color?.setHex(pal.finial);
+              o.mesh.userData.flagCbMode = cbNowWorld;
+            }
+          } else if ((o.kind === 'castle' || o.kind === 'enemyCastle') && o.mesh?.userData?.territoryAura?.material) {
+            const isEnC = o.kind === 'enemyCastle';
+            o.mesh.userData.territoryAura.material.color.setHex(
+              isEnC ? (cbNowWorld ? 0xd55e00 : 0xef4444) : (cbNowWorld ? 0x56b4e9 : 0x38bdf8)
+            );
+          }
+        }
+      }
     }
     if (this.pathDots) {
       const dgP = clamp(this._duskGlow ?? 0, 0, 1);
@@ -18315,7 +18409,7 @@ export class WorldMap {
       } else if (o.kind === 'mine') {
         const mineOwner = o.data?.owner || (o.data?.owned ? 'player' : null);
         if (mineOwner) {
-          if (!o.mesh.userData.flag || o.mesh.userData.flagOwner !== mineOwner) {
+          if (!o.mesh.userData.flag || o.mesh.userData.flagOwner !== mineOwner || o.mesh.userData.flagCbMode !== cbNowWorld) {
             this._attachMineFlag(o.mesh, mineOwner);
           }
           if (o.mesh.userData.mineShimmerRing) o.mesh.userData.mineShimmerRing.visible = false;
