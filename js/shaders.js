@@ -548,8 +548,10 @@ export function makeGrailBeamMaterial(colorHex = 0xffe484, opacity = 0.58) {
         float motes2 = smoothstep(0.18, 0.02, length(m2Loc - m2Off)) * step(0.56, rnd2) * (0.60 + 0.40 * sin(uTime * 4.4 + rnd2 * 12.566));
         float motes = motes1 + motes2 * 0.55;
         float alpha = clamp(vFade * edge * (ray1 * ray2 * band * shimmerWave * cadence + motes * 0.62) * uOpacity, 0.0, 0.94);
-        vec3 col = mix(uColor, vec3(1.0, 0.98, 0.86), clamp(0.32 * ray1 * shimmerWave + motes * 0.54, 0.0, 1.0));
-        col = col / (vec3(1.0) + max(col - vec3(0.94), vec3(0.0)) * 0.30);
+        // Wave 71：按法术主色自适配亮芯（兼顾圣金/奥术紫/雷电青/烈焰橙）+ 柔肩防泛白过曝
+        vec3 coreTint = mix(min(uColor * 1.18, vec3(1.0)), vec3(1.0, 0.99, 0.96), 0.42);
+        vec3 col = mix(uColor, coreTint, clamp(0.32 * ray1 * shimmerWave + motes * 0.54, 0.0, 1.0));
+        col = col / (vec3(1.0) + max(col - vec3(0.86), vec3(0.0)) * 0.45);
         gl_FragColor = vec4(col, alpha);
       }
     `,

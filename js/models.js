@@ -1196,7 +1196,7 @@ export function makeHero(faction = 'player') {
     : P(0x766e66, { roughness: 0.54, metalness: 0.16, emissive: 0x181512, emissiveIntensity: 0.16, envMapIntensity: 0.40 });
   const clothMat   = enemy
     ? P(0xba2c3a, { roughness: 0.54, metalness: 0.08, emissive: 0x380b12, emissiveIntensity: 0.32, envMapIntensity: 0.42, side: THREE.DoubleSide })
-    : P(0x2d68d0, { roughness: 0.54, metalness: 0.08, emissive: 0x0b1a3c, emissiveIntensity: 0.18, envMapIntensity: 0.42, side: THREE.DoubleSide });
+    : P(0x2d68d0, { roughness: 0.54, metalness: 0.08, emissive: 0x0e224e, emissiveIntensity: 0.24, envMapIntensity: 0.42, side: THREE.DoubleSide });
   const armorMat   = enemy
     ? P(0x747e92, { roughness: 0.32, metalness: 0.56, emissive: 0x202636, emissiveIntensity: 0.38, envMapIntensity: 0.46 })
     : P(0xd8e2f2, { roughness: 0.24, metalness: 0.66, emissive: 0x1e283a, emissiveIntensity: 0.18, envMapIntensity: 0.46 });
@@ -1209,7 +1209,7 @@ export function makeHero(faction = 'player') {
     : P(0xfff0a8, { roughness: 0.20, metalness: 0.46, emissive: 0xe69e18, emissiveIntensity: 0.56, envMapIntensity: 0.46 });
   const plumeOrHorn = enemy
     ? P(0xeee4cc, { roughness: 0.40, metalness: 0.10, envMapIntensity: 0.44 })
-    : P(0xe42e34, { roughness: 0.54, metalness: 0.06, emissive: 0x2c080a, emissiveIntensity: 0.16, envMapIntensity: 0.40 });
+    : P(0xe42e34, { roughness: 0.54, metalness: 0.06, emissive: 0x441016, emissiveIntensity: 0.30, envMapIntensity: 0.40 });
   const visorDark  = P(0x4c5b70, { roughness: 0.38, metalness: 0.44, emissive: 0x182230, emissiveIntensity: 0.26, envMapIntensity: 0.40 });
 
   // 1) 收藏级披甲战马（严格 minY = 0，完整保留 legs 四肢摆动节点数组与 +Z 正前方朝向）

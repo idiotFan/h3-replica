@@ -2121,6 +2121,18 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
   let dead = false;
   let lastFadeDuration = 0;
 
+  // Wave 71：预分配骨骼快照数组用于 1x/2x/3x 高倍速与连续打断时的零 GC 惯性姿态插值（消除 crossFadeTo 权重跳变）
+  const _bones = [];
+  if (skeleton?.bones?.length) {
+    for (let i = 0; i < skeleton.bones.length; i++) _bones.push(skeleton.bones[i]);
+  } else if (rootBone) {
+    rootBone.traverse((o) => { if (o.isBone || o.isGroup) _bones.push(o); });
+  }
+  const _snapQ = _bones.map(() => new THREE.Quaternion());
+  let _snapElapsed = 0;
+  let _snapDur = 0;
+  let _inFinishedCallback = false;
+
   const ctrl = {
     archetype,
     rootBone,
@@ -2150,6 +2162,22 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
       const prev = actions[current];
       const fadeSec = typeof fade === 'number' ? fade : resolveCrossfadeDuration(current, targetName, archetype);
       const isOneShot = loop === false || (loop === null && (targetName === 'attack' || targetName === 'hit' || targetName === 'cast' || targetName === 'death' || targetName === 'victory'));
+      const allowInertial = (fade === null || fade >= 0.03) && _bones.length > 0;
+      const prevW = prev ? prev.getEffectiveWeight() : 1;
+      const nextW = next ? next.getEffectiveWeight() : 0;
+      const needInertial = allowInertial && prev && (
+        prev === next ||
+        prevW < 0.96 ||
+        nextW > 0.02 ||
+        prev.timeScale > 1.35 ||
+        organicScale > 1.35 ||
+        _inFinishedCallback
+      );
+      if (needInertial) {
+        for (let i = 0; i < _bones.length; i++) _snapQ[i].copy(_bones[i].quaternion);
+        _snapElapsed = 0;
+        _snapDur = Math.max(0.085, Math.min(Math.max(fadeSec, 0.085), 0.14));
+      }
 
       if (targetName === 'death') dead = true;
 
@@ -2177,6 +2205,10 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
         }
       }
       if (prev && prev !== next) {
+        // 高倍速（2x/3x）单次动作淡回常规循环时缓降旧轨播放速率，杜绝收招甩臂跳帧
+        if (prev.timeScale > 1.15 && (targetName === 'idle' || targetName === 'defend' || targetName === 'walk')) {
+          prev.timeScale = Math.min(prev.timeScale, 1.0);
+        }
         prev.enabled = true;
         next.play();
         prev.crossFadeTo(next, lastFadeDuration, false);
@@ -2187,9 +2219,24 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
     },
     update(dt) {
       if (!dt || dt <= 0) return;
-      mixer.update(Math.min(dt, 0.1));
+      const step = Math.min(dt, 0.1);
+      mixer.update(step);
+      if (_snapDur > 0 && _snapElapsed < _snapDur) {
+        _snapElapsed += step;
+        const t = Math.min(1, _snapElapsed / _snapDur);
+        // C1 三次 Hermite 惯性收束，零 GC 四元数 slerp 平滑接管高倍速/打断首帧
+        const keep = 1 - t * t * (3 - 2 * t);
+        if (keep > 0.001) {
+          for (let i = 0; i < _bones.length; i++) {
+            _bones[i].quaternion.slerp(_snapQ[i], keep);
+          }
+        } else {
+          _snapDur = 0;
+        }
+      }
     },
     dispose() {
+      _snapDur = 0;
       mixer.stopAllAction();
       mixer.uncacheRoot(rootBone);
     },
@@ -2199,7 +2246,12 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
   mixer.addEventListener('finished', (e) => {
     if (dead) return;
     if (e.action === actions[current] && current !== 'death') {
-      ctrl.play(baseLoop, { force: true });
+      _inFinishedCallback = true;
+      try {
+        ctrl.play(baseLoop, { force: true });
+      } finally {
+        _inFinishedCallback = false;
+      }
     }
   });
 

@@ -477,25 +477,50 @@ export function makeSkyMaterial(top = 0x4a8fd8, horizon = 0x9fc8e8) {
   });
 }
 
-// 发光球精灵（Wave 58：6 段平滑高斯衰减 + 安全半径 0.475，100% 保证四边像素 alpha === 0 零方块光晕，底层贴图共享缓存零泄漏）
+// 发光球精灵（Wave 71：像素级 C1 Cubic-Hermite Smoothstep + 三角分布蓝噪微抖动，彻底消除暗夜径向色带，100% 四边 alpha === 0，共享缓存零泄漏）
 export function makeGlowSprite(inner = 'rgba(255,240,200,1)', outer = 'rgba(255,200,80,0)', size = 128) {
   const key = `glow_${inner}_${outer}_${size}`;
   let tex = _SHARED_TEX_CACHE.get(key);
   if (!tex) {
+    const parseRgba = (str, fallback) => {
+      const m = String(str).match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+      return m ? [+m[1], +m[2], +m[3], m[4] !== undefined ? +m[4] : 1] : fallback;
+    };
+    const cIn = parseRgba(inner, [255, 240, 200, 1]);
+    const cOut = parseRgba(outer, [255, 200, 80, 0]);
     const cv = document.createElement('canvas');
     cv.width = cv.height = size;
     const ctx = cv.getContext('2d');
+    const img = ctx.createImageData(size, size);
+    const data = img.data;
     const c = size * 0.5;
-    const withAlpha = (col, a) => col.replace(/[\d.]+\)$/, `${a})`);
-    const grad = ctx.createRadialGradient(c, c, 0.5, c, c, size * 0.475);
-    grad.addColorStop(0.00, inner);
-    grad.addColorStop(0.24, withAlpha(inner, 0.72));
-    grad.addColorStop(0.52, withAlpha(inner, 0.28));
-    grad.addColorStop(0.78, withAlpha(inner, 0.06));
-    grad.addColorStop(0.95, outer);
-    grad.addColorStop(1.00, outer);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, size, size);
+    const invR = 1 / Math.max(1, c - 1.5);
+    for (let y = 0; y < size; y++) {
+      const dy = (y + 0.5 - c) * invR;
+      for (let x = 0; x < size; x++) {
+        const dx = (x + 0.5 - c) * invR;
+        const d = Math.hypot(dx, dy);
+        const o = (y * size + x) * 4;
+        if (d >= 1.0) {
+          data[o] = cOut[0]; data[o + 1] = cOut[1]; data[o + 2] = cOut[2]; data[o + 3] = 0;
+          continue;
+        }
+        const sm = d * d * (3 - 2 * d);
+        const s = 1 - sm;
+        const core = Math.pow(s, 3.4);
+        const halo = Math.pow(s, 1.85);
+        const rawA = Math.min(1, (0.48 * core + 0.52 * halo)) * cIn[3];
+        const tCol = Math.min(1, Math.pow(d, 0.82));
+        const h1 = (((x * 73 + y * 151) ^ (x * 29)) & 31) / 31;
+        const h2 = (((x * 113 + y * 47) ^ (y * 37)) & 31) / 31;
+        const dither = (h1 - h2) * 0.45;
+        data[o]     = Math.max(0, Math.min(255, Math.round(cIn[0] + (cOut[0] - cIn[0]) * tCol)));
+        data[o + 1] = Math.max(0, Math.min(255, Math.round(cIn[1] + (cOut[1] - cIn[1]) * tCol)));
+        data[o + 2] = Math.max(0, Math.min(255, Math.round(cIn[2] + (cOut[2] - cIn[2]) * tCol)));
+        data[o + 3] = Math.max(0, Math.min(255, Math.round(rawA * 255 + dither)));
+      }
+    }
+    ctx.putImageData(img, 0, 0);
     tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.userData.shared = true;
