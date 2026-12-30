@@ -2500,14 +2500,14 @@ function buildSpokedWheel(radius, oakMat, ironMat, brassMat) {
  */
 export function makeBallistaModel() {
   const g = new THREE.Group();
-  const oakMat = P(0x7e552d, { roughness: 0.78, metalness: 0.04, envMapIntensity: 0.42 });
-  const oakDark = P(0x614022, { roughness: 0.82, metalness: 0.04, envMapIntensity: 0.40 });
-  const ironMat = P(0x5c6a7d, { roughness: 0.36, metalness: 0.56, emissive: 0x182230, emissiveIntensity: 0.20, envMapIntensity: 0.46 });
-  const steelMat = P(0xc4d4e6, { roughness: 0.24, metalness: 0.62, emissive: 0x1a2636, emissiveIntensity: 0.16, envMapIntensity: 0.48 });
-  const brassMat = P(0xebb93d, { roughness: 0.28, metalness: 0.68, emissive: 0x5c3e00, emissiveIntensity: 0.22, envMapIntensity: 0.48 });
-  const ropeMat = P(0xc8aa70, { roughness: 0.84, metalness: 0.04, envMapIntensity: 0.38 });
-  const royalBlue = P(0x285ec0, { roughness: 0.54, metalness: 0.14, envMapIntensity: 0.44 });
-  const fletchGold = P(0xf7cb48, { roughness: 0.30, metalness: 0.48, emissive: 0x7a4f00, emissiveIntensity: 0.26, envMapIntensity: 0.46 });
+  const oakMat = P(0x825930, { roughness: 0.76, metalness: 0.04, envMapIntensity: 0.42 });
+  const oakDark = P(0x664426, { roughness: 0.80, metalness: 0.04, envMapIntensity: 0.40 });
+  const ironMat = P(0x606e82, { roughness: 0.34, metalness: 0.56, emissive: 0x1a2434, emissiveIntensity: 0.22, envMapIntensity: 0.46 });
+  const steelMat = P(0xcfdff0, { roughness: 0.22, metalness: 0.62, emissive: 0x1e2c3e, emissiveIntensity: 0.18, envMapIntensity: 0.48 });
+  const brassMat = P(0xf2c244, { roughness: 0.24, metalness: 0.68, emissive: 0x664400, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
+  const ropeMat = P(0xcfb176, { roughness: 0.82, metalness: 0.04, envMapIntensity: 0.38 });
+  const royalBlue = P(0x285ec0, { roughness: 0.52, metalness: 0.14, envMapIntensity: 0.44 });
+  const fletchGold = P(0xf7cb48, { roughness: 0.28, metalness: 0.48, emissive: 0x7a4f00, emissiveIntensity: 0.26, envMapIntensity: 0.46 });
 
   // 1) 双铁箍辐条战轮（含锻铁轮毂盖与黄铜轴销，轮半径 0.34，精准贴地 y = 0）+ 粗橡木车轴与铁轴箍
   const wheelR = 0.34;
@@ -2659,13 +2659,13 @@ export function makeBallistaModel() {
  */
 export function makeFirstAidTentModel() {
   const g = new THREE.Group();
-  const canvasCream = P(0xf0e7d5, { roughness: 0.82, metalness: 0.02, envMapIntensity: 0.42, side: THREE.DoubleSide });
-  const crimsonMat = P(0xb52028, { roughness: 0.72, metalness: 0.05, envMapIntensity: 0.44, side: THREE.DoubleSide });
-  const oakMat = P(0x6c4624, { roughness: 0.82, metalness: 0.05, envMapIntensity: 0.40 });
-  const darkWood = P(0x4a2e16, { roughness: 0.86, metalness: 0.04, envMapIntensity: 0.38 });
-  const ropeMat = P(0xc8aa70, { roughness: 0.84, metalness: 0.04, envMapIntensity: 0.38 });
-  const goldMat = P(0xf2c23c, { roughness: 0.26, metalness: 0.72, emissive: 0x6b4900, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
-  const ironMat = P(0x454f5e, { roughness: 0.36, metalness: 0.74, envMapIntensity: 0.46 });
+  const canvasCream = P(0xf5eddb, { roughness: 0.76, metalness: 0.02, emissive: 0x1e1a12, emissiveIntensity: 0.08, envMapIntensity: 0.43, side: THREE.DoubleSide });
+  const crimsonMat = P(0xbd242c, { roughness: 0.68, metalness: 0.06, emissive: 0x26080a, emissiveIntensity: 0.12, envMapIntensity: 0.44, side: THREE.DoubleSide });
+  const oakMat = P(0x78502a, { roughness: 0.78, metalness: 0.05, envMapIntensity: 0.42 });
+  const darkWood = P(0x5e3e20, { roughness: 0.82, metalness: 0.04, envMapIntensity: 0.40 });
+  const ropeMat = P(0xcfb176, { roughness: 0.82, metalness: 0.04, envMapIntensity: 0.38 });
+  const goldMat = P(0xf5c844, { roughness: 0.24, metalness: 0.68, emissive: 0x6b4900, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
+  const ironMat = P(0x606e82, { roughness: 0.34, metalness: 0.56, emissive: 0x1a2434, emissiveIntensity: 0.22, envMapIntensity: 0.46 });
   const lampGlow = P(0xffe284, { roughness: 0.22, metalness: 0.14, emissive: 0xffaa24, emissiveIntensity: 0.96, envMapIntensity: 0.46 });
   const potionMat = P(0x34d399, { roughness: 0.16, metalness: 0.24, emissive: 0x059669, emissiveIntensity: 0.58, envMapIntensity: 0.48 });
   const rubyPhial = P(0xf43f5e, { roughness: 0.14, metalness: 0.22, emissive: 0xe11d48, emissiveIntensity: 0.78, envMapIntensity: 0.48 });
@@ -2794,7 +2794,7 @@ export function makeFirstAidTentModel() {
   );
   for (let li = 0; li < 3; li++) {
     const la = (li / 3) * Math.PI * 2 + 0.35;
-    stool.add(pbrPart(cylGeo(0.015, 0.018, 0.205, 6), darkWood, Math.cos(la) * 0.068, 0.103, Math.sin(la) * 0.068, Math.sin(la) * 0.08, 0, -Math.cos(la) * 0.08));
+    stool.add(pbrPart(cylGeo(0.015, 0.018, 0.205, 6), darkWood, Math.cos(la) * 0.068, 0.106, Math.sin(la) * 0.068, Math.sin(la) * 0.08, 0, -Math.cos(la) * 0.08));
   }
   const phial1 = pbrPart(cylGeo(0.020, 0.032, 0.082, 8), rubyPhial, 0.035, 0.266, 0.028, 0, 0, 0, false);
   const phial2 = pbrPart(cylGeo(0.018, 0.028, 0.068, 8), amberPhial, -0.042, 0.259, 0.018, 0, 0, 0, false);
@@ -2845,12 +2845,12 @@ export function makeFirstAidTentModel() {
  */
 export function makeAmmoCartModel() {
   const g = new THREE.Group();
-  const oakMat = P(0x7e552d, { roughness: 0.78, metalness: 0.04, envMapIntensity: 0.42 });
-  const oakLight = P(0x9a6b3e, { roughness: 0.76, metalness: 0.04, envMapIntensity: 0.44 });
-  const oakDark = P(0x614022, { roughness: 0.82, metalness: 0.04, envMapIntensity: 0.40 });
-  const ironMat = P(0x5c6a7d, { roughness: 0.36, metalness: 0.56, emissive: 0x182230, emissiveIntensity: 0.20, envMapIntensity: 0.46 });
-  const steelMat = P(0xc6d6e8, { roughness: 0.22, metalness: 0.62, emissive: 0x1c2838, emissiveIntensity: 0.16, envMapIntensity: 0.48 });
-  const brassMat = P(0xebb93d, { roughness: 0.26, metalness: 0.68, emissive: 0x5c3e00, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
+  const oakMat = P(0x825930, { roughness: 0.76, metalness: 0.04, envMapIntensity: 0.42 });
+  const oakLight = P(0x9e6f42, { roughness: 0.74, metalness: 0.04, envMapIntensity: 0.44 });
+  const oakDark = P(0x664426, { roughness: 0.80, metalness: 0.04, envMapIntensity: 0.40 });
+  const ironMat = P(0x606e82, { roughness: 0.34, metalness: 0.56, emissive: 0x1a2434, emissiveIntensity: 0.22, envMapIntensity: 0.46 });
+  const steelMat = P(0xcfdff0, { roughness: 0.22, metalness: 0.62, emissive: 0x1e2c3e, emissiveIntensity: 0.18, envMapIntensity: 0.48 });
+  const brassMat = P(0xf2c244, { roughness: 0.24, metalness: 0.68, emissive: 0x664400, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
   const ropeMat = P(0xc9aa6e, { roughness: 0.86, metalness: 0.04, envMapIntensity: 0.38 });
   const featherWhite = P(0xf0e9d8, { roughness: 0.74, metalness: 0.04, envMapIntensity: 0.42 });
   const featherRed = P(0xc62828, { roughness: 0.68, metalness: 0.06, envMapIntensity: 0.44 });
@@ -3019,14 +3019,14 @@ export function makeAmmoCartModel() {
  */
 export function makeSiegeCatapultModel() {
   const g = new THREE.Group();
-  const oakMat     = P(0x7c532b, { roughness: 0.78, metalness: 0.04, envMapIntensity: 0.42 });
-  const oakLight   = P(0x9a6b3c, { roughness: 0.74, metalness: 0.04, envMapIntensity: 0.44 });
-  const oakDark    = P(0x5b3b1e, { roughness: 0.84, metalness: 0.04, envMapIntensity: 0.38 });
-  const ironMat    = P(0x596678, { roughness: 0.36, metalness: 0.62, emissive: 0x141b26, emissiveIntensity: 0.14, envMapIntensity: 0.46 });
-  const brassMat   = P(0xf2c144, { roughness: 0.26, metalness: 0.68, emissive: 0x6b4800, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
-  const ropeMat    = P(0xd2b478, { roughness: 0.84, metalness: 0.04, envMapIntensity: 0.40 });
-  const crimsonMat = P(0xb8222a, { roughness: 0.56, metalness: 0.14, envMapIntensity: 0.44 });
-  const stoneCore  = P(0x61564e, { roughness: 0.84, metalness: 0.10, emissive: 0x451a08, emissiveIntensity: 0.28, envMapIntensity: 0.42 });
+  const oakMat     = P(0x825930, { roughness: 0.76, metalness: 0.04, envMapIntensity: 0.42 });
+  const oakLight   = P(0x9e6f40, { roughness: 0.72, metalness: 0.04, envMapIntensity: 0.44 });
+  const oakDark    = P(0x684426, { roughness: 0.80, metalness: 0.04, envMapIntensity: 0.40 });
+  const ironMat    = P(0x627084, { roughness: 0.34, metalness: 0.56, emissive: 0x1a2434, emissiveIntensity: 0.22, envMapIntensity: 0.46 });
+  const brassMat   = P(0xf4c546, { roughness: 0.24, metalness: 0.68, emissive: 0x6b4800, emissiveIntensity: 0.25, envMapIntensity: 0.48 });
+  const ropeMat    = P(0xd4b67c, { roughness: 0.82, metalness: 0.04, envMapIntensity: 0.40 });
+  const crimsonMat = P(0xbe262e, { roughness: 0.54, metalness: 0.14, emissive: 0x26080a, emissiveIntensity: 0.10, envMapIntensity: 0.44 });
+  const stoneCore  = P(0x6e6258, { roughness: 0.82, metalness: 0.10, emissive: 0x4e1e0a, emissiveIntensity: 0.30, envMapIntensity: 0.42 });
   const magmaGlow  = P(0xff922b, { roughness: 0.28, metalness: 0.12, emissive: 0xff5a12, emissiveIntensity: 1.24, envMapIntensity: 0.48 });
   const flameCore  = P(0xfff099, { roughness: 0.22, metalness: 0.10, emissive: 0xffc830, emissiveIntensity: 1.36, envMapIntensity: 0.48 });
 
@@ -5400,9 +5400,9 @@ export function makeBattleRuneCrystalModel(colorHex = 0xfde047) {
     const b1 = pbrPart(octGeo(0.020), coreMat, Math.cos(arc) * r, Math.sin(arc) * r, 0, 0, 0, 0, false);
     b0.userData.lamp = b1.userData.lamp = true;
     aGrp.add(b0, b1);
-    // 环内双枚微雕悬浮符文菱晶星尘（orbiting inside each filigree halo）
+    // 环内双枚微雕悬浮符文菱晶星尘（orbiting inside each filigree halo）+ Wave 66 第三微光星尘与金花丝托环
     const sr = r * 0.78;
-    for (const [sa, sz] of [[arc * 0.34, 0.028], [arc * 0.74, -0.028]]) {
+    for (const [sa, sz] of [[arc * 0.28, 0.028], [arc * 0.64, -0.028], [arc * 0.92, 0.018]]) {
       const sx = Math.cos(sa) * sr, sy = Math.sin(sa) * sr;
       const speck = pbrPart(octGeo(0.017), coreMat, sx, sy, sz, 0.4, 0.6, 0, false);
       speck.userData.lamp = true;
@@ -5412,6 +5412,14 @@ export function makeBattleRuneCrystalModel(colorHex = 0xfde047) {
       );
     }
     g.add(aGrp);
+  }
+  // Wave 66 四向赤道鎏金花丝晶冠微饰（68m -> 78m，严格保持 ±0.392 晶簇包络不变）
+  for (let ei = 0; ei < 4; ei++) {
+    const ea = (ei / 4) * Math.PI * 2 + Math.PI / 4;
+    const ex = Math.cos(ea) * 0.148, ez = Math.sin(ea) * 0.148;
+    const eGem = pbrPart(octGeo(0.018), coreMat, ex, 0, ez, 0, ea, 0, false);
+    eGem.userData.lamp = true;
+    g.add(eGem);
   }
 
   g.userData.runeCrystal = true;
@@ -5891,6 +5899,39 @@ export function makeBattleObstacleModel(biome = 'grass') {
         pbrPart(octGeo(0.052), bMat, bx, by, bz, 0.3, 0.5, 0, false)
       );
     }
+    // Wave 66 草原/攻城障碍收藏级全覆（55m -> ~77m，严守 minY=0, maxY<=1.1290, r<=0.63）：
+    // 斜插巨石旁的折断皇家军旗矛杆与蓝金残幡 + 路标石碑四角鎏金铆钉与倒角石栏块 + 苔藓野花微簇
+    const bannerBlue = P(0x285ec0, { roughness: 0.54, metalness: 0.14, emissive: 0x0d224a, emissiveIntensity: 0.18, envMapIntensity: 0.44, side: THREE.DoubleSide });
+    const spearG = new THREE.Group();
+    spearG.position.set(-0.26, 0.46, -0.18);
+    spearG.rotation.set(-0.18, 0.36, 0.24);
+    spearG.add(
+      pbrPart(cylGeo(0.015, 0.018, 0.74, 6), relicLeather, 0, 0, 0, 0, 0, 0, false),
+      pbrPart(cylGeo(0.022, 0.022, 0.05, 6), goldMat,      0, 0.35, 0, 0, 0, 0, false),
+      pbrPart(coneGeo(0.030, 0.13, 4),       relicIron,    0, 0.44, 0, 0, Math.PI / 4, 0, false),
+      pbrPart(planeGeo(0.24, 0.13),          bannerBlue,   0.13, 0.26, 0, 0, 0.14, -0.12, false),
+      pbrPart(boxGeo(0.24, 0.018, 0.010),    goldMat,      0.13, 0.32, 0, 0, 0.14, -0.12, false),
+      pbrPart(boxGeo(0.24, 0.018, 0.010),    goldMat,      0.13, 0.20, 0, 0, 0.14, -0.12, false)
+    );
+    g.add(spearG);
+    // 路标碑基四角鎏金铭钉 + 周边青石踏步砖、小卵石与草花簇
+    for (const [rx, rz] of [[-0.14, -0.10], [0.14, -0.10], [-0.14, 0.10], [0.14, 0.10]]) {
+      markerG.add(pbrPart(octGeo(0.018), goldMat, rx, -0.35, rz, 0, 0, 0, false));
+    }
+    g.add(
+      pbrPart(boxGeo(0.20, 0.06, 0.15), granMain,  -0.14, 0.08,  0.40, 0,  0.22, 0, false),
+      pbrPart(boxGeo(0.16, 0.03, 0.12), mossMat,   -0.14, 0.12,  0.40, 0,  0.22, 0, false),
+      pbrPart(boxGeo(0.18, 0.06, 0.14), granLight,  0.34, 0.08, -0.26, 0, -0.52, 0, false),
+      pbrPart(boxGeo(0.14, 0.03, 0.11), mossMat,    0.34, 0.12, -0.26, 0, -0.52, 0, false),
+      pbrPart(dodecGeo(0.065), granLight,  0.18, 0.11,  0.38, 0.12,  0.6, 0.08, false),
+      pbrPart(dodecGeo(0.058), granMain,  -0.40, 0.10,  0.14, 0.10, -0.4, 0.08, false),
+      pbrPart(cylGeo(0.011, 0.013, 0.16, 5), fernMat, -0.18, 0.16, -0.38, 0.12, 0, 0.10, false),
+      pbrPart(octGeo(0.044), bloomGold,  -0.17, 0.24, -0.38, 0.2, 0.4, 0, false),
+      pbrPart(cylGeo(0.011, 0.013, 0.15, 5), fernMat,  0.38, 0.15,  0.16, -0.10, 0, -0.12, false),
+      pbrPart(octGeo(0.042), bloomCoral,  0.39, 0.23,  0.16, 0.3, -0.5, 0, false),
+      pbrPart(boxGeo(0.072, 0.24, 0.022), fernMat,  0.00, 0.16, -0.40, -0.48,  0.14,  0.12, false),
+      pbrPart(boxGeo(0.072, 0.24, 0.022), fernMat,  0.38, 0.16,  0.22,  0.46, -0.68, -0.18, false)
+    );
   } else if (key === 'forest') {
     // 2) 森林战场：深纹古橡倒木 + 淡木年轮切面 + 空心树节枯枝 + 苔藓垫 + 蕨叶 + 4 朵暖琥珀发光林菇 (h ~ 0.94, r <= 0.66)
     const forestPad  = P(0x526b44, { roughness: 0.90, metalness: 0.02, envMapIntensity: 0.38 });
@@ -6091,6 +6132,39 @@ export function makeBattleObstacleModel(biome = 'grass') {
       pbrPart(boxGeo(0.18, 0.07, 0.14),   sandLight, 0.28, 0.085, -0.30, 0, -0.48, 0, false),
       pbrPart(boxGeo(0.14, 0.026, 0.11),  lapisMat,  0.28, 0.126, -0.30, 0, -0.48, 0, false)
     );
+    // Wave 66 荒漠战场障碍收藏级全覆（57m -> ~77m，严守 minY=0, maxY<=1.2145, r<=0.63）：
+    // 柱鼓顶面日轮青金嵌饰与鎏金角钉 + 半埋黄沙的古铜圣甲虫盾徽 + 断裂柱头涡卷残石与干草小簇
+    drumG.add(
+      pbrPart(cylGeo(0.14, 0.14, 0.024, 8), lapisMat, 0, 0.246, 0, 0, Math.PI / 8, 0, false),
+      pbrPart(torusGeo(0.142, 0.014, 5, 12), goldMat, 0, 0.254, 0, Math.PI / 2, 0, 0, false),
+      pbrPart(octGeo(0.036), goldMat, 0, 0.264, 0, 0, 0.4, 0, false)
+    );
+    for (let di = 0; di < 4; di++) {
+      const da = (di / 4) * Math.PI * 2 + Math.PI / 4;
+      drumG.add(pbrPart(octGeo(0.016), goldMat, Math.cos(da) * 0.19, 0.246, Math.sin(da) * 0.19, 0, 0, 0, false));
+    }
+    const scarabMed = new THREE.Group();
+    scarabMed.position.set(0.02, 0.14, 0.20);
+    scarabMed.rotation.set(-0.42, 0.24, 0.12);
+    scarabMed.add(
+      pbrPart(cylGeo(0.11, 0.11, 0.022, 10), goldMat,  0, 0, 0, Math.PI / 2, 0, 0, false),
+      pbrPart(cylGeo(0.075, 0.075, 0.026, 8), lapisMat, 0, 0, 0.004, Math.PI / 2, 0, 0, false),
+      pbrPart(octGeo(0.030), goldMat, 0, 0, 0.018, 0, 0, 0, false),
+      pbrPart(boxGeo(0.16, 0.018, 0.014), goldMat, 0, 0, 0.014, 0, 0, 0, false)
+    );
+    g.add(scarabMed);
+    g.add(
+      // 散落断裂雕石柱头残块、陶片与耐旱金草
+      pbrPart(boxGeo(0.16, 0.08, 0.12), sandLight, -0.18, 0.10, -0.34, 0,  0.34, 0, false),
+      pbrPart(boxGeo(0.14, 0.03, 0.10), goldMat,   -0.18, 0.146, -0.34, 0, 0.34, 0, false),
+      pbrPart(torusGeo(0.052, 0.016, 5, 10), sandCarve, -0.26, 0.13, -0.30, Math.PI / 2, 0.2, 0, false),
+      pbrPart(boxGeo(0.14, 0.06, 0.10), urnClay,    0.34, 0.10,  0.16, 0.12, -0.5, 0.16, false),
+      pbrPart(dodecGeo(0.062), sandLight, -0.36, 0.10,  0.08, 0.10,  0.6, 0.08, false),
+      pbrPart(dodecGeo(0.058), sandCarve,  0.14, 0.10, -0.38, 0.12, -0.4, 0.08, false),
+      pbrPart(boxGeo(0.048, 0.20, 0.020), dryShrub, -0.10, 0.16, -0.38, -0.40,  0.22,  0.20, false),
+      pbrPart(boxGeo(0.046, 0.18, 0.020), dryShrub,  0.18, 0.15,  0.38,  0.42, -0.34, -0.18, false),
+      pbrPart(boxGeo(0.044, 0.17, 0.020), dryShrub, -0.38, 0.15,  0.18,  0.36,  0.66,  0.24, false)
+    );
   } else {
     // 4) 黑龙火山战场：非对称黑曜石尖峰簇 + 锐利黑曜晶刺 + 单条斜切炽燃熔岩裂脉（严禁对称双点！h ~ 1.44, r <= 0.63）
     const basaltBase = P(0x6b565c, { roughness: 0.84, metalness: 0.14, emissive: 0x38120a, emissiveIntensity: 0.28, envMapIntensity: 0.44 });
@@ -6203,6 +6277,38 @@ export function makeBattleObstacleModel(biome = 'grass') {
       pbrPart(dodecGeo(0.095), basaltBase, -0.40, 0.125, -0.08, 0.14,  0.60, 0.10, false),
       pbrPart(dodecGeo(0.085), basaltEdge,  0.38, 0.115,  0.22, 0.12, -0.45, 0.08, false),
       pbrPart(dodecGeo(0.078), basaltMid,   0.04, 0.108, -0.42, 0.10,  0.35, 0.12, false)
+    );
+    // Wave 66 黑龙火山障碍收藏级全覆（60m -> ~78m，严守 minY=0, maxY<=1.4808, r<=0.63）：
+    // 上腰第二道锻铁禁箍与青铜铆钉 + 4 枚侧生锐利黑曜晶刃 + 4 块玄武岩外圈压脚石与炽热余烬晶粒
+    const upperCollar = new THREE.Group();
+    upperCollar.position.set(-0.07, 0.78, -0.05);
+    upperCollar.rotation.set(-0.05, 0.2, 0.10);
+    upperCollar.add(
+      pbrPart(torusGeo(0.148, 0.016, 6, 14), forgeIron, 0, 0, 0, Math.PI / 2, 0, 0, false),
+      pbrPart(torusGeo(0.152, 0.008, 5, 14), brassBand, 0, 0.012, 0, Math.PI / 2, 0, 0, false)
+    );
+    for (let ui = 0; ui < 4; ui++) {
+      const ua = (ui / 4) * Math.PI * 2 + Math.PI / 4;
+      upperCollar.add(pbrPart(octGeo(0.016), brassBand, Math.cos(ua) * 0.16, 0.004, Math.sin(ua) * 0.16, 0, 0, 0, false));
+    }
+    g.add(upperCollar);
+    const flankBlades = [
+      [-0.36, 0.36,  0.22, 0.044, 0.28,  0.28,  0.44,  0.42],
+      [ 0.34, 0.34,  0.24, 0.042, 0.26,  0.26, -0.48, -0.38],
+      [ 0.26, 0.38, -0.26, 0.046, 0.30, -0.30, -0.36, -0.34],
+      [-0.28, 0.36, -0.28, 0.044, 0.28, -0.28,  0.42,  0.36],
+    ];
+    for (const [bx, by, bz, br, bh, rx, ry, rz] of flankBlades) {
+      g.add(pbrPart(coneGeo(br, bh, 4), obsidianSh, bx, by, bz, rx, ry, rz, false));
+      const fSpk = pbrPart(octGeo(0.018), magmaCore, bx, by + bh * 0.40, bz, 0.2, 0.4, 0, false);
+      fSpk.userData.lamp = true;
+      g.add(fSpk);
+    }
+    g.add(
+      pbrPart(boxGeo(0.16, 0.08, 0.12), basaltEdge, -0.26, 0.09,  0.38, 0,  0.38, 0, false),
+      pbrPart(boxGeo(0.15, 0.08, 0.12), basaltMid,   0.36, 0.09, -0.18, 0, -0.44, 0, false),
+      pbrPart(boxGeo(0.14, 0.07, 0.11), basaltBase, -0.32, 0.085, -0.30, 0, 0.62, 0, false),
+      pbrPart(boxGeo(0.15, 0.07, 0.11), basaltEdge,  0.28, 0.085,  0.32, 0, -0.58, 0, false)
     );
     g.add(veinG, baseCrack, baseCore, seepLOut, seepLIn, seepROut, seepRIn, emberL, emberR);
   }
@@ -6632,6 +6738,26 @@ export function makeBattleTreeModel(biome = 'grass') {
       const ma = (mi / 3) * Math.PI * 2 + 0.52;
       g.add(pbrPart(boxGeo(0.24, 0.08, 0.18), mossBase, Math.cos(ma) * 0.44, 0.14, Math.sin(ma) * 0.44, 0, -ma, 0, false));
     }
+    // Wave 66 皇家牧野巨橡收藏级全覆（67m -> 79m，严守 minY=0, maxY<=3.6521）：
+    // 4 根外延根须爪 + 4 簇攀树常青藤蔓叶 + 4 团树冠外缘层次叶簇（高度 <= 3.06，maxY 严格不变）
+    for (let ri = 0; ri < 4; ri++) {
+      const ra = (ri / 4) * Math.PI * 2 + 0.55;
+      g.add(pbrPart(cylGeo(0.028, 0.052, 0.34, 6), ri % 2 === 0 ? barkLight : barkMain, Math.cos(ra) * 0.42, 0.21, Math.sin(ra) * 0.42, 0.52, -ra, 0.32, false));
+    }
+    for (const [ix, iy, iz, iry] of [[0.20, 0.92, 0.18, 0.4], [-0.21, 1.18, 0.16, -0.5], [0.16, 1.42, -0.18, 2.2], [-0.18, 0.78, -0.20, -2.4]]) {
+      g.add(pbrPart(boxGeo(0.11, 0.22, 0.036), leafMid, ix, iy, iz, 0.12, iry, 0.18, false));
+    }
+    const extraOakLobes = [
+      [-0.70, 2.66, -0.18, 0.30, leafSun,   1.06, 0.76, 1.02],
+      [ 0.72, 2.64, -0.12, 0.30, leafCrown, 1.06, 0.76, 1.02],
+      [-0.14, 2.62,  0.64, 0.32, leafMid,   1.08, 0.76, 1.04],
+      [ 0.16, 2.74, -0.62, 0.30, leafSun,   1.06, 0.76, 1.02],
+    ];
+    for (const [lx, ly, lz, lr, mat, sx, sy, sz] of extraOakLobes) {
+      const m = pbrPart(dodecGeo(lr), mat, lx, ly, lz, 0.14, lx + lz, 0.10, false);
+      m.scale.set(sx, sy, sz);
+      g.add(m);
+    }
   } else if (key === 'forest') {
     // 2) 远古林地哨卫松柏（Ancient Sylvan Sentinel Pine, h ~ 4.02）
     const rockMat   = P(0x8c9486, { roughness: 0.86, metalness: 0.04, envMapIntensity: 0.40 });
@@ -6815,6 +6941,29 @@ export function makeBattleTreeModel(biome = 'grass') {
     ];
     for (const [px, py, pz, pr, mat, sx, sy, sz] of extraPads) {
       const m = pbrPart(dodecGeo(pr), mat, px, py, pz, 0.08, px * 2, 0.08, false);
+      m.scale.set(sx, sy, sz);
+      g.add(m);
+    }
+    // Wave 66 荒漠金合欢收藏级全覆（66m -> 78m，严守 minY=0, maxY<=3.3006）：
+    // 4 块风化砂岩台肩护石 + 4 根树冠细叉小枝 + 4 团外沿日晒金橄榄树冠小簇（高度 <= 2.86）
+    g.add(
+      pbrPart(boxGeo(0.26, 0.09, 0.18), sandStone, -0.46, 0.095,  0.42, 0,  0.42, 0, false),
+      pbrPart(boxGeo(0.24, 0.09, 0.18), sandLight,  0.48, 0.095, -0.38, 0, -0.48, 0, false),
+      pbrPart(boxGeo(0.22, 0.08, 0.16), sandLight, -0.44, 0.090, -0.42, 0,  0.64, 0, false),
+      pbrPart(boxGeo(0.22, 0.08, 0.16), sandStone,  0.44, 0.090,  0.42, 0, -0.62, 0, false),
+      pbrPart(cylGeo(0.024, 0.044, 0.56, 5), woodPale,    0.86, 2.46,  0.34,  0.34, 0.24, -1.04, false),
+      pbrPart(cylGeo(0.024, 0.044, 0.54, 5), woodBleach, -0.74, 2.42,  0.30,  0.32, -0.26, 1.06, false),
+      pbrPart(cylGeo(0.022, 0.040, 0.50, 5), woodPale,   -0.16, 2.50, -0.72, -1.02, 0.12,  0.22, false),
+      pbrPart(cylGeo(0.022, 0.040, 0.48, 5), woodBleach,  0.54, 2.52, -0.42, -0.78, -0.22, -0.82, false)
+    );
+    const crownFringe = [
+      [ 1.06, 2.66,  0.46, 0.28, dryGrass,  1.30, 0.32, 1.16],
+      [-0.92, 2.58,  0.46, 0.28, tuftGold,  1.28, 0.32, 1.14],
+      [-0.14, 2.74, -0.96, 0.28, tuftOlive, 1.30, 0.32, 1.16],
+      [ 0.68, 2.78, -0.56, 0.28, dryGrass,  1.26, 0.32, 1.14],
+    ];
+    for (const [px, py, pz, pr, mat, sx, sy, sz] of crownFringe) {
+      const m = pbrPart(dodecGeo(pr), mat, px, py, pz, 0.08, px + pz, 0.08, false);
       m.scale.set(sx, sy, sz);
       g.add(m);
     }
