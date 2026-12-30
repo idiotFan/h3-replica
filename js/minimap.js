@@ -410,10 +410,12 @@ export function getCanvasContentRect(canvas) {
 
 /** Wave 66：任意小地图或展开战略沙盘画布视口指针坐标 (clientX, clientY) -> 精确地图格反投影 (0-tile 漂移) */
 export function canvasClientToTile(canvas, clientX, clientY, mapW = MAP.W, mapH = MAP.H) {
+  if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
   const cr = getCanvasContentRect(canvas);
   if (!cr || !cr.width || !cr.height) return null;
   const fx = ((clientX - cr.left) / cr.width) * mapW;
   const fy = ((clientY - cr.top) / cr.height) * mapH;
+  if (!Number.isFinite(fx) || !Number.isFinite(fy)) return null;
   const tx = Math.max(0, Math.min(mapW - 1, Math.floor(fx)));
   const ty = Math.max(0, Math.min(mapH - 1, Math.floor(fy)));
   return {
@@ -749,6 +751,9 @@ export class Minimap {
     this._compactLangSynced = true;
     this._compactHotToggleReady = true;
     this.cv.style.cursor = 'grab';
+    this.cv.style.touchAction = 'none';
+    this._activePointerId = null;
+    this._touchDragging = false;
     this._syncLocaleTitle = () => {
       if (this._disposed || !this.cv) return;
       this.cv.title = getLang() === 'en'
@@ -756,15 +761,25 @@ export class Minimap {
         : '点击或按住拖动快速平移大地图镜头';
     };
     this._syncLocaleTitle();
+    const extractClientXY = e => {
+      if (!e) return null;
+      const src = (e.touches && e.touches.length) ? e.touches[0]
+        : (e.changedTouches && e.changedTouches.length) ? e.changedTouches[0]
+        : e;
+      const cx = src?.clientX, cy = src?.clientY;
+      return (Number.isFinite(cx) && Number.isFinite(cy)) ? { x: cx, y: cy } : null;
+    };
     const tileFromEvent = e => {
       if (this._disposed || !e || !this.cv) return null;
-      return canvasClientToTile(this.cv, e.clientX, e.clientY, MAP.W, MAP.H);
+      const pt = extractClientXY(e);
+      if (!pt) return null;
+      return canvasClientToTile(this.cv, pt.x, pt.y, MAP.W, MAP.H);
     };
     this._tileFromEvent = tileFromEvent;
     const panToEvent = e => {
       if (this._disposed) return;
       const pos = tileFromEvent(e);
-      if (pos) onClickTile(pos.tx, pos.ty);
+      if (pos && Number.isFinite(pos.tx) && Number.isFinite(pos.ty)) onClickTile(pos.tx, pos.ty);
     };
     const strategicRank = o => {
       if (o.kind === 'castle' || o.kind === 'enemyCastle') return 0;
@@ -820,16 +835,20 @@ export class Minimap {
       }
     };
     const onPointerDown = e => {
-      if (this._disposed || e.button !== 0) return;
+      if (this._disposed) return;
+      const isMouse = !e.pointerType || e.pointerType === 'mouse';
+      if (isMouse && typeof e.button === 'number' && e.button !== 0) return;
       this._dragging = true;
+      this._activePointerId = e.pointerId ?? null;
       this.cv.style.cursor = 'grabbing';
-      try { this.cv.setPointerCapture(e.pointerId); } catch {}
+      try { if (e.pointerId != null) this.cv.setPointerCapture(e.pointerId); } catch {}
       panToEvent(e);
     };
     const onPointerMove = e => {
       if (this._disposed) return;
       updateHoverTip(e);
       if (!this._dragging) return;
+      if (this._activePointerId != null && e.pointerId != null && e.pointerId !== this._activePointerId) return;
       panToEvent(e);
     };
     const onPointerLeave = () => {
@@ -846,46 +865,93 @@ export class Minimap {
     };
     const endDrag = e => {
       if (this._disposed || !this._dragging) return;
+      if (e && e.pointerId != null && this._activePointerId != null && e.pointerId !== this._activePointerId) return;
       this._dragging = false;
+      this._touchDragging = false;
+      this._activePointerId = null;
       this.cv.style.cursor = this._hoverObj ? 'pointer' : 'grab';
-      try { this.cv.releasePointerCapture(e.pointerId); } catch {}
+      try { if (e && e.pointerId != null) this.cv.releasePointerCapture(e.pointerId); } catch {}
+    };
+    const forceReleaseDrag = () => {
+      if (this._disposed || !this._dragging) return;
+      this._dragging = false;
+      this._touchDragging = false;
+      this._activePointerId = null;
+      if (this.cv) this.cv.style.cursor = this._hoverObj ? 'pointer' : 'grab';
+    };
+    const onTouchStart = e => {
+      if (this._disposed) return;
+      if (e.cancelable) e.preventDefault();
+      this._dragging = true;
+      this._touchDragging = true;
+      this._activePointerId = null;
+      this.cv.style.cursor = 'grabbing';
+      updateHoverTip(e);
+      panToEvent(e);
+    };
+    const onTouchMove = e => {
+      if (this._disposed || !this._dragging) return;
+      if (e.cancelable) e.preventDefault();
+      updateHoverTip(e);
+      panToEvent(e);
+    };
+    const onTouchEnd = () => {
+      if (this._disposed) return;
+      this._dragging = false;
+      this._touchDragging = false;
+      this._activePointerId = null;
+      this.cv.style.cursor = 'grab';
     };
     const onClick = e => {
       if (this._disposed) return;
       if (!this._dragging) {
         const pos = tileFromEvent(e);
-        if (pos) {
+        if (pos && Number.isFinite(pos.tx) && Number.isFinite(pos.ty)) {
           onClickTile(pos.tx, pos.ty);
           this.world?.pulseFocusTile?.(pos.tx, pos.ty);
         }
       }
     };
     this._listeners = [
-      ['pointerdown', onPointerDown],
-      ['pointermove', onPointerMove],
-      ['pointerleave', onPointerLeave],
-      ['pointerup', endDrag],
-      ['pointercancel', endDrag],
-      ['click', onClick],
+      [this.cv, 'pointerdown', onPointerDown],
+      [this.cv, 'pointermove', onPointerMove],
+      [this.cv, 'pointerleave', onPointerLeave],
+      [this.cv, 'pointerup', endDrag],
+      [this.cv, 'pointercancel', endDrag],
+      [this.cv, 'lostpointercapture', forceReleaseDrag],
+      [this.cv, 'touchstart', onTouchStart, { passive: false }],
+      [this.cv, 'touchmove', onTouchMove, { passive: false }],
+      [this.cv, 'touchend', onTouchEnd],
+      [this.cv, 'touchcancel', onTouchEnd],
+      [this.cv, 'click', onClick],
     ];
-    for (const [evName, fn] of this._listeners) {
-      this.cv.addEventListener(evName, fn);
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      this._listeners.push(
+        [window, 'pointerup', endDrag],
+        [window, 'pointercancel', endDrag],
+        [window, 'blur', forceReleaseDrag],
+      );
+    }
+    for (const [tgt, evName, fn, opts] of this._listeners) {
+      tgt.addEventListener(evName, fn, opts);
     }
   }
 
-  /** Wave 67：当前活跃事件监听器计数（用于零泄漏生命周期自检，dispose() 后严格为 0） */
+  /** Wave 67/73：当前活跃事件监听器计数（覆盖 canvas + window 全部指针/触摸/失焦监听器，dispose() 后严格为 0） */
   get activeListenerCount() {
     return this._listeners ? this._listeners.length : 0;
   }
 
-  /** Wave 67：彻底解绑全部指针/点击监听器、释放 2D 离屏画布显存并移除 DOM，幂等零泄漏 */
+  /** Wave 67/73：彻底解绑全部指针/触摸/失焦监听器、释放 2D 离屏画布显存并移除 DOM，幂等零泄漏 */
   dispose() {
     if (this._disposed) return;
     this._disposed = true;
     this._dragging = false;
-    if (this.cv && Array.isArray(this._listeners)) {
-      for (const [evName, fn] of this._listeners) {
-        this.cv.removeEventListener(evName, fn);
+    this._touchDragging = false;
+    this._activePointerId = null;
+    if (Array.isArray(this._listeners)) {
+      for (const [tgt, evName, fn, opts] of this._listeners) {
+        tgt?.removeEventListener?.(evName, fn, opts);
       }
     }
     this._listeners = [];
@@ -925,11 +991,16 @@ export class Minimap {
     return this.dispose();
   }
 
-  /** Wave 66：小地图视口坐标 -> 精确地图格反投影（兼容事件对象或 clientX, clientY，0-tile 漂移） */
+  /** Wave 66/73：小地图视口坐标 -> 精确地图格反投影（兼容 Pointer/Mouse/Touch 事件或 clientX, clientY，0-tile 漂移，NaN 安全） */
   clientToTile(evOrX, maybeY) {
     if (this._disposed || !this.cv) return null;
     if (typeof evOrX === 'number') return canvasClientToTile(this.cv, evOrX, maybeY, MAP.W, MAP.H);
-    if (evOrX && typeof evOrX.clientX === 'number') return canvasClientToTile(this.cv, evOrX.clientX, evOrX.clientY, MAP.W, MAP.H);
+    if (evOrX) {
+      const src = (evOrX.touches && evOrX.touches.length) ? evOrX.touches[0]
+        : (evOrX.changedTouches && evOrX.changedTouches.length) ? evOrX.changedTouches[0]
+        : evOrX;
+      if (typeof src?.clientX === 'number') return canvasClientToTile(this.cv, src.clientX, src.clientY, MAP.W, MAP.H);
+    }
     return null;
   }
 
