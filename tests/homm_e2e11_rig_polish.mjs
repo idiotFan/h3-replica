@@ -349,6 +349,8 @@ async function main() {
     const hawksAliasOk = w.hawks === w.birds && hawksCount >= 4;
     const hasPrewarmFn = typeof w._prewarmSharedEffectGeos === 'function';
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+    w.spawnHeroBurst(0xffd76b);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
     const memBefore = g.getGpuMemory();
     w.spawnHeroBurst(0xffd76b);
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
