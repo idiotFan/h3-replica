@@ -1055,6 +1055,18 @@ async function main() {
     const hasAstrolabe = !!upCastle.userData?.mageAstrolabe;
     const hasGrail = !!upCastle.userData?.grailHalo;
 
+    // 2b) Live World-Map Collector Resource Mines (Gold/Sawmill/Ore >= 50 meshes each, zero legacy 3-mesh GLB override)
+    const mineMeshes = {};
+    for (const o of (g.world?.objects?.values?.() || [])) {
+      if (o.kind !== 'mine' || !o.mesh) continue;
+      let n = 0;
+      o.mesh.traverse(ch => { if (ch.isMesh) n++; });
+      const mk = o.mineKind || 'mine';
+      mineMeshes[mk] = Math.max(mineMeshes[mk] || 0, n);
+    }
+    const mineVals = Object.values(mineMeshes);
+    const allMinesSculpted = mineVals.length >= 3 && mineVals.every(n => n >= 50);
+
     // 3) Gothic Siege Keep/Gatehouse + War-Machine Quartet shared-geo counts
     const keepM = makeSiegeFortressKeepModel(), gateM = makeSiegeGateArchModel();
     const wmModels = [makeBallistaModel(), makeFirstAidTentModel(), makeAmmoCartModel(), makeSiegeCatapultModel()];
@@ -1106,6 +1118,7 @@ async function main() {
     return {
       archetypeCount: archetypes.length, totalClips, maxWrapErr: +maxWrapErr.toFixed(4),
       upMeshes, upRecvShadow, hasAstrolabe, hasGrail,
+      mineMeshes, allMinesSculpted,
       keepMeshes: keepStat.n, keepUnshared: keepStat.u, gateMeshes: gateStat.n, gateUnshared: gateStat.u,
       wmTotal, wmUnshared,
       panoEnCjk, panoDupIds,
@@ -1125,6 +1138,11 @@ async function main() {
     `522 组件可成长 3D 主城星盘与圣杯冠饰就绪 (meshes=${p4Audit.upMeshes}, recvShadow=${p4Audit.upRecvShadow}, astrolabe=${p4Audit.hasAstrolabe}, grail=${p4Audit.hasGrail})`,
     p4Audit.upMeshes >= 500 && p4Audit.upRecvShadow === 0 && p4Audit.hasAstrolabe && p4Audit.hasGrail,
     JSON.stringify({ upMeshes: p4Audit.upMeshes, upRecvShadow: p4Audit.upRecvShadow, hasAstrolabe: p4Audit.hasAstrolabe, hasGrail: p4Audit.hasGrail })
+  );
+  check(
+    `大地图实景 3 大收藏级矿场已解锁无旧 GLB 覆盖 (${JSON.stringify(p4Audit.mineMeshes)})`,
+    p4Audit.allMinesSculpted === true,
+    JSON.stringify(p4Audit.mineMeshes)
   );
   check(
     `哥特要塞 (${p4Audit.keepMeshes}/${p4Audit.gateMeshes} 组件) 与战争器械四重奏 (${p4Audit.wmTotal} 组件) 100% 共享几何零泄漏`,
