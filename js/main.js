@@ -258,18 +258,24 @@ const ui = new UI({
   }),
   onContinueSave: () => beginGame(() => { initAudio(); continueGame(); }),
   onEndTurn: () => endTurn(),
-  onWait: () => battle && battle.waitAction(),
-  onDefend: () => battle && battle.defendAction(),
+  onWait: () => {
+    if (!battle || battle.over || battle.busy || battle.autoBattle || battle.active?.side !== 0) return;
+    battle.waitAction();
+  },
+  onDefend: () => {
+    if (!battle || battle.over || battle.busy || battle.autoBattle || battle.active?.side !== 0) return;
+    battle.defendAction();
+  },
   onSpell: () => {
-    if (!battle) return;
+    if (!battle || battle.over || battle.busy || battle.autoBattle || battle.active?.side !== 0) return;
     const wasOpen = ui.isSpellMenuOpen();
     battle.spellAction();
     if (!wasOpen && ui.isSpellMenuOpen()) playUiSfx('page');
   },
   onHeroUltimate: () => triggerHeroUltimate(),
-  onAutoBattle: () => battle && battle.toggleAutoBattle?.(),
+  onAutoBattle: () => toggleBattleAuto(),
   onQuickResolve: () => battle && battle.quickResolve?.(),
-  onCycleSpeed: () => battle && battle.cycleSpeed?.(),
+  onCycleSpeed: () => cycleBattleSpeed(),
   onSwapBattleFormation: () => {
     if (!battle) return;
     const prevForm = battle.formation;
@@ -359,7 +365,7 @@ const ui = new UI({
   },
   onCycleCamera: () => cycleBattleCamera(),
   onToggleThreatOverlay: () => toggleBattleThreatOverlay(),
-  onRetreat: () => battle && ui.confirmRetreat(() => battle.retreat()),
+  onRetreat: () => requestBattleRetreat(),
   onSettings: () => openSettings(),
   onToggleMute: () => {
     const m = !state.muted;
@@ -686,6 +692,7 @@ function grantHeroXp(h, xpGain) {
 function switchHero(idx) {
   if (state.mode !== 'map' || world.moving || world.enemyTurn) return;
   if (idx < 0 || idx >= state.heroes.length) return;
+  if (world?.dimDoorActive) cancelDimensionDoorTargeting(false);
   if (idx === state.activeHeroIdx) {
     focusHeroSmooth(0.36);
     playUiSfx('compass_chime');
@@ -1037,6 +1044,7 @@ function executeDimensionDoor(tx, ty) {
   if (h.mp < sp.cost) {
     world.setDimensionDoorMode(false);
     ui.hideDimensionDoorBar();
+    renderer.domElement.style.cursor = 'default';
     ui.toast(en ? 'Not enough Hero Mana' : '英雄魔力不足', 'warn');
     return false;
   }
@@ -1047,6 +1055,7 @@ function executeDimensionDoor(tx, ty) {
   }
   world.setDimensionDoorMode(false);
   ui.hideDimensionDoorBar();
+  renderer.domElement.style.cursor = 'default';
   h.mp -= sp.cost;
   h._dimDoorDay = state.day;
   cameraFree = false;
@@ -2380,8 +2389,12 @@ function syncSpellCastBar(hoverOverride = undefined) {
 function syncDimensionDoorBar() {
   if (state.mode !== 'map' || photoMode || !world?.dimDoorActive || ui.isModalOpen()) {
     ui.hideDimensionDoorBar();
+    if (state.mode === 'map' && renderer.domElement.style.cursor === 'crosshair') {
+      renderer.domElement.style.cursor = 'default';
+    }
     return null;
   }
+  renderer.domElement.style.cursor = 'crosshair';
   return ui.setDimensionDoorBar(true, ADVENTURE_SPELLS.dimension_door?.cost || 6);
 }
 
@@ -2390,6 +2403,7 @@ function cancelDimensionDoorTargeting(withFeedback = true) {
   if (wasActive) world.setDimensionDoorMode(false);
   ui.hideDimensionDoorBar();
   ui.hideTooltip();
+  if (renderer.domElement.style.cursor === 'crosshair') renderer.domElement.style.cursor = 'default';
   if (wasActive) {
     armEndTurnKeyGuard(360);
     if (withFeedback) {
@@ -2398,6 +2412,67 @@ function cancelDimensionDoorTargeting(withFeedback = true) {
     }
   }
   return wasActive;
+}
+
+/** 统一战场自动战斗切换（同步禁用/恢复手动按钮、清理法术瞄准并杜绝输入锁死或双回合竞争） */
+function toggleBattleAuto() {
+  if (!battle || battle.over) return false;
+  const turningOn = !battle.autoBattle;
+  if (turningOn) cancelBattleSpellTargeting(false);
+  battle.toggleAutoBattle?.();
+  const isAuto = !!battle.autoBattle;
+  ui.syncBattleToggleAria?.({ auto: isAuto, speed: battle.speedMult || 1 });
+  ui.setAutoBattleIndicator(!photoMode && isAuto && !battle.over);
+  if (!battle.over) {
+    if (!battle.busy && battle.active?.side === 0) {
+      battle.refreshUI?.();
+    } else if (isAuto) {
+      const cls = HERO_CLASSES[battle.hero?.classId] || HERO_CLASSES.paladin;
+      const ultDef = cls.ultimate || { name: '英雄绝技' };
+      ui.setBattleButtons({
+        wait: false,
+        defend: false,
+        spell: false,
+        spellText: `${i18nT('bat.spellShort', '魔法书(S)')} MP:${battle.heroMp ?? 0}`,
+        ult: false,
+        ultText: battle.ultimateUsed
+          ? `${i18nT('ult.' + ultDef.id, ultDef.name)}(${i18nT('bat.used', '已用')})`
+          : `${i18nT('ult.' + ultDef.id, ultDef.name)}(E)`,
+        ultTitle: ultDef.desc,
+      });
+    }
+  }
+  return isAuto;
+}
+
+/** 统一战场动画倍速切换（1x/2x/3x，同步按钮 ARIA 状态且保留攻城/布阵徽章） */
+function cycleBattleSpeed() {
+  if (!battle || battle.over) return 1;
+  battle.cycleSpeed?.();
+  ui.syncBattleToggleAria?.({ speed: battle.speedMult || 1 });
+  return battle.speedMult || 1;
+}
+
+/** 统一战场撤退请求（敌方行动或动画中拦截并提示，避免弹出无效确认窗） */
+function requestBattleRetreat() {
+  if (!battle || battle.over) return false;
+  if (battle.busy || !battle.active || battle.active.side !== 0) {
+    ui.toast(getLang() === 'en'
+      ? 'Wait for your unit\'s turn to retreat'
+      : '请等待我方单位行动回合再执行撤退', 'warn');
+    return false;
+  }
+  if (battle.autoBattle) {
+    battle.autoBattle = false;
+    ui.setAutoBattleIndicator(false);
+    battle.refreshUI?.();
+  }
+  cancelBattleSpellTargeting(false);
+  ui.confirmRetreat(() => {
+    if (!battle || battle.over || battle.busy || !battle.active || battle.active.side !== 0) return;
+    battle.retreat();
+  }, { ironman: !!state.mutators?.includes('ironman') });
+  return true;
 }
 
 let _battleIntroCamTween = null;
@@ -2826,6 +2901,7 @@ function continueGame() {
 
 function endTurn() {
   if (state.mode !== 'map' || world.moving || world.enemyTurn || state.over) return;
+  if (world?.dimDoorActive) cancelDimensionDoorTargeting(false);
   for (let i = 0; i < state.heroes.length; i++) setHeroSleeping(i, false);
   state.day++;
   world.day = state.day;
@@ -3043,8 +3119,10 @@ function importSaveJson(text) {
 function openSettings() {
   ui.openSettings({
     muted: state.muted,
+    getMuted: () => !!state.muted,
     quality: state.quality,
     volumes: getVolumes(),
+    getVolumes: () => getVolumes(),
     dayLocked: state.dayLocked,
     uiScale: state.uiScale,
     colorblind: state.colorblind,
@@ -3209,7 +3287,8 @@ function launchArenaWave() {
   if (wDef.isBoss && ar.hero.army.some(a => a.type === 'angel')) {
     unlockAchievement('dragon_archangel');
   }
-  battle = new Battle({
+  let arenaBat = null;
+  arenaBat = battle = new Battle({
     scene: battleScene,
     playerArmy: battlePlayerArmy,
     enemyArmy: battleEnemyArmy,
@@ -3237,7 +3316,10 @@ function launchArenaWave() {
     },
     onLuckTrigger: () => unlockAchievement('lucky_strike'),
     onCameraPunch: (p, s) => triggerBattleCameraPunch(p, s),
-    onEnd: (win, surviving, kills, report) => onArenaWaveEnd(win, surviving, kills || 0, startArmy, report),
+    onEnd: (win, surviving, kills, report) => {
+      if (battle !== arenaBat || arenaBat?._disposed) return;
+      onArenaWaveEnd(win, surviving, kills || 0, startArmy, report);
+    },
   });
   ui.toast(getLang() === 'en'
     ? `🗼 Endless Arena Tower · ${arenaWaveTitle(wDef)}`
@@ -3383,7 +3465,8 @@ function startSkirmishBattle(cfg = {}) {
     playUiSfx('siege_horn');
     startBattleMusic(isBoss || isSiege);
   }
-  battle = new Battle({
+  let skirmBat = null;
+  skirmBat = battle = new Battle({
     scene: battleScene,
     playerArmy: h.army.map(a => ({ ...a })),
     enemyArmy: eArmySrc.map(s => ({ ...s })),
@@ -3409,7 +3492,10 @@ function startSkirmishBattle(cfg = {}) {
     },
     onLuckTrigger: () => {},
     onCameraPunch: (p, s) => triggerBattleCameraPunch(p, s),
-    onEnd: (win, surviving, kills, report) => onSkirmishEnd(win, surviving, kills || 0, report, finalCfg),
+    onEnd: (win, surviving, kills, report) => {
+      if (battle !== skirmBat || skirmBat?._disposed) return;
+      onSkirmishEnd(win, surviving, kills || 0, report, finalCfg);
+    },
   });
   const enSk = getLang() === 'en';
   const skTitle = enSk ? (skirmishPresetLabel(preset)?.title || 'Custom Skirmish') : finalCfg.title;
@@ -3512,7 +3598,8 @@ function startBattle(encounterObj) {
   if (encounterObj.data.boss && state.hero.army.some(a => a.type === 'angel')) {
     unlockAchievement('dragon_archangel');
   }
-  battle = new Battle({
+  let worldBat = null;
+  worldBat = battle = new Battle({
     scene: battleScene,
     playerArmy: state.hero.army.map(a => ({ ...a })),
     enemyArmy,
@@ -3539,7 +3626,10 @@ function startBattle(encounterObj) {
     },
     onLuckTrigger: () => unlockAchievement('lucky_strike'),
     onCameraPunch: (p, s) => triggerBattleCameraPunch(p, s),
-    onEnd: (win, surviving, kills, report) => onBattleEnd(win, surviving, encounterObj, kills || 0, startPlayerTotal, report),
+    onEnd: (win, surviving, kills, report) => {
+      if (battle !== worldBat || worldBat?._disposed) return;
+      onBattleEnd(win, surviving, encounterObj, kills || 0, startPlayerTotal, report);
+    },
   });
   const enStart = getLang() === 'en';
   const title = encounterObj.data.boss
@@ -3599,27 +3689,40 @@ function offerSkillChoices() {
 }
 
 function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 0, report = null) {
+  if (!battle || battle._disposed) return;
   stopBattleMusic();
+  renderer.domElement.style.cursor = 'default';
   flashSceneFade();
   const h = state.hero;
-  h.mp = battle.heroMp;
+  h.mp = Number.isFinite(battle.heroMp) ? battle.heroMp : (h.mp || 0);
   if (h.rallyBuff) h.rallyBuff = false;
   state.totalKills += kills;
   if (kills > 0) addCareerStat('totalKills', kills);
   battle.dispose();
   battle = null;
 
-  // 撤退：损失 25% 兵力逃回地图
+  // 撤退：损失 25% 兵力逃回地图（严格保留英雄等级、神器与技能；铁人模式遵守永久删档/覆盖存档规则）
   if (result === 'retreat') {
     if (!surviving.length) {
+      playUiSfx('defeat');
       state.over = true;
+      state.mode = 'map';
+      cameraFree = false;
       armEndTurnKeyGuard(420);
       ui.setMode('map');
+      setCameraMap(true);
+      const isIronman = !!state.mutators?.includes('ironman');
+      if (isIronman) {
+        try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+      }
       const enRet = getLang() === 'en';
+      const ironNote = isIronman
+        ? `<br><small style="color:#fca5a5">${enRet ? '☠ Ironman Permadeath — run save erased; start a fresh campaign' : '☠ 铁人硬核模式：败亡已清除本局存档，请开启全新征程'}</small>`
+        : '';
       ui.showEnd(false,
         enRet
-          ? `Retreat failed — your army has fallen…<br>Survived ${state.day} Days · ${state.battlesWon} Victories · Hero Lv.${h.level}`
-          : `撤退失败，军队全军覆没…<br>坚持 ${state.day} 天 · 获胜 ${state.battlesWon} 场 · 英雄 Lv.${h.level}`,
+          ? `Retreat failed — your army has fallen…<br>Survived ${state.day} Days · ${state.battlesWon} Victories · Hero Lv.${h.level}${ironNote}`
+          : `撤退失败，军队全军覆没…<br>坚持 ${state.day} 天 · 获胜 ${state.battlesWon} 场 · 英雄 Lv.${h.level}${ironNote}`,
         () => location.reload(), null, null,
         { rounds: report?.rounds || 1, xpGain: 0, kills, flawless: false });
       return;
@@ -3627,9 +3730,11 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
     h.army = surviving;
     h.mp = 0;
     state.mode = 'map';
+    cameraFree = false;
+    armEndTurnKeyGuard(360);
     ui.setMode('map');
     if (!state.muted) { startBgm(); startMapAmbience(); }
-    setCameraMap();
+    setCameraMap(true);
     refreshUI();
     saveGame();
     ui.toast(getLang() === 'en'
@@ -4430,6 +4535,13 @@ renderer.domElement.addEventListener('pointermove', e => {
     const hits = raycaster.intersectObject(world.terrain);
     if (hits.length) {
       const t = world.worldToTile(hits[0].point.x, hits[0].point.z);
+      if (world.dimDoorActive) {
+        world.hidePath();
+        world?.setHoverTile?.(t.x, t.y, 0xc084fc);
+        renderer.domElement.style.cursor = 'crosshair';
+        ui.hideTooltip();
+        return;
+      }
       const obj = world.hoverTile(t.x, t.y);
       const hpNow = world.lastHoverPath;
       const isCombatTarget = !!(hpNow?.ambush || (obj && (obj.kind === 'monster' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle')));
@@ -4749,6 +4861,7 @@ function cancelBattleSpellTargeting(withFeedback = true) {
   battle?.cancelSpell();
   if (wasOpen) ui.closeSpellMenu({ restoreFocus: true });
   ui.hideSpellCastBar();
+  if (renderer.domElement.style.cursor === 'crosshair') renderer.domElement.style.cursor = 'default';
   if (withFeedback && (wasTargeting || wasOpen)) {
     playUiSfx('parchment');
   }
@@ -4759,6 +4872,8 @@ renderer.domElement.addEventListener('contextmenu', e => {
   e.preventDefault();
   if (battle && battle.activeSpell) {
     cancelBattleSpellTargeting(true);
+  } else if (state.mode === 'map' && world?.dimDoorActive) {
+    cancelDimensionDoorTargeting(true);
   }
 });
 
@@ -4885,7 +5000,7 @@ document.addEventListener('keydown', e => {
           || (n <= 3 && document.querySelector(`#modal-box [data-arena-pick="${n - 1}"]`))
           || (n <= 3 && document.querySelector(`#modal-box [data-camp-bonus="${n - 1}"]`))
           || (n <= 2 && document.querySelector(`#modal-box [data-dip-num="${n}"]`))
-          || (n <= 3 && document.querySelector(`#modal-box [data-choice-num="${n}"]:not([disabled])`))
+          || (n <= 6 && document.querySelector(`#modal-box [data-choice-num="${n}"]:not([disabled])`))
           || (n <= 3 && document.querySelector(`#modal-box .skill-card[data-ev-idx="${n - 1}"]:not(.disabled)`));
         if (target) { e.preventDefault(); armEndTurnKeyGuard(380); target.click(); return; }
         const disAdv = document.querySelector(`#modal-box button[data-adv-num="${n}"][disabled]`);
@@ -5067,23 +5182,27 @@ document.addEventListener('keydown', e => {
       const item = document.querySelector(`#spell-menu .spell-item[data-sp-num="${n}"]:not(.disabled)`);
       if (item) { e.preventDefault(); item.click(); return; }
     }
-    if (e.code === 'Space') { e.preventDefault(); battle.defendAction(); return; }
-    if (e.code === 'KeyW') battle.waitAction();
-    if (e.code === 'KeyD') battle.defendAction();
-    if (e.code === 'KeyS') {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (!battle.autoBattle && !battle.busy && !battle.over && battle.active?.side === 0) battle.defendAction();
+      return;
+    }
+    if (e.code === 'KeyW' && !battle.autoBattle && !battle.busy && !battle.over && battle.active?.side === 0) battle.waitAction();
+    if (e.code === 'KeyD' && !battle.autoBattle && !battle.busy && !battle.over && battle.active?.side === 0) battle.defendAction();
+    if (e.code === 'KeyS' && !battle.autoBattle && !battle.busy && !battle.over && battle.active?.side === 0) {
       const wasOpen = ui.isSpellMenuOpen();
       battle.spellAction();
       if (!wasOpen && ui.isSpellMenuOpen()) playUiSfx('page');
     }
     if (e.code === 'KeyE') triggerHeroUltimate();
-    if (e.code === 'KeyA') battle.toggleAutoBattle?.();
+    if (e.code === 'KeyA') toggleBattleAuto();
     if (e.code === 'KeyQ') battle.quickResolve?.();
-    if (e.code === 'KeyF') battle.cycleSpeed?.();
+    if (e.code === 'KeyF') cycleBattleSpeed();
     if (e.code === 'KeyL') ui.toggleBattleLog();
     if (e.code === 'KeyV') cycleBattleCamera();
     if (e.code === 'KeyT') toggleBattleThreatOverlay();
     if (e.code === 'KeyI' && battle.active) ui.openBattleStackInspect(battle.active, battle);
-    if (e.code === 'KeyR') ui.confirmRetreat(() => battle.retreat());
+    if (e.code === 'KeyR') requestBattleRetreat();
   }
 }, true);
 document.addEventListener('keyup', e => {
@@ -5218,9 +5337,9 @@ function loop() {
         else if (btn === 'X') battle.defendAction();
         else if (btn === 'LT') battle.spellAction();
         else if (btn === 'RT') triggerHeroUltimate();
-        else if (btn === 'START') battle.toggleAutoBattle?.();
+        else if (btn === 'START') toggleBattleAuto();
         else if (btn === 'SELECT' && battle.active) ui.openBattleStackInspect(battle.active, battle);
-        else if (btn === 'RB') battle.cycleSpeed?.();
+        else if (btn === 'RB') cycleBattleSpeed();
         else if (btn === 'LB') cycleBattleCamera();
       }
     },
@@ -5314,6 +5433,9 @@ function loop() {
         }
       }
     }
+    if (!battle.over && !battle.busy && !battle.autoBattle && battle.active?.side === 0 && ui.els.btnDefend?.disabled) {
+      battle.refreshUI?.();
+    }
     const showTactics = !photoMode && !battle.activeSpell && battle.round === 1 && !battle.anyActionTaken && !battle.over && !battle.autoBattle && !battle.busy && battle.active?.side === 0;
     ui.setTacticsRibbonVisible(showTactics, !!battle.tacticsSelected);
     ui.setAutoBattleIndicator(!photoMode && !!battle.autoBattle && !battle.over);
@@ -5346,6 +5468,7 @@ window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => m
   setColorblind: (on) => applyColorblind(on, { rerenderModal: true }),
   setUiScale: (sc) => applyUiScale(sc),
   cycleBattleCamera, getBattleCamPreset: () => battleCamPreset, playUiSfx, playRichSfx, playSpellSchoolSfx, playUnitAttackSfx, getAudioSafetyStats,
+  sfx, setVolumes, getVolumes, toggleBattleAuto, cycleBattleSpeed, requestBattleRetreat,
   stopAllMusic: () => { stopBgm(); stopBattleMusic(); stopCastleMusic(); stopMapAmbience(); }, setMapBiomeFactor, worldFloater,
   getBattleHexFeature: (col, row) => getBattleHexFeature(battle, col, row),
   focusHeroSmooth, focusWorldPos, glideCameraTo, cancelMapCamGlide, isMapCamGliding: () => !!_mapCamTween,
