@@ -434,7 +434,7 @@ export function makeSkyMaterial(top = 0x4a8fd8, horizon = 0x9fc8e8) {
   });
 }
 
-// 发光球精灵（太阳/光点/尘土，底层贴图共享缓存零泄漏）
+// 发光球精灵（Wave 58：6 段平滑高斯衰减 + 安全半径 0.475，100% 保证四边像素 alpha === 0 零方块光晕，底层贴图共享缓存零泄漏）
 export function makeGlowSprite(inner = 'rgba(255,240,200,1)', outer = 'rgba(255,200,80,0)', size = 128) {
   const key = `glow_${inner}_${outer}_${size}`;
   let tex = _SHARED_TEX_CACHE.get(key);
@@ -442,10 +442,15 @@ export function makeGlowSprite(inner = 'rgba(255,240,200,1)', outer = 'rgba(255,
     const cv = document.createElement('canvas');
     cv.width = cv.height = size;
     const ctx = cv.getContext('2d');
-    const grad = ctx.createRadialGradient(size / 2, size / 2, 1, size / 2, size / 2, size / 2);
-    grad.addColorStop(0, inner);
-    grad.addColorStop(0.55, inner.replace(/[\d.]+\)$/, '0.35)'));
-    grad.addColorStop(1, outer);
+    const c = size * 0.5;
+    const withAlpha = (col, a) => col.replace(/[\d.]+\)$/, `${a})`);
+    const grad = ctx.createRadialGradient(c, c, 0.5, c, c, size * 0.475);
+    grad.addColorStop(0.00, inner);
+    grad.addColorStop(0.24, withAlpha(inner, 0.72));
+    grad.addColorStop(0.52, withAlpha(inner, 0.28));
+    grad.addColorStop(0.78, withAlpha(inner, 0.06));
+    grad.addColorStop(0.95, outer);
+    grad.addColorStop(1.00, outer);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
     tex = new THREE.CanvasTexture(cv);
@@ -458,25 +463,32 @@ export function makeGlowSprite(inner = 'rgba(255,240,200,1)', outer = 'rgba(255,
   }));
 }
 
-// 月亮精灵（共享纹理缓存零泄漏）
+// 月亮精灵（Wave 58：安全外晕半径 60px + 四边零残留 alpha === 0 + 银辉月缘与柔光月海，共享纹理缓存零泄漏）
 export function makeMoonSprite() {
   let tex = _SHARED_TEX_CACHE.get('moon_sprite');
   if (!tex) {
     const cv = document.createElement('canvas');
     cv.width = cv.height = 128;
     const ctx = cv.getContext('2d');
-    const grad = ctx.createRadialGradient(64, 64, 10, 64, 64, 64);
-    grad.addColorStop(0, 'rgba(230,236,255,0.9)');
-    grad.addColorStop(0.45, 'rgba(200,214,255,0.35)');
-    grad.addColorStop(1, 'rgba(200,214,255,0)');
+    const grad = ctx.createRadialGradient(64, 64, 14, 64, 64, 60);
+    grad.addColorStop(0.00, 'rgba(236,242,255,0.92)');
+    grad.addColorStop(0.32, 'rgba(210,224,255,0.44)');
+    grad.addColorStop(0.68, 'rgba(186,206,255,0.12)');
+    grad.addColorStop(0.94, 'rgba(186,206,255,0)');
+    grad.addColorStop(1.00, 'rgba(186,206,255,0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 128, 128);
-    // 月盘
-    ctx.fillStyle = '#e8ecfa';
+    // 月盘与左上银辉高光
+    const disc = ctx.createRadialGradient(58, 57, 3, 64, 64, 21);
+    disc.addColorStop(0, '#ffffff');
+    disc.addColorStop(0.62, '#e8eefc');
+    disc.addColorStop(1, '#cbd6ee');
+    ctx.fillStyle = disc;
     ctx.beginPath(); ctx.arc(64, 64, 20, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#c8cfe4';
+    ctx.fillStyle = 'rgba(176,188,218,0.68)';
     ctx.beginPath(); ctx.arc(58, 60, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(70, 70, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(70, 70, 3.6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(69, 57, 2.5, 0, Math.PI * 2); ctx.fill();
     tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.userData.shared = true;
@@ -659,10 +671,13 @@ export function makeBattleDecalTexture(kind = 'scorch') {
       ctx.strokeStyle = 'rgba(245, 112, 28, 0.66)';
       ctx.lineWidth = 3.4;
       ctx.beginPath(); ctx.moveTo(p0x, p0y); ctx.lineTo(p1x, p1y); ctx.lineTo(p2x, p2y); ctx.stroke();
-      // 中心暖金炽缝
-      ctx.strokeStyle = 'rgba(255, 206, 96, 0.72)';
-      ctx.lineWidth = 1.6;
+      // 中心暖金炽缝 + Wave 58 锐利白金熔芯细丝（提升焦炭对比度）
+      ctx.strokeStyle = 'rgba(255, 206, 96, 0.78)';
+      ctx.lineWidth = 1.9;
       ctx.beginPath(); ctx.moveTo(p0x, p0y); ctx.lineTo(p1x, p1y); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 242, 184, 0.84)';
+      ctx.lineWidth = 0.95;
+      ctx.beginPath(); ctx.moveTo(p0x, p0y); ctx.lineTo((p0x + p1x) * 0.5, (p0y + p1y) * 0.5); ctx.stroke();
 
       // 侧向二级龟裂枝杈
       const ba = a2 + (i % 2 === 0 ? 0.46 : -0.46);
@@ -733,16 +748,20 @@ export function makeBattleDecalTexture(kind = 'scorch') {
     ctx.lineWidth = 2.0;
     ctx.beginPath(); ctx.arc(cx, cy, 174, 0, Math.PI * 2); ctx.stroke();
 
-    // 3) 6 向手雕结晶冰蕨主脊（3 级对称羽状冰针 + 尖端菱形冰棱）+ 6 向次级斜向冰针
+    // 3) 6 向手雕结晶冰蕨主脊（Wave 58 寒渊背衬阴影细丝 + 3 级对称羽状冰针 + 尖端菱形冰棱）+ 6 向次级斜向冰针
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
       const tipX = cx + Math.cos(a) * 214, tipY = cy + Math.sin(a) * 214;
+      // 深冰海微影衬底（确保明媚草地/石砖地表上白霜晶脊依然锋利清晰）
+      ctx.strokeStyle = 'rgba(12, 74, 110, 0.34)';
+      ctx.lineWidth = 11.0;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(tipX, tipY); ctx.stroke();
       // 柔和冰蓝光鞘
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.46)';
-      ctx.lineWidth = 9.0;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.52)';
+      ctx.lineWidth = 8.4;
       ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(tipX, tipY); ctx.stroke();
       // 锐利白霜主脉
-      ctx.strokeStyle = 'rgba(242, 251, 255, 0.90)';
+      ctx.strokeStyle = 'rgba(248, 253, 255, 0.94)';
       ctx.lineWidth = 4.2;
       ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(tipX, tipY); ctx.stroke();
 
@@ -812,10 +831,13 @@ export function makeBattleDecalTexture(kind = 'scorch') {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, S, S);
 
-    // 同心天界金环与柔光衬晕
+    // 同心天界金环与柔光衬晕（Wave 58 琥珀暗金轮廓衬托，确保亮色草地/方石地砖上圣殿金环锐利夺目）
     const drawHaloRing = (rad, lw, col, glowLw) => {
       if (glowLw) {
-        ctx.strokeStyle = 'rgba(245, 158, 11, 0.34)';
+        ctx.strokeStyle = 'rgba(146, 64, 14, 0.30)';
+        ctx.lineWidth = glowLw + 2.4;
+        ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.38)';
         ctx.lineWidth = glowLw;
         ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
       }
@@ -840,14 +862,16 @@ export function makeBattleDecalTexture(kind = 'scorch') {
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       const nx = -Math.sin(a), ny = Math.cos(a);
-      // 锥形鎏金日芒主剑脊
-      ctx.fillStyle = 'rgba(254, 240, 138, 0.88)';
+      // 锥形鎏金日芒主剑脊（带纤细古铜暗金描边，增强亮地表符印锐度）
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.90)';
+      ctx.strokeStyle = 'rgba(146, 64, 14, 0.32)';
+      ctx.lineWidth = 2.0;
       ctx.beginPath();
       ctx.moveTo(cx + Math.cos(a) * 40, cy + Math.sin(a) * 40);
       ctx.lineTo(cx + Math.cos(a) * 124 + nx * 10, cy + Math.sin(a) * 124 + ny * 10);
       ctx.lineTo(cx + Math.cos(a) * 222, cy + Math.sin(a) * 222);
       ctx.lineTo(cx + Math.cos(a) * 124 - nx * 10, cy + Math.sin(a) * 124 - ny * 10);
-      ctx.closePath(); ctx.fill();
+      ctx.closePath(); ctx.fill(); ctx.stroke();
       // 脊心乳白圣光高光脉
       ctx.strokeStyle = 'rgba(255, 253, 232, 0.94)';
       ctx.lineWidth = 2.2;
