@@ -1670,6 +1670,84 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       }
     }
   }
+  // 3c) Wave 52：展开战略沙盘 (>=260px) 专属 17 世纪古海图铜版手刻微缩山峰尖脊人字纹 (∧ 墨褐西坡阴刻 + 暖羊皮纸东坡阳面，严格仅绘制于已探索山岳地块内缘，杜绝任何未探索迷雾区泄漏，紧凑 168px 严格不触碰)
+  let atlasMountainPeaksDrawn = false;
+  let atlasMountainPeakCount = 0;
+  if (Math.min(W, H) >= 260) {
+    const isAshenBiome = scDef.biome === 'ashen';
+    const snowCut = scDef.biome === 'highland' ? 1.88 : 2.15;
+    c.save();
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    for (let x = 0; x < MAP.W; x++) {
+      for (let y = 0; y < MAP.H; y++) {
+        if (ty[x]?.[y] !== 'mountain') continue;
+        if (exp && !opts.revealAll && !(exp[x] && exp[x][y])) continue;
+        const h = th?.[x]?.[y] ?? 1.5;
+        const isHighPeak = h > snowCut;
+        const tileLeft = x * sx;
+        const tileTop = y * sy;
+        const hw = Math.min(sx * 0.43, Math.max(2.2, sx * (isHighPeak ? 0.41 : 0.34)));
+        const ph = Math.min(sy * 0.56, Math.max(2.6, sy * (isHighPeak ? 0.54 : 0.42)));
+        const cx = px05(tileLeft + sx * 0.5);
+        const baseY = px05(Math.min(tileTop + sy - 1.2, tileTop + sy * (isHighPeak ? 0.78 : 0.73)));
+        const apexY = px05(Math.max(tileTop + 1.1, baseY - ph));
+        const leftX = px05(Math.max(tileLeft + 1.0, cx - hw));
+        const rightX = px05(Math.min(tileLeft + sx - 1.0, cx + hw));
+        // 1) 西坡古墨阴面微涂
+        c.fillStyle = isAshenBiome
+          ? (isHighPeak ? 'rgba(18, 12, 14, 0.36)' : 'rgba(20, 14, 15, 0.28)')
+          : (isHighPeak ? 'rgba(34, 24, 16, 0.26)' : 'rgba(38, 28, 19, 0.20)');
+        c.beginPath();
+        c.moveTo(cx, apexY);
+        c.lineTo(leftX, baseY);
+        c.lineTo(cx, baseY);
+        c.closePath();
+        c.fill();
+        // 2) 东坡受光羊皮纸象牙微辉面
+        c.fillStyle = isAshenBiome
+          ? (isHighPeak ? 'rgba(232, 186, 158, 0.34)' : 'rgba(216, 174, 148, 0.22)')
+          : (isHighPeak ? 'rgba(255, 252, 238, 0.48)' : 'rgba(250, 242, 218, 0.30)');
+        c.beginPath();
+        c.moveTo(cx, apexY);
+        c.lineTo(rightX, baseY);
+        c.lineTo(cx, baseY);
+        c.closePath();
+        c.fill();
+        // 3) 铜版蚀刻西坡短影斜线（高海拔峰脊专属细节）
+        if (isHighPeak && sx >= 8) {
+          c.strokeStyle = isAshenBiome ? 'rgba(16, 10, 12, 0.40)' : 'rgba(42, 29, 18, 0.34)';
+          c.lineWidth = 0.75;
+          c.beginPath();
+          c.moveTo(px05((cx + leftX) * 0.52), px05((apexY + baseY) * 0.54));
+          c.lineTo(px05(cx - hw * 0.22), baseY);
+          c.stroke();
+        }
+        // 4) 锐利 px05 古墨手绘人字山脊线 (∧)
+        c.strokeStyle = isAshenBiome
+          ? (isHighPeak ? 'rgba(26, 16, 16, 0.68)' : 'rgba(30, 19, 18, 0.54)')
+          : (isHighPeak ? 'rgba(44, 30, 18, 0.62)' : 'rgba(48, 34, 21, 0.48)');
+        c.lineWidth = isHighPeak ? 1.0 : 0.85;
+        c.beginPath();
+        c.moveTo(leftX, baseY);
+        c.lineTo(cx, apexY);
+        c.lineTo(rightX, baseY);
+        c.stroke();
+        // 5) 东脊极细日照高光线
+        c.strokeStyle = isAshenBiome
+          ? 'rgba(246, 206, 178, 0.34)'
+          : (isHighPeak ? 'rgba(255, 254, 245, 0.56)' : 'rgba(255, 248, 226, 0.34)');
+        c.lineWidth = 0.7;
+        c.beginPath();
+        c.moveTo(px05(cx + 0.5), px05(apexY + 0.6));
+        c.lineTo(px05(rightX - 0.5), px05(baseY - 0.4));
+        c.stroke();
+        atlasMountainPeakCount++;
+      }
+    }
+    c.restore();
+    atlasMountainPeaksDrawn = atlasMountainPeakCount > 0;
+  }
   // 4) Wave 26：展开战略大沙盘 (>=260px) 专属古褐手刻海岸外晕（精装奇幻地图陆海浮雕轮廓）+ 已探索岸线贴岸水纹等深线
   let coastDropHaloDrawn = false;
   let coastHaloEdges = 0;
@@ -4353,5 +4431,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     gridIndexPlaques,
   } : null;
   c.restore();
-  return { width: W, height: H, subPixelSnapped: true, atlasChromeHarmonyLocked, atlasChromeLayerCount, atlasDoubleFiligreePolish, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasBookmarkIndexPipsDrawn, atlasBookmarkIndexPipCount: atlasBookmarkIndexPips.length, atlasBookmarkIndexPips, atlasDiscoveredCounts, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasActiveFilter, atlasFilterHighlightCount, atlasFilterHighlightPoints, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, atlasPathSteps, atlasPathDays, atlasPathDestStarDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, atlasCompassBearingSynced, atlasCompassBearingYaw, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, subPixelSnapped: true, atlasChromeHarmonyLocked, atlasChromeLayerCount, atlasDoubleFiligreePolish, atlasMountainPeaksDrawn, atlasMountainPeakCount, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasBookmarkIndexPipsDrawn, atlasBookmarkIndexPipCount: atlasBookmarkIndexPips.length, atlasBookmarkIndexPips, atlasDiscoveredCounts, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasActiveFilter, atlasFilterHighlightCount, atlasFilterHighlightPoints, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, atlasPathSteps, atlasPathDays, atlasPathDestStarDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, atlasCompassBearingSynced, atlasCompassBearingYaw, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
