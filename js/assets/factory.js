@@ -265,10 +265,10 @@ function applyTeamColor(root, side, def, single = isSingleMesh(def)) {
 // 温和提亮暗黑剪影（黑龙/恶狼/敌方黑骑士/游侠/兽人）并施加远低于 Bloom 阈值 (0.85) 的微弱暗部底辉，
 // 保持 emissiveIntensity = 1.0 以确保 battle.flashHit 受击闪红后 100% 精确还原原自发光 hex！
 const UNIT_PBR_BALANCE = {
-  dragon:      { boost: 1.30, liftHex: 0x543844, liftAmt: 0.11, emissiveHex: 0x2e2126, metalMin: 0.22, metalMax: 0.30, roughMin: 0.42, roughMax: 0.60 },
+  dragon:      { boost: 1.30, liftHex: 0x543844, liftAmt: 0.11, emissiveHex: 0x33242a, metalMin: 0.22, metalMax: 0.30, roughMin: 0.40, roughMax: 0.58 },
   wolf:        { boost: 1.34, liftHex: 0x566478, liftAmt: 0.12, emissiveHex: 0x262c36, metalMin: 0.00, metalMax: 0.08, roughMin: 0.58, roughMax: 0.70 },
   goblin:      { boost: 1.22, liftHex: 0x4e5c3a, liftAmt: 0.10, emissiveHex: 0x323929, metalMin: 0.10, metalMax: 0.18, roughMin: 0.54, roughMax: 0.70 },
-  hero_enemy:  { boost: 1.30, liftHex: 0x5e4048, liftAmt: 0.12, emissiveHex: 0x2d2126, metalMin: 0.20, metalMax: 0.28, roughMin: 0.42, roughMax: 0.64 },
+  hero_enemy:  { boost: 1.30, liftHex: 0x5e4048, liftAmt: 0.12, emissiveHex: 0x32242a, metalMin: 0.20, metalMax: 0.28, roughMin: 0.40, roughMax: 0.62 },
   archer:      { boost: 1.24, liftHex: 0x405640, liftAmt: 0.08, emissiveHex: 0x202720, metalMin: 0.10, metalMax: 0.18, roughMin: 0.52, roughMax: 0.68 },
   orc:         { boost: 1.20, liftHex: 0x524836, liftAmt: 0.07, emissiveHex: 0x242019, metalMin: 0.14, metalMax: 0.22, roughMin: 0.52, roughMax: 0.68 },
   pikeman:     { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x17181c, metalMin: 0.20, metalMax: 0.28, roughMin: 0.44, roughMax: 0.64 },
@@ -347,8 +347,8 @@ function applyEliteGildedSheen(root) {
     for (const m of matsOf(o)) {
       if (!m || m.userData?.eliteGilded) continue;
       if (m.color) {
-        m.color.lerp(_ELITE_GOLD_LIFT, 0.16);
-        m.color.multiplyScalar(1.06);
+        m.color.lerp(_ELITE_GOLD_LIFT, 0.14);
+        m.color.multiplyScalar(1.01);
         m.color.r = Math.min(1, m.color.r);
         m.color.g = Math.min(1, m.color.g);
         m.color.b = Math.min(1, m.color.b);

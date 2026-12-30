@@ -249,14 +249,14 @@ export function createSculptedAngel(side = 0) {
   const runeTex = getRuneBladeTexture();
   const accentHex = side === 1 ? 0xb91c1c : 0x2563eb;
 
-  // Wave 65 工作室级 PBR 材质微调：严格校准 envMapIntensity <= 0.48、dark <= 0.12%，全视角与暮光/火山战场下金甲与羽翼温润透亮
+  // Wave 65/84 工作室级 PBR 材质微调：严格校准 envMapIntensity <= 0.48、dark <= 0.12%，金甲与象牙甲开启 DoubleSide 消除敞口头盔穹顶/多层护肩反面镂空
   const goldMat = new THREE.MeshStandardMaterial({
     map: goldTex, color: 0xf7d678, roughness: 0.27, metalness: 0.70,
-    emissive: 0x6b4208, emissiveIntensity: 0.20, envMapIntensity: 0.48,
+    emissive: 0x6b4208, emissiveIntensity: 0.20, envMapIntensity: 0.48, side: THREE.DoubleSide,
   });
   const ivoryMat = new THREE.MeshStandardMaterial({
     color: 0xe5ddc9, roughness: 0.40, metalness: 0.16,
-    emissive: 0x2a2214, emissiveIntensity: 0.08, envMapIntensity: 0.45,
+    emissive: 0x2a2214, emissiveIntensity: 0.08, envMapIntensity: 0.45, side: THREE.DoubleSide,
   });
   const silverMat = new THREE.MeshStandardMaterial({
     color: 0xd4dde8, roughness: 0.26, metalness: 0.64,
@@ -385,7 +385,7 @@ export function createSculptedAngel(side = 0) {
     makePart(geoOf('ang_bmed_ring', () => new THREE.TorusGeometry(0.082, 0.013, 6, 16)), goldMat, 0, 0, 0.012, 0, 0, 0, false),
     makePart(geoOf('ang_bmed_enamel', () => new THREE.CylinderGeometry(0.068, 0.068, 0.024, 8)), accentMat, 0, 0, 0.006, Math.PI / 2, Math.PI / 8, 0, false),
     makePart(geoOf('ang_bmed_bar_h', () => new THREE.BoxGeometry(0.128, 0.015, 0.014)), goldMat, 0, 0, 0.018, 0, 0, 0, false),
-    makePart(geoOf('ang_bmed_bar_v', () => new THREE.BoxGeometry(0.015, 0.128, 0.014)), goldMat, 0, 0, 0.018, 0, 0, 0, false),
+    makePart(geoOf('ang_bmed_bar_v', () => new THREE.BoxGeometry(0.015, 0.128, 0.0165)), goldMat, 0, 0, 0.018, 0, 0, 0, false),
     makePart(geoOf('ang_buckle', () => new THREE.OctahedronGeometry(0.044, 0)), bladeMat, 0, 0, 0.026, 0, 0, 0, false)
   );
   const tabardF = makePart(geoOf('ang_tabard', () => new THREE.BoxGeometry(0.15, 0.56, 0.036)), sashMat, 0, -0.32, 0.275, -0.255);
@@ -939,6 +939,44 @@ export function createSculptedAngel(side = 0) {
     }
   });
 
+  // Wave 84 零分配 1 帧实时 body.cb-mode 色盲模式阵营斗篷/腰幡/剑晶同步（友方天青 #56B4E9 <-> 敌方橘橙 #D55E00，关闭时 100% 比特精确还原并同步 flashHit 基线）
+  const isEnemy = side === 1;
+  const _angelCbEntries = [
+    { mat: sashMat,         stdCol: isEnemy ? 0xb82428 : 0x1d4ed8, cbCol: isEnemy ? 0xd55e00 : 0x56b4e9, stdEm: isEnemy ? 0x3e0e12 : 0x0e2458, cbEm: isEnemy ? 0x622600 : 0x185078, stdEmInt: 0.32, cbEmInt: 0.42 },
+    { mat: accentMat,       stdCol: accentHex,                     cbCol: isEnemy ? 0xd55e00 : 0x56b4e9, stdEm: isEnemy ? 0x420e12 : 0x0e2458, cbEm: isEnemy ? 0x662800 : 0x185078, stdEmInt: 0.30, cbEmInt: 0.42 },
+    { mat: hiltCabochonMat, stdCol: isEnemy ? 0xfb7185 : 0x60a5fa, cbCol: isEnemy ? 0xf97316 : 0x56b4e9, stdEm: isEnemy ? 0xc81e3a : 0x1d6ff2, cbEm: isEnemy ? 0xd55e00 : 0x2898d8, stdEmInt: 0.72, cbEmInt: 0.76 },
+    { mat: capeInnerMat,    stdCol: isEnemy ? 0xd9a74a : 0xc72834, cbCol: isEnemy ? 0xe69f00 : 0x56b4e9 },
+    { mat: capeOuterMat,    stdCol: 0xffffff,                      cbCol: isEnemy ? 0xffc070 : 0xb8ecff, stdEm: 0x000000, cbEm: isEnemy ? 0x6e2a00 : 0x185078, stdEmInt: 1.0, cbEmInt: 0.44 },
+    { mat: hipBannerMat,    stdCol: 0xffffff,                      cbCol: isEnemy ? 0xffc070 : 0xb8ecff, stdEm: 0x000000, cbEm: isEnemy ? 0x6e2a00 : 0x185078, stdEmInt: 1.0, cbEmInt: 0.44 },
+  ];
+  let _lastAngelCb = null;
+  const syncAngelCb = () => {
+    const cb = typeof document !== 'undefined' && !!document.body?.classList?.contains('cb-mode');
+    if (cb === _lastAngelCb) return;
+    _lastAngelCb = cb;
+    for (let i = 0; i < _angelCbEntries.length; i++) {
+      const e = _angelCbEntries[i];
+      if (e.mat.color) e.mat.color.setHex(cb ? e.cbCol : e.stdCol);
+      if (e.mat.emissive && e.stdEm !== undefined) {
+        const emHex = cb ? e.cbEm : e.stdEm;
+        e.mat.emissive.setHex(emHex);
+        if (e.mat.userData) e.mat.userData._origEmissiveHex = emHex;
+      }
+      if (typeof e.mat.emissiveIntensity === 'number' && e.stdEmInt !== undefined) {
+        const emInt = cb ? e.cbEmInt : e.stdEmInt;
+        e.mat.emissiveIntensity = emInt;
+        if (e.mat.userData) e.mat.userData._origEmissiveIntensity = emInt;
+      }
+    }
+  };
+  syncAngelCb();
+  const _prevSkirtObg = skirt.onBeforeRender;
+  skirt.onBeforeRender = function (...args) {
+    syncAngelCb();
+    if (typeof _prevSkirtObg === 'function') _prevSkirtObg.apply(this, args);
+  };
+
+  root.userData.syncCbColor = syncAngelCb;
   root.userData.type = 'angel';
   root.userData.side = side;
   root.userData.fromGltf = true;
