@@ -5297,9 +5297,11 @@ export class WorldMap {
     }
 
     this.scene.add(grp);
+    const epoch = this._disposeEpoch || 0;
     Tweens.add({
       dur: 0.95, ease: easeLinear,
       onUpdate: k => {
+        if ((this._disposeEpoch || 0) !== epoch) return;
         ring.scale.setScalar(0.95 + k * 2.65);
         ring.position.y = k * 1.85;
         ringMat.opacity = 0.94 * (1 - k);
@@ -5324,6 +5326,7 @@ export class WorldMap {
         }
       },
       onDone: () => {
+        if ((this._disposeEpoch || 0) !== epoch) return;
         this.scene.remove(grp);
         disposeObject3D(grp);
       },
@@ -5350,9 +5353,11 @@ export class WorldMap {
     beam.position.y = 3.6;
     grp.add(ring, beam);
     this.scene.add(grp);
+    const epoch = this._disposeEpoch || 0;
     Tweens.add({
       dur: 0.95, ease: easeLinear,
       onUpdate: k => {
+        if ((this._disposeEpoch || 0) !== epoch) return;
         ring.scale.setScalar(1 + k * 2.1);
         ring.position.y = k * 2.2;
         ringMat.opacity = 0.88 * (1 - k);
@@ -5360,6 +5365,7 @@ export class WorldMap {
         beamMat.opacity = 0.45 * (1 - k);
       },
       onDone: () => {
+        if ((this._disposeEpoch || 0) !== epoch) return;
         this.scene.remove(grp);
         disposeObject3D(grp);
       },
@@ -5387,15 +5393,18 @@ export class WorldMap {
     r2.position.y = 0.01;
     grp.add(r1, r2);
     this.scene.add(grp);
+    const epoch = this._disposeEpoch || 0;
     Tweens.add({
       dur: 0.42, ease: easeLinear,
       onUpdate: k => {
+        if ((this._disposeEpoch || 0) !== epoch) return;
         r1.scale.setScalar(0.55 + k * 1.45);
         r2.scale.setScalar(0.4 + k * 1.85);
         mat1.opacity = 0.88 * (1 - k);
         mat2.opacity = 0.65 * (1 - k);
       },
       onDone: () => {
+        if ((this._disposeEpoch || 0) !== epoch) return;
         this.scene.remove(grp);
         disposeObject3D(grp);
       },
@@ -5454,9 +5463,11 @@ export class WorldMap {
     }
 
     this.scene.add(grp);
+    const epoch = this._disposeEpoch || 0;
     Tweens.add({
       dur: compact ? 0.48 : 0.68, ease: easeLinear,
       onUpdate: k => {
+        if ((this._disposeEpoch || 0) !== epoch) return;
         ring.scale.setScalar(0.55 + k * (compact ? 1.45 : 2.15));
         ring.position.y = k * (compact ? 0.25 : 0.45);
         ringMat.opacity = ringOp0 * (1 - k);
@@ -5471,6 +5482,7 @@ export class WorldMap {
         }
       },
       onDone: () => {
+        if ((this._disposeEpoch || 0) !== epoch) return;
         this.scene.remove(grp);
         disposeObject3D(grp);
       },
@@ -13653,11 +13665,29 @@ export class WorldMap {
 
   // ---------- 场景销毁（开新游戏时重建） ----------
   dispose() {
+    // Wave 67：递增销毁纪元拦截在途瞬态 FX 补间，释放迷雾 2D 离屏画布与场景对象强引用，确保多轮切换剧本 0 显存/材质/对象残留
+    this._disposeEpoch = (this._disposeEpoch || 0) + 1;
+    this._disposeCount = (this._disposeCount || 0) + 1;
     if (this._fogTex) { this._fogTex.dispose(); this._fogTex = null; }
     if (this.shoreTex) { this.shoreTex.dispose(); this.shoreTex = null; }
+    this.waterTex = null;
     this.oceanMat = null;
+    if (this._fogCanvas) { this._fogCanvas.width = 0; this._fogCanvas.height = 0; }
     this._fogCanvas = null; this._fogCtx = null;
     this.fogMesh = null;
+    this.terrain = null;
+    this.water = null;
+    this.sky = null;
+    this.sun = null;
+    this.hemi = null;
+    this.sunSprite = null;
+    this.moonSprite = null;
+    // 释放旧英雄 3D 骨架树强引用，同时保留纯向量哨兵位姿（继承最后位置避免镜头回拉至原点）兼容 main.js 动画帧读取 world.heroMesh.position (零显存零报错)
+    if (!this._disposedHeroStub) this._disposedHeroStub = { position: new THREE.Vector3() };
+    if (this.heroMesh?.position) this._disposedHeroStub.position.copy(this.heroMesh.position);
+    this.heroMesh = this._disposedHeroStub;
+    this.hoverRing = null;
+    this.pathGroup = null;
     this._veg = null;
     this.fireflies = null;
     this._meadowMotePoints = null;
@@ -15879,6 +15909,7 @@ export class WorldMap {
 
   // ---------- 帧更新 ----------
   update(dt, camera = null) {
+    if (!this.built) return;
     this.time += dt;
     if (!this.dayLocked) this.dayTime += dt;
     this.updateDayNight();
