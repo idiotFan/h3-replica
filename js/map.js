@@ -1204,6 +1204,7 @@ export class WorldMap {
     this._caravelGlintMat = null;
     this._caravelGlintSync = null;
     this._nightStorybookSync = null;
+    this._starSeaResonance = null;
     this._causewayTileSet = null;    // Wave 37：临水石拱堤道/石桥地块 O(1) 查询集合
     this._causewayDeckH = null;      // Wave 48：水浸临海石拱桥干燥石板桥面标高映射 (key -> y)
     this._lastGroundOnBridge = false;
@@ -1618,6 +1619,8 @@ export class WorldMap {
         uTime: { value: 0 },
         uOpacity: { value: 0 },
         uPixelRatio: { value: Math.min(typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1, 2) },
+        uShimmerRes: { value: 1.0 },
+        uCamAzim: { value: 0.0 },
       },
       vertexShader: /* glsl */`
         attribute float aSize;
@@ -1626,16 +1629,18 @@ export class WorldMap {
         attribute vec3 aColor;
         uniform float uTime;
         uniform float uPixelRatio;
+        uniform float uShimmerRes;
+        uniform float uCamAzim;
         varying vec3 vColor;
         varying float vTwinkle;
         varying float vBig;
         void main() {
           vColor = aColor;
           float lowHorizon = 1.0 - smoothstep(3.0, 56.0, position.y);
-          float tw = (0.62 + 0.38 * sin(uTime * aSpeed + aPhase)) * (1.0 + 0.55 * lowHorizon);
+          float tw = (0.62 + 0.38 * sin(uTime * aSpeed + aPhase + uCamAzim * 0.55)) * (1.0 + 0.55 * lowHorizon) * uShimmerRes;
           vTwinkle = tw;
           vBig = smoothstep(3.4, 5.2, aSize);
-          gl_PointSize = aSize * uPixelRatio * (0.86 + 0.24 * min(tw, 1.35)) * (1.0 + 0.16 * lowHorizon);
+          gl_PointSize = aSize * uPixelRatio * (0.86 + 0.24 * min(tw, 1.42)) * (1.0 + 0.16 * lowHorizon);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
@@ -7066,9 +7071,13 @@ export class WorldMap {
         uTime: { value: this.time || 0 },
         uDusk: { value: 0 },
         uNight: { value: 0 },
+        uShimmerRes: { value: 1.0 },
+        uCamAzim: { value: 0.0 },
       },
       vertexShader: /* glsl */`
         uniform float uTime;
+        uniform float uNight;
+        uniform float uCamAzim;
         varying vec2 vUv;
         varying float vAlive;
         varying float vSpark;
@@ -7079,8 +7088,9 @@ export class WorldMap {
             vAlive = step(0.001, instScale);
             vec3 wc = instanceMatrix[3].xyz;
             float ph = fract(sin(dot(wc.xz, vec2(53.17, 89.41))) * 43758.5453) * 6.28318;
-            float w1 = 0.5 + 0.5 * sin(uTime * 2.45 + ph);
-            float w2 = 0.5 + 0.5 * sin(uTime * 4.15 - ph * 1.43);
+            float azShift = uCamAzim * 0.85 * clamp(uNight, 0.0, 1.0);
+            float w1 = 0.5 + 0.5 * sin(uTime * 2.45 + ph + azShift);
+            float w2 = 0.5 + 0.5 * sin(uTime * 4.15 - ph * 1.43 - azShift * 0.65);
             vSpark = pow(w1, 2.2) * 0.72 + pow(w2, 3.0) * 0.28;
             float pulseSc = 0.78 + vSpark * 0.48;
             vec3 sp = vec3(position.x * pulseSc, position.y, position.z * pulseSc);
@@ -7095,6 +7105,7 @@ export class WorldMap {
       fragmentShader: /* glsl */`
         uniform float uDusk;
         uniform float uNight;
+        uniform float uShimmerRes;
         varying vec2 vUv;
         varying float vAlive;
         varying float vSpark;
@@ -7107,12 +7118,13 @@ export class WorldMap {
           float rayH = exp(-abs(p.y) * 10.5) * exp(-abs(p.x) * 2.6);
           float rayV = exp(-abs(p.x) * 10.5) * exp(-abs(p.y) * 2.6);
           float star = clamp(core * 0.88 + (rayH + rayV) * 0.48, 0.0, 1.0) * smoothstep(1.0, 0.18, r2);
-          float phaseBoost = mix(mix(0.68, 0.88, clamp(uDusk, 0.0, 1.0)), 0.56, clamp(uNight, 0.0, 1.0));
-          float alpha = clamp(star * (0.28 + vSpark * 0.72) * phaseBoost, 0.0, 0.86);
+          float nightBoost = clamp(0.72 * uShimmerRes, 0.54, 0.90);
+          float phaseBoost = mix(mix(0.68, 0.88, clamp(uDusk, 0.0, 1.0)), nightBoost, clamp(uNight, 0.0, 1.0));
+          float alpha = clamp(star * (0.28 + vSpark * 0.72) * phaseBoost, 0.0, 0.88);
           if (alpha <= 0.01) discard;
           vec3 noonCol = mix(vec3(0.80, 0.99, 0.96), vec3(1.00, 1.00, 0.96), core);
           vec3 duskCol = mix(vec3(1.00, 0.74, 0.36), vec3(1.00, 0.96, 0.74), core);
-          vec3 nightCol = mix(vec3(0.70, 0.86, 1.00), vec3(0.95, 0.99, 1.00), core);
+          vec3 nightCol = mix(vec3(0.76, 0.90, 1.00), vec3(0.98, 1.00, 1.00), core);
           vec3 col = mix(mix(noonCol, duskCol, clamp(uDusk, 0.0, 1.0)), nightCol, clamp(uNight, 0.0, 1.0));
           gl_FragColor = vec4(col, alpha);
         }
@@ -10164,6 +10176,8 @@ export class WorldMap {
         uTex: { value: makeSoftParticleTexture() }, // 复用共享粒子贴图 -> +0 贴图
         uTime: { value: 0 },
         uDuskGlow: { value: 0 },
+        uShimmerRes: { value: 1.0 },
+        uCamAzim: { value: 0.0 },
       },
       vertexShader: /* glsl */`
         uniform float uTime;
@@ -10200,6 +10214,8 @@ export class WorldMap {
         uniform sampler2D uTex;
         uniform float uTime;
         uniform float uDuskGlow;
+        uniform float uShimmerRes;
+        uniform float uCamAzim;
         varying vec2 vUv;
         varying float vAlive;
         varying float vPhase;
@@ -10207,12 +10223,12 @@ export class WorldMap {
         varying float vWarmth;
         void main() {
           if (vAlive < 0.5 || uDuskGlow <= 0.01) discard;
-          // Wave 38：随波横向荡漾的水面渔灯倒影碎金带，与码头挂灯共享三谐波异步烛火暖光微颤（正午严守归零，黄昏与静夜暖金共振）
-          float waveShift = sin(vUv.y * 26.0 - uTime * 3.6 + vPhase * 6.283) * 0.075;
+          // Wave 38/53：随波横向荡漾的水面渔灯倒影碎金带，与码头挂灯共享三谐波异步烛火暖光微颤，并于午夜与穹顶星光和镜头环绕共振（正午严守归零）
+          float waveShift = sin(vUv.y * 26.0 - uTime * 3.6 + vPhase * 6.283 + uCamAzim * 1.1) * 0.075;
           vec2 suv = clamp(vec2(vUv.x + waveShift, vUv.y), 0.0, 1.0);
           float texA = texture2D(uTex, suv).a;
-          float ripple = 0.58 + 0.42 * sin(vUv.y * 34.0 - uTime * 4.4 + vPhase * 12.56);
-          float alpha = clamp(texA * ripple * vFlick * uDuskGlow * 0.64, 0.0, 0.72);
+          float ripple = 0.58 + 0.42 * sin(vUv.y * 34.0 - uTime * 4.4 + vPhase * 12.56 + uCamAzim * 0.7);
+          float alpha = clamp(texA * ripple * vFlick * uDuskGlow * clamp(uShimmerRes, 0.86, 1.22) * 0.66, 0.0, 0.76);
           if (alpha <= 0.008) discard;
           vec3 goldCore = vec3(1.00, 0.90, 0.50);
           vec3 amberEdge = vec3(0.98, 0.56, 0.18);
@@ -12210,6 +12226,7 @@ export class WorldMap {
     this._caravelGlintMat = null;
     this._caravelGlintSync = null;
     this._nightStorybookSync = null;
+    this._starSeaResonance = null;
     this._horizonSeaStacks = null;
     this._seaStackFoamMat = null;
     this._seaStackMistMat = null;
@@ -15179,6 +15196,38 @@ export class WorldMap {
     }
     this._camOrbitGlint = THREE.MathUtils.lerp(this._camOrbitGlint || 0, orbitBoost, Math.min(1, dt * 6.5));
     const parallaxGlint = 0.92 + 0.10 * Math.cos(camAzim * 2.0 + this.time * 0.45) + this._camOrbitGlint;
+    // Wave 53：午夜穹顶星辉 -> 浅海湾银月星芒 -> 港湾码头/灯塔水面灯影三层星海共振（白昼严格恒等 1.0，午夜随镜头环绕呼吸流光，零每帧分配与 +0/+0 GPU）
+    const nightResW = clamp(this._nightStarK ?? 0, 0, 1);
+    const starCadence = 0.5 + 0.5 * Math.sin(this.time * 1.45 + camAzim * 1.35);
+    const orbitShimmer = clamp(0.88 + 0.18 * starCadence + (this._camOrbitGlint || 0) * 0.68, 0.84, 1.24);
+    const shimmerRes = 1.0 + (orbitShimmer - 1.0) * nightResW;
+    let starsSynced = false, coveGlintSynced = false, pierReflSynced = false;
+    if (this.stars?.material?.uniforms?.uShimmerRes) {
+      this.stars.material.uniforms.uShimmerRes.value = shimmerRes;
+      this.stars.material.uniforms.uCamAzim.value = camAzim;
+      starsSynced = true;
+    }
+    if (this._coveGlintMat?.uniforms?.uShimmerRes) {
+      this._coveGlintMat.uniforms.uShimmerRes.value = shimmerRes;
+      this._coveGlintMat.uniforms.uCamAzim.value = camAzim;
+      coveGlintSynced = true;
+    }
+    if (this._waterReflMat?.uniforms?.uShimmerRes) {
+      this._waterReflMat.uniforms.uShimmerRes.value = shimmerRes;
+      this._waterReflMat.uniforms.uCamAzim.value = camAzim;
+      pierReflSynced = true;
+    }
+    if (!this._starSeaResonance) {
+      this._starSeaResonance = { active: false, nightK: 0, camAzim: 0, starCadence: 0.5, shimmerRes: 1, starsSynced: false, coveGlintSynced: false, pierReflSynced: false };
+    }
+    this._starSeaResonance.active = nightResW > 0.6;
+    this._starSeaResonance.nightK = +nightResW.toFixed(3);
+    this._starSeaResonance.camAzim = +camAzim.toFixed(3);
+    this._starSeaResonance.starCadence = +starCadence.toFixed(3);
+    this._starSeaResonance.shimmerRes = +shimmerRes.toFixed(4);
+    this._starSeaResonance.starsSynced = starsSynced;
+    this._starSeaResonance.coveGlintSynced = coveGlintSynced;
+    this._starSeaResonance.pierReflSynced = pierReflSynced;
     if (this._atmoHarmony) {
       this._atmoHarmony.phase = nightAmt > 0.6 ? 'night' : (duskAmt > 0.28 ? 'dusk' : 'noon');
       this._atmoHarmony.duskAmt = +duskAmt.toFixed(3);
