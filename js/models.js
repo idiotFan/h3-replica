@@ -1849,7 +1849,9 @@ export function makeWood() {
   );
   g.add(axe);
 
-  // 5) 前左侧劈开半圆薪木 + 楔入裂缝的亮银锻铁劈木楔 + 散落新鲜浅奶油木屑片（精准贴地 minY = 0）
+  // 5) 前左侧劈开半圆薪木 + 楔入裂缝的亮银锻铁劈木楔 + 散落新鲜浅奶油木屑片 + Wave 60 盘绳、护木铁扒钉、林场黄铜提灯与竖码薪柴（精准贴地 minY = 0，零增高）
+  const ropeMat   = P(0xd4b678, { roughness: 0.86, metalness: 0.02, envMapIntensity: 0.38 });
+  const woodLanMat = P(0xffe999, { roughness: 0.18, metalness: 0.14, emissive: 0xf59e0b, emissiveIntensity: 1.15, envMapIntensity: 0.46 });
   const splitLog = new THREE.Group();
   splitLog.position.set(-0.24, 0.076, 0.40);
   splitLog.rotation.y = 0.32;
@@ -1860,6 +1862,36 @@ export function makeWood() {
     pbrPart(boxGeo(0.058, 0.022, 0.058), steelEdge, 0.01, 0.152, 0.01, 0, 0, -0.14, false)
   );
   g.add(splitLog);
+  // 原木垛两侧锻铁防滚木楔钉与端面黄铜标牌（Timber-dog iron clamps）
+  for (const sx of [-0.43, 0.43]) {
+    g.add(
+      pbrPart(boxGeo(0.018, 0.16, 0.022), ironChain, sx, 0.25, 0.11, 0.32, 0, 0, false),
+      pbrPart(boxGeo(0.018, 0.16, 0.022), ironChain, sx, 0.25, -0.11, -0.32, 0, 0, false),
+      pbrPart(octGeo(0.016), brassPin, sx + Math.sign(sx) * 0.010, 0.34, 0.11, 0, 0, 0, false)
+    );
+  }
+  // 右前侧盘绕三圈麻绳 + 左后角林场黄铜安全提灯（精准落地 minY = 0）
+  for (let ri = 0; ri < 3; ri++) {
+    g.add(pbrPart(torusGeo(0.092 - ri * 0.010, 0.014, 6, 14), ropeMat, 0.14, 0.016 + ri * 0.022, 0.39, Math.PI / 2, 0, 0, false));
+  }
+  const wlX = -0.44, wlZ = 0.28;
+  const wLanCore = pbrPart(cylGeo(0.044, 0.044, 0.095, 8), woodLanMat, wlX, 0.092, wlZ, 0, 0, 0, false);
+  wLanCore.userData.lamp = true;
+  g.add(
+    pbrPart(cylGeo(0.066, 0.072, 0.036, 8), brassPin, wlX, 0.018, wlZ),
+    wLanCore,
+    pbrPart(torusGeo(0.054, 0.008, 5, 10), ironChain, wlX, 0.050, wlZ, Math.PI / 2, 0, 0, false),
+    pbrPart(torusGeo(0.054, 0.008, 5, 10), ironChain, wlX, 0.138, wlZ, Math.PI / 2, 0, 0, false),
+    pbrPart(coneGeo(0.070, 0.052, 8), brassPin, wlX, 0.170, wlZ),
+    pbrPart(torusGeo(0.028, 0.007, 5, 10), brassPin, wlX, 0.208, wlZ, 0, 0.5, 0, false)
+  );
+  // 后侧两根垫垛防滚短桩（精确落地 minY = 0）
+  for (const bx of [-0.30, 0.30]) {
+    g.add(
+      pbrPart(cylGeo(0.032, 0.036, 0.32, 6), barkDark, bx, 0.166, -0.36, 0.12, 0, 0, false),
+      pbrPart(torusGeo(0.036, 0.008, 5, 10), ironChain, bx, 0.286, -0.34, Math.PI / 2, 0, 0, false)
+    );
+  }
   for (const [wx, wz, ry, sx] of [[-0.04, 0.44, 0.4, 0.09], [0.09, 0.41, -0.6, 0.075], [-0.38, 0.34, 1.1, 0.08]]) {
     g.add(pbrPart(boxGeo(sx, 0.018, 0.036), sapCream, wx, 0.016, wz, 0.05, ry, 0.08, false));
   }

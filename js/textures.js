@@ -173,19 +173,41 @@ export function makeHexTileTexture(biome = null) {
       ctx.quadraticCurveTo(x + Math.cos(ang) * len * 0.5 + bend, y + Math.sin(ang) * len * 0.5 - bend * 0.5, x + Math.cos(ang) * len, y + Math.sin(ang) * len);
       ctx.stroke();
     }
-    // 极淡有机手绘石板微脉（提升各生态六角格工艺浮雕感而不抢戏）
+    // 极淡有机手绘石板微脉（Wave 60 地貌专属微浮雕点睛：龙窟余烬暖裂 / 焦土风沙波纹 / 古林苔斑 / 草原晨露微点）
     for (let i = 0; i < 14; i++) {
       const x0 = 96 + rnd() * (S - 192), y0 = 96 + rnd() * (S - 192);
       const a = rnd() * Math.PI * 2, l = 28 + rnd() * 44;
       const mx = x0 + Math.cos(a) * l * 0.5 + (rnd() - 0.5) * 14;
       const my = y0 + Math.sin(a) * l * 0.5 + (rnd() - 0.5) * 14;
       const x1 = x0 + Math.cos(a) * l, y1 = y0 + Math.sin(a) * l;
-      ctx.strokeStyle = 'rgba(138, 134, 122, 0.11)';
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = biome === 'dragon' ? 'rgba(116, 74, 82, 0.16)' : 'rgba(138, 134, 122, 0.12)';
+      ctx.lineWidth = 1.65;
       ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(mx, my, x1, y1); ctx.stroke();
-      ctx.strokeStyle = 'rgba(255, 253, 244, 0.22)';
-      ctx.lineWidth = 1.0;
+      ctx.strokeStyle = biome === 'dragon' ? 'rgba(251, 146, 60, 0.18)' : 'rgba(255, 253, 244, 0.24)';
+      ctx.lineWidth = 1.05;
       ctx.beginPath(); ctx.moveTo(x0 - 1.2, y0 - 1.2); ctx.quadraticCurveTo(mx - 1.2, my - 1.2, x1 - 1.2, y1 - 1.2); ctx.stroke();
+    }
+    if (biome === 'waste') {
+      // 荒漠轻柔风沙微纹
+      for (let i = 0; i < 9; i++) {
+        const yw = 96 + i * 38;
+        ctx.strokeStyle = 'rgba(217, 178, 114, 0.14)';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(76, yw);
+        ctx.bezierCurveTo(186, yw - 10, 326, yw + 10, 436, yw - 4);
+        ctx.stroke();
+      }
+    } else if (biome === 'forest') {
+      // 森林柔光苔藓晕点
+      for (let i = 0; i < 16; i++) {
+        const fx = 92 + rnd() * (S - 184), fy = 92 + rnd() * (S - 184), fr = 12 + rnd() * 20;
+        const mg = ctx.createRadialGradient(fx, fy, 1, fx, fy, fr);
+        mg.addColorStop(0, 'rgba(154, 196, 144, 0.14)');
+        mg.addColorStop(1, 'rgba(154, 196, 144, 0)');
+        ctx.fillStyle = mg;
+        ctx.fillRect(fx - fr, fy - fr, fr * 2, fr * 2);
+      }
     }
   }
   // 细碎柔光矿物/花粉微粒（低频柔化防闪烁）
@@ -321,18 +343,32 @@ export function makeSiegeCobbleTexture(repeat = 6) {
     ctx.stroke();
   };
 
+  // Wave 60：100% 严格水平与垂直循环无缝方石（奇数行首尾半块共享同一随机明暗，杜绝 0/512 接缝色阶！）
   for (let row = 0; row < rows; row++) {
     const off = (row % 2) * (cw * 0.5);
+    const rowShades = [];
+    for (let c = 0; c < cols; c++) rowShades.push((rnd() - 0.5) * 1.1);
     for (let col = -1; col <= cols; col++) {
-      const shade = (rnd() - 0.5) * 1.1;
-      drawStone(col * cw + off, row * rh, cw, rh, shade);
+      const wrappedCol = ((col % cols) + cols) % cols;
+      drawStone(col * cw + off, row * rh, cw, rh, rowShades[wrappedCol]);
     }
   }
-  // 细微风化石砾与淡苔手绘点缀
+  // 细微风化石砾与淡苔手绘点缀（3×3 环面边界包裹，彻底消除所有平铺接缝）
   for (let i = 0; i < 620; i++) {
     const x = rnd() * S, y = rnd() * S, rad = 0.9 + rnd() * 1.8;
     ctx.fillStyle = rnd() < 0.52 ? 'rgba(252,248,236,0.22)' : 'rgba(98,94,84,0.20)';
-    ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
+    const pad = rad + 1.5;
+    const xs = [x];
+    if (x < pad) xs.push(x + S);
+    if (x > S - pad) xs.push(x - S);
+    const ys = [y];
+    if (y < pad) ys.push(y + S);
+    if (y > S - pad) ys.push(y - S);
+    for (let ix = 0; ix < xs.length; ix++) {
+      for (let iy = 0; iy < ys.length; iy++) {
+        ctx.beginPath(); ctx.arc(xs[ix], ys[iy], rad, 0, Math.PI * 2); ctx.fill();
+      }
+    }
   }
 
   const tex = new THREE.CanvasTexture(cv);
