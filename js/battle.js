@@ -4,7 +4,7 @@ import { UNITS, BATTLE, SPELLS } from './config.js';
 import { DIFF, damageCoef } from './difficulty.js';
 import { hexToWorld, hexNeighbors, hexDistance, Tweens, easeLinear, easeOut, rand, randInt, clamp, sfx, disposeObject3D, tiltNode } from './utils.js';
 import { createUnit, createHero, makeObstacle, makeTree } from './assets/factory.js';
-import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel, makeBattleBannerStandard, makeBattleBrazierModel, makeSiegeBarbicanTowerModel, makeHeroDaisModel, makeSiegeGateArchModel, makeSiegeWallSegmentModel, makeSiegeFortressKeepModel, makeTournamentPavilionModel, makeForestRuneMonolithModel, makeDesertTempleColonnadeModel, makeDragonThroneArchModel, makeSiegePaviseShieldModel, makeBattleRuneCrystalModel, makeDistantCitadelBackdropModel, makeArenaPillarModel, makeBattleObstacleModel } from './models.js';
+import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel, makeBattleBannerStandard, makeBattleBrazierModel, makeSiegeBarbicanTowerModel, makeHeroDaisModel, makeSiegeGateArchModel, makeSiegeWallSegmentModel, makeSiegeFortressKeepModel, makeTournamentPavilionModel, makeForestRuneMonolithModel, makeDesertTempleColonnadeModel, makeDragonThroneArchModel, makeSiegePaviseShieldModel, makeBattleRuneCrystalModel, makeDistantCitadelBackdropModel, makeArenaPillarModel, makeBattleObstacleModel, makeBattleLavaCliffModel, makeBattleBasaltSpireModel, makeBattleTreeModel } from './models.js';
 import { playRigAnim, setRigBaseLoop, updateRigAnim } from './assets/rigging.js';
 import { makeDetailTexture, makeCloudSprite, makeSoftParticleTexture, makeHexTileTexture, makeBattleDecalTexture, makeNaturalRockTexture } from './textures.js';
 import { makeAtmosphereSkyMaterial, makeLavaMaterial, makeGrailBeamMaterial, makeMoatWaterMaterial } from './shaders.js';
@@ -40,10 +40,14 @@ let _sharedHaloTorusGeo = null;
 let _sharedBeamGeo = null;
 let _sharedArrowGeos = null;
 let _battleGeosPrewarmed = false;
-function prewarmBattleLandmarkGeos() {
-  if (_battleGeosPrewarmed) return;
+function createBattlePrewarmGroup() {
+  if (_battleGeosPrewarmed) return null;
   _battleGeosPrewarmed = true;
-  // 一次性预热所有生态/攻城/符文共享几何体并立即释放临时材质，彻底杜绝后续随机切换地貌时 GEO_CACHE 懒加载导致的稳态几何增长
+  // 在首战第 1~2 帧将全生态共享几何实际提交至 WebGL 渲染管线上传 GPU（随后即拆离并释放临时材质），
+  // 彻底杜绝后续随机地貌（如焦土/森林/攻城/黑龙）首次出现时 renderer.info.memory.geometries 懒增！
+  const prewarm = new THREE.Group();
+  prewarm.position.set(0, -18, 0);
+  prewarm.scale.setScalar(0.0001);
   const builders = [
     () => makeTournamentPavilionModel(0),
     () => makeForestRuneMonolithModel(),
@@ -71,10 +75,38 @@ function prewarmBattleLandmarkGeos() {
     () => makeBattleObstacleModel('forest'),
     () => makeBattleObstacleModel('waste'),
     () => makeBattleObstacleModel('dragon'),
+    () => makeBattleLavaCliffModel(),
+    () => makeBattleBasaltSpireModel(),
+    () => makeBattleTreeModel('grass'),
+    () => makeBattleTreeModel('forest'),
+    () => makeBattleTreeModel('waste'),
   ];
   for (const fn of builders) {
-    try { const tmp = fn(); disposeObject3D(tmp); } catch (e) {}
+    try {
+      const tmp = fn();
+      tmp.traverse((o) => {
+        if (o.isMesh) {
+          o.frustumCulled = false;
+          o.castShadow = false;
+          o.receiveShadow = false;
+        }
+      });
+      prewarm.add(tmp);
+    } catch (e) {}
   }
+  // 顺带将战场动态特效共享几何也一并提交 GPU 预热
+  const fxMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+  const arrowGeos = getSharedArrowGeos();
+  for (const g of [
+    getSharedDecalGeo(), getSharedSpellOrbGeo(), getSharedImpactRingGeo(),
+    getSharedHaloTorusGeo(), getSharedBeamGeo(),
+    arrowGeos.shaft, arrowGeos.tip, arrowGeos.trail, arrowGeos.fletch,
+  ]) {
+    const m = new THREE.Mesh(g, fxMat);
+    m.frustumCulled = false;
+    prewarm.add(m);
+  }
+  return prewarm;
 }
 function getSharedDecalGeo() {
   if (!_sharedDecalGeo) {
@@ -339,7 +371,9 @@ export class Battle {
   }
 
   buildField() {
-    prewarmBattleLandmarkGeos();
+    this._prewarmGroup = createBattlePrewarmGroup();
+    this._prewarmFrames = 0;
+    if (this._prewarmGroup) this.scene.add(this._prewarmGroup);
     this.root = new THREE.Group();
     this.scene.add(this.root);
     const s = this.root;
@@ -583,8 +617,9 @@ export class Battle {
       }
     }
 
-    // 周围景观树 / 黑曜石尖峰（严格避开外景营帐/符文石/神庙柱廊/熔岩峭壁/战场战旗与四角火盆，绝不穿模！）
+    // 周围生态雕塑级景观树 / 巨柱玄武岩尖峰（严格避开外景营帐/符文石/神庙柱廊/熔岩峭壁/战场战旗与四角火盆，绝不穿模！）
     const zones = [...(this._backdropZones || []), ...(this._arenaZones || [])];
+    const treeBiome = this.themeKey === 'forest' ? 'forest' : (this.themeKey === 'waste' ? 'waste' : 'grass');
     for (let i = 0; i < th.trees; i++) {
       const ang = (i / th.trees) * Math.PI * 2;
       let rx = Math.cos(ang) * (14.5 + Math.random() * 4.5);
@@ -594,13 +629,14 @@ export class Battle {
         if (Math.hypot(rx - z.x, rz - z.z) < (z.r || 3.8)) { blocked = true; break; }
       }
       if (blocked) continue;
-      const t = makeTree();
-      t.position.set(rx, -0.05, rz);
-      t.scale.setScalar(1.05 + Math.random() * 0.78);
+      const t = makeBattleTreeModel(treeBiome);
+      t.position.set(rx, -0.04, rz);
+      t.rotation.y = rand(0, Math.PI * 2);
+      t.scale.setScalar(0.78 + Math.random() * 0.36);
       s.add(t);
     }
     if (th.lava) {
-      // 黑龙火山巢穴：动态熔岩裂纹护城沟 + 暖橙火山点光源 + 黑曜石尖峰
+      // 黑龙火山巢穴：动态熔岩裂纹护城沟 + 暖橙火山点光源 + 20 组件巨人堤道阶梯玄武岩柱簇
       const lavaMat = makeLavaMaterial();
       this.lavaMat = lavaMat;
       const LW = OX + 4.4, LD = OZ + 2.5;
@@ -617,28 +653,20 @@ export class Battle {
       const lavaLight = new THREE.PointLight(0xff6b2b, 2.2, 32);
       lavaLight.position.set(4, 3.8, 0);
       s.add(lavaLight);
-      // 火山黑曜石玄武岩尖峰群（带底部熔岩反光与阶梯簇岩，告别纯黑单锥！）
-      const obsMat = new THREE.MeshStandardMaterial({
-        color: 0x4c363a, roughness: 0.86, metalness: 0.12,
-        emissive: 0x61190a, emissiveIntensity: 0.34, envMapIntensity: 0.45,
-      });
-      const emberBaseMat = new THREE.MeshBasicMaterial({ color: 0xff6b20, transparent: true, opacity: 0.72 });
       for (let i = 0; i < 14; i++) {
         const ang = (i / 14) * Math.PI * 2;
-        const distX = rand(18.5, 23), distZ = rand(13.2, 16.5);
-        const h = rand(3.2, 6.2), r = rand(0.85, 1.45);
-        const cg = new THREE.Group();
-        cg.position.set(Math.cos(ang) * distX, -0.2, Math.sin(ang) * distZ);
-        const mainSpire = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6), obsMat);
-        mainSpire.position.y = h * 0.45;
-        mainSpire.rotation.set(rand(-0.12, 0.12), rand(0, 3), rand(-0.18, 0.18));
-        const sideSpire = new THREE.Mesh(new THREE.ConeGeometry(r * 0.62, h * 0.58, 5), obsMat);
-        sideSpire.position.set(r * 0.55, h * 0.25, r * 0.25);
-        sideSpire.rotation.z = -0.32;
-        const baseGlow = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.9, r * 1.15, 0.35, 6), emberBaseMat);
-        baseGlow.position.y = 0.15;
-        cg.add(mainSpire, sideSpire, baseGlow);
-        s.add(cg);
+        const distX = rand(17.5, 21.5), distZ = rand(12.2, 15.5);
+        const sx = Math.cos(ang) * distX, sz = Math.sin(ang) * distZ;
+        let blocked = false;
+        for (const z of zones) {
+          if (Math.hypot(sx - z.x, sz - z.z) < (z.r || 4.0)) { blocked = true; break; }
+        }
+        if (blocked) continue;
+        const spire = makeBattleBasaltSpireModel();
+        spire.position.set(sx, -0.06, sz);
+        spire.rotation.y = rand(0, Math.PI * 2);
+        spire.scale.setScalar(rand(0.76, 1.18));
+        s.add(spire);
       }
     }
 
@@ -760,23 +788,24 @@ export class Battle {
         }
       }
     } else if (this.themeKey === 'grass') {
-      // 草原平原：北侧 134 组件雕塑级皇家骑士条纹锦标赛大帐（精调比例与景深，确保顶旗完整展现于顶栏之下）+ 远景城堡
+      // 草原平原：北侧双翼 134 组件雕塑级皇家骑士条纹锦标赛大帐 + 中北远景 75 组件皇家山巅城堡（全部精调景深于顶栏之下完整呈现！）
       this.battleBanners = this.battleBanners || [];
-      for (const [tx, tz, side] of [[-9.8, -10.35, 0], [9.8, -10.35, 1]]) {
+      for (const [tx, tz, side] of [[-10.2, -9.95, 0], [10.2, -9.95, 1]]) {
         this._backdropZones.push({ x: tx, z: tz, r: 4.2 });
         const pav = makeTournamentPavilionModel(side);
         pav.position.set(tx, -0.04, tz);
-        pav.rotation.y = side === 0 ? 0.24 : -0.24;
-        pav.scale.setScalar(0.76);
+        pav.rotation.y = side === 0 ? 0.26 : -0.26;
+        pav.scale.setScalar(0.70);
         s.add(pav);
         if (pav.userData?.pennant) {
           this.battleBanners.push({ pivot: pav.userData.pennant, baseY: pav.userData.pennant.rotation.y || 0 });
         }
       }
-      // 远景山脊 75 组件雕塑级王室城堡（带迎风王旗与暖光窗棂，零原始方块）
+      // 中北山脊 75 组件雕塑级王室城堡（正居中北天际线，默认战术镜头下完整展现蔚蓝尖塔与迎风王旗）
+      this._backdropZones.push({ x: 0, z: -9.90, r: 4.4 });
       const farKeep = makeDistantCitadelBackdropModel();
-      farKeep.position.set(0, 0.35, -21.5);
-      farKeep.scale.setScalar(0.88);
+      farKeep.position.set(0, -0.04, -9.90);
+      farKeep.scale.setScalar(0.48);
       s.add(farKeep);
       if (farKeep.userData?.flag) {
         this.battleBanners.push({ pivot: farKeep.userData.flag, baseY: farKeep.userData.flag.rotation.y || 0 });
@@ -792,7 +821,7 @@ export class Battle {
         s.add(col);
       }
     } else if (this.themeKey === 'dragon' || this.theme.lava) {
-      // 黑龙巢穴：中北 110 组件黑曜石龙角王座拱门（精调景深确保双龙角与铁链熔岩星仪球完整呈现）+ 两侧熔岩瀑布峭壁
+      // 黑龙巢穴：中北 110 组件黑曜石龙角王座拱门 + 两侧 48 组件雕塑级熔岩瀑布玄武岩峭壁（零原始几何体！）
       this._backdropZones.push({ x: 0, z: -9.85, r: 4.2 });
       const throneArch = makeDragonThroneArchModel();
       throneArch.position.set(0, -0.04, -9.85);
@@ -801,34 +830,13 @@ export class Battle {
       if (throneArch.userData?.coreOrb) {
         this._backdropCrystals.push({ obj: throneArch.userData.coreOrb, baseY: throneArch.userData.coreOrb.position.y, phase: 1.5 });
       }
-      const cliffTex = makeNaturalRockTexture('#8e948c', '#545b54');
-      const cliffMat = new THREE.MeshStandardMaterial({ map: cliffTex, color: 0x5c3e46, roughness: 0.92, metalness: 0.12, emissive: 0x3b0f06, emissiveIntensity: 0.26, envMapIntensity: 0.36 });
-      const fallLavaMat = this.lavaMat || makeLavaMaterial();
-      if (!this.lavaMat) this.lavaMat = fallLavaMat;
-      for (const cx of [-8.8, 8.8]) {
-        this._backdropZones.push({ x: cx, z: -12.6, r: 4.5 });
-        const grp = new THREE.Group();
-        grp.position.set(cx, 0, -12.6);
-        // 左右岩肩夹持熔岩口，形成自然瀑布泄洪道
-        const shoulderL = new THREE.Mesh(new THREE.DodecahedronGeometry(2.35, 0), cliffMat);
-        shoulderL.scale.set(1.0, 2.05, 0.95); shoulderL.position.set(-1.95, 2.1, -0.6); grp.add(shoulderL);
-        const shoulderR = new THREE.Mesh(new THREE.DodecahedronGeometry(2.25, 0), cliffMat);
-        shoulderR.scale.set(1.0, 1.95, 0.95); shoulderR.position.set(1.95, 2.0, -0.6); grp.add(shoulderR);
-        const backPeak = new THREE.Mesh(new THREE.ConeGeometry(3.4, 7.2, 6), cliffMat);
-        backPeak.position.set(0, 3.4, -2.2); grp.add(backPeak);
-        const archCap = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.95, 1.6), cliffMat);
-        archCap.position.set(0, 4.35, -0.45); archCap.rotation.z = cx < 0 ? 0.06 : -0.06; grp.add(archCap);
-        // 顺坡直泻入熔岩护城河的熔岩流带（从 y=4.05 无缝落至 y=0.04 熔池！）
-        const lavaFall = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 4.35), fallLavaMat);
-        lavaFall.position.set(0, 2.05, 0.42);
-        lavaFall.rotation.x = -0.24;
-        grp.add(lavaFall);
-        // 底部飞溅发光熔池
-        const splash = new THREE.Mesh(new THREE.CircleGeometry(1.35, 14), fallLavaMat);
-        splash.rotation.x = -Math.PI / 2;
-        splash.position.set(0, 0.06, 1.12);
-        grp.add(splash);
-        s.add(grp);
+      for (const cx of [-8.6, 8.6]) {
+        this._backdropZones.push({ x: cx, z: -10.0, r: 4.4 });
+        const cliff = makeBattleLavaCliffModel();
+        cliff.position.set(cx, -0.04, -10.0);
+        cliff.rotation.y = cx < 0 ? 0.28 : -0.28;
+        cliff.scale.setScalar(0.60);
+        s.add(cliff);
       }
     } else if (this.isSiege) {
       // 攻城战：46 组件博物馆级铁箍橡木攻城防箭巨盾（若已部署实模战争器械则自动让位防穿模）
@@ -4294,6 +4302,14 @@ export class Battle {
   }
 
   update(dt, camera) {
+    if (this._prewarmGroup) {
+      this._prewarmFrames = (this._prewarmFrames || 0) + 1;
+      if (this._prewarmFrames >= 2) {
+        this.scene.remove(this._prewarmGroup);
+        disposeObject3D(this._prewarmGroup);
+        this._prewarmGroup = null;
+      }
+    }
     if (this._hitStop > 0) {
       this._hitStop = Math.max(0, this._hitStop - dt);
       dt *= 0.08;
@@ -4540,6 +4556,11 @@ export class Battle {
       tb.classList.remove('btn-active');
       const en = typeof document !== 'undefined' && document.body.classList.contains('lang-en');
       tb.textContent = en ? 'Threat(T)' : '威胁(T)';
+    }
+    if (this._prewarmGroup) {
+      this.scene.remove(this._prewarmGroup);
+      disposeObject3D(this._prewarmGroup);
+      this._prewarmGroup = null;
     }
     for (const st of this.stacks) this.ui.removeStackLabel(st);
     this.scene.environment = null;
