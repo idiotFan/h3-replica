@@ -676,6 +676,8 @@ const DICT = {
   'dim.barTitle':         { zh: '次元之门', en: 'Dimension Door' },
   'dim.barHint':          { zh: '点击紫环内 6 格可通行陆地穿障瞬移', en: 'Click any passable tile within 6 hexes to blink' },
   'dim.barCancel':        { zh: '取消 (ESC)', en: 'Cancel (ESC)' },
+  'modal.eventHint':      { zh: '按 1–3 或 ← / → + 回车抉择 · ESC 关闭', en: 'Press 1–3 or ← / → + Enter to decide · Esc to close' },
+  'br.relicLoot':         { zh: '宝物', en: 'Relic' },
   'modal.retryHint':      { zh: '按回车键重战本场 · ESC 关闭', en: 'Press Enter to Retry Battle · Esc to close' },
   'modal.restartHint':    { zh: '按回车键重新启程 · ESC 关闭', en: 'Press Enter for New Campaign · Esc to close' },
   'tavern.ready':         { zh: '可立即招募', en: 'Can Hire' },

@@ -1235,7 +1235,8 @@ body:has(#spell-cast-bar:not(.scb-out)) #toasts { top: 108px; }
 body:has(#modal:not(.hidden)) #toasts, body:has(#spell-menu) #toasts { top: 8px; }
 body:has(#spell-menu) #battle-quote { opacity: 0 !important; }
 body:has(#modal:not(.hidden)) .toast.guide { display: none; }
-body:has(#modal:not(.hidden)) #region-banner { opacity: 0 !important; pointer-events: none !important; }
+body:has(#modal:not(.hidden)) #region-banner,
+body:has(#modal:not(.hidden)) #week-banner { opacity: 0 !important; pointer-events: none !important; }
 .toast {
   background: rgba(20,15,9,.94); border: 1px solid var(--gold-dark); border-radius: 8px;
   padding: 7px 18px; font-size: 13.5px; color: var(--text-hi);
@@ -2744,11 +2745,11 @@ body.cb-mode .pano-node.built:focus-visible { filter: brightness(1.18) drop-shad
   padding: 8px 10px; margin-bottom: 10px; border-radius: 9px;
   background: rgba(18,14,9,.78); border: 1px solid rgba(182,146,74,.42);
 }
-.arena-ms-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 11.5px; color: var(--gold); font-weight: 700; }
+.arena-ms-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 6px; font-size: 11.5px; color: var(--gold); font-weight: 700; }
 .arena-ms-head small { color: var(--text-dim); font-weight: 400; font-size: 10.5px; }
-.arena-ms-track { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+.arena-ms-track { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
 .arena-ms-node {
-  text-align: center; padding: 5px 4px; border-radius: 6px;
+  text-align: center; padding: 5px 4px; border-radius: 6px; min-width: 0; overflow-wrap: anywhere;
   background: rgba(24,18,12,.75); border: 1px solid rgba(118,92,41,.38);
   display: flex; flex-direction: column; gap: 1px;
 }
@@ -2785,7 +2786,7 @@ body.cb-mode .pano-node.built:focus-visible { filter: brightness(1.18) drop-shad
   background: linear-gradient(90deg, rgba(88,28,135,.54), rgba(30,16,48,.82)) !important;
   box-shadow: 0 0 14px rgba(192,132,252,.34);
 }
-.arena-ct-body { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; font-size: 12px; }
+.arena-ct-body { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 0; font-size: 12px; }
 .arena-mut-pill {
   flex-shrink: 0; font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
   letter-spacing: .3px;
@@ -4754,6 +4755,64 @@ body.cb-mode .castle-stables-strip { color: #e0f2fe; border-color: #56B4E9; back
 .castle-req-warn { color: #fca5a5; }
 body.cb-mode .castle-syn-pill { color: #e0f2fe; background: rgba(0, 114, 178, .42); border-color: rgba(86, 180, 233, .72); }
 body.cb-mode .castle-req-warn { color: #fdba74; }
+/* Wave 45: Post-Battle MVP Report, Dawn Events & Banners Okabe-Ito cb-mode + Focus + Mobile Parity */
+.br-ledger-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.br-pill.relic { border-color: rgba(216, 180, 254, .65); background: rgba(88, 28, 135, .44); color: #f3e8ff; }
+body.cb-mode .br-outcome.win { color: #e0f2fe; background: rgba(0, 114, 178, .48); border-color: #56B4E9; }
+body.cb-mode .br-outcome.lose { color: #ffedd5; background: rgba(154, 52, 18, .54); border-color: #fb923c; }
+body.cb-mode .br-outcome.lossless { color: #fef9c3; background: rgba(161, 98, 7, .58); border-color: #F0E442; }
+body.cb-mode .br-pill.heal { color: #e0f2fe; background: rgba(0, 114, 178, .46); border-color: #56B4E9; }
+body.cb-mode .br-pill.relic { color: #fef9c3; background: rgba(120, 53, 15, .52); border-color: #F0E442; }
+body.cb-mode .br-safe { color: #7dd3fc; }
+body.cb-mode .br-lost { color: #fdba74; }
+body.cb-mode .br-ledger-row .br-bar-fill {
+  background: linear-gradient(90deg, #0284c7, #56B4E9, #bae6fd);
+  box-shadow: 0 0 6px rgba(86, 180, 233, .45);
+}
+body.cb-mode .br-ledger-row.is-mvp .br-bar-fill,
+body.cb-mode .br-mvp-share-fill {
+  background: linear-gradient(90deg, #d97706, #F0E442, #fef9c3);
+  box-shadow: 0 0 8px rgba(240, 228, 66, .52);
+}
+body.cb-mode .br-medal-joust,
+body.cb-mode .br-medal-siege { color: #ffedd5; border-color: #fb923c; background: linear-gradient(135deg, rgba(154, 52, 18, .72), rgba(67, 20, 7, .88)); }
+body.cb-mode .br-medal-luck,
+body.cb-mode .br-medal-revive { color: #e0f2fe; border-color: #56B4E9; background: linear-gradient(135deg, rgba(0, 114, 178, .66), rgba(12, 42, 74, .88)); }
+body.cb-mode .br-medal-flawless { color: #fef9c3; border-color: #F0E442; background: linear-gradient(135deg, rgba(161, 98, 7, .74), rgba(84, 52, 12, .88)); }
+body.cb-mode #week-banner.wb-theme-emerald { border-color: #56B4E9; background: radial-gradient(ellipse at 50% 0%, rgba(0, 114, 178, .92) 0%, rgba(12, 24, 42, .96) 68%, rgba(8, 14, 24, .97) 100%); }
+body.cb-mode #week-banner.wb-theme-crimson { border-color: #fb923c; background: radial-gradient(ellipse at 50% 0%, rgba(154, 52, 18, .92) 0%, rgba(36, 16, 10, .96) 68%, rgba(18, 10, 8, .97) 100%); }
+body.cb-mode #region-banner { border-color: #56B4E9 !important; box-shadow: 0 14px 40px rgba(0, 0, 0, .72), 0 0 24px rgba(86, 180, 233, .36); }
+#br-prev:focus-visible,
+#br-next:focus-visible,
+#btn-copy-report:focus-visible,
+#btn-close-modal:focus-visible,
+#btn-skirmish-replay:focus-visible,
+#btn-sk-res-copy:focus-visible,
+#btn-skirmish-cfg:focus-visible,
+#btn-skirmish-exit:focus-visible,
+#btn-retry-battle:focus-visible,
+#btn-copy-end:focus-visible,
+#btn-continue:focus-visible,
+#btn-restart:focus-visible {
+  outline: 2px solid var(--gold-bright, #ffd76b);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(255, 215, 107, .26);
+}
+body.cb-mode #br-prev:focus-visible,
+body.cb-mode #br-next:focus-visible,
+body.cb-mode #btn-copy-report:focus-visible,
+body.cb-mode #btn-close-modal:focus-visible,
+body.cb-mode #btn-skirmish-replay:focus-visible,
+body.cb-mode #btn-sk-res-copy:focus-visible,
+body.cb-mode #btn-skirmish-cfg:focus-visible,
+body.cb-mode #btn-skirmish-exit:focus-visible,
+body.cb-mode #btn-retry-battle:focus-visible,
+body.cb-mode #btn-copy-end:focus-visible,
+body.cb-mode #btn-continue:focus-visible,
+body.cb-mode #btn-restart:focus-visible {
+  outline-color: #56B4E9;
+  box-shadow: 0 0 0 3px rgba(86, 180, 233, .30);
+}
 .ddb-cancel:focus-visible,
 #btn-advisor-smart-build:focus-visible,
 #btn-auto-recruit:focus-visible,
@@ -4785,6 +4844,7 @@ body.cb-mode #btn-tavern-rumor:focus-visible {
 }
 /* Wave 42: UI Scale (90% / 100% / 110%) zero-overflow modal & topbar safeguards */
 html[data-ui-scale="1.1"] #modal-box { max-width: calc(95vw / 1.1); max-height: calc(90vh / 1.1); }
+html[data-ui-scale="1.1"] #spell-menu { max-width: calc(94vw / 1.1); max-height: calc(74vh / 1.1); box-sizing: border-box; }
 html[data-ui-scale="0.9"] #modal-box { max-width: calc(95vw / 0.9); }
 @media (min-width: 821px) and (max-width: 1440px) {
   html[data-ui-scale="1.1"] #topbar { gap: 4px; padding: 0 8px; }
@@ -4827,7 +4887,8 @@ html[data-ui-scale="0.9"] #modal-box { max-width: calc(95vw / 0.9); }
   .tab-bar { gap: 4px; }
   .tab-btn { padding: 5px 8px; font-size: 11.5px; }
   .ach-grid { grid-template-columns: 1fr; }
-  .stat-grid { grid-template-columns: repeat(2, 1fr) !important; }
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .stat-box { min-width: 0; flex-wrap: wrap; gap: 2px 4px; }
   #start-screen { align-items: flex-start; padding: 12px 10px 26px; }
   .start-hero-header { margin-bottom: 8px; }
   .start-badge { font-size: 9.5px; letter-spacing: 1.5px; padding: 2px 10px; }
@@ -4878,10 +4939,13 @@ html[data-ui-scale="0.9"] #modal-box { max-width: calc(95vw / 0.9); }
   body:has(#auto-battle-pill:not(.auto-pill-out)) #toasts { top: 78px; }
   body:has(#spell-cast-bar:not(.scb-out)) #toasts,
   body:has(#dim-door-bar:not(.ddb-out)) #toasts { top: 104px; }
-  #week-banner { top: 136px; padding: 10px 16px; }
-  .wb-title { font-size: 21px; letter-spacing: 2px; }
-  .region-banner { top: 126px; padding: 9px 16px 10px; }
-  .rb-title { font-size: 19px; letter-spacing: 1.5px; }
+  #week-banner { top: 136px; padding: 10px 14px; min-width: 0; width: calc(100vw - 20px); max-width: calc(100vw - 20px); box-sizing: border-box; }
+  .wb-title { font-size: 20px; letter-spacing: 1.5px; flex-wrap: wrap; }
+  .region-banner { top: 126px; padding: 9px 14px 10px; min-width: 0; width: calc(100vw - 20px); max-width: calc(100vw - 20px); box-sizing: border-box; }
+  .rb-title { font-size: 18px; letter-spacing: 1px; }
+  .br-mvp-spotlight { flex-wrap: wrap; gap: 8px; }
+  .br-mvp-stat { text-align: left; }
+  .br-ledger-top { flex-wrap: wrap; gap: 4px; }
   .wm-badge { font-size: 10px; padding: 2px 6px; }
   .bb-top { gap: 4px; flex-wrap: wrap; }
   #queue { order: 3; flex-basis: 100%; max-width: 100%; overflow-x: auto; padding-bottom: 2px; }
@@ -4899,7 +4963,9 @@ html[data-ui-scale="0.9"] #modal-box { max-width: calc(95vw / 0.9); }
   .sk-prog-preview { flex-wrap: wrap; justify-content: center; }
   .camp-stepper { flex-direction: column; align-items: stretch; }
   .camp-step-line { display: none; }
-  .arena-ms-track { grid-template-columns: repeat(3, 1fr); }
+  .arena-ms-track { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  html[data-ui-scale="1.1"] .arena-ms-track { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-ui-scale="1.1"] .arena-hero-summary { flex-basis: 100%; }
   .kw-res-grid { grid-template-columns: 1fr; }
   .ach-cat-strip { grid-template-columns: repeat(2, 1fr); }
   .hk-pad-grid { grid-template-columns: 1fr; }
@@ -4929,7 +4995,8 @@ html[data-ui-scale="0.9"] #modal-box { max-width: calc(95vw / 0.9); }
   .tavern-hero-foot { flex-wrap: wrap; gap: 6px; }
   .arena-contracts-grid { grid-template-columns: 1fr; }
   .arena-hero-banner { flex-wrap: wrap; justify-content: center; text-align: center; }
-  html[data-ui-scale="1.1"] #topbar { zoom: 1 !important; }
+  html[data-ui-scale="1.1"] #topbar,
+  html[data-ui-scale="1.1"] #battlebar { zoom: 1 !important; }
   html[data-ui-scale="1.1"] #modal-box { max-width: calc(95vw / 1.1); padding: 12px 10px; }
   .start-shell { max-width: 100%; width: 100%; box-sizing: border-box; }
   .start-footer-btns { gap: 5px; }
