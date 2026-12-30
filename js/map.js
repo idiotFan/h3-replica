@@ -990,6 +990,7 @@ export class WorldMap {
     this.buildVolcanicEmberVents();
     this.buildWoodlandLeaves();
     this.buildVolcanicMagmaUnderglow();
+    this.buildHarborLanternReflections();
     // 夜间城堡暖金灯火点光源（新局与读档均生效，日间强度为 0 零消耗，入夜点亮城门与庭院）
     if (this.castlePos) {
       const cwL = this.tileWorld(this.castlePos.x, this.castlePos.y);
@@ -1227,6 +1228,10 @@ export class WorldMap {
     // 黄昏与夜间暖光灯火（带柔和烛火呼吸起伏 + 城堡庭院暖金夜灯），同时柔化草甸野花亮度防夜色泛白过曝
     const duskGlow = clamp(starK + (t > 0.72 && t < 0.88 ? Math.sin(((t - 0.72) / 0.16) * Math.PI) * 0.65 : 0), 0, 1);
     this._duskGlow = duskGlow;
+    if (this._waterReflMat && this._waterReflMesh) {
+      this._waterReflMat.uniforms.uDuskGlow.value = duskGlow;
+      this._waterReflMesh.visible = duskGlow > 0.03;
+    }
     // Wave 13：白昼/黄昏流云地影强度（正午通透舒展、黄昏柔化、入夜平滑归零）
     this._sunShadowStrength = clamp((1 - starK * 1.45) * clamp(sy * 2.4 + 0.15, 0, 1), 0, 1);
     if (this._cloudShadows) this._updateCloudShadows(0);
@@ -2018,15 +2023,16 @@ export class WorldMap {
     for (let pi = 0; pi < nP; pi++) {
       wPos[pi * 3] = wStart.x + rand(-26, 26);
       wY[pi] = rand(0.9, wMode === 'snow' ? 9.0 : 5.4);
-      wPos[pi * 3 + 1] = wY[pi];
+      wPos[pi * 3 + 1] = -30; // 首帧即隐藏直至陆地/迷雾裁剪通过，严守零海面微粒泄漏
       wPos[pi * 3 + 2] = wStart.z + rand(-26, 26);
       wSeed[pi] = rand(0, Math.PI * 2);
     }
     const wGeo = new THREE.BufferGeometry();
     wGeo.setAttribute('position', new THREE.BufferAttribute(wPos, 3));
+    const initWeatherCol = wMode === 'embers' ? 0xff7b2e : wMode === 'snow' ? 0xdff3ff : (sc === 'skirmish' ? 0xe4f59a : 0xffe899);
     const wMat = new THREE.PointsMaterial({
       map: makeSoftParticleTexture(),
-      color: wMode === 'embers' ? 0xfb923c : wMode === 'snow' ? 0xe0f2fe : 0xffe899,
+      color: initWeatherCol,
       size: wMode === 'embers' ? 0.38 : wMode === 'snow' ? 0.34 : 0.26,
       transparent: true,
       opacity: wMode === 'embers' ? 0.78 : wMode === 'snow' ? 0.64 : 0.44,
@@ -2405,6 +2411,11 @@ export class WorldMap {
       this._magmaHaloGeo.rotateX(-Math.PI / 2);
       this._magmaHaloGeo.userData.shared = true;
     }
+    if (!this._waterReflGeo) {
+      this._waterReflGeo = new THREE.PlaneGeometry(1.45, 2.35);
+      this._waterReflGeo.rotateX(-Math.PI / 2);
+      this._waterReflGeo.userData.shared = true;
+    }
     if (this._prewarmGroup) {
       this.scene.remove(this._prewarmGroup);
       disposeObject3D(this._prewarmGroup);
@@ -2426,7 +2437,7 @@ export class WorldMap {
       this._destPinStaffGeo, this._destPinFlagGeo, this._destPinGemGeo, this._artifactHaloGeo,
       this._pierFoamGeo, this._heroCompassRingGeo, this._heroCompassArrowGeo,
       this._caravelHullGeo, this._caravelTrimGeo, this._caravelSailGeo, this._guardZoneGeo,
-      this._magmaHaloGeo,
+      this._magmaHaloGeo, this._waterReflGeo,
       this._butterflyWingGeo, this._hawkBodyGeo, this._hawkWingGeo,
       this.stars?.geometry, this._roadLampPoolMesh?.geometry, this._roadLampHaloMesh?.geometry,
       ...(this._cloudShadows || []).map(cs => cs.mesh.geometry),
@@ -5900,6 +5911,136 @@ export class WorldMap {
     });
   }
 
+  /** Wave 17：黄昏与静夜码头渔灯/海岸灯塔海面暖金倒影波光（复用预热共享 _waterReflGeo 与 makeSoftParticleTexture -> +0/+0 GPU，100% 注册进 _veg 归属临岸陆格，严守 waterMax = 0 与 reflLeak = 0） */
+  buildHarborLanternReflections() {
+    this._veg = this._veg || [];
+    this._waterReflMesh = null;
+    this._waterReflMat = null;
+    this._waterReflTiles = [];
+    const sites = [];
+    const WATER_Y = -0.52;
+
+    // 1) 海岸木码头前端渔灯倒影（紧贴码头灯臂正下方水面）
+    for (const p of (this._coastalPierTiles || [])) {
+      const w = this.tileWorld(p.x, p.y);
+      const rotY = Math.atan2(p.dx, p.dy);
+      const bx = w.x + p.dx * 0.42;
+      const bz = w.z + p.dy * 0.42;
+      const lx = -0.15, lz = 1.82;
+      const sinR = Math.sin(rotY), cosR = Math.cos(rotY);
+      sites.push({
+        tx: p.x, ty: p.y,
+        x: bx + lx * cosR + lz * sinR,
+        y: WATER_Y + 0.036,
+        z: bz - lx * sinR + lz * cosR,
+        rotY,
+        scale: 1.0,
+      });
+    }
+    // 2) 海岸星辰灯塔近岸海面灯室倒影
+    const card4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (const o of this.objects.values()) {
+      if (o.kind !== 'landmark' || o.data?.landmark !== 'lighthouse') continue;
+      let seaDir = null;
+      for (const [dx, dy] of card4) {
+        if (this.type?.[o.x + dx]?.[o.y + dy] === 'water') { seaDir = [dx, dy]; break; }
+      }
+      if (!seaDir) continue;
+      const w = this.tileWorld(o.x, o.y);
+      const rotY = Math.atan2(seaDir[0], seaDir[1]);
+      sites.push({
+        tx: o.x, ty: o.y,
+        x: w.x + seaDir[0] * 1.85,
+        y: WATER_Y + 0.040,
+        z: w.z + seaDir[1] * 1.85,
+        rotY,
+        scale: 1.45,
+      });
+    }
+    if (!sites.length) return;
+    if (!this._waterReflGeo) this._prewarmSharedEffectGeos();
+    const nR = sites.length;
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      uniforms: {
+        uTex: { value: makeSoftParticleTexture() }, // 复用共享粒子贴图 -> +0 贴图
+        uTime: { value: 0 },
+        uDuskGlow: { value: 0 },
+      },
+      vertexShader: /* glsl */`
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vPhase;
+        void main() {
+          vUv = uv;
+          #ifdef USE_INSTANCING
+            float instScale = length(instanceMatrix[0].xyz);
+            vAlive = step(0.001, instScale);
+            vec3 orig = instanceMatrix[3].xyz;
+            vPhase = fract(sin(dot(orig.xz, vec2(53.1, 79.3))) * 43758.5453);
+            gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          #else
+            vAlive = 1.0;
+            vPhase = 0.0;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          #endif
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform sampler2D uTex;
+        uniform float uTime;
+        uniform float uDuskGlow;
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vPhase;
+        void main() {
+          if (vAlive < 0.5 || uDuskGlow <= 0.01) discard;
+          // 随波横向荡漾的水面灯火倒影碎金带（正午彻底淡出至 0，黄昏与静夜暖金闪烁）
+          float waveShift = sin(vUv.y * 26.0 - uTime * 3.6 + vPhase * 6.283) * 0.075;
+          vec2 suv = clamp(vec2(vUv.x + waveShift, vUv.y), 0.0, 1.0);
+          float texA = texture2D(uTex, suv).a;
+          float ripple = 0.58 + 0.42 * sin(vUv.y * 34.0 - uTime * 4.4 + vPhase * 12.56);
+          float shimmer = 0.84 + 0.16 * sin(uTime * 5.8 + vPhase * 9.0);
+          float alpha = clamp(texA * ripple * shimmer * uDuskGlow * 0.62, 0.0, 0.68);
+          if (alpha <= 0.008) discard;
+          vec3 goldCore = vec3(1.00, 0.88, 0.46);
+          vec3 amberEdge = vec3(0.98, 0.56, 0.18);
+          vec3 col = mix(amberEdge, goldCore, clamp(texA * ripple, 0.0, 1.0));
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+    const mesh = new THREE.InstancedMesh(this._waterReflGeo, mat, nR);
+    mesh.renderOrder = 4;
+    mesh.visible = false; // 正午零绘制，入暮/入夜自动显影
+    const dummy = new THREE.Object3D();
+    const rTileOf = new Int32Array(nR * 2);
+    sites.forEach((s, idx) => {
+      dummy.position.set(s.x, s.y, s.z);
+      dummy.rotation.set(0, s.rotY, 0);
+      dummy.scale.setScalar(s.scale);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(idx, dummy.matrix);
+      rTileOf[idx * 2] = s.tx; rTileOf[idx * 2 + 1] = s.ty;
+    });
+    this.scene.add(mesh);
+    this._waterReflMesh = mesh;
+    this._waterReflMat = mat;
+    this._waterReflTiles = sites;
+    this._veg.push({
+      meshes: [mesh],
+      tileOf: rTileOf,
+      base: [mesh.instanceMatrix.array.slice()],
+    });
+  }
+
   // ---------- 对象放置 ----------
   reachableSet() {
     // 从起点 BFS（忽略对象，只看地形）
@@ -6906,6 +7047,9 @@ export class WorldMap {
     this._magmaHaloMesh = null;
     this._magmaHaloMat = null;
     this._magmaHaloTiles = null;
+    this._waterReflMesh = null;
+    this._waterReflMat = null;
+    this._waterReflTiles = null;
     this._coastalPierTiles = null;
     this._pierFoamMesh = null;
     this._pierFoamMat = null;
@@ -6942,7 +7086,7 @@ export class WorldMap {
       '_destPinStaffGeo', '_destPinFlagGeo', '_destPinGemGeo', '_artifactHaloGeo',
       '_pierFoamGeo', '_heroCompassRingGeo', '_heroCompassArrowGeo',
       '_caravelHullGeo', '_caravelTrimGeo', '_caravelSailGeo', '_guardZoneGeo',
-      '_magmaHaloGeo',
+      '_magmaHaloGeo', '_waterReflGeo',
     ]) {
       if (this[k]) { this[k].dispose(); this[k] = null; }
     }
@@ -8684,6 +8828,12 @@ export class WorldMap {
       this._magmaHaloMat.uniforms.uTime.value = this.time;
       this._magmaHaloMat.uniforms.uDuskGlow.value = clamp(this._duskGlow ?? 0, 0, 1);
     }
+    if (this._waterReflMat?.uniforms?.uTime && this._waterReflMesh) {
+      const dg = clamp(this._duskGlow ?? 0, 0, 1);
+      this._waterReflMat.uniforms.uTime.value = this.time;
+      this._waterReflMat.uniforms.uDuskGlow.value = dg;
+      this._waterReflMesh.visible = dg > 0.03;
+    }
     if (this._harborBoatMeta) {
       const { vegGroup, items } = this._harborBoatMeta;
       const hidden = vegGroup.hidden;
@@ -8899,18 +9049,20 @@ export class WorldMap {
       const lerpK = Math.min(1, dt * 3.5);
       const pollenNightScale = Math.max(0.05, 1 - nightAmt * 0.92);
       if (activeMode === 'embers') {
-        _PARTICLE_COL_TARGET.setHex(0xff7e2e);
-        mat.size = THREE.MathUtils.lerp(mat.size, 0.38, lerpK);
-        mat.opacity = THREE.MathUtils.lerp(mat.opacity, 0.80, lerpK);
+        // 灰烬之地 / 龙巢余烬微尘：暖橙赤铜余烬（仅飘浮于已探索陆地，绝不泄漏至深海）
+        _PARTICLE_COL_TARGET.setHex(nightAmt > 0.35 ? 0xff6222 : 0xff8232);
+        mat.size = THREE.MathUtils.lerp(mat.size, 0.36, lerpK);
+        mat.opacity = THREE.MathUtils.lerp(mat.opacity, 0.72 + nightAmt * 0.14, lerpK);
         mat.blending = THREE.AdditiveBlending;
       } else if (activeMode === 'snow') {
-        _PARTICLE_COL_TARGET.setHex(0xe0f2fe);
-        mat.size = THREE.MathUtils.lerp(mat.size, 0.34, lerpK);
-        mat.opacity = THREE.MathUtils.lerp(mat.opacity, 0.64 * (1 - nightAmt * 0.32), lerpK);
+        // 双王之争高地霜雪微风：清透霜银粒子（仅飘浮于已探索陆地，入夜微敛）
+        _PARTICLE_COL_TARGET.setHex(0xdff3ff);
+        mat.size = THREE.MathUtils.lerp(mat.size, 0.33, lerpK);
+        mat.opacity = THREE.MathUtils.lerp(mat.opacity, 0.62 * (1 - nightAmt * 0.36), lerpK);
         mat.blending = THREE.NormalBlending;
       } else {
-        // 白昼暖阳花粉于夜间强衰减（* Math.max(0.05, 1 - night * 0.92)），让静夜林间萤火独领风骚且深蓝夜海零白点
-        _PARTICLE_COL_TARGET.setHex(0xffe899);
+        // 经典/迅捷谷地白昼暖阳微尘：经典暖金 vs 迅捷翠金，夜间强衰减防海面泛白
+        _PARTICLE_COL_TARGET.setHex(this.scenario === 'skirmish' ? 0xe4f59a : 0xffe899);
         mat.size = THREE.MathUtils.lerp(mat.size, 0.26, lerpK);
         mat.opacity = THREE.MathUtils.lerp(mat.opacity, 0.44 * pollenNightScale, Math.min(1, dt * 6.5));
         mat.blending = THREE.AdditiveBlending;
@@ -8924,7 +9076,8 @@ export class WorldMap {
       const n = seeds.length;
       const boxR = 24;
       const span = boxR * 2;
-      const landOnly = activeMode === 'pollen';
+      // Wave 17：全剧本统一严守仅在已探索陆地上空显现，杜绝任何微粒漂浮至开阔海面或未探索黑雾（waterPollenLeak = 0）
+      const landOnly = true;
       for (let i = 0; i < n; i++) {
         const i3 = i * 3;
         const ph = seeds[i];
