@@ -4,7 +4,7 @@ import { UNITS, BATTLE, SPELLS } from './config.js';
 import { DIFF, damageCoef } from './difficulty.js';
 import { hexToWorld, hexNeighbors, hexDistance, Tweens, easeLinear, easeOut, rand, randInt, clamp, sfx, disposeObject3D, tiltNode } from './utils.js';
 import { createUnit, createHero, makeObstacle, makeTree } from './assets/factory.js';
-import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel, makeBattleBannerStandard, makeBattleBrazierModel, makeSiegeBarbicanTowerModel, makeHeroDaisModel, makeSiegeGateArchModel, makeSiegeWallSegmentModel, makeSiegeFortressKeepModel, makeTournamentPavilionModel, makeForestRuneMonolithModel, makeDesertTempleColonnadeModel, makeDragonThroneArchModel, makeSiegePaviseShieldModel, makeBattleRuneCrystalModel } from './models.js';
+import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel, makeBattleBannerStandard, makeBattleBrazierModel, makeSiegeBarbicanTowerModel, makeHeroDaisModel, makeSiegeGateArchModel, makeSiegeWallSegmentModel, makeSiegeFortressKeepModel, makeTournamentPavilionModel, makeForestRuneMonolithModel, makeDesertTempleColonnadeModel, makeDragonThroneArchModel, makeSiegePaviseShieldModel, makeBattleRuneCrystalModel, makeDistantCitadelBackdropModel, makeArenaPillarModel } from './models.js';
 import { playRigAnim, setRigBaseLoop, updateRigAnim } from './assets/rigging.js';
 import { makeDetailTexture, makeCloudSprite, makeSoftParticleTexture, makeHexTileTexture, makeBattleDecalTexture, makeNaturalRockTexture } from './textures.js';
 import { makeAtmosphereSkyMaterial, makeLavaMaterial, makeGrailBeamMaterial, makeMoatWaterMaterial } from './shaders.js';
@@ -64,6 +64,9 @@ function prewarmBattleLandmarkGeos() {
     () => makeBallistaModel(),
     () => makeFirstAidTentModel(),
     () => makeAmmoCartModel(),
+    () => makeDistantCitadelBackdropModel(),
+    () => makeArenaPillarModel(false),
+    () => makeArenaPillarModel(true),
   ];
   for (const fn of builders) {
     try { const tmp = fn(); disposeObject3D(tmp); } catch (e) {}
@@ -766,22 +769,14 @@ export class Battle {
           this.battleBanners.push({ pivot: pav.userData.pennant, baseY: pav.userData.pennant.rotation.y || 0 });
         }
       }
-      // 远景山脊城堡剪影（前移至 z=-24 完整框入视野不裁顶）
-      const farKeep = new THREE.Group();
-      farKeep.position.set(0, 0.55, -24.5);
-      farKeep.scale.setScalar(0.78);
-      const keepSilMat = new THREE.MeshStandardMaterial({ color: 0x647a8e, roughness: 0.94, envMapIntensity: 0.25 });
-      const keepRoofSil = new THREE.MeshStandardMaterial({ color: 0x3b5878, roughness: 0.85, envMapIntensity: 0.28 });
-      const kBody = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.6, 2.8), keepSilMat);
-      kBody.position.y = 1.8; farKeep.add(kBody);
-      for (const kx of [-2.8, 0, 2.8]) {
-        const th = kx === 0 ? 5.6 : 4.4;
-        const kt = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.82, th, 8), keepSilMat);
-        kt.position.set(kx, th * 0.5, 0); farKeep.add(kt);
-        const kr = new THREE.Mesh(new THREE.ConeGeometry(0.98, 1.65, 8), keepRoofSil);
-        kr.position.set(kx, th + 0.8, 0); farKeep.add(kr);
-      }
+      // 远景山脊 75 组件雕塑级王室城堡（带迎风王旗与暖光窗棂，零原始方块）
+      const farKeep = makeDistantCitadelBackdropModel();
+      farKeep.position.set(0, 0.35, -21.5);
+      farKeep.scale.setScalar(0.88);
       s.add(farKeep);
+      if (farKeep.userData?.flag) {
+        this.battleBanners.push({ pivot: farKeep.userData.flag, baseY: farKeep.userData.flag.rotation.y || 0 });
+      }
     } else if (this.themeKey === 'waste') {
       // 焦土荒漠：3 组 61 组件风化砂岩上古神庙浮雕柱廊（完整露出太阳翼浮雕门楣）
       for (const [cx, cz, ry] of [[-9.6, -10.35, 0.12], [0, -10.55, 0], [9.6, -10.35, -0.12]]) {
@@ -793,11 +788,11 @@ export class Battle {
         s.add(col);
       }
     } else if (this.themeKey === 'dragon' || this.theme.lava) {
-      // 黑龙巢穴：中北 110 组件黑曜石龙角王座拱门 + 两侧玄武岩熔岩瀑布峭壁
-      this._backdropZones.push({ x: 0, z: -10.6, r: 4.5 });
+      // 黑龙巢穴：中北 110 组件黑曜石龙角王座拱门（精调景深确保双龙角与铁链熔岩星仪球完整呈现）+ 两侧熔岩瀑布峭壁
+      this._backdropZones.push({ x: 0, z: -9.85, r: 4.2 });
       const throneArch = makeDragonThroneArchModel();
-      throneArch.position.set(0, -0.04, -10.6);
-      throneArch.scale.setScalar(0.72);
+      throneArch.position.set(0, -0.04, -9.85);
+      throneArch.scale.setScalar(0.56);
       s.add(throneArch);
       if (throneArch.userData?.coreOrb) {
         this._backdropCrystals.push({ obj: throneArch.userData.coreOrb, baseY: throneArch.userData.coreOrb.position.y, phase: 1.5 });
@@ -1379,11 +1374,13 @@ export class Battle {
     mkWall(FW * 2 + 1, 0.40, 0, FD);
     mkWall(0.40, FD * 2, -FW, 0);
     mkWall(0.40, FD * 2, FW, 0);
-    // 沿南北矮墙点缀石柱墩 + 左右阵营史诗雕塑战旗架（王室苍蓝金旗 vs 暗影绯红铁旗，零显存增长）
+    // 沿南北矮墙点缀 17 组件雕塑级八角石墩（带黄铜狮首浮雕与壁炬铁环）+ 左右阵营史诗雕塑战旗架
     for (let px = -FW + 4; px <= FW - 4; px += 6.5) {
       for (const pz of [-FD, FD]) {
-        const pil = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.74, 0.62), trimMat);
-        pil.position.set(px, 0.28, pz); pil.castShadow = true; s.add(pil);
+        const pil = makeArenaPillarModel(!!this.theme.lava);
+        pil.position.set(px, 0, pz);
+        pil.scale.setScalar(0.92);
+        s.add(pil);
       }
     }
     this.battleBanners = this.battleBanners || [];
