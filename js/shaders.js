@@ -218,6 +218,12 @@ export function makeAtmosphereSkyMaterial(top = 0x3b7fd0, horizon = 0xa8d4f0, su
       uniform float sunGlow;
       varying vec3 vDir;
 
+      float hashSky(vec2 p) {
+        p = fract(p * vec2(127.1, 311.7));
+        p += dot(p, p + 34.5);
+        return fract(p.x * p.y);
+      }
+
       void main() {
         vec3 d = normalize(vDir);
         vec3 sDir = normalize(sunDir);
@@ -240,6 +246,34 @@ export function makeAtmosphereSkyMaterial(top = 0x3b7fd0, horizon = 0xa8d4f0, su
         float sDot = max(dot(d, sDir), 0.0);
         float halo = pow(sDot, 8.0) * 0.25 + pow(sDot, 48.0) * 0.45;
         col += sunColor * halo * sunGlow;
+        // 深夜高天顶星尘微辉与淡银河薄纱（仅在深蓝寒夜触发，白昼/黄昏/火山红天 100% 为零！）
+        float topLum = dot(topColor, vec3(0.2126, 0.7152, 0.0722));
+        float nightMask = smoothstep(0.16, 0.05, topLum)
+                        * smoothstep(0.32, 0.18, sunGlow)
+                        * smoothstep(0.0, 0.06, topColor.b - topColor.r);
+        if (nightMask > 0.001 && d.y > 0.22) {
+          float zenith = smoothstep(0.22, 0.60, d.y);
+          vec2 skyP = d.xz / (d.y + 0.42);
+          // 柔和天顶银河银蓝雾带
+          float bandDist = skyP.x * 0.72 + skyP.y * 0.68 - 0.10;
+          float milky = exp(-bandDist * bandDist * 4.8) * zenith * nightMask;
+          col += vec3(0.048, 0.076, 0.155) * milky;
+          // 双层高天顶细碎星芒（零极点挤压）
+          vec2 g1 = skyP * 26.0;
+          vec2 c1 = floor(g1);
+          vec2 f1 = fract(g1) - 0.5;
+          float r1 = hashSky(c1);
+          vec2 off1 = (vec2(r1, fract(r1 * 23.7)) - 0.5) * 0.62;
+          float st1 = smoothstep(0.16, 0.02, length(f1 - off1)) * step(0.84, r1);
+          vec2 g2 = skyP * 44.0 + vec2(17.3, 9.1);
+          vec2 c2 = floor(g2);
+          vec2 f2 = fract(g2) - 0.5;
+          float r2 = hashSky(c2);
+          vec2 off2 = (vec2(r2, fract(r2 * 19.1)) - 0.5) * 0.58;
+          float st2 = smoothstep(0.18, 0.02, length(f2 - off2)) * step(0.87, r2);
+          vec3 starCol = mix(vec3(0.76, 0.88, 1.0), vec3(1.0, 0.94, 0.80), fract(r1 * 41.3));
+          col += starCol * (st1 * 0.42 + st2 * 0.24) * zenith * nightMask;
+        }
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -511,7 +545,7 @@ export function makePortalVortexMaterial(colorHex = 0x38bdf8, accentHex = 0xc084
 }
 
 /**
- * 攻城战护城河动态水流着色器（深邃暗蓝流动水波 + 六角边缘白沫反光）
+ * 攻城战护城河动态水流着色器（深邃暗蓝流动水波 + 六角护城河岸线碧白焦散波纹与微光白沫）
  */
 export function makeMoatWaterMaterial() {
   return new THREE.ShaderMaterial({
@@ -537,18 +571,38 @@ export function makeMoatWaterMaterial() {
       void main() {
         vec2 p = vUv * 2.0 - 1.0;
         float r = length(p);
+        // 精准贴合六角护城河六条直壁的岸距度量（hexR: 0=池心, 1=六角石岸边）
+        float ang = atan(p.y, p.x);
+        float sector = mod(ang + 0.5235988, 1.0471976) - 0.5235988;
+        float hexR = clamp((r * cos(sector)) / 0.8660254, 0.0, 1.05);
+
         float w1 = sin(vWp.z * 3.8 + uTime * 2.4 + sin(vWp.x * 2.6)) * 0.5 + 0.5;
         float w2 = cos(vWp.z * 6.2 - uTime * 1.9 + vWp.x * 4.0) * 0.5 + 0.5;
         float wave = w1 * 0.6 + w2 * 0.4;
+
+        // 流动水下碧蓝焦散折射光网
+        float cA = sin(vWp.x * 7.2 + vWp.z * 5.4 + uTime * 2.6 + w1 * 2.2);
+        float cB = cos(vWp.x * 6.4 - vWp.z * 7.8 - uTime * 2.1 + w2 * 2.4);
+        float causticNet = smoothstep(0.46, 0.92, (cA * cB) * 0.5 + 0.5);
+
         vec3 deep = vec3(0.04, 0.22, 0.42);
-        vec3 mid  = vec3(0.09, 0.45, 0.68);
-        vec3 foam = vec3(0.68, 0.90, 1.0);
+        vec3 mid  = vec3(0.09, 0.48, 0.70);
+        vec3 aqua = vec3(0.28, 0.84, 0.94);
+        vec3 foam = vec3(0.76, 0.95, 1.0);
         vec3 col = mix(deep, mid, wave);
-        float rimFoam = smoothstep(0.68, 0.96, r) * (0.55 + 0.45 * w2);
-        float crest = smoothstep(0.76, 0.95, wave) * 0.35;
-        float glint = smoothstep(0.84, 0.98, w1 * w2) * 0.38;
-        col = mix(col, foam, clamp(rimFoam * 0.72 + crest + glint, 0.0, 0.88));
-        gl_FragColor = vec4(col, 0.92);
+        col = mix(col, aqua, causticNet * 0.24);
+
+        // 沿六角护城河岸线向内荡漾的碧白焦散拍岸波纹与石壁白沫蕾丝
+        float bankBand = smoothstep(0.58, 0.98, hexR);
+        float shoreWave = sin(hexR * 26.0 - uTime * 3.4 + w1 * 3.2) * 0.5 + 0.5;
+        float shoreCaustic = smoothstep(0.56, 0.90, shoreWave) * bankBand * (0.55 + 0.45 * causticNet);
+        float rimFoam = smoothstep(0.78, 0.99, hexR) * (0.62 + 0.38 * w2);
+        float crest = smoothstep(0.76, 0.95, wave) * 0.32;
+        float glint = smoothstep(0.84, 0.98, w1 * w2) * 0.40;
+
+        col = mix(col, aqua, clamp(shoreCaustic * 0.65, 0.0, 0.65));
+        col = mix(col, foam, clamp(rimFoam * 0.76 + shoreCaustic * 0.36 + crest + glint, 0.0, 0.90));
+        gl_FragColor = vec4(col, 0.93);
       }
     `,
   });

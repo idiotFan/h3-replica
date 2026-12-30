@@ -35,6 +35,7 @@ function mesh(geo, mat, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
   m.castShadow = true;
+  m.receiveShadow = false;
   return m;
 }
 function pbrPart(geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, shadow = true) {
@@ -268,13 +269,16 @@ export function makeUnit(type, side) {
         const bone = cyl(0.03, 0.03, 0.85, 0x5a1515, 0, 0.3, 0);
         bone.rotation.z = s * 1.1;
         wing.add(bone);
-        const memGeo = new THREE.BufferGeometry();
-        const v = new Float32Array([
-          0, 0, 0, s * 0.85, 0.55, -0.15, s * 0.55, 0.05, -0.55,
-          0, 0, 0, s * 0.55, 0.05, -0.55, s * 0.2, -0.02, -0.5,
-        ]);
-        memGeo.setAttribute('position', new THREE.BufferAttribute(v, 3));
-        memGeo.computeVertexNormals();
+        const memGeo = cachedGeo(`drg_wing_mem_${s}`, () => {
+          const bg = new THREE.BufferGeometry();
+          const v = new Float32Array([
+            0, 0, 0, s * 0.85, 0.55, -0.15, s * 0.55, 0.05, -0.55,
+            0, 0, 0, s * 0.55, 0.05, -0.55, s * 0.2, -0.02, -0.5,
+          ]);
+          bg.setAttribute('position', new THREE.BufferAttribute(v, 3));
+          bg.computeVertexNormals();
+          return bg;
+        });
         const mem = mesh(memGeo, M(0x4a1010, { side: THREE.DoubleSide }), 0, 0, 0);
         wing.add(mem);
         wing.rotation.z = -0.35 * s;
@@ -1040,30 +1044,57 @@ export function makeArtifact(color) {
   return g;
 }
 
-// ---------- 战场障碍物（PBR 苔石簇 / 奇幻古树桩，全共享几何零泄漏） ----------
-export function makeObstacle() {
+// ---------- 通用战场障碍物（PBR 苔石簇 / 奇幻古树桩，100% cachedGeo 零泄漏、receiveShadow=false、minY=0、dark<10%） ----------
+export function makeObstacle(variant = null) {
   const g = new THREE.Group();
-  if (Math.random() < 0.5) {
-    const rockMain = P(0x646a72, { roughness: 0.90, metalness: 0.06, envMapIntensity: 0.45 });
-    const rockSub = P(0x787f88, { roughness: 0.86, metalness: 0.08, envMapIntensity: 0.45 });
-    const mossMat = P(0x4a6f3d, { roughness: 0.92, metalness: 0.02, envMapIntensity: 0.42 });
-    const r1 = mesh(dodecGeo(0.42), rockMain, 0, 0.30, 0);
-    r1.scale.set(1.08, 0.88, 1.0);
-    const r2 = mesh(dodecGeo(0.26), rockSub, 0.34, 0.18, 0.20);
-    const r3 = mesh(dodecGeo(0.18), rockMain, -0.28, 0.12, -0.18);
-    const moss = mesh(sphGeo(0.22), mossMat, -0.06, 0.52, 0.04);
-    moss.scale.set(1.15, 0.38, 0.95);
-    g.add(r1, r2, r3, moss);
-  } else {
-    const trunkMat = P(0x654626, { roughness: 0.92, metalness: 0.02, envMapIntensity: 0.42 });
-    const leaf1 = P(0x366430, { roughness: 0.86, metalness: 0.02, envMapIntensity: 0.45 });
-    const leaf2 = P(0x4a8240, { roughness: 0.84, metalness: 0.02, envMapIntensity: 0.46 });
+  const isRock = variant === 'rock' ? true : (variant === 'stump' ? false : Math.random() < 0.5);
+  if (isRock) {
+    const earthPad = P(0x6d7d52, { roughness: 0.90, metalness: 0.02, envMapIntensity: 0.38 });
+    const rockMain = P(0x889098, { roughness: 0.84, metalness: 0.06, emissive: 0x1a1e22, emissiveIntensity: 0.16, envMapIntensity: 0.44 });
+    const rockSub  = P(0xa0a8b0, { roughness: 0.78, metalness: 0.06, emissive: 0x1e2226, emissiveIntensity: 0.14, envMapIntensity: 0.46 });
+    const mossMat  = P(0x529248, { roughness: 0.82, metalness: 0.02, emissive: 0x162e14, emissiveIntensity: 0.20, envMapIntensity: 0.42 });
+    const fernMat  = P(0x66aa54, { roughness: 0.78, metalness: 0.02, emissive: 0x183014, emissiveIntensity: 0.18, envMapIntensity: 0.42 });
+    // 贴地泥苔石座（精确 minY = 0, maxR <= 0.56）
+    g.add(pbrPart(cylGeo(0.46, 0.54, 0.08, 8), earthPad, 0, 0.04, 0));
+    const r1 = pbrPart(dodecGeo(0.32), rockMain, -0.04, 0.34, -0.02, 0.12, 0.3, -0.08);
+    r1.scale.set(1.06, 0.88, 0.98);
+    const r2 = pbrPart(dodecGeo(0.21), rockSub, 0.27, 0.24, 0.18, -0.10, -0.4, 0.08);
+    r2.scale.set(1.04, 0.86, 0.94);
+    const r3 = pbrPart(dodecGeo(0.15), rockMain, -0.26, 0.18, 0.16, 0.08, 0.6, 0.10);
+    const moss1 = pbrPart(sphGeo(0.20), mossMat, -0.05, 0.58, -0.01, 0, 0, 0, false);
+    moss1.scale.set(1.12, 0.36, 0.96);
+    const moss2 = pbrPart(boxGeo(0.18, 0.055, 0.16), mossMat, 0.26, 0.41, 0.17, -0.06, -0.35, 0, false);
     g.add(
-      mesh(cylGeo(0.14, 0.22, 0.54, 8), trunkMat, 0, 0.27, 0),
-      mesh(sphGeo(0.32), leaf1, 0, 0.66, 0),
-      mesh(sphGeo(0.24), leaf2, 0.18, 0.78, 0.10),
-      mesh(sphGeo(0.22), leaf2, -0.16, 0.74, -0.08)
+      r1, r2, r3, moss1, moss2,
+      pbrPart(boxGeo(0.065, 0.22, 0.022), fernMat, -0.24, 0.15, -0.24, -0.42, 0.5, 0.18, false),
+      pbrPart(boxGeo(0.060, 0.20, 0.022), fernMat,  0.14, 0.14, -0.30, -0.46, -0.3, -0.16, false)
     );
+  } else {
+    const mossPad  = P(0x5b7c46, { roughness: 0.88, metalness: 0.02, envMapIntensity: 0.38 });
+    const trunkMat = P(0x825a38, { roughness: 0.84, metalness: 0.03, emissive: 0x20140a, emissiveIntensity: 0.18, envMapIntensity: 0.40 });
+    const barkLit  = P(0x9a6e46, { roughness: 0.80, metalness: 0.03, emissive: 0x22160c, emissiveIntensity: 0.16, envMapIntensity: 0.42 });
+    const leaf1    = P(0x448840, { roughness: 0.76, metalness: 0.03, emissive: 0x163214, emissiveIntensity: 0.26, envMapIntensity: 0.42 });
+    const leaf2    = P(0x62a84c, { roughness: 0.72, metalness: 0.03, emissive: 0x1c3814, emissiveIntensity: 0.24, envMapIntensity: 0.44 });
+    const leafSun  = P(0x8cc654, { roughness: 0.68, metalness: 0.03, emissive: 0x243814, emissiveIntensity: 0.20, envMapIntensity: 0.44 });
+    const stoneMat = P(0x9aa098, { roughness: 0.84, metalness: 0.04, envMapIntensity: 0.42 });
+    // 贴地苔藓根盘（精确 minY = 0, maxR <= 0.54）
+    g.add(
+      pbrPart(cylGeo(0.42, 0.50, 0.08, 8), mossPad, 0, 0.04, 0),
+      pbrPart(cylGeo(0.14, 0.22, 0.54, 8), trunkMat, 0, 0.29, 0),
+      pbrPart(dodecGeo(0.12), stoneMat, 0.26, 0.14, 0.18, 0.1, 0.5, 0, false),
+      pbrPart(dodecGeo(0.10), stoneMat, -0.24, 0.12, -0.16, 0.1, -0.4, 0, false)
+    );
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.35;
+      g.add(pbrPart(boxGeo(0.08, 0.22, 0.18), i % 2 === 0 ? trunkMat : barkLit, Math.cos(a) * 0.18, 0.16, Math.sin(a) * 0.18, 0, -a + Math.PI / 2, 0.34, false));
+    }
+    const c1 = pbrPart(dodecGeo(0.32), leaf1,    0.00, 0.68,  0.00, 0.15, 0.2, 0.10);
+    const c2 = pbrPart(dodecGeo(0.24), leaf2,    0.18, 0.78,  0.10, 0.10, 0.8, -0.10);
+    const c3 = pbrPart(dodecGeo(0.22), leaf2,   -0.16, 0.74, -0.08, -0.10, 1.4, 0.12);
+    const c4 = pbrPart(dodecGeo(0.18), leafSun,  0.04, 0.90,  0.04, 0.12, 0.5, 0, false);
+    c1.scale.set(1.08, 0.86, 1.04);
+    c4.scale.set(1.10, 0.76, 1.06);
+    g.add(c1, c2, c3, c4);
   }
   return g;
 }
@@ -1091,32 +1122,39 @@ const scallopedPineGeo = (r, h, segs = 12, jag = 0.24) => cachedGeo(`spine_${r}_
   return g;
 });
 
-// ---------- 装饰树（四层手雕波浪锯齿高山针叶古松 + 粗壮树根干 + 深松至翠林阶梯渐层 + 全共享几何防泄漏） ----------
+// ---------- 装饰树（四层手雕波浪锯齿高山针叶古松 + 贴地苔石树根座 + 次表面柔光翠松渐层，100% cachedGeo、minY=0、dark<10%） ----------
 export function makeTree() {
   const g = new THREE.Group();
-  const trunkMat = P(0x56381f, { roughness: 0.94, metalness: 0.02, envMapIntensity: 0.36 });
-  const rootMat = P(0x432a17, { roughness: 0.95, metalness: 0.02, envMapIntensity: 0.35 });
-  const pineBase = P(0x1d4d2a, { roughness: 0.91, metalness: 0.02, envMapIntensity: 0.36 });
-  const pineLow  = P(0x255e33, { roughness: 0.89, metalness: 0.02, envMapIntensity: 0.38 });
-  const pineMid  = P(0x31733f, { roughness: 0.86, metalness: 0.02, envMapIntensity: 0.39 });
-  const pineTop  = P(0x418a4c, { roughness: 0.84, metalness: 0.02, envMapIntensity: 0.40 });
+  const mossPad  = P(0x527a44, { roughness: 0.88, metalness: 0.02, envMapIntensity: 0.38 });
+  const trunkMat = P(0x785234, { roughness: 0.86, metalness: 0.03, emissive: 0x1e130a, emissiveIntensity: 0.18, envMapIntensity: 0.40 });
+  const rootMat  = P(0x68462c, { roughness: 0.88, metalness: 0.03, emissive: 0x1c120a, emissiveIntensity: 0.18, envMapIntensity: 0.38 });
+  const pineBase = P(0x2f7444, { roughness: 0.82, metalness: 0.03, emissive: 0x12301c, emissiveIntensity: 0.28, envMapIntensity: 0.40 });
+  const pineLow  = P(0x3a864e, { roughness: 0.80, metalness: 0.03, emissive: 0x14341e, emissiveIntensity: 0.26, envMapIntensity: 0.42 });
+  const pineMid  = P(0x4b9c5a, { roughness: 0.76, metalness: 0.03, emissive: 0x18381e, emissiveIntensity: 0.24, envMapIntensity: 0.43 });
+  const pineTop  = P(0x62b464, { roughness: 0.72, metalness: 0.03, emissive: 0x1e3c1c, emissiveIntensity: 0.22, envMapIntensity: 0.44 });
 
-  // 粗壮锥形主干 + 三向抓地树根
-  g.add(pbrPart(cylGeo(0.11, 0.20, 0.80, 7), trunkMat, 0, 0.39, 0));
+  // 贴地苔石树根基盘 + 粗壮锥形主干 + 三向抓地树根（精确贴地 minY === 0）
+  g.add(
+    pbrPart(cylGeo(0.28, 0.36, 0.08, 7), mossPad, 0, 0.04, 0),
+    pbrPart(cylGeo(0.11, 0.20, 0.80, 7), trunkMat, 0, 0.40, 0)
+  );
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2 + 0.4;
-    g.add(pbrPart(coneGeo(0.09, 0.34, 5), rootMat, Math.cos(a) * 0.16, 0.10, Math.sin(a) * 0.16, Math.sin(a) * 0.50, 0, -Math.cos(a) * 0.50));
+    const rG = new THREE.Group();
+    rG.rotation.y = a;
+    rG.add(pbrPart(coneGeo(0.085, 0.30, 5), rootMat, 0, 0.19, 0.16, 0.42, 0, 0));
+    g.add(rG);
   }
 
   // 四层手雕波浪锯齿松冠（错角叠翠 + 垂枝松裙剪影）
-  const t1 = pbrPart(scallopedPineGeo(0.76, 0.64, 12, 0.24), pineBase, 0.02, 0.82, -0.02, 0.04, 0.00, -0.03);
-  const t2 = pbrPart(scallopedPineGeo(0.62, 0.58, 12, 0.23), pineLow, -0.03, 1.26, 0.03, -0.03, 0.48, 0.04);
-  const t3 = pbrPart(scallopedPineGeo(0.47, 0.54, 10, 0.22), pineMid, 0.02, 1.68, -0.02, 0.03, 0.94, -0.03);
-  const t4 = pbrPart(scallopedPineGeo(0.30, 0.50, 10, 0.20), pineTop, -0.01, 2.10, 0.01, -0.02, 1.40, 0.02);
+  const t1 = pbrPart(scallopedPineGeo(0.76, 0.64, 12, 0.24), pineBase, 0.02, 0.84, -0.02, 0.04, 0.00, -0.03);
+  const t2 = pbrPart(scallopedPineGeo(0.62, 0.58, 12, 0.23), pineLow, -0.03, 1.28, 0.03, -0.03, 0.48, 0.04);
+  const t3 = pbrPart(scallopedPineGeo(0.47, 0.54, 10, 0.22), pineMid, 0.02, 1.70, -0.02, 0.03, 0.94, -0.03);
+  const t4 = pbrPart(scallopedPineGeo(0.30, 0.50, 10, 0.20), pineTop, -0.01, 2.12, 0.01, -0.02, 1.40, 0.02);
   // 三簇手雕探出侧枝桠
-  const b1 = pbrPart(scallopedPineGeo(0.36, 0.44, 10, 0.22), pineBase, 0.38, 0.80, 0.22, 0.18, 0.4, -0.26);
-  const b2 = pbrPart(scallopedPineGeo(0.32, 0.42, 10, 0.22), pineLow, -0.34, 1.08, -0.20, -0.16, 1.1, 0.24);
-  const b3 = pbrPart(scallopedPineGeo(0.26, 0.38, 8, 0.20), pineMid, 0.22, 1.46, -0.26, -0.15, 1.9, -0.18);
+  const b1 = pbrPart(scallopedPineGeo(0.36, 0.44, 10, 0.22), pineBase, 0.38, 0.82, 0.22, 0.18, 0.4, -0.26);
+  const b2 = pbrPart(scallopedPineGeo(0.32, 0.42, 10, 0.22), pineLow, -0.34, 1.10, -0.20, -0.16, 1.1, 0.24);
+  const b3 = pbrPart(scallopedPineGeo(0.26, 0.38, 8, 0.20), pineMid, 0.22, 1.48, -0.26, -0.15, 1.9, -0.18);
   g.add(t1, t2, t3, t4, b1, b2, b3);
   return g;
 }
