@@ -1392,6 +1392,7 @@ export class WorldMap {
     this._valleyMistAlphaScale = 1.0;
     this.heroLanternLight = null;
     this._heroLanternSync = null;
+    this._secondaryLanternSync = null;
     this._fogRimSync = null;
     this._fogFrontierCount = 0;
     this._causewayTileSet = null;    // Wave 37：临水石拱堤道/石桥地块 O(1) 查询集合
@@ -2912,8 +2913,8 @@ export class WorldMap {
   }
 
   buildWater() {
-    // 风格化奇幻海洋 Shader：延展至天际线并完全融入雾气，彻底无边界缝隙
-    const ws = MW * TILE * 5.2, hs = MH * TILE * 5.2;
+    // 风格化奇幻海洋 Shader：延展至 260 (> 天空穹顶半径 235 与远雾 184)，360° 任意方位旋转镜头彻底零地平线缝隙 (+0/+0 GPU)
+    const ws = MW * TILE * 6.5, hs = MH * TILE * 6.5;
     const geo = new THREE.PlaneGeometry(ws, hs, 72, 72);
     geo.rotateX(-Math.PI / 2);
     if (this.shoreTex) { this.shoreTex.dispose(); this.shoreTex = null; }
@@ -4499,11 +4500,12 @@ export class WorldMap {
     return true;
   }
 
-  /** Wave 39：预分配 2 槽休整/驻防副英雄暖琥珀营灯光环池（100% 复用预热共享 _readyRingGeo -> +0/+0 GPU，零触碰 heroMesh/animNode） */
+  /** Wave 39/65：预分配 3 槽副英雄池（休整/驻防暖琥珀营灯光环 + 黄昏/午夜轻柔银蓝就绪/暖琥珀休整从属马灯地光晕；100% 复用预热共享 _readyRingGeo & _sparkleDiscGeo -> +0/+0 GPU，零触碰 heroMesh/animNode） */
   _initSleepLanternRings() {
     this._sleepLanternRings = [];
-    if (!this._readyRingGeo) this._prewarmSharedEffectGeos();
-    for (let i = 0; i < 2; i++) {
+    if (!this._readyRingGeo || !this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+    for (let i = 0; i < 3; i++) {
+      const grp = new THREE.Group();
       const mat = new THREE.MeshBasicMaterial({
         color: 0xf59e0b,
         transparent: true,
@@ -4521,8 +4523,72 @@ export class WorldMap {
       mesh.castShadow = false;
       mesh.renderOrder = 4;
       mesh.visible = false;
-      this.scene.add(mesh);
-      this._sleepLanternRings.push({ mesh, mat });
+
+      // Wave 65：副英雄从属黄昏/午夜地光晕（就绪=清雅暮银蓝，休整=柔暖营灯琥珀，尺度与亮度皆温和从属于活跃主英雄暖金马灯）
+      const poolMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthTest: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+        uniforms: {
+          uTime: { value: 0 },
+          uOpacity: { value: 0 },
+          uSleep: { value: 0 },
+          uNightK: { value: 0 },
+          uSeed: { value: i * 2.13 + 0.7 },
+        },
+        vertexShader: /* glsl */`
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */`
+          uniform float uTime;
+          uniform float uOpacity;
+          uniform float uSleep;
+          uniform float uNightK;
+          uniform float uSeed;
+          varying vec2 vUv;
+          void main() {
+            if (uOpacity <= 0.004) discard;
+            vec2 p = (vUv - 0.5) * 2.0;
+            float r = length(p);
+            if (r >= 1.0) discard;
+            float breath = 0.88 + 0.12 * sin(uTime * mix(2.1, 1.45, uSleep) + uSeed);
+            float corePool = exp(-r * r * 2.75) * 0.54;
+            float softRim = exp(-pow((r - 0.62) / 0.14, 2.0)) * 0.28;
+            float rimFade = smoothstep(1.0, 0.16, r);
+            float alpha = clamp((corePool + softRim) * rimFade * breath * uOpacity, 0.0, 0.64);
+            if (alpha <= 0.005) discard;
+            vec3 readyOuter = vec3(0.46, 0.78, 1.00);
+            vec3 readyCore  = vec3(0.84, 0.94, 1.00);
+            vec3 sleepOuter = vec3(0.95, 0.60, 0.16);
+            vec3 sleepCore  = vec3(1.00, 0.86, 0.52);
+            vec3 outerC = mix(readyOuter, sleepOuter, uSleep);
+            vec3 innerC = mix(readyCore, sleepCore, uSleep);
+            vec3 col = mix(outerC, innerC, clamp(corePool * 0.75 + uNightK * 0.18, 0.0, 1.0));
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
+      });
+      const pool = new THREE.Mesh(this._sparkleDiscGeo, poolMat);
+      pool.position.y = -0.012;
+      pool.scale.setScalar(1.92);
+      pool.receiveShadow = false;
+      pool.castShadow = false;
+      pool.renderOrder = 3;
+      pool.visible = false;
+
+      grp.add(pool, mesh);
+      grp.visible = false;
+      this.scene.add(grp);
+      this._sleepLanternRings.push({ grp, mesh, mat, pool, poolMat });
     }
   }
 
@@ -13578,6 +13644,7 @@ export class WorldMap {
     this._valleyMistAlphaScale = 1.0;
     this.heroLanternLight = null;
     this._heroLanternSync = null;
+    this._secondaryLanternSync = null;
     this._fogRimSync = null;
     this._fogFrontierCount = 0;
     this._horizonSeaStacks = null;
@@ -14024,6 +14091,7 @@ export class WorldMap {
       x: sx, y: sy,
       movePoints: hInfo.movePoints ?? DIFF.moveMax,
       moveMax: hInfo.moveMax ?? DIFF.moveMax,
+      sleeping: !!hInfo.sleeping,
       mesh,
     };
     this.playerHeroes.push(entry);
@@ -17599,29 +17667,78 @@ export class WorldMap {
         }
       }
     }
-    // Wave 39：休整/驻防副英雄脚下暖琥珀营灯静谧光环（零每帧分配，绝对不触碰 heroMesh/animNode）
+    // Wave 39/65：副英雄（就绪=暮银蓝从属地灯 / 休整=暖琥珀营灯地光晕与柔环）黄昏与午夜清晰区分，始终柔和从属于活跃英雄主暖金马灯（零每帧分配，绝对不触碰 heroMesh/animNode）
     if (this._sleepLanternRings && this._sleepLanternRings.length) {
       let sSlot = 0;
+      let secTotal = 0, secReadyCnt = 0, secSleepCnt = 0;
+      let lastReadyOp = 0, lastSleepOp = 0;
+      const secDusk = clamp(this._duskGlow ?? 0, 0, 1);
+      const secNightK = clamp((this.stars?.material?.opacity ?? 0) * 1.45, 0, 1);
+      const secPhase = secNightK > 0.55 ? 'night' : (secDusk > 0.03 ? 'dusk' : 'noon');
       const gHeroes = (typeof window !== 'undefined' && window.__game?.state?.heroes) || null;
       if (!this.showcaseMode && this.playerHeroes && this.playerHeroes.length) {
         for (let hi = 0; hi < this.playerHeroes.length && sSlot < this._sleepLanternRings.length; hi++) {
           const ph = this.playerHeroes[hi];
           if (!ph || ph === this.hero || !ph.mesh || !ph.mesh.visible) continue;
+          const phExpl = !this.explored || !!(this.explored[ph.x] && this.explored[ph.x][ph.y]);
+          if (!phExpl) continue;
+          secTotal++;
           const stH = gHeroes ? gHeroes[hi] : null;
           const phSleep = !!(ph.sleeping || ph._sleeping || (stH && (stH.sleeping || stH._sleeping)));
-          if (!phSleep) continue;
+          const showPool = secDusk > 0.03;
+          if (!phSleep && !showPool) continue;
           const sl = this._sleepLanternRings[sSlot++];
-          const br = 0.5 + 0.5 * Math.sin(this.time * 1.65 + hi * 1.7);
-          sl.mesh.visible = true;
+          sl.grp.visible = true;
           const slGroundY = ph.mesh.userData.groundY ?? ph.mesh.position.y;
-          sl.mesh.position.set(ph.mesh.position.x, slGroundY + 0.07, ph.mesh.position.z);
-          sl.mesh.scale.setScalar(0.90 + br * 0.08);
-          sl.mat.opacity = 0.32 + br * 0.22;
+          sl.grp.position.set(ph.mesh.position.x, slGroundY + 0.07, ph.mesh.position.z);
+          if (phSleep) {
+            const br = 0.5 + 0.5 * Math.sin(this.time * 1.65 + hi * 1.7);
+            sl.mesh.visible = true;
+            sl.mesh.scale.setScalar(0.90 + br * 0.08);
+            sl.mat.opacity = 0.32 + br * 0.22;
+          } else {
+            sl.mesh.visible = false;
+          }
+          if (sl.pool && sl.poolMat) {
+            sl.pool.visible = showPool;
+            if (showPool) {
+              const pOp = phSleep
+                ? clamp(secDusk * (0.34 + secNightK * 0.20), 0, 0.54)
+                : clamp(secDusk * (0.30 + secNightK * 0.20), 0, 0.50);
+              const u = sl.poolMat.uniforms;
+              u.uTime.value = this.time;
+              u.uOpacity.value = pOp;
+              u.uSleep.value = phSleep ? 1.0 : 0.0;
+              u.uNightK.value = secNightK;
+              sl.pool.scale.setScalar(phSleep ? 1.98 : 1.92);
+              if (phSleep) { secSleepCnt++; lastSleepOp = pOp; }
+              else { secReadyCnt++; lastReadyOp = pOp; }
+            } else {
+              sl.poolMat.uniforms.uOpacity.value = 0;
+            }
+          }
         }
       }
       for (; sSlot < this._sleepLanternRings.length; sSlot++) {
-        this._sleepLanternRings[sSlot].mesh.visible = false;
+        const sl = this._sleepLanternRings[sSlot];
+        sl.grp.visible = false;
+        sl.mesh.visible = false;
+        if (sl.pool) {
+          sl.pool.visible = false;
+          sl.poolMat.uniforms.uOpacity.value = 0;
+        }
       }
+      if (!this._secondaryLanternSync) {
+        this._secondaryLanternSync = { totalSecondary: 0, readyLanterns: 0, sleepLanterns: 0, phase: 'noon', readyOpacity: 0, sleepOpacity: 0, subordinateToActive: true };
+      }
+      const actOp = this._heroLanternSync?.poolOpacity ?? 0;
+      this._secondaryLanternSync.totalSecondary = secTotal;
+      this._secondaryLanternSync.readyLanterns = secReadyCnt;
+      this._secondaryLanternSync.sleepLanterns = secSleepCnt;
+      this._secondaryLanternSync.phase = secPhase;
+      this._secondaryLanternSync.readyOpacity = +lastReadyOp.toFixed(3);
+      this._secondaryLanternSync.sleepOpacity = +lastSleepOp.toFixed(3);
+      this._secondaryLanternSync.subordinateToActive = actOp <= 0.001 || (lastReadyOp < actOp && lastSleepOp < actOp);
     }
     // Wave 22/63：敌方领主脚下赤琥珀威胁共鸣光环 + 黄昏/午夜赤烬战旗灯笼地光晕（严守迷雾/可见门控，零每帧分配，+0/+0 GPU）
     this._enemyThreatCount = 0;
