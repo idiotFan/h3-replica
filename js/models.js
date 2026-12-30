@@ -1530,3 +1530,213 @@ export function makeBattleBannerStandard(side = 0) {
   g.userData.bannerCloth = bannerCloth;
   return g;
 }
+
+/**
+ * 博物馆级战场四角青铜火盆（Arena Corner Brazier）
+ * @param {boolean} [isLava=false] true = 熔岩黑曜炽红火盆 / false = 王国石灰岩金铜火盆
+ * 精准贴地 y = 0，总高 ~1.36，含 userData.{brazier:true, flame} 与 userData.lamp 发光炭床/火冠
+ * 100% cachedGeo (unsharedGeo = 0, recvShadow = 0, maxEnv <= 0.52)
+ */
+export function makeBattleBrazierModel(isLava = false) {
+  const g = new THREE.Group();
+  const stoneMain  = P(isLava ? 0x564e58 : 0xc4baa8, { roughness: 0.84, metalness: 0.08, envMapIntensity: 0.42 });
+  const stoneTrim  = P(isLava ? 0x6e6268 : 0xd9d0be, { roughness: 0.78, metalness: 0.10, envMapIntensity: 0.44 });
+  const ironMat    = P(0x4e5968, { roughness: 0.36, metalness: 0.64, emissive: 0x141a24, emissiveIntensity: 0.14, envMapIntensity: 0.50 });
+  const bronzeMat  = P(isLava ? 0x9c5a2c : 0xc88a34, { roughness: 0.34, metalness: 0.68, emissive: 0x452208, emissiveIntensity: 0.18, envMapIntensity: 0.52 });
+  const brassMat   = P(0xf2c144, { roughness: 0.26, metalness: 0.70, emissive: 0x684600, emissiveIntensity: 0.22, envMapIntensity: 0.52 });
+  const emberMat   = P(isLava ? 0xff4c1a : 0xff7b1c, { roughness: 0.30, metalness: 0.10, emissive: isLava ? 0xe6290c : 0xf95c10, emissiveIntensity: 1.24, envMapIntensity: 0.48 });
+  const flameOuter = P(isLava ? 0xff5a1f : 0xff9a24, { roughness: 0.28, metalness: 0.08, emissive: isLava ? 0xeb3410 : 0xff7314, emissiveIntensity: 1.26, envMapIntensity: 0.48 });
+  const flameCore  = P(isLava ? 0xffd275 : 0xfff3a8, { roughness: 0.20, metalness: 0.06, emissive: isLava ? 0xff9c2a : 0xffd645, emissiveIntensity: 1.42, envMapIntensity: 0.48 });
+
+  // 1) 二级雕花八角石座（底缘严密贴地 y = 0）+ 熔岩/鎏金嵌边环
+  g.add(
+    pbrPart(cylGeo(0.36, 0.42, 0.12, 8), stoneMain, 0, 0.06, 0),
+    pbrPart(cylGeo(0.27, 0.33, 0.14, 8), stoneTrim, 0, 0.19, 0)
+  );
+  const plinthCollar = pbrPart(torusGeo(0.285, 0.022, 6, 16), isLava ? emberMat : brassMat, 0, 0.26, 0, Math.PI / 2, 0, 0, false);
+  if (isLava) plinthCollar.userData.lamp = true;
+  g.add(plinthCollar);
+
+  // 2) 锻铁三足弧拱支架 + 中部约束铁环 + 黄铜铆钉
+  g.add(
+    pbrPart(torusGeo(0.185, 0.024, 6, 16), ironMat, 0, 0.50, 0, Math.PI / 2, 0, 0, false),
+    pbrPart(torusGeo(0.23, 0.020, 6, 16), bronzeMat, 0, 0.72, 0, Math.PI / 2, 0, 0, false)
+  );
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + Math.PI / 6;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const legGrp = new THREE.Group();
+    legGrp.rotation.y = -a;
+    legGrp.add(
+      pbrPart(boxGeo(0.058, 0.56, 0.058), ironMat, 0.21, 0.52, 0, 0, 0, 0.14),
+      pbrPart(boxGeo(0.074, 0.08, 0.074), bronzeMat, 0.24, 0.28, 0, 0, 0, 0, false),
+      pbrPart(sphGeo(0.024), brassMat, 0.22, 0.50, 0, 0, 0, 0, false),
+      // 火盆外缘垂挂青铜狮首提环
+      pbrPart(sphGeo(0.036), brassMat, 0.34, 0.87, 0, 0, 0, 0, false),
+      pbrPart(torusGeo(0.062, 0.013, 6, 12), brassMat, 0.37, 0.81, 0, 0, Math.PI / 2, 0, false)
+    );
+    g.add(legGrp);
+    // 底部小石墩脚爪
+    g.add(pbrPart(octGeo(0.036), bronzeMat, ca * 0.26, 0.27, sa * 0.26, 0, 0, 0, false));
+  }
+
+  // 3) 铆接雕纹青铜大火盆 + 翻卷金铜口沿 + 6 枚黄铜铆钉
+  g.add(
+    pbrPart(cylGeo(0.36, 0.20, 0.26, 12), bronzeMat, 0, 0.85, 0),
+    pbrPart(torusGeo(0.36, 0.028, 7, 18), ironMat, 0, 0.98, 0, Math.PI / 2, 0, 0, false),
+    pbrPart(torusGeo(0.345, 0.014, 6, 18), brassMat, 0, 0.995, 0, Math.PI / 2, 0, 0, false)
+  );
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    g.add(pbrPart(sphGeo(0.018), brassMat, Math.cos(a) * 0.355, 0.92, Math.sin(a) * 0.355, 0, 0, 0, false));
+  }
+
+  // 4) 炽热发红炭床（userData.lamp = true）
+  const coalBed = pbrPart(cylGeo(0.31, 0.26, 0.065, 10), emberMat, 0, 0.97, 0, 0, 0, 0, false);
+  coalBed.userData.lamp = true;
+  g.add(coalBed);
+  for (const [cx, cz, s] of [[-0.12, 0.08, 0.055], [0.13, -0.06, 0.052], [0.02, -0.14, 0.048], [-0.08, -0.10, 0.044], [0.10, 0.11, 0.050]]) {
+    const ch = pbrPart(octGeo(s), emberMat, cx, 1.00, cz, 0.4, 0.6, 0.2, false);
+    ch.userData.lamp = true;
+    g.add(ch);
+  }
+
+  // 5) 多层跃动火冠（userData.flame 供战斗帧循环实时摇曳伸缩，总高 ~1.36）
+  const flame = new THREE.Group();
+  flame.position.set(0, 1.00, 0);
+  const coreTongue = pbrPart(coneGeo(0.115, 0.36, 7), flameCore, 0, 0.18, 0, 0, 0, 0, false);
+  coreTongue.userData.lamp = true;
+  flame.add(coreTongue);
+  for (let fi = 0; fi < 4; fi++) {
+    const fa = (fi / 4) * Math.PI * 2 + 0.35;
+    const t = pbrPart(coneGeo(0.088, 0.27, 6), flameOuter, Math.cos(fa) * 0.095, 0.125, Math.sin(fa) * 0.095, Math.sin(fa) * 0.22, fa, -Math.cos(fa) * 0.22, false);
+    t.userData.lamp = true;
+    flame.add(t);
+  }
+  const innerGem = pbrPart(octGeo(0.095), flameCore, 0, 0.09, 0, 0, 0.5, 0, false);
+  innerGem.userData.lamp = true;
+  flame.add(innerGem);
+  g.add(flame);
+
+  g.userData.brazier = true;
+  g.userData.isLava = isLava;
+  g.userData.flame = flame;
+  return g;
+}
+
+/**
+ * 博物馆级攻城瓮城箭楼哨塔（Siege Barbican Gatehouse Tower）
+ * 正面朝向 -X（面向攻城方），精准贴地 y = 0，总高 ~3.40
+ * 八角阶梯石基 + 扶壁箭孔石塔身 + 暗黑绯铁纹章盾 + 叠涩挑廊托臂（Machicolations）+ 垛口双暖光壁灯 + 绯铁尖塔顶
+ * 100% cachedGeo (unsharedGeo = 0, recvShadow = 0, maxEnv <= 0.52)
+ */
+export function makeSiegeBarbicanTowerModel() {
+  const g = new THREE.Group();
+  const stonePlinth = P(0x91887d, { roughness: 0.86, metalness: 0.06, envMapIntensity: 0.42 });
+  const stoneWall   = P(0xb2a898, { roughness: 0.82, metalness: 0.05, envMapIntensity: 0.44 });
+  const stoneTrim   = P(0xc8bfb0, { roughness: 0.76, metalness: 0.06, envMapIntensity: 0.44 });
+  const ironMat     = P(0x4c5666, { roughness: 0.36, metalness: 0.64, emissive: 0x141a24, emissiveIntensity: 0.14, envMapIntensity: 0.50 });
+  const crimsonRoof = P(0xa82028, { roughness: 0.54, metalness: 0.14, envMapIntensity: 0.46 });
+  const goldMat     = P(0xebb93d, { roughness: 0.28, metalness: 0.70, emissive: 0x624200, emissiveIntensity: 0.22, envMapIntensity: 0.52 });
+  const slitGlow    = P(0xffa438, { roughness: 0.24, metalness: 0.10, emissive: 0xf96214, emissiveIntensity: 1.24, envMapIntensity: 0.48 });
+  const lampCore    = P(0xfff1a6, { roughness: 0.20, metalness: 0.08, emissive: 0xffc838, emissiveIntensity: 1.38, envMapIntensity: 0.48 });
+
+  // 1) 八角斜壁石基座（底缘严密贴地 y = 0）+ 雕石倒角压线
+  g.add(
+    pbrPart(cylGeo(0.76, 0.92, 0.44, 8), stonePlinth, 0, 0.22, 0),
+    pbrPart(cylGeo(0.80, 0.78, 0.08, 8), stoneTrim, 0, 0.46, 0),
+    // 主八角箭楼石塔身（y = 0.46 .. 2.08）+ 中部雕石腰线与四向棱角扶壁
+    pbrPart(cylGeo(0.64, 0.72, 1.62, 8), stoneWall, 0, 1.27, 0),
+    pbrPart(torusGeo(0.685, 0.030, 6, 16), stoneTrim, 0, 1.22, 0, Math.PI / 2, 0, 0, false)
+  );
+  for (const [rx, rz] of [[-0.48, -0.48], [0.48, -0.48], [-0.48, 0.48], [0.48, 0.48]]) {
+    g.add(pbrPart(boxGeo(0.13, 1.56, 0.13), stoneTrim, rx, 1.26, rz, 0, Math.PI / 4, 0));
+  }
+
+  // 2) 三处面向攻城方（-X 与 ±45° 侧翼）的锻铁十字箭孔窗（内嵌暖红橙自发光火光 userData.lamp = true）
+  for (const ang of [Math.PI, Math.PI * 0.75, -Math.PI * 0.75]) {
+    const sGrp = new THREE.Group();
+    sGrp.rotation.y = ang; // local +X -> ang 方向（Math.PI 时朝 -X！）
+    sGrp.add(
+      pbrPart(boxGeo(0.06, 0.44, 0.18), ironMat, 0.65, 1.62, 0, 0, 0, 0, false),
+      pbrPart(boxGeo(0.06, 0.10, 0.28), ironMat, 0.65, 1.66, 0, 0, 0, 0, false)
+    );
+    const glV = pbrPart(boxGeo(0.072, 0.34, 0.075), slitGlow, 0.655, 1.62, 0, 0, 0, 0, false);
+    const glH = pbrPart(boxGeo(0.072, 0.045, 0.20), slitGlow, 0.655, 1.66, 0, 0, 0, 0, false);
+    glV.userData.lamp = glH.userData.lamp = true;
+    sGrp.add(glV, glH);
+    g.add(sGrp);
+  }
+
+  // 3) 朝向攻城方（-X）的暗黑绯铁皇家纹章盾徽（shieldGrp 旋转 -PI/2 使局部 +Z 严正朝 -X，八角盾徽 100% 饱满对称！）
+  const shieldGrp = new THREE.Group();
+  shieldGrp.position.set(-0.69, 0.96, 0);
+  shieldGrp.rotation.y = -Math.PI / 2;
+  shieldGrp.add(
+    pbrPart(cylGeo(0.24, 0.24, 0.040, 8), ironMat, 0, 0, 0, Math.PI / 2, Math.PI / 8, 0, false),
+    pbrPart(cylGeo(0.19, 0.19, 0.048, 8), crimsonRoof, 0, 0, 0.008, Math.PI / 2, Math.PI / 8, 0, false),
+    pbrPart(boxGeo(0.32, 0.036, 0.030), goldMat, 0, 0, 0.022, 0, 0, 0, false),
+    pbrPart(boxGeo(0.036, 0.34, 0.030), goldMat, 0, 0, 0.022, 0, 0, 0, false),
+    pbrPart(coneGeo(0.040, 0.15, 4), ironMat, -0.14, 0.24, 0.015, 0, 0,  0.34, false),
+    pbrPart(coneGeo(0.040, 0.15, 4), ironMat,  0.14, 0.24, 0.015, 0, 0, -0.34, false)
+  );
+  const shieldGem = pbrPart(octGeo(0.068), slitGlow, 0, 0, 0.042, 0, 0, 0, false);
+  shieldGem.userData.lamp = true;
+  shieldGrp.add(shieldGem);
+  g.add(shieldGrp);
+
+  // 4) 叠涩挑廊石托臂（8 块 Machicolations 悬臂石托）+ 外挑八角垛口战廊 + 8 块带铁刺城垛
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const cGrp = new THREE.Group();
+    cGrp.rotation.y = a;
+    cGrp.add(
+      pbrPart(boxGeo(0.18, 0.24, 0.13), stoneTrim, 0.67, 2.04, 0, 0, 0, 0.24, false),
+      // 垛口石砖 + 顶盖 + 哥特铁棘刺
+      pbrPart(boxGeo(0.15, 0.22, 0.24), stoneWall, 0.72, 2.45, 0),
+      pbrPart(boxGeo(0.18, 0.045, 0.27), stoneTrim, 0.72, 2.57, 0, 0, 0, 0, false),
+      pbrPart(coneGeo(0.028, 0.14, 4), ironMat, 0.72, 2.66, 0, 0, 0, 0, false)
+    );
+    g.add(cGrp);
+  }
+  g.add(
+    pbrPart(cylGeo(0.80, 0.72, 0.26, 8), stoneTrim, 0, 2.22, 0),
+    pbrPart(torusGeo(0.80, 0.026, 6, 16), goldMat, 0, 2.34, 0, Math.PI / 2, 0, 0, false)
+  );
+
+  // 5) 攻城面（-X）双侧垛口暖光壁挂火炬灯笼（userData.lamp = true）
+  for (const sz of [-0.36, 0.36]) {
+    const scGrp = new THREE.Group();
+    scGrp.position.set(-0.79, 2.24, sz);
+    scGrp.add(
+      pbrPart(boxGeo(0.18, 0.036, 0.036), ironMat, -0.04, 0.07, 0, 0, 0, 0, false),
+      pbrPart(coneGeo(0.068, 0.06, 6), ironMat, -0.11, 0.04, 0, 0, 0, 0, false),
+      pbrPart(coneGeo(0.046, 0.044, 6), ironMat, -0.11, -0.09, 0, Math.PI, 0, 0, false)
+    );
+    const lFlame = pbrPart(octGeo(0.068), slitGlow, -0.11, -0.025, 0, 0, 0, 0, false);
+    const lCore  = pbrPart(octGeo(0.042), lampCore, -0.11, -0.025, 0, 0, 0.4, 0, false);
+    lFlame.userData.lamp = lCore.userData.lamp = true;
+    scGrp.add(lFlame, lCore);
+    g.add(scGrp);
+  }
+
+  // 6) 绯红铁脊高耸锥形箭楼尖顶 + 4 道锻铁瓦脊 + 倒钩铁金塔尖（总高 ~3.42）
+  g.add(
+    pbrPart(coneGeo(0.75, 0.80, 8), crimsonRoof, 0, 2.86, 0),
+    pbrPart(torusGeo(0.74, 0.022, 6, 16), ironMat, 0, 2.47, 0, Math.PI / 2, 0, 0, false),
+    pbrPart(cylGeo(0.072, 0.095, 0.07, 8), goldMat, 0, 3.24, 0, 0, 0, 0, false),
+    pbrPart(coneGeo(0.056, 0.22, 4), ironMat, 0, 3.36, 0, 0, Math.PI / 4, 0, false),
+    pbrPart(coneGeo(0.024, 0.12, 4), ironMat, 0, 3.29, -0.075, -0.52, 0, 0, false),
+    pbrPart(coneGeo(0.024, 0.12, 4), ironMat, 0, 3.29,  0.075,  0.52, 0, 0, false)
+  );
+  for (let ri = 0; ri < 4; ri++) {
+    const ra = (ri / 4) * Math.PI * 2 + Math.PI / 4;
+    const ribGrp = new THREE.Group();
+    ribGrp.rotation.y = ra;
+    ribGrp.add(pbrPart(boxGeo(0.028, 0.98, 0.028), ironMat, 0.36, 2.84, 0, 0, 0, 0.72, false));
+    g.add(ribGrp);
+  }
+
+  g.userData.barbicanTower = true;
+  return g;
+}

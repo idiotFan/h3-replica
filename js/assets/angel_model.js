@@ -51,11 +51,11 @@ function getFeatherTexture() {
   const cv = document.createElement('canvas');
   cv.width = 64; cv.height = 128;
   const ctx = cv.getContext('2d');
-  // 象牙香槟羽干渐过渡至细微鎏金羽尖（HDR Bloom 安全，清晰呈现每根雕琢羽翎）
+  // 象牙香槟羽干渐过渡至清朗淡金羽尖（HDR Bloom 安全，清晰呈现每根雕琢羽翎）
   const gr = ctx.createLinearGradient(0, 0, 0, 128);
-  gr.addColorStop(0.00, '#c89b3c');
-  gr.addColorStop(0.18, '#dfcb96');
-  gr.addColorStop(0.55, '#e2d7be');
+  gr.addColorStop(0.00, '#e8c468');
+  gr.addColorStop(0.14, '#ecd79b');
+  gr.addColorStop(0.50, '#e4dac2');
   gr.addColorStop(1.00, '#d5c6a3');
   ctx.fillStyle = gr;
   ctx.fillRect(0, 0, 64, 128);
@@ -227,6 +227,11 @@ export function createSculptedAngel(side = 0) {
     map: featherTex, color: 0xe8d094, roughness: 0.44, metalness: 0.34,
     emissive: 0x6b4b00, emissiveIntensity: 0.08, envMapIntensity: 0.58, side: THREE.DoubleSide,
   });
+  // 外翼羽梢清朗淡金高光饰羽（克制自发光，HDR 下闪耀淡金丝边而绝不过曝）
+  const paleGoldTipMat = new THREE.MeshStandardMaterial({
+    color: 0xf4df9a, roughness: 0.36, metalness: 0.46,
+    emissive: 0x6a4b06, emissiveIntensity: 0.12, envMapIntensity: 0.58, side: THREE.DoubleSide,
+  });
   const bladeMat = new THREE.MeshStandardMaterial({
     color: 0xffeba8, roughness: 0.20, metalness: 0.52,
     emissive: 0xf59e0b, emissiveIntensity: 0.72, envMapIntensity: 0.72,
@@ -271,7 +276,17 @@ export function createSculptedAngel(side = 0) {
   const fauldRib1 = makePart(geoOf('ang_fauld1', () => new THREE.TorusGeometry(0.184, 0.028, 8, 16)), goldMat, 0, 0.09, 0, Math.PI / 2);
   const fauldRib2 = makePart(geoOf('ang_fauld2', () => new THREE.TorusGeometry(0.176, 0.026, 8, 16)), goldMat, 0, 0.18, 0, Math.PI / 2);
   const waistBelt = makePart(geoOf('ang_belt', () => new THREE.CylinderGeometry(0.205, 0.205, 0.125, 14)), goldMat, 0, 0.00, 0);
-  const beltBuckle = makePart(geoOf('ang_buckle', () => new THREE.OctahedronGeometry(0.062, 0)), bladeMat, 0, 0.00, 0.215, 0, 0, 0, false);
+  // 浮雕分层腰带圣徽扣（八角金座 + 阵营深色珐琅凹嵌 + 细金十字饰条 + 中心圣光棱晶，饱满立体深度）
+  const beltMedallion = new THREE.Group();
+  beltMedallion.position.set(0, 0.00, 0.206);
+  beltMedallion.add(
+    makePart(geoOf('ang_bmed_base', () => new THREE.CylinderGeometry(0.088, 0.094, 0.022, 8)), goldMat, 0, 0, 0, Math.PI / 2, Math.PI / 8, 0, false),
+    makePart(geoOf('ang_bmed_ring', () => new THREE.TorusGeometry(0.082, 0.013, 6, 16)), goldMat, 0, 0, 0.012, 0, 0, 0, false),
+    makePart(geoOf('ang_bmed_enamel', () => new THREE.CylinderGeometry(0.068, 0.068, 0.024, 8)), accentMat, 0, 0, 0.006, Math.PI / 2, Math.PI / 8, 0, false),
+    makePart(geoOf('ang_bmed_bar_h', () => new THREE.BoxGeometry(0.128, 0.015, 0.014)), goldMat, 0, 0, 0.018, 0, 0, 0, false),
+    makePart(geoOf('ang_bmed_bar_v', () => new THREE.BoxGeometry(0.015, 0.128, 0.014)), goldMat, 0, 0, 0.018, 0, 0, 0, false),
+    makePart(geoOf('ang_buckle', () => new THREE.OctahedronGeometry(0.044, 0)), bladeMat, 0, 0, 0.026, 0, 0, 0, false)
+  );
   const tabardF = makePart(geoOf('ang_tabard', () => new THREE.BoxGeometry(0.15, 0.56, 0.036)), sashMat, 0, -0.32, 0.275, -0.255);
   const tabardTrim = makePart(geoOf('ang_ttrim', () => new THREE.BoxGeometry(0.175, 0.055, 0.044)), goldMat, 0, -0.57, 0.340, -0.255);
   const tabardStripe = makePart(geoOf('ang_tstripe', () => new THREE.BoxGeometry(0.032, 0.48, 0.042)), goldMat, 0, -0.32, 0.283, -0.255);
@@ -296,7 +311,7 @@ export function createSculptedAngel(side = 0) {
   const kneeR = makePart(kneeGeo, goldMat, 0.10, -0.38, 0.085);
   const bootL = makePart(geoOf('ang_boot', () => new THREE.BoxGeometry(0.095, 0.085, 0.17)), goldMat, -0.10, -0.68, 0.06);
   const bootR = makePart(geoOf('ang_boot', () => new THREE.BoxGeometry(0.095, 0.085, 0.17)), goldMat, 0.10, -0.68, 0.06);
-  bPelvis.add(skirt, skirtHem, abdomenCore, waistJointBall, fauldRib1, fauldRib2, waistBelt, beltBuckle, tabardF, tabardTrim, tabardStripe, legL, legR, kneeL, kneeR, bootL, bootR);
+  bPelvis.add(skirt, skirtHem, abdomenCore, waistJointBall, fauldRib1, fauldRib2, waistBelt, beltMedallion, tabardF, tabardTrim, tabardStripe, legL, legR, kneeL, kneeR, bootL, bootR);
 
   // 3) 胸甲：象牙白精锻胸腹甲 + 鎏金雕花胸甲片 + 浮雕金日轮十字花丝胸徽（Embossed golden sunburst cross filigree crest）+ 颈柱
   const cuirass = makePart(geoOf('ang_chest', () => new THREE.CylinderGeometry(0.228, 0.172, 0.50, 14)), ivoryMat, 0, 0.06, 0);
@@ -584,7 +599,8 @@ export function createSculptedAngel(side = 0) {
       cov.scale.set(0.92, 0.44 + t * 0.14, 1);
       inBone.add(cov);
     }
-    // 外翼 6 根修长弯弧渐细主飞羽（Primary flight feathers）
+    // 外翼 6 根修长弯弧渐细主飞羽 + 外缘淡金羽梢高光刃羽（Primary flight feathers + pale-gold outer tips）
+    const tipAccentGeo = geoOf('ang_fth_tip_hl', () => new THREE.ConeGeometry(0.024, 0.26, 4));
     for (let i = 0; i < 6; i++) {
       const t = i / 5;
       const f = makePart(primGeo, featherMat,
@@ -594,6 +610,10 @@ export function createSculptedAngel(side = 0) {
         0.13, -dir * 0.18, -dir * (0.94 + t * 0.60)
       );
       f.scale.set(1.20 - t * 0.18, 1.32 - t * 0.26, 1);
+      // 紧贴每根主飞羽梢端的淡金羽尖细饰（随外翼骨骼同步扇动，零过曝）
+      const tipHl = makePart(tipAccentGeo, paleGoldTipMat, dir * 0.012, 0.32, -0.022, 0, Math.PI / 4, -dir * 0.08, false);
+      tipHl.scale.set(0.85, 1.0, 0.32);
+      f.add(tipHl);
       outBone.add(f);
     }
     // 外翼 4 根金尖外覆羽（衔接翼关节零缝隙，增添层次光泽）
