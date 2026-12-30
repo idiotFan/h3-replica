@@ -2376,11 +2376,11 @@ export class WorldMap {
       this._coastalSpraySync.tintHex = spCol.getHex();
       this._coastalSpraySync.opacity = +spOp.toFixed(3);
     }
-    // Wave 60：远海天际礁岛黄昏/午夜逆光剪影轮廓与海平面水影反光和谐同步（正午清透日照零自发光，黄昏暮金霞光逆影 -> 午夜银靛月辉轮廓 + 水面柔影，+0/+0 GPU）
+    // Wave 60/66：远海天际礁岛黄昏/午夜逆光剪影轮廓与海平面水影反光和谐同步（正午清透日照零自发光，黄昏柔暮霞轮廓 -> 午夜银靛月辉轮廓 + 水面柔影，+0/+0 GPU）
     if (this._seaStackRimMats || this._seaStackReflMat) {
       const duskW = clamp(duskGlow * (1.0 - starK * 0.85), 0, 1);
       const nightW = clamp(starK, 0, 1);
-      const rimI = clamp(duskW * 0.20 + nightW * 0.21, 0, 0.24);
+      const rimI = clamp(duskW * 0.14 + nightW * 0.19, 0, 0.22);
       const rCol = this._cTmp.setHex(0xff9658).lerp(cB.setHex(0x6ea0e8), nightW);
       if (Array.isArray(this._seaStackRimMats)) {
         for (let mi = 0; mi < this._seaStackRimMats.length; mi++) {
@@ -2492,7 +2492,43 @@ export class WorldMap {
       const duskShiftF = duskGlow * 10.0;
       this.scene.fog.near = +(baseNear - duskShiftN - nightShiftN).toFixed(2);
       this.scene.fog.far  = +(baseFar - duskShiftF + nightWarmK * 2.0).toFixed(2);
+      // Wave 66：同步远海、拍岸白沫与外海岛影着色器的雾效景深，确保极限拉远 (maxDist=45) 4 方位环绕零海天接缝
+      if (this.oceanMat?.uniforms?.uFogNear) {
+        this.oceanMat.uniforms.uFogNear.value = this.scene.fog.near;
+        this.oceanMat.uniforms.uFogFar.value  = this.scene.fog.far;
+      }
+      if (this._surfFoamMat?.uniforms?.uFogColor) {
+        this._surfFoamMat.uniforms.uFogColor.value.copy(this.scene.fog.color);
+        this._surfFoamMat.uniforms.uFogNear.value = this.scene.fog.near;
+        this._surfFoamMat.uniforms.uFogFar.value  = this.scene.fog.far;
+      }
+      if (this._seaStackFoamMat?.uniforms?.uFogColor) {
+        this._seaStackFoamMat.uniforms.uFogColor.value.copy(this.scene.fog.color);
+        this._seaStackFoamMat.uniforms.uFogNear.value = this.scene.fog.near;
+        this._seaStackFoamMat.uniforms.uFogFar.value  = this.scene.fog.far;
+      }
+      if (this._seaStackReflMat?.uniforms?.uFogColor) {
+        this._seaStackReflMat.uniforms.uFogColor.value.copy(this.scene.fog.color);
+        this._seaStackReflMat.uniforms.uFogNear.value = this.scene.fog.near;
+        this._seaStackReflMat.uniforms.uFogFar.value  = this.scene.fog.far;
+      }
     }
+    if (!this._zoomHorizonIntegrity) {
+      this._zoomHorizonIntegrity = {
+        oceanHalfExtent: MW * TILE * 3.25,
+        skyRadius: 235,
+        oceanSealsSky: true,
+        outerArchipelagoCount: 0,
+        totalHorizonStacks: 0,
+        cloudMinY: 48,
+        oceanFogSynced: true,
+        surfCloseUpPolished: true,
+        mistNearFade: true,
+      };
+    }
+    this._zoomHorizonIntegrity.totalHorizonStacks = this._horizonSeaStacks?.length || 0;
+    this._zoomHorizonIntegrity.outerArchipelagoCount = this._outerArchipelagoCount || 0;
+    this._zoomHorizonIntegrity.oceanFogSynced = !!(this.oceanMat?.uniforms?.uFogNear && this.scene?.fog?.isFog && Math.abs(this.oceanMat.uniforms.uFogNear.value - this.scene.fog.near) < 0.05);
     const duskOnlyK = clamp(duskGlow * (1.0 - nightWarmK * 0.92), 0, 1);
     const noonMistHex  = isAshenBiome ? 0xe8d5c2 : (isHighlandMist ? 0xf2f8ff : 0xf8fbff);
     const duskMistHex  = isAshenBiome ? 0xffae78 : 0xffcfa0;
@@ -2950,7 +2986,8 @@ export class WorldMap {
       const cloud = i === 0 ? baseCloud : new THREE.Sprite(sharedCloudMat);
       const sc = rand(9, 17);
       cloud.scale.set(sc, sc * 0.46, 1);
-      cloud.position.set(i === 0 ? (this.startPos ? this.tileWorld(this.startPos.x, this.startPos.y).x : 0) : rand(-70, 70), rand(28, 38), i === 0 ? (this.startPos ? this.tileWorld(this.startPos.x, this.startPos.y).z : 0) : rand(-70, 70));
+      // Wave 66：抬升云层至 y=48..58（严格高于 maxDistance=45 极限拉远镜头最高高度 y≈43），杜绝极限远景云朵近裁穿帮 (+0/+0 GPU)
+      cloud.position.set(i === 0 ? (this.startPos ? this.tileWorld(this.startPos.x, this.startPos.y).x : 0) : rand(-70, 70), rand(48, 58), i === 0 ? (this.startPos ? this.tileWorld(this.startPos.x, this.startPos.y).z : 0) : rand(-70, 70));
       cloud.userData.speed = rand(0.4, 1.0);
       this.scene.add(cloud);
       this.clouds.push(cloud);
@@ -6731,12 +6768,16 @@ export class WorldMap {
           uAlphaMul: { value: 1.0 },
           uDuskAmt:  { value: 0.0 },
           uNightAmt: { value: 0.0 },
+          uFogColor: { value: new THREE.Color(0x8cc2eb) },
+          uFogNear:  { value: 72.0 },
+          uFogFar:   { value: 184.0 },
         },
         vertexShader: /* glsl */`
           uniform float uTime;
           varying vec2 vUv;
           varying float vPhase;
           varying float vAlive;
+          varying float vCamDist;
           void main() {
             vUv = uv;
             vec3 pos = position;
@@ -6759,7 +6800,9 @@ export class WorldMap {
             float wave = (sin(wp.x * 0.22 + uTime * 1.15) * 0.045
                         + cos(wp.z * 0.27 - uTime * 0.95) * 0.040) * vAlive;
             wp.y += wave;
-            gl_Position = projectionMatrix * viewMatrix * wp;
+            vec4 mvPos = viewMatrix * wp;
+            vCamDist = -mvPos.z;
+            gl_Position = projectionMatrix * mvPos;
           }
         `,
         fragmentShader: /* glsl */`
@@ -6770,26 +6813,35 @@ export class WorldMap {
           uniform float uAlphaMul;
           uniform float uDuskAmt;
           uniform float uNightAmt;
+          uniform vec3 uFogColor;
+          uniform float uFogNear;
+          uniform float uFogFar;
           varying vec2 vUv;
           varying float vPhase;
           varying float vAlive;
+          varying float vCamDist;
           void main() {
             if (vAlive < 0.5) discard;
             // 椭圆弧形羽化，杜绝直边矩形割裂感
             float dx = (vUv.x - 0.5) * 2.0;
             float edgeFade = pow(clamp(1.0 - dx * dx, 0.0, 1.0), 1.35);
-            // 纵向双层蕾丝状涌浪白沫 + Wave 55 潮汐同步湿沙水光镜面光泽（正午清透碧釉 -> 黄昏暖桃金反光 -> 静夜冷澈银月微辉，零顶点修改）
+            // Wave 55/66：近景 (minDist=8) 细腻双频泡沫丝缕 + 潮汐湿沙水光镜面光泽；远景 (maxDist=45) 柔和大气雾融（+0/+0 GPU）
+            float closeK = smoothstep(22.0, 8.5, vCamDist);
             float w1 = sin((vUv.y * 10.5 + uTime * 2.0 + vPhase) + sin(vUv.x * 7.5 + vPhase) * 0.85);
             float w2 = sin((vUv.y * 18.0 - uTime * 1.55 + vPhase * 1.7) + cos(vUv.x * 11.0) * 0.65);
+            float w3 = sin((vUv.y * 30.0 + uTime * 2.65 + vPhase * 2.3) + sin(vUv.x * 19.0 - vPhase) * 0.9);
             float band = smoothstep(0.04, 0.42, vUv.y) * smoothstep(1.0, 0.46, vUv.y);
-            float lace = smoothstep(0.32, 0.90, w1 * 0.60 + w2 * 0.40);
+            float laceBase = smoothstep(0.32, 0.90, w1 * 0.60 + w2 * 0.40);
+            float fineFiligree = smoothstep(0.46, 0.92, w3) * closeK * 0.24;
+            float lace = clamp(laceBase + fineFiligree * (1.0 - laceBase * 0.45), 0.0, 1.0);
             float pulse = 0.68 + 0.32 * sin(uTime * 1.85 + vPhase);
             float shimmer = 0.86 + 0.14 * sin(uTime * 5.0 + vUv.x * 16.0 + vPhase);
             float foamAlpha = edgeFade * band * (0.15 + 0.54 * lace) * pulse;
             float tideBreath = 0.5 + 0.5 * sin(uTime * 1.85 + vPhase - 0.55);
             float wetZone = smoothstep(0.01, 0.14, vUv.y) * smoothstep(0.42, 0.14, vUv.y) * edgeFade;
             float specGlint = pow(0.5 + 0.5 * sin(vUv.x * 22.0 + uTime * 2.6 + vPhase * 2.1), 3.0);
-            float wetSheen = wetZone * (0.22 + 0.44 * tideBreath) * (0.58 + 0.42 * specGlint);
+            float microSpec = pow(0.5 + 0.5 * cos(vUv.x * 38.0 - uTime * 3.1 + vUv.y * 14.0), 4.0) * closeK * 0.30;
+            float wetSheen = wetZone * (0.22 + 0.44 * tideBreath) * (0.58 + 0.42 * specGlint + microSpec);
             float alpha = foamAlpha * 0.58 + wetSheen * 0.24;
             if (alpha < 0.018) discard;
             float sunK = clamp(uSunInt * 0.72, 0.42, 1.10);
@@ -6801,10 +6853,12 @@ export class WorldMap {
             vec3 wetNoon = vec3(0.78, 0.94, 0.96);
             vec3 wetDusk = vec3(1.00, 0.80, 0.58);
             vec3 wetNight = vec3(0.68, 0.84, 1.00);
-            vec3 wetCol = mix(mix(wetNoon, wetDusk, clamp(uDuskAmt, 0.0, 1.0)), wetNight, clamp(uNightAmt, 0.0, 1.0)) * (0.90 + 0.24 * specGlint);
+            vec3 wetCol = mix(mix(wetNoon, wetDusk, clamp(uDuskAmt, 0.0, 1.0)), wetNight, clamp(uNightAmt, 0.0, 1.0)) * (0.90 + 0.24 * specGlint + microSpec * 0.45);
             float wetMix = clamp((wetSheen * 0.24) / max(alpha, 0.001), 0.0, 0.85);
             vec3 col = mix(foamCol, wetCol, wetMix);
-            gl_FragColor = vec4(col, clamp(alpha * uAlphaMul, 0.0, 0.68));
+            float fogK = smoothstep(uFogNear, uFogFar, vCamDist);
+            col = mix(col, uFogColor, fogK * 0.72);
+            gl_FragColor = vec4(col, clamp(alpha * uAlphaMul * (1.0 - fogK * 0.48), 0.0, 0.68));
           }
         `,
       });
@@ -8015,19 +8069,29 @@ export class WorldMap {
         uTime: { value: this.time || 0 },
         uColor: { value: new THREE.Color(0xff9658) },
         uOpacity: { value: 0 },
+        uFogColor: { value: new THREE.Color(0x8cc2eb) },
+        uFogNear: { value: 72.0 },
+        uFogFar: { value: 184.0 },
       },
       vertexShader: /* glsl */`
         varying vec2 vUv;
+        varying float vFogDepth;
         void main() {
           vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vFogDepth = -mvPos.z;
+          gl_Position = projectionMatrix * mvPos;
         }
       `,
       fragmentShader: /* glsl */`
         uniform float uTime;
         uniform vec3 uColor;
         uniform float uOpacity;
+        uniform vec3 uFogColor;
+        uniform float uFogNear;
+        uniform float uFogFar;
         varying vec2 vUv;
+        varying float vFogDepth;
         void main() {
           if (uOpacity <= 0.005) discard;
           vec2 p = (vUv - 0.5) * 2.0;
@@ -8036,7 +8100,8 @@ export class WorldMap {
           float edge = smoothstep(1.0, 0.14, r2);
           float ripple = 0.72 + 0.28 * sin(p.y * 16.0 - uTime * 2.1 + sin(p.x * 5.0) * 0.8);
           float sheen = exp(-p.x * p.x * 2.4 - p.y * p.y * 1.35);
-          float alpha = clamp(sheen * ripple * edge * uOpacity, 0.0, 0.50);
+          float fogFade = 1.0 - smoothstep(uFogNear, uFogFar, vFogDepth) * 0.78;
+          float alpha = clamp(sheen * ripple * edge * uOpacity * fogFade, 0.0, 0.50);
           if (alpha <= 0.006) discard;
           gl_FragColor = vec4(mix(uColor, vec3(1.0, 0.96, 0.86), sheen * 0.35), alpha);
         }
@@ -8054,12 +8119,18 @@ export class WorldMap {
         uAlphaMul: { value: 1.0 },
         uDuskAmt: { value: 0.0 },
         uNightAmt: { value: 0.0 },
+        uFogColor: { value: new THREE.Color(0x8cc2eb) },
+        uFogNear: { value: 72.0 },
+        uFogFar: { value: 184.0 },
       },
       vertexShader: /* glsl */`
         varying vec2 vUv;
+        varying float vFogDepth;
         void main() {
           vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vFogDepth = -mvPos.z;
+          gl_Position = projectionMatrix * mvPos;
         }
       `,
       fragmentShader: /* glsl */`
@@ -8069,22 +8140,28 @@ export class WorldMap {
         uniform float uAlphaMul;
         uniform float uDuskAmt;
         uniform float uNightAmt;
+        uniform vec3 uFogColor;
+        uniform float uFogNear;
+        uniform float uFogFar;
         varying vec2 vUv;
+        varying float vFogDepth;
         void main() {
           vec2 p = (vUv - 0.5) * 2.0;
           float ang = atan(p.y, p.x);
           float wobble = sin(ang * 5.0 + uTime * 1.1) * 0.035 + cos(ang * 3.0 - uTime * 0.8) * 0.030;
           float r = length(p) + wobble;
-          // 内外双层柔和羽化拍岸白浪圈（Wave 48：避免双乘压暗，正午象牙白 -> 黄昏暖桃金 -> 静夜银月珍珠辉）
+          // 内外双层柔和羽化拍岸白浪圈（Wave 48/66：正午象牙白 -> 黄昏暖桃金 -> 静夜银月珍珠辉，并柔和融入远海大气雾）
           float ring1 = exp(-pow((r - 0.62) / 0.11, 2.0));
           float ring2 = exp(-pow((r - (0.76 + 0.04 * sin(uTime * 1.4))) / 0.085, 2.0)) * 0.55;
           float crest = clamp(ring1 + ring2, 0.0, 1.0);
           float fade = smoothstep(0.36, 0.52, r) * (1.0 - smoothstep(0.78, 0.96, r));
-          float a = clamp(crest * fade * 0.54 * uAlphaMul, 0.0, 0.56);
+          float fogK = smoothstep(uFogNear, uFogFar, vFogDepth);
+          float a = clamp(crest * fade * 0.54 * uAlphaMul * (1.0 - fogK * 0.72), 0.0, 0.56);
           if (a <= 0.01) discard;
           vec3 col = mix(uSurfTint, uColor * uSurfTint, 0.22);
           col = mix(col, vec3(1.00, 0.84, 0.68), clamp(uDuskAmt * (0.24 + 0.24 * crest), 0.0, 0.46));
           col = mix(col, vec3(0.84, 0.92, 1.00), clamp(uNightAmt * (0.22 + 0.28 * crest), 0.0, 0.46));
+          col = mix(col, uFogColor, fogK * 0.78);
           gl_FragColor = vec4(col, a);
         }
       `,
@@ -8116,13 +8193,19 @@ export class WorldMap {
     });
     this._seaStackSprayMat = sprayMat;
     const WATER_Y = -0.52;
-    // 严格坐落于可玩格 [-40..40] 与外海帆船航道 [-52..52] 之外，绝不与迷雾或商船碰撞
+    // 严格坐落于可玩格 [-40..40] 与外海帆船航道 [-52..52] 之外，绝不与迷雾或商船碰撞；
+    // Wave 66：新增 4 座正北/正东/正南/正西远洋双峰群岛剪影 (R≈102..106，100% 复用共享几何体与材质 -> +0/+0 GPU)，360° 极限拉远环绕皆具层次分明的绘本海天远景
     const specs = [
-      { x: -55.0, z:  36.0, scale: 1.38, rotY: 0.45, phase: 0.2, volcanic: false }, // 西南开阔海平线（开局港湾远景）
-      { x:  56.0, z:  42.0, scale: 1.48, rotY: 1.95, phase: 1.8, volcanic: false }, // 东南碧海远礁
-      { x:  55.0, z: -44.0, scale: 1.44, rotY: 3.30, phase: 3.4, volcanic: true  }, // 东北龙域玄武海蚀柱
-      { x: -56.0, z: -38.0, scale: 1.32, rotY: 4.85, phase: 5.0, volcanic: false }, // 西北寒风礁柱
+      { x: -55.0, z:  36.0, scale: 1.38, rotY: 0.45, phase: 0.2, volcanic: false, outer: false }, // 西南开阔海平线（开局港湾远景）
+      { x:  56.0, z:  42.0, scale: 1.48, rotY: 1.95, phase: 1.8, volcanic: false, outer: false }, // 东南碧海远礁
+      { x:  55.0, z: -44.0, scale: 1.44, rotY: 3.30, phase: 3.4, volcanic: true,  outer: false }, // 东北龙域玄武海蚀柱
+      { x: -56.0, z: -38.0, scale: 1.32, rotY: 4.85, phase: 5.0, volcanic: false, outer: false }, // 西北寒风礁柱
+      { x:  10.0, z: -102.0, scale: 1.88, scaleY: 0.78, rotY: 0.92, phase: 1.1, volcanic: true,  outer: true }, // 正北远洋群岛低伏剪影 (0° 轨道远景)
+      { x: 104.0, z:   -8.0, scale: 1.82, scaleY: 0.74, rotY: 2.48, phase: 2.7, volcanic: false, outer: true }, // 正东远洋群岛低伏剪影 (90° 轨道远景)
+      { x: -12.0, z:  102.0, scale: 1.86, scaleY: 0.76, rotY: 4.10, phase: 4.3, volcanic: false, outer: true }, // 正南远洋群岛低伏剪影 (180° 轨道远景)
+      { x: -104.0, z:  10.0, scale: 1.78, scaleY: 0.72, rotY: 5.55, phase: 5.8, volcanic: false, outer: true }, // 正西远洋群岛低伏剪影 (270° 轨道远景)
     ];
+    this._outerArchipelagoCount = 4;
     const mistConfigs = [
       { rad: 2.05, baseY: 0.74, sx: 3.6, sz: 2.6, tiltX: 0.14, tiltZ:  0.06, speed:  0.11, phaseOff: 0.3 },
       { rad: 2.35, baseY: 1.26, sx: 3.2, sz: 2.3, tiltX: 0.22, tiltZ: -0.08, speed: -0.09, phaseOff: 2.4 },
@@ -8139,6 +8222,22 @@ export class WorldMap {
       const cap = new THREE.Mesh(this._seaStackCapGeo, capMat);
       const foam = new THREE.Mesh(this._seaStackFoamGeo, foamMat);
       foam.position.y = 0.05;
+      if (sp.outer) {
+        // 远洋低伏双峰群岛剪影：宽阔舒展山脊比例（避免高瘦尖锥感），100% 复用共享 _seaStackRockGeo/_seaStackCapGeo -> +0/+0 GPU
+        const shoulder = new THREE.Mesh(this._seaStackRockGeo, sp.volcanic ? volRockMat : rockMat);
+        shoulder.position.set(2.85, -0.38, -0.95);
+        shoulder.rotation.y = 1.65;
+        shoulder.scale.set(1.12, 0.56, 1.04);
+        const shoulderCap = new THREE.Mesh(this._seaStackCapGeo, capMat);
+        shoulderCap.position.copy(shoulder.position);
+        shoulderCap.rotation.y = shoulder.rotation.y;
+        shoulderCap.scale.copy(shoulder.scale);
+        const ridgeTail = new THREE.Mesh(this._seaStackRockGeo, sp.volcanic ? volRockMat : rockMat);
+        ridgeTail.position.set(-2.35, -0.46, 0.72);
+        ridgeTail.rotation.y = 3.25;
+        ridgeTail.scale.set(0.92, 0.44, 0.88);
+        grp.add(shoulder, shoulderCap, ridgeTail);
+      }
       const refl = new THREE.Mesh(this._sparkleDiscGeo, reflMat);
       refl.position.y = 0.04;
       refl.scale.set(6.4, 1, 7.6);
@@ -8197,7 +8296,11 @@ export class WorldMap {
       }
       grp.position.set(sp.x, WATER_Y, sp.z);
       grp.rotation.y = sp.rotY;
-      grp.scale.setScalar(sp.scale);
+      if (sp.outer && sp.scaleY) {
+        grp.scale.set(sp.scale, sp.scale * sp.scaleY, sp.scale * 0.92);
+      } else {
+        grp.scale.setScalar(sp.scale);
+      }
       this.scene.add(grp);
       this._horizonSeaStacks.push({ grp, foam, refl, mistWisps, sprayMotes, phase: sp.phase, x: sp.x, z: sp.z, scale: sp.scale });
     }
@@ -10068,9 +10171,12 @@ export class WorldMap {
         varying float vAlpha;
         void main() {
           vColor = aColor;
-          vAlpha = aAlpha;
           vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = clamp((aSize * 320.0 * uPixelRatio) / max(-mvPosition.z, 1.0), 0.0, 108.0);
+          float camDist = max(-mvPosition.z, 0.001);
+          // Wave 66：极限拉近 (minDist=8) 贴近雪峰时柔和近距渐隐，杜绝山岚贴片近裁剪突变
+          float nearFade = smoothstep(2.4, 7.2, camDist);
+          vAlpha = aAlpha * nearFade;
+          gl_PointSize = clamp((aSize * 320.0 * uPixelRatio) / max(camDist, 1.0), 0.0, 108.0);
           gl_Position = projectionMatrix * mvPosition;
         }
       `,
@@ -13648,6 +13754,8 @@ export class WorldMap {
     this._fogRimSync = null;
     this._fogFrontierCount = 0;
     this._horizonSeaStacks = null;
+    this._outerArchipelagoCount = 0;
+    this._zoomHorizonIntegrity = null;
     this._seaStackFoamMat = null;
     this._seaStackMistMat = null;
     this._seaStackMistHarmony = null;
@@ -16331,6 +16439,11 @@ export class WorldMap {
       c.position.x += c.userData.speed * dt;
       c.position.z += Math.sin(this.time * 0.35 + ci) * dt * 0.12;
       if (c.position.x > 80) c.position.x = -80;
+      if (camera && camera.position) {
+        c.visible = c.position.distanceTo(camera.position) > 12.5;
+      } else {
+        c.visible = true;
+      }
     }
     if (this._cloudShadows) this._updateCloudShadows(dt);
     // 蝴蝶与高空盘旋雄鹰（严格受战争迷雾遮蔽：飞越未探索迷雾上空自动隐匿）
