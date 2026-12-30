@@ -2081,11 +2081,11 @@ export class UI {
       const BASE_GROWTH_MAP = { pikeman: 6, archer: 4 };
 
       const tabsHtml = `
-        <div class="tab-bar">
-          <button class="tab-btn ${activeTab === 'recruit' ? 'active' : ''}" data-tab="recruit">${icon('sword', 13)} ${i18nT('castle.tab.recruit', '招募与升级')}</button>
-          <button class="tab-btn ${activeTab === 'build' ? 'active' : ''}" data-tab="build">${icon('castle', 13)} ${i18nT('castle.tab.build', '城镇建设')} (${Object.values(bld).filter(Boolean).length})</button>
-          <button class="tab-btn ${activeTab === 'tavern' ? 'active' : ''}" data-tab="tavern">${icon('hero', 13)} ${i18nT('castle.tab.tavern', '酒馆招将')} (${(state.heroes?.length || 1)}/3)</button>
-          <button class="tab-btn ${activeTab === 'market' ? 'active' : ''}" data-tab="market">${icon('gold', 13)} ${i18nT('castle.tab.market', '市场与铁匠铺')}</button>
+        <div class="tab-bar" role="tablist" aria-label="${i18nT('tab.castleAria', '城堡功能页签')}">
+          <button type="button" role="tab" aria-selected="${activeTab === 'recruit' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'recruit' ? 'active' : ''}" data-tab="recruit" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}">${icon('sword', 13)} ${i18nT('castle.tab.recruit', '招募与升级')}</button>
+          <button type="button" role="tab" aria-selected="${activeTab === 'build' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'build' ? 'active' : ''}" data-tab="build" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}">${icon('castle', 13)} ${i18nT('castle.tab.build', '城镇建设')} (${Object.values(bld).filter(Boolean).length})</button>
+          <button type="button" role="tab" aria-selected="${activeTab === 'tavern' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'tavern' ? 'active' : ''}" data-tab="tavern" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}">${icon('hero', 13)} ${i18nT('castle.tab.tavern', '酒馆招将')} (${(state.heroes?.length || 1)}/3)</button>
+          <button type="button" role="tab" aria-selected="${activeTab === 'market' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'market' ? 'active' : ''}" data-tab="market" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}">${icon('gold', 13)} ${i18nT('castle.tab.market', '市场与铁匠铺')}</button>
         </div>`;
 
       let bodyHtml = '';
@@ -4003,7 +4003,7 @@ export class UI {
         i18nT('camp.stepper.ch3', '终章 焦土终焉'),
       ];
       const romanMap = ['I', 'II', 'III'];
-      const stepperHtml = `<div id="camp-stepper" class="camp-stepper">` +
+      const stepperHtml = `<div id="camp-stepper" class="camp-stepper" role="tablist" data-kbd-mode="focus" aria-label="${i18nT('tab.campStepAria', '三部曲战役章节导航')}">` +
         CAMPAIGN_CHAPTERS.map((c, idx) => {
           const unlocked = c.chapter <= prog.unlockedChapter;
           const cleared = !!prog.cleared[c.chapter];
@@ -4015,7 +4015,7 @@ export class UI {
           const conn = idx < 2
             ? `<div class="camp-step-line ${cleared ? 'is-lit' : ''}" aria-hidden="true"><span>→</span></div>`
             : '';
-          return `<button type="button" class="camp-step-node ${stateCls}" data-camp-step="${c.chapter}" ${unlocked ? '' : 'disabled'}>
+          return `<button type="button" role="tab" aria-selected="${isCurrent ? 'true' : 'false'}" class="camp-step-node ${stateCls}" data-camp-step="${c.chapter}" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}" ${unlocked ? '' : 'disabled'}>
             <span class="camp-step-orb">${cleared ? '✔' : romanMap[idx]}</span>
             <span class="camp-step-txt"><b>${stepLabels[idx]}</b><small>${statusSub}</small></span>
           </button>${conn}`;
@@ -4131,7 +4131,7 @@ export class UI {
       const bonusHtml = bonuses.map((b, i) => {
         const bi = campaignBonusInfo(b);
         return `
-        <div class="card camp-decree-card ${i === pickedIdx ? 'card-built is-selected' : ''}" data-camp-bonus="${i}">
+        <div class="card camp-decree-card ${i === pickedIdx ? 'card-built is-selected' : ''}" role="tab" tabindex="0" aria-selected="${i === pickedIdx ? 'true' : 'false'}" data-camp-bonus="${i}" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}">
           <div class="camp-decree-top">
             <span class="camp-decree-ribbon"><kbd class="sp-key">${i + 1}</kbd> ${en ? 'Decree' : '诏令'} ${decreeNum[i] || (i + 1)}</span>
             ${i === pickedIdx ? `<span class="camp-decree-check">${en ? '✔ Selected' : '✔ 已颁行'}</span>` : `<span class="camp-decree-pick">${en ? 'Click to select' : '点击择定'}</span>`}
@@ -4160,7 +4160,7 @@ export class UI {
            <span><b>${en ? 'Returning Veteran Commander: ' : '历战英雄回归：'}</b>${heroShortName(ch)} Lv.${ch.level} ${en ? `(ATK ${ch.atk} DEF ${ch.def} MP ${ch.mpMax} · ${ch.artifacts?.length || 0} Relics) marches to war!` : `（攻${ch.atk} 防${ch.def} 魔${ch.mpMax} · 神器 ${ch.artifacts?.length || 0} 件）将率军出征！`}</span>
          </div>` : ''}
          <div class="sec-title" style="margin-top:4px">${i18nT('camp.decree', '✦ 皇室战前诏令（三选一开局赏赐）')}</div>
-         <div class="cards-wide camp-decree-grid">${bonusHtml}</div>
+         <div class="cards-wide camp-decree-grid" role="tablist" aria-label="${i18nT('tab.campDecreeAria', '皇室战前诏令选择')}">${bonusHtml}</div>
          <div class="modal-btns" style="margin-top:12px">
            <button id="btn-camp-back" class="btn-gold">${en ? 'Back to Chapters' : '返回章节'}</button>
            <button id="btn-camp-launch" class="btn-gold btn-primary">${en ? '⚔ Launch Campaign' : '⚔ 挥师出征'}</button>
@@ -4207,10 +4207,10 @@ export class UI {
     };
     const traitList = UNIT_TRAITS[st.type] || [];
     const traitBadgesHtml = traitList.length
-      ? `<div class="cdx-trait-badges" style="margin-bottom:7px">${traitList.map(tr => `<span class="cdx-trait-badge ${traitTone(tr.id)}" title="${tr.desc}">✦ ${traitName(tr.id, tr.name)}</span>`).join('')}</div>`
+      ? `<div class="cdx-trait-badges" style="margin-bottom:7px">${traitList.map(tr => `<span class="cdx-trait-badge ${traitTone(tr.id)}" title="${traitDesc(tr.id, tr.desc)}">✦ ${traitName(tr.id, tr.name)}</span>`).join('')}</div>`
       : '';
     const traits = traitList.map(tr =>
-      `<div class="wm-leg-row"><span><b style="color:var(--gold)">✦ ${traitName(tr.id, tr.name)}</b></span><span style="text-align:right">${en ? traitName(tr.id, tr.name) : tr.desc}</span></div>`
+      `<div class="wm-leg-row"><span><b style="color:var(--gold)">✦ ${traitName(tr.id, tr.name)}</b></span><span style="text-align:right">${traitDesc(tr.id, tr.desc)}</span></div>`
     ).join('') || `<div style="font-size:12px;color:var(--text-dim)">${en ? 'Standard disciplined combat stack' : '标准精锐作战编队'}</div>`;
 
     const hpPct = Math.max(0, Math.min(100, Math.round((st.topHP / Math.max(1, t.hp)) * 100)));
@@ -4874,19 +4874,20 @@ export class UI {
       const emptyTip = (body.includes('class="card')) ? '' : `<div class="barracks" style="justify-content:center"><span>${i18nT('cdx.empty', '未检索到匹配的图鉴条目，请尝试其他关键词')}</span></div>`;
       this.openModal(
         `<div class="modal-title">${icon('book', 20)} ${i18nT('codex.title', '英雄无敌百科图鉴')}</div>
-         <div class="tab-bar">
-           <button class="tab-btn ${tab === 'units' ? 'active' : ''}" data-ct="units">${i18nT('codex.tab.units', '兵种与特技')} (${Object.keys(UNITS).length})</button>
-           <button class="tab-btn ${tab === 'spells' ? 'active' : ''}" data-ct="spells">${i18nT('codex.tab.spells', '魔法典籍')} (${totalSpells})</button>
-           <button class="tab-btn ${tab === 'artifacts' ? 'active' : ''}" data-ct="artifacts">${i18nT('codex.tab.arts', '传奇宝物')} (${totalArts})</button>
-           <button class="tab-btn ${tab === 'landmarks' ? 'active' : ''}" data-ct="landmarks">${i18nT('codex.tab.lands', '大陆奇观')} (${totalLandmarks})</button>
-           <button class="tab-btn ${tab === 'heroes' ? 'active' : ''}" data-ct="heroes">${i18nT('codex.tab.heroes', '传奇英雄')} (${totalHeroes})</button>
-           <button class="tab-btn ${tab === 'skills' ? 'active' : ''}" data-ct="skills">${i18nT('codex.tab.skills', '技能宗师')} (${Object.keys(SKILLS).length})</button>
+         <div class="tab-bar" role="tablist" aria-label="${i18nT('tab.codexAria', '百科图鉴分类页签')}">
+           <button type="button" role="tab" aria-selected="${tab === 'units' ? 'true' : 'false'}" class="tab-btn ${tab === 'units' ? 'active' : ''}" data-ct="units" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}">${i18nT('codex.tab.units', '兵种与特技')} (${Object.keys(UNITS).length})</button>
+           <button type="button" role="tab" aria-selected="${tab === 'spells' ? 'true' : 'false'}" class="tab-btn ${tab === 'spells' ? 'active' : ''}" data-ct="spells" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}">${i18nT('codex.tab.spells', '魔法典籍')} (${totalSpells})</button>
+           <button type="button" role="tab" aria-selected="${tab === 'artifacts' ? 'true' : 'false'}" class="tab-btn ${tab === 'artifacts' ? 'active' : ''}" data-ct="artifacts" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}">${i18nT('codex.tab.arts', '传奇宝物')} (${totalArts})</button>
+           <button type="button" role="tab" aria-selected="${tab === 'landmarks' ? 'true' : 'false'}" class="tab-btn ${tab === 'landmarks' ? 'active' : ''}" data-ct="landmarks" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}">${i18nT('codex.tab.lands', '大陆奇观')} (${totalLandmarks})</button>
+           <button type="button" role="tab" aria-selected="${tab === 'heroes' ? 'true' : 'false'}" class="tab-btn ${tab === 'heroes' ? 'active' : ''}" data-ct="heroes" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}">${i18nT('codex.tab.heroes', '传奇英雄')} (${totalHeroes})</button>
+           <button type="button" role="tab" aria-selected="${tab === 'skills' ? 'true' : 'false'}" class="tab-btn ${tab === 'skills' ? 'active' : ''}" data-ct="skills" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}">${i18nT('codex.tab.skills', '技能宗师')} (${Object.keys(SKILLS).length})</button>
          </div>
          <div style="display:flex;justify-content:center;align-items:center;gap:6px;margin-bottom:10px">
-           <input id="codex-search" class="seed-input" style="width:min(360px,84%);padding:6px 12px;font-size:12.5px" type="text" placeholder="${i18nT('codex.search', '🔍 输入关键词快速检索（如：飞行、次元之门、龙之圣殿、套装…）')}" value="${query.replace(/"/g, '&quot;')}">
+           <input id="codex-search" class="seed-input" style="width:min(360px,84%);padding:6px 12px;font-size:12.5px" type="text" aria-label="${en ? 'Search Codex entries' : '检索百科图鉴条目'}" placeholder="${i18nT('codex.search', '🔍 输入关键词快速检索（如：飞行、次元之门、龙之圣殿、套装…）')}" value="${query.replace(/"/g, '&quot;')}">
            ${query.trim() ? `<button id="btn-codex-clear" class="btn-gold btn-sm" type="button" title="${en ? 'Clear search filter' : '清空检索关键词'}">${i18nT('codex.clear', '✕ 清空')}</button>` : ''}
          </div>
          ${body}${emptyTip}
+         <div class="modal-key-hint">${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}</div>
          <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button></div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
@@ -4982,7 +4983,7 @@ export class UI {
         ['unlocked', `${i18nT('ach.tab.unlocked', '已解锁')} (${prog.done})`],
         ['locked', `${i18nT('ach.tab.locked', '未解锁')} (${prog.total - prog.done})`],
         ['legendary', i18nT('ach.tab.legendary', '👑 传说成就')],
-      ].map(([k, lb]) => `<button class="wm-pill ${filter === k ? 'active' : ''}" data-achf="${k}">${lb}</button>`).join('');
+      ].map(([k, lb]) => `<button type="button" role="tab" aria-selected="${filter === k ? 'true' : 'false'}" class="wm-pill ${filter === k ? 'active' : ''}" data-achf="${k}" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}">${lb}</button>`).join('');
       const rTitle = rankTitle(rank.title);
       const rNext = rank.nextTitle ? rankTitle(rank.nextTitle) : null;
       const nextHint = rNext
@@ -5008,7 +5009,7 @@ export class UI {
            <div class="stat-box"><span>${i18nT('ach.stat.combat', '总击杀 / 施法')}</span><b>${prof.stats.totalKills} / ${prof.stats.spellsCast}</b></div>
          </div>
          ${catStripHtml}
-         <div class="wm-filters" style="margin-bottom:8px">${tabs}</div>
+         <div class="wm-filters" role="tablist" aria-label="${i18nT('tab.achAria', '生涯成就分类筛选')}" style="margin-bottom:8px">${tabs}</div>
          <div class="ach-grid">${cards}</div>
          ${recHtml}
          <div class="modal-btns">
@@ -5046,55 +5047,70 @@ export class UI {
 
   // ---------- 玩法指南 ----------
   openHelp() {
-    const en = getLang() === 'en';
-    this.openModal(
-      en
-        ? `<div class="modal-title">${icon('compass', 20)} Field Guide · Age of Thrones Collector's Edition</div>
-           <div class="hero-sheet-grid">
-             <div class="panel-box">
-               <h3>Four Game Modes &amp; World Strategy</h3>
-               <div class="card-stats" style="font-size:12.5px;line-height:1.8">
-                 • <b>Four Modes</b>: 4 Sandbox Scenarios · 3-Chapter [Age of Thrones Trilogy] · Roguelite [Endless Arena Tower] · 16-Unit [Custom Skirmish] (with <code>SK1:</code> share codes &amp; AI spectator).<br>
-                 • <b>Towns &amp; Multi-Hero</b>: Press <b>C</b> to build 11 Town structures, recruit 3 lieutenants, and forge artifacts; <b>18 Relics / 6 Legendary Sets</b> swap freely via the Royal Relic Stash.<br>
-                 • <b>22 Landmarks &amp; Grail</b>: Study 3 Obelisks to unearth the Grail and erect the [Grail Shrine] for Tier-6 <b>Archangels</b>; explore Seer Shrines, Libraries, Lighthouses, Mana Vortexes, and Dragon Utopias!<br>
-                 • <b>Right-Click Scout &amp; Diplomacy</b>: Right-click any overworld monster, landmark, or relic to inspect enemy strength, diplomacy join odds, and set resonance without spending Move Points.
-               </div>
+    let guideTab = 'all';
+    const render = () => {
+      const en = getLang() === 'en';
+      const stratBox = en
+        ? `<div class="panel-box">
+             <h3>Four Game Modes &amp; World Strategy</h3>
+             <div class="card-stats" style="font-size:12.5px;line-height:1.8">
+               • <b>Four Modes</b>: 4 Sandbox Scenarios · 3-Chapter [Age of Thrones Trilogy] · Roguelite [Endless Arena Tower] · 16-Unit [Custom Skirmish] (with <code>SK1:</code> share codes &amp; AI spectator).<br>
+               • <b>Towns &amp; Multi-Hero</b>: Press <b>C</b> to build 11 Town structures, recruit 3 lieutenants, and forge artifacts; <b>18 Relics / 6 Legendary Sets</b> swap freely via the Royal Relic Stash.<br>
+               • <b>22 Landmarks &amp; Grail</b>: Study 3 Obelisks to unearth the Grail and erect the [Grail Shrine] for Tier-6 <b>Archangels</b>; explore Seer Shrines, Libraries, Lighthouses, Mana Vortexes, and Dragon Utopias!<br>
+               • <b>Right-Click Scout &amp; Diplomacy</b>: Right-click any overworld monster, landmark, or relic to inspect enemy strength, diplomacy join odds, and set resonance without spending Move Points.
              </div>
-             <div class="panel-box">
-               <h3>Hex Tactics &amp; Essential Hotkeys</h3>
-               <div class="card-stats" style="font-size:12.5px;line-height:1.8">
-                 • World Map: <b>WASD/Arrows</b> Pan · <b>RMB Drag</b> Orbit · <b>Wheel</b> Zoom · <b>G</b> Resume Route · <b>P</b> Pure Photo Mode<br>
-                 • Quick Panels: <b>C</b> Castle · <b>H</b> Hero · <b>M</b> Adv. Magic · <b>T</b> World Atlas · <b>K</b> Kingdom · <b>B</b> Codex · <b>N/Tab</b> Cycle Hero · <b>Space</b> End Turn · <b>F1</b> Hotkeys &amp; Gamepad<br>
-                 • Hex Battle: <b>W</b> Wait · <b>D</b> Defend · <b>S</b> Spells (1–6 Quick-Cast) · <b>E</b> Hero Ultimate · <b>T</b> Danger Zones · <b>V</b> Camera · <b>A</b> Auto · <b>Q</b> Quick Resolve · <b>F</b> Speed · <b>R</b> Retreat<br>
-                 • Unit Traits: Archangel Celestial Smite + Holy Revival, Marksman Double Shot, Royal Griffin Unlimited Retaliation, Crusader Double Strike, Champion Joust, Black Dragon Magic Immune + Breath!
-               </div>
+           </div>`
+        : `<div class="panel-box">
+             <h3>四大游戏模式与大地图战略</h3>
+             <div class="card-stats" style="font-size:12.5px;line-height:1.8">
+               • <b>四大模式</b>：4 大自由战役剧本 · 3 章节联动《王座纪元三部曲》· 肉鸽【无尽试炼塔】· 全 16 兵种【自定义演武场】（含 <code>SK1:</code> 分享码与 AI 观战）。<br>
+               • <b>城建与多英雄</b>：按 <b>C</b> 修筑 11 座核心城镇建筑、招 3 名传奇副将与锻造神器；<b>18 件宝物 / 6 套传奇套装</b>支持全王国共享行囊自由换装。<br>
+               • <b>22 大奇观与圣杯</b>：参悟 3 座方尖碑掘出圣杯修建【圣杯神殿】解锁 6 阶<b>圣殿天使</b>；探索先知神龛、启蒙图书馆、星辰灯塔、魔力漩涡与龙之圣殿！<br>
+               • <b>右键侦察与外交</b>：大地图右键点击任意敌军/奇观/宝物不耗移动力即时侦察战力、外交归顺率与套装共鸣。
              </div>
-           </div>
-           <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">Start Conquering!</button></div>`
-        : `<div class="modal-title">${icon('compass', 20)} 征战指南 · 王座纪元典藏版</div>
-           <div class="hero-sheet-grid">
-             <div class="panel-box">
-               <h3>四大游戏模式与大地图战略</h3>
-               <div class="card-stats" style="font-size:12.5px;line-height:1.8">
-                 • <b>四大模式</b>：4 大自由战役剧本 · 3 章节联动《王座纪元三部曲》· 肉鸽【无尽试炼塔】· 全 16 兵种【自定义演武场】（含 <code>SK1:</code> 分享码与 AI 观战）。<br>
-                 • <b>城建与多英雄</b>：按 <b>C</b> 修筑 11 座核心城镇建筑、招 3 名传奇副将与锻造神器；<b>18 件宝物 / 6 套传奇套装</b>支持全王国共享行囊自由换装。<br>
-                 • <b>22 大奇观与圣杯</b>：参悟 3 座方尖碑掘出圣杯修建【圣杯神殿】解锁 6 阶<b>圣殿天使</b>；探索先知神龛、启蒙图书馆、星辰灯塔、魔力漩涡与龙之圣殿！<br>
-                 • <b>右键侦察与外交</b>：大地图右键点击任意敌军/奇观/宝物不耗移动力即时侦察战力、外交归顺率与套装共鸣。
-               </div>
+           </div>`;
+      const combatBox = en
+        ? `<div class="panel-box">
+             <h3>Hex Tactics &amp; Essential Hotkeys</h3>
+             <div class="card-stats" style="font-size:12.5px;line-height:1.8">
+               • World Map: <b>WASD/Arrows</b> Pan · <b>Q/E &amp; RMB Drag</b> Orbit · <b>Wheel</b> Zoom · <b>G</b> Resume Route · <b>P</b> Pure Photo Mode<br>
+               • Quick Panels: <b>C</b> Castle · <b>H</b> Hero · <b>M</b> Adv. Magic · <b>T</b> World Atlas · <b>K</b> Kingdom · <b>B</b> Codex · <b>N/Tab</b> Cycle Hero · <b>Space</b> End Turn · <b>F1</b> Hotkeys &amp; Gamepad<br>
+               • Hex Battle: <b>W</b> Wait · <b>D</b> Defend · <b>S</b> Spells (1–6 Quick-Cast) · <b>E</b> Hero Ultimate · <b>T</b> Danger Zones · <b>V</b> Camera · <b>A</b> Auto · <b>Q</b> Quick Resolve · <b>F</b> Speed · <b>R</b> Retreat<br>
+               • Unit Traits: Archangel Celestial Smite + Holy Revival, Marksman Double Shot, Royal Griffin Unlimited Retaliation, Crusader Double Strike, Champion Joust, Black Dragon Magic Immune + Breath!
              </div>
-             <div class="panel-box">
-               <h3>六角棋战术与全套快捷键</h3>
-               <div class="card-stats" style="font-size:12.5px;line-height:1.8">
-                 • 大地图：<b>WASD/方向键</b>平移 · <b>右键拖拽</b>旋转 · <b>滚轮</b>缩放 · <b>G</b> 跨日续行 · <b>P</b> 纯净摄影模式<br>
-                 • 快捷面板：<b>C</b> 城堡 · <b>H</b> 英雄 · <b>M</b> 冒险法术 · <b>T</b> 世界沙盘 · <b>K</b> 王国 · <b>B</b> 图鉴 · <b>N/Tab</b> 切英雄 · <b>空格</b>结束回合 · <b>F1</b> 完整键位与手柄指南<br>
-                 • 战场：<b>W</b> 等待 · <b>D</b> 防御 · <b>S</b> 魔法书(1–9快施) · <b>E</b> 职业绝技 · <b>T</b> 全局危险域 · <b>V</b> 视角 · <b>A</b> 自动 · <b>Q</b> 速战 · <b>F</b> 变速 · <b>R</b> 撤退<br>
-                 • 兵种特技：圣殿天使天界裁决+圣光复苏、神射手连射、皇家狮鹫无限反击、十字军连斩、骑士冲锋、黑龙魔免+龙息穿透！
-               </div>
+           </div>`
+        : `<div class="panel-box">
+             <h3>六角棋战术与全套快捷键</h3>
+             <div class="card-stats" style="font-size:12.5px;line-height:1.8">
+               • 大地图：<b>WASD/方向键</b>平移 · <b>Q/E 与右键拖拽</b>旋转 · <b>滚轮</b>缩放 · <b>G</b> 跨日续行 · <b>P</b> 纯净摄影模式<br>
+               • 快捷面板：<b>C</b> 城堡 · <b>H</b> 英雄 · <b>M</b> 冒险法术 · <b>T</b> 世界沙盘 · <b>K</b> 王国 · <b>B</b> 图鉴 · <b>N/Tab</b> 切英雄 · <b>空格</b>结束回合 · <b>F1</b> 完整键位与手柄指南<br>
+               • 战场：<b>W</b> 等待 · <b>D</b> 防御 · <b>S</b> 魔法书(1–9快施) · <b>E</b> 职业绝技 · <b>T</b> 全局危险域 · <b>V</b> 视角 · <b>A</b> 自动 · <b>Q</b> 速战 · <b>F</b> 变速 · <b>R</b> 撤退<br>
+               • 兵种特技：圣殿天使天界裁决+圣光复苏、神射手连射、皇家狮鹫无限反击、十字军连斩、骑士冲锋、黑龙魔免+龙息穿透！
              </div>
-           </div>
-           <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">开始征服！</button></div>`
-    );
-    $('btn-close-modal').onclick = () => this.closeModal();
+           </div>`;
+      const bodyHtml = guideTab === 'strategy'
+        ? `<div class="help-single-pane">${stratBox}</div>`
+        : guideTab === 'combat'
+          ? `<div class="help-single-pane">${combatBox}</div>`
+          : `<div class="hero-sheet-grid">${stratBox}${combatBox}</div>`;
+      const kbdTip = i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签');
+      this.openModal(
+        `<div class="modal-title">${icon('compass', 20)} ${en ? "Field Guide · Age of Thrones Collector's Edition" : '征战指南 · 王座纪元典藏版'}</div>
+         <div class="tab-bar" role="tablist" aria-label="${i18nT('tab.helpAria', '征战指南章节页签')}">
+           <button type="button" role="tab" aria-selected="${guideTab === 'all' ? 'true' : 'false'}" class="tab-btn ${guideTab === 'all' ? 'active' : ''}" data-help-tab="all" title="${kbdTip}">${i18nT('help.tab.all', '✦ 全景总览')}</button>
+           <button type="button" role="tab" aria-selected="${guideTab === 'strategy' ? 'true' : 'false'}" class="tab-btn ${guideTab === 'strategy' ? 'active' : ''}" data-help-tab="strategy" title="${kbdTip}">${i18nT('help.tab.strategy', '🏰 模式与大地图')}</button>
+           <button type="button" role="tab" aria-selected="${guideTab === 'combat' ? 'true' : 'false'}" class="tab-btn ${guideTab === 'combat' ? 'active' : ''}" data-help-tab="combat" title="${kbdTip}">${i18nT('help.tab.combat', '⚔ 战术与快捷键')}</button>
+         </div>
+         ${bodyHtml}
+         <div class="modal-key-hint">${kbdTip}</div>
+         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${en ? 'Start Conquering!' : '开始征服！'}</button></div>`
+      );
+      $('btn-close-modal').onclick = () => this.closeModal();
+      this.els.modalBox.querySelectorAll('[data-help-tab]').forEach(btn => {
+        btn.onclick = () => { guideTab = btn.dataset.helpTab || 'all'; playRichSfx('parchment'); render(); };
+      });
+    };
+    render();
   }
 
   // ---------- 王国破晓奇遇与抉择事件弹窗 ----------
@@ -5774,8 +5790,13 @@ export class UI {
       const c = cv.getContext('2d');
       const s = SZ / MW;
       const disc = new Set(state.discoveredRegions || ['royal_heartland']);
-      // 优先调用 Wave 15/18/19/25/34/45 羊皮纸典藏制图渲染器（支持 filter 聚焦光环与单一数据源疆域水印 + hoveredTelemetry）
+      // 优先调用 Wave 15/18/19/25/34/45/48 羊皮纸典藏制图渲染器（支持 filter 聚焦光环、单一数据源疆域水印、live camYaw 航向指针与 hoveredTelemetry）
       const atlasFilterKey = { all: 'all', mine: 'mines', landmark: 'landmarks', enemy: 'enemies', bookmark: 'bookmarks' }[filter] || 'all';
+      const camYaw = (typeof world?.camAngle === 'number' && Number.isFinite(world.camAngle))
+        ? world.camAngle
+        : (typeof opts?.getCamYaw === 'function'
+            ? (Number.isFinite(opts.getCamYaw()) ? opts.getCamYaw() : 0)
+            : (typeof opts?.camYaw === 'number' && Number.isFinite(opts.camYaw) ? opts.camYaw : 0));
       const atlasRes = (typeof minimap?.renderToCanvas === 'function')
         ? minimap.renderToCanvas(cv, {
             showPath: true,
@@ -5785,6 +5806,7 @@ export class UI {
             showRegionLabels: true,
             grailRevealed: !!grailCoord,
             filter: atlasFilterKey,
+            camYaw,
           })
         : null;
       lastTelemetry = hoverTile ? (atlasRes?.hoveredTelemetry || null) : null;
@@ -5792,6 +5814,7 @@ export class UI {
       cv.dataset.grailFocused = (opts?.focusGrail && grailCoord) ? '1' : '0';
       cv.dataset.atlasGrailSeal = atlasRes?.atlasGrailSealDrawn ? '1' : '0';
       cv.dataset.atlasFilter = atlasFilterKey;
+      cv.dataset.camYaw = camYaw.toFixed(3);
       // Wave 30: 若 World Wave 46 minimap.renderToCanvas 提供单一数据源 atlasDiscoveredCounts，则直接同步筛选页签计数（零重复、零透雾）
       if (atlasRes?.atlasDiscoveredCounts) {
         const dc = atlasRes.atlasDiscoveredCounts;
@@ -5978,8 +6001,8 @@ export class UI {
             : (en ? '🌱 Apprentice Scout' : '🌱 见习斥候');
       this.openModal(
         `<div class="modal-title">${icon('map', 20)} ${i18nT('wm.title', '战略世界沙盘（点击任意处瞬移镜头）')}</div>
-         <div class="wm-filters">
-           ${filters.map(([k, lbl, cnt]) => `<button type="button" class="wm-pill ${filter === k ? 'active' : ''}" data-wmf="${k}" ${cnt != null ? `data-wmf-cnt="${cnt}"` : ''}>${lbl}${cnt != null ? ` <span class="wm-filter-cnt">(${cnt})</span>` : ''}</button>`).join('')}
+         <div class="wm-filters" role="tablist" aria-label="${i18nT('tab.atlasAria', '战略沙盘图层筛选')}">
+           ${filters.map(([k, lbl, cnt]) => `<button type="button" role="tab" aria-selected="${filter === k ? 'true' : 'false'}" class="wm-pill ${filter === k ? 'active' : ''}" data-wmf="${k}" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}" ${cnt != null ? `data-wmf-cnt="${cnt}"` : ''}>${lbl}${cnt != null ? ` <span class="wm-filter-cnt">(${cnt})</span>` : ''}</button>`).join('')}
          </div>
          <div class="worldmap-grid">
            <div class="wm-atlas-wrap">
@@ -6117,7 +6140,7 @@ export class UI {
         ['water', i18nT('school.water', '水系')],
         ['air', i18nT('school.air', '气系')],
         ['earth', i18nT('school.earth', '土系')],
-      ].map(([sk, lb]) => `<button type="button" class="wm-pill gr-school-pill ${sk !== 'all' ? `sp-school-${sk}` : ''} ${curSchool === sk ? 'active' : ''}" data-adv-school="${sk}">${sk === 'all' ? '✦ ' : icon(sk, 11) + ' '}${lb}<small class="gr-pill-cnt">${advCounts[sk] || 0}</small></button>`).join('');
+      ].map(([sk, lb]) => `<button type="button" role="tab" aria-selected="${curSchool === sk ? 'true' : 'false'}" class="wm-pill gr-school-pill ${sk !== 'all' ? `sp-school-${sk}` : ''} ${curSchool === sk ? 'active' : ''}" data-adv-school="${sk}" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}">${sk === 'all' ? '✦ ' : icon(sk, 11) + ' '}${lb}<small class="gr-pill-cnt">${advCounts[sk] || 0}</small></button>`).join('');
 
       const list = allAdv.filter(sp => curSchool === 'all' || sp.school === curSchool);
       const cards = list.map(sp => {
@@ -6179,7 +6202,7 @@ export class UI {
       this.openModal(
         `<div class="modal-title">${icon('book', 20)} ${i18nT('adv.title', '战略冒险法术')} · ${heroShortName(h)}</div>
          ${manaBarHtml}
-         <div class="wm-filters gr-filters" id="adv-school-filters" style="margin-bottom:10px">${pills}</div>
+         <div class="wm-filters gr-filters" id="adv-school-filters" role="tablist" aria-label="${i18nT('tab.advAria', '冒险法术学派筛选')}" style="margin-bottom:10px">${pills}</div>
          <div class="cards-wide">${cards}</div>
          <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button></div>`
       );

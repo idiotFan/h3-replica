@@ -277,6 +277,16 @@ body.cb-mode .slot-card.is-saved-flash { border-color: #38bdf8 !important; }
 body.cb-mode .tac-start-btn { color: #e0f2fe; background: linear-gradient(180deg, #0369a1 0%, #0c4a6e 100%); border-color: #38bdf8; }
 body.cb-mode .tac-smart-btn { color: #fef9c3; background: linear-gradient(180deg, #b45309 0%, #78350f 100%); border-color: #fde047; }
 body.cb-mode #minimap:hover { border-color: #38bdf8; box-shadow: 0 8px 26px rgba(0,0,0,.68), 0 0 14px rgba(56,189,248,.42), 0 0 0 1px rgba(125,211,252,.55); }
+body.cb-mode .tab-btn.active,
+body.cb-mode .wm-pill.active { background: linear-gradient(180deg, #0369a1, #0c4a6e); border-color: #38bdf8; color: #f0f9ff; }
+body.cb-mode .tab-btn:focus-visible,
+body.cb-mode .wm-pill:focus-visible,
+body.cb-mode .camp-step-node:focus-visible,
+body.cb-mode .camp-decree-card:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(56, 189, 248, .34), 0 0 12px rgba(125, 211, 252, .48);
+}
 /* Custom Skirmish Power-Balance Gauge (#sk-power-bar) */
 body.cb-mode .sk-pb-track { background: linear-gradient(90deg, #c2410c, #f97316); }
 body.cb-mode .sk-pb-fill-ally { background: linear-gradient(90deg, #0369a1, #38bdf8); box-shadow: 0 0 10px rgba(56,189,248,.55); }
@@ -323,6 +333,8 @@ body.cb-mode .log-line.cat-combat.enemy { border-left-color: #fb923c; background
 .scb-cancel:focus-visible,
 .tac-smart-btn:focus-visible,
 .tac-start-btn:focus-visible,
+.camp-step-node:focus-visible,
+.camp-decree-card:focus-visible,
 .qt-grail-pulse:focus-visible,
 #btn-day-phase:focus-visible,
 #btn-worldmap:focus-visible,
@@ -2182,8 +2194,10 @@ body.lang-en .rb-title { font-family: inherit; font-size: 19px; letter-spacing: 
 }
 #btn-worldmap:hover { background: #5a4318; color: #fff; }
 .worldmap-grid { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: start; }
+.worldmap-grid > *, .hero-sheet-grid > * { min-width: 0; max-width: 100%; }
 .wm-canvas {
-  display: block; border-radius: 8px; border: 2px solid var(--gold-dark);
+  display: block; max-width: 100%; height: auto; aspect-ratio: 1 / 1;
+  border-radius: 8px; border: 2px solid var(--gold-dark);
   box-shadow: 0 6px 22px rgba(0,0,0,.65); cursor: crosshair; background: #0a0e1a;
 }
 .wm-filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; justify-content: center; }
@@ -3518,6 +3532,7 @@ body.lang-en .rb-title { font-family: inherit; font-size: 19px; letter-spacing: 
 /* ---------- Wave 14: 战略世界沙盘羊皮纸图例、右键档案/侦察徽章与抉择弹窗典藏化 ---------- */
 .wm-atlas-wrap {
   display: flex; flex-direction: column; align-items: center; gap: 7px;
+  max-width: 100%; min-width: 0; box-sizing: border-box;
   padding: 8px; border-radius: 10px;
   background: linear-gradient(180deg, rgba(46,34,16,.76), rgba(18,14,9,.90));
   border: 1.5px solid rgba(212,168,68,.64);
@@ -3873,7 +3888,8 @@ body.lang-en .rb-title { font-family: inherit; font-size: 19px; letter-spacing: 
 
 /* ---------- Wave 16: 战略沙盘实时测绘状态栏 & 行动队列微型战术档案卡 ---------- */
 .wm-hover-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  width: 100%; max-width: 100%; box-sizing: border-box;
   margin-top: 6px; padding: 5px 9px; border-radius: 6px; min-height: 28px;
   background: linear-gradient(180deg, rgba(26, 20, 12, .94), rgba(14, 11, 7, .96));
   border: 1px solid rgba(212, 168, 68, .44);
@@ -4382,7 +4398,31 @@ body.lang-en .rb-title { font-family: inherit; font-size: 19px; letter-spacing: 
 .tt-siege-sum { color: #fde68a; font-weight: 700; font-size: 10.5px; }
 
 /* ---------- 移动端适配 ---------- */
+.help-single-pane { max-width: 680px; margin: 0 auto; }
+#modal-box { box-sizing: border-box; }
+.adv-mana-bar, .hs-relic-total-strip, .br-summary-ribbon, .slot-card { max-width: 100%; box-sizing: border-box; }
 @media (max-width: 820px) {
+  .slot-row.slot-card { flex-direction: column; align-items: stretch; gap: 6px; }
+  .slot-row.slot-card > div:last-child { justify-content: flex-end; flex-wrap: wrap; }
+  .set-row { flex-wrap: wrap; gap: 6px; }
+  .vol-slider { width: 96px; }
+  .wm-atlas-wrap { padding: 6px; }
+  .wm-hover-bar { gap: 4px 6px; padding: 5px 7px; }
+  .wm-hb-info { flex-basis: 100%; white-space: normal; }
+  .wm-hb-right { flex-wrap: wrap; max-width: 100%; }
+  .wm-leg-row { flex-wrap: wrap; gap: 4px 8px; }
+  .wm-leg-row > span:first-child { white-space: normal; }
+  .br-summary-ribbon { border-radius: 12px; padding: 5px 8px; gap: 4px 6px; font-size: 10.5px; }
+  .br-rib-seg { white-space: normal; }
+  .adv-mp-head { gap: 4px 6px; font-size: 11px; }
+  .adv-mp-meta { flex-wrap: wrap; }
+  .hs-relic-total-strip { padding: 5px 7px; }
+  .hs-rt-chip { font-size: 9.5px; padding: 1px 5px; }
+  .pd-set-pill { white-space: normal; text-align: center; line-height: 1.25; font-size: 9.5px; padding: 2px 6px; max-width: 100%; }
+  .tab-bar { gap: 4px; }
+  .tab-btn { padding: 5px 8px; font-size: 11.5px; }
+  .ach-grid { grid-template-columns: 1fr; }
+  .stat-grid { grid-template-columns: repeat(2, 1fr) !important; }
   #start-screen { align-items: flex-start; padding: 12px 10px 26px; }
   .start-hero-header { margin-bottom: 8px; }
   .start-badge { font-size: 9.5px; letter-spacing: 1.5px; padding: 2px 10px; }
