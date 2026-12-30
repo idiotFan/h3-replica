@@ -2239,16 +2239,19 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
       if (disposed) return;
       if (dead && name !== 'death') return;
       const targetName = actions[name] ? name : 'idle';
-      const organicScale = (targetName === 'idle' || targetName === 'defend') ? timeScale * idleTempo : timeScale;
+      const safeTimeScale = (Number.isFinite(timeScale) && timeScale > 0) ? Math.min(timeScale, 8) : 1;
+      const safeFade = (typeof fade === 'number' && Number.isFinite(fade) && fade >= 0) ? Math.min(fade, 2) : null;
+      const safePhase = (typeof phase === 'number' && Number.isFinite(phase)) ? phase : null;
+      const organicScale = (targetName === 'idle' || targetName === 'defend') ? safeTimeScale * idleTempo : safeTimeScale;
       if (!force && current === targetName && (targetName === 'idle' || targetName === 'walk' || targetName === 'defend')) {
         actions[targetName].timeScale = organicScale;
         return;
       }
       const next = actions[targetName];
       const prev = actions[current];
-      const fadeSec = typeof fade === 'number' ? fade : resolveCrossfadeDuration(current, targetName, archetype);
+      const fadeSec = safeFade !== null ? safeFade : resolveCrossfadeDuration(current, targetName, archetype);
       const isOneShot = loop === false || (loop === null && (targetName === 'attack' || targetName === 'hit' || targetName === 'cast' || targetName === 'death' || targetName === 'victory'));
-      const allowInertial = (fade === null || fade >= 0.03) && _bones.length > 0;
+      const allowInertial = (safeFade === null || safeFade >= 0.03) && _bones.length > 0;
       const prevW = prev ? prev.getEffectiveWeight() : 1;
       const nextW = next ? next.getEffectiveWeight() : 0;
       const needInertial = allowInertial && prev && (
@@ -2281,7 +2284,7 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
         next.clampWhenFinished = false;
         if (targetName === 'idle') {
           const dur = next.getClip().duration || 1;
-          next.time = phase !== null ? (((phase % dur) + dur) % dur) : (Math.random() * dur);
+          next.time = safePhase !== null ? (((safePhase % dur) + dur) % dur) : (Math.random() * dur);
         }
       }
 
@@ -2308,6 +2311,7 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
     update(dt) {
       if (disposed || !Number.isFinite(dt) || dt <= 0) return;
       const step = Math.min(dt, 0.1);
+      if (!Number.isFinite(mixer.time)) mixer.time = 0;
       mixer.update(step);
       if (_snapDur > 0 && _snapElapsed < _snapDur) {
         _snapElapsed += step;
@@ -2321,6 +2325,19 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
         } else {
           _snapDur = 0;
         }
+      }
+      // Wave 86：防极端时间戳/非法外部修改引发 NaN 骨骼矩阵污染（零 GC 标量守卫）
+      for (let i = 0; i < _bones.length; i++) {
+        const b = _bones[i];
+        const q = b.quaternion;
+        if (!Number.isFinite(q.x + q.y + q.z + q.w)) q.identity();
+        const p = b.position;
+        if (!Number.isFinite(p.x + p.y + p.z)) {
+          const rp = _restBonePos[i];
+          if (rp) p.copy(rp); else p.set(0, 0, 0);
+        }
+        const s = b.scale;
+        if (!Number.isFinite(s.x + s.y + s.z)) s.set(1, 1, 1);
       }
       enforceFloorContact();
     },
