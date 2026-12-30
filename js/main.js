@@ -2551,7 +2551,8 @@ function endTurn() {
   world.day = state.day;
 
   // 每 7 天触发经典 H3 周天象事件 + 野外兵营刷新 + 周免费增援
-  if (state.day > 1 && (state.day - 1) % 7 === 0) {
+  const isNewWeek = state.day > 1 && (state.day - 1) % 7 === 0;
+  if (isNewWeek) {
     const ev = WEEK_EVENTS[Math.floor(Math.random() * WEEK_EVENTS.length)];
     state.weekEvent = ev;
     state.marketArtifacts = rollMarketArtifacts();
@@ -2585,6 +2586,8 @@ function endTurn() {
       ? `✦ Astrologers Proclaim: [${weekEventName(ev)}]!`
       : `✦ 新周天象降临：【${ev.name}】`, 'week');
   }
+  // Wave 24: 联动 World Wave 35 晨曦金辉扫过（每日晨辉 / 新周帝国鎏金脉冲）
+  world?.triggerDawnPulse?.(isNewWeek);
 
   // 所有已招募玩家英雄恢复每日移动力与魔法值
   const weekMove = state.weekEvent?.moveTemp || 0;
@@ -3622,10 +3625,13 @@ function togglePhotoMode(force = null) {
   const pill = document.getElementById('photo-exit-pill');
   if (_photoIdleTimer) { clearTimeout(_photoIdleTimer); _photoIdleTimer = null; }
   if (pill) {
+    if (photoMode) {
+      pill.textContent = i18nT('photo.exit', '📷 摄影模式 · 按 P / ESC 退出');
+    }
     pill.classList.toggle('hidden', !photoMode);
     pill.classList.remove('photo-idle');
     if (photoMode) {
-      _photoIdleTimer = setTimeout(() => { if (photoMode) pill.classList.add('photo-idle'); }, 2600);
+      _photoIdleTimer = setTimeout(() => { if (photoMode) pill.classList.add('photo-idle'); }, 2200);
     }
   }
   if (photoMode) {
