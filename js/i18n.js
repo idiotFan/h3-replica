@@ -425,6 +425,16 @@ const DICT = {
   'scout.close':          { zh: '关闭侦察', en: 'Close Scout' },
   'scout.engage':         { zh: '⚔ 立即强袭迎战', en: '⚔ Engage Now' },
   'scout.enterCastle':    { zh: '🏰 进入城堡', en: '🏰 Enter Castle' },
+
+  // 第十八轮 Wave 16 战略沙盘悬停测绘条、行动队列战术卡片与横幅金丝装饰
+  'wm.hoverIdle':         { zh: '🧭 移动鼠标测绘地块 · 点击瞬移镜头', en: '🧭 Hover atlas to survey tile · Click to glide camera' },
+  'wm.hoverClick':        { zh: '点击瞬移', en: 'Click to jump' },
+  'wm.hoverFog':          { zh: '未探索战争迷雾', en: 'Unexplored Fog of War' },
+  'wm.ter.grass':         { zh: '翡翠原野', en: 'Plains' },
+  'wm.ter.forest':        { zh: '古老林地', en: 'Woodland' },
+  'wm.ter.mountain':      { zh: '险峻山脉', en: 'Mountains' },
+  'wm.ter.water':         { zh: '深蓝海域', en: 'Open Sea' },
+  'q.clickDossier':       { zh: '点击查阅完整战术档案', en: 'Click for full tactical dossier' },
 };
 
 const UNIT_EN = {

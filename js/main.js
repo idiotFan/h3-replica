@@ -400,40 +400,8 @@ const ui = new UI({
     if (!st) return;
     battle?.highlightStackFromQueue?.(st);
     if (battle.busy || battle.activeSpell) return;
-    const en = getLang() === 'en';
     const reachCnt = battle.previewEnemyThreat(st);
-    const t = st.t;
-    const tr = (UNIT_TRAITS[st.type] || []).map(x => traitName(x.id, x.name)).join(' · ');
-    const buffs = [
-      st.defending && (en ? '🛡 Defend' : '🛡 防御'),
-      st.blessRounds > 0 && `✦ ${en ? 'Bless' : '祝福'}(${st.blessRounds})`,
-      st.prayerRounds > 0 && `☀ ${en ? 'Prayer' : '祈祷'}(${st.prayerRounds})`,
-      st.shieldRounds > 0 && `🛡 ${en ? 'Shield' : '护盾'}(${st.shieldRounds})`,
-      st.enraged && (en ? '🔥 Enraged' : '🔥 狂怒'),
-      st.bloodlustRounds > 0 && `🩸 ${en ? 'Fury' : '嗜血'}(${st.bloodlustRounds})`,
-      (st.spdBonus || 0) > 0 && (en ? '⚡ Haste' : '⚡ 加速'),
-      st.slowRounds > 0 && `❄ ${en ? 'Slow' : '减速'}(${st.slowRounds})`,
-      st.blindRounds > 0 && `👁 ${en ? 'Blind' : '失明'}(${st.blindRounds})`,
-    ].filter(Boolean);
-    const buffLine = buffs.length
-      ? `<div class="tt-trait">${i18nT('q.buffs', '当前状态')}${en ? ': ' : '：'}${buffs.join(' · ')}</div>`
-      : '';
-    const retalSpent = st.retaliated || st.retaliationsLeft <= 0;
-    const retalLine = st.retaliationsLeft > 50
-      ? `<div class="tt-safe">${i18nT('q.retalInf', '✓ 无限反击')}</div>`
-      : retalSpent
-        ? `<div class="tt-warn">${i18nT('q.retalSpent', '✕ 本回合已消耗反击')}</div>`
-        : `<div class="tt-safe">${i18nT('q.retalReady', '✓ 可反击')} (${st.retaliationsLeft})</div>`;
-    const threatLine = st.side === 1
-      ? (battle.canShoot(st)
-        ? `<div class="tt-warn">${en ? '🏹 Ranged Fire: Full-arena threat' : '🏹 远程火力：全图射程威胁'}</div>`
-        : `<div class="tt-warn">${en ? `⚔ Threat Zone: ${reachCnt} reachable hexes highlighted` : `⚔ 威胁范围：已于棋盘红格标出 ${reachCnt} 格可达域`}</div>`)
-      : `<div class="tt-safe">${en ? '✦ Allied stack highlighted on battlefield' : '✦ 已于战场高亮标出友军位置'}</div>`;
-    ui.showTooltip(ev.clientX, ev.clientY - 12,
-      `<b style="color:${st.side === 0 ? '#93c5fd' : '#fca5a5'}">${st.side === 0 ? (en ? 'Ally' : '我方') : (en ? 'Enemy' : '敌方')} · ${unitName(st.type, t.name)} x${st.count}</b><br>` +
-      `${en ? 'HP' : '生命'} ${st.topHP}/${t.hp} · ${en ? 'ATK' : '攻'}${t.atk} ${en ? 'DEF' : '防'}${t.def} · ${en ? 'DMG' : '伤'}${t.dmg[0]}-${t.dmg[1]} · ${en ? 'SPD' : '速'}${battle.effSpd(st)}` +
-      `${buffLine}${retalLine}${threatLine}` +
-      (tr ? `<div class="tt-trait">✦ ${tr}</div>` : ''));
+    ui.showTooltip(ev.clientX, ev.clientY - 12, ui.formatQueueUnitTooltip(st, battle, reachCnt));
   },
   onQueueLeave: () => {
     battle?.highlightStackFromQueue?.(null);
@@ -584,9 +552,13 @@ function grantHeroXp(h, xpGain) {
     leveled = true;
     levelText = ` · 升到 Lv.${h.level}，获得技能点！`;
   }
-  if (leveled) playRichSfx('level_up');
+  if (leveled) {
+    playRichSfx('levelup');
+    playUiSfx('levelup');
+  }
   if (leveled && state.mode === 'map') {
     world?.spawnHeroBurst?.(0xffd76b);
+    if (world?.hero) world?.spawnCelebrationBurst?.(world.hero.x, world.hero.y, 0xffd76b);
     worldFloater(`⭐ Lv.${h.level} 晋升！`, 'crit');
   }
   return levelText;
@@ -1139,7 +1111,9 @@ function handleLandmark(obj) {
     state.grailFound = true;
     addChronicle('掘出传说圣杯！');
     playRichSfx('grail');
+    playUiSfx('grail');
     world.spawnHeroBurst(0xfde047);
+    world?.spawnCelebrationBurst?.(obj.x, obj.y, 0xfde047);
     worldFloater('👑 掘出传说圣杯!', 'holy', obj);
     unlockAchievement('grail_hunter');
     ui.toast('★ 掘出传说圣杯！打开城堡「城镇建设」免费修建【圣杯神殿】获得终极帝国加成！', 'good');
@@ -3179,6 +3153,8 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
     } else if (encounterObj.kind === 'enemyCastle') {
       // 经典 H3 征服机制：收复敌方城堡化为我方蓝色前线要塞（+500金/天且可就地招兵！）
       world.captureEnemyCastle(encounterObj);
+      world?.spawnCelebrationBurst?.(encounterObj.x, encounterObj.y, 0x60a5fa);
+      playUiSfx('grail');
       state.capturedCastles = (state.capturedCastles || 0) + 1;
       addCareerStat('castlesConquered', 1);
       addChronicle(`光复敌方城堡【${encounterObj.data.name || '暗黑堡垒'}】（每日额外进贡 +500 金）！`);
@@ -3644,17 +3620,25 @@ renderer.domElement.addEventListener('pointerup', e => {
       }
       return;
     }
+    const triggerMapTileClick = (tx, ty) => {
+      const obj = world.objects?.get?.(`${tx},${ty}`);
+      const isCombat = !!(world.lastHoverPath?.ambush || (obj && (obj.kind === 'monster' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle')));
+      const isInteract = !!(obj && (obj.kind === 'castle' || obj.kind === 'mine' || obj.kind === 'landmark' || obj.kind === 'pickup' || obj.kind === 'artifact'));
+      const intent = isCombat ? 'combat' : (isInteract ? 'interact' : 'walk');
+      world?.spawnClickRipple?.(tx, ty, intent);
+      world.clickTile(tx, ty);
+    };
     const objMeshes = visibleObjMeshes();
     let hits = raycaster.intersectObjects(objMeshes, true);
     if (hits.length) {
       let g = hits[0].object;
       while (g && !g.userData.tile) g = g.parent;
-      if (g) { world.clickTile(g.userData.tile.x, g.userData.tile.y); return; }
+      if (g) { triggerMapTileClick(g.userData.tile.x, g.userData.tile.y); return; }
     }
     hits = raycaster.intersectObject(world.terrain);
     if (hits.length) {
       const t = world.worldToTile(hits[0].point.x, hits[0].point.z);
-      world.clickTile(t.x, t.y);
+      triggerMapTileClick(t.x, t.y);
     }
   } else if (state.mode === 'battle' && battle) {
     ui.clearStackHoverPreview();
