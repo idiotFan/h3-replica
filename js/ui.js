@@ -65,6 +65,14 @@ export class UI {
       startScreen: $('start-screen'), hint: $('hint'),
       questTracker: $('quest-tracker'), qtBody: $('qt-body'),
     };
+    // 无障碍实时播报区域语义化（通知与成就弹条）
+    for (const liveEl of [this.els.toasts, this.els.achToasts]) {
+      if (liveEl) {
+        liveEl.setAttribute('role', 'status');
+        liveEl.setAttribute('aria-live', 'polite');
+        liveEl.setAttribute('aria-atomic', 'false');
+      }
+    }
 
     // 注入 SVG 图标到顶部资源栏
     document.querySelectorAll('.res-ico[data-ico]').forEach(el => {
@@ -3930,14 +3938,14 @@ export class UI {
         <div style="margin-top:8px;padding-top:6px;border-top:1px dashed rgba(118,92,41,.35)">
           <div style="font-size:11.5px;color:#fde68a;margin-bottom:5px">📦 ${enHs ? `Royal Stables Relic Courier (100g · send [${lastArtDisp}] to an ally):` : `皇家马厩神器驿递（100金 · 跨图运送随身末件宝物【${ARTIFACTS_FULL[lastArtKey]?.name || lastArtKey}】给同伴）：`}</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
-            ${otherHeroes.map(oh => `<button class="btn-gold btn-sm" data-courier-art="${oh.id}" ${(state.res?.gold || 0) >= 100 ? '' : 'disabled'}>${enHs ? `Send to ${heroShortName(oh)} (100g)` : `寄给 ${(oh.name || '英雄').split(' · ')[0]} (100金)`}</button>`).join('')}
+            ${otherHeroes.map(oh => `<button type="button" class="btn-gold btn-sm" data-courier-art="${oh.id}" ${(state.res?.gold || 0) >= 100 ? '' : 'disabled'}>${enHs ? `Send to ${heroShortName(oh)} (100g)` : `寄给 ${(oh.name || '英雄').split(' · ')[0]} (100金)`}</button>`).join('')}
           </div>
         </div>` : '';
       const transferHtml = otherHeroes.length ? `
         <div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(118,92,41,.35)">
           <div style="font-size:12px;color:var(--gold);margin-bottom:6px">${enHs ? 'Transfer Troops (dispatch a spare stack to another hero):' : '英雄间调兵（将当前英雄多余兵力调拨给其他英雄）：'}</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
-            ${otherHeroes.map(oh => `<button class="btn-gold btn-sm" data-give-to="${oh.id}">${enHs ? `Send 1 Stack to ${heroShortName(oh)}` : `调遣 1 队给 ${(oh.name || '英雄').split(' · ')[0]}`}</button>`).join('')}
+            ${otherHeroes.map(oh => `<button type="button" class="btn-gold btn-sm" data-give-to="${oh.id}">${enHs ? `Send 1 Stack to ${heroShortName(oh)}` : `调遣 1 队给 ${(oh.name || '英雄').split(' · ')[0]}`}</button>`).join('')}
           </div>
           ${courierArtHtml}
         </div>` : '';
@@ -3946,7 +3954,7 @@ export class UI {
       const caravanHtml = canCaravan ? `
         <div style="margin-top:8px;padding:7px 9px;background:rgba(52,38,14,.52);border:1px solid rgba(250,204,21,.42);border-radius:7px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
           <span style="font-size:11.5px;color:#fde68a">🐎 ${enHs ? `<b>Royal Caravan</b>: ${state.garrison.reduce((s, g) => s + g.count, 0)} garrison troops ready` : `<b>皇家马厩驿车</b>：城堡驻防待命 ${state.garrison.reduce((s, g) => s + g.count, 0)} 兵`}</span>
-          <button id="btn-caravan-call" class="btn-gold btn-sm" ${(state.res?.gold || 0) >= 300 ? '' : 'disabled'} title="${enHs ? 'Pay 300 Gold to dispatch Castle Garrison directly to this hero' : '花费 300 金币由驿车跨图急调城堡驻防部队直接汇入当前英雄军团'}">${enHs ? 'Dispatch (300g)' : '急调增援 (300金)'}</button>
+          <button type="button" id="btn-caravan-call" class="btn-gold btn-sm" ${(state.res?.gold || 0) >= 300 ? '' : 'disabled'} title="${enHs ? 'Pay 300 Gold to dispatch Castle Garrison directly to this hero' : '花费 300 金币由驿车跨图急调城堡驻防部队直接汇入当前英雄军团'}">${enHs ? 'Dispatch (300g)' : '急调增援 (300金)'}</button>
         </div>` : '';
 
       const heroTitleDisp = enHs
@@ -3989,7 +3997,7 @@ export class UI {
                  <h3 style="margin:0;border:0;padding:0;white-space:nowrap">${i18nT('hero.sec.army', '麾下军团')}</h3>
                  <span id="hero-army-might" class="army-power-pill">⚔ ${i18nT('army.power', '总战力')} <b>${armyMight}</b> <small>· ${totalUnits}${enHs ? '' : '兵'} (${h.army.length}/7)</small></span>
                </div>
-               <button id="btn-army-tidy" class="btn-gold btn-sm" style="flex-shrink:0" title="${enHs ? 'Merge duplicate unit stacks and sort by tier & power' : '合并重复兵种并按战力阶位智能排序'}">✦ ${i18nT('hero.btn.tidy', '一键整编')}</button>
+               <button type="button" id="btn-army-tidy" class="btn-gold btn-sm" style="flex-shrink:0" title="${enHs ? 'Merge duplicate unit stacks and sort by tier & power' : '合并重复兵种并按战力阶位智能排序'}">✦ ${i18nT('hero.btn.tidy', '一键整编')}</button>
              </div>
              ${armyHtml || `<div style="font-size:12px;color:var(--text-dim)">${enHs ? 'No troops assigned' : '暂无部队'}</div>`}
              ${caravanHtml}
@@ -3998,8 +4006,8 @@ export class UI {
            </div>
          </div>
          <div class="modal-btns">
-           ${(state.heroes?.length || 1) > 1 ? `<button id="btn-next-hero-modal" class="btn-gold">${i18nT('hero.next', '切换下一位英雄')}</button>` : ''}
-           <button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button>
+           ${(state.heroes?.length || 1) > 1 ? `<button type="button" id="btn-next-hero-modal" class="btn-gold">${i18nT('hero.next', '切换下一位英雄')}</button>` : ''}
+           <button type="button" id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button>
          </div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
@@ -4776,6 +4784,7 @@ export class UI {
       this.els.modalBox.querySelectorAll('[data-camp-step]').forEach(btn => {
         btn.onclick = () => openCh(Number(btn.dataset.campStep));
       });
+      this._modalRerender = render;
     };
     render();
   }
@@ -4832,6 +4841,7 @@ export class UI {
       });
       $('btn-camp-back').onclick = () => onBack?.();
       $('btn-camp-launch').onclick = () => onLaunch?.(bonuses[pickedIdx] || null);
+      this._modalRerender = renderBrief;
     };
     renderBrief();
   }
@@ -5167,9 +5177,9 @@ export class UI {
        </div>
        ${body}
        <div class="modal-btns">
-         ${opts?.isAdjacent && opts?.onEngage ? `<button id="btn-inspect-engage" class="btn-gold btn-primary">${i18nT('scout.engage', '⚔ 立即强袭迎战')}</button>` : ''}
-         ${opts?.onEnterCastle ? `<button id="btn-inspect-castle" class="btn-gold btn-primary">${i18nT('scout.enterCastle', '🏰 进入城堡')}</button>` : ''}
-         <button id="btn-close-modal" class="btn-gold">${i18nT('scout.close', '关闭侦察')}</button>
+         ${opts?.isAdjacent && opts?.onEngage ? `<button type="button" id="btn-inspect-engage" class="btn-gold btn-primary">${i18nT('scout.engage', '⚔ 立即强袭迎战')}</button>` : ''}
+         ${opts?.onEnterCastle ? `<button type="button" id="btn-inspect-castle" class="btn-gold btn-primary">${i18nT('scout.enterCastle', '🏰 进入城堡')}</button>` : ''}
+         <button type="button" id="btn-close-modal" class="btn-gold">${i18nT('scout.close', '关闭侦察')}</button>
        </div>`
     );
     const engBtn = $('btn-inspect-engage');
@@ -7365,7 +7375,7 @@ export class UI {
              <span>${i18nT('set.savefile', '存档文件')}</span>
              <div class="set-q">
                <button type="button" id="set-export" class="btn-gold">${i18nT('set.export', '导出 JSON')}</button>
-               <button type="button" id="set-import" class="btn-gold">${i18nT('set.import', '导入 JSON')}</button>
+               <button type="button" id="set-import" class="btn-gold" ${ironman ? `disabled title="${en ? 'Disabled in Ironman Mode' : '铁人模式下禁用存档导入'}" aria-label="${en ? 'Import JSON disabled in Ironman Mode' : '铁人模式下禁用存档导入'}"` : ''}>${i18nT('set.import', '导入 JSON')}</button>
              </div>
              <input type="file" id="set-import-file" accept="application/json,.json" hidden>
            </div>
