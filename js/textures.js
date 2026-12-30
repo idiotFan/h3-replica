@@ -46,18 +46,40 @@ export function makeDetailTexture(repeat = 48) {
     const h = rnd() < 0.45 ? 3 : 2;
     ctx.fillRect(x, y, w, h);
   }
-  // 3) 细腻弧形手绘草簇纹（增强魔兽/英雄无敌绘本感）
-  ctx.lineWidth = 1.4;
-  for (let i = 0; i < 520; i++) {
+  // 3) 细腻弧形手绘草簇纹 + 柔光微砾点缀（增强魔兽/英雄无敌绘本感，保持零平铺接缝）
+  ctx.lineWidth = 1.35;
+  for (let i = 0; i < 560; i++) {
     const x = rnd() * S, y = rnd() * S;
     const bright = rnd() < 0.5;
     ctx.strokeStyle = bright ? 'rgba(255,254,244,0.34)' : 'rgba(155,165,148,0.32)';
     const len = 5 + rnd() * 7;
     const bend = (rnd() - 0.5) * 4;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.quadraticCurveTo(x + bend, y - len * 0.6, x + bend * 1.5, y - len);
-    ctx.stroke();
+    drawTiled((px, py) => {
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.quadraticCurveTo(px + bend, py - len * 0.6, px + bend * 1.5, py - len);
+      ctx.stroke();
+    }, x, y, len + 4);
+  }
+  // 4) 极细腻油画亚麻斜向干笔肌理 + 阳光微石砾点
+  ctx.lineWidth = 0.9;
+  for (let i = 0; i < 340; i++) {
+    const x = rnd() * S, y = rnd() * S, l = 8 + rnd() * 14;
+    const warm = rnd() < 0.52;
+    ctx.strokeStyle = warm ? 'rgba(255,250,234,0.18)' : 'rgba(148,154,142,0.16)';
+    drawTiled((px, py) => {
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px + l, py - l * 0.35);
+      ctx.stroke();
+    }, x, y, l + 2);
+  }
+  for (let i = 0; i < 180; i++) {
+    const x = rnd() * S, y = rnd() * S, r = 1.1 + rnd() * 1.8;
+    ctx.fillStyle = rnd() < 0.55 ? 'rgba(255,252,240,0.32)' : 'rgba(136,140,130,0.26)';
+    drawTiled((px, py) => {
+      ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+    }, x, y, r + 2);
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -67,36 +89,120 @@ export function makeDetailTexture(repeat = 48) {
   return tex;
 }
 
-// 战场六边形战术格微浮雕表面纹理（赋予棋盘石纹/草纹高级质感，共享缓存）
-export function makeHexTileTexture() {
-  if (_SHARED_TEX_CACHE.has('hex_tile')) return _SHARED_TEX_CACHE.get('hex_tile');
-  const S = 128;
+// 战场六边形战术格手绘微浮雕表面纹理（精准对齐 ExtrudeGeometry 六边形顶面 UV：手绘倒角内环 + 有机石苔笔触 + 高战术高亮清晰度）
+export function makeHexTileTexture(biome = null) {
+  const cacheKey = biome ? `hex_tile_${biome}` : 'hex_tile';
+  if (_SHARED_TEX_CACHE.has(cacheKey)) return _SHARED_TEX_CACHE.get(cacheKey);
+  const S = 256;
+  const cx = S * 0.5, cy = S * 0.5;
   const cv = document.createElement('canvas');
   cv.width = cv.height = S;
   const ctx = cv.getContext('2d');
-  ctx.fillStyle = '#ecebe4';
+
+  // 保持高明度中性暖白底（均值 ~0.91），确保草地/古林/焦土/火山/攻城五大地貌底色与移动/攻击/AoE 战术高亮100%鲜明可读
+  const biomeTint = {
+    grass:  ['#ecece2', 'rgba(220,235,204,0.20)', 'rgba(154,174,142,0.20)'],
+    forest: ['#e7eae1', 'rgba(206,226,196,0.22)', 'rgba(136,158,132,0.22)'],
+    waste:  ['#efe9dc', 'rgba(244,228,194,0.22)', 'rgba(182,162,132,0.22)'],
+    dragon: ['#e3e1e4', 'rgba(208,194,198,0.18)', 'rgba(132,120,130,0.24)'],
+    siege:  ['#ebe8e0', 'rgba(240,234,220,0.20)', 'rgba(158,152,142,0.22)'],
+  }[biome] || ['#eceae2', 'rgba(248,246,236,0.22)', 'rgba(164,162,150,0.20)'];
+
+  ctx.fillStyle = biomeTint[0];
   ctx.fillRect(0, 0, S, S);
-  let seed = 4242;
+
+  let seed = biome ? (4242 + biome.charCodeAt(0) * 97) : 4242;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-  for (let i = 0; i < 110; i++) {
-    const x = rnd() * S, y = rnd() * S, r = 6 + rnd() * 20;
-    const g = rnd() < 0.5 ? (234 + Math.floor(rnd() * 20)) : (192 + Math.floor(rnd() * 24));
-    const gr = ctx.createRadialGradient(x, y, 1, x, y, r);
-    gr.addColorStop(0, `rgba(${g},${g},${g - 3},0.38)`);
-    gr.addColorStop(1, `rgba(${g},${g},${g - 3},0)`);
+
+  // 1) 柔和手绘水彩明暗晕染（赋予每格自然有机起伏）
+  for (let i = 0; i < 160; i++) {
+    const x = rnd() * S, y = rnd() * S, r = 10 + rnd() * 34;
+    const bright = rnd() < 0.52;
+    const g = bright ? (236 + Math.floor(rnd() * 19)) : (198 + Math.floor(rnd() * 24));
+    const gr = ctx.createRadialGradient(x, y, 2, x, y, r);
+    gr.addColorStop(0, `rgba(${g},${g},${Math.max(0, g - 4)},0.30)`);
+    gr.addColorStop(1, `rgba(${g},${g},${Math.max(0, g - 4)},0)`);
     ctx.fillStyle = gr;
     ctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  for (let i = 0; i < 900; i++) {
-    const v = rnd() < 0.5 ? (184 + Math.floor(rnd() * 28)) : (230 + Math.floor(rnd() * 24));
-    ctx.fillStyle = `rgba(${v},${v},${v - 2},0.46)`;
+
+  // 2) 手绘斜向干笔刷与细碎自然微纹（石砾/草丝/沙粒柔化肌理）
+  ctx.lineWidth = 1.1;
+  for (let i = 0; i < 420; i++) {
+    const x = rnd() * S, y = rnd() * S, len = 5 + rnd() * 11;
+    const ang = -0.35 + (rnd() - 0.5) * 0.55;
+    ctx.strokeStyle = rnd() < 0.5 ? biomeTint[1] : biomeTint[2];
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 1400; i++) {
+    const v = rnd() < 0.48 ? (184 + Math.floor(rnd() * 26)) : (234 + Math.floor(rnd() * 21));
+    ctx.fillStyle = `rgba(${v},${v},${Math.max(0, v - 3)},0.34)`;
     ctx.fillRect(rnd() * S, rnd() * S, 2, 2);
   }
+
+  // 3) 精致手绘六边形内缘微浮雕倒角（严格对齐 battle.js HEX_R=0.94 平顶六角 UV：repeat=0.5, offset=0.5 -> 顶面半径 R=120.3px）
+  const traceHex = (rad) => {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI / 3) * i;
+      const px = cx + Math.cos(a) * rad;
+      const py = cy + Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  };
+
+  // 外缘微妙环境光遮蔽渐暗带（贴近倒角边，增强六角砖块立体厚度）
+  ctx.save();
+  traceHex(119);
+  ctx.strokeStyle = 'rgba(92, 90, 82, 0.24)';
+  ctx.lineWidth = 7.5;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  // 顶部受光内斜角微高光 + 底部背光内斜角微阴影（方向性立体浮雕感）
+  const bevelGrad = ctx.createLinearGradient(cx - 108, cy - 108, cx + 108, cy + 108);
+  bevelGrad.addColorStop(0.0, 'rgba(255, 254, 245, 0.50)');
+  bevelGrad.addColorStop(0.45, 'rgba(255, 254, 245, 0.14)');
+  bevelGrad.addColorStop(0.58, 'rgba(116, 114, 104, 0.14)');
+  bevelGrad.addColorStop(1.0, 'rgba(96, 94, 86, 0.30)');
+  traceHex(111.5);
+  ctx.strokeStyle = bevelGrad;
+  ctx.lineWidth = 3.2;
+  ctx.stroke();
+
+  // 内嵌纤细刻槽线 + 6 角微雕定位刻痕（商业战棋质感，不喧宾夺主）
+  traceHex(103);
+  ctx.strokeStyle = 'rgba(112, 108, 98, 0.15)';
+  ctx.lineWidth = 1.25;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 253, 244, 0.28)';
+  ctx.lineWidth = 1.0;
+  for (let i = 0; i < 6; i++) {
+    const a = (Math.PI / 3) * i;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * 103, cy + Math.sin(a) * 103);
+    ctx.lineTo(cx + Math.cos(a) * 112, cy + Math.sin(a) * 112);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 4) 中心极淡暖光呼吸高光（平滑抬升格心可读性）
+  const centerGlow = ctx.createRadialGradient(cx, cy, 4, cx, cy, 98);
+  centerGlow.addColorStop(0, 'rgba(255, 254, 248, 0.14)');
+  centerGlow.addColorStop(1, 'rgba(255, 254, 248, 0)');
+  ctx.fillStyle = centerGlow;
+  ctx.fillRect(0, 0, S, S);
+
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(0.5, 0.5);
+  tex.offset.set(0.5, 0.5);
   tex.userData.shared = true;
-  _SHARED_TEX_CACHE.set('hex_tile', tex);
+  _SHARED_TEX_CACHE.set(cacheKey, tex);
   return tex;
 }
 
@@ -227,69 +333,135 @@ export function makeCloudSprite() {
   return sp;
 }
 
-// 战场地面法术印记纹理（焦土灼痕 / 寒冰霜环 / 圣光符印，全局缓存共享零显存增长）
+// 战场地面法术印记纹理（256² 手绘焦土石裂 / 冰晶霜裂 / 圣光符印，全局缓存共享零显存增长）
 const _battleDecalCache = new Map();
 export function makeBattleDecalTexture(kind = 'scorch') {
   if (_battleDecalCache.has(kind)) return _battleDecalCache.get(kind);
+  const S = 256;
   const cv = document.createElement('canvas');
-  cv.width = cv.height = 128;
+  cv.width = cv.height = S;
   const ctx = cv.getContext('2d');
-  const cx = 64, cy = 64;
+  const cx = S * 0.5, cy = S * 0.5;
+  let seed = kind === 'scorch' ? 9101 : (kind === 'frost' ? 9203 : 9307);
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
   if (kind === 'scorch') {
-    const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, 60);
-    g.addColorStop(0, 'rgba(18, 10, 8, 0.82)');
-    g.addColorStop(0.45, 'rgba(34, 16, 10, 0.65)');
-    g.addColorStop(0.75, 'rgba(68, 28, 12, 0.28)');
+    const g = ctx.createRadialGradient(cx, cy, 8, cx, cy, 118);
+    g.addColorStop(0, 'rgba(18, 10, 8, 0.86)');
+    g.addColorStop(0.42, 'rgba(34, 16, 10, 0.68)');
+    g.addColorStop(0.74, 'rgba(66, 28, 12, 0.28)');
     g.addColorStop(1, 'rgba(20, 10, 8, 0)');
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 128, 128);
-    // 焦裂辐射纹与余烬微光
-    ctx.strokeStyle = 'rgba(255, 118, 36, 0.45)';
-    ctx.lineWidth = 2;
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2 + 0.3;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * 6, cy + Math.sin(a) * 6);
-      ctx.lineTo(cx + Math.cos(a + 0.14) * 26, cy + Math.sin(a + 0.14) * 26);
-      ctx.lineTo(cx + Math.cos(a - 0.08) * 44, cy + Math.sin(a - 0.08) * 44);
-      ctx.stroke();
+    ctx.fillRect(0, 0, S, S);
+    // 手绘烟灰飞溅与冲击石屑边缘
+    for (let i = 0; i < 42; i++) {
+      const a = rnd() * Math.PI * 2;
+      const dist = 28 + rnd() * 76;
+      const r = 3 + rnd() * 11;
+      const sg = ctx.createRadialGradient(cx + Math.cos(a) * dist, cy + Math.sin(a) * dist, 1, cx + Math.cos(a) * dist, cy + Math.sin(a) * dist, r);
+      sg.addColorStop(0, 'rgba(22, 13, 10, 0.42)');
+      sg.addColorStop(1, 'rgba(22, 13, 10, 0)');
+      ctx.fillStyle = sg;
+      ctx.fillRect(cx + Math.cos(a) * dist - r, cy + Math.sin(a) * dist - r, r * 2, r * 2);
+    }
+    // 清晰碎裂石缝（深炭裂沟 + 内部暖橙余烬描边，防泛光过曝）
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 11) * Math.PI * 2 + 0.24 + (rnd() - 0.5) * 0.14;
+      const r1 = 12 + rnd() * 8;
+      const r2 = 48 + rnd() * 16;
+      const r3 = 82 + rnd() * 24;
+      const a2 = a + (rnd() - 0.5) * 0.28;
+      const a3 = a2 + (rnd() - 0.5) * 0.24;
+      const p0x = cx + Math.cos(a) * r1, p0y = cy + Math.sin(a) * r1;
+      const p1x = cx + Math.cos(a2) * r2, p1y = cy + Math.sin(a2) * r2;
+      const p2x = cx + Math.cos(a3) * r3, p2y = cy + Math.sin(a3) * r3;
+      // 深色焦裂槽
+      ctx.strokeStyle = 'rgba(12, 6, 4, 0.85)';
+      ctx.lineWidth = 4.6;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(p0x, p0y); ctx.lineTo(p1x, p1y); ctx.lineTo(p2x, p2y); ctx.stroke();
+      // 余烬橙金裂芯
+      ctx.strokeStyle = 'rgba(255, 132, 42, 0.62)';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath(); ctx.moveTo(p0x, p0y); ctx.lineTo(p1x, p1y); ctx.lineTo(p2x, p2y); ctx.stroke();
+      // 细分支石裂
+      if (i % 2 === 0) {
+        const ba = a2 + (i % 4 === 0 ? 0.45 : -0.45);
+        const bx = p1x + Math.cos(ba) * 26, by = p1y + Math.sin(ba) * 26;
+        ctx.strokeStyle = 'rgba(16, 8, 6, 0.72)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.moveTo(p1x, p1y); ctx.lineTo(bx, by); ctx.stroke();
+        ctx.strokeStyle = 'rgba(245, 110, 32, 0.42)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.moveTo(p1x, p1y); ctx.lineTo(bx, by); ctx.stroke();
+      }
+    }
+    // 中心冷却余烬微粒
+    for (let i = 0; i < 18; i++) {
+      const a = rnd() * Math.PI * 2, d = 8 + rnd() * 52;
+      ctx.fillStyle = rnd() < 0.5 ? 'rgba(255, 186, 82, 0.68)' : 'rgba(235, 92, 28, 0.55)';
+      ctx.beginPath(); ctx.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 1.4 + rnd() * 1.6, 0, Math.PI * 2); ctx.fill();
     }
   } else if (kind === 'frost') {
-    const g = ctx.createRadialGradient(cx, cy, 6, cx, cy, 60);
-    g.addColorStop(0, 'rgba(186, 230, 253, 0.55)');
-    g.addColorStop(0.55, 'rgba(56, 189, 248, 0.38)');
-    g.addColorStop(0.85, 'rgba(14, 165, 233, 0.18)');
+    const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, 118);
+    g.addColorStop(0, 'rgba(204, 238, 255, 0.58)');
+    g.addColorStop(0.52, 'rgba(56, 189, 248, 0.36)');
+    g.addColorStop(0.84, 'rgba(14, 165, 233, 0.16)');
     g.addColorStop(1, 'rgba(56, 189, 248, 0)');
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 128, 128);
-    ctx.strokeStyle = 'rgba(224, 242, 254, 0.72)';
-    ctx.lineWidth = 2;
+    ctx.fillRect(0, 0, S, S);
+    // 冰晶内环与六向冰棱碎裂脉络
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.45)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(cx + Math.cos(a) * 50, cy + Math.sin(a) * 50);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * 32, cy + Math.sin(a) * 32);
-      ctx.lineTo(cx + Math.cos(a + 0.3) * 42, cy + Math.sin(a + 0.3) * 42);
-      ctx.moveTo(cx + Math.cos(a) * 32, cy + Math.sin(a) * 32);
-      ctx.lineTo(cx + Math.cos(a - 0.3) * 42, cy + Math.sin(a - 0.3) * 42);
-      ctx.stroke();
+      const px = cx + Math.cos(a) * 62, py = cy + Math.sin(a) * 62;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(232, 248, 255, 0.78)';
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      ctx.lineWidth = 2.8;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * 102, cy + Math.sin(a) * 102); ctx.stroke();
+      ctx.lineWidth = 2.0;
+      for (const d of [44, 72]) {
+        const bx = cx + Math.cos(a) * d, by = cy + Math.sin(a) * d;
+        const len = d < 55 ? 24 : 18;
+        ctx.beginPath();
+        ctx.moveTo(bx, by); ctx.lineTo(bx + Math.cos(a + 0.52) * len, by + Math.sin(a + 0.52) * len);
+        ctx.moveTo(bx, by); ctx.lineTo(bx + Math.cos(a - 0.52) * len, by + Math.sin(a - 0.52) * len);
+        ctx.stroke();
+      }
     }
   } else {
-    // holy: 神圣祝福/复活金色符环
-    const g = ctx.createRadialGradient(cx, cy, 8, cx, cy, 60);
-    g.addColorStop(0, 'rgba(254, 240, 138, 0.48)');
-    g.addColorStop(0.6, 'rgba(250, 204, 21, 0.24)');
+    // holy: 精致双环日芒圣殿符印
+    const g = ctx.createRadialGradient(cx, cy, 12, cx, cy, 118);
+    g.addColorStop(0, 'rgba(255, 246, 178, 0.52)');
+    g.addColorStop(0.58, 'rgba(250, 204, 21, 0.24)');
     g.addColorStop(1, 'rgba(250, 204, 21, 0)');
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 128, 128);
-    ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(cx, cy, 42, 0, Math.PI * 2); ctx.stroke();
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(cx, cy, 28, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillRect(0, 0, S, S);
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.86)';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath(); ctx.arc(cx, cy, 86, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(cx, cy, 60, 0, Math.PI * 2); ctx.stroke();
+    // 8 道日轮放射细芒与符环刻点
+    ctx.lineWidth = 2.0;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 34, cy + Math.sin(a) * 34);
+      ctx.lineTo(cx + Math.cos(a) * 98, cy + Math.sin(a) * 98);
+      ctx.stroke();
+      const ma = a + Math.PI / 8;
+      ctx.fillStyle = 'rgba(255, 249, 205, 0.82)';
+      ctx.beginPath(); ctx.arc(cx + Math.cos(ma) * 73, cy + Math.sin(ma) * 73, 2.8, 0, Math.PI * 2); ctx.fill();
+    }
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
