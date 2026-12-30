@@ -42,6 +42,9 @@ const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
 function safeReadStorage(key, fallback = null) {
   try { return localStorage.getItem(key); } catch (e) { return fallback; }
 }
+function safeWriteStorage(key, val) {
+  try { localStorage.setItem(key, String(val)); return true; } catch (e) { return false; }
+}
 const rawQuality = safeReadStorage('homm_quality');
 const savedQuality = ['high', 'medium', 'low'].includes(rawQuality) ? rawQuality : null;
 const savedMute = safeReadStorage('homm_mute');
@@ -377,7 +380,7 @@ const ui = new UI({
     const m = !state.muted;
     state.muted = m;
     setMuted(m);
-    localStorage.setItem('homm_mute', m ? '1' : '0');
+    safeWriteStorage('homm_mute', m ? '1' : '0');
     ui.updateMuteButton(m);
     if (m) { stopBgm(); stopMapAmbience(); stopCastleMusic(); stopBattleMusic(); }
     else if (state.mode === 'map') { startBgm(); startMapAmbience(); }
@@ -1789,13 +1792,17 @@ function returnToTitleScreen() {
   ui.clearStackHoverPreview();
   ui.hideTooltip();
   ui.setUndoAvailable(false);
+  clearTimeout(_campaignDecreeTimer);
+  _campaignDecreeTimer = null;
+  _worldSessionGen++;
+  cancelPointerTracking();
   if (ui.els?.toasts) ui.els.toasts.innerHTML = '';
   renderer.domElement.style.cursor = 'default';
   stopBgm();
   stopMapAmbience();
   stopCastleMusic();
   stopBattleMusic();
-  if (battle) { battle.dispose(); battle = null; }
+  if (battle) { clearTimeout(battle._ultBufTimer); battle.dispose(); battle = null; }
   if (minimap) { minimap.dispose?.(); minimap = null; }
   const mmWrap = document.getElementById('minimap');
   if (mmWrap) mmWrap.innerHTML = '';
@@ -2190,9 +2197,12 @@ function loadFromSlot(slot) {
   if (!data || validateSave(data)) { ui.toast(en ? 'Save slot data is invalid or corrupted' : '槽位存档无效或已损坏', 'warn'); return false; }
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) {}
   togglePhotoMode(false, { silent: true });
+  clearTimeout(_campaignDecreeTimer);
+  _campaignDecreeTimer = null;
+  _worldSessionGen++;
   stopCastleMusic();
   ui.closeModal();
-  world.dispose();
+  disposeWorldSafe();
   if (data.diff) setDifficulty(data.diff);
   applySavedState(data.state);
   world.scenario = state.scenario || 'classic';
@@ -2694,6 +2704,20 @@ function setCameraBattle() {
 
 // ---------- 游戏流程 ----------
 let minimap = null;
+let _campaignDecreeTimer = null;
+let _worldSessionGen = 0;
+function disposeWorldSafe() {
+  const meshes = [];
+  if (world?.heroMesh) meshes.push(world.heroMesh);
+  for (const ph of (world?.playerHeroes || [])) if (ph?.mesh) meshes.push(ph.mesh);
+  for (const eh of (world?.enemyHeroes || [])) if (eh?.mesh) meshes.push(eh.mesh);
+  for (const o of (world?.objects?.values?.() || [])) if (o?.mesh) meshes.push(o.mesh);
+  world.dispose();
+  for (const m of meshes) {
+    if (m?.userData?.rig) m.userData.rig = null;
+    m?.traverse?.(c => { if (c?.userData?.rig) c.userData.rig = null; });
+  }
+}
 let cameraFree = false;
 let camOrbitVel = 0;
 const camFreeGoal = new THREE.Vector3();
@@ -2862,7 +2886,10 @@ function guideStep() {
 }
 
 function startNewGame(opts = null) {
-  if (battle) { battle.dispose(); battle = null; }
+  if (battle) { clearTimeout(battle._ultBufTimer); battle.dispose(); battle = null; }
+  clearTimeout(_campaignDecreeTimer);
+  _campaignDecreeTimer = null;
+  _worldSessionGen++;
   togglePhotoMode(false, { silent: true });
   state.arena = null;
   state.skirmish = null;
@@ -2875,7 +2902,7 @@ function startNewGame(opts = null) {
   ui.hideRegionDiscovery?.();
   if (ui.els?.toasts) ui.els.toasts.innerHTML = '';
   renderer.domElement.style.cursor = 'default';
-  world.dispose();
+  disposeWorldSafe();
   resetState(opts);
   world.scenario = state.scenario;
   world.mapSeed = (opts && opts.mapSeed) || null;
@@ -2950,7 +2977,10 @@ function startNewGame(opts = null) {
       applyArtifactEffect(state.hero, world.hero, ef.artifact);
     }
     addChronicle(`领受战前皇室诏令【${cb.title}】：${cb.desc}`);
-    setTimeout(() => {
+    clearTimeout(_campaignDecreeTimer);
+    _campaignDecreeTimer = setTimeout(() => {
+      _campaignDecreeTimer = null;
+      if (state.mode !== 'map' || !world?.built || state.over) return;
       world?.spawnHeroBurst?.(0xfde047);
       const bi = campaignBonusInfo(cb);
       ui.toast(getLang() === 'en'
@@ -2997,7 +3027,10 @@ function syncWeekEventWorldTint() {
   world?.setWeekEventTint?.(state.weekEvent?.id || 'default');
 }
 function continueGame() {
-  if (battle) { battle.dispose(); battle = null; }
+  if (battle) { clearTimeout(battle._ultBufTimer); battle.dispose(); battle = null; }
+  clearTimeout(_campaignDecreeTimer);
+  _campaignDecreeTimer = null;
+  _worldSessionGen++;
   togglePhotoMode(false, { silent: true });
   state.arena = null;
   state.skirmish = null;
@@ -3098,9 +3131,11 @@ function endTurn() {
   if (world.enemyHeroes.length) syncWorldMapLabels();
   world.battlePending = null;
   if (world.enemyHeroes.length) {
+    const turnGen = _worldSessionGen;
     ui.setEnemyTurnBanner(true, `⚔ 敌方领主正在调兵遣将（${world.enemyHeroes.length} 支敌军）…`);
     world.runEnemyTurn().then(() => {
       ui.setEnemyTurnBanner(false);
+      if (turnGen !== _worldSessionGen || state.mode !== 'map' || !world?.built || state.over) return;
       world.updateFog();
       refreshUI();
       if (world.battlePending) {
@@ -3128,7 +3163,7 @@ function endTurn() {
         saveGame();
         if (!SMOKE && state.day >= 4 && (state.day - 4) % 5 === 0) triggerRandomEvent();
       }
-    });
+    }).catch(() => { ui.setEnemyTurnBanner(false); });
   } else {
     saveGame();
     if (!SMOKE && state.day >= 4 && (state.day - 4) % 5 === 0) triggerRandomEvent();
@@ -3182,7 +3217,7 @@ function applyQuality() {
 function applyUiScale(sc) {
   const val = ['0.9', '1', '1.1'].includes(String(sc)) ? String(sc) : '1';
   state.uiScale = val;
-  localStorage.setItem('homm_uiscale', val);
+  safeWriteStorage('homm_uiscale', val);
   document.documentElement.dataset.uiScale = val;
   for (const id of ['topbar', 'herobar', 'quest-tracker', 'battlebar', 'modal-box']) {
     const el = document.getElementById(id);
@@ -3196,7 +3231,7 @@ function applyUiScale(sc) {
 
 function applyColorblind(on, { rerenderModal = true } = {}) {
   state.colorblind = !!on;
-  localStorage.setItem('homm_colorblind', state.colorblind ? '1' : '0');
+  safeWriteStorage('homm_colorblind', state.colorblind ? '1' : '0');
   document.body.classList.toggle('cb-mode', state.colorblind);
   if (battle) {
     battle.highlight?.();
@@ -3209,7 +3244,14 @@ function applyColorblind(on, { rerenderModal = true } = {}) {
 
 function exportSaveJson() {
   saveGame();
-  try { return localStorage.getItem(SAVE_KEY) || null; } catch (e) { return null; }
+  try {
+    const stored = localStorage.getItem(SAVE_KEY);
+    if (stored) return stored;
+  } catch (e) {}
+  if (state.mode === 'map' && !state.over && !state.arena?.active && !state.skirmish) {
+    try { return JSON.stringify(buildSavePayload()); } catch (e) {}
+  }
+  return null;
 }
 function importSaveJson(text) {
   const en = getLang() === 'en';
@@ -3229,7 +3271,10 @@ function importSaveJson(text) {
     ui.toast(en ? `Import failed: ${enReason}` : `导入失败：${bad}`, 'warn');
     return false;
   }
-  try { localStorage.setItem(SAVE_KEY, text); } catch (e) { return false; }
+  if (!safeWriteStorage(SAVE_KEY, text)) {
+    ui.toast(en ? '⚠ Storage full or restricted — save file could not be persisted' : '⚠ 浏览器存储空间不足或权限受限，无法写入导入存档', 'warn');
+    return false;
+  }
   return true;
 }
 
@@ -3251,7 +3296,7 @@ function openSettings() {
     onMute: m => {
       state.muted = m;
       setMuted(m);
-      localStorage.setItem('homm_mute', m ? '1' : '0');
+      safeWriteStorage('homm_mute', m ? '1' : '0');
       ui.updateMuteButton(m);
       if (m) { stopBgm(); stopMapAmbience(); stopCastleMusic(); stopBattleMusic(); }
       else if (state.mode === 'map') { startBgm(); startMapAmbience(); }
@@ -3264,13 +3309,13 @@ function openSettings() {
     },
     onQuality: q => {
       state.quality = q;
-      localStorage.setItem('homm_quality', q);
+      safeWriteStorage('homm_quality', q);
       applyQuality();
     },
     onDayLock: locked => {
       state.dayLocked = locked;
       world.setDayLocked(locked);
-      localStorage.setItem('homm_daylock', locked ? '1' : '0');
+      safeWriteStorage('homm_daylock', locked ? '1' : '0');
       syncDayPhasePill();
     },
     onSaveSlot: slot => {
@@ -3279,11 +3324,15 @@ function openSettings() {
         ui.toast(en ? '☠ Ironman Mode: Manual save slots are locked' : '☠ 铁人模式已锁定手动存档槽位', 'warn');
         return false;
       }
+      if (state.mode !== 'map' || state.over || state.arena?.active || state.skirmish) {
+        ui.toast(en ? 'Saving is only available on the World Map' : '仅可在大地图模式下保存', 'warn');
+        return false;
+      }
       if (saveGame(SLOT_PREFIX + slot)) {
         ui.toast(en ? `Saved to Slot ${slot}` : `已保存到手动槽位 ${slot}`, 'good');
         return true;
       }
-      ui.toast(en ? 'Saving is only available on the World Map' : '仅可在大地图模式下保存', 'warn');
+      ui.toast(en ? `⚠ Storage full or restricted — Save Slot ${slot} could not be written` : `⚠ 浏览器存储空间不足或权限受限，手动槽位 ${slot} 写入失败`, 'warn');
       return false;
     },
     onLoadSlot: slot => loadFromSlot(slot),
@@ -3313,7 +3362,10 @@ function maybeSpawnEnemy() {
 }
 
 function startArenaRun(classId = 'paladin', opts = null) {
-  if (battle) { battle.dispose(); battle = null; }
+  if (battle) { clearTimeout(battle._ultBufTimer); battle.dispose(); battle = null; }
+  clearTimeout(_campaignDecreeTimer);
+  _campaignDecreeTimer = null;
+  _worldSessionGen++;
   state.skirmish = null;
   togglePhotoMode(false, { silent: true });
   world.setDimensionDoorMode?.(false);
@@ -3527,7 +3579,10 @@ function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
 }
 
 function startSkirmishBattle(cfg = {}) {
-  if (battle) { battle.dispose(); battle = null; }
+  if (battle) { clearTimeout(battle._ultBufTimer); battle.dispose(); battle = null; }
+  clearTimeout(_campaignDecreeTimer);
+  _campaignDecreeTimer = null;
+  _worldSessionGen++;
   state.arena = null;
   togglePhotoMode(false, { silent: true });
   world.setDimensionDoorMode?.(false);
@@ -3819,6 +3874,7 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
   if (h.rallyBuff) h.rallyBuff = false;
   state.totalKills += kills;
   if (kills > 0) addCareerStat('totalKills', kills);
+  clearTimeout(battle._ultBufTimer);
   battle.dispose();
   battle = null;
 
@@ -4371,7 +4427,7 @@ function syncDayPhasePill() {
 document.getElementById('btn-day-phase')?.addEventListener('click', () => {
   state.dayLocked = !state.dayLocked;
   world.setDayLocked(state.dayLocked);
-  localStorage.setItem('homm_daylock', state.dayLocked ? '1' : '0');
+  safeWriteStorage('homm_daylock', state.dayLocked ? '1' : '0');
   syncDayPhasePill();
   sfx('click');
   ui.toast(state.dayLocked
@@ -5674,7 +5730,7 @@ async function boot() {
         world.fromSave = true;
       } catch (e) {
         console.warn('[boot] 存档恢复失败，安全回退全新世界', e);
-        world.dispose();
+        disposeWorldSafe();
         resetState(null);
         world.build(null);
         syncMultiHeroBindings();
