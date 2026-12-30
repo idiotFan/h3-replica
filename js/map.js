@@ -25,6 +25,25 @@ const SKY_KEYS = [
 const { W: MW, H: MH, TILE } = MAP;
 const key = (x, y) => x + ',' + y;
 
+// Wave 68：确定性 32-bit FNV-1a 种子哈希 + Mulberry32 PRNG，确保同一 (mapSeed, scenario) 生成 100% 比特一致的地形、驿道、地标与守卫布局
+function hashSeedStr(str) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h || 0x9e3779b9;
+}
+function makeMulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 // 模块级复用的临时四元数与向量（零每帧 GC，用于野怪警戒平滑转向、悬停地贴法线对齐与港湾帆船轻摇）
 const _UP_AXIS = new THREE.Vector3(0, 1, 0);
 const _TMP_QUAT = new THREE.Quaternion();
@@ -1609,8 +1628,35 @@ export class WorldMap {
   }
   inBounds(x, y) { return x >= 0 && y >= 0 && x < MW && y < MH; }
 
+  _reseedPhase(phase) {
+    const tag = `${String(this.mapSeed || 'ISLE-1').trim()}::${this.scenario || 'classic'}::${phase}`;
+    this._phaseRng = makeMulberry32(hashSeedStr(tag));
+  }
+  _pRand() { return this._phaseRng ? this._phaseRng() : Math.random(); }
+  _pRandInt(a, b) { return a + Math.floor(this._pRand() * (b - a + 1)); }
+  _pChoice(arr) { return arr[Math.floor(this._pRand() * arr.length)]; }
+
   // ---------- 生成 ----------
   build(saved = null) {
+    if (saved?.scenario) this.scenario = saved.scenario;
+    if (saved && saved.mapSeed !== undefined) this.mapSeed = saved.mapSeed;
+    if (!saved && (this.mapSeed == null || String(this.mapSeed).trim() === '')) {
+      this.mapSeed = `ISLE-${randInt(1, 999)}`;
+    }
+    if (!saved) this.spawnCount = 0;
+    const seedTag = `${String(this.mapSeed || 'ISLE-1').trim()}::${this.scenario || 'classic'}`;
+    const origRandom = Math.random;
+    Math.random = makeMulberry32(hashSeedStr(seedTag));
+    this._seedDeterministic = true;
+    try {
+      this._buildWorldSync(saved);
+    } finally {
+      Math.random = origRandom;
+      this._phaseRng = null;
+    }
+  }
+
+  _buildWorldSync(saved = null) {
     const s = this.scene;
     s.background = new THREE.Color(0x87b5e0);
     s.fog = new THREE.Fog(0x87b5e0, 70, 180);
@@ -2709,7 +2755,8 @@ export class WorldMap {
     clear(this.castlePos.x, this.castlePos.y, 2);
     clear(this.bossPos.x, this.bossPos.y, 2);
     clear(this.enemyCastlePos.x, this.enemyCastlePos.y, 2);
-    // 随机漫步开辟主路，保证连通
+    // 随机漫步开辟主路，保证连通（独立阶段确定性 PRNG，与外部缓存调用 100% 隔离）
+    this._reseedPhase('terrain');
     this.carvePath(this.startPos.x, this.startPos.y, this.bossPos.x, this.bossPos.y);
     this.carvePath(this.startPos.x, this.startPos.y, this.castlePos.x, this.castlePos.y);
     this.carvePath(this.castlePos.x, this.castlePos.y, this.enemyCastlePos.x, this.enemyCastlePos.y);
@@ -2719,12 +2766,12 @@ export class WorldMap {
     let x = x0, y = y0, guard = 0;
     while ((x !== x1 || y !== y1) && guard++ < 2000) {
       if (this.inBounds(x, y)) { this.type[x][y] = 'grass'; this.pathTiles.add(key(x, y)); }
-      if (Math.random() < 0.5) {
-        const sx = x + randInt(-1, 1), sy = y + randInt(-1, 1);
+      if (this._pRand() < 0.5) {
+        const sx = x + this._pRandInt(-1, 1), sy = y + this._pRandInt(-1, 1);
         if (this.inBounds(sx, sy)) this.type[sx][sy] = 'grass';
       }
       const dx = Math.sign(x1 - x), dy = Math.sign(y1 - y);
-      if (x !== x1 && (Math.random() < 0.6 || y === y1)) x += dx;
+      if (x !== x1 && (this._pRand() < 0.6 || y === y1)) x += dx;
       else if (y !== y1) y += dy;
       x = clamp(x, 1, MW - 2); y = clamp(y, 1, MH - 2);
     }
@@ -12286,16 +12333,16 @@ export class WorldMap {
 
   // ---------- 对象放置 ----------
   reachableSet() {
-    // 从起点 BFS（忽略对象，只看地形）
+    // 从起点 BFS（忽略对象，只看地形；Wave 68：严格同步 findPath 禁止穿水/山对角斜滑规则，杜绝孤角不可达地标）
+    const isLandPass = (tx, ty) => this.inBounds(tx, ty) && this.type[tx][ty] !== 'water' && this.type[tx][ty] !== 'mountain';
     const seen = new Set([key(this.startPos.x, this.startPos.y)]);
     const q = [[this.startPos.x, this.startPos.y]];
     while (q.length) {
       const [x, y] = q.shift();
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
         const nx = x + dx, ny = y + dy, k = key(nx, ny);
-        if (!this.inBounds(nx, ny) || seen.has(k)) continue;
-        const t = this.type[nx][ny];
-        if (t === 'water' || t === 'mountain') continue;
+        if (!isLandPass(nx, ny) || seen.has(k)) continue;
+        if (dx !== 0 && dy !== 0 && (!isLandPass(x + dx, y) || !isLandPass(x, y + dy))) continue;
         seen.add(k); q.push([nx, ny]);
       }
     }
@@ -12303,12 +12350,13 @@ export class WorldMap {
   }
 
   placeObjects() {
+    this._reseedPhase('objects');
     const reach = this.reachableSet();
     const used = new Set();
     const distStart = (x, y) => Math.max(Math.abs(x - this.startPos.x), Math.abs(y - this.startPos.y));
     const freeTile = (minDist = 5, avoidPath = true, guaranteed = false) => {
       for (let tries = 0; tries < 400; tries++) {
-        const x = randInt(2, MW - 3), y = randInt(2, MH - 3), k = key(x, y);
+        const x = this._pRandInt(2, MW - 3), y = this._pRandInt(2, MH - 3), k = key(x, y);
         if (this.type[x][y] !== 'grass' || !reach.has(k) || used.has(k)) continue;
         if (avoidPath && this.pathTiles.has(k)) continue;
         if (distStart(x, y) < minDist) continue;
@@ -12342,7 +12390,7 @@ export class WorldMap {
           cands.push({ x, y });
         }
         if (cands.length) {
-          const pick = choice(cands);
+          const pick = this._pChoice(cands);
           used.add(key(pick.x, pick.y));
           return pick;
         }
@@ -12394,16 +12442,16 @@ export class WorldMap {
     for (const ak of Object.keys(ARTIFACTS)) {
       const p = freeGuardedTile(8); if (!p) continue;
       this.addObject('artifact', p.x, p.y, { art: ak });
-      placeGuardNear(p.x, p.y, choice(['orc', 'ghost', 'skeleton']), 1.3);
+      placeGuardNear(p.x, p.y, this._pChoice(['orc', 'ghost', 'skeleton']), 1.3);
     }
     const extraArtPool = Object.keys(ARTIFACTS_FULL).filter(k => !ARTIFACTS[k]);
     const extraArtCount = scDef.extraArtifacts || 3;
     for (let ai = 0; ai < extraArtCount && extraArtPool.length; ai++) {
-      const pickIdx = randInt(0, extraArtPool.length - 1);
+      const pickIdx = this._pRandInt(0, extraArtPool.length - 1);
       const ak = extraArtPool.splice(pickIdx, 1)[0];
       const p = freeGuardedTile(12); if (!p) continue;
       this.addObject('artifact', p.x, p.y, { art: ak });
-      placeGuardNear(p.x, p.y, choice(['ghost', 'orc']), 1.55);
+      placeGuardNear(p.x, p.y, this._pChoice(['ghost', 'orc']), 1.55);
     }
 
     // 大地图奇观地标：3 座方尖碑（100% 保底必出，集齐揭示圣杯）+ 风车/水井/马厩/角斗场/瞭望塔/圣殿/隐士屋/野外兵营
@@ -12428,7 +12476,7 @@ export class WorldMap {
       this.addObject('landmark', p.x, p.y, lData);
       // 珍贵野外兵营与圣殿配备守卫
       if (lk.startsWith('dwelling') || lk === 'shrine') {
-        placeGuardNear(p.x, p.y, choice(['wolf', 'skeleton', 'orc']), 1.15);
+        placeGuardNear(p.x, p.y, this._pChoice(['wolf', 'skeleton', 'orc']), 1.15);
       }
     }
     // 双向星界传送门（南门近主场 / 北门通远方）+ 远古失落宝库秘境 + 魔法学院 + 龙之圣殿（100% 保底生成）
@@ -12447,7 +12495,7 @@ export class WorldMap {
       const pool = Object.keys(SKILLS).slice();
       const courses = [];
       while (courses.length < 4 && pool.length) {
-        const idx = randInt(0, pool.length - 1);
+        const idx = this._pRandInt(0, pool.length - 1);
         courses.push(pool.splice(idx, 1)[0]);
       }
       this.addObject('landmark', pUniv.x, pUniv.y, { landmark: 'university', courses, visitedHeroes: [] });
@@ -12461,7 +12509,7 @@ export class WorldMap {
     const pSeer = freeTile(6, true, true);
     if (pSeer) {
       const qTypes = ['slay_foes', 'level_hero', 'claim_mines'];
-      const questKind = choice(qTypes);
+      const questKind = this._pChoice(qTypes);
       this.addObject('landmark', pSeer.x, pSeer.y, { landmark: 'seer_hut', questKind, accepted: false, claimed: false, visited: false });
     }
     // 经典 H3 第 19 大地标【启蒙图书馆】（英雄达 Lv.4+ 研读古代典籍，永久 攻+2/防+2/魔+4/移+2！）
@@ -12484,7 +12532,7 @@ export class WorldMap {
       const nearSea = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => this.type[x + dx]?.[y + dy] === 'water');
       if (nearSea) coastCands.push({ x, y });
     }
-    let pLight = coastCands.length ? choice(coastCands) : freeTile(7, true, true);
+    let pLight = coastCands.length ? this._pChoice(coastCands) : freeTile(7, true, true);
     if (pLight) {
       used.add(key(pLight.x, pLight.y));
       this.addObject('landmark', pLight.x, pLight.y, { landmark: 'lighthouse', visited: false });
@@ -12514,7 +12562,7 @@ export class WorldMap {
     const pickups = ['gold', 'gold', 'gold', 'gold', 'chest', 'chest', 'wood', 'wood', 'wood', 'ore', 'ore', 'ore', 'gold', 'chest'];
     for (const pk of pickups) {
       const p = freeTile(3, false); if (!p) continue;
-      const amount = pk === 'gold' ? randInt(3, 8) * 100 : pk === 'chest' ? randInt(8, 16) * 100 : randInt(4, 8);
+      const amount = pk === 'gold' ? this._pRandInt(3, 8) * 100 : pk === 'chest' ? this._pRandInt(8, 16) * 100 : this._pRandInt(4, 8);
       this.addObject('pickup', p.x, p.y, { res: pk, amount });
     }
 
@@ -12569,20 +12617,25 @@ export class WorldMap {
   }
 
   freeNeighbor(x, y, used, reach) {
-    const cands = [];
+    const offRoad = [];
+    const onRoad = [];
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
       if (!dx && !dy) continue;
       const nx = x + dx, ny = y + dy, k = key(nx, ny);
-      if (this.inBounds(nx, ny) && this.type[nx][ny] === 'grass' && !used.has(k) && reach.has(k) && !this.objects.has(k))
-        cands.push({ x: nx, y: ny });
+      if (this.inBounds(nx, ny) && this.type[nx][ny] === 'grass' && !used.has(k) && reach.has(k) && !this.objects.has(k)) {
+        if (this.pathTiles.has(k)) onRoad.push({ x: nx, y: ny });
+        else offRoad.push({ x: nx, y: ny });
+      }
     }
-    return cands.length ? choice(cands) : null;
+    // Wave 68：守卫/敌方领主优先避开皇家驿道窄桥，杜绝 1 格咽喉路被阻塞
+    const pool = offRoad.length ? offRoad : onRoad;
+    return pool.length ? this._pChoice(pool) : null;
   }
 
   addMonster(x, y, type, scale) {
     const d = Math.max(Math.abs(x - this.startPos.x), Math.abs(y - this.startPos.y));
     const base = { wolf: [10, 18], skeleton: [12, 20], orc: [8, 14], ghost: [6, 10] }[type];
-    const count = Math.round(randInt(base[0], base[1]) * (1 + d / DIFF.monsterDistFactor) * scale * DIFF.monsterScale);
+    const count = Math.round(this._pRandInt(base[0], base[1]) * (1 + d / DIFF.monsterDistFactor) * scale * DIFF.monsterScale);
     // 兵力多时拆成多队列，战斗更难缠
     const parts = count >= 24 ? 3 : count >= 10 ? 2 : 1;
     const stacks = [];
@@ -13979,6 +14032,7 @@ export class WorldMap {
     this.bossLairLight = null;
     this.objects.clear();
     this.enemyHeroes = [];
+    this.spawnCount = 0;
     this.playerHeroes = [];
     this.activeHeroIdx = 0;
     this.animated = [];
