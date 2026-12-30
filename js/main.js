@@ -26,7 +26,7 @@ import {
   mineName, landmarkName, enemyNameLabel, heroShortName, localizeRuntimeText,
   worldObjectLabel, enemyHeroWorldLabel, skirmishPresetLabel,
   advSpellName, arenaWaveTitle, campaignBonusInfo, campaignChapterInfo,
-  kingdomEventInfo, kingdomEventOutcome,
+  kingdomEventInfo, kingdomEventOutcome, normalizeSkillKey,
 } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, CAMPAIGN_DISPATCHES, loadCampaign, recordCampaignChapterWin } from './campaign.js';
 import { createArenaStartingArmy, getArenaWave, rollArenaDraftChoices, recordArenaWave, loadArenaRecord, saveArenaRun, loadArenaRun, clearArenaRun, SKIRMISH_PRESETS } from './arena.js';
@@ -3608,7 +3608,11 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
       const enCg = getLang() === 'en';
       const armyLeft = h.army.reduce((s, a) => s + a.count, 0);
       const skillText = Object.entries(h.skills).filter(([, v]) => v > 0)
-        .map(([k, v]) => `${enCg ? skillName(k, SKILLS[k].name) : SKILLS[k].name}${enCg ? ` ${v}` : v}`).join(' · ') || (enCg ? 'None' : '无');
+        .map(([k, v]) => {
+          const nk = normalizeSkillKey(k);
+          const lbl = skillName(nk, SKILLS[nk]?.name || '');
+          return `${lbl}${enCg ? ` ${v}` : v}`;
+        }).join(' · ') || (enCg ? 'None' : '无');
       const diffKey = getDifficultyKey();
       const diffMult = { easy: 0.85, normal: 1.0, hard: 1.35 }[diffKey] || 1.0;
       const rawScore = 200

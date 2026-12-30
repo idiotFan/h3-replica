@@ -26,7 +26,7 @@ import {
   formationName, formationDesc, enemyNameLabel, campaignChapterTitle,
   battleTerrainLabel, battleSetTagLabel, catapultModeEn,
   battleQuoteLabel, localizeRuntimeText, localizeBattleLogText,
-  skirmishThemeLabel, skirmishPresetLabel, kingdomEventInfo,
+  skirmishThemeLabel, skirmishPresetLabel, kingdomEventInfo, normalizeSkillKey,
 } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, loadCampaign, resetCampaign } from './campaign.js';
 import { loadArenaRecord, getArenaWave, loadArenaRun, SKIRMISH_PRESETS, SKIRMISH_THEMES, getDailyArenaModifier } from './arena.js';
@@ -3267,18 +3267,18 @@ export class UI {
 
       const skillsHtml = Object.entries(h.skills || {}).filter(([, v]) => v > 0)
         .map(([k, v]) => {
-          const skDef = SKILLS[k];
-          if (!skDef) return '';
-          const sm = SKILL_META[k] || {};
-          const maxLv = skDef.max || 3;
+          const nk = normalizeSkillKey(k);
+          const skDef = SKILLS[nk] || SKILLS[k];
+          const sm = SKILL_META[nk] || SKILL_META[k] || {};
+          const maxLv = skDef?.max || 3;
           const maxed = v >= maxLv;
           const pipsHtml = this._renderSkillPips(v, maxLv);
           const gmTag = i18nT('skill.gmTag', '✦ 宗师质变');
-          const sNm = skillName(k, skDef.name);
-          const sDesc = skillDesc(k, skDef.desc);
-          const pTitle = skillPerkTitle(k, sm.perkTitle || '');
-          const pDesc = skillPerkDesc(k, sm.perkDesc || '');
-          return `<div class="stat-box skill-badge-box ${maxed ? 'skill-box-gm' : ''}" data-skill-key="${k}" data-skill-lv="${v}" title="${maxed ? (pDesc || sDesc) : sDesc}">
+          const sNm = skillName(nk, skDef?.name || '');
+          const sDesc = skillDesc(nk, skDef?.desc || '');
+          const pTitle = skillPerkTitle(nk, sm.perkTitle || '');
+          const pDesc = skillPerkDesc(nk, sm.perkDesc || '');
+          return `<div class="stat-box skill-badge-box ${maxed ? 'skill-box-gm' : ''}" data-skill-key="${nk}" data-skill-lv="${v}" title="${maxed ? (pDesc || sDesc) : sDesc}">
             <div class="sk-box-main">
               <span class="sk-box-title">${icon(sm.icon || 'star', 14)} <b>${sNm}</b></span>
               <b class="sk-lv-num">Lv.${v}/${maxLv}</b>
@@ -3320,11 +3320,11 @@ export class UI {
         </div>` : '';
       const formHtml = `
         <h3 style="margin-top:12px">${i18nT('hero.form.title', '战场出阵阵型')}</h3>
-        <div style="display:flex;gap:10px;align-items:flex-start;margin-top:5px">
-          <div style="flex:1">
-            <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <div class="hs-form-wrap" style="display:flex;gap:10px;align-items:flex-start;margin-top:5px">
+          <div style="flex:1;min-width:0">
+            <div style="display:flex;gap:6px;flex-wrap:wrap" role="tablist" aria-label="${i18nT('tab.heroFormAria', '战场出阵阵型选择')}">
               ${Object.values(FORMATIONS).map(f => `
-                <button class="btn-gold btn-sm ${curForm === f.id ? 'q-on' : ''}" data-form="${f.id}" title="${formationDesc(f.id, f.desc)}">
+                <button type="button" role="tab" aria-selected="${curForm === f.id ? 'true' : 'false'}" class="btn-gold btn-sm ${curForm === f.id ? 'q-on active' : ''}" data-form="${f.id}" title="${formationDesc(f.id, f.desc)}">
                   ${icon(f.icon, 12)} ${formationName(f.id, f.name)}
                 </button>`).join('')}
             </div>
@@ -3371,10 +3371,10 @@ export class UI {
           const setUi = renderPieceSetBadge(a);
           const aDisp = artifactName(ak, a.name);
           const aDescDisp = artifactDesc(ak, a.desc);
-          return `<div class="pd-slot filled rarity-${a.rarity} ${setUi.cls}" title="${aDescDisp}">
+          return `<div class="pd-slot filled rarity-${a.rarity} ${setUi.cls}" role="group" tabindex="0" aria-label="${sd.label}: ${aDisp}" title="${aDescDisp}">
             <div class="pd-slot-lbl" style="display:flex;justify-content:space-between;align-items:center">
               <span>${sd.label} · ${rarityLabel(a.rarity, RARITY_LABEL[a.rarity] || '')}</span>
-              ${onUnequipArtifact ? `<button class="btn-gold" data-unequip-art="${ak}" style="font-size:9.5px;padding:1px 5px;line-height:1.2" title="${enHs ? 'Move to shared Kingdom Relic Stash' : '卸下收入王国宝物行囊供任意英雄调换'}">${enHs ? 'Unequip' : '卸下'}</button>` : ''}
+              ${onUnequipArtifact ? `<button type="button" class="btn-gold" data-unequip-art="${ak}" style="font-size:9.5px;padding:1px 5px;line-height:1.2" title="${enHs ? 'Move to shared Kingdom Relic Stash' : '卸下收入王国宝物行囊供任意英雄调换'}" aria-label="${enHs ? `Unequip ${aDisp}` : `卸下${aDisp}`}">${enHs ? 'Unequip' : '卸下'}</button>` : ''}
             </div>
             <div style="font-weight:700;color:var(--gold)">${aDisp}</div>
             <div style="color:var(--text-mid);font-size:10.5px">${aDescDisp}</div>
@@ -3393,10 +3393,10 @@ export class UI {
             const setUi = renderPieceSetBadge(a);
             const aDisp = artifactName(ak, a.name);
             const aDescDisp = artifactDesc(ak, a.desc);
-            return `<div class="equip-slot rarity-${a.rarity} ${setUi.cls}">
+            return `<div class="equip-slot rarity-${a.rarity} ${setUi.cls}" role="group" tabindex="0" aria-label="${aDisp}">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
                 <div style="font-weight:700;color:var(--gold)">${aDisp} <small style="color:var(--text-dim)">[${enHs ? 'Bag' : '副槽'}·${rarityLabel(a.rarity, RARITY_LABEL[a.rarity] || '')}]</small></div>
-                ${onUnequipArtifact ? `<button class="btn-gold" data-unequip-art="${ak}" style="font-size:9.5px;padding:1px 5px" title="${enHs ? 'Move to Kingdom Relic Stash' : '卸下收入王国宝物行囊'}">${enHs ? 'Unequip' : '卸下'}</button>` : ''}
+                ${onUnequipArtifact ? `<button type="button" class="btn-gold" data-unequip-art="${ak}" style="font-size:9.5px;padding:1px 5px" title="${enHs ? 'Move to Kingdom Relic Stash' : '卸下收入王国宝物行囊'}" aria-label="${enHs ? `Unequip ${aDisp}` : `卸下${aDisp}`}">${enHs ? 'Unequip' : '卸下'}</button>` : ''}
               </div>
               <div style="color:var(--text-mid);margin-top:2px">${aDescDisp}</div>
               ${setUi.html}
@@ -3411,7 +3411,7 @@ export class UI {
                 const a = ARTIFACTS_FULL[ak] || { name: ak, desc: '', rarity: 'common', color: 0xffd76b };
                 const aDisp = artifactName(ak, a.name);
                 const aDescDisp = artifactDesc(ak, a.desc);
-                return `<button class="btn-gold btn-sm" data-equip-stash="${si}" title="${aDescDisp}"><span class="dot" style="background:#${(a.color || 0xffd76b).toString(16).padStart(6, '0')}"></span>${aDisp} ${enHs ? '↑Equip' : '↑穿戴'}</button>`;
+                return `<button type="button" class="btn-gold btn-sm" data-equip-stash="${si}" title="${aDescDisp}" aria-label="${enHs ? `Equip ${aDisp}` : `穿戴${aDisp}`}"><span class="dot" style="background:#${(a.color || 0xffd76b).toString(16).padStart(6, '0')}"></span>${aDisp} ${enHs ? '↑Equip' : '↑穿戴'}</button>`;
               }).join('')}
             </div>
           </div>` : '';
@@ -3464,15 +3464,16 @@ export class UI {
         const statLine = enHs
           ? `ATK ${t.atk} DEF ${t.def} DMG ${t.dmg[0]}-${t.dmg[1]} SPD ${t.spd} · <span style="color:#fde68a">PWR ${stPow}</span>${traits ? ' · ' + traits : ''}`
           : `攻${t.atk} 防${t.def} 伤${t.dmg[0]}-${t.dmg[1]} 速${t.spd} · <span style="color:#fde68a">战力${stPow}</span>${traits ? ' · ' + traits : ''}`;
+        const uDisp = unitName(a.type, t.name);
         return `<div class="army-manage-row">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             ${unitBadge(a.type, 16)}
-            <b>${unitName(a.type, t.name)}</b> x${a.count} ${tierBadge}
+            <b>${uDisp}</b> x${a.count} ${tierBadge}
             <small style="color:var(--text-dim);margin-left:2px">${statLine}</small>
           </div>
           <div style="display:flex;gap:4px">
-            <button class="btn-gold btn-sm" data-move-up="${idx}" ${idx === 0 ? 'disabled' : ''}>↑</button>
-            <button class="btn-gold btn-sm" data-split="${idx}" ${canSplit ? '' : 'disabled'} title="${enHs ? 'Split into two stacks' : '拆分为两队'}">${enHs ? 'Split' : '分兵'}</button>
+            <button type="button" class="btn-gold btn-sm" data-move-up="${idx}" ${idx === 0 ? 'disabled' : ''} title="${enHs ? 'Move stack up' : '上移队列顺位'}" aria-label="${enHs ? `Move ${uDisp} up` : `上移${uDisp}`}">↑</button>
+            <button type="button" class="btn-gold btn-sm" data-split="${idx}" ${canSplit ? '' : 'disabled'} title="${enHs ? 'Split into two stacks' : '拆分为两队'}" aria-label="${enHs ? `Split ${uDisp} stack` : `拆分${uDisp}编队`}">${enHs ? 'Split' : '分兵'}</button>
           </div>
         </div>`;
       }).join('');
@@ -3620,6 +3621,14 @@ export class UI {
       this.els.modalBox.querySelectorAll('[data-unequip-art]').forEach(btn => {
         btn.onclick = () => {
           if (onUnequipArtifact?.(btn.dataset.unequipArt)) { onChange(); render(); }
+        };
+      });
+      this.els.modalBox.querySelectorAll('.pd-slot.filled, .equip-slot').forEach(slot => {
+        slot.onkeydown = (e) => {
+          if ((e.key === 'Enter' || e.key === ' ') && e.target === slot) {
+            const btn = slot.querySelector('[data-unequip-art]');
+            if (btn) { e.preventDefault(); e.stopPropagation(); btn.click(); }
+          }
         };
       });
       this.els.modalBox.querySelectorAll('[data-equip-stash]').forEach(btn => {
@@ -4380,7 +4389,7 @@ export class UI {
     if (st.enraged) buffCards.push({ cls: 'is-debuff', icon: '🔥', name: en ? 'Dragon Rage' : '龙血狂怒', sub: en ? 'Frenzied Boss Aura' : '攻速与伤害激增', rd: en ? 'Active' : '持续生效' });
     if (st.slowRounds > 0) buffCards.push({ cls: 'is-debuff', icon: '❄', name: en ? 'Slow' : '减速', sub: en ? '-50% Movement SPD' : '速度减半', rd: rdTxt(st.slowRounds) });
     if (st.blindRounds > 0) buffCards.push({ cls: 'is-debuff', icon: '👁', name: en ? 'Blind' : '失明', sub: en ? 'Incapacitated' : '无法行动（受击解除）', rd: rdTxt(st.blindRounds) });
-    if (rune) buffCards.push({ cls: rune.kind === 'power' ? 'is-gold' : 'is-buff', icon: '✦', name: rune.name, sub: en ? 'Battlefield Rune' : '战场符文加持', rd: en ? 'On Hex' : '驻足生效' });
+    if (rune) buffCards.push({ cls: rune.kind === 'power' ? 'is-gold' : 'is-buff', icon: '✦', name: en ? localizeRuntimeText(rune.name) : rune.name, sub: en ? 'Battlefield Rune' : '战场符文加持', rd: en ? 'On Hex' : '驻足生效' });
 
     const traitTone = (id) => {
       if (id === 'fly') return 'tb-sky';
@@ -4421,8 +4430,9 @@ export class UI {
 
     const isMvp = st.side === 0 && (st.totalDmgDealt || 0) >= 240;
     const activeSetNames = st.side === 0 ? (battle.heroBonus?.activeSets || []) : [];
-    const setPills = activeSetNames.length
-      ? `<div class="barracks done" style="margin-bottom:8px;border-color:#fde047"><span>★ ${en ? 'Active Artifact Sets' : '生效传奇套装'}：<b>${activeSetNames.join(' · ')}</b></span></div>`
+    const dispSetNames = activeSetNames.map(s => battleSetTagLabel(s));
+    const setPills = dispSetNames.length
+      ? `<div class="barracks done" style="margin-bottom:8px;border-color:#fde047"><span>★ ${en ? 'Active Artifact Sets: ' : '生效传奇套装：'}<b>${dispSetNames.join(' · ')}</b></span></div>`
       : '';
     const retalInf = st.retaliationsLeft > 50;
     const retalReady = retalInf || (!st.retaliated && st.retaliationsLeft > 0);
@@ -4508,7 +4518,7 @@ export class UI {
          ${traitBadgesHtml}
          <div class="wm-legend">${traits}</div>
        </div>
-       <div class="modal-btns"><button id="btn-close-stack" class="btn-gold">${i18nT('dos.close', '返回战场')}</button></div>`
+       <div class="modal-btns"><button type="button" id="btn-close-stack" class="btn-gold">${i18nT('dos.close', '返回战场')}</button></div>`
     );
     $('btn-close-stack').onclick = () => this.closeModal();
   }
@@ -4707,31 +4717,39 @@ export class UI {
     const u = UNITS[unitType];
     if (!u) return;
     playRichSfx('ui_tab');
+    const en = getLang() === 'en';
+    const uDisp = unitName(unitType, u.name);
     const traits = (UNIT_TRAITS[unitType] || []).map(tr =>
-      `<div class="wm-leg-row"><span><b style="color:var(--gold)">✦ ${tr.name}</b></span><span style="text-align:right">${tr.desc}</span></div>`
-    ).join('') || '<div style="font-size:12px;color:var(--text-dim)">均衡可靠的基础战团</div>';
+      `<div class="wm-leg-row"><span><b style="color:var(--gold)">✦ ${traitName(tr.id, tr.name)}</b></span><span style="text-align:right">${traitDesc(tr.id, tr.desc)}</span></div>`
+    ).join('') || `<div style="font-size:12px;color:var(--text-dim)">${en ? 'Balanced disciplined core unit' : '均衡可靠的基础战团'}</div>`;
     const upKey = Object.entries(UPGRADE_BASE).find(([, base]) => base === unitType)?.[0];
     const baseKey = UPGRADE_BASE[unitType];
     const evoHtml = upKey
-      ? `<div class="barracks" style="margin-top:8px;margin-bottom:0"><span>⬆ 可在升级兵营后进阶为精锐兵种：【<b>${UNITS[upKey].name}</b>】（攻${UNITS[upKey].atk} 防${UNITS[upKey].def} 血${UNITS[upKey].hp} 速${UNITS[upKey].spd}）</span></div>`
-      : (baseKey ? `<div class="barracks done" style="margin-top:8px;margin-bottom:0"><span>★ 皇家精锐兵种（由【${UNITS[baseKey].name}】进阶升格）</span></div>` : '');
-    const costStr = u.cost ? Object.entries(u.cost).map(([k, v]) => `${RES_NAME[k] || k}${v}`).join(' · ') : '中立野生/雇佣';
+      ? `<div class="barracks" style="margin-top:8px;margin-bottom:0"><span>⬆ ${en
+          ? `Upgrades at Elite Barracks into [<b>${unitName(upKey, UNITS[upKey].name)}</b>] (ATK ${UNITS[upKey].atk} DEF ${UNITS[upKey].def} HP ${UNITS[upKey].hp} SPD ${UNITS[upKey].spd})`
+          : `可在升级兵营后进阶为精锐兵种：【<b>${UNITS[upKey].name}</b>】（攻${UNITS[upKey].atk} 防${UNITS[upKey].def} 血${UNITS[upKey].hp} 速${UNITS[upKey].spd}）`}</span></div>`
+      : (baseKey ? `<div class="barracks done" style="margin-top:8px;margin-bottom:0"><span>★ ${en
+          ? `Royal Elite Tier (Upgraded from [${unitName(baseKey, UNITS[baseKey].name)}])`
+          : `皇家精锐兵种（由【${UNITS[baseKey].name}】进阶升格）`}</span></div>` : '');
+    const costStr = u.cost
+      ? Object.entries(u.cost).map(([k, v]) => `${resName(k, RES_NAME[k] || k)}${en ? ' ' : ''}${v}`).join(' · ')
+      : (en ? 'Neutral / Mercenary' : '中立野生/雇佣');
     this.openModal(
-      `<div class="modal-title" style="display:flex;align-items:center;justify-content:center;gap:10px">${unitBadge(unitType, 36)}<span>${u.name}${count ? ` ×${count}` : ''}</span></div>
+      `<div class="modal-title" style="display:flex;align-items:center;justify-content:center;gap:10px">${unitBadge(unitType, 36)}<span>${uDisp}${count ? ` ×${count}` : ''}</span></div>
        <div class="stat-grid" style="margin-bottom:10px">
-         <div class="stat-box"><span>攻击 / 防御</span><b>${u.atk} / ${u.def}</b></div>
-         <div class="stat-box"><span>${count > 1 ? '单兵 / 整队伤害' : '单兵伤害'}</span><b>${u.dmg[0]}-${u.dmg[1]}${count > 1 ? ` <small style="color:#fde047">(${u.dmg[0] * count}-${u.dmg[1] * count})</small>` : ''}</b></div>
-         <div class="stat-box"><span>${count > 1 ? '单兵 / 总生命' : '单兵生命'}</span><b>${u.hp} HP${count > 1 ? ` <small style="color:#86efac">(总${u.hp * count})</small>` : ''}</b></div>
-         <div class="stat-box"><span>战场速度</span><b>${u.spd}${u.fly ? ' (飞行)' : ''}</b></div>
-         <div class="stat-box"><span>远程弹药</span><b>${u.shots ? `${u.shots} 发` : '近战单位'}</b></div>
-         <div class="stat-box"><span>招募单价</span><b>${costStr}</b></div>
+         <div class="stat-box"><span>${en ? 'ATK / DEF' : '攻击 / 防御'}</span><b>${u.atk} / ${u.def}</b></div>
+         <div class="stat-box"><span>${count > 1 ? (en ? 'Unit / Stack DMG' : '单兵 / 整队伤害') : (en ? 'Unit Damage' : '单兵伤害')}</span><b>${u.dmg[0]}-${u.dmg[1]}${count > 1 ? ` <small style="color:#fde047">(${u.dmg[0] * count}-${u.dmg[1] * count})</small>` : ''}</b></div>
+         <div class="stat-box"><span>${count > 1 ? (en ? 'Unit / Total HP' : '单兵 / 总生命') : (en ? 'Unit HP' : '单兵生命')}</span><b>${u.hp} HP${count > 1 ? ` <small style="color:#86efac">(${en ? 'Total ' : '总'}${u.hp * count})</small>` : ''}</b></div>
+         <div class="stat-box"><span>${en ? 'Battle Speed' : '战场速度'}</span><b>${u.spd}${u.fly ? (en ? ' (Flying)' : ' (飞行)') : ''}</b></div>
+         <div class="stat-box"><span>${en ? 'Ranged Ammo' : '远程弹药'}</span><b>${u.shots ? (en ? `${u.shots} Shots` : `${u.shots} 发`) : (en ? 'Melee Unit' : '近战单位')}</b></div>
+         <div class="stat-box"><span>${en ? 'Recruit Cost' : '招募单价'}</span><b>${costStr}</b></div>
        </div>
        <div class="panel-box">
-         <h3>兵种专属特技</h3>
+         <h3>${en ? 'Unit Traits & Abilities' : '兵种专属特技'}</h3>
          <div class="wm-legend">${traits}</div>
        </div>
        ${evoHtml}
-       <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭</button></div>`
+       <div class="modal-btns"><button type="button" id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button></div>`
     );
     $('btn-close-modal').onclick = () => this.closeModal();
   }
@@ -5463,11 +5481,11 @@ export class UI {
       `<div class="modal-title">${icon('dragon', 20)} ${en ? 'Ancient Dragon Utopia · Mythic Vault' : '上古龙之圣殿 · 传说级秘境'}</div>
        <div class="modal-res" style="color:#fca5a5">${en ? 'Warning: Ancient Black Dragons, Royal Griffins & Wraiths guard this vault — deadly peril, mythic treasure!' : '警告：圣殿深处蛰伏着【远古黑龙 + 皇家狮鹫 + 幽灵】守卫军团，凶险异常，却藏有全大陆最丰厚的龙族重宝！'}</div>
        <div class="skill-cards">
-         <div class="skill-card" id="utopia-enter" style="border-color:rgba(245,158,11,.6)">
+         <div class="skill-card" id="utopia-enter" role="button" tabindex="0" style="border-color:rgba(245,158,11,.6)">
            <div class="skill-name">${icon('sword', 18)} ${en ? 'Assault Dragon Utopia' : '强袭上古龙之圣殿'}</div>
            <div class="skill-desc">${en ? 'Defeat the ancient dragons for <b>5,000 Gold</b> + <b>2 Epic/Legendary Relics</b> + <b>800 EXP</b>!' : '击溃守殿古龙必得 <b>5000 金币</b> + <b>2 件史诗/传说神器</b> + <b>800 经验</b>！'}</div>
          </div>
-         <div class="skill-card" id="utopia-leave">
+         <div class="skill-card" id="utopia-leave" role="button" tabindex="0">
            <div class="skill-name">${icon('move', 18)} ${en ? 'Retreat for Now' : '暂且避其锋芒'}</div>
            <div class="skill-desc">${en ? 'Rally stronger elites and healing/shield magic before returning' : '先集结高阶精锐军团与治疗/防御法术后再来挑战'}</div>
          </div>
@@ -5479,17 +5497,18 @@ export class UI {
 
   // ---------- 远古失落宝库探险确认弹窗 ----------
   openVaultConfirm(onEnter) {
+    const en = getLang() === 'en';
     this.openModal(
-      `<div class="modal-title">${icon('trophy', 20)} 远古失落宝库</div>
-       <div class="modal-res">地宫内沉睡着强大的亡灵守护军团（幽灵 + 骷髅兵 + 兽人重卫），但深处藏有惊世重宝！</div>
+      `<div class="modal-title">${icon('trophy', 20)} ${en ? 'Ancient Lost Vault' : '远古失落宝库'}</div>
+       <div class="modal-res">${en ? 'Formidable undead & orc guardians slumber within (Wraiths + Skeletons + Orcs), guarding priceless relics!' : '地宫内沉睡着强大的亡灵守护军团（幽灵 + 骷髅兵 + 兽人重卫），但深处藏有惊世重宝！'}</div>
        <div class="skill-cards">
-         <div class="skill-card" id="vault-enter">
-           <div class="skill-name">${icon('sword', 18)} 挥师强攻宝库</div>
-           <div class="skill-desc">击溃守卫必得 <b>2500 金币</b> + <b>1 件史诗/传说传奇神器</b>！</div>
+         <div class="skill-card" id="vault-enter" role="button" tabindex="0">
+           <div class="skill-name">${icon('sword', 18)} ${en ? 'Storm the Vault' : '挥师强攻宝库'}</div>
+           <div class="skill-desc">${en ? 'Defeat the guardians for <b>2,500 Gold</b> + <b>1 Epic/Legendary Relic</b>!' : '击溃守卫必得 <b>2500 金币</b> + <b>1 件史诗/传说传奇神器</b>！'}</div>
          </div>
-         <div class="skill-card" id="vault-leave">
-           <div class="skill-name">${icon('move', 18)} 暂且撤离</div>
-           <div class="skill-desc">待军团兵强马壮后再来开启地宫</div>
+         <div class="skill-card" id="vault-leave" role="button" tabindex="0">
+           <div class="skill-name">${icon('move', 18)} ${en ? 'Withdraw for Now' : '暂且撤离'}</div>
+           <div class="skill-desc">${en ? 'Return when your legion is stronger' : '待军团兵强马壮后再来开启地宫'}</div>
          </div>
        </div>`
     );
@@ -5549,31 +5568,33 @@ export class UI {
   openMercenaryCamp(obj, state, onChange) {
     const stock = obj.data.mercStock || (obj.data.mercStock = { wolf: 8, orc: 6, ghost: 4 });
     const render = () => {
+      const en = getLang() === 'en';
       const cards = MERCENARY_POOL.map(m => {
         const t = UNITS[m.type];
+        const uDisp = unitName(m.type, t.name);
         const avail = stock[m.type] || 0;
         const afford = Math.min(avail, Math.floor(state.res.gold / m.gold));
-        const traits = (UNIT_TRAITS[m.type] || []).map(tr => tr.name).join(' · ');
+        const traits = (UNIT_TRAITS[m.type] || []).map(tr => traitName(tr.id, tr.name)).join(' · ');
         return `<div class="card">
           <div>
-            <div class="card-title">${unitBadge(m.type, 18)}${t.name} <small>余 ${avail}</small></div>
-            <div class="card-stats">攻${t.atk} 防${t.def} · 伤${t.dmg[0]}-${t.dmg[1]} · 血${t.hp} 速${t.spd}${t.fly ? ' · 飞行' : ''}</div>
+            <div class="card-title">${unitBadge(m.type, 18)}${uDisp} <small>${en ? `Stock ${avail}` : `余 ${avail}`}</small></div>
+            <div class="card-stats">${en ? `ATK ${t.atk} DEF ${t.def} · DMG ${t.dmg[0]}-${t.dmg[1]} · HP ${t.hp} SPD ${t.spd}${t.fly ? ' · Flying' : ''}` : `攻${t.atk} 防${t.def} · 伤${t.dmg[0]}-${t.dmg[1]} · 血${t.hp} 速${t.spd}${t.fly ? ' · 飞行' : ''}`}</div>
             ${traits ? `<div class="card-trait">✦ ${traits}</div>` : ''}
           </div>
           <div>
-            <div class="card-cost">纯金币 ${m.gold} / 名</div>
+            <div class="card-cost">${en ? `${m.gold} Gold / unit` : `纯金币 ${m.gold} / 名`}</div>
             <div class="card-btns">
-              <button data-merc="${m.type}" data-n="1" ${afford >= 1 ? '' : 'disabled'}>雇佣 1</button>
-              <button data-merc="${m.type}" data-n="all" ${afford >= 1 ? '' : 'disabled'}>全部雇佣 (${afford})</button>
+              <button type="button" data-merc="${m.type}" data-n="1" ${afford >= 1 ? '' : 'disabled'}>${en ? 'Hire 1' : '雇佣 1'}</button>
+              <button type="button" data-merc="${m.type}" data-n="all" ${afford >= 1 ? '' : 'disabled'}>${en ? `Hire All (${afford})` : `全部雇佣 (${afford})`}</button>
             </div>
           </div>
         </div>`;
       }).join('');
       this.openModal(
-        `<div class="modal-title">${icon('skull', 20)} 暗影佣兵营地</div>
-         <div class="modal-res">国库金币 <b>${state.res.gold}</b> · 无需木矿，以重金招募凶猛中立异族佣兵！</div>
+        `<div class="modal-title">${icon('skull', 20)} ${en ? 'Shadow Mercenary Camp' : '暗影佣兵营地'}</div>
+         <div class="modal-res">${en ? `Treasury <b>${state.res.gold}</b> Gold · Hire fierce neutral mercenaries for pure Gold!` : `国库金币 <b>${state.res.gold}</b> · 无需木矿，以重金招募凶猛中立异族佣兵！`}</div>
          <div class="cards-wide">${cards}</div>
-         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">离开营地</button></div>`
+         <div class="modal-btns"><button type="button" id="btn-close-modal" class="btn-gold">${en ? 'Leave Camp' : '离开营地'}</button></div>`
       );
       $('btn-close-modal').onclick = () => { this.closeModal(); onChange(); };
       this.els.modalBox.querySelectorAll('[data-merc]').forEach(btn => {
@@ -5756,7 +5777,7 @@ export class UI {
       <span class="lv-stat-pill ${gain.def > 0 ? 'has-gain' : ''}">🛡 ${i18nT('hero.def', '防')} <b>${hero.def ?? 1}</b>${gain.def > 0 ? ` <span class="lv-gain-delta">+${gain.def}</span>` : ''}</span>
       <span class="lv-stat-pill ${gain.mpMax > 0 ? 'has-gain' : ''}">✦ ${i18nT('hero.mp', '魔法')} <b>${hero.mpMax ?? 10}</b>${gain.mpMax > 0 ? ` <span class="lv-gain-delta">+${gain.mpMax}</span>` : ''}</span>`;
     const learnedHtml = learnedList.length
-      ? `<div class="lv-learned-strip"><span>${i18nT('lv.learned', '当前已习得')}${en ? ':' : '：'}</span>${learnedList.map(([k, v]) => `<span class="lv-learned-chip">${skillName(k, SKILLS[k]?.name || k)} Lv.${v}</span>`).join('')}</div>`
+      ? `<div class="lv-learned-strip"><span>${i18nT('lv.learned', '当前已习得')}${en ? ':' : '：'}</span>${learnedList.map(([k, v]) => { const nk = normalizeSkillKey(k); return `<span class="lv-learned-chip">${skillName(nk, SKILLS[nk]?.name || '')} Lv.${v}</span>`; }).join('')}</div>`
       : '';
     this.openModal(
       `<div class="modal-title">${icon('star', 20)} ${i18nT('lv.title', '英雄升级 · 三选一专精')}</div>
@@ -6536,38 +6557,46 @@ export class UI {
   // ---------- 双英雄大地图近距会师：部队与宝物交接面板 ----------
   openHeroExchange(state, otherIdx, onChange) {
     const render = () => {
+      const en = getLang() === 'en';
       const hA = state.hero;
       const hB = state.heroes[otherIdx];
       if (!hA || !hB || hA === hB) { this.closeModal(); return; }
       const renderCol = (h, target, sideTag) => {
+        const hDisp = en ? heroShortName(h) : (h.name || '英雄').split(' · ')[0];
         const armyRows = h.army.map((a, idx) => {
           const t = UNITS[a.type];
+          const uDisp = unitName(a.type, t.name);
           const canSend = h.army.length > 1 && (target.army.some(x => x.type === a.type) || target.army.length < 7);
+          const btnTxt = sideTag === 'a' ? (en ? 'Send Right →' : '调往右侧 →') : (en ? '← Send Left' : '← 调往左侧');
           return `<div class="army-manage-row">
-            <div style="display:flex;align-items:center;gap:6px">${unitBadge(a.type, 16)}<b>${t.name}</b> x${a.count}</div>
-            <button class="btn-gold btn-sm" data-ex-army="${sideTag}:${idx}" ${canSend ? '' : 'disabled'}>${sideTag === 'a' ? '调往右侧 →' : '← 调往左侧'}</button>
+            <div style="display:flex;align-items:center;gap:6px">${unitBadge(a.type, 16)}<b>${uDisp}</b> x${a.count}</div>
+            <button type="button" class="btn-gold btn-sm" data-ex-army="${sideTag}:${idx}" ${canSend ? '' : 'disabled'} aria-label="${en ? `Transfer ${uDisp} from ${hDisp}` : `调遣${hDisp}的${uDisp}`}">${btnTxt}</button>
           </div>`;
         }).join('');
         const artRows = (h.artifacts || []).map((ak, idx) => {
           const def = ARTIFACTS_FULL[ak] || { name: ak, desc: '' };
-          return `<div class="army-manage-row" title="${def.desc || def.name}">
-            <span style="font-size:12px;color:var(--gold)">★ ${def.name} <small style="color:var(--text-dim)">${def.desc ? `(${def.desc.split('，')[0]})` : ''}</small></span>
-            <button class="btn-gold btn-sm" data-ex-art="${sideTag}:${idx}">${sideTag === 'a' ? '移交 →' : '← 移交'}</button>
+          const aDisp = artifactName(ak, def.name);
+          const aDesc = artifactDesc(ak, def.desc);
+          const brief = aDesc ? aDesc.split(/[，,;]/)[0] : '';
+          const btnTxt = sideTag === 'a' ? (en ? 'Give →' : '移交 →') : (en ? '← Give' : '← 移交');
+          return `<div class="army-manage-row" title="${aDesc || aDisp}">
+            <span style="font-size:12px;color:var(--gold)">★ ${aDisp} <small style="color:var(--text-dim)">${brief ? `(${brief})` : ''}</small></span>
+            <button type="button" class="btn-gold btn-sm" data-ex-art="${sideTag}:${idx}" aria-label="${en ? `Transfer ${aDisp} from ${hDisp}` : `移交${hDisp}的${aDisp}`}">${btnTxt}</button>
           </div>`;
-        }).join('') || '<div style="font-size:11.5px;color:var(--text-dim)">无携带宝物</div>';
+        }).join('') || `<div style="font-size:11.5px;color:var(--text-dim)">${en ? 'No relics equipped' : '无携带宝物'}</div>`;
         return `<div class="panel-box">
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
             ${heroPortrait(h.classId, 34)}
-            <div><b style="color:var(--gold)">${(h.name || '英雄').split(' · ')[0]} Lv.${h.level}</b><div style="font-size:11px;color:var(--text-dim)">攻${h.atk} 防${h.def} 魔${h.mp}/${h.mpMax} · <b style="color:#fde68a">⚔ 战力 ${calcArmyPower(h.army)}</b></div></div>
+            <div><b style="color:var(--gold)">${hDisp} Lv.${h.level}</b><div style="font-size:11px;color:var(--text-dim)">${en ? `ATK ${h.atk} DEF ${h.def} MP ${h.mp}/${h.mpMax} · ` : `攻${h.atk} 防${h.def} 魔${h.mp}/${h.mpMax} · `}<b style="color:#fde68a">⚔ ${en ? 'Power ' : '战力 '}${calcArmyPower(h.army)}</b></div></div>
           </div>
-          <h3>部队编组</h3>${armyRows}
-          <h3 style="margin-top:10px">随身宝物</h3>${artRows}
+          <h3>${en ? 'Army Stacks' : '部队编组'}</h3>${armyRows}
+          <h3 style="margin-top:10px">${en ? 'Equipped Relics' : '随身宝物'}</h3>${artRows}
         </div>`;
       };
       this.openModal(
-        `<div class="modal-title">${icon('hero', 20)} 英雄会师 · 部队与宝物交接</div>
+        `<div class="modal-title">${icon('hero', 20)} ${en ? 'Hero Meeting · Army & Relic Exchange' : '英雄会师 · 部队与宝物交接'}</div>
          <div class="hero-sheet-grid">${renderCol(hA, hB, 'a')}${renderCol(hB, hA, 'b')}</div>
-         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">完成交接</button></div>`
+         <div class="modal-btns"><button type="button" id="btn-close-modal" class="btn-gold">${en ? 'Finish Exchange' : '完成交接'}</button></div>`
       );
       $('btn-close-modal').onclick = () => { this.closeModal(); onChange(); };
       this.els.modalBox.querySelectorAll('[data-ex-army]').forEach(btn => {

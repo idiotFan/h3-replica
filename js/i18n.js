@@ -656,6 +656,7 @@ const DICT = {
   'tab.arenaLadderAria':  { zh: '试炼塔里程碑阶梯', en: 'Arena Tower Milestone Ladder' },
   'tab.eventChoiceAria':  { zh: '王国事件抉择', en: 'Kingdom Event Choices' },
   'tab.spellSchoolAria':  { zh: '战斗魔法学派筛选', en: 'Combat Spellbook Schools' },
+  'tab.heroFormAria':     { zh: '战场出阵阵型选择', en: 'Battlefield Formation Selection' },
   'sk.presetsAria':       { zh: '演武场史诗预设', en: 'Skirmish Battle Presets' },
   'sk.terrainAria':       { zh: '战场地形选择', en: 'Arena Biome Selection' },
   'sk.scaleAria':         { zh: '我军规模选择', en: 'Army Scale Selection' },
@@ -904,7 +905,27 @@ const SKILL_EN = {
   estates:    { name: 'Estates',    desc: 'Daily Gold income +250 per level',   perkTitle: 'Imperial Treasury', perkDesc: 'Master (Lv.2): Daily +1 Wood and +1 Ore bonus income' },
   luck:       { name: 'Luck',       desc: '+5%/lv chance for 2× Lucky Strike',  perkTitle: 'Fated Grace',       perkDesc: 'Master (Lv.2): Lucky Strikes heal attacker for 10% HP' },
   leadership: { name: 'Leadership', desc: '+5%/lv chance for High Morale',      perkTitle: 'Iron Marshal',      perkDesc: 'Master (Lv.2): All allied battle stacks gain +1 Speed' },
+  archery:    { name: 'Archery',    desc: 'Allied ranged damage +10% per level', perkTitle: 'Deadeye Volley',   perkDesc: 'Master (Lv.3): Ranged units ignore half range penalty' },
+  diplomacy:  { name: 'Diplomacy',  desc: 'Increases neutral army join chance',  perkTitle: 'Royal Envoy',      perkDesc: 'Master (Lv.3): Higher bloodless surrender odds' },
+  tactics:    { name: 'Tactics',    desc: 'Expands pre-battle deployment zone',  perkTitle: 'Grand Tactician',  perkDesc: 'Master (Lv.3): Full frontline repositioning' },
 };
+const SKILL_ZH = {
+  offense: '进攻术', armorer: '防御术', sorcery: '魔力', logistics: '后勤学',
+  wisdom: '智慧', estates: '理财术', luck: '幸运', leadership: '领导术',
+  archery: '箭术', diplomacy: '外交术', tactics: '战术学',
+};
+const SKILL_KEY_ALIAS = {
+  armor: 'armorer',
+  defense: 'armorer',
+  armory: 'armorer',
+  intelligence: 'wisdom',
+  arcane: 'wisdom',
+  marksmanship: 'archery',
+};
+export function normalizeSkillKey(key) {
+  const k = String(key || '').trim().toLowerCase();
+  return SKILL_KEY_ALIAS[k] || k;
+}
 
 const WEEK_EVENT_EN = {
   harvest:   { name: 'Week of Harvest',    desc: 'Bountiful crops! Daily Gold income +25% this week.' },
@@ -968,19 +989,31 @@ const BATTLE_QUOTE_EN = {
 };
 
 export function skillName(key, fallback = '') {
-  if (currentLang === 'en' && SKILL_EN[key]?.name) return SKILL_EN[key].name;
-  return fallback || key;
+  const nk = normalizeSkillKey(key);
+  if (currentLang === 'en') {
+    if (SKILL_EN[nk]?.name) return SKILL_EN[nk].name;
+    const raw = String(fallback || nk || '');
+    if (raw && !/[\u4e00-\u9fff]/.test(raw)) {
+      return raw.replace(/[_-]+/g, ' ').replace(/\b[a-z]/g, ch => ch.toUpperCase());
+    }
+    return nk ? nk.replace(/[_-]+/g, ' ').replace(/\b[a-z]/g, ch => ch.toUpperCase()) : '';
+  }
+  if (fallback && /[\u4e00-\u9fff]/.test(fallback)) return fallback;
+  return SKILL_ZH[nk] || fallback || key;
 }
 export function skillDesc(key, fallback = '') {
-  if (currentLang === 'en' && SKILL_EN[key]?.desc) return SKILL_EN[key].desc;
+  const nk = normalizeSkillKey(key);
+  if (currentLang === 'en' && SKILL_EN[nk]?.desc) return SKILL_EN[nk].desc;
   return fallback || '';
 }
 export function skillPerkTitle(key, fallback = '') {
-  if (currentLang === 'en' && SKILL_EN[key]?.perkTitle) return SKILL_EN[key].perkTitle;
+  const nk = normalizeSkillKey(key);
+  if (currentLang === 'en' && SKILL_EN[nk]?.perkTitle) return SKILL_EN[nk].perkTitle;
   return fallback || '';
 }
 export function skillPerkDesc(key, fallback = '') {
-  if (currentLang === 'en' && SKILL_EN[key]?.perkDesc) return SKILL_EN[key].perkDesc;
+  const nk = normalizeSkillKey(key);
+  if (currentLang === 'en' && SKILL_EN[nk]?.perkDesc) return SKILL_EN[nk].perkDesc;
   return fallback || '';
 }
 export function weekEventName(ev) {
