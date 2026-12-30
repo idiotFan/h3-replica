@@ -161,16 +161,10 @@ export class UI {
     bindClick('btn-lang-toggle', () => {
       setLang(getLang() === 'zh' ? 'en' : 'zh');
       // 标题页同步呈现指挥官军衔与成就达成进度
-      const achBtn = $('btn-start-ach');
-      if (achBtn) {
-        const pr = achievementProgress();
-        const rk = getCommanderRank();
-        achBtn.title = getLang() === 'en'
-          ? `Commander Rank: ${rankTitle(rk.title)} (${pr.done}/${pr.total} Achievements)`
-          : `当前军衔：${rk.title}（成就 ${pr.done}/${pr.total}）`;
-      }
+      this.syncStartProgressTooltips();
       this.renderStartPickers();
       handlers.onLangChange?.();
+      this._upgradeCustomTooltipsIn(this.els.startScreen);
       this.toast(getLang() === 'en' ? 'Switched to English UI' : '已切换为简体中文界面', 'good');
     });
     bindClick('btn-log-toggle', () => this.toggleBattleLog());
@@ -197,6 +191,120 @@ export class UI {
     this._bindBattleActionTooltips();
     this._bindOverworldTooltips();
     applyStaticI18n();
+    this._bindStartAndModalCustomTooltips();
+  }
+
+  /** Wave 62: 将容器内任意原生 [title] 零损升级为 data-ctip + aria-label（彻底杜绝标题页与弹窗重复原生 OS 提示） */
+  _upgradeCustomTooltipsIn(root) {
+    if (!root || typeof root.querySelectorAll !== 'function') return 0;
+    let upgraded = 0;
+    const processEl = (el) => {
+      if (!el || typeof el.getAttribute !== 'function') return;
+      const raw = el.getAttribute('title');
+      if (raw !== null) {
+        const trimmed = raw.trim();
+        el.removeAttribute('title');
+        if (trimmed) {
+          el.dataset.ctip = trimmed;
+          if (!el.getAttribute('aria-label') && (el.tagName === 'BUTTON' || el.getAttribute('role') === 'button' || el.getAttribute('role') === 'tab' || el.tagName === 'INPUT')) {
+            el.setAttribute('aria-label', trimmed);
+          }
+          upgraded++;
+        }
+      }
+    };
+    processEl(root);
+    root.querySelectorAll('[title]').forEach(processEl);
+    return upgraded;
+  }
+
+  /** Wave 62: 单点委托绑定标题页 (#start-screen) 与全弹窗 (#modal-box) 的 0px 防裁切自定义提示卡（0 document/window 泄漏） */
+  _bindStartAndModalCustomTooltips() {
+    if (typeof document === 'undefined') return;
+    const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
+    const formatTipHtml = (raw, el) => {
+      const text = String(raw || '').trim();
+      if (!text) return '';
+      let head = '';
+      let body = text;
+      const nlIdx = text.indexOf('\n');
+      if (nlIdx > 0 && nlIdx < 56) {
+        head = text.slice(0, nlIdx).trim();
+        body = text.slice(nlIdx + 1).trim();
+      } else {
+        const sep = text.match(/^([^：:·—]{2,36})[：:]\s*(.+)$/);
+        if (sep) {
+          head = sep[1].trim();
+          body = sep[2].trim();
+        } else {
+          const fallbackHead = (el.querySelector?.('.pick-name-txt, .pick-name, b, .card-title')?.textContent || el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 32);
+          if (fallbackHead && fallbackHead !== text && text.length > fallbackHead.length + 4) {
+            head = fallbackHead;
+            body = text;
+          }
+        }
+      }
+      const idTag = el.id || el.dataset?.scen || el.dataset?.cls || el.dataset?.mut || el.dataset?.panoId || 'modal';
+      return `<div class="tt-bat-act" data-ctip-card="${esc(idTag)}">` +
+        (head ? `<div class="tt-bat-act-head"><span class="tt-bat-act-title">${esc(head)}</span></div>` : '') +
+        `<div class="tt-bat-act-desc">${esc(body)}</div>` +
+      `</div>`;
+    };
+    const wireRoot = (root, name) => {
+      if (!root || root.dataset.ctipDelegated === '1') return;
+      root.dataset.ctipDelegated = '1';
+      this._upgradeCustomTooltipsIn(root);
+      let activeTarget = null;
+      const showFor = (target, isFocus) => {
+        if (!target || document.body?.classList.contains('photo-mode')) return;
+        if (isFocus && (performance.now() < (this._suppressFocusTipUntil || 0) || (target.matches && !target.matches(':focus-visible')))) return;
+        const txt = (target.dataset?.ctip || '').trim();
+        if (!txt) return;
+        const rect = target.getBoundingClientRect();
+        if (!rect || rect.width <= 0 || rect.height <= 0) return;
+        activeTarget = target;
+        const html = formatTipHtml(txt, target);
+        if (!html) return;
+        const sy = rect.top < 78 ? (rect.bottom - 4) : (rect.top - 10);
+        this.showTooltip(rect.left + rect.width / 2 - 132, sy, html, { allowTouch: true });
+      };
+      root.addEventListener('mouseover', (e) => {
+        const hit = e.target?.closest?.('[data-ctip]');
+        if (!hit || !root.contains(hit)) {
+          if (activeTarget) { activeTarget = null; this.hideTooltip(); }
+          return;
+        }
+        if (hit !== activeTarget) showFor(hit, false);
+      });
+      root.addEventListener('mouseout', (e) => {
+        if (!activeTarget) return;
+        const next = e.relatedTarget?.closest?.('[data-ctip]');
+        if (next === activeTarget) return;
+        if (!next || !root.contains(next)) {
+          activeTarget = null;
+          this.hideTooltip();
+        }
+      });
+      root.addEventListener('focusin', (e) => {
+        const hit = e.target?.closest?.('[data-ctip]');
+        if (hit && root.contains(hit)) showFor(hit, true);
+      });
+      root.addEventListener('focusout', () => {
+        if (activeTarget) { activeTarget = null; this.hideTooltip(); }
+      });
+      root.addEventListener('click', () => {
+        if (activeTarget) { activeTarget = null; this.hideTooltip(); }
+      });
+      if (typeof MutationObserver === 'function') {
+        const mo = new MutationObserver(() => {
+          this._upgradeCustomTooltipsIn(root);
+        });
+        mo.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['title'] });
+        this[`_ctipObs_${name}`] = mo;
+      }
+    };
+    wireRoot(this.els.startScreen, 'start');
+    wireRoot(this.els.modalBox, 'modal');
   }
 
   /** Wave 61: 零 DOM [title] 兼容助手（确保 e2e .title 属性可读，同时浏览器永不弹出重复原生 OS tooltip） */
@@ -397,30 +505,52 @@ export class UI {
   /** 刷新主界面入口按钮的实时跨模式进度提示（军衔成就 / 三部曲章节 / 试炼塔纪录） */
   syncStartProgressTooltips() {
     const en = getLang() === 'en';
+    const setStartTip = (el, txt) => {
+      if (!el) return;
+      el.removeAttribute('title');
+      el.dataset.ctip = txt;
+      el.setAttribute('aria-label', txt.replace(/\n/g, ' · '));
+    };
     const achBtn = $('btn-start-ach');
     if (achBtn) {
       const pr = achievementProgress();
       const rk = getCommanderRank();
-      achBtn.title = en
-        ? `Commander Rank: ${rankTitle(rk.title)} · Achievements ${pr.done}/${pr.total}`
-        : `当前军衔：${rk.title}（成就 ${pr.done}/${pr.total}）`;
+      setStartTip(achBtn, en
+        ? `Career Achievements\nCommander Rank: ${rankTitle(rk.title)} · Achievements ${pr.done}/${pr.total}`
+        : `生涯成就名人堂\n当前军衔：${rk.title}（成就 ${pr.done}/${pr.total}）`);
     }
     const campBtn = $('btn-start-campaign');
     if (campBtn) {
       const cp = loadCampaign();
       const clr = [1, 2, 3].filter(n => !!cp.cleared?.[n]).length;
-      campBtn.title = en
-        ? `Age of Thrones Trilogy: ${clr}/3 Chapters Cleared`
-        : `《王座纪元三部曲》进度：已通关 ${clr}/3 章`;
+      setStartTip(campBtn, en
+        ? `Story Campaign\nAge of Thrones Trilogy: ${clr}/3 Chapters Cleared`
+        : `剧情战役\n《王座纪元三部曲》进度：已通关 ${clr}/3 章`);
     }
     const arenaBtn = $('btn-start-arena');
     if (arenaBtn) {
       const ar = loadArenaRecord();
       const run = loadArenaRun();
-      arenaBtn.title = en
-        ? `Endless Arena Tower · Best: ${ar.bestWave ? `Wave ${ar.bestWave}` : 'None'}${run ? ` (Saved Wave ${run.wave} ready)` : ''}`
-        : `无尽试炼塔 · 最高纪录：${ar.bestWave ? `第 ${ar.bestWave} 层` : '暂未登塔'}${run ? `（存有第 ${run.wave} 层断点进度）` : ''}`;
+      setStartTip(arenaBtn, en
+        ? `Endless Arena Tower\nBest: ${ar.bestWave ? `Wave ${ar.bestWave}` : 'None'}${run ? ` (Saved Wave ${run.wave} ready)` : ''}`
+        : `无尽试炼塔\n最高纪录：${ar.bestWave ? `第 ${ar.bestWave} 层` : '暂未登塔'}${run ? `（存有第 ${run.wave} 层断点进度）` : ''}`);
     }
+    setStartTip($('btn-start-codex'), en
+      ? 'Royal Codex\nBrowse all 16 units, 21 spells, 18 artifacts, 22 landmarks & 12 heroes.'
+      : '帝国图鉴百科\n查阅全 16 兵种、21 法术、18 传奇宝物、22 奇观与 12 英雄档案。');
+    setStartTip($('btn-start-help'), en
+      ? 'Field Guide\nLearn combat mechanics, flanking bonuses, hotkeys & Steam Deck controls.'
+      : '玩法指南\n快速掌握大地图探索、六边形战场夹击与全快捷键 / 手柄操作。');
+    const diffTips = {
+      easy:   en ? 'Easy Difficulty\nGenerous starting treasury and relaxed enemy pacing for exploration.' : '简单难度\n充裕开局资源与温和敌军攻势，适合轻松探索世界。',
+      normal: en ? 'Normal Difficulty (Recommended)\nBalanced classic Heroes 3 economy and tactical challenge.' : '普通难度（推荐）\n经典英雄无敌 3 平衡经济与标准策略对抗体验。',
+      hard:   en ? 'Hard Difficulty\nFierce enemy armies and tighter economy for veteran strategists.' : '困难难度\n更强敌军编成与紧凑经济节奏，献给硬核战略宗师。',
+    };
+    this.els.startScreen?.querySelectorAll('.diff-btn[data-diff]').forEach(btn => {
+      const tStr = diffTips[btn.dataset.diff];
+      if (tStr) setStartTip(btn, tStr);
+    });
+    this._upgradeCustomTooltipsIn(this.els.startScreen);
   }
 
   // ---------- 开始画面剧本与英雄职业选择器 ----------
@@ -437,7 +567,8 @@ export class UI {
           const icoKey = sc.id === 'ashen' ? 'fire' : sc.id === 'twin_crowns' ? 'crown' : sc.id === 'skirmish' ? 'speed' : 'map';
           const scLabel = i18nT('scen.' + sc.id, sc.name);
           const scTag = cleared[sc.id] ? (getLang() === 'en' ? `Cleared · ${cleared[sc.id]}d` : `已通关 · ${cleared[sc.id]}天`) : i18nT('scentag.' + sc.id, sc.tag);
-          return `<div class="pick-card pick-scen-card ${isSel ? 'selected' : ''}" data-scen="${sc.id}" role="tab" aria-selected="${isSel ? 'true' : 'false'}" aria-label="${scLabel} · ${scTag}" tabindex="0">
+          const scTip = `${scLabel} · ${scTag}\n${getLang() === 'en' ? i18nT('scendesc.' + sc.id, sc.desc) : `${sc.desc} 目标：${sc.objective}`}`.replace(/"/g, '&quot;');
+          return `<div class="pick-card pick-scen-card ${isSel ? 'selected' : ''}" data-scen="${sc.id}" data-ctip="${scTip}" role="tab" aria-selected="${isSel ? 'true' : 'false'}" aria-label="${scLabel} · ${scTag}" tabindex="0">
             <div class="pick-name"><span class="pick-scen-orb is-${sc.id}">${icon(icoKey, 13)}</span><span class="pick-name-txt">${scLabel}</span>${cleared[sc.id] ? ' <small class="pick-crown-badge">👑</small>' : (isSel ? ' <small class="pick-sel-mark">✦</small>' : '')}</div>
             <div class="pick-scen-foot">
               <span class="pick-tag">${scTag}</span>
@@ -483,7 +614,8 @@ export class UI {
           const isSel = this.selectedClass === hc.id;
           const nm = i18nT('cls.' + hc.id, hc.name.split(' · ')[0]);
           const tg = i18nT('clstag.' + hc.id, hc.name.split(' · ')[1] || hc.title);
-          return `<div class="pick-card pick-hero-card ${isSel ? 'selected' : ''}" data-cls="${hc.id}" role="tab" aria-selected="${isSel ? 'true' : 'false'}" aria-label="${nm} · ${tg}" tabindex="0">
+          const clsTip = `${nm} · ${tg}\n${getLang() === 'en' ? i18nT('clsdesc.' + hc.id, hc.specialty) : hc.specialty}`.replace(/"/g, '&quot;');
+          return `<div class="pick-card pick-hero-card ${isSel ? 'selected' : ''}" data-cls="${hc.id}" data-ctip="${clsTip}" role="tab" aria-selected="${isSel ? 'true' : 'false'}" aria-label="${nm} · ${tg}" tabindex="0">
             <div class="pick-hero-row">
               <span class="pick-portrait-ring ${isSel ? 'is-sel' : ''}">${heroPortrait(hc.id, 34)}</span>
               <div class="pick-hero-meta">
@@ -535,7 +667,8 @@ export class UI {
           const on = this.selectedMutators.has(m.id);
           const mNm = i18nT('mut.' + m.id, m.name);
           const mDesc = i18nT('mutdesc.' + m.id, m.desc);
-          return `<button type="button" class="mut-pill ${on ? 'active' : ''}" data-mut="${m.id}" aria-pressed="${on ? 'true' : 'false'}" title="${mDesc}" aria-label="${mNm} — ${mDesc}">${mNm}</button>`;
+          const mTip = `${mNm}\n${mDesc}`.replace(/"/g, '&quot;');
+          return `<button type="button" class="mut-pill ${on ? 'active' : ''}" data-mut="${m.id}" data-ctip="${mTip}" aria-pressed="${on ? 'true' : 'false'}" aria-label="${mNm} — ${mDesc}">${mNm}</button>`;
         }).join('');
         mp.querySelectorAll('[data-mut]').forEach(el => {
           el.onclick = () => {
@@ -2924,6 +3057,7 @@ export class UI {
     this.els.modalBox.setAttribute('aria-modal', 'true');
     if (!this.els.modalBox.hasAttribute('tabindex')) this.els.modalBox.setAttribute('tabindex', '-1');
     this.els.modalBox.innerHTML = html;
+    this._upgradeCustomTooltipsIn(this.els.modalBox);
     this.els.modal.classList.remove('hidden');
     if (rerenderFocusKey) {
       let target = null;
@@ -2936,6 +3070,9 @@ export class UI {
       if (target && target.isConnected && !target.disabled && this.els.modalBox.contains(target)) {
         try { target.focus({ preventScroll: true }); } catch (e) {}
       }
+    } else if (!wasOpen) {
+      this._suppressFocusTipUntil = performance.now() + 180;
+      try { this.els.modalBox.focus({ preventScroll: true }); } catch (e) {}
     }
   }
   /** 零泄漏弹窗/魔法书键盘焦点陷阱（Tab / Shift+Tab 严禁焦点逃逸至遮罩背后） */
@@ -3570,8 +3707,9 @@ export class UI {
         const b = state.buildings || {};
         const hasCjk = s => /[\u4e00-\u9fff]/.test(String(s || ''));
         const panoWrap = this.els.modalBox.querySelector('.town-pano-wrap');
-        if (panoWrap && hasCjk(panoWrap.title)) {
-          panoWrap.title = 'Click any structure in the town panorama to jump to its tab';
+        if (panoWrap && hasCjk(panoWrap.title || panoWrap.dataset.ctip)) {
+          panoWrap.dataset.ctip = 'Click any structure in the town panorama to jump to its tab';
+          panoWrap.removeAttribute('title');
         }
         const panoEn = {
           stables_town: {
@@ -3634,10 +3772,14 @@ export class UI {
       }
       this.els.modalBox.querySelectorAll('.pano-node').forEach(node => {
         const tEl = node.querySelector('title');
-        const tipTxt = tEl?.textContent?.trim() || node.dataset.panoId || '';
+        const tipTxt = tEl?.textContent?.trim() || node.dataset.ctip || node.dataset.panoId || '';
+        if (tEl) tEl.remove();
         node.setAttribute('tabindex', '0');
         node.setAttribute('role', 'button');
-        if (tipTxt) node.setAttribute('aria-label', tipTxt);
+        if (tipTxt) {
+          node.dataset.ctip = tipTxt;
+          node.setAttribute('aria-label', tipTxt);
+        }
         const showNodeTip = () => {
           if (!liveTip) return;
           if (tipTxt) liveTip.innerHTML = `✦ <b>${tipTxt}</b>`;
@@ -3677,8 +3819,10 @@ export class UI {
         const gTip = en
           ? 'Grail Shrine of Sanctuary (Built · Click to recruit Archangels)'
           : '传说圣杯圣殿（已建成 · 点击招募圣殿天使）';
+        grailEl.querySelector('title')?.remove();
         grailEl.setAttribute('tabindex', '0');
         grailEl.setAttribute('role', 'button');
+        grailEl.dataset.ctip = gTip;
         grailEl.setAttribute('aria-label', gTip);
         const showGTip = () => { if (liveTip) liveTip.innerHTML = `🏆 <b>${gTip}</b>`; };
         const resetGTip = () => { if (liveTip && liveTip.dataset.default) liveTip.innerHTML = liveTip.dataset.default; };

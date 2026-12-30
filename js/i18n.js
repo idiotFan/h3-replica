@@ -2367,9 +2367,10 @@ export function applyStaticI18n() {
     const el = document.querySelector(sel);
     if (!el) return;
     const val = t(key);
-    if (el.dataset.btipBound === '1') {
+    if (el.dataset.btipBound === '1' || el.closest?.('#start-screen, #modal-box')) {
       el.removeAttribute('title');
       el.dataset.otipD = val;
+      el.dataset.ctip = val;
     } else el.title = val;
   };
   const setTipAria = (sel, key) => {
@@ -2377,9 +2378,10 @@ export function applyStaticI18n() {
     if (!el) return;
     const val = t(key);
     el.setAttribute('aria-label', val);
-    if (el.dataset.btipBound === '1') {
+    if (el.dataset.btipBound === '1' || el.closest?.('#start-screen, #modal-box')) {
       el.removeAttribute('title');
       el.dataset.otipD = val;
+      el.dataset.ctip = val;
     } else el.title = val;
   };
   setTipAria('#btn-day-phase', 'tip.dayPhase');
