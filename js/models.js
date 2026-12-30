@@ -927,12 +927,12 @@ export function makeBallistaModel() {
   const g = new THREE.Group();
   const oakMat = P(0x6e4724, { roughness: 0.80, metalness: 0.05, envMapIntensity: 0.40 });
   const oakDark = P(0x4d3017, { roughness: 0.84, metalness: 0.05, envMapIntensity: 0.38 });
-  const ironMat = P(0x465060, { roughness: 0.34, metalness: 0.76, envMapIntensity: 0.50 });
-  const steelMat = P(0xb8c8da, { roughness: 0.24, metalness: 0.78, envMapIntensity: 0.52 });
-  const brassMat = P(0xebb93d, { roughness: 0.28, metalness: 0.72, emissive: 0x5c3e00, emissiveIntensity: 0.20, envMapIntensity: 0.52 });
+  const ironMat = P(0x465060, { roughness: 0.34, metalness: 0.76, envMapIntensity: 0.46 });
+  const steelMat = P(0xb8c8da, { roughness: 0.24, metalness: 0.78, envMapIntensity: 0.48 });
+  const brassMat = P(0xebb93d, { roughness: 0.28, metalness: 0.72, emissive: 0x5c3e00, emissiveIntensity: 0.20, envMapIntensity: 0.48 });
   const ropeMat = P(0xc8aa70, { roughness: 0.84, metalness: 0.04, envMapIntensity: 0.38 });
   const royalBlue = P(0x2456b0, { roughness: 0.56, metalness: 0.14, envMapIntensity: 0.44 });
-  const fletchGold = P(0xf7cb48, { roughness: 0.30, metalness: 0.48, emissive: 0x7a4f00, emissiveIntensity: 0.26, envMapIntensity: 0.50 });
+  const fletchGold = P(0xf7cb48, { roughness: 0.30, metalness: 0.48, emissive: 0x7a4f00, emissiveIntensity: 0.26, envMapIntensity: 0.46 });
 
   // 1) 双铁箍辐条战轮（轮半径 0.34，精准贴地 y = 0）+ 粗橡木车轴与铁轴箍
   const wheelR = 0.34;
@@ -949,7 +949,7 @@ export function makeBallistaModel() {
     pbrPart(boxGeo(0.14, 0.14, 0.08), ironMat, 0.08, wheelR, 0.34, 0, 0, 0, false)
   );
 
-  // 2) 斜坡橡木炮架底盘 + 落地驻锄尾架 + 绞盘摇柄与棘轮
+  // 2) 斜坡橡木炮架底盘 + 落地驻锄尾架 + 锻铜八齿绞盘棘轮与止回棘爪
   for (const sz of [-0.20, 0.20]) {
     g.add(
       pbrPart(boxGeo(0.96, 0.095, 0.085), oakMat, -0.14, 0.31, sz, 0, 0, 0.34),
@@ -960,12 +960,25 @@ export function makeBallistaModel() {
     pbrPart(boxGeo(0.16, 0.08, 0.50), ironMat, -0.58, 0.04, 0),
     pbrPart(boxGeo(0.14, 0.09, 0.48), oakDark, -0.32, 0.22, 0),
     pbrPart(boxGeo(0.32, 0.09, 0.50), oakDark, 0.14, 0.40, 0),
-    // 后置锻铁绞盘滚筒与双十字手柄
+    // 后置锻铁绞盘滚筒与双侧八齿锻铜棘轮 + 锻铁止回棘爪
     pbrPart(cylGeo(0.048, 0.048, 0.36, 8), ironMat, -0.44, 0.54, 0, Math.PI / 2, 0, 0),
-    pbrPart(cylGeo(0.075, 0.075, 0.032, 10), brassMat, -0.44, 0.54, 0.19, Math.PI / 2, 0, 0, false),
-    pbrPart(cylGeo(0.016, 0.016, 0.24, 6), oakMat, -0.44, 0.54, 0.22, 0.4, 0, 0, false),
-    pbrPart(cylGeo(0.016, 0.016, 0.24, 6), oakMat, -0.44, 0.54, -0.22, -0.4, 0, 0, false)
+    pbrPart(cylGeo(0.016, 0.016, 0.24, 6), oakMat, -0.44, 0.54, 0.23, 0.4, 0, 0, false),
+    pbrPart(cylGeo(0.016, 0.016, 0.24, 6), oakMat, -0.44, 0.54, -0.23, -0.4, 0, 0, false)
   );
+  for (const gz of [-0.19, 0.19]) {
+    const gear = new THREE.Group();
+    gear.position.set(-0.44, 0.54, gz);
+    gear.add(
+      pbrPart(cylGeo(0.072, 0.072, 0.030, 12), brassMat, 0, 0, 0, Math.PI / 2, 0, 0, false),
+      pbrPart(cylGeo(0.032, 0.032, 0.040, 8), ironMat, 0, 0, 0, Math.PI / 2, 0, 0, false),
+      pbrPart(boxGeo(0.072, 0.020, 0.018), ironMat, 0.040, 0.082, 0, 0, 0, -0.28, false)
+    );
+    for (let ti = 0; ti < 8; ti++) {
+      const ta = (ti / 8) * Math.PI * 2;
+      gear.add(pbrPart(boxGeo(0.022, 0.030, 0.026), brassMat, Math.cos(ta) * 0.076, Math.sin(ta) * 0.076, 0, 0, 0, ta, false));
+    }
+    g.add(gear);
+  }
 
   // 3) 弩身发射台组（轻微仰角朝向 +X，内含凹槽箭道、双扭力弹簧鼓、反曲钢弓臂、紧绷弓弦、装填金羽重箭与皇家黄铜盾徽）
   const deck = new THREE.Group();
@@ -987,11 +1000,25 @@ export function makeBallistaModel() {
     // 顶部皇家准星框与黄铜尖饰（精确拉伸总高至 ~1.12 世界单位）
     pbrPart(torusGeo(0.068, 0.015, 6, 14), brassMat, 0.30, 0.34, 0, 0, Math.PI / 2, 0, false),
     pbrPart(octGeo(0.036), brassMat, 0.30, 0.425, 0, 0, 0, 0, false),
-    // 正前（+X）皇家黄铜纹章护盾板
+    // 正前（+X）皇家黄铜纹章护盾板与锻铜盾脐环
     pbrPart(boxGeo(0.035, 0.24, 0.20), brassMat, 0.41, 0.07, 0, 0, 0, 0, false),
     pbrPart(boxGeo(0.040, 0.18, 0.14), royalBlue, 0.418, 0.07, 0, 0, 0, 0, false),
+    pbrPart(torusGeo(0.044, 0.009, 6, 12), brassMat, 0.436, 0.07, 0, 0, Math.PI / 2, 0, false),
     pbrPart(octGeo(0.042), brassMat, 0.442, 0.07, 0, 0, 0, 0, false)
   );
+  // 弩身发射台两侧高位皇家纹章侧盾与锻铜中心盾脐（位于战轮轮缘之上，3/4 与侧视特写 100% 无遮挡！）
+  for (const sgn of [-1, 1]) {
+    const shZ = sgn * 0.102;
+    deck.add(
+      pbrPart(boxGeo(0.42, 0.155, 0.024), brassMat, -0.04, 0.02, shZ, 0, 0, 0, false),
+      pbrPart(boxGeo(0.35, 0.108, 0.028), royalBlue, -0.04, 0.02, shZ + sgn * 0.002, 0, 0, 0, false),
+      pbrPart(cylGeo(0.036, 0.046, 0.024, 8), brassMat, -0.04, 0.02, shZ + sgn * 0.015, Math.PI / 2, 0, 0, false),
+      pbrPart(torusGeo(0.044, 0.008, 6, 12), brassMat, -0.04, 0.02, shZ + sgn * 0.016, 0, 0, 0, false),
+      pbrPart(octGeo(0.024), brassMat, -0.04, 0.02, shZ + sgn * 0.028, 0, 0, 0, false),
+      pbrPart(sphGeo(0.014), brassMat, -0.175, 0.02, shZ + sgn * 0.015, 0, 0, 0, false),
+      pbrPart(sphGeo(0.014), brassMat,  0.095, 0.02, shZ + sgn * 0.015, 0, 0, 0, false)
+    );
+  }
 
   // 双侧扭力绞绳弹簧鼓（铁环锁紧 + 顶底黄铜棘轮盖）
   for (const sz of [-0.26, 0.26]) {
@@ -1304,8 +1331,8 @@ export function makeSiegeCatapultModel() {
   const oakMat     = P(0x7c532b, { roughness: 0.78, metalness: 0.04, envMapIntensity: 0.42 });
   const oakLight   = P(0x9a6b3c, { roughness: 0.74, metalness: 0.04, envMapIntensity: 0.44 });
   const oakDark    = P(0x5b3b1e, { roughness: 0.84, metalness: 0.04, envMapIntensity: 0.38 });
-  const ironMat    = P(0x596678, { roughness: 0.36, metalness: 0.62, emissive: 0x141b26, emissiveIntensity: 0.14, envMapIntensity: 0.50 });
-  const brassMat   = P(0xf2c144, { roughness: 0.26, metalness: 0.68, emissive: 0x6b4800, emissiveIntensity: 0.24, envMapIntensity: 0.52 });
+  const ironMat    = P(0x596678, { roughness: 0.36, metalness: 0.62, emissive: 0x141b26, emissiveIntensity: 0.14, envMapIntensity: 0.46 });
+  const brassMat   = P(0xf2c144, { roughness: 0.26, metalness: 0.68, emissive: 0x6b4800, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
   const ropeMat    = P(0xd2b478, { roughness: 0.84, metalness: 0.04, envMapIntensity: 0.40 });
   const crimsonMat = P(0xb8222a, { roughness: 0.56, metalness: 0.14, envMapIntensity: 0.44 });
   const stoneCore  = P(0x61564e, { roughness: 0.84, metalness: 0.10, emissive: 0x451a08, emissiveIntensity: 0.28, envMapIntensity: 0.42 });
@@ -1339,14 +1366,21 @@ export function makeSiegeCatapultModel() {
       pbrPart(boxGeo(0.14, 0.14, 0.13), ironMat, 0.18, 1.07, sz, 0, 0, 0, false),
       pbrPart(sphGeo(0.022), brassMat, 0.18, 1.07, sz + Math.sign(sz) * 0.068, 0, 0, 0, false)
     );
-    // 绯金皇家攻城盾侧护板（金框 + 绯红盾面 + 三枚黄铜浮雕盾钉）
+    // 绯金皇家攻城盾侧护板（金框 + 绯红盾面 + 中央锻铜穹顶盾脐圈与四角鎏金铆钉）
     const shZ = sz + Math.sign(sz) * 0.072;
+    const sgn = Math.sign(sz);
     g.add(
       pbrPart(boxGeo(0.76, 0.24, 0.028), brassMat, 0.0, 0.47, shZ, 0, 0, 0, false),
       pbrPart(boxGeo(0.68, 0.17, 0.034), crimsonMat, 0.0, 0.47, shZ, 0, 0, 0, false),
-      pbrPart(octGeo(0.038), brassMat, -0.22, 0.47, shZ + Math.sign(sz) * 0.018, 0, 0, 0, false),
-      pbrPart(octGeo(0.044), brassMat,  0.00, 0.47, shZ + Math.sign(sz) * 0.018, 0, 0, 0, false),
-      pbrPart(octGeo(0.038), brassMat,  0.22, 0.47, shZ + Math.sign(sz) * 0.018, 0, 0, 0, false)
+      pbrPart(cylGeo(0.048, 0.064, 0.026, 10), brassMat, 0.0, 0.47, shZ + sgn * 0.018, Math.PI / 2, 0, 0, false),
+      pbrPart(torusGeo(0.062, 0.010, 6, 14), brassMat, 0.0, 0.47, shZ + sgn * 0.020, 0, 0, 0, false),
+      pbrPart(octGeo(0.038), brassMat, -0.22, 0.47, shZ + sgn * 0.018, 0, 0, 0, false),
+      pbrPart(octGeo(0.044), brassMat,  0.00, 0.47, shZ + sgn * 0.032, 0, 0, 0, false),
+      pbrPart(octGeo(0.038), brassMat,  0.22, 0.47, shZ + sgn * 0.018, 0, 0, 0, false),
+      pbrPart(sphGeo(0.015), brassMat, -0.33, 0.545, shZ + sgn * 0.016, 0, 0, 0, false),
+      pbrPart(sphGeo(0.015), brassMat,  0.33, 0.545, shZ + sgn * 0.016, 0, 0, 0, false),
+      pbrPart(sphGeo(0.015), brassMat, -0.33, 0.395, shZ + sgn * 0.016, 0, 0, 0, false),
+      pbrPart(sphGeo(0.015), brassMat,  0.33, 0.395, shZ + sgn * 0.016, 0, 0, 0, false)
     );
   }
   for (const cx of [-0.62, 0.0, 0.62]) {
@@ -1373,14 +1407,38 @@ export function makeSiegeCatapultModel() {
     g.add(pbrPart(torusGeo(0.115, 0.014, 5, 14), ironMat, 0.22, 0.48, rz, 0, 0, 0, false));
   }
   for (const sz of [-0.42, 0.42]) {
-    g.add(
-      pbrPart(cylGeo(0.125, 0.125, 0.04, 10), ironMat, 0.22, 0.48, sz, Math.PI / 2, 0, 0, false),
-      pbrPart(octGeo(0.042), brassMat, 0.22, 0.48, sz + Math.sign(sz) * 0.025, 0, 0, 0, false),
-      // 后置绞盘支座与黄铜棘轮手柄
-      pbrPart(boxGeo(0.08, 0.26, 0.075), oakDark, -0.58, 0.54, sz * 0.84),
-      pbrPart(cylGeo(0.082, 0.082, 0.032, 10), brassMat, -0.58, 0.60, sz * 0.96, Math.PI / 2, 0, 0, false),
-      pbrPart(cylGeo(0.016, 0.016, 0.24, 6), oakLight, -0.58, 0.60, sz * 1.04, 0.45 * Math.sign(sz), 0, 0, false)
+    const sgn = Math.sign(sz);
+    // 前置扭力鼓锻铁棘轮 + 8 枚锻铜锁齿 + 中心铜环
+    const tGear = new THREE.Group();
+    tGear.position.set(0.22, 0.48, sz);
+    tGear.add(
+      pbrPart(cylGeo(0.125, 0.125, 0.04, 12), ironMat, 0, 0, 0, Math.PI / 2, 0, 0, false),
+      pbrPart(torusGeo(0.068, 0.012, 6, 12), brassMat, 0, 0, sgn * 0.018, 0, 0, 0, false),
+      pbrPart(octGeo(0.042), brassMat, 0, 0, sgn * 0.025, 0, 0, 0, false)
     );
+    for (let ti = 0; ti < 8; ti++) {
+      const ta = (ti / 8) * Math.PI * 2;
+      tGear.add(pbrPart(boxGeo(0.024, 0.034, 0.030), brassMat, Math.cos(ta) * 0.128, Math.sin(ta) * 0.128, 0, 0, 0, ta, false));
+    }
+    g.add(tGear);
+
+    // 后置绞盘支座与锻铜八齿棘轮 + 锻铁止回棘爪 + 木柄
+    g.add(
+      pbrPart(boxGeo(0.08, 0.26, 0.075), oakDark, -0.58, 0.54, sz * 0.84),
+      pbrPart(cylGeo(0.016, 0.016, 0.24, 6), oakLight, -0.58, 0.60, sz * 1.05, 0.45 * sgn, 0, 0, false)
+    );
+    const wGear = new THREE.Group();
+    wGear.position.set(-0.58, 0.60, sz * 0.96);
+    wGear.add(
+      pbrPart(cylGeo(0.082, 0.082, 0.032, 12), brassMat, 0, 0, 0, Math.PI / 2, 0, 0, false),
+      pbrPart(cylGeo(0.036, 0.036, 0.042, 8), ironMat, 0, 0, 0, Math.PI / 2, 0, 0, false),
+      pbrPart(boxGeo(0.082, 0.022, 0.020), ironMat, 0.046, 0.092, 0, 0, 0, -0.26, false)
+    );
+    for (let ti = 0; ti < 8; ti++) {
+      const ta = (ti / 8) * Math.PI * 2;
+      wGear.add(pbrPart(boxGeo(0.022, 0.032, 0.026), brassMat, Math.cos(ta) * 0.086, Math.sin(ta) * 0.086, 0, 0, 0, ta, false));
+    }
+    g.add(wGear);
   }
   g.add(
     pbrPart(cylGeo(0.064, 0.064, 0.72, 10), ironMat, -0.58, 0.60, 0, Math.PI / 2, 0, 0),
@@ -1755,9 +1813,10 @@ export function makeHeroDaisModel(side = 0) {
   const stoneDeck   = P(enemy ? 0x726670 : 0xd6cebe, { roughness: 0.78, metalness: 0.08, envMapIntensity: 0.44 });
   const stonePillar = P(enemy ? 0x675c66 : 0xcbc2b0, { roughness: 0.80, metalness: 0.08, envMapIntensity: 0.44 });
   const inlayWell   = P(enemy ? 0x26141d : 0x16356b, { roughness: 0.58, metalness: 0.22, emissive: enemy ? 0x1f080d : 0x0b1f48, emissiveIntensity: 0.26, envMapIntensity: 0.46 });
-  const trimMetal   = P(enemy ? 0x535c6b : 0xf2c144, { roughness: 0.30, metalness: 0.68, emissive: enemy ? 0x161c26 : 0x664400, emissiveIntensity: 0.20, envMapIntensity: 0.52 });
-  const goldStud    = P(enemy ? 0xe5a432 : 0xf7cb48, { roughness: 0.26, metalness: 0.72, emissive: 0x684600, emissiveIntensity: 0.24, envMapIntensity: 0.52 });
-  const factionMat  = P(enemy ? 0xc2252c : 0x2563eb, { roughness: 0.46, metalness: 0.24, emissive: enemy ? 0x7f1419 : 0x1d4ed8, emissiveIntensity: 0.34, envMapIntensity: 0.48 });
+  const trimMetal   = P(enemy ? 0x535c6b : 0xf2c144, { roughness: 0.30, metalness: 0.68, emissive: enemy ? 0x161c26 : 0x664400, emissiveIntensity: 0.20, envMapIntensity: 0.48 });
+  const goldStud    = P(enemy ? 0xe5a432 : 0xf7cb48, { roughness: 0.26, metalness: 0.72, emissive: 0x684600, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
+  const factionMat  = P(enemy ? 0xc2252c : 0x2563eb, { roughness: 0.46, metalness: 0.24, emissive: enemy ? 0x7f1419 : 0x1d4ed8, emissiveIntensity: 0.34, envMapIntensity: 0.46 });
+  const urnFinial   = P(enemy ? 0xff7038 : 0xfde68a, { roughness: 0.24, metalness: 0.35, emissive: enemy ? 0xd93814 : 0xd97706, emissiveIntensity: 0.68, envMapIntensity: 0.46 });
 
   // 1) 双层雕石八角统帅底座（下层外径 1.44，上层台面严齐 y = 0.46，底缘严密贴地 y = 0）
   //    外缘采用 8 边同相八角包边（rz = PI/8 与八角石座棱角 100% 严丝合缝）
@@ -1768,16 +1827,27 @@ export function makeHeroDaisModel(side = 0) {
     pbrPart(torusGeo(1.13, 0.024, 6, 8), goldStud, 0, 0.460, 0, Math.PI / 2, 0, Math.PI / 8, false)
   );
 
-  // 2) 8 根倒角八角棱柱扶壁与鎏金角钉（Beveled edge pilasters & gilded brass rim studs，精准贴合 8 个棱角）
+  // 2) 8 根倒角八角棱柱扶壁：四角（i = 0, 2, 4, 6）加冕鎏金皇家纹章角瓮/尖饰（r = 1.21，严离英雄立足圈与中央八芒星符文！），其余四角配鎏金角钉
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
     const pGrp = new THREE.Group();
     pGrp.rotation.y = a;
     pGrp.add(
       pbrPart(boxGeo(0.18, 0.43, 0.19), stonePillar, 1.21, 0.215, 0),
-      pbrPart(boxGeo(0.20, 0.042, 0.21), trimMetal, 1.21, 0.434, 0, 0, 0, 0, false),
-      pbrPart(octGeo(0.036), goldStud, 1.21, 0.456, 0, 0, 0, 0, false)
+      pbrPart(boxGeo(0.20, 0.042, 0.21), trimMetal, 1.21, 0.434, 0, 0, 0, 0, false)
     );
+    if (i % 2 === 0) {
+      // 4 座微型鎏金纹章角瓮（底座 + 束腰瓮体 + 阵营珐琅箍 + 盖冠 + 棱钻尖顶，紧凑高 y = 0.455..0.675）
+      pGrp.add(
+        pbrPart(cylGeo(0.056, 0.072, 0.036, 8), trimMetal, 1.21, 0.472, 0, 0, 0, 0, false),
+        pbrPart(cylGeo(0.078, 0.048, 0.072, 8), goldStud,  1.21, 0.526, 0, 0, 0, 0, false),
+        pbrPart(torusGeo(0.076, 0.012, 6, 12), factionMat, 1.21, 0.556, 0, Math.PI / 2, 0, 0, false),
+        pbrPart(cylGeo(0.056, 0.076, 0.032, 8), goldStud,  1.21, 0.578, 0, 0, 0, 0, false),
+        pbrPart(octGeo(0.038), urnFinial,                  1.21, 0.625, 0, 0, Math.PI / 4, 0, false)
+      );
+    } else {
+      pGrp.add(pbrPart(octGeo(0.036), goldStud, 1.21, 0.456, 0, 0, 0, 0, false));
+    }
     g.add(pGrp);
   }
 
