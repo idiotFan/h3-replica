@@ -1727,6 +1727,29 @@ export function makeLandmarkMesh(kind) {
       }
       g.add(hub);
       g.userData.spinner = hub;
+      // Wave 63：风车左侧靠墙雕槽石磨盘、木轮满载双粮袋手推运粮车与门廊铁艺暖光提灯柱（严控 minY = 0、零增高）
+      addMesh(g, cylG(0.24, 0.24, 0.085, 14), stoneMat, -0.78, 0.245, -0.02, false).rotation.z = Math.PI / 2 - 0.18;
+      addMesh(g, cylG(0.055, 0.055, 0.10, 8), darkWoodMat, -0.78, 0.245, -0.02, false).rotation.z = Math.PI / 2 - 0.18;
+      // 木轮运粮手推车（Wooden grain-cart，精确落地 minY = 0）
+      const cartG = new THREE.Group();
+      cartG.position.set(-0.84, 0, 0.88);
+      cartG.rotation.y = 0.42;
+      addMesh(cartG, boxG(0.36, 0.045, 0.46), woodMat, 0, 0.19, 0, false);
+      addMesh(cartG, boxG(0.032, 0.12, 0.46), darkWoodMat, -0.17, 0.26, 0, false);
+      addMesh(cartG, boxG(0.032, 0.12, 0.46), darkWoodMat,  0.17, 0.26, 0, false);
+      addMesh(cartG, boxG(0.36, 0.12, 0.032), darkWoodMat, 0, 0.26, -0.22, false);
+      for (const wx of [-0.21, 0.21]) {
+        addMesh(cartG, torG(0.135, 0.020, 6, 12), darkWoodMat, wx, 0.155, -0.02, false).rotation.y = Math.PI / 2;
+        addMesh(cartG, cylG(0.034, 0.034, 0.05, 6), ironMat, wx, 0.155, -0.02, false).rotation.z = Math.PI / 2;
+      }
+      for (const hx of [-0.14, 0.14]) {
+        addMesh(cartG, boxG(0.028, 0.028, 0.30), woodMat, hx, 0.19, 0.36, false);
+        addMesh(cartG, cylG(0.016, 0.018, 0.18, 5), darkWoodMat, hx, 0.09, 0.18, false);
+      }
+      addMesh(cartG, sphG(0.11, 8, 6), sackMat, -0.06, 0.29, -0.05, false).scale.set(1.0, 0.85, 1.25);
+      addMesh(cartG, sphG(0.10, 8, 6), flourMat, 0.07, 0.28, 0.04, false).scale.set(0.95, 0.85, 1.15);
+      g.add(cartG);
+      addLanternSconce(g, 0.54, 0.16, 0.88, -0.32, 0.54);
       break;
     }
     case 'fountain':
@@ -2221,6 +2244,27 @@ export function makeLandmarkMesh(kind) {
       shrineHalo2.rotation.y = Math.PI / 3;
       gem.userData.lamp = true;
       g.userData.floatGem = gem;
+      // Wave 63：圣殿后柱紫金圣典垂幔、坛心八芒金星罗盘镶纹与阶前双座白玉紫晶香炉台（严控 minY = 0、零增高）
+      for (const sx of [-0.64, 0.64]) {
+        addMesh(g, boxG(0.20, 0.12, 0.20), marbleMat, sx, 0.06, 0.96);
+        addMesh(g, cylG(0.052, 0.068, 0.28, 6), marbleMat, sx, 0.26, 0.96, false);
+        addMesh(g, cylG(0.095, 0.056, 0.075, 8), goldMat, sx, 0.43, 0.96, false);
+        const cen = addMesh(g, octG(0.062), archKeyGlow, sx, 0.52, 0.96, false);
+        cen.userData.lamp = true;
+      }
+      for (const a of [Math.PI * 0.72, Math.PI * 1.28]) {
+        const bx = Math.cos(a) * 0.64, bz = Math.sin(a) * 0.64;
+        const ban = addMesh(g, plnG(0.22, 0.58), matL(0x6b21a8, { side: THREE.DoubleSide }), bx, 1.12, bz, false);
+        ban.rotation.y = -a + Math.PI / 2;
+        const bTop = addMesh(g, boxG(0.25, 0.028, 0.024), goldMat, bx, 1.42, bz, false);
+        bTop.rotation.y = -a + Math.PI / 2;
+        const bBot = addMesh(g, boxG(0.24, 0.024, 0.020), goldMat, bx, 0.83, bz, false);
+        bBot.rotation.y = -a + Math.PI / 2;
+      }
+      for (let si = 0; si < 4; si++) {
+        const sa = (si / 4) * Math.PI;
+        addMesh(g, boxG(0.68, 0.012, 0.026), goldMat, 0, 0.372, 0, false).rotation.y = sa;
+      }
       break;
     }
     case 'witch_hut': {
@@ -3072,6 +3116,22 @@ export function makeLandmarkMesh(kind) {
         matL(0xfde047, { emissive: 0xf59e0b, emissiveIntensity: 1.25 }), 0, 2.34, -0.04, false);
       relicOrb.userData.lamp = true;
       g.userData.floatGem = relicOrb;
+      // Wave 63：矮人宝库双侧铁金守卫火盆、库门符文锁栓横梁与阶前翡翠金爵宝饰（严控 minY = 0、零增高）
+      for (const sx of [-0.96, 0.96]) {
+        addMesh(g, boxG(0.20, 0.14, 0.20), darkStone, sx, 0.07, 0.62);
+        addMesh(g, cylG(0.055, 0.072, 0.32, 6), ironMat, sx, 0.30, 0.62, false);
+        addMesh(g, cylG(0.125, 0.070, 0.10, 8), ironMat, sx, 0.49, 0.62, false);
+        addMesh(g, torG(0.128, 0.015, 5, 12), goldMat, sx, 0.545, 0.62, false).rotation.x = Math.PI / 2;
+        const vfl = addMesh(g, octG(0.088), glowGold, sx, 0.62, 0.62, false);
+        const vcr = addMesh(vfl, octG(0.048), winMat, 0, 0.015, 0, false);
+        vfl.userData.lamp = vcr.userData.lamp = true;
+      }
+      addMesh(doorL, boxG(0.18, 0.036, 0.032), saphSealMat, 0.14, 0.08, 0.045, false).userData.lamp = true;
+      addMesh(doorR, boxG(0.18, 0.036, 0.032), saphSealMat, -0.14, 0.08, 0.045, false).userData.lamp = true;
+      const emGem = addMesh(g, octG(0.068), matL(0x34d399, { emissive: 0x10b981, emissiveIntensity: 1.05 }), 0.02, 0.26, 1.01, false);
+      emGem.userData.lamp = true;
+      addMesh(g, cylG(0.048, 0.024, 0.09, 8), goldMat, -0.34, 0.11, 0.96, false);
+      addMesh(g, cylG(0.040, 0.040, 0.016, 8), goldMat, -0.34, 0.065, 0.96, false);
       break;
     }
     case 'magic_academy':
@@ -3156,6 +3216,28 @@ export function makeLandmarkMesh(kind) {
       sunCore.userData.lamp = true;
       armillaryOuter.add(armillaryInner);
       g.add(armillaryOuter);
+      // Wave 63：外浑天环四向金星枢、正前大理石金边御阶、左翼观星黄铜日晷座与右翼学者石长凳（严控 minY = 0、零增高）
+      for (let ai = 0; ai < 4; ai++) {
+        const aa = (ai / 4) * Math.PI * 2;
+        const star = addMesh(armillaryOuter, octG(0.038), acadFlame, Math.cos(aa) * 0.42, Math.sin(aa) * 0.42, 0, false);
+        star.userData.lamp = true;
+      }
+      for (let si = 0; si < 3; si++) {
+        addMesh(g, boxG(0.68 - si * 0.08, 0.08, 0.16), marbleMat, 0, 0.04 + si * 0.08, 1.18 - si * 0.12, false);
+        addMesh(g, boxG(0.70 - si * 0.08, 0.018, 0.028), goldMat, 0, 0.085 + si * 0.08, 1.255 - si * 0.12, false);
+      }
+      // 露台黄铜日晷浑天小仪（Terrace brass sundial plinth，minY = 0）
+      addMesh(g, cylG(0.14, 0.17, 0.08, 8), stoneMat, -0.96, 0.04, 0.72);
+      addMesh(g, cylG(0.065, 0.082, 0.34, 8), marbleMat, -0.96, 0.25, 0.72, false);
+      addMesh(g, cylG(0.13, 0.11, 0.04, 10), goldMat, -0.96, 0.44, 0.72, false);
+      addMesh(g, torG(0.105, 0.014, 5, 14), goldMat, -0.96, 0.54, 0.72, false).rotation.x = 0.55;
+      addMesh(g, octG(0.034), acadFlame, -0.96, 0.54, 0.72, false).userData.lamp = true;
+      // 右翼大理石学者石凳（Scholar marble bench，minY = 0）
+      addMesh(g, boxG(0.46, 0.055, 0.16), marbleMat, 0.96, 0.22, 0.72, false).rotation.y = -0.45;
+      addMesh(g, boxG(0.48, 0.016, 0.18), goldMat, 0.96, 0.252, 0.72, false).rotation.y = -0.45;
+      for (const bx of [0.84, 1.08]) {
+        addMesh(g, boxG(0.075, 0.20, 0.14), stoneMat, bx, 0.10, 0.72 + (bx - 0.96) * 0.45, false).rotation.y = -0.45;
+      }
       g.userData.beaconSpin = armillaryOuter;
       g.userData.spinner = armillaryInner;
       break;

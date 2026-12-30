@@ -454,7 +454,7 @@ export function makeWaterTexture() {
   return tex;
 }
 
-// 渐变天空穹顶材质（地图/战场共用）
+// 渐变天空穹顶材质（Wave 63：零水平接缝 + 零天顶极点挤压 + 柔光地平线薄雾与天顶深度渐变，地图/战场共用）
 export function makeSkyMaterial(top = 0x4a8fd8, horizon = 0x9fc8e8) {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
@@ -466,8 +466,13 @@ export function makeSkyMaterial(top = 0x4a8fd8, horizon = 0x9fc8e8) {
       void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `uniform vec3 topColor; uniform vec3 horizonColor; varying vec3 vPos;
       void main(){
-        float h = clamp(normalize(vPos).y, 0.0, 1.0);
-        gl_FragColor = vec4(mix(horizonColor, topColor, pow(h, 0.55)), 1.0);
+        vec3 d = normalize(vPos);
+        float h = clamp(d.y, 0.0, 1.0);
+        vec3 zenith = topColor * mix(1.0, 0.90, smoothstep(0.45, 0.98, h));
+        vec3 col = mix(horizonColor, zenith, pow(h, 0.55));
+        float horGlow = exp(-abs(d.y) * 9.5) * 0.12;
+        col = mix(col, horizonColor * 1.10, horGlow);
+        gl_FragColor = vec4(col, 1.0);
       }`,
   });
 }
