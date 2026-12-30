@@ -267,7 +267,7 @@ function applyTeamColor(root, side, def, single = isSingleMesh(def)) {
 const UNIT_PBR_BALANCE = {
   dragon:      { boost: 1.30, liftHex: 0x543844, liftAmt: 0.11, emissiveHex: 0x2e2126, metalMin: 0.22, metalMax: 0.30, roughMin: 0.42, roughMax: 0.60 },
   wolf:        { boost: 1.34, liftHex: 0x566478, liftAmt: 0.12, emissiveHex: 0x262c36, metalMin: 0.00, metalMax: 0.08, roughMin: 0.58, roughMax: 0.70 },
-  goblin:      { boost: 1.22, liftHex: 0x4e5c3a, liftAmt: 0.08, emissiveHex: 0x20251a, metalMin: 0.10, metalMax: 0.18, roughMin: 0.54, roughMax: 0.70 },
+  goblin:      { boost: 1.22, liftHex: 0x4e5c3a, liftAmt: 0.10, emissiveHex: 0x323929, metalMin: 0.10, metalMax: 0.18, roughMin: 0.54, roughMax: 0.70 },
   hero_enemy:  { boost: 1.30, liftHex: 0x5e4048, liftAmt: 0.12, emissiveHex: 0x2d2126, metalMin: 0.20, metalMax: 0.28, roughMin: 0.42, roughMax: 0.64 },
   archer:      { boost: 1.24, liftHex: 0x405640, liftAmt: 0.08, emissiveHex: 0x202720, metalMin: 0.10, metalMax: 0.18, roughMin: 0.52, roughMax: 0.68 },
   orc:         { boost: 1.20, liftHex: 0x524836, liftAmt: 0.07, emissiveHex: 0x242019, metalMin: 0.14, metalMax: 0.22, roughMin: 0.52, roughMax: 0.68 },
