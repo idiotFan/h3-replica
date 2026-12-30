@@ -1250,6 +1250,26 @@ export function localizeRuntimeText(msg) {
   if (s.includes('幸运一击') || s.includes('幸运暴击')) return s.replace(/幸运[一暴]击[!！]?/g, 'LUCKY!');
   if (s.includes('士气高涨')) return s.replace(/士气高涨[!！]?/g, 'HIGH MORALE!');
   if (s.includes('天界裁决')) return s.replace(/天界裁决[!！]?/g, 'SMITE!');
+  if (s.includes('龙血狂怒')) return '🔥 DRAGON RAGE!';
+  if ((m = s.match(/^🌊\s*护城河\s*-(\d+)$/))) return `🌊 MOAT -${m[1]}`;
+  if ((m = s.match(/^(\d+)\s*阵亡$/))) return `${m[1]} SLAIN`;
+  if (s.includes('亡灵免疫')) return 'UNDEAD IMMUNE!';
+  if (s === '失明中…') return 'BLINDED…';
+  if (s === '解除失明') return 'UNBLINDED';
+  if (s === '防御') return 'DEFEND';
+  if ((m = s.match(/^速度\+(\d+)$/))) return `SPD +${m[1]}`;
+  if (s === '减速') return 'SLOWED';
+  if (s === '祝福') return 'BLESSED';
+  if (s === '石肤护盾') return 'STONE SHIELD';
+  if (s === '嗜血狂暴') return 'BLOODLUST';
+  if (s.includes('铁血冲锋')) return 'IRON CHARGE!';
+  if ((m = s.match(/^骑枪冲锋\+(\d+)%$/))) return `JOUST +${m[1]}%`;
+  if ((m = s.match(/^汲取\+(\d+)$/))) return `DRAIN +${m[1]}`;
+  if ((m = s.match(/^天命\+(\d+)$/))) return `HEAL +${m[1]}`;
+  if ((m = s.match(/^圣泉符文\+(\d+)$/))) return `SPRING +${m[1]}`;
+  if ((m = s.match(/^星界回魔\s*\+(\d+)MP$/))) return `MANA +${m[1]}MP`;
+  if ((m = s.match(/^圣光复苏\s*\+(\d+)$/))) return `REVIVE +${m[1]}`;
+  if (s === '黑龙巢穴已被摧毁，大陆重归和平！') return 'The Black Dragon Lair has fallen, and peace returns to the realm!';
   if (s.includes('圣光复活') || s.includes('复活')) return s.replace(/圣光复活|复活/g, 'REVIVE');
   if (s.includes('圣光+') || s.includes('治疗+')) return s.replace(/圣光\+|治疗\+/g, 'HEAL +');
   if (s.includes('魔法免疫') || s === '免疫') return 'IMMUNE';
@@ -1388,7 +1408,16 @@ export function localizeBattleLogText(msg) {
   if ((m = s.match(/^【穿云箭雨】命中\s*(.+?)\s*造成\s*(\d+)\s*物理伤害(?:，击杀\s*(\d+))?$/))) {
     return `[Arrow Rain] Hit ${u(m[1])} for ${m[2]} physical DMG${m[3] ? `, slew ${m[3]}` : ''}`;
   }
-  if ((m = s.match(/^黑龙免疫了【(.+?)】/))) return `Black Dragon is Magic Immune to [${m[1].replace(/[\u4e00-\u9fff]+/g, 'Spell')}]!`;
+  if ((m = s.match(/^黑龙免疫了【(.+?)】/))) {
+    const spZhEn = {
+      '魔法神箭': 'Magic Arrow', '治疗术': 'Cure', '烈火火球': 'Fireball', '火球术': 'Fireball',
+      '攻击加速': 'Haste', '减速': 'Slow', '减速术': 'Slow', '祝福': 'Bless', '石肤护盾': 'Stone Shield',
+      '嗜血狂暴': 'Bloodlust', '失明术': 'Blind', '连环闪电': 'Chain Lightning', '寒冰之环': 'Frost Ring',
+      '陨石风暴': 'Meteor Shower', '神圣复活': 'Resurrection', '天界祈祷': 'Prayer', '地狱火海': 'Inferno',
+    };
+    const spEn = spZhEn[m[1]] || m[1].replace(/[\u4e00-\u9fff]+/g, 'Spell');
+    return `Black Dragon is Magic Immune to [${spEn}]!`;
+  }
   if (s.includes('亡灵部队免疫【失明术】')) return 'Undead stack is immune to [Blind]!';
   if ((m = s.match(/^英雄施放【魔法神箭】，(.+?)\s*受到\s*(\d+)\s*伤害(?:，击杀\s*(\d+))?$/))) {
     return `Hero cast [Magic Arrow] on ${u(m[1])} for ${m[2]} DMG${m[3] ? `, slew ${m[3]}` : ''}`;
