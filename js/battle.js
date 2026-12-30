@@ -4,7 +4,7 @@ import { UNITS, BATTLE, SPELLS } from './config.js';
 import { DIFF, damageCoef } from './difficulty.js';
 import { hexToWorld, hexNeighbors, hexDistance, Tweens, easeLinear, easeOut, rand, randInt, clamp, sfx, disposeObject3D, tiltNode } from './utils.js';
 import { createUnit, createHero, makeObstacle, makeTree } from './assets/factory.js';
-import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel } from './models.js';
+import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel, makeBattleBannerStandard } from './models.js';
 import { playRigAnim, setRigBaseLoop, updateRigAnim } from './assets/rigging.js';
 import { makeDetailTexture, makeCloudSprite, makeSoftParticleTexture, makeHexTileTexture, makeBattleDecalTexture, makeNaturalRockTexture } from './textures.js';
 import { makeAtmosphereSkyMaterial, makeLavaMaterial, makeGrailBeamMaterial, makeMoatWaterMaterial } from './shaders.js';
@@ -1080,44 +1080,14 @@ export class Battle {
     makeSiegeTower(twS, 0.45);
     this.siegeTowerPos = new THREE.Vector3(twN.x + 0.35, 3.1, twN.z - 0.45);
 
-    // 攻方 3D 重型投石车（木铁框架 + 扭力绳轴 + 炽燃巨石弹巢，每回合自动轰墙！）
-    const cat = new THREE.Group();
-    const ironCatMat = new THREE.MeshStandardMaterial({ color: 0x3f444d, roughness: 0.45, metalness: 0.68, envMapIntensity: 0.6 });
-    const ropeMat = new THREE.MeshStandardMaterial({ color: 0xb89660, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.4 });
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.24, 1.12), woodMat);
-    frame.position.y = 0.28; frame.castShadow = true; cat.add(frame);
-    // 铁箍加固横梁与扭力绳卷轴
-    const bandF = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.28, 1.18), ironCatMat);
-    bandF.position.set(0.55, 0.28, 0); cat.add(bandF);
-    const bandB = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.28, 1.18), ironCatMat);
-    bandB.position.set(-0.55, 0.28, 0); cat.add(bandB);
-    const torsion = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 1.16, 10), ropeMat);
-    torsion.rotation.x = Math.PI / 2; torsion.position.set(0.22, 0.52, 0); cat.add(torsion);
-    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x4b3621, roughness: 0.86, envMapIntensity: 0.4 });
-    for (const [wx, wz] of [[-0.54, -0.60], [0.54, -0.60], [-0.54, 0.60], [0.54, 0.60]]) {
-      const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.12, 12), wheelMat);
-      wh.rotation.x = Math.PI / 2; wh.position.set(wx, 0.26, wz); cat.add(wh);
-      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.16, 8), ironCatMat);
-      hub.rotation.x = Math.PI / 2; hub.position.set(wx, 0.26, wz); cat.add(hub);
-    }
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.20, 1.02, 1.02), woodMat);
-    post.position.set(0.28, 0.78, 0); post.castShadow = true; cat.add(post);
-    const crossbar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 1.14), ironCatMat);
-    crossbar.position.set(0.28, 1.24, 0); cat.add(crossbar);
-    const armPivot = new THREE.Group();
-    armPivot.position.set(0.18, 0.72, 0);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.14, 0.16), woodMat);
-    arm.position.set(-0.48, 0.12, 0);
-    armPivot.add(arm);
-    const cup = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), new THREE.MeshStandardMaterial({ color: 0x5c463c, emissive: 0xff5a18, emissiveIntensity: 0.75, roughness: 0.8 }));
-    cup.position.set(-1.12, 0.24, 0);
-    armPivot.add(cup);
-    armPivot.rotation.z = -0.35;
-    cat.add(armPivot);
+    // 攻方博物馆级 3D 重型投石车（112组件共享几何：铆接橡木架/铁箍辐轮/扭力绳束/炽燃巨石弹巢，零显存增长）
+    const cat = makeSiegeCatapultModel();
     cat.position.set(-OX - 2.15, 0, OZ - 1.85);
+    cat.scale.setScalar(1.06);
     s.add(cat);
-    this.catapultArm = armPivot;
-    this.catapultPos = new THREE.Vector3(-OX - 2.0, 1.35, OZ - 1.85);
+    this.catapultArm = cat.userData.armPivot || null;
+    this.catapultStone = cat.userData.slingStone || null;
+    this.catapultPos = new THREE.Vector3(-OX - 2.0, 1.38, OZ - 1.85);
     // 攻城投石车实时锁定准星环（清晰标注下一发巨石轰击的城墙段）
     const retGeo = new THREE.RingGeometry(0.68, 0.88, 24);
     retGeo.rotateX(-Math.PI / 2);
@@ -1457,11 +1427,32 @@ export class Battle {
     mkWall(FW * 2 + 1, 0.40, 0, FD);
     mkWall(0.40, FD * 2, -FW, 0);
     mkWall(0.40, FD * 2, FW, 0);
-    // 沿南北矮墙点缀石柱墩
+    // 沿南北矮墙点缀石柱墩 + 左右阵营史诗雕塑战旗架（王室苍蓝金旗 vs 暗影绯红铁旗，零显存增长）
     for (let px = -FW + 4; px <= FW - 4; px += 6.5) {
       for (const pz of [-FD, FD]) {
         const pil = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.74, 0.62), trimMat);
         pil.position.set(px, 0.28, pz); pil.castShadow = true; s.add(pil);
+      }
+    }
+    this.battleBanners = this.battleBanners || [];
+    const flankBanners = [
+      { side: 0, x: -FW - 0.72, z: -FD + 2.2, ry: Math.PI / 2 },
+      { side: 0, x: -FW - 0.72, z: FD - 2.2, ry: Math.PI / 2 },
+    ];
+    if (!this.isSiege) {
+      flankBanners.push(
+        { side: 1, x: FW + 0.72, z: -FD + 2.2, ry: -Math.PI / 2 },
+        { side: 1, x: FW + 0.72, z: FD - 2.2, ry: -Math.PI / 2 },
+      );
+    }
+    for (const fb of flankBanners) {
+      const std = makeBattleBannerStandard(fb.side);
+      std.position.set(fb.x, 0, fb.z);
+      std.rotation.y = fb.ry;
+      std.scale.setScalar(1.08);
+      s.add(std);
+      if (std.userData?.bannerCloth) {
+        this.battleBanners.push({ pivot: std.userData.bannerCloth, baseY: std.userData.bannerCloth.rotation.y || 0 });
       }
     }
     const fireBalls = [];
