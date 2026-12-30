@@ -2240,7 +2240,18 @@ export function makeLandmarkMesh(kind) {
       const energyMat = matL(col, { emissive: col, emissiveIntensity: 1.18, envMapIntensity: 0.45 });
       const energyCore = matL(0xffffff, { emissive: col, emissiveIntensity: 1.40, envMapIntensity: 0.45 });
       addMesh(g, cylG(0.96, 1.08, 0.18, 10), stoneMat, 0, 0.09, 0);
-      addMesh(g, torG(0.84, 0.028, 6, 20), energyMat, 0, 0.19, 0, false).rotation.x = Math.PI / 2;
+      // 镌刻符文台基冠檐（Engraved rune plinth cornice：阶梯金檐 + 8 枚放射状星界铭刻符石 + 门前台阶）
+      addMesh(g, cylG(0.98, 1.02, 0.045, 10), trimMat, 0, 0.19, 0, false);
+      addMesh(g, torG(0.98, 0.022, 6, 20), goldMat, 0, 0.215, 0, false).rotation.x = Math.PI / 2;
+      addMesh(g, torG(0.84, 0.028, 6, 20), energyMat, 0, 0.22, 0, false).rotation.x = Math.PI / 2;
+      for (let ri = 0; ri < 8; ri++) {
+        const ra = (ri / 8) * Math.PI * 2 + Math.PI / 8;
+        const rStone = addMesh(g, boxG(0.11, 0.038, 0.18), energyMat, Math.cos(ra) * 0.90, 0.222, Math.sin(ra) * 0.90, false);
+        rStone.rotation.y = -ra + Math.PI / 2;
+        rStone.userData.lamp = true;
+      }
+      addMesh(g, boxG(0.72, 0.10, 0.28), stoneMat, 0, 0.05, 1.04);
+      addMesh(g, boxG(0.76, 0.028, 0.05), goldMat, 0, 0.11, 1.17, false);
       // 主拱门双石柱 + 鎏金柱冠 + 侧翼符文护碑 + 门前对称双奥术铜火盆（userData.lamp = true，精准贴地 y = 0）
       for (const sx of [-0.66, 0.66]) {
         addMesh(g, boxG(0.32, 0.28, 0.44), trimMat, sx, 0.28, 0);
@@ -2276,8 +2287,20 @@ export function makeLandmarkMesh(kind) {
       addMesh(g, torG(0.15, 0.024, 6, 12), goldMat, 0, 2.30, 0, false).rotation.x = Math.PI / 2;
       const keyGem = addMesh(g, octG(0.16), energyMat, 0, 2.40, 0, false);
       keyGem.userData.lamp = true;
+      // 门洞鎏金内框环 + 双重悬浮奥术纤环随涡流旋转（100% 共享几何，+0/+0 GPU）
+      addMesh(g, torG(0.555, 0.022, 6, 24), goldMat, 0, 1.14, 0, false);
       const vortex = addMesh(g, torG(0.49, 0.075, 8, 22), energyMat, 0, 1.14, 0, false);
       vortex.userData.lamp = true;
+      const trimRingOuter = addMesh(vortex, torG(0.615, 0.017, 6, 24), goldMat, 0, 0, 0, false);
+      trimRingOuter.rotation.set(0.32, 0.22, 0);
+      const trimRingArc = addMesh(vortex, torG(0.575, 0.013, 6, 24), energyCore, 0, 0, 0, false);
+      trimRingArc.rotation.set(-0.28, -0.24, 0);
+      trimRingArc.userData.lamp = true;
+      for (let ai = 0; ai < 4; ai++) {
+        const aa = (ai / 4) * Math.PI * 2;
+        const stud = addMesh(trimRingOuter, octG(0.038), energyCore, Math.cos(aa) * 0.615, Math.sin(aa) * 0.615, 0, false);
+        stud.userData.lamp = true;
+      }
       g.userData.spinner = vortex;
       const vMat = makePortalVortexMaterial(col, colB);
       const core = addMesh(g, geoOf('portal_disc', () => new THREE.CircleGeometry(0.46, 22)), vMat, 0, 1.14, 0, false);
@@ -2430,10 +2453,34 @@ export function makeLandmarkMesh(kind) {
       addMesh(g, boxG(1.78, 0.045, 1.70), lavaGlow, 0, 0.54, -0.04, false).userData.lamp = true;
       addMesh(g, boxG(1.34, 0.24, 1.28), obsMat, 0, 0.66, -0.04);
       addMesh(g, boxG(1.38, 0.045, 1.32), goldMat, 0, 0.79, -0.04, false);
-      // 正面神殿石阶梯（通往熔岩祭坛）
+      // 正面神殿石阶梯（通往熔岩祭坛）+ 阶前对称双雕石黑曜火盆柱（Twin carved obsidian pillar braziers，minY=0）
       for (let si = 0; si < 4; si++) {
         addMesh(g, boxG(0.68, 0.14, 0.22), obsMat, 0, 0.08 + si * 0.18, 1.04 - si * 0.16);
         addMesh(g, boxG(0.70, 0.025, 0.04), goldMat, 0, 0.15 + si * 0.18, 1.14 - si * 0.16, false);
+      }
+      for (const sx of [-0.66, 0.66]) {
+        const bz = 1.08;
+        addMesh(g, boxG(0.30, 0.18, 0.30), obsMat, sx, 0.09, bz);
+        addMesh(g, boxG(0.32, 0.035, 0.32), goldMat, sx, 0.195, bz, false);
+        addMesh(g, cylG(0.095, 0.12, 0.56, 6), obsMat, sx, 0.49, bz);
+        addMesh(g, torG(0.115, 0.020, 6, 12), goldMat, sx, 0.76, bz, false).rotation.x = Math.PI / 2;
+        addMesh(g, cylG(0.165, 0.10, 0.14, 8), ironMat, sx, 0.85, bz);
+        addMesh(g, torG(0.168, 0.022, 6, 14), goldMat, sx, 0.92, bz, false).rotation.x = Math.PI / 2;
+        const pFlame = addMesh(g, coneG(0.11, 0.28, 6), lavaGlow, sx, 1.05, bz, false);
+        const pCore  = addMesh(g, octG(0.072), lavaCore, sx, 1.00, bz, false);
+        pFlame.userData.lamp = pCore.userData.lamp = true;
+      }
+      // 龙首纹雕石门楣横梁（Dragon-crest archway lintel：黑曜飞檐 + 鎏金龙角双翼饰 + 炽金龙徽心晶）
+      addMesh(g, boxG(1.24, 0.15, 0.22), obsMat, 0, 1.66, 0.44);
+      addMesh(g, boxG(1.30, 0.038, 0.25), goldMat, 0, 1.75, 0.44, false);
+      addMesh(g, boxG(1.26, 0.032, 0.24), goldMat, 0, 1.58, 0.44, false);
+      addMesh(g, torG(0.115, 0.022, 6, 12), goldMat, 0, 1.72, 0.56, false);
+      const lintelGem = addMesh(g, octG(0.095), lavaCore, 0, 1.72, 0.57, false);
+      lintelGem.userData.lamp = true;
+      for (const s of [-1, 1]) {
+        const wingHorn = addMesh(g, coneG(0.065, 0.34, 4), goldMat, s * 0.28, 1.79, 0.55, 0.18, 0, -s * 0.92, false);
+        wingHorn.scale.set(0.65, 1.0, 0.45);
+        addMesh(g, coneG(0.042, 0.20, 4), lavaGlow, s * 0.17, 1.75, 0.55, 0.14, 0, -s * 0.72, false).userData.lamp = true;
       }
       // 双侧雕石龙翼方尖碑（Twin carved dragon-wing stone obelisks，正法线对称旋转无负缩放！）
       for (const dir of [-1, 1]) {
@@ -2463,7 +2510,24 @@ export function makeLandmarkMesh(kind) {
       const altarCore = addMesh(altarFire, octG(0.11), lavaCore, 0, 0.02, 0, false);
       altarFire.userData.lamp = altarCore.userData.lamp = true;
       g.userData.campFire = altarFire;
-      // 阶顶左右熔金护火盆 + 圣殿尖顶鎏金花丝顶冠
+      // 阶顶左右熔金护火盆 + 圣殿内堂熠熠金宝藏堆（Gleaming inner gold hoard glint）+ 尖顶鎏金花丝顶冠
+      const hoardGold = matL(0xffd654, { emissive: 0xd98a00, emissiveIntensity: 0.62, roughness: 0.26, metalness: 0.62, envMapIntensity: 0.45 });
+      const hoardRuby = matL(0xfb7185, { emissive: 0xe11d48, emissiveIntensity: 0.92, roughness: 0.20, metalness: 0.20, envMapIntensity: 0.45 });
+      const hoardSpots = [
+        [-0.36, 0.85,  0.22, 0.13, 0.09],
+        [ 0.36, 0.85,  0.22, 0.14, 0.10],
+        [-0.24, 0.84,  0.34, 0.11, 0.08],
+        [ 0.24, 0.84,  0.34, 0.11, 0.08],
+        [ 0.00, 0.83,  0.42, 0.12, 0.07],
+      ];
+      for (const [hx, hy, hz, hr, hh] of hoardSpots) {
+        addMesh(g, coneG(hr, hh, 7), hoardGold, hx, hy, hz, false);
+      }
+      addMesh(g, boxG(0.14, 0.055, 0.075), hoardGold, -0.30, 0.84, 0.30, false).rotation.y = 0.42;
+      addMesh(g, boxG(0.14, 0.055, 0.075), hoardGold,  0.30, 0.84, 0.30, false).rotation.y = -0.38;
+      addMesh(g, octG(0.055), hoardRuby, -0.34, 0.91, 0.24, false).userData.lamp = true;
+      addMesh(g, octG(0.052), lavaCore,   0.34, 0.91, 0.24, false).userData.lamp = true;
+      addMesh(g, octG(0.048), hoardRuby,  0.00, 0.89, 0.41, false).userData.lamp = true;
       for (const sx of [-0.46, 0.46]) {
         addMesh(g, cylG(0.08, 0.06, 0.24, 6), ironMat, sx, 0.88, 0.56, false);
         const sb = addMesh(g, octG(0.085), lavaGlow, sx, 1.05, 0.56, false);

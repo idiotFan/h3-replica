@@ -282,6 +282,11 @@ export function createSculptedAngel(side = 0) {
     color: 0xf4df9a, roughness: 0.36, metalness: 0.44,
     emissive: 0x6a4b06, emissiveIntensity: 0.12, envMapIntensity: 0.46, side: THREE.DoubleSide,
   });
+  // Wave 44 象牙鎏金羽尖精锻刃饰与圣光背晕丝纹材质（严格防过曝、100% flashHit 还原）
+  const gildedIvoryTipMat = new THREE.MeshStandardMaterial({
+    color: 0xfaebbd, roughness: 0.28, metalness: 0.56,
+    emissive: 0x7c5a0c, emissiveIntensity: 0.18, envMapIntensity: 0.46, side: THREE.DoubleSide,
+  });
   const bladeMat = new THREE.MeshStandardMaterial({
     color: 0xffeba8, roughness: 0.20, metalness: 0.50,
     emissive: 0xf59e0b, emissiveIntensity: 0.72, envMapIntensity: 0.48,
@@ -512,6 +517,19 @@ export function createSculptedAngel(side = 0) {
   haloPivot.rotation.set(Math.PI / 2 - 0.12, 0, 0);
   const haloOuter = makePart(geoOf('ang_halo1', () => new THREE.TorusGeometry(0.23, 0.022, 8, 24)), haloMat, 0, 0, 0, 0, 0, 0, false);
   const haloInner = makePart(geoOf('ang_halo2', () => new THREE.TorusGeometry(0.155, 0.012, 6, 20)), bladeMat, 0, 0, 0, 0, 0, 0, false);
+  // Wave 44 圣光环背面八芒日轮花丝背饰（紧凑收束于光环半径内，零影响 boneCount=13 与包围盒比例）
+  const haloBackRing = makePart(geoOf('ang_halo_back_ring', () => new THREE.TorusGeometry(0.194, 0.0085, 6, 24)), gildedIvoryTipMat, 0, 0, -0.018, 0, 0, 0, false);
+  const haloBackRayLong = geoOf('ang_halo_bray_l', () => new THREE.ConeGeometry(0.013, 0.088, 4));
+  const haloBackRayShort = geoOf('ang_halo_bray_s', () => new THREE.ConeGeometry(0.010, 0.058, 4));
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const isLong = i % 2 === 0;
+    const rr = isLong ? 0.214 : 0.198;
+    const bRay = makePart(isLong ? haloBackRayLong : haloBackRayShort, gildedIvoryTipMat,
+      Math.cos(a) * rr, Math.sin(a) * rr, -0.020, 0, 0, a - Math.PI / 2, false);
+    bRay.scale.set(1.0, 1.0, 0.42);
+    haloBackRing.add(bRay);
+  }
   const haloRayGeo = geoOf('ang_hray', () => new THREE.OctahedronGeometry(0.028, 0));
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
@@ -533,7 +551,7 @@ export function createSculptedAngel(side = 0) {
     const spark = makePart(runeSparkGeo, bladeMat, Math.cos(a - 0.18) * 0.315, Math.sin(a - 0.18) * 0.315, rz * 0.5, 0, 0, 0, false);
     haloOrbit.add(runeMote, runeRing, spark);
   }
-  haloPivot.add(haloOuter, haloInner, haloOrbit);
+  haloPivot.add(haloOuter, haloInner, haloBackRing, haloOrbit);
   bHead.add(head, helmDome, helmCheekL, helmCheekR, visorBar, eyeL, eyeR, pupilL, pupilR, nasalGuard, crown, helmComb, diademCrest, diademGem, helmWingL, helmWingR, haloPivot);
 
   // 5) 双臂：厚实球形肩/肘无缝装甲关节 + 雕塑多层炽天使鎏金象牙花丝翼甲护肩 + 宽厚臂甲护手 + 炽金符文能量鞘圣剑
@@ -756,8 +774,10 @@ export function createSculptedAngel(side = 0) {
       cov.scale.set(0.92, 0.44 + t * 0.14, 1);
       inBone.add(cov);
     }
-    // 外翼 6 根修长弯弧渐细主飞羽 + 外缘淡金羽梢高光刃羽（Primary flight feathers + pale-gold outer tips）
+    // 外翼 6 根修长弯弧渐细主飞羽 + Wave 44 象牙鎏金羽梢刃饰与金脉羽轴（Primary flight feathers + gilded-ivory pinion tip trims）
     const tipAccentGeo = geoOf('ang_fth_tip_hl', () => new THREE.ConeGeometry(0.024, 0.26, 4));
+    const pinionTrimGeo = geoOf('ang_pinion_trim', () => new THREE.BoxGeometry(0.016, 0.30, 0.018));
+    const pinionPinGeo = geoOf('ang_pinion_pin', () => new THREE.OctahedronGeometry(0.016, 0));
     for (let i = 0; i < 6; i++) {
       const t = i / 5;
       const f = makePart(primGeo, featherMat,
@@ -767,10 +787,16 @@ export function createSculptedAngel(side = 0) {
         0.13, -dir * 0.18, -dir * (0.94 + t * 0.60)
       );
       f.scale.set(1.20 - t * 0.18, 1.32 - t * 0.26, 1);
-      // 紧贴每根主飞羽梢端的淡金羽尖细饰（随外翼骨骼同步扇动，零过曝）
-      const tipHl = makePart(tipAccentGeo, paleGoldTipMat, dir * 0.012, 0.32, -0.022, 0, Math.PI / 4, -dir * 0.08, false);
-      tipHl.scale.set(0.85, 1.0, 0.32);
-      f.add(tipHl);
+      // 紧贴每根主飞羽梢端的象牙鎏金刃饰与外缘金边（随外翼骨骼同步扇动，零过曝）
+      const tipHl = makePart(tipAccentGeo, gildedIvoryTipMat, dir * 0.012, 0.32, -0.022, 0, Math.PI / 4, -dir * 0.08, false);
+      tipHl.scale.set(0.92, 1.04, 0.36);
+      const edgeTrim = makePart(pinionTrimGeo, paleGoldTipMat, dir * 0.026, 0.14, -0.008, 0, 0, -dir * 0.06, false);
+      f.add(tipHl, edgeTrim);
+      if (i < 4) {
+        const pinStud = makePart(pinionPinGeo, goldMat, dir * 0.014, 0.22, 0.006, 0, 0, 0, false);
+        pinStud.scale.set(0.85, 1.45, 0.55);
+        f.add(pinStud);
+      }
       outBone.add(f);
     }
     // 外翼 4 根金尖外覆羽（衔接翼关节零缝隙，增添层次光泽）
