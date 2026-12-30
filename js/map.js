@@ -1065,6 +1065,58 @@ function makeCrossroadSignpostLanternGeo() {
   return lantern;
 }
 
+// ---------- Wave 22 港湾航道浮标与黄昏/夜航琥珀航灯程序化雕塑几何辅助（零临时显存残留） ----------
+function makeChannelBuoyWoodGeo() {
+  // 风化木桶浮体（底部延至水下 -0.22 防晃动浮空）+ 顶盖 + 双木制航灯支架柱
+  const parts = [];
+  const lower = new THREE.CylinderGeometry(0.32, 0.24, 0.30, 8);
+  lower.translate(0, -0.06, 0);
+  parts.push(lower);
+  const upper = new THREE.CylinderGeometry(0.28, 0.32, 0.28, 8);
+  upper.translate(0, 0.22, 0);
+  parts.push(upper);
+  const deck = new THREE.CylinderGeometry(0.24, 0.28, 0.06, 8);
+  deck.translate(0, 0.38, 0);
+  parts.push(deck);
+  const post1 = new THREE.CylinderGeometry(0.028, 0.036, 0.44, 5);
+  post1.rotateZ(-0.14);
+  post1.translate(-0.12, 0.60, 0);
+  parts.push(post1);
+  const post2 = new THREE.CylinderGeometry(0.028, 0.036, 0.44, 5);
+  post2.rotateZ(0.14);
+  post2.translate(0.12, 0.60, 0);
+  parts.push(post2);
+  return mergeStaticGeos(parts);
+}
+
+function makeChannelBuoyBrassGeo() {
+  // 黄铜双木桶铁箍 + 航灯底盘 + 锥形黄铜防雨顶帽与尖顶饰
+  const parts = [];
+  const hoop1 = new THREE.CylinderGeometry(0.335, 0.335, 0.045, 8);
+  hoop1.translate(0, 0.09, 0);
+  parts.push(hoop1);
+  const hoop2 = new THREE.CylinderGeometry(0.302, 0.302, 0.042, 8);
+  hoop2.translate(0, 0.28, 0);
+  parts.push(hoop2);
+  const basePlate = new THREE.CylinderGeometry(0.14, 0.16, 0.045, 6);
+  basePlate.translate(0, 0.80, 0);
+  parts.push(basePlate);
+  const roof = new THREE.ConeGeometry(0.165, 0.16, 6);
+  roof.translate(0, 1.07, 0);
+  parts.push(roof);
+  const finial = new THREE.OctahedronGeometry(0.042, 0);
+  finial.translate(0, 1.18, 0);
+  parts.push(finial);
+  return mergeStaticGeos(parts);
+}
+
+function makeChannelBuoyLanternGeo() {
+  // 浮标灯笼核心多面暖琥珀玻璃航灯
+  const core = new THREE.CylinderGeometry(0.088, 0.088, 0.18, 6);
+  core.translate(0, 0.91, 0);
+  return core;
+}
+
 export class WorldMap {
   /**
    * @param {THREE.Scene} scene
@@ -1119,6 +1171,10 @@ export class WorldMap {
     this._stepDustCursor = 0;
     this._lastStepDust = null;
     this._crossroadSignposts = [];   // Wave 21：皇家驿道岔口石座木质指路灯标
+    this._harborBuoys = [];          // Wave 22：开阔港湾航道浮标与黄昏/夜航琥珀航灯
+    this._enemyThreatRings = [];     // Wave 22：敌方领主 8 格临近赤琥珀威胁共鸣光环池
+    this._enemyThreatCount = 0;
+    this._heroGloryActive = false;
   }
   // 视野半径（受移动力影响，骑靴/后勤学也间接提升探索）
   get sightRadius() { return Math.max(4, Math.round(DIFF.moveMax / 3) + 2); }
@@ -1192,6 +1248,7 @@ export class WorldMap {
     this._initClickRipplePool();
     this._initCelebrationPool();
     this._initStepDustPool();
+    this._initEnemyThreatRings();
     if (saved) {
       if (saved.scenario) this.scenario = saved.scenario;
       if (saved.mapSeed !== undefined) this.mapSeed = saved.mapSeed;
@@ -1219,6 +1276,7 @@ export class WorldMap {
     this.buildCoastalPiers();
     this.buildCoastalBreakwaters();
     this.buildHarborSailboats();
+    this.buildHarborChannelBuoys();
     this.buildHorizonCaravels();
     this.buildHorizonSeaStacks();
     this.buildCoastalSeagulls();
@@ -1510,6 +1568,15 @@ export class WorldMap {
       if (showSpHalo) {
         const spFlick = 0.93 + Math.sin(this.time * 5.8 + 1.1) * 0.05 + Math.sin(this.time * 10.3) * 0.02;
         this._signpostHaloMat.opacity = clamp(duskGlow * 0.48 * spFlick, 0, 0.54);
+      }
+    }
+    // Wave 22：同步港湾航道浮标黄昏/夜航暖琥珀光晕（白昼零过绘，入暮与夜晚温柔泛光）
+    if (this._buoyHaloMat && this._harborBuoys && this._harborBuoys.length) {
+      const showBuoyHalo = duskGlow > 0.04;
+      const bFlick = 0.91 + Math.sin(this.time * 4.6 + 0.7) * 0.06 + Math.sin(this.time * 8.4) * 0.03;
+      this._buoyHaloMat.opacity = showBuoyHalo ? clamp(duskGlow * 0.52 * bFlick, 0, 0.58) : 0;
+      for (let bi = 0; bi < this._harborBuoys.length; bi++) {
+        this._harborBuoys[bi].halo.visible = showBuoyHalo;
       }
     }
     // Wave 10：荒野旅人营火暖琥珀地光与跃动火晕（白昼微暖，黄昏与静夜熠熠生辉）
@@ -2695,6 +2762,18 @@ export class WorldMap {
       this._signpostLanternGeo = makeCrossroadSignpostLanternGeo();
       this._signpostLanternGeo.userData.shared = true;
     }
+    if (!this._buoyWoodGeo) {
+      this._buoyWoodGeo = makeChannelBuoyWoodGeo();
+      this._buoyWoodGeo.userData.shared = true;
+    }
+    if (!this._buoyBrassGeo) {
+      this._buoyBrassGeo = makeChannelBuoyBrassGeo();
+      this._buoyBrassGeo.userData.shared = true;
+    }
+    if (!this._buoyLanternGeo) {
+      this._buoyLanternGeo = makeChannelBuoyLanternGeo();
+      this._buoyLanternGeo.userData.shared = true;
+    }
     if (this._prewarmGroup) {
       this.scene.remove(this._prewarmGroup);
       disposeObject3D(this._prewarmGroup);
@@ -2719,6 +2798,7 @@ export class WorldMap {
       this._magmaHaloGeo, this._waterReflGeo,
       this._seaStackRockGeo, this._seaStackCapGeo, this._seaStackFoamGeo,
       this._signpostStoneGeo, this._signpostWoodGeo, this._signpostLanternGeo,
+      this._buoyWoodGeo, this._buoyBrassGeo, this._buoyLanternGeo,
       this._butterflyWingGeo, this._hawkBodyGeo, this._hawkWingGeo,
       this.stars?.geometry, this._roadLampPoolMesh?.geometry, this._roadLampHaloMesh?.geometry,
       ...(this._cloudShadows || []).map(cs => cs.mesh.geometry),
@@ -2970,6 +3050,51 @@ export class WorldMap {
     }
     this._lastStepDust = { x: gx, y: gy, color: colHex, biome: biomeTag };
     return true;
+  }
+
+  /** Wave 22：预分配敌方领主脚下赤琥珀威胁共鸣光环池（100% 复用预热共享 _heroCompassRingGeo 与 _readyRingGeo -> geoΔ=0, texΔ=0，零触碰骨骼节点） */
+  _initEnemyThreatRings() {
+    this._enemyThreatRings = [];
+    this._enemyThreatCount = 0;
+    if (!this._heroCompassRingGeo || !this._readyRingGeo) this._prewarmSharedEffectGeos();
+    for (let i = 0; i < 2; i++) {
+      const grp = new THREE.Group();
+      const innerMat = new THREE.MeshBasicMaterial({
+        color: 0xef4444,
+        transparent: true,
+        opacity: 0.42,
+        side: THREE.DoubleSide,
+        depthTest: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+      const inner = new THREE.Mesh(this._heroCompassRingGeo, innerMat);
+      inner.renderOrder = 4;
+
+      const outerMat = new THREE.MeshBasicMaterial({
+        color: 0xf97316,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthTest: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+      const outer = new THREE.Mesh(this._readyRingGeo, outerMat);
+      outer.position.y = 0.015;
+      outer.renderOrder = 5;
+
+      grp.add(inner, outer);
+      grp.visible = false;
+      this.scene.add(grp);
+      this._enemyThreatRings.push({ grp, inner, innerMat, outer, outerMat, threat: false });
+    }
   }
 
   /** Wave 9/18：在英雄踏步地块发射贴合地形坡面的轻盈金色步尘光环（皇家石板驿道自动呈现金象牙疾行光辉双环，零 GPU 分配） */
@@ -5046,6 +5171,136 @@ export class WorldMap {
     this._veg.push(vegGroup);
     this._harborBoatTiles = boats.map(b => ({ x: b.tileX, y: b.tileY }));
     this._harborBoatMeta = { vegGroup, items: boats };
+  }
+
+  /** Wave 22：开阔港湾航道 3–4 座风化木桶黄铜航灯浮标（严格位于四邻全水格之开阔近岸海面，远离码头/泊船/海蚀柱/海岸线，100% 复用共享几何体，recvShadow=false，随波轻摇且黄昏/夜航亮起暖琥珀航灯，严守迷雾门控） */
+  buildHarborChannelBuoys() {
+    this._harborBuoys = [];
+    if (!this._buoyWoodGeo || !this._buoyBrassGeo || !this._buoyLanternGeo || !this._sparkleDiscGeo) {
+      this._prewarmSharedEffectGeos();
+    }
+    const card4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const isOpenWater = (x, y) => {
+      if (x < 2 || y < 2 || x >= MW - 2 || y >= MH - 2) return false;
+      if (this.type?.[x]?.[y] !== 'water') return false;
+      for (const [dx, dy] of card4) {
+        if (this.type?.[x + dx]?.[y + dy] !== 'water') return false;
+      }
+      return true;
+    };
+    const boatWorldPts = (this._harborBoatMeta?.items || []).map(b => ({ x: b.wx, z: b.wz }));
+    const clearOfBoatsAndPiers = (x, y) => {
+      const w = this.tileWorld(x, y);
+      for (const bp of boatWorldPts) {
+        if (Math.hypot(w.x - bp.x, w.z - bp.z) < 3.0) return false;
+      }
+      for (const p of (this._coastalPierTiles || [])) {
+        if (Math.hypot(x - p.x, y - p.y) < 2.1) return false;
+      }
+      return true;
+    };
+
+    const chosen = [];
+    // 1) 优先在临海木码头前方 3–4 格开阔航道入口布设浮标（锚定对应码头陆格进行战争迷雾门控）
+    for (const p of (this._coastalPierTiles || [])) {
+      if (chosen.length >= 4) break;
+      const perpX = -p.dy, perpY = p.dx;
+      const cands = [
+        [p.x + p.dx * 3 + perpX, p.y + p.dy * 3 + perpY],
+        [p.x + p.dx * 3 - perpX, p.y + p.dy * 3 - perpY],
+        [p.x + p.dx * 3, p.y + p.dy * 3],
+        [p.x + p.dx * 4, p.y + p.dy * 4],
+      ];
+      for (const [bx, by] of cands) {
+        if (!isOpenWater(bx, by) || !clearOfBoatsAndPiers(bx, by)) continue;
+        if (chosen.some(c => Math.hypot(c.x - bx, c.y - by) < 5.0)) continue;
+        chosen.push({ x: bx, y: by, anchorTx: p.x, anchorTy: p.y });
+        break;
+      }
+    }
+    // 2) 若码头不足 3 处开阔航道，补充巡海近岸开阔航道浮标（锚定距其 3 格内最近陆岸格）
+    if (chosen.length < 3) {
+      for (let x = 3; x < MW - 3 && chosen.length < 4; x += 2) {
+        for (let y = 3; y < MH - 3 && chosen.length < 4; y += 2) {
+          if (!isOpenWater(x, y) || !clearOfBoatsAndPiers(x, y)) continue;
+          if (chosen.some(c => Math.hypot(c.x - x, c.y - y) < 6.5)) continue;
+          let anchor = null;
+          for (const [dx, dy] of card4) {
+            for (let d = 2; d <= 4; d++) {
+              const lx = x + dx * d, ly = y + dy * d;
+              if (this.inBounds(lx, ly) && this.type[lx][ly] !== 'water') {
+                anchor = { tx: lx, ty: ly };
+                break;
+              }
+            }
+            if (anchor) break;
+          }
+          if (anchor) chosen.push({ x, y, anchorTx: anchor.tx, anchorTy: anchor.ty });
+        }
+      }
+    }
+    if (!chosen.length) return;
+
+    const biome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
+    const isAshen = biome === 'ashen';
+    const woodMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0x614a3c : 0x825533,
+      roughness: 0.88, metalness: 0.04, envMapIntensity: 0.28,
+    });
+    const brassMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0xa3854d : 0xd0a84c,
+      roughness: 0.44, metalness: 0.62, envMapIntensity: 0.40,
+    });
+    const lanternMat = new THREE.MeshStandardMaterial({
+      color: 0xffd678,
+      emissive: 0xff9b24,
+      emissiveIntensity: 0.45,
+      roughness: 0.32, metalness: 0.05, envMapIntensity: 0.35,
+    });
+    this.lampMats.push(lanternMat);
+    this._buoyLanternMat = lanternMat;
+
+    const haloMat = new THREE.MeshBasicMaterial({
+      map: makeSoftParticleTexture(),
+      color: 0xffb347,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this._buoyHaloMat = haloMat;
+
+    const WATER_Y = -0.52;
+    for (let i = 0; i < chosen.length; i++) {
+      const c = chosen[i];
+      const w = this.tileWorld(c.x, c.y);
+      const grp = new THREE.Group();
+      const wood = new THREE.Mesh(this._buoyWoodGeo, woodMat);
+      const brass = new THREE.Mesh(this._buoyBrassGeo, brassMat);
+      const lantern = new THREE.Mesh(this._buoyLanternGeo, lanternMat);
+      const halo = new THREE.Mesh(this._sparkleDiscGeo, haloMat);
+      wood.receiveShadow = false;
+      brass.receiveShadow = false;
+      lantern.receiveShadow = false;
+      halo.receiveShadow = false;
+      halo.position.y = 0.08;
+      halo.scale.setScalar(1.25);
+      halo.renderOrder = 4;
+      halo.visible = false;
+      grp.add(wood, brass, lantern, halo);
+      grp.position.set(w.x, WATER_Y, w.z);
+      grp.rotation.y = rand(0, Math.PI * 2);
+      grp.visible = false;
+      this.scene.add(grp);
+      this._harborBuoys.push({
+        grp, halo, x: c.x, y: c.y,
+        anchorTx: c.anchorTx, anchorTy: c.anchorTy,
+        baseY: WATER_Y,
+        phase: rand(0, Math.PI * 2),
+        yaw: grp.rotation.y,
+      });
+    }
   }
 
   /** Wave 15：远海天际巡航的 4 艘商队轻帆船（沿岛外开阔大洋圆角方环航道缓行，复用预热共享船体/桅帆几何体与共享尾迹贴图 -> +0 显存增量，绝不触陆且零水雾干扰） */
@@ -8128,6 +8383,9 @@ export class WorldMap {
     this._heroCompassBase = null;
     this._harborBoatMeta = null;
     this._harborBoatTiles = null;
+    this._harborBuoys = null;
+    this._buoyLanternMat = null;
+    this._buoyHaloMat = null;
     this._horizonCaravels = null;
     this._horizonSeaStacks = null;
     this._seaStackFoamMat = null;
@@ -8167,6 +8425,7 @@ export class WorldMap {
       '_magmaHaloGeo', '_waterReflGeo',
       '_seaStackRockGeo', '_seaStackCapGeo', '_seaStackFoamGeo',
       '_signpostStoneGeo', '_signpostWoodGeo', '_signpostLanternGeo',
+      '_buoyWoodGeo', '_buoyBrassGeo', '_buoyLanternGeo',
     ]) {
       if (this[k]) { this[k].dispose(); this[k] = null; }
     }
@@ -8184,6 +8443,9 @@ export class WorldMap {
     this._stepDustPool = [];
     this._stepDustCursor = 0;
     this._lastStepDust = null;
+    this._enemyThreatRings = [];
+    this._enemyThreatCount = 0;
+    this._heroGloryActive = false;
     this._prewarmGroup = null;
     this._hawkBodyMat = null;
     this._hawkWingMat = null;
@@ -8320,9 +8582,26 @@ export class WorldMap {
     });
     const compArrow = new THREE.Mesh(this._heroCompassArrowGeo, compArrowMat);
     compArrow.renderOrder = 5;
-    compGrp.add(compRing, compArrow);
+    // Wave 22：携带神器/圣杯时的皇家流金外辉共鸣环（100% 复用预热共享 _readyRingGeo -> +0/+0 GPU）
+    const gloryMat = new THREE.MeshBasicMaterial({
+      color: 0xffd76b,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthTest: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const gloryRing = new THREE.Mesh(this._readyRingGeo, gloryMat);
+    gloryRing.position.y = 0.012;
+    gloryRing.renderOrder = 5;
+    gloryRing.visible = false;
+    compGrp.add(compRing, compArrow, gloryRing);
     compGrp.position.set(w.x, w.y + 0.07, w.z);
-    compGrp.userData = { ringMat: compRingMat, arrowMat: compArrowMat, arrow: compArrow };
+    compGrp.userData = { ringMat: compRingMat, arrowMat: compArrowMat, arrow: compArrow, gloryRing, gloryMat };
     this.scene.add(compGrp);
     this._heroCompassBase = compGrp;
   }
@@ -9981,6 +10260,21 @@ export class WorldMap {
         cv.grp.rotation.set(pitch, Math.atan2(x1 - x0, z1 - z0), roll);
       }
     }
+    // Wave 22：港湾航道浮标随海浪轻柔起伏倾摇（零每帧分配，严格锚定近岸探索态进行迷雾门控）
+    if (this._harborBuoys && this._harborBuoys.length) {
+      for (let bi = 0; bi < this._harborBuoys.length; bi++) {
+        const b = this._harborBuoys[bi];
+        const expl = this.showcaseMode || !this.explored || !!(this.explored[b.anchorTx]?.[b.anchorTy]);
+        b.grp.visible = expl;
+        if (!expl) continue;
+        const tB = this.time * 1.55 + b.phase;
+        const bobY = Math.sin(tB) * 0.065 + Math.cos(tB * 0.65) * 0.02;
+        const pitch = Math.cos(tB * 0.82) * 0.085;
+        const roll = Math.sin(tB * 0.74 + 1.1) * 0.105;
+        b.grp.position.y = b.baseY + bobY;
+        b.grp.rotation.set(pitch, b.yaw + Math.sin(tB * 0.32) * 0.10, roll);
+      }
+    }
     // Wave 20：远海海蚀柱基底海浪白沫轻柔呼吸（零每帧分配）
     if (this._seaStackFoamMat?.uniforms?.uTime) {
       this._seaStackFoamMat.uniforms.uTime.value = this.time;
@@ -10748,7 +11042,7 @@ export class WorldMap {
       if (hAnim.flag) hAnim.flag.rotation.y = (Math.sin(hp) * 0.26 + Math.sin(hp * 2.1) * 0.06) * windGust;
       if (hAnim.cape) hAnim.cape.rotation.x = 0.25 + Math.sin(hp * 0.72) * 0.08 * windGust;
     }
-    // Wave 14：同步活跃英雄脚下旋转金青罗盘基环与朝向箭头（零每帧分配，绝对不触碰 heroMesh/animNode）
+    // Wave 14/22：同步活跃英雄脚下旋转金青罗盘基环、朝向箭头与神器/圣杯流金荣耀外辉（零每帧分配，绝对不触碰 heroMesh/animNode）
     if (this._heroCompassBase && this.heroMesh) {
       this._heroCompassBase.visible = this.heroMesh.visible && !this.showcaseMode;
       if (this._heroCompassBase.visible) {
@@ -10763,6 +11057,77 @@ export class WorldMap {
         if (cu?.ringMat?.uniforms?.uTime) cu.ringMat.uniforms.uTime.value = this.time;
         if (cu?.arrowMat) {
           cu.arrowMat.opacity = 0.74 + 0.20 * Math.sin(this.time * 3.2);
+        }
+        if (cu?.gloryRing && cu?.gloryMat) {
+          const gState = (typeof window !== 'undefined' && window.__game?.state) || null;
+          const hasGrail = !!(this.hero?.hasGrail || gState?.grailFound);
+          const artCnt = (this.hero?.artifacts?.length || 0) || (gState?.hero?.artifacts?.length || 0);
+          const hasGlory = hasGrail || artCnt > 0;
+          this._heroGloryActive = hasGlory;
+          cu.gloryRing.visible = hasGlory;
+          if (hasGlory) {
+            const gPulse = 0.5 + 0.5 * Math.sin(this.time * 2.8);
+            cu.gloryRing.scale.setScalar(1.04 + gPulse * (hasGrail ? 0.14 : 0.08));
+            cu.gloryRing.rotation.y = this.time * 0.55;
+            cu.gloryMat.color.setHex(hasGrail ? 0xfff3b0 : 0xffd76b);
+            cu.gloryMat.opacity = (hasGrail ? 0.58 : 0.40) + gPulse * 0.28;
+          }
+        }
+      }
+    }
+    // Wave 22：敌方领主脚下赤琥珀威胁共鸣光环（可见出雾且距任意我方英雄或城堡 <= 8 格时爆发脉动赤琥珀警戒波，零每帧分配）
+    this._enemyThreatCount = 0;
+    if (this._enemyThreatRings && this._enemyThreatRings.length) {
+      const ehs = this.enemyHeroes || [];
+      const pHeroes = (this.playerHeroes && this.playerHeroes.length) ? this.playerHeroes : (this.hero ? [this.hero] : []);
+      for (let ri = 0; ri < this._enemyThreatRings.length; ri++) {
+        const slot = this._enemyThreatRings[ri];
+        const eh = ehs[ri];
+        if (!eh || !eh.mesh || !eh.mesh.visible || this.showcaseMode) {
+          slot.grp.visible = false;
+          slot.threat = false;
+          continue;
+        }
+        slot.grp.visible = true;
+        slot.grp.position.set(eh.mesh.position.x, eh.mesh.position.y + 0.075, eh.mesh.position.z);
+        let minDist = 999;
+        for (let hi = 0; hi < pHeroes.length; hi++) {
+          const ph = pHeroes[hi];
+          if (ph) {
+            const d = Math.hypot(eh.x - ph.x, eh.y - ph.y);
+            if (d < minDist) minDist = d;
+          }
+        }
+        if (this.castlePos) {
+          const dc = Math.hypot(eh.x - this.castlePos.x, eh.y - this.castlePos.y);
+          if (dc < minDist) minDist = dc;
+        }
+        if (this.objects) {
+          for (const o of this.objects.values()) {
+            if (o.kind === 'castle') {
+              const dc2 = Math.hypot(eh.x - o.x, eh.y - o.y);
+              if (dc2 < minDist) minDist = dc2;
+            }
+          }
+        }
+        const isThreat = minDist <= 8.0;
+        slot.threat = isThreat;
+        if (isThreat) {
+          this._enemyThreatCount++;
+          const tp = 0.5 + 0.5 * Math.sin(this.time * 4.4 + ri * 1.3);
+          const wave = (this.time * 0.95 + ri * 0.45) % 1;
+          slot.innerMat.color.setHex(tp > 0.55 ? 0xf59e0b : 0xef4444);
+          slot.innerMat.opacity = 0.64 + tp * 0.30;
+          slot.inner.scale.setScalar(1.0 + tp * 0.08);
+          slot.outer.visible = true;
+          slot.outer.scale.setScalar(0.96 + wave * 0.38);
+          slot.outerMat.color.setHex(0xf97316);
+          slot.outerMat.opacity = (1 - wave) * 0.78;
+        } else {
+          slot.innerMat.color.setHex(0xdc2626);
+          slot.innerMat.opacity = 0.34;
+          slot.inner.scale.setScalar(0.96);
+          slot.outer.visible = false;
         }
       }
     }
