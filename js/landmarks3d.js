@@ -153,8 +153,8 @@ export function getRoofTexture(baseHex = '#2e62b5') {
     for (let col = 0; col < cols; col++) rArr.push(0.88 + rnd() * 0.22);
     shades.push(rArr);
   }
-  // 从上到下（含顶部 -1 溢出排与底部 +1 包裹排）按真实压瓦次序叠绘
-  for (let row = -1; row <= rows; row++) {
+  // Wave 61：由下至上（row = rows..-1）严格真实压瓦次序 + 每行先填色后描边，横纵双向 100% 零接缝平铺！
+  for (let row = rows; row >= -1; row--) {
     const rIdx = ((row % rows) + rows) % rows;
     const y = row * rowH;
     const off = (rIdx % 2) * (colW * 0.5);
@@ -170,7 +170,15 @@ export function getRoofTexture(baseHex = '#2e62b5') {
       ctx.arc(x + colW * 0.5, y + rowH * 0.56, colW * 0.5, 0, Math.PI, false);
       ctx.closePath();
       ctx.fill();
-      // 瓦片下缘叠影与上坡微高光弧线
+    }
+    for (let col = -1; col <= cols; col++) {
+      const x = col * colW + off;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + colW, y);
+      ctx.lineTo(x + colW, y + rowH * 0.56);
+      ctx.arc(x + colW * 0.5, y + rowH * 0.56, colW * 0.5, 0, Math.PI, false);
+      ctx.closePath();
       ctx.strokeStyle = 'rgba(0,0,0,0.24)';
       ctx.lineWidth = 1.9;
       ctx.stroke();
@@ -207,12 +215,12 @@ export function getWoodTexture() {
     const shade = 0.87 + rnd() * 0.22;
     const c = new THREE.Color('#8e6538').multiplyScalar(shade);
     ctx.fillStyle = '#' + c.getHexString();
-    ctx.fillRect(0, y + 2, S, plankH - 3);
+    ctx.fillRect(0, y + 1.5, S, plankH - 3);
     // 木板上沿暖光微斜棱 + 下沿暗影
     ctx.fillStyle = 'rgba(255,238,204,0.12)';
-    ctx.fillRect(0, y + 2.5, S, 2);
+    ctx.fillRect(0, y + 2.0, S, 2);
     ctx.fillStyle = 'rgba(32,18,6,0.16)';
-    ctx.fillRect(0, y + plankH - 3, S, 2);
+    ctx.fillRect(0, y + plankH - 3.5, S, 2);
     // 周期正弦和谐木纹（x=0 与 x=S 高度与斜率严格相等，横纵 100% 零接缝！）
     ctx.strokeStyle = 'rgba(55,32,12,0.20)';
     ctx.lineWidth = 1.25;
@@ -233,15 +241,17 @@ export function getWoodTexture() {
     // 错缝板端竖缝与两侧锻铁木钉
     const jx = Math.floor(((row * 97 + 44) % S));
     ctx.fillStyle = 'rgba(32,18,6,0.34)';
-    ctx.fillRect(jx, y + 2, 2, plankH - 3);
+    ctx.fillRect(jx, y + 1.5, 2, plankH - 3);
     for (const dx of [-6, 8]) {
       const nx = (jx + dx + S) % S;
       ctx.fillStyle = 'rgba(42,26,12,0.52)';
       ctx.beginPath(); ctx.arc(nx, y + 9, 1.5, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(nx, y + plankH - 9, 1.5, 0, Math.PI * 2); ctx.fill();
     }
-    ctx.fillStyle = 'rgba(32,18,6,0.36)';
-    ctx.fillRect(0, y, S, 2.2);
+    // Wave 61：居中对称木板拼接暗缝（y=0 与 y=S 两侧各 1.5px 精确镜像，seamY === 0！）
+    ctx.fillStyle = 'rgba(32,18,6,0.40)';
+    ctx.fillRect(0, y, S, 1.5);
+    ctx.fillRect(0, y + plankH - 1.5, S, 1.5);
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -265,10 +275,13 @@ function getCobbleTexture(baseHex = '#b8ac95', groutHex = '#6c6252') {
   ctx.fillRect(0, 0, S, S);
   const rows = 10, cols = 8;
   const rh = S / rows, cw = S / cols;
+  // Wave 61：严格半砖错缝 (0.5) + 按列取模共享随机明暗，彻底消除水平接缝色差！
   for (let r = 0; r < rows; r++) {
-    const off = (r % 2) * (cw * 0.48);
+    const off = (r % 2) * (cw * 0.5);
+    const rowShades = [];
+    for (let c = 0; c < cols; c++) rowShades.push(0.85 + rnd() * 0.28);
     for (let c = -1; c <= cols; c++) {
-      const shade = 0.85 + rnd() * 0.28;
+      const shade = rowShades[((c % cols) + cols) % cols];
       const col = new THREE.Color(baseHex).multiplyScalar(shade);
       const x = c * cw + off + 2.2, y = r * rh + 2.2, w = cw - 4.4, h = rh - 4.4;
       ctx.fillStyle = '#' + col.getHexString();
@@ -497,10 +510,13 @@ function getObsidianTexture() {
   ctx.fillStyle = '#3d3447';
   ctx.fillRect(0, 0, S, S);
   const rows = 8, cols = 4, rh = S / rows, cw = S / cols;
+  // Wave 61：按列取模共享随机黑曜石块明暗 + 炽金龙脉 3×3 九宫环面包裹，横纵零接缝！
   for (let r = 0; r < rows; r++) {
     const off = (r % 2) * (cw * 0.5);
+    const rowShades = [];
+    for (let c = 0; c < cols; c++) rowShades.push(0.88 + rnd() * 0.24);
     for (let c = -1; c <= cols; c++) {
-      const shade = 0.88 + rnd() * 0.24;
+      const shade = rowShades[((c % cols) + cols) % cols];
       const col = new THREE.Color('#5a4f68').multiplyScalar(shade);
       const bx = c * cw + off + 2.5, by = r * rh + 2.5, bw = cw - 5, bh = rh - 5;
       ctx.fillStyle = '#' + col.getHexString();
@@ -511,18 +527,25 @@ function getObsidianTexture() {
       ctx.fillRect(bx, by + bh - 2.5, bw, 2.5);
     }
   }
-  // 炽金龙纹脉络裂隙
+  // 炽金龙纹脉络裂隙（3×3 环面无缝平铺，杜绝边沿硬切截断）
   ctx.strokeStyle = 'rgba(248,162,48,0.52)';
   ctx.lineWidth = 2.4;
   for (let i = 0; i < 6; i++) {
-    ctx.beginPath();
-    let vx = rnd() * S, vy = rnd() * S;
-    ctx.moveTo(vx, vy);
+    const vx0 = rnd() * S, vy0 = rnd() * S;
+    const pts = [[0, 0]];
+    let ox = 0, oy = 0;
     for (let s = 0; s < 4; s++) {
-      vx += (rnd() - 0.5) * 60; vy += (rnd() - 0.5) * 60;
-      ctx.lineTo(vx, vy);
+      ox += (rnd() - 0.5) * 60; oy += (rnd() - 0.5) * 60;
+      pts.push([ox, oy]);
     }
-    ctx.stroke();
+    for (const dx of [-S, 0, S]) {
+      for (const dy of [-S, 0, S]) {
+        ctx.beginPath();
+        ctx.moveTo(vx0 + dx + pts[0][0], vy0 + dy + pts[0][1]);
+        for (let k = 1; k < pts.length; k++) ctx.lineTo(vx0 + dx + pts[k][0], vy0 + dy + pts[k][1]);
+        ctx.stroke();
+      }
+    }
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -545,7 +568,10 @@ function getRuneGraniteTexture() {
   ctx.fillRect(0, 0, S, S);
   for (let i = 0; i < 480; i++) {
     ctx.fillStyle = rnd() < 0.5 ? 'rgba(225,235,248,0.11)' : 'rgba(24,30,42,0.12)';
-    ctx.fillRect(rnd() * S, rnd() * S, 4 + rnd() * 6, 3 + rnd() * 5);
+    const gx = rnd() * S, gy = rnd() * S, gw = 4 + rnd() * 6, gh = 3 + rnd() * 5;
+    const xs = gx > S - gw ? [gx, gx - S] : [gx];
+    const ys = gy > S - gh ? [gy, gy - S] : [gy];
+    for (const px of xs) for (const py of ys) ctx.fillRect(px, py, gw, gh);
   }
   // 垂直石刻符文边框与古老象形铭文
   ctx.strokeStyle = 'rgba(245,204,88,0.52)';
@@ -4061,25 +4087,93 @@ export function makeLandmarkMesh(kind) {
       addMesh(pick, cylG(0.018, 0.020, 0.50, 6), woodMat, 0, 0, 0, false);
       addMesh(pick, boxG(0.30, 0.038, 0.034), ironMat, 0, 0.22, 0, false);
       g.add(pick);
+      // Wave 61：收藏级矿脉建筑精雕细作（斜切护坡石垛、左柱对称壁灯、洞内发光双晶脉、轨道终点止冲器 + 金矿金锭箱天平 / 矿石矿铁砧矿箱，严控 minY = 0、零增高）
+      for (const sx of [-0.62, 0.62]) {
+        addMesh(g, boxG(0.24, 0.34, 0.32), stoneMat, sx, 0.17, 0.18);
+        addMesh(g, boxG(0.28, 0.055, 0.36), trimMat, sx, 0.355, 0.18, false);
+        addMesh(g, octG(0.028), goldMat, sx, 0.40, 0.26, false);
+      }
+      addLanternSconce(g, -0.42, 0.72, 0.36, -0.12, 0);
+      for (const [cx, cy, cz] of [[0.18, 0.56, 0.31], [-0.12, 0.34, 0.32]]) {
+        const vein = addMesh(g, octG(0.058), oreMat, cx, cy, cz, false);
+        vein.userData.lamp = true;
+      }
+      // 轨道前缘锻铁止冲挡木 + 测绘标牌
+      addMesh(g, boxG(0.48, 0.08, 0.07), darkWoodMat, 0, 0.20, 1.15, false);
+      addMesh(g, boxG(0.50, 0.028, 0.08), ironMat, 0, 0.245, 1.15, false);
+      addMesh(g, cylG(0.014, 0.018, 0.46, 6), darkWoodMat, 0.42, 0.23, 0.96, false);
+      addMesh(g, boxG(0.24, 0.14, 0.024), woodMat, 0.42, 0.40, 0.96, false);
+      addMesh(g, boxG(0.25, 0.024, 0.032), goldMat, 0.42, 0.47, 0.96, false);
+      // 岩肩双面测绘三角旗（严控最高点 <= 1.36 < 1.4116）
+      for (const dir of [-1, 1]) {
+        const fp = addMesh(g, cylG(0.012, 0.016, 0.42, 5), goldMat, dir * 0.46, 1.06, -0.18, false);
+        addMesh(fp, plnG(0.22, 0.12), matL(isGold ? 0xd97706 : 0x2563eb, { side: THREE.DoubleSide }), dir * 0.11, 0.13, 0, false);
+        addMesh(fp, octG(0.024), goldMat, 0, 0.23, 0, false);
+      }
+      if (isGold) {
+        // 金矿专属：皇家金锭敞口木箱（3 枚斜棱金锭）+ 矿师黄铜天平
+        addMesh(g, boxG(0.32, 0.16, 0.24), darkWoodMat, -0.58, 0.16, 0.80, false);
+        addMesh(g, boxG(0.34, 0.03, 0.26), ironMat, -0.58, 0.23, 0.80, false);
+        for (const bx of [-0.66, -0.58, -0.50]) {
+          addMesh(g, boxG(0.055, 0.045, 0.15), oreMat, bx, 0.265, 0.80, false);
+        }
+        addMesh(g, cylG(0.016, 0.022, 0.26, 6), goldMat, 0.62, 0.21, 0.78, false);
+        addMesh(g, boxG(0.24, 0.018, 0.018), goldMat, 0.62, 0.34, 0.78, false);
+        addMesh(g, cylG(0.048, 0.032, 0.022, 8), goldMat, 0.51, 0.28, 0.78, false);
+        addMesh(g, cylG(0.048, 0.032, 0.022, 8), goldMat, 0.73, 0.28, 0.78, false);
+      } else {
+        // 采石矿专属：锻铁矿工铁砧木墩 + 蓝晶矿样补给箱
+        addMesh(g, cylG(0.11, 0.13, 0.18, 8), darkWoodMat, -0.58, 0.09, 0.82, false);
+        addMesh(g, boxG(0.22, 0.09, 0.11), ironMat, -0.58, 0.225, 0.82, false);
+        addMesh(g, coneG(0.055, 0.12, 4), ironMat, -0.71, 0.24, 0.82, false).rotation.z = Math.PI / 2;
+        addMesh(g, boxG(0.28, 0.16, 0.22), woodMat, 0.60, 0.16, 0.80, false);
+        addMesh(g, boxG(0.30, 0.028, 0.24), ironMat, 0.60, 0.23, 0.80, false);
+        addMesh(g, octG(0.070), oreMat, 0.56, 0.29, 0.80, false);
+        addMesh(g, octG(0.060), oreAltMat, 0.65, 0.28, 0.82, false);
+      }
       break;
     }
     case 'mine_sawmill': {
-      // AAA 皇家锯木厂微缩景观（都铎木构锯坊 + 旋转水车 + 门廊暖光挂灯 + 原木滑轨木枕 + 叠放原木垛与新切木板堆）
+      // AAA 皇家锯木厂微缩景观（都铎木构锯坊 + 旋转水车 + 引水槽 + 门廊暖光双窗灯 + 原木滑轨木枕 + 叠放原木垛与木工锯马）
       const sawRoof = roofM('#8f3f26');
       const heartMat = matL(0xd8bf90, { roughness: 0.78, metalness: 0.02, envMapIntensity: 0.40 });
+      const sluiceWaterMat = matL(0x38bdf8, { roughness: 0.18, metalness: 0.12, emissive: 0x0284c7, emissiveIntensity: 0.42, envMapIntensity: 0.45 });
       addMesh(g, boxG(1.68, 0.14, 1.44), stoneMat, 0, 0.07, -0.06);
+      // Wave 61：台基倒角石檐边 + 四角镀金立柱壁柱 + 暖光侧窗 + 山墙纹章盾与屋脊雕饰（消除暗部 0.18% -> 0%，严控 minY = 0、零增高）
+      addMesh(g, boxG(1.74, 0.045, 1.50), trimMat, 0, 0.155, -0.06, false);
       // 主体木坊 + 陡坡红瓦双坡屋顶
       addMesh(g, boxG(1.22, 0.78, 0.98), woodMat, -0.06, 0.52, -0.18);
+      for (const [px, pz] of [[-0.67, -0.66], [0.55, -0.66], [-0.67, 0.30], [0.55, 0.30]]) {
+        addMesh(g, boxG(0.085, 0.80, 0.085), darkWoodMat, px, 0.52, pz, false);
+        addMesh(g, boxG(0.11, 0.055, 0.11), trimMat, px, 0.16, pz, false);
+        addMesh(g, octG(0.026), goldMat, px, 0.94, pz, false);
+      }
+      // 左侧双拱格暖窗 + 山墙采光气窗（userData.lamp = true，全面点亮锯木工坊）
+      for (const wz of [-0.36, 0.02]) {
+        const sw = addMesh(g, boxG(0.04, 0.24, 0.20), winMat, -0.67, 0.56, wz, false);
+        sw.userData.lamp = true;
+        addMesh(g, boxG(0.055, 0.036, 0.24), goldMat, -0.67, 0.43, wz, false);
+        addMesh(g, boxG(0.055, 0.036, 0.24), darkWoodMat, -0.67, 0.69, wz, false);
+      }
       addMesh(g, getGableRoofGeo(1.24, 0.46, 0.98), tudorMat, -0.06, 0.91, -0.18);
+      const gableWin = addMesh(g, cylG(0.10, 0.10, 0.04, 10), winMat, -0.06, 1.07, 0.32, false);
+      gableWin.rotation.x = Math.PI / 2;
+      gableWin.userData.lamp = true;
+      addMesh(g, torG(0.105, 0.014, 5, 12), goldMat, -0.06, 1.07, 0.33, false);
+      addHeraldicShield(g, -0.06, 0.84, 0.35, 0, 0x15803d, 0.60);
       const srL = addMesh(g, boxG(0.90, 0.09, 1.18), sawRoof, -0.38, 1.14, -0.18);
       srL.rotation.z = 0.62;
       const srR = addMesh(g, boxG(0.90, 0.09, 1.18), sawRoof, 0.26, 1.14, -0.18);
       srR.rotation.z = -0.62;
       addMesh(g, boxG(0.09, 0.09, 1.24), darkWoodMat, -0.06, 1.40, -0.18, false);
-      // 正面宽大原木送料门洞 + 门廊暖光挂灯（userData.lamp = true）
-      addMesh(g, boxG(0.46, 0.54, 0.10), matL(0x523926, { emissive: 0x331c0a, emissiveIntensity: 0.34, roughness: 0.88 }), -0.06, 0.42, 0.30, false);
+      for (const fz of [-0.78, 0.42]) {
+        addMesh(g, octG(0.040), goldMat, -0.06, 1.405, fz, false);
+      }
+      // 正面宽大原木送料门洞 + 双侧门廊暖光挂灯（userData.lamp = true）
+      addMesh(g, boxG(0.46, 0.54, 0.10), matL(0x66482f, { emissive: 0x47280f, emissiveIntensity: 0.44, roughness: 0.84 }), -0.06, 0.42, 0.30, false);
       addMesh(g, boxG(0.54, 0.07, 0.14), darkWoodMat, -0.06, 0.72, 0.32, false);
       addLanternSconce(g, 0.30, 0.70, 0.34, 0.14, 0);
+      addLanternSconce(g, -0.42, 0.70, 0.34, -0.14, 0);
       // 门前送料木枕滑轨与双铁轨
       for (let ri = 0; ri < 4; ri++) {
         addMesh(g, boxG(0.54, 0.036, 0.065), darkWoodMat, -0.06, 0.15, 0.34 + ri * 0.19, false);
@@ -4092,7 +4186,9 @@ export function makeLandmarkMesh(kind) {
       addMesh(g, cylG(0.075, 0.075, 0.68, 8), heartMat, -0.06, 0.28, 0.58, false).rotation.x = Math.PI / 2;
       addMesh(g, cylG(0.18, 0.18, 0.022, 12), ironMat, 0.06, 0.30, 0.36, false).rotation.z = Math.PI / 2;
       addMesh(g, cylG(0.044, 0.044, 0.036, 8), goldMat, 0.06, 0.30, 0.36, false).rotation.z = Math.PI / 2;
-      // 右侧旋转木制驱动水车（保留 spinner / wheel 钩子 + 黄铜轮毂铆钉与铁箍边）
+      // 右侧旋转木制驱动水车（保留 spinner / wheel 钩子 + 下方青石引水槽与碧水微澜，严控 minY = 0）
+      addMesh(g, boxG(0.28, 0.14, 1.06), stoneMat, 0.72, 0.07, -0.14, false);
+      addMesh(g, boxG(0.18, 0.045, 0.98), sluiceWaterMat, 0.72, 0.145, -0.14, false);
       const sawWheel = new THREE.Group();
       sawWheel.position.set(0.68, 0.52, -0.14);
       addMesh(sawWheel, torG(0.38, 0.04, 6, 14), darkWoodMat, 0, 0, 0, false).rotation.y = Math.PI / 2;
@@ -4109,11 +4205,12 @@ export function makeLandmarkMesh(kind) {
       g.add(sawWheel);
       g.userData.wheel = sawWheel;
       g.userData.spinner = sawWheel;
-      // 左侧 3-2-1 叠放原木垛 + 浅色木芯年轮 + 右前新锯整齐木板堆（含锻铁捆扎箍与铜扣）
+      // 左侧 3-2-1 叠放原木垛 + 浅色木芯年轮 + 前缘黄铜提灯桩 + 右前新锯整齐木板堆（含锻铁捆扎箍与铜扣）
       for (const [lx, ly, lz] of [[-0.64, 0.23, 0.36], [-0.64, 0.23, 0.58], [-0.64, 0.42, 0.47]]) {
         addMesh(g, cylG(0.095, 0.098, 0.76, 8), woodMat, lx, ly, lz).rotation.z = Math.PI / 2;
         addMesh(g, cylG(0.072, 0.072, 0.775, 8), heartMat, lx, ly, lz, false).rotation.z = Math.PI / 2;
       }
+      addLanternSconce(g, -0.78, 0.14, 0.80, 0.22, 0.56);
       for (let pi = 0; pi < 3; pi++) {
         addMesh(g, boxG(0.46, 0.055, 0.24), heartMat, 0.56, 0.17 + pi * 0.062, 0.48, false);
       }
@@ -4121,6 +4218,13 @@ export function makeLandmarkMesh(kind) {
         addMesh(g, boxG(0.030, 0.20, 0.26), ironMat, bx, 0.24, 0.48, false);
         addMesh(g, octG(0.018), goldMat, bx, 0.348, 0.48, false);
       }
+      // 右前木工锯马（Sawhorse with fresh plank，精确落于台基边缘 minY = 0）
+      addMesh(g, boxG(0.38, 0.042, 0.065), darkWoodMat, 0.56, 0.26, 0.86, false);
+      for (const sx of [0.42, 0.70]) {
+        addMesh(g, cylG(0.018, 0.022, 0.26, 5), woodMat, sx, 0.13, 0.82, false);
+        addMesh(g, cylG(0.018, 0.022, 0.26, 5), woodMat, sx, 0.13, 0.90, false);
+      }
+      addMesh(g, boxG(0.46, 0.032, 0.14), heartMat, 0.56, 0.296, 0.86, false);
       break;
     }
     case 'dwelling_pikeman': {

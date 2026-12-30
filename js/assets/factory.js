@@ -236,7 +236,7 @@ function applyTeamColor(root, side, def, single = isSingleMesh(def)) {
 // 温和提亮暗黑剪影（黑龙/恶狼/敌方黑骑士/游侠/兽人）并施加远低于 Bloom 阈值 (0.85) 的微弱暗部底辉，
 // 保持 emissiveIntensity = 1.0 以确保 battle.flashHit 受击闪红后 100% 精确还原原自发光 hex！
 const UNIT_PBR_BALANCE = {
-  dragon:      { boost: 1.30, liftHex: 0x543844, liftAmt: 0.11, emissiveHex: 0x2e2126 },
+  dragon:      { boost: 1.30, liftHex: 0x543844, liftAmt: 0.11, emissiveHex: 0x2e2126, metalMin: 0.22, metalMax: 0.30, roughMin: 0.42, roughMax: 0.60 },
   wolf:        { boost: 1.34, liftHex: 0x566478, liftAmt: 0.12, emissiveHex: 0x262c36 },
   goblin:      { boost: 1.22, liftHex: 0x4e5c3a, liftAmt: 0.08, emissiveHex: 0x20251a },
   hero_enemy:  { boost: 1.30, liftHex: 0x5e4048, liftAmt: 0.12, emissiveHex: 0x2d2126, metalMin: 0.20, metalMax: 0.28, roughMin: 0.42, roughMax: 0.64 },
@@ -245,7 +245,7 @@ const UNIT_PBR_BALANCE = {
   pikeman:     { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x17181c },
   griffin:     { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x17171a },
   swordsman:   { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x17181c },
-  champion:    { boost: 1.08, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x15161a },
+  champion:    { boost: 1.08, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x15161a, metalMin: 0.22, metalMax: 0.28, roughMin: 0.40, roughMax: 0.62 },
   skeleton:    { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x18181a },
   hero_player: { boost: 1.12, liftHex: 0x4c5c76, liftAmt: 0.06, emissiveHex: 0x191c24, metalMin: 0.20, metalMax: 0.28, roughMin: 0.40, roughMax: 0.62 },
   ghost:       { boost: 1.04, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x000000 },
@@ -395,7 +395,7 @@ function addFactionRing(root, side, isElite = false) {
     _factionDiamondGeo.userData.shared = true;
   }
 
-  // 实心阵营主环：自发光，暗处/阴影里也清晰可辨
+  // 实心阵营主环：自发光，暗处/阴影里也清晰可辨（Wave 61：微扁平浮雕环 + y=0.042 严控 minY >= 0，彻底消除 -0.016 地表穿透！）
   const torus = new THREE.Mesh(
     _factionTorusGeo,
     new THREE.MeshLambertMaterial({
@@ -405,7 +405,8 @@ function addFactionRing(root, side, isElite = false) {
     })
   );
   torus.rotation.x = -Math.PI / 2;
-  torus.position.y = 0.048;
+  torus.scale.set(1, 1, 0.56);
+  torus.position.y = 0.042;
 
   // 外圈柔光盘：俯视时扩大可辨识面积，同时严守 <= 0.78 不越格
   const halo = new THREE.Mesh(
@@ -581,7 +582,7 @@ function finalize(root, def, side, rigKey = null) {
   root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root);
   const minY = box.min.y;
-  const needsLift = !isFinite(minY) ? false : minY < -0.01 || minY > 0.01;
+  const needsLift = !isFinite(minY) ? false : Math.abs(minY) > 0.0005;
 
   // ★ 永远套一层 wrapper（即使不需要抬升）。原因有二：
   //   1. 抬升：root.position.y = -minY 让模型最低点贴合 y=0

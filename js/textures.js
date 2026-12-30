@@ -425,21 +425,23 @@ export function makeSoftParticleTexture() {
   return tex;
 }
 
-// 水面波纹纹理（可滚动，共享缓存零泄漏）
+// 水面波纹纹理（Wave 61：精确整数谐波周期 3/6 周无缝循环，横纵 seamX/seamY 严格收敛，共享缓存零泄漏）
 export function makeWaterTexture() {
   if (_SHARED_TEX_CACHE.has('water_tex')) return _SHARED_TEX_CACHE.get('water_tex');
+  const S = 256;
   const cv = document.createElement('canvas');
-  cv.width = cv.height = 256;
+  cv.width = cv.height = S;
   const ctx = cv.getContext('2d');
   ctx.fillStyle = '#2e6f9e';
-  ctx.fillRect(0, 0, 256, 256);
-  ctx.strokeStyle = 'rgba(200,230,255,0.28)';
+  ctx.fillRect(0, 0, S, S);
   ctx.lineWidth = 2;
   for (let row = 0; row < 8; row++) {
+    const y0 = row * 32 + 16;
+    ctx.strokeStyle = row % 2 === 0 ? 'rgba(204,234,255,0.30)' : 'rgba(182,224,252,0.24)';
     ctx.beginPath();
-    const y0 = row * 32 + 10;
-    for (let x = 0; x <= 256; x += 8) {
-      const y = y0 + Math.sin((x + row * 40) * 0.06) * 5;
+    for (let x = 0; x <= S; x += 4) {
+      const t = (x / S) * Math.PI * 2;
+      const y = y0 + Math.sin(t * 3 + row * 0.92) * 4.4 + Math.sin(t * 6 - row * 1.35) * 1.25;
       x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
     }
     ctx.stroke();
@@ -1009,7 +1011,7 @@ export function makeNaturalRockTexture(baseHex = '#7c827b', darkHex = '#484e48')
       ctx.fillRect(px - r, py - r, r * 2, r * 2);
     }, x, y, r);
   }
-  // 2) 细腻斜向沉积微岩脉与风化节理（带浅色边缘反光，绝不出现人工砌砖直线）
+  // 2) 细腻斜向沉积微岩脉与风化节理（Wave 61：完整 3×3 九宫环面无缝包裹，彻底杜绝任何长岩脉边界截断）
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (let i = 0; i < 22; i++) {
@@ -1021,22 +1023,25 @@ export function makeNaturalRockTexture(baseHex = '#7c827b', darkHex = '#484e48')
       oy += (rnd() - 0.5) * 14;
       pts.push([ox, oy]);
     }
-    drawTiled((px, py) => {
-      ctx.globalAlpha = 0.24;
-      ctx.strokeStyle = darkHex;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(px + pts[0][0], py + pts[0][1]);
-      for (let k = 1; k < pts.length; k++) ctx.lineTo(px + pts[k][0], py + pts[k][1]);
-      ctx.stroke();
-      ctx.globalAlpha = 0.20;
-      ctx.strokeStyle = 'rgba(255,250,234,0.92)';
-      ctx.lineWidth = 1.05;
-      ctx.beginPath();
-      ctx.moveTo(px + pts[0][0], py + pts[0][1] - 1.5);
-      for (let k = 1; k < pts.length; k++) ctx.lineTo(px + pts[k][0], py + pts[k][1] - 1.5);
-      ctx.stroke();
-    }, x0, y0, 76);
+    for (const dx of [-S, 0, S]) {
+      for (const dy of [-S, 0, S]) {
+        const px = x0 + dx, py = y0 + dy;
+        ctx.globalAlpha = 0.24;
+        ctx.strokeStyle = darkHex;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(px + pts[0][0], py + pts[0][1]);
+        for (let k = 1; k < pts.length; k++) ctx.lineTo(px + pts[k][0], py + pts[k][1]);
+        ctx.stroke();
+        ctx.globalAlpha = 0.20;
+        ctx.strokeStyle = 'rgba(255,250,234,0.92)';
+        ctx.lineWidth = 1.05;
+        ctx.beginPath();
+        ctx.moveTo(px + pts[0][0], py + pts[0][1] - 1.5);
+        for (let k = 1; k < pts.length; k++) ctx.lineTo(px + pts[k][0], py + pts[k][1] - 1.5);
+        ctx.stroke();
+      }
+    }
   }
   // 3) 花岗岩微晶矿物颗粒（冷暖细砾全边无缝包裹点缀）
   for (let i = 0; i < 640; i++) {
