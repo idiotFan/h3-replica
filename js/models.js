@@ -3346,14 +3346,18 @@ export function makeHeroDaisModel(side = 0) {
     pbrPart(torusGeo(1.13, 0.024, 6, 8), goldStud, 0, 0.460, 0, Math.PI / 2, 0, Math.PI / 8, false)
   );
 
-  // 2) 8 根倒角八角棱柱扶壁：四角（i = 0, 2, 4, 6）加冕鎏金皇家纹章角瓮/尖饰（r = 1.21，严离英雄立足圈与中央八芒星符文！），其余四角配鎏金角钉
+  // 2) 8 根倒角八角棱柱扶壁：鎏金底箍 + 双竖向黄铜阶钉 + 四角纹章角瓮 + 4 面阶沿纹章盾牌嵌框（严离顶面立足圈，落地 minY = 0）
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
     const pGrp = new THREE.Group();
     pGrp.rotation.y = a;
     pGrp.add(
       pbrPart(boxGeo(0.18, 0.43, 0.19), stonePillar, 1.21, 0.215, 0),
-      pbrPart(boxGeo(0.20, 0.042, 0.21), trimMetal, 1.21, 0.434, 0, 0, 0, 0, false)
+      pbrPart(boxGeo(0.20, 0.036, 0.21), goldStud,  1.21, 0.018, 0, 0, 0, 0, false),
+      pbrPart(boxGeo(0.20, 0.042, 0.21), trimMetal, 1.21, 0.434, 0, 0, 0, 0, false),
+      // 柱面双枚黄铜阶钉（Corner brass riser-studs）
+      pbrPart(octGeo(0.026), goldStud, 1.312, 0.14, 0, 0, 0, 0, false),
+      pbrPart(octGeo(0.026), goldStud, 1.312, 0.32, 0, 0, 0, 0, false)
     );
     if (i % 2 === 0) {
       // 4 座微型鎏金纹章角瓮（底座 + 束腰瓮体 + 阵营珐琅箍 + 盖冠 + 棱钻尖顶，紧凑高 y = 0.455..0.675）
@@ -3368,6 +3372,27 @@ export function makeHeroDaisModel(side = 0) {
       pGrp.add(pbrPart(octGeo(0.036), goldStud, 1.21, 0.456, 0, 0, 0, 0, false));
     }
     g.add(pGrp);
+
+    // 8 面阶梯立面黄铜铆钉 + 4 正方位立体纹章盾牌嵌框（Heraldic shield bezel trims）
+    const faceAng = (i / 8) * Math.PI * 2;
+    const fGrp = new THREE.Group();
+    fGrp.rotation.y = faceAng;
+    fGrp.add(
+      pbrPart(octGeo(0.022), goldStud, 1.32, 0.11, -0.22, 0, 0, 0, false),
+      pbrPart(octGeo(0.022), goldStud, 1.32, 0.11,  0.22, 0, 0, 0, false)
+    );
+    if (i % 2 === 0) {
+      fGrp.add(
+        pbrPart(boxGeo(0.042, 0.24, 0.24), goldStud,   1.26, 0.22, 0, 0, 0, 0, false),
+        pbrPart(boxGeo(0.048, 0.18, 0.18), factionMat, 1.265, 0.22, 0, 0, 0, 0, false),
+        pbrPart(boxGeo(0.054, 0.16, 0.028), goldStud,  1.27, 0.22, 0, 0, 0, 0, false),
+        pbrPart(boxGeo(0.054, 0.028, 0.16), goldStud,  1.27, 0.22, 0, 0, 0, 0, false)
+      );
+      const sBoss = pbrPart(octGeo(0.032), urnFinial, 1.298, 0.22, 0, 0, Math.PI / 4, 0, false);
+      sBoss.userData.lamp = true;
+      fGrp.add(sBoss);
+    }
+    g.add(fGrp);
   }
 
   // 3) 台面阵营嵌金纹章圆环 + 深邃琉璃珐琅底盘（衬托中心发光阵营符文，蓝金/绯黑高对比零过曝！）
@@ -4966,11 +4991,29 @@ export function makeBattleRuneCrystalModel(colorHex = 0xfde047) {
     g.add(tipSpark);
   }
 
-  // 2) 中央鎏金束腰镶爪环 + 4 枚微雕金爪托
-  g.add(pbrPart(torusGeo(0.132, 0.014, 6, 12), goldFiligree, 0, 0, 0, Math.PI / 2, 0, 0, false));
+  // 2) 中央鎏金束腰镶爪环 + 上下渐收鎏金晶座镶爪箍与四向立体护晶金爪（Gilded crystal-socket clasps）
+  g.add(
+    pbrPart(torusGeo(0.132, 0.014, 6, 12), goldFiligree, 0, 0, 0, Math.PI / 2, 0, 0, false),
+    pbrPart(torusGeo(0.104, 0.011, 6, 14), goldFiligree, 0,  0.118, 0, Math.PI / 2, 0, 0, false),
+    pbrPart(torusGeo(0.104, 0.011, 6, 14), goldFiligree, 0, -0.118, 0, Math.PI / 2, 0, 0, false)
+  );
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
-    g.add(pbrPart(octGeo(0.022), goldFiligree, Math.cos(a) * 0.135, 0, Math.sin(a) * 0.135, 0, 0, 0, false));
+    const cGrp = new THREE.Group();
+    cGrp.rotation.y = a;
+    cGrp.add(
+      pbrPart(octGeo(0.022), goldFiligree, 0.135, 0, 0, 0, 0, 0, false),
+      // 紧贴棱晶四脊的上下抱合护晶金爪
+      pbrPart(boxGeo(0.018, 0.125, 0.020), goldFiligree, 0.118,  0.062, 0, 0, 0,  0.22, false),
+      pbrPart(boxGeo(0.018, 0.125, 0.020), goldFiligree, 0.118, -0.062, 0, 0, 0, -0.22, false),
+      pbrPart(coneGeo(0.015, 0.044, 4),    goldFiligree, 0.095,  0.142, 0, 0, 0,  0.46, false),
+      pbrPart(coneGeo(0.015, 0.044, 4),    goldFiligree, 0.095, -0.142, 0, Math.PI, 0, 0.46, false)
+    );
+    const uRiv = pbrPart(octGeo(0.015), coreMat, 0.108,  0.118, 0, 0, 0, 0, false);
+    const dRiv = pbrPart(octGeo(0.015), coreMat, 0.108, -0.118, 0, 0, 0, 0, false);
+    uRiv.userData.lamp = dRiv.userData.lamp = true;
+    cGrp.add(uRiv, dRiv);
+    g.add(cGrp);
   }
 
   // 3) 三道纤细斜交鎏金花丝圣光弧环 + 环内双微雕菱晶符文星尘（Twin orbiting micro-diamond rune specks）
