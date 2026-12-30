@@ -17,7 +17,7 @@ const SKY_KEYS = [
   { t: 0.22, top: 0x4676c4, hor: 0xf7be8e, sunI: 1.16, hemiI: 0.80, fog: 0xdab290, sunC: 0xffd096, hemiSky: 0xfde2c8, hemiGnd: 0x4d4a3a, rimC: 0xb9c8ff, rimI: 0.50, star: 0,    cloud: 0.80, cloudC: 0xffd8b4, shadowC: 0x3b2c4e, shadowOpMul: 0.65, snowC: 0xffe4d6, snowEm: 0xffad85, snowEmI: 0.14, flurryC: 0xffdec4, surfC: 0xffe0be, surfA: 0.98, glow: 0.84 },
   { t: 0.35, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.96, cloudC: 0xfffcf2, shadowC: 0x1a345a, shadowOpMul: 1.00, snowC: 0xe2ecf6, snowEm: 0x000000, snowEmI: 0.00, flurryC: 0xffffff, surfC: 0xe8fbfc, surfA: 1.00, glow: 0.45 },
   { t: 0.68, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.96, cloudC: 0xfffcf2, shadowC: 0x1a345a, shadowOpMul: 1.00, snowC: 0xe2ecf6, snowEm: 0x000000, snowEmI: 0.00, flurryC: 0xffffff, surfC: 0xe8fbfc, surfA: 1.00, glow: 0.45 },
-  { t: 0.80, top: 0x3b2c6e, hor: 0xf99964, sunI: 1.30, hemiI: 0.88, fog: 0xdc9982, sunC: 0xffaa58, hemiSky: 0xd6bcf4, hemiGnd: 0x58485a, rimC: 0xffb6d4, rimI: 0.64, star: 0.18, cloud: 0.84, cloudC: 0xffad7c, shadowC: 0x4b2b52, shadowOpMul: 0.56, snowC: 0xffd4c8, snowEm: 0xff8e6c, snowEmI: 0.25, flurryC: 0xffc6b2, surfC: 0xffc89a, surfA: 1.06, glow: 0.98 },
+  { t: 0.80, top: 0x3b2c6e, hor: 0xf99964, sunI: 1.30, hemiI: 0.88, fog: 0xdc9982, sunC: 0xffaa58, hemiSky: 0xd6bcf4, hemiGnd: 0x58485a, rimC: 0xffc2be, rimI: 0.68, star: 0.18, cloud: 0.84, cloudC: 0xffad7c, shadowC: 0x4b2b52, shadowOpMul: 0.56, snowC: 0xffd4c8, snowEm: 0xff8e6c, snowEmI: 0.25, flurryC: 0xffc6b2, surfC: 0xffc89a, surfA: 1.06, glow: 1.06 },
   { t: 0.92, top: 0x0a1436, hor: 0x20386c, sunI: 0.42, hemiI: 0.52, fog: 0x172b54, sunC: 0xc4deff, hemiSky: 0x729de0, hemiGnd: 0x223048, rimC: 0x9ec8ff, rimI: 0.50, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0xb8daf8, surfA: 0.90, glow: 0.24 },
   { t: 1.0,  top: 0x0a1436, hor: 0x20386c, sunI: 0.42, hemiI: 0.52, fog: 0x172b54, sunC: 0xc4deff, hemiSky: 0x729de0, hemiGnd: 0x223048, rimC: 0x9ec8ff, rimI: 0.50, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0xb8daf8, surfA: 0.90, glow: 0.24 },
 ];
@@ -1253,6 +1253,7 @@ export class WorldMap {
     this._lighthouseHarmony = { dusk: 0, night: 0, seaSweepOp: 0, activeCount: 0 };
     this._smokeHarmony = { hex: 0xf4f6fa, dusk: 0, night: 0 };
     this._castleHearthBreath = 0;    // Wave 41：主城/敌堡黄昏与夜间庄严慢呼吸炉火暖晕强度 (0..1)
+    this._secondaryCastleLights = null; // Wave 50：双王争霸/副城/敌堡黄昏与夜间同步慢呼吸炉火点光源（未探索严格归零，+0/+0 GPU）
     this._signpostBannerMeta = null; // Wave 42：驿道岔口路标迎风燕尾旗元数据（100% 复用 _mineFlagClothGeo & _veg）
     this._coveGlintMesh = null;      // Wave 43：浅海湾黄金时刻水光星芒闪烁（100% 复用 _sparkleDiscGeo & _veg）
     this._coveGlintMat = null;
@@ -1517,6 +1518,17 @@ export class WorldMap {
       this.castleNightLight.position.set(cwL.x, cwL.y + 3.2, cwL.z + 1.0);
       this.scene.add(this.castleNightLight);
     }
+    // Wave 50：副城与敌方要塞（含双王争霸双敌堡）同步慢呼吸炉火点光源（严格受 explored 迷雾门控，白昼与未探索严格归零，+0/+0 GPU）
+    this._secondaryCastleLights = [];
+    for (const o of this.objects.values()) {
+      if (o.kind !== 'enemyCastle' && !(o.kind === 'castle' && o.data?.captured)) continue;
+      const scW = this.tileWorld(o.x, o.y);
+      const isEn = o.kind === 'enemyCastle';
+      const scLight = new THREE.PointLight(isEn ? 0xf45d48 : 0xffb454, 0, 14, 1.5);
+      scLight.position.set(scW.x, scW.y + 3.1, scW.z + 1.0);
+      this.scene.add(scLight);
+      this._secondaryCastleLights.push({ tx: o.x, ty: o.y, isEnemy: isEn, light: scLight });
+    }
     // 东北黑龙巢穴赤红熔岩余烬光源（新局与读档均生效；未探索或屠龙后强度归零，不透穿迷雾）
     if (this.bossPos) {
       const bwL = this.tileWorld(this.bossPos.x, this.bossPos.y);
@@ -1701,11 +1713,18 @@ export class WorldMap {
     cA.set(a.sunC); cB.set(b.sunC);
     this.sun.color.copy(cA).lerp(cB, k);
     this.hemi.intensity = a.hemiI + (b.hemiI - a.hemiI) * k;
+    const isAshenBiome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome === 'ashen';
     if (a.hemiSky !== undefined && b.hemiSky !== undefined) {
       cA.set(a.hemiSky); cB.set(b.hemiSky);
       this.hemi.color.copy(cA).lerp(cB, k);
       cA.set(a.hemiGnd); cB.set(b.hemiGnd);
       this.hemi.groundColor.copy(cA).lerp(cB, k);
+      // Wave 50：焦土远征火山生态暖灰地反光微提，彻底消除玄武岩/城堡背光暗部死黑
+      if (isAshenBiome) {
+        this._cTmp.setHex(0x6e5c50);
+        this.hemi.groundColor.lerp(this._cTmp, 0.34);
+        this.hemi.intensity *= 1.08;
+      }
     }
     // 太阳/月亮位置（白昼高空日照 -> 黄昏低斜暖金侧前光 -> 入夜前侧高位清辉月光，配合 -Z 轮廓背光 rimLight，杜绝黄昏/夜间主城正面背光发黑）
     const ang = (t - 0.25) * Math.PI * 2;
@@ -1722,7 +1741,28 @@ export class WorldMap {
       const keyZ = (0.42 - nightKeyK * 0.06) * 70;
       this.sun.position.set(keyX, keyY, keyZ);
     }
-    this.sunSprite.position.set(Math.cos(ang) * 195, sy * 195, 0.35 * 195);
+    // Wave 50：绘本级黄昏/黎明地平线暖金日冕光晕（sun DirectionalLight 保持正面 3/4 主光保城堡明朗；天空穹顶 sunDir 与 sunSprite 在黄昏温柔落于远海西/西北天际线上）
+    const duskCoronaWave = (t > 0.68 && t < 0.91) ? Math.sin(((t - 0.68) / 0.23) * Math.PI) : 0;
+    const dawnCoronaWave = (t > 0.13 && t < 0.33) ? Math.sin(((t - 0.13) / 0.20) * Math.PI) : 0;
+    const coronaAmt = clamp(Math.max(duskCoronaWave, dawnCoronaWave * 0.85), 0, 1);
+    const isDuskArc = duskCoronaWave >= dawnCoronaWave;
+    const baseSunX = Math.cos(ang) * 195;
+    const baseSunY = sy * 195;
+    const baseSunZ = 0.35 * 195;
+    // 黄昏日冕坐落远海西北地平线上方 (+24)，黎明坐落远海东北地平线上方 (+26)，正面落入主镜头远海天际视野
+    const horSunX = isDuskArc ? -136 : 136;
+    const horSunY = isDuskArc ? 24 : 26;
+    const horSunZ = -138;
+    const visSunX = THREE.MathUtils.lerp(baseSunX, horSunX, coronaAmt);
+    const visSunY = THREE.MathUtils.lerp(baseSunY, horSunY, coronaAmt);
+    const visSunZ = THREE.MathUtils.lerp(baseSunZ, horSunZ, coronaAmt);
+    this.sunSprite.position.set(visSunX, visSunY, visSunZ);
+    const sunSpriteSc = 42 + coronaAmt * 18;
+    this.sunSprite.scale.setScalar(sunSpriteSc);
+    if (this.sunSprite.material?.color) {
+      cA.setHex(0xffffff); cB.setHex(0xffc88a);
+      this.sunSprite.material.color.copy(cA).lerp(cB, coronaAmt);
+    }
     if (this.rimLight) {
       const rI = (a.rimI ?? 0.45) + ((b.rimI ?? 0.45) - (a.rimI ?? 0.45)) * k;
       this.rimLight.intensity = rI;
@@ -1731,7 +1771,10 @@ export class WorldMap {
         this.rimLight.color.copy(cA).lerp(cB, k);
       }
     }
-    this.sunSprite.material.opacity = clamp(1 - starK * 1.5, 0, 1) * clamp(sy * 3 + 0.4, 0, 1);
+    const daySunOp = clamp(1 - starK * 1.5, 0, 1) * clamp(sy * 3 + 0.4, 0, 1);
+    const coronaOp = coronaAmt * 0.86 * clamp(1 - Math.max(0, starK - 0.22) * 1.6, 0, 1);
+    const finalSunOp = clamp(Math.max(daySunOp, coronaOp), 0, 1);
+    this.sunSprite.material.opacity = finalSunOp;
     this.moonSprite.position.set(-Math.cos(ang) * 195, -sy * 195, -0.35 * 195);
     this.moonSprite.material.opacity = starK * 0.95;
     if (this.stars?.material) {
@@ -1739,15 +1782,27 @@ export class WorldMap {
       if (this.stars.material.uniforms?.uOpacity) this.stars.material.uniforms.uOpacity.value = starK;
       this.stars.visible = starK > 0.004;
     }
-    // 同步大气天空光晕与海洋着色器光照（确保白昼碧波、黄昏金鳞与月夜银辉均通透迷人）
+    // 同步大气天空光晕与海洋着色器光照（确保白昼碧波、黄昏瑰金地平线日冕与月夜银辉均通透迷人）
     if (this.sky?.material?.uniforms?.sunDir) {
-      this.sky.material.uniforms.sunDir.value.copy(this.sun.position).normalize();
-      this.sky.material.uniforms.sunColor.value.copy(this.sun.color);
-      const glowVal = clamp(((a.glow ?? 0.45) + ((b.glow ?? 0.45) - (a.glow ?? 0.45)) * k) + (this._weekGlowBoost || 0), 0, 1.15);
+      if (coronaAmt > 0.01) {
+        _TMP_VEC.set(visSunX, visSunY, visSunZ).normalize();
+        this.sky.material.uniforms.sunDir.value.copy(this.sun.position).normalize().lerp(_TMP_VEC, coronaAmt).normalize();
+        cA.copy(this.sun.color); cB.setHex(0xffbc78);
+        this.sky.material.uniforms.sunColor.value.copy(cA).lerp(cB, coronaAmt * 0.55);
+      } else {
+        this.sky.material.uniforms.sunDir.value.copy(this.sun.position).normalize();
+        this.sky.material.uniforms.sunColor.value.copy(this.sun.color);
+      }
+      const glowVal = clamp(((a.glow ?? 0.45) + ((b.glow ?? 0.45) - (a.glow ?? 0.45)) * k) + coronaAmt * 0.04 + (this._weekGlowBoost || 0), 0, 1.18);
       this.sky.material.uniforms.sunGlow.value = glowVal;
       if (this._atmoHarmony) {
         this._atmoHarmony.skyHorHex = this.sky.material.uniforms.horizonColor.value.getHex();
         this._atmoHarmony.sunGlow = +glowVal.toFixed(3);
+        this._atmoHarmony.duskCoronaActive = coronaAmt > 0.35 && finalSunOp > 0.35;
+        this._atmoHarmony.sunSpriteOpacity = +finalSunOp.toFixed(3);
+        this._atmoHarmony.sunSpriteScale = +sunSpriteSc.toFixed(1);
+        this._atmoHarmony.coronaElevY = +visSunY.toFixed(1);
+        this._atmoHarmony.skySunDirZ = +this.sky.material.uniforms.sunDir.value.z.toFixed(3);
       }
     }
     if (this.oceanMat) {
@@ -2002,7 +2057,7 @@ export class WorldMap {
       }
     }
     if (this.castleNightLight) {
-      // Wave 41：主城与敌堡庄严慢呼吸炉火暖光（~10s 悠缓宏阔周期，与街头提灯急促烛火鲜明区分，零对象分配）
+      // Wave 41/50：主城与全图副城/敌堡庄严慢呼吸炉火暖光（~10s 悠缓宏阔周期，严格迷雾门控，零对象分配）
       const slowWave = 0.5 + 0.36 * Math.sin(this.time * 0.62) + 0.14 * Math.sin(this.time * 1.18 + 0.8);
       this._castleHearthBreath = duskGlow > 0.04 ? +(duskGlow * slowWave).toFixed(3) : 0;
       if (duskGlow > 0.08) {
@@ -2014,6 +2069,35 @@ export class WorldMap {
       }
     } else {
       this._castleHearthBreath = 0;
+    }
+    if (this._secondaryCastleLights && this._secondaryCastleLights.length) {
+      for (let si = 0; si < this._secondaryCastleLights.length; si++) {
+        const sc = this._secondaryCastleLights[si];
+        const expl = this.showcaseMode || !this.explored || !!(this.explored[sc.tx]?.[sc.ty]);
+        if (expl && duskGlow > 0.08) {
+          const sw = 0.5 + 0.36 * Math.sin(this.time * 0.62 + sc.tx * 0.4) + 0.14 * Math.sin(this.time * 1.18 + sc.ty * 0.5);
+          sc.light.intensity = duskGlow * (1.95 + sw * 0.58);
+          cA.setHex(sc.isEnemy ? 0xf45d48 : 0xffa844);
+          cB.setHex(sc.isEnemy ? 0xff8a65 : 0xffd27a);
+          sc.light.color.copy(cA).lerp(cB, sw);
+        } else {
+          sc.light.intensity = 0;
+        }
+      }
+    }
+    if (force && this.objects) {
+      const showHearth = duskGlow > 0.04;
+      for (const o of this.objects.values()) {
+        if ((o.kind === 'castle' || o.kind === 'enemyCastle') && o.mesh?.userData?.hearthHalo) {
+          const hh = o.mesh.userData.hearthHalo;
+          hh.visible = showHearth;
+          if (showHearth) {
+            const slowB = 0.5 + 0.36 * Math.sin(this.time * 0.62 + o.x * 0.4) + 0.14 * Math.sin(this.time * 1.18 + o.y * 0.5);
+            hh.scale.setScalar(3.05 + slowB * 0.34);
+            hh.material.opacity = clamp(duskGlow * (0.26 + slowB * 0.22), 0, 0.52);
+          }
+        }
+      }
     }
     if (this.bossLairLight && this.bossPos) {
       if (this._bossKeyX !== this.bossPos.x || this._bossKeyY !== this.bossPos.y) {
@@ -2200,20 +2284,20 @@ export class WorldMap {
     const scDef = SCENARIOS[this.scenario] || SCENARIOS.classic;
     const biome = scDef.biome || 'emerald';
     const isSkirmish = this.scenario === 'skirmish';
-    const cGrass      = new THREE.Color(biome === 'ashen' ? 0x766e4a : biome === 'highland' ? 0x5c945c : isSkirmish ? 0x65ba4a : 0x5eb849);
-    const cGrass2     = new THREE.Color(biome === 'ashen' ? 0x5e563c : biome === 'highland' ? 0x44754b : isSkirmish ? 0x4a953b : 0x45923a);
-    const cMeadowSun  = new THREE.Color(biome === 'ashen' ? 0x83774f : biome === 'highland' ? 0x82b278 : isSkirmish ? 0x90cf56 : 0x76c756);
-    const cWetSand    = new THREE.Color(biome === 'ashen' ? 0x544638 : 0x8c7148);
-    const cSand       = new THREE.Color(biome === 'ashen' ? 0x917e64 : biome === 'highland' ? 0xd2c499 : 0xdec88d);
-    const cPebble     = new THREE.Color(biome === 'ashen' ? 0x6b5d4e : biome === 'highland' ? 0xadb8c2 : 0xbfa983);
-    const cRock       = new THREE.Color(biome === 'ashen' ? 0x494348 : biome === 'highland' ? 0x748092 : 0x7a838f);
-    const cFrostRock  = new THREE.Color(biome === 'ashen' ? 0x695452 : biome === 'highland' ? 0xc4d4e6 : 0xb9c7d8);
-    const cSnow       = new THREE.Color(biome === 'ashen' ? 0x8c6358 : 0xf8fbff);
-    const cDeep       = new THREE.Color(biome === 'ashen' ? 0x484a33 : biome === 'highland' ? 0x2f5e48 : 0x376a32);
-    const cRoadCore   = new THREE.Color(biome === 'ashen' ? 0x826c56 : 0xc9b07e);
-    const cRoadBorder = new THREE.Color(biome === 'ashen' ? 0x5a4838 : 0x8c724b);
+    const cGrass      = new THREE.Color(biome === 'ashen' ? 0x887f5a : biome === 'highland' ? 0x5c945c : isSkirmish ? 0x65ba4a : 0x5eb849);
+    const cGrass2     = new THREE.Color(biome === 'ashen' ? 0x71684c : biome === 'highland' ? 0x44754b : isSkirmish ? 0x4a953b : 0x45923a);
+    const cMeadowSun  = new THREE.Color(biome === 'ashen' ? 0x958962 : biome === 'highland' ? 0x82b278 : isSkirmish ? 0x90cf56 : 0x76c756);
+    const cWetSand    = new THREE.Color(biome === 'ashen' ? 0x625243 : 0x8c7148);
+    const cSand       = new THREE.Color(biome === 'ashen' ? 0x9e8b70 : biome === 'highland' ? 0xd2c499 : 0xdec88d);
+    const cPebble     = new THREE.Color(biome === 'ashen' ? 0x786a5a : biome === 'highland' ? 0xadb8c2 : 0xbfa983);
+    const cRock       = new THREE.Color(biome === 'ashen' ? 0x625a60 : biome === 'highland' ? 0x748092 : 0x7a838f);
+    const cFrostRock  = new THREE.Color(biome === 'ashen' ? 0x7c6562 : biome === 'highland' ? 0xc4d4e6 : 0xb9c7d8);
+    const cSnow       = new THREE.Color(biome === 'ashen' ? 0x9c7266 : 0xf8fbff);
+    const cDeep       = new THREE.Color(biome === 'ashen' ? 0x5f5b44 : biome === 'highland' ? 0x2f5e48 : 0x376a32);
+    const cRoadCore   = new THREE.Color(biome === 'ashen' ? 0x927c66 : 0xc9b07e);
+    const cRoadBorder = new THREE.Color(biome === 'ashen' ? 0x695645 : 0x8c724b);
     const cFoam       = new THREE.Color(0xeaf5f0);
-    const cScorch     = new THREE.Color(0x3a2b2a);
+    const cScorch     = new THREE.Color(0x4c3a38);
     const cEmber      = new THREE.Color(0x8c3520);
     const tmp = new THREE.Color();
     const paintNoise = makeNoise(37);
@@ -5235,8 +5319,8 @@ export class WorldMap {
     // 2b) 火山/焦土/黑龙巢穴专属植被：焦枯扭曲枯木（无绿叶，带暗红余烬树洞，全注册进 _veg 迷雾联动）
     if (deadwoodSpots.length) {
       const nD = deadwoodSpots.length;
-      const charredMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.04, envMapIntensity: 0.34 });
-      const branchMat  = applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0x453732, roughness: 0.91, metalness: 0.04, envMapIntensity: 0.34 }), 0.016, 1.15);
+      const charredMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90, metalness: 0.04, envMapIntensity: 0.36 });
+      const branchMat  = applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0x5a4940, roughness: 0.89, metalness: 0.04, envMapIntensity: 0.36 }), 0.016, 1.15);
       const cinderMat  = new THREE.MeshStandardMaterial({ color: 0xff7b24, emissive: 0xff3b08, emissiveIntensity: 0.95, roughness: 0.38, metalness: 0.05 });
       this._volcanicEmberMats.push(cinderMat);
       const dwTrunk   = new THREE.InstancedMesh(makeCharredDeadwoodGeo(0.055, 0.195, 1.38), charredMat, nD);
@@ -5262,7 +5346,7 @@ export class WorldMap {
         dummy.position.set(ox, oy + 0.64 * sc, oz);
         dummy.updateMatrix();
         dwTrunk.setMatrixAt(idx, dummy.matrix);
-        dwTrunk.setColorAt(idx, dc.setHex(0x453831).offsetHSL(0, 0, rand(-0.025, 0.04)));
+        dwTrunk.setColorAt(idx, dc.setHex(0x5e4d43).offsetHSL(0, 0, rand(-0.025, 0.04)));
 
         // 枯枝 1（斜向苍穹撕裂状）
         dummy.rotation.set(leanX + 0.58, rotY + 0.6, leanZ - 0.42);
@@ -5328,21 +5412,21 @@ export class WorldMap {
         dummy.scale.set(sc, sc * rand(0.9, 1.25), sc);
         dummy.updateMatrix();
         bCore.setMatrixAt(idx, dummy.matrix);
-        bCore.setColorAt(idx, bc.setHex(0x2d2633).offsetHSL(0, 0, rand(-0.02, 0.04)));
+        bCore.setColorAt(idx, bc.setHex(0x4e4555).offsetHSL(0, 0, rand(-0.02, 0.04)));
 
         dummy.rotation.set(0.28, ang + 1.1, -0.22);
         dummy.position.set(ox + Math.cos(ang) * 0.22 * sc, oy + 0.26 * sc, oz + Math.sin(ang) * 0.22 * sc);
         dummy.scale.setScalar(sc);
         dummy.updateMatrix();
         bSpire1.setMatrixAt(idx, dummy.matrix);
-        bSpire1.setColorAt(idx, bc.setHex(0x372d3b).offsetHSL(0, 0, rand(-0.02, 0.03)));
+        bSpire1.setColorAt(idx, bc.setHex(0x594e5f).offsetHSL(0, 0, rand(-0.02, 0.03)));
 
         dummy.rotation.set(-0.26, ang + 3.4, 0.25);
         dummy.position.set(ox - Math.cos(ang + 0.4) * 0.20 * sc, oy + 0.22 * sc, oz - Math.sin(ang + 0.4) * 0.20 * sc);
         dummy.scale.setScalar(sc * 0.92);
         dummy.updateMatrix();
         bSpire2.setMatrixAt(idx, dummy.matrix);
-        bSpire2.setColorAt(idx, bc.setHex(0x28212d).offsetHSL(0, 0, rand(-0.02, 0.03)));
+        bSpire2.setColorAt(idx, bc.setHex(0x473e4d).offsetHSL(0, 0, rand(-0.02, 0.03)));
 
         // 嵌入玄武岩柱间的细长有机熔岩裂隙
         dummy.rotation.set(rand(-0.18, 0.18), ang + 0.55, rand(-0.18, 0.18));
@@ -11131,6 +11215,16 @@ export class WorldMap {
       }
       if (dirtySmoke && cAttr) cAttr.needsUpdate = true;
     }
+    // 5) Wave 50：同步翻转副城/敌堡夜间炉火点光源阵营色彩（敌军绯红 -> 皇家暖金）
+    if (this._secondaryCastleLights && this._secondaryCastleLights.length) {
+      for (let si = 0; si < this._secondaryCastleLights.length; si++) {
+        const sc = this._secondaryCastleLights[si];
+        if (sc.tx === x && sc.ty === y) {
+          sc.isEnemy = false;
+          sc.light.color.setHex(0xffb454);
+        }
+      }
+    }
     this.updateFog();
     this.updateDayNight(true);
     if (!silent) {
@@ -12031,6 +12125,7 @@ export class WorldMap {
     this._pingRing = null;
     this._pingLife = 0;
     this.castleNightLight = null;
+    this._secondaryCastleLights = null;
     this.bossLairLight = null;
     this.objects.clear();
     this.enemyHeroes = [];
@@ -14115,6 +14210,22 @@ export class WorldMap {
       }
     } else {
       this._castleHearthBreath = 0;
+    }
+    if (this._secondaryCastleLights && this._secondaryCastleLights.length) {
+      const dgS = clamp(this._duskGlow ?? 0, 0, 1);
+      for (let si = 0; si < this._secondaryCastleLights.length; si++) {
+        const sc = this._secondaryCastleLights[si];
+        const expl = this.showcaseMode || !this.explored || !!(this.explored[sc.tx]?.[sc.ty]);
+        if (expl && dgS > 0.08) {
+          const sw = 0.5 + 0.36 * Math.sin(this.time * 0.62 + sc.tx * 0.4) + 0.14 * Math.sin(this.time * 1.18 + sc.ty * 0.5);
+          sc.light.intensity = dgS * (1.95 + sw * 0.58);
+          this._cA.setHex(sc.isEnemy ? 0xf45d48 : 0xffa844);
+          this._cB.setHex(sc.isEnemy ? 0xff8a65 : 0xffd27a);
+          sc.light.color.copy(this._cA).lerp(this._cB, sw);
+        } else {
+          sc.light.intensity = 0;
+        }
+      }
     }
     if (this._harborBoatMeta) {
       const { vegGroup, items } = this._harborBoatMeta;
