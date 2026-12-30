@@ -1957,17 +1957,24 @@ export function makeMine(kind) {
       );
     }
   }
-  // Wave 77：零 GC 实时同步已占领矿场皇家蓝旗（map.js._attachMineFlag 挂载 g.userData.flag，支持 body.cb-mode 一帧切换 Okabe-Ito #56B4E9）
+  // Wave 77/84：零 GC 实时同步已占领矿场阵营旗（尊重 g.userData.flagOwner：player 蓝/天蓝 <-> enemy 红/橘橙，兼容 body.cb-mode 一帧切换！）
   let _lastMineCb = null;
   let _lastMineFlag = null;
+  let _lastMineOwner = null;
   const syncMineFlagCb = () => {
     const flag = g.userData?.flag;
-    if (!flag || !flag.material?.color) { _lastMineFlag = null; return; }
+    if (!flag || !flag.material?.color) { _lastMineFlag = null; _lastMineOwner = null; return; }
     const cb = _isCbModeNow();
-    if (cb === _lastMineCb && flag === _lastMineFlag) return;
+    const owner = g.userData?.flagOwner || 'player';
+    if (cb === _lastMineCb && flag === _lastMineFlag && owner === _lastMineOwner) return;
     _lastMineCb = cb;
     _lastMineFlag = flag;
-    flag.material.color.setHex(cb ? 0x56b4e9 : 0x3b82f6);
+    _lastMineOwner = owner;
+    const isEnemy = owner === 'enemy';
+    flag.material.color.setHex(isEnemy ? (cb ? 0xd55e00 : 0xef4444) : (cb ? 0x56b4e9 : 0x3b82f6));
+    if (flag.material.emissive && flag.material.emissive.getHex() !== 0) {
+      flag.material.emissive.setHex(isEnemy ? (cb ? 0x5c2400 : 0x6b1414) : (cb ? 0x185078 : 0x142c68));
+    }
   };
   g.userData.syncCbColor = syncMineFlagCb;
   let _mineHookHost = null;
@@ -2811,9 +2818,9 @@ export function makeBallistaModel() {
     pbrPart(boxGeo(0.19, 0.065, 0.76), oakDark, 0.30, 0.25, 0),
     pbrPart(boxGeo(0.12, 0.34, 0.065), oakMat, 0.30, 0.08, -0.14),
     pbrPart(boxGeo(0.12, 0.34, 0.065), oakMat, 0.30, 0.08, 0.14),
-    // 顶部皇家准星框、黄铜十字瞄具、仰角黄铜刻度弧与尖饰（精确拉伸总高至 ~1.12 世界单位）
+    // 顶部皇家准星框、黄铜十字瞄具、仰角黄铜刻度弧与尖饰（精确拉伸总高至 ~1.12 世界单位；Wave 84 纵杆微阶防近景共面 Z-Fight）
     pbrPart(torusGeo(0.068, 0.015, 6, 14), brassMat, 0.30, 0.34, 0, 0, Math.PI / 2, 0, false),
-    pbrPart(boxGeo(0.010, 0.12, 0.010), brassMat, 0.30, 0.34, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.013, 0.12, 0.010), brassMat, 0.30, 0.34, 0, 0, 0, 0, false),
     pbrPart(boxGeo(0.010, 0.010, 0.12), brassMat, 0.30, 0.34, 0, 0, 0, 0, false),
     pbrPart(torusGeo(0.11, 0.011, 5, 12, Math.PI * 0.55), brassMat, 0.24, 0.25, 0.14, 0, 0, -0.25, false),
     pbrPart(octGeo(0.036), brassMat, 0.30, 0.425, 0, 0, 0, 0, false),
@@ -2875,7 +2882,7 @@ export function makeBallistaModel() {
     pbrPart(cylGeo(0.030, 0.028, 0.06, 8), brassMat, 0.47, 0, 0, 0, 0, -Math.PI / 2, false),
     pbrPart(coneGeo(0.058, 0.22, 4), steelMat, 0.60, 0, 0, 0, 0, -Math.PI / 2),
     pbrPart(boxGeo(0.18, 0.008, 0.085), fletchGold, -0.38, 0, 0, 0.22, 0, 0, false),
-    pbrPart(boxGeo(0.18, 0.085, 0.008), fletchGold, -0.38, 0, 0, 0, 0, 0, false)
+    pbrPart(boxGeo(0.174, 0.085, 0.008), fletchGold, -0.38, 0, 0, 0, 0, 0, false)
   );
   deck.add(bolt);
   g.add(deck);
@@ -3439,7 +3446,7 @@ export function makeSiegeCatapultModel() {
     // 锻铁肋条巨石抛兜（Bowl cup + 黄铜口环 + 侧加固铁爪）
     pbrPart(cylGeo(0.188, 0.112, 0.135, 10), ironMat, 0, 0.95, 0),
     pbrPart(torusGeo(0.188, 0.017, 6, 16), brassMat, 0, 1.01, 0, Math.PI / 2, 0, 0, false),
-    pbrPart(boxGeo(0.036, 0.15, 0.35), ironMat, 0, 0.95, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.036, 0.156, 0.35), ironMat, 0, 0.95, 0, 0, 0, 0, false),
     pbrPart(boxGeo(0.35, 0.15, 0.036), ironMat, 0, 0.95, 0, 0, 0, 0, false)
   );
   // 炽焰裂纹攻城巨石（slingStone，含自发光岩浆核与火舌）
@@ -3603,10 +3610,10 @@ export function makeBattleBannerStandard(side = 0) {
     const boss = pbrPart(octGeo(0.056), enemy ? emberGem : goldMat, 0, -0.40, fz + sgn * 0.016, 0, 0, 0, false);
     if (enemy) boss.userData.lamp = true;
     bannerCloth.add(boss);
-    // 十字金饰星芒条
+    // 十字金饰星芒条（Wave 84 纵条微阶防近景共面 Z-Fight）
     bannerCloth.add(
       pbrPart(boxGeo(0.22, 0.026, 0.014), goldMat, 0, -0.40, fz + sgn * 0.008, 0, 0, 0, false),
-      pbrPart(boxGeo(0.026, 0.24, 0.014), goldMat, 0, -0.40, fz + sgn * 0.008, 0, 0, 0, false)
+      pbrPart(boxGeo(0.026, 0.24, 0.017), goldMat, 0, -0.40, fz + sgn * 0.008, 0, 0, 0, false)
     );
   }
   g.add(bannerCloth);
@@ -3951,7 +3958,7 @@ export function makeHeroDaisModel(side = 0) {
       fGrp.add(
         pbrPart(boxGeo(0.042, 0.24, 0.24), goldStud,   1.26, 0.22, 0, 0, 0, 0, false),
         pbrPart(boxGeo(0.048, 0.18, 0.18), factionMat, 1.265, 0.22, 0, 0, 0, 0, false),
-        pbrPart(boxGeo(0.054, 0.16, 0.028), goldStud,  1.27, 0.22, 0, 0, 0, 0, false),
+        pbrPart(boxGeo(0.058, 0.16, 0.028), goldStud,  1.271, 0.22, 0, 0, 0, 0, false),
         pbrPart(boxGeo(0.054, 0.028, 0.16), goldStud,  1.27, 0.22, 0, 0, 0, 0, false)
       );
       const sBoss = pbrPart(octGeo(0.032), urnFinial, 1.298, 0.22, 0, 0, Math.PI / 4, 0, false);
@@ -3974,6 +3981,9 @@ export function makeHeroDaisModel(side = 0) {
     transparent: true,
     opacity: 0.86,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
     side: THREE.DoubleSide,
   });
   const sigil = pbrPart(cylGeo(0.13, 0.13, 0.008, 8), sigilMat, 0, 0.468, 0, 0, 0, 0, false);
@@ -3982,10 +3992,10 @@ export function makeHeroDaisModel(side = 0) {
   sigil.add(
     pbrPart(torusGeo(0.54, 0.024, 6, 24), sigilMat, 0, 0.003, 0, Math.PI / 2, 0, 0, false),
     pbrPart(torusGeo(0.32, 0.015, 6, 20), sigilMat, 0, 0.003, 0, Math.PI / 2, 0, 0, false),
-    pbrPart(boxGeo(1.02, 0.008, 0.044), sigilMat, 0, 0.004, 0, 0, 0, 0, false),
-    pbrPart(boxGeo(0.044, 0.008, 1.02), sigilMat, 0, 0.004, 0, 0, 0, 0, false),
-    pbrPart(boxGeo(0.84, 0.008, 0.032), sigilMat, 0, 0.004, 0, 0, Math.PI / 4, 0, false),
-    pbrPart(boxGeo(0.84, 0.008, 0.032), sigilMat, 0, 0.004, 0, 0, -Math.PI / 4, 0, false)
+    pbrPart(boxGeo(1.02, 0.0014, 0.044), sigilMat, 0, 0.0030, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.044, 0.0014, 1.02), sigilMat, 0, 0.0052, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.84, 0.0014, 0.032), sigilMat, 0, 0.0074, 0, 0, Math.PI / 4, 0, false),
+    pbrPart(boxGeo(0.84, 0.0014, 0.032), sigilMat, 0, 0.0096, 0, 0, -Math.PI / 4, 0, false)
   );
   g.add(sigil);
 

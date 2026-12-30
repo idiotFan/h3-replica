@@ -834,7 +834,7 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
   });
   const goldMat = matL(enemy ? 0xe4ad50 : 0xf8d25a, {
     roughness: enemy ? 0.27 : 0.25, metalness: enemy ? 0.68 : 0.70,
-    emissive: enemy ? 0x64360a : 0x725000, emissiveIntensity: enemy ? 0.28 : 0.26, envMapIntensity: 0.45,
+    emissive: enemy ? 0x64360a : 0x725000, emissiveIntensity: enemy ? 0.28 : 0.26, envMapIntensity: 0.45, side: THREE.DoubleSide,
   });
   const woodMat = matL(0xffffff, { map: woodTex, roughness: 0.82, metalness: 0.04, emissive: 0x2e1e10, emissiveIntensity: 0.30, envMapIntensity: 0.40 });
   // 城门洞内景带温暖庭院炉火/敌方锻炉炽红映光，凸显铁闸门剪影与金属对比且杜绝低角度暗压
@@ -1064,7 +1064,7 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     const brow = addMesh(g, torG(0.29, 0.026, 6, 12, Math.PI), darkIronMat, 0, 0.88, 1.66, false);
     brow.rotation.z = 0;
     for (const sx of [-1, 1]) {
-      const brace = addMesh(g, boxG(0.36, 0.026, 0.03), darkIronMat, 0, 0.73, 1.645, false);
+      const brace = addMesh(g, boxG(0.36, 0.026, sx > 0 ? 0.032 : 0.028), darkIronMat, 0, 0.73, sx > 0 ? 1.647 : 1.643, false);
       brace.rotation.z = sx * 0.56;
     }
   }
@@ -1249,7 +1249,7 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
       // 门楼半八角塔柱正面鎏金皇家盾徽牌 + 交叉金枪饰条
       const plaqueY = gateTopY - 0.54;
       for (const tilt of [-0.52, 0.52]) {
-        const bar = addMesh(g, boxG(0.26, 0.022, 0.020), goldMat, px, plaqueY, 1.732, false);
+        const bar = addMesh(g, boxG(0.26, 0.022, tilt > 0 ? 0.022 : 0.018), goldMat, px, plaqueY, tilt > 0 ? 1.734 : 1.730, false);
         bar.rotation.z = tilt;
       }
       const pFrame = addMesh(g, getShieldCrestGeo(), goldMat, px, plaqueY, 1.745, false);
@@ -1352,8 +1352,8 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
         const tf = addMesh(g, plnG(0.34, 0.18), bannerMat, tx + 0.18, tipY + 0.48, tz, false);
         flags.push(tf);
       } else {
-        // 基础城堡也带精致金色风向标燕尾片
-        addMesh(g, plnG(0.18, 0.09), goldMat, tx + 0.09, tipY + 0.28, tz, false);
+        // 基础城堡也带精致双面立体金色风向标燕尾片（Wave 84 防背面单面剔除消失）
+        addMesh(g, boxG(0.18, 0.09, 0.012), goldMat, tx + 0.09, tipY + 0.28, tz, false);
       }
     }
   }
@@ -1505,7 +1505,7 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
   } else {
     addMesh(g, sphG(0.12, 8, 6), goldMat, 0, apexY + 0.04, 0, false);
     addMesh(g, boxG(0.34, 0.024, 0.024), goldMat, 0, apexY + 0.24, 0, false);
-    addMesh(g, boxG(0.024, 0.024, 0.34), goldMat, 0, apexY + 0.24, 0, false);
+    addMesh(g, boxG(0.024, 0.028, 0.34), goldMat, 0, apexY + 0.24, 0, false);
   }
 
   // 7) 皇家皇宫升级里程碑（Capitol：高耸东翼大理石鎏金穹顶宫殿亭，与魔法塔/烟囱零重叠、正面视角金顶璀璨可见！）
@@ -1614,9 +1614,10 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
   const flagTop = apexY + 0.65;
   addMesh(g, cylG(0.024, 0.026, 1.15, 6), rodMat, 0, flagTop - 0.10, 0, false);
   const mainFlag = addMesh(g, plnG(0.76, 0.42), bannerMat, 0.40, flagTop + 0.25, 0, false);
-  addMesh(mainFlag, plnG(0.18, 0.18), enemy ? darkIronMat : goldMat, 0, 0, 0.01, false);
+  // Wave 84 双面浮雕战旗徽章（正反 3/4 视角皆清晰呈现且零共面 Z-Fight）
+  addMesh(mainFlag, boxG(0.18, 0.18, 0.018), enemy ? darkIronMat : goldMat, 0, 0, 0, false);
   if (enemy) {
-    addMesh(mainFlag, plnG(0.10, 0.10), goldMat, 0, 0, 0.015, false);
+    addMesh(mainFlag, boxG(0.10, 0.10, 0.026), goldMat, 0, 0, 0, false);
   }
 
   // 后侧石砌烟囱（x=0.75, z=-0.78）与袅袅飘升炊烟团
