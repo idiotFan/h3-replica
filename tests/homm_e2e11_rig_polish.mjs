@@ -1061,7 +1061,7 @@ async function main() {
       if (o.kind !== 'mine' || !o.mesh) continue;
       let n = 0;
       o.mesh.traverse(ch => { if (ch.isMesh) n++; });
-      const mk = o.mineKind || 'mine';
+      const mk = o.data?.mine || o.mineKind || 'mine';
       mineMeshes[mk] = Math.max(mineMeshes[mk] || 0, n);
     }
     const mineVals = Object.values(mineMeshes);

@@ -146,7 +146,7 @@ async function main() {
     if (done) break;
     const side = await evl(`(() => { const b = __game.getBattle(); return b && b.active ? b.active.side : -2; })()`);
     if (side === 0) {
-      await evl(`(() => { const b = __game.getBattle(); if (b.aliveStacks(1).length) { b.applyDamage(b.aliveStacks(1)[0], 99999); b.checkEnd(); } })()`);
+      await evl(`(() => { const b = __game.getBattle(); if (b && b.aliveStacks(1).length) { b.applyDamage(b.aliveStacks(1)[0], 99999); b.checkEnd(); } })()`);
     }
     await sleep(700);
   }
