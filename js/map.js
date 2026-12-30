@@ -1215,6 +1215,11 @@ export class WorldMap {
     this._obeliskMoteMat = null;     // Wave 41：远古方尖碑升腾奥术银青/访后金青双态微尘共享着色器（100% _veg）
     this._obeliskMoteMesh = null;
     this._obeliskMoteIdx = null;
+    this._shrineAuraMat = null;      // Wave 45：冒险圣坛/奇观未访暖金呼吸光晕与访后静谧青黛双态共享着色器（100% _veg）
+    this._shrineAuraMesh = null;
+    this._shrineAuraIdx = null;
+    this._shrineAuraCount = 0;
+    this._lighthouseHarmony = { dusk: 0, night: 0, seaSweepOp: 0, activeCount: 0 };
     this._castleHearthBreath = 0;    // Wave 41：主城/敌堡黄昏与夜间庄严慢呼吸炉火暖晕强度 (0..1)
     this._signpostBannerMeta = null; // Wave 42：驿道岔口路标迎风燕尾旗元数据（100% 复用 _mineFlagClothGeo & _veg）
     this._coveGlintMesh = null;      // Wave 43：浅海湾黄金时刻水光星芒闪烁（100% 复用 _sparkleDiscGeo & _veg）
@@ -1367,6 +1372,7 @@ export class WorldMap {
     this.buildHarborLanternReflections();
     this.buildMineHearthShimmers();
     this.buildObeliskMoteHalos();
+    this.buildShrineGroundAuras();
     // 夜间城堡暖金灯火点光源（新局与读档均生效，日间强度为 0 零消耗，入夜点亮城门与庭院）
     if (this.castlePos) {
       const cwL = this.tileWorld(this.castlePos.x, this.castlePos.y);
@@ -1779,6 +1785,7 @@ export class WorldMap {
       this._coveGlintMat.uniforms.uDusk.value = duskW;
       this._coveGlintMat.uniforms.uNight.value = nightW;
     }
+    this._nightStarK = clamp(starK, 0, 1);
     // Wave 37：同步远海天际 4 座海蚀柱低空沿岸海雾轻纱昼夜色温（正午象牙淡青 -> 黄昏瑰琥珀暖霞 -> 静夜清冽冷银，零显存/对象分配）
     if (this._seaStackMistMat) {
       const duskW = clamp(duskGlow * (1.0 - starK * 0.85), 0, 1);
@@ -9775,6 +9782,169 @@ export class WorldMap {
     return true;
   }
 
+  /** Wave 45：冒险圣坛/奇观（先知神龛、魔法水井、秘法圣殿、角斗场、启蒙图书馆、失落宝库、龙之圣殿等）未访暖金呼吸地光晕与访后静谧青黛双态（100% 复用共享 _sparkleDiscGeo & _veg -> +0/+0 GPU，零透雾） */
+  buildShrineGroundAuras() {
+    this._veg = this._veg || [];
+    this._shrineAuraMesh = null;
+    this._shrineAuraMat = null;
+    this._shrineAuraIdx = new Map();
+    this._shrineAuraCount = 0;
+    const shrineKinds = new Set([
+      'seer_hut', 'seers_hut', 'well', 'magic_spring', 'magic_well', 'shrine',
+      'witch_hut', 'learning_stone', 'temple', 'arena', 'library', 'vault',
+      'lost_vault', 'university', 'dragon_utopia', 'rally_flag', 'mana_vortex',
+      'sanctuary', 'fountain',
+    ]);
+    const sites = [];
+    for (const o of this.objects.values()) {
+      if (o.kind !== 'landmark') continue;
+      const lk = o.data?.landmark;
+      if (shrineKinds.has(lk)) sites.push(o);
+    }
+    if (!sites.length) return;
+    if (!this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+
+    const nS = sites.length;
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      uniforms: {
+        uTime: { value: this.time || 0 },
+        uDuskGlow: { value: clamp(this._duskGlow ?? 0, 0, 1) },
+      },
+      vertexShader: /* glsl */`
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vPhase;
+        varying vec3 vCol;
+        void main() {
+          vUv = uv;
+          #ifdef USE_INSTANCING
+            float instScale = length(instanceMatrix[0].xyz);
+            vAlive = step(0.001, instScale);
+            vec3 orig = instanceMatrix[3].xyz;
+            vPhase = fract(sin(dot(orig.xz, vec2(43.9, 97.3))) * 43758.5453) * 6.28318;
+            #ifdef USE_INSTANCING_COLOR
+              vCol = instanceColor;
+            #else
+              vCol = vec3(1.0, 0.85, 0.42);
+            #endif
+            gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          #else
+            vAlive = 1.0;
+            vPhase = 0.0;
+            vCol = vec3(1.0, 0.85, 0.42);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          #endif
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uTime;
+        uniform float uDuskGlow;
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vPhase;
+        varying vec3 vCol;
+        void main() {
+          if (vAlive < 0.5) discard;
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r = length(p);
+          if (r >= 1.0) discard;
+          float isVisited = 1.0 - smoothstep(0.32, 0.62, vCol.r);
+          float harmonic = 0.5 + 0.34 * sin(uTime * mix(1.95, 1.05, isVisited) + vPhase)
+                               + 0.16 * sin(uTime * mix(3.25, 1.85, isVisited) + vPhase * 1.45);
+          float ringR = mix(0.68, 0.60, isVisited) + harmonic * mix(0.06, 0.02, isVisited);
+          float ring = exp(-pow((r - ringR) / 0.13, 2.0)) * 0.64;
+          float innerGlow = exp(-r * r * 3.4) * mix(0.34, 0.14, isVisited);
+          float sparkles = 0.0;
+          for (int i = 0; i < 4; i++) {
+            float fi = float(i);
+            float ang = uTime * mix(0.62, 0.25, isVisited) + vPhase + fi * 1.5708;
+            float rad = 0.56 + 0.14 * sin(uTime * 1.4 + fi * 1.9 + vPhase);
+            vec2 sp = vec2(cos(ang), sin(ang)) * rad;
+            float d2 = dot(p - sp, p - sp);
+            float tw = 0.55 + 0.45 * sin(uTime * 3.8 + vPhase + fi * 2.1);
+            sparkles += exp(-d2 * 145.0) * tw * mix(0.85, 0.22, isVisited);
+          }
+          float rimFade = smoothstep(1.0, 0.20, r);
+          float duskBoost = mix(0.92, 1.24, clamp(uDuskGlow, 0.0, 1.0));
+          float stateMul = mix(0.54 + harmonic * 0.20, 0.18 + harmonic * 0.06, isVisited);
+          float alpha = clamp((ring + innerGlow + sparkles) * rimFade * stateMul * duskBoost, 0.0, 0.72);
+          if (alpha <= 0.008) discard;
+          vec3 warmCore = vec3(1.00, 0.94, 0.72);
+          vec3 coolRest = vec3(0.24, 0.66, 0.68);
+          vec3 unvisCol = mix(vCol, warmCore, clamp(sparkles * 0.75 + innerGlow * 0.5, 0.0, 1.0));
+          vec3 col = mix(unvisCol, coolRest, isVisited);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+    mat.userData.shrineGroundAura = true;
+    const mesh = new THREE.InstancedMesh(this._sparkleDiscGeo, mat, nS);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 4;
+    const dummy = new THREE.Object3D();
+    const colTmp = new THREE.Color();
+    const sTileOf = new Int32Array(nS * 2);
+    sites.forEach((o, si) => {
+      const w = this.tileWorld(o.x, o.y);
+      const lk = o.data?.landmark;
+      const isVis = !!(o.data?.visited || o.data?.cleared || o.data?.claimed || o.mesh?.userData?._markedVisited);
+      const unvisHex = (lk === 'vault' || lk === 'lost_vault' || lk === 'dragon_utopia')
+        ? 0xffc844
+        : (lk === 'shrine' || lk === 'library' || lk === 'mana_vortex' || lk === 'well' || lk === 'magic_spring' || lk === 'university')
+          ? 0xf6df78
+          : 0xffe06b;
+      colTmp.setHex(isVis ? 0x266266 : unvisHex);
+      dummy.position.set(w.x, w.y + 0.075, w.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(lk === 'dragon_utopia' || lk === 'vault' ? 1.85 : 1.52);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(si, dummy.matrix);
+      mesh.setColorAt(si, colTmp);
+      sTileOf[si * 2] = o.x;
+      sTileOf[si * 2 + 1] = o.y;
+      this._shrineAuraIdx.set(key(o.x, o.y), { idx: si, unvisHex, visited: isVis });
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    this.scene.add(mesh);
+    this._shrineAuraMesh = mesh;
+    this._shrineAuraMat = mat;
+    this._shrineAuraCount = nS;
+    this._veg.push({
+      meshes: [mesh],
+      tileOf: sTileOf,
+      base: [mesh.instanceMatrix.array.slice()],
+    });
+  }
+
+  /** Wave 45：原地翻转冒险圣坛/奇观地光晕状态（未访暖金呼吸 -> 访后柔和青黛静息，零 GPU 分配） */
+  _syncShrineAuraState(obj) {
+    if (!obj || !this._shrineAuraMesh || !this._shrineAuraIdx) return false;
+    const entry = this._shrineAuraIdx.get(key(obj.x, obj.y));
+    if (!entry) return false;
+    const d = obj.data || {};
+    const vh = d.visitedHeroes;
+    const heroId = this.hero?.id;
+    const heroVisited = Array.isArray(vh) && vh.length > 0 && (heroId !== undefined ? vh.includes(heroId) : true);
+    const isVis = !!(d.visited || d.cleared || d.claimed || obj.mesh?.userData?._markedVisited || heroVisited);
+    if (entry.visited === isVis) return false;
+    entry.visited = isVis;
+    this._cA.setHex(isVis ? 0x266266 : entry.unvisHex);
+    this._shrineAuraMesh.setColorAt(entry.idx, this._cA);
+    if (this._shrineAuraMesh.instanceColor) this._shrineAuraMesh.instanceColor.needsUpdate = true;
+    return true;
+  }
+
   /** Wave 41：为显影的圣杯埋藏点挂载帝国鎏金升腾神圣微尘双环（复用预热共享 _sparkleDiscGeo -> +0/+0 GPU，随 obj.mesh 迷雾严守零泄漏） */
   _attachGrailSacredMotes(mesh) {
     if (!mesh || mesh.userData.grailSacredMotes) return;
@@ -10323,6 +10493,8 @@ export class WorldMap {
             uniforms: {
               uTime: { value: 0 },
               uOpacity: { value: 0 },
+              uDusk: { value: 0 },
+              uNight: { value: 0 },
               uLighthouseXZ: { value: new THREE.Vector2(lhW.x, lhW.z) },
               uSeaDir: { value: seaDir },
             },
@@ -10339,6 +10511,8 @@ export class WorldMap {
             fragmentShader: /* glsl */`
               uniform float uTime;
               uniform float uOpacity;
+              uniform float uDusk;
+              uniform float uNight;
               uniform vec2 uLighthouseXZ;
               uniform vec2 uSeaDir;
               varying vec2 vLocalXZ;
@@ -10346,25 +10520,31 @@ export class WorldMap {
               void main() {
                 if (uOpacity <= 0.006) discard;
                 float r = length(vLocalXZ);
-                if (r < 1.10 || r > 6.85) discard;
+                if (r < 0.95 || r > 6.90) discard;
                 // 严格软裁剪至邻海方向一侧，绝不向陆地泛出刺眼光斑
                 vec2 wRel = vWorldXZ - uLighthouseXZ;
                 float seaDot = dot(normalize(wRel + vec2(1e-5)), uSeaDir);
                 float seaMask = smoothstep(-0.08, 0.42, seaDot);
                 if (seaMask <= 0.01) discard;
-                // 与灯塔顶部 ±X 双灯束精确同相的锥形海面扫射倒影
+                // 与灯塔顶部 ±X 双灯束精确同相的锥形海面扫射倒影（Wave 45：双频海浪同步节拍 1.85 rad/s + 黄昏琥珀玫金/星夜暖银金和谐色温）
                 float absX = abs(vLocalXZ.x);
                 float absZ = abs(vLocalXZ.y);
-                float coneWidth = 0.24 + r * 0.26;
-                float beamCore = exp(-pow(absZ / coneWidth, 2.0)) * smoothstep(0.35, 1.35, absX);
-                float radialEnv = smoothstep(1.10, 2.15, r) * (1.0 - smoothstep(4.2, 6.85, r));
-                // 海浪波峰闪烁细纹
-                float waveGlint = 0.68 + 0.32 * (0.5 + 0.5 * sin(r * 4.8 - uTime * 3.2)) * (0.55 + 0.45 * sin(absZ * 7.5 + uTime * 2.1));
-                float a = clamp(beamCore * radialEnv * seaMask * waveGlint * uOpacity, 0.0, 0.62);
+                float coneWidth = 0.25 + r * 0.27;
+                float beamCore = exp(-pow(absZ / coneWidth, 2.0)) * smoothstep(0.32, 1.30, absX);
+                float radialEnv = smoothstep(0.95, 2.15, r) * (1.0 - smoothstep(4.5, 6.90, r));
+                float w1 = 0.5 + 0.5 * sin(r * 4.4 - uTime * 1.85);
+                float w2 = 0.5 + 0.5 * sin(absZ * 7.2 + r * 2.1 + uTime * 2.6);
+                float crest = pow(w1 * w2, 1.6);
+                float waveGlint = 0.66 + 0.34 * (w1 * 0.62 + crest * 0.55);
+                float a = clamp(beamCore * radialEnv * seaMask * waveGlint * uOpacity, 0.0, 0.64);
                 if (a <= 0.008) discard;
-                vec3 warmIvory = vec3(1.00, 0.92, 0.66);
-                vec3 amberGold = vec3(0.98, 0.74, 0.30);
-                vec3 col = mix(warmIvory, amberGold, smoothstep(1.5, 5.8, r));
+                vec3 duskNear = vec3(1.00, 0.89, 0.62);
+                vec3 duskFar  = vec3(1.00, 0.66, 0.34);
+                vec3 nightNear = vec3(1.00, 0.96, 0.82);
+                vec3 nightFar  = vec3(0.84, 0.88, 0.72);
+                vec3 nearCol = mix(duskNear, nightNear, clamp(uNight, 0.0, 1.0));
+                vec3 farCol  = mix(duskFar,  nightFar,  clamp(uNight, 0.0, 1.0));
+                vec3 col = mix(nearCol, farCol, smoothstep(1.4, 5.8, r)) + vec3(0.14, 0.12, 0.08) * crest;
                 gl_FragColor = vec4(col, a);
               }
             `,
@@ -10986,6 +11166,7 @@ export class WorldMap {
       this._attachObeliskResonance(obj);
       this._syncObeliskMoteColor(obj);
     }
+    this._syncShrineAuraState(obj);
     if (!silent) {
       const capCol = obj.data?.landmark === 'obelisk' ? 0x38bdf8 : 0xfde047;
       this.spawnCaptureRing(obj.x, obj.y, capCol);
@@ -11269,6 +11450,10 @@ export class WorldMap {
     this._obeliskMoteMat = null;
     this._obeliskMoteMesh = null;
     this._obeliskMoteIdx = null;
+    this._shrineAuraMat = null;
+    this._shrineAuraMesh = null;
+    this._shrineAuraIdx = null;
+    this._shrineAuraCount = 0;
     this._castleHearthBreath = 0;
     this._frontierWaystones = null;
     this._waystoneCrystalMats = null;
@@ -12411,15 +12596,20 @@ export class WorldMap {
     }
   }
 
-  /** Wave 13：同步已探索灯塔与瞭望塔的黄昏/夜间旋转羽化灯束强度（未探索时由 o.mesh.visible 严密隐藏，零额外贴图） */
+  /** Wave 13/45：同步已探索灯塔与瞭望塔的黄昏/夜间旋转羽化灯束与海面反射扫射和谐亮度（未探索由 o.mesh.visible 严密隐藏，零额外贴图） */
   _syncLighthouseBeams() {
-    const dusk = this._duskGlow ?? 0;
+    const dusk = clamp(this._duskGlow ?? 0, 0, 1);
+    const nightW = clamp(this._nightStarK ?? 0, 0, 1);
+    const duskW = clamp(dusk * (1.0 - nightW * 0.85), 0, 1);
+    let activeCount = 0;
+    let lastSeaOp = 0;
     for (const o of this.animated) {
       if (o.kind !== 'landmark' || !o.mesh?.userData?.lighthouseFx) continue;
       const fx = o.mesh.userData.lighthouseFx;
       const visible = !!o.mesh.visible;
       if (!visible) continue;
-      const pulse = 0.94 + Math.sin(this.time * 3.1 + o.x * 0.7) * 0.06;
+      activeCount++;
+      const pulse = 0.94 + Math.sin(this.time * 2.6 + o.x * 0.7) * 0.045 + Math.sin(this.time * 4.4 + o.y * 0.5) * 0.015;
       const beamMul = (fx.kind === 'lighthouse' ? (0.20 + dusk * 0.96) : (0.18 + dusk * 0.88)) * pulse;
       for (let i = 0; i < fx.beamMats.length; i++) {
         fx.beamMats[i].mat.opacity = clamp(fx.beamMats[i].base * beamMul, 0.06, 0.78);
@@ -12438,17 +12628,27 @@ export class WorldMap {
         }
       }
       if (fx.seaSweep && fx.seaSweepMat) {
-        const showSea = dusk > 0.05;
+        const showSea = dusk > 0.04;
         fx.seaSweep.visible = showSea;
         if (showSea) {
           fx.seaSweep.position.y = (-0.47) - o.mesh.position.y;
           fx.seaSweep.rotation.y = fx.hub.rotation.y;
           fx.seaSweepMat.uniforms.uTime.value = this.time;
-          fx.seaSweepMat.uniforms.uOpacity.value = clamp(dusk * 0.56 * pulse, 0, 0.62);
+          if (fx.seaSweepMat.uniforms.uDusk) fx.seaSweepMat.uniforms.uDusk.value = duskW;
+          if (fx.seaSweepMat.uniforms.uNight) fx.seaSweepMat.uniforms.uNight.value = nightW;
+          const seaOp = clamp(dusk * (0.48 + nightW * 0.14) * pulse, 0, 0.64);
+          fx.seaSweepMat.uniforms.uOpacity.value = seaOp;
+          lastSeaOp = seaOp;
         } else {
           fx.seaSweepMat.uniforms.uOpacity.value = 0;
         }
       }
+    }
+    if (this._lighthouseHarmony) {
+      this._lighthouseHarmony.dusk = +duskW.toFixed(2);
+      this._lighthouseHarmony.night = +nightW.toFixed(2);
+      this._lighthouseHarmony.seaSweepOp = +lastSeaOp.toFixed(3);
+      this._lighthouseHarmony.activeCount = activeCount;
     }
   }
 
@@ -13391,6 +13591,10 @@ export class WorldMap {
     }
     if (this._obeliskMoteMat?.uniforms?.uTime) {
       this._obeliskMoteMat.uniforms.uTime.value = this.time;
+    }
+    if (this._shrineAuraMat?.uniforms?.uTime) {
+      this._shrineAuraMat.uniforms.uTime.value = this.time;
+      this._shrineAuraMat.uniforms.uDuskGlow.value = clamp(this._duskGlow ?? 0, 0, 1);
     }
     if (this.castleNightLight) {
       const dgL = clamp(this._duskGlow ?? 0, 0, 1);
@@ -14552,6 +14756,7 @@ export class WorldMap {
           const wantState = isVis ? (d.landmark === 'obelisk' ? 'hidden' : 'visited') : 'ready';
           if (rr.userData.state !== wantState) {
             this._setLandmarkRingState(o.mesh, wantState, d.landmark);
+            this._syncShrineAuraState(o);
           }
           if (rr.visible && o.mesh.visible) {
             const bs = rr.userData.baseScale || 1.28;
