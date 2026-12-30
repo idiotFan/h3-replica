@@ -28,6 +28,7 @@ let _factionInnerBezelGeo = null;
 let _factionStdOuterGeo = null;
 let _factionEliteGeo = null;
 let _factionEliteOuterGeo = null;
+let _factionEliteBaseBezelGeo = null;
 let _factionDiamondGeo = null;
 const ELITE_RING_KEYS = new Set(['pikeman2', 'archer2', 'griffin2', 'swordsman2', 'champion2', 'angel', 'dragon']);
 const UPGRADED_ELITE_KEYS = new Set(['pikeman2', 'archer2', 'swordsman2', 'griffin2', 'champion2']);
@@ -363,7 +364,7 @@ function attachUnitCbBodySync(root, side, eliteKey, isElite, single) {
 // 温和提亮暗黑剪影（黑龙/恶狼/敌方黑骑士/游侠/兽人）并施加远低于 Bloom 阈值 (0.85) 的微弱暗部底辉，
 // 保持 emissiveIntensity = 1.0 以确保 battle.flashHit 受击闪红后 100% 精确还原原自发光 hex！
 const UNIT_PBR_BALANCE = {
-  dragon:      { boost: 1.30, liftHex: 0x543844, liftAmt: 0.11, emissiveHex: 0x33242a, metalMin: 0.22, metalMax: 0.30, roughMin: 0.40, roughMax: 0.58 },
+  dragon:      { boost: 1.24, liftHex: 0x463448, liftAmt: 0.10, emissiveHex: 0x2e222e, metalMin: 0.22, metalMax: 0.30, roughMin: 0.40, roughMax: 0.58 },
   wolf:        { boost: 1.34, liftHex: 0x566478, liftAmt: 0.12, emissiveHex: 0x262c36, metalMin: 0.00, metalMax: 0.08, roughMin: 0.58, roughMax: 0.70 },
   goblin:      { boost: 1.22, liftHex: 0x4e5c3a, liftAmt: 0.10, emissiveHex: 0x323929, metalMin: 0.10, metalMax: 0.18, roughMin: 0.54, roughMax: 0.70 },
   hero_enemy:  { boost: 1.30, liftHex: 0x5e4048, liftAmt: 0.12, emissiveHex: 0x32242a, metalMin: 0.20, metalMax: 0.28, roughMin: 0.40, roughMax: 0.62 },
@@ -520,6 +521,10 @@ function addFactionRing(root, side, isElite = false) {
     _factionEliteOuterGeo = new THREE.TorusGeometry(0.618, 0.017, 6, 36);
     _factionEliteOuterGeo.userData.shared = true;
   }
+  if (!_factionEliteBaseBezelGeo) {
+    _factionEliteBaseBezelGeo = new THREE.TorusGeometry(0.642, 0.018, 6, 36);
+    _factionEliteBaseBezelGeo.userData.shared = true;
+  }
   if (!_factionDiamondGeo) {
     _factionDiamondGeo = new THREE.OctahedronGeometry(0.044, 0);
     _factionDiamondGeo.scale(1.06, 0.28, 1.06);
@@ -540,8 +545,8 @@ function addFactionRing(root, side, isElite = false) {
   torus.position.y = 0.056;
 
   // 外圈柔光盘：俯视与低倾角下均扩大阵营可辨识面积，同时严守 <= 0.78 不越格
-  const stdHaloOp = isEnemy ? 0.36 : 0.32;
-  const cbHaloOp = isEnemy ? 0.50 : 0.46;
+  const stdHaloOp = isEnemy ? 0.40 : 0.36;
+  const cbHaloOp = isEnemy ? 0.54 : 0.50;
   const halo = new THREE.Mesh(
     _factionHaloGeo,
     new THREE.MeshBasicMaterial({
@@ -559,12 +564,12 @@ function addFactionRing(root, side, isElite = false) {
   halo.position.y = 0.030;
   halo.renderOrder = 2;
 
-  // 内侧嵌槽金属收边：营造勋章底座的立体镶嵌层次
+  // 内侧嵌槽金属收边：Wave 89 深锻钢石青对比框边，在高亮雪地/荒漠地表上牢牢托住阵营光环不发白
   const innerBezel = new THREE.Mesh(
     _factionInnerBezelGeo,
     new THREE.MeshLambertMaterial(isElite
-      ? { color: 0xd4a12a, emissive: 0x78500a, emissiveIntensity: 0.46 }
-      : { color: 0x8f7e64, emissive: 0x261f16, emissiveIntensity: 0.34 })
+      ? { color: 0x8f6b22, emissive: 0x422d08, emissiveIntensity: 0.48 }
+      : { color: 0x46556c, emissive: 0x283448, emissiveIntensity: 0.65 })
   );
   innerBezel.rotation.x = -Math.PI / 2;
   innerBezel.position.y = 0.054;
@@ -576,7 +581,7 @@ function addFactionRing(root, side, isElite = false) {
   }
 
   if (isElite) {
-    // 精锐二阶/传奇神话兵种：双层同心皇家鎏金压边（保留 0xfde047 金环标识）+ 四向鎏金菱形铭刻卡扣
+    // 精锐二阶/传奇神话兵种：双层同心皇家鎏金压边（保留 0xfde047 金环标识）+ 深石青对比外框（雪地/荒漠高明度不融合）+ 四向鎏金菱形卡扣
     const goldRim = new THREE.Mesh(
       _factionEliteGeo,
       new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.90, depthWrite: false })
@@ -596,6 +601,16 @@ function addFactionRing(root, side, isElite = false) {
     royalOuterRim.castShadow = false;
     royalOuterRim.receiveShadow = false;
     group.add(royalOuterRim);
+
+    const eliteContrastBezel = new THREE.Mesh(
+      _factionEliteBaseBezelGeo,
+      new THREE.MeshLambertMaterial({ color: 0x44536a, emissive: 0x283448, emissiveIntensity: 0.65 })
+    );
+    eliteContrastBezel.rotation.x = -Math.PI / 2;
+    eliteContrastBezel.position.y = 0.046;
+    eliteContrastBezel.castShadow = false;
+    eliteContrastBezel.receiveShadow = false;
+    group.add(eliteContrastBezel);
 
     const notchMat = new THREE.MeshLambertMaterial({
       color: 0xfef08a,
@@ -618,10 +633,10 @@ function addFactionRing(root, side, isElite = false) {
       group.add(notch);
     }
   } else {
-    // 普通兵种：温润古铜精钢外压边（绝不使用 0xfde047，视觉精致且与精锐层级清晰区分）
+    // 普通兵种：Wave 89 深锻铁石青对比外压边（高亮雪地/沙地对比清晰，绝不使用 0xfde047，与精锐层级分明）
     const stdOuterBezel = new THREE.Mesh(
       _factionStdOuterGeo,
-      new THREE.MeshLambertMaterial({ color: 0xb59c72, emissive: 0x3b2f1c, emissiveIntensity: 0.38 })
+      new THREE.MeshLambertMaterial({ color: 0x46556c, emissive: 0x283448, emissiveIntensity: 0.65 })
     );
     stdOuterBezel.rotation.x = -Math.PI / 2;
     stdOuterBezel.position.y = 0.054;

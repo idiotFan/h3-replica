@@ -446,6 +446,7 @@ export function renderTownPanorama(state = {}) {
           .pano-firefly-b { animation: tpFireflyB 7.8s ease-in-out infinite alternate; }
           .pano-roof-sheen { animation: tpRoofSheen 4.8s ease-in-out infinite alternate; }
           .pano-node { cursor: pointer; outline: none; transform-box: fill-box; transform-origin: center bottom; transition: transform .22s cubic-bezier(.22,1,.36,1), filter .22s ease, opacity .22s ease; }
+          .pano-lbl { paint-order: stroke fill; stroke-linejoin: round; }
           .pano-node.ghost { opacity: .62; filter: grayscale(.46) saturate(.66); }
           .pano-node.ghost .pano-lbl { fill: #f8fafc; stroke: rgba(12,10,6,.96); stroke-width: 3.2px; }
           .town-pano-week { background: rgba(18,14,8,.88); text-shadow: 0 1px 2px rgba(0,0,0,.85); }
