@@ -665,6 +665,8 @@ const DICT = {
   'tab.vaultAria':        { zh: '远古宝库行动抉择', en: 'Ancient Vault Action Choice' },
   'tab.utopiaAria':       { zh: '龙之圣殿行动抉择', en: 'Dragon Utopia Action Choice' },
   'tab.arenaDraftAria':   { zh: '战后肉鸽赏赐三选一', en: 'Post-Wave Roguelite Boon Choices' },
+  'tab.kwRosterAria':     { zh: '在编英雄军团快速切换', en: 'Active Hero Legion Roster' },
+  'wm.canvasAria':        { zh: '交互式战略世界沙盘画布：点击任意地块平滑飞跃镜头', en: 'Interactive Strategic World Atlas canvas: click any tile to glide camera' },
   'modal.retryHint':      { zh: '按回车键重战本场 · ESC 关闭', en: 'Press Enter to Retry Battle · Esc to close' },
   'modal.restartHint':    { zh: '按回车键重新启程 · ESC 关闭', en: 'Press Enter for New Campaign · Esc to close' },
   'tavern.ready':         { zh: '可立即招募', en: 'Can Hire' },

@@ -191,8 +191,9 @@ export class UI {
       if (!btn || btn.dataset.btipBound) continue;
       btn.dataset.btipBound = '1';
       btn.removeAttribute('title');
-      const show = () => {
+      const show = (ev) => {
         if (document.body?.classList.contains('photo-mode') || this.isModalOpen()) return;
+        if (ev?.type === 'focus' && performance.now() < (this._suppressFocusTipUntil || 0)) return;
         const rect = btn.getBoundingClientRect();
         if (!rect || rect.width <= 0) return;
         const title = i18nT(def.tKey, def.key);
@@ -1119,8 +1120,9 @@ export class UI {
         `</div>` +
       `</div>`;
     this.els.activeInfo.querySelectorAll('[data-ai-tip-t]').forEach(pill => {
-      const show = () => {
+      const show = (ev) => {
         if (document.body?.classList.contains('photo-mode') || this.isModalOpen()) return;
+        if (ev?.type === 'focus' && performance.now() < (this._suppressFocusTipUntil || 0)) return;
         const r = pill.getBoundingClientRect();
         const barR = $('battlebar')?.getBoundingClientRect();
         const y = barR && barR.top > 0 ? Math.min(r.top - 8, barR.top - 10) : (r.top - 10);
@@ -1687,9 +1689,31 @@ export class UI {
 
   // ---------- 魔法书菜单（4 学派页签 + 魔法塔解锁阶位 + 实时伤害/魔耗精算） ----------
   isSpellMenuOpen() { return !!$('spell-menu'); }
-  closeSpellMenu() { $('spell-menu')?.remove(); }
+  closeSpellMenu({ restoreFocus = true } = {}) {
+    const m = $('spell-menu');
+    this.hideTooltip();
+    if (!m) return false;
+    m.remove();
+    if (restoreFocus) {
+      const retEl = this._spellReturnFocusEl || $('btn-spell');
+      this._spellReturnFocusEl = null;
+      if (retEl && retEl.isConnected && !retEl.disabled && !retEl.closest?.('.hidden')) {
+        this._suppressFocusTipUntil = performance.now() + 120;
+        try { retEl.focus({ preventScroll: true }); } catch (e) {}
+        this.hideTooltip();
+      }
+    } else {
+      this._spellReturnFocusEl = null;
+    }
+    return true;
+  }
   toggleSpellMenu(heroMp, maxTier = 1, unlockedSpells = null, previewFn = null, meta = null) {
-    this.closeSpellMenu();
+    const act = document.activeElement;
+    if (!this.isSpellMenuOpen() && act && act !== document.body && act !== document.documentElement) {
+      this._spellReturnFocusEl = act;
+    }
+    this.closeSpellMenu({ restoreFocus: false });
+    this.hideTooltip();
     playUiSfx('scroll_open');
     let curSchool = 'all';
     const m = document.createElement('div');
@@ -1899,19 +1923,35 @@ export class UI {
       });
     }
     const clsBtn = log.querySelector('.bl-close');
-    if (clsBtn) clsBtn.onclick = () => this.toggleBattleLog();
+    if (clsBtn) clsBtn.onclick = () => this.toggleBattleLog({ restoreFocus: true });
     this._updateBattleLogCounts(log);
   }
-  toggleBattleLog() {
+  isBattleLogOpen() {
+    const log = $('battle-log');
+    if (!log || log.classList.contains('hidden')) return false;
+    return getComputedStyle(log).display !== 'none';
+  }
+  toggleBattleLog({ restoreFocus = false } = {}) {
     const log = $('battle-log');
     if (!log) return;
+    this.hideTooltip();
     log.classList.toggle('hidden');
     const vis = !log.classList.contains('hidden');
     if (vis && window.matchMedia('(max-width: 820px)').matches) {
       log.classList.add('mobile-show');
+    } else if (!vis) {
+      log.classList.remove('mobile-show');
     }
     if (vis) this._scrollBattleLogToBottom(log, false);
     this.syncBattleToggleAria({ log: vis });
+    if (!vis && restoreFocus) {
+      const btn = $('btn-log-toggle');
+      if (btn && btn.isConnected && !btn.disabled && !btn.closest?.('.hidden')) {
+        this._suppressFocusTipUntil = performance.now() + 120;
+        try { btn.focus({ preventScroll: true }); } catch (e) {}
+        this.hideTooltip();
+      }
+    }
   }
   _classifyBattleLog(msg = '', cls = '') {
     const s = String(msg || '').trim();
@@ -2375,7 +2415,9 @@ export class UI {
         return r.width > 0 && r.height > 0;
       };
       if (isVisibleEl(retEl)) {
+        this._suppressFocusTipUntil = performance.now() + 120;
         try { retEl.focus({ preventScroll: true }); } catch (e) {}
+        this.hideTooltip();
       } else if (document.activeElement && this.els.modal.contains(document.activeElement)) {
         try { document.activeElement.blur(); } catch (e) {}
       }
@@ -4096,7 +4138,7 @@ export class UI {
       : `<div style="font-size:12px;color:var(--text-dim);margin-top:4px">${en ? 'Your chronicle has just begun — await legendary deeds…' : '征程刚刚启幕，静候史诗书写…'}</div>`;
     const seedStr = world?.mapSeed ? String(world.mapSeed) : '';
     const seedBadge = seedStr
-      ? `<button id="btn-copy-seed" type="button" class="btn-gold btn-sm" style="margin-left:10px;vertical-align:middle;font-size:11px;padding:2px 8px" title="${en ? 'Copy map seed to share or replay this archipelago!' : '点击复制本地图种子分享给好友复现同图！'}">📋 ${en ? 'Seed' : '种子'}: ${seedStr}</button>`
+      ? `<button id="btn-copy-seed" type="button" class="btn-gold btn-sm" style="margin-left:10px;vertical-align:middle;font-size:11px;padding:2px 8px" title="${en ? 'Copy map seed to share or replay this archipelago!' : '点击复制本地图种子分享给好友复现同图！'}" aria-label="${en ? `Copy map seed ${seedStr}` : `复制地图种子 ${seedStr}`}">📋 ${en ? 'Seed' : '种子'}: ${seedStr}</button>`
       : '';
     const heroesList = state.heroes && state.heroes.length ? state.heroes : [state.hero];
     const totalMight = heroesList.reduce((sum, hr) =>
@@ -4180,7 +4222,10 @@ export class UI {
         `<span class="kw-army-chip" title="${unitName(a.type, UNITS[a.type]?.name || a.type)} ×${a.count}">${unitBadge(a.type, 22)}<b>${a.count}</b></span>`
       ).join('') || `<span style="font-size:11px;color:var(--text-dim)">${en ? 'No Troops' : '无部队'}</span>`;
       const actionLbl = isAct ? i18nT('kw.focus', '📍 定位') : i18nT('kw.switch', '⚔ 切换');
-      return `<div class="kw-hero-card ${isAct ? 'is-active' : ''}" data-k-hero="${hi}" role="button" tabindex="0" title="${en ? 'Click to focus & select this hero' : '点击切换并定位镜头至此英雄'}">
+      const heroCardAria = en
+        ? `${heroShortName(hr)} Lv.${hr.level} (${clsLbl || 'Hero'}, Move ${mpRem}/${mpMax}) — ${isAct ? 'Focus camera on hero' : 'Switch active hero'}`
+        : `${heroShortName(hr)} Lv.${hr.level}（移动 ${mpRem}/${mpMax}）— ${isAct ? '定位镜头至此英雄' : '切换并定位此英雄'}`;
+      return `<div class="kw-hero-card ${isAct ? 'is-active' : ''}" data-k-hero="${hi}" role="tab" aria-selected="${isAct ? 'true' : 'false'}" tabindex="0" aria-label="${heroCardAria}" title="${en ? 'Click or press Enter to focus & select this hero' : '点击或按回车切换并定位镜头至此英雄'}">
         <div class="kw-hero-head">
           <span class="kw-hero-ava">${heroPortrait(hr.classId, 36)}</span>
           <div class="kw-hero-info">
@@ -4243,12 +4288,12 @@ export class UI {
              <h3>${i18nT('kw.treasury', '国库与周产总览')}</h3>
              ${resLedgerHtml}
              <h3 style="margin-top:12px">${i18nT('kingdom.roster', '在编英雄军团总览')}</h3>
-             <div class="kw-roster-list">${heroRosterHtml}</div>
+             <div class="kw-roster-list" role="tablist" data-kbd-mode="focus" aria-label="${i18nT('tab.kwRosterAria', '在编英雄军团快速切换')}">${heroRosterHtml}</div>
              <h3 style="margin-top:12px">${en ? `Constructed Buildings (${fortsHeld} Citadel${fortsHeld > 1 ? 's' : ''})` : `已建成城镇设施（控制要塞 ${fortsHeld} 座）`}</h3>
              <div style="font-size:12.5px;color:var(--text-mid);line-height:1.7">${bList.length ? bList.join(' · ') : (en ? 'Base Keep (prioritize City Hall & Heroes Tavern)' : '基础城堡（建议优先建造议会大厅与酒馆）')}</div>
              <h3 style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:8px">
                <span>${en ? 'Imperial Chronicle' : '帝国编年史'}</span>
-               ${chronicle.length ? `<button id="btn-copy-chronicles" class="btn-gold btn-sm" type="button" style="font-size:10.5px;padding:2px 7px" title="${en ? 'Copy Imperial Chronicle to clipboard' : '复制本局帝国编年史与战绩摘要到剪贴板'}">${en ? '📜 Copy Chronicle' : '📜 复制编年史'}</button>` : ''}
+               ${chronicle.length ? `<button id="btn-copy-chronicles" class="btn-gold btn-sm" type="button" style="font-size:10.5px;padding:2px 7px" title="${en ? 'Copy Imperial Chronicle to clipboard' : '复制本局帝国编年史与战绩摘要到剪贴板'}" aria-label="${en ? 'Copy Imperial Chronicle to clipboard' : '复制本局帝国编年史到剪贴板'}">${en ? '📜 Copy Chronicle' : '📜 复制编年史'}</button>` : ''}
              </h3>
              ${chronHtml}
            </div>
@@ -4284,8 +4329,8 @@ export class UI {
                const rightCtrl = grailFound
                  ? `<span class="kw-ob-status is-found">👑 ${i18nT('kw.grailFound', '传说圣杯已掘出')}</span>`
                  : grailRevealed
-                   ? `<button type="button" id="btn-kw-grail-atlas" class="kw-ob-atlas-btn is-grail">✦ ${i18nT('kw.grailRevealedBtn', '圣杯坐标已破译 · 沙盘定位')}</button>`
-                   : `<span class="kw-ob-status">${obVisited}/${obTotal}</span><button type="button" id="btn-kw-open-atlas" class="kw-ob-atlas-btn is-subtle">${icon('map', 11)} ${i18nT('kw.atlasJump', '战略沙盘 [T]')}</button>`;
+                   ? `<button type="button" id="btn-kw-grail-atlas" class="kw-ob-atlas-btn is-grail" aria-label="${i18nT('kw.grailRevealedBtn', '圣杯坐标已破译 · 沙盘定位')}">✦ ${i18nT('kw.grailRevealedBtn', '圣杯坐标已破译 · 沙盘定位')}</button>`
+                   : `<span class="kw-ob-status">${obVisited}/${obTotal}</span><button type="button" id="btn-kw-open-atlas" class="kw-ob-atlas-btn is-subtle" aria-label="${i18nT('map.worldmapTip', '打开全屏交互式战略世界沙盘 (T)')}">${icon('map', 11)} ${i18nT('kw.atlasJump', '战略沙盘 [T]')}</button>`;
                return `<div id="kw-obelisk-strip" class="kw-obelisk-strip ${grailRevealed ? 'is-grail-ready' : (grailFound ? 'is-grail-found' : '')}">
                  <div class="kw-ob-left">
                    <span class="kw-ob-title">${i18nT('kw.obeliskTitle', '远古方尖碑与圣杯线索')}</span>
@@ -4304,7 +4349,8 @@ export class UI {
                  const rg = getRegionAt(rx, ry, state.scenario, mw, mh);
                  const ok = discSet.has(rg.id);
                  if (ok) {
-                   return `<button type="button" class="kw-reg-pill is-discovered" data-kw-region="${rg.id}" data-kw-tx="${rx}" data-kw-ty="${ry}" title="${i18nT('kw.regionJumpHint', '点击镜头飞跃至此疆域')}">✔ ${rg.name} <span class="kw-reg-go">🧭</span></button>`;
+                   const rJumpTip = i18nT('kw.regionJumpHint', '点击镜头飞跃至此疆域');
+                   return `<button type="button" class="kw-reg-pill is-discovered" data-kw-region="${rg.id}" data-kw-tx="${rx}" data-kw-ty="${ry}" title="${rJumpTip}" aria-label="${rg.name} — ${rJumpTip}">✔ ${rg.name} <span class="kw-reg-go">🧭</span></button>`;
                  }
                  return `<span class="kw-reg-pill is-fog" data-kw-region="${rg.id}" title="${i18nT('kw.regionFogHint', '尚未探明，派遣英雄探索对应方位解锁')}">◇ ${i18nT('kw.unexplored', '未探明')}</span>`;
                }).join('');
@@ -4323,7 +4369,7 @@ export class UI {
              ${reportHtml}
            </div>
          </div>
-         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button></div>`
+         <div class="modal-btns"><button type="button" id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button></div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
       const csBtn = $('btn-copy-seed');
@@ -4333,6 +4379,13 @@ export class UI {
           this.closeModal();
           onSelectHero?.(hi);
         };
+        el.addEventListener('keydown', (e) => {
+          if (e.code === 'Enter' || e.code === 'Space') {
+            e.preventDefault();
+            e.stopPropagation();
+            el.click();
+          }
+        });
       });
       this.els.modalBox.querySelectorAll('[data-kw-region][data-kw-tx]').forEach(btn => {
         btn.onclick = () => {
@@ -6335,6 +6388,8 @@ export class UI {
             pill.dataset.wmfCnt = String(val);
             const cntEl = pill.querySelector('.wm-filter-cnt');
             if (cntEl) cntEl.textContent = `(${val})`;
+            const baseLbl = pill.dataset.wmfLbl || pill.textContent.replace(/\(\d+\)/, '').trim();
+            pill.setAttribute('aria-label', `${baseLbl} (${val})`);
           }
         }
       }
@@ -6494,12 +6549,12 @@ export class UI {
       ];
       const atlasLegendHtml = `
         <div class="wm-atlas-legend-bar" id="wm-atlas-legend">
-          <span><i class="wm-dot" style="background:#60a5fa;border:1px solid #fff"></i>${i18nT('wm.leg.castle', '城堡')}</span>
-          <span><i class="wm-dot" style="background:#fbbf24"></i>${i18nT('wm.leg.gold', '金矿')}</span>
-          <span><i class="wm-dot" style="background:#34d399"></i>${i18nT('wm.leg.sawmill', '伐木场')}</span>
-          <span><i class="wm-dot" style="background:#7dd3fc"></i>${i18nT('wm.leg.ore', '矿石')}</span>
-          <span><i class="wm-dot" style="background:#fde047"></i>${i18nT('wm.leg.obelisk', '方尖碑')}</span>
-          <span><i class="wm-dot" style="background:#fff;border:1.5px solid #1d4ed8"></i>${i18nT('wm.leg.hero', '英雄')}</span>
+          <span><i class="wm-dot is-castle" style="background:#60a5fa;border:1px solid #fff"></i>${i18nT('wm.leg.castle', '城堡')}</span>
+          <span><i class="wm-dot is-gold" style="background:#fbbf24"></i>${i18nT('wm.leg.gold', '金矿')}</span>
+          <span><i class="wm-dot is-sawmill" style="background:#34d399"></i>${i18nT('wm.leg.sawmill', '伐木场')}</span>
+          <span><i class="wm-dot is-ore" style="background:#7dd3fc"></i>${i18nT('wm.leg.ore', '矿石')}</span>
+          <span><i class="wm-dot is-obelisk" style="background:#fde047"></i>${i18nT('wm.leg.obelisk', '方尖碑')}</span>
+          <span><i class="wm-dot is-hero" style="background:#fff;border:1.5px solid #1d4ed8"></i>${i18nT('wm.leg.hero', '英雄')}</span>
         </div>`;
       const expRank = expPct >= 85
         ? (en ? '👑 Royal Cartographer' : '👑 皇家制图大师')
@@ -6511,11 +6566,11 @@ export class UI {
       this.openModal(
         `<div class="modal-title">${icon('map', 20)} ${i18nT('wm.title', '战略世界沙盘（点击任意处瞬移镜头）')}</div>
          <div class="wm-filters" role="tablist" aria-label="${i18nT('tab.atlasAria', '战略沙盘图层筛选')}">
-           ${filters.map(([k, lbl, cnt]) => `<button type="button" role="tab" aria-selected="${filter === k ? 'true' : 'false'}" class="wm-pill ${filter === k ? 'active' : ''}" data-wmf="${k}" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}" ${cnt != null ? `data-wmf-cnt="${cnt}"` : ''}>${lbl}${cnt != null ? ` <span class="wm-filter-cnt">(${cnt})</span>` : ''}</button>`).join('')}
+           ${filters.map(([k, lbl, cnt]) => `<button type="button" role="tab" aria-selected="${filter === k ? 'true' : 'false'}" class="wm-pill ${filter === k ? 'active' : ''}" data-wmf="${k}" data-wmf-lbl="${lbl}" aria-label="${lbl}${cnt != null ? ` (${cnt})` : ''}" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}" ${cnt != null ? `data-wmf-cnt="${cnt}"` : ''}>${lbl}${cnt != null ? ` <span class="wm-filter-cnt">(${cnt})</span>` : ''}</button>`).join('')}
          </div>
          <div class="worldmap-grid">
            <div class="wm-atlas-wrap">
-             <canvas id="wm-canvas" class="wm-canvas" width="${SZ}" height="${SZ}"></canvas>
+             <canvas id="wm-canvas" class="wm-canvas" width="${SZ}" height="${SZ}" role="img" aria-label="${i18nT('wm.canvasAria', '交互式战略世界沙盘画布：点击任意地块平滑飞跃镜头')}"></canvas>
              <div class="wm-hover-bar" id="wm-hover-bar"><span class="wm-hb-info">${i18nT('wm.hoverIdle', '🧭 移动鼠标测绘地块 · 点击瞬移镜头')}</span></div>
              ${atlasLegendHtml}
            </div>
@@ -6526,12 +6581,12 @@ export class UI {
                  <div style="display:flex;justify-content:space-between;font-size:11.5px"><span>🗺 ${en ? `Exploration · Realms ${(state.discoveredRegions || ['royal_heartland']).length}/5` : `大陆探索度 · 疆域 ${(state.discoveredRegions || ['royal_heartland']).length}/5`} · <small style="color:#86efac">${expRank}</small></span><b style="color:var(--gold)">${expPct}%</b></div>
                  <div style="height:5px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden"><div style="height:100%;width:${expPct}%;background:linear-gradient(90deg,#34d399,#ffd76b)"></div></div>
                </div>
-               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#fff;border:1px solid #2563eb"></i>${en ? 'Allied Heroes' : '我方英雄'}</span><b>${(state.heroes || [state.hero]).length}${en ? '' : ' 位'}</b></div>
-               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#38bdf8"></i>${en ? 'Owned / Scouted Mines' : '已占 / 未占矿场'}</span><b>${expMines.filter(m => m.data.owned).length} / ${expMines.length}</b></div>
-               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#34d399"></i>${en ? 'Scouted Landmarks' : '已探明大陆奇观'}</span><b>${expLandmarks.length}${en ? '' : ' 处'}</b></div>
-               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#f97316"></i>${en ? 'Scouted Enemy Camps' : '已探明敌军据点'}</span><b>${expEnemies.length}${en ? '' : ' 处'}</b></div>
-               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#ffd76b"></i>${en ? 'Ancient Obelisks' : '远古方尖碑进度'}</span><b>${state.obelisksVisited || 0}/${state.obeliskTotal || 3}</b></div>
-               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#ffd76b"></i>${en ? 'Map Bookmarks' : '已标记书签'}</span><b>${world.bookmarks ? world.bookmarks.size : 0}${en ? '' : ' 处'}</b></div>
+               <div class="wm-leg-row"><span><i class="wm-dot is-hero" style="background:#fff;border:1px solid #2563eb"></i>${en ? 'Allied Heroes' : '我方英雄'}</span><b>${(state.heroes || [state.hero]).length}${en ? '' : ' 位'}</b></div>
+               <div class="wm-leg-row"><span><i class="wm-dot is-ore" style="background:#38bdf8"></i>${en ? 'Owned / Scouted Mines' : '已占 / 未占矿场'}</span><b>${expMines.filter(m => m.data.owned).length} / ${expMines.length}</b></div>
+               <div class="wm-leg-row"><span><i class="wm-dot is-sawmill" style="background:#34d399"></i>${en ? 'Scouted Landmarks' : '已探明大陆奇观'}</span><b>${expLandmarks.length}${en ? '' : ' 处'}</b></div>
+               <div class="wm-leg-row"><span><i class="wm-dot is-enemy" style="background:#f97316"></i>${en ? 'Scouted Enemy Camps' : '已探明敌军据点'}</span><b>${expEnemies.length}${en ? '' : ' 处'}</b></div>
+               <div class="wm-leg-row"><span><i class="wm-dot is-obelisk" style="background:#ffd76b"></i>${en ? 'Ancient Obelisks' : '远古方尖碑进度'}</span><b>${state.obelisksVisited || 0}/${state.obeliskTotal || 3}</b></div>
+               <div class="wm-leg-row"><span><i class="wm-dot is-gold" style="background:#ffd76b"></i>${en ? 'Map Bookmarks' : '已标记书签'}</span><b>${world.bookmarks ? world.bookmarks.size : 0}${en ? '' : ' 处'}</b></div>
              </div>
              <div style="margin-top:8px">
                <div style="font-size:11px;color:var(--gold);margin-bottom:4px;font-weight:700">🗺 ${en ? 'Five Realms Atlas (Click Discovered to Glide)' : '五大疆域探索图鉴（点击已探明直达）'}</div>
@@ -6540,14 +6595,14 @@ export class UI {
                    const rx = Math.floor(fx * MW), ry = Math.floor(fy * MH);
                    const rg = getRegionAt(rx, ry, state.scenario, MW, MH);
                    const found = (state.discoveredRegions || ['royal_heartland']).includes(rg.id);
-                   return `<button type="button" class="wm-pill ${found ? 'active' : ''}" data-wm-reg="${rx},${ry}" ${found ? '' : 'disabled'} style="font-size:10.5px;padding:2px 7px">${found ? `✔ ${rg.name}` : '🔒 ???'}</button>`;
+                   return `<button type="button" class="wm-pill ${found ? 'active' : ''}" data-wm-reg="${rx},${ry}" aria-label="${found ? (en ? `Glide camera to ${rg.name}` : `镜头飞跃至${rg.name}`) : (en ? 'Undiscovered region' : '未探明疆域')}" ${found ? '' : 'disabled'} style="font-size:10.5px;padding:2px 7px">${found ? `✔ ${rg.name}` : '🔒 ???'}</button>`;
                  }).join('')}
                </div>
              </div>
              <div style="margin-top:8px">
                <div style="font-size:11px;color:var(--gold);margin-bottom:5px;font-weight:700">${en ? 'Quick Camera Waypoints' : '快捷镜头定位'}</div>
                <div style="display:flex;gap:5px;flex-wrap:wrap">
-                 ${waypoints.slice(0, 6).map(wp => `<button class="btn-gold btn-sm" data-wm-jump="${wp.x},${wp.y}">${wp.label}</button>`).join('')}
+                 ${waypoints.slice(0, 6).map(wp => `<button type="button" class="btn-gold btn-sm" data-wm-jump="${wp.x},${wp.y}" aria-label="${en ? `Glide camera to ${wp.label} (${wp.x}, ${wp.y})` : `镜头定位至 ${wp.label} (${wp.x}, ${wp.y})`}">${wp.label}</button>`).join('')}
                </div>
              </div>
              <div style="font-size:11.5px;color:var(--text-dim);margin-top:10px;line-height:1.6">
@@ -6557,10 +6612,10 @@ export class UI {
              </div>
            </div>
          </div>
-         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${i18nT('wm.close', '关闭沙盘')}</button></div>`
+         <div class="modal-btns"><button type="button" id="btn-close-modal" class="btn-gold">${i18nT('wm.close', '关闭沙盘')}</button></div>`
       );
       draw();
-      if (hoverTile) updateHoverBar();
+      updateHoverBar();
       $('btn-close-modal').onclick = () => this.closeModal();
       this.els.modalBox.querySelectorAll('[data-wmf]').forEach(b => {
         b.onclick = () => { filter = b.dataset.wmf; render(); };
