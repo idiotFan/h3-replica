@@ -686,9 +686,11 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
   const hasCitadel = !!upgrades.citadel || !!upgrades.castle_keep;
   const hasKeep = !!upgrades.castle_keep;
   const hasCapitol = !!upgrades.capitol;
-  const hasMage2 = !!upgrades.mage_guild_2 || !!upgrades.mage_guild_3;
-  const hasMage3 = !!upgrades.mage_guild_3;
+  const mageLv = Number(upgrades.mage_guild) || (upgrades.mage_guild_3 ? 3 : (upgrades.mage_guild_2 ? 2 : 0));
+  const hasMage2 = mageLv >= 2;
+  const hasMage3 = mageLv >= 3;
   const hasGrail = !!upgrades.grail_shrine;
+  const hasBarracks2 = !!upgrades.barracks2 || !!upgrades.barracksUpgraded || hasKeep;
 
   // 1) 三级阶梯倒角石砌台基 + 吊桥前暖色卵石前庭广场（紧凑贴合地块，绝不越界！）
   addMesh(g, boxG(3.36, 0.10, 3.36), plinthMat, 0, 0.05, 0);
@@ -783,6 +785,19 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     addMesh(g, boxG(0.24, 0.045, 0.17), trimMat, mx, gateTopY + 0.29, 1.62, false);
     if (enemy) {
       addMesh(g, coneG(0.032, 0.16, 4), darkIronMat, mx, gateTopY + 0.39, 1.62, false);
+    }
+  }
+  if (enemy) {
+    // 暗黑要塞门楼双角弯刺与炽红锻炉垛口缝光（强化剪影识别度且防暗压）
+    for (const hx of [-0.62, 0.62]) {
+      const hBase = addMesh(g, cylG(0.045, 0.06, 0.14, 6), darkIronMat, hx, gateTopY + 0.18, 1.60, false);
+      hBase.rotation.z = hx > 0 ? -0.32 : 0.32;
+      const hTip = addMesh(g, coneG(0.042, 0.28, 5), darkIronMat, hx + (hx > 0 ? 0.05 : -0.05), gateTopY + 0.36, 1.60, false);
+      hTip.rotation.z = hx > 0 ? -0.50 : 0.50;
+    }
+    for (const fx of [-0.20, 0.20]) {
+      const fSlit = addMesh(g, boxG(0.06, 0.18, 0.06), winMat, fx, gateTopY - 0.18, 1.66, false);
+      fSlit.userData.lamp = true;
     }
   }
   // 门洞深处（紧凑圆拱轮廓）+ 铁闸门栅栏与尖齿
@@ -973,6 +988,44 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
   // 5) 四角圆柱箭塔 + 八角石基座 + 叠涩挑廊 + 陡峭尖顶 + 山花老虎窗 + 阵营尖塔冠饰
   const spireH = hasKeep ? 1.24 : (hasCitadel ? 1.12 : 1.02);
   const flags = [];
+  // 精锐兵营 / 皇家巨城升级里程碑（barracks2 / castle_keep）：门楼双侧鎏金盾徽浮雕牌 + 迎风飘扬双燕尾皇家军旗！
+  if (hasBarracks2 && !enemy) {
+    for (const sx of [-1, 1]) {
+      const px = sx * 0.56;
+      // 门楼半八角塔柱正面鎏金皇家盾徽牌 + 交叉金枪饰条
+      const plaqueY = gateTopY - 0.54;
+      for (const tilt of [-0.52, 0.52]) {
+        const bar = addMesh(g, boxG(0.26, 0.022, 0.020), goldMat, px, plaqueY, 1.732, false);
+        bar.rotation.z = tilt;
+      }
+      const pFrame = addMesh(g, getShieldCrestGeo(), goldMat, px, plaqueY, 1.745, false);
+      pFrame.scale.set(1.06, 1.06, 0.72);
+      const pField = addMesh(g, getShieldCrestGeo(), bannerMat, px, plaqueY, 1.762, false);
+      pField.scale.set(0.76, 0.76, 0.76);
+      addMesh(g, octG(0.042), goldMat, px, plaqueY + 0.01, 1.786, false);
+
+      // 外城前墙女墙对称高耸双燕尾皇家战旗（对称护卫门楼左右，清晰凌空飘拂且与门楼双塔/角塔零穿模！）
+      const fx = sx * 0.88, fz = 1.41;
+      const fBaseY = wallTopY + 0.10;
+      addMesh(g, cylG(0.018, 0.022, 1.08, 6), goldMat, fx, fBaseY + 0.54, fz, false);
+      addMesh(g, torG(0.030, 0.010, 5, 10), goldMat, fx, fBaseY + 1.04, fz, false).rotation.x = Math.PI / 2;
+      addMesh(g, coneG(0.034, 0.14, 4), goldMat, fx, fBaseY + 1.13, fz, false);
+      const twinPivot = new THREE.Group();
+      twinPivot.position.set(fx, fBaseY + 0.88, fz);
+      const dir = sx;
+      addMesh(twinPivot, plnG(0.30, 0.20), bannerMat, dir * 0.15, 0, 0, false);
+      addMesh(twinPivot, boxG(0.30, 0.018, 0.012), goldMat, dir * 0.15, 0.095, 0, false);
+      addMesh(twinPivot, boxG(0.30, 0.018, 0.012), goldMat, dir * 0.15, -0.095, 0, false);
+      // 燕尾分叉双飘带
+      const tailTop = addMesh(twinPivot, plnG(0.16, 0.072), bannerMat, dir * 0.36, 0.055, 0, false);
+      tailTop.rotation.z = dir * 0.12;
+      const tailBot = addMesh(twinPivot, plnG(0.16, 0.072), bannerMat, dir * 0.36, -0.055, 0, false);
+      tailBot.rotation.z = -dir * 0.12;
+      addMesh(twinPivot, octG(0.036), goldMat, dir * 0.15, 0, 0.014, false);
+      g.add(twinPivot);
+      flags.push(twinPivot);
+    }
+  }
   for (const [tx, tz] of [[-1.34, -1.34], [1.34, -1.34], [-1.34, 1.34], [1.34, 1.34]]) {
     const outAng = Math.atan2(tx, tz);
     // 阶梯八角塔基座
@@ -1192,29 +1245,47 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     addMesh(g, octG(0.11), goldMat, cx, cBaseY + 1.74, cz, false);
   }
 
-  // 8) 魔法塔升级里程碑（Mage Guild II 紫色星界尖塔 -> Mage Guild III 宏伟星界大法师观测塔！）
+  // 8) 魔法塔升级里程碑（Mage Guild II 紫色星界尖塔 + 悬浮蓝宝奥术晶球与鎏金星盘环 -> Mage Guild III 大法师观测塔！）
   if (hasMage2) {
     const mx = -0.84, mz = -0.74;
     const mageRoofMat = matL(0xffffff, { map: getRoofTexture('#5c2c96'), roughness: 0.50, metalness: 0.18, envMapIntensity: 0.44 });
     const crystalMat = matL(0xd8b4fe, { emissive: 0xa855f7, emissiveIntensity: 1.05, envMapIntensity: 0.45 });
+    const sapphireOrbMat = matL(0x7dd3fc, { emissive: 0x38bdf8, emissiveIntensity: 1.18, roughness: 0.22, metalness: 0.18, envMapIntensity: 0.45 });
     const mHeight = hasMage3 ? 3.15 : 2.55;
     addMesh(g, cylG(0.27, 0.35, mHeight, 8), wallMat, mx, 0.31 + mHeight / 2, mz);
     const mTopY = 0.31 + mHeight;
     addMesh(g, cylG(0.35, 0.31, 0.12, 8), trimMat, mx, mTopY, mz, false);
+    addMesh(g, torG(0.35, 0.028, 6, 16), goldMat, mx, mTopY + 0.06, mz, false).rotation.x = Math.PI / 2;
     // 发光秘法拱窗
-    const mw = addMesh(g, boxG(0.12, 0.26, 0.08), crystalMat, mx, mTopY - 0.55, mz + 0.29, false);
+    const mw = addMesh(g, boxG(0.12, 0.26, 0.08), sapphireOrbMat, mx, mTopY - 0.55, mz + 0.29, false);
     mw.userData.lamp = true;
     addMesh(g, coneG(0.42, hasMage3 ? 1.15 : 0.92, 8), mageRoofMat, mx, mTopY + (hasMage3 ? 0.62 : 0.50), mz);
-    const orbY = mTopY + (hasMage3 ? 1.42 : 1.15);
-    const orb = addMesh(g, octG(hasMage3 ? 0.22 : 0.17), crystalMat, mx, orbY, mz, false);
-    orb.userData.lamp = true;
+    const orbY = mTopY + (hasMage3 ? 1.44 : 1.18);
+    // 悬浮蓝宝石奥术水晶球 + 外部棱面辉晶 + 鎏金星盘环（Mage Guild >= 2 立即显现！）
+    const astrolabe = new THREE.Group();
+    astrolabe.position.set(mx, orbY, mz);
+    const orbCore = addMesh(astrolabe, sphG(hasMage3 ? 0.16 : 0.13, 10, 8), sapphireOrbMat, 0, 0, 0, false);
+    orbCore.userData.lamp = true;
+    const orbShell = addMesh(astrolabe, octG(hasMage3 ? 0.21 : 0.17), crystalMat, 0, 0, 0, false);
+    orbShell.rotation.set(0.4, Math.PI / 4, 0.25);
+    orbShell.userData.lamp = true;
+    const astroRing = addMesh(astrolabe, torG(hasMage3 ? 0.36 : 0.29, 0.024, 6, 20), goldMat, 0, 0, 0, false);
+    astroRing.rotation.set(Math.PI / 3, 0.4, 0);
+    for (let ni = 0; ni < 4; ni++) {
+      const na = (ni / 4) * Math.PI * 2;
+      const rad = hasMage3 ? 0.36 : 0.29;
+      addMesh(astroRing, octG(0.038), goldMat, Math.cos(na) * rad, Math.sin(na) * rad, 0, false);
+    }
+    const innerSapphireRing = addMesh(astrolabe, torG(hasMage3 ? 0.27 : 0.22, 0.016, 6, 16), sapphireOrbMat, 0, 0, 0, false);
+    innerSapphireRing.rotation.set(-Math.PI / 3.5, -0.45, 0.25);
+    innerSapphireRing.userData.lamp = true;
+    g.add(astrolabe);
+    g.userData.mageAstrolabe = astrolabe;
     if (hasMage3) {
-      // III 级魔法塔：双斜交鎏金星界法环 + 三座悬浮晶簇护塔小尖峰
-      const r1 = addMesh(g, torG(0.34, 0.025, 6, 18), goldMat, mx, orbY, mz, false);
-      r1.rotation.set(Math.PI / 3, 0.4, 0);
-      const r2 = addMesh(g, torG(0.28, 0.02, 6, 16), crystalMat, mx, orbY, mz, false);
-      r2.rotation.set(-Math.PI / 3, -0.5, 0.3);
-      r2.userData.lamp = true;
+      // III 级魔法塔：额外星界紫金正交环 + 三座护塔小尖峰
+      const r3 = addMesh(astrolabe, torG(0.42, 0.018, 6, 20), crystalMat, 0, 0, 0, false);
+      r3.rotation.set(Math.PI / 2.2, 0.8, 0.4);
+      r3.userData.lamp = true;
       for (let pi = 0; pi < 3; pi++) {
         const pa = (pi / 3) * Math.PI * 2 + 0.4;
         addMesh(g, cylG(0.06, 0.08, 0.44, 6), trimMat, mx + Math.cos(pa) * 0.34, mTopY + 0.16, mz + Math.sin(pa) * 0.34, false);
@@ -1223,23 +1294,39 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     }
   }
 
-  // 9) 圣杯神殿升级里程碑（金色圣杯穹冠 + 双层旋转圣环 + 自定义羽化体积圣光柱！）
+  // 9) 圣杯神殿升级里程碑（灿烂鎏金圣杯太阳芒冠 + 主堡四角圣所鎏金圣火灯盆 + 自定义羽化体积圣光柱！）
   if (hasGrail) {
     const beamMat = makeGrailBeamMaterial(0xffe484, 0.52);
     shaderMats.push(beamMat);
     const beam = addMesh(g, cylG(0.22, 0.68, 6.2, 16, true), beamMat, 0, apexY + 2.4, 0, false);
     beam.userData.lamp = true;
-    // 主堡四角金色圣杯尖塔冠饰
-    for (const [gx, gz] of [[-0.64, -0.64], [0.64, -0.64], [-0.64, 0.64], [0.64, 0.64]]) {
-      addMesh(g, coneG(0.08, 0.42, 6), goldMat, gx, keepTop + 0.34, gz, false);
+    // 主堡四向正中女墙圣杯圣所鎏金灯笼火盆（石台 + 鎏金火钵 + 跃动圣火核 + 鎏金小亭顶，错开四角哨塔零穿模，接入 braziers 活火摇曳！）
+    for (const [gx, gz] of [[0, 0.76], [0, -0.76], [-0.76, 0], [0.76, 0]]) {
+      const bY = keepTop + 0.12;
+      addMesh(g, cylG(0.095, 0.125, 0.22, 8), marbleMat, gx, bY + 0.11, gz, false);
+      addMesh(g, cylG(0.115, 0.08, 0.09, 8), goldMat, gx, bY + 0.26, gz, false);
+      addMesh(g, torG(0.115, 0.018, 6, 12), goldMat, gx, bY + 0.30, gz, false).rotation.x = Math.PI / 2;
+      const sFlame = addMesh(g, octG(0.082), torchCoreMat, gx, bY + 0.37, gz, false);
+      sFlame.userData.lamp = true;
+      braziers.push(sFlame);
+      addMesh(g, coneG(0.105, 0.16, 6), goldMat, gx, bY + 0.52, gz, false);
     }
+    // 灿烂鎏金圣杯太阳芒冠（8 道放射状太阳金芒 + 双层旋转圣环 + 中央圣杯辉晶）
     const grailHalo = new THREE.Group();
     grailHalo.position.set(0, apexY + 0.42, 0);
     grailHalo.rotation.x = Math.PI / 2;
     addMesh(grailHalo, torG(0.62, 0.038, 8, 24), goldMat, 0, 0, 0, false);
+    for (let ri = 0; ri < 8; ri++) {
+      const ra = (ri / 8) * Math.PI * 2;
+      const rayLen = ri % 2 === 0 ? 0.28 : 0.19;
+      const ray = addMesh(grailHalo, coneG(0.038, rayLen, 4), goldMat, Math.cos(ra) * (0.64 + rayLen * 0.42), Math.sin(ra) * (0.64 + rayLen * 0.42), 0, false);
+      ray.rotation.z = ra - Math.PI / 2;
+    }
     const innerH = addMesh(grailHalo, torG(0.42, 0.022, 6, 20), winMat, 0, 0, 0, false);
     innerH.rotation.x = 0.45;
     innerH.userData.lamp = true;
+    const crownGem = addMesh(grailHalo, octG(0.105), torchCoreMat, 0, 0, 0, false);
+    crownGem.userData.lamp = true;
     g.add(grailHalo);
     g.userData.grailHalo = grailHalo;
   }
