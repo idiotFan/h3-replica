@@ -1335,9 +1335,9 @@ export function localizeBattleLogText(msg) {
   };
   let m;
   if ((m = s.match(/^[-—\s]*第\s*(\d+)\s*回合[-—\s]*$/))) return `— Round ${m[1]} —`;
-  if ((m = s.match(/^(?:【(反击|连击)】)?(.+?)(射击|攻击)(.+?)，造成\s*(\d+)\s*伤害(（幸运一击）)?(?:，击杀\s*(\d+))?$/))) {
+  if ((m = s.match(/^(?:【(反击|连击)】)?(.+?)\s*(射击|攻击|反击)\s*(.+?)，造成\s*(\d+)\s*伤害(（幸运一击）)?(?:，击杀\s*(\d+))?$/))) {
     const pre = m[1] === '反击' ? '[Retal] ' : (m[1] === '连击' ? '[Double] ' : '');
-    const verb = m[3] === '射击' ? 'shot' : 'struck';
+    const verb = m[3] === '射击' ? 'shot' : (m[3] === '反击' ? 'counterattacked' : 'struck');
     const luck = m[6] ? ' (Lucky!)' : '';
     const k = m[7] ? `, slew ${m[7]}` : '';
     return `${pre}${u(m[2])} ${verb} ${u(m[4])} for ${m[5]} DMG${luck}${k}`;
@@ -1861,7 +1861,7 @@ const BATTLE_TITLE_EN = {
   '枪兵': 'Pikemen', '精锐枪兵': 'Halberdiers', '弓箭手': 'Archers', '神射手': 'Marksmen',
   '狮鹫': 'Griffins', '皇家狮鹫': 'Royal Griffins', '剑士': 'Swordsmen', '十字军': 'Crusaders',
   '骑士': 'Champions', '精英骑士': 'Paladins', '圣殿天使': 'Archangels',
-  '恶狼': 'Dire Wolves', '荒原狼群': 'Dire Wolf Pack', '骷髅兵': 'Skeletons', '兽人': 'Orcs',
+  '恶狼': 'Dire Wolves', '狼群': 'Dire Wolves', '荒原狼群': 'Dire Wolf Pack', '骷髅兵': 'Skeletons', '兽人': 'Orcs',
   '幽灵': 'Wraiths', '黑龙': 'Black Dragon', '黑龙巢穴': 'Black Dragon Lair',
   '暗影堡垒': 'Shadow Fortress', '暗黑堡垒': 'Shadow Fortress', '暗影领主': 'Shadow Lord', '暗影骑士': 'Shadow Knight',
   '暗影亲王要塞': 'Shadow Prince Fortress', '双王堡垒': 'Twin-Crown Citadel', '北方暗影要塞': 'Northern Shadow Fortress',
@@ -2332,17 +2332,25 @@ export function applyStaticI18n() {
   setTipAria('#btn-worldmap', 'map.worldmapTip');
   setTipAria('#minimap', 'map.minimapTip');
   setTip('#minimap canvas', 'map.minimapTip');
-  setTip('#btn-wait', 'bat.tip.wait');
-  setTip('#btn-defend', 'bat.tip.defend');
-  setTip('#btn-spell', 'bat.tip.spell');
-  setTip('#btn-hero-ult', 'bat.tip.ult');
-  setTip('#btn-auto', 'bat.tip.auto');
-  setTip('#btn-quick-resolve', 'bat.tip.quick');
-  setTip('#btn-speed', 'bat.tip.speed');
-  setTip('#btn-retreat', 'bat.tip.retreat');
-  setTip('#btn-log-toggle', 'bat.tip.log');
-  setTip('#btn-cam-preset', 'bat.tip.cam');
-  setTip('#btn-threat-all', 'bat.tip.threat');
+  const setBattleTip = (sel, key) => {
+    const el = document.querySelector(sel);
+    if (!el) return;
+    const val = t(key);
+    el.setAttribute('aria-label', val);
+    if (el.dataset.btipBound === '1') el.removeAttribute('title');
+    else el.title = val;
+  };
+  setBattleTip('#btn-wait', 'bat.tip.wait');
+  setBattleTip('#btn-defend', 'bat.tip.defend');
+  setBattleTip('#btn-spell', 'bat.tip.spell');
+  setBattleTip('#btn-hero-ult', 'bat.tip.ult');
+  setBattleTip('#btn-auto', 'bat.tip.auto');
+  setBattleTip('#btn-quick-resolve', 'bat.tip.quick');
+  setBattleTip('#btn-speed', 'bat.tip.speed');
+  setBattleTip('#btn-retreat', 'bat.tip.retreat');
+  setBattleTip('#btn-log-toggle', 'bat.tip.log');
+  setBattleTip('#btn-cam-preset', 'bat.tip.cam');
+  setBattleTip('#btn-threat-all', 'bat.tip.threat');
   setText('#btn-worldmap', 'map.worldmap');
   document.querySelectorAll('[data-i18n]').forEach(el => {
     el.textContent = t(el.dataset.i18n);

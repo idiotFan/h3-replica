@@ -76,6 +76,22 @@ export class UI {
     }
 
     // 绑定按钮
+    this._lastTouchAt = 0;
+    this._modalRerender = null;
+    this._isRerenderingModal = false;
+    this._spellMenuRender = null;
+    if (typeof document !== 'undefined') {
+      document.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'touch') {
+          this._lastTouchAt = performance.now();
+          this.hideTooltip();
+        }
+      }, { passive: true, capture: true });
+      document.addEventListener('touchstart', () => {
+        this._lastTouchAt = performance.now();
+        this.hideTooltip();
+      }, { passive: true, capture: true });
+    }
     $('btn-endturn').onclick = () => handlers.onEndTurn();
     this.els.btnWait.onclick = () => handlers.onWait();
     this.els.btnDefend.onclick = () => handlers.onDefend();
@@ -1711,39 +1727,53 @@ export class UI {
     this.els.btnSpell.textContent = spellText || i18nT('spell.title', '魔法书');
     this.els.btnSpell.classList.toggle('btn-spell-ready', !!spell);
     const defPct = Math.round(((DIFF?.defendBonus || 1.30) - 1) * 100);
-    this.els.btnWait.title = i18nT('bat.tip.wait', '等待 (W)：暂缓行动至本回合后段，按速度逆序后手反制');
-    this.els.btnDefend.title = en
+    const setBtnTip = (el, txt) => {
+      if (!el) return;
+      el.setAttribute('aria-label', txt);
+      if (el.dataset.btipBound === '1') el.removeAttribute('title');
+      else el.title = txt;
+    };
+    setBtnTip(this.els.btnWait, i18nT('bat.tip.wait', '等待 (W)：暂缓行动至本回合后段，按速度逆序后手反制'));
+    setBtnTip(this.els.btnDefend, en
       ? `Defend (D): End turn early and gain +${defPct}% DEF until next action`
-      : `防御 (D)：结束本回合行动，防御力 +${defPct}% 直至下次行动`;
-    this.els.btnSpell.title = i18nT('bat.tip.spell', '魔法书 (S)：展开四系元素法术书（1–6 键快速施放）');
-    if (this.els.btnAuto) this.els.btnAuto.title = i18nT('bat.tip.auto', '自动战斗 (A)：切换 AI 接管战术指挥，随时按 A 接管');
-    if (this.els.btnQuick) this.els.btnQuick.title = i18nT('bat.tip.quick', '一键速战 (Q)：立即演算并结算本场剩余战局');
-    if (this.els.btnSpeed) this.els.btnSpeed.title = i18nT('bat.tip.speed', '战斗倍速 (F)：在 1x / 2x / 3x 动画速度间循环切换');
-    const retBtn = $('btn-retreat');
-    if (retBtn) retBtn.title = i18nT('bat.tip.retreat', '战术撤退 (R)：损失 25% 兵力撤回城堡（保留英雄与宝物）');
-    const logBtn = $('btn-log-toggle');
-    if (logBtn) logBtn.title = i18nT('bat.tip.log', '战斗日志 (L)：展开或收起分类战术交锋记录');
-    const camBtn = $('btn-cam-preset');
-    if (camBtn) camBtn.title = i18nT('bat.tip.cam', '战场视角 (V)：循环切换标准 / 低空电影 / 高空全局视角');
-    const thrBtn = $('btn-threat-all');
-    if (thrBtn) thrBtn.title = i18nT('bat.tip.threat', '敌军威胁 (T)：高亮全部敌军移动与攻击覆盖格');
+      : `防御 (D)：结束本回合行动，防御力 +${defPct}% 直至下次行动`);
+    setBtnTip(this.els.btnSpell, i18nT('bat.tip.spell', '魔法书 (S)：展开四系元素法术书（1–6 键快速施放）'));
+    setBtnTip(this.els.btnAuto, i18nT('bat.tip.auto', '自动战斗 (A)：切换 AI 接管战术指挥，随时按 A 接管'));
+    setBtnTip(this.els.btnQuick, i18nT('bat.tip.quick', '一键速战 (Q)：立即演算并结算本场剩余战局'));
+    setBtnTip(this.els.btnSpeed, i18nT('bat.tip.speed', '战斗倍速 (F)：在 1x / 2x / 3x 动画速度间循环切换'));
+    setBtnTip($('btn-retreat'), i18nT('bat.tip.retreat', '战术撤退 (R)：损失 25% 兵力撤回城堡（保留英雄与宝物）'));
+    setBtnTip($('btn-log-toggle'), i18nT('bat.tip.log', '战斗日志 (L)：展开或收起分类战术交锋记录'));
+    setBtnTip($('btn-cam-preset'), i18nT('bat.tip.cam', '战场视角 (V)：循环切换标准 / 低空电影 / 高空全局视角'));
+    setBtnTip($('btn-threat-all'), i18nT('bat.tip.threat', '敌军威胁 (T)：高亮全部敌军移动与攻击覆盖格'));
     if (this.els.btnUlt) {
       this.els.btnUlt.disabled = !ult;
       if (ultText) this.els.btnUlt.textContent = ultText;
+      let uTip;
       if (en) {
         const clsMatch = Object.values(HERO_CLASSES).find(hc => hc.ultimate?.desc && hc.ultimate.desc === ultTitle);
         const enDesc = clsMatch ? heroClassCodexInfo(clsMatch).ultDesc : '';
-        this.els.btnUlt.title = enDesc ? `Hero Ultimate (E): ${enDesc}` : i18nT('bat.tip.ult', 'Hero Ultimate (E): Unleash class signature trump card (1/battle)');
+        uTip = enDesc ? `Hero Ultimate (E): ${enDesc}` : i18nT('bat.tip.ult', 'Hero Ultimate (E): Unleash class signature trump card (1/battle)');
       } else {
-        this.els.btnUlt.title = ultTitle || i18nT('bat.tip.ult', '英雄绝技 (E)：释放当前职业专属战场王牌（每战一次）');
+        uTip = ultTitle || i18nT('bat.tip.ult', '英雄绝技 (E)：释放当前职业专属战场王牌（每战一次）');
       }
+      this.els.btnUlt.title = uTip;
+      this.els.btnUlt.setAttribute('aria-label', uTip);
     }
   }
 
   // ---------- 魔法书菜单（4 学派页签 + 魔法塔解锁阶位 + 实时伤害/魔耗精算） ----------
   isSpellMenuOpen() { return !!$('spell-menu'); }
+  refreshSpellMenuI18n() {
+    if (this.isSpellMenuOpen() && typeof this._spellMenuRender === 'function') {
+      this._spellMenuRender();
+      return true;
+    }
+    return false;
+  }
   closeSpellMenu({ restoreFocus = true } = {}) {
+    if (this._preserveSpellMenuDuringLangSync) return false;
     const m = $('spell-menu');
+    this._spellMenuRender = null;
     this.hideTooltip();
     if (!m) return false;
     m.remove();
@@ -1775,14 +1805,6 @@ export class UI {
     m.setAttribute('role', 'dialog');
     m.setAttribute('aria-label', i18nT('spell.title', '魔法书'));
     const overcharged = !!(meta?.mpMax && heroMp > meta.mpMax);
-    const bonusChips = [
-      (meta?.spellPct > 0) && `<span class="gr-bonus-chip is-pow">${getLang() === 'en' ? `Power +${meta.spellPct}%` : `法威 +${meta.spellPct}%`}</span>`,
-      (meta?.healPct > 0) && `<span class="gr-bonus-chip is-heal">${getLang() === 'en' ? `Heal +${meta.healPct}%` : `治疗 +${meta.healPct}%`}</span>`,
-      (meta?.mpDiscount > 0) && `<span class="gr-bonus-chip is-mp">${getLang() === 'en' ? `Cost -${meta.mpDiscount} MP` : `耗魔 -${meta.mpDiscount}`}</span>`,
-    ].filter(Boolean);
-    const bonusHtml = bonusChips.length
-      ? `<span class="gr-bonus-strip">${bonusChips.join('')}</span>`
-      : '';
     const SPELL_SCOPE = {
       fireball: { key: 'sp.scope.blast7', fb: '7格爆炸', cls: 'aoe' },
       meteor:   { key: 'sp.scope.blast7', fb: '7格爆炸', cls: 'aoe' },
@@ -1799,6 +1821,15 @@ export class UI {
     }
     const render = () => {
       const en = getLang() === 'en';
+      m.setAttribute('aria-label', i18nT('spell.title', '魔法书'));
+      const bonusChips = [
+        (meta?.spellPct > 0) && `<span class="gr-bonus-chip is-pow">${en ? `Power +${meta.spellPct}%` : `法威 +${meta.spellPct}%`}</span>`,
+        (meta?.healPct > 0) && `<span class="gr-bonus-chip is-heal">${en ? `Heal +${meta.healPct}%` : `治疗 +${meta.healPct}%`}</span>`,
+        (meta?.mpDiscount > 0) && `<span class="gr-bonus-chip is-mp">${en ? `Cost -${meta.mpDiscount} MP` : `耗魔 -${meta.mpDiscount}`}</span>`,
+      ].filter(Boolean);
+      const bonusHtml = bonusChips.length
+        ? `<span class="gr-bonus-strip">${bonusChips.join('')}</span>`
+        : '';
       const entries = allSpells.filter(([k]) => {
         if (curSchool === 'all') return true;
         return (SPELL_META[k]?.school || 'air') === curSchool;
@@ -1869,6 +1900,7 @@ export class UI {
         el.onclick = () => { if (!el.classList.contains('disabled')) this.h.onSelectSpell(el.dataset.spell); };
       });
     };
+    this._spellMenuRender = render;
     render();
     document.body.appendChild(m);
   }
@@ -1930,6 +1962,18 @@ export class UI {
       clsBtn.title = closeTip;
       clsBtn.setAttribute('aria-label', closeTip);
     }
+    const en = getLang() === 'en';
+    log.querySelectorAll('.bl-round-divider').forEach(div => {
+      const rn = div.dataset.round;
+      const lblEl = div.querySelector('.bl-rd-lbl');
+      if (rn && lblEl) {
+        lblEl.textContent = i18nT('bl.roundDivider', '— 第 {n} 回合 —').replace('{n}', rn);
+      }
+    });
+    log.querySelectorAll('.log-line[data-raw-msg]').forEach(line => {
+      const raw = line.dataset.rawMsg;
+      if (raw) line.textContent = en ? localizeBattleLogText(raw) : raw;
+    });
     this._updateBattleLogCounts(log);
   }
   _resetBattleLog(log) {
@@ -2038,6 +2082,7 @@ export class UI {
       const cat = this._classifyBattleLog(raw, cls);
       d.className = `log-line ${cls} ${cat}`.trim();
       d.dataset.cat = cat;
+      d.dataset.rawMsg = raw;
       d.textContent = getLang() === 'en' ? localizeBattleLogText(raw) : raw;
     }
     log.appendChild(d);
@@ -2089,7 +2134,8 @@ export class UI {
   }
 
   // ---------- 战术提示（自动视口边缘防裁切，精确补偿 transform: translate(16px, -100%)） ----------
-  showTooltip(x, y, html) {
+  showTooltip(x, y, html, opts = {}) {
+    if (!opts?.allowTouch && performance.now() - (this._lastTouchAt || 0) < 420) return;
     const t = $('tooltip');
     if (!t) return;
     t.innerHTML = html;
@@ -2433,7 +2479,14 @@ export class UI {
   }
 
   // ---------- 模态框 ----------
+  refreshOpenModalI18n() {
+    if (!this.isModalOpen() || typeof this._modalRerender !== 'function') return false;
+    this._isRerenderingModal = true;
+    try { this._modalRerender(); } finally { this._isRerenderingModal = false; }
+    return true;
+  }
   openModal(html) {
+    if (!this._isRerenderingModal) this._modalRerender = null;
     const wasOpen = this.isModalOpen();
     if (!wasOpen) {
       const act = document.activeElement;
@@ -2448,6 +2501,7 @@ export class UI {
     this.els.modal.classList.remove('hidden');
   }
   closeModal() {
+    this._modalRerender = null;
     this.hideTooltip();
     this.stopConfetti();
     const wasOpen = !this.els.modal.classList.contains('hidden');
@@ -3484,6 +3538,7 @@ export class UI {
           render();
         };
       });
+      this._modalRerender = render;
     };
     render();
   }
@@ -4012,6 +4067,7 @@ export class UI {
           render();
         };
       });
+      this._modalRerender = render;
     };
     render();
   }
@@ -4244,6 +4300,7 @@ export class UI {
       const pv = $('br-prev'), nx = $('br-next');
       if (pv) pv.onclick = () => { if (idx < history.length - 1) { idx++; render(); } };
       if (nx) nx.onclick = () => { if (idx > 0) { idx--; render(); } };
+      this._modalRerender = render;
     };
     render();
   }
@@ -4557,6 +4614,7 @@ export class UI {
       const prev = $('kh-prev'), next = $('kh-next');
       if (prev) prev.onclick = () => { if (histIdx < history.length - 1) { histIdx++; renderKingdom(); } };
       if (next) next.onclick = () => { if (histIdx > 0) { histIdx--; renderKingdom(); } };
+      this._modalRerender = renderKingdom;
     };
     renderKingdom();
   }
@@ -5524,6 +5582,7 @@ export class UI {
       }
       const clrBtn = $('btn-codex-clear');
       if (clrBtn) clrBtn.onclick = () => { query = ''; playRichSfx('ui_tab'); render(); };
+      this._modalRerender = render;
     };
     render();
   }
@@ -5659,6 +5718,7 @@ export class UI {
       this.els.modalBox.querySelectorAll('[data-achf]').forEach(btn => {
         btn.onclick = () => { playRichSfx('ui_tab'); filter = btn.dataset.achf; render(); };
       });
+      this._modalRerender = render;
     };
     render();
   }
@@ -6793,6 +6853,7 @@ export class UI {
         };
       }
       updateHoverBar();
+      this._modalRerender = render;
     };
     render();
   }
@@ -6922,6 +6983,7 @@ export class UI {
           if (onCast?.(btn.dataset.adv)) this.closeModal();
         };
       });
+      this._modalRerender = render;
     };
     render();
   }
@@ -7355,19 +7417,13 @@ export class UI {
       btn.onclick = () => {
         playRichSfx('ui_tab');
         setLang(btn.dataset.lang);
-        const achBtn = $('btn-start-ach');
-        if (achBtn) {
-          const pr = achievementProgress();
-          const rk = getCommanderRank();
-          achBtn.title = getLang() === 'en'
-            ? `Commander Rank: ${rankTitle(rk.title)} (${pr.done}/${pr.total} Achievements)`
-            : `当前军衔：${rk.title}（成就 ${pr.done}/${pr.total}）`;
-        }
+        this.syncStartProgressTooltips();
         this.renderStartPickers();
-        onLangChange?.();
-        this.openSettings({ ...opts, muted: m, dayLocked: dl, colorblind: cb, quality: curQ, uiScale: curSc, flashSlot: null });
+        if (onLangChange) onLangChange();
+        else this.openSettings({ ...opts, muted: m, dayLocked: dl, colorblind: cb, quality: curQ, uiScale: curSc, flashSlot: null });
       };
     });
+    this._modalRerender = () => this.openSettings({ ...opts, muted: m, dayLocked: dl, colorblind: cb, quality: curQ, uiScale: curSc, flashSlot: null });
     this.els.modalBox.querySelectorAll('[data-slot-save]').forEach(btn => {
       btn.onclick = () => {
         const sNum = Number(btn.dataset.slotSave);
