@@ -1078,9 +1078,25 @@ export class Minimap {
         c.stroke();
         c.fillStyle = coreCol;
         c.fillRect(cx - 0.65, cy - 0.65, 1.3, 1.3);
+      } else if (o.kind === 'enemyHero') {
+        // Wave 61：紧凑小地图敌方领主绯红威慑菱徽（暗墨描边 + 脉冲绯红告警环 + 粉白星芯，一眼区分普通野怪）
+        c.save();
+        c.strokeStyle = `rgba(248, 113, 113, ${(0.55 + radarWave1 * 0.35).toFixed(2)})`;
+        c.lineWidth = 1.0;
+        c.beginPath();
+        c.arc(cx, cy, 4.1 + (1 - radarWave1) * 1.4, 0, Math.PI * 2);
+        c.stroke();
+        drawDiamond(c, cx, cy, 3.15);
+        c.fillStyle = '#ef4444';
+        c.fill();
+        c.strokeStyle = 'rgba(12, 8, 10, 0.90)';
+        c.lineWidth = 0.95;
+        c.stroke();
+        c.fillStyle = '#fecaca';
+        c.fillRect(cx - 0.7, cy - 0.7, 1.4, 1.4);
+        c.restore();
       } else {
         if (o.kind === 'monster') c.fillStyle = '#e05545';
-        else if (o.kind === 'enemyHero') c.fillStyle = '#ff5a4a';
         else c.fillStyle = '#ffe9b0';
         const sz = 3;
         c.fillRect(cx - sz / 2, cy - sz / 2, sz, sz);
@@ -1280,16 +1296,25 @@ export class Minimap {
       for (let pi = 1; pi < drawPts.length; pi++) c.lineTo(drawPts[pi].x, drawPts[pi].y);
       c.stroke();
       c.setLineDash([]);
-      // 终点发光金点与呼吸小环
+      // 终点发光金点与呼吸小环（Wave 61：增加深墨外廓确保在雪原/沙岸/密林上皆锐利清晰）
       const endPt = drawPts[drawPts.length - 1];
-      c.strokeStyle = intentHex === 0xef4444 ? 'rgba(248,113,113,0.72)' : 'rgba(253,224,71,0.78)';
-      c.lineWidth = 1.0;
+      c.strokeStyle = 'rgba(10, 12, 18, 0.80)';
+      c.lineWidth = 2.0;
       c.beginPath();
       c.arc(endPt.x, endPt.y, 2.8 + pulse * 0.9, 0, Math.PI * 2);
       c.stroke();
+      c.strokeStyle = intentHex === 0xef4444 ? 'rgba(248,113,113,0.88)' : 'rgba(253,224,71,0.92)';
+      c.lineWidth = 1.05;
+      c.beginPath();
+      c.arc(endPt.x, endPt.y, 2.8 + pulse * 0.9, 0, Math.PI * 2);
+      c.stroke();
+      c.fillStyle = 'rgba(10, 12, 18, 0.88)';
+      c.beginPath();
+      c.arc(endPt.x, endPt.y, 2.25, 0, Math.PI * 2);
+      c.fill();
       c.fillStyle = inkCol;
       c.beginPath();
-      c.arc(endPt.x, endPt.y, 1.5, 0, Math.PI * 2);
+      c.arc(endPt.x, endPt.y, 1.55, 0, Math.PI * 2);
       c.fill();
       c.restore();
     }
@@ -1344,9 +1369,37 @@ export class Minimap {
     c.beginPath();
     c.arc(hx, hy, 3.4, 0, Math.PI * 2);
     c.fill();
+    c.strokeStyle = 'rgba(10, 12, 18, 0.88)';
+    c.lineWidth = 1.8;
+    c.stroke();
     c.strokeStyle = '#fde047';
     c.lineWidth = 1.05;
     c.stroke();
+    // Wave 61：紧凑小地图活跃英雄微型鎏金朝向尖标（高对比暗墨描边）
+    {
+      let hyaw = 0;
+      const hm = this.world.heroMesh;
+      if (hm?.quaternion) {
+        const q = hm.quaternion;
+        hyaw = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
+      } else if (hm?.rotation && Number.isFinite(hm.rotation.y)) {
+        hyaw = hm.rotation.y;
+      }
+      const dxH = Math.sin(hyaw), dyH = Math.cos(hyaw);
+      const pxH = -dyH, pyH = dxH;
+      c.save();
+      c.beginPath();
+      c.moveTo(hx + dxH * 7.2, hy + dyH * 7.2);
+      c.lineTo(hx + dxH * 4.3 + pxH * 2.2, hy + dyH * 4.3 + pyH * 2.2);
+      c.lineTo(hx + dxH * 4.3 - pxH * 2.2, hy + dyH * 4.3 - pyH * 2.2);
+      c.closePath();
+      c.fillStyle = '#fde047';
+      c.fill();
+      c.strokeStyle = 'rgba(10, 12, 18, 0.90)';
+      c.lineWidth = 0.85;
+      c.stroke();
+      c.restore();
+    }
     // Wave 14/26：古制图师黄铜雕花取景器角括视野框（柔金 0.08 内晕 + 双倒角鎏金 L 形角括 + 中点微刻度 + 角铆高光）
     this._lastViewfinderDrawn = false;
     if (this.getViewTile) {
@@ -1402,6 +1455,19 @@ export class Minimap {
         }
       }
     }
+    // Wave 61：紧凑 168×168 角落小地图精致双层黄铜内缘高光框（px05 锐化，绝不触碰任何展开沙盘专属层）
+    c.save();
+    c.strokeStyle = 'rgba(12, 10, 8, 0.80)';
+    c.lineWidth = 1.6;
+    c.strokeRect(0.8, 0.8, SIZE - 1.6, SIZE - 1.6);
+    c.strokeStyle = 'rgba(243, 203, 104, 0.56)';
+    c.lineWidth = 1.0;
+    c.strokeRect(1.5, 1.5, SIZE - 3, SIZE - 3);
+    c.strokeStyle = 'rgba(255, 243, 204, 0.20)';
+    c.lineWidth = 1.0;
+    c.strokeRect(3.5, 3.5, SIZE - 7, SIZE - 7);
+    c.restore();
+    this._compactMinimapPolished = true;
     // Wave 10/13：小地图画布内战略目标中世纪暗金微铭牌（严守画布边界裁剪，绝不溢出且双语兼容）
     if (activeHoverTag) {
       const { hx, hy, ringR, text, rgb, core, alpha = 1 } = activeHoverTag;
@@ -3178,6 +3244,22 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         c.lineWidth = 0.8;
         c.stroke();
         relicAvoidPts.push({ x: cx, y: cy, rx: 13, ry: 12, w: 50 });
+      } else if (o.kind === 'enemyHero') {
+        // Wave 61：敌方领主高对比绯红菱徽（紧凑 168×168 与 480px 全尺寸清晰可辨）
+        const rEh = Math.max(3.1, s * 0.42);
+        c.save();
+        c.strokeStyle = 'rgba(248, 113, 113, 0.78)';
+        c.lineWidth = 1.0;
+        c.beginPath(); c.arc(cx, cy, rEh * 1.48, 0, Math.PI * 2); c.stroke();
+        drawDiamond(c, cx, cy, rEh);
+        c.fillStyle = '#ef4444';
+        c.fill();
+        c.strokeStyle = 'rgba(12, 8, 10, 0.90)';
+        c.lineWidth = 1.0;
+        c.stroke();
+        c.fillStyle = '#fecaca';
+        c.fillRect(cx - 0.8, cy - 0.8, 1.6, 1.6);
+        c.restore();
       }
     }
   }
@@ -3427,6 +3509,28 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       c.stroke();
       atlasHeroChevronDrawn = true;
       atlasHeroChevronYaw = +yaw.toFixed(3);
+    } else {
+      // Wave 61：紧凑 168×168 模式活跃英雄高对比暗墨描边 + 微型鎏金朝向尖标（atlasHeroChevronDrawn 严格保持 false）
+      let cyaw = 0;
+      const hm = world.heroMesh;
+      if (hm?.quaternion) {
+        const q = hm.quaternion;
+        cyaw = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
+      } else if (hm?.rotation && Number.isFinite(hm.rotation.y)) {
+        cyaw = hm.rotation.y;
+      }
+      const dxC = Math.sin(cyaw), dyC = Math.cos(cyaw);
+      const pxC = -dyC, pyC = dxC;
+      c.beginPath();
+      c.moveTo(px05(hx + dxC * (rAct * 2.15)), px05(hy + dyC * (rAct * 2.15)));
+      c.lineTo(px05(hx + dxC * (rAct * 1.25) + pxC * 2.1), px05(hy + dyC * (rAct * 1.25) + pyC * 2.1));
+      c.lineTo(px05(hx + dxC * (rAct * 1.25) - pxC * 2.1), px05(hy + dyC * (rAct * 1.25) - pyC * 2.1));
+      c.closePath();
+      c.fillStyle = '#fde047';
+      c.fill();
+      c.strokeStyle = 'rgba(12, 10, 6, 0.90)';
+      c.lineWidth = 0.85;
+      c.stroke();
     }
     c.restore();
     heroAvoidPts.push({ x: hx, y: hy, rx: 18, ry: 16, w: 90 });
@@ -3860,9 +3964,14 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         c.restore();
         atlasPathDestStarDrawn = true;
       } else {
-        c.strokeStyle = flagCol;
-        c.lineWidth = 1.2;
+        c.strokeStyle = 'rgba(12, 10, 8, 0.82)';
+        c.lineWidth = 2.2;
         c.beginPath(); c.arc(ep.x, ep.y, Math.max(3.2, s * 0.42), 0, Math.PI * 2); c.stroke();
+        c.strokeStyle = flagCol;
+        c.lineWidth = 1.25;
+        c.beginPath(); c.arc(ep.x, ep.y, Math.max(3.2, s * 0.42), 0, Math.PI * 2); c.stroke();
+        c.fillStyle = '#fffbeb';
+        c.beginPath(); c.arc(ep.x, ep.y, 1.5, 0, Math.PI * 2); c.fill();
       }
       c.strokeStyle = 'rgba(16, 12, 8, 0.85)';
       c.lineWidth = 2.2;
@@ -4281,9 +4390,11 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
           c.fill();
           c.restore();
 
-          c.fillStyle = isAshenBiome ? 'rgba(10, 8, 5, 0.84)' : 'rgba(255, 250, 224, 0.78)';
-          c.fillText(displayText, lx + 0.85, ly + 1.0);
-          c.fillStyle = isAshenBiome ? '#fde68a' : '#2a1808';
+          c.lineJoin = 'round';
+          c.strokeStyle = isAshenBiome ? 'rgba(10, 8, 5, 0.86)' : 'rgba(255, 250, 224, 0.84)';
+          c.lineWidth = 2.4;
+          c.strokeText(displayText, lx, ly);
+          c.fillStyle = isAshenBiome ? '#fde68a' : '#261406';
           c.fillText(displayText, lx, ly);
           // 鎏金点亮装饰短线与发光金菱花
           const ruleW = Math.min(halfW * 0.82, 34);
@@ -4301,20 +4412,38 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
           c.lineWidth = 0.65;
           c.stroke();
         } else {
-          c.fillStyle = isAshenBiome ? 'rgba(8, 6, 5, 0.68)' : 'rgba(255, 245, 214, 0.42)';
-          c.fillText(displayText, lx + 0.75, ly + 0.9);
-          c.fillStyle = isAshenBiome ? 'rgba(242, 212, 152, 0.56)' : 'rgba(38, 24, 12, 0.58)';
+          // Wave 61：疆域铭牌柔光羊皮纸轻羽托底 + 清晰描边光环，确保跨越雪峰、森林与驿道时始终清晰典雅
+          c.save();
+          const pRx = Math.max(halfW + 12, 28);
+          const pRy = Math.max(fontSize * 0.95, 11);
+          c.translate(lx, ly + 0.5);
+          c.scale(1, pRy / pRx);
+          const pg = c.createRadialGradient(0, 0, pRx * 0.10, 0, 0, pRx);
+          pg.addColorStop(0, isAshenBiome ? 'rgba(10, 8, 6, 0.42)' : 'rgba(248, 238, 208, 0.38)');
+          pg.addColorStop(0.65, isAshenBiome ? 'rgba(10, 8, 6, 0.18)' : 'rgba(248, 238, 208, 0.14)');
+          pg.addColorStop(1, 'rgba(248, 238, 208, 0)');
+          c.fillStyle = pg;
+          c.beginPath();
+          c.arc(0, 0, pRx, 0, Math.PI * 2);
+          c.fill();
+          c.restore();
+
+          c.lineJoin = 'round';
+          c.strokeStyle = isAshenBiome ? 'rgba(10, 8, 6, 0.84)' : 'rgba(255, 246, 222, 0.72)';
+          c.lineWidth = 2.2;
+          c.strokeText(displayText, lx, ly);
+          c.fillStyle = isAshenBiome ? 'rgba(248, 224, 168, 0.86)' : 'rgba(32, 18, 8, 0.84)';
           c.fillText(displayText, lx, ly);
           // 铭文下方极细古典海图装饰短线与微型菱点
           const ruleW = Math.min(halfW * 0.68, 26);
           const ryLine = ly + fontSize * 0.64;
-          c.strokeStyle = isAshenBiome ? 'rgba(242, 212, 152, 0.34)' : 'rgba(48, 30, 15, 0.32)';
-          c.lineWidth = 0.75;
+          c.strokeStyle = isAshenBiome ? 'rgba(242, 212, 152, 0.44)' : 'rgba(48, 30, 15, 0.42)';
+          c.lineWidth = 0.8;
           c.beginPath();
           c.moveTo(lx - ruleW, ryLine); c.lineTo(lx - 2.6, ryLine);
           c.moveTo(lx + 2.6, ryLine); c.lineTo(lx + ruleW, ryLine);
           c.stroke();
-          c.fillStyle = isAshenBiome ? 'rgba(242, 212, 152, 0.46)' : 'rgba(48, 30, 15, 0.44)';
+          c.fillStyle = isAshenBiome ? 'rgba(242, 212, 152, 0.56)' : 'rgba(48, 30, 15, 0.54)';
           drawDiamond(c, lx, ryLine, 1.5);
           c.fill();
         }
@@ -4561,10 +4690,15 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     gildedInnerFrameDrawn = true;
     atlasGridIndexDrawn = true;
   } else {
-    c.strokeStyle = 'rgba(246, 220, 152, 0.26)';
+    // Wave 61：紧凑 168×168 模式精雕双层黄铜内缘高光框（严守 atlasChromeLayerCount === 0）
+    c.strokeStyle = 'rgba(243, 203, 104, 0.46)';
+    c.lineWidth = 1.0;
+    c.strokeRect(3.5, 3.5, W - 7, H - 7);
+    c.strokeStyle = 'rgba(255, 243, 204, 0.24)';
     c.lineWidth = 1.0;
     c.strokeRect(5.5, 5.5, W - 11, H - 11);
   }
+  const compactMinimapPolished = Math.min(W, H) < 260;
   // 四角古金海图角括（整像素 2px 锐利贴合外框与经纬带）
   c.strokeStyle = '#f3cb68';
   c.lineWidth = 2.0;
@@ -5142,5 +5276,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     gridIndexPlaques,
   } : null;
   c.restore();
-  return { width: W, height: H, subPixelSnapped: true, atlasChromeHarmonyLocked, atlasChromeLayerCount, atlasDoubleFiligreePolish, atlasMountainPeaksDrawn, atlasMountainPeakCount, atlasWoodlandTuftsDrawn, atlasWoodlandTuftCount, atlasSeaLanesDrawn, atlasSeaLaneCount, atlasHarborAnchorCount, atlasRhumbLinesDrawn, atlasRhumbLineRays, atlasCoastContoursDrawn, atlasCoastContourEdges, atlasMinePennantsDrawn, atlasMinePennantCounts, atlasCompassBezelDrawn, atlasRoadMilestonesDrawn, atlasRoadMilestoneCount, atlasPortalLinkDrawn, atlasBorderTicksDrawn, atlasParchmentVignetteDrawn, atlasSeaWaveletsDrawn, atlasSeaWaveletCount, atlasLighthouseFanDrawn, atlasLighthouseFanCount, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasBookmarkIndexPipsDrawn, atlasBookmarkIndexPipCount: atlasBookmarkIndexPips.length, atlasBookmarkIndexPips, atlasDiscoveredCounts, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasActiveFilter, atlasFilterHighlightCount, atlasFilterHighlightPoints, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, atlasPathSteps, atlasPathDays, atlasPathDestStarDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, atlasCompassBearingSynced, atlasCompassBearingYaw, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, subPixelSnapped: true, compactMinimapPolished, atlasChromeHarmonyLocked, atlasChromeLayerCount, atlasDoubleFiligreePolish, atlasMountainPeaksDrawn, atlasMountainPeakCount, atlasWoodlandTuftsDrawn, atlasWoodlandTuftCount, atlasSeaLanesDrawn, atlasSeaLaneCount, atlasHarborAnchorCount, atlasRhumbLinesDrawn, atlasRhumbLineRays, atlasCoastContoursDrawn, atlasCoastContourEdges, atlasMinePennantsDrawn, atlasMinePennantCounts, atlasCompassBezelDrawn, atlasRoadMilestonesDrawn, atlasRoadMilestoneCount, atlasPortalLinkDrawn, atlasBorderTicksDrawn, atlasParchmentVignetteDrawn, atlasSeaWaveletsDrawn, atlasSeaWaveletCount, atlasLighthouseFanDrawn, atlasLighthouseFanCount, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasBookmarkIndexPipsDrawn, atlasBookmarkIndexPipCount: atlasBookmarkIndexPips.length, atlasBookmarkIndexPips, atlasDiscoveredCounts, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasActiveFilter, atlasFilterHighlightCount, atlasFilterHighlightPoints, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, atlasPathSteps, atlasPathDays, atlasPathDestStarDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, atlasCompassBearingSynced, atlasCompassBearingYaw, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
