@@ -13,13 +13,13 @@ import { getRegionAt } from './regions.js';
 // 日夜循环（秒/周期）与关键帧（明朗白昼 / 琥珀金霞黄昏+薰衣草靛蓝轮廓光 / 清辉银蓝月夜）
 const DAY_LEN = 240;
 const SKY_KEYS = [
-  { t: 0.0,  top: 0x091230, hor: 0x1a2d5a, sunI: 0.36, hemiI: 0.46, fog: 0x132246, sunC: 0xb2d0ff, hemiSky: 0x628cd4, hemiGnd: 0x1a263a, rimC: 0x88b8ff, rimI: 0.42, star: 1,    cloud: 0.22, cloudC: 0x7a96cc, shadowC: 0x162244, shadowOpMul: 0.00, glow: 0.16 },
-  { t: 0.22, top: 0x4676c4, hor: 0xf7be8e, sunI: 1.12, hemiI: 0.78, fog: 0xdab290, sunC: 0xffd096, hemiSky: 0xfde2c8, hemiGnd: 0x4d4a3a, rimC: 0xb9c8ff, rimI: 0.48, star: 0,    cloud: 0.80, cloudC: 0xffd8b4, shadowC: 0x3b2c4e, shadowOpMul: 0.65, glow: 0.82 },
-  { t: 0.35, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.96, cloudC: 0xfffcf2, shadowC: 0x1a345a, shadowOpMul: 1.00, glow: 0.45 },
-  { t: 0.68, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.96, cloudC: 0xfffcf2, shadowC: 0x1a345a, shadowOpMul: 1.00, glow: 0.45 },
-  { t: 0.80, top: 0x3c2f72, hor: 0xf69154, sunI: 1.18, hemiI: 0.74, fog: 0xd6967a, sunC: 0xff9f45, hemiSky: 0xb8a4ec, hemiGnd: 0x3c3448, rimC: 0x9f92f6, rimI: 0.56, star: 0.18, cloud: 0.82, cloudC: 0xffa66e, shadowC: 0x4b2b52, shadowOpMul: 0.58, glow: 0.92 },
-  { t: 0.92, top: 0x091230, hor: 0x1a2d5a, sunI: 0.36, hemiI: 0.46, fog: 0x132246, sunC: 0xb2d0ff, hemiSky: 0x628cd4, hemiGnd: 0x1a263a, rimC: 0x88b8ff, rimI: 0.42, star: 1,    cloud: 0.22, cloudC: 0x7a96cc, shadowC: 0x162244, shadowOpMul: 0.00, glow: 0.16 },
-  { t: 1.0,  top: 0x091230, hor: 0x1a2d5a, sunI: 0.36, hemiI: 0.46, fog: 0x132246, sunC: 0xb2d0ff, hemiSky: 0x628cd4, hemiGnd: 0x1a263a, rimC: 0x88b8ff, rimI: 0.42, star: 1,    cloud: 0.22, cloudC: 0x7a96cc, shadowC: 0x162244, shadowOpMul: 0.00, glow: 0.16 },
+  { t: 0.0,  top: 0x091230, hor: 0x1a2d5a, sunI: 0.36, hemiI: 0.46, fog: 0x132246, sunC: 0xb2d0ff, hemiSky: 0x628cd4, hemiGnd: 0x1a263a, rimC: 0x88b8ff, rimI: 0.42, star: 1,    cloud: 0.22, cloudC: 0x7a96cc, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xbcd8f8, snowEm: 0x5c8fd6, snowEmI: 0.16, flurryC: 0x9ecbff, glow: 0.16 },
+  { t: 0.22, top: 0x4676c4, hor: 0xf7be8e, sunI: 1.12, hemiI: 0.78, fog: 0xdab290, sunC: 0xffd096, hemiSky: 0xfde2c8, hemiGnd: 0x4d4a3a, rimC: 0xb9c8ff, rimI: 0.48, star: 0,    cloud: 0.80, cloudC: 0xffd8b4, shadowC: 0x3b2c4e, shadowOpMul: 0.65, snowC: 0xffe4d6, snowEm: 0xffad85, snowEmI: 0.14, flurryC: 0xffdec4, glow: 0.82 },
+  { t: 0.35, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.96, cloudC: 0xfffcf2, shadowC: 0x1a345a, shadowOpMul: 1.00, snowC: 0xe2ecf6, snowEm: 0x000000, snowEmI: 0.00, flurryC: 0xffffff, glow: 0.45 },
+  { t: 0.68, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.96, cloudC: 0xfffcf2, shadowC: 0x1a345a, shadowOpMul: 1.00, snowC: 0xe2ecf6, snowEm: 0x000000, snowEmI: 0.00, flurryC: 0xffffff, glow: 0.45 },
+  { t: 0.80, top: 0x3c2f72, hor: 0xf69154, sunI: 1.18, hemiI: 0.74, fog: 0xd6967a, sunC: 0xff9f45, hemiSky: 0xb8a4ec, hemiGnd: 0x3c3448, rimC: 0x9f92f6, rimI: 0.56, star: 0.18, cloud: 0.82, cloudC: 0xffa66e, shadowC: 0x4b2b52, shadowOpMul: 0.58, snowC: 0xffd0c4, snowEm: 0xff8a65, snowEmI: 0.24, flurryC: 0xffbfa8, glow: 0.92 },
+  { t: 0.92, top: 0x091230, hor: 0x1a2d5a, sunI: 0.36, hemiI: 0.46, fog: 0x132246, sunC: 0xb2d0ff, hemiSky: 0x628cd4, hemiGnd: 0x1a263a, rimC: 0x88b8ff, rimI: 0.42, star: 1,    cloud: 0.22, cloudC: 0x7a96cc, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xbcd8f8, snowEm: 0x5c8fd6, snowEmI: 0.16, flurryC: 0x9ecbff, glow: 0.16 },
+  { t: 1.0,  top: 0x091230, hor: 0x1a2d5a, sunI: 0.36, hemiI: 0.46, fog: 0x132246, sunC: 0xb2d0ff, hemiSky: 0x628cd4, hemiGnd: 0x1a263a, rimC: 0x88b8ff, rimI: 0.42, star: 1,    cloud: 0.22, cloudC: 0x7a96cc, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xbcd8f8, snowEm: 0x5c8fd6, snowEmI: 0.16, flurryC: 0x9ecbff, glow: 0.16 },
 ];
 
 const { W: MW, H: MH, TILE } = MAP;
@@ -1565,6 +1565,30 @@ export class WorldMap {
       shadowStrength: +this._sunShadowStrength.toFixed(3),
     };
     if (this._cloudShadows) this._updateCloudShadows(0);
+    // Wave 28：高海拔雪山日照金山（黄昏瑰金余晖）与静夜月霜微调（零显存增量，严守 e2e9 _veg 迷雾对齐）
+    cA.set(a.snowC ?? 0xe2ecf6); cB.set(b.snowC ?? 0xe2ecf6);
+    const snowCol = this._cTmp.copy(cA).lerp(cB, k);
+    const snowEmI = (a.snowEmI ?? 0) + ((b.snowEmI ?? 0) - (a.snowEmI ?? 0)) * k;
+    if (!this._alpineSnowEmCol) this._alpineSnowEmCol = new THREE.Color(0x000000);
+    cA.set(a.snowEm ?? 0x000000); cB.set(b.snowEm ?? 0x000000);
+    this._alpineSnowEmCol.copy(cA).lerp(cB, k);
+    if (this._alpineSnowCapMat) {
+      this._alpineSnowCapMat.color.copy(snowCol);
+      this._alpineSnowCapMat.emissive.copy(this._alpineSnowEmCol);
+      this._alpineSnowCapMat.emissiveIntensity = snowEmI;
+    }
+    if (!this._alpineFlurryTint) this._alpineFlurryTint = new THREE.Color(0xffffff);
+    cA.set(a.flurryC ?? 0xffffff); cB.set(b.flurryC ?? 0xffffff);
+    this._alpineFlurryTint.copy(cA).lerp(cB, k);
+    if (this._alpineSnowPoints?.material?.uniforms?.uTint) {
+      this._alpineSnowPoints.material.uniforms.uTint.value.copy(this._alpineFlurryTint);
+    }
+    this._alpineHarmony = {
+      snowHex: snowCol.getHex(),
+      snowEmissiveHex: this._alpineSnowEmCol.getHex(),
+      snowEmissiveI: +snowEmI.toFixed(3),
+      flurryTintHex: this._alpineFlurryTint.getHex(),
+    };
     if (this.animated) this._syncLighthouseBeams();
     if (this._flowerMats) {
       const flDim = 1.0 - duskGlow * 0.45;
@@ -4328,9 +4352,18 @@ export class WorldMap {
           makeStratifiedCragGeo(0.76, 1.68, 6, 3, 0.26),
           new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.91, metalness: 0.04, envMapIntensity: 0.32 }), nA
         );
+        const alpineSnowCapMat = new THREE.MeshStandardMaterial({
+          color: isHighland ? 0xe5eef8 : 0xdce6f0,
+          emissive: 0x000000,
+          emissiveIntensity: 0,
+          roughness: 0.78,
+          metalness: 0.02,
+          envMapIntensity: 0.34,
+        });
+        this._alpineSnowCapMat = alpineSnowCapMat;
         const mSnowCap = new THREE.InstancedMesh(
           makeSnowCapGeo(0.55, 1.04, 7),
-          new THREE.MeshStandardMaterial({ color: isHighland ? 0xe5eef8 : 0xdce6f0, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.34 }), nA
+          alpineSnowCapMat, nA
         );
         const mTalus1 = new THREE.InstancedMesh(
           makeTalusBoulderGeo(0.42),
@@ -7195,6 +7228,7 @@ export class WorldMap {
       uniforms: {
         uTex: { value: makeSoftParticleTexture() }, // 复用共享柔光粒子贴图 -> +0 贴图
         uPixelRatio: { value: Math.min(typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1, 2) },
+        uTint: { value: (this._alpineFlurryTint ? this._alpineFlurryTint.clone() : new THREE.Color(0xffffff)) },
       },
       vertexShader: /* glsl */`
         attribute float aSize;
@@ -7213,6 +7247,7 @@ export class WorldMap {
       `,
       fragmentShader: /* glsl */`
         uniform sampler2D uTex;
+        uniform vec3 uTint;
         varying vec3 vColor;
         varying float vAlpha;
         void main() {
@@ -7220,7 +7255,7 @@ export class WorldMap {
           float texA = texture2D(uTex, gl_PointCoord).a;
           float a = texA * vAlpha;
           if (a <= 0.004) discard;
-          gl_FragColor = vec4(vColor, a);
+          gl_FragColor = vec4(vColor * uTint, a);
         }
       `,
     });
@@ -9044,6 +9079,8 @@ export class WorldMap {
     this._mountainMistAnchors = null;
     this._alpineSnowPoints = null;
     this._alpineSnowAnchors = null;
+    this._alpineSnowCapMat = null;
+    this._alpineHarmony = null;
     this._volcanicVentPoints = null;
     this._volcanicVentAnchors = null;
     this._woodlandLeafPoints = null;
@@ -9642,20 +9679,21 @@ export class WorldMap {
     this._hoveredObj = null;
     this._hoverRestoring = new Set();
 
-    // 经典 HOMM3 3D 方向箭头路径预览（复用预热共享倒角箭头几何体 + 四色共享材质：第1天翠绿 / 第2天琥珀 / 第3天+珊瑚 / 伏击警戒绯红）
+    // Wave 28：经典 HOMM3 3D 方向箭头行军路径（复用预热共享倒角箭头几何体；每枚预分配独立轻量材质驱动从英雄→目的地战旗的流动明度行军波，当日可达清翠鎏金 vs 次日古铜琥珀 vs 远日冷板岩清晰分层，+0/+0 GPU！）
     this.pathDots = [];
     const chevronGeo = this._pathChevronGeo;
 
-    this._pathMatDay1 = new THREE.MeshStandardMaterial({ color: 0x4ade80, emissive: 0x15803d, emissiveIntensity: 0.36, roughness: 0.42, metalness: 0.08, envMapIntensity: 0.32 });
-    this._pathMatDay2 = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xb45309, emissiveIntensity: 0.38, roughness: 0.42, metalness: 0.08, envMapIntensity: 0.32 });
-    this._pathMatDay3 = new THREE.MeshStandardMaterial({ color: 0xfb7185, emissive: 0xbe123c, emissiveIntensity: 0.38, roughness: 0.42, metalness: 0.08, envMapIntensity: 0.32 });
+    this._pathMatDay1 = new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 0.42, roughness: 0.38, metalness: 0.10, envMapIntensity: 0.32 });
+    this._pathMatDay2 = new THREE.MeshStandardMaterial({ color: 0xd98a4a, emissive: 0x9a4b16, emissiveIntensity: 0.30, roughness: 0.48, metalness: 0.14, envMapIntensity: 0.30 });
+    this._pathMatDay3 = new THREE.MeshStandardMaterial({ color: 0x8b95a5, emissive: 0x475569, emissiveIntensity: 0.24, roughness: 0.54, metalness: 0.16, envMapIntensity: 0.28 });
     this._pathMatAmbush = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xb91c1c, emissiveIntensity: 0.58, roughness: 0.36, metalness: 0.10, envMapIntensity: 0.32 });
     this._pathMatOk = this._pathMatDay1;
     this._pathMatFar = this._pathMatDay2;
 
     for (let i = 0; i < 36; i++) {
-      const d = new THREE.Mesh(chevronGeo, this._pathMatDay1);
+      const d = new THREE.Mesh(chevronGeo, this._pathMatDay1.clone());
       d.visible = false;
+      d.receiveShadow = false;
       d.renderOrder = 15;
       this.scene.add(d);
       this.pathDots.push(d);
@@ -9815,7 +9853,36 @@ export class WorldMap {
     this._destPinGroup.visible = true;
   }
 
-  /** Wave 12：独立路径预览展示接口（供外部或测试调用，同步更新 3D 方向箭头、目的地战旗信标与小地图金墨虚线轨迹，零 GPU 分配） */
+  /** Wave 28：按当日/次日/远日/伏击分级为路径箭头赋色（零材质新建，驱动英雄→目的地流动行军明度脉冲） */
+  _stylePathDot(dot, tier, intent = 'walk', baseScale = 1.0) {
+    const m = dot.material;
+    let col = 0x34d399, em = 0x10b981, peakEm = 0xfef08a, baseInt = 0.40, peakInt = 1.15;
+    if (tier === 'ambush') {
+      col = 0xef4444; em = 0xb91c1c; peakEm = 0xfca5a5; baseInt = 0.52; peakInt = 1.25;
+    } else if (tier === 'day1') {
+      if (intent === 'interact') {
+        col = 0xfde047; em = 0xd97706; peakEm = 0xfffbeb; baseInt = 0.46; peakInt = 1.22;
+      } else {
+        col = 0x34d399; em = 0x059669; peakEm = 0xfef08a; baseInt = 0.42; peakInt = 1.18;
+      }
+    } else if (tier === 'day2') {
+      col = 0xd98a4a; em = 0x9a4b16; peakEm = 0xfcd34d; baseInt = 0.28; peakInt = 0.82;
+    } else {
+      col = 0x8b95a5; em = 0x475569; peakEm = 0xcbd5e1; baseInt = 0.22; peakInt = 0.68;
+    }
+    m.color.setHex(col);
+    m.emissive.setHex(em);
+    m.emissiveIntensity = baseInt;
+    dot.scale.setScalar(baseScale);
+    dot.userData.pathTier = tier;
+    dot.userData.baseScale = baseScale;
+    dot.userData.emBaseHex = em;
+    dot.userData.emPeakHex = peakEm;
+    dot.userData.emBaseInt = baseInt;
+    dot.userData.emPeakInt = peakInt;
+  }
+
+  /** Wave 12/28：独立路径预览展示接口（供外部或测试调用，同步更新 3D 流动明度行军箭头、当日/次日分色、目的地战旗信标与小地图金墨虚线轨迹，零 GPU 分配） */
   showPath(steps, intent = 'walk') {
     this.hidePath();
     if (!Array.isArray(steps) || !steps.length || !this.pathDots) return;
@@ -9839,10 +9906,10 @@ export class WorldMap {
         const pw = this.tileWorld(prev.x, prev.y);
         dot.lookAt(sw.x + (sw.x - pw.x), baseY, sw.z + (sw.z - pw.z));
       }
-      dot.material = intent === 'combat'
-        ? this._pathMatAmbush
-        : (acc <= rem + 0.001 ? this._pathMatDay1 : (acc <= rem + dayMax + 0.001 ? this._pathMatDay2 : this._pathMatDay3));
-      dot.scale.setScalar(i === shown.length - 1 ? 1.15 : 1.0);
+      const tier = intent === 'combat'
+        ? 'ambush'
+        : (acc <= rem + 0.001 ? 'day1' : (acc <= rem + dayMax + 0.001 ? 'day2' : 'day3'));
+      this._stylePathDot(dot, tier, intent, i === shown.length - 1 ? 1.15 : 1.0);
       dot.userData.baseY = baseY;
       dot.userData.stepIdx = i;
       dot.visible = true;
@@ -10699,11 +10766,12 @@ export class WorldMap {
             dot.lookAt(sw.x + (sw.x - pw.x), baseY, sw.z + (sw.z - pw.z));
           }
           const isAmbush = ambushSteps.has(i);
-          if (isAmbush) dot.material = this._pathMatAmbush;
-          else if (acc <= rem + 0.001) dot.material = this._pathMatDay1;
-          else if (acc <= rem + dayMax + 0.001) dot.material = this._pathMatDay2;
-          else dot.material = this._pathMatDay3;
-          dot.scale.setScalar(isAmbush ? 1.26 : (i === shown.length - 1 ? 1.15 : 1.0));
+          const tier = isAmbush
+            ? 'ambush'
+            : (acc <= rem + 0.001 ? 'day1' : (acc <= rem + dayMax + 0.001 ? 'day2' : 'day3'));
+          const hoverIntName = (obj && (obj.kind === 'castle' || obj.kind === 'mine' || obj.kind === 'landmark' || obj.kind === 'pickup' || obj.kind === 'artifact'))
+            ? 'interact' : 'walk';
+          this._stylePathDot(dot, tier, hoverIntName, isAmbush ? 1.26 : (i === shown.length - 1 ? 1.15 : 1.0));
           dot.userData.baseY = baseY;
           dot.userData.stepIdx = i;
           dot.visible = true;
@@ -11038,10 +11106,20 @@ export class WorldMap {
     if (this.stars?.visible && this.stars.material?.uniforms?.uTime) {
       this.stars.material.uniforms.uTime.value = this.time;
     }
+    // Wave 28：经典 HOMM3 行军路径箭头由英雄向目的地战旗流动的明度与呼吸波（零每帧分配）
     if (this.pathDots) {
       for (const d of this.pathDots) {
         if (!d.visible || d.userData.baseY === undefined) continue;
-        d.position.y = d.userData.baseY + Math.sin(this.time * 4.6 - (d.userData.stepIdx || 0) * 0.55) * 0.05;
+        const idx = d.userData.stepIdx || 0;
+        const wave = this.time * 4.2 - idx * 0.54;
+        const crest = Math.pow(0.5 + 0.5 * Math.sin(wave), 3.0);
+        d.position.y = d.userData.baseY + Math.sin(wave) * 0.042 + crest * 0.048;
+        const bSc = d.userData.baseScale || 1.0;
+        d.scale.setScalar(bSc * (0.96 + crest * 0.14));
+        if (d.material && d.userData.emBaseHex !== undefined) {
+          d.material.emissive.setHex(d.userData.emBaseHex).lerp(_PARTICLE_COL_TARGET.setHex(d.userData.emPeakHex), crest * 0.78);
+          d.material.emissiveIntensity = d.userData.emBaseInt + (d.userData.emPeakInt - d.userData.emBaseInt) * crest;
+        }
       }
     }
     if (this._dimDoorRing) {
