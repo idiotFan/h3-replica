@@ -1607,6 +1607,17 @@ export function playUiSfx(kind) {
         harpPluck(ac, ac.destination, t + 0.076, 1174.66, 0.54, 0.086 * v, 0.14);
         return true;
       }
+      case 'camp_chime': {
+        // Wave 27: 营地休整/唤醒暖灯清鸣（柔和木质轻叩 + 温暖五度摇篮竖琴泛音）
+        noiseBurst(ac, ac.destination, t, {
+          dur: 0.022, vol: 0.032 * v, filterType: 'bandpass',
+          freqStart: 1650, freqEnd: 920, q: 2.2, attack: 0.003, pan: 0,
+        });
+        harpPluck(ac, ac.destination, t + 0.010, 392.00, 0.52, 0.064 * v, -0.12);
+        harpPluck(ac, ac.destination, t + 0.095, 587.33, 0.62, 0.068 * v, 0.12);
+        softNote(783.99, 0.48, 0.020, 'sine', 0.11, 2400, 0.04);
+        return true;
+      }
       case 'dawn_week': {
         // 新周天象破晓竖琴琶音：温暖弦乐晨曦铺底 + D 大九和弦立体声竖琴琶音
         battleString(ac, ac.destination, t, 293.66, 1.12, 0.046 * v, { pan: -0.16, bright: 980, attack: 0.14 });

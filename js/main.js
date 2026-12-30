@@ -377,17 +377,7 @@ const ui = new UI({
   onSwitchHeroIdx: idx => switchHero(idx),
   onUndo: () => undoMove(),
   onCenterHero: () => { focusHeroSmooth(0.32); },
-  onToggleHeroSleep: () => {
-    if (state.mode !== 'map' || state.heroes.length <= 1) return;
-    state.hero._sleeping = !state.hero._sleeping;
-    sfx('click');
-    const en = getLang() === 'en';
-    const nm = heroShortName(state.hero);
-    ui.toast(state.hero._sleeping
-      ? (en ? `💤 ${nm} set to rest today (skipped by N, wakes tomorrow)` : `💤 ${nm} 已设为今日休整（N 键自动跳过，次日自动唤醒）`)
-      : (en ? `☀ ${nm} awakened and ready for orders` : `☀ ${nm} 已结束休整恢复待命`), '');
-    refreshUI();
-  },
+  onToggleHeroSleep: () => toggleHeroSleep(),
   onAdventureSpell: () => openAdventureSpellModal(),
   onOpenCastle: () => openCastleModal(),
   onOpenHeroSheet: () => openHeroSheetModal(),
@@ -415,6 +405,7 @@ const ui = new UI({
   onQuestClick: (qKey) => {
     if (state.mode !== 'map' || state.over || !world || !world.built) return;
     if (qKey === 'worldmap') { openWorldMapModal(); return; }
+    if (qKey === 'grailAtlas') { playUiSfx('grail'); openWorldMapModal({ focusGrail: true }); return; }
     if (qKey === 'barracks') {
       if (!state.barracksUpgraded) { openCastleModal('recruit'); return; }
       if (world.castlePos) {
@@ -1838,10 +1829,87 @@ const world = new WorldMap(mapScene, {
     }
     startBattle(obj);
   },
-  onArrive() { checkRegionDiscovery(); refreshUI(); if (world._undoState) ui.setUndoAvailable(true); },
+  onArrive() { wakeActiveHeroIfSleeping(true); checkRegionDiscovery(); refreshUI(); if (world._undoState) ui.setUndoAvailable(true); },
 });
 // 英雄移动力镜像到 state.hero 方便 UI
 bindHeroMoveGetters(state.hero, world.hero);
+
+// Wave 27: 经典 HOMM3 英雄营地休整 / 唤醒同步（与 World Wave 39 暖琥珀 3D 营地灯环无缝联动）
+function setHeroSleeping(idx, sleeping) {
+  const hi = Number.isInteger(idx) ? idx : state.activeHeroIdx;
+  const hr = state.heroes[hi];
+  if (!hr) return false;
+  const next = !!sleeping;
+  hr._sleeping = next;
+  hr.sleeping = next;
+  const wh = world?.playerHeroes?.[hi];
+  if (wh) { wh.sleeping = next; wh._sleeping = next; }
+  if (hi === state.activeHeroIdx && world?.hero) {
+    world.hero.sleeping = next;
+    world.hero._sleeping = next;
+  }
+  return next;
+}
+function wakeActiveHeroIfSleeping(silent = false) {
+  const hr = state.hero;
+  if (!hr) return false;
+  if (!(hr._sleeping || hr.sleeping || world?.hero?.sleeping || world?.hero?._sleeping)) return false;
+  setHeroSleeping(state.activeHeroIdx, false);
+  if (!silent) {
+    playUiSfx('camp_chime');
+    const en = getLang() === 'en';
+    const nm = heroShortName(hr);
+    ui.toast(en ? `☀ ${nm} awakened to march` : `☀ ${nm} 已结束休整启程行军`, '');
+  }
+  refreshUI();
+  return true;
+}
+function toggleHeroSleep(idx = state.activeHeroIdx) {
+  if (state.mode !== 'map' || state.over || world?.moving || world?.enemyTurn) return false;
+  const hi = Number.isInteger(idx) ? idx : state.activeHeroIdx;
+  const hr = state.heroes[hi];
+  if (!hr) return false;
+  const next = setHeroSleeping(hi, !(hr._sleeping || hr.sleeping));
+  playUiSfx('camp_chime');
+  const en = getLang() === 'en';
+  const nm = heroShortName(hr);
+  ui.toast(next
+    ? (en ? `💤 ${nm} resting at camp (skipped by Tab/N, wakes on move or tomorrow)` : `💤 ${nm} 已在营地休整（Tab/N 自动跳过，移动或次日自动唤醒）`)
+    : (en ? `☀ ${nm} awakened and ready for orders` : `☀ ${nm} 已结束休整恢复待命`), '');
+  refreshUI();
+  return next;
+}
+function cycleHeroSmartTab() {
+  if (state.heroes.length <= 1) return false;
+  // 优先切换下一位未休整且有剩余移动力的英雄；其次下一位未休整英雄；最后顺序兜底
+  for (let off = 1; off < state.heroes.length; off++) {
+    const ni = (state.activeHeroIdx + off) % state.heroes.length;
+    const nh = state.heroes[ni];
+    if (!(nh?._sleeping || nh?.sleeping) && (world.playerHeroes[ni]?.movePoints || 0) >= 1) {
+      switchHero(ni);
+      return true;
+    }
+  }
+  for (let off = 1; off < state.heroes.length; off++) {
+    const ni = (state.activeHeroIdx + off) % state.heroes.length;
+    const nh = state.heroes[ni];
+    if (!(nh?._sleeping || nh?.sleeping)) {
+      switchHero(ni);
+      return true;
+    }
+  }
+  switchHero((state.activeHeroIdx + 1) % state.heroes.length);
+  return true;
+}
+// 下达行军指令（点击大地图 / G 续行 / 直接调用 clickTile）时自动唤醒休整中的当前英雄
+const _origWorldClickTile = world.clickTile.bind(world);
+world.clickTile = (x, y) => {
+  const isDifferentTile = !world.hero || (world.hero.x !== x || world.hero.y !== y);
+  if (isDifferentTile && state.mode === 'map' && !state.over && !world.moving && !world.enemyTurn) {
+    wakeActiveHeroIfSleeping();
+  }
+  return _origWorldClickTile(x, y);
+};
 
 // ---------- 存档（自动存档 + 3 个手动槽位） ----------
 const SAVE_KEY = 'homm3d_save';
@@ -1984,7 +2052,14 @@ function validateSave(data) {
 
 function syncMultiHeroBindings() {
   for (let i = 0; i < state.heroes.length; i++) {
-    if (world.playerHeroes[i]) bindHeroMoveGetters(state.heroes[i], world.playerHeroes[i]);
+    const slp = !!(state.heroes[i]._sleeping || state.heroes[i].sleeping);
+    state.heroes[i]._sleeping = slp;
+    state.heroes[i].sleeping = slp;
+    if (world.playerHeroes[i]) {
+      bindHeroMoveGetters(state.heroes[i], world.playerHeroes[i]);
+      world.playerHeroes[i].sleeping = slp;
+      world.playerHeroes[i]._sleeping = slp;
+    }
   }
   const idx = clamp(state.activeHeroIdx || 0, 0, Math.max(0, state.heroes.length - 1));
   state.activeHeroIdx = idx;
@@ -1993,6 +2068,8 @@ function syncMultiHeroBindings() {
     world.activeHeroIdx = idx;
     world.hero = world.playerHeroes[idx];
     world.heroMesh = world.hero.mesh;
+    world.hero.sleeping = !!state.hero.sleeping;
+    world.hero._sleeping = !!state.hero._sleeping;
   }
   world.forestCost = ((state.hero?.skills?.logistics || 0) >= 2) ? 1.3 : 2;
 }
@@ -2027,6 +2104,8 @@ function applySavedState(s) {
   if (Array.isArray(s.heroes) && s.heroes.length) {
     state.heroes = s.heroes.map(h => {
       const merged = Object.assign(createBaseHero(), h, { skills: h.skills || {}, artifacts: h.artifacts || [] });
+      merged._sleeping = !!(merged._sleeping || merged.sleeping);
+      merged.sleeping = merged._sleeping;
       if (!merged.personalSpecialty && merged.id) {
         const tv = TAVERN_HEROES.find(x => x.id === merged.id);
         if (tv) {
@@ -2387,7 +2466,7 @@ function resetState(opts = null) {
   clearGrantLog();
 }
 
-function openWorldMapModal() {
+function openWorldMapModal(opts = {}) {
   if (state.mode !== 'map' || state.over) return;
   sfx('click');
   ui.openWorldMap(state, world, (tx, ty) => {
@@ -2398,7 +2477,7 @@ function openWorldMapModal() {
     world.pingTile?.(tx, ty, 0xffd76b);
     minimap?.pingTile?.(tx, ty, '#fde047');
     playUiSfx('compass_chime');
-  }, minimap);
+  }, minimap, opts);
 }
 
 function enterMap() {
@@ -2561,7 +2640,7 @@ function continueGame() {
 
 function endTurn() {
   if (state.mode !== 'map' || world.moving || world.enemyTurn || state.over) return;
-  for (const hr of state.heroes) hr._sleeping = false;
+  for (let i = 0; i < state.heroes.length; i++) setHeroSleeping(i, false);
   state.day++;
   world.day = state.day;
 
@@ -4383,7 +4462,11 @@ document.addEventListener('keydown', e => {
     if (e.code === 'KeyK') { ui.openKingdom(state, world, hi => switchHero(hi)); return; }
     if (e.code === 'KeyB') { playUiSfx('page'); ui.openCodex(); return; }
     if (e.code === 'KeyG') { world?.continueQueuedRoute?.(); refreshUI(); return; }
-    if (e.code === 'KeyZ') { undoMove(); return; }
+    if (e.code === 'KeyZ') {
+      if (e.ctrlKey || e.metaKey) { e.preventDefault(); undoMove(); }
+      else if (!e.repeat) { toggleHeroSleep(); }
+      return;
+    }
     if (e.code === 'KeyF' && world.heroMesh) {
       focusHeroSmooth(0.32);
       return;
@@ -4398,9 +4481,10 @@ document.addEventListener('keydown', e => {
       // 经典 H3 N 键：快速切换到下一位未休整且尚有剩余移动力的英雄
       for (let off = 1; off <= state.heroes.length; off++) {
         const ni = (state.activeHeroIdx + off) % state.heroes.length;
-        if (!state.heroes[ni]?._sleeping && (world.playerHeroes[ni]?.movePoints || 0) >= 1) { switchHero(ni); return; }
+        const nh = state.heroes[ni];
+        if (!(nh?._sleeping || nh?.sleeping) && (world.playerHeroes[ni]?.movePoints || 0) >= 1) { switchHero(ni); return; }
       }
-      ui.toast('所有待命英雄今日移动力均已耗尽，可按空格结束回合', '');
+      ui.toast(getLang() === 'en' ? 'All awake heroes have used their movement today. Press Space to end turn.' : '所有待命英雄今日移动力均已耗尽，可按空格结束回合', '');
       return;
     }
     if (e.code === 'Digit1' && state.heroes.length >= 1) { switchHero(0); return; }
@@ -4408,7 +4492,7 @@ document.addEventListener('keydown', e => {
     if (e.code === 'Digit3' && state.heroes.length >= 3) { switchHero(2); return; }
     if (e.code === 'Tab' && state.heroes.length > 1) {
       e.preventDefault();
-      switchHero((state.activeHeroIdx + 1) % state.heroes.length);
+      cycleHeroSmartTab();
       return;
     }
     const mk = mapKey(e);
@@ -4697,6 +4781,7 @@ window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => m
   getBattleHexFeature: (col, row) => getBattleHexFeature(battle, col, row),
   focusHeroSmooth, focusWorldPos, glideCameraTo, cancelMapCamGlide, isMapCamGliding: () => !!_mapCamTween,
   syncSpellCastBar, syncWeekEventWorldTint,
+  setHeroSleeping, toggleHeroSleep, cycleHeroSmartTab, openWorldMapModal,
   getGpuMemory: () => ({ ...renderer.info.memory }),
   getCamTarget: () => controls.target, getCamPos: () => camera.position, triggerBattleCameraPunch,
   // 联调/回归用

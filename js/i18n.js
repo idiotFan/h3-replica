@@ -544,6 +544,24 @@ const DICT = {
 
   // 第二十七轮 Wave 25 战斗日志回合分隔条与语义边轨、高对比无障碍升级
   'bl.roundDivider':      { zh: '— 第 {n} 回合 —', en: '— Round {n} —' },
+
+  // 第二十八轮 Wave 27 经典 H3 英雄休整/唤醒 (Z)、圣杯沙盘脉冲与战场按钮悬停详解
+  'hero.restShort':       { zh: '休整', en: 'Rest' },
+  'hero.sleepBtn':        { zh: '💤 休整 (Z)', en: '💤 Rest (Z)' },
+  'hero.wakeBtn':         { zh: '☀ 唤醒 (Z)', en: '☀ Wake (Z)' },
+  'qt.grailAtlas':        { zh: '圣杯坐标已破译 · 沙盘定位 [T]', en: 'Grail Revealed · View Atlas [T]' },
+  'qt.grailAtlasTip':     { zh: '点击直达战略沙盘查看八芒鎏金圣杯印记', en: 'Click to open Strategic Atlas spotlighting the Grail Seal' },
+  'bat.tip.wait':         { zh: '等待 (W)：暂缓行动至本回合后段，按速度逆序后手反制', en: 'Wait (W): Defer action until later this round in reverse SPD order' },
+  'bat.tip.defend':       { zh: '防御 (D)：结束本回合行动，防御力 +20% 直至下次行动', en: 'Defend (D): End turn early and gain +20% DEF until next action' },
+  'bat.tip.spell':        { zh: '魔法书 (S)：展开四系元素法术书（1–6 键快速施放）', en: 'Spells (S): Open 4-school spellbook (Keys 1–6 quick-cast)' },
+  'bat.tip.ult':          { zh: '英雄绝技 (E)：释放当前职业专属战场王牌（每战一次）', en: 'Hero Ultimate (E): Unleash class signature trump card (1/battle)' },
+  'bat.tip.auto':         { zh: '自动战斗 (A)：切换 AI 接管战术指挥，随时按 A 接管', en: 'Auto (A): Toggle AI tactical autopilot (press A to take over)' },
+  'bat.tip.quick':        { zh: '一键速战 (Q)：立即演算并结算本场剩余战局', en: 'Quick (Q): Instantly resolve remaining battle outcome' },
+  'bat.tip.speed':        { zh: '战斗倍速 (F)：在 1x / 2x / 3x 动画速度间循环切换', en: 'Speed (F): Cycle 1x / 2x / 3x combat animation speed' },
+  'bat.tip.retreat':      { zh: '战术撤退 (R)：损失 25% 兵力撤回城堡（保留英雄与宝物）', en: 'Retreat (R): Withdraw to castle (-25% troops, keeps Hero & relics)' },
+  'bat.tip.log':          { zh: '战斗日志 (L)：展开或收起分类战术交锋记录', en: 'Combat Log (L): Toggle categorized battle log' },
+  'bat.tip.cam':          { zh: '战场视角 (V)：循环切换标准 / 低空电影 / 高空全局视角', en: 'Camera (V): Cycle Classic / Low Cinematic / Overhead view' },
+  'bat.tip.threat':       { zh: '敌军威胁 (T)：高亮全部敌军移动与攻击覆盖格', en: 'Threat (T): Highlight all enemy movement & attack ranges' },
 };
 
 const UNIT_EN = {
@@ -1788,6 +1806,18 @@ export function applyStaticI18n() {
   setText('#btn-log-toggle', 'bat.log');
   setText('#btn-cam-preset', 'bat.cam');
   setText('#btn-threat-all', 'bat.threat');
+  const setTip = (sel, key) => { const el = document.querySelector(sel); if (el) el.title = t(key); };
+  setTip('#btn-wait', 'bat.tip.wait');
+  setTip('#btn-defend', 'bat.tip.defend');
+  setTip('#btn-spell', 'bat.tip.spell');
+  setTip('#btn-hero-ult', 'bat.tip.ult');
+  setTip('#btn-auto', 'bat.tip.auto');
+  setTip('#btn-quick-resolve', 'bat.tip.quick');
+  setTip('#btn-speed', 'bat.tip.speed');
+  setTip('#btn-retreat', 'bat.tip.retreat');
+  setTip('#btn-log-toggle', 'bat.tip.log');
+  setTip('#btn-cam-preset', 'bat.tip.cam');
+  setTip('#btn-threat-all', 'bat.tip.threat');
   setText('#btn-worldmap', 'map.worldmap');
   document.querySelectorAll('[data-i18n]').forEach(el => {
     el.textContent = t(el.dataset.i18n);

@@ -522,7 +522,12 @@ export class UI {
     const enemyWarnHtml = visEnemy
       ? `<button type="button" class="qt-item qt-warn-item" data-qt-go="enemyHero" title="${en ? 'Click to focus enemy hero' : '点击镜头平滑飞跃至入侵敌将'}"><span class="qt-check">⚠</span><span class="qt-label">${en ? `Enemy Spotted: ${enemyNameLabel(visEnemy.data?.name, 'Shadow Lord')}` : `敌将逼近：${visEnemy.data?.name || '暗影领主'}`}</span><span class="qt-go-ico" aria-hidden="true">${icon('compass', 12)}</span></button>`
       : '';
-    const regHtml = campHtml + enemyWarnHtml + (curReg
+    const grailObj = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'grail_site');
+    const grailRevealed = !state.grailFound && !grailDone && !!(world.grailPos || grailObj);
+    const grailPulseHtml = grailRevealed
+      ? `<button type="button" id="qt-grail-atlas-btn" class="qt-item qt-grail-pulse" data-qt-go="grailAtlas" title="${i18nT('qt.grailAtlasTip', '点击直达战略沙盘查看八芒鎏金圣杯印记')}"><span class="qt-check">✦</span><span class="qt-label">${i18nT('qt.grailAtlas', '圣杯坐标已破译 · 沙盘定位 [T]')}</span><span class="qt-go-ico" aria-hidden="true">${icon('map', 12)}</span></button>`
+      : '';
+    const regHtml = campHtml + grailPulseHtml + enemyWarnHtml + (curReg
       ? `<div class="qt-region" data-qt-go="worldmap" style="color:${curReg.color || 'var(--gold)'};cursor:pointer" title="${en ? 'Open Fullscreen Strategic World Map (T)' : '点击打开全屏交互式战略世界沙盘 (T)'}">📍 ${curReg.name} <small style="color:var(--text-dim)">(${regCount}/5 ${en ? 'Regions' : '疆域'})</small></div>`
       : '');
     const flyTip = i18nT('qt.flyTip', '点击平滑飞跃镜头定位目标');
@@ -546,44 +551,49 @@ export class UI {
     if (onSwitch) this._onHeroSwitch = onSwitch;
     if (!bar) return;
     const multi = Array.isArray(heroes) && heroes.length > 1;
+    const en = getLang() === 'en';
     if (this.els.herobar) this.els.herobar.classList.toggle('has-multi-hero', multi);
+    if (sleepBtn) {
+      const curH = Array.isArray(heroes) ? heroes[activeIdx] : null;
+      const isSleep = !!(curH?._sleeping || curH?.sleeping);
+      sleepBtn.classList.toggle('hidden', !curH);
+      sleepBtn.textContent = isSleep ? i18nT('hero.wakeBtn', '☀ 唤醒 (Z)') : i18nT('hero.sleepBtn', '💤 休整 (Z)');
+      sleepBtn.title = en
+        ? 'Rest / Wake Hero (Key Z) — lights warm camp lantern ring and skips hero on Tab / N'
+        : '英雄营地休整 / 唤醒 (快捷键 Z) — 点亮暖琥珀营地灯环并在 Tab / N 切换时自动跳过';
+      sleepBtn.classList.toggle('q-on', isSleep);
+    }
     if (!multi) {
       bar.classList.add('hidden');
       bar.innerHTML = '';
-      if (sleepBtn) sleepBtn.classList.add('hidden');
       return;
     }
     bar.classList.remove('hidden');
-    const en = getLang() === 'en';
-    if (sleepBtn) {
-      const curH = heroes[activeIdx];
-      sleepBtn.classList.remove('hidden');
-      sleepBtn.textContent = curH?._sleeping ? (en ? '☀ Wake' : '☀ 唤醒') : (en ? '💤 Sleep' : '💤 休整');
-      sleepBtn.classList.toggle('q-on', !!curH?._sleeping);
-    }
     const rosterTip = i18nT('hero.rosterTabHint', '点击切换或按 Tab / N / 1–3 轮换英雄');
     bar.innerHTML = heroes.map((h, i) => {
       const mpMax = Math.max(1, Number(h.moveMax ?? 15));
       const mpLeft = Math.max(0, Math.floor(h.movePoints ?? 0));
       const mpPct = Math.max(0, Math.min(100, Math.round((mpLeft / mpMax) * 100)));
-      const exhausted = !!h._sleeping || mpLeft <= 0;
-      const mpCls = exhausted ? 'mp-low' : (mpPct >= 40 ? 'mp-ok' : 'mp-mid');
-      const mpState = exhausted ? 'exhausted' : (mpPct >= 40 ? 'ready' : 'low');
-      const readyDot = `<span class="hb-pill-ready ${exhausted ? 'is-empty' : ''}" title="${exhausted ? (en ? 'No movement left today' : '今日移动力已耗尽或休整中') : (en ? 'Movement remaining' : '尚有移动力可行动')}"></span>`;
+      const sleeping = !!(h._sleeping || h.sleeping);
+      const exhausted = !sleeping && mpLeft <= 0;
+      const mpCls = sleeping ? 'mp-sleep' : (exhausted ? 'mp-low' : (mpPct >= 40 ? 'mp-ok' : 'mp-mid'));
+      const mpState = sleeping ? 'sleeping' : (exhausted ? 'exhausted' : (mpPct >= 40 ? 'ready' : 'low'));
+      const readyDot = `<span class="hb-pill-ready ${sleeping ? 'is-sleep' : (exhausted ? 'is-empty' : '')}" title="${sleeping ? (en ? 'Resting at camp (Press Z or move to wake)' : '营地休整中（按 Z 或移动唤醒）') : (exhausted ? (en ? 'No movement left today' : '今日移动力已耗尽') : (en ? 'Movement remaining' : '尚有移动力可行动'))}"></span>`;
       const spBadge = (h.skillPoints || 0) > 0 ? `<span class="sp-tip hb-pill-sp" title="${en ? `${h.skillPoints} unspent skill point(s)` : `尚有 ${h.skillPoints} 点未分配技能点`}">★</span>` : '';
+      const restBadge = sleeping ? `<span class="hb-pill-rest">💤 ${i18nT('hero.restShort', '休整')}</span>` : '';
       const totArmy = (h.army || []).reduce((s, a) => s + (a.count || 0), 0);
       const shortName = heroShortName(h);
       const tip = en
-        ? `${shortName} Lv.${h.level} · ATK ${h.atk}/DEF ${h.def} · Troops ${totArmy} · Move ${mpLeft}/${mpMax} · MP ${h.mp}/${h.mpMax}${h.skillPoints ? ` · Skill Pts ${h.skillPoints}` : ''} (Key ${i + 1})`
-        : `${h.name} Lv.${h.level} · 攻${h.atk}/防${h.def} · 兵力 ${totArmy} · 移动 ${mpLeft}/${mpMax} · 魔法 ${h.mp}/${h.mpMax}${h.skillPoints ? ` · 待分配技能点 ${h.skillPoints}` : ''}（快捷键 ${i + 1}）`;
+        ? `${shortName} Lv.${h.level}${sleeping ? ' [Resting]' : ''} · ATK ${h.atk}/DEF ${h.def} · Troops ${totArmy} · Move ${mpLeft}/${mpMax} · MP ${h.mp}/${h.mpMax}${h.skillPoints ? ` · Skill Pts ${h.skillPoints}` : ''} (Key ${i + 1})`
+        : `${h.name} Lv.${h.level}${sleeping ? '【休整中】' : ''} · 攻${h.atk}/防${h.def} · 兵力 ${totArmy} · 移动 ${mpLeft}/${mpMax} · 魔法 ${h.mp}/${h.mpMax}${h.skillPoints ? ` · 待分配技能点 ${h.skillPoints}` : ''}（快捷键 ${i + 1}）`;
       return `
-      <button type="button" class="hero-tab hb-hero-pill ${i === activeIdx ? 'active' : ''} ${h._sleeping ? 'is-sleeping' : ''} ${exhausted ? 'is-exhausted' : ''}" data-hi="${i}" data-mp-state="${mpState}" title="${tip}">
+      <button type="button" class="hero-tab hb-hero-pill ${i === activeIdx ? 'active' : ''} ${sleeping ? 'is-sleeping' : ''} ${exhausted ? 'is-exhausted' : ''}" data-hi="${i}" data-mp-state="${mpState}" title="${tip}">
         <span class="hb-pill-ava">${heroPortrait(h.classId, 18)}${readyDot}</span>
         <span class="hb-pill-body">
-          <span class="hb-pill-name">${h._sleeping ? '💤 ' : ''}${shortName}<small>Lv.${h.level}</small>${spBadge}</span>
+          <span class="hb-pill-name">${shortName}<small>Lv.${h.level}</small>${spBadge}</span>
           <span class="hb-pill-mp-row">
-            <span class="hb-pill-mp-track"><span class="hb-pill-mp-fill ${mpCls}" style="width:${exhausted ? 100 : mpPct}%"></span></span>
-            <span class="hero-tab-mp">${mpLeft}/${mpMax}</span>
+            <span class="hb-pill-mp-track"><span class="hb-pill-mp-fill ${mpCls}" style="width:${(exhausted || sleeping) ? 100 : mpPct}%"></span></span>
+            ${sleeping ? restBadge : `<span class="hero-tab-mp">${mpLeft}/${mpMax}</span>`}
           </span>
         </span>
       </button>`;
@@ -593,7 +603,19 @@ export class UI {
       el.onclick = () => switchCb?.(Number(el.dataset.hi));
     });
     const tabBtn = bar.querySelector('#btn-hero-tab-cycle');
-    if (tabBtn) tabBtn.onclick = () => switchCb?.((activeIdx + 1) % heroes.length);
+    if (tabBtn) tabBtn.onclick = () => {
+      for (let off = 1; off < heroes.length; off++) {
+        const ni = (activeIdx + off) % heroes.length;
+        const nh = heroes[ni];
+        if (!(nh?._sleeping || nh?.sleeping) && Math.floor(nh?.movePoints ?? 0) >= 1) { switchCb?.(ni); return; }
+      }
+      for (let off = 1; off < heroes.length; off++) {
+        const ni = (activeIdx + off) % heroes.length;
+        const nh = heroes[ni];
+        if (!(nh?._sleeping || nh?.sleeping)) { switchCb?.(ni); return; }
+      }
+      switchCb?.((activeIdx + 1) % heroes.length);
+    };
   }
 
   // ---------- 英雄栏 ----------
@@ -1381,15 +1403,39 @@ export class UI {
     return el;
   }
   setBattleButtons({ wait, defend, spell, spellText, ult, ultText, ultTitle }) {
+    const en = getLang() === 'en';
     this.els.btnWait.disabled = !wait;
     this.els.btnDefend.disabled = !defend;
     this.els.btnSpell.disabled = !spell;
     this.els.btnSpell.textContent = spellText || i18nT('spell.title', '魔法书');
     this.els.btnSpell.classList.toggle('btn-spell-ready', !!spell);
+    const defPct = Math.round(((DIFF?.defendBonus || 1.30) - 1) * 100);
+    this.els.btnWait.title = i18nT('bat.tip.wait', '等待 (W)：暂缓行动至本回合后段，按速度逆序后手反制');
+    this.els.btnDefend.title = en
+      ? `Defend (D): End turn early and gain +${defPct}% DEF until next action`
+      : `防御 (D)：结束本回合行动，防御力 +${defPct}% 直至下次行动`;
+    this.els.btnSpell.title = i18nT('bat.tip.spell', '魔法书 (S)：展开四系元素法术书（1–6 键快速施放）');
+    if (this.els.btnAuto) this.els.btnAuto.title = i18nT('bat.tip.auto', '自动战斗 (A)：切换 AI 接管战术指挥，随时按 A 接管');
+    if (this.els.btnQuick) this.els.btnQuick.title = i18nT('bat.tip.quick', '一键速战 (Q)：立即演算并结算本场剩余战局');
+    if (this.els.btnSpeed) this.els.btnSpeed.title = i18nT('bat.tip.speed', '战斗倍速 (F)：在 1x / 2x / 3x 动画速度间循环切换');
+    const retBtn = $('btn-retreat');
+    if (retBtn) retBtn.title = i18nT('bat.tip.retreat', '战术撤退 (R)：损失 25% 兵力撤回城堡（保留英雄与宝物）');
+    const logBtn = $('btn-log-toggle');
+    if (logBtn) logBtn.title = i18nT('bat.tip.log', '战斗日志 (L)：展开或收起分类战术交锋记录');
+    const camBtn = $('btn-cam-preset');
+    if (camBtn) camBtn.title = i18nT('bat.tip.cam', '战场视角 (V)：循环切换标准 / 低空电影 / 高空全局视角');
+    const thrBtn = $('btn-threat-all');
+    if (thrBtn) thrBtn.title = i18nT('bat.tip.threat', '敌军威胁 (T)：高亮全部敌军移动与攻击覆盖格');
     if (this.els.btnUlt) {
       this.els.btnUlt.disabled = !ult;
       if (ultText) this.els.btnUlt.textContent = ultText;
-      if (ultTitle) this.els.btnUlt.title = ultTitle;
+      if (en) {
+        const clsMatch = Object.values(HERO_CLASSES).find(hc => hc.ultimate?.desc && hc.ultimate.desc === ultTitle);
+        const enDesc = clsMatch ? heroClassCodexInfo(clsMatch).ultDesc : '';
+        this.els.btnUlt.title = enDesc ? `Hero Ultimate (E): ${enDesc}` : i18nT('bat.tip.ult', 'Hero Ultimate (E): Unleash class signature trump card (1/battle)');
+      } else {
+        this.els.btnUlt.title = ultTitle || i18nT('bat.tip.ult', '英雄绝技 (E)：释放当前职业专属战场王牌（每战一次）');
+      }
     }
   }
 
@@ -5315,7 +5361,7 @@ export class UI {
   }
 
   // ---------- 全屏交互式战略世界沙盘（羊皮纸图集联动 + 点击直飞镜头 + 分类过滤 + 典藏图例） ----------
-  openWorldMap(state, world, onJumpTile, minimap = null) {
+  openWorldMap(state, world, onJumpTile, minimap = null, opts = {}) {
     if (!world || !world.built) return;
     playUiSfx('scroll_open');
     playRichSfx('atlas_lens');
@@ -5357,7 +5403,16 @@ export class UI {
       }
     }
 
-    let hoverTile = null;
+    const grailSiteObj = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'grail_site');
+    const grailCoord = (!state.grailFound && (world.grailPos || grailSiteObj))
+      ? { x: (world.grailPos?.x ?? grailSiteObj.x), y: (world.grailPos?.y ?? grailSiteObj.y) }
+      : null;
+    if (grailCoord) {
+      const dupIdx = waypoints.findIndex(w => w.x === grailCoord.x && w.y === grailCoord.y);
+      if (dupIdx >= 0) waypoints.splice(dupIdx, 1);
+      waypoints.unshift({ x: grailCoord.x, y: grailCoord.y, label: en ? '✦ Grail Site' : '✦ 圣杯圣地' });
+    }
+    let hoverTile = (opts?.focusGrail && grailCoord) ? { x: grailCoord.x, y: grailCoord.y } : null;
     let lastTelemetry = null;
 
     const resolveHoverOwner = (tx, ty, obj, telemetry) => {
@@ -5383,6 +5438,16 @@ export class UI {
     const describeAtlasTile = (tx, ty, telemetry = null) => {
       const enNow = getLang() === 'en';
       const ter = world.type[tx]?.[ty] || 'grass';
+      const reg = getRegionAt(tx, ty, state.scenario, MW, MH);
+      const discSet = new Set(state.discoveredRegions || ['royal_heartland']);
+      const regLabel = (ter !== 'water' && discSet.has(reg.id)) ? reg.name : '';
+      if (grailCoord && tx === grailCoord.x && ty === grailCoord.y) {
+        return {
+          title: `✦ ${enNow ? 'Grail Excavation Site' : '圣杯发掘圣地'}`,
+          region: regLabel,
+          owner: null,
+        };
+      }
       if ((telemetry && telemetry.terrain === 'fog') || (exp && !exp[tx]?.[ty] && ter !== 'water')) {
         return {
           title: `🌫 ${i18nT('wm.hoverFog', '未探索战争迷雾')}`,
@@ -5390,9 +5455,6 @@ export class UI {
           owner: null,
         };
       }
-      const reg = getRegionAt(tx, ty, state.scenario, MW, MH);
-      const discSet = new Set(state.discoveredRegions || ['royal_heartland']);
-      const regLabel = (ter !== 'water' && discSet.has(reg.id)) ? reg.name : '';
 
       const pHero = (world.playerHeroes || [world.hero]).find(ph => ph && ph.x === tx && ph.y === ty);
       if (pHero) {
@@ -5478,9 +5540,13 @@ export class UI {
             hoverTile,
             discoveredRegions: [...disc],
             showRegionLabels: true,
+            grailRevealed: !!grailCoord,
           })
         : null;
       lastTelemetry = hoverTile ? (atlasRes?.hoveredTelemetry || null) : null;
+      cv.dataset.grailRevealed = grailCoord ? '1' : '0';
+      cv.dataset.grailFocused = (opts?.focusGrail && grailCoord) ? '1' : '0';
+      cv.dataset.atlasGrailSeal = atlasRes?.atlasGrailSealDrawn ? '1' : '0';
       const usedAtlas = !!atlasRes;
       const suppressLegacyRegions = !!(atlasRes && (atlasRes.suppressLegacyRegionLabels || atlasRes.handlesRegionLabels));
       if (!usedAtlas) {
@@ -5703,6 +5769,7 @@ export class UI {
          <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${i18nT('wm.close', '关闭沙盘')}</button></div>`
       );
       draw();
+      if (hoverTile) updateHoverBar();
       $('btn-close-modal').onclick = () => this.closeModal();
       this.els.modalBox.querySelectorAll('[data-wmf]').forEach(b => {
         b.onclick = () => { filter = b.dataset.wmf; render(); };
@@ -6001,8 +6068,9 @@ export class UI {
       [['M'], 'Adventure Magic (Town Portal / Eagle Eye / Dim. Door)'],
       [['T'], 'Interactive Full-Screen Strategic World Map'],
       [['K', 'B'], 'Kingdom Overview & Chronicle / Encyclopedia Codex'],
-      [['Tab', '1-3', 'N'], 'Switch Active Hero / Jump to Next Ready Hero'],
-      [['G', 'Z', 'Space'], 'Resume Route / Undo Last Step / End Turn'],
+      [['Tab', '1-3', 'N'], 'Switch Active Hero (Skips Resting) / Jump to Ready Hero'],
+      [['Z'], 'Rest / Wake Hero (Camp Lantern Cue)'],
+      [['G', 'Ctrl+Z', 'Space'], 'Resume Route / Undo Last Step / End Turn'],
       [['Home', 'Hold'], 'Center on Castle / Toggle Golden Map Bookmark'],
       [['P'], 'Pure Photo Mode (Hide HUD for Steam Screenshots)'],
     ] : [
@@ -6012,8 +6080,9 @@ export class UI {
       [['M'], '战略冒险法术（回城术/苍鹰视野）'],
       [['T'], '全屏交互式战略世界沙盘'],
       [['K', 'B'], '王国总览与编年史 / 百科图鉴'],
-      [['Tab', '1-3', 'N'], '切换多英雄 / 跳至有移动力英雄'],
-      [['G', 'Z', '空格'], '继续跨日预设路线 / 撤销上步 / 结束回合'],
+      [['Tab', '1-3', 'N'], '切换多英雄（自动跳过休整） / 跳至有移动力英雄'],
+      [['Z'], '休整 / 唤醒英雄（营地琥珀灯环提示）'],
+      [['G', 'Ctrl+Z', '空格'], '继续跨日预设路线 / 撤销上步 / 结束回合'],
       [['Home', '长按'], '镜头回城 / 标记或取消金色书签'],
       [['P'], '纯净摄影模式（隐藏 HUD 截 Steam 壁纸）'],
     ];
