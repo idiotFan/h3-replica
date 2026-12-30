@@ -18,7 +18,8 @@ import {
   buildingName, buildingDesc, landmarkName, landmarkDesc,
   artifactName, artifactDesc, artifactSetName, artifactSetDesc,
   mineName, resName, rarityLabel, schoolLabel, rankTitle,
-  heroShortName, traitName, combatNoteLabel, battleTitleLabel,
+  heroShortName, traitName, traitDesc, battleStatusInfo, combatNoteLabel, battleTitleLabel,
+  heroClassCodexInfo, tavernHeroCodexInfo, campaignChapterInfo, campaignBonusInfo,
   skillName, skillDesc, skillPerkTitle, skillPerkDesc,
   weekEventName, weekEventDesc, warMachineName, warMachineDesc,
   formationName, formationDesc, enemyNameLabel, campaignChapterTitle,
@@ -844,21 +845,53 @@ export class UI {
     const t = st.t;
     const en = getLang() === 'en';
     const sideName = st.side === 0 ? i18nT('bat.ally', '我方') : i18nT('bat.enemy', '敌方');
-    const buffs = [
-      st.defending && (en ? 'Defending' : '防御中'),
-      st.slowRounds > 0 && `${en ? 'Slow' : '减速'}(${st.slowRounds})`,
-      st.blessRounds > 0 && `${en ? 'Bless' : '祝福'}(${st.blessRounds})`,
-      st.prayerRounds > 0 && `${en ? 'Prayer' : '祈祷'}(${st.prayerRounds})`,
-      st.shieldRounds > 0 && `${en ? 'Shield' : '护盾'}(${st.shieldRounds})`,
-      st.bloodlustRounds > 0 && `${en ? 'Fury' : '嗜血'}(${st.bloodlustRounds})`,
-      st.blindRounds > 0 && `${en ? 'Blind' : '失明'}(${st.blindRounds})`,
-    ].filter(Boolean).join(' · ');
-    const traits = (UNIT_TRAITS[st.type] || []).map(tr => `<span class="trait-pill" title="${en ? traitName(tr.id, tr.name) : tr.desc}">${traitName(tr.id, tr.name)}</span>`).join('');
+    const rdUnit = en ? ' rds' : '回合';
+    const statusItems = [];
+    const pushSt = (key, tone, rds = 0) => {
+      const info = battleStatusInfo(key);
+      const lbl = rds > 0 ? `${info.name}(${rds})` : info.name;
+      const head = rds > 0 ? `${info.name} · ${rds}${rdUnit}` : info.name;
+      statusItems.push(`<span class="ai-status-pill is-${tone}" data-ai-tip-t="${head}" data-ai-tip-d="${info.desc}">${lbl}</span>`);
+    };
+    if (st.defending) pushSt('defending', 'buff', 0);
+    if (st.blessRounds > 0) pushSt('bless', 'gold', st.blessRounds);
+    if (st.prayerRounds > 0) pushSt('prayer', 'gold', st.prayerRounds);
+    if (st.shieldRounds > 0) pushSt('shield', 'buff', st.shieldRounds);
+    if (st.bloodlustRounds > 0) pushSt('bloodlust', 'gold', st.bloodlustRounds);
+    if ((st.spdBonus || 0) > 0 && !(st.prayerRounds > 0)) pushSt('haste', 'buff', 0);
+    if (st.enraged) pushSt('enraged', 'debuff', 0);
+    if (st.slowRounds > 0) pushSt('slow', 'debuff', st.slowRounds);
+    if (st.blindRounds > 0) pushSt('blind', 'debuff', st.blindRounds);
+
+    const traitItems = (UNIT_TRAITS[st.type] || []).map(tr => {
+      const tn = traitName(tr.id, tr.name);
+      const td = traitDesc(tr.id, tr.desc);
+      return `<span class="trait-pill" data-ai-tip-t="✦ ${tn}" data-ai-tip-d="${td}">${tn}</span>`;
+    });
+    const pillsRow = [...statusItems, ...traitItems].join('');
     this.els.activeInfo.innerHTML =
-      `<b style="color:${st.side === 0 ? '#7db8ff' : '#ff9a8a'}">${sideName} · ${unitName(st.type, t.name)}</b> x${st.count}` +
-      `<span class="ai-line">${en ? 'HP' : '生命'} ${st.topHP}/${t.hp} · ${i18nT('hero.atk')}${t.atk} ${i18nT('hero.def')}${t.def} · ${en ? 'DMG' : '伤害'} ${t.dmg[0]}-${t.dmg[1]} · ${en ? 'SPD' : '速度'} ${t.spd + (st.spdBonus || 0)}` +
-      (t.shots ? ` · ${en ? 'Ammo' : '弹药'} ${st.infiniteAmmo ? '∞' : st.shotsLeft}` : '') + (buffs ? ' · ' + buffs : '') + `</span>` +
-      (traits ? `<div class="ai-traits">${traits}</div>` : '');
+      `<div class="ai-wrap">` +
+        `<span class="ai-unit-medallion ${st.side === 1 ? 'is-enemy' : 'is-ally'}" data-ai-unit="${st.type}">${unitBadge(st.type, 18)}</span>` +
+        `<div class="ai-body">` +
+          `<div class="ai-head-line"><b style="color:${st.side === 0 ? '#7db8ff' : '#ff9a8a'}">${sideName} · ${unitName(st.type, t.name)}</b><span>x${st.count}</span></div>` +
+          `<span class="ai-line">${en ? 'HP' : '生命'} ${st.topHP}/${t.hp} · ${i18nT('hero.atk')}${t.atk} ${i18nT('hero.def')}${t.def} · ${en ? 'DMG' : '伤害'} ${t.dmg[0]}-${t.dmg[1]} · ${en ? 'SPD' : '速度'} ${t.spd + (st.spdBonus || 0)}` +
+          (t.shots ? ` · ${en ? 'Ammo' : '弹药'} ${st.infiniteAmmo ? '∞' : st.shotsLeft}` : '') + `</span>` +
+          (pillsRow ? `<div class="ai-traits">${pillsRow}</div>` : '') +
+        `</div>` +
+      `</div>`;
+    this.els.activeInfo.querySelectorAll('[data-ai-tip-t]').forEach(pill => {
+      const show = () => {
+        if (document.body?.classList.contains('photo-mode') || this.isModalOpen()) return;
+        const r = pill.getBoundingClientRect();
+        const barR = $('battlebar')?.getBoundingClientRect();
+        const y = barR && barR.top > 0 ? Math.min(r.top - 8, barR.top - 10) : (r.top - 10);
+        const html = `<div class="tt-ai-pill"><div class="tt-ai-pill-head">${pill.dataset.aiTipT}</div><div class="tt-ai-pill-desc">${pill.dataset.aiTipD}</div></div>`;
+        this.showTooltip(r.left + r.width / 2 - 120, y, html);
+      };
+      const hide = () => this.hideTooltip();
+      pill.onmouseenter = show;
+      pill.onmouseleave = hide;
+    });
   }
   updateBattlePower(allyPow, enemyPow) {
     const bar = $('battle-power-bar');
@@ -981,7 +1014,7 @@ export class UI {
     const north = walls.filter(w => w.row < 4);
     const south = walls.filter(w => w.row > 4);
     const renderPips = (arr) => {
-      const intactN = arr.filter(w => !w.breached).length;
+      const intactN = arr.filter(w => !w.breached && w.hp > 0).length;
       const blocks = arr.map(w => {
         if (w.breached || w.hp <= 0) return `<span class="tt-pip is-breached" data-wall-state="breached">░</span>`;
         if (w.hp === 1) return `<span class="tt-pip is-cracked" data-wall-state="cracked">▓</span>`;
@@ -3683,7 +3716,13 @@ export class UI {
       const clearedNums = [1, 2, 3].filter(n => !!prog.cleared[n]);
       const allCleared = clearedNums.length === 3;
       const totalDays = clearedNums.reduce((s, n) => s + (prog.cleared[n]?.day || 0), 0);
-      const campTitle = allCleared ? '👑 王座纪元永恒皇帝' : clearedNums.length === 2 ? '⚔ 双王克星大元帅' : clearedNums.length === 1 ? '🛡 翡翠解放者' : '🌱 新晋王国统帅';
+      const campTitle = allCleared
+        ? (en ? '👑 Eternal Sovereign of the Throne' : '👑 王座纪元永恒皇帝')
+        : clearedNums.length === 2
+          ? (en ? '⚔ Grand Marshal · Twin-Crown Vanquisher' : '⚔ 双王克星大元帅')
+          : clearedNums.length === 1
+            ? (en ? '🛡 Emerald Liberator' : '🛡 翡翠解放者')
+            : (en ? '🌱 Rising Royal Commander' : '🌱 新晋王国统帅');
 
       const stepLabels = [
         i18nT('camp.stepper.ch1', '第一章 翡翠破晓'),
@@ -3711,30 +3750,33 @@ export class UI {
 
       const chronicleBar = `
         <div id="camp-chronicle-bar" class="barracks ${clearedNums.length ? 'done' : ''}" style="margin-bottom:8px;justify-content:space-between;flex-wrap:wrap;gap:6px">
-          <span style="font-size:12px">📜 <b>王座编年殿堂</b> · 进度 <b>${clearedNums.length}/3</b> 章 · 军衔 <b style="color:var(--gold)">${campTitle}</b>${clearedNums.length ? ` · 最佳累计 <b>${totalDays}</b> 天` : ''}</span>
-          ${clearedNums.length ? '<button id="btn-camp-share" class="btn-gold btn-sm" type="button">📋 复制三部曲战绩</button>' : '<small style="color:var(--text-dim)">通关各章即可点亮编年史速通纪录</small>'}
+          <span style="font-size:12px">📜 <b>${en ? 'Throne Chronicle Hall' : '王座编年殿堂'}</b> · ${en ? 'Progress' : '进度'} <b>${clearedNums.length}/3</b>${en ? '' : ' 章'} · ${en ? 'Rank' : '军衔'} <b style="color:var(--gold)">${campTitle}</b>${clearedNums.length ? (en ? ` · Best Total <b>${totalDays}d</b>` : ` · 最佳累计 <b>${totalDays}</b> 天`) : ''}</span>
+          ${clearedNums.length ? `<button id="btn-camp-share" class="btn-gold btn-sm" type="button">${en ? '📋 Copy Trilogy Record' : '📋 复制三部曲战绩'}</button>` : `<small style="color:var(--text-dim)">${en ? 'Clear chapters to record speedrun annals' : '通关各章即可点亮编年史速通纪录'}</small>`}
         </div>`;
-      const carryArtNames = (ch?.artifacts || []).map(k => ARTIFACTS_FULL[k]?.name || k);
+      const carryArtNames = (ch?.artifacts || []).map(k => artifactName(k, ARTIFACTS_FULL[k]?.name || k));
       const carryArtHtml = carryArtNames.length
-        ? `<div style="font-size:11px;color:#e9d5ff;margin-top:3px">✦ 继承神器：${carryArtNames.slice(0, 4).join(' · ')}${carryArtNames.length > 4 ? ` 等 ${carryArtNames.length} 件` : ''}</div>`
+        ? `<div style="font-size:11px;color:#e9d5ff;margin-top:3px">✦ ${en ? 'Inherited Relics: ' : '继承神器：'}${carryArtNames.slice(0, 4).join(' · ')}${carryArtNames.length > 4 ? (en ? ` (+${carryArtNames.length - 4} more)` : ` 等 ${carryArtNames.length} 件`) : ''}</div>`
         : '';
       const carryBanner = ch
         ? `<div class="barracks done" style="margin-bottom:10px;justify-content:space-between">
              <div style="display:flex;align-items:center;gap:8px">
                ${heroPortrait(ch.classId, 32)}
                <div>
-                 <span><b>历战继承统帅：</b>${ch.name} Lv.${ch.level}（攻${ch.atk} 防${ch.def} 魔${ch.mpMax} · 随身神器 ${ch.artifacts?.length || 0} 件）</span>
+                 <span><b>${en ? 'Veteran Inherited Commander: ' : '历战继承统帅：'}</b>${heroShortName(ch)} Lv.${ch.level} ${en ? `(ATK ${ch.atk} DEF ${ch.def} MP ${ch.mpMax} · ${ch.artifacts?.length || 0} Relics)` : `（攻${ch.atk} 防${ch.def} 魔${ch.mpMax} · 随身神器 ${ch.artifacts?.length || 0} 件）`}</span>
                  ${carryArtHtml}
                </div>
              </div>
-             <small style="color:#4ade80;flex-shrink:0">出征第二/三章自动继承</small>
+             <small style="color:#4ade80;flex-shrink:0">${en ? 'Auto-inherited in Ch. II / III' : '出征第二/三章自动继承'}</small>
            </div>`
-        : `<div class="barracks" style="margin-bottom:10px"><span>完成第一章后，你的英雄等级、属性、技能与全部传奇宝物将跨章节继承至后续史诗战役！</span></div>`;
+        : `<div class="barracks" style="margin-bottom:10px"><span>${en ? 'Clear Chapter I to carry your Hero Level, Attributes, Skills & Legendary Relics across the Trilogy!' : '完成第一章后，你的英雄等级、属性、技能与全部传奇宝物将跨章节继承至后续史诗战役！'}</span></div>`;
 
       const cards = CAMPAIGN_CHAPTERS.map(c => {
         const unlocked = c.chapter <= prog.unlockedChapter;
         const cleared = prog.cleared[c.chapter];
-        const diffLbl = { easy: '简单', normal: '普通', hard: '困难' }[c.diff] || '普通';
+        const ci = campaignChapterInfo(c);
+        const diffLbl = en
+          ? ({ easy: 'Easy', normal: 'Normal', hard: 'Hard' }[c.diff] || 'Normal')
+          : ({ easy: '简单', normal: '普通', hard: '困难' }[c.diff] || '普通');
         const crestIco = c.chapter === 3 ? 'dragon' : c.chapter === 2 ? 'crown' : 'sword';
         return `<div class="card camp-card camp-ch-${c.chapter} ${cleared ? 'card-built' : ''} ${unlocked ? '' : 'is-locked'}">
           <div>
@@ -3742,26 +3784,26 @@ export class UI {
               <div class="camp-crest-medallion">${icon(crestIco, 22)}</div>
               <div class="camp-crest-meta">
                 <div class="camp-roman">${c.roman || `CHAPTER ${c.chapter}`}</div>
-                <div class="camp-crest-title">${c.title}</div>
-                <div class="camp-crest-sub">${c.subtitle} · 难度：${diffLbl}</div>
+                <div class="camp-crest-title">${ci.title}</div>
+                <div class="camp-crest-sub">${ci.subtitle} · ${en ? 'Difficulty: ' : '难度：'}${diffLbl}</div>
               </div>
               <span class="camp-status-seal ${cleared ? 'is-cleared' : (unlocked ? 'is-open' : 'is-locked')}">
-                ${cleared ? `✔ 最佳 ${cleared.day} 天` : (unlocked ? '⚔ 可出征' : '🔒 未解锁')}
+                ${cleared ? (en ? `✔ Best ${cleared.day}d` : `✔ 最佳 ${cleared.day} 天`) : (unlocked ? (en ? '⚔ Ready' : '⚔ 可出征') : (en ? '🔒 Locked' : '🔒 未解锁'))}
               </span>
             </div>
-            <div class="card-stats camp-lore-text">${c.lore}</div>
-            <div class="card-trait camp-goal-ribbon">🎯 目标：${c.goal}</div>
-            <div class="camp-reward-note">✦ ${c.rewardTip}</div>
+            <div class="card-stats camp-lore-text">${ci.lore}</div>
+            <div class="card-trait camp-goal-ribbon">🎯 ${en ? 'Goal: ' : '目标：'}${ci.goal}</div>
+            <div class="camp-reward-note">✦ ${ci.rewardTip}</div>
           </div>
           <div class="card-btns" style="margin-top:10px">
-            <button data-camp-ch="${c.chapter}" class="${unlocked ? 'btn-primary' : ''}" ${unlocked ? '' : 'disabled'}>${unlocked ? (cleared ? '重温此章' : '⚔ 启程出征') : '需先通关前章'}</button>
+            <button data-camp-ch="${c.chapter}" class="${unlocked ? 'btn-primary' : ''}" ${unlocked ? '' : 'disabled'}>${unlocked ? (cleared ? (en ? 'Replay Chapter' : '重温此章') : (en ? '⚔ Embark' : '⚔ 启程出征')) : (en ? 'Clear Previous Chapter' : '需先通关前章')}</button>
           </div>
         </div>`;
       }).join('');
 
       this.openModal(
         `<div class="modal-title">${icon('crown', 20)} ${i18nT('camp.title', '剧情战役 · 《王座纪元三部曲》')}</div>
-         ${allCleared ? '<div class="barracks done" style="justify-content:center;border-color:#fbbf24"><span>👑 恭喜加冕【王座三部曲永恒统帅】殿堂荣耀！三章全数通关！</span></div>' : ''}
+         ${allCleared ? `<div class="barracks done" style="justify-content:center;border-color:#fbbf24"><span>👑 ${en ? 'Crowned [Eternal Sovereign of the Age of Thrones]! All 3 Chapters Cleared!' : '恭喜加冕【王座三部曲永恒统帅】殿堂荣耀！三章全数通关！'}</span></div>` : ''}
          ${stepperHtml}
          ${chronicleBar}
          ${carryBanner}
@@ -3774,14 +3816,18 @@ export class UI {
       $('btn-close-modal').onclick = () => this.closeModal();
       const shareCamp = $('btn-camp-share');
       if (shareCamp) shareCamp.onclick = () => {
-        const lines = clearedNums.map(n => `第${n}章(${prog.cleared[n].day}天·${prog.cleared[n].heroName})`).join(' | ');
-        const txt = `【英雄无敌 3D · 王座纪元三部曲】${campTitle} · 已通关 ${clearedNums.length}/3 章（累计 ${totalDays} 天）· ${lines}`;
+        const lines = clearedNums.map(n => en
+          ? `Ch.${n}(${prog.cleared[n].day}d·${heroShortName({ name: prog.cleared[n].heroName })})`
+          : `第${n}章(${prog.cleared[n].day}天·${prog.cleared[n].heroName})`).join(' | ');
+        const txt = en
+          ? `[Heroes of Might & Magic 3D · Age of Thrones] ${campTitle} · ${clearedNums.length}/3 Cleared (${totalDays}d total) · ${lines}`
+          : `【英雄无敌 3D · 王座纪元三部曲】${campTitle} · 已通关 ${clearedNums.length}/3 章（累计 ${totalDays} 天）· ${lines}`;
         if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).catch(() => {});
-        this.toast('📋 已复制三部曲荣誉战绩到剪贴板！', 'good');
+        this.toast(en ? '📋 Copied Trilogy Record to clipboard!' : '📋 已复制三部曲荣誉战绩到剪贴板！', 'good');
       };
       $('btn-camp-reset').onclick = () => {
         resetCampaign();
-        this.toast('剧情战役进度已重置', 'warn');
+        this.toast(en ? 'Campaign Trilogy progress reset' : '剧情战役进度已重置', 'warn');
         render();
       };
       const openCh = (chNum) => {
@@ -3805,41 +3851,46 @@ export class UI {
     let pickedIdx = 0;
     const bonuses = chDef.bonuses || [];
     const renderBrief = () => {
+      const en = getLang() === 'en';
+      const ci = campaignChapterInfo(chDef);
       const ch = chDef.chapter > 1 ? prog.carryHero : null;
       const decreeNum = ['I', 'II', 'III'];
-      const bonusHtml = bonuses.map((b, i) => `
+      const bonusHtml = bonuses.map((b, i) => {
+        const bi = campaignBonusInfo(b);
+        return `
         <div class="card camp-decree-card ${i === pickedIdx ? 'card-built is-selected' : ''}" data-camp-bonus="${i}">
           <div class="camp-decree-top">
-            <span class="camp-decree-ribbon"><kbd class="sp-key">${i + 1}</kbd> 诏令 ${decreeNum[i] || (i + 1)}</span>
-            ${i === pickedIdx ? '<span class="camp-decree-check">✔ 已颁行</span>' : '<span class="camp-decree-pick">点击择定</span>'}
+            <span class="camp-decree-ribbon"><kbd class="sp-key">${i + 1}</kbd> ${en ? 'Decree' : '诏令'} ${decreeNum[i] || (i + 1)}</span>
+            ${i === pickedIdx ? `<span class="camp-decree-check">${en ? '✔ Selected' : '✔ 已颁行'}</span>` : `<span class="camp-decree-pick">${en ? 'Click to select' : '点击择定'}</span>`}
           </div>
           <div class="camp-decree-body">
             <span class="camp-decree-orb">${icon(b.icon || 'star', 18)}</span>
             <div>
-              <div class="camp-decree-title">${b.title}</div>
-              <div class="card-stats">${b.desc}</div>
+              <div class="camp-decree-title">${bi.title}</div>
+              <div class="card-stats">${bi.desc}</div>
             </div>
           </div>
-        </div>`).join('');
+        </div>`;
+      }).join('');
       this.openModal(
         `<div class="camp-brief-header camp-ch-${chDef.chapter}">
            <div class="camp-brief-roman">${chDef.roman || `CHAPTER ${chDef.chapter}`}</div>
-           <div class="modal-title" style="margin-bottom:4px">${icon(chDef.chapter === 3 ? 'dragon' : chDef.chapter === 2 ? 'crown' : 'sword', 22)} ${chDef.title}</div>
+           <div class="modal-title" style="margin-bottom:4px">${icon(chDef.chapter === 3 ? 'dragon' : chDef.chapter === 2 ? 'crown' : 'sword', 22)} ${ci.title}</div>
            <div class="camp-brief-orn" aria-hidden="true"></div>
          </div>
          <div class="panel-box camp-scroll-box">
-           <div style="font-size:12.5px;line-height:1.85;color:var(--text-hi)">${chDef.lore}</div>
-           <div class="camp-goal-ribbon" style="margin-top:8px">🎯 战役目标：<b>${chDef.goal}</b></div>
+           <div style="font-size:12.5px;line-height:1.85;color:var(--text-hi)">${ci.lore}</div>
+           <div class="camp-goal-ribbon" style="margin-top:8px">🎯 ${en ? 'Objective: ' : '战役目标：'}<b>${ci.goal}</b></div>
          </div>
          ${ch ? `<div class="barracks done" style="margin-bottom:10px">
            ${heroPortrait(ch.classId, 28)}
-           <span><b>历战英雄回归：</b>${ch.name} Lv.${ch.level}（攻${ch.atk} 防${ch.def} 魔${ch.mpMax} · 神器 ${ch.artifacts?.length || 0} 件）将率军出征！</span>
+           <span><b>${en ? 'Returning Veteran Commander: ' : '历战英雄回归：'}</b>${heroShortName(ch)} Lv.${ch.level} ${en ? `(ATK ${ch.atk} DEF ${ch.def} MP ${ch.mpMax} · ${ch.artifacts?.length || 0} Relics) marches to war!` : `（攻${ch.atk} 防${ch.def} 魔${ch.mpMax} · 神器 ${ch.artifacts?.length || 0} 件）将率军出征！`}</span>
          </div>` : ''}
          <div class="sec-title" style="margin-top:4px">${i18nT('camp.decree', '✦ 皇室战前诏令（三选一开局赏赐）')}</div>
          <div class="cards-wide camp-decree-grid">${bonusHtml}</div>
          <div class="modal-btns" style="margin-top:12px">
-           <button id="btn-camp-back" class="btn-gold">返回章节</button>
-           <button id="btn-camp-launch" class="btn-gold btn-primary">⚔ 挥师出征</button>
+           <button id="btn-camp-back" class="btn-gold">${en ? 'Back to Chapters' : '返回章节'}</button>
+           <button id="btn-camp-launch" class="btn-gold btn-primary">${en ? '⚔ Launch Campaign' : '⚔ 挥师出征'}</button>
          </div>`
       );
       this.els.modalBox.querySelectorAll('[data-camp-bonus]').forEach(el => {
@@ -4232,6 +4283,7 @@ export class UI {
     playUiSfx('scroll_open');
     let tab = 'units';
     let unitFilter = 'all';
+    let spellFilter = 'all';
     let query = '';
     let duelAtt = 'angel', duelDef = 'dragon', duelNa = 2, duelNd = 2, duelHeroAtk = 0;
     const allUnitVals = Object.values(UNITS);
@@ -4310,32 +4362,37 @@ export class UI {
           `<button type="button" class="wm-pill ${unitFilter === fk ? 'active' : ''}" data-cdx-uf="${fk}">${i18nT(ik, fb)} <small>(${ufCounts[fk]})</small></button>`
         ).join('');
         const unitFilterBar = `<div id="cdx-unit-filters" class="cdx-unit-filters">${ufPills}</div>`;
-        const uOpts = Object.entries(UNITS).map(([k, u]) => `<option value="${k}">${u.name}</option>`).join('');
+        const uOpts = Object.entries(UNITS).map(([k, u]) => `<option value="${k}">${unitName(k, u.name)}</option>`).join('');
         const fwd = calcDuel(duelAtt, duelNa, duelDef, duelNd, duelHeroAtk);
         const wiped = fwd.killsMin >= duelNd;
         const rangedNoRetal = !!(UNITS[duelAtt]?.shots);
         const rev = calcDuel(duelDef, Math.max(1, duelNd - Math.floor((fwd.killsMin + fwd.killsMax) / 2)), duelAtt, duelNa, 0);
         const retalHtml = wiped
-          ? '<span style="color:#4ade80;font-weight:700">✔ 稳定一击团灭 · 免受反击！</span>'
+          ? `<span style="color:#4ade80;font-weight:700">${en ? '✔ Guaranteed Wipe · No Retaliation!' : '✔ 稳定一击团灭 · 免受反击！'}</span>`
           : rangedNoRetal
-            ? '<span style="color:#86efac">🏹 远程齐射 · 不触发敌方近战反击</span>'
-            : `<span style="color:#fca5a5">残存反击预估：<b>${rev.min} ~ ${rev.max}</b> 伤（折损 ${rev.killsMin}~${rev.killsMax} 名）</span>`;
-        const heroAtkOpts = [0, 3, 6, 10].map(v => `<option value="${v}" ${duelHeroAtk === v ? 'selected' : ''}>英雄攻+${v}</option>`).join('');
+            ? `<span style="color:#86efac">${en ? '🏹 Ranged Volley · No Melee Retaliation' : '🏹 远程齐射 · 不触发敌方近战反击'}</span>`
+            : `<span style="color:#fca5a5">${en ? `Est. Retaliation: <b>${rev.min} ~ ${rev.max}</b> DMG (${rev.killsMin}~${rev.killsMax} lost)` : `残存反击预估：<b>${rev.min} ~ ${rev.max}</b> 伤（折损 ${rev.killsMin}~${rev.killsMax} 名）`}</span>`;
+        const heroAtkOpts = [0, 3, 6, 10].map(v => `<option value="${v}" ${duelHeroAtk === v ? 'selected' : ''}>${en ? `Hero ATK +${v}` : `英雄攻+${v}`}</option>`).join('');
+        const duelNotesDisp = fwd.notes.map(n => {
+          if (!en) return n;
+          const m = n.match(/^英雄攻\+(\d+)$/);
+          return m ? `Hero ATK +${m[1]}` : combatNoteLabel(n);
+        });
         const duelBox = `
           <div id="cdx-duel-box" class="panel-box" style="margin-bottom:10px;padding:9px 12px;border-color:rgba(255,215,107,.45)">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px">
-              <b style="color:var(--gold);font-size:12.5px">⚔ 兵种克制与伤害演算沙盘</b>
+              <b style="color:var(--gold);font-size:12.5px">⚔ ${en ? 'Unit Matchup & Damage Simulator' : '兵种克制与伤害演算沙盘'}</b>
               <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:12px">
                 <select id="cdx-duel-att" class="seed-input" style="width:auto;min-width:104px;padding:3px 6px;font-size:12px">${uOpts.replace(`value="${duelAtt}"`, `value="${duelAtt}" selected`)}</select>
                 <span>×</span><input id="cdx-duel-na" class="seed-input" type="number" min="1" max="999" value="${duelNa}" style="width:48px;padding:3px 5px;font-size:12px">
-                <button id="btn-cdx-swap" type="button" class="btn-gold btn-sm" style="padding:2px 6px;font-size:11px" title="互换攻守双方兵种与数量">⇄</button>
+                <button id="btn-cdx-swap" type="button" class="btn-gold btn-sm" style="padding:2px 6px;font-size:11px" title="${en ? 'Swap attacker and defender' : '互换攻守双方兵种与数量'}">⇄</button>
                 <select id="cdx-duel-def" class="seed-input" style="width:auto;min-width:104px;padding:3px 6px;font-size:12px">${uOpts.replace(`value="${duelDef}"`, `value="${duelDef}" selected`)}</select>
                 <span>×</span><input id="cdx-duel-nd" class="seed-input" type="number" min="1" max="999" value="${duelNd}" style="width:48px;padding:3px 5px;font-size:12px">
-                <select id="cdx-duel-hero" class="seed-input" style="width:auto;padding:3px 6px;font-size:11.5px" title="模拟进攻方英雄攻击力加成">${heroAtkOpts}</select>
+                <select id="cdx-duel-hero" class="seed-input" style="width:auto;padding:3px 6px;font-size:11.5px" title="${en ? 'Simulate attacker Hero ATK bonus' : '模拟进攻方英雄攻击力加成'}">${heroAtkOpts}</select>
               </div>
             </div>
             <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--text-hi)">
-              <span>先手预估伤害：<b style="color:#fde047">${fwd.min} ~ ${fwd.max}</b>（预计击杀 <b style="color:#4ade80">${fwd.killsMin}~${fwd.killsMax}</b> 名）${fwd.notes.length ? ` <small style="color:#93c5fd">[${fwd.notes.join(' · ')}]</small>` : ''}</span>
+              <span>${en ? `Est. First-Strike DMG: <b style="color:#fde047">${fwd.min} ~ ${fwd.max}</b> (Est. Kills <b style="color:#4ade80">${fwd.killsMin}~${fwd.killsMax}</b>)` : `先手预估伤害：<b style="color:#fde047">${fwd.min} ~ ${fwd.max}</b>（预计击杀 <b style="color:#4ade80">${fwd.killsMin}~${fwd.killsMax}</b> 名）`}${duelNotesDisp.length ? ` <small style="color:#93c5fd">[${duelNotesDisp.join(' · ')}]</small>` : ''}</span>
               ${retalHtml}
             </div>
           </div>`;
@@ -4346,9 +4403,9 @@ export class UI {
         body = duelBox + unitFilterBar + `<div class="cards-wide">` + list.map(([k, u]) => {
           const traitList = UNIT_TRAITS[k] || [];
           const badgesHtml = traitList.length
-            ? `<div class="cdx-trait-badges">${traitList.map(x => `<span class="cdx-trait-badge ${traitBadgeTone(x.id)}" title="${x.desc}">✦ ${x.name}</span>`).join('')}</div>`
+            ? `<div class="cdx-trait-badges">${traitList.map(x => `<span class="cdx-trait-badge ${traitBadgeTone(x.id)}" title="${traitDesc(x.id, x.desc)}">✦ ${traitName(x.id, x.name)}</span>`).join('')}</div>`
             : '';
-          const tr = traitList.map(x => `<div><b>${x.name}</b>：${x.desc}</div>`).join('');
+          const tr = traitList.map(x => `<div><b>${traitName(x.id, x.name)}</b>${en ? ': ' : '：'}${traitDesc(x.id, x.desc)}</div>`).join('');
           const tm = unitTierMeta(k);
           const hpPct = Math.max(5, Math.min(100, Math.round((u.hp / statMax.hp) * 100)));
           const atkPct = Math.max(6, Math.min(100, Math.round((u.atk / statMax.atk) * 100)));
@@ -4376,82 +4433,131 @@ export class UI {
           </div>`;
         }).join('') + `</div>`;
       } else if (tab === 'spells') {
-        const list = Object.entries(SPELLS).filter(([k, sp]) => {
+        const holySet = new Set(['heal', 'bless', 'prayer', 'resurrect']);
+        const allCombat = Object.entries(SPELLS);
+        const allAdv = Object.entries(ADVENTURE_SPELLS);
+        const matchSchool = (k, sc, isAdv) => {
+          if (spellFilter === 'all') return true;
+          if (spellFilter === 'adventure') return isAdv;
+          if (spellFilter === 'earth_holy') return sc === 'earth' || (!isAdv && holySet.has(k));
+          return sc === spellFilter;
+        };
+        const sfCounts = {
+          all: allCombat.length + allAdv.length,
+          fire: allCombat.filter(([k]) => (SPELL_META[k]?.school || 'air') === 'fire').length + allAdv.filter(([, s]) => s.school === 'fire').length,
+          water: allCombat.filter(([k]) => (SPELL_META[k]?.school || 'air') === 'water').length + allAdv.filter(([, s]) => s.school === 'water').length,
+          air: allCombat.filter(([k]) => (SPELL_META[k]?.school || 'air') === 'air').length + allAdv.filter(([, s]) => s.school === 'air').length,
+          earth_holy: allCombat.filter(([k]) => (SPELL_META[k]?.school || 'air') === 'earth' || holySet.has(k)).length + allAdv.filter(([, s]) => s.school === 'earth').length,
+          adventure: allAdv.length,
+        };
+        const sfPills = [
+          ['all', 'cdx.sf.all', '全部法术', '✦ '],
+          ['fire', 'cdx.sf.fire', '火系', icon('fire', 11) + ' '],
+          ['water', 'cdx.sf.water', '水系', icon('water', 11) + ' '],
+          ['air', 'cdx.sf.air', '气系', icon('air', 11) + ' '],
+          ['earth_holy', 'cdx.sf.earth_holy', '土系 / 圣光', icon('earth', 11) + ' '],
+          ['adventure', 'cdx.sf.adventure', '冒险魔法', icon('compass', 11) + ' '],
+        ].map(([fk, ik, fb, ico]) =>
+          `<button type="button" class="wm-pill ${spellFilter === fk ? 'active' : ''}" data-cdx-sf="${fk}">${ico}${i18nT(ik, fb)} <small>(${sfCounts[fk]})</small></button>`
+        ).join('');
+        const spellFilterBar = `<div id="cdx-spell-filters" class="cdx-unit-filters">${sfPills}</div>`;
+        const list = allCombat.filter(([k, sp]) => {
           const meta = SPELL_META[k] || { tier: 1, school: 'air' };
-          return match(k, sp.name, sp.desc, SCHOOL_NAME[meta.school], `${meta.tier}阶`, '战场');
+          if (!matchSchool(k, meta.school, false)) return false;
+          return match(k, sp.name, spellName(k, sp.name), sp.desc, spellDesc(k, sp.desc), SCHOOL_NAME[meta.school], schoolLabel(meta.school, meta.school), `${meta.tier}阶`, `tier ${meta.tier}`, '战场 combat');
         });
-        const advList = Object.entries(ADVENTURE_SPELLS).filter(([k, sp]) =>
-          match(k, sp.name, sp.desc, SCHOOL_NAME[sp.school], `${sp.tier}阶`, '冒险', '大地图')
-        );
-        body = (list.length ? `<div class="sec-title">⚔ 战场四系魔法典籍 (${list.length})</div><div class="cards-wide">` + list.map(([k, sp]) => {
-          const meta = SPELL_META[k] || { tier: 1, school: 'air' };
-          return `<div class="card cdx-spell-card sp-school-${meta.school} ${meta.tier >= 3 ? 'card-up' : ''}">
-            <div class="cdx-card-head">
-              <span class="cdx-icon-medallion sp-orb-${meta.school}">${icon(meta.school, 18)}</span>
-              <div class="cdx-head-meta">
-                <div class="card-title" style="margin:0">${spellName(k, sp.name)}</div>
-                <small style="color:var(--text-dim)">${SCHOOL_NAME[meta.school]} · ${meta.tier}阶</small>
+        const advList = allAdv.filter(([k, sp]) => {
+          if (!matchSchool(k, sp.school, true)) return false;
+          return match(k, sp.name, advSpellName(k, sp.name), sp.desc, advSpellDesc(k, sp.desc), SCHOOL_NAME[sp.school], schoolLabel(sp.school, sp.school), `${sp.tier}阶`, `tier ${sp.tier}`, '冒险 大地图 adventure');
+        });
+        body = spellFilterBar +
+          (list.length ? `<div class="sec-title">⚔ ${en ? `Combat Four-School Grimoire (${list.length})` : `战场四系魔法典籍 (${list.length})`}</div><div class="cards-wide">` + list.map(([k, sp]) => {
+            const meta = SPELL_META[k] || { tier: 1, school: 'air' };
+            const isHoly = holySet.has(k);
+            const schDisp = schoolLabel(meta.school, SCHOOL_NAME[meta.school]);
+            return `<div class="card cdx-spell-card sp-school-${meta.school} ${meta.tier >= 3 ? 'card-up' : ''}" data-cdx-spell="${k}" data-cdx-school="${meta.school}">
+              <div class="cdx-card-head">
+                <span class="cdx-icon-medallion sp-orb-${meta.school}">${icon(isHoly ? 'star' : meta.school, 18)}</span>
+                <div class="cdx-head-meta">
+                  <div class="card-title" style="margin:0">${spellName(k, sp.name)}</div>
+                  <small style="color:var(--text-dim)">${schDisp}${isHoly ? (en ? ' · Holy' : ' · 圣光') : ''} · ${en ? `Tier ${meta.tier}` : `${meta.tier}阶`}</small>
+                </div>
+                <span class="sp-cost-pill">◆ ${sp.cost} MP</span>
               </div>
-              <span class="sp-cost-pill">◆ ${sp.cost} MP</span>
-            </div>
-            <div class="card-stats" style="margin-top:6px">${sp.desc}</div>
-          </div>`;
-        }).join('') + `</div>` : '') +
-        (advList.length ? `<div class="sec-title" style="margin-top:12px">🗺 大地图战略冒险魔法 (${advList.length})</div><div class="cards-wide">` + advList.map(([k, sp]) => `
-          <div class="card cdx-spell-card sp-school-${sp.school} ${sp.tier >= 3 ? 'card-up' : ''}">
-            <div class="cdx-card-head">
-              <span class="cdx-icon-medallion sp-orb-${sp.school}">${icon(sp.school, 18)}</span>
-              <div class="cdx-head-meta">
-                <div class="card-title" style="margin:0">${sp.name}</div>
-                <small style="color:var(--text-dim)">${SCHOOL_NAME[sp.school]} · ${sp.tier}阶</small>
+              <div class="card-stats" style="margin-top:6px">${spellDesc(k, sp.desc)}</div>
+            </div>`;
+          }).join('') + `</div>` : '') +
+          (advList.length ? `<div class="sec-title" style="margin-top:12px">🗺 ${en ? `Overworld Adventure Magic (${advList.length})` : `大地图战略冒险魔法 (${advList.length})`}</div><div class="cards-wide">` + advList.map(([k, sp]) => `
+            <div class="card cdx-spell-card sp-school-${sp.school} ${sp.tier >= 3 ? 'card-up' : ''}" data-cdx-adv-spell="${k}" data-cdx-school="${sp.school}">
+              <div class="cdx-card-head">
+                <span class="cdx-icon-medallion sp-orb-${sp.school}">${icon(sp.school, 18)}</span>
+                <div class="cdx-head-meta">
+                  <div class="card-title" style="margin:0">${advSpellName(k, sp.name)}</div>
+                  <small style="color:var(--text-dim)">${schoolLabel(sp.school, SCHOOL_NAME[sp.school])} · ${en ? `Tier ${sp.tier}` : `${sp.tier}阶`}</small>
+                </div>
+                <span class="sp-cost-pill">◆ ${sp.cost} MP</span>
               </div>
-              <span class="sp-cost-pill">◆ ${sp.cost} MP</span>
-            </div>
-            <div class="card-stats" style="margin-top:6px">${sp.desc}</div>
-          </div>`).join('') + `</div>` : '');
+              <div class="card-stats" style="margin-top:6px">${advSpellDesc(k, sp.desc)}</div>
+            </div>`).join('') + `</div>` : '');
       } else if (tab === 'artifacts') {
-        const sets = `<div class="sec-title">👑 传奇宝物套装 (${Object.keys(ARTIFACT_SETS).length})</div>
+        const sets = `<div class="sec-title">👑 ${en ? `Legendary Artifact Sets (${Object.keys(ARTIFACT_SETS).length})` : `传奇宝物套装 (${Object.keys(ARTIFACT_SETS).length})`}</div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:6px;margin-bottom:10px">` +
-          Object.values(ARTIFACT_SETS).map(s => `<div class="barracks done" style="margin-bottom:0;font-size:11.5px"><span>★ <b>${s.name}</b> — ${s.desc}</span></div>`).join('') + `</div>`;
-        const list = Object.values(ARTIFACTS_FULL).filter(a => match(a.name, a.desc, RARITY_LABEL[a.rarity], a.set ? ARTIFACT_SETS[a.set]?.name : ''));
-        body = sets + `<div class="cards-wide">` + list.map(a => {
+          Object.entries(ARTIFACT_SETS).map(([sk, s]) => `<div class="barracks done" style="margin-bottom:0;font-size:11.5px"><span>★ <b>${artifactSetName(sk, s.name)}</b> — ${artifactSetDesc(sk, s.desc)}</span></div>`).join('') + `</div>`;
+        const list = Object.entries(ARTIFACTS_FULL).filter(([ak, a]) =>
+          match(ak, a.name, artifactName(ak, a.name), a.desc, artifactDesc(ak, a.desc), RARITY_LABEL[a.rarity], rarityLabel(a.rarity, a.rarity), a.set ? artifactSetName(a.set, ARTIFACT_SETS[a.set]?.name || '') : '')
+        );
+        body = sets + `<div class="cards-wide">` + list.map(([ak, a]) => {
           const hex = `#${a.color.toString(16).padStart(6, '0')}`;
+          const rarDisp = rarityLabel(a.rarity, RARITY_LABEL[a.rarity]);
+          const setNm = a.set ? artifactSetName(a.set, ARTIFACT_SETS[a.set]?.name || a.set) : '';
           return `<div class="card cdx-relic-card rarity-${a.rarity}" style="border-color:${a.rarity === 'legendary' ? '#fbbf24' : (a.rarity === 'epic' ? '#c084fc' : (a.rarity === 'rare' ? '#60a5fa' : 'var(--gold-border)'))}">
             <div class="cdx-card-head">
               <span class="cdx-relic-orb" style="border-color:${hex};box-shadow:0 0 10px ${hex}55"><span class="dot" style="background:${hex};width:11px;height:11px;margin:0;box-shadow:0 0 8px ${hex}"></span></span>
               <div class="cdx-head-meta">
-                <div class="card-title" style="margin:0">${a.name}</div>
+                <div class="card-title" style="margin:0">${artifactName(ak, a.name)}</div>
               </div>
-              <span class="cdx-tier-tag ${a.rarity === 'legendary' ? 'elite' : (a.rarity === 'epic' ? 'grail' : '')}">[${RARITY_LABEL[a.rarity]}]</span>
+              <span class="cdx-tier-tag ${a.rarity === 'legendary' ? 'elite' : (a.rarity === 'epic' ? 'grail' : '')}">[${rarDisp}]</span>
             </div>
-            <div class="card-stats" style="margin-top:6px">${a.desc}${a.set ? `<div style="color:#fde68a;margin-top:3px">★ 套装：${ARTIFACT_SETS[a.set]?.name || a.set}</div>` : ''}</div>
+            <div class="card-stats" style="margin-top:6px">${artifactDesc(ak, a.desc)}${setNm ? `<div style="color:#fde68a;margin-top:3px">★ ${en ? 'Set: ' : '套装：'}${setNm}</div>` : ''}</div>
           </div>`;
         }).join('') + `</div>`;
       } else if (tab === 'heroes') {
-        const starters = Object.values(HERO_CLASSES).filter(hc => match(hc.name, hc.title, hc.specialty, hc.ultimate?.name, hc.ultimate?.desc));
-        const taverns = TAVERN_HEROES.filter(th => match(th.name, HERO_CLASSES[th.classId]?.title, th.army.map(a => UNITS[a.type]?.name).join(' ')));
-        body = `<div class="sec-title">4 大起始传奇统帅（含专属战场绝技）</div><div class="cards-wide">` +
-          starters.map(hc => `<div class="card card-up cdx-hero-card">
-            <div class="pick-hero-row" style="align-items:flex-start;gap:10px">
-              <span class="cdx-portrait-frame is-starter">${heroPortrait(hc.id, 42)}</span>
-              <div style="min-width:0;flex:1">
-                <div class="card-title" style="margin-bottom:2px">${hc.name}<span class="cdx-tier-tag elite">${hc.title}</span></div>
-                <div class="card-stats">${hc.specialty}</div>
-                ${hc.ultimate ? `<div class="card-trait">✦ 绝技【${hc.ultimate.name}】：${hc.ultimate.desc}</div>` : ''}
+        const starters = Object.values(HERO_CLASSES).filter(hc => {
+          const ci = heroClassCodexInfo(hc);
+          return match(hc.id, hc.name, ci.name, hc.title, ci.title, hc.specialty, ci.specialty, hc.ultimate?.name, ci.ultName, ci.ultDesc);
+        });
+        const taverns = TAVERN_HEROES.filter(th => {
+          const ti = tavernHeroCodexInfo(th);
+          return match(th.id, th.name, ti.name, ti.specialty, HERO_CLASSES[th.classId]?.title, th.army.map(a => unitName(a.type, UNITS[a.type]?.name || a.type)).join(' '));
+        });
+        body = `<div class="sec-title">${en ? '4 Starting Legendary Commanders (with Battle Ultimates)' : '4 大起始传奇统帅（含专属战场绝技）'}</div><div class="cards-wide">` +
+          starters.map(hc => {
+            const ci = heroClassCodexInfo(hc);
+            return `<div class="card card-up cdx-hero-card">
+              <div class="pick-hero-row" style="align-items:flex-start;gap:10px">
+                <span class="cdx-portrait-frame is-starter">${heroPortrait(hc.id, 42)}</span>
+                <div style="min-width:0;flex:1">
+                  <div class="card-title" style="margin-bottom:2px">${ci.name}<span class="cdx-tier-tag elite">${ci.title}</span></div>
+                  <div class="card-stats">${ci.specialty}</div>
+                  ${ci.ultName ? `<div class="card-trait">✦ ${en ? `Ultimate [${ci.ultName}]: ${ci.ultDesc}` : `绝技【${ci.ultName}】：${ci.ultDesc}`}</div>` : ''}
+                </div>
               </div>
-            </div>
-          </div>`).join('') +
-          `</div><div class="sec-title" style="margin-top:10px">6 位酒馆可招募副英雄</div><div class="cards-wide">` +
-          taverns.map(th => `<div class="card cdx-hero-card">
-            <div class="pick-hero-row" style="align-items:flex-start;gap:10px">
-              <span class="cdx-portrait-frame">${heroPortrait(th.classId, 38)}</span>
-              <div style="min-width:0;flex:1">
-                <div class="card-title" style="margin-bottom:2px">${th.name} <span class="cdx-tier-tag">${th.cost}金</span></div>
-                <div class="card-stats">自带：${th.army.map(a => `${UNITS[a.type]?.name || a.type}×${a.count}`).join('、')}</div>
-                ${th.specialty ? `<div class="card-trait">✦ ${th.specialty}</div>` : ''}
+            </div>`;
+          }).join('') +
+          `</div><div class="sec-title" style="margin-top:10px">${en ? `${TAVERN_HEROES.length} Recruitable Tavern Lieutenants` : `${TAVERN_HEROES.length} 位酒馆可招募副英雄`}</div><div class="cards-wide">` +
+          taverns.map(th => {
+            const ti = tavernHeroCodexInfo(th);
+            return `<div class="card cdx-hero-card">
+              <div class="pick-hero-row" style="align-items:flex-start;gap:10px">
+                <span class="cdx-portrait-frame">${heroPortrait(th.classId, 38)}</span>
+                <div style="min-width:0;flex:1">
+                  <div class="card-title" style="margin-bottom:2px">${ti.name} <span class="cdx-tier-tag">${th.cost}${en ? 'g' : '金'}</span></div>
+                  <div class="card-stats">${en ? 'Starts with: ' : '自带：'}${th.army.map(a => `${unitName(a.type, UNITS[a.type]?.name || a.type)}×${a.count}`).join(en ? ', ' : '、')}</div>
+                  ${ti.specialty ? `<div class="card-trait">✦ ${ti.specialty}</div>` : ''}
+                </div>
               </div>
-            </div>
-          </div>`).join('') + `</div>`;
+            </div>`;
+          }).join('') + `</div>`;
       } else if (tab === 'skills') {
         const sList = Object.entries(SKILLS).filter(([sk, def]) => {
           const meta = SKILL_META[sk] || {};
@@ -4479,18 +4585,20 @@ export class UI {
           </div>`;
         }).join('') + `</div>`;
       } else {
-        const list = Object.values(LANDMARKS).filter(lm => match(lm.name, lm.desc));
-        body = `<div class="cards-wide">` + list.map(lm => `
+        const list = Object.entries(LANDMARKS).filter(([lk, lm]) =>
+          match(lk, lm.name, landmarkName(lk, lm.name), lm.desc, landmarkDesc(lk, lm.desc))
+        );
+        body = `<div class="cards-wide">` + list.map(([lk, lm]) => `
           <div class="card cdx-landmark-card">
             <div class="cdx-card-head">
               <span class="cdx-icon-medallion">${icon(lm.icon, 18)}</span>
-              <div class="cdx-head-meta"><div class="card-title" style="margin:0">${lm.name}</div></div>
+              <div class="cdx-head-meta"><div class="card-title" style="margin:0">${landmarkName(lk, lm.name)}</div></div>
             </div>
-            <div class="card-stats" style="margin-top:6px">${lm.desc}</div>
+            <div class="card-stats" style="margin-top:6px">${landmarkDesc(lk, lm.desc)}</div>
           </div>`).join('') + `</div>`;
       }
 
-      const emptyTip = (body.includes('class="card')) ? '' : '<div class="barracks" style="justify-content:center"><span>未检索到匹配的图鉴条目，请尝试其他关键词</span></div>';
+      const emptyTip = (body.includes('class="card')) ? '' : `<div class="barracks" style="justify-content:center"><span>${i18nT('cdx.empty', '未检索到匹配的图鉴条目，请尝试其他关键词')}</span></div>`;
       this.openModal(
         `<div class="modal-title">${icon('book', 20)} ${i18nT('codex.title', '英雄无敌百科图鉴')}</div>
          <div class="tab-bar">
@@ -4503,7 +4611,7 @@ export class UI {
          </div>
          <div style="display:flex;justify-content:center;align-items:center;gap:6px;margin-bottom:10px">
            <input id="codex-search" class="seed-input" style="width:min(360px,84%);padding:6px 12px;font-size:12.5px" type="text" placeholder="${i18nT('codex.search', '🔍 输入关键词快速检索（如：飞行、次元之门、龙之圣殿、套装…）')}" value="${query.replace(/"/g, '&quot;')}">
-           ${query.trim() ? `<button id="btn-codex-clear" class="btn-gold btn-sm" type="button" title="清空检索关键词">${i18nT('codex.clear', '✕ 清空')}</button>` : ''}
+           ${query.trim() ? `<button id="btn-codex-clear" class="btn-gold btn-sm" type="button" title="${en ? 'Clear search filter' : '清空检索关键词'}">${i18nT('codex.clear', '✕ 清空')}</button>` : ''}
          </div>
          ${body}${emptyTip}
          <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button></div>`
@@ -4514,6 +4622,9 @@ export class UI {
       });
       this.els.modalBox.querySelectorAll('[data-cdx-uf]').forEach(b => {
         b.onclick = () => { unitFilter = b.dataset.cdxUf || 'all'; playRichSfx('ui_tab'); render(); };
+      });
+      this.els.modalBox.querySelectorAll('[data-cdx-sf]').forEach(b => {
+        b.onclick = () => { spellFilter = b.dataset.cdxSf || 'all'; playRichSfx('ui_tab'); render(); };
       });
       this.els.modalBox.querySelectorAll('[data-cdx-unit]').forEach(el => {
         el.onclick = () => this.openUnitInspect(el.dataset.cdxUnit, 0);

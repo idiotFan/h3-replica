@@ -527,6 +527,15 @@ const DICT = {
   'sk.importTitle':       { zh: '导入好友演武对局', en: 'Imported Skirmish Match' },
   'sk.wildLegion':        { zh: '野外军团', en: 'Wild Legion' },
   'sk.specTip':           { zh: '开启后双方均由战术 AI 自动决战（战中可随时按 A 接管）', en: 'Both sides fought by tactical AI (press A anytime to take over)' },
+
+  // 第二十五轮 Wave 23 图鉴法术学派筛选、全双语三部曲与战场活跃单位徽章/状态提示
+  'cdx.sf.all':           { zh: '全部法术', en: 'All' },
+  'cdx.sf.fire':          { zh: '火系', en: 'Fire' },
+  'cdx.sf.water':         { zh: '水系', en: 'Water' },
+  'cdx.sf.air':           { zh: '气系', en: 'Air' },
+  'cdx.sf.earth_holy':    { zh: '土系 / 圣光', en: 'Earth / Holy' },
+  'cdx.sf.adventure':     { zh: '冒险魔法', en: 'Adventure' },
+  'cdx.empty':            { zh: '未检索到匹配的图鉴条目，请尝试其他关键词', en: 'No matching codex entries found — try another keyword' },
 };
 
 const UNIT_EN = {
@@ -668,6 +677,96 @@ const TRAIT_EN = {
   divine_smite: 'Celestial Smite', angel_revive: 'Holy Revival',
   undead: 'Undead', rage: 'Orc Rage', drain: 'Life Drain',
   breath: 'Dragon Breath', magic_immune: 'Magic Immune',
+};
+const TRAIT_DESC_EN = {
+  brace:        'Immune to Cavalry Joust; +20% DEF vs high-speed attackers.',
+  ranged:       'Fires ranged volleys without triggering melee retaliation (halved in melee).',
+  doubleshot:   'Fires two consecutive ranged volleys each attack!',
+  fly:          'Flies effortlessly over battlefield obstacles and siege walls.',
+  retal2:       'Retaliates up to 2 times per round against melee attacks.',
+  retal_inf:    'Retaliates unlimited times per round against all melee attacks!',
+  shieldwall:   'Reduces incoming ranged arrow damage by 20%–25%.',
+  doublestrike: 'Strikes twice in melee (enemy only retaliates after the first hit).',
+  joust:        'Gains +6%–8% bonus damage per hex moved before striking!',
+  divine_smite: 'Deals +25% bonus holy damage against Undead and Black Dragons!',
+  angel_revive: 'Automatically heals & revives the most wounded ally on first action each battle.',
+  undead:       'Immune to Morale swings and mind-affecting spells like Blind.',
+  rage:         'Deals +25% bonus damage when stack strength falls below 50%.',
+  drain:        'Converts 25% of damage dealt into self-healing and resurrection.',
+  breath:       'Scorching flame breath pierces 1 hex behind the primary target!',
+  magic_immune: 'Completely blocks all hostile damage and control spells.',
+};
+const BATTLE_STATUS_EN = {
+  defending: { name: 'Defending',   desc: '+25%–35% DEF until this stack’s next action.' },
+  bless:     { name: 'Bless',       desc: 'Deals +20% maximum damage on every attack.' },
+  prayer:    { name: 'Prayer',      desc: '+2 SPD, +2 ATK, and +2 DEF from celestial blessing.' },
+  shield:    { name: 'Stone Shield', desc: 'Reduces incoming melee damage taken by 30%.' },
+  bloodlust: { name: 'Bloodlust',   desc: '+4 ATK and +15% bonus melee attack damage.' },
+  haste:     { name: 'Haste',       desc: 'Increased battlefield movement speed and initiative.' },
+  slow:      { name: 'Slow',        desc: 'Movement speed halved (-50% SPD).' },
+  blind:     { name: 'Blind',       desc: 'Incapacitated until duration ends or struck by an attack.' },
+  enraged:   { name: 'Dragon Rage', desc: 'Frenzied boss aura boosting speed and attack power!' },
+};
+const BATTLE_STATUS_ZH = {
+  defending: { name: '防御姿态', desc: '防御力临时提升 +25%~35%，持续至下次行动。' },
+  bless:     { name: '圣光祝福', desc: '每次攻击打出 +20% 最大伤害。' },
+  prayer:    { name: '天界祈祷', desc: '全军速度/攻击/防御 +2，士气高昂。' },
+  shield:    { name: '石肤护盾', desc: '所受近战物理伤害降低 30%。' },
+  bloodlust: { name: '嗜血狂暴', desc: '攻击 +4 且近战伤害额外提升 +15%。' },
+  haste:     { name: '疾风加速', desc: '战场机动速度大幅提升，先手抢攻。' },
+  slow:      { name: '迟缓减速', desc: '战场移动速度减半（-50% 速度）。' },
+  blind:     { name: '致盲失明', desc: '无法行动，受到攻击后立即苏醒解除。' },
+  enraged:   { name: '龙血狂怒', desc: '黑龙首领二阶段狂怒光环，攻速与伤害激增！' },
+};
+const HERO_CLASS_CODEX_EN = {
+  paladin:  { title: 'Realm Guardian',     specialty: 'Pikeman & Swordsman ATK/DEF +1; starts with Leadership Lv.1.', ultName: 'Holy Rally',   ultDesc: 'Restores 20% HP to all allies and grants 2 rds of Bless (1/battle).' },
+  archmage: { title: 'Astral Archmaster',  specialty: 'Max Mana +6, Spell DMG +20%; starts with Sorcery Lv.1.',       ultName: 'Arcane Surge', ultDesc: 'Instantly restores +10 MP and resets round spellcast limit (1/battle).' },
+  ranger:   { title: 'Sylvan Marksman',    specialty: 'Daily Move +2, Archer Ranged DMG +20%; starts with Logistics Lv.1.', ultName: 'Arrow Rain', ultDesc: 'Piercing arrow volley hitting all foes, bypassing Magic Immunity (1/battle).' },
+  warlord:  { title: 'Iron Vanguard',      specialty: 'ATK +2, Griffin & Cavalry DMG +15%; starts with Offense Lv.1.', ultName: 'Iron Charge',  ultDesc: 'Grants all allies +2 SPD and 2 rds of Bloodlust (1/battle).' },
+};
+const TAVERN_HERO_EN = {
+  elena:   { role: 'Light Priestess',  specialty: '[High Cleric] Heal & Resurrection power +25%; starts with Sorcery Lv.1.' },
+  garrick: { role: 'Ironshield Knight', specialty: '[Iron Bastion] Personal DEF +2; starts with Armorer Lv.1.' },
+  sylva:   { role: 'Gale Scout',       specialty: '[Wind Strider] Daily Move +3; starts with Logistics Lv.1.' },
+  darius:  { role: 'Griffin Captain',  specialty: '[Sky Marshal] Allied Griffin damage +20%; starts with Leadership Lv.1.' },
+  vera:    { role: 'Frost Witch',      specialty: '[Frost Scholar] Max MP +5 and starts knowing Tier-2 Frost Ring!' },
+  kael:    { role: 'Templar Lord',     specialty: '[Royal Treasurer] +300 daily Kingdom Gold; starts with Estates Lv.1.' },
+  lyra:    { role: 'Astral Ranger',    specialty: '[Starlight Volley] Allied ranged damage +15%; starts with Luck & Logistics Lv.1.' },
+  drako:   { role: 'Dragonslayer',     specialty: '[Wyrm Bane] ATK +2 & +25% army damage vs Black Dragons; starts with Offense Lv.1.' },
+};
+const CAMPAIGN_CHAPTER_EN = {
+  1: {
+    title: 'Chapter I · Emerald Dawn',
+    subtitle: 'Reclaiming the Homeland',
+    lore: 'The Ancient Black Dragon shattered a century-old peace while Shadow Lords raised fortresses to the north. As the realm’s last royal commander, rebuild the Emerald Isle mines and citadel, rally the royal guard, and crush the dragon vanguard!',
+    goal: 'Conquer the [Black Dragon Lair] in the northeast of Emerald Isle',
+    rewardTip: 'Unlocks Chapter II and carries over Hero Level, Stats, Skills & Legendary Relics!',
+  },
+  2: {
+    title: 'Chapter II · Twin-Crown Shadows',
+    subtitle: 'Two-Front War Under Siege',
+    lore: 'Word of your triumph roused two Shadow Princes atop the highlands, commanding twin enemy citadels to the north and east. With your veteran commander and inherited relics, recruit lieutenants and wield portals & siegecraft to reclaim the plateau!',
+    goal: 'Withstand twin citadels and slay the Highland Black Dragon',
+    rewardTip: 'Unlocks the Finale — your veteran hero marches into the Ashen Crusade with all sets!',
+  },
+  3: {
+    title: 'Finale · Ashen End',
+    subtitle: 'Epic Reckoning at the Molten Throne',
+    lore: 'Tempered by two wars, your legendary commander steps onto the volcanic Ashen Reach. Fierce beasts guard ancient vaults and relics across scorched cliffs. Destroy the final Dragon Lair and etch the Age of Thrones into eternity!',
+    goal: 'End the Black Dragon’s millennial dominion in the Hardcore Ashen Crusade',
+    rewardTip: 'Crowns you [Eternal Sovereign of the Age of Thrones] in the Hall of Fame!',
+  },
+};
+const CAMPAIGN_BONUS_EN = {
+  gold_chest:    { title: 'Royal War Chest',      desc: 'Start with +1,500 bonus Gold to accelerate early construction.' },
+  royal_archers: { title: 'Marksman Regiment',    desc: 'Start with +6 Marksmen for overwhelming ranged superiority.' },
+  ring_haste:    { title: 'Ring of Swiftness',    desc: 'Start equipped with [Ring of Swiftness] (+1 Speed to all units).' },
+  timber_ore:    { title: 'Royal Engineers',      desc: 'Start with +12 Wood & +12 Ore to rush Citadel and Tavern.' },
+  griffin_wing:  { title: 'Royal Griffin Wing',   desc: 'Start with +4 Royal Griffins to vault walls and strike deep.' },
+  amulet_mana:   { title: 'Astral Amulet',        desc: 'Start equipped with [Astral Amulet] (+6 Max MP & +15% Spell Power).' },
+  siege_train:   { title: 'Imperial Siege Train', desc: 'Start equipped with [Heavy Ballista] & [First Aid Tent].' },
+  paladin_guard: { title: 'Paladin Vanguard',     desc: 'Start with +3 Paladins for devastating jousting charges.' },
+  dragon_blade:  { title: 'Dragonslayer Blade',   desc: 'Start equipped with [Dragonslayer Blade] (+3 ATK & +25% vs Dragons).' },
 };
 
 const SKILL_EN = {
@@ -1107,6 +1206,68 @@ export function heroShortName(hero) {
 export function traitName(id, fallback = '') {
   if (currentLang === 'en' && TRAIT_EN[id]) return TRAIT_EN[id];
   return fallback || id;
+}
+export function traitDesc(id, fallback = '') {
+  if (currentLang === 'en') return TRAIT_DESC_EN[id] || TRAIT_EN[id] || fallback || id;
+  return fallback || id;
+}
+export function battleStatusInfo(key) {
+  const tbl = currentLang === 'en' ? BATTLE_STATUS_EN : BATTLE_STATUS_ZH;
+  return tbl[key] || { name: key, desc: '' };
+}
+export function heroClassCodexInfo(hc) {
+  if (!hc) return { name: '', title: '', specialty: '', ultName: '', ultDesc: '' };
+  if (currentLang === 'en') {
+    const row = HERO_CLASS_CODEX_EN[hc.id] || {};
+    return {
+      name: heroShortName(hc),
+      title: row.title || hc.title || '',
+      specialty: row.specialty || hc.specialty || '',
+      ultName: row.ultName || hc.ultimate?.name || '',
+      ultDesc: row.ultDesc || hc.ultimate?.desc || '',
+    };
+  }
+  return {
+    name: hc.name || '',
+    title: hc.title || '',
+    specialty: hc.specialty || '',
+    ultName: hc.ultimate?.name || '',
+    ultDesc: hc.ultimate?.desc || '',
+  };
+}
+export function tavernHeroCodexInfo(th) {
+  if (!th) return { name: '', role: '', specialty: '' };
+  if (currentLang === 'en') {
+    const row = TAVERN_HERO_EN[th.id] || {};
+    return {
+      name: `${heroShortName(th)}${row.role ? ` · ${row.role}` : ''}`,
+      role: row.role || '',
+      specialty: row.specialty || '',
+    };
+  }
+  return { name: th.name || '', role: '', specialty: th.specialty || '' };
+}
+export function campaignChapterInfo(ch) {
+  if (!ch) return { title: '', subtitle: '', lore: '', goal: '', rewardTip: '' };
+  if (currentLang === 'en') {
+    const row = CAMPAIGN_CHAPTER_EN[ch.chapter];
+    if (row) return row;
+  }
+  return {
+    title: ch.title || '',
+    subtitle: ch.subtitle || '',
+    lore: ch.lore || '',
+    goal: ch.goal || '',
+    rewardTip: ch.rewardTip || '',
+  };
+}
+export function campaignBonusInfo(b) {
+  if (!b) return { title: '', desc: '' };
+  if (currentLang === 'en') {
+    const row = CAMPAIGN_BONUS_EN[b.id];
+    if (row) return row;
+  }
+  return { title: b.title || '', desc: b.desc || '' };
 }
 
 const BATTLE_TITLE_EN = {

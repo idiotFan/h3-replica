@@ -194,6 +194,21 @@ function setStartButtonsEnabled(on) {
   if (c) { c.disabled = !on; c.title = hint; }
 }
 setStartButtonsEnabled(false);
+function triggerHeroUltimate() {
+  if (!battle) return false;
+  if (battle.useHeroUltimate?.()) return true;
+  if (!battle.over && !battle.ultimateUsed && !battle.autoBattle && battle.active?.side === 0 && battle.busy) {
+    clearTimeout(battle._ultBufTimer);
+    const bRef = battle;
+    const retry = (left) => {
+      if (battle !== bRef || bRef._disposed || bRef.over || bRef.ultimateUsed || bRef.autoBattle) return;
+      if (!bRef.busy) { bRef.useHeroUltimate?.(); return; }
+      if (left > 0) bRef._ultBufTimer = setTimeout(() => retry(left - 1), 30);
+    };
+    bRef._ultBufTimer = setTimeout(() => retry(8), 30);
+  }
+  return false;
+}
 async function beginGame(fn) {
   if (startPending || state.mode !== 'start') return;
   startPending = true;
@@ -242,7 +257,7 @@ const ui = new UI({
     battle.spellAction();
     if (!wasOpen && ui.isSpellMenuOpen()) playUiSfx('page');
   },
-  onHeroUltimate: () => battle && battle.useHeroUltimate?.(),
+  onHeroUltimate: () => triggerHeroUltimate(),
   onAutoBattle: () => battle && battle.toggleAutoBattle?.(),
   onQuickResolve: () => battle && battle.quickResolve?.(),
   onCycleSpeed: () => battle && battle.cycleSpeed?.(),
@@ -1669,6 +1684,7 @@ const world = new WorldMap(mapScene, {
       ui.setUndoAvailable(false);
       const goldAmt = d.amount;
       const xpAmt = Math.round(goldAmt * 0.25);
+      world?.spawnPickupSparkle?.(obj.x, obj.y, 0xfbbf24);
       sfx('pickup');
       const en = getLang() === 'en';
       ui.openChestChoice(goldAmt, xpAmt, pick => {
@@ -1690,6 +1706,8 @@ const world = new WorldMap(mapScene, {
       return;
     }
     const enPick = getLang() === 'en';
+    const pickSparkCol = d.res === 'chest' ? 0xfbbf24 : d.res === 'gold' ? 0xfde047 : d.res === 'wood' ? 0x84cc16 : 0x94a3b8;
+    world?.spawnPickupSparkle?.(obj.x, obj.y, pickSparkCol);
     if (d.res === 'gold' || d.res === 'chest') { state.res.gold += d.amount; ui.toast(enPick ? `Collected +${d.amount} Gold` : `获得金币 +${d.amount}`, 'good'); worldFloater(enPick ? `+${d.amount} Gold` : `+${d.amount} 金币`, 'gold', obj); playRichSfx('coin'); }
     else if (d.res === 'wood') { state.res.wood += d.amount; ui.toast(enPick ? `Collected +${d.amount} Wood` : `获得木材 +${d.amount}`, 'good'); worldFloater(enPick ? `+${d.amount} Wood` : `+${d.amount} 木材`, 'wood', obj); }
     else { state.res.ore += d.amount; ui.toast(enPick ? `Collected +${d.amount} Ore` : `获得矿石 +${d.amount}`, 'good'); worldFloater(enPick ? `+${d.amount} Ore` : `+${d.amount} 矿石`, 'ore', obj); }
@@ -1731,6 +1749,7 @@ const world = new WorldMap(mapScene, {
     const aDescDisp = artifactDesc(obj.data.art, a.desc);
     applyArtifactEffect(state.hero, world.hero, obj.data.art);
     logGrant('artifact', obj.data);
+    world?.spawnPickupSparkle?.(obj.x, obj.y, 0x38bdf8);
     ui.toast(en ? `Equipped Relic [${aDisp}]: ${aDescDisp}` : `拾取宝物【${a.name}】：${a.desc}`, 'good');
     worldFloater(en ? `✦ Relic Found · ${aDisp}` : `✦ 发现宝物 · ${a.name}`, 'relic', obj);
     playUiSfx('equip');
@@ -4299,7 +4318,7 @@ document.addEventListener('keydown', e => {
       battle.spellAction();
       if (!wasOpen && ui.isSpellMenuOpen()) playUiSfx('page');
     }
-    if (e.code === 'KeyE') battle.useHeroUltimate?.();
+    if (e.code === 'KeyE') triggerHeroUltimate();
     if (e.code === 'KeyA') battle.toggleAutoBattle?.();
     if (e.code === 'KeyQ') battle.quickResolve?.();
     if (e.code === 'KeyF') battle.cycleSpeed?.();
@@ -4436,7 +4455,7 @@ function loop() {
         if (btn === 'Y') battle.waitAction();
         else if (btn === 'X') battle.defendAction();
         else if (btn === 'LT') battle.spellAction();
-        else if (btn === 'RT') battle.useHeroUltimate?.();
+        else if (btn === 'RT') triggerHeroUltimate();
         else if (btn === 'START') battle.toggleAutoBattle?.();
         else if (btn === 'SELECT' && battle.active) ui.openBattleStackInspect(battle.active, battle);
         else if (btn === 'RB') battle.cycleSpeed?.();
