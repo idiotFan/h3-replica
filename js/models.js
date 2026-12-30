@@ -2019,11 +2019,12 @@ export function makeSiegeBarbicanTowerModel() {
   const stonePlinth = P(0x91887d, { roughness: 0.86, metalness: 0.06, envMapIntensity: 0.42 });
   const stoneWall   = P(0xb2a898, { roughness: 0.82, metalness: 0.05, envMapIntensity: 0.44 });
   const stoneTrim   = P(0xc8bfb0, { roughness: 0.76, metalness: 0.06, envMapIntensity: 0.44 });
-  const ironMat     = P(0x4c5666, { roughness: 0.36, metalness: 0.64, emissive: 0x141a24, emissiveIntensity: 0.14, envMapIntensity: 0.50 });
+  const ironMat     = P(0x556274, { roughness: 0.36, metalness: 0.58, emissive: 0x161f2c, emissiveIntensity: 0.18, envMapIntensity: 0.46 });
+  const bronzeMat   = P(0xc88a36, { roughness: 0.32, metalness: 0.64, emissive: 0x4a2c08, emissiveIntensity: 0.22, envMapIntensity: 0.48 });
   const crimsonRoof = P(0xa82028, { roughness: 0.54, metalness: 0.14, envMapIntensity: 0.46 });
-  const goldMat     = P(0xebb93d, { roughness: 0.28, metalness: 0.70, emissive: 0x624200, emissiveIntensity: 0.22, envMapIntensity: 0.52 });
-  const slitGlow    = P(0xffa438, { roughness: 0.24, metalness: 0.10, emissive: 0xf96214, emissiveIntensity: 1.24, envMapIntensity: 0.48 });
-  const lampCore    = P(0xfff1a6, { roughness: 0.20, metalness: 0.08, emissive: 0xffc838, emissiveIntensity: 1.38, envMapIntensity: 0.48 });
+  const goldMat     = P(0xebb93d, { roughness: 0.28, metalness: 0.68, emissive: 0x624200, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
+  const slitGlow    = P(0xffa438, { roughness: 0.24, metalness: 0.10, emissive: 0xf96214, emissiveIntensity: 1.24, envMapIntensity: 0.46 });
+  const lampCore    = P(0xfff1a6, { roughness: 0.20, metalness: 0.08, emissive: 0xffc838, emissiveIntensity: 1.38, envMapIntensity: 0.46 });
 
   // 1) 八角斜壁石基座（底缘严密贴地 y = 0）+ 雕石倒角压线
   g.add(
@@ -2037,13 +2038,18 @@ export function makeSiegeBarbicanTowerModel() {
     g.add(pbrPart(boxGeo(0.13, 1.56, 0.13), stoneTrim, rx, 1.26, rz, 0, Math.PI / 4, 0));
   }
 
-  // 2) 三处面向攻城方（-X 与 ±45° 侧翼）的锻铁十字箭孔窗（内嵌暖红橙自发光火光 userData.lamp = true）
+  // 2) 三处面向攻城方（-X 与 ±45° 侧翼）的锻铁十字箭孔窗 + 雕花鎏金纹章拱心牌（内嵌暖红橙自发光火光 userData.lamp = true）
   for (const ang of [Math.PI, Math.PI * 0.75, -Math.PI * 0.75]) {
     const sGrp = new THREE.Group();
     sGrp.rotation.y = ang; // local +X -> ang 方向（Math.PI 时朝 -X！）
     sGrp.add(
       pbrPart(boxGeo(0.06, 0.44, 0.18), ironMat, 0.65, 1.62, 0, 0, 0, 0, false),
-      pbrPart(boxGeo(0.06, 0.10, 0.28), ironMat, 0.65, 1.66, 0, 0, 0, 0, false)
+      pbrPart(boxGeo(0.06, 0.10, 0.28), ironMat, 0.65, 1.66, 0, 0, 0, 0, false),
+      // 箭孔正上方雕石鎏金绯心纹章拱心牌（Carved heraldic keystone plaque）
+      pbrPart(boxGeo(0.075, 0.17, 0.22), stoneTrim, 0.65, 1.93, 0, 0, 0, 0, false),
+      pbrPart(boxGeo(0.085, 0.13, 0.17), goldMat,   0.658, 1.93, 0, 0, 0, 0, false),
+      pbrPart(boxGeo(0.092, 0.09, 0.12), crimsonRoof, 0.664, 1.93, 0, 0, 0, 0, false),
+      pbrPart(octGeo(0.028), goldMat,               0.715, 1.93, 0, 0, 0, 0, false)
     );
     const glV = pbrPart(boxGeo(0.072, 0.34, 0.075), slitGlow, 0.655, 1.62, 0, 0, 0, 0, false);
     const glH = pbrPart(boxGeo(0.072, 0.045, 0.20), slitGlow, 0.655, 1.66, 0, 0, 0, 0, false);
@@ -2088,30 +2094,38 @@ export function makeSiegeBarbicanTowerModel() {
     pbrPart(torusGeo(0.80, 0.026, 6, 16), goldMat, 0, 2.34, 0, Math.PI / 2, 0, 0, false)
   );
 
-  // 5) 攻城面（-X）双侧垛口暖光壁挂火炬灯笼（userData.lamp = true）
-  for (const sz of [-0.36, 0.36]) {
+  // 5) 攻城面（-X）垛口与箭孔双层古铜壁挂火炬灯架（Bronze embrasure torch sconces, userData.lamp = true）
+  const addBronzeSconce = (bx, by, bz, scale = 1.0) => {
     const scGrp = new THREE.Group();
-    scGrp.position.set(-0.79, 2.24, sz);
+    scGrp.position.set(bx, by, bz);
+    scGrp.scale.setScalar(scale);
     scGrp.add(
-      pbrPart(boxGeo(0.18, 0.036, 0.036), ironMat, -0.04, 0.07, 0, 0, 0, 0, false),
-      pbrPart(coneGeo(0.068, 0.06, 6), ironMat, -0.11, 0.04, 0, 0, 0, 0, false),
-      pbrPart(coneGeo(0.046, 0.044, 6), ironMat, -0.11, -0.09, 0, Math.PI, 0, 0, false)
+      pbrPart(boxGeo(0.036, 0.14, 0.085), bronzeMat, 0.00, 0.02, 0, 0, 0, 0, false),
+      pbrPart(boxGeo(0.16, 0.034, 0.034), bronzeMat, -0.06, 0.00, 0, 0, 0, 0, false),
+      pbrPart(cylGeo(0.024, 0.028, 0.24, 6), bronzeMat, -0.13, 0.09, 0, 0, 0, 0.15, false),
+      pbrPart(cylGeo(0.068, 0.038, 0.078, 8), bronzeMat, -0.15, 0.22, 0, 0, 0, 0.15, false),
+      pbrPart(torusGeo(0.068, 0.014, 6, 12), goldMat, -0.155, 0.26, 0, Math.PI / 2, 0, 0.15, false)
     );
-    const lFlame = pbrPart(octGeo(0.068), slitGlow, -0.11, -0.025, 0, 0, 0, 0, false);
-    const lCore  = pbrPart(octGeo(0.042), lampCore, -0.11, -0.025, 0, 0, 0.4, 0, false);
+    const lFlame = pbrPart(coneGeo(0.066, 0.20, 6), slitGlow, -0.16, 0.36, 0, 0, 0, 0.08, false);
+    const lCore  = pbrPart(octGeo(0.044), lampCore, -0.158, 0.32, 0, 0, 0.4, 0, false);
     lFlame.userData.lamp = lCore.userData.lamp = true;
     scGrp.add(lFlame, lCore);
     g.add(scGrp);
-  }
+  };
+  for (const sz of [-0.36, 0.36]) addBronzeSconce(-0.78, 2.22, sz, 1.0);
+  for (const sz of [-0.26, 0.26]) addBronzeSconce(-0.67, 1.44, sz, 0.86);
 
-  // 6) 绯红铁脊高耸锥形箭楼尖顶 + 4 道锻铁瓦脊 + 倒钩铁金塔尖（总高 ~3.42）
+  // 6) 绯红铁脊高耸锥形箭楼尖顶 + 4 道锻铁瓦脊 + 鎏金塔尖纹章十字横梁刹（Gilded turret spire crossbar，总高 ~3.64）
   g.add(
     pbrPart(coneGeo(0.75, 0.80, 8), crimsonRoof, 0, 2.86, 0),
     pbrPart(torusGeo(0.74, 0.022, 6, 16), ironMat, 0, 2.47, 0, Math.PI / 2, 0, 0, false),
     pbrPart(cylGeo(0.072, 0.095, 0.07, 8), goldMat, 0, 3.24, 0, 0, 0, 0, false),
-    pbrPart(coneGeo(0.056, 0.22, 4), ironMat, 0, 3.36, 0, 0, Math.PI / 4, 0, false),
-    pbrPart(coneGeo(0.024, 0.12, 4), ironMat, 0, 3.29, -0.075, -0.52, 0, 0, false),
-    pbrPart(coneGeo(0.024, 0.12, 4), ironMat, 0, 3.29,  0.075,  0.52, 0, 0, false)
+    pbrPart(torusGeo(0.084, 0.018, 6, 12), goldMat, 0, 3.28, 0, Math.PI / 2, 0, 0, false),
+    pbrPart(cylGeo(0.024, 0.036, 0.38, 6), goldMat, 0, 3.44, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.034, 0.034, 0.34), goldMat, 0, 3.45, 0, 0, 0, 0, false),
+    pbrPart(octGeo(0.052), goldMat, 0, 3.63, 0, 0, 0, 0, false),
+    pbrPart(octGeo(0.032), goldMat, 0, 3.45, -0.18, 0, 0, 0, false),
+    pbrPart(octGeo(0.032), goldMat, 0, 3.45,  0.18, 0, 0, 0, false)
   );
   for (let ri = 0; ri < 4; ri++) {
     const ra = (ri / 4) * Math.PI * 2 + Math.PI / 4;
@@ -2738,8 +2752,9 @@ export function makeTournamentPavilionModel(side = 0) {
   const factionCloth = P(enemy ? 0xb4232d : 0x2258bc, { roughness: 0.62, metalness: 0.08, envMapIntensity: 0.44 });
   const factionDeep  = P(enemy ? 0x8a1a22 : 0x183f8a, { roughness: 0.66, metalness: 0.08, envMapIntensity: 0.42 });
   const woodMat      = P(0x825735, { roughness: 0.78, metalness: 0.06, envMapIntensity: 0.42 });
-  const ironMat      = P(0x4b5565, { roughness: 0.36, metalness: 0.60, emissive: 0x141a24, emissiveIntensity: 0.14, envMapIntensity: 0.48 });
-  const goldMat      = P(0xefc042, { roughness: 0.28, metalness: 0.68, emissive: 0x604000, emissiveIntensity: 0.20, envMapIntensity: 0.50 });
+  const ironMat      = P(0x556274, { roughness: 0.36, metalness: 0.58, emissive: 0x161f2c, emissiveIntensity: 0.18, envMapIntensity: 0.46 });
+  const brassMat     = P(0xdfb038, { roughness: 0.30, metalness: 0.66, emissive: 0x5c3e00, emissiveIntensity: 0.22, envMapIntensity: 0.48 });
+  const goldMat      = P(0xefc042, { roughness: 0.28, metalness: 0.68, emissive: 0x604000, emissiveIntensity: 0.22, envMapIntensity: 0.48 });
   const lanternGlow  = P(0xffa434, { roughness: 0.24, metalness: 0.06, emissive: 0xff7a14, emissiveIntensity: 1.28, envMapIntensity: 0.46 });
   const lanternCore  = P(0xfff4b8, { roughness: 0.18, metalness: 0.06, emissive: 0xffda52, emissiveIntensity: 1.40, envMapIntensity: 0.46 });
 
@@ -2776,19 +2791,32 @@ export function makeTournamentPavilionModel(side = 0) {
     );
     g.add(cGrp);
   }
-  // 正面（+Z）门廊入口双柱 + 掀开的蓝/绯锦缎垂帘与鎏金束帘扣
+  // 正面（+Z）门廊入口双柱 + 多褶垂坠皇家锦缎束带迎宾帷幕（Draped royal silk tie-back curtains + 金穗流苏）
   for (const dir of [-1, 1]) {
     g.add(
       pbrPart(cylGeo(0.048, 0.056, 1.92, 6), woodMat, dir * 0.56, 0.98, 1.38),
       pbrPart(cylGeo(0.072, 0.076, 0.12, 6), goldMat, dir * 0.56, 0.14, 1.38, 0, 0, 0, false),
       pbrPart(octGeo(0.068), goldMat, dir * 0.56, 1.98, 1.38, 0, 0, 0, false),
-      // 掀开向两侧收拢的皇家入口门帘
-      pbrPart(boxGeo(0.32, 1.66, 0.09), factionCloth, dir * 0.42, 1.04, 1.24, 0, -dir * 0.24, dir * 0.10),
-      pbrPart(torusGeo(0.11, 0.022, 5, 10), goldMat, dir * 0.45, 0.96, 1.26, Math.PI / 2, 0, 0, false)
+      // 上段丰盈收拢丝绸帷褶（由门楣中央优雅斜曳至两侧鎏金束帘环）
+      pbrPart(cylGeo(0.11, 0.075, 0.94, 8), factionCloth, dir * 0.34, 1.40, 1.28, 0, 0, dir * 0.28),
+      pbrPart(cylGeo(0.085, 0.062, 0.90, 8), factionDeep, dir * 0.44, 1.38, 1.25, 0, 0, dir * 0.14),
+      pbrPart(cylGeo(0.075, 0.058, 0.88, 8), factionCloth, dir * 0.26, 1.44, 1.31, 0, 0, dir * 0.38, false),
+      // 鎏金束帘丝带扣环与垂挂金流苏穗
+      pbrPart(torusGeo(0.115, 0.024, 6, 14), goldMat, dir * 0.48, 0.95, 1.30, Math.PI / 2, 0, dir * 0.15, false),
+      pbrPart(cylGeo(0.012, 0.012, 0.14, 5), goldMat, dir * 0.40, 0.86, 1.35, 0, 0, -dir * 0.14, false),
+      pbrPart(coneGeo(0.034, 0.09, 6), goldMat, dir * 0.38, 0.77, 1.36, 0, 0, 0, false),
+      // 下段优雅外展垂地锦缎帘裙与金边下摆（精准落于木质地台 y = 0.12 上）
+      pbrPart(cylGeo(0.078, 0.135, 0.82, 8), factionCloth, dir * 0.49, 0.54, 1.30, 0, 0, -dir * 0.05),
+      pbrPart(cylGeo(0.065, 0.110, 0.80, 8), factionDeep,  dir * 0.43, 0.54, 1.26, 0, 0, -dir * 0.03, false),
+      pbrPart(torusGeo(0.132, 0.018, 5, 12), goldMat,      dir * 0.50, 0.15, 1.30, Math.PI / 2, 0, 0, false)
     );
   }
-  // 入口门楣木梁
-  g.add(pbrPart(boxGeo(1.22, 0.10, 0.14), woodMat, 0, 1.88, 1.36, 0, 0, 0, false));
+  // 门楣顶拱波浪丝绸垂幔与鎏金滚边
+  g.add(
+    pbrPart(boxGeo(1.22, 0.10, 0.14), woodMat, 0, 1.88, 1.36, 0, 0, 0, false),
+    pbrPart(torusGeo(0.48, 0.048, 6, 14, Math.PI), factionDeep, 0, 1.88, 1.34, 0, 0, Math.PI, false),
+    pbrPart(torusGeo(0.49, 0.018, 5, 14, Math.PI), goldMat,     0, 1.86, 1.36, 0, 0, Math.PI, false)
+  );
 
   // 3) 八瓣清晰交替红白/蓝白条纹锥顶篷盖（共享定制三角篷瓣 cachedGeo + 8 根鎏金篷脊 + 扇贝流苏檐边）
   const goreGeo = cachedGeo('pav_canopy_gore_v1', () => {
@@ -2834,31 +2862,57 @@ export function makeTournamentPavilionModel(side = 0) {
   }
   g.add(pbrPart(torusGeo(1.54, 0.036, 6, 8), goldMat, 0, roofY, 0, Math.PI / 2, 0, Math.PI / 8, false));
 
-  // 4) 正面（+Z）锦标赛皇家八角纹章盾牌（严格 (Math.PI/2, Math.PI/8, 0) 正对 +Z！）
+  // 4) 正面（+Z）鎏金骑士比武纹章尖底鸢尾盾（Knight's tournament crest shield + 交叉比武长枪 + 三叉王冠，Z 轴压薄严密贴檐！）
   const shieldGrp = new THREE.Group();
-  shieldGrp.position.set(0, 1.96, 1.54);
+  shieldGrp.position.set(0, 2.02, 1.54);
+  const goldPavTip = pbrPart(coneGeo(0.285, 0.20, 4), goldMat, 0, -0.22, 0, Math.PI, Math.PI / 4, 0, false);
+  goldPavTip.scale.set(1, 1, 0.14);
+  const facPavTip = pbrPart(coneGeo(0.22, 0.15, 4), factionCloth, 0, -0.19, 0.012, Math.PI, Math.PI / 4, 0, false);
+  facPavTip.scale.set(1, 1, 0.15);
   shieldGrp.add(
-    pbrPart(cylGeo(0.28, 0.28, 0.044, 8), goldMat, 0, 0, 0, Math.PI / 2, Math.PI / 8, 0, false),
-    pbrPart(cylGeo(0.21, 0.21, 0.052, 8), factionCloth, 0, 0, 0.008, Math.PI / 2, Math.PI / 8, 0, false),
-    pbrPart(boxGeo(0.36, 0.040, 0.030), goldMat, 0, 0, 0.026, 0, 0, 0, false),
-    pbrPart(boxGeo(0.040, 0.38, 0.030), goldMat, 0, 0, 0.026, 0, 0, 0, false)
+    // 盾后交叉迷你鎏金骑士比武长枪
+    pbrPart(cylGeo(0.012, 0.022, 0.88, 6), goldMat, 0, 0.04, -0.026, 0, 0,  0.54, false),
+    pbrPart(cylGeo(0.012, 0.022, 0.88, 6), goldMat, 0, 0.04, -0.026, 0, 0, -0.54, false),
+    // 鸢尾纹章盾金框与四分纹章盾面
+    pbrPart(boxGeo(0.40, 0.30, 0.040), goldMat, 0, 0.02, 0, 0, 0, 0, false),
+    goldPavTip,
+    pbrPart(boxGeo(0.16, 0.125, 0.046), factionCloth, -0.082,  0.082, 0.008, 0, 0, 0, false),
+    pbrPart(boxGeo(0.16, 0.125, 0.046), creamCloth,    0.082,  0.082, 0.008, 0, 0, 0, false),
+    pbrPart(boxGeo(0.16, 0.125, 0.046), creamCloth,   -0.082, -0.044, 0.008, 0, 0, 0, false),
+    pbrPart(boxGeo(0.16, 0.125, 0.046), factionCloth,  0.082, -0.044, 0.008, 0, 0, 0, false),
+    facPavTip,
+    pbrPart(boxGeo(0.35, 0.036, 0.030), goldMat, 0, 0.018, 0.026, 0, 0, 0, false),
+    pbrPart(boxGeo(0.036, 0.39, 0.030), goldMat, 0, -0.02, 0.026, 0, 0, 0, false),
+    // 骑士盾顶三叉鎏金王冠
+    pbrPart(boxGeo(0.26, 0.048, 0.042), goldMat, 0, 0.195, 0.012, 0, 0, 0, false),
+    pbrPart(coneGeo(0.032, 0.09, 4), goldMat, -0.085, 0.255, 0.016, 0, Math.PI / 4, 0, false),
+    pbrPart(coneGeo(0.038, 0.11, 4), goldMat,  0.000, 0.268, 0.016, 0, Math.PI / 4, 0, false),
+    pbrPart(coneGeo(0.032, 0.09, 4), goldMat,  0.085, 0.255, 0.016, 0, Math.PI / 4, 0, false)
   );
-  const sGem = pbrPart(octGeo(0.068), lanternGlow, 0, 0, 0.046, 0, 0, 0, false);
+  const sGem = pbrPart(octGeo(0.062), lanternGlow, 0, 0.018, 0.046, 0, 0, 0, false);
   sGem.userData.lamp = true;
   shieldGrp.add(sGem);
   g.add(shieldGrp);
 
-  // 5) 门廊暖光壁挂提灯（userData.lamp = true）
+  // 5) 门廊锻铜四框吊挂提灯（Hanging brass entrance lantern, userData.lamp = true）
   const lantGrp = new THREE.Group();
-  lantGrp.position.set(0, 1.66, 1.52);
+  lantGrp.position.set(0, 1.66, 1.54);
   lantGrp.add(
-    pbrPart(boxGeo(0.04, 0.04, 0.26), ironMat, 0, 0.16, -0.08, 0, 0, 0, false),
-    pbrPart(cylGeo(0.014, 0.014, 0.14, 5), ironMat, 0, 0.09, 0.04, 0, 0, 0, false),
-    pbrPart(coneGeo(0.11, 0.09, 6), ironMat, 0, 0.02, 0.04, 0, 0, 0, false),
-    pbrPart(cylGeo(0.09, 0.07, 0.03, 6), goldMat, 0, -0.18, 0.04, 0, 0, 0, false)
+    pbrPart(boxGeo(0.042, 0.042, 0.28), brassMat, 0, 0.16, -0.08, 0, 0, 0, false),
+    pbrPart(torusGeo(0.032, 0.009, 5, 10), brassMat, 0, 0.12, 0.04, 0, Math.PI / 2, 0, false),
+    pbrPart(cylGeo(0.012, 0.012, 0.10, 5), brassMat, 0, 0.07, 0.04, 0, 0, 0, false),
+    pbrPart(coneGeo(0.12, 0.095, 6), brassMat, 0, 0.015, 0.04, 0, 0, 0, false),
+    pbrPart(torusGeo(0.105, 0.014, 5, 12), goldMat, 0, -0.025, 0.04, Math.PI / 2, 0, 0, false),
+    pbrPart(torusGeo(0.086, 0.012, 5, 12), goldMat, 0, -0.175, 0.04, Math.PI / 2, 0, 0, false),
+    pbrPart(coneGeo(0.082, 0.072, 6), brassMat, 0, -0.215, 0.04, Math.PI, 0, 0, false),
+    pbrPart(octGeo(0.028), goldMat, 0, -0.265, 0.04, 0, 0, 0, false)
   );
-  const lGlass = pbrPart(cylGeo(0.08, 0.065, 0.16, 6), lanternGlow, 0, -0.09, 0.04, 0, 0, 0, false);
-  const lCore  = pbrPart(octGeo(0.048), lanternCore, 0, -0.09, 0.04, 0, 0.4, 0, false);
+  for (let mi = 0; mi < 4; mi++) {
+    const ma = (mi / 4) * Math.PI * 2 + Math.PI / 4;
+    lantGrp.add(pbrPart(cylGeo(0.008, 0.008, 0.16, 5), brassMat, Math.cos(ma) * 0.088, -0.10, 0.04 + Math.sin(ma) * 0.088, 0, 0, 0, false));
+  }
+  const lGlass = pbrPart(cylGeo(0.082, 0.068, 0.155, 6), lanternGlow, 0, -0.10, 0.04, 0, 0, 0, false);
+  const lCore  = pbrPart(octGeo(0.050), lanternCore, 0, -0.10, 0.04, 0, 0.4, 0, false);
   lGlass.userData.lamp = lCore.userData.lamp = true;
   lantGrp.add(lGlass, lCore);
   g.add(lantGrp);
