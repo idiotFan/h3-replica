@@ -4591,8 +4591,10 @@ function cancelBattleSpellTargeting(withFeedback = true) {
   const wasTargeting = !!(battle && battle.activeSpell);
   const wasOpen = ui.isSpellMenuOpen();
   _spellHoverInfo = null;
+  ui.hideTooltip();
   // battle.cancelSpell() 已在 wasTargeting 时触发单条本地化提示，避免重复弹双 toast
   battle?.cancelSpell();
+  if (wasOpen) ui.closeSpellMenu({ restoreFocus: true });
   ui.hideSpellCastBar();
   if (withFeedback && (wasTargeting || wasOpen)) {
     playUiSfx('parchment');
@@ -4621,23 +4623,21 @@ function mapKey(e) {
 document.addEventListener('keydown', e => {
   if (e.code === 'F1') {
     e.preventDefault();
+    ui.hideTooltip();
+    armEndTurnKeyGuard(360);
     if (ui.isModalOpen()) ui.closeModal(); else ui.openHotkeyCheatsheet();
     return;
   }
   if (e.code === 'Escape') {
-    if (photoMode) { togglePhotoMode(false); return; }
-    if (world.dimDoorActive) {
-      world.setDimensionDoorMode(false);
-      playUiSfx('parchment');
-      ui.toast(getLang() === 'en' ? 'Dimension Door targeting cancelled' : '已取消【次元之门】瞄准', '');
-      return;
-    }
-    if (ui.isSpellMenuOpen() || battle?.activeSpell) {
+    ui.hideTooltip();
+    if (photoMode) {
       e.preventDefault();
       e.stopPropagation();
-      cancelBattleSpellTargeting(true);
+      armEndTurnKeyGuard(360);
+      togglePhotoMode(false);
       return;
     }
+    // 严格按顶层 z-index 栈关闭：#modal (z:50) -> #spell-menu / 战场施法瞄准 (z:32) -> 次元之门瞄准 -> 战斗日志抽屉 -> 打开设置
     if (ui.isModalOpen()) {
       e.preventDefault();
       e.stopPropagation();
@@ -4645,7 +4645,35 @@ document.addEventListener('keydown', e => {
       ui.closeModal();
       return;
     }
-    if (state.mode === 'map' || state.mode === 'battle') { openSettings(); return; }
+    if (ui.isSpellMenuOpen() || battle?.activeSpell) {
+      e.preventDefault();
+      e.stopPropagation();
+      armEndTurnKeyGuard(360);
+      cancelBattleSpellTargeting(true);
+      return;
+    }
+    if (world.dimDoorActive) {
+      e.preventDefault();
+      e.stopPropagation();
+      armEndTurnKeyGuard(360);
+      world.setDimensionDoorMode(false);
+      playUiSfx('parchment');
+      ui.toast(getLang() === 'en' ? 'Dimension Door targeting cancelled' : '已取消【次元之门】瞄准', '');
+      return;
+    }
+    if (state.mode === 'battle' && ui.isBattleLogOpen?.()) {
+      e.preventDefault();
+      e.stopPropagation();
+      playUiSfx('parchment');
+      ui.toggleBattleLog({ restoreFocus: true });
+      return;
+    }
+    if (state.mode === 'map' || state.mode === 'battle') {
+      e.preventDefault();
+      e.stopPropagation();
+      openSettings();
+      return;
+    }
   }
   if (ui.isModalOpen()) {
     const actEl = document.activeElement;

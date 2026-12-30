@@ -4623,7 +4623,15 @@ body.cb-mode .tt-mod-chip.is-warn { color: #ffedd5; background: rgba(154, 52, 18
 .arena-contract-card button:focus-visible,
 .arena-draft-card:focus-visible,
 .set-group-panel button:focus-visible,
-.vol-slider:focus-visible {
+.vol-slider:focus-visible,
+.kw-hero-card:focus-visible,
+.kw-reg-pill:focus-visible,
+.kw-ob-atlas-btn:focus-visible,
+.wm-pill:focus-visible,
+[data-wm-jump]:focus-visible,
+.bl-tab:focus-visible,
+.bl-close:focus-visible,
+.spell-close:focus-visible {
   outline: 2px solid var(--gold-bright, #ffd76b);
   outline-offset: 2px;
   box-shadow: 0 0 0 3px rgba(255, 215, 107, .26);
@@ -4648,10 +4656,29 @@ body.cb-mode .camp-decree-card:focus-visible,
 body.cb-mode .arena-contract-card button:focus-visible,
 body.cb-mode .arena-draft-card:focus-visible,
 body.cb-mode .set-group-panel button:focus-visible,
-body.cb-mode .vol-slider:focus-visible {
+body.cb-mode .vol-slider:focus-visible,
+body.cb-mode .kw-hero-card:focus-visible,
+body.cb-mode .kw-reg-pill:focus-visible,
+body.cb-mode .kw-ob-atlas-btn:focus-visible,
+body.cb-mode .wm-pill:focus-visible,
+body.cb-mode [data-wm-jump]:focus-visible,
+body.cb-mode .bl-tab:focus-visible,
+body.cb-mode .bl-close:focus-visible,
+body.cb-mode .spell-close:focus-visible {
   outline-color: #56B4E9;
   box-shadow: 0 0 0 3px rgba(86, 180, 233, .30);
 }
+/* Wave 43: Okabe-Ito cb-mode Legend & Ownership parity across Kingdom & Strategic Atlas */
+body.cb-mode .wm-dot.is-castle { background: #56B4E9 !important; border-color: #f0f9ff !important; }
+body.cb-mode .wm-dot.is-hero { background: #ffffff !important; border-color: #0072B2 !important; }
+body.cb-mode .wm-dot.is-enemy { background: #D55E00 !important; }
+body.cb-mode .wm-dot.is-sawmill { background: #009E73 !important; }
+body.cb-mode .wm-dot.is-gold,
+body.cb-mode .wm-dot.is-obelisk { background: #F0E442 !important; }
+body.cb-mode .wm-dot.is-ore { background: #56B4E9 !important; }
+body.cb-mode .wm-own-pill.is-ally { color: #e0f2fe; background: rgba(0, 114, 178, .48); border-color: #56B4E9; }
+body.cb-mode .wm-own-pill.is-enemy { color: #ffedd5; background: rgba(213, 94, 0, .48); border-color: #E69F00; }
+body.cb-mode .kw-reg-pill.is-discovered { color: #e0f2fe; background: linear-gradient(135deg, rgba(0, 114, 178, .42), rgba(14, 34, 52, .84)); border-color: rgba(86, 180, 233, .65); }
 /* Wave 42: UI Scale (90% / 100% / 110%) zero-overflow modal & topbar safeguards */
 html[data-ui-scale="1.1"] #modal-box { max-width: calc(95vw / 1.1); max-height: calc(90vh / 1.1); }
 html[data-ui-scale="0.9"] #modal-box { max-width: calc(95vw / 0.9); }
@@ -4682,6 +4709,10 @@ html[data-ui-scale="0.9"] #modal-box { max-width: calc(95vw / 0.9); }
   .wm-hb-right { flex-wrap: wrap; max-width: 100%; }
   .wm-leg-row { flex-wrap: wrap; gap: 4px 8px; }
   .wm-leg-row > span:first-child { white-space: normal; }
+  .wm-atlas-legend-bar { flex-wrap: wrap; justify-content: center; gap: 4px 8px; }
+  .kw-hero-head { flex-wrap: wrap; gap: 6px; }
+  .kw-obelisk-strip { flex-wrap: wrap; gap: 6px; }
+  .kw-territory-strip { flex-wrap: wrap; gap: 4px; }
   .br-summary-ribbon { border-radius: 12px; padding: 5px 8px; gap: 4px 6px; font-size: 10.5px; }
   .br-rib-seg { white-space: normal; }
   .adv-mp-head { gap: 4px 6px; font-size: 11px; }
