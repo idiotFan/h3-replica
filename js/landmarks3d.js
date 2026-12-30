@@ -3803,12 +3803,13 @@ export function makeLandmarkMesh(kind) {
       for (const cy of [1.08, 1.66, 2.94]) {
         addMesh(g, torG(0.072, 0.017, 5, 12), goldMat, 0, cy, 0, false).rotation.x = Math.PI / 2;
       }
+      const rallySubFlagMat = matL(0x3470f2, { side: THREE.DoubleSide, emissive: 0x0e224e, emissiveIntensity: 0.34 });
       for (const dir of [-1, 1]) {
         const sp = addMesh(g, cylG(0.025, 0.032, 1.62, 6), goldMat, dir * 0.42, 1.38, -0.06, false);
         sp.rotation.z = -dir * 0.22;
         addMesh(sp, coneG(0.042, 0.16, 4), goldMat, 0, 0.86, 0, false);
         addMesh(sp, torG(0.038, 0.010, 5, 10), goldMat, 0, 0.74, 0, false).rotation.x = Math.PI / 2;
-        addMesh(g, plnG(0.44, 0.24), matL(0x3470f2, { side: THREE.DoubleSide, emissive: 0x0e224e, emissiveIntensity: 0.34 }), dir * 0.72, 1.94, -0.06, false);
+        addMesh(g, plnG(0.44, 0.24), rallySubFlagMat, dir * 0.72, 1.94, -0.06, false);
         addMesh(g, boxG(0.45, 0.036, 0.018), goldMat, dir * 0.72, 2.06, -0.06, false);
         addMesh(g, boxG(0.45, 0.036, 0.018), goldMat, dir * 0.72, 1.82, -0.06, false);
         // 副战旗外端垂挂鎏金流苏穗（Heraldic banner tassels）
@@ -3834,7 +3835,8 @@ export function makeLandmarkMesh(kind) {
       const rallyFlagMat = matL(0xdc2626, { emissive: 0x991b1b, emissiveIntensity: 0.30, side: THREE.DoubleSide });
       const flagMesh = addMesh(flagPivot, plnG(1.18, 0.70), rallyFlagMat, 0.59, 0, 0, false);
       _attachLandmarkCbSync(flagMesh, g, [
-        { mat: rallyFlagMat, stdCol: 0xdc2626, cbCol: 0xd55e00, stdEm: 0x991b1b, cbEm: 0x7c2d00 },
+        { mat: rallyFlagMat,    stdCol: 0xdc2626, cbCol: 0xd55e00, stdEm: 0x991b1b, cbEm: 0x7c2d00 },
+        { mat: rallySubFlagMat, stdCol: 0x3470f2, cbCol: 0x56b4e9, stdEm: 0x0e224e, cbEm: 0x164c72 },
       ]);
       addMesh(flagMesh, boxG(1.18, 0.075, 0.02), goldMat, 0, 0.33, 0, false);
       addMesh(flagMesh, boxG(1.18, 0.075, 0.02), goldMat, 0, -0.33, 0, false);
