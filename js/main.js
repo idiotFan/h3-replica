@@ -28,7 +28,7 @@ import {
   advSpellName, arenaWaveTitle, campaignBonusInfo, campaignChapterInfo,
   kingdomEventInfo, kingdomEventOutcome, normalizeSkillKey,
 } from './i18n.js';
-import { CAMPAIGN_CHAPTERS, CAMPAIGN_DISPATCHES, loadCampaign, recordCampaignChapterWin } from './campaign.js';
+import { CAMPAIGN_CHAPTERS, CAMPAIGN_DISPATCHES, loadCampaign, saveCampaign, recordCampaignChapterWin } from './campaign.js';
 import { createArenaStartingArmy, getArenaWave, rollArenaDraftChoices, recordArenaWave, loadArenaRecord, saveArenaRun, loadArenaRun, clearArenaRun, SKIRMISH_PRESETS } from './arena.js';
 import { getRegionAt } from './regions.js';
 import { initGamepad, pollGamepad, isGamepadConnected } from './gamepad.js';
@@ -2083,6 +2083,10 @@ function listSaveSlots() {
 }
 function loadFromSlot(slot) {
   const en = getLang() === 'en';
+  if (state.mutators?.includes('ironman')) {
+    ui.toast(en ? '☠ Ironman Mode: Manual slot loading disabled' : '☠ 铁人模式禁用手动槽位读档', 'warn');
+    return false;
+  }
   const data = readSave(SLOT_PREFIX + slot);
   if (!data || validateSave(data)) { ui.toast(en ? 'Save slot data is invalid or corrupted' : '槽位存档无效或已损坏', 'warn'); return false; }
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) {}
@@ -2704,7 +2708,7 @@ function startNewGame(opts = null) {
     world.hero.moveMax += extraMove;
     world.hero.movePoints = world.hero.moveMax;
   }
-  // 跨章节战役英雄继承（第二/三章继承前章英雄等级、属性、技能、阵型与随身神器！）
+  // 跨章节战役英雄继承（第二/三章继承前章英雄等级、属性、别名归一化技能、阵型、随身神器与王国行囊神器！）
   if (opts && opts.carryHero) {
     const ch = opts.carryHero;
     state.hero.level = Math.max(state.hero.level, ch.level || 1);
@@ -2713,15 +2717,36 @@ function startNewGame(opts = null) {
     state.hero.mpMax = Math.max(state.hero.mpMax, ch.mpMax || state.hero.mpMax);
     state.hero.mp = state.hero.mpMax;
     state.hero.formation = ch.formation || 'balanced';
-    Object.assign(state.hero.skills, ch.skills || {});
+    const normSkills = {};
+    for (const [rawK, rawV] of Object.entries(state.hero.skills || {})) {
+      const nk = normalizeSkillKey(rawK);
+      const maxLv = SKILLS[nk]?.max || 3;
+      const v = Math.min(maxLv, Math.max(0, Number(rawV) || 0));
+      if (v > 0) normSkills[nk] = Math.max(normSkills[nk] || 0, v);
+    }
+    for (const [rawK, rawV] of Object.entries(ch.skills || {})) {
+      const nk = normalizeSkillKey(rawK);
+      if (!SKILLS[nk]) continue;
+      const maxLv = SKILLS[nk]?.max || 3;
+      const v = Math.min(maxLv, Math.max(0, Number(rawV) || 0));
+      if (v > 0) normSkills[nk] = Math.max(normSkills[nk] || 0, v);
+    }
+    state.hero.skills = normSkills;
     if (state.hero.skills.logistics) {
       world.hero.moveMax += state.hero.skills.logistics * 2;
       world.hero.movePoints = world.hero.moveMax;
     }
-    state.hero.artifacts = [...(ch.artifacts || [])];
+    const carriedArts = [];
+    for (const ak of (ch.artifacts || [])) {
+      if (ARTIFACTS_FULL[ak] && !carriedArts.includes(ak)) carriedArts.push(ak);
+    }
+    state.hero.artifacts = carriedArts.slice(0, 6);
     for (const ak of state.hero.artifacts) {
       const e = ARTIFACTS_FULL[ak]?.eff || {};
       if (e.move) { world.hero.moveMax += e.move; world.hero.movePoints += e.move; }
+    }
+    if (Array.isArray(ch.relicStash) && ch.relicStash.length) {
+      state.relicStash = ch.relicStash.filter(ak => !!ARTIFACTS_FULL[ak]).slice(0, 12);
     }
   }
   // 经典 H3 剧情战役战前皇室诏令三选一开局赏赐
@@ -3055,6 +3080,10 @@ function openSettings() {
     },
     onSaveSlot: slot => {
       const en = getLang() === 'en';
+      if (state.mutators?.includes('ironman')) {
+        ui.toast(en ? '☠ Ironman Mode: Manual save slots are locked' : '☠ 铁人模式已锁定手动存档槽位', 'warn');
+        return false;
+      }
       if (saveGame(SLOT_PREFIX + slot)) {
         ui.toast(en ? `Saved to Slot ${slot}` : `已保存到手动槽位 ${slot}`, 'good');
         return true;
@@ -3716,6 +3745,18 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
       let campBanner = '';
       if (state.campaignChapter) {
         const cProg = recordCampaignChapterWin(state.campaignChapter, h, state.day);
+        if (cProg.carryHero) {
+          const cleanSkills = {};
+          for (const [rawK, rawV] of Object.entries(cProg.carryHero.skills || {})) {
+            const nk = normalizeSkillKey(rawK);
+            if (!SKILLS[nk]) continue;
+            const v = Math.min(SKILLS[nk]?.max || 3, Math.max(0, Number(rawV) || 0));
+            if (v > 0) cleanSkills[nk] = Math.max(cleanSkills[nk] || 0, v);
+          }
+          cProg.carryHero.skills = cleanSkills;
+          cProg.carryHero.relicStash = (state.relicStash || []).filter(ak => !!ARTIFACTS_FULL[ak]).slice(0, 12);
+          saveCampaign(cProg);
+        }
         if (cProg.cleared[1] && cProg.cleared[2] && cProg.cleared[3]) unlockAchievement('campaign_trilogy');
         const chDef = CAMPAIGN_CHAPTERS.find(x => x.chapter === state.campaignChapter);
         const chInfo = chDef ? campaignChapterInfo(chDef) : null;
@@ -3832,10 +3873,14 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
     armEndTurnKeyGuard(420);
     ui.setMode('map');
     setCameraMap();
-    const canRetry = !state.mutators?.includes('ironman') && preBattleSnapshot && preBattleSnapshot.encounterObj === encounterObj;
+    const isIronman = !!state.mutators?.includes('ironman');
+    if (isIronman) {
+      try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+    }
+    const canRetry = !isIronman && preBattleSnapshot && preBattleSnapshot.encounterObj === encounterObj;
     const retryNote = canRetry
       ? `<br><small style="color:#93c5fd">${enLose ? '✦ Click [Retry Battle] below to restore your pre-battle army and fight again!' : '✦ 可点击下方「重新挑战本场战斗」恢复战前兵力再战一局！'}</small>`
-      : (state.mutators?.includes('ironman') ? `<br><small style="color:#fca5a5">${enLose ? '☠ Ironman Mode active — battle retry disabled' : '☠ 铁人模式已锁定，禁止重战'}</small>` : '');
+      : (isIronman ? `<br><small style="color:#fca5a5">${enLose ? '☠ Ironman Permadeath — run save erased; start a fresh campaign' : '☠ 铁人硬核模式：败亡已清除本局存档，请开启全新征程'}</small>` : '');
     ui.showEnd(false,
       enLose
         ? `Your army has fallen in battle…<br>Survived ${state.day} Days · ${state.battlesWon} Victories · ${state.totalKills} Kills · Hero Lv.${h.level}${retryNote}`
