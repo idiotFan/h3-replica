@@ -6,7 +6,7 @@ import { hexToWorld, hexNeighbors, hexDistance, Tweens, easeLinear, easeOut, ran
 import { createUnit, createHero, makeObstacle, makeTree } from './assets/factory.js';
 import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel, makeBattleBannerStandard, makeBattleBrazierModel, makeSiegeBarbicanTowerModel, makeHeroDaisModel, makeSiegeGateArchModel, makeSiegeWallSegmentModel, makeSiegeFortressKeepModel, makeTournamentPavilionModel, makeForestRuneMonolithModel, makeDesertTempleColonnadeModel, makeDragonThroneArchModel, makeSiegePaviseShieldModel, makeBattleRuneCrystalModel, makeDistantCitadelBackdropModel, makeArenaPillarModel, makeBattleObstacleModel, makeBattleLavaCliffModel, makeBattleBasaltSpireModel, makeBattleTreeModel } from './models.js';
 import { playRigAnim, setRigBaseLoop, updateRigAnim } from './assets/rigging.js';
-import { makeDetailTexture, makeCloudSprite, makeSoftParticleTexture, makeHexTileTexture, makeBattleDecalTexture, makeNaturalRockTexture } from './textures.js';
+import { makeDetailTexture, makeCloudSprite, makeSoftParticleTexture, makeHexTileTexture, makeBattleDecalTexture, makeNaturalRockTexture, makeSiegeCobbleTexture } from './textures.js';
 import { makeAtmosphereSkyMaterial, makeLavaMaterial, makeGrailBeamMaterial, makeMoatWaterMaterial } from './shaders.js';
 import { getStoneTexture, getStoneBumpTexture, getRoofTexture, getWoodTexture } from './landmarks3d.js';
 import { HERO_CLASSES, FORMATIONS, ARTIFACTS_FULL, ARTIFACT_SETS, SPELL_META } from './content.js';
@@ -103,6 +103,17 @@ function createBattlePrewarmGroup() {
     arrowGeos.shaft, arrowGeos.tip, arrowGeos.trail, arrowGeos.fletch,
   ]) {
     const m = new THREE.Mesh(g, fxMat);
+    m.frustumCulled = false;
+    prewarm.add(m);
+  }
+  // 顺带将 5 大地貌 512² 六边形格纹理与攻城庭院方石纹理提交 GPU 预热，确保跨随机地貌 textures +0
+  for (const tex of [
+    makeHexTileTexture('grass'), makeHexTileTexture('forest'),
+    makeHexTileTexture('waste'), makeHexTileTexture('dragon'),
+    makeHexTileTexture('siege'), makeSiegeCobbleTexture(8),
+  ]) {
+    const tm = new THREE.MeshBasicMaterial({ map: tex });
+    const m = new THREE.Mesh(getSharedDecalGeo(), tm);
     m.frustumCulled = false;
     prewarm.add(m);
   }
@@ -439,8 +450,9 @@ export class Battle {
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(42, 26, 1, 1),
       new THREE.MeshStandardMaterial({
-        color: th.ground, map: makeDetailTexture(22),
-        roughness: 0.90, metalness: 0.0,
+        color: th.siege ? 0xc8c0b2 : th.ground,
+        map: th.siege ? makeSiegeCobbleTexture(8) : makeDetailTexture(22),
+        roughness: th.siege ? 0.84 : 0.90, metalness: th.siege ? 0.04 : 0.0,
       })
     );
     ground.rotation.x = -Math.PI / 2;
@@ -496,7 +508,7 @@ export class Battle {
     this.hexBC = BR;
     this.hexInst = new THREE.InstancedMesh(hexGeo,
       new THREE.MeshStandardMaterial({
-        color: 0xffffff, map: makeHexTileTexture(), roughness: 0.80, metalness: 0.05,
+        color: 0xffffff, map: makeHexTileTexture(this.themeKey), roughness: 0.80, metalness: 0.05,
         polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
       }), BC * BR);
     this.hexInst.receiveShadow = true;
