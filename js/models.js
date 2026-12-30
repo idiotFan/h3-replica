@@ -27,7 +27,11 @@ function _attachCbSync(hostMesh, rootGroup, entries, onSync = null) {
       const mat = e.mat;
       if (!mat) continue;
       if (mat.color && e.stdCol !== undefined) mat.color.setHex(cb ? e.cbCol : e.stdCol);
-      if (mat.emissive && e.stdEm !== undefined) mat.emissive.setHex(cb ? e.cbEm : e.stdEm);
+      if (mat.emissive && e.stdEm !== undefined) {
+        const emHex = cb ? e.cbEm : e.stdEm;
+        mat.emissive.setHex(emHex);
+        if (mat.userData) mat.userData._origEmissiveHex = emHex;
+      }
     }
     if (onSync) onSync(cb, syncCbColor);
   };
@@ -115,8 +119,14 @@ function _makeDynamicBannerSync(rootGroup, baseChildCount) {
       const e = dynEntries[i];
       e.mat.color.setHex(cb ? e.cbCol : e.stdCol);
       if (e.mat.emissive && e.stdEm !== undefined) {
-        e.mat.emissive.setHex(cb ? e.cbEm : e.stdEm);
-        if (e.stdEmInt !== undefined) e.mat.emissiveIntensity = cb ? e.cbEmInt : e.stdEmInt;
+        const emHex = cb ? e.cbEm : e.stdEm;
+        e.mat.emissive.setHex(emHex);
+        if (e.mat.userData) e.mat.userData._origEmissiveHex = emHex;
+        if (e.stdEmInt !== undefined) {
+          const emInt = cb ? e.cbEmInt : e.stdEmInt;
+          e.mat.emissiveIntensity = emInt;
+          if (e.mat.userData) e.mat.userData._origEmissiveIntensity = emInt;
+        }
       }
     }
   };
@@ -1040,8 +1050,8 @@ export function makeUnit(type, side) {
       for (const [fx, fy, fz, fw, fh, fd, rx] of magmaChest) {
         g.add(pbrPart(boxGeo(fw, fh, fd), moltenGlow, fx, fy, fz, rx, 0, 0, false));
       }
-      // 胸骨中央熔岩纵裂心脉 + 两侧贴合胸甲的斜向熔岩肋纹
-      g.add(pbrPart(boxGeo(0.028, 0.17, 0.036), moltenGlow, 0, 0.53, 0.560, 0.04, 0, 0, false));
+      // 胸骨中央熔岩纵裂心脉 + 两侧贴合胸甲的斜向熔岩肋纹（Wave 85 纵脉加厚防共面 Z-Fight）
+      g.add(pbrPart(boxGeo(0.028, 0.17, 0.044), moltenGlow, 0, 0.53, 0.560, 0.04, 0, 0, false));
       for (const s of [-1, 1]) {
         g.add(
           pbrPart(boxGeo(0.14, 0.16, 0.22), scaleRidge, 0.17 * s, 0.56, 0.32, 0.16, -0.28 * s, 0.24 * s, false),
@@ -1753,7 +1763,7 @@ export function makeMine(kind) {
     for (let wi = 0; wi < 4; wi++) {
       const wa = (wi / 4) * Math.PI;
       wheel.add(
-        pbrPart(boxGeo(0.042, 0.58, 0.036), oakLight, 0, 0, 0, wa, 0, 0, false),
+        pbrPart(boxGeo(0.042 + wi * 0.002, 0.58, 0.036), oakLight, 0, 0, 0, wa, 0, 0, false),
         pbrPart(sphGeo(0.018), brassMat, 0.036, Math.sin(wa) * 0.28, Math.cos(wa) * 0.28, 0, 0, 0, false),
         pbrPart(sphGeo(0.018), brassMat, 0.036, -Math.sin(wa) * 0.28, -Math.cos(wa) * 0.28, 0, 0, 0, false)
       );
@@ -1852,9 +1862,9 @@ export function makeMine(kind) {
       plaque.add(
         pbrPart(boxGeo(0.30, 0.21, 0.028), brassMat, 0, 0, 0, 0, 0, 0, false),
         pbrPart(boxGeo(0.24, 0.155, 0.032), portalDark, 0, 0, 0.004, 0, 0, 0, false),
-        // 交叉迷你鎏金矿镐浮雕
+        // 交叉迷你鎏金矿镐浮雕（Wave 85 微阶防共面 Z-Fight）
         pbrPart(boxGeo(0.16, 0.020, 0.018), oakLight, 0, -0.01, 0.024, 0, 0,  0.72, false),
-        pbrPart(boxGeo(0.16, 0.020, 0.018), oakLight, 0, -0.01, 0.024, 0, 0, -0.72, false),
+        pbrPart(boxGeo(0.16, 0.020, 0.021), oakLight, 0, -0.01, 0.0245, 0, 0, -0.72, false),
         pbrPart(boxGeo(0.09, 0.022, 0.020), brassMat,  0.042, 0.042, 0.028, 0, 0, -0.72, false),
         pbrPart(boxGeo(0.09, 0.022, 0.020), brassMat, -0.042, 0.042, 0.028, 0, 0,  0.72, false),
         pbrPart(octGeo(0.026), oreMat, 0, 0.01, 0.032, 0, 0, 0, false)
@@ -3810,7 +3820,7 @@ export function makeSiegeBarbicanTowerModel() {
     pbrPart(cylGeo(0.24, 0.24, 0.040, 8), ironMat, 0, 0, 0, Math.PI / 2, Math.PI / 8, 0, false),
     pbrPart(cylGeo(0.19, 0.19, 0.048, 8), crimsonRoof, 0, 0, 0.008, Math.PI / 2, Math.PI / 8, 0, false),
     pbrPart(boxGeo(0.32, 0.036, 0.030), goldMat, 0, 0, 0.022, 0, 0, 0, false),
-    pbrPart(boxGeo(0.036, 0.34, 0.030), goldMat, 0, 0, 0.022, 0, 0, 0, false),
+    pbrPart(boxGeo(0.036, 0.34, 0.034), goldMat, 0, 0, 0.022, 0, 0, 0, false),
     pbrPart(coneGeo(0.040, 0.15, 4), ironMat, -0.14, 0.24, 0.015, 0, 0,  0.34, false),
     pbrPart(coneGeo(0.040, 0.15, 4), ironMat,  0.14, 0.24, 0.015, 0, 0, -0.34, false)
   );
@@ -4109,7 +4119,7 @@ export function makeSiegeGateArchModel() {
   for (const xz of [-0.625, -0.125, 0.125, 0.625]) {
     g.add(
       pbrPart(boxGeo(0.036, 0.22, 0.028), ironMat, -0.33, 1.93, xz,  0.86, 0, 0, false),
-      pbrPart(boxGeo(0.036, 0.22, 0.028), ironMat, -0.33, 1.93, xz, -0.86, 0, 0, false)
+      pbrPart(boxGeo(0.040, 0.22, 0.028), ironMat, -0.33, 1.93, xz, -0.86, 0, 0, false)
     );
   }
 
@@ -4607,7 +4617,7 @@ export function makeSiegeFortressKeepModel() {
     pbrPart(cylGeo(0.46, 0.46, 0.07, 8), goldMat, 0, 0, 0, Math.PI / 2, Math.PI / 8, 0, false),
     keepCrestEnamel,
     pbrPart(boxGeo(0.62, 0.07, 0.05), goldMat, 0, 0, 0.04, 0, 0, 0, false),
-    pbrPart(boxGeo(0.07, 0.64, 0.05), goldMat, 0, 0, 0.04, 0, 0, 0, false)
+    pbrPart(boxGeo(0.07, 0.64, 0.054), goldMat, 0, 0, 0.04, 0, 0, 0, false)
   );
   const keepGem = pbrPart(octGeo(0.12), winGlow, 0, 0, 0.075, 0, 0, 0, false);
   keepGem.userData.lamp = true;
@@ -4657,7 +4667,7 @@ export function makeSiegeFortressKeepModel() {
   // 八辐鎏金哥特玫瑰窗棂 + 八枚外瓣金花饰钉
   for (let ri = 0; ri < 4; ri++) {
     const ra = (ri / 4) * Math.PI;
-    roseGrp.add(pbrPart(boxGeo(0.034, 0.96, 0.036), goldMat, 0, 0, 0.046, 0, 0, ra, false));
+    roseGrp.add(pbrPart(boxGeo(0.034, 0.96, 0.036 + ri * 0.0025), goldMat, 0, 0, 0.046, 0, 0, ra, false));
   }
   for (let pi = 0; pi < 8; pi++) {
     const pa = (pi / 8) * Math.PI * 2 + Math.PI / 8;
@@ -5058,9 +5068,9 @@ export function makeForestRuneMonolithModel() {
       [boxGeo(0.055, 0.78, 0.026), runeGlow,  0.00, 0.96, sideZ, 0, 0, 0],
       [boxGeo(0.026, 0.70, 0.032), runeCore,  0.00, 0.96, sideZ, 0, 0, 0],
       [boxGeo(0.28,  0.048, 0.026), runeGlow, 0.00, 1.18, sideZ, 0, 0,  0.52],
-      [boxGeo(0.28,  0.048, 0.026), runeGlow, 0.00, 1.18, sideZ, 0, 0, -0.52],
+      [boxGeo(0.28,  0.048, 0.030), runeGlow, 0.00, 1.18, sideZ, 0, 0, -0.52],
       [boxGeo(0.24,  0.045, 0.026), runeGlow, 0.00, 0.80, sideZ, 0, 0,  0.48],
-      [boxGeo(0.24,  0.045, 0.026), runeGlow, 0.00, 0.80, sideZ, 0, 0, -0.48],
+      [boxGeo(0.24,  0.045, 0.030), runeGlow, 0.00, 0.80, sideZ, 0, 0, -0.48],
       // 上段碑冠发光圣徽
       [octGeo(0.11), runeGlow, 0.00, 2.62, sideZ * 0.92, 0, 0, 0],
       [octGeo(0.06), runeCore, 0.00, 2.62, sideZ * 0.94, 0, 0, 0],
@@ -5269,7 +5279,7 @@ export function makeDesertTempleColonnadeModel() {
     );
     for (let ri = 0; ri < 4; ri++) {
       const ra = (ri / 4) * Math.PI;
-      mG.add(pbrPart(boxGeo(0.018, 0.22, 0.016), goldMat, 0, 0, 0.018, 0, 0, ra, false));
+      mG.add(pbrPart(boxGeo(0.018, 0.22, 0.016 + ri * 0.002), goldMat, 0, 0, 0.018, 0, 0, ra, false));
     }
     const mb = pbrPart(octGeo(0.042), sunGlow, 0, 0, 0.026, 0, 0, 0, false);
     mb.userData.lamp = true;
@@ -6096,7 +6106,7 @@ export function makeArenaPillarModel(isLava = false) {
       for (const [rx, ry] of [[-0.098, 0.145], [0.098, 0.145], [-0.098, -0.065], [0.098, -0.065]]) {
         faceG.add(pbrPart(octGeo(0.016), brassMat, rx, ry, 0.008, 0, 0, 0, false));
       }
-      const rV = pbrPart(boxGeo(0.024, 0.155, 0.022), emberMat,  0, 0.04, 0.020, 0, 0, 0, false);
+      const rV = pbrPart(boxGeo(0.024, 0.155, 0.026), emberMat,  0, 0.04, 0.020, 0, 0, 0, false);
       const rH = pbrPart(boxGeo(0.135, 0.024, 0.022), emberMat,  0, 0.04, 0.020, 0, 0, 0, false);
       const gem = pbrPart(octGeo(0.048),              emberCore, 0, 0.04, 0.032, 0, 0.4, 0, false);
       const link1 = pbrPart(torusGeo(0.036, 0.011, 5, 10), emberMat,  0, -0.012, 0.028, 0, Math.PI / 2, 0, false);
