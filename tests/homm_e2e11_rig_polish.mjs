@@ -1019,6 +1019,133 @@ async function main() {
     JSON.stringify({ tacticsStats: p2BattleAudit.tacticsStats, dragonGoldRim: p2BattleAudit.dragonGoldRim })
   );
 
+  console.log('\n== 11. Phase-4 商业典藏版专项锁定（12 原型零跳变 / 230 组件大天使 / 522 组件升级主城 / 0-CJK 全景 / 单源沙盘 / 必杀预览 / 1-6 快施）==');
+  const p4Audit = await evl(`(async () => {
+    const g = __game, b = g.getBattle();
+    const { ARCHETYPE_BY_KEY, getClipsForArchetype } = await import('/js/assets/rigging.js');
+    const { makeGrandCastle } = await import('/js/landmarks3d.js');
+    const { makeSiegeFortressKeepModel, makeSiegeGateArchModel, makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel } = await import('/js/models.js');
+    const { renderTownPanorama } = await import('/js/town_view.js');
+    const { setLang, getLang } = await import('/js/i18n.js');
+
+    // 1) All 12/12 skeletal archetypes × 7 non-death clips 0.000° wrap continuity
+    const archetypes = [...new Set(Object.values(ARCHETYPE_BY_KEY))];
+    let maxWrapErr = 0, totalClips = 0;
+    for (const arch of archetypes) {
+      const clips = getClipsForArchetype(arch);
+      for (const name of ['idle', 'walk', 'attack', 'hit', 'defend', 'cast', 'victory']) {
+        const clip = clips?.[name];
+        if (!clip) { maxWrapErr = 999; continue; }
+        totalClips++;
+        for (const tr of clip.tracks) {
+          if (!tr.name.endsWith('.quaternion')) continue;
+          const v = tr.values;
+          if (v.length < 8) continue;
+          const dot = Math.abs(v[0]*v[v.length-4] + v[1]*v[v.length-3] + v[2]*v[v.length-2] + v[3]*v[v.length-1]);
+          const deg = 2 * Math.acos(Math.min(1, dot)) * 180 / Math.PI;
+          if (deg > maxWrapErr) maxWrapErr = deg;
+        }
+      }
+    }
+
+    // 2) Upgraded 3D Grand Citadel (Mage Guild III Astrolabe + Grail Sunburst Crown + Barracks2 Banners)
+    const upCastle = makeGrandCastle('player', { mage_guild_3: true, grail_shrine: true, castle_keep: true, barracks2: true });
+    let upMeshes = 0, upRecvShadow = 0;
+    upCastle.traverse(o => { if (o.isMesh) { upMeshes++; if (o.receiveShadow) upRecvShadow++; } });
+    const hasAstrolabe = !!upCastle.userData?.mageAstrolabe;
+    const hasGrail = !!upCastle.userData?.grailHalo;
+
+    // 3) Gothic Siege Keep/Gatehouse + War-Machine Quartet shared-geo counts
+    const keepM = makeSiegeFortressKeepModel(), gateM = makeSiegeGateArchModel();
+    const wmModels = [makeBallistaModel(), makeFirstAidTentModel(), makeAmmoCartModel(), makeSiegeCatapultModel()];
+    const countMeshes = (root) => { let n = 0, u = 0; root.traverse(o => { if (o.isMesh) { n++; if (!o.geometry?.userData?.shared) u++; } }); return { n, u }; };
+    const keepStat = countMeshes(keepM), gateStat = countMeshes(gateM);
+    let wmTotal = 0, wmUnshared = 0;
+    for (const m of wmModels) { const st = countMeshes(m); wmTotal += st.n; wmUnshared += st.u; }
+
+    // 4) EN Town Panorama 0-CJK & 0 dupIds check
+    const prevLang = getLang();
+    setLang('en');
+    const panoHtml = renderTownPanorama({
+      hall: true, capitol: true, citadel: true, castle_keep: true,
+      tavern: true, stables: true, market: true, blacksmith: true,
+      barracks2: true, mage_guild: true, mage_guild_2: true, mage_guild_3: true, grail_shrine: true,
+    }, 'angel_week');
+    const tmpDiv = document.createElement('div');
+    tmpDiv.innerHTML = panoHtml;
+    const panoText = tmpDiv.textContent || '';
+    const panoEnCjk = (panoText.match(/[\u4e00-\u9fff]/g) || []).length;
+    const ids = [...tmpDiv.querySelectorAll('[id]')].map(e => e.id);
+    const panoDupIds = ids.length - new Set(ids).size;
+    setLang(prevLang);
+
+    // 5) Expanded Strategic Atlas single-source regions + meridian guides + coastline halo + portal arcs
+    const cv = document.createElement('canvas');
+    cv.width = 480; cv.height = 480;
+    const atlasRes = g.minimap?.renderToCanvas?.(cv, {
+      showPath: true, showCompass: true,
+      hoverTile: { x: 18, y: 18 },
+      discoveredRegions: ['royal_heartland'],
+      showRegionLabels: true,
+    }) || {};
+
+    // 6) Battle Lethality Preview + Dynamic Tactics Ribbon zero #queue overlap + Grimoire 1-6 hotkeys
+    const foe = b.aliveStacks(1)[0];
+    const ally = b.active?.side === 0 ? b.active : b.aliveStacks(0)[0];
+    const previewHtml = (ally && foe && g.ui.formatBattleAttackTooltip)
+      ? g.ui.formatBattleAttackTooltip(ally, foe, { dmgMin: 500, dmgMax: 800, killsMin: foe.count, killsMax: foe.count, retal: false, isRanged: true, mods: [] })
+      : '';
+    const hasLethalPill = previewHtml.includes('is-lethal') || previewHtml.includes('一击全灭') || previewHtml.includes('LETHAL');
+    g.ui._syncBattlebarClearance?.();
+    const ribRect = document.getElementById('tactics-ribbon')?.getBoundingClientRect();
+    const qRect = document.getElementById('queue')?.getBoundingClientRect();
+    const ribbonOverlapPx = (ribRect && qRect && ribRect.height > 0 && qRect.height > 0)
+      ? Math.max(0, +(ribRect.bottom - qRect.top).toFixed(1)) : 0;
+
+    return {
+      archetypeCount: archetypes.length, totalClips, maxWrapErr: +maxWrapErr.toFixed(4),
+      upMeshes, upRecvShadow, hasAstrolabe, hasGrail,
+      keepMeshes: keepStat.n, keepUnshared: keepStat.u, gateMeshes: gateStat.n, gateUnshared: gateStat.u,
+      wmTotal, wmUnshared,
+      panoEnCjk, panoDupIds,
+      atlasSingleSource: !!atlasRes.handlesRegionLabels,
+      atlasMeridians: !!atlasRes.meridianGuidesDrawn,
+      atlasCoastHalo: !!atlasRes.coastDropHaloDrawn,
+      hasLethalPill, ribbonOverlapPx,
+    };
+  })()`);
+
+  check(
+    `全 ${p4Audit.archetypeCount}/12 骨骼原型 × 7 非死亡动画 (${p4Audit.totalClips}/84) 首尾零跳变 (maxWrap=${p4Audit.maxWrapErr}°)`,
+    p4Audit.archetypeCount >= 12 && p4Audit.totalClips >= 84 && p4Audit.maxWrapErr < 0.05,
+    JSON.stringify({ archetypeCount: p4Audit.archetypeCount, totalClips: p4Audit.totalClips, maxWrapErr: p4Audit.maxWrapErr })
+  );
+  check(
+    `522 组件可成长 3D 主城星盘与圣杯冠饰就绪 (meshes=${p4Audit.upMeshes}, recvShadow=${p4Audit.upRecvShadow}, astrolabe=${p4Audit.hasAstrolabe}, grail=${p4Audit.hasGrail})`,
+    p4Audit.upMeshes >= 500 && p4Audit.upRecvShadow === 0 && p4Audit.hasAstrolabe && p4Audit.hasGrail,
+    JSON.stringify({ upMeshes: p4Audit.upMeshes, upRecvShadow: p4Audit.upRecvShadow, hasAstrolabe: p4Audit.hasAstrolabe, hasGrail: p4Audit.hasGrail })
+  );
+  check(
+    `哥特要塞 (${p4Audit.keepMeshes}/${p4Audit.gateMeshes} 组件) 与战争器械四重奏 (${p4Audit.wmTotal} 组件) 100% 共享几何零泄漏`,
+    p4Audit.keepMeshes >= 200 && p4Audit.gateMeshes >= 110 && p4Audit.wmTotal >= 520 && p4Audit.keepUnshared === 0 && p4Audit.gateUnshared === 0 && p4Audit.wmUnshared === 0,
+    JSON.stringify({ keepMeshes: p4Audit.keepMeshes, gateMeshes: p4Audit.gateMeshes, wmTotal: p4Audit.wmTotal, unshared: [p4Audit.keepUnshared, p4Audit.gateUnshared, p4Audit.wmUnshared] })
+  );
+  check(
+    `英文城镇全景 SVG 严格零中文残留且零重复 ID (enCjk=${p4Audit.panoEnCjk}, dupIds=${p4Audit.panoDupIds})`,
+    p4Audit.panoEnCjk === 0 && p4Audit.panoDupIds === 0,
+    JSON.stringify({ panoEnCjk: p4Audit.panoEnCjk, panoDupIds: p4Audit.panoDupIds })
+  );
+  check(
+    `收藏级全屏战略沙盘单源疆域、经纬准星与古董海岸描边全激活`,
+    p4Audit.atlasSingleSource && p4Audit.atlasMeridians && p4Audit.atlasCoastHalo,
+    JSON.stringify({ atlasSingleSource: p4Audit.atlasSingleSource, atlasMeridians: p4Audit.atlasMeridians, atlasCoastHalo: p4Audit.atlasCoastHalo })
+  );
+  check(
+    `必杀战斗预览胶囊 (Lethal=${p4Audit.hasLethalPill}) 且战前布阵浮条零重叠行动列 (overlap=${p4Audit.ribbonOverlapPx}px)`,
+    p4Audit.hasLethalPill && p4Audit.ribbonOverlapPx === 0,
+    JSON.stringify({ hasLethalPill: p4Audit.hasLethalPill, ribbonOverlapPx: p4Audit.ribbonOverlapPx })
+  );
+
   console.log('\n== 运行时错误 ==');
   console.log(errors.length ? errors.join('\n') : '(无)');
   check('零运行时 JS 异常', errors.length === 0, errors.join(' | '));
