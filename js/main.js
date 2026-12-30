@@ -20,7 +20,7 @@ import {
 import { KINGDOM_EVENTS } from './events.js';
 import { setAchievementListener, unlockAchievement, addCareerStat, recordVictory } from './achievements.js';
 import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startCastleMusic, stopCastleMusic, startMapAmbience, stopMapAmbience, setMapNightFactor, setMapBiomeFactor, playRichSfx, playUiSfx, playSpellSchoolSfx } from './audio_ex.js';
-import { setLang, getLang, t as i18nT, unitName } from './i18n.js';
+import { setLang, getLang, t as i18nT, unitName, spellName, traitName } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, CAMPAIGN_DISPATCHES, loadCampaign, recordCampaignChapterWin } from './campaign.js';
 import { createArenaStartingArmy, getArenaWave, rollArenaDraftChoices, recordArenaWave, loadArenaRecord, saveArenaRun, loadArenaRun, clearArenaRun, SKIRMISH_PRESETS } from './arena.js';
 import { getRegionAt } from './regions.js';
@@ -403,7 +403,7 @@ const ui = new UI({
     const en = getLang() === 'en';
     const reachCnt = battle.previewEnemyThreat(st);
     const t = st.t;
-    const tr = (UNIT_TRAITS[st.type] || []).map(x => x.name).join(' · ');
+    const tr = (UNIT_TRAITS[st.type] || []).map(x => traitName(x.id, x.name)).join(' · ');
     const buffs = [
       st.defending && (en ? '🛡 Defend' : '🛡 防御'),
       st.blessRounds > 0 && `✦ ${en ? 'Bless' : '祝福'}(${st.blessRounds})`,
@@ -416,21 +416,21 @@ const ui = new UI({
       st.blindRounds > 0 && `👁 ${en ? 'Blind' : '失明'}(${st.blindRounds})`,
     ].filter(Boolean);
     const buffLine = buffs.length
-      ? `<div class="tt-trait">${i18nT('q.buffs', '当前状态')}：${buffs.join(' · ')}</div>`
+      ? `<div class="tt-trait">${i18nT('q.buffs', '当前状态')}${en ? ': ' : '：'}${buffs.join(' · ')}</div>`
       : '';
     const retalSpent = st.retaliated || st.retaliationsLeft <= 0;
     const retalLine = st.retaliationsLeft > 50
       ? `<div class="tt-safe">${i18nT('q.retalInf', '✓ 无限反击')}</div>`
       : retalSpent
         ? `<div class="tt-warn">${i18nT('q.retalSpent', '✕ 本回合已消耗反击')}</div>`
-        : `<div class="tt-safe">${i18nT('q.retalReady', '✓ 可反击')}（${st.retaliationsLeft}）</div>`;
+        : `<div class="tt-safe">${i18nT('q.retalReady', '✓ 可反击')} (${st.retaliationsLeft})</div>`;
     const threatLine = st.side === 1
       ? (battle.canShoot(st)
-        ? `<div class="tt-warn">🏹 远程火力：全图射程威胁</div>`
-        : `<div class="tt-warn">⚔ 威胁范围：已于棋盘红格标出 ${reachCnt} 格可达域</div>`)
-      : `<div class="tt-safe">✦ 已于战场高亮标出友军位置</div>`;
+        ? `<div class="tt-warn">${en ? '🏹 Ranged Fire: Full-arena threat' : '🏹 远程火力：全图射程威胁'}</div>`
+        : `<div class="tt-warn">${en ? `⚔ Threat Zone: ${reachCnt} reachable hexes highlighted` : `⚔ 威胁范围：已于棋盘红格标出 ${reachCnt} 格可达域`}</div>`)
+      : `<div class="tt-safe">${en ? '✦ Allied stack highlighted on battlefield' : '✦ 已于战场高亮标出友军位置'}</div>`;
     ui.showTooltip(ev.clientX, ev.clientY - 12,
-      `<b style="color:${st.side === 0 ? '#93c5fd' : '#fca5a5'}">${st.side === 0 ? (en ? 'Ally' : '我方') : (en ? 'Enemy' : '敌方')} · ${t.name} x${st.count}</b><br>` +
+      `<b style="color:${st.side === 0 ? '#93c5fd' : '#fca5a5'}">${st.side === 0 ? (en ? 'Ally' : '我方') : (en ? 'Enemy' : '敌方')} · ${unitName(st.type, t.name)} x${st.count}</b><br>` +
       `${en ? 'HP' : '生命'} ${st.topHP}/${t.hp} · ${en ? 'ATK' : '攻'}${t.atk} ${en ? 'DEF' : '防'}${t.def} · ${en ? 'DMG' : '伤'}${t.dmg[0]}-${t.dmg[1]} · ${en ? 'SPD' : '速'}${battle.effSpd(st)}` +
       `${buffLine}${retalLine}${threatLine}` +
       (tr ? `<div class="tt-trait">✦ ${tr}</div>` : ''));
@@ -3836,17 +3836,23 @@ renderer.domElement.addEventListener('pointermove', e => {
                 immuneUndead,
               };
             }
+            const enSp = getLang() === 'en';
+            const spTitle = spellName(spKey, spDef?.name || spKey);
+            const tgtTitle = unitName(hoveredStack.type, hoveredStack.t.name);
             const immuneWarn = immuneDragon
-              ? '<div class="tt-warn">🛡 黑龙【魔法免疫】：敌对法术将被完全抵挡！</div>'
+              ? `<div class="tt-warn">${enSp ? '🛡 Black Dragon [Magic Immune]: Hostile spells completely blocked!' : '🛡 黑龙【魔法免疫】：敌对法术将被完全抵挡！'}</div>`
               : immuneUndead
-                ? '<div class="tt-warn">💀 【亡灵之躯】：免疫心智失明法术！</div>'
-                : (pv?.exact ? `<div class="tt-safe">✦ ${pv.exact}</div>` : `<div class="tt-safe">✓ 可施放【${spDef?.name || spKey}】</div>`);
-            ui.showTooltip(e.clientX, e.clientY, `<b>施放 ${spDef?.name || spKey} → ${hoveredStack.t.name}</b>${immuneWarn}`);
+                ? `<div class="tt-warn">${enSp ? '💀 [Undead]: Immune to mind-affecting Blind!' : '💀 【亡灵之躯】：免疫心智失明法术！'}</div>`
+                : (pv?.exact ? `<div class="tt-safe">✦ ${pv.exact}</div>` : `<div class="tt-safe">${enSp ? `✓ Ready to cast [${spTitle}]` : `✓ 可施放【${spTitle}】`}</div>`);
+            ui.showTooltip(e.clientX, e.clientY, `<b>${enSp ? 'Cast' : '施放'} ${spTitle} → ${tgtTitle}</b>${immuneWarn}`);
             shown = true;
           } else if (isSupport && hoveredStack.side === 0) {
-            _spellHoverInfo = { kind: 'single', targetName: unitName(hoveredStack.type, hoveredStack.t.name) };
-            const infoLine = pv?.exact ? `<div class="tt-safe">✦ ${pv.exact}</div>` : `<div class="tt-safe">✓ 为【${hoveredStack.t.name}】施加增益</div>`;
-            ui.showTooltip(e.clientX, e.clientY, `<b>施放 ${spDef?.name || spKey} → ${hoveredStack.t.name}</b>${infoLine}`);
+            const enSp = getLang() === 'en';
+            const spTitle = spellName(spKey, spDef?.name || spKey);
+            const tgtTitle = unitName(hoveredStack.type, hoveredStack.t.name);
+            _spellHoverInfo = { kind: 'single', targetName: tgtTitle };
+            const infoLine = pv?.exact ? `<div class="tt-safe">✦ ${pv.exact}</div>` : `<div class="tt-safe">${enSp ? `✓ Buff [${tgtTitle}]` : `✓ 为【${tgtTitle}】施加增益`}</div>`;
+            ui.showTooltip(e.clientX, e.clientY, `<b>${enSp ? 'Cast' : '施放'} ${spTitle} → ${tgtTitle}</b>${infoLine}`);
             shown = true;
           }
         }
@@ -3860,56 +3866,34 @@ renderer.domElement.addEventListener('pointermove', e => {
         const meleePick = !battle.canShoot(st) ? battle.previewMeleeAttack(hoveredStack, hitPt) : null;
         if (!meleePick) { battle.clearAttackPreview(); battle.hideHoverPath(); }
         const p = battle.previewDamage(st, hoveredStack, meleePick ? meleePick.steps : null, meleePick ? meleePick.node : null);
-        const dirHtml = meleePick
-          ? `<div style="color:#6ee7b7;font-size:11px;margin-top:2px">⚔ 切入方向：${meleePick.steps > 0 ? `行军 ${meleePick.steps} 格切入` : '原地近战'}（移动鼠标可切换进攻方位）</div>`
-          : '';
-        let breathHtml = '';
+        let breathTarget = null;
         if (st.type === 'dragon' && !p.shoot) {
           const fc = meleePick?.node ? meleePick.node.c : st.col;
           const fr = meleePick?.node ? meleePick.node.r : st.row;
-          const bTarget = battle.findBreathBehind?.(fc, fr, hoveredStack, st);
-          if (bTarget) {
-            breathHtml = bTarget.side === 1
-              ? `<div class="tt-safe">🔥 龙息穿透：额外灼伤背后敌军【${bTarget.t.name}】！</div>`
-              : `<div class="tt-warn">⚠ 龙息误伤：将波及背后友军【${bTarget.t.name}】！</div>`;
-          }
+          breathTarget = battle.findBreathBehind?.(fc, fr, hoveredStack, st) || null;
         }
-        const wipeBadge = p.killsMin >= hoveredStack.count
-          ? ' <span style="color:#4ade80;font-weight:700">· 💥必定全歼</span>'
-          : (p.killsMax >= hoveredStack.count ? ' <span style="color:#fde047">· 有望全歼</span>' : '');
-        const retalHtml = p.shoot
-          ? `<div class="tt-safe">✓ 远程齐射 · 无反击</div>`
-          : (p.willRetaliate
-              ? `<div class="tt-warn">⚠ 敌方反击预估：受 <b>${p.retalMin}~${p.retalMax}</b> 伤${p.retalKillsMax > 0 ? `（约折损 ≤${p.retalKillsMax} 名）` : '（预计无阵亡）'}</div>`
-              : `<div class="tt-safe">✓ 敌方本回合无法反击</div>`);
-        const hasFlank = p.notes && p.notes.some(n => n.includes('夹击包抄'));
-        const otherNotes = (p.notes || []).filter(n => !n.includes('夹击包抄'));
-        const flankHtml = hasFlank
-          ? `<div class="tt-flank">${i18nT('tt.flankBonus', '⚔ 夹击包抄+12%：侧翼合围触发战术增伤！')}</div>`
-          : '';
-        const extraHtml = otherNotes.length ? `<div class="tt-trait">✦ ${otherNotes.join(' · ')}</div>` : '';
         ui.setStackHoverPreview(hoveredStack, p);
-        ui.showTooltip(e.clientX, e.clientY,
-          `<b>${p.shoot ? '射击' : '攻击'} ${hoveredStack.t.name}</b><br>预估伤害 <b>${p.min} ~ ${p.max}</b><br>预计击杀 <b>${p.killsMin} ~ ${p.killsMax}</b>${wipeBadge}${dirHtml}${flankHtml}${breathHtml}${retalHtml}${extraHtml}`);
+        ui.showTooltip(e.clientX, e.clientY, ui.formatBattleAttackTooltip(st, hoveredStack, p, { meleePick, breathTarget }));
         shown = true;
         pointerCursor = true;
       } else if (hoveredStack) {
         ui.clearStackHoverPreview();
         battle.clearAttackPreview();
         battle.hideHoverPath();
+        const en = getLang() === 'en';
         let threatHtml = '';
         if (hoveredStack.side === 1) {
           const reachCnt = battle.previewEnemyThreat(hoveredStack);
           threatHtml = battle.canShoot(hoveredStack)
-            ? `<div class="tt-warn">🏹 远程火力：全图射程威胁</div>`
-            : `<div class="tt-warn">⚔ 威胁范围：棋盘红格显示其下回合可达 ${reachCnt} 格</div>`;
+            ? `<div class="tt-warn">${en ? '🏹 Ranged Fire: Full-arena threat' : '🏹 远程火力：全图射程威胁'}</div>`
+            : `<div class="tt-warn">${en ? `⚔ Threat Zone: ${reachCnt} reachable hexes next turn` : `⚔ 威胁范围：棋盘红格显示其下回合可达 ${reachCnt} 格`}</div>`;
         } else {
           battle.clearEnemyThreat();
           const isUnd = hoveredStack.type === 'skeleton' || hoveredStack.type === 'ghost';
           const mPct = isUnd ? 0 : Math.round(((DIFF.morale?.player || 0.12) + 0.05 * battle.skill('leadership') + (battle.heroBonus.moralePct || 0)) * 100);
           const lPct = Math.round(((DIFF.luckChance || 0.06) * battle.skill('luck') + (battle.heroBonus.luckPct || 0)) * 100);
           const rn = battle.runeAt(hoveredStack.col, hoveredStack.row);
-          threatHtml = `<div class="tt-safe">✦ 实时士气 ${mPct}% · 幸运 ${lPct}%${rn ? ` · 驻足【${rn.name}】` : ''}</div>`;
+          threatHtml = `<div class="tt-safe">${en ? `✦ Morale ${mPct}% · Luck ${lPct}%` : `✦ 实时士气 ${mPct}% · 幸运 ${lPct}%`}${rn ? (en ? ` · On [${rn.name}]` : ` · 驻足【${rn.name}】`) : ''}</div>`;
           if (battle.round === 1 && !battle.anyActionTaken && !battle.activeSpell) {
             const tacText = battle.tacticsSelected === hoveredStack
               ? i18nT('tt.tacticsSelected', '🛡 战前战术布阵（已选中）：点前两列空位调位，或点另一友军互换')
@@ -3918,11 +3902,12 @@ renderer.domElement.addEventListener('pointermove', e => {
           }
         }
         const t = hoveredStack.t;
-        const tr = (UNIT_TRAITS[hoveredStack.type] || []).map(x => x.name).join(' · ');
+        const tr = (UNIT_TRAITS[hoveredStack.type] || []).map(x => traitName(x.id, x.name)).join(' · ');
+        const retalStr = hoveredStack.retaliationsLeft > 50 ? (en ? 'Unlimited' : '无限') : hoveredStack.retaliationsLeft;
         ui.showTooltip(e.clientX, e.clientY,
-          `<b style="color:${hoveredStack.side === 0 ? '#93c5fd' : '#fca5a5'}">${hoveredStack.side === 0 ? '我方' : '敌方'} · ${t.name} x${hoveredStack.count}</b><br>` +
-          `生命 ${hoveredStack.topHP}/${t.hp} · 攻${t.atk} 防${t.def} · 伤${t.dmg[0]}-${t.dmg[1]} · 速${battle.effSpd(hoveredStack)}<br>` +
-          `剩余反击：${hoveredStack.retaliationsLeft > 50 ? '无限' : hoveredStack.retaliationsLeft}${threatHtml}` +
+          `<b style="color:${hoveredStack.side === 0 ? '#93c5fd' : '#fca5a5'}">${hoveredStack.side === 0 ? (en ? 'Ally' : '我方') : (en ? 'Enemy' : '敌方')} · ${unitName(hoveredStack.type, t.name)} x${hoveredStack.count}</b><br>` +
+          `${en ? 'HP' : '生命'} ${hoveredStack.topHP}/${t.hp} · ${en ? 'ATK' : '攻'}${t.atk} ${en ? 'DEF' : '防'}${t.def} · ${en ? 'DMG' : '伤'}${t.dmg[0]}-${t.dmg[1]} · ${en ? 'SPD' : '速'}${battle.effSpd(hoveredStack)}<br>` +
+          `${en ? 'Retaliations Left: ' : '剩余反击：'}${retalStr}${threatHtml}` +
           (tr ? `<div class="tt-trait">✦ ${tr}</div>` : ''));
         shown = true;
         pointerCursor = true;
