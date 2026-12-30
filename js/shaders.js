@@ -306,10 +306,11 @@ export function makeAtmosphereSkyMaterial(top = 0x3b7fd0, horizon = 0xa8d4f0, su
           // 迎光云带边缘一抹纤细暖阳金晕（日向强化空气感）
           col += sunColor * (wisp1 * 0.11 + wisp2 * 0.06) * azimGlow * (0.45 + 0.55 * duskWeight) * cloudVis;
         }
-        // 太阳大气散射光晕（柔和外晕 + 璀璨日核）
+        // 太阳大气散射光晕（Wave 63：柔滑 ACESFilmic 穹顶高光肩部收敛，杜绝日核过曝硬白斑，严守零水平接缝与零天顶极点挤压）
         float sDot = max(dot(d, sDir), 0.0);
-        float halo = pow(sDot, 7.0) * 0.24 + pow(sDot, 42.0) * 0.46;
+        float halo = pow(sDot, 7.0) * 0.24 + pow(sDot, 42.0) * 0.42;
         col += sunColor * halo * sunGlow;
+        col = col / (1.0 + max(col - vec3(0.92), vec3(0.0)) * 0.45);
         // 深夜高天顶星尘微辉与淡银河薄纱（仅在深蓝寒夜触发，白昼/黄昏/火山红天 100% 为零！）
         if (nightMask > 0.001 && d.y > 0.22) {
           float zenith = smoothstep(0.22, 0.60, d.y);
