@@ -957,6 +957,8 @@ export class UI {
     const d = document.createElement('div');
     d.id = 'region-banner';
     d.className = 'region-banner';
+    d.setAttribute('role', 'status');
+    d.setAttribute('aria-live', 'polite');
     d.style.borderColor = accent;
     d.innerHTML =
       `<div class="rb-title" style="color:${accent}">✦ ${prefix} · ${region.name} ✦</div>` +
@@ -1393,6 +1395,7 @@ export class UI {
     d.className = meta.theme;
     d.dataset.weekTheme = meta.theme;
     d.setAttribute('role', 'status');
+    d.setAttribute('aria-live', 'polite');
     d.innerHTML = `
       <div class="wb-crest-orb">${icon(meta.ico, 20)}</div>
       <div class="wb-kicker">✦ ${kicker} ✦</div>
@@ -4156,10 +4159,17 @@ export class UI {
     if (!history.length) { this.toast(i18nT('br.noHistory', '暂无历史战役记录'), ''); return; }
     let idx = 0;
     const render = () => {
+      this.hideTooltip();
       const en = getLang() === 'en';
       const lr = history[idx];
       const { sorted: squads, totalDmg, totalLost, mvpHtml, medalsHtml, rowsHtml } = this._renderSquadBreakdownHtml(lr.squads || [], lr);
       const isWin = lr.win !== false;
+      const lootArts = Array.isArray(lr.artifacts) ? lr.artifacts : (lr.artifact ? [lr.artifact] : []);
+      const relicPills = lootArts.map(ak => {
+        const a = ARTIFACTS_FULL[ak];
+        const aDisp = artifactName(ak, a?.name || ak);
+        return `<span class="br-pill relic">💎 ${i18nT('br.relicLoot', '宝物')} <b>${aDisp}</b></span>`;
+      });
       const pills = [
         `<span class="br-pill">⏱ ${i18nT('br.rounds', '回合')} <b>${lr.rounds || 1}</b></span>`,
         `<span class="br-pill">💀 ${i18nT('br.kills', '歼敌')} <b>${lr.kills || 0}</b></span>`,
@@ -4167,6 +4177,7 @@ export class UI {
         (lr.reward > 0) && `<span class="br-pill gold">💰 ${i18nT('br.goldLoot', '金币')} <b>+${lr.reward}</b></span>`,
         (lr.xpGain > 0) && `<span class="br-pill purp">⭐ ${i18nT('br.xpGain', '经验')} <b>+${lr.xpGain}</b></span>`,
         (lr.healed > 0) && `<span class="br-pill heal">✚ ${en ? 'Heal' : '治疗'} <b>${lr.healed}${lr.revived ? ` (+${lr.revived})` : ''}</b></span>`,
+        ...relicPills,
       ].filter(Boolean).join('');
       const outcomeBadge = totalLost === 0
         ? `<span class="br-outcome lossless">${i18nT('br.lossless', '🌟 零伤亡完美大捷！')}</span>`
@@ -4196,9 +4207,9 @@ export class UI {
          ${medalsHtml}
          ${mvpHtml}
          <div class="panel-box br-ledger-box">
-           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+           <div class="br-ledger-head">
              <h3 style="margin:0;border:0;padding:0">${i18nT('br.squadBreakdown', '参战军团输出与战损明细')}</h3>
-             ${history.length > 1 ? `<div style="display:flex;gap:6px;align-items:center">
+             ${history.length > 1 ? `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                <button type="button" id="br-prev" class="btn-gold btn-sm" aria-label="${en ? 'Previous Battle Report' : '上一场战报'}" ${idx >= history.length - 1 ? 'disabled' : ''}>◀ ${en ? 'Prev' : '上一场'}</button>
                <small style="color:var(--text-dim)">${idx + 1} / ${history.length}</small>
                <button type="button" id="br-next" class="btn-gold btn-sm" aria-label="${en ? 'Next Battle Report' : '下一场战报'}" ${idx <= 0 ? 'disabled' : ''}>${en ? 'Next' : '下一场'} ▶</button>
@@ -4207,8 +4218,8 @@ export class UI {
            ${rowsHtml}
          </div>
          <div class="modal-btns">
-           <button id="btn-copy-report" class="btn-gold btn-sm" type="button" title="${en ? 'Copy battle report summary to clipboard' : '复制本场战役详析战报到剪贴板'}">📋 ${en ? 'Copy Report' : '复制战报'}</button>
-           <button id="btn-close-modal" class="btn-gold">${en ? 'Close' : '关闭战报'}</button>
+           <button id="btn-copy-report" class="btn-gold btn-sm" type="button" title="${en ? 'Copy battle report summary to clipboard' : '复制本场战役详析战报到剪贴板'}" aria-label="${en ? 'Copy battle report summary to clipboard' : '复制战役战报到剪贴板'}">📋 ${en ? 'Copy Report' : '复制战报'}</button>
+           <button type="button" id="btn-close-modal" class="btn-gold">${en ? 'Close' : '关闭战报'}</button>
          </div>
          <div class="modal-key-hint">${i18nT('modal.returnMapHint', '按回车或空格键返回大地图')}</div>`
       );
@@ -5722,6 +5733,7 @@ export class UI {
 
   // ---------- 王国破晓奇遇与抉择事件弹窗 ----------
   openKingdomEvent(ev, state, onPick) {
+    this.hideTooltip();
     const en = getLang() === 'en';
     const evInfo = kingdomEventInfo(ev);
     const cards = ev.choices.map((ch, idx) => {
@@ -5730,7 +5742,8 @@ export class UI {
       const lbl = ci.label || ch.label || '';
       const costTxt = ci.costText || ch.costText || (en ? '✦ Free Choice' : '✦ 免费抉择');
       const descTxt = ci.desc || ch.desc || ch.hint || '';
-      return `<div class="skill-card choice-card ${ok ? '' : 'disabled'}" role="tab" tabindex="${ok ? '0' : '-1'}" aria-disabled="${ok ? 'false' : 'true'}" data-ev-idx="${idx}" style="${ok ? '' : 'opacity:.45;pointer-events:none'}">
+      const cardAria = `${idx + 1}. ${lbl} — ${costTxt}`;
+      return `<div class="skill-card choice-card ${ok ? '' : 'disabled'}" role="tab" tabindex="${ok ? '0' : '-1'}" aria-disabled="${ok ? 'false' : 'true'}" aria-label="${cardAria}" data-ev-idx="${idx}" style="${ok ? '' : 'opacity:.45;pointer-events:none'}">
         <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${lbl}</div>
         <div class="choice-reward-pill is-gold">${costTxt}</div>
         <div class="skill-desc">${descTxt}</div>
@@ -5745,7 +5758,8 @@ export class UI {
          <div class="modal-title" style="margin-bottom:3px">${evHead}</div>
          <div class="modal-res" style="margin:0">${evInfo.desc}</div>
        </div>
-       <div class="skill-cards" role="tablist" data-kbd-mode="focus" aria-label="${i18nT('tab.eventChoiceAria', '王国事件抉择')}">${cards}</div>`
+       <div class="skill-cards" role="tablist" data-kbd-mode="focus" aria-label="${i18nT('tab.eventChoiceAria', '王国事件抉择')}">${cards}</div>
+       <div class="modal-key-hint">${i18nT('modal.eventHint', '按 1–3 或 ← / → + 回车抉择 · ESC 关闭')}</div>`
     );
     this.els.modalBox.querySelectorAll('[data-ev-idx]').forEach(el => {
       el.onclick = () => {

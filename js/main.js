@@ -4714,7 +4714,7 @@ document.addEventListener('keydown', e => {
         const tablist = actEl?.closest?.('#modal-box [role="tablist"]')
           || document.querySelector('#modal-box [role="tablist"]');
         if (tablist) {
-          const tabs = [...tablist.querySelectorAll('[role="tab"]:not([disabled])')];
+          const tabs = [...tablist.querySelectorAll('[role="tab"]:not([disabled]):not(.disabled):not([aria-disabled="true"])')];
           if (tabs.length >= 2) {
             const isTabFocused = !!(actEl && tablist.contains(actEl) && actEl.getAttribute('role') === 'tab');
             if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') || isTabFocused) {
@@ -4806,7 +4806,7 @@ document.addEventListener('keydown', e => {
       if (e.code === 'ArrowLeft' || e.code === 'ArrowRight' || e.code === 'Home' || e.code === 'End') {
         const tablist = document.querySelector('#spell-menu [role="tablist"]');
         if (tablist) {
-          const tabs = [...tablist.querySelectorAll('[role="tab"]:not([disabled])')];
+          const tabs = [...tablist.querySelectorAll('[role="tab"]:not([disabled]):not(.disabled):not([aria-disabled="true"])')];
           if (tabs.length >= 2) {
             const curIdx = Math.max(0, tabs.findIndex(t => t.getAttribute('aria-selected') === 'true' || t.classList.contains('active')));
             let nextIdx = curIdx;
@@ -5200,7 +5200,8 @@ window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => m
     if (battle) battle.refreshUI?.();
     return r;
   }, getLang, syncWorldMapLabels, syncContinueSaveButton,
-  cycleBattleCamera, getBattleCamPreset: () => battleCamPreset, playUiSfx, playRichSfx, playSpellSchoolSfx, playUnitAttackSfx, getAudioSafetyStats, setMapBiomeFactor, worldFloater,
+  cycleBattleCamera, getBattleCamPreset: () => battleCamPreset, playUiSfx, playRichSfx, playSpellSchoolSfx, playUnitAttackSfx, getAudioSafetyStats,
+  stopAllMusic: () => { stopBgm(); stopBattleMusic(); stopCastleMusic(); stopMapAmbience(); }, setMapBiomeFactor, worldFloater,
   getBattleHexFeature: (col, row) => getBattleHexFeature(battle, col, row),
   focusHeroSmooth, focusWorldPos, glideCameraTo, cancelMapCamGlide, isMapCamGliding: () => !!_mapCamTween,
   syncSpellCastBar, syncDimensionDoorBar, cancelDimensionDoorTargeting, syncWeekEventWorldTint,
