@@ -1332,17 +1332,19 @@ export function playUiSfx(kind) {
         softNote(587.33, 0.34, 0.072, 'triangle', 0.225, 2200, 0);
         return true;
       }
-      case 'page': {
-        // 翻开魔法书 / 百科图鉴：轻柔羊皮纸翻页摩挲 + 极轻古籍书脊共鸣
+      case 'page':
+      case 'parchment': {
+        // 翻开魔法书 / 百科图鉴 / 取消法术瞄准：轻柔羊皮纸翻页摩挲 + 极轻古籍书脊共鸣
+        const isSoft = kind === 'parchment';
         noiseBurst(ac, ac.destination, t, {
-          dur: 0.115, vol: 0.058 * v, filterType: 'bandpass',
-          freqStart: 2350, freqEnd: 920, q: 1.55, attack: 0.022, pan: -0.12,
+          dur: isSoft ? 0.088 : 0.115, vol: (isSoft ? 0.046 : 0.058) * v, filterType: 'bandpass',
+          freqStart: isSoft ? 1950 : 2350, freqEnd: isSoft ? 820 : 920, q: 1.55, attack: 0.018, pan: -0.10,
         });
-        noiseBurst(ac, ac.destination, t + 0.058, {
-          dur: 0.082, vol: 0.038 * v, filterType: 'bandpass',
-          freqStart: 1580, freqEnd: 680, q: 1.35, attack: 0.016, pan: 0.14,
+        noiseBurst(ac, ac.destination, t + 0.048, {
+          dur: isSoft ? 0.064 : 0.082, vol: (isSoft ? 0.030 : 0.038) * v, filterType: 'bandpass',
+          freqStart: 1520, freqEnd: 660, q: 1.35, attack: 0.014, pan: 0.12,
         });
-        softNote(310, 0.065, 0.024, 'sine', 0.012, 720, 0);
+        softNote(isSoft ? 290 : 310, 0.060, 0.020, 'sine', 0.010, 700, 0);
         return true;
       }
       case 'victory': {

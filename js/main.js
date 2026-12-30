@@ -368,12 +368,7 @@ const ui = new UI({
     _spellHoverInfo = null;
     syncSpellCastBar();
   },
-  onCancelSpell: () => {
-    if (!battle) { ui.hideSpellCastBar(); return; }
-    _spellHoverInfo = null;
-    battle.cancelSpell();
-    ui.hideSpellCastBar();
-  },
+  onCancelSpell: () => cancelBattleSpellTargeting(true),
   onSwitchHeroIdx: idx => switchHero(idx),
   onUndo: () => undoMove(),
   onCenterHero: () => { focusHeroSmooth(0.32); },
@@ -396,6 +391,8 @@ const ui = new UI({
   onOpenAchievements: () => ui.openAchievements(loadRecords()),
   onLangChange: () => {
     syncWorldMapLabels();
+    syncContinueSaveButton();
+    ui.syncStartProgressTooltips?.();
     ui.syncGuideToasts?.();
     if (battle?.stacks) battle.stacks.forEach(s => ui.updateStackLabel(s));
     if (state.mode === 'map') refreshUI();
@@ -3566,6 +3563,7 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
       ? 'Press C to build & recruit in Castle · Flag mines & landmarks · Visit 3 Obelisks to uncover the Grail!'
       : '按 C 打开城堡建城招兵 · 占领矿场与奇观 · 集齐 3 座方尖碑寻获圣杯！');
     state.mode = 'map';
+    armEndTurnKeyGuard(420);
     ui.setMode('map');
     if (!state.muted) { startBgm(); startMapAmbience(); }
     setCameraMap();
@@ -3577,6 +3575,7 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
     state.over = true;
     saveRecord('lose');
     state.mode = 'map';
+    armEndTurnKeyGuard(420);
     ui.setMode('map');
     setCameraMap();
     const canRetry = !state.mutators?.includes('ironman') && preBattleSnapshot && preBattleSnapshot.encounterObj === encounterObj;
@@ -4385,12 +4384,27 @@ renderer.domElement.addEventListener('pointerleave', () => {
 // 那会在我们的 pointerup 之前把 downPos 清掉，导致所有点击失效。
 renderer.domElement.addEventListener('pointercancel', cancelPointerTracking);
 
+let _endTurnKeyGuardUntil = 0;
+function armEndTurnKeyGuard(ms = 400) {
+  _endTurnKeyGuardUntil = Math.max(_endTurnKeyGuardUntil, performance.now() + ms);
+}
+function cancelBattleSpellTargeting(withFeedback = true) {
+  const wasTargeting = !!(battle && battle.activeSpell);
+  const wasOpen = ui.isSpellMenuOpen();
+  _spellHoverInfo = null;
+  // battle.cancelSpell() 已在 wasTargeting 时触发单条本地化提示，避免重复弹双 toast
+  battle?.cancelSpell();
+  ui.hideSpellCastBar();
+  if (withFeedback && (wasTargeting || wasOpen)) {
+    playUiSfx('parchment');
+  }
+  return wasTargeting || wasOpen;
+}
+
 renderer.domElement.addEventListener('contextmenu', e => {
   e.preventDefault();
   if (battle && battle.activeSpell) {
-    _spellHoverInfo = null;
-    battle.cancelSpell();
-    ui.hideSpellCastBar();
+    cancelBattleSpellTargeting(true);
   }
 });
 
@@ -4413,9 +4427,19 @@ document.addEventListener('keydown', e => {
   }
   if (e.code === 'Escape') {
     if (photoMode) { togglePhotoMode(false); return; }
-    if (world.dimDoorActive) { world.setDimensionDoorMode(false); ui.toast('已取消【次元之门】瞄准', ''); return; }
-    if (ui.isSpellMenuOpen() || battle?.activeSpell) { _spellHoverInfo = null; battle?.cancelSpell(); ui.hideSpellCastBar(); return; }
-    if (ui.isModalOpen()) { ui.closeModal(); return; }
+    if (world.dimDoorActive) {
+      world.setDimensionDoorMode(false);
+      playUiSfx('parchment');
+      ui.toast(getLang() === 'en' ? 'Dimension Door targeting cancelled' : '已取消【次元之门】瞄准', '');
+      return;
+    }
+    if (ui.isSpellMenuOpen() || battle?.activeSpell) {
+      e.preventDefault();
+      e.stopPropagation();
+      cancelBattleSpellTargeting(true);
+      return;
+    }
+    if (ui.isModalOpen()) { armEndTurnKeyGuard(360); ui.closeModal(); return; }
     if (state.mode === 'map' || state.mode === 'battle') { openSettings(); return; }
   }
   if (ui.isModalOpen()) {
@@ -4430,11 +4454,21 @@ document.addEventListener('keydown', e => {
           || (n <= 3 && document.querySelector(`#modal-box [data-camp-bonus="${n - 1}"]`))
           || (n <= 2 && document.querySelector(`#modal-box [data-dip-num="${n}"]`))
           || (n <= 3 && document.querySelector(`#modal-box .skill-card[data-ev-idx="${n - 1}"]:not(.disabled)`));
-        if (target) { e.preventDefault(); target.click(); return; }
+        if (target) { e.preventDefault(); armEndTurnKeyGuard(380); target.click(); return; }
       }
       if (e.code === 'Enter' && tag !== 'BUTTON') {
-        const prim = document.querySelector('#modal-box #btn-camp-launch, #modal-box #btn-skirmish-go, #modal-box #seer-claim, #modal-box .modal-btns .btn-primary:not([disabled])');
-        if (prim) { e.preventDefault(); prim.click(); }
+        const prim = document.querySelector('#modal-box #btn-camp-launch, #modal-box #btn-skirmish-go, #modal-box #seer-claim, #modal-box .modal-btns .btn-primary:not([disabled]), #modal-box #btn-close-modal:not([disabled])');
+        if (prim) { e.preventDefault(); armEndTurnKeyGuard(420); prim.click(); }
+      } else if (e.code === 'Enter' && tag === 'BUTTON') {
+        armEndTurnKeyGuard(420);
+      }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (e.repeat) return;
+        const activeBtn = (tag === 'BUTTON' && document.activeElement?.closest('#modal-box')) ? document.activeElement : null;
+        const dismissBtn = activeBtn || document.querySelector('#modal-box #btn-close-modal:not([disabled]), #modal-box .modal-btns .btn-primary:not([disabled])');
+        armEndTurnKeyGuard(420);
+        if (dismissBtn) dismissBtn.click();
       }
     }
     return;
@@ -4453,7 +4487,13 @@ document.addEventListener('keydown', e => {
     if (k) { keys[k] = true; e.preventDefault(); }
     return;
   }
-  if (e.code === 'Space' && state.mode === 'map') { e.preventDefault(); endTurn(); return; }
+  if (e.code === 'Space' && state.mode === 'map') {
+    e.preventDefault();
+    const now = performance.now();
+    if (e.repeat || now < _endTurnKeyGuardUntil || (now - (ui._lastModalCloseAt || 0)) < 380) return;
+    endTurn();
+    return;
+  }
   if (state.mode === 'map') {
     if (e.code === 'KeyC') { openCastleModal(); return; }
     if (e.code === 'KeyH') { openHeroSheetModal(); return; }
@@ -4770,18 +4810,22 @@ window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => m
   castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, armyPower,
   setLang: (l) => {
     const r = setLang(l);
+    ui.renderStartPickers?.();
+    ui.syncStartProgressTooltips?.();
+    syncContinueSaveButton();
     syncWorldMapLabels();
     ui.syncGuideToasts?.();
     if (battle?.stacks) battle.stacks.forEach(s => ui.updateStackLabel(s));
     refreshUI();
     if (battle) battle.refreshUI?.();
     return r;
-  }, getLang, syncWorldMapLabels,
+  }, getLang, syncWorldMapLabels, syncContinueSaveButton,
   cycleBattleCamera, getBattleCamPreset: () => battleCamPreset, playUiSfx, playSpellSchoolSfx, setMapBiomeFactor, worldFloater,
   getBattleHexFeature: (col, row) => getBattleHexFeature(battle, col, row),
   focusHeroSmooth, focusWorldPos, glideCameraTo, cancelMapCamGlide, isMapCamGliding: () => !!_mapCamTween,
   syncSpellCastBar, syncWeekEventWorldTint,
   setHeroSleeping, toggleHeroSleep, cycleHeroSmartTab, openWorldMapModal,
+  cancelBattleSpellTargeting, armEndTurnKeyGuard, getEndTurnKeyGuardUntil: () => _endTurnKeyGuardUntil,
   getGpuMemory: () => ({ ...renderer.info.memory }),
   getCamTarget: () => controls.target, getCamPos: () => camera.position, triggerBattleCameraPunch,
   // 联调/回归用
