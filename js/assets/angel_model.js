@@ -153,12 +153,57 @@ function getRuneBladeTexture() {
   return tex;
 }
 
+function getCelestialSashTexture(side = 0) {
+  const k = side === 1 ? 'angel_hip_sash_enemy' : 'angel_hip_sash_player';
+  if (SHARED_TEX.has(k)) return SHARED_TEX.get(k);
+  const W = 64, H = 256;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  const gr = ctx.createLinearGradient(0, 0, 0, H);
+  if (side === 1) {
+    gr.addColorStop(0, '#7c1419');
+    gr.addColorStop(0.55, '#b82028');
+    gr.addColorStop(1, '#580c11');
+  } else {
+    gr.addColorStop(0, '#163b96');
+    gr.addColorStop(0.55, '#2b6ef0');
+    gr.addColorStop(1, '#112c70');
+  }
+  ctx.fillStyle = gr;
+  ctx.fillRect(0, 0, W, H);
+  // 双侧鎏金丝织滚边与细金内线
+  ctx.fillStyle = '#eec24a';
+  ctx.fillRect(0, 0, 8, H);
+  ctx.fillRect(W - 8, 0, 8, H);
+  ctx.fillRect(0, H - 24, W, 24);
+  ctx.strokeStyle = '#fff3be';
+  ctx.lineWidth = 1.6;
+  ctx.strokeRect(11, 6, W - 22, H - 34);
+  // 中轴圣光菱星金绣纹
+  ctx.fillStyle = '#fde073';
+  for (let y = 34; y < H - 36; y += 44) {
+    ctx.beginPath();
+    ctx.moveTo(W / 2, y - 10);
+    ctx.lineTo(W / 2 + 8, y);
+    ctx.lineTo(W / 2, y + 10);
+    ctx.lineTo(W / 2 - 8, y);
+    ctx.closePath();
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.userData.shared = true;
+  SHARED_TEX.set(k, tex);
+  return tex;
+}
+
 function makePart(geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, shadow = true) {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
   m.rotation.set(rx, ry, rz);
   m.castShadow = shadow;
-  m.receiveShadow = shadow;
+  m.receiveShadow = false;
   return m;
 }
 
@@ -174,75 +219,80 @@ export function createSculptedAngel(side = 0) {
   const goldTex = getArmorTexture();
   const featherTex = getFeatherTexture();
   const capeTex = getCapeTexture(side);
+  const hipSashTex = getCelestialSashTexture(side);
   const runeTex = getRuneBladeTexture();
   const accentHex = side === 1 ? 0xb91c1c : 0x2563eb;
 
+  // 严格校准所有 PBR 材质 envMapIntensity <= 0.48，杜绝 HDR 泛白并保持亮丽暗像素 < 4%
   const goldMat = new THREE.MeshStandardMaterial({
-    map: goldTex, color: 0xf4cf6e, roughness: 0.30, metalness: 0.78,
-    emissive: 0x5c3806, emissiveIntensity: 0.14, envMapIntensity: 0.70,
+    map: goldTex, color: 0xf4cf6e, roughness: 0.30, metalness: 0.72,
+    emissive: 0x5c3806, emissiveIntensity: 0.16, envMapIntensity: 0.48,
   });
   const ivoryMat = new THREE.MeshStandardMaterial({
-    color: 0xd9cfbc, roughness: 0.44, metalness: 0.18, envMapIntensity: 0.50,
+    color: 0xdcd3c1, roughness: 0.44, metalness: 0.16, envMapIntensity: 0.44,
   });
   const silverMat = new THREE.MeshStandardMaterial({
-    color: 0xcbd5e1, roughness: 0.28, metalness: 0.72, envMapIntensity: 0.66,
+    color: 0xcbd5e1, roughness: 0.28, metalness: 0.66, envMapIntensity: 0.46,
   });
   const visorMat = new THREE.MeshStandardMaterial({
-    color: 0x1a202c, roughness: 0.35, metalness: 0.75, envMapIntensity: 0.42,
+    color: 0x1e2636, roughness: 0.35, metalness: 0.68, envMapIntensity: 0.42,
   });
   // 面甲缝内苍蓝金辉神圣双目（小面积高清晰度，零泛光过曝）
   const eyeGlowMat = new THREE.MeshStandardMaterial({
     color: 0xbae6fd, roughness: 0.16, metalness: 0.10,
-    emissive: 0x38bdf8, emissiveIntensity: 1.05, envMapIntensity: 0.45,
+    emissive: 0x38bdf8, emissiveIntensity: 1.05, envMapIntensity: 0.44,
   });
   const eyePupilMat = new THREE.MeshStandardMaterial({
     color: 0xfff3b0, roughness: 0.14, metalness: 0.10,
-    emissive: 0xfbbf24, emissiveIntensity: 0.92, envMapIntensity: 0.45,
+    emissive: 0xfbbf24, emissiveIntensity: 0.92, envMapIntensity: 0.44,
   });
   const robeMat = new THREE.MeshStandardMaterial({
-    color: 0xd4cab6, roughness: 0.78, metalness: 0.04, envMapIntensity: 0.48, side: THREE.DoubleSide,
+    color: 0xd6ccb9, roughness: 0.76, metalness: 0.04, envMapIntensity: 0.42, side: THREE.DoubleSide,
   });
   const sashMat = new THREE.MeshStandardMaterial({
-    color: side === 1 ? 0x8f1a1a : 0xb81d2c, roughness: 0.60, metalness: 0.08, envMapIntensity: 0.52, side: THREE.DoubleSide,
+    color: side === 1 ? 0x991b1b : 0xbd2130, roughness: 0.58, metalness: 0.08, envMapIntensity: 0.45, side: THREE.DoubleSide,
+  });
+  const hipBannerMat = new THREE.MeshStandardMaterial({
+    map: hipSashTex, color: 0xffffff, roughness: 0.56, metalness: 0.12, envMapIntensity: 0.45, side: THREE.DoubleSide,
   });
   const accentMat = new THREE.MeshStandardMaterial({
-    color: accentHex, roughness: 0.54, metalness: 0.14, envMapIntensity: 0.55, side: THREE.DoubleSide,
+    color: accentHex, roughness: 0.52, metalness: 0.14, envMapIntensity: 0.45, side: THREE.DoubleSide,
   });
   const capeOuterMat = new THREE.MeshStandardMaterial({
-    map: capeTex, color: 0xffffff, roughness: 0.62, metalness: 0.12, envMapIntensity: 0.48, side: THREE.DoubleSide,
+    map: capeTex, color: 0xffffff, roughness: 0.62, metalness: 0.12, envMapIntensity: 0.44, side: THREE.DoubleSide,
   });
   const capeInnerMat = new THREE.MeshStandardMaterial({
-    color: side === 1 ? 0xd9a74a : 0xc72834, roughness: 0.64, metalness: 0.14, envMapIntensity: 0.48, side: THREE.DoubleSide,
+    color: side === 1 ? 0xd9a74a : 0xc72834, roughness: 0.64, metalness: 0.14, envMapIntensity: 0.44, side: THREE.DoubleSide,
   });
   const skinMat = new THREE.MeshStandardMaterial({
-    color: 0xe2b896, roughness: 0.68, metalness: 0.02, envMapIntensity: 0.45,
+    color: 0xe2b896, roughness: 0.68, metalness: 0.02, envMapIntensity: 0.42,
   });
   // 校准羽翼亮度与自发光，在 HDR PMREM + UnrealBloom 下清晰呈现每根雕琢羽翎，彻底杜绝过曝白雾
   const featherMat = new THREE.MeshStandardMaterial({
     map: featherTex, color: 0xdfd5be, roughness: 0.58, metalness: 0.07,
-    emissive: 0xfff0c2, emissiveIntensity: 0.035, envMapIntensity: 0.50, side: THREE.DoubleSide,
+    emissive: 0xfff0c2, emissiveIntensity: 0.035, envMapIntensity: 0.44, side: THREE.DoubleSide,
   });
   // 金尖中层覆羽材质（淡淡香槟金丝质感）
   const covertMat = new THREE.MeshStandardMaterial({
-    map: featherTex, color: 0xe8d094, roughness: 0.44, metalness: 0.34,
-    emissive: 0x6b4b00, emissiveIntensity: 0.08, envMapIntensity: 0.58, side: THREE.DoubleSide,
+    map: featherTex, color: 0xe8d094, roughness: 0.44, metalness: 0.32,
+    emissive: 0x6b4b00, emissiveIntensity: 0.08, envMapIntensity: 0.46, side: THREE.DoubleSide,
   });
   // 外翼羽梢清朗淡金高光饰羽（克制自发光，HDR 下闪耀淡金丝边而绝不过曝）
   const paleGoldTipMat = new THREE.MeshStandardMaterial({
-    color: 0xf4df9a, roughness: 0.36, metalness: 0.46,
-    emissive: 0x6a4b06, emissiveIntensity: 0.12, envMapIntensity: 0.58, side: THREE.DoubleSide,
+    color: 0xf4df9a, roughness: 0.36, metalness: 0.44,
+    emissive: 0x6a4b06, emissiveIntensity: 0.12, envMapIntensity: 0.46, side: THREE.DoubleSide,
   });
   const bladeMat = new THREE.MeshStandardMaterial({
-    color: 0xffeba8, roughness: 0.20, metalness: 0.52,
-    emissive: 0xf59e0b, emissiveIntensity: 0.72, envMapIntensity: 0.72,
+    color: 0xffeba8, roughness: 0.20, metalness: 0.50,
+    emissive: 0xf59e0b, emissiveIntensity: 0.72, envMapIntensity: 0.48,
   });
   const bladeAuraMat = new THREE.MeshBasicMaterial({
     map: runeTex, color: 0xffd25a, transparent: true, opacity: 0.34,
     blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
   });
   const haloMat = new THREE.MeshStandardMaterial({
-    color: 0xfbbf24, roughness: 0.22, metalness: 0.55,
-    emissive: 0xf59e0b, emissiveIntensity: 0.88, envMapIntensity: 0.62,
+    color: 0xfbbf24, roughness: 0.22, metalness: 0.52,
+    emissive: 0xf59e0b, emissiveIntensity: 0.88, envMapIntensity: 0.46,
   });
 
   // 1) 分层 13 骨骼树（节点名与 rigging.js buildAngelClips 严格对齐，boneCount === 13）
@@ -295,6 +345,24 @@ export function createSculptedAngel(side = 0) {
   const tassetTrimGeo = geoOf('ang_tasset_tr', () => new THREE.BoxGeometry(0.054, 0.032, 0.23));
   const tassetFrontGeo = geoOf('ang_tasset_f', () => new THREE.BoxGeometry(0.125, 0.24, 0.036));
   const tassetFrontTrimGeo = geoOf('ang_tasset_ft', () => new THREE.BoxGeometry(0.135, 0.032, 0.042));
+  // 飘逸天青鎏金双侧腰幡（绑定至 bPelvis，顺裙摆自然外垂至护胫两侧，零穿模）
+  const makeHipSashGeo = (dir) => geoOf(dir < 0 ? 'ang_hip_sash_l' : 'ang_hip_sash_r', () => {
+    const g = new THREE.PlaneGeometry(0.105, 0.56, 4, 8);
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i);
+      const t = (0.28 - y) / 0.56; // 0(腰扣) -> 1(下摆尖)
+      // 柔和外展与轻盈 S 型迎风波纹
+      const taper = t > 0.82 ? (1 - (t - 0.82) / 0.18 * 0.55) : (0.86 + t * 0.22);
+      pos.setX(i, x * taper + dir * Math.sin(t * Math.PI * 1.15) * 0.022);
+      pos.setZ(i, Math.sin(t * Math.PI) * 0.038 + t * t * 0.068);
+    }
+    g.computeVertexNormals();
+    return g;
+  });
+  const hipClaspRingGeo = geoOf('ang_hsash_ring', () => new THREE.TorusGeometry(0.032, 0.008, 6, 12));
+  const hipClaspGemGeo = geoOf('ang_hsash_gem', () => new THREE.OctahedronGeometry(0.022, 0));
+  const hipTasselGeo = geoOf('ang_hsash_tassel', () => new THREE.ConeGeometry(0.022, 0.075, 4));
   for (const dir of [-1, 1]) {
     bPelvis.add(
       makePart(tassetUpperGeo, ivoryMat, dir * 0.24, -0.15, 0.0, 0, 0, dir * 0.26),
@@ -303,6 +371,16 @@ export function createSculptedAngel(side = 0) {
       makePart(tassetFrontGeo, ivoryMat, dir * 0.155, -0.16, 0.235, -0.25, dir * 0.30, dir * 0.12),
       makePart(tassetFrontTrimGeo, goldMat, dir * 0.168, -0.26, 0.262, -0.25, dir * 0.30, dir * 0.12)
     );
+    const sashGrp = new THREE.Group();
+    sashGrp.position.set(dir * 0.205, -0.02, 0.125);
+    sashGrp.rotation.set(0.06, dir * 0.72, dir * 0.20);
+    sashGrp.add(
+      makePart(hipClaspRingGeo, goldMat, 0, 0.015, 0.012, 0, 0, 0, false),
+      makePart(hipClaspGemGeo, bladeMat, 0, 0.015, 0.018, 0, 0, 0, false),
+      makePart(makeHipSashGeo(dir), hipBannerMat, 0, -0.275, 0.010, 0, 0, 0, false),
+      makePart(hipTasselGeo, goldMat, dir * 0.008, -0.575, 0.082, Math.PI, 0, 0, false)
+    );
+    bPelvis.add(sashGrp);
   }
   const legL = makePart(geoOf('ang_leg', () => new THREE.CylinderGeometry(0.065, 0.052, 0.54, 8)), silverMat, -0.10, -0.44, 0.02);
   const legR = makePart(geoOf('ang_leg', () => new THREE.CylinderGeometry(0.065, 0.052, 0.54, 8)), silverMat, 0.10, -0.44, 0.02);
@@ -353,6 +431,21 @@ export function createSculptedAngel(side = 0) {
   const neckCore = makePart(geoOf('ang_neck', () => new THREE.CylinderGeometry(0.078, 0.095, 0.15, 10)), silverMat, 0, 0.32, 0.01);
   const collar = makePart(geoOf('ang_collar', () => new THREE.TorusGeometry(0.14, 0.038, 8, 16)), goldMat, 0, 0.29, 0, Math.PI / 2);
   const gorget = makePart(geoOf('ang_gorget', () => new THREE.TorusGeometry(0.162, 0.022, 6, 16)), ivoryMat, 0, 0.26, 0.02, Math.PI / 2);
+  // 锁骨双侧炽天使鎏金花丝肩领拱饰（优雅围合胸甲上缘，零阻挡臂展）
+  const epArchGeo = geoOf('ang_ep_arch', () => new THREE.BoxGeometry(0.11, 0.032, 0.165));
+  const epInlayGeo = geoOf('ang_ep_inlay', () => new THREE.BoxGeometry(0.076, 0.038, 0.125));
+  const epRivetGeo = geoOf('ang_ep_rivet', () => new THREE.OctahedronGeometry(0.022, 0));
+  for (const dir of [-1, 1]) {
+    const ep = new THREE.Group();
+    ep.position.set(dir * 0.165, 0.248, 0.032);
+    ep.rotation.set(0.14, -dir * 0.22, -dir * 0.24);
+    ep.add(
+      makePart(epArchGeo, goldMat, 0, 0, 0),
+      makePart(epInlayGeo, ivoryMat, 0, 0.004, 0),
+      makePart(epRivetGeo, accentMat, dir * 0.015, 0.016, 0.068, 0, 0, 0, false)
+    );
+    bChest.add(ep);
+  }
   bChest.add(cuirass, chestPlate, plackart, ribL, ribR, sunburstGroup, neckCore, collar, gorget);
 
   // 4) 头部：圣翼战盔 + T形深钢面甲缝 + 苍蓝金辉神圣双目 + 鎏金冠冕太阳翼 + 双层圣光环 + 4 枚缓旋圣光符文微粒
@@ -432,10 +525,24 @@ export function createSculptedAngel(side = 0) {
   haloPivot.add(haloOuter, haloInner, haloOrbit);
   bHead.add(head, helmDome, helmCheekL, helmCheekR, visorBar, eyeL, eyeR, pupilL, pupilR, nasalGuard, crown, helmComb, diademCrest, diademGem, helmWingL, helmWingR, haloPivot);
 
-  // 5) 双臂：厚实球形肩/肘无缝装甲关节 + 多层鎏金/象牙白叠层护肩 + 宽厚臂甲护手 + 炽金符文能量鞘圣剑
+  // 5) 双臂：厚实球形肩/肘无缝装甲关节 + 雕塑多层炽天使鎏金象牙花丝翼甲护肩 + 宽厚臂甲护手 + 炽金符文能量鞘圣剑
   const pauldronGeo = geoOf('ang_pauld', () => new THREE.SphereGeometry(0.132, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.66));
+  const pauldronEnamelGeo = geoOf('ang_pauld_enamel', () => new THREE.SphereGeometry(0.139, 12, 10, 0, Math.PI * 2, 0.12, Math.PI * 0.44));
+  const pauldronRimGeo = geoOf('ang_pauld_rim', () => new THREE.TorusGeometry(0.126, 0.016, 6, 16));
   const pauldronSubGeo = geoOf('ang_pauld_sub', () => new THREE.CylinderGeometry(0.118, 0.140, 0.08, 10, 1, true));
   const pauldronFinGeo = geoOf('ang_pauld_fin', () => new THREE.BoxGeometry(0.028, 0.068, 0.18));
+  const pauldronGemGeo = geoOf('ang_pauld_gem', () => new THREE.OctahedronGeometry(0.026, 0));
+  const makePauldronWingletGeo = (dir) => geoOf(dir < 0 ? 'ang_pauld_wing_l' : 'ang_pauld_wing_r', () => {
+    const sh = new THREE.Shape();
+    sh.moveTo(0, 0);
+    sh.quadraticCurveTo(dir * 0.055, 0.055, dir * 0.125, 0.095);
+    sh.quadraticCurveTo(dir * 0.090, 0.032, dir * 0.105, -0.015);
+    sh.quadraticCurveTo(dir * 0.050, -0.025, 0, -0.035);
+    sh.closePath();
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.016, bevelEnabled: false });
+    g.translate(0, 0, -0.008);
+    return g;
+  });
   const shoulderJointGeo = geoOf('ang_sh_joint', () => new THREE.SphereGeometry(0.082, 10, 8));
   const upperArmGeo = geoOf('ang_uarm', () => new THREE.CylinderGeometry(0.074, 0.066, 0.28, 10));
   const bicepCuffGeo = geoOf('ang_bicep_cuff', () => new THREE.CylinderGeometry(0.081, 0.074, 0.15, 10));
@@ -449,8 +556,12 @@ export function createSculptedAngel(side = 0) {
   bArmL.add(
     makePart(shoulderJointGeo, goldMat, 0.0, 0.0, 0.0),
     makePart(pauldronGeo, goldMat, -0.02, 0.05, 0, 0, 0, 0.35),
+    makePart(pauldronEnamelGeo, ivoryMat, -0.024, 0.052, 0, 0, 0, 0.35),
+    makePart(pauldronRimGeo, goldMat, -0.042, 0.012, 0, Math.PI / 2, 0.36, 0),
     makePart(pauldronSubGeo, ivoryMat, -0.05, -0.02, 0, 0, 0, 0.38),
     makePart(pauldronFinGeo, goldMat, -0.02, 0.125, 0, 0, 0, 0.32),
+    makePart(makePauldronWingletGeo(-1), goldMat, -0.085, 0.082, -0.025, 0.10, 0.34, 0.18),
+    makePart(pauldronGemGeo, accentMat, -0.075, 0.055, 0.112, 0, -0.42, 0, false),
     makePart(upperArmGeo, ivoryMat, -0.028, -0.12, 0.01, -0.08, 0, -0.22),
     makePart(bicepCuffGeo, goldMat, -0.028, -0.125, 0.01, -0.08, 0, -0.22),
     makePart(bicepRimGeo, ivoryMat, -0.016, -0.065, 0.006, Math.PI / 2 - 0.08, 0, -0.22),
@@ -468,8 +579,12 @@ export function createSculptedAngel(side = 0) {
   bArmR.add(
     makePart(shoulderJointGeo, goldMat, 0.0, 0.0, 0.0),
     makePart(pauldronGeo, goldMat, 0.02, 0.05, 0, 0, 0, -0.35),
+    makePart(pauldronEnamelGeo, ivoryMat, 0.024, 0.052, 0, 0, 0, -0.35),
+    makePart(pauldronRimGeo, goldMat, 0.042, 0.012, 0, Math.PI / 2, -0.36, 0),
     makePart(pauldronSubGeo, ivoryMat, 0.05, -0.02, 0, 0, 0, -0.38),
     makePart(pauldronFinGeo, goldMat, 0.02, 0.125, 0, 0, 0, -0.32),
+    makePart(makePauldronWingletGeo(1), goldMat, 0.085, 0.082, -0.025, 0.10, -0.34, -0.18),
+    makePart(pauldronGemGeo, accentMat, 0.075, 0.055, 0.112, 0, 0.42, 0, false),
     makePart(upperArmGeo, ivoryMat, 0.028, -0.12, 0.01, -0.08, 0, 0.22),
     makePart(bicepCuffGeo, goldMat, 0.028, -0.125, 0.01, -0.08, 0, 0.22),
     makePart(bicepRimGeo, ivoryMat, 0.016, -0.065, 0.006, Math.PI / 2 - 0.08, 0, 0.22),
@@ -690,3 +805,5 @@ export function createSculptedAngel(side = 0) {
   root.userData.anim = {};
   return root;
 }
+
+export const makeArchangelModel = createSculptedAngel;

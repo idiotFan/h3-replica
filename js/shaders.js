@@ -119,11 +119,16 @@ export function makeOceanMaterial(shoreTex, mapWorldW = 80, mapWorldH = 80) {
         float wz = (fbm2(p1 + vec2(0.0, eps)) + fbm2(p2 + vec2(0.0, eps))) * 0.5 - wave;
         vec3 N = normalize(vec3(-wx * 1.9, 1.0, -wz * 1.9));
 
-        // 3) 水深色彩梯度 + 浅海阳光焦散折射波纹（商业级通透浅滩质感）
+        // 3) 水深色彩梯度（翡翠浅滩 → 蔚蓝近海 → 宝石藏青深海）+ 次表面散射与阳光焦散折射波纹
         float shallowMask = 1.0 - smoothstep(0.02, 0.36, shoreDist);
-        float deepMask = smoothstep(0.30, 0.92, shoreDist);
+        float midMask = smoothstep(0.14, 0.54, shoreDist) * (1.0 - smoothstep(0.56, 0.94, shoreDist));
+        float deepMask = smoothstep(0.32, 0.92, shoreDist);
         vec3 waterCol = mix(uMidCol, uDeepCol, deepMask);
         waterCol = mix(waterCol, uShallowCol, shallowMask);
+        // 柔和翡翠青绿次表面透光（中浅海域波峰迎光处泛起通透琉璃质感）
+        float sunDay = clamp(uSunInt * 0.72, 0.08, 1.05);
+        float sss = smoothstep(0.46, 0.80, wave) * (shallowMask * 0.65 + midMask * 0.55);
+        waterCol += vec3(0.05, 0.20, 0.22) * sss * sunDay;
         if (shallowMask > 0.02) {
           float c1 = sin(xz.x * 2.1 + t * 1.45 + n1 * 4.2) * cos(xz.y * 2.3 - t * 1.2 + n2 * 3.8);
           float c2 = sin((xz.x - xz.y) * 1.65 - t * 1.1 + n2 * 3.4);
@@ -159,11 +164,19 @@ export function makeOceanMaterial(shoreTex, mapWorldW = 80, mapWorldH = 80) {
         float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
         lit = mix(lit, uSkyColor * 0.92, clamp(fresnel * 0.48, 0.0, 0.52));
 
-        // 阳光波光闪烁（仅白天/黄昏）
+        // 阳光波光闪烁与油画级细碎日辉路径（白天/黄昏璀璨跳动、月夜柔和收敛）
         vec3 H = normalize(L + V);
-        float spec = pow(max(dot(N, H), 0.0), 64.0) * max(L.y, 0.0);
-        float sparkle = smoothstep(0.56, 0.86, n2) * spec * 1.35 * clamp(uSunInt, 0.0, 1.6);
-        lit += uSunColor * sparkle;
+        float ndh = max(dot(N, H), 0.0);
+        float sunVis = smoothstep(0.04, 0.30, L.y) * clamp(uSunInt, 0.0, 1.6);
+        float broadSheen = pow(ndh, 26.0) * 0.24 * sunVis;
+        float spec = pow(ndh, 64.0) * max(L.y, 0.0);
+        float sparkle = smoothstep(0.54, 0.85, n2) * spec * 1.35 * clamp(uSunInt, 0.0, 1.6);
+        // 双频微浪钻石闪点（动态碎金波光）
+        float g1 = vnoise(xz * 1.55 + vec2(t * 0.85, -t * 0.68));
+        float g2 = vnoise(xz * 2.35 + vec2(-t * 1.05, t * 0.78));
+        float glintMask = smoothstep(0.52, 0.86, g1 * g2 * 1.45);
+        float sunGlint = pow(ndh, 128.0) * glintMask * 2.15 * sunVis;
+        lit += uSunColor * (broadSheen + sparkle + sunGlint);
 
         // 6) 距离雾融合
         float fogFactor = smoothstep(uFogNear, uFogFar, vFogDepth);
@@ -207,13 +220,24 @@ export function makeAtmosphereSkyMaterial(top = 0x3b7fd0, horizon = 0xa8d4f0, su
 
       void main() {
         vec3 d = normalize(vDir);
+        vec3 sDir = normalize(sunDir);
         float h = clamp(d.y, 0.0, 1.0);
-        vec3 col = mix(horizonColor, topColor, pow(h, 0.52));
+        vec3 col = mix(horizonColor, topColor, pow(h, 0.54));
         // 地平线柔和薄雾带
         float horBand = exp(-abs(d.y) * 9.0) * 0.16;
-        col = mix(col, horizonColor * 1.12, horBand);
+        col = mix(col, horizonColor * 1.10, horBand);
+        // 金玫黄昏/破晓地平线瑞利散射辉光带（白昼清朗浅暖、黄昏灿烂金玫、深夜静谧藏蓝无杂色）
+        float sunDayVis = smoothstep(-0.14, 0.06, sDir.y);
+        float duskWeight = smoothstep(0.72, 0.14, sDir.y) * sunDayVis;
+        vec2 dHor = normalize(vec2(d.x, d.z) + vec2(1e-5, 0.0));
+        vec2 sHor = normalize(vec2(sDir.x, sDir.z) + vec2(1e-5, 0.0));
+        float azimGlow = 0.48 + 0.52 * pow(max(dot(dHor, sHor), 0.0), 2.0);
+        float scatterBand = exp(-abs(d.y - 0.035) * 11.5);
+        vec3 roseGold = mix(vec3(1.0, 0.58, 0.42), sunColor, 0.50);
+        float scatterAmt = scatterBand * azimGlow * (0.12 * sunDayVis + 0.34 * duskWeight) * clamp(sunGlow * 1.35, 0.0, 1.0);
+        col += roseGold * scatterAmt;
         // 太阳大气散射光晕
-        float sDot = max(dot(d, normalize(sunDir)), 0.0);
+        float sDot = max(dot(d, sDir), 0.0);
         float halo = pow(sDot, 8.0) * 0.25 + pow(sDot, 48.0) * 0.45;
         col += sunColor * halo * sunGlow;
         gl_FragColor = vec4(col, 1.0);
@@ -321,18 +345,33 @@ export function makeLavaMaterial() {
       }
 
       void main() {
-        vec2 p = vPos.xz * 0.42;
-        float n1 = fbm(p + vec2(uTime * 0.18, -uTime * 0.12));
-        float n2 = fbm(p * 1.65 - vec2(uTime * 0.11, uTime * 0.16) + n1 * 1.4);
-        float pulse = 0.88 + 0.12 * sin(uTime * 2.5 + n1 * 6.0);
-        // 暗黑熔岩壳 vs 炽热橙金裂隙
-        vec3 crust = vec3(0.14, 0.06, 0.05);
-        vec3 red   = vec3(0.78, 0.16, 0.04);
-        vec3 hot   = vec3(1.0,  0.56, 0.10);
-        vec3 core  = vec3(1.0,  0.90, 0.45);
-        vec3 col = mix(crust, red, smoothstep(0.30, 0.56, n2));
-        col = mix(col, hot, smoothstep(0.55, 0.74, n2));
-        col = mix(col, core, smoothstep(0.74, 0.88, n2) * pulse);
+        vec2 p = vPos.xz * 0.40;
+        // 双层错流域扭曲（慢流主熔岩河道 + 交错细裂炽焰脉络）
+        vec2 flowA = vec2(uTime * 0.14, -uTime * 0.09);
+        vec2 flowB = vec2(-uTime * 0.08, uTime * 0.13);
+        float warp = fbm(p * 0.95 + flowA);
+        float baseN = fbm(p * 1.25 + flowB + vec2(warp * 1.35, -warp * 1.15));
+        float fineN = fbm(p * 2.55 - flowA * 1.25 + vec2(baseN * 1.2, warp * 0.9));
+
+        // 冷却玄武岩板块与锐利熔岩裂脊（清晰的暗色玄武岩冷却板块 + 炽热发光主/次熔岩裂缝脉络）
+        float ridgeMain = pow(clamp(1.0 - abs(baseN * 2.0 - 1.0), 0.0, 1.0), 4.6);
+        float ridgeFine = pow(clamp(1.0 - abs(fineN * 2.0 - 1.0), 0.0, 1.0), 5.6);
+        float vein = clamp(ridgeMain * 1.05 + ridgeFine * 0.62, 0.0, 1.0);
+        float pulse = 0.86 + 0.14 * sin(uTime * 2.3 + warp * 6.2 + fineN * 3.1);
+
+        // 冷却深玄武岩板块（带矿物微砾与暗红热边缘）→ 炽红裂缘 → 熔橙岩浆 → 白金炽核
+        float crustTex = vnoise(p * 5.2 + vec2(warp * 0.45));
+        vec3 crust = mix(vec3(0.09, 0.055, 0.065), vec3(0.18, 0.10, 0.105), crustTex);
+        vec3 red   = vec3(0.76, 0.13, 0.03);
+        vec3 hot   = vec3(1.00, 0.48, 0.07);
+        vec3 core  = vec3(1.00, 0.91, 0.46);
+
+        vec3 col = mix(crust, red, smoothstep(0.14, 0.36, vein));
+        col = mix(col, hot, smoothstep(0.36, 0.64, vein));
+        col = mix(col, core, smoothstep(0.64, 0.90, vein) * pulse);
+        // 裂隙交汇处额外熔核增辉（控制峰值防过曝泛白）
+        float hotspot = smoothstep(0.28, 0.68, ridgeMain * ridgeFine) * pulse;
+        col += vec3(0.26, 0.18, 0.05) * hotspot;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -468,7 +507,8 @@ export function makeMoatWaterMaterial() {
         vec3 col = mix(deep, mid, wave);
         float rimFoam = smoothstep(0.68, 0.96, r) * (0.55 + 0.45 * w2);
         float crest = smoothstep(0.76, 0.95, wave) * 0.35;
-        col = mix(col, foam, clamp(rimFoam * 0.72 + crest, 0.0, 0.85));
+        float glint = smoothstep(0.84, 0.98, w1 * w2) * 0.38;
+        col = mix(col, foam, clamp(rimFoam * 0.72 + crest + glint, 0.0, 0.88));
         gl_FragColor = vec4(col, 0.92);
       }
     `,
