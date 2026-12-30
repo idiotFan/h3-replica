@@ -2368,14 +2368,10 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
           c.fill();
         }
         c.strokeStyle = 'rgba(10,12,18,0.85)'; c.lineWidth = 0.95; c.stroke();
-      } else if (Math.min(W, H) >= 260 && (
-        o.kind === 'artifact' ||
-        (o.kind === 'landmark' && o.data?.landmark === 'grail_site' && !o.data?.visited && !o.data?.claimed && !o.data?.cleared)
-      )) {
-        // Wave 22：仅在展开战略大沙盘 (>=260px) 绘出已探索未拾取宝物与圣杯挖掘点的微光暖金菱点
+      } else if (Math.min(W, H) >= 260 && o.kind === 'artifact') {
+        // Wave 22：仅在展开战略大沙盘 (>=260px) 绘出已探索未拾取宝物的微光暖金菱点
         relicPipCount++;
-        const isGrail = o.kind === 'landmark';
-        const rPip = isGrail ? 3.2 : 2.5;
+        const rPip = 2.5;
         const rg = c.createRadialGradient(cx, cy, 0.5, cx, cy, rPip * 2.6);
         rg.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
         rg.addColorStop(1, 'rgba(254, 240, 138, 0)');
@@ -2390,13 +2386,106 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         c.moveTo(cx, cy - ray); c.lineTo(cx, cy + ray);
         c.stroke();
         drawDiamond(c, cx, cy, rPip);
-        c.fillStyle = isGrail ? '#fef08a' : '#facc15';
+        c.fillStyle = '#facc15';
         c.fill();
         c.strokeStyle = 'rgba(24, 16, 6, 0.82)';
         c.lineWidth = 0.8;
         c.stroke();
         relicAvoidPts.push({ x: cx, y: cy, rx: 13, ry: 12, w: 50 });
       }
+    }
+  }
+  // 5a2) Wave 39：展开战略大沙盘 (>=260px) 专属已解锁圣杯埋藏点八芒鎏金旭日徽章印记（紧凑 168px 严格不绘，方尖碑全部参悟/显影前严格隐匿零剧透！）
+  let atlasGrailSealDrawn = false;
+  let atlasGrailSealPos = null;
+  if (Math.min(W, H) >= 260 && opts.grailRevealed !== false) {
+    let grailObj = null;
+    if (world.objects) {
+      for (const o of world.objects.values()) {
+        if (o.kind === 'landmark' && o.data?.landmark === 'grail_site') { grailObj = o; break; }
+      }
+    }
+    const grailDone = !!(grailObj && (grailObj.data?.visited || grailObj.data?.claimed || grailObj.data?.cleared));
+    const obAllRead = obVisited > 0 && obUnvisited === 0;
+    if (!grailDone) {
+      if (grailObj && (!exp || opts.revealAll || (exp[grailObj.x] && exp[grailObj.x][grailObj.y]))) {
+        atlasGrailSealPos = { x: grailObj.x, y: grailObj.y };
+      } else if (world.grailPos && Number.isFinite(world.grailPos.x) && Number.isFinite(world.grailPos.y) && (opts.grailRevealed === true || obAllRead)) {
+        atlasGrailSealPos = { x: world.grailPos.x, y: world.grailPos.y };
+      }
+    }
+    if (atlasGrailSealPos) {
+      const gx = (atlasGrailSealPos.x + 0.5) * sx;
+      const gy = (atlasGrailSealPos.y + 0.5) * sy;
+      const sealR = Math.max(7.2, s * 0.78);
+      c.save();
+      // 1) 帝国鎏金旭日暖光柔晕
+      const sg = c.createRadialGradient(gx, gy, sealR * 0.15, gx, gy, sealR * 2.15);
+      sg.addColorStop(0, 'rgba(254, 249, 195, 0.76)');
+      sg.addColorStop(0.45, 'rgba(250, 204, 21, 0.36)');
+      sg.addColorStop(0.80, 'rgba(217, 119, 6, 0.14)');
+      sg.addColorStop(1, 'rgba(217, 119, 6, 0)');
+      c.fillStyle = sg;
+      c.beginPath(); c.arc(gx, gy, sealR * 2.15, 0, Math.PI * 2); c.fill();
+      // 2) 外圈墨金圣杯封印环
+      c.strokeStyle = 'rgba(18, 12, 6, 0.76)';
+      c.lineWidth = 2.0;
+      c.beginPath(); c.arc(gx, gy, sealR * 0.92, 0, Math.PI * 2); c.stroke();
+      c.strokeStyle = 'rgba(254, 240, 138, 0.88)';
+      c.lineWidth = 1.0;
+      c.setLineDash([2.8, 2.2]);
+      c.beginPath(); c.arc(gx, gy, sealR * 0.92, 0, Math.PI * 2); c.stroke();
+      c.setLineDash([]);
+      // 3) 8 芒鎏金旭日交替尖芒（四正主芒 + 四隅次芒，暗墨细轮廓保证雪山/草地/沙岸全高对比）
+      for (let ri = 0; ri < 8; ri++) {
+        const ang = (ri * Math.PI) / 4 - Math.PI / 2;
+        const isMain = ri % 2 === 0;
+        const len = sealR * (isMain ? 1.48 : 1.12);
+        const hw = sealR * (isMain ? 0.20 : 0.14);
+        const tipX = gx + Math.cos(ang) * len;
+        const tipY = gy + Math.sin(ang) * len;
+        const lx = gx + Math.cos(ang - Math.PI * 0.5) * hw;
+        const ly = gy + Math.sin(ang - Math.PI * 0.5) * hw;
+        const rx = gx + Math.cos(ang + Math.PI * 0.5) * hw;
+        const ry = gy + Math.sin(ang + Math.PI * 0.5) * hw;
+        c.beginPath();
+        c.moveTo(gx, gy); c.lineTo(tipX, tipY); c.lineTo(lx, ly); c.closePath();
+        c.fillStyle = isMain ? '#fef08a' : '#f59e0b';
+        c.fill();
+        c.beginPath();
+        c.moveTo(gx, gy); c.lineTo(tipX, tipY); c.lineTo(rx, ry); c.closePath();
+        c.fillStyle = isMain ? '#d97706' : '#92400e';
+        c.fill();
+        c.beginPath();
+        c.moveTo(lx, ly); c.lineTo(tipX, tipY); c.lineTo(rx, ry);
+        c.strokeStyle = 'rgba(20, 12, 4, 0.72)';
+        c.lineWidth = 0.6;
+        c.stroke();
+      }
+      // 4) 中央古金圣杯徽核（深褐底托 + 精致圣杯杯盏剪影 + 象牙金高光芯）
+      const coreR = Math.max(3.6, sealR * 0.44);
+      c.fillStyle = '#291a08';
+      c.beginPath(); c.arc(gx, gy, coreR, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#fde047';
+      c.lineWidth = 1.05;
+      c.stroke();
+      c.fillStyle = '#fef08a';
+      c.beginPath();
+      c.moveTo(gx - coreR * 0.52, gy - coreR * 0.45);
+      c.lineTo(gx + coreR * 0.52, gy - coreR * 0.45);
+      c.quadraticCurveTo(gx + coreR * 0.36, gy + coreR * 0.14, gx + coreR * 0.10, gy + coreR * 0.18);
+      c.lineTo(gx + coreR * 0.10, gy + coreR * 0.42);
+      c.lineTo(gx + coreR * 0.42, gy + coreR * 0.54);
+      c.lineTo(gx - coreR * 0.42, gy + coreR * 0.54);
+      c.lineTo(gx - coreR * 0.10, gy + coreR * 0.42);
+      c.lineTo(gx - coreR * 0.10, gy + coreR * 0.18);
+      c.quadraticCurveTo(gx - coreR * 0.36, gy + coreR * 0.14, gx - coreR * 0.52, gy - coreR * 0.45);
+      c.closePath();
+      c.fill();
+      c.restore();
+      relicPipCount++;
+      atlasGrailSealDrawn = true;
+      relicAvoidPts.push({ x: gx, y: gy, rx: 16, ry: 16, w: 95 });
     }
   }
   // 5b) Wave 22：展开战略大沙盘多英雄银青/鎏金区分标（副英雄银青菱形光环，当前主控英雄亮金双环信标）
@@ -3332,5 +3421,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     frontierCrossings: atlasFrontierCrossings.map(fc => ({ x: fc.x - 4, y: fc.y - 4, w: 8, h: 8 })),
   } : null;
   c.restore();
-  return { width: W, height: H, subPixelSnapped: true, vellumFogGrainDrawn, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, subPixelSnapped: true, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }

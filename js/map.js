@@ -1187,6 +1187,10 @@ export class WorldMap {
     this._harborBuoys = [];          // Wave 22：开阔港湾航道浮标与黄昏/夜航琥珀航灯
     this._enemyThreatRings = [];     // Wave 22：敌方领主 8 格临近赤琥珀威胁共鸣光环池
     this._enemyThreatCount = 0;
+    this._sleepLanternRings = [];    // Wave 39：休整/驻防副英雄脚下暖琥珀营灯静谧光环池（复用共享 _readyRingGeo -> +0/+0 GPU）
+    this._heroCompassState = 'ready';
+    this._heroCompassSleepMix = 0;
+    this.grailPos = null;            // Wave 39：方尖碑全解锁后的圣杯埋藏点坐标（未解锁严格为 null，零剧透）
     this._heroGloryActive = false;
     this._castleSparkPool = [];      // Wave 23：16 槽零分配黄昏/夜间主城暖金壁炉火星与敌堡赤红奥术火花池
     this._portalSparkPool = [];      // Wave 29：8 槽零分配星界传送门旋升青紫奥术火星环池
@@ -1283,6 +1287,7 @@ export class WorldMap {
     this._initCelebrationPool();
     this._initStepDustPool();
     this._initEnemyThreatRings();
+    this._initSleepLanternRings();
     this._initCapturePool();
     this._initPortalRipplePool();
     this._initPickupSparklePool();
@@ -3463,6 +3468,33 @@ export class WorldMap {
       goldenTrail: goldBlend > 0.05,
     };
     return true;
+  }
+
+  /** Wave 39：预分配 2 槽休整/驻防副英雄暖琥珀营灯光环池（100% 复用预热共享 _readyRingGeo -> +0/+0 GPU，零触碰 heroMesh/animNode） */
+  _initSleepLanternRings() {
+    this._sleepLanternRings = [];
+    if (!this._readyRingGeo) this._prewarmSharedEffectGeos();
+    for (let i = 0; i < 2; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xf59e0b,
+        transparent: true,
+        opacity: 0.44,
+        side: THREE.DoubleSide,
+        depthTest: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+      const mesh = new THREE.Mesh(this._readyRingGeo, mat);
+      mesh.receiveShadow = false;
+      mesh.castShadow = false;
+      mesh.renderOrder = 4;
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this._sleepLanternRings.push({ mesh, mat });
+    }
   }
 
   /** Wave 22：预分配敌方领主脚下赤琥珀威胁共鸣光环池（100% 复用预热共享 _heroCompassRingGeo 与 _readyRingGeo -> geoΔ=0, texΔ=0，零触碰骨骼节点） */
@@ -10487,6 +10519,10 @@ export class WorldMap {
     this._heroTrailBoostDur = 3.0;
     this._enemyThreatRings = [];
     this._enemyThreatCount = 0;
+    this._sleepLanternRings = [];
+    this._heroCompassState = 'ready';
+    this._heroCompassSleepMix = 0;
+    this.grailPos = null;
     this._heroGloryActive = false;
     this._castleSparkPool = [];
     this._castleSparkEmitters = null;
@@ -10605,6 +10641,7 @@ export class WorldMap {
       uniforms: {
         uTime: { value: 0 },
         uReady: { value: 1.0 },
+        uSleep: { value: 0.0 },
         uDawnPulse: { value: 0.0 },
         uDawnImperial: { value: 0.0 },
       },
@@ -10618,12 +10655,14 @@ export class WorldMap {
       fragmentShader: /* glsl */`
         uniform float uTime;
         uniform float uReady;
+        uniform float uSleep;
         uniform float uDawnPulse;
         uniform float uDawnImperial;
         varying vec2 vPos;
         void main() {
           float ang = atan(vPos.x, vPos.y); // 0 = 正前方 +Z
-          float spin = ang - uTime * mix(0.32, 1.18, uReady);
+          float spinSpeed = mix(mix(0.32, 1.18, uReady), 0.24, uSleep);
+          float spin = ang - uTime * spinSpeed;
           float arc = 0.55 + 0.45 * sin(spin * 2.0);
           float ticks = smoothstep(0.92, 0.99, cos(ang * 8.0));
           float frontBoost = smoothstep(0.55, 1.0, cos(ang));
@@ -10631,12 +10670,18 @@ export class WorldMap {
           vec3 cyan = vec3(0.28, 0.82, 0.98);
           vec3 activeCol = mix(cyan, gold, clamp(frontBoost * 0.72 + ticks * 0.45, 0.0, 1.0));
           vec3 restSlate = mix(vec3(0.46, 0.54, 0.66), vec3(0.68, 0.74, 0.84), clamp(frontBoost * 0.55 + ticks * 0.35, 0.0, 1.0));
+          // Wave 39：休整/驻防英雄静谧暖琥珀营灯光晕（区分就绪鎏金青、耗尽冷银灰与休整暖营琥珀）
+          float lanternBreath = 0.5 + 0.5 * sin(uTime * 1.65);
+          vec3 sleepAmber = mix(vec3(0.92, 0.54, 0.14), vec3(1.00, 0.80, 0.34), clamp(frontBoost * 0.48 + ticks * 0.38 + lanternBreath * 0.28, 0.0, 1.0));
           vec3 col = mix(restSlate, activeCol, uReady);
+          col = mix(col, sleepAmber, uSleep);
           float baseA = mix(
             clamp((0.14 + arc * 0.08 + ticks * 0.10 + frontBoost * 0.08), 0.0, 0.38),
             clamp((0.26 + arc * 0.24 + ticks * 0.22 + frontBoost * 0.20), 0.0, 0.78),
             uReady
           );
+          float sleepA = clamp(0.24 + lanternBreath * 0.16 + arc * 0.08 + ticks * 0.14 + frontBoost * 0.10, 0.0, 0.62);
+          baseA = mix(baseA, sleepA, uSleep);
           // Wave 35：新的一天/新一周晨曦金辉扫过（顺时针明媚晨光波纹，新一周强化为帝国鎏金象牙辉）
           float dawnWave = 0.5 + 0.5 * cos(ang - (1.0 - uDawnPulse) * 8.8);
           vec3 dawnCol = mix(vec3(1.00, 0.89, 0.48), vec3(1.00, 0.97, 0.74), uDawnImperial);
@@ -10681,7 +10726,7 @@ export class WorldMap {
     gloryRing.visible = false;
     compGrp.add(compRing, compArrow, gloryRing);
     compGrp.position.set(w.x, w.y + 0.07, w.z);
-    compGrp.userData = { ringMat: compRingMat, arrowMat: compArrowMat, arrow: compArrow, gloryRing, gloryMat, readyMix: 1.0 };
+    compGrp.userData = { ringMat: compRingMat, arrowMat: compArrowMat, arrow: compArrow, gloryRing, gloryMat, readyMix: 1.0, sleepMix: 0.0 };
     this.scene.add(compGrp);
     this._heroCompassBase = compGrp;
   }
@@ -10868,6 +10913,7 @@ export class WorldMap {
     }
     if (!best) return null;
     const obj = this.addObject('landmark', best.x, best.y, { landmark: 'grail_site', visited: false });
+    this.grailPos = { x: best.x, y: best.y };
     this.revealRadius(best.x, best.y, 4);
     return obj;
   }
@@ -12671,25 +12717,32 @@ export class WorldMap {
         const a = this.time * u.sp * dir + u.ph;
         const px = (u.cx ?? 0) + Math.cos(a) * u.r;
         const pz = (u.cz ?? 0) + Math.sin(a) * u.r;
-        const py = u.h + Math.sin(this.time * 0.75 + u.ph) * 0.72;
+        // Wave 39：高山盘旋雄鹰空气动力内倾压弯与双谐波热气流升腾滑翔（YXZ 真偏航-俯仰-滚转，零每帧分配）
+        const tTherm = this.time * 0.62 + u.ph;
+        const liftWave = Math.sin(tTherm) * 0.85 + Math.sin(tTherm * 1.75 + 1.1) * 0.28;
+        const dLift = Math.cos(tTherm) * 0.527 + Math.cos(tTherm * 1.75 + 1.1) * 0.304;
+        const py = u.h + liftWave;
         bd.visible = this._isExploredWorld(px, pz);
         if (!bd.visible) continue;
         bd.position.set(px, py, pz);
-        // 切线速度方向 (-sin(a)*dir, cos(a)*dir) 对齐 +Z 鹰首，同时倾侧翼面模拟高空热气流盘旋
         const vx = -Math.sin(a) * dir;
         const vz = Math.cos(a) * dir;
-        bd.rotation.y = Math.atan2(vx, vz);
-        bd.rotation.x = -Math.cos(this.time * 0.75 + u.ph) * 0.08;
-        bd.rotation.z = -dir * 0.24;
-        // 间歇振翅 + 展翼 V 形滑翔交替节奏
         const glideCycle = 0.5 + 0.5 * Math.sin(this.time * 0.65 + (u.glideOffset || 0));
+        const baseBank = clamp(2.1 / Math.max(4.5, u.r), 0.24, 0.44);
+        const thermRoll = 0.08 * Math.sin(tTherm * 0.85 + 0.6) + (glideCycle < 0.52 ? 0.07 : -0.03);
+        const bank = clamp(baseBank + thermRoll, 0.18, 0.52);
+        if (bd.rotation.order !== 'YXZ') bd.rotation.order = 'YXZ';
+        bd.rotation.y = Math.atan2(vx, vz);
+        bd.rotation.x = clamp(-dLift * 0.16, -0.18, 0.18);
+        bd.rotation.z = dir * bank;
+        // 间歇振翅 + 展翼 V 形滑翔交替节奏
         const flapAmp = glideCycle > 0.52 ? 0.38 * ((glideCycle - 0.52) / 0.48) : 0.03;
         const flap = 0.16 + Math.sin(this.time * (u.flapFreq || 5.0) + u.ph) * flapAmp;
         u.w1.rotation.z = -flap;
         u.w2.rotation.z = flap;
       }
     }
-    // Wave 11：海岸盘旋白鸥椭圆滑翔与振翅（零每帧分配，严格迷雾门控：未探索海岸或未探索陆地上空绝不显露！）
+    // Wave 11/39：海岸盘旋白鸥椭圆曲率自适应内倾压弯与海风热气流滑翔（零每帧分配，严格迷雾门控：未探索海岸或未探索陆地上空绝不显露！）
     if (this.seagulls && this.seagulls.length) {
       for (const sg of this.seagulls) {
         const u = sg.userData;
@@ -12712,16 +12765,24 @@ export class WorldMap {
           continue;
         }
         sg.visible = true;
-        const py = u.h + Math.sin(this.time * 1.15 + u.ph) * 0.45;
+        const tTherm = this.time * 0.92 + u.ph;
+        const liftWave = Math.sin(tTherm) * 0.52 + Math.sin(tTherm * 1.85 + 0.9) * 0.18;
+        const dLift = Math.cos(tTherm) * 0.478 + Math.cos(tTherm * 1.85 + 0.9) * 0.306;
+        const py = u.h + liftWave;
         sg.position.set(px, py, pz);
-        // 椭圆切线向量经旋转对齐海鸥机头 +Z
+        // 椭圆切线向量与局部曲率自适应内倾压弯（转弯处深倾压弯、直道舒展滑翔）
         const dlx = -Math.sin(a) * u.rx * dir;
         const dlz = Math.cos(a) * u.rz * dir;
         const vx = dlx * u.cosT - dlz * u.sinT;
         const vz = dlx * u.sinT + dlz * u.cosT;
+        const spdSq = dlx * dlx + dlz * dlz + 0.001;
+        const curv = (u.rx * u.rz) / (spdSq * Math.sqrt(spdSq));
+        const turnK = curv / (curv + 0.45);
+        const bank = clamp(0.14 + turnK * 0.34 + 0.055 * Math.sin(tTherm * 0.7), 0.14, 0.50);
+        if (sg.rotation.order !== 'YXZ') sg.rotation.order = 'YXZ';
         sg.rotation.y = Math.atan2(vx, vz);
-        sg.rotation.x = -Math.cos(this.time * 1.15 + u.ph) * 0.06;
-        sg.rotation.z = -dir * 0.20;
+        sg.rotation.x = clamp(-dLift * 0.15, -0.18, 0.18);
+        sg.rotation.z = dir * bank;
         const glideCycle = 0.5 + 0.5 * Math.sin(this.time * 0.92 + u.glideOffset);
         const flapAmp = glideCycle > 0.42 ? 0.46 * ((glideCycle - 0.42) / 0.58) : 0.04;
         const flap = 0.14 + Math.sin(this.time * u.flapFreq + u.ph) * flapAmp;
@@ -12731,7 +12792,7 @@ export class WorldMap {
     }
     // 昼夜相位（复用供大城堡信鸽、环境微粒与各微粒池共享）
     const phDay = (((this.dayTime || 0) / DAY_LEN) % 1 + 1) % 1;
-    // Wave 19：大城堡蓝金尖塔盘旋白鸽（白昼与金黄黄昏优雅盘旋，入夜 0.82..0.88 平滑栖息隐匿，严守迷雾门控且零每帧分配）
+    // Wave 19/39：大城堡蓝金尖塔盘旋白鸽（曲率自适应内倾压弯与尖塔上升气流轻伏，入夜 0.82..0.88 平滑栖息隐匿，严守迷雾门控且零每帧分配）
     if (this.citadelDoves && this.citadelDoves.length) {
       const doveNight = (phDay < 0.16 || phDay > 0.88)
         ? 1
@@ -12750,13 +12811,21 @@ export class WorldMap {
         const radScale = 0.42 + 0.58 * activeK;
         const px = u.cx + Math.cos(a) * u.rx * radScale;
         const pz = u.cz + Math.sin(a) * u.rz * radScale;
-        const py = u.baseY + u.hOff * (0.72 + 0.28 * activeK) + Math.sin(this.time * 1.45 + u.ph) * 0.28 * activeK;
+        const tTherm = this.time * 1.18 + u.ph;
+        const liftWave = (Math.sin(tTherm) * 0.30 + Math.sin(tTherm * 1.9 + 0.7) * 0.11) * activeK;
+        const dLift = (Math.cos(tTherm) * 0.35 + Math.cos(tTherm * 1.9 + 0.7) * 0.25) * activeK;
+        const py = u.baseY + u.hOff * (0.72 + 0.28 * activeK) + liftWave;
         dv.position.set(px, py, pz);
         const vx = -Math.sin(a) * u.rx * dir;
         const vz = Math.cos(a) * u.rz * dir;
+        const spdSq = vx * vx + vz * vz + 0.001;
+        const curvD = (u.rx * u.rz) / (spdSq * Math.sqrt(spdSq));
+        const turnD = curvD / (curvD + 0.55);
+        const bank = clamp(0.14 + turnD * 0.30 + 0.05 * Math.sin(tTherm * 0.8), 0.14, 0.46) * activeK;
+        if (dv.rotation.order !== 'YXZ') dv.rotation.order = 'YXZ';
         dv.rotation.y = Math.atan2(vx, vz);
-        dv.rotation.x = -Math.cos(this.time * 1.45 + u.ph) * 0.06;
-        dv.rotation.z = -dir * 0.18 * activeK;
+        dv.rotation.x = clamp(-dLift * 0.14, -0.16, 0.16);
+        dv.rotation.z = dir * bank;
         dv.scale.setScalar(u.baseScale * (0.38 + 0.62 * activeK));
         const glideCycle = 0.5 + 0.5 * Math.sin(this.time * 1.05 + u.glideOffset);
         const flapAmp = glideCycle > 0.36 ? 0.50 * ((glideCycle - 0.36) / 0.64) : 0.05;
@@ -13657,17 +13726,28 @@ export class WorldMap {
         _TMP_VEC.set(0, 0, 1).applyQuaternion(this.heroMesh.quaternion);
         this._heroCompassBase.rotation.set(0, Math.atan2(_TMP_VEC.x, _TMP_VEC.z), 0);
         const cu = this._heroCompassBase.userData;
-        // Wave 29：英雄当日行动力就绪状态联动脚下罗盘基环（有行动力：鲜亮鎏金青辉脉动；耗尽：静谧冷银板岩休整态，绝不触碰 heroMesh/animNode）
+        // Wave 29/39：英雄三态脚下罗盘基环（就绪：鲜亮鎏金青辉；耗尽：静谧冷银板岩；休整/睡眠：温暖营灯琥珀光晕，绝不触碰 heroMesh/animNode）
         const remMp = this.hero?.movePoints ?? this.hero?.move ?? 1;
         const hasMove = remMp > 0.001;
+        const gHeroState = (typeof window !== 'undefined' && window.__game?.state?.hero) || null;
+        const isSleeping = !!(
+          this.hero?.sleeping || this.hero?._sleeping ||
+          (gHeroState && (!this.hero?.id || !gHeroState.id || gHeroState.id === this.hero.id) && (gHeroState.sleeping || gHeroState._sleeping))
+        );
         const targetReady = hasMove ? 1.0 : 0.0;
+        const targetSleep = isSleeping ? 1.0 : 0.0;
         const lerpK = dt > 0 ? Math.min(1, dt * 8.5) : 1;
         cu.readyMix = THREE.MathUtils.lerp(cu.readyMix ?? targetReady, targetReady, lerpK);
         if (Math.abs(cu.readyMix - targetReady) < 0.015) cu.readyMix = targetReady;
+        cu.sleepMix = THREE.MathUtils.lerp(cu.sleepMix ?? targetSleep, targetSleep, lerpK);
+        if (Math.abs(cu.sleepMix - targetSleep) < 0.015) cu.sleepMix = targetSleep;
         this._heroCompassReady = hasMove;
         this._heroCompassReadyMix = +cu.readyMix.toFixed(3);
+        this._heroCompassSleepMix = +cu.sleepMix.toFixed(3);
+        this._heroCompassState = isSleeping ? 'sleeping' : (hasMove ? 'ready' : 'exhausted');
         if (cu?.ringMat?.uniforms?.uTime) cu.ringMat.uniforms.uTime.value = this.time;
         if (cu?.ringMat?.uniforms?.uReady) cu.ringMat.uniforms.uReady.value = cu.readyMix;
+        if (cu?.ringMat?.uniforms?.uSleep) cu.ringMat.uniforms.uSleep.value = cu.sleepMix;
         const dpH = this._dawnPulse || 0;
         const impH = this._dawnPulseNewWeek ? 1.0 : 0.0;
         if (cu?.ringMat?.uniforms?.uDawnPulse) cu.ringMat.uniforms.uDawnPulse.value = dpH;
@@ -13675,10 +13755,13 @@ export class WorldMap {
         this._heroCompassBase.scale.setScalar(1.0 + dpH * (0.08 + impH * 0.06));
         if (cu?.arrowMat) {
           cu.arrowMat.color.setHex(0x94a3b8).lerp(_PARTICLE_COL_TARGET.setHex(0xfde047), Math.max(cu.readyMix, dpH));
+          if (cu.sleepMix > 0.01) cu.arrowMat.color.lerp(_PARTICLE_COL_TARGET.setHex(0xf59e0b), cu.sleepMix);
           if (dpH > 0.02) cu.arrowMat.color.lerp(_PARTICLE_COL_TARGET.setHex(impH > 0.5 ? 0xfffbeb : 0xfef08a), dpH * 0.75);
           const activeOp = 0.74 + 0.20 * Math.sin(this.time * 3.2);
           const restOp = 0.32 + 0.05 * Math.sin(this.time * 1.4);
-          cu.arrowMat.opacity = clamp(restOp + (activeOp - restOp) * cu.readyMix + dpH * 0.24, 0, 1);
+          const sleepOp = 0.48 + 0.14 * Math.sin(this.time * 1.65);
+          const baseOp = restOp + (activeOp - restOp) * cu.readyMix;
+          cu.arrowMat.opacity = clamp(baseOp + (sleepOp - baseOp) * cu.sleepMix + dpH * 0.24, 0, 1);
         }
         if (cu?.arrow) {
           const arrowPulse = 1.0 + cu.readyMix * 0.06 * Math.sin(this.time * 3.2);
@@ -13699,6 +13782,29 @@ export class WorldMap {
             cu.gloryMat.opacity = (hasGrail ? 0.58 : 0.40) + gPulse * 0.28;
           }
         }
+      }
+    }
+    // Wave 39：休整/驻防副英雄脚下暖琥珀营灯静谧光环（零每帧分配，绝对不触碰 heroMesh/animNode）
+    if (this._sleepLanternRings && this._sleepLanternRings.length) {
+      let sSlot = 0;
+      const gHeroes = (typeof window !== 'undefined' && window.__game?.state?.heroes) || null;
+      if (!this.showcaseMode && this.playerHeroes && this.playerHeroes.length) {
+        for (let hi = 0; hi < this.playerHeroes.length && sSlot < this._sleepLanternRings.length; hi++) {
+          const ph = this.playerHeroes[hi];
+          if (!ph || ph === this.hero || !ph.mesh || !ph.mesh.visible) continue;
+          const stH = gHeroes ? gHeroes[hi] : null;
+          const phSleep = !!(ph.sleeping || ph._sleeping || (stH && (stH.sleeping || stH._sleeping)));
+          if (!phSleep) continue;
+          const sl = this._sleepLanternRings[sSlot++];
+          const br = 0.5 + 0.5 * Math.sin(this.time * 1.65 + hi * 1.7);
+          sl.mesh.visible = true;
+          sl.mesh.position.set(ph.mesh.position.x, ph.mesh.position.y + 0.07, ph.mesh.position.z);
+          sl.mesh.scale.setScalar(0.90 + br * 0.08);
+          sl.mat.opacity = 0.32 + br * 0.22;
+        }
+      }
+      for (; sSlot < this._sleepLanternRings.length; sSlot++) {
+        this._sleepLanternRings[sSlot].mesh.visible = false;
       }
     }
     // Wave 22：敌方领主脚下赤琥珀威胁共鸣光环（可见出雾且距任意我方英雄或城堡 <= 8 格时爆发脉动赤琥珀警戒波，零每帧分配）
