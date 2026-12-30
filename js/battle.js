@@ -4,7 +4,7 @@ import { UNITS, BATTLE, SPELLS } from './config.js';
 import { DIFF, damageCoef } from './difficulty.js';
 import { hexToWorld, hexNeighbors, hexDistance, Tweens, easeLinear, easeOut, rand, randInt, clamp, sfx, disposeObject3D, tiltNode } from './utils.js';
 import { createUnit, createHero, makeObstacle, makeTree } from './assets/factory.js';
-import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel, makeBattleBannerStandard, makeBattleBrazierModel, makeSiegeBarbicanTowerModel, makeHeroDaisModel, makeSiegeGateArchModel } from './models.js';
+import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel, makeBattleBannerStandard, makeBattleBrazierModel, makeSiegeBarbicanTowerModel, makeHeroDaisModel, makeSiegeGateArchModel, makeSiegeWallSegmentModel, makeSiegeFortressKeepModel } from './models.js';
 import { playRigAnim, setRigBaseLoop, updateRigAnim } from './assets/rigging.js';
 import { makeDetailTexture, makeCloudSprite, makeSoftParticleTexture, makeHexTileTexture, makeBattleDecalTexture, makeNaturalRockTexture } from './textures.js';
 import { makeAtmosphereSkyMaterial, makeLavaMaterial, makeGrailBeamMaterial, makeMoatWaterMaterial } from './shaders.js';
@@ -942,42 +942,27 @@ export class Battle {
     return g;
   }
 
-  /** 攻城战专属：石砖纹理可摧毁城墙（第 9 列）+ 守城箭塔 + 攻方 3D 投石车 */
+  /** 攻城战专属：博物馆级可摧毁城墙（第 9 列）+ 哥特要塞主堡 + 双瓮城箭塔 + 112组件投石车 */
   buildSiegeFortifications(s) {
-    const stoneTex = getStoneTexture('#a39785', '#544d43');
-    const stoneBump = getStoneBumpTexture();
-    const trimTex = getStoneTexture('#bcb19f', '#6d6559');
-    const roofTex = getRoofTexture('#8c2626');
     const woodTex = getWoodTexture();
-    const wallMat = new THREE.MeshStandardMaterial({ map: stoneTex, bumpMap: stoneBump, bumpScale: 0.045, color: 0xffffff, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.42 });
-    const trimMat = new THREE.MeshStandardMaterial({ map: trimTex, color: 0xffffff, roughness: 0.84, metalness: 0.04, envMapIntensity: 0.45 });
-    const roofMat = new THREE.MeshStandardMaterial({ map: roofTex, color: 0xffffff, roughness: 0.60, metalness: 0.12, envMapIntensity: 0.55 });
     const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, color: 0xffffff, roughness: 0.86, metalness: 0.03, envMapIntensity: 0.42 });
 
     this.siegeWalls = [];
-    // 第 9 列 rows 1,2,3,5,6,7 为坚固可破城墙（含箭垛/木质马道/墙体扶壁），row 4 为城门缺口
+    // 第 9 列 rows 1,2,3,5,6,7 为 34 组件雕塑级城墙（预挂 21 组件破壁焦土瓦砾，零运行时显存分配），row 4 为 101 组件主城门拱
     const wallRows = [1, 2, 3, 5, 6, 7];
     for (const r of wallRows) {
       this.obstacles.add(key(9, r));
       const w = this.hexWorld(9, r);
       const seg = new THREE.Group();
-      const segMat = wallMat.clone();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.96, 1.52, 1.68), segMat);
-      body.position.y = 0.76; body.castShadow = true; body.receiveShadow = true; seg.add(body);
-      // 外墙石扶壁 + 内侧木质守城马道
-      const buttress = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.18, 0.34), trimMat);
-      buttress.position.set(-0.52, 0.59, 0); seg.add(buttress);
-      const walkway = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.10, 1.62), woodMat);
-      walkway.position.set(0.46, 1.24, 0); seg.add(walkway);
-      const crens = [buttress, walkway];
-      for (const dz of [-0.52, 0, 0.52]) {
-        const cren = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.34), trimMat);
-        cren.position.set(-0.3, 1.68, dz); seg.add(cren);
-        crens.push(cren);
-      }
+      const intact = makeSiegeWallSegmentModel(false);
+      intact.scale.set(1.06, 0.94, 1.12);
+      const rubble = makeSiegeWallSegmentModel(true);
+      rubble.scale.set(1.06, 1.0, 1.12);
+      rubble.visible = false;
+      seg.add(intact, rubble);
       seg.position.set(w.x, UNIT_Y, w.z);
       s.add(seg);
-      this.siegeWalls.push({ col: 9, row: r, mesh: seg, body, mat: segMat, crens, hp: 2, breached: false, pos: new THREE.Vector3(w.x, UNIT_Y + 0.9, w.z) });
+      this.siegeWalls.push({ col: 9, row: r, mesh: seg, body: intact, intact, rubble, hp: 2, breached: false, pos: new THREE.Vector3(w.x, UNIT_Y + 0.9, w.z) });
     }
     // 经典 H3 城堡护城河（动态流动水流 GLSL 着色器 + 寒铁暗桩，中路吊桥安全通行！）
     this.moatWaterMat = makeMoatWaterMaterial();
@@ -1007,26 +992,10 @@ export class Battle {
       s.add(mg);
       this.moatMeshes.push({ pool, rim, row: r });
     }
-    // 攻城战右侧宏伟主城要塞远景（紧贴东侧围墙外拔地而起，再现经典 H3 攻城压迫感！）
-    const keepBg = new THREE.Group();
-    keepBg.position.set(OX + 6.6, -0.1, -0.4);
-    const keepMain = new THREE.Mesh(new THREE.BoxGeometry(3.8, 5.4, 6.2), wallMat);
-    keepMain.position.y = 2.7; keepMain.castShadow = true; keepBg.add(keepMain);
-    const keepTopTrim = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.28, 6.5), trimMat);
-    keepTopTrim.position.y = 5.45; keepBg.add(keepTopTrim);
-    const keepRoof = new THREE.Mesh(new THREE.ConeGeometry(3.2, 2.8, 4), roofMat);
-    keepRoof.position.y = 6.95; keepRoof.rotation.y = Math.PI / 4; keepBg.add(keepRoof);
-    const keepWinMat = new THREE.MeshStandardMaterial({ color: 0xffd27a, emissive: 0xff8c24, emissiveIntensity: 1.15 });
-    for (const wz of [-1.8, 0, 1.8]) {
-      const kw = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.48), keepWinMat);
-      kw.position.set(-1.92, 3.6, wz); keepBg.add(kw);
-    }
-    for (const [tx, tz] of [[-1.6, -3.2], [-1.6, 3.2], [1.6, -3.2], [1.6, 3.2]]) {
-      const kt = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.88, 6.6, 10), wallMat);
-      kt.position.set(tx, 3.3, tz); keepBg.add(kt);
-      const kr = new THREE.Mesh(new THREE.ConeGeometry(1.08, 1.85, 10), roofMat);
-      kr.position.set(tx, 7.5, tz); keepBg.add(kr);
-    }
+    // 攻城战右侧 183 组件博物馆级宏伟哥特主城要塞远景（紧贴东侧围墙外拔地而起，零显存增长）
+    const keepBg = makeSiegeFortressKeepModel();
+    keepBg.position.set(OX + 6.45, -0.08, -0.35);
+    keepBg.scale.setScalar(1.06);
     s.add(keepBg);
     // 博物馆级 101 组件攻城瓮城主门拱 + 铁栅门齿 + 吊桥锁链 + 双门火把 + 木质吊桥（row 4 通行净空 1.82×1.66）
     const gw = this.hexWorld(9, 4);
@@ -1198,29 +1167,20 @@ export class Battle {
           targetWall.breached = true;
           this.tacticsStats.wallsBreached++;
           this.obstacles.delete(key(targetWall.col, targetWall.row));
-          targetWall.body.scale.set(1.15, 0.16, 1.05);
-          targetWall.body.position.y = 0.12;
-          // 崩塌碎石堆（强化破城视觉成就感，零碰撞阻挡）
-          const rubbleMat = targetWall.mat;
-          for (let ri = 0; ri < 5; ri++) {
-            const rb = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18 + (ri % 3) * 0.06, 0), rubbleMat);
-            rb.position.set((ri - 2) * 0.24, 0.14 + (ri % 2) * 0.06, (ri % 2 ? 0.35 : -0.32));
-            rb.rotation.set(ri, ri * 1.4, 0.4);
-            targetWall.mesh.add(rb);
-          }
+          if (targetWall.intact) targetWall.intact.visible = false;
+          if (targetWall.rubble) targetWall.rubble.visible = true;
           playRichSfx('catapult_breach');
           this.triggerHitStop(0.075);
-          targetWall.mat.color.setHex(0x6e655c);
-          for (const c of targetWall.crens) c.visible = false;
           this.ui.battleLog('【攻城投石车】巨石轰塌城墙缺口！步兵可直接突入城内！', 'ally');
           this.ui.toast('💥 城墙被投石车轰开缺口！', 'good');
           this._syncCatapultReticle();
           if (this.active && this.active.side === 0 && !this.busy) this.highlight();
         } else {
-          targetWall.body.scale.set(1, 0.72, 1);
-          targetWall.body.position.y = 0.55;
-          targetWall.body.rotation.z = 0.08;
-          targetWall.mat.color.setHex(0x9a8f82);
+          if (targetWall.intact) {
+            targetWall.intact.scale.y = 0.82;
+            targetWall.intact.rotation.z = 0.085;
+            targetWall.intact.position.y = -0.05;
+          }
           this.ui.battleLog('【攻城投石车】巨石重创城墙，城壁出现裂痕！', 'ally');
         }
       },
