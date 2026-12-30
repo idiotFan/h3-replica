@@ -93,12 +93,13 @@ function makeHorsebody(coat, dark) {
 
 // ---------- 战场/野怪单位 ----------
 export function makeUnit(type, side) {
-  const upgraded = !!UPGRADE_BASE[type];
-  const baseType = UPGRADE_BASE[type] || type;
+  const upgraded = !!UPGRADE_BASE[type] || type === 'sword2' || type === 'knight2';
+  const baseType = UPGRADE_BASE[type]
+    || (type === 'sword2' ? 'swordsman' : (type === 'cavalier' || type === 'knight2') ? 'champion' : type);
   const g = new THREE.Group();
   const anim = {};
   const ringC = upgraded ? 0xd4af37 : (side === 0 ? 0x3b82f6 : 0xef4444);
-  const ring = mesh(torusGeo(0.42, 0.05, 8, 24), M(ringC), 0, 0.04, 0);
+  const ring = mesh(torusGeo(0.42, 0.05, 8, 24), M(ringC), 0, 0.05, 0);
   ring.rotation.x = -Math.PI / 2;
   ring.castShadow = false;
   g.add(ring);
@@ -136,60 +137,307 @@ export function makeUnit(type, side) {
       break;
     }
     case 'griffin': {
-      const body = sph(0.3, 0xc9963c, 0, 0.44, 0); body.scale.set(1, 0.75, 1.35); g.add(body);
-      g.add(sph(0.16, 0xf0e6d0, 0, 0.62, 0.38));           // 鹰头
-      const beak = cone(0.07, 0.16, 0xe0a92e, 0, 0.58, 0.55);
-      beak.rotation.x = Math.PI / 2; g.add(beak);
-      g.add(sph(0.03, 0x222222, -0.07, 0.66, 0.48));       // 眼
-      g.add(sph(0.03, 0x222222, 0.07, 0.66, 0.48));
-      // 三层羽翼
+      // 收藏级狮鹫 / 皇家狮鹫雕塑：分层翼尖初级飞羽 + 鎏金胸领纹章 + 精雕金喙利爪（100% cachedGeo，receiveShadow=false，dark < 12%）
+      const furMat   = P(upgraded ? 0xdba94c : 0xc9963d, { roughness: 0.70, metalness: 0.06, envMapIntensity: 0.42 });
+      const furHiMat = P(upgraded ? 0xebd18e : 0xdcb464, { roughness: 0.66, metalness: 0.06, envMapIntensity: 0.42 });
+      const plumMat  = P(upgraded ? 0xfaf4e6 : 0xf2e7d2, { roughness: 0.62, metalness: 0.04, envMapIntensity: 0.42 });
+      const covMat   = P(upgraded ? 0xedd59e : 0xe1cda8, { roughness: 0.65, metalness: 0.05, envMapIntensity: 0.42 });
+      const goldMat  = P(upgraded ? 0xffe066 : 0xf0be38, {
+        roughness: 0.28, metalness: 0.74, envMapIntensity: 0.46,
+        emissive: upgraded ? 0x3a2604 : 0x1e1302, emissiveIntensity: upgraded ? 0.22 : 0.10,
+      });
+      const teamTrim = P(side === 0 ? 0x2f68c2 : 0xa63232, { roughness: 0.54, metalness: 0.16, envMapIntensity: 0.42 });
+      const eyeMat   = P(0xffdf66, { roughness: 0.22, metalness: 0.15, emissive: 0x996000, emissiveIntensity: 0.58, envMapIntensity: 0.44 });
+      const pupilMat = P(0x2a1c10, { roughness: 0.45, metalness: 0.10, envMapIntensity: 0.35 });
+
+      // 1) 矫健狮躯后半身 + 雄浑飞鹰白羽前胸 + 饱满狮臀
+      const body = pbrPart(sphGeo(0.29), furMat, 0, 0.45, -0.04); body.scale.set(0.98, 0.76, 1.36); g.add(body);
+      const chest = pbrPart(sphGeo(0.25), plumMat, 0, 0.52, 0.20); chest.scale.set(0.96, 0.94, 0.92); g.add(chest);
+      const haunchL = pbrPart(sphGeo(0.14), furHiMat, -0.17, 0.38, -0.25); haunchL.scale.set(0.85, 1.05, 1.15); g.add(haunchL);
+      const haunchR = pbrPart(sphGeo(0.14), furHiMat,  0.17, 0.38, -0.25); haunchR.scale.set(0.85, 1.05, 1.15); g.add(haunchR);
+
+      // 2) 精雕鎏金胸领（颈环 + 中央皇室纹章徽章 + 皇家狮鹫额外鎏金肋饰）
+      g.add(pbrPart(torusGeo(0.205, 0.030, 8, 20, Math.PI * 1.35), goldMat, 0, 0.57, 0.28, 0.62, 0, -Math.PI * 0.675));
+      g.add(pbrPart(torusGeo(0.195, 0.018, 6, 16, Math.PI * 1.15), teamTrim, 0, 0.54, 0.31, 0.58, 0, -Math.PI * 0.575));
+      const crestMed = pbrPart(octGeo(0.062, 0), goldMat, 0, 0.50, 0.44, 0, Math.PI / 4, 0);
+      crestMed.scale.set(0.92, 1.18, 0.45); g.add(crestMed);
+      if (upgraded) {
+        g.add(pbrPart(boxGeo(0.045, 0.14, 0.03), goldMat, -0.09, 0.52, 0.41, 0.22, -0.35, 0.18));
+        g.add(pbrPart(boxGeo(0.045, 0.14, 0.03), goldMat,  0.09, 0.52, 0.41, 0.22,  0.35, -0.18));
+      }
+
+      // 3) 颈羽领簇 + 锐利鹰首 + 钩形金喙高光脊 + 双侧耳羽簇（皇家狮鹫配鎏金双桂冠羽饰）
+      const neck = pbrPart(cylGeo(0.12, 0.17, 0.24, 10), plumMat, 0, 0.63, 0.32, 0.36, 0, 0); g.add(neck);
+      const head = pbrPart(sphGeo(0.155), plumMat, 0, 0.74, 0.39); head.scale.set(0.94, 0.96, 1.12); g.add(head);
+      g.add(pbrPart(boxGeo(0.18, 0.045, 0.14), covMat, 0, 0.81, 0.42, 0.18, 0, 0)); // 锐利鹰眉骨
+      const beakTop = pbrPart(coneGeo(0.066, 0.17, 8), goldMat, 0, 0.72, 0.57, Math.PI * 0.54, 0, 0); g.add(beakTop);
+      const beakHook = pbrPart(coneGeo(0.032, 0.085, 6), goldMat, 0, 0.67, 0.64, Math.PI * 0.82, 0, 0); g.add(beakHook);
+      const beakLow = pbrPart(coneGeo(0.042, 0.10, 6), furMat, 0, 0.68, 0.54, Math.PI * 0.58, 0, 0); g.add(beakLow);
+      for (const s of [-1, 1]) {
+        g.add(pbrPart(sphGeo(0.032), eyeMat, 0.082 * s, 0.77, 0.48));
+        g.add(pbrPart(sphGeo(0.015), pupilMat, 0.092 * s, 0.77, 0.505));
+        g.add(pbrPart(coneGeo(0.036, 0.16, 6), upgraded ? goldMat : covMat, 0.10 * s, 0.86, 0.31, -0.78, 0.18 * s, -0.28 * s));
+        if (upgraded) {
+          g.add(pbrPart(coneGeo(0.028, 0.15, 6), goldMat, 0.055 * s, 0.91, 0.35, -0.58, 0.12 * s, -0.18 * s));
+        }
+      }
+      if (upgraded) {
+        g.add(pbrPart(torusGeo(0.115, 0.018, 6, 16, Math.PI * 1.15), goldMat, 0, 0.84, 0.38, 1.35, 0, -Math.PI * 0.575));
+      }
+
+      // 4) 四足落地（前鹰足精雕鎏金三爪 + 后狮爪，稳妥贴地 minY >= 0.02）
+      for (const s of [-1, 1]) {
+        // 前鹰腿与羽裤
+        g.add(pbrPart(cylGeo(0.072, 0.050, 0.22, 8), plumMat, 0.16 * s, 0.32, 0.23, 0.10, 0, 0));
+        g.add(pbrPart(cylGeo(0.044, 0.038, 0.20, 8), goldMat, 0.16 * s, 0.15, 0.25, -0.06, 0, 0));
+        if (upgraded) g.add(pbrPart(torusGeo(0.052, 0.014, 6, 12), goldMat, 0.16 * s, 0.22, 0.24, Math.PI / 2, 0, 0));
+        // 三趾鎏金锐爪
+        for (const spread of [-0.36, 0, 0.36]) {
+          g.add(pbrPart(coneGeo(0.022, 0.11, 6), goldMat, 0.16 * s + Math.sin(spread) * 0.04, 0.055, 0.30 + Math.cos(spread) * 0.03, Math.PI * 0.44, spread, 0));
+        }
+        // 后狮腿与金爪尖
+        g.add(pbrPart(cylGeo(0.068, 0.050, 0.28, 8), furMat, 0.17 * s, 0.20, -0.26, -0.08, 0, 0));
+        g.add(pbrPart(sphGeo(0.062), furHiMat, 0.17 * s, 0.065, -0.23));
+        g.add(pbrPart(coneGeo(0.018, 0.065, 5), goldMat, 0.17 * s, 0.045, -0.17, Math.PI * 0.46, 0, 0));
+      }
+
+      // 5) 收藏级分层雕塑双翼（前缘翼骨脊 + 三层复羽 + 5 枚扇形展翼初级飞羽 + 皇家鎏金翼尖镶边）
       const mkWing = s => {
         const wing = new THREE.Group();
-        wing.position.set(0.18 * s, 0.56, -0.02);
+        wing.position.set(0.18 * s, 0.58, 0.02);
+        // 翼肩前缘翼骨与皇家鎏金护翼条
+        wing.add(pbrPart(cylGeo(0.038, 0.048, 0.44, 8), covMat, 0.20 * s, 0.06, 0.08, 0.06, -0.12 * s, -Math.PI * 0.46 * s));
+        wing.add(pbrPart(sphGeo(0.075), plumMat, 0.05 * s, 0.04, 0.06));
+        if (upgraded) {
+          wing.add(pbrPart(boxGeo(0.38, 0.028, 0.042), goldMat, 0.21 * s, 0.085, 0.095, 0, -0.12 * s, 0.08 * s));
+        }
+        // 三层渐进复羽
         for (let i = 0; i < 3; i++) {
-          const f = box(0.42 - i * 0.09, 0.035, 0.24 - i * 0.04, i ? 0xe8dcc0 : 0xf0e6d0, (0.24 - i * 0.02) * s, i * 0.05, -i * 0.05);
+          const wLen = 0.44 - i * 0.08;
+          const f = pbrPart(boxGeo(wLen, 0.034, 0.22 - i * 0.035), i === 1 ? covMat : plumMat, (0.24 - i * 0.015) * s, i * 0.048, -0.02 - i * 0.055, 0.04 * i, -0.10 * s, 0.06 * s);
           wing.add(f);
         }
-        wing.rotation.z = -0.45 * s;
+        // 5 枚独立扇形翼尖初级飞羽（放射式逐层错落，极具雕塑羽毛层次感）
+        for (let p = 0; p < 5; p++) {
+          const fan = (p - 2) * 0.14;
+          const pLen = 0.30 - Math.abs(p - 1) * 0.028;
+          const px = (0.47 + (2 - Math.abs(p - 1.5)) * 0.045) * s;
+          const py = 0.06 + (2 - p) * 0.026;
+          const pz = -0.01 - p * 0.058;
+          const pin = pbrPart(boxGeo(pLen, 0.022, 0.056), p % 2 === 0 ? plumMat : covMat, px, py, pz, 0.03, fan * s, (0.08 - p * 0.02) * s);
+          wing.add(pin);
+          if (upgraded || p <= 2) {
+            const tip = pbrPart(coneGeo(0.026, 0.095, 5), upgraded ? goldMat : plumMat, px + pLen * 0.52 * s, py + 0.008, pz - 0.006, 0, fan * s, -Math.PI * 0.5 * s);
+            wing.add(tip);
+          }
+        }
+        wing.rotation.z = 0.34 * s;
         g.add(wing);
         return wing;
       };
       anim.wings = [mkWing(-1), mkWing(1)];
-      anim.wingBase = 0.45;
-      const tail = cyl(0.03, 0.05, 0.4, 0xc9963c, 0, 0.42, -0.48); tail.rotation.x = 1.2; g.add(tail);
+      anim.wingBase = -0.34;
+
+      // 6) 弓形狮尾 + 鎏金尾穗簇
+      g.add(pbrPart(cylGeo(0.028, 0.044, 0.34, 8), furMat, 0, 0.44, -0.46, 1.15, 0, 0));
+      g.add(pbrPart(coneGeo(0.065, 0.18, 8), upgraded ? goldMat : furHiMat, 0, 0.34, -0.66, -1.65, 0, 0));
       break;
     }
     case 'swordsman': {
-      g.add(cyl(0.19, 0.24, 0.55, 0x8d99ae, 0, 0.52, 0));
-      g.add(box(0.22, 0.4, 0.06, teamC, 0, 0.5, 0.2));
-      g.add(sph(0.14, SKIN, 0, 0.9, 0));
-      g.add(sph(0.155, 0x6b7686, 0, 0.94, 0));
-      g.add(box(0.05, 0.52, 0.1, 0xcfd6dd, 0.28, 0.62, 0.05));
-      const shield = box(0.06, 0.38, 0.3, teamC, -0.28, 0.55, 0.05);
-      g.add(shield);
-      g.add(box(0.07, 0.12, 0.32, 0xd4af37, -0.28, 0.55, 0.05));
-      addCape(0.66, 0.34, 0.46);
+      // 收藏级剑士 / 十字军雕塑：浮雕鸢形盾中央十字凸脊 + 多层雕纹肩甲 + 皇室战袍下摆纹带 + 鎏金十字大剑（100% cachedGeo）
+      const steelMat  = P(upgraded ? 0xd4dfec : 0xbac7d8, { roughness: 0.32, metalness: 0.68, envMapIntensity: 0.46 });
+      const steelTrim = P(upgraded ? 0xe5edf7 : 0xcdd7e5, { roughness: 0.28, metalness: 0.72, envMapIntensity: 0.46 });
+      const goldMat   = P(upgraded ? 0xffe066 : 0xdfb238, {
+        roughness: 0.26, metalness: 0.78, envMapIntensity: 0.46,
+        emissive: upgraded ? 0x3b2604 : 0x1a1102, emissiveIntensity: upgraded ? 0.22 : 0.10,
+      });
+      const teamMat   = P(side === 0 ? 0x2d66be : 0xa33232, { roughness: 0.58, metalness: 0.10, envMapIntensity: 0.42 });
+      const hemMat    = P(upgraded ? 0xffe066 : 0xf4e8c8, { roughness: 0.42, metalness: upgraded ? 0.66 : 0.14, envMapIntensity: 0.45 });
+      const visorMat  = P(0x232d3b, { roughness: 0.50, metalness: 0.40, envMapIntensity: 0.38 });
+      const leatherM  = P(0x6b4728, { roughness: 0.76, metalness: 0.08, envMapIntensity: 0.36 });
+
+      // 1) 落地铁靴与双腿护胫 + 膝甲凸圆
+      for (const s of [-1, 1]) {
+        g.add(pbrPart(cylGeo(0.068, 0.060, 0.30, 8), steelMat, 0.095 * s, 0.19, 0));
+        g.add(pbrPart(sphGeo(0.062), steelTrim, 0.095 * s, 0.27, 0.04));
+        if (upgraded) g.add(pbrPart(torusGeo(0.060, 0.014, 6, 12), goldMat, 0.095 * s, 0.27, 0.01, Math.PI / 2, 0, 0));
+        g.add(pbrPart(boxGeo(0.11, 0.08, 0.17), steelMat, 0.095 * s, 0.06, 0.03));
+      }
+
+      // 2) 精钢胸甲 + 皇室战袍下摆纹带（十字军配双层鎏金花丝纹边与胸前金十字）
+      g.add(pbrPart(cylGeo(0.195, 0.225, 0.46, 10), steelMat, 0, 0.56, 0));
+      g.add(pbrPart(cylGeo(0.228, 0.238, 0.075, 10), leatherM, 0, 0.40, 0));
+      g.add(pbrPart(boxGeo(0.09, 0.075, 0.05), goldMat, 0, 0.40, 0.22)); // 鎏金腰带扣
+      // 前后皇室战袍布帘 + 下摆装饰纹带
+      g.add(pbrPart(boxGeo(0.23, 0.46, 0.055), teamMat, 0, 0.48, 0.205));
+      g.add(pbrPart(boxGeo(0.236, 0.048, 0.062), hemMat, 0, 0.285, 0.208)); // 战袍下摆金/象牙纹带
+      g.add(pbrPart(boxGeo(0.236, 0.032, 0.060), goldMat, 0, 0.69, 0.205));  // 领口鎏金边
+      if (upgraded) {
+        g.add(pbrPart(boxGeo(0.238, 0.024, 0.064), goldMat, 0, 0.345, 0.209)); // 第二重金丝边
+        g.add(pbrPart(boxGeo(0.040, 0.24, 0.065), goldMat, 0, 0.53, 0.212));   // 十字军胸前鎏金圣十字
+        g.add(pbrPart(boxGeo(0.15, 0.040, 0.065), goldMat, 0, 0.57, 0.212));
+      }
+
+      // 3) 多层雕塑圆弧护肩（圆顶主甲 + 叠层护臂甲片 + 立领护颈脊 + 鎏金镶边）
+      for (const s of [-1, 1]) {
+        const pauldron = pbrPart(sphGeo(0.132), steelTrim, 0.245 * s, 0.74, 0.01);
+        pauldron.scale.set(1.06, 0.84, 1.12); g.add(pauldron);
+        g.add(pbrPart(boxGeo(0.12, 0.075, 0.17), steelMat, 0.265 * s, 0.66, 0.01, 0, 0, -0.24 * s));
+        g.add(pbrPart(torusGeo(0.115, 0.018, 6, 14, Math.PI), goldMat, 0.255 * s, 0.72, 0.01, 0, Math.PI * 0.5, -0.22 * s));
+        g.add(pbrPart(boxGeo(0.036, 0.095, 0.13), steelTrim, 0.175 * s, 0.82, 0.01, 0, 0, 0.28 * s)); // 护颈立翼
+        if (upgraded) {
+          g.add(pbrPart(coneGeo(0.036, 0.11, 6), goldMat, 0.265 * s, 0.83, 0.01, 0, 0, -0.45 * s)); // 十字军鎏金肩翼冠饰
+        }
+      }
+
+      // 4) 精钢重盔 + 面甲呼吸槽 + 鎏金十字鼻梁 + 羽冠（十字军加镶皇冠金箍）
+      g.add(pbrPart(sphGeo(0.145), steelTrim, 0, 0.96, 0));
+      g.add(pbrPart(cylGeo(0.142, 0.148, 0.15, 10), steelMat, 0, 0.93, 0.01));
+      g.add(pbrPart(boxGeo(0.19, 0.042, 0.06), visorMat, 0, 0.95, 0.125));
+      g.add(pbrPart(boxGeo(0.032, 0.18, 0.042), goldMat, 0, 0.96, 0.142));
+      g.add(pbrPart(boxGeo(0.20, 0.028, 0.042), goldMat, 0, 0.985, 0.138));
+      g.add(pbrPart(coneGeo(0.055, 0.17, 6), teamMat, 0, 1.13, -0.02, -0.30, 0, 0));
+      if (upgraded) {
+        g.add(pbrPart(torusGeo(0.148, 0.020, 6, 16), goldMat, 0, 1.03, 0, Math.PI / 2, 0, 0));
+        g.add(pbrPart(coneGeo(0.038, 0.14, 6), goldMat, 0, 1.16, 0.01, -0.18, 0, 0));
+      }
+
+      // 5) 精锻骑士阔剑（护手十字格 + 剑脊凸楞 + 剑锋 + 鎏金剑首）
+      g.add(pbrPart(cylGeo(0.024, 0.024, 0.16, 8), leatherM, 0.30, 0.48, 0.12, 0.18, 0, -0.10));
+      g.add(pbrPart(sphGeo(0.038), goldMat, 0.29, 0.39, 0.10));
+      g.add(pbrPart(boxGeo(0.045, 0.040, 0.22), goldMat, 0.31, 0.56, 0.14, 0.18, 0, -0.10));
+      g.add(pbrPart(boxGeo(0.032, 0.48, 0.095), steelTrim, 0.33, 0.81, 0.19, 0.18, 0, -0.10));
+      g.add(pbrPart(boxGeo(0.040, 0.44, 0.026), upgraded ? goldMat : steelMat, 0.33, 0.81, 0.19, 0.18, 0, -0.10));
+      g.add(pbrPart(coneGeo(0.048, 0.14, 4), steelTrim, 0.35, 1.10, 0.24, 0.18, Math.PI / 4, -0.10));
+
+      // 6) 浮雕鸢形大盾（收尖盾底 + 外围立体斜边盾框 + 中央浮雕十字凸脊与八面鎏金盾脐）
+      const shieldGrp = new THREE.Group();
+      shieldGrp.position.set(-0.31, 0.56, 0.11);
+      shieldGrp.rotation.y = 0.22;
+      shieldGrp.add(pbrPart(boxGeo(0.056, 0.30, 0.30), teamMat, 0, 0.08, 0));
+      const kiteTip = pbrPart(coneGeo(0.152, 0.24, 4), teamMat, 0, -0.19, 0, Math.PI, Math.PI / 4, 0);
+      kiteTip.scale.set(0.24, 1, 1.0); shieldGrp.add(kiteTip);
+      // 立体斜边外盾框（顶部 + 两侧 + 鎏金护边）
+      const rimMat = upgraded ? goldMat : steelTrim;
+      shieldGrp.add(pbrPart(boxGeo(0.072, 0.038, 0.33), rimMat, 0, 0.23, 0));
+      shieldGrp.add(pbrPart(boxGeo(0.070, 0.31, 0.036), rimMat, 0, 0.08,  0.155));
+      shieldGrp.add(pbrPart(boxGeo(0.070, 0.31, 0.036), rimMat, 0, 0.08, -0.155));
+      shieldGrp.add(pbrPart(boxGeo(0.068, 0.23, 0.032), rimMat, 0, -0.15,  0.078, -0.58, 0, 0));
+      shieldGrp.add(pbrPart(boxGeo(0.068, 0.23, 0.032), rimMat, 0, -0.15, -0.078,  0.58, 0, 0));
+      // 中央浮雕鎏金十字凸脊 + 立体八面盾脐
+      shieldGrp.add(pbrPart(boxGeo(0.082, 0.44, 0.052), goldMat, -0.006, -0.01, 0));
+      shieldGrp.add(pbrPart(boxGeo(0.082, 0.052, 0.29), goldMat, -0.006, 0.08, 0));
+      const boss = pbrPart(octGeo(0.068, 0), goldMat, -0.038, 0.08, 0, 0, 0, Math.PI / 4);
+      boss.scale.set(0.62, 1.0, 1.0); shieldGrp.add(boss);
+      if (upgraded) {
+        // 十字军四象限鎏金花丝铆钉
+        for (const [sy, sz] of [[0.16, 0.08], [0.16, -0.08], [-0.02, 0.08], [-0.02, -0.08]]) {
+          shieldGrp.add(pbrPart(sphGeo(0.024), goldMat, -0.034, sy, sz));
+        }
+      }
+      g.add(shieldGrp);
+      addCape(0.68, 0.36, 0.48);
       break;
     }
     case 'champion': {
-      const armor = side === 0 ? 0x33518f : 0x6a2a2a;
-      const h = makeHorsebody(0x6b4f2a, 0x3a2c1a);
-      g.add(h.group);
+      // 收藏级骑士 / 精英骑士雕塑：扇贝马披鎏金镶边 + 骑枪燕尾飘幡 + 雕塑羽冠面甲 + 战马额甲（100% cachedGeo）
+      const armorCol  = side === 0 ? (upgraded ? 0x3b63ad : 0x335596) : (upgraded ? 0xa33232 : 0x822a2a);
+      const armorMat  = P(armorCol, { roughness: 0.46, metalness: 0.38, envMapIntensity: 0.44 });
+      const steelMat  = P(upgraded ? 0xd8e3f0 : 0xc2cfde, { roughness: 0.30, metalness: 0.72, envMapIntensity: 0.46 });
+      const goldMat   = P(upgraded ? 0xffe066 : 0xe0b238, {
+        roughness: 0.25, metalness: 0.80, envMapIntensity: 0.46,
+        emissive: upgraded ? 0x3b2604 : 0x1b1102, emissiveIntensity: upgraded ? 0.24 : 0.10,
+      });
+      const clothMat  = P(side === 0 ? 0x2c64bd : 0xa52f2f, { roughness: 0.60, metalness: 0.08, envMapIntensity: 0.40 });
+      const plumeHi   = P(upgraded ? 0xfff4c2 : 0xf4e4c1, { roughness: 0.56, metalness: 0.10, envMapIntensity: 0.42 });
+
+      // 战马与骑手整体抬升 +0.05 确保马蹄精确贴地 minY = 0.000
+      const cav = new THREE.Group();
+      cav.position.y = 0.05;
+      g.add(cav);
+      // 战马（精英骑士配雪白骏马，基础骑士配栗红战马）
+      const h = makeHorsebody(upgraded ? 0xdcd6cb : 0x7a5731, upgraded ? 0x8f887d : 0x453220);
+      cav.add(h.group);
       anim.legs = h.legs;
-      // 马甲（队色）
-      const capa = box(0.5, 0.22, 0.72, armor, 0, 0.52, 0);
-      g.add(capa);
-      g.add(box(0.52, 0.05, 0.74, 0xd4af37, 0, 0.62, 0));
-      // 骑手
-      g.add(cyl(0.13, 0.16, 0.4, armor, 0, 0.95, -0.02));
-      g.add(sph(0.12, SKIN, 0, 1.23, -0.02));
-      g.add(cone(0.13, 0.2, 0xcfd6dd, 0, 1.37, -0.02));
-      g.add(cone(0.05, 0.16, teamC, 0, 1.5, -0.02));
-      const lance = cyl(0.025, 0.025, 1.25, 0x8a6b3d, 0.2, 1.05, 0.25); lance.rotation.x = 1.1; g.add(lance);
-      g.add(cone(0.06, 0.14, 0xd4af37, 0.2, 1.36, 0.78));
-      const cape = mesh(planeGeo(0.3, 0.44), M(teamC, { side: THREE.DoubleSide }), 0, 0.95, -0.3);
+
+      // 1) 战马精钢鎏金额甲（马面甲 + 金鼻刺 + 马颈护片 + 四足精钢护踝）
+      cav.add(pbrPart(boxGeo(0.165, 0.048, 0.32), steelMat, 0, 1.07, 0.65, 0.35, 0, 0));
+      cav.add(pbrPart(coneGeo(0.028, 0.13, 6), goldMat, 0, 1.13, 0.72, 0.55, 0, 0));
+      cav.add(pbrPart(boxGeo(0.13, 0.24, 0.08), steelMat, 0, 0.90, 0.56, 0.55, 0, 0));
+      for (const leg of h.legs) {
+        leg.add(pbrPart(cylGeo(0.056, 0.050, 0.11, 8), upgraded ? goldMat : steelMat, 0, -0.32, 0));
+      }
+
+      // 2) 扇贝下摆战马披挂马衣（双侧 5 瓣扇贝流苏 + 胸臀披挂 + 鎏金压边，精英骑士额外配帝王菱纹金饰）
+      cav.add(pbrPart(boxGeo(0.52, 0.24, 0.76), clothMat, 0, 0.54, -0.01));
+      cav.add(pbrPart(boxGeo(0.545, 0.048, 0.785), goldMat, 0, 0.65, -0.01)); // 鞍座鎏金饰带
+      cav.add(pbrPart(boxGeo(0.46, 0.20, 0.10), clothMat, 0, 0.53, 0.42));   // 前胸马披
+      cav.add(pbrPart(boxGeo(0.48, 0.036, 0.11), goldMat, 0, 0.43, 0.425));  // 前胸金边
+      for (const s of [-1, 1]) {
+        cav.add(pbrPart(boxGeo(0.032, 0.036, 0.77), goldMat, 0.262 * s, 0.425, -0.01));
+        for (let sc = 0; sc < 5; sc++) {
+          const sz = -0.30 + sc * 0.15;
+          const tab = pbrPart(cylGeo(0.062, 0.042, 0.028, 6), clothMat, 0.264 * s, 0.39, sz, 0, 0, Math.PI / 2);
+          cav.add(tab);
+          cav.add(pbrPart(torusGeo(0.052, 0.012, 6, 10, Math.PI), goldMat, 0.274 * s, 0.395, sz, 0, Math.PI / 2, Math.PI));
+          if (upgraded && sc % 2 === 1) {
+            cav.add(pbrPart(octGeo(0.045, 0), goldMat, 0.272 * s, 0.54, sz, 0, 0, 0));
+          }
+        }
+      }
+      // 高背鎏金马鞍桥
+      cav.add(pbrPart(boxGeo(0.32, 0.14, 0.06), goldMat, 0, 0.74, -0.22));
+      cav.add(pbrPart(boxGeo(0.30, 0.12, 0.05), goldMat, 0, 0.73,  0.18));
+
+      // 3) 骑手重甲躯干 + 多层雕纹肩甲 + 臂盾 + 雕塑三叠羽冠面甲头盔
+      cav.add(pbrPart(cylGeo(0.145, 0.175, 0.42, 10), armorMat, 0, 0.96, -0.02));
+      cav.add(pbrPart(boxGeo(0.20, 0.24, 0.06), steelMat, 0, 1.00, 0.14));
+      cav.add(pbrPart(boxGeo(0.22, 0.045, 0.07), goldMat, 0, 1.02, 0.145));
+      for (const s of [-1, 1]) {
+        const pd = pbrPart(sphGeo(0.108), upgraded ? goldMat : steelMat, 0.20 * s, 1.12, -0.01);
+        pd.scale.set(1.05, 0.85, 1.10); cav.add(pd);
+        cav.add(pbrPart(torusGeo(0.095, 0.016, 6, 12, Math.PI), goldMat, 0.205 * s, 1.10, -0.01, 0, Math.PI / 2, -0.2 * s));
+      }
+      // 骑士头盔 + 尖突面甲 + 三段飘逸羽冠（精英骑士鎏金冠饰）
+      cav.add(pbrPart(sphGeo(0.132), steelMat, 0, 1.29, -0.01));
+      cav.add(pbrPart(coneGeo(0.095, 0.18, 6), steelMat, 0, 1.28, 0.11, Math.PI * 0.48, 0, 0)); // 尖嘴骑枪面甲
+      cav.add(pbrPart(torusGeo(0.128, 0.018, 6, 14), goldMat, 0, 1.33, -0.01, Math.PI / 2, 0, 0));
+      cav.add(pbrPart(sphGeo(0.045), goldMat, 0, 1.43, -0.02)); // 羽冠金座
+      // 三叠雕塑流动羽冠
+      cav.add(pbrPart(coneGeo(0.056, 0.22, 7), clothMat, 0, 1.50, -0.09, -0.62, 0, 0));
+      cav.add(pbrPart(coneGeo(0.048, 0.22, 7), upgraded ? goldMat : plumeHi, 0, 1.47, -0.21, -1.08, 0, 0));
+      cav.add(pbrPart(coneGeo(0.036, 0.18, 6), clothMat, 0, 1.39, -0.32, -1.42, 0, 0));
+      // 左臂骑士小盾
+      cav.add(pbrPart(boxGeo(0.05, 0.26, 0.22), clothMat, -0.24, 0.98, 0.10, 0, 0.25, 0));
+      cav.add(pbrPart(boxGeo(0.06, 0.045, 0.24), goldMat, -0.24, 0.98, 0.10, 0, 0.25, 0));
+      cav.add(pbrPart(boxGeo(0.06, 0.28, 0.045), goldMat, -0.24, 0.98, 0.10, 0, 0.25, 0));
+
+      // 4) 精雕骑士长枪 + 鎏金圆锥护手盘（Vamplate）+ 鎏金燕尾战幡（shared cachedGeo）
+      const lance = pbrPart(cylGeo(0.020, 0.036, 1.34, 8), upgraded ? goldMat : P(0x9a7542, { roughness: 0.56, metalness: 0.18, envMapIntensity: 0.38 }), 0.22, 1.04, 0.28, 1.12, 0, 0);
+      cav.add(lance);
+      cav.add(pbrPart(coneGeo(0.092, 0.16, 10), goldMat, 0.22, 0.93, 0.06, 1.12, 0, 0)); // 鎏金锥形护手盘
+      cav.add(pbrPart(coneGeo(0.048, 0.20, 6), steelMat, 0.22, 1.36, 0.92, 1.12, 0, 0)); // 精钢枪尖
+      const pennonGeo = cachedGeo('cav_pennon_swallowtail_v1', () => {
+        const bg = new THREE.BufferGeometry();
+        // 双叉燕尾战幡（锚定于枪杆顶端侧向向后舒展飘扬）
+        const v = new Float32Array([
+          0, 0.09, 0,   0, -0.09, 0,    0.04, 0.01, -0.28,
+          0, 0.09, 0,   0.04, 0.01, -0.28,  0.07, 0.095, -0.46,
+          0, -0.09, 0,  0.07, -0.095, -0.46, 0.04, 0.01, -0.28,
+        ]);
+        bg.setAttribute('position', new THREE.BufferAttribute(v, 3));
+        bg.computeVertexNormals();
+        return bg;
+      });
+      const pennonMat = P(upgraded ? 0xf5c542 : (side === 0 ? 0x3b82f6 : 0xdc2626), {
+        side: THREE.DoubleSide, roughness: 0.42, metalness: upgraded ? 0.55 : 0.12, envMapIntensity: 0.44,
+      });
+      const pennon = pbrPart(pennonGeo, pennonMat, 0.23, 1.24, 0.72, 0.16, 0.14, 0, false);
+      cav.add(pennon);
+      cav.add(pbrPart(torusGeo(0.036, 0.012, 6, 10), goldMat, 0.22, 1.26, 0.74, 1.12, 0, 0)); // 战幡金箍
+      const cape = mesh(planeGeo(0.32, 0.46), M(teamC, { side: THREE.DoubleSide }), 0, 0.96, -0.31);
       cape.rotation.x = 0.25;
-      g.add(cape);
+      cav.add(cape);
       anim.cape = cape;
       break;
     }
@@ -336,11 +584,13 @@ export function makeUnit(type, side) {
       break;
     }
   }
-  // 精锐形态：金色肩饰 + 微放大
+  // 精锐形态：基础步/弓附金色肩饰 + 全精锐微放大（狮鹫/剑士/骑士已在各自雕塑内置专属皇室鎏金升级饰件）
   if (upgraded) {
-    const gold = { emissive: 0x443300 };
-    g.add(sph(0.09, 0xd4af37, -0.16, baseType === 'champion' ? 1.15 : 0.95, 0, gold));
-    g.add(sph(0.09, 0xd4af37, 0.16, baseType === 'champion' ? 1.15 : 0.95, 0, gold));
+    if (baseType !== 'griffin' && baseType !== 'swordsman' && baseType !== 'champion') {
+      const gold = { emissive: 0x443300 };
+      g.add(sph(0.09, 0xd4af37, -0.16, 0.95, 0, gold));
+      g.add(sph(0.09, 0xd4af37, 0.16, 0.95, 0, gold));
+    }
     g.scale.multiplyScalar(1.07);
   }
   g.userData.type = type;
