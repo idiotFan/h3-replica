@@ -98,13 +98,36 @@ export function makeUnit(type, side) {
       : type === 'wraith' ? 'ghost' : type);
   const g = new THREE.Group();
   const anim = {};
-  const ringC = upgraded ? 0xd4af37 : (side === 0 ? 0x3b82f6 : 0xef4444);
+  const isCbNow = () => typeof document !== 'undefined' && !!document.body?.classList?.contains('cb-mode');
+  const stdHex = side === 0 ? 0x3b82f6 : 0xef4444;
+  const cbHex = side === 0 ? 0x56b4e9 : 0xd55e00;
+  let lastCb = isCbNow();
+  const ringC = lastCb ? cbHex : stdHex;
   const ring = mesh(torusGeo(0.42, 0.05, 8, 24), M(ringC, {
     emissive: ringC,
-    emissiveIntensity: upgraded ? 0.48 : (side === 0 ? 0.58 : 0.64),
+    emissiveIntensity: side === 0 ? 0.62 : 0.68,
   }), 0, 0.05, 0);
+  ring.name = 'FactionRing';
   ring.rotation.x = -Math.PI / 2;
   ring.castShadow = false;
+  const syncCbColor = () => {
+    const cb = isCbNow();
+    if (cb !== lastCb) {
+      lastCb = cb;
+      const hex = cb ? cbHex : stdHex;
+      ring.material.color.setHex(hex);
+      ring.material.emissive.setHex(hex);
+    }
+  };
+  ring.userData.syncCbColor = syncCbColor;
+  ring.onBeforeRender = syncCbColor;
+  if (upgraded) {
+    const goldRim = mesh(torusGeo(0.49, 0.022, 6, 24), new THREE.MeshBasicMaterial({
+      color: 0xfde047, transparent: true, opacity: 0.90, depthWrite: false,
+    }), 0, 0, 0.008);
+    goldRim.castShadow = false;
+    ring.add(goldRim);
+  }
   g.add(ring);
   g.userData.ring = ring;
   const teamC = TEAM[side];
