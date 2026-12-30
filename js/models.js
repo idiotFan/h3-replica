@@ -1179,29 +1179,263 @@ export function makeUnit(type, side) {
   return g;
 }
 
-// ---------- 英雄（骑马骑士） ----------
+// ---------- 英雄（收藏级双阵营骑马统帅雕塑：圣殿骑马统帅 / 暗影黑骑士领主，100% cachedGeo，minY=0） ----------
 export function makeHero(faction = 'player') {
   const enemy = faction === 'enemy';
-  const main = enemy ? 0x8a2a2a : 0x2c5fa8;
   const g = new THREE.Group();
-  const h = makeHorsebody(enemy ? 0x2a2226 : 0x4a3820, enemy ? 0x0f0c0e : 0x2a1f12);
-  g.add(h.group);
-  // 骑手
-  g.add(cyl(0.15, 0.19, 0.45, main, 0, 1.02, -0.02));
-  g.add(box(0.2, 0.12, 0.06, 0xd4af37, 0, 1.16, 0.12));   // 金胸饰
-  g.add(sph(0.13, SKIN, 0, 1.34, -0.02));
-  g.add(cone(0.14, 0.22, 0xcfd6dd, 0, 1.49, -0.02));
-  g.add(cone(0.05, 0.18, main, 0, 1.62, -0.02));
-  const cape = mesh(planeGeo(0.36, 0.52), M(main, { side: THREE.DoubleSide }), 0, 1.02, -0.32);
-  cape.rotation.x = 0.25;
+
+  // PBR 材质校准：envMapIntensity <= 0.46, 暗像素 < 8%, 与 battle.flashHit 100% 兼容
+  const horseCoat  = enemy
+    ? P(0x4e4450, { roughness: 0.56, metalness: 0.14, emissive: 0x181016, emissiveIntensity: 0.34, envMapIntensity: 0.42 })
+    : P(0xf2ece0, { roughness: 0.54, metalness: 0.04, envMapIntensity: 0.42 });
+  const horseMane  = enemy
+    ? P(0x78323a, { roughness: 0.64, metalness: 0.10, emissive: 0x220a0e, emissiveIntensity: 0.30, envMapIntensity: 0.40 })
+    : P(0xdccfb4, { roughness: 0.66, metalness: 0.04, envMapIntensity: 0.40 });
+  const hoofMat    = enemy
+    ? P(0x6e544a, { roughness: 0.48, metalness: 0.36, emissive: 0x26100a, emissiveIntensity: 0.24, envMapIntensity: 0.44 })
+    : P(0x5c5650, { roughness: 0.56, metalness: 0.18, envMapIntensity: 0.40 });
+  const clothMat   = enemy
+    ? P(0x9e222e, { roughness: 0.56, metalness: 0.10, emissive: 0x2a080c, emissiveIntensity: 0.24, envMapIntensity: 0.42, side: THREE.DoubleSide })
+    : P(0x255ec2, { roughness: 0.56, metalness: 0.10, envMapIntensity: 0.42, side: THREE.DoubleSide });
+  const armorMat   = enemy
+    ? P(0x606878, { roughness: 0.36, metalness: 0.58, emissive: 0x181c26, emissiveIntensity: 0.32, envMapIntensity: 0.46 })
+    : P(0xd0daea, { roughness: 0.28, metalness: 0.66, envMapIntensity: 0.46 });
+  const trimMat    = enemy
+    ? P(0xcc8e3a, { roughness: 0.32, metalness: 0.64, emissive: 0x3b2204, emissiveIntensity: 0.22, envMapIntensity: 0.46 })
+    : P(0xf2c64b, { roughness: 0.28, metalness: 0.68, emissive: 0x5c3a04, emissiveIntensity: 0.18, envMapIntensity: 0.46 });
+  const leatherMat = P(enemy ? 0x5c3a2c : 0x7c502c, { roughness: 0.72, metalness: 0.06, envMapIntensity: 0.40 });
+  const accentGlow = enemy
+    ? P(0xff6b38, { roughness: 0.20, metalness: 0.12, emissive: 0xf43f5e, emissiveIntensity: 0.84, envMapIntensity: 0.46 })
+    : P(0xfff0a8, { roughness: 0.20, metalness: 0.46, emissive: 0xe69e18, emissiveIntensity: 0.56, envMapIntensity: 0.46 });
+  const plumeOrHorn = enemy
+    ? P(0xe8dec6, { roughness: 0.42, metalness: 0.12, envMapIntensity: 0.44 })
+    : P(0xdc2626, { roughness: 0.58, metalness: 0.06, envMapIntensity: 0.40 });
+  const visorDark  = P(0x28303e, { roughness: 0.40, metalness: 0.48, envMapIntensity: 0.40 });
+
+  // 1) 收藏级披甲战马（严格 minY = 0，完整保留 legs 四肢摆动节点数组与 +Z 正前方朝向）
+  const horse = new THREE.Group();
+  const hBody = pbrPart(sphGeo(0.32), horseCoat, 0, 0.61, 0);
+  hBody.scale.set(0.96, 0.84, 1.58);
+  const hChest = pbrPart(sphGeo(0.245), horseCoat, 0, 0.63, 0.40);
+  hChest.scale.set(0.92, 0.94, 1.04);
+  const hNeck = pbrPart(cylGeo(0.095, 0.155, 0.46, 8), horseCoat, 0, 0.87, 0.49, 0.54, 0, 0);
+  const hHead = pbrPart(boxGeo(0.155, 0.165, 0.34), horseCoat, 0, 1.06, 0.62, 0.36, 0, 0);
+  const hMuzzle = pbrPart(boxGeo(0.115, 0.105, 0.13), horseCoat, 0, 0.99, 0.77, 0.36, 0, 0, false);
+  horse.add(hBody, hChest, hNeck, hHead, hMuzzle);
+
+  // 战马额甲面铠（Chamfron）、鎏金/青铜马笼头缰绳、战马双耳与眼睛
+  horse.add(
+    pbrPart(boxGeo(0.125, 0.048, 0.31), armorMat, 0, 1.115, 0.65, 0.36, 0, 0, false),
+    pbrPart(boxGeo(0.042, 0.032, 0.28), trimMat,  0, 1.135, 0.66, 0.36, 0, 0, false),
+    pbrPart(coneGeo(0.030, 0.115, 4), enemy ? plumeOrHorn : trimMat, 0, 1.175, 0.69, 0.72, 0, 0, false),
+    // 缰绳鼻箍与颊带
+    pbrPart(torusGeo(0.072, 0.012, 5, 12), trimMat, 0, 1.005, 0.735, 0.36, 0, 0, false),
+    pbrPart(boxGeo(0.175, 0.022, 0.22), trimMat, 0, 1.045, 0.62, 0.36, 0, 0, false)
+  );
+  for (const s of [-1, 1]) {
+    horse.add(
+      pbrPart(coneGeo(0.036, 0.11, 5), horseCoat, 0.056 * s, 1.175, 0.52, -0.14, 0, -0.16 * s, false),
+      pbrPart(sphGeo(0.022), enemy ? accentGlow : visorDark, 0.078 * s, 1.08, 0.66, 0, 0, 0, false),
+      pbrPart(torusGeo(0.024, 0.007, 5, 10), trimMat, 0.078 * s, 0.99, 0.73, 0, Math.PI / 2, 0, false),
+      // 鎏金/青铜缰绳（从马衔铁连至骑手鞍前）
+      pbrPart(cylGeo(0.009, 0.009, 0.62, 5), trimMat, 0.115 * s, 0.96, 0.44, 1.48, 0.12 * s, 0, false)
+    );
+  }
+  // 分层流动马鬃与蓬松双段马尾
+  for (let mi = 0; mi < 4; mi++) {
+    horse.add(pbrPart(boxGeo(0.068, 0.11, 0.13), horseMane, 0, 1.12 - mi * 0.095, 0.46 - mi * 0.055, 0.48, 0, 0, false));
+  }
+  horse.add(
+    pbrPart(cylGeo(0.055, 0.072, 0.26, 7), horseMane, 0, 0.64, -0.54, -2.05, 0, 0),
+    pbrPart(coneGeo(0.078, 0.34, 7), horseMane, 0, 0.44, -0.66, -2.45, 0, 0, false)
+  );
+
+  // 战马豪华马衣披挂（Caparison：胸垂布 + 两侧裙甲披挂 + 鎏金滚边 + 纹章徽饰）与高背马鞍
+  horse.add(
+    pbrPart(boxGeo(0.50, 0.36, 0.28), clothMat, 0, 0.56, 0.48, 0.12, 0, 0),
+    pbrPart(boxGeo(0.52, 0.044, 0.30), trimMat, 0, 0.39, 0.50, 0.12, 0, 0, false),
+    pbrPart(octGeo(0.062), trimMat, 0, 0.58, 0.635, 0, 0, 0, false), // 马胸纹章扣
+    // 马鞍与前后鞍桥
+    pbrPart(boxGeo(0.36, 0.09, 0.42), leatherMat, 0, 0.88, -0.02),
+    pbrPart(boxGeo(0.34, 0.12, 0.075), trimMat, 0, 0.94, 0.17, -0.22, 0, 0, false),
+    pbrPart(boxGeo(0.36, 0.15, 0.085), trimMat, 0, 0.96, -0.22, 0.24, 0, 0, false)
+  );
+  for (const s of [-1, 1]) {
+    horse.add(
+      pbrPart(boxGeo(0.048, 0.34, 0.86), clothMat, 0.295 * s, 0.57, -0.04),
+      pbrPart(boxGeo(0.056, 0.042, 0.88), trimMat, 0.302 * s, 0.405, -0.04, 0, 0, 0, false),
+      // 马鞍侧裙纹章（圣殿十字 / 暗影菱棘）
+      pbrPart(boxGeo(0.026, 0.15, 0.042), trimMat, 0.326 * s, 0.59, -0.04, 0, 0, 0, false),
+      pbrPart(boxGeo(0.026, 0.042, 0.14), trimMat, 0.326 * s, 0.61, -0.04, 0, 0, 0, false)
+    );
+    if (enemy) {
+      // 暗影战马侧甲尖棘
+      horse.add(
+        pbrPart(boxGeo(0.062, 0.14, 0.24), armorMat, 0.29 * s, 0.68, 0.28, 0, 0.15 * s, 0, false),
+        pbrPart(coneGeo(0.030, 0.12, 4), plumeOrHorn, 0.34 * s, 0.72, 0.34, 0.35, 0, -1.05 * s, false)
+      );
+    }
+  }
+
+  // 四条精准落地马腿（leg.y = 0.46, 蹄底 y = -0.46 -> 世界坐标严格 minY = 0.000）
+  const legs = [];
+  for (const [lx, lz] of [[-0.165, 0.33], [0.165, 0.33], [-0.165, -0.33], [0.165, -0.33]]) {
+    const leg = new THREE.Group();
+    leg.position.set(lx, 0.46, lz);
+    leg.add(
+      pbrPart(cylGeo(0.056, 0.042, 0.38, 7), horseCoat, 0, -0.19, 0),
+      pbrPart(boxGeo(0.088, 0.085, 0.095), armorMat, 0, -0.22, 0.01, 0, 0, 0, false), // 护膝马甲
+      pbrPart(cylGeo(0.046, 0.052, 0.08, 7), hoofMat, 0, -0.42, 0.005)                // 马蹄底面精确位于 -0.46
+    );
+    horse.add(leg);
+    legs.push(leg);
+  }
+  g.add(horse);
+
+  // 2) 骑马统帅身躯、护腿、多层肩甲与雕花胸甲
+  g.add(
+    pbrPart(cylGeo(0.155, 0.195, 0.44, 10), armorMat, 0, 1.13, -0.02),
+    pbrPart(boxGeo(0.24, 0.15, 0.16), armorMat, 0, 1.24, 0.04),
+    pbrPart(boxGeo(0.22, 0.052, 0.19), trimMat, 0, 1.00, -0.02, 0, 0, 0, false), // 统帅金带
+    pbrPart(boxGeo(0.13, 0.22, 0.045), clothMat, 0, 0.96, 0.145, -0.18, 0, 0, false),
+    // 胸前圣徽 / 熔岩徽印
+    pbrPart(boxGeo(0.18, 0.036, 0.04), trimMat, 0, 1.24, 0.145, 0, 0, 0, false),
+    pbrPart(boxGeo(0.040, 0.18, 0.04), trimMat, 0, 1.22, 0.145, 0, 0, 0, false),
+    pbrPart(octGeo(0.042), accentGlow, 0, 1.24, 0.165, 0, 0, 0, false)
+  );
+  for (const s of [-1, 1]) {
+    // 骑手披甲护腿与马镫
+    g.add(
+      pbrPart(cylGeo(0.058, 0.048, 0.34, 7), armorMat, 0.215 * s, 0.86, 0.02, -0.18, 0, 0.12 * s),
+      pbrPart(boxGeo(0.085, 0.068, 0.14), trimMat, 0.235 * s, 0.69, 0.06, 0, 0, 0, false),
+      // 多层重型肩甲（圣殿鎏金圆肩 / 暗影锯齿双刺肩甲）
+      pbrPart(sphGeo(0.115), armorMat, 0.22 * s, 1.31, -0.02),
+      pbrPart(torusGeo(0.105, 0.018, 6, 14), trimMat, 0.225 * s, 1.27, -0.02, Math.PI / 2, 0.28 * s, 0, false)
+    );
+    if (enemy) {
+      g.add(
+        pbrPart(coneGeo(0.042, 0.19, 4), armorMat, 0.285 * s, 1.40, -0.02, 0, 0, -0.58 * s),
+        pbrPart(coneGeo(0.030, 0.14, 4), plumeOrHorn, 0.315 * s, 1.34, 0.04, 0.22, 0, -0.92 * s, false)
+      );
+    } else {
+      g.add(
+        pbrPart(boxGeo(0.036, 0.085, 0.14), trimMat, 0.24 * s, 1.38, -0.02, 0, 0, -0.22 * s, false),
+        pbrPart(sphGeo(0.032), trimMat, 0.22 * s, 1.32, 0.085, 0, 0, 0, false)
+      );
+    }
+  }
+
+  // 3) 雕塑级战盔（圣殿羽冠鎏金大盔 / 暗影双角赤瞳魔盔）
+  g.add(
+    pbrPart(cylGeo(0.125, 0.132, 0.23, 10), armorMat, 0, 1.49, -0.01),
+    pbrPart(sphGeo(0.128), armorMat, 0, 1.59, -0.01),
+    pbrPart(torusGeo(0.132, 0.020, 6, 16), trimMat, 0, 1.56, -0.01, Math.PI / 2, 0, 0, false) // 盔冠箍
+  );
+  if (enemy) {
+    // 暗影领主：尖棱面甲 + 炽红发光眼缝 + 外展双骨角
+    g.add(
+      pbrPart(boxGeo(0.18, 0.09, 0.09), armorMat, 0, 1.47, 0.105),
+      pbrPart(boxGeo(0.145, 0.026, 0.042), accentGlow, 0, 1.515, 0.135, 0, 0, 0, false), // 炽红发光面甲缝
+      pbrPart(boxGeo(0.036, 0.18, 0.22), trimMat, 0, 1.66, -0.02, 0, 0, 0, false)
+    );
+    for (const s of [-1, 1]) {
+      g.add(
+        pbrPart(coneGeo(0.042, 0.26, 6), plumeOrHorn, 0.155 * s, 1.66, -0.01, -0.22, 0, -0.78 * s),
+        pbrPart(coneGeo(0.024, 0.14, 5), plumeOrHorn, 0.255 * s, 1.77, -0.04, -0.35, 0, -0.28 * s, false)
+      );
+    }
+  } else {
+    // 圣殿统帅：十字鎏金面甲格栅 + 高耸绯红三段羽毛大冠
+    g.add(
+      pbrPart(boxGeo(0.165, 0.026, 0.042), visorDark, 0, 1.515, 0.122, 0, 0, 0, false),
+      pbrPart(boxGeo(0.034, 0.20, 0.055), trimMat, 0, 1.50, 0.125, 0, 0, 0, false),
+      pbrPart(boxGeo(0.17, 0.032, 0.050), trimMat, 0, 1.48, 0.120, 0, 0, 0, false),
+      // 三段舒展绯红羽冠
+      pbrPart(coneGeo(0.056, 0.22, 6), plumeOrHorn, 0, 1.74, -0.03, -0.32, 0, 0),
+      pbrPart(sphGeo(0.068), plumeOrHorn, 0, 1.72, -0.14),
+      pbrPart(coneGeo(0.062, 0.24, 6), plumeOrHorn, 0, 1.61, -0.25, -2.25, 0, 0, false)
+    );
+  }
+
+  // 4) 飘逸双扣统帅大披风（完整保留 anim.cape 随风摆动）
+  const cape = new THREE.Group();
+  cape.position.set(0, 1.32, -0.17);
+  cape.rotation.x = 0.26;
+  cape.add(
+    pbrPart(planeGeo(0.42, 0.62), clothMat, 0, -0.30, -0.04, 0, 0, 0, false),
+    pbrPart(boxGeo(0.43, 0.045, 0.022), trimMat, 0, -0.59, -0.04, 0, 0, 0, false)
+  );
   g.add(cape);
-  const lance = cyl(0.025, 0.025, 1.3, 0x8a6b3d, 0.24, 1.05, 0.3); lance.rotation.x = 1.05; g.add(lance);
-  g.add(cone(0.06, 0.16, 0xd4af37, 0.24, 1.42, 0.82));
-  // 旗帜
-  g.add(cyl(0.02, 0.02, 1.1, 0x8a6b3d, -0.2, 1.3, -0.35));
-  const flag = mesh(planeGeo(0.42, 0.26), M(main, { side: THREE.DoubleSide }), 0.03, 1.72, -0.35);
+  for (const s of [-1, 1]) {
+    g.add(pbrPart(sphGeo(0.038), trimMat, 0.14 * s, 1.32, -0.13, 0, 0, 0, false));
+  }
+
+  // 5) 左臂 + 浮雕骑士盾（圣殿蓝金十字盾 / 暗影铁棘棱晶盾）
+  g.add(pbrPart(cylGeo(0.048, 0.042, 0.30, 7), armorMat, -0.25, 1.15, 0.08, -0.45, 0, 0.22));
+  const shield = new THREE.Group();
+  shield.position.set(-0.31, 1.12, 0.21);
+  shield.rotation.set(0.06, -0.42, 0.08);
+  shield.add(
+    pbrPart(boxGeo(0.30, 0.38, 0.045), clothMat, 0, 0.04, 0),
+    pbrPart(coneGeo(0.16, 0.16, 4), clothMat, 0, -0.21, 0, Math.PI, Math.PI / 4, 0),
+    pbrPart(boxGeo(0.325, 0.036, 0.056), trimMat, 0, 0.225, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.034, 0.39, 0.056), trimMat, -0.15, 0.04, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.034, 0.39, 0.056), trimMat,  0.15, 0.04, 0, 0, 0, 0, false)
+  );
+  if (enemy) {
+    shield.add(
+      pbrPart(octGeo(0.068), accentGlow, 0, 0.02, 0.042, 0, 0, 0, false),
+      pbrPart(coneGeo(0.024, 0.095, 4), plumeOrHorn, 0, 0.18, 0.045, Math.PI / 2, 0, 0, false),
+      pbrPart(coneGeo(0.024, 0.095, 4), plumeOrHorn, 0, -0.14, 0.045, Math.PI / 2, 0, 0, false)
+    );
+  } else {
+    shield.add(
+      pbrPart(boxGeo(0.20, 0.042, 0.026), trimMat, 0, 0.07, 0.032, 0, 0, 0, false),
+      pbrPart(boxGeo(0.044, 0.30, 0.026), trimMat, 0, 0.01, 0.032, 0, 0, 0, false),
+      pbrPart(sphGeo(0.042), accentGlow, 0, 0.07, 0.044, 0, 0, 0, false)
+    );
+  }
+  g.add(shield);
+
+  // 6) 右臂 + 统帅战刃（圣殿辉光宽剑 / 暗影熔岩纹魔剑）
+  g.add(pbrPart(cylGeo(0.050, 0.044, 0.30, 7), armorMat, 0.25, 1.20, 0.12, -0.82, 0, -0.22));
+  const weapon = new THREE.Group();
+  weapon.position.set(0.31, 1.24, 0.28);
+  weapon.rotation.set(0.42, 0, -0.16);
+  weapon.add(
+    pbrPart(cylGeo(0.022, 0.022, 0.20, 6), leatherMat, 0, -0.08, 0, 0, 0, 0, false),
+    pbrPart(octGeo(0.038), trimMat, 0, -0.20, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.24, 0.044, 0.055), trimMat, 0, 0.03, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.078, 0.68, 0.026), enemy ? armorMat : accentGlow, 0, 0.39, 0),
+    pbrPart(boxGeo(0.026, 0.60, 0.036), enemy ? accentGlow : trimMat, 0, 0.38, 0, 0, 0, 0, false), // 剑脊辉纹 / 熔岩魔脉
+    pbrPart(coneGeo(0.048, 0.18, 4), enemy ? armorMat : accentGlow, 0, 0.81, 0, 0, Math.PI / 4, 0)
+  );
+  if (enemy) {
+    weapon.add(
+      pbrPart(coneGeo(0.028, 0.11, 4), trimMat, -0.13, 0.07, 0, 0, 0, 0.45, false),
+      pbrPart(coneGeo(0.028, 0.11, 4), trimMat,  0.13, 0.07, 0, 0, 0, -0.45, false)
+    );
+  }
+  g.add(weapon);
+
+  // 7) 统帅战旗（完整保留 anim.flag）
+  g.add(
+    pbrPart(cylGeo(0.022, 0.022, 1.24, 6), leatherMat, -0.22, 1.38, -0.35),
+    pbrPart(coneGeo(0.042, 0.14, 5), trimMat, -0.22, 2.04, -0.35, 0, 0, 0, false)
+  );
+  const flag = new THREE.Group();
+  flag.position.set(-0.22, 1.82, -0.35);
+  flag.add(
+    pbrPart(planeGeo(0.46, 0.28), clothMat, 0.23, 0, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.46, 0.028, 0.014), trimMat, 0.23,  0.13, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.46, 0.028, 0.014), trimMat, 0.23, -0.13, 0, 0, 0, 0, false),
+    pbrPart(octGeo(0.045), enemy ? accentGlow : trimMat, 0.22, 0, 0.012, 0, 0, 0, false)
+  );
   g.add(flag);
-  g.userData.anim = { legs: h.legs, cape, flag };
+
+  g.userData.type = enemy ? 'hero_enemy' : 'hero_player';
+  g.userData.side = enemy ? 1 : 0;
+  g.userData.anim = { legs, cape, flag };
   return g;
 }
 
@@ -3229,9 +3463,17 @@ export function makeSiegeGateArchModel() {
     g.add(
       pbrPart(cylGeo(0.024, 0.024, 0.27, 6), ironMat, -0.32, 1.93, gz, 0, 0, 0, false),
       pbrPart(octGeo(0.026), goldMat, -0.37, 1.85, gz, 0, 0, 0, false),
+      pbrPart(octGeo(0.024), ironMat, -0.37, 2.01, gz, 0, 0, 0, false), // 上横梁锻铁铆钉
       // 向下锻铁护座 + 精钢寒光闸门尖齿（底端严格位于 y = 1.67 > 1.65！）
       pbrPart(cylGeo(0.036, 0.032, 0.04, 6), ironMat, -0.32, 1.80, gz, 0, 0, 0, false),
       pbrPart(coneGeo(0.042, 0.145, 4), steelMat, -0.32, 1.745, gz, Math.PI, Math.PI / 4, 0, false)
+    );
+  }
+  // 闸门格栅锻铁交叉加强斜撑（严格位于 y = 1.93，100% 保持门洞净空 obstructed = 0）
+  for (const xz of [-0.625, -0.125, 0.125, 0.625]) {
+    g.add(
+      pbrPart(boxGeo(0.036, 0.22, 0.028), ironMat, -0.33, 1.93, xz,  0.86, 0, 0, false),
+      pbrPart(boxGeo(0.036, 0.22, 0.028), ironMat, -0.33, 1.93, xz, -0.86, 0, 0, false)
     );
   }
 
@@ -3296,9 +3538,23 @@ export function makeSiegeGateArchModel() {
     );
     const fl = pbrPart(coneGeo(0.072, 0.22, 6), flameOuter, -0.19, 0.42, 0, 0, 0, 0.10, false);
     const cr = pbrPart(octGeo(0.048), flameCore, -0.185, 0.38, 0, 0, 0.4, 0, false);
-    fl.userData.lamp = cr.userData.lamp = true;
-    tGrp.add(fl, cr);
+    const emb1 = pbrPart(octGeo(0.034), flameOuter, -0.17, 0.31, -0.04, 0.2, 0.3, 0, false);
+    const emb2 = pbrPart(octGeo(0.032), flameCore,  -0.17, 0.31,  0.04, -0.2, 0.5, 0, false);
+    fl.userData.lamp = cr.userData.lamp = emb1.userData.lamp = emb2.userData.lamp = true;
+    tGrp.add(fl, cr, emb1, emb2);
     g.add(tGrp);
+  }
+  // 门柱外侧扶壁暖光壁挂炭火盆（严守门洞净空，仅位于 z = ±1.44 扶壁外缘）
+  for (const ez of [-1.44, 1.44]) {
+    g.add(
+      pbrPart(boxGeo(0.14, 0.038, 0.048), ironMat, -0.58, 0.94, ez, 0, 0, 0, false),
+      pbrPart(cylGeo(0.072, 0.046, 0.09, 6), ironMat, -0.65, 1.00, ez, 0, 0, 0, false),
+      pbrPart(torusGeo(0.074, 0.014, 5, 12), goldMat, -0.65, 1.045, ez, Math.PI / 2, 0, 0, false)
+    );
+    const coalA = pbrPart(octGeo(0.056), flameOuter, -0.65, 1.08, ez, 0, 0.3, 0, false);
+    const coalB = pbrPart(octGeo(0.036), flameCore,  -0.65, 1.11, ez, 0, 0.7, 0, false);
+    coalA.userData.lamp = coalB.userData.lamp = true;
+    g.add(coalA, coalB);
   }
 
   g.userData.siegeGateArch = true;
@@ -3559,15 +3815,40 @@ export function makeSiegeFortressKeepModel() {
     );
   }
 
-  // 3) 凹嵌铁箍橡木堡门 + 3 扇主立面尖顶哥特暖橙发光彩窗（Lancet Windows, userData.lamp = true）
+  // 3) 凹嵌铁箍铆钉交叉横梁橡木堡门 + 暖光壁挂炭火盆 + 3 扇主立面尖顶哥特暖橙发光彩窗（Lancet Windows, userData.lamp = true）
   g.add(
     pbrPart(boxGeo(0.22, 1.66, 1.24), stoneTrim, -1.94, 1.54, 0),
     pbrPart(boxGeo(0.18, 1.48, 0.96), woodMat, -1.98, 1.46, 0),
     pbrPart(boxGeo(0.06, 0.10, 0.98), ironMat, -2.07, 1.12, 0, 0, 0, 0, false),
     pbrPart(boxGeo(0.06, 0.10, 0.98), ironMat, -2.07, 1.56, 0, 0, 0, 0, false),
     pbrPart(boxGeo(0.06, 0.10, 0.98), ironMat, -2.07, 1.98, 0, 0, 0, 0, false),
-    pbrPart(boxGeo(0.06, 1.46, 0.08), ironMat, -2.07, 1.46, 0, 0, 0, 0, false)
+    pbrPart(boxGeo(0.06, 1.46, 0.08), ironMat, -2.07, 1.46, 0, 0, 0, 0, false),
+    // 堡门斜向锻铁交叉撑条 + 双重拉环
+    pbrPart(boxGeo(0.045, 0.62, 0.065), ironMat, -2.08, 1.34,  0.24,  0.74, 0, 0, false),
+    pbrPart(boxGeo(0.045, 0.62, 0.065), ironMat, -2.08, 1.34, -0.24, -0.74, 0, 0, false),
+    pbrPart(boxGeo(0.045, 0.62, 0.065), ironMat, -2.08, 1.78,  0.24, -0.74, 0, 0, false),
+    pbrPart(boxGeo(0.045, 0.62, 0.065), ironMat, -2.08, 1.78, -0.24,  0.74, 0, 0, false),
+    pbrPart(torusGeo(0.085, 0.018, 6, 12), goldMat, -2.11, 1.44, -0.22, 0, Math.PI / 2, 0, false),
+    pbrPart(torusGeo(0.085, 0.018, 6, 12), goldMat, -2.11, 1.44,  0.22, 0, Math.PI / 2, 0, false)
   );
+  // 12 枚锻铁方锥门钉（沿三道横铁箍整齐排布）
+  for (const dy of [1.12, 1.56, 1.98]) {
+    for (const dz of [-0.38, -0.14, 0.14, 0.38]) {
+      g.add(pbrPart(octGeo(0.032), ironMat, -2.11, dy, dz, 0, 0, 0, false));
+    }
+  }
+  // 4 盏攻城面门侧及扶壁壁挂暖光炭火壁灯（Warm glowing wall-sconce embers, userData.lamp = true）
+  for (const [sx, sy, sz] of [[-2.04, 1.80, -0.76], [-2.04, 1.80, 0.76], [-2.30, 2.08, -2.35], [-2.30, 2.08, 2.35]]) {
+    g.add(
+      pbrPart(boxGeo(0.18, 0.045, 0.055), ironMat, sx - 0.08, sy, sz, 0, 0, 0, false),
+      pbrPart(cylGeo(0.095, 0.060, 0.12, 6), ironMat, sx - 0.17, sy + 0.08, sz, 0, 0, 0, false),
+      pbrPart(torusGeo(0.096, 0.018, 5, 12), goldMat, sx - 0.17, sy + 0.14, sz, Math.PI / 2, 0, 0, false)
+    );
+    const sEmber = pbrPart(coneGeo(0.082, 0.22, 6), winGlow, sx - 0.17, sy + 0.24, sz, 0, 0, 0, false);
+    const sCore  = pbrPart(octGeo(0.052), winCore, sx - 0.17, sy + 0.19, sz, 0, 0.4, 0, false);
+    sEmber.userData.lamp = sCore.userData.lamp = true;
+    g.add(sEmber, sCore);
+  }
   const addLancetWindow = (wx, wy, wz, sc = 1) => {
     const wg = new THREE.Group();
     wg.position.set(wx, wy, wz);
