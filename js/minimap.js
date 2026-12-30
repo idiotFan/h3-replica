@@ -113,6 +113,60 @@ const SIZE = 168;
 const px0 = v => Math.round(v);
 const px05 = v => Math.round(v) + 0.5;
 
+// Wave 38：一次性缓存的 64×64 典藏陈年羊皮纸未探索迷雾（Terra Incognita）微纤肌理贴片（零每帧分配，仅限 >=260px 展开战略沙盘）
+let _VELLUM_FOG_GRAIN_CANVAS = null;
+function getVellumFogGrainCanvas() {
+  if (_VELLUM_FOG_GRAIN_CANVAS) return _VELLUM_FOG_GRAIN_CANVAS;
+  const cv = document.createElement('canvas');
+  cv.width = 64;
+  cv.height = 64;
+  const g = cv.getContext('2d');
+  if (g) {
+    let seed = 0x51a7c3d9;
+    const rnd = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    // 1) 柔和均匀的陈年羊皮纸微短纤维交织（2~6px 均质低方差微丝，杜绝 64px 重复块感，跨边缘无缝平铺）
+    g.lineWidth = 1;
+    for (let i = 0; i < 92; i++) {
+      const horiz = (i % 2 === 0);
+      const x = Math.floor(rnd() * 64) + 0.5;
+      const y = Math.floor(rnd() * 64) + 0.5;
+      const len = 2 + Math.floor(rnd() * 4);
+      const a = (0.16 + rnd() * 0.14).toFixed(2);
+      g.strokeStyle = rnd() > 0.30
+        ? `rgba(232, 212, 170, ${a})`
+        : `rgba(190, 168, 130, ${a})`;
+      for (const ox of [-64, 0, 64]) {
+        for (const oy of [-64, 0, 64]) {
+          g.beginPath();
+          if (horiz) {
+            g.moveTo(x + ox, y + oy);
+            g.lineTo(x + ox + len, y + oy + (rnd() - 0.5) * 0.8);
+          } else {
+            g.moveTo(x + ox, y + oy);
+            g.lineTo(x + ox + (rnd() - 0.5) * 0.8, y + oy + len);
+          }
+          g.stroke();
+        }
+      }
+    }
+    // 2) 细密匀称的纸浆微粒与柔和纤维谷影（博物馆级手作羊皮纸触感，零周期条纹）
+    for (let i = 0; i < 240; i++) {
+      const px = Math.floor(rnd() * 64);
+      const py = Math.floor(rnd() * 64);
+      const bright = rnd() > 0.42;
+      g.fillStyle = bright
+        ? `rgba(244, 226, 188, ${(0.14 + rnd() * 0.16).toFixed(2)})`
+        : `rgba(10, 8, 6, ${(0.18 + rnd() * 0.18).toFixed(2)})`;
+      g.fillRect(px, py, 1, 1);
+    }
+  }
+  _VELLUM_FOG_GRAIN_CANVAS = cv;
+  return cv;
+}
+
 function drawDiamond(c, x, y, r) {
   c.beginPath();
   c.moveTo(x, y - r);
@@ -1495,11 +1549,37 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   }
   // 3) 战争迷雾遮罩（水格透明）
   let fogFrontierEdges = 0;
+  let vellumFogGrainDrawn = false;
   if (exp && !opts.revealAll) {
+    let hasUnexploredLand = false;
     c.fillStyle = '#0a0e1a';
     for (let x = 0; x < MAP.W; x++) for (let y = 0; y < MAP.H; y++) {
       if (!exp[x][y] && !isWater(x, y)) {
+        hasUnexploredLand = true;
         c.fillRect(Math.floor(x * sx), Math.floor(y * sy), Math.ceil(sx), Math.ceil(sy));
+      }
+    }
+    // 3a) Wave 38：展开战略沙盘 (>=260px) 专属陈年羊皮纸未探索区（Terra Incognita）微纤肌理叠加（一次性 64×64 缓存贴片，+0 每帧分配，无缝裁剪杜绝格缝，紧凑 168px 严格不触碰）
+    if (Math.min(W, H) >= 260 && hasUnexploredLand) {
+      let pat = c.__vellumFogPattern;
+      if (!pat) {
+        pat = c.createPattern(getVellumFogGrainCanvas(), 'repeat');
+        c.__vellumFogPattern = pat;
+      }
+      if (pat) {
+        c.save();
+        c.beginPath();
+        for (let x = 0; x < MAP.W; x++) for (let y = 0; y < MAP.H; y++) {
+          if (!exp[x][y] && !isWater(x, y)) {
+            c.rect(Math.floor(x * sx), Math.floor(y * sy), Math.ceil(sx), Math.ceil(sy));
+          }
+        }
+        c.clip();
+        c.globalAlpha = 0.068;
+        c.fillStyle = pat;
+        c.fillRect(0, 0, W, H);
+        c.restore();
+        vellumFogGrainDrawn = true;
       }
     }
     // 3b) Wave 23：全屏战略沙盘 (>=260px) 专属文艺复兴古海图手绘云弧扇贝与微点缀未探索疆界（严守零透雾，仅在已探索与未探索迷雾交界处柔化过渡）
@@ -3252,5 +3332,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     frontierCrossings: atlasFrontierCrossings.map(fc => ({ x: fc.x - 4, y: fc.y - 4, w: 8, h: 8 })),
   } : null;
   c.restore();
-  return { width: W, height: H, subPixelSnapped: true, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, subPixelSnapped: true, vellumFogGrainDrawn, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
