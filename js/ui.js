@@ -2525,6 +2525,8 @@ export class UI {
       const act = document.activeElement;
       if (act.id) rerenderFocusKey = { type: 'id', val: act.id };
       else if (act.dataset?.tab) rerenderFocusKey = { type: 'attr', attr: 'data-tab', val: act.dataset.tab };
+      else if (act.dataset?.ct) rerenderFocusKey = { type: 'attr', attr: 'data-ct', val: act.dataset.ct };
+      else if (act.dataset?.helpTab) rerenderFocusKey = { type: 'attr', attr: 'data-help-tab', val: act.dataset.helpTab };
       else if (act.dataset?.wmf) rerenderFocusKey = { type: 'attr', attr: 'data-wmf', val: act.dataset.wmf };
       else {
         const list = [...this.els.modalBox.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')];
@@ -5132,7 +5134,7 @@ export class UI {
   // ---------- 经典 H3 大地图右键快捷侦察弹窗（不消耗移动力，即时查看敌情/奇观/宝物详情） ----------
   openMapObjectInspect(obj, state, myPow = 0, foePow = 0, opts = null) {
     if (!obj) return;
-    playRichSfx('ui_tab');
+    if (!this._isRerenderingModal) playRichSfx('ui_tab');
     const en = getLang() === 'en';
     let title = i18nT('scout.title', '地图目标侦察'), subHead = '', medalHtml = `<span class="scout-medallion is-gold">${icon('eye', 22)}</span>`, body = '';
     if (obj.kind === 'monster' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle') {
@@ -5316,13 +5318,14 @@ export class UI {
     const casBtn = $('btn-inspect-castle');
     if (casBtn && opts?.onEnterCastle) casBtn.onclick = () => { this.closeModal(); opts.onEnterCastle(); };
     $('btn-close-modal').onclick = () => this.closeModal();
+    this._modalRerender = () => this.openMapObjectInspect(obj, state, myPow, foePow, opts);
   }
 
   // ---------- 兵种详情卡片弹窗（点击英雄栏部队徽章立即查阅） ----------
   openUnitInspect(unitType, count = 0) {
     const u = UNITS[unitType];
     if (!u) return;
-    playRichSfx('ui_tab');
+    if (!this._isRerenderingModal) playRichSfx('ui_tab');
     const en = getLang() === 'en';
     const uDisp = unitName(unitType, u.name);
     const traits = (UNIT_TRAITS[unitType] || []).map(tr =>
@@ -5358,6 +5361,7 @@ export class UI {
        <div class="modal-btns"><button type="button" id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button></div>`
     );
     $('btn-close-modal').onclick = () => this.closeModal();
+    this._modalRerender = () => this.openUnitInspect(unitType, count);
   }
 
   // ---------- 百科图鉴（兵种六维条/法术含冒险魔法/宝物4套装/17奇观/10传奇英雄 + 实时搜索） ----------
@@ -5947,6 +5951,7 @@ export class UI {
       this.els.modalBox.querySelectorAll('[data-help-tab]').forEach(btn => {
         btn.onclick = () => { guideTab = btn.dataset.helpTab || 'all'; playRichSfx('parchment'); render(); };
       });
+      this._modalRerender = render;
     };
     render();
   }
@@ -5992,6 +5997,7 @@ export class UI {
         }
       };
     });
+    this._modalRerender = () => this.openKingdomEvent(ev, state, onPick);
   }
 
   // ---------- 宝箱二选一（经典 H3 金币 vs 经验） ----------
@@ -6020,6 +6026,7 @@ export class UI {
     );
     $('chest-gold').onclick = () => { playUiSfx('choice_pick'); this.closeModal(); onPick('gold'); };
     $('chest-xp').onclick = () => { playUiSfx('choice_pick'); this.closeModal(); onPick('xp'); };
+    this._modalRerender = () => this.openChestChoice(goldAmt, xpAmt, onPick);
   }
 
   // ---------- 角斗场二选一（永久 +2 攻 vs +2 防） ----------
@@ -6048,6 +6055,7 @@ export class UI {
     );
     $('arena-atk').onclick = () => { playUiSfx('choice_pick'); this.closeModal(); onPick('atk'); };
     $('arena-def').onclick = () => { playUiSfx('choice_pick'); this.closeModal(); onPick('def'); };
+    this._modalRerender = () => this.openArenaChoice(onPick);
   }
 
   // ---------- 经典 H3 第 18 大地标【先知任务神龛】动态王国悬赏弹窗 ----------
@@ -6113,6 +6121,7 @@ export class UI {
     const ac = $('seer-accept');
     if (ac) ac.onclick = () => { this.closeModal(); this.toast(en ? '📜 Seer Quest pinned to Campaign Goals!' : '📜 已将先知委托记入右上角战役目标！', 'good'); };
     $('btn-close-modal').onclick = () => this.closeModal();
+    this._modalRerender = () => this.openSeerHut(obj, state, onClaim);
   }
 
   openDragonUtopiaConfirm(onEnter) {
@@ -6133,6 +6142,7 @@ export class UI {
     );
     $('utopia-enter').onclick = () => { this.closeModal(); onEnter?.(); };
     $('utopia-leave').onclick = () => this.closeModal();
+    this._modalRerender = () => this.openDragonUtopiaConfirm(onEnter);
   }
 
   // ---------- 远古失落宝库探险确认弹窗 ----------
@@ -6154,6 +6164,7 @@ export class UI {
     );
     $('vault-enter').onclick = () => { this.closeModal(); onEnter(); };
     $('vault-leave').onclick = () => this.closeModal();
+    this._modalRerender = () => this.openVaultConfirm(onEnter);
   }
 
   // ---------- 帝国魔法学院（经典 H3 4 门精选课程付费进修，每英雄限修 1 门） ----------
@@ -6210,6 +6221,7 @@ export class UI {
         if (onLearn?.(btn.dataset.univ, fee)) this.closeModal();
       };
     });
+    this._modalRerender = () => this.openUniversity(obj, state, onLearn);
   }
 
   // ---------- 暗影佣兵营地（雇佣中立异族部队：恶狼 / 兽人 / 幽灵） ----------
@@ -6266,6 +6278,7 @@ export class UI {
           render();
         };
       });
+      this._modalRerender = render;
     };
     render();
   }
@@ -6318,6 +6331,7 @@ export class UI {
       };
       $('dw-1').onclick = () => hire(1);
       $('dw-all').onclick = () => hire(afford);
+      this._modalRerender = render;
     };
     render();
   }
@@ -6379,80 +6393,87 @@ export class UI {
   openLevelUp(hero, onPick) { return this.openSkillChoice(hero, onPick); }
   openLevelUpModal(hero, onPick) { return this.openSkillChoice(hero, onPick); }
   openSkillChoice(hero, onPick) {
-    const en = getLang() === 'en';
     const available = Object.entries(SKILLS).filter(([k, s]) => (hero.skills?.[k] || 0) < s.max);
-    const learnedList = Object.entries(hero.skills || {}).filter(([, v]) => v > 0);
-    const gmTag = i18nT('skill.gmTag', '✦ 宗师质变');
-    const gmReady = i18nT('skill.gmReady', '✦ 本次解锁宗师质变');
-    const curLv = Math.max(1, Number(hero.level) || 2);
-    const gain = hero._lastLevelGain && hero._lastLevelGain.to === curLv
-      ? hero._lastLevelGain
-      : { from: Math.max(1, curLv - 1), to: curLv, atk: curLv % 2 ? 1 : 0, def: curLv % 2 ? 0 : 1, mpMax: 2 };
-    let cards;
-    if (!available.length) {
-      // 全 8 技能登峰造极后的无限神话进阶三选一（杜绝后期技能点卡死！）
-      const mythic = [
-        { k: '__atk', icon: 'sword', name: en ? 'Warlord Temper (Mythic)' : '战神淬炼（神话进阶）', desc: en ? 'All skills mastered! Permanently grants Hero Attack +1.' : '全技能已臻宗师！永久提升英雄攻击力 +1，率军无坚不摧！' },
-        { k: '__def', icon: 'shield', name: en ? 'Aegis Bastion (Mythic)' : '圣盾铁壁（神话进阶）', desc: en ? 'All skills mastered! Permanently grants Hero Defense +1.' : '全技能已臻宗师！永久提升英雄防御力 +1，全军固若金汤！' },
-        { k: '__mp',  icon: 'book',   name: en ? 'Astral Wellspring (Mythic)' : '星泉启迪（神话进阶）', desc: en ? 'All skills mastered! Permanently grants +4 Max MP & restores 4 MP.' : '全技能已臻宗师！永久提升魔力上限 +4 并立即回复 4 点魔力！' },
-      ];
-      cards = mythic.map((m, idx) => `<div class="skill-card skill-card-gm" role="tab" tabindex="0" aria-label="${idx + 1}. ${m.name}" data-skill="${m.k}" data-skill-num="${idx + 1}">
-        <div class="sk-gm-ribbon">${gmTag}</div>
-        <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${icon(m.icon, 17)} ${m.name}</div>
-        <div class="sk-prog-preview is-gm"><span class="sk-delta-pill is-gm">${i18nT('lv.mythicDelta', '满级 → ★+1')}</span><span class="sk-card-pips" style="margin:0">${this._renderSkillPips(3, 3, 3)}</span></div>
-        <div class="skill-desc">${m.desc}</div>
-        <div class="sk-gm-perk-box">${i18nT('lv.mythicPerk', '★ 传奇统帅终极属性突破')}</div>
-      </div>`).join('');
-    } else {
-      const shuffled = available.sort(() => Math.random() - 0.5).slice(0, 3);
-      cards = shuffled.map(([k, s], idx) => {
-        const cur = hero.skills?.[k] || 0;
-        const sm = SKILL_META[k] || {};
-        const willMax = cur + 1 >= s.max;
-        const sNm = skillName(k, s.name);
-        const sDesc = skillDesc(k, s.desc);
-        const pTitle = skillPerkTitle(k, sm.perkTitle || '');
-        const pDesc = skillPerkDesc(k, sm.perkDesc || '');
-        const progHtml = this._renderMasteryTransition(cur, s.max);
-        return `<div class="skill-card ${willMax ? 'skill-card-gm' : ''}" role="tab" tabindex="0" aria-label="${idx + 1}. ${sNm} Lv.${cur} → Lv.${cur + 1}" data-skill="${k}" data-skill-num="${idx + 1}">
-          ${willMax ? `<div class="sk-gm-ribbon">${gmTag}${pTitle ? ` · ${pTitle}` : ''}</div>` : ''}
-          <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${icon(sm.icon || 'star', 17)} ${sNm}<small>${en ? ` (${cur}/${s.max})` : `（${cur}/${s.max}）`}</small></div>
-          ${progHtml}
-          <div class="skill-desc">${sDesc}</div>
-          ${pDesc
-            ? (willMax
-                ? `<div class="sk-gm-perk-box"><b>${gmReady}${en ? ': ' : '：'}</b>${pDesc}</div>`
-                : `<div class="sk-gm-preview">◇ ${pDesc}</div>`)
-            : ''}
-        </div>`;
-      }).join('');
-    }
-    const statBadgesHtml = `
-      <span class="lv-stat-pill ${gain.atk > 0 ? 'has-gain' : ''}">⚔ ${i18nT('hero.atk', '攻')} <b>${hero.atk ?? 1}</b>${gain.atk > 0 ? ` <span class="lv-gain-delta">+${gain.atk}</span>` : ''}</span>
-      <span class="lv-stat-pill ${gain.def > 0 ? 'has-gain' : ''}">🛡 ${i18nT('hero.def', '防')} <b>${hero.def ?? 1}</b>${gain.def > 0 ? ` <span class="lv-gain-delta">+${gain.def}</span>` : ''}</span>
-      <span class="lv-stat-pill ${gain.mpMax > 0 ? 'has-gain' : ''}">✦ ${i18nT('hero.mp', '魔法')} <b>${hero.mpMax ?? 10}</b>${gain.mpMax > 0 ? ` <span class="lv-gain-delta">+${gain.mpMax}</span>` : ''}</span>`;
-    const learnedHtml = learnedList.length
-      ? `<div class="lv-learned-strip"><span>${i18nT('lv.learned', '当前已习得')}${en ? ':' : '：'}</span>${learnedList.map(([k, v]) => { const nk = normalizeSkillKey(k); return `<span class="lv-learned-chip">${skillName(nk, SKILLS[nk]?.name || '')} Lv.${v}</span>`; }).join('')}</div>`
-      : '';
-    this.openModal(
-      `<div class="modal-title">${icon('star', 20)} ${i18nT('lv.title', '英雄升级 · 三选一专精')}</div>
-       <div class="lv-crest-banner">
-         <div class="lv-portrait-ring">${heroPortrait(hero.classId, 44)}</div>
-         <div class="lv-crest-main">
-           <div class="lv-crest-top">
-             <span class="lv-hero-name">${heroShortName(hero)}</span>
-             <span class="lv-advance-pill"><span>Lv.${gain.from}</span><span class="lv-arrow">→</span><span>Lv.${gain.to}</span></span>
+    const pickedKeys = available.length
+      ? available.sort(() => Math.random() - 0.5).slice(0, 3).map(([k]) => k)
+      : [];
+    const render = () => {
+      const en = getLang() === 'en';
+      const learnedList = Object.entries(hero.skills || {}).filter(([, v]) => v > 0);
+      const gmTag = i18nT('skill.gmTag', '✦ 宗师质变');
+      const gmReady = i18nT('skill.gmReady', '✦ 本次解锁宗师质变');
+      const curLv = Math.max(1, Number(hero.level) || 2);
+      const gain = hero._lastLevelGain && hero._lastLevelGain.to === curLv
+        ? hero._lastLevelGain
+        : { from: Math.max(1, curLv - 1), to: curLv, atk: curLv % 2 ? 1 : 0, def: curLv % 2 ? 0 : 1, mpMax: 2 };
+      let cards;
+      if (!pickedKeys.length) {
+        // 全 8 技能登峰造极后的无限神话进阶三选一（杜绝后期技能点卡死！）
+        const mythic = [
+          { k: '__atk', icon: 'sword', name: en ? 'Warlord Temper (Mythic)' : '战神淬炼（神话进阶）', desc: en ? 'All skills mastered! Permanently grants Hero Attack +1.' : '全技能已臻宗师！永久提升英雄攻击力 +1，率军无坚不摧！' },
+          { k: '__def', icon: 'shield', name: en ? 'Aegis Bastion (Mythic)' : '圣盾铁壁（神话进阶）', desc: en ? 'All skills mastered! Permanently grants Hero Defense +1.' : '全技能已臻宗师！永久提升英雄防御力 +1，全军固若金汤！' },
+          { k: '__mp',  icon: 'book',   name: en ? 'Astral Wellspring (Mythic)' : '星泉启迪（神话进阶）', desc: en ? 'All skills mastered! Permanently grants +4 Max MP & restores 4 MP.' : '全技能已臻宗师！永久提升魔力上限 +4 并立即回复 4 点魔力！' },
+        ];
+        cards = mythic.map((m, idx) => `<div class="skill-card skill-card-gm" role="tab" tabindex="0" aria-label="${idx + 1}. ${m.name}" data-skill="${m.k}" data-skill-num="${idx + 1}">
+          <div class="sk-gm-ribbon">${gmTag}</div>
+          <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${icon(m.icon, 17)} ${m.name}</div>
+          <div class="sk-prog-preview is-gm"><span class="sk-delta-pill is-gm">${i18nT('lv.mythicDelta', '满级 → ★+1')}</span><span class="sk-card-pips" style="margin:0">${this._renderSkillPips(3, 3, 3)}</span></div>
+          <div class="skill-desc">${m.desc}</div>
+          <div class="sk-gm-perk-box">${i18nT('lv.mythicPerk', '★ 传奇统帅终极属性突破')}</div>
+        </div>`).join('');
+      } else {
+        cards = pickedKeys.map((k, idx) => {
+          const s = SKILLS[k];
+          const cur = hero.skills?.[k] || 0;
+          const sm = SKILL_META[k] || {};
+          const willMax = cur + 1 >= s.max;
+          const sNm = skillName(k, s.name);
+          const sDesc = skillDesc(k, s.desc);
+          const pTitle = skillPerkTitle(k, sm.perkTitle || '');
+          const pDesc = skillPerkDesc(k, sm.perkDesc || '');
+          const progHtml = this._renderMasteryTransition(cur, s.max);
+          return `<div class="skill-card ${willMax ? 'skill-card-gm' : ''}" role="tab" tabindex="0" aria-label="${idx + 1}. ${sNm} Lv.${cur} → Lv.${cur + 1}" data-skill="${k}" data-skill-num="${idx + 1}">
+            ${willMax ? `<div class="sk-gm-ribbon">${gmTag}${pTitle ? ` · ${pTitle}` : ''}</div>` : ''}
+            <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${icon(sm.icon || 'star', 17)} ${sNm}<small>${en ? ` (${cur}/${s.max})` : `（${cur}/${s.max}）`}</small></div>
+            ${progHtml}
+            <div class="skill-desc">${sDesc}</div>
+            ${pDesc
+              ? (willMax
+                  ? `<div class="sk-gm-perk-box"><b>${gmReady}${en ? ': ' : '：'}</b>${pDesc}</div>`
+                  : `<div class="sk-gm-preview">◇ ${pDesc}</div>`)
+              : ''}
+          </div>`;
+        }).join('');
+      }
+      const statBadgesHtml = `
+        <span class="lv-stat-pill ${gain.atk > 0 ? 'has-gain' : ''}">⚔ ${i18nT('hero.atk', '攻')} <b>${hero.atk ?? 1}</b>${gain.atk > 0 ? ` <span class="lv-gain-delta">+${gain.atk}</span>` : ''}</span>
+        <span class="lv-stat-pill ${gain.def > 0 ? 'has-gain' : ''}">🛡 ${i18nT('hero.def', '防')} <b>${hero.def ?? 1}</b>${gain.def > 0 ? ` <span class="lv-gain-delta">+${gain.def}</span>` : ''}</span>
+        <span class="lv-stat-pill ${gain.mpMax > 0 ? 'has-gain' : ''}">✦ ${i18nT('hero.mp', '魔法')} <b>${hero.mpMax ?? 10}</b>${gain.mpMax > 0 ? ` <span class="lv-gain-delta">+${gain.mpMax}</span>` : ''}</span>`;
+      const learnedHtml = learnedList.length
+        ? `<div class="lv-learned-strip"><span>${i18nT('lv.learned', '当前已习得')}${en ? ':' : '：'}</span>${learnedList.map(([k, v]) => { const nk = normalizeSkillKey(k); return `<span class="lv-learned-chip">${skillName(nk, SKILLS[nk]?.name || '')} Lv.${v}</span>`; }).join('')}</div>`
+        : '';
+      this.openModal(
+        `<div class="modal-title">${icon('star', 20)} ${i18nT('lv.title', '英雄升级 · 三选一专精')}</div>
+         <div class="lv-crest-banner">
+           <div class="lv-portrait-ring">${heroPortrait(hero.classId, 44)}</div>
+           <div class="lv-crest-main">
+             <div class="lv-crest-top">
+               <span class="lv-hero-name">${heroShortName(hero)}</span>
+               <span class="lv-advance-pill"><span>Lv.${gain.from}</span><span class="lv-arrow">→</span><span>Lv.${gain.to}</span></span>
+             </div>
+             <div class="lv-stat-badges">${statBadgesHtml}</div>
            </div>
-           <div class="lv-stat-badges">${statBadgesHtml}</div>
          </div>
-       </div>
-       <div class="skill-cards" role="tablist" data-kbd-mode="focus" aria-label="${i18nT('lv.pickAria', '英雄升级专精选择')}">${cards}</div>
-       ${learnedHtml}
-       <div class="modal-key-hint">${i18nT('lv.keyHint', '按 1 / 2 / 3 或 ← / → + 回车快捷择定专精')}</div>`
-    );
-    this.els.modalBox.querySelectorAll('.skill-card').forEach(el => {
-      el.onclick = () => { playRichSfx('ui_tab'); this.closeModal(); onPick(el.dataset.skill); };
-    });
+         <div class="skill-cards" role="tablist" data-kbd-mode="focus" aria-label="${i18nT('lv.pickAria', '英雄升级专精选择')}">${cards}</div>
+         ${learnedHtml}
+         <div class="modal-key-hint">${i18nT('lv.keyHint', '按 1 / 2 / 3 或 ← / → + 回车快捷择定专精')}</div>`
+      );
+      this.els.modalBox.querySelectorAll('.skill-card').forEach(el => {
+        el.onclick = () => { playRichSfx('ui_tab'); this.closeModal(); onPick(el.dataset.skill); };
+      });
+      this._modalRerender = render;
+    };
+    render();
   }
 
   // ---------- 全屏交互式战略世界沙盘（羊皮纸图集联动 + 点击直飞镜头 + 分类过滤 + 典藏图例） ----------
@@ -7217,6 +7238,7 @@ export class UI {
     this.els.modalBox.querySelectorAll('[data-tp-idx]').forEach(el => {
       el.onclick = () => onPick?.(castles[Number(el.dataset.tpIdx)]);
     });
+    this._modalRerender = () => this.openTownPortalPicker(castles, onPick);
   }
 
   // ---------- 经典 H3 弱怪外交招安 / 逃散交涉 ----------
@@ -7273,6 +7295,7 @@ export class UI {
     const bf = $('dip-flee');
     if (bf) bf.onclick = () => { playRichSfx('ui_tab'); this.closeModal(); onChoice('flee'); };
     $('dip-fight').onclick = () => { playRichSfx('ui_tab'); this.closeModal(); onChoice('fight'); };
+    this._modalRerender = () => this.openDiplomacyOffer(obj, canJoin, onChoice);
   }
 
   // ---------- 双英雄大地图近距会师：部队与宝物交接面板 ----------
@@ -7342,6 +7365,7 @@ export class UI {
           render();
         };
       });
+      this._modalRerender = render;
     };
     render();
   }
@@ -8411,46 +8435,55 @@ export class UI {
     );
     $('btn-retreat-yes').onclick = () => { this.closeModal(); onYes(); };
     $('btn-retreat-no').onclick = () => this.closeModal();
+    this._modalRerender = () => this.confirmRetreat(onYes);
   }
 
   // ---------- 胜利 CG ----------
   showVictoryCG(stats, onRestart, onContinue, epilogue = '黑龙巢穴已被摧毁，大陆重归和平！', onNextChapter = null, summary = null) {
-    const en = getLang() === 'en';
-    const epTxt = en ? localizeRuntimeText(epilogue) : epilogue;
-    const sumRibbon = summary ? `<div id="br-summary-ribbon" class="br-summary-ribbon is-win">
-      <span class="br-rib-seg">⏱ ${i18nT('br.ribbonRounds', '回合')}: <b>${summary.rounds || 1}</b></span>
-      <span class="br-rib-dot" aria-hidden="true">·</span>
-      <span class="br-rib-seg is-xp">⭐ <b>+${summary.xpGain || 0} XP</b></span>
-      <span class="br-rib-dot" aria-hidden="true">·</span>
-      <span class="br-rib-seg is-medal ${summary.flawless ? 'is-flawless' : 'is-win'}">🎖 ${summary.flawless ? i18nT('br.ribbonFlawless', '零伤亡完胜') : i18nT('br.ribbonTactical', '凯旋授勋')}</span>
-    </div>` : '';
-    this.openModal(
-      `<canvas id="cg-canvas"></canvas>
-       <div class="cg-content">
-         <div class="cg-title">${en ? 'VICTORY' : '胜 利'}</div>
-         <div class="cg-sub">${epTxt}</div>
-         ${sumRibbon}
-         <div class="cg-stats">${stats}</div>
-         <div class="modal-btns">
-           ${onNextChapter ? `<button type="button" id="btn-cg-next-ch" class="btn-gold btn-primary">${en ? '⚔ Next Chapter (Carry Hero)' : '⚔ 进军下一章（继承英雄）'}</button>` : ''}
-           <button id="btn-cg-copy" class="btn-gold" type="button">📋 ${en ? 'Copy Chronicle' : '复制通关战报'}</button>
-           <button type="button" id="btn-cg-continue" class="btn-gold ${onNextChapter ? '' : 'btn-primary'}">${en ? 'Continue Roaming' : '继续漫游'}</button>
-           <button type="button" id="btn-cg-restart" class="btn-gold">${en ? 'New Campaign' : '重新开始'}</button>
-         </div>
-         <div class="modal-key-hint">${i18nT('modal.returnMapHint', '按回车或空格键返回大地图')}</div>
-       </div>`
-    );
-    $('btn-cg-copy').onclick = () => {
-      const plain = `${en ? '[HoMM 3D · Grand Victory] ' : '【英雄无敌3D · 史诗凯旋】'}${epTxt} | ${String(stats || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}`;
-      try { navigator.clipboard?.writeText(plain)?.catch?.(() => {}); } catch (e) {}
-      playRichSfx('ui_tab');
-      $('btn-cg-copy').textContent = en ? '✔ Copied' : '✔ 已复制战报';
-      this.toast(en ? '📋 Victory chronicle copied to clipboard!' : '📋 已复制史诗通关战报到剪贴板！', 'good');
+    let copied = false;
+    const render = () => {
+      const en = getLang() === 'en';
+      const statsHtml = typeof stats === 'function' ? stats() : stats;
+      const epTxt = en ? localizeRuntimeText(epilogue) : epilogue;
+      const sumRibbon = summary ? `<div id="br-summary-ribbon" class="br-summary-ribbon is-win">
+        <span class="br-rib-seg">⏱ ${i18nT('br.ribbonRounds', '回合')}: <b>${summary.rounds || 1}</b></span>
+        <span class="br-rib-dot" aria-hidden="true">·</span>
+        <span class="br-rib-seg is-xp">⭐ <b>+${summary.xpGain || 0} XP</b></span>
+        <span class="br-rib-dot" aria-hidden="true">·</span>
+        <span class="br-rib-seg is-medal ${summary.flawless ? 'is-flawless' : 'is-win'}">🎖 ${summary.flawless ? i18nT('br.ribbonFlawless', '零伤亡完胜') : i18nT('br.ribbonTactical', '凯旋授勋')}</span>
+      </div>` : '';
+      this.openModal(
+        `<canvas id="cg-canvas"></canvas>
+         <div class="cg-content">
+           <div class="cg-title">${en ? 'VICTORY' : '胜 利'}</div>
+           <div class="cg-sub">${epTxt}</div>
+           ${sumRibbon}
+           <div class="cg-stats">${statsHtml}</div>
+           <div class="modal-btns">
+             ${onNextChapter ? `<button type="button" id="btn-cg-next-ch" class="btn-gold btn-primary">${en ? '⚔ Next Chapter (Carry Hero)' : '⚔ 进军下一章（继承英雄）'}</button>` : ''}
+             <button id="btn-cg-copy" class="btn-gold" type="button">${copied ? (en ? '✔ Copied' : '✔ 已复制战报') : `📋 ${en ? 'Copy Chronicle' : '复制通关战报'}`}</button>
+             <button type="button" id="btn-cg-continue" class="btn-gold ${onNextChapter ? '' : 'btn-primary'}">${en ? 'Continue Roaming' : '继续漫游'}</button>
+             <button type="button" id="btn-cg-restart" class="btn-gold">${en ? 'New Campaign' : '重新开始'}</button>
+           </div>
+           <div class="modal-key-hint">${i18nT('modal.returnMapHint', '按回车或空格键返回大地图')}</div>
+         </div>`
+      );
+      $('btn-cg-copy').onclick = () => {
+        const plain = `${en ? '[HoMM 3D · Grand Victory] ' : '【英雄无敌3D · 史诗凯旋】'}${epTxt} | ${String(statsHtml || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}`;
+        try { navigator.clipboard?.writeText(plain)?.catch?.(() => {}); } catch (e) {}
+        playRichSfx('ui_tab');
+        copied = true;
+        $('btn-cg-copy').textContent = en ? '✔ Copied' : '✔ 已复制战报';
+        this.toast(en ? '📋 Victory chronicle copied to clipboard!' : '📋 已复制史诗通关战报到剪贴板！', 'good');
+      };
+      $('btn-cg-restart').onclick = onRestart;
+      $('btn-cg-continue').onclick = () => { this.stopConfetti(); this.closeModal(); onContinue?.(); };
+      if (onNextChapter) $('btn-cg-next-ch').onclick = () => { this.stopConfetti(); this.closeModal(); onNextChapter(); };
+      this._modalRerender = render;
+      this._modalOnEsc = () => { this.stopConfetti(); this.closeModal(); (onContinue || onRestart)?.(); };
+      this.runConfetti();
     };
-    $('btn-cg-restart').onclick = onRestart;
-    $('btn-cg-continue').onclick = () => { this.stopConfetti(); this.closeModal(); onContinue(); };
-    if (onNextChapter) $('btn-cg-next-ch').onclick = () => { this.stopConfetti(); this.closeModal(); onNextChapter(); };
-    this.runConfetti();
+    render();
   }
   runConfetti() {
     this.stopConfetti();
@@ -8504,42 +8537,54 @@ export class UI {
 
   // ---------- 结算画面 ----------
   showEnd(win, stats, onRestart, onContinue, onRetry = null, summary = null) {
-    const en = getLang() === 'en';
-    const title = win ? (en ? 'VICTORY' : '胜 利') : (en ? 'DEFEAT' : '战 败');
-    const sumRibbon = summary ? `<div id="br-summary-ribbon" class="br-summary-ribbon ${win ? 'is-win' : 'is-lose'}">
-      <span class="br-rib-seg">⏱ ${i18nT('br.ribbonRounds', '回合')}: <b>${summary.rounds || 1}</b></span>
-      <span class="br-rib-dot" aria-hidden="true">·</span>
-      <span class="br-rib-seg is-xp">${summary.xpGain > 0 ? `⭐ <b>+${summary.xpGain} XP</b>` : `💀 <b>${summary.kills || 0} ${en ? 'Kills' : '击杀'}</b>`}</span>
-      <span class="br-rib-dot" aria-hidden="true">·</span>
-      <span class="br-rib-seg is-medal ${win ? (summary.flawless ? 'is-flawless' : 'is-win') : 'is-lose'}">🎖 ${win ? (summary.flawless ? i18nT('br.ribbonFlawless', '零伤亡完胜') : i18nT('br.ribbonTactical', '凯旋授勋')) : i18nT('br.ribbonDefiant', '虽败犹荣')}</span>
-    </div>` : '';
-    this.openModal(
-      `<div class="br-crest-head ${win ? 'win' : 'lose'}">
-         <div class="br-crest-emblem">${icon(win ? 'trophy' : 'skull', 28)}</div>
-         <div class="modal-title end-title ${win ? 'win' : 'lose'}" style="margin-bottom:2px">${title}</div>
-       </div>
-       ${sumRibbon}
-       <div class="end-stats">${stats}</div>
-       <div class="modal-btns">
-         ${!win && onRetry ? `<button type="button" id="btn-retry-battle" class="btn-gold btn-primary">${en ? '⚔ Retry Battle' : '⚔ 重新挑战本场战斗'}</button>` : ''}
-         ${win ? `<button id="btn-copy-end" class="btn-gold btn-sm" type="button" title="${en ? 'Copy victory honor summary to clipboard' : '复制本局通关荣誉评分与战绩卡片'}">📋 ${en ? 'Copy Summary' : '复制战绩'}</button>` : ''}
-         ${win && onContinue ? `<button type="button" id="btn-continue" class="btn-gold btn-primary">${en ? 'Continue Roaming' : '继续漫游'}</button>` : ''}
-         <button type="button" id="btn-restart" class="btn-gold ${(!win && onRetry) || (win && onContinue) ? '' : 'btn-primary'}">${en ? 'New Campaign' : '重新开始'}</button>
-       </div>
-       <div class="modal-key-hint">${win && onContinue ? i18nT('modal.returnMapHint', '按回车或空格键返回大地图') : (!win && onRetry ? i18nT('modal.retryHint', '按回车键重战本场 · ESC 关闭') : i18nT('modal.restartHint', '按回车键重新启程 · ESC 关闭'))}</div>`
-    );
-    const ceBtn = $('btn-copy-end');
-    if (ceBtn) ceBtn.onclick = () => {
-      const plain = (stats || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/\n{2,}/g, '\n').trim();
-      const txt = `${en ? '🏆 [HoMM 3D · Age of Thrones — Campaign Victory]' : '🏆【英雄无敌 3D · 王座纪元 — 战役通关荣誉战绩】'}\n${plain}`;
-      try { navigator.clipboard?.writeText(txt)?.catch?.(() => {}); } catch (e) {}
-      playRichSfx('ui_tab');
-      ceBtn.textContent = en ? '✔ Copied' : '✔ 已复制';
-      this.toast(en ? '📋 Victory summary copied to clipboard!' : '📋 已复制战役通关荣誉战绩到剪贴板！', 'good');
+    let copied = false;
+    const render = () => {
+      const en = getLang() === 'en';
+      const statsHtml = typeof stats === 'function' ? stats() : stats;
+      const title = win ? (en ? 'VICTORY' : '胜 利') : (en ? 'DEFEAT' : '战 败');
+      const sumRibbon = summary ? `<div id="br-summary-ribbon" class="br-summary-ribbon ${win ? 'is-win' : 'is-lose'}">
+        <span class="br-rib-seg">⏱ ${i18nT('br.ribbonRounds', '回合')}: <b>${summary.rounds || 1}</b></span>
+        <span class="br-rib-dot" aria-hidden="true">·</span>
+        <span class="br-rib-seg is-xp">${summary.xpGain > 0 ? `⭐ <b>+${summary.xpGain} XP</b>` : `💀 <b>${summary.kills || 0} ${en ? 'Kills' : '击杀'}</b>`}</span>
+        <span class="br-rib-dot" aria-hidden="true">·</span>
+        <span class="br-rib-seg is-medal ${win ? (summary.flawless ? 'is-flawless' : 'is-win') : 'is-lose'}">🎖 ${win ? (summary.flawless ? i18nT('br.ribbonFlawless', '零伤亡完胜') : i18nT('br.ribbonTactical', '凯旋授勋')) : i18nT('br.ribbonDefiant', '虽败犹荣')}</span>
+      </div>` : '';
+      this.openModal(
+        `<div class="br-crest-head ${win ? 'win' : 'lose'}">
+           <div class="br-crest-emblem">${icon(win ? 'trophy' : 'skull', 28)}</div>
+           <div class="modal-title end-title ${win ? 'win' : 'lose'}" style="margin-bottom:2px">${title}</div>
+         </div>
+         ${sumRibbon}
+         <div class="end-stats">${statsHtml}</div>
+         <div class="modal-btns">
+           ${!win && onRetry ? `<button type="button" id="btn-retry-battle" class="btn-gold btn-primary">${en ? '⚔ Retry Battle' : '⚔ 重新挑战本场战斗'}</button>` : ''}
+           ${win ? `<button id="btn-copy-end" class="btn-gold btn-sm" type="button" title="${en ? 'Copy victory honor summary to clipboard' : '复制本局通关荣誉评分与战绩卡片'}">${copied ? (en ? '✔ Copied' : '✔ 已复制') : `📋 ${en ? 'Copy Summary' : '复制战绩'}`}</button>` : ''}
+           ${win && onContinue ? `<button type="button" id="btn-continue" class="btn-gold btn-primary">${en ? 'Continue Roaming' : '继续漫游'}</button>` : ''}
+           <button type="button" id="btn-restart" class="btn-gold ${(!win && onRetry) || (win && onContinue) ? '' : 'btn-primary'}">${en ? 'New Campaign' : '重新开始'}</button>
+         </div>
+         <div class="modal-key-hint">${win && onContinue ? i18nT('modal.returnMapHint', '按回车或空格键返回大地图') : (!win && onRetry ? i18nT('modal.retryHint', '按回车键重战本场 · ESC 关闭') : i18nT('modal.restartHint', '按回车键重新启程 · ESC 关闭'))}</div>`
+      );
+      const ceBtn = $('btn-copy-end');
+      if (ceBtn) ceBtn.onclick = () => {
+        const plain = (statsHtml || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/\n{2,}/g, '\n').trim();
+        const txt = `${en ? '🏆 [HoMM 3D · Age of Thrones — Campaign Victory]' : '🏆【英雄无敌 3D · 王座纪元 — 战役通关荣誉战绩】'}\n${plain}`;
+        try { navigator.clipboard?.writeText(txt)?.catch?.(() => {}); } catch (e) {}
+        playRichSfx('ui_tab');
+        copied = true;
+        ceBtn.textContent = en ? '✔ Copied' : '✔ 已复制';
+        this.toast(en ? '📋 Victory summary copied to clipboard!' : '📋 已复制战役通关荣誉战绩到剪贴板！', 'good');
+      };
+      $('btn-restart').onclick = onRestart;
+      if (win && onContinue) $('btn-continue').onclick = () => { this.closeModal(); onContinue(); };
+      if (!win && onRetry) $('btn-retry-battle').onclick = () => { this.closeModal(); onRetry(); };
+      this._modalRerender = render;
+      this._modalOnEsc = () => {
+        this.closeModal();
+        if (win && onContinue) onContinue();
+        else onRestart?.();
+      };
     };
-    $('btn-restart').onclick = onRestart;
-    if (win && onContinue) $('btn-continue').onclick = () => { this.closeModal(); onContinue(); };
-    if (!win && onRetry) $('btn-retry-battle').onclick = () => { this.closeModal(); onRetry(); };
+    render();
   }
 
   hideStart() { this.els.startScreen.classList.add('hidden'); }

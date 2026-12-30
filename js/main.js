@@ -4778,7 +4778,11 @@ document.addEventListener('keydown', e => {
     e.preventDefault();
     ui.hideTooltip();
     armEndTurnKeyGuard(360);
-    if (ui.isModalOpen()) ui.closeModal(); else ui.openHotkeyCheatsheet();
+    if (ui.isModalOpen()) {
+      if (typeof ui._modalOnEsc !== 'function') ui.closeModal();
+    } else {
+      ui.openHotkeyCheatsheet();
+    }
     return;
   }
   if (e.code === 'Escape') {
@@ -4959,7 +4963,26 @@ document.addEventListener('keydown', e => {
         actEl.closest('#spell-menu .spell-item:not(.disabled)').click();
         return;
       }
+      if (/^Digit[1-6]$/.test(e.code)) {
+        const n = e.code.slice(5);
+        const item = document.querySelector(`#spell-menu .spell-item[data-sp-num="${n}"]:not(.disabled)`);
+        if (item) { e.preventDefault(); item.click(); return; }
+      }
+      if (e.code === 'KeyS' && state.mode === 'battle' && battle) {
+        e.preventDefault();
+        battle.spellAction();
+        return;
+      }
     }
+    // 魔法书展开期间屏蔽底层大地图/战场快捷键（防止误触 P 摄影、Space 防御、R 撤退、Q 速战等）
+    return;
+  }
+  // 全局输入框/文本域/下拉框与组合快捷键保护：严禁在输入种子/搜索/导入存档或 Ctrl+C/R/T/A 时误触游戏快捷键
+  {
+    const _actEl = document.activeElement;
+    const _actTag = _actEl?.tagName;
+    if (_actTag === 'INPUT' || _actTag === 'TEXTAREA' || _actTag === 'SELECT' || _actEl?.isContentEditable) return;
+    if ((e.ctrlKey || e.metaKey || e.altKey) && !(state.mode === 'map' && e.code === 'KeyZ')) return;
   }
   if (e.code === 'KeyP' && (state.mode === 'map' || state.mode === 'battle')) {
     e.preventDefault();
