@@ -2342,7 +2342,11 @@ export function applyStaticI18n() {
   setText('#btn-codex', 'top.codex');
   setText('#btn-achievements', 'top.ach');
   setText('#btn-settings', 'top.settings');
-  setText('#btn-endturn', 'top.endturn');
+  const etBtn = document.querySelector('#btn-endturn');
+  if (etBtn) {
+    const etRaw = t('top.endturn');
+    etBtn.innerHTML = etRaw.replace(/\s*(\([^)]+\))$/, ' <span class="et-hk">$1</span>');
+  }
   setText('.qt-title', 'qt.title');
   setText('#btn-adv-spell', 'hero.adv');
   setText('#btn-hero-center', 'hero.center');
