@@ -317,38 +317,39 @@ export function formatMinimapHoverLabel(world, tx, ty, hit, isWater, isExplored)
   if (!isExplored && !isWater) {
     return en ? `Unexplored Fog (${tx},${ty})` : `未知迷雾 (${tx},${ty})`;
   }
+  const bmTag = (isExplored && world?.bookmarks?.has(`${tx},${ty}`)) ? ' 📌' : '';
   if (hit) {
     const tag = getObjectTagName(hit);
-    if (hit.kind === 'castle') return `🏰 ${tag}${en ? ' [Ally]' : '[我方]'} (${hit.x},${hit.y})`;
-    if (hit.kind === 'enemyCastle') return `🏴 ${tag}${en ? ' [Enemy]' : '[敌方]'} (${hit.x},${hit.y})`;
-    if (hit.kind === 'enemyHero') return `☠ ${tag}${en ? ' [Enemy]' : '[敌方]'} (${hit.x},${hit.y})`;
+    if (hit.kind === 'castle') return `🏰 ${tag}${en ? ' [Ally]' : '[我方]'} (${hit.x},${hit.y})${bmTag}`;
+    if (hit.kind === 'enemyCastle') return `🏴 ${tag}${en ? ' [Enemy]' : '[敌方]'} (${hit.x},${hit.y})${bmTag}`;
+    if (hit.kind === 'enemyHero') return `☠ ${tag}${en ? ' [Enemy]' : '[敌方]'} (${hit.x},${hit.y})${bmTag}`;
     if (hit.kind === 'hero') {
       const st = getHeroVisualState(hit.data, world);
       const stTag = st === 'active'
         ? (en ? ' [Active]' : '[当前]')
         : (st === 'resting' ? (en ? ' [Resting Zz]' : '[休整 Zz]') : (en ? ' [Ready]' : '[待命]'));
-      return `★ ${tag}${stTag} (${hit.x},${hit.y})`;
+      return `★ ${tag}${stTag} (${hit.x},${hit.y})${bmTag}`;
     }
-    if (hit.kind === 'monster') return `${hit.data?.boss ? '🐉' : '⚔'} ${tag} (${hit.x},${hit.y})`;
+    if (hit.kind === 'monster') return `${hit.data?.boss ? '🐉' : '⚔'} ${tag} (${hit.x},${hit.y})${bmTag}`;
     if (hit.kind === 'mine') {
       const mOwner = hit.data?.owner === 'enemy' ? 'enemy' : ((hit.data?.owned || hit.data?.owner === 'player') ? 'player' : null);
       const ownTag = mOwner === 'player'
         ? (en ? ' [Ally]' : '[我方]')
         : (mOwner === 'enemy' ? (en ? ' [Enemy]' : '[敌占]') : (en ? ' [Neutral]' : '[中立]'));
-      return `⛏ ${tag}${ownTag} (${hit.x},${hit.y})`;
+      return `⛏ ${tag}${ownTag} (${hit.x},${hit.y})${bmTag}`;
     }
     if (hit.kind === 'landmark') {
       const done = !!(hit.data?.visited || hit.data?.cleared || hit.data?.claimed);
       const visTag = done ? (en ? ' ✓ [Visited]' : ' ✓ [已访]') : '';
-      return `✦ ${tag}${visTag} (${hit.x},${hit.y})`;
+      return `✦ ${tag}${visTag} (${hit.x},${hit.y})${bmTag}`;
     }
-    if (hit.kind === 'artifact') return `💎 ${tag} (${hit.x},${hit.y})`;
+    if (hit.kind === 'artifact') return `💎 ${tag} (${hit.x},${hit.y})${bmTag}`;
     const reg = getRegionAt(tx, ty, world?.scenario || 'classic', MAP.W, MAP.H);
-    return `${reg?.name || (en ? 'Fantasy Isles' : '奇幻群岛')} (${tx},${ty})`;
+    return `${reg?.name || (en ? 'Fantasy Isles' : '奇幻群岛')} (${tx},${ty})${bmTag}`;
   }
   const reg = getRegionAt(tx, ty, world?.scenario || 'classic', MAP.W, MAP.H);
   const name = isWater ? (en ? 'Endless Sea' : '无尽沧海') : (reg?.name || (en ? 'Fantasy Isles' : '奇幻群岛'));
-  return `${name} (${tx},${ty})`;
+  return `${name} (${tx},${ty})${bmTag}`;
 }
 
 function drawRoundedRectPath(c, x, y, w, h, r) {
@@ -717,10 +718,14 @@ export function getTileTelemetry(world, gx, gy, { revealAll = false } = {}) {
     }
   }
 
+  const isExploredTile = !exp || !!revealAll || !!(exp[x] && exp[x][y]);
+  const bookmarked = !!(isExploredTile && world.bookmarks && world.bookmarks.has(`${x},${y}`));
+
   return {
     x,
     y,
     explored,
+    bookmarked,
     terrain: explored ? rawTerrain : 'fog',
     regionId,
     regionName,
@@ -1874,21 +1879,29 @@ export class Minimap {
         activeHoverTag = { hx, hy, ringR, text, rgb, core, alpha: ha };
       }
     }
-    // 书签标记（仅已探索的显示；标准金菱 / cb-mode Okabe-Ito 紫玫 #CC79A7）
+    // 书签标记（仅已探索的显示；标准金菱 / cb-mode Okabe-Ito 紫玫 #CC79A7 + 暗墨细轮廓与珠芯）
     if (this.world.bookmarks && this.world.bookmarks.size) {
-      c.fillStyle = cbModeLive ? fpLive.bookmarkGrad1 : '#ffd76b';
+      c.save();
       for (const bk of this.world.bookmarks) {
         const [bx, by] = bk.split(',').map(Number);
-        if (exp && !(exp[bx] && exp[bx][by])) continue; // 未探索不显示
+        if (!Number.isFinite(bx) || !Number.isFinite(by)) continue;
+        if (exp && !(exp[bx] && exp[bx][by])) continue; // 未探索严格不显示
         const cx = (bx + 0.5) * s, cy = (by + 0.5) * s;
         c.beginPath();
-        c.moveTo(cx, cy - 3);
-        c.lineTo(cx + 3, cy);
-        c.lineTo(cx, cy + 3);
-        c.lineTo(cx - 3, cy);
+        c.moveTo(cx, cy - 3.3);
+        c.lineTo(cx + 3.3, cy);
+        c.lineTo(cx, cy + 3.3);
+        c.lineTo(cx - 3.3, cy);
         c.closePath();
+        c.fillStyle = cbModeLive ? fpLive.bookmarkGrad1 : '#ffd76b';
         c.fill();
+        c.strokeStyle = 'rgba(16, 10, 4, 0.88)';
+        c.lineWidth = 0.95;
+        c.stroke();
+        c.fillStyle = cbModeLive ? fpLive.bookmarkBeadFill : '#fffbeb';
+        c.fillRect(cx - 0.8, cy - 0.8, 1.6, 1.6);
       }
+      c.restore();
     }
     // Wave 22/65/69：多英雄三态清晰分层（活跃主英雄=亮金双环+视野轻环+朝向箭标；就绪副英雄=银青实环菱；休整/耗尽副英雄=虚线暖琥珀环+微雕 z 休整角标；同步 cb-mode 且严守迷雾裁剪）
     let secHeroCnt = 0;
@@ -4671,11 +4684,16 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     if (atlasActiveFilter === 'bookmarks') {
       const bmSrc = opts.bookmarks ?? world.bookmarks;
       const collectBm = (b) => {
+        let bx = NaN, by = NaN;
         if (typeof b === 'string') {
           const parts = b.split(',');
-          if (parts.length >= 2) pushMatch(Number(parts[0]), Number(parts[1]), 'bookmark');
+          if (parts.length >= 2) { bx = Number(parts[0]); by = Number(parts[1]); }
         } else if (b && b.x !== undefined && b.y !== undefined) {
-          pushMatch(Number(b.x), Number(b.y), 'bookmark');
+          bx = Number(b.x); by = Number(b.y);
+        }
+        bx = Math.round(bx); by = Math.round(by);
+        if (Number.isFinite(bx) && Number.isFinite(by) && bx >= 0 && by >= 0 && bx < MAP.W && by < MAP.H) {
+          pushMatch(bx, by, 'bookmark');
         }
       };
       if (bmSrc instanceof Set || Array.isArray(bmSrc)) {

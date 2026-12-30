@@ -157,6 +157,18 @@ const _BOAT_DUMMY = new THREE.Object3D();
 const _ZERO_XZ = { x: 0, z: 0 };
 const _EMPTY_ARR = [];
 const BRIDGE_DECK_MIN_Y = -0.24;
+const SHADER_TIME_PERIOD = 4096;
+const TWO_PI = Math.PI * 2;
+function safeShaderTime(t) {
+  if (!Number.isFinite(t)) return 0;
+  const m = t % SHADER_TIME_PERIOD;
+  return m < 0 ? m + SHADER_TIME_PERIOD : m;
+}
+function wrapRad(a) {
+  if (!Number.isFinite(a)) return 0;
+  const m = a % TWO_PI;
+  return m < 0 ? m + TWO_PI : m;
+}
 
 // ---------- Wave 5 风格化奇幻植被 / 驿道 / 飞鹰程序化雕塑几何辅助 ----------
 function makeGnarledTrunkGeo(rTop, rBot, height, radialSegs = 7, flareAmp = 0.28) {
@@ -1884,6 +1896,7 @@ export class WorldMap {
     this._initCapturePool();
     this._initPortalRipplePool();
     this._initPickupSparklePool();
+    this._ensureBookmarkAssets();
     if (saved) {
       if (saved.scenario) this.scenario = saved.scenario;
       if (saved.mapSeed !== undefined) this.mapSeed = saved.mapSeed;
@@ -4334,6 +4347,10 @@ export class WorldMap {
       this._lighthouseSeaSweepGeo.rotateX(-Math.PI / 2);
       this._lighthouseSeaSweepGeo.userData.shared = true;
     }
+    if (!this._bookmarkGeo) {
+      this._bookmarkGeo = new THREE.TorusGeometry(0.45, 0.07, 8, 20);
+      this._bookmarkGeo.userData.shared = true;
+    }
     if (this._prewarmGroup) {
       this.scene.remove(this._prewarmGroup);
       disposeObject3D(this._prewarmGroup);
@@ -4363,7 +4380,7 @@ export class WorldMap {
       this._buoyWoodGeo, this._buoyBrassGeo, this._buoyLanternGeo,
       this._sacredShaftGeo, this._bridgeCurrentGeo, this._magmaFissureGeo,
       this._mineFlagPoleGeo, this._mineFlagFinialGeo, this._mineFlagClothGeo,
-      this._lighthouseSeaSweepGeo,
+      this._lighthouseSeaSweepGeo, this._bookmarkGeo,
       this._butterflyWingGeo, this._hawkBodyGeo, this._hawkWingGeo,
       this.stars?.geometry, this._roadLampPoolMesh?.geometry, this._roadLampHaloMesh?.geometry,
       ...(this._cloudShadows || []).map(cs => cs.mesh.geometry),
@@ -14743,7 +14760,6 @@ export class WorldMap {
     this._pendingBookmarks = null;
     this.bookmarks.clear();
     this.bookmarkMeshes.clear();
-    if (this._bookmarkGeo) { this._bookmarkGeo.dispose(); this._bookmarkGeo = null; }
     if (this._bookmarkMat) { this._bookmarkMat.dispose(); this._bookmarkMat = null; }
     for (const k of [
       '_heroBurstRingGeo', '_heroBurstRingInnerGeo', '_heroBurstBeamGeo', '_heroBurstSparkGeo',
@@ -15799,17 +15815,20 @@ export class WorldMap {
   }
 
   // ---------- 地图书签 ----------
-  // 确保书签标记的共享几何体/材质已创建（懒加载，所有书签共用一份以节省显存）
+  // 确保书签标记的共享几何体/材质已创建（build() 预热 + 全部书签共用 -> 局内切换 +0/+0 GPU，实时同步 Normal/cb-mode）
   _ensureBookmarkAssets() {
     if (!this._bookmarkGeo) {
       this._bookmarkGeo = new THREE.TorusGeometry(0.45, 0.07, 8, 20);
+      this._bookmarkGeo.userData.shared = true;
+    }
+    if (!this._bookmarkMat) {
       this._bookmarkMat = new THREE.MeshBasicMaterial({
-        color: 0xffd76b, transparent: true, opacity: 0.95,
-        depthTest: false, depthWrite: false, // 始终可见，方便回头寻找
+        color: isWorldCbMode() ? 0xcc79a7 : 0xffd76b, transparent: true, opacity: 0.95,
+        depthTest: false, depthWrite: false,
       });
     }
   }
-  // 在地块上方添加书签标记（发光圆环，y=2.0）
+  // 在地块上方添加书签标记（发光圆环，y=2.0；严守战争迷雾门控，未探索陆地绝不透雾显露）
   addBookmarkMesh(x, y) {
     this._ensureBookmarkAssets();
     const k = key(x, y);
@@ -15817,7 +15836,9 @@ export class WorldMap {
     const w = this.tileWorld(x, y);
     const ring = new THREE.Mesh(this._bookmarkGeo, this._bookmarkMat);
     ring.position.set(w.x, w.y + 2.0, w.z);
-    ring.renderOrder = 1000; // 绘制在迷雾之上
+    ring.renderOrder = 1000;
+    ring.userData.tile = { x, y };
+    ring.visible = !this.explored || !!(this.explored[x] && this.explored[x][y]);
     this.scene.add(ring);
     this.bookmarkMeshes.set(k, ring);
   }
@@ -15827,20 +15848,25 @@ export class WorldMap {
     const ring = this.bookmarkMeshes.get(k);
     if (ring) { this.scene.remove(ring); this.bookmarkMeshes.delete(k); }
   }
-  // 切换书签状态：有则移除，无则添加
+  // 切换书签状态：有则移除，无则添加（双语 EN/ZH 提示 + 1帧同步小地图修订号）
   toggleBookmark(x, y) {
-    if (!this.inBounds(x, y)) return;
+    if (!this.inBounds(x, y)) return false;
     const k = key(x, y);
+    const en = getLang() === 'en';
     if (this.bookmarks.has(k)) {
       this.bookmarks.delete(k);
       this.removeBookmarkMesh(x, y);
+      this._worldStateRev = (this._worldStateRev || 0) + 1;
       sfx('select');
-      this.events.toast('已取消标记', '');
+      this.events.toast(en ? 'Bookmark removed' : '已取消标记', '');
+      return false;
     } else {
       this.bookmarks.add(k);
       this.addBookmarkMesh(x, y);
+      this._worldStateRev = (this._worldStateRev || 0) + 1;
       sfx('select');
-      this.events.toast('已标记地点', 'good');
+      this.events.toast(en ? 'Bookmark placed' : '已标记地点', 'good');
+      return true;
     }
   }
 
@@ -15958,6 +15984,12 @@ export class WorldMap {
       o.mesh.visible = o.kind === 'enemyHero' ? vis : expl;
       if (o.label) o.label.visible = o.mesh.visible;
     }
+    if (this.bookmarkMeshes && this.bookmarkMeshes.size) {
+      for (const ring of this.bookmarkMeshes.values()) {
+        const bt = ring.userData?.tile;
+        if (bt) ring.visible = !this.explored || !!(this.explored[bt.x] && this.explored[bt.x][bt.y]);
+      }
+    }
     if (this._cloudShadows) this._updateCloudShadows(0);
     this._worldStateRev = (this._worldStateRev || 0) + 1;
   }
@@ -16042,6 +16074,7 @@ export class WorldMap {
     const dusk = clamp(this._duskGlow ?? 0, 0, 1);
     const nightW = clamp(this._nightStarK ?? 0, 0, 1);
     const duskW = clamp(dusk * (1.0 - nightW * 0.85), 0, 1);
+    const shaderTime = safeShaderTime(this.time);
     let activeCount = 0;
     let lastSeaOp = 0;
     for (const o of this.animated) {
@@ -16074,7 +16107,7 @@ export class WorldMap {
         if (showSea) {
           fx.seaSweep.position.y = (-0.47) - o.mesh.position.y;
           fx.seaSweep.rotation.y = fx.hub.rotation.y;
-          fx.seaSweepMat.uniforms.uTime.value = this.time;
+          fx.seaSweepMat.uniforms.uTime.value = shaderTime;
           if (fx.seaSweepMat.uniforms.uDusk) fx.seaSweepMat.uniforms.uDusk.value = duskW;
           if (fx.seaSweepMat.uniforms.uNight) fx.seaSweepMat.uniforms.uNight.value = nightW;
           const seaOp = clamp(dusk * (0.48 + nightW * 0.14) * pulse, 0, 0.64);
@@ -16885,6 +16918,8 @@ export class WorldMap {
     if (!Number.isFinite(this.time)) this.time = 0;
     if (!Number.isFinite(this.dayTime)) this.dayTime = DAY_LEN * 0.5;
     this.time += dt;
+    const shaderTime = safeShaderTime(this.time);
+    this._shaderTime = shaderTime;
     if (!this.dayLocked) this.dayTime += dt;
     this.updateDayNight();
     if (this._pingRing && this._pingLife > 0) {
@@ -16904,14 +16939,14 @@ export class WorldMap {
     const hoverColLerp = Math.min(1, dt * 14);
     if (this._hoverTileRing && this._hoverTileRing.visible) {
       const u = this._hoverTileRing.material.uniforms;
-      u.uTime.value = this.time;
+      u.uTime.value = shaderTime;
       u.uColor.value.lerp(this._hoverTargetCol, hoverColLerp);
       u.uAccentColor.value.lerp(this._hoverTargetAccent, hoverColLerp);
       u.uPulseSpeed.value = THREE.MathUtils.lerp(u.uPulseSpeed.value, this._hoverTargetPulse, hoverColLerp);
     }
     if (this._tileHoverRim && this._tileHoverRim.visible) {
       const u = this._tileHoverRim.material.uniforms;
-      u.uTime.value = this.time;
+      u.uTime.value = shaderTime;
       u.uColor.value.lerp(this._hoverTargetCol, hoverColLerp);
       u.uAccentColor.value.lerp(this._hoverTargetAccent, hoverColLerp);
       u.uPulseSpeed.value = THREE.MathUtils.lerp(u.uPulseSpeed.value, this._hoverTargetPulse, hoverColLerp);
@@ -16921,7 +16956,7 @@ export class WorldMap {
       const du = this._destPinGroup.userData;
       du.pinFloat.position.y = 0.08 + Math.sin(this.time * 4.2) * 0.07;
       du.pinFlag.rotation.y = Math.sin(this.time * 6.4) * 0.28;
-      du.pinGem.rotation.y += dt * 2.5;
+      du.pinGem.rotation.y = wrapRad(du.pinGem.rotation.y + dt * 2.5);
       const pr = 0.5 + 0.5 * Math.sin(this.time * 4.8);
       du.pinRing.scale.setScalar(0.72 + pr * 0.16);
       du.pinRingMat.opacity = 0.45 + pr * 0.38;
@@ -16957,7 +16992,7 @@ export class WorldMap {
       }
     }
     if (this._guardZoneMesh && this._guardZoneMesh.visible) {
-      this._guardZoneMesh.material.uniforms.uTime.value = this.time;
+      this._guardZoneMesh.material.uniforms.uTime.value = shaderTime;
     }
     // 跨日远征目的地 3D 金翠信标（随当前活跃英雄 queuedGoal 自动定位与自转呼吸）
     if (this._queuedGoalMesh) {
@@ -16974,11 +17009,11 @@ export class WorldMap {
         this._queuedGoalMesh.visible = true;
         const qu = this._queuedGoalMesh.userData;
         if (qu.diamond) {
-          qu.diamond.rotation.y += dt * 1.9;
+          qu.diamond.rotation.y = wrapRad(qu.diamond.rotation.y + dt * 1.9);
           qu.diamond.position.y = 1.65 + Math.sin(this.time * 3.2) * 0.16;
         }
         if (qu.halo) {
-          qu.halo.rotation.z += dt * 1.45;
+          qu.halo.rotation.z = wrapRad(qu.halo.rotation.z + dt * 1.45);
           qu.halo.rotation.x = Math.PI / 3 + Math.sin(this.time * 2.1) * 0.18;
           qu.halo.position.y = 1.65 + Math.sin(this.time * 3.2) * 0.16;
         }
@@ -17003,7 +17038,7 @@ export class WorldMap {
       }
     }
     if (this._surfFoamMat) {
-      this._surfFoamMat.uniforms.uTime.value = this.time;
+      this._surfFoamMat.uniforms.uTime.value = shaderTime;
     }
     if (this._roadLampMat) {
       const ph = ((this.dayTime || 0) / DAY_LEN) % 1;
@@ -17011,46 +17046,46 @@ export class WorldMap {
       this._roadLampMat.emissiveIntensity = 0.42 + dusk * (1.45 + Math.sin(this.time * 6.8) * 0.22 + Math.sin(this.time * 11.3) * 0.09);
     }
     if (this._roadLampPoolMat?.uniforms?.uTime && this._roadLampPoolMesh?.visible) {
-      this._roadLampPoolMat.uniforms.uTime.value = this.time;
+      this._roadLampPoolMat.uniforms.uTime.value = shaderTime;
     }
     if (this._signpostHaloMat?.uniforms?.uTime && this._signpostHaloMesh?.visible) {
-      this._signpostHaloMat.uniforms.uTime.value = this.time;
+      this._signpostHaloMat.uniforms.uTime.value = shaderTime;
     }
     if (this._milestoneHaloMat?.uniforms?.uTime && this._milestoneHaloMesh?.visible) {
-      this._milestoneHaloMat.uniforms.uTime.value = this.time;
+      this._milestoneHaloMat.uniforms.uTime.value = shaderTime;
     }
     if (this._roadLampHaloMat?.uniforms?.uTime && this._roadLampHaloMesh?.visible) {
-      this._roadLampHaloMat.uniforms.uTime.value = this.time;
+      this._roadLampHaloMat.uniforms.uTime.value = shaderTime;
     }
     if (this._waystoneHaloMat?.uniforms?.uTime && this._waystoneHaloMesh?.visible) {
-      this._waystoneHaloMat.uniforms.uTime.value = this.time;
+      this._waystoneHaloMat.uniforms.uTime.value = shaderTime;
     }
     if (this._pierHaloMat?.uniforms?.uTime && this._pierHaloMesh?.visible) {
-      this._pierHaloMat.uniforms.uTime.value = this.time;
+      this._pierHaloMat.uniforms.uTime.value = shaderTime;
     }
     if (this._plazaHearthMat?.uniforms?.uTime && this._plazaHearthMesh?.visible) {
-      this._plazaHearthMat.uniforms.uTime.value = this.time;
+      this._plazaHearthMat.uniforms.uTime.value = shaderTime;
     }
     if (this._bridgeLanternMat?.uniforms?.uTime && this._bridgeLanternMesh?.visible) {
-      this._bridgeLanternMat.uniforms.uTime.value = this.time;
+      this._bridgeLanternMat.uniforms.uTime.value = shaderTime;
     }
     if (this._snowGlintMat?.uniforms?.uTime && this._snowGlintMesh?.visible) {
-      this._snowGlintMat.uniforms.uTime.value = this.time;
+      this._snowGlintMat.uniforms.uTime.value = shaderTime;
     }
     if (this._forestFireflyMat?.uniforms?.uTime && this._forestFireflyMesh?.visible) {
-      this._forestFireflyMat.uniforms.uTime.value = this.time;
+      this._forestFireflyMat.uniforms.uTime.value = shaderTime;
     }
     if (this._seaStackReflMat?.uniforms?.uTime && this._seaStackReflMat.uniforms.uOpacity.value > 0.005) {
-      this._seaStackReflMat.uniforms.uTime.value = this.time;
+      this._seaStackReflMat.uniforms.uTime.value = shaderTime;
     }
     if (this._lighthouseWaterMat?.uniforms?.uTime && this._lighthouseWaterMesh?.visible) {
-      this._lighthouseWaterMat.uniforms.uTime.value = this.time;
+      this._lighthouseWaterMat.uniforms.uTime.value = shaderTime;
       if (this._lighthouseWaterSync) {
-        this._lighthouseWaterSync.sweepAngle = +((this.time * 0.78) % (Math.PI * 2)).toFixed(3);
+        this._lighthouseWaterSync.sweepAngle = +wrapRad(this.time * 0.78).toFixed(3);
       }
     }
     if (this._biomeMotesMat?.uniforms?.uTime && this._biomeMotesMesh?.visible) {
-      this._biomeMotesMat.uniforms.uTime.value = this.time;
+      this._biomeMotesMat.uniforms.uTime.value = shaderTime;
     }
     if (this._heroTrailBoost > 0) {
       this._heroTrailBoost = Math.max(0, this._heroTrailBoost - dt);
@@ -17062,7 +17097,7 @@ export class WorldMap {
       this._dawnPulse = dp >= 1 ? 0 : Math.pow(1 - dp, 1.55);
     }
     if (this._campfireHaloMat?.uniforms?.uTime) {
-      this._campfireHaloMat.uniforms.uTime.value = this.time;
+      this._campfireHaloMat.uniforms.uTime.value = shaderTime;
     }
     if (this._campfireFlameMat) {
       const ph = ((this.dayTime || 0) / DAY_LEN) % 1;
@@ -17082,7 +17117,7 @@ export class WorldMap {
     }
     // Wave 49：全岛林风微摇同步统一季风向量（GPU 逐树空间行进风浪 + 轻量冠层微幅共振，零每帧分配，绝不干扰 _veg 迷雾矩阵）
     if (this._foliageWindUniforms) {
-      this._foliageWindUniforms.uWindTime.value = this.time;
+      this._foliageWindUniforms.uWindTime.value = shaderTime;
       this._foliageWindUniforms.uWindDir.value.set(windDirX, windDirZ);
       this._foliageWindUniforms.uWindGust.value = windGust;
     }
@@ -17132,19 +17167,19 @@ export class WorldMap {
     }
     // Wave 10/12/13：港湾木帆船随波轻柔起伏摇曳 + 桅顶风阵联动拂动 + 港湾水纹涟漪着色器步进（零每帧分配，严格跳过 _veg 迷雾隐藏实例！）
     if (this._boatRippleMat?.uniforms?.uTime) {
-      this._boatRippleMat.uniforms.uTime.value = this.time;
+      this._boatRippleMat.uniforms.uTime.value = shaderTime;
     }
     if (this._pierFoamMat?.uniforms?.uTime) {
-      this._pierFoamMat.uniforms.uTime.value = this.time;
+      this._pierFoamMat.uniforms.uTime.value = shaderTime;
     }
     if (this._magmaHaloMat?.uniforms?.uTime) {
-      this._magmaHaloMat.uniforms.uTime.value = this.time;
+      this._magmaHaloMat.uniforms.uTime.value = shaderTime;
       this._magmaHaloMat.uniforms.uDuskGlow.value = clamp(this._duskGlow ?? 0, 0, 1);
     }
     if (this._magmaFissureMat?.uniforms?.uTime) {
       const dgF = clamp(this._duskGlow ?? 0, 0, 1);
       const ntF = clamp(this._nightStarK ?? 0, 0, 1);
-      this._magmaFissureMat.uniforms.uTime.value = this.time;
+      this._magmaFissureMat.uniforms.uTime.value = shaderTime;
       this._magmaFissureMat.uniforms.uDuskGlow.value = dgF;
       if (this._magmaFissureMat.uniforms.uNightAmt) this._magmaFissureMat.uniforms.uNightAmt.value = ntF;
       if (!this._dragonFissureSync) this._dragonFissureSync = { count: 0, duskGlow: 0, nightAmt: 0, glowBoost: 0.86 };
@@ -17154,25 +17189,25 @@ export class WorldMap {
       this._dragonFissureSync.glowBoost = +(0.86 + dgF * 0.62 + ntF * 0.24).toFixed(3);
     }
     if (this._dragonEmberMat?.uniforms?.uTime) {
-      this._dragonEmberMat.uniforms.uTime.value = this.time;
+      this._dragonEmberMat.uniforms.uTime.value = shaderTime;
       this._dragonEmberMat.uniforms.uDuskGlow.value = clamp(this._duskGlow ?? 0, 0, 1);
     }
     if (this._waterReflMat?.uniforms?.uTime && this._waterReflMesh) {
       const dg = clamp(this._duskGlow ?? 0, 0, 1);
-      this._waterReflMat.uniforms.uTime.value = this.time;
+      this._waterReflMat.uniforms.uTime.value = shaderTime;
       this._waterReflMat.uniforms.uDuskGlow.value = dg;
       this._waterReflMesh.visible = dg > 0.03;
     }
     const warmPoolGlow = clamp((this._duskGlow ?? 0) * (1.0 + (this._nightStarK ?? 0) * 0.22), 0, 1.22);
     if (this._mineHearthMat?.uniforms?.uTime) {
-      this._mineHearthMat.uniforms.uTime.value = this.time;
+      this._mineHearthMat.uniforms.uTime.value = shaderTime;
       this._mineHearthMat.uniforms.uDuskGlow.value = warmPoolGlow;
     }
     if (this._obeliskMoteMat?.uniforms?.uTime) {
-      this._obeliskMoteMat.uniforms.uTime.value = this.time;
+      this._obeliskMoteMat.uniforms.uTime.value = shaderTime;
     }
     if (this._shrineAuraMat?.uniforms?.uTime) {
-      this._shrineAuraMat.uniforms.uTime.value = this.time;
+      this._shrineAuraMat.uniforms.uTime.value = shaderTime;
       this._shrineAuraMat.uniforms.uDuskGlow.value = warmPoolGlow;
     }
     const nightBoostU = clamp(this._nightStarK ?? 0, 0, 1);
@@ -17251,17 +17286,17 @@ export class WorldMap {
     }
     // Wave 15/31/51：远海天际商队轻帆船沿开阔大洋缓行轻摇，V 形白沫尾迹带与黄昏/夜航船艉提灯水面碎波倒影紧贴海面延展（零每帧分配，绝不侵入陆地或影响迷雾）
     if (this._caravelWakeMat?.uniforms?.uTime) {
-      this._caravelWakeMat.uniforms.uTime.value = this.time;
+      this._caravelWakeMat.uniforms.uTime.value = shaderTime;
     }
     if (this._caravelGlintMat?.uniforms?.uTime) {
-      this._caravelGlintMat.uniforms.uTime.value = this.time;
+      this._caravelGlintMat.uniforms.uTime.value = shaderTime;
     }
     if (this._horizonCaravels && this._horizonCaravels.length) {
       const cvDusk = clamp(this._duskGlow ?? 0, 0, 1);
       const showCvGlint = cvDusk > 0.04;
       for (let hi = 0; hi < this._horizonCaravels.length; hi++) {
         const cv = this._horizonCaravels[hi];
-        cv.ang += cv.speed * dt;
+        cv.ang = wrapRad(cv.ang + cv.speed * dt);
         const ca = Math.cos(cv.ang), sa = Math.sin(cv.ang);
         const x0 = cv.radius * Math.sign(ca) * Math.pow(Math.abs(ca), 0.52);
         const z0 = cv.radius * Math.sign(sa) * Math.pow(Math.abs(sa), 0.52);
@@ -17348,10 +17383,10 @@ export class WorldMap {
     }
     // Wave 36：浅海湾水光焦散与月夜银蓝微波步进（严格锚定相邻干岸格执行迷雾门控，零每帧分配）
     if (this._coveCausticMat?.uniforms?.uTime) {
-      this._coveCausticMat.uniforms.uTime.value = this.time;
+      this._coveCausticMat.uniforms.uTime.value = shaderTime;
     }
     if (this._coveGlintMat?.uniforms?.uTime) {
-      this._coveGlintMat.uniforms.uTime.value = this.time;
+      this._coveGlintMat.uniforms.uTime.value = shaderTime;
     }
     if (this._coveCaustics && this._coveCaustics.length) {
       for (let ci = 0; ci < this._coveCaustics.length; ci++) {
@@ -17365,10 +17400,10 @@ export class WorldMap {
     }
     // Wave 20/37/51：远海海蚀柱基底海浪白沫轻柔呼吸 + 低空沿岸海雾轻纱缓漂 + 浪花飞沫呼吸（零每帧分配）
     if (this._seaStackFoamMat?.uniforms?.uTime) {
-      this._seaStackFoamMat.uniforms.uTime.value = this.time;
+      this._seaStackFoamMat.uniforms.uTime.value = shaderTime;
     }
     if (this._bridgeSprayMat?.uniforms?.uTime) {
-      this._bridgeSprayMat.uniforms.uTime.value = this.time;
+      this._bridgeSprayMat.uniforms.uTime.value = shaderTime;
     }
     if (this._horizonSeaStacks && this._horizonSeaStacks.length) {
       for (let si = 0; si < this._horizonSeaStacks.length; si++) {
@@ -17385,7 +17420,7 @@ export class WorldMap {
               mw.baseY + Math.sin(this.time * 0.52 + mw.phase) * 0.16,
               Math.sin(ang) * mw.rad
             );
-            mw.mesh.rotation.set(mw.tiltX, -ang * 0.65, mw.tiltZ);
+            mw.mesh.rotation.set(mw.tiltX, wrapRad(-ang * 0.65), mw.tiltZ);
             mw.mesh.scale.set(mw.sx * br, 1, mw.sz * (1.96 - br));
           }
         }
@@ -17403,7 +17438,7 @@ export class WorldMap {
       }
     }
     if (this.stars?.visible && this.stars.material?.uniforms?.uTime) {
-      this.stars.material.uniforms.uTime.value = this.time;
+      this.stars.material.uniforms.uTime.value = shaderTime;
     }
     // Wave 28/55/71：经典 HOMM3 行军路径箭头流动明度波 + 1帧零 GC 实时 cb-mode (Okabe-Ito) 与昼夜对比度自适应
     const cbNowWorld = isWorldCbMode();
@@ -17433,6 +17468,9 @@ export class WorldMap {
       }
       if (this._guardZoneMesh?.material?.uniforms?.uColor) {
         this._guardZoneMesh.material.uniforms.uColor.value.setHex(cbNowWorld ? 0xd55e00 : 0xef4444);
+      }
+      if (this._bookmarkMat?.color) {
+        this._bookmarkMat.color.setHex(cbNowWorld ? 0xcc79a7 : 0xffd76b);
       }
       // Wave 73：1 帧零分配同步全图 3D 矿场阵营旗帜与城堡领土光环的 Normal <-> Okabe-Ito cb-mode 配色
       if (this.objects) {
@@ -17486,16 +17524,16 @@ export class WorldMap {
       this._pathContrastSync.collarOpacity = +(this._pathCollarMat?.opacity || 0).toFixed(3);
     }
     if (this._dimDoorRing) {
-      this._dimDoorRing.rotation.z += dt * 0.35;
+      this._dimDoorRing.rotation.z = wrapRad(this._dimDoorRing.rotation.z + dt * 0.35);
       this._dimDoorRing.material.opacity = 0.56 + Math.sin(this.time * 4.2) * 0.2;
     }
     if (this.oceanMat) {
-      this.oceanMat.uniforms.uTime.value = this.time;
+      this.oceanMat.uniforms.uTime.value = shaderTime;
     } else {
       this.water.position.y = -0.55 + Math.sin(this.time * 0.8) * 0.05;
       if (this.waterTex) {
-        this.waterTex.offset.x += dt * 0.015;
-        this.waterTex.offset.y += dt * 0.009;
+        this.waterTex.offset.x = (this.waterTex.offset.x + dt * 0.015) % 1;
+        this.waterTex.offset.y = (this.waterTex.offset.y + dt * 0.009) % 1;
       }
     }
     const liveCamPos = (camera && camera.position) || (typeof window !== 'undefined' && window.__game?.getCamPos?.()) || null;
@@ -17538,7 +17576,7 @@ export class WorldMap {
         // 黄昏临近归巢时优雅轻降贴近草花
         const roostDip = (1.0 - dayFade) * 0.48;
         b.position.set(bx, u.h - roostDip + Math.sin(this.time * 2.4 + u.ph) * 0.28, bz);
-        b.rotation.y = -a + Math.PI / 2;
+        b.rotation.y = wrapRad(-a + Math.PI / 2);
         const flap = Math.sin(this.time * 18.0 + u.ph) * 0.72;
         u.w1.rotation.y = 0.48 + flap;
         u.w2.rotation.y = -0.48 - flap;
@@ -18013,7 +18051,7 @@ export class WorldMap {
         const expl = this.showcaseMode || !this.explored || !!(this.explored[sh.tx]?.[sh.ty]);
         sh.mesh.visible = expl;
         if (!expl) continue;
-        sh.mat.uniforms.uTime.value = this.time;
+        sh.mat.uniforms.uTime.value = shaderTime;
         if (sh.mat.uniforms.uDuskAmt) sh.mat.uniforms.uDuskAmt.value = duskAmt;
         sh.mat.uniforms.uNightAmt.value = nightAmt;
         if (sh.mat.uniforms.uCamAzim) sh.mat.uniforms.uCamAzim.value = camAzim;
@@ -18022,7 +18060,7 @@ export class WorldMap {
     }
     // Wave 25：临水石拱桥墩下淡青水流微光更新（零每帧分配）
     if (this._bridgeCurrentMat?.uniforms) {
-      this._bridgeCurrentMat.uniforms.uTime.value = this.time;
+      this._bridgeCurrentMat.uniforms.uTime.value = shaderTime;
       this._bridgeCurrentMat.uniforms.uNightAmt.value = nightAmt;
     }
     if (this.weatherPoints) {
@@ -18126,7 +18164,7 @@ export class WorldMap {
     if (this.fireflies) {
       const fMat = this.fireflies.material;
       if (fMat?.uniforms) {
-        fMat.uniforms.uTime.value = this.time;
+        fMat.uniforms.uTime.value = shaderTime;
         fMat.uniforms.uNightAmt.value = nightAmt;
       }
       const fPos = this.fireflies.geometry.attributes.position;
@@ -18323,7 +18361,7 @@ export class WorldMap {
         pArr[i3 + 2] = m.cz + Math.cos(flutter * 0.85) * m.swayZ;
         sArr[li] = m.baseSize * (0.90 + 0.16 * Math.sin(flutter * 1.4));
         aArr[li] = clamp(m.maxAlpha * Math.sin(cyc * Math.PI) * nightFade, 0, 0.88);
-        rArr[li] = this.time * m.spinSpd + li;
+        rArr[li] = wrapRad(this.time * m.spinSpd + li);
       }
       posAttr.needsUpdate = true;
       sizeAttr.needsUpdate = true;
@@ -18349,7 +18387,7 @@ export class WorldMap {
         }
         const hoverBoost = (this._hoveredObj === o) ? 0.11 : 0;
         o.mesh.position.y = o.baseY + 0.15 + hoverBoost + Math.sin(this.time * 2.1 + wavePh) * 0.115;
-        o.mesh.rotation.y += dt * (this._hoveredObj === o ? 2.6 : 1.5);
+        o.mesh.rotation.y = wrapRad(o.mesh.rotation.y + dt * (this._hoveredObj === o ? 2.6 : 1.5));
         if (o.mesh.userData.artifactHalo) {
           const ap = 0.5 + 0.5 * Math.sin(this.time * 2.65 + wavePh);
           o.mesh.userData.artifactHalo.material.opacity = 0.46 + ap * 0.36;
@@ -18442,7 +18480,7 @@ export class WorldMap {
           o.mesh.userData._waveSpinSeeded = true;
           o.mesh.userData.wavePhase = +wavePh.toFixed(3);
         }
-        o.mesh.rotation.y += dt * 0.85;
+        o.mesh.rotation.y = wrapRad(o.mesh.rotation.y + dt * 0.85);
         if (this._hoveredObj !== o && !(this._hoverRestoring && this._hoverRestoring.has(o))) {
           o.mesh.position.y = o.baseY + Math.sin(this.time * 2.1 + wavePh) * 0.036;
         }
@@ -18496,18 +18534,18 @@ export class WorldMap {
             mr.visible = true;
             const pulseM = 0.5 + 0.5 * Math.sin(this.time * 2.15 + o.x * 0.7 + o.y * 0.5);
             mr.scale.setScalar(1.02 + pulseM * 0.10);
-            mr.rotation.y = this.time * 0.42;
+            mr.rotation.y = wrapRad(this.time * 0.42);
             mr.material.opacity = 0.28 + pulseM * 0.30;
           }
         }
       } else if (o.kind === 'castle' || o.kind === 'enemyCastle') {
         if (o.mesh.userData.shaderMats) {
           for (const sm of o.mesh.userData.shaderMats) {
-            if (sm?.uniforms?.uTime) sm.uniforms.uTime.value = this.time;
+            if (sm?.uniforms?.uTime) sm.uniforms.uTime.value = shaderTime;
           }
         }
         if (o.mesh.userData.grailHalo) {
-          o.mesh.userData.grailHalo.rotation.z += dt * 0.9;
+          o.mesh.userData.grailHalo.rotation.z = wrapRad(o.mesh.userData.grailHalo.rotation.z + dt * 0.9);
           o.mesh.userData.grailHalo.rotation.x = Math.PI / 2 + Math.sin(this.time * 1.5) * 0.14;
         }
         const cp = this.time * 3.4 - (o.x * windDirX + o.y * windDirZ) * 0.36;
@@ -18598,27 +18636,27 @@ export class WorldMap {
         }
         if (o.mesh.userData.shaderMats) {
           for (const sm of o.mesh.userData.shaderMats) {
-            if (sm?.uniforms?.uTime) sm.uniforms.uTime.value = this.time;
+            if (sm?.uniforms?.uTime) sm.uniforms.uTime.value = shaderTime;
           }
         }
         if (o.mesh.userData.grailHalo) {
-          o.mesh.userData.grailHalo.rotation.z += dt * 0.9;
+          o.mesh.userData.grailHalo.rotation.z = wrapRad(o.mesh.userData.grailHalo.rotation.z + dt * 0.9);
           o.mesh.userData.grailHalo.rotation.x = Math.PI / 2 + Math.sin(this.time * 1.5) * 0.14;
         }
         if (o.mesh.userData.grailSacredMotes && o.mesh.visible) {
           const gm = o.mesh.userData.grailSacredMotes;
-          gm.mat.uniforms.uTime.value = this.time;
+          gm.mat.uniforms.uTime.value = shaderTime;
           gm.upperDisc.position.y = 0.96 + Math.sin(this.time * 1.4) * 0.18;
-          gm.upperDisc.rotation.y = this.time * 0.35;
+          gm.upperDisc.rotation.y = wrapRad(this.time * 0.35);
         }
-        if (o.mesh.userData.spinner) o.mesh.userData.spinner.rotation.z -= dt * 1.4;
+        if (o.mesh.userData.spinner) o.mesh.userData.spinner.rotation.z = wrapRad(o.mesh.userData.spinner.rotation.z - dt * 1.4);
         if (o.mesh.userData.beaconSpin && o.mesh.visible) {
           const spinSpd = o.data?.landmark === 'lighthouse' ? 0.78 : 0.95;
-          o.mesh.userData.beaconSpin.rotation.y += dt * spinSpd;
+          o.mesh.userData.beaconSpin.rotation.y = wrapRad(o.mesh.userData.beaconSpin.rotation.y + dt * spinSpd);
           const lfx = o.mesh.userData.lighthouseFx;
           if (lfx?.seaSweep && lfx.seaSweep.visible) {
             lfx.seaSweep.rotation.y = o.mesh.userData.beaconSpin.rotation.y;
-            if (lfx.seaSweepMat?.uniforms?.uTime) lfx.seaSweepMat.uniforms.uTime.value = this.time;
+            if (lfx.seaSweepMat?.uniforms?.uTime) lfx.seaSweepMat.uniforms.uTime.value = shaderTime;
           }
         }
         if (o.mesh.userData.flag && o.mesh.visible) {
@@ -18627,8 +18665,10 @@ export class WorldMap {
           o.mesh.userData.flag.rotation.z = Math.sin(lp * 1.5 + 0.3) * 0.05 * windGust;
         }
         if (o.mesh.userData.floatGem) {
-          o.mesh.userData.floatGem.rotation.y += dt * 1.8;
-          o.mesh.userData.floatGem.position.y += Math.sin(this.time * 3 + o.x) * dt * 0.14;
+          const fg = o.mesh.userData.floatGem;
+          if (fg.userData._baseFloatY === undefined) fg.userData._baseFloatY = fg.position.y;
+          fg.rotation.y = wrapRad(fg.rotation.y + dt * 1.8);
+          fg.position.y = fg.userData._baseFloatY + Math.sin(this.time * 3 + o.x) * 0.05;
         }
         if (o.mesh.userData.waterPulse) {
           const wp = (this.time * 0.85 + o.x * 0.3) % 1;
@@ -18646,11 +18686,11 @@ export class WorldMap {
         }
         if (o.mesh.visible && o.mesh.userData.obeliskResonance) {
           const res = o.mesh.userData.obeliskResonance;
-          if (res.shellMat?.uniforms?.uTime) res.shellMat.uniforms.uTime.value = this.time;
+          if (res.shellMat?.uniforms?.uTime) res.shellMat.uniforms.uTime.value = shaderTime;
           if (res.ring) {
             const pR = 0.5 + 0.5 * Math.sin(this.time * 2.4 + o.x);
             res.ring.scale.setScalar(1.18 + pR * 0.07);
-            res.ring.rotation.y = this.time * 0.36;
+            res.ring.rotation.y = wrapRad(this.time * 0.36);
             res.ring.material.opacity = 0.36 + pR * 0.20;
           }
           if (res.pulseRing && res.pulseMat) {
@@ -18658,7 +18698,7 @@ export class WorldMap {
             const easeP = 1 - Math.pow(1 - cyc, 2.0);
             // 纤细暖金符文波环自石座外缘(r≈1.06)舒展至林间空地(r≈1.50)，与内圈青辉形成纯净青金双色共鸣
             res.pulseRing.scale.setScalar(1.40 + easeP * 0.58);
-            res.pulseRing.rotation.z = this.time * 0.28;
+            res.pulseRing.rotation.z = wrapRad(this.time * 0.28);
             res.pulseMat.color.setHex(0xf59e0b).lerp(_PARTICLE_COL_TARGET.setHex(0xfef08a), easeP);
             res.pulseMat.opacity = clamp(Math.sin(cyc * Math.PI) * (1 - cyc * 0.25) * 0.60, 0, 0.62);
           }
@@ -18674,16 +18714,19 @@ export class WorldMap {
               const ang = mt.ang0 + this.time * 1.15;
               const rad = mt.radius * (1.0 - cyc * 0.35);
               mt.mesh.position.set(Math.cos(ang) * rad, 0.26 + cyc * 2.35, Math.sin(ang) * rad);
-              mt.mesh.rotation.y = this.time * 2.6 + mi;
+              mt.mesh.rotation.y = wrapRad(this.time * 2.6 + mi);
               mt.mesh.scale.setScalar(Math.sin(cyc * Math.PI) * 1.15);
             }
           }
         }
       }
     }
-    // 书签标记旋转动画（圆环绕法线自转，吸引视线）
+    // 书签标记旋转动画（圆环绕法线自转，严守 2π 回绕与实时 cb-mode 配色）
+    if (this._bookmarkMat?.color) {
+      this._bookmarkMat.color.setHex(cbNowWorld ? 0xcc79a7 : 0xffd76b);
+    }
     for (const ring of this.bookmarkMeshes.values()) {
-      ring.rotation.z += dt * 1.5;
+      ring.rotation.z = wrapRad(ring.rotation.z + dt * 1.5);
     }
     if (!this.moving && this.heroMesh) {
       const heroBaseY = this.getTileGroundY(this.hero.x, this.hero.y);
@@ -18708,7 +18751,7 @@ export class WorldMap {
         }
         const ag = ph?.mesh?.userData?.auraGroup;
         if (ag) {
-          ag.rotation.y += dt * 1.15;
+          ag.rotation.y = wrapRad(ag.rotation.y + dt * 1.15);
           ag.position.y = 0.08 + Math.sin(this.time * 2.6) * 0.025;
         }
       }
@@ -18766,7 +18809,7 @@ export class WorldMap {
           const distNow = Math.hypot(liveCamPos.x - (camFocus.x || 0), liveCamPos.y - (camFocus.y || 0), liveCamPos.z - (camFocus.z || 0));
           if (Number.isFinite(distNow) && distNow > 2) this._lastCamDist = clamp(distNow, 8, 45);
         }
-        if (cu?.ringMat?.uniforms?.uTime) cu.ringMat.uniforms.uTime.value = this.time;
+        if (cu?.ringMat?.uniforms?.uTime) cu.ringMat.uniforms.uTime.value = shaderTime;
         if (cu?.ringMat?.uniforms?.uReady) cu.ringMat.uniforms.uReady.value = cu.readyMix;
         if (cu?.ringMat?.uniforms?.uSleep) cu.ringMat.uniforms.uSleep.value = cu.sleepMix;
         if (cu?.ringMat?.uniforms?.uDuskGlow) cu.ringMat.uniforms.uDuskGlow.value = dgComp;
@@ -18808,7 +18851,7 @@ export class WorldMap {
         if (cu?.lanternPool && cu?.lanternMat) {
           cu.lanternPool.visible = hlShow;
           if (hlShow) {
-            cu.lanternMat.uniforms.uTime.value = this.time;
+            cu.lanternMat.uniforms.uTime.value = shaderTime;
             cu.lanternMat.uniforms.uOpacity.value = hlPoolOp;
             cu.lanternMat.uniforms.uNightK.value = hlNightK;
             cu.lanternPool.scale.setScalar(2.58 + hlNightK * 0.24);
@@ -18845,7 +18888,7 @@ export class WorldMap {
           if (hasGlory) {
             const gPulse = 0.5 + 0.5 * Math.sin(this.time * 2.8);
             cu.gloryRing.scale.setScalar(1.04 + gPulse * (hasGrail ? 0.14 : 0.08));
-            cu.gloryRing.rotation.y = this.time * 0.55;
+            cu.gloryRing.rotation.y = wrapRad(this.time * 0.55);
             cu.gloryMat.color.setHex(hasGrail ? 0xfff3b0 : 0xffd76b);
             cu.gloryMat.opacity = (hasGrail ? 0.58 : 0.40) + gPulse * 0.28;
           }
@@ -18898,7 +18941,7 @@ export class WorldMap {
                 ? clamp(secDusk * (0.34 + secNightK * 0.20), 0, 0.54)
                 : clamp(secDusk * (0.30 + secNightK * 0.20), 0, 0.50);
               const u = sl.poolMat.uniforms;
-              u.uTime.value = this.time;
+              u.uTime.value = shaderTime;
               u.uOpacity.value = pOp;
               u.uSleep.value = phSleep ? 1.0 : 0.0;
               u.uNightK.value = secNightK;
@@ -18997,7 +19040,7 @@ export class WorldMap {
           if (showDread) {
             const dreadOp = clamp(wlDuskGlow * (0.64 + wlNightK * 0.28 + prox * 0.10), 0, 0.94);
             const u = slot.dreadMat.uniforms;
-            u.uTime.value = this.time;
+            u.uTime.value = shaderTime;
             u.uOpacity.value = dreadOp;
             u.uNightK.value = wlNightK;
             u.uThreat.value = prox;
