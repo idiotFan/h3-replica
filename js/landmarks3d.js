@@ -298,6 +298,7 @@ function getCobbleTexture(baseHex = '#b8ac95', groutHex = '#6c6252') {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 1.4);
+  tex.anisotropy = 4;
   tex.userData.shared = true;
   TEX_CACHE.set(k, tex);
   return tex;
@@ -341,6 +342,7 @@ function getTudorTexture(plasterHex = '#dfd5be', beamHex = '#4b311b') {
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
   tex.userData.shared = true;
   TEX_CACHE.set(k, tex);
   return tex;
@@ -493,6 +495,8 @@ function getTapestryTexture(enemy = false) {
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 4;
   tex.userData.shared = true;
   TEX_CACHE.set(k, tex);
   return tex;
@@ -551,6 +555,7 @@ function getObsidianTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 2);
+  tex.anisotropy = 4;
   tex.userData.shared = true;
   TEX_CACHE.set(k, tex);
   return tex;
@@ -595,6 +600,7 @@ function getRuneGraniteTexture() {
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
   tex.userData.shared = true;
   TEX_CACHE.set(k, tex);
   return tex;
@@ -620,6 +626,7 @@ function getSearchlightBeamTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 2;
   tex.userData.shared = true;
   TEX_CACHE.set(k, tex);
   return tex;

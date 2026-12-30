@@ -420,6 +420,7 @@ export function makeSoftParticleTexture() {
   }
   ctx.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.userData.shared = true;
   _SHARED_TEX_CACHE.set('soft_particle', tex);
   return tex;
@@ -449,6 +450,7 @@ export function makeWaterTexture() {
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(10, 10);
+  tex.anisotropy = 4;
   tex.userData.shared = true;
   _SHARED_TEX_CACHE.set('water_tex', tex);
   return tex;
@@ -479,7 +481,8 @@ export function makeSkyMaterial(top = 0x4a8fd8, horizon = 0x9fc8e8) {
 
 // 发光球精灵（Wave 71：像素级 C1 Cubic-Hermite Smoothstep + 三角分布蓝噪微抖动，彻底消除暗夜径向色带，100% 四边 alpha === 0，共享缓存零泄漏）
 export function makeGlowSprite(inner = 'rgba(255,240,200,1)', outer = 'rgba(255,200,80,0)', size = 128) {
-  const key = `glow_${inner}_${outer}_${size}`;
+  const S = (size >= 16 && (size & (size - 1)) === 0) ? size : 128;
+  const key = `glow_${inner}_${outer}_${S}`;
   let tex = _SHARED_TEX_CACHE.get(key);
   if (!tex) {
     const parseRgba = (str, fallback) => {
@@ -489,18 +492,18 @@ export function makeGlowSprite(inner = 'rgba(255,240,200,1)', outer = 'rgba(255,
     const cIn = parseRgba(inner, [255, 240, 200, 1]);
     const cOut = parseRgba(outer, [255, 200, 80, 0]);
     const cv = document.createElement('canvas');
-    cv.width = cv.height = size;
+    cv.width = cv.height = S;
     const ctx = cv.getContext('2d');
-    const img = ctx.createImageData(size, size);
+    const img = ctx.createImageData(S, S);
     const data = img.data;
-    const c = size * 0.5;
+    const c = S * 0.5;
     const invR = 1 / Math.max(1, c - 1.5);
-    for (let y = 0; y < size; y++) {
+    for (let y = 0; y < S; y++) {
       const dy = (y + 0.5 - c) * invR;
-      for (let x = 0; x < size; x++) {
+      for (let x = 0; x < S; x++) {
         const dx = (x + 0.5 - c) * invR;
         const d = Math.hypot(dx, dy);
-        const o = (y * size + x) * 4;
+        const o = (y * S + x) * 4;
         if (d >= 1.0) {
           data[o] = cOut[0]; data[o + 1] = cOut[1]; data[o + 2] = cOut[2]; data[o + 3] = 0;
           continue;
@@ -523,6 +526,7 @@ export function makeGlowSprite(inner = 'rgba(255,240,200,1)', outer = 'rgba(255,
     ctx.putImageData(img, 0, 0);
     tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
     tex.userData.shared = true;
     _SHARED_TEX_CACHE.set(key, tex);
   }
@@ -559,6 +563,7 @@ export function makeMoonSprite() {
     ctx.beginPath(); ctx.arc(69, 57, 2.5, 0, Math.PI * 2); ctx.fill();
     tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
     tex.userData.shared = true;
     _SHARED_TEX_CACHE.set('moon_sprite', tex);
   }
@@ -648,6 +653,7 @@ export function makeCloudSprite() {
 
     tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
     tex.userData.shared = true;
     _SHARED_TEX_CACHE.set('cloud_sprite', tex);
   }
@@ -998,6 +1004,7 @@ export function makeBattleDecalTexture(kind = 'scorch') {
 
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.anisotropy = 4;
   tex.userData.shared = true;
   _battleDecalCache.set(kind, tex);

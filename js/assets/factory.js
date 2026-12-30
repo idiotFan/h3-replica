@@ -50,6 +50,8 @@ function getContactShadowAssets() {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 64, 64);
     _contactShadowTex = new THREE.CanvasTexture(cv);
+    _contactShadowTex.wrapS = _contactShadowTex.wrapT = THREE.ClampToEdgeWrapping;
+    _contactShadowTex.anisotropy = 2;
     _contactShadowTex.userData.shared = true;
   }
   return { geo: _contactShadowGeo, tex: _contactShadowTex };
@@ -700,6 +702,7 @@ export function createUnit(type, side) {
   if (prim?.userData?.ring && !prim.userData.ring.name) {
     prim.userData.ring.name = 'FactionRing';
   }
+  addContactShadow(prim, 0.88, 0.76);
   freezeFlashHitBaseline(prim);
   return prim;
 }
@@ -723,6 +726,7 @@ export function createHero(faction = 'player') {
   if (prim?.userData?.ring && !prim.userData.ring.name) {
     prim.userData.ring.name = 'FactionRing';
   }
+  addContactShadow(prim, 1.24, 0.78);
   freezeFlashHitBaseline(prim);
   return prim;
 }

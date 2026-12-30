@@ -391,6 +391,7 @@ export function bakeShoreDistanceTexture(typeGrid, MW, MH) {
     }
   }
   const tex = new THREE.DataTexture(data, MW, MH, THREE.RGBAFormat);
+  tex.generateMipmaps = false;
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearFilter;
   tex.wrapS = THREE.ClampToEdgeWrapping;

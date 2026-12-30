@@ -53,6 +53,7 @@ function getArmorTexture() {
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
   tex.userData.shared = true;
   SHARED_TEX.set('angel_gold', tex);
   return tex;
@@ -87,6 +88,8 @@ function getFeatherTexture() {
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 4;
   tex.userData.shared = true;
   SHARED_TEX.set('angel_feather_v2', tex);
   return tex;
@@ -132,6 +135,8 @@ function getCapeTexture(side = 0) {
   ctx.fillRect(W / 2 - 24, 64, 48, 8);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 4;
   tex.userData.shared = true;
   SHARED_TEX.set(k, tex);
   return tex;
@@ -165,6 +170,8 @@ function getRuneBladeTexture() {
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 4;
   tex.userData.shared = true;
   SHARED_TEX.set('angel_rune_blade', tex);
   return tex;
@@ -210,6 +217,8 @@ function getCelestialSashTexture(side = 0) {
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 4;
   tex.userData.shared = true;
   SHARED_TEX.set(k, tex);
   return tex;
