@@ -4821,6 +4821,9 @@ document.addEventListener('keydown', e => {
       return;
     }
   }
+  if (e.code === 'Tab' && (ui.isModalOpen() || ui.isSpellMenuOpen())) {
+    if (ui.handleOverlayFocusTrap?.(e)) return;
+  }
   if (ui.isModalOpen()) {
     const actEl = document.activeElement;
     const tag = actEl?.tagName;

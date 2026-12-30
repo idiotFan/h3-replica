@@ -2284,10 +2284,10 @@ body.cb-mode .pano-node.built:focus-visible { filter: brightness(1.18) drop-shad
   cursor: pointer; font-family: inherit; font-weight: 700;
 }
 #btn-worldmap:hover { background: #5a4318; color: #fff; }
-.worldmap-grid { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: start; }
+.worldmap-grid { display: grid; grid-template-columns: minmax(0, 404px) minmax(0, 1fr); gap: 14px; align-items: start; }
 .worldmap-grid > *, .hero-sheet-grid > * { min-width: 0; max-width: 100%; }
 .wm-canvas {
-  display: block; max-width: 100%; height: auto; aspect-ratio: 1 / 1;
+  display: block; width: 380px; max-width: 100%; height: auto; aspect-ratio: 1 / 1;
   border-radius: 8px; border: 2px solid var(--gold-dark);
   box-shadow: 0 6px 22px rgba(0,0,0,.65); cursor: crosshair; background: #0a0e1a;
 }
@@ -4011,9 +4011,9 @@ body.cb-mode .pano-node.built:focus-visible { filter: brightness(1.18) drop-shad
 
 /* ---------- Wave 16: 战略沙盘实时测绘状态栏 & 行动队列微型战术档案卡 ---------- */
 .wm-hover-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  display: flex; align-items: center; align-content: center; justify-content: space-between; gap: 4px 8px; flex-wrap: wrap;
   width: 100%; max-width: 100%; box-sizing: border-box;
-  margin-top: 6px; padding: 5px 9px; border-radius: 6px; min-height: 28px;
+  margin-top: 6px; padding: 5px 9px; border-radius: 6px; min-height: 50px; height: 50px; overflow: hidden;
   background: linear-gradient(180deg, rgba(26, 20, 12, .94), rgba(14, 11, 7, .96));
   border: 1px solid rgba(212, 168, 68, .44);
   box-shadow: inset 0 1px 0 rgba(255, 240, 190, .18);
@@ -4025,7 +4025,7 @@ body.cb-mode .pano-node.built:focus-visible { filter: brightness(1.18) drop-shad
   color: var(--text-hi);
 }
 .wm-hb-info {
-  display: inline-flex; align-items: center; gap: 5px; min-width: 0; flex: 1;
+  display: inline-flex; align-items: center; gap: 5px; min-width: 0; flex: 1 1 100%;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .wm-hb-info b { color: #fde68a; font-weight: 700; }
@@ -4049,7 +4049,8 @@ body.cb-mode .pano-node.built:focus-visible { filter: brightness(1.18) drop-shad
   color: #fef08a; background: rgba(113, 63, 18, .52); border-color: rgba(250, 204, 21, .64);
 }
 .wm-hb-right {
-  display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 5px;
+  flex: 1 1 100%; min-width: 0; flex-shrink: 0; white-space: nowrap; overflow: hidden;
 }
 .wm-travel-pill {
   display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; white-space: nowrap;
@@ -4863,6 +4864,20 @@ body.cb-mode #btn-tavern-rumor:focus-visible {
   outline-color: #56B4E9;
   box-shadow: 0 0 0 3px rgba(86, 180, 233, .30);
 }
+/* Wave 50: Universal Modal & Spellbook High-Contrast Focus-Visible Ring (Normal & Okabe-Ito cb-mode) */
+#modal-box :is(button, input, select, textarea, [tabindex]):focus-visible,
+#spell-menu :is(button, [tabindex]):focus-visible,
+#wm-canvas:focus-visible {
+  outline: 2px solid var(--gold-bright, #ffd76b);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(255, 215, 107, .28);
+}
+body.cb-mode #modal-box :is(button, input, select, textarea, [tabindex]):focus-visible,
+body.cb-mode #spell-menu :is(button, [tabindex]):focus-visible,
+body.cb-mode #wm-canvas:focus-visible {
+  outline-color: #56B4E9;
+  box-shadow: 0 0 0 3px rgba(86, 180, 233, .34);
+}
 /* Wave 42: UI Scale (90% / 100% / 110%) zero-overflow modal & topbar safeguards */
 html[data-ui-scale="1.1"] #modal-box { max-width: calc(95vw / 1.1); max-height: calc(90vh / 1.1); }
 html[data-ui-scale="1.1"] #spell-menu { max-width: calc(94vw / 1.1); max-height: calc(74vh / 1.1); box-sizing: border-box; }
@@ -4890,8 +4905,9 @@ html[data-ui-scale="0.9"] #modal-box { max-width: calc(95vw / 0.9); }
   .vol-slider { width: 96px; }
   .wm-atlas-wrap { padding: 6px; }
   .wm-hover-bar { gap: 4px 6px; padding: 5px 7px; }
-  .wm-hb-info { flex-basis: 100%; white-space: normal; }
-  .wm-hb-right { flex-wrap: wrap; max-width: 100%; }
+  .wm-hb-info { flex-basis: 100%; white-space: nowrap; }
+  .wm-hb-right { flex-wrap: nowrap; max-width: 100%; }
+  .wm-hb-hint { display: none; }
   .wm-leg-row { flex-wrap: wrap; gap: 4px 8px; }
   .wm-leg-row > span:first-child { white-space: normal; }
   .wm-atlas-legend-bar { flex-wrap: wrap; justify-content: center; gap: 4px 8px; }

@@ -2514,9 +2514,20 @@ export class UI {
   openModal(html) {
     if (!this._isRerenderingModal) this._modalRerender = null;
     const wasOpen = this.isModalOpen();
+    let rerenderFocusKey = null;
     if (!wasOpen) {
       const act = document.activeElement;
       this._modalReturnFocusEl = (act && act !== document.body && act !== document.documentElement && !this.els.modal.contains(act)) ? act : null;
+    } else if (this._isRerenderingModal && document.activeElement && this.els.modalBox.contains(document.activeElement)) {
+      const act = document.activeElement;
+      if (act.id) rerenderFocusKey = { type: 'id', val: act.id };
+      else if (act.dataset?.tab) rerenderFocusKey = { type: 'attr', attr: 'data-tab', val: act.dataset.tab };
+      else if (act.dataset?.wmf) rerenderFocusKey = { type: 'attr', attr: 'data-wmf', val: act.dataset.wmf };
+      else {
+        const list = [...this.els.modalBox.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')];
+        const idx = list.indexOf(act);
+        if (idx >= 0) rerenderFocusKey = { type: 'idx', val: idx };
+      }
     }
     this.hideTooltip();
     this.stopConfetti();
@@ -2525,8 +2536,61 @@ export class UI {
     this.hideWeekBanner();
     this.els.modalBox.setAttribute('role', 'dialog');
     this.els.modalBox.setAttribute('aria-modal', 'true');
+    if (!this.els.modalBox.hasAttribute('tabindex')) this.els.modalBox.setAttribute('tabindex', '-1');
     this.els.modalBox.innerHTML = html;
     this.els.modal.classList.remove('hidden');
+    if (rerenderFocusKey) {
+      let target = null;
+      if (rerenderFocusKey.type === 'id') target = document.getElementById(rerenderFocusKey.val);
+      else if (rerenderFocusKey.type === 'attr') target = this.els.modalBox.querySelector(`[${rerenderFocusKey.attr}="${rerenderFocusKey.val}"]`);
+      else if (rerenderFocusKey.type === 'idx') {
+        const list = [...this.els.modalBox.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')];
+        target = list[Math.min(rerenderFocusKey.val, list.length - 1)] || null;
+      }
+      if (target && target.isConnected && !target.disabled && this.els.modalBox.contains(target)) {
+        try { target.focus({ preventScroll: true }); } catch (e) {}
+      }
+    }
+  }
+  /** 零泄漏弹窗/魔法书键盘焦点陷阱（Tab / Shift+Tab 严禁焦点逃逸至遮罩背后） */
+  handleOverlayFocusTrap(e) {
+    const container = this.isModalOpen()
+      ? this.els.modalBox
+      : (this.isSpellMenuOpen() ? $('spell-menu') : null);
+    if (!container) return false;
+    const sel = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const focusables = [...container.querySelectorAll(sel)].filter(el => {
+      if (!el.isConnected || el.closest?.('.hidden')) return false;
+      const st = getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden') return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    });
+    if (!focusables.length) {
+      e.preventDefault();
+      if (!container.hasAttribute('tabindex')) container.setAttribute('tabindex', '-1');
+      try { container.focus({ preventScroll: true }); } catch (err) {}
+      return true;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const act = document.activeElement;
+    if (!act || !container.contains(act)) {
+      e.preventDefault();
+      try { (e.shiftKey ? last : first).focus({ preventScroll: true }); } catch (err) {}
+      return true;
+    }
+    if (e.shiftKey && (act === first || act === container)) {
+      e.preventDefault();
+      try { last.focus({ preventScroll: true }); } catch (err) {}
+      return true;
+    }
+    if (!e.shiftKey && act === last) {
+      e.preventDefault();
+      try { first.focus({ preventScroll: true }); } catch (err) {}
+      return true;
+    }
+    return false;
   }
   closeModal() {
     this._modalRerender = null;
@@ -6871,28 +6935,58 @@ export class UI {
       });
       const cv = $('wm-canvas');
       if (cv) {
-        cv.onmousemove = e => {
+        const clientToAtlasTile = (clientX, clientY) => {
+          if (typeof cv.__atlasClientToTile === 'function') {
+            const hit = cv.__atlasClientToTile(clientX, clientY);
+            if (hit && Number.isFinite(hit.x) && Number.isFinite(hit.y)) {
+              return {
+                x: Math.max(0, Math.min(MW - 1, hit.x)),
+                y: Math.max(0, Math.min(MH - 1, hit.y)),
+              };
+            }
+          }
           const r = cv.getBoundingClientRect();
-          if (!r.width || !r.height) return;
-          const tx = Math.max(0, Math.min(MW - 1, Math.floor((e.clientX - r.left) / r.width * MW)));
-          const ty = Math.max(0, Math.min(MH - 1, Math.floor((e.clientY - r.top) / r.height * MH)));
+          if (!r.width || !r.height) return null;
+          const st = getComputedStyle(cv);
+          const ow = cv.offsetWidth || r.width;
+          const oh = cv.offsetHeight || r.height;
+          const sx = ow > 0 ? (r.width / ow) : 1;
+          const sy = oh > 0 ? (r.height / oh) : 1;
+          const padL = parseFloat(st.paddingLeft) || 0;
+          const padR = parseFloat(st.paddingRight) || 0;
+          const padT = parseFloat(st.paddingTop) || 0;
+          const padB = parseFloat(st.paddingBottom) || 0;
+          const cLeft = r.left + ((cv.clientLeft || 0) + padL) * sx;
+          const cTop = r.top + ((cv.clientTop || 0) + padT) * sy;
+          const cW = Math.max(1, ((cv.clientWidth || ow) - padL - padR) * sx);
+          const cH = Math.max(1, ((cv.clientHeight || oh) - padT - padB) * sy);
+          return {
+            x: Math.max(0, Math.min(MW - 1, Math.floor(((clientX - cLeft) / cW) * MW))),
+            y: Math.max(0, Math.min(MH - 1, Math.floor(((clientY - cTop) / cH) * MH))),
+          };
+        };
+        cv.onmousemove = e => {
+          const hit = clientToAtlasTile(e.clientX, e.clientY);
+          if (!hit) return;
+          const { x: tx, y: ty } = hit;
+          cv.dataset.hoverTile = `${tx},${ty}`;
           if (hoverTile && hoverTile.x === tx && hoverTile.y === ty) return;
           hoverTile = { x: tx, y: ty };
           draw();
           updateHoverBar();
         };
         cv.onmouseleave = () => {
+          delete cv.dataset.hoverTile;
           if (!hoverTile) return;
           hoverTile = null;
           draw();
           updateHoverBar();
         };
         cv.onclick = e => {
-          const r = cv.getBoundingClientRect();
-          const tx = Math.max(0, Math.min(MW - 1, Math.floor((e.clientX - r.left) / r.width * MW)));
-          const ty = Math.max(0, Math.min(MH - 1, Math.floor((e.clientY - r.top) / r.height * MH)));
+          const hit = clientToAtlasTile(e.clientX, e.clientY);
+          if (!hit) return;
           this.closeModal();
-          onJumpTile?.(tx, ty);
+          onJumpTile?.(hit.x, hit.y);
         };
       }
       updateHoverBar();
