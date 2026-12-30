@@ -2275,20 +2275,27 @@ export class UI {
             const upTitle = en
               ? `Pay cost difference to upgrade all ${unitName(baseKey, UNITS[baseKey].name)} into ${unitName(type, t.name)}`
               : `补差价将全部${UNITS[baseKey].name}进阶为${t.name}`;
-            upgradeBtnHtml = `<button data-upgrade-from="${baseKey}" data-upgrade-to="${type}" ${canUpAll ? '' : 'disabled'} title="${upTitle}">${upLbl}</button>`;
+            upgradeBtnHtml = `<button type="button" data-upgrade-from="${baseKey}" data-upgrade-to="${type}" ${canUpAll ? '' : 'disabled'} title="${upTitle}" aria-label="${upTitle}">${upLbl}</button>`;
           }
           const statsLine = en
             ? `ATK ${t.atk} DEF ${t.def} · DMG ${t.dmg[0]}-${t.dmg[1]}<br>HP ${t.hp} SPD ${t.spd}${t.shots ? ` · Ammo ${t.shots}` : ''}${t.fly ? ' · Flying' : ''}`
             : `攻${t.atk} 防${t.def} · 伤害${t.dmg[0]}-${t.dmg[1]}<br>生命${t.hp} 速度${t.spd}${t.shots ? ` · 箭${t.shots}` : ''}${t.fly ? ' · 飞行' : ''}`;
-          return `<div class="card castle-unit-card ${upgraded ? 'card-up' : ''} ${isMythic ? 'is-mythic' : ''}">
+          const uDisp = unitName(type, t.name);
+          const stockPillHtml = full
+            ? `<span class="castle-stock-pill is-full" title="${i18nT('castle.stockFullTip', '英雄部队已满 7 格，请先存入城堡驻防或合并同兵种')}">${i18nT('castle.stockFull', '军团满编 7/7')}</span>`
+            : (afford > 0
+                ? `<span class="castle-stock-pill is-ready" title="${i18nT('castle.stockReadyTip', '当前国库资源最多可立即招募 {n} 名该兵种').replace('{n}', String(afford))}">${i18nT('castle.stockReady', '可募 {n}').replace('{n}', String(afford))}</span>`
+                : `<span class="castle-stock-pill is-short" title="${i18nT('castle.stockShortTip', '当前资源不足以招募 1 名该兵种')}">${i18nT('castle.stockShort', '资源不足')}</span>`);
+          return `<div class="card castle-unit-card ${upgraded ? 'card-up' : ''} ${isMythic ? 'is-mythic' : ''} ${dis ? 'is-unaffordable' : ''}">
             <div>
               <div class="castle-unit-head">
                 <span class="castle-unit-medallion ${isMythic ? 'is-mythic' : (upgraded ? 'is-elite' : '')}">${unitBadge(type, 32)}</span>
                 <div class="castle-unit-meta">
-                  <div class="card-title"><span>${unitName(type, t.name)}</span><span class="castle-tier-pill ${isMythic ? 'is-mythic' : (upgraded ? 'is-elite' : '')}">${tierLbl}</span></div>
+                  <div class="card-title"><span>${uDisp}</span><span class="castle-tier-pill ${isMythic ? 'is-mythic' : (upgraded ? 'is-elite' : '')}">${tierLbl}</span></div>
                   <div class="castle-unit-sub">
                     ${owned ? `<span class="castle-owned-pill">${en ? `Owned ${owned.count}` : `已有${owned.count}`}</span>` : ''}
                     ${wkGrow ? `<span class="castle-growth-pill" title="${en ? 'Free weekly castle reinforcement' : '每周清晨免费补充产量'}">+${wkGrow}${en ? '/wk' : '/周'}</span>` : ''}
+                    ${stockPillHtml}
                   </div>
                 </div>
               </div>
@@ -2298,8 +2305,8 @@ export class UI {
             <div>
               ${renderCostPills(cost)}
               <div class="card-btns">
-                ${[1, 5, 10].map(n => `<button data-type="${type}" data-n="${n}" ${dis || afford < n ? 'disabled' : ''}>+${n}</button>`).join('')}
-                <button data-type="${type}" data-n="max" ${dis ? 'disabled' : ''}>${en ? `Max(${Math.max(0, afford)})` : `最大(${Math.max(0, afford)})`}</button>
+                ${[1, 5, 10].map(n => `<button type="button" data-type="${type}" data-n="${n}" ${dis || afford < n ? 'disabled' : ''} aria-label="${en ? `Recruit ${n} ${uDisp}` : `招募 ${n} 名${uDisp}`}">+${n}</button>`).join('')}
+                <button type="button" data-type="${type}" data-n="max" ${dis ? 'disabled' : ''} aria-label="${en ? `Recruit Max (${Math.max(0, afford)}) ${uDisp}` : `最大招募 ${Math.max(0, afford)} 名${uDisp}`}">${en ? `Max(${Math.max(0, afford)})` : `最大(${Math.max(0, afford)})`}</button>
                 ${upgradeBtnHtml}
               </div>
             </div>
@@ -2536,10 +2543,10 @@ export class UI {
               </div>
               <div class="card-stats" style="margin:5px 0 8px">${en ? `Purchase scarce materials instantly (${buyRate} Gold = 2 units)` : `用国库金币即时采购紧缺建材（${buyRate} 金币 = 2 单位）`}</div>
               <div class="card-btns mkt-trade-btns">
-                <button data-trade="buy_wood" ${state.res.gold >= buyRate ? '' : 'disabled'}>${icon('wood', 12)} ${en ? `${buyRate}g → 2 Wood` : `${buyRate}金 → 2木`}</button>
-                <button data-trade="buy_wood_bulk" ${state.res.gold >= buyRate * 3 ? '' : 'disabled'}>${icon('wood', 12)} ${en ? `${buyRate * 3}g → 6 Wood` : `${buyRate * 3}金 → 6木`}</button>
-                <button data-trade="buy_ore" ${state.res.gold >= buyRate ? '' : 'disabled'}>${icon('ore', 12)} ${en ? `${buyRate}g → 2 Ore` : `${buyRate}金 → 2矿`}</button>
-                <button data-trade="buy_ore_bulk" ${state.res.gold >= buyRate * 3 ? '' : 'disabled'}>${icon('ore', 12)} ${en ? `${buyRate * 3}g → 6 Ore` : `${buyRate * 3}金 → 6矿`}</button>
+                <button type="button" data-trade="buy_wood" ${state.res.gold >= buyRate ? '' : 'disabled'} title="${en ? `Spend ${buyRate} Gold for 2 Wood` : `消耗 ${buyRate} 金币购入 2 木材`}" aria-label="${en ? `Buy 2 Wood for ${buyRate} Gold` : `购入 2 木材 (${buyRate} 金)`}">${icon('wood', 12)} ${en ? `${buyRate}g → 2 Wood` : `${buyRate}金 → 2木`}</button>
+                <button type="button" data-trade="buy_wood_bulk" ${state.res.gold >= buyRate * 3 ? '' : 'disabled'} title="${en ? `Spend ${buyRate * 3} Gold for 6 Wood` : `消耗 ${buyRate * 3} 金币批量购入 6 木材`}" aria-label="${en ? `Buy 6 Wood for ${buyRate * 3} Gold` : `购入 6 木材 (${buyRate * 3} 金)`}">${icon('wood', 12)} ${en ? `${buyRate * 3}g → 6 Wood` : `${buyRate * 3}金 → 6木`}</button>
+                <button type="button" data-trade="buy_ore" ${state.res.gold >= buyRate ? '' : 'disabled'} title="${en ? `Spend ${buyRate} Gold for 2 Ore` : `消耗 ${buyRate} 金币购入 2 矿石`}" aria-label="${en ? `Buy 2 Ore for ${buyRate} Gold` : `购入 2 矿石 (${buyRate} 金)`}">${icon('ore', 12)} ${en ? `${buyRate}g → 2 Ore` : `${buyRate}金 → 2矿`}</button>
+                <button type="button" data-trade="buy_ore_bulk" ${state.res.gold >= buyRate * 3 ? '' : 'disabled'} title="${en ? `Spend ${buyRate * 3} Gold for 6 Ore` : `消耗 ${buyRate * 3} 金币批量购入 6 矿石`}" aria-label="${en ? `Buy 6 Ore for ${buyRate * 3} Gold` : `购入 6 矿石 (${buyRate * 3} 金)`}">${icon('ore', 12)} ${en ? `${buyRate * 3}g → 6 Ore` : `${buyRate * 3}金 → 6矿`}</button>
               </div>
             </div>
             <div class="card mkt-exchange-card is-sell">
@@ -2552,13 +2559,13 @@ export class UI {
               </div>
               <div class="card-stats" style="margin:5px 0 8px">${en ? `Convert surplus Wood or Ore into Gold (3 units = ${sellRate} Gold)` : `将多余木材或矿石变现招募部队（3 单位 = ${sellRate} 金币）`}</div>
               <div class="card-btns mkt-trade-btns">
-                <button data-trade="sell_wood" ${state.res.wood >= 3 ? '' : 'disabled'}>${en ? `3 Wood → ${sellRate}g` : `3木 → ${sellRate}金`}</button>
-                <button data-trade="sell_wood_bulk" ${state.res.wood >= 9 ? '' : 'disabled'}>${en ? `9 Wood → ${sellRate * 3}g` : `9木 → ${sellRate * 3}金`}</button>
-                <button data-trade="sell_ore" ${state.res.ore >= 3 ? '' : 'disabled'}>${en ? `3 Ore → ${sellRate}g` : `3矿 → ${sellRate}金`}</button>
-                <button data-trade="sell_ore_bulk" ${state.res.ore >= 9 ? '' : 'disabled'}>${en ? `9 Ore → ${sellRate * 3}g` : `9矿 → ${sellRate * 3}金`}</button>
+                <button type="button" data-trade="sell_wood" ${state.res.wood >= 3 ? '' : 'disabled'} title="${en ? `Sell 3 Wood for ${sellRate} Gold` : `出售 3 木材换取 ${sellRate} 金币`}" aria-label="${en ? `Sell 3 Wood for ${sellRate} Gold` : `出售 3 木材换 ${sellRate} 金`}">${en ? `3 Wood → ${sellRate}g` : `3木 → ${sellRate}金`}</button>
+                <button type="button" data-trade="sell_wood_bulk" ${state.res.wood >= 9 ? '' : 'disabled'} title="${en ? `Sell 9 Wood for ${sellRate * 3} Gold` : `批量出售 9 木材换取 ${sellRate * 3} 金币`}" aria-label="${en ? `Sell 9 Wood for ${sellRate * 3} Gold` : `出售 9 木材换 ${sellRate * 3} 金`}">${en ? `9 Wood → ${sellRate * 3}g` : `9木 → ${sellRate * 3}金`}</button>
+                <button type="button" data-trade="sell_ore" ${state.res.ore >= 3 ? '' : 'disabled'} title="${en ? `Sell 3 Ore for ${sellRate} Gold` : `出售 3 矿石换取 ${sellRate} 金币`}" aria-label="${en ? `Sell 3 Ore for ${sellRate} Gold` : `出售 3 矿石换 ${sellRate} 金`}">${en ? `3 Ore → ${sellRate}g` : `3矿 → ${sellRate}金`}</button>
+                <button type="button" data-trade="sell_ore_bulk" ${state.res.ore >= 9 ? '' : 'disabled'} title="${en ? `Sell 9 Ore for ${sellRate * 3} Gold` : `批量出售 9 矿石换取 ${sellRate * 3} 金币`}" aria-label="${en ? `Sell 9 Ore for ${sellRate * 3} Gold` : `出售 9 矿石换 ${sellRate * 3} 金`}">${en ? `9 Ore → ${sellRate * 3}g` : `9矿 → ${sellRate * 3}金`}</button>
               </div>
             </div>
-          </div>${autoBalHtml}` : `<div class="barracks"><span>${en ? 'Royal Marketplace not built yet. Construct it in Town Hall to trade resources and unlock the Relic Merchant.' : '尚未修建【王国市场】，建成后可自由兑换金币、木材与矿石并开放皇家宝物商行。'}</span><button data-go-build="1" class="btn-gold btn-sm">${en ? 'Go to Town Hall' : '前往建设'}</button></div>`;
+          </div>${autoBalHtml}` : `<div class="barracks"><span>${en ? 'Royal Marketplace not built yet. Construct it in Town Hall to trade resources and unlock the Relic Merchant.' : '尚未修建【王国市场】，建成后可自由兑换金币、木材与矿石并开放皇家宝物商行。'}</span><button type="button" data-go-build="1" class="btn-gold btn-sm">${en ? 'Go to Town Hall' : '前往建设'}</button></div>`;
 
         const wmIconMap = { ballista: 'bow', tent: 'shield', ammo_cart: 'ore' };
         const smithSection = bld.blacksmith ? `
@@ -2566,21 +2573,21 @@ export class UI {
           <div class="cards-wide">` + Object.values(WAR_MACHINES).map(m => {
             const owned = !!wm[m.id];
             const can = !owned && Object.entries(m.cost).every(([k, v]) => (state.res[k] || 0) >= v);
-            const costStr = Object.entries(m.cost).map(([k, v]) => en ? `${resName(k, RES_NAME[k])} ${v}` : `${RES_NAME[k]}${v}`).join(' ');
-            return `<div class="card forge-wm-card ${owned ? 'card-built is-owned' : ''}">
+            const wmDisp = warMachineName(m.id, m.name);
+            return `<div class="card forge-wm-card ${owned ? 'card-built is-owned' : (can ? '' : 'is-unaffordable')}">
               <div>
                 <div class="forge-wm-head">
                   <span class="forge-wm-orb">${icon(wmIconMap[m.id] || 'sword', 17)}</span>
                   <div class="forge-wm-meta">
-                    <div class="card-title" style="margin:0">${warMachineName(m.id, m.name)}</div>
+                    <div class="card-title" style="margin:0">${wmDisp}</div>
                     ${owned ? `<span class="forge-active-badge">✔ ${en ? 'Equipped · Army-Wide' : '已装备 · 全军生效'}</span>` : `<span class="forge-slot-badge">⚒ ${en ? 'War Machine' : '战争器械'}</span>`}
                   </div>
                 </div>
                 <div class="card-stats" style="margin-top:6px">${warMachineDesc(m.id, m.desc)}</div>
               </div>
               <div class="forge-wm-foot">
-                <div class="card-cost" style="margin:0">${owned ? (en ? 'Active for All' : '全军通用') : costStr}</div>
-                <div class="card-btns" style="margin:0"><button data-wm="${m.id}" class="${can ? 'btn-primary' : ''}" ${can ? '' : 'disabled'}>${owned ? (en ? 'Owned' : '已购置') : (en ? '⚒ Forge' : '⚒ 锻造购置')}</button></div>
+                <div class="card-cost" style="margin:0">${owned ? (en ? 'Active for All' : '全军通用') : renderCostPills(m.cost)}</div>
+                <div class="card-btns" style="margin:0"><button type="button" data-wm="${m.id}" class="${can ? 'btn-primary' : ''}" ${can ? '' : 'disabled'} aria-label="${owned ? wmDisp : (en ? `Forge ${wmDisp}` : `锻造购置${wmDisp}`)}">${owned ? (en ? 'Owned' : '已购置') : (en ? '⚒ Forge' : '⚒ 锻造购置')}</button></div>
               </div>
             </div>`;
           }).join('') + `</div>
@@ -2589,20 +2596,20 @@ export class UI {
               <div class="forge-hearth-title">${icon('fire', 17)} <b>${en ? 'Royal Relic Forge' : '皇家神器锻造炉'}</b> <span class="forge-hearth-pill">${en ? 'Rare / Epic / Legendary' : '稀有 / 史诗 / 传说'}</span></div>
               <div class="forge-hearth-desc">${en ? 'Smelt surplus materials to forge 1 unowned high-tier relic and equip it immediately!' : '熔铸多余建材锻造 1 件当前英雄尚未拥有的高阶传奇神器，出炉即刻装备！'}</div>
               <div class="forge-cost-pills">
-                <span>${icon('gold', 12)} 2000 ${resName('gold', '金币')}</span>
-                <span>${icon('wood', 12)} 6 ${resName('wood', '木材')}</span>
-                <span>${icon('ore', 12)} 6 ${resName('ore', '矿石')}</span>
+                <span class="castle-cost-pill ${state.res.gold >= 2000 ? 'is-afford' : 'is-short'}">${icon('gold', 12)} 2000 ${resName('gold', '金币')}</span>
+                <span class="castle-cost-pill ${state.res.wood >= 6 ? 'is-afford' : 'is-short'}">${icon('wood', 12)} 6 ${resName('wood', '木材')}</span>
+                <span class="castle-cost-pill ${state.res.ore >= 6 ? 'is-afford' : 'is-short'}">${icon('ore', 12)} 6 ${resName('ore', '矿石')}</span>
               </div>
             </div>
-            <button id="btn-forge-relic" class="btn-gold btn-primary forge-go-btn" ${(state.res.gold >= 2000 && state.res.wood >= 6 && state.res.ore >= 6) ? '' : 'disabled'}>🔥 ${en ? 'Forge Relic' : '锻造上古神器'}</button>
-          </div>` : `<div class="barracks"><span>${en ? 'Royal Blacksmith not built yet. Construct it to acquire Ballista, First Aid Tent, Ammo Cart, and the Relic Forge.' : '尚未修建【皇家铁匠铺】，建成后可购置重型弩车、急救帐篷与军需弹药车，并开启神器锻造炉。'}</span><button data-go-build="1" class="btn-gold btn-sm">${en ? 'Go to Town Hall' : '前往建设'}</button></div>`;
+            <button type="button" id="btn-forge-relic" class="btn-gold btn-primary forge-go-btn" ${(state.res.gold >= 2000 && state.res.wood >= 6 && state.res.ore >= 6) ? '' : 'disabled'}>🔥 ${en ? 'Forge Relic' : '锻造上古神器'}</button>
+          </div>` : `<div class="barracks"><span>${en ? 'Royal Blacksmith not built yet. Construct it to acquire Ballista, First Aid Tent, Ammo Cart, and the Relic Forge.' : '尚未修建【皇家铁匠铺】，建成后可购置重型弩车、急救帐篷与军需弹药车，并开启神器锻造炉。'}</span><button type="button" data-go-build="1" class="btn-gold btn-sm">${en ? 'Go to Town Hall' : '前往建设'}</button></div>`;
 
         const ART_PRICE = { common: 900, rare: 1800, epic: 3200, legendary: 4800 };
         const mStock = state.marketArtifacts || ['ring_haste', 'crown_kings', 'dragon_blade'];
         const artMerchantSection = bld.marketplace ? `
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:10px 0 6px">
             <div class="sec-title" style="margin:0">${en ? 'Royal Relic Merchant (Weekly Stock · Complete Legendary Sets!)' : '皇家宝物商行（每周刷新货品 · 凑齐传奇套装！）'}</div>
-            <button id="btn-market-restock" class="btn-gold btn-sm" ${(state.res.gold >= 500 && state._marketRerollDay !== state.day) ? '' : 'disabled'} title="${en ? 'Spend 500 Gold to refresh merchant stock once per day' : '花费 500 金币委托商队立刻换一批全新未售宝物（每日限一次）'}">🔄 ${en ? 'Restock' : '刷新货品'} (${state._marketRerollDay === state.day ? (en ? 'Used Today' : '今日已刷') : (en ? '500g' : '500金')})</button>
+            <button type="button" id="btn-market-restock" class="btn-gold btn-sm" ${(state.res.gold >= 500 && state._marketRerollDay !== state.day) ? '' : 'disabled'} title="${en ? 'Spend 500 Gold to refresh merchant stock once per day' : '花费 500 金币委托商队立刻换一批全新未售宝物（每日限一次）'}">🔄 ${en ? 'Restock' : '刷新货品'} (${state._marketRerollDay === state.day ? (en ? 'Used Today' : '今日已刷') : (en ? '500g' : '500金')})</button>
           </div>
           <div class="cards-wide">` + mStock.map((ak, idx) => {
             const a = ARTIFACTS_FULL[ak];
@@ -2620,14 +2627,15 @@ export class UI {
                   : `<div class="card-trait">★ ${setNm}</div>`)
               : '';
             const synStyle = completesSet ? 'style="border-color:#c084fc;box-shadow:0 0 14px rgba(192,132,252,.28)"' : '';
-            return `<div class="card ${sold ? 'card-built' : ''}" ${synStyle}>
+            const aDisp = artifactName(ak, a.name);
+            return `<div class="card ${sold ? 'card-built' : (can ? '' : 'is-unaffordable')}" ${synStyle}>
               <div>
-                <div class="card-title"><span class="dot" style="background:#${a.color.toString(16).padStart(6, '0')}"></span>${artifactName(ak, a.name)} <small>[${rarityLabel(a.rarity, RARITY_LABEL[a.rarity])}]</small></div>
+                <div class="card-title"><span class="dot" style="background:#${a.color.toString(16).padStart(6, '0')}"></span>${aDisp} <small>[${rarityLabel(a.rarity, RARITY_LABEL[a.rarity])}]</small></div>
                 <div class="card-stats">${artifactDesc(ak, a.desc)}</div>${setTag}
               </div>
               <div>
-                <div class="card-cost">${sold ? (en ? 'Sold Out' : '已售罄') : `${resName('gold', '金币')} ${price}`}</div>
-                <div class="card-btns"><button data-buy-art="${idx}" ${can ? '' : 'disabled'}>${sold ? (en ? 'Sold' : '已购') : (en ? 'Buy & Equip' : '购入装备')}</button></div>
+                <div class="castle-cost-pills">${sold ? `<span class="castle-cost-pill is-afford">${en ? 'Sold Out' : '已售罄'}</span>` : `<span class="castle-cost-pill ${can ? 'is-afford' : 'is-short'}">${icon('gold', 12)} ${price} ${resName('gold', '金币')}</span>`}</div>
+                <div class="card-btns"><button type="button" data-buy-art="${idx}" ${can ? '' : 'disabled'} aria-label="${sold ? aDisp : (en ? `Buy & Equip ${aDisp}` : `购入装备${aDisp}`)}">${sold ? (en ? 'Sold' : '已购') : (en ? 'Buy & Equip' : '购入装备')}</button></div>
               </div>
             </div>`;
           }).join('') + `</div>` + ((hero.artifacts || []).length ? `
@@ -2712,6 +2720,8 @@ export class UI {
           if (!info) return;
           const tEl = node.querySelector('title');
           if (tEl && hasCjk(tEl.textContent)) tEl.textContent = info.tip;
+          const aLbl = node.getAttribute('aria-label');
+          if (aLbl && hasCjk(aLbl)) node.setAttribute('aria-label', info.tip);
           const lEl = node.querySelector('.pano-lbl');
           if (lEl && hasCjk(lEl.textContent)) lEl.textContent = info.lbl;
         });
@@ -5134,12 +5144,16 @@ export class UI {
           <span><b>${r.result === 'win' ? (en ? '🏆 Victory' : '🏆 胜利') : (en ? '💀 Defeat' : '💀 战败')}</b> · ${en ? `Day ${r.day}` : `${r.day} 天`} · ${en ? `${r.battlesWon} Wins` : `胜 ${r.battlesWon} 场`} · ${en ? `${r.kills} Kills` : `击杀 ${r.kills}`}${r.score ? ` · <b style="color:#fde047">${r.score}${en ? ' pts' : '分'}</b>` : ''}</span>
           <span style="color:var(--text-dim)">${diffLblMap[r.diff] || (en ? 'Normal' : '普通')} · ${r.date || ''}</span>
         </div>`).join('') + `</div>` : '';
+      const legendaryCnt = ACHIEVEMENTS.filter(a => a.rarity === 'legendary').length;
       const tabs = [
-        ['all', `${i18nT('ach.tab.all', '全部')} (${ACHIEVEMENTS.length})`],
-        ['unlocked', `${i18nT('ach.tab.unlocked', '已解锁')} (${prog.done})`],
-        ['locked', `${i18nT('ach.tab.locked', '未解锁')} (${prog.total - prog.done})`],
-        ['legendary', i18nT('ach.tab.legendary', '👑 传说成就')],
-      ].map(([k, lb]) => `<button type="button" role="tab" aria-selected="${filter === k ? 'true' : 'false'}" class="wm-pill ${filter === k ? 'active' : ''}" data-achf="${k}" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}">${lb}</button>`).join('');
+        ['all', i18nT('ach.tab.all', '全部'), ACHIEVEMENTS.length],
+        ['unlocked', i18nT('ach.tab.unlocked', '已解锁'), prog.done],
+        ['locked', i18nT('ach.tab.locked', '未解锁'), prog.total - prog.done],
+        ['legendary', i18nT('ach.tab.legendary', '👑 传说成就'), legendaryCnt],
+      ].map(([k, lb, cnt]) => {
+        const fullTxt = `${lb} (${cnt})`;
+        return `<button type="button" role="tab" aria-selected="${filter === k ? 'true' : 'false'}" class="wm-pill ${filter === k ? 'active' : ''}" data-achf="${k}" data-count="${cnt}" aria-label="${fullTxt}" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}">${fullTxt}</button>`;
+      }).join('');
       const rTitle = rankTitle(rank.title);
       const rNext = rank.nextTitle ? rankTitle(rank.nextTitle) : null;
       const nextHint = rNext
@@ -5168,6 +5182,7 @@ export class UI {
          <div class="wm-filters" role="tablist" aria-label="${i18nT('tab.achAria', '生涯成就分类筛选')}" style="margin-bottom:8px">${tabs}</div>
          <div class="ach-grid">${cards}</div>
          ${recHtml}
+         <div class="modal-key-hint">${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}</div>
          <div class="modal-btns">
            <button id="btn-copy-career" class="btn-gold btn-sm" type="button" title="${en ? 'Copy Commander Honor Card to clipboard' : '复制生涯统帅荣誉名片与战绩摘要到剪贴板'}">${en ? '📋 Copy Honor Card' : '📋 复制荣誉名片'}</button>
            <button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button>

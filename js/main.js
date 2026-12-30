@@ -702,9 +702,26 @@ function switchHero(idx) {
   ui.setUndoAvailable(false);
   cameraFree = false;
   glideCameraTo(world.heroMesh.position.x, world.heroMesh.position.z, 17, 13);
-  if (world?.hero) world?.pulseFocusTile?.(world.hero.x, world.hero.y, 0x60a5fa);
+  if (world?.hero) {
+    if (typeof world.pulseFocusTile === 'function') world.pulseFocusTile(world.hero.x, world.hero.y, 0x60a5fa);
+    else world.pingTile?.(world.hero.x, world.hero.y, 0x60a5fa);
+  }
   playUiSfx('compass_chime');
   sfx('select');
+  const en = getLang() === 'en';
+  const hNm = en ? heroShortName(state.hero) : (state.hero.name || heroShortName(state.hero));
+  const mpCur = Math.floor(world.hero?.movePoints ?? state.hero.move ?? 0);
+  const mpMax = Math.floor(world.hero?.moveMax ?? state.hero.moveMax ?? 15);
+  const isSleep = !!(state.hero._sleeping || state.hero.sleeping);
+  const restTag = isSleep ? i18nT('hero.switchResting', ' · 💤 休整中') : '';
+  ui.toast(
+    i18nT('hero.switchToast', '🧭 当前英雄：{name} · 移动力 {mp}/{max}{rest}')
+      .replace('{name}', hNm)
+      .replace('{mp}', String(mpCur))
+      .replace('{max}', String(mpMax))
+      .replace('{rest}', restTag),
+    (mpCur > 0 && !isSleep) ? 'good' : ''
+  );
   refreshUI();
 }
 
@@ -5046,7 +5063,7 @@ window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => m
   getBattleHexFeature: (col, row) => getBattleHexFeature(battle, col, row),
   focusHeroSmooth, focusWorldPos, glideCameraTo, cancelMapCamGlide, isMapCamGliding: () => !!_mapCamTween,
   syncSpellCastBar, syncWeekEventWorldTint,
-  setHeroSleeping, toggleHeroSleep, cycleHeroSmartTab, openWorldMapModal, offerSkillChoices,
+  setHeroSleeping, toggleHeroSleep, cycleHeroSmartTab, switchHero, openWorldMapModal, offerSkillChoices,
   cancelBattleSpellTargeting, armEndTurnKeyGuard, getEndTurnKeyGuardUntil: () => _endTurnKeyGuardUntil,
   getGpuMemory: () => ({ ...renderer.info.memory }),
   getCamTarget: () => controls.target, getCamPos: () => camera.position, triggerBattleCameraPunch,

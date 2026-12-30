@@ -285,10 +285,20 @@ body.cb-mode .bl-tab-cnt { color: #7dd3fc; }
 body.cb-mode .sk-delta-pill { color: #e0f2fe; background: rgba(3,105,161,.56); border-color: #38bdf8; }
 body.cb-mode .sk-delta-pill.is-gm { color: #fef9c3; background: rgba(161,98,7,.68); border-color: #fde047; }
 body.cb-mode .lv-gain-delta { color: #7dd3fc; }
+body.cb-mode .castle-cost-pill.is-afford,
+body.cb-mode .castle-growth-pill,
+body.cb-mode .castle-stock-pill.is-ready,
+body.cb-mode .forge-active-badge { color: #e0f2fe; background: rgba(3,105,161,.56); border-color: #38bdf8; }
+body.cb-mode .castle-cost-pill.is-short,
+body.cb-mode .castle-stock-pill.is-short { color: #ffedd5; background: rgba(154,52,18,.62); border-color: #fb923c; }
+body.cb-mode .castle-stock-pill.is-full { color: #fef9c3; background: rgba(161,98,7,.64); border-color: #fde047; }
+body.cb-mode .ach-wax-seal.is-done { color: #fef9c3; background: linear-gradient(135deg, #0369a1, #b45309); border-color: #fde047; }
+body.cb-mode .ach-cat-pill.is-complete { border-color: #38bdf8; box-shadow: 0 0 10px rgba(56,189,248,.32); }
 body.cb-mode .tab-btn:focus-visible,
 body.cb-mode .wm-pill:focus-visible,
 body.cb-mode .bl-tab:focus-visible,
 body.cb-mode .bl-close:focus-visible,
+body.cb-mode .card-btns button:focus-visible,
 body.cb-mode .skill-card:focus-visible,
 body.cb-mode .camp-step-node:focus-visible,
 body.cb-mode .camp-decree-card:focus-visible,
@@ -342,6 +352,7 @@ body.cb-mode .log-line.cat-combat.enemy { border-left-color: #fb923c; background
 .hero-tab:focus-visible,
 .bl-tab:focus-visible,
 .bl-close:focus-visible,
+.card-btns button:focus-visible,
 .skill-card:focus-visible,
 .pick-card:focus-visible,
 .mut-pill:focus-visible,
@@ -3842,6 +3853,28 @@ body.lang-en .rb-title { font-family: inherit; font-size: 19px; letter-spacing: 
   font-size: 10px; font-weight: 700; padding: 0.5px 5px; border-radius: 4px;
   color: #bbf7d0; background: rgba(20, 83, 45, .42); border: 1px solid rgba(74, 222, 128, .48);
 }
+.castle-stock-pill {
+  font-size: 10px; font-weight: 700; padding: 0.5px 5px; border-radius: 4px;
+  white-space: nowrap; font-variant-numeric: tabular-nums; border: 1px solid;
+}
+.castle-stock-pill.is-ready {
+  color: #fef9c3; background: rgba(146, 64, 14, .44); border-color: rgba(250, 204, 21, .55);
+}
+.castle-stock-pill.is-short {
+  color: #fecaca; background: rgba(127, 29, 29, .46); border-color: rgba(248, 113, 113, .58);
+}
+.castle-stock-pill.is-full {
+  color: #fde68a; background: rgba(113, 63, 18, .55); border-color: rgba(251, 191, 36, .68);
+}
+.card.is-unaffordable {
+  border-color: rgba(148, 163, 184, .34);
+  background: linear-gradient(180deg, rgba(36, 30, 20, .58), rgba(20, 16, 11, .76));
+}
+.castle-unit-card .card-btns button:disabled,
+.mkt-exchange-card .card-btns button:disabled,
+.forge-wm-card .card-btns button:disabled {
+  opacity: .46; border-style: dashed; filter: saturate(.55); cursor: not-allowed;
+}
 .castle-cost-pills {
   display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0;
 }
@@ -4535,6 +4568,9 @@ body.lang-en .rb-title { font-family: inherit; font-size: 19px; letter-spacing: 
   .dos-counters { grid-template-columns: repeat(2, 1fr); }
   #modal-box { max-width: 95vw; padding: 14px 12px; }
   .cards { grid-template-columns: repeat(auto-fit, minmax(134px, 1fr)); }
+  .cards-wide, .market-grid { grid-template-columns: 1fr; }
+  .forge-hearth-box { flex-direction: column; align-items: stretch; }
+  .forge-wm-foot { flex-wrap: wrap; }
   .cg-title { font-size: 38px; letter-spacing: 10px; }
   #turn-banner { font-size: 30px; letter-spacing: 6px; }
 }
