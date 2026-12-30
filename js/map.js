@@ -1385,6 +1385,8 @@ export class WorldMap {
     this._lighthouseWaterMesh = null;
     this._lighthouseWaterMat = null;
     this._lighthouseWaterSync = null;
+    this._sanctuaryAuraSync = null;
+    this._portalAuraCount = 0;
     this._causewayTileSet = null;    // Wave 37：临水石拱堤道/石桥地块 O(1) 查询集合
     this._causewayDeckH = null;      // Wave 48：水浸临海石拱桥干燥石板桥面标高映射 (key -> y)
     this._lastGroundOnBridge = false;
@@ -2441,10 +2443,35 @@ export class WorldMap {
         }
       }
     }
-    // Wave 52：同步绘本级午夜月银与暖灯池对照遥测（原位复用零每帧分配）
+    // Wave 52/62：同步绘本级午夜月银与暖灯池对照遥测 + 全部魔法圣所/方尖碑/星界传送门/圣杯地光晕昼夜亮度梯度（正午清雅微芒 -> 黄昏/午夜瑰丽宝石辉光，原位复用零每帧分配）
     const warmPoolGlow = clamp(duskGlow * (1.0 + nightWarmK * 0.22), 0, 1.22);
     if (this._mineHearthMat?.uniforms?.uDuskGlow) this._mineHearthMat.uniforms.uDuskGlow.value = warmPoolGlow;
-    if (this._shrineAuraMat?.uniforms?.uDuskGlow) this._shrineAuraMat.uniforms.uDuskGlow.value = warmPoolGlow;
+    if (this._shrineAuraMat?.uniforms?.uDuskGlow) {
+      this._shrineAuraMat.uniforms.uDuskGlow.value = warmPoolGlow;
+      if (this._shrineAuraMat.uniforms.uNightAmt) this._shrineAuraMat.uniforms.uNightAmt.value = nightWarmK;
+    }
+    if (this._obeliskMoteMat?.uniforms?.uDuskGlow) {
+      this._obeliskMoteMat.uniforms.uDuskGlow.value = warmPoolGlow;
+    }
+    let grailActive = false;
+    if (this.objects) {
+      for (const o of this.objects.values()) {
+        if (o.kind === 'landmark' && o.data?.landmark === 'grail_site' && o.mesh?.userData?.grailSacredMotes?.mat?.uniforms?.uDuskGlow) {
+          o.mesh.userData.grailSacredMotes.mat.uniforms.uDuskGlow.value = warmPoolGlow;
+          grailActive = true;
+        }
+      }
+    }
+    const sancBoost = clamp(0.82 + warmPoolGlow * 0.50, 0.80, 1.44);
+    if (!this._sanctuaryAuraSync) {
+      this._sanctuaryAuraSync = { shrineCount: 0, obeliskCount: 0, portalCount: 0, grailActive: false, phase: 'noon', todBoost: 0.82 };
+    }
+    this._sanctuaryAuraSync.shrineCount = this._shrineAuraCount || 0;
+    this._sanctuaryAuraSync.obeliskCount = this._obeliskMoteIdx ? this._obeliskMoteIdx.size : 0;
+    this._sanctuaryAuraSync.portalCount = this._portalAuraCount || 0;
+    this._sanctuaryAuraSync.grailActive = grailActive;
+    this._sanctuaryAuraSync.phase = nightWarmK > 0.6 ? 'night' : (duskGlow > 0.04 ? 'dusk' : 'noon');
+    this._sanctuaryAuraSync.todBoost = +sancBoost.toFixed(3);
     if (!this._nightStorybookSync) {
       this._nightStorybookSync = { active: false, nightK: 0, moonKeyI: 0, moonKeyHex: 0, moonRimI: 0, moonRimHex: 0, castleLightI: 0, roadPoolOp: 0, pierHaloOp: 0, mineWarmGlow: 0, shrineWarmGlow: 0 };
     }
@@ -10973,6 +11000,7 @@ export class WorldMap {
       polygonOffsetUnits: -2,
       uniforms: {
         uTime: { value: 0 },
+        uDuskGlow: { value: clamp(this._duskGlow ?? 0, 0, 1.22) },
       },
       vertexShader: /* glsl */`
         uniform float uTime;
@@ -11008,6 +11036,7 @@ export class WorldMap {
       `,
       fragmentShader: /* glsl */`
         uniform float uTime;
+        uniform float uDuskGlow;
         varying vec2 vUv;
         varying float vAlive;
         varying float vPhase;
@@ -11033,7 +11062,8 @@ export class WorldMap {
           }
           float rimFade = smoothstep(1.0, 0.22, r);
           float pulse = 0.80 + 0.20 * sin(uTime * 2.1 + vPhase);
-          float alpha = clamp((ring * 0.55 + motes) * rimFade * pulse * mix(0.54, 0.72, isVisited), 0.0, 0.74);
+          float todMul = mix(0.78, 1.38, clamp(uDuskGlow, 0.0, 1.22));
+          float alpha = clamp((ring * 0.55 + motes) * rimFade * pulse * mix(0.54, 0.72, isVisited) * todMul, 0.0, 0.84);
           if (alpha <= 0.008) discard;
           vec3 unvisSilver = vec3(0.72, 0.94, 1.00);
           vec3 visTurq = vec3(0.24, 0.90, 0.82);
@@ -11111,17 +11141,21 @@ export class WorldMap {
     this._shrineAuraMat = null;
     this._shrineAuraIdx = new Map();
     this._shrineAuraCount = 0;
+    this._portalAuraCount = 0;
     const shrineKinds = new Set([
       'seer_hut', 'seers_hut', 'well', 'magic_spring', 'magic_well', 'shrine',
       'witch_hut', 'learning_stone', 'temple', 'arena', 'library', 'vault',
       'lost_vault', 'university', 'dragon_utopia', 'rally_flag', 'mana_vortex',
-      'sanctuary', 'fountain',
+      'sanctuary', 'fountain', 'portal_a', 'portal_b',
     ]);
     const sites = [];
     for (const o of this.objects.values()) {
       if (o.kind !== 'landmark') continue;
       const lk = o.data?.landmark;
-      if (shrineKinds.has(lk)) sites.push(o);
+      if (shrineKinds.has(lk)) {
+        sites.push(o);
+        if (lk === 'portal_a' || lk === 'portal_b') this._portalAuraCount++;
+      }
     }
     if (!sites.length) return;
     if (!this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
@@ -11197,13 +11231,16 @@ export class WorldMap {
             sparkles += exp(-d2 * 145.0) * tw * mix(0.85, 0.22, isVisited);
           }
           float rimFade = smoothstep(1.0, 0.20, r);
-          float duskBoost = mix(0.92, 1.36, clamp(uDuskGlow, 0.0, 1.22));
+          float duskBoost = mix(0.80, 1.44, clamp(uDuskGlow, 0.0, 1.22));
           float stateMul = mix(0.54 + harmonic * 0.20, 0.18 + harmonic * 0.06, isVisited);
-          float alpha = clamp((ring + innerGlow + sparkles) * rimFade * stateMul * duskBoost, 0.0, 0.78);
+          float alpha = clamp((ring + innerGlow + sparkles) * rimFade * stateMul * duskBoost, 0.0, 0.84);
           if (alpha <= 0.008) discard;
           vec3 warmCore = vec3(1.00, 0.94, 0.72);
+          vec3 amethystCore = vec3(0.94, 0.84, 1.00);
+          float isAmethyst = smoothstep(0.05, 0.25, vCol.b - vCol.g);
+          vec3 jewelCore = mix(warmCore, amethystCore, isAmethyst);
           vec3 coolRest = vec3(0.24, 0.66, 0.68);
-          vec3 unvisCol = mix(vCol, warmCore, clamp(sparkles * 0.75 + innerGlow * 0.5, 0.0, 1.0));
+          vec3 unvisCol = mix(vCol, jewelCore, clamp(sparkles * 0.75 + innerGlow * 0.5, 0.0, 1.0));
           vec3 col = mix(unvisCol, coolRest, isVisited);
           gl_FragColor = vec4(col, alpha);
         }
@@ -11222,15 +11259,17 @@ export class WorldMap {
       const w = this.tileWorld(o.x, o.y);
       const lk = o.data?.landmark;
       const isVis = !!(o.data?.visited || o.data?.cleared || o.data?.claimed || o.mesh?.userData?._markedVisited);
-      const unvisHex = (lk === 'vault' || lk === 'lost_vault' || lk === 'dragon_utopia')
-        ? 0xffc844
-        : (lk === 'shrine' || lk === 'library' || lk === 'mana_vortex' || lk === 'well' || lk === 'magic_spring' || lk === 'university')
-          ? 0xf6df78
-          : 0xffe06b;
+      const unvisHex = (lk === 'portal_a' || lk === 'portal_b')
+        ? 0xd888ff
+        : (lk === 'vault' || lk === 'lost_vault' || lk === 'dragon_utopia')
+          ? 0xffc844
+          : (lk === 'shrine' || lk === 'library' || lk === 'mana_vortex' || lk === 'well' || lk === 'magic_spring' || lk === 'university')
+            ? 0xf6df78
+            : 0xffe06b;
       colTmp.setHex(isVis ? 0x266266 : unvisHex);
       dummy.position.set(w.x, w.y + 0.075, w.z);
       dummy.rotation.set(0, 0, 0);
-      dummy.scale.setScalar(lk === 'dragon_utopia' || lk === 'vault' ? 1.85 : 1.52);
+      dummy.scale.setScalar((lk === 'dragon_utopia' || lk === 'vault' || lk === 'portal_a' || lk === 'portal_b') ? 1.88 : 1.52);
       dummy.updateMatrix();
       mesh.setMatrixAt(si, dummy.matrix);
       mesh.setColorAt(si, colTmp);
@@ -11876,6 +11915,7 @@ export class WorldMap {
       polygonOffsetUnits: -2,
       uniforms: {
         uTime: { value: this.time || 0 },
+        uDuskGlow: { value: clamp(this._duskGlow ?? 0, 0, 1.22) },
       },
       vertexShader: /* glsl */`
         varying vec2 vUv;
@@ -11886,6 +11926,7 @@ export class WorldMap {
       `,
       fragmentShader: /* glsl */`
         uniform float uTime;
+        uniform float uDuskGlow;
         varying vec2 vUv;
         void main() {
           vec2 p = (vUv - 0.5) * 2.0;
@@ -11905,7 +11946,8 @@ export class WorldMap {
             motes += exp(-d2 * 135.0) * (0.65 + 0.35 * sin(uTime * 5.4 + fi * 2.0));
           }
           float rimFade = smoothstep(1.0, 0.18, r);
-          float alpha = clamp((halo + ring + motes) * rimFade * 0.78, 0.0, 0.84);
+          float todMul = mix(0.84, 1.36, clamp(uDuskGlow, 0.0, 1.22));
+          float alpha = clamp((halo + ring + motes) * rimFade * 0.78 * todMul, 0.0, 0.88);
           if (alpha <= 0.008) discard;
           vec3 gold = vec3(1.00, 0.86, 0.30);
           vec3 ivory = vec3(1.00, 0.98, 0.82);
@@ -13399,6 +13441,8 @@ export class WorldMap {
     this._lighthouseWaterMesh = null;
     this._lighthouseWaterMat = null;
     this._lighthouseWaterSync = null;
+    this._sanctuaryAuraSync = null;
+    this._portalAuraCount = 0;
     this._horizonSeaStacks = null;
     this._seaStackFoamMat = null;
     this._seaStackMistMat = null;
