@@ -770,7 +770,7 @@ async function main() {
     for (const st of targets) b.flashHit(st);
     // 等待游戏仿真时间至少推进 0.45s（超过 dur=0.28s，防止软件渲染低帧率下按墙钟误判）
     const w0 = Date.now();
-    while (b.time < t2 + 0.45 && Date.now() - w0 < 6000) {
+    while (b.time < t2 + 0.45 && Date.now() - w0 < 15000) {
       await new Promise(r => setTimeout(r, 60));
     }
     const mismatches = [];

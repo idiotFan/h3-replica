@@ -62,7 +62,12 @@ async function main() {
   await send('Runtime.enable');
   await send('Page.enable');
   await send('Page.navigate', { url: 'http://localhost:8000/?smoke=map' });
-  await sleep(6000);
+  for (let i = 0; i < 100; i++) {
+    const ready = await evl(`(() => typeof __game !== 'undefined' && !!__game.state?.hero && __game.world?.objects?.size > 10)()`);
+    if (ready) break;
+    await sleep(250);
+  }
+  await sleep(400);
 
   console.log('== 1. 技能树 ==');
   await evl(`(() => { __game.state.hero.skillPoints = 1; })()`);
