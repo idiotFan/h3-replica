@@ -1313,8 +1313,16 @@ export class Minimap {
 }
 
 /**
- * Wave 15：可复用古羊皮纸全屏战略世界沙盘渲染器（与紧凑小地图 100% 视觉同源：
- * 生态地貌、已探明双阵营城堡领土晕、贴岸水纹等深线、分类彩色矿场宝石点、金墨行军虚线、八芒罗盘玫瑰与典藏古金角花）
+ * Wave 15–25：可复用古羊皮纸全屏战略世界沙盘渲染器（与紧凑小地图 100% 视觉同源：
+ * 生态地貌、已探明双阵营城堡领土晕、贴岸水纹等深线、分类彩色矿场宝石点、金墨行军虚线与多日宿营金标、
+ * 古罗盘恒向线、经纬刻度边框、手绘迷雾疆界、单源疆域水印/未发现「— ??? —」印章与典藏古金角花）
+ * @param {object} [opts]
+ *   - showPath {boolean} 是否绘制行军路径与多日节点
+ *   - hoverTile {{x:number,y:number}} 悬停黄铜十字准星
+ *   - revealAll {boolean} 忽略迷雾全图渲染
+ *   - discoveredRegions {Set<string>|string[]} 已正式发现的疆域 ID 集合（提供时：已发现绘手刻衬线疆域名，已探明未发现绘单源「— ??? —」古墨印章；未提供时保持全显示兼容）
+ *   - showRegionLabels {boolean} 默认 true；为 false 时跳过画布疆域文字
+ *   - suppressLegacyRegionLabels {boolean} 外部 UI 可结合返回值 `handlesRegionLabels` 彻底关闭旧叠层文字，杜绝重复
  */
 export function renderStrategicAtlas(canvas, world, opts = {}) {
   if (!canvas || !world || !world.type) return null;
@@ -1931,10 +1939,17 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       }
     }
   }
-  // 6c) Wave 20：全屏战略沙盘典藏手刻羊皮纸衬线疆域水印铭文（严格仅于 >=260px 展开大沙盘绘制，跳过未探索疆域并智能避让城堡/黑龙/矿场/终点旗/罗盘）
+  // 6c) Wave 20/25：全屏战略沙盘单源典藏手刻羊皮纸衬线疆域水印铭文（严格仅于 >=260px 绘制；支持 opts.discoveredRegions 区分正式发现疆域名 vs 单源「— ??? —」古墨印章，零重复叠字）
   const regionWatermarks = [];
-  if (Math.min(W, H) >= 260 && regClusters.size) {
+  let discoveredRegionLabelCount = 0;
+  let unknownRegionStampCount = 0;
+  const handlesRegionLabels = Math.min(W, H) >= 260 && opts.showRegionLabels !== false;
+  if (handlesRegionLabels && regClusters.size) {
     const isAshenBiome = scDef.biome === 'ashen';
+    const hasDiscFilter = opts.discoveredRegions instanceof Set || Array.isArray(opts.discoveredRegions);
+    const discSet = opts.discoveredRegions instanceof Set
+      ? opts.discoveredRegions
+      : (Array.isArray(opts.discoveredRegions) ? new Set(opts.discoveredRegions) : null);
     const avoidPts = [];
     if (world.objects) {
       for (const o of world.objects.values()) {
@@ -1977,7 +1992,9 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
 
     for (const cl of regClusters.values()) {
       if (cl.count < 8 || !cl.name) continue;
-      const tw = c.measureText(cl.name).width;
+      const isDiscovered = !hasDiscFilter || discSet.has(cl.id);
+      const displayText = isDiscovered ? cl.name : '— ??? —';
+      const tw = c.measureText(displayText).width;
       const halfW = tw * 0.5;
       const padX = Math.max(14, halfW + 12);
       const padY = 20;
@@ -2029,25 +2046,34 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
 
       const lx = Math.round(best.x * 2) * 0.5;
       const ly = Math.round(best.y * 2) * 0.5;
-      // 典藏手刻凹印微衬底 + 低对比古典羊皮纸墨文
-      c.fillStyle = isAshenBiome ? 'rgba(8, 6, 5, 0.68)' : 'rgba(255, 245, 214, 0.42)';
-      c.fillText(cl.name, lx + 0.75, ly + 0.9);
-      c.fillStyle = isAshenBiome ? 'rgba(242, 212, 152, 0.56)' : 'rgba(38, 24, 12, 0.58)';
-      c.fillText(cl.name, lx, ly);
-      // 铭文下方极细古典海图装饰短线与微型菱点
-      const ruleW = Math.min(halfW * 0.68, 26);
-      const ryLine = ly + fontSize * 0.64;
-      c.strokeStyle = isAshenBiome ? 'rgba(242, 212, 152, 0.34)' : 'rgba(48, 30, 15, 0.32)';
-      c.lineWidth = 0.75;
-      c.beginPath();
-      c.moveTo(lx - ruleW, ryLine); c.lineTo(lx - 2.6, ryLine);
-      c.moveTo(lx + 2.6, ryLine); c.lineTo(lx + ruleW, ryLine);
-      c.stroke();
-      c.fillStyle = isAshenBiome ? 'rgba(242, 212, 152, 0.46)' : 'rgba(48, 30, 15, 0.44)';
-      drawDiamond(c, lx, ryLine, 1.5);
-      c.fill();
+      // 典藏手刻凹印微衬底 + 低对比古典羊皮纸墨文（未发现区域用更淡雅的「— ??? —」单源古墨印章）
+      if (isDiscovered) {
+        discoveredRegionLabelCount++;
+        c.fillStyle = isAshenBiome ? 'rgba(8, 6, 5, 0.68)' : 'rgba(255, 245, 214, 0.42)';
+        c.fillText(displayText, lx + 0.75, ly + 0.9);
+        c.fillStyle = isAshenBiome ? 'rgba(242, 212, 152, 0.56)' : 'rgba(38, 24, 12, 0.58)';
+        c.fillText(displayText, lx, ly);
+        // 铭文下方极细古典海图装饰短线与微型菱点
+        const ruleW = Math.min(halfW * 0.68, 26);
+        const ryLine = ly + fontSize * 0.64;
+        c.strokeStyle = isAshenBiome ? 'rgba(242, 212, 152, 0.34)' : 'rgba(48, 30, 15, 0.32)';
+        c.lineWidth = 0.75;
+        c.beginPath();
+        c.moveTo(lx - ruleW, ryLine); c.lineTo(lx - 2.6, ryLine);
+        c.moveTo(lx + 2.6, ryLine); c.lineTo(lx + ruleW, ryLine);
+        c.stroke();
+        c.fillStyle = isAshenBiome ? 'rgba(242, 212, 152, 0.46)' : 'rgba(48, 30, 15, 0.44)';
+        drawDiamond(c, lx, ryLine, 1.5);
+        c.fill();
+      } else {
+        unknownRegionStampCount++;
+        c.fillStyle = isAshenBiome ? 'rgba(8, 6, 5, 0.52)' : 'rgba(255, 245, 214, 0.30)';
+        c.fillText(displayText, lx + 0.6, ly + 0.75);
+        c.fillStyle = isAshenBiome ? 'rgba(232, 206, 156, 0.44)' : 'rgba(46, 32, 18, 0.46)';
+        c.fillText(displayText, lx, ly);
+      }
 
-      regionWatermarks.push({ id: cl.id, name: cl.name, x: lx, y: ly, halfW });
+      regionWatermarks.push({ id: cl.id, name: cl.name, text: displayText, discovered: isDiscovered, x: lx, y: ly, halfW });
     }
     c.restore();
   }
@@ -2208,5 +2234,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     scaleBarDrawn = true;
   }
   c.restore();
-  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, scaleBarDrawn, degreeTicksDrawn, cornerFlourishesDrawn, fogFrontierEdges, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, scaleBarDrawn, degreeTicksDrawn, cornerFlourishesDrawn, fogFrontierEdges, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
