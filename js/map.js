@@ -15838,11 +15838,16 @@ export class WorldMap {
     this._tileHoverRim.visible = true;
   }
 
-  /** Wave 12/71：将预分配目的地信标战旗精确定位并按意图配色（同步 Okabe-Ito cb-mode 1帧热切换：Today 翠青 #009E73 / 交互天青 #56B4E9 / 攻伐朱橙 #D55E00，零 GPU 分配） */
+  /** Wave 12/71/80：将预分配目的地信标战旗精确定位并按意图配色（严守迷雾零透雾与 Okabe-Ito cb-mode 1帧热切换，零 GPU 分配） */
   _positionDestPin(tx, ty, intentHex = 0x4ade80) {
-    if (!this._destPinGroup || !this.inBounds(tx, ty)) return;
+    if (!this.built || !this._destPinGroup || !this.inBounds(tx, ty)) return;
+    if (!this.showcaseMode && this.explored && !(this.explored[tx]?.[ty])) {
+      this._destPinGroup.visible = false;
+      return;
+    }
     const w = this.tileWorld(tx, ty);
-    this._destPinGroup.position.set(w.x, w.y, w.z);
+    const gy = this.getTileGroundY(tx, ty);
+    this._destPinGroup.position.set(w.x, gy, w.z);
     const u = this._destPinGroup.userData;
     u.rawIntentHex = intentHex;
     const dispHex = mapWorldIntentColor(intentHex, isWorldCbMode());
@@ -15899,42 +15904,50 @@ export class WorldMap {
     dot.userData.emPeakInt = peakInt;
   }
 
-  /** Wave 12/28：独立路径预览展示接口（供外部或测试调用，同步更新 3D 流动明度行军箭头、当日/次日分色、目的地战旗信标与小地图金墨虚线轨迹，零 GPU 分配） */
+  /** Wave 12/28/80：独立路径预览展示接口（严守战争迷雾零透雾截断，同步 3D 流动明度行军箭头、当日/次日分色、目的地战旗信标与小地图金墨虚线轨迹，零 GPU 分配） */
   showPath(steps, intent = 'walk') {
     this.hidePath();
-    if (!Array.isArray(steps) || !steps.length || !this.pathDots) return;
+    if (!this.built || !this.scene || !Array.isArray(steps) || !steps.length || !this.pathDots) return;
     const intentHex = intent === 'combat' ? 0xef4444 : (intent === 'interact' ? 0xfde047 : 0x4ade80);
-    const shown = steps.slice(0, this.pathDots.length);
+    const explSteps = [];
+    for (let i = 0; i < steps.length && explSteps.length < this.pathDots.length; i++) {
+      const st = steps[i];
+      if (!st || !this.inBounds(st.x, st.y)) break;
+      if (!this.showcaseMode && this.explored && !(this.explored[st.x]?.[st.y])) break;
+      explSteps.push(st);
+    }
+    if (!explSteps.length) return;
     const rem = Math.max(0, this.hero?.movePoints ?? 10);
     const dayMax = Math.max(1, this.hero?.moveMax ?? 15);
     let acc = 0;
-    for (let i = 0; i < shown.length; i++) {
-      const st = shown[i];
+    for (let i = 0; i < explSteps.length; i++) {
+      const st = explSteps[i];
       acc += st.cost ?? 1;
       const dot = this.pathDots[i];
       const sw = this.tileWorld(st.x, st.y);
       const baseY = this.getTileGroundY(st.x, st.y) + 0.26;
       dot.position.set(sw.x, baseY, sw.z);
-      if (i + 1 < shown.length) {
-        const nw = this.tileWorld(shown[i + 1].x, shown[i + 1].y);
-        dot.lookAt(nw.x, this.getTileGroundY(shown[i + 1].x, shown[i + 1].y) + 0.26, nw.z);
+      if (i + 1 < explSteps.length) {
+        const nw = this.tileWorld(explSteps[i + 1].x, explSteps[i + 1].y);
+        dot.lookAt(nw.x, this.getTileGroundY(explSteps[i + 1].x, explSteps[i + 1].y) + 0.26, nw.z);
       } else {
-        const prev = i > 0 ? shown[i - 1] : { x: this.hero.x, y: this.hero.y };
+        const prev = i > 0 ? explSteps[i - 1] : { x: this.hero.x, y: this.hero.y };
         const pw = this.tileWorld(prev.x, prev.y);
         dot.lookAt(sw.x + (sw.x - pw.x), baseY, sw.z + (sw.z - pw.z));
       }
       const tier = intent === 'combat'
         ? 'ambush'
         : (acc <= rem + 0.001 ? 'day1' : (acc <= rem + dayMax + 0.001 ? 'day2' : 'day3'));
-      this._stylePathDot(dot, tier, intent, i === shown.length - 1 ? 1.15 : 1.0);
+      this._stylePathDot(dot, tier, intent, i === explSteps.length - 1 ? 1.15 : 1.0);
       dot.userData.baseY = baseY;
       dot.userData.stepIdx = i;
       dot.visible = true;
     }
     const last = steps[steps.length - 1];
-    this._previewPathSteps = steps;
+    const destExpl = !this.explored || this.showcaseMode || !!(last && this.explored[last.x]?.[last.y]);
+    this._previewPathSteps = explSteps;
     this._previewPathIntent = intentHex;
-    this._positionDestPin(last.x, last.y, intentHex);
+    if (destExpl && last) this._positionDestPin(last.x, last.y, intentHex);
   }
 
   /** 设置当前鼠标悬停的交互物件（矿场/奇观/拾取/宝物），驱动轻柔微抬与缩放触感反馈 */
@@ -16984,8 +16997,11 @@ export class WorldMap {
         }
         const totalCost = p.total;
         const days = totalCost <= rem + 0.001 ? 1 : 1 + Math.ceil((totalCost - rem) / dayMax);
+        const agType = ambushGuard?.data?.stacks?.[0]?.type;
         const guardName = ambushGuard
-          ? (ambushGuard.data?.name || UNITS[ambushGuard.data?.stacks?.[0]?.type]?.name || '野怪守军')
+          ? (getLang() === 'en'
+            ? (agType ? unitName(agType) : localizeWorldName(ambushGuard.data?.name, 'Guard'))
+            : (ambushGuard.data?.name || UNITS[agType]?.name || '野怪守军'))
           : null;
         this.lastHoverPath = { cost: +totalCost.toFixed(1), days, ambush: guardName };
         // Wave 12：同步目的地战旗信标（绿走 / 金拾与奇观 / 红迎战或伏击）及小地图金墨行军虚线
@@ -17007,7 +17023,7 @@ export class WorldMap {
       this._guardZoneMesh.position.set(mw.x, mw.y + 0.14, mw.z);
       this._guardZoneMesh.visible = true;
     }
-    // 贴地 3D 悬停战术格框与语义配色（1日翠绿 / 多日琥珀 / 野怪或伏击绯红 / 城堡矿场奇观拾取鎏金）
+    // 贴地 3D 悬停战术格框与语义配色（1日翠绿 / 多日琥珀 / 野怪或伏击绯红 / 城堡矿场奇观拾取鎏金；同步 Okabe-Ito cb-mode）
     const reticleHex = (ambushGuard || (obj && (obj.kind === 'monster' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle')))
       ? 0xef4444
       : (obj && (obj.kind === 'castle' || obj.kind === 'mine' || obj.kind === 'landmark' || obj.kind === 'pickup' || obj.kind === 'artifact'))
@@ -17015,7 +17031,9 @@ export class WorldMap {
         : (this.lastHoverPath && this.lastHoverPath.days > 1)
           ? 0xfbbf24
           : 0x4ade80;
-    this.hoverRing.material.color.setHex(reticleHex);
+    const dispReticleHex = mapWorldFxColor(reticleHex, isWorldCbMode());
+    this._lastHoverRawHex = reticleHex;
+    this.hoverRing.material.color.setHex(dispReticleHex);
     if (this._hoverTileRing) {
       const wasRingHidden = !this._hoverTileRing.visible;
       this._hoverTileRing.position.set(w.x, w.y + 0.13, w.z);
@@ -17030,7 +17048,7 @@ export class WorldMap {
         this._hoverTileRing.quaternion.identity();
       }
       if (wasRingHidden) {
-        this._hoverTileRing.material.uniforms.uColor.value.setHex(reticleHex);
+        this._hoverTileRing.material.uniforms.uColor.value.setHex(dispReticleHex);
       }
       this._hoverTileRing.visible = true;
     }
@@ -17154,16 +17172,17 @@ export class WorldMap {
     if (this._guardZoneMesh && this._guardZoneMesh.visible) {
       this._guardZoneMesh.material.uniforms.uTime.value = shaderTime;
     }
-    // 跨日远征目的地 3D 金翠信标（随当前活跃英雄 queuedGoal 自动定位与自转呼吸）
+    // 跨日远征目的地 3D 金翠信标（严守已探索迷雾门控与石桥贴地高度，随当前活跃英雄 queuedGoal 自动定位与自转呼吸）
     if (this._queuedGoalMesh) {
       const qg = this.hero?.queuedGoal;
       const activeQ = qg && !this.showcaseMode && (qg.x !== this.hero.x || qg.y !== this.hero.y);
       const qtx = activeQ ? (qg.targetX ?? qg.x) : -1;
       const qty = activeQ ? (qg.targetY ?? qg.y) : -1;
-      if (activeQ && this.inBounds(qtx, qty)) {
+      const qExpl = activeQ && this.inBounds(qtx, qty) && (!this.explored || !!(this.explored[qtx]?.[qty]));
+      if (qExpl) {
         this._queuedGoalMesh.position.set(
           (qtx - MW / 2 + 0.5) * TILE,
-          this.tileH[qtx][qty],
+          this.getTileGroundY(qtx, qty),
           (qty - MH / 2 + 0.5) * TILE
         );
         this._queuedGoalMesh.visible = true;
@@ -17634,6 +17653,11 @@ export class WorldMap {
       }
       if (this._dimDoorRing?.material?.color) {
         this._dimDoorRing.material.color.setHex(cbNowWorld ? 0xcc79a7 : 0xc084fc);
+      }
+      if (this.hoverRing?.material?.color && this._lastHoverRawHex != null) {
+        const hDisp = mapWorldFxColor(this._lastHoverRawHex, cbNowWorld);
+        this.hoverRing.material.color.setHex(hDisp);
+        this._hoverTargetCol?.setHex(hDisp);
       }
       if (this.playerHeroes) {
         for (const ph of this.playerHeroes) {
