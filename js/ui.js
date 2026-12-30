@@ -152,11 +152,19 @@ export class UI {
     bindClick('btn-log-toggle', () => this.toggleBattleLog());
     bindClick('btn-cam-preset', () => handlers.onCycleCamera?.());
     bindClick('btn-threat-all', () => handlers.onToggleThreatOverlay?.());
+    const qtBtnInit = $('qt-toggle');
+    if (qtBtnInit) {
+      qtBtnInit.setAttribute('aria-controls', 'qt-body');
+      qtBtnInit.setAttribute('aria-expanded', this.questCollapsed ? 'false' : 'true');
+    }
     bindClick('qt-toggle', () => {
       this.questCollapsed = !this.questCollapsed;
       if (this.els.qtBody) this.els.qtBody.classList.toggle('hidden', this.questCollapsed);
       const t = $('qt-toggle');
-      if (t) t.textContent = this.questCollapsed ? '+' : '−';
+      if (t) {
+        t.textContent = this.questCollapsed ? '+' : '−';
+        t.setAttribute('aria-expanded', this.questCollapsed ? 'false' : 'true');
+      }
     });
 
     // 渲染标题页剧本与职业选择器并应用语言偏好
@@ -1510,6 +1518,8 @@ export class UI {
     const m = document.createElement('div');
     m.id = 'spell-menu';
     m.className = 'ornate grimoire-panel';
+    m.setAttribute('role', 'dialog');
+    m.setAttribute('aria-label', i18nT('spell.title', '魔法书'));
     const overcharged = !!(meta?.mpMax && heroMp > meta.mpMax);
     const bonusChips = [
       (meta?.spellPct > 0) && `<span class="gr-bonus-chip is-pow">${getLang() === 'en' ? `Power +${meta.spellPct}%` : `法威 +${meta.spellPct}%`}</span>`,
@@ -1539,23 +1549,27 @@ export class UI {
         if (curSchool === 'all') return true;
         return (SPELL_META[k]?.school || 'air') === curSchool;
       });
+      const kbdTip = i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签');
       const pills = [
         ['all', i18nT('school.all', '全部')],
         ['fire', i18nT('school.fire', '火系')],
         ['water', i18nT('school.water', '水系')],
         ['air', i18nT('school.air', '气系')],
         ['earth', i18nT('school.earth', '土系')],
-      ].map(([sk, lb]) => `<button class="wm-pill gr-school-pill ${sk !== 'all' ? `sp-school-${sk}` : ''} ${curSchool === sk ? 'active' : ''}" data-school="${sk}">${sk === 'all' ? '✦ ' : icon(sk, 11) + ' '}${lb}<small class="gr-pill-cnt">${schoolCounts[sk] || 0}</small></button>`).join('');
+      ].map(([sk, lb]) => {
+        const cnt = schoolCounts[sk] || 0;
+        return `<button type="button" role="tab" aria-selected="${curSchool === sk ? 'true' : 'false'}" class="wm-pill gr-school-pill ${sk !== 'all' ? `sp-school-${sk}` : ''} ${curSchool === sk ? 'active' : ''}" data-school="${sk}" data-count="${cnt}" aria-label="${lb} (${cnt})" title="${kbdTip}">${sk === 'all' ? '✦ ' : icon(sk, 11) + ' '}${lb}<small class="gr-pill-cnt"> (${cnt})</small></button>`;
+      }).join('');
 
       let castSlot = 0;
       m.innerHTML = `<div class="spell-head-row gr-head-row">
           <div class="spell-title" style="display:flex;align-items:center;flex-wrap:wrap;gap:5px"><span class="gr-tome-crest">${icon('book', 16)}</span> ${i18nT('spell.title', '魔法书')} <span class="gr-mp-badge ${overcharged ? 'is-over' : ''}" title="${overcharged ? (en ? 'Astral Mana Overcharged' : '星界魔力超载中') : ''}">◆ MP <b>${overcharged ? '⚡' : ''}${heroMp}${meta?.mpMax ? `/${meta.mpMax}` : ''}</b></span> <small class="gr-tier-badge">Lv.${maxTier}</small>${bonusHtml}</div>
           <div style="display:inline-flex;align-items:center;gap:6px">
             <span class="gr-hk-hint">${i18nT('gr.hkHint', '⌨ 1–6 快施 · ESC 取消')}</span>
-            <button class="spell-close" id="btn-spell-close" title="${en ? 'Close (ESC)' : '关闭 (ESC)'}">✕</button>
+            <button type="button" class="spell-close" id="btn-spell-close" title="${en ? 'Close (ESC)' : '关闭 (ESC)'}" aria-label="${en ? 'Close Spellbook (ESC)' : '关闭魔法书 (ESC)'}">✕</button>
           </div>
         </div>
-        <div class="wm-filters gr-filters" style="margin-bottom:8px">${pills}</div>
+        <div class="wm-filters gr-filters" role="tablist" aria-label="${i18nT('tab.spellSchoolAria', '战斗魔法学派筛选')}" style="margin-bottom:8px">${pills}</div>
         <div class="spell-grid">` +
         entries.map(([k, sp]) => {
           const spMeta = SPELL_META[k] || { tier: 1, school: 'air' };
@@ -1569,14 +1583,19 @@ export class UI {
           const hk = spNum ? `<kbd class="sp-key sp-key-live" title="${en ? `Press ${spNum} to quick-cast` : `按 ${spNum} 键快速施放`}">${spNum}</kbd>` : '';
           const sc = SPELL_SCOPE[k] || { key: 'sp.scope.single', fb: '单体', cls: 'single' };
           const scopeLabel = i18nT(sc.key, sc.fb);
+          const deficitTxt = i18nT('sp.shortfall', '还差 {n} 魔力').replace('{n}', String(deficit));
           const shortfallHtml = (unlocked && noMp)
-            ? `<span class="sp-shortfall">${i18nT('sp.shortfall', '缺 {n} MP').replace('{n}', String(deficit))}</span>`
+            ? `<span class="sp-shortfall" data-mp-deficit="${deficit}">${deficitTxt}</span>`
             : '';
           const costPillCls = !unlocked ? 'is-locked' : (noMp ? 'sp-cost-short' : (pv.discounted ? 'is-disc' : ''));
           const exactDisp = pv.exact ? (en ? this._formatSpellPotency(k, pv.exact) : pv.exact) : '';
-          return `<div class="spell-item sp-school-${spMeta.school} ${dis ? 'disabled' : ''} ${!unlocked ? 'locked' : ''}" data-spell="${k}" data-school-card="${spMeta.school}"${spNum ? ` data-sp-num="${spNum}"` : ''}>
+          const spDisp = spellName(k, sp.name);
+          const spAria = !unlocked
+            ? `${spDisp} (${en ? `Requires Mage Guild Lv.${spMeta.tier}` : `需 ${spMeta.tier} 阶魔法塔`})`
+            : (noMp ? `${spDisp} (${cost} MP, ${deficitTxt})` : `${spDisp} (${cost} MP)`);
+          return `<div class="spell-item sp-school-${spMeta.school} ${dis ? 'disabled' : ''} ${!unlocked ? 'locked' : ''}" role="button" tabindex="${dis ? '-1' : '0'}" aria-disabled="${dis ? 'true' : 'false'}" aria-label="${spAria}" data-spell="${k}" data-school-card="${spMeta.school}"${spNum ? ` data-sp-num="${spNum}"` : ''}>
              <div class="sp-head">
-               <b class="sp-name-wrap">${hk}<span class="sp-school-orb sp-orb-${spMeta.school}">${icon(spMeta.school, 13)}</span> ${spellName(k, sp.name)}</b>
+               <b class="sp-name-wrap">${hk}<span class="sp-school-orb sp-orb-${spMeta.school}">${icon(spMeta.school, 13)}</span> ${spDisp}</b>
                <span class="sp-cost sp-cost-pill ${costPillCls}">${unlocked ? `◆ ${cost} MP${pv.discounted ? ' ↓' : ''}` : (en ? `Guild Lv.${spMeta.tier}` : `需${spMeta.tier}阶塔`)}</span>
              </div>
              <div class="sp-meta-row">
@@ -7249,10 +7268,11 @@ export class UI {
     const render = () => {
       const enSk = getLang() === 'en';
       const p = SKIRMISH_PRESETS.find(x => x.id === presetId) || SKIRMISH_PRESETS[0];
+      const kbdTip = i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签');
       const presetCards = SKIRMISH_PRESETS.map(pr => {
         const active = !customTitle && pr.id === p.id;
         const pl = skirmishPresetLabel(pr);
-        return `<div class="card sk-preset-card ${active ? 'card-built is-active' : ''}" data-sk-preset="${pr.id}">
+        return `<div class="card sk-preset-card ${active ? 'card-built is-active' : ''}" role="tab" tabindex="0" aria-selected="${active ? 'true' : 'false'}" aria-label="${pl.title}" title="${kbdTip}" data-sk-preset="${pr.id}">
           <div class="sk-preset-head">
             <span class="sk-preset-orb">${icon(pr.icon || 'sword', 16)}</span>
             <div class="sk-preset-meta">
@@ -7265,25 +7285,26 @@ export class UI {
         </div>`;
       }).join('');
       const themePills = SKIRMISH_THEMES.map(tm =>
-        `<button type="button" class="wm-pill ${theme === tm.id ? 'active' : ''}" data-sk-theme="${tm.id}">${skirmishThemeLabel(tm)}</button>`
+        `<button type="button" role="tab" aria-selected="${theme === tm.id ? 'true' : 'false'}" class="wm-pill ${theme === tm.id ? 'active' : ''}" data-sk-theme="${tm.id}" title="${kbdTip}">${skirmishThemeLabel(tm)}</button>`
       ).join('');
       const clsPills = Object.values(HERO_CLASSES).map(hc =>
-        `<button type="button" class="wm-pill ${classId === hc.id ? 'active' : ''}" data-sk-cls="${hc.id}">${heroPortrait(hc.id, 15)} ${heroShortName(hc)}</button>`
+        `<button type="button" role="tab" aria-selected="${classId === hc.id ? 'true' : 'false'}" class="wm-pill ${classId === hc.id ? 'active' : ''}" data-sk-cls="${hc.id}" title="${kbdTip}">${heroPortrait(hc.id, 15)} ${heroShortName(hc)}</button>`
       ).join('');
       const scalePills = [
         { v: 0.75, lbl: i18nT('sk.scale.75', '硬核 75%') },
         { v: 1,    lbl: i18nT('sk.scale.100', '标准 100%') },
         { v: 1.25, lbl: i18nT('sk.scale.125', '精锐 125%') },
-      ].map(sc => `<button type="button" class="wm-pill ${scale === sc.v ? 'active' : ''}" data-sk-scale="${sc.v}">${sc.lbl}</button>`).join('');
+      ].map(sc => `<button type="button" role="tab" aria-selected="${scale === sc.v ? 'true' : 'false'}" class="wm-pill ${scale === sc.v ? 'active' : ''}" data-sk-scale="${sc.v}" title="${kbdTip}">${sc.lbl}</button>`).join('');
       const wmPills = [
         ['ballista', i18nT('sk.wm.ballista', '🏹 弩车')],
         ['tent', i18nT('sk.wm.tent', '✚ 帐篷')],
         ['ammo_cart', i18nT('sk.wm.ammo', '📦 弹药车')],
-      ].map(([k, lbl]) => `<button type="button" class="wm-pill ${wmState[k] ? 'active' : ''}" data-sk-wm="${k}">${lbl}</button>`).join('')
-        + `<button type="button" id="btn-sk-spec" class="wm-pill ${spectator ? 'active' : ''}" title="${i18nT('sk.specTip', '开启后双方均由战术 AI 自动决战（战中可随时按 A 接管）')}">${enSk ? '🤖 AI Spectator' : '🤖 AI观战'}</button>`;
+      ].map(([k, lbl]) => `<button type="button" aria-pressed="${wmState[k] ? 'true' : 'false'}" class="wm-pill ${wmState[k] ? 'active' : ''}" data-sk-wm="${k}">${lbl}</button>`).join('')
+        + `<button type="button" id="btn-sk-spec" aria-pressed="${spectator ? 'true' : 'false'}" class="wm-pill ${spectator ? 'active' : ''}" title="${i18nT('sk.specTip', '开启后双方均由战术 AI 自动决战（战中可随时按 A 接管）')}">${enSk ? '🤖 AI Spectator' : '🤖 AI观战'}</button>`;
       const renderTroopRow = (a, idx, side, canDel) => {
         const stp = stepOf(a.type);
         const u = UNITS[a.type] || { name: a.type, hp: 10, atk: 2, def: 2, spd: 4 };
+        const uDisp = unitName(a.type, u.name);
         const isEnemy = side === 'e';
         const statSub = enSk
           ? `HP ${u.hp} · ATK ${u.atk} · SPD ${u.spd}`
@@ -7291,13 +7312,13 @@ export class UI {
         return `<div class="sk-troop-row ${isEnemy ? 'is-enemy' : 'is-ally'}">
           <span class="sk-unit-crest">${unitBadge(a.type, 18)}</span>
           <div class="sk-troop-info">
-            <span class="sk-u-title">${unitName(a.type, u.name)}<b class="sk-u-cnt">${a.count}</b></span>
+            <span class="sk-u-title">${uDisp}<b class="sk-u-cnt">${a.count}</b></span>
             <span class="sk-u-sub">${statSub}</span>
           </div>
           <div class="sk-troop-ctrl">
-            <button type="button" class="sk-adj-btn" data-sk-adj="${side}:${idx}:${-stp}" title="${enSk ? 'Decrease count' : '减少数量'}">−</button>
-            <button type="button" class="sk-adj-btn is-plus" data-sk-adj="${side}:${idx}:${stp}" title="${enSk ? 'Increase count' : '增加数量'}">+</button>
-            ${canDel ? `<button type="button" class="sk-del-btn" data-sk-del="${side}:${idx}" title="${enSk ? 'Remove squad' : '移出编队'}">×</button>` : ''}
+            <button type="button" class="sk-adj-btn" data-sk-adj="${side}:${idx}:${-stp}" title="${enSk ? 'Decrease count' : '减少数量'}" aria-label="${enSk ? `Decrease ${uDisp} count` : `减少${uDisp}数量`}">−</button>
+            <button type="button" class="sk-adj-btn is-plus" data-sk-adj="${side}:${idx}:${stp}" title="${enSk ? 'Increase count' : '增加数量'}" aria-label="${enSk ? `Increase ${uDisp} count` : `增加${uDisp}数量`}">+</button>
+            ${canDel ? `<button type="button" class="sk-del-btn" data-sk-del="${side}:${idx}" title="${enSk ? 'Remove squad' : '移出编队'}" aria-label="${enSk ? `Remove ${uDisp} squad` : `移出${uDisp}编队`}">×</button>` : ''}
           </div>
         </div>`;
       };
@@ -7318,21 +7339,21 @@ export class UI {
         ? `<div style="font-size:10.5px;color:var(--text-dim);margin-top:5px">${i18nT('sk.addFull', '已满 6 编队（点击 × 可腾出编制）')}</div>`
         : `<div style="display:flex;gap:5px;margin-top:6px;align-items:center">
             <span id="sk-pick-med-${side}" class="sk-picker-medallion ${side === 'e' ? 'is-enemy' : 'is-ally'}">${unitBadge(curSel, 18)}</span>
-            <select id="sk-add-sel-${side}" style="flex:1;min-width:0;padding:4px 6px;border-radius:5px;border:1px solid rgba(182,146,74,.4);background:rgba(12,9,6,.85);color:var(--text-hi);font-size:11px">${allUnitOpts(curSel)}</select>
+            <select id="sk-add-sel-${side}" aria-label="${i18nT('sk.addUnitAria', '选择要增编的兵种')}" style="flex:1;min-width:0;padding:4px 6px;border-radius:5px;border:1px solid rgba(182,146,74,.4);background:rgba(12,9,6,.85);color:var(--text-hi);font-size:11px">${allUnitOpts(curSel)}</select>
             <button type="button" id="btn-sk-add-${side}" class="btn-gold btn-sm" style="padding:4px 8px;font-size:11px">${enSk ? '+ Add' : '+ 增编'}</button>
           </div>`;
 
       this.openModal(
         `<div class="modal-title">${icon('sword', 20)} ${i18nT('skirmish.title', '自定义战术演武场 · 自由沙盘对决')}</div>
-         <div class="cards-wide sk-presets-grid" style="margin-bottom:10px">${presetCards}</div>
+         <div class="cards-wide sk-presets-grid" role="tablist" aria-label="${i18nT('sk.presetsAria', '演武场史诗预设')}" style="margin-bottom:10px">${presetCards}</div>
          <div class="panel-box" style="margin-bottom:10px">
            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:6px">
-             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">${i18nT('sk.terrain', '战场地形：')}</span>${themePills}</div>
-             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">${i18nT('sk.scale', '我军规模：')}</span>${scalePills}</div>
+             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap" role="tablist" aria-label="${i18nT('sk.terrainAria', '战场地形选择')}"><span style="font-size:11.5px;color:var(--gold)">${i18nT('sk.terrain', '战场地形：')}</span>${themePills}</div>
+             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap" role="tablist" aria-label="${i18nT('sk.scaleAria', '我军规模选择')}"><span style="font-size:11.5px;color:var(--gold)">${i18nT('sk.scale', '我军规模：')}</span>${scalePills}</div>
            </div>
            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:6px">
-             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">${i18nT('sk.class', '统帅职业：')}</span>${clsPills}</div>
-             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">${i18nT('sk.wm', '战争器械：')}</span>${wmPills}</div>
+             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap" role="tablist" aria-label="${i18nT('sk.classAria', '统帅职业选择')}"><span style="font-size:11.5px;color:var(--gold)">${i18nT('sk.class', '统帅职业：')}</span>${clsPills}</div>
+             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap" role="group" aria-label="${i18nT('sk.wmAria', '战争器械与观战开关')}"><span style="font-size:11.5px;color:var(--gold)">${i18nT('sk.wm', '战争器械：')}</span>${wmPills}</div>
            </div>
            <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:8px">
              ✨ ${customTitle ? `<b style="color:#4ade80">🎲 ${customTitle}</b> · ` : ''}${metaLine}
@@ -7365,12 +7386,12 @@ export class UI {
            </div>
          </div>
          <div class="modal-btns">
-           ${onBack ? `<button id="btn-sk-back" class="btn-gold">${i18nT('skirmish.back', '返回试炼塔')}</button>` : ''}
+           ${onBack ? `<button type="button" id="btn-sk-back" class="btn-gold">${i18nT('skirmish.back', '返回试炼塔')}</button>` : ''}
            <button id="btn-sk-rand" class="btn-gold" type="button">${i18nT('skirmish.rand', '🎲 随机史诗对局')}</button>
            <button id="btn-sk-share" class="btn-gold btn-sm" type="button" title="${enSk ? 'Copy SK1 skirmish code to share with friends' : '复制当前双方部队与地形配置码分享给好友挑战'}">${i18nT('sk.share', '📋 分享码')}</button>
            <button id="btn-sk-import" class="btn-gold btn-sm" type="button" title="${enSk ? 'Paste an SK1 skirmish code to load a match' : '粘贴好友分享的 SK1 演武码一键载入同款对局'}">${i18nT('sk.import', '📥 导入')}</button>
-           <button id="btn-skirmish-go" class="btn-gold btn-primary">${i18nT('skirmish.go', '⚔ 立即开战')}</button>
-           <button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button>
+           <button type="button" id="btn-skirmish-go" class="btn-gold btn-primary">${i18nT('skirmish.go', '⚔ 立即开战')}</button>
+           <button type="button" id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button>
          </div>
          <div id="sk-import-row" class="hidden" style="display:flex;gap:6px;margin-top:8px;align-items:center">
            <input id="sk-import-input" type="text" placeholder="${i18nT('sk.importPh', '粘贴 SK1:... 演武分享码')}" style="flex:1;padding:5px 8px;border-radius:6px;border:1px solid var(--gold-dark);background:rgba(12,9,6,.85);color:var(--text-hi);font-size:12px" />

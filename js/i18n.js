@@ -64,6 +64,8 @@ const DICT = {
   'hero.switchToast':   { zh: '🧭 当前英雄：{name} · 移动力 {mp}/{max}{rest}', en: '🧭 Active Hero: {name} · {mp}/{max} MP{rest}' },
   'hero.switchResting': { zh: ' · 💤 休整中', en: ' · 💤 Resting' },
   'photo.exit':     { zh: '📷 摄影模式 · 按 P / ESC 退出', en: '📷 Photo Mode · Press P / ESC to exit' },
+  'photo.entered':  { zh: '📷 已进入纯净摄影模式（按 P / ESC 退出）', en: '📷 Photo Mode ON (Press P / ESC to exit)' },
+  'photo.exited':   { zh: '📷 已退出纯净摄影模式', en: '📷 Exited Photo Mode' },
   'adv.title':      { zh: '冒险法术 · 大地图战略魔典', en: 'Adventure Magic · World Map Grimoire' },
   'set.sfxTest':    { zh: '🔊 试听', en: '🔊 Test' },
   'set.export':     { zh: '导出 JSON', en: 'Export JSON' },
@@ -299,7 +301,7 @@ const DICT = {
   'sp.scope.inferno2':  { zh: '2格火海', en: '2-Hex Inferno' },
   'sp.scope.chain3':    { zh: '3目标连锁', en: '3-Target Chain' },
   'sp.scope.all':       { zh: '全军', en: 'All Allies' },
-  'sp.shortfall':       { zh: '缺 {n} MP', en: 'Need +{n} MP' },
+  'sp.shortfall':       { zh: '还差 {n} 魔力', en: 'Need +{n} MP' },
   'bat.autoBanner':     { zh: '🤖 AI 自动指挥中 · 按 A 接管', en: '🤖 Auto-Battle Active · Press A to Take Over' },
   'week.kicker':        { zh: '星象宣谕 · 第 {m} 月 第 {w} 周', en: 'ASTROLOGERS PROCLAIM · MONTH {m} WEEK {w}' },
 
@@ -653,6 +655,13 @@ const DICT = {
   'tab.arenaFormAria':    { zh: '下战阵型选择', en: 'Next Floor Formation' },
   'tab.arenaLadderAria':  { zh: '试炼塔里程碑阶梯', en: 'Arena Tower Milestone Ladder' },
   'tab.eventChoiceAria':  { zh: '王国事件抉择', en: 'Kingdom Event Choices' },
+  'tab.spellSchoolAria':  { zh: '战斗魔法学派筛选', en: 'Combat Spellbook Schools' },
+  'sk.presetsAria':       { zh: '演武场史诗预设', en: 'Skirmish Battle Presets' },
+  'sk.terrainAria':       { zh: '战场地形选择', en: 'Arena Biome Selection' },
+  'sk.scaleAria':         { zh: '我军规模选择', en: 'Army Scale Selection' },
+  'sk.classAria':         { zh: '统帅职业选择', en: 'Commander Class Selection' },
+  'sk.wmAria':            { zh: '战争器械与观战开关', en: 'War Machines & Spectator Toggles' },
+  'sk.addUnitAria':       { zh: '选择要增编的兵种', en: 'Select unit to add to army' },
 };
 
 const UNIT_EN = {
