@@ -500,7 +500,22 @@ export class Minimap {
       if (k < SIZE - 26) { c.moveTo(SIZE - 1.5, k); c.lineTo(SIZE - 4.3, k); }
     }
     c.stroke();
+    // 6e) Wave 15：典藏羊皮纸海图右上角与左下内隅微雕古金角花（避开左上「沙盘 T」与右下罗盘玫瑰）
+    c.strokeStyle = 'rgba(243, 203, 104, 0.36)';
+    c.lineWidth = 0.9;
+    c.beginPath();
+    // 右上角双折鎏金角花
+    c.moveTo(SIZE - 11.5, 2.6); c.lineTo(SIZE - 2.6, 2.6); c.lineTo(SIZE - 2.6, 11.5);
+    c.moveTo(SIZE - 8.2, 4.8); c.lineTo(SIZE - 4.8, 4.8); c.lineTo(SIZE - 4.8, 8.2);
+    // 左下角微雕饰角（外包比例尺左端外沿）
+    c.moveTo(2.6, SIZE - 11.5); c.lineTo(2.6, SIZE - 2.6); c.lineTo(11.5, SIZE - 2.6);
+    c.stroke();
     c.restore();
+  }
+
+  /** Wave 15：将当前羊皮纸海图高清同步绘制到任意展开沙盘画布（岸线水纹 + 双阵营领土晕 + 分类矿场宝石点 + 金墨行军迹 + 古罗盘角饰） */
+  renderToCanvas(targetCanvas, opts = {}) {
+    return renderStrategicAtlas(targetCanvas, this.world, opts);
   }
 
   update(dt) {
@@ -1164,4 +1179,147 @@ export class Minimap {
       this._hoverTagRect = null;
     }
   }
+}
+
+/**
+ * Wave 15：可复用古羊皮纸全屏战略世界沙盘渲染器（与紧凑小地图 100% 视觉同源：
+ * 生态地貌、已探明双阵营城堡领土晕、贴岸水纹等深线、分类彩色矿场宝石点、金墨行军虚线、八芒罗盘玫瑰与典藏古金角花）
+ */
+export function renderStrategicAtlas(canvas, world, opts = {}) {
+  if (!canvas || !world || !world.type) return null;
+  const c = canvas.getContext('2d');
+  if (!c) return null;
+  const W = canvas.width || 480;
+  const H = canvas.height || 480;
+  const sx = W / MAP.W;
+  const sy = H / MAP.H;
+  const s = Math.min(sx, sy);
+  const scDef = SCENARIOS[world.scenario] || SCENARIOS.classic;
+  const pal = BIOME_PALETTES[scDef.biome] || BIOME_PALETTES.emerald;
+  const ty = world.type;
+  const th = world.tileH;
+  const exp = world.explored;
+  const vis = world.visible;
+  const roads = world.pathTiles;
+  const isWater = (x, y) => !ty[x] || ty[x][y] === 'water';
+  const isLand = (x, y) => x >= 0 && y >= 0 && x < MAP.W && y < MAP.H && ty[x] && ty[x][y] !== 'water';
+
+  c.save();
+  c.clearRect(0, 0, W, H);
+  // 1) 基底地貌 + 海岸线收集
+  const coastEdges = [];
+  for (let x = 0; x < MAP.W; x++) for (let y = 0; y < MAP.H; y++) {
+    const t = ty[x]?.[y];
+    const px = Math.floor(x * sx), py = Math.floor(y * sy);
+    const pw = Math.ceil(sx), ph = Math.ceil(sy);
+    if (t === 'water') {
+      const near1 = isLand(x - 1, y) || isLand(x + 1, y) || isLand(x, y - 1) || isLand(x, y + 1);
+      c.fillStyle = near1 ? pal.shallow : pal.water;
+      c.fillRect(px, py, pw, ph);
+      continue;
+    }
+    const nearSea = isWater(x - 1, y) || isWater(x + 1, y) || isWater(x, y - 1) || isWater(x, y + 1);
+    const h = th?.[x]?.[y] ?? 0;
+    c.fillStyle = t === 'mountain'
+      ? (h > 2.1 ? pal.snow : pal.mountain)
+      : t === 'forest' ? pal.forest
+      : (nearSea && !roads?.has(`${x},${y}`)) ? pal.sand
+      : pal.grass;
+    c.fillRect(px, py, pw, ph);
+    if (isWater(x, y - 1)) coastEdges.push({ x, y, dx: 0, dy: -1 });
+    if (isWater(x, y + 1)) coastEdges.push({ x, y, dx: 0, dy: 1 });
+    if (isWater(x - 1, y)) coastEdges.push({ x, y, dx: -1, dy: 0 });
+    if (isWater(x + 1, y)) coastEdges.push({ x, y, dx: 1, dy: 0 });
+  }
+  // 2) 已探明双阵营城堡领土柔光晕（绘于迷雾之前确保绝不透雾）
+  let territoryCount = 0;
+  if (world.objects) {
+    for (const o of world.objects.values()) {
+      if (o.kind !== 'castle' && o.kind !== 'enemyCastle') continue;
+      if (exp && !(exp[o.x] && exp[o.x][o.y])) continue;
+      territoryCount++;
+      const cx = (o.x + 0.5) * sx, cy = (o.y + 0.5) * sy;
+      const isP = o.kind === 'castle';
+      const r = s * 3.4;
+      const g = c.createRadialGradient(cx, cy, s * 0.4, cx, cy, r);
+      g.addColorStop(0, isP ? 'rgba(59,130,246,0.32)' : 'rgba(220,38,38,0.34)');
+      g.addColorStop(1, isP ? 'rgba(59,130,246,0)' : 'rgba(220,38,38,0)');
+      c.fillStyle = g;
+      c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
+    }
+  }
+  // 3) 战争迷雾遮罩（水格透明）
+  if (exp && !opts.revealAll) {
+    c.fillStyle = '#0a0e1a';
+    for (let x = 0; x < MAP.W; x++) for (let y = 0; y < MAP.H; y++) {
+      if (!exp[x][y] && !isWater(x, y)) {
+        c.fillRect(Math.floor(x * sx), Math.floor(y * sy), Math.ceil(sx), Math.ceil(sy));
+      }
+    }
+  }
+  // 4) 已探索岸线贴岸水纹等深线
+  c.strokeStyle = 'rgba(218, 242, 255, 0.28)';
+  c.lineWidth = Math.max(0.9, s * 0.16);
+  c.beginPath();
+  for (const e of coastEdges) {
+    if (exp && !opts.revealAll && !(exp[e.x] && exp[e.x][e.y])) continue;
+    const x0 = e.x * sx, y0 = e.y * sy, x1 = (e.x + 1) * sx, y1 = (e.y + 1) * sy;
+    const off = Math.max(1.8, s * 0.34);
+    if (e.dy === -1) { c.moveTo(x0, y0 - off); c.lineTo(x1, y0 - off); }
+    else if (e.dy === 1) { c.moveTo(x0, y1 + off); c.lineTo(x1, y1 + off); }
+    else if (e.dx === -1) { c.moveTo(x0 - off, y0); c.lineTo(x0 - off, y1); }
+    else if (e.dx === 1) { c.moveTo(x1 + off, y0); c.lineTo(x1 + off, y1); }
+  }
+  c.stroke();
+  // 5) 分类矿场彩色宝石点与城堡战略点
+  let mineCount = 0;
+  if (world.objects) {
+    for (const o of world.objects.values()) {
+      if (exp && !opts.revealAll && !(exp[o.x] && exp[o.x][o.y])) continue;
+      if (o.kind === 'enemyHero' && vis && !(vis[o.x] && vis[o.x][o.y])) continue;
+      const cx = (o.x + 0.5) * sx, cy = (o.y + 0.5) * sy;
+      if (o.kind === 'castle' || o.kind === 'enemyCastle') {
+        drawDiamond(c, cx, cy, Math.max(4.5, s * 0.72));
+        c.fillStyle = o.kind === 'castle' ? '#4f9fff' : '#dc2626';
+        c.fill();
+        c.strokeStyle = '#fde047'; c.lineWidth = 1.2; c.stroke();
+      } else if (o.kind === 'mine') {
+        mineCount++;
+        const mk = o.data?.mine || 'gold';
+        drawDiamond(c, cx, cy, Math.max(3.2, s * 0.52));
+        c.fillStyle = mk === 'sawmill' ? '#34d399' : (mk === 'ore' ? '#7dd3fc' : '#fbbf24');
+        c.fill();
+        c.strokeStyle = 'rgba(10,12,18,0.85)'; c.lineWidth = 0.9; c.stroke();
+      }
+    }
+  }
+  // 6) 金墨行军虚线轨迹（严格止于迷雾边界）
+  const rawTrail = (world._activeWalkSteps && world._activeWalkSteps.length) ? world._activeWalkSteps : world._previewPathSteps;
+  if (world.hero && Array.isArray(rawTrail) && rawTrail.length) {
+    c.strokeStyle = '#fde047';
+    c.lineWidth = Math.max(1.5, s * 0.25);
+    c.setLineDash([4, 3]);
+    c.beginPath();
+    c.moveTo((world.hero.x + 0.5) * sx, (world.hero.y + 0.5) * sy);
+    for (const st of rawTrail) {
+      if (exp && !opts.revealAll && !(exp[st.x] && exp[st.x][st.y])) break;
+      c.lineTo((st.x + 0.5) * sx, (st.y + 0.5) * sy);
+    }
+    c.stroke();
+    c.setLineDash([]);
+  }
+  // 7) 典藏海图边框、四角古金饰纹与右下角八芒罗盘玫瑰
+  c.strokeStyle = 'rgba(243, 203, 104, 0.35)';
+  c.lineWidth = 1.2;
+  c.strokeRect(2, 2, W - 4, H - 4);
+  const rcx = W - Math.max(18, s * 2.2), rcy = H - Math.max(18, s * 2.2);
+  const rOut = Math.max(9, s * 1.15);
+  c.strokeStyle = 'rgba(246, 220, 152, 0.32)';
+  c.lineWidth = 0.9;
+  c.beginPath(); c.arc(rcx, rcy, rOut * 1.08, 0, Math.PI * 2); c.stroke();
+  drawStar4(c, rcx, rcy, rOut, rOut * 0.24);
+  c.fillStyle = 'rgba(246, 220, 152, 0.36)';
+  c.fill();
+  c.restore();
+  return { width: W, height: H, territoryCount, mineCount, coastEdges: coastEdges.length };
 }

@@ -13,13 +13,13 @@ import { getRegionAt } from './regions.js';
 // 日夜循环（秒/周期）与关键帧（明朗白昼 / 琥珀金霞黄昏+薰衣草靛蓝轮廓光 / 清辉银蓝月夜）
 const DAY_LEN = 240;
 const SKY_KEYS = [
-  { t: 0.0,  top: 0x091230, hor: 0x1a2d5a, sunI: 0.36, hemiI: 0.46, fog: 0x132246, sunC: 0xb2d0ff, hemiSky: 0x628cd4, hemiGnd: 0x1a263a, rimC: 0x88b8ff, rimI: 0.42, star: 1,    cloud: 0.28, glow: 0.16 },
-  { t: 0.22, top: 0x4676c4, hor: 0xf7be8e, sunI: 1.12, hemiI: 0.78, fog: 0xdab290, sunC: 0xffd096, hemiSky: 0xfde2c8, hemiGnd: 0x4d4a3a, rimC: 0xb9c8ff, rimI: 0.48, star: 0,    cloud: 0.80, glow: 0.82 },
-  { t: 0.35, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.95, glow: 0.45 },
-  { t: 0.68, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.95, glow: 0.45 },
-  { t: 0.80, top: 0x3c2f72, hor: 0xf69154, sunI: 1.18, hemiI: 0.74, fog: 0xd6967a, sunC: 0xff9f45, hemiSky: 0xb8a4ec, hemiGnd: 0x3c3448, rimC: 0x9f92f6, rimI: 0.56, star: 0.18, cloud: 0.74, glow: 0.92 },
-  { t: 0.92, top: 0x091230, hor: 0x1a2d5a, sunI: 0.36, hemiI: 0.46, fog: 0x132246, sunC: 0xb2d0ff, hemiSky: 0x628cd4, hemiGnd: 0x1a263a, rimC: 0x88b8ff, rimI: 0.42, star: 1,    cloud: 0.28, glow: 0.16 },
-  { t: 1.0,  top: 0x091230, hor: 0x1a2d5a, sunI: 0.36, hemiI: 0.46, fog: 0x132246, sunC: 0xb2d0ff, hemiSky: 0x628cd4, hemiGnd: 0x1a263a, rimC: 0x88b8ff, rimI: 0.42, star: 1,    cloud: 0.28, glow: 0.16 },
+  { t: 0.0,  top: 0x091230, hor: 0x1a2d5a, sunI: 0.36, hemiI: 0.46, fog: 0x132246, sunC: 0xb2d0ff, hemiSky: 0x628cd4, hemiGnd: 0x1a263a, rimC: 0x88b8ff, rimI: 0.42, star: 1,    cloud: 0.28, cloudC: 0x6f8ec2, glow: 0.16 },
+  { t: 0.22, top: 0x4676c4, hor: 0xf7be8e, sunI: 1.12, hemiI: 0.78, fog: 0xdab290, sunC: 0xffd096, hemiSky: 0xfde2c8, hemiGnd: 0x4d4a3a, rimC: 0xb9c8ff, rimI: 0.48, star: 0,    cloud: 0.80, cloudC: 0xffdfc4, glow: 0.82 },
+  { t: 0.35, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.95, cloudC: 0xfffdf6, glow: 0.45 },
+  { t: 0.68, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.95, cloudC: 0xfffdf6, glow: 0.45 },
+  { t: 0.80, top: 0x3c2f72, hor: 0xf69154, sunI: 1.18, hemiI: 0.74, fog: 0xd6967a, sunC: 0xff9f45, hemiSky: 0xb8a4ec, hemiGnd: 0x3c3448, rimC: 0x9f92f6, rimI: 0.56, star: 0.18, cloud: 0.74, cloudC: 0xffb188, glow: 0.92 },
+  { t: 0.92, top: 0x091230, hor: 0x1a2d5a, sunI: 0.36, hemiI: 0.46, fog: 0x132246, sunC: 0xb2d0ff, hemiSky: 0x628cd4, hemiGnd: 0x1a263a, rimC: 0x88b8ff, rimI: 0.42, star: 1,    cloud: 0.28, cloudC: 0x6f8ec2, glow: 0.16 },
+  { t: 1.0,  top: 0x091230, hor: 0x1a2d5a, sunI: 0.36, hemiI: 0.46, fog: 0x132246, sunC: 0xb2d0ff, hemiSky: 0x628cd4, hemiGnd: 0x1a263a, rimC: 0x88b8ff, rimI: 0.42, star: 1,    cloud: 0.28, cloudC: 0x6f8ec2, glow: 0.16 },
 ];
 
 const { W: MW, H: MH, TILE } = MAP;
@@ -801,6 +801,45 @@ function makeVolcanicSpireFissureGeo() {
   return mergeStaticGeos(parts);
 }
 
+// ---------- Wave 15 皇家驿道岔口雕纹里程踏石与路肩苔簇组合几何辅助（零临时显存残留） ----------
+function makeCrossroadsBoulderGeo() {
+  const parts = [];
+  // 主雕纹里程短碑石 + 两块路肩踏脚卵石
+  const main = new THREE.CylinderGeometry(0.125, 0.175, 0.34, 6);
+  main.translate(0, 0.16, 0);
+  parts.push(main);
+  const cap = new THREE.DodecahedronGeometry(0.135, 0);
+  cap.scale(1.05, 0.48, 1.05);
+  cap.translate(0, 0.33, 0);
+  parts.push(cap);
+  const step1 = new THREE.DodecahedronGeometry(0.14, 0);
+  step1.scale(1.35, 0.45, 1.05);
+  step1.translate(0.24, 0.04, 0.12);
+  parts.push(step1);
+  const step2 = new THREE.DodecahedronGeometry(0.10, 0);
+  step2.scale(1.18, 0.48, 0.92);
+  step2.translate(-0.20, 0.035, -0.10);
+  parts.push(step2);
+  return mergeStaticGeos(parts);
+}
+
+function makeCrossroadsMossGeo() {
+  const parts = [];
+  const m1 = new THREE.DodecahedronGeometry(0.13, 0);
+  m1.scale(1.45, 0.42, 1.25);
+  m1.translate(0.10, 0.05, -0.14);
+  parts.push(m1);
+  const m2 = new THREE.DodecahedronGeometry(0.105, 0);
+  m2.scale(1.25, 0.36, 1.10);
+  m2.translate(-0.15, 0.05, 0.15);
+  parts.push(m2);
+  const crown = new THREE.DodecahedronGeometry(0.085, 0);
+  crown.scale(1.15, 0.32, 1.15);
+  crown.translate(0.03, 0.36, 0.02);
+  parts.push(crown);
+  return mergeStaticGeos(parts);
+}
+
 export class WorldMap {
   /**
    * @param {THREE.Scene} scene
@@ -939,9 +978,11 @@ export class WorldMap {
     // Wave 8/9/10/11/12 活世界细节：临海木制码头 + 港湾泊船与水纹 + 盘旋海岸白鸥 + 皇家石拱堤道/疆域界碑 + 荒野石冢/营火/叙事古迹 + 炊烟与高山云雾微粒池
     this.buildCoastalPiers();
     this.buildHarborSailboats();
+    this.buildHorizonCaravels();
     this.buildCoastalSeagulls();
     this.buildRoadCauseways();
     this.buildRegionalWaystones();
+    this.buildCrossroadsMilestones();
     this.buildWildernessCairnsAndCampfires();
     this.buildBiomeStoryProps();
     this.buildSmokeWisps();
@@ -1175,7 +1216,12 @@ export class WorldMap {
       this._surfFoamMat.uniforms.uSunColor.value.copy(this.sun.color);
     }
     const cloudOp = (a.cloud + (b.cloud - a.cloud) * k) * 0.52;
-    for (const c of this.clouds) c.material.opacity = cloudOp;
+    cA.set(a.cloudC ?? 0xffffff); cB.set(b.cloudC ?? 0xffffff);
+    const cloudCol = this._cTmp.copy(cA).lerp(cB, k);
+    for (const c of this.clouds) {
+      c.material.opacity = cloudOp;
+      c.material.color.copy(cloudCol);
+    }
     // 黄昏与夜间暖光灯火（带柔和烛火呼吸起伏 + 城堡庭院暖金夜灯），同时柔化草甸野花亮度防夜色泛白过曝
     const duskGlow = clamp(starK + (t > 0.72 && t < 0.88 ? Math.sin(((t - 0.72) / 0.16) * Math.PI) * 0.65 : 0), 0, 1);
     this._duskGlow = duskGlow;
@@ -2335,6 +2381,23 @@ export class WorldMap {
       aGeo.userData.shared = true;
       this._heroCompassArrowGeo = aGeo;
     }
+    if (!this._caravelHullGeo) {
+      this._caravelHullGeo = makeSailboatHullGeo();
+      this._caravelHullGeo.userData.shared = true;
+    }
+    if (!this._caravelTrimGeo) {
+      this._caravelTrimGeo = makeSailboatTrimGeo();
+      this._caravelTrimGeo.userData.shared = true;
+    }
+    if (!this._caravelSailGeo) {
+      this._caravelSailGeo = makeSailboatSailGeo();
+      this._caravelSailGeo.userData.shared = true;
+    }
+    if (!this._guardZoneGeo) {
+      this._guardZoneGeo = new THREE.PlaneGeometry(TILE * 3, TILE * 3);
+      this._guardZoneGeo.rotateX(-Math.PI / 2);
+      this._guardZoneGeo.userData.shared = true;
+    }
     if (this._prewarmGroup) {
       this.scene.remove(this._prewarmGroup);
       disposeObject3D(this._prewarmGroup);
@@ -2355,6 +2418,7 @@ export class WorldMap {
       this._hoverRingGeo, this._hoverTileRingGeo, this._tileHoverRimGeo, this._pathChevronGeo,
       this._destPinStaffGeo, this._destPinFlagGeo, this._destPinGemGeo, this._artifactHaloGeo,
       this._pierFoamGeo, this._heroCompassRingGeo, this._heroCompassArrowGeo,
+      this._caravelHullGeo, this._caravelTrimGeo, this._caravelSailGeo, this._guardZoneGeo,
       this._butterflyWingGeo, this._hawkBodyGeo, this._hawkWingGeo,
       this.stars?.geometry, this._roadLampPoolMesh?.geometry, this._roadLampHaloMesh?.geometry,
       ...(this._cloudShadows || []).map(cs => cs.mesh.geometry),
@@ -4230,6 +4294,74 @@ export class WorldMap {
     this._harborBoatMeta = { vegGroup, items: boats };
   }
 
+  /** Wave 15：远海天际巡航的 4 艘商队轻帆船（沿岛外开阔大洋圆角方环航道缓行，复用预热共享船体/桅帆几何体与共享尾迹贴图 -> +0 显存增量，绝不触陆且零水雾干扰） */
+  buildHorizonCaravels() {
+    this._horizonCaravels = [];
+    if (!this._caravelHullGeo || !this._caravelTrimGeo || !this._caravelSailGeo) {
+      this._prewarmSharedEffectGeos();
+    }
+    const biome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
+    const isAshen = biome === 'ashen';
+    const isHighland = biome === 'highland';
+    const hullMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0x5c463a : 0x764c2e, roughness: 0.88, metalness: 0.03, envMapIntensity: 0.30,
+    });
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0x45352c : 0x54361f, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.28,
+    });
+    const sailMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0xd4c6b2 : (isHighland ? 0xf2f7fc : 0xf9efd8),
+      roughness: 0.84, metalness: 0.0, envMapIntensity: 0.28, side: THREE.DoubleSide,
+    });
+    const wakeMat = new THREE.SpriteMaterial({
+      map: makeSoftParticleTexture(),
+      color: 0xdff6ff,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+    });
+
+    const lanes = [
+      { radius: 48.0, ang: 2.38, speed: 0.022, scale: 1.18, phase: 0.4 },  // 西南外海航线（开局海岸即见）
+      { radius: 50.5, ang: 0.68, speed: -0.019, scale: 1.12, phase: 2.0 }, // 东南开阔洋面
+      { radius: 52.0, ang: -1.15, speed: 0.021, scale: 1.24, phase: 3.7 }, // 东北远海贸易线
+      { radius: 49.5, ang: -2.42, speed: -0.018, scale: 1.08, phase: 5.1 }, // 西北远海航线
+    ];
+    const WATER_Y = -0.52;
+    const lanePt = (r, a) => {
+      const ca = Math.cos(a), sa = Math.sin(a);
+      return {
+        x: r * Math.sign(ca) * Math.pow(Math.abs(ca), 0.52),
+        z: r * Math.sign(sa) * Math.pow(Math.abs(sa), 0.52),
+      };
+    };
+
+    for (const ln of lanes) {
+      const grp = new THREE.Group();
+      const hull = new THREE.Mesh(this._caravelHullGeo, hullMat);
+      const trim = new THREE.Mesh(this._caravelTrimGeo, trimMat);
+      const sail = new THREE.Mesh(this._caravelSailGeo, sailMat);
+      const wake = new THREE.Sprite(wakeMat);
+      wake.position.set(0, 0.09, -0.82);
+      wake.scale.set(1.05, 0.42, 1);
+      grp.add(hull, trim, sail, wake);
+      grp.scale.setScalar(ln.scale);
+      const p0 = lanePt(ln.radius, ln.ang);
+      const p1 = lanePt(ln.radius, ln.ang + Math.sign(ln.speed) * 0.012);
+      grp.position.set(p0.x, WATER_Y - 0.02, p0.z);
+      grp.rotation.set(0, Math.atan2(p1.x - p0.x, p1.z - p0.z), 0);
+      this.scene.add(grp);
+      this._horizonCaravels.push({
+        grp,
+        radius: ln.radius,
+        ang: ln.ang,
+        speed: ln.speed,
+        phase: ln.phase,
+        baseY: WATER_Y - 0.02,
+      });
+    }
+  }
+
   /** Wave 11：盘旋于港湾与碧海码头的 7 只优雅海岸白鸥（与高山褐色雄鹰剪影/高度/椭圆航迹鲜明区分，严格受迷雾遮蔽且零每帧分配） */
   buildCoastalSeagulls() {
     this.seagulls = [];
@@ -4690,6 +4822,98 @@ export class WorldMap {
       base: [wsBody.instanceMatrix.array.slice(), wsCap.instanceMatrix.array.slice()],
     });
     this._frontierWaystones = spots;
+  }
+
+  /** Wave 15：皇家驿道岔口与干爽路肩的雕纹苔藓里程踏石簇（100% 注册进 _veg 归属干燥草地路格，严守 waterMax = 0 与零透雾） */
+  buildCrossroadsMilestones() {
+    this._veg = this._veg || [];
+    this._crossroadsMilestones = [];
+    if (!this.pathTiles || !this.pathTiles.size) return;
+
+    const card4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const usedWay = new Set((this._frontierWaystones || []).map(w => key(w.x, w.y)));
+    const junctions = [];
+    const bends = [];
+
+    for (const pk of this.pathTiles) {
+      if (usedWay.has(pk) || this.objects.has(pk)) continue;
+      const [rx, ry] = pk.split(',').map(Number);
+      if (!this.inBounds(rx, ry) || this.type[rx][ry] !== 'grass') continue;
+      if (this.startPos && Math.hypot(rx - this.startPos.x, ry - this.startPos.y) < 1.8) continue;
+      if (this.castlePos && Math.hypot(rx - this.castlePos.x, ry - this.castlePos.y) < 2.2) continue;
+      if (this.enemyCastlePos && Math.hypot(rx - this.enemyCastlePos.x, ry - this.enemyCastlePos.y) < 2.2) continue;
+      if (this.bossPos && Math.hypot(rx - this.bossPos.x, ry - this.bossPos.y) < 2.2) continue;
+      // 严守干爽陆地格（四邻非水），寻找一块空旷非道路草地路肩方向
+      let touchesWater = false;
+      let roadNbrs = 0;
+      let shoulderDir = null;
+      for (const [dx, dy] of card4) {
+        const nx = rx + dx, ny = ry + dy;
+        const nt = this.type?.[nx]?.[ny];
+        if (!nt || nt === 'water') { touchesWater = true; break; }
+        if (this.pathTiles.has(key(nx, ny))) {
+          roadNbrs++;
+        } else if (nt === 'grass' && !this.objects.has(key(nx, ny)) && !shoulderDir) {
+          shoulderDir = [dx, dy];
+        }
+      }
+      if (touchesWater || !shoulderDir) continue;
+      if (roadNbrs >= 3) junctions.push({ x: rx, y: ry, dx: shoulderDir[0], dy: shoulderDir[1], roadNbrs });
+      else if (roadNbrs === 2) bends.push({ x: rx, y: ry, dx: shoulderDir[0], dy: shoulderDir[1], roadNbrs });
+    }
+
+    const chosen = [];
+    const pickFrom = (arr, limit) => {
+      for (const c of arr) {
+        if (chosen.length >= limit) break;
+        if (chosen.every(s => Math.hypot(s.x - c.x, s.y - c.y) >= 3.8)) {
+          chosen.push(c);
+        }
+      }
+    };
+    pickFrom(junctions, 9);
+    if (chosen.length < 5) pickFrom(bends, 7);
+    if (!chosen.length) return;
+
+    const nC = chosen.length;
+    const biome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
+    const stoneHex = biome === 'ashen' ? 0x61565a : (biome === 'highland' ? 0x919da8 : 0x9b9687);
+    const mossHex = biome === 'ashen' ? 0x625a48 : (biome === 'highland' ? 0x4c7c5c : 0x4e8642);
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90, metalness: 0.03, envMapIntensity: 0.30 });
+    const mossMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, metalness: 0.0, envMapIntensity: 0.25 });
+
+    const crStone = new THREE.InstancedMesh(makeCrossroadsBoulderGeo(), stoneMat, nC);
+    const crMoss = new THREE.InstancedMesh(makeCrossroadsMossGeo(), mossMat, nC);
+    crStone.castShadow = true;
+
+    const dummy = new THREE.Object3D();
+    const colTmp = new THREE.Color();
+    const crTileOf = new Int32Array(nC * 2);
+    chosen.forEach((s, idx) => {
+      const w = this.tileWorld(s.x, s.y);
+      const wx = w.x + s.dx * 0.78 + rand(-0.10, 0.10);
+      const wz = w.z + s.dy * 0.78 + rand(-0.10, 0.10);
+      const gy = this.sampleVh(clamp(wx / TILE + MW / 2, 0, MW), clamp(wz / TILE + MH / 2, 0, MH));
+      const wy = Math.max(w.y - 0.02, gy - 0.02);
+      dummy.position.set(wx, wy, wz);
+      dummy.rotation.set(0, rand(0, Math.PI * 2), 0);
+      dummy.scale.setScalar(rand(0.90, 1.12));
+      dummy.updateMatrix();
+      crStone.setMatrixAt(idx, dummy.matrix);
+      crMoss.setMatrixAt(idx, dummy.matrix);
+      crStone.setColorAt(idx, colTmp.setHex(stoneHex).offsetHSL(0, rand(-0.02, 0.02), rand(-0.04, 0.04)));
+      crMoss.setColorAt(idx, colTmp.setHex(mossHex).offsetHSL(rand(-0.02, 0.02), 0, rand(-0.03, 0.04)));
+      crTileOf[idx * 2] = s.x; crTileOf[idx * 2 + 1] = s.y;
+    });
+    crStone.instanceColor.needsUpdate = true;
+    crMoss.instanceColor.needsUpdate = true;
+    this.scene.add(crStone, crMoss);
+    this._veg.push({
+      meshes: [crStone, crMoss],
+      tileOf: crTileOf,
+      base: [crStone.instanceMatrix.array.slice(), crMoss.instanceMatrix.array.slice()],
+    });
+    this._crossroadsMilestones = chosen;
   }
 
   /** Wave 10：荒野驿道与佣兵营地周边的风化苔藓古石冢 & 暖光跃动旅人营火（100% 注册进 _veg 归属陆地草格，零显存泄漏） */
@@ -6354,10 +6578,12 @@ export class WorldMap {
     this._heroCompassBase = null;
     this._harborBoatMeta = null;
     this._harborBoatTiles = null;
+    this._horizonCaravels = null;
     this._boatRippleMesh = null;
     this._boatRippleMat = null;
     this._causewayTiles = null;
     this._frontierWaystones = null;
+    this._crossroadsMilestones = null;
     this._wildernessCairns = null;
     this._wildernessCampfires = null;
     this._storyRuins = null;
@@ -6381,6 +6607,7 @@ export class WorldMap {
       '_hoverRingGeo', '_hoverTileRingGeo', '_tileHoverRimGeo',
       '_destPinStaffGeo', '_destPinFlagGeo', '_destPinGemGeo', '_artifactHaloGeo',
       '_pierFoamGeo', '_heroCompassRingGeo', '_heroCompassArrowGeo',
+      '_caravelHullGeo', '_caravelTrimGeo', '_caravelSailGeo', '_guardZoneGeo',
     ]) {
       if (this[k]) { this[k].dispose(); this[k] = null; }
     }
@@ -6879,9 +7106,9 @@ export class WorldMap {
       this.pathDots.push(d);
     }
 
-    // 复用池化 3×3 野怪警戒区发光红框（6×6 世界单位，单一几何体 + 单一着色器材质，零 GPU 泄漏）
-    const gzGeo = new THREE.PlaneGeometry(TILE * 3, TILE * 3);
-    gzGeo.rotateX(-Math.PI / 2);
+    // Wave 15：复用预热共享 3×3 野怪警戒区琥珀绯红战术脉冲边框（6×6 世界单位，游走危险光流 + 四角琥珀警戒括，零 GPU 泄漏）
+    if (!this._guardZoneGeo) this._prewarmSharedEffectGeos();
+    const gzGeo = this._guardZoneGeo;
     const gzMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -6905,17 +7132,23 @@ export class WorldMap {
         uniform vec3 uColor;
         varying vec2 vUv;
         void main() {
-          vec2 p = abs(vUv - 0.5) * 2.0;
+          vec2 c = vUv - 0.5;
+          vec2 p = abs(c) * 2.0;
           float edge = max(p.x, p.y);
-          float border = smoothstep(0.89, 0.94, edge) * (1.0 - smoothstep(0.985, 1.0, edge));
-          float glow = smoothstep(0.72, 0.94, edge) * 0.42;
+          float border = smoothstep(0.89, 0.945, edge) * (1.0 - smoothstep(0.985, 1.0, edge));
+          float glow = smoothstep(0.74, 0.94, edge) * 0.36;
+          // 沿 3×3 警戒边巡游的琥珀绯红战术流光带，清晰标示伏击边线却不压暗地貌
+          float ang = atan(c.y, c.x);
+          float sweep = 0.5 + 0.5 * sin(ang * 4.0 - uTime * 3.8);
+          float sweepMask = border * (0.55 + 0.45 * smoothstep(0.25, 0.95, sweep));
           vec2 g = abs(fract(vUv * 3.0 + 0.5) - 0.5);
-          float grid = (1.0 - smoothstep(0.012, 0.032, min(g.x, g.y))) * 0.24 * step(edge, 0.93);
-          float corner = smoothstep(0.76, 0.90, min(p.x, p.y)) * smoothstep(0.86, 0.94, edge) * 0.45;
-          float pulse = 0.80 + 0.20 * sin(uTime * 4.8);
-          float fill = 0.08 * (1.0 - smoothstep(0.95, 1.0, edge));
-          float alpha = clamp((border * 0.88 + glow + grid + corner + fill) * pulse, 0.0, 0.92);
-          vec3 col = mix(uColor, vec3(1.0, 0.65, 0.55), clamp(border * 0.45 + corner, 0.0, 1.0));
+          float grid = (1.0 - smoothstep(0.011, 0.029, min(g.x, g.y))) * 0.22 * step(edge, 0.93);
+          float corner = smoothstep(0.76, 0.90, min(p.x, p.y)) * smoothstep(0.86, 0.94, edge) * 0.54;
+          float breath = 0.78 + 0.22 * sin(uTime * 4.4);
+          float fill = 0.055 * (1.0 - smoothstep(0.95, 1.0, edge));
+          float alpha = clamp((sweepMask * 0.92 + glow + grid + corner + fill) * breath, 0.0, 0.92);
+          vec3 amber = vec3(0.99, 0.76, 0.26);
+          vec3 col = mix(uColor, amber, clamp(corner * 0.95 + sweep * border * 0.52, 0.0, 1.0));
           gl_FragColor = vec4(col, alpha);
         }
       `,
@@ -8141,6 +8374,26 @@ export class WorldMap {
       }
       if (anyVisible) {
         for (let m = 0; m < boatMeshCount; m++) meshes[m].instanceMatrix.needsUpdate = true;
+      }
+    }
+    // Wave 15：远海天际商队轻帆船沿开阔大洋缓行轻摇（零每帧分配，绝不侵入陆地或影响迷雾）
+    if (this._horizonCaravels && this._horizonCaravels.length) {
+      for (let hi = 0; hi < this._horizonCaravels.length; hi++) {
+        const cv = this._horizonCaravels[hi];
+        cv.ang += cv.speed * dt;
+        const ca = Math.cos(cv.ang), sa = Math.sin(cv.ang);
+        const x0 = cv.radius * Math.sign(ca) * Math.pow(Math.abs(ca), 0.52);
+        const z0 = cv.radius * Math.sign(sa) * Math.pow(Math.abs(sa), 0.52);
+        const a1 = cv.ang + Math.sign(cv.speed) * 0.012;
+        const ca1 = Math.cos(a1), sa1 = Math.sin(a1);
+        const x1 = cv.radius * Math.sign(ca1) * Math.pow(Math.abs(ca1), 0.52);
+        const z1 = cv.radius * Math.sign(sa1) * Math.pow(Math.abs(sa1), 0.52);
+        const tC = this.time * 1.35 + cv.phase;
+        const bobY = Math.sin(tC) * 0.055 + Math.cos(tC * 0.6) * 0.02;
+        const pitch = Math.cos(tC * 0.72) * 0.036;
+        const roll = Math.sin(tC * 0.88 + 0.6) * 0.062;
+        cv.grp.position.set(x0, cv.baseY + bobY, z0);
+        cv.grp.rotation.set(pitch, Math.atan2(x1 - x0, z1 - z0), roll);
       }
     }
     if (this.stars?.visible && this.stars.material?.uniforms?.uTime) {
