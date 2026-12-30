@@ -283,11 +283,19 @@ body.cb-mode .wm-pill.active { background: linear-gradient(180deg, #0369a1, #0c4
 body.cb-mode .tab-btn:focus-visible,
 body.cb-mode .wm-pill:focus-visible,
 body.cb-mode .camp-step-node:focus-visible,
-body.cb-mode .camp-decree-card:focus-visible {
+body.cb-mode .camp-decree-card:focus-visible,
+body.cb-mode .choice-card:focus-visible,
+body.cb-mode [data-arena-pick]:focus-visible {
   outline: 2px solid #38bdf8;
   outline-offset: 2px;
   box-shadow: 0 0 0 4px rgba(56, 189, 248, .34), 0 0 12px rgba(125, 211, 252, .48);
 }
+body.cb-mode .arena-lad-pill.is-cleared { color: #e0f2fe; background: rgba(3,105,161,.56); border-color: #38bdf8; }
+body.cb-mode .arena-lad-pill.is-next { color: #fef9c3; background: rgba(161,98,7,.68); border-color: #fde047; }
+body.cb-mode .arena-lad-pill.is-boss { color: #ffedd5; background: rgba(154,52,18,.62); border-color: #fb923c; }
+body.cb-mode .camp-status-seal.is-cleared { color: #e0f2fe; background: rgba(3,105,161,.58); border-color: #38bdf8; }
+body.cb-mode .camp-status-seal.is-open { color: #fef9c3; background: rgba(161,98,7,.64); border-color: #fde047; }
+body.cb-mode .camp-decree-check { color: #7dd3fc; }
 /* Custom Skirmish Power-Balance Gauge (#sk-power-bar) */
 body.cb-mode .sk-pb-track { background: linear-gradient(90deg, #c2410c, #f97316); }
 body.cb-mode .sk-pb-fill-ally { background: linear-gradient(90deg, #0369a1, #38bdf8); box-shadow: 0 0 10px rgba(56,189,248,.55); }
@@ -336,6 +344,8 @@ body.cb-mode .log-line.cat-combat.enemy { border-left-color: #fb923c; background
 .tac-start-btn:focus-visible,
 .camp-step-node:focus-visible,
 .camp-decree-card:focus-visible,
+.choice-card:focus-visible,
+[data-arena-pick]:focus-visible,
 .qt-grail-pulse:focus-visible,
 #btn-day-phase:focus-visible,
 #btn-worldmap:focus-visible,

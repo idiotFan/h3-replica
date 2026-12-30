@@ -130,16 +130,96 @@ function getNoiseBuffer(ac) {
   return buf;
 }
 
-// 安全连接立体声声像（不支持 StereoPannerNode 的极简环境自动直连）
+// 安全获取共享主限幅母线（软限幅 DynamicsCompressor + 0.90 增益天花板，防止高频连点叠加削波；不支持压缩器时安全回退）
+let masterBusAc = null;
+let masterBusIn = null;
+let masterBusComp = null;
+let masterBusOut = null;
+let activeVoices = 0;
+let totalVoicesCreated = 0;
+let totalVoicesCleaned = 0;
+let voiceCapDrops = 0;
+const MAX_CONCURRENT_VOICES = 36;
+
+function getMasterBus(ac) {
+  if (!ac) return null;
+  if (masterBusAc === ac && masterBusIn) return masterBusIn;
+  masterBusAc = ac;
+  const outGain = ac.createGain();
+  outGain.gain.value = 0.90;
+  outGain.gain.setValueAtTime(0.90, ac.currentTime);
+  outGain.connect(ac.destination);
+  masterBusOut = outGain;
+  if (typeof ac.createDynamicsCompressor === 'function') {
+    const comp = ac.createDynamicsCompressor();
+    comp.threshold.setValueAtTime(-10, ac.currentTime);
+    comp.knee.setValueAtTime(12, ac.currentTime);
+    comp.ratio.setValueAtTime(8, ac.currentTime);
+    comp.attack.setValueAtTime(0.003, ac.currentTime);
+    comp.release.setValueAtTime(0.14, ac.currentTime);
+    comp.connect(outGain);
+    masterBusComp = comp;
+    masterBusIn = comp;
+  } else {
+    masterBusComp = null;
+    masterBusIn = outGain;
+  }
+  return masterBusIn;
+}
+
+function canSpawnVoice() {
+  if (activeVoices >= MAX_CONCURRENT_VOICES) {
+    voiceCapDrops++;
+    return false;
+  }
+  return true;
+}
+
+function registerVoice(srcNode, extraNodes = [], maxMs = 2400) {
+  activeVoices++;
+  totalVoicesCreated++;
+  let done = false;
+  const cleanup = () => {
+    if (done) return;
+    done = true;
+    activeVoices = Math.max(0, activeVoices - 1);
+    totalVoicesCleaned++;
+    try { srcNode?.disconnect?.(); } catch (e) {}
+    for (const n of extraNodes) { try { n?.disconnect?.(); } catch (e) {} }
+  };
+  if (srcNode && 'onended' in srcNode) {
+    srcNode.onended = cleanup;
+  }
+  setTimeout(cleanup, maxMs);
+  return cleanup;
+}
+
+export function getAudioSafetyStats() {
+  return {
+    hasLimiter: !!masterBusComp,
+    hasMasterBus: !!masterBusIn,
+    masterGainCeiling: masterBusOut ? Number(masterBusOut.gain.value.toFixed(2)) : 0.90,
+    maxConcurrentVoices: MAX_CONCURRENT_VOICES,
+    activeVoices,
+    totalVoicesCreated,
+    totalVoicesCleaned,
+    voiceCapDrops,
+    acState: ctxRef?.state || 'none',
+  };
+}
+
+// 安全连接立体声声像（统一路由至主软限幅母线；不支持 StereoPannerNode 的极简环境自动直连）
 function connectWithPan(ac, src, dest, pan = 0) {
+  const target = (dest === ac.destination) ? getMasterBus(ac) : dest;
   if (pan && typeof ac.createStereoPanner === 'function') {
     const p = ac.createStereoPanner();
     p.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, pan)), ac.currentTime);
     src.connect(p);
-    p.connect(dest);
-    return;
+    p.connect(target);
+    return p;
   }
-  src.connect(dest);
+  src.connect(target);
+  return null;
 }
 
 // 滤波噪波突发（用于弓弦破空、火焰爆裂、振翅风压、骨裂、战鼓皮击）
@@ -147,7 +227,7 @@ function noiseBurst(ac, dest, t, {
   dur = 0.14, vol = 0.08, filterType = 'bandpass',
   freqStart = 1200, freqEnd = 420, q = 1.4, attack = 0.008, pan = 0,
 } = {}) {
-  if (!ac || !dest || vol <= 0.0005) return;
+  if (!ac || !dest || vol <= 0.0005 || !canSpawnVoice()) return;
   const src = ac.createBufferSource();
   src.buffer = getNoiseBuffer(ac);
   const filt = ac.createBiquadFilter();
@@ -161,7 +241,8 @@ function noiseBurst(ac, dest, t, {
   g.gain.exponentialRampToValueAtTime(0.0004, t + dur);
   src.connect(filt);
   filt.connect(g);
-  connectWithPan(ac, g, dest, pan);
+  const p = connectWithPan(ac, g, dest, pan);
+  registerVoice(src, [filt, g, p], Math.max(300, Math.round((dur + 0.35) * 1000)));
   src.start(t, Math.random() * 0.4, dur + 0.04);
   src.stop(t + dur + 0.05);
 }
@@ -170,7 +251,7 @@ function noiseBurst(ac, dest, t, {
 function softNote(freq, dur, vol = 0.12, type = 'triangle', delay = 0, filterHz = 1600, pan = 0) {
   if (mutedFlag) return;
   const ac = ensureAC();
-  if (!ac || ac.state === 'suspended') return;
+  if (!ac || ac.state !== 'running' || !canSpawnVoice()) return;
   const v = vol * masterVol * sfxVol;
   if (v <= 0.001) return;
   try {
@@ -187,13 +268,15 @@ function softNote(freq, dur, vol = 0.12, type = 'triangle', delay = 0, filterHz 
     g.gain.linearRampToValueAtTime(v, t + 0.015);
     g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
     osc.connect(filt); filt.connect(g);
-    connectWithPan(ac, g, ac.destination, pan);
+    const p = connectWithPan(ac, g, ac.destination, pan);
+    registerVoice(osc, [filt, g, p], Math.max(350, Math.round((delay + dur + 0.35) * 1000)));
     osc.start(t); osc.stop(t + dur + 0.04);
   } catch (e) {}
 }
 
 // 交响定音鼓打击（皮面瞬态 + 深沉腔体下潜 + 泛音共鸣）
 function warDrum(ac, dest, t, pitch = 92, vol = 0.24, pan = 0) {
+  if (!canSpawnVoice()) return;
   const osc = ac.createOscillator();
   const body = ac.createOscillator();
   const bodyGain = ac.createGain();
@@ -210,7 +293,8 @@ function warDrum(ac, dest, t, pitch = 92, vol = 0.24, pan = 0) {
   g.gain.exponentialRampToValueAtTime(0.0008, t + 0.28);
   osc.connect(g);
   body.connect(bodyGain); bodyGain.connect(g);
-  connectWithPan(ac, g, dest, pan);
+  const p = connectWithPan(ac, g, dest, pan);
+  registerVoice(osc, [body, bodyGain, g, p], 650);
   osc.start(t); body.start(t);
   osc.stop(t + 0.30); body.stop(t + 0.14);
   noiseBurst(ac, dest, t, { dur: 0.036, vol: vol * 0.28, filterType: 'bandpass', freqStart: 360, freqEnd: 140, q: 1.2, attack: 0.003, pan });
@@ -223,6 +307,7 @@ function snareBrush(ac, dest, t, vol = 0.06, pan = 0.18) {
 
 // 暖音双振子微失谐管弦弦乐（立体声合奏质感，柔和低通包络杜绝方波疲劳）
 function battleString(ac, dest, t, freq, dur = 0.34, vol = 0.09, { pan = 0, bright = 1050, attack = 0.032 } = {}) {
+  if (!canSpawnVoice()) return;
   const oscA = ac.createOscillator();
   const oscB = ac.createOscillator();
   const filt = ac.createBiquadFilter();
@@ -246,13 +331,15 @@ function battleString(ac, dest, t, freq, dur = 0.34, vol = 0.09, { pan = 0, brig
   oscA.connect(filt);
   oscB.connect(gB); gB.connect(filt);
   filt.connect(g);
-  connectWithPan(ac, g, dest, pan);
+  const p = connectWithPan(ac, g, dest, pan);
+  registerVoice(oscA, [oscB, gB, filt, g, p], Math.max(400, Math.round((dur + 0.45) * 1000)));
   oscA.start(t); oscB.start(t);
   oscA.stop(t + dur + 0.04); oscB.stop(t + dur + 0.04);
 }
 
 // 史诗中世纪圆号铜管长音（小节重拍宏大托底）
 function battleBrass(ac, dest, t, freq, dur = 0.95, vol = 0.085, pan = 0.14) {
+  if (!canSpawnVoice()) return;
   const oscA = ac.createOscillator();
   const oscB = ac.createOscillator();
   const filt = ac.createBiquadFilter();
@@ -274,7 +361,8 @@ function battleBrass(ac, dest, t, freq, dur = 0.95, vol = 0.085, pan = 0.14) {
   g.gain.exponentialRampToValueAtTime(0.0006, t + dur);
   oscA.connect(filt); oscB.connect(filt);
   filt.connect(g);
-  connectWithPan(ac, g, dest, pan);
+  const p = connectWithPan(ac, g, dest, pan);
+  registerVoice(oscA, [oscB, filt, g, p], Math.max(450, Math.round((dur + 0.45) * 1000)));
   oscA.start(t); oscB.start(t);
   oscA.stop(t + dur + 0.05); oscB.stop(t + dur + 0.05);
 }
@@ -291,7 +379,7 @@ export function startBattleMusic(isBossOrSiege = false) {
     battleGain = ac.createGain();
     battleGain.gain.setValueAtTime(0.001, ac.currentTime);
     battleGain.gain.linearRampToValueAtTime((intense ? 0.25 : 0.22) * masterVol * bgmVol, ac.currentTime + 0.6);
-    battleGain.connect(ac.destination);
+    battleGain.connect(getMasterBus(ac));
     battleStep = 0;
 
     // D Dorian / D Minor 史诗低音进行
@@ -363,6 +451,7 @@ export function stopBattleMusic() {
 
 /** 城堡殿堂柔和竖琴琶音（致敬经典 H3 城堡城镇曲，立体声微展 + 温暖圣殿弦乐铺底） */
 function harpPluck(ac, dest, t, freq, dur = 1.15, vol = 0.24, pan = 0) {
+  if (!canSpawnVoice()) return;
   const osc = ac.createOscillator();
   const osc2 = ac.createOscillator();
   const filt = ac.createBiquadFilter();
@@ -383,12 +472,14 @@ function harpPluck(ac, dest, t, freq, dur = 1.15, vol = 0.24, pan = 0) {
   osc.connect(filt);
   osc2.connect(g2); g2.connect(filt);
   filt.connect(g);
-  connectWithPan(ac, g, dest, pan);
+  const p = connectWithPan(ac, g, dest, pan);
+  registerVoice(osc, [osc2, g2, filt, g, p], Math.max(450, Math.round((dur + 0.45) * 1000)));
   osc.start(t); osc2.start(t);
   osc.stop(t + dur + 0.05); osc2.stop(t + dur + 0.05);
 }
 
 function castlePad(ac, dest, t, freq, dur = 2.6, vol = 0.09) {
+  if (!canSpawnVoice()) return;
   const oscA = ac.createOscillator();
   const oscB = ac.createOscillator();
   const filt = ac.createBiquadFilter();
@@ -409,7 +500,9 @@ function castlePad(ac, dest, t, freq, dur = 2.6, vol = 0.09) {
   oscA.connect(filt);
   oscB.connect(gB); gB.connect(filt);
   filt.connect(g);
-  g.connect(dest);
+  const target = (dest === ac.destination) ? getMasterBus(ac) : dest;
+  g.connect(target);
+  registerVoice(oscA, [oscB, gB, filt, g], Math.max(800, Math.round((dur + 0.45) * 1000)));
   oscA.start(t); oscB.start(t);
   oscA.stop(t + dur + 0.06); oscB.stop(t + dur + 0.06);
 }
@@ -418,7 +511,7 @@ export function startCastleMusic() {
   stopCastleMusic();
   if (mutedFlag) return;
   const ac = ensureAC();
-  if (!ac || ac.state === 'suspended') return;
+  if (!ac || ac.state !== 'running') return;
   if (mapMusicGain && ctxRef) {
     mapMusicDucked = true;
     try { mapMusicGain.gain.setTargetAtTime(0.0004, ctxRef.currentTime, 0.15); } catch (e) {}
@@ -426,7 +519,7 @@ export function startCastleMusic() {
   castleGain = ac.createGain();
   castleGain.gain.setValueAtTime(0.0008, ac.currentTime);
   castleGain.gain.linearRampToValueAtTime(0.11 * masterVol * bgmVol, ac.currentTime + 0.65);
-  castleGain.connect(ac.destination);
+  castleGain.connect(getMasterBus(ac));
   castleStep = 0;
 
   // 古典圣殿 C Major -> Am -> F Lydian -> G9 温柔竖琴分解和弦
@@ -475,6 +568,7 @@ export function stopCastleMusic() {
 
 /** 大地图田园奇幻长笛音色（柔和气声 + 温暖正弦微颤，与城堡竖琴/战场管弦统一调式） */
 function pastoralFlute(ac, dest, t, freq, dur = 0.85, vol = 0.16, pan = -0.18) {
+  if (!canSpawnVoice()) return;
   const osc = ac.createOscillator();
   const lfo = ac.createOscillator();
   const lfoG = ac.createGain();
@@ -494,7 +588,8 @@ function pastoralFlute(ac, dest, t, freq, dur = 0.85, vol = 0.16, pan = -0.18) {
   g.gain.setValueAtTime(vol * 0.84, t + dur * 0.65);
   g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
   osc.connect(filt); filt.connect(g);
-  connectWithPan(ac, g, dest, pan);
+  const p = connectWithPan(ac, g, dest, pan);
+  registerVoice(osc, [lfo, lfoG, filt, g, p], Math.max(500, Math.round((dur + 0.45) * 1000)));
   osc.start(t); lfo.start(t);
   osc.stop(t + dur + 0.06); lfo.stop(t + dur + 0.06);
   // 极轻微木笛起吹气声
@@ -506,14 +601,14 @@ export function startMapMusic() {
   stopMapMusic();
   if (mutedFlag) return;
   const ac = ensureAC();
-  if (!ac || ac.state === 'suspended') return;
+  if (!ac || ac.state !== 'running') return;
   try {
     mapMusicDucked = !!castleTimer;
     mapMusicGain = ac.createGain();
     mapMusicGain.gain.setValueAtTime(0.0005, ac.currentTime);
     const target = mapMusicDucked ? 0.0004 : (0.052 * masterVol * bgmVol);
     mapMusicGain.gain.linearRampToValueAtTime(target, ac.currentTime + 1.1);
-    mapMusicGain.connect(ac.destination);
+    mapMusicGain.connect(getMasterBus(ac));
     mapMusicStep = 0;
 
     // 统一中世纪史诗调式：D Dorian 悠远行旅旋律与分解竖琴（衔接城堡 C/Am 与战斗 D Minor）
@@ -576,7 +671,7 @@ export function startMapAmbience() {
   startMapMusic();
   if (mutedFlag || ambientSrc) return;
   const ac = ensureAC();
-  if (!ac || ac.state === 'suspended') return;
+  if (!ac || ac.state !== 'running') return;
   try {
     const len = ac.sampleRate * 3;
     const buf = ac.createBuffer(1, len, ac.sampleRate);
@@ -611,7 +706,7 @@ export function startMapAmbience() {
 
     src.connect(filt);
     filt.connect(g);
-    g.connect(ac.destination);
+    g.connect(getMasterBus(ac));
 
     // 海岸远潮海风微光支路（柔和带通空气波涛声，由 mapCoastalFactor 平滑调制）
     const coastFilt = ac.createBiquadFilter();
@@ -626,7 +721,7 @@ export function startMapAmbience() {
     coastGain.gain.setValueAtTime(0.0001, ac.currentTime);
     src.connect(coastFilt);
     coastFilt.connect(coastGain);
-    coastGain.connect(ac.destination);
+    coastGain.connect(getMasterBus(ac));
 
     // 东北黑龙焦域地脉低频轰鸣支路（46Hz 超低正弦 + 110Hz 深层熔岩低通滤波，由 mapVolcanicFactor 平滑调制）
     const volcOsc = ac.createOscillator();
@@ -650,7 +745,7 @@ export function startMapAmbience() {
     volcOsc.connect(volcOscMix);
     volcOscMix.connect(volcFilt);
     volcFilt.connect(volcGain);
-    volcGain.connect(ac.destination);
+    volcGain.connect(getMasterBus(ac));
 
     src.start();
     lfo.start();
@@ -685,6 +780,7 @@ export function startMapAmbience() {
         if (Math.random() < 0.72) {
           // 温柔夏夜蟋蟀三连轻吟
           for (let ci = 0; ci < 3; ci++) {
+            if (!canSpawnVoice()) break;
             const osc = ctxRef.createOscillator();
             const cg = ctxRef.createGain();
             osc.type = 'sine';
@@ -692,7 +788,8 @@ export function startMapAmbience() {
             cg.gain.setValueAtTime(0.0002, t0 + ci * 0.09);
             cg.gain.linearRampToValueAtTime(0.011 * volScale, t0 + ci * 0.09 + 0.018);
             cg.gain.exponentialRampToValueAtTime(0.0002, t0 + ci * 0.09 + 0.065);
-            osc.connect(cg); cg.connect(ctxRef.destination);
+            osc.connect(cg); cg.connect(getMasterBus(ctxRef));
+            registerVoice(osc, [cg], 550);
             osc.start(t0 + ci * 0.09); osc.stop(t0 + ci * 0.09 + 0.075);
           }
         } else {
@@ -790,15 +887,18 @@ export function playRichSfx(kind) {
       if (ac && ac.state === 'running' && v > 0.005) {
         try {
           const t = ac.currentTime;
-          const sub = ac.createOscillator(), sg = ac.createGain();
-          sub.type = 'sine';
-          sub.frequency.setValueAtTime(68, t);
-          sub.frequency.exponentialRampToValueAtTime(34, t + 0.55);
-          sg.gain.setValueAtTime(0.001, t);
-          sg.gain.linearRampToValueAtTime(0.26 * v, t + 0.04);
-          sg.gain.exponentialRampToValueAtTime(0.0005, t + 0.60);
-          sub.connect(sg); sg.connect(ac.destination);
-          sub.start(t); sub.stop(t + 0.64);
+          if (canSpawnVoice()) {
+            const sub = ac.createOscillator(), sg = ac.createGain();
+            sub.type = 'sine';
+            sub.frequency.setValueAtTime(68, t);
+            sub.frequency.exponentialRampToValueAtTime(34, t + 0.55);
+            sg.gain.setValueAtTime(0.001, t);
+            sg.gain.linearRampToValueAtTime(0.26 * v, t + 0.04);
+            sg.gain.exponentialRampToValueAtTime(0.0005, t + 0.60);
+            sub.connect(sg); sg.connect(getMasterBus(ac));
+            registerVoice(sub, [sg], 950);
+            sub.start(t); sub.stop(t + 0.64);
+          }
           noiseBurst(ac, ac.destination, t, { dur: 0.48, vol: 0.18 * v, filterType: 'bandpass', freqStart: 1350, freqEnd: 280, q: 1.1, attack: 0.03 });
           noiseBurst(ac, ac.destination, t + 0.08, { dur: 0.34, vol: 0.11 * v, filterType: 'highpass', freqStart: 2200, freqEnd: 950, q: 0.9, attack: 0.02 });
           playFireEmberTail(ac, t + 0.06, v, 0.92);
@@ -957,19 +1057,22 @@ function playFireEmberTail(ac, t, v, intensity = 1) {
   try {
     const sc = Math.max(0.4, Math.min(1.3, intensity));
     // 深沉炙热次低音尾震
-    const sub = ac.createOscillator();
-    const lp = ac.createBiquadFilter();
-    const sg = ac.createGain();
-    sub.type = 'triangle';
-    sub.frequency.setValueAtTime(76, t + 0.02);
-    sub.frequency.exponentialRampToValueAtTime(28, t + 0.44);
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(175, t + 0.02);
-    sg.gain.setValueAtTime(0.0006, t + 0.02);
-    sg.gain.linearRampToValueAtTime(0.16 * v * sc, t + 0.055);
-    sg.gain.exponentialRampToValueAtTime(0.0004, t + 0.46);
-    sub.connect(lp); lp.connect(sg); sg.connect(ac.destination);
-    sub.start(t + 0.02); sub.stop(t + 0.50);
+    if (canSpawnVoice()) {
+      const sub = ac.createOscillator();
+      const lp = ac.createBiquadFilter();
+      const sg = ac.createGain();
+      sub.type = 'triangle';
+      sub.frequency.setValueAtTime(76, t + 0.02);
+      sub.frequency.exponentialRampToValueAtTime(28, t + 0.44);
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(175, t + 0.02);
+      sg.gain.setValueAtTime(0.0006, t + 0.02);
+      sg.gain.linearRampToValueAtTime(0.16 * v * sc, t + 0.055);
+      sg.gain.exponentialRampToValueAtTime(0.0004, t + 0.46);
+      sub.connect(lp); lp.connect(sg); sg.connect(getMasterBus(ac));
+      registerVoice(sub, [lp, sg], 850);
+      sub.start(t + 0.02); sub.stop(t + 0.50);
+    }
     // 5 粒错落立体声余烬爆裂微粒（模拟炙热火星噼啪尾声）
     const sparks = [
       [0.065, 0.036, 3600, 1750, -0.22, 0.052],
@@ -998,6 +1101,7 @@ export function playSpellSchoolSfx(school = 'air', spellKey = '') {
   try {
     const t = ac.currentTime;
     const subGlide = (f0, f1, dur, vol, delay = 0) => {
+      if (!canSpawnVoice()) return;
       const st = t + delay;
       const osc = ac.createOscillator();
       const g = ac.createGain();
@@ -1007,7 +1111,8 @@ export function playSpellSchoolSfx(school = 'air', spellKey = '') {
       g.gain.setValueAtTime(0.0005, st);
       g.gain.linearRampToValueAtTime(vol * v, st + Math.min(0.024, dur * 0.25));
       g.gain.exponentialRampToValueAtTime(0.0004, st + dur);
-      osc.connect(g); g.connect(ac.destination);
+      osc.connect(g); g.connect(getMasterBus(ac));
+      registerVoice(osc, [g], Math.max(400, Math.round((delay + dur + 0.35) * 1000)));
       osc.start(st); osc.stop(st + dur + 0.04);
     };
 
@@ -1077,13 +1182,14 @@ export function playSpellSchoolSfx(school = 'air', spellKey = '') {
 export function playUnitAttackSfx(unitType, shoot = false) {
   if (mutedFlag) return;
   const ac = ensureAC();
-  if (!ac || ac.state === 'suspended') return;
+  if (!ac || ac.state !== 'running') return;
   const v = masterVol * sfxVol;
   if (v <= 0.005) return;
 
   try {
     const t = ac.currentTime;
     const sweepTone = (f0, f1, dur, vol, type = 'triangle', delay = 0, filterType = 'lowpass', filtHz = 1800, pan = 0) => {
+      if (!canSpawnVoice()) return;
       const st = t + delay;
       const osc = ac.createOscillator();
       const filt = ac.createBiquadFilter();
@@ -1098,7 +1204,8 @@ export function playUnitAttackSfx(unitType, shoot = false) {
       g.gain.linearRampToValueAtTime(vol * v, st + Math.min(0.015, dur * 0.3));
       g.gain.exponentialRampToValueAtTime(0.0005, st + dur);
       osc.connect(filt); filt.connect(g);
-      connectWithPan(ac, g, ac.destination, pan);
+      const p = connectWithPan(ac, g, ac.destination, pan);
+      registerVoice(osc, [filt, g, p], Math.max(400, Math.round((delay + dur + 0.35) * 1000)));
       osc.start(st); osc.stop(st + dur + 0.04);
     };
 
@@ -1159,17 +1266,20 @@ export function playUnitAttackSfx(unitType, shoot = false) {
         // 狮鹫 / 皇家狮鹫：高亢鹰唳滑音 + 宽大双翼振风呼啸
         const royal = unitType === 'griffin2';
         noiseBurst(ac, ac.destination, t, { dur: 0.22, vol: (royal ? 0.12 : 0.095) * v, filterType: 'bandpass', freqStart: 540, freqEnd: 170, q: 1.1, attack: 0.025 });
-        const osc = ac.createOscillator(), filt = ac.createBiquadFilter(), g = ac.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(royal ? 1420 : 1280, t + 0.02);
-        osc.frequency.exponentialRampToValueAtTime(royal ? 2420 : 2150, t + 0.095);
-        osc.frequency.exponentialRampToValueAtTime(royal ? 1060 : 960, t + 0.26);
-        filt.type = 'bandpass'; filt.frequency.setValueAtTime(royal ? 1820 : 1600, t); filt.Q.setValueAtTime(2.3, t);
-        g.gain.setValueAtTime(0.0006, t + 0.02);
-        g.gain.linearRampToValueAtTime((royal ? 0.105 : 0.088) * v, t + 0.045);
-        g.gain.exponentialRampToValueAtTime(0.0005, t + 0.27);
-        osc.connect(filt); filt.connect(g); connectWithPan(ac, g, ac.destination, 0.10);
-        osc.start(t + 0.02); osc.stop(t + 0.29);
+        if (canSpawnVoice()) {
+          const osc = ac.createOscillator(), filt = ac.createBiquadFilter(), g = ac.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(royal ? 1420 : 1280, t + 0.02);
+          osc.frequency.exponentialRampToValueAtTime(royal ? 2420 : 2150, t + 0.095);
+          osc.frequency.exponentialRampToValueAtTime(royal ? 1060 : 960, t + 0.26);
+          filt.type = 'bandpass'; filt.frequency.setValueAtTime(royal ? 1820 : 1600, t); filt.Q.setValueAtTime(2.3, t);
+          g.gain.setValueAtTime(0.0006, t + 0.02);
+          g.gain.linearRampToValueAtTime((royal ? 0.105 : 0.088) * v, t + 0.045);
+          g.gain.exponentialRampToValueAtTime(0.0005, t + 0.27);
+          osc.connect(filt); filt.connect(g); const p = connectWithPan(ac, g, ac.destination, 0.10);
+          registerVoice(osc, [filt, g, p], 650);
+          osc.start(t + 0.02); osc.stop(t + 0.29);
+        }
         if (royal) {
           noiseBurst(ac, ac.destination, t + 0.12, { dur: 0.16, vol: 0.085 * v, filterType: 'bandpass', freqStart: 640, freqEnd: 210, q: 1.2 });
           softNote(2120, 0.14, 0.042, 'sine', 0.06, 3600, -0.12);
@@ -1432,15 +1542,18 @@ export function playUiSfx(kind) {
       }
       case 'fire_hit': {
         // 烈焰命中爆燃：次低音冲击波 + 炽焰轰鸣 + 火星噼啪高音爆裂
-        const sub = ac.createOscillator(), sg = ac.createGain();
-        sub.type = 'sine';
-        sub.frequency.setValueAtTime(118, t);
-        sub.frequency.exponentialRampToValueAtTime(34, t + 0.28);
-        sg.gain.setValueAtTime(0.001, t);
-        sg.gain.linearRampToValueAtTime(0.24 * v, t + 0.014);
-        sg.gain.exponentialRampToValueAtTime(0.0005, t + 0.30);
-        sub.connect(sg); sg.connect(ac.destination);
-        sub.start(t); sub.stop(t + 0.33);
+        if (canSpawnVoice()) {
+          const sub = ac.createOscillator(), sg = ac.createGain();
+          sub.type = 'sine';
+          sub.frequency.setValueAtTime(118, t);
+          sub.frequency.exponentialRampToValueAtTime(34, t + 0.28);
+          sg.gain.setValueAtTime(0.001, t);
+          sg.gain.linearRampToValueAtTime(0.24 * v, t + 0.014);
+          sg.gain.exponentialRampToValueAtTime(0.0005, t + 0.30);
+          sub.connect(sg); sg.connect(getMasterBus(ac));
+          registerVoice(sub, [sg], 700);
+          sub.start(t); sub.stop(t + 0.33);
+        }
         noiseBurst(ac, ac.destination, t, {
           dur: 0.28, vol: 0.145 * v, filterType: 'bandpass',
           freqStart: 1650, freqEnd: 290, q: 1.15, attack: 0.010, pan: -0.08,
@@ -1456,15 +1569,18 @@ export function playUiSfx(kind) {
       }
       case 'ice_shatter': {
         // 寒冰碎裂：冰层脆断 + 立体声冰晶玻璃碎片高频叮当回响
-        const snap = ac.createOscillator(), spg = ac.createGain();
-        snap.type = 'sine';
-        snap.frequency.setValueAtTime(240, t);
-        snap.frequency.exponentialRampToValueAtTime(72, t + 0.13);
-        spg.gain.setValueAtTime(0.0008, t);
-        spg.gain.linearRampToValueAtTime(0.14 * v, t + 0.006);
-        spg.gain.exponentialRampToValueAtTime(0.0005, t + 0.14);
-        snap.connect(spg); spg.connect(ac.destination);
-        snap.start(t); snap.stop(t + 0.16);
+        if (canSpawnVoice()) {
+          const snap = ac.createOscillator(), spg = ac.createGain();
+          snap.type = 'sine';
+          snap.frequency.setValueAtTime(240, t);
+          snap.frequency.exponentialRampToValueAtTime(72, t + 0.13);
+          spg.gain.setValueAtTime(0.0008, t);
+          spg.gain.linearRampToValueAtTime(0.14 * v, t + 0.006);
+          spg.gain.exponentialRampToValueAtTime(0.0005, t + 0.14);
+          snap.connect(spg); spg.connect(getMasterBus(ac));
+          registerVoice(snap, [spg], 500);
+          snap.start(t); snap.stop(t + 0.16);
+        }
         noiseBurst(ac, ac.destination, t, {
           dur: 0.12, vol: 0.105 * v, filterType: 'highpass',
           freqStart: 4200, freqEnd: 1850, q: 1.6, attack: 0.003, pan: -0.10,
@@ -1487,19 +1603,22 @@ export function playUiSfx(kind) {
           dur: 0.095, vol: 0.135 * v, filterType: 'bandpass',
           freqStart: 5200, freqEnd: 920, q: 2.4, attack: 0.002, pan: -0.12,
         });
-        const arc = ac.createOscillator(), af = ac.createBiquadFilter(), ag = ac.createGain();
-        arc.type = 'sawtooth';
-        arc.frequency.setValueAtTime(2400, t);
-        arc.frequency.exponentialRampToValueAtTime(270, t + 0.13);
-        af.type = 'bandpass';
-        af.frequency.setValueAtTime(1950, t);
-        af.Q.setValueAtTime(1.8, t);
-        ag.gain.setValueAtTime(0.0008, t);
-        ag.gain.linearRampToValueAtTime(0.115 * v, t + 0.005);
-        ag.gain.exponentialRampToValueAtTime(0.0005, t + 0.14);
-        arc.connect(af); af.connect(ag);
-        connectWithPan(ac, ag, ac.destination, 0.12);
-        arc.start(t); arc.stop(t + 0.16);
+        if (canSpawnVoice()) {
+          const arc = ac.createOscillator(), af = ac.createBiquadFilter(), ag = ac.createGain();
+          arc.type = 'sawtooth';
+          arc.frequency.setValueAtTime(2400, t);
+          arc.frequency.exponentialRampToValueAtTime(270, t + 0.13);
+          af.type = 'bandpass';
+          af.frequency.setValueAtTime(1950, t);
+          af.Q.setValueAtTime(1.8, t);
+          ag.gain.setValueAtTime(0.0008, t);
+          ag.gain.linearRampToValueAtTime(0.115 * v, t + 0.005);
+          ag.gain.exponentialRampToValueAtTime(0.0005, t + 0.14);
+          arc.connect(af); af.connect(ag);
+          const p = connectWithPan(ac, ag, ac.destination, 0.12);
+          registerVoice(arc, [af, ag, p], 500);
+          arc.start(t); arc.stop(t + 0.16);
+        }
         noiseBurst(ac, ac.destination, t + 0.046, {
           dur: 0.085, vol: 0.085 * v, filterType: 'bandpass',
           freqStart: 3600, freqEnd: 1100, q: 2.0, attack: 0.003, pan: 0.18,

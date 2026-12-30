@@ -26,7 +26,7 @@ import {
   formationName, formationDesc, enemyNameLabel, campaignChapterTitle,
   battleTerrainLabel, battleSetTagLabel, catapultModeEn,
   battleQuoteLabel, localizeRuntimeText, localizeBattleLogText,
-  skirmishThemeLabel, skirmishPresetLabel,
+  skirmishThemeLabel, skirmishPresetLabel, kingdomEventInfo,
 } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, loadCampaign, resetCampaign } from './campaign.js';
 import { loadArenaRecord, getArenaWave, loadArenaRun, SKIRMISH_PRESETS, SKIRMISH_THEMES, getDailyArenaModifier } from './arena.js';
@@ -2056,19 +2056,44 @@ export class UI {
 
   // ---------- 模态框 ----------
   openModal(html) {
+    const wasOpen = this.isModalOpen();
+    if (!wasOpen) {
+      const act = document.activeElement;
+      this._modalReturnFocusEl = (act && act !== document.body && act !== document.documentElement && !this.els.modal.contains(act)) ? act : null;
+    }
     this.hideTooltip();
     this.clearStackHoverPreview();
     this.hideRegionDiscovery();
+    this.els.modalBox.setAttribute('role', 'dialog');
+    this.els.modalBox.setAttribute('aria-modal', 'true');
     this.els.modalBox.innerHTML = html;
     this.els.modal.classList.remove('hidden');
   }
   closeModal() {
     this.hideTooltip();
-    if (!this.els.modal.classList.contains('hidden')) {
+    const wasOpen = !this.els.modal.classList.contains('hidden');
+    if (wasOpen) {
       this._lastModalCloseAt = performance.now();
     }
     this.els.modal.classList.add('hidden');
     stopCastleMusic();
+    if (wasOpen) {
+      const retEl = this._modalReturnFocusEl;
+      this._modalReturnFocusEl = null;
+      const isVisibleEl = (el) => {
+        if (!el || !el.isConnected || el.disabled) return false;
+        if (el.closest?.('.hidden')) return false;
+        const st = getComputedStyle(el);
+        if (st.display === 'none' || st.visibility === 'hidden') return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      };
+      if (isVisibleEl(retEl)) {
+        try { retEl.focus({ preventScroll: true }); } catch (e) {}
+      } else if (document.activeElement && this.els.modal.contains(document.activeElement)) {
+        try { document.activeElement.blur(); } catch (e) {}
+      }
+    }
   }
   isModalOpen() { return !this.els.modal.classList.contains('hidden'); }
 
@@ -5162,29 +5187,38 @@ export class UI {
   // ---------- 王国破晓奇遇与抉择事件弹窗 ----------
   openKingdomEvent(ev, state, onPick) {
     const en = getLang() === 'en';
+    const evInfo = kingdomEventInfo(ev);
     const cards = ev.choices.map((ch, idx) => {
       const ok = ch.canPick ? ch.canPick(state) : true;
-      return `<div class="skill-card choice-card ${ok ? '' : 'disabled'}" data-ev-idx="${idx}" style="${ok ? '' : 'opacity:.45;pointer-events:none'}">
-        <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${ch.label}</div>
-        <div class="choice-reward-pill is-gold">${ch.costText || (en ? '✦ Free Choice' : '✦ 免费抉择')}</div>
-        <div class="skill-desc">${ch.desc}</div>
+      const ci = evInfo.choices?.[idx] || {};
+      const lbl = ci.label || ch.label || '';
+      const costTxt = ci.costText || ch.costText || (en ? '✦ Free Choice' : '✦ 免费抉择');
+      const descTxt = ci.desc || ch.desc || ch.hint || '';
+      return `<div class="skill-card choice-card ${ok ? '' : 'disabled'}" role="tab" tabindex="${ok ? '0' : '-1'}" aria-disabled="${ok ? 'false' : 'true'}" data-ev-idx="${idx}" style="${ok ? '' : 'opacity:.45;pointer-events:none'}">
+        <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${lbl}</div>
+        <div class="choice-reward-pill is-gold">${costTxt}</div>
+        <div class="skill-desc">${descTxt}</div>
       </div>`;
     }).join('');
+    const evHead = ev.chapter
+      ? evInfo.title
+      : `${en ? 'Dawn Event' : '破晓奇遇'} · ${evInfo.title}`;
     this.openModal(
       `<div class="choice-crest-head">
          <div class="choice-crest-orb">${icon(ev.icon || 'crown', 24)}</div>
-         <div class="modal-title" style="margin-bottom:3px">${en ? 'Dawn Event' : '破晓奇遇'} · ${ev.title}</div>
-         <div class="modal-res" style="margin:0">${ev.desc}</div>
+         <div class="modal-title" style="margin-bottom:3px">${evHead}</div>
+         <div class="modal-res" style="margin:0">${evInfo.desc}</div>
        </div>
-       <div class="skill-cards">${cards}</div>`
+       <div class="skill-cards" role="tablist" data-kbd-mode="focus" aria-label="${i18nT('tab.eventChoiceAria', '王国事件抉择')}">${cards}</div>`
     );
     this.els.modalBox.querySelectorAll('[data-ev-idx]').forEach(el => {
       el.onclick = () => {
-        const ch = ev.choices[Number(el.dataset.evIdx)];
+        const idx = Number(el.dataset.evIdx);
+        const ch = ev.choices[idx];
         if (ch && (!ch.canPick || ch.canPick(state))) {
           playRichSfx('ui_tab');
           this.closeModal();
-          onPick(ch);
+          onPick(ch, idx);
         }
       };
     });
@@ -5200,13 +5234,13 @@ export class UI {
          <div class="modal-res" style="margin:0">${en ? 'Inside lie royal gold and lost tactical scrolls — choose one reward:' : '箱内藏有丰厚财宝与失传兵法残卷，请选择一项：'}</div>
        </div>
        <div class="skill-cards">
-         <div class="skill-card choice-card is-gold" id="chest-gold">
+         <div class="skill-card choice-card is-gold" id="chest-gold" role="button" tabindex="0">
            <div class="choice-card-orb is-gold">${icon('gold', 22)}</div>
            <div class="skill-name">${en ? 'Fill Treasury' : '充盈国库'}</div>
            <div class="choice-reward-pill is-gold">${icon('gold', 13)} +${goldAmt} ${en ? 'Gold' : '金币'}</div>
            <div class="skill-desc">${en ? `Immediately gain <b>+${goldAmt}</b> Gold for castle construction & recruitment` : `立即获得 <b>+${goldAmt}</b> 金币用于城镇建设与招募精兵`}</div>
          </div>
-         <div class="skill-card choice-card is-xp" id="chest-xp">
+         <div class="skill-card choice-card is-xp" id="chest-xp" role="button" tabindex="0">
            <div class="choice-card-orb is-xp">${icon('star', 22)}</div>
            <div class="skill-name">${en ? 'Study Tactics' : '研读兵书'}</div>
            <div class="choice-reward-pill is-xp">${icon('star', 13)} +${xpAmt} EXP</div>
@@ -5228,13 +5262,13 @@ export class UI {
          <div class="modal-res" style="margin:0">${en ? 'A veteran instructor offers to train you in one permanent martial discipline:' : '资深教官愿为你传授一项永久战技：'}</div>
        </div>
        <div class="skill-cards">
-         <div class="skill-card choice-card is-crimson" id="arena-atk">
+         <div class="skill-card choice-card is-crimson" id="arena-atk" role="button" tabindex="0">
            <div class="choice-card-orb is-crimson">${icon('sword', 22)}</div>
            <div class="skill-name">${en ? 'Fierce Offense' : '凌厉攻势'}</div>
            <div class="choice-reward-pill is-crimson">${icon('sword', 13)} ${en ? 'Permanent ATK +2' : '永久攻击 +2'}</div>
            <div class="skill-desc">${en ? 'Current hero permanently gains <b>Attack +2</b>' : '当前英雄永久 <b>攻击 +2</b>'}</div>
          </div>
-         <div class="skill-card choice-card is-sky" id="arena-def">
+         <div class="skill-card choice-card is-sky" id="arena-def" role="button" tabindex="0">
            <div class="choice-card-orb is-sky">${icon('shield', 22)}</div>
            <div class="skill-name">${en ? 'Iron Bulwark' : '磐石铁壁'}</div>
            <div class="choice-reward-pill is-sky">${icon('shield', 13)} ${en ? 'Permanent DEF +2' : '永久防御 +2'}</div>
@@ -6913,7 +6947,7 @@ export class UI {
       const curForm = h.formation || 'balanced';
       const armyChips = h.army.map(a => `<span class="chip">${unitBadge(a.type, 15)}${unitName(a.type, UNITS[a.type]?.name || a.type)}<b>${a.count}</b></span>`).join('');
       const formPills = Object.values(FORMATIONS).map(f =>
-        `<button class="wm-pill ${curForm === f.id ? 'active' : ''}" data-arena-form="${f.id}" title="${formationDesc(f.id, f.desc)}">${formationName(f.id, f.name)}</button>`
+        `<button type="button" role="tab" aria-selected="${curForm === f.id ? 'true' : 'false'}" class="wm-pill ${curForm === f.id ? 'active' : ''}" data-arena-form="${f.id}" title="${formationDesc(f.id, f.desc)}">${formationName(f.id, f.name)}</button>`
       ).join('');
       const nextLine = nextWave.stacks.map(s => `${unitName(s.type, UNITS[s.type]?.name || s.type)}×${s.count}`).join(en ? ', ' : '、');
       const activeSetBadges = Object.entries(ARTIFACT_SETS)
@@ -6933,14 +6967,14 @@ export class UI {
           ? 'cursor:pointer;border-color:#c084fc;box-shadow:0 0 18px rgba(192,132,252,.28)'
           : 'cursor:pointer';
         return `
-        <div class="card card-up" style="${cardStyle}" data-arena-pick="${idx}">
+        <div class="card card-up" style="${cardStyle}" role="button" tabindex="0" aria-label="${ci.title}" data-arena-pick="${idx}">
           <div>
             <div class="card-title"><kbd class="sp-key">${idx + 1}</kbd>${icon(ch.icon || 'star', 15)} ${ci.title} <small style="color:${ci.completesSet ? '#e879f9' : '#4ade80'}">${ci.badge}</small></div>
             <div class="card-stats" style="margin-top:6px;line-height:1.55">${ci.desc}</div>
             ${synBanner}
           </div>
           <div class="card-btns" style="margin-top:10px">
-            <button class="btn-gold btn-primary">${en ? `✦ Pick & Advance to Floor ${nextWave.wave}` : `✦ 选择并进军第 ${nextWave.wave} 层`}</button>
+            <button type="button" class="btn-gold btn-primary">${en ? `✦ Pick & Advance to Floor ${nextWave.wave}` : `✦ 选择并进军第 ${nextWave.wave} 层`}</button>
           </div>
         </div>`;
       }).join('');
@@ -6966,7 +7000,7 @@ export class UI {
       const ladderTitle = en
         ? 'Tower Milestone Ladder: 3/6/9F Talent Breakthrough · 5F Citadel Siege · 7F Twin Dragons · 10F Eternal Throne'
         : '试炼塔里程碑阶梯：3/6/9F 天赋突破 · 5F 王城攻城 · 7F 熔岩双龙 · 10F 永恒王座';
-      const ladderHtml = `<div id="arena-ladder" class="arena-ladder-bar" title="${ladderTitle}">${ladderPills.join('')}</div>`;
+      const ladderHtml = `<div id="arena-ladder" class="arena-ladder-bar" role="group" aria-label="${i18nT('tab.arenaLadderAria', '试炼塔里程碑阶梯')}" title="${ladderTitle}">${ladderPills.join('')}</div>`;
       const hDisp = en ? heroShortName(h) : h.name;
 
       this.openModal(
@@ -6980,7 +7014,7 @@ export class UI {
          <div class="panel-box" style="margin-bottom:10px">
            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:6px">
              <span style="font-size:12px;color:var(--gold);font-weight:700">${en ? 'Current Expedition Army' : '当前出征军团'}</span>
-             <div style="display:flex;gap:5px;align-items:center"><span style="font-size:11px;color:var(--text-dim)">${en ? 'Next Formation:' : '下战阵型：'}</span>${formPills}</div>
+             <div style="display:flex;gap:5px;align-items:center" role="tablist" aria-label="${i18nT('tab.arenaFormAria', '下战阵型选择')}"><span style="font-size:11px;color:var(--text-dim)">${en ? 'Next Formation:' : '下战阵型：'}</span>${formPills}</div>
            </div>
            <div style="display:flex;gap:5px;flex-wrap:wrap">${armyChips}</div>
            ${activeSetBadges ? `<div style="margin-top:6px;display:flex;gap:5px;flex-wrap:wrap;align-items:center"><span style="font-size:11px;color:var(--text-dim)">${en ? 'Active Sets:' : '已激活套装：'}</span>${activeSetBadges}</div>` : ''}
@@ -7486,7 +7520,7 @@ export class UI {
        </div>`
     );
     $('btn-cg-copy').onclick = () => {
-      const plain = `${en ? '[HoMM 3D · Grand Victory] ' : '【英雄无敌3D · 史诗凯旋】'}${epilogue} | ${String(stats || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}`;
+      const plain = `${en ? '[HoMM 3D · Grand Victory] ' : '【英雄无敌3D · 史诗凯旋】'}${epTxt} | ${String(stats || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}`;
       try { navigator.clipboard?.writeText(plain)?.catch?.(() => {}); } catch (e) {}
       playRichSfx('ui_tab');
       $('btn-cg-copy').textContent = en ? '✔ Copied' : '✔ 已复制战报';

@@ -636,6 +636,9 @@ const DICT = {
   'help.tab.combat':      { zh: '⚔ 战术与快捷键', en: '⚔ Combat & Keys' },
   'wm.activeRouteDays':   { zh: '🧭 远征路线 · {n} 格 · {d} 天', en: '🧭 Active Route · {n} steps · {d}d' },
   'wm.activeRouteSame':   { zh: '🧭 远征路线 · {n} 格 · 当日', en: '🧭 Active Route · {n} steps · Same day' },
+  'tab.arenaFormAria':    { zh: '下战阵型选择', en: 'Next Floor Formation' },
+  'tab.arenaLadderAria':  { zh: '试炼塔里程碑阶梯', en: 'Arena Tower Milestone Ladder' },
+  'tab.eventChoiceAria':  { zh: '王国事件抉择', en: 'Kingdom Event Choices' },
 };
 
 const UNIT_EN = {
@@ -1793,6 +1796,301 @@ export function combatNoteLabel(note) {
   if (s.includes('嗜血')) return 'Bloodlust +15%';
   if (s.includes('兽人狂怒')) return 'Orc Rage +25%';
   return s;
+}
+
+// Wave 34: 三部曲战役中期急电 (6/6) + 王国破晓奇遇 (25/25) 完整英文沉浸译本（零 CJK、零兜底 Toast）
+const KINGDOM_EVENT_EN = {
+  // ---- 6 Campaign Trilogy Mid-Chapter Dispatches ----
+  ch1_d4: {
+    title: '[Ch. I Dispatch] Fires on the Emerald Frontier',
+    desc: 'Riders gallop in at dusk: Shadow raiders harass the Emerald borderlands while southern miners unearth a rich vein. Choose today\'s priority!',
+    choices: [
+      { label: 'Rally Border Militia (Halberdier ×8 + 500 XP)', costText: '✦ Free Decree', desc: 'Immediately reinforce your frontline infantry ranks', outcome: 'Border militia swore fealty: Halberdier ×8 joined your army and Hero gained +500 XP!' },
+      { label: 'Excavate Emerald Vein (+1,200 Gold, +6 Wood, +6 Ore)', costText: '✦ Free Decree', desc: 'Accelerate City Hall and core town construction', outcome: 'Ancient vein mined: Treasury +1,200 Gold, +6 Wood, +6 Ore!' },
+    ],
+  },
+  ch1_d9: {
+    title: '[Ch. I Envoy] Blessing of the Radiant Cathedral',
+    desc: 'An envoy from the Royal Archbishop arrives praising your Emerald campaign and offers one of two imperial boons:',
+    choices: [
+      { label: 'Receive Royal Griffin Wing (Royal Griffin ×3 + Full MP)', costText: '✦ Free Decree', desc: 'Flying shock troops ideal for vaulting siege walls', outcome: 'Royal Griffin ×3 swooped into your ranks and Hero Mana was fully restored!' },
+      { label: 'Activate Astral Astrolabe (Reveal Boss & Castles + 300 XP)', costText: '✦ Free Decree', desc: 'Pinpoint enemy strongholds and the Dragon Lair', outcome: 'Astral astrolabe revealed enemy castles and the Black Dragon Lair (+300 XP)!' },
+    ],
+  },
+  ch2_d4: {
+    title: '[Ch. II Dispatch] Intercepted Twin-Crown Couriers',
+    desc: 'Outriders in the highland pass intercepted encrypted orders and a supply convoy moving between the two Shadow Princes!',
+    choices: [
+      { label: 'Decipher Siege Plans (Reveal Castles & Lair + 5 Move)', costText: '✦ Free Decree', desc: 'Seize two-front initiative across the highlands', outcome: 'Deciphered Shadow plans: castles and Dragon Lair revealed, +5 Move today!' },
+      { label: 'Raid Shadow Convoy (+1,800 Gold, +8 Ore)', costText: '✦ Free Decree', desc: 'Fund Tavern lieutenants and Blacksmith war machines', outcome: 'Captured enemy supply wagons: +1,800 Gold & +8 Ore!' },
+    ],
+  },
+  ch2_d9: {
+    title: '[Ch. II Reunion] Emerald Veterans March North',
+    desc: 'Hearing of your twin-front struggle, veteran bowmen from your Chapter I campaign crossed the highlands to stand beside you!',
+    choices: [
+      { label: 'Muster Marksmen Regiment (Marksman ×10)', costText: '✦ Free Decree', desc: 'Double-shot ranged volleys overwhelm enemy lines', outcome: 'Emerald veterans took up bows: Marksman ×10 joined your army!' },
+      { label: 'Grand Parade & Honors (Permanent ATK+1, DEF+1 + 400 XP)', costText: '✦ Free Decree', desc: 'Hero stat gains carry forward into the Finale', outcome: 'Army morale soared: permanent ATK +1, DEF +1, and +400 XP!' },
+    ],
+  },
+  ch3_d4: {
+    title: '[Finale Dispatch] Ashen Outpost Dilemma',
+    desc: 'Scorching ash sweeps the volcanic frontier as the Black Dragon host closes in. Smiths and scouts present two urgent plans:',
+    choices: [
+      { label: 'Forge Volcanic Dragon Relic (Random Rare/Epic Relic)', costText: '✦ Free Decree', desc: 'Rapidly complete a Legendary Artifact Set', outcome: 'Ashen forge completed a legendary relic!' },
+      { label: 'Astral Forced March (+6 Move today & +3 Max MP)', costText: '✦ Free Decree', desc: 'Capture key mines and shrines before dragon reinforcements', outcome: 'Astral winds surged: +6 Move today and permanent Max MP +3!' },
+    ],
+  },
+  ch3_d9: {
+    title: '[Finale Clarion] Final Reckoning of the Throne',
+    desc: 'The Imperial Senate and Templar Order commit their last reserves to the volcanic front—all eyes turn toward the Molten Throne!',
+    choices: [
+      { label: 'Lead Templar Charge (Paladin ×4 + Hero ATK +2)', costText: '✦ Free Decree', desc: 'Elite heavy cavalry to shatter the dragon vanguard', outcome: 'Templar Knights charged in: Paladin ×4 joined and Hero ATK +2!' },
+      { label: 'Unleash Imperial Mana Surge (Max MP+6, Full MP & +2,500g)', costText: '✦ Free Decree', desc: 'Chain Tier-3 spells and fund final castle reinforcements', outcome: 'Imperial Wellspring erupted: Max MP +6, Full MP & +2,500 Gold!' },
+    ],
+  },
+  // ---- 25 Dawn Kingdom Events ----
+  wandering_merchant: {
+    title: 'Mysterious Astral Peddler',
+    desc: 'A star-cloaked traveler visits your camp offering a dusty legendary relic at a generous price.',
+    choices: [
+      { label: 'Purchase Legendary Relic', costText: 'Cost 1,200 Gold', desc: 'Receive and equip a random unowned Rare/Epic relic immediately', outcome: 'Purchased a legendary relic from the Astral Peddler!' },
+      { label: 'Exchange Travel Lore', costText: 'Free', desc: 'Hero gains +180 XP and fully restores Mana', outcome: 'Exchanged lore till dawn: +180 XP and Mana fully restored!' },
+    ],
+  },
+  dwarf_smith: {
+    title: 'Wandering Dwarven Master Smith',
+    desc: 'A veteran dwarven smith stops by camp, offering to reforge your army\'s blades or share deep-mining secrets.',
+    choices: [
+      { label: 'Reforge Legion Blades', costText: 'Cost 700 Gold', desc: 'Hero gains permanent ATK +1 and rallies the host', outcome: 'Dwarven master reforged your blades: permanent Hero ATK +1!' },
+      { label: 'Learn Deep-Smelting Craft', costText: 'Free', desc: 'Immediately gain +6 Ore and +4 Wood', outcome: 'Learned dwarven smelting secrets: +6 Ore & +4 Wood!' },
+    ],
+  },
+  elf_scouts: {
+    title: 'Emerald Woodland Scouts Seek Aid',
+    desc: 'Elven archers fleeing Shadow pursuers seek sanctuary, offering their bows or hand-drawn scout maps in return.',
+    choices: [
+      { label: 'Enlist Woodland Archers', costText: 'Cost 450 Gold', desc: 'Immediately add Archer ×8 to your active Hero\'s army', outcome: 'Woodland scouts swore fealty: Archer ×8 joined your ranks!' },
+      { label: 'Trade Rations for Scout Maps', costText: 'Free', desc: 'Clear 12-tile Fog of War around Hero and gain +120 XP', outcome: 'Received scout maps: cleared 12-tile fog and gained +120 XP!' },
+    ],
+  },
+  royal_tax: {
+    title: 'Quarterly Treasury Ledger',
+    desc: 'Your Chancellor presents the seasonal ledger: waive levies to inspire militia volunteers, or collect war taxes.',
+    choices: [
+      { label: 'Waive Taxes · Muster Volunteers', costText: 'Free', desc: 'Recruit 12 Pikemen for free (or Halberdiers if Barracks upgraded)', outcome: 'Grateful citizens rallied: 12 royal infantry volunteered for free!' },
+      { label: 'Collect Imperial War Tax', costText: 'Free', desc: 'Fill the royal coffers immediately: +1,200 Gold', outcome: 'Imperial war tax collected: +1,200 Gold!' },
+    ],
+  },
+  griffin_nest: {
+    title: 'Trapped Cliffside Griffins',
+    desc: 'Scouts spot young griffins pinned beneath fallen timber on a cliff ledge. Rescuing them will earn their loyalty.',
+    choices: [
+      { label: 'Build Bridge & Free Griffins', costText: 'Cost 4 Wood', desc: '3 Griffins gratefully join your active Hero\'s army!', outcome: 'Rescued the cliffside brood: Griffin ×3 took wing beside you!' },
+      { label: 'Honor the Sky · March Swiftly', costText: 'Free', desc: 'Hero gains permanent DEF +1 and +3 Move today', outcome: 'Mountain winds blessed your host: DEF +1 & +3 Move today!' },
+    ],
+  },
+  sunken_caravan: {
+    title: 'Beached Merchant Galleon',
+    desc: 'Low tide exposes an ancient royal galleon wedged on the reef, its hold packed with gold chests and seasoned oak.',
+    choices: [
+      { label: 'Salvage Sunken Strongbox', costText: 'Free', desc: 'Immediately gain +1,400 Gold and +80 XP', outcome: 'Salvaged the sunken treasury: +1,400 Gold & +80 XP!' },
+      { label: 'Strip Oak Hull & Iron Anchors', costText: 'Free', desc: 'Immediately gain +8 Wood & +6 Ore for town building', outcome: 'Recovered prime timber and iron: +8 Wood & +6 Ore!' },
+    ],
+  },
+  arcane_comet: {
+    title: 'Astral Comet Streaks Overhead',
+    desc: 'A sapphire comet blazes across the dawn sky, surging ley lines! Your mages request a ritual to channel its power.',
+    choices: [
+      { label: 'Conduct Astral Conduit Ritual', costText: 'Cost 500 Gold', desc: 'Hero gains permanent Max MP +4 and unlocks a Tier-2 spell early', outcome: 'Astral ritual succeeded: permanent Max MP +4 and new spell knowledge!' },
+      { label: 'Stargaze Rally · Inspire Ranks', costText: 'Free', desc: 'Hero gains +220 XP and refills Mana to full', outcome: 'Army rallied beneath the comet: +220 XP & full Mana!' },
+    ],
+  },
+  paladin_pilgrims: {
+    title: 'Pilgrim Order of Templars',
+    desc: 'A wandering band of Templar knights hears of your crusade and rides to camp offering steel or sacred counsel.',
+    choices: [
+      { label: 'Commission Pilgrim Knights', costText: 'Cost 650 Gold', desc: 'Recruit 5 Swordsmen immediately (or 4 Crusaders if upgraded!)', outcome: 'Templar Pilgrims joined your banner!' },
+      { label: 'Receive Sacred Vow Blessing', costText: 'Free', desc: 'Hero gains permanent DEF +1 and +150 XP', outcome: 'Templar blessing bestowed: permanent DEF +1 & +150 XP!' },
+    ],
+  },
+  ancient_cartographer: {
+    title: 'Wandering Elder Cartographer',
+    desc: 'A seasoned mapmaker rests by your campfire carrying parchment charts of hidden island trails.',
+    choices: [
+      { label: 'Buy Archipelago Sea Charts', costText: 'Cost 400 Gold', desc: 'Clear a vast 16-tile Fog of War radius and gain +120 XP', outcome: 'Studied elder sea charts: cleared 16-tile fog & +120 XP!' },
+      { label: 'Ask for Woodland Shortcuts', costText: 'Free', desc: 'Active Hero immediately restores +6 Move Points today!', outcome: 'Learned secret trails: +6 Move Points restored today!' },
+    ],
+  },
+  mercenary_envoy: {
+    title: 'Shadow Mercenary Envoy',
+    desc: 'A dark-cloaked broker slips into camp at dawn offering a band of life-draining Wraith sellswords for coin.',
+    choices: [
+      { label: 'Hire Shadow Wraith Squad', costText: 'Cost 900 Gold', desc: 'Immediately add 5 life-draining Wraiths to your army!', outcome: 'Shadow Wraith ×5 bound to your command!' },
+      { label: 'Refuse Dark Bargain · Uphold Honor', costText: 'Free', desc: 'Army morale surges: permanent Hero ATK +1', outcome: 'Your righteous refusal inspired the ranks: permanent ATK +1!' },
+    ],
+  },
+  dragon_relic_smuggler: {
+    title: 'Dragon-Lair Relic Smuggler',
+    desc: 'A soot-scarred smuggler claims to have pilfered an ancient relic from the Black Dragon\'s hoard.',
+    choices: [
+      { label: 'Buy Smuggled Ancient Relic', costText: 'Cost 1,600 Gold', desc: 'Immediately gain and equip 1 unowned Rare/Epic/Legendary relic!', outcome: 'Acquired a smuggled ancient relic!' },
+      { label: 'Confiscate Contraband Purse', costText: 'Free', desc: 'Seize illicit coin for the crown: +700 Gold & +140 XP', outcome: 'Confiscated smuggler contraband: +700 Gold & +140 XP!' },
+    ],
+  },
+  angel_shrine_pilgrim: {
+    title: 'Celestial Dawn Apparition',
+    desc: 'Golden rays part the stormclouds as a radiant celestial herald descends to bless a righteous sovereign.',
+    choices: [
+      { label: 'Offer Tithe · Summon Archangel', costText: 'Cost 1,200 Gold', desc: '1 Mythic Tier-6 Archangel descends to fight under your banner!', outcome: 'Radiant Archangel ×1 descended to join your crusade!' },
+      { label: 'Erect Wayside Radiant Altar', costText: 'Cost 4 Wood + 4 Ore', desc: 'Hero gains permanent DEF +2 and full Mana!', outcome: 'Radiant altar consecrated: permanent DEF +2 & full Mana!' },
+    ],
+  },
+  arcane_eclipse: {
+    title: 'Astral Eclipse Phenomenon',
+    desc: 'A violet-gold eclipse resonates across the realm\'s ley lines! Your Archmages propose inscribing a Tier-3 spell.',
+    choices: [
+      { label: 'Inscribe Tier-3 Ultimate Spell', costText: 'Cost 800 Gold', desc: 'Permanent Max MP +4 and unlock 1 Tier-3 spell early (Resurrection/Prayer/Inferno)!', outcome: 'Eclipse inscription complete: permanent Max MP +4 & Tier-3 spell unlocked!' },
+      { label: 'Reassure Citizens · Gather Tribute', costText: 'Free', desc: 'Calm the provinces and collect +1,000 Gold from merchant guilds', outcome: 'Calm restored across the realm: guilds contributed +1,000 Gold!' },
+    ],
+  },
+  deserted_armory: {
+    title: 'Forgotten Battlefield Armory',
+    desc: 'Vanguard scouts uncover a sealed imperial armory filled with intact siege engines and tempered steel.',
+    choices: [
+      { label: 'Restore Ancient War Machine', costText: 'Free', desc: 'Claim 1 unowned War Machine (Ballista/Tent/Ammo Cart), or +1,300g & +6 Ore if owned', outcome: 'Imperial armory salvaged: war machine or siege treasury claimed!' },
+      { label: 'Reforge Commander\'s Blade', costText: 'Free', desc: 'Hero gains permanent ATK +1 and +120 XP', outcome: 'Tempered steel reforged: permanent ATK +1 & +120 XP!' },
+    ],
+  },
+  emerald_ranger_pact: {
+    title: 'Emerald Woodland Ranger Pact',
+    desc: 'Reclusive Marksmen and Griffin tamers deep in the emerald forest pledge an alliance against the Shadow Host.',
+    choices: [
+      { label: 'Recruit Elite Marksmen', costText: 'Cost 750 Gold', desc: 'Immediately add 6 double-shot Marksmen to your active army!', outcome: 'Woodland Marksmen ×6 joined your active army!' },
+      { label: 'Trade Materials for Royal Griffins', costText: 'Cost 5 Wood + 5 Ore', desc: 'Immediately add 3 unlimited-retaliation Royal Griffins!', outcome: 'Eyrie pact sealed: Royal Griffin ×3 joined your army!' },
+    ],
+  },
+  elven_traders: {
+    title: 'Silvermoon Elven Sea Caravan',
+    desc: 'Elven ships from the outer isles anchor offshore, bidding handsomely for surplus timber/ore or offering silvermoon elixir.',
+    choices: [
+      { label: 'Sell 6 Wood + 6 Ore for Gold', costText: 'Cost 6 Wood + 6 Ore', desc: 'Immediately receive +2,200 Gold to fill your treasury!', outcome: 'Elven caravan trade complete: +2,200 Gold!' },
+      { label: 'Accept Silvermoon Elixir', costText: 'Free', desc: 'Permanent Max MP +2, full Mana refill, and +4 Move today', outcome: 'Drank Silvermoon Elixir: Max MP +2, full MP & +4 Move today!' },
+    ],
+  },
+  ancient_monolith: {
+    title: 'Dawn Starlight Monolith',
+    desc: 'As morning mist clears, an ancient rune-carved monolith glows outside camp, answering your commander\'s call.',
+    choices: [
+      { label: 'Resonate Star Map · Clear Fog', costText: 'Free', desc: 'Clear a massive 14-tile Fog of War radius and gain +150 XP', outcome: 'Monolith starlight cleared 14-tile fog & granted +150 XP!' },
+      { label: 'Inscribe Martial Runes', costText: 'Free', desc: 'Hero gains permanent ATK +1 and DEF +1', outcome: 'Martial runes awakened: permanent ATK +1 & DEF +1!' },
+    ],
+  },
+  fallen_paladin: {
+    title: 'Legacy of the Fallen Paladin',
+    desc: 'Outriders discover an ancient royal knight\'s cenotaph guarding a sealed heirloom upon a mossy plinth.',
+    choices: [
+      { label: 'Reverently Claim Relic Heirloom', costText: 'Free', desc: 'Immediately receive 1 unowned Rare/Common relic for free!', outcome: 'Claimed the fallen knight\'s sacred heirloom!' },
+      { label: 'Honor the Fallen · Rally Crusaders', costText: 'Cost 400 Gold', desc: '4 double-strike Crusaders join your banner in tribute!', outcome: 'Crusader ×4 pledged their blades to honor the fallen!' },
+    ],
+  },
+  royal_festival: {
+    title: 'Grand Harvest Kingdom Festival',
+    desc: 'Joyful harvest celebrations sweep the provinces! Call spirited youths to the banner or levy festival guild dues.',
+    choices: [
+      { label: 'Call Festival Volunteers', costText: 'Free', desc: 'Recruit 18 Halberdiers (or Pikemen) for free!', outcome: 'Festival volunteers marched to camp: 18 royal infantry enlisted!' },
+      { label: 'Collect Festival Market Dues', costText: 'Free', desc: 'Immediately receive +1,500 Gold, +4 Wood, and +4 Ore', outcome: 'Festival trade flourished: +1,500 Gold, +4 Wood & +4 Ore!' },
+    ],
+  },
+  shadow_spy: {
+    title: 'Shadow Spy\'s High-Stakes Intel',
+    desc: 'A hooded informant slips into your tent claiming to carry complete maps of enemy castles and the Black Dragon Lair.',
+    choices: [
+      { label: 'Purchase Enemy Fortification Maps', costText: 'Cost 500 Gold', desc: 'Reveal enemy castles & Black Dragon Lair fog, plus +300 XP!', outcome: 'Fortification intel secured: castles & Dragon Lair revealed (+300 XP)!' },
+      { label: 'Expose Double Agent · Seize Coin', costText: 'Free', desc: 'Unmask the spy, confiscate +750 Gold and gain +120 XP', outcome: 'Unmasked the double agent: seized +750 Gold & +120 XP!' },
+    ],
+  },
+  celestial_comet: {
+    title: 'Starfall Omen · Celestial Glow',
+    desc: 'A brilliant comet plunges into a nearby ravine at dawn, radiating astral mana waves and raw mithril ore!',
+    choices: [
+      { label: 'Channel Starfall Mana Tide', costText: 'Free', desc: 'Overcharge Hero Mana to 2× Max MP (persists overnight) & +220 XP!', outcome: 'Starfall surge overcharged Hero Mana to 2× Max MP & +220 XP!' },
+      { label: 'Mine Starfall Mithril Crater', costText: 'Free', desc: 'Immediately harvest +10 Ore and +1,200 Gold!', outcome: 'Excavated the starfall crater: +10 Ore & +1,200 Gold!' },
+    ],
+  },
+  wandering_paladins: {
+    title: 'Crusading Order on Pilgrimage',
+    desc: 'A company of pilgrim Crusaders admires your stand against the Black Dragon and offers steel or sacred blessings.',
+    choices: [
+      { label: 'Recruit Pilgrim Crusaders', costText: 'Cost 1,100 Gold', desc: 'Add Crusader ×4 immediately (or garrison if army is full)!', outcome: 'Pilgrim Crusader ×4 joined your crusade!' },
+      { label: 'Receive Radiant War Blessing', costText: 'Free', desc: 'Hero gains permanent DEF +1 and +12% Morale & Luck next battle!', outcome: 'Radiant blessing bestowed: DEF +1 & +12% Morale/Luck next battle!' },
+    ],
+  },
+  elven_fletcher: {
+    title: 'Emerald Master Fletcher',
+    desc: 'A legendary elven fletcher offers to craft the lost [Quiver of Endless Stars] or donate seasoned iron-birch timber.',
+    choices: [
+      { label: 'Commission [Quiver of Endless Stars]', costText: 'Cost 900 Gold', desc: 'Equip Marksman Set piece: unlimited ammo & +6% Luck for ranged!', outcome: 'Crafted & equipped [Quiver of Endless Stars]!' },
+      { label: 'Accept Iron-Birch Timber & Coin', costText: 'Free', desc: 'Immediately gain +8 Wood, +500 Gold, and +150 XP', outcome: 'Accepted elven gifts: +8 Wood, +500 Gold & +150 XP!' },
+    ],
+  },
+  coastal_shipwreck: {
+    title: 'Lost Royal Caravel Wreck',
+    desc: 'Ebb tide unveils a Golden-Age royal caravel\'s keel along Sunset Shore, holding ancient sea charts and treasure chests.',
+    choices: [
+      { label: 'Salvage Royal Hold Treasure', costText: 'Free', desc: 'Immediately claim +1,500 Gold & +5 Wood!', outcome: 'Salvaged the royal caravel hold: +1,500 Gold & +5 Wood!' },
+      { label: 'Study Astral Sea Charts', costText: 'Cost 400 Gold', desc: 'Clear 14-tile Fog of War and gain permanent +1 Max Move!', outcome: 'Studied ancient charts: cleared 14-tile fog & +1 permanent Max Move!' },
+    ],
+  },
+  obelisk_scholar: {
+    title: 'Ancient Obelisk Epigrapher',
+    desc: 'A white-haired archaeologist brings rubbings of a fractured Grail obelisk, offering arcane study or stone trade.',
+    choices: [
+      { label: 'Sponsor Obelisk Research', costText: 'Cost 600 Gold', desc: 'Permanent Max MP +4, +260 XP, and clear 10-tile Fog of War!', outcome: 'Scholar decoded the runes: Max MP +4, +260 XP & 10-tile fog cleared!' },
+      { label: 'Trade Fragments for Materials', costText: 'Free', desc: 'Immediately gain +8 Ore, +6 Wood, and +600 Gold', outcome: 'Traded relic stone: +8 Ore, +6 Wood & +600 Gold!' },
+    ],
+  },
+};
+
+export function kingdomEventInfo(ev) {
+  if (!ev) return { title: '', desc: '', choices: [] };
+  const enEv = currentLang === 'en' ? KINGDOM_EVENT_EN[ev.id] : null;
+  if (!enEv) {
+    return {
+      title: ev.title || '',
+      desc: ev.desc || '',
+      choices: (ev.choices || []).map(ch => ({
+        label: ch.label || '',
+        costText: ch.costText || (currentLang === 'en' ? '✦ Free Choice' : '✦ 免费抉择'),
+        desc: ch.desc || ch.hint || '',
+      })),
+    };
+  }
+  return {
+    title: enEv.title,
+    desc: enEv.desc,
+    choices: (ev.choices || []).map((ch, idx) => ({
+      label: enEv.choices?.[idx]?.label || ch.label || '',
+      costText: enEv.choices?.[idx]?.costText || '✦ Free Choice',
+      desc: enEv.choices?.[idx]?.desc || '',
+    })),
+  };
+}
+
+export function kingdomEventOutcome(ev, choiceIdx = 0, rawMsg = '') {
+  if (currentLang !== 'en') return String(rawMsg || '');
+  const enEv = ev ? KINGDOM_EVENT_EN[ev.id] : null;
+  const baseOut = enEv?.choices?.[choiceIdx]?.outcome;
+  if (baseOut) {
+    // 若事件授予了特定中文名称宝物（【...】），尝试精准映射为英文宝物名追加展示
+    const m = String(rawMsg || '').match(/【([^】]+)】/);
+    if (m) {
+      const artKey = Object.entries(ARTIFACT_EN).find(([, v]) => v?.name === m[1])?.[0];
+      if (artKey) return `${baseOut} [${ARTIFACT_EN[artKey].name}]`;
+    }
+    return baseOut;
+  }
+  return localizeRuntimeText(rawMsg);
 }
 
 export function getLang() { return currentLang; }
