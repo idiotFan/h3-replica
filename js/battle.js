@@ -4,7 +4,7 @@ import { UNITS, BATTLE, SPELLS } from './config.js';
 import { DIFF, damageCoef } from './difficulty.js';
 import { hexToWorld, hexNeighbors, hexDistance, Tweens, easeLinear, easeOut, rand, randInt, clamp, sfx, disposeObject3D, tiltNode } from './utils.js';
 import { createUnit, createHero, makeObstacle, makeTree } from './assets/factory.js';
-import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel, makeBattleBannerStandard } from './models.js';
+import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel, makeBattleBannerStandard, makeBattleBrazierModel, makeSiegeBarbicanTowerModel } from './models.js';
 import { playRigAnim, setRigBaseLoop, updateRigAnim } from './assets/rigging.js';
 import { makeDetailTexture, makeCloudSprite, makeSoftParticleTexture, makeHexTileTexture, makeBattleDecalTexture, makeNaturalRockTexture } from './textures.js';
 import { makeAtmosphereSkyMaterial, makeLavaMaterial, makeGrailBeamMaterial, makeMoatWaterMaterial } from './shaders.js';
@@ -547,8 +547,8 @@ export class Battle {
       }
     }
 
-    // 周围景观树 / 黑曜石尖峰（严格避开外景营帐/符文石/神庙柱廊/熔岩峭壁，绝不穿模！）
-    const zones = this._backdropZones || [];
+    // 周围景观树 / 黑曜石尖峰（严格避开外景营帐/符文石/神庙柱廊/熔岩峭壁/战场战旗与四角火盆，绝不穿模！）
+    const zones = [...(this._backdropZones || []), ...(this._arenaZones || [])];
     for (let i = 0; i < th.trees; i++) {
       const ang = (i / th.trees) * Math.PI * 2;
       let rx = Math.cos(ang) * (14.5 + Math.random() * 4.5);
@@ -1050,22 +1050,17 @@ export class Battle {
       s.add(spike);
     }
 
-    // 南北对称守城双箭塔（城墙两端对称耸立 + 迎风飘扬的绯红要塞战旗，北塔每回合自动射箭支援守军）
+    // 南北对称博物馆级守城双瓮城箭塔（81组件共享几何：堞口突堞/十字箭孔/纹章盾/双壁灯/迎风战旗，北塔每回合自动支援守军）
     this.battleBanners = this.battleBanners || [];
     const pennantMat = new THREE.MeshLambertMaterial({ color: 0xb91c1c, side: THREE.DoubleSide });
     const poleMat = new THREE.MeshLambertMaterial({ color: 0xd4a844 });
     const makeSiegeTower = (wPos, zOff) => {
-      const twG = new THREE.Group();
-      const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.68, 3.0, 8), wallMat);
-      tb.position.y = 1.5; tb.castShadow = true; twG.add(tb);
-      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.70, 0.62, 0.24, 8), trimMat);
-      collar.position.y = 3.02; twG.add(collar);
-      const tr = new THREE.Mesh(new THREE.ConeGeometry(0.86, 1.20, 8), roofMat);
-      tr.position.y = 3.68; tr.castShadow = true; twG.add(tr);
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 6), poleMat);
-      pole.position.y = 4.62; twG.add(pole);
+      const twG = makeSiegeBarbicanTowerModel();
+      twG.scale.setScalar(1.22);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.85, 6), poleMat);
+      pole.position.y = 3.68; twG.add(pole);
       const flagPivot = new THREE.Group();
-      flagPivot.position.set(0, 4.92, 0);
+      flagPivot.position.set(0, 3.96, 0);
       const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.28), pennantMat);
       flag.position.set(-0.34, 0, 0);
       flagPivot.add(flag);
@@ -1445,28 +1440,30 @@ export class Battle {
         { side: 1, x: FW + 0.72, z: FD - 2.2, ry: -Math.PI / 2 },
       );
     }
+    this._arenaZones = [];
     for (const fb of flankBanners) {
       const std = makeBattleBannerStandard(fb.side);
       std.position.set(fb.x, 0, fb.z);
       std.rotation.y = fb.ry;
       std.scale.setScalar(1.08);
       s.add(std);
+      this._arenaZones.push({ x: fb.x, z: fb.z, r: 3.4 });
       if (std.userData?.bannerCloth) {
         this.battleBanners.push({ pivot: std.userData.bannerCloth, baseY: std.userData.bannerCloth.rotation.y || 0 });
       }
     }
     const fireBalls = [];
     for (const [x, z] of [[-FW, -FD], [FW, -FD], [-FW, FD], [FW, FD]]) {
-      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.40, 0.48, 0.55, 8), trimMat);
-      ped.position.set(x, 0.28, z); ped.castShadow = true; s.add(ped);
-      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.22, 0.36, 8), wallMat);
-      bowl.position.set(x, 0.72, z); bowl.castShadow = true; s.add(bowl);
-      const fire = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.24, 1),
-        new THREE.MeshBasicMaterial({ color: 0xff9a34 })
-      );
-      fire.position.set(x, 1.04, z); s.add(fire);
-      fireBalls.push(fire);
+      const brz = makeBattleBrazierModel(!!this.theme.lava);
+      brz.position.set(x, 0, z);
+      brz.scale.setScalar(1.04);
+      s.add(brz);
+      this._arenaZones.push({ x, z, r: 2.8 });
+      const fire = brz.userData?.flame;
+      if (fire) {
+        fire.userData.worldPos = new THREE.Vector3(x, 1.32, z);
+        fireBalls.push(fire);
+      }
     }
     this.fireBalls = fireBalls;
   }
@@ -4474,7 +4471,8 @@ export class Battle {
         const s = 1 + Math.sin(this.time * 9 + i * 1.7) * 0.18;
         f.scale.set(s, s * (1 + Math.sin(this.time * 13 + i) * 0.12), s);
         if (Math.random() < dt * 2.2) {
-          this.particles.burst(f.position.x, f.position.y + 0.15, f.position.z, { color: 0xff9a34, n: 1, speed: 0.35, up: 1.8, life: 0.72 });
+          const wp = f.userData?.worldPos || f.position;
+          this.particles.burst(wp.x, wp.y + 0.12, wp.z, { color: 0xff9a34, n: 1, speed: 0.35, up: 1.8, life: 0.72 });
         }
       }
     }
