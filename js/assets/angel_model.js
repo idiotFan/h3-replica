@@ -155,30 +155,47 @@ function getCapeTexture(side = 0) {
 
 function getRuneBladeTexture() {
   if (SHARED_TEX.has('angel_rune_blade')) return SHARED_TEX.get('angel_rune_blade');
+  const W = 64, H = 256;
   const cv = document.createElement('canvas');
-  cv.width = 64; cv.height = 256;
+  cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d');
-  // Wave 65：炽金太阳圣剑核心到刃缘的焰光渐变（白金中脊 -> 烈阳金 -> 暖琥珀剑焰）
-  const gr = ctx.createLinearGradient(0, 0, 0, 256);
-  gr.addColorStop(0.00, 'rgba(255,254,232,0.98)');
-  gr.addColorStop(0.35, 'rgba(255,222,92,0.82)');
-  gr.addColorStop(0.78, 'rgba(255,164,34,0.52)');
-  gr.addColorStop(1.00, 'rgba(255,140,20,0.0)');
+  // Wave 65/91：炽金太阳圣剑核心到刃缘的焰光渐变 + 四边严格 C1 羽化至 alpha === 0（杜绝 AdditiveBlending 矩形硬边）
+  const gr = ctx.createLinearGradient(0, 0, 0, H);
+  gr.addColorStop(0.00, 'rgba(255,254,232,0.0)');
+  gr.addColorStop(0.08, 'rgba(255,254,232,0.92)');
+  gr.addColorStop(0.38, 'rgba(255,216,82,0.78)');
+  gr.addColorStop(0.76, 'rgba(255,156,28,0.46)');
+  gr.addColorStop(0.96, 'rgba(255,136,18,0.0)');
+  gr.addColorStop(1.00, 'rgba(255,136,18,0.0)');
   ctx.fillStyle = gr;
-  ctx.fillRect(0, 0, 64, 256);
-  ctx.strokeStyle = 'rgba(255,255,250,0.98)';
-  ctx.lineWidth = 3.5;
-  ctx.beginPath(); ctx.moveTo(32, 10); ctx.lineTo(32, 242); ctx.stroke();
-  ctx.lineWidth = 2.1;
-  for (let y = 26; y < 224; y += 26) {
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(255,252,226,0.92)';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath(); ctx.moveTo(32, 16); ctx.lineTo(32, 238); ctx.stroke();
+  ctx.lineWidth = 2.0;
+  for (let y = 30; y < 222; y += 26) {
     ctx.beginPath();
     ctx.moveTo(32, y - 9);
-    ctx.lineTo(45, y);
+    ctx.lineTo(44, y);
     ctx.lineTo(32, y + 9);
-    ctx.lineTo(19, y);
+    ctx.lineTo(20, y);
     ctx.closePath();
     ctx.stroke();
   }
+  // 像素级横纵双向 C1 边界羽化，严格锁定 x=0, x=W-1, y=0, y=H-1 全部像素 alpha === 0
+  const img = ctx.getImageData(0, 0, W, H);
+  const d = img.data;
+  for (let y = 0; y < H; y++) {
+    const ty = Math.min(y / 14, (H - 1 - y) / 18, 1);
+    const wy = (y === 0 || y === H - 1) ? 0 : (ty * ty * (3 - 2 * ty));
+    for (let x = 0; x < W; x++) {
+      const tx = Math.min(x / 16, (W - 1 - x) / 16, 1);
+      const wx = (x === 0 || x === W - 1) ? 0 : (tx * tx * (3 - 2 * tx));
+      const o = (y * W + x) * 4 + 3;
+      d[o] = Math.round(d[o] * wx * wy);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;

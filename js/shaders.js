@@ -579,11 +579,11 @@ export function makeGrailBeamMaterial(colorHex = 0xffe484, opacity = 0.58) {
         vec2 m2Off = vec2(rnd2 - 0.5, fract(rnd2 * 23.1) - 0.5) * 0.46;
         float motes2 = smoothstep(0.18, 0.02, length(m2Loc - m2Off)) * step(0.56, rnd2) * (0.60 + 0.40 * sin(mod(uTimeMod * 4.4, 6.2831853) + rnd2 * 12.566));
         float motes = motes1 + motes2 * 0.55;
-        float alpha = clamp(vFade * edge * (ray1 * ray2 * band * shimmerWave * cadence + motes * 0.62) * uOpacity, 0.0, 0.94);
-        // Wave 71：按法术主色自适配亮芯（兼顾圣金/奥术紫/雷电青/烈焰橙）+ 柔肩防泛白过曝
-        vec3 coreTint = mix(min(uColor * 1.18, vec3(1.0)), vec3(1.0, 0.99, 0.96), 0.42);
-        vec3 col = mix(uColor, coreTint, clamp(0.32 * ray1 * shimmerWave + motes * 0.54, 0.0, 1.0));
-        col = col / (vec3(1.0) + max(col - vec3(0.86), vec3(0.0)) * 0.45);
+        float alpha = clamp(vFade * edge * (ray1 * ray2 * band * shimmerWave * cadence + motes * 0.56) * uOpacity, 0.0, 0.84);
+        // Wave 71/91：按法术主色自适配亮芯 + 3× 叠加柔和肩部保色抑制（高光润泽不泛死白）
+        vec3 coreTint = mix(min(uColor * 1.15, vec3(1.0)), vec3(1.0, 0.98, 0.94), 0.34);
+        vec3 col = mix(uColor, coreTint, clamp(0.28 * ray1 * shimmerWave + motes * 0.48, 0.0, 1.0));
+        col = col / (vec3(1.0) + max(col - vec3(0.76), vec3(0.0)) * 0.62);
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -651,20 +651,21 @@ export function makePortalVortexMaterial(colorHex = 0x38bdf8, accentHex = 0xc084
         float s2Rnd = hashSpark(s2Cell + vec2(9.1, 4.7));
         float spark2 = smoothstep(0.18, 0.02, length(s2Loc)) * step(0.64, s2Rnd) * (0.55 + 0.45 * sin(mod(uTimeMod * 6.2, 6.2831853) + s2Rnd * 18.85));
         float dustSpark = (spark1 + spark2 * 0.55) * spiralEnv;
-        // 结晶星核六芒闪辉（Crystalline core shimmer）
-        float core = 1.0 - smoothstep(0.0, 0.44, r);
-        float crystalStar = pow(max(0.0, cos(ang * 6.0 - mod(uTimeMod * 2.4, 6.2831853))), 6.0) * core * 0.56;
-        float corePulse = pow(core, 1.75) * (0.78 + 0.22 * sin(mod(uTimeMod * 4.6, 6.2831853)));
-        // 丝滑径向 C1 边缘羽化（r=0.98 前完全归零，零硬切圆边！）
-        float edge = pow(1.0 - smoothstep(0.54, 0.98, r), 1.45);
+        // 结晶星核六芒闪辉（Wave 91：紧致宝石星核 + 饱和色彩旋臂，确保单层璀璨且 3× 叠加不泛白糊团！）
+        float core = 1.0 - smoothstep(0.0, 0.42, r);
+        float crystalStar = pow(max(0.0, cos(ang * 6.0 - mod(uTimeMod * 2.4, 6.2831853))), 6.0) * core * 0.44;
+        float corePulse = pow(core, 3.0) * (0.64 + 0.18 * sin(mod(uTimeMod * 4.6, 6.2831853)));
+        // 丝滑径向 C1 边缘羽化（r=0.96 前完全归零，零硬切圆边与 3× 叠加色晕柔和保色）
+        float edge = pow(1.0 - smoothstep(0.46, 0.96, r), 1.65);
         vec3 baseCol = mix(uColorA, uColorB, clamp(swirl * 0.54 + ring * 0.20 + armB * 0.36, 0.0, 1.0));
-        vec3 col = baseCol
-                 + mix(uColorA, vec3(0.96, 0.99, 1.0), 0.58) * (armA * spiralEnv * 0.42 + outerHalo * 0.26)
-                 + mix(uColorB, vec3(0.98, 0.95, 1.0), 0.62) * (armB * spiralEnv * 0.36 + dustSpark * 0.72)
-                 + vec3(0.76, 0.86, 0.98) * (corePulse + crystalStar);
-        col = col / (vec3(1.0) + max(col - vec3(0.92), vec3(0.0)) * 0.36);
-        float alpha = edge * (0.36 + 0.38 * swirl + 0.32 * spiralDust + 0.20 * outerHalo + 0.30 * core + 0.24 * crystalStar + 0.26 * dustSpark);
-        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
+        vec3 coreTint = mix(mix(uColorA, uColorB, 0.45), vec3(0.92, 0.96, 1.0), 0.32);
+        vec3 col = baseCol * 0.82
+                 + mix(uColorA, vec3(0.92, 0.97, 1.0), 0.24) * (armA * spiralEnv * 0.32 + outerHalo * 0.20)
+                 + mix(uColorB, vec3(0.96, 0.92, 1.0), 0.26) * (armB * spiralEnv * 0.28 + dustSpark * 0.48)
+                 + coreTint * (corePulse + crystalStar * 0.75);
+        col = col / (vec3(1.0) + max(col - vec3(0.68), vec3(0.0)) * 0.85);
+        float alpha = edge * (0.20 + 0.22 * swirl + 0.22 * spiralDust + 0.14 * outerHalo + 0.24 * pow(core, 2.2) + 0.16 * crystalStar + 0.18 * dustSpark);
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.58));
       }
     `,
   });

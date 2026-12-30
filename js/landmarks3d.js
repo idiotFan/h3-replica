@@ -617,15 +617,16 @@ function getSearchlightBeamTexture() {
   cv.width = W;
   cv.height = H;
   const ctx = cv.getContext('2d');
-  // Wave 87：像素级精确水平一致（seamX === 0）+ C1 丝滑纵向羽化至底端严格 alpha === 0，彻底消除 Skia 渐变水平抖动色差！
+  // Wave 87/91：像素级精确水平一致（seamX === 0）+ 首尾双端 C1 丝滑羽化（y=0 与 y>=H-2 严格 alpha === 0，杜绝灯座硬切边与叠加泛白）
   const img = ctx.createImageData(W, H);
   const d = img.data;
   const stops = [
-    [0.00, 255, 250, 210, 0.92],
-    [0.18, 255, 238, 160, 0.68],
-    [0.48, 255, 228, 132, 0.28],
-    [0.78, 255, 220, 115, 0.06],
-    [1.00, 255, 220, 115, 0.00],
+    [0.00, 255, 246, 198, 0.00],
+    [0.06, 255, 244, 192, 0.84],
+    [0.22, 255, 232, 148, 0.60],
+    [0.50, 255, 222, 124, 0.25],
+    [0.78, 255, 214, 108, 0.05],
+    [1.00, 255, 214, 108, 0.00],
   ];
   for (let y = 0; y < H; y++) {
     const t = y / (H - 1);
@@ -637,7 +638,7 @@ function getSearchlightBeamTexture() {
     const r = Math.round(s0[1] + (s1[1] - s0[1]) * sm);
     const g = Math.round(s0[2] + (s1[2] - s0[2]) * sm);
     const b = Math.round(s0[3] + (s1[3] - s0[3]) * sm);
-    const a = y >= H - 2 ? 0 : Math.round((s0[4] + (s1[4] - s0[4]) * sm) * 255);
+    const a = (y === 0 || y >= H - 2) ? 0 : Math.round((s0[4] + (s1[4] - s0[4]) * sm) * 255);
     for (let x = 0; x < W; x++) {
       const o = (y * W + x) * 4;
       d[o] = r; d[o + 1] = g; d[o + 2] = b; d[o + 3] = a;
