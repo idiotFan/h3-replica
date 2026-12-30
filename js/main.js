@@ -19,13 +19,14 @@ import {
 } from './content.js';
 import { KINGDOM_EVENTS } from './events.js';
 import { setAchievementListener, unlockAchievement, addCareerStat, recordVictory } from './achievements.js';
-import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startCastleMusic, stopCastleMusic, startMapAmbience, stopMapAmbience, setMapNightFactor, setMapBiomeFactor, playRichSfx, playUiSfx, playSpellSchoolSfx } from './audio_ex.js';
+import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startCastleMusic, stopCastleMusic, startMapAmbience, stopMapAmbience, setMapNightFactor, setMapBiomeFactor, playRichSfx, playUiSfx, playSpellSchoolSfx, playUnitAttackSfx, getAudioSafetyStats } from './audio_ex.js';
 import {
   setLang, getLang, t as i18nT, unitName, spellName, traitName,
   skillName, weekEventName, artifactName, artifactDesc, artifactSetName, artifactSetDesc,
   mineName, landmarkName, enemyNameLabel, heroShortName, localizeRuntimeText,
   worldObjectLabel, enemyHeroWorldLabel, skirmishPresetLabel,
-  advSpellName, arenaWaveTitle, campaignBonusInfo,
+  advSpellName, arenaWaveTitle, campaignBonusInfo, campaignChapterInfo,
+  kingdomEventInfo, kingdomEventOutcome,
 } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, CAMPAIGN_DISPATCHES, loadCampaign, recordCampaignChapterWin } from './campaign.js';
 import { createArenaStartingArmy, getArenaWave, rollArenaDraftChoices, recordArenaWave, loadArenaRecord, saveArenaRun, loadArenaRun, clearArenaRun, SKIRMISH_PRESETS } from './arena.js';
@@ -883,7 +884,7 @@ function triggerRandomEvent(specificId = null) {
   if (!ev) return false;
   state._seenEvents.push(ev.id);
   playRichSfx('castle_enter');
-  ui.openKingdomEvent(ev, state, ch => {
+  ui.openKingdomEvent(ev, state, (ch, chIdx) => {
     const msg = ch.apply(state, {
       grantXp: xp => { const lt = grantHeroXp(state.hero, xp); if (lt) offerSkillChoices(); },
       revealAround: r => world.revealRadius(world.hero.x, world.hero.y, r),
@@ -903,12 +904,14 @@ function triggerRandomEvent(specificId = null) {
         if (!cand.length) { grantHeroXp(state.hero, 500); return null; }
         const pick = cand[Math.floor(Math.random() * cand.length)];
         applyArtifactEffect(state.hero, world.hero, pick);
-        return ARTIFACTS_FULL[pick].name;
+        return getLang() === 'en' ? artifactName(pick, ARTIFACTS_FULL[pick].name) : ARTIFACTS_FULL[pick].name;
       },
     });
     playRichSfx('coin');
-    ui.toast(`✦ ${msg}`, 'good');
-    addChronicle(`${ev.title}：${msg}`);
+    const outMsg = kingdomEventOutcome(ev, chIdx, msg);
+    const evTitle = kingdomEventInfo(ev).title || ev.title;
+    ui.toast(`✦ ${outMsg}`, 'good');
+    addChronicle(getLang() === 'en' ? `${evTitle}: ${outMsg}` : `${ev.title}：${msg}`);
     refreshUI();
     saveGame();
   });
@@ -3583,9 +3586,10 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
       if (!state.muted) startBgm();
       setCameraMap();
       refreshUI();
+      const enCg = getLang() === 'en';
       const armyLeft = h.army.reduce((s, a) => s + a.count, 0);
       const skillText = Object.entries(h.skills).filter(([, v]) => v > 0)
-        .map(([k, v]) => `${SKILLS[k].name}${v}`).join(' · ') || '无';
+        .map(([k, v]) => `${enCg ? skillName(k, SKILLS[k].name) : SKILLS[k].name}${enCg ? ` ${v}` : v}`).join(' · ') || (enCg ? 'None' : '无');
       const diffKey = getDifficultyKey();
       const diffMult = { easy: 0.85, normal: 1.0, hard: 1.35 }[diffKey] || 1.0;
       const rawScore = 200
@@ -3596,24 +3600,37 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
         + (state.mutators?.includes('ironman') ? 45 : 0)
         + (state.mutators?.includes('dragon_fury') ? 40 : 0);
       const campScore = Math.round(rawScore * diffMult);
-      const vRank = campScore >= 420 ? '👑 S+ · 天界大天使级'
+      const vRankZh = campScore >= 420 ? '👑 S+ · 天界大天使级'
         : campScore >= 340 ? '🔥 S · 远古黑龙级'
         : campScore >= 260 ? '⚔ A · 圣殿骑士级'
         : '🛡 B · 皇家狮鹫级';
-      saveRecord('win', campScore, vRank);
+      const vRankEn = campScore >= 420 ? '👑 S+ · Celestial Archangel'
+        : campScore >= 340 ? '🔥 S · Elder Black Dragon'
+        : campScore >= 260 ? '⚔ A · Royal Templar'
+        : '🛡 B · Griffin Captain';
+      const vRank = enCg ? vRankEn : vRankZh;
+      saveRecord('win', campScore, vRankZh);
       recordVictory({ day: state.day, diff: diffKey, scenario: state.scenario });
       let campBanner = '';
       if (state.campaignChapter) {
         const cProg = recordCampaignChapterWin(state.campaignChapter, h, state.day);
         if (cProg.cleared[1] && cProg.cleared[2] && cProg.cleared[3]) unlockAchievement('campaign_trilogy');
         const chDef = CAMPAIGN_CHAPTERS.find(x => x.chapter === state.campaignChapter);
+        const chInfo = chDef ? campaignChapterInfo(chDef) : null;
         campBanner = state.campaignChapter < 3
-          ? `<br><span style="color:#4ade80;font-weight:700">★ 剧情战役【${chDef?.title || ''}】凯旋！下一章已解锁，英雄属性与神器已存档继承！</span>`
-          : `<br><span style="color:#fde047;font-weight:700">👑 《王座纪元三部曲》三章全数通关！加冕永恒统帅！</span>`;
+          ? (enCg
+              ? `<br><span style="color:#4ade80;font-weight:700">★ Campaign [${chInfo?.title || `Chapter ${state.campaignChapter}`}] Cleared! Next chapter unlocked — Hero stats &amp; relics carried over!</span>`
+              : `<br><span style="color:#4ade80;font-weight:700">★ 剧情战役【${chDef?.title || ''}】凯旋！下一章已解锁，英雄属性与神器已存档继承！</span>`)
+          : (enCg
+              ? `<br><span style="color:#fde047;font-weight:700">👑 [Age of Thrones Trilogy] All 3 Chapters Cleared! Crowned Eternal Sovereign!</span>`
+              : `<br><span style="color:#fde047;font-weight:700">👑 《王座纪元三部曲》三章全数通关！加冕永恒统帅！</span>`);
       }
       const best = bestRecord();
-      const bestText = best ? `<br><span class="cg-best">最佳：${best.day} 天通关（${{ easy: '简单', normal: '普通', hard: '困难' }[best.diff]}）</span>` : '';
-      const enCg = getLang() === 'en';
+      const bestText = best
+        ? (enCg
+            ? `<br><span class="cg-best">Best Record: Cleared in ${best.day}d (${{ easy: 'Easy', normal: 'Normal', hard: 'Hard' }[best.diff] || 'Normal'})</span>`
+            : `<br><span class="cg-best">最佳：${best.day} 天通关（${{ easy: '简单', normal: '普通', hard: '困难' }[best.diff] || '普通'}）</span>`)
+        : '';
       const clsEp = enCg ? ({
         paladin: 'The Paladin Commander reforges the Golden Crown — light and order shine across the archipelago for a century!',
         archmage: 'The Archmage seals the dragonflame within the Astral Spire — the ley lines return to luminous peace!',
@@ -3635,7 +3652,8 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
       const cgStatsHtml = enCg
         ? `<div style="font-size:15px;color:#fde047;font-weight:700;margin-bottom:6px">🏆 Hall of Heroes Score ${campScore} · ${vRank}</div>` +
           `Cleared in <b>${state.day}</b> Days · <b>${state.battlesWon}</b> Victories · <b>${state.totalKills}</b> Kills<br>` +
-          `Hero Lv.${h.level} (ATK ${h.atk} DEF ${h.def}) · Surviving Troops ${armyLeft}${honorHtml}`
+          `Hero Lv.${h.level} (ATK ${h.atk} DEF ${h.def}) · Surviving Troops ${armyLeft}<br>` +
+          `<span class="cg-skills">${skillText}</span>${bestText}${honorHtml}${campBanner}`
         : `<div style="font-size:15px;color:#fde047;font-weight:700;margin-bottom:6px">🏆 英雄殿堂评分 ${campScore} 分 · ${vRank}</div>` +
           `用时 <b>${state.day}</b> 天 · 获胜 <b>${state.battlesWon}</b> 场 · 累计击杀 <b>${state.totalKills}</b><br>` +
           `英雄 Lv.${h.level}（攻${h.atk} 防${h.def}） · 剩余兵力 ${armyLeft}<br>` +
@@ -4577,7 +4595,13 @@ document.addEventListener('keydown', e => {
       cancelBattleSpellTargeting(true);
       return;
     }
-    if (ui.isModalOpen()) { armEndTurnKeyGuard(360); ui.closeModal(); return; }
+    if (ui.isModalOpen()) {
+      e.preventDefault();
+      e.stopPropagation();
+      armEndTurnKeyGuard(360);
+      ui.closeModal();
+      return;
+    }
     if (state.mode === 'map' || state.mode === 'battle') { openSettings(); return; }
   }
   if (ui.isModalOpen()) {
@@ -4639,17 +4663,24 @@ document.addEventListener('keydown', e => {
           return;
         }
       }
-      if (e.code === 'Enter' && tag !== 'BUTTON') {
-        const prim = document.querySelector('#modal-box #btn-camp-launch, #modal-box #btn-skirmish-go, #modal-box #seer-claim, #modal-box .modal-btns .btn-primary:not([disabled]), #modal-box #btn-close-modal:not([disabled])');
-        if (prim) { e.preventDefault(); armEndTurnKeyGuard(420); prim.click(); }
-      } else if (e.code === 'Enter' && tag === 'BUTTON') {
-        armEndTurnKeyGuard(420);
+      const focusedCard = actEl?.closest?.('#modal-box .choice-card:not(.disabled), #modal-box [data-arena-pick], #modal-box .camp-decree-card, #modal-box [role="tab"]:not([disabled]), #modal-box [role="button"]:not([disabled])');
+      if (e.code === 'Enter') {
+        if (focusedCard && tag !== 'BUTTON') {
+          e.preventDefault();
+          armEndTurnKeyGuard(420);
+          focusedCard.click();
+        } else if (tag !== 'BUTTON') {
+          const prim = document.querySelector('#modal-box #btn-camp-launch, #modal-box #btn-skirmish-go, #modal-box #seer-claim, #modal-box .modal-btns .btn-primary:not([disabled]), #modal-box #btn-close-modal:not([disabled])');
+          if (prim) { e.preventDefault(); armEndTurnKeyGuard(420); prim.click(); }
+        } else {
+          armEndTurnKeyGuard(420);
+        }
       }
       if (e.code === 'Space') {
         e.preventDefault();
         if (e.repeat) return;
-        const activeBtn = (tag === 'BUTTON' && document.activeElement?.closest('#modal-box')) ? document.activeElement : null;
-        const dismissBtn = activeBtn || document.querySelector('#modal-box #btn-close-modal:not([disabled]), #modal-box .modal-btns .btn-primary:not([disabled])');
+        const activeInteractive = (tag === 'BUTTON' && actEl?.closest('#modal-box')) ? actEl : focusedCard;
+        const dismissBtn = activeInteractive || document.querySelector('#modal-box #btn-close-modal:not([disabled]), #modal-box .modal-btns .btn-primary:not([disabled])');
         armEndTurnKeyGuard(420);
         if (dismissBtn) dismissBtn.click();
       }
@@ -5008,7 +5039,7 @@ window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => m
     if (battle) battle.refreshUI?.();
     return r;
   }, getLang, syncWorldMapLabels, syncContinueSaveButton,
-  cycleBattleCamera, getBattleCamPreset: () => battleCamPreset, playUiSfx, playSpellSchoolSfx, setMapBiomeFactor, worldFloater,
+  cycleBattleCamera, getBattleCamPreset: () => battleCamPreset, playUiSfx, playRichSfx, playSpellSchoolSfx, playUnitAttackSfx, getAudioSafetyStats, setMapBiomeFactor, worldFloater,
   getBattleHexFeature: (col, row) => getBattleHexFeature(battle, col, row),
   focusHeroSmooth, focusWorldPos, glideCameraTo, cancelMapCamGlide, isMapCamGliding: () => !!_mapCamTween,
   syncSpellCastBar, syncWeekEventWorldTint,
