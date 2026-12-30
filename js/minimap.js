@@ -960,14 +960,27 @@ export class Minimap {
         c.fill();
       }
     }
-    // 全部我方英雄（副英雄亮蓝点，当前英雄闪烁白/蓝圆点）
+    // Wave 22：多英雄清晰银青/鎏金区分（副英雄采用锐利银青菱形光环，与主控英雄亮金双环信标一目了然）
+    let secHeroCnt = 0;
     for (const ph of (this.world.playerHeroes || [this.world.hero])) {
       if (!ph || ph === this.world.hero) continue;
-      c.fillStyle = '#60a5fa';
+      secHeroCnt++;
+      const px = (ph.x + 0.5) * s, py = (ph.y + 0.5) * s;
+      c.save();
+      c.strokeStyle = 'rgba(186, 230, 253, 0.80)';
+      c.lineWidth = 0.95;
       c.beginPath();
-      c.arc((ph.x + 0.5) * s, (ph.y + 0.5) * s, 2.8, 0, Math.PI * 2);
+      c.arc(px, py, 4.5, 0, Math.PI * 2);
+      c.stroke();
+      drawDiamond(c, px, py, 3.1);
+      c.fillStyle = '#e2e8f0';
       c.fill();
+      c.strokeStyle = '#38bdf8';
+      c.lineWidth = 1.05;
+      c.stroke();
+      c.restore();
     }
+    this._lastHeroMarkers = { active: this.world.hero ? 1 : 0, secondary: secHeroCnt };
     const h = this.world.hero;
     const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
     // Wave 12/13：英雄行军/悬停路径迷你羊皮纸金墨虚线轨迹（平滑渐显渐隐，严格裁剪在已探索区域内，绘制于悬停铭牌下方绝不遮挡铭牌与按钮）
@@ -1074,25 +1087,25 @@ export class Minimap {
       c.restore();
     }
     const hx = (h.x + 0.5) * s, hy = (h.y + 0.5) * s;
-    // Wave 11：当前活跃英雄金青双频脉动定位信标环（柔和青辉扩散波 + 鎏金呼吸内环）
+    // Wave 11/22：当前活跃英雄亮皇家鎏金双环脉动定位信标（外扩流金光波 + 稳态亮金内环，与副英雄银青菱形鲜明区分）
     c.save();
-    c.strokeStyle = `rgba(56, 189, 248, ${((1 - radarWave1) * 0.58).toFixed(2)})`;
-    c.lineWidth = 0.95;
+    c.strokeStyle = `rgba(253, 224, 71, ${((1 - radarWave1) * 0.68).toFixed(2)})`;
+    c.lineWidth = 1.0;
     c.beginPath();
-    c.arc(hx, hy, 4.4 + radarWave1 * 5.6, 0, Math.PI * 2);
+    c.arc(hx, hy, 4.6 + radarWave1 * 5.8, 0, Math.PI * 2);
     c.stroke();
-    c.strokeStyle = `rgba(255, 215, 107, ${(0.50 + pulse * 0.44).toFixed(2)})`;
-    c.lineWidth = 1.25;
+    c.strokeStyle = `rgba(255, 215, 107, ${(0.62 + pulse * 0.36).toFixed(2)})`;
+    c.lineWidth = 1.35;
     c.beginPath();
-    c.arc(hx, hy, 4.6 + pulse * 1.15, 0, Math.PI * 2);
+    c.arc(hx, hy, 4.7 + pulse * 1.15, 0, Math.PI * 2);
     c.stroke();
     c.restore();
-    c.fillStyle = Math.floor(performance.now() / 400) % 2 ? '#ffffff' : '#3b82f6';
+    c.fillStyle = Math.floor(performance.now() / 400) % 2 ? '#fffbeb' : '#3b82f6';
     c.beginPath();
     c.arc(hx, hy, 3.4, 0, Math.PI * 2);
     c.fill();
-    c.strokeStyle = 'rgba(0,0,0,0.75)';
-    c.lineWidth = 1;
+    c.strokeStyle = '#fde047';
+    c.lineWidth = 1.05;
     c.stroke();
     // Wave 14：古制图师黄铜雕花放大镜视野框（柔金边缘微光 + 双重倒角 L 形黄铜角括 + 四边中点微刻度 + 角铆高光）
     if (this.getViewTile) {
@@ -1575,8 +1588,9 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       c.restore();
     }
   }
-  // 5) Wave 17：战略战术图标全层级同源渲染（黑龙熔岩赤金王冠光环、城堡皇家/敌堡菱盾、方尖碑已参悟青金勾选 vs 未参悟琥珀菱、占领/中立彩色矿场宝石点）
-  let mineCount = 0, bossCrownCount = 0, obVisited = 0, obUnvisited = 0;
+  // 5) Wave 17/22：战略战术图标全层级同源渲染（黑龙熔岩赤金王冠光环、城堡皇家/敌堡菱盾、方尖碑已参悟青金勾选 vs 未参悟琥珀菱、占领/中立彩色矿场宝石点、>=260px 专属已探索遗物/圣杯微光金菱）
+  let mineCount = 0, bossCrownCount = 0, obVisited = 0, obUnvisited = 0, relicPipCount = 0;
+  const relicAvoidPts = [];
   if (world.objects) {
     for (const o of world.objects.values()) {
       if (exp && !opts.revealAll && !(exp[o.x] && exp[o.x][o.y])) continue;
@@ -1654,8 +1668,79 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         c.fillStyle = mk === 'sawmill' ? '#34d399' : (mk === 'ore' ? '#7dd3fc' : '#fbbf24');
         c.fill();
         c.strokeStyle = 'rgba(10,12,18,0.85)'; c.lineWidth = 0.95; c.stroke();
+      } else if (Math.min(W, H) >= 260 && (
+        o.kind === 'artifact' ||
+        (o.kind === 'landmark' && o.data?.landmark === 'grail_site' && !o.data?.visited && !o.data?.claimed && !o.data?.cleared)
+      )) {
+        // Wave 22：仅在展开战略大沙盘 (>=260px) 绘出已探索未拾取宝物与圣杯挖掘点的微光暖金菱点
+        relicPipCount++;
+        const isGrail = o.kind === 'landmark';
+        const rPip = isGrail ? 3.2 : 2.5;
+        const rg = c.createRadialGradient(cx, cy, 0.5, cx, cy, rPip * 2.6);
+        rg.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
+        rg.addColorStop(1, 'rgba(254, 240, 138, 0)');
+        c.fillStyle = rg;
+        c.beginPath(); c.arc(cx, cy, rPip * 2.6, 0, Math.PI * 2); c.fill();
+        // 纤细四芒闪烁星丝
+        c.strokeStyle = 'rgba(255, 251, 214, 0.72)';
+        c.lineWidth = 0.75;
+        const ray = rPip * 1.65;
+        c.beginPath();
+        c.moveTo(cx - ray, cy); c.lineTo(cx + ray, cy);
+        c.moveTo(cx, cy - ray); c.lineTo(cx, cy + ray);
+        c.stroke();
+        drawDiamond(c, cx, cy, rPip);
+        c.fillStyle = isGrail ? '#fef08a' : '#facc15';
+        c.fill();
+        c.strokeStyle = 'rgba(24, 16, 6, 0.82)';
+        c.lineWidth = 0.8;
+        c.stroke();
+        relicAvoidPts.push({ x: cx, y: cy, rx: 13, ry: 12, w: 50 });
       }
     }
+  }
+  // 5b) Wave 22：展开战略大沙盘多英雄银青/鎏金区分标（副英雄银青菱形光环，当前主控英雄亮金双环信标）
+  let activeHeroDrawn = false;
+  let secondaryHeroCount = 0;
+  const heroAvoidPts = [];
+  const allHeroes = (world.playerHeroes && world.playerHeroes.length) ? world.playerHeroes : (world.hero ? [world.hero] : []);
+  for (const ph of allHeroes) {
+    if (!ph || ph === world.hero) continue;
+    if (exp && !opts.revealAll && !(exp[ph.x] && exp[ph.x][ph.y])) continue;
+    secondaryHeroCount++;
+    const px = (ph.x + 0.5) * sx, py = (ph.y + 0.5) * sy;
+    const rSec = Math.max(3.6, s * 0.44);
+    c.save();
+    c.strokeStyle = 'rgba(186, 230, 253, 0.85)';
+    c.lineWidth = 1.15;
+    c.beginPath(); c.arc(px, py, rSec * 1.55, 0, Math.PI * 2); c.stroke();
+    drawDiamond(c, px, py, rSec);
+    c.fillStyle = '#e2e8f0';
+    c.fill();
+    c.strokeStyle = '#38bdf8';
+    c.lineWidth = 1.15;
+    c.stroke();
+    c.restore();
+    heroAvoidPts.push({ x: px, y: py, rx: 16, ry: 14, w: 75 });
+  }
+  if (world.hero && (!exp || opts.revealAll || (exp[world.hero.x] && exp[world.hero.x][world.hero.y]))) {
+    activeHeroDrawn = true;
+    const hx = (world.hero.x + 0.5) * sx, hy = (world.hero.y + 0.5) * sy;
+    const rAct = Math.max(4.0, s * 0.48);
+    c.save();
+    c.strokeStyle = 'rgba(253, 224, 71, 0.48)';
+    c.lineWidth = 1.15;
+    c.beginPath(); c.arc(hx, hy, rAct * 2.05, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = '#fde047';
+    c.lineWidth = 1.45;
+    c.beginPath(); c.arc(hx, hy, rAct * 1.42, 0, Math.PI * 2); c.stroke();
+    c.fillStyle = '#fffbeb';
+    c.beginPath(); c.arc(hx, hy, rAct * 0.88, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#2563eb';
+    c.lineWidth = 1.3;
+    c.stroke();
+    c.restore();
+    heroAvoidPts.push({ x: hx, y: hy, rx: 18, ry: 16, w: 90 });
   }
   // 6) Wave 18：金墨行军虚线轨迹 + 终点中世纪战旗信标（严格止于迷雾边界）
   const rawTrail = (world._activeWalkSteps && world._activeWalkSteps.length) ? world._activeWalkSteps : world._previewPathSteps;
@@ -1763,6 +1848,8 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     if (hoverReticleDrawn && opts.hoverTile) {
       avoidPts.push({ x: (Math.round(opts.hoverTile.x) + 0.5) * sx, y: (Math.round(opts.hoverTile.y) + 0.5) * sy, rx: Math.max(18, s * 1.6), ry: Math.max(18, s * 1.6), w: 70 });
     }
+    for (const rp of relicAvoidPts) avoidPts.push(rp);
+    for (const hp of heroAvoidPts) avoidPts.push(hp);
     const compRcx = W - Math.max(22, s * 2.4), compRcy = H - Math.max(22, s * 2.4);
     avoidPts.push({ x: compRcx, y: compRcy, rx: Math.max(30, s * 2.6), ry: Math.max(30, s * 2.6), w: 140 });
     // 避让左下角古海图比例尺铭牌区域
@@ -1945,5 +2032,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     scaleBarDrawn = true;
   }
   c.restore();
-  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, routeFlagDrawn, hoverReticleDrawn, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, scaleBarDrawn, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, routeFlagDrawn, hoverReticleDrawn, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, scaleBarDrawn, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
