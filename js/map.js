@@ -988,6 +988,8 @@ export class WorldMap {
     this.buildSmokeWisps();
     this.buildMountainMist();
     this.buildVolcanicEmberVents();
+    this.buildWoodlandLeaves();
+    this.buildVolcanicMagmaUnderglow();
     // 夜间城堡暖金灯火点光源（新局与读档均生效，日间强度为 0 零消耗，入夜点亮城门与庭院）
     if (this.castlePos) {
       const cwL = this.tileWorld(this.castlePos.x, this.castlePos.y);
@@ -2398,6 +2400,11 @@ export class WorldMap {
       this._guardZoneGeo.rotateX(-Math.PI / 2);
       this._guardZoneGeo.userData.shared = true;
     }
+    if (!this._magmaHaloGeo) {
+      this._magmaHaloGeo = new THREE.PlaneGeometry(2.65, 2.65);
+      this._magmaHaloGeo.rotateX(-Math.PI / 2);
+      this._magmaHaloGeo.userData.shared = true;
+    }
     if (this._prewarmGroup) {
       this.scene.remove(this._prewarmGroup);
       disposeObject3D(this._prewarmGroup);
@@ -2419,6 +2426,7 @@ export class WorldMap {
       this._destPinStaffGeo, this._destPinFlagGeo, this._destPinGemGeo, this._artifactHaloGeo,
       this._pierFoamGeo, this._heroCompassRingGeo, this._heroCompassArrowGeo,
       this._caravelHullGeo, this._caravelTrimGeo, this._caravelSailGeo, this._guardZoneGeo,
+      this._magmaHaloGeo,
       this._butterflyWingGeo, this._hawkBodyGeo, this._hawkWingGeo,
       this.stars?.geometry, this._roadLampPoolMesh?.geometry, this._roadLampHaloMesh?.geometry,
       ...(this._cloudShadows || []).map(cs => cs.mesh.geometry),
@@ -2840,6 +2848,79 @@ export class WorldMap {
         inner.scale.setScalar(0.45 + ease2 * 1.05);
         inner.position.y = ease2 * 2.25;
         innerMat.opacity = k2 > 0 ? (0.78 * Math.sin(k2 * Math.PI)) : 0;
+      },
+      onDone: () => {
+        this.scene.remove(grp);
+        disposeObject3D(grp);
+      },
+    });
+  }
+
+  /** Wave 16：回城术 / 次元之门 / 星界传送门 / 任务跳转抵达空间涟漪特效（100% 复用预热共享几何体与贴图 -> +0/+0 GPU 增量） */
+  spawnPortalRipple(gx, gy, color = 0x38bdf8) {
+    if (!this.inBounds(gx, gy) || !this.scene) return;
+    if (!this._readyRingGeo || !this._heroBurstRingInnerGeo || !this._rippleOuterGeo || !this._sparkleDiscGeo) {
+      this._prewarmSharedEffectGeos();
+    }
+    const w = this.tileWorld(gx, gy);
+    const grp = new THREE.Group();
+    grp.position.set(w.x, w.y + 0.12, w.z);
+
+    const waveMat = new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: 0.88, side: THREE.DoubleSide,
+      depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const wave = new THREE.Mesh(this._rippleOuterGeo, waveMat);
+    wave.rotation.x = -Math.PI / 2;
+    wave.renderOrder = 10;
+
+    const poolMat = new THREE.MeshBasicMaterial({
+      map: makeSoftParticleTexture(), color, transparent: true, opacity: 0.72,
+      side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const pool = new THREE.Mesh(this._sparkleDiscGeo, poolMat);
+    pool.position.y = 0.03;
+    pool.renderOrder = 9;
+
+    const ring1Mat = new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: 0.86, side: THREE.DoubleSide,
+      depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const ring1 = new THREE.Mesh(this._readyRingGeo, ring1Mat);
+    ring1.rotation.x = -Math.PI / 2;
+    ring1.renderOrder = 11;
+
+    const innerCol = new THREE.Color(color).lerp(new THREE.Color(0xe0f2fe), 0.52);
+    const ring2Mat = new THREE.MeshBasicMaterial({
+      color: innerCol, transparent: true, opacity: 0, side: THREE.DoubleSide,
+      depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const ring2 = new THREE.Mesh(this._heroBurstRingInnerGeo, ring2Mat);
+    ring2.rotation.x = -Math.PI / 2;
+    ring2.renderOrder = 12;
+
+    grp.add(wave, pool, ring1, ring2);
+    this.scene.add(grp);
+    this._lastPortalRippleAt = { x: gx, y: gy, color };
+    Tweens.add({
+      dur: 0.94,
+      ease: easeLinear,
+      onUpdate: k => {
+        const ease = 1 - Math.pow(1 - k, 2.2);
+        wave.scale.setScalar(0.55 + ease * 2.15);
+        waveMat.opacity = 0.88 * Math.pow(1 - k, 1.4);
+        pool.scale.setScalar(0.75 + ease * 1.45);
+        poolMat.opacity = 0.72 * Math.sin(k * Math.PI) * (1 - k * 0.35);
+        ring1.scale.setScalar(0.58 + ease * 1.15);
+        ring1.position.y = ease * 1.85;
+        ring1.rotation.z = k * Math.PI * 1.5;
+        ring1Mat.opacity = 0.86 * (1 - k);
+        const k2 = clamp((k - 0.14) / 0.86, 0, 1);
+        const ease2 = 1 - Math.pow(1 - k2, 2.0);
+        ring2.scale.setScalar(0.42 + ease2 * 1.02);
+        ring2.position.y = ease2 * 2.55;
+        ring2.rotation.z = -k2 * Math.PI * 1.8;
+        ring2Mat.opacity = k2 > 0 ? (0.80 * Math.sin(k2 * Math.PI)) : 0;
       },
       onDone: () => {
         this.scene.remove(grp);
@@ -5571,6 +5652,254 @@ export class WorldMap {
     this._volcanicVentPoints = pts;
   }
 
+  /** Wave 16：已探索密林树冠间轻柔飘落的林荫落叶与日光斑点微粒池（复用共享 makeSoftParticleTexture -> +0 贴图，逐粒子迷雾掩膜严守 leafLeak = 0） */
+  buildWoodlandLeaves() {
+    this._woodlandLeafPoints = null;
+    this._woodlandLeafAnchors = [];
+    const bx = this.bossPos ? this.bossPos.x : -999;
+    const by = this.bossPos ? this.bossPos.y : -999;
+    const scDef = SCENARIOS[this.scenario] || SCENARIOS.classic;
+    const biome = scDef.biome || 'emerald';
+    const isAshen = biome === 'ashen';
+    const isHighland = biome === 'highland';
+
+    const cand = [];
+    const fallback = [];
+    for (let x = 2; x < MW - 2; x++) for (let y = 2; y < MH - 2; y++) {
+      const t = this.type[x][y];
+      if (t === 'forest' && (isAshen || Math.hypot(x - bx, y - by) > 5.5)) {
+        cand.push({ tx: x, ty: y });
+      } else if (t === 'grass' && Math.hypot(x - bx, y - by) > 6.5) {
+        fallback.push({ tx: x, ty: y });
+      }
+    }
+    const pool = cand.length ? cand : fallback;
+    if (!pool.length) return;
+    const anchors = [];
+    for (const p of pool) {
+      if (anchors.length >= 16) break;
+      if (anchors.every(a => Math.hypot(a.tx - p.tx, a.ty - p.ty) >= 2.3)) {
+        anchors.push(p);
+      }
+    }
+    if (!anchors.length) anchors.push(pool[0]);
+    this._woodlandLeafAnchors = anchors;
+
+    const palette = isAshen
+      ? [[0.84, 0.62, 0.36], [0.92, 0.72, 0.40], [0.74, 0.50, 0.30]]
+      : isHighland
+        ? [[0.46, 0.80, 0.58], [0.86, 0.94, 1.00], [0.95, 0.84, 0.48]]
+        : [[0.56, 0.88, 0.44], [0.96, 0.82, 0.34], [0.74, 0.94, 0.48]];
+
+    const N = 32;
+    const pos = new Float32Array(N * 3);
+    const col = new Float32Array(N * 3);
+    const size = new Float32Array(N);
+    const alpha = new Float32Array(N);
+    const rot = new Float32Array(N);
+    const meta = [];
+    for (let i = 0; i < N; i++) {
+      const anc = anchors[i % anchors.length];
+      const w = this.tileWorld(anc.tx, anc.ty);
+      const c = palette[i % palette.length];
+      meta.push({
+        tx: anc.tx, ty: anc.ty,
+        cx: w.x + rand(-0.75, 0.75),
+        baseY: w.y + 0.14,
+        topY: w.y + rand(2.2, 3.3),
+        cz: w.z + rand(-0.75, 0.75),
+        swayX: rand(0.35, 0.75),
+        swayZ: rand(0.25, 0.60),
+        phase: rand(0, 1),
+        speed: rand(0.14, 0.24),
+        spinSpd: rand(1.4, 2.8) * (i % 2 ? 1 : -1),
+        baseSize: rand(0.36, 0.56),
+        maxAlpha: rand(0.54, 0.78),
+      });
+      pos[i * 3] = w.x; pos[i * 3 + 1] = -30; pos[i * 3 + 2] = w.z;
+      col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2];
+      size[i] = 0.45;
+      alpha[i] = 0;
+      rot[i] = rand(0, Math.PI * 2);
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+    geo.setAttribute('aAlpha', new THREE.BufferAttribute(alpha, 1));
+    geo.setAttribute('aRot', new THREE.BufferAttribute(rot, 1));
+
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+      uniforms: {
+        uTex: { value: makeSoftParticleTexture() }, // 复用共享粒子贴图 -> +0 贴图
+        uPixelRatio: { value: Math.min(typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1, 2) },
+      },
+      vertexShader: /* glsl */`
+        attribute float aSize;
+        attribute float aAlpha;
+        attribute float aRot;
+        attribute vec3 aColor;
+        uniform float uPixelRatio;
+        varying vec3 vColor;
+        varying float vAlpha;
+        varying float vRot;
+        void main() {
+          vColor = aColor;
+          vAlpha = aAlpha;
+          vRot = aRot;
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = clamp((aSize * 195.0 * uPixelRatio) / max(-mvPosition.z, 1.0), 0.0, 26.0);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform sampler2D uTex;
+        varying vec3 vColor;
+        varying float vAlpha;
+        varying float vRot;
+        void main() {
+          if (vAlpha <= 0.004) discard;
+          vec2 p = gl_PointCoord - 0.5;
+          float cs = cos(vRot), sn = sin(vRot);
+          vec2 rp = vec2(p.x * cs - p.y * sn, p.x * sn + p.y * cs);
+          // 轻盈修长叶片/林间光斑轮廓
+          vec2 lp = vec2(rp.x * 1.15, rp.y * 2.15);
+          if (dot(lp, lp) >= 0.24) discard;
+          float texA = texture2D(uTex, clamp(lp + 0.5, 0.0, 1.0)).a;
+          float a = texA * vAlpha;
+          if (a <= 0.004) discard;
+          gl_FragColor = vec4(vColor, a);
+        }
+      `,
+    });
+
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    pts.renderOrder = 6;
+    pts.userData.meta = meta;
+    this.scene.add(pts);
+    this._woodlandLeafPoints = pts;
+  }
+
+  /** Wave 16：东北火山岩峰与黑龙巢穴基座脉冲熔岩底辉（100% 注册进 _veg 归属火山陆格 + 复用预热共享 _magmaHaloGeo 与 makeSoftParticleTexture -> +0/+0 GPU，严守 magmaLeak = 0） */
+  buildVolcanicMagmaUnderglow() {
+    this._veg = this._veg || [];
+    this._magmaHaloMesh = null;
+    this._magmaHaloMat = null;
+    this._magmaHaloTiles = [];
+    const spots = [];
+    const seen = new Set();
+    const addSpot = (x, y, scale) => {
+      if (!this.inBounds(x, y) || this.type?.[x]?.[y] === 'water') return;
+      const k = key(x, y);
+      if (seen.has(k)) return;
+      seen.add(k);
+      spots.push({ x, y, scale });
+    };
+    if (this.bossPos) addSpot(this.bossPos.x, this.bossPos.y, 1.38);
+    for (const sp of (this._storySpires || [])) addSpot(sp.x, sp.y, rand(0.86, 1.12));
+    if (this.bossPos) {
+      const bx = this.bossPos.x, by = this.bossPos.y;
+      for (let r = 1; r <= 7 && spots.length < 9; r++) {
+        for (let dx = -r; dx <= r && spots.length < 9; dx++) {
+          for (let dy = -r; dy <= r && spots.length < 9; dy++) {
+            const tx = bx + dx, ty = by + dy;
+            if (!this.inBounds(tx, ty) || this.type[tx][ty] === 'water') continue;
+            if (spots.every(s => Math.hypot(s.x - tx, s.y - ty) >= 1.9)) {
+              addSpot(tx, ty, rand(0.84, 1.08));
+            }
+          }
+        }
+      }
+    }
+    if (!spots.length) return;
+    if (!this._magmaHaloGeo) this._prewarmSharedEffectGeos();
+    const nM = spots.length;
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      uniforms: {
+        uTex: { value: makeSoftParticleTexture() }, // 复用共享柔光粒子贴图 -> +0 贴图
+        uTime: { value: 0 },
+        uDuskGlow: { value: 0 },
+      },
+      vertexShader: /* glsl */`
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vPhase;
+        void main() {
+          vUv = uv;
+          #ifdef USE_INSTANCING
+            float instScale = length(instanceMatrix[0].xyz);
+            vAlive = step(0.001, instScale);
+            vec3 orig = instanceMatrix[3].xyz;
+            vPhase = fract(sin(dot(orig.xz, vec2(41.3, 83.7))) * 43758.5453);
+            gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          #else
+            vAlive = 1.0;
+            vPhase = 0.0;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          #endif
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform sampler2D uTex;
+        uniform float uTime;
+        uniform float uDuskGlow;
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vPhase;
+        void main() {
+          if (vAlive < 0.5) discard;
+          float texA = texture2D(uTex, vUv).a;
+          if (texA <= 0.01) discard;
+          float d = length((vUv - 0.5) * 2.0);
+          float pulse = 0.80 + 0.20 * sin(uTime * 2.4 + vPhase * 6.283);
+          float intensity = (0.24 + uDuskGlow * 0.52) * pulse;
+          vec3 coreCol = vec3(1.00, 0.56, 0.16);
+          vec3 outerCol = vec3(0.92, 0.18, 0.06);
+          vec3 col = mix(coreCol, outerCol, smoothstep(0.10, 0.82, d));
+          float alpha = clamp(texA * intensity, 0.0, 0.82);
+          if (alpha <= 0.006) discard;
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+    const mesh = new THREE.InstancedMesh(this._magmaHaloGeo, mat, nM);
+    mesh.renderOrder = 4;
+    const dummy = new THREE.Object3D();
+    const mTileOf = new Int32Array(nM * 2);
+    spots.forEach((s, idx) => {
+      const w = this.tileWorld(s.x, s.y);
+      dummy.position.set(w.x, w.y + 0.06, w.z);
+      dummy.rotation.set(0, rand(0, Math.PI * 2), 0);
+      dummy.scale.setScalar(s.scale);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(idx, dummy.matrix);
+      mTileOf[idx * 2] = s.x; mTileOf[idx * 2 + 1] = s.y;
+    });
+    this.scene.add(mesh);
+    this._magmaHaloMesh = mesh;
+    this._magmaHaloMat = mat;
+    this._magmaHaloTiles = spots;
+    this._veg.push({
+      meshes: [mesh],
+      tileOf: mTileOf,
+      base: [mesh.instanceMatrix.array.slice()],
+    });
+  }
+
   // ---------- 对象放置 ----------
   reachableSet() {
     // 从起点 BFS（忽略对象，只看地形）
@@ -6572,6 +6901,11 @@ export class WorldMap {
     this._mountainMistAnchors = null;
     this._volcanicVentPoints = null;
     this._volcanicVentAnchors = null;
+    this._woodlandLeafPoints = null;
+    this._woodlandLeafAnchors = null;
+    this._magmaHaloMesh = null;
+    this._magmaHaloMat = null;
+    this._magmaHaloTiles = null;
     this._coastalPierTiles = null;
     this._pierFoamMesh = null;
     this._pierFoamMat = null;
@@ -6608,6 +6942,7 @@ export class WorldMap {
       '_destPinStaffGeo', '_destPinFlagGeo', '_destPinGemGeo', '_artifactHaloGeo',
       '_pierFoamGeo', '_heroCompassRingGeo', '_heroCompassArrowGeo',
       '_caravelHullGeo', '_caravelTrimGeo', '_caravelSailGeo', '_guardZoneGeo',
+      '_magmaHaloGeo',
     ]) {
       if (this[k]) { this[k].dispose(); this[k] = null; }
     }
@@ -6835,6 +7170,7 @@ export class WorldMap {
       for (let i = 0; i < 6; i++) this.spawnDust(this.heroMesh.position);
     }
     this.updateFog();
+    this.spawnPortalRipple(dest.x, dest.y, 0x38bdf8);
     return dest;
   }
 
@@ -6851,6 +7187,7 @@ export class WorldMap {
       for (let i = 0; i < 8; i++) this.spawnDust(this.heroMesh.position);
     }
     this.updateFog();
+    this.spawnPortalRipple(destObj.x, destObj.y, 0x60a5fa);
     return { x: destObj.x, y: destObj.y };
   }
 
@@ -6889,6 +7226,7 @@ export class WorldMap {
       for (let i = 0; i < 8; i++) this.spawnDust(this.heroMesh.position);
     }
     this.updateFog();
+    this.spawnPortalRipple(tx, ty, 0xc084fc);
     this.collectAt(tx, ty, null);
     return { x: tx, y: ty };
   }
@@ -8342,6 +8680,10 @@ export class WorldMap {
       this._pierFoamMat.uniforms.uTime.value = this.time;
       this._pierFoamMat.uniforms.uNightAmt.value = clamp(this._duskGlow ?? 0, 0, 1);
     }
+    if (this._magmaHaloMat?.uniforms?.uTime) {
+      this._magmaHaloMat.uniforms.uTime.value = this.time;
+      this._magmaHaloMat.uniforms.uDuskGlow.value = clamp(this._duskGlow ?? 0, 0, 1);
+    }
     if (this._harborBoatMeta) {
       const { vegGroup, items } = this._harborBoatMeta;
       const hidden = vegGroup.hidden;
@@ -8759,6 +9101,42 @@ export class WorldMap {
       posAttr.needsUpdate = true;
       sizeAttr.needsUpdate = true;
       alphaAttr.needsUpdate = true;
+    }
+    // Wave 16：池化林荫落叶与日光微斑更新（零每帧分配，未探索格严格 y=-30 / aAlpha=0 严守 leafLeak = 0）
+    if (this._woodlandLeafPoints) {
+      const geo = this._woodlandLeafPoints.geometry;
+      const posAttr = geo.attributes.position;
+      const sizeAttr = geo.attributes.aSize;
+      const alphaAttr = geo.attributes.aAlpha;
+      const rotAttr = geo.attributes.aRot;
+      const pArr = posAttr.array;
+      const sArr = sizeAttr.array;
+      const aArr = alphaAttr.array;
+      const rArr = rotAttr.array;
+      const meta = this._woodlandLeafPoints.userData.meta;
+      const nightFade = 1.0 - nightAmt * 0.58;
+      for (let li = 0; li < meta.length; li++) {
+        const m = meta[li];
+        const expl = this.showcaseMode || !this.explored || !!(this.explored[m.tx]?.[m.ty]);
+        const i3 = li * 3;
+        if (!expl) {
+          pArr[i3 + 1] = -30;
+          aArr[li] = 0;
+          continue;
+        }
+        const cyc = (this.time * m.speed + m.phase) % 1;
+        const flutter = this.time * 1.9 + li * 1.7;
+        pArr[i3] = m.cx + Math.sin(flutter) * m.swayX + cyc * 0.45;
+        pArr[i3 + 1] = m.topY - cyc * (m.topY - m.baseY);
+        pArr[i3 + 2] = m.cz + Math.cos(flutter * 0.85) * m.swayZ;
+        sArr[li] = m.baseSize * (0.90 + 0.16 * Math.sin(flutter * 1.4));
+        aArr[li] = clamp(m.maxAlpha * Math.sin(cyc * Math.PI) * nightFade, 0, 0.88);
+        rArr[li] = this.time * m.spinSpd + li;
+      }
+      posAttr.needsUpdate = true;
+      sizeAttr.needsUpdate = true;
+      alphaAttr.needsUpdate = true;
+      rotAttr.needsUpdate = true;
     }
     // 驱动可见敌方英雄 GPU 骨骼动画（迷雾外跳过零开销，避免在 animated 中重复步进）
     if (this.enemyHeroes) {
