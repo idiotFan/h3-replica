@@ -9,6 +9,90 @@ import { makeOceanMaterial, makeAtmosphereSkyMaterial, bakeShoreDistanceTexture 
 import { playRigAnim, updateRigAnim } from './assets/rigging.js';
 import { LANDMARKS, MERCENARY_POOL, ARTIFACTS_FULL, ARTIFACT_SETS, SCENARIOS } from './content.js';
 import { getRegionAt } from './regions.js';
+import { getLang, unitName } from './i18n.js';
+
+// Wave 71：大地图 3D 浮标双语本地化表（独立运行 world.build() 时 EN 零中文残留，同时保持 data.name 与存档/确定性 100% 兼容）
+const WORLD_MINE_EN = { sawmill: 'Sawmill', ore: 'Ore Pit', gold: 'Gold Mine' };
+const WORLD_PICKUP_EN = { gold: 'Gold', wood: 'Wood', ore: 'Ore', chest: 'Chest' };
+const WORLD_LANDMARK_EN = {
+  grail_site: '★ Holy Grail ★',
+  obelisk: 'Obelisk',
+  windmill: 'Windmill',
+  well: 'Magic Well',
+  stables: 'Stables',
+  tower: 'Watchtower',
+  arena: 'Arena',
+  shrine: 'Shrine',
+  witch_hut: 'Witch Hut',
+  dwelling_archer: 'Archery',
+  dwelling_griffin: 'Griffin Cliff',
+  dwelling_swordsman: 'Barracks',
+  mercenary_camp: 'Merc Camp',
+  portal_a: 'South Portal',
+  portal_b: 'North Portal',
+  vault: 'Lost Vault',
+  university: 'University',
+  dragon_utopia: 'Dragon Utopia',
+  seer_hut: 'Seer Hut',
+  library: 'Library',
+  rally_flag: 'Rally Flag',
+  lighthouse: 'Lighthouse',
+  mana_vortex: 'Mana Vortex',
+};
+const WORLD_ARTIFACT_EN = {
+  sword: 'Sword of Might',
+  shield: 'Shield of Ward',
+  boots: 'Boots of Speed',
+  book: 'Tome of Magic',
+  dragon_blade: 'Dragon Blade',
+  titan_cuirass: "Titan's Cuirass",
+  crown_kings: 'Crown of Kings',
+  ring_haste: 'Ring of Haste',
+  amulet_mana: 'Astral Amulet',
+  clover_luck: 'Four-Leaf Clover',
+  lion_banner: 'Lion Banner',
+  dragon_scale: 'Dragon Scale Shield',
+  staff_archmage: 'Archmage Staff',
+  wind_cloak: 'Gale Cloak',
+  halo_angel: 'Seraph Halo',
+  chalice_dawn: 'Dawn Chalice',
+  elven_bow: 'Elven Longbow',
+  quiver_eternal: 'Eternal Quiver',
+};
+const WORLD_NAME_EN = {
+  '我方英雄': 'Ally Hero',
+  '副英雄': 'Ally Scout',
+  '王国城堡': 'Kingdom Castle',
+  '敌方城堡': 'Enemy Castle',
+  '暗影要塞': 'Dread Citadel',
+  '血棘堡垒': 'Thorn Keep',
+  '黑龙巢穴': 'Dragon Lair',
+  '黑暗骑士': 'Dark Knight',
+  '亡灵巫师': 'Necromancer',
+  '野蛮人王': 'Barbarian King',
+  '暗影领主': 'Shadow Lord',
+  '光复要塞': 'Liberated Fort',
+};
+function localizeWorldName(zhOrRaw, fallbackEn = '') {
+  if (getLang() !== 'en') return zhOrRaw || '';
+  if (!zhOrRaw) return fallbackEn;
+  if (WORLD_NAME_EN[zhOrRaw]) return WORLD_NAME_EN[zhOrRaw];
+  if (zhOrRaw.startsWith('光复 · ')) {
+    const rest = zhOrRaw.slice(5);
+    return `Liberated · ${WORLD_NAME_EN[rest] || 'Fortress'}`;
+  }
+  if (/[\u4e00-\u9fff]/.test(zhOrRaw)) return fallbackEn || 'Outpost';
+  return zhOrRaw;
+}
+function isWorldCbMode() {
+  return typeof document !== 'undefined' && !!document.body?.classList?.contains('cb-mode');
+}
+function mapWorldIntentColor(intentHex, cbMode) {
+  if (!cbMode) return intentHex;
+  if (intentHex === 0xef4444 || intentHex === 0xff5a4a || intentHex === 0xf43f5e) return 0xd55e00;
+  if (intentHex === 0xfde047 || intentHex === 0xfbbf24) return 0x56b4e9;
+  return 0x009e73;
+}
 
 // 日夜循环（秒/周期）与关键帧（明朗白昼 / 琥珀玫金晚霞黄昏 / 清辉银靛星夜，严保陆地与主城通透明晰）
 const DAY_LEN = 240;
@@ -1438,6 +1522,8 @@ export class WorldMap {
     this._wetSandSheenSync = null;
     this._pathContrastSync = null;
     this._pathCollarMat = null;
+    this._lastPathCbMode = null;
+    this._lastCamDist = null;
     this._caravelCollectorUpgrade = null;
     this._pierCollectorUpgrade = null;
     this._plazaHearthMesh = null;
@@ -1462,6 +1548,9 @@ export class WorldMap {
     this._lighthouseWaterMesh = null;
     this._lighthouseWaterMat = null;
     this._lighthouseWaterSync = null;
+    this._biomeMotesMesh = null;
+    this._biomeMotesMat = null;
+    this._biomeMotesSync = null;
     this._sanctuaryAuraSync = null;
     this._portalAuraCount = 0;
     this._warlordAuraSync = null;
@@ -1819,6 +1908,7 @@ export class WorldMap {
     this.buildSnowfieldGlints();
     this.buildWoodlandFireflies();
     this.buildLighthouseWaterShimmers();
+    this.buildBiomeAtmosphereMotes();
     // 夜间城堡暖金灯火点光源（新局与读档均生效，日间强度为 0 零消耗，入夜点亮城门与庭院）
     if (this.castlePos) {
       const cwL = this.tileWorld(this.castlePos.x, this.castlePos.y);
@@ -2372,6 +2462,26 @@ export class WorldMap {
         this._lighthouseWaterSync.opacity = +lhOp.toFixed(3);
         this._lighthouseWaterSync.phase = nightWarmK > 0.6 ? 'night' : (showLhW ? 'dusk' : 'noon');
         this._lighthouseWaterSync.sweepAngle = +((this.time * 0.78) % (Math.PI * 2)).toFixed(3);
+      }
+    }
+    // Wave 70：同步 4 剧本确定性生态微尘/余烬/海雾光粒（正午晴金花粉/海雾 -> 黄昏暖辉 -> 午夜萤火/火山缓升余烬，零过曝且严守 _veg 零显存泄漏）
+    if (this._biomeMotesMat?.uniforms && this._biomeMotesMesh) {
+      const mDusk = clamp(duskGlow * (1.0 - starK * 0.82), 0, 1);
+      const mNight = clamp(starK, 0, 1);
+      const modeVal = this._biomeMotesSync?.mode ?? 0;
+      const mOp = modeVal === 1
+        ? clamp(0.46 + mDusk * 0.16 + mNight * 0.14, 0.38, 0.72) // ashen 火山余烬：全天候柔和缓升且零过曝
+        : (modeVal === 2
+          ? clamp(0.42 + mDusk * 0.12 - mNight * 0.06, 0.30, 0.56) // twin_crowns 银金海雾/日光微粒
+          : clamp(0.40 + mDusk * 0.14 + mNight * 0.16, 0.34, 0.66)); // classic/skirmish 晴金花粉 -> 午夜流萤
+      this._biomeMotesMesh.visible = true;
+      this._biomeMotesMat.uniforms.uOpacity.value = mOp;
+      this._biomeMotesMat.uniforms.uDuskAmt.value = mDusk;
+      this._biomeMotesMat.uniforms.uNightAmt.value = mNight;
+      if (this._biomeMotesSync) {
+        this._biomeMotesSync.active = true;
+        this._biomeMotesSync.opacity = +mOp.toFixed(3);
+        this._biomeMotesSync.phase = mNight > 0.6 ? 'night' : (mDusk > 0.25 ? 'dusk' : 'noon');
       }
     }
     // Wave 31：同步远海天际轻帆船 V 形白沫尾迹昼夜色温与黄昏/夜航船艉暖琥珀灯晕（白昼尾灯柔隐，入暮与静夜远海微光熠熠）
@@ -12593,6 +12703,226 @@ export class WorldMap {
     });
   }
 
+  /** Wave 70：4 剧本确定性生态微尘/火山缓升余烬/港湾银金日光微粒（_reseedPhase('motes') 绝对确定性、单次 InstancedMesh 复用共享 _sparkleDiscGeo -> 零额外贴图/几何、depthTest=true & depthWrite=false 100% 注册进 _veg、dispose() 零残留） */
+  buildBiomeAtmosphereMotes() {
+    this._veg = this._veg || [];
+    this._biomeMotesMesh = null;
+    this._biomeMotesMat = null;
+    const scKey = this.scenario || 'classic';
+    const biome = (SCENARIOS[scKey] || SCENARIOS.classic).biome || 'emerald';
+    const mode = biome === 'ashen' ? 1 : (biome === 'highland' ? 2 : 0);
+    this._biomeMotesSync = { count: 0, biome, scenario: scKey, mode, active: false, opacity: 0, phase: 'noon', coords: [] };
+    if (!this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+
+    this._reseedPhase('motes');
+    try {
+      const causewaySet = this._causewayTileSet || new Set();
+      const priCands = [];
+      const secCands = [];
+      const card4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+      for (let x = 2; x < MW - 2; x++) {
+        for (let y = 2; y < MH - 2; y++) {
+          const t = this.type?.[x]?.[y];
+          if (!t || t === 'water' || t === 'mountain') continue;
+          const tk = key(x, y);
+          if (this.objects?.has(tk)) continue;
+          const dCastle = this.castlePos ? Math.hypot(x - this.castlePos.x, y - this.castlePos.y) : 99;
+          const dEnemy = this.enemyCastlePos ? Math.hypot(x - this.enemyCastlePos.x, y - this.enemyCastlePos.y) : 99;
+          const dCore = Math.min(dCastle, dEnemy);
+
+          let nearWater = false, nearMountain = false, nearBridge = causewaySet.has(tk);
+          for (const [dx, dy] of card4) {
+            const nt = this.type?.[x + dx]?.[y + dy];
+            if (nt === 'water') nearWater = true;
+            if (nt === 'mountain') nearMountain = true;
+            if (causewaySet.has(key(x + dx, y + dy))) nearBridge = true;
+          }
+
+          if (mode === 1) {
+            // ashen：火山岭缘、焦土腹地与主城外围缓升余烬
+            if (nearMountain || dCore <= 6.5) priCands.push({ x, y, sc: dCore + this._pRand() * 1.4 });
+            else if (t === 'grass') secCands.push({ x, y, sc: dCore + this._pRand() * 3.0 });
+          } else if (mode === 2) {
+            // twin_crowns：港湾海岸、石拱桥头与城堡花园银金日光/海雾微粒
+            if (nearWater || nearBridge || dCore <= 5.5) priCands.push({ x, y, sc: dCore + this._pRand() * 1.4 });
+            else if (t === 'grass') secCands.push({ x, y, sc: dCore + this._pRand() * 3.0 });
+          } else {
+            // classic / skirmish：晴日草甸、皇家大道两侧与林缘暖金花粉 -> 午夜流萤
+            if (t === 'grass' && (dCore <= 7.5 || this.pathTiles?.has(tk))) priCands.push({ x, y, sc: dCore + this._pRand() * 1.6 });
+            else if (t === 'grass') secCands.push({ x, y, sc: dCore + this._pRand() * 3.2 });
+          }
+        }
+      }
+
+      priCands.sort((a, b) => a.sc - b.sc || (a.x - b.x) || (a.y - b.y));
+      secCands.sort((a, b) => a.sc - b.sc || (a.x - b.x) || (a.y - b.y));
+      const chosen = [];
+      const addSpots = (arr, minSep, cap) => {
+        for (const c of arr) {
+          if (chosen.length >= cap) break;
+          if (chosen.every(p => Math.hypot(p.x - c.x, p.y - c.y) >= minSep)) chosen.push(c);
+        }
+      };
+      addSpots(priCands, 2.2, 24);
+      addSpots(secCands, 2.8, 36);
+      if (chosen.length < 18) addSpots(secCands, 1.8, 32);
+      if (!chosen.length) return;
+
+      const nM = chosen.length;
+      const mat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthTest: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uTime: { value: this.time || 0 },
+          uOpacity: { value: 0.44 },
+          uDuskAmt: { value: 0 },
+          uNightAmt: { value: 0 },
+          uBiomeMode: { value: mode },
+        },
+        vertexShader: /* glsl */`
+          uniform float uTime;
+          uniform float uBiomeMode;
+          varying vec2 vUv;
+          varying float vAlive;
+          varying float vSeed;
+          void main() {
+            vUv = uv;
+            #ifdef USE_INSTANCING
+              float sc = length(instanceMatrix[0].xyz);
+              vAlive = step(0.001, sc);
+              vec3 wc = instanceMatrix[3].xyz;
+              vSeed = fract(sin(dot(wc.xz, vec2(43.7, 109.3))) * 43758.5453) * 6.28318;
+              float swayX = sin(uTime * 0.55 + vSeed) * 0.14;
+              float bobY = (uBiomeMode > 0.5 && uBiomeMode < 1.5)
+                ? (fract(uTime * 0.14 + vSeed * 0.159) * 0.55)
+                : (sin(uTime * 0.72 + vSeed * 1.3) * 0.16);
+              vec3 centerW = vec3(wc.x + swayX * vAlive, wc.y + bobY * vAlive, wc.z);
+              vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+              vec3 camUp    = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+              vec3 worldPos = centerW + (camRight * position.x + camUp * (-position.z)) * sc;
+              gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
+            #else
+              vAlive = 1.0;
+              vSeed = 0.0;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            #endif
+          }
+        `,
+        fragmentShader: /* glsl */`
+          uniform float uTime;
+          uniform float uOpacity;
+          uniform float uDuskAmt;
+          uniform float uNightAmt;
+          uniform float uBiomeMode;
+          varying vec2 vUv;
+          varying float vAlive;
+          varying float vSeed;
+          void main() {
+            if (vAlive < 0.5 || uOpacity <= 0.005) discard;
+            vec2 p = (vUv - 0.5) * 2.0;
+            float r2 = dot(p, p);
+            if (r2 >= 1.0) discard;
+            float edge = smoothstep(1.0, 0.18, r2);
+            float sum = 0.0;
+            float hot = 0.0;
+            bool isAshen = (uBiomeMode > 0.5 && uBiomeMode < 1.5);
+            bool isCoastal = (uBiomeMode >= 1.5);
+            for (int i = 0; i < 3; i++) {
+              float fi = float(i);
+              float ph = vSeed + fi * 2.0944;
+              vec2 pos;
+              float pulse;
+              if (isAshen) {
+                float rise = fract(uTime * (0.20 + fi * 0.06) + fract(ph * 0.3183));
+                float fadeY = smoothstep(0.0, 0.18, rise) * (1.0 - smoothstep(0.72, 1.0, rise));
+                pos = vec2(sin(rise * 5.2 + ph) * 0.34, mix(-0.56, 0.58, rise));
+                pulse = (0.45 + 0.55 * sin(uTime * 3.1 + ph * 1.9)) * fadeY;
+              } else if (isCoastal) {
+                pos = vec2(cos(ph) * 0.30 + sin(uTime * (0.75 + fi * 0.14) + ph) * 0.24,
+                           sin(ph) * 0.26 + cos(uTime * (0.64 + fi * 0.18) - ph) * 0.20);
+                pulse = 0.38 + 0.62 * pow(0.5 + 0.5 * sin(uTime * (2.2 + fi * 0.45) + ph), 2.0);
+              } else {
+                pos = vec2(cos(ph) * 0.28 + sin(uTime * (0.48 + fi * 0.12) + ph) * 0.28,
+                           sin(ph) * 0.22 + cos(uTime * (0.62 - fi * 0.09) + ph * 1.3) * 0.22);
+                pulse = 0.34 + 0.66 * pow(0.5 + 0.5 * sin(uTime * (1.55 + fi * 0.35) + ph * 1.6), 1.8);
+              }
+              vec2 d = p - pos;
+              float dd = dot(d, d);
+              float core = exp(-dd * 125.0) * pulse;
+              float halo = exp(-dd * 24.0) * 0.38 * pulse;
+              hot += core;
+              sum += core * 0.95 + halo;
+            }
+            float alpha = clamp(sum * edge * uOpacity, 0.0, 0.72);
+            if (alpha <= 0.008) discard;
+            vec3 col;
+            if (isAshen) {
+              vec3 emberBase = vec3(1.00, 0.52, 0.18);
+              vec3 emberHot  = vec3(1.00, 0.88, 0.54);
+              col = mix(emberBase, emberHot, clamp(hot * 0.78, 0.0, 0.78));
+            } else if (isCoastal) {
+              vec3 sprayDay  = vec3(0.84, 0.96, 1.00);
+              vec3 sprayGold = vec3(1.00, 0.92, 0.68);
+              vec3 baseC = mix(sprayDay, sprayGold, clamp(uDuskAmt * 0.75 + 0.25, 0.0, 1.0));
+              col = mix(baseC, vec3(0.96, 0.99, 1.00), clamp(hot * 0.70, 0.0, 0.72));
+            } else {
+              vec3 pollenNoon = vec3(1.00, 0.92, 0.58);
+              vec3 pollenDusk = vec3(1.00, 0.78, 0.36);
+              vec3 fireflyNgt = vec3(0.88, 1.00, 0.44);
+              vec3 baseC = mix(mix(pollenNoon, pollenDusk, clamp(uDuskAmt, 0.0, 1.0)), fireflyNgt, clamp(uNightAmt, 0.0, 1.0));
+              col = mix(baseC, vec3(1.00, 0.98, 0.84), clamp(hot * 0.72, 0.0, 0.75));
+            }
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
+      });
+
+      const mesh = new THREE.InstancedMesh(this._sparkleDiscGeo, mat, nM);
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 6;
+      mesh.visible = true;
+
+      const dummy = new THREE.Object3D();
+      const mTileOf = new Int32Array(nM * 2);
+      const coords = [];
+      chosen.forEach((s, idx) => {
+        const w = this.tileWorld(s.x, s.y);
+        const gy = this.getTileGroundY(s.x, s.y);
+        const ox = (this._pRand() - 0.5) * 0.72;
+        const oz = (this._pRand() - 0.5) * 0.72;
+        const oy = mode === 1 ? (0.85 + this._pRand() * 0.95) : (0.90 + this._pRand() * 0.90);
+        const sc = 1.02 + this._pRand() * 0.36;
+        dummy.position.set(w.x + ox, gy + oy, w.z + oz);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(sc);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(idx, dummy.matrix);
+        mTileOf[idx * 2] = s.x;
+        mTileOf[idx * 2 + 1] = s.y;
+        coords.push(`${s.x},${s.y}`);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      this.scene.add(mesh);
+
+      this._biomeMotesMesh = mesh;
+      this._biomeMotesMat = mat;
+      this._biomeMotesSync = { count: nM, biome, scenario: scKey, mode, active: true, opacity: 0.44, phase: 'noon', coords };
+      this._veg.push({
+        meshes: [mesh],
+        tileOf: mTileOf,
+        base: [mesh.instanceMatrix.array.slice()],
+      });
+    } finally {
+      this._phaseRng = null;
+    }
+  }
+
   /** Wave 45：原地翻转冒险圣坛/奇观地光晕状态（未访暖金呼吸 -> 访后柔和青黛静息，零 GPU 分配） */
   _syncShrineAuraState(obj) {
     if (!obj || !this._shrineAuraMesh || !this._shrineAuraIdx) return false;
@@ -13013,7 +13343,7 @@ export class WorldMap {
     if (kind === 'castle') {
       mesh = createCastle('player', data.upgrades || {});
       this._attachCastleTerritoryAura(mesh, 'player');
-      labelText = data.name || '王国城堡';
+      labelText = localizeWorldName(data.name || '王国城堡', 'Kingdom Castle');
       labelY = this._castleLabelY(data.upgrades || {});
       labelColor = '#a8d4ff';
       labelBorder = 'rgba(79,159,255,0.9)';
@@ -13021,14 +13351,14 @@ export class WorldMap {
     else if (kind === 'enemyCastle') {
       mesh = createCastle('enemy', { citadel: true });
       this._attachCastleTerritoryAura(mesh, 'enemy');
-      labelText = data.name || '敌方城堡';
+      labelText = localizeWorldName(data.name || '敌方城堡', 'Dread Citadel');
       labelY = 6.1;
       labelColor = '#ffaca0';
       labelBorder = 'rgba(239,68,68,0.9)';
     }
     else if (kind === 'mine') {
       mesh = createMine(data.mine);
-      labelText = MINES[data.mine].name;
+      labelText = getLang() === 'en' ? (WORLD_MINE_EN[data.mine] || 'Mine') : MINES[data.mine].name;
       labelY = 2.3;
       const mineOwner = data.owner || (data.owned ? 'player' : null);
       // Wave 27：中立未占领矿场暖琥珀微光探索环 + 已占领矿场迎风燕尾阵营旗（全复用预热共享几何体 -> geoΔ=0, texΔ=0）
@@ -13052,7 +13382,9 @@ export class WorldMap {
       glint.scale.setScalar(0.42);
       mesh.add(glint);
       mesh.userData.glintSprite = glint;
-      labelText = { gold: '金币', wood: '木材', ore: '矿石', chest: '宝箱' }[data.res];
+      labelText = getLang() === 'en'
+        ? (WORLD_PICKUP_EN[data.res] || 'Supply')
+        : ({ gold: '金币', wood: '木材', ore: '矿石', chest: '宝箱' }[data.res]);
       labelY = 1.65;
     }
     else if (kind === 'artifact') {
@@ -13081,7 +13413,7 @@ export class WorldMap {
       artGlint.scale.setScalar(0.66);
       mesh.add(artGlint);
       mesh.userData.glintSprite = artGlint;
-      labelText = aDef.name;
+      labelText = getLang() === 'en' ? (WORLD_ARTIFACT_EN[data.art] || 'Relic') : aDef.name;
       labelY = 1.95;
       labelColor = '#e9d5ff';
       labelBorder = 'rgba(192,132,252,0.9)';
@@ -13234,7 +13566,9 @@ export class WorldMap {
         }
         mesh.userData.lighthouseFx = { kind: lk, hub, beamMats, lanternHalo, sweepSprites, seaSweep, seaSweepMat };
       }
-      labelText = data.landmark === 'grail_site' ? '★ 传说圣杯 ★' : lm.name;
+      labelText = getLang() === 'en'
+        ? (WORLD_LANDMARK_EN[data.landmark] || 'Landmark')
+        : (data.landmark === 'grail_site' ? '★ 传说圣杯 ★' : lm.name);
       labelY = data.landmark === 'tower' || data.landmark === 'obelisk' ? 3.2 : (data.landmark === 'dragon_utopia' ? 3.05 : (data.landmark === 'library' ? 2.95 : 2.45));
       labelColor = data.landmark === 'grail_site' || data.landmark === 'dragon_utopia' ? '#fde047' : '#a7f3d0';
       labelBorder = data.landmark === 'dragon_utopia' ? 'rgba(239,68,68,0.92)' : (data.landmark === 'grail_site' ? 'rgba(253,224,71,0.95)' : 'rgba(52,211,153,0.85)');
@@ -13264,7 +13598,9 @@ export class WorldMap {
         camp.position.set(0.55, 0, 0.42);
         mesh.add(camp);
       }
-      labelText = data.name || `${UNITS[mainType].name} x${total}`;
+      labelText = data.name
+        ? localizeWorldName(data.name, data.boss ? 'Dragon Lair' : `${unitName(mainType, UNITS[mainType].name)} x${total}`)
+        : `${unitName(mainType, UNITS[mainType].name)} x${total}`;
       labelY = data.boss ? 3.4 : 2.15;
       labelColor = data.boss ? '#ffd76b' : '#ffb4a8';
       labelBorder = data.boss ? 'rgba(245,158,11,0.95)' : 'rgba(239,68,68,0.88)';
@@ -13274,6 +13610,7 @@ export class WorldMap {
     mesh.userData.tile = { x, y };
     this.scene.add(mesh);
     const label = makeTextSprite(labelText, { scale: 0.85, color: labelColor, border: labelBorder });
+    label.userData.labelText = labelText;
     label.position.set(w.x, w.y + labelY, w.z);
     this.scene.add(label);
     const obj = { kind, x, y, mesh, label, data, baseY: w.y };
@@ -13453,7 +13790,10 @@ export class WorldMap {
     this._syncHeroGroundContact(mesh, gy, 0, this._lastGroundOnBridge);
     this.scene.add(mesh);
     const total = army.reduce((s, a) => s + a.count, 0);
-    const label = makeTextSprite(`${name}\n兵力 ${total}`, { scale: 0.8, color: '#ff8a7a' });
+    const ehDisp = localizeWorldName(name, 'Enemy Lord');
+    const ehLabelTxt = getLang() === 'en' ? `${ehDisp}\nArmy ${total}` : `${ehDisp}\n兵力 ${total}`;
+    const label = makeTextSprite(ehLabelTxt, { scale: 0.8, color: '#ff8a7a' });
+    label.userData.labelText = ehLabelTxt;
     label.position.set(w.x, gy + 2.5, w.z);
     this.scene.add(label);
     const eh = {
@@ -13637,8 +13977,9 @@ export class WorldMap {
     if (!this.heroMesh || !name) return;
     const oldTag = this.heroMesh.children.find(c => c.isSprite);
     if (oldTag) { this.heroMesh.remove(oldTag); disposeObject3D(oldTag); }
-    const shortName = name.split(' · ')[0];
+    const shortName = localizeWorldName(name.split(' · ')[0], 'Ally Hero');
     const tag = makeTextSprite(shortName, { scale: 0.62, color: '#a8d4ff', border: 'rgba(79,159,255,0.9)' });
+    tag.userData.labelText = shortName;
     tag.position.set(0, 2.55, 0);
     tag.visible = !this.showcaseMode;
     this.heroMesh.add(tag);
@@ -13868,12 +14209,14 @@ export class WorldMap {
     }
     if (!obj.label) return;
     const def = LANDMARKS[obj.data.landmark] || { name: '奇观' };
-    const text = `${def.name} ✓`;
+    const baseLmName = getLang() === 'en' ? (WORLD_LANDMARK_EN[obj.data.landmark] || 'Landmark') : def.name;
+    const text = `${baseLmName} ✓`;
     const pos = obj.label.position.clone();
     const vis = obj.label.visible;
     this.scene.remove(obj.label);
     disposeObject3D(obj.label);
     const label = makeTextSprite(text, { scale: 0.78, color: '#86efac', border: 'rgba(74,222,128,0.8)' });
+    label.userData.labelText = text;
     label.position.copy(pos);
     label.visible = vis;
     this.scene.add(label);
@@ -13885,8 +14228,12 @@ export class WorldMap {
     this.scene.remove(obj.label);
     disposeObject3D(obj.label);
     const total = obj.data.stacks.reduce((s, st) => s + st.count, 0);
-    const text = obj.data.name || `${UNITS[obj.data.stacks[0].type].name} x${total}`;
+    const uType = obj.data.stacks[0].type;
+    const text = obj.data.name
+      ? localizeWorldName(obj.data.name, obj.data.boss ? 'Dragon Lair' : `${unitName(uType, UNITS[uType].name)} x${total}`)
+      : `${unitName(uType, UNITS[uType].name)} x${total}`;
     const label = makeTextSprite(text, { scale: 0.85, color: '#ff9a8a' });
+    label.userData.labelText = text;
     const w = this.tileWorld(obj.x, obj.y);
     label.position.set(w.x, w.y + (obj.data.boss ? 3.2 : 2.0), w.z);
     this.scene.add(label);
@@ -14155,6 +14502,8 @@ export class WorldMap {
     this._wetSandSheenSync = null;
     this._pathContrastSync = null;
     this._pathCollarMat = null;
+    this._lastPathCbMode = null;
+    this._lastCamDist = null;
     this._caravelCollectorUpgrade = null;
     this._pierCollectorUpgrade = null;
     this._plazaHearthMesh = null;
@@ -14179,6 +14528,9 @@ export class WorldMap {
     this._lighthouseWaterMesh = null;
     this._lighthouseWaterMat = null;
     this._lighthouseWaterSync = null;
+    this._biomeMotesMesh = null;
+    this._biomeMotesMat = null;
+    this._biomeMotesSync = null;
     this._sanctuaryAuraSync = null;
     this._portalAuraCount = 0;
     this._warlordAuraSync = null;
@@ -14415,7 +14767,9 @@ export class WorldMap {
     this.heroMesh.position.set(w.x, gy, w.z);
     this._syncHeroGroundContact(this.heroMesh, gy, 0, this._lastGroundOnBridge);
     this.scene.add(this.heroMesh);
-    const nameTag = makeTextSprite('我方英雄', { scale: 0.62, color: '#a8d4ff', border: 'rgba(79,159,255,0.9)' });
+    const heroLabelText = getLang() === 'en' ? 'Ally Hero' : '我方英雄';
+    const nameTag = makeTextSprite(heroLabelText, { scale: 0.62, color: '#a8d4ff', border: 'rgba(79,159,255,0.9)' });
+    nameTag.userData.labelText = heroLabelText;
     nameTag.position.set(0, 2.55, 0);
     this.heroMesh.add(nameTag);
     this.hero.mesh = this.heroMesh;
@@ -14442,6 +14796,7 @@ export class WorldMap {
         uDawnImperial: { value: 0.0 },
         uDuskGlow: { value: 0.0 },
         uGroundLuma: { value: 0.55 },
+        uCbMode: { value: isWorldCbMode() ? 1.0 : 0.0 },
       },
       vertexShader: /* glsl */`
         varying vec2 vPos;
@@ -14458,6 +14813,7 @@ export class WorldMap {
         uniform float uDawnImperial;
         uniform float uDuskGlow;
         uniform float uGroundLuma;
+        uniform float uCbMode;
         varying vec2 vPos;
         void main() {
           float ang = atan(vPos.x, vPos.y); // 0 = 正前方 +Z
@@ -14467,13 +14823,15 @@ export class WorldMap {
           float arc = 0.55 + 0.45 * sin(spin * 2.0);
           float ticks = smoothstep(0.90, 0.99, cos(ang * 8.0));
           float frontBoost = smoothstep(0.52, 1.0, cos(ang));
-          // Wave 54：全时段/全地貌（白昼雪地/草甸/焦土/午夜月光）高对比三态罗盘基环（暗墨微描边杜绝雪地泛白，入暮/午夜柔辉自亮）
-          vec3 gold = vec3(1.00, 0.88, 0.34);
-          vec3 cyan = vec3(0.24, 0.86, 1.00);
+          // Wave 54/71：全时段/全地貌 + 实时 Okabe-Ito cb-mode (天空蓝 #56B4E9 / 亮黄 #F0E442 / 休整琥珀 #E69F00) 高对比三态罗盘基环
+          vec3 gold = mix(vec3(1.00, 0.88, 0.34), vec3(0.94, 0.89, 0.26), uCbMode);
+          vec3 cyan = mix(vec3(0.24, 0.86, 1.00), vec3(0.34, 0.71, 0.91), uCbMode);
           vec3 activeCol = mix(cyan, gold, clamp(frontBoost * 0.72 + ticks * 0.48, 0.0, 1.0));
           vec3 restSlate = mix(vec3(0.56, 0.66, 0.78), vec3(0.82, 0.89, 0.96), clamp(frontBoost * 0.55 + ticks * 0.45, 0.0, 1.0));
           float lanternBreath = 0.5 + 0.5 * sin(uTime * 1.65);
-          vec3 sleepAmber = mix(vec3(0.96, 0.56, 0.14), vec3(1.00, 0.84, 0.38), clamp(frontBoost * 0.48 + ticks * 0.38 + lanternBreath * 0.30, 0.0, 1.0));
+          vec3 sleepA0 = mix(vec3(0.96, 0.56, 0.14), vec3(0.90, 0.62, 0.00), uCbMode);
+          vec3 sleepA1 = mix(vec3(1.00, 0.84, 0.38), vec3(0.94, 0.89, 0.26), uCbMode);
+          vec3 sleepAmber = mix(sleepA0, sleepA1, clamp(frontBoost * 0.48 + ticks * 0.38 + lanternBreath * 0.30, 0.0, 1.0));
           vec3 col = mix(restSlate, activeCol, uReady);
           col = mix(col, sleepAmber, uSleep);
           // 亮色雪地/日间草坡启用细微玄墨轮廓边衬，暗夜/焦土适度提亮中心流光
@@ -14627,8 +14985,9 @@ export class WorldMap {
     mesh.position.set(w.x, gy, w.z);
     this._syncHeroGroundContact(mesh, gy, 0, this._lastGroundOnBridge);
     this.scene.add(mesh);
-    const shortName = (hInfo.name || '副英雄').split(' · ')[0];
+    const shortName = localizeWorldName((hInfo.name || '副英雄').split(' · ')[0], 'Ally Scout');
     const tag = makeTextSprite(shortName, { scale: 0.62, color: '#93c5fd', border: 'rgba(79,159,255,0.9)' });
+    tag.userData.labelText = shortName;
     tag.position.set(0, 2.55, 0);
     mesh.add(tag);
     const entry = {
@@ -15154,24 +15513,41 @@ export class WorldMap {
     this._tileHoverRim.visible = true;
   }
 
-  /** Wave 12：将预分配目的地信标战旗精确定位并按意图配色（emerald 走 / gold 拾取与奇观 / crimson 迎战与伏击） */
+  /** Wave 12/71：将预分配目的地信标战旗精确定位并按意图配色（同步 Okabe-Ito cb-mode 1帧热切换：Today 翠青 #009E73 / 交互天青 #56B4E9 / 攻伐朱橙 #D55E00，零 GPU 分配） */
   _positionDestPin(tx, ty, intentHex = 0x4ade80) {
     if (!this._destPinGroup || !this.inBounds(tx, ty)) return;
     const w = this.tileWorld(tx, ty);
     this._destPinGroup.position.set(w.x, w.y, w.z);
     const u = this._destPinGroup.userData;
-    u.flagMat.color.setHex(intentHex);
-    u.flagMat.emissive.setHex(intentHex);
-    u.gemMat.color.setHex(intentHex);
-    u.pinRingMat.color.setHex(intentHex);
+    u.rawIntentHex = intentHex;
+    const dispHex = mapWorldIntentColor(intentHex, isWorldCbMode());
+    u.flagMat.color.setHex(dispHex);
+    u.flagMat.emissive.setHex(dispHex);
+    u.gemMat.color.setHex(dispHex);
+    u.pinRingMat.color.setHex(dispHex);
     this._destPinGroup.visible = true;
   }
 
-  /** Wave 28/55：按当日(皇家鎏金)/次日(暖古铜琥珀)/远日(古铜板岩)/伏击(绯红)分级为路径箭头赋色，配合玄墨领圈全时段高对比可读（零材质新建） */
+  /** Wave 28/55/71：按当日/次日/远日/伏击分级为 3D 路径箭头赋色（标准模式：皇家鎏金/暖古铜琥珀/古铜板岩/绯红；cb-mode：Okabe-Ito 当日 #009E73/#56B4E9 vs 次日 #E69F00 vs 远日/伏击 #D55E00，零材质新建与全时段玄墨领圈高对比） */
   _stylePathDot(dot, tier, intent = 'walk', baseScale = 1.0) {
     const m = dot.material;
+    const cb = isWorldCbMode();
     let col = 0xffdf59, em = 0xd99b18, peakEm = 0xfff8c9, baseInt = 0.56, peakInt = 1.32;
-    if (tier === 'ambush') {
+    if (cb) {
+      if (tier === 'ambush') {
+        col = 0xd55e00; em = 0x9a3412; peakEm = 0xf0e442; baseInt = 0.66; peakInt = 1.42;
+      } else if (tier === 'day1') {
+        if (intent === 'interact') {
+          col = 0x56b4e9; em = 0x0072b2; peakEm = 0xe0f2fe; baseInt = 0.62; peakInt = 1.38;
+        } else {
+          col = 0x009e73; em = 0x007556; peakEm = 0x56b4e9; baseInt = 0.60; peakInt = 1.36;
+        }
+      } else if (tier === 'day2') {
+        col = 0xe69f00; em = 0xb07500; peakEm = 0xf0e442; baseInt = 0.50; peakInt = 1.14;
+      } else {
+        col = 0xd55e00; em = 0x8f3a00; peakEm = 0xfdba74; baseInt = 0.42; peakInt = 0.98;
+      }
+    } else if (tier === 'ambush') {
       col = 0xf43f5e; em = 0xbe123c; peakEm = 0xfda4af; baseInt = 0.62; peakInt = 1.38;
     } else if (tier === 'day1') {
       if (intent === 'interact') {
@@ -15187,8 +15563,10 @@ export class WorldMap {
     m.color.setHex(col);
     m.emissive.setHex(em);
     m.emissiveIntensity = baseInt;
+    m.depthTest = true;
     dot.scale.setScalar(baseScale);
     dot.userData.pathTier = tier;
+    dot.userData.pathIntent = intent;
     dot.userData.baseScale = baseScale;
     dot.userData.emBaseHex = em;
     dot.userData.emPeakHex = peakEm;
@@ -16483,6 +16861,9 @@ export class WorldMap {
         this._lighthouseWaterSync.sweepAngle = +((this.time * 0.78) % (Math.PI * 2)).toFixed(3);
       }
     }
+    if (this._biomeMotesMat?.uniforms?.uTime && this._biomeMotesMesh?.visible) {
+      this._biomeMotesMat.uniforms.uTime.value = this.time;
+    }
     if (this._heroTrailBoost > 0) {
       this._heroTrailBoost = Math.max(0, this._heroTrailBoost - dt);
     }
@@ -16836,7 +17217,36 @@ export class WorldMap {
     if (this.stars?.visible && this.stars.material?.uniforms?.uTime) {
       this.stars.material.uniforms.uTime.value = this.time;
     }
-    // Wave 28/55：经典 HOMM3 行军路径箭头由英雄向目的地战旗流动的明度与呼吸波 + 全时段玄墨领圈对比度自适应（零每帧分配）
+    // Wave 28/55/71：经典 HOMM3 行军路径箭头流动明度波 + 1帧零 GC 实时 cb-mode (Okabe-Ito) 与昼夜对比度自适应
+    const cbNowWorld = isWorldCbMode();
+    if (this._lastPathCbMode !== cbNowWorld) {
+      this._lastPathCbMode = cbNowWorld;
+      if (this.pathDots) {
+        for (const d of this.pathDots) {
+          if (d.userData?.pathTier) {
+            this._stylePathDot(d, d.userData.pathTier, d.userData.pathIntent || 'walk', d.userData.baseScale || 1.0);
+          }
+        }
+      }
+      if (this._destPinGroup?.userData?.flagMat) {
+        const du = this._destPinGroup.userData;
+        const dispHex = mapWorldIntentColor(du.rawIntentHex ?? 0x4ade80, cbNowWorld);
+        du.flagMat.color.setHex(dispHex);
+        du.flagMat.emissive.setHex(dispHex);
+        du.gemMat.color.setHex(dispHex);
+        du.pinRingMat.color.setHex(dispHex);
+      }
+      if (this._queuedGoalMesh?.userData) {
+        const qu = this._queuedGoalMesh.userData;
+        qu.diamond?.material?.color?.setHex(cbNowWorld ? 0x56b4e9 : 0xfde047);
+        qu.diamond?.material?.emissive?.setHex(cbNowWorld ? 0x0072b2 : 0x10b981);
+        qu.halo?.material?.color?.setHex(cbNowWorld ? 0xf0e442 : 0xfef08a);
+        qu.ring?.material?.color?.setHex(cbNowWorld ? 0x009e73 : 0x4ade80);
+      }
+      if (this._guardZoneMesh?.material?.uniforms?.uColor) {
+        this._guardZoneMesh.material.uniforms.uColor.value.setHex(cbNowWorld ? 0xd55e00 : 0xef4444);
+      }
+    }
     if (this.pathDots) {
       const dgP = clamp(this._duskGlow ?? 0, 0, 1);
       const todLift = 1.0 + dgP * 0.24;
@@ -16857,8 +17267,13 @@ export class WorldMap {
         }
       }
       if (!this._pathContrastSync) {
-        this._pathContrastSync = { hasObsidianCollar: true, day1Hex: 0xffdf59, day2Hex: 0xe88743, visibleSteps: 0, duskLift: 1.0, collarOpacity: 0.84 };
+        this._pathContrastSync = { hasObsidianCollar: true, cbMode: false, day1Hex: 0xffdf59, day2Hex: 0xe88743, day3Hex: 0xb8896a, ambushHex: 0xf43f5e, visibleSteps: 0, duskLift: 1.0, collarOpacity: 0.84 };
       }
+      this._pathContrastSync.cbMode = cbNowWorld;
+      this._pathContrastSync.day1Hex = cbNowWorld ? 0x009e73 : 0xffdf59;
+      this._pathContrastSync.day2Hex = cbNowWorld ? 0xe69f00 : 0xe88743;
+      this._pathContrastSync.day3Hex = cbNowWorld ? 0xd55e00 : 0xb8896a;
+      this._pathContrastSync.ambushHex = cbNowWorld ? 0xd55e00 : 0xf43f5e;
       this._pathContrastSync.visibleSteps = visSteps;
       this._pathContrastSync.duskLift = +todLift.toFixed(3);
       this._pathContrastSync.collarOpacity = +(this._pathCollarMat?.opacity || 0).toFixed(3);
@@ -18133,19 +18548,27 @@ export class WorldMap {
         const hTileY = (this.hero && this.tileH?.[this.hero.x]?.[this.hero.y]) ?? 0;
         const rawGndLuma = hBiome === 'ashen' ? 0.34 : (hTileY >= (hBiome === 'highland' ? 1.48 : 1.72) ? 0.92 : 0.60);
         const compGndLuma = clamp(rawGndLuma * (1.0 - dgComp * 0.56), 0.14, 0.94);
+        if (camera && camera.position) {
+          const camFocus = this.heroMesh?.position || _ZERO_XZ;
+          const distNow = Math.hypot(camera.position.x - (camFocus.x || 0), camera.position.y, camera.position.z - (camFocus.z || 0));
+          if (Number.isFinite(distNow) && distNow > 2) this._lastCamDist = clamp(distNow, 8, 45);
+        }
         if (cu?.ringMat?.uniforms?.uTime) cu.ringMat.uniforms.uTime.value = this.time;
         if (cu?.ringMat?.uniforms?.uReady) cu.ringMat.uniforms.uReady.value = cu.readyMix;
         if (cu?.ringMat?.uniforms?.uSleep) cu.ringMat.uniforms.uSleep.value = cu.sleepMix;
         if (cu?.ringMat?.uniforms?.uDuskGlow) cu.ringMat.uniforms.uDuskGlow.value = dgComp;
         if (cu?.ringMat?.uniforms?.uGroundLuma) cu.ringMat.uniforms.uGroundLuma.value = compGndLuma;
+        if (cu?.ringMat?.uniforms?.uCbMode) cu.ringMat.uniforms.uCbMode.value = cbNowWorld ? 1.0 : 0.0;
         const dpH = this._dawnPulse || 0;
         const impH = this._dawnPulseNewWeek ? 1.0 : 0.0;
         if (cu?.ringMat?.uniforms?.uDawnPulse) cu.ringMat.uniforms.uDawnPulse.value = dpH;
         if (cu?.ringMat?.uniforms?.uDawnImperial) cu.ringMat.uniforms.uDawnImperial.value = impH;
         this._heroCompassBase.scale.setScalar(1.0 + dpH * (0.08 + impH * 0.06));
         if (cu?.arrowMat) {
-          cu.arrowMat.color.setHex(0xb4c4d8).lerp(_PARTICLE_COL_TARGET.setHex(0xfde047), Math.max(cu.readyMix, dpH));
-          if (cu.sleepMix > 0.01) cu.arrowMat.color.lerp(_PARTICLE_COL_TARGET.setHex(0xf59e0b), cu.sleepMix);
+          const arrowReadyHex = cbNowWorld ? 0x56b4e9 : 0xfde047;
+          const arrowSleepHex = cbNowWorld ? 0xe69f00 : 0xf59e0b;
+          cu.arrowMat.color.setHex(0xb4c4d8).lerp(_PARTICLE_COL_TARGET.setHex(arrowReadyHex), Math.max(cu.readyMix, dpH));
+          if (cu.sleepMix > 0.01) cu.arrowMat.color.lerp(_PARTICLE_COL_TARGET.setHex(arrowSleepHex), cu.sleepMix);
           if (dpH > 0.02) cu.arrowMat.color.lerp(_PARTICLE_COL_TARGET.setHex(impH > 0.5 ? 0xfffbeb : 0xfef08a), dpH * 0.75);
           const activeOp = 0.80 + 0.16 * Math.sin(this.time * 3.2);
           const restOp = 0.46 + 0.06 * Math.sin(this.time * 1.4);
@@ -18154,9 +18577,10 @@ export class WorldMap {
           cu.arrowMat.opacity = clamp(baseOp + (sleepOp - baseOp) * cu.sleepMix + dgComp * 0.06 + dpH * 0.24, 0, 1);
         }
         if (!this._heroCompassSync) {
-          this._heroCompassSync = { state: 'ready', readyMix: 1, sleepMix: 0, duskGlow: 0, groundLuma: 0.6, arrowOpacity: 0.8 };
+          this._heroCompassSync = { state: 'ready', cbMode: false, readyMix: 1, sleepMix: 0, duskGlow: 0, groundLuma: 0.6, arrowOpacity: 0.8 };
         }
         this._heroCompassSync.state = this._heroCompassState;
+        this._heroCompassSync.cbMode = cbNowWorld;
         this._heroCompassSync.readyMix = this._heroCompassReadyMix;
         this._heroCompassSync.sleepMix = this._heroCompassSleepMix;
         this._heroCompassSync.duskGlow = +dgComp.toFixed(3);
