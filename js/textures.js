@@ -13,15 +13,19 @@ export function makeDetailTexture(repeat = 48) {
   const ctx = cv.getContext('2d');
   ctx.fillStyle = '#ebe9e1';
   ctx.fillRect(0, 0, S, S);
-  // 1) 多尺度手绘水彩斑块（可无缝平铺包裹，营造真实奇幻手绘地表起伏与明暗肌理）
+  // 1) 多尺度手绘水彩斑块（完整 3×3 环面包裹含四角接缝，彻底消除近景平铺接痕）
   let seed = 1337;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
   const drawTiled = (fn, x, y, pad) => {
-    fn(x, y);
-    if (x < pad) fn(x + S, y);
-    if (x > S - pad) fn(x - S, y);
-    if (y < pad) fn(x, y + S);
-    if (y > S - pad) fn(x, y - S);
+    const xs = [x];
+    if (x < pad) xs.push(x + S);
+    if (x > S - pad) xs.push(x - S);
+    const ys = [y];
+    if (y < pad) ys.push(y + S);
+    if (y > S - pad) ys.push(y - S);
+    for (let ix = 0; ix < xs.length; ix++) {
+      for (let iy = 0; iy < ys.length; iy++) fn(xs[ix], ys[iy]);
+    }
   };
   for (let i = 0; i < 280; i++) {
     const x = rnd() * S, y = rnd() * S, r = 16 + rnd() * 44;
@@ -36,7 +40,7 @@ export function makeDetailTexture(repeat = 48) {
       ctx.fillRect(px - r, py - r, r * 2, r * 2);
     }, x, y, r);
   }
-  // 2) 斜向手绘草丝/砂砾细笔触（高低光双层，拉升俯视视角下的地表精致度）
+  // 2) 斜向手绘草丝/砂砾细笔触（全边包裹防边缘截断，拉升近景与俯视地表精致度）
   for (let i = 0; i < 4800; i++) {
     const x = rnd() * S, y = rnd() * S;
     const dark = rnd() < 0.46;
@@ -44,7 +48,11 @@ export function makeDetailTexture(repeat = 48) {
     ctx.fillStyle = `rgba(${v},${Math.min(255, v + 3)},${Math.max(0, v - 3)},${dark ? 0.48 : 0.44})`;
     const w = rnd() < 0.35 ? 5 : 2;
     const h = rnd() < 0.45 ? 3 : 2;
-    ctx.fillRect(x, y, w, h);
+    if (x > S - w || y > S - h) {
+      drawTiled((px, py) => ctx.fillRect(px, py, w, h), x, y, Math.max(w, h) + 1);
+    } else {
+      ctx.fillRect(x, y, w, h);
+    }
   }
   // 3) 细腻弧形手绘草簇纹 + 柔光微砾点缀（增强魔兽/英雄无敌绘本感，保持零平铺接缝）
   ctx.lineWidth = 1.35;
@@ -84,6 +92,7 @@ export function makeDetailTexture(repeat = 48) {
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeat, repeat);
+  tex.anisotropy = 4;
   tex.userData.shared = true;
   _SHARED_TEX_CACHE.set(key, tex);
   return tex;
@@ -703,12 +712,17 @@ export function makeNaturalRockTexture(baseHex = '#7c827b', darkHex = '#484e48')
   ctx.fillRect(0, 0, S, S);
   let seed = 8821;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  // 完整 3×3 环面无缝平铺（含四角对角包裹，杜绝任何近景峭壁/巨石接缝）
   const drawTiled = (fn, x, y, pad) => {
-    fn(x, y);
-    if (x < pad) fn(x + S, y);
-    if (x > S - pad) fn(x - S, y);
-    if (y < pad) fn(x, y + S);
-    if (y > S - pad) fn(x, y - S);
+    const xs = [x];
+    if (x < pad) xs.push(x + S);
+    if (x > S - pad) xs.push(x - S);
+    const ys = [y];
+    if (y < pad) ys.push(y + S);
+    if (y > S - pad) ys.push(y - S);
+    for (let ix = 0; ix < xs.length; ix++) {
+      for (let iy = 0; iy < ys.length; iy++) fn(xs[ix], ys[iy]);
+    }
   };
   // 1) 无接缝水彩风化色斑与受光岩面
   for (let i = 0; i < 160; i++) {
@@ -752,17 +766,23 @@ export function makeNaturalRockTexture(baseHex = '#7c827b', darkHex = '#484e48')
       ctx.stroke();
     }, x0, y0, 76);
   }
-  // 3) 花岗岩微晶矿物颗粒（冷暖细砾点缀）
+  // 3) 花岗岩微晶矿物颗粒（冷暖细砾全边无缝包裹点缀）
   for (let i = 0; i < 640; i++) {
     const x = rnd() * S, y = rnd() * S, r = 0.8 + rnd() * 1.6;
     ctx.globalAlpha = rnd() < 0.5 ? 0.24 : 0.20;
     ctx.fillStyle = rnd() < 0.54 ? 'rgba(242,240,232,0.9)' : darkHex;
-    ctx.fillRect(x, y, r * 1.4, r);
+    const rw = r * 1.4;
+    if (x > S - rw || y > S - r) {
+      drawTiled((px, py) => ctx.fillRect(px, py, rw, r), x, y, rw + 1);
+    } else {
+      ctx.fillRect(x, y, rw, r);
+    }
   }
   ctx.globalAlpha = 1;
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   tex.userData.shared = true;
   _SHARED_TEX_CACHE.set(key, tex);
   return tex;

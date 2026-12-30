@@ -3463,9 +3463,17 @@ export function makeSiegeGateArchModel() {
     g.add(
       pbrPart(cylGeo(0.024, 0.024, 0.27, 6), ironMat, -0.32, 1.93, gz, 0, 0, 0, false),
       pbrPart(octGeo(0.026), goldMat, -0.37, 1.85, gz, 0, 0, 0, false),
+      pbrPart(octGeo(0.024), ironMat, -0.37, 2.01, gz, 0, 0, 0, false), // 上横梁锻铁铆钉
       // 向下锻铁护座 + 精钢寒光闸门尖齿（底端严格位于 y = 1.67 > 1.65！）
       pbrPart(cylGeo(0.036, 0.032, 0.04, 6), ironMat, -0.32, 1.80, gz, 0, 0, 0, false),
       pbrPart(coneGeo(0.042, 0.145, 4), steelMat, -0.32, 1.745, gz, Math.PI, Math.PI / 4, 0, false)
+    );
+  }
+  // 闸门格栅锻铁交叉加强斜撑（严格位于 y = 1.93，100% 保持门洞净空 obstructed = 0）
+  for (const xz of [-0.625, -0.125, 0.125, 0.625]) {
+    g.add(
+      pbrPart(boxGeo(0.036, 0.22, 0.028), ironMat, -0.33, 1.93, xz,  0.86, 0, 0, false),
+      pbrPart(boxGeo(0.036, 0.22, 0.028), ironMat, -0.33, 1.93, xz, -0.86, 0, 0, false)
     );
   }
 
@@ -3530,9 +3538,23 @@ export function makeSiegeGateArchModel() {
     );
     const fl = pbrPart(coneGeo(0.072, 0.22, 6), flameOuter, -0.19, 0.42, 0, 0, 0, 0.10, false);
     const cr = pbrPart(octGeo(0.048), flameCore, -0.185, 0.38, 0, 0, 0.4, 0, false);
-    fl.userData.lamp = cr.userData.lamp = true;
-    tGrp.add(fl, cr);
+    const emb1 = pbrPart(octGeo(0.034), flameOuter, -0.17, 0.31, -0.04, 0.2, 0.3, 0, false);
+    const emb2 = pbrPart(octGeo(0.032), flameCore,  -0.17, 0.31,  0.04, -0.2, 0.5, 0, false);
+    fl.userData.lamp = cr.userData.lamp = emb1.userData.lamp = emb2.userData.lamp = true;
+    tGrp.add(fl, cr, emb1, emb2);
     g.add(tGrp);
+  }
+  // 门柱外侧扶壁暖光壁挂炭火盆（严守门洞净空，仅位于 z = ±1.44 扶壁外缘）
+  for (const ez of [-1.44, 1.44]) {
+    g.add(
+      pbrPart(boxGeo(0.14, 0.038, 0.048), ironMat, -0.58, 0.94, ez, 0, 0, 0, false),
+      pbrPart(cylGeo(0.072, 0.046, 0.09, 6), ironMat, -0.65, 1.00, ez, 0, 0, 0, false),
+      pbrPart(torusGeo(0.074, 0.014, 5, 12), goldMat, -0.65, 1.045, ez, Math.PI / 2, 0, 0, false)
+    );
+    const coalA = pbrPart(octGeo(0.056), flameOuter, -0.65, 1.08, ez, 0, 0.3, 0, false);
+    const coalB = pbrPart(octGeo(0.036), flameCore,  -0.65, 1.11, ez, 0, 0.7, 0, false);
+    coalA.userData.lamp = coalB.userData.lamp = true;
+    g.add(coalA, coalB);
   }
 
   g.userData.siegeGateArch = true;
@@ -3793,15 +3815,40 @@ export function makeSiegeFortressKeepModel() {
     );
   }
 
-  // 3) 凹嵌铁箍橡木堡门 + 3 扇主立面尖顶哥特暖橙发光彩窗（Lancet Windows, userData.lamp = true）
+  // 3) 凹嵌铁箍铆钉交叉横梁橡木堡门 + 暖光壁挂炭火盆 + 3 扇主立面尖顶哥特暖橙发光彩窗（Lancet Windows, userData.lamp = true）
   g.add(
     pbrPart(boxGeo(0.22, 1.66, 1.24), stoneTrim, -1.94, 1.54, 0),
     pbrPart(boxGeo(0.18, 1.48, 0.96), woodMat, -1.98, 1.46, 0),
     pbrPart(boxGeo(0.06, 0.10, 0.98), ironMat, -2.07, 1.12, 0, 0, 0, 0, false),
     pbrPart(boxGeo(0.06, 0.10, 0.98), ironMat, -2.07, 1.56, 0, 0, 0, 0, false),
     pbrPart(boxGeo(0.06, 0.10, 0.98), ironMat, -2.07, 1.98, 0, 0, 0, 0, false),
-    pbrPart(boxGeo(0.06, 1.46, 0.08), ironMat, -2.07, 1.46, 0, 0, 0, 0, false)
+    pbrPart(boxGeo(0.06, 1.46, 0.08), ironMat, -2.07, 1.46, 0, 0, 0, 0, false),
+    // 堡门斜向锻铁交叉撑条 + 双重拉环
+    pbrPart(boxGeo(0.045, 0.62, 0.065), ironMat, -2.08, 1.34,  0.24,  0.74, 0, 0, false),
+    pbrPart(boxGeo(0.045, 0.62, 0.065), ironMat, -2.08, 1.34, -0.24, -0.74, 0, 0, false),
+    pbrPart(boxGeo(0.045, 0.62, 0.065), ironMat, -2.08, 1.78,  0.24, -0.74, 0, 0, false),
+    pbrPart(boxGeo(0.045, 0.62, 0.065), ironMat, -2.08, 1.78, -0.24,  0.74, 0, 0, false),
+    pbrPart(torusGeo(0.085, 0.018, 6, 12), goldMat, -2.11, 1.44, -0.22, 0, Math.PI / 2, 0, false),
+    pbrPart(torusGeo(0.085, 0.018, 6, 12), goldMat, -2.11, 1.44,  0.22, 0, Math.PI / 2, 0, false)
   );
+  // 12 枚锻铁方锥门钉（沿三道横铁箍整齐排布）
+  for (const dy of [1.12, 1.56, 1.98]) {
+    for (const dz of [-0.38, -0.14, 0.14, 0.38]) {
+      g.add(pbrPart(octGeo(0.032), ironMat, -2.11, dy, dz, 0, 0, 0, false));
+    }
+  }
+  // 4 盏攻城面门侧及扶壁壁挂暖光炭火壁灯（Warm glowing wall-sconce embers, userData.lamp = true）
+  for (const [sx, sy, sz] of [[-2.04, 1.80, -0.76], [-2.04, 1.80, 0.76], [-2.30, 2.08, -2.35], [-2.30, 2.08, 2.35]]) {
+    g.add(
+      pbrPart(boxGeo(0.18, 0.045, 0.055), ironMat, sx - 0.08, sy, sz, 0, 0, 0, false),
+      pbrPart(cylGeo(0.095, 0.060, 0.12, 6), ironMat, sx - 0.17, sy + 0.08, sz, 0, 0, 0, false),
+      pbrPart(torusGeo(0.096, 0.018, 5, 12), goldMat, sx - 0.17, sy + 0.14, sz, Math.PI / 2, 0, 0, false)
+    );
+    const sEmber = pbrPart(coneGeo(0.082, 0.22, 6), winGlow, sx - 0.17, sy + 0.24, sz, 0, 0, 0, false);
+    const sCore  = pbrPart(octGeo(0.052), winCore, sx - 0.17, sy + 0.19, sz, 0, 0.4, 0, false);
+    sEmber.userData.lamp = sCore.userData.lamp = true;
+    g.add(sEmber, sCore);
+  }
   const addLancetWindow = (wx, wy, wz, sc = 1) => {
     const wg = new THREE.Group();
     wg.position.set(wx, wy, wz);
