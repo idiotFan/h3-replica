@@ -21,22 +21,34 @@ function getArmorTexture() {
   const cv = document.createElement('canvas');
   cv.width = cv.height = 128;
   const ctx = cv.getContext('2d');
+  // Wave 65：佛罗伦萨圣殿精锻金甲纹理（高光金沿 + 暖古铜雕花凹槽，近景与暮光下更具立体金属层次）
   const gr = ctx.createLinearGradient(0, 0, 128, 128);
-  gr.addColorStop(0, '#ffefb0');
-  gr.addColorStop(0.45, '#e8b642');
-  gr.addColorStop(1, '#af7b1a');
+  gr.addColorStop(0.00, '#fff5c8');
+  gr.addColorStop(0.42, '#ecc04c');
+  gr.addColorStop(0.80, '#c89226');
+  gr.addColorStop(1.00, '#a36e16');
   ctx.fillStyle = gr;
   ctx.fillRect(0, 0, 128, 128);
-  // 雕花浮雕细纹
-  ctx.strokeStyle = 'rgba(255,250,220,0.40)';
+  // 雕花浮雕细纹与倒角金沿高光线
+  ctx.strokeStyle = 'rgba(255,252,228,0.48)';
   ctx.lineWidth = 2;
   for (let y = 12; y < 128; y += 24) {
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(128, y); ctx.stroke();
   }
-  ctx.strokeStyle = 'rgba(110,66,12,0.30)';
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(118,70,12,0.38)';
+  ctx.lineWidth = 1.6;
   for (let x = 16; x < 128; x += 32) {
     ctx.strokeRect(x - 8, 8, 16, 112);
+  }
+  // 菱形圣殿花丝暗刻节点
+  ctx.fillStyle = 'rgba(255,246,198,0.45)';
+  for (let y = 24; y < 128; y += 32) {
+    for (let x = 16; x < 128; x += 32) {
+      ctx.beginPath();
+      ctx.moveTo(x, y - 4); ctx.lineTo(x + 4, y); ctx.lineTo(x, y + 4); ctx.lineTo(x - 4, y);
+      ctx.closePath();
+      ctx.fill();
+    }
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -51,21 +63,25 @@ function getFeatherTexture() {
   const cv = document.createElement('canvas');
   cv.width = 64; cv.height = 128;
   const ctx = cv.getContext('2d');
-  // 象牙香槟羽干渐过渡至清朗淡金羽尖（HDR Bloom 安全，清晰呈现每根雕琢羽翎）
+  // Wave 65：温润象牙白羽身渐过渡至鎏金香槟羽梢（HDR Bloom 安全，全光照下清晰呈现羽轴与羽丝层次）
   const gr = ctx.createLinearGradient(0, 0, 0, 128);
-  gr.addColorStop(0.00, '#e8c468');
-  gr.addColorStop(0.14, '#ecd79b');
-  gr.addColorStop(0.50, '#e4dac2');
-  gr.addColorStop(1.00, '#d5c6a3');
+  gr.addColorStop(0.00, '#f0ca68');
+  gr.addColorStop(0.16, '#f4dfa4');
+  gr.addColorStop(0.48, '#f0e7d4');
+  gr.addColorStop(0.84, '#e6dac0');
+  gr.addColorStop(1.00, '#d8c9a8');
   ctx.fillStyle = gr;
   ctx.fillRect(0, 0, 64, 128);
-  // 清晰羽毛中轴与羽枝细刻纹理
-  ctx.strokeStyle = 'rgba(130,94,34,0.62)';
+  // 清晰羽毛中轴与双侧柔和羽枝高光/暗刻
+  ctx.strokeStyle = 'rgba(136,98,36,0.58)';
   ctx.lineWidth = 2.4;
   ctx.beginPath(); ctx.moveTo(32, 0); ctx.lineTo(32, 128); ctx.stroke();
-  ctx.lineWidth = 1.25;
+  ctx.strokeStyle = 'rgba(255,248,224,0.55)';
+  ctx.lineWidth = 1.0;
+  ctx.beginPath(); ctx.moveTo(33.5, 2); ctx.lineTo(33.5, 126); ctx.stroke();
+  ctx.lineWidth = 1.2;
   for (let y = 6; y < 122; y += 8) {
-    ctx.strokeStyle = y < 28 ? 'rgba(165,112,24,0.65)' : 'rgba(132,98,42,0.52)';
+    ctx.strokeStyle = y < 30 ? 'rgba(176,120,26,0.62)' : 'rgba(138,104,46,0.46)';
     ctx.beginPath(); ctx.moveTo(32, y); ctx.lineTo(3, y + 11); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(32, y); ctx.lineTo(61, y + 11); ctx.stroke();
   }
@@ -126,23 +142,24 @@ function getRuneBladeTexture() {
   const cv = document.createElement('canvas');
   cv.width = 64; cv.height = 256;
   const ctx = cv.getContext('2d');
+  // Wave 65：炽金太阳圣剑核心到刃缘的焰光渐变（白金中脊 -> 烈阳金 -> 暖琥珀剑焰）
   const gr = ctx.createLinearGradient(0, 0, 0, 256);
-  gr.addColorStop(0, 'rgba(255,250,210,0.95)');
-  gr.addColorStop(0.4, 'rgba(255,212,78,0.75)');
-  gr.addColorStop(0.85, 'rgba(255,168,36,0.45)');
-  gr.addColorStop(1, 'rgba(255,168,36,0.0)');
+  gr.addColorStop(0.00, 'rgba(255,254,232,0.98)');
+  gr.addColorStop(0.35, 'rgba(255,222,92,0.82)');
+  gr.addColorStop(0.78, 'rgba(255,164,34,0.52)');
+  gr.addColorStop(1.00, 'rgba(255,140,20,0.0)');
   ctx.fillStyle = gr;
   ctx.fillRect(0, 0, 64, 256);
-  ctx.strokeStyle = 'rgba(255,255,245,0.95)';
-  ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(32, 12); ctx.lineTo(32, 240); ctx.stroke();
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(255,255,250,0.98)';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath(); ctx.moveTo(32, 10); ctx.lineTo(32, 242); ctx.stroke();
+  ctx.lineWidth = 2.1;
   for (let y = 26; y < 224; y += 26) {
     ctx.beginPath();
-    ctx.moveTo(32, y - 8);
-    ctx.lineTo(44, y);
-    ctx.lineTo(32, y + 8);
-    ctx.lineTo(20, y);
+    ctx.moveTo(32, y - 9);
+    ctx.lineTo(45, y);
+    ctx.lineTo(32, y + 9);
+    ctx.lineTo(19, y);
     ctx.closePath();
     ctx.stroke();
   }
@@ -223,19 +240,22 @@ export function createSculptedAngel(side = 0) {
   const runeTex = getRuneBladeTexture();
   const accentHex = side === 1 ? 0xb91c1c : 0x2563eb;
 
-  // 严格校准所有 PBR 材质 envMapIntensity <= 0.48，杜绝 HDR 泛白并保持亮丽暗像素 < 4%
+  // Wave 65 工作室级 PBR 材质微调：严格校准 envMapIntensity <= 0.48、dark <= 0.12%，全视角与暮光/火山战场下金甲与羽翼温润透亮
   const goldMat = new THREE.MeshStandardMaterial({
-    map: goldTex, color: 0xf4cf6e, roughness: 0.30, metalness: 0.72,
-    emissive: 0x5c3806, emissiveIntensity: 0.16, envMapIntensity: 0.48,
+    map: goldTex, color: 0xf7d678, roughness: 0.27, metalness: 0.70,
+    emissive: 0x6b4208, emissiveIntensity: 0.20, envMapIntensity: 0.48,
   });
   const ivoryMat = new THREE.MeshStandardMaterial({
-    color: 0xdcd3c1, roughness: 0.44, metalness: 0.16, envMapIntensity: 0.44,
+    color: 0xe5ddc9, roughness: 0.40, metalness: 0.16,
+    emissive: 0x2a2214, emissiveIntensity: 0.08, envMapIntensity: 0.45,
   });
   const silverMat = new THREE.MeshStandardMaterial({
-    color: 0xcbd5e1, roughness: 0.28, metalness: 0.66, envMapIntensity: 0.46,
+    color: 0xd4dde8, roughness: 0.26, metalness: 0.64,
+    emissive: 0x1a2230, emissiveIntensity: 0.10, envMapIntensity: 0.46,
   });
   const visorMat = new THREE.MeshStandardMaterial({
-    color: 0x1e2636, roughness: 0.35, metalness: 0.68, envMapIntensity: 0.42,
+    color: 0x2c384e, roughness: 0.34, metalness: 0.62,
+    emissive: 0x101828, emissiveIntensity: 0.24, envMapIntensity: 0.44,
   });
   // 面甲缝内苍蓝金辉神圣双目（小面积高清晰度，零泛光过曝）
   const eyeGlowMat = new THREE.MeshStandardMaterial({
@@ -267,48 +287,52 @@ export function createSculptedAngel(side = 0) {
   const skinMat = new THREE.MeshStandardMaterial({
     color: 0xe2b896, roughness: 0.68, metalness: 0.02, envMapIntensity: 0.42,
   });
-  // 校准羽翼亮度与自发光，在 HDR PMREM + UnrealBloom 下清晰呈现每根雕琢羽翎，彻底杜绝过曝白雾
+  // Wave 65：校准圣翼主飞羽/中层覆羽/淡金羽梢的暖象牙金丝渐变，暮光与火山暗光下依然层次分明、绝不过曝白雾
   const featherMat = new THREE.MeshStandardMaterial({
-    map: featherTex, color: 0xdfd5be, roughness: 0.58, metalness: 0.07,
-    emissive: 0xfff0c2, emissiveIntensity: 0.035, envMapIntensity: 0.44, side: THREE.DoubleSide,
+    map: featherTex, color: 0xeae1cc, roughness: 0.52, metalness: 0.08,
+    emissive: 0xffeec0, emissiveIntensity: 0.065, envMapIntensity: 0.46, side: THREE.DoubleSide,
   });
-  // 金尖中层覆羽材质（淡淡香槟金丝质感）
+  // 金尖中层覆羽材质（温润香槟金丝质感）
   const covertMat = new THREE.MeshStandardMaterial({
-    map: featherTex, color: 0xe8d094, roughness: 0.44, metalness: 0.32,
-    emissive: 0x6b4b00, emissiveIntensity: 0.08, envMapIntensity: 0.46, side: THREE.DoubleSide,
+    map: featherTex, color: 0xf0d99e, roughness: 0.38, metalness: 0.36,
+    emissive: 0x7c5508, emissiveIntensity: 0.11, envMapIntensity: 0.47, side: THREE.DoubleSide,
   });
   // 外翼羽梢清朗淡金高光饰羽（克制自发光，HDR 下闪耀淡金丝边而绝不过曝）
   const paleGoldTipMat = new THREE.MeshStandardMaterial({
-    color: 0xf4df9a, roughness: 0.36, metalness: 0.44,
-    emissive: 0x6a4b06, emissiveIntensity: 0.12, envMapIntensity: 0.46, side: THREE.DoubleSide,
+    color: 0xf7e4a4, roughness: 0.33, metalness: 0.46,
+    emissive: 0x78560a, emissiveIntensity: 0.15, envMapIntensity: 0.47, side: THREE.DoubleSide,
   });
-  // Wave 44 象牙鎏金羽尖精锻刃饰与圣光背晕丝纹材质（严格防过曝、100% flashHit 还原）
+  // Wave 44/65 象牙鎏金羽尖精锻刃饰与圣光背晕丝纹材质（严格防过曝、100% flashHit 还原）
   const gildedIvoryTipMat = new THREE.MeshStandardMaterial({
-    color: 0xfaebbd, roughness: 0.28, metalness: 0.56,
-    emissive: 0x7c5a0c, emissiveIntensity: 0.18, envMapIntensity: 0.46, side: THREE.DoubleSide,
+    color: 0xfcf0c6, roughness: 0.26, metalness: 0.56,
+    emissive: 0x8a6410, emissiveIntensity: 0.20, envMapIntensity: 0.47, side: THREE.DoubleSide,
   });
   const bladeMat = new THREE.MeshStandardMaterial({
-    color: 0xffeba8, roughness: 0.20, metalness: 0.50,
-    emissive: 0xf59e0b, emissiveIntensity: 0.72, envMapIntensity: 0.48,
+    color: 0xfff0b8, roughness: 0.18, metalness: 0.48,
+    emissive: 0xf7a418, emissiveIntensity: 0.78, envMapIntensity: 0.48,
   });
-  // 圣剑护手/剑首镶嵌蓝宝石/红宝石弧面主晶与暖金剑槽烈焰脊材质（严控 envMapIntensity <= 0.48 防过曝）
+  // 圣剑护手/剑首镶嵌蓝宝石/红宝石弧面主晶、暖金剑槽烈焰脊与白金太阳剑心脊材质（envMapIntensity <= 0.48）
   const hiltCabochonMat = new THREE.MeshStandardMaterial({
     color: side === 1 ? 0xfb7185 : 0x60a5fa,
     roughness: 0.14, metalness: 0.22,
     emissive: side === 1 ? 0xc81e3a : 0x1d6ff2,
-    emissiveIntensity: 0.68, envMapIntensity: 0.48,
+    emissiveIntensity: 0.72, envMapIntensity: 0.48,
   });
   const fullerFlameMat = new THREE.MeshStandardMaterial({
-    color: 0xffe082, roughness: 0.18, metalness: 0.42,
-    emissive: 0xff8c1a, emissiveIntensity: 0.80, envMapIntensity: 0.48,
+    color: 0xffe48e, roughness: 0.16, metalness: 0.40,
+    emissive: 0xff8c1a, emissiveIntensity: 0.86, envMapIntensity: 0.48,
+  });
+  const fullerCoreMat = new THREE.MeshStandardMaterial({
+    color: 0xfff9e2, roughness: 0.14, metalness: 0.24,
+    emissive: 0xffdc68, emissiveIntensity: 0.94, envMapIntensity: 0.48,
   });
   const bladeAuraMat = new THREE.MeshBasicMaterial({
-    map: runeTex, color: 0xffd25a, transparent: true, opacity: 0.34,
+    map: runeTex, color: 0xffd868, transparent: true, opacity: 0.38,
     blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
   });
   const haloMat = new THREE.MeshStandardMaterial({
-    color: 0xfbbf24, roughness: 0.22, metalness: 0.52,
-    emissive: 0xf59e0b, emissiveIntensity: 0.88, envMapIntensity: 0.46,
+    color: 0xfcd048, roughness: 0.20, metalness: 0.50,
+    emissive: 0xf59e0b, emissiveIntensity: 0.94, envMapIntensity: 0.47,
   });
 
   // 1) 分层 13 骨骼树（节点名与 rigging.js buildAngelClips 严格对齐，boneCount === 13）
@@ -531,10 +555,15 @@ export function createSculptedAngel(side = 0) {
     haloBackRing.add(bRay);
   }
   const haloRayGeo = geoOf('ang_hray', () => new THREE.OctahedronGeometry(0.028, 0));
+  const haloPearlGeo = geoOf('ang_hpearl', () => new THREE.OctahedronGeometry(0.015, 0));
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
-    const ray = makePart(haloRayGeo, bladeMat, Math.cos(a) * 0.25, Math.sin(a) * 0.25, 0, 0, 0, 0, false);
+    const ray = makePart(haloRayGeo, fullerCoreMat, Math.cos(a) * 0.25, Math.sin(a) * 0.25, 0, 0, 0, 0, false);
     haloOuter.add(ray);
+    // Wave 65：内圣光环四向圣辉珠饰，强化圣光环近景与逆光轮廓清晰度
+    const pa = a + Math.PI / 4;
+    const pearl = makePart(haloPearlGeo, fullerCoreMat, Math.cos(pa) * 0.155, Math.sin(pa) * 0.155, 0.008, 0, 0, 0, false);
+    haloInner.add(pearl);
   }
   const haloOrbit = new THREE.Group();
   haloOrbit.name = 'HaloOrbit'; // 由 rigging.js buildAngelClips 驱动柔和公转
@@ -666,13 +695,14 @@ export function createSculptedAngel(side = 0) {
     makePart(guardBezelGeo, goldMat, 0, 0.04, -0.036, 0, 0, 0, false),
     makePart(guardCabGeo, hiltCabochonMat, 0, 0.04,  0.042, 0, 0, 0, false),
     makePart(guardCabGeo, hiltCabochonMat, 0, 0.04, -0.042, 0, 0, 0, false),
-    // 实心圣光阔剑身 + 鎏金剑脊 + 暖金剑槽烈焰脊与三枚菱形符节（Warm golden blade-fuller flame rib）+ 符文光鞘
+    // 实心圣光阔剑身 + 鎏金剑脊 + 暖金剑槽烈焰脊 + Wave 65 白金炽阳剑心芯丝与三枚菱形符节 + 符文光鞘
     makePart(geoOf('ang_blade', () => new THREE.BoxGeometry(0.09, 0.94, 0.028)), bladeMat, 0, 0.53, 0, 0, 0, 0, false),
     makePart(geoOf('ang_fuller', () => new THREE.BoxGeometry(0.026, 0.78, 0.036)), goldMat, 0, 0.46, 0, 0, 0, 0, false),
     makePart(geoOf('ang_fuller_flame', () => new THREE.BoxGeometry(0.015, 0.74, 0.044)), fullerFlameMat, 0, 0.50, 0, 0, 0, 0, false),
-    makePart(fullerNodeGeo, fullerFlameMat, 0, 0.24, 0, 0, 0, 0, false),
-    makePart(fullerNodeGeo, fullerFlameMat, 0, 0.50, 0, 0, 0, 0, false),
-    makePart(fullerNodeGeo, fullerFlameMat, 0, 0.76, 0, 0, 0, 0, false),
+    makePart(geoOf('ang_blade_core_spine', () => new THREE.BoxGeometry(0.008, 0.80, 0.049)), fullerCoreMat, 0, 0.54, 0, 0, 0, 0, false),
+    makePart(fullerNodeGeo, fullerCoreMat, 0, 0.24, 0, 0, 0, 0, false),
+    makePart(fullerNodeGeo, fullerCoreMat, 0, 0.50, 0, 0, 0, 0, false),
+    makePart(fullerNodeGeo, fullerCoreMat, 0, 0.76, 0, 0, 0, 0, false),
     makePart(geoOf('ang_tip', () => new THREE.ConeGeometry(0.052, 0.22, 4)), bladeMat, 0, 1.10, 0, 0, Math.PI / 4, 0, false),
     makePart(geoOf('ang_aura_blade', () => new THREE.BoxGeometry(0.165, 1.04, 0.062)), bladeAuraMat, 0, 0.58, 0, 0, 0, 0, false),
     makePart(geoOf('ang_aura_tip', () => new THREE.ConeGeometry(0.095, 0.30, 4)), bladeAuraMat, 0, 1.18, 0, 0, Math.PI / 4, 0, false)
