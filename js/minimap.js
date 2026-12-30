@@ -1872,6 +1872,91 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     c.restore();
     heroAvoidPts.push({ x: hx, y: hy, rx: 18, ry: 16, w: 90 });
   }
+  // 5c) Wave 29：全屏战略沙盘 (>=260px) 双端均已探明星界传送门弯曲紫青奥术虚线连接弧（任一端仍在战争迷雾下严格隐藏，绝不透雾！）
+  let portalLinkArcsDrawn = 0;
+  if (Math.min(W, H) >= 260 && world.objects) {
+    const portals = [];
+    for (const o of world.objects.values()) {
+      if (o.kind !== 'landmark') continue;
+      const lk = o.data?.landmark || '';
+      if (lk === 'portal_a' || lk === 'portal_b' || lk.includes('portal')) {
+        portals.push(o);
+      }
+    }
+    const pairs = [];
+    const pA = portals.find(o => o.data?.landmark === 'portal_a');
+    const pB = portals.find(o => o.data?.landmark === 'portal_b');
+    if (pA && pB) {
+      pairs.push([pA, pB]);
+    } else if (portals.length >= 2) {
+      for (let pi = 0; pi + 1 < portals.length; pi += 2) pairs.push([portals[pi], portals[pi + 1]]);
+    }
+    if (pairs.length) {
+      c.save();
+      c.lineCap = 'round';
+      for (const [a, b] of pairs) {
+        if (!tileExpl(a.x, a.y) || !tileExpl(b.x, b.y)) continue;
+        const ax = (a.x + 0.5) * sx, ay = (a.y + 0.5) * sy;
+        const bx = (b.x + 0.5) * sx, by = (b.y + 0.5) * sy;
+        const mx = (ax + bx) * 0.5, my = (ay + by) * 0.5;
+        const dx = bx - ax, dy = by - ay;
+        const dist = Math.hypot(dx, dy) || 1;
+        // 向地图中心侧优雅微弯，避免贴近外框边缘
+        let nx = -dy / dist, ny = dx / dist;
+        const toCenterX = W * 0.5 - mx, toCenterY = H * 0.5 - my;
+        if (nx * toCenterX + ny * toCenterY < 0) { nx = -nx; ny = -ny; }
+        const bow = Math.min(64, Math.max(22, dist * 0.24));
+        const cxCtrl = mx + nx * bow, cyCtrl = my + ny * bow;
+        // 1) 柔和星界紫青氛围光带
+        const grad = c.createLinearGradient(ax, ay, bx, by);
+        grad.addColorStop(0, '#c084fc');
+        grad.addColorStop(0.5, '#38bdf8');
+        grad.addColorStop(1, '#c084fc');
+        c.strokeStyle = 'rgba(168, 85, 247, 0.22)';
+        c.lineWidth = 4.4;
+        c.beginPath();
+        c.moveTo(ax, ay);
+        c.quadraticCurveTo(cxCtrl, cyCtrl, bx, by);
+        c.stroke();
+        // 2) 暗墨微衬底 + 精致虚线紫青奥术星轨
+        c.setLineDash([4.2, 4.0]);
+        c.strokeStyle = 'rgba(14, 10, 28, 0.56)';
+        c.lineWidth = 2.7;
+        c.beginPath();
+        c.moveTo(ax, ay);
+        c.quadraticCurveTo(cxCtrl, cyCtrl, bx, by);
+        c.stroke();
+        c.strokeStyle = grad;
+        c.lineWidth = 1.55;
+        c.beginPath();
+        c.moveTo(ax, ay);
+        c.quadraticCurveTo(cxCtrl, cyCtrl, bx, by);
+        c.stroke();
+        c.setLineDash([]);
+        // 3) 弧线中点星界四芒星徽 + 双端星界漩涡环点
+        const midArcX = 0.25 * ax + 0.5 * cxCtrl + 0.25 * bx;
+        const midArcY = 0.25 * ay + 0.5 * cyCtrl + 0.25 * by;
+        drawStar4(c, midArcX, midArcY, 4.4, 1.55);
+        c.fillStyle = '#e0f2fe';
+        c.fill();
+        c.strokeStyle = '#a855f7';
+        c.lineWidth = 0.85;
+        c.stroke();
+        for (const [px, py] of [[ax, ay], [bx, by]]) {
+          c.strokeStyle = 'rgba(14, 10, 28, 0.72)';
+          c.lineWidth = 2.4;
+          c.beginPath(); c.arc(px, py, Math.max(4.6, s * 0.44), 0, Math.PI * 2); c.stroke();
+          c.strokeStyle = '#c084fc';
+          c.lineWidth = 1.3;
+          c.beginPath(); c.arc(px, py, Math.max(4.6, s * 0.44), 0, Math.PI * 2); c.stroke();
+          c.fillStyle = '#38bdf8';
+          c.beginPath(); c.arc(px, py, Math.max(2.1, s * 0.20), 0, Math.PI * 2); c.fill();
+        }
+        portalLinkArcsDrawn++;
+      }
+      c.restore();
+    }
+  }
   // 6) Wave 18/24：金墨行军虚线轨迹 + 多日行军分日金标节点 (>=260px) + 终点中世纪战旗信标（严格止于迷雾边界）
   const rawTrail = (world._activeWalkSteps && world._activeWalkSteps.length) ? world._activeWalkSteps : world._previewPathSteps;
   let routeFlagDrawn = false;
@@ -2455,5 +2540,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     scaleBarDrawn = true;
   }
   c.restore();
-  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, scaleBarDrawn, degreeTicksDrawn, cornerFlourishesDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, scaleBarDrawn, degreeTicksDrawn, cornerFlourishesDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
