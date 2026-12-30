@@ -1392,15 +1392,32 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   // 4b) Wave 19：全屏战略沙盘典藏古墨虚线五大疆域省界（严格仅绘制在相邻两格皆为已探索陆地的跨疆域边界线上，绝不透雾、绝不跨海，连续合并线段保障虚线韵律丝滑）
   let frontierEdges = 0;
   let frontierRuns = 0;
+  const scenKey = world.scenario || 'classic';
+  const regIds = new Array(MAP.W * MAP.H);
+  const regClusters = new Map();
+  const tileExpl = (x, y) => !exp || !!opts.revealAll || !!(exp[x] && exp[x][y]);
   {
-    const scenKey = world.scenario || 'classic';
-    const regIds = new Array(MAP.W * MAP.H);
     for (let x = 0; x < MAP.W; x++) {
       for (let y = 0; y < MAP.H; y++) {
-        regIds[x * MAP.H + y] = isLand(x, y) ? getRegionAt(x, y, scenKey, MAP.W, MAP.H).id : '';
+        if (!isLand(x, y)) { regIds[x * MAP.H + y] = ''; continue; }
+        const rInfo = getRegionAt(x, y, scenKey, MAP.W, MAP.H);
+        regIds[x * MAP.H + y] = rInfo.id;
+        if (tileExpl(x, y)) {
+          let cl = regClusters.get(rInfo.id);
+          if (!cl) {
+            cl = { id: rInfo.id, name: rInfo.name, sumX: 0, sumY: 0, count: 0, minX: x, maxX: x, minY: y, maxY: y };
+            regClusters.set(rInfo.id, cl);
+          }
+          cl.sumX += x + 0.5;
+          cl.sumY += y + 0.5;
+          cl.count++;
+          if (x < cl.minX) cl.minX = x;
+          if (x > cl.maxX) cl.maxX = x;
+          if (y < cl.minY) cl.minY = y;
+          if (y > cl.maxY) cl.maxY = y;
+        }
       }
     }
-    const tileExpl = (x, y) => !exp || !!opts.revealAll || !!(exp[x] && exp[x][y]);
     const runs = [];
     const corners = new Map();
     const markCorner = (gx, gy, axis) => {
@@ -1652,6 +1669,121 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       }
     }
   }
+  // 6c) Wave 20：全屏战略沙盘典藏手刻羊皮纸衬线疆域水印铭文（严格仅于 >=260px 展开大沙盘绘制，跳过未探索疆域并智能避让城堡/黑龙/矿场/终点旗/罗盘）
+  const regionWatermarks = [];
+  if (Math.min(W, H) >= 260 && regClusters.size) {
+    const isAshenBiome = scDef.biome === 'ashen';
+    const avoidPts = [];
+    if (world.objects) {
+      for (const o of world.objects.values()) {
+        if (exp && !opts.revealAll && !(exp[o.x] && exp[o.x][o.y])) continue;
+        if (o.kind === 'castle' || o.kind === 'enemyCastle' || (o.kind === 'monster' && o.data?.boss)) {
+          avoidPts.push({ x: (o.x + 0.5) * sx, y: (o.y + 0.5) * sy, rx: Math.max(24, s * 2.1), ry: Math.max(20, s * 1.75), w: 120 });
+        } else if (o.kind === 'mine' || (o.kind === 'landmark' && (o.data?.landmark === 'obelisk' || o.data?.landmark === 'grail_site'))) {
+          avoidPts.push({ x: (o.x + 0.5) * sx, y: (o.y + 0.5) * sy, rx: Math.max(16, s * 1.4), ry: Math.max(15, s * 1.3), w: 65 });
+        }
+      }
+    }
+    if (routeFlagDrawn && Array.isArray(rawTrail) && rawTrail.length) {
+      const epT = rawTrail[rawTrail.length - 1];
+      avoidPts.push({ x: (epT.x + 0.5) * sx, y: (epT.y + 0.5) * sy - s * 0.5, rx: Math.max(20, s * 1.8), ry: Math.max(20, s * 1.8), w: 90 });
+    }
+    if (hoverReticleDrawn && opts.hoverTile) {
+      avoidPts.push({ x: (Math.round(opts.hoverTile.x) + 0.5) * sx, y: (Math.round(opts.hoverTile.y) + 0.5) * sy, rx: Math.max(18, s * 1.6), ry: Math.max(18, s * 1.6), w: 70 });
+    }
+    const compRcx = W - Math.max(22, s * 2.4), compRcy = H - Math.max(22, s * 2.4);
+    avoidPts.push({ x: compRcx, y: compRcy, rx: Math.max(30, s * 2.6), ry: Math.max(30, s * 2.6), w: 140 });
+
+    const fontSize = Math.round(Math.max(10, Math.min(13, W * 0.0245)));
+    c.save();
+    c.font = `italic 600 ${fontSize}px Georgia, "Songti SC", "SimSun", "Noto Serif SC", serif`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+
+    const candOffsets = [
+      [0, 0], [0, -1.6], [0, 1.6], [-1.8, 0], [1.8, 0],
+      [-1.8, -1.6], [1.8, -1.6], [-1.8, 1.6], [1.8, 1.6],
+      [0, -3.2], [0, 3.2], [-3.4, 0], [3.4, 0],
+      [-3.0, -2.6], [3.0, -2.6], [-3.0, 2.6], [3.0, 2.6],
+      [0, -4.6], [0, 4.6], [-4.5, -1.5], [4.5, -1.5], [-4.5, 1.5], [4.5, 1.5],
+    ];
+
+    for (const cl of regClusters.values()) {
+      if (cl.count < 8 || !cl.name) continue;
+      const tw = c.measureText(cl.name).width;
+      const halfW = tw * 0.5;
+      const padX = Math.max(14, halfW + 12);
+      const padY = 20;
+      const baseX = (cl.sumX / cl.count) * sx;
+      const baseY = (cl.sumY / cl.count) * sy;
+
+      let best = null;
+      for (let ci = 0; ci < candOffsets.length; ci++) {
+        const [ox, oy] = candOffsets[ci];
+        const px = Math.max(padX, Math.min(W - padX, baseX + ox * sx));
+        const py = Math.max(padY, Math.min(H - padY, baseY + oy * sy));
+        // 验证文字跨度左/中/右三点严守已探索区域，杜绝任何水印跨入未知迷雾
+        const sampleXs = [px - halfW * 0.62, px, px + halfW * 0.62];
+        let fogHit = false;
+        let sameRegHits = 0;
+        let landHits = 0;
+        for (const qx of sampleXs) {
+          const tx = Math.max(0, Math.min(MAP.W - 1, Math.floor(qx / sx)));
+          const tyIdx = Math.max(0, Math.min(MAP.H - 1, Math.floor(py / sy)));
+          if (!tileExpl(tx, tyIdx) && isLand(tx, tyIdx)) { fogHit = true; break; }
+          if (isLand(tx, tyIdx)) {
+            landHits++;
+            if (regIds[tx * MAP.H + tyIdx] === cl.id) sameRegHits++;
+          }
+        }
+        if (fogHit || sameRegHits === 0) continue;
+
+        let score = sameRegHits * 18 + landHits * 6 - Math.hypot(ox, oy) * 2.2;
+        for (const ap of avoidPts) {
+          const dx = Math.abs(px - ap.x);
+          const dy = Math.abs(py - ap.y);
+          const needX = halfW + ap.rx;
+          const needY = fontSize * 0.65 + ap.ry;
+          if (dx < needX && dy < needY) {
+            const pen = (1 - Math.max(dx / needX, dy / needY)) + 0.35;
+            score -= ap.w * pen;
+          }
+        }
+        for (const placed of regionWatermarks) {
+          const dx = Math.abs(px - placed.x);
+          const dy = Math.abs(py - placed.y);
+          const needX = halfW + placed.halfW + 10;
+          const needY = fontSize + 10;
+          if (dx < needX && dy < needY) score -= 180;
+        }
+        if (!best || score > best.score) best = { x: px, y: py, score };
+      }
+      if (!best) continue;
+
+      const lx = Math.round(best.x * 2) * 0.5;
+      const ly = Math.round(best.y * 2) * 0.5;
+      // 典藏手刻凹印微衬底 + 低对比古典羊皮纸墨文
+      c.fillStyle = isAshenBiome ? 'rgba(8, 6, 5, 0.68)' : 'rgba(255, 245, 214, 0.42)';
+      c.fillText(cl.name, lx + 0.75, ly + 0.9);
+      c.fillStyle = isAshenBiome ? 'rgba(242, 212, 152, 0.56)' : 'rgba(38, 24, 12, 0.58)';
+      c.fillText(cl.name, lx, ly);
+      // 铭文下方极细古典海图装饰短线与微型菱点
+      const ruleW = Math.min(halfW * 0.68, 26);
+      const ryLine = ly + fontSize * 0.64;
+      c.strokeStyle = isAshenBiome ? 'rgba(242, 212, 152, 0.34)' : 'rgba(48, 30, 15, 0.32)';
+      c.lineWidth = 0.75;
+      c.beginPath();
+      c.moveTo(lx - ruleW, ryLine); c.lineTo(lx - 2.6, ryLine);
+      c.moveTo(lx + 2.6, ryLine); c.lineTo(lx + ruleW, ryLine);
+      c.stroke();
+      c.fillStyle = isAshenBiome ? 'rgba(242, 212, 152, 0.46)' : 'rgba(48, 30, 15, 0.44)';
+      drawDiamond(c, lx, ryLine, 1.5);
+      c.fill();
+
+      regionWatermarks.push({ id: cl.id, name: cl.name, x: lx, y: ly, halfW });
+    }
+    c.restore();
+  }
   // 7) Wave 18：典藏羊皮纸内凹暗影倒角边框 + 双重古金线框 + 四角精雕饰括 + 八芒罗盘玫瑰
   const edgeShade = Math.max(10, Math.min(22, s * 1.4));
   const topGrad = c.createLinearGradient(0, 0, 0, edgeShade);
@@ -1696,5 +1828,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   c.fillStyle = 'rgba(246, 220, 152, 0.40)';
   c.fill();
   c.restore();
-  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, routeFlagDrawn, hoverReticleDrawn, frontierEdges, frontierRuns, coastEdges: coastEdges.length };
+  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, routeFlagDrawn, hoverReticleDrawn, frontierEdges, frontierRuns, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }

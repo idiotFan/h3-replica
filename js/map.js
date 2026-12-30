@@ -903,6 +903,95 @@ function makeCoastalBreakwaterGeo() {
   return mergeStaticGeos(parts);
 }
 
+// ---------- Wave 20 远海群岛海蚀柱礁岛程序化雕塑几何辅助（零临时显存残留） ----------
+function makeSeaStackRockGeo() {
+  // 巍峨峻峭的远海层叠风化海蚀礁岩群岛（宽阔水下礁盘 + 多层错角切削岩壁 + 侧翼断崖岩柱 + 潮间暗礁群）
+  const parts = [];
+  const baseLedge = new THREE.DodecahedronGeometry(2.05, 1);
+  baseLedge.scale(1.24, 0.42, 0.96);
+  baseLedge.rotateY(0.35);
+  baseLedge.translate(0.0, 0.12, 0.0);
+  parts.push(baseLedge);
+  const subPlinth = new THREE.CylinderGeometry(1.75, 2.35, 0.85, 8);
+  subPlinth.scale(1.16, 1.0, 0.92);
+  subPlinth.translate(0.0, -0.35, 0.0);
+  parts.push(subPlinth);
+  // 主海蚀岩峰（三段错位棱面岩石叠起，呈现自然海蚀风化断层剪影）
+  const cragLow = new THREE.DodecahedronGeometry(1.38, 0);
+  cragLow.scale(1.06, 1.28, 0.88);
+  cragLow.rotateY(0.45);
+  cragLow.rotateZ(0.06);
+  cragLow.translate(-0.24, 1.42, -0.10);
+  parts.push(cragLow);
+  const cragMid = new THREE.DodecahedronGeometry(1.02, 0);
+  cragMid.scale(0.96, 1.38, 0.82);
+  cragMid.rotateY(1.25);
+  cragMid.rotateZ(-0.08);
+  cragMid.translate(-0.36, 2.86, -0.14);
+  parts.push(cragMid);
+  const cragPeak = new THREE.DodecahedronGeometry(0.68, 0);
+  cragPeak.scale(0.92, 1.25, 0.78);
+  cragPeak.rotateY(2.10);
+  cragPeak.translate(-0.28, 3.92, -0.12);
+  parts.push(cragPeak);
+  // 侧翼斜倚海蚀副峰（不对称双峰剪影）
+  const flankLow = new THREE.DodecahedronGeometry(0.92, 0);
+  flankLow.scale(0.92, 1.22, 0.85);
+  flankLow.rotateZ(-0.16);
+  flankLow.rotateY(0.82);
+  flankLow.translate(1.14, 1.05, 0.34);
+  parts.push(flankLow);
+  const flankTop = new THREE.DodecahedronGeometry(0.58, 0);
+  flankTop.scale(0.88, 1.15, 0.80);
+  flankTop.rotateZ(-0.12);
+  flankTop.translate(1.28, 2.02, 0.40);
+  parts.push(flankTop);
+  // 潮间散落暗礁块
+  const skerry1 = new THREE.DodecahedronGeometry(0.62, 0);
+  skerry1.scale(1.38, 0.52, 1.04);
+  skerry1.rotateY(0.6);
+  skerry1.translate(-1.55, 0.16, 0.88);
+  parts.push(skerry1);
+  const skerry2 = new THREE.DodecahedronGeometry(0.48, 0);
+  skerry2.scale(1.28, 0.58, 0.94);
+  skerry2.rotateY(1.8);
+  skerry2.translate(0.92, 0.18, -1.26);
+  parts.push(skerry2);
+  const skerry3 = new THREE.DodecahedronGeometry(0.40, 0);
+  skerry3.scale(1.18, 0.48, 1.12);
+  skerry3.translate(1.85, 0.10, 0.96);
+  parts.push(skerry3);
+  return mergeStaticGeos(parts);
+}
+
+function makeSeaStackCapGeo() {
+  // 海蚀柱岩肩迎风苍翠苔草冠与崖顶耐风双层小古松剪影
+  const parts = [];
+  const capMain = new THREE.DodecahedronGeometry(0.66, 0);
+  capMain.scale(1.14, 0.36, 0.96);
+  capMain.rotateY(0.5);
+  capMain.translate(-0.28, 4.46, -0.12);
+  parts.push(capMain);
+  const capShoulder = new THREE.DodecahedronGeometry(0.48, 0);
+  capShoulder.scale(1.22, 0.32, 0.92);
+  capShoulder.translate(-0.72, 3.22, 0.12);
+  parts.push(capShoulder);
+  const capFlank = new THREE.DodecahedronGeometry(0.46, 0);
+  capFlank.scale(1.18, 0.34, 0.95);
+  capFlank.translate(1.28, 2.48, 0.40);
+  parts.push(capFlank);
+  // 崖顶双层微型海风松冠
+  const pine1 = new THREE.ConeGeometry(0.42, 0.62, 6);
+  pine1.rotateZ(0.10);
+  pine1.translate(-0.22, 4.86, -0.10);
+  parts.push(pine1);
+  const pine2 = new THREE.ConeGeometry(0.28, 0.56, 6);
+  pine2.rotateZ(0.14);
+  pine2.translate(-0.18, 5.26, -0.08);
+  parts.push(pine2);
+  return mergeStaticGeos(parts);
+}
+
 export class WorldMap {
   /**
    * @param {THREE.Scene} scene
@@ -949,6 +1038,10 @@ export class WorldMap {
     this._clickRipplePool = [];      // Wave 19：零分配预热池化战术点击地面涟漪
     this._clickRippleCursor = 0;
     this._lastClickRipple = null;
+    this._celebrationPool = [];      // Wave 20：零分配预热池化胜利庆典光柱与星辉爆发
+    this._celebrationCursor = 0;
+    this._lastCelebrationBurst = null;
+    this._horizonSeaStacks = [];     // Wave 20：远海天际 4 座风化海蚀柱礁岛
   }
   // 视野半径（受移动力影响，骑靴/后勤学也间接提升探索）
   get sightRadius() { return Math.max(4, Math.round(DIFF.moveMax / 3) + 2); }
@@ -1020,6 +1113,7 @@ export class WorldMap {
     this._prewarmSharedEffectGeos();
     this._initStepRingPool();
     this._initClickRipplePool();
+    this._initCelebrationPool();
     if (saved) {
       if (saved.scenario) this.scenario = saved.scenario;
       if (saved.mapSeed !== undefined) this.mapSeed = saved.mapSeed;
@@ -1048,6 +1142,7 @@ export class WorldMap {
     this.buildCoastalBreakwaters();
     this.buildHarborSailboats();
     this.buildHorizonCaravels();
+    this.buildHorizonSeaStacks();
     this.buildCoastalSeagulls();
     this.buildCitadelDoves();
     this.buildRoadCauseways();
@@ -2487,6 +2582,19 @@ export class WorldMap {
       this._waterReflGeo.rotateX(-Math.PI / 2);
       this._waterReflGeo.userData.shared = true;
     }
+    if (!this._seaStackRockGeo) {
+      this._seaStackRockGeo = makeSeaStackRockGeo();
+      this._seaStackRockGeo.userData.shared = true;
+    }
+    if (!this._seaStackCapGeo) {
+      this._seaStackCapGeo = makeSeaStackCapGeo();
+      this._seaStackCapGeo.userData.shared = true;
+    }
+    if (!this._seaStackFoamGeo) {
+      this._seaStackFoamGeo = new THREE.PlaneGeometry(7.2, 7.2);
+      this._seaStackFoamGeo.rotateX(-Math.PI / 2);
+      this._seaStackFoamGeo.userData.shared = true;
+    }
     if (this._prewarmGroup) {
       this.scene.remove(this._prewarmGroup);
       disposeObject3D(this._prewarmGroup);
@@ -2509,6 +2617,7 @@ export class WorldMap {
       this._pierFoamGeo, this._heroCompassRingGeo, this._heroCompassArrowGeo,
       this._caravelHullGeo, this._caravelTrimGeo, this._caravelSailGeo, this._guardZoneGeo,
       this._magmaHaloGeo, this._waterReflGeo,
+      this._seaStackRockGeo, this._seaStackCapGeo, this._seaStackFoamGeo,
       this._butterflyWingGeo, this._hawkBodyGeo, this._hawkWingGeo,
       this.stars?.geometry, this._roadLampPoolMesh?.geometry, this._roadLampHaloMesh?.geometry,
       ...(this._cloudShadows || []).map(cs => cs.mesh.geometry),
@@ -2597,6 +2706,86 @@ export class WorldMap {
       grp.visible = false;
       this.scene.add(grp);
       this._clickRipplePool.push({ grp, outer, inner, outerMat, innerMat, life: 0, maxLife: 0.50 });
+    }
+  }
+
+  /** Wave 20：预分配大地图胜利庆典光环与星辉爆发对象池（100% 复用预热共享几何体与贴图 -> fxGeoΔ=0, fxTexΔ=0） */
+  _initCelebrationPool() {
+    this._celebrationPool = [];
+    this._celebrationCursor = 0;
+    if (!this._readyRingGeo || !this._heroBurstRingGeo || !this._heroBurstRingInnerGeo || !this._heroBurstBeamGeo || !this._heroBurstSparkGeo || !this._sparkleDiscGeo) {
+      this._prewarmSharedEffectGeos();
+    }
+    const softTex = makeSoftParticleTexture();
+    for (let i = 0; i < 2; i++) {
+      const grp = new THREE.Group();
+      const groundMat = new THREE.MeshBasicMaterial({
+        color: 0xffd76b, transparent: true, opacity: 0, side: THREE.DoubleSide,
+        depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      });
+      const groundRing = new THREE.Mesh(this._readyRingGeo, groundMat);
+      groundRing.renderOrder = 12;
+
+      const discMat = new THREE.MeshBasicMaterial({
+        map: softTex, color: 0xffd76b, transparent: true, opacity: 0, side: THREE.DoubleSide,
+        depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending,
+      });
+      const glowDisc = new THREE.Mesh(this._sparkleDiscGeo, discMat);
+      glowDisc.position.y = 0.04;
+      glowDisc.renderOrder = 11;
+
+      const ring1Mat = new THREE.MeshBasicMaterial({
+        color: 0xffd76b, transparent: true, opacity: 0, side: THREE.DoubleSide,
+        depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending,
+      });
+      const ascendRing1 = new THREE.Mesh(this._heroBurstRingGeo, ring1Mat);
+      ascendRing1.rotation.x = -Math.PI / 2;
+      ascendRing1.renderOrder = 13;
+
+      const ring2Mat = new THREE.MeshBasicMaterial({
+        color: 0xfffbeb, transparent: true, opacity: 0, side: THREE.DoubleSide,
+        depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending,
+      });
+      const ascendRing2 = new THREE.Mesh(this._heroBurstRingInnerGeo, ring2Mat);
+      ascendRing2.rotation.x = -Math.PI / 2;
+      ascendRing2.renderOrder = 14;
+
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: 0xffd76b, vertexColors: true, transparent: true, opacity: 0, side: THREE.DoubleSide,
+        depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending,
+      });
+      const beam = new THREE.Mesh(this._heroBurstBeamGeo, beamMat);
+      beam.position.y = 2.40;
+      beam.renderOrder = 12;
+
+      const sparkMat = new THREE.MeshBasicMaterial({
+        color: 0xfffbeb, transparent: true, opacity: 0,
+        depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending,
+      });
+      const sparks = [];
+      for (let si = 0; si < 8; si++) {
+        const sm = new THREE.Mesh(this._heroBurstSparkGeo, sparkMat);
+        sm.renderOrder = 15;
+        grp.add(sm);
+        sparks.push({
+          mesh: sm,
+          ang0: (si / 8) * Math.PI * 2,
+          rad: 0.52 + (si % 3) * 0.24,
+          rise: 2.35 + (si % 4) * 0.42,
+          spin: (si % 2 === 0 ? 1 : -1) * (2.2 + (si % 3) * 0.45),
+        });
+      }
+
+      grp.add(groundRing, glowDisc, ascendRing1, ascendRing2, beam);
+      grp.visible = false;
+      this.scene.add(grp);
+      this._celebrationPool.push({
+        grp, groundRing, groundMat, glowDisc, discMat,
+        ascendRing1, ring1Mat, ascendRing2, ring2Mat,
+        beam, beamMat, sparkMat, sparks,
+        life: 0, maxLife: 1.15,
+      });
     }
   }
 
@@ -3099,6 +3288,45 @@ export class WorldMap {
     slot.life = slot.maxLife;
     slot.grp.visible = true;
     this._lastClickRipple = { x: gx, y: gy, intent: intentName, color: colHex };
+    return true;
+  }
+
+  /** Wave 20：大地图升级/夺城/圣杯出土凯旋庆典爆发（100% 复用预热共享光环/光柱/晶屑池 -> fxGeoΔ=0, fxTexΔ=0，严守迷雾门控） */
+  spawnCelebrationBurst(gx, gy, color = 0xffd76b) {
+    if (!this.inBounds(gx, gy) || !this.scene) return false;
+    const isWater = this.type?.[gx]?.[gy] === 'water';
+    if (!this.showcaseMode && this.explored && !(this.explored[gx]?.[gy]) && !isWater) return false;
+    if (!this._celebrationPool || !this._celebrationPool.length) this._initCelebrationPool();
+    const slot = this._celebrationPool[this._celebrationCursor++ % this._celebrationPool.length];
+    const w = this.tileWorld(gx, gy);
+    slot.grp.position.set(w.x, w.y + 0.12, w.z);
+    slot.groundMat.color.setHex(color);
+    slot.discMat.color.setHex(color);
+    slot.ring1Mat.color.setHex(color);
+    slot.beamMat.color.setHex(color);
+    slot.ring2Mat.color.setHex(color).lerp(_CLICK_CORE_WHITE, 0.48);
+    slot.sparkMat.color.setHex(color).lerp(_CLICK_CORE_WHITE, 0.56);
+    slot.groundRing.scale.setScalar(0.55);
+    slot.glowDisc.scale.setScalar(0.85);
+    slot.ascendRing1.scale.setScalar(0.65);
+    slot.ascendRing1.position.y = 0.08;
+    slot.ascendRing2.scale.setScalar(0.48);
+    slot.ascendRing2.position.y = 0.12;
+    slot.beam.scale.set(0.85, 0.45, 0.85);
+    slot.groundMat.opacity = 0.94;
+    slot.discMat.opacity = 0.72;
+    slot.ring1Mat.opacity = 0.90;
+    slot.ring2Mat.opacity = 0.0;
+    slot.beamMat.opacity = 0.52;
+    slot.sparkMat.opacity = 0.95;
+    for (const sp of slot.sparks) {
+      sp.mesh.position.set(Math.cos(sp.ang0) * 0.35, 0.18, Math.sin(sp.ang0) * 0.35);
+      sp.mesh.scale.setScalar(1.0);
+    }
+    slot.maxLife = 1.15;
+    slot.life = slot.maxLife;
+    slot.grp.visible = true;
+    this._lastCelebrationBurst = { x: gx, y: gy, color };
     return true;
   }
 
@@ -4702,6 +4930,85 @@ export class WorldMap {
         phase: ln.phase,
         baseY: WATER_Y - 0.02,
       });
+    }
+  }
+
+  /** Wave 20：远海天际 4 座风化海蚀柱礁岛（位于可玩大陆与外海商船航道之外 R>=55，全复用预热共享几何体 -> +0 GPU 增量，零迷雾/水格碰撞，完美收束群岛大洋天际线） */
+  buildHorizonSeaStacks() {
+    this._horizonSeaStacks = [];
+    if (!this._seaStackRockGeo || !this._seaStackCapGeo || !this._seaStackFoamGeo) {
+      this._prewarmSharedEffectGeos();
+    }
+    const biome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
+    const isAshen = biome === 'ashen';
+    const isHighland = biome === 'highland';
+    const rockMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0x453b3b : (isHighland ? 0x6b7785 : 0x6d7882),
+      roughness: 0.92, metalness: 0.03, envMapIntensity: 0.28, flatShading: true,
+    });
+    const volRockMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0x3b3131 : 0x4d4a52,
+      roughness: 0.92, metalness: 0.04, envMapIntensity: 0.26, flatShading: true,
+    });
+    const capMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0x5c4f44 : (isHighland ? 0x527a58 : 0x46793e),
+      roughness: 0.92, metalness: 0.0, envMapIntensity: 0.24, flatShading: true,
+    });
+    const foamMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: { value: 0 },
+        uColor: { value: new THREE.Color(isAshen ? 0xc8d4dc : 0xeaf8ff) },
+      },
+      vertexShader: /* glsl */`
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uTime;
+        uniform vec3 uColor;
+        varying vec2 vUv;
+        void main() {
+          vec2 p = (vUv - 0.5) * 2.0;
+          float ang = atan(p.y, p.x);
+          float wobble = sin(ang * 5.0 + uTime * 1.1) * 0.035 + cos(ang * 3.0 - uTime * 0.8) * 0.030;
+          float r = length(p) + wobble;
+          // 内外双层柔和羽化拍岸白浪圈（彻底无硬边缘）
+          float ring1 = exp(-pow((r - 0.62) / 0.11, 2.0));
+          float ring2 = exp(-pow((r - (0.76 + 0.04 * sin(uTime * 1.4))) / 0.085, 2.0)) * 0.55;
+          float fade = smoothstep(0.36, 0.52, r) * (1.0 - smoothstep(0.78, 0.96, r));
+          float a = clamp((ring1 + ring2) * fade * 0.54, 0.0, 0.52);
+          if (a <= 0.01) discard;
+          gl_FragColor = vec4(uColor, a);
+        }
+      `,
+    });
+    this._seaStackFoamMat = foamMat;
+    const WATER_Y = -0.52;
+    // 严格坐落于可玩格 [-40..40] 与外海帆船航道 [-52..52] 之外，绝不与迷雾或商船碰撞
+    const specs = [
+      { x: -55.0, z:  36.0, scale: 1.38, rotY: 0.45, phase: 0.2, volcanic: false }, // 西南开阔海平线（开局港湾远景）
+      { x:  56.0, z:  42.0, scale: 1.48, rotY: 1.95, phase: 1.8, volcanic: false }, // 东南碧海远礁
+      { x:  55.0, z: -44.0, scale: 1.44, rotY: 3.30, phase: 3.4, volcanic: true  }, // 东北龙域玄武海蚀柱
+      { x: -56.0, z: -38.0, scale: 1.32, rotY: 4.85, phase: 5.0, volcanic: false }, // 西北寒风礁柱
+    ];
+    for (const sp of specs) {
+      const grp = new THREE.Group();
+      const rock = new THREE.Mesh(this._seaStackRockGeo, sp.volcanic ? volRockMat : rockMat);
+      const cap = new THREE.Mesh(this._seaStackCapGeo, capMat);
+      const foam = new THREE.Mesh(this._seaStackFoamGeo, foamMat);
+      foam.position.y = 0.05;
+      grp.add(rock, cap, foam);
+      grp.position.set(sp.x, WATER_Y, sp.z);
+      grp.rotation.y = sp.rotY;
+      grp.scale.setScalar(sp.scale);
+      this.scene.add(grp);
+      this._horizonSeaStacks.push({ grp, foam, phase: sp.phase, x: sp.x, z: sp.z });
     }
   }
 
@@ -7477,6 +7784,8 @@ export class WorldMap {
     this._harborBoatMeta = null;
     this._harborBoatTiles = null;
     this._horizonCaravels = null;
+    this._horizonSeaStacks = null;
+    this._seaStackFoamMat = null;
     this._boatRippleMesh = null;
     this._boatRippleMat = null;
     this._causewayTiles = null;
@@ -7507,6 +7816,7 @@ export class WorldMap {
       '_pierFoamGeo', '_heroCompassRingGeo', '_heroCompassArrowGeo',
       '_caravelHullGeo', '_caravelTrimGeo', '_caravelSailGeo', '_guardZoneGeo',
       '_magmaHaloGeo', '_waterReflGeo',
+      '_seaStackRockGeo', '_seaStackCapGeo', '_seaStackFoamGeo',
     ]) {
       if (this[k]) { this[k].dispose(); this[k] = null; }
     }
@@ -7518,6 +7828,9 @@ export class WorldMap {
     this._clickRipplePool = [];
     this._clickRippleCursor = 0;
     this._lastClickRipple = null;
+    this._celebrationPool = [];
+    this._celebrationCursor = 0;
+    this._lastCelebrationBurst = null;
     this._prewarmGroup = null;
     this._hawkBodyMat = null;
     this._hawkWingMat = null;
@@ -9314,6 +9627,17 @@ export class WorldMap {
         cv.grp.rotation.set(pitch, Math.atan2(x1 - x0, z1 - z0), roll);
       }
     }
+    // Wave 20：远海海蚀柱基底海浪白沫轻柔呼吸（零每帧分配）
+    if (this._seaStackFoamMat?.uniforms?.uTime) {
+      this._seaStackFoamMat.uniforms.uTime.value = this.time;
+    }
+    if (this._horizonSeaStacks && this._horizonSeaStacks.length) {
+      for (let si = 0; si < this._horizonSeaStacks.length; si++) {
+        const st = this._horizonSeaStacks[si];
+        const wv = 0.5 + 0.5 * Math.sin(this.time * 1.45 + st.phase);
+        st.foam.scale.setScalar(0.96 + wv * 0.12);
+      }
+    }
     if (this.stars?.visible && this.stars.material?.uniforms?.uTime) {
       this.stars.material.uniforms.uTime.value = this.time;
     }
@@ -9501,6 +9825,40 @@ export class WorldMap {
         cr.outerMat.opacity = 0.92 * Math.pow(1 - k, 1.35);
         cr.inner.scale.setScalar(1.08 - easeOut * 0.72);
         cr.innerMat.opacity = 0.86 * (1 - k);
+      }
+    }
+    // Wave 20：池化大地图胜利庆典爆发更新（扩散金环 + 双升腾冠冕环 + 柔光圣柱 + 8 枚螺旋星屑，零每帧分配）
+    if (this._celebrationPool) {
+      for (const cb of this._celebrationPool) {
+        if (!cb.grp.visible) continue;
+        cb.life -= dt;
+        if (cb.life <= 0) { cb.grp.visible = false; continue; }
+        const k = 1 - cb.life / cb.maxLife;
+        const ease = 1 - Math.pow(1 - k, 2.2);
+        cb.groundRing.scale.setScalar(0.55 + ease * 1.65);
+        cb.groundMat.opacity = 0.94 * Math.pow(1 - k, 1.35);
+        cb.glowDisc.scale.setScalar(0.85 + ease * 1.35);
+        cb.discMat.opacity = 0.72 * Math.sin(k * Math.PI) * (1 - k * 0.25);
+        cb.ascendRing1.scale.setScalar(0.65 + ease * 1.25);
+        cb.ascendRing1.position.y = 0.08 + ease * 2.55;
+        cb.ring1Mat.opacity = 0.90 * Math.pow(1 - k, 1.25);
+        const k2 = clamp((k - 0.12) / 0.88, 0, 1);
+        const ease2 = 1 - Math.pow(1 - k2, 2.0);
+        cb.ascendRing2.scale.setScalar(0.48 + ease2 * 1.08);
+        cb.ascendRing2.position.y = 0.12 + ease2 * 3.35;
+        cb.ring2Mat.opacity = k2 > 0 ? (0.84 * Math.sin(k2 * Math.PI)) : 0;
+        const beamEnv = Math.sin(Math.min(1, k * 1.15) * Math.PI);
+        cb.beam.scale.set(0.85 + ease * 0.48, 0.45 + ease * 0.85, 0.85 + ease * 0.48);
+        cb.beamMat.opacity = 0.56 * beamEnv * (1 - k * 0.35);
+        cb.sparkMat.opacity = 0.95 * (1 - k * k);
+        for (const sp of cb.sparks) {
+          const ang = sp.ang0 + k * sp.spin;
+          const r = 0.32 + ease * sp.rad;
+          sp.mesh.position.set(Math.cos(ang) * r, 0.18 + ease * sp.rise, Math.sin(ang) * r);
+          sp.mesh.rotation.y = ang * 1.6;
+          sp.mesh.rotation.x = k * 5.0;
+          sp.mesh.scale.setScalar(Math.max(0.15, 1.05 * (1 - k * 0.65)));
+        }
       }
     }
     // 生态自适应环境微粒（随镜头当前生态区域与昼夜动态切换：翡翠山谷暖阳花粉/花瓣、东北黑龙巢穴上涌炽热余烬、黄昏/月夜林间萤火、高地飘雪）
