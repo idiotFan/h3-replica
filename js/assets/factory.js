@@ -617,9 +617,11 @@ export function createLandmark(kind) {
  * @param {'sawmill'|'ore'|'gold'} kind
  */
 export function createMine(kind) {
+  // 使用 Wave 30 博物馆级共享几何雕塑矿场（金矿溢金矿车/锯木厂水车与圆锯台/矿坑起重机吊桶），避免旧 3-mesh GLB 覆盖细节
+  const USE_GLB = false;
   const map = { sawmill: 'mine_sawmill', ore: 'mine_ore', gold: 'mine_gold' };
   const def = BUILDING_ASSETS[map[kind]];
-  if (def && hasGlb(def)) {
+  if (USE_GLB && def && hasGlb(def)) {
     const gltf = getCached(def.path);
     if (gltf) {
       const root = cloneGltfScene(gltf);

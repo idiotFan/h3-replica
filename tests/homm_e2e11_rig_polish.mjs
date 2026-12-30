@@ -1082,7 +1082,8 @@ async function main() {
     // 5) Expanded Strategic Atlas single-source regions + meridian guides + coastline halo + portal arcs
     const cv = document.createElement('canvas');
     cv.width = 480; cv.height = 480;
-    const atlasRes = g.minimap?.renderToCanvas?.(cv, {
+    const mm = g.getMinimap?.() || g.minimap;
+    const atlasRes = mm?.renderToCanvas?.(cv, {
       showPath: true, showCompass: true,
       hoverTile: { x: 18, y: 18 },
       discoveredRegions: ['royal_heartland'],
