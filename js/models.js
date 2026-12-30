@@ -87,8 +87,22 @@ function _makeDynamicBannerSync(rootGroup, baseChildCount) {
           matched = true;
           if (!seenMats.has(m)) {
             m.userData._cbStdHex = origHex;
+            const origEm = m.emissive ? (m.userData._cbStdEm !== undefined ? m.userData._cbStdEm : m.emissive.getHex()) : undefined;
+            const origEmInt = m.emissive ? (m.userData._cbStdEmInt !== undefined ? m.userData._cbStdEmInt : (m.emissiveIntensity ?? 1)) : undefined;
+            if (origEm !== undefined) {
+              m.userData._cbStdEm = origEm;
+              m.userData._cbStdEmInt = origEmInt;
+            }
             seenMats.add(m);
-            dynEntries.push({ mat: m, stdCol: origHex, cbCol: isRed ? 0xd55e00 : 0x56b4e9 });
+            dynEntries.push({
+              mat: m,
+              stdCol: origHex,
+              cbCol: isRed ? 0xd55e00 : 0x56b4e9,
+              stdEm: origEm,
+              stdEmInt: origEmInt,
+              cbEm: isRed ? 0x5c2400 : 0x185078,
+              cbEmInt: origEm !== undefined ? Math.max(origEmInt || 0, 0.55) : undefined,
+            });
           }
         }
         if (matched && syncFn && !hookedMeshes.has(o)) {
@@ -100,6 +114,10 @@ function _makeDynamicBannerSync(rootGroup, baseChildCount) {
     for (let i = 0; i < dynEntries.length; i++) {
       const e = dynEntries[i];
       e.mat.color.setHex(cb ? e.cbCol : e.stdCol);
+      if (e.mat.emissive && e.stdEm !== undefined) {
+        e.mat.emissive.setHex(cb ? e.cbEm : e.stdEm);
+        if (e.stdEmInt !== undefined) e.mat.emissiveIntensity = cb ? e.cbEmInt : e.stdEmInt;
+      }
     }
   };
 }
@@ -150,8 +168,8 @@ const TEAM = [0x2c5fa8, 0x8a2a2a]; // 队伍色布料（蓝/红）
 // ---------- 马（英雄/骑士共用 · 商业级 PBR 战马躯干，四向视角零压黑） ----------
 function makeHorsebody(coat, dark) {
   const g = new THREE.Group();
-  const coatMat = P(coat, { roughness: 0.60, metalness: 0.04, emissive: 0x16100a, emissiveIntensity: 0.14, envMapIntensity: 0.42 });
-  const darkMat = P(dark, { roughness: 0.66, metalness: 0.06, emissive: 0x1c140c, emissiveIntensity: 0.22, envMapIntensity: 0.40 });
+  const coatMat = P(coat, { roughness: 0.60, metalness: 0.04, emissive: 0x3a2818, emissiveIntensity: 0.42, envMapIntensity: 0.42 });
+  const darkMat = P(dark, { roughness: 0.66, metalness: 0.06, emissive: 0x402c1c, emissiveIntensity: 0.46, envMapIntensity: 0.40 });
   const body = pbrPart(sphGeo(0.32), coatMat, 0, 0.56, 0);
   body.scale.set(1, 0.85, 1.6);
   g.add(body);
@@ -228,7 +246,7 @@ export function makeUnit(type, side) {
   // 人形单位通用件：队伍色披风（PBR 微暗部抬升，背光面零压黑）
   const capePbrMat = P(side === 0 ? 0x2f69c4 : 0xa83436, {
     side: THREE.DoubleSide, roughness: 0.60, metalness: 0.08,
-    emissive: side === 0 ? 0x0a1838 : 0x2c0a0c, emissiveIntensity: 0.18, envMapIntensity: 0.42,
+    emissive: side === 0 ? 0x1a3260 : 0x521a20, emissiveIntensity: 0.40, envMapIntensity: 0.42,
   });
   const addCape = (y = 0.62, w = 0.3, h = 0.42) => {
     const cape = pbrPart(planeGeo(w, h), capePbrMat, 0, y, -0.17, 0.22, 0, 0);
@@ -239,16 +257,16 @@ export function makeUnit(type, side) {
   switch (baseType) {
     case 'pikeman': {
       // 收藏级枪兵 / 精锐枪兵雕塑：凹槽斧刃长戟 + 精钢起脊盔檐 + 铆钉胸甲腰带（精锐配鎏金戟穗与皇室肩饰，100% cachedGeo）
-      const steelMat  = P(upgraded ? 0xd6e1ef : 0xb8c8dc, { roughness: 0.32, metalness: 0.62, emissive: 0x16202e, emissiveIntensity: 0.16, envMapIntensity: 0.46 });
-      const steelHi   = P(upgraded ? 0xecf4ff : 0xd6e2f2, { roughness: 0.22, metalness: 0.68, emissive: 0x1e2c40, emissiveIntensity: 0.22, envMapIntensity: 0.46 });
+      const steelMat  = P(upgraded ? 0xd6e1ef : 0xb8c8dc, { roughness: 0.32, metalness: 0.62, emissive: 0x28384e, emissiveIntensity: 0.38, envMapIntensity: 0.46 });
+      const steelHi   = P(upgraded ? 0xecf4ff : 0xd6e2f2, { roughness: 0.22, metalness: 0.68, emissive: 0x2e4058, emissiveIntensity: 0.34, envMapIntensity: 0.46 });
       const goldMat   = P(upgraded ? 0xffe26c : 0xe4b842, {
-        roughness: 0.26, metalness: 0.72, envMapIntensity: 0.46,
-        emissive: upgraded ? 0x422b04 : 0x241704, emissiveIntensity: upgraded ? 0.26 : 0.14,
+        roughness: 0.26, metalness: 0.70, envMapIntensity: 0.46,
+        emissive: upgraded ? 0x563808 : 0x462e08, emissiveIntensity: upgraded ? 0.34 : 0.30,
       });
-      const teamMat   = P(side === 0 ? 0x316cc8 : 0xb03838, { roughness: 0.56, metalness: 0.08, emissive: side === 0 ? 0x0a1836 : 0x2a0a0c, emissiveIntensity: 0.16, envMapIntensity: 0.42 });
-      const woodMat   = P(0x9a7344, { roughness: 0.70, metalness: 0.05, emissive: 0x160e06, emissiveIntensity: 0.12, envMapIntensity: 0.38 });
-      const leatherM  = P(0x845a36, { roughness: 0.72, metalness: 0.06, emissive: 0x1a1008, emissiveIntensity: 0.16, envMapIntensity: 0.38 });
-      const skinMat   = P(SKIN, { roughness: 0.68, metalness: 0.04, envMapIntensity: 0.38 });
+      const teamMat   = P(side === 0 ? 0x316cc8 : 0xb03838, { roughness: 0.56, metalness: 0.08, emissive: side === 0 ? 0x1c3464 : 0x541a20, emissiveIntensity: 0.40, envMapIntensity: 0.42 });
+      const woodMat   = P(0x9a7344, { roughness: 0.70, metalness: 0.05, emissive: 0x3c2814, emissiveIntensity: 0.38, envMapIntensity: 0.38 });
+      const leatherM  = P(0x845a36, { roughness: 0.72, metalness: 0.06, emissive: 0x402816, emissiveIntensity: 0.42, envMapIntensity: 0.38 });
+      const skinMat   = P(SKIN, { roughness: 0.68, metalness: 0.04, emissive: 0x362820, emissiveIntensity: 0.28, envMapIntensity: 0.38 });
 
       // 1) 落地铁靴与护胫
       for (const s of [-1, 1]) {
@@ -317,17 +335,17 @@ export function makeUnit(type, side) {
     }
     case 'archer': {
       // 收藏级弓箭手 / 神射手雕塑：雕塑反曲弓臂与紧绷弓弦 + 三支羽箭箭囊 + 游侠风帽斗篷领（神射手配银金弓梢与绿金披风下摆）
-      const tunicMat  = P(upgraded ? 0x42a258 : 0x4d9456, { roughness: 0.66, metalness: 0.05, emissive: 0x0c1e10, emissiveIntensity: 0.12, envMapIntensity: 0.40 });
-      const hoodMat   = P(upgraded ? 0x348648 : 0x3f8048, { roughness: 0.64, metalness: 0.05, emissive: 0x0d2012, emissiveIntensity: 0.16, envMapIntensity: 0.40 });
-      const leatherM  = P(0x8f643a, { roughness: 0.72, metalness: 0.06, emissive: 0x1a1008, emissiveIntensity: 0.16, envMapIntensity: 0.38 });
-      const bowWood   = P(upgraded ? 0xc29354 : 0xa27640, { roughness: 0.50, metalness: 0.12, emissive: 0x1a1106, emissiveIntensity: 0.12, envMapIntensity: 0.42 });
+      const tunicMat  = P(upgraded ? 0x42a258 : 0x4d9456, { roughness: 0.66, metalness: 0.05, emissive: 0x1e3e24, emissiveIntensity: 0.40, envMapIntensity: 0.40 });
+      const hoodMat   = P(upgraded ? 0x348648 : 0x3f8048, { roughness: 0.64, metalness: 0.05, emissive: 0x204226, emissiveIntensity: 0.44, envMapIntensity: 0.40 });
+      const leatherM  = P(0x8f643a, { roughness: 0.72, metalness: 0.06, emissive: 0x402816, emissiveIntensity: 0.42, envMapIntensity: 0.38 });
+      const bowWood   = P(upgraded ? 0xc29354 : 0xa27640, { roughness: 0.50, metalness: 0.12, emissive: 0x3c2814, emissiveIntensity: 0.38, envMapIntensity: 0.42 });
       const trimMat   = P(upgraded ? 0xf9d860 : 0xe2cc98, {
         roughness: 0.26, metalness: upgraded ? 0.70 : 0.40, envMapIntensity: 0.46,
-        emissive: upgraded ? 0x3a2604 : 0x1e180c, emissiveIntensity: upgraded ? 0.24 : 0.14,
+        emissive: upgraded ? 0x4e3408 : 0x382e1c, emissiveIntensity: 0.34,
       });
-      const fletchMat = P(upgraded ? 0xfff4c2 : 0xf4f0e4, { roughness: 0.52, metalness: 0.05, envMapIntensity: 0.42 });
-      const stringMat = P(0xf1ead8, { roughness: 0.60, metalness: 0.04, envMapIntensity: 0.40 });
-      const skinMat   = P(SKIN, { roughness: 0.68, metalness: 0.04, envMapIntensity: 0.38 });
+      const fletchMat = P(upgraded ? 0xfff4c2 : 0xf4f0e4, { roughness: 0.52, metalness: 0.05, emissive: 0x342c22, emissiveIntensity: 0.26, envMapIntensity: 0.42 });
+      const stringMat = P(0xf1ead8, { roughness: 0.60, metalness: 0.04, emissive: 0x342c22, emissiveIntensity: 0.26, envMapIntensity: 0.40 });
+      const skinMat   = P(SKIN, { roughness: 0.68, metalness: 0.04, emissive: 0x362820, emissiveIntensity: 0.28, envMapIntensity: 0.38 });
 
       // 1) 落地游侠皮靴与轻捷长腿
       for (const s of [-1, 1]) {
@@ -602,14 +620,14 @@ export function makeUnit(type, side) {
     case 'champion': {
       // 收藏级骑士 / 精英骑士雕塑：扇贝马披鎏金镶边 + 骑枪燕尾飘幡 + 雕塑羽冠面甲 + 战马额甲（100% cachedGeo）
       const armorCol  = side === 0 ? (upgraded ? 0x426db8 : 0x3f68b2) : (upgraded ? 0xb03838 : 0x9c3434);
-      const armorMat  = P(armorCol, { roughness: 0.40, metalness: 0.36, emissive: side === 0 ? 0x122448 : 0x340e0e, emissiveIntensity: 0.22, envMapIntensity: 0.44 });
-      const steelMat  = P(upgraded ? 0xe0ebf8 : 0xd2dfee, { roughness: 0.23, metalness: 0.66, emissive: 0x202e42, emissiveIntensity: 0.22, envMapIntensity: 0.46 });
+      const armorMat  = P(armorCol, { roughness: 0.40, metalness: 0.36, emissive: side === 0 ? 0x1e3866 : 0x561a1e, emissiveIntensity: 0.42, envMapIntensity: 0.44 });
+      const steelMat  = P(upgraded ? 0xe0ebf8 : 0xd2dfee, { roughness: 0.23, metalness: 0.66, emissive: 0x2a3a52, emissiveIntensity: 0.34, envMapIntensity: 0.46 });
       const goldMat   = P(upgraded ? 0xffe26c : 0xe8bc44, {
-        roughness: 0.24, metalness: 0.74, envMapIntensity: 0.46,
-        emissive: upgraded ? 0x442c04 : 0x301e04, emissiveIntensity: upgraded ? 0.26 : 0.20,
+        roughness: 0.24, metalness: 0.70, envMapIntensity: 0.46,
+        emissive: upgraded ? 0x5c3e08 : 0x4c3208, emissiveIntensity: 0.36,
       });
-      const clothMat  = P(side === 0 ? 0x316cc8 : 0xb23636, { roughness: 0.58, metalness: 0.08, emissive: side === 0 ? 0x0b1a3a : 0x2c0a0c, emissiveIntensity: 0.18, envMapIntensity: 0.42 });
-      const plumeHi   = P(upgraded ? 0xfff4c2 : 0xf4e4c1, { roughness: 0.56, metalness: 0.10, envMapIntensity: 0.42 });
+      const clothMat  = P(side === 0 ? 0x316cc8 : 0xb23636, { roughness: 0.58, metalness: 0.08, emissive: side === 0 ? 0x1c3464 : 0x541a20, emissiveIntensity: 0.40, envMapIntensity: 0.42 });
+      const plumeHi   = P(upgraded ? 0xfff4c2 : 0xf4e4c1, { roughness: 0.56, metalness: 0.10, emissive: 0x383022, emissiveIntensity: 0.30, envMapIntensity: 0.42 });
 
       // 战马与骑手整体抬升 +0.05 确保马蹄精确贴地 minY = 0.000
       const cav = new THREE.Group();
@@ -673,7 +691,7 @@ export function makeUnit(type, side) {
       cav.add(pbrPart(boxGeo(0.06, 0.28, 0.045), goldMat, -0.24, 0.98, 0.10, 0, 0.25, 0));
 
       // 4) 精雕骑士长枪 + 鎏金圆锥护手盘（Vamplate）+ 鎏金燕尾战幡（shared cachedGeo）
-      const lance = pbrPart(cylGeo(0.020, 0.036, 1.34, 8), upgraded ? goldMat : P(0x9a7542, { roughness: 0.56, metalness: 0.18, envMapIntensity: 0.38 }), 0.22, 1.04, 0.28, 1.12, 0, 0);
+      const lance = pbrPart(cylGeo(0.020, 0.036, 1.34, 8), upgraded ? goldMat : P(0x9a7542, { roughness: 0.56, metalness: 0.18, emissive: 0x3c2814, emissiveIntensity: 0.38, envMapIntensity: 0.38 }), 0.22, 1.04, 0.28, 1.12, 0, 0);
       cav.add(lance);
       cav.add(pbrPart(coneGeo(0.092, 0.16, 10), goldMat, 0.22, 0.93, 0.06, 1.12, 0, 0)); // 鎏金锥形护手盘
       cav.add(pbrPart(coneGeo(0.048, 0.20, 6), steelMat, 0.22, 1.36, 0.92, 1.12, 0, 0)); // 精钢枪尖
@@ -690,7 +708,8 @@ export function makeUnit(type, side) {
         return bg;
       });
       const pennonMat = P(upgraded ? 0xf5c542 : (side === 0 ? 0x3b82f6 : 0xdc2626), {
-        side: THREE.DoubleSide, roughness: 0.42, metalness: upgraded ? 0.55 : 0.12, envMapIntensity: 0.44,
+        side: THREE.DoubleSide, roughness: 0.42, metalness: upgraded ? 0.55 : 0.12,
+        emissive: upgraded ? 0x543a08 : (side === 0 ? 0x1a3668 : 0x56181c), emissiveIntensity: 0.38, envMapIntensity: 0.44,
       });
       const pennon = pbrPart(pennonGeo, pennonMat, 0.23, 1.24, 0.72, 0.16, 0.14, 0, false);
       cav.add(pennon);
@@ -702,13 +721,13 @@ export function makeUnit(type, side) {
     }
     case 'wolf': {
       // 收藏级冰原恐狼雕塑：冷银灰分层锋锐肩颈鬃毛 + 警觉双层立耳 + 獠牙咆哮吻部 + 健硕后臀与蓬松双色尾羽（100% cachedGeo）
-      const furMain   = P(0x8e98aa, { roughness: 0.76, metalness: 0.04, emissive: 0x161b24, emissiveIntensity: 0.18, envMapIntensity: 0.40 });
-      const furMane   = P(0xbac4d4, { roughness: 0.72, metalness: 0.04, emissive: 0x141820, emissiveIntensity: 0.12, envMapIntensity: 0.42 });
-      const furDark   = P(0x6e798c, { roughness: 0.74, metalness: 0.06, emissive: 0x1a202c, emissiveIntensity: 0.24, envMapIntensity: 0.40 });
-      const earInner  = P(0xd09e94, { roughness: 0.70, metalness: 0.02, envMapIntensity: 0.38 });
-      const noseMat   = P(0x525a68, { roughness: 0.38, metalness: 0.14, emissive: 0x181e28, emissiveIntensity: 0.24, envMapIntensity: 0.42 });
-      const mouthMat  = P(0xb6484c, { roughness: 0.60, metalness: 0.04, emissive: 0x2a0c0e, emissiveIntensity: 0.20, envMapIntensity: 0.38 });
-      const fangIvory = P(0xf5efe0, { roughness: 0.38, metalness: 0.06, envMapIntensity: 0.44 });
+      const furMain   = P(0x8e98aa, { roughness: 0.76, metalness: 0.04, emissive: 0x283244, emissiveIntensity: 0.36, envMapIntensity: 0.40 });
+      const furMane   = P(0xbac4d4, { roughness: 0.72, metalness: 0.04, emissive: 0x2a3444, emissiveIntensity: 0.30, envMapIntensity: 0.42 });
+      const furDark   = P(0x6e798c, { roughness: 0.74, metalness: 0.06, emissive: 0x2e3a4e, emissiveIntensity: 0.42, envMapIntensity: 0.40 });
+      const earInner  = P(0xd09e94, { roughness: 0.70, metalness: 0.02, emissive: 0x382422, emissiveIntensity: 0.30, envMapIntensity: 0.38 });
+      const noseMat   = P(0x525a68, { roughness: 0.38, metalness: 0.14, emissive: 0x2c3648, emissiveIntensity: 0.40, envMapIntensity: 0.42 });
+      const mouthMat  = P(0xb6484c, { roughness: 0.60, metalness: 0.04, emissive: 0x4a1a1e, emissiveIntensity: 0.36, envMapIntensity: 0.38 });
+      const fangIvory = P(0xf5efe0, { roughness: 0.38, metalness: 0.06, emissive: 0x383428, emissiveIntensity: 0.28, envMapIntensity: 0.44 });
       const eyeGold   = P(0xffe066, { roughness: 0.18, metalness: 0.10, emissive: 0xe59c10, emissiveIntensity: 0.80, envMapIntensity: 0.44 });
 
       // 1) 流线猛兽躯干、浅银胸腹、背脊暗纹与健硕肩臀肌群
@@ -860,13 +879,13 @@ export function makeUnit(type, side) {
     }
     case 'orc': {
       // 收藏级兽人狂战士雕塑：锻钢缺口重战斧 + 角饰重铁肩甲 + 獠牙战盔与铜钉战裙（100% cachedGeo）
-      const skinMat   = P(0x78984e, { roughness: 0.68, metalness: 0.04, emissive: 0x121b0a, emissiveIntensity: 0.16, envMapIntensity: 0.40 });
-      const skinDark  = P(0x64823e, { roughness: 0.72, metalness: 0.04, emissive: 0x141e0b, emissiveIntensity: 0.20, envMapIntensity: 0.38 });
-      const ironMat   = P(0x8a96a8, { roughness: 0.36, metalness: 0.58, emissive: 0x1c2432, emissiveIntensity: 0.24, envMapIntensity: 0.46 });
-      const bladeHi   = P(0xdce6f4, { roughness: 0.24, metalness: 0.66, emissive: 0x202e42, emissiveIntensity: 0.24, envMapIntensity: 0.46 });
-      const brassMat  = P(0xdeb046, { roughness: 0.30, metalness: 0.66, emissive: 0x2c1d06, emissiveIntensity: 0.20, envMapIntensity: 0.45 });
-      const leatherM  = P(0x8a5e3a, { roughness: 0.72, metalness: 0.06, emissive: 0x1c1108, emissiveIntensity: 0.20, envMapIntensity: 0.38 });
-      const tuskMat   = P(0xf5eed8, { roughness: 0.48, metalness: 0.05, envMapIntensity: 0.42 });
+      const skinMat   = P(0x78984e, { roughness: 0.68, metalness: 0.04, emissive: 0x2a3c1a, emissiveIntensity: 0.42, envMapIntensity: 0.40 });
+      const skinDark  = P(0x64823e, { roughness: 0.72, metalness: 0.04, emissive: 0x2c3e1c, emissiveIntensity: 0.46, envMapIntensity: 0.38 });
+      const ironMat   = P(0x8a96a8, { roughness: 0.36, metalness: 0.58, emissive: 0x2c384c, emissiveIntensity: 0.40, envMapIntensity: 0.46 });
+      const bladeHi   = P(0xdce6f4, { roughness: 0.24, metalness: 0.66, emissive: 0x2c3c54, emissiveIntensity: 0.32, envMapIntensity: 0.46 });
+      const brassMat  = P(0xdeb046, { roughness: 0.30, metalness: 0.66, emissive: 0x48300e, emissiveIntensity: 0.36, envMapIntensity: 0.45 });
+      const leatherM  = P(0x8a5e3a, { roughness: 0.72, metalness: 0.06, emissive: 0x422816, emissiveIntensity: 0.44, envMapIntensity: 0.38 });
+      const tuskMat   = P(0xf5eed8, { roughness: 0.48, metalness: 0.05, emissive: 0x383226, emissiveIntensity: 0.30, envMapIntensity: 0.42 });
       const eyeMat    = P(0xffd048, { roughness: 0.24, metalness: 0.12, emissive: 0xb45309, emissiveIntensity: 0.62, envMapIntensity: 0.44 });
 
       // 1) 粗壮铁靴腿 + 铜钉兽皮战裙腰带
@@ -969,12 +988,12 @@ export function makeUnit(type, side) {
     }
     case 'dragon': {
       // 收藏级火山黑龙雕塑：黑曜绯鳞分层背棘冠 + 炽金熔岩胸喉裂纹 + 关节肋骨翼指与象牙翼拇爪 + 倒刺矛刃尾（100% cachedGeo）
-      const scaleObs   = P(0x5e4a5b, { roughness: 0.46, metalness: 0.26, emissive: 0x261620, emissiveIntensity: 0.56, envMapIntensity: 0.44 });
-      const scaleRidge = P(0x884a54, { roughness: 0.40, metalness: 0.34, emissive: 0x34161e, emissiveIntensity: 0.50, envMapIntensity: 0.46 });
-      const underBelly = P(0xaa6646, { roughness: 0.58, metalness: 0.14, emissive: 0x361608, emissiveIntensity: 0.40, envMapIntensity: 0.42 });
-      const moltenGlow = P(0xffa638, { roughness: 0.24, metalness: 0.10, emissive: 0xe85d0a, emissiveIntensity: 0.78, envMapIntensity: 0.44 });
-      const wingMem    = P(0x963a44, { side: THREE.DoubleSide, roughness: 0.54, metalness: 0.10, emissive: 0x3e1319, emissiveIntensity: 0.50, envMapIntensity: 0.42 });
-      const hornIvory  = P(0xeee2c6, { roughness: 0.44, metalness: 0.12, envMapIntensity: 0.44 });
+      const scaleObs   = P(0x5e4a5b, { roughness: 0.46, metalness: 0.26, emissive: 0x482c3a, emissiveIntensity: 0.58, envMapIntensity: 0.44 });
+      const scaleRidge = P(0x884a54, { roughness: 0.40, metalness: 0.34, emissive: 0x582832, emissiveIntensity: 0.56, envMapIntensity: 0.46 });
+      const underBelly = P(0xaa6646, { roughness: 0.58, metalness: 0.14, emissive: 0x562a16, emissiveIntensity: 0.52, envMapIntensity: 0.42 });
+      const moltenGlow = P(0xffa638, { roughness: 0.24, metalness: 0.10, emissive: 0xe85d0a, emissiveIntensity: 0.80, envMapIntensity: 0.44 });
+      const wingMem    = P(0x963a44, { side: THREE.DoubleSide, roughness: 0.54, metalness: 0.10, emissive: 0x5c222a, emissiveIntensity: 0.56, envMapIntensity: 0.42 });
+      const hornIvory  = P(0xeee2c6, { roughness: 0.44, metalness: 0.12, emissive: 0x3e3628, emissiveIntensity: 0.32, envMapIntensity: 0.44 });
       const eyeAmber   = P(0xffe066, { roughness: 0.18, metalness: 0.10, emissive: 0xffa812, emissiveIntensity: 0.82, envMapIntensity: 0.44 });
 
       // 局部通用共享圆柱骨杆工具（复用单位高 cylGeo，零额外未共享几何体）
@@ -1306,31 +1325,31 @@ export function makeHero(faction = 'player') {
 
   // PBR 材质校准：envMapIntensity <= 0.46, 四向视角暗像素零死角, 与 battle.flashHit 100% 兼容
   const horseCoat  = enemy
-    ? P(0x625666, { roughness: 0.54, metalness: 0.14, emissive: 0x221824, emissiveIntensity: 0.44, envMapIntensity: 0.42 })
-    : P(0xf4eee2, { roughness: 0.52, metalness: 0.04, envMapIntensity: 0.42 });
+    ? P(0x625666, { roughness: 0.54, metalness: 0.14, emissive: 0x3a2e3e, emissiveIntensity: 0.54, envMapIntensity: 0.42 })
+    : P(0xf4eee2, { roughness: 0.52, metalness: 0.04, emissive: 0x343028, emissiveIntensity: 0.24, envMapIntensity: 0.42 });
   const horseMane  = enemy
-    ? P(0x8e3e4a, { roughness: 0.62, metalness: 0.10, emissive: 0x2e0f15, emissiveIntensity: 0.38, envMapIntensity: 0.40 })
-    : P(0xe0d3b8, { roughness: 0.64, metalness: 0.04, envMapIntensity: 0.40 });
+    ? P(0x8e3e4a, { roughness: 0.62, metalness: 0.10, emissive: 0x52202a, emissiveIntensity: 0.52, envMapIntensity: 0.40 })
+    : P(0xe0d3b8, { roughness: 0.64, metalness: 0.04, emissive: 0x342c22, emissiveIntensity: 0.24, envMapIntensity: 0.40 });
   const hoofMat    = enemy
-    ? P(0x7c6056, { roughness: 0.46, metalness: 0.34, emissive: 0x2c140c, emissiveIntensity: 0.28, envMapIntensity: 0.44 })
-    : P(0x766e66, { roughness: 0.54, metalness: 0.16, emissive: 0x181512, emissiveIntensity: 0.16, envMapIntensity: 0.40 });
+    ? P(0x7c6056, { roughness: 0.46, metalness: 0.34, emissive: 0x422820, emissiveIntensity: 0.44, envMapIntensity: 0.44 })
+    : P(0x766e66, { roughness: 0.54, metalness: 0.16, emissive: 0x2c2824, emissiveIntensity: 0.30, envMapIntensity: 0.40 });
   const clothMat   = enemy
-    ? P(0xba2c3a, { roughness: 0.54, metalness: 0.08, emissive: 0x380b12, emissiveIntensity: 0.32, envMapIntensity: 0.42, side: THREE.DoubleSide })
-    : P(0x2d68d0, { roughness: 0.54, metalness: 0.08, emissive: 0x0e224e, emissiveIntensity: 0.24, envMapIntensity: 0.42, side: THREE.DoubleSide });
+    ? P(0xba2c3a, { roughness: 0.54, metalness: 0.08, emissive: 0x5c1a22, emissiveIntensity: 0.48, envMapIntensity: 0.42, side: THREE.DoubleSide })
+    : P(0x2d68d0, { roughness: 0.54, metalness: 0.08, emissive: 0x163062, emissiveIntensity: 0.32, envMapIntensity: 0.42, side: THREE.DoubleSide });
   const armorMat   = enemy
-    ? P(0x747e92, { roughness: 0.32, metalness: 0.56, emissive: 0x202636, emissiveIntensity: 0.38, envMapIntensity: 0.46 })
-    : P(0xd8e2f2, { roughness: 0.24, metalness: 0.66, emissive: 0x1e283a, emissiveIntensity: 0.18, envMapIntensity: 0.46 });
+    ? P(0x747e92, { roughness: 0.32, metalness: 0.56, emissive: 0x323c52, emissiveIntensity: 0.48, envMapIntensity: 0.46 })
+    : P(0xd8e2f2, { roughness: 0.24, metalness: 0.66, emissive: 0x26344a, emissiveIntensity: 0.26, envMapIntensity: 0.46 });
   const trimMat    = enemy
-    ? P(0xdc9d46, { roughness: 0.28, metalness: 0.64, emissive: 0x442806, emissiveIntensity: 0.26, envMapIntensity: 0.46 })
-    : P(0xf6cc52, { roughness: 0.25, metalness: 0.68, emissive: 0x623e04, emissiveIntensity: 0.22, envMapIntensity: 0.46 });
-  const leatherMat = P(enemy ? 0x7c523e : 0x906038, { roughness: 0.70, metalness: 0.06, emissive: 0x1c110a, emissiveIntensity: 0.20, envMapIntensity: 0.40 });
+    ? P(0xdc9d46, { roughness: 0.28, metalness: 0.64, emissive: 0x58360e, emissiveIntensity: 0.38, envMapIntensity: 0.46 })
+    : P(0xf6cc52, { roughness: 0.25, metalness: 0.68, emissive: 0x623e04, emissiveIntensity: 0.26, envMapIntensity: 0.46 });
+  const leatherMat = P(enemy ? 0x7c523e : 0x906038, { roughness: 0.70, metalness: 0.06, emissive: 0x3e2618, emissiveIntensity: 0.42, envMapIntensity: 0.40 });
   const accentGlow = enemy
     ? P(0xff6b38, { roughness: 0.20, metalness: 0.12, emissive: 0xf43f5e, emissiveIntensity: 0.84, envMapIntensity: 0.46 })
     : P(0xfff0a8, { roughness: 0.20, metalness: 0.46, emissive: 0xe69e18, emissiveIntensity: 0.56, envMapIntensity: 0.46 });
   const plumeOrHorn = enemy
-    ? P(0xeee4cc, { roughness: 0.40, metalness: 0.10, envMapIntensity: 0.44 })
+    ? P(0xeee4cc, { roughness: 0.40, metalness: 0.10, emissive: 0x383228, emissiveIntensity: 0.30, envMapIntensity: 0.44 })
     : P(0xe42e34, { roughness: 0.54, metalness: 0.06, emissive: 0x441016, emissiveIntensity: 0.30, envMapIntensity: 0.40 });
-  const visorDark  = P(0x4c5b70, { roughness: 0.38, metalness: 0.44, emissive: 0x182230, emissiveIntensity: 0.26, envMapIntensity: 0.40 });
+  const visorDark  = P(0x4c5b70, { roughness: 0.38, metalness: 0.44, emissive: 0x2a3648, emissiveIntensity: 0.42, envMapIntensity: 0.40 });
 
   // 1) 收藏级披甲战马（严格 minY = 0，完整保留 legs 四肢摆动节点数组与 +Z 正前方朝向）
   const horse = new THREE.Group();
@@ -1558,7 +1577,7 @@ export function makeHero(faction = 'player') {
   g.userData.side = enemy ? 1 : 0;
   g.userData.anim = { legs, cape, flag };
   const heroCbEntries = [
-    { mat: clothMat, stdCol: enemy ? 0xba2c3a : 0x2d68d0, cbCol: enemy ? 0xd55e00 : 0x56b4e9, stdEm: enemy ? 0x380b12 : 0x0e224e, cbEm: enemy ? 0x5c2400 : 0x185078 },
+    { mat: clothMat, stdCol: enemy ? 0xba2c3a : 0x2d68d0, cbCol: enemy ? 0xd55e00 : 0x56b4e9, stdEm: enemy ? 0x5c1a22 : 0x163062, cbEm: enemy ? 0x5c2400 : 0x185078 },
   ];
   if (!enemy) {
     heroCbEntries.push({ mat: plumeOrHorn, stdCol: 0xe42e34, cbCol: 0xd55e00, stdEm: 0x441016, cbEm: 0x622600 });
@@ -1643,10 +1662,10 @@ export function makeCastle(faction = 'player') {
 // ---------- 博物馆级大地图资源矿场（金矿/伐木场/采石矿：全共享 cachedGeo，maxEnv <= 0.48，dark < 12%，minY = 0） ----------
 export function makeMine(kind) {
   const g = new THREE.Group();
-  const oakMat   = P(0x90643a, { roughness: 0.78, metalness: 0.04, emissive: 0x342212, emissiveIntensity: 0.36, envMapIntensity: 0.42 });
-  const oakLight = P(0xaa7b4c, { roughness: 0.74, metalness: 0.04, emissive: 0x302012, emissiveIntensity: 0.30, envMapIntensity: 0.44 });
-  const oakDark  = P(0x7c5432, { roughness: 0.80, metalness: 0.04, emissive: 0x382414, emissiveIntensity: 0.40, envMapIntensity: 0.40 });
-  const ironMat  = P(0x6c7a8e, { roughness: 0.34, metalness: 0.56, emissive: 0x263246, emissiveIntensity: 0.34, envMapIntensity: 0.46 });
+  const oakMat   = P(0x90643a, { roughness: 0.78, metalness: 0.04, emissive: 0x402a16, emissiveIntensity: 0.42, envMapIntensity: 0.42 });
+  const oakLight = P(0xaa7b4c, { roughness: 0.74, metalness: 0.04, emissive: 0x3c2816, emissiveIntensity: 0.36, envMapIntensity: 0.44 });
+  const oakDark  = P(0x7c5432, { roughness: 0.80, metalness: 0.04, emissive: 0x442c18, emissiveIntensity: 0.46, envMapIntensity: 0.40 });
+  const ironMat  = P(0x6c7a8e, { roughness: 0.34, metalness: 0.56, emissive: 0x28364a, emissiveIntensity: 0.38, envMapIntensity: 0.46 });
   const steelMat = P(0xc8d8eb, { roughness: 0.22, metalness: 0.62, emissive: 0x202c3e, emissiveIntensity: 0.18, envMapIntensity: 0.48 });
   const brassMat = P(0xf2c144, { roughness: 0.26, metalness: 0.68, emissive: 0x6b4800, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
   const lampMat  = P(0xffe07d, { roughness: 0.24, metalness: 0.12, emissive: 0xffa624, emissiveIntensity: 0.96, envMapIntensity: 0.46 });
@@ -1680,11 +1699,11 @@ export function makeMine(kind) {
   };
 
   if (kind === 'sawmill' || kind === 'wood') {
-    const roofMat   = P(0x906034, { roughness: 0.74, metalness: 0.05, emissive: 0x26170b, emissiveIntensity: 0.28, envMapIntensity: 0.42 });
-    const shingleB  = P(0xa26e3d, { roughness: 0.72, metalness: 0.05, emissive: 0x22150a, emissiveIntensity: 0.24, envMapIntensity: 0.42 });
-    const barkWarm  = P(0xa27244, { roughness: 0.80, metalness: 0.03, emissive: 0x20140a, emissiveIntensity: 0.22, envMapIntensity: 0.40 });
-    const heartwood = P(0xead6ae, { roughness: 0.74, metalness: 0.02, envMapIntensity: 0.42 });
-    const doorDark  = P(0x6e4e34, { roughness: 0.82, metalness: 0.04, emissive: 0x2c1a0c, emissiveIntensity: 0.34, envMapIntensity: 0.38 });
+    const roofMat   = P(0x906034, { roughness: 0.74, metalness: 0.05, emissive: 0x442816, emissiveIntensity: 0.44, envMapIntensity: 0.42 });
+    const shingleB  = P(0xa26e3d, { roughness: 0.72, metalness: 0.05, emissive: 0x422816, emissiveIntensity: 0.40, envMapIntensity: 0.42 });
+    const barkWarm  = P(0xa27244, { roughness: 0.80, metalness: 0.03, emissive: 0x402816, emissiveIntensity: 0.40, envMapIntensity: 0.40 });
+    const heartwood = P(0xead6ae, { roughness: 0.74, metalness: 0.02, emissive: 0x3c2e1c, emissiveIntensity: 0.34, envMapIntensity: 0.42 });
+    const doorDark  = P(0x6e4e34, { roughness: 0.82, metalness: 0.04, emissive: 0x4a2c14, emissiveIntensity: 0.46, envMapIntensity: 0.38 });
     // 1) 伐木工坊主屋 + 四角重木立柱 + 叠瓦斜坡屋顶（含木瓦楞与鎏金脊饰）
     g.add(
       pbrPart(boxGeo(1.16, 0.08, 0.96), oakDark, 0, 0.04, -0.04),
@@ -1708,6 +1727,14 @@ export function makeMine(kind) {
       );
     }
     addPortalLantern(0.32, 0.60, 0.44, 0);
+    addPortalLantern(-0.32, 0.60, 0.44, 0);
+    const sawWin = pbrPart(boxGeo(0.035, 0.22, 0.24), lampMat, -0.57, 0.46, -0.04, 0, 0, 0, false);
+    sawWin.userData.lamp = true;
+    g.add(
+      sawWin,
+      pbrPart(boxGeo(0.048, 0.032, 0.28), oakDark, -0.575, 0.58, -0.04, 0, 0, 0, false),
+      pbrPart(boxGeo(0.048, 0.032, 0.28), brassMat, -0.575, 0.34, -0.04, 0, 0, 0, false)
+    );
     addRailTrack(0.48, 3, 0.20);
 
     // 2) 右侧水力木制大锯轮（g.userData.wheel 完整保留）+ 前侧精钢圆形齿锯木工锯台
@@ -1954,17 +1981,17 @@ export function makeMine(kind) {
 // ---------- 博物馆级木材原木垛拾取物（树皮松木 + 浅奶油年轮端面 + 锻铁绑链 + 斜倚伐木手斧 + 劈木铁楔与木屑） ----------
 export function makeWood() {
   const g = new THREE.Group();
-  const barkDark  = P(0x885d36, { roughness: 0.84, metalness: 0.02, emissive: 0x26180c, emissiveIntensity: 0.28, envMapIntensity: 0.42 });
-  const barkWarm  = P(0x9a6b3e, { roughness: 0.80, metalness: 0.02, emissive: 0x22160a, emissiveIntensity: 0.20, envMapIntensity: 0.44 });
-  const cambium   = P(0xb2824b, { roughness: 0.78, metalness: 0.02, envMapIntensity: 0.42 });
-  const sapCream  = P(0xefdeb8, { roughness: 0.72, metalness: 0.02, envMapIntensity: 0.44 });
-  const ringAmber = P(0xc89d60, { roughness: 0.76, metalness: 0.02, envMapIntensity: 0.42 });
-  const heartPith = P(0x966738, { roughness: 0.80, metalness: 0.02, emissive: 0x24160a, emissiveIntensity: 0.22, envMapIntensity: 0.40 });
-  const hickory   = P(0xc49256, { roughness: 0.72, metalness: 0.04, envMapIntensity: 0.44 });
-  const leather   = P(0x82502c, { roughness: 0.78, metalness: 0.04, emissive: 0x28180c, emissiveIntensity: 0.30, envMapIntensity: 0.40 });
-  const ironChain = P(0x647286, { roughness: 0.36, metalness: 0.50, emissive: 0x1a2432, emissiveIntensity: 0.20, envMapIntensity: 0.46 });
-  const steelEdge = P(0xdfe8f4, { roughness: 0.22, metalness: 0.54, emissive: 0x2c3a4e, emissiveIntensity: 0.22, envMapIntensity: 0.48 });
-  const brassPin  = P(0xf2c144, { roughness: 0.28, metalness: 0.64, emissive: 0x6b4800, emissiveIntensity: 0.22, envMapIntensity: 0.48 });
+  const barkDark  = P(0x885d36, { roughness: 0.84, metalness: 0.02, emissive: 0x462c18, emissiveIntensity: 0.46, envMapIntensity: 0.42 });
+  const barkWarm  = P(0x9a6b3e, { roughness: 0.80, metalness: 0.02, emissive: 0x442c18, emissiveIntensity: 0.42, envMapIntensity: 0.44 });
+  const cambium   = P(0xb2824b, { roughness: 0.78, metalness: 0.02, emissive: 0x3c2a18, emissiveIntensity: 0.36, envMapIntensity: 0.42 });
+  const sapCream  = P(0xefdeb8, { roughness: 0.72, metalness: 0.02, emissive: 0x3a2e1e, emissiveIntensity: 0.32, envMapIntensity: 0.44 });
+  const ringAmber = P(0xc89d60, { roughness: 0.76, metalness: 0.02, emissive: 0x3e2a18, emissiveIntensity: 0.36, envMapIntensity: 0.42 });
+  const heartPith = P(0x966738, { roughness: 0.80, metalness: 0.02, emissive: 0x442a18, emissiveIntensity: 0.42, envMapIntensity: 0.40 });
+  const hickory   = P(0xc49256, { roughness: 0.72, metalness: 0.04, emissive: 0x3c2816, emissiveIntensity: 0.34, envMapIntensity: 0.44 });
+  const leather   = P(0x82502c, { roughness: 0.78, metalness: 0.04, emissive: 0x442816, emissiveIntensity: 0.44, envMapIntensity: 0.40 });
+  const ironChain = P(0x647286, { roughness: 0.36, metalness: 0.50, emissive: 0x283648, emissiveIntensity: 0.38, envMapIntensity: 0.46 });
+  const steelEdge = P(0xdfe8f4, { roughness: 0.22, metalness: 0.54, emissive: 0x304056, emissiveIntensity: 0.28, envMapIntensity: 0.48 });
+  const brassPin  = P(0xf2c144, { roughness: 0.28, metalness: 0.64, emissive: 0x6b4800, emissiveIntensity: 0.30, envMapIntensity: 0.48 });
 
   // 1) 垫底双横枕木托（精准落于 y = 0，避免原木陷土并呈现林场精致码放感）
   for (const sx of [-0.26, 0.26]) {
@@ -2041,7 +2068,7 @@ export function makeWood() {
   g.add(axe);
 
   // 5) 前左侧劈开半圆薪木 + 楔入裂缝的亮银锻铁劈木楔 + 散落新鲜浅奶油木屑片 + Wave 60 盘绳、护木铁扒钉、林场黄铜提灯与竖码薪柴（精准贴地 minY = 0，零增高）
-  const ropeMat   = P(0xd4b678, { roughness: 0.86, metalness: 0.02, envMapIntensity: 0.38 });
+  const ropeMat   = P(0xd4b678, { roughness: 0.86, metalness: 0.02, emissive: 0x3a2e1c, emissiveIntensity: 0.34, envMapIntensity: 0.38 });
   const woodLanMat = P(0xffe999, { roughness: 0.18, metalness: 0.14, emissive: 0xf59e0b, emissiveIntensity: 1.15, envMapIntensity: 0.46 });
   const splitLog = new THREE.Group();
   splitLog.position.set(-0.24, 0.076, 0.40);
@@ -2094,12 +2121,12 @@ export function makePickup(kind) {
   if (kind === 'wood') return makeWood();
   const g = new THREE.Group();
   if (kind === 'gold') {
-    const goldBright = P(0xfad24d, { roughness: 0.20, metalness: 0.72, emissive: 0x7a5200, emissiveIntensity: 0.28, envMapIntensity: 0.48 });
-    const goldRich = P(0xe0a928, { roughness: 0.28, metalness: 0.66, emissive: 0x593900, emissiveIntensity: 0.20, envMapIntensity: 0.46 });
-    const goldGlint = P(0xfff2ad, { roughness: 0.15, metalness: 0.74, emissive: 0x996800, emissiveIntensity: 0.36, envMapIntensity: 0.48 });
-    const leatherMat = P(0x905a34, { roughness: 0.74, metalness: 0.05, emissive: 0x2a180c, emissiveIntensity: 0.34, envMapIntensity: 0.40 });
-    const leatherDark = P(0x7a4c2b, { roughness: 0.78, metalness: 0.04, emissive: 0x26160b, emissiveIntensity: 0.34, envMapIntensity: 0.38 });
-    const cordMat = P(0xdeb655, { roughness: 0.46, metalness: 0.36, envMapIntensity: 0.44 });
+    const goldBright = P(0xfad24d, { roughness: 0.22, metalness: 0.70, emissive: 0x7a5204, emissiveIntensity: 0.34, envMapIntensity: 0.48 });
+    const goldRich = P(0xe0a928, { roughness: 0.28, metalness: 0.66, emissive: 0x664204, emissiveIntensity: 0.32, envMapIntensity: 0.46 });
+    const goldGlint = P(0xfff2ad, { roughness: 0.22, metalness: 0.70, emissive: 0x996804, emissiveIntensity: 0.36, envMapIntensity: 0.48 });
+    const leatherMat = P(0x905a34, { roughness: 0.74, metalness: 0.05, emissive: 0x442614, emissiveIntensity: 0.44, envMapIntensity: 0.40 });
+    const leatherDark = P(0x7a4c2b, { roughness: 0.78, metalness: 0.04, emissive: 0x422414, emissiveIntensity: 0.46, envMapIntensity: 0.38 });
+    const cordMat = P(0xdeb655, { roughness: 0.46, metalness: 0.36, emissive: 0x3e2c14, emissiveIntensity: 0.34, envMapIntensity: 0.44 });
     const rubyJewel = P(0xf43f5e, { roughness: 0.14, metalness: 0.26, emissive: 0xe11d48, emissiveIntensity: 0.56, envMapIntensity: 0.48 });
     const sapphJewel = P(0x38bdf8, { roughness: 0.14, metalness: 0.26, emissive: 0x0284c7, emissiveIntensity: 0.52, envMapIntensity: 0.48 });
     // 鼓胀皮质金币袋（主体 + 压边底托 + 皇家金印徽章与束带扣环 + 束口褶 + 金色抽绳与双流苏）
@@ -2199,14 +2226,14 @@ export function makePickup(kind) {
     rGem.userData.lamp = sGem.userData.lamp = eGem.userData.lamp = true;
     g.add(rGem, sGem, eGem);
   } else if (kind === 'ore') {
-    const rockDark = P(0x727e92, { roughness: 0.82, metalness: 0.12, emissive: 0x1c2230, emissiveIntensity: 0.28, envMapIntensity: 0.42 });
-    const rockMid = P(0x8490a4, { roughness: 0.76, metalness: 0.16, emissive: 0x1a202c, emissiveIntensity: 0.22, envMapIntensity: 0.44 });
-    const ironGlint = P(0xc8d8eb, { roughness: 0.22, metalness: 0.66, emissive: 0x243248, emissiveIntensity: 0.22, envMapIntensity: 0.48 });
-    const pyriteGlint = P(0xf3cf72, { roughness: 0.20, metalness: 0.70, emissive: 0x6b4c08, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
+    const rockDark = P(0x727e92, { roughness: 0.82, metalness: 0.12, emissive: 0x2e3a50, emissiveIntensity: 0.44, envMapIntensity: 0.42 });
+    const rockMid = P(0x8490a4, { roughness: 0.76, metalness: 0.16, emissive: 0x2c384e, emissiveIntensity: 0.40, envMapIntensity: 0.44 });
+    const ironGlint = P(0xc8d8eb, { roughness: 0.22, metalness: 0.66, emissive: 0x2c3c54, emissiveIntensity: 0.30, envMapIntensity: 0.48 });
+    const pyriteGlint = P(0xf3cf72, { roughness: 0.22, metalness: 0.68, emissive: 0x6b4c08, emissiveIntensity: 0.30, envMapIntensity: 0.48 });
     const sapphireVein = P(0x60b5ff, { roughness: 0.15, metalness: 0.38, emissive: 0x1d4ed8, emissiveIntensity: 0.56, envMapIntensity: 0.48 });
     const amberVein = P(0xfbbf24, { roughness: 0.15, metalness: 0.38, emissive: 0xd97706, emissiveIntensity: 0.58, envMapIntensity: 0.48 });
-    const pickHandle = P(0xb07e48, { roughness: 0.72, metalness: 0.04, emissive: 0x20150a, emissiveIntensity: 0.20, envMapIntensity: 0.42 });
-    const pickLeather = P(0x865430, { roughness: 0.76, metalness: 0.04, emissive: 0x24160b, emissiveIntensity: 0.28, envMapIntensity: 0.40 });
+    const pickHandle = P(0xb07e48, { roughness: 0.72, metalness: 0.04, emissive: 0x3c2614, emissiveIntensity: 0.38, envMapIntensity: 0.42 });
+    const pickLeather = P(0x865430, { roughness: 0.76, metalness: 0.04, emissive: 0x402614, emissiveIntensity: 0.42, envMapIntensity: 0.40 });
     const lanternGlass = P(0xffe999, { roughness: 0.18, metalness: 0.15, emissive: 0xf59e0b, emissiveIntensity: 1.18, envMapIntensity: 0.46 });
     // Wave 59：贴地采石石盘 + 木托盘交错双锻铁矿锭 + 斜倚精钢矿镐 + 矿工黄铜安全提灯 + 碎石护边（精准贴地 minY = 0，零增高）
     g.add(
@@ -2293,10 +2320,10 @@ export function makePickup(kind) {
     g.add(oreGrp);
   } else {
     // 博物馆级锻铁铰链鎏金秘宝宝箱（温润胡桃橡木 + 锻铁包角铁箍 + 雕花金饰锁搭扣与锁眼护板 + 宝石微光与溢出珠币）
-    const woodMat = P(0x7d4c27, { roughness: 0.68, metalness: 0.05, envMapIntensity: 0.42 });
-    const woodLidMat = P(0x915b30, { roughness: 0.64, metalness: 0.05, envMapIntensity: 0.44 });
-    const ironMat = P(0x5d6b7e, { roughness: 0.36, metalness: 0.56, emissive: 0x182230, emissiveIntensity: 0.20, envMapIntensity: 0.46 });
-    const goldTrim = P(0xf5c844, { roughness: 0.22, metalness: 0.72, emissive: 0x724c00, emissiveIntensity: 0.26, envMapIntensity: 0.48 });
+    const woodMat = P(0x7d4c27, { roughness: 0.68, metalness: 0.05, emissive: 0x442814, emissiveIntensity: 0.46, envMapIntensity: 0.42 });
+    const woodLidMat = P(0x915b30, { roughness: 0.64, metalness: 0.05, emissive: 0x482c16, emissiveIntensity: 0.44, envMapIntensity: 0.44 });
+    const ironMat = P(0x5d6b7e, { roughness: 0.36, metalness: 0.56, emissive: 0x2c3a4e, emissiveIntensity: 0.40, envMapIntensity: 0.46 });
+    const goldTrim = P(0xf5c844, { roughness: 0.22, metalness: 0.70, emissive: 0x764e04, emissiveIntensity: 0.34, envMapIntensity: 0.48 });
     const claspGlow = P(0xfcd55a, { roughness: 0.18, metalness: 0.56, emissive: 0xd98a00, emissiveIntensity: 0.48, envMapIntensity: 0.48 });
     const rubyMat = P(0xf43f5e, { roughness: 0.15, metalness: 0.28, emissive: 0xe11d48, emissiveIntensity: 0.58, envMapIntensity: 0.48 });
     const sapphireMat = P(0x38bdf8, { roughness: 0.15, metalness: 0.28, emissive: 0x0284c7, emissiveIntensity: 0.56, envMapIntensity: 0.48 });
@@ -2516,13 +2543,13 @@ export function makeObstacle(variant = null) {
   const g = new THREE.Group();
   const isRock = variant === 'rock' ? true : (variant === 'stump' ? false : Math.random() < 0.5);
   if (isRock) {
-    const earthPad = P(0x6d7d52, { roughness: 0.90, metalness: 0.02, envMapIntensity: 0.38 });
-    const rockMain = P(0x889098, { roughness: 0.84, metalness: 0.06, emissive: 0x1a1e22, emissiveIntensity: 0.16, envMapIntensity: 0.44 });
-    const rockSub  = P(0xa0a8b0, { roughness: 0.78, metalness: 0.06, emissive: 0x1e2226, emissiveIntensity: 0.14, envMapIntensity: 0.46 });
-    const mossMat  = P(0x529248, { roughness: 0.82, metalness: 0.02, emissive: 0x162e14, emissiveIntensity: 0.20, envMapIntensity: 0.42 });
-    const fernMat  = P(0x66aa54, { roughness: 0.78, metalness: 0.02, emissive: 0x183014, emissiveIntensity: 0.18, envMapIntensity: 0.42 });
-    const quartzMat = P(0xe0f2fe, { roughness: 0.20, metalness: 0.18, emissive: 0x38bdf8, emissiveIntensity: 0.32, envMapIntensity: 0.46 });
-    const bloomMat  = P(0xfde68a, { roughness: 0.58, metalness: 0.04, envMapIntensity: 0.42 });
+    const earthPad = P(0x6d7d52, { roughness: 0.90, metalness: 0.02, emissive: 0x24301c, emissiveIntensity: 0.36, envMapIntensity: 0.38 });
+    const rockMain = P(0x889098, { roughness: 0.84, metalness: 0.06, emissive: 0x2a3442, emissiveIntensity: 0.36, envMapIntensity: 0.44 });
+    const rockSub  = P(0xa0a8b0, { roughness: 0.78, metalness: 0.06, emissive: 0x2e3846, emissiveIntensity: 0.32, envMapIntensity: 0.46 });
+    const mossMat  = P(0x529248, { roughness: 0.82, metalness: 0.02, emissive: 0x1e3c1c, emissiveIntensity: 0.34, envMapIntensity: 0.42 });
+    const fernMat  = P(0x66aa54, { roughness: 0.78, metalness: 0.02, emissive: 0x22401e, emissiveIntensity: 0.32, envMapIntensity: 0.42 });
+    const quartzMat = P(0xe0f2fe, { roughness: 0.20, metalness: 0.18, emissive: 0x38bdf8, emissiveIntensity: 0.42, envMapIntensity: 0.46 });
+    const bloomMat  = P(0xfde68a, { roughness: 0.58, metalness: 0.04, emissive: 0x3e3214, emissiveIntensity: 0.34, envMapIntensity: 0.42 });
     // 贴地泥苔石座 + 环绕苔卵石 + 水晶晶脉与蕨草小花（精确 minY = 0, maxR <= 0.56）
     g.add(pbrPart(cylGeo(0.46, 0.54, 0.08, 8), earthPad, 0, 0.04, 0));
     const r1 = pbrPart(dodecGeo(0.32), rockMain, -0.04, 0.34, -0.02, 0.12, 0.3, -0.08);
@@ -2547,15 +2574,15 @@ export function makeObstacle(variant = null) {
       pbrPart(octGeo(0.028), bloomMat, -0.26, 0.22, -0.26, 0, 0, 0, false)
     );
   } else {
-    const mossPad  = P(0x5b7c46, { roughness: 0.88, metalness: 0.02, envMapIntensity: 0.38 });
-    const trunkMat = P(0x825a38, { roughness: 0.84, metalness: 0.03, emissive: 0x20140a, emissiveIntensity: 0.18, envMapIntensity: 0.40 });
-    const barkLit  = P(0x9a6e46, { roughness: 0.80, metalness: 0.03, emissive: 0x22160c, emissiveIntensity: 0.16, envMapIntensity: 0.42 });
-    const leaf1    = P(0x448840, { roughness: 0.76, metalness: 0.03, emissive: 0x163214, emissiveIntensity: 0.26, envMapIntensity: 0.42 });
-    const leaf2    = P(0x62a84c, { roughness: 0.72, metalness: 0.03, emissive: 0x1c3814, emissiveIntensity: 0.24, envMapIntensity: 0.44 });
-    const leafSun  = P(0x8cc654, { roughness: 0.68, metalness: 0.03, emissive: 0x243814, emissiveIntensity: 0.20, envMapIntensity: 0.44 });
-    const stoneMat = P(0x9aa098, { roughness: 0.84, metalness: 0.04, envMapIntensity: 0.42 });
-    const shroomCap = P(0xd9483b, { roughness: 0.56, metalness: 0.04, envMapIntensity: 0.42 });
-    const shroomStem = P(0xf3ebd8, { roughness: 0.72, metalness: 0.02, envMapIntensity: 0.40 });
+    const mossPad  = P(0x5b7c46, { roughness: 0.88, metalness: 0.02, emissive: 0x22361c, emissiveIntensity: 0.38, envMapIntensity: 0.38 });
+    const trunkMat = P(0x825a38, { roughness: 0.84, metalness: 0.03, emissive: 0x422a18, emissiveIntensity: 0.44, envMapIntensity: 0.40 });
+    const barkLit  = P(0x9a6e46, { roughness: 0.80, metalness: 0.03, emissive: 0x442c1a, emissiveIntensity: 0.42, envMapIntensity: 0.42 });
+    const leaf1    = P(0x448840, { roughness: 0.76, metalness: 0.03, emissive: 0x1e3e1c, emissiveIntensity: 0.38, envMapIntensity: 0.42 });
+    const leaf2    = P(0x62a84c, { roughness: 0.72, metalness: 0.03, emissive: 0x24441e, emissiveIntensity: 0.36, envMapIntensity: 0.44 });
+    const leafSun  = P(0x8cc654, { roughness: 0.68, metalness: 0.03, emissive: 0x2c461c, emissiveIntensity: 0.32, envMapIntensity: 0.44 });
+    const stoneMat = P(0x9aa098, { roughness: 0.84, metalness: 0.04, emissive: 0x2c343c, emissiveIntensity: 0.34, envMapIntensity: 0.42 });
+    const shroomCap = P(0xe85a3c, { roughness: 0.48, metalness: 0.04, emissive: 0xc2410c, emissiveIntensity: 0.62, envMapIntensity: 0.44 });
+    const shroomStem = P(0xf3ebd8, { roughness: 0.72, metalness: 0.02, emissive: 0x3c3424, emissiveIntensity: 0.36, envMapIntensity: 0.40 });
     // 贴地苔藓根盘 + 树根 + 林下红顶伞菇与蕨叶（精确 minY = 0, maxR <= 0.54）
     g.add(
       pbrPart(cylGeo(0.42, 0.50, 0.08, 8), mossPad, 0, 0.04, 0),
@@ -2568,9 +2595,11 @@ export function makeObstacle(variant = null) {
       g.add(pbrPart(boxGeo(0.08, 0.22, 0.18), i % 2 === 0 ? trunkMat : barkLit, Math.cos(a) * 0.18, 0.16, Math.sin(a) * 0.18, 0, -a + Math.PI / 2, 0.34, false));
     }
     for (const [mx, mz, sc] of [[-0.22, 0.24, 1.0], [-0.14, 0.30, 0.74], [0.24, -0.22, 0.82]]) {
+      const cap = pbrPart(coneGeo(0.068 * sc, 0.055 * sc, 8), shroomCap, mx, 0.08 + 0.105 * sc, mz, 0, 0, 0, false);
+      cap.userData.lamp = true;
       g.add(
         pbrPart(cylGeo(0.022 * sc, 0.028 * sc, 0.09 * sc, 6), shroomStem, mx, 0.08 + 0.045 * sc, mz, 0, 0, 0, false),
-        pbrPart(coneGeo(0.068 * sc, 0.055 * sc, 8), shroomCap, mx, 0.08 + 0.105 * sc, mz, 0, 0, 0, false)
+        cap
       );
     }
     g.add(
