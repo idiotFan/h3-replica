@@ -239,7 +239,7 @@ const DICT = {
   'br.lossless':        { zh: '🌟 零伤亡完美大捷！', en: '🌟 Flawless Victory!' },
   'br.victory':         { zh: '⚔ 凯旋大捷', en: '⚔ Glorious Victory' },
   'br.defeat':          { zh: '☠ 惜败重整', en: '☠ Valiant Defeat' },
-  'br.squadBreakdown':  { zh: '参战军团输出与战损明细', en: 'Squad Damage & Casualty Breakdown' },
+  'br.squadBreakdown':  { zh: '参战军团输出与战损明细', en: 'Army Performance & Damage Share' },
   'br.dmgShare':        { zh: '伤害占比', en: 'DMG Share' },
   'br.rounds':          { zh: '回合', en: 'Rounds' },
   'br.kills':           { zh: '歼敌', en: 'Kills' },
@@ -444,6 +444,19 @@ const DICT = {
   'army.power':           { zh: '总战力', en: 'Power' },
   'army.garrisonPower':   { zh: '驻防战力', en: 'Garrison' },
   'army.sortedToast':     { zh: '军团已合并同系兵种并按阶位战力整编完成', en: 'Army stacks consolidated & sorted by tier and power' },
+
+  // 第二十轮 Wave 18 战报军团输出账簿、英雄典藏升级弹窗与全系统 EN 终极清扫
+  'br.ledgerTitle':       { zh: '参战军团战绩与输出占比', en: 'Army Performance & Damage Share' },
+  'br.flawlessTag':       { zh: '无损', en: 'Flawless' },
+  'br.fallenTag':         { zh: '全灭', en: 'Fallen' },
+  'br.dmgShort':          { zh: '伤', en: 'DMG' },
+  'br.noHistory':         { zh: '暂无历史战役记录', en: 'No battle history recorded yet' },
+  'lv.title':             { zh: '英雄升级 · 三选一专精', en: 'Hero Level Up · Choose Mastery' },
+  'lv.ascended':          { zh: '晋升至', en: 'Ascended to' },
+  'lv.learned':           { zh: '当前已习得', en: 'Learned Skills' },
+  'lv.mythicPerk':        { zh: '★ 传奇统帅终极属性突破', en: '★ Mythic Commander Ascension Bonus' },
+  'lv.tier.new':          { zh: '未习得', en: 'New' },
+  'lv.mastery':           { zh: '精通进阶', en: 'Mastery' },
 };
 
 const UNIT_EN = {
@@ -586,6 +599,249 @@ const TRAIT_EN = {
   undead: 'Undead', rage: 'Orc Rage', drain: 'Life Drain',
   breath: 'Dragon Breath', magic_immune: 'Magic Immune',
 };
+
+const SKILL_EN = {
+  offense:    { name: 'Offense',    desc: 'Allied melee damage +10% per level', perkTitle: 'Warlord Strike',    perkDesc: 'Master (Lv.3): Melee attacks gain +8% armor-piercing damage' },
+  armorer:    { name: 'Armorer',    desc: 'Allied damage taken -7% per level',  perkTitle: 'Iron Bulwark',      perkDesc: 'Master (Lv.3): Whole army starts battle with 2 rds of Stone Shield' },
+  sorcery:    { name: 'Sorcery',    desc: 'Spell damage +15% per level',        perkTitle: 'Arcane Archmaster', perkDesc: 'Master (Lv.3): All battle spells cost -1 MP (min 1)' },
+  logistics:  { name: 'Logistics',  desc: 'Daily movement +2/lv (instant)',     perkTitle: 'Gale Scout',        perkDesc: 'Master (Lv.2): Forest march cost reduced from 2 to 1.3' },
+  wisdom:     { name: 'Wisdom',     desc: 'Max Mana +4/lv (instant)',           perkTitle: 'Sage Wellspring',   perkDesc: 'Master (Lv.3): Automatically learns all Tier-2 spells' },
+  estates:    { name: 'Estates',    desc: 'Daily Gold income +250 per level',   perkTitle: 'Imperial Treasury', perkDesc: 'Master (Lv.2): Daily +1 Wood and +1 Ore bonus income' },
+  luck:       { name: 'Luck',       desc: '+5%/lv chance for 2× Lucky Strike',  perkTitle: 'Fated Grace',       perkDesc: 'Master (Lv.2): Lucky Strikes heal attacker for 10% HP' },
+  leadership: { name: 'Leadership', desc: '+5%/lv chance for High Morale',      perkTitle: 'Iron Marshal',      perkDesc: 'Master (Lv.2): All allied battle stacks gain +1 Speed' },
+};
+
+const WEEK_EVENT_EN = {
+  harvest:   { name: 'Week of Harvest',    desc: 'Bountiful crops! Daily Gold income +25% this week.' },
+  griffin:   { name: 'Week of the Griffin', desc: 'Griffins soar! -20% Griffin cost and +3 free Griffins at Castle.' },
+  arcane:    { name: 'Week of Arcane Tide', desc: 'Astral surge! All heroes gain +5 temporary Max Mana this week.' },
+  valor:     { name: 'Week of Valor',       desc: 'Spirits rise! Allied High Morale chance +8% this week.' },
+  fortune:   { name: 'Week of Fortune',     desc: 'Lucky stars! Allied Lucky Strike chance +8% this week.' },
+  march:     { name: 'Week of Swift March', desc: 'Clear roads! All heroes gain +3 daily Movement Points this week.' },
+  conscript: { name: 'Week of Conscription', desc: 'Loyal levy! +12 Pikemen and +6 Archers reinforce your Castle.' },
+  archangel: { name: 'Week of Radiance',    desc: 'Divine grace! +12% Morale, +25% Heal/Revive, and +2 Crusaders.' },
+  alchemy:   { name: 'Week of Alchemy',     desc: 'Artisans gather! +2 Wood and +2 Ore daily income this week.' },
+};
+
+const WAR_MACHINE_EN = {
+  ballista:  { name: 'Heavy Ballista',  desc: 'Automatically fires armor-piercing bolts at high-threat enemies each round.' },
+  tent:      { name: 'First Aid Tent',  desc: 'Automatically heals your most wounded allied stack every round.' },
+  ammo_cart: { name: 'Ammo Cart',       desc: 'Grants unlimited ammunition to all allied ranged units in battle.' },
+};
+
+const FORMATION_EN = {
+  balanced: { name: 'Balanced',   desc: 'Classic spread balancing flank defense and central advance.' },
+  box:      { name: 'Archer Box', desc: 'Protects ranged units in the rear corner behind heavy infantry.' },
+  vanguard: { name: 'Vanguard',   desc: 'Pushes frontline troops forward for rapid Round-1 charges.' },
+};
+
+const CAMPAIGN_CH_EN = {
+  1: 'Ch. I · Emerald Dawn',
+  2: 'Ch. II · Twin Crowns',
+  3: 'Finale · Ashen Throne',
+};
+
+const ENEMY_NAME_EN = {
+  '远古黑龙 · 熔岩霸主': 'Ancient Black Dragon · Molten Sovereign',
+  '黑龙霸主': 'Black Dragon Overlord',
+  '暗影守城统领': 'Shadow Garrison Commander',
+  '暗影领主': 'Shadow Lord',
+  '暗影骑士': 'Shadow Knight',
+  '暗影亲王': 'Shadow Prince',
+  '焦土领主': 'Ashen Warlord',
+  '暗影堡垒': 'Shadow Fortress',
+  '暗黑堡垒': 'Dark Fortress',
+  '敌方城堡': 'Enemy Castle',
+  '光复要塞': 'Liberated Bastion',
+  '远古宝库守护军团': 'Ancient Vault Guardians',
+  '上古龙之圣殿 · 守殿龙群': 'Ancient Dragon Utopia Guardians',
+};
+
+const BATTLE_QUOTE_EN = {
+  '「渺小的凡人，竟敢踏足焦土王座？在黑龙吐息中化作灰烬吧！」':
+    '"Insolent mortals—you dare trespass on the Ashen Throne? Turn to ash beneath my breath!"',
+  '「全军登城！箭塔满弦、死守城垣，叫王室余孽有来无回！」':
+    '"Man the ramparts! Draw every bow—let no royal invader leave these walls alive!"',
+  '「这片大陆容不下两位王者，拔剑领死吧！」':
+    '"This realm is too small for two crowns—draw steel and meet your end!"',
+  '「你的军队不过是待宰羔羊，准备迎接毁灭！」':
+    '"Your legions are lambs for the slaughter—brace for annihilation!"',
+  '「在绝对的暗影军威面前，任何阵型都是徒劳！」':
+    '"Before the might of the Shadow Host, every formation crumbles!"',
+  '尔等激怒了远古龙血！烈焰狂怒降临战场！':
+    'You have awakened ancient dragonblood! Molten Fury engulfs the field!',
+};
+
+export function skillName(key, fallback = '') {
+  if (currentLang === 'en' && SKILL_EN[key]?.name) return SKILL_EN[key].name;
+  return fallback || key;
+}
+export function skillDesc(key, fallback = '') {
+  if (currentLang === 'en' && SKILL_EN[key]?.desc) return SKILL_EN[key].desc;
+  return fallback || '';
+}
+export function skillPerkTitle(key, fallback = '') {
+  if (currentLang === 'en' && SKILL_EN[key]?.perkTitle) return SKILL_EN[key].perkTitle;
+  return fallback || '';
+}
+export function skillPerkDesc(key, fallback = '') {
+  if (currentLang === 'en' && SKILL_EN[key]?.perkDesc) return SKILL_EN[key].perkDesc;
+  return fallback || '';
+}
+export function weekEventName(ev) {
+  if (!ev) return '';
+  if (currentLang === 'en' && WEEK_EVENT_EN[ev.id]?.name) return WEEK_EVENT_EN[ev.id].name;
+  return ev.name || '';
+}
+export function weekEventDesc(ev) {
+  if (!ev) return '';
+  if (currentLang === 'en' && WEEK_EVENT_EN[ev.id]?.desc) return WEEK_EVENT_EN[ev.id].desc;
+  return ev.desc || '';
+}
+export function warMachineName(id, fallback = '') {
+  if (currentLang === 'en' && WAR_MACHINE_EN[id]?.name) return WAR_MACHINE_EN[id].name;
+  return fallback || id;
+}
+export function warMachineDesc(id, fallback = '') {
+  if (currentLang === 'en' && WAR_MACHINE_EN[id]?.desc) return WAR_MACHINE_EN[id].desc;
+  return fallback || '';
+}
+export function formationName(idOrName, fallback = '') {
+  if (currentLang !== 'en') return fallback || idOrName || '';
+  if (FORMATION_EN[idOrName]?.name) return FORMATION_EN[idOrName].name;
+  const byZh = { '均衡阵型': 'Balanced', '铁壁护弓阵': 'Archer Box', '先锋突击阵': 'Vanguard' };
+  return byZh[idOrName] || fallback || idOrName || 'Balanced';
+}
+export function formationDesc(id, fallback = '') {
+  if (currentLang === 'en' && FORMATION_EN[id]?.desc) return FORMATION_EN[id].desc;
+  return fallback || '';
+}
+export function campaignChapterTitle(chNum, fallback = '') {
+  if (currentLang === 'en' && CAMPAIGN_CH_EN[chNum]) return CAMPAIGN_CH_EN[chNum];
+  return fallback || '';
+}
+export function enemyNameLabel(name, fallback = '') {
+  const raw = String(name || fallback || '').trim();
+  if (currentLang !== 'en') return raw || fallback;
+  if (ENEMY_NAME_EN[raw]) return ENEMY_NAME_EN[raw];
+  let out = raw;
+  for (const [zh, en] of Object.entries(ENEMY_NAME_EN)) {
+    if (out.includes(zh)) out = out.replaceAll(zh, en);
+  }
+  for (const [zh, en] of Object.entries(HERO_NAME_EN)) {
+    if (out.includes(zh)) out = out.replaceAll(zh, en);
+  }
+  if (out.includes('暗影')) out = out.replaceAll('暗影', 'Shadow ');
+  if (out.includes('领主')) out = out.replaceAll('领主', 'Lord');
+  if (out.includes('骑士')) out = out.replaceAll('骑士', 'Knight');
+  if (out.includes('城堡')) out = out.replaceAll('城堡', 'Castle');
+  if (out.includes('要塞')) out = out.replaceAll('要塞', 'Fortress');
+  out = out.replace(/\s+/g, ' ').trim();
+  return /[\u4e00-\u9fff]/.test(out) ? (fallback || 'Shadow Lord') : out;
+}
+export function battleTerrainLabel(tag) {
+  const s = String(tag || '');
+  if (currentLang !== 'en' || !s) return s;
+  if (s.includes('林地主场')) return '🌲 Woodland Home (+1 SPD · +10% Ranged)';
+  if (s.includes('圣光主场')) return '🛡 Radiant Home (+1 DEF · +5% Morale)';
+  if (s.includes('焦土战意')) return '🔥 Ashen Fury (+1 ATK · +8% DMG)';
+  if (s.includes('星界共鸣')) return '✦ Astral Resonance (+15% Spell)';
+  return s;
+}
+export function battleSetTagLabel(tag) {
+  const s = String(tag || '');
+  if (currentLang !== 'en' || !s) return s;
+  if (s.includes('战旗誓师')) return 'Rally Flag (+12% Morale/Luck)';
+  const zhToSetId = {
+    '皇家同盟套装': 'royal', '屠龙圣骑士套装': 'dragon', '星界奥术套装': 'arcane',
+    '疾风远征套装': 'wind', '神圣奇迹套装': 'divine', '逐风神射套装': 'marksman',
+  };
+  for (const [zh, id] of Object.entries(zhToSetId)) {
+    if (s.includes(zh)) return ARTIFACT_SET_EN[id]?.name || s;
+  }
+  if (/[\u4e00-\u9fff]/.test(s)) return s.replace(/[\u4e00-\u9fff]+/g, 'Tactical Buff').trim();
+  return s;
+}
+export function catapultModeEn(lbl) {
+  const s = String(lbl || '');
+  if (currentLang !== 'en' || !s) return s;
+  if (s.includes('智能寻隙')) return 'Auto Breach';
+  if (s.includes('北段')) return 'North Wall';
+  if (s.includes('南段')) return 'South Wall';
+  const m = s.match(/锁定第(\d+)段/);
+  if (m) return `Wall #${m[1]}`;
+  return s;
+}
+export function battleQuoteLabel(speaker, quote) {
+  if (currentLang !== 'en') return { speaker, quote };
+  const spk = enemyNameLabel(speaker, 'Enemy Commander');
+  const q = BATTLE_QUOTE_EN[quote] || (
+    /[\u4e00-\u9fff]/.test(String(quote || ''))
+      ? '"Raise your banners—let steel decide the fate of this realm!"'
+      : String(quote || '')
+  );
+  return { speaker: spk, quote: q };
+}
+
+/** 运行时英文保底翻译器：安全承接 battle.js / map.js / 边角 toast 与横幅，确保 EN 零残留汉字 */
+export function localizeRuntimeText(msg) {
+  const s = String(msg ?? '');
+  if (currentLang !== 'en' || !s || !/[\u4e00-\u9fff]/.test(s)) return s;
+  let m;
+  if ((m = s.match(/^第\s*(\d+)\s*回合$/))) return `Round ${m[1]}`;
+  if ((m = s.match(/^第\s*(\d+)\s*天[：:]\s*金币\+(\d+)\s*木材\+(\d+)\s*矿石\+(\d+)$/))) {
+    return `Day ${m[1]}: Gold +${m[2]} · Wood +${m[3]} · Ore +${m[4]}`;
+  }
+  if ((m = s.match(/^战斗速度[：:]\s*([\d.]+x)$/))) return `Battle Speed: ${m[1]}`;
+  if (s === '攻城战打响！') return 'Siege Battle Begins!';
+  if (s === '决战黑龙巢穴！') return 'Final Battle: Black Dragon Lair!';
+  if (s === '战斗开始！') return 'Battle Begins!';
+  if (s === '已开启 AI 自动战斗（按 A 随时接管）') return 'Auto-Battle Enabled (Press A to Take Over)';
+  if (s === '已切换回手动指挥') return 'Manual Control Restored';
+  if (s === '💥 城墙被投石车轰开缺口！') return '💥 Catapult breached the fortress wall!';
+  if ((m = s.match(/^🎯 攻城投石车锁定目标[：:]【(.+)】$/))) return `🎯 Catapult targeting: [${catapultModeEn(m[1])}]`;
+  if ((m = s.match(/^🛡 战术布阵[：:](.+) 已调整至 \((\d+),\s*(\d+)\)$/))) return `🛡 Tactics: ${battleTitleLabel(m[1])} deployed to (${m[2]}, ${m[3]})`;
+  if ((m = s.match(/^🛡 战术布阵[：:]已选中【(.+)】/))) return `🛡 Tactics Selected: [${battleTitleLabel(m[1])}] · Click col 1–2 hex or ally to swap`;
+  if ((m = s.match(/^🛡 战术布阵[：:]【(.+)】与【(.+)】已互换阵位/))) return `🛡 Tactics: [${battleTitleLabel(m[1])}] swapped with [${battleTitleLabel(m[2])}]!`;
+  if ((m = s.match(/^🛡 临阵变阵[：:]已切换为【(.+)】/))) return `🛡 Formation switched to [${formationName(m[1])}]!`;
+  if (s === '请选择友军单位') return 'Select an allied stack';
+  if (s === '请选择敌方单位') return 'Select an enemy stack';
+  if (s === '无法接近该敌人') return 'Cannot reach that enemy';
+  if (s === '本回合已施放魔法') return 'Spell already cast this round';
+  if (s === '本场战斗的英雄绝技已经施放过了') return 'Hero Ultimate already used this battle';
+  if (s === '已取消法术施放') return 'Spell casting cancelled';
+  if (s.includes('星界涌流')) return '✦ [Arcane Surge] +10 MP and spellcast reset this round!';
+  if ((m = s.match(/^✦\s*(.+?)\s*✦$/))) {
+    const ultMap = { '圣光号令': 'Holy Rally', '星界涌流': 'Arcane Surge', '穿云箭雨': 'Arrow Rain', '铁血冲锋': 'Iron Charge' };
+    return `✦ ${ultMap[m[1]] || m[1]} ✦`;
+  }
+  if (s === '已取消标记') return 'Bookmark removed';
+  if (s === '已标记地点') return 'Tile bookmarked';
+  if (s === '无法接近目标') return 'Cannot reach target';
+  if (s === '无法接近城堡') return 'Cannot approach castle';
+  if (s === '此处无法通行') return 'Impassable terrain';
+  if (s.includes('移动力不足') && s.includes('G')) return 'Out of movement — press Space for next day, then G to resume route';
+  if ((m = s.match(/^(.+?)\s*拦截了你的去路！$/))) return `${battleTitleLabel(m[1])} intercepted your march!`;
+  if (s === '🔇 已静音') return '🔇 Audio Muted';
+  if (s === '🔊 声音已恢复') return '🔊 Audio Restored';
+  if (s === '已撤销移动') return 'Move undone';
+  if (s === '☠ 铁人模式禁用移动撤销') return '☠ Ironman Mode: Undo Move disabled';
+  if (s === '存档已读取，继续你的征程') return 'Save loaded — resuming your campaign!';
+  if (s === '野外的怪物势力壮大了…') return 'Neutral creatures across the realm have grown stronger…';
+  if (s === '撤退成功，损失 25% 兵力，魔法值耗尽') return 'Retreated safely — lost 25% troops and all remaining Mana.';
+  // 兜底：将常见中文词段替换，确保无生硬残留
+  let out = s;
+  const pairs = [
+    ['黑龙巢穴', 'Black Dragon Lair'], ['敌方城堡', 'Enemy Castle'], ['王国城堡', 'Royal Castle'],
+    ['暗影领主', 'Shadow Lord'], ['暗影骑士', 'Shadow Knight'], ['暗影堡垒', 'Shadow Fortress'],
+    ['金币', 'Gold'], ['木材', 'Wood'], ['矿石', 'Ore'], ['经验', 'XP'], ['魔力', 'MP'], ['移动力', 'Move'],
+    ['攻击', 'ATK'], ['防御', 'DEF'], ['伤害', 'DMG'], ['生命', 'HP'], ['回合', 'Rd'], ['天', 'd'],
+    ['战斗胜利！', 'Victory! '], ['战斗开始！', 'Battle Begins!'], ['遭遇敌人，战斗开始！', 'Enemies engaged — Battle Begins!'],
+  ];
+  for (const [zh, en] of pairs) if (out.includes(zh)) out = out.replaceAll(zh, en);
+  for (const [zh, en] of Object.entries(BATTLE_TITLE_EN)) if (out.includes(zh)) out = out.replaceAll(zh, en);
+  return out;
+}
 
 export function unitName(type, fallback = '') {
   if (currentLang === 'en' && UNIT_EN[type]) return UNIT_EN[type];
