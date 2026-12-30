@@ -13,13 +13,13 @@ import { getRegionAt } from './regions.js';
 // 日夜循环（秒/周期）与关键帧（明朗白昼 / 琥珀玫金晚霞黄昏 / 清辉银靛星夜，严保陆地与主城通透明晰）
 const DAY_LEN = 240;
 const SKY_KEYS = [
-  { t: 0.0,  top: 0x0a1436, hor: 0x20386c, sunI: 0.42, hemiI: 0.52, fog: 0x172b54, sunC: 0xc4deff, hemiSky: 0x729de0, hemiGnd: 0x223048, rimC: 0x9ec8ff, rimI: 0.50, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0x98d0ff, surfA: 0.88, glow: 0.24 },
-  { t: 0.22, top: 0x4676c4, hor: 0xf7be8e, sunI: 1.16, hemiI: 0.80, fog: 0xdab290, sunC: 0xffd096, hemiSky: 0xfde2c8, hemiGnd: 0x4d4a3a, rimC: 0xb9c8ff, rimI: 0.50, star: 0,    cloud: 0.80, cloudC: 0xffd8b4, shadowC: 0x3b2c4e, shadowOpMul: 0.65, snowC: 0xffe4d6, snowEm: 0xffad85, snowEmI: 0.14, flurryC: 0xffdec4, surfC: 0xffd2b4, surfA: 0.98, glow: 0.84 },
-  { t: 0.35, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.96, cloudC: 0xfffcf2, shadowC: 0x1a345a, shadowOpMul: 1.00, snowC: 0xe2ecf6, snowEm: 0x000000, snowEmI: 0.00, flurryC: 0xffffff, surfC: 0xdff9ff, surfA: 1.00, glow: 0.45 },
-  { t: 0.68, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.96, cloudC: 0xfffcf2, shadowC: 0x1a345a, shadowOpMul: 1.00, snowC: 0xe2ecf6, snowEm: 0x000000, snowEmI: 0.00, flurryC: 0xffffff, surfC: 0xdff9ff, surfA: 1.00, glow: 0.45 },
-  { t: 0.80, top: 0x3b2c6e, hor: 0xf99964, sunI: 1.30, hemiI: 0.88, fog: 0xdc9982, sunC: 0xffaa58, hemiSky: 0xd6bcf4, hemiGnd: 0x58485a, rimC: 0xffb6d4, rimI: 0.64, star: 0.18, cloud: 0.84, cloudC: 0xffad7c, shadowC: 0x4b2b52, shadowOpMul: 0.56, snowC: 0xffd4c8, snowEm: 0xff8e6c, snowEmI: 0.25, flurryC: 0xffc6b2, surfC: 0xffb88e, surfA: 1.08, glow: 0.98 },
-  { t: 0.92, top: 0x0a1436, hor: 0x20386c, sunI: 0.42, hemiI: 0.52, fog: 0x172b54, sunC: 0xc4deff, hemiSky: 0x729de0, hemiGnd: 0x223048, rimC: 0x9ec8ff, rimI: 0.50, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0x98d0ff, surfA: 0.88, glow: 0.24 },
-  { t: 1.0,  top: 0x0a1436, hor: 0x20386c, sunI: 0.42, hemiI: 0.52, fog: 0x172b54, sunC: 0xc4deff, hemiSky: 0x729de0, hemiGnd: 0x223048, rimC: 0x9ec8ff, rimI: 0.50, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0x98d0ff, surfA: 0.88, glow: 0.24 },
+  { t: 0.0,  top: 0x0a1436, hor: 0x20386c, sunI: 0.42, hemiI: 0.52, fog: 0x172b54, sunC: 0xc4deff, hemiSky: 0x729de0, hemiGnd: 0x223048, rimC: 0x9ec8ff, rimI: 0.50, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0xb8daf8, surfA: 0.90, glow: 0.24 },
+  { t: 0.22, top: 0x4676c4, hor: 0xf7be8e, sunI: 1.16, hemiI: 0.80, fog: 0xdab290, sunC: 0xffd096, hemiSky: 0xfde2c8, hemiGnd: 0x4d4a3a, rimC: 0xb9c8ff, rimI: 0.50, star: 0,    cloud: 0.80, cloudC: 0xffd8b4, shadowC: 0x3b2c4e, shadowOpMul: 0.65, snowC: 0xffe4d6, snowEm: 0xffad85, snowEmI: 0.14, flurryC: 0xffdec4, surfC: 0xffe0be, surfA: 0.98, glow: 0.84 },
+  { t: 0.35, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.96, cloudC: 0xfffcf2, shadowC: 0x1a345a, shadowOpMul: 1.00, snowC: 0xe2ecf6, snowEm: 0x000000, snowEmI: 0.00, flurryC: 0xffffff, surfC: 0xe8fbfc, surfA: 1.00, glow: 0.45 },
+  { t: 0.68, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.96, cloudC: 0xfffcf2, shadowC: 0x1a345a, shadowOpMul: 1.00, snowC: 0xe2ecf6, snowEm: 0x000000, snowEmI: 0.00, flurryC: 0xffffff, surfC: 0xe8fbfc, surfA: 1.00, glow: 0.45 },
+  { t: 0.80, top: 0x3b2c6e, hor: 0xf99964, sunI: 1.30, hemiI: 0.88, fog: 0xdc9982, sunC: 0xffaa58, hemiSky: 0xd6bcf4, hemiGnd: 0x58485a, rimC: 0xffb6d4, rimI: 0.64, star: 0.18, cloud: 0.84, cloudC: 0xffad7c, shadowC: 0x4b2b52, shadowOpMul: 0.56, snowC: 0xffd4c8, snowEm: 0xff8e6c, snowEmI: 0.25, flurryC: 0xffc6b2, surfC: 0xffc89a, surfA: 1.06, glow: 0.98 },
+  { t: 0.92, top: 0x0a1436, hor: 0x20386c, sunI: 0.42, hemiI: 0.52, fog: 0x172b54, sunC: 0xc4deff, hemiSky: 0x729de0, hemiGnd: 0x223048, rimC: 0x9ec8ff, rimI: 0.50, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0xb8daf8, surfA: 0.90, glow: 0.24 },
+  { t: 1.0,  top: 0x0a1436, hor: 0x20386c, sunI: 0.42, hemiI: 0.52, fog: 0x172b54, sunC: 0xc4deff, hemiSky: 0x729de0, hemiGnd: 0x223048, rimC: 0x9ec8ff, rimI: 0.50, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0xb8daf8, surfA: 0.90, glow: 0.24 },
 ];
 
 const { W: MW, H: MH, TILE } = MAP;
@@ -29,11 +29,14 @@ const key = (x, y) => x + ',' + y;
 const _UP_AXIS = new THREE.Vector3(0, 1, 0);
 const _TMP_QUAT = new THREE.Quaternion();
 const _TMP_VEC = new THREE.Vector3();
+const _GND_NORMAL = new THREE.Vector3(0, 1, 0);
+const _GND_INV_QUAT = new THREE.Quaternion();
 const _PARTICLE_COL_TARGET = new THREE.Color();
 const _CLICK_CORE_WHITE = new THREE.Color(0xffffff);
 const _BOAT_DUMMY = new THREE.Object3D();
 const _ZERO_XZ = { x: 0, z: 0 };
 const _EMPTY_ARR = [];
+const BRIDGE_DECK_MIN_Y = -0.24;
 
 // ---------- Wave 5 风格化奇幻植被 / 驿道 / 飞鹰程序化雕塑几何辅助 ----------
 function makeGnarledTrunkGeo(rTop, rBot, height, radialSegs = 7, flareAmp = 0.28) {
@@ -397,6 +400,28 @@ function makeCausewayCopingGeo() {
   const keystone = new THREE.BoxGeometry(0.14, 0.14, 0.27);
   keystone.translate(0, 0.315, 0.02);
   parts.push(keystone);
+  return mergeStaticGeos(parts);
+}
+
+function makeCausewayDeckGeo() {
+  // Wave 48：临水海峡石拱桥干燥石板桥面（顶面严格平齐局部 y=0，宽度 1.66 严守双侧石护墙 ±0.86 内绝不伸入水格，底部沉墩扎至 -0.68 杜绝海面悬空）
+  const parts = [];
+  // 主桥面风化石板（长 2.04 沿驿道方向无缝衔接相邻桥格，宽 1.66 严守陆地格内）
+  const slab = new THREE.BoxGeometry(2.04, 0.22, 1.66);
+  slab.translate(0, -0.11, 0);
+  parts.push(slab);
+  // 桥面两侧微凸磨边路缘石（柔和引导行军视线，不遮挡马蹄）
+  for (const sz of [-0.75, 0.75]) {
+    const curb = new THREE.BoxGeometry(2.02, 0.045, 0.13);
+    curb.translate(0, 0.008, sz);
+    parts.push(curb);
+  }
+  // 桥底双纵梁与水下石座基础（避免侧面视角看到薄片悬空）
+  for (const sx of [-0.66, 0.66]) {
+    const beam = new THREE.BoxGeometry(0.52, 0.48, 1.48);
+    beam.translate(sx, -0.44, 0);
+    parts.push(beam);
+  }
   return mergeStaticGeos(parts);
 }
 
@@ -1172,6 +1197,9 @@ export class WorldMap {
     this._seaStackMistMat = null;
     this._seaStackMistHarmony = null;
     this._causewayTileSet = null;    // Wave 37：临水石拱堤道/石桥地块 O(1) 查询集合
+    this._causewayDeckH = null;      // Wave 48：水浸临海石拱桥干燥石板桥面标高映射 (key -> y)
+    this._lastGroundOnBridge = false;
+    this._groundingAudit = null;
     this._singleHeroArr = [null];
     this._bossKey = null;
     this._bossKeyX = -1;
@@ -1243,6 +1271,7 @@ export class WorldMap {
     this._weekGlowBoost = 0;
     this._windState = { gust: 1, dirAngle: 0.36, dirX: Math.cos(0.36), dirZ: Math.sin(0.36) };
     this._lastCamAzim = 0;
+    this.camAngle = 0;
     this._hasCamAzim = false;
     this._camOrbitGlint = 0;
     this._atmoHarmony = { phase: 'noon', duskAmt: 0, nightAmt: 0, skyHorHex: 0xaad8f5, sunGlow: 0.45, camAzim: 0, parallaxGlint: 1, shaftCount: 0 };
@@ -1261,6 +1290,101 @@ export class WorldMap {
       z: (y - MH / 2 + 0.5) * TILE,
       y: this.tileH[x][y],
     };
+  }
+  /** Wave 48：零分配连续地形与临海石拱桥面高程采样（兼顾双线性坡面、蹄距折皱防沉蹄与桥面 C¹ Hermite 平滑衔接） */
+  getGroundHeightAt(wx, wz) {
+    const fx = clamp(wx / TILE + MW / 2, 0, MW);
+    const fz = clamp(wz / TILE + MH / 2, 0, MH);
+    let gy = 0;
+    if (this.vh) {
+      const vhY = this.sampleVh(fx, fz);
+      // 约 0.28 世界单位马蹄轴距采样：平面与恒坡严格等于 vhY（0 漂浮），仅在陡折谷缝处微补防沉蹄
+      const d = 0.14;
+      const hL = this.sampleVh(clamp(fx - d, 0, MW), fz);
+      const hR = this.sampleVh(clamp(fx + d, 0, MW), fz);
+      const hU = this.sampleVh(fx, clamp(fz - d, 0, MH));
+      const hD = this.sampleVh(fx, clamp(fz + d, 0, MH));
+      const avgSpan = Math.max((hL + hR) * 0.5, (hU + hD) * 0.5);
+      gy = vhY + clamp(avgSpan - vhY, 0, 0.032);
+    }
+    let onBridge = false;
+    if (this._causewayDeckH && this._causewayDeckH.size) {
+      const tx0 = clamp(Math.floor(fx - 0.5), 0, MW - 1);
+      const tz0 = clamp(Math.floor(fz - 0.5), 0, MH - 1);
+      const tx1 = Math.min(MW - 1, tx0 + 1);
+      const tz1 = Math.min(MH - 1, tz0 + 1);
+      const d00 = this._causewayDeckH.get(key(tx0, tz0));
+      const d10 = this._causewayDeckH.get(key(tx1, tz0));
+      const d01 = this._causewayDeckH.get(key(tx0, tz1));
+      const d11 = this._causewayDeckH.get(key(tx1, tz1));
+      if (d00 !== undefined || d10 !== undefined || d01 !== undefined || d11 !== undefined) {
+        const ux = clamp((fx - 0.5) - tx0, 0, 1);
+        const uz = clamp((fz - 0.5) - tz0, 0, 1);
+        const sx = ux * ux * (3 - 2 * ux);
+        const sz = uz * uz * (3 - 2 * uz);
+        const w00 = (1 - sx) * (1 - sz), w10 = sx * (1 - sz), w01 = (1 - sx) * sz, w11 = sx * sz;
+        const deckY = (d00 !== undefined ? d00 : gy) * w00
+          + (d10 !== undefined ? d10 : gy) * w10
+          + (d01 !== undefined ? d01 : gy) * w01
+          + (d11 !== undefined ? d11 : gy) * w11;
+        if (deckY >= gy) {
+          gy = deckY;
+          onBridge = true;
+        } else if (
+          (d00 !== undefined && w00 > 0.25) || (d10 !== undefined && w10 > 0.25) ||
+          (d01 !== undefined && w01 > 0.25) || (d11 !== undefined && w11 > 0.25)
+        ) {
+          onBridge = true;
+        }
+      }
+    }
+    this._lastGroundOnBridge = onBridge;
+    return gy;
+  }
+  /** Wave 48：地块中心精确落脚高度（与 getGroundHeightAt 在格心严格一致，石桥格自动取干燥桥面标高） */
+  getTileGroundY(tx, ty) {
+    const cx = clamp(Math.round(tx ?? 0), 0, MW - 1);
+    const cy = clamp(Math.round(ty ?? 0), 0, MH - 1);
+    const wx = (cx - MW / 2 + 0.5) * TILE;
+    const wz = (cy - MH / 2 + 0.5) * TILE;
+    return this.getGroundHeightAt(wx, wz);
+  }
+  /** Wave 48：英雄与敌方领主脚底接触阴影与阵营环贴地同步（绝不触碰 animNode 或主体朝向，保持 e2e7 0° 零误差，零每帧分配） */
+  _syncHeroGroundContact(mesh, groundY, hop = 0, onBridge = false) {
+    if (!mesh) return;
+    mesh.userData.groundY = groundY;
+    mesh.userData.groundHop = hop;
+    mesh.userData.onBridge = !!onBridge;
+    const hopC = clamp(hop, -0.06, 0.28);
+    const cs = mesh.userData.contactShadow;
+    if (cs) {
+      if (cs.userData._baseScale === undefined) cs.userData._baseScale = cs.scale.x || 1.0;
+      if (cs.userData._baseOpacity === undefined) cs.userData._baseOpacity = cs.material?.opacity ?? 0.78;
+      // 行军弹跳或待机呼吸时，接触阴影牢牢紧贴地面/桥面而非随马蹄悬空
+      cs.position.y = Math.max(-0.28, 0.022 - hopC);
+      const liftK = clamp(Math.max(0, hopC), 0, 0.24);
+      cs.scale.setScalar(cs.userData._baseScale * (1 - liftK * 0.45));
+      if (cs.material) cs.material.opacity = clamp(cs.userData._baseOpacity * (1 - liftK * 0.58), 0.24, 0.92);
+      // 桥面严格水平，坡地自动沿地形法线贴合接触阴影（投影到主体局部空间，严禁改写主体/animNode）
+      if (onBridge || !this.vh) {
+        cs.quaternion.identity();
+      } else {
+        const fx = clamp(mesh.position.x / TILE + MW / 2, 0.2, MW - 0.2);
+        const fz = clamp(mesh.position.z / TILE + MH / 2, 0.2, MH - 0.2);
+        const d = 0.22;
+        const dhx = (this.sampleVh(fx + d, fz) - this.sampleVh(fx - d, fz)) / (2 * d * TILE);
+        const dhz = (this.sampleVh(fx, fz + d) - this.sampleVh(fx, fz - d)) / (2 * d * TILE);
+        // 限幅法线倾角 <= 28°，防险坡边缘过倾穿模
+        _GND_NORMAL.set(clamp(-dhx, -0.52, 0.52), 1, clamp(-dhz, -0.52, 0.52)).normalize();
+        _GND_INV_QUAT.copy(mesh.quaternion).invert();
+        _GND_NORMAL.applyQuaternion(_GND_INV_QUAT).normalize();
+        cs.quaternion.setFromUnitVectors(_UP_AXIS, _GND_NORMAL);
+      }
+    }
+    const fRing = mesh.userData.ring;
+    if (fRing) {
+      fRing.position.y = Math.max(-0.26, -hopC);
+    }
   }
   /** 返回大地图指定地块上方 yOffset 处的 3D 世界坐标（THREE.Vector3），供 3D 锚定浮字投影使用 */
   getTileWorldPos(tx, ty, yOffset = 1.4) {
@@ -1630,33 +1754,57 @@ export class WorldMap {
       this.oceanMat.uniforms.uSkyColor.value.copy(this.sky.material.uniforms.horizonColor.value);
       this.oceanMat.uniforms.uFogColor.value.copy(this.scene.fog.color);
     }
-    // Wave 32：昼夜海岸拍岸白沫与港湾帆船水纹涟漪和谐调色（正午清透碧白 -> 黄昏暖琥珀玫瑰暮辉 -> 静夜银青月浪）
-    if (!this._surfTintCol) this._surfTintCol = new THREE.Color(0xdff9ff);
-    cA.set(a.surfC ?? 0xdff9ff); cB.set(b.surfC ?? 0xdff9ff);
+    // Wave 32/48：昼夜海岸拍岸白沫、港湾帆船水纹涟漪、码头浅岸浪花与海蚀柱拍岸浪和谐调色（正午清透海沫象牙白 -> 黄昏暖蜜桃暮金 -> 静夜冷澈银月珍珠辉，同步 uDuskAmt/uNightAmt）
+    if (!this._surfTintCol) this._surfTintCol = new THREE.Color(0xe8fbfc);
+    cA.set(a.surfC ?? 0xe8fbfc); cB.set(b.surfC ?? 0xe8fbfc);
     this._surfTintCol.copy(cA).lerp(cB, k);
     const surfAlphaMul = (a.surfA ?? 1.0) + ((b.surfA ?? 1.0) - (a.surfA ?? 1.0)) * k;
+    const surfNightAmt = clamp(a.star + (b.star - a.star) * k, 0, 1);
+    const surfDuskPeak = (t > 0.68 && t < 0.92) ? Math.sin(((t - 0.68) / 0.24) * Math.PI) : 0;
+    const surfDawnPeak = (t > 0.14 && t < 0.32) ? Math.sin(((t - 0.14) / 0.18) * Math.PI) : 0;
+    const surfDuskAmt = clamp(Math.max(surfDuskPeak, surfDawnPeak * 0.78), 0, 1);
+    let surfSyncedCount = 0;
     if (this._surfFoamMat) {
-      this._surfFoamMat.uniforms.uSunInt.value = Math.max(0.30, this.sun.intensity * 0.92);
+      this._surfFoamMat.uniforms.uSunInt.value = Math.max(0.32, this.sun.intensity * 0.92);
       this._surfFoamMat.uniforms.uSunColor.value.copy(this.sun.color);
       if (this._surfFoamMat.uniforms.uSurfTint) this._surfFoamMat.uniforms.uSurfTint.value.copy(this._surfTintCol);
       if (this._surfFoamMat.uniforms.uAlphaMul) this._surfFoamMat.uniforms.uAlphaMul.value = surfAlphaMul;
+      if (this._surfFoamMat.uniforms.uDuskAmt) this._surfFoamMat.uniforms.uDuskAmt.value = surfDuskAmt;
+      if (this._surfFoamMat.uniforms.uNightAmt) this._surfFoamMat.uniforms.uNightAmt.value = surfNightAmt;
+      surfSyncedCount++;
     }
     if (this._boatRippleMat?.uniforms?.uSurfTint) {
       this._boatRippleMat.uniforms.uSurfTint.value.copy(this._surfTintCol);
       if (this._boatRippleMat.uniforms.uAlphaMul) this._boatRippleMat.uniforms.uAlphaMul.value = surfAlphaMul;
+      if (this._boatRippleMat.uniforms.uDuskAmt) this._boatRippleMat.uniforms.uDuskAmt.value = surfDuskAmt;
+      if (this._boatRippleMat.uniforms.uNightAmt) this._boatRippleMat.uniforms.uNightAmt.value = surfNightAmt;
+      surfSyncedCount++;
     }
     if (this._pierFoamMat?.uniforms?.uSurfTint) {
       this._pierFoamMat.uniforms.uSurfTint.value.copy(this._surfTintCol);
       if (this._pierFoamMat.uniforms.uAlphaMul) this._pierFoamMat.uniforms.uAlphaMul.value = surfAlphaMul;
+      if (this._pierFoamMat.uniforms.uDuskAmt) this._pierFoamMat.uniforms.uDuskAmt.value = surfDuskAmt;
+      if (this._pierFoamMat.uniforms.uNightAmt) this._pierFoamMat.uniforms.uNightAmt.value = surfNightAmt;
+      surfSyncedCount++;
     }
     if (this._seaStackFoamMat?.uniforms?.uSurfTint) {
       this._seaStackFoamMat.uniforms.uSurfTint.value.copy(this._surfTintCol);
+      if (this._seaStackFoamMat.uniforms.uAlphaMul) this._seaStackFoamMat.uniforms.uAlphaMul.value = surfAlphaMul;
+      if (this._seaStackFoamMat.uniforms.uDuskAmt) this._seaStackFoamMat.uniforms.uDuskAmt.value = surfDuskAmt;
+      if (this._seaStackFoamMat.uniforms.uNightAmt) this._seaStackFoamMat.uniforms.uNightAmt.value = surfNightAmt;
+      surfSyncedCount++;
     }
-    if (!this._surfHarmony) this._surfHarmony = { surfTintHex: 0, surfAlphaMul: 1, boatRippleHex: null, pierFoamHex: null };
+    if (!this._surfHarmony) this._surfHarmony = { phase: 'noon', duskAmt: 0, nightAmt: 0, surfTintHex: 0, surfAlphaMul: 1, boatRippleHex: null, pierFoamHex: null, seaStackFoamHex: null, seaStackAlphaMul: 1, syncedCount: 0 };
+    this._surfHarmony.phase = surfNightAmt > 0.6 ? 'night' : (surfDuskAmt > 0.28 ? 'dusk' : 'noon');
+    this._surfHarmony.duskAmt = +surfDuskAmt.toFixed(3);
+    this._surfHarmony.nightAmt = +surfNightAmt.toFixed(3);
     this._surfHarmony.surfTintHex = this._surfTintCol.getHex();
     this._surfHarmony.surfAlphaMul = +surfAlphaMul.toFixed(3);
     this._surfHarmony.boatRippleHex = this._boatRippleMat?.uniforms?.uSurfTint?.value?.getHex() ?? null;
     this._surfHarmony.pierFoamHex = this._pierFoamMat?.uniforms?.uSurfTint?.value?.getHex() ?? null;
+    this._surfHarmony.seaStackFoamHex = this._seaStackFoamMat?.uniforms?.uSurfTint?.value?.getHex() ?? null;
+    this._surfHarmony.seaStackAlphaMul = +(this._seaStackFoamMat?.uniforms?.uAlphaMul?.value ?? surfAlphaMul).toFixed(3);
+    this._surfHarmony.syncedCount = surfSyncedCount;
     // Wave 27：昼夜天云与流云地影和谐调色（正午象牙暖白云+清冷日影 -> 黄昏琥珀蜜桃晚霞云+紫金柔影 -> 静夜银靛薄霭+地影洁净归零）
     const cloudOp = (a.cloud + (b.cloud - a.cloud) * k) * 0.56;
     cA.set(a.cloudC ?? 0xffffff); cB.set(b.cloudC ?? 0xffffff);
@@ -3669,7 +3817,7 @@ export class WorldMap {
     }
 
     const wx = (gx - MW / 2 + 0.5) * TILE;
-    const wy = this.tileH[gx][gy];
+    const wy = this.getTileGroundY(gx, gy);
     const wz = (gy - MH / 2 + 0.5) * TILE;
     for (let k = 0; k < 2; k++) {
       const slot = this._stepDustPool[this._stepDustCursor++ % this._stepDustPool.length];
@@ -3719,7 +3867,7 @@ export class WorldMap {
     if (!this._stepDustPool || !this._stepDustPool.length) this._initStepDustPool();
 
     const wx = (gx - MW / 2 + 0.5) * TILE;
-    const wy = this.tileH[gx][gy];
+    const wy = this.getTileGroundY(gx, gy);
     const wz = (gy - MH / 2 + 0.5) * TILE;
     const ashHex = 0x7a4c50;
     const crimsonHex = 0xdc444c;
@@ -4230,8 +4378,12 @@ export class WorldMap {
     slot.maxLife = onRoad ? 0.56 : 0.48;
     slot.life = slot.maxLife;
     slot.mat.opacity = slot.baseOp;
-    slot.mesh.position.set(w.x + rand(-0.08, 0.08), w.y + 0.06, w.z + rand(-0.08, 0.08));
-    if (this.vh && this.vh[tx] && this.vh[tx + 1]) {
+    const gy = this.getTileGroundY(tx, ty);
+    const onBridge = this._lastGroundOnBridge;
+    slot.mesh.position.set(w.x + rand(-0.08, 0.08), gy + 0.06, w.z + rand(-0.08, 0.08));
+    if (onBridge) {
+      slot.mesh.quaternion.identity();
+    } else if (this.vh && this.vh[tx] && this.vh[tx + 1]) {
       const hx0 = (this.vh[tx][ty] + this.vh[tx][ty + 1]) * 0.5;
       const hx1 = (this.vh[tx + 1][ty] + this.vh[tx + 1][ty + 1]) * 0.5;
       const hz0 = (this.vh[tx][ty] + this.vh[tx + 1][ty]) * 0.5;
@@ -5781,8 +5933,10 @@ export class WorldMap {
           uTime:     { value: 0 },
           uSunInt:   { value: 1.4 },
           uSunColor: { value: new THREE.Color(0xfff5de) },
-          uSurfTint: { value: new THREE.Color(0xdff9ff) },
+          uSurfTint: { value: new THREE.Color(0xe8fbfc) },
           uAlphaMul: { value: 1.0 },
+          uDuskAmt:  { value: 0.0 },
+          uNightAmt: { value: 0.0 },
         },
         vertexShader: /* glsl */`
           uniform float uTime;
@@ -5820,6 +5974,8 @@ export class WorldMap {
           uniform vec3 uSunColor;
           uniform vec3 uSurfTint;
           uniform float uAlphaMul;
+          uniform float uDuskAmt;
+          uniform float uNightAmt;
           varying vec2 vUv;
           varying float vPhase;
           varying float vAlive;
@@ -5828,7 +5984,7 @@ export class WorldMap {
             // 椭圆弧形羽化，杜绝直边矩形割裂感
             float dx = (vUv.x - 0.5) * 2.0;
             float edgeFade = pow(clamp(1.0 - dx * dx, 0.0, 1.0), 1.35);
-            // 纵向双层蕾丝状涌浪白沫（轻盈柔光，随昼夜呈现碧白/暮金玫瑰/银青月华）
+            // 纵向双层蕾丝状涌浪白沫（Wave 48：正午象牙海沫 -> 黄昏暖桃金浪缘 -> 静夜冷澈银月珍珠辉）
             float w1 = sin((vUv.y * 10.5 + uTime * 2.0 + vPhase) + sin(vUv.x * 7.5 + vPhase) * 0.85);
             float w2 = sin((vUv.y * 18.0 - uTime * 1.55 + vPhase * 1.7) + cos(vUv.x * 11.0) * 0.65);
             float band = smoothstep(0.04, 0.42, vUv.y) * smoothstep(1.0, 0.46, vUv.y);
@@ -5837,9 +5993,13 @@ export class WorldMap {
             float shimmer = 0.86 + 0.14 * sin(uTime * 5.0 + vUv.x * 16.0 + vPhase);
             float alpha = edgeFade * band * (0.15 + 0.54 * lace) * pulse;
             if (alpha < 0.025) discard;
+            float sunK = clamp(uSunInt * 0.72, 0.42, 1.10);
             vec3 sunMix = mix(uSurfTint, uSunColor * uSurfTint, 0.16);
-            vec3 col = sunMix * (0.88 + 0.18 * lace) * shimmer;
-            gl_FragColor = vec4(col, clamp(alpha * 0.58 * uAlphaMul, 0.0, 0.62));
+            vec3 duskEdge = mix(sunMix, vec3(1.00, 0.84, 0.68), clamp(uDuskAmt * (0.28 + 0.32 * lace), 0.0, 0.56));
+            vec3 nightPearl = mix(duskEdge, vec3(0.84, 0.92, 1.00), clamp(uNightAmt * (0.24 + 0.34 * lace), 0.0, 0.52));
+            float lumBal = mix(mix(0.86 + 0.18 * lace, 0.94 + 0.16 * lace, uDuskAmt), 0.84 + 0.22 * lace, uNightAmt) * mix(0.92, 1.04, clamp((sunK - 0.42) / 0.68, 0.0, 1.0));
+            vec3 col = nightPearl * lumBal * shimmer;
+            gl_FragColor = vec4(col, clamp(alpha * 0.58 * uAlphaMul, 0.0, 0.64));
           }
         `,
       });
@@ -5940,8 +6100,9 @@ export class WorldMap {
       polygonOffsetUnits: -2,
       uniforms: {
         uTime: { value: 0 },
+        uDuskAmt: { value: 0 },
         uNightAmt: { value: 0 },
-        uSurfTint: { value: new THREE.Color(0xdff9ff) },
+        uSurfTint: { value: new THREE.Color(0xe8fbfc) },
         uAlphaMul: { value: 1.0 },
       },
       vertexShader: /* glsl */`
@@ -5965,6 +6126,7 @@ export class WorldMap {
       `,
       fragmentShader: /* glsl */`
         uniform float uTime;
+        uniform float uDuskAmt;
         uniform float uNightAmt;
         uniform vec3 uSurfTint;
         uniform float uAlphaMul;
@@ -5973,7 +6135,7 @@ export class WorldMap {
         varying float vPhase;
         void main() {
           if (vAlive < 0.5) discard;
-          // 沿码头两侧沙滩优雅弯曲的双层潮汐拍岸浪花弧（u=沿海岸切向，v=近岸至远海，随昼夜和谐同步色温）
+          // 沿码头两侧沙滩优雅弯曲的双层潮汐拍岸浪花弧（u=沿海岸切向，v=近岸至远海，随昼夜和谐同步色温与浪缘明度）
           float x = (vUv.x - 0.5) * 2.0;
           float arch = 0.16 * (1.0 - x * x);
           float edgeFade = smoothstep(1.0, 0.25, abs(x));
@@ -5984,10 +6146,13 @@ export class WorldMap {
           float ripple = sin(x * 11.0 + uTime * 2.1 + vPhase * 6.28) * 0.018;
           float a1 = (1.0 - smoothstep(0.0, 0.068, abs(vUv.y - wave1 + ripple))) * sin(t1 * 3.14159);
           float a2 = (1.0 - smoothstep(0.0, 0.064, abs(vUv.y - wave2 - ripple))) * sin(t2 * 3.14159);
+          float crest = clamp(a1 + a2 * 0.85, 0.0, 1.0);
           float glint = 0.82 + 0.18 * sin(x * 18.0 - uTime * 3.6 + vPhase * 12.0);
-          float alpha = clamp((a1 + a2 * 0.85) * edgeFade * glint * 0.46 * uAlphaMul, 0.0, 0.56);
+          float alpha = clamp(crest * edgeFade * glint * 0.46 * uAlphaMul, 0.0, 0.58);
           if (alpha <= 0.008) discard;
-          vec3 col = uSurfTint * (0.94 + 0.06 * (1.0 - uNightAmt));
+          vec3 baseCol = mix(uSurfTint, vec3(1.00, 0.84, 0.68), clamp(uDuskAmt * (0.24 + 0.26 * crest), 0.0, 0.48));
+          baseCol = mix(baseCol, vec3(0.84, 0.92, 1.00), clamp(uNightAmt * (0.22 + 0.30 * crest), 0.0, 0.48));
+          vec3 col = baseCol * (0.94 + 0.08 * crest + 0.04 * (1.0 - uNightAmt));
           gl_FragColor = vec4(col, alpha);
         }
       `,
@@ -6301,8 +6466,10 @@ export class WorldMap {
       polygonOffsetUnits: -2,
       uniforms: {
         uTime: { value: 0 },
-        uSurfTint: { value: new THREE.Color(0xdff9ff) },
+        uSurfTint: { value: new THREE.Color(0xe8fbfc) },
         uAlphaMul: { value: 1.0 },
+        uDuskAmt: { value: 0.0 },
+        uNightAmt: { value: 0.0 },
       },
       vertexShader: /* glsl */`
         varying vec2 vUv;
@@ -6327,13 +6494,15 @@ export class WorldMap {
         uniform float uTime;
         uniform vec3 uSurfTint;
         uniform float uAlphaMul;
+        uniform float uDuskAmt;
+        uniform float uNightAmt;
         varying vec2 vUv;
         varying float vAlive;
         varying float vPhase;
         void main() {
           if (vAlive < 0.5) discard;
           vec2 p = (vUv - 0.5) * 2.0;
-          // 椭圆波环贴合修长船身轮廓（局部 Z 为船长方向，局部 X 较窄，随昼夜呈现碧白/暖暮/银月水纹反光）
+          // 椭圆波环贴合修长船身轮廓（Wave 48：正午海沫象牙 -> 黄昏桃金暮晖 -> 静夜银月珍珠反光）
           float d = length(vec2(p.x * 1.42, p.y * 0.96));
           if (d < 0.24 || d > 1.0) discard;
           float t1 = fract(uTime * 0.36 + vPhase);
@@ -6342,10 +6511,13 @@ export class WorldMap {
           float r2 = 0.30 + t2 * 0.66;
           float w1 = (1.0 - smoothstep(0.0, 0.068, abs(d - r1))) * sin(t1 * 3.14159);
           float w2 = (1.0 - smoothstep(0.0, 0.068, abs(d - r2))) * sin(t2 * 3.14159);
+          float crest = clamp(w1 + w2, 0.0, 1.0);
           float shimmer = 0.90 + 0.14 * sin(uTime * 3.8 + d * 14.0 + vPhase * 6.28);
-          float alpha = clamp((w1 + w2) * 0.48 * uAlphaMul * (1.0 - smoothstep(0.76, 1.0, d)), 0.0, 0.58);
+          float alpha = clamp(crest * 0.48 * uAlphaMul * (1.0 - smoothstep(0.76, 1.0, d)), 0.0, 0.58);
           if (alpha <= 0.008) discard;
-          gl_FragColor = vec4(uSurfTint * shimmer, alpha);
+          vec3 col = mix(uSurfTint, vec3(1.00, 0.85, 0.68), clamp(uDuskAmt * (0.24 + 0.24 * crest), 0.0, 0.46));
+          col = mix(col, vec3(0.84, 0.92, 1.00), clamp(uNightAmt * (0.22 + 0.28 * crest), 0.0, 0.46));
+          gl_FragColor = vec4(col * shimmer, alpha);
         }
       `,
     });
@@ -6942,7 +7114,10 @@ export class WorldMap {
       uniforms: {
         uTime: { value: 0 },
         uColor: { value: new THREE.Color(isAshen ? 0xc8d4dc : 0xeaf8ff) },
-        uSurfTint: { value: new THREE.Color(0xdff9ff) },
+        uSurfTint: { value: new THREE.Color(0xe8fbfc) },
+        uAlphaMul: { value: 1.0 },
+        uDuskAmt: { value: 0.0 },
+        uNightAmt: { value: 0.0 },
       },
       vertexShader: /* glsl */`
         varying vec2 vUv;
@@ -6955,19 +7130,26 @@ export class WorldMap {
         uniform float uTime;
         uniform vec3 uColor;
         uniform vec3 uSurfTint;
+        uniform float uAlphaMul;
+        uniform float uDuskAmt;
+        uniform float uNightAmt;
         varying vec2 vUv;
         void main() {
           vec2 p = (vUv - 0.5) * 2.0;
           float ang = atan(p.y, p.x);
           float wobble = sin(ang * 5.0 + uTime * 1.1) * 0.035 + cos(ang * 3.0 - uTime * 0.8) * 0.030;
           float r = length(p) + wobble;
-          // 内外双层柔和羽化拍岸白浪圈（彻底无硬边缘，和谐融入昼夜海浪色温）
+          // 内外双层柔和羽化拍岸白浪圈（Wave 48：避免双乘压暗，正午象牙白 -> 黄昏暖桃金 -> 静夜银月珍珠辉）
           float ring1 = exp(-pow((r - 0.62) / 0.11, 2.0));
           float ring2 = exp(-pow((r - (0.76 + 0.04 * sin(uTime * 1.4))) / 0.085, 2.0)) * 0.55;
+          float crest = clamp(ring1 + ring2, 0.0, 1.0);
           float fade = smoothstep(0.36, 0.52, r) * (1.0 - smoothstep(0.78, 0.96, r));
-          float a = clamp((ring1 + ring2) * fade * 0.54, 0.0, 0.52);
+          float a = clamp(crest * fade * 0.54 * uAlphaMul, 0.0, 0.56);
           if (a <= 0.01) discard;
-          gl_FragColor = vec4(uColor * uSurfTint, a);
+          vec3 col = mix(uSurfTint, uColor * uSurfTint, 0.22);
+          col = mix(col, vec3(1.00, 0.84, 0.68), clamp(uDuskAmt * (0.24 + 0.24 * crest), 0.0, 0.46));
+          col = mix(col, vec3(0.84, 0.92, 1.00), clamp(uNightAmt * (0.22 + 0.28 * crest), 0.0, 0.46));
+          gl_FragColor = vec4(col, a);
         }
       `,
     });
@@ -7308,6 +7490,7 @@ export class WorldMap {
     this._veg = this._veg || [];
     this._causewayTiles = [];
     this._causewayTileSet = new Set();
+    this._causewayDeckH = new Map();
     if (!this.pathTiles || !this.pathTiles.size) return;
 
     const card4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -7460,6 +7643,51 @@ export class WorldMap {
         tileOf: cwTileOf,
         base: [cwWall.instanceMatrix.array.slice(), cwCoping.instanceMatrix.array.slice()],
       });
+
+      // Wave 48：低洼临海石拱桥格铺设干燥风化石灰岩桥面（严格位于陆地路格内 ±0.83 与 100% 注册进 _veg，防止海峡石桥路面浸水导致英雄沉蹄）
+      const deckSeen = new Set();
+      const deckSpots = [];
+      for (const s of causewaySpots) {
+        const pk = key(s.x, s.y);
+        if (deckSeen.has(pk)) continue;
+        if (this.tileH[s.x][s.y] < BRIDGE_DECK_MIN_Y) {
+          deckSeen.add(pk);
+          deckSpots.push(s);
+          this._causewayDeckH.set(pk, BRIDGE_DECK_MIN_Y);
+        }
+      }
+      if (deckSpots.length) {
+        const nD = deckSpots.length;
+        const deckHex = biome === 'ashen' ? 0x6f625c : (biome === 'highland' ? 0x9aa4b0 : 0xb3a892);
+        const deckMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.30 });
+        const cwDeck = new THREE.InstancedMesh(makeCausewayDeckGeo(), deckMat, nD);
+        cwDeck.castShadow = false;
+        cwDeck.receiveShadow = true;
+        cwDeck.frustumCulled = false;
+        const dkTileOf = new Int32Array(nD * 2);
+        deckSpots.forEach((s, idx) => {
+          const w = this.tileWorld(s.x, s.y);
+          const rotY = Math.atan2(s.dx, s.dy);
+          dummy.position.set(w.x, BRIDGE_DECK_MIN_Y, w.z);
+          dummy.rotation.set(0, rotY, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          cwDeck.setMatrixAt(idx, dummy.matrix);
+          cwDeck.setColorAt(idx, colTmp.setHex(deckHex).offsetHSL(rand(-0.01, 0.01), rand(-0.02, 0.02), rand(-0.025, 0.025)));
+          dkTileOf[idx * 2] = s.x; dkTileOf[idx * 2 + 1] = s.y;
+        });
+        cwDeck.instanceColor.needsUpdate = true;
+        this.scene.add(cwDeck);
+        this._veg.push({
+          meshes: [cwDeck],
+          tileOf: dkTileOf,
+          base: [cwDeck.instanceMatrix.array.slice()],
+        });
+      }
+      this._groundingAudit = {
+        causewayDeckCount: deckSpots.length,
+        bridgeDeckMinY: BRIDGE_DECK_MIN_Y,
+      };
 
       // Wave 25：临水石拱桥墩下流动淡青水流微光（100% 复用预热共享 _bridgeCurrentGeo 且注册进 _veg 归属干燥桥格，recvShadow=false, depthWrite=false, waterMax=0）
       const waterBridges = causewaySpots.filter(s => this.type?.[s.x + s.dx]?.[s.y + s.dy] === 'water');
@@ -10876,15 +11104,17 @@ export class WorldMap {
   addEnemyHero(x, y, army, name) {
     const mesh = createHero('enemy');
     const w = this.tileWorld(x, y);
-    mesh.position.set(w.x, w.y, w.z);
+    const gy = this.getTileGroundY(x, y);
+    mesh.position.set(w.x, gy, w.z);
     mesh.userData.tile = { x, y };
+    this._syncHeroGroundContact(mesh, gy, 0, this._lastGroundOnBridge);
     this.scene.add(mesh);
     const total = army.reduce((s, a) => s + a.count, 0);
     const label = makeTextSprite(`${name}\n兵力 ${total}`, { scale: 0.8, color: '#ff8a7a' });
-    label.position.set(w.x, w.y + 2.5, w.z);
+    label.position.set(w.x, gy + 2.5, w.z);
     this.scene.add(label);
     const eh = {
-      kind: 'enemyHero', x, y, mesh, label, baseY: w.y,
+      kind: 'enemyHero', x, y, mesh, label, baseY: gy,
       data: { stacks: army.map(a => ({ ...a })), name, reward: 600 + total * 15 },
     };
     this.objects.set(key(x, y), eh);
@@ -10935,6 +11165,10 @@ export class WorldMap {
       if (!neu || !neu.userData.fromGltf) continue;
       neu.position.copy(old.position);
       neu.userData.tile = old.userData.tile;
+      const ehGy = this.getTileGroundY(eh.x, eh.y);
+      eh.baseY = ehGy;
+      neu.position.y = ehGy;
+      this._syncHeroGroundContact(neu, ehGy, 0, this._lastGroundOnBridge);
       this.scene.remove(old);
       disposeObject3D(old);
       this.scene.add(neu);
@@ -10949,6 +11183,9 @@ export class WorldMap {
         if (!neu || !neu.userData.fromGltf) continue;
         neu.position.copy(old.position);
         neu.quaternion.copy(old.quaternion);
+        const phGy = this.getTileGroundY(ph.x, ph.y);
+        neu.position.y = phGy;
+        this._syncHeroGroundContact(neu, phGy, 0, this._lastGroundOnBridge);
         const tag = old.children.find(c => c.isSprite);
         if (tag) { old.remove(tag); neu.add(tag); }
         if (old.userData.auraGroup) {
@@ -11425,19 +11662,19 @@ export class WorldMap {
         if (!this.enemyPassable(eh, st.x, st.y)) { finish(); return; }
         playRigAnim(eh.mesh, 'walk', { fade: 0.08, loop: true, timeScale: 1.15 });
         _ehFrom.copy(eh.mesh.position);
-        _ehFrom.y = eh.baseY ?? _ehFrom.y;
+        _ehFrom.y = this.getTileGroundY(eh.x, eh.y);
         const w = this.tileWorld(st.x, st.y);
-        _ehTo.set(w.x, w.y, w.z);
+        const endGy = this.getTileGroundY(st.x, st.y);
+        _ehTo.set(w.x, endGy, w.z);
         eh.mesh.lookAt(w.x, _ehFrom.y, w.z);
         Tweens.add({
           dur: 0.16, ease: easeLinear,
           onUpdate: k => {
             eh.mesh.position.lerpVectors(_ehFrom, _ehTo, k);
             const hop = Math.abs(Math.sin(k * Math.PI)) * (eh.mesh.userData.hasSkeleton ? 0.06 : 0.15);
-            const fx = clamp(eh.mesh.position.x / TILE + MW / 2, 0, MW);
-            const fz = clamp(eh.mesh.position.z / TILE + MH / 2, 0, MH);
-            const slopeY = this.vh ? Math.max(THREE.MathUtils.lerp(_ehFrom.y, _ehTo.y, k), this.sampleVh(fx, fz)) : THREE.MathUtils.lerp(_ehFrom.y, _ehTo.y, k);
-            eh.mesh.position.y = slopeY + hop;
+            const groundY = this.getGroundHeightAt(eh.mesh.position.x, eh.mesh.position.z);
+            eh.mesh.position.y = groundY + hop;
+            this._syncHeroGroundContact(eh.mesh, groundY, hop, this._lastGroundOnBridge);
             // 无骨骼单 mesh glb 回退：整体前后倾斜模拟马蹄节奏；有 GPU 骨骼时交由骨骼动画驱动
             if (eh.mesh.userData.fromGltf && !eh.mesh.userData.hasSkeleton) {
               const t = tiltNode(eh.mesh);
@@ -11454,9 +11691,12 @@ export class WorldMap {
             this.objects.delete(key(eh.x, eh.y));
             const wasVis = eh.mesh.visible || !!(this.visible && (this.visible[eh.x]?.[eh.y] || this.visible[st.x]?.[st.y]));
             eh.x = st.x; eh.y = st.y;
-            eh.baseY = w.y; // 关键：待机动画以 baseY 为基准，不更新会把敌方英雄拉回出生点地形高度
+            const landY = this.getTileGroundY(st.x, st.y);
+            eh.baseY = landY; // 关键：待机动画以 baseY 为基准，同步石桥与地形坡面落地高度
+            eh.mesh.position.set(w.x, landY, w.z);
+            this._syncHeroGroundContact(eh.mesh, landY, 0, this._lastGroundOnBridge);
             eh.mesh.userData.tile = { x: st.x, y: st.y };
-            eh.label.position.set(w.x, w.y + 2.5, w.z);
+            eh.label.position.set(w.x, landY + 2.5, w.z);
             this.objects.set(key(st.x, st.y), eh);
             // 敌方领主处于我方视野时留下绯红马蹄余烬轨迹，清晰追踪敌军巡逻/突袭动向（迷雾中不泄露）
             const visNow = !this.visible || !!(this.visible[st.x] && this.visible[st.x][st.y]);
@@ -11551,6 +11791,12 @@ export class WorldMap {
     this._surfTintCol = null;
     this._causewayTiles = null;
     this._causewayTileSet = null;
+    this._causewayDeckH = null;
+    this._lastGroundOnBridge = false;
+    this._groundingAudit = null;
+    this.camAngle = 0;
+    this._lastCamAzim = 0;
+    this._hasCamAzim = false;
     this._bossKey = null;
     this._bossKeyX = -1;
     this._bossKeyY = -1;
@@ -11745,7 +11991,9 @@ export class WorldMap {
   buildHero() {
     this.heroMesh = createHero('player');
     const w = this.tileWorld(this.hero.x, this.hero.y);
-    this.heroMesh.position.set(w.x, w.y, w.z);
+    const gy = this.getTileGroundY(this.hero.x, this.hero.y);
+    this.heroMesh.position.set(w.x, gy, w.z);
+    this._syncHeroGroundContact(this.heroMesh, gy, 0, this._lastGroundOnBridge);
     this.scene.add(this.heroMesh);
     const nameTag = makeTextSprite('我方英雄', { scale: 0.62, color: '#a8d4ff', border: 'rgba(79,159,255,0.9)' });
     nameTag.position.set(0, 2.55, 0);
@@ -11853,7 +12101,7 @@ export class WorldMap {
     gloryRing.renderOrder = 5;
     gloryRing.visible = false;
     compGrp.add(compRing, compArrow, gloryRing);
-    compGrp.position.set(w.x, w.y + 0.07, w.z);
+    compGrp.position.set(w.x, gy + 0.07, w.z);
     compGrp.userData = { ringMat: compRingMat, arrowMat: compArrowMat, arrow: compArrow, gloryRing, gloryMat, readyMix: 1.0, sleepMix: 0.0 };
     this.scene.add(compGrp);
     this._heroCompassBase = compGrp;
@@ -11877,7 +12125,9 @@ export class WorldMap {
     }
     const mesh = createHero('player');
     const w = this.tileWorld(sx, sy);
-    mesh.position.set(w.x, w.y, w.z);
+    const gy = this.getTileGroundY(sx, sy);
+    mesh.position.set(w.x, gy, w.z);
+    this._syncHeroGroundContact(mesh, gy, 0, this._lastGroundOnBridge);
     this.scene.add(mesh);
     const shortName = (hInfo.name || '副英雄').split(' · ')[0];
     const tag = makeTextSprite(shortName, { scale: 0.62, color: '#93c5fd', border: 'rgba(79,159,255,0.9)' });
@@ -11934,7 +12184,9 @@ export class WorldMap {
     this.hero.x = dest.x;
     this.hero.y = dest.y;
     const w = this.tileWorld(dest.x, dest.y);
-    this.heroMesh.position.set(w.x, w.y, w.z);
+    const gy = this.getTileGroundY(dest.x, dest.y);
+    this.heroMesh.position.set(w.x, gy, w.z);
+    this._syncHeroGroundContact(this.heroMesh, gy, 0, this._lastGroundOnBridge);
     if (this.dustPool) {
       for (let i = 0; i < 6; i++) this.spawnDust(this.heroMesh.position);
     }
@@ -11953,7 +12205,9 @@ export class WorldMap {
     this.hero.x = destObj.x;
     this.hero.y = destObj.y;
     const w = this.tileWorld(destObj.x, destObj.y);
-    this.heroMesh.position.set(w.x, w.y, w.z);
+    const gy = this.getTileGroundY(destObj.x, destObj.y);
+    this.heroMesh.position.set(w.x, gy, w.z);
+    this._syncHeroGroundContact(this.heroMesh, gy, 0, this._lastGroundOnBridge);
     if (this.dustPool) {
       for (let i = 0; i < 8; i++) this.spawnDust(this.heroMesh.position);
     }
@@ -11994,7 +12248,9 @@ export class WorldMap {
     this.hero.x = tx;
     this.hero.y = ty;
     const w = this.tileWorld(tx, ty);
-    this.heroMesh.position.set(w.x, w.y, w.z);
+    const gy = this.getTileGroundY(tx, ty);
+    this.heroMesh.position.set(w.x, gy, w.z);
+    this._syncHeroGroundContact(this.heroMesh, gy, 0, this._lastGroundOnBridge);
     if (this.dustPool) {
       for (let i = 0; i < 8; i++) this.spawnDust(this.heroMesh.position);
     }
@@ -12445,11 +12701,11 @@ export class WorldMap {
       acc += st.cost ?? 1;
       const dot = this.pathDots[i];
       const sw = this.tileWorld(st.x, st.y);
-      const baseY = sw.y + 0.26;
+      const baseY = this.getTileGroundY(st.x, st.y) + 0.26;
       dot.position.set(sw.x, baseY, sw.z);
       if (i + 1 < shown.length) {
         const nw = this.tileWorld(shown[i + 1].x, shown[i + 1].y);
-        dot.lookAt(nw.x, nw.y + 0.26, nw.z);
+        dot.lookAt(nw.x, this.getTileGroundY(shown[i + 1].x, shown[i + 1].y) + 0.26, nw.z);
       } else {
         const prev = i > 0 ? shown[i - 1] : { x: this.hero.x, y: this.hero.y };
         const pw = this.tileWorld(prev.x, prev.y);
@@ -13123,19 +13379,19 @@ export class WorldMap {
       }
       const st = steps[i];
       const from = this.heroMesh.position.clone();
-      from.y = this.tileH[this.hero.x][this.hero.y];
+      from.y = this.getTileGroundY(this.hero.x, this.hero.y);
       const w = this.tileWorld(st.x, st.y);
-      const toPos = new THREE.Vector3(w.x, w.y, w.z);
+      const endGy = this.getTileGroundY(st.x, st.y);
+      const toPos = new THREE.Vector3(w.x, endGy, w.z);
       this.heroMesh.lookAt(w.x, from.y, w.z);
       Tweens.add({
         dur: 0.2 * (st.cost > 1.4 ? 1.35 : 1), ease: easeLinear,
         onUpdate: k => {
           this.heroMesh.position.lerpVectors(from, toPos, k);
           const hop = Math.abs(Math.sin(k * Math.PI)) * (this.heroMesh.userData.hasSkeleton ? 0.07 : 0.18);
-          const fx = clamp(this.heroMesh.position.x / TILE + MW / 2, 0, MW);
-          const fz = clamp(this.heroMesh.position.z / TILE + MH / 2, 0, MH);
-          const slopeY = this.vh ? Math.max(THREE.MathUtils.lerp(from.y, toPos.y, k), this.sampleVh(fx, fz)) : THREE.MathUtils.lerp(from.y, toPos.y, k);
-          this.heroMesh.position.y = slopeY + hop;
+          const groundY = this.getGroundHeightAt(this.heroMesh.position.x, this.heroMesh.position.z);
+          this.heroMesh.position.y = groundY + hop;
+          this._syncHeroGroundContact(this.heroMesh, groundY, hop, this._lastGroundOnBridge);
           // 无骨骼单 mesh 模型回退：整体前后倾斜模拟马蹄节奏；有 GPU 骨骼时由骨骼动画驱动
           if (this.heroMesh.userData.fromGltf && !this.heroMesh.userData.hasSkeleton) {
             const t = tiltNode(this.heroMesh);                        // 写子节点，勿写被 lookAt 控制的本体
@@ -13155,6 +13411,9 @@ export class WorldMap {
             t.rotation.z = 0;
           }
           this.hero.x = st.x; this.hero.y = st.y;
+          const landY = this.getTileGroundY(st.x, st.y);
+          this.heroMesh.position.set(w.x, landY, w.z);
+          this._syncHeroGroundContact(this.heroMesh, landY, 0, this._lastGroundOnBridge);
           if (this._activeWalkSteps) this._activeWalkSteps = steps.slice(i + 1);
           this.hero.movePoints = Math.max(0, this.hero.movePoints - st.cost);
           this.updateFog();
@@ -13339,7 +13598,9 @@ export class WorldMap {
     this.hero.y = snap.y;
     this.hero.movePoints = snap.movePoints;
     const w = this.tileWorld(this.hero.x, this.hero.y);
-    this.heroMesh.position.set(w.x, w.y, w.z);
+    const undoGy = this.getTileGroundY(this.hero.x, this.hero.y);
+    this.heroMesh.position.set(w.x, undoGy, w.z);
+    this._syncHeroGroundContact(this.heroMesh, undoGy, 0, this._lastGroundOnBridge);
     // 3) 回滚迷雾（explored 只增不减，不还原就等于白送视野）
     this._restoreExplored(snap.explored);
     this.updateFog();
@@ -13361,7 +13622,8 @@ export class WorldMap {
       return null;
     }
     const w = this.tileWorld(x, y);
-    this.hoverRing.position.set(w.x, w.y + 0.12, w.z);
+    const hoverGy = this.getTileGroundY(x, y);
+    this.hoverRing.position.set(w.x, hoverGy + 0.12, w.z);
     this.hoverRing.visible = true;
     const obj = this.objects.get(key(x, y));
     // 敌方英雄仅在当前视野内才暴露（与 updateFog 的可见性规则一致）
@@ -13407,15 +13669,15 @@ export class WorldMap {
           acc += st.cost;
           const dot = this.pathDots[i];
           const sw = this.tileWorld(st.x, st.y);
-          const baseY = sw.y + 0.26;
+          const baseY = this.getTileGroundY(st.x, st.y) + 0.26;
           dot.position.set(sw.x, baseY, sw.z);
           // 按行进方向朝向下一个路径格（末格指向交互目标或延续末段航向）
           if (i + 1 < p.steps.length) {
             const nxt = p.steps[i + 1];
             const nw = this.tileWorld(nxt.x, nxt.y);
-            dot.lookAt(nw.x, nw.y + 0.26, nw.z);
+            dot.lookAt(nw.x, this.getTileGroundY(nxt.x, nxt.y) + 0.26, nw.z);
           } else if (obj && (x !== st.x || y !== st.y)) {
-            dot.lookAt(w.x, w.y + 0.26, w.z);
+            dot.lookAt(w.x, hoverGy + 0.26, w.z);
           } else {
             const prev = i > 0 ? shown[i - 1] : { x: this.hero.x, y: this.hero.y };
             const pw = this.tileWorld(prev.x, prev.y);
@@ -13722,7 +13984,6 @@ export class WorldMap {
     }
     if (this._pierFoamMat?.uniforms?.uTime) {
       this._pierFoamMat.uniforms.uTime.value = this.time;
-      this._pierFoamMat.uniforms.uNightAmt.value = clamp(this._duskGlow ?? 0, 0, 1);
     }
     if (this._magmaHaloMat?.uniforms?.uTime) {
       this._magmaHaloMat.uniforms.uTime.value = this.time;
@@ -14372,8 +14633,11 @@ export class WorldMap {
         orbitBoost = clamp((Math.abs(dAz) / Math.max(0.008, dt)) * 0.14, 0, 0.24);
       }
       this._lastCamAzim = az;
+      this.camAngle = az;
       this._hasCamAzim = true;
       camAzim = az;
+    } else {
+      this.camAngle = camAzim;
     }
     this._camOrbitGlint = THREE.MathUtils.lerp(this._camOrbitGlint || 0, orbitBoost, Math.min(1, dt * 6.5));
     const parallaxGlint = 0.92 + 0.10 * Math.cos(camAzim * 2.0 + this.time * 0.45) + this._camOrbitGlint;
@@ -14831,7 +15095,11 @@ export class WorldMap {
       } else if (o.kind === 'enemyHero') {
         // 敌方英雄待机：无骨骼回退轻微起伏 + 旗帜/披风动画；有骨骼时保持落地由骨骼呼吸驱动
         if (!this.enemyTurn) {
-          o.mesh.position.y = o.baseY + (o.mesh.userData.hasSkeleton ? 0 : Math.sin(this.time * 2.5 + o.x) * 0.03);
+          const ehBaseY = this.getTileGroundY(o.x, o.y);
+          o.baseY = ehBaseY;
+          const ehBob = o.mesh.userData.hasSkeleton ? 0 : Math.sin(this.time * 2.5 + o.x) * 0.03;
+          o.mesh.position.y = ehBaseY + ehBob;
+          this._syncHeroGroundContact(o.mesh, ehBaseY, ehBob, this._lastGroundOnBridge);
           if (o.mesh.userData.fromGltf && !o.mesh.userData.hasSkeleton) {
             tiltNode(o.mesh).rotation.x = Math.sin(this.time * 1.5 + o.x) * 0.015;
           }
@@ -15058,7 +15326,10 @@ export class WorldMap {
       ring.rotation.z += dt * 1.5;
     }
     if (!this.moving && this.heroMesh) {
-      this.heroMesh.position.y = this.tileH[this.hero.x][this.hero.y] + (this.heroMesh.userData.hasSkeleton ? 0 : Math.sin(this.time * 2.5) * 0.03);
+      const heroBaseY = this.getTileGroundY(this.hero.x, this.hero.y);
+      const heroBob = this.heroMesh.userData.hasSkeleton ? 0 : Math.sin(this.time * 2.5) * 0.03;
+      this.heroMesh.position.y = heroBaseY + heroBob;
+      this._syncHeroGroundContact(this.heroMesh, heroBaseY, heroBob, this._lastGroundOnBridge);
       // 无骨骼单 mesh 回退待机：轻微呼吸式起伏；有骨骼时由 GPU 骨骼呼吸驱动
       if (this.heroMesh.userData.fromGltf && !this.heroMesh.userData.hasSkeleton) {
         tiltNode(this.heroMesh).rotation.x = Math.sin(this.time * 1.5) * 0.015;
@@ -15066,7 +15337,15 @@ export class WorldMap {
     }
     if (this.playerHeroes) {
       for (const ph of this.playerHeroes) {
-        if (ph?.mesh) updateRigAnim(ph.mesh, dt);
+        if (ph?.mesh) {
+          updateRigAnim(ph.mesh, dt);
+          if (ph !== this.hero) {
+            const phBaseY = this.getTileGroundY(ph.x, ph.y);
+            const phBob = ph.mesh.userData.hasSkeleton ? 0 : Math.sin(this.time * 2.5 + ph.x) * 0.03;
+            ph.mesh.position.y = phBaseY + phBob;
+            this._syncHeroGroundContact(ph.mesh, phBaseY, phBob, this._lastGroundOnBridge);
+          }
+        }
         const ag = ph?.mesh?.userData?.auraGroup;
         if (ag) {
           ag.rotation.y += dt * 1.15;
@@ -15089,9 +15368,10 @@ export class WorldMap {
     if (this._heroCompassBase && this.heroMesh) {
       this._heroCompassBase.visible = this.heroMesh.visible && !this.showcaseMode;
       if (this._heroCompassBase.visible) {
+        const compassGroundY = this.heroMesh.userData.groundY ?? this.heroMesh.position.y;
         this._heroCompassBase.position.set(
           this.heroMesh.position.x,
-          this.heroMesh.position.y + 0.07,
+          compassGroundY + 0.07,
           this.heroMesh.position.z
         );
         _TMP_VEC.set(0, 0, 1).applyQuaternion(this.heroMesh.quaternion);
@@ -15169,7 +15449,8 @@ export class WorldMap {
           const sl = this._sleepLanternRings[sSlot++];
           const br = 0.5 + 0.5 * Math.sin(this.time * 1.65 + hi * 1.7);
           sl.mesh.visible = true;
-          sl.mesh.position.set(ph.mesh.position.x, ph.mesh.position.y + 0.07, ph.mesh.position.z);
+          const slGroundY = ph.mesh.userData.groundY ?? ph.mesh.position.y;
+          sl.mesh.position.set(ph.mesh.position.x, slGroundY + 0.07, ph.mesh.position.z);
           sl.mesh.scale.setScalar(0.90 + br * 0.08);
           sl.mat.opacity = 0.32 + br * 0.22;
         }
@@ -15198,7 +15479,8 @@ export class WorldMap {
           continue;
         }
         slot.grp.visible = true;
-        slot.grp.position.set(eh.mesh.position.x, eh.mesh.position.y + 0.075, eh.mesh.position.z);
+        const ehGroundY = eh.mesh.userData.groundY ?? eh.mesh.position.y;
+        slot.grp.position.set(eh.mesh.position.x, ehGroundY + 0.075, eh.mesh.position.z);
         let minDist = 999;
         for (let hi = 0; hi < pHeroes.length; hi++) {
           const ph = pHeroes[hi];
