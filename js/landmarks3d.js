@@ -671,6 +671,7 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     ? matL(0xff7240, { emissive: 0xe62c18, emissiveIntensity: 0.94, roughness: 0.30, envMapIntensity: 0.44 })
     : matL(0xffe182, { emissive: 0xffaa2c, emissiveIntensity: 0.62, roughness: 0.35, envMapIntensity: 0.44 });
   const shaderMats = [];
+  const flags = [];
 
   // 敌方暗黑哥特尖刺锻铁塔尖助手（铁箍 + 针锋主刺 + 四向倒钩铁刺）
   const addDreadSpireFinial = (parent, x, y, z, scale = 1.0) => {
@@ -681,6 +682,22 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
       const barb = addMesh(parent, coneG(0.024 * scale, 0.22 * scale, 4), darkIronMat, x + Math.cos(ba) * 0.075 * scale, y + 0.11 * scale, z + Math.sin(ba) * 0.075 * scale, false);
       barb.rotation.set(Math.sin(ba) * 0.58, 0, -Math.cos(ba) * 0.58);
     }
+  };
+  // 前置双侧瓮城/悬臂角楼鎏金横杆旌旗冠饰助手（Sculpted gilded banner finial crossbars，自动并入风动 flags）
+  const addBannerCrossbarFinial = (parent, x, y, z, dirSign = 1, scale = 1.0) => {
+    addMesh(parent, cylG(0.013 * scale, 0.016 * scale, 0.34 * scale, 6), goldMat, x, y + 0.17 * scale, z, false);
+    addMesh(parent, cylG(0.012 * scale, 0.012 * scale, 0.24 * scale, 6), goldMat, x, y + 0.27 * scale, z, false).rotation.z = Math.PI / 2;
+    addMesh(parent, sphG(0.024 * scale, 6, 5), goldMat, x - 0.125 * scale, y + 0.27 * scale, z, false);
+    addMesh(parent, sphG(0.024 * scale, 6, 5), goldMat, x + 0.125 * scale, y + 0.27 * scale, z, false);
+    addMesh(parent, octG(0.032 * scale), goldMat, x, y + 0.36 * scale, z, false);
+    const bPivot = new THREE.Group();
+    bPivot.position.set(x, y + 0.25 * scale, z + 0.014 * scale);
+    addMesh(bPivot, plnG(0.18 * scale, 0.26 * scale), bannerMat, 0, -0.13 * scale, 0, false);
+    addMesh(bPivot, boxG(0.19 * scale, 0.016 * scale, 0.012 * scale), goldMat, 0, -0.01 * scale, 0, false);
+    addMesh(bPivot, boxG(0.19 * scale, 0.016 * scale, 0.012 * scale), goldMat, 0, -0.25 * scale, 0, false);
+    addMesh(bPivot, octG(0.024 * scale), goldMat, 0, -0.12 * scale, 0.010 * scale, false);
+    parent.add(bPivot);
+    flags.push(bPivot);
   };
 
   const hasCitadel = !!upgrades.citadel || !!upgrades.castle_keep;
@@ -762,20 +779,30 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
   const gateH = wallH + 0.56;
   const gateTopY = 0.31 + gateH;
   addMesh(g, boxG(1.16, gateH, 0.62), wallMat, 0, 0.31 + gateH / 2, 1.33);
-  // 门楼双侧半八角突柱塔墩
+  // 门楼双侧半八角突柱塔墩 + 精雕鎏金横杆旌旗冠饰 + 哥特尖拱灯窗
   for (const px of [-0.56, 0.56]) {
     addMesh(g, cylG(0.17, 0.21, gateH + 0.12, 8), wallMat, px, 0.31 + (gateH + 0.12) / 2, 1.54);
     addMesh(g, cylG(0.21, 0.19, 0.09, 8), trimMat, px, gateTopY + 0.12, 1.54, false);
     if (hasKeep) {
-      // 皇家巨城升级：门楼双侧瓮城尖塔！
+      // 皇家巨城升级：门楼双侧瓮城尖塔 + 鎏金横杆旌旗冠饰！
       addMesh(g, cylG(0.15, 0.17, 0.46, 8), wallMat, px, gateTopY + 0.38, 1.54);
+      const tSlit = addMesh(g, getLancetGeo(0.08, 0.20, 0.055), winMat, px, gateTopY + 0.38, 1.70, false);
+      tSlit.userData.lamp = true;
       addMesh(g, coneG(0.23, 0.52, 8), roofMat, px, gateTopY + 0.84, 1.54);
-      if (enemy) addDreadSpireFinial(g, px, gateTopY + 1.09, 1.54, 0.72);
-      else addMesh(g, octG(0.055), goldMat, px, gateTopY + 1.13, 1.54, false);
+      if (enemy) {
+        addDreadSpireFinial(g, px, gateTopY + 1.09, 1.54, 0.72);
+        addBannerCrossbarFinial(g, px, gateTopY + 1.12, 1.54, Math.sign(px), 0.78);
+      } else {
+        addBannerCrossbarFinial(g, px, gateTopY + 1.08, 1.54, Math.sign(px), 0.86);
+      }
     } else {
       addMesh(g, coneG(0.21, 0.34, 8), roofMat, px, gateTopY + 0.32, 1.54);
-      if (enemy) addDreadSpireFinial(g, px, gateTopY + 0.48, 1.54, 0.62);
-      else addMesh(g, sphG(0.045, 6, 5), goldMat, px, gateTopY + 0.51, 1.54, false);
+      if (enemy) {
+        addDreadSpireFinial(g, px, gateTopY + 0.48, 1.54, 0.62);
+        addBannerCrossbarFinial(g, px, gateTopY + 0.50, 1.54, Math.sign(px), 0.74);
+      } else {
+        addBannerCrossbarFinial(g, px, gateTopY + 0.48, 1.54, Math.sign(px), 0.82);
+      }
     }
   }
   // 门楼顶部挑出叠涩女墙与城垛
@@ -883,14 +910,29 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     gateCore.userData.lamp = true;
     addMesh(g, boxG(0.28, 0.042, 0.10), trimMat, 0, gateTopY - 0.42, 1.67, false);
   }
-  // 双锻铁挂架灯笼（门柱左右暖光垂挂铁笼灯）
+  // 锻铜门楼拱洞三联垂挂笼灯（双侧门柱精雕锻铜挂灯 + 拱心垂吊皇冠提灯，全部 userData.lamp = true）
+  const brassCageMat = goldMat;
   for (const lx of [-0.46, 0.46]) {
-    addMesh(g, boxG(0.04, 0.04, 0.18), ironMat, lx, 1.06, 1.68, false);
-    addMesh(g, cylG(0.045, 0.032, 0.05, 6), ironMat, lx, 1.00, 1.75, false);
-    const lCore = addMesh(g, octG(0.058), winMat, lx, 0.93, 1.75, false);
+    addMesh(g, boxG(0.036, 0.036, 0.18), enemy ? darkIronMat : brassCageMat, lx, 1.08, 1.68, false);
+    addMesh(g, torG(0.022, 0.006, 5, 10), brassCageMat, lx, 1.05, 1.75, false);
+    addMesh(g, coneG(0.066, 0.046, 6), brassCageMat, lx, 1.01, 1.75, false);
+    addMesh(g, torG(0.055, 0.008, 5, 12), brassCageMat, lx, 0.985, 1.75, false).rotation.x = Math.PI / 2;
+    const lCore = addMesh(g, octG(0.058), winMat, lx, 0.935, 1.75, false);
     lCore.userData.lamp = true;
-    addMesh(g, coneG(0.045, 0.05, 6), ironMat, lx, 0.86, 1.75, false).rotation.x = Math.PI;
+    const lHeart = addMesh(g, octG(0.036), torchCoreMat, lx, 0.935, 1.75, false);
+    lHeart.userData.lamp = true;
+    addMesh(g, torG(0.046, 0.008, 5, 12), brassCageMat, lx, 0.885, 1.75, false).rotation.x = Math.PI / 2;
+    addMesh(g, coneG(0.042, 0.048, 6), enemy ? darkIronMat : brassCageMat, lx, 0.855, 1.75, false).rotation.x = Math.PI;
   }
+  // 拱心穹顶正中垂吊锻铜提灯（精准悬于铁闸门横梁上方，零穿模！）
+  addMesh(g, cylG(0.009, 0.009, 0.12, 5), brassCageMat, 0, 1.15, 1.67, false);
+  addMesh(g, coneG(0.054, 0.038, 6), brassCageMat, 0, 1.09, 1.67, false);
+  const archLanCore = addMesh(g, octG(0.050), winMat, 0, 1.04, 1.67, false);
+  archLanCore.userData.lamp = true;
+  const archLanHeart = addMesh(g, octG(0.030), torchCoreMat, 0, 1.04, 1.67, false);
+  archLanHeart.userData.lamp = true;
+  addMesh(g, torG(0.044, 0.007, 5, 10), brassCageMat, 0, 1.005, 1.67, false).rotation.x = Math.PI / 2;
+  addMesh(g, coneG(0.032, 0.036, 6), brassCageMat, 0, 0.975, 1.67, false).rotation.x = Math.PI;
   // 重木铁带吊桥与斜拉铁链
   addMesh(g, boxG(0.68, 0.09, 0.66), woodMat, 0, 0.16, 1.94);
   for (const sz of [1.74, 1.98, 2.18]) {
@@ -987,7 +1029,6 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
 
   // 5) 四角圆柱箭塔 + 八角石基座 + 叠涩挑廊 + 陡峭尖顶 + 山花老虎窗 + 阵营尖塔冠饰
   const spireH = hasKeep ? 1.24 : (hasCitadel ? 1.12 : 1.02);
-  const flags = [];
   // 精锐兵营 / 皇家巨城升级里程碑（barracks2 / castle_keep）：门楼双侧鎏金盾徽浮雕牌 + 迎风飘扬双燕尾皇家军旗！
   if (hasBarracks2 && !enemy) {
     for (const sx of [-1, 1]) {
@@ -1033,18 +1074,17 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     // 塔身与腰线
     addMesh(g, cylG(0.36, 0.42, towerH, 12), wallMat, tx, 0.31 + towerH / 2, tz);
     addMesh(g, cylG(0.42, 0.42, 0.08, 12), trimMat, tx, 0.31 + towerH * 0.52, tz, false);
-    // 箭塔发光箭孔窗（敌方为锻铁镶边尖拱炽红柳叶窗！）
+    // 箭塔哥特尖拱发光箭孔窗（玩家与敌方统一采用精雕尖拱柳叶窗 + 暖金/暗铁拱框！）
     const slitX = tx + Math.sin(outAng) * 0.39, slitY = 0.31 + towerH * 0.68, slitZ = tz + Math.cos(outAng) * 0.39;
-    if (enemy) {
-      const slitFrame = addMesh(g, getLancetGeo(0.16, 0.34, 0.045), darkIronMat, slitX, slitY, slitZ, false);
-      slitFrame.rotation.y = outAng;
-      const slit = addMesh(g, getLancetGeo(0.10, 0.27, 0.065), winMat, slitX, slitY, slitZ, false);
-      slit.rotation.y = outAng;
-      slit.userData.lamp = true;
-    } else {
-      const slit = addMesh(g, boxG(0.11, 0.26, 0.06), winMat, slitX, slitY, slitZ, false);
-      slit.rotation.y = outAng;
-      slit.userData.lamp = true;
+    const slitFrame = addMesh(g, getLancetGeo(0.16, 0.34, 0.045), enemy ? darkIronMat : trimMat, slitX, slitY, slitZ, false);
+    slitFrame.rotation.y = outAng;
+    const slit = addMesh(g, getLancetGeo(0.10, 0.27, 0.065), winMat, slitX, slitY, slitZ, false);
+    slit.rotation.y = outAng;
+    slit.userData.lamp = true;
+    if (!enemy) {
+      const slitCore = addMesh(g, getLancetGeo(0.055, 0.17, 0.072), torchCoreMat, slitX, slitY, slitZ, false);
+      slitCore.rotation.y = outAng;
+      slitCore.userData.lamp = true;
     }
     // 环塔挑出叠涩托臂（8 块石托 + 挑廊冠环）
     const tCrownY = 0.31 + towerH;
@@ -1075,7 +1115,7 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     dorm.position.set(dX, dY, dZ);
     dorm.rotation.y = outAng;
     addMesh(dorm, boxG(0.18, 0.18, 0.18), trimMat, 0, 0, 0, false);
-    const dw = addMesh(dorm, enemy ? getLancetGeo(0.11, 0.16, 0.045) : boxG(0.10, 0.12, 0.04), winMat, 0, 0.01, 0.09, false);
+    const dw = addMesh(dorm, getLancetGeo(0.11, 0.16, 0.045), winMat, 0, 0.01, 0.09, false);
     dw.userData.lamp = true;
     addMesh(dorm, getGableRoofGeo(0.24, 0.15, 0.22), roofMat, 0, 0.08, 0, false);
     if (enemy) {
@@ -1168,13 +1208,20 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
       const bartH = hasKeep ? 0.62 : 0.46;
       addMesh(g, cylG(0.21, 0.22, bartH, 8), wallMat, bx, bzY + bartH / 2, bz);
       addMesh(g, cylG(0.25, 0.22, 0.08, 8), trimMat, bx, bzY + bartH, bz, false);
-      const bw = addMesh(g, enemy ? getLancetGeo(0.09, 0.22, 0.06) : boxG(0.08, 0.18, 0.06), winMat, bx + Math.sign(bx) * 0.15, bzY + bartH * 0.52, bz + Math.sign(bz) * 0.15, false);
+      const bw = addMesh(g, getLancetGeo(0.09, 0.22, 0.06), winMat, bx + Math.sign(bx) * 0.15, bzY + bartH * 0.52, bz + Math.sign(bz) * 0.15, false);
       bw.rotation.y = Math.atan2(bx, bz);
       bw.userData.lamp = true;
       const bSpireH = hasKeep ? 0.64 : 0.52;
       addMesh(g, coneG(0.29, bSpireH, 8), roofMat, bx, bzY + bartH + 0.04 + bSpireH / 2, bz);
-      if (enemy) addDreadSpireFinial(g, bx, bzY + bartH + bSpireH + 0.02, bz, 0.68);
-      else addMesh(g, octG(0.055), goldMat, bx, bzY + bartH + bSpireH + 0.08, bz, false);
+      const bTipY = bzY + bartH + bSpireH + 0.04;
+      if (bz > 0) {
+        // 前双悬臂角楼加装雕塑鎏金横杆旌旗冠饰（Twin front bartizans gilded banner finial crossbars）
+        addBannerCrossbarFinial(g, bx, bTipY, bz, Math.sign(bx), 0.80);
+        if (enemy) addDreadSpireFinial(g, bx, bTipY + 0.22, bz, 0.56);
+      } else {
+        if (enemy) addDreadSpireFinial(g, bx, bTipY - 0.02, bz, 0.68);
+        else addMesh(g, octG(0.055), goldMat, bx, bTipY + 0.04, bz, false);
+      }
     }
   }
 
@@ -1189,7 +1236,9 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     addMesh(g, cylG(0.56, 0.62, 0.46, 8), trimMat, 0, belfryY + 0.23, 0);
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2;
-      const bw = addMesh(g, enemy ? getLancetGeo(0.18, 0.28, 0.065) : boxG(0.18, 0.24, 0.06), winMat, Math.sin(a) * 0.56, belfryY + 0.24, Math.cos(a) * 0.56, false);
+      const bFrame = addMesh(g, getLancetGeo(0.22, 0.32, 0.045), enemy ? darkIronMat : goldMat, Math.sin(a) * 0.56, belfryY + 0.24, Math.cos(a) * 0.56, false);
+      bFrame.rotation.y = a;
+      const bw = addMesh(g, getLancetGeo(0.16, 0.26, 0.065), winMat, Math.sin(a) * 0.56, belfryY + 0.24, Math.cos(a) * 0.56, false);
       bw.rotation.y = a;
       bw.userData.lamp = true;
     }
@@ -1201,7 +1250,7 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     addMesh(g, coneG(1.24, mainSpireH, 4), roofMat, 0, roofBaseY + mainSpireH / 2, 0).rotation.y = Math.PI / 4;
   }
   const apexY = roofBaseY + mainSpireH;
-  // 主尖顶四面山花老虎窗（Dormer Gables）
+  // 主尖顶四面山花老虎窗（Illuminated Gothic Dormer Lancets）+ 尖顶上层四面发光哥特柳叶窗（Spire Lancets）
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
     const rad = hasKeep ? 0.40 : 0.54;
@@ -1209,7 +1258,8 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     dorm.position.set(Math.sin(a) * rad, roofBaseY + 0.34, Math.cos(a) * rad);
     dorm.rotation.y = a;
     addMesh(dorm, boxG(0.26, 0.24, 0.24), trimMat, 0, 0, 0, false);
-    const dw = addMesh(dorm, enemy ? getLancetGeo(0.14, 0.20, 0.055) : boxG(0.14, 0.16, 0.05), winMat, 0, 0.01, 0.12, false);
+    const dwFrame = addMesh(dorm, getLancetGeo(0.18, 0.22, 0.042), enemy ? darkIronMat : goldMat, 0, 0.01, 0.115, false);
+    const dw = addMesh(dorm, getLancetGeo(0.13, 0.18, 0.058), winMat, 0, 0.01, 0.12, false);
     dw.userData.lamp = true;
     addMesh(dorm, getGableRoofGeo(0.32, 0.20, 0.28), roofMat, 0, 0.11, 0, false);
     addMesh(dorm, boxG(0.035, 0.035, 0.30), rodMat, 0, 0.31, 0, false);
@@ -1217,6 +1267,21 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
       addMesh(dorm, coneG(0.026, 0.16, 4), darkIronMat, 0, 0.38, 0.12, false);
     }
     g.add(dorm);
+    // 尖顶上层 45° 错位发光哥特尖拱采光窄窗（Illuminated gothic spire lancets on both Player & Enemy Citadels）
+    const la = a + Math.PI / 4;
+    const lRad = hasKeep ? 0.34 : 0.40;
+    const lY = roofBaseY + mainSpireH * 0.56;
+    const lGrp = new THREE.Group();
+    lGrp.position.set(Math.sin(la) * lRad, lY, Math.cos(la) * lRad);
+    lGrp.rotation.y = la;
+    addMesh(lGrp, getLancetGeo(0.16, 0.26, 0.045), enemy ? darkIronMat : goldMat, 0, 0, 0, false);
+    const lWin = addMesh(lGrp, getLancetGeo(0.10, 0.20, 0.064), winMat, 0, 0, 0.006, false);
+    lWin.userData.lamp = true;
+    if (!enemy) {
+      const lCore = addMesh(lGrp, getLancetGeo(0.055, 0.13, 0.072), torchCoreMat, 0, 0, 0.009, false);
+      lCore.userData.lamp = true;
+    }
+    g.add(lGrp);
   }
   // 顶冠冠饰（敌方：暗黑锻铁尖刺铁冠 + 炽红烬石主尖；玩家：顶冠金球 + 十字风向标）
   if (enemy) {
