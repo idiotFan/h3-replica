@@ -983,15 +983,13 @@ export function makeUnit(type, side) {
 
         const memGeo = cachedGeo(`drg_wing_mem_v2_${s}`, () => {
           const bg = new THREE.BufferGeometry();
+          // 左右翼对称绕序（s < 0 对调每三角形后两顶点），确保双翼膜法线一致朝上外侧
+          const tri = (p0, p1, p2) => (s > 0 ? [...p0, ...p1, ...p2] : [...p0, ...p2, ...p1]);
           const v = new Float32Array([
-            // 前外扇膜（腕 -> 翼指1 -> 翼指2）
-            wr[0], wr[1], wr[2],  f1[0], f1[1], f1[2],  f2[0], f2[1], f2[2],
-            // 中扇膜（腕 -> 翼指2 -> 翼指3）
-            wr[0], wr[1], wr[2],  f2[0], f2[1], f2[2],  f3[0], f3[1], f3[2],
-            // 内扇膜（肩 -> 腕 -> 翼指3）
-            sh[0], sh[1], sh[2],  wr[0], wr[1], wr[2],  f3[0], f3[1], f3[2],
-            // 胁腹联膜（肩 -> 翼指3 -> 侧腹）
-            sh[0], sh[1], sh[2],  f3[0], f3[1], f3[2],  fl[0], fl[1], fl[2],
+            ...tri(wr, f1, f2), // 前外扇膜（腕 -> 翼指1 -> 翼指2）
+            ...tri(wr, f2, f3), // 中扇膜（腕 -> 翼指2 -> 翼指3）
+            ...tri(sh, wr, f3), // 内扇膜（肩 -> 腕 -> 翼指3）
+            ...tri(sh, f3, fl), // 胁腹联膜（肩 -> 翼指3 -> 侧腹）
           ]);
           bg.setAttribute('position', new THREE.BufferAttribute(v, 3));
           bg.computeVertexNormals();
@@ -2419,6 +2417,15 @@ const scallopedPineGeo = (r, h, segs = 12, jag = 0.24) => cachedGeo(`spine_${r}_
     pos.setY(i, y - lobe * 0.075 * h * t * t);
   }
   g.computeVertexNormals();
+  // ConeGeometry 顶锥接缝退化顶点在重算法线后会产生零法线，显式归一为朝上针叶顶法线
+  const norm = g.attributes.normal;
+  for (let i = 0; i < norm.count; i++) {
+    const nx = norm.getX(i), ny = norm.getY(i), nz = norm.getZ(i);
+    if (!Number.isFinite(nx) || !Number.isFinite(ny) || !Number.isFinite(nz) || (nx * nx + ny * ny + nz * nz) < 0.25) {
+      norm.setXYZ(i, 0, 1, 0);
+    }
+  }
+  norm.needsUpdate = true;
   return g;
 });
 
@@ -2502,13 +2509,13 @@ function buildSpokedWheel(radius, oakMat, ironMat, brassMat) {
  */
 export function makeBallistaModel() {
   const g = new THREE.Group();
-  const oakMat = P(0x825930, { roughness: 0.76, metalness: 0.04, envMapIntensity: 0.42 });
-  const oakDark = P(0x664426, { roughness: 0.80, metalness: 0.04, envMapIntensity: 0.40 });
-  const ironMat = P(0x606e82, { roughness: 0.34, metalness: 0.56, emissive: 0x1a2434, emissiveIntensity: 0.22, envMapIntensity: 0.46 });
+  const oakMat = P(0x8c6136, { roughness: 0.76, metalness: 0.04, emissive: 0x2c1c0e, emissiveIntensity: 0.30, envMapIntensity: 0.42 });
+  const oakDark = P(0x744e2d, { roughness: 0.80, metalness: 0.04, emissive: 0x26180c, emissiveIntensity: 0.32, envMapIntensity: 0.40 });
+  const ironMat = P(0x606e82, { roughness: 0.34, metalness: 0.56, emissive: 0x1e2a3c, emissiveIntensity: 0.28, envMapIntensity: 0.46 });
   const steelMat = P(0xcfdff0, { roughness: 0.22, metalness: 0.62, emissive: 0x1e2c3e, emissiveIntensity: 0.18, envMapIntensity: 0.48 });
   const brassMat = P(0xf2c244, { roughness: 0.24, metalness: 0.68, emissive: 0x664400, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
-  const ropeMat = P(0xcfb176, { roughness: 0.82, metalness: 0.04, envMapIntensity: 0.38 });
-  const royalBlue = P(0x285ec0, { roughness: 0.52, metalness: 0.14, envMapIntensity: 0.44 });
+  const ropeMat = P(0xcfb176, { roughness: 0.82, metalness: 0.04, emissive: 0x2a2212, emissiveIntensity: 0.20, envMapIntensity: 0.38 });
+  const royalBlue = P(0x2f68ce, { roughness: 0.52, metalness: 0.14, emissive: 0x122b66, emissiveIntensity: 0.36, envMapIntensity: 0.44 });
   const fletchGold = P(0xf7cb48, { roughness: 0.28, metalness: 0.48, emissive: 0x7a4f00, emissiveIntensity: 0.26, envMapIntensity: 0.46 });
 
   // 1) 双铁箍辐条战轮（含锻铁轮毂盖与黄铜轴销，轮半径 0.34，精准贴地 y = 0）+ 粗橡木车轴与铁轴箍
@@ -2661,13 +2668,13 @@ export function makeBallistaModel() {
  */
 export function makeFirstAidTentModel() {
   const g = new THREE.Group();
-  const canvasCream = P(0xf5eddb, { roughness: 0.76, metalness: 0.02, emissive: 0x1e1a12, emissiveIntensity: 0.08, envMapIntensity: 0.43, side: THREE.DoubleSide });
-  const crimsonMat = P(0xbd242c, { roughness: 0.68, metalness: 0.06, emissive: 0x26080a, emissiveIntensity: 0.12, envMapIntensity: 0.44, side: THREE.DoubleSide });
-  const oakMat = P(0x78502a, { roughness: 0.78, metalness: 0.05, envMapIntensity: 0.42 });
-  const darkWood = P(0x5e3e20, { roughness: 0.82, metalness: 0.04, envMapIntensity: 0.40 });
-  const ropeMat = P(0xcfb176, { roughness: 0.82, metalness: 0.04, envMapIntensity: 0.38 });
+  const canvasCream = P(0xf5eddb, { roughness: 0.76, metalness: 0.02, emissive: 0x262016, emissiveIntensity: 0.14, envMapIntensity: 0.43, side: THREE.DoubleSide });
+  const crimsonMat = P(0xc82a34, { roughness: 0.68, metalness: 0.06, emissive: 0x521218, emissiveIntensity: 0.44, envMapIntensity: 0.44, side: THREE.DoubleSide });
+  const oakMat = P(0x865b34, { roughness: 0.78, metalness: 0.05, emissive: 0x2c1c0e, emissiveIntensity: 0.32, envMapIntensity: 0.42 });
+  const darkWood = P(0x704b2a, { roughness: 0.82, metalness: 0.04, emissive: 0x28190d, emissiveIntensity: 0.34, envMapIntensity: 0.40 });
+  const ropeMat = P(0xcfb176, { roughness: 0.82, metalness: 0.04, emissive: 0x2a2212, emissiveIntensity: 0.20, envMapIntensity: 0.38 });
   const goldMat = P(0xf5c844, { roughness: 0.24, metalness: 0.68, emissive: 0x6b4900, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
-  const ironMat = P(0x606e82, { roughness: 0.34, metalness: 0.56, emissive: 0x1a2434, emissiveIntensity: 0.22, envMapIntensity: 0.46 });
+  const ironMat = P(0x606e82, { roughness: 0.34, metalness: 0.56, emissive: 0x1e2a3c, emissiveIntensity: 0.28, envMapIntensity: 0.46 });
   const lampGlow = P(0xffe284, { roughness: 0.22, metalness: 0.14, emissive: 0xffaa24, emissiveIntensity: 0.96, envMapIntensity: 0.46 });
   const potionMat = P(0x34d399, { roughness: 0.16, metalness: 0.24, emissive: 0x059669, emissiveIntensity: 0.58, envMapIntensity: 0.48 });
   const rubyPhial = P(0xf43f5e, { roughness: 0.14, metalness: 0.22, emissive: 0xe11d48, emissiveIntensity: 0.78, envMapIntensity: 0.48 });
@@ -2847,18 +2854,18 @@ export function makeFirstAidTentModel() {
  */
 export function makeAmmoCartModel() {
   const g = new THREE.Group();
-  const oakMat = P(0x825930, { roughness: 0.76, metalness: 0.04, envMapIntensity: 0.42 });
-  const oakLight = P(0x9e6f42, { roughness: 0.74, metalness: 0.04, envMapIntensity: 0.44 });
-  const oakDark = P(0x664426, { roughness: 0.80, metalness: 0.04, envMapIntensity: 0.40 });
-  const ironMat = P(0x606e82, { roughness: 0.34, metalness: 0.56, emissive: 0x1a2434, emissiveIntensity: 0.22, envMapIntensity: 0.46 });
+  const oakMat = P(0x8c6136, { roughness: 0.76, metalness: 0.04, emissive: 0x2c1c0e, emissiveIntensity: 0.30, envMapIntensity: 0.42 });
+  const oakLight = P(0xa47548, { roughness: 0.74, metalness: 0.04, emissive: 0x2e1f10, emissiveIntensity: 0.24, envMapIntensity: 0.44 });
+  const oakDark = P(0x744e2d, { roughness: 0.80, metalness: 0.04, emissive: 0x26180c, emissiveIntensity: 0.32, envMapIntensity: 0.40 });
+  const ironMat = P(0x606e82, { roughness: 0.34, metalness: 0.56, emissive: 0x1e2a3c, emissiveIntensity: 0.28, envMapIntensity: 0.46 });
   const steelMat = P(0xcfdff0, { roughness: 0.22, metalness: 0.62, emissive: 0x1e2c3e, emissiveIntensity: 0.18, envMapIntensity: 0.48 });
   const brassMat = P(0xf2c244, { roughness: 0.24, metalness: 0.68, emissive: 0x664400, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
-  const ropeMat = P(0xc9aa6e, { roughness: 0.86, metalness: 0.04, envMapIntensity: 0.38 });
+  const ropeMat = P(0xc9aa6e, { roughness: 0.86, metalness: 0.04, emissive: 0x2a2212, emissiveIntensity: 0.20, envMapIntensity: 0.38 });
   const featherWhite = P(0xf0e9d8, { roughness: 0.74, metalness: 0.04, envMapIntensity: 0.42 });
-  const featherRed = P(0xc62828, { roughness: 0.68, metalness: 0.06, envMapIntensity: 0.44 });
+  const featherRed = P(0xd02e32, { roughness: 0.68, metalness: 0.06, emissive: 0x4c1216, emissiveIntensity: 0.38, envMapIntensity: 0.44 });
   const fletchGold = P(0xf7cb48, { roughness: 0.28, metalness: 0.50, emissive: 0x7a4f00, emissiveIntensity: 0.26, envMapIntensity: 0.46 });
-  const royalBlue = P(0x285ec0, { roughness: 0.54, metalness: 0.14, envMapIntensity: 0.44 });
-  const leatherMat = P(0x784826, { roughness: 0.78, metalness: 0.05, envMapIntensity: 0.40 });
+  const royalBlue = P(0x2f68ce, { roughness: 0.54, metalness: 0.14, emissive: 0x122b66, emissiveIntensity: 0.36, envMapIntensity: 0.44 });
+  const leatherMat = P(0x84522f, { roughness: 0.78, metalness: 0.05, emissive: 0x2c1a0e, emissiveIntensity: 0.34, envMapIntensity: 0.40 });
 
   // 1) 双铁箍辐条车轮（含锻铜外轮毂穹帽与护环，精准贴地 y = 0）+ 粗橡木车轴 + 雕花橡木双牵引车辕与锻铜套环
   const wheelR = 0.32;
@@ -3021,13 +3028,13 @@ export function makeAmmoCartModel() {
  */
 export function makeSiegeCatapultModel() {
   const g = new THREE.Group();
-  const oakMat     = P(0x825930, { roughness: 0.76, metalness: 0.04, envMapIntensity: 0.42 });
-  const oakLight   = P(0x9e6f40, { roughness: 0.72, metalness: 0.04, envMapIntensity: 0.44 });
-  const oakDark    = P(0x684426, { roughness: 0.80, metalness: 0.04, envMapIntensity: 0.40 });
-  const ironMat    = P(0x627084, { roughness: 0.34, metalness: 0.56, emissive: 0x1a2434, emissiveIntensity: 0.22, envMapIntensity: 0.46 });
+  const oakMat     = P(0x8c6136, { roughness: 0.76, metalness: 0.04, emissive: 0x2c1c0e, emissiveIntensity: 0.32, envMapIntensity: 0.42 });
+  const oakLight   = P(0xa47546, { roughness: 0.72, metalness: 0.04, emissive: 0x2e1f10, emissiveIntensity: 0.26, envMapIntensity: 0.44 });
+  const oakDark    = P(0x744e2d, { roughness: 0.80, metalness: 0.04, emissive: 0x281a0d, emissiveIntensity: 0.34, envMapIntensity: 0.40 });
+  const ironMat    = P(0x627084, { roughness: 0.34, metalness: 0.56, emissive: 0x1e2a3c, emissiveIntensity: 0.28, envMapIntensity: 0.46 });
   const brassMat   = P(0xf4c546, { roughness: 0.24, metalness: 0.68, emissive: 0x6b4800, emissiveIntensity: 0.25, envMapIntensity: 0.48 });
-  const ropeMat    = P(0xd4b67c, { roughness: 0.82, metalness: 0.04, envMapIntensity: 0.40 });
-  const crimsonMat = P(0xbe262e, { roughness: 0.54, metalness: 0.14, emissive: 0x26080a, emissiveIntensity: 0.10, envMapIntensity: 0.44 });
+  const ropeMat    = P(0xd4b67c, { roughness: 0.82, metalness: 0.04, emissive: 0x2a2212, emissiveIntensity: 0.20, envMapIntensity: 0.40 });
+  const crimsonMat = P(0xc82a34, { roughness: 0.54, metalness: 0.14, emissive: 0x4e1218, emissiveIntensity: 0.42, envMapIntensity: 0.44 });
   const stoneCore  = P(0x6e6258, { roughness: 0.82, metalness: 0.10, emissive: 0x4e1e0a, emissiveIntensity: 0.30, envMapIntensity: 0.42 });
   const magmaGlow  = P(0xff922b, { roughness: 0.28, metalness: 0.12, emissive: 0xff5a12, emissiveIntensity: 1.24, envMapIntensity: 0.48 });
   const flameCore  = P(0xfff099, { roughness: 0.22, metalness: 0.10, emissive: 0xffc830, emissiveIntensity: 1.36, envMapIntensity: 0.48 });
@@ -4424,9 +4431,9 @@ export function makeTournamentPavilionModel(side = 0) {
   const g = new THREE.Group();
   const creamCloth   = P(0xf2ead8, { roughness: 0.72, metalness: 0.04, envMapIntensity: 0.42 });
   const creamShade   = P(0xe1d5bc, { roughness: 0.76, metalness: 0.04, envMapIntensity: 0.40 });
-  const factionCloth = P(enemy ? 0xca303a : 0x2a62cc, { roughness: 0.60, metalness: 0.08, emissive: enemy ? 0x461016 : 0x10285a, emissiveIntensity: 0.40, envMapIntensity: 0.44 });
-  const factionDeep  = P(enemy ? 0xa82630 : 0x224da4, { roughness: 0.64, metalness: 0.08, emissive: enemy ? 0x3a0c12 : 0x0e224e, emissiveIntensity: 0.38, envMapIntensity: 0.42 });
-  const woodMat      = P(0x946640, { roughness: 0.74, metalness: 0.05, emissive: 0x26180c, emissiveIntensity: 0.28, envMapIntensity: 0.42 });
+  const factionCloth = P(enemy ? 0xce343e : 0x2a62cc, { roughness: 0.60, metalness: 0.08, emissive: enemy ? 0x54141c : 0x10285a, emissiveIntensity: enemy ? 0.48 : 0.40, envMapIntensity: 0.44 });
+  const factionDeep  = P(enemy ? 0xb42a36 : 0x224da4, { roughness: 0.64, metalness: 0.08, emissive: enemy ? 0x4c121a : 0x0e224e, emissiveIntensity: enemy ? 0.46 : 0.38, envMapIntensity: 0.42 });
+  const woodMat      = P(0x946640, { roughness: 0.74, metalness: 0.05, emissive: 0x2c1c0e, emissiveIntensity: 0.32, envMapIntensity: 0.42 });
   const ironMat      = P(0x68768c, { roughness: 0.34, metalness: 0.56, emissive: 0x202a3c, emissiveIntensity: 0.26, envMapIntensity: 0.46 });
   const brassMat     = P(0xdfb038, { roughness: 0.30, metalness: 0.66, emissive: 0x5c3e00, emissiveIntensity: 0.22, envMapIntensity: 0.48 });
   const goldMat      = P(0xefc042, { roughness: 0.28, metalness: 0.68, emissive: 0x604000, emissiveIntensity: 0.22, envMapIntensity: 0.48 });
@@ -5212,13 +5219,13 @@ export function makeDragonThroneArchModel() {
  */
 export function makeSiegePaviseShieldModel() {
   const g = new THREE.Group();
-  const oakMain   = P(0x9c6b40, { roughness: 0.76, metalness: 0.05, envMapIntensity: 0.42 });
-  const oakLight  = P(0xb28052, { roughness: 0.74, metalness: 0.05, envMapIntensity: 0.42 });
-  const ironMat   = P(0x6e7b8f, { roughness: 0.40, metalness: 0.46, emissive: 0x222c3c, emissiveIntensity: 0.24, envMapIntensity: 0.46 });
-  const royalBlue = P(0x2b68d6, { roughness: 0.50, metalness: 0.14, emissive: 0x0e2a66, emissiveIntensity: 0.22, envMapIntensity: 0.46 });
+  const oakMain   = P(0x9c6b40, { roughness: 0.76, metalness: 0.05, emissive: 0x2c1d10, emissiveIntensity: 0.30, envMapIntensity: 0.42 });
+  const oakLight  = P(0xb28052, { roughness: 0.74, metalness: 0.05, emissive: 0x2c1e10, emissiveIntensity: 0.24, envMapIntensity: 0.42 });
+  const ironMat   = P(0x6e7b8f, { roughness: 0.40, metalness: 0.46, emissive: 0x222e40, emissiveIntensity: 0.28, envMapIntensity: 0.46 });
+  const royalBlue = P(0x2b68d6, { roughness: 0.50, metalness: 0.14, emissive: 0x123070, emissiveIntensity: 0.34, envMapIntensity: 0.46 });
   const goldMat   = P(0xf2c446, { roughness: 0.28, metalness: 0.66, emissive: 0x664400, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
-  const leather   = P(0x7c4a2b, { roughness: 0.74, metalness: 0.08, envMapIntensity: 0.42 });
-  const fletchRed = P(0xcc2c36, { roughness: 0.60, metalness: 0.06, envMapIntensity: 0.44 });
+  const leather   = P(0x845232, { roughness: 0.74, metalness: 0.08, emissive: 0x2c1a0e, emissiveIntensity: 0.34, envMapIntensity: 0.42 });
+  const fletchRed = P(0xd0303a, { roughness: 0.60, metalness: 0.06, emissive: 0x4c1216, emissiveIntensity: 0.38, envMapIntensity: 0.44 });
   const birchMat  = P(0xdec89e, { roughness: 0.70, metalness: 0.04, envMapIntensity: 0.42 });
 
   // 1) 后倾 10.3°（rz = +0.18）的橡木重型防箭塔盾主体（底部铁靴严密贴地 y = 0，顶冠严控 ~1.45）

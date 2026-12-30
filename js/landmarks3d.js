@@ -647,14 +647,16 @@ function addMesh(parent, geo, mat, x = 0, y = 0, z = 0, shadow = true) {
 function getShieldCrestGeo() {
   return geoOf('arch_shield_crest', () => {
     const sh = new THREE.Shape();
+    // 严格逆时针（CCW）轮廓，确保 ExtrudeGeometry 正反面与斜角法线 100% 朝外
     sh.moveTo(-0.11, 0.13);
+    sh.lineTo(-0.11, -0.02);
+    sh.quadraticCurveTo(-0.10, -0.11, 0, -0.16);
+    sh.quadraticCurveTo(0.10, -0.11, 0.11, -0.02);
     sh.lineTo(0.11, 0.13);
-    sh.lineTo(0.11, -0.02);
-    sh.quadraticCurveTo(0.10, -0.11, 0, -0.16);
-    sh.quadraticCurveTo(-0.10, -0.11, -0.11, -0.02);
     sh.closePath();
     const g = new THREE.ExtrudeGeometry(sh, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.01, bevelSegments: 2 });
     g.center();
+    g.computeVertexNormals();
     return g;
   });
 }
@@ -663,19 +665,21 @@ function getShieldCrestGeo() {
 function getDreadCrestGeo() {
   return geoOf('arch_dread_crest', () => {
     const sh = new THREE.Shape();
+    // 严格逆时针（CCW）轮廓，确保 ExtrudeGeometry 尖角与斜角法线 100% 朝外
     sh.moveTo(0, 0.21);
-    sh.lineTo(0.055, 0.12);
-    sh.lineTo(0.13, 0.17);
-    sh.lineTo(0.12, 0.02);
-    sh.lineTo(0.15, -0.04);
-    sh.lineTo(0, -0.20);
-    sh.lineTo(-0.15, -0.04);
-    sh.lineTo(-0.12, 0.02);
-    sh.lineTo(-0.13, 0.17);
     sh.lineTo(-0.055, 0.12);
+    sh.lineTo(-0.13, 0.17);
+    sh.lineTo(-0.12, 0.02);
+    sh.lineTo(-0.15, -0.04);
+    sh.lineTo(0, -0.20);
+    sh.lineTo(0.15, -0.04);
+    sh.lineTo(0.12, 0.02);
+    sh.lineTo(0.13, 0.17);
+    sh.lineTo(0.055, 0.12);
     sh.closePath();
     const g = new THREE.ExtrudeGeometry(sh, { depth: 0.045, bevelEnabled: true, bevelThickness: 0.014, bevelSize: 0.01, bevelSegments: 1 });
     g.center();
+    g.computeVertexNormals();
     return g;
   });
 }
@@ -734,12 +738,14 @@ function getDragonWingObeliskGeo() {
 function getPedimentGeo(w = 1.42, h = 0.42, d = 0.22) {
   return geoOf(`pediment_${w}_${h}_${d}`, () => {
     const sh = new THREE.Shape();
+    // 严格逆时针（CCW）轮廓，确保古典山花正反与斜角法线 100% 朝外
     sh.moveTo(-w * 0.5, 0);
-    sh.lineTo(0, h);
     sh.lineTo(w * 0.5, 0);
+    sh.lineTo(0, h);
     sh.closePath();
     const g = new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 1 });
     g.translate(0, 0, -d * 0.5);
+    g.computeVertexNormals();
     return g;
   });
 }
