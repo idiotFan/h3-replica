@@ -1379,6 +1379,9 @@ export class WorldMap {
     this._forestFireflyMesh = null;
     this._forestFireflyMat = null;
     this._forestFireflySync = null;
+    this._seaStackRimMats = null;
+    this._seaStackReflMat = null;
+    this._horizonSilhouetteSync = null;
     this._causewayTileSet = null;    // Wave 37：临水石拱堤道/石桥地块 O(1) 查询集合
     this._causewayDeckH = null;      // Wave 48：水浸临海石拱桥干燥石板桥面标高映射 (key -> y)
     this._lastGroundOnBridge = false;
@@ -1998,7 +2001,7 @@ export class WorldMap {
     if (this.oceanMat) {
       this.oceanMat.uniforms.uSunDir.value.copy(this.sun.position).normalize();
       this.oceanMat.uniforms.uSunColor.value.copy(this.sun.color);
-      this.oceanMat.uniforms.uSunInt.value = Math.max(0.36, this.sun.intensity * 1.06);
+      this.oceanMat.uniforms.uSunInt.value = Math.max(0.42, this.sun.intensity * 1.06);
       this.oceanMat.uniforms.uSkyColor.value.copy(this.sky.material.uniforms.horizonColor.value);
       this.oceanMat.uniforms.uFogColor.value.copy(this.scene.fog.color);
     }
@@ -2344,6 +2347,44 @@ export class WorldMap {
       this._coastalSpraySync.phase = nightW > 0.6 ? 'night' : (duskW > 0.25 ? 'dusk' : 'noon');
       this._coastalSpraySync.tintHex = spCol.getHex();
       this._coastalSpraySync.opacity = +spOp.toFixed(3);
+    }
+    // Wave 60：远海天际礁岛黄昏/午夜逆光剪影轮廓与海平面水影反光和谐同步（正午清透日照零自发光，黄昏暮金霞光逆影 -> 午夜银靛月辉轮廓 + 水面柔影，+0/+0 GPU）
+    if (this._seaStackRimMats || this._seaStackReflMat) {
+      const duskW = clamp(duskGlow * (1.0 - starK * 0.85), 0, 1);
+      const nightW = clamp(starK, 0, 1);
+      const rimI = clamp(duskW * 0.20 + nightW * 0.21, 0, 0.24);
+      const rCol = this._cTmp.setHex(0xff9658).lerp(cB.setHex(0x6ea0e8), nightW);
+      if (Array.isArray(this._seaStackRimMats)) {
+        for (let mi = 0; mi < this._seaStackRimMats.length; mi++) {
+          const m = this._seaStackRimMats[mi];
+          if (!m) continue;
+          m.emissive.copy(rCol);
+          m.emissiveIntensity = mi === 2 ? rimI * 0.72 : rimI;
+        }
+      }
+      const reflOn = duskGlow > 0.04;
+      const reflOp = reflOn ? clamp(duskW * 0.36 + nightW * 0.44, 0, 0.48) : 0;
+      if (this._seaStackReflMat?.uniforms) {
+        this._seaStackReflMat.uniforms.uColor.value.copy(rCol);
+        this._seaStackReflMat.uniforms.uOpacity.value = reflOp;
+      }
+      if (Array.isArray(this._horizonSeaStacks)) {
+        for (let si = 0; si < this._horizonSeaStacks.length; si++) {
+          const st = this._horizonSeaStacks[si];
+          if (st?.refl) st.refl.visible = reflOn;
+        }
+      }
+      if (!this._horizonSilhouetteSync) {
+        this._horizonSilhouetteSync = { stacks: 0, phase: 'noon', rimHex: 0, rimIntensity: 0, reflActive: false, reflOpacity: 0, oceanSunInt: 0, hemiInt: 0 };
+      }
+      this._horizonSilhouetteSync.stacks = this._horizonSeaStacks?.length || 0;
+      this._horizonSilhouetteSync.phase = nightW > 0.55 ? 'night' : (duskW > 0.28 ? 'dusk' : 'noon');
+      this._horizonSilhouetteSync.rimHex = rCol.getHex();
+      this._horizonSilhouetteSync.rimIntensity = +rimI.toFixed(3);
+      this._horizonSilhouetteSync.reflActive = reflOn;
+      this._horizonSilhouetteSync.reflOpacity = +reflOp.toFixed(3);
+      this._horizonSilhouetteSync.oceanSunInt = +(this.oceanMat?.uniforms?.uSunInt?.value ?? 0).toFixed(3);
+      this._horizonSilhouetteSync.hemiInt = +(this.hemi?.intensity ?? 0).toFixed(3);
     }
     // Wave 10：荒野旅人营火暖琥珀地光与跃动火晕（白昼微暖，黄昏与静夜熠熠生辉）
     if (this._campfirePoolMat) {
@@ -7723,6 +7764,46 @@ export class WorldMap {
       color: isAshen ? 0x5c4f44 : (isHighland ? 0x527a58 : 0x46793e),
       roughness: 0.92, metalness: 0.0, envMapIntensity: 0.24, flatShading: true,
     });
+    this._seaStackRimMats = [rockMat, volRockMat, capMat];
+    // Wave 60：远海海蚀柱黄昏/午夜天际水影柔光反射（100% 复用预热共享 _sparkleDiscGeo -> +0/+0 GPU，正午严格隐藏，黄昏暖暮金/午夜银月辉）
+    const reflMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: this.time || 0 },
+        uColor: { value: new THREE.Color(0xff9658) },
+        uOpacity: { value: 0 },
+      },
+      vertexShader: /* glsl */`
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uTime;
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        void main() {
+          if (uOpacity <= 0.005) discard;
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r2 = dot(p, p);
+          if (r2 >= 1.0) discard;
+          float edge = smoothstep(1.0, 0.14, r2);
+          float ripple = 0.72 + 0.28 * sin(p.y * 16.0 - uTime * 2.1 + sin(p.x * 5.0) * 0.8);
+          float sheen = exp(-p.x * p.x * 2.4 - p.y * p.y * 1.35);
+          float alpha = clamp(sheen * ripple * edge * uOpacity, 0.0, 0.50);
+          if (alpha <= 0.006) discard;
+          gl_FragColor = vec4(mix(uColor, vec3(1.0, 0.96, 0.86), sheen * 0.35), alpha);
+        }
+      `,
+    });
+    this._seaStackReflMat = reflMat;
     const foamMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -7819,7 +7900,15 @@ export class WorldMap {
       const cap = new THREE.Mesh(this._seaStackCapGeo, capMat);
       const foam = new THREE.Mesh(this._seaStackFoamGeo, foamMat);
       foam.position.y = 0.05;
-      grp.add(rock, cap, foam);
+      const refl = new THREE.Mesh(this._sparkleDiscGeo, reflMat);
+      refl.position.y = 0.04;
+      refl.scale.set(6.4, 1, 7.6);
+      refl.castShadow = false;
+      refl.receiveShadow = false;
+      refl.frustumCulled = false;
+      refl.renderOrder = 3;
+      refl.visible = false;
+      grp.add(rock, cap, foam, refl);
       const mistWisps = [];
       for (let wi = 0; wi < mistConfigs.length; wi++) {
         const mc = mistConfigs[wi];
@@ -7871,7 +7960,7 @@ export class WorldMap {
       grp.rotation.y = sp.rotY;
       grp.scale.setScalar(sp.scale);
       this.scene.add(grp);
-      this._horizonSeaStacks.push({ grp, foam, mistWisps, sprayMotes, phase: sp.phase, x: sp.x, z: sp.z, scale: sp.scale });
+      this._horizonSeaStacks.push({ grp, foam, refl, mistWisps, sprayMotes, phase: sp.phase, x: sp.x, z: sp.z, scale: sp.scale });
     }
   }
 
@@ -13153,6 +13242,9 @@ export class WorldMap {
     this._forestFireflyMesh = null;
     this._forestFireflyMat = null;
     this._forestFireflySync = null;
+    this._seaStackRimMats = null;
+    this._seaStackReflMat = null;
+    this._horizonSilhouetteSync = null;
     this._horizonSeaStacks = null;
     this._seaStackFoamMat = null;
     this._seaStackMistMat = null;
@@ -15326,6 +15418,9 @@ export class WorldMap {
     }
     if (this._forestFireflyMat?.uniforms?.uTime && this._forestFireflyMesh?.visible) {
       this._forestFireflyMat.uniforms.uTime.value = this.time;
+    }
+    if (this._seaStackReflMat?.uniforms?.uTime && this._seaStackReflMat.uniforms.uOpacity.value > 0.005) {
+      this._seaStackReflMat.uniforms.uTime.value = this.time;
     }
     if (this._heroTrailBoost > 0) {
       this._heroTrailBoost = Math.max(0, this._heroTrailBoost - dt);
