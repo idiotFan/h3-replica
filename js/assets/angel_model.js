@@ -286,6 +286,17 @@ export function createSculptedAngel(side = 0) {
     color: 0xffeba8, roughness: 0.20, metalness: 0.50,
     emissive: 0xf59e0b, emissiveIntensity: 0.72, envMapIntensity: 0.48,
   });
+  // 圣剑护手/剑首镶嵌蓝宝石/红宝石弧面主晶与暖金剑槽烈焰脊材质（严控 envMapIntensity <= 0.48 防过曝）
+  const hiltCabochonMat = new THREE.MeshStandardMaterial({
+    color: side === 1 ? 0xfb7185 : 0x60a5fa,
+    roughness: 0.14, metalness: 0.22,
+    emissive: side === 1 ? 0xc81e3a : 0x1d6ff2,
+    emissiveIntensity: 0.68, envMapIntensity: 0.48,
+  });
+  const fullerFlameMat = new THREE.MeshStandardMaterial({
+    color: 0xffe082, roughness: 0.18, metalness: 0.42,
+    emissive: 0xff8c1a, emissiveIntensity: 0.80, envMapIntensity: 0.48,
+  });
   const bladeAuraMat = new THREE.MeshBasicMaterial({
     map: runeTex, color: 0xffd25a, transparent: true, opacity: 0.34,
     blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
@@ -599,20 +610,51 @@ export function createSculptedAngel(side = 0) {
     makePart(gauntletGeo, goldMat, 0.02, -0.22, 0.108)
   );
 
-  // 炽金符文圣剑（翼形护手 + 实心发光剑身 + 半透明叠加符文能量光鞘，紧密握持于右铠手！）
+  // 炽金符文圣剑（翼形护手双面弧面宝晶 + 鎏金日轮剑首冠饰 + 暖金剑槽烈焰符脊 + 叠加符文光鞘，100% 共享缓存几何！）
   const sword = new THREE.Group();
   sword.position.set(0.025, -0.21, 0.125);
   sword.rotation.set(0.68, 0, -0.08);
   const guardWingGeo = geoOf('ang_gwing', () => new THREE.ConeGeometry(0.045, 0.16, 4));
+  const gripRingGeo = geoOf('ang_hilt_ring', () => new THREE.TorusGeometry(0.028, 0.006, 5, 12));
+  const guardBezelGeo = geoOf('ang_guard_bezel', () => new THREE.TorusGeometry(0.042, 0.0085, 6, 12));
+  const guardCabGeo = geoOf('ang_guard_cab', () => new THREE.SphereGeometry(0.036, 10, 8));
+  const guardFinialGeo = geoOf('ang_guard_finial', () => new THREE.OctahedronGeometry(0.024, 0));
+  const pommelSunGeo = geoOf('ang_pommel_sun', () => new THREE.TorusGeometry(0.056, 0.009, 6, 14));
+  const pommelRayGeo = geoOf('ang_pommel_ray', () => new THREE.ConeGeometry(0.013, 0.044, 4));
+  const pommelGemGeo = geoOf('ang_pommel_gem', () => new THREE.SphereGeometry(0.024, 8, 8));
+  const fullerNodeGeo = geoOf('ang_fuller_node', () => new THREE.OctahedronGeometry(0.022, 0));
   sword.add(
+    // 剑柄、缠金握环与雕塑日轮剑首冠饰（Sunburst pommel crown）
     makePart(geoOf('ang_hilt', () => new THREE.CylinderGeometry(0.024, 0.024, 0.24, 8)), goldMat, 0, -0.08, 0),
+    makePart(gripRingGeo, ivoryMat, 0, -0.02, 0, Math.PI / 2, 0, 0, false),
+    makePart(gripRingGeo, goldMat,  0, -0.08, 0, Math.PI / 2, 0, 0, false),
+    makePart(gripRingGeo, ivoryMat, 0, -0.14, 0, Math.PI / 2, 0, 0, false),
     makePart(geoOf('ang_pommel', () => new THREE.OctahedronGeometry(0.050, 0)), goldMat, 0, -0.22, 0),
+    makePart(pommelSunGeo, goldMat, 0, -0.22, 0, 0, 0, 0, false),
+    makePart(pommelGemGeo, hiltCabochonMat, 0, -0.22,  0.032, 0, 0, 0, false),
+    makePart(pommelGemGeo, hiltCabochonMat, 0, -0.22, -0.032, 0, 0, 0, false),
+    makePart(pommelRayGeo, goldMat,  0.068, -0.22, 0, 0, 0, -Math.PI / 2, false),
+    makePart(pommelRayGeo, goldMat, -0.068, -0.22, 0, 0, 0,  Math.PI / 2, false),
+    makePart(pommelRayGeo, goldMat,  0,     -0.285, 0, 0, 0, Math.PI, false),
+    makePart(pommelRayGeo, goldMat,  0,     -0.22,  0.060,  Math.PI / 2, 0, 0, false),
+    // 翼形护手横档 + 双端金棱饰珠 + 双面蓝/红宝石弧面主晶及金爪戒托（Cross-guard cabochon gem）
     makePart(geoOf('ang_guard', () => new THREE.BoxGeometry(0.32, 0.055, 0.068)), goldMat, 0, 0.04, 0),
+    makePart(geoOf('ang_ricasso', () => new THREE.BoxGeometry(0.115, 0.062, 0.052)), goldMat, 0, 0.088, 0, 0, 0, 0, false),
     makePart(guardWingGeo, goldMat, -0.17, 0.09, 0, 0, 0, 0.42),
-    makePart(guardWingGeo, goldMat, 0.17, 0.09, 0, 0, 0, -0.42),
-    makePart(geoOf('ang_guard_gem', () => new THREE.OctahedronGeometry(0.046, 0)), accentMat, 0, 0.04, 0.042, 0, 0, 0, false),
+    makePart(guardWingGeo, goldMat,  0.17, 0.09, 0, 0, 0, -0.42),
+    makePart(guardFinialGeo, bladeMat, -0.205, 0.145, 0, 0, 0, 0.42, false),
+    makePart(guardFinialGeo, bladeMat,  0.205, 0.145, 0, 0, 0, -0.42, false),
+    makePart(guardBezelGeo, goldMat, 0, 0.04,  0.036, 0, 0, 0, false),
+    makePart(guardBezelGeo, goldMat, 0, 0.04, -0.036, 0, 0, 0, false),
+    makePart(guardCabGeo, hiltCabochonMat, 0, 0.04,  0.042, 0, 0, 0, false),
+    makePart(guardCabGeo, hiltCabochonMat, 0, 0.04, -0.042, 0, 0, 0, false),
+    // 实心圣光阔剑身 + 鎏金剑脊 + 暖金剑槽烈焰脊与三枚菱形符节（Warm golden blade-fuller flame rib）+ 符文光鞘
     makePart(geoOf('ang_blade', () => new THREE.BoxGeometry(0.09, 0.94, 0.028)), bladeMat, 0, 0.53, 0, 0, 0, 0, false),
     makePart(geoOf('ang_fuller', () => new THREE.BoxGeometry(0.026, 0.78, 0.036)), goldMat, 0, 0.46, 0, 0, 0, 0, false),
+    makePart(geoOf('ang_fuller_flame', () => new THREE.BoxGeometry(0.015, 0.74, 0.044)), fullerFlameMat, 0, 0.50, 0, 0, 0, 0, false),
+    makePart(fullerNodeGeo, fullerFlameMat, 0, 0.24, 0, 0, 0, 0, false),
+    makePart(fullerNodeGeo, fullerFlameMat, 0, 0.50, 0, 0, 0, 0, false),
+    makePart(fullerNodeGeo, fullerFlameMat, 0, 0.76, 0, 0, 0, 0, false),
     makePart(geoOf('ang_tip', () => new THREE.ConeGeometry(0.052, 0.22, 4)), bladeMat, 0, 1.10, 0, 0, Math.PI / 4, 0, false),
     makePart(geoOf('ang_aura_blade', () => new THREE.BoxGeometry(0.165, 1.04, 0.062)), bladeAuraMat, 0, 0.58, 0, 0, 0, 0, false),
     makePart(geoOf('ang_aura_tip', () => new THREE.ConeGeometry(0.095, 0.30, 4)), bladeAuraMat, 0, 1.18, 0, 0, Math.PI / 4, 0, false)

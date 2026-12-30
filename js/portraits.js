@@ -150,20 +150,25 @@ const HERO_PORTRAITS = {
 };
 
 const UNIT_EMBLEMS = {
-  // 1. 枪兵（珐琅级棱脊精钢枪尖 + 抛光木杆 + 皇家蓝缎枪缨与鎏金箍）
+  // 1. 枪兵（收藏珐琅深蓝银钢斜框 + 棱脊精钢枪尖 + 抛光木杆 + 皇家蓝缎枪缨与鎏金箍）
   pikeman: `<defs>` +
+      `<radialGradient id="ue-pk-bg" cx="34%" cy="28%" r="72%"><stop offset="0%" stop-color="#223e72"/><stop offset="68%" stop-color="#0f1f3e"/><stop offset="100%" stop-color="#070f21"/></radialGradient>` +
+      `<linearGradient id="ue-pk-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="36%" stop-color="#cbd5e1"/><stop offset="72%" stop-color="#64748b"/><stop offset="100%" stop-color="#1e293b"/></linearGradient>` +
       `<linearGradient id="ue-pk-st" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="46%" stop-color="#cbd5e1"/><stop offset="100%" stop-color="#334155"/></linearGradient>` +
       `<linearGradient id="ue-pk-sh" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#deb06b"/><stop offset="52%" stop-color="#8b5420"/><stop offset="100%" stop-color="#4e290c"/></linearGradient>` +
       `<linearGradient id="ue-pk-bl" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#93c5fd"/><stop offset="55%" stop-color="#2563eb"/><stop offset="100%" stop-color="#1e3a8a"/></linearGradient>` +
     `</defs>` +
-    `<rect x="10.9" y="11.2" width="2.2" height="10.8" rx="1" fill="url(#ue-pk-sh)" stroke="#3e1e08" stroke-width="0.5"/>` +
-    `<line x1="11.6" y1="11.6" x2="11.6" y2="21.4" stroke="#fde68a" stroke-width="0.45" opacity="0.55"/>` +
-    `<path d="M12 1.8l4.4 7.7-4.4 3.0-4.4-3.0 4.4-7.7z" fill="url(#ue-pk-st)" stroke="#1e293b" stroke-width="0.95" stroke-linejoin="round"/>` +
-    `<path d="M12 2.2l3.8 7.1-3.8 2.6z" fill="#0f172a" opacity="0.22"/>` +
-    `<path d="M12 2.4v9.4M8.9 9.1l2.8-5.1" stroke="#ffffff" stroke-width="0.85" stroke-linecap="round" opacity="0.88"/>` +
-    `<rect x="10.1" y="12.6" width="3.8" height="1.5" rx="0.5" fill="#f5c542" stroke="#78350f" stroke-width="0.5"/>` +
-    `<path d="M6.6 14.4l5.4 2.0 5.4-2.0-1.2 2.7-4.2-1.1-4.2 1.1z" fill="url(#ue-pk-bl)" stroke="#dbeafe" stroke-width="0.65" stroke-linejoin="round"/>` +
-    `<circle cx="12" cy="13.35" r="0.45" fill="#fffbeb"/>`,
+    `<circle cx="12" cy="12" r="10.9" fill="url(#ue-pk-bg)" stroke="url(#ue-pk-rim)" stroke-width="1.15"/>` +
+    `<circle cx="12" cy="12" r="9.7" fill="none" stroke="#bfdbfe" stroke-opacity=".28" stroke-width="0.45"/>` +
+    `<path d="M5.2 5.4A9.6 9.6 0 0117.4 4.2" fill="none" stroke="#ffffff" stroke-opacity=".72" stroke-width="0.72" stroke-linecap="round"/>` +
+    `<rect x="11.0" y="11.2" width="2.0" height="9.8" rx="0.9" fill="url(#ue-pk-sh)" stroke="#3e1e08" stroke-width="0.48"/>` +
+    `<line x1="11.6" y1="11.6" x2="11.6" y2="20.6" stroke="#fde68a" stroke-width="0.45" opacity="0.60"/>` +
+    `<path d="M12 2.6l4.0 7.1-4.0 2.8-4.0-2.8 4.0-7.1z" fill="url(#ue-pk-st)" stroke="#1e293b" stroke-width="0.88" stroke-linejoin="round"/>` +
+    `<path d="M12 3.0l3.4 6.5-3.4 2.4z" fill="#0f172a" opacity="0.22"/>` +
+    `<path d="M12 3.2v8.6M9.1 9.3l2.6-4.7" stroke="#ffffff" stroke-width="0.82" stroke-linecap="round" opacity="0.92"/>` +
+    `<rect x="10.2" y="12.6" width="3.6" height="1.45" rx="0.5" fill="#f5c542" stroke="#78350f" stroke-width="0.48"/>` +
+    `<path d="M7.0 14.4l5.0 1.9 5.0-1.9-1.1 2.5-3.9-1.0-3.9 1.0z" fill="url(#ue-pk-bl)" stroke="#dbeafe" stroke-width="0.6" stroke-linejoin="round"/>` +
+    `<circle cx="12" cy="13.32" r="0.45" fill="#fffbeb"/>`,
 
   // 2. 禁卫戟兵（珐琅收藏级鎏金斜框 + 精锻棱脊鎏金月刃长戟 + 精钢反手破甲钩 + 皇家蓝金流苏）
   pikeman2: `<defs>` +
@@ -192,23 +197,28 @@ const UNIT_EMBLEMS = {
     `<circle cx="11.1" cy="14.45" r="0.48" fill="#fffbeb"/><circle cx="12.9" cy="14.45" r="0.48" fill="#fffbeb"/>` +
     `<path d="M6.6 15.8l5.4 2.1 5.4-2.1-1.0 2.5-4.4-1.0-4.4 1.0z" fill="url(#ue-pk2-bl)" stroke="#fde68a" stroke-width="0.6" stroke-linejoin="round"/>`,
 
-  // 3. 弓箭手（精雕翡翠紫杉弯弓 + 鎏金弓把 + 棱面精钢翠羽箭）
+  // 3. 弓箭手（收藏珐琅林翠银钢斜框 + 精雕翡翠紫杉弯弓 + 鎏金弓把 + 棱面精钢翠羽箭）
   archer: `<defs>` +
+      `<radialGradient id="ue-ar-bg" cx="34%" cy="28%" r="72%"><stop offset="0%" stop-color="#194d32"/><stop offset="68%" stop-color="#0b2818"/><stop offset="100%" stop-color="#04140b"/></radialGradient>` +
+      `<linearGradient id="ue-ar-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="36%" stop-color="#cbd5e1"/><stop offset="72%" stop-color="#64748b"/><stop offset="100%" stop-color="#1e293b"/></linearGradient>` +
       `<linearGradient id="ue-ar-wd" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#bbf7d0"/><stop offset="48%" stop-color="#22c55e"/><stop offset="100%" stop-color="#14532d"/></linearGradient>` +
       `<linearGradient id="ue-ar-st" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="52%" stop-color="#cbd5e1"/><stop offset="100%" stop-color="#475569"/></linearGradient>` +
       `<linearGradient id="ue-ar-gd" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff9c4"/><stop offset="55%" stop-color="#f5c542"/><stop offset="100%" stop-color="#92400e"/></linearGradient>` +
     `</defs>` +
-    `<path d="M8.2 3.1c6.5 2.3 8.9 6.5 8.9 8.9s-2.4 6.6-8.9 8.9" fill="none" stroke="#052e16" stroke-width="3.2" stroke-linecap="round"/>` +
-    `<path d="M8.2 3.1c6.5 2.3 8.9 6.5 8.9 8.9s-2.4 6.6-8.9 8.9" fill="none" stroke="url(#ue-ar-wd)" stroke-width="2.1" stroke-linecap="round"/>` +
-    `<path d="M9.0 4.0c5.4 2.0 7.4 5.5 7.4 8.0s-2.0 6.0-7.4 8.0" fill="none" stroke="#ecfccb" stroke-width="0.6" stroke-linecap="round" opacity="0.82"/>` +
-    `<rect x="15.8" y="10.1" width="2.2" height="3.8" rx="0.8" fill="url(#ue-ar-gd)" stroke="#78350f" stroke-width="0.5"/>` +
-    `<circle cx="8.1" cy="3.2" r="0.95" fill="url(#ue-ar-gd)"/><circle cx="8.1" cy="20.8" r="0.95" fill="url(#ue-ar-gd)"/>` +
-    `<line x1="8.1" y1="3.8" x2="8.1" y2="20.2" stroke="#f1f5f9" stroke-width="1.05" opacity="0.9"/>` +
-    `<rect x="4.0" y="11.15" width="15.0" height="1.7" rx="0.8" fill="url(#ue-ar-gd)" stroke="#78350f" stroke-width="0.35"/>` +
-    `<line x1="4.8" y1="11.65" x2="18.2" y2="11.65" stroke="#fffef2" stroke-width="0.45" opacity="0.85"/>` +
-    `<polygon points="21.8,12 17.0,9.1 18.1,12 17.0,14.9" fill="url(#ue-ar-st)" stroke="#334155" stroke-width="0.65" stroke-linejoin="round"/>` +
-    `<line x1="17.8" y1="12" x2="21.0" y2="12" stroke="#ffffff" stroke-width="0.6"/>` +
-    `<path d="M3.6 9.9l2.7 2.1-2.7 2.1M5.6 10.1l2.2 1.9-2.2 1.9" fill="none" stroke="#4ade80" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>`,
+    `<circle cx="12" cy="12" r="10.9" fill="url(#ue-ar-bg)" stroke="url(#ue-ar-rim)" stroke-width="1.15"/>` +
+    `<circle cx="12" cy="12" r="9.7" fill="none" stroke="#86efac" stroke-opacity=".26" stroke-width="0.45"/>` +
+    `<path d="M5.2 5.4A9.6 9.6 0 0117.4 4.2" fill="none" stroke="#ffffff" stroke-opacity=".72" stroke-width="0.72" stroke-linecap="round"/>` +
+    `<path d="M8.4 4.0c5.8 2.0 8.0 5.8 8.0 8.0s-2.2 6.0-8.0 8.0" fill="none" stroke="#052e16" stroke-width="2.9" stroke-linecap="round"/>` +
+    `<path d="M8.4 4.0c5.8 2.0 8.0 5.8 8.0 8.0s-2.2 6.0-8.0 8.0" fill="none" stroke="url(#ue-ar-wd)" stroke-width="1.95" stroke-linecap="round"/>` +
+    `<path d="M9.1 4.8c4.9 1.8 6.7 5.0 6.7 7.2s-1.8 5.4-6.7 7.2" fill="none" stroke="#ecfccb" stroke-width="0.6" stroke-linecap="round" opacity="0.86"/>` +
+    `<rect x="15.2" y="10.2" width="2.1" height="3.6" rx="0.8" fill="url(#ue-ar-gd)" stroke="#78350f" stroke-width="0.48"/>` +
+    `<circle cx="8.3" cy="4.1" r="0.92" fill="url(#ue-ar-gd)"/><circle cx="8.3" cy="19.9" r="0.92" fill="url(#ue-ar-gd)"/>` +
+    `<line x1="8.3" y1="4.7" x2="8.3" y2="19.3" stroke="#f1f5f9" stroke-width="1.0" opacity="0.92"/>` +
+    `<rect x="4.5" y="11.2" width="13.8" height="1.6" rx="0.75" fill="url(#ue-ar-gd)" stroke="#78350f" stroke-width="0.35"/>` +
+    `<line x1="5.2" y1="11.68" x2="17.6" y2="11.68" stroke="#fffef2" stroke-width="0.45" opacity="0.88"/>` +
+    `<polygon points="20.9,12 16.5,9.4 17.5,12 16.5,14.6" fill="url(#ue-ar-st)" stroke="#334155" stroke-width="0.6" stroke-linejoin="round"/>` +
+    `<line x1="17.2" y1="12" x2="20.1" y2="12" stroke="#ffffff" stroke-width="0.6"/>` +
+    `<path d="M4.0 10.1l2.4 1.9-2.4 1.9M5.8 10.3l2.0 1.7-2.0 1.7" fill="none" stroke="#4ade80" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>`,
 
   // 4. 神射手（珐琅翠绒鎏金斜框 + 翡翠鎏金复合反曲战弓 + 棱面精钢双重炽金连矢）
   archer2: `<defs>` +
@@ -237,15 +247,20 @@ const UNIT_EMBLEMS = {
     `<polygon points="21.4,14.5 17.2,12.3 18.2,14.5 17.2,16.7" fill="url(#ue-ar2-tip)" stroke="#78350f" stroke-width="0.58" stroke-linejoin="round"/>` +
     `<line x1="18.0" y1="9.5" x2="20.6" y2="9.5" stroke="#ffffff" stroke-width="0.62"/><line x1="18.0" y1="14.5" x2="20.6" y2="14.5" stroke="#ffffff" stroke-width="0.62"/>`,
 
-  // 5. 狮鹫（浮雕金羽双层展翼 + 锐利琥珀鹰目 + 内缘明暗光晕）
+  // 5. 狮鹫（收藏珐琅靛金银钢斜框 + 浮雕金羽双层展翼 + 锐利琥珀鹰目）
   griffin: `<defs>` +
+      `<radialGradient id="ue-gr-bg" cx="36%" cy="28%" r="72%"><stop offset="0%" stop-color="#2b3860"/><stop offset="68%" stop-color="#131c36"/><stop offset="100%" stop-color="#080c1c"/></radialGradient>` +
+      `<linearGradient id="ue-gr-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="36%" stop-color="#cbd5e1"/><stop offset="72%" stop-color="#64748b"/><stop offset="100%" stop-color="#1e293b"/></linearGradient>` +
       `<linearGradient id="ue-gr-wg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fffbeb"/><stop offset="40%" stop-color="#f7b731"/><stop offset="80%" stop-color="#b45309"/><stop offset="100%" stop-color="#6c2d06"/></linearGradient>` +
       `<linearGradient id="ue-gr-sh" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#d97706"/><stop offset="100%" stop-color="#6c2d06"/></linearGradient>` +
     `</defs>` +
-    `<path d="M2.3 16.6C4.9 9.4 9.0 6.6 12.9 6.6c2.5 0 4.9 0.8 8.9-2.8-1.2 5.6-4.3 8.7-8.4 9.7 2.8 0.8 5.1 0.2 7.1-0.8-2.2 4.6-6.5 7.0-12.0 6.2-2.5-0.4-4.7-1.1-6.2-2.3z" fill="url(#ue-gr-wg)" stroke="#6c2d06" stroke-width="0.95" stroke-linejoin="round"/>` +
-    `<path d="M5.4 15.6c3.4-0.4 7.0-1.7 10.6-4.4-1.5 2.9-4.2 5.0-8.1 5.4-1.0 0.1-1.8-0.3-2.5-1.0z" fill="url(#ue-gr-sh)" opacity="0.46"/>` +
-    `<path d="M5.8 12.9c3.0-2.5 6.3-3.6 10.4-3.3M7.0 15.1c2.8-1.4 5.7-2.2 9.0-2.2" fill="none" stroke="#fffef2" stroke-width="0.9" stroke-linecap="round" opacity="0.88"/>` +
-    `<circle cx="11.8" cy="10.2" r="1.45" fill="#1e293b" stroke="#fde68a" stroke-width="0.45"/><circle cx="11.9" cy="10.0" r="0.65" fill="#fde047"/><circle cx="11.6" cy="9.7" r="0.32" fill="#ffffff"/>`,
+    `<circle cx="12" cy="12" r="10.9" fill="url(#ue-gr-bg)" stroke="url(#ue-gr-rim)" stroke-width="1.15"/>` +
+    `<circle cx="12" cy="12" r="9.7" fill="none" stroke="#fde68a" stroke-opacity=".26" stroke-width="0.45"/>` +
+    `<path d="M5.2 5.4A9.6 9.6 0 0117.4 4.2" fill="none" stroke="#ffffff" stroke-opacity=".72" stroke-width="0.72" stroke-linecap="round"/>` +
+    `<path d="M3.4 16.4C5.7 9.8 9.4 7.3 12.9 7.3c2.2 0 4.4 0.7 7.8-2.4-1.1 5.0-3.8 7.9-7.6 8.8 2.5 0.7 4.6 0.2 6.4-0.7-2.0 4.1-5.8 6.3-10.8 5.6-2.2-0.4-4.1-1.0-5.3-2.2z" fill="url(#ue-gr-wg)" stroke="#6c2d06" stroke-width="0.88" stroke-linejoin="round"/>` +
+    `<path d="M6.1 15.5c3.1-0.4 6.3-1.5 9.5-4.0-1.3 2.6-3.8 4.5-7.3 4.9-0.9 0.1-1.6-0.3-2.2-0.9z" fill="url(#ue-gr-sh)" opacity="0.46"/>` +
+    `<path d="M6.5 13.0c2.7-2.2 5.7-3.2 9.4-3.0M7.6 15.0c2.5-1.3 5.1-2.0 8.1-2.0" fill="none" stroke="#fffef2" stroke-width="0.86" stroke-linecap="round" opacity="0.90"/>` +
+    `<circle cx="11.9" cy="10.6" r="1.38" fill="#1e293b" stroke="#fde68a" stroke-width="0.45"/><circle cx="12.0" cy="10.4" r="0.62" fill="#fde047"/><circle cx="11.7" cy="10.1" r="0.30" fill="#ffffff"/>`,
 
   // 6. 皇家狮鹫（珐琅宝蓝鎏金斜框 + 圣金三层浮雕羽翼 + 蓝宝石切面皇冠徽）
   griffin2: `<defs>` +
@@ -266,17 +281,22 @@ const UNIT_EMBLEMS = {
     `<polygon points="12,8.5 13.8,10.3 12,12.1 10.2,10.3" fill="url(#ue-gr2-gem)" stroke="#fffbeb" stroke-width="0.62"/>` +
     `<circle cx="11.5" cy="9.7" r="0.56" fill="#ffffff"/>`,
 
-  // 7. 剑士（珐琅内斜角精钢盾 + 皇家蓝金十字纹与铆钉）
+  // 7. 剑士（收藏珐琅深蓝银钢斜框 + 精钢斜光鸢盾 + 皇家蓝十字纹与铆钉）
   swordsman: `<defs>` +
+      `<radialGradient id="ue-sw-bg" cx="34%" cy="28%" r="72%"><stop offset="0%" stop-color="#1e3c72"/><stop offset="68%" stop-color="#0d1d3c"/><stop offset="100%" stop-color="#060d20"/></radialGradient>` +
+      `<linearGradient id="ue-sw-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="36%" stop-color="#cbd5e1"/><stop offset="72%" stop-color="#64748b"/><stop offset="100%" stop-color="#1e293b"/></linearGradient>` +
       `<linearGradient id="ue-sw-sh" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="46%" stop-color="#cbd5e1"/><stop offset="82%" stop-color="#64748b"/><stop offset="100%" stop-color="#334155"/></linearGradient>` +
       `<linearGradient id="ue-sw-bl" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#60a5fa"/><stop offset="55%" stop-color="#2563eb"/><stop offset="100%" stop-color="#1e3a8a"/></linearGradient>` +
     `</defs>` +
-    `<path d="M12 2.3l7.6 3.0v5.9c0 5.0-3.2 8.7-7.6 10.6-4.4-1.9-7.6-5.6-7.6-10.6V5.3L12 2.3z" fill="url(#ue-sw-sh)" stroke="#f8fafc" stroke-width="1.35" stroke-linejoin="round"/>` +
-    `<path d="M12 3.2v17.7c3.8-1.7 6.5-5.0 6.5-9.5V5.9L12 3.2z" fill="#0f172a" opacity="0.20"/>` +
-    `<path d="M12 3.8l6.1 2.4v5.0c0 4.0-2.5 7.0-6.1 8.5-3.6-1.5-6.1-4.5-6.1-8.5V6.2L12 3.8z" fill="none" stroke="#ffffff" stroke-width="0.55" opacity="0.68"/>` +
-    `<path d="M12 5.4v12.8M7.9 10.1h8.2" stroke="url(#ue-sw-bl)" stroke-width="2.4" stroke-linecap="round"/>` +
-    `<path d="M12 5.8v12.0M8.4 10.1h7.2" stroke="#bfdbfe" stroke-width="0.6" stroke-linecap="round" opacity="0.85"/>` +
-    `<circle cx="7.0" cy="6.8" r="0.5" fill="#f8fafc"/><circle cx="17.0" cy="6.8" r="0.5" fill="#cbd5e1"/>`,
+    `<circle cx="12" cy="12" r="10.9" fill="url(#ue-sw-bg)" stroke="url(#ue-sw-rim)" stroke-width="1.15"/>` +
+    `<circle cx="12" cy="12" r="9.7" fill="none" stroke="#bfdbfe" stroke-opacity=".28" stroke-width="0.45"/>` +
+    `<path d="M5.2 5.4A9.6 9.6 0 0117.4 4.2" fill="none" stroke="#ffffff" stroke-opacity=".72" stroke-width="0.72" stroke-linecap="round"/>` +
+    `<path d="M12 3.8l6.4 2.5v4.9c0 4.2-2.7 7.3-6.4 8.9-3.7-1.6-6.4-4.7-6.4-8.9V6.3L12 3.8z" fill="url(#ue-sw-sh)" stroke="#f8fafc" stroke-width="1.15" stroke-linejoin="round"/>` +
+    `<path d="M12 4.6v14.8c3.2-1.4 5.5-4.2 5.5-8.0V6.8L12 4.6z" fill="#0f172a" opacity="0.20"/>` +
+    `<path d="M12 5.1l5.1 2.0v4.2c0 3.3-2.1 5.9-5.1 7.1-3.0-1.2-5.1-3.8-5.1-7.1V7.1L12 5.1z" fill="none" stroke="#ffffff" stroke-width="0.5" opacity="0.74"/>` +
+    `<path d="M12 6.4v10.8M8.5 10.4h7.0" stroke="url(#ue-sw-bl)" stroke-width="2.15" stroke-linecap="round"/>` +
+    `<path d="M12 6.8v10.0M8.9 10.4h6.2" stroke="#bfdbfe" stroke-width="0.58" stroke-linecap="round" opacity="0.88"/>` +
+    `<circle cx="7.8" cy="7.6" r="0.46" fill="#ffffff"/><circle cx="16.2" cy="7.6" r="0.46" fill="#cbd5e1"/>`,
 
   // 8. 十字军圣剑士（珐琅收藏级双层鎏金斜框 + 精钢斜光鸢盾 + 棱脊圣十字 + 切面红宝星徽）
   swordsman2: `<defs>` +
@@ -295,17 +315,22 @@ const UNIT_EMBLEMS = {
     `<circle cx="11.4" cy="9.4" r="0.62" fill="#ffffff"/>` +
     `<circle cx="6.8" cy="6.8" r="0.58" fill="#fffef2"/><circle cx="17.2" cy="6.8" r="0.58" fill="#fef08a"/>`,
 
-  // 9. 骑士（珐琅棱面皇蓝精钢骑枪 + 皇家蓝旌旗 + 鎏金护手盘与宝石配重）
+  // 9. 骑士（收藏珐琅深蓝银钢斜框 + 棱面皇蓝精钢骑枪 + 皇家蓝旌旗 + 鎏金护手盘）
   champion: `<defs>` +
+      `<radialGradient id="ue-ch-bg" cx="34%" cy="28%" r="72%"><stop offset="0%" stop-color="#1e3c76"/><stop offset="68%" stop-color="#0d1b3a"/><stop offset="100%" stop-color="#060c1f"/></radialGradient>` +
+      `<linearGradient id="ue-ch-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="36%" stop-color="#cbd5e1"/><stop offset="72%" stop-color="#64748b"/><stop offset="100%" stop-color="#1e293b"/></linearGradient>` +
       `<linearGradient id="ue-ch-bl" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#1e3a8a"/><stop offset="45%" stop-color="#3b82f6"/><stop offset="82%" stop-color="#bfdbfe"/><stop offset="100%" stop-color="#ffffff"/></linearGradient>` +
       `<linearGradient id="ue-ch-gd" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff9c4"/><stop offset="52%" stop-color="#f5c542"/><stop offset="100%" stop-color="#92400e"/></linearGradient>` +
     `</defs>` +
-    `<path d="M10.8 11.4l7.4-2.0-2.6 4.4-4.8 0.4z" fill="#2563eb" stroke="#bfdbfe" stroke-width="0.7" stroke-linejoin="round"/>` +
-    `<path d="M3.6 20.4L17.6 3.8l2.6 2.2L6.2 20.4H3.6z" fill="url(#ue-ch-bl)" stroke="#e2e8f0" stroke-width="0.9" stroke-linejoin="round"/>` +
-    `<path d="M5.0 19.2L17.8 4.8" stroke="#ffffff" stroke-width="0.85" opacity="0.86"/>` +
-    `<path d="M5.5 13.4l5.2 5.2-1.8 0.7-4.1-4.1z" fill="url(#ue-ch-gd)" stroke="#78350f" stroke-width="0.6" stroke-linejoin="round"/>` +
-    `<circle cx="4.8" cy="19.2" r="1.5" fill="url(#ue-ch-gd)" stroke="#78350f" stroke-width="0.55"/>` +
-    `<circle cx="18.6" cy="4.6" r="0.75" fill="#ffffff"/>`,
+    `<circle cx="12" cy="12" r="10.9" fill="url(#ue-ch-bg)" stroke="url(#ue-ch-rim)" stroke-width="1.15"/>` +
+    `<circle cx="12" cy="12" r="9.7" fill="none" stroke="#bfdbfe" stroke-opacity=".28" stroke-width="0.45"/>` +
+    `<path d="M5.2 5.4A9.6 9.6 0 0117.4 4.2" fill="none" stroke="#ffffff" stroke-opacity=".72" stroke-width="0.72" stroke-linecap="round"/>` +
+    `<path d="M10.9 11.4l6.7-1.8-2.3 4.0-4.4 0.3z" fill="#2563eb" stroke="#bfdbfe" stroke-width="0.65" stroke-linejoin="round"/>` +
+    `<path d="M4.6 19.4L17.1 4.6l2.3 2.0L6.9 19.4H4.6z" fill="url(#ue-ch-bl)" stroke="#e2e8f0" stroke-width="0.82" stroke-linejoin="round"/>` +
+    `<path d="M5.8 18.4L17.3 5.5" stroke="#ffffff" stroke-width="0.82" opacity="0.90"/>` +
+    `<path d="M6.2 13.2l4.7 4.7-1.6 0.65-3.7-3.7z" fill="url(#ue-ch-gd)" stroke="#78350f" stroke-width="0.55" stroke-linejoin="round"/>` +
+    `<circle cx="5.6" cy="18.4" r="1.3" fill="url(#ue-ch-gd)" stroke="#78350f" stroke-width="0.5"/>` +
+    `<circle cx="18.0" cy="5.4" r="0.7" fill="#ffffff"/>`,
 
   // 10. 精锐圣骑（珐琅皇蓝鎏金斜框 + 螺旋鎏金冲锋骑枪 + 皇家蓝金燕尾旗 + 蓝宝石星钻）
   champion2: `<defs>` +
@@ -354,57 +379,77 @@ const UNIT_EMBLEMS = {
     `<circle cx="11.5" cy="11.2" r="0.55" fill="#ffffff"/>` +
     `<circle cx="12" cy="20.8" r="0.95" fill="url(#ue-ang-gd)" stroke="#78350f" stroke-width="0.45"/>`,
 
-  // 12. 恶狼（银霜棱面狼首 + 锐利琥珀金眸 + 亮白獠牙与耳簇高光）
+  // 12. 恶狼（收藏珐琅月霜寒铁斜框 + 银霜棱面狼首 + 锐利琥珀金眸 + 亮白獠牙）
   wolf: `<defs>` +
+      `<radialGradient id="ue-wf-bg" cx="36%" cy="28%" r="72%"><stop offset="0%" stop-color="#223854"/><stop offset="68%" stop-color="#0e192a"/><stop offset="100%" stop-color="#060b14"/></radialGradient>` +
+      `<linearGradient id="ue-wf-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f8fafc"/><stop offset="36%" stop-color="#94a3b8"/><stop offset="72%" stop-color="#475569"/><stop offset="100%" stop-color="#1e293b"/></linearGradient>` +
       `<linearGradient id="ue-wf-fur" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#e2e8f0"/><stop offset="48%" stop-color="#64748b"/><stop offset="100%" stop-color="#1e293b"/></linearGradient>` +
       `<linearGradient id="ue-wf-sn" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f8fafc"/><stop offset="100%" stop-color="#94a3b8"/></linearGradient>` +
     `</defs>` +
-    `<path d="M3.8 16.0L6.4 5.0l4.3 3.6h2.6l4.3-3.6L20.2 16.0l-3.6 4.7-4.6-2.2-4.6 2.2L3.8 16.0z" fill="url(#ue-wf-fur)" stroke="#cbd5e1" stroke-width="0.85" stroke-linejoin="round"/>` +
-    `<path d="M12 8.6h1.3l4.0-3.2L19.6 15.8l-3.2 4.1-4.4-2.1z" fill="#0f172a" opacity="0.24"/>` +
-    `<path d="M7.0 6.5l2.6 2.4M17.0 6.5l-2.6 2.4" stroke="#f8fafc" stroke-width="0.7" stroke-linecap="round" opacity="0.78"/>` +
-    `<polygon points="12,13.6 14.8,15.6 12,18.2 9.2,15.6" fill="url(#ue-wf-sn)" opacity="0.82"/>` +
-    `<polygon points="12,15.2 13.2,16.4 12,17.2 10.8,16.4" fill="#0f172a"/>` +
-    `<polygon points="7.8,11.6 10.9,12.6 9.0,13.9" fill="#fde047" stroke="#78350f" stroke-width="0.35"/><circle cx="9.2" cy="12.6" r="0.38" fill="#ffffff"/>` +
-    `<polygon points="16.2,11.6 13.1,12.6 15.0,13.9" fill="#fde047" stroke="#78350f" stroke-width="0.35"/><circle cx="14.8" cy="12.6" r="0.38" fill="#ffffff"/>` +
-    `<path d="M10.0 17.6l0.7 2.2M14.0 17.6l-0.7 2.2" stroke="#ffffff" stroke-width="1.25" stroke-linecap="round"/>`,
+    `<circle cx="12" cy="12" r="10.9" fill="url(#ue-wf-bg)" stroke="url(#ue-wf-rim)" stroke-width="1.15"/>` +
+    `<circle cx="12" cy="12" r="9.7" fill="none" stroke="#cbd5e1" stroke-opacity=".26" stroke-width="0.45"/>` +
+    `<path d="M5.2 5.4A9.6 9.6 0 0117.4 4.2" fill="none" stroke="#ffffff" stroke-opacity=".70" stroke-width="0.72" stroke-linecap="round"/>` +
+    `<path d="M4.6 15.6L7.0 5.8l3.8 3.2h2.4l3.8-3.2L19.4 15.6l-3.2 4.1-4.2-1.9-4.2 1.9L4.6 15.6z" fill="url(#ue-wf-fur)" stroke="#cbd5e1" stroke-width="0.82" stroke-linejoin="round"/>` +
+    `<path d="M12 9.0h1.2l3.5-2.8L18.8 15.4l-2.8 3.6-4.0-1.9z" fill="#0f172a" opacity="0.24"/>` +
+    `<path d="M7.5 7.2l2.3 2.1M16.5 7.2l-2.3 2.1" stroke="#f8fafc" stroke-width="0.68" stroke-linecap="round" opacity="0.82"/>` +
+    `<polygon points="12,13.4 14.5,15.2 12,17.5 9.5,15.2" fill="url(#ue-wf-sn)" opacity="0.84"/>` +
+    `<polygon points="12,14.8 13.1,15.9 12,16.6 10.9,15.9" fill="#0f172a"/>` +
+    `<polygon points="8.2,11.6 11.0,12.5 9.3,13.7" fill="#fde047" stroke="#78350f" stroke-width="0.35"/><circle cx="9.5" cy="12.5" r="0.36" fill="#ffffff"/>` +
+    `<polygon points="15.8,11.6 13.0,12.5 14.7,13.7" fill="#fde047" stroke="#78350f" stroke-width="0.35"/><circle cx="14.5" cy="12.5" r="0.36" fill="#ffffff"/>` +
+    `<path d="M10.2 17.0l0.6 2.0M13.8 17.0l-0.6 2.0" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round"/>`,
 
-  // 13. 骷髅（象牙骨感立体颅骨 + 幽青魂火双瞳 + 高光眉骨与咬合齿列）
+  // 13. 骷髅（收藏珐琅墓靛寒铁斜框 + 象牙骨感立体颅骨 + 幽青魂火双瞳 + 咬合齿列）
   skeleton: `<defs>` +
+      `<radialGradient id="ue-sk-bg" cx="36%" cy="28%" r="72%"><stop offset="0%" stop-color="#282f4c"/><stop offset="68%" stop-color="#131628"/><stop offset="100%" stop-color="#070914"/></radialGradient>` +
+      `<linearGradient id="ue-sk-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f8fafc"/><stop offset="36%" stop-color="#a8a29e"/><stop offset="72%" stop-color="#57534e"/><stop offset="100%" stop-color="#1c1917"/></linearGradient>` +
       `<linearGradient id="ue-sk-bn" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="52%" stop-color="#e7e5e4"/><stop offset="100%" stop-color="#78716c"/></linearGradient>` +
       `<radialGradient id="ue-sk-ey" cx="50%" cy="50%" r="55%"><stop offset="0%" stop-color="#ffffff"/><stop offset="50%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#0369a1"/></radialGradient>` +
     `</defs>` +
-    `<path d="M12 2.8c-4.5 0-7.2 3.1-7.2 7.1 0 2.6 1.3 4.6 2.9 5.7v3.6c0 1.0.7 1.7 1.7 1.7h5.2c1.0 0 1.7-.7 1.7-1.7v-3.6c1.6-1.1 2.9-3.1 2.9-5.7 0-4.0-2.7-7.1-7.2-7.1z" fill="url(#ue-sk-bn)" stroke="#292524" stroke-width="1.05" stroke-linejoin="round"/>` +
-    `<path d="M12 3.5c3.8 0 6.3 2.7 6.3 6.4 0 2.2-1.1 4.0-2.6 5.0v3.9c0 .5-.4.9-.9.9H12z" fill="#292524" opacity="0.16"/>` +
-    `<path d="M7.6 6.8a5.4 5.4 0 014.4-2.8" fill="none" stroke="#ffffff" stroke-width="0.95" stroke-linecap="round" opacity="0.88"/>` +
-    `<ellipse cx="9.2" cy="10.4" rx="2.0" ry="1.8" fill="#0f172a"/><ellipse cx="14.8" cy="10.4" rx="2.0" ry="1.8" fill="#0f172a"/>` +
-    `<circle cx="9.2" cy="10.4" r="1.05" fill="url(#ue-sk-ey)"/><circle cx="14.8" cy="10.4" r="1.05" fill="url(#ue-sk-ey)"/>` +
-    `<polygon points="12,12.4 10.9,14.8 13.1,14.8" fill="#1c1917"/>` +
-    `<path d="M9.8 17.0v2.8M12 17.0v2.8M14.2 17.0v2.8M8.8 18.2h6.4" stroke="#44403c" stroke-width="0.95" stroke-linecap="round"/>`,
+    `<circle cx="12" cy="12" r="10.9" fill="url(#ue-sk-bg)" stroke="url(#ue-sk-rim)" stroke-width="1.15"/>` +
+    `<circle cx="12" cy="12" r="9.7" fill="none" stroke="#bae6fd" stroke-opacity=".24" stroke-width="0.45"/>` +
+    `<path d="M5.2 5.4A9.6 9.6 0 0117.4 4.2" fill="none" stroke="#ffffff" stroke-opacity=".70" stroke-width="0.72" stroke-linecap="round"/>` +
+    `<path d="M12 4.0c-3.9 0-6.2 2.7-6.2 6.2 0 2.2 1.1 4.0 2.5 4.9v3.1c0 .85.6 1.45 1.45 1.45h4.5c.85 0 1.45-.6 1.45-1.45v-3.1c1.4-.9 2.5-2.7 2.5-4.9 0-3.5-2.3-6.2-6.2-6.2z" fill="url(#ue-sk-bn)" stroke="#292524" stroke-width="0.95" stroke-linejoin="round"/>` +
+    `<path d="M12 4.6c3.3 0 5.4 2.3 5.4 5.6 0 1.9-.95 3.4-2.2 4.3v3.4c0 .45-.35.8-.8.8H12z" fill="#292524" opacity="0.16"/>` +
+    `<path d="M8.1 7.5a4.6 4.6 0 013.9-2.4" fill="none" stroke="#ffffff" stroke-width="0.9" stroke-linecap="round" opacity="0.90"/>` +
+    `<ellipse cx="9.6" cy="10.6" rx="1.75" ry="1.55" fill="#0f172a"/><ellipse cx="14.4" cy="10.6" rx="1.75" ry="1.55" fill="#0f172a"/>` +
+    `<circle cx="9.6" cy="10.6" r="0.95" fill="url(#ue-sk-ey)"/><circle cx="14.4" cy="10.6" r="0.95" fill="url(#ue-sk-ey)"/>` +
+    `<polygon points="12,12.3 11.0,14.4 13.0,14.4" fill="#1c1917"/>` +
+    `<path d="M10.1 16.3v2.4M12 16.3v2.4M13.9 16.3v2.4M9.2 17.4h5.6" stroke="#44403c" stroke-width="0.88" stroke-linecap="round"/>`,
 
-  // 14. 兽人（战纹翠绿重眉兽首 + 亮白粗弯獠牙 + 炽红怒瞳与额环高光）
+  // 14. 兽人（收藏珐琅战褐古铜斜框 + 战纹翠绿重眉兽首 + 亮白粗弯獠牙 + 炽红怒瞳）
   orc: `<defs>` +
+      `<radialGradient id="ue-or-bg" cx="36%" cy="28%" r="72%"><stop offset="0%" stop-color="#3f2a14"/><stop offset="68%" stop-color="#1e1309"/><stop offset="100%" stop-color="#0d0804"/></radialGradient>` +
+      `<linearGradient id="ue-or-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fef3c7"/><stop offset="36%" stop-color="#b4783c"/><stop offset="72%" stop-color="#6b3e18"/><stop offset="100%" stop-color="#291508"/></linearGradient>` +
       `<linearGradient id="ue-or-sk" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#bef264"/><stop offset="48%" stop-color="#65a30d"/><stop offset="100%" stop-color="#1e3a05"/></linearGradient>` +
       `<linearGradient id="ue-or-tk" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#e5cfa0"/></linearGradient>` +
     `</defs>` +
-    `<path d="M5.4 17.8c-2.2-5.6-1.1-12.2 6.6-13.2 7.7 1.0 8.8 7.6 6.6 13.2L12 20.9l-6.6-3.1z" fill="url(#ue-or-sk)" stroke="#142604" stroke-width="1.05" stroke-linejoin="round"/>` +
-    `<path d="M12 5.2c6.5 1.0 7.6 7.0 5.7 12.1L12 20.1z" fill="#0f1f04" opacity="0.22"/>` +
-    `<path d="M7.6 7.4a5.2 5.2 0 014.4-1.8" fill="none" stroke="#ecfccb" stroke-width="0.85" stroke-linecap="round" opacity="0.72"/>` +
-    `<path d="M6.8 9.6l5.2 1.8 5.2-1.8" fill="none" stroke="#142604" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/>` +
-    `<circle cx="9.1" cy="11.6" r="1.45" fill="#dc2626" stroke="#450a0a" stroke-width="0.4"/><circle cx="14.9" cy="11.6" r="1.45" fill="#dc2626" stroke="#450a0a" stroke-width="0.4"/>` +
-    `<circle cx="8.8" cy="11.2" r="0.48" fill="#fef08a"/><circle cx="14.6" cy="11.2" r="0.48" fill="#fef08a"/>` +
-    `<path d="M7.2 18.6l1.7-4.8 1.9 3.2zm9.6 0l-1.7-4.8-1.9 3.2z" fill="url(#ue-or-tk)" stroke="#78350f" stroke-width="0.6" stroke-linejoin="round"/>`,
+    `<circle cx="12" cy="12" r="10.9" fill="url(#ue-or-bg)" stroke="url(#ue-or-rim)" stroke-width="1.15"/>` +
+    `<circle cx="12" cy="12" r="9.7" fill="none" stroke="#d9f99d" stroke-opacity=".24" stroke-width="0.45"/>` +
+    `<path d="M5.2 5.4A9.6 9.6 0 0117.4 4.2" fill="none" stroke="#ffffff" stroke-opacity=".68" stroke-width="0.72" stroke-linecap="round"/>` +
+    `<path d="M6.2 17.2c-2.0-4.9-1.0-10.8 5.8-11.7 6.8 0.9 7.8 6.8 5.8 11.7L12 19.9l-5.8-2.7z" fill="url(#ue-or-sk)" stroke="#142604" stroke-width="0.95" stroke-linejoin="round"/>` +
+    `<path d="M12 6.0c5.7 0.9 6.7 6.2 5.0 10.7L12 19.2z" fill="#0f1f04" opacity="0.22"/>` +
+    `<path d="M8.1 8.0a4.6 4.6 0 013.9-1.6" fill="none" stroke="#ecfccb" stroke-width="0.82" stroke-linecap="round" opacity="0.76"/>` +
+    `<path d="M7.4 9.9l4.6 1.6 4.6-1.6" fill="none" stroke="#142604" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<circle cx="9.4" cy="11.7" r="1.32" fill="#dc2626" stroke="#450a0a" stroke-width="0.38"/><circle cx="14.6" cy="11.7" r="1.32" fill="#dc2626" stroke="#450a0a" stroke-width="0.38"/>` +
+    `<circle cx="9.1" cy="11.35" r="0.45" fill="#fef08a"/><circle cx="14.3" cy="11.35" r="0.45" fill="#fef08a"/>` +
+    `<path d="M7.8 17.9l1.5-4.2 1.7 2.8zm8.4 0l-1.5-4.2-1.7 2.8z" fill="url(#ue-or-tk)" stroke="#78350f" stroke-width="0.56" stroke-linejoin="round"/>`,
 
-  // 15. 幽灵（冰青半透发光幽魂斗篷 + 深邃幽影兜帽 + 璀璨双星魂眸）
+  // 15. 幽灵（收藏珐琅渊青冰银斜框 + 冰青半透发光幽魂斗篷 + 深邃幽影兜帽 + 双星魂眸）
   ghost: `<defs>` +
-      `<linearGradient id="ue-gh-sp" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f0f9ff"/><stop offset="48%" stop-color="#7dd3fc" stop-opacity="0.92"/><stop offset="100%" stop-color="#0284c7" stop-opacity="0.52"/></linearGradient>` +
+      `<radialGradient id="ue-gh-bg" cx="36%" cy="28%" r="72%"><stop offset="0%" stop-color="#0f3c5c"/><stop offset="68%" stop-color="#071e32"/><stop offset="100%" stop-color="#030d18"/></radialGradient>` +
+      `<linearGradient id="ue-gh-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f0f9ff"/><stop offset="36%" stop-color="#7dd3fc"/><stop offset="72%" stop-color="#0284c7"/><stop offset="100%" stop-color="#0c4a6e"/></linearGradient>` +
+      `<linearGradient id="ue-gh-sp" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f0f9ff"/><stop offset="48%" stop-color="#7dd3fc" stop-opacity="0.92"/><stop offset="100%" stop-color="#0284c7" stop-opacity="0.56"/></linearGradient>` +
       `<radialGradient id="ue-gh-hd" cx="50%" cy="45%" r="55%"><stop offset="0%" stop-color="#0c4a6e"/><stop offset="100%" stop-color="#041c2c"/></radialGradient>` +
     `</defs>` +
-    `<path d="M12 2.2c-5.0 0-7.7 3.7-7.7 8.7v9.7l2.7-2.2 2.4 2.2 2.6-2.2 2.6 2.2 2.4-2.2 2.7 2.2v-9.7c0-5.0-2.7-8.7-7.7-8.7z" fill="url(#ue-gh-sp)" stroke="#bae6fd" stroke-width="1.05" stroke-linejoin="round"/>` +
-    `<path d="M7.5 6.4a5.4 5.4 0 014.5-3.0" fill="none" stroke="#ffffff" stroke-width="0.9" stroke-linecap="round" opacity="0.88"/>` +
-    `<ellipse cx="12" cy="10.4" rx="4.4" ry="4.0" fill="url(#ue-gh-hd)" stroke="#38bdf8" stroke-width="0.55"/>` +
-    `<circle cx="10.0" cy="10.2" r="1.4" fill="#38bdf8"/><circle cx="14.0" cy="10.2" r="1.4" fill="#38bdf8"/>` +
-    `<circle cx="10.0" cy="10.2" r="0.65" fill="#ffffff"/><circle cx="14.0" cy="10.2" r="0.65" fill="#ffffff"/>` +
-    `<circle cx="6.2" cy="15.8" r="0.65" fill="#e0f2fe" opacity="0.8"/><circle cx="17.8" cy="14.8" r="0.6" fill="#e0f2fe" opacity="0.75"/>`,
+    `<circle cx="12" cy="12" r="10.9" fill="url(#ue-gh-bg)" stroke="url(#ue-gh-rim)" stroke-width="1.15"/>` +
+    `<circle cx="12" cy="12" r="9.7" fill="none" stroke="#bae6fd" stroke-opacity=".32" stroke-width="0.45"/>` +
+    `<path d="M5.2 5.4A9.6 9.6 0 0117.4 4.2" fill="none" stroke="#ffffff" stroke-opacity=".76" stroke-width="0.72" stroke-linecap="round"/>` +
+    `<path d="M12 3.5c-4.3 0-6.6 3.2-6.6 7.5v8.3l2.3-1.9 2.1 1.9 2.2-1.9 2.2 1.9 2.1-1.9 2.3 1.9V11.0c0-4.3-2.3-7.5-6.6-7.5z" fill="url(#ue-gh-sp)" stroke="#bae6fd" stroke-width="0.95" stroke-linejoin="round"/>` +
+    `<path d="M8.1 7.2a4.6 4.6 0 013.9-2.6" fill="none" stroke="#ffffff" stroke-width="0.86" stroke-linecap="round" opacity="0.90"/>` +
+    `<ellipse cx="12" cy="10.6" rx="3.8" ry="3.5" fill="url(#ue-gh-hd)" stroke="#38bdf8" stroke-width="0.52"/>` +
+    `<circle cx="10.2" cy="10.4" r="1.25" fill="#38bdf8"/><circle cx="13.8" cy="10.4" r="1.25" fill="#38bdf8"/>` +
+    `<circle cx="10.2" cy="10.4" r="0.6" fill="#ffffff"/><circle cx="13.8" cy="10.4" r="0.6" fill="#ffffff"/>` +
+    `<circle cx="7.0" cy="15.3" r="0.6" fill="#e0f2fe" opacity="0.84"/><circle cx="17.0" cy="14.5" r="0.56" fill="#e0f2fe" opacity="0.78"/>`,
 
   // 16. 上古黑龙（神话珐琅熔黑赤金斜框 + 玄黑赤鳞重甲龙首 + 螺旋骨角鎏金棱边 + 熔金竖瞳 + 炽焰龙息）
   dragon: `<defs>` +
