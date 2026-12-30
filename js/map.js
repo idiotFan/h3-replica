@@ -10,16 +10,16 @@ import { playRigAnim, updateRigAnim } from './assets/rigging.js';
 import { LANDMARKS, MERCENARY_POOL, ARTIFACTS_FULL, ARTIFACT_SETS, SCENARIOS } from './content.js';
 import { getRegionAt } from './regions.js';
 
-// 日夜循环（秒/周期）与关键帧（明朗白昼 / 琥珀金霞黄昏+薰衣草靛蓝轮廓光 / 清辉银蓝月夜）
+// 日夜循环（秒/周期）与关键帧（明朗白昼 / 琥珀玫金晚霞黄昏 / 清辉银靛星夜，严保陆地与主城通透明晰）
 const DAY_LEN = 240;
 const SKY_KEYS = [
-  { t: 0.0,  top: 0x091230, hor: 0x1a2d5a, sunI: 0.36, hemiI: 0.46, fog: 0x132246, sunC: 0xb2d0ff, hemiSky: 0x628cd4, hemiGnd: 0x1a263a, rimC: 0x88b8ff, rimI: 0.42, star: 1,    cloud: 0.22, cloudC: 0x7a96cc, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xbcd8f8, snowEm: 0x5c8fd6, snowEmI: 0.16, flurryC: 0x9ecbff, surfC: 0x8cc8ff, surfA: 0.86, glow: 0.16 },
-  { t: 0.22, top: 0x4676c4, hor: 0xf7be8e, sunI: 1.12, hemiI: 0.78, fog: 0xdab290, sunC: 0xffd096, hemiSky: 0xfde2c8, hemiGnd: 0x4d4a3a, rimC: 0xb9c8ff, rimI: 0.48, star: 0,    cloud: 0.80, cloudC: 0xffd8b4, shadowC: 0x3b2c4e, shadowOpMul: 0.65, snowC: 0xffe4d6, snowEm: 0xffad85, snowEmI: 0.14, flurryC: 0xffdec4, surfC: 0xffd2b4, surfA: 0.98, glow: 0.82 },
+  { t: 0.0,  top: 0x0a1436, hor: 0x20386c, sunI: 0.42, hemiI: 0.52, fog: 0x172b54, sunC: 0xc4deff, hemiSky: 0x729de0, hemiGnd: 0x223048, rimC: 0x9ec8ff, rimI: 0.50, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0x98d0ff, surfA: 0.88, glow: 0.24 },
+  { t: 0.22, top: 0x4676c4, hor: 0xf7be8e, sunI: 1.16, hemiI: 0.80, fog: 0xdab290, sunC: 0xffd096, hemiSky: 0xfde2c8, hemiGnd: 0x4d4a3a, rimC: 0xb9c8ff, rimI: 0.50, star: 0,    cloud: 0.80, cloudC: 0xffd8b4, shadowC: 0x3b2c4e, shadowOpMul: 0.65, snowC: 0xffe4d6, snowEm: 0xffad85, snowEmI: 0.14, flurryC: 0xffdec4, surfC: 0xffd2b4, surfA: 0.98, glow: 0.84 },
   { t: 0.35, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.96, cloudC: 0xfffcf2, shadowC: 0x1a345a, shadowOpMul: 1.00, snowC: 0xe2ecf6, snowEm: 0x000000, snowEmI: 0.00, flurryC: 0xffffff, surfC: 0xdff9ff, surfA: 1.00, glow: 0.45 },
   { t: 0.68, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.96, cloudC: 0xfffcf2, shadowC: 0x1a345a, shadowOpMul: 1.00, snowC: 0xe2ecf6, snowEm: 0x000000, snowEmI: 0.00, flurryC: 0xffffff, surfC: 0xdff9ff, surfA: 1.00, glow: 0.45 },
-  { t: 0.80, top: 0x3c2f72, hor: 0xf69154, sunI: 1.18, hemiI: 0.74, fog: 0xd6967a, sunC: 0xff9f45, hemiSky: 0xb8a4ec, hemiGnd: 0x3c3448, rimC: 0x9f92f6, rimI: 0.56, star: 0.18, cloud: 0.82, cloudC: 0xffa66e, shadowC: 0x4b2b52, shadowOpMul: 0.58, snowC: 0xffd0c4, snowEm: 0xff8a65, snowEmI: 0.24, flurryC: 0xffbfa8, surfC: 0xffb286, surfA: 1.06, glow: 0.92 },
-  { t: 0.92, top: 0x091230, hor: 0x1a2d5a, sunI: 0.36, hemiI: 0.46, fog: 0x132246, sunC: 0xb2d0ff, hemiSky: 0x628cd4, hemiGnd: 0x1a263a, rimC: 0x88b8ff, rimI: 0.42, star: 1,    cloud: 0.22, cloudC: 0x7a96cc, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xbcd8f8, snowEm: 0x5c8fd6, snowEmI: 0.16, flurryC: 0x9ecbff, surfC: 0x8cc8ff, surfA: 0.86, glow: 0.16 },
-  { t: 1.0,  top: 0x091230, hor: 0x1a2d5a, sunI: 0.36, hemiI: 0.46, fog: 0x132246, sunC: 0xb2d0ff, hemiSky: 0x628cd4, hemiGnd: 0x1a263a, rimC: 0x88b8ff, rimI: 0.42, star: 1,    cloud: 0.22, cloudC: 0x7a96cc, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xbcd8f8, snowEm: 0x5c8fd6, snowEmI: 0.16, flurryC: 0x9ecbff, surfC: 0x8cc8ff, surfA: 0.86, glow: 0.16 },
+  { t: 0.80, top: 0x3b2c6e, hor: 0xf99964, sunI: 1.30, hemiI: 0.88, fog: 0xdc9982, sunC: 0xffaa58, hemiSky: 0xd6bcf4, hemiGnd: 0x58485a, rimC: 0xffb6d4, rimI: 0.64, star: 0.18, cloud: 0.84, cloudC: 0xffad7c, shadowC: 0x4b2b52, shadowOpMul: 0.56, snowC: 0xffd4c8, snowEm: 0xff8e6c, snowEmI: 0.25, flurryC: 0xffc6b2, surfC: 0xffb88e, surfA: 1.08, glow: 0.98 },
+  { t: 0.92, top: 0x0a1436, hor: 0x20386c, sunI: 0.42, hemiI: 0.52, fog: 0x172b54, sunC: 0xc4deff, hemiSky: 0x729de0, hemiGnd: 0x223048, rimC: 0x9ec8ff, rimI: 0.50, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0x98d0ff, surfA: 0.88, glow: 0.24 },
+  { t: 1.0,  top: 0x0a1436, hor: 0x20386c, sunI: 0.42, hemiI: 0.52, fog: 0x172b54, sunC: 0xc4deff, hemiSky: 0x729de0, hemiGnd: 0x223048, rimC: 0x9ec8ff, rimI: 0.50, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0x98d0ff, surfA: 0.88, glow: 0.24 },
 ];
 
 const { W: MW, H: MH, TILE } = MAP;
@@ -1216,6 +1216,12 @@ export class WorldMap {
     this._obeliskMoteMesh = null;
     this._obeliskMoteIdx = null;
     this._castleHearthBreath = 0;    // Wave 41：主城/敌堡黄昏与夜间庄严慢呼吸炉火暖晕强度 (0..1)
+    this._signpostBannerMeta = null; // Wave 42：驿道岔口路标迎风燕尾旗元数据（100% 复用 _mineFlagClothGeo & _veg）
+    this._windState = { gust: 1, dirAngle: 0.36, dirX: Math.cos(0.36), dirZ: Math.sin(0.36) };
+    this._lastCamAzim = 0;
+    this._hasCamAzim = false;
+    this._camOrbitGlint = 0;
+    this._atmoHarmony = { phase: 'noon', duskAmt: 0, nightAmt: 0, skyHorHex: 0xaad8f5, sunGlow: 0.45, camAzim: 0, parallaxGlint: 1, shaftCount: 0 };
     this._hoverTargetCol = new THREE.Color(0x4ade80);
     this._hoverTargetAccent = new THREE.Color(0xfde68a);
     this._hoverTargetPulse = 4.4;
@@ -1534,14 +1540,20 @@ export class WorldMap {
       cA.set(a.hemiGnd); cB.set(b.hemiGnd);
       this.hemi.groundColor.copy(cA).lerp(cB, k);
     }
-    // 太阳/月亮位置（入夜后方向光平滑切换至高空清辉月光方向，杜绝夜间光源沉到地底）
+    // 太阳/月亮位置（白昼高空日照 -> 黄昏低斜暖金侧前光 -> 入夜前侧高位清辉月光，配合 -Z 轮廓背光 rimLight，杜绝黄昏/夜间主城正面背光发黑）
     const ang = (t - 0.25) * Math.PI * 2;
     const sy = Math.sin(ang);
     const starK = a.star + (b.star - a.star) * k;
     if (sy >= 0.06) {
-      this.sun.position.set(Math.cos(ang) * 70, Math.max(14, sy * 68), 0.44 * 70);
+      this.sun.position.set(Math.cos(ang) * 70, Math.max(16, sy * 68), 0.44 * 70);
     } else {
-      this.sun.position.set(-Math.cos(ang) * 70, Math.max(22, -sy * 70), -0.35 * 70);
+      const nightKeyK = clamp((starK - 0.12) / 0.58, 0, 1);
+      const duskX = Math.cos(ang) * 64;
+      const moonX = -Math.cos(ang) * 62;
+      const keyX = duskX + (moonX - duskX) * nightKeyK;
+      const keyY = Math.max(22, 24 + nightKeyK * 14, -sy * 62);
+      const keyZ = (0.42 - nightKeyK * 0.06) * 70;
+      this.sun.position.set(keyX, keyY, keyZ);
     }
     this.sunSprite.position.set(Math.cos(ang) * 195, sy * 195, 0.35 * 195);
     if (this.rimLight) {
@@ -1564,7 +1576,12 @@ export class WorldMap {
     if (this.sky?.material?.uniforms?.sunDir) {
       this.sky.material.uniforms.sunDir.value.copy(this.sun.position).normalize();
       this.sky.material.uniforms.sunColor.value.copy(this.sun.color);
-      this.sky.material.uniforms.sunGlow.value = (a.glow ?? 0.45) + ((b.glow ?? 0.45) - (a.glow ?? 0.45)) * k;
+      const glowVal = (a.glow ?? 0.45) + ((b.glow ?? 0.45) - (a.glow ?? 0.45)) * k;
+      this.sky.material.uniforms.sunGlow.value = glowVal;
+      if (this._atmoHarmony) {
+        this._atmoHarmony.skyHorHex = this.sky.material.uniforms.horizonColor.value.getHex();
+        this._atmoHarmony.sunGlow = +glowVal.toFixed(3);
+      }
     }
     if (this.oceanMat) {
       this.oceanMat.uniforms.uSunDir.value.copy(this.sun.position).normalize();
@@ -3888,8 +3905,11 @@ export class WorldMap {
         blending: THREE.AdditiveBlending,
         uniforms: {
           uTime: { value: 0 },
+          uDuskAmt: { value: 0 },
           uNightAmt: { value: 0 },
           uPhase: { value: i * 1.65 },
+          uCamAzim: { value: 0 },
+          uParallaxGlint: { value: 1.0 },
         },
         vertexShader: /* glsl */`
           varying vec2 vUv;
@@ -3905,19 +3925,26 @@ export class WorldMap {
         `,
         fragmentShader: /* glsl */`
           uniform float uTime;
+          uniform float uDuskAmt;
           uniform float uNightAmt;
           uniform float uPhase;
+          uniform float uCamAzim;
+          uniform float uParallaxGlint;
           varying vec2 vUv;
           varying vec3 vNormalV;
           varying vec3 vViewDir;
           void main() {
-            float vFade = smoothstep(0.0, 0.20, vUv.y) * pow(max(0.0, 1.0 - vUv.y), 1.80);
-            float edge = pow(abs(dot(normalize(vNormalV), normalize(vViewDir))), 1.35);
-            float shimmer = 0.84 + 0.16 * sin(vUv.y * 10.0 - uTime * 1.15 + uPhase);
-            vec3 sunCol = vec3(1.0, 0.90, 0.62);
-            vec3 moonCol = vec3(0.68, 0.85, 1.0);
-            vec3 col = mix(sunCol, moonCol, uNightAmt);
-            float alpha = clamp(vFade * edge * shimmer * mix(0.24, 0.21, uNightAmt), 0.0, 0.28);
+            float vFade = smoothstep(0.0, 0.18, vUv.y) * pow(max(0.0, 1.0 - vUv.y), 1.72);
+            float edge = pow(abs(dot(normalize(vNormalV), normalize(vViewDir))), 1.32);
+            float ribbon = 0.82 + 0.18 * sin(vUv.x * 12.566 + uCamAzim * 2.4 + uPhase);
+            float shimmer = (0.84 + 0.16 * sin(vUv.y * 10.0 - uTime * 1.15 + uPhase)) * ribbon;
+            vec3 noonCol = vec3(1.00, 0.92, 0.66);
+            vec3 duskCol = vec3(1.00, 0.66, 0.46);
+            vec3 nightCol = vec3(0.74, 0.88, 1.00);
+            vec3 dayMix = mix(noonCol, duskCol, clamp(uDuskAmt, 0.0, 1.0));
+            vec3 col = mix(dayMix, nightCol, clamp(uNightAmt, 0.0, 1.0));
+            float baseOp = mix(mix(0.24, 0.30, clamp(uDuskAmt, 0.0, 1.0)), 0.24, clamp(uNightAmt, 0.0, 1.0));
+            float alpha = clamp(vFade * edge * shimmer * baseOp * uParallaxGlint, 0.0, 0.34);
             if (alpha <= 0.004) discard;
             gl_FragColor = vec4(col, alpha);
           }
@@ -7681,16 +7708,24 @@ export class WorldMap {
     haloMat.userData.perLanternFlicker = true;
     this._signpostHaloMat = haloMat;
 
+    if (!this._mineFlagClothGeo) this._prewarmSharedEffectGeos();
+    const bannerMat = new THREE.MeshLambertMaterial({
+      color: isAshen ? 0xc44536 : (isHighland ? 0x467ec8 : 0xd89d34),
+      side: THREE.DoubleSide,
+    });
     const spStone = new THREE.InstancedMesh(this._signpostStoneGeo, stoneMat, nS);
     const spWood = new THREE.InstancedMesh(this._signpostWoodGeo, woodMat, nS);
     const spLantern = new THREE.InstancedMesh(this._signpostLanternGeo, lanternMat, nS);
     const spHalo = new THREE.InstancedMesh(this._sparkleDiscGeo, haloMat, nS);
+    const spBanner = new THREE.InstancedMesh(this._mineFlagClothGeo, bannerMat, nS);
     spStone.castShadow = true;
     spWood.castShadow = true;
     spStone.receiveShadow = false;
     spWood.receiveShadow = false;
     spLantern.receiveShadow = false;
     spHalo.receiveShadow = false;
+    spBanner.castShadow = false;
+    spBanner.receiveShadow = false;
     spHalo.renderOrder = 4;
     spHalo.visible = false;
     this._signpostHaloMesh = spHalo;
@@ -7698,6 +7733,7 @@ export class WorldMap {
     const dummy = new THREE.Object3D();
     const haloDummy = new THREE.Object3D();
     const spTileOf = new Int32Array(nS * 2);
+    const bannerItems = [];
     const shoulderOff = 0.42 * TILE; // ±0.42 格路肩偏移，不阻挡英雄中线行军
     chosen.forEach((s, idx) => {
       const w = this.tileWorld(s.x, s.y);
@@ -7721,6 +7757,15 @@ export class WorldMap {
       haloDummy.updateMatrix();
       spHalo.setMatrixAt(idx, haloDummy.matrix);
 
+      // Wave 42：岔口路标顶端迎风燕尾纹章旗（复用共享 _mineFlagClothGeo -> +0 GPU，100% 归属 _veg 零透雾）
+      const by = wy + 1.38;
+      dummy.position.set(wx, by, wz);
+      dummy.rotation.set(0, 0.36, 0.04);
+      dummy.scale.setScalar(0.78);
+      dummy.updateMatrix();
+      spBanner.setMatrixAt(idx, dummy.matrix);
+      bannerItems.push({ x: wx, y: by, z: wz, tx: s.x, ty: s.y, scale: 0.78, phase: idx * 1.37, lastYaw: 0.36, lastRoll: 0.04 });
+
       spTileOf[idx * 2] = s.x;
       spTileOf[idx * 2 + 1] = s.y;
     });
@@ -7728,17 +7773,21 @@ export class WorldMap {
     spWood.instanceMatrix.needsUpdate = true;
     spLantern.instanceMatrix.needsUpdate = true;
     spHalo.instanceMatrix.needsUpdate = true;
-    this.scene.add(spStone, spWood, spLantern, spHalo);
-    this._veg.push({
-      meshes: [spStone, spWood, spLantern, spHalo],
+    spBanner.instanceMatrix.needsUpdate = true;
+    this.scene.add(spStone, spWood, spLantern, spHalo, spBanner);
+    const vegGroup = {
+      meshes: [spStone, spWood, spLantern, spHalo, spBanner],
       tileOf: spTileOf,
       base: [
         spStone.instanceMatrix.array.slice(),
         spWood.instanceMatrix.array.slice(),
         spLantern.instanceMatrix.array.slice(),
         spHalo.instanceMatrix.array.slice(),
+        spBanner.instanceMatrix.array.slice(),
       ],
-    });
+    };
+    this._veg.push(vegGroup);
+    this._signpostBannerMeta = { vegGroup, meshIndex: 4, items: bannerItems };
     this._crossroadSignposts = chosen;
   }
 
@@ -10876,6 +10925,9 @@ export class WorldMap {
     this._dawnPulseNewWeek = false;
     this._crossroadsMilestones = null;
     this._crossroadSignposts = null;
+    this._signpostBannerMeta = null;
+    this._hasCamAzim = false;
+    this._camOrbitGlint = 0;
     this._signpostLanternMat = null;
     this._signpostHaloMat = null;
     this._signpostHaloMesh = null;
@@ -12913,8 +12965,43 @@ export class WorldMap {
       const dusk = (ph < 0.22 || ph > 0.80) ? 1 : (ph < 0.30 ? (0.30 - ph) / 0.08 : (ph > 0.72 ? (ph - 0.72) / 0.08 : 0));
       this._campfireFlameMat.emissiveIntensity = 1.05 + dusk * 1.15 + Math.sin(this.time * 9.2) * 0.28 + Math.sin(this.time * 15.1) * 0.14;
     }
-    // Wave 13：全图连贯风阵波（同步城堡旌旗、矿场小旗、英雄战旗与港湾帆船桅旗，零每帧分配）
+    // Wave 13/42：全图连贯海岛季风向量与阵风波（同步主城旌旗、矿场燕尾旗、岔口路标旗、英雄战旗与港湾帆船桅旗，零每帧分配）
     const windGust = 0.74 + 0.34 * Math.sin(this.time * 0.64) + 0.16 * Math.sin(this.time * 1.52 + 1.15);
+    const windDirAngle = 0.36 + Math.sin(this.time * 0.24) * 0.22 + Math.cos(this.time * 0.51 + 0.7) * 0.10;
+    const windDirX = Math.cos(windDirAngle);
+    const windDirZ = Math.sin(windDirAngle);
+    if (this._windState) {
+      this._windState.gust = windGust;
+      this._windState.dirAngle = windDirAngle;
+      this._windState.dirX = windDirX;
+      this._windState.dirZ = windDirZ;
+    }
+    if (this._signpostBannerMeta) {
+      const { vegGroup, meshIndex, items } = this._signpostBannerMeta;
+      const hidden = vegGroup.hidden;
+      const bMesh = vegGroup.meshes[meshIndex];
+      if (bMesh) {
+        let anyBanner = false;
+        for (let si = 0; si < items.length; si++) {
+          if (hidden && hidden[si] === 1) continue;
+          anyBanner = true;
+          const sb = items[si];
+          const wProj = sb.tx * windDirX + sb.ty * windDirZ;
+          const spPh = this.time * 4.35 - wProj * 0.42 + sb.phase * 0.35;
+          const yaw = windDirAngle + (Math.sin(spPh) * 0.26 + Math.sin(spPh * 2.15 + 0.5) * 0.09) * windGust;
+          const roll = (0.04 + Math.sin(spPh * 1.55 + 0.35) * 0.075) * windGust;
+          const pitch = Math.sin(spPh * 1.85 + 0.9) * 0.045 * windGust;
+          sb.lastYaw = yaw;
+          sb.lastRoll = roll;
+          _BOAT_DUMMY.position.set(sb.x, sb.y, sb.z);
+          _BOAT_DUMMY.rotation.set(pitch, yaw, roll);
+          _BOAT_DUMMY.scale.setScalar(sb.scale);
+          _BOAT_DUMMY.updateMatrix();
+          bMesh.setMatrixAt(si, _BOAT_DUMMY.matrix);
+        }
+        if (anyBanner) bMesh.instanceMatrix.needsUpdate = true;
+      }
+    }
     // Wave 10/12/13：港湾木帆船随波轻柔起伏摇曳 + 桅顶风阵联动拂动 + 港湾水纹涟漪着色器步进（零每帧分配，严格跳过 _veg 迷雾隐藏实例！）
     if (this._boatRippleMat?.uniforms?.uTime) {
       this._boatRippleMat.uniforms.uTime.value = this.time;
@@ -13512,9 +13599,37 @@ export class WorldMap {
         sp.mat.opacity = clamp(Math.sin(p * Math.PI) * tw * 0.96, 0, 0.98);
       }
     }
-    // 生态自适应环境微粒与神圣圣柱共用的昼夜夜间权重（0=白昼，1=深夜）
+    // 生态自适应环境微粒与神圣圣柱共用的昼夜权重（0=白昼，duskAmt 峰值于黄昏/黎明，nightAmt 峰值于深夜）+ 镜头环绕视差微光
     const nightAmt = (phDay < 0.22 || phDay > 0.80) ? 1 : (phDay < 0.30 ? (0.30 - phDay) / 0.08 : (phDay > 0.72 ? (phDay - 0.72) / 0.08 : 0));
-    // Wave 24：神圣地标斜射体积日光/月光圣柱更新（白昼暖金日光、入夜淡银蓝月光，未探索神龛严格 0 显露，零每帧分配）
+    const duskPeak = (phDay > 0.68 && phDay < 0.92) ? Math.sin(((phDay - 0.68) / 0.24) * Math.PI) : 0;
+    const dawnPeak = (phDay > 0.14 && phDay < 0.32) ? Math.sin(((phDay - 0.14) / 0.18) * Math.PI) : 0;
+    const duskAmt = clamp(Math.max(duskPeak, dawnPeak * 0.78), 0, 1);
+    const orbitFocus = (typeof window !== 'undefined' && window.__game?.getCamTarget?.()) || this.heroMesh?.position || _ZERO_XZ;
+    let camAzim = this._lastCamAzim || 0;
+    let orbitBoost = 0;
+    if (camera && camera.position) {
+      const az = Math.atan2(camera.position.x - orbitFocus.x, camera.position.z - orbitFocus.z);
+      if (this._hasCamAzim) {
+        let dAz = az - this._lastCamAzim;
+        while (dAz > Math.PI) dAz -= Math.PI * 2;
+        while (dAz < -Math.PI) dAz += Math.PI * 2;
+        orbitBoost = clamp((Math.abs(dAz) / Math.max(0.008, dt)) * 0.14, 0, 0.24);
+      }
+      this._lastCamAzim = az;
+      this._hasCamAzim = true;
+      camAzim = az;
+    }
+    this._camOrbitGlint = THREE.MathUtils.lerp(this._camOrbitGlint || 0, orbitBoost, Math.min(1, dt * 6.5));
+    const parallaxGlint = 0.92 + 0.10 * Math.cos(camAzim * 2.0 + this.time * 0.45) + this._camOrbitGlint;
+    if (this._atmoHarmony) {
+      this._atmoHarmony.phase = nightAmt > 0.6 ? 'night' : (duskAmt > 0.28 ? 'dusk' : 'noon');
+      this._atmoHarmony.duskAmt = +duskAmt.toFixed(3);
+      this._atmoHarmony.nightAmt = +nightAmt.toFixed(3);
+      this._atmoHarmony.camAzim = +camAzim.toFixed(3);
+      this._atmoHarmony.parallaxGlint = +parallaxGlint.toFixed(3);
+      this._atmoHarmony.shaftCount = this._sacredLightShafts ? this._sacredLightShafts.length : 0;
+    }
+    // Wave 24/42：神圣地标斜射体积日光/晚霞/月光圣柱更新（正午香槟金 -> 黄昏琥珀玫金 -> 静夜银靛月柱 + 镜头环绕视差微光，未探索严格 0 显露，零每帧分配）
     if (this._sacredLightShafts && this._sacredLightShafts.length) {
       for (let si = 0; si < this._sacredLightShafts.length; si++) {
         const sh = this._sacredLightShafts[si];
@@ -13522,7 +13637,10 @@ export class WorldMap {
         sh.mesh.visible = expl;
         if (!expl) continue;
         sh.mat.uniforms.uTime.value = this.time;
+        if (sh.mat.uniforms.uDuskAmt) sh.mat.uniforms.uDuskAmt.value = duskAmt;
         sh.mat.uniforms.uNightAmt.value = nightAmt;
+        if (sh.mat.uniforms.uCamAzim) sh.mat.uniforms.uCamAzim.value = camAzim;
+        if (sh.mat.uniforms.uParallaxGlint) sh.mat.uniforms.uParallaxGlint.value = parallaxGlint;
       }
     }
     // Wave 25：临水石拱桥墩下淡青水流微光更新（零每帧分配）
@@ -13562,11 +13680,16 @@ export class WorldMap {
         mat.opacity = THREE.MathUtils.lerp(mat.opacity, 0.62 * (1 - nightAmt * 0.36), lerpK);
         mat.blending = THREE.NormalBlending;
       } else {
-        // 经典/迅捷谷地白昼暖阳微尘：支持 Wave 30 每周星象微光色温，夜间强衰减防海面泛白
+        // 经典/迅捷谷地白昼暖阳微尘：支持 Wave 30 星象色温 + Wave 42 黄昏琥珀玫金调色与镜头视差微光，夜间强衰减防海面泛白
         const pollenHex = this._weekTintDayHex ?? (this.scenario === 'skirmish' ? 0xe4f59a : 0xffe899);
         _PARTICLE_COL_TARGET.setHex(pollenHex);
+        if (duskAmt > 0.05 && nightAmt < 0.75) {
+          this._cA.setHex(0xffb878);
+          _PARTICLE_COL_TARGET.lerp(this._cA, duskAmt * 0.58);
+        }
         mat.size = THREE.MathUtils.lerp(mat.size, 0.26, lerpK);
-        mat.opacity = THREE.MathUtils.lerp(mat.opacity, 0.44 * pollenNightScale, Math.min(1, dt * 6.5));
+        const glintMul = clamp(0.92 + (parallaxGlint - 0.92) * 0.55, 0.88, 1.16);
+        mat.opacity = THREE.MathUtils.lerp(mat.opacity, 0.44 * pollenNightScale * glintMul, Math.min(1, dt * 6.5));
         mat.blending = THREE.AdditiveBlending;
       }
       mat.color.lerp(_PARTICLE_COL_TARGET, lerpK);
@@ -13957,9 +14080,14 @@ export class WorldMap {
           if (o.mesh.userData.mineShimmerRing) o.mesh.userData.mineShimmerRing.visible = false;
           const mf = o.mesh.userData.flag;
           if (mf) {
-            const mp = this.time * 4.4 - (o.x * 0.28 + o.y * 0.16);
-            mf.rotation.y = (Math.sin(mp) * 0.28 + Math.sin(mp * 2.1 + 0.6) * 0.09) * windGust;
-            mf.rotation.z = Math.sin(mp * 1.45 + 0.4) * 0.055 * windGust;
+            const wProj = o.x * windDirX + o.y * windDirZ;
+            const mp = this.time * 4.35 - wProj * 0.42;
+            const baseYaw = windDirAngle - (o.mesh.rotation.y || 0);
+            mf.rotation.y = baseYaw + (Math.sin(mp) * 0.28 + Math.sin(mp * 2.15 + 0.6) * 0.095 + Math.cos(mp * 3.3) * 0.032) * windGust;
+            mf.rotation.z = (0.045 + Math.sin(mp * 1.55 + 0.4) * 0.075 + Math.cos(mp * 2.7) * 0.024) * windGust;
+            mf.rotation.x = Math.sin(mp * 1.85 + 1.1) * 0.042 * windGust;
+            mf.userData.lastWindYaw = mf.rotation.y;
+            mf.userData.lastWindTilt = mf.rotation.z;
           }
         } else {
           if (o.mesh.userData.flag) this._removeMineFlag(o);
@@ -13983,9 +14111,12 @@ export class WorldMap {
           o.mesh.userData.grailHalo.rotation.z += dt * 0.9;
           o.mesh.userData.grailHalo.rotation.x = Math.PI / 2 + Math.sin(this.time * 1.5) * 0.14;
         }
-        const cp = this.time * 3.4 - (o.x * 0.28 + o.y * 0.16);
+        const cp = this.time * 3.4 - (o.x * windDirX + o.y * windDirZ) * 0.36;
         const f = o.mesh.userData.flag;
-        if (f) f.rotation.y = (Math.sin(cp) * 0.28 + Math.sin(cp * 2.25 + 0.4) * 0.09) * windGust;
+        if (f) {
+          f.rotation.y = (Math.sin(cp) * 0.28 + Math.sin(cp * 2.25 + 0.4) * 0.09) * windGust;
+          f.rotation.z = Math.sin(cp * 1.5 + 0.3) * 0.045 * windGust;
+        }
         if (o.mesh.userData.braziers) {
           for (let bi = 0; bi < o.mesh.userData.braziers.length; bi++) {
             const br = o.mesh.userData.braziers[bi];
@@ -13996,10 +14127,12 @@ export class WorldMap {
         if (o.mesh.userData.extraFlags) {
           for (let fi = 0; fi < o.mesh.userData.extraFlags.length; fi++) {
             o.mesh.userData.extraFlags[fi].rotation.y = (Math.sin(cp + fi * 0.9) * 0.28 + Math.sin(cp * 2.1 + fi) * 0.07) * windGust;
+            o.mesh.userData.extraFlags[fi].rotation.z = Math.sin(cp * 1.45 + fi * 0.7) * 0.04 * windGust;
           }
         }
         if (o.mesh.userData.garrisonBanner?.userData?.cloth) {
           o.mesh.userData.garrisonBanner.userData.cloth.rotation.y = (Math.sin(cp * 1.25 + 0.5) * 0.30 + Math.sin(cp * 2.5) * 0.08) * windGust;
+          o.mesh.userData.garrisonBanner.userData.cloth.rotation.z = Math.sin(cp * 1.6 + 0.4) * 0.045 * windGust;
         }
         if (o.mesh.userData.territoryAura) {
           const ta = o.mesh.userData.territoryAura;
@@ -14087,6 +14220,11 @@ export class WorldMap {
             lfx.seaSweep.rotation.y = o.mesh.userData.beaconSpin.rotation.y;
             if (lfx.seaSweepMat?.uniforms?.uTime) lfx.seaSweepMat.uniforms.uTime.value = this.time;
           }
+        }
+        if (o.mesh.userData.flag && o.mesh.visible) {
+          const lp = this.time * 4.1 - (o.x * windDirX + o.y * windDirZ) * 0.42;
+          o.mesh.userData.flag.rotation.y = (Math.sin(lp) * 0.26 + Math.sin(lp * 2.15 + 0.5) * 0.08) * windGust;
+          o.mesh.userData.flag.rotation.z = Math.sin(lp * 1.5 + 0.3) * 0.05 * windGust;
         }
         if (o.mesh.userData.floatGem) {
           o.mesh.userData.floatGem.rotation.y += dt * 1.8;
