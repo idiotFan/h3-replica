@@ -4015,7 +4015,15 @@ function togglePhotoMode(force = null) {
     ui.setAutoBattleIndicator(!!battle.autoBattle && !battle.over);
     syncSpellCastBar();
   }
-  if (force === null && photoMode !== prev) sfx('select');
+  if (photoMode !== prev && (state.mode === 'map' || state.mode === 'battle')) {
+    if (force === null) sfx('select');
+    ui.toast(
+      photoMode
+        ? i18nT('photo.entered', '📷 已进入纯净摄影模式（按 P / ESC 退出）')
+        : i18nT('photo.exited', '📷 已退出纯净摄影模式'),
+      ''
+    );
+  }
   return photoMode;
 }
 document.getElementById('photo-exit-pill')?.addEventListener('click', () => togglePhotoMode(false));
@@ -4647,10 +4655,13 @@ document.addEventListener('keydown', e => {
               if (tablist.dataset.kbdMode === 'focus') {
                 tabs[nextIdx].focus({ preventScroll: true });
               } else {
+                const tlIdx = [...document.querySelectorAll('#modal-box [role="tablist"]')].indexOf(tablist);
                 tabs[nextIdx].click();
                 queueMicrotask(() => {
-                  const activeTabEl = document.querySelector('#modal-box [role="tablist"] [role="tab"][aria-selected="true"]')
-                    || document.querySelector('#modal-box [role="tablist"] [role="tab"].active');
+                  const lists = document.querySelectorAll('#modal-box [role="tablist"]');
+                  const sameList = (tlIdx >= 0 && lists[tlIdx]) ? lists[tlIdx] : lists[0];
+                  const activeTabEl = sameList?.querySelector('[role="tab"][aria-selected="true"]')
+                    || sameList?.querySelector('[role="tab"].active');
                   activeTabEl?.focus?.({ preventScroll: true });
                 });
               }
@@ -4705,6 +4716,40 @@ document.addEventListener('keydown', e => {
       }
     }
     return;
+  }
+  if (ui.isSpellMenuOpen()) {
+    const actEl = document.activeElement;
+    const tag = actEl?.tagName;
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && !actEl?.isContentEditable) {
+      if (e.code === 'ArrowLeft' || e.code === 'ArrowRight' || e.code === 'Home' || e.code === 'End') {
+        const tablist = document.querySelector('#spell-menu [role="tablist"]');
+        if (tablist) {
+          const tabs = [...tablist.querySelectorAll('[role="tab"]:not([disabled])')];
+          if (tabs.length >= 2) {
+            const curIdx = Math.max(0, tabs.findIndex(t => t.getAttribute('aria-selected') === 'true' || t.classList.contains('active')));
+            let nextIdx = curIdx;
+            if (e.code === 'ArrowRight') nextIdx = (curIdx + 1) % tabs.length;
+            else if (e.code === 'ArrowLeft') nextIdx = (curIdx - 1 + tabs.length) % tabs.length;
+            else if (e.code === 'Home') nextIdx = 0;
+            else if (e.code === 'End') nextIdx = tabs.length - 1;
+            e.preventDefault();
+            e.stopPropagation();
+            tabs[nextIdx].click();
+            queueMicrotask(() => {
+              const activeTabEl = document.querySelector('#spell-menu [role="tablist"] [role="tab"][aria-selected="true"]');
+              activeTabEl?.focus?.({ preventScroll: true });
+            });
+            return;
+          }
+        }
+      }
+      if ((e.code === 'Enter' || e.code === 'Space') && actEl?.closest?.('#spell-menu .spell-item:not(.disabled)')) {
+        e.preventDefault();
+        e.stopPropagation();
+        actEl.closest('#spell-menu .spell-item:not(.disabled)').click();
+        return;
+      }
+    }
   }
   if (e.code === 'KeyP' && (state.mode === 'map' || state.mode === 'battle')) {
     e.preventDefault();
