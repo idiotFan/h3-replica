@@ -153,6 +153,8 @@ export class Minimap {
     this._cachedTrailIntent = null;
     this._lastTerritoryHalos = { player: 0, enemy: 0 };
     this._lastMinePips = { gold: 0, sawmill: 0, ore: 0, owned: 0 };
+    this._activePing = null;
+    this._lastPingActive = false;
     this.cv.style.cursor = 'grab';
     this.cv.title = '点击或按住拖动快速平移大地图镜头';
     const tileFromEvent = e => {
@@ -516,6 +518,17 @@ export class Minimap {
   /** Wave 15：将当前羊皮纸海图高清同步绘制到任意展开沙盘画布（岸线水纹 + 双阵营领土晕 + 分类矿场宝石点 + 金墨行军迹 + 古罗盘角饰） */
   renderToCanvas(targetCanvas, opts = {}) {
     return renderStrategicAtlas(targetCanvas, this.world, opts);
+  }
+
+  /** Wave 16：在小地图指定已探索地块发射 1.2s 金青制图声呐聚焦脉冲环（零数组分配，严格不透雾且位于悬停铭牌下方） */
+  pingTile(gx, gz, color = '#fde047') {
+    if (gx == null || gz == null) return false;
+    const x = Math.round(gx), y = Math.round(gz);
+    if (x < 0 || y < 0 || x >= MAP.W || y >= MAP.H) return false;
+    this._activePing = { x, y, color: color || '#fde047', startMs: performance.now(), durMs: 1200 };
+    this.t = 1;
+    this.update(0);
+    return true;
   }
 
   update(dt) {
@@ -1087,6 +1100,48 @@ export class Minimap {
         c.fillRect(cx - 0.85, cy - 0.85, 1.7, 1.7);
       }
       c.restore();
+    }
+    // Wave 16：任务/地标声呐聚焦脉冲环（1.2s 双波扩散，严格受迷雾限制且绘于悬停铭牌下方绝不遮挡按钮与铭牌）
+    this._lastPingActive = false;
+    if (this._activePing) {
+      const pg = this._activePing;
+      const elapsed = now - pg.startMs;
+      if (elapsed >= pg.durMs) {
+        this._activePing = null;
+      } else {
+        const isW = this.world.type?.[pg.x]?.[pg.y] === 'water';
+        const isE = !exp || !!(exp[pg.x] && exp[pg.x][pg.y]);
+        if (isE || isW) {
+          this._lastPingActive = true;
+          const px = (pg.x + 0.5) * s, py = (pg.y + 0.5) * s;
+          const p1 = Math.max(0, Math.min(1, elapsed / pg.durMs));
+          const p2 = Math.max(0, Math.min(1, (elapsed - 220) / (pg.durMs - 220)));
+          const r1 = 3.2 + (1 - Math.pow(1 - p1, 2)) * 12.5;
+          const r2 = 2.6 + (1 - Math.pow(1 - p2, 2)) * 9.5;
+          c.save();
+          // 柔和暗墨底边增强高对比清晰度
+          c.strokeStyle = `rgba(10, 12, 18, ${((1 - p1) * 0.55).toFixed(2)})`;
+          c.lineWidth = 2.4;
+          c.beginPath(); c.arc(px, py, r1, 0, Math.PI * 2); c.stroke();
+          // 主扩散声呐金青环
+          c.globalAlpha = Math.max(0, (1 - p1) * 0.95);
+          c.strokeStyle = pg.color;
+          c.lineWidth = 1.4;
+          c.beginPath(); c.arc(px, py, r1, 0, Math.PI * 2); c.stroke();
+          // 次波内环
+          if (p2 > 0) {
+            c.globalAlpha = Math.max(0, (1 - p2) * 0.78);
+            c.lineWidth = 1.0;
+            c.beginPath(); c.arc(px, py, r2, 0, Math.PI * 2); c.stroke();
+          }
+          // 中心聚焦菱星
+          c.globalAlpha = Math.max(0, (1 - p1) * 0.90);
+          c.fillStyle = pg.color;
+          drawDiamond(c, px, py, 2.4 * (1 - p1 * 0.35));
+          c.fill();
+          c.restore();
+        }
+      }
     }
     // Wave 10/13：小地图画布内战略目标中世纪暗金微铭牌（严守画布边界裁剪，绝不溢出且双语兼容）
     if (activeHoverTag) {
