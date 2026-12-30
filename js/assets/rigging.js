@@ -2133,6 +2133,19 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
   let _snapDur = 0;
   let _inFinishedCallback = false;
 
+  let disposed = false;
+  const onFinished = (e) => {
+    if (disposed || dead) return;
+    if (e.action === actions[current] && current !== 'death') {
+      _inFinishedCallback = true;
+      try {
+        ctrl.play(baseLoop, { force: true });
+      } finally {
+        _inFinishedCallback = false;
+      }
+    }
+  };
+
   const ctrl = {
     archetype,
     rootBone,
@@ -2145,12 +2158,14 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
     get state() { return current; },
     get lastFadeDuration() { return lastFadeDuration; },
     setBaseLoop(loopName = 'idle') {
+      if (disposed) return;
       baseLoop = actions[loopName] ? loopName : 'idle';
       if (!dead && (current === 'idle' || current === 'defend')) {
         ctrl.play(baseLoop);
       }
     },
     play(name, { fade = null, loop = null, timeScale = 1, force = false, phase = null } = {}) {
+      if (disposed) return;
       if (dead && name !== 'death') return;
       const targetName = actions[name] ? name : 'idle';
       const organicScale = (targetName === 'idle' || targetName === 'defend') ? timeScale * idleTempo : timeScale;
@@ -2218,7 +2233,7 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
       current = targetName;
     },
     update(dt) {
-      if (!dt || dt <= 0) return;
+      if (disposed || !dt || dt <= 0) return;
       const step = Math.min(dt, 0.1);
       mixer.update(step);
       if (_snapDur > 0 && _snapElapsed < _snapDur) {
@@ -2236,24 +2251,21 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
       }
     },
     dispose() {
+      if (disposed) return;
+      disposed = true;
       _snapDur = 0;
+      mixer.removeEventListener('finished', onFinished);
       mixer.stopAllAction();
+      for (const c of Object.values(clips)) {
+        if (c) mixer.uncacheClip(c);
+      }
       mixer.uncacheRoot(rootBone);
+      if (skeleton && typeof skeleton.dispose === 'function') skeleton.dispose();
     },
   };
 
   // 单次动作播完自动按状态感知柔和时长淡回 idle 或 defend
-  mixer.addEventListener('finished', (e) => {
-    if (dead) return;
-    if (e.action === actions[current] && current !== 'death') {
-      _inFinishedCallback = true;
-      try {
-        ctrl.play(baseLoop, { force: true });
-      } finally {
-        _inFinishedCallback = false;
-      }
-    }
-  });
+  mixer.addEventListener('finished', onFinished);
 
   // 初始启动每实例独立错峰随机相位 + 微调呼吸节奏 idle（避免全军机械同步呼吸）
   const idleAct = actions.idle;
