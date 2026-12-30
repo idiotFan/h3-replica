@@ -205,13 +205,19 @@ function setStartButtonsEnabled(on) {
 setStartButtonsEnabled(false);
 function triggerHeroUltimate() {
   if (!battle) return false;
-  if (battle.useHeroUltimate?.()) return true;
+  if (battle.useHeroUltimate?.()) {
+    if (battle.busy && battle.ultimateUsed) battle.refreshUI?.();
+    return true;
+  }
   if (!battle.over && !battle.ultimateUsed && !battle.autoBattle && battle.active?.side === 0 && battle.busy) {
     clearTimeout(battle._ultBufTimer);
     const bRef = battle;
     const retry = (left) => {
       if (battle !== bRef || bRef._disposed || bRef.over || bRef.ultimateUsed || bRef.autoBattle) return;
-      if (!bRef.busy) { bRef.useHeroUltimate?.(); return; }
+      if (!bRef.busy) {
+        if (bRef.useHeroUltimate?.() && bRef.busy && bRef.ultimateUsed) bRef.refreshUI?.();
+        return;
+      }
       if (left > 0) bRef._ultBufTimer = setTimeout(() => retry(left - 1), 25);
     };
     bRef._ultBufTimer = setTimeout(() => retry(12), 25);
@@ -518,7 +524,7 @@ const ui = new UI({
     battle?.highlightStackFromQueue?.(st);
     if (battle.busy || battle.activeSpell) return;
     const reachCnt = battle.previewEnemyThreat(st);
-    ui.showTooltip(ev.clientX, ev.clientY - 12, ui.formatQueueUnitTooltip(st, battle, reachCnt));
+    ui.showTooltip(ev.clientX, ev.clientY - 12, ui.formatQueueUnitTooltip(st, battle, reachCnt), { allowTouch: true });
   },
   onQueueLeave: () => {
     battle?.highlightStackFromQueue?.(null);
@@ -4266,6 +4272,8 @@ function syncAllLanguageUI() {
     if (battle.stacks) battle.stacks.forEach(s => ui.updateStackLabel(s));
     ui._preserveSpellMenuDuringLangSync = true;
     try { battle.refreshUI?.(); } finally { ui._preserveSpellMenuDuringLangSync = false; }
+    const showTacNow = !photoMode && !battle.activeSpell && battle.round === 1 && !battle.anyActionTaken && !battle.over && !battle.autoBattle && !battle.busy && battle.active?.side === 0;
+    ui.setTacticsRibbonVisible(showTacNow, !!battle.tacticsSelected);
     ui.refreshSpellMenuI18n?.();
     syncSpellCastBar();
   } else {
@@ -5200,8 +5208,8 @@ document.addEventListener('keydown', e => {
         actEl.closest('#spell-menu .spell-item:not(.disabled)').click();
         return;
       }
-      if (/^Digit[1-6]$/.test(e.code)) {
-        const n = e.code.slice(5);
+      if (/^(Digit|Numpad)[1-6]$/.test(e.code)) {
+        const n = e.code.slice(-1);
         const item = document.querySelector(`#spell-menu .spell-item[data-sp-num="${n}"]:not(.disabled)`);
         if (item) { e.preventDefault(); item.click(); return; }
       }
@@ -5299,8 +5307,8 @@ document.addEventListener('keydown', e => {
   }
   if (state.mode === 'battle' && battle) {
     const actTag = document.activeElement?.tagName;
-    if (ui.isSpellMenuOpen() && /^Digit[1-6]$/.test(e.code) && actTag !== 'INPUT' && actTag !== 'TEXTAREA' && actTag !== 'SELECT') {
-      const n = e.code.slice(5);
+    if (ui.isSpellMenuOpen() && /^(Digit|Numpad)[1-6]$/.test(e.code) && actTag !== 'INPUT' && actTag !== 'TEXTAREA' && actTag !== 'SELECT') {
+      const n = e.code.slice(-1);
       const item = document.querySelector(`#spell-menu .spell-item[data-sp-num="${n}"]:not(.disabled)`);
       if (item) { e.preventDefault(); item.click(); return; }
     }

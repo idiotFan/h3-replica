@@ -499,6 +499,12 @@ const DICT = {
   'btip.threat.d':        { zh: '高亮展示全部敌军可移动与打击覆盖格，精准规避走位风险。', en: 'Highlight movement & strike zones for all enemy stacks on the grid.' },
   'btip.log.t':           { zh: '战斗详尽日志', en: 'Combat Log' },
   'btip.log.d':           { zh: '展开或收起战场交锋记录，支持按全部/交锋/法术快速筛选。', en: 'Toggle the categorized combat log (All / Combat / Magic).' },
+  'btip.spell.t':         { zh: '元素魔法书', en: 'Spellbook' },
+  'btip.spell.d':         { zh: '展开四系元素法术书（1–6 键快速施放，ESC 或右键取消瞄准）。', en: 'Open the 4-school grimoire (Keys 1–6 quick-cast, ESC or RMB to cancel).' },
+  'btip.quick.t':         { zh: '一键速战决算', en: 'Quick Resolve' },
+  'btip.quick.d':         { zh: '立即自动演算本场剩余交锋并直接生成详尽战果与伤亡报告。', en: 'Instantly simulate the remaining battle and open the full outcome report.' },
+  'btip.retreat.t':       { zh: '战术撤退', en: 'Tactical Retreat' },
+  'btip.retreat.d':       { zh: '损失 25% 兵力安全撤回己方主城，完整保留英雄、技能与宝物。', en: 'Withdraw to your castle (-25% troops) while keeping your Hero, skills, and relics.' },
 
   // 第二十二轮 Wave 20 魔法书 1-6 快施徽章、元素瞄准徽章、神器套装进度条与续档元数据胶囊
   'gr.hkHint':            { zh: '⌨ 1–6 快施 · ESC 取消', en: '⌨ 1–6 Quick-Cast · ESC Cancel' },
@@ -1234,9 +1240,9 @@ export function localizeRuntimeText(msg) {
     const ultMap = { '圣光号令': 'Holy Rally', '星界涌流': 'Arcane Surge', '穿云箭雨': 'Arrow Rain', '铁血冲锋': 'Iron Charge' };
     return `✦ ${ultMap[m[1]] || m[1]} ✦`;
   }
-  if (s === '烈焰战魂符文') return 'Blazing Fury Rune';
-  if (s === '圣泉治愈符文') return 'Sacred Spring Rune';
-  if (s === '星界涌泉符文') return 'Astral Mana Rune';
+  if (s === '烈焰战魂符文' || s === '✦ 烈焰战魂符文') return s.startsWith('✦') ? '✦ Blazing Fury Rune' : 'Blazing Fury Rune';
+  if (s === '圣泉治愈符文' || s === '✦ 圣泉治愈符文') return s.startsWith('✦') ? '✦ Sacred Spring Rune' : 'Sacred Spring Rune';
+  if (s === '星界涌泉符文' || s === '✦ 星界涌泉符文') return s.startsWith('✦') ? '✦ Astral Mana Rune' : 'Astral Mana Rune';
   if (s === '已取消标记') return 'Bookmark removed';
   if (s === '已标记地点') return 'Tile bookmarked';
   if (s === '无法接近目标') return 'Cannot reach target';
@@ -1254,6 +1260,8 @@ export function localizeRuntimeText(msg) {
   if ((m = s.match(/^🌊\s*护城河\s*-(\d+)$/))) return `🌊 MOAT -${m[1]}`;
   if ((m = s.match(/^(\d+)\s*阵亡$/))) return `${m[1]} SLAIN`;
   if (s.includes('亡灵免疫')) return 'UNDEAD IMMUNE!';
+  if (s === '魔免!' || s === '魔免！' || s === '魔免') return 'IMMUNE!';
+  if (s === '失明！' || s === '失明!') return 'BLINDED!';
   if (s === '失明中…') return 'BLINDED…';
   if (s === '解除失明') return 'UNBLINDED';
   if (s === '防御') return 'DEFEND';
@@ -1262,7 +1270,14 @@ export function localizeRuntimeText(msg) {
   if (s === '祝福') return 'BLESSED';
   if (s === '石肤护盾') return 'STONE SHIELD';
   if (s === '嗜血狂暴') return 'BLOODLUST';
+  if (s === '天界祈祷！' || s === '天界祈祷!') return 'PRAYER!';
+  if (s === '暗影减速') return 'DARK SLOW';
+  if (s === '暗影嗜血') return 'DARK FURY';
+  if ((m = s.match(/^暗影治愈\+(\d+)$/))) return `DARK HEAL +${m[1]}`;
+  if ((m = s.match(/^神圣复活\s*\+(\d+)$/))) return `RESURRECT +${m[1]}`;
+  if ((m = s.match(/^圣愈\s*\+(\d+)$/))) return `HOLY HEAL +${m[1]}`;
   if (s.includes('铁血冲锋')) return 'IRON CHARGE!';
+  if ((m = s.match(/^⚡\s*夹击\+(\d+)%$/))) return `⚡ FLANK +${m[1]}%`;
   if ((m = s.match(/^骑枪冲锋\+(\d+)%$/))) return `JOUST +${m[1]}%`;
   if ((m = s.match(/^汲取\+(\d+)$/))) return `DRAIN +${m[1]}`;
   if ((m = s.match(/^天命\+(\d+)$/))) return `HEAL +${m[1]}`;

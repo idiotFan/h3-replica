@@ -318,6 +318,51 @@ body.cb-mode .slot-diff-pill.is-hard { color: #ffedd5; background: rgba(154,52,1
 body.cb-mode .slot-card.is-saved-flash { border-color: #38bdf8 !important; }
 body.cb-mode .tac-start-btn { color: #e0f2fe; background: linear-gradient(180deg, #0369a1 0%, #0c4a6e 100%); border-color: #38bdf8; }
 body.cb-mode .tac-smart-btn { color: #fef9c3; background: linear-gradient(180deg, #b45309 0%, #78350f 100%); border-color: #fde047; }
+body.cb-mode #tactics-ribbon {
+  border-color: rgba(86, 180, 233, .88);
+  background: linear-gradient(90deg, rgba(12, 28, 46, .95) 0%, rgba(22, 48, 76, .96) 50%, rgba(12, 28, 46, .95) 100%);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, .64), 0 0 18px rgba(86, 180, 233, .30), inset 0 1px 0 rgba(224, 242, 254, .34);
+}
+body.cb-mode #tactics-ribbon.is-selecting {
+  border-color: #F0E442;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, .64), 0 0 22px rgba(240, 228, 66, .52), inset 0 1px 0 rgba(254, 249, 195, .48);
+}
+body.cb-mode .tac-badge {
+  color: #f0f9ff; border-color: #56B4E9;
+  background: linear-gradient(135deg, rgba(0, 114, 178, .88), rgba(12, 74, 110, .92));
+}
+body.cb-mode .q-chip.q-active {
+  border-color: #F0E442 !important;
+  box-shadow: 0 0 14px rgba(240, 228, 66, .74), inset 0 0 0 1px rgba(254, 249, 195, .42);
+}
+body.cb-mode #spell-cast-bar.scb-earth {
+  background: linear-gradient(90deg, rgba(16, 36, 48, .96), rgba(22, 56, 74, .96), rgba(16, 36, 48, .96));
+  border-color: rgba(86, 180, 233, .88);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, .66), 0 0 22px rgba(86, 180, 233, .34), inset 0 1px 0 rgba(224, 242, 254, .28);
+}
+body.cb-mode .scb-school-crest.is-earth {
+  color: #e0f2fe; border-color: #56B4E9;
+  background: linear-gradient(135deg, rgba(0, 114, 178, .82), rgba(12, 74, 110, .88));
+}
+body.cb-mode .scb-cancel {
+  background: linear-gradient(180deg, rgba(154, 52, 18, .94), rgba(92, 29, 9, .96));
+  border-color: #fb923c; color: #ffedd5;
+}
+body.cb-mode #auto-battle-pill {
+  color: #e0f2fe; border-color: #56B4E9;
+  background: linear-gradient(90deg, rgba(12, 42, 72, .94) 0%, rgba(0, 114, 178, .94) 50%, rgba(12, 42, 72, .94) 100%);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .58), 0 0 16px rgba(86, 180, 233, .42), inset 0 1px 0 rgba(224, 242, 254, .36);
+}
+body.cb-mode #auto-battle-pill::before {
+  background: radial-gradient(circle at 35% 35%, #ffffff 0%, #7dd3fc 55%, #0284c7 100%);
+  box-shadow: 0 0 10px rgba(86, 180, 233, .95);
+}
+body.cb-mode .wm-terrain-badge {
+  border-color: #38bdf8 !important; color: #e0f2fe !important; background: rgba(3, 105, 161, .38) !important;
+}
+body.cb-mode .wm-enemy-badge {
+  border-color: #fb923c !important; color: #ffedd5 !important; background: rgba(154, 52, 18, .50) !important;
+}
 body.cb-mode #minimap:hover { border-color: #38bdf8; box-shadow: 0 8px 26px rgba(0,0,0,.68), 0 0 14px rgba(56,189,248,.42), 0 0 0 1px rgba(125,211,252,.55); }
 body.cb-mode .tab-btn.active,
 body.cb-mode .wm-pill.active,
@@ -358,6 +403,12 @@ body.cb-mode .log-line.cat-heal { border-left-color: #38bdf8; background: rgba(3
 body.cb-mode .log-line.cat-combat.enemy { border-left-color: #fb923c; background: rgba(154,52,18,.28); color: #ffedd5; }
 body.cb-mode .sb-pill.sb-red { background: rgba(154,52,18,.92); color: #ffedd5; border-color: #fb923c; }
 body.cb-mode .cg-camp-ok { color: #7dd3fc !important; }
+body.cb-mode .gr-bonus-chip.is-heal { color: #7dd3fc; border-color: #38bdf8; }
+.tt-ult-pill { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 999px; font-size: 9.5px; font-weight: 700; border: 1px solid; vertical-align: middle; }
+.tt-ult-ready { color: #bbf7d0; border-color: #4ade80; background: rgba(22,101,52,.44); }
+.tt-ult-used  { color: #fecaca; border-color: #f87171; background: rgba(127,29,29,.44); }
+body.cb-mode .tt-ult-ready { color: #e0f2fe; border-color: #38bdf8; background: rgba(3,105,161,.52); }
+body.cb-mode .tt-ult-used  { color: #ffedd5; border-color: #fb923c; background: rgba(154,52,18,.52); }
 body.cb-mode .cdx-duel-warn { color: #fdba74 !important; }
 body.cb-mode .tt-safe, body.cb-mode .tt-ok { color: #e0f2fe; background: linear-gradient(90deg, rgba(3,105,161,.44), rgba(12,74,110,.20)); border-left-color: #38bdf8; box-shadow: inset 0 0 0 1px rgba(56,189,248,.30); }
 body.cb-mode .tt-warn { color: #ffedd5; background: linear-gradient(90deg, rgba(154,52,18,.48), rgba(124,45,18,.20)); border-left-color: #fb923c; box-shadow: inset 0 0 0 1px rgba(251,146,60,.34); }
