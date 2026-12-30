@@ -40,29 +40,48 @@ export function getStoneTexture(baseHex = '#cfc7b8', mortarHex = '#8d8576') {
   ctx.fillRect(0, 0, S, S);
   const rows = 8, cols = 4;
   const rh = S / rows, cw = S / cols;
+  const drawTiledX = (fn, x, pad) => {
+    fn(x);
+    if (x < pad) fn(x + S);
+    if (x > S - pad) fn(x - S);
+  };
   for (let r = 0; r < rows; r++) {
     const off = (r % 2) * (cw * 0.5);
-    for (let c = -1; c <= cols; c++) {
+    for (let c = 0; c < cols; c++) {
       const shade = 0.89 + rnd() * 0.20;
       const col = new THREE.Color(baseHex).multiplyScalar(shade);
-      const bx = c * cw + off + 2.5, by = r * rh + 2.5, bw = cw - 5, bh = rh - 5;
-      ctx.fillStyle = '#' + col.getHexString();
-      ctx.fillRect(bx, by, bw, bh);
-      // 顶部阳光倒角高光 + 底部微妙阴影（立体砌石感）
-      ctx.fillStyle = 'rgba(255,252,240,0.18)';
-      ctx.fillRect(bx, by, bw, 3);
-      ctx.fillStyle = 'rgba(30,24,18,0.16)';
-      ctx.fillRect(bx, by + bh - 3, bw, 3);
-      for (let p = 0; p < 6; p++) {
-        ctx.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(20,16,12,0.10)';
-        ctx.fillRect(bx + rnd() * (bw - 4), by + rnd() * (bh - 4), 4, 3);
+      const hex = '#' + col.getHexString();
+      const bx0 = (c * cw + off) % S;
+      const by = r * rh + 2.5, bw = cw - 5, bh = rh - 5;
+      const specs = [];
+      for (let p = 0; p < 7; p++) {
+        specs.push([rnd() * (bw - 5), rnd() * (bh - 4), 2.5 + rnd() * 3.0, 2.0 + rnd() * 2.0, rnd() < 0.52]);
       }
+      drawTiledX((xBase) => {
+        const bx = xBase + 2.5;
+        ctx.fillStyle = hex;
+        ctx.fillRect(bx, by, bw, bh);
+        // 顶部与左侧阳光微倒角高光 + 底部与右侧微阴影（3×3 环面零接缝立体砌石感）
+        ctx.fillStyle = 'rgba(255,252,240,0.22)';
+        ctx.fillRect(bx, by, bw, 2.8);
+        ctx.fillStyle = 'rgba(255,252,240,0.12)';
+        ctx.fillRect(bx, by, 2.2, bh);
+        ctx.fillStyle = 'rgba(30,24,18,0.18)';
+        ctx.fillRect(bx, by + bh - 2.8, bw, 2.8);
+        ctx.fillStyle = 'rgba(30,24,18,0.11)';
+        ctx.fillRect(bx + bw - 2.2, by, 2.2, bh);
+        for (const [sx, sy, sw, sh, lit] of specs) {
+          ctx.fillStyle = lit ? 'rgba(255,252,242,0.10)' : 'rgba(24,20,16,0.11)';
+          ctx.fillRect(bx + sx, by + sy, sw, sh);
+        }
+      }, bx0, cw + 4);
     }
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 2);
+  tex.anisotropy = 4;
   tex.userData.shared = true;
   TEX_CACHE.set(k, tex);
   return tex;
@@ -74,19 +93,42 @@ export function getStoneBumpTexture() {
   const cv = document.createElement('canvas');
   cv.width = cv.height = S;
   const ctx = cv.getContext('2d');
-  ctx.fillStyle = '#383838';
+  const rnd = seededRand(4111);
+  ctx.fillStyle = '#343434';
   ctx.fillRect(0, 0, S, S);
   const rows = 8, cols = 4, rh = S / rows, cw = S / cols;
+  const drawTiledX = (fn, x, pad) => {
+    fn(x);
+    if (x < pad) fn(x + S);
+    if (x > S - pad) fn(x - S);
+  };
   for (let r = 0; r < rows; r++) {
     const off = (r % 2) * (cw * 0.5);
-    for (let c = -1; c <= cols; c++) {
-      ctx.fillStyle = '#e0e0e0';
-      ctx.fillRect(c * cw + off + 3, r * rh + 3, cw - 6, rh - 6);
+    for (let c = 0; c < cols; c++) {
+      const bx0 = (c * cw + off) % S;
+      const by = r * rh + 2.5, bw = cw - 5, bh = rh - 5;
+      const chips = [];
+      for (let p = 0; p < 5; p++) chips.push([3 + rnd() * (bw - 9), 3 + rnd() * (bh - 7), 3 + rnd() * 4, 2 + rnd() * 2, rnd() < 0.5]);
+      drawTiledX((xBase) => {
+        const bx = xBase + 2.5;
+        // 阶梯倒角石面微浮雕（灰缝 #34 -> 坡边 #96 -> 内倒角 #cf -> 锤纹石心 #e8）
+        ctx.fillStyle = '#969696';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.fillStyle = '#d0d0d0';
+        ctx.fillRect(bx + 1.5, by + 1.5, bw - 3, bh - 3);
+        ctx.fillStyle = '#e8e8e8';
+        ctx.fillRect(bx + 3, by + 3, bw - 6, bh - 6);
+        for (const [cx2, cy2, w2, h2, hi] of chips) {
+          ctx.fillStyle = hi ? '#f2f2f2' : '#c6c6c6';
+          ctx.fillRect(bx + cx2, by + cy2, w2, h2);
+        }
+      }, bx0, cw + 4);
     }
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 2);
+  tex.anisotropy = 4;
   tex.userData.shared = true;
   TEX_CACHE.set('stone_bump', tex);
   return tex;
@@ -102,27 +144,40 @@ export function getRoofTexture(baseHex = '#2e62b5') {
   const rnd = seededRand(baseHex.charCodeAt(2) * 313 + 7);
   ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, S, S);
-  const rowH = 24, colW = 28;
-  for (let row = 0; row < Math.ceil(S / rowH) + 1; row++) {
+  // 8×8 严格整除偶数排布（rowH=32, colW=32）+ 完整 3×3 环面包裹，实现屋瓦横纵双向 100% 零接缝平铺！
+  const rows = 8, cols = 8;
+  const rowH = S / rows, colW = S / cols;
+  const shades = [];
+  for (let row = 0; row < rows; row++) {
+    const rArr = [];
+    for (let col = 0; col < cols; col++) rArr.push(0.88 + rnd() * 0.22);
+    shades.push(rArr);
+  }
+  // 从上到下（含顶部 -1 溢出排与底部 +1 包裹排）按真实压瓦次序叠绘
+  for (let row = -1; row <= rows; row++) {
+    const rIdx = ((row % rows) + rows) % rows;
     const y = row * rowH;
-    const off = (row % 2) * (colW * 0.5);
-    for (let x = -colW; x < S + colW; x += colW) {
-      const shade = 0.88 + rnd() * 0.22;
-      const col = new THREE.Color(baseHex).multiplyScalar(shade);
-      ctx.fillStyle = '#' + col.getHexString();
+    const off = (rIdx % 2) * (colW * 0.5);
+    for (let col = -1; col <= cols; col++) {
+      const cIdx = ((col % cols) + cols) % cols;
+      const x = col * colW + off;
+      const cObj = new THREE.Color(baseHex).multiplyScalar(shades[rIdx][cIdx]);
+      ctx.fillStyle = '#' + cObj.getHexString();
       ctx.beginPath();
-      ctx.arc(x + off + colW * 0.5, y + rowH * 0.45, colW * 0.52, 0, Math.PI, false);
-      ctx.lineTo(x + off, y);
-      ctx.lineTo(x + off + colW, y);
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + colW, y);
+      ctx.lineTo(x + colW, y + rowH * 0.56);
+      ctx.arc(x + colW * 0.5, y + rowH * 0.56, colW * 0.5, 0, Math.PI, false);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,0.22)';
-      ctx.lineWidth = 2;
+      // 瓦片下缘叠影与上坡微高光弧线
+      ctx.strokeStyle = 'rgba(0,0,0,0.24)';
+      ctx.lineWidth = 1.9;
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+      ctx.lineWidth = 1.15;
       ctx.beginPath();
-      ctx.arc(x + off + colW * 0.5, y + rowH * 0.36, colW * 0.44, 0.2, Math.PI - 0.2, false);
+      ctx.arc(x + colW * 0.5, y + rowH * 0.48, colW * 0.41, 0.24, Math.PI - 0.24, false);
       ctx.stroke();
     }
   }
@@ -130,6 +185,7 @@ export function getRoofTexture(baseHex = '#2e62b5') {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 2);
+  tex.anisotropy = 4;
   tex.userData.shared = true;
   TEX_CACHE.set(k, tex);
   return tex;
@@ -145,27 +201,53 @@ export function getWoodTexture() {
   const rnd = seededRand(9012);
   ctx.fillStyle = '#7e5830';
   ctx.fillRect(0, 0, S, S);
-  for (let y = 0; y < S; y += 32) {
-    const shade = 0.86 + rnd() * 0.24;
+  const plankH = 32;
+  for (let row = 0; row < S / plankH; row++) {
+    const y = row * plankH;
+    const shade = 0.87 + rnd() * 0.22;
     const c = new THREE.Color('#8e6538').multiplyScalar(shade);
     ctx.fillStyle = '#' + c.getHexString();
-    ctx.fillRect(0, y + 2, S, 29);
-    ctx.strokeStyle = 'rgba(55,32,12,0.18)';
-    ctx.lineWidth = 1.2;
+    ctx.fillRect(0, y + 2, S, plankH - 3);
+    // 木板上沿暖光微斜棱 + 下沿暗影
+    ctx.fillStyle = 'rgba(255,238,204,0.12)';
+    ctx.fillRect(0, y + 2.5, S, 2);
+    ctx.fillStyle = 'rgba(32,18,6,0.16)';
+    ctx.fillRect(0, y + plankH - 3, S, 2);
+    // 周期正弦和谐木纹（x=0 与 x=S 高度与斜率严格相等，横纵 100% 零接缝！）
+    ctx.strokeStyle = 'rgba(55,32,12,0.20)';
+    ctx.lineWidth = 1.25;
     for (let j = 0; j < 4; j++) {
+      const yy = y + 6.5 + j * 6.0;
+      const ph1 = rnd() * Math.PI * 2;
+      const ph2 = rnd() * Math.PI * 2;
+      const a1 = 0.9 + rnd() * 1.4;
+      const a2 = 0.4 + rnd() * 0.8;
       ctx.beginPath();
-      const yy = y + 6 + j * 6;
-      ctx.moveTo(0, yy);
-      ctx.bezierCurveTo(80, yy + (rnd() - 0.5) * 4, 170, yy + (rnd() - 0.5) * 4, S, yy);
+      for (let x = 0; x <= S; x += 8) {
+        const t = (x / S) * Math.PI * 2;
+        const py = yy + Math.sin(t + ph1) * a1 + Math.sin(t * 2 + ph2) * a2;
+        if (x === 0) ctx.moveTo(x, py); else ctx.lineTo(x, py);
+      }
       ctx.stroke();
     }
+    // 错缝板端竖缝与两侧锻铁木钉
+    const jx = Math.floor(((row * 97 + 44) % S));
     ctx.fillStyle = 'rgba(32,18,6,0.34)';
-    ctx.fillRect(0, y, S, 2.5);
+    ctx.fillRect(jx, y + 2, 2, plankH - 3);
+    for (const dx of [-6, 8]) {
+      const nx = (jx + dx + S) % S;
+      ctx.fillStyle = 'rgba(42,26,12,0.52)';
+      ctx.beginPath(); ctx.arc(nx, y + 9, 1.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(nx, y + plankH - 9, 1.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(32,18,6,0.36)';
+    ctx.fillRect(0, y, S, 2.2);
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 2);
+  tex.anisotropy = 4;
   tex.userData.shared = true;
   TEX_CACHE.set(k, tex);
   return tex;

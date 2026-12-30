@@ -236,15 +236,35 @@ export function makeAtmosphereSkyMaterial(top = 0x3b7fd0, horizon = 0xa8d4f0, su
         return fract(p.x * p.y);
       }
 
+      float vnoiseSky(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hashSky(i), hashSky(i + vec2(1.0, 0.0)), f.x),
+          mix(hashSky(i + vec2(0.0, 1.0)), hashSky(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
+
+      float fbmSky(vec2 p) {
+        float v = 0.0;
+        v += 0.62 * vnoiseSky(p);
+        v += 0.38 * vnoiseSky(p * 2.13 + vec2(13.7, 29.4));
+        return v;
+      }
+
       void main() {
         vec3 d = normalize(vDir);
         vec3 sDir = normalize(sunDir);
         float h = clamp(d.y, 0.0, 1.0);
-        vec3 col = mix(horizonColor, topColor, pow(h, 0.54));
-        // 地平线柔和薄雾带
+        // 柔和天顶大气瑞利散射渐变（中天通透、天顶沉润微深、地平线暖朗）
+        vec3 zenithCol = topColor * mix(1.0, 0.91, smoothstep(0.42, 0.98, h));
+        vec3 col = mix(horizonColor, zenithCol, pow(h, 0.54));
+        // 地平线柔和薄雾带与大气暖边
         float horBand = exp(-abs(d.y) * 9.0) * 0.16;
-        col = mix(col, horizonColor * 1.10, horBand);
-        // 金玫黄昏/破晓地平线瑞利散射辉光带（白昼清朗浅暖、黄昏灿烂金玫、深夜静谧藏蓝无杂色）
+        col = mix(col, horizonColor * 1.11, horBand);
+        // 金玫黄昏/破晓地平线瑞利散射辉光带（白昼清朗浅暖、黄昏灿烂金玫、火山炽红、深夜静谧藏蓝无杂色）
         float sunDayVis = smoothstep(-0.14, 0.06, sDir.y);
         float duskWeight = smoothstep(0.72, 0.14, sDir.y) * sunDayVis;
         vec2 dHor = normalize(vec2(d.x, d.z) + vec2(1e-5, 0.0));
@@ -254,15 +274,41 @@ export function makeAtmosphereSkyMaterial(top = 0x3b7fd0, horizon = 0xa8d4f0, su
         vec3 roseGold = mix(vec3(1.0, 0.58, 0.42), sunColor, 0.50);
         float scatterAmt = scatterBand * azimGlow * (0.12 * sunDayVis + 0.34 * duskWeight) * clamp(sunGlow * 1.35, 0.0, 1.0);
         col += roseGold * scatterAmt;
-        // 太阳大气散射光晕
-        float sDot = max(dot(d, sDir), 0.0);
-        float halo = pow(sDot, 8.0) * 0.25 + pow(sDot, 48.0) * 0.45;
-        col += sunColor * halo * sunGlow;
-        // 深夜高天顶星尘微辉与淡银河薄纱（仅在深蓝寒夜触发，白昼/黄昏/火山红天 100% 为零！）
+        // 深夜判定（提前复用：白昼/黄昏/火山红天均为 0，仅深蓝寒夜收敛云带并绽放璀璨星穹）
         float topLum = dot(topColor, vec3(0.2126, 0.7152, 0.0722));
         float nightMask = smoothstep(0.16, 0.05, topLum)
                         * smoothstep(0.32, 0.18, sunGlow)
                         * smoothstep(0.0, 0.06, topColor.b - topColor.r);
+        // 手绘电影级地平线云带薄缕与高空流云丝（零接缝单位圆方位投影，兼顾 5 大战场与大地图昼暮夜）
+        if (d.y > 0.015 && d.y < 0.48) {
+          vec2 horRing = d.xz / (length(d.xz) + 1e-4);
+          // 1) 低空横幅霞云带（水平拉丝，贴近远山/城堡地平线烘托史诗绘本纵深）
+          float bandEnv1 = smoothstep(0.02, 0.10, d.y) * (1.0 - smoothstep(0.15, 0.29, d.y));
+          float n1 = fbmSky(horRing * 2.55 + vec2(d.y * 7.2, -d.y * 4.8));
+          float n1Detail = vnoiseSky(horRing * 5.8 + vec2(-d.y * 11.5, d.y * 8.4));
+          float wisp1 = smoothstep(0.45, 0.80, n1 * 0.72 + n1Detail * 0.28) * bandEnv1;
+          // 2) 中高空透亮卷云轻缕（淡雅水彩笔触，绝不喧宾夺主）
+          float bandEnv2 = smoothstep(0.14, 0.24, d.y) * (1.0 - smoothstep(0.31, 0.46, d.y));
+          float n2 = fbmSky(horRing * 3.85 + vec2(-d.y * 6.4 + 4.3, d.y * 5.6 - 2.1));
+          float wisp2 = smoothstep(0.50, 0.84, n2) * bandEnv2;
+          // 火山焦岩天穹（红>蓝且天顶偏暗）呈现炽热熔灰云纹；常日/攻城/森谷/荒漠呈现暖银金边霞云
+          float lavaSky = smoothstep(0.08, 0.34, horizonColor.r - horizonColor.b) * smoothstep(0.18, 0.06, topLum);
+          vec3 cloudTint = mix(
+            mix(horizonColor * 1.12, vec3(1.0, 0.98, 0.94), 0.36),
+            mix(sunColor, vec3(1.0, 0.68, 0.44), 0.42),
+            clamp(0.28 + 0.44 * azimGlow + 0.35 * duskWeight, 0.0, 0.92)
+          );
+          cloudTint = mix(cloudTint, mix(horizonColor * 1.28, sunColor, 0.52), lavaSky * 0.78);
+          float cloudVis = (1.0 - nightMask * 0.82) * clamp(0.62 + sunGlow * 0.75, 0.40, 1.0);
+          col = mix(col, cloudTint, clamp(wisp1 * 0.28 + wisp2 * 0.16, 0.0, 0.34) * cloudVis);
+          // 迎光云带边缘一抹纤细暖阳金晕（日向强化空气感）
+          col += sunColor * (wisp1 * 0.11 + wisp2 * 0.06) * azimGlow * (0.45 + 0.55 * duskWeight) * cloudVis;
+        }
+        // 太阳大气散射光晕（柔和外晕 + 璀璨日核）
+        float sDot = max(dot(d, sDir), 0.0);
+        float halo = pow(sDot, 7.0) * 0.24 + pow(sDot, 42.0) * 0.46;
+        col += sunColor * halo * sunGlow;
+        // 深夜高天顶星尘微辉与淡银河薄纱（仅在深蓝寒夜触发，白昼/黄昏/火山红天 100% 为零！）
         if (nightMask > 0.001 && d.y > 0.22) {
           float zenith = smoothstep(0.22, 0.60, d.y);
           vec2 skyP = d.xz / (d.y + 0.42);
@@ -540,28 +586,42 @@ export function makePortalVortexMaterial(colorHex = 0x38bdf8, accentHex = 0xc084
         float r = length(p);
         if (r > 1.0) discard;
         float ang = atan(p.y, p.x);
-        // 基础能量涡流 + 双臂星界螺旋尘带（Dual-arm arcane spiral dust streaks）
+        // 双臂银河星界螺旋主涡流 + 反向外层奥术环纹（Luminous dual-arm galactic swirl depth）
+        float logR = log(r + 0.085);
         float swirl = sin(ang * 4.0 + r * 11.0 - uTime * 3.8) * 0.5 + 0.5;
-        float ring = sin(r * 16.0 - uTime * 4.5) * 0.5 + 0.5;
-        float armA = pow(0.5 + 0.5 * sin(ang * 2.0 + log(r + 0.08) * 7.2 - uTime * 3.2), 3.0);
-        float armB = pow(0.5 + 0.5 * sin(ang * 2.0 + 3.14159 + r * 13.5 - uTime * 4.1), 4.0);
-        float spiralDust = (armA * 0.72 + armB * 0.52) * smoothstep(0.08, 0.35, r) * (1.0 - smoothstep(0.76, 0.98, r));
-        // 沿螺旋旋入的极坐标星尘晶点
-        vec2 sUv = vec2((ang / 6.28318 + 0.5) * 14.0 + r * 3.6 - uTime * 0.52, r * 7.0 - uTime * 0.9);
-        vec2 sCell = floor(sUv);
+        float ring = sin(r * 17.0 - uTime * 4.4) * 0.5 + 0.5;
+        float armA = pow(0.5 + 0.5 * sin(ang * 2.0 + logR * 7.6 - uTime * 3.1), 2.8);
+        float armB = pow(0.5 + 0.5 * sin(ang * 2.0 + 3.14159 + logR * 6.8 + r * 5.2 - uTime * 3.9), 3.6);
+        float outerHalo = exp(-pow((r - 0.72) * 7.5, 2.0)) * (0.65 + 0.35 * sin(ang * 8.0 + uTime * 2.6));
+        float spiralEnv = smoothstep(0.06, 0.30, r) * (1.0 - smoothstep(0.70, 0.96, r));
+        float spiralDust = (armA * 0.78 + armB * 0.62) * spiralEnv;
+        // 零接缝周期极坐标星尘晶点（mod 14 / mod 22 彻底消除 ±π 角度接缝！）
+        float angNorm = ang / 6.2831853 + 0.5;
+        vec2 sUv = vec2(angNorm * 14.0 + r * 3.4 - uTime * 0.48, r * 7.2 - uTime * 0.88);
+        vec2 sCell = vec2(mod(floor(sUv.x), 14.0), floor(sUv.y));
         vec2 sLoc = fract(sUv) - 0.5;
         float sRnd = hashSpark(sCell);
-        float dustSpark = smoothstep(0.24, 0.04, length(sLoc)) * step(0.55, sRnd) * (0.5 + 0.5 * sin(uTime * 5.0 + sRnd * 12.566));
+        vec2 sOff = (vec2(sRnd, fract(sRnd * 19.3)) - 0.5) * 0.44;
+        float spark1 = smoothstep(0.24, 0.03, length(sLoc - sOff)) * step(0.52, sRnd) * (0.55 + 0.45 * sin(uTime * 5.0 + sRnd * 12.566));
+        vec2 s2Uv = vec2(angNorm * 22.0 - r * 2.8 + uTime * 0.34, r * 11.0 - uTime * 1.15);
+        vec2 s2Cell = vec2(mod(floor(s2Uv.x), 22.0), floor(s2Uv.y));
+        vec2 s2Loc = fract(s2Uv) - 0.5;
+        float s2Rnd = hashSpark(s2Cell + vec2(9.1, 4.7));
+        float spark2 = smoothstep(0.18, 0.02, length(s2Loc)) * step(0.64, s2Rnd) * (0.55 + 0.45 * sin(uTime * 6.2 + s2Rnd * 18.85));
+        float dustSpark = (spark1 + spark2 * 0.55) * spiralEnv;
         // 结晶星核六芒闪辉（Crystalline core shimmer）
-        float core = 1.0 - smoothstep(0.0, 0.42, r);
-        float crystalStar = pow(max(0.0, cos(ang * 6.0 - uTime * 2.4)), 6.0) * core * 0.52;
-        float corePulse = pow(core, 1.8) * (0.76 + 0.24 * sin(uTime * 4.8));
-        float edge = 1.0 - smoothstep(0.68, 1.0, r);
-        vec3 baseCol = mix(uColorA, uColorB, clamp(swirl * 0.62 + ring * 0.22 + armA * 0.28, 0.0, 1.0));
-        vec3 col = baseCol + mix(uColorB, vec3(0.95, 0.98, 1.0), 0.65) * (spiralDust * 0.48 + dustSpark * 0.65)
-                 + vec3(0.68, 0.78, 0.88) * (corePulse + crystalStar);
-        float alpha = edge * (0.40 + 0.42 * swirl + 0.28 * spiralDust + 0.28 * core + 0.22 * crystalStar + 0.24 * dustSpark);
-        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.96));
+        float core = 1.0 - smoothstep(0.0, 0.44, r);
+        float crystalStar = pow(max(0.0, cos(ang * 6.0 - uTime * 2.4)), 6.0) * core * 0.56;
+        float corePulse = pow(core, 1.75) * (0.78 + 0.22 * sin(uTime * 4.6));
+        // 丝滑径向 C1 边缘羽化（r=0.98 前完全归零，零硬切圆边！）
+        float edge = pow(1.0 - smoothstep(0.54, 0.98, r), 1.45);
+        vec3 baseCol = mix(uColorA, uColorB, clamp(swirl * 0.54 + ring * 0.20 + armB * 0.36, 0.0, 1.0));
+        vec3 col = baseCol
+                 + mix(uColorA, vec3(0.96, 0.99, 1.0), 0.58) * (armA * spiralEnv * 0.42 + outerHalo * 0.26)
+                 + mix(uColorB, vec3(0.98, 0.95, 1.0), 0.62) * (armB * spiralEnv * 0.36 + dustSpark * 0.72)
+                 + vec3(0.76, 0.86, 0.98) * (corePulse + crystalStar);
+        float alpha = edge * (0.36 + 0.38 * swirl + 0.32 * spiralDust + 0.20 * outerHalo + 0.30 * core + 0.24 * crystalStar + 0.26 * dustSpark);
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
       }
     `,
   });
