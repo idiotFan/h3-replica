@@ -3456,6 +3456,9 @@ function togglePhotoMode(force = null) {
     ui.closeSpellMenu();
     ui.clearStackHoverPreview();
     ui.hideTooltip();
+    world?.setHoverTile?.(null);
+    world?.hidePath?.();
+    ui.hideTooltip();
   } else if (state.mode === 'battle' && battle) {
     const showTac = !battle.activeSpell && battle.round === 1 && !battle.anyActionTaken && !battle.over && !battle.autoBattle && !battle.busy && battle.active?.side === 0;
     ui.setTacticsRibbonVisible(showTac, !!battle.tacticsSelected);

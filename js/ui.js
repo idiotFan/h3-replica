@@ -182,17 +182,20 @@ export class UI {
     if (sp) {
       const renderScen = () => {
         const cleared = getProfile().clearedScenarios || {};
-        sp.innerHTML = Object.values(SCENARIOS).map(sc => `
-          <div class="pick-card ${this.selectedScenario === sc.id ? 'selected' : ''}" data-scen="${sc.id}">
-            <div class="pick-name">${icon(sc.id === 'ashen' ? 'fire' : sc.id === 'twin_crowns' ? 'crown' : sc.id === 'skirmish' ? 'speed' : 'map', 14)}${i18nT('scen.' + sc.id, sc.name)}${cleared[sc.id] ? ' <small style="color:#fde047;margin-left:auto">👑</small>' : ''}</div>
+        sp.innerHTML = Object.values(SCENARIOS).map(sc => {
+          const isSel = this.selectedScenario === sc.id;
+          const icoKey = sc.id === 'ashen' ? 'fire' : sc.id === 'twin_crowns' ? 'crown' : sc.id === 'skirmish' ? 'speed' : 'map';
+          return `<div class="pick-card pick-scen-card ${isSel ? 'selected' : ''}" data-scen="${sc.id}">
+            <div class="pick-name"><span class="pick-scen-orb is-${sc.id}">${icon(icoKey, 13)}</span><span>${i18nT('scen.' + sc.id, sc.name)}</span>${cleared[sc.id] ? ' <small class="pick-crown-badge">👑</small>' : (isSel ? ' <small class="pick-sel-mark">✦</small>' : '')}</div>
             <div class="pick-tag">${cleared[sc.id] ? (getLang() === 'en' ? `Cleared · Best ${cleared[sc.id]}d` : `已通关 · 最佳 ${cleared[sc.id]} 天`) : i18nT('scentag.' + sc.id, sc.tag)}</div>
-          </div>`).join('');
+          </div>`;
+        }).join('');
         const cur = SCENARIOS[this.selectedScenario] || SCENARIOS.classic;
         if (sd) sd.textContent = getLang() === 'en'
           ? i18nT('scendesc.' + cur.id, cur.desc)
           : `${cur.desc} 目标：${cur.objective}`;
         sp.querySelectorAll('[data-scen]').forEach(el => {
-          el.onclick = () => { this.selectedScenario = el.dataset.scen; renderScen(); };
+          el.onclick = () => { playRichSfx('ui_tab'); this.selectedScenario = el.dataset.scen; renderScen(); };
         });
       };
       renderScen();
@@ -200,16 +203,18 @@ export class UI {
     const cp = $('class-picker'), cd = $('class-desc');
     if (cp) {
       const renderCls = () => {
-        cp.innerHTML = Object.values(HERO_CLASSES).map(hc => `
-          <div class="pick-card ${this.selectedClass === hc.id ? 'selected' : ''}" data-cls="${hc.id}">
+        cp.innerHTML = Object.values(HERO_CLASSES).map(hc => {
+          const isSel = this.selectedClass === hc.id;
+          return `<div class="pick-card pick-hero-card ${isSel ? 'selected' : ''}" data-cls="${hc.id}">
             <div class="pick-hero-row">
-              ${heroPortrait(hc.id, 32)}
-              <div>
-                <div class="pick-name">${i18nT('cls.' + hc.id, hc.name.split(' · ')[0])}</div>
+              <span class="pick-portrait-ring ${isSel ? 'is-sel' : ''}">${heroPortrait(hc.id, 34)}</span>
+              <div class="pick-hero-meta">
+                <div class="pick-name">${i18nT('cls.' + hc.id, hc.name.split(' · ')[0])}${isSel ? ' <small class="pick-sel-mark">✦</small>' : ''}</div>
                 <div class="pick-tag">${i18nT('clstag.' + hc.id, hc.name.split(' · ')[1] || hc.title)}</div>
               </div>
             </div>
-          </div>`).join('');
+          </div>`;
+        }).join('');
         const cur = HERO_CLASSES[this.selectedClass] || HERO_CLASSES.paladin;
         if (cd) {
           if (getLang() === 'en') {
@@ -220,7 +225,7 @@ export class UI {
           }
         }
         cp.querySelectorAll('[data-cls]').forEach(el => {
-          el.onclick = () => { this.selectedClass = el.dataset.cls; renderCls(); };
+          el.onclick = () => { playRichSfx('ui_tab'); this.selectedClass = el.dataset.cls; renderCls(); };
         });
       };
       renderCls();
@@ -232,6 +237,7 @@ export class UI {
           <button type="button" class="mut-pill ${this.selectedMutators.has(m.id) ? 'active' : ''}" data-mut="${m.id}" title="${m.desc}">${i18nT('mut.' + m.id, m.name)}</button>`).join('');
         mp.querySelectorAll('[data-mut]').forEach(el => {
           el.onclick = () => {
+            playRichSfx('ui_tab');
             const k = el.dataset.mut;
             if (this.selectedMutators.has(k)) this.selectedMutators.delete(k);
             else this.selectedMutators.add(k);
@@ -883,7 +889,7 @@ export class UI {
     }
   }
 
-  /** 新周星象宣谕仪式感横幅（经典 H3 星象播报，非阻塞，3.8s 优雅淡出） */
+  /** 新周星象宣谕仪式感横幅（经典 H3 星象播报 + 元素天象纹章与色彩主题，非阻塞，3.8s 优雅淡出） */
   showWeekBanner(weekEvent, day = 8) {
     if (!weekEvent || typeof document === 'undefined') return null;
     if (document.body?.classList.contains('photo-mode')) return null;
@@ -892,19 +898,29 @@ export class UI {
     clearTimeout(this._weekBannerRmTimer);
     const month = Math.floor((Math.max(1, day) - 1) / 28) + 1;
     const week = Math.floor(((Math.max(1, day) - 1) % 28) / 7) + 1;
-    const iconMap = {
-      harvest: '🌾', griffin: '🦅', arcane: '🔮', valor: '⚔',
-      fortune: '🍀', march: '🐎', conscript: '🛡', archangel: '☀', alchemy: '⚗',
+    const themeMap = {
+      harvest:   { glyph: '🌾', ico: 'gold',   theme: 'wb-theme-gold' },
+      griffin:   { glyph: '🦅', ico: 'air',    theme: 'wb-theme-sky' },
+      arcane:    { glyph: '🔮', ico: 'magic',  theme: 'wb-theme-arcane' },
+      valor:     { glyph: '⚔',  ico: 'sword',  theme: 'wb-theme-crimson' },
+      fortune:   { glyph: '🍀', ico: 'star',   theme: 'wb-theme-emerald' },
+      march:     { glyph: '🐎', ico: 'move',   theme: 'wb-theme-sky' },
+      conscript: { glyph: '🛡', ico: 'shield', theme: 'wb-theme-crimson' },
+      archangel: { glyph: '☀',  ico: 'crown',  theme: 'wb-theme-gold' },
+      alchemy:   { glyph: '⚗',  ico: 'water',  theme: 'wb-theme-arcane' },
     };
-    const glyph = iconMap[weekEvent.id] || '✦';
+    const meta = themeMap[weekEvent.id] || { glyph: '✦', ico: 'star', theme: 'wb-theme-gold' };
     const kicker = i18nT('week.kicker', '星象宣谕 · 第 {m} 月 第 {w} 周')
       .replace('{m}', String(month)).replace('{w}', String(week));
     const d = document.createElement('div');
     d.id = 'week-banner';
+    d.className = meta.theme;
+    d.dataset.weekTheme = meta.theme;
     d.setAttribute('role', 'status');
     d.innerHTML = `
+      <div class="wb-crest-orb">${icon(meta.ico, 20)}</div>
       <div class="wb-kicker">✦ ${kicker} ✦</div>
-      <div class="wb-title"><span>${glyph}</span><span>${weekEvent.name}</span><span>${glyph}</span></div>
+      <div class="wb-title"><span>${meta.glyph}</span><span>${weekEvent.name}</span><span>${meta.glyph}</span></div>
       <div class="wb-orn"></div>
       <div class="wb-desc">${weekEvent.desc || ''}</div>`;
     document.body.appendChild(d);
@@ -2675,7 +2691,7 @@ export class UI {
   _renderTacticalMedals(meta = null, totalLost = 0) {
     const en = getLang() === 'en';
     const tac = (meta && typeof meta === 'object')
-      ? (meta.tactics || meta.meta?.tactics || null)
+      ? (meta.tactics || meta.tacticsStats || meta.meta?.tactics || null)
       : null;
     const isWin = meta ? (meta.win !== false) : false;
     const medals = [];
@@ -2711,6 +2727,22 @@ export class UI {
         tip: en ? `Breached ${n} fortress wall segment(s)` : `攻城投石车轰塌 ${n} 段敌城石墙`,
       });
     }
+    if (tac && (tac.luckyStrikes || 0) > 0) {
+      const n = tac.luckyStrikes;
+      medals.push({
+        id: 'luck', cls: 'br-medal-luck',
+        label: `${i18nT('br.medal.luck', '🍀 幸运暴击')}${n > 1 ? ` ×${n}` : ''}`,
+        tip: en ? `Triggered ${n} double-damage Lucky Strike(s)` : `本战触发 ${n} 次幸运双倍暴击！`,
+      });
+    }
+    if (meta && ((meta.revived || 0) > 0 || (meta.healed || 0) >= 60)) {
+      const rv = meta.revived || 0;
+      medals.push({
+        id: 'revive', cls: 'br-medal-revive',
+        label: `${i18nT('br.medal.revive', '✚ 圣光复苏')}${rv > 0 ? ` +${rv}` : ''}`,
+        tip: en ? `Healed ${meta.healed || 0} HP${rv ? ` & revived ${rv} troop(s)` : ''}` : `累计圣光治疗 ${meta.healed || 0} 生命${rv ? `并复活 ${rv} 名士兵` : ''}`,
+      });
+    }
     if (meta && totalLost === 0 && isWin) {
       medals.push({
         id: 'flawless', cls: 'br-medal-flawless',
@@ -2737,10 +2769,14 @@ export class UI {
     const { medals, medalsHtml } = this._renderTacticalMedals(meta, totalLost);
     const mvpHtml = mvp ? `
       <div class="br-mvp-spotlight">
-        <div class="br-mvp-ico">${unitBadge(mvp.type, 34)}</div>
+        <div class="br-mvp-ico br-mvp-medallion">
+          <span class="br-mvp-crown-dot" aria-hidden="true">👑</span>
+          ${unitBadge(mvp.type, 36)}
+        </div>
         <div class="br-mvp-meta">
           <div class="br-mvp-kicker">${i18nT('br.mvp', '👑 全场 MVP')}</div>
           <div class="br-mvp-name">${unitName(mvp.type, mvp.name)} <small>${en ? `Alive ${mvp.end}/${mvp.start}` : `存活 ${mvp.end}/${mvp.start}`}${mvp.lost ? ` <span class="br-lost">(-${mvp.lost})</span>` : ` <span class="br-safe">(${en ? 'No Loss' : '零伤亡'})</span>`}</small></div>
+          <div class="br-mvp-share-track"><div class="br-mvp-share-fill" style="width:${Math.max(8, mvpShare)}%"></div></div>
         </div>
         <div class="br-mvp-stat">
           <b>${mvp.dmg || 0}</b>
@@ -4814,75 +4850,79 @@ export class UI {
     render();
   }
 
-  // ---------- 快捷键速查浮层（F1 随时唤出，支持中英双语） ----------
+  // ---------- 快捷键速查浮层（F1 随时唤出，浮雕中世纪键帽 <kbd> 双栏速查 + 手柄键位） ----------
   openHotkeyCheatsheet() {
+    playUiSfx('scroll_open');
     const en = getLang() === 'en';
+    const keysHtml = (arr) => arr.map(k => `<kbd class="hk-key">${k}</kbd>`).join('<span class="hk-sep">/</span>');
     const mapRows = en ? [
-      [`<b>${i18nT('cam.orbitKey', 'WASD / Q·E')}</b>`, i18nT('cam.orbitDesc', 'Smooth Camera Pan / Q & E Orbit Rotation')],
-      ['<b>C</b> / Click Castle', 'Enter Castle (Panorama / Build / Recruit / Tavern)'],
-      ['<b>H</b>', 'Hero Sheet, Skills, Relic Sets & Army Split'],
-      ['<b>M</b>', 'Adventure Magic (Town Portal / Eagle Eye / Dim. Door)'],
-      ['<b>T</b>', 'Interactive Full-Screen Strategic World Map'],
-      ['<b>K</b> / <b>B</b>', 'Kingdom Overview & Chronicle / Encyclopedia Codex'],
-      ['<b>Tab / 1-3 / N</b>', 'Switch Active Hero / Jump to Next Ready Hero'],
-      ['<b>G / Z / Space</b>', 'Resume Route / Undo Last Step / End Turn'],
-      ['<b>Home / Long-Press</b>', 'Center on Castle / Toggle Golden Map Bookmark'],
-      ['<b>P</b>', 'Pure Photo Mode (Hide HUD for Steam Screenshots)'],
+      [['WASD', 'Q·E'], i18nT('cam.orbitDesc', 'Smooth Camera Pan / Q & E Orbit Rotation')],
+      [['C'], 'Enter Castle (Panorama / Build / Recruit / Tavern)'],
+      [['H'], 'Hero Sheet, Skills, Relic Sets & Army Split'],
+      [['M'], 'Adventure Magic (Town Portal / Eagle Eye / Dim. Door)'],
+      [['T'], 'Interactive Full-Screen Strategic World Map'],
+      [['K', 'B'], 'Kingdom Overview & Chronicle / Encyclopedia Codex'],
+      [['Tab', '1-3', 'N'], 'Switch Active Hero / Jump to Next Ready Hero'],
+      [['G', 'Z', 'Space'], 'Resume Route / Undo Last Step / End Turn'],
+      [['Home', 'Hold'], 'Center on Castle / Toggle Golden Map Bookmark'],
+      [['P'], 'Pure Photo Mode (Hide HUD for Steam Screenshots)'],
     ] : [
-      [`<b>${i18nT('cam.orbitKey', 'WASD / Q·E')}</b>`, i18nT('cam.orbitDesc', '平滑平移镜头 / Q·E 键丝滑环绕旋转视角')],
-      ['<b>C</b> / 点击城堡', '进入城堡（全景/建设/招兵/酒馆）'],
-      ['<b>H</b>', '英雄档案、技能、宝物套装与分兵'],
-      ['<b>M</b>', '战略冒险法术（回城术/苍鹰视野）'],
-      ['<b>T</b>', '全屏交互式战略世界沙盘'],
-      ['<b>K</b> / <b>B</b>', '王国总览与编年史 / 百科图鉴'],
-      ['<b>Tab / 1-3 / N</b>', '切换多英雄 / 跳至有移动力英雄'],
-      ['<b>G / Z / 空格</b>', '继续跨日预设路线 / 撤销上步 / 结束回合'],
-      ['<b>Home / 长按</b>', '镜头回城 / 标记或取消金色书签'],
-      ['<b>P</b>', '纯净摄影模式（隐藏 HUD 截 Steam 壁纸）'],
+      [['WASD', 'Q·E'], i18nT('cam.orbitDesc', '平滑平移镜头 / Q·E 键丝滑环绕旋转视角')],
+      [['C', '点城'], '进入城堡（全景/建设/招兵/酒馆）'],
+      [['H'], '英雄档案、技能、宝物套装与分兵'],
+      [['M'], '战略冒险法术（回城术/苍鹰视野）'],
+      [['T'], '全屏交互式战略世界沙盘'],
+      [['K', 'B'], '王国总览与编年史 / 百科图鉴'],
+      [['Tab', '1-3', 'N'], '切换多英雄 / 跳至有移动力英雄'],
+      [['G', 'Z', '空格'], '继续跨日预设路线 / 撤销上步 / 结束回合'],
+      [['Home', '长按'], '镜头回城 / 标记或取消金色书签'],
+      [['P'], '纯净摄影模式（隐藏 HUD 截 Steam 壁纸）'],
     ];
     const batRows = en ? [
-      [`<b>${i18nT('hk.tacticsKey', 'R1 Click Ally')}</b>`, i18nT('hk.tacticsDesc', 'Pre-battle Tactics: Swap allies or move to cols 1–2 · Flanking +12%')],
-      ['<b>Hover Enemy Hex</b>', 'Pick Melee Approach Angle (Charge / Flanking / Breath)'],
-      ['<b>W</b> / <b>D</b>', 'Wait (Act Later) / Defend (+30% DEF)'],
-      ['<b>S</b> / <b>E</b>', 'Open Spellbook / Cast Hero Class Ultimate'],
-      ['<b>A</b> / <b>Q</b>', 'Toggle AI Auto-Battle / Instant Quick Resolve'],
-      ['<b>I</b> / <b>RMB Unit</b>', 'Inspect Live Stack Stats, Sets & Damage Totals'],
-      ['<b>V</b> / <b>L</b> / <b>T</b>', 'Cycle 3 Camera Angles / Combat Log / Danger Zone'],
-      ['<b>1-9</b> / <b>1-3</b>', 'Quick-Cast Spells · Quick-Pick Level/Roguelite Cards'],
-      ['<b>F</b> / <b>R</b> / <b>Enter</b>', '1x-3x Speed / Retreat / Quick-Confirm Modal'],
+      [['R1 Click'], i18nT('hk.tacticsDesc', 'Pre-battle Tactics: Swap allies or move to cols 1–2 · Flanking +12%')],
+      [['Hover'], 'Pick Melee Approach Angle (Charge / Flanking / Breath)'],
+      [['W', 'D'], 'Wait (Act Later) / Defend (+30% DEF)'],
+      [['S', 'E'], 'Open Spellbook / Cast Hero Class Ultimate'],
+      [['A', 'Q'], 'Toggle AI Auto-Battle / Instant Quick Resolve'],
+      [['I', 'RMB'], 'Inspect Live Stack Stats, Sets & Damage Totals'],
+      [['V', 'L', 'T'], 'Cycle 3 Camera Angles / Combat Log / Danger Zone'],
+      [['1-9', '1-3'], 'Quick-Cast Spells · Quick-Pick Level/Roguelite Cards'],
+      [['F', 'R', 'Enter'], '1x-3x Speed / Retreat / Quick-Confirm Modal'],
     ] : [
-      [`<b>${i18nT('hk.tacticsKey', '首回合点友军')}</b>`, i18nT('hk.tacticsDesc', '战前战术布阵：自由换位或调整至前两列 · 侧翼近战触发夹击+12%')],
-      ['<b>悬停敌军方位</b>', '选择不同切入格（触发冲锋 / 夹击包抄+12% / 躲龙息）'],
-      ['<b>W</b> / <b>D</b>', '等待后置行动 / 磐石防御'],
-      ['<b>S</b> / <b>E</b>', '打开战斗魔法书 / 发动英雄绝技'],
-      ['<b>A</b> / <b>Q</b>', '切换 AI 自动战斗 / 一键即时速战'],
-      ['<b>I</b> / <b>右键部队</b>', '查看部队实时战术档案、套装与输出统计'],
-      ['<b>V</b> / <b>L</b> / <b>T</b>', '切换 3 档镜头 / 战斗日志 / 全局敌军危险域'],
-      ['<b>1-9</b> / <b>1-3</b>', '魔法书/冒险魔法速施 · 升级/肉鸽/奇遇速选'],
-      ['<b>F</b> / <b>R</b> / <b>Enter</b>', '1x-3x 变速 / 战术撤退 / 弹窗快捷确认'],
+      [['首回合点友'], i18nT('hk.tacticsDesc', '战前战术布阵：自由换位或调整至前两列 · 侧翼近战触发夹击+12%')],
+      [['悬停方位'], '选择不同切入格（触发冲锋 / 夹击包抄+12% / 躲龙息）'],
+      [['W', 'D'], '等待后置行动 / 磐石防御 (+30% 防)'],
+      [['S', 'E'], '打开战斗魔法书 / 发动英雄绝技'],
+      [['A', 'Q'], '切换 AI 自动战斗 / 一键即时速战'],
+      [['I', '右键'], '查看部队实时战术档案、套装与输出统计'],
+      [['V', 'L', 'T'], '切换 3 档镜头 / 战斗日志 / 全局敌军危险域'],
+      [['1-9', '1-3'], '魔法书/冒险魔法速施 · 升级/肉鸽/奇遇速选'],
+      [['F', 'R', 'Enter'], '1x-3x 变速 / 战术撤退 / 弹窗快捷确认'],
     ];
-    const renderRows = rows => rows.map(([k, v]) => `<div class="wm-leg-row"><span>${k}</span><span>${v}</span></div>`).join('');
+    const renderRows = rows => rows.map(([ks, v]) =>
+      `<div class="hk-row"><span class="hk-keys">${keysHtml(ks)}</span><span class="hk-desc">${v}</span></div>`
+    ).join('');
     this.openModal(
       `<div class="modal-title">${icon('book', 20)} ${i18nT('hk.title', '快捷键与核心机制速查 (F1)')}</div>
-       <div class="hero-sheet-grid">
-         <div class="panel-box">
-           <h3>${en ? 'World Map Strategic Commands' : '大地图战略指令'}</h3>
-           <div class="wm-legend">${renderRows(mapRows)}</div>
+       <div class="hero-sheet-grid hk-grid">
+         <div class="panel-box hk-panel">
+           <h3>${icon('map', 14)} ${en ? 'World Map Strategic Commands' : '大地图战略指令'}</h3>
+           <div class="hk-list">${renderRows(mapRows)}</div>
          </div>
-         <div class="panel-box">
-           <h3>${en ? 'Hex Battlefield Tactical Commands' : '六角战场战术指令'}</h3>
-           <div class="wm-legend">${renderRows(batRows)}</div>
+         <div class="panel-box hk-panel">
+           <h3>${icon('sword', 14)} ${en ? 'Hex Battlefield Tactical Commands' : '六角战场战术指令'}</h3>
+           <div class="hk-list">${renderRows(batRows)}</div>
          </div>
        </div>
-       <div class="panel-box" style="margin-top:10px">
-         <h3>${en ? '🎮 Native Steam Deck / Xbox Controller Controls' : '🎮 Steam Deck / Xbox 手柄原生操控'}</h3>
-         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:11.5px;color:var(--text-mid)">
+       <div class="panel-box hk-pad-panel" style="margin-top:10px">
+         <h3>🎮 ${en ? 'Native Steam Deck / Xbox Controller Controls' : 'Steam Deck / Xbox 手柄原生操控'}</h3>
+         <div class="hk-pad-grid">
            <div>${en
-             ? '<b style="color:var(--gold)">World Map:</b> L-Stick Pan · <b>R-Stick</b> Orbit/Zoom · <b>X</b> Castle · <b>Y</b> End Turn · <b>LT/RT</b> Magic/Hero · <b>LB/RB</b> Cycle Hero'
-             : '<b style="color:var(--gold)">大地图：</b>左摇杆移镜 · <b>右摇杆</b>旋转/缩放 · <b>X</b>城堡 · <b>Y</b>结束回合 · <b>LT/RT</b>魔法/英雄 · <b>LB/RB</b>切英雄'}</div>
+             ? '<b style="color:var(--gold)">World Map:</b> <kbd class="hk-pad">L-Stick</kbd> Pan · <kbd class="hk-pad">R-Stick</kbd> Orbit · <kbd class="hk-pad">X</kbd> Castle · <kbd class="hk-pad">Y</kbd> End Turn · <kbd class="hk-pad">LT/RT</kbd> Magic/Hero · <kbd class="hk-pad">LB/RB</kbd> Hero'
+             : '<b style="color:var(--gold)">大地图：</b><kbd class="hk-pad">左摇杆</kbd> 移镜 · <kbd class="hk-pad">右摇杆</kbd> 旋转 · <kbd class="hk-pad">X</kbd> 城堡 · <kbd class="hk-pad">Y</kbd> 结束回合 · <kbd class="hk-pad">LT/RT</kbd> 魔法/英雄 · <kbd class="hk-pad">LB/RB</kbd> 切英雄'}</div>
            <div>${en
-             ? '<b style="color:var(--gold)">Hex Battle:</b> <b>Y</b> Wait · <b>X</b> Defend · <b>LT</b> Spells · <b>RT</b> Ultimate · <b>LB/RB</b> Cam/Speed · <b>Start</b> Auto · <b>B</b> Back/Settings'
-             : '<b style="color:var(--gold)">六角战场：</b><b>Y</b>等待 · <b>X</b>防御 · <b>LT</b>魔法书 · <b>RT</b>绝技 · <b>LB/RB</b>切视角/变速 · <b>Start</b>自动战斗 · <b>B</b>返回/设置'}</div>
+             ? '<b style="color:var(--gold)">Hex Battle:</b> <kbd class="hk-pad">Y</kbd> Wait · <kbd class="hk-pad">X</kbd> Defend · <kbd class="hk-pad">LT</kbd> Spells · <kbd class="hk-pad">RT</kbd> Ult · <kbd class="hk-pad">LB/RB</kbd> Cam/Speed · <kbd class="hk-pad">Start</kbd> Auto · <kbd class="hk-pad">B</kbd> Back'
+             : '<b style="color:var(--gold)">六角战场：</b><kbd class="hk-pad">Y</kbd> 等待 · <kbd class="hk-pad">X</kbd> 防御 · <kbd class="hk-pad">LT</kbd> 魔法书 · <kbd class="hk-pad">RT</kbd> 绝技 · <kbd class="hk-pad">LB/RB</kbd> 视角/变速 · <kbd class="hk-pad">Start</kbd> 自动 · <kbd class="hk-pad">B</kbd> 返回'}</div>
          </div>
        </div>
        <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button></div>`
@@ -4890,7 +4930,7 @@ export class UI {
     $('btn-close-modal').onclick = () => this.closeModal();
   }
 
-  // ---------- 设置与多槽位存档（全量中英双语即时热切换） ----------
+  // ---------- 设置与多槽位存档（典藏版分组面板 + 全量中英双语即时热切换） ----------
   openSettings(opts) {
     const { muted, quality, volumes, dayLocked, uiScale, colorblind, ironman, slots, onMute, onVolume, onQuality, onDayLock, onUiScale, onColorblind, onSaveSlot, onLoadSlot, onReturnTitle, onExport, onImport, onLangChange } = opts;
     const en = getLang() === 'en';
@@ -4907,72 +4947,83 @@ export class UI {
           ? ({ easy: 'Easy', normal: 'Normal', hard: 'Hard' }[m.diff] || 'Normal')
           : ({ easy: '简单', normal: '普通', hard: '困难' }[m.diff] || '普通')) : '';
         const info = m
-          ? `<span style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap">${heroPortrait(m.classId || 'paladin', 18)} <b>${en ? `Slot ${sl.slot}` : `槽位 ${sl.slot}`}</b> · <span style="color:var(--gold)">${scName}</span> · ${m.heroName || (en ? 'Hero' : '英雄')} Lv.${m.level} · ${en ? `Day ${m.day}` : `第 ${m.day} 天`} <small style="color:var(--text-dim)">[${diffLbl}${m.mutators ? `·✦${m.mutators}` : ''}] ${m.date}</small></span>`
-          : `<span><b>${en ? `Slot ${sl.slot}` : `槽位 ${sl.slot}`}</b>: <i style="color:var(--text-dim)">${en ? 'Empty' : '空存档'}</i></span>`;
+          ? `<div class="slot-meta-wrap"><span class="slot-ava-ring">${heroPortrait(m.classId || 'paladin', 26)}</span><div class="slot-meta-txt"><div class="slot-head-line"><b>${en ? `Slot ${sl.slot}` : `槽位 ${sl.slot}`}</b><span class="slot-scen-pill">${scName}</span><span class="slot-day-pill">${en ? `Day ${m.day}` : `第 ${m.day} 天`}</span></div><div class="slot-sub-line">${m.heroName || (en ? 'Hero' : '英雄')} Lv.${m.level} · <small>[${diffLbl}${m.mutators ? `·✦${m.mutators}` : ''}] ${m.date}</small></div></div></div>`
+          : `<div class="slot-meta-wrap"><span class="slot-empty-orb">${sl.slot}</span><div class="slot-meta-txt"><b>${en ? `Slot ${sl.slot}` : `槽位 ${sl.slot}`}</b> <i style="color:var(--text-dim);font-size:11.5px">${en ? 'Empty Archive' : '空存档槽位'}</i></div></div>`;
         return `
-      <div class="slot-row">
+      <div class="slot-row slot-card ${m ? 'has-save' : ''}">
         ${info}
         <div style="display:flex;gap:6px;flex-shrink:0">
           <button class="btn-gold btn-sm" data-slot-save="${sl.slot}">${en ? 'Save' : '保存'}</button>
-          <button class="btn-gold btn-sm" data-slot-load="${sl.slot}" ${m ? '' : 'disabled'}>${en ? 'Load' : '读取'}</button>
+          <button class="btn-gold btn-sm ${m ? 'btn-primary' : ''}" data-slot-load="${sl.slot}" ${m ? '' : 'disabled'}>${en ? 'Load' : '读取'}</button>
         </div>
       </div>`;
       }).join('');
 
     this.openModal(
       `<div class="modal-title">${icon('gear', 20)} ${i18nT('set.title', '系统设置')}</div>
-       <div class="set-row">
-         <span>${i18nT('set.mute', '全局静音')}</span>
-         <button id="set-mute" class="btn-gold">${muted ? (en ? 'Muted' : '已静音') : (en ? 'Audio On' : '开启中')}</button>
-       </div>
-       <div class="set-row">
-         <span>${i18nT('set.vol', '主音量 / 音乐 / 音效')}</span>
-         <div class="set-q">
-           <label style="font-size:12px">${en ? 'All' : '主'} <input id="vol-master" class="vol-slider" type="range" min="0" max="100" value="${Math.round(v.master * 100)}"></label>
-           <label style="font-size:12px">${en ? 'BGM' : '乐'} <input id="vol-bgm" class="vol-slider" type="range" min="0" max="100" value="${Math.round(v.bgm * 100)}"></label>
-           <label style="font-size:12px">${en ? 'SFX' : '效'} <input id="vol-sfx" class="vol-slider" type="range" min="0" max="100" value="${Math.round(v.sfx * 100)}"></label>
-           <button id="btn-sfx-test" class="btn-gold btn-sm" type="button" title="${en ? 'Play victory fanfare to test volume' : '试听凯旋号角检验音量'}">${i18nT('set.sfxTest', '🔊 试听')}</button>
+       <div class="set-groups">
+         <div class="panel-box set-group-panel" data-set-group="audio">
+           <h3>🔊 ${i18nT('set.grp.audio', '音频与音量控制')}</h3>
+           <div class="set-row">
+             <span>${i18nT('set.mute', '全局静音')}</span>
+             <button id="set-mute" class="btn-gold ${muted ? '' : 'q-on'}">${muted ? (en ? 'Muted' : '已静音') : (en ? 'Audio On' : '开启中')}</button>
+           </div>
+           <div class="set-row">
+             <span>${i18nT('set.vol', '主音量 / 音乐 / 音效')}</span>
+             <div class="set-q">
+               <label style="font-size:12px">${en ? 'All' : '主'} <input id="vol-master" class="vol-slider" type="range" min="0" max="100" value="${Math.round(v.master * 100)}"></label>
+               <label style="font-size:12px">${en ? 'BGM' : '乐'} <input id="vol-bgm" class="vol-slider" type="range" min="0" max="100" value="${Math.round(v.bgm * 100)}"></label>
+               <label style="font-size:12px">${en ? 'SFX' : '效'} <input id="vol-sfx" class="vol-slider" type="range" min="0" max="100" value="${Math.round(v.sfx * 100)}"></label>
+               <button id="btn-sfx-test" class="btn-gold btn-sm" type="button" title="${en ? 'Play victory fanfare to test volume' : '试听凯旋号角检验音量'}">${i18nT('set.sfxTest', '🔊 试听')}</button>
+             </div>
+           </div>
          </div>
-       </div>
-       <div class="set-row">
-         <span>${i18nT('set.quality', '画面品质')}</span>
-         <div class="set-q">
-           <button data-q="high" class="btn-gold ${quality === 'high' ? 'q-on' : ''}">${en ? 'High (Shadows+Bloom)' : '高（阴影+泛光）'}</button>
-           <button data-q="medium" class="btn-gold ${quality === 'medium' ? 'q-on' : ''}">${en ? 'Medium' : '中（均衡）'}</button>
-           <button data-q="low" class="btn-gold ${quality === 'low' ? 'q-on' : ''}">${en ? 'Low (Eco)' : '低（省电流畅）'}</button>
+         <div class="panel-box set-group-panel" data-set-group="display">
+           <h3>🎨 ${i18nT('set.grp.display', '画面、语言与无障碍')}</h3>
+           <div class="set-row">
+             <span>${i18nT('set.quality', '画面品质')}</span>
+             <div class="set-q">
+               <button data-q="high" class="btn-gold ${quality === 'high' ? 'q-on' : ''}">${en ? 'High (Shadows+Bloom)' : '高（阴影+泛光）'}</button>
+               <button data-q="medium" class="btn-gold ${quality === 'medium' ? 'q-on' : ''}">${en ? 'Medium' : '中（均衡）'}</button>
+               <button data-q="low" class="btn-gold ${quality === 'low' ? 'q-on' : ''}">${en ? 'Low (Eco)' : '低（省电流畅）'}</button>
+             </div>
+           </div>
+           <div class="set-row">
+             <span>${i18nT('set.daylock', '昼夜循环')}</span>
+             <button id="set-daylock" class="btn-gold ${dayLocked ? 'q-on' : ''}">${dayLocked ? (en ? 'Always Clear Day' : '锁定晴朗白昼') : (en ? 'Auto Day / Night' : '自动昼夜流转')}</button>
+           </div>
+           <div class="set-row">
+             <span>界面语言 / Language</span>
+             <div class="set-q">
+               <button data-lang="zh" class="btn-gold ${!en ? 'q-on' : ''}">简体中文</button>
+               <button data-lang="en" class="btn-gold ${en ? 'q-on' : ''}">English</button>
+             </div>
+           </div>
+           <div class="set-row">
+             <span>${i18nT('set.cb', '无障碍配色（色盲高对比蓝/橙棋盘）')}</span>
+             <button id="set-colorblind" class="btn-gold ${colorblind ? 'q-on' : ''}">${colorblind ? (en ? 'Enabled (High Contrast)' : '已开启（高对比）') : (en ? 'Standard Fantasy' : '标准奇幻配色')}</button>
+           </div>
+           <div class="set-row">
+             <span>${i18nT('set.uiscale', '界面缩放（高分屏/掌机适配）')}</span>
+             <div class="set-q">
+               <button data-uisc="0.9" class="btn-gold ${sc === '0.9' ? 'q-on' : ''}">${en ? 'Compact 90%' : '紧凑 90%'}</button>
+               <button data-uisc="1" class="btn-gold ${sc === '1' ? 'q-on' : ''}">${en ? 'Normal 100%' : '标准 100%'}</button>
+               <button data-uisc="1.1" class="btn-gold ${sc === '1.1' ? 'q-on' : ''}">${en ? 'Large 110%' : '放大 110%'}</button>
+             </div>
+           </div>
          </div>
-       </div>
-       <div class="set-row">
-         <span>${i18nT('set.daylock', '昼夜循环')}</span>
-         <button id="set-daylock" class="btn-gold">${dayLocked ? (en ? 'Always Clear Day' : '锁定晴朗白昼') : (en ? 'Auto Day / Night' : '自动昼夜流转')}</button>
-       </div>
-       <div class="set-row">
-         <span>界面语言 / Language</span>
-         <div class="set-q">
-           <button data-lang="zh" class="btn-gold ${!en ? 'q-on' : ''}">简体中文</button>
-           <button data-lang="en" class="btn-gold ${en ? 'q-on' : ''}">English</button>
+         <div class="panel-box set-group-panel" data-set-group="saves">
+           <h3>💾 ${i18nT('set.grp.saves', '皇家档案与多槽位存档')}</h3>
+           ${slotRows ? `<div class="slot-list" style="margin-bottom:8px">${slotRows}</div>` : ''}
+           <div class="set-row" style="border-bottom:none;padding-bottom:2px">
+             <span>${i18nT('set.savefile', '存档文件')}</span>
+             <div class="set-q">
+               <button id="set-export" class="btn-gold">${i18nT('set.export', '导出 JSON')}</button>
+               <button id="set-import" class="btn-gold">${i18nT('set.import', '导入 JSON')}</button>
+             </div>
+             <input type="file" id="set-import-file" accept="application/json,.json" hidden>
+           </div>
          </div>
-       </div>
-       <div class="set-row">
-         <span>${i18nT('set.cb', '无障碍配色（色盲高对比蓝/橙棋盘）')}</span>
-         <button id="set-colorblind" class="btn-gold ${colorblind ? 'q-on' : ''}">${colorblind ? (en ? 'Enabled (High Contrast)' : '已开启（高对比）') : (en ? 'Standard Fantasy' : '标准奇幻配色')}</button>
-       </div>
-       <div class="set-row">
-         <span>${i18nT('set.uiscale', '界面缩放（高分屏/掌机适配）')}</span>
-         <div class="set-q">
-           <button data-uisc="0.9" class="btn-gold ${sc === '0.9' ? 'q-on' : ''}">${en ? 'Compact 90%' : '紧凑 90%'}</button>
-           <button data-uisc="1" class="btn-gold ${sc === '1' ? 'q-on' : ''}">${en ? 'Normal 100%' : '标准 100%'}</button>
-           <button data-uisc="1.1" class="btn-gold ${sc === '1.1' ? 'q-on' : ''}">${en ? 'Large 110%' : '放大 110%'}</button>
-         </div>
-       </div>
-       ${slotRows ? `<div style="margin-top:10px"><div class="setup-label">${en ? 'Manual Save Slots' : '手动存档槽位'}</div><div class="slot-list">${slotRows}</div></div>` : ''}
-       <div class="set-row" style="margin-top:6px">
-         <span>${i18nT('set.savefile', '存档文件')}</span>
-         <div class="set-q">
-           <button id="set-export" class="btn-gold">${i18nT('set.export', '导出 JSON')}</button>
-           <button id="set-import" class="btn-gold">${i18nT('set.import', '导入 JSON')}</button>
-         </div>
-         <input type="file" id="set-import-file" accept="application/json,.json" hidden>
        </div>
        <div style="text-align:center;font-size:11px;color:var(--text-dim);margin-top:8px;letter-spacing:.4px">
          ${en
@@ -4991,7 +5042,9 @@ export class UI {
     $('set-mute').onclick = () => {
       m = !m;
       onMute(m);
+      if (!m) playRichSfx('ui_tab');
       $('set-mute').textContent = m ? (en ? 'Muted' : '已静音') : (en ? 'Audio On' : '开启中');
+      $('set-mute').classList.toggle('q-on', !m);
     };
     const bindVol = (id, key) => {
       const el = $(id);
@@ -5007,6 +5060,7 @@ export class UI {
     const cbBtn = $('set-colorblind');
     if (cbBtn) cbBtn.onclick = () => {
       cb = !cb;
+      playRichSfx('ui_tab');
       onColorblind?.(cb);
       cbBtn.textContent = cb ? (en ? 'Enabled (High Contrast)' : '已开启（高对比）') : (en ? 'Standard Fantasy' : '标准奇幻配色');
       cbBtn.classList.toggle('q-on', cb);
@@ -5015,12 +5069,15 @@ export class UI {
     let dl = !!dayLocked;
     $('set-daylock').onclick = () => {
       dl = !dl;
+      playRichSfx('ui_tab');
       onDayLock?.(dl);
       $('set-daylock').textContent = dl ? (en ? 'Always Clear Day' : '锁定晴朗白昼') : (en ? 'Auto Day / Night' : '自动昼夜流转');
+      $('set-daylock').classList.toggle('q-on', dl);
     };
 
     this.els.modalBox.querySelectorAll('button[data-q]').forEach(btn => {
       btn.onclick = () => {
+        playRichSfx('ui_tab');
         curQ = btn.dataset.q;
         onQuality(curQ);
         this.els.modalBox.querySelectorAll('button[data-q]').forEach(b => b.classList.toggle('q-on', b === btn));
@@ -5028,6 +5085,7 @@ export class UI {
     });
     this.els.modalBox.querySelectorAll('button[data-uisc]').forEach(btn => {
       btn.onclick = () => {
+        playRichSfx('ui_tab');
         curSc = btn.dataset.uisc;
         onUiScale?.(curSc);
         this.els.modalBox.querySelectorAll('button[data-uisc]').forEach(b => b.classList.toggle('q-on', b === btn));
@@ -5035,6 +5093,7 @@ export class UI {
     });
     this.els.modalBox.querySelectorAll('button[data-lang]').forEach(btn => {
       btn.onclick = () => {
+        playRichSfx('ui_tab');
         setLang(btn.dataset.lang);
         const achBtn = $('btn-start-ach');
         if (achBtn) {
