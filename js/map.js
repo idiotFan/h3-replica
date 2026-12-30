@@ -1221,6 +1221,12 @@ export class WorldMap {
     this._coveGlintMat = null;
     this._coveGlintCount = 0;
     this._lastEnemyStepDust = null;  // Wave 43：敌方领主已探索陆地绯红灰烬马蹄扬尘遥测
+    this._dragonEmberMesh = null;    // Wave 44：龙域熔岩裂隙升腾炽热火山火星（100% 复用 _sparkleDiscGeo & _veg）
+    this._dragonEmberMat = null;
+    this._dragonEmberCount = 0;
+    this._heroShockwavePool = [];    // Wave 44：2 槽零分配英雄荣耀爆发扩散地面冲击光环池（复用 _readyRingGeo & _sparkleDiscGeo）
+    this._heroShockwaveCursor = 0;
+    this._lastHeroShockwave = null;
     this._windState = { gust: 1, dirAngle: 0.36, dirX: Math.cos(0.36), dirZ: Math.sin(0.36) };
     this._lastCamAzim = 0;
     this._hasCamAzim = false;
@@ -1300,6 +1306,7 @@ export class WorldMap {
     this.buildAtmosphere();
     this._prewarmSharedEffectGeos();
     this._initStepRingPool();
+    this._initHeroShockwavePool();
     this._initClickRipplePool();
     this._initCelebrationPool();
     this._initStepDustPool();
@@ -3259,6 +3266,74 @@ export class WorldMap {
     }
   }
 
+  /** Wave 44：预分配 2 槽零分配英雄荣耀爆发扩散地面冲击光环池（100% 复用预热共享 _readyRingGeo + _sparkleDiscGeo + makeSoftParticleTexture -> +0/+0 GPU） */
+  _initHeroShockwavePool() {
+    this._heroShockwavePool = [];
+    this._heroShockwaveCursor = 0;
+    if (!this._readyRingGeo || !this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+    const softTex = makeSoftParticleTexture();
+    for (let i = 0; i < 2; i++) {
+      const grp = new THREE.Group();
+      grp.visible = false;
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xffd76b,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        depthTest: true,
+        blending: THREE.AdditiveBlending,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+      const ring = new THREE.Mesh(this._readyRingGeo, ringMat);
+      ring.castShadow = false;
+      ring.receiveShadow = false;
+      ring.renderOrder = 6;
+      const discMat = new THREE.MeshBasicMaterial({
+        map: softTex,
+        color: 0xfff3b8,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        depthTest: true,
+        blending: THREE.AdditiveBlending,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+      const disc = new THREE.Mesh(this._sparkleDiscGeo, discMat);
+      disc.position.y = -0.01;
+      disc.castShadow = false;
+      disc.receiveShadow = false;
+      disc.renderOrder = 5;
+      grp.add(disc, ring);
+      this.scene.add(grp);
+      this._heroShockwavePool.push({ grp, ring, ringMat, disc, discMat, life: 0, maxLife: 0.85 });
+    }
+  }
+
+  _triggerHeroShockwave(px, py, pz, color = 0xffd76b) {
+    if (!this.scene) return false;
+    if (!this._heroShockwavePool || !this._heroShockwavePool.length) this._initHeroShockwavePool();
+    const slot = this._heroShockwavePool[this._heroShockwaveCursor++ % this._heroShockwavePool.length];
+    slot.grp.position.set(px, py + 0.09, pz);
+    slot.ringMat.color.setHex(color);
+    this._cA.setHex(color).lerp(this._cB.setHex(0xfff6cc), 0.45);
+    slot.discMat.color.copy(this._cA);
+    slot.ring.scale.setScalar(0.65);
+    slot.disc.scale.setScalar(0.95);
+    slot.ringMat.opacity = 0.96;
+    slot.discMat.opacity = 0.35;
+    slot.maxLife = 0.85;
+    slot.life = slot.maxLife;
+    slot.grp.visible = true;
+    this._lastHeroShockwave = { x: +px.toFixed(2), y: +py.toFixed(2), z: +pz.toFixed(2), color };
+    return true;
+  }
+
   /** Wave 19：预分配战术地面点击反馈波纹对象池（100% 复用预热共享 _readyRingGeo + _rippleInnerGeo -> +0/+0 GPU 增量） */
   _initClickRipplePool() {
     this._clickRipplePool = [];
@@ -4112,7 +4187,7 @@ export class WorldMap {
     }
   }
 
-  /** 大地图 3D 英雄荣耀光柱与双升金环星雨特效（全复用预热共享几何体池，升级/圣杯/套装/瞬移零新增 GPU 几何体） */
+  /** 大地图 3D 英雄荣耀光柱、地面冲击波光环与双升金环星雨特效（全复用预热共享几何体池，升级/圣杯/套装/瞬移零新增 GPU 几何体） */
   spawnHeroBurst(color = 0xffd76b) {
     if (!this.heroMesh || !this.scene) return;
     this.boostHeroTrail(3.0);
@@ -4120,6 +4195,7 @@ export class WorldMap {
       this._prewarmSharedEffectGeos();
     }
     const p = this.heroMesh.position;
+    this._triggerHeroShockwave(p.x, p.y, p.z, color);
     const grp = new THREE.Group();
     grp.position.set(p.x, p.y + 0.15, p.z);
 
@@ -9156,6 +9232,113 @@ export class WorldMap {
       tileOf: fTileOf,
       base: [mesh.instanceMatrix.array.slice()],
     });
+
+    // Wave 44：龙域/灰烬火山裂隙升腾炽热火星（每处熔岩裂隙 2 枚螺旋飘升余烬，100% 复用共享 _sparkleDiscGeo -> +0/+0 GPU，100% 注册进 _veg 归属干燥陆格严守零透雾与水格 alpha=0）
+    if (!this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+    const embersPerFissure = 2;
+    const nEm = nF * embersPerFissure;
+    const emMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: this.time || 0 },
+        uDuskGlow: { value: clamp(this._duskGlow ?? 0, 0, 1) },
+      },
+      vertexShader: /* glsl */`
+        uniform float uTime;
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vFade;
+        varying float vHot;
+        void main() {
+          vUv = uv;
+          #ifdef USE_INSTANCING
+            float instScale = length(instanceMatrix[0].xyz);
+            vAlive = step(0.001, instScale);
+            vec3 basePos = instanceMatrix[3].xyz;
+            float seed = fract(sin(dot(basePos.xz, vec2(73.13, 127.71)) + float(gl_InstanceID) * 19.37) * 43758.5453);
+            float cyc = fract(uTime * (0.24 + seed * 0.14) + seed);
+            float ang = uTime * (1.55 + seed * 0.9) + seed * 6.28318;
+            float driftR = (0.14 + cyc * 0.36) * (0.75 + 0.25 * sin(seed * 23.0));
+            vec3 worldCenter = basePos + vec3(cos(ang) * driftR, 0.10 + cyc * 2.35, sin(ang) * driftR);
+            vFade = sin(cyc * 3.14159265) * (1.0 - cyc * 0.28);
+            vHot = 0.5 + 0.5 * sin(uTime * 6.2 + seed * 19.0);
+            float sz = instScale * (0.78 + 0.32 * vHot) * (1.0 - cyc * 0.35);
+            vec4 mvCenter = viewMatrix * vec4(worldCenter, 1.0);
+            vec2 corner = (uv - 0.5) * 2.0 * sz;
+            mvCenter.xy += corner;
+            gl_Position = projectionMatrix * mvCenter;
+          #else
+            vAlive = 1.0;
+            vFade = 1.0;
+            vHot = 0.6;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          #endif
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uDuskGlow;
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vFade;
+        varying float vHot;
+        void main() {
+          if (vAlive < 0.5 || vFade <= 0.01) discard;
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r2 = dot(p, p);
+          if (r2 >= 1.0) discard;
+          float core = exp(-r2 * 5.8);
+          float halo = exp(-r2 * 2.1) * 0.52;
+          float duskMul = mix(0.88, 1.24, clamp(uDuskGlow, 0.0, 1.0));
+          float alpha = clamp((core * 0.92 + halo) * smoothstep(1.0, 0.16, r2) * vFade * duskMul, 0.0, 0.92);
+          if (alpha <= 0.01) discard;
+          vec3 emberRim = vec3(1.00, 0.32, 0.06);
+          vec3 emberCore = vec3(1.00, 0.88, 0.38);
+          vec3 col = mix(emberRim, emberCore, clamp(core * 0.85 + vHot * 0.25, 0.0, 1.0));
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+    emMat.userData.dragonEmberDrift = true;
+    const emMesh = new THREE.InstancedMesh(this._sparkleDiscGeo, emMat, nEm);
+    emMesh.castShadow = false;
+    emMesh.receiveShadow = false;
+    emMesh.frustumCulled = false;
+    emMesh.renderOrder = 5;
+    const eTileOf = new Int32Array(nEm * 2);
+    let ei = 0;
+    spots.forEach((s) => {
+      const w = this.tileWorld(s.x, s.y);
+      const px = w.x + (s.wxOff || 0), pz = w.z + (s.wzOff || 0);
+      const fx = clamp(px / TILE + MW / 2, 0.2, MW - 0.2);
+      const fz = clamp(pz / TILE + MH / 2, 0.2, MH - 0.2);
+      const gy = Math.max(w.y, this.sampleVh(fx, fz));
+      for (let k = 0; k < embersPerFissure; k++) {
+        const jx = (k === 0 ? -0.18 : 0.20) * (s.scale || 1);
+        const jz = (k === 0 ? 0.16 : -0.18) * (s.scale || 1);
+        dummy.position.set(px + jx, gy + 0.10, pz + jz);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(k === 0 ? 0.20 : 0.15);
+        dummy.updateMatrix();
+        emMesh.setMatrixAt(ei, dummy.matrix);
+        eTileOf[ei * 2] = s.x;
+        eTileOf[ei * 2 + 1] = s.y;
+        ei++;
+      }
+    });
+    emMesh.instanceMatrix.needsUpdate = true;
+    this.scene.add(emMesh);
+    this._dragonEmberMesh = emMesh;
+    this._dragonEmberMat = emMat;
+    this._dragonEmberCount = nEm;
+    this._veg.push({
+      meshes: [emMesh],
+      tileOf: eTileOf,
+      base: [emMesh.instanceMatrix.array.slice()],
+    });
   }
 
   /** Wave 17：黄昏与静夜码头渔灯/海岸灯塔海面暖金倒影波光（复用预热共享 _waterReflGeo 与 makeSoftParticleTexture -> +0/+0 GPU，100% 注册进 _veg 归属临岸陆格，严守 waterMax = 0 与 reflLeak = 0） */
@@ -11056,6 +11239,9 @@ export class WorldMap {
     this._coveGlintMat = null;
     this._coveGlintCount = 0;
     this._lastEnemyStepDust = null;
+    this._dragonEmberMesh = null;
+    this._dragonEmberMat = null;
+    this._dragonEmberCount = 0;
     this._horizonCaravels = null;
     this._caravelWakeMat = null;
     this._caravelLanternMat = null;
@@ -11138,6 +11324,9 @@ export class WorldMap {
     this._sunShadowStrength = 0;
     this._stepRingPool = [];
     this._stepRingCursor = 0;
+    this._heroShockwavePool = [];
+    this._heroShockwaveCursor = 0;
+    this._lastHeroShockwave = null;
     this._clickRipplePool = [];
     this._clickRippleCursor = 0;
     this._lastClickRipple = null;
@@ -13186,6 +13375,10 @@ export class WorldMap {
       this._magmaFissureMat.uniforms.uTime.value = this.time;
       this._magmaFissureMat.uniforms.uDuskGlow.value = clamp(this._duskGlow ?? 0, 0, 1);
     }
+    if (this._dragonEmberMat?.uniforms?.uTime) {
+      this._dragonEmberMat.uniforms.uTime.value = this.time;
+      this._dragonEmberMat.uniforms.uDuskGlow.value = clamp(this._duskGlow ?? 0, 0, 1);
+    }
     if (this._waterReflMat?.uniforms?.uTime && this._waterReflMesh) {
       const dg = clamp(this._duskGlow ?? 0, 0, 1);
       this._waterReflMat.uniforms.uTime.value = this.time;
@@ -13555,6 +13748,20 @@ export class WorldMap {
         const easeOut = 1 - (1 - k) * (1 - k);
         sr.mesh.scale.setScalar(sr.startSc + (sr.endSc - sr.startSc) * easeOut);
         sr.mat.opacity = sr.baseOp * (1 - k) * (1 - k);
+      }
+    }
+    // Wave 44：池化英雄荣耀爆发地面冲击波光环更新（零每帧分配）
+    if (this._heroShockwavePool) {
+      for (const hw of this._heroShockwavePool) {
+        if (!hw.grp.visible) continue;
+        hw.life -= dt;
+        if (hw.life <= 0) { hw.grp.visible = false; continue; }
+        const k = 1 - hw.life / hw.maxLife;
+        const easeOut = 1 - Math.pow(1 - k, 2.4);
+        hw.ring.scale.setScalar(0.65 + easeOut * 2.70);
+        hw.ringMat.opacity = 0.96 * Math.pow(1 - k, 1.35);
+        hw.disc.scale.setScalar(0.95 + easeOut * 1.70);
+        hw.discMat.opacity = 0.62 * Math.sin(k * Math.PI);
       }
     }
     // Wave 19：池化战术地面点击涟漪更新（外环敏捷扩散 + 内环聚焦锁定，零每帧分配）

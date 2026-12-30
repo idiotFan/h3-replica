@@ -2784,6 +2784,81 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       drawHeroIndexPip(hx, hy, activeIdx + 1, true, Math.max(12.5, rAct * 2.25), actDx, actDy);
     }
   }
+  // 5b2) Wave 44：全屏战略沙盘 (>=260px) 严守迷雾门控的已探索敌方领主绯红虚线警戒圈（未探索迷雾格严格隐匿零透雾，紧凑 168px 严格不绘，裁切于内框杜绝与 A-D/I-IV 图幅索引重叠）
+  let atlasEnemyThreatDrawn = false;
+  let atlasEnemyThreatCount = 0;
+  const atlasEnemyThreats = [];
+  if (Math.min(W, H) >= 260) {
+    const enemyList = [];
+    const seenEh = new Set();
+    if (Array.isArray(world.enemyHeroes)) {
+      for (const eh of world.enemyHeroes) {
+        if (!eh || eh.x === undefined || eh.y === undefined) continue;
+        const ek = `${eh.x},${eh.y}`;
+        if (!seenEh.has(ek)) { seenEh.add(ek); enemyList.push(eh); }
+      }
+    }
+    if (world.objects) {
+      for (const o of world.objects.values()) {
+        if (o.kind !== 'enemyHero') continue;
+        const ek = `${o.x},${o.y}`;
+        if (!seenEh.has(ek)) { seenEh.add(ek); enemyList.push(o); }
+      }
+    }
+    if (enemyList.length) {
+      const threatR = Math.max(24, Math.min(46, s * 3.25));
+      c.save();
+      // 严守裁切于鎏金内框之内，绝不侵入四边经纬刻度与 A-D/I-IV 索引铭牌
+      c.beginPath();
+      c.rect(11, 11, W - 22, H - 22);
+      c.clip();
+      for (let ei = 0; ei < enemyList.length; ei++) {
+        const eh = enemyList[ei];
+        const ehExpl = !exp || !!opts.revealAll || !!(exp[eh.x] && exp[eh.x][eh.y]);
+        if (!ehExpl) continue;
+        const ex = px05((eh.x + 0.5) * sx);
+        const ey = px05((eh.y + 0.5) * sy);
+        // 1) 轻柔半透明绯红警戒底晕（清晰标示敌方领主巡逻威胁半径且绝不遮蔽地形驿道）
+        const tg = c.createRadialGradient(ex, ey, Math.max(4, s * 0.4), ex, ey, threatR);
+        tg.addColorStop(0, 'rgba(220, 38, 38, 0.16)');
+        tg.addColorStop(0.68, 'rgba(220, 38, 38, 0.08)');
+        tg.addColorStop(1, 'rgba(220, 38, 38, 0.02)');
+        c.fillStyle = tg;
+        c.beginPath();
+        c.arc(ex, ey, threatR, 0, Math.PI * 2);
+        c.fill();
+        // 2) px05 像素锐化深褐暗影衬线 + 绯红虚线警戒外环
+        c.setLineDash([5, 4]);
+        c.strokeStyle = 'rgba(18, 6, 8, 0.54)';
+        c.lineWidth = 2.0;
+        c.beginPath();
+        c.arc(ex, ey, px05(threatR), 0, Math.PI * 2);
+        c.stroke();
+        c.strokeStyle = 'rgba(248, 113, 113, 0.88)';
+        c.lineWidth = 1.15;
+        c.beginPath();
+        c.arc(ex, ey, px05(threatR), 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+        // 3) 居中敌方领主猩红金边菱徽
+        const rEh = Math.max(4.0, s * 0.46);
+        drawDiamond(c, ex, ey, rEh);
+        c.fillStyle = '#dc2626';
+        c.fill();
+        c.strokeStyle = '#fde047';
+        c.lineWidth = 1.25;
+        c.stroke();
+        drawDiamond(c, ex, ey, rEh * 0.36);
+        c.fillStyle = '#450a0a';
+        c.fill();
+        atlasEnemyThreatDrawn = true;
+        atlasEnemyThreatCount++;
+        atlasEnemyThreats.push({ x: Math.round(ex), y: Math.round(ey), r: Math.round(threatR) });
+        heroAvoidPts.push({ x: ex, y: ey, rx: 16, ry: 16, w: 85 });
+      }
+      c.restore();
+    }
+  }
   // 5c) Wave 29：全屏战略沙盘 (>=260px) 双端均已探明星界传送门弯曲紫青奥术虚线连接弧（任一端仍在战争迷雾下严格隐藏，绝不透雾！）
   let portalLinkArcsDrawn = 0;
   if (Math.min(W, H) >= 260 && world.objects) {
@@ -3877,5 +3952,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     gridIndexPlaques,
   } : null;
   c.restore();
-  return { width: W, height: H, subPixelSnapped: true, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, subPixelSnapped: true, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
