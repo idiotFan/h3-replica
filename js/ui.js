@@ -887,10 +887,12 @@ export class UI {
     }
     if (mode === 'battle') {
       // 进战清理大地图操作引导条，避免遮挡战场与首领战吼横幅
+      this._lastBattleTools = null;
       this.els.toasts.querySelectorAll('.toast.guide').forEach(el => el.remove());
       this.syncBattleToggleAria({ log: false, camPreset: 0, threat: false, auto: false, speed: 1 });
     }
     if (mode !== 'battle') {
+      this._lastBattleTools = null;
       if (this._blScrollRaf) { cancelAnimationFrame(this._blScrollRaf); this._blScrollRaf = 0; }
       clearTimeout(this._quoteTimer);
       this._quoteTimer = null;
@@ -1185,14 +1187,25 @@ export class UI {
       : `战场实时战力天平：我军残存战力 ${allyPow} (${pct}%) vs 敌军残存战力 ${enemyPow} (${100 - pct}%)`;
   }
   updateMuteButton(muted) {
+    const m = !!muted;
+    this._mutedState = m;
+    const en = getLang() === 'en';
     const b = $('btn-mute-quick');
     if (b) {
-      b.textContent = muted ? '🔇' : '🔊';
-      b.setAttribute('aria-pressed', muted ? 'true' : 'false');
-      b.classList.toggle('btn-active', !!muted);
-      b.title = getLang() === 'en'
-        ? (muted ? 'Muted (Click to unmute)' : 'Audio On (Click to mute)')
-        : (muted ? '已静音（点击恢复声音）' : '声音开启中（点击一键静音）');
+      b.textContent = m ? '🔇' : '🔊';
+      b.setAttribute('aria-pressed', m ? 'true' : 'false');
+      b.classList.toggle('btn-active', m);
+      const lbl = en
+        ? (m ? 'Muted (Click to unmute)' : 'Audio On (Click to mute)')
+        : (m ? '已静音（点击恢复声音）' : '声音开启中（点击一键静音）');
+      b.title = lbl;
+      b.setAttribute('aria-label', lbl);
+    }
+    const sm = $('set-mute');
+    if (sm) {
+      sm.textContent = m ? (en ? 'Muted' : '已静音') : (en ? 'Audio On' : '开启中');
+      sm.classList.toggle('q-on', !m);
+      sm.setAttribute('aria-pressed', m ? 'true' : 'false');
     }
   }
   /** Wave 33: 同步战场切换按钮的实时 aria-pressed 无障碍状态 */
@@ -1224,7 +1237,23 @@ export class UI {
       this.els.btnSpeed.classList.toggle('btn-active', fast);
     }
   }
-  updateBattleTools({ autoBattle, speedMult, warMachines, terrainTag, activeSets, canSwapFormation, formName, catapultModeLabel, enemyHero }) {
+  updateBattleTools(rawTools = {}) {
+    const prev = this._lastBattleTools || {};
+    const autoBattle = rawTools.autoBattle !== undefined ? !!rawTools.autoBattle : !!prev.autoBattle;
+    const speedMult = rawTools.speedMult !== undefined ? rawTools.speedMult : (prev.speedMult || 1);
+    const warMachines = rawTools.warMachines !== undefined ? rawTools.warMachines : prev.warMachines;
+    const terrainTag = rawTools.terrainTag !== undefined ? rawTools.terrainTag : prev.terrainTag;
+    const activeSets = rawTools.activeSets !== undefined ? rawTools.activeSets : prev.activeSets;
+    const canSwapFormation = rawTools.canSwapFormation !== undefined
+      ? (!!rawTools.canSwapFormation && !autoBattle)
+      : (!!prev.canSwapFormation && !autoBattle);
+    const formName = rawTools.formName !== undefined ? rawTools.formName : prev.formName;
+    const catapultModeLabel = rawTools.catapultModeLabel !== undefined ? rawTools.catapultModeLabel : prev.catapultModeLabel;
+    const enemyHero = rawTools.enemyHero !== undefined ? rawTools.enemyHero : prev.enemyHero;
+    this._lastBattleTools = {
+      autoBattle, speedMult, warMachines, terrainTag, activeSets,
+      canSwapFormation, formName, catapultModeLabel, enemyHero,
+    };
     if (this.els.btnAuto) {
       this.els.btnAuto.classList.toggle('btn-active', !!autoBattle);
       this.els.btnAuto.setAttribute('aria-pressed', autoBattle ? 'true' : 'false');
@@ -7460,9 +7489,17 @@ export class UI {
 
   // ---------- 设置与多槽位存档（典藏版分组面板 + 全量中英双语即时热切换） ----------
   openSettings(opts) {
-    const { muted, quality, volumes, dayLocked, uiScale, colorblind, ironman, slots, getSlots, flashSlot, onMute, onVolume, onQuality, onDayLock, onUiScale, onColorblind, onSaveSlot, onLoadSlot, onReturnTitle, onExport, onImport, onLangChange } = opts;
+    const { muted, getMuted, quality, volumes, getVolumes: getLiveVolumes, dayLocked, uiScale, colorblind, ironman, slots, getSlots, flashSlot, onMute, onVolume, onQuality, onDayLock, onUiScale, onColorblind, onSaveSlot, onLoadSlot, onReturnTitle, onExport, onImport, onLangChange } = opts;
     const en = getLang() === 'en';
-    const v = volumes || { master: 0.85, bgm: 0.7, sfx: 0.85 };
+    const curMuted = typeof getMuted === 'function'
+      ? !!getMuted()
+      : (typeof this._mutedState === 'boolean' ? this._mutedState : !!muted);
+    const liveVols = (typeof getLiveVolumes === 'function' ? getLiveVolumes() : null) || volumes || { master: 0.85, bgm: 0.7, sfx: 0.85 };
+    const v = {
+      master: Number.isFinite(liveVols.master) ? Math.max(0, Math.min(1, liveVols.master)) : 0.85,
+      bgm: Number.isFinite(liveVols.bgm) ? Math.max(0, Math.min(1, liveVols.bgm)) : 0.7,
+      sfx: Number.isFinite(liveVols.sfx) ? Math.max(0, Math.min(1, liveVols.sfx)) : 0.85,
+    };
     const sc = uiScale || '1';
     let curQ = quality;
     let curSc = sc;
@@ -7515,7 +7552,7 @@ export class UI {
            <h3>🔊 ${i18nT('set.grp.audio', '音频与音量控制')}</h3>
            <div class="set-row">
              <span>${i18nT('set.mute', '全局静音')}</span>
-             <button type="button" id="set-mute" class="btn-gold ${muted ? '' : 'q-on'}" aria-pressed="${muted ? 'true' : 'false'}">${muted ? (en ? 'Muted' : '已静音') : (en ? 'Audio On' : '开启中')}</button>
+             <button type="button" id="set-mute" class="btn-gold ${curMuted ? '' : 'q-on'}" aria-pressed="${curMuted ? 'true' : 'false'}">${curMuted ? (en ? 'Muted' : '已静音') : (en ? 'Audio On' : '开启中')}</button>
            </div>
            <div class="set-row">
              <span>${i18nT('set.vol', '主音量 / 音乐 / 音效')}</span>
@@ -7587,18 +7624,21 @@ export class UI {
     );
     const hkBtn = $('btn-open-hotkeys');
     if (hkBtn) hkBtn.onclick = () => this.openHotkeyCheatsheet();
-    let m = muted;
+    const readMuted = () => (typeof getMuted === 'function' ? !!getMuted() : !!this._mutedState);
+    this._mutedState = curMuted;
     $('set-mute').onclick = () => {
-      m = !m;
-      onMute(m);
-      if (!m) playRichSfx('ui_tab');
-      $('set-mute').textContent = m ? (en ? 'Muted' : '已静音') : (en ? 'Audio On' : '开启中');
-      $('set-mute').classList.toggle('q-on', !m);
-      $('set-mute').setAttribute('aria-pressed', m ? 'true' : 'false');
+      const nextM = !readMuted();
+      onMute(nextM);
+      this.updateMuteButton(nextM);
+      if (!nextM) playRichSfx('ui_tab');
     };
     const bindVol = (id, key) => {
       const el = $(id);
-      if (el) el.oninput = () => onVolume?.({ [key]: Number(el.value) / 100 });
+      if (el) el.oninput = () => {
+        const val = Math.max(0, Math.min(1, (Number(el.value) || 0) / 100));
+        v[key] = val;
+        onVolume?.({ [key]: val });
+      };
     };
     bindVol('vol-master', 'master');
     bindVol('vol-bgm', 'bgm');
@@ -7656,12 +7696,13 @@ export class UI {
         this.syncStartProgressTooltips();
         this.renderStartPickers();
         if (onLangChange) onLangChange();
-        else this.openSettings({ ...opts, muted: m, dayLocked: dl, colorblind: cb, quality: curQ, uiScale: curSc, flashSlot: null });
+        else this.openSettings({ ...opts, muted: readMuted(), volumes: typeof getLiveVolumes === 'function' ? getLiveVolumes() : { ...v }, dayLocked: dl, colorblind: cb, quality: curQ, uiScale: curSc, flashSlot: null });
       };
     });
     this._modalRerender = () => this.openSettings({
       ...opts,
-      muted: m,
+      muted: readMuted(),
+      volumes: typeof getLiveVolumes === 'function' ? getLiveVolumes() : { ...v },
       dayLocked: dl,
       colorblind: typeof document !== 'undefined' ? document.body.classList.contains('cb-mode') : cb,
       quality: curQ,
@@ -7674,7 +7715,7 @@ export class UI {
         const ok = onSaveSlot?.(sNum);
         playRichSfx('ui_tab');
         if (ok !== false && typeof getSlots === 'function') {
-          this.openSettings({ ...opts, slots: getSlots(), muted: m, dayLocked: dl, colorblind: cb, quality: curQ, uiScale: curSc, flashSlot: sNum });
+          this.openSettings({ ...opts, slots: getSlots(), muted: readMuted(), volumes: typeof getLiveVolumes === 'function' ? getLiveVolumes() : { ...v }, dayLocked: dl, colorblind: cb, quality: curQ, uiScale: curSc, flashSlot: sNum });
         } else {
           this.closeModal();
         }
@@ -8423,11 +8464,14 @@ export class UI {
   }
 
   // ---------- 撤退确认 ----------
-  confirmRetreat(onYes) {
+  confirmRetreat(onYes, opts = {}) {
     const en = getLang() === 'en';
+    const ironNote = opts?.ironman
+      ? `<div style="margin-top:8px;font-size:12px;color:#fca5a5">${en ? '☠ Ironman Mode: Retreat immediately saves the -25% troop loss (no reload).' : '☠ 铁人模式：撤退将立即覆盖存档记录 25% 战损，不可回档。'}</div>`
+      : '';
     this.openModal(
       `<div class="modal-title">${en ? 'Confirm Retreat?' : '确认撤退？'}</div>
-       <div class="end-stats">${en ? 'Retreating loses <b>25%</b> of each stack and ends this battle.' : '撤退将损失各部队 <b>25%</b> 兵力并结束战斗。'}</div>
+       <div class="end-stats">${en ? 'Retreating loses <b>25%</b> of each stack and ends this battle.' : '撤退将损失各部队 <b>25%</b> 兵力并结束战斗。'}${ironNote}</div>
        <div class="modal-btns">
          <button type="button" id="btn-retreat-yes" class="btn-gold btn-danger">${en ? 'Confirm Retreat' : '确认撤退'}</button>
          <button type="button" id="btn-retreat-no" class="btn-gold">${en ? 'Keep Fighting' : '继续战斗'}</button>
@@ -8435,7 +8479,7 @@ export class UI {
     );
     $('btn-retreat-yes').onclick = () => { this.closeModal(); onYes(); };
     $('btn-retreat-no').onclick = () => this.closeModal();
-    this._modalRerender = () => this.confirmRetreat(onYes);
+    this._modalRerender = () => this.confirmRetreat(onYes, opts);
   }
 
   // ---------- 胜利 CG ----------

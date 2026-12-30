@@ -4747,6 +4747,7 @@ body.cb-mode .kw-reg-pill.is-discovered { color: #e0f2fe; background: linear-gra
 #dim-door-bar {
   position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 28;
   display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap;
+  box-sizing: border-box;
   max-width: min(720px, calc(100vw - 26px));
   padding: 5px 9px 5px 11px; border-radius: 999px;
   background: linear-gradient(90deg, rgba(36, 16, 60, .95), rgba(62, 24, 98, .96), rgba(36, 16, 60, .95));
@@ -4780,6 +4781,9 @@ body.cb-mode #dim-door-bar {
   box-shadow: 0 8px 26px rgba(0, 0, 0, .66), 0 0 22px rgba(86, 180, 233, .42);
 }
 body.cb-mode .ddb-crest { color: #e0f2fe; background: rgba(0, 114, 178, .66); border-color: #56B4E9; }
+body.cb-mode .ddb-cost { color: #e0f2fe; }
+body.cb-mode .ddb-sep { background: rgba(86, 180, 233, .45); }
+body.cb-mode .ddb-hint { color: #f0f9ff; }
 body.cb-mode .ddb-cancel { background: rgba(154, 52, 18, .85); border-color: #fb923c; color: #ffedd5; }
 body.cb-mode .castle-bld-card.is-buildable:not(.is-recommended),
 body.cb-mode .castle-bld-medallion.is-built,
@@ -5015,8 +5019,8 @@ html[data-ui-scale="0.9"] #modal-box { max-width: calc(95vw / 0.9); }
   .castle-angel-feature .castle-cost-pills { justify-content: flex-start; }
   .tac-hint { display: none; }
   .tac-smart-btn, .tac-start-btn { padding: 2px 7px; font-size: 10px; }
-  #spell-cast-bar { top: 46px; max-width: calc(100vw - 14px); padding: 4px 8px; gap: 6px; font-size: 10.5px; flex-wrap: wrap; border-radius: 12px; justify-content: center; }
-  #dim-door-bar { top: 46px; max-width: calc(100vw - 14px); padding: 5px 8px; gap: 5px; font-size: 10.5px; flex-wrap: wrap; border-radius: 12px; justify-content: center; }
+  #spell-cast-bar { top: 46px; box-sizing: border-box; max-width: calc(100vw - 14px); padding: 4px 8px; gap: 6px; font-size: 10.5px; flex-wrap: wrap; border-radius: 12px; justify-content: center; }
+  #dim-door-bar { top: 46px; box-sizing: border-box; width: max-content; max-width: calc(100vw - 16px); padding: 5px 8px; gap: 5px; font-size: 10.5px; flex-wrap: wrap; border-radius: 12px; justify-content: center; }
   .ddb-sep { display: none; }
   .ddb-hint { white-space: normal; text-align: center; font-size: 10.5px; }
   .ddb-cancel { padding: 3px 8px; font-size: 10px; }

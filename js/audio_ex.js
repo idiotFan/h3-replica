@@ -82,9 +82,39 @@ export function setMapBiomeFactor(volcanicAmt = 0, coastalAmt = 0) {
   return { volcanic: mapVolcanicFactor, coastal: mapCoastalFactor };
 }
 
-export function bindAudioContext(ac) { ctxRef = ac; }
+const MASTER_GAIN_CEILING = 0.90;
+function safeTime(ac, delay = 0) {
+  const base = Number.isFinite(ac?.currentTime) ? Math.max(0, ac.currentTime) : 0;
+  const d = Number.isFinite(delay) ? Math.max(0, delay) : 0;
+  return base + d;
+}
+function safeFreq(hz, fallback = 440) {
+  return Number.isFinite(hz) ? Math.max(20, Math.min(20000, hz)) : fallback;
+}
+function safeDur(dur, min = 0.02) {
+  const m = Number.isFinite(min) ? Math.max(0.01, min) : 0.02;
+  return Number.isFinite(dur) ? Math.max(m, dur) : Math.max(m, 0.1);
+}
+function safeGain(v, min = 0.0004, max = 1.0) {
+  return Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : min;
+}
+
+export function bindAudioContext(ac) {
+  ctxRef = ac;
+  if (ac) {
+    try { getMasterBus(ac); } catch (e) {}
+  }
+}
 export function setExMuted(m) {
   mutedFlag = !!m;
+  if (masterBusMute && ctxRef) {
+    try {
+      const t = safeTime(ctxRef);
+      masterBusMute.gain.cancelScheduledValues(t);
+      masterBusMute.gain.setValueAtTime(safeGain(masterBusMute.gain.value, 0.0001, 1.0), t);
+      masterBusMute.gain.linearRampToValueAtTime(mutedFlag ? 0.0001 : 1.0, t + 0.025);
+    } catch (e) {}
+  }
   if (mutedFlag) { stopBattleMusic(); stopCastleMusic(); stopMapMusic(); stopMapAmbience(); }
 }
 
@@ -104,19 +134,23 @@ export function setVolumes({ master, bgm, sfx } = {}) {
     sfxVol = Math.max(0, Math.min(1, sfx));
     try { localStorage.setItem('homm_vol_sfx', String(sfxVol)); } catch (e) {}
   }
-  if (battleGain && ctxRef) {
-    battleGain.gain.setTargetAtTime(0.22 * masterVol * bgmVol, ctxRef.currentTime, 0.08);
-  }
-  if (castleGain && ctxRef) {
-    castleGain.gain.setTargetAtTime(0.11 * masterVol * bgmVol, ctxRef.currentTime, 0.08);
-  }
-  if (ambientGain && ctxRef) {
-    ambientGain.gain.setTargetAtTime(0.032 * masterVol * bgmVol, ctxRef.currentTime, 0.12);
-  }
-  _applyMapBiomeAudio();
-  if (mapMusicGain && ctxRef) {
-    const target = mapMusicDucked ? 0.0004 : (0.052 * masterVol * bgmVol);
-    mapMusicGain.gain.setTargetAtTime(target, ctxRef.currentTime, 0.12);
+  if (ctxRef && ctxRef.state !== 'closed') {
+    const t = safeTime(ctxRef);
+    const bgmScale = mutedFlag ? 0 : (masterVol * bgmVol);
+    if (battleGain) {
+      try { battleGain.gain.setTargetAtTime(Math.max(0, 0.22 * bgmScale), t, 0.08); } catch (e) {}
+    }
+    if (castleGain) {
+      try { castleGain.gain.setTargetAtTime(Math.max(0, 0.11 * bgmScale), t, 0.08); } catch (e) {}
+    }
+    if (ambientGain) {
+      try { ambientGain.gain.setTargetAtTime(Math.max(0, 0.032 * bgmScale), t, 0.12); } catch (e) {}
+    }
+    _applyMapBiomeAudio();
+    if (mapMusicGain) {
+      const target = mapMusicDucked ? 0.0004 : Math.max(0, 0.052 * bgmScale);
+      try { mapMusicGain.gain.setTargetAtTime(target, t, 0.12); } catch (e) {}
+    }
   }
 }
 export function effectiveBgmGain(base = 0.35) { return mutedFlag ? 0 : base * masterVol * bgmVol; }
@@ -149,10 +183,11 @@ function getNoiseBuffer(ac) {
   return buf;
 }
 
-// 安全获取共享主限幅母线（软限幅 DynamicsCompressor + 0.90 增益天花板，防止高频连点叠加削波；不支持压缩器时安全回退）
+// 安全获取共享主限幅母线（软限幅 DynamicsCompressor -> 静音门控 -> 0.90 增益天花板，防止高频连点叠加削波；不支持压缩器时安全回退）
 let masterBusAc = null;
 let masterBusIn = null;
 let masterBusComp = null;
+let masterBusMute = null;
 let masterBusOut = null;
 let activeVoices = 0;
 let totalVoicesCreated = 0;
@@ -164,24 +199,33 @@ function getMasterBus(ac) {
   if (!ac) return null;
   if (masterBusAc === ac && masterBusIn) return masterBusIn;
   masterBusAc = ac;
+  const t = safeTime(ac);
   const outGain = ac.createGain();
-  outGain.gain.value = 0.90;
-  outGain.gain.setValueAtTime(0.90, ac.currentTime);
+  outGain.gain.value = MASTER_GAIN_CEILING;
+  outGain.gain.setValueAtTime(MASTER_GAIN_CEILING, t);
   outGain.connect(ac.destination);
   masterBusOut = outGain;
+
+  const muteGain = ac.createGain();
+  const initMute = mutedFlag ? 0.0001 : 1.0;
+  muteGain.gain.value = initMute;
+  muteGain.gain.setValueAtTime(initMute, t);
+  muteGain.connect(outGain);
+  masterBusMute = muteGain;
+
   if (typeof ac.createDynamicsCompressor === 'function') {
     const comp = ac.createDynamicsCompressor();
-    comp.threshold.setValueAtTime(-10, ac.currentTime);
-    comp.knee.setValueAtTime(12, ac.currentTime);
-    comp.ratio.setValueAtTime(8, ac.currentTime);
-    comp.attack.setValueAtTime(0.003, ac.currentTime);
-    comp.release.setValueAtTime(0.14, ac.currentTime);
-    comp.connect(outGain);
+    comp.threshold.setValueAtTime(-10, t);
+    comp.knee.setValueAtTime(12, t);
+    comp.ratio.setValueAtTime(8, t);
+    comp.attack.setValueAtTime(0.003, t);
+    comp.release.setValueAtTime(0.14, t);
+    comp.connect(muteGain);
     masterBusComp = comp;
     masterBusIn = comp;
   } else {
     masterBusComp = null;
-    masterBusIn = outGain;
+    masterBusIn = muteGain;
   }
   return masterBusIn;
 }
@@ -198,9 +242,12 @@ function registerVoice(srcNode, extraNodes = [], maxMs = 2400) {
   activeVoices++;
   totalVoicesCreated++;
   let done = false;
+  const safeMs = Number.isFinite(maxMs) ? Math.max(120, Math.min(8000, Math.round(maxMs))) : 2400;
+  let tid = null;
   const cleanup = () => {
     if (done) return;
     done = true;
+    if (tid !== null) { clearTimeout(tid); tid = null; }
     activeVoices = Math.max(0, activeVoices - 1);
     totalVoicesCleaned++;
     try { srcNode?.disconnect?.(); } catch (e) {}
@@ -209,7 +256,7 @@ function registerVoice(srcNode, extraNodes = [], maxMs = 2400) {
   if (srcNode && 'onended' in srcNode) {
     srcNode.onended = cleanup;
   }
-  setTimeout(cleanup, maxMs);
+  tid = setTimeout(cleanup, safeMs);
   return cleanup;
 }
 
@@ -256,25 +303,34 @@ function noiseBurst(ac, dest, t, {
   dur = 0.14, vol = 0.08, filterType = 'bandpass',
   freqStart = 1200, freqEnd = 420, q = 1.4, attack = 0.008, pan = 0,
 } = {}) {
-  if (!ac || !dest || vol <= 0.0005 || !canSpawnVoice()) return;
+  if (!ac || !dest || !Number.isFinite(vol) || vol <= 0.0005 || !canSpawnVoice()) return;
+  const st = Math.max(safeTime(ac), Number.isFinite(t) ? t : safeTime(ac));
+  const sd = safeDur(dur, 0.02);
+  const sv = safeGain(vol, 0.0005, 1.0);
+  const sq = Number.isFinite(q) ? Math.max(0.1, Math.min(20, q)) : 1.4;
+  const sa = Number.isFinite(attack) ? Math.max(0.002, Math.min(attack, sd * 0.45)) : Math.min(0.008, sd * 0.45);
   const src = ac.createBufferSource();
   src.buffer = getNoiseBuffer(ac);
   const filt = ac.createBiquadFilter();
   filt.type = filterType;
-  filt.Q.setValueAtTime(q, t);
-  filt.frequency.setValueAtTime(Math.max(40, freqStart), t);
-  filt.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), t + Math.max(0.02, dur));
+  filt.Q.setValueAtTime(sq, st);
+  filt.frequency.setValueAtTime(Math.max(40, safeFreq(freqStart, 1200)), st);
+  filt.frequency.exponentialRampToValueAtTime(Math.max(40, safeFreq(freqEnd, 420)), st + sd);
   const g = ac.createGain();
-  g.gain.setValueAtTime(0.0004, t);
-  g.gain.linearRampToValueAtTime(vol, t + Math.min(attack, dur * 0.4));
-  g.gain.exponentialRampToValueAtTime(0.0004, t + dur);
+  g.gain.setValueAtTime(0.0004, st);
+  g.gain.linearRampToValueAtTime(sv, st + sa);
+  g.gain.exponentialRampToValueAtTime(0.0004, st + sd);
   src.connect(filt);
   filt.connect(g);
-  const p = connectWithPan(ac, g, dest, pan);
-  const futureOff = Math.max(0, t - ac.currentTime);
-  registerVoice(src, [filt, g, p], Math.max(300, Math.round((futureOff + dur + 0.42) * 1000)));
-  src.start(t, Math.random() * 0.4, dur + 0.04);
-  src.stop(t + dur + 0.05);
+  const p = connectWithPan(ac, g, dest, Number.isFinite(pan) ? pan : 0);
+  const futureOff = Math.max(0, st - safeTime(ac));
+  const cleanup = registerVoice(src, [filt, g, p], Math.max(300, Math.round((futureOff + sd + 0.42) * 1000)));
+  try {
+    src.start(st, Math.random() * 0.4, sd + 0.04);
+    src.stop(st + sd + 0.05);
+  } catch (e) {
+    cleanup();
+  }
 }
 
 // 柔和单音（带低通滤波，偏竖琴/管弦质感）
@@ -282,53 +338,71 @@ function softNote(freq, dur, vol = 0.12, type = 'triangle', delay = 0, filterHz 
   if (mutedFlag) return;
   const ac = ensureAC();
   if (!ac || ac.state !== 'running' || !canSpawnVoice()) return;
-  const v = vol * masterVol * sfxVol;
-  if (v <= 0.001) return;
+  const rawVol = Number.isFinite(vol) ? vol : 0;
+  const v = rawVol * masterVol * sfxVol;
+  if (!Number.isFinite(v) || v <= 0.001) return;
+  let cleanup = null;
   try {
-    const t = ac.currentTime + delay;
+    const safeDelay = Number.isFinite(delay) ? Math.max(0, delay) : 0;
+    const sd = safeDur(dur, 0.025);
+    const sf = safeFreq(freq, 440);
+    const sfh = Math.max(200, safeFreq(filterHz, 1600));
+    const sv = safeGain(v, 0.001, 1.0);
+    const sp = Number.isFinite(pan) ? pan : 0;
+    const t = safeTime(ac, safeDelay);
     const osc = ac.createOscillator();
     const filt = ac.createBiquadFilter();
     const g = ac.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(freq, t);
+    osc.frequency.setValueAtTime(sf, t);
     filt.type = 'lowpass';
-    filt.frequency.setValueAtTime(filterHz, t);
-    filt.frequency.exponentialRampToValueAtTime(Math.max(200, filterHz * 0.35), t + dur);
+    filt.frequency.setValueAtTime(sfh, t);
+    filt.frequency.exponentialRampToValueAtTime(Math.max(200, sfh * 0.35), t + sd);
     g.gain.setValueAtTime(0.0005, t);
-    g.gain.linearRampToValueAtTime(v, t + 0.015);
-    g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+    g.gain.linearRampToValueAtTime(sv, t + Math.min(0.015, sd * 0.4));
+    g.gain.exponentialRampToValueAtTime(0.0005, t + sd);
     osc.connect(filt); filt.connect(g);
-    const p = connectWithPan(ac, g, ac.destination, pan);
-    registerVoice(osc, [filt, g, p], Math.max(350, Math.round((delay + dur + 0.35) * 1000)));
-    osc.start(t); osc.stop(t + dur + 0.04);
-  } catch (e) {}
+    const p = connectWithPan(ac, g, ac.destination, sp);
+    cleanup = registerVoice(osc, [filt, g, p], Math.max(350, Math.round((safeDelay + sd + 0.35) * 1000)));
+    osc.start(t); osc.stop(t + sd + 0.04);
+  } catch (e) {
+    cleanup?.();
+  }
 }
 
 // 交响定音鼓打击（皮面瞬态 + 深沉腔体下潜 + 泛音共鸣）
 function warDrum(ac, dest, t, pitch = 92, vol = 0.24, pan = 0) {
-  if (!canSpawnVoice()) return;
+  if (!ac || !dest || !Number.isFinite(vol) || vol <= 0.0005 || !canSpawnVoice()) return;
+  const st = Math.max(safeTime(ac), Number.isFinite(t) ? t : safeTime(ac));
+  const sp = safeFreq(pitch, 92);
+  const sv = safeGain(vol, 0.0008, 1.0);
   const osc = ac.createOscillator();
   const body = ac.createOscillator();
   const bodyGain = ac.createGain();
   const g = ac.createGain();
   osc.type = 'sine';
-  osc.frequency.setValueAtTime(pitch * 1.52, t);
-  osc.frequency.exponentialRampToValueAtTime(pitch * 0.52, t + 0.18);
+  osc.frequency.setValueAtTime(sp * 1.52, st);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(24, sp * 0.52), st + 0.18);
   body.type = 'triangle';
-  body.frequency.setValueAtTime(pitch * 1.98, t);
-  body.frequency.exponentialRampToValueAtTime(pitch * 0.96, t + 0.11);
-  bodyGain.gain.setValueAtTime(0.22, t);
-  g.gain.setValueAtTime(0.001, t);
-  g.gain.linearRampToValueAtTime(vol, t + 0.009);
-  g.gain.exponentialRampToValueAtTime(0.0008, t + 0.28);
+  body.frequency.setValueAtTime(sp * 1.98, st);
+  body.frequency.exponentialRampToValueAtTime(Math.max(24, sp * 0.96), st + 0.11);
+  bodyGain.gain.setValueAtTime(0.22, st);
+  g.gain.setValueAtTime(0.001, st);
+  g.gain.linearRampToValueAtTime(sv, st + 0.009);
+  g.gain.exponentialRampToValueAtTime(0.0008, st + 0.28);
   osc.connect(g);
   body.connect(bodyGain); bodyGain.connect(g);
-  const p = connectWithPan(ac, g, dest, pan);
-  const futureOff = Math.max(0, t - ac.currentTime);
-  registerVoice(osc, [body, bodyGain, g, p], Math.max(650, Math.round((futureOff + 0.65) * 1000)));
-  osc.start(t); body.start(t);
-  osc.stop(t + 0.30); body.stop(t + 0.14);
-  noiseBurst(ac, dest, t, { dur: 0.036, vol: vol * 0.28, filterType: 'bandpass', freqStart: 360, freqEnd: 140, q: 1.2, attack: 0.003, pan });
+  const p = connectWithPan(ac, g, dest, Number.isFinite(pan) ? pan : 0);
+  const futureOff = Math.max(0, st - safeTime(ac));
+  const cleanup = registerVoice(osc, [body, bodyGain, g, p], Math.max(650, Math.round((futureOff + 0.65) * 1000)));
+  try {
+    osc.start(st); body.start(st);
+    osc.stop(st + 0.30); body.stop(st + 0.14);
+  } catch (e) {
+    cleanup();
+    return;
+  }
+  noiseBurst(ac, dest, st, { dur: 0.036, vol: sv * 0.28, filterType: 'bandpass', freqStart: 360, freqEnd: 140, q: 1.2, attack: 0.003, pan });
 }
 
 // 行军军鼓轻刷（增添战场节拍张力，无刺耳高频）
@@ -338,66 +412,84 @@ function snareBrush(ac, dest, t, vol = 0.06, pan = 0.18) {
 
 // 暖音双振子微失谐管弦弦乐（立体声合奏质感，柔和低通包络杜绝方波疲劳）
 function battleString(ac, dest, t, freq, dur = 0.34, vol = 0.09, { pan = 0, bright = 1050, attack = 0.032 } = {}) {
-  if (!canSpawnVoice()) return;
+  if (!ac || !dest || !Number.isFinite(vol) || vol <= 0.0008 || !canSpawnVoice()) return;
+  const st = Math.max(safeTime(ac), Number.isFinite(t) ? t : safeTime(ac));
+  const sf = safeFreq(freq, 220);
+  const sd = safeDur(dur, 0.05);
+  const sv = safeGain(vol, 0.0008, 1.0);
+  const sb = Math.max(260, safeFreq(bright, 1050));
+  const sa = Number.isFinite(attack) ? Math.max(0.005, attack) : 0.032;
   const oscA = ac.createOscillator();
   const oscB = ac.createOscillator();
   const filt = ac.createBiquadFilter();
   const g = ac.createGain();
   oscA.type = 'sawtooth';
   oscB.type = 'triangle';
-  oscA.frequency.setValueAtTime(freq, t);
-  oscB.frequency.setValueAtTime(freq, t);
-  oscA.detune.setValueAtTime(-5.5, t);
-  oscB.detune.setValueAtTime(6.0, t);
+  oscA.frequency.setValueAtTime(sf, st);
+  oscB.frequency.setValueAtTime(sf, st);
+  oscA.detune.setValueAtTime(-5.5, st);
+  oscB.detune.setValueAtTime(6.0, st);
   filt.type = 'lowpass';
-  filt.Q.setValueAtTime(0.85, t);
-  filt.frequency.setValueAtTime(Math.max(260, bright * 0.52), t);
-  filt.frequency.linearRampToValueAtTime(bright, t + Math.min(attack * 1.4, dur * 0.35));
-  filt.frequency.exponentialRampToValueAtTime(Math.max(240, bright * 0.34), t + dur);
-  g.gain.setValueAtTime(0.0008, t);
-  g.gain.linearRampToValueAtTime(vol, t + Math.min(attack, dur * 0.35));
-  g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  filt.Q.setValueAtTime(0.85, st);
+  filt.frequency.setValueAtTime(Math.max(260, sb * 0.52), st);
+  filt.frequency.linearRampToValueAtTime(sb, st + Math.min(sa * 1.4, sd * 0.35));
+  filt.frequency.exponentialRampToValueAtTime(Math.max(240, sb * 0.34), st + sd);
+  g.gain.setValueAtTime(0.0008, st);
+  g.gain.linearRampToValueAtTime(sv, st + Math.min(sa, sd * 0.35));
+  g.gain.exponentialRampToValueAtTime(0.0008, st + sd);
   const gB = ac.createGain();
-  gB.gain.setValueAtTime(0.72, t);
+  gB.gain.setValueAtTime(0.72, st);
   oscA.connect(filt);
   oscB.connect(gB); gB.connect(filt);
   filt.connect(g);
-  const p = connectWithPan(ac, g, dest, pan);
-  const futureOff = Math.max(0, t - ac.currentTime);
-  registerVoice(oscA, [oscB, gB, filt, g, p], Math.max(400, Math.round((futureOff + dur + 0.45) * 1000)));
-  oscA.start(t); oscB.start(t);
-  oscA.stop(t + dur + 0.04); oscB.stop(t + dur + 0.04);
+  const p = connectWithPan(ac, g, dest, Number.isFinite(pan) ? pan : 0);
+  const futureOff = Math.max(0, st - safeTime(ac));
+  const cleanup = registerVoice(oscA, [oscB, gB, filt, g, p], Math.max(400, Math.round((futureOff + sd + 0.45) * 1000)));
+  try {
+    oscA.start(st); oscB.start(st);
+    oscA.stop(st + sd + 0.04); oscB.stop(st + sd + 0.04);
+  } catch (e) {
+    cleanup();
+  }
 }
 
 // 史诗中世纪圆号铜管长音（小节重拍宏大托底）
 function battleBrass(ac, dest, t, freq, dur = 0.95, vol = 0.085, pan = 0.14) {
-  if (!canSpawnVoice()) return;
+  if (!ac || !dest || !Number.isFinite(vol) || vol <= 0.0006 || !canSpawnVoice()) return;
+  const st = Math.max(safeTime(ac), Number.isFinite(t) ? t : safeTime(ac));
+  const sf = safeFreq(freq, 220);
+  const sd = safeDur(dur, 0.14);
+  const sv = safeGain(vol, 0.0006, 1.0);
   const oscA = ac.createOscillator();
   const oscB = ac.createOscillator();
   const filt = ac.createBiquadFilter();
   const g = ac.createGain();
   oscA.type = 'sawtooth';
   oscB.type = 'sawtooth';
-  oscA.frequency.setValueAtTime(freq, t);
-  oscB.frequency.setValueAtTime(freq, t);
-  oscA.detune.setValueAtTime(-7, t);
-  oscB.detune.setValueAtTime(7, t);
+  oscA.frequency.setValueAtTime(sf, st);
+  oscB.frequency.setValueAtTime(sf, st);
+  oscA.detune.setValueAtTime(-7, st);
+  oscB.detune.setValueAtTime(7, st);
   filt.type = 'lowpass';
-  filt.Q.setValueAtTime(1.1, t);
-  filt.frequency.setValueAtTime(320, t);
-  filt.frequency.linearRampToValueAtTime(880, t + 0.12);
-  filt.frequency.exponentialRampToValueAtTime(410, t + dur);
-  g.gain.setValueAtTime(0.0006, t);
-  g.gain.linearRampToValueAtTime(vol, t + 0.095);
-  g.gain.setValueAtTime(vol * 0.88, t + dur * 0.68);
-  g.gain.exponentialRampToValueAtTime(0.0006, t + dur);
+  filt.Q.setValueAtTime(1.1, st);
+  filt.frequency.setValueAtTime(320, st);
+  filt.frequency.linearRampToValueAtTime(880, st + Math.min(0.12, sd * 0.35));
+  filt.frequency.exponentialRampToValueAtTime(410, st + sd);
+  g.gain.setValueAtTime(0.0006, st);
+  g.gain.linearRampToValueAtTime(sv, st + Math.min(0.095, sd * 0.35));
+  g.gain.setValueAtTime(sv * 0.88, st + sd * 0.68);
+  g.gain.exponentialRampToValueAtTime(0.0006, st + sd);
   oscA.connect(filt); oscB.connect(filt);
   filt.connect(g);
-  const p = connectWithPan(ac, g, dest, pan);
-  const futureOff = Math.max(0, t - ac.currentTime);
-  registerVoice(oscA, [oscB, filt, g, p], Math.max(450, Math.round((futureOff + dur + 0.45) * 1000)));
-  oscA.start(t); oscB.start(t);
-  oscA.stop(t + dur + 0.05); oscB.stop(t + dur + 0.05);
+  const p = connectWithPan(ac, g, dest, Number.isFinite(pan) ? pan : 0);
+  const futureOff = Math.max(0, st - safeTime(ac));
+  const cleanup = registerVoice(oscA, [oscB, filt, g, p], Math.max(450, Math.round((futureOff + sd + 0.45) * 1000)));
+  try {
+    oscA.start(st); oscB.start(st);
+    oscA.stop(st + sd + 0.05); oscB.stop(st + sd + 0.05);
+  } catch (e) {
+    cleanup();
+  }
 }
 
 /** 启动动态中世纪战斗鼓乐（D小调交响定音鼓 + 失谐弦乐合奏 + 英雄圆号；首领/攻城自动开启史诗低音铜管与双定音鼓强化） */
@@ -475,9 +567,9 @@ export function stopBattleMusic() {
     const g = battleGain;
     battleGain = null;
     try {
-      const t = ctxRef.currentTime;
+      const t = safeTime(ctxRef);
       g.gain.cancelScheduledValues(t);
-      g.gain.setValueAtTime(g.gain.value, t);
+      g.gain.setValueAtTime(safeGain(g.gain.value, 0.0001, 1.0), t);
       g.gain.linearRampToValueAtTime(0.0005, t + 0.25);
       setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 300);
     } catch (e) {}
@@ -486,62 +578,78 @@ export function stopBattleMusic() {
 
 /** 城堡殿堂柔和竖琴琶音（致敬经典 H3 城堡城镇曲，立体声微展 + 温暖圣殿弦乐铺底） */
 function harpPluck(ac, dest, t, freq, dur = 1.15, vol = 0.24, pan = 0) {
-  if (!canSpawnVoice()) return;
+  if (!ac || !dest || !Number.isFinite(vol) || vol <= 0.0006 || !canSpawnVoice()) return;
+  const st = Math.max(safeTime(ac), Number.isFinite(t) ? t : safeTime(ac));
+  const sf = safeFreq(freq, 330);
+  const sd = safeDur(dur, 0.05);
+  const sv = safeGain(vol, 0.0006, 1.0);
   const osc = ac.createOscillator();
   const osc2 = ac.createOscillator();
   const filt = ac.createBiquadFilter();
   const g = ac.createGain();
   osc.type = 'triangle';
   osc2.type = 'sine';
-  osc.frequency.setValueAtTime(freq, t);
-  osc2.frequency.setValueAtTime(freq * 2, t);
-  osc2.detune.setValueAtTime(3.5, t);
+  osc.frequency.setValueAtTime(sf, st);
+  osc2.frequency.setValueAtTime(Math.min(18000, sf * 2), st);
+  osc2.detune.setValueAtTime(3.5, st);
   filt.type = 'lowpass';
-  filt.frequency.setValueAtTime(1780, t);
-  filt.frequency.exponentialRampToValueAtTime(460, t + dur);
-  g.gain.setValueAtTime(0.0008, t);
-  g.gain.linearRampToValueAtTime(vol, t + 0.018);
-  g.gain.exponentialRampToValueAtTime(0.0006, t + dur);
+  filt.frequency.setValueAtTime(1780, st);
+  filt.frequency.exponentialRampToValueAtTime(460, st + sd);
+  g.gain.setValueAtTime(0.0008, st);
+  g.gain.linearRampToValueAtTime(sv, st + Math.min(0.018, sd * 0.4));
+  g.gain.exponentialRampToValueAtTime(0.0006, st + sd);
   const g2 = ac.createGain();
-  g2.gain.setValueAtTime(0.20, t);
+  g2.gain.setValueAtTime(0.20, st);
   osc.connect(filt);
   osc2.connect(g2); g2.connect(filt);
   filt.connect(g);
-  const p = connectWithPan(ac, g, dest, pan);
-  const futureOff = Math.max(0, t - ac.currentTime);
-  registerVoice(osc, [osc2, g2, filt, g, p], Math.max(450, Math.round((futureOff + dur + 0.45) * 1000)));
-  osc.start(t); osc2.start(t);
-  osc.stop(t + dur + 0.05); osc2.stop(t + dur + 0.05);
+  const p = connectWithPan(ac, g, dest, Number.isFinite(pan) ? pan : 0);
+  const futureOff = Math.max(0, st - safeTime(ac));
+  const cleanup = registerVoice(osc, [osc2, g2, filt, g, p], Math.max(450, Math.round((futureOff + sd + 0.45) * 1000)));
+  try {
+    osc.start(st); osc2.start(st);
+    osc.stop(st + sd + 0.05); osc2.stop(st + sd + 0.05);
+  } catch (e) {
+    cleanup();
+  }
 }
 
 function castlePad(ac, dest, t, freq, dur = 2.6, vol = 0.09) {
-  if (!canSpawnVoice()) return;
+  if (!ac || !dest || !Number.isFinite(vol) || vol <= 0.0005 || !canSpawnVoice()) return;
+  const st = Math.max(safeTime(ac), Number.isFinite(t) ? t : safeTime(ac));
+  const sf = safeFreq(freq, 196);
+  const sd = safeDur(dur, 0.2);
+  const sv = safeGain(vol, 0.0005, 1.0);
   const oscA = ac.createOscillator();
   const oscB = ac.createOscillator();
   const filt = ac.createBiquadFilter();
   const g = ac.createGain();
   oscA.type = 'triangle';
   oscB.type = 'sine';
-  oscA.frequency.setValueAtTime(freq, t);
-  oscB.frequency.setValueAtTime(freq * 1.5, t);
-  oscA.detune.setValueAtTime(-4, t);
-  oscB.detune.setValueAtTime(4, t);
+  oscA.frequency.setValueAtTime(sf, st);
+  oscB.frequency.setValueAtTime(Math.min(18000, sf * 1.5), st);
+  oscA.detune.setValueAtTime(-4, st);
+  oscB.detune.setValueAtTime(4, st);
   filt.type = 'lowpass';
-  filt.frequency.setValueAtTime(680, t);
-  g.gain.setValueAtTime(0.0005, t);
-  g.gain.linearRampToValueAtTime(vol, t + 0.55);
-  g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+  filt.frequency.setValueAtTime(680, st);
+  g.gain.setValueAtTime(0.0005, st);
+  g.gain.linearRampToValueAtTime(sv, st + Math.min(0.55, sd * 0.4));
+  g.gain.exponentialRampToValueAtTime(0.0005, st + sd);
   const gB = ac.createGain();
-  gB.gain.setValueAtTime(0.55, t);
+  gB.gain.setValueAtTime(0.55, st);
   oscA.connect(filt);
   oscB.connect(gB); gB.connect(filt);
   filt.connect(g);
   const target = (dest === ac.destination) ? getMasterBus(ac) : dest;
   g.connect(target);
-  const futureOff = Math.max(0, t - ac.currentTime);
-  registerVoice(oscA, [oscB, gB, filt, g], Math.max(800, Math.round((futureOff + dur + 0.45) * 1000)));
-  oscA.start(t); oscB.start(t);
-  oscA.stop(t + dur + 0.06); oscB.stop(t + dur + 0.06);
+  const futureOff = Math.max(0, st - safeTime(ac));
+  const cleanup = registerVoice(oscA, [oscB, gB, filt, g], Math.max(800, Math.round((futureOff + sd + 0.45) * 1000)));
+  try {
+    oscA.start(st); oscB.start(st);
+    oscA.stop(st + sd + 0.06); oscB.stop(st + sd + 0.06);
+  } catch (e) {
+    cleanup();
+  }
 }
 
 export function startCastleMusic() {
@@ -587,7 +695,7 @@ export function stopCastleMusic() {
   if (castleTimer) { clearInterval(castleTimer); castleTimer = null; }
   if (mapMusicDucked && mapMusicGain && ctxRef && !mutedFlag) {
     mapMusicDucked = false;
-    try { mapMusicGain.gain.setTargetAtTime(0.052 * masterVol * bgmVol, ctxRef.currentTime, 0.22); } catch (e) {}
+    try { mapMusicGain.gain.setTargetAtTime(Math.max(0, 0.052 * masterVol * bgmVol), safeTime(ctxRef), 0.22); } catch (e) {}
   } else {
     mapMusicDucked = false;
   }
@@ -595,9 +703,9 @@ export function stopCastleMusic() {
     const g = castleGain;
     castleGain = null;
     try {
-      const t = ctxRef.currentTime;
+      const t = safeTime(ctxRef);
       g.gain.cancelScheduledValues(t);
-      g.gain.setValueAtTime(g.gain.value, t);
+      g.gain.setValueAtTime(safeGain(g.gain.value, 0.0001, 1.0), t);
       g.gain.linearRampToValueAtTime(0.0004, t + 0.24);
       setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 280);
     } catch (e) {}
@@ -606,32 +714,42 @@ export function stopCastleMusic() {
 
 /** 大地图田园奇幻长笛音色（柔和气声 + 温暖正弦微颤，与城堡竖琴/战场管弦统一调式） */
 function pastoralFlute(ac, dest, t, freq, dur = 0.85, vol = 0.16, pan = -0.18) {
-  if (!canSpawnVoice()) return;
+  if (!ac || !dest || !Number.isFinite(vol) || vol <= 0.0005 || !canSpawnVoice()) return;
+  const st = Math.max(safeTime(ac), Number.isFinite(t) ? t : safeTime(ac));
+  const sf = safeFreq(freq, 440);
+  const sd = safeDur(dur, 0.12);
+  const sv = safeGain(vol, 0.0005, 1.0);
   const osc = ac.createOscillator();
   const lfo = ac.createOscillator();
   const lfoG = ac.createGain();
   const filt = ac.createBiquadFilter();
   const g = ac.createGain();
   osc.type = 'sine';
-  osc.frequency.setValueAtTime(freq, t);
+  osc.frequency.setValueAtTime(sf, st);
   lfo.type = 'sine';
-  lfo.frequency.setValueAtTime(4.8, t);
-  lfoG.gain.setValueAtTime(freq * 0.006, t);
+  lfo.frequency.setValueAtTime(4.8, st);
+  lfoG.gain.setValueAtTime(sf * 0.006, st);
   lfo.connect(lfoG); lfoG.connect(osc.frequency);
   filt.type = 'lowpass';
-  filt.frequency.setValueAtTime(1450, t);
-  filt.frequency.exponentialRampToValueAtTime(860, t + dur);
-  g.gain.setValueAtTime(0.0005, t);
-  g.gain.linearRampToValueAtTime(vol, t + 0.09);
-  g.gain.setValueAtTime(vol * 0.84, t + dur * 0.65);
-  g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+  filt.frequency.setValueAtTime(1450, st);
+  filt.frequency.exponentialRampToValueAtTime(860, st + sd);
+  g.gain.setValueAtTime(0.0005, st);
+  g.gain.linearRampToValueAtTime(sv, st + Math.min(0.09, sd * 0.35));
+  g.gain.setValueAtTime(sv * 0.84, st + sd * 0.65);
+  g.gain.exponentialRampToValueAtTime(0.0005, st + sd);
   osc.connect(filt); filt.connect(g);
-  const p = connectWithPan(ac, g, dest, pan);
-  registerVoice(osc, [lfo, lfoG, filt, g, p], Math.max(500, Math.round((dur + 0.45) * 1000)));
-  osc.start(t); lfo.start(t);
-  osc.stop(t + dur + 0.06); lfo.stop(t + dur + 0.06);
+  const p = connectWithPan(ac, g, dest, Number.isFinite(pan) ? pan : 0);
+  const futureOff = Math.max(0, st - safeTime(ac));
+  const cleanup = registerVoice(osc, [lfo, lfoG, filt, g, p], Math.max(500, Math.round((futureOff + sd + 0.45) * 1000)));
+  try {
+    osc.start(st); lfo.start(st);
+    osc.stop(st + sd + 0.06); lfo.stop(st + sd + 0.06);
+  } catch (e) {
+    cleanup();
+    return;
+  }
   // 极轻微木笛起吹气声
-  noiseBurst(ac, dest, t, { dur: 0.07, vol: vol * 0.12, filterType: 'bandpass', freqStart: freq * 1.9, freqEnd: freq * 1.4, q: 3.5, attack: 0.02, pan });
+  noiseBurst(ac, dest, st, { dur: 0.07, vol: sv * 0.12, filterType: 'bandpass', freqStart: sf * 1.9, freqEnd: sf * 1.4, q: 3.5, attack: 0.02, pan });
 }
 
 /** 启动大地图奇幻探索伴奏（D Dorian / G Major 长笛 + 立体声竖琴 + 柔和弦乐垫音，随昼夜自然变化） */
@@ -696,9 +814,9 @@ export function stopMapMusic() {
     const g = mapMusicGain;
     mapMusicGain = null;
     try {
-      const t = ctxRef.currentTime;
+      const t = safeTime(ctxRef);
       g.gain.cancelScheduledValues(t);
-      g.gain.setValueAtTime(g.gain.value, t);
+      g.gain.setValueAtTime(safeGain(g.gain.value, 0.0001, 1.0), t);
       g.gain.linearRampToValueAtTime(0.0002, t + 0.30);
       setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 340);
     } catch (e) {}
@@ -1145,21 +1263,23 @@ export function playSpellSchoolSfx(school = 'air', spellKey = '') {
   const v = masterVol * sfxVol;
   if (v <= 0.005) return false;
   try {
-    const t = ac.currentTime;
+    const t = safeTime(ac);
     const subGlide = (f0, f1, dur, vol, delay = 0) => {
       if (!canSpawnVoice()) return;
-      const st = t + delay;
+      const sd = safeDur(dur, 0.03);
+      const sv = safeGain(vol * v, 0.0005, 1.0);
+      const st = safeTime(ac, delay);
       const osc = ac.createOscillator();
       const g = ac.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(f0, st);
-      osc.frequency.exponentialRampToValueAtTime(Math.max(24, f1), st + dur);
+      osc.frequency.setValueAtTime(safeFreq(f0, 90), st);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(24, safeFreq(f1, 40)), st + sd);
       g.gain.setValueAtTime(0.0005, st);
-      g.gain.linearRampToValueAtTime(vol * v, st + Math.min(0.024, dur * 0.25));
-      g.gain.exponentialRampToValueAtTime(0.0004, st + dur);
+      g.gain.linearRampToValueAtTime(sv, st + Math.min(0.024, sd * 0.25));
+      g.gain.exponentialRampToValueAtTime(0.0004, st + sd);
       osc.connect(g); g.connect(getMasterBus(ac));
-      registerVoice(osc, [g], Math.max(400, Math.round((delay + dur + 0.35) * 1000)));
-      osc.start(st); osc.stop(st + dur + 0.04);
+      const cleanup = registerVoice(osc, [g], Math.max(400, Math.round((Math.max(0, delay) + sd + 0.35) * 1000)));
+      try { osc.start(st); osc.stop(st + sd + 0.04); } catch (e) { cleanup(); }
     };
 
     if (school === 'fire') {
@@ -1233,26 +1353,28 @@ export function playUnitAttackSfx(unitType, shoot = false) {
   if (v <= 0.005) return;
 
   try {
-    const t = ac.currentTime;
+    const t = safeTime(ac);
     const sweepTone = (f0, f1, dur, vol, type = 'triangle', delay = 0, filterType = 'lowpass', filtHz = 1800, pan = 0) => {
       if (!canSpawnVoice()) return;
-      const st = t + delay;
+      const sd = safeDur(dur, 0.025);
+      const sv = safeGain(vol * v, 0.0005, 1.0);
+      const st = safeTime(ac, delay);
       const osc = ac.createOscillator();
       const filt = ac.createBiquadFilter();
       const g = ac.createGain();
       osc.type = type;
-      osc.frequency.setValueAtTime(f0, st);
-      osc.frequency.exponentialRampToValueAtTime(Math.max(28, f1), st + dur);
+      osc.frequency.setValueAtTime(safeFreq(f0, 220), st);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(28, safeFreq(f1, 110)), st + sd);
       filt.type = filterType;
-      filt.frequency.setValueAtTime(filtHz, st);
+      filt.frequency.setValueAtTime(safeFreq(filtHz, 1800), st);
       if (filterType === 'bandpass') filt.Q.setValueAtTime(2.0, st);
       g.gain.setValueAtTime(0.0005, st);
-      g.gain.linearRampToValueAtTime(vol * v, st + Math.min(0.015, dur * 0.3));
-      g.gain.exponentialRampToValueAtTime(0.0005, st + dur);
+      g.gain.linearRampToValueAtTime(sv, st + Math.min(0.015, sd * 0.3));
+      g.gain.exponentialRampToValueAtTime(0.0005, st + sd);
       osc.connect(filt); filt.connect(g);
-      const p = connectWithPan(ac, g, ac.destination, pan);
-      registerVoice(osc, [filt, g, p], Math.max(400, Math.round((delay + dur + 0.35) * 1000)));
-      osc.start(st); osc.stop(st + dur + 0.04);
+      const p = connectWithPan(ac, g, ac.destination, Number.isFinite(pan) ? pan : 0);
+      const cleanup = registerVoice(osc, [filt, g, p], Math.max(400, Math.round((Math.max(0, delay) + sd + 0.35) * 1000)));
+      try { osc.start(st); osc.stop(st + sd + 0.04); } catch (e) { cleanup(); }
     };
 
     if (shoot || unitType === 'archer' || unitType === 'archer2') {
