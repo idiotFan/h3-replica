@@ -97,15 +97,18 @@ function detectSingleMesh(root) {
 }
 
 /**
- * Meshy 单 mesh 资产的材质规整：关掉 emissive。
+ * Meshy 单 mesh 资产的材质规整：关掉原始自发光贴图、杜绝自阴影发黑与过曝反射。
  * Meshy 导出 emissiveFactor=[1,1,1] + emissiveTexture，配合 main.js 的
  * UnrealBloom threshold 0.85 会让整个模型糊成一团光。压缩管线会删
  * emissiveTexture，这里是运行时的第二道保险（两边都改才稳）。
+ * 同时统一关闭角色自阴影（receiveShadow=false）、限幅 envMapIntensity<=0.46，
+ * 并收敛过高的 metalness 防止低环境光下整模压黑。
  * @param {THREE.Object3D} root
  */
 function normalizeSingleMeshMaterial(root) {
   root.traverse((o) => {
     if (!o.isMesh || !o.material) return;
+    o.receiveShadow = false;
     for (const m of matsOf(o)) {
       if (!m) continue;
       if (m.emissive) {
@@ -117,14 +120,16 @@ function normalizeSingleMeshMaterial(root) {
           m.emissive.multiplyScalar(SINGLE_MESH_EMISSIVE);
         }
       }
-      // 建筑类 Meshy 的 MR 贴图常把 metalness 拉满，无 env 高光时整模发黑。
-      if (typeof m.metalness === 'number' && m.metalness > 0.45 && !m.metalnessMap) {
-        m.metalness = Math.min(m.metalness, 0.12);
-      } else if (typeof m.metalness === 'number' && m.metalness > 0.9 && m.metalnessMap) {
-        m.metalness = 0.15;
+      // 收敛 Meshy 过高金属度（带/不带 MR 贴图），防止在 envMapIntensity<=0.48 下暗部压死发黑
+      if (typeof m.metalness === 'number') {
+        m.metalness = m.metalnessMap
+          ? Math.min(m.metalness, 0.26)
+          : Math.min(m.metalness, 0.14);
       }
-      if (typeof m.roughness === 'number' && m.roughness < 0.35) m.roughness = 0.65;
-      if (typeof m.envMapIntensity === 'number') m.envMapIntensity = 0.72;
+      if (typeof m.roughness === 'number') {
+        m.roughness = Math.min(0.76, Math.max(m.roughness, 0.46));
+      }
+      if (typeof m.envMapIntensity === 'number') m.envMapIntensity = 0.46;
     }
   });
 }
@@ -224,6 +229,67 @@ function applyTeamColor(root, side, def, single = isSingleMesh(def)) {
     return applyGlobalTint(root, color, amount);
   }
   return tinted;
+}
+
+// 全谱系基础/野怪/首领 Meshy 单位 PBR 暗部平衡档案：
+// 温和提亮暗黑剪影（黑龙/恶狼/敌方黑骑士/游侠/兽人）并施加远低于 Bloom 阈值 (0.85) 的微弱暗部底辉，
+// 保持 emissiveIntensity = 1.0 以确保 battle.flashHit 受击闪红后 100% 精确还原原自发光 hex！
+const UNIT_PBR_BALANCE = {
+  dragon:      { boost: 1.28, liftHex: 0x463846, liftAmt: 0.10, emissiveHex: 0x2b232a },
+  wolf:        { boost: 1.32, liftHex: 0x526072, liftAmt: 0.12, emissiveHex: 0x252a33 },
+  hero_enemy:  { boost: 1.26, liftHex: 0x52383e, liftAmt: 0.10, emissiveHex: 0x291f24 },
+  archer:      { boost: 1.24, liftHex: 0x405640, liftAmt: 0.08, emissiveHex: 0x202720 },
+  orc:         { boost: 1.20, liftHex: 0x524836, liftAmt: 0.07, emissiveHex: 0x242019 },
+  pikeman:     { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x17181c },
+  griffin:     { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x17171a },
+  swordsman:   { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x17181c },
+  champion:    { boost: 1.08, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x15161a },
+  skeleton:    { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x18181a },
+  hero_player: { boost: 1.08, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x15161a },
+  ghost:       { boost: 1.04, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x000000 },
+};
+const _PBR_LIFT_TMP = new THREE.Color();
+
+/**
+ * 基础/野怪/首领 Meshy 单位 PBR 暗部平衡微调：
+ * 保留黑龙/恶狼/敌方骑士的暗黑奇幻压迫感，消除纯黑死区（dark < 14%, maxEnv <= 0.48, recvShadow = 0），
+ * 并与 battle.flashHit 的 _origEmissiveHex 精确还原机制 100% 兼容。
+ * @param {THREE.Object3D} root
+ * @param {string} unitKey
+ */
+function applyUnitPbrBalance(root, unitKey) {
+  const cfg = UNIT_PBR_BALANCE[unitKey];
+  if (!cfg) return;
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    let p = o;
+    while (p) {
+      if (p.name === 'FactionRing') return;
+      p = p.parent;
+    }
+    o.receiveShadow = false;
+    for (const m of matsOf(o)) {
+      if (!m || m.userData?.pbrBalanced) continue;
+      if (m.color) {
+        if (cfg.liftHex && cfg.liftAmt > 0) {
+          _PBR_LIFT_TMP.setHex(cfg.liftHex);
+          m.color.lerp(_PBR_LIFT_TMP, cfg.liftAmt);
+        }
+        m.color.multiplyScalar(cfg.boost);
+        m.color.r = Math.min(1, m.color.r);
+        m.color.g = Math.min(1, m.color.g);
+        m.color.b = Math.min(1, m.color.b);
+      }
+      if (typeof m.envMapIntensity === 'number') {
+        m.envMapIntensity = Math.min(m.envMapIntensity, 0.46);
+      }
+      if (m.emissive && cfg.emissiveHex) {
+        m.emissive.setHex(cfg.emissiveHex);
+        if (typeof m.emissiveIntensity === 'number') m.emissiveIntensity = 1.0;
+      }
+      if (m.userData) m.userData.pbrBalanced = true;
+    }
+  });
 }
 
 /**
@@ -468,6 +534,8 @@ function finalize(root, def, side, rigKey = null) {
   const eliteKey = rigKey || root.userData.type;
   if (UPGRADED_ELITE_KEYS.has(eliteKey)) {
     applyEliteGildedSheen(root);
+  } else if (single && !root.userData.skipSingleNorm && UNIT_PBR_BALANCE[eliteKey]) {
+    applyUnitPbrBalance(root, eliteKey);
   }
   // 兼容旧动画系统
   if (!root.userData.anim) root.userData.anim = {};
