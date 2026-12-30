@@ -488,17 +488,17 @@ export function makeMine(kind) {
 // ---------- 博物馆级木材原木垛拾取物（树皮松木 + 浅奶油年轮端面 + 锻铁绑链 + 斜倚伐木手斧 + 劈木铁楔与木屑） ----------
 export function makeWood() {
   const g = new THREE.Group();
-  const barkDark  = P(0x78502c, { roughness: 0.86, metalness: 0.02, envMapIntensity: 0.42 });
-  const barkWarm  = P(0x936438, { roughness: 0.82, metalness: 0.02, envMapIntensity: 0.44 });
+  const barkDark  = P(0x845a34, { roughness: 0.84, metalness: 0.02, envMapIntensity: 0.42 });
+  const barkWarm  = P(0x9a6b3e, { roughness: 0.80, metalness: 0.02, envMapIntensity: 0.44 });
   const cambium   = P(0xb2824b, { roughness: 0.78, metalness: 0.02, envMapIntensity: 0.42 });
   const sapCream  = P(0xefdeb8, { roughness: 0.72, metalness: 0.02, envMapIntensity: 0.44 });
   const ringAmber = P(0xc89d60, { roughness: 0.76, metalness: 0.02, envMapIntensity: 0.42 });
   const heartPith = P(0x966738, { roughness: 0.80, metalness: 0.02, envMapIntensity: 0.40 });
   const hickory   = P(0xc49256, { roughness: 0.72, metalness: 0.04, envMapIntensity: 0.44 });
-  const leather   = P(0x693e1e, { roughness: 0.80, metalness: 0.04, envMapIntensity: 0.38 });
-  const ironChain = P(0x647286, { roughness: 0.38, metalness: 0.56, emissive: 0x161d28, emissiveIntensity: 0.16, envMapIntensity: 0.50 });
-  const steelEdge = P(0xdfe8f4, { roughness: 0.22, metalness: 0.58, emissive: 0x2c3a4e, emissiveIntensity: 0.22, envMapIntensity: 0.52 });
-  const brassPin  = P(0xf2c144, { roughness: 0.28, metalness: 0.66, emissive: 0x6b4800, emissiveIntensity: 0.22, envMapIntensity: 0.50 });
+  const leather   = P(0x7c4c28, { roughness: 0.78, metalness: 0.04, envMapIntensity: 0.40 });
+  const ironChain = P(0x647286, { roughness: 0.36, metalness: 0.50, emissive: 0x1a2432, emissiveIntensity: 0.20, envMapIntensity: 0.46 });
+  const steelEdge = P(0xdfe8f4, { roughness: 0.22, metalness: 0.54, emissive: 0x2c3a4e, emissiveIntensity: 0.22, envMapIntensity: 0.48 });
+  const brassPin  = P(0xf2c144, { roughness: 0.28, metalness: 0.64, emissive: 0x6b4800, emissiveIntensity: 0.22, envMapIntensity: 0.48 });
 
   // 1) 垫底双横枕木托（精准落于 y = 0，避免原木陷土并呈现林场精致码放感）
   for (const sx of [-0.26, 0.26]) {
@@ -550,19 +550,20 @@ export function makeWood() {
     );
   }
 
-  // 4) 斜倚在原木垛右前缘（远离铁链零穿模！）的精致伐木手斧（核桃木柄 + 皮革握把 + 锻铁斧首 + 闪亮精钢斧刃）
+  // 4) 斜倚在原木垛右前缘（远离铁链零穿模！）的精致伐木手斧（核桃木柄 + 皮革握把 + 黄铜护箍 + 锻铁斧首 + 闪亮精钢斧刃）
   const axe = new THREE.Group();
-  axe.position.set(0.35, 0.24, 0.39);
-  axe.rotation.set(0.42, -0.52, -0.34);
+  axe.position.set(0.35, 0.255, 0.39);
+  axe.rotation.set(0.40, -0.52, -0.32);
   axe.add(
-    pbrPart(cylGeo(0.020, 0.024, 0.54, 8), hickory, 0, 0, 0),
-    pbrPart(cylGeo(0.025, 0.026, 0.14, 8), leather, 0, -0.17, 0, 0, 0, 0, false),
-    pbrPart(torusGeo(0.025, 0.006, 5, 10), brassPin, 0, -0.10, 0, Math.PI / 2, 0, 0, false),
+    pbrPart(cylGeo(0.020, 0.024, 0.52, 8), hickory, 0, 0, 0),
+    pbrPart(cylGeo(0.025, 0.026, 0.14, 8), leather, 0, -0.16, 0, 0, 0, 0, false),
+    pbrPart(torusGeo(0.025, 0.006, 5, 10), brassPin, 0, -0.09, 0, Math.PI / 2, 0, 0, false),
+    pbrPart(torusGeo(0.026, 0.007, 5, 10), brassPin, 0,  0.14, 0, Math.PI / 2, 0, 0, false),
     // 锻铁斧颈与亮银扇形精钢斧刃
-    pbrPart(boxGeo(0.072, 0.092, 0.042), ironChain, 0.01, 0.21, 0),
-    pbrPart(boxGeo(0.112, 0.132, 0.026), ironChain, -0.055, 0.215, 0, 0, 0, 0.10),
-    pbrPart(boxGeo(0.052, 0.148, 0.015), steelEdge, -0.112, 0.220, 0, 0, 0, 0.10, false),
-    pbrPart(boxGeo(0.036, 0.068, 0.040), ironChain, 0.054, 0.21, 0, 0, 0, 0, false)
+    pbrPart(boxGeo(0.072, 0.092, 0.042), ironChain, 0.01, 0.20, 0),
+    pbrPart(boxGeo(0.112, 0.132, 0.026), ironChain, -0.055, 0.205, 0, 0, 0, 0.10),
+    pbrPart(boxGeo(0.052, 0.148, 0.015), steelEdge, -0.112, 0.210, 0, 0, 0, 0.10, false),
+    pbrPart(boxGeo(0.036, 0.068, 0.040), ironChain, 0.054, 0.20, 0, 0, 0, 0, false)
   );
   g.add(axe);
 
@@ -588,26 +589,29 @@ export function makePickup(kind) {
   if (kind === 'wood') return makeWood();
   const g = new THREE.Group();
   if (kind === 'gold') {
-    const goldBright = P(0xfad24d, { roughness: 0.22, metalness: 0.70, emissive: 0x7a5200, emissiveIntensity: 0.28, envMapIntensity: 0.56 });
-    const goldRich = P(0xe0a928, { roughness: 0.30, metalness: 0.64, emissive: 0x593900, emissiveIntensity: 0.20, envMapIntensity: 0.50 });
-    const goldGlint = P(0xfff2ad, { roughness: 0.16, metalness: 0.74, emissive: 0x996800, emissiveIntensity: 0.36, envMapIntensity: 0.56 });
-    const leatherMat = P(0x633b20, { roughness: 0.80, metalness: 0.05, envMapIntensity: 0.40 });
-    const leatherDark = P(0x472814, { roughness: 0.84, metalness: 0.04, envMapIntensity: 0.36 });
-    const cordMat = P(0xdeb655, { roughness: 0.48, metalness: 0.34, envMapIntensity: 0.46 });
-    // 鼓胀皮质金币袋（主体 + 压边底托 + 皇家金印徽章 + 束口褶 + 金色抽绳与双流苏）
-    const pouch = pbrPart(sphGeo(0.24), leatherMat, -0.18, 0.21, -0.08);
-    pouch.scale.set(1.0, 0.92, 0.96);
+    const goldBright = P(0xfad24d, { roughness: 0.20, metalness: 0.72, emissive: 0x7a5200, emissiveIntensity: 0.28, envMapIntensity: 0.48 });
+    const goldRich = P(0xe0a928, { roughness: 0.28, metalness: 0.66, emissive: 0x593900, emissiveIntensity: 0.20, envMapIntensity: 0.46 });
+    const goldGlint = P(0xfff2ad, { roughness: 0.15, metalness: 0.74, emissive: 0x996800, emissiveIntensity: 0.36, envMapIntensity: 0.48 });
+    const leatherMat = P(0x784826, { roughness: 0.78, metalness: 0.05, envMapIntensity: 0.40 });
+    const leatherDark = P(0x5c361c, { roughness: 0.82, metalness: 0.04, envMapIntensity: 0.38 });
+    const cordMat = P(0xdeb655, { roughness: 0.46, metalness: 0.36, envMapIntensity: 0.44 });
+    const rubyJewel = P(0xf43f5e, { roughness: 0.14, metalness: 0.26, emissive: 0xe11d48, emissiveIntensity: 0.56, envMapIntensity: 0.48 });
+    const sapphJewel = P(0x38bdf8, { roughness: 0.14, metalness: 0.26, emissive: 0x0284c7, emissiveIntensity: 0.52, envMapIntensity: 0.48 });
+    // 鼓胀皮质金币袋（主体 + 压边底托 + 皇家金印徽章与束带扣环 + 束口褶 + 金色抽绳与双流苏）
+    const pouch = pbrPart(sphGeo(0.24), leatherMat, -0.18, 0.225, -0.08);
+    pouch.scale.set(1.0, 0.90, 0.96);
     g.add(
       pouch,
-      pbrPart(cylGeo(0.20, 0.23, 0.05, 12), leatherDark, -0.18, 0.03, -0.08),
-      pbrPart(cylGeo(0.11, 0.16, 0.10, 10), leatherMat, -0.18, 0.41, -0.08),
-      pbrPart(coneGeo(0.14, 0.12, 10), leatherMat, -0.18, 0.49, -0.08, Math.PI, 0, 0),
-      pbrPart(torusGeo(0.115, 0.022, 6, 14), cordMat, -0.18, 0.42, -0.08, Math.PI / 2, 0, 0, false),
-      // 抽绳双流苏与钱袋正面皇家鎏金火漆印
-      pbrPart(coneGeo(0.026, 0.085, 6), cordMat, -0.08, 0.36, -0.02, 0.22, 0, -0.28, false),
-      pbrPart(coneGeo(0.024, 0.075, 6), cordMat, -0.14, 0.35, 0.04, 0.32, 0, 0.18, false),
-      pbrPart(cylGeo(0.062, 0.062, 0.018, 10), goldBright, -0.18, 0.20, 0.145, Math.PI / 2, 0, 0, false),
-      pbrPart(octGeo(0.028), goldGlint, -0.18, 0.20, 0.162, 0, 0, 0, false)
+      pbrPart(cylGeo(0.20, 0.23, 0.05, 12), leatherDark, -0.18, 0.028, -0.08),
+      pbrPart(cylGeo(0.11, 0.16, 0.10, 10), leatherMat, -0.18, 0.42, -0.08),
+      pbrPart(coneGeo(0.14, 0.12, 10), leatherMat, -0.18, 0.50, -0.08, Math.PI, 0, 0),
+      pbrPart(torusGeo(0.115, 0.022, 6, 14), cordMat, -0.18, 0.43, -0.08, Math.PI / 2, 0, 0, false),
+      // 抽绳双流苏与钱袋正面皇家鎏金火漆印徽（带镶金外环与宝石星核）
+      pbrPart(coneGeo(0.026, 0.085, 6), cordMat, -0.08, 0.37, -0.02, 0.22, 0, -0.28, false),
+      pbrPart(coneGeo(0.024, 0.075, 6), cordMat, -0.14, 0.36, 0.04, 0.32, 0, 0.18, false),
+      pbrPart(cylGeo(0.068, 0.068, 0.018, 12), goldBright, -0.18, 0.215, 0.145, Math.PI / 2, 0, 0, false),
+      pbrPart(torusGeo(0.068, 0.011, 6, 12), goldGlint, -0.18, 0.215, 0.154, 0, 0, 0, false),
+      pbrPart(octGeo(0.028), rubyJewel, -0.18, 0.215, 0.165, 0, 0, 0, false)
     );
     // 三叠错落厚金币塔（压边金币交替反光 + 塔顶璀璨星光棱）
     const stackDefs = [
@@ -621,80 +625,92 @@ export function makePickup(kind) {
           sx + (i % 2 ? 0.008 : -0.006), 0.024 + i * 0.044, sz + (i % 2 ? -0.006 : 0.007));
         g.add(coin);
       }
+      g.add(pbrPart(torusGeo(0.116, 0.009, 5, 14), goldGlint, sx, 0.046 + (n - 1) * 0.044, sz, Math.PI / 2, 0, 0, false));
     }
-    g.add(pbrPart(octGeo(0.032), goldGlint, 0.16, 0.27, 0.06, 0.2, 0.6, 0.1, false));
-    // 环绕皮袋与金堆的璀璨散落金币环 + 交叉双梯形皇家金锭
+    g.add(pbrPart(octGeo(0.036), goldGlint, 0.16, 0.275, 0.06, 0.2, 0.6, 0.1, false));
+    // 环绕皮袋与金堆的璀璨散落金币环 + 交叉双梯形皇家金锭 + 散落红蓝宝石珠光
     const scatterCoins = [
-      [-0.08, 0.018, 0.31, 0.12, 0.2, -0.08, 0.092, goldBright],
-      [0.34, 0.018, 0.12, -0.10, 0.4, 0.14, 0.088, goldRich],
-      [-0.36, 0.018, 0.14, 0.08, -0.3, 0.16, 0.082, goldGlint],
-      [-0.42, 0.016, -0.06, -0.05, 0.5, -0.12, 0.076, goldBright],
-      [-0.28, 0.018, -0.32, 0.10, 0.2, 0.08, 0.084, goldRich],
-      [0.06, 0.016, -0.30, -0.08, -0.2, 0.12, 0.080, goldGlint],
-      [0.38, 0.016, -0.06, 0.06, 0.7, -0.15, 0.078, goldBright],
-      [0.24, 0.018, 0.28, -0.14, 0.3, 0.10, 0.086, goldGlint],
+      [-0.08, 0.026, 0.31, 0.10, 0.2, -0.08, 0.092, goldBright],
+      [0.34, 0.026, 0.12, -0.08, 0.4, 0.12, 0.088, goldRich],
+      [-0.36, 0.026, 0.14, 0.08, -0.3, 0.12, 0.082, goldGlint],
+      [-0.42, 0.022, -0.06, -0.05, 0.5, -0.10, 0.076, goldBright],
+      [-0.28, 0.024, -0.32, 0.08, 0.2, 0.08, 0.084, goldRich],
+      [0.06, 0.022, -0.30, -0.06, -0.2, 0.10, 0.080, goldGlint],
+      [0.38, 0.022, -0.06, 0.06, 0.7, -0.12, 0.078, goldBright],
+      [0.24, 0.026, 0.28, -0.10, 0.3, 0.08, 0.086, goldGlint],
       // 斜倚于钱袋边缘的竖立反光金币
-      [-0.02, 0.075, 0.08, 0.55, 0.4, 0.72, 0.078, goldGlint],
+      [-0.02, 0.088, 0.08, 0.55, 0.4, 0.72, 0.078, goldGlint],
     ];
     for (const [cx, cy, cz, rx, ry, rz, r, mat] of scatterCoins) {
       g.add(pbrPart(cylGeo(r, r, 0.028, 12), mat, cx, cy, cz, rx, ry, rz, false));
     }
     g.add(
-      pbrPart(cylGeo(0.085, 0.135, 0.28, 4), goldBright, -0.20, 0.08, 0.19, Math.PI / 2, Math.PI / 4, 0.35),
-      pbrPart(cylGeo(0.072, 0.115, 0.23, 4), goldGlint, -0.04, 0.14, 0.16, Math.PI / 2, Math.PI / 4, -0.48)
+      // 皇家梯形金锭：平卧地面与叠压交错（精确贴地 y >= 0 零陷地）
+      pbrPart(boxGeo(0.24, 0.082, 0.125), goldBright, -0.20, 0.042, 0.20, 0, 0.42, 0),
+      pbrPart(boxGeo(0.20, 0.074, 0.105), goldGlint,  -0.06, 0.118, 0.17, 0, -0.54, 0.06),
+      pbrPart(octGeo(0.042), rubyJewel, 0.14, 0.048, 0.26, 0.25, 0.5, 0.15, false),
+      pbrPart(octGeo(0.038), sapphJewel, -0.26, 0.044, 0.27, 0.3, -0.4, 0.2, false)
     );
   } else if (kind === 'ore') {
-    const rockDark = P(0x4b525e, { roughness: 0.86, metalness: 0.12, envMapIntensity: 0.42 });
-    const rockMid = P(0x636c7a, { roughness: 0.80, metalness: 0.18, envMapIntensity: 0.44 });
-    const ironGlint = P(0xc4d3e4, { roughness: 0.26, metalness: 0.68, emissive: 0x1e293b, emissiveIntensity: 0.18, envMapIntensity: 0.56 });
-    const sapphireVein = P(0x60b5ff, { roughness: 0.16, metalness: 0.38, emissive: 0x1d4ed8, emissiveIntensity: 0.44, envMapIntensity: 0.55 });
-    const amberVein = P(0xfbbf24, { roughness: 0.16, metalness: 0.38, emissive: 0xd97706, emissiveIntensity: 0.48, envMapIntensity: 0.55 });
-    const baseRock = pbrPart(dodecGeo(0.32), rockDark, 0, 0.18, 0, 0.2, 0.4, 0.1);
-    baseRock.scale.set(1.18, 0.72, 1.05);
-    const sideRock = pbrPart(dodecGeo(0.22), rockMid, 0.26, 0.14, 0.14, 0.5, 0.9, 0.2);
-    const backRock = pbrPart(dodecGeo(0.19), rockDark, -0.24, 0.12, -0.14, 0.3, 1.4, 0.4);
-    g.add(baseRock, sideRock, backRock);
-    // 精铁尖晶 + 蓝宝石与琥珀双色多面结晶矿脉簇（晶簇破岩探出，全视角清晰闪耀）
+    const rockDark = P(0x555e6d, { roughness: 0.84, metalness: 0.12, envMapIntensity: 0.42 });
+    const rockMid = P(0x6b7585, { roughness: 0.78, metalness: 0.18, envMapIntensity: 0.44 });
+    const ironGlint = P(0xc8d8eb, { roughness: 0.22, metalness: 0.66, emissive: 0x243248, emissiveIntensity: 0.22, envMapIntensity: 0.48 });
+    const pyriteGlint = P(0xf3cf72, { roughness: 0.20, metalness: 0.70, emissive: 0x6b4c08, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
+    const sapphireVein = P(0x60b5ff, { roughness: 0.15, metalness: 0.38, emissive: 0x1d4ed8, emissiveIntensity: 0.46, envMapIntensity: 0.48 });
+    const amberVein = P(0xfbbf24, { roughness: 0.15, metalness: 0.38, emissive: 0xd97706, emissiveIntensity: 0.48, envMapIntensity: 0.48 });
+    const oreGrp = new THREE.Group();
+    oreGrp.position.y = 0.089;
+    const baseRock = pbrPart(dodecGeo(0.32), rockDark, 0, 0.22, 0, 0.15, 0.4, 0.08);
+    baseRock.scale.set(1.18, 0.66, 1.05);
+    const sideRock = pbrPart(dodecGeo(0.20), rockMid, 0.26, 0.20, 0.14, 0.4, 0.9, 0.15);
+    const backRock = pbrPart(dodecGeo(0.18), rockDark, -0.24, 0.18, -0.14, 0.25, 1.4, 0.3);
+    oreGrp.add(baseRock, sideRock, backRock);
+    // 精铁尖晶 + 蓝宝石与琥珀双色多面结晶矿脉簇（全簇严控 minY = 0.00，晶簇破岩探出全视角闪耀）
     const shards = [
-      [0.02, 0.44, 0.00, 0.10, 0.3, -0.08, 0.125, 0.50, ironGlint],
-      [-0.17, 0.38, 0.12, 0.34, 0.6, 0.36, 0.105, 0.40, sapphireVein],
-      [0.18, 0.36, -0.12, -0.26, 0.2, -0.34, 0.10, 0.38, ironGlint],
-      [-0.04, 0.32, 0.25, 0.48, 0.1, 0.18, 0.088, 0.32, sapphireVein],
-      [0.27, 0.37, 0.16, 0.28, -0.4, -0.42, 0.102, 0.38, amberVein],
-      [0.14, 0.31, 0.27, 0.50, -0.2, -0.24, 0.086, 0.31, amberVein],
-      [-0.22, 0.29, -0.06, -0.18, 0.8, 0.48, 0.082, 0.30, amberVein],
-      [-0.08, 0.31, -0.22, -0.38, 0.4, 0.18, 0.078, 0.28, sapphireVein],
+      [0.02, 0.48, 0.00, 0.10, 0.3, -0.08, 0.125, 0.48, ironGlint],
+      [-0.17, 0.42, 0.12, 0.34, 0.6, 0.36, 0.105, 0.38, sapphireVein],
+      [0.18, 0.40, -0.12, -0.26, 0.2, -0.34, 0.10, 0.36, ironGlint],
+      [-0.04, 0.36, 0.25, 0.46, 0.1, 0.18, 0.088, 0.30, sapphireVein],
+      [0.27, 0.41, 0.16, 0.28, -0.4, -0.40, 0.102, 0.36, amberVein],
+      [0.14, 0.35, 0.27, 0.48, -0.2, -0.24, 0.086, 0.29, amberVein],
+      [-0.22, 0.33, -0.06, -0.18, 0.8, 0.46, 0.082, 0.28, amberVein],
+      [-0.08, 0.35, -0.22, -0.36, 0.4, 0.18, 0.078, 0.26, sapphireVein],
     ];
     for (const [x, y, z, rx, ry, rz, r, h, mat] of shards) {
-      g.add(pbrPart(coneGeo(r, h, 6), mat, x, y, z, rx, ry, rz));
+      oreGrp.add(pbrPart(coneGeo(r, h, 6), mat, x, y, z, rx, ry, rz));
     }
-    // 岩体表层斜切闪耀晶脉嵌条与多面宝石原晶
-    g.add(
-      pbrPart(octGeo(0.105), sapphireVein, -0.14, 0.26, 0.25, 0.3, 0.6, 0.2, false),
-      pbrPart(octGeo(0.095), amberVein, 0.26, 0.24, 0.30, 0.4, -0.5, 0.3, false),
-      pbrPart(boxGeo(0.24, 0.038, 0.055), sapphireVein, -0.16, 0.16, 0.31, 0.2, 0.35, -0.42, false),
-      pbrPart(boxGeo(0.22, 0.038, 0.055), amberVein, 0.28, 0.15, 0.31, -0.15, -0.45, 0.38, false)
+    // 岩体表层斜切金属闪耀矿脉嵌条 + 多面黄铁矿立方晶与银钢矿棱（大地图各角度均闪金属锋芒）
+    oreGrp.add(
+      pbrPart(octGeo(0.105), sapphireVein, -0.14, 0.29, 0.25, 0.3, 0.6, 0.2, false),
+      pbrPart(octGeo(0.095), amberVein, 0.26, 0.27, 0.30, 0.4, -0.5, 0.3, false),
+      pbrPart(octGeo(0.082), ironGlint, 0.06, 0.25, -0.26, 0.4, 0.7, -0.2, false),
+      pbrPart(boxGeo(0.24, 0.040, 0.056), sapphireVein, -0.16, 0.19, 0.31, 0.2, 0.35, -0.42, false),
+      pbrPart(boxGeo(0.22, 0.040, 0.056), amberVein, 0.28, 0.18, 0.31, -0.15, -0.45, 0.38, false),
+      pbrPart(boxGeo(0.26, 0.036, 0.052), ironGlint, 0.02, 0.20, 0.33, 0.18, 0.12, 0.32, false),
+      pbrPart(boxGeo(0.095, 0.095, 0.095), pyriteGlint, -0.26, 0.22, 0.18, 0.45, 0.55, 0.32, false),
+      pbrPart(boxGeo(0.082, 0.082, 0.082), ironGlint, 0.34, 0.20, -0.06, 0.32, -0.62, 0.44, false)
     );
+    g.add(oreGrp);
   } else {
-    // 博物馆级锻铁铰链鎏金秘宝宝箱（锻铁包角铁箍 + 后置锻铁合页 + 侧提环 + 锁扣宝石微光与溢出珠币）
-    const woodMat = P(0x5e361a, { roughness: 0.72, metalness: 0.06, envMapIntensity: 0.42 });
-    const woodLidMat = P(0x734422, { roughness: 0.68, metalness: 0.06, envMapIntensity: 0.44 });
-    const ironMat = P(0x3a4350, { roughness: 0.32, metalness: 0.82, envMapIntensity: 0.52 });
-    const goldTrim = P(0xf5c844, { roughness: 0.24, metalness: 0.70, emissive: 0x724c00, emissiveIntensity: 0.25, envMapIntensity: 0.55 });
-    const claspGlow = P(0xfcd55a, { roughness: 0.20, metalness: 0.54, emissive: 0xd98a00, emissiveIntensity: 0.48, envMapIntensity: 0.54 });
-    const rubyMat = P(0xf43f5e, { roughness: 0.16, metalness: 0.28, emissive: 0xe11d48, emissiveIntensity: 0.58, envMapIntensity: 0.54 });
-    const sapphireMat = P(0x38bdf8, { roughness: 0.16, metalness: 0.28, emissive: 0x0284c7, emissiveIntensity: 0.56, envMapIntensity: 0.54 });
-    const emeraldMat = P(0x34d399, { roughness: 0.16, metalness: 0.28, emissive: 0x059669, emissiveIntensity: 0.56, envMapIntensity: 0.54 });
+    // 博物馆级锻铁铰链鎏金秘宝宝箱（温润胡桃橡木 + 锻铁包角铁箍 + 雕花金饰锁搭扣与锁眼护板 + 宝石微光与溢出珠币）
+    const woodMat = P(0x7d4c27, { roughness: 0.68, metalness: 0.05, envMapIntensity: 0.42 });
+    const woodLidMat = P(0x915b30, { roughness: 0.64, metalness: 0.05, envMapIntensity: 0.44 });
+    const ironMat = P(0x5d6b7e, { roughness: 0.36, metalness: 0.56, emissive: 0x182230, emissiveIntensity: 0.20, envMapIntensity: 0.46 });
+    const goldTrim = P(0xf5c844, { roughness: 0.22, metalness: 0.72, emissive: 0x724c00, emissiveIntensity: 0.26, envMapIntensity: 0.48 });
+    const claspGlow = P(0xfcd55a, { roughness: 0.18, metalness: 0.56, emissive: 0xd98a00, emissiveIntensity: 0.48, envMapIntensity: 0.48 });
+    const rubyMat = P(0xf43f5e, { roughness: 0.15, metalness: 0.28, emissive: 0xe11d48, emissiveIntensity: 0.58, envMapIntensity: 0.48 });
+    const sapphireMat = P(0x38bdf8, { roughness: 0.15, metalness: 0.28, emissive: 0x0284c7, emissiveIntensity: 0.56, envMapIntensity: 0.48 });
+    const emeraldMat = P(0x34d399, { roughness: 0.15, metalness: 0.28, emissive: 0x059669, emissiveIntensity: 0.56, envMapIntensity: 0.48 });
     g.add(
       pbrPart(boxGeo(0.62, 0.32, 0.42), woodMat, 0, 0.17, 0),
-      pbrPart(boxGeo(0.66, 0.05, 0.46), ironMat, 0, 0.03, 0),
+      pbrPart(boxGeo(0.66, 0.05, 0.46), ironMat, 0, 0.025, 0),
       pbrPart(boxGeo(0.65, 0.045, 0.45), goldTrim, 0, 0.31, 0)
     );
     // 锻铁包边箍带 + 铆钉 + 四角铁护角 + 左右锻铁提环
     for (const bx of [-0.24, 0.24]) {
       g.add(
         pbrPart(boxGeo(0.065, 0.34, 0.45), ironMat, bx, 0.17, 0),
-        pbrPart(boxGeo(0.03, 0.35, 0.46), goldTrim, bx, 0.17, 0),
+        pbrPart(boxGeo(0.032, 0.35, 0.46), goldTrim, bx, 0.17, 0),
         // 后置雕花锻铁合页与销轴
         pbrPart(cylGeo(0.022, 0.022, 0.095, 8), ironMat, bx, 0.33, -0.225, 0, 0, Math.PI / 2, false),
         pbrPart(boxGeo(0.072, 0.14, 0.026), ironMat, bx, 0.25, -0.222, 0, 0, 0, false),
@@ -706,16 +722,18 @@ export function makePickup(kind) {
     for (const sx of [-0.32, 0.32]) {
       g.add(
         pbrPart(boxGeo(0.035, 0.09, 0.09), ironMat, sx, 0.19, 0, 0, 0, 0, false),
-        pbrPart(torusGeo(0.052, 0.013, 6, 12), ironMat, sx + Math.sign(sx) * 0.015, 0.16, 0, 0, Math.PI / 2, 0, false)
+        pbrPart(torusGeo(0.052, 0.013, 6, 12), goldTrim, sx + Math.sign(sx) * 0.015, 0.16, 0, 0, Math.PI / 2, 0, false)
       );
     }
     for (const [cx, cz] of [[-0.31, -0.21], [0.31, -0.21], [-0.31, 0.21], [0.31, 0.21]]) {
       g.add(
         pbrPart(boxGeo(0.055, 0.33, 0.055), ironMat, cx, 0.17, cz, 0, 0, 0, false),
-        pbrPart(sphGeo(0.018), goldTrim, cx, 0.08, cz + Math.sign(cz) * 0.022, 0, 0, 0, false)
+        pbrPart(boxGeo(0.062, 0.052, 0.062), goldTrim, cx, 0.04, cz, 0, 0, 0, false),
+        pbrPart(sphGeo(0.018), goldTrim, cx, 0.12, cz + Math.sign(cz) * 0.022, 0, 0, 0, false),
+        pbrPart(sphGeo(0.018), goldTrim, cx, 0.24, cz + Math.sign(cz) * 0.022, 0, 0, 0, false)
       );
     }
-    // 铰接半开拱顶箱盖（含锻铁拱箍 + 中央金饰脊带 + 铰链盖片）
+    // 铰接半开拱顶箱盖（含锻铁拱箍 + 中央金饰脊带 + 垂挂鎏金锁搭舌 + 顶面铆钉）
     const lidPivot = new THREE.Group();
     lidPivot.position.set(0, 0.33, -0.20);
     lidPivot.rotation.x = -0.34;
@@ -728,23 +746,33 @@ export function makePickup(kind) {
       pbrPart(boxGeo(0.065, 0.16, 0.44), ironMat, 0.24, 0.07, 0.20),
       pbrPart(boxGeo(0.032, 0.17, 0.45), goldTrim, -0.24, 0.07, 0.20, 0, 0, 0, false),
       pbrPart(boxGeo(0.032, 0.17, 0.45), goldTrim, 0.24, 0.07, 0.20, 0, 0, 0, false),
-      pbrPart(boxGeo(0.042, 0.16, 0.44), goldTrim, 0, 0.075, 0.20, 0, 0, 0, false),
-      pbrPart(boxGeo(0.65, 0.04, 0.05), goldTrim, 0, 0.03, 0.41)
+      pbrPart(boxGeo(0.046, 0.165, 0.445), goldTrim, 0, 0.075, 0.20, 0, 0, 0, false),
+      pbrPart(boxGeo(0.65, 0.04, 0.05), goldTrim, 0, 0.03, 0.41),
+      // 箱盖前缘雕花鎏金锁搭舌与顶脊铆钉
+      pbrPart(boxGeo(0.095, 0.095, 0.032), goldTrim, 0, -0.015, 0.426, 0.12, 0, 0, false),
+      pbrPart(octGeo(0.024), claspGlow, 0, -0.045, 0.444, 0, 0, 0, false),
+      pbrPart(sphGeo(0.016), goldTrim, -0.24, 0.155, 0.20, 0, 0, 0, false),
+      pbrPart(sphGeo(0.016), goldTrim,  0.24, 0.155, 0.20, 0, 0, 0, false)
     );
     g.add(lidPivot);
-    // 箱内满溢金宝辉光、红蓝绿三色切面宝石 + 锁扣镶嵌炽红宝石徽 + 门前散落金币
+    // 箱内满溢金宝辉光、红蓝绿三色切面宝石 + 华丽鎏金盾形锁扣与铆钉护板 + 门前散落金币
     g.add(
       pbrPart(boxGeo(0.50, 0.08, 0.30), claspGlow, 0, 0.32, 0.02, 0, 0, 0, false),
       pbrPart(octGeo(0.048), goldTrim, -0.14, 0.37, 0.08, 0, 0.4, 0, false),
       pbrPart(octGeo(0.044), rubyMat, 0.02, 0.38, 0.14, 0.25, 0.3, 0, false),
       pbrPart(octGeo(0.042), sapphireMat, 0.14, 0.37, 0.07, 0.3, 0.5, 0, false),
       pbrPart(octGeo(0.038), emeraldMat, -0.04, 0.37, -0.03, 0.2, 0.2, 0.4, false),
-      // 华丽鎏金锁扣盾牌 + 锁眼外环 + 锁心耀眼绯红宝石微光
-      pbrPart(boxGeo(0.14, 0.15, 0.05), goldTrim, 0, 0.27, 0.225),
-      pbrPart(torusGeo(0.050, 0.013, 6, 12), ironMat, 0, 0.27, 0.248, 0, 0, 0, false),
-      pbrPart(octGeo(0.046), rubyMat, 0, 0.27, 0.262, 0, 0, 0, false),
-      pbrPart(cylGeo(0.058, 0.058, 0.022, 10), goldTrim, -0.16, 0.014, 0.29, 0.1, 0, -0.08, false),
-      pbrPart(cylGeo(0.054, 0.054, 0.020, 10), claspGlow, 0.18, 0.014, 0.27, -0.08, 0.3, 0.12, false)
+      // 华丽鎏金锁扣盾牌 + 锻铁外框 + 锁眼外环 + 锁心耀眼绯红宝石微光 + 4 枚锁板金铆钉
+      pbrPart(boxGeo(0.175, 0.175, 0.036), ironMat, 0, 0.26, 0.220, 0, 0, 0, false),
+      pbrPart(boxGeo(0.145, 0.150, 0.048), goldTrim, 0, 0.26, 0.228),
+      pbrPart(torusGeo(0.052, 0.013, 6, 12), ironMat, 0, 0.26, 0.252, 0, 0, 0, false),
+      pbrPart(octGeo(0.046), rubyMat, 0, 0.26, 0.266, 0, 0, 0, false),
+      pbrPart(sphGeo(0.013), claspGlow, -0.056, 0.315, 0.254, 0, 0, 0, false),
+      pbrPart(sphGeo(0.013), claspGlow,  0.056, 0.315, 0.254, 0, 0, 0, false),
+      pbrPart(sphGeo(0.013), claspGlow, -0.056, 0.205, 0.254, 0, 0, 0, false),
+      pbrPart(sphGeo(0.013), claspGlow,  0.056, 0.205, 0.254, 0, 0, 0, false),
+      pbrPart(cylGeo(0.058, 0.058, 0.022, 10), goldTrim, -0.16, 0.018, 0.29, 0.08, 0, -0.08, false),
+      pbrPart(cylGeo(0.054, 0.054, 0.020, 10), claspGlow, 0.18, 0.018, 0.27, -0.08, 0.3, 0.08, false)
     );
   }
   return g;
@@ -757,10 +785,10 @@ export function makeArtifact(color) {
   const stoneMat = P(0xc4baa8, { roughness: 0.78, metalness: 0.08, envMapIntensity: 0.44 });
   const plinthDark = P(0x4c4754, { roughness: 0.70, metalness: 0.20, envMapIntensity: 0.44 });
   const bronzeMat = P(0x75572e, { roughness: 0.42, metalness: 0.68, envMapIntensity: 0.46 });
-  const goldMat = P(0xf5c844, { roughness: 0.24, metalness: 0.70, emissive: 0x6e4900, emissiveIntensity: 0.22, envMapIntensity: 0.55 });
-  const gemMat = P(baseCol, { roughness: 0.18, metalness: 0.32, emissive: baseCol, emissiveIntensity: 0.42, envMapIntensity: 0.54 });
-  const ringGlowMat = P(baseCol, { roughness: 0.24, metalness: 0.50, emissive: baseCol, emissiveIntensity: 0.36, envMapIntensity: 0.50 });
-  const plinthGlowMat = P(baseCol, { roughness: 0.22, metalness: 0.26, emissive: baseCol, emissiveIntensity: 0.64, envMapIntensity: 0.50 });
+  const goldMat = P(0xf5c844, { roughness: 0.22, metalness: 0.72, emissive: 0x6e4900, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
+  const gemMat = P(baseCol, { roughness: 0.16, metalness: 0.32, emissive: baseCol, emissiveIntensity: 0.44, envMapIntensity: 0.48 });
+  const ringGlowMat = P(baseCol, { roughness: 0.22, metalness: 0.50, emissive: baseCol, emissiveIntensity: 0.38, envMapIntensity: 0.46 });
+  const plinthGlowMat = P(baseCol, { roughness: 0.22, metalness: 0.26, emissive: baseCol, emissiveIntensity: 0.64, envMapIntensity: 0.46 });
 
   // 三级鎏金八角符文石台（底层石阶 + 鎏金八角压边 + 深灰符文腰带 + 柔和自发光嵌边槽 + 顶冠八角符钉）
   const rimInlay = pbrPart(cylGeo(0.352, 0.352, 0.026, 8), plinthGlowMat, 0, 0.135, 0, 0, 0, 0, false);
@@ -786,14 +814,26 @@ export function makeArtifact(color) {
     g.add(pbrPart(coneGeo(0.036, 0.19, 4), goldMat, Math.cos(a) * 0.24, 0.315, Math.sin(a) * 0.24, Math.sin(a) * 0.26, 0, -Math.cos(a) * 0.26));
   }
 
-  // 中央悬浮璀璨宝钻 + 鎏金赤道戒托
+  // 中央悬浮璀璨宝钻 + 鎏金赤道戒托 + 交叉子午线金丝笼拱 + 悬浮迷你圣物王冠花丝
   const gem = pbrPart(octGeo(0.26), gemMat, 0, 0.74, 0, 0, 0, 0, false);
   gem.scale.set(0.92, 1.24, 0.92);
   const bezel = pbrPart(torusGeo(0.25, 0.022, 6, 16), goldMat, 0, 0, 0, Math.PI / 2, 0, 0, false);
-  gem.add(bezel);
+  gem.add(
+    bezel,
+    // 交叉鎏金子午花丝抱箍
+    pbrPart(torusGeo(0.245, 0.013, 5, 16), goldMat, 0, 0, 0, 0, 0, 0, false),
+    pbrPart(torusGeo(0.245, 0.013, 5, 16), goldMat, 0, 0, 0, 0, Math.PI / 2, 0, false),
+    // 晶冠上方悬浮迷你皇家圣物冠冕花丝（随宝钻同步轻盈旋转起伏）
+    pbrPart(torusGeo(0.115, 0.012, 6, 14), goldMat, 0, 0.295, 0, Math.PI / 2, 0, 0, false),
+    pbrPart(octGeo(0.032), ringGlowMat, 0, 0.355, 0, 0, Math.PI / 4, 0, false)
+  );
+  for (let ci = 0; ci < 4; ci++) {
+    const ca = (ci / 4) * Math.PI * 2;
+    gem.add(pbrPart(coneGeo(0.018, 0.064, 4), goldMat, Math.cos(ca) * 0.112, 0.332, Math.sin(ca) * 0.112, 0, -ca, 0, false));
+  }
   g.add(gem);
 
-  // 双层交错圣物星环（外环鎏金带四向金珠 + 内环奥术能流环）
+  // 双层交错圣物星环（外环鎏金带四向金珠 + 内环奥术能流环与四向花丝星芒钉）
   const outerRing = new THREE.Group();
   outerRing.position.set(0, 0.74, 0);
   const rOut = pbrPart(torusGeo(0.45, 0.028, 8, 24), goldMat, 0, 0, 0, 0.32, 0, 0.24, false);
@@ -803,6 +843,10 @@ export function makeArtifact(color) {
     rOut.add(pbrPart(octGeo(0.042), goldMat, Math.cos(a) * 0.45, Math.sin(a) * 0.45, 0, 0, 0, 0, false));
   }
   const rIn = pbrPart(torusGeo(0.35, 0.020, 8, 20), ringGlowMat, 0, 0, 0, -0.58, 0.45, -0.30, false);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    rIn.add(pbrPart(octGeo(0.028), goldMat, Math.cos(a) * 0.35, Math.sin(a) * 0.35, 0, 0, 0, 0, false));
+  }
   outerRing.add(rIn);
   g.add(outerRing);
 
@@ -925,13 +969,13 @@ function buildSpokedWheel(radius, oakMat, ironMat, brassMat) {
  */
 export function makeBallistaModel() {
   const g = new THREE.Group();
-  const oakMat = P(0x6e4724, { roughness: 0.80, metalness: 0.05, envMapIntensity: 0.40 });
-  const oakDark = P(0x4d3017, { roughness: 0.84, metalness: 0.05, envMapIntensity: 0.38 });
-  const ironMat = P(0x465060, { roughness: 0.34, metalness: 0.76, envMapIntensity: 0.46 });
-  const steelMat = P(0xb8c8da, { roughness: 0.24, metalness: 0.78, envMapIntensity: 0.48 });
-  const brassMat = P(0xebb93d, { roughness: 0.28, metalness: 0.72, emissive: 0x5c3e00, emissiveIntensity: 0.20, envMapIntensity: 0.48 });
+  const oakMat = P(0x7e552d, { roughness: 0.78, metalness: 0.04, envMapIntensity: 0.42 });
+  const oakDark = P(0x614022, { roughness: 0.82, metalness: 0.04, envMapIntensity: 0.40 });
+  const ironMat = P(0x5c6a7d, { roughness: 0.36, metalness: 0.56, emissive: 0x182230, emissiveIntensity: 0.20, envMapIntensity: 0.46 });
+  const steelMat = P(0xc4d4e6, { roughness: 0.24, metalness: 0.62, emissive: 0x1a2636, emissiveIntensity: 0.16, envMapIntensity: 0.48 });
+  const brassMat = P(0xebb93d, { roughness: 0.28, metalness: 0.68, emissive: 0x5c3e00, emissiveIntensity: 0.22, envMapIntensity: 0.48 });
   const ropeMat = P(0xc8aa70, { roughness: 0.84, metalness: 0.04, envMapIntensity: 0.38 });
-  const royalBlue = P(0x2456b0, { roughness: 0.56, metalness: 0.14, envMapIntensity: 0.44 });
+  const royalBlue = P(0x285ec0, { roughness: 0.54, metalness: 0.14, envMapIntensity: 0.44 });
   const fletchGold = P(0xf7cb48, { roughness: 0.30, metalness: 0.48, emissive: 0x7a4f00, emissiveIntensity: 0.26, envMapIntensity: 0.46 });
 
   // 1) 双铁箍辐条战轮（轮半径 0.34，精准贴地 y = 0）+ 粗橡木车轴与铁轴箍
@@ -1078,12 +1122,15 @@ export function makeFirstAidTentModel() {
   const crimsonMat = P(0xb52028, { roughness: 0.72, metalness: 0.05, envMapIntensity: 0.44, side: THREE.DoubleSide });
   const oakMat = P(0x6c4624, { roughness: 0.82, metalness: 0.05, envMapIntensity: 0.40 });
   const darkWood = P(0x4a2e16, { roughness: 0.86, metalness: 0.04, envMapIntensity: 0.38 });
-  const goldMat = P(0xf2c23c, { roughness: 0.26, metalness: 0.72, emissive: 0x6b4900, emissiveIntensity: 0.24, envMapIntensity: 0.52 });
-  const ironMat = P(0x454f5e, { roughness: 0.36, metalness: 0.74, envMapIntensity: 0.50 });
-  const lampGlow = P(0xffe284, { roughness: 0.22, metalness: 0.14, emissive: 0xffaa24, emissiveIntensity: 0.96, envMapIntensity: 0.48 });
-  const potionMat = P(0x34d399, { roughness: 0.18, metalness: 0.24, emissive: 0x059669, emissiveIntensity: 0.55, envMapIntensity: 0.50 });
+  const ropeMat = P(0xc8aa70, { roughness: 0.84, metalness: 0.04, envMapIntensity: 0.38 });
+  const goldMat = P(0xf2c23c, { roughness: 0.26, metalness: 0.72, emissive: 0x6b4900, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
+  const ironMat = P(0x454f5e, { roughness: 0.36, metalness: 0.74, envMapIntensity: 0.46 });
+  const lampGlow = P(0xffe284, { roughness: 0.22, metalness: 0.14, emissive: 0xffaa24, emissiveIntensity: 0.96, envMapIntensity: 0.46 });
+  const potionMat = P(0x34d399, { roughness: 0.16, metalness: 0.24, emissive: 0x059669, emissiveIntensity: 0.58, envMapIntensity: 0.48 });
+  const rubyPhial = P(0xf43f5e, { roughness: 0.14, metalness: 0.22, emissive: 0xe11d48, emissiveIntensity: 0.78, envMapIntensity: 0.48 });
+  const amberPhial = P(0xfbbf24, { roughness: 0.14, metalness: 0.24, emissive: 0xd97706, emissiveIntensity: 0.74, envMapIntensity: 0.48 });
 
-  // 1) 八角木质低地台（精确贴地 y = 0）+ 8 根八角立柱与绳桩
+  // 1) 八角木质低地台（精确贴地 y = 0）+ 8 根八角立柱、紧绷麻绳拉索与雕花鎏金地钉尖饰
   g.add(
     pbrPart(cylGeo(0.58, 0.62, 0.05, 8), darkWood, 0, 0.025, 0),
     pbrPart(cylGeo(0.54, 0.56, 0.02, 8), oakMat, 0, 0.055, 0, 0, 0, 0, false)
@@ -1102,10 +1149,18 @@ export function makeFirstAidTentModel() {
       const wx = Math.cos(midA) * (poleR - 0.02), wz = Math.sin(midA) * (poleR - 0.02);
       g.add(pbrPart(boxGeo(0.028, 0.64, 0.39), i % 2 === 0 ? crimsonMat : canvasCream, wx, 0.37, wz, 0, -midA, 0));
     }
-    // 帐篷四角外拉风绳与地钉
+    // 帐篷四角外拉风绳 + 雕花鎏金顶冠木地钉
     if (i % 2 === 1) {
-      const sx = Math.cos(a) * 0.70, sz = Math.sin(a) * 0.70;
-      g.add(pbrPart(coneGeo(0.018, 0.09, 5), oakMat, sx, 0.045, sz, 0, 0, 0, false));
+      const pegGrp = new THREE.Group();
+      pegGrp.rotation.y = -a;
+      pegGrp.add(
+        pbrPart(coneGeo(0.020, 0.095, 6), oakMat, 0.70, 0.048, 0, 0, 0, 0, false),
+        pbrPart(cylGeo(0.025, 0.020, 0.024, 6), goldMat, 0.70, 0.094, 0, 0, 0, 0, false),
+        pbrPart(octGeo(0.020), goldMat, 0.70, 0.118, 0, 0, 0, 0, false),
+        // 从立柱顶檐 (r=0.51, y=0.71) 绷紧斜拉至地钉 (r=0.70, y=0.09) 的风绳
+        pbrPart(cylGeo(0.006, 0.006, 0.65, 5), ropeMat, 0.605, 0.40, 0, 0, 0, 0.298, false)
+      );
+      g.add(pegGrp);
     }
   }
   // 正前（+X）敞开帐门两侧绯红系带帷幕 + 拱形金边门楣帷幔
@@ -1148,21 +1203,26 @@ export function makeFirstAidTentModel() {
     pbrPart(planeGeo(0.20, 0.10), crimsonMat, -0.11, 1.24, 0, 0, 0, 0, false)
   );
 
-  // 3) 正前（+X）黄金圣十字与圣杯门额盾徽
+  // 3) 正前（+X）斜切金框绯红医疗纹章盾徽（黄金圣十字 + 圣杯浮雕 + 四角鎏金铆钉）
   const crest = new THREE.Group();
   crest.position.set(0.49, 0.83, 0);
   crest.rotation.z = 0.28;
   crest.add(
-    pbrPart(boxGeo(0.032, 0.22, 0.19), crimsonMat, 0, 0, 0, 0, 0, 0, false),
-    pbrPart(boxGeo(0.036, 0.15, 0.036), goldMat, 0.012, 0.01, 0, 0, 0, 0, false),
-    pbrPart(boxGeo(0.036, 0.036, 0.13), goldMat, 0.012, 0.03, 0, 0, 0, 0, false),
-    // 迷你圣杯底座与杯盏浮雕
+    pbrPart(boxGeo(0.026, 0.258, 0.228), goldMat, -0.004, 0, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.032, 0.218, 0.186), crimsonMat, 0.002, 0, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.038, 0.15, 0.036), goldMat, 0.012, 0.01, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.038, 0.036, 0.13), goldMat, 0.012, 0.03, 0, 0, 0, 0, false),
+    // 迷你圣杯底座与杯盏浮雕 + 四角鎏金铆钉
     pbrPart(cylGeo(0.038, 0.018, 0.045, 8), goldMat, 0.026, -0.02, 0, 0, 0, 0, false),
-    pbrPart(cylGeo(0.028, 0.032, 0.016, 8), goldMat, 0.026, -0.06, 0, 0, 0, 0, false)
+    pbrPart(cylGeo(0.028, 0.032, 0.016, 8), goldMat, 0.026, -0.06, 0, 0, 0, 0, false),
+    pbrPart(sphGeo(0.012), goldMat, 0.016,  0.105, -0.090, 0, 0, 0, false),
+    pbrPart(sphGeo(0.012), goldMat, 0.016,  0.105,  0.090, 0, 0, 0, false),
+    pbrPart(sphGeo(0.012), goldMat, 0.016, -0.105, -0.090, 0, 0, 0, false),
+    pbrPart(sphGeo(0.012), goldMat, 0.016, -0.105,  0.090, 0, 0, 0, false)
   );
   g.add(crest);
 
-  // 4) 帐内敞开可见木制医药箱 + 治愈药瓶 + 门柱铁艺暖光挂灯（userData.lamp = true）
+  // 4) 帐内敞开可见木制医药箱 + 帐门外侧陈旧橡木药剂圆凳（摆满微光红宝石/琥珀治愈药瓶）+ 锻铜圣堂挂灯（userData.lamp = true）
   const chest = new THREE.Group();
   chest.position.set(0.14, 0.065, -0.10);
   chest.rotation.y = 0.24;
@@ -1180,15 +1240,48 @@ export function makeFirstAidTentModel() {
   );
   g.add(chest);
 
-  // 门柱外侧暖光铁艺挂灯 + 帐内柔和暖烛（userData.lamp = true）
+  // 帐门右侧外置风化橡木三足药剂补给凳（精确贴地 y = 0），托举微光红宝石/琥珀治愈药瓶与卷绷带
+  const stool = new THREE.Group();
+  stool.position.set(0.57, 0, -0.34);
+  stool.add(
+    pbrPart(cylGeo(0.118, 0.108, 0.030, 10), oakMat, 0, 0.21, 0),
+    pbrPart(torusGeo(0.112, 0.008, 5, 12), ironMat, 0, 0.20, 0, Math.PI / 2, 0, 0, false)
+  );
+  for (let li = 0; li < 3; li++) {
+    const la = (li / 3) * Math.PI * 2 + 0.35;
+    stool.add(pbrPart(cylGeo(0.015, 0.018, 0.205, 6), darkWood, Math.cos(la) * 0.068, 0.103, Math.sin(la) * 0.068, Math.sin(la) * 0.08, 0, -Math.cos(la) * 0.08));
+  }
+  const phial1 = pbrPart(cylGeo(0.020, 0.032, 0.082, 8), rubyPhial, 0.035, 0.266, 0.028, 0, 0, 0, false);
+  const phial2 = pbrPart(cylGeo(0.018, 0.028, 0.068, 8), amberPhial, -0.042, 0.259, 0.018, 0, 0, 0, false);
+  phial1.userData.lamp = phial2.userData.lamp = true;
+  stool.add(
+    phial1,
+    pbrPart(cylGeo(0.015, 0.017, 0.022, 6), goldMat, 0.035, 0.312, 0.028, 0, 0, 0, false),
+    pbrPart(cylGeo(0.012, 0.012, 0.018, 6), darkWood, 0.035, 0.328, 0.028, 0, 0, 0, false),
+    phial2,
+    pbrPart(cylGeo(0.014, 0.016, 0.020, 6), goldMat, -0.042, 0.298, 0.018, 0, 0, 0, false),
+    pbrPart(cylGeo(0.010, 0.010, 0.016, 6), darkWood, -0.042, 0.312, 0.018, 0, 0, 0, false),
+    pbrPart(cylGeo(0.026, 0.026, 0.084, 8), canvasCream, 0.00, 0.250, -0.048, 0, 0.5, Math.PI / 2, false)
+  );
+  g.add(stool);
+
+  // 门柱外侧锻铜圣堂暖光挂灯（带吊环、四柱铜笼框与暖光灯核 userData.lamp = true）
   const lanGrp = new THREE.Group();
   lanGrp.position.set(0.55, 0.62, 0.23);
   lanGrp.add(
-    pbrPart(boxGeo(0.14, 0.028, 0.028), ironMat, 0.03, 0.07, 0, 0, 0, 0, false),
-    pbrPart(coneGeo(0.058, 0.05, 6), ironMat, 0.09, 0.04, 0, 0, 0, 0, false),
-    pbrPart(coneGeo(0.042, 0.038, 6), ironMat, 0.09, -0.08, 0, Math.PI, 0, 0, false)
+    pbrPart(boxGeo(0.15, 0.028, 0.028), ironMat, 0.03, 0.075, 0, 0, 0, 0, false),
+    pbrPart(torusGeo(0.022, 0.006, 5, 10), goldMat, 0.095, 0.062, 0, 0, 0, 0, false),
+    pbrPart(coneGeo(0.064, 0.052, 6), goldMat, 0.095, 0.032, 0, 0, 0, 0, false),
+    pbrPart(torusGeo(0.056, 0.008, 5, 12), goldMat, 0.095, 0.008, 0, Math.PI / 2, 0, 0, false),
+    pbrPart(torusGeo(0.046, 0.008, 5, 12), goldMat, 0.095, -0.062, 0, Math.PI / 2, 0, 0, false),
+    pbrPart(coneGeo(0.044, 0.040, 6), goldMat, 0.095, -0.086, 0, Math.PI, 0, 0, false),
+    pbrPart(octGeo(0.016), goldMat, 0.095, -0.112, 0, 0, 0, 0, false)
   );
-  const lanCore = pbrPart(octGeo(0.056), lampGlow, 0.09, -0.02, 0, 0, 0, 0, false);
+  for (let mi = 0; mi < 4; mi++) {
+    const ma = (mi / 4) * Math.PI * 2 + Math.PI / 4;
+    lanGrp.add(pbrPart(cylGeo(0.005, 0.005, 0.076, 5), goldMat, 0.095 + Math.cos(ma) * 0.048, -0.027, Math.sin(ma) * 0.048, 0, 0, 0, false));
+  }
+  const lanCore = pbrPart(octGeo(0.048), lampGlow, 0.095, -0.027, 0, 0, 0, 0, false);
   lanCore.userData.lamp = true;
   lanGrp.add(lanCore);
   g.add(lanGrp);
@@ -1207,71 +1300,102 @@ export function makeFirstAidTentModel() {
  */
 export function makeAmmoCartModel() {
   const g = new THREE.Group();
-  const oakMat = P(0x6e4724, { roughness: 0.80, metalness: 0.05, envMapIntensity: 0.40 });
-  const oakLight = P(0x8e6034, { roughness: 0.78, metalness: 0.05, envMapIntensity: 0.42 });
-  const oakDark = P(0x4b2e16, { roughness: 0.86, metalness: 0.04, envMapIntensity: 0.38 });
-  const ironMat = P(0x444e5e, { roughness: 0.34, metalness: 0.76, envMapIntensity: 0.50 });
-  const steelMat = P(0xc4d2e4, { roughness: 0.22, metalness: 0.80, envMapIntensity: 0.52 });
-  const brassMat = P(0xebb93d, { roughness: 0.28, metalness: 0.72, emissive: 0x5c3e00, emissiveIntensity: 0.20, envMapIntensity: 0.52 });
+  const oakMat = P(0x7e552d, { roughness: 0.78, metalness: 0.04, envMapIntensity: 0.42 });
+  const oakLight = P(0x9a6b3e, { roughness: 0.76, metalness: 0.04, envMapIntensity: 0.44 });
+  const oakDark = P(0x614022, { roughness: 0.82, metalness: 0.04, envMapIntensity: 0.40 });
+  const ironMat = P(0x5c6a7d, { roughness: 0.36, metalness: 0.56, emissive: 0x182230, emissiveIntensity: 0.20, envMapIntensity: 0.46 });
+  const steelMat = P(0xc6d6e8, { roughness: 0.22, metalness: 0.62, emissive: 0x1c2838, emissiveIntensity: 0.16, envMapIntensity: 0.48 });
+  const brassMat = P(0xebb93d, { roughness: 0.26, metalness: 0.68, emissive: 0x5c3e00, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
   const ropeMat = P(0xc9aa6e, { roughness: 0.86, metalness: 0.04, envMapIntensity: 0.38 });
   const featherWhite = P(0xf0e9d8, { roughness: 0.74, metalness: 0.04, envMapIntensity: 0.42 });
   const featherRed = P(0xc62828, { roughness: 0.68, metalness: 0.06, envMapIntensity: 0.44 });
-  const leatherMat = P(0x5d351a, { roughness: 0.82, metalness: 0.05, envMapIntensity: 0.40 });
+  const fletchGold = P(0xf7cb48, { roughness: 0.28, metalness: 0.50, emissive: 0x7a4f00, emissiveIntensity: 0.26, envMapIntensity: 0.46 });
+  const royalBlue = P(0x285ec0, { roughness: 0.54, metalness: 0.14, envMapIntensity: 0.44 });
+  const leatherMat = P(0x784826, { roughness: 0.78, metalness: 0.05, envMapIntensity: 0.40 });
 
-  // 1) 双铁箍辐条车轮（半径 0.32，精准贴地 y = 0）+ 粗橡木车轴 + 朝向 +X 双牵引车辕与落地前支腿
+  // 1) 双铁箍辐条车轮（含锻铜外轮毂穹帽与护环，精准贴地 y = 0）+ 粗橡木车轴 + 雕花橡木双牵引车辕与锻铜套环
   const wheelR = 0.32;
   const wheels = [];
   for (const sz of [-0.44, 0.44]) {
+    const sgn = Math.sign(sz);
     const wh = buildSpokedWheel(wheelR, oakMat, ironMat, brassMat);
+    // 锻铜轮毂外帽与浮雕铜箍（近景特写清晰闪亮）
+    wh.add(
+      pbrPart(torusGeo(0.058, 0.011, 6, 12), brassMat, 0, 0, sgn * 0.072, 0, 0, 0, false),
+      pbrPart(cylGeo(0.032, 0.054, 0.030, 10), brassMat, 0, 0, sgn * 0.088, Math.PI / 2, 0, 0, false)
+    );
     wh.position.set(-0.04, wheelR, sz);
     g.add(wh);
     wheels.push(wh);
   }
   g.add(
     pbrPart(boxGeo(0.11, 0.11, 0.90), oakDark, -0.04, wheelR, 0),
-    // 朝 +X 双牵引车辕 + 牵引横木 + 驻车前撑腿（底端 y = 0）
-    pbrPart(boxGeo(0.62, 0.055, 0.055), oakMat, 0.64, 0.36, -0.26),
-    pbrPart(boxGeo(0.62, 0.055, 0.055), oakMat, 0.64, 0.36, 0.26),
-    pbrPart(boxGeo(0.055, 0.055, 0.58), oakDark, 0.84, 0.36, 0),
+    // 朝 +X 双雕花橡木牵引车辕（前端锥形收尖 + 黄铜箍环 + 挽具牵引铁环）+ 牵引横木 + 铁靴驻车前撑腿（底端 y = 0）
+    pbrPart(boxGeo(0.56, 0.056, 0.056), oakMat, 0.62, 0.36, -0.26),
+    pbrPart(boxGeo(0.56, 0.056, 0.056), oakMat, 0.62, 0.36,  0.26),
+    pbrPart(cylGeo(0.022, 0.034, 0.14, 8), oakLight, 0.94, 0.36, -0.26, 0, 0, -Math.PI / 2),
+    pbrPart(cylGeo(0.022, 0.034, 0.14, 8), oakLight, 0.94, 0.36,  0.26, 0, 0, -Math.PI / 2),
+    pbrPart(cylGeo(0.036, 0.036, 0.042, 8), brassMat, 0.89, 0.36, -0.26, 0, 0, Math.PI / 2, false),
+    pbrPart(cylGeo(0.036, 0.036, 0.042, 8), brassMat, 0.89, 0.36,  0.26, 0, 0, Math.PI / 2, false),
+    pbrPart(torusGeo(0.032, 0.008, 6, 12), brassMat, 1.02, 0.36, -0.26, Math.PI / 2, 0, 0, false),
+    pbrPart(torusGeo(0.032, 0.008, 6, 12), brassMat, 1.02, 0.36,  0.26, Math.PI / 2, 0, 0, false),
+    pbrPart(boxGeo(0.055, 0.055, 0.58), oakDark, 0.82, 0.36, 0),
     pbrPart(boxGeo(0.055, 0.34, 0.055), oakDark, 0.44, 0.17, -0.26),
-    pbrPart(boxGeo(0.055, 0.34, 0.055), oakDark, 0.44, 0.17, 0.26)
+    pbrPart(boxGeo(0.055, 0.34, 0.055), oakDark, 0.44, 0.17,  0.26),
+    pbrPart(boxGeo(0.068, 0.048, 0.068), ironMat, 0.44, 0.024, -0.26, 0, 0, 0, false),
+    pbrPart(boxGeo(0.068, 0.048, 0.068), ironMat, 0.44, 0.024,  0.26, 0, 0, 0, false)
   );
 
-  // 2) 橡木补给车厢 + 四角锻铁包角铁箍 + 皇家黄铜前车徽
+  // 2) 橡木补给车厢 + 四角锻铁包角铁箍 + 侧壁加固铁带与皇家军需纹章盾牌 + 皇家黄铜前车徽
   g.add(
     pbrPart(boxGeo(0.88, 0.075, 0.72), oakDark, -0.02, 0.39, 0),
     pbrPart(boxGeo(0.88, 0.26, 0.055), oakMat, -0.02, 0.54, -0.34),
     pbrPart(boxGeo(0.88, 0.26, 0.055), oakMat, -0.02, 0.54, 0.34),
     pbrPart(boxGeo(0.055, 0.26, 0.72), oakMat, 0.40, 0.54, 0),
     pbrPart(boxGeo(0.055, 0.26, 0.72), oakMat, -0.44, 0.54, 0),
-    // 前后铁皮包角与铆钉
+    // 车厢顶沿锻铁护边条与前车徽
+    pbrPart(boxGeo(0.90, 0.028, 0.064), ironMat, -0.02, 0.675, -0.34, 0, 0, 0, false),
+    pbrPart(boxGeo(0.90, 0.028, 0.064), ironMat, -0.02, 0.675,  0.34, 0, 0, 0, false),
     pbrPart(boxGeo(0.032, 0.16, 0.14), brassMat, 0.432, 0.55, 0, 0, 0, 0, false),
     pbrPart(octGeo(0.036), brassMat, 0.452, 0.55, 0, 0, 0, 0, false)
   );
+  // 车厢双侧加固锻铁肋带与蓝金军需纹章盾饰
+  for (const sz of [-0.368, 0.368]) {
+    const sgn = Math.sign(sz);
+    g.add(
+      pbrPart(boxGeo(0.044, 0.28, 0.022), ironMat, -0.22, 0.54, sz, 0, 0, 0, false),
+      pbrPart(boxGeo(0.044, 0.28, 0.022), ironMat,  0.20, 0.54, sz, 0, 0, 0, false),
+      pbrPart(boxGeo(0.28, 0.135, 0.022), brassMat, -0.01, 0.55, sz + sgn * 0.008, 0, 0, 0, false),
+      pbrPart(boxGeo(0.22, 0.095, 0.026), royalBlue, -0.01, 0.55, sz + sgn * 0.010, 0, 0, 0, false),
+      pbrPart(octGeo(0.024), brassMat, -0.01, 0.55, sz + sgn * 0.026, 0, 0, 0, false)
+    );
+  }
   for (const [cx, cz] of [[-0.45, -0.35], [0.41, -0.35], [-0.45, 0.35], [0.41, 0.35]]) {
     g.add(
       pbrPart(boxGeo(0.075, 0.31, 0.075), ironMat, cx, 0.54, cz, 0, 0, 0, false),
-      pbrPart(sphGeo(0.016), brassMat, cx + Math.sign(cx) * 0.032, 0.63, cz, 0, 0, 0, false)
+      pbrPart(sphGeo(0.016), brassMat, cx + Math.sign(cx) * 0.032, 0.63, cz, 0, 0, 0, false),
+      pbrPart(sphGeo(0.016), brassMat, cx + Math.sign(cx) * 0.032, 0.46, cz, 0, 0, 0, false)
     );
   }
 
-  // 3) 3 只铁箍箭筒木桶 + 皮革箭袋，内插 15 支银簇彩羽箭矢（高度自然延伸至 ~1.10）
-  const addArrow = (parent, x, y, z, rx, rz, redFletch = false) => {
+  // 3) 3 只铁箍箭筒木桶 + 鎏金羽重矢 + 铁箍弩箭补给木箱与盘卷麻绳（高度自然延伸至 ~1.10）
+  const addArrow = (parent, x, y, z, rx, rz, fletchKind = 0) => {
+    const fMat = fletchKind === 0 ? fletchGold : (fletchKind === 1 ? featherRed : featherWhite);
     const aGrp = new THREE.Group();
     aGrp.position.set(x, y, z);
     aGrp.rotation.set(rx, 0, rz);
     aGrp.add(
       pbrPart(cylGeo(0.011, 0.011, 0.48, 6), oakLight, 0, 0.22, 0, 0, 0, 0, false),
       pbrPart(coneGeo(0.025, 0.085, 4), steelMat, 0, 0.49, 0, 0, 0, 0, false),
-      pbrPart(boxGeo(0.044, 0.085, 0.008), redFletch ? featherRed : featherWhite, 0, 0.36, 0, 0, 0.4, 0, false),
-      pbrPart(boxGeo(0.008, 0.085, 0.044), redFletch ? featherRed : featherWhite, 0, 0.36, 0, 0, 0.4, 0, false)
+      pbrPart(boxGeo(0.046, 0.090, 0.008), fMat, 0, 0.36, 0, 0, 0.4, 0, false),
+      pbrPart(boxGeo(0.008, 0.090, 0.046), fMat, 0, 0.36, 0, 0, 0.4, 0, false)
     );
     parent.add(aGrp);
   };
   const barrelDefs = [
-    [-0.18, 0.62, -0.14, 0.04, 0.08],
-    [-0.16, 0.62, 0.16, -0.05, -0.06],
-    [0.14, 0.60, -0.12, 0.06, -0.10],
+    [-0.19, 0.62, -0.14, 0.04, 0.08],
+    [-0.18, 0.62, 0.16, -0.05, -0.06],
+    [0.14, 0.60, -0.14, 0.06, -0.10],
   ];
   for (let bi = 0; bi < barrelDefs.length; bi++) {
     const [bx, by, bz, rx, rz] = barrelDefs[bi];
@@ -1282,7 +1406,7 @@ export function makeAmmoCartModel() {
       pbrPart(cylGeo(0.145, 0.132, 0.38, 10), oakLight, 0, 0, 0),
       pbrPart(cylGeo(0.130, 0.130, 0.02, 10), oakDark, 0, 0.185, 0, 0, 0, 0, false),
       pbrPart(torusGeo(0.142, 0.015, 6, 14), ironMat, 0, -0.10, 0, Math.PI / 2, 0, 0, false),
-      pbrPart(torusGeo(0.146, 0.015, 6, 14), ironMat, 0, 0.10, 0, Math.PI / 2, 0, 0, false)
+      pbrPart(torusGeo(0.146, 0.015, 6, 14), brassMat, 0, 0.10, 0, Math.PI / 2, 0, 0, false)
     );
     const arrowOffsets = [
       [0, 0, 0.02, -0.04], [-0.055, 0.045, 0.12, 0.10], [0.055, 0.04, -0.10, -0.12],
@@ -1290,20 +1414,37 @@ export function makeAmmoCartModel() {
     ];
     for (let ai = 0; ai < arrowOffsets.length; ai++) {
       const [ax, az, arx, arz] = arrowOffsets[ai];
-      addArrow(bGrp, ax, 0.04, az, arx, arz, (ai + bi) % 2 === 0);
+      addArrow(bGrp, ax, 0.04, az, arx, arz, (ai + bi) % 3);
     }
     g.add(bGrp);
   }
-  // 车厢前右角捆扎皮革箭囊 + 3 层盘卷麻绳
-  g.add(
-    pbrPart(cylGeo(0.085, 0.072, 0.34, 8), leatherMat, 0.18, 0.59, 0.18, -0.14, 0, -0.18),
-    pbrPart(torusGeo(0.082, 0.014, 6, 12), brassMat, 0.18, 0.67, 0.18, Math.PI / 2 - 0.14, 0, -0.18, false)
+  // 前右角铁箍重弩箭补给箱（敞口齐整码放金羽破甲重箭）+ 旁侧捆扎皮革箭囊
+  const crate = new THREE.Group();
+  crate.position.set(0.16, 0.525, 0.14);
+  crate.rotation.y = -0.14;
+  crate.add(
+    pbrPart(boxGeo(0.26, 0.19, 0.24), oakDark, 0, 0, 0),
+    pbrPart(boxGeo(0.275, 0.032, 0.255), ironMat, 0, -0.075, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.275, 0.032, 0.255), ironMat, 0,  0.075, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.056, 0.072, 0.024), brassMat, 0.135, 0.01, 0, 0, 0, 0, false)
   );
-  for (let ri = 0; ri < 3; ri++) {
-    g.add(pbrPart(torusGeo(0.105, 0.024, 7, 16), ropeMat, 0.16, 0.455 + ri * 0.036, 0.16, Math.PI / 2, 0, 0, false));
+  for (const bz of [-0.06, 0, 0.06]) {
+    crate.add(
+      pbrPart(cylGeo(0.012, 0.012, 0.34, 6), oakLight, 0.02, 0.115, bz, 0, 0, -Math.PI / 2, false),
+      pbrPart(coneGeo(0.024, 0.065, 4), steelMat, 0.20, 0.115, bz, 0, 0, -Math.PI / 2, false),
+      pbrPart(boxGeo(0.065, 0.038, 0.008), fletchGold, -0.12, 0.115, bz, 0, 0, 0, false)
+    );
   }
+  g.add(crate);
+
+  g.add(
+    pbrPart(cylGeo(0.072, 0.062, 0.32, 8), leatherMat, -0.02, 0.60, 0.22, -0.14, 0, -0.12),
+    pbrPart(torusGeo(0.070, 0.013, 6, 12), brassMat, -0.02, 0.68, 0.22, Math.PI / 2 - 0.14, 0, -0.12, false)
+  );
+  addArrow(g, -0.02, 0.62, 0.22, -0.10, -0.08, 0);
+  addArrow(g, -0.05, 0.62, 0.20, -0.06, 0.06, 1);
   // 车厢右侧外挂备用盘绳
-  g.add(pbrPart(torusGeo(0.10, 0.022, 7, 16), ropeMat, 0.04, 0.54, 0.39, 0, 0, 0, false));
+  g.add(pbrPart(torusGeo(0.10, 0.022, 7, 16), ropeMat, -0.24, 0.54, 0.40, 0, 0, 0, false));
 
   // 4) 车厢左侧外挂雕刻紫杉木备用反曲弓胚（含黄铜弓把与紧绷弓弦）
   const bowGrp = new THREE.Group();
