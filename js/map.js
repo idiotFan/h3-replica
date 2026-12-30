@@ -1205,6 +1205,11 @@ export class WorldMap {
     this._caravelGlintSync = null;
     this._nightStorybookSync = null;
     this._starSeaResonance = null;
+    this._heroCompassSync = null;
+    this._dragonFissureSync = null;
+    this._wetSandSheenSync = null;
+    this._pathContrastSync = null;
+    this._pathCollarMat = null;
     this._causewayTileSet = null;    // Wave 37：临水石拱堤道/石桥地块 O(1) 查询集合
     this._causewayDeckH = null;      // Wave 48：水浸临海石拱桥干燥石板桥面标高映射 (key -> y)
     this._lastGroundOnBridge = false;
@@ -1876,6 +1881,17 @@ export class WorldMap {
     this._surfHarmony.seaStackFoamHex = this._seaStackFoamMat?.uniforms?.uSurfTint?.value?.getHex() ?? null;
     this._surfHarmony.seaStackAlphaMul = +(this._seaStackFoamMat?.uniforms?.uAlphaMul?.value ?? surfAlphaMul).toFixed(3);
     this._surfHarmony.syncedCount = surfSyncedCount;
+    // Wave 55：同步潮汐拍岸湿沙水光镜面光泽遥测（与 1.85 rad/s 涌浪同频呼吸，零顶点改动与 +0/+0 GPU）
+    if (this._surfFoamMat && this._surfFoamMesh) {
+      if (!this._wetSandSheenSync) this._wetSandSheenSync = { active: true, omega: 1.85, shoreEdges: 0, phase: 'noon', tintHex: 0xc7f0f5, sheenIntensity: 0.28 };
+      const wetHex = surfNightAmt > 0.6 ? 0xadd6ff : (surfDuskAmt > 0.28 ? 0xffcc94 : 0xc7f0f5);
+      const wetInt = surfNightAmt > 0.6 ? 0.24 : (surfDuskAmt > 0.28 ? 0.34 : 0.30);
+      this._wetSandSheenSync.active = true;
+      this._wetSandSheenSync.shoreEdges = this._surfFoamMesh.count || 0;
+      this._wetSandSheenSync.phase = this._surfHarmony.phase;
+      this._wetSandSheenSync.tintHex = wetHex;
+      this._wetSandSheenSync.sheenIntensity = wetInt;
+    }
     // Wave 27：昼夜天云与流云地影和谐调色（正午象牙暖白云+清冷日影 -> 黄昏琥珀蜜桃晚霞云+紫金柔影 -> 静夜银靛薄霭+地影洁净归零）
     const cloudOp = (a.cloud + (b.cloud - a.cloud) * k) * 0.56;
     cA.set(a.cloudC ?? 0xffffff); cB.set(b.cloudC ?? 0xffffff);
@@ -6216,22 +6232,33 @@ export class WorldMap {
             // 椭圆弧形羽化，杜绝直边矩形割裂感
             float dx = (vUv.x - 0.5) * 2.0;
             float edgeFade = pow(clamp(1.0 - dx * dx, 0.0, 1.0), 1.35);
-            // 纵向双层蕾丝状涌浪白沫（Wave 48：正午象牙海沫 -> 黄昏暖桃金浪缘 -> 静夜冷澈银月珍珠辉）
+            // 纵向双层蕾丝状涌浪白沫 + Wave 55 潮汐同步湿沙水光镜面光泽（正午清透碧釉 -> 黄昏暖桃金反光 -> 静夜冷澈银月微辉，零顶点修改）
             float w1 = sin((vUv.y * 10.5 + uTime * 2.0 + vPhase) + sin(vUv.x * 7.5 + vPhase) * 0.85);
             float w2 = sin((vUv.y * 18.0 - uTime * 1.55 + vPhase * 1.7) + cos(vUv.x * 11.0) * 0.65);
             float band = smoothstep(0.04, 0.42, vUv.y) * smoothstep(1.0, 0.46, vUv.y);
             float lace = smoothstep(0.32, 0.90, w1 * 0.60 + w2 * 0.40);
             float pulse = 0.68 + 0.32 * sin(uTime * 1.85 + vPhase);
             float shimmer = 0.86 + 0.14 * sin(uTime * 5.0 + vUv.x * 16.0 + vPhase);
-            float alpha = edgeFade * band * (0.15 + 0.54 * lace) * pulse;
-            if (alpha < 0.025) discard;
+            float foamAlpha = edgeFade * band * (0.15 + 0.54 * lace) * pulse;
+            float tideBreath = 0.5 + 0.5 * sin(uTime * 1.85 + vPhase - 0.55);
+            float wetZone = smoothstep(0.01, 0.14, vUv.y) * smoothstep(0.42, 0.14, vUv.y) * edgeFade;
+            float specGlint = pow(0.5 + 0.5 * sin(vUv.x * 22.0 + uTime * 2.6 + vPhase * 2.1), 3.0);
+            float wetSheen = wetZone * (0.22 + 0.44 * tideBreath) * (0.58 + 0.42 * specGlint);
+            float alpha = foamAlpha * 0.58 + wetSheen * 0.24;
+            if (alpha < 0.018) discard;
             float sunK = clamp(uSunInt * 0.72, 0.42, 1.10);
             vec3 sunMix = mix(uSurfTint, uSunColor * uSurfTint, 0.16);
             vec3 duskEdge = mix(sunMix, vec3(1.00, 0.84, 0.68), clamp(uDuskAmt * (0.28 + 0.32 * lace), 0.0, 0.56));
             vec3 nightPearl = mix(duskEdge, vec3(0.84, 0.92, 1.00), clamp(uNightAmt * (0.24 + 0.34 * lace), 0.0, 0.52));
             float lumBal = mix(mix(0.86 + 0.18 * lace, 0.94 + 0.16 * lace, uDuskAmt), 0.84 + 0.22 * lace, uNightAmt) * mix(0.92, 1.04, clamp((sunK - 0.42) / 0.68, 0.0, 1.0));
-            vec3 col = nightPearl * lumBal * shimmer;
-            gl_FragColor = vec4(col, clamp(alpha * 0.58 * uAlphaMul, 0.0, 0.64));
+            vec3 foamCol = nightPearl * lumBal * shimmer;
+            vec3 wetNoon = vec3(0.78, 0.94, 0.96);
+            vec3 wetDusk = vec3(1.00, 0.80, 0.58);
+            vec3 wetNight = vec3(0.68, 0.84, 1.00);
+            vec3 wetCol = mix(mix(wetNoon, wetDusk, clamp(uDuskAmt, 0.0, 1.0)), wetNight, clamp(uNightAmt, 0.0, 1.0)) * (0.90 + 0.24 * specGlint);
+            float wetMix = clamp((wetSheen * 0.24) / max(alpha, 0.001), 0.0, 0.85);
+            vec3 col = mix(foamCol, wetCol, wetMix);
+            gl_FragColor = vec4(col, clamp(alpha * uAlphaMul, 0.0, 0.68));
           }
         `,
       });
@@ -9758,6 +9785,7 @@ export class WorldMap {
         uniform sampler2D uTex;
         uniform float uTime;
         uniform float uDuskGlow;
+        uniform float uNightAmt;
         varying vec2 vUv;
         varying float vAlive;
         varying float vPhase;
@@ -9916,6 +9944,7 @@ export class WorldMap {
       fragmentShader: /* glsl */`
         uniform float uTime;
         uniform float uDuskGlow;
+        uniform float uNightAmt;
         varying vec2 vUv;
         varying float vAlive;
         varying float vSeed;
@@ -9945,21 +9974,26 @@ export class WorldMap {
           float dCrack = min(dMain, min(dFork, dHair));
 
           float radialFade = 1.0 - smoothstep(0.52, 0.92, r);
-          float pulse = 0.80 + 0.20 * sin(uTime * 2.15 + vSeed * 6.283 + p.x * 3.4);
-          float duskBoost = mix(0.86, 1.38, uDuskGlow);
+          // Wave 54：龙域/焦土熔岩裂隙双谐波地热脉动与黄昏/静夜炽橙暖辉共振（+0/+0 GPU，100% _veg）
+          float pulse = 0.78 + 0.14 * sin(uTime * 2.15 + vSeed * 6.283 + p.x * 3.4)
+                             + 0.08 * sin(uTime * 4.35 - vSeed * 4.1 + p.y * 5.0);
+          float dg = clamp(uDuskGlow, 0.0, 1.0);
+          float nt = clamp(uNightAmt, 0.0, 1.0);
+          float duskBoost = mix(0.86, 1.48, dg) + nt * 0.24;
 
           float core = exp(-pow(dCrack / 0.032, 2.0));
-          float ember = exp(-pow(dCrack / 0.102, 2.0));
+          float ember = exp(-pow(dCrack / 0.105, 2.0));
+          float emberRim = exp(-pow(dCrack / 0.21, 2.0)) * (0.16 + 0.34 * dg + 0.16 * nt);
           float charLip = exp(-pow((dCrack - 0.050) / 0.040, 2.0)) * 0.62;
 
           vec3 charCol = vec3(0.10, 0.045, 0.035);
-          vec3 crimson = vec3(0.92, 0.20, 0.05);
-          vec3 molten  = vec3(1.00, 0.68, 0.18);
-          float heat = clamp((core * 0.95 + ember * 0.52) * pulse * duskBoost, 0.0, 1.35);
-          vec3 glowCol = mix(crimson, molten, clamp(core * 0.92 + uDuskGlow * 0.22, 0.0, 1.0));
-          float glowMask = clamp(ember * 0.92, 0.0, 1.0);
-          vec3 col = mix(charCol, glowCol * (0.85 + 0.35 * duskBoost), clamp(glowMask * 1.15, 0.0, 1.0));
-          float alpha = clamp((charLip * (1.0 - core * 0.7) + heat * 0.78) * radialFade, 0.0, 0.92);
+          vec3 crimson = vec3(0.95, 0.24, 0.06);
+          vec3 molten  = vec3(1.00, 0.74, 0.22);
+          float heat = clamp((core * 0.96 + ember * 0.56 + emberRim * 0.55) * pulse * duskBoost, 0.0, 1.45);
+          vec3 glowCol = mix(crimson, molten, clamp(core * 0.92 + dg * 0.24 + nt * 0.10, 0.0, 1.0));
+          float glowMask = clamp(ember * 0.92 + emberRim * 0.62, 0.0, 1.0);
+          vec3 col = mix(charCol, glowCol * (0.86 + 0.38 * duskBoost), clamp(glowMask * 1.15, 0.0, 1.0));
+          float alpha = clamp((charLip * (1.0 - core * 0.7) + heat * 0.80) * radialFade, 0.0, 0.94);
           if (alpha <= 0.015) discard;
           gl_FragColor = vec4(col, alpha);
         }
@@ -10019,6 +10053,7 @@ export class WorldMap {
       uniforms: {
         uTime: { value: this.time || 0 },
         uDuskGlow: { value: clamp(this._duskGlow ?? 0, 0, 1) },
+        uNightAmt: { value: clamp(this._nightStarK ?? 0, 0, 1) },
       },
       vertexShader: /* glsl */`
         uniform float uTime;
@@ -10328,6 +10363,7 @@ export class WorldMap {
       fragmentShader: /* glsl */`
         uniform float uTime;
         uniform float uDuskGlow;
+        uniform float uNightAmt;
         varying vec2 vUv;
         varying float vAlive;
         varying float vPhase;
@@ -10587,6 +10623,7 @@ export class WorldMap {
       uniforms: {
         uTime: { value: this.time || 0 },
         uDuskGlow: { value: clamp(this._duskGlow ?? 0, 0, 1) },
+        uNightAmt: { value: clamp(this._nightStarK ?? 0, 0, 1) },
       },
       vertexShader: /* glsl */`
         varying vec2 vUv;
@@ -10617,6 +10654,7 @@ export class WorldMap {
       fragmentShader: /* glsl */`
         uniform float uTime;
         uniform float uDuskGlow;
+        uniform float uNightAmt;
         varying vec2 vUv;
         varying float vAlive;
         varying float vPhase;
@@ -12227,6 +12265,11 @@ export class WorldMap {
     this._caravelGlintSync = null;
     this._nightStorybookSync = null;
     this._starSeaResonance = null;
+    this._heroCompassSync = null;
+    this._dragonFissureSync = null;
+    this._wetSandSheenSync = null;
+    this._pathContrastSync = null;
+    this._pathCollarMat = null;
     this._horizonSeaStacks = null;
     this._seaStackFoamMat = null;
     this._seaStackMistMat = null;
@@ -12462,7 +12505,7 @@ export class WorldMap {
       depthTest: true,
       depthWrite: false,
       side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
@@ -12472,6 +12515,8 @@ export class WorldMap {
         uSleep: { value: 0.0 },
         uDawnPulse: { value: 0.0 },
         uDawnImperial: { value: 0.0 },
+        uDuskGlow: { value: 0.0 },
+        uGroundLuma: { value: 0.55 },
       },
       vertexShader: /* glsl */`
         varying vec2 vPos;
@@ -12486,36 +12531,43 @@ export class WorldMap {
         uniform float uSleep;
         uniform float uDawnPulse;
         uniform float uDawnImperial;
+        uniform float uDuskGlow;
+        uniform float uGroundLuma;
         varying vec2 vPos;
         void main() {
           float ang = atan(vPos.x, vPos.y); // 0 = 正前方 +Z
+          float rNorm = clamp((length(vPos) - 0.62) / 0.16, 0.0, 1.0);
           float spinSpeed = mix(mix(0.32, 1.18, uReady), 0.24, uSleep);
           float spin = ang - uTime * spinSpeed;
           float arc = 0.55 + 0.45 * sin(spin * 2.0);
-          float ticks = smoothstep(0.92, 0.99, cos(ang * 8.0));
-          float frontBoost = smoothstep(0.55, 1.0, cos(ang));
-          vec3 gold = vec3(0.99, 0.87, 0.36);
-          vec3 cyan = vec3(0.28, 0.82, 0.98);
-          vec3 activeCol = mix(cyan, gold, clamp(frontBoost * 0.72 + ticks * 0.45, 0.0, 1.0));
-          vec3 restSlate = mix(vec3(0.46, 0.54, 0.66), vec3(0.68, 0.74, 0.84), clamp(frontBoost * 0.55 + ticks * 0.35, 0.0, 1.0));
-          // Wave 39：休整/驻防英雄静谧暖琥珀营灯光晕（区分就绪鎏金青、耗尽冷银灰与休整暖营琥珀）
+          float ticks = smoothstep(0.90, 0.99, cos(ang * 8.0));
+          float frontBoost = smoothstep(0.52, 1.0, cos(ang));
+          // Wave 54：全时段/全地貌（白昼雪地/草甸/焦土/午夜月光）高对比三态罗盘基环（暗墨微描边杜绝雪地泛白，入暮/午夜柔辉自亮）
+          vec3 gold = vec3(1.00, 0.88, 0.34);
+          vec3 cyan = vec3(0.24, 0.86, 1.00);
+          vec3 activeCol = mix(cyan, gold, clamp(frontBoost * 0.72 + ticks * 0.48, 0.0, 1.0));
+          vec3 restSlate = mix(vec3(0.56, 0.66, 0.78), vec3(0.82, 0.89, 0.96), clamp(frontBoost * 0.55 + ticks * 0.45, 0.0, 1.0));
           float lanternBreath = 0.5 + 0.5 * sin(uTime * 1.65);
-          vec3 sleepAmber = mix(vec3(0.92, 0.54, 0.14), vec3(1.00, 0.80, 0.34), clamp(frontBoost * 0.48 + ticks * 0.38 + lanternBreath * 0.28, 0.0, 1.0));
+          vec3 sleepAmber = mix(vec3(0.96, 0.56, 0.14), vec3(1.00, 0.84, 0.38), clamp(frontBoost * 0.48 + ticks * 0.38 + lanternBreath * 0.30, 0.0, 1.0));
           vec3 col = mix(restSlate, activeCol, uReady);
           col = mix(col, sleepAmber, uSleep);
-          float baseA = mix(
-            clamp((0.14 + arc * 0.08 + ticks * 0.10 + frontBoost * 0.08), 0.0, 0.38),
-            clamp((0.26 + arc * 0.24 + ticks * 0.22 + frontBoost * 0.20), 0.0, 0.78),
-            uReady
-          );
-          float sleepA = clamp(0.24 + lanternBreath * 0.16 + arc * 0.08 + ticks * 0.14 + frontBoost * 0.10, 0.0, 0.62);
+          // 亮色雪地/日间草坡启用细微玄墨轮廓边衬，暗夜/焦土适度提亮中心流光
+          float edgeRim = smoothstep(0.24, 0.02, rNorm) + smoothstep(0.76, 0.98, rNorm);
+          float rimDarkAmt = clamp(edgeRim * (0.42 + uGroundLuma * 0.46) * (1.0 - uDuskGlow * 0.35), 0.0, 0.82);
+          vec3 inkRimCol = mix(vec3(0.08, 0.11, 0.16), vec3(0.16, 0.10, 0.04), uSleep);
+          float nightLift = 1.0 + uDuskGlow * 0.20;
+          col = mix(col * nightLift, inkRimCol, rimDarkAmt);
+          float readyA = clamp(0.46 + arc * 0.20 + ticks * 0.18 + frontBoost * 0.16 + uDuskGlow * 0.08, 0.0, 0.92);
+          float restA = clamp(0.34 + arc * 0.10 + ticks * 0.14 + frontBoost * 0.10 + uGroundLuma * 0.10, 0.0, 0.64);
+          float baseA = mix(restA, readyA, uReady);
+          float sleepA = clamp(0.42 + lanternBreath * 0.16 + arc * 0.10 + ticks * 0.14 + frontBoost * 0.10 + uDuskGlow * 0.08, 0.0, 0.84);
           baseA = mix(baseA, sleepA, uSleep);
-          // Wave 35：新的一天/新一周晨曦金辉扫过（顺时针明媚晨光波纹，新一周强化为帝国鎏金象牙辉）
+          // Wave 35：新的一天/新一周晨曦金辉扫过
           float dawnWave = 0.5 + 0.5 * cos(ang - (1.0 - uDawnPulse) * 8.8);
           vec3 dawnCol = mix(vec3(1.00, 0.89, 0.48), vec3(1.00, 0.97, 0.74), uDawnImperial);
           float dawnBoost = uDawnPulse * (0.58 + 0.42 * dawnWave) * mix(0.75, 1.05, uDawnImperial);
           col = mix(col, dawnCol, clamp(dawnBoost * 0.86, 0.0, 0.94));
-          gl_FragColor = vec4(col, clamp(baseA + dawnBoost * 0.38, 0.0, 0.96));
+          gl_FragColor = vec4(col, clamp(baseA + edgeRim * 0.14 * uGroundLuma + dawnBoost * 0.34, 0.0, 0.96));
         }
       `,
     });
@@ -12936,14 +12988,15 @@ export class WorldMap {
     this._hoveredObj = null;
     this._hoverRestoring = new Set();
 
-    // Wave 28：经典 HOMM3 3D 方向箭头行军路径（复用预热共享倒角箭头几何体；每枚预分配独立轻量材质驱动从英雄→目的地战旗的流动明度行军波，当日可达清翠鎏金 vs 次日古铜琥珀 vs 远日冷板岩清晰分层，+0/+0 GPU！）
+    // Wave 28/55：经典 HOMM3 3D 方向箭头行军路径（复用预热共享倒角箭头几何体；挂接玄墨底衬领圈杜绝正午雪原泛白，当日皇家鎏金 vs 次日暖古铜琥珀 vs 远日古铜板岩全时段高对比清晰分层，+0/+0 GPU！）
     this.pathDots = [];
     const chevronGeo = this._pathChevronGeo;
 
-    this._pathMatDay1 = new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 0.42, roughness: 0.38, metalness: 0.10, envMapIntensity: 0.32 });
-    this._pathMatDay2 = new THREE.MeshStandardMaterial({ color: 0xd98a4a, emissive: 0x9a4b16, emissiveIntensity: 0.30, roughness: 0.48, metalness: 0.14, envMapIntensity: 0.30 });
-    this._pathMatDay3 = new THREE.MeshStandardMaterial({ color: 0x8b95a5, emissive: 0x475569, emissiveIntensity: 0.24, roughness: 0.54, metalness: 0.16, envMapIntensity: 0.28 });
-    this._pathMatAmbush = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xb91c1c, emissiveIntensity: 0.58, roughness: 0.36, metalness: 0.10, envMapIntensity: 0.32 });
+    this._pathMatDay1 = new THREE.MeshStandardMaterial({ color: 0xffdf59, emissive: 0xd99b18, emissiveIntensity: 0.56, roughness: 0.34, metalness: 0.14, envMapIntensity: 0.34 });
+    this._pathMatDay2 = new THREE.MeshStandardMaterial({ color: 0xe88743, emissive: 0xa84814, emissiveIntensity: 0.44, roughness: 0.42, metalness: 0.16, envMapIntensity: 0.30 });
+    this._pathMatDay3 = new THREE.MeshStandardMaterial({ color: 0xb8896a, emissive: 0x6b4532, emissiveIntensity: 0.34, roughness: 0.48, metalness: 0.16, envMapIntensity: 0.28 });
+    this._pathMatAmbush = new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xbe123c, emissiveIntensity: 0.62, roughness: 0.34, metalness: 0.12, envMapIntensity: 0.32 });
+    this._pathCollarMat = new THREE.MeshBasicMaterial({ color: 0x0b101b, transparent: true, opacity: 0.82, depthWrite: false });
     this._pathMatOk = this._pathMatDay1;
     this._pathMatFar = this._pathMatDay2;
 
@@ -12951,7 +13004,16 @@ export class WorldMap {
       const d = new THREE.Mesh(chevronGeo, this._pathMatDay1.clone());
       d.visible = false;
       d.receiveShadow = false;
+      d.castShadow = false;
       d.renderOrder = 15;
+      const collar = new THREE.Mesh(chevronGeo, this._pathCollarMat);
+      collar.position.set(0, -0.024, 0);
+      collar.scale.set(1.18, 0.62, 1.18);
+      collar.receiveShadow = false;
+      collar.castShadow = false;
+      collar.renderOrder = 14;
+      d.add(collar);
+      d.userData.collar = collar;
       this.scene.add(d);
       this.pathDots.push(d);
     }
@@ -13110,22 +13172,22 @@ export class WorldMap {
     this._destPinGroup.visible = true;
   }
 
-  /** Wave 28：按当日/次日/远日/伏击分级为路径箭头赋色（零材质新建，驱动英雄→目的地流动行军明度脉冲） */
+  /** Wave 28/55：按当日(皇家鎏金)/次日(暖古铜琥珀)/远日(古铜板岩)/伏击(绯红)分级为路径箭头赋色，配合玄墨领圈全时段高对比可读（零材质新建） */
   _stylePathDot(dot, tier, intent = 'walk', baseScale = 1.0) {
     const m = dot.material;
-    let col = 0x34d399, em = 0x10b981, peakEm = 0xfef08a, baseInt = 0.40, peakInt = 1.15;
+    let col = 0xffdf59, em = 0xd99b18, peakEm = 0xfff8c9, baseInt = 0.56, peakInt = 1.32;
     if (tier === 'ambush') {
-      col = 0xef4444; em = 0xb91c1c; peakEm = 0xfca5a5; baseInt = 0.52; peakInt = 1.25;
+      col = 0xf43f5e; em = 0xbe123c; peakEm = 0xfda4af; baseInt = 0.62; peakInt = 1.38;
     } else if (tier === 'day1') {
       if (intent === 'interact') {
-        col = 0xfde047; em = 0xd97706; peakEm = 0xfffbeb; baseInt = 0.46; peakInt = 1.22;
+        col = 0xfff08a; em = 0xe5a00d; peakEm = 0xfffef0; baseInt = 0.60; peakInt = 1.38;
       } else {
-        col = 0x34d399; em = 0x059669; peakEm = 0xfef08a; baseInt = 0.42; peakInt = 1.18;
+        col = 0xffdf59; em = 0xd99b18; peakEm = 0xfff8c9; baseInt = 0.56; peakInt = 1.32;
       }
     } else if (tier === 'day2') {
-      col = 0xd98a4a; em = 0x9a4b16; peakEm = 0xfcd34d; baseInt = 0.28; peakInt = 0.82;
+      col = 0xe88743; em = 0xa84814; peakEm = 0xffc470; baseInt = 0.44; peakInt = 1.02;
     } else {
-      col = 0x8b95a5; em = 0x475569; peakEm = 0xcbd5e1; baseInt = 0.22; peakInt = 0.68;
+      col = 0xb8896a; em = 0x6b4532; peakEm = 0xe6b894; baseInt = 0.34; peakInt = 0.82;
     }
     m.color.setHex(col);
     m.emissive.setHex(em);
@@ -14458,8 +14520,16 @@ export class WorldMap {
       this._magmaHaloMat.uniforms.uDuskGlow.value = clamp(this._duskGlow ?? 0, 0, 1);
     }
     if (this._magmaFissureMat?.uniforms?.uTime) {
+      const dgF = clamp(this._duskGlow ?? 0, 0, 1);
+      const ntF = clamp(this._nightStarK ?? 0, 0, 1);
       this._magmaFissureMat.uniforms.uTime.value = this.time;
-      this._magmaFissureMat.uniforms.uDuskGlow.value = clamp(this._duskGlow ?? 0, 0, 1);
+      this._magmaFissureMat.uniforms.uDuskGlow.value = dgF;
+      if (this._magmaFissureMat.uniforms.uNightAmt) this._magmaFissureMat.uniforms.uNightAmt.value = ntF;
+      if (!this._dragonFissureSync) this._dragonFissureSync = { count: 0, duskGlow: 0, nightAmt: 0, glowBoost: 0.86 };
+      this._dragonFissureSync.count = this._magmaFissureMesh?.count || 0;
+      this._dragonFissureSync.duskGlow = +dgF.toFixed(3);
+      this._dragonFissureSync.nightAmt = +ntF.toFixed(3);
+      this._dragonFissureSync.glowBoost = +(0.86 + dgF * 0.62 + ntF * 0.24).toFixed(3);
     }
     if (this._dragonEmberMat?.uniforms?.uTime) {
       this._dragonEmberMat.uniforms.uTime.value = this.time;
@@ -14713,10 +14783,15 @@ export class WorldMap {
     if (this.stars?.visible && this.stars.material?.uniforms?.uTime) {
       this.stars.material.uniforms.uTime.value = this.time;
     }
-    // Wave 28：经典 HOMM3 行军路径箭头由英雄向目的地战旗流动的明度与呼吸波（零每帧分配）
+    // Wave 28/55：经典 HOMM3 行军路径箭头由英雄向目的地战旗流动的明度与呼吸波 + 全时段玄墨领圈对比度自适应（零每帧分配）
     if (this.pathDots) {
+      const dgP = clamp(this._duskGlow ?? 0, 0, 1);
+      const todLift = 1.0 + dgP * 0.24;
+      if (this._pathCollarMat) this._pathCollarMat.opacity = clamp(0.84 - dgP * 0.16, 0.62, 0.86);
+      let visSteps = 0;
       for (const d of this.pathDots) {
         if (!d.visible || d.userData.baseY === undefined) continue;
+        visSteps++;
         const idx = d.userData.stepIdx || 0;
         const wave = this.time * 4.2 - idx * 0.54;
         const crest = Math.pow(0.5 + 0.5 * Math.sin(wave), 3.0);
@@ -14725,9 +14800,15 @@ export class WorldMap {
         d.scale.setScalar(bSc * (0.96 + crest * 0.14));
         if (d.material && d.userData.emBaseHex !== undefined) {
           d.material.emissive.setHex(d.userData.emBaseHex).lerp(_PARTICLE_COL_TARGET.setHex(d.userData.emPeakHex), crest * 0.78);
-          d.material.emissiveIntensity = d.userData.emBaseInt + (d.userData.emPeakInt - d.userData.emBaseInt) * crest;
+          d.material.emissiveIntensity = (d.userData.emBaseInt + (d.userData.emPeakInt - d.userData.emBaseInt) * crest) * todLift;
         }
       }
+      if (!this._pathContrastSync) {
+        this._pathContrastSync = { hasObsidianCollar: true, day1Hex: 0xffdf59, day2Hex: 0xe88743, visibleSteps: 0, duskLift: 1.0, collarOpacity: 0.84 };
+      }
+      this._pathContrastSync.visibleSteps = visSteps;
+      this._pathContrastSync.duskLift = +todLift.toFixed(3);
+      this._pathContrastSync.collarOpacity = +(this._pathCollarMat?.opacity || 0).toFixed(3);
     }
     if (this._dimDoorRing) {
       this._dimDoorRing.rotation.z += dt * 0.35;
@@ -15983,24 +16064,40 @@ export class WorldMap {
         this._heroCompassReadyMix = +cu.readyMix.toFixed(3);
         this._heroCompassSleepMix = +cu.sleepMix.toFixed(3);
         this._heroCompassState = isSleeping ? 'sleeping' : (hasMove ? 'ready' : 'exhausted');
+        const dgComp = clamp(this._duskGlow ?? 0, 0, 1);
+        const hBiome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
+        const hTileY = (this.hero && this.tileH?.[this.hero.x]?.[this.hero.y]) ?? 0;
+        const rawGndLuma = hBiome === 'ashen' ? 0.34 : (hTileY >= (hBiome === 'highland' ? 1.48 : 1.72) ? 0.92 : 0.60);
+        const compGndLuma = clamp(rawGndLuma * (1.0 - dgComp * 0.56), 0.14, 0.94);
         if (cu?.ringMat?.uniforms?.uTime) cu.ringMat.uniforms.uTime.value = this.time;
         if (cu?.ringMat?.uniforms?.uReady) cu.ringMat.uniforms.uReady.value = cu.readyMix;
         if (cu?.ringMat?.uniforms?.uSleep) cu.ringMat.uniforms.uSleep.value = cu.sleepMix;
+        if (cu?.ringMat?.uniforms?.uDuskGlow) cu.ringMat.uniforms.uDuskGlow.value = dgComp;
+        if (cu?.ringMat?.uniforms?.uGroundLuma) cu.ringMat.uniforms.uGroundLuma.value = compGndLuma;
         const dpH = this._dawnPulse || 0;
         const impH = this._dawnPulseNewWeek ? 1.0 : 0.0;
         if (cu?.ringMat?.uniforms?.uDawnPulse) cu.ringMat.uniforms.uDawnPulse.value = dpH;
         if (cu?.ringMat?.uniforms?.uDawnImperial) cu.ringMat.uniforms.uDawnImperial.value = impH;
         this._heroCompassBase.scale.setScalar(1.0 + dpH * (0.08 + impH * 0.06));
         if (cu?.arrowMat) {
-          cu.arrowMat.color.setHex(0x94a3b8).lerp(_PARTICLE_COL_TARGET.setHex(0xfde047), Math.max(cu.readyMix, dpH));
+          cu.arrowMat.color.setHex(0xb4c4d8).lerp(_PARTICLE_COL_TARGET.setHex(0xfde047), Math.max(cu.readyMix, dpH));
           if (cu.sleepMix > 0.01) cu.arrowMat.color.lerp(_PARTICLE_COL_TARGET.setHex(0xf59e0b), cu.sleepMix);
           if (dpH > 0.02) cu.arrowMat.color.lerp(_PARTICLE_COL_TARGET.setHex(impH > 0.5 ? 0xfffbeb : 0xfef08a), dpH * 0.75);
-          const activeOp = 0.74 + 0.20 * Math.sin(this.time * 3.2);
-          const restOp = 0.32 + 0.05 * Math.sin(this.time * 1.4);
-          const sleepOp = 0.48 + 0.14 * Math.sin(this.time * 1.65);
+          const activeOp = 0.80 + 0.16 * Math.sin(this.time * 3.2);
+          const restOp = 0.46 + 0.06 * Math.sin(this.time * 1.4);
+          const sleepOp = 0.62 + 0.14 * Math.sin(this.time * 1.65);
           const baseOp = restOp + (activeOp - restOp) * cu.readyMix;
-          cu.arrowMat.opacity = clamp(baseOp + (sleepOp - baseOp) * cu.sleepMix + dpH * 0.24, 0, 1);
+          cu.arrowMat.opacity = clamp(baseOp + (sleepOp - baseOp) * cu.sleepMix + dgComp * 0.06 + dpH * 0.24, 0, 1);
         }
+        if (!this._heroCompassSync) {
+          this._heroCompassSync = { state: 'ready', readyMix: 1, sleepMix: 0, duskGlow: 0, groundLuma: 0.6, arrowOpacity: 0.8 };
+        }
+        this._heroCompassSync.state = this._heroCompassState;
+        this._heroCompassSync.readyMix = this._heroCompassReadyMix;
+        this._heroCompassSync.sleepMix = this._heroCompassSleepMix;
+        this._heroCompassSync.duskGlow = +dgComp.toFixed(3);
+        this._heroCompassSync.groundLuma = +compGndLuma.toFixed(3);
+        this._heroCompassSync.arrowOpacity = +(cu?.arrowMat?.opacity || 0).toFixed(3);
         if (cu?.arrow) {
           const arrowPulse = 1.0 + cu.readyMix * 0.06 * Math.sin(this.time * 3.2);
           cu.arrow.scale.setScalar(0.92 + 0.08 * cu.readyMix * arrowPulse);
