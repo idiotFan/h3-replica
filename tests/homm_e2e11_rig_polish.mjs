@@ -1027,6 +1027,8 @@ async function main() {
     const { makeGrandCastle } = await import('/js/landmarks3d.js');
     const { makeSiegeFortressKeepModel, makeSiegeGateArchModel, makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel } = await import('/js/models.js');
     const { renderTownPanorama } = await import('/js/town_view.js');
+    const { icon } = await import('/js/icons.js');
+    const { unitBadge, heroPortrait } = await import('/js/portraits.js');
     const { setLang, getLang } = await import('/js/i18n.js');
 
     // 1) All 12/12 skeletal archetypes × 7 non-death clips 0.000° wrap continuity
@@ -1055,6 +1057,31 @@ async function main() {
     upCastle.traverse(o => { if (o.isMesh) { upMeshes++; if (o.receiveShadow) upRecvShadow++; } });
     const hasAstrolabe = !!upCastle.userData?.mageAstrolabe;
     const hasGrail = !!upCastle.userData?.grailHalo;
+    const enemyCastle = makeGrandCastle('enemy', { castle_keep: true, mage_guild_3: true });
+    let enemyMeshes = 0, enemyRecvShadow = 0;
+    enemyCastle.traverse(o => { if (o.isMesh) { enemyMeshes++; if (o.receiveShadow) enemyRecvShadow++; } });
+
+    // 2a) All 51/51 Collector Enamel SVG Icons (35 icon + 16 unitBadge) + 4 Hero Portraits (dupIds=0, brokenRefs=0)
+    const ALL_35_ICONS = ['gold','wood','ore','crystal','sword','shield','mp','move','castle','hero','book','skull','crown','trophy','gear','star','fire','water','air','earth','speed','wait','retreat','auto','grail','map','compass','calendar','undo','fly','bow','quest','dragon','magic','eye'];
+    const ALL_16_UNITS = ['pikeman','archer','griffin','swordsman','cavalier','pikeman2','archer2','griffin2','sword2','knight2','archangel','goblin','wolf','orc','wraith','dragon'];
+    const ALL_4_HEROES = ['paladin','archmage','ranger','warlord'];
+    const svgSeen = new Set();
+    let svgDupIds = 0, svgBrokenRefs = 0, svgPinCount = 0;
+    const checkSvgBatch = (html) => {
+      if (!html || !html.includes('<svg')) return;
+      svgPinCount++;
+      const local = new Set();
+      for (const m of html.matchAll(/\bid="([a-z0-9_-]+)"/gi)) {
+        if (svgSeen.has(m[1])) svgDupIds++;
+        svgSeen.add(m[1]); local.add(m[1]);
+      }
+      for (const m of html.matchAll(/url\(#([a-z0-9_-]+)\)/gi)) {
+        if (!local.has(m[1])) svgBrokenRefs++;
+      }
+    };
+    for (const k of ALL_35_ICONS) checkSvgBatch(icon(k, 20));
+    for (const u of ALL_16_UNITS) checkSvgBatch(unitBadge(u, 22));
+    for (const h of ALL_4_HEROES) checkSvgBatch(heroPortrait(h, 48));
 
     // 2b) Live World-Map Collector Resource Mines (Gold/Sawmill/Ore >= 50 meshes each, zero legacy 3-mesh GLB override)
     const mineMeshes = {};
@@ -1080,28 +1107,59 @@ async function main() {
     const prevLang = getLang();
     setLang('en');
     const panoHtml = renderTownPanorama({
-      hall: true, capitol: true, citadel: true, castle_keep: true,
-      tavern: true, stables: true, market: true, blacksmith: true,
-      barracks2: true, mage_guild: true, mage_guild_2: true, mage_guild_3: true, grail_shrine: true,
-    }, 'angel_week');
+      buildings: {
+        hall: true, capitol: true, citadel: true, castle_keep: true,
+        tavern: true, stables: true, marketplace: true, blacksmith: true,
+        barracks: true, mage_guild: true, mage_guild_2: true, mage_guild_3: true, grail_shrine: true,
+      },
+      barracksUpgraded: true,
+      weekEvent: { id: 'angel_week' },
+    });
     const tmpDiv = document.createElement('div');
     tmpDiv.innerHTML = panoHtml;
     const panoText = tmpDiv.textContent || '';
     const panoEnCjk = (panoText.match(/[\u4e00-\u9fff]/g) || []).length;
     const ids = [...tmpDiv.querySelectorAll('[id]')].map(e => e.id);
     const panoDupIds = ids.length - new Set(ids).size;
+    const panoFlags = tmpDiv.querySelectorAll('.pano-flag-wave').length;
+    const panoMullions = tmpDiv.querySelectorAll('.pano-mullions').length;
+    const panoArches = tmpDiv.querySelectorAll('.pano-promenade-arches').length;
+
+    // 4b) Wave 26 EN 0-CJK 3D Battlefield Overhead Buff Badges
+    const sampleSt = b.active?.side === 0 ? b.active : b.aliveStacks(0)[0];
+    let enBuffCjk = -1, enBuffText = '';
+    if (sampleSt && g.ui._renderStackLabelInner) {
+      const prevB = { blessRounds: sampleSt.blessRounds, shieldRounds: sampleSt.shieldRounds, spdBonus: sampleSt.spdBonus };
+      sampleSt.blessRounds = 2; sampleSt.shieldRounds = 2; sampleSt.spdBonus = 2;
+      const d = document.createElement('div');
+      g.ui._renderStackLabelInner(d, sampleSt);
+      sampleSt.blessRounds = prevB.blessRounds; sampleSt.shieldRounds = prevB.shieldRounds; sampleSt.spdBonus = prevB.spdBonus;
+      enBuffText = (d.textContent || '').trim();
+      enBuffCjk = (enBuffText.match(/[\u4e00-\u9fff]/g) || []).length;
+    }
     setLang(prevLang);
 
-    // 5) Expanded Strategic Atlas single-source regions + meridian guides + coastline halo + portal arcs
+    // 5) Expanded Strategic Atlas single-source regions + meridian guides + coastline halo + Waves 38-41 telemetry
     const cv = document.createElement('canvas');
     cv.width = 480; cv.height = 480;
     const mm = g.getMinimap?.() || g.minimap;
+    const prevGrail = g.world ? g.world.grailPos : null;
+    const prevExp15 = g.world?.explored?.[18]?.[18];
+    if (g.world) {
+      g.world.grailPos = { x: 18, y: 18 };
+      if (g.world.explored?.[18]) g.world.explored[18][18] = false;
+    }
     const atlasRes = mm?.renderToCanvas?.(cv, {
-      showPath: true, showCompass: true,
-      hoverTile: { x: 18, y: 18 },
+      showPath: false, showCompass: true,
+      hoverTile: { x: 10, y: 32 },
       discoveredRegions: ['royal_heartland'],
       showRegionLabels: true,
+      grailRevealed: true,
     }) || {};
+    if (g.world) {
+      g.world.grailPos = prevGrail;
+      if (g.world.explored?.[18] && prevExp15 !== undefined) g.world.explored[18][18] = prevExp15;
+    }
 
     // 6) Battle Lethality Preview + Dynamic Tactics Ribbon zero #queue overlap + Grimoire 1-6 hotkeys
     const foe = b.aliveStacks(1)[0];
@@ -1119,13 +1177,21 @@ async function main() {
     return {
       archetypeCount: archetypes.length, totalClips, maxWrapErr: +maxWrapErr.toFixed(4),
       upMeshes, upRecvShadow, hasAstrolabe, hasGrail,
+      enemyMeshes, enemyRecvShadow,
+      svgPinCount, svgDupIds, svgBrokenRefs,
       mineMeshes, allMinesSculpted,
       keepMeshes: keepStat.n, keepUnshared: keepStat.u, gateMeshes: gateStat.n, gateUnshared: gateStat.u,
       wmTotal, wmUnshared,
-      panoEnCjk, panoDupIds,
+      panoEnCjk, panoDupIds, panoFlags, panoMullions, panoArches,
+      enBuffCjk, enBuffText,
       atlasSingleSource: !!atlasRes.handlesRegionLabels,
       atlasMeridians: !!atlasRes.meridianGuidesDrawn,
       atlasCoastHalo: !!atlasRes.coastDropHaloDrawn,
+      atlasPx05: !!atlasRes.subPixelSnapped,
+      atlasVellum: !!atlasRes.vellumFogGrainDrawn,
+      atlasChevron: !!atlasRes.atlasHeroChevronDrawn,
+      atlasGridIdx: !!atlasRes.atlasGridIndexDrawn,
+      atlasGrailSeal: !!atlasRes.atlasGrailSealDrawn,
       hasLethalPill, ribbonOverlapPx,
     };
   })()`);
@@ -1164,6 +1230,26 @@ async function main() {
     `必杀战斗预览胶囊 (Lethal=${p4Audit.hasLethalPill}) 且战前布阵浮条零重叠行动列 (overlap=${p4Audit.ribbonOverlapPx}px)`,
     p4Audit.hasLethalPill && p4Audit.ribbonOverlapPx === 0,
     JSON.stringify({ hasLethalPill: p4Audit.hasLethalPill, ribbonOverlapPx: p4Audit.ribbonOverlapPx })
+  );
+  check(
+    `598/579 旗舰双城堡 (player=${p4Audit.upMeshes}, enemy=${p4Audit.enemyMeshes}, recvShadow=0) 与 55 枚典藏 SVG (${p4Audit.svgPinCount}/55, dup=${p4Audit.svgDupIds}, broken=${p4Audit.svgBrokenRefs})`,
+    p4Audit.upMeshes >= 560 && p4Audit.enemyMeshes >= 540 && p4Audit.enemyRecvShadow === 0 && p4Audit.svgPinCount === 55 && p4Audit.svgDupIds === 0 && p4Audit.svgBrokenRefs === 0,
+    JSON.stringify({ upMeshes: p4Audit.upMeshes, enemyMeshes: p4Audit.enemyMeshes, svgPinCount: p4Audit.svgPinCount, svgDupIds: p4Audit.svgDupIds, svgBrokenRefs: p4Audit.svgBrokenRefs })
+  );
+  check(
+    `主城全景飘动宫旗 (${p4Audit.panoFlags}) / 哥特窗棂 (${p4Audit.panoMullions}) / 拱廊栏杆 (${p4Audit.panoArches}) 完整激活`,
+    p4Audit.panoFlags >= 5 && p4Audit.panoMullions >= 6 && p4Audit.panoArches >= 1,
+    JSON.stringify({ panoFlags: p4Audit.panoFlags, panoMullions: p4Audit.panoMullions, panoArches: p4Audit.panoArches })
+  );
+  check(
+    `全屏战略沙盘典藏工艺全亮 (px05=${p4Audit.atlasPx05}, vellum=${p4Audit.atlasVellum}, chevron=${p4Audit.atlasChevron}, grid=${p4Audit.atlasGridIdx}, grail=${p4Audit.atlasGrailSeal})`,
+    p4Audit.atlasPx05 && p4Audit.atlasVellum && p4Audit.atlasChevron && p4Audit.atlasGridIdx && p4Audit.atlasGrailSeal,
+    JSON.stringify({ px05: p4Audit.atlasPx05, vellum: p4Audit.atlasVellum, chevron: p4Audit.atlasChevron, grid: p4Audit.atlasGridIdx, grail: p4Audit.atlasGrailSeal })
+  );
+  check(
+    `英文 3D 战场头顶状态徽章严格零中文 (${p4Audit.enBuffText}, cjk=${p4Audit.enBuffCjk})`,
+    p4Audit.enBuffCjk === 0 && p4Audit.enBuffText.includes('BLS') && p4Audit.enBuffText.includes('SHD'),
+    JSON.stringify({ enBuffCjk: p4Audit.enBuffCjk, enBuffText: p4Audit.enBuffText })
   );
 
   console.log('\n== 运行时错误 ==');
