@@ -622,12 +622,13 @@ const DICT = {
   'tip.mute':             { zh: '一键切换静音 / 恢复声音', en: 'Toggle Master Audio Mute' },
   'tip.settings':         { zh: '音量、画质与多槽位存档 (Esc)', en: 'Audio, Graphics, Language & Save Slots (Esc)' },
   'tip.qtToggle':         { zh: '折叠 / 展开目标追踪面板', en: 'Collapse or expand Campaign Goals tracker' },
-  'tip.advSpell':         { zh: '施放大地图战略魔法：回城术 / 苍鹰视野 / 疾风行军 (M)', en: 'Cast Adventure Magic: Town Portal / Eagle Eye / Wind March (M)' },
+  'tip.advSpell':         { zh: '施放大地图战略魔法：回城术 / 苍鹰视野 / 疾风行军 (M · 1–6 速施)', en: 'Cast Adventure Magic: Town Portal / Eagle Eye / Wind March (M · Keys 1–6)' },
   'tip.heroCenter':       { zh: '镜头平滑定位到当前英雄 (F)', en: 'Smoothly focus camera on active Hero (F)' },
   'tip.tileInteract':     { zh: '重访当前脚下奇观地标', en: 'Revisit landmark on current tile' },
   'tip.continueRoute':    { zh: '继续沿预设跨日远征路线前进 (快捷键 G)', en: 'Resume queued multi-day march route (Key G)' },
   'tip.lastReport':       { zh: '查阅最近 8 场战役详细输出与战损分析', en: 'Inspect recent 8 battle damage & casualty reports' },
   'tip.heroSleep':        { zh: '英雄营地休整 / 唤醒 (快捷键 Z) — 点亮暖琥珀营地灯环并在 Tab / N 切换时自动跳过', en: 'Rest / Wake Hero (Key Z) — lights warm camp lantern ring and skips hero on Tab / N' },
+  'tip.undo':             { zh: '撤销上一步移动 (Ctrl+Z)', en: 'Undo last movement step (Ctrl+Z)' },
   'tip.langToggle':       { zh: '切换简体中文 / English', en: 'Switch language: English / Chinese' },
   'tip.seedRow':          { zh: '留空为每次随机生成新大陆；输入相同种子可复现同款地形', en: 'Leave blank for a random archipelago, or enter a shared seed to replay the same map' },
   'tip.randSeed':         { zh: '生成随机地图种子', en: 'Generate random map seed' },
@@ -2294,24 +2295,25 @@ export function applyStaticI18n() {
   setTipAria('#btn-day-phase', 'tip.dayPhase');
   setTip('#week-badge', 'tip.weekBadge');
   setTipAria('#battle-power-bar', 'tip.battlePower');
-  setTip('#btn-castle-quick', 'tip.castle');
-  setTip('#btn-hero-sheet', 'tip.hero');
-  setTip('#btn-kingdom', 'tip.kingdom');
-  setTip('#btn-codex', 'tip.codex');
-  setTip('#btn-achievements', 'tip.ach');
+  setTipAria('#btn-castle-quick', 'tip.castle');
+  setTipAria('#btn-hero-sheet', 'tip.hero');
+  setTipAria('#btn-kingdom', 'tip.kingdom');
+  setTipAria('#btn-codex', 'tip.codex');
+  setTipAria('#btn-achievements', 'tip.ach');
   setTipAria('#btn-mute-quick', 'tip.mute');
-  setTip('#btn-settings', 'tip.settings');
+  setTipAria('#btn-settings', 'tip.settings');
   setTipAria('#qt-toggle', 'tip.qtToggle');
-  setTip('#btn-adv-spell', 'tip.advSpell');
-  setTip('#btn-hero-center', 'tip.heroCenter');
-  setTip('#btn-tile-interact', 'tip.tileInteract');
-  setTip('#btn-continue-route', 'tip.continueRoute');
-  setTip('#btn-last-report', 'tip.lastReport');
-  setTip('#btn-hero-sleep', 'tip.heroSleep');
+  setTipAria('#btn-adv-spell', 'tip.advSpell');
+  setTipAria('#btn-hero-center', 'tip.heroCenter');
+  setTipAria('#btn-tile-interact', 'tip.tileInteract');
+  setTipAria('#btn-continue-route', 'tip.continueRoute');
+  setTipAria('#btn-last-report', 'tip.lastReport');
+  setTipAria('#btn-hero-sleep', 'tip.heroSleep');
+  setTipAria('#btn-undo', 'tip.undo');
   setTip('#btn-lang-toggle', 'tip.langToggle');
   setTip('.seed-row', 'tip.seedRow');
   setTipAria('#btn-rand-seed', 'tip.randSeed');
-  setTip('#btn-worldmap', 'map.worldmapTip');
+  setTipAria('#btn-worldmap', 'map.worldmapTip');
   setTipAria('#minimap', 'map.minimapTip');
   setTip('#minimap canvas', 'map.minimapTip');
   setTip('#btn-wait', 'bat.tip.wait');

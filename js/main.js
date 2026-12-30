@@ -2592,9 +2592,11 @@ function enterMap() {
   }, () => world.worldToTile(controls.target.x, controls.target.z));
   if (minimap?.cv) minimap.cv.title = mmTip;
   const wmBtn = document.createElement('button');
+  wmBtn.type = 'button';
   wmBtn.id = 'btn-worldmap';
   wmBtn.textContent = getLang() === 'en' ? 'Map T' : '沙盘 T';
   wmBtn.title = i18nT('map.worldmapTip', '打开全屏交互式战略世界沙盘 (T)');
+  wmBtn.setAttribute('aria-label', wmBtn.title);
   wmBtn.onclick = e => { e.stopPropagation(); openWorldMapModal(); };
   mmWrap.appendChild(wmBtn);
   ui.hideStart();
@@ -3343,6 +3345,7 @@ function flashSceneFade() {
 let preBattleSnapshot = null;
 
 function startBattle(encounterObj) {
+  if (battle) { battle.dispose(); battle = null; }
   ui.closeModal();
   flashSceneFade();
   if (!state.mutators?.includes('ironman') && !state.arena?.active) {
@@ -4774,6 +4777,11 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (e.code === 'Space' && state.mode === 'map') {
+    const actEl = document.activeElement;
+    const isKbdBtn = actEl && actEl !== document.body && actEl.offsetParent !== null &&
+      actEl.matches?.(':focus-visible') &&
+      ((actEl.tagName === 'BUTTON' && actEl.id !== 'btn-endturn') || actEl.getAttribute?.('role') === 'button');
+    if (isKbdBtn) return;
     e.preventDefault();
     const now = performance.now();
     if (e.repeat || now < _endTurnKeyGuardUntil || (now - (ui._lastModalCloseAt || 0)) < 380) return;
@@ -4800,7 +4808,7 @@ document.addEventListener('keydown', e => {
     if (e.code === 'Home' && world.castlePos) {
       const cw = world.tileWorld(world.castlePos.x, world.castlePos.y);
       glideCameraTo(cw.x, cw.z, 18, 14, 0.32, { freeAfter: true });
-      world?.pulseFocusTile?.(world.castlePos.x, world.castlePos.y, 0xfde047);
+      (world.pulseFocusTile || world.pingTile)?.call(world, world.castlePos.x, world.castlePos.y, 0xfde047);
       sfx('select');
       return;
     }

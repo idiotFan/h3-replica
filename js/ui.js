@@ -418,13 +418,30 @@ export class UI {
       : `第 ${d} 天<span class="tb-day-sub"> · ${month}月${week}周${dayOfWeek}日</span>`;
     if (this.els.weekBadge) {
       if (state.weekEvent) {
-        this.els.weekBadge.textContent = `✦ ${weekEventName(state.weekEvent)}`;
-        this.els.weekBadge.title = weekEventDesc(state.weekEvent);
+        const wNm = weekEventName(state.weekEvent);
+        const wDesc = weekEventDesc(state.weekEvent);
+        this.els.weekBadge.textContent = `✦ ${wNm}`;
+        this.els.weekBadge.title = wDesc;
+        this.els.weekBadge.setAttribute('role', 'button');
+        this.els.weekBadge.setAttribute('tabindex', '0');
+        this.els.weekBadge.setAttribute('aria-label', `${wNm}: ${wDesc}`);
         this.els.weekBadge.classList.remove('hidden');
         this.els.weekBadge.style.cursor = 'pointer';
         this.els.weekBadge.onclick = () => this.showWeekBanner(state.weekEvent, state.day);
+        if (!this.els.weekBadge.dataset.kbdBound) {
+          this.els.weekBadge.dataset.kbdBound = '1';
+          this.els.weekBadge.addEventListener('keydown', (e) => {
+            if (e.code === 'Enter' || e.code === 'Space') {
+              e.preventDefault();
+              e.stopPropagation();
+              this.els.weekBadge.click();
+            }
+          });
+        }
       } else {
         this.els.weekBadge.classList.add('hidden');
+        this.els.weekBadge.removeAttribute('role');
+        this.els.weekBadge.removeAttribute('tabindex');
         this.els.weekBadge.onclick = null;
       }
     }
@@ -434,23 +451,70 @@ export class UI {
     this.els.rWood.innerHTML = `${state.res.wood}<small class="inc">+${inc.wood}</small>`;
     this.els.rOre.innerHTML = `${state.res.ore}<small class="inc">+${inc.ore}</small>`;
     const enTop = getLang() === 'en';
+    const bld = state.buildings || {};
+    const grailGold = bd.grailGold || 0;
+    const civicGold = Math.max(0, (bd.bGold || 0) - grailGold);
+    const civicLabel = (bld.capitol && bld.city_hall)
+      ? (enTop ? 'Capitol + City Hall' : '皇家皇宫 + 议会大厅')
+      : bld.capitol
+        ? (enTop ? 'Capitol' : '皇家皇宫')
+        : bld.city_hall
+          ? (enTop ? 'City Hall' : '议会大厅')
+          : (enTop ? 'Town Buildings' : '城镇建筑');
     const gParts = [enTop ? `Base Castle +${bd.base || 0}` : `主城基础 +${bd.base || 0}`];
-    if (bd.bGold) gParts.push(enTop ? `Buildings +${bd.bGold}` : `城镇建筑 +${bd.bGold}`);
+    if (civicGold > 0) gParts.push(`${civicLabel} +${civicGold}`);
+    if (grailGold > 0) gParts.push(enTop ? `Grail Shrine +${grailGold}` : `圣杯神殿 +${grailGold}`);
     if (bd.castleCapGold) gParts.push(enTop ? `Captured Forts +${bd.castleCapGold}` : `光复要塞 +${bd.castleCapGold}`);
     if (bd.minesGold) gParts.push(enTop ? `Gold Mines +${bd.minesGold}` : `金矿 +${bd.minesGold}`);
     if (bd.estatesGold) gParts.push(enTop ? `Estates +${bd.estatesGold}` : `理财术 +${bd.estatesGold}`);
     if (bd.heroSpecGold) gParts.push(enTop ? `Hero Specialty +${bd.heroSpecGold}` : `英雄专长 +${bd.heroSpecGold}`);
     if (bd.artGold) gParts.push(enTop ? `Relics +${bd.artGold}` : `宝物 +${bd.artGold}`);
     if (bd.weekMult && bd.weekMult !== 1) gParts.push(enTop ? `Celestial Week ×${bd.weekMult}` : `周天象 ×${bd.weekMult}`);
-    if (this.els.rGold?.parentElement) this.els.rGold.parentElement.title = enTop
-      ? `Daily Gold Income (+${inc.gold}/day):\n${gParts.join(' · ')}\n(Click to open Castle / Market)`
-      : `每日金币收入明细 (+${inc.gold}/天)：\n${gParts.join(' · ')}\n（点击直达王国市场 / 城镇建设）`;
-    if (this.els.rWood?.parentElement) this.els.rWood.parentElement.title = enTop
-      ? `Daily Wood Income (+${inc.wood}/day): Sawmill +${bd.minesWood || 0}${bd.bonusMat ? ` · Master Estates +${bd.bonusMat}` : ''}${bd.weekMat ? ` · Alchemy Week +${bd.weekMat}` : ''}\n(Click to open Castle / Market)`
-      : `每日木材收入 (+${inc.wood}/天)：伐木场 +${bd.minesWood || 0}${bd.bonusMat ? ` · 宗师理财 +${bd.bonusMat}` : ''}${bd.weekMat ? ` · 炼金周 +${bd.weekMat}` : ''}\n（点击直达王国市场 / 城镇建设）`;
-    if (this.els.rOre?.parentElement) this.els.rOre.parentElement.title = enTop
-      ? `Daily Ore Income (+${inc.ore}/day): Ore Pit +${bd.minesOre || 0}${bd.bonusMat ? ` · Master Estates +${bd.bonusMat}` : ''}${bd.weekMat ? ` · Alchemy Week +${bd.weekMat}` : ''}\n(Click to open Castle / Market)`
-      : `每日矿石收入 (+${inc.ore}/天)：矿石场 +${bd.minesOre || 0}${bd.bonusMat ? ` · 宗师理财 +${bd.bonusMat}` : ''}${bd.weekMat ? ` · 炼金周 +${bd.weekMat}` : ''}\n（点击直达王国市场 / 城镇建设）`;
+    const bindResPill = (valEl, tip, aria) => {
+      const pill = valEl?.parentElement;
+      if (!pill) return;
+      pill.title = tip;
+      pill.setAttribute('role', 'button');
+      pill.setAttribute('tabindex', '0');
+      pill.setAttribute('aria-label', aria);
+      if (!pill.dataset.kbdBound) {
+        pill.dataset.kbdBound = '1';
+        pill.addEventListener('keydown', (e) => {
+          if (e.code === 'Enter' || e.code === 'Space') {
+            e.preventDefault();
+            e.stopPropagation();
+            pill.click();
+          }
+        });
+      }
+    };
+    const gTip = enTop
+      ? `Daily Gold Income (+${inc.gold}/day):\n${gParts.join(' · ')}\n(Click or press Enter to open Castle / Market · Key C)`
+      : `每日金币收入明细 (+${inc.gold}/天)：\n${gParts.join(' · ')}\n（点击或按回车打开城堡 / 市场 · 快捷键 C）`;
+    const gAria = enTop
+      ? `Gold ${state.res.gold}, +${inc.gold} per day (${gParts.join(', ')}). Open Castle or Market.`
+      : `金币 ${state.res.gold}，每日 +${inc.gold}（${gParts.join('、')}）。点击进入城堡或市场。`;
+    const wParts = [enTop ? `Sawmill +${bd.minesWood || 0}` : `伐木场 +${bd.minesWood || 0}`];
+    if (bd.bonusMat) wParts.push(enTop ? `Master Estates +${bd.bonusMat}` : `宗师理财 +${bd.bonusMat}`);
+    if (bd.weekMat) wParts.push(enTop ? `Alchemy Week +${bd.weekMat}` : `炼金周 +${bd.weekMat}`);
+    const wTip = enTop
+      ? `Daily Wood Income (+${inc.wood}/day):\n${wParts.join(' · ')}\n(Click or press Enter to open Castle / Market · Key C)`
+      : `每日木材收入 (+${inc.wood}/天)：\n${wParts.join(' · ')}\n（点击或按回车打开城堡 / 市场 · 快捷键 C）`;
+    const wAria = enTop
+      ? `Wood ${state.res.wood}, +${inc.wood} per day (${wParts.join(', ')}). Open Castle or Market.`
+      : `木材 ${state.res.wood}，每日 +${inc.wood}（${wParts.join('、')}）。点击进入城堡或市场。`;
+    const oParts = [enTop ? `Ore Pit +${bd.minesOre || 0}` : `矿石场 +${bd.minesOre || 0}`];
+    if (bd.bonusMat) oParts.push(enTop ? `Master Estates +${bd.bonusMat}` : `宗师理财 +${bd.bonusMat}`);
+    if (bd.weekMat) oParts.push(enTop ? `Alchemy Week +${bd.weekMat}` : `炼金周 +${bd.weekMat}`);
+    const oTip = enTop
+      ? `Daily Ore Income (+${inc.ore}/day):\n${oParts.join(' · ')}\n(Click or press Enter to open Castle / Market · Key C)`
+      : `每日矿石收入 (+${inc.ore}/天)：\n${oParts.join(' · ')}\n（点击或按回车打开城堡 / 市场 · 快捷键 C）`;
+    const oAria = enTop
+      ? `Ore ${state.res.ore}, +${inc.ore} per day (${oParts.join(', ')}). Open Castle or Market.`
+      : `矿石 ${state.res.ore}，每日 +${inc.ore}（${oParts.join('、')}）。点击进入城堡或市场。`;
+    bindResPill(this.els.rGold, gTip, gAria);
+    bindResPill(this.els.rWood, wTip, wAria);
+    bindResPill(this.els.rOre, oTip, oAria);
     // 经典 H3 体验细节：当全部未休整英雄移动力耗尽时，结束回合按钮温和闪耀翡翠金光提醒进入下一天
     const heroes = state.heroes && state.heroes.length ? state.heroes : [state.hero];
     const readyHeroes = heroes.filter(h => !h._sleeping && Math.floor(h.movePoints ?? 0) > 0);
@@ -465,8 +529,11 @@ export class UI {
         ? (en ? '✔ All active heroes finished moving — press Space for next day!' : '✔ 全部待命英雄今日行军完毕，按空格进入下一天！')
         : (en ? `⚠ ${readyHeroes.length} hero(es) still have movement points (press N to cycle)` : `⚠ 尚有 ${readyHeroes.length} 位英雄仍有剩余移动力未用完（按 N 键快捷切换）`);
       endBtn.title = en
-        ? `Advance to Day ${d + 1} · Income: +${inc.gold} Gold, +${inc.wood} Wood, +${inc.ore} Ore\nNext Celestial Week: ${daysToWeek === 1 ? 'Tomorrow Dawn!' : `in ${daysToWeek} days`}\n${heroNote}`
-        : `进入第 ${d + 1} 天 · 预计入账：+${inc.gold} 金、+${inc.wood} 木、+${inc.ore} 矿\n下周天象刷新：${daysToWeek === 1 ? '明日破晓触发！' : `还剩 ${daysToWeek} 天`}\n${heroNote}`;
+        ? `End Turn (Space) · Advance to Day ${d + 1} · Income: +${inc.gold} Gold, +${inc.wood} Wood, +${inc.ore} Ore\nNext Celestial Week: ${daysToWeek === 1 ? 'Tomorrow Dawn!' : `in ${daysToWeek} days`}\n${heroNote}`
+        : `结束回合 (空格) · 进入第 ${d + 1} 天 · 预计入账：+${inc.gold} 金、+${inc.wood} 木、+${inc.ore} 矿\n下周天象刷新：${daysToWeek === 1 ? '明日破晓触发！' : `还剩 ${daysToWeek} 天`}\n${heroNote}`;
+      endBtn.setAttribute('aria-label', en
+        ? `End Turn (Space): Advance to Day ${d + 1}, income +${inc.gold} Gold, +${inc.wood} Wood, +${inc.ore} Ore`
+        : `结束回合 (空格)：进入第 ${d + 1} 天，预计入账 +${inc.gold} 金、+${inc.wood} 木、+${inc.ore} 矿`);
     }
     this.syncCastleReadyDot(state);
   }
@@ -585,28 +652,43 @@ export class UI {
       ? `<div style="font-size:11px;color:#fde047;background:rgba(120,82,16,.42);border:1px solid rgba(250,204,21,.45);border-radius:6px;padding:3px 7px;margin-bottom:5px;font-weight:700">📜 ${campaignChapterTitle(campCh.chapter, campCh.title)}</div>`
       : '';
     const visEnemy = (world.enemyHeroes || []).find(eh => world.visible?.[eh.x]?.[eh.y]);
+    const enemyWarnTip = en ? 'Click to focus enemy hero' : '点击镜头平滑飞跃至入侵敌将';
+    const enemyWarnLbl = visEnemy ? (en ? `Enemy Spotted: ${enemyNameLabel(visEnemy.data?.name, 'Shadow Lord')}` : `敌将逼近：${visEnemy.data?.name || '暗影领主'}`) : '';
     const enemyWarnHtml = visEnemy
-      ? `<button type="button" class="qt-item qt-warn-item" data-qt-go="enemyHero" title="${en ? 'Click to focus enemy hero' : '点击镜头平滑飞跃至入侵敌将'}"><span class="qt-check">⚠</span><span class="qt-label">${en ? `Enemy Spotted: ${enemyNameLabel(visEnemy.data?.name, 'Shadow Lord')}` : `敌将逼近：${visEnemy.data?.name || '暗影领主'}`}</span><span class="qt-go-ico" aria-hidden="true">${icon('compass', 12)}</span></button>`
+      ? `<button type="button" class="qt-item qt-warn-item" data-qt-go="enemyHero" title="${enemyWarnTip}" aria-label="${enemyWarnLbl} — ${enemyWarnTip}"><span class="qt-check">⚠</span><span class="qt-label">${enemyWarnLbl}</span><span class="qt-go-ico" aria-hidden="true">${icon('compass', 12)}</span></button>`
       : '';
     const grailObj = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'grail_site');
     const grailRevealed = !state.grailFound && !grailDone && !!(world.grailPos || grailObj);
+    const grailAtlasTip = i18nT('qt.grailAtlasTip', '点击直达战略沙盘查看八芒鎏金圣杯印记');
+    const grailAtlasLbl = i18nT('qt.grailAtlas', '圣杯坐标已破译 · 沙盘定位 [T]');
     const grailPulseHtml = grailRevealed
-      ? `<button type="button" id="qt-grail-atlas-btn" class="qt-item qt-grail-pulse" data-qt-go="grailAtlas" title="${i18nT('qt.grailAtlasTip', '点击直达战略沙盘查看八芒鎏金圣杯印记')}"><span class="qt-check">✦</span><span class="qt-label">${i18nT('qt.grailAtlas', '圣杯坐标已破译 · 沙盘定位 [T]')}</span><span class="qt-go-ico" aria-hidden="true">${icon('map', 12)}</span></button>`
+      ? `<button type="button" id="qt-grail-atlas-btn" class="qt-item qt-grail-pulse" data-qt-go="grailAtlas" title="${grailAtlasTip}" aria-label="${grailAtlasLbl} — ${grailAtlasTip}"><span class="qt-check">✦</span><span class="qt-label">${grailAtlasLbl}</span><span class="qt-go-ico" aria-hidden="true">${icon('map', 12)}</span></button>`
       : '';
+    const regTip = en ? 'Open Fullscreen Strategic World Atlas (T)' : '点击打开全屏交互式战略世界沙盘 (T)';
     const regHtml = campHtml + grailPulseHtml + enemyWarnHtml + (curReg
-      ? `<div class="qt-region" data-qt-go="worldmap" style="color:${curReg.color || 'var(--gold)'};cursor:pointer" title="${en ? 'Open Fullscreen Strategic World Map (T)' : '点击打开全屏交互式战略世界沙盘 (T)'}">📍 ${curReg.name} <small style="color:var(--text-dim)">(${regCount}/5 ${en ? 'Regions' : '疆域'})</small></div>`
+      ? `<div class="qt-region" role="button" tabindex="0" data-qt-go="worldmap" style="color:${curReg.color || 'var(--gold)'};cursor:pointer" title="${regTip}" aria-label="${curReg.name} (${regCount}/5 ${en ? 'Regions' : '疆域'}) — ${regTip}">📍 ${curReg.name} <small style="color:var(--text-dim)">(${regCount}/5 ${en ? 'Regions' : '疆域'})</small></div>`
       : '');
     const flyTip = i18nT('qt.flyTip', '点击平滑飞跃镜头定位目标');
     const castleTip = i18nT('qt.castleTip', '点击打开城堡建设与招募');
-    this.els.qtBody.innerHTML = regHtml + items.map(it =>
-      `<button type="button" class="qt-item ${it.main ? 'main' : ''} ${it.done ? 'done' : ''}" data-qt-go="${it.key}" title="${it.goIcon === 'castle' ? castleTip : flyTip}">
+    this.els.qtBody.innerHTML = regHtml + items.map(it => {
+      const itTip = it.goIcon === 'castle' ? castleTip : flyTip;
+      return `<button type="button" class="qt-item ${it.main ? 'main' : ''} ${it.done ? 'done' : ''}" data-qt-go="${it.key}" title="${itTip}" aria-label="${it.text} — ${itTip}">
          <span class="qt-check">${it.done ? '✔' : (it.main ? '⚔' : '◇')}</span>
          <span class="qt-label">${it.text}</span>
          <span class="qt-go-ico" aria-hidden="true">${icon(it.goIcon || 'compass', 12)}</span>
-       </button>`
-    ).join('');
+       </button>`;
+    }).join('');
     this.els.qtBody.querySelectorAll('[data-qt-go]').forEach(el => {
       el.onclick = () => this.h.onQuestClick?.(el.dataset.qtGo);
+      if (el.tagName !== 'BUTTON') {
+        el.addEventListener('keydown', (e) => {
+          if (e.code === 'Enter' || e.code === 'Space') {
+            e.preventDefault();
+            e.stopPropagation();
+            el.click();
+          }
+        });
+      }
     });
   }
 
@@ -624,9 +706,11 @@ export class UI {
       const isSleep = !!(curH?._sleeping || curH?.sleeping);
       sleepBtn.classList.toggle('hidden', !curH);
       sleepBtn.textContent = isSleep ? i18nT('hero.wakeBtn', '☀ 唤醒 (Z)') : i18nT('hero.sleepBtn', '💤 休整 (Z)');
-      sleepBtn.title = en
+      const sleepTip = en
         ? 'Rest / Wake Hero (Key Z) — lights warm camp lantern ring and skips hero on Tab / N'
         : '英雄营地休整 / 唤醒 (快捷键 Z) — 点亮暖琥珀营地灯环并在 Tab / N 切换时自动跳过';
+      sleepBtn.title = sleepTip;
+      sleepBtn.setAttribute('aria-label', sleepTip);
       sleepBtn.classList.toggle('q-on', isSleep);
     }
     if (!multi) {
@@ -653,7 +737,7 @@ export class UI {
         ? `${shortName} Lv.${h.level}${sleeping ? ' [Resting]' : ''} · ATK ${h.atk}/DEF ${h.def} · Troops ${totArmy} · Move ${mpLeft}/${mpMax} · MP ${h.mp}/${h.mpMax}${h.skillPoints ? ` · Skill Pts ${h.skillPoints}` : ''} (Key ${i + 1})`
         : `${h.name} Lv.${h.level}${sleeping ? '【休整中】' : ''} · 攻${h.atk}/防${h.def} · 兵力 ${totArmy} · 移动 ${mpLeft}/${mpMax} · 魔法 ${h.mp}/${h.mpMax}${h.skillPoints ? ` · 待分配技能点 ${h.skillPoints}` : ''}（快捷键 ${i + 1}）`;
       return `
-      <button type="button" class="hero-tab hb-hero-pill ${i === activeIdx ? 'active' : ''} ${sleeping ? 'is-sleeping' : ''} ${exhausted ? 'is-exhausted' : ''}" data-hi="${i}" data-mp-state="${mpState}" title="${tip}">
+      <button type="button" class="hero-tab hb-hero-pill ${i === activeIdx ? 'active' : ''} ${sleeping ? 'is-sleeping' : ''} ${exhausted ? 'is-exhausted' : ''}" data-hi="${i}" data-mp-state="${mpState}" title="${tip}" aria-label="${tip}" aria-pressed="${i === activeIdx ? 'true' : 'false'}">
         <span class="hb-pill-ava">${heroPortrait(h.classId, 18)}${readyDot}</span>
         <span class="hb-pill-body">
           <span class="hb-pill-name">${shortName}<small>Lv.${h.level}</small>${spBadge}</span>
@@ -663,7 +747,7 @@ export class UI {
           </span>
         </span>
       </button>`;
-    }).join('') + `<button type="button" class="hb-roster-hk" id="btn-hero-tab-cycle" title="${rosterTip}">Tab</button>`;
+    }).join('') + `<button type="button" class="hb-roster-hk" id="btn-hero-tab-cycle" title="${rosterTip}" aria-label="${rosterTip}">Tab</button>`;
     const switchCb = onSwitch || this._onHeroSwitch || this.h.onSwitchHeroIdx;
     bar.querySelectorAll('.hero-tab').forEach(el => {
       el.onclick = () => switchCb?.(Number(el.dataset.hi));
@@ -700,12 +784,15 @@ export class UI {
       : rankCls === 'rank-gold' ? (en ? 'Grand Marshal' : '皇家大元帅')
       : rankCls === 'rank-silver' ? (en ? 'Royal General' : '王国将领')
       : (en ? 'Vanguard Commander' : '初阶统帅');
+    const portraitTip = en ? `Open Hero Sheet / Relics / Formation (H) · Prestige: ${hRankTitle}` : `点击打开【英雄档案 / 宝物 / 阵型】(H) · 威望阶位：${hRankTitle}`;
+    const nameTip = en ? 'Click to view Hero Sheet (H)' : '点击查看英雄详情 (H)';
+    const spTip = en ? `Click to assign Skill Point (${hero.skillPoints})` : `点击立即分配技能点 (${hero.skillPoints})`;
     this.els.heroInfo.innerHTML =
       `<div class="hero-bar-top">` +
-        `<div class="hero-portrait-btn ${rankCls}" id="hb-portrait-btn" title="${en ? `Open Hero Sheet / Relics / Formation (H) · Prestige: ${hRankTitle}` : `点击打开【英雄档案 / 宝物 / 阵型】(H) · 威望阶位：${hRankTitle}`}">${heroPortrait(hero.classId, 42)}</div>` +
+        `<div class="hero-portrait-btn ${rankCls}" id="hb-portrait-btn" role="button" tabindex="0" title="${portraitTip}" aria-label="${portraitTip}">${heroPortrait(hero.classId, 42)}</div>` +
         `<div class="hero-bar-meta">` +
           `<div class="hero-head-row">` +
-            `<div class="hero-name" style="cursor:pointer" id="hb-name-btn" title="${en ? 'Click to view Hero Sheet (H)' : '点击查看英雄详情 (H)'}">${displayName} Lv.${hero.level}${hero.skillPoints ? ` <small id="hb-sp-btn" class="sp-tip" style="cursor:pointer;padding:1px 5px;border-radius:4px;border:1px solid rgba(194,107,255,.55);background:rgba(88,28,135,.45)" title="${en ? 'Click to assign Skill Point' : '点击立即分配技能点'}">${en ? `★SP(${hero.skillPoints})` : `★技能点(${hero.skillPoints})`}</small>` : ''}</div>` +
+            `<div class="hero-name" style="cursor:pointer" id="hb-name-btn" role="button" tabindex="0" title="${nameTip}" aria-label="${displayName} Lv.${hero.level} — ${nameTip}">${displayName} Lv.${hero.level}${hero.skillPoints ? ` <small id="hb-sp-btn" class="sp-tip" role="button" tabindex="0" style="cursor:pointer;padding:1px 5px;border-radius:4px;border:1px solid rgba(194,107,255,.55);background:rgba(88,28,135,.45)" title="${spTip}" aria-label="${spTip}">${en ? `★SP(${hero.skillPoints})` : `★技能点(${hero.skillPoints})`}</small>` : ''}</div>` +
             (cls ? `<span class="hero-class-tag">${i18nT('clstag.' + hero.classId, cls.name.split(' · ')[1] || cls.title)}</span>` : '') +
           `</div>` +
           `<div class="hero-stats"><span>${i18nT('hero.atk')}<b>${hero.atk}</b> ${i18nT('hero.def')}<b>${hero.def}</b></span><span title="${hero.mp > hero.mpMax ? (en ? 'Astral Mana Overcharged (persists through dawn)' : '星界魔力超载中（次日破晓不衰减）') : ''}">${i18nT('hero.mp')} <b style="${hero.mp > hero.mpMax ? 'color:#c084fc' : ''}">${hero.mp > hero.mpMax ? '⚡' : ''}${hero.mp}/${hero.mpMax}</b></span>` +
@@ -713,25 +800,39 @@ export class UI {
         `</div>` +
       `</div>` +
       `<div class="xp-bar" title="${en ? `XP ${hero.xp}/${xpNeed} (${Math.max(0, xpNeed - hero.xp)} XP to Lv.${hero.level + 1})` : `当前经验 ${hero.xp}/${xpNeed}（还差 ${Math.max(0, xpNeed - hero.xp)} XP 晋升 Lv.${hero.level + 1} · 属性成长 + 技能点）`}"><div class="xp-fill" style="width:${xpPct}%"></div><span>${hero.xp}/${xpNeed}</span></div>`;
+    const wireKbdClick = (el) => {
+      if (!el) return;
+      el.addEventListener('keydown', (e) => {
+        if (e.code === 'Enter' || e.code === 'Space') {
+          e.preventDefault();
+          e.stopPropagation();
+          el.click();
+        }
+      });
+    };
     const pBtn = $('hb-portrait-btn');
-    if (pBtn) pBtn.onclick = () => this.h.onOpenHeroSheet?.();
+    if (pBtn) { pBtn.onclick = () => this.h.onOpenHeroSheet?.(); wireKbdClick(pBtn); }
     const nBtn = $('hb-name-btn');
-    if (nBtn) nBtn.onclick = () => this.h.onOpenHeroSheet?.();
+    if (nBtn) { nBtn.onclick = () => this.h.onOpenHeroSheet?.(); wireKbdClick(nBtn); }
     const spBtn = $('hb-sp-btn');
-    if (spBtn) spBtn.onclick = (e) => { e.stopPropagation(); this.h.onOpenSkillPicker?.(); };
+    if (spBtn) { spBtn.onclick = (e) => { e.stopPropagation(); this.h.onOpenSkillPicker?.(); }; wireKbdClick(spBtn); }
 
     this.els.army.innerHTML = hero.army.length
       ? hero.army.map(a => {
           const t = UNITS[a.type];
           const uNm = unitName(a.type, t.name);
           const traits = (UNIT_TRAITS[a.type] || []).map(tr => traitName(tr.id, tr.name)).join(' / ');
-          return `<div class="chip army-chip" data-unit-inspect="${a.type}" data-unit-count="${a.count}" style="border-color:#3b82f6;cursor:pointer" title="${en ? `Inspect [${uNm}] · ATK ${t.atk} DEF ${t.def} DMG ${t.dmg[0]}-${t.dmg[1]} HP ${t.hp} SPD ${t.spd}${traits ? ' · ' + traits : ''}` : `点击查看【${t.name}】完整兵种档案 · 攻${t.atk} 防${t.def} 伤${t.dmg[0]}-${t.dmg[1]} 血${t.hp} 速${t.spd}${traits ? ' · ' + traits : ''}`}">
+          const chipTip = en
+            ? `Inspect [${uNm}] ×${a.count} · ATK ${t.atk} DEF ${t.def} DMG ${t.dmg[0]}-${t.dmg[1]} HP ${t.hp} SPD ${t.spd}${traits ? ' · ' + traits : ''}`
+            : `点击查看【${t.name}】×${a.count} 完整兵种档案 · 攻${t.atk} 防${t.def} 伤${t.dmg[0]}-${t.dmg[1]} 血${t.hp} 速${t.spd}${traits ? ' · ' + traits : ''}`;
+          return `<div class="chip army-chip" role="button" tabindex="0" data-unit-inspect="${a.type}" data-unit-count="${a.count}" style="border-color:#3b82f6;cursor:pointer" title="${chipTip}" aria-label="${chipTip}">
             ${unitBadge(a.type, 15)}
             ${uNm} <b>${a.count}</b></div>`;
         }).join('')
       : `<div class="chip">${en ? 'No Troops' : '没有部队'}</div>`;
     this.els.army.querySelectorAll('[data-unit-inspect]').forEach(el => {
       el.onclick = () => this.openUnitInspect(el.dataset.unitInspect, Number(el.dataset.unitCount) || 0);
+      wireKbdClick(el);
     });
 
     const ratio = Math.max(0, hero.movePoints / Math.max(1, hero.moveMax));
@@ -4963,12 +5064,12 @@ export class UI {
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px">
               <b style="color:var(--gold);font-size:12.5px">⚔ ${en ? 'Unit Matchup & Damage Simulator' : '兵种克制与伤害演算沙盘'}</b>
               <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:12px">
-                <select id="cdx-duel-att" class="seed-input" style="width:auto;min-width:104px;padding:3px 6px;font-size:12px">${uOpts.replace(`value="${duelAtt}"`, `value="${duelAtt}" selected`)}</select>
-                <span>×</span><input id="cdx-duel-na" class="seed-input" type="number" min="1" max="999" value="${duelNa}" style="width:48px;padding:3px 5px;font-size:12px">
-                <button id="btn-cdx-swap" type="button" class="btn-gold btn-sm" style="padding:2px 6px;font-size:11px" title="${en ? 'Swap attacker and defender' : '互换攻守双方兵种与数量'}">⇄</button>
-                <select id="cdx-duel-def" class="seed-input" style="width:auto;min-width:104px;padding:3px 6px;font-size:12px">${uOpts.replace(`value="${duelDef}"`, `value="${duelDef}" selected`)}</select>
-                <span>×</span><input id="cdx-duel-nd" class="seed-input" type="number" min="1" max="999" value="${duelNd}" style="width:48px;padding:3px 5px;font-size:12px">
-                <select id="cdx-duel-hero" class="seed-input" style="width:auto;padding:3px 6px;font-size:11.5px" title="${en ? 'Simulate attacker Hero ATK bonus' : '模拟进攻方英雄攻击力加成'}">${heroAtkOpts}</select>
+                <select id="cdx-duel-att" class="seed-input" aria-label="${en ? 'Attacker unit' : '进攻方兵种'}" style="width:auto;min-width:104px;padding:3px 6px;font-size:12px">${uOpts.replace(`value="${duelAtt}"`, `value="${duelAtt}" selected`)}</select>
+                <span>×</span><input id="cdx-duel-na" class="seed-input" type="number" min="1" max="999" value="${duelNa}" aria-label="${en ? 'Attacker unit count' : '进攻方数量'}" style="width:48px;padding:3px 5px;font-size:12px">
+                <button id="btn-cdx-swap" type="button" class="btn-gold btn-sm" style="padding:2px 6px;font-size:11px" title="${en ? 'Swap attacker and defender' : '互换攻守双方兵种与数量'}" aria-label="${en ? 'Swap attacker and defender' : '互换攻守双方兵种与数量'}">⇄</button>
+                <select id="cdx-duel-def" class="seed-input" aria-label="${en ? 'Defender unit' : '防守方兵种'}" style="width:auto;min-width:104px;padding:3px 6px;font-size:12px">${uOpts.replace(`value="${duelDef}"`, `value="${duelDef}" selected`)}</select>
+                <span>×</span><input id="cdx-duel-nd" class="seed-input" type="number" min="1" max="999" value="${duelNd}" aria-label="${en ? 'Defender unit count' : '防守方数量'}" style="width:48px;padding:3px 5px;font-size:12px">
+                <select id="cdx-duel-hero" class="seed-input" style="width:auto;padding:3px 6px;font-size:11.5px" title="${en ? 'Simulate attacker Hero ATK bonus' : '模拟进攻方英雄攻击力加成'}" aria-label="${en ? 'Simulate attacker Hero ATK bonus' : '模拟进攻方英雄攻击力加成'}">${heroAtkOpts}</select>
               </div>
             </div>
             <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--text-hi)">
@@ -4991,7 +5092,9 @@ export class UI {
           const atkPct = Math.max(6, Math.min(100, Math.round((u.atk / statMax.atk) * 100)));
           const defPct = Math.max(6, Math.min(100, Math.round((u.def / statMax.def) * 100)));
           const spdPct = Math.max(8, Math.min(100, Math.round((u.spd / statMax.spd) * 100)));
-          return `<div class="card cdx-card-click cdx-unit-card ${tm.cls === 'elite' || tm.cls === 'grail' ? 'card-up' : ''}" data-cdx-unit="${k}" data-cdx-cat="${unitCategory(k)}" title="${en ? 'Click to inspect unit dossier' : '点击查阅完整兵种进化档案'}">
+          const uDisp = unitName(k, u.name);
+          const uCardTip = en ? `Inspect ${uDisp} unit dossier` : `点击查阅【${u.name}】完整兵种进化档案`;
+          return `<div class="card cdx-card-click cdx-unit-card ${tm.cls === 'elite' || tm.cls === 'grail' ? 'card-up' : ''}" role="button" tabindex="0" data-cdx-unit="${k}" data-cdx-cat="${unitCategory(k)}" title="${uCardTip}" aria-label="${uCardTip}">
             <div>
               <div class="cdx-card-head">
                 <span class="cdx-unit-medallion is-${tm.cls || 'core'}">${unitBadge(k, 28)}</span>
@@ -5081,11 +5184,18 @@ export class UI {
             </div>`).join('') + `</div>` : '');
       } else if (tab === 'artifacts') {
         const sets = `<div class="sec-title">👑 ${en ? `Legendary Artifact Sets (${Object.keys(ARTIFACT_SETS).length})` : `传奇宝物套装 (${Object.keys(ARTIFACT_SETS).length})`}</div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:6px;margin-bottom:10px">` +
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:6px;margin-bottom:10px">` +
           Object.entries(ARTIFACT_SETS).map(([sk, s]) => `<div class="barracks done" style="margin-bottom:0;font-size:11.5px"><span>★ <b>${artifactSetName(sk, s.name)}</b> — ${artifactSetDesc(sk, s.desc)}</span></div>`).join('') + `</div>`;
-        const list = Object.entries(ARTIFACTS_FULL).filter(([ak, a]) =>
-          match(ak, a.name, artifactName(ak, a.name), a.desc, artifactDesc(ak, a.desc), RARITY_LABEL[a.rarity], rarityLabel(a.rarity, a.rarity), a.set ? artifactSetName(a.set, ARTIFACT_SETS[a.set]?.name || '') : '')
-        );
+        const list = Object.entries(ARTIFACTS_FULL).filter(([ak, a]) => {
+          const sd = a.set ? ARTIFACT_SETS[a.set] : null;
+          return match(
+            ak, a.name, artifactName(ak, a.name), a.desc, artifactDesc(ak, a.desc),
+            RARITY_LABEL[a.rarity], rarityLabel(a.rarity, a.rarity),
+            sd ? sd.name : '', sd ? sd.desc : '',
+            a.set ? artifactSetName(a.set, sd?.name || '') : '',
+            a.set ? artifactSetDesc(a.set, sd?.desc || '') : ''
+          );
+        });
         body = sets + `<div class="cards-wide">` + list.map(([ak, a]) => {
           const hex = `#${a.color.toString(16).padStart(6, '0')}`;
           const rarDisp = rarityLabel(a.rarity, RARITY_LABEL[a.rarity]);
@@ -5104,11 +5214,11 @@ export class UI {
       } else if (tab === 'heroes') {
         const starters = Object.values(HERO_CLASSES).filter(hc => {
           const ci = heroClassCodexInfo(hc);
-          return match(hc.id, hc.name, ci.name, hc.title, ci.title, hc.specialty, ci.specialty, hc.ultimate?.name, ci.ultName, ci.ultDesc);
+          return match(hc.id, hc.name, ci.name, hc.title, ci.title, i18nT('clstag.' + hc.id, ''), hc.specialty, ci.specialty, hc.ultimate?.name, ci.ultName, ci.ultDesc);
         });
         const taverns = TAVERN_HEROES.filter(th => {
           const ti = tavernHeroCodexInfo(th);
-          return match(th.id, th.name, ti.name, ti.specialty, HERO_CLASSES[th.classId]?.title, th.army.map(a => unitName(a.type, UNITS[a.type]?.name || a.type)).join(' '));
+          return match(th.id, th.name, ti.name, ti.specialty, th.classId, HERO_CLASSES[th.classId]?.title, i18nT('clstag.' + th.classId, ''), th.army.map(a => `${UNITS[a.type]?.name || ''} ${unitName(a.type, UNITS[a.type]?.name || a.type)}`).join(' '));
         });
         body = `<div class="sec-title">${en ? '4 Starting Legendary Commanders (with Battle Ultimates)' : '4 大起始传奇统帅（含专属战场绝技）'}</div><div class="cards-wide">` +
           starters.map(hc => {
@@ -5195,7 +5305,7 @@ export class UI {
          </div>
          ${body}${emptyTip}
          <div class="modal-key-hint">${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}</div>
-         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button></div>`
+         <div class="modal-btns"><button type="button" id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button></div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
       this.els.modalBox.querySelectorAll('[data-ct]').forEach(b => {
@@ -5209,6 +5319,13 @@ export class UI {
       });
       this.els.modalBox.querySelectorAll('[data-cdx-unit]').forEach(el => {
         el.onclick = () => this.openUnitInspect(el.dataset.cdxUnit, 0);
+        el.addEventListener('keydown', (e) => {
+          if (e.code === 'Enter' || e.code === 'Space') {
+            e.preventDefault();
+            e.stopPropagation();
+            el.click();
+          }
+        });
       });
       const dAtt = $('cdx-duel-att'), dDef = $('cdx-duel-def'), dNa = $('cdx-duel-na'), dNd = $('cdx-duel-nd'), dHero = $('cdx-duel-hero'), dSwap = $('btn-cdx-swap');
       if (dAtt) dAtt.onchange = () => { duelAtt = dAtt.value; render(); };
@@ -5385,18 +5502,18 @@ export class UI {
         ? `<div class="panel-box">
              <h3>Hex Tactics &amp; Essential Hotkeys</h3>
              <div class="card-stats" style="font-size:12.5px;line-height:1.8">
-               • World Map: <b>WASD/Arrows</b> Pan · <b>Q/E &amp; RMB Drag</b> Orbit · <b>Wheel</b> Zoom · <b>G</b> Resume Route · <b>P</b> Pure Photo Mode<br>
-               • Quick Panels: <b>C</b> Castle · <b>H</b> Hero · <b>M</b> Adv. Magic · <b>T</b> World Atlas · <b>K</b> Kingdom · <b>B</b> Codex · <b>N/Tab</b> Cycle Hero · <b>Space</b> End Turn · <b>F1</b> Hotkeys &amp; Gamepad<br>
-               • Hex Battle: <b>W</b> Wait · <b>D</b> Defend · <b>S</b> Spells (1–6 Quick-Cast) · <b>E</b> Hero Ultimate · <b>T</b> Danger Zones · <b>V</b> Camera · <b>A</b> Auto · <b>Q</b> Quick Resolve · <b>F</b> Speed · <b>R</b> Retreat<br>
+               • World Map: <b>WASD/Arrows</b> Pan · <b>Q/E &amp; RMB Drag</b> Orbit · <b>Wheel</b> Zoom · <b>F/Home</b> Focus Hero/Castle · <b>G</b> Resume Route · <b>Ctrl+Z</b> Undo · <b>P</b> Photo Mode<br>
+               • Quick Panels: <b>C</b> Castle · <b>H</b> Hero · <b>M (1–6)</b> Adv. Magic · <b>T</b> World Atlas · <b>K</b> Kingdom · <b>B</b> Codex · <b>Tab/1–3/N</b> Cycle Hero · <b>Z</b> Rest/Wake · <b>Space</b> End Turn · <b>F1</b> Hotkeys<br>
+               • Hex Battle: <b>W</b> Wait · <b>D</b> Defend · <b>S (1–6)</b> Spells · <b>E</b> Hero Ultimate · <b>I/RMB</b> Inspect · <b>T</b> Threat · <b>L</b> Log · <b>V</b> Camera · <b>A</b> Auto · <b>Q</b> Quick · <b>F</b> Speed · <b>R</b> Retreat · <b>1–3 / ←→</b> Modal Nav<br>
                • Unit Traits: Archangel Celestial Smite + Holy Revival, Marksman Double Shot, Royal Griffin Unlimited Retaliation, Crusader Double Strike, Champion Joust, Black Dragon Magic Immune + Breath!
              </div>
            </div>`
         : `<div class="panel-box">
              <h3>六角棋战术与全套快捷键</h3>
              <div class="card-stats" style="font-size:12.5px;line-height:1.8">
-               • 大地图：<b>WASD/方向键</b>平移 · <b>Q/E 与右键拖拽</b>旋转 · <b>滚轮</b>缩放 · <b>G</b> 跨日续行 · <b>P</b> 纯净摄影模式<br>
-               • 快捷面板：<b>C</b> 城堡 · <b>H</b> 英雄 · <b>M</b> 冒险法术 · <b>T</b> 世界沙盘 · <b>K</b> 王国 · <b>B</b> 图鉴 · <b>N/Tab</b> 切英雄 · <b>空格</b>结束回合 · <b>F1</b> 完整键位与手柄指南<br>
-               • 战场：<b>W</b> 等待 · <b>D</b> 防御 · <b>S</b> 魔法书(1–9快施) · <b>E</b> 职业绝技 · <b>T</b> 全局危险域 · <b>V</b> 视角 · <b>A</b> 自动 · <b>Q</b> 速战 · <b>F</b> 变速 · <b>R</b> 撤退<br>
+               • 大地图：<b>WASD/方向键</b>平移 · <b>Q/E 与右键拖拽</b>旋转 · <b>滚轮</b>缩放 · <b>F/Home</b> 定位英雄/回城 · <b>G</b> 跨日续行 · <b>Ctrl+Z</b> 撤销 · <b>P</b> 纯净摄影<br>
+               • 快捷面板：<b>C</b> 城堡 · <b>H</b> 英雄 · <b>M (1–6)</b> 冒险法术 · <b>T</b> 世界沙盘 · <b>K</b> 王国 · <b>B</b> 图鉴 · <b>Tab/1–3/N</b> 切英雄 · <b>Z</b> 休整/唤醒 · <b>空格</b>结束回合 · <b>F1</b> 完整键位<br>
+               • 战场：<b>W</b> 等待 · <b>D</b> 防御 · <b>S (1–6)</b> 魔法书 · <b>E</b> 绝技 · <b>I/右键</b> 档案 · <b>T</b> 危险域 · <b>L</b> 日志 · <b>V</b> 视角 · <b>A</b> 自动 · <b>Q</b> 速战 · <b>F</b> 变速 · <b>R</b> 撤退 · <b>1–3 / ←→</b> 弹窗导航<br>
                • 兵种特技：圣殿天使天界裁决+圣光复苏、神射手连射、皇家狮鹫无限反击、十字军连斩、骑士冲锋、黑龙魔免+龙息穿透！
              </div>
            </div>`;
@@ -5415,7 +5532,7 @@ export class UI {
          </div>
          ${bodyHtml}
          <div class="modal-key-hint">${kbdTip}</div>
-         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${en ? 'Start Conquering!' : '开始征服！'}</button></div>`
+         <div class="modal-btns"><button type="button" id="btn-close-modal" class="btn-gold">${en ? 'Start Conquering!' : '开始征服！'}</button></div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
       this.els.modalBox.querySelectorAll('[data-help-tab]').forEach(btn => {
@@ -6773,47 +6890,49 @@ export class UI {
       [['WASD', 'Q·E'], i18nT('cam.orbitDesc', 'Smooth Camera Pan / Q & E Orbit Rotation')],
       [['C'], 'Enter Castle (Panorama / Build / Recruit / Tavern)'],
       [['H'], 'Hero Sheet, Skills, Relic Sets & Army Split'],
-      [['M'], 'Adventure Magic (Town Portal / Eagle Eye / Dim. Door)'],
-      [['T'], 'Interactive Full-Screen Strategic World Map'],
+      [['M', '1–6'], 'Adventure Magic Grimoire & Quick-Cast (Keys 1–6)'],
+      [['T'], 'Interactive Full-Screen Strategic World Atlas'],
       [['K', 'B'], 'Kingdom Overview & Chronicle / Encyclopedia Codex'],
-      [['Tab', '1-3', 'N'], 'Switch Active Hero (Skips Resting) / Jump to Ready Hero'],
+      [['Tab', '1–3', 'N'], 'Switch Active Hero (Skips Resting) / Jump to Ready Hero'],
       [['Z'], 'Rest / Wake Hero (Camp Lantern Cue)'],
       [['G', 'Ctrl+Z', 'Space'], 'Resume Route / Undo Last Step / End Turn'],
-      [['Home', 'Hold'], 'Center on Castle / Toggle Golden Map Bookmark'],
-      [['P'], 'Pure Photo Mode (Hide HUD for Steam Screenshots)'],
+      [['F', 'Home', 'Hold'], 'Focus Active Hero / Center on Castle / Golden Bookmark'],
+      [['P', 'F1'], 'Pure Photo Mode (Hide HUD) / Hotkeys Reference'],
     ] : [
       [['WASD', 'Q·E'], i18nT('cam.orbitDesc', '平滑平移镜头 / Q·E 键丝滑环绕旋转视角')],
       [['C', '点城'], '进入城堡（全景/建设/招兵/酒馆）'],
       [['H'], '英雄档案、技能、宝物套装与分兵'],
-      [['M'], '战略冒险法术（回城术/苍鹰视野）'],
+      [['M', '1–6'], '战略冒险法术魔典与 1–6 键快捷施放'],
       [['T'], '全屏交互式战略世界沙盘'],
       [['K', 'B'], '王国总览与编年史 / 百科图鉴'],
-      [['Tab', '1-3', 'N'], '切换多英雄（自动跳过休整） / 跳至有移动力英雄'],
+      [['Tab', '1–3', 'N'], '切换多英雄（自动跳过休整） / 跳至有移动力英雄'],
       [['Z'], '休整 / 唤醒英雄（营地琥珀灯环提示）'],
       [['G', 'Ctrl+Z', '空格'], '继续跨日预设路线 / 撤销上步 / 结束回合'],
-      [['Home', '长按'], '镜头回城 / 标记或取消金色书签'],
-      [['P'], '纯净摄影模式（隐藏 HUD 截 Steam 壁纸）'],
+      [['F', 'Home', '长按'], '定位当前英雄 / 镜头回城 / 标记或取消金色书签'],
+      [['P', 'F1'], '纯净摄影模式（隐藏 HUD）/ 快捷键速查指南'],
     ];
     const batRows = en ? [
       [['R1 Click'], i18nT('hk.tacticsDesc', 'Pre-battle Tactics: Swap allies or move to cols 1–2 · Flanking +12%')],
       [['Hover'], 'Pick Melee Approach Angle (Charge / Flanking / Breath)'],
       [['W', 'D'], `Wait (Act Later) / Defend (+${Math.round(((DIFF?.defendBonus || 1.20) - 1) * 100)}% DEF)`],
-      [['S', 'E'], 'Open Spellbook / Cast Hero Class Ultimate'],
+      [['S', '1–6'], 'Open Combat Spellbook & Quick-Cast Spells (Keys 1–6)'],
+      [['E'], 'Cast Hero Class Signature Ultimate (1/Battle)'],
       [['A', 'Q'], 'Toggle AI Auto-Battle / Instant Quick Resolve'],
       [['I', 'RMB'], 'Inspect Live Stack Stats, Sets & Damage Totals'],
       [['V', 'L', 'T'], 'Cycle 3 Camera Angles / Combat Log / Danger Zone'],
-      [['1-9', '1-3'], 'Quick-Cast Spells · Quick-Pick Level/Roguelite Cards'],
-      [['F', 'R', 'Enter'], '1x-3x Speed / Retreat / Quick-Confirm Modal'],
+      [['F', 'R'], 'Cycle 1x–3x Battle Speed / Tactical Retreat'],
+      [['1–3', '←·→', 'Enter·Esc'], 'Quick-Pick Cards · Tablist Navigation · Confirm / Close'],
     ] : [
       [['首回合点友'], i18nT('hk.tacticsDesc', '战前战术布阵：自由换位或调整至前两列 · 侧翼近战触发夹击+12%')],
       [['悬停方位'], '选择不同切入格（触发冲锋 / 夹击包抄+12% / 躲龙息）'],
       [['W', 'D'], `等待后置行动 / 磐石防御 (+${Math.round(((DIFF?.defendBonus || 1.20) - 1) * 100)}% 防)`],
-      [['S', 'E'], '打开战斗魔法书 / 发动英雄绝技'],
+      [['S', '1–6'], '打开战斗魔法书 · 1–6 键快速施放元素法术'],
+      [['E'], '发动当前职业专属战场绝技（每战一次）'],
       [['A', 'Q'], '切换 AI 自动战斗 / 一键即时速战'],
       [['I', '右键'], '查看部队实时战术档案、套装与输出统计'],
       [['V', 'L', 'T'], '切换 3 档镜头 / 战斗日志 / 全局敌军危险域'],
-      [['1-9', '1-3'], '魔法书/冒险魔法速施 · 升级/肉鸽/奇遇速选'],
-      [['F', 'R', 'Enter'], '1x-3x 变速 / 战术撤退 / 弹窗快捷确认'],
+      [['F', 'R'], '循环切换 1x–3x 战斗倍速 / 战术撤退'],
+      [['1–3', '←·→', 'Enter·Esc'], '升级与奇遇速选 · 页签方向键导航 · 确认 / 关闭弹窗'],
     ];
     const renderRows = rows => rows.map(([ks, v]) =>
       `<div class="hk-row"><span class="hk-keys">${keysHtml(ks)}</span><span class="hk-desc">${v}</span></div>`
@@ -6841,7 +6960,7 @@ export class UI {
              : '<b style="color:var(--gold)">六角战场：</b><kbd class="hk-pad">Y</kbd> 等待 · <kbd class="hk-pad">X</kbd> 防御 · <kbd class="hk-pad">LT</kbd> 魔法书 · <kbd class="hk-pad">RT</kbd> 绝技 · <kbd class="hk-pad">LB/RB</kbd> 视角/变速 · <kbd class="hk-pad">Start</kbd> 自动 · <kbd class="hk-pad">B</kbd> 返回'}</div>
          </div>
        </div>
-       <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button></div>`
+       <div class="modal-btns"><button type="button" id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button></div>`
     );
     $('btn-close-modal').onclick = () => this.closeModal();
   }
