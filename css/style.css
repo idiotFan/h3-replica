@@ -265,6 +265,15 @@ body.cb-mode .adv-mp-fill.is-low { background: linear-gradient(90deg, #c2410c, #
 body.cb-mode .adv-mp-deficit { color: #ffedd5; background: rgba(154,52,18,.72); border-color: #fb923c; }
 body.cb-mode .br-rib-seg.is-medal.is-flawless { color: #e0f2fe; background: rgba(2,132,199,.50); border-color: #38bdf8; }
 body.cb-mode .br-rib-seg.is-medal.is-lose { color: #ffedd5; background: rgba(154,52,18,.56); border-color: #fb923c; }
+body.cb-mode .hs-rt-chip.is-atk { color: #ffedd5; background: rgba(154,52,18,.58); border-color: #fb923c; }
+body.cb-mode .hs-rt-chip.is-def,
+body.cb-mode .hs-rt-chip.is-mp,
+body.cb-mode .hs-rt-chip.is-spd { color: #e0f2fe; background: rgba(3,105,161,.56); border-color: #38bdf8; }
+body.cb-mode .hs-rt-chip.is-luck,
+body.cb-mode .hs-rt-chip.is-move { color: #fef9c3; background: rgba(161,98,7,.56); border-color: #fde047; }
+body.cb-mode .slot-diff-pill.is-easy { color: #e0f2fe; background: rgba(3,105,161,.54); border-color: #38bdf8; }
+body.cb-mode .slot-diff-pill.is-hard { color: #ffedd5; background: rgba(154,52,18,.62); border-color: #fb923c; }
+body.cb-mode .slot-card.is-saved-flash { border-color: #38bdf8 !important; }
 /* Custom Skirmish Power-Balance Gauge (#sk-power-bar) */
 body.cb-mode .sk-pb-track { background: linear-gradient(90deg, #c2410c, #f97316); }
 body.cb-mode .sk-pb-fill-ally { background: linear-gradient(90deg, #0369a1, #38bdf8); box-shadow: 0 0 10px rgba(56,189,248,.55); }
@@ -1517,6 +1526,7 @@ span.tt-warn, span.tt-safe, span.tt-trait, span.tt-flank, span.tt-ok {
   #modal:not(.hidden) #modal-box,
   .q-chip.q-active,
   .qt-item.qt-grail-pulse,
+  .slot-card.is-saved-flash,
   #turn-banner.tb-anim,
   #spell-cast-bar,
   .region-banner,
@@ -3353,6 +3363,37 @@ body.lang-en .rb-title { font-family: inherit; font-size: 19px; letter-spacing: 
   border-color: rgba(138,108,48,.48) !important;
 }
 .slot-card.has-save { border-color: rgba(212,168,68,.72) !important; box-shadow: inset 0 1px 0 rgba(255,235,175,.16); }
+@keyframes slotSaveFlash {
+  0%   { box-shadow: 0 0 0 rgba(253,224,71,0); border-color: #fde047; }
+  35%  { box-shadow: 0 0 18px rgba(253,224,71,.62), inset 0 0 12px rgba(253,224,71,.24); border-color: #fef08a; }
+  100% { box-shadow: inset 0 1px 0 rgba(255,235,175,.18); border-color: rgba(212,168,68,.78); }
+}
+.slot-card.is-saved-flash {
+  animation: slotSaveFlash 1.15s cubic-bezier(.22,1,.36,1) both;
+  border-color: #fde047 !important;
+}
+.btn-gold.is-saved-btn {
+  border-color: #4ade80 !important; color: #dcfce7 !important;
+  background: linear-gradient(180deg, rgba(22,101,52,.88), rgba(14,58,32,.94)) !important;
+}
+.slot-diff-pill {
+  font-size: 9.5px; font-weight: 800; padding: 0.5px 6px; border-radius: 999px;
+  border: 1px solid rgba(182,146,74,.48); color: #fef3c7; background: rgba(74,54,18,.48);
+}
+.slot-diff-pill.is-easy { color: #bbf7d0; background: rgba(20,83,45,.52); border-color: rgba(74,222,128,.56); }
+.slot-diff-pill.is-normal { color: #fef08a; background: rgba(113,63,18,.52); border-color: rgba(250,204,21,.56); }
+.slot-diff-pill.is-hard { color: #fecaca; background: rgba(127,29,29,.58); border-color: rgba(248,113,113,.62); }
+.slot-lv-tag {
+  display: inline-block; padding: 0 5px; border-radius: 4px; font-size: 10px; font-weight: 700;
+  color: #fde68a; background: rgba(113,63,18,.38); border: 1px solid rgba(212,168,68,.40);
+}
+.slot-gold-pill {
+  display: inline-flex; align-items: center; margin-left: 4px; padding: 0 5.5px; border-radius: 999px;
+  font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums;
+  color: #fef08a; background: rgba(120,76,14,.42); border: 1px solid rgba(250,204,21,.46);
+}
+.slot-mut-tag { color: #fbbf24; font-weight: 700; font-size: 10px; }
+.slot-date-txt { opacity: .82; margin-left: 4px; font-variant-numeric: tabular-nums; }
 .slot-meta-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .slot-ava-ring {
   flex-shrink: 0; padding: 1.5px; border-radius: 6px; display: inline-flex;
@@ -4158,6 +4199,43 @@ body.lang-en .rb-title { font-family: inherit; font-size: 19px; letter-spacing: 
   display: flex; flex-direction: column; gap: 5px;
   margin-bottom: 8px;
 }
+/* Wave 30: 英雄档案装备宝物与套装总加成汇总条 */
+.hs-relic-total-strip {
+  display: flex; flex-direction: column; gap: 5px;
+  margin: 0 0 7px; padding: 6px 9px; border-radius: 7px;
+  background: linear-gradient(135deg, rgba(36, 26, 12, .86), rgba(16, 12, 7, .92));
+  border: 1px solid rgba(212, 168, 68, .54);
+  box-shadow: inset 0 1px 0 rgba(255, 244, 198, .18);
+}
+.hs-relic-total-strip.is-empty {
+  border-style: dashed; border-color: rgba(148, 120, 62, .38);
+  background: rgba(18, 14, 9, .62);
+}
+.hs-rt-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+  font-size: 10.5px; font-weight: 800; color: var(--gold); letter-spacing: .3px;
+}
+.hs-rt-set-tag {
+  font-size: 9.5px; padding: 0.5px 6px; border-radius: 999px;
+  color: #1c1306; background: linear-gradient(90deg, #f59e0b, #fde047);
+  border: 1px solid #fffbeb;
+}
+.hs-rt-pills { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.hs-rt-chip {
+  display: inline-flex; align-items: center; padding: 1px 6.5px; border-radius: 999px;
+  font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;
+  border: 1px solid rgba(212,168,68,.50); color: #fef3c7; background: rgba(68,48,16,.55);
+}
+.hs-rt-chip.is-atk { color: #fecaca; background: rgba(127,29,29,.52); border-color: rgba(248,113,113,.62); }
+.hs-rt-chip.is-def { color: #bae6fd; background: rgba(12,74,110,.54); border-color: rgba(56,189,248,.62); }
+.hs-rt-chip.is-sp  { color: #f3e8ff; background: rgba(88,28,135,.56); border-color: rgba(192,132,252,.66); }
+.hs-rt-chip.is-mp  { color: #dbeafe; background: rgba(30,58,138,.56); border-color: rgba(96,165,250,.66); }
+.hs-rt-chip.is-spd,
+.hs-rt-chip.is-move { color: #bbf7d0; background: rgba(20,83,45,.52); border-color: rgba(74,222,128,.62); }
+.hs-rt-chip.is-gold,
+.hs-rt-chip.is-morale { color: #fef08a; background: rgba(113,63,18,.56); border-color: rgba(250,204,21,.64); }
+.hs-rt-chip.is-luck { color: #dcfce7; background: rgba(22,101,52,.54); border-color: rgba(74,222,128,.62); }
+.hs-rt-none { font-size: 10.5px; color: var(--text-dim); }
 .hs-set-strip-item {
   display: flex; flex-direction: column; gap: 3px;
   padding: 6px 9px; border-radius: 7px; font-size: 11px;
