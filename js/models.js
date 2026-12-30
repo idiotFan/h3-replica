@@ -1439,34 +1439,70 @@ export function makeHero(faction = 'player') {
   return g;
 }
 
-// ---------- 城堡 ----------
+// ---------- 城堡（PBR 全时段月光校准版：100% cachedGeo、envMapIntensity <= 0.48、Noon/Dusk/Midnight 全视角 0% 发黑、minY = 0） ----------
 export function makeCastle(faction = 'player') {
   const enemy = faction === 'enemy';
-  const roof = enemy ? 0x8a2a2a : 0x3f6fb5;
-  const wall = enemy ? 0x8a8078 : 0xb8b0a0;
+  const wallMat = P(enemy ? 0x8e847c : 0xc6beb0, {
+    roughness: 0.80, metalness: 0.06,
+    emissive: enemy ? 0x2a2422 : 0x262420, emissiveIntensity: enemy ? 0.36 : 0.24, envMapIntensity: 0.44,
+  });
+  const roofMat = P(enemy ? 0xb42e36 : 0x3b72c8, {
+    roughness: 0.52, metalness: 0.14,
+    emissive: enemy ? 0x4a1218 : 0x142c5c, emissiveIntensity: enemy ? 0.44 : 0.36, envMapIntensity: 0.46,
+  });
+  const gateMat = P(0x7c5534, {
+    roughness: 0.78, metalness: 0.06,
+    emissive: 0x2c1c0e, emissiveIntensity: 0.34, envMapIntensity: 0.42,
+  });
+  const poleMat = P(0xa88248, {
+    roughness: 0.46, metalness: 0.34,
+    emissive: 0x38280e, emissiveIntensity: 0.24, envMapIntensity: 0.46,
+  });
+  const goldMat = P(0xf2c446, {
+    roughness: 0.26, metalness: 0.66,
+    emissive: 0x6b4800, emissiveIntensity: 0.26, envMapIntensity: 0.48,
+  });
+  const winMat = P(enemy ? 0xff7a42 : 0xffdf78, {
+    roughness: 0.22, metalness: 0.10,
+    emissive: enemy ? 0xee4418 : 0xffaa24, emissiveIntensity: 0.96, envMapIntensity: 0.46,
+  });
+  const flagMat = P(enemy ? 0xd2323c : 0x3b82f6, {
+    roughness: 0.56, metalness: 0.10,
+    emissive: enemy ? 0x521218 : 0x163472, emissiveIntensity: 0.42, envMapIntensity: 0.45, side: THREE.DoubleSide,
+  });
   const g = new THREE.Group();
-  g.add(box(2.6, 1.1, 2.6, wall, 0, 0.55, 0));
+  g.add(pbrPart(boxGeo(2.6, 1.1, 2.6), wallMat, 0, 0.55, 0));
   // 城垛
   for (let i = -1; i <= 1; i++) {
-    g.add(box(0.3, 0.25, 0.15, wall, i * 0.8, 1.22, 1.28));
-    g.add(box(0.3, 0.25, 0.15, wall, i * 0.8, 1.22, -1.28));
-    g.add(box(0.15, 0.25, 0.3, wall, 1.28, 1.22, i * 0.8));
-    g.add(box(0.15, 0.25, 0.3, wall, -1.28, 1.22, i * 0.8));
+    g.add(
+      pbrPart(boxGeo(0.3, 0.25, 0.15), wallMat, i * 0.8, 1.22,  1.28),
+      pbrPart(boxGeo(0.3, 0.25, 0.15), wallMat, i * 0.8, 1.22, -1.28),
+      pbrPart(boxGeo(0.15, 0.25, 0.3), wallMat,  1.28, 1.22, i * 0.8),
+      pbrPart(boxGeo(0.15, 0.25, 0.3), wallMat, -1.28, 1.22, i * 0.8)
+    );
   }
-  g.add(box(1.3, 1.7, 1.3, wall, 0, 1.4, 0));
-  g.add(cone(1.05, 0.8, roof, 0, 2.65, 0, 4));
+  g.add(
+    pbrPart(boxGeo(1.3, 1.7, 1.3), wallMat, 0, 1.4, 0),
+    pbrPart(coneGeo(1.05, 0.8, 4), roofMat, 0, 2.65, 0)
+  );
   [[-1.15, -1.15], [1.15, -1.15], [-1.15, 1.15], [1.15, 1.15]].forEach(([x, z]) => {
-    g.add(cyl(0.34, 0.38, 1.9, wall, x, 0.95, z, 10));
-    g.add(cone(0.45, 0.6, roof, x, 2.2, z, 10));
+    g.add(
+      pbrPart(cylGeo(0.34, 0.38, 1.9, 10), wallMat, x, 0.95, z),
+      pbrPart(coneGeo(0.45, 0.6, 10), roofMat, x, 2.2, z),
+      pbrPart(octGeo(0.065), goldMat, x, 2.54, z, 0, 0, 0, false)
+    );
   });
-  g.add(box(0.6, 0.7, 0.15, 0x4a3820, 0, 0.35, 1.32));
+  g.add(
+    pbrPart(boxGeo(0.6, 0.7, 0.15), gateMat, 0, 0.35, 1.32),
+    pbrPart(boxGeo(0.68, 0.06, 0.18), goldMat, 0, 0.72, 1.32, 0, 0, 0, false)
+  );
   // 发光窗（夜间更亮）
-  const win1 = box(0.18, 0.24, 0.05, 0xffd76b, -0.3, 1.5, 0.66, { emissive: 0x664400, emissiveIntensity: 0.5 });
-  const win2 = box(0.18, 0.24, 0.05, 0xffd76b, 0.3, 1.5, 0.66, { emissive: 0x664400, emissiveIntensity: 0.5 });
+  const win1 = pbrPart(boxGeo(0.18, 0.24, 0.05), winMat, -0.3, 1.5, 0.66, 0, 0, 0, false);
+  const win2 = pbrPart(boxGeo(0.18, 0.24, 0.05), winMat,  0.3, 1.5, 0.66, 0, 0, 0, false);
   win1.userData.lamp = win2.userData.lamp = true;
   g.add(win1, win2);
-  g.add(cyl(0.02, 0.02, 1.0, 0x8a6b3d, 0, 3.4, 0));
-  const flag = mesh(planeGeo(0.5, 0.3), M(roof, { side: THREE.DoubleSide }), 0.27, 3.7, 0);
+  g.add(pbrPart(cylGeo(0.02, 0.02, 1.0, 8), poleMat, 0, 3.4, 0, 0, 0, 0, false));
+  const flag = pbrPart(planeGeo(0.5, 0.3), flagMat, 0.27, 3.7, 0, 0, 0, 0, false);
   g.add(flag);
   g.userData.flag = flag;
   return g;
@@ -1763,14 +1799,14 @@ export function makeMine(kind) {
 // ---------- 博物馆级木材原木垛拾取物（树皮松木 + 浅奶油年轮端面 + 锻铁绑链 + 斜倚伐木手斧 + 劈木铁楔与木屑） ----------
 export function makeWood() {
   const g = new THREE.Group();
-  const barkDark  = P(0x845a34, { roughness: 0.84, metalness: 0.02, envMapIntensity: 0.42 });
-  const barkWarm  = P(0x9a6b3e, { roughness: 0.80, metalness: 0.02, envMapIntensity: 0.44 });
+  const barkDark  = P(0x885d36, { roughness: 0.84, metalness: 0.02, emissive: 0x26180c, emissiveIntensity: 0.28, envMapIntensity: 0.42 });
+  const barkWarm  = P(0x9a6b3e, { roughness: 0.80, metalness: 0.02, emissive: 0x22160a, emissiveIntensity: 0.20, envMapIntensity: 0.44 });
   const cambium   = P(0xb2824b, { roughness: 0.78, metalness: 0.02, envMapIntensity: 0.42 });
   const sapCream  = P(0xefdeb8, { roughness: 0.72, metalness: 0.02, envMapIntensity: 0.44 });
   const ringAmber = P(0xc89d60, { roughness: 0.76, metalness: 0.02, envMapIntensity: 0.42 });
-  const heartPith = P(0x966738, { roughness: 0.80, metalness: 0.02, envMapIntensity: 0.40 });
+  const heartPith = P(0x966738, { roughness: 0.80, metalness: 0.02, emissive: 0x24160a, emissiveIntensity: 0.22, envMapIntensity: 0.40 });
   const hickory   = P(0xc49256, { roughness: 0.72, metalness: 0.04, envMapIntensity: 0.44 });
-  const leather   = P(0x7c4c28, { roughness: 0.78, metalness: 0.04, envMapIntensity: 0.40 });
+  const leather   = P(0x82502c, { roughness: 0.78, metalness: 0.04, emissive: 0x28180c, emissiveIntensity: 0.30, envMapIntensity: 0.40 });
   const ironChain = P(0x647286, { roughness: 0.36, metalness: 0.50, emissive: 0x1a2432, emissiveIntensity: 0.20, envMapIntensity: 0.46 });
   const steelEdge = P(0xdfe8f4, { roughness: 0.22, metalness: 0.54, emissive: 0x2c3a4e, emissiveIntensity: 0.22, envMapIntensity: 0.48 });
   const brassPin  = P(0xf2c144, { roughness: 0.28, metalness: 0.64, emissive: 0x6b4800, emissiveIntensity: 0.22, envMapIntensity: 0.48 });
@@ -2432,9 +2468,9 @@ const scallopedPineGeo = (r, h, segs = 12, jag = 0.24) => cachedGeo(`spine_${r}_
 // ---------- 装饰树（四层手雕波浪锯齿高山针叶古松 + 贴地苔石树根座 + 次表面柔光翠松渐层，100% cachedGeo、minY=0、dark<10%） ----------
 export function makeTree() {
   const g = new THREE.Group();
-  const mossPad  = P(0x527a44, { roughness: 0.88, metalness: 0.02, envMapIntensity: 0.38 });
-  const trunkMat = P(0x785234, { roughness: 0.86, metalness: 0.03, emissive: 0x1e130a, emissiveIntensity: 0.18, envMapIntensity: 0.40 });
-  const rootMat  = P(0x68462c, { roughness: 0.88, metalness: 0.03, emissive: 0x1c120a, emissiveIntensity: 0.18, envMapIntensity: 0.38 });
+  const mossPad  = P(0x568046, { roughness: 0.88, metalness: 0.02, emissive: 0x162814, emissiveIntensity: 0.24, envMapIntensity: 0.38 });
+  const trunkMat = P(0x825a3a, { roughness: 0.86, metalness: 0.03, emissive: 0x26180c, emissiveIntensity: 0.28, envMapIntensity: 0.40 });
+  const rootMat  = P(0x724e32, { roughness: 0.88, metalness: 0.03, emissive: 0x26180c, emissiveIntensity: 0.30, envMapIntensity: 0.38 });
   const pineBase = P(0x2f7444, { roughness: 0.82, metalness: 0.03, emissive: 0x12301c, emissiveIntensity: 0.28, envMapIntensity: 0.40 });
   const pineLow  = P(0x3a864e, { roughness: 0.80, metalness: 0.03, emissive: 0x14341e, emissiveIntensity: 0.26, envMapIntensity: 0.42 });
   const pineMid  = P(0x4b9c5a, { roughness: 0.76, metalness: 0.03, emissive: 0x18381e, emissiveIntensity: 0.24, envMapIntensity: 0.43 });
