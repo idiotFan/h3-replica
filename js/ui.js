@@ -1413,6 +1413,68 @@ export class UI {
       ${retalRow}${chipsHtml}${breathHtml}${dirHtml}`;
   }
 
+  /** 格式化行动队列 (#queue) 悬停微型双语战术档案卡 */
+  formatQueueUnitTooltip(st, battle, reachCnt = 0) {
+    if (!st || !battle) return '';
+    const en = getLang() === 'en';
+    const t = st.t;
+    const uName = unitName(st.type, t.name);
+    const effSpd = battle.effSpd(st);
+    const spdCol = effSpd > t.spd ? '#4ade80' : (effSpd < t.spd ? '#7dd3fc' : 'var(--gold)');
+    const hpPct = Math.max(2, Math.min(100, Math.round((st.topHP / Math.max(1, t.hp)) * 100)));
+    const sideCls = st.side === 0 ? 'is-ally' : 'is-enemy';
+    const sideLbl = st.side === 0 ? (en ? 'Ally' : '我方') : (en ? 'Enemy' : '敌方');
+
+    const retalInf = st.retaliationsLeft > 50;
+    const retalSpent = st.retaliated || st.retaliationsLeft <= 0;
+    const retalRow = retalInf
+      ? `<div class="tt-retal-row is-safe"><span class="tt-retal-badge is-safe">${i18nT('q.retalInf', '✓ 无限反击')}</span></div>`
+      : retalSpent
+        ? `<div class="tt-retal-row is-warn"><span class="tt-retal-badge is-warn">${i18nT('q.retalSpent', '✕ 本回合已消耗反击')}</span></div>`
+        : `<div class="tt-retal-row is-safe"><span class="tt-retal-badge is-safe">${i18nT('q.retalReady', '✓ 可反击')}</span><span class="tt-retal-detail">(${st.retaliationsLeft})</span></div>`;
+
+    const buffChips = [
+      st.defending && { cls: 'is-shield', txt: en ? '🛡 Defend' : '🛡 防御' },
+      st.blessRounds > 0 && { cls: 'is-holy', txt: `✦ ${en ? 'Bless' : '祝福'}(${st.blessRounds})` },
+      st.prayerRounds > 0 && { cls: 'is-holy', txt: `☀ ${en ? 'Prayer' : '祈祷'}(${st.prayerRounds})` },
+      st.shieldRounds > 0 && { cls: 'is-shield', txt: `🛡 ${en ? 'Shield' : '护盾'}(${st.shieldRounds})` },
+      st.enraged && { cls: 'is-warn', txt: en ? '🔥 Enraged' : '🔥 狂怒' },
+      st.bloodlustRounds > 0 && { cls: 'is-joust', txt: `🩸 ${en ? 'Fury' : '嗜血'}(${st.bloodlustRounds})` },
+      (st.spdBonus || 0) > 0 && { cls: 'is-flank', txt: en ? '⚡ Haste' : '⚡ 加速' },
+      st.slowRounds > 0 && { cls: 'is-magic', txt: `❄ ${en ? 'Slow' : '减速'}(${st.slowRounds})` },
+      st.blindRounds > 0 && { cls: 'is-warn', txt: `👁 ${en ? 'Blind' : '失明'}(${st.blindRounds})` },
+    ].filter(Boolean);
+    const buffHtml = buffChips.length
+      ? `<div class="tt-mod-chips">${buffChips.map(b => `<span class="tt-mod-chip ${b.cls}">${b.txt}</span>`).join('')}</div>`
+      : '';
+
+    const threatLine = st.side === 1
+      ? (battle.canShoot(st)
+        ? `<div class="tt-warn">${en ? '🏹 Ranged Fire: Full-arena threat' : '🏹 远程火力：全图射程威胁'}</div>`
+        : `<div class="tt-warn">${en ? `⚔ Threat Zone: ${reachCnt} reachable hexes highlighted` : `⚔ 威胁范围：已于棋盘红格标出 ${reachCnt} 格可达域`}</div>`)
+      : `<div class="tt-safe">${en ? '✦ Allied stack highlighted on battlefield' : '✦ 已于战场高亮标出友军位置'}</div>`;
+
+    const tr = (UNIT_TRAITS[st.type] || []).map(x => traitName(x.id, x.name)).join(' · ');
+    const traitLine = tr ? `<div class="tt-trait">✦ ${tr}</div>` : '';
+
+    return `<div class="tt-q-head">
+        <span class="tt-atk-title">${unitBadge(st.type, 18)}<span>${uName}<small class="tt-atk-cnt"> ×${st.count}</small></span></span>
+        <span class="tt-q-side ${sideCls}">${sideLbl}</span>
+      </div>
+      <div class="tt-q-hp">
+        <div class="tt-q-hp-row"><span>${en ? 'Top Unit HP' : '顶兵生命'}</span><b>${st.topHP} / ${t.hp}</b></div>
+        <div class="tt-q-hp-track"><div class="tt-q-hp-fill ${sideCls}" style="width:${hpPct}%"></div></div>
+      </div>
+      <div class="tt-q-stats">
+        <div class="tt-q-stat"><span>${en ? 'ATK' : '攻'}</span><b>${t.atk}</b></div>
+        <div class="tt-q-stat"><span>${en ? 'DEF' : '防'}</span><b>${t.def}</b></div>
+        <div class="tt-q-stat"><span>${en ? 'DMG' : '伤'}</span><b>${t.dmg[0]}-${t.dmg[1]}</b></div>
+        <div class="tt-q-stat"><span>${en ? 'SPD' : '速'}</span><b style="color:${spdCol}">${effSpd}</b></div>
+      </div>
+      ${retalRow}${buffHtml}${threatLine}${traitLine}
+      <div class="tt-q-foot">${i18nT('q.clickDossier', '点击查阅完整战术档案')}</div>`;
+  }
+
   /** 格式化战场特殊地块（符文 / 护城河 / 攻城城墙）战术悬浮提示卡片 */
   formatHexFeatureTooltip(feat, { canStep = false } = {}) {
     if (!feat || !feat.title) return '';
@@ -4691,14 +4753,84 @@ export class UI {
       }
     }
 
+    let hoverTile = null;
+
+    const describeAtlasTile = (tx, ty) => {
+      const enNow = getLang() === 'en';
+      const ter = world.type[tx]?.[ty] || 'grass';
+      if (exp && !exp[tx]?.[ty] && ter !== 'water') {
+        return {
+          title: `🌫 ${i18nT('wm.hoverFog', '未探索战争迷雾')}`,
+          region: '',
+        };
+      }
+      const reg = getRegionAt(tx, ty, state.scenario, MW, MH);
+      const discSet = new Set(state.discoveredRegions || ['royal_heartland']);
+      const regLabel = (ter !== 'water' && discSet.has(reg.id)) ? reg.name : '';
+
+      const pHero = (world.playerHeroes || [world.hero]).find(ph => ph && ph.x === tx && ph.y === ty);
+      if (pHero) {
+        return { title: `⚔ ${enNow ? 'Hero' : '我方英雄'} · ${heroShortName(state.heroes?.[pHero.idx ?? 0] || state.hero)}`, region: regLabel };
+      }
+      const obj = world.objects?.get?.(`${tx},${ty}`) || objs.find(o => o.x === tx && o.y === ty);
+      const vis = world.visible;
+      if (obj && !(obj.kind === 'enemyHero' && vis && !(vis[tx] && vis[tx][ty]))) {
+        if (obj.kind === 'castle') return { title: `🏰 ${enNow ? (obj.data.captured ? 'Liberated Bastion' : 'Royal Castle') : (obj.data.name || '王国城堡')}`, region: regLabel };
+        if (obj.kind === 'enemyCastle') return { title: `🏴 ${enNow ? 'Enemy Fortress' : (obj.data.name || '敌方要塞')}`, region: regLabel };
+        if (obj.kind === 'enemyHero') return { title: `⚔ ${enNow ? 'Enemy Lord' : (obj.data.name || '敌方领主')}`, region: regLabel };
+        if (obj.kind === 'monster') {
+          const lead = obj.data.stacks?.[0];
+          const mLbl = obj.data.boss ? (enNow ? '🐉 Black Dragon Lair' : '🐉 黑龙巢穴') : `⚔ ${lead ? unitName(lead.type, UNITS[lead.type]?.name || lead.type) : (obj.data.name || (enNow ? 'Monsters' : '野外守军'))}`;
+          return { title: mLbl, region: regLabel };
+        }
+        if (obj.kind === 'mine') {
+          const mDef = MINES[obj.data.mine];
+          const ownTag = obj.data.owned ? (enNow ? ' (Owned)' : ' (已占)') : '';
+          return { title: `⛏ ${mineName(obj.data.mine, mDef?.name || '矿场')}${ownTag}`, region: regLabel };
+        }
+        if (obj.kind === 'landmark') {
+          const lDef = LANDMARKS[obj.data.landmark];
+          return { title: `✦ ${landmarkName(obj.data.landmark, lDef?.name || '大陆奇观')}`, region: regLabel };
+        }
+        if (obj.kind === 'artifact') {
+          const aDef = ARTIFACTS_FULL[obj.data.art];
+          return { title: `★ ${artifactName(obj.data.art, aDef?.name || '遗落神器')}`, region: regLabel };
+        }
+      }
+      if (world.bookmarks?.has?.(`${tx},${ty}`)) {
+        return { title: `📌 ${enNow ? 'Strategic Bookmark' : '战略金色书签'}`, region: regLabel };
+      }
+      const terMap = {
+        grass: i18nT('wm.ter.grass', '翡翠原野'),
+        forest: i18nT('wm.ter.forest', '古老林地'),
+        mountain: i18nT('wm.ter.mountain', '险峻山脉'),
+        water: i18nT('wm.ter.water', '深蓝海域'),
+      };
+      return { title: `🗺 ${terMap[ter] || ter}`, region: regLabel };
+    };
+
+    const updateHoverBar = () => {
+      const bar = $('wm-hover-bar');
+      if (!bar) return;
+      if (!hoverTile) {
+        bar.classList.remove('is-live');
+        bar.innerHTML = `<span class="wm-hb-info">${i18nT('wm.hoverIdle', '🧭 移动鼠标测绘地块 · 点击瞬移镜头')}</span>`;
+        return;
+      }
+      const info = describeAtlasTile(hoverTile.x, hoverTile.y);
+      bar.classList.add('is-live');
+      bar.innerHTML = `<span class="wm-hb-info"><b>${info.title}</b>${info.region ? `<span class="wm-hb-reg">${info.region}</span>` : ''}</span>` +
+        `<span class="wm-hb-right"><span class="wm-hb-coord">(${hoverTile.x}, ${hoverTile.y})</span><span class="wm-hb-hint">${i18nT('wm.hoverClick', '点击瞬移')}</span></span>`;
+    };
+
     const draw = () => {
       const cv = $('wm-canvas');
       if (!cv) return;
       const c = cv.getContext('2d');
       const s = SZ / MW;
-      // 优先调用 Wave 15 羊皮纸典藏制图渲染器（全量模式下展现海岸等深线、双阵营领土晕、彩色矿脉宝石与罗盘玫瑰）
+      // 优先调用 Wave 15/18/19 羊皮纸典藏制图渲染器（全量模式下展现海岸等深线、疆域国界、彩色矿脉宝石、罗盘玫瑰与黄铜准星）
       const usedAtlas = (filter === 'all' && typeof minimap?.renderToCanvas === 'function')
-        ? !!minimap.renderToCanvas(cv, { showPath: true, showCompass: true })
+        ? !!minimap.renderToCanvas(cv, { showPath: true, showCompass: true, hoverTile })
         : false;
       if (!usedAtlas) {
         for (let x = 0; x < MW; x++) for (let y = 0; y < MH; y++) {
@@ -4818,6 +4950,29 @@ export class UI {
         c.fillText(label, px, py);
       }
       c.restore();
+
+      // 滤波视图或无 renderToCanvas 时的黄铜测绘准星回退绘制（保证悬停任意滤镜都有精准十字标尺）
+      if (hoverTile && !usedAtlas) {
+        const hx = (hoverTile.x + 0.5) * s;
+        const hy = (hoverTile.y + 0.5) * s;
+        c.save();
+        c.strokeStyle = 'rgba(255, 224, 120, 0.92)';
+        c.lineWidth = 1.4;
+        c.beginPath();
+        c.arc(hx, hy, 7.5, 0, Math.PI * 2);
+        c.stroke();
+        c.beginPath();
+        c.moveTo(hx - 12, hy); c.lineTo(hx - 4, hy);
+        c.moveTo(hx + 4, hy); c.lineTo(hx + 12, hy);
+        c.moveTo(hx, hy - 12); c.lineTo(hx, hy - 4);
+        c.moveTo(hx, hy + 4); c.lineTo(hx, hy + 12);
+        c.stroke();
+        c.fillStyle = '#fff8dc';
+        c.beginPath();
+        c.arc(hx, hy, 1.8, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
     };
 
     const render = () => {
@@ -4852,6 +5007,7 @@ export class UI {
          <div class="worldmap-grid">
            <div class="wm-atlas-wrap">
              <canvas id="wm-canvas" class="wm-canvas" width="${SZ}" height="${SZ}"></canvas>
+             <div class="wm-hover-bar" id="wm-hover-bar"><span class="wm-hb-info">${i18nT('wm.hoverIdle', '🧭 移动鼠标测绘地块 · 点击瞬移镜头')}</span></div>
              ${atlasLegendHtml}
            </div>
            <div class="panel-box">
@@ -4914,13 +5070,32 @@ export class UI {
         };
       });
       const cv = $('wm-canvas');
-      if (cv) cv.onclick = e => {
-        const r = cv.getBoundingClientRect();
-        const tx = Math.max(0, Math.min(MW - 1, Math.floor((e.clientX - r.left) / r.width * MW)));
-        const ty = Math.max(0, Math.min(MH - 1, Math.floor((e.clientY - r.top) / r.height * MH)));
-        this.closeModal();
-        onJumpTile?.(tx, ty);
-      };
+      if (cv) {
+        cv.onmousemove = e => {
+          const r = cv.getBoundingClientRect();
+          if (!r.width || !r.height) return;
+          const tx = Math.max(0, Math.min(MW - 1, Math.floor((e.clientX - r.left) / r.width * MW)));
+          const ty = Math.max(0, Math.min(MH - 1, Math.floor((e.clientY - r.top) / r.height * MH)));
+          if (hoverTile && hoverTile.x === tx && hoverTile.y === ty) return;
+          hoverTile = { x: tx, y: ty };
+          draw();
+          updateHoverBar();
+        };
+        cv.onmouseleave = () => {
+          if (!hoverTile) return;
+          hoverTile = null;
+          draw();
+          updateHoverBar();
+        };
+        cv.onclick = e => {
+          const r = cv.getBoundingClientRect();
+          const tx = Math.max(0, Math.min(MW - 1, Math.floor((e.clientX - r.left) / r.width * MW)));
+          const ty = Math.max(0, Math.min(MH - 1, Math.floor((e.clientY - r.top) / r.height * MH)));
+          this.closeModal();
+          onJumpTile?.(tx, ty);
+        };
+      }
+      updateHoverBar();
     };
     render();
   }
