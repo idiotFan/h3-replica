@@ -705,6 +705,7 @@ export class UI {
     if (mode === 'battle') {
       // 进战清理大地图操作引导条，避免遮挡战场与首领战吼横幅
       this.els.toasts.querySelectorAll('.toast.guide').forEach(el => el.remove());
+      this.syncBattleToggleAria({ log: false, camPreset: 0, threat: false, auto: false, speed: 1 });
     }
     if (mode !== 'battle') {
       this.setTacticsRibbonVisible(false);
@@ -730,7 +731,12 @@ export class UI {
   toast(msg, cls = '') {
     const d = document.createElement('div');
     d.className = 'toast ' + cls;
-    d.textContent = localizeRuntimeText(msg);
+    const out = localizeRuntimeText(msg);
+    if (getLang() === 'en' && out === 'Imperial milestone recorded in the realm annals') {
+      this._fallbackToastCount = (this._fallbackToastCount || 0) + 1;
+      d.dataset.fallback = '1';
+    }
+    d.textContent = out;
     this.els.toasts.appendChild(d);
     while (this.els.toasts.children.length > 4) this.els.toasts.firstChild.remove();
     setTimeout(() => d.remove(), 2900);
@@ -958,18 +964,53 @@ export class UI {
     const b = $('btn-mute-quick');
     if (b) {
       b.textContent = muted ? '🔇' : '🔊';
+      b.setAttribute('aria-pressed', muted ? 'true' : 'false');
+      b.classList.toggle('btn-active', !!muted);
       b.title = getLang() === 'en'
         ? (muted ? 'Muted (Click to unmute)' : 'Audio On (Click to mute)')
         : (muted ? '已静音（点击恢复声音）' : '声音开启中（点击一键静音）');
     }
   }
+  /** Wave 33: 同步战场切换按钮的实时 aria-pressed 无障碍状态 */
+  syncBattleToggleAria({ log, camPreset, threat, auto, speed } = {}) {
+    if (typeof log === 'boolean') {
+      const b = $('btn-log-toggle');
+      if (b) { b.setAttribute('aria-pressed', log ? 'true' : 'false'); b.classList.toggle('btn-active', log); }
+    }
+    if (typeof camPreset === 'number') {
+      const b = $('btn-cam-preset');
+      if (b) {
+        const on = camPreset > 0;
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        b.classList.toggle('btn-active', on);
+        b.dataset.camPreset = String(camPreset);
+      }
+    }
+    if (typeof threat === 'boolean') {
+      const b = $('btn-threat-all');
+      if (b) { b.setAttribute('aria-pressed', threat ? 'true' : 'false'); b.classList.toggle('btn-active', threat); }
+    }
+    if (typeof auto === 'boolean' && this.els.btnAuto) {
+      this.els.btnAuto.setAttribute('aria-pressed', auto ? 'true' : 'false');
+      this.els.btnAuto.classList.toggle('btn-active', auto);
+    }
+    if (typeof speed === 'number' && this.els.btnSpeed) {
+      const fast = speed > 1;
+      this.els.btnSpeed.setAttribute('aria-pressed', fast ? 'true' : 'false');
+      this.els.btnSpeed.classList.toggle('btn-active', fast);
+    }
+  }
   updateBattleTools({ autoBattle, speedMult, warMachines, terrainTag, activeSets, canSwapFormation, formName, catapultModeLabel, enemyHero }) {
     if (this.els.btnAuto) {
       this.els.btnAuto.classList.toggle('btn-active', !!autoBattle);
+      this.els.btnAuto.setAttribute('aria-pressed', autoBattle ? 'true' : 'false');
       this.els.btnAuto.textContent = autoBattle ? i18nT('bat.autoStop', '停止自动 (A)') : i18nT('bat.auto', '自动 (A)');
     }
     if (this.els.btnSpeed) {
-      this.els.btnSpeed.textContent = `${speedMult || 1}x (F)`;
+      const sp = speedMult || 1;
+      this.els.btnSpeed.textContent = `${sp}x (F)`;
+      this.els.btnSpeed.setAttribute('aria-pressed', sp > 1 ? 'true' : 'false');
+      this.els.btnSpeed.classList.toggle('btn-active', sp > 1);
     }
     if (this.els.warMachinesBar) {
       const en = getLang() === 'en';
@@ -1586,9 +1627,11 @@ export class UI {
     const log = $('battle-log');
     if (!log) return;
     log.classList.toggle('hidden');
-    if (!log.classList.contains('hidden') && window.matchMedia('(max-width: 820px)').matches) {
+    const vis = !log.classList.contains('hidden');
+    if (vis && window.matchMedia('(max-width: 820px)').matches) {
       log.classList.add('mobile-show');
     }
+    this.syncBattleToggleAria({ log: vis });
   }
   _classifyBattleLog(msg = '', cls = '') {
     const s = String(msg || '').trim();
@@ -1605,6 +1648,7 @@ export class UI {
     if (!log.querySelector('.bl-head')) this._resetBattleLog(log);
     log.classList.remove('hidden');
     if (window.matchMedia('(max-width: 820px)').matches) log.classList.add('mobile-show');
+    this.syncBattleToggleAria({ log: true });
     const raw = String(msg || '').trim();
     const rdMatch = raw.match(/^[-—\s]*(?:第\s*(\d+)\s*回合|Round\s*(\d+))[-—\s]*$/i);
     const d = document.createElement('div');
@@ -2604,7 +2648,7 @@ export class UI {
         for (const [k, v] of Object.entries(BARRACKS_COST)) state.res[k] -= v;
         state.barracksUpgraded = true;
         playUiSfx('build');
-        this.toast('兵营升级完成！精锐禁卫军开放招募与进阶', 'good');
+        this.toast(en ? 'Barracks upgraded! Elite Guards unlocked for recruitment & promotion.' : '兵营升级完成！精锐禁卫军开放招募与进阶', 'good');
         helpers.onBarracksUpgraded?.();
         onChange();
         render();
@@ -2624,7 +2668,7 @@ export class UI {
           if (owned) owned.count += n;
           else hero.army.push({ type, count: n });
           playUiSfx('recruit');
-          this.toast(`招募了 ${t.name} x${n}`, 'good');
+          this.toast(en ? `Recruited ${unitName(type, t.name)} ×${n}` : `招募了 ${t.name} x${n}`, 'good');
           helpers.onRecruit?.(type, n);
           onChange();
           render();
@@ -2656,12 +2700,12 @@ export class UI {
           if (cost.wood) woodBudget -= cost.wood * maxN;
           if (cost.ore) oreBudget -= cost.ore * maxN;
           a.count += maxN;
-          added.push(`${UNITS[a.type].name}+${maxN}`);
+          added.push(`${unitName(a.type, UNITS[a.type].name)}+${maxN}`);
           helpers.onRecruit?.(a.type, maxN);
         }
-        if (!added.length) { this.toast('当前资源不足以均衡补编，请先积累金币或木矿', 'warn'); return; }
+        if (!added.length) { this.toast(en ? 'Insufficient resources for balanced reinforcement.' : '当前资源不足以均衡补编，请先积累金币或木矿', 'warn'); return; }
         playUiSfx('recruit');
-        this.toast(`⚡ 一键均衡补兵完成：${added.join(' · ')}`, 'good');
+        this.toast(en ? `⚡ Auto-Reinforce complete: ${added.join(' · ')}` : `⚡ 一键均衡补兵完成：${added.join(' · ')}`, 'good');
         onChange();
         render();
       };
@@ -2696,7 +2740,7 @@ export class UI {
           helpers.onRecruit?.(it.toType, cnt);
         }
         playRichSfx('upgrade_all');
-        this.toast(`★ 全军焕新！共 ${totalUp} 名士兵一键进阶为皇家精锐禁卫军！`, 'good');
+        this.toast(en ? `★ Army Promoted! ${totalUp} troops upgraded to Elite Guards!` : `★ 全军焕新！共 ${totalUp} 名士兵一键进阶为皇家精锐禁卫军！`, 'good');
         onChange();
         render();
       };
@@ -2721,7 +2765,7 @@ export class UI {
           if (existing) existing.count += cnt;
           else hero.army.push({ type: to, count: cnt });
           playRichSfx('build');
-          this.toast(`${UNITS[from].name} x${cnt} 已全员进阶为【${UNITS[to].name}】！`, 'good');
+          this.toast(en ? `${unitName(from, UNITS[from].name)} ×${cnt} promoted to [${unitName(to, UNITS[to].name)}]!` : `${UNITS[from].name} x${cnt} 已全员进阶为【${UNITS[to].name}】！`, 'good');
           helpers.onRecruit?.(to, cnt);
           onChange();
           render();
@@ -2747,7 +2791,7 @@ export class UI {
           const st = g[gi];
           if (!st) return;
           const ex = hero.army.find(x => x.type === st.type);
-          if (!ex && hero.army.length >= 7) { this.toast('英雄部队栏位已满（上限 7 队）', 'warn'); return; }
+          if (!ex && hero.army.length >= 7) { this.toast(en ? 'Hero army slots full (max 7 stacks).' : '英雄部队栏位已满（上限 7 队）', 'warn'); return; }
           g.splice(gi, 1);
           if (ex) ex.count += st.count; else hero.army.push(st);
           onChange(); render();
@@ -2763,8 +2807,8 @@ export class UI {
           if (ex) { ex.count += st.count; g.splice(gi, 1); moved++; }
           else if (hero.army.length < 7) { hero.army.push(st); g.splice(gi, 1); moved++; }
         }
-        if (moved) { playRichSfx('horn'); this.toast(`已将 ${moved} 支驻防部队全部编入英雄军团！`, 'good'); onChange(); render(); }
-        else this.toast('英雄部队栏位已满（上限 7 队）', 'warn');
+        if (moved) { playRichSfx('horn'); this.toast(en ? `Transferred ${moved} garrison stack(s) into hero's army!` : `已将 ${moved} 支驻防部队全部编入英雄军团！`, 'good'); onChange(); render(); }
+        else this.toast(en ? 'Hero army slots full (max 7 stacks).' : '英雄部队栏位已满（上限 7 队）', 'warn');
       };
 
       // 建造城镇建筑
@@ -2776,7 +2820,7 @@ export class UI {
           for (const [k, v] of Object.entries(b.cost)) state.res[k] -= v;
           bld[id] = true;
           playUiSfx('build');
-          this.toast(`【${b.name}】建造完成！`, 'good');
+          this.toast(en ? `[${buildingName(id, b.name)}] construction complete!` : `【${b.name}】建造完成！`, 'good');
           helpers.onBuild?.(id);
           onChange();
           render();
@@ -2819,7 +2863,9 @@ export class UI {
         state.res.wood += wp * 2;
         state.res.ore += op * 2;
         playUiSfx('coin_trade');
-        this.toast(`⚖ 已为【${nb.name}】一键补齐建材（${wp ? `+${wp * 2}木 ` : ''}${op ? `+${op * 2}矿` : ''}，耗 ${costG} 金）！`, 'good');
+        this.toast(en
+          ? `⚖ Auto-balanced materials for [${buildingName(nid, nb.name)}] (${wp ? `+${wp * 2} Wood ` : ''}${op ? `+${op * 2} Ore` : ''}, cost ${costG}g)!`
+          : `⚖ 已为【${nb.name}】一键补齐建材（${wp ? `+${wp * 2}木 ` : ''}${op ? `+${op * 2}矿` : ''}，耗 ${costG} 金）！`, 'good');
         onChange();
         render();
       };
@@ -2849,7 +2895,7 @@ export class UI {
           for (const [k, v] of Object.entries(m.cost)) state.res[k] -= v;
           wm[m.id] = true;
           playUiSfx('anvil_forge');
-          this.toast(`购置战争器械【${m.name}】！`, 'good');
+          this.toast(en ? `Purchased War Machine: [${warMachineName(m.id, m.name)}]!` : `购置战争器械【${m.name}】！`, 'good');
           helpers.onBuyWarMachine?.(m.id);
           onChange();
           render();
@@ -2862,14 +2908,14 @@ export class UI {
         if (state.res.gold < 2000 || state.res.wood < 6 || state.res.ore < 6) return;
         const owned = new Set(hero.artifacts || []);
         const pool = Object.keys(ARTIFACTS_FULL).filter(k => !owned.has(k) && ARTIFACTS_FULL[k].rarity !== 'common');
-        if (!pool.length) { this.toast('你已集齐大陆所有高阶传说神器！', 'good'); return; }
+        if (!pool.length) { this.toast(en ? 'You already own every high-tier legendary relic in the realm!' : '你已集齐大陆所有高阶传说神器！', 'good'); return; }
         state.res.gold -= 2000; state.res.wood -= 6; state.res.ore -= 6;
         const ak = pool[Math.floor(Math.random() * pool.length)];
         const a = ARTIFACTS_FULL[ak];
         helpers.onForgeArtifact?.(ak);
         if (!helpers.onForgeArtifact) helpers.onBuyArtifact?.(ak);
         playUiSfx('anvil_forge');
-        this.toast(`🔥 神器出炉！铁匠宗师为你锻造了【${a.name}】并立即装备！`, 'good');
+        this.toast(en ? `🔥 Relic Forged! Master Smith crafted & equipped [${artifactName(ak, a.name)}]!` : `🔥 神器出炉！铁匠宗师为你锻造了【${a.name}】并立即装备！`, 'good');
         onChange();
         render();
       };
@@ -2891,7 +2937,7 @@ export class UI {
         state.marketArtifacts = picks;
         state.marketSold = {};
         playUiSfx('coin_trade');
-        this.toast('🔄 皇家商队送来 3 件全新传奇货品！', 'good');
+        this.toast(en ? '🔄 Royal Caravan delivered 3 fresh legendary relics!' : '🔄 皇家商队送来 3 件全新传奇货品！', 'good');
         onChange();
         render();
       };
@@ -2913,7 +2959,7 @@ export class UI {
           state.marketSold[idx] = true;
           helpers.onBuyArtifact?.(ak);
           playUiSfx('coin_trade');
-          this.toast(`在宝物商行购得【${a.name}】并立即装备！`, 'good');
+          this.toast(en ? `Purchased & equipped [${artifactName(ak, a.name)}]!` : `在宝物商行购得【${a.name}】并立即装备！`, 'good');
           onChange();
           render();
         };
@@ -2926,7 +2972,7 @@ export class UI {
           const val = Math.round((ART_PRICE_BIND[ARTIFACTS_FULL[ak]?.rarity] || 900) * 0.5);
           helpers.onSellArtifact?.(ak, val);
           playUiSfx('coin_trade');
-          this.toast(`出售【${ARTIFACTS_FULL[ak]?.name || ak}】换得金币 +${val}`, 'good');
+          this.toast(en ? `Sold [${artifactName(ak, ARTIFACTS_FULL[ak]?.name || ak)}] for +${val} Gold` : `出售【${ARTIFACTS_FULL[ak]?.name || ak}】换得金币 +${val}`, 'good');
           onChange();
           render();
         };
@@ -3385,11 +3431,11 @@ export class UI {
           else if (h.army.length < 7) { h.army.push({ type: g.type, count: g.count }); moved += g.count; }
           else remain.push(g);
         }
-        if (moved <= 0) { this.toast('当前英雄部队栏位已满（上限 7 队）', 'warn'); return; }
+        if (moved <= 0) { this.toast(enHs ? 'Hero army slots full (max 7 stacks).' : '当前英雄部队栏位已满（上限 7 队）', 'warn'); return; }
         state.res.gold -= 300;
         state.garrison = remain;
         playRichSfx('horn');
-        this.toast(`🐎 皇家驿车疾驰抵达！共 ${moved} 名城堡驻防精锐汇入军团！`, 'good');
+        this.toast(enHs ? `🐎 Royal Caravan arrived! ${moved} garrison troops joined your army!` : `🐎 皇家驿车疾驰抵达！共 ${moved} 名城堡驻防精锐汇入军团！`, 'good');
         onChange();
         render();
       };
@@ -5386,13 +5432,14 @@ export class UI {
           const n = btn.dataset.n === 'all' ? maxN : Math.min(1, maxN);
           if (n <= 0) return;
           const owned = state.hero.army.find(a => a.type === type);
-          if (!owned && state.hero.army.length >= 7) { this.toast('部队栏位已满（上限 7 队）', 'warn'); return; }
+          const enMc = getLang() === 'en';
+          if (!owned && state.hero.army.length >= 7) { this.toast(enMc ? 'Army slots full (max 7 stacks).' : '部队栏位已满（上限 7 队）', 'warn'); return; }
           state.res.gold -= def.gold * n;
           stock[type] -= n;
           if (owned) owned.count += n;
           else state.hero.army.push({ type, count: n });
           playUiSfx('recruit');
-          this.toast(`雇佣中立佣兵：${UNITS[type].name} x${n} 加入军团！`, 'good');
+          this.toast(enMc ? `Hired Mercenaries: ${unitName(type, UNITS[type].name)} ×${n} joined your army!` : `雇佣中立佣兵：${UNITS[type].name} x${n} 加入军团！`, 'good');
           onChange();
           render();
         };
@@ -5407,33 +5454,36 @@ export class UI {
     const type = lm.recruit;
     const t = UNITS[type];
     const render = () => {
+      const enDw = getLang() === 'en';
       const avail = obj.data.stock || 0;
       const afford = Math.min(avail, this.maxAffordable(state, t));
-      const costText = Object.entries(t.cost).map(([k, v]) => `${RES_NAME[k]}${v}`).join(' ');
+      const costText = Object.entries(t.cost).map(([k, v]) => `${resName(k, RES_NAME[k])} ${v}`).join(' · ');
+      const uNm = unitName(type, t.name);
+      const lmNm = landmarkName(obj.data.landmark, lm.name);
       this.openModal(
-        `<div class="modal-title">${icon(lm.icon, 20)} ${lm.name}</div>
-         <div class="modal-res">本周可招募【${t.name}】：<b>${avail}</b> 名 · 单价 ${costText}</div>
+        `<div class="modal-title">${icon(lm.icon, 20)} ${lmNm}</div>
+         <div class="modal-res">${enDw ? `Weekly Recruit [${uNm}]: <b>${avail}</b> available · Cost ${costText}` : `本周可招募【${t.name}】：<b>${avail}</b> 名 · 单价 ${costText}`}</div>
          <div class="card" style="max-width:360px;margin:0 auto">
-           <div class="card-title">${unitBadge(type, 18)}${t.name}</div>
-           <div class="card-stats">攻${t.atk} 防${t.def} · 伤${t.dmg[0]}-${t.dmg[1]} · 血${t.hp} 速${t.spd}</div>
+           <div class="card-title">${unitBadge(type, 18)}${uNm}</div>
+           <div class="card-stats">${enDw ? `ATK ${t.atk} DEF ${t.def} · DMG ${t.dmg[0]}-${t.dmg[1]} · HP ${t.hp} SPD ${t.spd}` : `攻${t.atk} 防${t.def} · 伤${t.dmg[0]}-${t.dmg[1]} · 血${t.hp} 速${t.spd}`}</div>
            <div class="card-btns" style="margin-top:10px">
-             <button id="dw-1" ${afford >= 1 ? '' : 'disabled'}>招募 1</button>
-             <button id="dw-all" ${afford >= 1 ? '' : 'disabled'}>全部招募 (${afford})</button>
+             <button id="dw-1" ${afford >= 1 ? '' : 'disabled'}>${enDw ? 'Recruit 1' : '招募 1'}</button>
+             <button id="dw-all" ${afford >= 1 ? '' : 'disabled'}>${enDw ? `Recruit All (${afford})` : `全部招募 (${afford})`}</button>
            </div>
          </div>
-         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">离开</button></div>`
+         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${enDw ? 'Leave' : '离开'}</button></div>`
       );
       $('btn-close-modal').onclick = () => { this.closeModal(); onChange(); };
       const hire = n => {
         if (n <= 0 || n > avail) return;
         const owned = state.hero.army.find(a => a.type === type);
-        if (!owned && state.hero.army.length >= 7) { this.toast('部队栏位已满（上限 7 队）', 'warn'); return; }
+        if (!owned && state.hero.army.length >= 7) { this.toast(enDw ? 'Army slots full (max 7 stacks).' : '部队栏位已满（上限 7 队）', 'warn'); return; }
         for (const [k, v] of Object.entries(t.cost)) state.res[k] -= v * n;
         obj.data.stock -= n;
         if (owned) owned.count += n;
         else state.hero.army.push({ type, count: n });
         playUiSfx('recruit');
-        this.toast(`在${lm.name}招募了 ${t.name} x${n}`, 'good');
+        this.toast(enDw ? `Recruited ${uNm} ×${n} at [${lmNm}]` : `在${lm.name}招募了 ${t.name} x${n}`, 'good');
         onChange();
         render();
       };
@@ -5752,12 +5802,23 @@ export class UI {
       return { estDist, estDays };
     };
 
+    let activeRoute = null;
     const updateHoverBar = () => {
       const bar = $('wm-hover-bar');
       if (!bar) return;
       if (!hoverTile) {
         bar.classList.remove('is-live');
-        bar.innerHTML = `<span class="wm-hb-info">${i18nT('wm.hoverIdle', '🧭 移动鼠标测绘地块 · 点击瞬移镜头')}</span>`;
+        let routeHtml = '';
+        if (activeRoute && activeRoute.steps > 0) {
+          const rLbl = activeRoute.days > 0
+            ? i18nT('wm.activeRouteDays', '🧭 远征路线 · {n} 格 · {d} 天')
+                .replace('{n}', String(activeRoute.steps))
+                .replace('{d}', String(activeRoute.days))
+            : i18nT('wm.activeRouteSame', '🧭 远征路线 · {n} 格 · 当日')
+                .replace('{n}', String(activeRoute.steps));
+          routeHtml = `<span class="wm-hb-right"><span class="wm-route-pill" id="wm-route-pill" data-route-steps="${activeRoute.steps}" data-route-days="${activeRoute.days}">${rLbl}</span></span>`;
+        }
+        bar.innerHTML = `<span class="wm-hb-info">${i18nT('wm.hoverIdle', '🧭 移动鼠标测绘地块 · 点击瞬移镜头')}</span>${routeHtml}`;
         return;
       }
       const info = describeAtlasTile(hoverTile.x, hoverTile.y, lastTelemetry);
@@ -5815,6 +5876,28 @@ export class UI {
       cv.dataset.atlasGrailSeal = atlasRes?.atlasGrailSealDrawn ? '1' : '0';
       cv.dataset.atlasFilter = atlasFilterKey;
       cv.dataset.camYaw = camYaw.toFixed(3);
+      // Wave 33: 同步 World Wave 49 Strategic Atlas 活跃远征路线 ETA 遥测（优先单一数据源 atlasPathSteps/atlasPathDays，兼容预合并回退）
+      if (atlasRes && typeof atlasRes.atlasPathSteps === 'number' && atlasRes.atlasPathSteps > 0) {
+        activeRoute = {
+          steps: atlasRes.atlasPathSteps,
+          days: Number.isFinite(atlasRes.atlasPathDays) ? atlasRes.atlasPathDays : 1,
+        };
+      } else {
+        const qRoute = (Array.isArray(world.queuedRoute) && world.queuedRoute.length > 0)
+          ? world.queuedRoute
+          : (Array.isArray(world.path) && world.path.length > 0 ? world.path : null);
+        if (qRoute && qRoute.length > 0) {
+          const steps = qRoute.length;
+          const remMp = Math.max(0, world.hero?.movePoints ?? 10);
+          const dayMp = Math.max(1, world.hero?.moveMax ?? 15);
+          const days = steps <= remMp ? 0 : (1 + Math.ceil((steps - remMp) / dayMp));
+          activeRoute = { steps, days };
+        } else {
+          activeRoute = null;
+        }
+      }
+      cv.dataset.atlasPathSteps = String(activeRoute?.steps || 0);
+      cv.dataset.atlasPathDays = String(activeRoute?.days || 0);
       // Wave 30: 若 World Wave 46 minimap.renderToCanvas 提供单一数据源 atlasDiscoveredCounts，则直接同步筛选页签计数（零重复、零透雾）
       if (atlasRes?.atlasDiscoveredCounts) {
         const dc = atlasRes.atlasDiscoveredCounts;
@@ -7272,7 +7355,7 @@ export class UI {
       };
       $('btn-sk-import-apply').onclick = () => {
         const raw = ($('sk-import-input')?.value || '').trim();
-        if (!raw.startsWith('SK1:')) { this.toast('无效分享码：须以 SK1: 开头', 'warn'); return; }
+        if (!raw.startsWith('SK1:')) { this.toast(enSk ? 'Invalid share code: must start with SK1:' : '无效分享码：须以 SK1: 开头', 'warn'); return; }
         try {
           const obj = JSON.parse(atob(raw.slice(4)));
           const cleanArmy = arr => (Array.isArray(arr) ? arr : [])

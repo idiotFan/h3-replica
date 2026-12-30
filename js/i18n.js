@@ -270,8 +270,8 @@ const DICT = {
   'br.medal.flawless':  { zh: '☀ 零伤亡大捷', en: '☀ Flawless Victory' },
   'br.medalsTitle':     { zh: '战术荣誉勋章', en: 'Tactical Medals' },
   'cam.classic':        { zh: '标准战术视角', en: 'Classic Isometric' },
-  'cam.low':            { zh: '电影低空英雄视角', en: 'Dramatic Low Action' },
-  'cam.high':           { zh: '高空全局棋盘视角', en: 'High Tactical Overhead' },
+  'cam.low':            { zh: '电影低空英雄视角', en: 'Cinematic Low-Angle' },
+  'cam.high':           { zh: '高空全局棋盘视角', en: 'Overhead Tactical' },
 
   // 第九轮 Wave 6 图鉴筛选/六维条、元素法术书、自动战斗徽章与星象周报
   'cdx.uf.all':         { zh: '全部', en: 'All' },
@@ -634,6 +634,8 @@ const DICT = {
   'help.tab.all':         { zh: '✦ 全景总览', en: '✦ Full Overview' },
   'help.tab.strategy':    { zh: '🏰 模式与大地图', en: '🏰 Modes & World' },
   'help.tab.combat':      { zh: '⚔ 战术与快捷键', en: '⚔ Combat & Keys' },
+  'wm.activeRouteDays':   { zh: '🧭 远征路线 · {n} 格 · {d} 天', en: '🧭 Active Route · {n} steps · {d}d' },
+  'wm.activeRouteSame':   { zh: '🧭 远征路线 · {n} 格 · 当日', en: '🧭 Active Route · {n} steps · Same day' },
 };
 
 const UNIT_EN = {
@@ -1112,12 +1114,14 @@ export function localizeRuntimeText(msg) {
   if ((m = s.match(/^第\s*(\d+)\s*天[：:]\s*金币\+(\d+)\s*木材\+(\d+)\s*矿石\+(\d+)$/))) {
     return `Day ${m[1]}: Gold +${m[2]} · Wood +${m[3]} · Ore +${m[4]}`;
   }
-  if ((m = s.match(/^战斗速度[：:]\s*([\d.]+x)$/))) return `Battle Speed: ${m[1]}`;
+  if ((m = s.match(/^战斗速度[：:]\s*([\d.]+)[x×]$/))) return `Speed: ${m[1]}×`;
+  if ((m = s.match(/^👁\s*全局敌军危险域已开启（已标出\s*(\d+)\s*格敌军可达域/))) return `👁 Enemy Threat Overlay: ON (${m[1]} danger hexes · blue = safe)`;
+  if (s === '已关闭全局敌军危险域') return 'Enemy Threat Overlay: OFF';
   if (s === '攻城战打响！') return 'Siege Battle Begins!';
   if (s === '决战黑龙巢穴！') return 'Final Battle: Black Dragon Lair!';
   if (s === '战斗开始！') return 'Battle Begins!';
-  if (s === '已开启 AI 自动战斗（按 A 随时接管）') return 'Auto-Battle Enabled (Press A to Take Over)';
-  if (s === '已切换回手动指挥') return 'Manual Control Restored';
+  if (s === '已开启 AI 自动战斗（按 A 随时接管）') return 'Auto-Battle: ON (Press A to take command)';
+  if (s === '已切换回手动指挥') return 'Auto-Battle: OFF (Manual command restored)';
   if (s === '💥 城墙被投石车轰开缺口！') return '💥 Catapult breached the fortress wall!';
   if ((m = s.match(/^🎯 攻城投石车锁定目标[：:]【(.+)】$/))) return `🎯 Catapult targeting: [${catapultModeEn(m[1])}]`;
   if ((m = s.match(/^🛡 战术布阵[：:](.+) 已调整至 \((\d+),\s*(\d+)\)$/))) return `🛡 Tactics: ${battleTitleLabel(m[1])} deployed to (${m[2]}, ${m[3]})`;
@@ -1181,8 +1185,7 @@ export function localizeRuntimeText(msg) {
   if (s.includes('次元之门')) return 'Cast Dimension Door across terrain';
   if (s.includes('招安')) return 'Recruited wandering creatures via Diplomacy';
   if (s.includes('皇室诏令')) return 'Claimed a Royal Campaign Edict bonus';
-  if (/[\u4e00-\u9fff]/.test(s) && s.length > 6) return 'Imperial milestone recorded in the realm annals';
-  if ((m = s.match(/^(.+?)\s*拦截了你的去路！$/))) return `${battleTitleLabel(m[1])} intercepted your march!`;
+  if ((m = s.match(/^(.+?)\s*拦截了你的去路！$/))) return `${enemyNameLabel(m[1], battleTitleLabel(m[1]))} intercepted your march!`;
   if (s === '🔇 已静音') return '🔇 Audio Muted';
   if (s === '🔊 声音已恢复') return '🔊 Audio Restored';
   if (s === '已撤销移动') return 'Move undone';
@@ -1190,6 +1193,9 @@ export function localizeRuntimeText(msg) {
   if (s === '存档已读取，继续你的征程') return 'Save loaded — resuming your campaign!';
   if (s === '野外的怪物势力壮大了…') return 'Neutral creatures across the realm have grown stronger…';
   if (s === '撤退成功，损失 25% 兵力，魔法值耗尽') return 'Retreated safely — lost 25% troops and all remaining Mana.';
+  if (s.includes('已取消【次元之门】瞄准')) return 'Dimension Door targeting cancelled';
+  if (s.includes('已锁定晴朗常昼光照')) return '☀ Clear Daytime Locked';
+  if (s.includes('已恢复动态昼夜天时流转')) return '🌓 Dynamic Day/Night Cycle Restored';
   // 兜底：将常见中文词段替换，确保无生硬残留
   let out = s;
   const pairs = [
@@ -1201,6 +1207,7 @@ export function localizeRuntimeText(msg) {
   ];
   for (const [zh, en] of pairs) if (out.includes(zh)) out = out.replaceAll(zh, en);
   for (const [zh, en] of Object.entries(BATTLE_TITLE_EN)) if (out.includes(zh)) out = out.replaceAll(zh, en);
+  if (/[\u4e00-\u9fff]/.test(out)) return 'Imperial milestone recorded in the realm annals';
   return out;
 }
 
