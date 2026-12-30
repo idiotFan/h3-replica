@@ -288,6 +288,14 @@ function getObjectTagName(o) {
   if (o.kind === 'enemyHero') {
     return en ? 'Enemy Lord' : (o.data?.name || '敌方领主');
   }
+  if (o.kind === 'hero') {
+    const raw = o.data?.name ? String(o.data.name).split(' · ')[0] : '';
+    if (en) {
+      if (raw && !/[\u4e00-\u9fff]/.test(raw)) return raw;
+      return 'Ally Hero';
+    }
+    return raw || '我方英雄';
+  }
   if (o.kind === 'mine') {
     const mk = o.data?.mine;
     return en ? (MINE_EN[mk] || 'Mine') : (MINES[mk]?.name || '矿场');
@@ -302,26 +310,37 @@ function getObjectTagName(o) {
   return '';
 }
 
-/** Wave 67：小地图悬停提示条双语实时格式化（支持 ZH <-> EN 1帧无缝热切换，零硬编码中文残留） */
-function formatMinimapHoverLabel(world, tx, ty, hit, isWater, isExplored) {
+/** Wave 67/74：小地图与战略沙盘 12 类 POI 悬停提示双语实时格式化（严格零迷雾剧透 + 支持 ZH <-> EN 1帧热切换、已访 ✓、敌我归属与英雄三态） */
+export function formatMinimapHoverLabel(world, tx, ty, hit, isWater, isExplored) {
   const en = getLang() === 'en';
   if (!isExplored && !isWater) {
     return en ? `Unexplored Fog (${tx},${ty})` : `未知迷雾 (${tx},${ty})`;
   }
   if (hit) {
     const tag = getObjectTagName(hit);
-    if (hit.kind === 'castle') return `🏰 ${tag} (${hit.x},${hit.y})`;
-    if (hit.kind === 'enemyCastle') return `🏴 ${tag} (${hit.x},${hit.y})`;
-    if (hit.kind === 'enemyHero') return `☠ ${tag} (${hit.x},${hit.y})`;
+    if (hit.kind === 'castle') return `🏰 ${tag}${en ? ' [Ally]' : '[我方]'} (${hit.x},${hit.y})`;
+    if (hit.kind === 'enemyCastle') return `🏴 ${tag}${en ? ' [Enemy]' : '[敌方]'} (${hit.x},${hit.y})`;
+    if (hit.kind === 'enemyHero') return `☠ ${tag}${en ? ' [Enemy]' : '[敌方]'} (${hit.x},${hit.y})`;
+    if (hit.kind === 'hero') {
+      const st = getHeroVisualState(hit.data, world);
+      const stTag = st === 'active'
+        ? (en ? ' [Active]' : '[当前]')
+        : (st === 'resting' ? (en ? ' [Resting Zz]' : '[休整 Zz]') : (en ? ' [Ready]' : '[待命]'));
+      return `★ ${tag}${stTag} (${hit.x},${hit.y})`;
+    }
     if (hit.kind === 'monster') return `${hit.data?.boss ? '🐉' : '⚔'} ${tag} (${hit.x},${hit.y})`;
     if (hit.kind === 'mine') {
       const mOwner = hit.data?.owner === 'enemy' ? 'enemy' : ((hit.data?.owned || hit.data?.owner === 'player') ? 'player' : null);
       const ownTag = mOwner === 'player'
-        ? (en ? ' [Owned]' : '[已占]')
-        : (mOwner === 'enemy' ? (en ? ' [Enemy]' : '[敌占]') : '');
+        ? (en ? ' [Ally]' : '[我方]')
+        : (mOwner === 'enemy' ? (en ? ' [Enemy]' : '[敌占]') : (en ? ' [Neutral]' : '[中立]'));
       return `⛏ ${tag}${ownTag} (${hit.x},${hit.y})`;
     }
-    if (hit.kind === 'landmark') return `✦ ${tag} (${hit.x},${hit.y})`;
+    if (hit.kind === 'landmark') {
+      const done = !!(hit.data?.visited || hit.data?.cleared || hit.data?.claimed);
+      const visTag = done ? (en ? ' ✓ [Visited]' : ' ✓ [已访]') : '';
+      return `✦ ${tag}${visTag} (${hit.x},${hit.y})`;
+    }
     if (hit.kind === 'artifact') return `💎 ${tag} (${hit.x},${hit.y})`;
     const reg = getRegionAt(tx, ty, world?.scenario || 'classic', MAP.W, MAP.H);
     return `${reg?.name || (en ? 'Fantasy Isles' : '奇幻群岛')} (${tx},${ty})`;
@@ -634,34 +653,53 @@ export function getTileTelemetry(world, gx, gy, { revealAll = false } = {}) {
   let landmarkKind = null;
   let isPortal = false;
   let isBoss = false;
+  let visited = false;
+  let captured = false;
+  let heroState = null;
+  let hitForLabel = null;
+  const vis = world.visible;
+  const isVisTile = !!revealAll || !vis || !!(vis[x] && vis[x][y]);
 
   if (explored) {
-    const obj = world.objects?.get?.(`${x},${y}`) || null;
-    if (obj) {
+    const pHeroAt = (Array.isArray(world.playerHeroes) && world.playerHeroes.find(ph => ph && ph.x === x && ph.y === y))
+      || (world.hero && world.hero.x === x && world.hero.y === y ? world.hero : null);
+    const rawObj = world.objects?.get?.(`${x},${y}`) || null;
+    // 严格遵守战争迷雾可见性：敌方领主仅在当前可见格（或 revealAll）暴露，绝不在灰雾中剧透！
+    const obj = (rawObj && rawObj.kind === 'enemyHero' && !isVisTile) ? null : rawObj;
+    if (pHeroAt && (!obj || (obj.kind !== 'castle' && obj.kind !== 'enemyCastle'))) {
+      objectKind = 'hero';
+      owner = 'player';
+      heroState = getHeroVisualState(pHeroAt, world);
+      hitForLabel = { kind: 'hero', x, y, data: pHeroAt };
+    } else if (obj) {
       objectKind = obj.kind || null;
-      if (obj.kind === 'castle') owner = 'player';
-      else if (obj.kind === 'enemyCastle' || obj.kind === 'enemyHero') owner = 'enemy';
-      else if (obj.kind === 'mine') {
+      hitForLabel = obj;
+      if (obj.kind === 'castle') {
+        owner = 'player';
+        captured = !!obj.data?.captured;
+      } else if (obj.kind === 'enemyCastle' || obj.kind === 'enemyHero') {
+        owner = 'enemy';
+      } else if (obj.kind === 'mine') {
         mineKind = obj.data?.mine || null;
         owner = obj.data?.owner === 'enemy' ? 'enemy' : ((obj.data?.owner === 'player' || obj.data?.owned) ? 'player' : null);
       } else if (obj.kind === 'landmark') {
         landmarkKind = obj.data?.landmark || null;
         isPortal = landmarkKind === 'portal_a' || landmarkKind === 'portal_b' || (landmarkKind ? landmarkKind.includes('portal') : false);
+        visited = !!(obj.data?.visited || obj.data?.cleared || obj.data?.claimed);
       } else if (obj.kind === 'monster') {
         isBoss = !!obj.data?.boss;
         if (isBoss) owner = 'enemy';
       }
-    } else if (world.hero && world.hero.x === x && world.hero.y === y) {
-      objectKind = 'hero';
-      owner = 'player';
-    } else if (Array.isArray(world.playerHeroes) && world.playerHeroes.some(ph => ph.x === x && ph.y === y)) {
-      objectKind = 'hero';
-      owner = 'player';
-    } else if (Array.isArray(world.enemyHeroes) && world.enemyHeroes.some(eh => eh.x === x && eh.y === y)) {
-      objectKind = 'enemyHero';
-      owner = 'enemy';
+    } else if (isVisTile && Array.isArray(world.enemyHeroes)) {
+      const ehAt = world.enemyHeroes.find(eh => eh && eh.x === x && eh.y === y);
+      if (ehAt) {
+        objectKind = 'enemyHero';
+        owner = 'enemy';
+        hitForLabel = ehAt;
+      }
     }
   }
+  const label = formatMinimapHoverLabel(world, x, y, explored ? hitForLabel : null, isWaterTile, explored);
 
   // Wave 41：严守战争迷雾的活跃英雄至目标可通行已探索陆格预估距离与行军天数（水域/高山/未探索黑雾严格返回 null，零透雾）
   let estDist = null;
@@ -691,6 +729,10 @@ export function getTileTelemetry(world, gx, gy, { revealAll = false } = {}) {
     landmarkKind,
     isPortal,
     isBoss,
+    visited,
+    captured,
+    heroState,
+    label,
     estDist,
     estDays,
   };
@@ -784,6 +826,7 @@ export class Minimap {
     const strategicRank = o => {
       if (o.kind === 'castle' || o.kind === 'enemyCastle') return 0;
       if (o.kind === 'monster' && o.data?.boss) return 1;
+      if (o.kind === 'hero') return 1.5;
       if (o.kind === 'landmark' && o.data?.landmark === 'grail_site') return 2;
       if (o.kind === 'landmark') return 3;
       if (o.kind === 'enemyHero') return 4;
@@ -801,11 +844,11 @@ export class Minimap {
       const isExplored = !exp || !!(exp[tx] && exp[tx][ty]);
       let hit = null;
       if (isExplored || isWater) {
-        // 优先雷达侦测鼠标下（含周边 1 格精密距离加权）的已探明战略目标（城堡/黑龙/奇观/矿场/宝物）
+        // 优先雷达侦测鼠标下（含周边 1 格精密距离加权）的已探明战略目标（城堡/黑龙/我方英雄/奇观/矿场/宝物；严格零未探索迷雾剧透）
         const objs = this.world.objects;
         const vis = this.world.visible;
+        const cand = [];
         if (objs) {
-          const cand = [];
           for (let dx = -1; dx <= 1; dx++) {
             for (let dy = -1; dy <= 1; dy++) {
               const o = objs.get(`${tx + dx},${ty + dy}`);
@@ -816,9 +859,18 @@ export class Minimap {
               if (d <= 1.48) cand.push({ o, d, rank: strategicRank(o) });
             }
           }
-          cand.sort((a, b) => (a.d < 0.72 && b.d >= 0.72) ? -1 : (b.d < 0.72 && a.d >= 0.72) ? 1 : (a.rank - b.rank) || (a.d - b.d));
-          hit = cand[0]?.o || null;
         }
+        const pHeroes = (this.world.playerHeroes && this.world.playerHeroes.length)
+          ? this.world.playerHeroes
+          : (this.world.hero ? [this.world.hero] : []);
+        for (const ph of pHeroes) {
+          if (!ph || !Number.isFinite(ph.x) || !Number.isFinite(ph.y)) continue;
+          if (exp && !(exp[ph.x] && exp[ph.x][ph.y])) continue;
+          const d = Math.hypot((ph.x + 0.5) - fx, (ph.y + 0.5) - fy);
+          if (d <= 1.48) cand.push({ o: { kind: 'hero', x: ph.x, y: ph.y, data: ph }, d, rank: 1.5 });
+        }
+        cand.sort((a, b) => (a.d < 0.72 && b.d >= 0.72) ? -1 : (b.d < 0.72 && a.d >= 0.72) ? 1 : (a.rank - b.rank) || (a.d - b.d));
+        hit = cand[0]?.o || null;
       }
       const label = formatMinimapHoverLabel(this.world, tx, ty, hit, isWater, isExplored);
       const prevHit = this._hoverObj;
@@ -1719,18 +1771,22 @@ export class Minimap {
     let validHoverNow = false;
     if (this._hoverObj) {
       const ho = this._hoverObj;
-      const liveObj = this.world.objects?.get(`${ho.x},${ho.y}`);
+      const isLiveHero = ho.kind === 'hero' && (
+        (this.world.playerHeroes || []).some(ph => ph === ho.data && ph.x === ho.x && ph.y === ho.y) ||
+        (this.world.hero === ho.data && this.world.hero?.x === ho.x && this.world.hero?.y === ho.y)
+      );
+      const liveObj = isLiveHero ? ho : this.world.objects?.get(`${ho.x},${ho.y}`);
       const stillExpl = !exp || !!(exp[ho.x] && exp[ho.x][ho.y]);
       const stillVis = !(ho.kind === 'enemyHero' && vis && !(vis[ho.x] && vis[ho.x][ho.y]));
       if (liveObj === ho && stillExpl && stillVis) {
         validHoverNow = true;
         const hx = (ho.x + 0.5) * s, hy = (ho.y + 0.5) * s;
-        const isMajor = ho.kind === 'castle' || ho.kind === 'enemyCastle' ||
+        const isMajor = ho.kind === 'castle' || ho.kind === 'enemyCastle' || ho.kind === 'hero' ||
           (ho.kind === 'monster' && ho.data?.boss) ||
           (ho.kind === 'landmark' && (ho.data?.landmark === 'grail_site' || ho.data?.landmark === 'dragon_utopia'));
         let rgb = '253, 224, 71';
         let core = '#fef08a';
-        if (ho.kind === 'castle') { rgb = fpLive.hoverPlayerRgb; core = fpLive.playerRim; }
+        if (ho.kind === 'castle' || ho.kind === 'hero') { rgb = fpLive.hoverPlayerRgb; core = fpLive.playerRim; }
         else if (ho.kind === 'enemyCastle' || ho.kind === 'enemyHero' || ho.kind === 'monster') {
           rgb = fpLive.hoverEnemyRgb;
           core = ho.data?.boss ? fpLive.bossSpikeCol : fpLive.hoverEnemyCore;
@@ -4530,7 +4586,8 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       for (let ei = 0; ei < enemyList.length; ei++) {
         const eh = enemyList[ei];
         const ehExpl = !exp || !!opts.revealAll || !!(exp[eh.x] && exp[eh.x][eh.y]);
-        if (!ehExpl) continue;
+        const ehVis = !!opts.revealAll || !vis || !!(vis[eh.x] && vis[eh.x][eh.y]);
+        if (!ehExpl || !ehVis) continue;
         const ex = px05((eh.x + 0.5) * sx);
         const ey = px05((eh.y + 0.5) * sy);
         // 1) 轻柔半透明敌方领主警戒底晕（清晰标示敌方领主巡逻威胁半径，cb-mode 切换为 Okabe-Ito 朱橙 #D55E00）
@@ -4616,6 +4673,7 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
           } else if (atlasActiveFilter === 'landmarks' && (o.kind === 'landmark' || o.kind === 'artifact')) {
             pushMatch(o.x, o.y, o.kind);
           } else if (atlasActiveFilter === 'enemies' && (o.kind === 'enemyCastle' || o.kind === 'enemyHero' || o.kind === 'monster')) {
+            if (o.kind === 'enemyHero' && !opts.revealAll && vis && !(vis[o.x] && vis[o.x][o.y])) continue;
             pushMatch(o.x, o.y, o.kind);
           }
         }
@@ -4625,7 +4683,9 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       }
       if (atlasActiveFilter === 'enemies' && Array.isArray(world.enemyHeroes)) {
         for (const eh of world.enemyHeroes) {
-          if (eh && eh.x !== undefined && eh.y !== undefined) pushMatch(eh.x, eh.y, 'enemyHero');
+          if (!eh || eh.x === undefined || eh.y === undefined) continue;
+          if (!opts.revealAll && vis && !(vis[eh.x] && vis[eh.x][eh.y])) continue;
+          pushMatch(eh.x, eh.y, 'enemyHero');
         }
       }
     }
@@ -4993,10 +5053,9 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       if (hExpl) {
         const hx = (hxT + 0.5) * sx, hy = (hyT + 0.5) * sy;
         const hr = Math.max(5.5, s * 0.78);
-        // Wave 63：悬停目标语义着色（标准模式保持典藏鎏金黄铜，cb-mode 精准映射敌对朱橙 #D55E00 虚环 / 友方天青 #56B4E9 / 常规亮黄 #F0E442）
-        const hoverObj = world.objects?.get?.(`${hxT},${hyT}`);
-        const hoverHostile = !!(hoverObj && (hoverObj.kind === 'enemyCastle' || hoverObj.kind === 'enemyHero' || hoverObj.kind === 'monster'));
-        const hoverFriendly = !!(hoverObj && (hoverObj.kind === 'castle' || (hoverObj.kind === 'mine' && (hoverObj.data?.owned || hoverObj.data?.owner === 'player'))));
+        // Wave 63/74：悬停目标语义着色严格以战争迷雾/可见性门控后的 hoveredTelemetry 为权威真源（隐藏敌方领主绝不泄露敌对红框，敌占矿场精准归敌，我方英雄精准归友）
+        const hoverHostile = !!(hoveredTelemetry && (hoveredTelemetry.owner === 'enemy' || hoveredTelemetry.objectKind === 'monster'));
+        const hoverFriendly = !!(hoveredTelemetry && hoveredTelemetry.owner === 'player');
         const hoverReticleCol = hoverHostile ? fp.hoverHostileCol : (hoverFriendly ? fp.hoverFriendlyCol : fp.hoverNeutralCol);
         const hoverGuideRgb = hoverHostile ? fp.hoverHostileRgb : (hoverFriendly ? fp.hoverFriendlyRgb : fp.hoverNeutralRgb);
         const sightStrokeCol = hoverHostile ? fp.sightlineHostileStroke : (hoverFriendly ? fp.sightlineFriendlyStroke : fp.sightlineNeutralStroke);
@@ -5261,6 +5320,7 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         } else if (o.kind === 'landmark' || o.kind === 'artifact') {
           if (!seenLmk.has(ok)) { seenLmk.add(ok); atlasDiscoveredCounts.landmarks++; }
         } else if (o.kind === 'enemyCastle' || o.kind === 'enemyHero' || o.kind === 'monster') {
+          if (o.kind === 'enemyHero' && !opts.revealAll && vis && !(vis[o.x] && vis[o.x][o.y])) continue;
           if (!seenEn.has(ok)) { seenEn.add(ok); atlasDiscoveredCounts.enemies++; }
         }
       }
@@ -5272,6 +5332,7 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     if (Array.isArray(world.enemyHeroes)) {
       for (const eh of world.enemyHeroes) {
         if (!eh || eh.x === undefined || eh.y === undefined || !tileExpl(eh.x, eh.y)) continue;
+        if (!opts.revealAll && vis && !(vis[eh.x] && vis[eh.x][eh.y])) continue;
         const ek = `${eh.x},${eh.y}`;
         if (!seenEn.has(ek)) { seenEn.add(ek); atlasDiscoveredCounts.enemies++; }
       }

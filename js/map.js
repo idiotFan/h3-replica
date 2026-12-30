@@ -118,7 +118,7 @@ const SKY_KEYS = [
   { t: 0.22, top: 0x4676c4, hor: 0xf7be8e, sunI: 1.18, hemiI: 0.88, fog: 0xdab290, sunC: 0xffd096, hemiSky: 0xfde2c8, hemiGnd: 0x5c5848, rimC: 0xb9c8ff, rimI: 0.56, star: 0,    cloud: 0.80, cloudC: 0xffd8b4, shadowC: 0x3b2c4e, shadowOpMul: 0.65, snowC: 0xffe4d6, snowEm: 0xffad85, snowEmI: 0.14, flurryC: 0xffdec4, surfC: 0xffe0be, surfA: 0.98, glow: 0.84 },
   { t: 0.35, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.96, cloudC: 0xfffcf2, shadowC: 0x1a345a, shadowOpMul: 1.00, snowC: 0xe2ecf6, snowEm: 0x000000, snowEmI: 0.00, flurryC: 0xffffff, surfC: 0xe8fbfc, surfA: 1.00, glow: 0.45 },
   { t: 0.68, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.96, cloudC: 0xfffcf2, shadowC: 0x1a345a, shadowOpMul: 1.00, snowC: 0xe2ecf6, snowEm: 0x000000, snowEmI: 0.00, flurryC: 0xffffff, surfC: 0xe8fbfc, surfA: 1.00, glow: 0.45 },
-  { t: 0.80, top: 0x3b2c6e, hor: 0xf99964, sunI: 1.36, hemiI: 1.18, fog: 0xdc9982, sunC: 0xffba70, hemiSky: 0xe6d2fa, hemiGnd: 0x8c7a8e, rimC: 0xffd0cc, rimI: 0.86, star: 0.18, cloud: 0.84, cloudC: 0xffad7c, shadowC: 0x624468, shadowOpMul: 0.34, snowC: 0xffd4c8, snowEm: 0xff8e6c, snowEmI: 0.25, flurryC: 0xffc6b2, surfC: 0xffc89a, surfA: 1.06, glow: 1.06 },
+  { t: 0.80, top: 0x3b2c6e, hor: 0xf99964, sunI: 1.36, hemiI: 1.24, fog: 0xdc9982, sunC: 0xffba70, hemiSky: 0xe6d2fa, hemiGnd: 0x948496, rimC: 0xffd0cc, rimI: 0.88, star: 0.18, cloud: 0.84, cloudC: 0xffad7c, shadowC: 0x624468, shadowOpMul: 0.32, snowC: 0xffd4c8, snowEm: 0xff8e6c, snowEmI: 0.25, flurryC: 0xffc6b2, surfC: 0xffc89a, surfA: 1.06, glow: 1.06 },
   { t: 0.92, top: 0x081230, hor: 0x1e3870, sunI: 0.68, hemiI: 0.92, fog: 0x152954, sunC: 0xd0e6ff, hemiSky: 0x9ac2ff, hemiGnd: 0x5c769c, rimC: 0xb6d8ff, rimI: 0.84, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0xb8daf8, surfA: 0.90, glow: 0.26 },
   { t: 1.0,  top: 0x081230, hor: 0x1e3870, sunI: 0.68, hemiI: 0.92, fog: 0x152954, sunC: 0xd0e6ff, hemiSky: 0x9ac2ff, hemiGnd: 0x5c769c, rimC: 0xb6d8ff, rimI: 0.84, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0xb8daf8, surfA: 0.90, glow: 0.26 },
 ];
@@ -14383,21 +14383,42 @@ export class WorldMap {
     if (i >= 0) this.animated.splice(i, 1);
     const j = this.enemyHeroes.indexOf(obj);
     if (j >= 0) this.enemyHeroes.splice(j, 1);
+    if (obj.kind === 'enemyHero' && this._enemyThreatRings) {
+      for (let ri = this.enemyHeroes.length; ri < this._enemyThreatRings.length; ri++) {
+        const slot = this._enemyThreatRings[ri];
+        if (slot?.grp) slot.grp.visible = false;
+        if (slot?.dreadLantern) {
+          slot.dreadLantern.visible = false;
+          if (slot.dreadMat?.uniforms?.uOpacity) slot.dreadMat.uniforms.uOpacity.value = 0;
+        }
+        if (slot) slot.threat = false;
+      }
+    } else if (obj.kind === 'monster' && this._guardZoneMesh?.visible) {
+      const mw = this.tileWorld(obj.x, obj.y);
+      if (Math.hypot(this._guardZoneMesh.position.x - mw.x, this._guardZoneMesh.position.z - mw.z) < 0.6) {
+        this._guardZoneMesh.visible = false;
+      }
+    }
     this._worldStateRev = (this._worldStateRev || 0) + 1;
   }
 
-  // 敌方英雄通行规则：避开水/山/对象/玩家
+  // 敌方英雄通行规则：避开水/山/对象/全部我方英雄（主英雄 + 副英雄），杜绝叠格与穿角
   enemyPassable(eh, x, y) {
     if (!this.inBounds(x, y)) return false;
     const t = this.type[x][y];
     if (t === 'water' || t === 'mountain') return false;
-    if (x === this.hero.x && y === this.hero.y) return false;
+    if (this.hero && x === this.hero.x && y === this.hero.y) return false;
+    if (Array.isArray(this.playerHeroes) && this.playerHeroes.some(ph => ph && ph.x === x && ph.y === y)) return false;
     const o = this.objects.get(key(x, y));
     return !o || o === eh;
   }
 
   moveEnemyHero(eh) {
     return new Promise(resolve => {
+      let settled = false;
+      const doneResolve = () => { if (!settled) { settled = true; resolve(); } };
+      const epoch = this._disposeEpoch || 0;
+      if (!this.built || !eh?.mesh?.userData || !this.hero) { doneResolve(); return; }
       const hx = this.hero.x, hy = this.hero.y;
       const dist = Math.max(Math.abs(eh.x - hx), Math.abs(eh.y - hy));
       let target = null;
@@ -14426,17 +14447,18 @@ export class WorldMap {
           }
         }
       }
-      if (!target) { resolve(); return; }
+      if (!target) { doneResolve(); return; }
       const enemyPass = (x, y) => (x === target.x && y === target.y) || this.enemyPassable(eh, x, y);
       const path = this.findPath(eh.x, eh.y, target.x, target.y, enemyPass);
       if (!path || !path.steps.length) {
         if (Math.max(Math.abs(eh.x - hx), Math.abs(eh.y - hy)) <= 1) this.battlePending = eh;
-        resolve();
+        doneResolve();
         return;
       }
       const steps = path.steps.slice(0, DIFF.enemyStepsPerDay);
       let i = 0;
       const finish = () => {
+        if ((this._disposeEpoch || 0) !== epoch || !this.built || !eh?.mesh?.userData) { doneResolve(); return; }
         playRigAnim(eh.mesh, 'idle', { fade: 0.14, loop: true });
         const adj = Math.max(Math.abs(eh.x - hx), Math.abs(eh.y - hy)) <= 1;
         if (adj) this.battlePending = eh;
@@ -14445,11 +14467,12 @@ export class WorldMap {
           this.setMineOwner(target.raidMine, 'enemy');
           this.events.onEnemyRaidMine?.(eh, target.raidMine);
         }
-        resolve();
+        doneResolve();
       };
       const _ehFrom = new THREE.Vector3();
       const _ehTo = new THREE.Vector3();
       const step = () => {
+        if ((this._disposeEpoch || 0) !== epoch || !this.built || !eh?.mesh?.userData) { doneResolve(); return; }
         if (i >= steps.length) { finish(); return; }
         const st = steps[i];
         if (st.x === hx && st.y === hy) { finish(); return; } // 不进入玩家格，相邻即交战
@@ -14464,6 +14487,7 @@ export class WorldMap {
         Tweens.add({
           dur: 0.16, ease: easeLinear,
           onUpdate: k => {
+            if ((this._disposeEpoch || 0) !== epoch || !this.built || !eh?.mesh?.userData) return;
             if (!Number.isFinite(k)) k = 1;
             k = clamp(k, 0, 1);
             eh.mesh.position.lerpVectors(_ehFrom, _ehTo, k);
@@ -14479,6 +14503,7 @@ export class WorldMap {
             }
           },
           onDone: () => {
+            if ((this._disposeEpoch || 0) !== epoch || !this.built || !eh?.mesh?.userData) { doneResolve(); return; }
             if (eh.mesh.userData.fromGltf && !eh.mesh.userData.hasSkeleton) {
               const t = tiltNode(eh.mesh);
               t.rotation.x = 0;
@@ -14502,6 +14527,7 @@ export class WorldMap {
               this.spawnTileSparkle(st.x, st.y, 0xef4444, 6);
               this.spawnEnemyStepDust(st.x, st.y);
             }
+            this._worldStateRev = (this._worldStateRev || 0) + 1;
             i++; step();
           },
         });
@@ -14539,8 +14565,8 @@ export class WorldMap {
     this.hemi = null;
     this.sunSprite = null;
     this.moonSprite = null;
-    // 释放旧英雄 3D 骨架树强引用，同时保留纯向量哨兵位姿（继承最后位置避免镜头回拉至原点）兼容 main.js 动画帧读取 world.heroMesh.position (零显存零报错)
-    if (!this._disposedHeroStub) this._disposedHeroStub = { position: new THREE.Vector3() };
+    // 释放旧英雄 3D 骨架树强引用，同时保留纯向量哨兵位姿（含安全空 userData 兼容 main.js 与在途回调，零显存零报错）
+    if (!this._disposedHeroStub) this._disposedHeroStub = { position: new THREE.Vector3(), userData: {} };
     if (this.heroMesh?.position) this._disposedHeroStub.position.copy(this.heroMesh.position);
     this.heroMesh = this._disposedHeroStub;
     this.hoverRing = null;
@@ -15497,7 +15523,7 @@ export class WorldMap {
       polygonOffsetUnits: -2,
       uniforms: {
         uTime: { value: 0 },
-        uColor: { value: new THREE.Color(0xef4444) },
+        uColor: { value: new THREE.Color(isWorldCbMode() ? 0xd55e00 : 0xef4444) },
       },
       vertexShader: /* glsl */`
         varying vec2 vUv;
@@ -15538,11 +15564,12 @@ export class WorldMap {
     this.scene.add(this._guardZoneMesh);
 
     // 复用池化 3D 跨日远征目的地信标（G 键续行金翠旋转晶钻 + 脉动靶环，零 GPU 泄漏）
+    const qCbInit = isWorldCbMode();
     const qGrp = new THREE.Group();
     const qDiamond = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.26, 0),
       new THREE.MeshStandardMaterial({
-        color: 0xfde047, emissive: 0x10b981, emissiveIntensity: 0.65,
+        color: qCbInit ? 0x56b4e9 : 0xfde047, emissive: qCbInit ? 0x0072b2 : 0x10b981, emissiveIntensity: 0.65,
         roughness: 0.25, metalness: 0.45, envMapIntensity: 0.45,
       })
     );
@@ -15550,13 +15577,13 @@ export class WorldMap {
     qDiamond.position.y = 1.65;
     const qHalo = new THREE.Mesh(
       new THREE.TorusGeometry(0.36, 0.032, 6, 20),
-      new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.82, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color: qCbInit ? 0xf0e442 : 0xfef08a, transparent: true, opacity: 0.82, depthWrite: false })
     );
     qHalo.position.y = 1.65;
     qHalo.rotation.x = Math.PI / 3;
     const qRing = new THREE.Mesh(
       new THREE.RingGeometry(0.46, 0.66, 28),
-      new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color: qCbInit ? 0x009e73 : 0x4ade80, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false })
     );
     qRing.rotation.x = -Math.PI / 2;
     qRing.position.y = 0.14;
@@ -16407,8 +16434,10 @@ export class WorldMap {
     this._activeWalkSteps = steps.slice();
     this.hoverRing.visible = false;
     playRigAnim(this.heroMesh, 'walk', { fade: 0.08, loop: true, timeScale: 1.15 });
+    const epoch = this._disposeEpoch || 0;
     let i = 0;
     const step = () => {
+      if ((this._disposeEpoch || 0) !== epoch || !this.built || !this.heroMesh?.userData) return;
       if (i >= steps.length) {
         this.moving = false;
         this._activeWalkSteps = null;
@@ -16426,6 +16455,7 @@ export class WorldMap {
       Tweens.add({
         dur: 0.2 * (st.cost > 1.4 ? 1.35 : 1), ease: easeLinear,
         onUpdate: k => {
+          if ((this._disposeEpoch || 0) !== epoch || !this.built || !this.heroMesh?.userData) return;
           if (!Number.isFinite(k)) k = 1;
           k = clamp(k, 0, 1);
           this.heroMesh.position.lerpVectors(from, toPos, k);
@@ -16444,6 +16474,7 @@ export class WorldMap {
           if (legs) for (let li = 0; li < legs.length; li++) legs[li].rotation.x = Math.sin(k * Math.PI * 2) * 0.5 * (li % 2 ? 1 : -1);
         },
         onDone: () => {
+          if ((this._disposeEpoch || 0) !== epoch || !this.built || !this.heroMesh?.userData) return;
           const legs = this.heroMesh.userData.anim && this.heroMesh.userData.anim.legs;
           if (legs) for (const leg of legs) leg.rotation.x = 0;
           if (this.heroMesh.userData.fromGltf && !this.heroMesh.userData.hasSkeleton) {
@@ -18955,20 +18986,20 @@ export class WorldMap {
           slot.pulseAmp = +pulseAmp.toFixed(3);
           const tp = 0.5 + 0.5 * Math.sin(this.time * freq + ri * 1.3);
           const wave = (this.time * waveSpd + ri * 0.45) % 1;
-          this._cA.setHex(0xef4444);
-          this._cB.setHex(isImminent ? 0xfbbf24 : 0xf97316);
+          this._cA.setHex(cbNowWorld ? 0xd55e00 : 0xef4444);
+          this._cB.setHex(isImminent ? (cbNowWorld ? 0xf0e442 : 0xfbbf24) : (cbNowWorld ? 0xe69f00 : 0xf97316));
           slot.innerMat.color.copy(this._cA).lerp(this._cB, clamp(tp * (0.42 + prox * 0.52), 0, 1));
           slot.innerMat.opacity = clamp((0.60 + prox * 0.16) + tp * (0.24 + prox * 0.10), 0, 0.98);
           slot.inner.scale.setScalar((0.98 + prox * 0.12) + tp * pulseAmp);
           slot.outer.visible = true;
           slot.outer.scale.setScalar(0.94 + wave * (0.32 + prox * 0.24));
-          this._cA.setHex(0xf97316);
-          this._cB.setHex(0xfbbf24);
+          this._cA.setHex(cbNowWorld ? 0xe69f00 : 0xf97316);
+          this._cB.setHex(cbNowWorld ? 0xf0e442 : 0xfbbf24);
           slot.outerMat.color.copy(this._cA).lerp(this._cB, prox);
           slot.outerMat.opacity = (1 - wave) * (0.68 + prox * 0.26);
         } else {
           slot.pulseAmp = 0;
-          slot.innerMat.color.setHex(0xdc2626);
+          slot.innerMat.color.setHex(cbNowWorld ? 0xd55e00 : 0xdc2626);
           slot.innerMat.opacity = 0.34;
           slot.inner.scale.setScalar(0.96);
           slot.outer.visible = false;
