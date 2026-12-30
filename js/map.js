@@ -312,7 +312,7 @@ function makePierPlanksGeo() {
 }
 
 function makePierPilingsGeo() {
-  // 6 根浸水圆木桥桩 + 码头前端高耸系船柱与灯架立杆
+  // 6 根浸水圆木桥桩 + 码头前端高耸系船柱 + 2 枚重型系泊缆柱 + 灯架立杆与斜撑（Wave 56 港口收藏级升级）
   const parts = [];
   for (const sz of [0.28, 0.94, 1.56]) {
     for (const sx of [-0.33, 0.33]) {
@@ -322,26 +322,71 @@ function makePierPilingsGeo() {
       parts.push(post);
     }
   }
-  // 码头远端左侧小巧渔港灯杆
+  // 2 枚重型码头系泊铁墩（带收腰与底座法兰）
+  for (const bx of [-0.28, 0.28]) {
+    const bBase = new THREE.CylinderGeometry(0.055, 0.066, 0.04, 6);
+    bBase.translate(bx, 0.075, 1.38);
+    parts.push(bBase);
+    const bPost = new THREE.CylinderGeometry(0.034, 0.042, 0.13, 6);
+    bPost.translate(bx, 0.145, 1.38);
+    parts.push(bPost);
+  }
+  // 码头远端左侧小巧渔港灯杆与斜向木托撑
   const lampPole = new THREE.CylinderGeometry(0.026, 0.036, 0.72, 6);
   lampPole.translate(-0.33, 0.56, 1.56);
   parts.push(lampPole);
   const lampArm = new THREE.BoxGeometry(0.22, 0.03, 0.03);
   lampArm.translate(-0.24, 0.88, 1.56);
   parts.push(lampArm);
+  const lampBrace = new THREE.BoxGeometry(0.14, 0.022, 0.022);
+  lampBrace.rotateZ(0.76);
+  lampBrace.translate(-0.27, 0.81, 1.56);
+  parts.push(lampBrace);
   return mergeStaticGeos(parts);
 }
 
 function makePierCargoGeo() {
-  // 码头补给木箱与系泊缆绳卷（增强港口生活气息）
+  // 码头补给双层木箱、橡木酒桶与盘绕系泊缆绳卷（Wave 56 港口生活细节增强）
   const parts = [];
   const crate = new THREE.BoxGeometry(0.22, 0.20, 0.22);
   crate.rotateY(0.26);
   crate.translate(0.16, 0.15, 1.24);
   parts.push(crate);
+  const crateTop = new THREE.BoxGeometry(0.14, 0.12, 0.14);
+  crateTop.rotateY(-0.18);
+  crateTop.translate(0.17, 0.30, 1.23);
+  parts.push(crateTop);
   const barrel = new THREE.CylinderGeometry(0.085, 0.095, 0.22, 7);
   barrel.translate(-0.14, 0.16, 1.08);
   parts.push(barrel);
+  // 码头甲板盘绕麻绳缆卷
+  const ropeCoil = new THREE.TorusGeometry(0.085, 0.024, 5, 10);
+  ropeCoil.rotateX(Math.PI / 2);
+  ropeCoil.translate(0.14, 0.082, 0.62);
+  parts.push(ropeCoil);
+  return mergeStaticGeos(parts);
+}
+
+function makePierBrassGeo() {
+  // Wave 56：码头锻铜五金（系泊柱铜顶帽 + 渔灯锻铜檐帽与顶珠 + 货箱铜包角，100% 归属 _veg）
+  const parts = [];
+  for (const bx of [-0.28, 0.28]) {
+    const cap = new THREE.CylinderGeometry(0.048, 0.042, 0.028, 6);
+    cap.translate(bx, 0.215, 1.38);
+    parts.push(cap);
+  }
+  // 渔港挂灯顶部锻铜雨檐与顶珠
+  const hood = new THREE.ConeGeometry(0.095, 0.068, 6);
+  hood.translate(-0.15, 0.875, 1.56);
+  parts.push(hood);
+  const finial = new THREE.OctahedronGeometry(0.026, 0);
+  finial.translate(-0.15, 0.922, 1.56);
+  parts.push(finial);
+  // 补给箱顶面铜扣条
+  const clasp = new THREE.BoxGeometry(0.23, 0.018, 0.036);
+  clasp.rotateY(0.26);
+  clasp.translate(0.16, 0.252, 1.24);
+  parts.push(clasp);
   return mergeStaticGeos(parts);
 }
 
@@ -546,6 +591,115 @@ function makeSailboatSailGeo() {
   jib.setAttribute('position', new THREE.BufferAttribute(jVerts, 3));
   jib.computeVertexNormals();
   parts.push(jib);
+  return mergeStaticGeos(parts);
+}
+
+function makeCaravelGoldGeo() {
+  // Wave 56：远海巡航商队帆船收藏级镀金饰件（船艏雕花撞角女神像 + 斜桅铜箍 + 艉楼拱廊金栏 + 左右 6 枚铜炮窗环 + 桅楼铜箍与桅顶金球）
+  const parts = [];
+  // 1) 船艏雕花镀金船首像（紧贴斜桅下方翘首）
+  const figBody = new THREE.ConeGeometry(0.042, 0.16, 6);
+  figBody.rotateX(Math.PI / 2 - 0.30);
+  figBody.translate(0, 0.27, 0.65);
+  parts.push(figBody);
+  const figCrest = new THREE.OctahedronGeometry(0.038, 0);
+  figCrest.translate(0, 0.31, 0.72);
+  parts.push(figCrest);
+  // 2) 艉楼高翘拱廊金栏与转角柱头
+  const sternRail = new THREE.BoxGeometry(0.36, 0.032, 0.032);
+  sternRail.translate(0, 0.395, -0.54);
+  parts.push(sternRail);
+  for (const sx of [-0.17, 0.17]) {
+    const sideRail = new THREE.BoxGeometry(0.026, 0.028, 0.28);
+    sideRail.translate(sx, 0.385, -0.42);
+    parts.push(sideRail);
+    const finial = new THREE.OctahedronGeometry(0.026, 0);
+    finial.translate(sx, 0.425, -0.54);
+    parts.push(finial);
+  }
+  // 3) 左右舷各 3 枚黄铜炮窗装饰环（严格贴合船艏/船艉收窄舷线，零悬空浮离）
+  const portSpecs = [[-0.24, 0.185, 0.175], [0.0, 0.205, 0.165], [0.22, 0.175, 0.175]];
+  for (const side of [-1, 1]) {
+    for (const [pz, pxAbs, py] of portSpecs) {
+      const port = new THREE.CylinderGeometry(0.025, 0.025, 0.024, 6);
+      port.rotateZ(Math.PI / 2);
+      port.translate(side * pxAbs, py, pz);
+      parts.push(port);
+    }
+  }
+  // 4) 桅楼瞭望台镀金护环 + 桅顶金球
+  const nestRing = new THREE.TorusGeometry(0.088, 0.015, 5, 10);
+  nestRing.rotateX(Math.PI / 2);
+  nestRing.translate(0, 1.335, 0.04);
+  parts.push(nestRing);
+  const mastFinial = new THREE.OctahedronGeometry(0.042, 0);
+  mastFinial.translate(0, 1.54, 0.04);
+  parts.push(mastFinial);
+  return mergeStaticGeos(parts);
+}
+
+function makeCaravelRigGeo() {
+  // Wave 56：远海商船桅楼瞭望斗、高翘艉楼舱体、顶帆横桁、绷紧支索/前支索与甲板盘绳
+  const parts = [];
+  // 1) 高翘艉楼木舱
+  const sternHouse = new THREE.BoxGeometry(0.32, 0.15, 0.26);
+  sternHouse.translate(0, 0.295, -0.41);
+  parts.push(sternHouse);
+  // 2) 主桅瞭望斗（crow's-nest）与顶帆短横桁
+  const nest = new THREE.CylinderGeometry(0.086, 0.064, 0.072, 7);
+  nest.translate(0, 1.30, 0.04);
+  parts.push(nest);
+  const topYard = new THREE.CylinderGeometry(0.011, 0.013, 0.42, 5);
+  topYard.rotateZ(Math.PI / 2);
+  topYard.translate(0, 1.41, 0.06);
+  parts.push(topYard);
+  // 3) 左右舷绷紧麻绳支索（shrouds）与前斜支索（forestay：由桅顶瞭望斗斜绷至船首斜桅尖）
+  for (const side of [-1, 1]) {
+    const shroud = new THREE.CylinderGeometry(0.008, 0.009, 1.04, 4);
+    shroud.rotateZ(side * 0.17);
+    shroud.translate(side * 0.11, 0.75, 0.03);
+    parts.push(shroud);
+  }
+  const stay = new THREE.CylinderGeometry(0.008, 0.009, 1.18, 4);
+  stay.rotateX(-0.56);
+  stay.translate(0, 0.80, 0.36);
+  parts.push(stay);
+  // 4) 甲板盘绕系泊缆绳
+  const rope = new THREE.TorusGeometry(0.062, 0.018, 5, 8);
+  rope.rotateX(Math.PI / 2);
+  rope.translate(-0.08, 0.215, 0.24);
+  parts.push(rope);
+  return mergeStaticGeos(parts);
+}
+
+function makeCaravelCrimsonGeo() {
+  // Wave 56：皇家纹章绯红十字主帆徽记（沿鼓胀主帆弧面平滑包覆双面清晰无穿插）+ 桅顶飘扬绯红燕尾长旗
+  const parts = [];
+  const crossV = new THREE.BoxGeometry(0.070, 0.34, 0.056);
+  crossV.translate(0, 0.86, 0.296);
+  parts.push(crossV);
+  const crossH = new THREE.BoxGeometry(0.28, 0.070, 0.052);
+  crossH.translate(0, 0.89, 0.288);
+  parts.push(crossH);
+  // 桅顶绯红燕尾长旗（两段微飘弧度）
+  const pen1 = new THREE.BoxGeometry(0.018, 0.085, 0.24);
+  pen1.translate(0, 1.49, -0.09);
+  parts.push(pen1);
+  const pen2 = new THREE.BoxGeometry(0.014, 0.058, 0.18);
+  pen2.rotateY(0.14);
+  pen2.translate(0.014, 1.48, -0.27);
+  parts.push(pen2);
+  return mergeStaticGeos(parts);
+}
+
+function makeCaravelTransomGeo() {
+  // Wave 56：艉楼后窗 3 扇铅条菱格暖光尾窗（复用 sternLanternMat，黄昏与夜航自动亮起暖琥珀灯光，+0 材质）
+  const parts = [];
+  for (const wx of [-0.095, 0, 0.095]) {
+    const pane = new THREE.BoxGeometry(0.058, 0.068, 0.022);
+    pane.translate(wx, 0.305, -0.545);
+    parts.push(pane);
+  }
   return mergeStaticGeos(parts);
 }
 
@@ -1210,6 +1364,8 @@ export class WorldMap {
     this._wetSandSheenSync = null;
     this._pathContrastSync = null;
     this._pathCollarMat = null;
+    this._caravelCollectorUpgrade = null;
+    this._pierCollectorUpgrade = null;
     this._causewayTileSet = null;    // Wave 37：临水石拱堤道/石桥地块 O(1) 查询集合
     this._causewayDeckH = null;      // Wave 48：水浸临海石拱桥干燥石板桥面标高映射 (key -> y)
     this._lastGroundOnBridge = false;
@@ -3451,6 +3607,22 @@ export class WorldMap {
       this._caravelLanternGeo = new THREE.OctahedronGeometry(0.088, 0);
       this._caravelLanternGeo.userData.shared = true;
     }
+    if (!this._caravelGoldGeo) {
+      this._caravelGoldGeo = makeCaravelGoldGeo();
+      this._caravelGoldGeo.userData.shared = true;
+    }
+    if (!this._caravelRigGeo) {
+      this._caravelRigGeo = makeCaravelRigGeo();
+      this._caravelRigGeo.userData.shared = true;
+    }
+    if (!this._caravelCrimsonGeo) {
+      this._caravelCrimsonGeo = makeCaravelCrimsonGeo();
+      this._caravelCrimsonGeo.userData.shared = true;
+    }
+    if (!this._caravelTransomGeo) {
+      this._caravelTransomGeo = makeCaravelTransomGeo();
+      this._caravelTransomGeo.userData.shared = true;
+    }
     if (!this._waystoneCrystalGeo) {
       const wg = new THREE.OctahedronGeometry(0.115, 0);
       wg.scale(0.82, 1.55, 0.82);
@@ -3580,7 +3752,9 @@ export class WorldMap {
       this._hoverRingGeo, this._hoverTileRingGeo, this._tileHoverRimGeo, this._pathChevronGeo,
       this._destPinStaffGeo, this._destPinFlagGeo, this._destPinGemGeo, this._artifactHaloGeo,
       this._pierFoamGeo, this._heroCompassRingGeo, this._heroCompassArrowGeo,
-      this._caravelHullGeo, this._caravelTrimGeo, this._caravelSailGeo, this._caravelWakeGeo, this._caravelLanternGeo, this._waystoneCrystalGeo, this._coveCausticGeo, this._guardZoneGeo,
+      this._caravelHullGeo, this._caravelTrimGeo, this._caravelSailGeo, this._caravelWakeGeo, this._caravelLanternGeo,
+      this._caravelGoldGeo, this._caravelRigGeo, this._caravelCrimsonGeo, this._caravelTransomGeo,
+      this._waystoneCrystalGeo, this._coveCausticGeo, this._guardZoneGeo,
       this._magmaHaloGeo, this._waterReflGeo,
       this._seaStackRockGeo, this._seaStackCapGeo, this._seaStackFoamGeo,
       this._signpostStoneGeo, this._signpostWoodGeo, this._signpostLanternGeo,
@@ -6344,8 +6518,14 @@ export class WorldMap {
     const pierPlanks  = new THREE.InstancedMesh(makePierPlanksGeo(), plankMat, nP);
     const pierPilings = new THREE.InstancedMesh(makePierPilingsGeo(), pilingMat, nP);
     const pierCargo   = new THREE.InstancedMesh(makePierCargoGeo(), cargoMat, nP);
+    const pierBrassMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0xb48a46 : 0xdcb04c, metalness: 0.62, roughness: 0.34, envMapIntensity: 0.42,
+    });
+    const pierBrass   = new THREE.InstancedMesh(makePierBrassGeo(), pierBrassMat, nP);
     const pierLantern = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.068, 0), lanternMat, nP);
     pierDeck.castShadow = pierPilings.castShadow = pierCargo.castShadow = true;
+    pierBrass.castShadow = false;
+    pierBrass.receiveShadow = false;
 
     // Wave 14/38：已探索码头沙滩浅岸柔光浪花弧带 + 黄昏/夜间渔灯逐盏异步有机烛火摇曳暖晕（全复用预热共享几何体，归属码头 _veg 组严守 0 透雾与 +0/+0 GPU）
     if (!this._pierFoamGeo || !this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
@@ -6520,6 +6700,7 @@ export class WorldMap {
       pierPlanks.setMatrixAt(idx, dummy.matrix);
       pierPilings.setMatrixAt(idx, dummy.matrix);
       pierCargo.setMatrixAt(idx, dummy.matrix);
+      pierBrass.setMatrixAt(idx, dummy.matrix);
 
       // 干岸货箱酒桶紧依码头陆坡（略微贴地防止悬空）
       const apY = Math.max(WATER_Y + 0.24, w.y - 0.03);
@@ -6558,16 +6739,18 @@ export class WorldMap {
       pTileOf[idx * 2] = p.x; pTileOf[idx * 2 + 1] = p.y;
     });
 
-    this.scene.add(pierDeck, pierPlanks, pierPilings, pierCargo, pierLantern, pierHalo, pierFoam, apronCrates, apronBands);
+    this.scene.add(pierDeck, pierPlanks, pierPilings, pierCargo, pierBrass, pierLantern, pierHalo, pierFoam, apronCrates, apronBands);
     this._coastalPierTiles = chosen;
+    this._pierCollectorUpgrade = { count: nP, hasBollards: true, hasBrassCaps: true, hasLanternHood: true, hasRopeCoil: true };
     this._veg.push({
-      meshes: [pierDeck, pierPlanks, pierPilings, pierCargo, pierLantern, pierHalo, pierFoam, apronCrates, apronBands],
+      meshes: [pierDeck, pierPlanks, pierPilings, pierCargo, pierBrass, pierLantern, pierHalo, pierFoam, apronCrates, apronBands],
       tileOf: pTileOf,
       base: [
         pierDeck.instanceMatrix.array.slice(),
         pierPlanks.instanceMatrix.array.slice(),
         pierPilings.instanceMatrix.array.slice(),
         pierCargo.instanceMatrix.array.slice(),
+        pierBrass.instanceMatrix.array.slice(),
         pierLantern.instanceMatrix.array.slice(),
         pierHalo.instanceMatrix.array.slice(),
         pierFoam.instanceMatrix.array.slice(),
@@ -7204,7 +7387,7 @@ export class WorldMap {
   /** Wave 15/31：远海天际巡航的 4 艘商队轻帆船（沿岛外开阔大洋圆角方环航道缓行，挂载预热共享几何体 V 形羽化白沫尾迹带与黄昏/夜航船艉暖琥珀灯火 -> +0 显存增量，绝不触陆且零水雾干扰） */
   buildHorizonCaravels() {
     this._horizonCaravels = [];
-    if (!this._caravelHullGeo || !this._caravelTrimGeo || !this._caravelSailGeo || !this._caravelWakeGeo || !this._caravelLanternGeo || !this._sparkleDiscGeo) {
+    if (!this._caravelHullGeo || !this._caravelTrimGeo || !this._caravelSailGeo || !this._caravelWakeGeo || !this._caravelLanternGeo || !this._caravelGoldGeo || !this._caravelRigGeo || !this._caravelCrimsonGeo || !this._caravelTransomGeo || !this._sparkleDiscGeo) {
       this._prewarmSharedEffectGeos();
     }
     const biome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
@@ -7219,6 +7402,12 @@ export class WorldMap {
     const sailMat = new THREE.MeshStandardMaterial({
       color: isAshen ? 0xd4c6b2 : (isHighland ? 0xf2f7fc : 0xf9efd8),
       roughness: 0.84, metalness: 0.0, envMapIntensity: 0.28, side: THREE.DoubleSide,
+    });
+    const caravelGoldMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0xc49546 : 0xe3b74d, roughness: 0.32, metalness: 0.64, envMapIntensity: 0.44,
+    });
+    const caravelCrimsonMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0x991b1b : 0xb91c1c, roughness: 0.72, metalness: 0.06, envMapIntensity: 0.32,
     });
     // Wave 31：程序化开尔文 V 形海沫尾迹着色器（100% 复用预热 _caravelWakeGeo，receiveShadow=false, depthWrite=false，白昼清沫/黄昏余晖/月夜银涟）
     const vWakeMat = new THREE.ShaderMaterial({
@@ -7357,16 +7546,24 @@ export class WorldMap {
       const shipBody = new THREE.Group();
       const hull = new THREE.Mesh(this._caravelHullGeo, hullMat);
       const trim = new THREE.Mesh(this._caravelTrimGeo, trimMat);
+      const rig = new THREE.Mesh(this._caravelRigGeo, trimMat);
       const sail = new THREE.Mesh(this._caravelSailGeo, sailMat);
+      const goldTrim = new THREE.Mesh(this._caravelGoldGeo, caravelGoldMat);
+      const crimsonCrest = new THREE.Mesh(this._caravelCrimsonGeo, caravelCrimsonMat);
+      const transomWin = new THREE.Mesh(this._caravelTransomGeo, sternLanternMat);
+      hull.receiveShadow = trim.receiveShadow = rig.receiveShadow = sail.receiveShadow = false;
+      goldTrim.receiveShadow = crimsonCrest.receiveShadow = transomWin.receiveShadow = false;
+      hull.castShadow = trim.castShadow = rig.castShadow = sail.castShadow = false;
+      goldTrim.castShadow = crimsonCrest.castShadow = transomWin.castShadow = false;
       const sternLantern = new THREE.Mesh(this._caravelLanternGeo, sternLanternMat);
-      sternLantern.position.set(0, 0.39, -0.56);
+      sternLantern.position.set(0, 0.41, -0.57);
       sternLantern.castShadow = false;
       sternLantern.receiveShadow = false;
       const sternHalo = new THREE.Sprite(sternHaloMat);
-      sternHalo.position.set(0, 0.40, -0.59);
+      sternHalo.position.set(0, 0.42, -0.60);
       sternHalo.scale.setScalar(0.88);
       sternHalo.visible = false;
-      shipBody.add(hull, trim, sail, sternLantern, sternHalo);
+      shipBody.add(hull, trim, rig, sail, goldTrim, crimsonCrest, transomWin, sternLantern, sternHalo);
 
       // 水平紧贴海面的 V 形白沫尾迹带与船艉提灯碎波倒影（独立于船体纵横摇晃，永不插入海面下）
       const vWake = new THREE.Mesh(this._caravelWakeGeo, vWakeMat);
@@ -7403,6 +7600,14 @@ export class WorldMap {
         baseY: WATER_Y - 0.02,
       });
     }
+    this._caravelCollectorUpgrade = {
+      count: this._horizonCaravels.length,
+      hasFigurehead: true,
+      hasCrowsNest: true,
+      hasHeraldicCross: true,
+      hasTransomWindows: true,
+      hasPennant: true,
+    };
   }
 
   /** Wave 20：远海天际 4 座风化海蚀柱礁岛（位于可玩大陆与外海商船航道之外 R>=55，全复用预热共享几何体 -> +0 GPU 增量，零迷雾/水格碰撞，完美收束群岛大洋天际线） */
@@ -12270,6 +12475,8 @@ export class WorldMap {
     this._wetSandSheenSync = null;
     this._pathContrastSync = null;
     this._pathCollarMat = null;
+    this._caravelCollectorUpgrade = null;
+    this._pierCollectorUpgrade = null;
     this._horizonSeaStacks = null;
     this._seaStackFoamMat = null;
     this._seaStackMistMat = null;
@@ -12347,7 +12554,9 @@ export class WorldMap {
       '_hoverRingGeo', '_hoverTileRingGeo', '_tileHoverRimGeo',
       '_destPinStaffGeo', '_destPinFlagGeo', '_destPinGemGeo', '_artifactHaloGeo',
       '_pierFoamGeo', '_heroCompassRingGeo', '_heroCompassArrowGeo',
-      '_caravelHullGeo', '_caravelTrimGeo', '_caravelSailGeo', '_caravelWakeGeo', '_caravelLanternGeo', '_waystoneCrystalGeo', '_coveCausticGeo', '_guardZoneGeo',
+      '_caravelHullGeo', '_caravelTrimGeo', '_caravelSailGeo', '_caravelWakeGeo', '_caravelLanternGeo',
+      '_caravelGoldGeo', '_caravelRigGeo', '_caravelCrimsonGeo', '_caravelTransomGeo',
+      '_waystoneCrystalGeo', '_coveCausticGeo', '_guardZoneGeo',
       '_magmaHaloGeo', '_waterReflGeo',
       '_seaStackRockGeo', '_seaStackCapGeo', '_seaStackFoamGeo',
       '_signpostStoneGeo', '_signpostWoodGeo', '_signpostLanternGeo',

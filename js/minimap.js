@@ -1825,9 +1825,11 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     c.restore();
     atlasWoodlandTuftsDrawn = atlasWoodlandTuftCount > 0;
   }
-  // 4) Wave 26：展开战略大沙盘 (>=260px) 专属古褐手刻海岸外晕（精装奇幻地图陆海浮雕轮廓）+ 已探索岸线贴岸水纹等深线
+  // 4) Wave 26/56：展开战略大沙盘 (>=260px) 专属古褐手刻海岸外晕（精装奇幻地图陆海浮雕轮廓）+ 17 世纪铜版画双层近岸测深浪纹等深线（严裁仅绘于开阔水面，杜绝陆地/迷雾穿帮）
   let coastDropHaloDrawn = false;
   let coastHaloEdges = 0;
+  let atlasCoastContoursDrawn = false;
+  let atlasCoastContourEdges = 0;
   const traceCoastOffset = (off) => {
     c.beginPath();
     let cnt = 0;
@@ -1835,10 +1837,10 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       if (exp && !opts.revealAll && !(exp[e.x] && exp[e.x][e.y])) continue;
       cnt++;
       const x0 = e.x * sx, y0 = e.y * sy, x1 = (e.x + 1) * sx, y1 = (e.y + 1) * sy;
-      if (e.dy === -1) { c.moveTo(x0, y0 - off); c.lineTo(x1, y0 - off); }
-      else if (e.dy === 1) { c.moveTo(x0, y1 + off); c.lineTo(x1, y1 + off); }
-      else if (e.dx === -1) { c.moveTo(x0 - off, y0); c.lineTo(x0 - off, y1); }
-      else if (e.dx === 1) { c.moveTo(x1 + off, y0); c.lineTo(x1 + off, y1); }
+      if (e.dy === -1) { c.moveTo(px05(x0), px05(y0 - off)); c.lineTo(px05(x1), px05(y0 - off)); }
+      else if (e.dy === 1) { c.moveTo(px05(x0), px05(y1 + off)); c.lineTo(px05(x1), px05(y1 + off)); }
+      else if (e.dx === -1) { c.moveTo(px05(x0 - off), px05(y0)); c.lineTo(px05(x0 - off), px05(y1)); }
+      else if (e.dx === 1) { c.moveTo(px05(x1 + off), px05(y0)); c.lineTo(px05(x1 + off), px05(y1)); }
     }
     return cnt;
   };
@@ -1864,13 +1866,30 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       c.strokeStyle = pal.coastInk || 'rgba(28, 19, 10, 0.82)';
       c.lineWidth = Math.max(1.25, s * 0.13);
       c.stroke();
-      // 4) 外海古羊皮纸细浪虚线蚀刻回声
-      traceCoastOffset(Math.max(4.2, s * 0.58));
-      c.strokeStyle = 'rgba(222, 206, 168, 0.22)';
-      c.lineWidth = Math.max(0.75, s * 0.075);
-      c.setLineDash([3.2, 2.6]);
+      // 4) Wave 56：严格裁剪至开阔水格内的 17 世纪铜版画双层近岸测深浪纹等深线（内层清澈水青实丝 + 外层古羊皮纸细虚纹，绝不侵入陆地或未探索迷雾）
+      c.save();
+      c.beginPath();
+      for (let wx = 0; wx < MAP.W; wx++) {
+        for (let wy = 0; wy < MAP.H; wy++) {
+          if (isWater(wx, wy)) {
+            c.rect(Math.floor(wx * sx), Math.floor(wy * sy), Math.ceil(sx), Math.ceil(sy));
+          }
+        }
+      }
+      c.clip();
+      traceCoastOffset(Math.max(2.6, s * 0.34));
+      c.strokeStyle = 'rgba(194, 228, 244, 0.32)';
+      c.lineWidth = 0.85;
+      c.stroke();
+      traceCoastOffset(Math.max(5.4, s * 0.68));
+      c.strokeStyle = 'rgba(226, 212, 174, 0.24)';
+      c.lineWidth = 0.72;
+      c.setLineDash([3.4, 2.4]);
       c.stroke();
       c.setLineDash([]);
+      c.restore();
+      atlasCoastContoursDrawn = true;
+      atlasCoastContourEdges = haloCnt;
     }
     c.restore();
   }
@@ -2678,6 +2697,8 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   let atlasCastleCrestDrawn = false;
   let atlasCastleCrestCount = 0;
   const atlasMineOwnershipRings = { total: 0, player: 0, enemy: 0, neutral: 0 };
+  const atlasMinePennantCounts = { total: 0, player: 0, enemy: 0, neutral: 0 };
+  let atlasMinePennantsDrawn = false;
   const relicAvoidPts = [];
   if (world.objects) {
     for (const o of world.objects.values()) {
@@ -2875,6 +2896,43 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
           c.fill();
         }
         c.strokeStyle = 'rgba(10,12,18,0.85)'; c.lineWidth = 0.95; c.stroke();
+        // Wave 56：展开战略沙盘 (>=260px) 专属已探索/占领矿场微型阵营燕尾旗徽（玩家亮皇家蓝旗 / 敌方绯红旗 / 中立古金待夺小旗，紧凑 168px 不触碰）
+        if (Math.min(W, H) >= 260) {
+          const pxPole = px05(cx + rM * 0.62);
+          const pyBot = px05(cy - rM * 0.35);
+          const poleH = mineOwner === 'neutral' ? 5.2 : 6.8;
+          const pyTop = px05(pyBot - poleH);
+          const flagLen = mineOwner === 'neutral' ? 4.4 : 5.8;
+          const flagH = mineOwner === 'neutral' ? 2.6 : 3.4;
+          c.save();
+          // 细旗杆暗影与鎏金旗杆
+          c.strokeStyle = 'rgba(8, 10, 16, 0.85)';
+          c.lineWidth = 1.65;
+          c.beginPath(); c.moveTo(pxPole, pyBot); c.lineTo(pxPole, pyTop); c.stroke();
+          c.strokeStyle = mineOwner === 'neutral' ? 'rgba(232, 204, 142, 0.86)' : '#fde68a';
+          c.lineWidth = 0.85;
+          c.beginPath(); c.moveTo(pxPole, pyBot); c.lineTo(pxPole, pyTop); c.stroke();
+          // 飘扬三角燕尾小旗
+          c.beginPath();
+          c.moveTo(pxPole + 0.4, pyTop + 0.2);
+          c.lineTo(pxPole + flagLen, pyTop + flagH * 0.48);
+          c.lineTo(pxPole + 0.4, pyTop + flagH);
+          c.closePath();
+          c.fillStyle = mineOwner === 'player'
+            ? '#38bdf8'
+            : (mineOwner === 'enemy' ? '#fb7185' : 'rgba(245, 208, 118, 0.72)');
+          c.fill();
+          c.strokeStyle = 'rgba(10, 12, 18, 0.86)';
+          c.lineWidth = 0.8;
+          c.stroke();
+          // 旗尖微珠
+          c.fillStyle = '#fef3c7';
+          c.beginPath(); c.arc(pxPole, pyTop - 0.5, 0.85, 0, Math.PI * 2); c.fill();
+          c.restore();
+          atlasMinePennantCounts.total++;
+          atlasMinePennantCounts[mineOwner]++;
+          atlasMinePennantsDrawn = true;
+        }
       } else if (Math.min(W, H) >= 260 && o.kind === 'artifact') {
         // Wave 22：仅在展开战略大沙盘 (>=260px) 绘出已探索未拾取宝物的微光暖金菱点
         relicPipCount++;
@@ -4706,7 +4764,8 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     (atlasMountainPeaksDrawn ? 1 : 0) +
     (atlasWoodlandTuftsDrawn ? 1 : 0) +
     (atlasSeaLanesDrawn ? 1 : 0) +
-    (atlasRhumbLinesDrawn ? 1 : 0)
+    (atlasRhumbLinesDrawn ? 1 : 0) +
+    (atlasCoastContoursDrawn ? 1 : 0)
   ) : 0;
   const atlasChromeHarmonyLocked = Math.min(W, H) >= 260;
   const atlasLayoutBoxes = Math.min(W, H) >= 260 ? {
@@ -4721,5 +4780,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     gridIndexPlaques,
   } : null;
   c.restore();
-  return { width: W, height: H, subPixelSnapped: true, atlasChromeHarmonyLocked, atlasChromeLayerCount, atlasDoubleFiligreePolish, atlasMountainPeaksDrawn, atlasMountainPeakCount, atlasWoodlandTuftsDrawn, atlasWoodlandTuftCount, atlasSeaLanesDrawn, atlasSeaLaneCount, atlasHarborAnchorCount, atlasRhumbLinesDrawn, atlasRhumbLineRays, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasBookmarkIndexPipsDrawn, atlasBookmarkIndexPipCount: atlasBookmarkIndexPips.length, atlasBookmarkIndexPips, atlasDiscoveredCounts, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasActiveFilter, atlasFilterHighlightCount, atlasFilterHighlightPoints, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, atlasPathSteps, atlasPathDays, atlasPathDestStarDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, atlasCompassBearingSynced, atlasCompassBearingYaw, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, subPixelSnapped: true, atlasChromeHarmonyLocked, atlasChromeLayerCount, atlasDoubleFiligreePolish, atlasMountainPeaksDrawn, atlasMountainPeakCount, atlasWoodlandTuftsDrawn, atlasWoodlandTuftCount, atlasSeaLanesDrawn, atlasSeaLaneCount, atlasHarborAnchorCount, atlasRhumbLinesDrawn, atlasRhumbLineRays, atlasCoastContoursDrawn, atlasCoastContourEdges, atlasMinePennantsDrawn, atlasMinePennantCounts, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasBookmarkIndexPipsDrawn, atlasBookmarkIndexPipCount: atlasBookmarkIndexPips.length, atlasBookmarkIndexPips, atlasDiscoveredCounts, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasActiveFilter, atlasFilterHighlightCount, atlasFilterHighlightPoints, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, atlasPathSteps, atlasPathDays, atlasPathDestStarDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, atlasCompassBearingSynced, atlasCompassBearingYaw, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
