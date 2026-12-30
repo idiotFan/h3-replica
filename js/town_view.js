@@ -172,9 +172,11 @@ function buildBuntingGarland(colors) {
   return out;
 }
 
-export function renderTownPanorama(state) {
-  const b = state.buildings || {};
-  const hasBarracks = !!state.barracksUpgraded;
+export function renderTownPanorama(state = {}) {
+  const st = state && typeof state === 'object' ? state : {};
+  const b = st.buildings || {};
+  const hasBarracks = !!st.barracksUpgraded;
+  const capturedCount = Number.isFinite(st.capturedCastles) && st.capturedCastles > 0 ? Math.floor(st.capturedCastles) : 0;
   const hasHall = !!b.city_hall;
   const hasCapitol = !!b.capitol;
   const hasCitadel = !!b.citadel;
@@ -194,9 +196,11 @@ export function renderTownPanorama(state) {
   ].filter(Boolean).length;
   const totalFacilities = 12;
   const isEn = getLang() === 'en';
-  const wk = state.weekEvent || null;
+  const wk = st.weekEvent || null;
   const wkId = wk?.id || '';
-  const wkLabel = wk ? (isEn ? (WEEK_EN_NAMES[wkId] || 'Astrological Week') : wk.name) : '';
+  const wkLabel = wk ? (isEn ? (WEEK_EN_NAMES[wkId] || 'Astrological Week') : String(wk.name || '')) : '';
+  const escHtml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const wkLabelSafe = escHtml(wkLabel);
   const pid = `tp-${wkId || 'std'}-${++_panoScopeSeq}`;
   const isDarkSky = wkId === 'arcane' || wkId === 'fortune' || wkId === 'alchemy';
 
@@ -244,12 +248,12 @@ export function renderTownPanorama(state) {
     smithLbl: isEn ? 'Blacksmith' : '铁匠铺',
     weekHtml: wk
       ? (isEn
-          ? `<div class="town-pano-week">✦ <b>${wkLabel}</b>${state.capturedCastles ? ` · 🏰 Forts ×${1 + state.capturedCastles}` : ''}</div>`
-          : `<div class="town-pano-week">✦ 天象：<b>${wkLabel}</b>${state.capturedCastles ? ` · 🏰 要塞×${1 + state.capturedCastles}` : ''}</div>`)
-      : (state.capturedCastles
+          ? `<div class="town-pano-week">✦ <b>${wkLabelSafe}</b>${capturedCount ? ` · 🏰 Forts ×${1 + capturedCount}` : ''}</div>`
+          : `<div class="town-pano-week">✦ 天象：<b>${wkLabelSafe}</b>${capturedCount ? ` · 🏰 要塞×${1 + capturedCount}` : ''}</div>`)
+      : (capturedCount
           ? (isEn
-              ? `<div class="town-pano-week">🏰 Strongholds: <b>${1 + state.capturedCastles}</b></div>`
-              : `<div class="town-pano-week">🏰 统辖要塞：<b>${1 + state.capturedCastles} 座</b></div>`)
+              ? `<div class="town-pano-week">🏰 Strongholds: <b>${1 + capturedCount}</b></div>`
+              : `<div class="town-pano-week">🏰 统辖要塞：<b>${1 + capturedCount} 座</b></div>`)
           : ''),
     badgeDefault: isEn
       ? `Built <b>${builtCount}</b>/${totalFacilities}${hasGrail ? ' · ✦ Grail' : ''} · Hover or click buildings to jump`
@@ -409,7 +413,7 @@ export function renderTownPanorama(state) {
   const buntingSvg = buildBuntingGarland(buntingColors);
 
   return `
-  <div class="town-pano-wrap" data-week-event="${wkId || 'none'}" title="${txt.wrapTitle}">
+  <div class="town-pano-wrap" data-pano-scope="${pid}" data-week-event="${wkId || 'none'}" title="${txt.wrapTitle}">
     <svg viewBox="0 0 880 176" shape-rendering="geometricPrecision" class="town-pano-svg" data-week-event="${wkId || 'none'}" preserveAspectRatio="xMidYMid slice">
       <defs>
         <style>
@@ -448,11 +452,11 @@ export function renderTownPanorama(state) {
           .town-pano-badge { background: rgba(14,11,8,.86); text-shadow: 0 1px 2px rgba(0,0,0,.85); }
           .pano-grail .pano-grail-crest { paint-order: stroke; }
           .pano-node .pano-hover-ring { opacity: 0; transition: opacity .22s ease, stroke-width .22s ease; pointer-events: none; }
-          .pano-node.built:hover, .pano-node.built:focus-visible { transform: translateY(-2.2px); filter: brightness(1.16) drop-shadow(0 0 3.5px rgba(255,248,205,.88)) drop-shadow(0 0 9.5px ${theme.hoverGlow}); }
-          .pano-node.ghost:hover, .pano-node.ghost:focus-visible { transform: translateY(-1.8px); opacity: .90; filter: grayscale(.06) drop-shadow(0 0 3.5px rgba(255,244,186,.80)) drop-shadow(0 0 8.5px ${theme.hoverGlow}); }
+          [data-pano-scope="${pid}"] .pano-node.built:hover, [data-pano-scope="${pid}"] .pano-node.built:focus-visible { transform: translateY(-2.2px); filter: brightness(1.16) drop-shadow(0 0 3.5px rgba(255,248,205,.88)) drop-shadow(0 0 9.5px ${theme.hoverGlow}); }
+          [data-pano-scope="${pid}"] .pano-node.ghost:hover, [data-pano-scope="${pid}"] .pano-node.ghost:focus-visible { transform: translateY(-1.8px); opacity: .90; filter: grayscale(.06) drop-shadow(0 0 3.5px rgba(255,244,186,.80)) drop-shadow(0 0 8.5px ${theme.hoverGlow}); }
           .pano-node:focus-visible { outline: 2px solid #fde047; outline-offset: 2px; }
-          .pano-node:hover .pano-hover-ring { opacity: .96; stroke-width: 1.9; filter: drop-shadow(0 0 3.8px ${theme.hoverGlow}); animation: tpHoverRingPulse 1.5s ease-in-out infinite alternate; }
-          .pano-node:focus-visible .pano-hover-ring { opacity: 1; stroke: #fffbeb; stroke-dasharray: none; stroke-width: 2.1; filter: drop-shadow(0 0 4.8px ${theme.hoverGlow}); animation: tpHoverRingPulse 1.5s ease-in-out infinite alternate; }
+          [data-pano-scope="${pid}"] .pano-node:hover .pano-hover-ring { opacity: .96; stroke-width: 1.9; filter: drop-shadow(0 0 3.8px ${theme.hoverGlow}); animation: tpHoverRingPulse 1.5s ease-in-out infinite alternate; }
+          [data-pano-scope="${pid}"] .pano-node:focus-visible .pano-hover-ring { opacity: 1; stroke: #fffbeb; stroke-dasharray: none; stroke-width: 2.1; filter: drop-shadow(0 0 4.8px ${theme.hoverGlow}); animation: tpHoverRingPulse 1.5s ease-in-out infinite alternate; }
           .pano-node:hover .pano-lbl, .pano-node:focus-visible .pano-lbl { fill: #fff8c9; filter: drop-shadow(0 0 3px rgba(251,191,36,.78)); }
           body.cb-mode .town-pano-wrap { border-color: #56B4E9; }
           body.cb-mode .town-pano-week { background: rgba(7,14,28,.94); border-color: #F0E442; color: #fffef0; text-shadow: 0 1px 2px rgba(0,0,0,.92); }
@@ -466,12 +470,14 @@ export function renderTownPanorama(state) {
           body.cb-mode .pano-grail .pano-grail-crest { stroke: #0b1220; stroke-width: 1.9px; paint-order: stroke; }
           body.cb-mode .pano-node.built .pano-hover-ring { stroke: #F0E442; stroke-dasharray: none; }
           body.cb-mode .pano-node.ghost .pano-hover-ring { stroke: #56B4E9; stroke-dasharray: 5 3; }
-          body.cb-mode .pano-node.built:hover, body.cb-mode .pano-node.built:focus-visible { filter: brightness(1.16) drop-shadow(0 0 3.5px rgba(240,228,66,.92)) drop-shadow(0 0 9px rgba(240,228,66,.68)); }
-          body.cb-mode .pano-node.ghost:hover, body.cb-mode .pano-node.ghost:focus-visible { opacity: .90; filter: grayscale(.22) drop-shadow(0 0 3.5px rgba(86,180,233,.92)) drop-shadow(0 0 9px rgba(86,180,233,.70)); }
+          body.cb-mode [data-pano-scope="${pid}"] .pano-node.built:hover, body.cb-mode [data-pano-scope="${pid}"] .pano-node.built:focus-visible { filter: brightness(1.16) drop-shadow(0 0 3.5px rgba(240,228,66,.92)) drop-shadow(0 0 9px rgba(240,228,66,.68)); }
+          body.cb-mode [data-pano-scope="${pid}"] .pano-node.ghost:hover, body.cb-mode [data-pano-scope="${pid}"] .pano-node.ghost:focus-visible { opacity: .90; filter: grayscale(.22) drop-shadow(0 0 3.5px rgba(86,180,233,.92)) drop-shadow(0 0 9px rgba(86,180,233,.70)); }
           body.cb-mode .pano-node:focus-visible { outline: 2px solid #F0E442; outline-offset: 2px; }
           body.cb-mode .pano-bunting .pano-bf-0 { fill: #F0E442; }
           body.cb-mode .pano-bunting .pano-bf-1 { fill: #56B4E9; }
           body.cb-mode .pano-bunting .pano-bf-2 { fill: #E69F00; }
+          body.cb-mode .pano-royal-banner { fill: #56B4E9; stroke: #F0E442; }
+          body.cb-mode .pano-royal-banner-elite { fill: #D55E00; stroke: #F0E442; }
           @keyframes tpCloudSlow { from { transform: translateX(14px); } to { transform: translateX(-16px); } }
           @keyframes tpWispDrift { from { transform: translateX(-18px); opacity: .20; } to { transform: translateX(22px); opacity: .36; } }
           @keyframes tpAuroraWave { from { transform: translate(-10px, 1px); opacity: .72; } to { transform: translate(12px, -3px); opacity: 1; } }
@@ -862,8 +868,8 @@ export function renderTownPanorama(state) {
         <polygon class="pano-roof-sheen" points="254,106 296,85.5 289,106" fill="url(#${pid}-slate-sheen)" pointer-events="none"/>
         ${hasBarracks ? '<line x1="253" y1="106" x2="339" y2="106" stroke="#fff099" stroke-width="1.6"/>' : ''}
         <!-- 兵营左右皇家垂幡 -->
-        <rect x="266" y="121" width="9" height="17" fill="${hasBarracks ? '#b91c1c' : '#1d4ed8'}" stroke="#f5c542" stroke-width="0.7"/>
-        <rect x="317" y="121" width="9" height="17" fill="${hasBarracks ? '#b91c1c' : '#1d4ed8'}" stroke="#f5c542" stroke-width="0.7"/>
+        <rect class="${hasBarracks ? 'pano-royal-banner-elite' : 'pano-royal-banner'}" x="266" y="121" width="9" height="17" fill="${hasBarracks ? '#b91c1c' : '#1d4ed8'}" stroke="#f5c542" stroke-width="0.7"/>
+        <rect class="${hasBarracks ? 'pano-royal-banner-elite' : 'pano-royal-banner'}" x="317" y="121" width="9" height="17" fill="${hasBarracks ? '#b91c1c' : '#1d4ed8'}" stroke="#f5c542" stroke-width="0.7"/>
         <path d="M286,146 V126 A10,9 0 0,1 306,126 V146 Z" fill="#1e293b" stroke="${hasBarracks ? '#f5c542' : '#94a3b8'}" stroke-width="1.1"/>
         <line x1="296" y1="84" x2="296" y2="63" stroke="#fde047" stroke-width="1.8"/>
         <g class="pano-flag pano-flag-wave">
@@ -891,8 +897,8 @@ export function renderTownPanorama(state) {
           <rect x="486" y="88" width="14" height="8"/><rect x="508" y="88" width="14" height="8"/>
         </g>
         <!-- 外城双侧皇家蓝金垂挂挂毯 -->
-        <path d="M388,104 h13 v24 l-6.5,5 l-6.5,-5 Z" fill="#1d4ed8" stroke="#f5c542" stroke-width="0.9"/>
-        <path d="M479,104 h13 v24 l-6.5,5 l-6.5,-5 Z" fill="#1d4ed8" stroke="#f5c542" stroke-width="0.9"/>
+        <path class="pano-royal-banner" d="M388,104 h13 v24 l-6.5,5 l-6.5,-5 Z" fill="#1d4ed8" stroke="#f5c542" stroke-width="0.9"/>
+        <path class="pano-royal-banner" d="M479,104 h13 v24 l-6.5,5 l-6.5,-5 Z" fill="#1d4ed8" stroke="#f5c542" stroke-width="0.9"/>
         <!-- 中央主楼（议会大厅/皇宫升级） -->
         <rect x="400" y="${hasCapitol ? 56 : hasHall ? 66 : 74}" width="80" height="${hasCapitol ? 68 : hasHall ? 58 : 50}" fill="url(#${pid}-stone)" stroke="${hasCapitol ? '#b45309' : '#5c5346'}" stroke-width="1.4"/>
         ${hasCapitol

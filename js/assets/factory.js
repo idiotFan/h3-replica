@@ -451,11 +451,15 @@ function addFactionRing(root, side, isElite = false) {
       transparent: true,
       opacity: lastCb ? cbHaloOp : stdHaloOp,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
       side: THREE.DoubleSide,
     })
   );
   halo.rotation.x = -Math.PI / 2;
   halo.position.y = 0.030;
+  halo.renderOrder = 2;
 
   // 内侧嵌槽金属收边：营造勋章底座的立体镶嵌层次
   const innerBezel = new THREE.Mesh(
@@ -552,7 +556,7 @@ function addFactionRing(root, side, isElite = false) {
   group.userData.syncCbColor = syncCbColor;
   torus.onBeforeRender = () => {
     syncCbColor();
-    const s = Math.sin(performance.now() * 0.001 * speed + phase);
+    const s = Math.sin(((performance.now() * 0.001 * speed) % (Math.PI * 2)) + phase);
     torus.material.emissiveIntensity = baseEmissive * (1 + amp * s);
     halo.material.opacity = baseOpacity * (1 + amp * 1.2 * s);
     const k = 1 + (isEnemy ? 0.06 : 0.02) * s;
