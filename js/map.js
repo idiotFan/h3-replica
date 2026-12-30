@@ -1220,6 +1220,7 @@ export class WorldMap {
     this._shrineAuraIdx = null;
     this._shrineAuraCount = 0;
     this._lighthouseHarmony = { dusk: 0, night: 0, seaSweepOp: 0, activeCount: 0 };
+    this._smokeHarmony = { hex: 0xf4f6fa, dusk: 0, night: 0 };
     this._castleHearthBreath = 0;    // Wave 41：主城/敌堡黄昏与夜间庄严慢呼吸炉火暖晕强度 (0..1)
     this._signpostBannerMeta = null; // Wave 42：驿道岔口路标迎风燕尾旗元数据（100% 复用 _mineFlagClothGeo & _veg）
     this._coveGlintMesh = null;      // Wave 43：浅海湾黄金时刻水光星芒闪烁（100% 复用 _sparkleDiscGeo & _veg）
@@ -1806,6 +1807,22 @@ export class WorldMap {
       const nightW = clamp(starK, 0, 1);
       this._coveGlintMat.uniforms.uDusk.value = duskW;
       this._coveGlintMat.uniforms.uNight.value = nightW;
+    }
+    // Wave 47：烟囱炊烟昼夜平滑色温和谐（正午清朗象牙白 0xf4f6fa -> 黄昏暖琥珀蜜桃暮光 0xffc99e -> 静夜清冽月光银蓝 0x9eb8df，+0/+0 GPU）
+    if (this._smokePoints?.material?.uniforms?.uTint) {
+      const duskW = clamp(duskGlow * (1.0 - starK * 0.85), 0, 1);
+      const nightW = clamp(starK, 0, 1);
+      cA.setHex(0xf4f6fa);
+      cB.setHex(0xffc99e);
+      const smCol = this._cTmp.copy(cA).lerp(cB, duskW);
+      cA.setHex(0x9eb8df);
+      smCol.lerp(cA, nightW);
+      this._smokePoints.material.uniforms.uTint.value.copy(smCol);
+      if (this._smokeHarmony) {
+        this._smokeHarmony.hex = smCol.getHex();
+        this._smokeHarmony.dusk = +duskW.toFixed(2);
+        this._smokeHarmony.night = +nightW.toFixed(2);
+      }
     }
     this._nightStarK = clamp(starK, 0, 1);
     // Wave 37：同步远海天际 4 座海蚀柱低空沿岸海雾轻纱昼夜色温（正午象牙淡青 -> 黄昏瑰琥珀暖霞 -> 静夜清冽冷银，零显存/对象分配）
@@ -7246,6 +7263,7 @@ export class WorldMap {
       uniforms: {
         uTex: { value: makeSoftParticleTexture() }, // 全局共享贴图，零显存新增
         uPixelRatio: { value: Math.min(typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1, 2) },
+        uTint: { value: new THREE.Color(0xf4f6fa) },
       },
       vertexShader: /* glsl */`
         attribute float aSize;
@@ -7264,6 +7282,7 @@ export class WorldMap {
       `,
       fragmentShader: /* glsl */`
         uniform sampler2D uTex;
+        uniform vec3 uTint;
         varying vec3 vColor;
         varying float vAlpha;
         void main() {
@@ -7271,7 +7290,7 @@ export class WorldMap {
           vec4 tex = texture2D(uTex, gl_PointCoord);
           float a = tex.a * vAlpha;
           if (a <= 0.004) discard;
-          gl_FragColor = vec4(vColor, a);
+          gl_FragColor = vec4(vColor * uTint, a);
         }
       `,
     });
@@ -14542,9 +14561,10 @@ export class WorldMap {
         const p = (this.time * m.speed + m.phase0) % 1;
         const sway = Math.sin(this.time * 1.35 + m.seed + p * 3.8) * (0.10 + p * 0.22);
         const swayZ = Math.cos(this.time * 1.05 + m.seed + p * 3.2) * (0.08 + p * 0.18);
-        pArr[i3] = em.x + p * m.driftX + sway;
+        const windDrift = p * (0.62 + m.driftX * 0.35);
+        pArr[i3] = em.x + windDrift * windDirX + sway;
         pArr[i3 + 1] = em.y + p * em.riseH;
-        pArr[i3 + 2] = em.z + p * m.driftZ + swayZ;
+        pArr[i3 + 2] = em.z + windDrift * windDirZ + p * m.driftZ * 0.35 + swayZ;
         sArr[si] = 0.42 + p * 0.85;
         aArr[si] = Math.sin(p * Math.PI) * em.maxAlpha * dayDim;
       }
@@ -14696,17 +14716,24 @@ export class WorldMap {
     for (const o of this.animated) {
       if (o.kind === 'artifact') {
         if (!o.mesh.visible) continue;
+        // Wave 47：基于地块坐标 (x*0.7 + y*1.1) 协调宝物悬浮起伏、初相旋角与星芒闪烁波相位（零每帧分配）
+        const wavePh = o.x * 0.7 + o.y * 1.1;
+        if (!o.mesh.userData._waveSpinSeeded) {
+          o.mesh.rotation.y = wavePh % (Math.PI * 2);
+          o.mesh.userData._waveSpinSeeded = true;
+          o.mesh.userData.wavePhase = +wavePh.toFixed(3);
+        }
         const hoverBoost = (this._hoveredObj === o) ? 0.11 : 0;
-        o.mesh.position.y = o.baseY + 0.15 + hoverBoost + Math.sin(this.time * 2 + o.x) * 0.12;
+        o.mesh.position.y = o.baseY + 0.15 + hoverBoost + Math.sin(this.time * 2.1 + wavePh) * 0.115;
         o.mesh.rotation.y += dt * (this._hoveredObj === o ? 2.6 : 1.5);
         if (o.mesh.userData.artifactHalo) {
-          const ap = 0.5 + 0.5 * Math.sin(this.time * 2.8 + o.x * 1.1 + o.y * 0.9);
+          const ap = 0.5 + 0.5 * Math.sin(this.time * 2.65 + wavePh);
           o.mesh.userData.artifactHalo.material.opacity = 0.46 + ap * 0.36;
           o.mesh.userData.artifactHalo.scale.setScalar(0.95 + ap * 0.11);
         }
         if (o.mesh.userData.glintSprite) {
           const gs = o.mesh.userData.glintSprite;
-          const gl = Math.pow(Math.max(0, Math.sin(this.time * 1.9 + o.x * 1.5 + o.y * 2.1)), 6);
+          const gl = Math.pow(Math.max(0, Math.sin(this.time * 1.9 + wavePh)), 6);
           gs.material.opacity = 0.16 + gl * 0.66;
           gs.scale.setScalar(0.46 + gl * 0.52);
         }
@@ -14784,13 +14811,20 @@ export class WorldMap {
         }
       } else if (o.kind === 'pickup') {
         if (!o.mesh.visible) continue;
+        // Wave 47：基于地块坐标 (x*0.7 + y*1.1) 协调资源拾取物起伏、初相旋转与鎏金星芒闪烁波（相邻宝箱/资源呈自然波浪律动，零每帧分配）
+        const wavePh = o.x * 0.7 + o.y * 1.1;
+        if (!o.mesh.userData._waveSpinSeeded) {
+          o.mesh.rotation.y = wavePh % (Math.PI * 2);
+          o.mesh.userData._waveSpinSeeded = true;
+          o.mesh.userData.wavePhase = +wavePh.toFixed(3);
+        }
         o.mesh.rotation.y += dt * 0.85;
         if (this._hoveredObj !== o && !(this._hoverRestoring && this._hoverRestoring.has(o))) {
-          o.mesh.position.y = o.baseY + Math.sin(this.time * 2.1 + o.x * 1.3 + o.y * 0.9) * 0.032;
+          o.mesh.position.y = o.baseY + Math.sin(this.time * 2.1 + wavePh) * 0.036;
         }
         if (o.mesh.userData.glintSprite) {
           const gs = o.mesh.userData.glintSprite;
-          const gl = Math.pow(Math.max(0, Math.sin(this.time * 1.85 + o.x * 1.7 + o.y * 2.3)), 8);
+          const gl = Math.pow(Math.max(0, Math.sin(this.time * 1.85 + wavePh)), 8);
           gs.material.opacity = 0.08 + gl * 0.62;
           gs.scale.setScalar(0.28 + gl * 0.54);
         }

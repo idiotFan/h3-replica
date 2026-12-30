@@ -2664,6 +2664,9 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       if (boxHitRect(px, py, atlasObeliskCartoucheRect)) sc -= 120;
       if (px < 112 && py > H - 46) sc -= 120; // 避让左下比例尺
       if (px > W - 64 && py > H - 64) sc -= 120; // 避让右下罗盘玫瑰
+      for (let vi = 0; vi < atlasOceanVignettes.length; vi++) {
+        if (Math.hypot(px - atlasOceanVignettes[vi].x, py - atlasOceanVignettes[vi].y) < 24) sc -= 120;
+      }
       for (let pi = 0; pi < atlasHeroIndexPips.length; pi++) {
         const ep = atlasHeroIndexPips[pi];
         if (Math.hypot(px - (ep.x + ep.w * 0.5), py - (ep.y + ep.h * 0.5)) < rPip * 2.4) sc -= 90;
@@ -3323,6 +3326,13 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
           if (hitRect(cx0, cy0, atlasObeliskCartoucheRect)) sc -= 120;
           if (cx0 < 112 && cy0 > H - 46) sc -= 120;
           if (cx0 > W - 64 && cy0 > H - 64) sc -= 120;
+          for (let vi = 0; vi < atlasOceanVignettes.length; vi++) {
+            if (Math.hypot(cx0 - atlasOceanVignettes[vi].x, cy0 - atlasOceanVignettes[vi].y) < 24) sc -= 120;
+          }
+          for (let hi = 0; hi < atlasHeroIndexPips.length; hi++) {
+            const hp = atlasHeroIndexPips[hi];
+            if (Math.hypot(cx0 - (hp.x + hp.w * 0.5), cy0 - (hp.y + hp.h * 0.5)) < rNum + 7.5) sc -= 140;
+          }
           for (const ep of atlasBookmarkIndexPips) {
             if (Math.hypot(cx0 - (ep.x + ep.w * 0.5), cy0 - (ep.y + ep.h * 0.5)) < rNum * 2.3) sc -= 90;
           }
@@ -4129,9 +4139,26 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     c.restore();
     atlasObeliskCartoucheDrawn = true;
   }
+  const atlasChromeLayerCount = Math.min(W, H) >= 260 ? (
+    (atlasTitleCartoucheDrawn ? 1 : 0) +
+    (atlasObeliskCartoucheDrawn ? 1 : 0) +
+    (atlasGridIndexDrawn ? 1 : 0) +
+    (scaleBarDrawn ? 1 : 0) +
+    (compassRose8PtDrawn ? 1 : 0) +
+    (atlasOceanVignettesDrawn > 0 ? 1 : 0) +
+    (atlasCastleCrestDrawn ? 1 : 0) +
+    (atlasHeroChevronDrawn ? 1 : 0) +
+    (atlasHeroIndexPipsDrawn ? 1 : 0) +
+    (atlasBookmarkIndexPipsDrawn ? 1 : 0) +
+    (atlasGrailSealDrawn ? 1 : 0) +
+    (atlasEnemyThreatDrawn ? 1 : 0) +
+    (atlasFilterHighlightCount > 0 ? 1 : 0) +
+    (atlasHoverSightlineDrawn ? 1 : 0)
+  ) : 0;
+  const atlasChromeHarmonyLocked = Math.min(W, H) >= 260;
   const atlasLayoutBoxes = Math.min(W, H) >= 260 ? {
-    titleCartouche: atlasTitleCartoucheRect,
-    obeliskCartouche: atlasObeliskCartoucheRect,
+    titleCartouche: atlasTitleCartoucheRect ? { x: atlasTitleCartoucheRect.x - 8, y: atlasTitleCartoucheRect.y, w: atlasTitleCartoucheRect.w + 16, h: atlasTitleCartoucheRect.h } : null,
+    obeliskCartouche: atlasObeliskCartoucheRect ? { x: atlasObeliskCartoucheRect.x - 7, y: atlasObeliskCartoucheRect.y, w: atlasObeliskCartoucheRect.w + 14, h: atlasObeliskCartoucheRect.h } : null,
     scaleBar: scaleBarRect,
     compassRose: { x: Math.round(rcx - rOut * 1.4), y: Math.round(rcy - rOut * 1.4 - 9), w: Math.round(rOut * 2.8), h: Math.round(rOut * 2.8 + 9) },
     oceanGalleons: atlasOceanVignettes.map(v => ({ x: v.x - 16, y: v.y - 14, w: 32, h: 28 })),
@@ -4141,5 +4168,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     gridIndexPlaques,
   } : null;
   c.restore();
-  return { width: W, height: H, subPixelSnapped: true, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasBookmarkIndexPipsDrawn, atlasBookmarkIndexPipCount: atlasBookmarkIndexPips.length, atlasBookmarkIndexPips, atlasDiscoveredCounts, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasActiveFilter, atlasFilterHighlightCount, atlasFilterHighlightPoints, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, subPixelSnapped: true, atlasChromeHarmonyLocked, atlasChromeLayerCount, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasBookmarkIndexPipsDrawn, atlasBookmarkIndexPipCount: atlasBookmarkIndexPips.length, atlasBookmarkIndexPips, atlasDiscoveredCounts, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasActiveFilter, atlasFilterHighlightCount, atlasFilterHighlightPoints, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
