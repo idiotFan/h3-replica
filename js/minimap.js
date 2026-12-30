@@ -153,6 +153,8 @@ export class Minimap {
     this._cachedTrailIntent = null;
     this._lastTerritoryHalos = { player: 0, enemy: 0 };
     this._lastMinePips = { gold: 0, sawmill: 0, ore: 0, owned: 0 };
+    this._lastObeliskStats = { visited: 0, unvisited: 0 };
+    this._lastBossCrownCount = 0;
     this._activePing = null;
     this._lastPingActive = false;
     this.cv.style.cursor = 'grab';
@@ -649,8 +651,10 @@ export class Minimap {
       c.arc(ox, oy, rad, 0, Math.PI * 2);
       c.fill();
     }
-    // 2) 战略目标图标点（圣杯/城堡金蓝菱徽、未参悟奇观星芒、已参悟暗淡圆点、矿场分类宝石点与野怪/宝物清晰区分）
+    // 2) Wave 17：战术图标层级（黑龙熔岩赤金王冠光环、城堡皇家蓝/暗影赤金菱盾、方尖碑未参悟琥珀菱 vs 已参悟青金勾选环、矿场占领/中立彩色宝石点）
     const minePips = { gold: 0, sawmill: 0, ore: 0, owned: 0 };
+    const obStats = { visited: 0, unvisited: 0 };
+    let bossCrownCount = 0;
     for (const o of this.world.objects.values()) {
       const expl = exp && exp[o.x] && exp[o.x][o.y];
       if (expl === false) continue; // 未探索不显示
@@ -658,14 +662,16 @@ export class Minimap {
       if (o.kind === 'enemyHero' && vis && !(vis[o.x] && vis[o.x][o.y])) continue;
       const cx = (o.x + 0.5) * s, cy = (o.y + 0.5) * s;
       if (o.kind === 'castle') {
-        drawDiamond(c, cx, cy, 3.8);
-        c.fillStyle = '#4f9fff';
+        drawDiamond(c, cx, cy, 4.1);
+        c.fillStyle = '#3b82f6';
         c.fill();
         c.strokeStyle = '#fde047';
-        c.lineWidth = 1.0;
+        c.lineWidth = 1.15;
         c.stroke();
+        c.fillStyle = '#dbeafe';
+        c.fillRect(cx - 0.9, cy - 0.9, 1.8, 1.8);
       } else if (o.kind === 'enemyCastle') {
-        // Wave 11：已探明敌方城堡任务目标脉动赤金信标环（严格不透雾）
+        // Wave 11/17：已探明敌方城堡任务目标脉动赤金信标环 + 暗红鎏金菱盾（严格不透雾）
         c.save();
         c.lineWidth = 1.0;
         c.strokeStyle = `rgba(248, 113, 113, ${((1 - radarWave2) * 0.62).toFixed(2)})`;
@@ -673,32 +679,56 @@ export class Minimap {
         c.arc(cx, cy, 4.0 + radarWave2 * 5.8, 0, Math.PI * 2);
         c.stroke();
         c.restore();
-        drawDiamond(c, cx, cy, 3.8);
+        drawDiamond(c, cx, cy, 4.1);
         c.fillStyle = '#dc2626';
         c.fill();
-        c.strokeStyle = 'rgba(0,0,0,0.85)';
-        c.lineWidth = 1.0;
+        c.strokeStyle = '#fca5a5';
+        c.lineWidth = 1.05;
         c.stroke();
+        c.fillStyle = '#450a0a';
+        c.fillRect(cx - 0.85, cy - 0.85, 1.7, 1.7);
       } else if (o.kind === 'monster' && o.data.boss) {
-        // 黑龙巢穴动态雷达警示脉冲双环（仅已探索可见，绝不透雾）
+        // Wave 17：黑龙终局巢穴脉动熔岩赤金王冠光环 + 双频警示波（仅已探索可见，绝不透雾）
+        bossCrownCount++;
+        const crownPulse = 0.5 + 0.5 * Math.sin(now / 360);
         c.save();
-        c.lineWidth = 1.15;
-        c.strokeStyle = `rgba(248, 113, 113, ${((1 - radarWave1) * 0.78).toFixed(2)})`;
+        const bg = c.createRadialGradient(cx, cy, 1.5, cx, cy, 9.2 + crownPulse * 2.0);
+        bg.addColorStop(0, `rgba(255, 72, 24, ${(0.42 + crownPulse * 0.16).toFixed(2)})`);
+        bg.addColorStop(0.55, `rgba(220, 38, 38, ${(0.20 + crownPulse * 0.10).toFixed(2)})`);
+        bg.addColorStop(1, 'rgba(220, 38, 38, 0)');
+        c.fillStyle = bg;
+        c.beginPath(); c.arc(cx, cy, 9.2 + crownPulse * 2.0, 0, Math.PI * 2); c.fill();
+        // 熔岩赤金六芒王冠锯齿环
+        const crR = 5.4 + crownPulse * 0.75;
+        c.strokeStyle = `rgba(251, 146, 60, ${(0.68 + crownPulse * 0.28).toFixed(2)})`;
+        c.lineWidth = 1.05;
         c.beginPath();
-        c.arc(cx, cy, 4.2 + radarWave1 * 7.8, 0, Math.PI * 2);
+        c.arc(cx, cy, crR, 0, Math.PI * 2);
         c.stroke();
-        c.lineWidth = 0.85;
-        c.strokeStyle = `rgba(253, 224, 71, ${((1 - radarWave2) * 0.52).toFixed(2)})`;
+        c.strokeStyle = '#fde047';
+        c.lineWidth = 0.9;
         c.beginPath();
-        c.arc(cx, cy, 4.0 + radarWave2 * 6.4, 0, Math.PI * 2);
+        for (let ci = 0; ci < 6; ci++) {
+          const ca = (ci / 6) * Math.PI * 2 - Math.PI / 2;
+          c.moveTo(cx + Math.cos(ca) * (crR - 0.3), cy + Math.sin(ca) * (crR - 0.3));
+          c.lineTo(cx + Math.cos(ca) * (crR + 2.0), cy + Math.sin(ca) * (crR + 2.0));
+        }
+        c.stroke();
+        // 扩散雷达警示波
+        c.lineWidth = 1.1;
+        c.strokeStyle = `rgba(248, 113, 113, ${((1 - radarWave1) * 0.76).toFixed(2)})`;
+        c.beginPath();
+        c.arc(cx, cy, 4.4 + radarWave1 * 8.0, 0, Math.PI * 2);
         c.stroke();
         c.restore();
-        drawDiamond(c, cx, cy, 4.0);
-        c.fillStyle = '#ff2222';
+        drawDiamond(c, cx, cy, 4.2);
+        c.fillStyle = '#ef233c';
         c.fill();
         c.strokeStyle = '#fde047';
-        c.lineWidth = 1.0;
+        c.lineWidth = 1.15;
         c.stroke();
+        c.fillStyle = '#fef08a';
+        c.fillRect(cx - 0.85, cy - 0.85, 1.7, 1.7);
       } else if (o.kind === 'landmark') {
         const lk = o.data.landmark;
         const done = !!(o.data.visited || o.data.cleared || o.data.claimed);
@@ -724,24 +754,49 @@ export class Minimap {
           c.strokeStyle = 'rgba(0,0,0,0.85)';
           c.lineWidth = 0.9;
           c.stroke();
+        } else if (lk === 'obelisk') {
+          // Wave 17：远古方尖碑清晰双态区分——已参悟（静谧青金光环 + 精致勾选 ✓）vs 未参悟（脉动琥珀金菱徽 + 琥珀信标环）
+          if (done) {
+            obStats.visited++;
+            c.save();
+            c.fillStyle = 'rgba(14, 116, 144, 0.88)';
+            c.beginPath(); c.arc(cx, cy, 3.2, 0, Math.PI * 2); c.fill();
+            c.strokeStyle = '#67e8f9';
+            c.lineWidth = 0.95;
+            c.stroke();
+            c.strokeStyle = '#fef08a';
+            c.lineWidth = 1.05;
+            c.lineCap = 'round'; c.lineJoin = 'round';
+            c.beginPath();
+            c.moveTo(cx - 1.4, cy + 0.1);
+            c.lineTo(cx - 0.3, cy + 1.2);
+            c.lineTo(cx + 1.6, cy - 1.2);
+            c.stroke();
+            c.restore();
+          } else {
+            obStats.unvisited++;
+            c.save();
+            c.lineWidth = 1.0;
+            c.strokeStyle = `rgba(251, 191, 36, ${((1 - radarWave1) * 0.72).toFixed(2)})`;
+            c.beginPath();
+            c.arc(cx, cy, 3.3 + radarWave1 * 5.0, 0, Math.PI * 2);
+            c.stroke();
+            c.restore();
+            drawDiamond(c, cx, cy, 3.35);
+            c.fillStyle = '#f59e0b';
+            c.fill();
+            c.strokeStyle = '#fef08a';
+            c.lineWidth = 0.9;
+            c.stroke();
+          }
         } else if (done) {
           c.fillStyle = 'rgba(148,163,184,0.68)';
           c.beginPath();
           c.arc(cx, cy, 1.55, 0, Math.PI * 2);
           c.fill();
         } else {
-          const isMajorPoi = lk === 'obelisk' || lk === 'shrine' || lk === 'dragon_utopia' ||
+          const isMajorPoi = lk === 'shrine' || lk === 'dragon_utopia' ||
             lk === 'vault' || lk === 'library' || lk === 'university' || lk === 'seer_hut' || lk === 'mana_vortex';
-          // Wave 11：已探明未参悟远古方尖碑青金任务目标脉动信标环（引导圣杯主线探索，严守不透雾）
-          if (lk === 'obelisk') {
-            c.save();
-            c.lineWidth = 0.95;
-            c.strokeStyle = `rgba(56, 189, 248, ${((1 - radarWave1) * 0.64).toFixed(2)})`;
-            c.beginPath();
-            c.arc(cx, cy, 3.4 + radarWave1 * 4.8, 0, Math.PI * 2);
-            c.stroke();
-            c.restore();
-          }
           drawStar4(c, cx, cy, isMajorPoi ? 3.4 : 2.7, isMajorPoi ? 1.3 : 1.05);
           c.fillStyle = lk === 'dragon_utopia' ? '#fbbf24' : (isMajorPoi ? '#22d3ee' : '#34d399');
           c.fill();
@@ -754,7 +809,7 @@ export class Minimap {
         c.fillStyle = '#c084fc';
         c.fill();
       } else if (o.kind === 'mine') {
-        // Wave 14：已探索矿场分类彩色宝石标点（金矿暖金 / 伐木场松绿 / 矿石坑钢蓝；已占领外嵌皇家蓝控权光环）
+        // Wave 14/17：已探索矿场分类彩色宝石标点（金矿暖金 / 伐木场松绿 / 矿石坑钢蓝；已占领外嵌皇家蓝控权光环 vs 中立典藏暗金细框）
         const mk = o.data?.mine || 'gold';
         if (mk === 'gold') minePips.gold++;
         else if (mk === 'sawmill') minePips.sawmill++;
@@ -763,10 +818,16 @@ export class Minimap {
         const fillCol = mk === 'sawmill' ? '#34d399' : (mk === 'ore' ? '#7dd3fc' : '#fbbf24');
         const coreCol = mk === 'sawmill' ? '#d1fae5' : (mk === 'ore' ? '#e0f2fe' : '#fef3c7');
         if (o.data?.owned) {
-          c.strokeStyle = 'rgba(96, 165, 250, 0.92)';
-          c.lineWidth = 1.05;
+          c.strokeStyle = 'rgba(96, 165, 250, 0.96)';
+          c.lineWidth = 1.2;
           c.beginPath();
-          c.arc(cx, cy, 3.85, 0, Math.PI * 2);
+          c.arc(cx, cy, 4.0, 0, Math.PI * 2);
+          c.stroke();
+        } else {
+          c.strokeStyle = 'rgba(243, 203, 104, 0.42)';
+          c.lineWidth = 0.75;
+          c.beginPath();
+          c.arc(cx, cy, 3.65, 0, Math.PI * 2);
           c.stroke();
         }
         drawDiamond(c, cx, cy, 2.85);
@@ -786,6 +847,8 @@ export class Minimap {
       }
     }
     this._lastMinePips = minePips;
+    this._lastObeliskStats = obStats;
+    this._lastBossCrownCount = bossCrownCount;
     // Wave 9/13：小地图战略地标/城堡/黑龙巢穴悬停柔光聚焦环（平滑渐显渐隐过渡，清晰交互反馈且不阻断点击/拖拽平移）
     let activeHoverTag = null;
     let validHoverNow = false;
@@ -1326,25 +1389,85 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     else if (e.dx === 1) { c.moveTo(x1 + off, y0); c.lineTo(x1 + off, y1); }
   }
   c.stroke();
-  // 5) 分类矿场彩色宝石点与城堡战略点
-  let mineCount = 0;
+  // 5) Wave 17：战略战术图标全层级同源渲染（黑龙熔岩赤金王冠光环、城堡皇家/敌堡菱盾、方尖碑已参悟青金勾选 vs 未参悟琥珀菱、占领/中立彩色矿场宝石点）
+  let mineCount = 0, bossCrownCount = 0, obVisited = 0, obUnvisited = 0;
   if (world.objects) {
     for (const o of world.objects.values()) {
       if (exp && !opts.revealAll && !(exp[o.x] && exp[o.x][o.y])) continue;
       if (o.kind === 'enemyHero' && vis && !(vis[o.x] && vis[o.x][o.y])) continue;
       const cx = (o.x + 0.5) * sx, cy = (o.y + 0.5) * sy;
       if (o.kind === 'castle' || o.kind === 'enemyCastle') {
-        drawDiamond(c, cx, cy, Math.max(4.5, s * 0.72));
-        c.fillStyle = o.kind === 'castle' ? '#4f9fff' : '#dc2626';
+        const isP = o.kind === 'castle';
+        drawDiamond(c, cx, cy, Math.max(4.8, s * 0.76));
+        c.fillStyle = isP ? '#3b82f6' : '#dc2626';
         c.fill();
-        c.strokeStyle = '#fde047'; c.lineWidth = 1.2; c.stroke();
+        c.strokeStyle = isP ? '#fde047' : '#fca5a5';
+        c.lineWidth = 1.35; c.stroke();
+        c.fillStyle = isP ? '#dbeafe' : '#450a0a';
+        c.fillRect(cx - s * 0.14, cy - s * 0.14, s * 0.28, s * 0.28);
+      } else if (o.kind === 'monster' && o.data?.boss) {
+        bossCrownCount++;
+        const rHalo = Math.max(10, s * 1.65);
+        const bg = c.createRadialGradient(cx, cy, s * 0.2, cx, cy, rHalo);
+        bg.addColorStop(0, 'rgba(255, 72, 24, 0.48)');
+        bg.addColorStop(0.55, 'rgba(220, 38, 38, 0.24)');
+        bg.addColorStop(1, 'rgba(220, 38, 38, 0)');
+        c.fillStyle = bg;
+        c.beginPath(); c.arc(cx, cy, rHalo, 0, Math.PI * 2); c.fill();
+        const crR = Math.max(6.8, s * 1.05);
+        c.strokeStyle = 'rgba(251, 146, 60, 0.85)';
+        c.lineWidth = 1.3;
+        c.beginPath(); c.arc(cx, cy, crR, 0, Math.PI * 2); c.stroke();
+        c.strokeStyle = '#fde047';
+        c.lineWidth = 1.1;
+        c.beginPath();
+        for (let ci = 0; ci < 6; ci++) {
+          const ca = (ci / 6) * Math.PI * 2 - Math.PI / 2;
+          c.moveTo(cx + Math.cos(ca) * (crR - 0.5), cy + Math.sin(ca) * (crR - 0.5));
+          c.lineTo(cx + Math.cos(ca) * (crR + Math.max(2.6, s * 0.35)), cy + Math.sin(ca) * (crR + Math.max(2.6, s * 0.35)));
+        }
+        c.stroke();
+        drawDiamond(c, cx, cy, Math.max(5.0, s * 0.78));
+        c.fillStyle = '#ef233c'; c.fill();
+        c.strokeStyle = '#fde047'; c.lineWidth = 1.35; c.stroke();
+      } else if (o.kind === 'landmark' && o.data?.landmark === 'obelisk') {
+        const done = !!(o.data.visited || o.data.cleared || o.data.claimed);
+        if (done) {
+          obVisited++;
+          const rOb = Math.max(4.2, s * 0.58);
+          c.fillStyle = 'rgba(14, 116, 144, 0.90)';
+          c.beginPath(); c.arc(cx, cy, rOb, 0, Math.PI * 2); c.fill();
+          c.strokeStyle = '#67e8f9'; c.lineWidth = 1.2; c.stroke();
+          c.strokeStyle = '#fef08a'; c.lineWidth = 1.35;
+          c.lineCap = 'round'; c.lineJoin = 'round';
+          c.beginPath();
+          c.moveTo(cx - rOb * 0.45, cy + rOb * 0.05);
+          c.lineTo(cx - rOb * 0.08, cy + rOb * 0.42);
+          c.lineTo(cx + rOb * 0.50, cy - rOb * 0.38);
+          c.stroke();
+        } else {
+          obUnvisited++;
+          drawDiamond(c, cx, cy, Math.max(4.2, s * 0.62));
+          c.fillStyle = '#f59e0b'; c.fill();
+          c.strokeStyle = '#fef08a'; c.lineWidth = 1.15; c.stroke();
+        }
       } else if (o.kind === 'mine') {
         mineCount++;
         const mk = o.data?.mine || 'gold';
-        drawDiamond(c, cx, cy, Math.max(3.2, s * 0.52));
+        const rM = Math.max(3.4, s * 0.54);
+        if (o.data?.owned) {
+          c.strokeStyle = 'rgba(96, 165, 250, 0.95)';
+          c.lineWidth = 1.4;
+          c.beginPath(); c.arc(cx, cy, rM * 1.45, 0, Math.PI * 2); c.stroke();
+        } else {
+          c.strokeStyle = 'rgba(243, 203, 104, 0.46)';
+          c.lineWidth = 0.9;
+          c.beginPath(); c.arc(cx, cy, rM * 1.32, 0, Math.PI * 2); c.stroke();
+        }
+        drawDiamond(c, cx, cy, rM);
         c.fillStyle = mk === 'sawmill' ? '#34d399' : (mk === 'ore' ? '#7dd3fc' : '#fbbf24');
         c.fill();
-        c.strokeStyle = 'rgba(10,12,18,0.85)'; c.lineWidth = 0.9; c.stroke();
+        c.strokeStyle = 'rgba(10,12,18,0.85)'; c.lineWidth = 0.95; c.stroke();
       }
     }
   }
@@ -1376,5 +1499,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   c.fillStyle = 'rgba(246, 220, 152, 0.36)';
   c.fill();
   c.restore();
-  return { width: W, height: H, territoryCount, mineCount, coastEdges: coastEdges.length };
+  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, coastEdges: coastEdges.length };
 }
