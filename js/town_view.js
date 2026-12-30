@@ -408,7 +408,7 @@ export function renderTownPanorama(state) {
 
   return `
   <div class="town-pano-wrap" data-week-event="${wkId || 'none'}" title="${txt.wrapTitle}">
-    <svg viewBox="0 0 880 176" class="town-pano-svg" data-week-event="${wkId || 'none'}" preserveAspectRatio="xMidYMid slice">
+    <svg viewBox="0 0 880 176" shape-rendering="geometricPrecision" class="town-pano-svg" data-week-event="${wkId || 'none'}" preserveAspectRatio="xMidYMid slice">
       <defs>
         <style>
           .pano-clouds-back { animation: tpCloudSlow 34s ease-in-out infinite alternate; }
@@ -440,6 +440,7 @@ export function renderTownPanorama(state) {
           .pano-firefly-b { animation: tpFireflyB 7.8s ease-in-out infinite alternate; }
           .pano-roof-sheen { animation: tpRoofSheen 4.8s ease-in-out infinite alternate; }
           .pano-node { cursor: pointer; outline: none; transform-box: fill-box; transform-origin: center bottom; transition: transform .22s cubic-bezier(.22,1,.36,1), filter .22s ease, opacity .22s ease; }
+          .pano-node.ghost { opacity: .50; filter: grayscale(.34) saturate(.72); }
           .pano-node .pano-hover-ring { opacity: 0; transition: opacity .22s ease, stroke-width .22s ease; pointer-events: none; }
           .pano-node.built:hover, .pano-node.built:focus-visible { transform: translateY(-2.2px); filter: brightness(1.16) drop-shadow(0 0 3.5px rgba(255,248,205,.88)) drop-shadow(0 0 9.5px ${theme.hoverGlow}); }
           .pano-node.ghost:hover, .pano-node.ghost:focus-visible { transform: translateY(-1.8px); opacity: .86; filter: grayscale(.06) drop-shadow(0 0 3.5px rgba(255,244,186,.80)) drop-shadow(0 0 8.5px ${theme.hoverGlow}); }
@@ -814,8 +815,8 @@ export function renderTownPanorama(state) {
         <line x1="204" y1="114" x2="204" y2="150" stroke="#5c4326" stroke-width="1.6"/>
         <polygon points="151,115 193,89 235,115" fill="#991b1b" stroke="#450a0a" stroke-width="1.3"/>
         <line x1="153" y1="115" x2="233" y2="115" stroke="#f5c542" stroke-width="1" opacity="0.55"/>
-        <circle class="pano-lantern-breath" cx="172.5" cy="124" r="10.5" fill="url(#${pid}-win-glow)" opacity="${hasTavern ? '0.88' : '0.2'}" pointer-events="none"/>
-        <circle class="pano-lantern-breath" style="animation-delay:.9s" cx="213.5" cy="124" r="10.5" fill="url(#${pid}-win-glow)" opacity="${hasTavern ? '0.88' : '0.2'}" pointer-events="none"/>
+        ${hasTavern ? `<circle class="pano-lantern-breath" cx="172.5" cy="124" r="10.5" fill="url(#${pid}-win-glow)" opacity="0.88" pointer-events="none"/>
+        <circle class="pano-lantern-breath" style="animation-delay:.9s" cx="213.5" cy="124" r="10.5" fill="url(#${pid}-win-glow)" opacity="0.88" pointer-events="none"/>` : ''}
         <rect x="168" y="120" width="9" height="8" rx="1" fill="#fde047" stroke="#78350f" stroke-width="0.55"/>
         <rect x="209" y="120" width="9" height="8" rx="1" fill="#fde047" stroke="#78350f" stroke-width="0.55"/>
         <g class="pano-mullions" stroke="#78350f" stroke-width="0.6" opacity="0.76" pointer-events="none">
@@ -1035,10 +1036,9 @@ export function renderTownPanorama(state) {
         <rect x="794" y="84" width="14" height="32" fill="#57534e" stroke="#292524" stroke-width="1.2"/>
         <polygon points="741,115 781,94 821,115" fill="#3f3f46" stroke="#18181b" stroke-width="1.3"/>
         ${hasSmith ? `<polygon class="pano-roof-sheen" points="745,114 781,95.5 774,114" fill="url(#${pid}-slate-sheen)" pointer-events="none"/>` : ''}
-        <circle cx="779" cy="141" r="20" fill="url(#${pid}-forge-glow)" class="pano-furnace-glow" opacity="${hasSmith ? '0.84' : '0.26'}"/>
-        <path d="M766,150 V132 A13,12 0 0,1 792,132 V150 Z" fill="#c2410c" stroke="#451a03" stroke-width="1"/>
-        <ellipse cx="779" cy="143" rx="9" ry="6.2" fill="#fb923c" class="pano-furnace-core" filter="url(#${pid}-glow)"/>
-        <ellipse cx="779" cy="144" rx="5.5" ry="3.8" fill="#fef08a" class="pano-furnace-core"/>
+        ${hasSmith ? `<circle cx="779" cy="141" r="20" fill="url(#${pid}-forge-glow)" class="pano-furnace-glow" opacity="0.84"/>` : ''}
+        <path d="M766,150 V132 A13,12 0 0,1 792,132 V150 Z" fill="${hasSmith ? '#c2410c' : '#44403c'}" stroke="#451a03" stroke-width="1"/>
+        ${hasSmith ? '<ellipse cx="779" cy="143" rx="9" ry="6.2" fill="#fb923c" class="pano-furnace-core" filter="url(#' + pid + '-glow)"/><ellipse cx="779" cy="144" rx="5.5" ry="3.8" fill="#fef08a" class="pano-furnace-core"/>' : '<ellipse cx="779" cy="143" rx="8" ry="5.2" fill="#57534e" opacity="0.72"/>'}
         ${hasSmith ? '<g class="pano-forge-spark" fill="#fde047" pointer-events="none"><circle cx="775" cy="136" r="1.2"/><circle cx="783" cy="134" r="1.0"/><circle cx="779" cy="131" r="1.1"/></g>' : ''}
         ${hasSmith ? `<g class="pano-smoke" pointer-events="none"><circle cx="801" cy="77" r="5" fill="#e7e5e4" fill-opacity="0.50"/><circle cx="807" cy="67" r="7.5" fill="#d6d3d1" fill-opacity="0.34"/></g>
         <g class="pano-chimney-sparks" pointer-events="none">
