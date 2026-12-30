@@ -32,6 +32,8 @@ const _TMP_VEC = new THREE.Vector3();
 const _PARTICLE_COL_TARGET = new THREE.Color();
 const _CLICK_CORE_WHITE = new THREE.Color(0xffffff);
 const _BOAT_DUMMY = new THREE.Object3D();
+const _ZERO_XZ = { x: 0, z: 0 };
+const _EMPTY_ARR = [];
 
 // ---------- Wave 5 风格化奇幻植被 / 驿道 / 飞鹰程序化雕塑几何辅助 ----------
 function makeGnarledTrunkGeo(rTop, rBot, height, radialSegs = 7, flareAmp = 0.28) {
@@ -1166,7 +1168,14 @@ export class WorldMap {
     this._celebrationPool = [];      // Wave 20：零分配预热池化胜利庆典光柱与星辉爆发
     this._celebrationCursor = 0;
     this._lastCelebrationBurst = null;
-    this._horizonSeaStacks = [];     // Wave 20：远海天际 4 座风化海蚀柱礁岛
+    this._horizonSeaStacks = [];     // Wave 20/37：远海天际 4 座风化海蚀柱礁岛与低空海雾轻纱
+    this._seaStackMistMat = null;
+    this._seaStackMistHarmony = null;
+    this._causewayTileSet = null;    // Wave 37：临水石拱堤道/石桥地块 O(1) 查询集合
+    this._singleHeroArr = [null];
+    this._bossKey = null;
+    this._bossKeyX = -1;
+    this._bossKeyY = -1;
     this._stepDustPool = [];         // Wave 21：零分配预热池化生态着色英雄马蹄扬尘
     this._stepDustCursor = 0;
     this._lastStepDust = null;
@@ -1568,12 +1577,11 @@ export class WorldMap {
     if (this._seaStackFoamMat?.uniforms?.uSurfTint) {
       this._seaStackFoamMat.uniforms.uSurfTint.value.copy(this._surfTintCol);
     }
-    this._surfHarmony = {
-      surfTintHex: this._surfTintCol.getHex(),
-      surfAlphaMul: +surfAlphaMul.toFixed(3),
-      boatRippleHex: this._boatRippleMat?.uniforms?.uSurfTint?.value?.getHex() ?? null,
-      pierFoamHex: this._pierFoamMat?.uniforms?.uSurfTint?.value?.getHex() ?? null,
-    };
+    if (!this._surfHarmony) this._surfHarmony = { surfTintHex: 0, surfAlphaMul: 1, boatRippleHex: null, pierFoamHex: null };
+    this._surfHarmony.surfTintHex = this._surfTintCol.getHex();
+    this._surfHarmony.surfAlphaMul = +surfAlphaMul.toFixed(3);
+    this._surfHarmony.boatRippleHex = this._boatRippleMat?.uniforms?.uSurfTint?.value?.getHex() ?? null;
+    this._surfHarmony.pierFoamHex = this._pierFoamMat?.uniforms?.uSurfTint?.value?.getHex() ?? null;
     // Wave 27：昼夜天云与流云地影和谐调色（正午象牙暖白云+清冷日影 -> 黄昏琥珀蜜桃晚霞云+紫金柔影 -> 静夜银靛薄霭+地影洁净归零）
     const cloudOp = (a.cloud + (b.cloud - a.cloud) * k) * 0.56;
     cA.set(a.cloudC ?? 0xffffff); cB.set(b.cloudC ?? 0xffffff);
@@ -1595,12 +1603,11 @@ export class WorldMap {
     // Wave 13/27：白昼/黄昏流云地影强度（正午 1.0 清朗、黄昏 0.58 紫金柔化、入夜严格归零零暗斑）
     const shMul = (a.shadowOpMul ?? 1) + ((b.shadowOpMul ?? 1) - (a.shadowOpMul ?? 1)) * k;
     this._sunShadowStrength = clamp(shMul * (starK > 0.85 ? 0 : 1), 0, 1);
-    this._cloudPalette = {
-      cloudOp: +cloudOp.toFixed(3),
-      cloudHex: cloudCol.getHex(),
-      shadowHex: this._cloudShadowColor.getHex(),
-      shadowStrength: +this._sunShadowStrength.toFixed(3),
-    };
+    if (!this._cloudPalette) this._cloudPalette = { cloudOp: 0, cloudHex: 0, shadowHex: 0, shadowStrength: 0 };
+    this._cloudPalette.cloudOp = +cloudOp.toFixed(3);
+    this._cloudPalette.cloudHex = cloudCol.getHex();
+    this._cloudPalette.shadowHex = this._cloudShadowColor.getHex();
+    this._cloudPalette.shadowStrength = +this._sunShadowStrength.toFixed(3);
     if (this._cloudShadows) this._updateCloudShadows(0);
     // Wave 28：高海拔雪山日照金山（黄昏瑰金余晖）与静夜月霜微调（零显存增量，严守 e2e9 _veg 迷雾对齐）
     cA.set(a.snowC ?? 0xe2ecf6); cB.set(b.snowC ?? 0xe2ecf6);
@@ -1620,12 +1627,11 @@ export class WorldMap {
     if (this._alpineSnowPoints?.material?.uniforms?.uTint) {
       this._alpineSnowPoints.material.uniforms.uTint.value.copy(this._alpineFlurryTint);
     }
-    this._alpineHarmony = {
-      snowHex: snowCol.getHex(),
-      snowEmissiveHex: this._alpineSnowEmCol.getHex(),
-      snowEmissiveI: +snowEmI.toFixed(3),
-      flurryTintHex: this._alpineFlurryTint.getHex(),
-    };
+    if (!this._alpineHarmony) this._alpineHarmony = { snowHex: 0, snowEmissiveHex: 0, snowEmissiveI: 0, flurryTintHex: 0 };
+    this._alpineHarmony.snowHex = snowCol.getHex();
+    this._alpineHarmony.snowEmissiveHex = this._alpineSnowEmCol.getHex();
+    this._alpineHarmony.snowEmissiveI = +snowEmI.toFixed(3);
+    this._alpineHarmony.flurryTintHex = this._alpineFlurryTint.getHex();
     if (this.animated) this._syncLighthouseBeams();
     if (this._flowerMats) {
       const flDim = 1.0 - duskGlow * 0.45;
@@ -1708,7 +1714,29 @@ export class WorldMap {
       this._coveCausticMat.uniforms.uAlpha.value = cAlpha;
       this._coveCausticMat.uniforms.uDusk.value = duskW;
       this._coveCausticMat.uniforms.uNight.value = nightW;
-      this._coveCausticHarmony = { hex: cCol.getHex(), alpha: +cAlpha.toFixed(3), dusk: +duskW.toFixed(2), night: +nightW.toFixed(2) };
+      if (!this._coveCausticHarmony) this._coveCausticHarmony = { hex: 0, alpha: 0, dusk: 0, night: 0 };
+      this._coveCausticHarmony.hex = cCol.getHex();
+      this._coveCausticHarmony.alpha = +cAlpha.toFixed(3);
+      this._coveCausticHarmony.dusk = +duskW.toFixed(2);
+      this._coveCausticHarmony.night = +nightW.toFixed(2);
+    }
+    // Wave 37：同步远海天际 4 座海蚀柱低空沿岸海雾轻纱昼夜色温（正午象牙淡青 -> 黄昏瑰琥珀暖霞 -> 静夜清冽冷银，零显存/对象分配）
+    if (this._seaStackMistMat) {
+      const duskW = clamp(duskGlow * (1.0 - starK * 0.85), 0, 1);
+      const nightW = clamp(starK, 0, 1);
+      cA.setHex(0xe6f9ff);
+      cB.setHex(0xffbfa0);
+      const mCol = this._cTmp.copy(cA).lerp(cB, duskW);
+      cA.setHex(0xaec6df);
+      mCol.lerp(cA, nightW);
+      this._seaStackMistMat.color.copy(mCol);
+      const mOp = 0.28 + duskW * 0.06 - nightW * 0.04;
+      this._seaStackMistMat.opacity = mOp;
+      if (!this._seaStackMistHarmony) this._seaStackMistHarmony = { hex: 0, opacity: 0, dusk: 0, night: 0 };
+      this._seaStackMistHarmony.hex = mCol.getHex();
+      this._seaStackMistHarmony.opacity = +mOp.toFixed(3);
+      this._seaStackMistHarmony.dusk = +duskW.toFixed(2);
+      this._seaStackMistHarmony.night = +nightW.toFixed(2);
     }
     // Wave 10：荒野旅人营火暖琥珀地光与跃动火晕（白昼微暖，黄昏与静夜熠熠生辉）
     if (this._campfirePoolMat) {
@@ -1724,8 +1752,12 @@ export class WorldMap {
         : 0;
     }
     if (this.bossLairLight && this.bossPos) {
-      const bossKey = `${this.bossPos.x},${this.bossPos.y}`;
-      const bossAlive = !!this.objects.get(bossKey)?.data?.boss;
+      if (this._bossKeyX !== this.bossPos.x || this._bossKeyY !== this.bossPos.y) {
+        this._bossKeyX = this.bossPos.x;
+        this._bossKeyY = this.bossPos.y;
+        this._bossKey = key(this.bossPos.x, this.bossPos.y);
+      }
+      const bossAlive = !!this.objects.get(this._bossKey)?.data?.boss;
       const bossSeen = this.fogFree || !!(this.explored && this.explored[this.bossPos.x]?.[this.bossPos.y]);
       this.bossLairLight.intensity = (bossAlive && bossSeen)
         ? (1.55 + duskGlow * 1.35 + Math.sin(this.time * 3.1) * 0.44)
@@ -3327,7 +3359,7 @@ export class WorldMap {
     }
   }
 
-  /** Wave 21：在英雄疾驰踏过的已探索陆地格发射生态着色马蹄微尘烟团（道路金赭/森林苔雾/荒原沙尘/龙域余烬，水格与未探索迷雾严格跳过，geoΔ=0, texΔ=0） */
+  /** Wave 21/37：在英雄疾驰踏过的已探索陆地格发射生态着色马蹄微尘烟团（石拱堤道清脆浅灰白石灰岩微光/道路金赭/森林苔雾/荒原沙尘/龙域余烬，水格与未探索迷雾严格跳过，geoΔ=0, texΔ=0） */
   spawnStepDust(gx, gy) {
     if (!this.inBounds(gx, gy) || !this.scene) return false;
     const tType = this.type?.[gx]?.[gy];
@@ -3335,48 +3367,61 @@ export class WorldMap {
     if (!this.showcaseMode && this.explored && !(this.explored[gx]?.[gy])) return false;
     if (!this._stepDustPool || !this._stepDustPool.length) this._initStepDustPool();
 
+    const tk = key(gx, gy);
+    const isStoneBridge = !!(this._causewayTileSet && this._causewayTileSet.has(tk));
     const isVolcanic = !!(this.bossPos && Math.hypot(gx - this.bossPos.x, gy - this.bossPos.y) < 5.5);
-    const isRoad = !!(this.pathTiles && this.pathTiles.has(key(gx, gy)));
+    const isRoad = !!(this.pathTiles && this.pathTiles.has(tk));
     let nearSea = false;
-    if (!isRoad && tType !== 'forest') {
+    if (!isStoneBridge && !isRoad && tType !== 'forest') {
       nearSea = this.type?.[gx - 1]?.[gy] === 'water' || this.type?.[gx + 1]?.[gy] === 'water'
         || this.type?.[gx]?.[gy - 1] === 'water' || this.type?.[gx]?.[gy + 1] === 'water';
     }
     let colHex = 0xdfc98a;
+    let glintHex = 0xdfc98a;
     let biomeTag = 'plains';
-    if (isVolcanic) {
-      colHex = 0xd96b38; biomeTag = 'volcanic';
+    if (isStoneBridge) {
+      colHex = 0xe8e4db; glintHex = 0xf7f5ee; biomeTag = 'limestone';
+    } else if (isVolcanic) {
+      colHex = 0xd96b38; glintHex = colHex; biomeTag = 'volcanic';
     } else if (this.scenario === 'ashen') {
-      colHex = 0xc49566; biomeTag = 'waste';
+      colHex = 0xc49566; glintHex = colHex; biomeTag = 'waste';
     } else if (isRoad) {
-      colHex = 0xeed28e; biomeTag = 'road';
+      colHex = 0xeed28e; glintHex = colHex; biomeTag = 'road';
     } else if (tType === 'forest') {
-      colHex = 0xa3d48c; biomeTag = 'forest';
+      colHex = 0xa3d48c; glintHex = colHex; biomeTag = 'forest';
     } else if (nearSea) {
-      colHex = 0xe5cfa0; biomeTag = 'sand';
+      colHex = 0xe5cfa0; glintHex = colHex; biomeTag = 'sand';
     }
 
-    const w = this.tileWorld(gx, gy);
+    const wx = (gx - MW / 2 + 0.5) * TILE;
+    const wy = this.tileH[gx][gy];
+    const wz = (gy - MH / 2 + 0.5) * TILE;
     for (let k = 0; k < 2; k++) {
       const slot = this._stepDustPool[this._stepDustCursor++ % this._stepDustPool.length];
       const ang = rand(0, Math.PI * 2);
-      const offR = k === 0 ? rand(0.06, 0.22) : rand(0.14, 0.30);
-      slot.mat.color.setHex(colHex);
-      slot.mesh.position.set(w.x + Math.cos(ang) * offR, w.y + 0.14 + k * 0.05, w.z + Math.sin(ang) * offR);
+      const offR = isStoneBridge
+        ? (k === 0 ? rand(0.04, 0.16) : rand(0.08, 0.22))
+        : (k === 0 ? rand(0.06, 0.22) : rand(0.14, 0.30));
+      slot.mat.color.setHex(k === 1 ? glintHex : colHex);
+      slot.mesh.position.set(
+        wx + Math.cos(ang) * offR,
+        wy + (isStoneBridge ? 0.16 : 0.14) + k * (isStoneBridge ? 0.06 : 0.05),
+        wz + Math.sin(ang) * offR
+      );
       slot.mesh.rotation.set(0.28, rand(0, Math.PI * 2), 0);
-      slot.vx = Math.cos(ang) * rand(0.22, 0.48);
-      slot.vy = rand(0.58, 0.92);
-      slot.vz = Math.sin(ang) * rand(0.22, 0.48);
-      slot.startSc = k === 0 ? 0.28 : 0.24;
-      slot.endSc = isRoad ? 0.92 : 0.80;
-      slot.baseOp = isVolcanic ? 0.58 : (isRoad ? 0.54 : 0.46);
-      slot.maxLife = k === 0 ? 0.56 : 0.48;
+      slot.vx = Math.cos(ang) * (isStoneBridge ? rand(0.28, 0.56) : rand(0.22, 0.48));
+      slot.vy = isStoneBridge ? rand(0.74, 1.08) : rand(0.58, 0.92);
+      slot.vz = Math.sin(ang) * (isStoneBridge ? rand(0.28, 0.56) : rand(0.22, 0.48));
+      slot.startSc = isStoneBridge ? (k === 0 ? 0.22 : 0.16) : (k === 0 ? 0.28 : 0.24);
+      slot.endSc = isStoneBridge ? (k === 0 ? 0.78 : 0.60) : (isRoad ? 0.92 : 0.80);
+      slot.baseOp = isStoneBridge ? (k === 0 ? 0.62 : 0.68) : (isVolcanic ? 0.58 : (isRoad ? 0.54 : 0.46));
+      slot.maxLife = isStoneBridge ? (k === 0 ? 0.44 : 0.36) : (k === 0 ? 0.56 : 0.48);
       slot.life = slot.maxLife;
       slot.mesh.scale.setScalar(slot.startSc);
       slot.mat.opacity = slot.baseOp * 0.45;
       slot.mesh.visible = true;
     }
-    this._lastStepDust = { x: gx, y: gy, color: colHex, biome: biomeTag };
+    this._lastStepDust = { x: gx, y: gy, color: colHex, glintColor: glintHex, biome: biomeTag, isStoneBridge };
     return true;
   }
 
@@ -6365,6 +6410,18 @@ export class WorldMap {
       `,
     });
     this._seaStackFoamMat = foamMat;
+    // Wave 37：远海海蚀柱基底缓漂低空沿岸海雾轻纱共享材质（100% 复用共享 _sparkleDiscGeo + makeSoftParticleTexture -> geoΔ=0, texΔ=0）
+    const mistMat = new THREE.MeshBasicMaterial({
+      map: makeSoftParticleTexture(),
+      color: 0xe6f9ff,
+      transparent: true,
+      opacity: 0.28,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      depthTest: true,
+      fog: true,
+    });
+    this._seaStackMistMat = mistMat;
     const WATER_Y = -0.52;
     // 严格坐落于可玩格 [-40..40] 与外海帆船航道 [-52..52] 之外，绝不与迷雾或商船碰撞
     const specs = [
@@ -6373,6 +6430,11 @@ export class WorldMap {
       { x:  55.0, z: -44.0, scale: 1.44, rotY: 3.30, phase: 3.4, volcanic: true  }, // 东北龙域玄武海蚀柱
       { x: -56.0, z: -38.0, scale: 1.32, rotY: 4.85, phase: 5.0, volcanic: false }, // 西北寒风礁柱
     ];
+    const mistConfigs = [
+      { rad: 2.05, baseY: 0.74, sx: 3.6, sz: 2.6, tiltX: 0.14, tiltZ:  0.06, speed:  0.11, phaseOff: 0.3 },
+      { rad: 2.35, baseY: 1.26, sx: 3.2, sz: 2.3, tiltX: 0.22, tiltZ: -0.08, speed: -0.09, phaseOff: 2.4 },
+      { rad: 1.88, baseY: 0.98, sx: 2.9, sz: 2.1, tiltX: 0.18, tiltZ:  0.05, speed:  0.08, phaseOff: 4.5 },
+    ];
     for (const sp of specs) {
       const grp = new THREE.Group();
       const rock = new THREE.Mesh(this._seaStackRockGeo, sp.volcanic ? volRockMat : rockMat);
@@ -6380,11 +6442,36 @@ export class WorldMap {
       const foam = new THREE.Mesh(this._seaStackFoamGeo, foamMat);
       foam.position.y = 0.05;
       grp.add(rock, cap, foam);
+      const mistWisps = [];
+      for (let wi = 0; wi < mistConfigs.length; wi++) {
+        const mc = mistConfigs[wi];
+        const wMesh = new THREE.Mesh(this._sparkleDiscGeo, mistMat);
+        const ph = sp.phase + mc.phaseOff;
+        wMesh.position.set(Math.cos(ph) * mc.rad, mc.baseY, Math.sin(ph) * mc.rad);
+        wMesh.rotation.set(mc.tiltX, -ph * 0.65, mc.tiltZ);
+        wMesh.scale.set(mc.sx, 1, mc.sz);
+        wMesh.castShadow = false;
+        wMesh.receiveShadow = false;
+        wMesh.frustumCulled = false;
+        wMesh.renderOrder = 4;
+        grp.add(wMesh);
+        mistWisps.push({
+          mesh: wMesh,
+          rad: mc.rad,
+          baseY: mc.baseY,
+          sx: mc.sx,
+          sz: mc.sz,
+          tiltX: mc.tiltX,
+          tiltZ: mc.tiltZ,
+          speed: mc.speed,
+          phase: ph,
+        });
+      }
       grp.position.set(sp.x, WATER_Y, sp.z);
       grp.rotation.y = sp.rotY;
       grp.scale.setScalar(sp.scale);
       this.scene.add(grp);
-      this._horizonSeaStacks.push({ grp, foam, phase: sp.phase, x: sp.x, z: sp.z });
+      this._horizonSeaStacks.push({ grp, foam, mistWisps, phase: sp.phase, x: sp.x, z: sp.z, scale: sp.scale });
     }
   }
 
@@ -6656,6 +6743,7 @@ export class WorldMap {
   buildRoadCauseways() {
     this._veg = this._veg || [];
     this._causewayTiles = [];
+    this._causewayTileSet = new Set();
     if (!this.pathTiles || !this.pathTiles.size) return;
 
     const card4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -6712,6 +6800,7 @@ export class WorldMap {
           usedFlank.add(fk);
           causewaySpots.push({ x: rx, y: ry, dx, dy });
           this._causewayTiles.push({ x: rx, y: ry, dx, dy, kind: 'causeway' });
+          this._causewayTileSet.add(pk);
         }
         continue; // 临水格不叠加非水矮石墙，杜绝拐角堆叠
       }
@@ -6753,6 +6842,7 @@ export class WorldMap {
             if (diagWater) {
               causewaySpots.push({ x: rx, y: ry, dx, dy });
               this._causewayTiles.push({ x: rx, y: ry, dx, dy, kind: 'causeway' });
+              this._causewayTileSet.add(pk);
             } else {
               parapetSpots.push({ x: rx, y: ry, dx, dy, kind: 'roadside' });
               this._causewayTiles.push({ x: rx, y: ry, dx, dy, kind: 'parapet' });
@@ -10174,11 +10264,18 @@ export class WorldMap {
     this._caravelHaloMat = null;
     this._horizonSeaStacks = null;
     this._seaStackFoamMat = null;
+    this._seaStackMistMat = null;
+    this._seaStackMistHarmony = null;
     this._boatRippleMesh = null;
     this._boatRippleMat = null;
     this._surfHarmony = null;
     this._surfTintCol = null;
     this._causewayTiles = null;
+    this._causewayTileSet = null;
+    this._bossKey = null;
+    this._bossKeyX = -1;
+    this._bossKeyY = -1;
+    if (this._singleHeroArr) this._singleHeroArr[0] = null;
     this._bridgeCurrentMat = null;
     this._bridgeCurrentMesh = null;
     this._bridgeCurrentCount = 0;
@@ -11230,19 +11327,27 @@ export class WorldMap {
     if (this._cloudShadows) this._updateCloudShadows(0);
   }
 
+  /** Wave 37：零每帧闭包分配的世界坐标探索态查询辅助 */
+  _isExploredLand(wx, wz) {
+    const tx = Math.floor(wx / TILE + MW / 2);
+    const ty = Math.floor(wz / TILE + MH / 2);
+    if (!this.inBounds(tx, ty)) return false;
+    if (this.type?.[tx]?.[ty] === 'water') return false;
+    return this.showcaseMode || !this.explored || !!(this.explored[tx] && this.explored[tx][ty]);
+  }
+  _isExploredWorld(wx, wz) {
+    if (this.showcaseMode || !this.explored) return true;
+    const tx = Math.floor(wx / TILE + MW / 2);
+    const ty = Math.floor(wz / TILE + MH / 2);
+    return this.inBounds(tx, ty) && !!(this.explored[tx] && this.explored[tx][ty]);
+  }
+
   /** Wave 13：更新晴空流云地形投影（逐顶点贴合地形且严守低于迷雾层 +0.048 < +0.12、未探索区自动隐匿、入夜平滑归零） */
   _updateCloudShadows(dt) {
     if (!this._cloudShadows || !this._cloudShadows.length) return;
     const sunK = this._sunShadowStrength ?? 0;
     const limitX = MW * TILE * 0.5 + 12;
     const limitZ = MH * TILE * 0.5 + 12;
-    const isExploredLand = (wx, wz) => {
-      const tx = Math.floor(wx / TILE + MW / 2);
-      const ty = Math.floor(wz / TILE + MH / 2);
-      if (!this.inBounds(tx, ty)) return false;
-      if (this.type?.[tx]?.[ty] === 'water') return false;
-      return this.showcaseMode || !this.explored || !!(this.explored[tx] && this.explored[tx][ty]);
-    };
     for (let i = 0; i < this._cloudShadows.length; i++) {
       const cs = this._cloudShadows[i];
       if (dt > 0) {
@@ -11260,11 +11365,11 @@ export class WorldMap {
       // 采样中心与四象限探索陆地覆盖率，全在未探索迷雾/远海下立即隐匿（杜绝任何透雾）
       const hx = cs.sx * 0.30, hz = cs.sz * 0.30;
       let explHits = 0;
-      if (isExploredLand(cs.x, cs.z)) explHits += 2;
-      if (isExploredLand(cs.x - hx, cs.z - hz)) explHits++;
-      if (isExploredLand(cs.x + hx, cs.z - hz)) explHits++;
-      if (isExploredLand(cs.x - hx, cs.z + hz)) explHits++;
-      if (isExploredLand(cs.x + hx, cs.z + hz)) explHits++;
+      if (this._isExploredLand(cs.x, cs.z)) explHits += 2;
+      if (this._isExploredLand(cs.x - hx, cs.z - hz)) explHits++;
+      if (this._isExploredLand(cs.x + hx, cs.z - hz)) explHits++;
+      if (this._isExploredLand(cs.x - hx, cs.z + hz)) explHits++;
+      if (this._isExploredLand(cs.x + hx, cs.z + hz)) explHits++;
       const targetFog = explHits > 0 ? Math.min(1, explHits / 4) : 0;
       cs.fogFade = dt > 0 ? THREE.MathUtils.lerp(cs.fogFade, targetFog, Math.min(1, dt * 3.5)) : targetFog;
       // 地图边缘柔化淡出，防止穿界突兀跳变
@@ -12094,7 +12199,7 @@ export class WorldMap {
       }
     }
     if (this._hoverRestoring && this._hoverRestoring.size) {
-      for (const ro of [...this._hoverRestoring]) {
+      for (const ro of this._hoverRestoring) {
         if (!ro?.mesh) { this._hoverRestoring.delete(ro); continue; }
         let done = true;
         if (ro._hoverBaseScale) {
@@ -12120,8 +12225,11 @@ export class WorldMap {
       const qtx = activeQ ? (qg.targetX ?? qg.x) : -1;
       const qty = activeQ ? (qg.targetY ?? qg.y) : -1;
       if (activeQ && this.inBounds(qtx, qty)) {
-        const qw = this.tileWorld(qtx, qty);
-        this._queuedGoalMesh.position.set(qw.x, qw.y, qw.z);
+        this._queuedGoalMesh.position.set(
+          (qtx - MW / 2 + 0.5) * TILE,
+          this.tileH[qtx][qty],
+          (qty - MH / 2 + 0.5) * TILE
+        );
         this._queuedGoalMesh.visible = true;
         const qu = this._queuedGoalMesh.userData;
         if (qu.diamond) {
@@ -12309,7 +12417,7 @@ export class WorldMap {
         cc.mesh.scale.setScalar(sc);
       }
     }
-    // Wave 20：远海海蚀柱基底海浪白沫轻柔呼吸（零每帧分配）
+    // Wave 20/37：远海海蚀柱基底海浪白沫轻柔呼吸 + 低空沿岸海雾轻纱缓漂（零每帧分配）
     if (this._seaStackFoamMat?.uniforms?.uTime) {
       this._seaStackFoamMat.uniforms.uTime.value = this.time;
     }
@@ -12318,6 +12426,20 @@ export class WorldMap {
         const st = this._horizonSeaStacks[si];
         const wv = 0.5 + 0.5 * Math.sin(this.time * 1.45 + st.phase);
         st.foam.scale.setScalar(0.96 + wv * 0.12);
+        if (st.mistWisps) {
+          for (let wi = 0; wi < st.mistWisps.length; wi++) {
+            const mw = st.mistWisps[wi];
+            const ang = this.time * mw.speed + mw.phase;
+            const br = 0.92 + 0.12 * Math.sin(this.time * 0.42 + mw.phase * 1.3);
+            mw.mesh.position.set(
+              Math.cos(ang) * mw.rad,
+              mw.baseY + Math.sin(this.time * 0.52 + mw.phase) * 0.16,
+              Math.sin(ang) * mw.rad
+            );
+            mw.mesh.rotation.set(mw.tiltX, -ang * 0.65, mw.tiltZ);
+            mw.mesh.scale.set(mw.sx * br, 1, mw.sz * (1.96 - br));
+          }
+        }
       }
     }
     if (this.stars?.visible && this.stars.material?.uniforms?.uTime) {
@@ -12360,12 +12482,6 @@ export class WorldMap {
     }
     if (this._cloudShadows) this._updateCloudShadows(dt);
     // 蝴蝶与高空盘旋雄鹰（严格受战争迷雾遮蔽：飞越未探索迷雾上空自动隐匿）
-    const isExploredWorld = (wx, wz) => {
-      if (this.showcaseMode || !this.explored) return true;
-      const tx = Math.floor(wx / TILE + MW / 2);
-      const ty = Math.floor(wz / TILE + MH / 2);
-      return this.inBounds(tx, ty) && !!(this.explored[tx] && this.explored[tx][ty]);
-    };
     // Wave 34：日间阳光草甸蝴蝶（黎明/正午于已探索草地/林间翩跹；黄昏优雅低飞渐隐归巢，入夜严格隐匿交棒林间萤火虫；严守 waterButterflyLeak=0 & fogLeak=0）
     if (this.butterflies) {
       const dgB = clamp(this._duskGlow ?? 0, 0, 1);
@@ -12404,7 +12520,7 @@ export class WorldMap {
         const px = (u.cx ?? 0) + Math.cos(a) * u.r;
         const pz = (u.cz ?? 0) + Math.sin(a) * u.r;
         const py = u.h + Math.sin(this.time * 0.75 + u.ph) * 0.72;
-        bd.visible = isExploredWorld(px, pz);
+        bd.visible = this._isExploredWorld(px, pz);
         if (!bd.visible) continue;
         bd.position.set(px, py, pz);
         // 切线速度方向 (-sin(a)*dir, cos(a)*dir) 对齐 +Z 鹰首，同时倾侧翼面模拟高空热气流盘旋
@@ -12439,7 +12555,7 @@ export class WorldMap {
         const gx = Math.floor(px / TILE + MW / 2);
         const gy = Math.floor(pz / TILE + MH / 2);
         const overWater = !this.inBounds(gx, gy) || this.type[gx]?.[gy] === 'water';
-        if (!overWater && !isExploredWorld(px, pz)) {
+        if (!overWater && !this._isExploredWorld(px, pz)) {
           sg.visible = false;
           continue;
         }
@@ -12755,12 +12871,13 @@ export class WorldMap {
       const focus = (camera && camera.position)
         || (typeof window !== 'undefined' && window.__game?.getCamTarget?.())
         || this.heroMesh?.position
-        || { x: 0, z: 0 };
+        || _ZERO_XZ;
       let nearBossLair = false;
       if (this.bossPos) {
-        const bw = this.tileWorld(this.bossPos.x, this.bossPos.y);
+        const bwx = (this.bossPos.x - MW / 2 + 0.5) * TILE;
+        const bwz = (this.bossPos.y - MH / 2 + 0.5) * TILE;
         const bossExpl = this.showcaseMode || !this.explored || !!(this.explored[this.bossPos.x]?.[this.bossPos.y]);
-        if (bossExpl && Math.hypot(focus.x - bw.x, focus.z - bw.z) < 22) nearBossLair = true;
+        if (bossExpl && Math.hypot(focus.x - bwx, focus.z - bwz) < 22) nearBossLair = true;
       }
       const activeMode = (this.weatherMode === 'embers' || nearBossLair)
         ? 'embers'
@@ -13435,8 +13552,14 @@ export class WorldMap {
     // Wave 22：敌方领主脚下赤琥珀威胁共鸣光环（可见出雾且距任意我方英雄或城堡 <= 8 格时爆发脉动赤琥珀警戒波，零每帧分配）
     this._enemyThreatCount = 0;
     if (this._enemyThreatRings && this._enemyThreatRings.length) {
-      const ehs = this.enemyHeroes || [];
-      const pHeroes = (this.playerHeroes && this.playerHeroes.length) ? this.playerHeroes : (this.hero ? [this.hero] : []);
+      const ehs = this.enemyHeroes || _EMPTY_ARR;
+      let pHeroes = _EMPTY_ARR;
+      if (this.playerHeroes && this.playerHeroes.length) {
+        pHeroes = this.playerHeroes;
+      } else if (this.hero) {
+        this._singleHeroArr[0] = this.hero;
+        pHeroes = this._singleHeroArr;
+      }
       for (let ri = 0; ri < this._enemyThreatRings.length; ri++) {
         const slot = this._enemyThreatRings[ri];
         const eh = ehs[ri];

@@ -110,6 +110,8 @@ const BIOME_PALETTES = {
   },
 };
 const SIZE = 168;
+const px0 = v => Math.round(v);
+const px05 = v => Math.round(v) + 0.5;
 
 function drawDiamond(c, x, y, r) {
   c.beginPath();
@@ -132,69 +134,79 @@ function drawStar4(c, x, y, rOut, rIn) {
   c.closePath();
 }
 
-/** Wave 14/26：古制图师黄铜雕花取景器角括视野框（紧凑小地图与展开战略沙盘同源：超柔 0.08 暖金内晕 + 暗墨托底 + 双倒角鎏金 L 形取景角括 + 中点微刻度 + 角铆高光） */
+/** Wave 14/26/37：古制图师黄铜雕花取景器角括视野框（紧凑小地图与展开战略沙盘同源：半像素级像素对齐 + 超柔 0.08 暖金内晕 + 暗墨托底 + 双倒角鎏金 L 形取景角括 + 中点微刻度 + 角铆高光） */
 function drawGildedViewfinder(c, vx, vy, vw, vh, expanded = false) {
-  const bLen = expanded
-    ? Math.min(18, Math.max(9, vw * 0.28, vh * 0.28))
-    : Math.min(8.2, vw * 0.30, vh * 0.32);
-  const midX = vx + vw * 0.5;
-  const midY = vy + vh * 0.5;
+  const xL = px0(vx);
+  const yT = px0(vy);
+  const xR = px0(vx + vw);
+  const yB = px0(vy + vh);
+  const rW = Math.max(4, xR - xL);
+  const rH = Math.max(4, yB - yT);
+  const x05 = xL + 0.5, y05 = yT + 0.5;
+  const w05 = Math.max(3, rW - 1), h05 = Math.max(3, rH - 1);
+  const bLen = px0(expanded
+    ? Math.min(18, Math.max(9, rW * 0.28, rH * 0.28))
+    : Math.min(8, rW * 0.30, rH * 0.32));
+  const midX = px05(xL + rW * 0.5);
+  const midY = px05(yT + rH * 0.5);
   c.save();
-  // 1) 极柔暖金黄铜视野内晕 (alpha 0.08) + 精致微细辅助引导框
+  // 1) 极柔暖金黄铜视野内晕 (alpha 0.08) + 半像素级锐利微细辅助引导框
   c.fillStyle = 'rgba(253, 224, 130, 0.08)';
-  c.fillRect(vx, vy, vw, vh);
+  c.fillRect(xL, yT, rW, rH);
   c.strokeStyle = 'rgba(243, 203, 104, 0.16)';
-  c.lineWidth = expanded ? 3.2 : 2.6;
-  c.strokeRect(vx, vy, vw, vh);
-  c.strokeStyle = 'rgba(24, 16, 8, 0.52)';
-  c.lineWidth = expanded ? 1.2 : 1.0;
-  c.strokeRect(vx + 0.4, vy + 0.4, vw - 0.8, vh - 0.8);
-  c.strokeStyle = 'rgba(250, 222, 138, 0.32)';
-  c.lineWidth = expanded ? 0.85 : 0.65;
-  c.strokeRect(vx + 0.5, vy + 0.5, vw - 1, vh - 1);
-  // 2) 四边中点制图师微刻准线
-  const tickIn = expanded ? 4.2 : 2.3;
-  c.strokeStyle = 'rgba(254, 240, 178, 0.64)';
-  c.lineWidth = expanded ? 1.05 : 0.85;
+  c.lineWidth = expanded ? 3.0 : 2.0;
+  c.strokeRect(expanded ? x05 : xL, expanded ? y05 : yT, expanded ? w05 : rW, expanded ? h05 : rH);
+  c.strokeStyle = 'rgba(24, 16, 8, 0.54)';
+  c.lineWidth = 1.0;
+  c.strokeRect(x05, y05, w05, h05);
+  c.strokeStyle = 'rgba(250, 222, 138, 0.34)';
+  c.lineWidth = 1.0;
+  if (w05 > 2 && h05 > 2) {
+    c.strokeRect(x05 + 1, y05 + 1, w05 - 2, h05 - 2);
+  }
+  // 2) 四边中点制图师半像素级锐利微刻准线
+  const tickIn = expanded ? 4 : 2;
+  c.strokeStyle = 'rgba(254, 240, 178, 0.66)';
+  c.lineWidth = 1.0;
   c.beginPath();
-  c.moveTo(midX, vy - 0.4); c.lineTo(midX, vy + tickIn);
-  c.moveTo(midX, vy + vh + 0.4); c.lineTo(midX, vy + vh - tickIn);
-  c.moveTo(vx - 0.4, midY); c.lineTo(vx + tickIn, midY);
-  c.moveTo(vx + vw + 0.4, midY); c.lineTo(vx + vw - tickIn, midY);
+  c.moveTo(midX, yT); c.lineTo(midX, yT + tickIn + 1);
+  c.moveTo(midX, yB); c.lineTo(midX, yB - tickIn - 1);
+  c.moveTo(xL, midY); c.lineTo(xL + tickIn + 1, midY);
+  c.moveTo(xR, midY); c.lineTo(xR - tickIn - 1, midY);
   c.stroke();
 
   const traceBrackets = (inset = 0) => {
-    const x0 = vx + inset, y0 = vy + inset;
-    const x1 = vx + vw - inset, y1 = vy + vh - inset;
-    const bl = Math.max(3.2, bLen - inset * 1.2);
+    const bx0 = xL + inset + 0.5, by0 = yT + inset + 0.5;
+    const bx1 = xR - inset - 0.5, by1 = yB - inset - 0.5;
+    const bl = Math.max(3, bLen - inset);
     c.beginPath();
-    c.moveTo(x0, y0 + bl); c.lineTo(x0, y0); c.lineTo(x0 + bl, y0);
-    c.moveTo(x1 - bl, y0); c.lineTo(x1, y0); c.lineTo(x1, y0 + bl);
-    c.moveTo(x1, y1 - bl); c.lineTo(x1, y1); c.lineTo(x1 - bl, y1);
-    c.moveTo(x0 + bl, y1); c.lineTo(x0, y1); c.lineTo(x0, y1 - bl);
+    c.moveTo(bx0, by0 + bl); c.lineTo(bx0, by0); c.lineTo(bx0 + bl, by0);
+    c.moveTo(bx1 - bl, by0); c.lineTo(bx1, by0); c.lineTo(bx1, by0 + bl);
+    c.moveTo(bx1, by1 - bl); c.lineTo(bx1, by1); c.lineTo(bx1 - bl, by1);
+    c.moveTo(bx0 + bl, by1); c.lineTo(bx0, by1); c.lineTo(bx0, by1 - bl);
   };
   c.lineCap = 'square';
   c.lineJoin = 'miter';
   // 暗墨描边托底（在雪山、沙滩、海面与暗雾上皆清晰锐利）
   traceBrackets(0);
   c.strokeStyle = 'rgba(12, 10, 6, 0.86)';
-  c.lineWidth = expanded ? 3.8 : 2.8;
+  c.lineWidth = expanded ? 3.5 : 2.8;
   c.stroke();
   // 精锻鎏金黄铜取景角括主体
   traceBrackets(0);
   c.strokeStyle = '#f0c456';
-  c.lineWidth = expanded ? 2.1 : 1.55;
+  c.lineWidth = expanded ? 2.0 : 1.5;
   c.stroke();
-  // 内侧流金倒角微高光丝
-  traceBrackets(expanded ? 1.25 : 0.95);
-  c.strokeStyle = 'rgba(255, 248, 212, 0.70)';
-  c.lineWidth = expanded ? 0.85 : 0.65;
+  // 内侧流金倒角微高光丝（半像素对齐 1px 锐线）
+  traceBrackets(1);
+  c.strokeStyle = 'rgba(255, 248, 212, 0.68)';
+  c.lineWidth = 1.0;
   c.stroke();
-  // 四角黄铜铆钉高光点
-  const rSz = expanded ? 2.2 : 1.7;
+  // 四角黄铜铆钉高光点（整像素锐利居中）
+  const rSz = 2;
   c.fillStyle = '#fff8dc';
-  for (const [cx, cy] of [[vx, vy], [vx + vw, vy], [vx + vw, vy + vh], [vx, vy + vh]]) {
-    c.fillRect(cx - rSz * 0.5, cy - rSz * 0.5, rSz, rSz);
+  for (const [cx, cy] of [[xL, yT], [xR - rSz, yT], [xR - rSz, yB - rSz], [xL, yB - rSz]]) {
+    c.fillRect(cx, cy, rSz, rSz);
   }
   c.restore();
 }
@@ -283,6 +295,7 @@ export class Minimap {
     this.getViewTile = getViewTile || null;
     if (this.world && this.getViewTile) this.world._minimapViewTile = this.getViewTile;
     this._lastViewfinderDrawn = false;
+    this._subPixelSnapped = true;
     this._dragging = false;
     this._hoverObj = null;
     this._hoverTile = null;
@@ -584,10 +597,10 @@ export class Minimap {
 
     // 6) 复古羊皮纸海图暗角、淡雅航海罗盘纬线 + 边角微雕风向罗盘花与海图比例尺（位于强制远海边框，绝不遮挡陆地/城堡/按钮）
     c.strokeStyle = 'rgba(245, 224, 176, 0.06)';
-    c.lineWidth = 0.7;
+    c.lineWidth = 1.0;
     c.beginPath();
     for (let g = 1; g < 4; g++) {
-      const p = (SIZE / 4) * g;
+      const p = px05((SIZE / 4) * g);
       c.moveTo(p, 0); c.lineTo(p, SIZE);
       c.moveTo(0, p); c.lineTo(SIZE, p);
     }
@@ -618,42 +631,43 @@ export class Minimap {
     c.textBaseline = 'middle';
     c.fillText('N', rcx, rcy - 10.6);
 
-    // 6c) 左下角淡金古海图微比例尺（位于强制外海边，零干扰）
-    const sx0 = 6.5, sy0 = SIZE - 6.5;
-    c.strokeStyle = 'rgba(246, 220, 152, 0.30)';
-    c.lineWidth = 0.9;
+    // 6c) 左下角淡金古海图微比例尺（位于强制外海边，半像素级精准对齐零干扰）
+    const sx0 = px05(6), sy0 = px05(SIZE - 7);
+    c.strokeStyle = 'rgba(246, 220, 152, 0.34)';
+    c.lineWidth = 1.0;
     c.beginPath();
-    c.moveTo(sx0, sy0 - 2.2); c.lineTo(sx0, sy0); c.lineTo(sx0 + 18, sy0); c.lineTo(sx0 + 18, sy0 - 2.2);
-    c.moveTo(sx0 + 9, sy0 - 1.6); c.lineTo(sx0 + 9, sy0);
+    c.moveTo(sx0, sy0 - 2.5); c.lineTo(sx0, sy0); c.lineTo(sx0 + 18, sy0); c.lineTo(sx0 + 18, sy0 - 2.5);
+    c.moveTo(sx0 + 9, sy0 - 2.0); c.lineTo(sx0 + 9, sy0);
     c.stroke();
 
-    // 6d) Wave 12：典藏羊皮纸海图内框鎏金细线与四边罗盘经纬微刻度（自动避让左上角「沙盘 T」按钮区）
-    c.strokeStyle = 'rgba(243, 203, 104, 0.22)';
-    c.lineWidth = 0.75;
+    // 6d) Wave 12/37：典藏羊皮纸海图内框鎏金细线与四边半像素级锐利罗盘经纬微刻度（自动避让左上角「沙盘 T」按钮区）
+    c.strokeStyle = 'rgba(243, 203, 104, 0.24)';
+    c.lineWidth = 1.0;
     c.strokeRect(1.5, 1.5, SIZE - 3, SIZE - 3);
-    c.strokeStyle = 'rgba(246, 220, 152, 0.30)';
-    c.lineWidth = 0.7;
+    c.strokeStyle = 'rgba(246, 220, 152, 0.32)';
+    c.lineWidth = 1.0;
     c.beginPath();
     for (let k = 14; k <= SIZE - 14; k += 14) {
+      const kp = px05(k);
       // 上边（跳过左上角 0..56 沙盘按钮区）
-      if (k > 56) { c.moveTo(k, 1.5); c.lineTo(k, 4.3); }
+      if (k > 56) { c.moveTo(kp, 1.5); c.lineTo(kp, 4.5); }
       // 下边（跳过左下比例尺与右下罗盘角）
-      if (k > 28 && k < SIZE - 26) { c.moveTo(k, SIZE - 1.5); c.lineTo(k, SIZE - 4.3); }
+      if (k > 28 && k < SIZE - 26) { c.moveTo(kp, SIZE - 1.5); c.lineTo(kp, SIZE - 4.5); }
       // 左边（跳过左上按钮区与左下角）
-      if (k > 24 && k < SIZE - 18) { c.moveTo(1.5, k); c.lineTo(4.3, k); }
+      if (k > 24 && k < SIZE - 18) { c.moveTo(1.5, kp); c.lineTo(4.5, kp); }
       // 右边（跳过右下罗盘角）
-      if (k < SIZE - 26) { c.moveTo(SIZE - 1.5, k); c.lineTo(SIZE - 4.3, k); }
+      if (k < SIZE - 26) { c.moveTo(SIZE - 1.5, kp); c.lineTo(SIZE - 4.5, kp); }
     }
     c.stroke();
-    // 6e) Wave 15：典藏羊皮纸海图右上角与左下内隅微雕古金角花（避开左上「沙盘 T」与右下罗盘玫瑰）
-    c.strokeStyle = 'rgba(243, 203, 104, 0.36)';
-    c.lineWidth = 0.9;
+    // 6e) Wave 15/37：典藏羊皮纸海图右上角与左下内隅半像素级锐利古金角花（避开左上「沙盘 T」与右下罗盘玫瑰）
+    c.strokeStyle = 'rgba(243, 203, 104, 0.38)';
+    c.lineWidth = 1.0;
     c.beginPath();
     // 右上角双折鎏金角花
-    c.moveTo(SIZE - 11.5, 2.6); c.lineTo(SIZE - 2.6, 2.6); c.lineTo(SIZE - 2.6, 11.5);
-    c.moveTo(SIZE - 8.2, 4.8); c.lineTo(SIZE - 4.8, 4.8); c.lineTo(SIZE - 4.8, 8.2);
+    c.moveTo(px05(SIZE - 12), 2.5); c.lineTo(px05(SIZE - 3), 2.5); c.lineTo(px05(SIZE - 3), px05(11));
+    c.moveTo(px05(SIZE - 9), 4.5); c.lineTo(px05(SIZE - 5), 4.5); c.lineTo(px05(SIZE - 5), px05(8));
     // 左下角微雕饰角（外包比例尺左端外沿）
-    c.moveTo(2.6, SIZE - 11.5); c.lineTo(2.6, SIZE - 2.6); c.lineTo(11.5, SIZE - 2.6);
+    c.moveTo(2.5, px05(SIZE - 12)); c.lineTo(2.5, px05(SIZE - 3)); c.lineTo(px05(11), px05(SIZE - 3));
     c.stroke();
     c.restore();
   }
@@ -1353,12 +1367,12 @@ export class Minimap {
       c.fillStyle = bg;
       c.fill();
 
-      // 顶部内侧暖金高光细丝 + 鎏金描边
-      c.strokeStyle = 'rgba(255, 240, 192, 0.22)';
-      c.lineWidth = 0.7;
+      // 顶部内侧暖金高光细丝 + 鎏金描边（半像素对齐）
+      c.strokeStyle = 'rgba(255, 240, 192, 0.24)';
+      c.lineWidth = 1.0;
       c.beginPath();
-      c.moveTo(bx + 4, by + 1.1);
-      c.lineTo(bx + pw - 4, by + 1.1);
+      c.moveTo(bx + 4, by + 1.5);
+      c.lineTo(bx + pw - 4, by + 1.5);
       c.stroke();
 
       drawRoundedRectPath(c, bx + 0.5, by + 0.5, pw - 1, ph - 1, 3.8);
@@ -2541,31 +2555,32 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         const hx = (hxT + 0.5) * sx, hy = (hyT + 0.5) * sy;
         const hr = Math.max(5.5, s * 0.78);
         if (Math.min(W, H) >= 260) {
-          const padIn = 7.2;
-          const gap = hr + 3.8;
+          const padIn = 7;
+          const gap = hr + 4;
+          const hxS = px05(hx), hyS = px05(hy);
           c.save();
           c.beginPath();
           c.rect(padIn, padIn, W - padIn * 2, H - padIn * 2);
           c.clip();
-          // 古金经纬十字虚引导细线 (alpha 0.18)
+          // 古金经纬十字虚引导细线 (alpha 0.18，半像素对齐 1px 锐线)
           c.strokeStyle = 'rgba(243, 203, 104, 0.18)';
-          c.lineWidth = 0.9;
-          c.setLineDash([4.5, 4.0]);
+          c.lineWidth = 1.0;
+          c.setLineDash([5, 4]);
           c.beginPath();
-          if (hy - gap > padIn) { c.moveTo(hx, padIn); c.lineTo(hx, hy - gap); }
-          if (hy + gap < H - padIn) { c.moveTo(hx, hy + gap); c.lineTo(hx, H - padIn); }
-          if (hx - gap > padIn) { c.moveTo(padIn, hy); c.lineTo(hx - gap, hy); }
-          if (hx + gap < W - padIn) { c.moveTo(hx + gap, hy); c.lineTo(W - padIn, hy); }
+          if (hyS - gap > padIn) { c.moveTo(hxS, padIn); c.lineTo(hxS, px0(hyS - gap)); }
+          if (hyS + gap < H - padIn) { c.moveTo(hxS, px0(hyS + gap)); c.lineTo(hxS, H - padIn); }
+          if (hxS - gap > padIn) { c.moveTo(padIn, hyS); c.lineTo(px0(hxS - gap), hyS); }
+          if (hxS + gap < W - padIn) { c.moveTo(px0(hxS + gap), hyS); c.lineTo(W - padIn, hyS); }
           c.stroke();
           c.setLineDash([]);
           // 内框经纬轨道上的四向古金微针刻度指针
-          c.strokeStyle = 'rgba(246, 220, 152, 0.58)';
-          c.lineWidth = 1.15;
+          c.strokeStyle = 'rgba(246, 220, 152, 0.62)';
+          c.lineWidth = 1.0;
           c.beginPath();
-          c.moveTo(hx, padIn); c.lineTo(hx, padIn + 4.2);
-          c.moveTo(hx, H - padIn); c.lineTo(hx, H - padIn - 4.2);
-          c.moveTo(padIn, hy); c.lineTo(padIn + 4.2, hy);
-          c.moveTo(W - padIn, hy); c.lineTo(W - padIn - 4.2, hy);
+          c.moveTo(hxS, padIn); c.lineTo(hxS, padIn + 4);
+          c.moveTo(hxS, H - padIn); c.lineTo(hxS, H - padIn - 4);
+          c.moveTo(padIn, hyS); c.lineTo(padIn + 4, hyS);
+          c.moveTo(W - padIn, hyS); c.lineTo(W - padIn - 4, hyS);
           c.stroke();
           c.restore();
           meridianGuidesDrawn = true;
@@ -2891,18 +2906,18 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   rightGrad.addColorStop(0, 'rgba(8, 6, 4, 0.36)'); rightGrad.addColorStop(1, 'rgba(8, 6, 4, 0)');
   c.fillStyle = rightGrad; c.fillRect(W - edgeShade, 0, edgeShade, H);
 
-  c.strokeStyle = 'rgba(20, 14, 8, 0.85)';
-  c.lineWidth = 2.6;
-  c.strokeRect(1.5, 1.5, W - 3, H - 3);
-  c.strokeStyle = 'rgba(243, 203, 104, 0.52)';
-  c.lineWidth = 1.25;
+  c.strokeStyle = 'rgba(20, 14, 8, 0.88)';
+  c.lineWidth = 2.0;
+  c.strokeRect(1, 1, W - 2, H - 2);
+  c.strokeStyle = 'rgba(243, 203, 104, 0.56)';
+  c.lineWidth = 1.0;
   c.strokeRect(2.5, 2.5, W - 5, H - 5);
-  // Wave 23/36：全屏战略沙盘 (>=260px) 内沿黄铜/墨黑交替古典经纬刻度边框轨道与鎏金内发丝线框
+  // Wave 23/36/37：全屏战略沙盘 (>=260px) 半像素级锐利黄铜/墨黑交替古典经纬刻度边框轨道与鎏金内发丝线框
   let degreeTicksDrawn = false;
   let gildedInnerFrameDrawn = false;
-  const cLen = Math.max(12, Math.min(20, W * 0.045));
+  const cLen = px0(Math.max(12, Math.min(20, W * 0.045)));
   if (Math.min(W, H) >= 260) {
-    const bandIn = 3.2, bandThick = 3.8;
+    const bandIn = 3, bandThick = 4;
     const spanStart = 4 + cLen + 2;
     const spanEndW = W - 4 - cLen - 2;
     const spanEndH = H - 4 - cLen - 2;
@@ -2911,49 +2926,55 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     const segH = (spanEndH - spanStart) / segCnt;
     c.save();
     for (let di = 0; di < segCnt; di++) {
-      const col = (di % 2 === 0) ? 'rgba(243, 203, 104, 0.42)' : 'rgba(18, 14, 10, 0.62)';
+      const col = (di % 2 === 0) ? 'rgba(243, 203, 104, 0.44)' : 'rgba(18, 14, 10, 0.64)';
       c.fillStyle = col;
-      // 顶边与底边经度交替刻度带
-      const sx0 = spanStart + di * segW;
-      c.fillRect(sx0, bandIn, segW, bandThick);
-      c.fillRect(sx0, H - bandIn - bandThick, segW, bandThick);
+      // 顶边与底边经度交替刻度带（整像素边界对齐，杜绝接缝渗色）
+      const sx0 = px0(spanStart + di * segW);
+      const sx1 = px0(spanStart + (di + 1) * segW);
+      c.fillRect(sx0, bandIn, Math.max(1, sx1 - sx0), bandThick);
+      c.fillRect(sx0, H - bandIn - bandThick, Math.max(1, sx1 - sx0), bandThick);
       // 左边与右边纬度交替刻度带
-      const sy0 = spanStart + di * segH;
-      c.fillRect(bandIn, sy0, bandThick, segH);
-      c.fillRect(W - bandIn - bandThick, sy0, bandThick, segH);
+      const sy0 = px0(spanStart + di * segH);
+      const sy1 = px0(spanStart + (di + 1) * segH);
+      c.fillRect(bandIn, sy0, bandThick, Math.max(1, sy1 - sy0));
+      c.fillRect(W - bandIn - bandThick, sy0, bandThick, Math.max(1, sy1 - sy0));
     }
-    // 细经纬分隔线 + 每 4 格主子午微突刻度
-    c.strokeStyle = 'rgba(246, 224, 168, 0.46)';
-    c.lineWidth = 0.7;
+    // 细经纬分隔线 + 每 4 格主子午微突刻度（半像素级 1px 锐线）
+    c.strokeStyle = 'rgba(246, 224, 168, 0.48)';
+    c.lineWidth = 1.0;
     c.beginPath();
     for (let di = 0; di <= segCnt; di++) {
-      const major = (di % 4 === 0 && di > 0 && di < segCnt) ? 2.4 : 0;
-      const gx = spanStart + di * segW;
+      const major = (di % 4 === 0 && di > 0 && di < segCnt) ? 3 : 0;
+      const gx = px05(spanStart + di * segW);
       c.moveTo(gx, bandIn); c.lineTo(gx, bandIn + bandThick + major);
       c.moveTo(gx, H - bandIn); c.lineTo(gx, H - bandIn - bandThick - major);
-      const gy = spanStart + di * segH;
+      const gy = px05(spanStart + di * segH);
       c.moveTo(bandIn, gy); c.lineTo(bandIn + bandThick + major, gy);
       c.moveTo(W - bandIn, gy); c.lineTo(W - bandIn - bandThick - major, gy);
     }
     c.stroke();
     c.restore();
-    // Wave 36：展开态 (>=260px) 典藏羊皮纸双重鎏金内发丝线框 + 四边中轴微雕黄铜菱扣（紧凑 168px 严格不触碰）
+    // Wave 36/37：展开态 (>=260px) 典藏羊皮纸半像素级双重鎏金内发丝线框 + 四边中轴微雕黄铜菱扣（紧凑 168px 严格不触碰）
     const innerEdge = bandIn + bandThick;
-    c.strokeStyle = 'rgba(243, 203, 104, 0.46)';
-    c.lineWidth = 0.85;
-    c.strokeRect(innerEdge, innerEdge, W - innerEdge * 2, H - innerEdge * 2);
-    c.strokeStyle = 'rgba(255, 243, 204, 0.24)';
-    c.lineWidth = 0.55;
-    c.strokeRect(innerEdge + 2.2, innerEdge + 2.2, W - (innerEdge + 2.2) * 2, H - (innerEdge + 2.2) * 2);
+    const e1 = innerEdge + 0.5;
+    const e2 = innerEdge + 2.5;
+    c.strokeStyle = 'rgba(243, 203, 104, 0.48)';
+    c.lineWidth = 1.0;
+    c.strokeRect(e1, e1, W - e1 * 2, H - e1 * 2);
+    c.strokeStyle = 'rgba(255, 243, 204, 0.22)';
+    c.lineWidth = 1.0;
+    c.strokeRect(e2, e2, W - e2 * 2, H - e2 * 2);
     c.save();
-    c.fillStyle = 'rgba(243, 203, 104, 0.68)';
-    c.strokeStyle = 'rgba(18, 12, 6, 0.72)';
-    c.lineWidth = 0.55;
+    c.fillStyle = 'rgba(243, 203, 104, 0.70)';
+    c.strokeStyle = 'rgba(18, 12, 6, 0.74)';
+    c.lineWidth = 0.75;
+    const midW = px05(W * 0.5);
+    const midH = px05(H * 0.5);
     const midEdgePts = [
-      [W * 0.5, innerEdge + 1.1],
-      [W * 0.5, H - innerEdge - 1.1],
-      [innerEdge + 1.1, H * 0.5],
-      [W - innerEdge - 1.1, H * 0.5],
+      [midW, innerEdge + 1.5],
+      [midW, H - innerEdge - 1.5],
+      [innerEdge + 1.5, midH],
+      [W - innerEdge - 1.5, midH],
     ];
     for (const [mx, my] of midEdgePts) {
       drawDiamond(c, mx, my, 2.1);
@@ -2963,13 +2984,13 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     degreeTicksDrawn = true;
     gildedInnerFrameDrawn = true;
   } else {
-    c.strokeStyle = 'rgba(246, 220, 152, 0.24)';
-    c.lineWidth = 0.75;
+    c.strokeStyle = 'rgba(246, 220, 152, 0.26)';
+    c.lineWidth = 1.0;
     c.strokeRect(5.5, 5.5, W - 11, H - 11);
   }
-  // 四角古金海图角括
+  // 四角古金海图角括（整像素 2px 锐利贴合外框与经纬带）
   c.strokeStyle = '#f3cb68';
-  c.lineWidth = 1.6;
+  c.lineWidth = 2.0;
   c.beginPath();
   c.moveTo(4, 4 + cLen); c.lineTo(4, 4); c.lineTo(4 + cLen, 4);
   c.moveTo(W - 4 - cLen, 4); c.lineTo(W - 4, 4); c.lineTo(W - 4, 4 + cLen);
@@ -3112,38 +3133,40 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     c.fillStyle = 'rgba(246, 220, 152, 0.40)';
     c.fill();
   }
-  // 7b) Wave 21/24：全屏战略沙盘左下角典藏羊皮纸制图比例尺（10 LEAGUES / 十里王道，安全避让左下卷草角花、右下罗盘与西南城堡）
+  // 7b) Wave 21/24/37：全屏战略沙盘左下角半像素级锐利典藏羊皮纸制图比例尺（10 LEAGUES / 十里王道，安全避让左下卷草角花、右下罗盘与西南城堡）
   let scaleBarDrawn = false;
   let scaleBarRect = null;
   if (Math.min(W, H) >= 260) {
-    const sbW = Math.round(Math.max(60, Math.min(84, s * 5.8)));
+    const segs = 4;
+    const sbW = Math.round(Math.max(60, Math.min(84, s * 5.8)) / segs) * segs;
     const sbPadX = 25;
-    const sbY = H - 17.5;
+    const sbY = H - 18;
+    const barH = 4;
+    const barTop = sbY - 2;
     const pillX = sbPadX - 4, pillY = sbY - 17, pillW = sbW + 8, pillH = 23;
     scaleBarRect = { x: pillX, y: pillY, w: pillW, h: pillH };
     c.save();
     drawRoundedRectPath(c, pillX, pillY, pillW, pillH, 3.5);
     c.fillStyle = 'rgba(10, 14, 24, 0.54)';
     c.fill();
-    c.strokeStyle = 'rgba(243, 203, 104, 0.36)';
-    c.lineWidth = 0.75;
+    drawRoundedRectPath(c, pillX + 0.5, pillY + 0.5, pillW - 1, pillH - 1, 3.5);
+    c.strokeStyle = 'rgba(243, 203, 104, 0.38)';
+    c.lineWidth = 1.0;
     c.stroke();
 
-    // 4 段黑白鎏金交替测绘比例尺条
-    const segs = 4;
+    // 4 段整像素黑白鎏金交替测绘比例尺条
     const segW = sbW / segs;
-    const barH = 3.2;
     for (let si = 0; si < segs; si++) {
-      c.fillStyle = (si % 2 === 0) ? 'rgba(243, 203, 104, 0.84)' : 'rgba(24, 20, 16, 0.82)';
-      c.fillRect(sbPadX + si * segW, sbY - barH * 0.5, segW, barH);
+      c.fillStyle = (si % 2 === 0) ? 'rgba(243, 203, 104, 0.86)' : 'rgba(24, 20, 16, 0.84)';
+      c.fillRect(sbPadX + si * segW, barTop, segW, barH);
     }
-    c.strokeStyle = 'rgba(246, 224, 168, 0.78)';
-    c.lineWidth = 0.8;
-    c.strokeRect(sbPadX, sbY - barH * 0.5, sbW, barH);
+    c.strokeStyle = 'rgba(246, 224, 168, 0.82)';
+    c.lineWidth = 1.0;
+    c.strokeRect(sbPadX + 0.5, barTop + 0.5, sbW - 1, barH - 1);
     c.beginPath();
-    c.moveTo(sbPadX, sbY - 4.2); c.lineTo(sbPadX, sbY + 2.2);
-    c.moveTo(sbPadX + sbW * 0.5, sbY - 3.2); c.lineTo(sbPadX + sbW * 0.5, sbY + 1.8);
-    c.moveTo(sbPadX + sbW, sbY - 4.2); c.lineTo(sbPadX + sbW, sbY + 2.2);
+    c.moveTo(px05(sbPadX), sbY - 4); c.lineTo(px05(sbPadX), sbY + 3);
+    c.moveTo(px05(sbPadX + sbW * 0.5), sbY - 3); c.lineTo(px05(sbPadX + sbW * 0.5), sbY + 3);
+    c.moveTo(px05(sbPadX + sbW - 1), sbY - 4); c.lineTo(px05(sbPadX + sbW - 1), sbY + 3);
     c.stroke();
 
     const sbLabel = getLang() === 'en' ? '10 LEAGUES' : '十里王道';
@@ -3151,34 +3174,37 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillStyle = 'rgba(8, 8, 10, 0.86)';
-    c.fillText(sbLabel, sbPadX + sbW * 0.5 + 0.6, sbY - 9.4);
+    c.fillText(sbLabel, sbPadX + sbW * 0.5 + 0.6, sbY - 9.0);
     c.fillStyle = '#f6e2b0';
-    c.fillText(sbLabel, sbPadX + sbW * 0.5, sbY - 10.0);
+    c.fillText(sbLabel, sbPadX + sbW * 0.5, sbY - 9.5);
     c.restore();
     scaleBarDrawn = true;
   }
-  // 7c) Wave 32：全屏战略沙盘 (>=260px) 顶部典藏古羊皮纸疆域卷轴铭牌（双语自适应剧本名，轻贴西北外海留白，严避敌城/黑龙皇冠/经纬外框/陆地格）
+  // 7c) Wave 32/37：全屏战略沙盘 (>=260px) 顶部半像素级锐利典藏古羊皮纸疆域卷轴铭牌（双语自适应剧本名，轻贴西北外海留白，严避敌城/黑龙皇冠/经纬外框/陆地格）
   if (Math.min(W, H) >= 260 && atlasTitleCartoucheRect && atlasTitleCartoucheText) {
-    const { x: rx, y: ry, w: rw, h: rh } = atlasTitleCartoucheRect;
+    const rx = px0(atlasTitleCartoucheRect.x);
+    const ry = px0(atlasTitleCartoucheRect.y);
+    const rw = px0(atlasTitleCartoucheRect.w);
+    const rh = px0(atlasTitleCartoucheRect.h);
     const isEnLang = getLang() === 'en';
     const midY = ry + rh * 0.5;
     c.save();
     // 1) 左右微卷羊皮纸燕尾绶带尾翼（带沉稳古褐投影）
-    const tailW = 7.5;
+    const tailW = 8;
     for (const side of [-1, 1]) {
       const bx = side < 0 ? rx : rx + rw;
       const tipX = bx + side * tailW;
       c.beginPath();
-      c.moveTo(bx - side * 1.5, ry + 3.2);
-      c.lineTo(tipX, ry + 3.2);
-      c.lineTo(tipX - side * 2.8, midY + 1.0);
-      c.lineTo(tipX, ry + rh - 1.2);
-      c.lineTo(bx - side * 1.5, ry + rh - 1.2);
+      c.moveTo(bx - side * 1.5, ry + 3.5);
+      c.lineTo(tipX, ry + 3.5);
+      c.lineTo(tipX - side * 3.0, midY + 1.0);
+      c.lineTo(tipX, ry + rh - 1.5);
+      c.lineTo(bx - side * 1.5, ry + rh - 1.5);
       c.closePath();
       c.fillStyle = 'rgba(12, 9, 6, 0.64)';
       c.fill();
-      c.strokeStyle = 'rgba(243, 203, 104, 0.36)';
-      c.lineWidth = 0.7;
+      c.strokeStyle = 'rgba(243, 203, 104, 0.38)';
+      c.lineWidth = 1.0;
       c.stroke();
     }
     // 2) 中央羊皮纸深褐烫金主铭牌
@@ -3189,13 +3215,14 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     drawRoundedRectPath(c, rx, ry, rw, rh, 3.2);
     c.fillStyle = bgG;
     c.fill();
-    // 暖羊皮纸微光泽内衬 + 古金双框
-    c.strokeStyle = 'rgba(243, 203, 104, 0.54)';
-    c.lineWidth = 0.9;
+    // 暖羊皮纸微光泽内衬 + 半像素级古金双框
+    drawRoundedRectPath(c, rx + 0.5, ry + 0.5, rw - 1, rh - 1, 3.0);
+    c.strokeStyle = 'rgba(243, 203, 104, 0.56)';
+    c.lineWidth = 1.0;
     c.stroke();
-    drawRoundedRectPath(c, rx + 2.0, ry + 2.0, rw - 4.0, rh - 4.0, 2.0);
-    c.strokeStyle = 'rgba(246, 224, 168, 0.22)';
-    c.lineWidth = 0.55;
+    drawRoundedRectPath(c, rx + 2.5, ry + 2.5, rw - 5, rh - 5, 2.0);
+    c.strokeStyle = 'rgba(246, 224, 168, 0.24)';
+    c.lineWidth = 1.0;
     c.stroke();
     // 左右微雕黄铜菱花铆点
     c.fillStyle = 'rgba(243, 203, 104, 0.78)';
@@ -3225,5 +3252,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     frontierCrossings: atlasFrontierCrossings.map(fc => ({ x: fc.x - 4, y: fc.y - 4, w: 8, h: 8 })),
   } : null;
   c.restore();
-  return { width: W, height: H, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, subPixelSnapped: true, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
