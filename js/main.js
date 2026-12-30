@@ -635,7 +635,7 @@ function grantHeroXp(h, xpGain) {
   }
   if (leveled && state.mode === 'map') {
     world?.spawnHeroBurst?.(0xffd76b);
-    if (world?.hero) world?.spawnCelebrationBurst?.(world.hero.x, world.hero.y, 0xffd76b);
+    if (world?.hero) world?.spawnCelebrationBurst?.(world.hero.x, world.hero.y, 0xffd76b, 'gold');
     worldFloater(en ? `⭐ Level ${h.level}!` : `⭐ Lv.${h.level} 晋升！`, 'crit');
   }
   return levelText;
@@ -1161,6 +1161,7 @@ function handleLandmark(obj) {
       msg += `，并提前领悟高阶法术【${spLabel}】！`;
     }
     sfx('magic');
+    world?.spawnCelebrationBurst?.(obj.x, obj.y, null, 'arcane');
     worldFloater(spLabel ? `✨ 魔力+3 · 领悟${spLabel}` : '✨ 魔力上限 +3', 'mana', obj);
     ui.toast(msg, 'good');
   } else if (lk === 'witch_hut') {
@@ -1182,6 +1183,7 @@ function handleLandmark(obj) {
     world.markLandmarkVisited(obj);
     state.obelisksVisited = (state.obelisksVisited || 0) + 1;
     sfx('level');
+    world?.spawnCelebrationBurst?.(obj.x, obj.y, null, 'arcane');
     if (state.obelisksVisited >= state.obeliskTotal && !state.grailFound) {
       const site = world.spawnGrailSite();
       addChronicle('参悟全部远古方尖碑，圣杯位置显圣于岛心！');
@@ -1205,7 +1207,7 @@ function handleLandmark(obj) {
     playRichSfx('grail');
     playUiSfx('grail');
     world.spawnHeroBurst(0xfde047);
-    world?.spawnCelebrationBurst?.(obj.x, obj.y, 0xfde047);
+    world?.spawnCelebrationBurst?.(obj.x, obj.y, 0xfde047, 'gold');
     worldFloater('👑 掘出传说圣杯!', 'holy', obj);
     unlockAchievement('grail_hunter');
     ui.toast('★ 掘出传说圣杯！打开城堡「城镇建设」免费修建【圣杯神殿】获得终极帝国加成！', 'good');
@@ -1311,6 +1313,7 @@ function handleLandmark(obj) {
     h.mp = targetMp;
     playRichSfx('dimension_door');
     world.spawnHeroBurst(0xa855f7);
+    world?.spawnCelebrationBurst?.(obj.x, obj.y, null, 'arcane');
     worldFloater(`🌀 双倍魔力超载 (${h.mp}/${h.mpMax})`, 'mana', obj);
     ui.toast(`🌀 沐浴【星界魔力漩涡】！当前魔力飙升至双倍超载 (${h.mp}/${h.mpMax})，次日不会衰减！`, 'good');
     addChronicle(`引动【星界魔力漩涡】获得双倍魔力超载 (${h.mp} MP)`);
@@ -1380,6 +1383,7 @@ function handleLandmark(obj) {
     }
     playRichSfx('grail');
     world.spawnHeroBurst(0x60a5fa);
+    world?.spawnCelebrationBurst?.(obj.x, obj.y, null, 'arcane');
     worldFloater('📖 启蒙全属性 +2 · 魔+4 · 移+2', 'mana', obj);
     const hShort = (h.name || '英雄').split(' · ')[0];
     ui.toast(`📖 ${hShort} 研读【启蒙图书馆】上古典籍！永久 攻+2、防+2、魔力上限+4、每日移动力+2！`, 'good');
@@ -3282,7 +3286,7 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
     } else if (encounterObj.kind === 'enemyCastle') {
       // 经典 H3 征服机制：收复敌方城堡化为我方蓝色前线要塞（+500金/天且可就地招兵！）
       world.captureEnemyCastle(encounterObj);
-      world?.spawnCelebrationBurst?.(encounterObj.x, encounterObj.y, 0x60a5fa);
+      world?.spawnCelebrationBurst?.(encounterObj.x, encounterObj.y, 0x60a5fa, 'victory');
       playUiSfx('grail');
       state.capturedCastles = (state.capturedCastles || 0) + 1;
       addCareerStat('castlesConquered', 1);

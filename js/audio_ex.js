@@ -784,6 +784,7 @@ export function playRichSfx(kind) {
           sub.start(t); sub.stop(t + 0.64);
           noiseBurst(ac, ac.destination, t, { dur: 0.48, vol: 0.18 * v, filterType: 'bandpass', freqStart: 1350, freqEnd: 280, q: 1.1, attack: 0.03 });
           noiseBurst(ac, ac.destination, t + 0.08, { dur: 0.34, vol: 0.11 * v, filterType: 'highpass', freqStart: 2200, freqEnd: 950, q: 0.9, attack: 0.02 });
+          playFireEmberTail(ac, t + 0.06, v, 0.92);
         } catch (e) {}
       }
       softNote(108, 0.48, 0.18, 'sawtooth', 0, 460);
@@ -913,7 +914,63 @@ export function playRichSfx(kind) {
   }
 }
 
-/** 四大学派专属施法声效（火系爆裂烈焰 / 水系冰晶圣泉 / 气系雷霆电弧 / 土系巨岩共鸣；含深潜次低音与立体声泛音辉光，AudioContext 挂起时静默安全） */
+/** 圣光与复苏法术尾音：立体声微失谐天使圣钟泛音 + 轻柔竖琴天籁余韵（全路径异常与挂起安全） */
+function playHolyBellTail(ac, t, v, intensity = 1) {
+  if (!ac || ac.state !== 'running' || v <= 0.004) return;
+  try {
+    const sc = Math.max(0.4, Math.min(1.3, intensity));
+    const overtones = [
+      [1046.50, 0.04, 0.68, 0.044 * sc, -0.18],
+      [1567.98, 0.08, 0.62, 0.034 * sc,  0.18],
+      [2093.00, 0.12, 0.56, 0.026 * sc, -0.12],
+      [3135.96, 0.17, 0.44, 0.018 * sc,  0.14],
+    ];
+    for (const [freq, delay, dur, vol, pan] of overtones) {
+      softNote(freq, dur, vol, 'sine', delay, 4600, pan);
+      softNote(freq * 1.0032, dur * 0.90, vol * 0.58, 'sine', delay + 0.014, 4200, -pan);
+    }
+    harpPluck(ac, ac.destination, t + 0.14, 1567.98, 0.64, 0.048 * v * sc, -0.15);
+    harpPluck(ac, ac.destination, t + 0.21, 2093.00, 0.58, 0.040 * v * sc, 0.15);
+  } catch (e) {}
+}
+
+/** 烈焰/陨石/龙息分层尾音：深潜次低音余震 + 立体声错落余烬噼啪火花（全路径异常与挂起安全） */
+function playFireEmberTail(ac, t, v, intensity = 1) {
+  if (!ac || ac.state !== 'running' || v <= 0.004) return;
+  try {
+    const sc = Math.max(0.4, Math.min(1.3, intensity));
+    // 深沉炙热次低音尾震
+    const sub = ac.createOscillator();
+    const lp = ac.createBiquadFilter();
+    const sg = ac.createGain();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(76, t + 0.02);
+    sub.frequency.exponentialRampToValueAtTime(28, t + 0.44);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(175, t + 0.02);
+    sg.gain.setValueAtTime(0.0006, t + 0.02);
+    sg.gain.linearRampToValueAtTime(0.16 * v * sc, t + 0.055);
+    sg.gain.exponentialRampToValueAtTime(0.0004, t + 0.46);
+    sub.connect(lp); lp.connect(sg); sg.connect(ac.destination);
+    sub.start(t + 0.02); sub.stop(t + 0.50);
+    // 5 粒错落立体声余烬爆裂微粒（模拟炙热火星噼啪尾声）
+    const sparks = [
+      [0.065, 0.036, 3600, 1750, -0.22, 0.052],
+      [0.125, 0.028, 4800, 2300,  0.24, 0.044],
+      [0.195, 0.032, 3100, 1450, -0.14, 0.038],
+      [0.270, 0.024, 5200, 2600,  0.18, 0.032],
+      [0.345, 0.030, 2700, 1200, -0.08, 0.026],
+    ];
+    for (const [d, dur, f0, f1, pan, vol] of sparks) {
+      noiseBurst(ac, ac.destination, t + d, {
+        dur, vol: vol * v * sc, filterType: 'bandpass',
+        freqStart: f0, freqEnd: f1, q: 2.6, attack: 0.002, pan,
+      });
+    }
+  } catch (e) {}
+}
+
+/** 四大学派专属施法声效（火系爆裂烈焰 / 水系冰晶圣泉 / 气系雷霆电弧 / 土系巨岩共鸣 / 圣光天钟；含深潜次低音、余烬噼啪与圣钟泛音尾音，AudioContext 挂起时静默安全） */
 export function playSpellSchoolSfx(school = 'air', spellKey = '') {
   if (mutedFlag) return false;
   let ac = null;
@@ -938,7 +995,7 @@ export function playSpellSchoolSfx(school = 'air', spellKey = '') {
     };
 
     if (school === 'fire') {
-      // 火系：炙热次低音爆燃 + 火焰气浪 + 烈焰铜管和声微光
+      // 火系：炙热次低音爆燃 + 火焰气浪 + 烈焰铜管和声微光 + 深潜余烬噼啪尾音
       subGlide(98, 40, 0.42, 0.20, 0);
       noiseBurst(ac, ac.destination, t, {
         dur: 0.30, vol: 0.105 * v, filterType: 'bandpass',
@@ -949,9 +1006,10 @@ export function playSpellSchoolSfx(school = 'air', spellKey = '') {
       softNote(349.23, 0.28, 0.09, 'triangle', 0.095, 1750, -0.08);
       softNote(698.46, 0.26, 0.045, 'sine', 0.12, 2900, 0.16);
       softNote(880.0, 0.24, 0.036, 'sine', 0.15, 3400, -0.16);
-    } else if (school === 'water') {
-      // 水系：柔和深水共鸣垫音 + 圣泉竖琴 / 寒冰晶铃立体声泛音瀑布
-      const isHoly = (spellKey === 'heal' || spellKey === 'bless' || spellKey === 'prayer');
+      playFireEmberTail(ac, t, v, spellKey === 'inferno' ? 1.15 : 0.95);
+    } else if (school === 'water' || school === 'holy') {
+      // 水系/圣光：柔和深水共鸣垫音 + 圣泉竖琴 / 寒冰晶铃 + 圣光天使钟声泛音尾音
+      const isHoly = (school === 'holy' || spellKey === 'heal' || spellKey === 'bless' || spellKey === 'prayer' || spellKey === 'resurrect');
       subGlide(isHoly ? 130.81 : 146.83, isHoly ? 98.0 : 82.41, 0.46, 0.11, 0);
       noiseBurst(ac, ac.destination, t, {
         dur: 0.22, vol: (isHoly ? 0.042 : 0.072) * v, filterType: 'bandpass',
@@ -965,8 +1023,9 @@ export function playSpellSchoolSfx(school = 'air', spellKey = '') {
         softNote(f, 0.44, 0.082, 'sine', i * 0.042, 3400, pan);
         softNote(f * 2, 0.30, 0.028, 'sine', i * 0.042 + 0.015, 4400, -pan);
       });
+      if (isHoly) playHolyBellTail(ac, t, v, spellKey === 'prayer' || spellKey === 'resurrect' ? 1.15 : 0.9);
     } else if (school === 'earth') {
-      // 土系：大地沉震次低音 + 巨岩定音鼓轰鸣 + 古老五度泛音共鸣
+      // 土系：大地沉震次低音 + 巨岩定音鼓轰鸣 + 古老五度泛音共鸣（陨石叠余烬尾音，复活叠圣钟泛音尾音）
       subGlide(66, 30, 0.50, 0.22, 0);
       warDrum(ac, ac.destination, t, 74, 0.14 * v, 0);
       noiseBurst(ac, ac.destination, t + 0.01, {
@@ -977,6 +1036,8 @@ export function playSpellSchoolSfx(school = 'air', spellKey = '') {
       softNote(123.47, 0.42, 0.135, 'triangle', 0.055, 680, 0.10);
       softNote(246.94, 0.38, 0.095, 'sine', 0.11, 1350, -0.06);
       softNote(369.99, 0.36, 0.055, 'sine', 0.15, 2200, 0.14);
+      if (spellKey === 'meteor') playFireEmberTail(ac, t + 0.04, v, 1.1);
+      if (spellKey === 'resurrect') playHolyBellTail(ac, t + 0.03, v, 1.15);
     } else {
       // 气系：次低雷鸣托底 + 疾风破空噪波 + 高频电弧闪耀泛音
       subGlide(118, 48, 0.28, 0.14, 0.01);
@@ -1361,6 +1422,7 @@ export function playUiSfx(kind) {
         });
         softNote(146.83, 0.26, 0.11, 'sawtooth', 0, 560, 0.06);
         softNote(220.00, 0.22, 0.075, 'triangle', 0.03, 980, -0.10);
+        playFireEmberTail(ac, t + 0.03, v, 0.85);
         return true;
       }
       case 'ice_shatter': {
@@ -1432,6 +1494,7 @@ export function playUiSfx(kind) {
         [523.25, 783.99, 1046.50].forEach((f, idx) => {
           harpPluck(ac, ac.destination, t + 0.035 + idx * 0.055, f, 0.72, 0.068 * v, (idx - 1) * 0.14);
         });
+        playHolyBellTail(ac, t + 0.04, v, 0.95);
         return true;
       }
       case 'siege_horn': {
