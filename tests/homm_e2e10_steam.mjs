@@ -775,13 +775,14 @@ async function main() {
     return hasTabs && hasExact && fireOnly;
   })()`));
   await evl(`(() => { const b = __game.getBattle(); b.castSpell('shield', b.active); })()`);
-  await sleep(450);
+  await waitFor(`!__game.getBattle()?.busy`, 4000);
+  await sleep(120);
   check('新法术【石肤护盾】正确附加 4 回合减伤并点亮 3D 状态光环', await evl(`__game.getBattle().active.shieldRounds === 4 && __game.getBattle().active.auraRing?.visible === true`));
 
   // 测试大法师专属战场绝技【星界涌流】：回复魔力并重置本回合施法上限，再连放 3 阶水系禁咒【天界祈祷】！
   const mpBeforeUlt = await evl(`__game.getBattle().heroMp`);
   await evl(`document.getElementById('btn-hero-ult').click()`);
-  await sleep(250);
+  await waitFor(`__game.getBattle()?.ultimateUsed === true`, 4000);
   check('英雄专属绝技【星界涌流】回魔并重置施法次数', await evl(`(() => {
     const b = __game.getBattle();
     return b.ultimateUsed === true && b.heroMp > ${mpBeforeUlt} && b.spellRound === 0;
