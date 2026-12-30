@@ -4617,7 +4617,13 @@ body.cb-mode .tt-mod-chip.is-warn { color: #ffedd5; background: rgba(154, 52, 18
 .army-chip:focus-visible,
 .hero-tab:focus-visible,
 .hb-roster-hk:focus-visible,
-.cdx-unit-card:focus-visible {
+.cdx-unit-card:focus-visible,
+.camp-step-node:focus-visible,
+.camp-decree-card:focus-visible,
+.arena-contract-card button:focus-visible,
+.arena-draft-card:focus-visible,
+.set-group-panel button:focus-visible,
+.vol-slider:focus-visible {
   outline: 2px solid var(--gold-bright, #ffd76b);
   outline-offset: 2px;
   box-shadow: 0 0 0 3px rgba(255, 215, 107, .26);
@@ -4636,9 +4642,29 @@ body.cb-mode #hb-sp-btn:focus-visible,
 body.cb-mode .army-chip:focus-visible,
 body.cb-mode .hero-tab:focus-visible,
 body.cb-mode .hb-roster-hk:focus-visible,
-body.cb-mode .cdx-unit-card:focus-visible {
+body.cb-mode .cdx-unit-card:focus-visible,
+body.cb-mode .camp-step-node:focus-visible,
+body.cb-mode .camp-decree-card:focus-visible,
+body.cb-mode .arena-contract-card button:focus-visible,
+body.cb-mode .arena-draft-card:focus-visible,
+body.cb-mode .set-group-panel button:focus-visible,
+body.cb-mode .vol-slider:focus-visible {
   outline-color: #56B4E9;
   box-shadow: 0 0 0 3px rgba(86, 180, 233, .30);
+}
+/* Wave 42: UI Scale (90% / 100% / 110%) zero-overflow modal & topbar safeguards */
+html[data-ui-scale="1.1"] #modal-box { max-width: calc(95vw / 1.1); max-height: calc(90vh / 1.1); }
+html[data-ui-scale="0.9"] #modal-box { max-width: calc(95vw / 0.9); }
+@media (min-width: 821px) and (max-width: 1440px) {
+  html[data-ui-scale="1.1"] #topbar { gap: 4px; padding: 0 8px; }
+  html[data-ui-scale="1.1"] .tb-left { gap: 5px; }
+  html[data-ui-scale="1.1"] .tb-day { font-size: 13px; letter-spacing: 0.5px; }
+  html[data-ui-scale="1.1"] .tb-day-sub { display: none; }
+  html[data-ui-scale="1.1"] .tb-res { gap: 5px; font-size: 12px; }
+  html[data-ui-scale="1.1"] .res { padding: 2px 6px; gap: 3px; }
+  html[data-ui-scale="1.1"] .tb-right { gap: 3px; }
+  html[data-ui-scale="1.1"] #topbar .btn-icon { padding: 4px 6px; font-size: 11px; }
+  html[data-ui-scale="1.1"] #btn-endturn { padding: 5px 8px; font-size: 11.5px; }
 }
 
 /* ---------- 移动端适配 ---------- */
@@ -4756,6 +4782,9 @@ body.cb-mode .cdx-unit-card:focus-visible {
   .tavern-rumor-quote { flex-direction: column; align-items: stretch; gap: 6px; }
   .tavern-hero-foot { flex-wrap: wrap; gap: 6px; }
   .arena-contracts-grid { grid-template-columns: 1fr; }
+  .arena-hero-banner { flex-wrap: wrap; justify-content: center; text-align: center; }
+  html[data-ui-scale="1.1"] #topbar { zoom: 1 !important; }
+  html[data-ui-scale="1.1"] #modal-box { max-width: calc(95vw / 1.1); padding: 12px 10px; }
   .start-shell { max-width: 100%; width: 100%; box-sizing: border-box; }
   .start-footer-btns { gap: 5px; }
   .seed-row { max-width: 100%; flex-wrap: wrap; justify-content: center; }
@@ -4763,6 +4792,6 @@ body.cb-mode .cdx-unit-card:focus-visible {
   #battlebar .b-actions { flex-wrap: wrap; justify-content: center; }
   .hk-row { flex-wrap: wrap; gap: 4px 6px; }
   #cdx-duel-box select, #cdx-duel-box input { max-width: 100%; box-sizing: border-box; }
-  .cg-title { font-size: 38px; letter-spacing: 10px; }
+  .cg-title { font-size: 30px; letter-spacing: 5px; max-width: 100%; }
   #turn-banner { font-size: 30px; letter-spacing: 6px; }
 }

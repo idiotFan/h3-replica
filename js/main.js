@@ -2907,6 +2907,7 @@ function applyUiScale(sc) {
   const val = ['0.9', '1', '1.1'].includes(String(sc)) ? String(sc) : '1';
   state.uiScale = val;
   localStorage.setItem('homm_uiscale', val);
+  document.documentElement.dataset.uiScale = val;
   for (const id of ['topbar', 'herobar', 'quest-tracker', 'battlebar', 'modal-box']) {
     const el = document.getElementById(id);
     if (el) el.style.zoom = val;
@@ -2989,7 +2990,13 @@ function openSettings() {
       }
       const bad = validateSave(data);
       if (bad) {
-        ui.toast(en ? 'Import failed: malformed save structure' : `导入失败：${bad}`, 'warn');
+        let enReason = 'malformed save structure';
+        if (bad.includes('state.hero')) enReason = 'invalid hero or army data';
+        else if (bad.includes('state.res') || bad.includes('state.mines') || bad.includes('state.day')) enReason = 'invalid economy or day data';
+        else if (bad.includes('world.types')) enReason = 'invalid world map dimensions';
+        else if (bad.includes('world.')) enReason = 'corrupted world map data';
+        else if (bad.includes('缺少')) enReason = 'missing required save fields';
+        ui.toast(en ? `Import failed: ${enReason}` : `导入失败：${bad}`, 'warn');
         return false;
       }
       localStorage.setItem(SAVE_KEY, text);
