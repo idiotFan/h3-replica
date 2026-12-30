@@ -1600,28 +1600,111 @@ export class UI {
     document.body.appendChild(m);
   }
 
-  // ---------- 战斗日志（含 全部/交锋/法术 紧凑筛选胶囊 + 回合分隔条 + 3px 语义色轨） ----------
+  // ---------- 战斗日志（含 全部/交锋/法术 实时计数筛选胶囊 + ←/→ 键盘导航 + 回合分隔条 + 3px 语义色轨） ----------
+  _scrollBattleLogToBottom(log, smooth = true) {
+    if (!log || log.classList.contains('hidden')) return;
+    const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const useSmooth = !!(smooth && !reduced && log.scrollTop > 0);
+    if (!useSmooth) {
+      log.scrollTop = log.scrollHeight;
+    }
+    if (this._blScrollRaf) cancelAnimationFrame(this._blScrollRaf);
+    this._blScrollRaf = requestAnimationFrame(() => {
+      this._blScrollRaf = 0;
+      if (!log || log.classList.contains('hidden')) return;
+      const target = log.scrollHeight;
+      if (useSmooth && typeof log.scrollTo === 'function') {
+        try { log.scrollTo({ top: target, behavior: 'smooth' }); return; } catch (e) {}
+      }
+      log.scrollTop = target;
+    });
+  }
+  _updateBattleLogCounts(log = $('battle-log')) {
+    if (!log) return;
+    const head = log.querySelector('.bl-head');
+    if (!head) return;
+    const allCnt = log.querySelectorAll('.log-line:not(.cat-round)').length;
+    const combatCnt = log.querySelectorAll('.log-line.cat-combat, .log-line.cat-siege').length;
+    const spellCnt = log.querySelectorAll('.log-line.cat-magic, .log-line.cat-heal').length;
+    const map = {
+      all: { cnt: allCnt, lbl: i18nT('bl.all', '全部'), showParen: false },
+      combat: { cnt: combatCnt, lbl: i18nT('bl.combat', '交锋'), showParen: true },
+      spell: { cnt: spellCnt, lbl: i18nT('bl.spell', '法术'), showParen: true },
+    };
+    head.querySelectorAll('.bl-tab').forEach(btn => {
+      const key = btn.dataset.blf || 'all';
+      const meta = map[key];
+      if (!meta) return;
+      btn.dataset.count = String(meta.cnt);
+      const lblEl = btn.querySelector('.bl-tab-lbl');
+      const cntEl = btn.querySelector('.bl-tab-cnt');
+      if (lblEl) lblEl.textContent = meta.lbl;
+      if (cntEl) cntEl.textContent = meta.showParen ? ` (${meta.cnt})` : '';
+      btn.setAttribute('aria-label', `${meta.lbl} (${meta.cnt})`);
+    });
+  }
+  syncBattleLogI18n() {
+    const log = $('battle-log');
+    if (!log) return;
+    const head = log.querySelector('.bl-head');
+    if (!head) return;
+    head.setAttribute('aria-label', i18nT('bl.filterAria', '战斗日志分类筛选'));
+    const tabTip = i18nT('bl.tabTip', '点击或用 ← / → 切换日志分类');
+    head.querySelectorAll('.bl-tab').forEach(btn => { btn.title = tabTip; });
+    const clsBtn = head.querySelector('.bl-close');
+    if (clsBtn) {
+      const closeTip = i18nT('bl.closeTip', '收起战斗日志 (L)');
+      clsBtn.title = closeTip;
+      clsBtn.setAttribute('aria-label', closeTip);
+    }
+    this._updateBattleLogCounts(log);
+  }
   _resetBattleLog(log) {
     if (!log) return;
     log.dataset.filter = 'all';
     delete log.dataset.lastRound;
+    const tabTip = i18nT('bl.tabTip', '点击或用 ← / → 切换日志分类');
+    const closeTip = i18nT('bl.closeTip', '收起战斗日志 (L)');
     log.innerHTML = `
-      <div class="bl-head">
-        <button class="bl-tab active" data-blf="all" type="button">${i18nT('bl.all', '全部')}</button>
-        <button class="bl-tab" data-blf="combat" type="button">${i18nT('bl.combat', '交锋')}</button>
-        <button class="bl-tab" data-blf="spell" type="button">${i18nT('bl.spell', '法术')}</button>
-        <button class="bl-close" type="button" title="${getLang() === 'en' ? 'Hide Battle Log (L)' : '收起战斗日志 (L)'}">✕</button>
+      <div class="bl-head" role="tablist" aria-label="${i18nT('bl.filterAria', '战斗日志分类筛选')}">
+        <button class="bl-tab active" role="tab" aria-selected="true" data-blf="all" data-count="0" type="button" title="${tabTip}"><span class="bl-tab-lbl">${i18nT('bl.all', '全部')}</span><span class="bl-tab-cnt" data-bl-cnt="all"></span></button>
+        <button class="bl-tab" role="tab" aria-selected="false" data-blf="combat" data-count="0" type="button" title="${tabTip}"><span class="bl-tab-lbl">${i18nT('bl.combat', '交锋')}</span><span class="bl-tab-cnt" data-bl-cnt="combat"> (0)</span></button>
+        <button class="bl-tab" role="tab" aria-selected="false" data-blf="spell" data-count="0" type="button" title="${tabTip}"><span class="bl-tab-lbl">${i18nT('bl.spell', '法术')}</span><span class="bl-tab-cnt" data-bl-cnt="spell"> (0)</span></button>
+        <button class="bl-close" type="button" title="${closeTip}" aria-label="${closeTip}">✕</button>
       </div>`;
-    log.querySelectorAll('.bl-tab').forEach(btn => {
-      btn.onclick = () => {
-        playRichSfx('ui_tab');
-        log.dataset.filter = btn.dataset.blf || 'all';
-        log.querySelectorAll('.bl-tab').forEach(b => b.classList.toggle('active', b === btn));
-        log.scrollTop = log.scrollHeight;
-      };
+    const head = log.querySelector('.bl-head');
+    const tabs = [...log.querySelectorAll('.bl-tab')];
+    const activateTab = (btn, shouldFocus = false) => {
+      playRichSfx('ui_tab');
+      log.dataset.filter = btn.dataset.blf || 'all';
+      tabs.forEach(b => {
+        const isSel = b === btn;
+        b.classList.toggle('active', isSel);
+        b.setAttribute('aria-selected', isSel ? 'true' : 'false');
+      });
+      if (shouldFocus) btn.focus({ preventScroll: true });
+      this._scrollBattleLogToBottom(log, true);
+    };
+    tabs.forEach(btn => {
+      btn.onclick = () => activateTab(btn, false);
     });
+    if (head) {
+      head.addEventListener('keydown', e => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.code)) return;
+        const curIdx = Math.max(0, tabs.findIndex(b => b === document.activeElement || b.classList.contains('active')));
+        let nextIdx = curIdx;
+        if (e.code === 'ArrowRight') nextIdx = (curIdx + 1) % tabs.length;
+        else if (e.code === 'ArrowLeft') nextIdx = (curIdx - 1 + tabs.length) % tabs.length;
+        else if (e.code === 'Home') nextIdx = 0;
+        else if (e.code === 'End') nextIdx = tabs.length - 1;
+        e.preventDefault();
+        e.stopPropagation();
+        activateTab(tabs[nextIdx], true);
+      });
+    }
     const clsBtn = log.querySelector('.bl-close');
     if (clsBtn) clsBtn.onclick = () => this.toggleBattleLog();
+    this._updateBattleLogCounts(log);
   }
   toggleBattleLog() {
     const log = $('battle-log');
@@ -1631,6 +1714,7 @@ export class UI {
     if (vis && window.matchMedia('(max-width: 820px)').matches) {
       log.classList.add('mobile-show');
     }
+    if (vis) this._scrollBattleLogToBottom(log, false);
     this.syncBattleToggleAria({ log: vis });
   }
   _classifyBattleLog(msg = '', cls = '') {
@@ -1673,7 +1757,8 @@ export class UI {
       if (firstLine) firstLine.remove();
       else break;
     }
-    log.scrollTop = log.scrollHeight;
+    this._updateBattleLogCounts(log);
+    this._scrollBattleLogToBottom(log, true);
   }
 
   // ---------- 回合横幅 ----------
@@ -5572,7 +5657,8 @@ export class UI {
       const cls = lit ? `is-lit ${gmCls}` : (gained ? `is-next ${gmCls}` : 'is-empty');
       return `<span class="sk-pip ${cls}" aria-hidden="true">${(lit || gained) ? '◆' : '◇'}</span>`;
     }).join('');
-    return `<div class="sk-prog-preview ${isGm ? 'is-gm' : ''}" title="${tierName(curP)} → ${tierName(nxtP)} (${cur}/${safeMax} → ${nxt}/${safeMax})">` +
+    return `<div class="sk-prog-preview ${isGm ? 'is-gm' : ''}" title="${tierName(curP)} → ${tierName(nxtP)} (Lv.${cur} → Lv.${nxt})">` +
+      `<span class="sk-delta-pill ${isGm ? 'is-gm' : ''}">Lv.${cur} → Lv.${nxt}</span>` +
       `<span class="sk-prog-group">${beforeHtml}</span>` +
       `<span class="sk-prog-arrow" aria-hidden="true">→</span>` +
       `<span class="sk-prog-group">${afterHtml}</span>` +
@@ -5600,10 +5686,10 @@ export class UI {
         { k: '__def', icon: 'shield', name: en ? 'Aegis Bastion (Mythic)' : '圣盾铁壁（神话进阶）', desc: en ? 'All skills mastered! Permanently grants Hero Defense +1.' : '全技能已臻宗师！永久提升英雄防御力 +1，全军固若金汤！' },
         { k: '__mp',  icon: 'book',   name: en ? 'Astral Wellspring (Mythic)' : '星泉启迪（神话进阶）', desc: en ? 'All skills mastered! Permanently grants +4 Max MP & restores 4 MP.' : '全技能已臻宗师！永久提升魔力上限 +4 并立即回复 4 点魔力！' },
       ];
-      cards = mythic.map((m, idx) => `<div class="skill-card skill-card-gm" data-skill="${m.k}" data-skill-num="${idx + 1}">
+      cards = mythic.map((m, idx) => `<div class="skill-card skill-card-gm" role="tab" tabindex="0" aria-label="${idx + 1}. ${m.name}" data-skill="${m.k}" data-skill-num="${idx + 1}">
         <div class="sk-gm-ribbon">${gmTag}</div>
         <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${icon(m.icon, 17)} ${m.name}</div>
-        <div class="sk-card-pips">${this._renderSkillPips(3, 3, 3)}</div>
+        <div class="sk-prog-preview is-gm"><span class="sk-delta-pill is-gm">${i18nT('lv.mythicDelta', '满级 → ★+1')}</span><span class="sk-card-pips" style="margin:0">${this._renderSkillPips(3, 3, 3)}</span></div>
         <div class="skill-desc">${m.desc}</div>
         <div class="sk-gm-perk-box">${i18nT('lv.mythicPerk', '★ 传奇统帅终极属性突破')}</div>
       </div>`).join('');
@@ -5618,9 +5704,9 @@ export class UI {
         const pTitle = skillPerkTitle(k, sm.perkTitle || '');
         const pDesc = skillPerkDesc(k, sm.perkDesc || '');
         const progHtml = this._renderMasteryTransition(cur, s.max);
-        return `<div class="skill-card ${willMax ? 'skill-card-gm' : ''}" data-skill="${k}" data-skill-num="${idx + 1}">
+        return `<div class="skill-card ${willMax ? 'skill-card-gm' : ''}" role="tab" tabindex="0" aria-label="${idx + 1}. ${sNm} Lv.${cur} → Lv.${cur + 1}" data-skill="${k}" data-skill-num="${idx + 1}">
           ${willMax ? `<div class="sk-gm-ribbon">${gmTag}${pTitle ? ` · ${pTitle}` : ''}</div>` : ''}
-          <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${icon(sm.icon || 'star', 17)} ${sNm} Lv.${cur + 1}<small>${en ? ` (${cur}/${s.max})` : `（${cur}/${s.max}）`}</small></div>
+          <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${icon(sm.icon || 'star', 17)} ${sNm}<small>${en ? ` (${cur}/${s.max})` : `（${cur}/${s.max}）`}</small></div>
           ${progHtml}
           <div class="skill-desc">${sDesc}</div>
           ${pDesc
@@ -5650,11 +5736,12 @@ export class UI {
            <div class="lv-stat-badges">${statBadgesHtml}</div>
          </div>
        </div>
-       <div class="skill-cards">${cards}</div>
-       ${learnedHtml}`
+       <div class="skill-cards" role="tablist" data-kbd-mode="focus" aria-label="${i18nT('lv.pickAria', '英雄升级专精选择')}">${cards}</div>
+       ${learnedHtml}
+       <div class="modal-key-hint">${i18nT('lv.keyHint', '按 1 / 2 / 3 或 ← / → + 回车快捷择定专精')}</div>`
     );
     this.els.modalBox.querySelectorAll('.skill-card').forEach(el => {
-      el.onclick = () => { this.closeModal(); onPick(el.dataset.skill); };
+      el.onclick = () => { playRichSfx('ui_tab'); this.closeModal(); onPick(el.dataset.skill); };
     });
   }
 

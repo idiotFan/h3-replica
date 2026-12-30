@@ -183,6 +183,9 @@ const DICT = {
   'bl.ally':            { zh: '我方', en: 'Ally' },
   'bl.enemy':           { zh: '敌方', en: 'Foe' },
   'bl.spell':           { zh: '法术', en: 'Magic' },
+  'bl.filterAria':      { zh: '战斗日志分类筛选', en: 'Battle Log Filter Tabs' },
+  'bl.closeTip':        { zh: '收起战斗日志 (L)', en: 'Hide Battle Log (L)' },
+  'bl.tabTip':          { zh: '点击或用 ← / → 切换日志分类', en: 'Click or use ← / → to switch log filter' },
   'hero.stat.atk':      { zh: '攻击', en: 'Attack' },
   'hero.stat.def':      { zh: '防御', en: 'Defense' },
   'hero.stat.mp':       { zh: '魔法值', en: 'Mana' },
@@ -467,6 +470,9 @@ const DICT = {
   'lv.mythicPerk':        { zh: '★ 传奇统帅终极属性突破', en: '★ Mythic Commander Ascension Bonus' },
   'lv.tier.new':          { zh: '未习得', en: 'New' },
   'lv.mastery':           { zh: '精通进阶', en: 'Mastery' },
+  'lv.pickAria':          { zh: '英雄升级专精选择', en: 'Hero Level-Up Mastery Choices' },
+  'lv.keyHint':           { zh: '按 1 / 2 / 3 或 ← / → + 回车快捷择定专精', en: 'Press 1 / 2 / 3 or ← / → + Enter to pick mastery' },
+  'lv.mythicDelta':       { zh: '满级 → ★+1', en: 'MAX → ★+1' },
 
   // 第二十一轮 Wave 19 战场操作战术悬停提示
   'btip.wait.t':          { zh: '等待回合', en: 'Wait Turn' },
