@@ -622,6 +622,18 @@ const DICT = {
   'tac.hintTip':          { zh: '点击友军选中，再点前两列空六角格或另一友军互换站位', en: 'Click any ally, then click cols 1–2 or another ally to reposition or swap' },
   'tac.smartTip':         { zh: '智能布阵：自动将远程置于安全后排、重装步兵镇守中路、飞兵与骑兵部署两翼', en: 'Smart Formation: Auto-places ranged rear, heavy infantry center, and flyers/cavalry on flanks' },
   'tac.startTip':         { zh: '锁定当前阵型并立即开启战斗交锋', en: 'Lock current formation and begin combat immediately' },
+  'tab.kbdHint':          { zh: '使用 ← / → 方向键快捷切换页签', en: 'Use ← / → Arrow keys to switch tabs' },
+  'tab.castleAria':       { zh: '城堡功能页签', en: 'Castle Tabs' },
+  'tab.codexAria':        { zh: '百科图鉴分类页签', en: 'Codex Categories' },
+  'tab.helpAria':         { zh: '征战指南章节页签', en: 'Field Guide Sections' },
+  'tab.atlasAria':        { zh: '战略沙盘图层筛选', en: 'Strategic Atlas Filters' },
+  'tab.advAria':          { zh: '冒险法术学派筛选', en: 'Adventure Magic Schools' },
+  'tab.achAria':          { zh: '生涯成就分类筛选', en: 'Achievement Filters' },
+  'tab.campStepAria':     { zh: '三部曲战役章节导航', en: 'Campaign Trilogy Chapters' },
+  'tab.campDecreeAria':   { zh: '皇室战前诏令选择', en: 'Royal Pre-Battle Decrees' },
+  'help.tab.all':         { zh: '✦ 全景总览', en: '✦ Full Overview' },
+  'help.tab.strategy':    { zh: '🏰 模式与大地图', en: '🏰 Modes & World' },
+  'help.tab.combat':      { zh: '⚔ 战术与快捷键', en: '⚔ Combat & Keys' },
 };
 
 const UNIT_EN = {

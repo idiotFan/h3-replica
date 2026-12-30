@@ -24,7 +24,7 @@ import {
   setLang, getLang, t as i18nT, unitName, spellName, traitName,
   skillName, weekEventName, artifactName, artifactDesc, artifactSetName, artifactSetDesc,
   mineName, landmarkName, enemyNameLabel, heroShortName, localizeRuntimeText,
-  worldObjectLabel, enemyHeroWorldLabel,
+  worldObjectLabel, enemyHeroWorldLabel, skirmishPresetLabel,
 } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, CAMPAIGN_DISPATCHES, loadCampaign, recordCampaignChapterWin } from './campaign.js';
 import { createArenaStartingArmy, getArenaWave, rollArenaDraftChoices, recordArenaWave, loadArenaRecord, saveArenaRun, loadArenaRun, clearArenaRun, SKIRMISH_PRESETS } from './arena.js';
@@ -2470,9 +2470,22 @@ function resetState(opts = null) {
   clearGrantLog();
 }
 
+function getMapCameraYaw() {
+  if (typeof world?.camAngle === 'number' && Number.isFinite(world.camAngle)) return world.camAngle;
+  if (controls && typeof controls.getAzimuthalAngle === 'function') {
+    const az = controls.getAzimuthalAngle();
+    if (Number.isFinite(az)) return az;
+  }
+  if (camera && controls?.target) {
+    return Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z);
+  }
+  return 0;
+}
+
 function openWorldMapModal(opts = {}) {
   if (state.mode !== 'map' || state.over) return;
   sfx('click');
+  const atlasOpts = { ...opts, camYaw: getMapCameraYaw(), getCamYaw: getMapCameraYaw };
   ui.openWorldMap(state, world, (tx, ty) => {
     const w = world.tileWorld(tx, ty);
     camFreeGoal.set(w.x, 0, w.z);
@@ -2482,7 +2495,7 @@ function openWorldMapModal(opts = {}) {
     world?.pulseFocusTile?.(tx, ty, 0xfde047);
     minimap?.pingTile?.(tx, ty, '#fde047');
     playUiSfx('compass_chime');
-  }, minimap, opts);
+  }, minimap, atlasOpts);
 }
 
 function enterMap() {
@@ -3203,7 +3216,14 @@ function startSkirmishBattle(cfg = {}) {
     onCameraPunch: (p, s) => triggerBattleCameraPunch(p, s),
     onEnd: (win, surviving, kills, report) => onSkirmishEnd(win, surviving, kills || 0, report, finalCfg),
   });
-  ui.toast(cfg.spectator ? `🤖 双AI观战演武 · ${finalCfg.title}（按 A 随时接管手动指挥）` : `⚔ 自定义演武场 · ${finalCfg.title}`, 'round');
+  const enSk = getLang() === 'en';
+  const skTitle = enSk ? (skirmishPresetLabel(preset)?.title || 'Custom Skirmish') : finalCfg.title;
+  ui.toast(
+    cfg.spectator
+      ? (enSk ? `🤖 AI vs AI Spectator Skirmish · ${skTitle} (Press A to take command)` : `🤖 双AI观战演武 · ${finalCfg.title}（按 A 随时接管手动指挥）`)
+      : (enSk ? `⚔ Custom Skirmish · ${skTitle}` : `⚔ 自定义演武场 · ${finalCfg.title}`),
+    'round'
+  );
 }
 
 function onSkirmishEnd(win, surviving, kills, report, cfg) {
@@ -4481,8 +4501,41 @@ document.addEventListener('keydown', e => {
     if (state.mode === 'map' || state.mode === 'battle') { openSettings(); return; }
   }
   if (ui.isModalOpen()) {
-    const tag = document.activeElement?.tagName;
-    if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+    const actEl = document.activeElement;
+    const tag = actEl?.tagName;
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && !actEl?.isContentEditable) {
+      if (e.code === 'ArrowLeft' || e.code === 'ArrowRight' || e.code === 'Home' || e.code === 'End') {
+        const tablist = actEl?.closest?.('#modal-box [role="tablist"]')
+          || document.querySelector('#modal-box [role="tablist"]');
+        if (tablist) {
+          const tabs = [...tablist.querySelectorAll('[role="tab"]:not([disabled])')];
+          if (tabs.length >= 2) {
+            const isTabFocused = !!(actEl && tablist.contains(actEl) && actEl.getAttribute('role') === 'tab');
+            if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') || isTabFocused) {
+              const curIdx = Math.max(0, tabs.findIndex(t =>
+                t.getAttribute('aria-selected') === 'true' || t.classList.contains('active') || t === actEl
+              ));
+              let nextIdx = curIdx;
+              if (e.code === 'ArrowRight') nextIdx = (curIdx + 1) % tabs.length;
+              else if (e.code === 'ArrowLeft') nextIdx = (curIdx - 1 + tabs.length) % tabs.length;
+              else if (e.code === 'Home') nextIdx = 0;
+              else if (e.code === 'End') nextIdx = tabs.length - 1;
+              e.preventDefault();
+              if (tablist.dataset.kbdMode === 'focus') {
+                tabs[nextIdx].focus({ preventScroll: true });
+              } else {
+                tabs[nextIdx].click();
+                queueMicrotask(() => {
+                  const activeTabEl = document.querySelector('#modal-box [role="tablist"] [role="tab"][aria-selected="true"]')
+                    || document.querySelector('#modal-box [role="tablist"] [role="tab"].active');
+                  activeTabEl?.focus?.({ preventScroll: true });
+                });
+              }
+              return;
+            }
+          }
+        }
+      }
       if (/^(Digit|Numpad)[1-6]$/.test(e.code)) {
         const n = Number(e.code.slice(-1));
         const target =
@@ -4757,7 +4810,7 @@ function loop() {
   if (state.mode === 'start') {
     // 开始画面：金色阳光下低空环绕展示奇幻群岛与城堡（无黑雾）
     if (world.built) {
-      world.update(dt);
+      world.update(dt, camera);
       const t = performance.now() * 0.000075;
       const cx = world.castlePos ? (world.castlePos.x - MAP.W / 2 + 0.5) * MAP.TILE * 0.35 : 0;
       const cz = world.castlePos ? (world.castlePos.y - MAP.H / 2 + 0.5) * MAP.TILE * 0.35 : 0;
@@ -4766,7 +4819,7 @@ function loop() {
     }
     if (bloomEnabled) composer.render(); else renderer.render(mapScene, camera);
   } else if (state.mode === 'map') {
-    world.update(dt);
+    world.update(dt, camera);
     // 同步昼夜节律至大地图生态音频（白昼鸟鸣 / 夜晚虫鸣枭啼）与顶栏日晷
     const dayPhase = ((world.dayTime || 0) / 240) % 1;
     const nightAmt = (dayPhase < 0.22 || dayPhase > 0.80) ? 1 : (dayPhase < 0.30 ? (0.30 - dayPhase) / 0.08 : (dayPhase > 0.72 ? (dayPhase - 0.72) / 0.08 : 0));
