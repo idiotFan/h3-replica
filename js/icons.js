@@ -56,27 +56,33 @@ const RAW = {
     `<circle cx="10.0" cy="10.2" r="1.15" fill="#ffffff" fill-opacity=".86"/>`,
 
   move:
-    `<defs><linearGradient id="ic-mv-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#bbf7d0"/><stop offset="48%" stop-color="#4ade80"/><stop offset="100%" stop-color="#15803d"/></linearGradient></defs>` +
+    `<defs><linearGradient id="ic-mv-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#dcfce7"/><stop offset="46%" stop-color="#4ade80"/><stop offset="100%" stop-color="#15803d"/></linearGradient></defs>` +
     `<path d="M3.8 16.2l4.2-2.1 2-6 4.1 2 2-4.2 4.1 3-3.1 7.2-7.2 4.1-6.1-4z" fill="url(#ic-mv-g)" stroke="#14532d" stroke-width="1.35" stroke-linejoin="round"/>` +
-    `<path d="M10.8 10.6l3.4 1.6 1.5-3.2" fill="none" stroke="#fef08a" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>`,
+    `<path d="M10.8 10.6l3.4 1.6 1.5-3.2" fill="none" stroke="#fef08a" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<path d="M5.6 15.8l3.2-1.6" stroke="#ffffff" stroke-opacity=".68" stroke-width="0.9" stroke-linecap="round"/>`,
 
   castle:
-    `<defs><linearGradient id="ic-cs-st" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#f1ebe0"/><stop offset="60%" stop-color="#cbd5e1"/><stop offset="100%" stop-color="#8795a8"/></linearGradient><linearGradient id="ic-cs-fl" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#60a5fa"/><stop offset="100%" stop-color="#1d4ed8"/></linearGradient></defs>` +
+    `<defs><linearGradient id="ic-cs-st" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#faf6ec"/><stop offset="56%" stop-color="#cbd5e1"/><stop offset="100%" stop-color="#7c8ba1"/></linearGradient><linearGradient id="ic-cs-fl" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#93c5fd"/><stop offset="50%" stop-color="#2563eb"/><stop offset="100%" stop-color="#1e3a8a"/></linearGradient></defs>` +
     `<path d="M3 21V9h3v2.2h2V9h3v2.2h2V9h3v2.2h2V9h3v12H3z" fill="url(#ic-cs-st)" stroke="#334155" stroke-width="1.35" stroke-linejoin="round"/>` +
-    `<path d="M9.8 21v-5a2.2 2.2 0 014.4 0v5z" fill="#334155" stroke="#eab308" stroke-width="0.8"/>` +
-    `<line x1="12" y1="2.8" x2="12" y2="9" stroke="#eab308" stroke-width="1.4" stroke-linecap="round"/>` +
-    `<polygon points="12,3 17.2,5.1 12,7.2" fill="url(#ic-cs-fl)" stroke="#eab308" stroke-width="0.8" stroke-linejoin="round"/>`,
+    `<path d="M4.2 10.2v9.6" stroke="#ffffff" stroke-opacity=".68" stroke-width="0.9" stroke-linecap="round"/>` +
+    `<path d="M9.8 21v-5a2.2 2.2 0 014.4 0v5z" fill="#1e293b" stroke="#f5c542" stroke-width="0.95"/>` +
+    `<circle cx="12" cy="17.2" r="0.9" fill="#fde047"/>` +
+    `<line x1="12" y1="2.8" x2="12" y2="9" stroke="#f5c542" stroke-width="1.45" stroke-linecap="round"/>` +
+    `<polygon points="12,3 17.4,5.1 12,7.2" fill="url(#ic-cs-fl)" stroke="#fde047" stroke-width="0.85" stroke-linejoin="round"/>`,
 
   hero:
-    `<defs><radialGradient id="ic-hr-h" cx="40%" cy="35%" r="65%"><stop offset="0%" stop-color="#fffbeb"/><stop offset="55%" stop-color="#f5c542"/><stop offset="100%" stop-color="#a16207"/></radialGradient><linearGradient id="ic-hr-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#3b82f6"/><stop offset="100%" stop-color="#1e3a8a"/></linearGradient></defs>` +
+    `<defs><radialGradient id="ic-hr-h" cx="38%" cy="32%" r="68%"><stop offset="0%" stop-color="#ffffff"/><stop offset="52%" stop-color="#f7ca44"/><stop offset="100%" stop-color="#9a5508"/></radialGradient><linearGradient id="ic-hr-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#60a5fa"/><stop offset="52%" stop-color="#2563eb"/><stop offset="100%" stop-color="#172554"/></linearGradient></defs>` +
     `<circle cx="12" cy="7.5" r="3.9" fill="url(#ic-hr-h)" stroke="#78350f" stroke-width="1.3"/>` +
+    `<path d="M9.6 5.6a3.0 3.0 0 013.4-.9" fill="none" stroke="#ffffff" stroke-opacity=".78" stroke-width="0.9" stroke-linecap="round"/>` +
     `<path d="M4.8 20.6c.9-4.7 3.7-6.8 7.2-6.8s6.3 2.1 7.2 6.8z" fill="url(#ic-hr-c)" stroke="#f5c542" stroke-width="1.45" stroke-linejoin="round"/>` +
-    `<path d="M12 13.8v6.2" stroke="#fef08a" stroke-opacity=".65" stroke-width="1.1"/>`,
+    `<path d="M7.6 15.8c1.2-1.0 2.6-1.5 4.4-1.5" fill="none" stroke="#93c5fd" stroke-opacity=".72" stroke-width="0.9" stroke-linecap="round"/>` +
+    `<path d="M12 13.8v6.2" stroke="#fef08a" stroke-opacity=".75" stroke-width="1.15"/>`,
 
   book:
-    `<defs><linearGradient id="ic-bk-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#a855f7"/><stop offset="55%" stop-color="#7c3aed"/><stop offset="100%" stop-color="#4c1d95"/></linearGradient><linearGradient id="ic-bk-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fef08a"/><stop offset="100%" stop-color="#ca8a04"/></linearGradient></defs>` +
-    `<path d="M3.8 5.4A2.4 2.4 0 016.2 3H12v17H6.2a2.4 2.4 0 00-2.4 2V5.4zM20.2 5.4A2.4 2.4 0 0017.8 3H12v17h5.8a2.4 2.4 0 012.4 2V5.4z" fill="url(#ic-bk-c)" stroke="url(#ic-bk-g)" stroke-width="1.4" stroke-linejoin="round"/>` +
-    `<path d="M6.8 7.4h3M6.8 10.6h2.6M14.2 7.4h3M14.2 10.6h2.6" stroke="#fde68a" stroke-opacity=".8" stroke-width="1.1" stroke-linecap="round"/>`,
+    `<defs><linearGradient id="ic-bk-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#c084fc"/><stop offset="52%" stop-color="#7c3aed"/><stop offset="100%" stop-color="#3b0764"/></linearGradient><linearGradient id="ic-bk-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff9cc"/><stop offset="55%" stop-color="#f5c542"/><stop offset="100%" stop-color="#92400e"/></linearGradient></defs>` +
+    `<path d="M3.8 5.4A2.4 2.4 0 016.2 3H12v17H6.2a2.4 2.4 0 00-2.4 2V5.4zM20.2 5.4A2.4 2.4 0 0017.8 3H12v17h5.8a2.4 2.4 0 012.4 2V5.4z" fill="url(#ic-bk-c)" stroke="url(#ic-bk-g)" stroke-width="1.45" stroke-linejoin="round"/>` +
+    `<path d="M6.8 7.4h3M6.8 10.6h2.6M14.2 7.4h3M14.2 10.6h2.6" stroke="#fff7c2" stroke-opacity=".88" stroke-width="1.15" stroke-linecap="round"/>` +
+    `<circle cx="12" cy="11.5" r="1.25" fill="#fde047" stroke="#581c87" stroke-width="0.5"/><circle cx="11.7" cy="11.2" r="0.4" fill="#ffffff"/>`,
 
   skull:
     `<defs><radialGradient id="ic-sk-b" cx="38%" cy="30%" r="72%"><stop offset="0%" stop-color="#ffffff"/><stop offset="56%" stop-color="#e2e8f0"/><stop offset="100%" stop-color="#7c8796"/></radialGradient></defs>` +
@@ -96,10 +102,11 @@ const RAW = {
     `<circle cx="7.4" cy="14" r="1.05" fill="#38bdf8"/><circle cx="16.6" cy="14" r="1.05" fill="#38bdf8"/>`,
 
   trophy:
-    `<defs><linearGradient id="ic-tr-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff7c2"/><stop offset="48%" stop-color="#fbbf24"/><stop offset="100%" stop-color="#9a5b08"/></linearGradient></defs>` +
+    `<defs><linearGradient id="ic-tr-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fffce0"/><stop offset="46%" stop-color="#fbbf24"/><stop offset="100%" stop-color="#92400e"/></linearGradient></defs>` +
     `<path d="M6.8 3.8h10.4v5.2a5.2 5.2 0 01-10.4 0V3.8z" fill="url(#ic-tr-g)" stroke="#78350f" stroke-width="1.35"/>` +
-    `<path d="M6.8 5.8H3.8v2.2a3 3 0 003 3M17.2 5.8h3v2.2a3 3 0 01-3 3M12 14.2v4.3M8.2 20.2h7.6" fill="none" stroke="url(#ic-tr-g)" stroke-width="1.75" stroke-linecap="round"/>` +
-    `<path d="M9.4 5.8v3.6" stroke="#ffffff" stroke-opacity=".65" stroke-width="1.1" stroke-linecap="round"/>`,
+    `<path d="M6.8 5.8H3.8v2.2a3 3 0 003 3M17.2 5.8h3v2.2a3 3 0 01-3 3M12 14.2v4.3M8.2 20.2h7.6" fill="none" stroke="url(#ic-tr-g)" stroke-width="1.8" stroke-linecap="round"/>` +
+    `<path d="M9.1 5.4v3.8" stroke="#ffffff" stroke-opacity=".78" stroke-width="1.1" stroke-linecap="round"/>` +
+    `<circle cx="12" cy="8.4" r="1.25" fill="#ef4444" stroke="#fffbeb" stroke-width="0.55"/><circle cx="11.6" cy="8.0" r="0.4" fill="#ffffff"/>`,
 
   gear:
     `<circle cx="12" cy="12" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.2" fill="currentColor" fill-opacity=".45"/>` +
@@ -155,10 +162,11 @@ const RAW = {
     `<circle cx="12" cy="11.5" r="1.4" fill="#fbbf24"/>`,
 
   compass:
-    `<defs><linearGradient id="ic-cp-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fef08a"/><stop offset="100%" stop-color="#d97706"/></linearGradient></defs>` +
-    `<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"/>` +
-    `<polygon points="15.8,8.2 13.6,13.6 8.2,15.8 10.4,10.4" fill="url(#ic-cp-g)" stroke="#78350f" stroke-width="0.95" stroke-linejoin="round"/>` +
-    `<circle cx="12" cy="12" r="1.1" fill="#ef4444"/>`,
+    `<defs><linearGradient id="ic-cp-n" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fca5a5"/><stop offset="50%" stop-color="#ef4444"/><stop offset="100%" stop-color="#991b1b"/></linearGradient><linearGradient id="ic-cp-s" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="55%" stop-color="#fde68a"/><stop offset="100%" stop-color="#b45309"/></linearGradient></defs>` +
+    `<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.75"/>` +
+    `<polygon points="16.2,7.8 13.5,13.5 10.5,10.5" fill="url(#ic-cp-n)" stroke="#7f1d1d" stroke-width="0.7" stroke-linejoin="round"/>` +
+    `<polygon points="7.8,16.2 10.5,10.5 13.5,13.5" fill="url(#ic-cp-s)" stroke="#78350f" stroke-width="0.7" stroke-linejoin="round"/>` +
+    `<circle cx="12" cy="12" r="1.25" fill="#fffbeb" stroke="#78350f" stroke-width="0.65"/>`,
 
   calendar:
     `<rect x="3" y="5" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/>` +
@@ -172,29 +180,32 @@ const RAW = {
     `<circle cx="12" cy="7.6" r="1.5" fill="#ef4444" stroke="#fffbeb" stroke-width="0.6"/><circle cx="11.5" cy="7.1" r="0.45" fill="#ffffff"/>`,
 
   fly:
-    `<defs><linearGradient id="ic-fl-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fffbeb"/><stop offset="52%" stop-color="#fde68a"/><stop offset="100%" stop-color="#d97706"/></linearGradient></defs>` +
+    `<defs><linearGradient id="ic-fl-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="48%" stop-color="#fde68a"/><stop offset="100%" stop-color="#b45309"/></linearGradient></defs>` +
     `<path d="M2.8 15.2c3-6 7-8.2 10.2-8.2 2 0 4 1 8.2-2.2-1 5.2-4 8.2-8.2 9.2 3 1 5 0 7.2-1-2 4.2-6 6.2-11.2 5.2-2-.4-4.2-1.2-6.2-3z" fill="url(#ic-fl-g)" stroke="#92400e" stroke-width="1.25" stroke-linejoin="round"/>` +
-    `<path d="M7.8 14.5c2.6-2.8 5.8-4.4 9.2-5" fill="none" stroke="#ffffff" stroke-opacity=".68" stroke-width="1" stroke-linecap="round"/>`,
+    `<path d="M7.2 14.5c2.8-2.9 6.2-4.6 9.8-5.2" fill="none" stroke="#ffffff" stroke-opacity=".82" stroke-width="1.1" stroke-linecap="round"/>`,
 
   bow:
-    `<defs><linearGradient id="ic-bw-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#bbf7d0"/><stop offset="55%" stop-color="#4ade80"/><stop offset="100%" stop-color="#15803d"/></linearGradient></defs>` +
-    `<path d="M6.8 3.8c6.2 2 8.2 6.2 8.2 8.2s-2 6.2-8.2 8.2" fill="none" stroke="url(#ic-bw-g)" stroke-width="2" stroke-linecap="round"/>` +
-    `<line x1="6.8" y1="4.2" x2="6.8" y2="19.8" stroke="#e2e8f0" stroke-width="1.2"/>` +
-    `<path d="M4 12h16.2m-3.2-3l3.2 3-3.2 3" fill="none" stroke="#fde047" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>`,
+    `<defs><linearGradient id="ic-bw-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#dcfce7"/><stop offset="50%" stop-color="#4ade80"/><stop offset="100%" stop-color="#15803d"/></linearGradient><linearGradient id="ic-bw-a" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#fef08a"/><stop offset="70%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#ffffff"/></linearGradient></defs>` +
+    `<path d="M6.8 3.8c6.2 2 8.2 6.2 8.2 8.2s-2 6.2-8.2 8.2" fill="none" stroke="url(#ic-bw-g)" stroke-width="2.1" stroke-linecap="round"/>` +
+    `<line x1="6.8" y1="4.2" x2="6.8" y2="19.8" stroke="#f1f5f9" stroke-width="1.2"/>` +
+    `<path d="M4 12h16.2m-3.2-3l3.2 3-3.2 3" fill="none" stroke="url(#ic-bw-a)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<circle cx="6.8" cy="4.0" r="0.9" fill="#fde047"/><circle cx="6.8" cy="20.0" r="0.9" fill="#fde047"/>`,
 
   undo:
     `<path d="M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
 
   quest:
-    `<defs><linearGradient id="ic-qs-p" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fef3c7" stop-opacity=".42"/><stop offset="100%" stop-color="#d97706" stop-opacity=".18"/></linearGradient></defs>` +
-    `<path d="M5.8 2.8h10.2l3.2 3.2v15.2H5.8V2.8z" fill="url(#ic-qs-p)" stroke="#fbbf24" stroke-width="1.45" stroke-linejoin="round"/>` +
-    `<path d="M9 9h6M9 12.8h6M9 16.6h3.8" stroke="#fde68a" stroke-width="1.45" stroke-linecap="round"/>` +
-    `<circle cx="15.8" cy="17.2" r="1.6" fill="#ef4444" stroke="#fef08a" stroke-width="0.6"/>`,
+    `<defs><linearGradient id="ic-qs-p" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fffbeb" stop-opacity=".56"/><stop offset="60%" stop-color="#fde68a" stop-opacity=".30"/><stop offset="100%" stop-color="#b45309" stop-opacity=".22"/></linearGradient></defs>` +
+    `<path d="M5.8 2.8h10.2l3.2 3.2v15.2H5.8V2.8z" fill="url(#ic-qs-p)" stroke="#f5c542" stroke-width="1.45" stroke-linejoin="round"/>` +
+    `<path d="M16 2.8v3.2h3.2" fill="none" stroke="#fef08a" stroke-width="1.15" stroke-linejoin="round"/>` +
+    `<path d="M9 9h6M9 12.8h6M9 16.6h3.8" stroke="#fff7c2" stroke-width="1.45" stroke-linecap="round"/>` +
+    `<circle cx="15.8" cy="17.2" r="1.7" fill="#ef4444" stroke="#fef08a" stroke-width="0.65"/><circle cx="15.3" cy="16.7" r="0.5" fill="#ffffff"/>`,
 
   dragon:
-    `<defs><linearGradient id="ic-dr-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f87171"/><stop offset="48%" stop-color="#dc2626"/><stop offset="100%" stop-color="#5c0b0b"/></linearGradient></defs>` +
-    `<path d="M3.6 18.2c2-5.2 5.2-8.2 8.4-9.2l2-5 3 3 3.2-1.1-2.1 4.1c1 3 1 6-1 8.1l-3.1-2-3 3-2-2-5.4 1.1z" fill="url(#ic-dr-g)" stroke="#fde047" stroke-width="1.15" stroke-linejoin="round"/>` +
-    `<circle cx="13.8" cy="10.4" r="1.1" fill="#fde047"/>`,
+    `<defs><linearGradient id="ic-dr-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fca5a5"/><stop offset="44%" stop-color="#dc2626"/><stop offset="100%" stop-color="#580a0a"/></linearGradient></defs>` +
+    `<path d="M3.6 18.2c2-5.2 5.2-8.2 8.4-9.2l2-5 3 3 3.2-1.1-2.1 4.1c1 3 1 6-1 8.1l-3.1-2-3 3-2-2-5.4 1.1z" fill="url(#ic-dr-g)" stroke="#fde047" stroke-width="1.2" stroke-linejoin="round"/>` +
+    `<path d="M6.2 15.8c1.6-2.8 3.6-4.7 5.8-5.6" fill="none" stroke="#fecaca" stroke-opacity=".65" stroke-width="0.9" stroke-linecap="round"/>` +
+    `<circle cx="13.8" cy="10.4" r="1.25" fill="#fde047"/><circle cx="13.6" cy="10.2" r="0.45" fill="#ffffff"/>`,
 
   magic:
     `<defs><radialGradient id="ic-mg-g" cx="50%" cy="50%" r="58%"><stop offset="0%" stop-color="#ffffff"/><stop offset="42%" stop-color="#e9d5ff"/><stop offset="78%" stop-color="#a855f7"/><stop offset="100%" stop-color="#581c87"/></radialGradient></defs>` +
@@ -203,10 +214,11 @@ const RAW = {
     `<circle cx="18.6" cy="5.4" r="1.65" fill="#fde047" stroke="#78350f" stroke-width="0.4"/><circle cx="5.4" cy="17.6" r="1.45" fill="#38bdf8" stroke="#0c4a6e" stroke-width="0.4"/>`,
 
   eye:
-    `<defs><radialGradient id="ic-ey-i" cx="42%" cy="40%" r="60%"><stop offset="0%" stop-color="#e0f2fe"/><stop offset="50%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#1d4ed8"/></radialGradient></defs>` +
-    `<path d="M2 12s3.8-6.6 10-6.6S22 12 22 12s-3.8 6.6-10 6.6S2 12 2 12z" fill="#fef3c7" fill-opacity=".22" stroke="#fbbf24" stroke-width="1.55" stroke-linejoin="round"/>` +
+    `<defs><radialGradient id="ic-ey-i" cx="40%" cy="36%" r="64%"><stop offset="0%" stop-color="#f0f9ff"/><stop offset="46%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#1e40af"/></radialGradient></defs>` +
+    `<path d="M2 12s3.8-6.6 10-6.6S22 12 22 12s-3.8 6.6-10 6.6S2 12 2 12z" fill="#fef3c7" fill-opacity=".26" stroke="#f5c542" stroke-width="1.55" stroke-linejoin="round"/>` +
+    `<path d="M5.6 9.8A10.2 10.2 0 0112 7.2" fill="none" stroke="#ffffff" stroke-opacity=".62" stroke-width="0.8" stroke-linecap="round"/>` +
     `<circle cx="12" cy="12" r="3.6" fill="url(#ic-ey-i)" stroke="#fef08a" stroke-width="1.15"/>` +
-    `<circle cx="12" cy="12" r="1.4" fill="#0f172a"/><circle cx="10.9" cy="10.9" r="0.65" fill="#ffffff"/>`,
+    `<circle cx="12" cy="12" r="1.4" fill="#0f172a"/><circle cx="10.8" cy="10.8" r="0.72" fill="#ffffff"/>`,
 };
 
 // 确定性局部渐变 ID 作用域隔离：避免隐藏容器（display:none）同名 <defs> 导致 Chromium 后续可见 SVG 变黑

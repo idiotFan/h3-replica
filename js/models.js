@@ -1293,3 +1293,240 @@ export function makeAmmoCartModel() {
   g.userData.wheels = wheels;
   return g;
 }
+
+/**
+ * 博物馆级皇家攻城投石车（Siege Catapult）
+ * 重型榫卯橡木底盘 + 四只铁箍辐条战轮 + 粗麻扭力绞绳与棘轮绞盘 + 绯金皇家攻城盾侧板 + 可绕 armPivot 抛射的铁框火石投臂
+ * 归一化高度 h ~ 1.56，精准贴地 y = 0，正朝 +X 战场方向，100% cachedGeo (unsharedGeo = 0, recvShadow = 0, maxEnv <= 0.52)
+ */
+export function makeSiegeCatapultModel() {
+  const g = new THREE.Group();
+  const oakMat     = P(0x7c532b, { roughness: 0.78, metalness: 0.04, envMapIntensity: 0.42 });
+  const oakLight   = P(0x9a6b3c, { roughness: 0.74, metalness: 0.04, envMapIntensity: 0.44 });
+  const oakDark    = P(0x5b3b1e, { roughness: 0.84, metalness: 0.04, envMapIntensity: 0.38 });
+  const ironMat    = P(0x596678, { roughness: 0.36, metalness: 0.62, emissive: 0x141b26, emissiveIntensity: 0.14, envMapIntensity: 0.50 });
+  const brassMat   = P(0xf2c144, { roughness: 0.26, metalness: 0.68, emissive: 0x6b4800, emissiveIntensity: 0.24, envMapIntensity: 0.52 });
+  const ropeMat    = P(0xd2b478, { roughness: 0.84, metalness: 0.04, envMapIntensity: 0.40 });
+  const crimsonMat = P(0xb8222a, { roughness: 0.56, metalness: 0.14, envMapIntensity: 0.44 });
+  const stoneCore  = P(0x61564e, { roughness: 0.84, metalness: 0.10, emissive: 0x451a08, emissiveIntensity: 0.28, envMapIntensity: 0.42 });
+  const magmaGlow  = P(0xff922b, { roughness: 0.28, metalness: 0.12, emissive: 0xff5a12, emissiveIntensity: 1.24, envMapIntensity: 0.48 });
+  const flameCore  = P(0xfff099, { roughness: 0.22, metalness: 0.10, emissive: 0xffc830, emissiveIntensity: 1.36, envMapIntensity: 0.48 });
+
+  // 1) 四只重型铁箍辐条战轮（轮半径 0.29，底缘严密贴地 y = 0）+ 双粗橡木轮轴与锻铁轴箍
+  const wheelR = 0.29;
+  const wheels = [];
+  for (const wx of [-0.46, 0.46]) {
+    g.add(
+      pbrPart(boxGeo(0.11, 0.11, 0.98), oakDark, wx, wheelR, 0),
+      pbrPart(boxGeo(0.13, 0.13, 0.075), ironMat, wx, wheelR, -0.36, 0, 0, 0, false),
+      pbrPart(boxGeo(0.13, 0.13, 0.075), ironMat, wx, wheelR,  0.36, 0, 0, 0, false)
+    );
+    for (const wz of [-0.49, 0.49]) {
+      const wh = buildSpokedWheel(wheelR, oakMat, ironMat, brassMat);
+      wh.position.set(wx, wheelR, wz);
+      g.add(wh);
+      wheels.push(wh);
+    }
+  }
+
+  // 2) 重型榫卯橡木主车架纵梁、三道横梁、厚木甲板与四角锻铁包角铆钉
+  for (const sz of [-0.35, 0.35]) {
+    g.add(pbrPart(boxGeo(1.42, 0.13, 0.11), oakMat, 0, 0.36, sz));
+    // 纵梁两段斜撑加固与 A 字重型立柱构架
+    g.add(
+      pbrPart(boxGeo(0.10, 0.76, 0.10), oakMat, 0.32, 0.76, sz, 0, 0, 0.28),
+      pbrPart(boxGeo(0.10, 0.84, 0.10), oakDark, -0.14, 0.76, sz, 0, 0, -0.46),
+      pbrPart(boxGeo(0.14, 0.14, 0.13), ironMat, 0.18, 1.07, sz, 0, 0, 0, false),
+      pbrPart(sphGeo(0.022), brassMat, 0.18, 1.07, sz + Math.sign(sz) * 0.068, 0, 0, 0, false)
+    );
+    // 绯金皇家攻城盾侧护板（金框 + 绯红盾面 + 三枚黄铜浮雕盾钉）
+    const shZ = sz + Math.sign(sz) * 0.072;
+    g.add(
+      pbrPart(boxGeo(0.76, 0.24, 0.028), brassMat, 0.0, 0.47, shZ, 0, 0, 0, false),
+      pbrPart(boxGeo(0.68, 0.17, 0.034), crimsonMat, 0.0, 0.47, shZ, 0, 0, 0, false),
+      pbrPart(octGeo(0.038), brassMat, -0.22, 0.47, shZ + Math.sign(sz) * 0.018, 0, 0, 0, false),
+      pbrPart(octGeo(0.044), brassMat,  0.00, 0.47, shZ + Math.sign(sz) * 0.018, 0, 0, 0, false),
+      pbrPart(octGeo(0.038), brassMat,  0.22, 0.47, shZ + Math.sign(sz) * 0.018, 0, 0, 0, false)
+    );
+  }
+  for (const cx of [-0.62, 0.0, 0.62]) {
+    g.add(pbrPart(boxGeo(0.11, 0.12, 0.82), oakDark, cx, 0.36, 0));
+  }
+  for (const [bx, bz] of [[-0.68, -0.35], [0.68, -0.35], [-0.68, 0.35], [0.68, 0.35]]) {
+    g.add(
+      pbrPart(boxGeo(0.11, 0.15, 0.13), ironMat, bx, 0.36, bz, 0, 0, 0, false),
+      pbrPart(sphGeo(0.020), brassMat, bx, 0.36, bz + Math.sign(bz) * 0.068, 0, 0, 0, false)
+    );
+  }
+  g.add(
+    pbrPart(boxGeo(1.22, 0.046, 0.60), oakLight, 0, 0.435, 0),
+    // 顶部横置减震挡臂重梁（加裹缓冲麻绳软垫）
+    pbrPart(boxGeo(0.15, 0.15, 0.82), oakMat, 0.18, 1.07, 0),
+    pbrPart(cylGeo(0.095, 0.095, 0.28, 10), ropeMat, 0.18, 1.07, 0, Math.PI / 2, 0, 0, false),
+    pbrPart(torusGeo(0.098, 0.014, 6, 14), ironMat, 0.18, 1.07, -0.13, 0, 0, 0, false),
+    pbrPart(torusGeo(0.098, 0.014, 6, 14), ironMat, 0.18, 1.07,  0.13, 0, 0, 0, false)
+  );
+
+  // 3) 粗麻扭力绞绳鼓 + 两侧锻铁棘轮齿盘 + 后置卷扬收臂绞盘与拉绳
+  g.add(pbrPart(cylGeo(0.112, 0.112, 0.72, 12), ropeMat, 0.22, 0.48, 0, Math.PI / 2, 0, 0));
+  for (const rz of [-0.24, -0.12, 0, 0.12, 0.24]) {
+    g.add(pbrPart(torusGeo(0.115, 0.014, 5, 14), ironMat, 0.22, 0.48, rz, 0, 0, 0, false));
+  }
+  for (const sz of [-0.42, 0.42]) {
+    g.add(
+      pbrPart(cylGeo(0.125, 0.125, 0.04, 10), ironMat, 0.22, 0.48, sz, Math.PI / 2, 0, 0, false),
+      pbrPart(octGeo(0.042), brassMat, 0.22, 0.48, sz + Math.sign(sz) * 0.025, 0, 0, 0, false),
+      // 后置绞盘支座与黄铜棘轮手柄
+      pbrPart(boxGeo(0.08, 0.26, 0.075), oakDark, -0.58, 0.54, sz * 0.84),
+      pbrPart(cylGeo(0.082, 0.082, 0.032, 10), brassMat, -0.58, 0.60, sz * 0.96, Math.PI / 2, 0, 0, false),
+      pbrPart(cylGeo(0.016, 0.016, 0.24, 6), oakLight, -0.58, 0.60, sz * 1.04, 0.45 * Math.sign(sz), 0, 0, false)
+    );
+  }
+  g.add(
+    pbrPart(cylGeo(0.064, 0.064, 0.72, 10), ironMat, -0.58, 0.60, 0, Math.PI / 2, 0, 0),
+    pbrPart(cylGeo(0.074, 0.074, 0.34, 10), ropeMat, -0.58, 0.60, 0, Math.PI / 2, 0, 0, false)
+  );
+
+  // 4) 绕扭力轴旋转的攻城抛石长臂（armPivot，默认蓄力后仰 rz = 0.58，总高 ~1.58）+ 锻铁石兜 + 炽焰攻城巨石（slingStone）
+  const armPivot = new THREE.Group();
+  armPivot.position.set(0.22, 0.48, 0);
+  armPivot.rotation.z = 0.58;
+  armPivot.add(
+    pbrPart(boxGeo(0.10, 0.94, 0.095), oakLight, 0, 0.46, 0),
+    pbrPart(boxGeo(0.115, 0.06, 0.11), ironMat, 0, 0.24, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.115, 0.06, 0.11), ironMat, 0, 0.58, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.115, 0.06, 0.11), brassMat, 0, 0.82, 0, 0, 0, 0, false),
+    // 锻铁肋条巨石抛兜（Bowl cup + 黄铜口环 + 侧加固铁爪）
+    pbrPart(cylGeo(0.188, 0.112, 0.135, 10), ironMat, 0, 0.95, 0),
+    pbrPart(torusGeo(0.188, 0.017, 6, 16), brassMat, 0, 1.01, 0, Math.PI / 2, 0, 0, false),
+    pbrPart(boxGeo(0.036, 0.15, 0.35), ironMat, 0, 0.95, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.35, 0.15, 0.036), ironMat, 0, 0.95, 0, 0, 0, 0, false)
+  );
+  // 炽焰裂纹攻城巨石（slingStone，含自发光岩浆核与火舌）
+  const slingStone = new THREE.Group();
+  slingStone.position.set(0, 1.045, 0);
+  slingStone.add(pbrPart(dodecGeo(0.155), stoneCore, 0, 0, 0, 0.3, 0.5, 0.2));
+  const f1 = pbrPart(octGeo(0.090), magmaGlow, 0.068, 0.075, 0.058, 0.4, 0.2, 0.3, false);
+  const f2 = pbrPart(octGeo(0.082), magmaGlow, -0.075, 0.068, -0.048, -0.3, 0.6, 0.2, false);
+  const f3 = pbrPart(coneGeo(0.072, 0.145, 6), flameCore, 0.0, 0.13, 0.0, 0.1, 0.4, -0.1, false);
+  f1.userData.lamp = f2.userData.lamp = f3.userData.lamp = true;
+  slingStone.add(f1, f2, f3);
+  armPivot.add(slingStone);
+  g.add(armPivot);
+
+  g.userData.warMachine = 'catapult';
+  g.userData.armPivot = armPivot;
+  g.userData.slingStone = slingStone;
+  g.userData.wheels = wheels;
+  return g;
+}
+
+/**
+ * 博物馆级战场仪仗军旗（Battle Banner Standard）
+ * @param {number} [side=0] 0 = 皇家蓝金阵营 / 1 = 暗黑绯铁阵营
+ * 精准贴地 y = 0，总高 ~2.26，宽幅朝向 +Z 战场视角，100% cachedGeo (unsharedGeo = 0, recvShadow = 0, maxEnv <= 0.52)
+ */
+export function makeBattleBannerStandard(side = 0) {
+  const enemy = side === 1;
+  const g = new THREE.Group();
+  const stonePlinth = P(enemy ? 0x625a58 : 0xbcb29f, { roughness: 0.80, metalness: 0.08, envMapIntensity: 0.42 });
+  const poleOak     = P(enemy ? 0x5c3926 : 0x7a512a, { roughness: 0.78, metalness: 0.05, envMapIntensity: 0.42 });
+  const ironMat     = P(enemy ? 0x4f5968 : 0x5c687a, { roughness: 0.34, metalness: 0.64, emissive: 0x121822, emissiveIntensity: 0.14, envMapIntensity: 0.50 });
+  const goldMat     = P(enemy ? 0xe5a432 : 0xf5c844, { roughness: 0.24, metalness: 0.70, emissive: 0x6b4800, emissiveIntensity: 0.24, envMapIntensity: 0.52 });
+  const clothMain   = P(enemy ? 0xb52028 : 0x2255b8, { roughness: 0.64, metalness: 0.08, envMapIntensity: 0.44, side: THREE.DoubleSide });
+  const clothAccent = P(enemy ? 0x7f1620 : 0x183c88, { roughness: 0.68, metalness: 0.08, envMapIntensity: 0.42, side: THREE.DoubleSide });
+  const emberGem    = P(enemy ? 0xff6b2b : 0xfff099, { roughness: 0.20, metalness: 0.18, emissive: enemy ? 0xe63612 : 0xf59e0b, emissiveIntensity: 1.15, envMapIntensity: 0.48 });
+
+  // 1) 八角雕石旗座 + 锻铁插筒与黄铜束环（精准贴地 y = 0）
+  g.add(
+    pbrPart(cylGeo(0.21, 0.26, 0.09, 8), stonePlinth, 0, 0.045, 0),
+    pbrPart(cylGeo(0.11, 0.15, 0.11, 8), ironMat, 0, 0.135, 0),
+    pbrPart(torusGeo(0.115, 0.016, 6, 14), goldMat, 0, 0.185, 0, Math.PI / 2, 0, 0, false),
+    // 铁箍包头高耸橡木旗杆（y = 0.14 .. 1.98）
+    pbrPart(cylGeo(0.032, 0.040, 1.84, 10), poleOak, 0, 1.06, 0),
+    pbrPart(cylGeo(0.044, 0.044, 0.075, 10), ironMat, 0, 0.42, 0, 0, 0, 0, false),
+    pbrPart(cylGeo(0.040, 0.040, 0.070, 10), goldMat, 0, 1.18, 0, 0, 0, 0, false),
+    pbrPart(cylGeo(0.042, 0.042, 0.085, 10), goldMat, 0, 1.82, 0, 0, 0, 0, false)
+  );
+
+  // 2) 顶冠矛尖（玩家：鎏金圆球日冕矛尖；敌方：双翼倒钩暗铁长矛 + 炽红烬石核）
+  if (enemy) {
+    g.add(
+      pbrPart(cylGeo(0.056, 0.046, 0.06, 8), ironMat, 0, 1.98, 0, 0, 0, 0, false),
+      pbrPart(coneGeo(0.068, 0.30, 4), ironMat, 0, 2.15, 0, 0, Math.PI / 4, 0),
+      pbrPart(coneGeo(0.028, 0.15, 4), ironMat, -0.09, 2.04, 0, 0, 0,  0.52, false),
+      pbrPart(coneGeo(0.028, 0.15, 4), ironMat,  0.09, 2.04, 0, 0, 0, -0.52, false)
+    );
+    const gem = pbrPart(octGeo(0.046), emberGem, 0, 2.03, 0, 0, 0, 0, false);
+    gem.userData.lamp = true;
+    g.add(gem);
+  } else {
+    g.add(
+      pbrPart(torusGeo(0.068, 0.014, 6, 14), goldMat, 0, 1.97, 0, Math.PI / 2, 0, 0, false),
+      pbrPart(sphGeo(0.054), goldMat, 0, 2.02, 0, 0, 0, 0, false),
+      pbrPart(coneGeo(0.064, 0.26, 4), goldMat, 0, 2.18, 0, 0, Math.PI / 4, 0)
+    );
+  }
+
+  // 3) 雕饰前置横杆（经锻铁前挑托架外悬于 z = 0.064，确保旗面与正反盾徽 100% 脱离旗杆零穿模！）+ 两端矛饰与垂挂金流苏
+  const barZ = 0.064;
+  g.add(
+    pbrPart(boxGeo(0.056, 0.056, 0.092), enemy ? ironMat : goldMat, 0, 1.82, barZ * 0.5, 0, 0, 0, false),
+    pbrPart(cylGeo(0.022, 0.022, 0.86, 8), enemy ? ironMat : goldMat, 0, 1.82, barZ, 0, 0, Math.PI / 2)
+  );
+  for (const sx of [-0.44, 0.44]) {
+    g.add(
+      pbrPart(sphGeo(0.036), goldMat, sx, 1.82, barZ, 0, 0, 0, false),
+      pbrPart(coneGeo(0.028, 0.095, 6), enemy ? ironMat : goldMat, sx + Math.sign(sx) * 0.055, 1.82, barZ, 0, 0, -Math.sign(sx) * Math.PI / 2, false),
+      // 垂挂编织金流苏绳穗
+      pbrPart(cylGeo(0.0085, 0.0085, 0.24, 5), goldMat, sx, 1.68, barZ, 0, 0, 0, false),
+      pbrPart(sphGeo(0.024), goldMat, sx, 1.56, barZ, 0, 0, 0, false),
+      pbrPart(coneGeo(0.040, 0.11, 8), goldMat, sx, 1.49, barZ, 0, 0, 0, false)
+    );
+  }
+
+  // 4) 垂挂扇贝燕尾刺绣军旗主体（bannerCloth 挂点支持战场微风拂动，整面清朗悬于旗杆前方零遮挡！）+ 双面浮雕阵营纹章盾徽
+  const bannerCloth = new THREE.Group();
+  bannerCloth.position.set(0, 1.80, barZ);
+  // 旗面顶挂环（4 枚金扣）
+  for (const rx of [-0.26, -0.09, 0.09, 0.26]) {
+    bannerCloth.add(pbrPart(torusGeo(0.026, 0.007, 5, 10), goldMat, rx, 0.015, 0, 0, Math.PI / 2, 0, false));
+  }
+  // 旗面主体 + 两侧镶金刺绣纵边 + 中央深色竖纹底衬 + 底部三联扇贝燕尾垂舌与金穗
+  bannerCloth.add(
+    pbrPart(boxGeo(0.68, 0.80, 0.024), clothMain, 0, -0.42, 0),
+    pbrPart(boxGeo(0.28, 0.78, 0.027), clothAccent, 0, -0.42, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.044, 0.82, 0.028), goldMat, -0.32, -0.42, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.044, 0.82, 0.028), goldMat,  0.32, -0.42, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.68, 0.036, 0.028), goldMat, 0, -0.03, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.68, 0.036, 0.028), goldMat, 0, -0.81, 0, 0, 0, 0, false)
+  );
+  for (const lx of [-0.22, 0, 0.22]) {
+    const lH = lx === 0 ? 0.28 : 0.21;
+    bannerCloth.add(
+      pbrPart(coneGeo(0.112, lH, 4), clothMain, lx, -0.82 - lH * 0.48, 0, Math.PI, Math.PI / 4, 0, false),
+      pbrPart(octGeo(0.028), goldMat, lx, -0.84 - lH * 0.96, 0, 0, 0, 0, false)
+    );
+  }
+  // 双面浮雕盾徽中心（正反两面皆精美可见！XYZ 欧拉先绕自身 Y 轴对齐八角面再绕 X 倾至 +Z 零斜切！）
+  for (const fz of [-0.020, 0.020]) {
+    bannerCloth.add(
+      pbrPart(cylGeo(0.155, 0.155, 0.016, 8), goldMat, 0, -0.40, fz, Math.PI / 2, Math.PI / 8, 0, false),
+      pbrPart(cylGeo(0.118, 0.118, 0.020, 8), enemy ? ironMat : clothMain, 0, -0.40, fz, Math.PI / 2, Math.PI / 8, 0, false)
+    );
+    const boss = pbrPart(octGeo(0.056), enemy ? emberGem : goldMat, 0, -0.40, fz + Math.sign(fz) * 0.016, 0, 0, 0, false);
+    if (enemy) boss.userData.lamp = true;
+    bannerCloth.add(boss);
+    // 十字金饰星芒条
+    bannerCloth.add(
+      pbrPart(boxGeo(0.22, 0.026, 0.014), goldMat, 0, -0.40, fz + Math.sign(fz) * 0.008, 0, 0, 0, false),
+      pbrPart(boxGeo(0.026, 0.24, 0.014), goldMat, 0, -0.40, fz + Math.sign(fz) * 0.008, 0, 0, 0, false)
+    );
+  }
+  g.add(bannerCloth);
+
+  g.userData.battleBanner = true;
+  g.userData.side = side;
+  g.userData.bannerCloth = bannerCloth;
+  return g;
+}

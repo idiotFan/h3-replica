@@ -282,6 +282,7 @@ export function renderTownPanorama(state) {
           .pano-forge-spark { animation: tpEmberRise 2.4s ease-in-out infinite; }
           .pano-chimney-spark { animation: tpChimneySpark 2.8s ease-out infinite; }
           .pano-grail-rays { transform-box: fill-box; transform-origin: center; animation: tpGrailRays 6.5s ease-in-out infinite alternate; }
+          .pano-water-shimmer { animation: tpWaterShimmer 4.2s ease-in-out infinite alternate; }
           .pano-spire-birds-a { animation: tpBirdsGlideA 18s ease-in-out infinite alternate; }
           .pano-spire-birds-b { animation: tpBirdsGlideB 23s ease-in-out infinite alternate; }
           .pano-bird-wing { transform-box: fill-box; transform-origin: center; animation: tpBirdFlap 1.15s ease-in-out infinite alternate; }
@@ -305,6 +306,7 @@ export function renderTownPanorama(state) {
           @keyframes tpEmberRise { 0% { transform: translateY(3px); opacity: 0; } 35% { opacity: .95; } 100% { transform: translateY(-9px); opacity: 0; } }
           @keyframes tpChimneySpark { 0% { transform: translate(0px, 4px) scale(1); opacity: 0; } 22% { opacity: .95; } 72% { opacity: .65; } 100% { transform: translate(7px, -22px) scale(.45); opacity: 0; } }
           @keyframes tpGrailRays { from { transform: rotate(-6deg) scale(.96); opacity: .68; } to { transform: rotate(6deg) scale(1.05); opacity: .96; } }
+          @keyframes tpWaterShimmer { from { transform: translateX(-5px); opacity: .48; } to { transform: translateX(6px); opacity: .88; } }
           @keyframes tpBirdsGlideA { from { transform: translate(-26px, 2px); } to { transform: translate(34px, -4px); } }
           @keyframes tpBirdsGlideB { from { transform: translate(24px, -2px); } to { transform: translate(-30px, 3px); } }
           @keyframes tpBirdFlap { from { transform: scaleY(.82); } to { transform: scaleY(1.16); } }
@@ -534,15 +536,29 @@ export function renderTownPanorama(state) {
         <polygon points="530,116 537,100 544,116"/><polygon points="602,122 609,104 616,122"/>
         <polygon points="720,126 727,108 734,126"/><polygon points="832,130 840,110 848,130"/>
       </g>
-      <!-- 近景城堡山丘 + 护城银溪 + 石砌阶梯台基与拱桥御道 -->
+      <!-- 近景城堡山丘 + 护城银溪 + 水面日光碎影 + 石砌阶梯长廊与拱桥御道 -->
       <path d="M0,148 Q220,106 440,112 T880,142 L880,176 L0,176 Z" fill="url(#${pid}-hill2)"/>
-      <path d="M250,158 Q350,146 440,152 T635,156 Q710,162 760,176 L726,176 Q675,163 620,161 Q525,157 440,158 Q340,154 235,166 Z" fill="url(#${pid}-river)" opacity="0.72"/>
-      <!-- 城堡阶梯石砌护坡台基（连接中央主城与兵营/魔法塔形成宏伟石城天际线） -->
-      <path d="M326,151 L344,138 L536,138 L554,151 Z" fill="url(#${pid}-stone-shade)" stroke="#6b6254" stroke-width="1"/>
-      <line x1="336" y1="144" x2="544" y2="144" stroke="#e8decb" stroke-width="1" opacity="0.5"/>
-      <!-- 盘山石砌御道与石栏 -->
-      <path d="M412,176 Q428,152 440,136 Q454,152 470,176 Z" fill="#c0af91" stroke="#7d6d53" stroke-width="1.1" opacity="0.90"/>
-      <path d="M430,166 h20 M435,156 h10 M426,172 h28" stroke="#ece0c8" stroke-width="1.1" opacity="0.52"/>
+      <path d="M250,158 Q350,146 440,152 T635,156 Q710,162 760,176 L726,176 Q675,163 620,161 Q525,157 440,158 Q340,154 235,166 Z" fill="url(#${pid}-river)" opacity="0.78"/>
+      <!-- 护城河与中央喷泉水镜柔和日光波纹反射线（pointer-events=none） -->
+      <g class="pano-water-shimmer" fill="none" stroke-linecap="round" pointer-events="none">
+        <path d="M274,158 q22,-2.2 44,0 M348,153 q18,-1.8 36,0 M496,155 q22,-2 44,0 M578,158 q24,-2 48,0 M668,166 q20,2 38,6" stroke="#fffbeb" stroke-width="1.2" opacity="0.72"/>
+        <path d="M292,162 q16,-1.6 32,0 M518,160 q18,-1.4 36,0 M612,163 q16,1.2 32,3.4" stroke="#bae6fd" stroke-width="0.95" opacity="0.62"/>
+      </g>
+      <!-- 城堡日光石砌庭院步廊台基（铺石网格 + 鎏金栏杆压顶线，连接主城与两侧翼殿） -->
+      <path d="M312,152 L338,138 L542,138 L568,152 Z" fill="url(#${pid}-stone-shade)" stroke="#6b6254" stroke-width="1"/>
+      <path d="M324,148 L342,140 L538,140 L556,148 Z" fill="#e6dcc7" opacity="0.46"/>
+      <line x1="322" y1="145" x2="558" y2="145" stroke="#fff7df" stroke-width="1.05" opacity="0.58"/>
+      <line x1="338" y1="138" x2="542" y2="138" stroke="#fde047" stroke-width="1.0" opacity="0.55"/>
+      <g stroke="#8c7f6c" stroke-width="0.7" opacity="0.48">
+        <line x1="366" y1="138" x2="358" y2="152"/><line x1="402" y1="138" x2="398" y2="152"/>
+        <line x1="478" y1="138" x2="482" y2="152"/><line x1="514" y1="138" x2="522" y2="152"/>
+      </g>
+      <!-- 盘山石砌御道、双侧石柱栏杆与护城微喷泉水镜 -->
+      <path d="M410,176 Q426,152 440,136 Q454,152 470,176 Z" fill="#cbb999" stroke="#7d6d53" stroke-width="1.15" opacity="0.92"/>
+      <path d="M419,176 Q431,155 440,141 Q449,155 461,176 Z" fill="#efe4cc" opacity="0.35"/>
+      <path d="M430,166 h20 M435,156 h10 M424,172 h32" stroke="#fff8e3" stroke-width="1.1" opacity="0.58"/>
+      <ellipse cx="440" cy="153" rx="14" ry="2.2" fill="#93c5fd" opacity="0.38" pointer-events="none"/>
+      <line x1="432" y1="153" x2="448" y2="153" stroke="#fffbeb" stroke-width="0.9" opacity="0.68" class="pano-water-shimmer" pointer-events="none"/>
 
       <!-- 1. 皇家马厩（左坡红瓦木棚与围栏） -->
       <g class="pano-node ${hasStables ? 'built' : 'ghost'}" data-pano-tab="${hasStables ? 'recruit' : 'build'}" data-pano-id="stables_town">
