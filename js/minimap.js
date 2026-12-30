@@ -5,9 +5,19 @@ import { getRegionAt } from './regions.js';
 import { getLang } from './i18n.js';
 
 // Wave 62：Okabe-Ito 色盲无障碍（body.cb-mode）双模统一配色表（标准模式 100% 保持原经典色值，开启 cb-mode 时双端小地图与 480px 战略沙盘同步切为高对比天空蓝 #56B4E9 / 朱橙 #D55E00 / 亮黄 #F0E442）
-function isMinimapColorblind(opts) {
+function isMinimapColorblind(opts = null) {
   if (opts && typeof opts.cbMode === 'boolean') return opts.cbMode;
   return typeof document !== 'undefined' && !!document.body?.classList?.contains('cb-mode');
+}
+function mapMinimapPingColor(color, cbMode) {
+  const c = color || '#fde047';
+  if (!cbMode || typeof c !== 'string') return c;
+  const lc = c.toLowerCase();
+  if (lc === '#ef4444' || lc === '#dc2626' || lc === '#f43f5e' || lc === '#ff5a4a') return '#d55e00';
+  if (lc === '#4ade80' || lc === '#22c55e' || lc === '#10b981') return '#56b4e9';
+  if (lc === '#c084fc' || lc === '#a855f7') return '#cc79a7';
+  if (lc === '#fde047' || lc === '#ffd76b') return '#f0e442';
+  return c;
 }
 
 const FACTION_PALETTE_STD = {
@@ -827,7 +837,9 @@ export class Minimap {
     const panToEvent = e => {
       if (this._disposed) return;
       const pos = tileFromEvent(e);
-      if (pos && Number.isFinite(pos.tx) && Number.isFinite(pos.ty)) onClickTile(pos.tx, pos.ty);
+      if (pos && Number.isFinite(pos.tx) && Number.isFinite(pos.ty) && typeof onClickTile === 'function') {
+        onClickTile(pos.tx, pos.ty);
+      }
     };
     const strategicRank = o => {
       if (o.kind === 'castle' || o.kind === 'enemyCastle') return 0;
@@ -965,7 +977,7 @@ export class Minimap {
       if (!this._dragging) {
         const pos = tileFromEvent(e);
         if (pos && Number.isFinite(pos.tx) && Number.isFinite(pos.ty)) {
-          onClickTile(pos.tx, pos.ty);
+          if (typeof onClickTile === 'function') onClickTile(pos.tx, pos.ty);
           this.world?.pulseFocusTile?.(pos.tx, pos.ty);
         }
       }
@@ -1352,12 +1364,14 @@ export class Minimap {
     return renderStrategicAtlas(targetCanvas, this.world, mergedOpts);
   }
 
-  /** Wave 16：在小地图指定已探索地块发射 1.2s 金青制图声呐聚焦脉冲环（零数组分配，严格不透雾且位于悬停铭牌下方） */
+  /** Wave 16/78：在小地图指定已探索地块发射 1.2s 金青制图声呐聚焦脉冲环（零数组分配，严格不透雾且同步 cb-mode Okabe-Ito） */
   pingTile(gx, gz, color = '#fde047') {
     if (this._disposed || !this.world) return false;
     if (gx == null || gz == null) return false;
     const x = Math.round(gx), y = Math.round(gz);
-    if (x < 0 || y < 0 || x >= MAP.W || y >= MAP.H) return false;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= MAP.W || y >= MAP.H) return false;
+    const exp = this.world.explored;
+    if (!this.world.showcaseMode && exp && !(exp[x] && exp[x][y])) return false;
     this._activePing = { x, y, color: color || '#fde047', startMs: performance.now(), durMs: 1200 };
     this.t = 1;
     this.update(0);
@@ -2211,10 +2225,10 @@ export class Minimap {
       if (elapsed >= pg.durMs) {
         this._activePing = null;
       } else {
-        const isW = this.world.type?.[pg.x]?.[pg.y] === 'water';
-        const isE = !exp || !!(exp[pg.x] && exp[pg.x][pg.y]);
-        if (isE || isW) {
+        const isE = this.world.showcaseMode || !exp || !!(exp[pg.x] && exp[pg.x][pg.y]);
+        if (isE) {
           this._lastPingActive = true;
+          const pingCol = mapMinimapPingColor(pg.color, cbModeLive);
           const px = (pg.x + 0.5) * s, py = (pg.y + 0.5) * s;
           const p1 = Math.max(0, Math.min(1, elapsed / pg.durMs));
           const p2 = Math.max(0, Math.min(1, (elapsed - 220) / (pg.durMs - 220)));
@@ -2227,7 +2241,7 @@ export class Minimap {
           c.beginPath(); c.arc(px, py, r1, 0, Math.PI * 2); c.stroke();
           // 主扩散声呐金青环
           c.globalAlpha = Math.max(0, (1 - p1) * 0.95);
-          c.strokeStyle = pg.color;
+          c.strokeStyle = pingCol;
           c.lineWidth = 1.4;
           c.beginPath(); c.arc(px, py, r1, 0, Math.PI * 2); c.stroke();
           // 次波内环
@@ -2238,7 +2252,7 @@ export class Minimap {
           }
           // 中心聚焦菱星
           c.globalAlpha = Math.max(0, (1 - p1) * 0.90);
-          c.fillStyle = pg.color;
+          c.fillStyle = pingCol;
           drawDiamond(c, px, py, 2.4 * (1 - p1 * 0.35));
           c.fill();
           c.restore();
