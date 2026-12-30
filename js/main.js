@@ -23,7 +23,7 @@ import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startCastleM
 import {
   setLang, getLang, t as i18nT, unitName, spellName, traitName,
   skillName, weekEventName, artifactName, artifactDesc, artifactSetName, artifactSetDesc,
-  mineName, landmarkName, enemyNameLabel, heroShortName, localizeRuntimeText,
+  mineName, landmarkName, landmarkDesc, resName, battleTitleLabel, enemyNameLabel, heroShortName, localizeRuntimeText,
   worldObjectLabel, enemyHeroWorldLabel, skirmishPresetLabel,
   advSpellName, arenaWaveTitle, campaignBonusInfo, campaignChapterInfo,
   kingdomEventInfo, kingdomEventOutcome, normalizeSkillKey,
@@ -583,10 +583,11 @@ function addChronicle(text) {
   if (state.chronicle.length > 60) state.chronicle.splice(0, state.chronicle.length - 60);
 }
 
-// 给英雄装备宝物 + 套装检查（支持全部 16 件传奇宝物，含撤销回滚与行囊穿戴防刷机制）
+// 给英雄装备宝物 + 套装检查（支持全部 18 件传奇宝物，含撤销回滚与行囊穿戴防刷机制）
 function applyArtifactEffect(h, worldH, art, fromStash = false) {
   const def = ARTIFACTS_FULL[art];
-  const e = def?.eff || {};
+  if (!h || !def) return false;
+  const e = def.eff || {};
   if (e.atk) h.atk += e.atk;
   if (e.def) h.def += e.def;
   if (e.move && worldH) {
@@ -597,12 +598,12 @@ function applyArtifactEffect(h, worldH, art, fromStash = false) {
     h.mpMax += e.mp;
     if (!fromStash) h.mp += e.mp;
   }
-  const beforeSet = def?.set ? new Set((h.artifacts || []).filter(k => ARTIFACTS_FULL[k]?.set === def.set)).size : 0;
+  const beforeSet = def.set ? new Set((h.artifacts || []).filter(k => ARTIFACTS_FULL[k]?.set === def.set)).size : 0;
   h.artifacts = h.artifacts || [];
   h.artifacts.push(art);
   if (h.artifacts.length >= 4) unlockAchievement('treasure_lord');
   // 检查套装是否刚被激活（按不同组件去重，避免重复件误触或反复刷属性）
-  if (def?.set) {
+  if (def.set) {
     const afterSet = new Set(h.artifacts.filter(k => ARTIFACTS_FULL[k]?.set === def.set)).size;
     const setDef = ARTIFACT_SETS[def.set];
     if (setDef && beforeSet < setDef.need && afterSet >= setDef.need) {
@@ -619,14 +620,20 @@ function applyArtifactEffect(h, worldH, art, fromStash = false) {
       if (def.set === 'marksman') unlockAchievement('sharpshooter_set');
     }
   }
+  return true;
 }
 
-// 回滚一件宝物的属性加成（导出给 map.js / 调试用；幂等由 takeGrant 保证）
+// 回滚一件宝物的属性加成（导出给 map.js / 调试用；严格先校验持有再扣属性，杜绝非持有误扣）
 function revertArtifact(art, targetHero = null, targetWorldHero = null) {
   const h = targetHero || state.hero;
   const wh = targetWorldHero || world.hero;
+  if (!h || !Array.isArray(h.artifacts)) return false;
+  const idx = h.artifacts.lastIndexOf(art);
+  if (idx < 0) return false;
   const def = ARTIFACTS_FULL[art];
   const e = def?.eff || {};
+  const beforeSet = def?.set ? new Set(h.artifacts.filter(k => ARTIFACTS_FULL[k]?.set === def.set)).size : 0;
+  h.artifacts.splice(idx, 1);
   if (e.atk) h.atk = Math.max(1, h.atk - e.atk);
   if (e.def) h.def = Math.max(1, h.def - e.def);
   if (e.move && wh) {
@@ -637,21 +644,15 @@ function revertArtifact(art, targetHero = null, targetWorldHero = null) {
     h.mpMax = Math.max(1, h.mpMax - e.mp);
     h.mp = Math.min(h.mp, h.mpMax);
   }
-  if (Array.isArray(h.artifacts)) {
-    const idx = h.artifacts.lastIndexOf(art);
-    if (idx >= 0) {
-      const beforeSet = def?.set ? new Set(h.artifacts.filter(k => ARTIFACTS_FULL[k]?.set === def.set)).size : 0;
-      h.artifacts.splice(idx, 1);
-      if (def?.set) {
-        const afterSet = new Set(h.artifacts.filter(k => ARTIFACTS_FULL[k]?.set === def.set)).size;
-        const setDef = ARTIFACT_SETS[def.set];
-        if (setDef && beforeSet >= setDef.need && afterSet < setDef.need) {
-          if (setDef.bonus.atk) h.atk = Math.max(1, h.atk - setDef.bonus.atk);
-          if (setDef.bonus.def) h.def = Math.max(1, h.def - setDef.bonus.def);
-        }
-      }
+  if (def?.set) {
+    const afterSet = new Set(h.artifacts.filter(k => ARTIFACTS_FULL[k]?.set === def.set)).size;
+    const setDef = ARTIFACT_SETS[def.set];
+    if (setDef && beforeSet >= setDef.need && afterSet < setDef.need) {
+      if (setDef.bonus.atk) h.atk = Math.max(1, h.atk - setDef.bonus.atk);
+      if (setDef.bonus.def) h.def = Math.max(1, h.def - setDef.bonus.def);
     }
   }
+  return true;
 }
 
 function bindHeroMoveGetters(h, worldHeroObj) {
@@ -923,12 +924,19 @@ function triggerRandomEvent(specificId = null) {
       grantRandomArtifact: () => {
         const owned = new Set(state.hero.artifacts || []);
         const cand = Object.keys(ARTIFACTS_FULL).filter(k => !owned.has(k) && ARTIFACTS_FULL[k].rarity !== 'common');
-        if (!cand.length) { grantHeroXp(state.hero, 500); return null; }
+        if (!cand.length) {
+          const lt = grantHeroXp(state.hero, 500);
+          if (lt) offerSkillChoices();
+          return null;
+        }
         const pick = cand[Math.floor(Math.random() * cand.length)];
         applyArtifactEffect(state.hero, world.hero, pick);
         return getLang() === 'en' ? artifactName(pick, ARTIFACTS_FULL[pick].name) : ARTIFACTS_FULL[pick].name;
       },
     });
+    for (const rk of ['gold', 'wood', 'ore']) {
+      state.res[rk] = Math.max(0, Math.round(Number(state.res[rk]) || 0));
+    }
     playRichSfx('coin');
     const outMsg = kingdomEventOutcome(ev, chIdx, msg);
     const evTitle = kingdomEventInfo(ev).title || ev.title;
@@ -1325,10 +1333,18 @@ function handleLandmark(obj) {
       if (!def || state.res.gold < fee) return false;
       const cur = h.skills[sk] || 0;
       if (cur >= def.max) return false;
-      state.res.gold -= fee;
-      h.skills[sk] = cur + 1;
-      if (sk === 'logistics') { world.hero.moveMax += 3; world.hero.movePoints += 3; }
-      if (sk === 'wisdom') { h.mpMax += 4; h.mp += 4; }
+      state.res.gold = Math.max(0, state.res.gold - fee);
+      h.skills[sk] = Math.min(def.max, cur + 1);
+      if (sk === 'logistics') {
+        world.hero.moveMax += 2; world.hero.movePoints += 2;
+        if (h.skills[sk] >= 2) world.forestCost = 1.3;
+      }
+      if (sk === 'wisdom') {
+        h.mpMax += 4; h.mp += 4;
+        if (h.skills[sk] >= 3) {
+          for (const sp of ['frost', 'blind']) if (!state.unlockedSpells.includes(sp)) state.unlockedSpells.push(sp);
+        }
+      }
       obj.data.visitedHeroes.push(h.id);
       playRichSfx('grail');
       world.spawnHeroBurst(0x60a5fa);
@@ -1514,7 +1530,13 @@ function handleLandmark(obj) {
         state.res.gold += 1800;
         const tp = state.barracksUpgraded ? 'pikeman2' : 'pikeman';
         const ex = h.army.find(a => a.type === tp);
-        if (ex) ex.count += 12; else if (h.army.length < 7) h.army.push({ type: tp, count: 12 });
+        if (ex) ex.count += 12;
+        else if (h.army.length < 7) h.army.push({ type: tp, count: 12 });
+        else {
+          state.garrison = state.garrison || [];
+          const gEx = state.garrison.find(g => g.type === tp);
+          if (gEx) gEx.count += 12; else state.garrison.push({ type: tp, count: 12 });
+        }
         msg = `完成先知战功委托：获得 1800 金币与 ${UNITS[tp].name} ×12！`;
         msgEn = `Seer's Bounty complete: +1,800 Gold & ${unitName(tp, UNITS[tp].name)} ×12!`;
       } else if (qk === 'level_hero') {
@@ -1597,8 +1619,8 @@ function armyPower(stacks = []) {
 /** 构造大地图悬停详尽战术提示 */
 function buildMapHoverHtml(obj) {
   if (!obj) return '';
+  const en = getLang() === 'en';
   if (obj.kind === 'monster' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle') {
-    const en = getLang() === 'en';
     const myPow = Math.max(1, armyPower(state.hero.army));
     const foePow = armyPower(obj.data.stacks || []);
     const ratio = foePow / myPow;
@@ -1611,67 +1633,111 @@ function buildMapHoverHtml(obj) {
           : ['tier-deadly', 'threat.deadly', '🔴 极度危险'];
     const badge = i18nT(tierKey, tierFallback);
     const ratioPct = Math.round(ratio * 100);
-    const list = (obj.data.stacks || []).map(s => `${UNITS[s.type]?.name || s.type} x${s.count}`).join(' · ');
-    const title = obj.data.name || `${UNITS[obj.data.stacks?.[0]?.type]?.name || '敌军'}`;
+    const list = (obj.data.stacks || []).map(s => `${unitName(s.type, UNITS[s.type]?.name || s.type)} ×${s.count}`).join(' · ');
+    const leadType = obj.data.stacks?.[0]?.type;
+    const rawTitle = obj.data.name || (leadType ? (UNITS[leadType]?.name || leadType) : (en ? 'Enemy Force' : '敌军'));
+    const title = en
+      ? (obj.kind === 'enemyHero'
+          ? enemyNameLabel(rawTitle, 'Shadow Lord')
+          : obj.kind === 'enemyCastle'
+            ? enemyNameLabel(rawTitle, 'Enemy Castle')
+            : (obj.data.boss ? 'Black Dragon Lair' : battleTitleLabel(rawTitle, leadType ? unitName(leadType, leadType) : 'Enemy Force')))
+      : rawTitle;
     const myShare = Math.max(8, Math.min(92, Math.round((myPow / (myPow + Math.max(1, foePow))) * 100)));
     const powBar = `<div class="tt-pow-wrap"><div class="tt-pow-meta"><span>${en ? 'Ally' : '我军战力'} <b>${Math.round(myPow)}</b></span><span class="tt-pow-ratio">${en ? 'Foe/Ally' : '敌/我'} ${ratioPct}%</span><span>${en ? 'Foe' : '敌军'} <b>${Math.round(foePow)}</b></span></div><div class="tt-pow-track"><div class="tt-pow-fill" style="width:${myShare}%"></div></div></div>`;
     const guardTip = obj.data.boss
-      ? '<div class="tt-warn">🔥 首领预警：黑龙免疫伤害/控制法术，善用远程齐射与圣殿天使！</div>'
+      ? `<div class="tt-warn">${en ? '🔥 Boss Alert: Black Dragons are Magic Immune — use ranged volleys & Archangels!' : '🔥 首领预警：黑龙免疫伤害/控制法术，善用远程齐射与圣殿天使！'}</div>`
       : obj.kind === 'enemyCastle'
-        ? '<div class="tt-warn">🏰 攻城预警：拥有可破石墙与守城箭塔，投石车将自动轰墙！</div>'
-        : obj.kind === 'monster' ? '<div class="tt-warn">⚠ 踏入周围 8 格将触发拦截战斗（右键可快速侦察）</div>' : '';
+        ? `<div class="tt-warn">${en ? '🏰 Siege Alert: Destructible stone walls & watchtowers — Catapult fires automatically!' : '🏰 攻城预警：拥有可破石墙与守城箭塔，投石车将自动轰墙！'}</div>`
+        : obj.kind === 'monster'
+          ? `<div class="tt-warn">${en ? '⚠ Stepping into any adjacent tile triggers interception (Right-click to Scout)' : '⚠ 踏入周围 8 格将触发拦截战斗（右键可快速侦察）'}</div>`
+          : '';
     return `<div class="tt-head-row"><b>${title}</b><span class="tt-threat-badge ${tierCls}">${badge}</span></div>${powBar}` +
       `<span style="color:#d8c8a0">${list}</span><br>` +
       `<span style="color:#fbbf24">${en ? 'Loot: Gold' : '战利品：金币'} +${obj.data.reward || 0}</span>${guardTip}`;
   }
   if (obj.kind === 'mine') {
     const m = MINES[obj.data.mine];
-    const inc = Object.entries(m.income).map(([k, v]) => `${{ gold: '金币', wood: '木材', ore: '矿石' }[k]}+${v}/天`).join(' ');
-    return `<b>${m.name}</b><br>产出：${inc}<br>` +
-      (obj.data.owned ? '<span class="tt-safe">✔ 已被我方占领</span>' : '<span class="tt-trait">点击占领以获得每日收益</span>');
+    const mTitle = mineName(obj.data.mine, m.name);
+    const inc = Object.entries(m.income).map(([k, v]) => en
+      ? `${resName(k, k)} +${v}/day`
+      : `${{ gold: '金币', wood: '木材', ore: '矿石' }[k]}+${v}/天`).join(' ');
+    return `<b>${mTitle}</b><br>${en ? 'Yield: ' : '产出：'}${inc}<br>` +
+      (obj.data.owned
+        ? `<span class="tt-safe">${en ? '✔ Controlled by your Kingdom' : '✔ 已被我方占领'}</span>`
+        : `<span class="tt-trait">${en ? 'Click to capture for daily income' : '点击占领以获得每日收益'}</span>`);
   }
   if (obj.kind === 'artifact') {
-    const a = ARTIFACTS_FULL[obj.data.art] || ARTIFACTS[obj.data.art] || { name: '宝物', desc: '' };
+    const a = ARTIFACTS_FULL[obj.data.art] || ARTIFACTS[obj.data.art] || { name: en ? 'Relic' : '宝物', desc: '' };
+    const aNm = artifactName(obj.data.art, a.name);
+    const aDesc = artifactDesc(obj.data.art, a.desc);
     const ownedAll = new Set([...(state.hero?.artifacts || []), ...(state.relicStash || [])]);
     const completes = a.set && ARTIFACT_SETS[a.set] && !ownedAll.has(obj.data.art)
       && [...ownedAll].some(ok => ARTIFACTS_FULL[ok]?.set === a.set);
-    const setStr = a.set && ARTIFACT_SETS[a.set]
-      ? (completes ? `<div class="tt-safe">✦ 拾取即凑齐传奇套装【${ARTIFACT_SETS[a.set].name}】！</div>` : `<div class="tt-trait">★ 属于【${ARTIFACT_SETS[a.set].name}】</div>`)
+    const setNm = a.set && ARTIFACT_SETS[a.set] ? artifactSetName(a.set, ARTIFACT_SETS[a.set].name) : '';
+    const setStr = setNm
+      ? (completes
+          ? `<div class="tt-safe">${en ? `✦ Completes Legendary Set [${setNm}]!` : `✦ 拾取即凑齐传奇套装【${setNm}】！`}</div>`
+          : `<div class="tt-trait">${en ? `★ Part of [${setNm}]` : `★ 属于【${setNm}】`}</div>`)
       : '';
-    return `<b>${a.name}</b><br>${a.desc}${setStr}`;
+    return `<b>${aNm}</b><br>${aDesc}${setStr}`;
   }
   if (obj.kind === 'landmark') {
     const lk = obj.data.landmark;
-    if (lk === 'grail_site') return `<b style="color:#fde047">★ 传说圣杯埋藏点 ★</b><br>立即前往掘出圣杯并带回城堡修建圣杯神殿！`;
-    const def = LANDMARKS[lk] || { name: '大陆奇观', desc: '' };
+    if (lk === 'grail_site') {
+      return en
+        ? `<b style="color:#fde047">★ Legendary Grail Site ★</b><br>Dig up the Grail and bring it home to construct the Grail Shrine!`
+        : `<b style="color:#fde047">★ 传说圣杯埋藏点 ★</b><br>立即前往掘出圣杯并带回城堡修建圣杯神殿！`;
+    }
+    const def = LANDMARKS[lk] || { name: en ? 'Landmark' : '大陆奇观', desc: '' };
+    const lmNm = landmarkName(lk, def.name);
+    const lmDesc = landmarkDesc(lk, def.desc);
     const curWeek = Math.floor(((state.day || 1) - 1) / 7) + 1;
     let status = '';
-    if (def.weeklyStock) status = `<div class="tt-safe">当前可招募：${obj.data.stock || 0} 名</div>`;
-    else if (lk === 'vault') status = obj.data.cleared ? '<div style="color:var(--text-dim)">✔ 已征服清空</div>' : '<div class="tt-warn">⚔ 守卫强悍 · 必掉史诗/传说神器</div>';
-    else if (lk === 'dragon_utopia') status = obj.data.cleared ? '<div style="color:var(--text-dim)">✔ 已征服上古龙殿</div>' : '<div class="tt-warn">🔥 传说级秘境 · 5000 金币 + 双传奇神器！</div>';
-    else if (lk === 'seer_hut') status = obj.data.claimed ? '<div style="color:var(--text-dim)">✔ 先知委托已完成</div>' : (obj.data.accepted ? '<div class="tt-safe">📜 委托进行中 · 达标后回访领奖</div>' : '<div class="tt-trait">✦ 点击接取先知悬赏任务</div>');
+    if (def.weeklyStock) status = `<div class="tt-safe">${en ? `Available to recruit: ${obj.data.stock || 0}` : `当前可招募：${obj.data.stock || 0} 名`}</div>`;
+    else if (lk === 'vault') status = obj.data.cleared ? `<div style="color:var(--text-dim)">${en ? '✔ Vault cleared' : '✔ 已征服清空'}</div>` : `<div class="tt-warn">${en ? '⚔ Fierce guardians · Guaranteed Epic/Legendary Relic' : '⚔ 守卫强悍 · 必掉史诗/传说神器'}</div>`;
+    else if (lk === 'dragon_utopia') status = obj.data.cleared ? `<div style="color:var(--text-dim)">${en ? '✔ Dragon Utopia conquered' : '✔ 已征服上古龙殿'}</div>` : `<div class="tt-warn">${en ? '🔥 Mythic Vault · 5,000 Gold + 2 Legendary Relics!' : '🔥 传说级秘境 · 5000 金币 + 双传奇神器！'}</div>`;
+    else if (lk === 'seer_hut') status = obj.data.claimed ? `<div style="color:var(--text-dim)">${en ? '✔ Seer Quest completed' : '✔ 先知委托已完成'}</div>` : (obj.data.accepted ? `<div class="tt-safe">${en ? '📜 Quest active · Return when complete' : '📜 委托进行中 · 达标后回访领奖'}</div>` : `<div class="tt-trait">${en ? '✦ Click to accept Seer Bounty Quest' : '✦ 点击接取先知悬赏任务'}</div>`);
     else if (lk === 'library') {
       const done = (obj.data.visitedHeroes || []).includes(state.hero?.id);
-      status = done ? '<div style="color:var(--text-dim)">✔ 本英雄已研读古籍</div>' : ((state.hero?.level || 1) >= 4 ? '<div class="tt-safe">✨ 已达 Lv.4 · 可永久全属性飞跃！</div>' : `<div class="tt-warn">📖 需 Lv.4 研读（当前 Lv.${state.hero?.level || 1}）</div>`);
+      status = done
+        ? `<div style="color:var(--text-dim)">${en ? '✔ Already studied by this hero' : '✔ 本英雄已研读古籍'}</div>`
+        : ((state.hero?.level || 1) >= 4
+            ? `<div class="tt-safe">${en ? '✨ Lv.4+ Ready · Permanent All-Stat Surge!' : '✨ 已达 Lv.4 · 可永久全属性飞跃！'}</div>`
+            : `<div class="tt-warn">${en ? `📖 Requires Hero Lv.4+ (Current Lv.${state.hero?.level || 1})` : `📖 需 Lv.4 研读（当前 Lv.${state.hero?.level || 1}）`}</div>`);
     } else if (lk === 'rally_flag') {
       const doneToday = obj.data.usedDays?.[state.hero?.id] === state.day;
-      status = doneToday ? '<div class="tt-safe">✔ 今日已誓师（下战士气/幸运+12%）</div>' : '<div class="tt-safe">🚩 点击誓师：今日移+3 · 下战士气/幸运+12%</div>';
+      status = doneToday
+        ? `<div class="tt-safe">${en ? '✔ Rallied today (+12% Morale/Luck next battle)' : '✔ 今日已誓师（下战士气/幸运+12%）'}</div>`
+        : `<div class="tt-safe">${en ? '🚩 Click to Rally: +3 Move today · +12% Morale/Luck next battle' : '🚩 点击誓师：今日移+3 · 下战士气/幸运+12%'}</div>`;
     } else if (lk === 'lighthouse') {
-      status = obj.data.visited ? '<div class="tt-safe">✔ 已点亮 · 全英雄永久移上限 +1</div>' : '<div class="tt-trait">🗼 点击点亮海岸 · 全英雄永久移上限 +1</div>';
+      status = obj.data.visited
+        ? `<div class="tt-safe">${en ? '✔ Lit · +1 Permanent Max Move for all heroes' : '✔ 已点亮 · 全英雄永久移上限 +1'}</div>`
+        : `<div class="tt-trait">${en ? '🗼 Click to light · +1 Permanent Max Move for all heroes' : '🗼 点击点亮海岸 · 全英雄永久移上限 +1'}</div>`;
     } else if (lk === 'mana_vortex') {
-      status = obj.data.lastWeek === curWeek ? '<div style="color:var(--text-dim)">本周魔力已汲取（下周一刷新）</div>' : '<div class="tt-safe">🌀 本周可用：魔力超载至 2× 上限！</div>';
-    } else if (obj.data.visited) status = `<div style="color:var(--text-dim)">已访问</div>`;
-    return `<b>${def.name}</b><br>${def.desc}${status}`;
+      status = obj.data.lastWeek === curWeek
+        ? `<div style="color:var(--text-dim)">${en ? 'Depleted this week (Refills next Monday)' : '本周魔力已汲取（下周一刷新）'}</div>`
+        : `<div class="tt-safe">${en ? '🌀 Available: Overcharge Mana to 2× Max MP!' : '🌀 本周可用：魔力超载至 2× 上限！'}</div>`;
+    } else if (obj.data.visited) status = `<div style="color:var(--text-dim)">${en ? 'Visited' : '已访问'}</div>`;
+    return `<b>${lmNm}</b><br>${lmDesc}${status}`;
   }
   if (obj.kind === 'pickup') {
-    if (obj.data.res === 'chest') return `<b>古代宝箱</b><br>拾取可任选：<b>+${obj.data.amount} 金币</b> 或 <b>+${Math.round(obj.data.amount * 0.25)} 经验</b>`;
-    const rn = { gold: '金币', wood: '木材', ore: '矿石' }[obj.data.res] || '资源';
-    return `<b>${rn}堆</b><br>拾取获得 +${obj.data.amount} ${rn}`;
+    if (obj.data.res === 'chest') {
+      return en
+        ? `<b>Ancient Treasure Chest</b><br>Choose: <b>+${obj.data.amount} Gold</b> or <b>+${Math.round(obj.data.amount * 0.25)} EXP</b>`
+        : `<b>古代宝箱</b><br>拾取可任选：<b>+${obj.data.amount} 金币</b> 或 <b>+${Math.round(obj.data.amount * 0.25)} 经验</b>`;
+    }
+    const rn = en ? resName(obj.data.res, 'Resource') : ({ gold: '金币', wood: '木材', ore: '矿石' }[obj.data.res] || '资源');
+    return en ? `<b>${rn} Pile</b><br>Collect +${obj.data.amount} ${rn}` : `<b>${rn}堆</b><br>拾取获得 +${obj.data.amount} ${rn}`;
   }
   if (obj.kind === 'castle') {
     return obj.data?.captured
-      ? `<b>${obj.data.name || '光复要塞'}</b><br><span class="tt-safe">✔ 已收复前线城堡（每日进贡 +500 金）</span><br>点击可就地招募部队与驻防调兵`
-      : `<b>王国城堡</b><br>点击或按 <b>C</b> 进入招募部队、建造设施与驻防调兵`;
+      ? (en
+          ? `<b>${enemyNameLabel(obj.data.name, 'Liberated Bastion')}</b><br><span class="tt-safe">✔ Liberated Fortress (+500 Gold/day tribute)</span><br>Click to recruit troops & manage garrison`
+          : `<b>${obj.data.name || '光复要塞'}</b><br><span class="tt-safe">✔ 已收复前线城堡（每日进贡 +500 金）</span><br>点击可就地招募部队与驻防调兵`)
+      : (en
+          ? `<b>Royal Castle</b><br>Click or press <b>C</b> to recruit troops, construct buildings & manage garrison`
+          : `<b>王国城堡</b><br>点击或按 <b>C</b> 进入招募部队、建造设施与驻防调兵`);
   }
   return '';
 }
@@ -1776,18 +1842,18 @@ const world = new WorldMap(mapScene, {
       const xpAmt = Math.round(goldAmt * 0.25);
       world?.spawnPickupSparkle?.(obj.x, obj.y, 0xfbbf24);
       sfx('pickup');
-      const en = getLang() === 'en';
       ui.openChestChoice(goldAmt, xpAmt, pick => {
+        const enChest = getLang() === 'en';
         if (pick === 'gold') {
           state.res.gold += goldAmt;
           playRichSfx('coin');
-          worldFloater(en ? `+${goldAmt} Gold` : `+${goldAmt} 金币`, 'gold', obj);
-          ui.toast(en ? `Treasure Chest: +${goldAmt} Gold` : `从宝箱获得金币 +${goldAmt}`, 'good');
+          worldFloater(enChest ? `+${goldAmt} Gold` : `+${goldAmt} 金币`, 'gold', obj);
+          ui.toast(enChest ? `Treasure Chest: +${goldAmt} Gold` : `从宝箱获得金币 +${goldAmt}`, 'good');
         } else {
           const lvTxt = grantHeroXp(state.hero, xpAmt);
           sfx('level');
-          worldFloater(en ? `+${xpAmt} XP` : `+${xpAmt} 经验`, 'xp', obj);
-          ui.toast(en ? `Tome of War: +${xpAmt} XP${lvTxt}` : `研读宝箱兵书：经验 +${xpAmt}${lvTxt}`, 'good');
+          worldFloater(enChest ? `+${xpAmt} XP` : `+${xpAmt} 经验`, 'xp', obj);
+          ui.toast(enChest ? `Tome of War: +${xpAmt} XP${lvTxt}` : `研读宝箱兵书：经验 +${xpAmt}${lvTxt}`, 'good');
           offerSkillChoices();
         }
         refreshUI();
@@ -1896,7 +1962,12 @@ const world = new WorldMap(mapScene, {
           if (choice === 'join' && lead) {
             const ex = state.hero.army.find(a => a.type === lead.type);
             if (ex) ex.count += lead.count;
-            else state.hero.army.push({ type: lead.type, count: lead.count });
+            else if (state.hero.army.length < 7) state.hero.army.push({ type: lead.type, count: lead.count });
+            else {
+              state.garrison = state.garrison || [];
+              const gEx = state.garrison.find(g => g.type === lead.type);
+              if (gEx) gEx.count += lead.count; else state.garrison.push({ type: lead.type, count: lead.count });
+            }
             playRichSfx('horn');
             const enDip = getLang() === 'en';
             ui.toast(enDip
@@ -3013,9 +3084,11 @@ function endTurn() {
   const growStep = state.mutators?.includes('dragon_fury') ? 2 : 3;
   if (state.day % growStep === 0) {
     world.growMonsters();
+    syncWorldMapLabels();
     ui.toast(enTurn ? 'Neutral creatures across the realm have grown stronger…' : '野外的怪物势力壮大了…', 'warn');
   }
   maybeSpawnEnemy();
+  if (world.enemyHeroes.length) syncWorldMapLabels();
   world.battlePending = null;
   if (world.enemyHeroes.length) {
     ui.setEnemyTurnBanner(true, `⚔ 敌方领主正在调兵遣将（${world.enemyHeroes.length} 支敌军）…`);
@@ -3700,7 +3773,7 @@ function offerSkillChoices() {
       h.mpMax += 4; h.mp += 4;
       ui.toast(en ? '★ Mythic Ascension [Astral Wellspring]: Permanent Max MP +4!' : '★ 神话进阶【星泉启迪】：永久魔力上限 +4！', 'good');
     } else if (SKILLS[key]) {
-      h.skills[key] = (h.skills[key] || 0) + 1;
+      h.skills[key] = Math.min(SKILLS[key].max || 3, (h.skills[key] || 0) + 1);
       // 立即生效类技能
       if (key === 'logistics') {
         world.hero.moveMax += 2; world.hero.movePoints += 2;
@@ -5520,7 +5593,7 @@ window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => m
   getGpuMemory: () => ({ ...renderer.info.memory }),
   getCamTarget: () => controls.target, getCamPos: () => camera.position, triggerBattleCameraPunch,
   // 联调/回归用
-  validateSave, revertArtifact, loadRecords, bestRecord,
+  validateSave, applyArtifactEffect, revertArtifact, grantHeroXp, handleLandmark, buildMapHoverHtml, refreshUI, loadRecords, bestRecord,
   saveToSlot: (slot) => saveGame(SLOT_PREFIX + slot), loadFromSlot, listSaveSlots, exportSaveJson, importSaveJson,
   returnToTitleScreen, startNewGame, continueGame, enterMap,
   isBootDone: () => bootDone, whenBootReady: () => bootPromise };

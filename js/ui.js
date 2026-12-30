@@ -418,13 +418,13 @@ export class UI {
         artGold += ARTIFACTS_FULL[ak]?.eff?.goldDay || 0;
       }
     }
-    const castleCapGold = (state.capturedCastles || 0) * 500;
-    const minesGold = state.mines.gold * MINES.gold.income.gold;
+    const castleCapGold = Math.max(0, Number(state.capturedCastles) || 0) * 500;
+    const minesGold = Math.max(0, Number(state.mines?.gold) || 0) * MINES.gold.income.gold;
     let gold = DIFF.castleIncome + bGold + castleCapGold + minesGold + estatesGold + artGold + heroSpecGold;
     const weekMult = state.weekEvent?.goldMult || 1;
     if (weekMult !== 1) gold = Math.round(gold * weekMult);
-    const minesWood = state.mines.sawmill * MINES.sawmill.income.wood;
-    const minesOre = state.mines.ore * MINES.ore.income.ore;
+    const minesWood = Math.max(0, Number(state.mines?.sawmill) || 0) * MINES.sawmill.income.wood;
+    const minesOre = Math.max(0, Number(state.mines?.ore) || 0) * MINES.ore.income.ore;
     const weekMat = state.weekEvent?.matBonus || 0;
     const wood = minesWood + bonusMat + weekMat;
     const ore = minesOre + bonusMat + weekMat;
@@ -991,6 +991,7 @@ export class UI {
     if (!region) return null;
     if (typeof document !== 'undefined' && document.body?.classList.contains('photo-mode')) return null;
     if (this.isModalOpen()) return null;
+    this.hideWeekBanner();
     this.hideRegionDiscovery();
     const xp = Number.isFinite(Number(opts.xp)) ? Math.max(0, Math.round(Number(opts.xp))) : 60;
     const prefix = i18nT('region.prefix', '发现新疆域');
@@ -1440,6 +1441,8 @@ export class UI {
   showWeekBanner(weekEvent, day = 8) {
     if (!weekEvent || typeof document === 'undefined') return null;
     if (document.body?.classList.contains('photo-mode')) return null;
+    if (this.isModalOpen()) return null;
+    this.hideRegionDiscovery();
     $('week-banner')?.remove();
     clearTimeout(this._weekBannerFadeTimer);
     clearTimeout(this._weekBannerRmTimer);
@@ -6166,10 +6169,10 @@ export class UI {
          <div style="margin-top:6px;font-size:12.5px;color:var(--gold)">✦ ${en ? 'Quest Goal: ' : '悬赏要求：'}<b>${meta.req}</b></div>
          <div style="margin-top:8px">
            <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px">
-             <span>${en ? 'Current Progress' : '当前完成进度'}</span><b style="color:${ready ? '#4ade80' : '#fde047'}">${Math.min(meta.cur, meta.target)} / ${meta.target} (${pct}%)</b>
+             <span>${en ? 'Current Progress' : '当前完成进度'}</span><b class="seer-prog-val ${ready ? 'is-ready' : ''}" style="color:${ready ? '#4ade80' : '#fde047'}">${Math.min(meta.cur, meta.target)} / ${meta.target} (${pct}%)</b>
            </div>
            <div style="height:7px;background:rgba(0,0,0,.55);border-radius:4px;overflow:hidden;border:1px solid rgba(118,92,41,.4)">
-             <div style="height:100%;width:${pct}%;background:${ready ? 'linear-gradient(90deg,#22c55e,#86efac)' : 'linear-gradient(90deg,#b8882a,#ffd76b)'}"></div>
+             <div class="seer-prog-fill ${ready ? 'is-ready' : ''}" style="height:100%;width:${pct}%;background:${ready ? 'linear-gradient(90deg,#22c55e,#86efac)' : 'linear-gradient(90deg,#b8882a,#ffd76b)'}"></div>
            </div>
          </div>
        </div>
@@ -6297,8 +6300,9 @@ export class UI {
       const cards = MERCENARY_POOL.map(m => {
         const t = UNITS[m.type];
         const uDisp = unitName(m.type, t.name);
-        const avail = stock[m.type] || 0;
-        const afford = Math.min(avail, Math.floor(state.res.gold / m.gold));
+        const avail = Math.max(0, Number(stock[m.type]) || 0);
+        const safeGold = Math.max(0, Number(state.res.gold) || 0);
+        const afford = Math.min(avail, Math.floor(safeGold / m.gold));
         const traits = (UNIT_TRAITS[m.type] || []).map(tr => traitName(tr.id, tr.name)).join(' · ');
         return `<div class="card">
           <div>
@@ -6326,14 +6330,15 @@ export class UI {
         btn.onclick = () => {
           const type = btn.dataset.merc;
           const def = MERCENARY_POOL.find(x => x.type === type);
-          const avail = stock[type] || 0;
-          const maxN = Math.min(avail, Math.floor(state.res.gold / def.gold));
+          const avail = Math.max(0, Number(stock[type]) || 0);
+          const safeGold = Math.max(0, Number(state.res.gold) || 0);
+          const maxN = Math.min(avail, Math.floor(safeGold / def.gold));
           const n = btn.dataset.n === 'all' ? maxN : Math.min(1, maxN);
-          if (n <= 0) return;
+          if (n <= 0 || def.gold * n > safeGold) return;
           const owned = state.hero.army.find(a => a.type === type);
           const enMc = getLang() === 'en';
           if (!owned && state.hero.army.length >= 7) { this.toast(enMc ? 'Army slots full (max 7 stacks).' : '部队栏位已满（上限 7 队）', 'warn'); return; }
-          state.res.gold -= def.gold * n;
+          state.res.gold = Math.max(0, safeGold - def.gold * n);
           stock[type] -= n;
           if (owned) owned.count += n;
           else state.hero.army.push({ type, count: n });
@@ -6382,11 +6387,14 @@ export class UI {
       );
       $('btn-close-modal').onclick = () => { this.closeModal(); onChange(); };
       const hire = n => {
-        if (n <= 0 || n > avail) return;
+        const liveAvail = Math.max(0, Number(obj.data.stock) || 0);
+        const liveAfford = Math.min(liveAvail, this.maxAffordable(state, t));
+        if (n <= 0 || n > liveAvail || n > liveAfford) return;
+        if (!Object.entries(t.cost).every(([k, v]) => (Number(state.res[k]) || 0) >= v * n)) return;
         const owned = state.hero.army.find(a => a.type === type);
         if (!owned && state.hero.army.length >= 7) { this.toast(enDw ? 'Army slots full (max 7 stacks).' : '部队栏位已满（上限 7 队）', 'warn'); return; }
-        for (const [k, v] of Object.entries(t.cost)) state.res[k] -= v * n;
-        obj.data.stock -= n;
+        for (const [k, v] of Object.entries(t.cost)) state.res[k] = Math.max(0, (Number(state.res[k]) || 0) - v * n);
+        obj.data.stock = Math.max(0, liveAvail - n);
         if (owned) owned.count += n;
         else state.hero.army.push({ type, count: n });
         playUiSfx('recruit');
@@ -7319,7 +7327,7 @@ export class UI {
       <span>${en ? 'ATK' : '攻'} <b style="color:var(--text-hi)">${u.atk}</b></span>
       <span>${en ? 'DEF' : '防'} <b style="color:var(--text-hi)">${u.def}</b></span>
       <span>${en ? 'DMG' : '伤'} <b style="color:#fde047">${u.dmg[0]}-${u.dmg[1]}</b></span>
-      <span>${en ? 'HP' : '血'} <b style="color:#86efac">${u.hp}</b></span>
+      <span>${en ? 'HP' : '血'} <b class="dip-stat-hp" style="color:#86efac">${u.hp}</b></span>
       <span>${en ? 'SPD' : '速'} <b style="color:#93c5fd">${u.spd}</b></span>
       ${u.ranged ? `<span style="color:#67e8f9">🏹 ${en ? 'Ranged' : '远程'}</span>` : ''}
       ${traits ? `<span style="color:#e9d5ff">✦ ${traits}</span>` : ''}
