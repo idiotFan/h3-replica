@@ -174,21 +174,23 @@ export function makeOceanMaterial(shoreTex, mapWorldW = 80, mapWorldH = 80) {
         vec3 skyRefl = mix(uSkyColor * 0.92, mix(uSkyColor * 0.94, vec3(0.98, 0.58, 0.46), 0.34), duskWarm);
         lit = mix(lit, skyRefl, clamp(fresnel * (0.48 + 0.08 * duskWarm), 0.0, 0.56));
 
-        // 阳光波光闪烁与油画级细碎日辉路径（正午碎钻银金、黄昏金瑰晚霞碎光、月夜冷银收敛）
+        // 阳光波光闪烁与油画级细碎日辉路径（Wave 59 远距抗锯齿柔抑 + ACESFilmic 柔和肩部高光防泛白过曝）
         vec3 H = normalize(L + V);
         float ndh = max(dot(N, H), 0.0);
         float sunVis = smoothstep(0.04, 0.30, L.y) * clamp(uSunInt, 0.0, 1.6);
+        float distAA = 1.0 - smoothstep(28.0, 96.0, vFogDepth);
         float broadSheen = pow(ndh, 26.0) * 0.24 * sunVis;
         float spec = pow(ndh, 64.0) * max(L.y, 0.0);
-        float sparkle = smoothstep(0.54, 0.85, n2) * spec * 1.35 * clamp(uSunInt, 0.0, 1.6);
-        // 双频微浪钻石闪点（动态碎金波光）
+        float sparkle = smoothstep(0.54, 0.85, n2) * spec * 1.28 * (0.45 + 0.55 * distAA) * clamp(uSunInt, 0.0, 1.6);
+        // 双频微浪钻石闪点（动态碎金波光，远景平滑抗锯齿衰减）
         float g1 = vnoise(xz * 1.55 + vec2(t * 0.85, -t * 0.68));
         float g2 = vnoise(xz * 2.35 + vec2(-t * 1.05, t * 0.78));
-        float glintMask = smoothstep(0.52, 0.86, g1 * g2 * 1.45);
-        float sunGlint = pow(ndh, 128.0) * glintMask * 2.15 * sunVis;
+        float glintMask = smoothstep(0.52, 0.86, g1 * g2 * 1.45) * (0.35 + 0.65 * distAA);
+        float sunGlint = pow(ndh, 128.0) * glintMask * 1.95 * sunVis;
         vec3 glintCol = mix(uSunColor, vec3(1.00, 0.66, 0.48), duskWarm * 0.54);
         float sunsetPath = pow(ndh, 14.0) * (0.14 + 0.14 * glintMask) * duskWarm * sunVis;
-        lit += glintCol * (broadSheen + sparkle + sunGlint) + vec3(1.00, 0.56, 0.42) * sunsetPath;
+        vec3 specAdd = glintCol * (broadSheen + sparkle + sunGlint) + vec3(1.00, 0.56, 0.42) * sunsetPath;
+        lit += specAdd / (vec3(1.0) + specAdd * 0.38);
 
         // 6) 距离雾融合
         float fogFactor = smoothstep(uFogNear, uFogFar, vFogDepth);
@@ -466,9 +468,10 @@ export function makeLavaMaterial() {
         col += vec3(0.22, 0.045, 0.016) * emberRim * pulse;
         col = mix(col, hot, smoothstep(0.35, 0.63, vein));
         col = mix(col, core, smoothstep(0.63, 0.89, vein) * pulse);
-        // 裂隙交汇处额外熔核增辉（ACESFilmic 下保持暖金饱和不过曝泛白）
+        // 裂隙交汇处额外熔核增辉（Wave 59 ACESFilmic 柔和肩部收敛，保持熔金炽润不泛白）
         float hotspot = smoothstep(0.26, 0.66, ridgeMain * ridgeFine) * pulse;
         col += vec3(0.26, 0.17, 0.045) * hotspot;
+        col = col / (vec3(1.0) + max(col - vec3(0.95), vec3(0.0)) * 0.34);
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -517,10 +520,10 @@ export function makeGrailBeamMaterial(colorHex = 0xffe484, opacity = 0.58) {
       }
 
       void main() {
-        // 底部柔和起辉 + 顶部羽化消散
-        float vFade = smoothstep(0.0, 0.12, vUv.y) * (1.0 - smoothstep(0.42, 0.98, vUv.y));
+        // 底部柔和起辉 + 顶部羽化消散（Wave 59 柔和肩部色彩抑制，防圣光叠加泛白）
+        float vFade = smoothstep(0.0, 0.14, vUv.y) * (1.0 - smoothstep(0.40, 0.99, vUv.y));
         // 边缘菲涅耳柔化（圆柱侧边缘无硬线）
-        float edge = pow(abs(dot(normalize(vNormal), normalize(vViewDir))), 1.45);
+        float edge = pow(abs(dot(normalize(vNormal), normalize(vViewDir))), 1.50);
         // 双频螺旋升腾圣光丝带 + 平滑上升金色辉光韵律（Ascending golden shimmer cadence）
         float ray1 = 0.65 + 0.35 * sin(vUv.x * 25.1327 - uTime * 1.35 + vUv.y * 4.5);
         float ray2 = 0.72 + 0.28 * cos(vUv.x * 37.6991 + uTime * 1.80 - vUv.y * 7.2);
@@ -545,6 +548,7 @@ export function makeGrailBeamMaterial(colorHex = 0xffe484, opacity = 0.58) {
         float motes = motes1 + motes2 * 0.55;
         float alpha = clamp(vFade * edge * (ray1 * ray2 * band * shimmerWave * cadence + motes * 0.62) * uOpacity, 0.0, 0.94);
         vec3 col = mix(uColor, vec3(1.0, 0.98, 0.86), clamp(0.32 * ray1 * shimmerWave + motes * 0.54, 0.0, 1.0));
+        col = col / (vec3(1.0) + max(col - vec3(0.94), vec3(0.0)) * 0.30);
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -623,6 +627,7 @@ export function makePortalVortexMaterial(colorHex = 0x38bdf8, accentHex = 0xc084
                  + mix(uColorA, vec3(0.96, 0.99, 1.0), 0.58) * (armA * spiralEnv * 0.42 + outerHalo * 0.26)
                  + mix(uColorB, vec3(0.98, 0.95, 1.0), 0.62) * (armB * spiralEnv * 0.36 + dustSpark * 0.72)
                  + vec3(0.76, 0.86, 0.98) * (corePulse + crystalStar);
+        col = col / (vec3(1.0) + max(col - vec3(0.92), vec3(0.0)) * 0.36);
         float alpha = edge * (0.36 + 0.38 * swirl + 0.32 * spiralDust + 0.20 * outerHalo + 0.30 * core + 0.24 * crystalStar + 0.26 * dustSpark);
         gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
       }
@@ -678,21 +683,22 @@ export function makeMoatWaterMaterial() {
         vec3 col = mix(deep, mid, wave);
         col = mix(col, aqua, causticNet * 0.24);
 
-        // 沿六角护城河岸线向内荡漾的碧白焦散拍岸波纹与抗锯齿羽化石壁白沫蕾丝
+        // 沿六角护城河岸线向内荡漾的碧白焦散拍岸波纹与真零边缘抗锯齿羽化石壁白沫蕾丝（Wave 59 outerAA -> 0.0 彻底零硬边）
         float outerAA = 1.0 - smoothstep(0.955, 1.015, hexR);
         float bankBand = smoothstep(0.56, 0.95, hexR) * outerAA;
         float shoreWave = sin(hexR * 22.0 - uTime * 3.2 + w1 * 2.8) * 0.5 + 0.5;
         float shoreWave2 = cos(hexR * 14.0 - uTime * 2.3 - w2 * 2.4) * 0.5 + 0.5;
         float shoreCaustic = (smoothstep(0.56, 0.90, shoreWave) * 0.75 + smoothstep(0.64, 0.94, shoreWave2) * 0.25)
                            * bankBand * (0.55 + 0.45 * causticNet);
-        float rimFoam = smoothstep(0.76, 0.93, hexR) * (1.0 - smoothstep(0.96, 1.02, hexR))
+        float rimFoam = smoothstep(0.76, 0.93, hexR) * (1.0 - smoothstep(0.96, 1.01, hexR))
                       * (0.60 + 0.28 * w2 + 0.12 * causticNet);
         float crest = smoothstep(0.74, 0.94, wave) * 0.30;
-        float glint = smoothstep(0.84, 0.98, w1 * w2) * 0.38;
+        float glint = smoothstep(0.84, 0.98, w1 * w2) * 0.34;
 
         col = mix(col, aqua, clamp(shoreCaustic * 0.64, 0.0, 0.64));
         col = mix(col, foam, clamp(rimFoam * 0.74 + shoreCaustic * 0.34 + crest + glint, 0.0, 0.88));
-        float waterAlpha = mix(0.89, 0.95, smoothstep(0.40, 0.88, hexR)) * (0.20 + 0.80 * outerAA);
+        col = col / (vec3(1.0) + max(col - vec3(0.94), vec3(0.0)) * 0.28);
+        float waterAlpha = mix(0.89, 0.95, smoothstep(0.40, 0.88, hexR)) * outerAA;
         gl_FragColor = vec4(col, waterAlpha);
       }
     `,
