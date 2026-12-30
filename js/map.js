@@ -1176,6 +1176,7 @@ export class WorldMap {
     this._enemyThreatCount = 0;
     this._heroGloryActive = false;
     this._castleSparkPool = [];      // Wave 23：16 槽零分配黄昏/夜间主城暖金壁炉火星与敌堡赤红奥术火花池
+    this._portalSparkPool = [];      // Wave 29：8 槽零分配星界传送门旋升青紫奥术火星环池
     this._castleSparkEmitters = null;
     this._capturePool = [];          // Wave 23：3 槽零分配矿场/奇观/城堡占领纪念碑级光柱与符文闪烁池
     this._captureCursor = 0;
@@ -1302,6 +1303,7 @@ export class WorldMap {
     this.buildBiomeStoryProps();
     this.buildSmokeWisps();
     this._initCastleSparkPool();
+    this._initPortalSparkPool();
     this.buildSacredLightShafts();
     this.buildMountainMist();
     this.buildAlpineSnowFlurry();
@@ -3303,6 +3305,58 @@ export class WorldMap {
         speed: rand(0.24, 0.36),
         seed: rand(0, Math.PI * 2),
         swirlR: rand(0.16, 0.38),
+      });
+    }
+  }
+
+  /** Wave 29：预分配 8 槽零分配星界传送门青紫奥术旋升星屑池（100% 复用共享 _sparkleDiscGeo 与共享柔光贴图 -> geoΔ=0, texΔ=0，严守迷雾门控 portalSparkLeak=0） */
+  _initPortalSparkPool() {
+    this._portalSparkPool = [];
+    this._portalSparkEmitters = [];
+    if (!this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+    const emitters = [];
+    for (const o of this.objects.values()) {
+      if (o.kind !== 'landmark') continue;
+      const lk = o.data?.landmark || '';
+      if (lk !== 'portal_a' && lk !== 'portal_b' && !lk.includes('portal') && !lk.includes('monolith')) continue;
+      const w = this.tileWorld(o.x, o.y);
+      emitters.push({ obj: o, tx: o.x, ty: o.y, x: w.x, y: w.y + 0.34, z: w.z });
+    }
+    this._portalSparkEmitters = emitters;
+    if (!emitters.length) return;
+
+    const softTex = makeSoftParticleTexture();
+    const N = 8;
+    for (let i = 0; i < N; i++) {
+      const emIdx = i % emitters.length;
+      const isCyan = i % 2 === 0;
+      const mat = new THREE.MeshBasicMaterial({
+        map: softTex,
+        color: isCyan ? 0x38bdf8 : 0xc084fc,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        depthTest: true,
+        blending: THREE.AdditiveBlending,
+      });
+      const mesh = new THREE.Mesh(this._sparkleDiscGeo, mat);
+      mesh.rotation.x = 0.62;
+      mesh.receiveShadow = false;
+      mesh.castShadow = false;
+      mesh.renderOrder = 8;
+      mesh.visible = false;
+      this.scene.add(mesh);
+      const slotInEm = Math.floor(i / emitters.length);
+      const perEm = Math.max(1, Math.ceil(N / emitters.length));
+      this._portalSparkPool.push({
+        mesh, mat, emIdx, isCyan,
+        phase0: (slotInEm / perEm + (isCyan ? 0 : 0.12)) % 1,
+        speed: rand(0.32, 0.46),
+        angSpeed: (isCyan ? 1 : -1) * rand(1.9, 2.6),
+        seed: (i / N) * Math.PI * 2,
+        orbitR: rand(0.96, 1.28),
+        riseH: rand(1.65, 2.25),
       });
     }
   }
@@ -9171,6 +9225,10 @@ export class WorldMap {
     this._heroGloryActive = false;
     this._castleSparkPool = [];
     this._castleSparkEmitters = null;
+    this._portalSparkPool = [];
+    this._portalSparkEmitters = null;
+    this._heroCompassReady = true;
+    this._heroCompassReadyMix = 1;
     this._sacredLightShafts = null;
     this._capturePool = [];
     this._captureCursor = 0;
@@ -9269,6 +9327,7 @@ export class WorldMap {
       polygonOffsetUnits: -2,
       uniforms: {
         uTime: { value: 0 },
+        uReady: { value: 1.0 },
       },
       vertexShader: /* glsl */`
         varying vec2 vPos;
@@ -9279,18 +9338,22 @@ export class WorldMap {
       `,
       fragmentShader: /* glsl */`
         uniform float uTime;
+        uniform float uReady;
         varying vec2 vPos;
         void main() {
           float ang = atan(vPos.x, vPos.y); // 0 = 正前方 +Z
-          float spin = ang - uTime * 1.15;
+          float spin = ang - uTime * mix(0.32, 1.18, uReady);
           float arc = 0.55 + 0.45 * sin(spin * 2.0);
           float ticks = smoothstep(0.92, 0.99, cos(ang * 8.0));
           float frontBoost = smoothstep(0.55, 1.0, cos(ang));
           vec3 gold = vec3(0.99, 0.87, 0.36);
           vec3 cyan = vec3(0.28, 0.82, 0.98);
-          vec3 col = mix(cyan, gold, clamp(frontBoost * 0.72 + ticks * 0.45, 0.0, 1.0));
-          float alpha = clamp((0.26 + arc * 0.24 + ticks * 0.22 + frontBoost * 0.20), 0.0, 0.76);
-          gl_FragColor = vec4(col, alpha);
+          vec3 activeCol = mix(cyan, gold, clamp(frontBoost * 0.72 + ticks * 0.45, 0.0, 1.0));
+          vec3 restSlate = mix(vec3(0.46, 0.54, 0.66), vec3(0.68, 0.74, 0.84), clamp(frontBoost * 0.55 + ticks * 0.35, 0.0, 1.0));
+          vec3 col = mix(restSlate, activeCol, uReady);
+          float aActive = clamp((0.26 + arc * 0.24 + ticks * 0.22 + frontBoost * 0.20), 0.0, 0.78);
+          float aRest = clamp((0.14 + arc * 0.08 + ticks * 0.10 + frontBoost * 0.08), 0.0, 0.38);
+          gl_FragColor = vec4(col, mix(aRest, aActive, uReady));
         }
       `,
     });
@@ -9329,7 +9392,7 @@ export class WorldMap {
     gloryRing.visible = false;
     compGrp.add(compRing, compArrow, gloryRing);
     compGrp.position.set(w.x, w.y + 0.07, w.z);
-    compGrp.userData = { ringMat: compRingMat, arrowMat: compArrowMat, arrow: compArrow, gloryRing, gloryMat };
+    compGrp.userData = { ringMat: compRingMat, arrowMat: compArrowMat, arrow: compArrow, gloryRing, gloryMat, readyMix: 1.0 };
     this.scene.add(compGrp);
     this._heroCompassBase = compGrp;
   }
@@ -11403,6 +11466,33 @@ export class WorldMap {
         sp.mat.opacity = clamp(Math.sin(p * Math.PI) * sparkGlow * twinkle * 0.92, 0, 0.95);
       }
     }
+    // Wave 29：8 槽星界传送门旋升青紫奥术星屑更新（严格迷雾门控 portalSparkLeak=0，零每帧分配）
+    if (this._portalSparkPool && this._portalSparkPool.length && this._portalSparkEmitters && this._portalSparkEmitters.length) {
+      const pEms = this._portalSparkEmitters;
+      for (let pi = 0; pi < this._portalSparkPool.length; pi++) {
+        const sp = this._portalSparkPool[pi];
+        const em = pEms[sp.emIdx];
+        const expl = this.showcaseMode || !this.explored || !!(this.explored[em.tx]?.[em.ty]);
+        if (!expl) {
+          sp.mesh.visible = false;
+          continue;
+        }
+        sp.mesh.visible = true;
+        const p = (this.time * sp.speed + sp.phase0) % 1;
+        const ang = this.time * sp.angSpeed + sp.seed + p * 3.6;
+        const rad = sp.orbitR * (1.0 - p * 0.16);
+        sp.mesh.position.set(
+          em.x + Math.cos(ang) * rad,
+          em.y + p * sp.riseH,
+          em.z + Math.sin(ang) * rad
+        );
+        sp.mesh.rotation.set(0.68, 0, 0);
+        const tw = 0.78 + 0.22 * Math.sin(this.time * 6.8 + sp.seed * 2.5);
+        sp.mesh.scale.setScalar((0.34 + 0.22 * Math.sin(p * Math.PI)) * tw);
+        sp.mat.color.setHex(sp.isCyan ? 0x38bdf8 : 0xd946ef).lerp(_PARTICLE_COL_TARGET.setHex(sp.isCyan ? 0xbaf3ff : 0xf5d0fe), tw * 0.30);
+        sp.mat.opacity = clamp(Math.sin(p * Math.PI) * tw * 0.96, 0, 0.98);
+      }
+    }
     // 生态自适应环境微粒与神圣圣柱共用的昼夜夜间权重（0=白昼，1=深夜）
     const nightAmt = (phDay < 0.22 || phDay > 0.80) ? 1 : (phDay < 0.30 ? (0.30 - phDay) / 0.08 : (phDay > 0.72 ? (phDay - 0.72) / 0.08 : 0));
     // Wave 24：神圣地标斜射体积日光/月光圣柱更新（白昼暖金日光、入夜淡银蓝月光，未探索神龛严格 0 显露，零每帧分配）
@@ -11987,9 +12077,26 @@ export class WorldMap {
         _TMP_VEC.set(0, 0, 1).applyQuaternion(this.heroMesh.quaternion);
         this._heroCompassBase.rotation.set(0, Math.atan2(_TMP_VEC.x, _TMP_VEC.z), 0);
         const cu = this._heroCompassBase.userData;
+        // Wave 29：英雄当日行动力就绪状态联动脚下罗盘基环（有行动力：鲜亮鎏金青辉脉动；耗尽：静谧冷银板岩休整态，绝不触碰 heroMesh/animNode）
+        const remMp = this.hero?.movePoints ?? this.hero?.move ?? 1;
+        const hasMove = remMp > 0.001;
+        const targetReady = hasMove ? 1.0 : 0.0;
+        const lerpK = dt > 0 ? Math.min(1, dt * 8.5) : 1;
+        cu.readyMix = THREE.MathUtils.lerp(cu.readyMix ?? targetReady, targetReady, lerpK);
+        if (Math.abs(cu.readyMix - targetReady) < 0.015) cu.readyMix = targetReady;
+        this._heroCompassReady = hasMove;
+        this._heroCompassReadyMix = +cu.readyMix.toFixed(3);
         if (cu?.ringMat?.uniforms?.uTime) cu.ringMat.uniforms.uTime.value = this.time;
+        if (cu?.ringMat?.uniforms?.uReady) cu.ringMat.uniforms.uReady.value = cu.readyMix;
         if (cu?.arrowMat) {
-          cu.arrowMat.opacity = 0.74 + 0.20 * Math.sin(this.time * 3.2);
+          cu.arrowMat.color.setHex(0x94a3b8).lerp(_PARTICLE_COL_TARGET.setHex(0xfde047), cu.readyMix);
+          const activeOp = 0.74 + 0.20 * Math.sin(this.time * 3.2);
+          const restOp = 0.32 + 0.05 * Math.sin(this.time * 1.4);
+          cu.arrowMat.opacity = restOp + (activeOp - restOp) * cu.readyMix;
+        }
+        if (cu?.arrow) {
+          const arrowPulse = 1.0 + cu.readyMix * 0.06 * Math.sin(this.time * 3.2);
+          cu.arrow.scale.setScalar(0.92 + 0.08 * cu.readyMix * arrowPulse);
         }
         if (cu?.gloryRing && cu?.gloryMat) {
           const gState = (typeof window !== 'undefined' && window.__game?.state) || null;
