@@ -541,6 +541,35 @@ function addFactionRing(root, side, isElite = false) {
   return group;
 }
 
+/**
+ * 出生时刻幂等锁定全模型材质的原始自发光基线（_origEmissiveHex / _origEmissiveIntensity）。
+ * 彻底杜绝高倍速（2×/3×）或法术叠闪期间连续受击（battle.flashHit 重入）误把受击红/白高光写死为基线，
+ * 同时严格跳过 FactionRing 阵营底座，确保地面光环永不受受击闪红污染。
+ * @param {THREE.Object3D} root
+ */
+function freezeFlashHitBaseline(root) {
+  if (!root) return;
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    let p = o;
+    while (p) {
+      if (p.name === 'FactionRing') return;
+      p = p.parent;
+    }
+    for (const m of matsOf(o)) {
+      if (!m || !m.emissive) continue;
+      if (!m.userData) m.userData = {};
+      if (m.userData._origEmissiveHex === undefined) {
+        m.userData._origEmissiveHex = m.emissive.getHex();
+      }
+      if (m.userData._origEmissiveIntensity === undefined && typeof m.emissiveIntensity === 'number') {
+        m.userData._origEmissiveIntensity = m.emissiveIntensity;
+      }
+      m.userData._flashBaseLocked = true;
+    }
+  });
+}
+
 function finalize(root, def, side, rigKey = null) {
   if (!root) return null;
   // manifest 标记优先，名字探测兜底（资产被换成 Meshy 重制版时自愈）
@@ -573,6 +602,8 @@ function finalize(root, def, side, rigKey = null) {
   } else if (single && !root.userData.skipSingleNorm && UNIT_PBR_BALANCE[eliteKey]) {
     applyUnitPbrBalance(root, eliteKey);
   }
+  // 在全部材质校准（队伍色 / 精锐鎏金 / PBR 暗部平衡）之后锁定出生自发光基线，保障连击闪红 0 漂移
+  freezeFlashHitBaseline(root);
   // 兼容旧动画系统
   if (!root.userData.anim) root.userData.anim = {};
   root.userData.singleMesh = single;
@@ -665,7 +696,12 @@ export function createUnit(type, side) {
       }
     }
   }
-  return makeUnitPrim(type, side);
+  const prim = makeUnitPrim(type, side);
+  if (prim?.userData?.ring && !prim.userData.ring.name) {
+    prim.userData.ring.name = 'FactionRing';
+  }
+  freezeFlashHitBaseline(prim);
+  return prim;
 }
 
 /**
@@ -683,7 +719,12 @@ export function createHero(faction = 'player') {
       if (root) return finalize(root, def, side, faction === 'enemy' ? 'hero_enemy' : 'hero_player');
     }
   }
-  return makeHeroPrim(faction);
+  const prim = makeHeroPrim(faction);
+  if (prim?.userData?.ring && !prim.userData.ring.name) {
+    prim.userData.ring.name = 'FactionRing';
+  }
+  freezeFlashHitBaseline(prim);
+  return prim;
 }
 
 /**
