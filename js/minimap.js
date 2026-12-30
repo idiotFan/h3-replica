@@ -1905,6 +1905,8 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   let atlasRhumbLinesDrawn = false;
   let atlasRhumbLineRays = 0;
   let waveHatchesCount = 0;
+  let atlasSeaWaveletsDrawn = false;
+  let atlasSeaWaveletCount = 0;
   let atlasOceanVignettesDrawn = 0;
   const atlasOceanVignettes = [];
   let atlasSeaLanesDrawn = false;
@@ -2397,6 +2399,7 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         for (let i = 0; i < pts.length; i++) {
           const pt = pts[i];
           if (!pt.ok) continue;
+          seaLaneSamples.push(pt);
           const isMajor = (i % 4) === 2;
           const rDot = isMajor ? 1.25 : 0.85;
           const rx = px05(pt.x), ry = px05(pt.y);
@@ -2429,6 +2432,7 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         return true;
       };
 
+      const seaLaneSamples = [];
       const compAnchor = { x: W - Math.max(22, s * 2.4) - 24, y: H - Math.max(22, s * 2.4) - 18 };
       // 连接已探索港湾 -> 最近远海大帆船
       for (let hi = 0; hi < harborPts.length && atlasSeaLaneCount < 2; hi++) {
@@ -2509,33 +2513,82 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         atlasRhumbLinesDrawn = drawnRays > 0;
         rhumbLinesDrawn = atlasRhumbLinesDrawn;
       }
-    }
 
-    // 外海开阔洋面手绘古典海图微型双浪花纹（仅绘于距岸 >=2 格之深海区，自动避让远海帆船微雕，零视觉噪点）
-    c.strokeStyle = 'rgba(232, 244, 255, 0.13)';
-    c.lineWidth = 0.85;
-    c.lineCap = 'round';
-    c.beginPath();
-    for (let x = 2; x < MAP.W - 2; x++) {
-      for (let y = 2; y < MAP.H - 2; y++) {
-        if (!isWater(x, y)) continue;
-        if (isLand(x - 1, y) || isLand(x + 1, y) || isLand(x, y - 1) || isLand(x, y + 1)) continue;
-        if (((x * 17 + y * 31) % 13) !== 0) continue;
-        const wx = (x + 0.5) * sx, wy = (y + 0.5) * sy;
-        // 避开左下比例尺、右下罗盘角、顶部卷轴铭牌与远海古墨帆船微雕
-        if ((wx < 104 && wy > H - 44) || (wx > W - 56 && wy > H - 56)) continue;
-        if (atlasTitleCartoucheRect && wx >= atlasTitleCartoucheRect.x - 10 && wx <= atlasTitleCartoucheRect.x + atlasTitleCartoucheRect.w + 10 && wy >= atlasTitleCartoucheRect.y - 8 && wy <= atlasTitleCartoucheRect.y + atlasTitleCartoucheRect.h + 10) continue;
-        if (atlasObeliskCartoucheRect && wx >= atlasObeliskCartoucheRect.x - 10 && wx <= atlasObeliskCartoucheRect.x + atlasObeliskCartoucheRect.w + 10 && wy >= atlasObeliskCartoucheRect.y - 8 && wy <= atlasObeliskCartoucheRect.y + atlasObeliskCartoucheRect.h + 10) continue;
-        if (atlasOceanVignettes.some(v => Math.hypot(wx - v.x, wy - v.y) < 26)) continue;
-        const wl = Math.max(4.0, s * 0.44);
-        const wh = Math.max(1.5, s * 0.16);
-        c.moveTo(wx - wl, wy);
-        c.quadraticCurveTo(wx - wl * 0.5, wy - wh, wx, wy);
-        c.quadraticCurveTo(wx + wl * 0.5, wy + wh, wx + wl, wy);
-        waveHatchesCount++;
+      // Wave 59：外海开阔洋面铜版手绘三叠波纹徽 (~~~)（严守距陆地与未探索迷雾 >=2 格纯海区，全面避让铭牌/索引牌/比例尺/罗盘/恒向线/航道/锚徽/帆船，零视觉碰撞）
+      {
+        const rcxW = W - Math.max(24, s * 2.55), rcyW = H - Math.max(24, s * 2.55);
+        const placedWavelets = [];
+        const clearOfRhumb = (wx, wy) => {
+          const dx = wx - rcxW, dy = wy - rcyW;
+          const d = Math.hypot(dx, dy);
+          if (d < 44) return false;
+          for (let ri = 0; ri < 16; ri++) {
+            const ang = (ri / 16) * Math.PI * 2;
+            const along = dx * Math.cos(ang) + dy * Math.sin(ang);
+            if (along <= 0) continue;
+            const perp = Math.abs(-dx * Math.sin(ang) + dy * Math.cos(ang));
+            if (perp < 5.8) return false;
+          }
+          return true;
+        };
+        const isOpenSeaPocket = (tx, ty) => {
+          for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+            if (!isWater(tx + dx, ty + dy)) return false;
+          }
+          return true;
+        };
+        const waveCands = [];
+        for (let x = 2; x < MAP.W - 2; x++) {
+          for (let y = 2; y < MAP.H - 2; y++) {
+            if (!isOpenSeaPocket(x, y)) continue;
+            if (((x * 13 + y * 29) % 5) !== 0) continue;
+            const wx = (x + 0.5) * sx, wy = (y + 0.5) * sy;
+            if (wx < 26 || wx > W - 26 || wy < 26 || wy > H - 26) continue;
+            if ((wx < 116 && wy > H - 50) || (wx > W - 64 && wy > H - 64)) continue;
+            if (atlasTitleCartoucheRect && wx >= atlasTitleCartoucheRect.x - 14 && wx <= atlasTitleCartoucheRect.x + atlasTitleCartoucheRect.w + 14 && wy >= atlasTitleCartoucheRect.y - 10 && wy <= atlasTitleCartoucheRect.y + atlasTitleCartoucheRect.h + 12) continue;
+            if (atlasObeliskCartoucheRect && wx >= atlasObeliskCartoucheRect.x - 14 && wx <= atlasObeliskCartoucheRect.x + atlasObeliskCartoucheRect.w + 14 && wy >= atlasObeliskCartoucheRect.y - 10 && wy <= atlasObeliskCartoucheRect.y + atlasObeliskCartoucheRect.h + 12) continue;
+            if (atlasOceanVignettes.some(v => Math.hypot(wx - v.x, wy - v.y) < 30)) continue;
+            if (harborPts.some(hp => Math.hypot(wx - hp.x, wy - hp.y) < 20)) continue;
+            if (seaLaneSamples.some(sp => Math.hypot(wx - sp.x, wy - sp.y) < 16)) continue;
+            if (!clearOfRhumb(wx, wy)) continue;
+            waveCands.push({ wx, wy, hash: (x * 37 + y * 73) % 97 });
+          }
+        }
+        waveCands.sort((a, b) => a.hash - b.hash);
+        for (const wc of waveCands) {
+          if (placedWavelets.length >= 9) break;
+          if (placedWavelets.some(pw => Math.hypot(pw.wx - wc.wx, pw.wy - wc.wy) < 38)) continue;
+          placedWavelets.push(wc);
+        }
+        if (placedWavelets.length) {
+          c.lineCap = 'round';
+          const wl = Math.max(4.4, s * 0.48);
+          const wh = Math.max(1.35, s * 0.14);
+          const strokeTriplet = (ox, oy, col, lw) => {
+            c.strokeStyle = col;
+            c.lineWidth = lw;
+            c.beginPath();
+            for (const pw of placedWavelets) {
+              const x0 = pw.wx + ox, y0 = pw.wy + oy;
+              // 三层错落文艺复兴铜版海浪纹 (~~~)
+              for (const [dyRow, scaleX] of [[-2.6, 0.72], [0, 1.0], [2.6, 0.72]]) {
+                const rx = wl * scaleX;
+                const ry = y0 + dyRow;
+                c.moveTo(x0 - rx, ry);
+                c.quadraticCurveTo(x0 - rx * 0.5, ry - wh, x0, ry);
+                c.quadraticCurveTo(x0 + rx * 0.5, ry + wh, x0 + rx, ry);
+              }
+            }
+            c.stroke();
+          };
+          strokeTriplet(0.45, 0.65, 'rgba(8, 16, 30, 0.34)', 1.15);
+          strokeTriplet(0, 0, 'rgba(232, 244, 255, 0.28)', 0.80);
+          atlasSeaWaveletCount = placedWavelets.length;
+          waveHatchesCount = placedWavelets.length;
+          atlasSeaWaveletsDrawn = true;
+        }
       }
     }
-    c.stroke();
     c.restore();
   }
   // 4b) Wave 19：全屏战略沙盘典藏古墨虚线五大疆域省界（严格仅绘制在相邻两格皆为已探索陆地的跨疆域边界线上，绝不透雾、绝不跨海，连续合并线段保障虚线韵律丝滑）
@@ -3440,8 +3493,9 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       c.restore();
     }
   }
-  // 5c) Wave 29：全屏战略沙盘 (>=260px) 双端均已探明星界传送门弯曲紫青奥术虚线连接弧（任一端仍在战争迷雾下严格隐藏，绝不透雾！）
+  // 5c) Wave 29/58：全屏战略沙盘 (>=260px) 双端均已探明星界传送门弯曲紫金奥术地脉虚线连接弧（严守双端全探明且对未探索迷雾陆地逐格裁切，unexplLeakPx === 0！）
   let portalLinkArcsDrawn = 0;
+  let atlasPortalLinkDrawn = false;
   if (Math.min(W, H) >= 260 && world.objects) {
     const portals = [];
     for (const o of world.objects.values()) {
@@ -3459,11 +3513,21 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     } else if (portals.length >= 2) {
       for (let pi = 0; pi + 1 < portals.length; pi += 2) pairs.push([portals[pi], portals[pi + 1]]);
     }
-    if (pairs.length) {
+    const explPairs = pairs.filter(([a, b]) => tileExpl(a.x, a.y) && tileExpl(b.x, b.y));
+    if (explPairs.length) {
       c.save();
       c.lineCap = 'round';
-      for (const [a, b] of pairs) {
-        if (!tileExpl(a.x, a.y) || !tileExpl(b.x, b.y)) continue;
+      // 迷雾严守裁切：仅允许在已探明地块与海洋格内绘制弧线、金珠与星芒，绝不泄漏至任何未探索黑色陆地迷雾格
+      if (exp && !opts.revealAll) {
+        c.beginPath();
+        for (let fx = 0; fx < MAP.W; fx++) for (let fy = 0; fy < MAP.H; fy++) {
+          if (tileExpl(fx, fy) || isWater(fx, fy)) {
+            c.rect(Math.floor(fx * sx), Math.floor(fy * sy), Math.ceil(sx), Math.ceil(sy));
+          }
+        }
+        c.clip();
+      }
+      for (const [a, b] of explPairs) {
         const ax = (a.x + 0.5) * sx, ay = (a.y + 0.5) * sy;
         const bx = (b.x + 0.5) * sx, by = (b.y + 0.5) * sy;
         const mx = (ax + bx) * 0.5, my = (ay + by) * 0.5;
@@ -3475,52 +3539,69 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         if (nx * toCenterX + ny * toCenterY < 0) { nx = -nx; ny = -ny; }
         const bow = Math.min(64, Math.max(22, dist * 0.24));
         const cxCtrl = mx + nx * bow, cyCtrl = my + ny * bow;
-        // 1) 柔和星界紫青氛围光带
+        // 1) 柔和紫金奥术地脉光晕带
         const grad = c.createLinearGradient(ax, ay, bx, by);
         grad.addColorStop(0, '#c084fc');
-        grad.addColorStop(0.5, '#38bdf8');
+        grad.addColorStop(0.28, '#f5d070');
+        grad.addColorStop(0.5, '#67e8f9');
+        grad.addColorStop(0.72, '#f5d070');
         grad.addColorStop(1, '#c084fc');
-        c.strokeStyle = 'rgba(168, 85, 247, 0.22)';
-        c.lineWidth = 4.4;
+        c.strokeStyle = 'rgba(168, 85, 247, 0.24)';
+        c.lineWidth = 4.6;
         c.beginPath();
         c.moveTo(ax, ay);
         c.quadraticCurveTo(cxCtrl, cyCtrl, bx, by);
         c.stroke();
-        // 2) 暗墨微衬底 + 精致虚线紫青奥术星轨
-        c.setLineDash([4.2, 4.0]);
-        c.strokeStyle = 'rgba(14, 10, 28, 0.56)';
-        c.lineWidth = 2.7;
+        // 2) 暗墨微衬底 + 精致紫金星轨虚线
+        c.setLineDash([4.6, 3.8]);
+        c.strokeStyle = 'rgba(14, 10, 28, 0.62)';
+        c.lineWidth = 2.9;
         c.beginPath();
         c.moveTo(ax, ay);
         c.quadraticCurveTo(cxCtrl, cyCtrl, bx, by);
         c.stroke();
         c.strokeStyle = grad;
-        c.lineWidth = 1.55;
+        c.lineWidth = 1.65;
         c.beginPath();
         c.moveTo(ax, ay);
         c.quadraticCurveTo(cxCtrl, cyCtrl, bx, by);
         c.stroke();
         c.setLineDash([]);
-        // 3) 弧线中点星界四芒星徽 + 双端星界漩涡环点
-        const midArcX = 0.25 * ax + 0.5 * cxCtrl + 0.25 * bx;
-        const midArcY = 0.25 * ay + 0.5 * cyCtrl + 0.25 * by;
-        drawStar4(c, midArcX, midArcY, 4.4, 1.55);
-        c.fillStyle = '#e0f2fe';
+        // 3) 1/4 与 3/4 弧段鎏金奥术微珠 + 中点紫金星界四芒星徽 + 双端金边星界漩涡环点
+        const evalArc = (t) => {
+          const it = 1 - t;
+          return [it * it * ax + 2 * it * t * cxCtrl + t * t * bx, it * it * ay + 2 * it * t * cyCtrl + t * t * by];
+        };
+        for (const tBead of [0.26, 0.74]) {
+          const [qx, qy] = evalArc(tBead);
+          c.fillStyle = 'rgba(14, 10, 28, 0.80)';
+          c.beginPath(); c.arc(qx, qy, 2.2, 0, Math.PI * 2); c.fill();
+          c.fillStyle = '#fef08a';
+          c.beginPath(); c.arc(qx, qy, 1.35, 0, Math.PI * 2); c.fill();
+        }
+        const [midArcX, midArcY] = evalArc(0.5);
+        drawStar4(c, midArcX, midArcY, 4.6, 1.65);
+        c.fillStyle = '#fef9c3';
         c.fill();
-        c.strokeStyle = '#a855f7';
-        c.lineWidth = 0.85;
+        c.strokeStyle = '#c084fc';
+        c.lineWidth = 0.9;
         c.stroke();
         for (const [px, py] of [[ax, ay], [bx, by]]) {
-          c.strokeStyle = 'rgba(14, 10, 28, 0.72)';
-          c.lineWidth = 2.4;
-          c.beginPath(); c.arc(px, py, Math.max(4.6, s * 0.44), 0, Math.PI * 2); c.stroke();
+          const rRing = Math.max(4.6, s * 0.44);
+          c.strokeStyle = 'rgba(14, 10, 28, 0.76)';
+          c.lineWidth = 2.6;
+          c.beginPath(); c.arc(px, py, rRing, 0, Math.PI * 2); c.stroke();
           c.strokeStyle = '#c084fc';
-          c.lineWidth = 1.3;
-          c.beginPath(); c.arc(px, py, Math.max(4.6, s * 0.44), 0, Math.PI * 2); c.stroke();
-          c.fillStyle = '#38bdf8';
-          c.beginPath(); c.arc(px, py, Math.max(2.1, s * 0.20), 0, Math.PI * 2); c.fill();
+          c.lineWidth = 1.35;
+          c.beginPath(); c.arc(px, py, rRing, 0, Math.PI * 2); c.stroke();
+          c.strokeStyle = 'rgba(245, 208, 112, 0.82)';
+          c.lineWidth = 0.7;
+          c.beginPath(); c.arc(px, py, rRing * 0.68, 0, Math.PI * 2); c.stroke();
+          c.fillStyle = '#67e8f9';
+          c.beginPath(); c.arc(px, py, Math.max(2.0, s * 0.19), 0, Math.PI * 2); c.fill();
         }
         portalLinkArcsDrawn++;
+        atlasPortalLinkDrawn = true;
       }
       c.restore();
     }
@@ -4160,23 +4241,45 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       viewfinderBracketsDrawn = true;
     }
   }
-  // 7) Wave 18/30：典藏羊皮纸内凹暗影倒角边框 + 展开态 (>=260px) 古羊皮纸内缘柔晕暗角 + 双重古金线框 + 四角精雕饰括 + 8芒百合花黄铜罗盘玫瑰
+  // 7) Wave 18/30/59：典藏陈年羊皮纸内表圈柔晕暗角（严守 11px 内缘净区，完整避让 192 处度分微刻度与 A–D/I–IV 索引牌）+ 双重古金线框 + 四角精雕饰括 + 8芒百合花黄铜罗盘玫瑰
   let parchmentVignetteDrawn = false;
+  let atlasParchmentVignetteDrawn = false;
   if (Math.min(W, H) >= 260) {
+    const vIn = 11.0;
+    const vW = W - vIn * 2.0, vH = H - vIn * 2.0;
     c.save();
     c.beginPath();
-    c.rect(7.0, 7.0, W - 14.0, H - 14.0);
+    c.rect(vIn, vIn, vW, vH);
     c.clip();
+    // 1) 轻柔径向陈年羊皮纸暖褐边缘暗角
     const radOuter = Math.hypot(W, H) * 0.52;
-    const pv = c.createRadialGradient(W * 0.5, H * 0.5, radOuter * 0.52, W * 0.5, H * 0.5, radOuter);
+    const pv = c.createRadialGradient(W * 0.5, H * 0.5, radOuter * 0.54, W * 0.5, H * 0.5, radOuter);
     pv.addColorStop(0, 'rgba(246, 224, 174, 0)');
-    pv.addColorStop(0.68, 'rgba(218, 186, 126, 0.05)');
-    pv.addColorStop(0.88, 'rgba(66, 44, 18, 0.14)');
-    pv.addColorStop(1, 'rgba(28, 18, 8, 0.28)');
+    pv.addColorStop(0.70, 'rgba(218, 186, 126, 0.04)');
+    pv.addColorStop(0.89, 'rgba(66, 44, 18, 0.13)');
+    pv.addColorStop(1, 'rgba(26, 17, 7, 0.26)');
     c.fillStyle = pv;
-    c.fillRect(7.0, 7.0, W - 14.0, H - 14.0);
+    c.fillRect(vIn, vIn, vW, vH);
+    // 2) 四边轻盈羊皮纸内嵌表圈压影 + 1px 象牙金内倒角高光发丝（11.5px 净区内，绝不遮挡度分微刻度与索引牌）
+    const bSpan = 10.0;
+    const bTop = c.createLinearGradient(0, vIn, 0, vIn + bSpan);
+    bTop.addColorStop(0, 'rgba(32, 20, 8, 0.20)'); bTop.addColorStop(1, 'rgba(32, 20, 8, 0)');
+    c.fillStyle = bTop; c.fillRect(vIn, vIn, vW, bSpan);
+    const bBot = c.createLinearGradient(0, H - vIn, 0, H - vIn - bSpan);
+    bBot.addColorStop(0, 'rgba(32, 20, 8, 0.22)'); bBot.addColorStop(1, 'rgba(32, 20, 8, 0)');
+    c.fillStyle = bBot; c.fillRect(vIn, H - vIn - bSpan, vW, bSpan);
+    const bLeft = c.createLinearGradient(vIn, 0, vIn + bSpan, 0);
+    bLeft.addColorStop(0, 'rgba(32, 20, 8, 0.18)'); bLeft.addColorStop(1, 'rgba(32, 20, 8, 0)');
+    c.fillStyle = bLeft; c.fillRect(vIn, vIn, bSpan, vH);
+    const bRight = c.createLinearGradient(W - vIn, 0, W - vIn - bSpan, 0);
+    bRight.addColorStop(0, 'rgba(32, 20, 8, 0.18)'); bRight.addColorStop(1, 'rgba(32, 20, 8, 0)');
+    c.fillStyle = bRight; c.fillRect(W - vIn - bSpan, vIn, bSpan, vH);
+    c.strokeStyle = 'rgba(255, 240, 198, 0.16)';
+    c.lineWidth = 1.0;
+    c.strokeRect(vIn + 0.5, vIn + 0.5, vW - 1.0, vH - 1.0);
     c.restore();
     parchmentVignetteDrawn = true;
+    atlasParchmentVignetteDrawn = true;
   }
   const edgeShade = Math.max(10, Math.min(22, s * 1.4));
   const topGrad = c.createLinearGradient(0, 0, 0, edgeShade);
@@ -4198,8 +4301,9 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   c.strokeStyle = 'rgba(243, 203, 104, 0.56)';
   c.lineWidth = 1.0;
   c.strokeRect(2.5, 2.5, W - 5, H - 5);
-  // Wave 23/36/37/40：全屏战略沙盘 (>=260px) 半像素级锐利黄铜/墨黑交替古典经纬刻度边框轨道、鎏金内发丝线框与四象限典藏古金图幅索引 (A-D / I-IV)
+  // Wave 23/36/37/40/58：全屏战略沙盘 (>=260px) 半像素级锐利黄铜/墨黑交替古典经纬刻度边框轨道、精刻内沿度分微刻度、鎏金内发丝线框与四象限典藏古金图幅索引 (A-D / I-IV)
   let degreeTicksDrawn = false;
+  let atlasBorderTicksDrawn = false;
   let gildedInnerFrameDrawn = false;
   let atlasGridIndexDrawn = false;
   const gridIndexPlaques = [];
@@ -4269,6 +4373,50 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       c.fill(); c.stroke();
     }
     c.restore();
+    // Wave 58：战略沙盘内边框半像素级古海图度/分精刻微刻度（每主段细分 4 等分，精准避让 A–D / I–IV 索引牌与四边中轴黄铜菱扣，严格收束于 7.5..10.5px 外沿零侵入陆地）
+    const plaqueXs = [0, 1, 2, 3].map(qi => spanStart + (qi * 4 + 2) * segW);
+    const plaqueYs = [0, 1, 2, 3].map(qi => spanStart + (qi * 4 + 2) * segH);
+    const clearX = (x) => Math.abs(x - midW) > 5.0 && plaqueXs.every(qx => Math.abs(x - qx) > 8.5);
+    const clearY = (y) => Math.abs(y - midH) > 5.0 && plaqueYs.every(qy => Math.abs(y - qy) > 7.5);
+    c.save();
+    // 1/4 与 3/4 细微分钟刻线（内嵌于双层鎏金发丝轨之间 7.5..9.5px）
+    c.strokeStyle = 'rgba(243, 203, 104, 0.38)';
+    c.lineWidth = 0.65;
+    c.beginPath();
+    for (let di = 0; di < segCnt; di++) {
+      for (const sub of [1, 3]) {
+        const tx = px05(spanStart + (di + sub * 0.25) * segW);
+        if (clearX(tx)) {
+          c.moveTo(tx, e1); c.lineTo(tx, e2);
+          c.moveTo(tx, H - e1); c.lineTo(tx, H - e2);
+        }
+        const ty = px05(spanStart + (di + sub * 0.25) * segH);
+        if (clearY(ty)) {
+          c.moveTo(e1, ty); c.lineTo(e2, ty);
+          c.moveTo(W - e1, ty); c.lineTo(W - e2, ty);
+        }
+      }
+    }
+    c.stroke();
+    // 1/2 半度微突刻线（7.5..10.5px，清晰度层次分明）
+    c.strokeStyle = 'rgba(246, 224, 168, 0.56)';
+    c.lineWidth = 0.85;
+    c.beginPath();
+    for (let di = 0; di < segCnt; di++) {
+      const tx = px05(spanStart + (di + 0.5) * segW);
+      if (clearX(tx)) {
+        c.moveTo(tx, e1); c.lineTo(tx, e2 + 1.0);
+        c.moveTo(tx, H - e1); c.lineTo(tx, H - e2 - 1.0);
+      }
+      const ty = px05(spanStart + (di + 0.5) * segH);
+      if (clearY(ty)) {
+        c.moveTo(e1, ty); c.lineTo(e2 + 1.0, ty);
+        c.moveTo(W - e1, ty); c.lineTo(W - e2 - 1.0, ty);
+      }
+    }
+    c.stroke();
+    c.restore();
+    atlasBorderTicksDrawn = true;
     // Wave 40：嵌刻于经纬外框轨道四象限中点的典藏海图索引微铭（顶/底 A-D，左/右 I-IV，严格收束于 2..10px 外框轨内，与顶部卷轴、左下比例尺、右下罗盘与远海帆船 0 重叠！）
     const colGlyphs = ['A', 'B', 'C', 'D'];
     const rowGlyphs = ['I', 'II', 'III', 'IV'];
@@ -4862,7 +5010,11 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     (atlasRhumbLinesDrawn ? 1 : 0) +
     (atlasCoastContoursDrawn ? 1 : 0) +
     (atlasCompassBezelDrawn ? 1 : 0) +
-    (atlasRoadMilestonesDrawn ? 1 : 0)
+    (atlasRoadMilestonesDrawn ? 1 : 0) +
+    (atlasPortalLinkDrawn ? 1 : 0) +
+    (atlasBorderTicksDrawn ? 1 : 0) +
+    (atlasParchmentVignetteDrawn ? 1 : 0) +
+    (atlasSeaWaveletsDrawn ? 1 : 0)
   ) : 0;
   const atlasChromeHarmonyLocked = Math.min(W, H) >= 260;
   const atlasLayoutBoxes = Math.min(W, H) >= 260 ? {
@@ -4877,5 +5029,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     gridIndexPlaques,
   } : null;
   c.restore();
-  return { width: W, height: H, subPixelSnapped: true, atlasChromeHarmonyLocked, atlasChromeLayerCount, atlasDoubleFiligreePolish, atlasMountainPeaksDrawn, atlasMountainPeakCount, atlasWoodlandTuftsDrawn, atlasWoodlandTuftCount, atlasSeaLanesDrawn, atlasSeaLaneCount, atlasHarborAnchorCount, atlasRhumbLinesDrawn, atlasRhumbLineRays, atlasCoastContoursDrawn, atlasCoastContourEdges, atlasMinePennantsDrawn, atlasMinePennantCounts, atlasCompassBezelDrawn, atlasRoadMilestonesDrawn, atlasRoadMilestoneCount, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasBookmarkIndexPipsDrawn, atlasBookmarkIndexPipCount: atlasBookmarkIndexPips.length, atlasBookmarkIndexPips, atlasDiscoveredCounts, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasActiveFilter, atlasFilterHighlightCount, atlasFilterHighlightPoints, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, atlasPathSteps, atlasPathDays, atlasPathDestStarDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, atlasCompassBearingSynced, atlasCompassBearingYaw, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, subPixelSnapped: true, atlasChromeHarmonyLocked, atlasChromeLayerCount, atlasDoubleFiligreePolish, atlasMountainPeaksDrawn, atlasMountainPeakCount, atlasWoodlandTuftsDrawn, atlasWoodlandTuftCount, atlasSeaLanesDrawn, atlasSeaLaneCount, atlasHarborAnchorCount, atlasRhumbLinesDrawn, atlasRhumbLineRays, atlasCoastContoursDrawn, atlasCoastContourEdges, atlasMinePennantsDrawn, atlasMinePennantCounts, atlasCompassBezelDrawn, atlasRoadMilestonesDrawn, atlasRoadMilestoneCount, atlasPortalLinkDrawn, atlasBorderTicksDrawn, atlasParchmentVignetteDrawn, atlasSeaWaveletsDrawn, atlasSeaWaveletCount, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasBookmarkIndexPipsDrawn, atlasBookmarkIndexPipCount: atlasBookmarkIndexPips.length, atlasBookmarkIndexPips, atlasDiscoveredCounts, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasActiveFilter, atlasFilterHighlightCount, atlasFilterHighlightPoints, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, atlasPathSteps, atlasPathDays, atlasPathDestStarDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, atlasCompassBearingSynced, atlasCompassBearingYaw, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
