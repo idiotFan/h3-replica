@@ -1292,29 +1292,50 @@ export class UI {
       if (enemyHero && enemyHero.name) {
         const ehDisp = enemyNameLabel(enemyHero.name, 'Shadow Lord');
         const ehShort = en ? ehDisp.slice(0, 16) : enemyHero.name.split(' · ')[0].slice(0, 6);
-        list.push(`<span class="wm-badge" style="border-color:rgba(248,113,113,.65);color:#fecaca;background:rgba(127,29,29,.42)" title="${en ? `Enemy Commander: ${ehDisp} · ATK ${enemyHero.atk} / DEF ${enemyHero.def}${enemyHero.canCast ? ` · ${enemyHero.mp} MP (casts dark spells)` : ''}` : `敌方主帅：${enemyHero.name} · 攻击 ${enemyHero.atk} / 防御 ${enemyHero.def}${enemyHero.canCast ? ` · 剩余魔力 ${enemyHero.mp} MP（每回合可施放暗影法术）` : ''}`}">☠ ${ehShort}${enemyHero.canCast ? (en ? ` MP ${enemyHero.mp}` : ` 魔${enemyHero.mp}`) : ` ${enemyHero.atk}/${enemyHero.def}`}</span>`);
+        list.push(`<span class="wm-badge wm-enemy-badge" style="border-color:rgba(248,113,113,.65);color:#fecaca;background:rgba(127,29,29,.42)" title="${en ? `Enemy Commander: ${ehDisp} · ATK ${enemyHero.atk} / DEF ${enemyHero.def}${enemyHero.canCast ? ` · ${enemyHero.mp} MP (casts dark spells)` : ''}` : `敌方主帅：${enemyHero.name} · 攻击 ${enemyHero.atk} / 防御 ${enemyHero.def}${enemyHero.canCast ? ` · 剩余魔力 ${enemyHero.mp} MP（每回合可施放暗影法术）` : ''}`}">☠ ${ehShort}${enemyHero.canCast ? (en ? ` MP ${enemyHero.mp}` : ` 魔${enemyHero.mp}`) : ` ${enemyHero.atk}/${enemyHero.def}`}</span>`);
       }
       if (terrainTag) {
         const terDisp = battleTerrainLabel(terrainTag);
-        list.push(`<span class="wm-badge" style="border-color:#4ade80;color:#86efac" title="${en ? 'Native biome advantage granting extra morale and combat bonuses' : '当前战场地形为我军故土优势地形，触发额外士气与攻防加成'}">${terDisp}</span>`);
+        list.push(`<span class="wm-badge wm-terrain-badge" style="border-color:#4ade80;color:#86efac" title="${en ? 'Native biome advantage granting extra morale and combat bonuses' : '当前战场地形为我军故土优势地形，触发额外士气与攻防加成'}">${terDisp}</span>`);
       }
       for (const sName of (activeSets || [])) {
         const setDisp = battleSetTagLabel(sName);
         list.push(`<span class="wm-badge" style="border-color:#c084fc;color:#e9d5ff" title="${en ? `Active Legendary Set / Battle Resonance: ${setDisp}` : `英雄已激活传奇宝物套装羁绊：${sName}`}">★ ${setDisp}</span>`);
       }
-      if (wm.ballista) list.push(`<span class="wm-badge" title="${warMachineDesc('ballista', '重型弩车：每回合自动齐射敌方高威胁部队，造成穿甲箭矢伤害')}">🏹 ${warMachineName('ballista', '重型弩车')}</span>`);
-      if (wm.tent) list.push(`<span class="wm-badge" title="${warMachineDesc('tent', '急救帐篷：每回合自动治疗我方最危急的受伤部队')}">✚ ${warMachineName('tent', '急救帐篷')}</span>`);
-      if (wm.ammo_cart) list.push(`<span class="wm-badge" title="${warMachineDesc('ammo_cart', '军需弹药车：我方所有远程射手本战享受无限弹药补给')}">📦 ${warMachineName('ammo_cart', '弹药车')}</span>`);
-      if (wm.home_fortress) list.push(`<span class="wm-badge" style="border-color:#60a5fa;color:#93c5fd" title="${en ? 'Home Citadel Defense: +2 DEF to all allied stacks' : '主城防卫战加成：依托坚固城防，我方全体部队额外获得 +2 防御'}">🏰 ${en ? 'Home Citadel' : '主城守御'}</span>`);
+      if (wm.ballista) list.push(`<span class="wm-badge" tabindex="0" data-wm-tip="ballista" title="${warMachineDesc('ballista', '重型弩车：每回合自动齐射敌方高威胁部队，造成穿甲箭矢伤害')}" aria-label="${warMachineName('ballista', '重型弩车')}">🏹 ${warMachineName('ballista', '重型弩车')}</span>`);
+      if (wm.tent) list.push(`<span class="wm-badge" tabindex="0" data-wm-tip="tent" title="${warMachineDesc('tent', '急救帐篷：每回合自动治疗我方最危急的受伤部队')}" aria-label="${warMachineName('tent', '急救帐篷')}">✚ ${warMachineName('tent', '急救帐篷')}</span>`);
+      if (wm.ammo_cart) list.push(`<span class="wm-badge" tabindex="0" data-wm-tip="ammo_cart" title="${warMachineDesc('ammo_cart', '军需弹药车：我方所有远程射手本战享受无限弹药补给')}" aria-label="${warMachineName('ammo_cart', '弹药车')}">📦 ${warMachineName('ammo_cart', '弹药车')}</span>`);
+      if (wm.home_fortress) list.push(`<span class="wm-badge" tabindex="0" data-wm-tip="home_fortress" style="border-color:#60a5fa;color:#93c5fd" title="${en ? 'Home Citadel Defense: +2 DEF to all allied stacks' : '主城防卫战加成：依托坚固城防，我方全体部队额外获得 +2 防御'}" aria-label="${en ? 'Home Citadel' : '主城守御'}">🏰 ${en ? 'Home Citadel' : '主城守御'}</span>`);
       this.els.warMachinesBar.innerHTML = list.join('');
       const fBtn = $('btn-battle-form');
       if (fBtn) fBtn.onclick = () => this.h.onSwapBattleFormation?.();
+      const anchorBarTipY = (btnRect) => {
+        const barRect = $('battlebar')?.getBoundingClientRect();
+        return barRect && barRect.top > 0 ? Math.min(btnRect.top - 10, barRect.top - 10) : (btnRect.top - 12);
+      };
+      this.els.warMachinesBar.querySelectorAll('[data-wm-tip]').forEach(el => {
+        const k = el.dataset.wmTip;
+        const showWmTip = () => {
+          if (document.body?.classList.contains('photo-mode') || this.isModalOpen()) return;
+          const rect = el.getBoundingClientRect();
+          if (!rect || rect.width <= 0) return;
+          const enTip = getLang() === 'en';
+          const titleTxt = k === 'home_fortress'
+            ? (enTip ? '🏰 Home Citadel Defense' : '🏰 主城防卫战加成')
+            : `${k === 'ballista' ? '🏹' : k === 'tent' ? '✚' : '📦'} ${warMachineName(k, k)}`;
+          const descTxt = k === 'home_fortress'
+            ? (enTip ? 'Fortress ramparts grant +2 DEF to all allied stacks & royal watchtower volley support.' : '依托己方坚固城防，全体友军额外获得 +2 防御，并享王国守城箭塔齐射支援。')
+            : warMachineDesc(k, el.getAttribute('title') || '');
+          this.showTooltip(rect.left + rect.width / 2 - 120, anchorBarTipY(rect), `<b>${titleTxt}</b><div class="tt-safe" style="margin-top:4px">${descTxt}</div>`, { allowTouch: true });
+        };
+        el.onmouseenter = showWmTip;
+        el.onfocus = showWmTip;
+        el.onmouseleave = () => this.hideTooltip();
+        el.onblur = () => this.hideTooltip();
+      });
       const cBtn = $('btn-catapult-aim');
       if (cBtn) {
-        const anchorCatTipY = (btnRect) => {
-          const barRect = $('battlebar')?.getBoundingClientRect();
-          return barRect && barRect.top > 0 ? Math.min(btnRect.top - 10, barRect.top - 10) : (btnRect.top - 12);
-        };
+        const anchorCatTipY = anchorBarTipY;
         const showCatTip = () => {
           if (document.body?.classList.contains('photo-mode') || this.isModalOpen()) return;
           const rect = cBtn.getBoundingClientRect();
@@ -8532,7 +8553,7 @@ export class UI {
     const render = () => {
       const en = getLang() === 'en';
       const statsHtml = typeof stats === 'function' ? stats() : stats;
-      const epTxt = en ? localizeRuntimeText(epilogue) : epilogue;
+      const epTxt = typeof epilogue === 'function' ? epilogue() : (en ? localizeRuntimeText(epilogue) : epilogue);
       const sumRibbon = summary ? `<div id="br-summary-ribbon" class="br-summary-ribbon is-win">
         <span class="br-rib-seg">⏱ ${i18nT('br.ribbonRounds', '回合')}: <b>${summary.rounds || 1}</b></span>
         <span class="br-rib-dot" aria-hidden="true">·</span>

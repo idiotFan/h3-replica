@@ -3936,14 +3936,7 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
       if (!state.muted) startBgm();
       setCameraMap();
       refreshUI();
-      const enCg = getLang() === 'en';
       const armyLeft = h.army.reduce((s, a) => s + a.count, 0);
-      const skillText = Object.entries(h.skills).filter(([, v]) => v > 0)
-        .map(([k, v]) => {
-          const nk = normalizeSkillKey(k);
-          const lbl = skillName(nk, SKILLS[nk]?.name || '');
-          return `${lbl}${enCg ? ` ${v}` : v}`;
-        }).join(' · ') || (enCg ? 'None' : '无');
       const diffKey = getDifficultyKey();
       const diffMult = { easy: 0.85, normal: 1.0, hard: 1.35 }[diffKey] || 1.0;
       const rawScore = 200
@@ -3962,10 +3955,9 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
         : campScore >= 340 ? '🔥 S · Elder Black Dragon'
         : campScore >= 260 ? '⚔ A · Royal Templar'
         : '🛡 B · Griffin Captain';
-      const vRank = enCg ? vRankEn : vRankZh;
       saveRecord('win', campScore, vRankZh);
       recordVictory({ day: state.day, diff: diffKey, scenario: state.scenario });
-      let campBanner = '';
+      let chDefSaved = null;
       if (state.campaignChapter) {
         const cProg = recordCampaignChapterWin(state.campaignChapter, h, state.day);
         if (cProg.carryHero) {
@@ -3981,54 +3973,69 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
           saveCampaign(cProg);
         }
         if (cProg.cleared[1] && cProg.cleared[2] && cProg.cleared[3]) unlockAchievement('campaign_trilogy');
-        const chDef = CAMPAIGN_CHAPTERS.find(x => x.chapter === state.campaignChapter);
-        const chInfo = chDef ? campaignChapterInfo(chDef) : null;
-        campBanner = state.campaignChapter < 3
-          ? (enCg
-              ? `<br><span style="color:#4ade80;font-weight:700">★ Campaign [${chInfo?.title || `Chapter ${state.campaignChapter}`}] Cleared! Next chapter unlocked — Hero stats &amp; relics carried over!</span>`
-              : `<br><span style="color:#4ade80;font-weight:700">★ 剧情战役【${chDef?.title || ''}】凯旋！下一章已解锁，英雄属性与神器已存档继承！</span>`)
-          : (enCg
-              ? `<br><span style="color:#fde047;font-weight:700">👑 [Age of Thrones Trilogy] All 3 Chapters Cleared! Crowned Eternal Sovereign!</span>`
-              : `<br><span style="color:#fde047;font-weight:700">👑 《王座纪元三部曲》三章全数通关！加冕永恒统帅！</span>`);
+        chDefSaved = CAMPAIGN_CHAPTERS.find(x => x.chapter === state.campaignChapter) || null;
       }
       const best = bestRecord();
-      const bestText = best
-        ? (enCg
-            ? `<br><span class="cg-best">Best Record: Cleared in ${best.day}d (${{ easy: 'Easy', normal: 'Normal', hard: 'Hard' }[best.diff] || 'Normal'})</span>`
-            : `<br><span class="cg-best">最佳：${best.day} 天通关（${{ easy: '简单', normal: '普通', hard: '困难' }[best.diff] || '普通'}）</span>`)
-        : '';
-      const clsEp = enCg ? ({
-        paladin: 'The Paladin Commander reforges the Golden Crown — light and order shine across the archipelago for a century!',
-        archmage: 'The Archmage seals the dragonflame within the Astral Spire — the ley lines return to luminous peace!',
-        ranger: 'The Emerald Ranger\'s silver shafts pierce the ancient shroud — the woodlands greet a free dawn!',
-        warlord: 'The Griffin Warlord plants iron banners atop the scorched throne — legends echo across every realm!',
-      }[h.classId || state.heroClass] || 'The Black Dragon Lair has fallen, and peace returns to the realm!') : ({
-        paladin: '圣殿骑士重铸黄金王冠，光明与秩序再度照耀群岛百年！',
-        archmage: '奥术大法师将龙焰封印入星界尖塔，魔网重归宁静与繁荣！',
-        ranger: '翡翠游侠的银箭射穿千年阴霾，古林与村落重迎自由晨风！',
-        warlord: '狮鹫领主的铁血旌旗插上焦土王座，威名传颂整片奇幻大陆！',
-      }[h.classId || state.heroClass] || '黑龙巢穴已被摧毁，大陆重归和平！');
-      const honorTags = [];
-      if (state.buildings?.grail_shrine) honorTags.push(enCg ? '👑 Grail Sanctuary Era' : '👑 圣杯神殿纪元');
-      if (state.mutators?.includes('ironman')) honorTags.push(enCg ? '☠ Ironman Conqueror' : '☠ 铁人硬核通关');
-      if (state.mutators?.includes('dragon_fury')) honorTags.push(enCg ? '🔥 Dragon Fury Slayer' : '🔥 巨龙狂潮征服者');
-      const honorHtml = honorTags.length ? `<br><span style="color:#fde68a;font-size:12.5px">${enCg ? 'Honors: ' : '荣誉勋带：'}${honorTags.join(' · ')}</span>` : '';
+      const buildClsEp = () => {
+        const enEp = getLang() === 'en';
+        return enEp ? ({
+          paladin: 'The Paladin Commander reforges the Golden Crown — light and order shine across the archipelago for a century!',
+          archmage: 'The Archmage seals the dragonflame within the Astral Spire — the ley lines return to luminous peace!',
+          ranger: 'The Emerald Ranger\'s silver shafts pierce the ancient shroud — the woodlands greet a free dawn!',
+          warlord: 'The Griffin Warlord plants iron banners atop the scorched throne — legends echo across every realm!',
+        }[h.classId || state.heroClass] || 'The Black Dragon Lair has fallen, and peace returns to the realm!') : ({
+          paladin: '圣殿骑士重铸黄金王冠，光明与秩序再度照耀群岛百年！',
+          archmage: '奥术大法师将龙焰封印入星界尖塔，魔网重归宁静与繁荣！',
+          ranger: '翡翠游侠的银箭射穿千年阴霾，古林与村落重迎自由晨风！',
+          warlord: '狮鹫领主的铁血旌旗插上焦土王座，威名传颂整片奇幻大陆！',
+        }[h.classId || state.heroClass] || '黑龙巢穴已被摧毁，大陆重归和平！');
+      };
+      const buildCgStatsHtml = () => {
+        const enCg = getLang() === 'en';
+        const skillText = Object.entries(h.skills).filter(([, v]) => v > 0)
+          .map(([k, v]) => {
+            const nk = normalizeSkillKey(k);
+            const lbl = skillName(nk, SKILLS[nk]?.name || '');
+            return `${lbl}${enCg ? ` ${v}` : v}`;
+          }).join(' · ') || (enCg ? 'None' : '无');
+        const vRank = enCg ? vRankEn : vRankZh;
+        const chInfo = chDefSaved ? campaignChapterInfo(chDefSaved) : null;
+        const campBanner = state.campaignChapter
+          ? (state.campaignChapter < 3
+              ? (enCg
+                  ? `<br><span class="cg-camp-ok" style="color:#4ade80;font-weight:700">★ Campaign [${chInfo?.title || `Chapter ${state.campaignChapter}`}] Cleared! Next chapter unlocked — Hero stats &amp; relics carried over!</span>`
+                  : `<br><span class="cg-camp-ok" style="color:#4ade80;font-weight:700">★ 剧情战役【${chDefSaved?.title || ''}】凯旋！下一章已解锁，英雄属性与神器已存档继承！</span>`)
+              : (enCg
+                  ? `<br><span style="color:#fde047;font-weight:700">👑 [Age of Thrones Trilogy] All 3 Chapters Cleared! Crowned Eternal Sovereign!</span>`
+                  : `<br><span style="color:#fde047;font-weight:700">👑 《王座纪元三部曲》三章全数通关！加冕永恒统帅！</span>`))
+          : '';
+        const bestText = best
+          ? (enCg
+              ? `<br><span class="cg-best">Best Record: Cleared in ${best.day}d (${{ easy: 'Easy', normal: 'Normal', hard: 'Hard' }[best.diff] || 'Normal'})</span>`
+              : `<br><span class="cg-best">最佳：${best.day} 天通关（${{ easy: '简单', normal: '普通', hard: '困难' }[best.diff] || '普通'}）</span>`)
+          : '';
+        const honorTags = [];
+        if (state.buildings?.grail_shrine) honorTags.push(enCg ? '👑 Grail Sanctuary Era' : '👑 圣杯神殿纪元');
+        if (state.mutators?.includes('ironman')) honorTags.push(enCg ? '☠ Ironman Conqueror' : '☠ 铁人硬核通关');
+        if (state.mutators?.includes('dragon_fury')) honorTags.push(enCg ? '🔥 Dragon Fury Slayer' : '🔥 巨龙狂潮征服者');
+        const honorHtml = honorTags.length ? `<br><span style="color:#fde68a;font-size:12.5px">${enCg ? 'Honors: ' : '荣誉勋带：'}${honorTags.join(' · ')}</span>` : '';
+        return enCg
+          ? `<div style="font-size:15px;color:#fde047;font-weight:700;margin-bottom:6px">🏆 Hall of Heroes Score ${campScore} · ${vRank}</div>` +
+            `Cleared in <b>${state.day}</b> Days · <b>${state.battlesWon}</b> Victories · <b>${state.totalKills}</b> Kills<br>` +
+            `Hero Lv.${h.level} (ATK ${h.atk} DEF ${h.def}) · Surviving Troops ${armyLeft}<br>` +
+            `<span class="cg-skills">${skillText}</span>${bestText}${honorHtml}${campBanner}`
+          : `<div style="font-size:15px;color:#fde047;font-weight:700;margin-bottom:6px">🏆 英雄殿堂评分 ${campScore} 分 · ${vRank}</div>` +
+            `用时 <b>${state.day}</b> 天 · 获胜 <b>${state.battlesWon}</b> 场 · 累计击杀 <b>${state.totalKills}</b><br>` +
+            `英雄 Lv.${h.level}（攻${h.atk} 防${h.def}） · 剩余兵力 ${armyLeft}<br>` +
+            `<span class="cg-skills">${skillText}</span>${bestText}${honorHtml}${campBanner}`;
+      };
       const nextChDef = (state.campaignChapter && state.campaignChapter < 3)
         ? CAMPAIGN_CHAPTERS.find(x => x.chapter === state.campaignChapter + 1) : null;
-      const cgStatsHtml = enCg
-        ? `<div style="font-size:15px;color:#fde047;font-weight:700;margin-bottom:6px">🏆 Hall of Heroes Score ${campScore} · ${vRank}</div>` +
-          `Cleared in <b>${state.day}</b> Days · <b>${state.battlesWon}</b> Victories · <b>${state.totalKills}</b> Kills<br>` +
-          `Hero Lv.${h.level} (ATK ${h.atk} DEF ${h.def}) · Surviving Troops ${armyLeft}<br>` +
-          `<span class="cg-skills">${skillText}</span>${bestText}${honorHtml}${campBanner}`
-        : `<div style="font-size:15px;color:#fde047;font-weight:700;margin-bottom:6px">🏆 英雄殿堂评分 ${campScore} 分 · ${vRank}</div>` +
-          `用时 <b>${state.day}</b> 天 · 获胜 <b>${state.battlesWon}</b> 场 · 累计击杀 <b>${state.totalKills}</b><br>` +
-          `英雄 Lv.${h.level}（攻${h.atk} 防${h.def}） · 剩余兵力 ${armyLeft}<br>` +
-          `<span class="cg-skills">${skillText}</span>${bestText}${honorHtml}${campBanner}`;
       ui.showVictoryCG(
-        cgStatsHtml,
+        buildCgStatsHtml,
         () => location.reload(),
         () => { armEndTurnKeyGuard(420); refreshUI(); offerSkillChoices(); },
-        clsEp,
+        buildClsEp,
         nextChDef ? () => {
           const progNow = loadCampaign();
           ui.openCampaignBriefing(nextChDef, progNow, bonus => {
