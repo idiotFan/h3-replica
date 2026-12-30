@@ -2560,7 +2560,7 @@ export function makeLandmarkMesh(kind) {
     }
     case 'obelisk': {
       // AAA 远古符文花岗岩方尖碑（三级石砌祭坛 + 四角守卫小柱与金焰盆 + 铭文暗灰岩碑身 + 鎏金棱锥顶冠 + 旋转星仪金环 + 圣光柱）
-      const runeGraniteMat = matL(0xffffff, { map: getRuneGraniteTexture(), bumpMap: stoneBump, bumpScale: 0.026, roughness: 0.60, metalness: 0.20, envMapIntensity: 0.44 });
+      const runeGraniteMat = matL(0xffffff, { map: getRuneGraniteTexture(), bumpMap: stoneBump, bumpScale: 0.026, roughness: 0.60, metalness: 0.20, emissive: 0x263444, emissiveIntensity: 0.46, envMapIntensity: 0.44 });
       addMesh(g, boxG(1.36, 0.16, 1.36), trimMat, 0, 0.08, 0);
       addMesh(g, boxG(1.06, 0.18, 1.06), stoneMat, 0, 0.24, 0);
       addMesh(g, boxG(0.76, 0.16, 0.76), trimMat, 0, 0.40, 0);
