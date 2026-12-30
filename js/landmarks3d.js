@@ -633,6 +633,27 @@ function getSearchlightBeamTexture() {
 }
 
 // ---------- 辅助构建函数（PBR Standard 兼具金属屋顶与石材凹凸质感，校准 envMapIntensity <= 0.45 防发白、关闭自阴影防变黑） ----------
+// Wave 76：零 GC 单帧实时 body.cb-mode 色盲模式 3D 旗帜材质同步（标准蓝/红 <-> Okabe-Ito #56B4E9/#D55E00）
+const _isLandmarkCbNow = () => typeof document !== 'undefined' && !!document.body?.classList?.contains('cb-mode');
+function _attachLandmarkCbSync(hostMesh, rootGroup, entries) {
+  let lastCb = null;
+  const syncCbColor = () => {
+    const cb = _isLandmarkCbNow();
+    if (cb === lastCb) return;
+    lastCb = cb;
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      if (!e.mat) continue;
+      if (e.mat.color && e.stdCol !== undefined) e.mat.color.setHex(cb ? e.cbCol : e.stdCol);
+      if (e.mat.emissive && e.stdEm !== undefined) e.mat.emissive.setHex(cb ? e.cbEm : e.stdEm);
+    }
+  };
+  syncCbColor();
+  if (hostMesh) hostMesh.onBeforeRender = syncCbColor;
+  if (rootGroup?.userData) rootGroup.userData.syncCbColor = syncCbColor;
+  return syncCbColor;
+}
+
 const matL = (color, extra = {}) => new THREE.MeshStandardMaterial({
   color,
   roughness: extra.roughness ?? 0.78,
@@ -1595,6 +1616,9 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
   g.userData.extraFlags = flags;
   g.userData.shaderMats = shaderMats;
   g.userData.isGrandCastle = true;
+  _attachLandmarkCbSync(mainFlag, g, [
+    { mat: bannerMat, stdCol: enemy ? 0xcb3236 : 0x2b6fe8, cbCol: enemy ? 0xd55e00 : 0x56b4e9, stdEm: enemy ? 0x360b0e : 0x0a183a, cbEm: enemy ? 0x5e2600 : 0x185078 },
+  ]);
   return g;
 }
 
@@ -3807,8 +3831,11 @@ export function makeLandmarkMesh(kind) {
       // 飘扬绯金皇家誓师大旗 + 双金流苏穗与桂冠纹环（保留 beaconSpin 旋转迎风钩子）
       const flagPivot = new THREE.Group();
       flagPivot.position.set(0, 2.48, 0);
-      const flagMesh = addMesh(flagPivot, plnG(1.18, 0.70),
-        matL(0xdc2626, { emissive: 0x991b1b, emissiveIntensity: 0.30, side: THREE.DoubleSide }), 0.59, 0, 0, false);
+      const rallyFlagMat = matL(0xdc2626, { emissive: 0x991b1b, emissiveIntensity: 0.30, side: THREE.DoubleSide });
+      const flagMesh = addMesh(flagPivot, plnG(1.18, 0.70), rallyFlagMat, 0.59, 0, 0, false);
+      _attachLandmarkCbSync(flagMesh, g, [
+        { mat: rallyFlagMat, stdCol: 0xdc2626, cbCol: 0xd55e00, stdEm: 0x991b1b, cbEm: 0x7c2d00 },
+      ]);
       addMesh(flagMesh, boxG(1.18, 0.075, 0.02), goldMat, 0, 0.33, 0, false);
       addMesh(flagMesh, boxG(1.18, 0.075, 0.02), goldMat, 0, -0.33, 0, false);
       addMesh(flagMesh, boxG(0.045, 0.72, 0.022), goldMat, 0.57, 0, 0, false);

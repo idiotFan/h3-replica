@@ -279,8 +279,8 @@ export function createSculptedAngel(side = 0) {
     color: 0xd6ccb9, roughness: 0.76, metalness: 0.04, envMapIntensity: 0.42, side: THREE.DoubleSide,
   });
   const sashMat = new THREE.MeshStandardMaterial({
-    color: side === 1 ? 0xb82428 : 0xbd2130, roughness: 0.58, metalness: 0.08,
-    emissive: side === 1 ? 0x3e0e12 : 0x380c12, emissiveIntensity: 0.32, envMapIntensity: 0.45, side: THREE.DoubleSide,
+    color: side === 1 ? 0xb82428 : 0x1d4ed8, roughness: 0.56, metalness: 0.08,
+    emissive: side === 1 ? 0x3e0e12 : 0x0e2458, emissiveIntensity: 0.32, envMapIntensity: 0.45, side: THREE.DoubleSide,
   });
   const hipBannerMat = new THREE.MeshStandardMaterial({
     map: hipSashTex, color: 0xffffff, roughness: 0.56, metalness: 0.12, envMapIntensity: 0.45, side: THREE.DoubleSide,

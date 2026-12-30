@@ -387,7 +387,11 @@ function applyEliteGildedSheen(root) {
 function addFactionRing(root, side, isElite = false) {
   if (root.userData.ring) return root.userData.ring;
   const isEnemy = side === 1;
-  const ringC = isEnemy ? 0xef4444 : 0x3b82f6;
+  const isCbNow = () => typeof document !== 'undefined' && !!document.body?.classList?.contains('cb-mode');
+  const stdHex = isEnemy ? 0xef4444 : 0x3b82f6;
+  const cbHex = isEnemy ? 0xd55e00 : 0x56b4e9;
+  let lastCb = isCbNow();
+  const ringC = lastCb ? cbHex : stdHex;
 
   const group = new THREE.Group();
   group.name = 'FactionRing';
@@ -433,16 +437,18 @@ function addFactionRing(root, side, isElite = false) {
     })
   );
   torus.rotation.x = -Math.PI / 2;
-  torus.scale.set(1, 1, 0.56);
-  torus.position.y = 0.042;
+  torus.scale.set(1, 1, 0.72);
+  torus.position.y = 0.056;
 
-  // 外圈柔光盘：俯视时扩大可辨识面积，同时严守 <= 0.78 不越格
+  // 外圈柔光盘：俯视与低倾角下均扩大阵营可辨识面积，同时严守 <= 0.78 不越格
+  const stdHaloOp = isEnemy ? 0.36 : 0.32;
+  const cbHaloOp = isEnemy ? 0.50 : 0.46;
   const halo = new THREE.Mesh(
     _factionHaloGeo,
     new THREE.MeshBasicMaterial({
       color: ringC,
       transparent: true,
-      opacity: isEnemy ? 0.28 : 0.22,
+      opacity: lastCb ? cbHaloOp : stdHaloOp,
       depthWrite: false,
       side: THREE.DoubleSide,
     })
@@ -529,8 +535,22 @@ function addFactionRing(root, side, isElite = false) {
   const amp = isEnemy ? 0.4 : 0.12;
   const phase = Math.random() * Math.PI * 2;
   const baseEmissive = torus.material.emissiveIntensity;
-  const baseOpacity = halo.material.opacity;
+  let baseOpacity = lastCb ? cbHaloOp : stdHaloOp;
+  const syncCbColor = () => {
+    const cb = isCbNow();
+    if (cb !== lastCb) {
+      lastCb = cb;
+      const hex = cb ? cbHex : stdHex;
+      torus.material.color.setHex(hex);
+      torus.material.emissive.setHex(hex);
+      halo.material.color.setHex(hex);
+      baseOpacity = cb ? cbHaloOp : stdHaloOp;
+      halo.material.opacity = baseOpacity;
+    }
+  };
+  group.userData.syncCbColor = syncCbColor;
   torus.onBeforeRender = () => {
+    syncCbColor();
     const s = Math.sin(performance.now() * 0.001 * speed + phase);
     torus.material.emissiveIntensity = baseEmissive * (1 + amp * s);
     halo.material.opacity = baseOpacity * (1 + amp * 1.2 * s);
@@ -639,9 +659,18 @@ function finalize(root, def, side, rigKey = null) {
 
   // 自动计算 yOffset：用包围盒最低点对齐到 y=0（地面）
   // 替代手动 yOffset，消除 Blender 测量与 Three.js 坐标系的偏差
+  // Wave 76：若角色含 Pelvis 悬停位移轨（如圣殿天使），接地测量前暂复原至 restRootY，杜绝随机 idle 悬停相位拉低接地基准导致下穿！
+  const _groundRig = root.userData?.rig;
+  const _savedRootY = (_groundRig?.rootBone?.name === 'Pelvis' && typeof _groundRig.restRootY === 'number')
+    ? _groundRig.rootBone.position.y : null;
+  if (_savedRootY !== null) _groundRig.rootBone.position.y = _groundRig.restRootY;
   root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root);
   const minY = box.min.y;
+  if (_savedRootY !== null) {
+    _groundRig.rootBone.position.y = _savedRootY;
+    root.updateMatrixWorld(true);
+  }
   const needsLift = !isFinite(minY) ? false : Math.abs(minY) > 0.0005;
 
   // ★ 永远套一层 wrapper（即使不需要抬升）。原因有二：

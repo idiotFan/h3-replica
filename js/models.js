@@ -11,6 +11,28 @@ const P = (c, o = {}) => new THREE.MeshStandardMaterial({
   ...o,
 });
 
+// Wave 76：零 GC 单帧实时 body.cb-mode 色盲模式 3D 阵营材质同步器（标准蓝/红 <-> Okabe-Ito #56B4E9/#D55E00）
+const _isCbModeNow = () => typeof document !== 'undefined' && !!document.body?.classList?.contains('cb-mode');
+function _attachCbSync(hostMesh, rootGroup, entries) {
+  let lastCb = null;
+  const syncCbColor = () => {
+    const cb = _isCbModeNow();
+    if (cb === lastCb) return;
+    lastCb = cb;
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      const mat = e.mat;
+      if (!mat) continue;
+      if (mat.color && e.stdCol !== undefined) mat.color.setHex(cb ? e.cbCol : e.stdCol);
+      if (mat.emissive && e.stdEm !== undefined) mat.emissive.setHex(cb ? e.cbEm : e.stdEm);
+    }
+  };
+  syncCbColor();
+  if (hostMesh) hostMesh.onBeforeRender = syncCbColor;
+  if (rootGroup?.userData) rootGroup.userData.syncCbColor = syncCbColor;
+  return syncCbColor;
+}
+
 // 几何体缓存（同规格共享，标记 shared 避免被 dispose，保障 8 连战 GPU 零增长）
 const GEO_CACHE = new Map();
 function cachedGeo(key, make) {
@@ -98,13 +120,36 @@ export function makeUnit(type, side) {
       : type === 'wraith' ? 'ghost' : type);
   const g = new THREE.Group();
   const anim = {};
-  const ringC = upgraded ? 0xd4af37 : (side === 0 ? 0x3b82f6 : 0xef4444);
+  const isCbNow = () => typeof document !== 'undefined' && !!document.body?.classList?.contains('cb-mode');
+  const stdHex = side === 0 ? 0x3b82f6 : 0xef4444;
+  const cbHex = side === 0 ? 0x56b4e9 : 0xd55e00;
+  let lastCb = isCbNow();
+  const ringC = lastCb ? cbHex : stdHex;
   const ring = mesh(torusGeo(0.42, 0.05, 8, 24), M(ringC, {
     emissive: ringC,
-    emissiveIntensity: upgraded ? 0.48 : (side === 0 ? 0.58 : 0.64),
+    emissiveIntensity: side === 0 ? 0.62 : 0.68,
   }), 0, 0.05, 0);
+  ring.name = 'FactionRing';
   ring.rotation.x = -Math.PI / 2;
   ring.castShadow = false;
+  const syncCbColor = () => {
+    const cb = isCbNow();
+    if (cb !== lastCb) {
+      lastCb = cb;
+      const hex = cb ? cbHex : stdHex;
+      ring.material.color.setHex(hex);
+      ring.material.emissive.setHex(hex);
+    }
+  };
+  ring.userData.syncCbColor = syncCbColor;
+  ring.onBeforeRender = syncCbColor;
+  if (upgraded) {
+    const goldRim = mesh(torusGeo(0.49, 0.022, 6, 24), new THREE.MeshBasicMaterial({
+      color: 0xfde047, transparent: true, opacity: 0.90, depthWrite: false,
+    }), 0, 0, 0.008);
+    goldRim.castShadow = false;
+    ring.add(goldRim);
+  }
   g.add(ring);
   g.userData.ring = ring;
   const teamC = TEAM[side];
@@ -1505,6 +1550,9 @@ export function makeCastle(faction = 'player') {
   const flag = pbrPart(planeGeo(0.5, 0.3), flagMat, 0.27, 3.7, 0, 0, 0, 0, false);
   g.add(flag);
   g.userData.flag = flag;
+  _attachCbSync(flag, g, [
+    { mat: flagMat, stdCol: enemy ? 0xd2323c : 0x3b82f6, cbCol: enemy ? 0xd55e00 : 0x56b4e9, stdEm: enemy ? 0x521218 : 0x163472, cbEm: enemy ? 0x6e2c00 : 0x1c5680 },
+  ]);
   return g;
 }
 
@@ -3325,8 +3373,9 @@ export function makeBattleBannerStandard(side = 0) {
     bannerCloth.add(pbrPart(torusGeo(0.026, 0.007, 5, 10), goldMat, rx, 0.015, 0, 0, Math.PI / 2, 0, false));
   }
   // 旗面主体 + 两侧镶金刺绣纵边 + 中央深色竖纹底衬 + 底部三联扇贝燕尾垂舌与金穗
+  const mainClothMesh = pbrPart(boxGeo(0.68, 0.80, 0.024), clothMain, 0, -0.42, 0);
   bannerCloth.add(
-    pbrPart(boxGeo(0.68, 0.80, 0.024), clothMain, 0, -0.42, 0),
+    mainClothMesh,
     pbrPart(boxGeo(0.28, 0.78, 0.027), clothAccent, 0, -0.42, 0, 0, 0, 0, false),
     pbrPart(boxGeo(0.044, 0.82, 0.028), goldMat, -0.32, -0.42, 0, 0, 0, 0, false),
     pbrPart(boxGeo(0.044, 0.82, 0.028), goldMat,  0.32, -0.42, 0, 0, 0, 0, false),
@@ -3373,6 +3422,10 @@ export function makeBattleBannerStandard(side = 0) {
   g.userData.battleBanner = true;
   g.userData.side = side;
   g.userData.bannerCloth = bannerCloth;
+  _attachCbSync(mainClothMesh, g, [
+    { mat: clothMain,   stdCol: enemy ? 0xdc3b42 : 0x2e64cc, cbCol: enemy ? 0xd55e00 : 0x56b4e9, stdEm: enemy ? 0x561218 : 0x122c68, cbEm: enemy ? 0x6e2c00 : 0x1c5680 },
+    { mat: clothAccent, stdCol: enemy ? 0xb82c34 : 0x244ea6, cbCol: enemy ? 0xb24a00 : 0x3c92c8, stdEm: enemy ? 0x460e14 : 0x0e2458, cbEm: enemy ? 0x562000 : 0x144064 },
+  ]);
   return g;
 }
 
@@ -3740,6 +3793,11 @@ export function makeHeroDaisModel(side = 0) {
   g.add(sigil);
 
   g.userData.dais = true;
+  _attachCbSync(sigil, g, [
+    { mat: factionMat, stdCol: enemy ? 0xc2252c : 0x2563eb, cbCol: enemy ? 0xd55e00 : 0x56b4e9, stdEm: enemy ? 0x7f1419 : 0x1d4ed8, cbEm: enemy ? 0x8a3800 : 0x1b6ea0 },
+    { mat: sigilMat,   stdCol: enemy ? 0xff7038 : 0x56d0ff, cbCol: enemy ? 0xd55e00 : 0x56b4e9 },
+    { mat: inlayWell,  stdCol: enemy ? 0x462432 : 0x22488a, cbCol: enemy ? 0x4a2410 : 0x16446b, stdEm: enemy ? 0x360e18 : 0x10285c, cbEm: enemy ? 0x381606 : 0x0c2c4a },
+  ]);
   g.userData.side = side;
   g.userData.sigil = sigil;
   return g;
@@ -4662,8 +4720,9 @@ export function makeTournamentPavilionModel(side = 0) {
   });
   const pennantGrp = new THREE.Group();
   pennantGrp.position.set(0, 3.90, 0);
+  const pennantClothMesh = pbrPart(penGeo, factionCloth, 0.03, 0, 0, 0, 0, 0, false);
   pennantGrp.add(
-    pbrPart(penGeo, factionCloth, 0.03, 0, 0, 0, 0, 0, false),
+    pennantClothMesh,
     pbrPart(boxGeo(0.46, 0.035, 0.025), goldMat, 0.26, 0, 0.012, 0, 0, 0, false)
   );
   g.add(pennantGrp);
@@ -4671,6 +4730,10 @@ export function makeTournamentPavilionModel(side = 0) {
   g.userData.tournamentPavilion = true;
   g.userData.side = side;
   g.userData.pennant = pennantGrp;
+  _attachCbSync(pennantClothMesh, g, [
+    { mat: factionCloth, stdCol: enemy ? 0xce343e : 0x2a62cc, cbCol: enemy ? 0xd55e00 : 0x56b4e9, stdEm: enemy ? 0x54141c : 0x10285a, cbEm: enemy ? 0x6b2c00 : 0x1a547d },
+    { mat: factionDeep,  stdCol: enemy ? 0xb42a36 : 0x224da4, cbCol: enemy ? 0xb04800 : 0x388fc4, stdEm: enemy ? 0x4c121a : 0x0e224e, cbEm: enemy ? 0x542000 : 0x144062 },
+  ]);
   return g;
 }
 
