@@ -360,6 +360,8 @@ export function renderTownPanorama(state) {
           .pano-grail-rays { transform-box: fill-box; transform-origin: center; animation: tpGrailRays 6.5s ease-in-out infinite alternate; }
           .pano-water-shimmer { animation: tpWaterShimmer 4.2s ease-in-out infinite alternate; }
           .pano-water-shimmer-b { animation: tpWaterShimmerB 5.1s ease-in-out infinite alternate; }
+          .pano-promenade-refl { transform-box: fill-box; transform-origin: center; animation: tpReflRipple 4.6s ease-in-out infinite alternate; }
+          .pano-flag-wave { transform-box: fill-box; transform-origin: 0% 50%; animation: tpFlagWave 2.55s ease-in-out infinite alternate; }
           .pano-spire-birds-a { animation: tpBirdsGlideA 18s ease-in-out infinite alternate; }
           .pano-spire-birds-b { animation: tpBirdsGlideB 23s ease-in-out infinite alternate; }
           .pano-bird-wing { transform-box: fill-box; transform-origin: center; animation: tpBirdFlap 1.15s ease-in-out infinite alternate; }
@@ -390,6 +392,8 @@ export function renderTownPanorama(state) {
           @keyframes tpGrailRays { from { transform: rotate(-6deg) scale(.96); opacity: .68; } to { transform: rotate(6deg) scale(1.05); opacity: .96; } }
           @keyframes tpWaterShimmer { from { transform: translateX(-5px); opacity: .48; } to { transform: translateX(6px); opacity: .88; } }
           @keyframes tpWaterShimmerB { from { transform: translateX(5px); opacity: .34; } to { transform: translateX(-6px); opacity: .76; } }
+          @keyframes tpReflRipple { from { transform: translateX(-2.5px) scaleY(.92); opacity: .34; } to { transform: translateX(2.8px) scaleY(1.06); opacity: .60; } }
+          @keyframes tpFlagWave { 0% { transform: scaleX(1.00) skewY(-2.4deg); } 50% { transform: scaleX(0.89) skewY(2.8deg); } 100% { transform: scaleX(1.03) skewY(-1.8deg); } }
           @keyframes tpBirdsGlideA { from { transform: translate(-26px, 2px); } to { transform: translate(34px, -4px); } }
           @keyframes tpBirdsGlideB { from { transform: translate(24px, -2px); } to { transform: translate(-30px, 3px); } }
           @keyframes tpBirdFlap { from { transform: scaleY(.82); } to { transform: scaleY(1.16); } }
@@ -658,7 +662,23 @@ export function renderTownPanorama(state) {
         <circle cx="546" cy="156" r="0.95" fill="#fffbeb" stroke="none" opacity="0.82"/>
         <circle cx="678" cy="167" r="0.9" fill="#e0f2fe" stroke="none" opacity="0.78"/>
       </g>
-      <!-- 城堡日光石砌庭院步廊台基（铺石网格 + 鎏金栏杆压顶线，连接主城与两侧翼殿） -->
+      <!-- 护城河中倒映的石砌长廊拱券与主城金尖微光波影（pointer-events=none） -->
+      <g class="pano-promenade-refl" pointer-events="none">
+        <g fill="#5b5040" opacity="0.34">
+          <path d="M332,154 A5.2,4.4 0 0,0 342.4,154 Z"/><path d="M350,154 A5.2,4.4 0 0,0 360.4,154 Z"/>
+          <path d="M368,154 A5.2,4.4 0 0,0 378.4,154 Z"/><path d="M386,154 A5.2,4.4 0 0,0 396.4,154 Z"/>
+          <path d="M483.6,154 A5.2,4.4 0 0,0 494,154 Z"/><path d="M501.6,154 A5.2,4.4 0 0,0 512,154 Z"/>
+          <path d="M519.6,154 A5.2,4.4 0 0,0 530,154 Z"/><path d="M537.6,154 A5.2,4.4 0 0,0 548,154 Z"/>
+        </g>
+        <g fill="none" stroke="#fef3c7" stroke-width="0.75" stroke-linecap="round" opacity="0.54">
+          <path d="M333.5,155.2 Q337.2,157.8 340.9,155.2 M351.5,155.2 Q355.2,157.8 358.9,155.2 M369.5,155.2 Q373.2,157.8 376.9,155.2 M387.5,155.2 Q391.2,157.8 394.9,155.2"/>
+          <path d="M485.1,155.2 Q488.8,157.8 492.5,155.2 M503.1,155.2 Q506.8,157.8 510.5,155.2 M521.1,155.2 Q524.8,157.8 528.5,155.2 M539.1,155.2 Q542.8,157.8 546.5,155.2"/>
+        </g>
+        <line x1="364.5" y1="156.5" x2="364.5" y2="161" stroke="${hasKeep ? '#fde047' : '#bae6fd'}" stroke-width="1.35" stroke-linecap="round" opacity="0.46"/>
+        <line x1="515.5" y1="156.5" x2="515.5" y2="161" stroke="${hasKeep ? '#fde047' : '#bae6fd'}" stroke-width="1.35" stroke-linecap="round" opacity="0.46"/>
+        ${hasCapitol ? '<line x1="440" y1="154.5" x2="440" y2="162" stroke="#fde047" stroke-width="1.6" stroke-linecap="round" opacity="0.52"/>' : ''}
+      </g>
+      <!-- 城堡日光石砌庭院步廊台基（铺石网格 + 鎏金栏杆压顶线 + 下沿石砌长廊拱券，连接主城与两侧翼殿） -->
       <path d="M312,152 L338,138 L542,138 L568,152 Z" fill="url(#${pid}-stone-shade)" stroke="#6b6254" stroke-width="1"/>
       <path d="M324,148 L342,140 L538,140 L556,148 Z" fill="#e6dcc7" opacity="0.46"/>
       <line x1="322" y1="145" x2="558" y2="145" stroke="#fff7df" stroke-width="1.05" opacity="0.58"/>
@@ -666,6 +686,15 @@ export function renderTownPanorama(state) {
       <g stroke="#8c7f6c" stroke-width="0.7" opacity="0.48">
         <line x1="366" y1="138" x2="358" y2="152"/><line x1="402" y1="138" x2="398" y2="152"/>
         <line x1="478" y1="138" x2="482" y2="152"/><line x1="514" y1="138" x2="522" y2="152"/>
+      </g>
+      <!-- 石砌长廊精致拱券墩柱（与护城河水影一一呼应） -->
+      <g class="pano-promenade-arches" pointer-events="none">
+        <g fill="#3a3025" stroke="#dfd3bc" stroke-width="0.65" opacity="0.82">
+          <path d="M332,152 V149.2 A5.2,3.8 0 0,1 342.4,149.2 V152 Z"/><path d="M350,152 V149.2 A5.2,3.8 0 0,1 360.4,149.2 V152 Z"/>
+          <path d="M368,152 V149.2 A5.2,3.8 0 0,1 378.4,149.2 V152 Z"/><path d="M386,152 V149.2 A5.2,3.8 0 0,1 396.4,149.2 V152 Z"/>
+          <path d="M483.6,152 V149.2 A5.2,3.8 0 0,1 494,149.2 V152 Z"/><path d="M501.6,152 V149.2 A5.2,3.8 0 0,1 512,149.2 V152 Z"/>
+          <path d="M519.6,152 V149.2 A5.2,3.8 0 0,1 530,149.2 V152 Z"/><path d="M537.6,152 V149.2 A5.2,3.8 0 0,1 548,149.2 V152 Z"/>
+        </g>
       </g>
       <!-- 盘山石砌御道、双侧石柱栏杆与护城微喷泉水镜 -->
       <path d="M410,176 Q426,152 440,136 Q454,152 470,176 Z" fill="#cbb999" stroke="#7d6d53" stroke-width="1.15" opacity="0.92"/>
@@ -705,8 +734,11 @@ export function renderTownPanorama(state) {
         <line x1="153" y1="115" x2="233" y2="115" stroke="#f5c542" stroke-width="1" opacity="0.55"/>
         <circle cx="172.5" cy="124" r="10.5" fill="url(#${pid}-win-glow)" opacity="${hasTavern ? '0.88' : '0.2'}"/>
         <circle cx="213.5" cy="124" r="10.5" fill="url(#${pid}-win-glow)" opacity="${hasTavern ? '0.88' : '0.2'}"/>
-        <rect x="168" y="120" width="9" height="8" rx="1" fill="#fde047"/>
-        <rect x="209" y="120" width="9" height="8" rx="1" fill="#fde047"/>
+        <rect x="168" y="120" width="9" height="8" rx="1" fill="#fde047" stroke="#78350f" stroke-width="0.55"/>
+        <rect x="209" y="120" width="9" height="8" rx="1" fill="#fde047" stroke="#78350f" stroke-width="0.55"/>
+        <g class="pano-mullions" stroke="#78350f" stroke-width="0.6" opacity="0.76" pointer-events="none">
+          <path d="M172.5,120.3 V127.7 M168.3,124 H176.7 M213.5,120.3 V127.7 M209.3,124 H217.7"/>
+        </g>
         <rect x="188" y="135" width="10" height="15" rx="1" fill="#451a03" stroke="#a68a52" stroke-width="0.9"/>
         ${hasTavern ? '<line x1="160" y1="126" x2="150" y2="126" stroke="#fde047" stroke-width="1.3"/><rect x="148" y="127" width="7" height="7" rx="1" fill="#f59e0b" stroke="#fef08a" stroke-width="0.6"/>' : ''}
         <text x="193" y="164" class="pano-lbl">${txt.tavernLbl}</text>
@@ -727,7 +759,10 @@ export function renderTownPanorama(state) {
         <rect x="317" y="121" width="9" height="17" fill="${hasBarracks ? '#b91c1c' : '#1d4ed8'}" stroke="#f5c542" stroke-width="0.7"/>
         <path d="M286,146 V126 A10,9 0 0,1 306,126 V146 Z" fill="#1e293b" stroke="${hasBarracks ? '#f5c542' : '#94a3b8'}" stroke-width="1.1"/>
         <line x1="296" y1="84" x2="296" y2="63" stroke="#fde047" stroke-width="1.8"/>
-        <polygon points="296,63 317,68.5 296,74" fill="${hasBarracks ? '#fbbf24' : '#3b82f6'}" class="pano-flag"/>
+        <g class="pano-flag pano-flag-wave">
+          <polygon points="296,63 317,68.5 296,74" fill="${hasBarracks ? '#fbbf24' : '#3b82f6'}" stroke="${hasBarracks ? '#92400e' : '#1e3a8a'}" stroke-width="0.45"/>
+          <line x1="297" y1="64.6" x2="313.5" y2="68.5" stroke="#fffbeb" stroke-width="0.65" opacity="0.78"/>
+        </g>
         <text x="296" y="162" class="pano-lbl">${txt.barracksLbl}</text>
       </g>
 
@@ -758,24 +793,43 @@ export function renderTownPanorama(state) {
              <path d="M416,56 Q440,30 464,56" fill="none" stroke="#fff7c2" stroke-width="1.3" opacity="0.88"/>
              <line x1="400" y1="57" x2="480" y2="57" stroke="#fef08a" stroke-width="2.2"/>
              <line x1="440" y1="39" x2="440" y2="21" stroke="#fef08a" stroke-width="2.4" filter="url(#${pid}-glow)"/>
-             <polygon points="440,21 458,26 440,31" fill="#2563eb" stroke="#fde047" stroke-width="0.6" class="pano-flag"/>
+             <g class="pano-flag pano-flag-wave" style="animation-delay:.35s">
+               <polygon points="440,21 459,26 440,31" fill="#2563eb" stroke="#fde047" stroke-width="0.65"/>
+               <line x1="441" y1="22.8" x2="455.5" y2="26" stroke="#fffbeb" stroke-width="0.65" opacity="0.82"/>
+             </g>
              <circle cx="440" cy="21" r="3.4" fill="#fffbeb" stroke="#f59e0b" stroke-width="1" filter="url(#${pid}-glow)"/>
-             <circle cx="440" cy="70" r="6.5" fill="#fde68a" stroke="#b45309" stroke-width="1.2"/>`
+             <circle cx="440" cy="70" r="6.5" fill="#fde68a" stroke="#b45309" stroke-width="1.2"/>
+             <g class="pano-mullions" fill="none" stroke="#92400e" stroke-width="0.6" opacity="0.82" pointer-events="none">
+               <path d="M440,63.9 V76.1 M433.9,70 H446.1 M435.7,65.7 L444.3,74.3 M444.3,65.7 L435.7,74.3"/>
+               <circle cx="440" cy="70" r="2.9" stroke="#b45309" stroke-width="0.55"/>
+               <circle cx="440" cy="70" r="1.2" fill="#fffbeb" stroke="none"/>
+             </g>`
           : `<polygon points="394,${hasHall ? 66 : 74} 440,${hasHall ? 35 : 46} 486,${hasHall ? 66 : 74}" fill="url(#${pid}-roof-blue)" stroke="#172554" stroke-width="1.4"/>
              <polygon class="pano-roof-sheen" points="398,${hasHall ? 65 : 73} 440,${hasHall ? 37 : 48} 431,${hasHall ? 65 : 73}" fill="url(#${pid}-slate-sheen)" pointer-events="none"/>
              <line x1="396" y1="${hasHall ? 66 : 74}" x2="484" y2="${hasHall ? 66 : 74}" stroke="${hasHall ? '#fde047' : '#93c5fd'}" stroke-width="1.4"/>
              <line x1="440" y1="${hasHall ? 35 : 46}" x2="440" y2="${hasHall ? 22 : 33}" stroke="#fde047" stroke-width="1.5"/>
-             <polygon points="440,${hasHall ? 22 : 33} 454,${hasHall ? 26 : 37} 440,${hasHall ? 30 : 41}" fill="#2563eb" class="pano-flag"/>
+             <g class="pano-flag pano-flag-wave" style="animation-delay:.35s">
+               <polygon points="440,${hasHall ? 22 : 33} 455,${hasHall ? 26 : 37} 440,${hasHall ? 30 : 41}" fill="#2563eb" stroke="#93c5fd" stroke-width="0.45"/>
+               <line x1="441" y1="${hasHall ? 23.4 : 34.4}" x2="452" y2="${hasHall ? 26 : 37}" stroke="#e0f2fe" stroke-width="0.6" opacity="0.78"/>
+             </g>
              <circle cx="440" cy="${hasHall ? 35 : 46}" r="2.6" fill="#fde047"/>`}
-        <!-- 城堡暖光窗晕与哥特鎏金拱门 -->
+        <!-- 城堡暖光窗晕、哥特拱窗精雕窗棂与鎏金拱门 -->
         <circle cx="419" cy="91" r="11.5" fill="url(#${pid}-win-glow)" opacity="0.76"/>
         <circle cx="461" cy="91" r="11.5" fill="url(#${pid}-win-glow)" opacity="0.76"/>
-        <rect x="414" y="84" width="10" height="14" rx="5" fill="#fde68a" stroke="#b45309" stroke-width="0.7"/>
-        <rect x="456" y="84" width="10" height="14" rx="5" fill="#fde68a" stroke="#b45309" stroke-width="0.7"/>
+        <rect x="414" y="84" width="10" height="14" rx="5" fill="#fde68a" stroke="#b45309" stroke-width="0.75"/>
+        <rect x="456" y="84" width="10" height="14" rx="5" fill="#fde68a" stroke="#b45309" stroke-width="0.75"/>
+        <g class="pano-mullions" fill="none" stroke="#92400e" stroke-width="0.62" opacity="0.80" pointer-events="none">
+          <path d="M419,84.4 V97.6 M414.4,91.2 H423.6 M415.7,89.2 Q419,85.2 422.3,89.2"/>
+          <path d="M461,84.4 V97.6 M456.4,91.2 H465.6 M457.7,89.2 Q461,85.2 464.3,89.2"/>
+          <line x1="413" y1="98.3" x2="425" y2="98.3" stroke="#78716c" stroke-width="0.85"/>
+          <line x1="455" y1="98.3" x2="467" y2="98.3" stroke="#78716c" stroke-width="0.85"/>
+        </g>
         <path d="M425,144 V116 A15,14 0 0,1 455,116 V144 Z" fill="#2c1d0f" stroke="url(#${pid}-gold-sheen)" stroke-width="1.9"/>
         <line x1="434" y1="114" x2="434" y2="144" stroke="#78716c" stroke-width="0.9" opacity="0.75"/>
         <line x1="440" y1="111" x2="440" y2="144" stroke="#78716c" stroke-width="0.9" opacity="0.75"/>
         <line x1="446" y1="114" x2="446" y2="144" stroke="#78716c" stroke-width="0.9" opacity="0.75"/>
+        <line x1="426.5" y1="124" x2="453.5" y2="124" stroke="#78716c" stroke-width="0.75" opacity="0.68"/>
+        <line x1="426.5" y1="134" x2="453.5" y2="134" stroke="#78716c" stroke-width="0.75" opacity="0.68"/>
         <polygon points="440,104 445,110 440,115 435,110" fill="#fde047" stroke="#92400e" stroke-width="0.6"/>
         <!-- 门楼双侧跃动火把暖晕 + 城垣垛口守卫火炬光环 -->
         <g class="pano-gatehouse-torches" pointer-events="none">
@@ -800,26 +854,48 @@ export function renderTownPanorama(state) {
         ${hasCitadel ? `
           <rect x="351" y="${hasKeep ? 44 : 58}" width="27" height="${hasKeep ? 100 : 86}" fill="url(#${pid}-stone)" stroke="${hasKeep ? '#a16207' : '#5c5346'}" stroke-width="1.3"/>
           <line x1="351" y1="${hasKeep ? 47 : 61}" x2="378" y2="${hasKeep ? 47 : 61}" stroke="#fde047" stroke-width="1.6"/>
-          <rect x="361" y="${hasKeep ? 64 : 78}" width="7" height="12" rx="3.5" fill="#fde68a" stroke="#92400e" stroke-width="0.6"/>
+          <rect x="361" y="${hasKeep ? 64 : 78}" width="7" height="12" rx="3.5" fill="#fde68a" stroke="#92400e" stroke-width="0.65"/>
+          <g class="pano-mullions" fill="none" stroke="#92400e" stroke-width="0.55" opacity="0.78" pointer-events="none">
+            <path d="M364.5,${hasKeep ? 64.4 : 78.4} v11.2 M361.4,${hasKeep ? 70 : 84} h6.2"/>
+            <line x1="360" y1="${hasKeep ? 76.4 : 90.4}" x2="369" y2="${hasKeep ? 76.4 : 90.4}" stroke="#78716c" stroke-width="0.75"/>
+          </g>
           <polygon points="346,${hasKeep ? 44 : 58} 364.5,${hasKeep ? 20 : 36} 383,${hasKeep ? 44 : 58}" fill="${hasKeep ? `url(#${pid}-roof-gold)` : `url(#${pid}-roof-blue)`}" stroke="${hasKeep ? '#92400e' : '#172554'}" stroke-width="1.1"/>
           <polygon class="pano-roof-sheen" points="349,${hasKeep ? 43 : 57} 364.5,${hasKeep ? 22 : 38} 362,${hasKeep ? 43 : 57}" fill="url(#${pid}-slate-sheen)" pointer-events="none"/>
+          <line x1="364.5" y1="${hasKeep ? 29 : 45}" x2="364.5" y2="${hasKeep ? 18.5 : 34.5}" stroke="#fef08a" stroke-width="1.3"/>
           <circle cx="364.5" cy="${hasKeep ? 19 : 35}" r="2.4" fill="#fef08a"/>
           <rect x="502" y="${hasKeep ? 44 : 58}" width="27" height="${hasKeep ? 100 : 86}" fill="url(#${pid}-stone)" stroke="${hasKeep ? '#a16207' : '#5c5346'}" stroke-width="1.3"/>
           <line x1="502" y1="${hasKeep ? 47 : 61}" x2="529" y2="${hasKeep ? 47 : 61}" stroke="#fde047" stroke-width="1.6"/>
-          <rect x="512" y="${hasKeep ? 64 : 78}" width="7" height="12" rx="3.5" fill="#fde68a" stroke="#92400e" stroke-width="0.6"/>
+          <rect x="512" y="${hasKeep ? 64 : 78}" width="7" height="12" rx="3.5" fill="#fde68a" stroke="#92400e" stroke-width="0.65"/>
+          <g class="pano-mullions" fill="none" stroke="#92400e" stroke-width="0.55" opacity="0.78" pointer-events="none">
+            <path d="M515.5,${hasKeep ? 64.4 : 78.4} v11.2 M512.4,${hasKeep ? 70 : 84} h6.2"/>
+            <line x1="511" y1="${hasKeep ? 76.4 : 90.4}" x2="520" y2="${hasKeep ? 76.4 : 90.4}" stroke="#78716c" stroke-width="0.75"/>
+          </g>
           <polygon points="497,${hasKeep ? 44 : 58} 515.5,${hasKeep ? 20 : 36} 534,${hasKeep ? 44 : 58}" fill="${hasKeep ? `url(#${pid}-roof-gold)` : `url(#${pid}-roof-blue)`}" stroke="${hasKeep ? '#92400e' : '#172554'}" stroke-width="1.1"/>
           <polygon class="pano-roof-sheen" points="500,${hasKeep ? 43 : 57} 515.5,${hasKeep ? 22 : 38} 513,${hasKeep ? 43 : 57}" fill="url(#${pid}-slate-sheen)" pointer-events="none"/>
+          <line x1="515.5" y1="${hasKeep ? 29 : 45}" x2="515.5" y2="${hasKeep ? 18.5 : 34.5}" stroke="#fef08a" stroke-width="1.3"/>
           <circle cx="515.5" cy="${hasKeep ? 19 : 35}" r="2.4" fill="#fef08a"/>
-          <polygon points="364.5,${hasKeep ? 20 : 36} 381,${hasKeep ? 24 : 40} 364.5,${hasKeep ? 28 : 44}" fill="#fbbf24" class="pano-flag"/>
-          <polygon points="515.5,${hasKeep ? 20 : 36} 532,${hasKeep ? 24 : 40} 515.5,${hasKeep ? 28 : 44}" fill="#fbbf24" class="pano-flag"/>
+          <g class="pano-flag pano-flag-wave" style="animation-delay:.7s">
+            <polygon points="364.5,${hasKeep ? 20 : 36} 381.5,${hasKeep ? 24 : 40} 364.5,${hasKeep ? 28 : 44}" fill="#fbbf24" stroke="#92400e" stroke-width="0.45"/>
+            <line x1="365.5" y1="${hasKeep ? 21.4 : 37.4}" x2="378" y2="${hasKeep ? 24 : 40}" stroke="#fffbeb" stroke-width="0.6" opacity="0.82"/>
+          </g>
+          <g class="pano-flag pano-flag-wave" style="animation-delay:1.15s">
+            <polygon points="515.5,${hasKeep ? 20 : 36} 532.5,${hasKeep ? 24 : 40} 515.5,${hasKeep ? 28 : 44}" fill="#fbbf24" stroke="#92400e" stroke-width="0.45"/>
+            <line x1="516.5" y1="${hasKeep ? 21.4 : 37.4}" x2="529" y2="${hasKeep ? 24 : 40}" stroke="#fffbeb" stroke-width="0.6" opacity="0.82"/>
+          </g>
         ` : `
           <rect x="355" y="72" width="22" height="72" fill="url(#${pid}-stone)" stroke="#5c5346" stroke-width="1.2"/>
-          <rect x="363" y="88" width="6" height="10" rx="3" fill="#fde68a"/>
+          <rect x="363" y="88" width="6" height="10" rx="3" fill="#fde68a" stroke="#92400e" stroke-width="0.55"/>
+          <g class="pano-mullions" fill="none" stroke="#92400e" stroke-width="0.5" opacity="0.74" pointer-events="none">
+            <path d="M366,88.4 v9.2 M363.4,93 h5.2"/>
+          </g>
           <polygon points="351,72 366,53 381,72" fill="url(#${pid}-roof-blue)"/>
           <polygon class="pano-roof-sheen" points="353,71 366,54.5 363.5,71" fill="url(#${pid}-slate-sheen)" pointer-events="none"/>
           <circle cx="366" cy="52" r="2" fill="#fde047"/>
           <rect x="503" y="72" width="22" height="72" fill="url(#${pid}-stone)" stroke="#5c5346" stroke-width="1.2"/>
-          <rect x="511" y="88" width="6" height="10" rx="3" fill="#fde68a"/>
+          <rect x="511" y="88" width="6" height="10" rx="3" fill="#fde68a" stroke="#92400e" stroke-width="0.55"/>
+          <g class="pano-mullions" fill="none" stroke="#92400e" stroke-width="0.5" opacity="0.74" pointer-events="none">
+            <path d="M514,88.4 v9.2 M511.4,93 h5.2"/>
+          </g>
           <polygon points="499,72 514,53 529,72" fill="url(#${pid}-roof-blue)"/>
           <polygon class="pano-roof-sheen" points="501,71 514,54.5 511.5,71" fill="url(#${pid}-slate-sheen)" pointer-events="none"/>
           <circle cx="514" cy="52" r="2" fill="#fde047"/>
@@ -839,7 +915,11 @@ export function renderTownPanorama(state) {
         ${hasMage3 ? '<ellipse cx="574" cy="24" rx="13.5" ry="4.6" fill="none" stroke="#fde047" stroke-width="1.1" opacity="0.86"/>' : ''}
         ${hasMage2 ? `<circle cx="574" cy="${hasMage3 ? 24 : 35}" r="${hasMage3 ? 11 : 8.5}" fill="#e879f9" opacity="0.30"/>` : ''}
         <circle cx="574" cy="${hasMage3 ? 24 : 35}" r="${hasMage3 ? 5.8 : 4.4}" fill="#f0abfc" stroke="#fff" stroke-width="1" class="${hasMage2 ? 'pano-orb-glow' : ''}" filter="url(#${pid}-glow)"/>
-        <rect x="569" y="84" width="10" height="16" rx="5" fill="#d8b4fe" stroke="#6b21a8" stroke-width="0.8"/>
+        <rect x="569" y="84" width="10" height="16" rx="5" fill="#d8b4fe" stroke="#6b21a8" stroke-width="0.85"/>
+        <g class="pano-mullions" fill="none" stroke="#581c87" stroke-width="0.6" opacity="0.82" pointer-events="none">
+          <path d="M574,84.5 V99.5 M569.5,92.2 H578.5 M570.8,89.6 Q574,85.6 577.2,89.6"/>
+          <line x1="568" y1="100.4" x2="580" y2="100.4" stroke="#6b21a8" stroke-width="0.8"/>
+        </g>
         <text x="574" y="162" class="pano-lbl">${txt.mageLbl}</text>
       </g>
 
@@ -853,7 +933,10 @@ export function renderTownPanorama(state) {
         <path d="M645,120 L654,105 L663,120 M681,120 L690,105 L699,120" fill="#fef3c7" opacity="0.90"/>
         <line x1="628" y1="121" x2="716" y2="121" stroke="#fde047" stroke-width="1.3"/>
         <line x1="672" y1="96" x2="672" y2="84" stroke="#fde047" stroke-width="1.3"/>
-        <polygon points="672,84 685,88 672,92" fill="#f59e0b" class="pano-flag"/>
+        <g class="pano-flag${hasMarket ? ' pano-flag-wave' : ''}" style="animation-delay:1.55s">
+          <polygon points="672,84 686,88 672,92" fill="#f59e0b" stroke="#92400e" stroke-width="0.45"/>
+          <line x1="673" y1="85.4" x2="683" y2="88" stroke="#fef3c7" stroke-width="0.55" opacity="0.80"/>
+        </g>
         <circle cx="655" cy="138" r="5.5" fill="url(#${pid}-gold-sheen)" stroke="#92400e" stroke-width="0.7"/>
         <circle cx="688" cy="138" r="5.5" fill="url(#${pid}-gold-sheen)" stroke="#92400e" stroke-width="0.7"/>
         <text x="672" y="164" class="pano-lbl">${txt.marketLbl}</text>
