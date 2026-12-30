@@ -2019,6 +2019,7 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   }
   // 5) Wave 17/22：战略战术图标全层级同源渲染（黑龙熔岩赤金王冠光环、城堡皇家/敌堡菱盾、方尖碑已参悟青金勾选 vs 未参悟琥珀菱、占领/中立彩色矿场宝石点、>=260px 专属已探索遗物/圣杯微光金菱）
   let mineCount = 0, bossCrownCount = 0, obVisited = 0, obUnvisited = 0, relicPipCount = 0;
+  const atlasMineOwnershipRings = { total: 0, player: 0, enemy: 0, neutral: 0 };
   const relicAvoidPts = [];
   if (world.objects) {
     for (const o of world.objects.values()) {
@@ -2084,18 +2085,84 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         mineCount++;
         const mk = o.data?.mine || 'gold';
         const rM = Math.max(3.4, s * 0.54);
-        if (o.data?.owned) {
-          c.strokeStyle = 'rgba(96, 165, 250, 0.95)';
-          c.lineWidth = 1.4;
-          c.beginPath(); c.arc(cx, cy, rM * 1.45, 0, Math.PI * 2); c.stroke();
+        const mineOwner = o.data?.owner === 'enemy'
+          ? 'enemy'
+          : ((o.data?.owner === 'player' || o.data?.owned) ? 'player' : 'neutral');
+        if (Math.min(W, H) >= 260) {
+          // Wave 33：展开战略沙盘 (>=260px) 专属矿场阵营归属宝石外环（玩家亮皇家蔚蓝环 / 敌方绯红余烬环 / 中立未占领古金脉冲邀约环）
+          atlasMineOwnershipRings.total++;
+          atlasMineOwnershipRings[mineOwner]++;
+          c.save();
+          if (mineOwner === 'player') {
+            const pg = c.createRadialGradient(cx, cy, rM * 0.6, cx, cy, rM * 2.25);
+            pg.addColorStop(0, 'rgba(56, 189, 248, 0.34)');
+            pg.addColorStop(1, 'rgba(56, 189, 248, 0)');
+            c.fillStyle = pg;
+            c.beginPath(); c.arc(cx, cy, rM * 2.25, 0, Math.PI * 2); c.fill();
+            c.strokeStyle = 'rgba(10, 14, 24, 0.80)';
+            c.lineWidth = 2.6;
+            c.beginPath(); c.arc(cx, cy, rM * 1.56, 0, Math.PI * 2); c.stroke();
+            c.strokeStyle = '#38bdf8';
+            c.lineWidth = 1.65;
+            c.beginPath(); c.arc(cx, cy, rM * 1.56, 0, Math.PI * 2); c.stroke();
+            c.strokeStyle = 'rgba(224, 242, 254, 0.82)';
+            c.lineWidth = 0.85;
+            c.beginPath(); c.arc(cx, cy, rM * 1.56, -Math.PI * 0.82, -Math.PI * 0.25); c.stroke();
+          } else if (mineOwner === 'enemy') {
+            const eg = c.createRadialGradient(cx, cy, rM * 0.6, cx, cy, rM * 2.25);
+            eg.addColorStop(0, 'rgba(244, 63, 94, 0.36)');
+            eg.addColorStop(1, 'rgba(244, 63, 94, 0)');
+            c.fillStyle = eg;
+            c.beginPath(); c.arc(cx, cy, rM * 2.25, 0, Math.PI * 2); c.fill();
+            c.strokeStyle = 'rgba(18, 8, 10, 0.82)';
+            c.lineWidth = 2.6;
+            c.beginPath(); c.arc(cx, cy, rM * 1.56, 0, Math.PI * 2); c.stroke();
+            c.strokeStyle = '#fb7185';
+            c.lineWidth = 1.65;
+            c.beginPath(); c.arc(cx, cy, rM * 1.56, 0, Math.PI * 2); c.stroke();
+            c.strokeStyle = 'rgba(254, 205, 211, 0.80)';
+            c.lineWidth = 0.85;
+            c.beginPath(); c.arc(cx, cy, rM * 1.56, -Math.PI * 0.82, -Math.PI * 0.25); c.stroke();
+          } else {
+            const mp = 0.5 + 0.5 * Math.sin((world.time || 0) * 2.6 + o.x * 0.8 + o.y * 0.6);
+            const ng = c.createRadialGradient(cx, cy, rM * 0.5, cx, cy, rM * (2.05 + mp * 0.25));
+            ng.addColorStop(0, `rgba(243, 203, 104, ${(0.18 + mp * 0.12).toFixed(3)})`);
+            ng.addColorStop(1, 'rgba(243, 203, 104, 0)');
+            c.fillStyle = ng;
+            c.beginPath(); c.arc(cx, cy, rM * (2.05 + mp * 0.25), 0, Math.PI * 2); c.fill();
+            c.strokeStyle = 'rgba(18, 14, 8, 0.56)';
+            c.lineWidth = 2.0;
+            c.beginPath(); c.arc(cx, cy, rM * (1.44 + mp * 0.10), 0, Math.PI * 2); c.stroke();
+            c.strokeStyle = `rgba(246, 220, 152, ${(0.64 + mp * 0.26).toFixed(3)})`;
+            c.lineWidth = 1.15;
+            c.setLineDash([2.8, 2.0]);
+            c.beginPath(); c.arc(cx, cy, rM * (1.44 + mp * 0.10), 0, Math.PI * 2); c.stroke();
+            c.setLineDash([]);
+          }
+          c.restore();
         } else {
-          c.strokeStyle = 'rgba(243, 203, 104, 0.46)';
-          c.lineWidth = 0.9;
-          c.beginPath(); c.arc(cx, cy, rM * 1.32, 0, Math.PI * 2); c.stroke();
+          if (o.data?.owned) {
+            c.strokeStyle = 'rgba(96, 165, 250, 0.95)';
+            c.lineWidth = 1.4;
+            c.beginPath(); c.arc(cx, cy, rM * 1.45, 0, Math.PI * 2); c.stroke();
+          } else {
+            c.strokeStyle = 'rgba(243, 203, 104, 0.46)';
+            c.lineWidth = 0.9;
+            c.beginPath(); c.arc(cx, cy, rM * 1.32, 0, Math.PI * 2); c.stroke();
+          }
         }
         drawDiamond(c, cx, cy, rM);
         c.fillStyle = mk === 'sawmill' ? '#34d399' : (mk === 'ore' ? '#7dd3fc' : '#fbbf24');
         c.fill();
+        if (Math.min(W, H) >= 260) {
+          c.beginPath();
+          c.moveTo(cx, cy - rM * 0.92);
+          c.lineTo(cx - rM * 0.88, cy);
+          c.lineTo(cx, cy - rM * 0.08);
+          c.closePath();
+          c.fillStyle = 'rgba(255, 255, 255, 0.36)';
+          c.fill();
+        }
         c.strokeStyle = 'rgba(10,12,18,0.85)'; c.lineWidth = 0.95; c.stroke();
       } else if (Math.min(W, H) >= 260 && (
         o.kind === 'artifact' ||
@@ -3014,5 +3081,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     atlasTitleCartoucheDrawn = true;
   }
   c.restore();
-  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, territoryCount, mineCount, atlasMineOwnershipRings, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }

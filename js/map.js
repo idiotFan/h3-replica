@@ -1182,6 +1182,8 @@ export class WorldMap {
     this._captureCursor = 0;
     this._portalRipplePool = [];     // Wave 32：3 槽零分配星界传送/次元之门离抵双环星芒空间涟漪池
     this._portalRippleCursor = 0;
+    this._pickupSparklePool = [];    // Wave 33：4 槽零分配大地图资源/宝箱/神器拾取星爆光环池
+    this._pickupSparkleCursor = 0;
     this._sacredLightShafts = [];    // Wave 24：神圣地标斜射体积日光/月光圣柱（最多 4 处，严守迷雾门控）
     this._bridgeCurrentMat = null;   // Wave 25：石拱桥墩下淡青流水微光共享着色器材质
     this._bridgeCurrentMesh = null;
@@ -1266,6 +1268,7 @@ export class WorldMap {
     this._initEnemyThreatRings();
     this._initCapturePool();
     this._initPortalRipplePool();
+    this._initPickupSparklePool();
     if (saved) {
       if (saved.scenario) this.scenario = saved.scenario;
       if (saved.mapSeed !== undefined) this.mapSeed = saved.mapSeed;
@@ -1628,26 +1631,30 @@ export class WorldMap {
       const flick = duskGlow > 0.12 ? (Math.sin(this.time * 4.2 + i * 1.7) * 0.16 * duskGlow) : 0;
       this.lampMats[i].emissiveIntensity = baseLamp + flick;
     }
-    // 同步黄昏/夜间皇家驿道暖金路灯光晕地贴与空气柔光环（白昼零过绘，入夜柔和点亮驿道）
+    // Wave 33：同步黄昏/夜间皇家驿道暖金路灯有机烛火摇曳光晕地贴与空气柔光环（白昼零过绘，入暮逐盏异步暖光呼吸 ±8.5% 亮度 + ±4.5% 半径微颤）
     if (this._roadLampPoolMat && this._roadLampPoolMesh) {
       const showHalo = duskGlow > 0.04;
       this._roadLampPoolMesh.visible = showHalo;
       if (this._roadLampHaloMesh) this._roadLampHaloMesh.visible = showHalo;
-      if (showHalo) {
+      if (this._roadLampPoolMat.uniforms?.uOpacity) {
+        this._roadLampPoolMat.uniforms.uOpacity.value = showHalo ? clamp(duskGlow * 0.48, 0, 0.54) : 0;
+      } else {
+        this._roadLampPoolMat.opacity = showHalo ? clamp(duskGlow * 0.44, 0, 0.50) : 0;
+      }
+      if (this._roadLampHaloMat?.uniforms?.uOpacity) {
         const flick = 0.92 + Math.sin(this.time * 5.2) * 0.05 + Math.sin(this.time * 9.7) * 0.03;
-        this._roadLampPoolMat.opacity = clamp(duskGlow * 0.44 * flick, 0, 0.50);
-        if (this._roadLampHaloMat?.uniforms?.uOpacity) {
-          this._roadLampHaloMat.uniforms.uOpacity.value = clamp(duskGlow * 0.86 * flick, 0, 0.92);
-        }
+        this._roadLampHaloMat.uniforms.uOpacity.value = showHalo ? clamp(duskGlow * 0.86 * flick, 0, 0.92) : 0;
       }
     }
-    // Wave 21：同步岔口指路灯标黄昏/夜间暖琥珀光晕（白昼静默隐匿，入暮渐暖点亮）
+    // Wave 21/33：同步岔口指路灯标黄昏/夜间有机烛火摇曳暖琥珀光晕（白昼静默隐匿，入暮逐盏独立呼吸微颤）
     if (this._signpostHaloMat && this._signpostHaloMesh) {
       const showSpHalo = duskGlow > 0.04;
       this._signpostHaloMesh.visible = showSpHalo;
-      if (showSpHalo) {
+      if (this._signpostHaloMat.uniforms?.uOpacity) {
+        this._signpostHaloMat.uniforms.uOpacity.value = showSpHalo ? clamp(duskGlow * 0.52, 0, 0.58) : 0;
+      } else {
         const spFlick = 0.93 + Math.sin(this.time * 5.8 + 1.1) * 0.05 + Math.sin(this.time * 10.3) * 0.02;
-        this._signpostHaloMat.opacity = clamp(duskGlow * 0.48 * spFlick, 0, 0.54);
+        this._signpostHaloMat.opacity = showSpHalo ? clamp(duskGlow * 0.48 * spFlick, 0, 0.54) : 0;
       }
     }
     // Wave 22：同步港湾航道浮标黄昏/夜航暖琥珀光晕（白昼零过绘，入暮与夜晚温柔泛光）
@@ -2295,22 +2302,79 @@ export class WorldMap {
       this.lampMats.push(lampMat);
       this._roadLampMat = lampMat;
       const lamp = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.115), lampMat, nL);
-      // 1) 地面暖琥珀光晕池（复用全局共享柔光粒子贴图，零显存新增，贴合路面 + polygonOffset 防闪烁）
-      const poolGeo = new THREE.PlaneGeometry(2.75, 2.75);
+      // 1) Wave 33：地面暖琥珀有机烛火摇曳光晕池（逐盏独立相位 ±8.5% 呼吸亮度 + ±4.5% 暖晕微颤，零额外贴图，贴合路面 + _veg 迷雾零透漏）
+      const poolGeo = new THREE.PlaneGeometry(2.85, 2.85);
       poolGeo.rotateX(-Math.PI / 2);
-      const poolMat = new THREE.MeshBasicMaterial({
-        map: makeSoftParticleTexture(),
-        color: 0xffb950,
+      const poolMat = new THREE.ShaderMaterial({
         transparent: true,
-        opacity: 0,
         depthTest: true,
         depthWrite: false,
+        side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
         polygonOffset: true,
         polygonOffsetFactor: -2,
         polygonOffsetUnits: -2,
+        uniforms: {
+          uTime: { value: 0 },
+          uOpacity: { value: 0 },
+          uColor: { value: new THREE.Color(0xffb950) },
+        },
+        vertexShader: /* glsl */`
+          uniform float uTime;
+          varying vec2 vUv;
+          varying float vAlive;
+          varying float vFlick;
+          varying float vWarmth;
+          void main() {
+            vUv = uv;
+            #ifdef USE_INSTANCING
+              float instScale = length(instanceMatrix[0].xyz);
+              vAlive = step(0.001, instScale);
+              vec3 worldC = instanceMatrix[3].xyz;
+              float ph = fract(sin(dot(worldC.xz, vec2(12.9898, 78.233))) * 43758.5453) * 6.28318;
+              float wave = sin(uTime * 4.3 + ph) * 0.55
+                         + sin(uTime * 7.9 + ph * 1.73) * 0.30
+                         + cos(uTime * 12.1 - ph * 2.17) * 0.15;
+              vFlick = 1.0 + wave * 0.085;
+              vWarmth = 0.5 + 0.5 * wave;
+              float radScale = 1.0 + wave * 0.045;
+              vec3 scaledPos = vec3(position.x * radScale, position.y, position.z * radScale);
+              gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(scaledPos, 1.0);
+            #else
+              vAlive = 1.0;
+              vFlick = 1.0;
+              vWarmth = 0.5;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            #endif
+          }
+        `,
+        fragmentShader: /* glsl */`
+          uniform float uOpacity;
+          uniform vec3 uColor;
+          varying vec2 vUv;
+          varying float vAlive;
+          varying float vFlick;
+          varying float vWarmth;
+          void main() {
+            if (vAlive < 0.5 || uOpacity <= 0.004) discard;
+            vec2 p = (vUv - 0.5) * 2.0;
+            float r2 = dot(p, p);
+            if (r2 >= 1.0) discard;
+            float core = exp(-r2 * 4.2);
+            float halo = exp(-r2 * 1.85) * 0.54;
+            float rimFade = smoothstep(1.0, 0.22, r2);
+            float alpha = clamp((core * 0.72 + halo) * rimFade * uOpacity * vFlick, 0.0, 0.62);
+            if (alpha <= 0.006) discard;
+            vec3 amber = uColor * vec3(1.00, 0.87, 0.70);
+            vec3 gold  = uColor * vec3(1.06, 1.02, 0.86);
+            vec3 col = mix(amber, gold, clamp(vWarmth * 0.72 + core * 0.35, 0.0, 1.0));
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
       });
+      poolMat.userData.perLanternFlicker = true;
       const lampPool = new THREE.InstancedMesh(poolGeo, poolMat, nL);
+      lampPool.receiveShadow = false;
       lampPool.renderOrder = 4;
       lampPool.visible = false;
       this._roadLampPoolMat = poolMat;
@@ -3264,6 +3328,9 @@ export class WorldMap {
     this._portalRipplePool = [];
     this._portalRippleCursor = 0;
     this._lastPortalRippleAt = null;
+    this._pickupSparklePool = [];
+    this._pickupSparkleCursor = 0;
+    this._lastPickupSparkleAt = null;
     if (!this._readyRingGeo || !this._heroBurstRingInnerGeo || !this._heroBurstBeamGeo || !this._sparkleDiscGeo) {
       this._prewarmSharedEffectGeos();
     }
@@ -3389,6 +3456,62 @@ export class WorldMap {
         grp, cyanRing, violetRing, coreRing, pool, sparks,
         cyanMat, violetMat, coreMat, poolMat,
         life: 0, maxLife: 1.02,
+      });
+    }
+  }
+
+  /** Wave 33：预分配 4 槽零分配大地图资源/宝箱/神器拾取星爆光环池（100% 复用预热共享 _sparkleDiscGeo / _readyRingGeo / _heroBurstSparkGeo 与柔光贴图 -> geoΔ=0, texΔ=0，严格迷雾门控） */
+  _initPickupSparklePool() {
+    this._pickupSparklePool = [];
+    this._pickupSparkleCursor = 0;
+    if (!this._sparkleDiscGeo || !this._readyRingGeo || !this._heroBurstSparkGeo) {
+      this._prewarmSharedEffectGeos();
+    }
+    const softTex = makeSoftParticleTexture();
+    for (let i = 0; i < 4; i++) {
+      const grp = new THREE.Group();
+      grp.visible = false;
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xfde047, transparent: true, opacity: 0, side: THREE.DoubleSide,
+        depthWrite: false, blending: THREE.AdditiveBlending,
+      });
+      const ring = new THREE.Mesh(this._readyRingGeo, ringMat);
+      ring.receiveShadow = false;
+      ring.renderOrder = 11;
+
+      const discMat = new THREE.MeshBasicMaterial({
+        map: softTex, color: 0xfde047, transparent: true, opacity: 0, side: THREE.DoubleSide,
+        depthWrite: false, blending: THREE.AdditiveBlending,
+      });
+      const disc = new THREE.Mesh(this._sparkleDiscGeo, discMat);
+      disc.position.y = 0.03;
+      disc.receiveShadow = false;
+      disc.renderOrder = 10;
+
+      grp.add(disc, ring);
+      const motes = [];
+      for (let mi = 0; mi < 5; mi++) {
+        const mMat = new THREE.MeshBasicMaterial({
+          color: 0xfef08a, transparent: true, opacity: 0,
+          depthWrite: false, blending: THREE.AdditiveBlending,
+        });
+        const mMesh = new THREE.Mesh(this._heroBurstSparkGeo, mMat);
+        mMesh.receiveShadow = false;
+        mMesh.renderOrder = 12;
+        grp.add(mMesh);
+        motes.push({
+          mesh: mMesh,
+          mat: mMat,
+          ang0: (mi / 5) * Math.PI * 2 + i * 0.45,
+          rad: 0.38 + (mi % 2) * 0.24,
+          maxY: 1.48 + (mi % 3) * 0.32,
+          bright: mi % 2 === 1,
+        });
+      }
+      this.scene.add(grp);
+      this._pickupSparklePool.push({
+        grp, ring, ringMat, disc, discMat, motes,
+        life: 0, maxLife: 0.68,
       });
     }
   }
@@ -3991,6 +4114,37 @@ export class WorldMap {
       sp.mat.opacity = 0.92;
     }
     this._lastPortalRippleAt = { x: gx, y: gy, color, dualRing: true, sparks: slot.sparks.length };
+    return true;
+  }
+
+  /** Wave 33：大地图资源/宝箱/矿石/木材/神器拾取星爆光环（4 槽零分配对象池，复用共享几何体与贴图 -> +0/+0 GPU，严格迷雾门控） */
+  spawnPickupSparkle(gx, gy, color = 0xfde047) {
+    if (!this.inBounds(gx, gy) || !this.scene) return false;
+    if (!this.showcaseMode && this.explored && !(this.explored[gx]?.[gy])) return false;
+    if (!this._pickupSparklePool || !this._pickupSparklePool.length) {
+      this._initPickupSparklePool();
+    }
+    const slot = this._pickupSparklePool[this._pickupSparkleCursor++ % this._pickupSparklePool.length];
+    const w = this.tileWorld(gx, gy);
+    slot.grp.position.set(w.x, w.y + 0.14, w.z);
+    slot.grp.visible = true;
+    slot.life = slot.maxLife;
+    slot.ringMat.color.setHex(color);
+    slot.discMat.color.setHex(color).lerp(this._cTmp.setHex(0xffffff), 0.25);
+    slot.ring.scale.setScalar(0.32);
+    slot.ring.position.y = 0.05;
+    slot.ringMat.opacity = 0.94;
+    slot.disc.scale.setScalar(0.56);
+    slot.discMat.opacity = 0.78;
+    for (let mi = 0; mi < slot.motes.length; mi++) {
+      const m = slot.motes[mi];
+      m.mat.color.setHex(color);
+      if (m.bright) m.mat.color.lerp(this._cTmp.setHex(0xffffff), 0.52);
+      m.mesh.position.set(Math.cos(m.ang0) * 0.16, 0.14, Math.sin(m.ang0) * 0.16);
+      m.mesh.scale.setScalar(0.76);
+      m.mat.opacity = 0.96;
+    }
+    this._lastPickupSparkleAt = { x: gx, y: gy, color, motes: slot.motes.length };
     return true;
   }
 
@@ -6832,15 +6986,75 @@ export class WorldMap {
     this.lampMats.push(lanternMat);
     this._signpostLanternMat = lanternMat;
 
-    const haloMat = new THREE.MeshBasicMaterial({
-      map: makeSoftParticleTexture(),
-      color: 0xffb44c,
+    // Wave 33：岔口指路灯标黄昏/夜间逐盏异步烛火摇曳地光（±8.5% 亮度呼吸 + ±4.5% 暖晕微颤，零额外贴图，归属 _veg 零透雾）
+    const haloMat = new THREE.ShaderMaterial({
       transparent: true,
-      opacity: 0,
-      side: THREE.DoubleSide,
+      depthTest: true,
       depthWrite: false,
+      side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 0 },
+        uColor: { value: new THREE.Color(0xffb44c) },
+      },
+      vertexShader: /* glsl */`
+        uniform float uTime;
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vFlick;
+        varying float vWarmth;
+        void main() {
+          vUv = uv;
+          #ifdef USE_INSTANCING
+            float instScale = length(instanceMatrix[0].xyz);
+            vAlive = step(0.001, instScale);
+            vec3 worldC = instanceMatrix[3].xyz;
+            float ph = fract(sin(dot(worldC.xz, vec2(41.17, 93.53))) * 43758.5453) * 6.28318;
+            float wave = sin(uTime * 4.7 + ph) * 0.55
+                       + sin(uTime * 8.3 + ph * 1.61) * 0.30
+                       + cos(uTime * 12.9 - ph * 2.09) * 0.15;
+            vFlick = 1.0 + wave * 0.085;
+            vWarmth = 0.5 + 0.5 * wave;
+            float radScale = 1.0 + wave * 0.045;
+            vec3 scaledPos = vec3(position.x * radScale, position.y, position.z * radScale);
+            gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(scaledPos, 1.0);
+          #else
+            vAlive = 1.0;
+            vFlick = 1.0;
+            vWarmth = 0.5;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          #endif
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uOpacity;
+        uniform vec3 uColor;
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vFlick;
+        varying float vWarmth;
+        void main() {
+          if (vAlive < 0.5 || uOpacity <= 0.004) discard;
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r2 = dot(p, p);
+          if (r2 >= 1.0) discard;
+          float core = exp(-r2 * 4.0);
+          float halo = exp(-r2 * 1.8) * 0.54;
+          float rimFade = smoothstep(1.0, 0.22, r2);
+          float alpha = clamp((core * 0.72 + halo) * rimFade * uOpacity * vFlick, 0.0, 0.62);
+          if (alpha <= 0.006) discard;
+          vec3 amber = uColor * vec3(1.00, 0.86, 0.68);
+          vec3 gold  = uColor * vec3(1.06, 1.02, 0.86);
+          vec3 col = mix(amber, gold, clamp(vWarmth * 0.72 + core * 0.35, 0.0, 1.0));
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
     });
+    haloMat.userData.perLanternFlicker = true;
     this._signpostHaloMat = haloMat;
 
     const spStone = new THREE.InstancedMesh(this._signpostStoneGeo, stoneMat, nS);
@@ -9583,6 +9797,9 @@ export class WorldMap {
     this._portalRipplePool = [];
     this._portalRippleCursor = 0;
     this._lastPortalRippleAt = null;
+    this._pickupSparklePool = [];
+    this._pickupSparkleCursor = 0;
+    this._lastPickupSparkleAt = null;
     this._prewarmGroup = null;
     this._hawkBodyMat = null;
     this._hawkWingMat = null;
@@ -11007,7 +11224,8 @@ export class WorldMap {
     const undo = this._undoState;
     if (obj.kind === 'pickup') {
       if (undo) undo.pending.push({ kind: 'pickup', x: obj.x, y: obj.y, data: obj.data });
-      const spCol = obj.data?.res === 'wood' ? 0x86efac : obj.data?.res === 'ore' ? 0x93c5fd : 0xffd76b;
+      const spCol = obj.data?.res === 'wood' ? 0x4ade80 : obj.data?.res === 'ore' ? 0x38bdf8 : 0xfde047;
+      this.spawnPickupSparkle(x, y, spCol);
       this.spawnTileSparkle(x, y, spCol);
       this.spawnCaptureRing(x, y, spCol);
       this.removeObject(obj);
@@ -11017,6 +11235,7 @@ export class WorldMap {
       obj.data.owned = true;
       obj.data.owner = 'player';
       this._attachMineFlag(obj.mesh, 'player');
+      this.spawnPickupSparkle(x, y, 0x60a5fa);
       this.spawnTileSparkle(x, y, 0x60a5fa);
       this.spawnCaptureRing(x, y, 0x38bdf8);
       if (undo) undo.pending.push({ kind: 'mine', x: obj.x, y: obj.y, data: obj.data, obj });
@@ -11026,6 +11245,7 @@ export class WorldMap {
       if (undo) undo.pending.push({ kind: 'artifact', x: obj.x, y: obj.y, data: obj.data });
       const aDef = ARTIFACTS_FULL[obj.data?.art] || ARTIFACTS[obj.data?.art];
       const aCol = aDef?.color || 0xc084fc;
+      this.spawnPickupSparkle(x, y, aCol);
       this.spawnTileSparkle(x, y, aCol);
       this.spawnCaptureRing(x, y, aCol);
       this.removeObject(obj);
@@ -11455,6 +11675,12 @@ export class WorldMap {
       const ph = ((this.dayTime || 0) / DAY_LEN) % 1;
       const dusk = (ph < 0.22 || ph > 0.80) ? 1 : (ph < 0.30 ? (0.30 - ph) / 0.08 : (ph > 0.72 ? (ph - 0.72) / 0.08 : 0));
       this._roadLampMat.emissiveIntensity = 0.42 + dusk * (1.45 + Math.sin(this.time * 6.8) * 0.22 + Math.sin(this.time * 11.3) * 0.09);
+    }
+    if (this._roadLampPoolMat?.uniforms?.uTime && this._roadLampPoolMesh?.visible) {
+      this._roadLampPoolMat.uniforms.uTime.value = this.time;
+    }
+    if (this._signpostHaloMat?.uniforms?.uTime && this._signpostHaloMesh?.visible) {
+      this._signpostHaloMat.uniforms.uTime.value = this.time;
     }
     if (this._roadLampHaloMat?.uniforms?.uTime && this._roadLampHaloMesh?.visible) {
       this._roadLampHaloMat.uniforms.uTime.value = this.time;
@@ -11892,6 +12118,33 @@ export class WorldMap {
           sp.mesh.rotation.x = k * Math.PI * 3.0;
           sp.mesh.scale.setScalar(0.88 * (1 - k * 0.45));
           sp.mat.opacity = 0.94 * spFade;
+        }
+      }
+    }
+    // Wave 33：4 槽池化大地图资源/宝箱/神器拾取星爆光环与 5 枚升腾微晶更新（零每帧分配）
+    if (this._pickupSparklePool) {
+      for (const pk of this._pickupSparklePool) {
+        if (!pk.grp.visible) continue;
+        pk.life -= dt;
+        if (pk.life <= 0) { pk.grp.visible = false; continue; }
+        const k = 1 - pk.life / pk.maxLife;
+        const ease = 1 - Math.pow(1 - k, 2.35);
+        pk.ring.scale.setScalar(0.32 + ease * 0.92);
+        pk.ring.position.y = 0.05 + ease * 0.36;
+        pk.ring.rotation.y = k * Math.PI * 1.6;
+        pk.ringMat.opacity = 0.94 * Math.pow(1 - k, 1.35);
+        pk.disc.scale.setScalar(0.56 + ease * 0.85);
+        pk.discMat.opacity = 0.78 * Math.sin(k * Math.PI) * (1 - k * 0.30);
+        const mFade = Math.sin(Math.min(1, k * 1.15) * Math.PI) * (1 - k * 0.35);
+        for (let mi = 0; mi < pk.motes.length; mi++) {
+          const m = pk.motes[mi];
+          const ang = m.ang0 + k * Math.PI * 1.1;
+          const r = 0.16 + ease * m.rad;
+          m.mesh.position.set(Math.cos(ang) * r, 0.14 + ease * m.maxY, Math.sin(ang) * r);
+          m.mesh.rotation.y = ang * 1.8;
+          m.mesh.rotation.x = k * Math.PI * 3.4;
+          m.mesh.scale.setScalar(0.84 * (1 - k * 0.50));
+          m.mat.opacity = 0.96 * mFade;
         }
       }
     }
