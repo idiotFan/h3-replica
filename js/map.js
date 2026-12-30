@@ -1859,6 +1859,15 @@ export class WorldMap {
   }
 
   _buildWorldSync(saved = null) {
+    this._building = true;
+    try {
+      this._buildWorldBody(saved);
+    } finally {
+      this._building = false;
+    }
+  }
+
+  _buildWorldBody(saved = null) {
     const s = this.scene;
     s.background = new THREE.Color(0x87b5e0);
     s.fog = new THREE.Fog(0x87b5e0, 70, 180);
@@ -2962,7 +2971,7 @@ export class WorldMap {
       movePoints: h.movePoints,
       moveMax: h.moveMax,
       sleeping: !!h.sleeping,
-      queuedGoal: h.queuedGoal ? { ...h.queuedGoal } : null,
+      queuedGoal: h.queuedGoal ? clonePlainData(h.queuedGoal) : null,
     });
     return {
       scenario: this.scenario,
@@ -14419,7 +14428,7 @@ export class WorldMap {
 
   /** 将已参悟/已通关的大地图奇观标记为已完成（熄灭未探索光柱 + 地面光环优雅切换为静谧翡翠青完成态 + 方尖碑点亮青金共鸣 + 升腾庆典光环 + 浮标缀以翡翠 ✓） */
   markLandmarkVisited(obj, { silent = false } = {}) {
-    if (!this.built || !this.scene || !obj || obj.kind !== 'landmark') return;
+    if ((!this.built && !this._building) || !this.scene || !obj || obj.kind !== 'landmark') return;
     if (obj.mesh?.userData?.unvisitedBeam) {
       obj.mesh.userData.unvisitedBeam.visible = false;
     }
@@ -15448,8 +15457,15 @@ export class WorldMap {
     this._worldStateRev = (this._worldStateRev || 0) + 1;
   }
 
-  /** 集齐 3 座方尖碑后在岛屿中心附近生成发光圣杯埋藏点 */
+  /** 集齐 3 座方尖碑后在岛屿中心附近生成发光圣杯埋藏点（幂等：若已存在圣杯点则直接返回零重复） */
   spawnGrailSite() {
+    if (!this.built || !this.scene) return null;
+    for (const existing of this.objects.values()) {
+      if (existing.kind === 'landmark' && existing.data?.landmark === 'grail_site') {
+        this.grailPos = { x: existing.x, y: existing.y };
+        return existing;
+      }
+    }
     const reach = this.reachableSet();
     let best = null;
     for (let tries = 0; tries < 250; tries++) {
@@ -17026,7 +17042,9 @@ export class WorldMap {
   /** 在大地图指定已探索地块闪烁 3D 战略定位信标光环（复用预热共享 _pingRingGeo 零 GPU 几何体增量，严守迷雾门控与 cb-mode） */
   pingTile(tx, ty, color = 0xffd76b) {
     if (!this.built || !this.scene || !this.inBounds(tx, ty)) return false;
-    if (!this.showcaseMode && this.explored && !(this.explored[tx]?.[ty])) return false;
+    const isOwnHero = (this.hero && this.hero.x === tx && this.hero.y === ty)
+      || !!this.playerHeroes?.some(h => h && h.x === tx && h.y === ty);
+    if (!this.showcaseMode && !isOwnHero && this.explored && !(this.explored[tx]?.[ty])) return false;
     const cb = isWorldCbMode();
     const dispCol = mapWorldFxColor(color, cb);
     if (!this._pingRing) {
