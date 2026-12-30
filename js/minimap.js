@@ -1532,9 +1532,11 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   traceCoastOffset(Math.max(1.8, s * 0.34));
   c.stroke();
   c.restore();
-  // 4a) Wave 21：全屏战略沙盘外海专属古典海图罗盘恒向辐射线与手绘海波纹（严守 >=260px 且严格裁剪在纯海面区域，绝不触碰陆地/迷雾/地标）
+  // 4a) Wave 21/31：全屏战略沙盘外海专属古典海图罗盘恒向辐射线、文艺复兴古墨远海帆船微雕插画与手绘海波纹（严守 >=260px 且严格裁剪在纯海面区域，绝不触碰陆地/迷雾/地标/比例尺/罗盘/传送弧）
   let rhumbLinesDrawn = false;
   let waveHatchesCount = 0;
+  let atlasOceanVignettesDrawn = 0;
+  const atlasOceanVignettes = [];
   if (Math.min(W, H) >= 260) {
     c.save();
     c.beginPath();
@@ -1580,7 +1582,250 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     c.stroke();
     rhumbLinesDrawn = true;
 
-    // 外海开阔洋面手绘古典海图微型双浪花纹（仅绘于距岸 >=2 格之深海区，零视觉噪点）
+    // Wave 31：自动寻位 2 处宁静开阔远海留白，手绘典藏古羊皮纸褐墨文艺复兴微型帆船雕版插画（alpha ~0.16-0.20，严避陆地/迷雾/城堡/Boss/比例尺/罗盘/传送弧）
+    {
+      const avoidPts = [];
+      const portalObjs = [];
+      const vExpl = (tx, ty) => !exp || !!opts.revealAll || !!(exp[tx] && exp[tx][ty]);
+      if (world.objects) {
+        for (const o of world.objects.values()) {
+          if (o.kind === 'castle' || o.kind === 'enemyCastle' || (o.kind === 'monster' && o.data?.boss) || o.kind === 'landmark') {
+            avoidPts.push({ x: (o.x + 0.5) * sx, y: (o.y + 0.5) * sy, r: Math.max(32, s * 2.7) });
+          }
+          if (o.kind === 'landmark') {
+            const lk = o.data?.landmark || '';
+            if (lk === 'portal_a' || lk === 'portal_b' || lk.includes('portal')) portalObjs.push(o);
+          }
+        }
+      }
+      if (world.hero) {
+        avoidPts.push({ x: (world.hero.x + 0.5) * sx, y: (world.hero.y + 0.5) * sy, r: Math.max(30, s * 2.5) });
+      }
+      // 采样可见星界传送门连弧避让点，确保远海帆船绝不与传送弧重叠
+      const pA0 = portalObjs.find(o => o.data?.landmark === 'portal_a');
+      const pB0 = portalObjs.find(o => o.data?.landmark === 'portal_b');
+      const pPairs = (pA0 && pB0) ? [[pA0, pB0]] : (portalObjs.length >= 2 ? [[portalObjs[0], portalObjs[1]]] : []);
+      for (const [pa, pb] of pPairs) {
+        if (!vExpl(pa.x, pa.y) || !vExpl(pb.x, pb.y)) continue;
+        const ax = (pa.x + 0.5) * sx, ay = (pa.y + 0.5) * sy;
+        const bx = (pb.x + 0.5) * sx, by = (pb.y + 0.5) * sy;
+        const mx = (ax + bx) * 0.5, my = (ay + by) * 0.5;
+        const dx = bx - ax, dy = by - ay;
+        const d0 = Math.hypot(dx, dy) || 1;
+        let nx = -dy / d0, ny = dx / d0;
+        if (nx * (W * 0.5 - mx) + ny * (H * 0.5 - my) < 0) { nx = -nx; ny = -ny; }
+        const bow = Math.min(64, Math.max(22, d0 * 0.24));
+        const cxC = mx + nx * bow, cyC = my + ny * bow;
+        for (let k = 0; k <= 8; k++) {
+          const u = k / 8, mu = 1 - u;
+          avoidPts.push({
+            x: mu * mu * ax + 2 * mu * u * cxC + u * u * bx,
+            y: mu * mu * ay + 2 * mu * u * cyC + u * u * by,
+            r: Math.max(28, s * 2.3),
+          });
+        }
+      }
+
+      // 计算海域候补格距最近陆地的欧氏格距，筛选 3x3 纯海且远避角隅/比例尺/罗盘/物件的雅致外海空位
+      const edgePad = Math.max(30, s * 2.45);
+      const compassR = Math.max(60, s * 5.0);
+      const shipCandidates = [];
+      const scanOcean = (minLandDist) => {
+        shipCandidates.length = 0;
+        for (let tx = 2; tx < MAP.W - 2; tx++) {
+          for (let ty = 2; ty < MAP.H - 2; ty++) {
+            if (!isWater(tx, ty)) continue;
+            let allWater3 = true;
+            for (let dx = -1; dx <= 1 && allWater3; dx++) {
+              for (let dy = -1; dy <= 1; dy++) {
+                if (!isWater(tx + dx, ty + dy)) { allWater3 = false; break; }
+              }
+            }
+            if (!allWater3) continue;
+            const px = (tx + 0.5) * sx, py = (ty + 0.5) * sy;
+            if (px < edgePad || px > W - edgePad || py < edgePad || py > H - edgePad) continue;
+            // 严避左下比例尺与右下 8 芒罗盘玫瑰
+            if (px < Math.max(128, s * 10.6) && py > H - Math.max(58, s * 4.8)) continue;
+            if (Math.hypot(px - rcx0, py - rcy0) < compassR) continue;
+            let nearestLand = 7.0;
+            for (let lx = Math.max(0, tx - 5); lx <= Math.min(MAP.W - 1, tx + 5); lx++) {
+              for (let ly = Math.max(0, ty - 5); ly <= Math.min(MAP.H - 1, ty + 5); ly++) {
+                if (isLand(lx, ly)) {
+                  const ld = Math.hypot(lx - tx, ly - ty);
+                  if (ld < nearestLand) nearestLand = ld;
+                }
+              }
+            }
+            if (nearestLand < minLandDist) continue;
+            let blocked = false;
+            for (let ai = 0; ai < avoidPts.length; ai++) {
+              const ap = avoidPts[ai];
+              if (Math.hypot(px - ap.x, py - ap.y) < ap.r) { blocked = true; break; }
+            }
+            if (blocked) continue;
+            // 偏好开阔外海边缘雅致区位，兼顾陆地净距与海疆层次
+            const nxN = px / W, nyN = py / H;
+            const radialEdge = Math.hypot(nxN - 0.5, nyN - 0.5);
+            const marginBonus = (radialEdge >= 0.30 && radialEdge <= 0.56) ? 14 : 4;
+            const score = Math.min(nearestLand, 5.2) * 16 + marginBonus - Math.abs(radialEdge - 0.44) * 24;
+            shipCandidates.push({ tx, ty, x: px, y: py, landDist: nearestLand, score });
+          }
+        }
+      };
+      scanOcean(2.15);
+      if (shipCandidates.length < 2) scanOcean(1.45);
+      shipCandidates.sort((a, b) => b.score - a.score);
+
+      const chosenSpots = [];
+      const minSep = Math.min(W, H) * 0.36;
+      for (const cand of shipCandidates) {
+        if (chosenSpots.length >= 2) break;
+        if (chosenSpots.every(sp => Math.hypot(cand.x - sp.x, cand.y - sp.y) >= minSep)) {
+          chosenSpots.push(cand);
+        }
+      }
+      if (chosenSpots.length === 1 && shipCandidates.length > 1) {
+        const relaxedSep = Math.min(W, H) * 0.24;
+        for (const cand of shipCandidates) {
+          if (Math.hypot(cand.x - chosenSpots[0].x, cand.y - chosenSpots[0].y) >= relaxedSep) {
+            chosenSpots.push(cand);
+            break;
+          }
+        }
+      }
+
+      const drawCartographicGalleon = (gx, gy, sz, facing, threeMasted) => {
+        c.save();
+        c.translate(gx, gy);
+        c.scale(facing * sz, sz);
+        c.lineCap = 'round';
+        c.lineJoin = 'round';
+        // 纤细古褐深墨底蚀刻 + 羊皮纸古褐暖金墨丝（在深海青底上呈现柔和 ~0.16-0.20 典藏铜版画质感）
+        const inkStroke = 'rgba(232, 210, 162, 0.19)';
+        const inkFine = 'rgba(226, 202, 152, 0.15)';
+        const inkWash = 'rgba(214, 188, 138, 0.08)';
+        const sepiaUnder = 'rgba(34, 22, 10, 0.14)';
+
+        // 1) 水线之下双道手绘海图细涟漪（由舟底轻曳收尖）
+        c.strokeStyle = inkFine;
+        c.lineWidth = 0.075;
+        c.beginPath();
+        c.moveTo(-1.18, 0.48);
+        c.quadraticCurveTo(-0.55, 0.42, 0.0, 0.48);
+        c.quadraticCurveTo(0.58, 0.54, 1.24, 0.46);
+        c.moveTo(-0.84, 0.64);
+        c.quadraticCurveTo(-0.22, 0.59, 0.36, 0.64);
+        c.quadraticCurveTo(0.68, 0.66, 0.94, 0.62);
+        c.stroke();
+
+        // 2) 文艺复兴高艉卡拉克/大帆船船体与船首斜桅
+        c.beginPath();
+        c.moveTo(-0.92, 0.36);                   // 艉底水线
+        c.quadraticCurveTo(0.05, 0.44, 0.88, 0.34); // 船底龙骨弧
+        c.quadraticCurveTo(1.06, 0.22, 1.12, 0.04); // 翘首船艏
+        c.lineTo(0.76, 0.10);                    // 前甲板
+        c.lineTo(0.42, 0.14);                    // 中腰船舷
+        c.lineTo(-0.44, 0.12);                   // 后甲板阶
+        c.lineTo(-0.62, -0.06);                  // 高耸艉楼阶
+        c.lineTo(-1.04, -0.10);                  // 船艉冠檐
+        c.quadraticCurveTo(-1.00, 0.16, -0.92, 0.36);
+        c.closePath();
+        c.fillStyle = sepiaUnder;
+        c.fill();
+        c.fillStyle = inkWash;
+        c.fill();
+        c.strokeStyle = inkStroke;
+        c.lineWidth = 0.095;
+        c.stroke();
+
+        // 船舷压条与船首斜桅（bowsprit）
+        c.strokeStyle = inkFine;
+        c.lineWidth = 0.065;
+        c.beginPath();
+        c.moveTo(-0.94, 0.18);
+        c.quadraticCurveTo(0.02, 0.27, 0.94, 0.17);
+        c.moveTo(0.96, 0.09);
+        c.lineTo(1.42, -0.24);
+        c.stroke();
+
+        // 3) 主桅 / 前桅 /（可选）后桅 + 迎风鼓胀方帆与飘带燕尾桅旗
+        const masts = threeMasted
+          ? [
+              { x: -0.58, topY: -0.78, w: 0.34, sTop: -0.60, sBot: -0.08, lateen: true },
+              { x: 0.02,  topY: -1.18, w: 0.56, sTop: -0.96, sBot: -0.06, main: true },
+              { x: 0.58,  topY: -0.92, w: 0.42, sTop: -0.74, sBot: -0.06 },
+            ]
+          : [
+              { x: -0.30, topY: -1.06, w: 0.50, sTop: -0.84, sBot: -0.06, main: true },
+              { x: 0.42,  topY: -0.86, w: 0.38, sTop: -0.68, sBot: -0.04 },
+            ];
+        for (const ms of masts) {
+          // 桅杆
+          c.strokeStyle = inkStroke;
+          c.lineWidth = 0.085;
+          c.beginPath();
+          c.moveTo(ms.x, 0.12);
+          c.lineTo(ms.x, ms.topY);
+          c.stroke();
+          // 鼓风帆面（柔和微隆右弧）
+          const hw = ms.w * 0.5;
+          const belly = ms.w * 0.36;
+          c.beginPath();
+          if (ms.lateen) {
+            c.moveTo(ms.x - hw * 0.65, ms.sTop + 0.12);
+            c.lineTo(ms.x + hw * 0.85, ms.sTop - 0.10);
+            c.quadraticCurveTo(ms.x + hw + belly * 0.5, (ms.sTop + ms.sBot) * 0.5, ms.x + hw * 0.55, ms.sBot);
+            c.quadraticCurveTo(ms.x, ms.sBot - 0.04, ms.x - hw * 0.65, ms.sTop + 0.12);
+          } else {
+            c.moveTo(ms.x - hw * 0.86, ms.sTop);
+            c.lineTo(ms.x + hw * 0.86, ms.sTop);
+            c.quadraticCurveTo(ms.x + hw + belly, (ms.sTop + ms.sBot) * 0.5, ms.x + hw, ms.sBot);
+            c.quadraticCurveTo(ms.x + belly * 0.32, ms.sBot - 0.06, ms.x - hw, ms.sBot);
+            c.quadraticCurveTo(ms.x - hw + belly * 0.42, (ms.sTop + ms.sBot) * 0.5, ms.x - hw * 0.86, ms.sTop);
+          }
+          c.closePath();
+          c.fillStyle = inkWash;
+          c.fill();
+          c.strokeStyle = inkStroke;
+          c.lineWidth = 0.085;
+          c.stroke();
+          // 横桁与主帆古风细纹饰带
+          c.strokeStyle = inkFine;
+          c.lineWidth = 0.06;
+          c.beginPath();
+          c.moveTo(ms.x - hw * 0.96, ms.sTop);
+          c.lineTo(ms.x + hw * 0.96, ms.sTop);
+          if (ms.main) {
+            const my = (ms.sTop + ms.sBot) * 0.52;
+            c.moveTo(ms.x + belly * 0.12, my - 0.14);
+            c.lineTo(ms.x + belly * 0.12, my + 0.14);
+            c.moveTo(ms.x - 0.12 + belly * 0.12, my);
+            c.lineTo(ms.x + 0.12 + belly * 0.12, my);
+          }
+          c.stroke();
+          // 桅顶迎风古风长飘旗
+          c.strokeStyle = inkFine;
+          c.lineWidth = 0.065;
+          c.beginPath();
+          c.moveTo(ms.x, ms.topY);
+          c.quadraticCurveTo(ms.x + 0.22, ms.topY - 0.07, ms.x + 0.40, ms.topY + 0.02);
+          c.stroke();
+        }
+        c.restore();
+      };
+
+      const shipSize = Math.max(10.5, Math.min(16.0, s * 1.28));
+      for (let vi = 0; vi < chosenSpots.length; vi++) {
+        const sp = chosenSpots[vi];
+        // 船首自然略朝岛屿中心侧微航，双船异向异型呈现手刻海图神韵
+        const facing = sp.x < W * 0.5 ? 1 : -1;
+        drawCartographicGalleon(sp.x, sp.y, shipSize * (vi === 0 ? 1.0 : 0.88), facing, vi === 0);
+        atlasOceanVignettes.push({ x: Math.round(sp.x), y: Math.round(sp.y), tx: sp.tx, ty: sp.ty, facing });
+        atlasOceanVignettesDrawn++;
+      }
+    }
+
+    // 外海开阔洋面手绘古典海图微型双浪花纹（仅绘于距岸 >=2 格之深海区，自动避让远海帆船微雕，零视觉噪点）
     c.strokeStyle = 'rgba(232, 244, 255, 0.13)';
     c.lineWidth = 0.85;
     c.lineCap = 'round';
@@ -1591,8 +1836,9 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         if (isLand(x - 1, y) || isLand(x + 1, y) || isLand(x, y - 1) || isLand(x, y + 1)) continue;
         if (((x * 17 + y * 31) % 13) !== 0) continue;
         const wx = (x + 0.5) * sx, wy = (y + 0.5) * sy;
-        // 避开左下比例尺与右下罗盘角
+        // 避开左下比例尺、右下罗盘角与远海古墨帆船微雕
         if ((wx < 104 && wy > H - 44) || (wx > W - 56 && wy > H - 56)) continue;
+        if (atlasOceanVignettes.some(v => Math.hypot(wx - v.x, wy - v.y) < 26)) continue;
         const wl = Math.max(4.0, s * 0.44);
         const wh = Math.max(1.5, s * 0.16);
         c.moveTo(wx - wl, wy);
@@ -2658,5 +2904,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     scaleBarDrawn = true;
   }
   c.restore();
-  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, scaleBarDrawn, degreeTicksDrawn, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, scaleBarDrawn, degreeTicksDrawn, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }

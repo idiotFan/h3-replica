@@ -1632,6 +1632,23 @@ export class WorldMap {
         this._harborBuoys[bi].halo.visible = showBuoyHalo;
       }
     }
+    // Wave 31：同步远海天际轻帆船 V 形白沫尾迹昼夜色温与黄昏/夜航船艉暖琥珀灯晕（白昼尾灯柔隐，入暮与静夜远海微光熠熠）
+    if (this._caravelWakeMat?.uniforms) {
+      const duskW = clamp(duskGlow * (1.0 - starK * 0.85), 0, 1);
+      const nightW = clamp(starK, 0, 1);
+      this._caravelWakeMat.uniforms.uDusk.value = duskW;
+      this._caravelWakeMat.uniforms.uNight.value = nightW;
+    }
+    if (this._caravelHaloMat && this._horizonCaravels && this._horizonCaravels.length) {
+      const showCaravelHalo = duskGlow > 0.04;
+      const cvFlick = 0.92 + Math.sin(this.time * 4.1 + 1.3) * 0.05 + Math.sin(this.time * 7.9) * 0.03;
+      this._caravelHaloMat.opacity = showCaravelHalo ? clamp(duskGlow * 0.66 * cvFlick, 0, 0.74) : 0;
+      for (let hi = 0; hi < this._horizonCaravels.length; hi++) {
+        if (this._horizonCaravels[hi].sternHalo) {
+          this._horizonCaravels[hi].sternHalo.visible = showCaravelHalo;
+        }
+      }
+    }
     // Wave 10：荒野旅人营火暖琥珀地光与跃动火晕（白昼微暖，黄昏与静夜熠熠生辉）
     if (this._campfirePoolMat) {
       const cFlick = 0.90 + Math.sin(this.time * 7.8) * 0.06 + Math.sin(this.time * 13.4) * 0.04;
@@ -2775,6 +2792,16 @@ export class WorldMap {
       this._caravelSailGeo = makeSailboatSailGeo();
       this._caravelSailGeo.userData.shared = true;
     }
+    if (!this._caravelWakeGeo) {
+      this._caravelWakeGeo = new THREE.PlaneGeometry(2.8, 4.8);
+      this._caravelWakeGeo.rotateX(-Math.PI / 2);
+      this._caravelWakeGeo.translate(0, 0, -2.55);
+      this._caravelWakeGeo.userData.shared = true;
+    }
+    if (!this._caravelLanternGeo) {
+      this._caravelLanternGeo = new THREE.OctahedronGeometry(0.088, 0);
+      this._caravelLanternGeo.userData.shared = true;
+    }
     if (!this._guardZoneGeo) {
       this._guardZoneGeo = new THREE.PlaneGeometry(TILE * 3, TILE * 3);
       this._guardZoneGeo.rotateX(-Math.PI / 2);
@@ -2892,7 +2919,7 @@ export class WorldMap {
       this._hoverRingGeo, this._hoverTileRingGeo, this._tileHoverRimGeo, this._pathChevronGeo,
       this._destPinStaffGeo, this._destPinFlagGeo, this._destPinGemGeo, this._artifactHaloGeo,
       this._pierFoamGeo, this._heroCompassRingGeo, this._heroCompassArrowGeo,
-      this._caravelHullGeo, this._caravelTrimGeo, this._caravelSailGeo, this._guardZoneGeo,
+      this._caravelHullGeo, this._caravelTrimGeo, this._caravelSailGeo, this._caravelWakeGeo, this._caravelLanternGeo, this._guardZoneGeo,
       this._magmaHaloGeo, this._waterReflGeo,
       this._seaStackRockGeo, this._seaStackCapGeo, this._seaStackFoamGeo,
       this._signpostStoneGeo, this._signpostWoodGeo, this._signpostLanternGeo,
@@ -5659,10 +5686,10 @@ export class WorldMap {
     }
   }
 
-  /** Wave 15：远海天际巡航的 4 艘商队轻帆船（沿岛外开阔大洋圆角方环航道缓行，复用预热共享船体/桅帆几何体与共享尾迹贴图 -> +0 显存增量，绝不触陆且零水雾干扰） */
+  /** Wave 15/31：远海天际巡航的 4 艘商队轻帆船（沿岛外开阔大洋圆角方环航道缓行，挂载预热共享几何体 V 形羽化白沫尾迹带与黄昏/夜航船艉暖琥珀灯火 -> +0 显存增量，绝不触陆且零水雾干扰） */
   buildHorizonCaravels() {
     this._horizonCaravels = [];
-    if (!this._caravelHullGeo || !this._caravelTrimGeo || !this._caravelSailGeo) {
+    if (!this._caravelHullGeo || !this._caravelTrimGeo || !this._caravelSailGeo || !this._caravelWakeGeo || !this._caravelLanternGeo) {
       this._prewarmSharedEffectGeos();
     }
     const biome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
@@ -5678,13 +5705,80 @@ export class WorldMap {
       color: isAshen ? 0xd4c6b2 : (isHighland ? 0xf2f7fc : 0xf9efd8),
       roughness: 0.84, metalness: 0.0, envMapIntensity: 0.28, side: THREE.DoubleSide,
     });
-    const wakeMat = new THREE.SpriteMaterial({
-      map: makeSoftParticleTexture(),
-      color: 0xdff6ff,
+    // Wave 31：程序化开尔文 V 形海沫尾迹着色器（100% 复用预热 _caravelWakeGeo，receiveShadow=false, depthWrite=false，白昼清沫/黄昏余晖/月夜银涟）
+    const vWakeMat = new THREE.ShaderMaterial({
       transparent: true,
-      opacity: 0.34,
       depthWrite: false,
+      depthTest: true,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+      uniforms: {
+        uTime: { value: this.time || 0 },
+        uDusk: { value: 0 },
+        uNight: { value: 0 },
+      },
+      vertexShader: /* glsl */`
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uTime;
+        uniform float uDusk;
+        uniform float uNight;
+        varying vec2 vUv;
+        void main() {
+          float t = vUv.y;
+          float x = (vUv.x - 0.5) * 2.0;
+          float ax = abs(x);
+          float arm = 0.11 + t * 0.72;
+          float armW = 0.068 + t * 0.095;
+          float outerArm = smoothstep(armW * 1.45, 0.0, abs(ax - arm));
+          float innerCrest = smoothstep(armW * 1.10, 0.0, abs(ax - arm * 0.64)) * 0.48 * smoothstep(0.08, 0.28, t);
+          float keel = exp(-(x * x) / (0.016 + t * 0.10)) * smoothstep(0.92, 0.05, t) * 0.52;
+          float ripple1 = 0.74 + 0.26 * sin(t * 24.0 - uTime * 4.2 + ax * 5.0);
+          float ripple2 = 0.82 + 0.18 * cos(t * 38.0 - uTime * 5.6 - ax * 9.0);
+          float env = smoothstep(0.0, 0.18, t) * pow(smoothstep(1.0, 0.12, t), 1.35) * smoothstep(1.0, 0.84, ax);
+          float foam = (outerArm * 0.92 + innerCrest + keel) * ripple1 * ripple2 * env;
+          float visScale = mix(1.0, 0.82, uNight);
+          float alpha = clamp(foam * 0.54 * visScale, 0.0, 0.58);
+          if (alpha <= 0.008) discard;
+          vec3 dayFoam = vec3(0.84, 0.96, 1.00);
+          vec3 duskFoam = vec3(1.00, 0.88, 0.78);
+          vec3 nightFoam = vec3(0.58, 0.76, 0.95);
+          vec3 col = mix(dayFoam, duskFoam, clamp(uDusk, 0.0, 1.0));
+          col = mix(col, nightFoam, clamp(uNight, 0.0, 1.0));
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
     });
+    this._caravelWakeMat = vWakeMat;
+    // Wave 31：船艉舱暖琥珀航行尾灯（接入 lampMats 随黄昏与静夜自动渐亮，配合共享柔粒贴图光晕零显存增量）
+    const sternLanternMat = new THREE.MeshStandardMaterial({
+      color: 0xffdf9e,
+      emissive: 0xffa62b,
+      emissiveIntensity: 0.42,
+      roughness: 0.28,
+      metalness: 0.10,
+      envMapIntensity: 0.35,
+    });
+    this.lampMats.push(sternLanternMat);
+    this._caravelLanternMat = sternLanternMat;
+    const sternHaloMat = new THREE.SpriteMaterial({
+      map: makeSoftParticleTexture(),
+      color: 0xffb84d,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+    });
+    this._caravelHaloMat = sternHaloMat;
 
     const lanes = [
       { radius: 48.0, ang: 2.38, speed: 0.022, scale: 1.18, phase: 0.4 },  // 西南外海航线（开局海岸即见）
@@ -5703,13 +5797,28 @@ export class WorldMap {
 
     for (const ln of lanes) {
       const grp = new THREE.Group();
+      const shipBody = new THREE.Group();
       const hull = new THREE.Mesh(this._caravelHullGeo, hullMat);
       const trim = new THREE.Mesh(this._caravelTrimGeo, trimMat);
       const sail = new THREE.Mesh(this._caravelSailGeo, sailMat);
-      const wake = new THREE.Sprite(wakeMat);
-      wake.position.set(0, 0.09, -0.82);
-      wake.scale.set(1.05, 0.42, 1);
-      grp.add(hull, trim, sail, wake);
+      const sternLantern = new THREE.Mesh(this._caravelLanternGeo, sternLanternMat);
+      sternLantern.position.set(0, 0.39, -0.56);
+      sternLantern.castShadow = false;
+      sternLantern.receiveShadow = false;
+      const sternHalo = new THREE.Sprite(sternHaloMat);
+      sternHalo.position.set(0, 0.40, -0.59);
+      sternHalo.scale.setScalar(0.88);
+      sternHalo.visible = false;
+      shipBody.add(hull, trim, sail, sternLantern, sternHalo);
+
+      // 水平紧贴海面的 V 形白沫尾迹带（独立于船体纵横摇晃，永不插入海面下）
+      const vWake = new THREE.Mesh(this._caravelWakeGeo, vWakeMat);
+      vWake.position.set(0, 0.055, 0);
+      vWake.castShadow = false;
+      vWake.receiveShadow = false;
+      vWake.renderOrder = 3;
+      grp.add(shipBody, vWake);
+
       grp.scale.setScalar(ln.scale);
       const p0 = lanePt(ln.radius, ln.ang);
       const p1 = lanePt(ln.radius, ln.ang + Math.sign(ln.speed) * 0.012);
@@ -5718,6 +5827,10 @@ export class WorldMap {
       this.scene.add(grp);
       this._horizonCaravels.push({
         grp,
+        shipBody,
+        vWake,
+        sternLantern,
+        sternHalo,
         radius: ln.radius,
         ang: ln.ang,
         speed: ln.speed,
@@ -8426,7 +8539,7 @@ export class WorldMap {
       const lk = data.landmark;
       if (lk && lk !== 'portal_a' && lk !== 'portal_b' && lk !== 'grail_site') {
         const ready = !(data.visited || data.cleared || data.claimed);
-        this._attachLandmarkReadyRing(mesh, ready);
+        this._attachLandmarkReadyRing(mesh, ready, lk);
       }
       // Wave 13：海岸灯塔/瞭望塔黄昏与夜间旋转柔光灯束增强（零额外贴图，全部挂于灯塔节点下随迷雾严格显隐）
       if ((lk === 'lighthouse' || lk === 'tower') && mesh.userData.beaconSpin) {
@@ -8835,16 +8948,57 @@ export class WorldMap {
     this.heroMesh.add(tag);
   }
   // 重建对象头顶标签（兵力变化后调用）
-  /** 给交互式奇观挂载共享几何体金色呼吸就绪光环（零显存增长，随对象迷雾自动隐藏） */
-  _attachLandmarkReadyRing(mesh, visible = true) {
+  /** Wave 31：切换大地图神龛/奇观地面光环状态（未访问：柔金白邀约光环；已访问：静谧翡翠青完成态环；方尖碑保留专属青金共鸣隐匿通用环；零显存分配） */
+  _setLandmarkRingState(mesh, state, landmarkKey = '') {
+    const ring = mesh?.userData?.readyRing;
+    if (!ring) return;
+    const lk = landmarkKey || ring.userData.landmarkKey || '';
+    if (lk) ring.userData.landmarkKey = lk;
+    const bs = ring.userData.baseScale || 1.28;
+    if (state === 'visited') {
+      if (lk === 'obelisk') {
+        ring.visible = false;
+        ring.userData.state = 'hidden';
+      } else {
+        ring.visible = true;
+        ring.userData.state = 'visited';
+        ring.material.color.setHex(0x1cd4c2);
+        ring.material.opacity = 0.28;
+        ring.scale.setScalar(bs * 0.93);
+      }
+    } else if (state === 'hidden') {
+      ring.visible = false;
+      ring.userData.state = 'hidden';
+    } else {
+      ring.visible = true;
+      ring.userData.state = 'ready';
+      ring.material.color.setHex(0xffe484);
+      ring.material.opacity = 0.56;
+      ring.scale.setScalar(bs);
+    }
+  }
+
+  /** 给交互式奇观挂载共享几何体就绪/已访双态地面光环（按建筑基座尺寸自适应外廓缩放，复用 _readyRingGeo 零显存增长，随对象迷雾自动隐藏） */
+  _attachLandmarkReadyRing(mesh, ready = true, landmarkKey = '') {
     if (!mesh || mesh.userData.readyRing) return;
     if (!this._readyRingGeo) {
       this._readyRingGeo = new THREE.RingGeometry(0.74, 0.90, 32);
       this._readyRingGeo.rotateX(-Math.PI / 2);
       this._readyRingGeo.userData.shared = true;
     }
+    // 根据神龛建筑底座水平轮廓自适应计算光环半径，确保永不被底座石台遮掩且优雅收束于格内
+    let baseScale = 1.32;
+    try {
+      const box = new THREE.Box3().setFromObject(mesh);
+      if (Number.isFinite(box.min.x) && Number.isFinite(box.max.x)) {
+        const hx = Math.max(Math.abs(box.min.x), Math.abs(box.max.x));
+        const hz = Math.max(Math.abs(box.min.z), Math.abs(box.max.z));
+        const footR = Math.min(1.38, Math.max(0.84, Math.hypot(hx, hz) * 0.72));
+        baseScale = clamp((footR + 0.16) / 0.82, 1.22, 1.62);
+      }
+    } catch {}
     const mat = new THREE.MeshBasicMaterial({
-      color: 0xffd76b,
+      color: 0xfff0aa,
       transparent: true,
       opacity: 0.56,
       side: THREE.DoubleSide,
@@ -8855,11 +9009,14 @@ export class WorldMap {
       polygonOffsetUnits: -1,
     });
     const ring = new THREE.Mesh(this._readyRingGeo, mat);
-    ring.position.y = 0.08;
+    ring.position.y = 0.11;
     ring.renderOrder = 3;
-    ring.visible = !!visible;
+    ring.receiveShadow = false;
+    ring.userData.landmarkKey = landmarkKey || '';
+    ring.userData.baseScale = baseScale;
     mesh.add(ring);
     mesh.userData.readyRing = ring;
+    this._setLandmarkRingState(mesh, ready ? 'ready' : 'visited', landmarkKey);
   }
 
   /** Wave 11/25：为已参悟方尖碑挂载青金符文共鸣光幕、基座呼吸扩展青金符文脉冲环与盘旋升腾符文微晶（全复用预热共享几何体，随 obj.mesh 迷雾隐匿且零显存增量） */
@@ -8991,14 +9148,17 @@ export class WorldMap {
     mesh.userData.obeliskResonance = { grp, shellMat, ring, pulseRing, pulseMat, glowDisc, glowDiscMat, motes };
   }
 
-  /** 将已参悟/已通关的大地图奇观标记为已完成（熄灭未探索光柱与就绪金环 + 方尖碑点亮青金共鸣 + 升腾庆典光环 + 浮标缀以翡翠 ✓） */
+  /** 将已参悟/已通关的大地图奇观标记为已完成（熄灭未探索光柱 + 地面光环优雅切换为静谧翡翠青完成态 + 方尖碑点亮青金共鸣 + 升腾庆典光环 + 浮标缀以翡翠 ✓） */
   markLandmarkVisited(obj, { silent = false } = {}) {
     if (!obj || obj.kind !== 'landmark') return;
     if (obj.mesh?.userData?.unvisitedBeam) {
       obj.mesh.userData.unvisitedBeam.visible = false;
     }
-    if (obj.mesh?.userData?.readyRing) {
-      obj.mesh.userData.readyRing.visible = false;
+    if (obj.mesh?.userData) {
+      obj.mesh.userData._markedVisited = true;
+      if (obj.mesh.userData.readyRing) {
+        this._setLandmarkRingState(obj.mesh, 'visited', obj.data?.landmark);
+      }
     }
     if (obj.data?.landmark === 'obelisk') {
       this._attachObeliskResonance(obj);
@@ -9247,6 +9407,9 @@ export class WorldMap {
     this._buoyLanternMat = null;
     this._buoyHaloMat = null;
     this._horizonCaravels = null;
+    this._caravelWakeMat = null;
+    this._caravelLanternMat = null;
+    this._caravelHaloMat = null;
     this._horizonSeaStacks = null;
     this._seaStackFoamMat = null;
     this._boatRippleMesh = null;
@@ -9284,7 +9447,7 @@ export class WorldMap {
       '_hoverRingGeo', '_hoverTileRingGeo', '_tileHoverRimGeo',
       '_destPinStaffGeo', '_destPinFlagGeo', '_destPinGemGeo', '_artifactHaloGeo',
       '_pierFoamGeo', '_heroCompassRingGeo', '_heroCompassArrowGeo',
-      '_caravelHullGeo', '_caravelTrimGeo', '_caravelSailGeo', '_guardZoneGeo',
+      '_caravelHullGeo', '_caravelTrimGeo', '_caravelSailGeo', '_caravelWakeGeo', '_caravelLanternGeo', '_guardZoneGeo',
       '_magmaHaloGeo', '_waterReflGeo',
       '_seaStackRockGeo', '_seaStackCapGeo', '_seaStackFoamGeo',
       '_signpostStoneGeo', '_signpostWoodGeo', '_signpostLanternGeo',
@@ -9685,7 +9848,9 @@ export class WorldMap {
         }
       }
       if ((lm?.weekly || lm?.weeklyStock || lm?.mercenary) && o.mesh?.userData?.readyRing) {
-        o.mesh.userData.readyRing.visible = true;
+        o.mesh.userData._markedVisited = false;
+        o.mesh.userData._refreshedLastWeek = o.data.lastWeek || 0;
+        this._setLandmarkRingState(o.mesh, 'ready', o.data?.landmark);
       }
     }
   }
@@ -11259,7 +11424,10 @@ export class WorldMap {
         for (let m = 0; m < boatMeshCount; m++) meshes[m].instanceMatrix.needsUpdate = true;
       }
     }
-    // Wave 15：远海天际商队轻帆船沿开阔大洋缓行轻摇（零每帧分配，绝不侵入陆地或影响迷雾）
+    // Wave 15/31：远海天际商队轻帆船沿开阔大洋缓行轻摇，V 形白沫尾迹带紧贴海面水平延展（零每帧分配，绝不侵入陆地或影响迷雾）
+    if (this._caravelWakeMat?.uniforms?.uTime) {
+      this._caravelWakeMat.uniforms.uTime.value = this.time;
+    }
     if (this._horizonCaravels && this._horizonCaravels.length) {
       for (let hi = 0; hi < this._horizonCaravels.length; hi++) {
         const cv = this._horizonCaravels[hi];
@@ -11275,8 +11443,12 @@ export class WorldMap {
         const bobY = Math.sin(tC) * 0.055 + Math.cos(tC * 0.6) * 0.02;
         const pitch = Math.cos(tC * 0.72) * 0.036;
         const roll = Math.sin(tC * 0.88 + 0.6) * 0.062;
-        cv.grp.position.set(x0, cv.baseY + bobY, z0);
-        cv.grp.rotation.set(pitch, Math.atan2(x1 - x0, z1 - z0), roll);
+        cv.grp.position.set(x0, cv.baseY, z0);
+        cv.grp.rotation.set(0, Math.atan2(x1 - x0, z1 - z0), 0);
+        if (cv.shipBody) {
+          cv.shipBody.position.y = bobY;
+          cv.shipBody.rotation.set(pitch, 0, roll);
+        }
       }
     }
     // Wave 22：港湾航道浮标随海浪轻柔起伏倾摇（零每帧分配，严格锚定近岸探索态进行迷雾门控）
@@ -12100,10 +12272,33 @@ export class WorldMap {
           }
         }
       } else if (o.kind === 'landmark') {
-        if (o.mesh.userData.readyRing && o.mesh.userData.readyRing.visible) {
-          const rs = 0.5 + 0.5 * Math.sin(this.time * 2.8 + o.x * 0.9 + o.y * 0.7);
-          o.mesh.userData.readyRing.scale.setScalar(0.95 + rs * 0.08);
-          o.mesh.userData.readyRing.material.opacity = 0.32 + rs * 0.30;
+        const rr = o.mesh.userData.readyRing;
+        if (rr) {
+          const d = o.data || {};
+          const vh = d.visitedHeroes;
+          const heroId = this.hero?.id;
+          const heroVisited = Array.isArray(vh) && vh.length > 0 && (heroId !== undefined ? vh.includes(heroId) : true);
+          const weekUsed = (d.lastWeek || 0) > (o.mesh.userData._refreshedLastWeek || 0);
+          const dayUsed = (d.lastDay || 0) > (o.mesh.userData._refreshedLastDay || 0);
+          const isVis = !!(d.visited || d.cleared || d.claimed || o.mesh.userData._markedVisited || heroVisited || weekUsed || dayUsed);
+          const wantState = isVis ? (d.landmark === 'obelisk' ? 'hidden' : 'visited') : 'ready';
+          if (rr.userData.state !== wantState) {
+            this._setLandmarkRingState(o.mesh, wantState, d.landmark);
+          }
+          if (rr.visible && o.mesh.visible) {
+            const bs = rr.userData.baseScale || 1.28;
+            if (rr.userData.state === 'visited') {
+              const vs = 0.5 + 0.5 * Math.sin(this.time * 1.15 + o.x * 0.9 + o.y * 0.7);
+              rr.scale.setScalar(bs * (0.93 + vs * 0.03));
+              rr.material.opacity = 0.24 + vs * 0.10;
+              rr.material.color.setRGB(0.10 + vs * 0.04, 0.80 + vs * 0.08, 0.78 + vs * 0.06);
+            } else {
+              const rs = 0.5 + 0.5 * Math.sin(this.time * 2.5 + o.x * 0.9 + o.y * 0.7);
+              rr.scale.setScalar(bs * (0.98 + rs * 0.06));
+              rr.material.opacity = 0.44 + rs * 0.26;
+              rr.material.color.setRGB(1.0, 0.85 + rs * 0.09, 0.38 + rs * 0.22);
+            }
+          }
         }
         if (o.mesh.userData.shaderMats) {
           for (const sm of o.mesh.userData.shaderMats) {
