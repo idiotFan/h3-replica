@@ -4,7 +4,7 @@ import { UNITS, BATTLE, SPELLS } from './config.js';
 import { DIFF, damageCoef } from './difficulty.js';
 import { hexToWorld, hexNeighbors, hexDistance, Tweens, easeLinear, easeOut, rand, randInt, clamp, sfx, disposeObject3D, tiltNode } from './utils.js';
 import { createUnit, createHero, makeObstacle, makeTree } from './assets/factory.js';
-import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel, makeBattleBannerStandard, makeBattleBrazierModel, makeSiegeBarbicanTowerModel } from './models.js';
+import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel, makeBattleBannerStandard, makeBattleBrazierModel, makeSiegeBarbicanTowerModel, makeHeroDaisModel, makeSiegeGateArchModel } from './models.js';
 import { playRigAnim, setRigBaseLoop, updateRigAnim } from './assets/rigging.js';
 import { makeDetailTexture, makeCloudSprite, makeSoftParticleTexture, makeHexTileTexture, makeBattleDecalTexture, makeNaturalRockTexture } from './textures.js';
 import { makeAtmosphereSkyMaterial, makeLavaMaterial, makeGrailBeamMaterial, makeMoatWaterMaterial } from './shaders.js';
@@ -1028,27 +1028,15 @@ export class Battle {
       kr.position.set(tx, 7.5, tz); keepBg.add(kr);
     }
     s.add(keepBg);
-    // 城门拱柱 + 木质吊桥 + 升起的铁栅门齿（row 4 两侧立柱，视觉壮观且允许部队杀入城内）
+    // 博物馆级 101 组件攻城瓮城主门拱 + 铁栅门齿 + 吊桥锁链 + 双门火把 + 木质吊桥（row 4 通行净空 1.82×1.66）
     const gw = this.hexWorld(9, 4);
-    for (const dz of [-0.78, 0.78]) {
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.34, 2.38, 8), trimMat);
-      pillar.position.set(gw.x, UNIT_Y + 1.19, gw.z + dz);
-      pillar.castShadow = true;
-      s.add(pillar);
-    }
-    const arch = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.44, 1.90), trimMat);
-    arch.position.set(gw.x, UNIT_Y + 2.40, gw.z);
-    s.add(arch);
-    // 木质城门吊桥（平铺地面不阻挡通行）与城门铁栅
+    const gateArch = makeSiegeGateArchModel();
+    gateArch.position.set(gw.x, UNIT_Y, gw.z);
+    s.add(gateArch);
+    // 木质城门吊桥（平铺地面不阻挡通行）
     const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.06, 1.32), woodMat);
     bridge.position.set(gw.x - 0.15, UNIT_Y + 0.04, gw.z);
     s.add(bridge);
-    const ironMat = new THREE.MeshLambertMaterial({ color: 0x3b3d42 });
-    for (const dz of [-0.45, -0.15, 0.15, 0.45]) {
-      const spike = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.46, 0.08), ironMat);
-      spike.position.set(gw.x, UNIT_Y + 2.02, gw.z + dz);
-      s.add(spike);
-    }
 
     // 南北对称博物馆级守城双瓮城箭塔（81组件共享几何：堞口突堞/十字箭孔/纹章盾/双壁灯/迎风战旗，北塔每回合自动支援守军）
     this.battleBanners = this.battleBanners || [];
@@ -1306,25 +1294,13 @@ export class Battle {
     });
   }
 
-  /** 左右两侧英雄指挥高台（雕花双层石坛 + 阵营金环 + 迎风旗帜，展现主帅临阵施法气势！） */
+  /** 左右两侧博物馆级英雄指挥高台（38组件雕花八角石坛/壁柱/旋转八芒魔纹 + 迎风旗帜，零显存增长） */
   buildHeroPedestals(s) {
-    const stoneTex = getStoneTexture('#968b7c', '#534c44');
-    const daisMat = new THREE.MeshStandardMaterial({ map: stoneTex, color: 0xd6cec0, roughness: 0.88, metalness: 0.04, envMapIntensity: 0.45 });
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xe8c04d, roughness: 0.34, metalness: 0.72, emissive: 0x5c4200, emissiveIntensity: 0.26, envMapIntensity: 0.75 });
 
     const placeHero = (side, xPos) => {
-      const dais = new THREE.Group();
-      const lower = new THREE.Mesh(new THREE.CylinderGeometry(1.24, 1.44, 0.22, 8), daisMat);
-      lower.position.y = 0.11; lower.receiveShadow = true; lower.castShadow = true; dais.add(lower);
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 1.16, 0.26, 8), daisMat);
-      base.position.y = 0.33; base.receiveShadow = true; base.castShadow = true; dais.add(base);
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(1.04, 0.055, 8, 24), goldMat);
-      rim.rotation.x = Math.PI / 2; rim.position.y = 0.46; dais.add(rim);
-      const sigil = new THREE.Mesh(
-        new THREE.RingGeometry(0.68, 0.90, 24),
-        new THREE.MeshBasicMaterial({ color: side === 0 ? 0x60a5fa : 0xf87171, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false })
-      );
-      sigil.rotation.x = -Math.PI / 2; sigil.position.y = 0.47; dais.add(sigil);
+      const dais = makeHeroDaisModel(side);
+      const sigil = dais.userData?.sigil || null;
       const hm = createHero(side === 0 ? 'player' : 'enemy');
       hm.position.set(0, 0.46, 0);
       hm.rotation.y = side === 0 ? Math.PI / 2 : -Math.PI / 2;
@@ -4487,7 +4463,8 @@ export class Battle {
       if (!hv?.sigil?.material) continue;
       if (hv.sigil.userData._castBoost > 0) hv.sigil.userData._castBoost = Math.max(0, hv.sigil.userData._castBoost - dt * 1.6);
       const boost = hv.sigil.userData._castBoost || 0;
-      hv.sigil.material.opacity = 0.30 + Math.sin(this.time * 2.6) * 0.08 + boost * 0.45;
+      hv.sigil.rotation.y += dt * (0.45 + boost * 2.2);
+      hv.sigil.material.opacity = 0.56 + Math.sin(this.time * 2.6) * 0.12 + boost * 0.32;
       hv.sigil.scale.setScalar(1 + Math.sin(this.time * 2.6) * 0.03 + boost * 0.14);
     }
     if (this.tentLamps && this.tentLamps.length) {
