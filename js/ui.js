@@ -188,7 +188,11 @@ export class UI {
         const rect = btn.getBoundingClientRect();
         if (!rect || rect.width <= 0) return;
         const title = i18nT(def.tKey, def.key);
-        const desc = i18nT(def.dKey, '');
+        let desc = i18nT(def.dKey, '');
+        if (def.id === 'btn-defend') {
+          const defPct = Math.round(((DIFF?.defendBonus || 1.20) - 1) * 100);
+          desc = desc.replace(/\+\d+%/, `+${defPct}%`);
+        }
         const html = `<div class="tt-bat-act" data-btip="${def.id}">` +
           `<div class="tt-bat-act-head"><span class="tt-bat-act-title">${title}</span><kbd class="tt-bat-act-key">${def.key}</kbd></div>` +
           `<div class="tt-bat-act-desc">${desc}</div>` +
@@ -242,9 +246,12 @@ export class UI {
         sp.innerHTML = Object.values(SCENARIOS).map(sc => {
           const isSel = this.selectedScenario === sc.id;
           const icoKey = sc.id === 'ashen' ? 'fire' : sc.id === 'twin_crowns' ? 'crown' : sc.id === 'skirmish' ? 'speed' : 'map';
-          return `<div class="pick-card pick-scen-card ${isSel ? 'selected' : ''}" data-scen="${sc.id}">
-            <div class="pick-name"><span class="pick-scen-orb is-${sc.id}">${icon(icoKey, 13)}</span><span>${i18nT('scen.' + sc.id, sc.name)}</span>${cleared[sc.id] ? ' <small class="pick-crown-badge">👑</small>' : (isSel ? ' <small class="pick-sel-mark">✦</small>' : '')}</div>
-            <div class="pick-tag">${cleared[sc.id] ? (getLang() === 'en' ? `Cleared · Best ${cleared[sc.id]}d` : `已通关 · 最佳 ${cleared[sc.id]} 天`) : i18nT('scentag.' + sc.id, sc.tag)}</div>
+          return `<div class="pick-card pick-scen-card ${isSel ? 'selected' : ''}" data-scen="${sc.id}" role="button" tabindex="0">
+            <div class="pick-name"><span class="pick-scen-orb is-${sc.id}">${icon(icoKey, 13)}</span><span class="pick-name-txt">${i18nT('scen.' + sc.id, sc.name)}</span>${cleared[sc.id] ? ' <small class="pick-crown-badge">👑</small>' : (isSel ? ' <small class="pick-sel-mark">✦</small>' : '')}</div>
+            <div class="pick-scen-foot">
+              <span class="pick-tag">${cleared[sc.id] ? (getLang() === 'en' ? `Cleared · ${cleared[sc.id]}d` : `已通关 · ${cleared[sc.id]}天`) : i18nT('scentag.' + sc.id, sc.tag)}</span>
+              <span class="pick-scen-chip is-${sc.id}">${i18nT('scenchip.' + sc.id, '')}</span>
+            </div>
           </div>`;
         }).join('');
         const cur = SCENARIOS[this.selectedScenario] || SCENARIOS.classic;
@@ -252,7 +259,9 @@ export class UI {
           ? i18nT('scendesc.' + cur.id, cur.desc)
           : `${cur.desc} 目标：${cur.objective}`;
         sp.querySelectorAll('[data-scen]').forEach(el => {
-          el.onclick = () => { playRichSfx('ui_tab'); this.selectedScenario = el.dataset.scen; renderScen(); };
+          const pick = () => { playRichSfx('ui_tab'); this.selectedScenario = el.dataset.scen; renderScen(); };
+          el.onclick = pick;
+          el.onkeydown = e => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); pick(); } };
         });
       };
       renderScen();
@@ -262,7 +271,7 @@ export class UI {
       const renderCls = () => {
         cp.innerHTML = Object.values(HERO_CLASSES).map(hc => {
           const isSel = this.selectedClass === hc.id;
-          return `<div class="pick-card pick-hero-card ${isSel ? 'selected' : ''}" data-cls="${hc.id}">
+          return `<div class="pick-card pick-hero-card ${isSel ? 'selected' : ''}" data-cls="${hc.id}" role="button" tabindex="0">
             <div class="pick-hero-row">
               <span class="pick-portrait-ring ${isSel ? 'is-sel' : ''}">${heroPortrait(hc.id, 34)}</span>
               <div class="pick-hero-meta">
@@ -282,7 +291,9 @@ export class UI {
           }
         }
         cp.querySelectorAll('[data-cls]').forEach(el => {
-          el.onclick = () => { playRichSfx('ui_tab'); this.selectedClass = el.dataset.cls; renderCls(); };
+          const pick = () => { playRichSfx('ui_tab'); this.selectedClass = el.dataset.cls; renderCls(); };
+          el.onclick = pick;
+          el.onkeydown = e => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); pick(); } };
         });
       };
       renderCls();
@@ -291,7 +302,7 @@ export class UI {
     if (mp) {
       const renderMuts = () => {
         mp.innerHTML = Object.values(MUTATORS).map(m => `
-          <button type="button" class="mut-pill ${this.selectedMutators.has(m.id) ? 'active' : ''}" data-mut="${m.id}" title="${m.desc}">${i18nT('mut.' + m.id, m.name)}</button>`).join('');
+          <button type="button" class="mut-pill ${this.selectedMutators.has(m.id) ? 'active' : ''}" data-mut="${m.id}" title="${i18nT('mutdesc.' + m.id, m.desc)}">${i18nT('mut.' + m.id, m.name)}</button>`).join('');
         mp.querySelectorAll('[data-mut]').forEach(el => {
           el.onclick = () => {
             playRichSfx('ui_tab');
@@ -2000,6 +2011,9 @@ export class UI {
   }
   closeModal() {
     this.hideTooltip();
+    if (!this.els.modal.classList.contains('hidden')) {
+      this._lastModalCloseAt = performance.now();
+    }
     this.els.modal.classList.add('hidden');
     stopCastleMusic();
   }
@@ -3706,6 +3720,38 @@ export class UI {
                <div class="stat-box"><span>${en ? 'Wild Monsters' : '野外魔物'}</span><b>${monstersLeft}${en ? '' : ' 处'}</b></div>
                <div class="stat-box"><span>${en ? 'Obelisks' : '方尖碑进度'}</span><b style="color:#fde047">${state.obelisksVisited || 0}/${state.obeliskTotal || 3}</b></div>
              </div>
+             ${(() => {
+               const obTotal = Math.max(1, state.obeliskTotal || 3);
+               const obVisited = Math.min(obTotal, state.obelisksVisited || 0);
+               const expGrid = world?.explored;
+               const obObjs = objs.filter(o => o.kind === 'landmark' && o.data?.landmark === 'obelisk');
+               const obScoutedUnvisited = obObjs.filter(o => !o.data?.visited && (!expGrid || expGrid[o.x]?.[o.y])).length;
+               const grailObj = objs.find(o => o.kind === 'landmark' && o.data?.landmark === 'grail_site');
+               const grailFound = !!state.grailFound;
+               const grailRevealed = !grailFound && !!(world?.grailPos || grailObj || obVisited >= obTotal);
+               const pips = [];
+               for (let i = 0; i < obTotal; i++) {
+                 if (i < obVisited) {
+                   pips.push(`<span class="kw-ob-pip is-visited ${grailRevealed || grailFound ? 'is-unlocked' : ''}" title="${en ? 'Obelisk Deciphered' : '已参悟方尖碑'}">◆</span>`);
+                 } else if (i < obVisited + obScoutedUnvisited) {
+                   pips.push(`<span class="kw-ob-pip is-scouted" title="${en ? 'Obelisk Scouted (Unvisited)' : '已探明方尖碑（待参悟）'}">◈</span>`);
+                 } else {
+                   pips.push(`<span class="kw-ob-pip is-unknown" title="${en ? 'Unexplored Obelisk' : '未探明方尖碑'}">◇</span>`);
+                 }
+               }
+               const rightCtrl = grailFound
+                 ? `<span class="kw-ob-status is-found">👑 ${i18nT('kw.grailFound', '传说圣杯已掘出')}</span>`
+                 : grailRevealed
+                   ? `<button type="button" id="btn-kw-grail-atlas" class="kw-ob-atlas-btn is-grail">✦ ${i18nT('kw.grailRevealedBtn', '圣杯坐标已破译 · 沙盘定位')}</button>`
+                   : `<span class="kw-ob-status">${obVisited}/${obTotal}</span><button type="button" id="btn-kw-open-atlas" class="kw-ob-atlas-btn is-subtle">${icon('map', 11)} ${i18nT('kw.atlasJump', '战略沙盘 [T]')}</button>`;
+               return `<div id="kw-obelisk-strip" class="kw-obelisk-strip ${grailRevealed ? 'is-grail-ready' : (grailFound ? 'is-grail-found' : '')}">
+                 <div class="kw-ob-left">
+                   <span class="kw-ob-title">${i18nT('kw.obeliskTitle', '远古方尖碑与圣杯线索')}</span>
+                   <span class="kw-ob-pips" aria-label="${obVisited}/${obTotal}">${pips.join('')}</span>
+                 </div>
+                 <div class="kw-ob-right">${rightCtrl}</div>
+               </div>`;
+             })()}
              ${state.weekEvent ? `<div class="barracks done" style="margin-top:10px;margin-bottom:0"><span>✦ ${en ? 'Weekly Astrology' : '当前周天象'}${en ? ': ' : '：'}${weekEventName(state.weekEvent)} — ${weekEventDesc(state.weekEvent)}</span></div>` : ''}
              ${(() => {
                const mw = world?.type?.length || 36, mh = world?.type?.[0]?.length || 36;
@@ -3754,6 +3800,16 @@ export class UI {
           this.h.onGlideToTile?.(tx, ty);
         };
       });
+      const kwGrailBtn = $('btn-kw-grail-atlas');
+      if (kwGrailBtn) kwGrailBtn.onclick = () => {
+        this.closeModal();
+        this.h.onQuestClick?.('grailAtlas');
+      };
+      const kwAtlasBtn = $('btn-kw-open-atlas');
+      if (kwAtlasBtn) kwAtlasBtn.onclick = () => {
+        this.closeModal();
+        this.h.onQuestClick?.('worldmap');
+      };
       if (csBtn && seedStr) csBtn.onclick = () => {
         try { navigator.clipboard?.writeText(seedStr)?.catch?.(() => {}); } catch (e) {}
         playRichSfx('ui_tab');
@@ -5505,6 +5561,27 @@ export class UI {
       return { title: `🗺 ${terMap[ter] || ter}`, region: regLabel, owner: null };
     };
 
+    const resolveTravelTelemetry = (tx, ty, telemetry) => {
+      if (telemetry && Object.prototype.hasOwnProperty.call(telemetry, 'estDist')) {
+        if (telemetry.estDist == null || !Number.isFinite(telemetry.estDist)) return null;
+        return { estDist: telemetry.estDist, estDays: telemetry.estDays };
+      }
+      const ter = world.type[tx]?.[ty] || 'grass';
+      if ((telemetry && telemetry.terrain === 'fog') || (exp && !exp[tx]?.[ty]) || ter === 'water' || ter === 'mountain') {
+        return null;
+      }
+      if (!world.hero || !Number.isFinite(world.hero.x) || !Number.isFinite(world.hero.y)) return null;
+      const rawD = Math.hypot(tx - world.hero.x, ty - world.hero.y);
+      const estDist = rawD < 0.001 ? 0 : Math.max(1, Math.round(rawD));
+      let estDays = 0;
+      if (estDist > 0) {
+        const remMp = Math.max(0, world.hero.movePoints ?? 10);
+        const dayMp = Math.max(1, world.hero.moveMax ?? 15);
+        estDays = estDist <= remMp ? 1 : (1 + Math.ceil((estDist - remMp) / dayMp));
+      }
+      return { estDist, estDays };
+    };
+
     const updateHoverBar = () => {
       const bar = $('wm-hover-bar');
       if (!bar) return;
@@ -5521,9 +5598,20 @@ export class UI {
           : info.owner === 'neutral'
             ? `<span class="wm-own-pill is-neutral" data-wm-owner="neutral">${i18nT('wm.own.neutral', '✦ 中立')}</span>`
             : '';
+      const travel = resolveTravelTelemetry(hoverTile.x, hoverTile.y, lastTelemetry);
+      let travelHtml = '';
+      if (travel && Number.isFinite(travel.estDist)) {
+        const daysNum = Number.isFinite(travel.estDays) ? travel.estDays : 0;
+        const tLabel = travel.estDist === 0
+          ? i18nT('wm.travelSameDay', '当日可达')
+          : (daysNum <= 0
+              ? i18nT('wm.travelTilesSame', '约 {d} 格 · 当日可达').replace('{d}', String(travel.estDist))
+              : i18nT('wm.travelTilesDays', '约 {d} 格 · {days} 天').replace('{d}', String(travel.estDist)).replace('{days}', String(daysNum)));
+        travelHtml = `<span class="wm-travel-pill ${daysNum <= 0 ? 'is-same-day' : ''}" data-wm-dist="${travel.estDist}" data-wm-days="${daysNum}">🧭 ${tLabel}</span>`;
+      }
       bar.classList.add('is-live');
       bar.innerHTML = `<span class="wm-hb-info"><b>${info.title}</b>${ownHtml}${info.region ? `<span class="wm-hb-reg">${info.region}</span>` : ''}</span>` +
-        `<span class="wm-hb-right"><span class="wm-hb-coord">(${hoverTile.x}, ${hoverTile.y})</span><span class="wm-hb-hint">${i18nT('wm.hoverClick', '点击瞬移')}</span></span>`;
+        `<span class="wm-hb-right">${travelHtml}<span class="wm-hb-coord">(${hoverTile.x}, ${hoverTile.y})</span><span class="wm-hb-hint">${i18nT('wm.hoverClick', '点击瞬移')}</span></span>`;
     };
 
     const draw = () => {
@@ -6089,7 +6177,7 @@ export class UI {
     const batRows = en ? [
       [['R1 Click'], i18nT('hk.tacticsDesc', 'Pre-battle Tactics: Swap allies or move to cols 1–2 · Flanking +12%')],
       [['Hover'], 'Pick Melee Approach Angle (Charge / Flanking / Breath)'],
-      [['W', 'D'], 'Wait (Act Later) / Defend (+30% DEF)'],
+      [['W', 'D'], `Wait (Act Later) / Defend (+${Math.round(((DIFF?.defendBonus || 1.20) - 1) * 100)}% DEF)`],
       [['S', 'E'], 'Open Spellbook / Cast Hero Class Ultimate'],
       [['A', 'Q'], 'Toggle AI Auto-Battle / Instant Quick Resolve'],
       [['I', 'RMB'], 'Inspect Live Stack Stats, Sets & Damage Totals'],
@@ -6099,7 +6187,7 @@ export class UI {
     ] : [
       [['首回合点友'], i18nT('hk.tacticsDesc', '战前战术布阵：自由换位或调整至前两列 · 侧翼近战触发夹击+12%')],
       [['悬停方位'], '选择不同切入格（触发冲锋 / 夹击包抄+12% / 躲龙息）'],
-      [['W', 'D'], '等待后置行动 / 磐石防御 (+30% 防)'],
+      [['W', 'D'], `等待后置行动 / 磐石防御 (+${Math.round(((DIFF?.defendBonus || 1.20) - 1) * 100)}% 防)`],
       [['S', 'E'], '打开战斗魔法书 / 发动英雄绝技'],
       [['A', 'Q'], '切换 AI 自动战斗 / 一键即时速战'],
       [['I', '右键'], '查看部队实时战术档案、套装与输出统计'],

@@ -250,6 +250,15 @@ body.cb-mode .tt-pip.is-breached { background: rgba(15,23,42,.80); border-color:
 body.cb-mode .wm-own-pill.is-ally { color: #e0f2fe; background: rgba(3,105,161,.68); border-color: #38bdf8; }
 body.cb-mode .wm-own-pill.is-enemy { color: #ffedd5; background: rgba(154,52,18,.70); border-color: #fb923c; }
 body.cb-mode .wm-own-pill.is-neutral { color: #fef9c3; background: rgba(133,77,14,.62); border-color: #facc15; }
+body.cb-mode .wm-travel-pill { color: #e0f2fe; background: rgba(3,105,161,.56); border-color: #38bdf8; }
+body.cb-mode .wm-travel-pill.is-same-day { color: #fef9c3; background: rgba(161,98,7,.64); border-color: #fde047; }
+body.cb-mode .kw-ob-pip.is-visited { color: #38bdf8; text-shadow: 0 0 6px rgba(56,189,248,.85); }
+body.cb-mode .kw-ob-pip.is-visited.is-unlocked { color: #fde047; text-shadow: 0 0 8px rgba(253,224,71,.95); }
+body.cb-mode .kw-ob-pip.is-scouted { color: #fb923c; }
+body.cb-mode .kw-ob-atlas-btn.is-grail { border-color: #fde047; color: #fffbeb; background: linear-gradient(90deg, rgba(161,98,7,.76), rgba(92,58,12,.88)); }
+body.cb-mode .save-meta-pill { color: #e0f2fe; background: rgba(3,105,161,.72); border-color: #38bdf8; }
+body.cb-mode .pick-scen-chip { color: #e0f2fe; background: rgba(3,105,161,.44); border-color: rgba(56,189,248,.68); }
+body.cb-mode .pick-scen-chip.is-ashen { color: #ffedd5; background: rgba(154,52,18,.52); border-color: rgba(251,146,60,.74); }
 /* Custom Skirmish Power-Balance Gauge (#sk-power-bar) */
 body.cb-mode .sk-pb-track { background: linear-gradient(90deg, #c2410c, #f97316); }
 body.cb-mode .sk-pb-fill-ally { background: linear-gradient(90deg, #0369a1, #38bdf8); box-shadow: 0 0 10px rgba(56,189,248,.55); }
@@ -292,6 +301,7 @@ body.cb-mode .log-line.cat-combat.enemy { border-left-color: #fb923c; background
 .spell-item:focus-visible,
 .hb-roster-hk:focus-visible,
 .kw-reg-pill:focus-visible,
+.kw-ob-atlas-btn:focus-visible,
 .scb-cancel:focus-visible,
 .qt-grail-pulse:focus-visible,
 #btn-day-phase:focus-visible,
@@ -1876,8 +1886,8 @@ span.tt-warn, span.tt-safe, span.tt-trait, span.tt-flank, span.tt-ok {
   background: radial-gradient(ellipse at 50% 35%, rgba(16,12,6,.18) 0%, rgba(10,8,5,.58) 65%, rgba(6,5,3,.82) 100%);
   padding: 16px; overflow-y: auto;
 }
-.start-shell { width: min(760px, 96vw); text-align: center; }
-.start-hero-header { margin-bottom: 8px; }
+.start-shell { width: min(784px, 96vw); text-align: center; }
+.start-hero-header { margin-bottom: 6px; }
 .start-badge {
   display: inline-block; font-size: 10.5px; letter-spacing: 3px; color: var(--gold-bright);
   background: rgba(24,18,10,.72); border: 1px solid rgba(255,215,107,.45); border-radius: 20px;
@@ -1894,10 +1904,10 @@ body.lang-en .start-hero-header h1 { font-size: clamp(28px, 3.6vw, 44px); letter
 
 .start-card {
   background: linear-gradient(180deg, rgba(28,21,12,.86) 0%, rgba(14,10,6,.92) 100%);
-  border: 1.5px solid var(--gold-dark); border-radius: 14px; padding: 12px 17px;
+  border: 1.5px solid var(--gold-dark); border-radius: 14px; padding: 10px 16px;
   box-shadow: 0 20px 54px rgba(0,0,0,.72), 0 0 36px rgba(212,168,68,.14), inset 0 1px 0 rgba(255,244,205,.26);
 }
-.setup-section { margin-bottom: 8px; text-align: left; }
+.setup-section { margin-bottom: 7px; text-align: left; }
 .setup-label { font-size: 11.5px; color: var(--gold); letter-spacing: 2px; font-weight: 700; margin-bottom: 5px; text-shadow: 0 1px 4px rgba(0,0,0,.75); }
 .picker-grid { display: grid; gap: 7px; }
 .picker-4 { grid-template-columns: repeat(4, 1fr); }
@@ -1919,7 +1929,26 @@ body.lang-en .start-hero-header h1 { font-size: clamp(28px, 3.6vw, 44px); letter
   box-shadow: 0 0 16px rgba(255,215,107,.36), inset 0 1px 0 rgba(255,250,224,.40);
 }
 .pick-name { font-size: 13px; font-weight: 700; color: var(--text-hi); display: flex; align-items: center; gap: 5px; }
+.pick-name-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick-tag { font-size: 10.5px; color: var(--text-mid); margin-top: 2px; }
+.pick-scen-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  margin-top: 4px; flex-wrap: nowrap;
+}
+.pick-scen-foot .pick-tag { margin-top: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pick-scen-chip {
+  flex-shrink: 0; font-size: 9px; font-weight: 700; letter-spacing: .15px; white-space: nowrap;
+  padding: 1px 5px; border-radius: 999px; border: 1px solid rgba(212,168,68,.46);
+  color: #fde68a; background: rgba(24,18,10,.76);
+}
+.pick-scen-chip.is-classic { color: #bbf7d0; border-color: rgba(52,211,153,.48); background: rgba(6,78,59,.42); }
+.pick-scen-chip.is-twin_crowns { color: #fef08a; border-color: rgba(250,204,21,.54); background: rgba(113,63,18,.44); }
+.pick-scen-chip.is-ashen { color: #fecaca; border-color: rgba(248,113,113,.54); background: rgba(127,29,29,.44); }
+.pick-scen-chip.is-skirmish { color: #bae6fd; border-color: rgba(56,189,248,.54); background: rgba(12,74,110,.44); }
+body.lang-en .pick-scen-card { padding: 7px 8px; }
+body.lang-en .pick-scen-card .pick-name { font-size: 12px; gap: 4px; }
+body.lang-en .pick-scen-foot .pick-tag { font-size: 9.5px; }
+body.lang-en .pick-scen-chip { font-size: 8.5px; padding: 1px 4.5px; }
 .setup-desc { font-size: 12px; color: #d8c8a0; margin-top: 5px; min-height: 18px; padding-left: 2px; }
 
 .diff-row { display: flex; flex-direction: column; align-items: center; gap: 5px; margin: 7px 0 7px; }
@@ -1937,7 +1966,7 @@ body.lang-en .start-hero-header h1 { font-size: clamp(28px, 3.6vw, 44px); letter
   background: linear-gradient(180deg, #987226 0%, #614312 100%);
   box-shadow: 0 6px 24px rgba(255,215,107,.50), inset 0 1px 0 rgba(255,252,232,.55);
 }
-.start-footer-btns { display: flex; gap: 9px; justify-content: center; align-items: center; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(118,92,41,.35); }
+.start-footer-btns { display: flex; gap: 7px; justify-content: center; align-items: center; flex-wrap: wrap; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(118,92,41,.35); }
 
 /* ---------- 定制英雄肖像 / 兵种矢量纹章 / 帝国编年史 / 地图种子 ---------- */
 .hero-portrait-wrap {
@@ -2808,6 +2837,50 @@ body.lang-en .rb-title { font-family: inherit; font-size: 19px; letter-spacing: 
   border-color: rgba(148, 163, 184, .24); border-style: dashed;
 }
 .kw-reg-go { font-size: 10px; opacity: .82; }
+
+/* Wave 28: 王国总览远古方尖碑与圣杯远征进度条 */
+.kw-obelisk-strip {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  margin-top: 9px; padding: 7px 10px; border-radius: 7px;
+  background: linear-gradient(180deg, rgba(30,22,12,.86), rgba(16,12,7,.92));
+  border: 1px solid rgba(182,146,74,.46);
+  box-shadow: inset 0 1px 0 rgba(255,242,192,.14);
+}
+.kw-obelisk-strip.is-grail-ready {
+  border-color: rgba(253,224,71,.78);
+  background: linear-gradient(90deg, rgba(133,77,14,.38), rgba(44,30,10,.88));
+  box-shadow: 0 0 12px rgba(250,204,21,.22), inset 0 1px 0 rgba(255,250,220,.26);
+}
+.kw-obelisk-strip.is-grail-found {
+  border-color: rgba(74,222,128,.62);
+  background: linear-gradient(90deg, rgba(20,83,45,.36), rgba(16,24,16,.88));
+}
+.kw-ob-left { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.kw-ob-title { font-size: 11px; font-weight: 700; color: var(--gold); letter-spacing: .2px; }
+.kw-ob-pips { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; line-height: 1; }
+.kw-ob-pip { transition: transform .15s ease, color .15s ease; }
+.kw-ob-pip.is-visited { color: #5eead4; text-shadow: 0 0 6px rgba(94,234,212,.72); }
+.kw-ob-pip.is-visited.is-unlocked { color: #fde047; text-shadow: 0 0 9px rgba(253,224,71,.92); }
+.kw-ob-pip.is-scouted { color: #fbbf24; text-shadow: 0 0 5px rgba(251,191,36,.55); }
+.kw-ob-pip.is-unknown { color: rgba(148,163,184,.48); }
+.kw-ob-right { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.kw-ob-status {
+  font-size: 10.5px; font-weight: 700; color: var(--text-mid); font-variant-numeric: tabular-nums;
+}
+.kw-ob-status.is-found { color: #86efac; }
+.kw-ob-atlas-btn {
+  display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font-family: inherit;
+  font-size: 10.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+  border: 1px solid rgba(250,204,21,.76); color: #fffbeb;
+  background: linear-gradient(180deg, rgba(161,98,7,.76), rgba(92,58,12,.90));
+  box-shadow: 0 0 8px rgba(250,204,21,.28), inset 0 1px 0 rgba(255,250,220,.30);
+  transition: transform .12s ease, border-color .14s ease, filter .14s ease;
+}
+.kw-ob-atlas-btn:hover { transform: translateY(-1px); border-color: #fef08a; filter: brightness(1.12); }
+.kw-ob-atlas-btn.is-subtle {
+  color: #fde68a; border-color: rgba(182,146,74,.52);
+  background: rgba(28,22,12,.84); box-shadow: none;
+}
 
 .kw-territory-strip {
   display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px;
@@ -3704,6 +3777,20 @@ body.lang-en .rb-title { font-family: inherit; font-size: 19px; letter-spacing: 
 .wm-hb-right {
   display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
 }
+.wm-travel-pill {
+  display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; white-space: nowrap;
+  padding: 1px 6.5px; border-radius: 999px;
+  font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums;
+  color: #fef3c7;
+  background: linear-gradient(180deg, rgba(120,76,18,.62), rgba(66,42,10,.78));
+  border: 1px solid rgba(251,191,36,.62);
+  box-shadow: inset 0 1px 0 rgba(255,248,214,.20);
+}
+.wm-travel-pill.is-same-day {
+  color: #dcfce7;
+  background: linear-gradient(180deg, rgba(20,83,45,.66), rgba(12,50,28,.82));
+  border-color: rgba(74,222,128,.66);
+}
 .wm-hb-coord {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 10.5px; font-weight: 700; color: #fef08a;
@@ -4044,15 +4131,19 @@ body.lang-en .rb-title { font-family: inherit; font-size: 19px; letter-spacing: 
 }
 #btn-continue-save {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  box-shadow: 0 3px 14px rgba(250, 204, 21, .24), inset 0 1px 0 rgba(255, 250, 224, .34);
 }
 #btn-continue-save.hidden { display: none; }
 .save-meta-pill {
   display: inline-flex; align-items: center;
-  padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 800;
+  padding: 1.5px 7.5px; border-radius: 999px; font-size: 10.5px; font-weight: 800;
   font-variant-numeric: tabular-nums; letter-spacing: .2px; white-space: nowrap;
-  color: #fef08a; background: rgba(12, 9, 5, .72);
-  border: 1px solid rgba(250, 204, 21, .62);
-  box-shadow: inset 0 1px 0 rgba(255, 248, 210, .24);
+  color: #fef08a; background: linear-gradient(180deg, rgba(28, 21, 10, .86), rgba(12, 9, 5, .92));
+  border: 1px solid rgba(250, 204, 21, .72);
+  box-shadow: inset 0 1px 0 rgba(255, 248, 210, .28), 0 1px 4px rgba(0, 0, 0, .45);
+}
+#btn-continue-save:hover .save-meta-pill {
+  border-color: #fef08a; color: #fffbeb;
 }
 
 /* Wave 21: 攻城投石车悬停战术卡片与城墙完整度实时刻度 */
