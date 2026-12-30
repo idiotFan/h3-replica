@@ -992,6 +992,79 @@ function makeSeaStackCapGeo() {
   return mergeStaticGeos(parts);
 }
 
+// ---------- Wave 21 皇家驿道岔口石座木质指路灯标程序化雕塑几何辅助（零临时显存残留） ----------
+function makeCrossroadSignpostStoneGeo() {
+  // 八角阶梯风化条石基座 + 铁质柱箍 + 顶端锻铁挑灯曲臂与尖檐灯帽
+  const parts = [];
+  const base1 = new THREE.CylinderGeometry(0.22, 0.27, 0.14, 8);
+  base1.translate(0, 0.05, 0);
+  parts.push(base1);
+  const base2 = new THREE.CylinderGeometry(0.15, 0.20, 0.14, 8);
+  base2.translate(0, 0.18, 0);
+  parts.push(base2);
+  const collar = new THREE.CylinderGeometry(0.085, 0.095, 0.08, 6);
+  collar.translate(0, 0.28, 0);
+  parts.push(collar);
+  // 顶部锻铁挑灯横臂与斜撑
+  const arm = new THREE.BoxGeometry(0.32, 0.036, 0.036);
+  arm.translate(0.14, 1.32, 0);
+  parts.push(arm);
+  const brace = new THREE.BoxGeometry(0.20, 0.028, 0.028);
+  brace.rotateZ(0.68);
+  brace.translate(0.09, 1.24, 0);
+  parts.push(brace);
+  // 提灯尖顶铸铁檐帽与底座
+  const cap = new THREE.ConeGeometry(0.11, 0.11, 4);
+  cap.rotateY(Math.PI / 4);
+  cap.translate(0.27, 1.24, 0);
+  parts.push(cap);
+  const tray = new THREE.CylinderGeometry(0.08, 0.06, 0.04, 4);
+  tray.rotateY(Math.PI / 4);
+  tray.translate(0.27, 1.02, 0);
+  parts.push(tray);
+  return mergeStaticGeos(parts);
+}
+
+function makeCrossroadSignpostWoodGeo() {
+  // 倒角橡木路标立柱 + 双错向尖头木质指路牌（极具中世纪奇幻驿道辨识度）
+  const parts = [];
+  const post = new THREE.CylinderGeometry(0.052, 0.068, 1.24, 6);
+  post.translate(0, 0.84, 0);
+  parts.push(post);
+  const finial = new THREE.ConeGeometry(0.068, 0.14, 6);
+  finial.translate(0, 1.52, 0);
+  parts.push(finial);
+  // 上层指路木牌（指向 -X / +Z 斜向）
+  const b1 = new THREE.BoxGeometry(0.42, 0.11, 0.034);
+  b1.translate(-0.18, 1.12, 0.03);
+  b1.rotateY(0.22);
+  parts.push(b1);
+  const tip1 = new THREE.ConeGeometry(0.065, 0.12, 4);
+  tip1.rotateZ(Math.PI / 2);
+  tip1.translate(-0.43, 1.12, 0.03);
+  tip1.rotateY(0.22);
+  parts.push(tip1);
+  // 下层错向指路木牌（指向 +Z）
+  const b2 = new THREE.BoxGeometry(0.38, 0.105, 0.034);
+  b2.rotateY(Math.PI / 2 + 0.25);
+  b2.translate(-0.04, 0.94, 0.17);
+  parts.push(b2);
+  const tip2 = new THREE.ConeGeometry(0.062, 0.11, 4);
+  tip2.rotateX(Math.PI / 2);
+  tip2.rotateY(0.25);
+  tip2.translate(-0.09, 0.94, 0.39);
+  parts.push(tip2);
+  return mergeStaticGeos(parts);
+}
+
+function makeCrossroadSignpostLanternGeo() {
+  // 悬挂于锻铁挑臂下的暖琥珀多面玻璃提灯灯芯
+  const lantern = new THREE.CylinderGeometry(0.068, 0.056, 0.17, 4);
+  lantern.rotateY(Math.PI / 4);
+  lantern.translate(0.27, 1.12, 0);
+  return lantern;
+}
+
 export class WorldMap {
   /**
    * @param {THREE.Scene} scene
@@ -1042,6 +1115,10 @@ export class WorldMap {
     this._celebrationCursor = 0;
     this._lastCelebrationBurst = null;
     this._horizonSeaStacks = [];     // Wave 20：远海天际 4 座风化海蚀柱礁岛
+    this._stepDustPool = [];         // Wave 21：零分配预热池化生态着色英雄马蹄扬尘
+    this._stepDustCursor = 0;
+    this._lastStepDust = null;
+    this._crossroadSignposts = [];   // Wave 21：皇家驿道岔口石座木质指路灯标
   }
   // 视野半径（受移动力影响，骑靴/后勤学也间接提升探索）
   get sightRadius() { return Math.max(4, Math.round(DIFF.moveMax / 3) + 2); }
@@ -1114,6 +1191,7 @@ export class WorldMap {
     this._initStepRingPool();
     this._initClickRipplePool();
     this._initCelebrationPool();
+    this._initStepDustPool();
     if (saved) {
       if (saved.scenario) this.scenario = saved.scenario;
       if (saved.mapSeed !== undefined) this.mapSeed = saved.mapSeed;
@@ -1148,6 +1226,7 @@ export class WorldMap {
     this.buildRoadCauseways();
     this.buildRegionalWaystones();
     this.buildCrossroadsMilestones();
+    this.buildCrossroadsSignposts();
     this.buildWildernessCairnsAndCampfires();
     this.buildBiomeStoryProps();
     this.buildSmokeWisps();
@@ -1422,6 +1501,15 @@ export class WorldMap {
         if (this._roadLampHaloMat?.uniforms?.uOpacity) {
           this._roadLampHaloMat.uniforms.uOpacity.value = clamp(duskGlow * 0.86 * flick, 0, 0.92);
         }
+      }
+    }
+    // Wave 21：同步岔口指路灯标黄昏/夜间暖琥珀光晕（白昼静默隐匿，入暮渐暖点亮）
+    if (this._signpostHaloMat && this._signpostHaloMesh) {
+      const showSpHalo = duskGlow > 0.04;
+      this._signpostHaloMesh.visible = showSpHalo;
+      if (showSpHalo) {
+        const spFlick = 0.93 + Math.sin(this.time * 5.8 + 1.1) * 0.05 + Math.sin(this.time * 10.3) * 0.02;
+        this._signpostHaloMat.opacity = clamp(duskGlow * 0.48 * spFlick, 0, 0.54);
       }
     }
     // Wave 10：荒野旅人营火暖琥珀地光与跃动火晕（白昼微暖，黄昏与静夜熠熠生辉）
@@ -2595,6 +2683,18 @@ export class WorldMap {
       this._seaStackFoamGeo.rotateX(-Math.PI / 2);
       this._seaStackFoamGeo.userData.shared = true;
     }
+    if (!this._signpostStoneGeo) {
+      this._signpostStoneGeo = makeCrossroadSignpostStoneGeo();
+      this._signpostStoneGeo.userData.shared = true;
+    }
+    if (!this._signpostWoodGeo) {
+      this._signpostWoodGeo = makeCrossroadSignpostWoodGeo();
+      this._signpostWoodGeo.userData.shared = true;
+    }
+    if (!this._signpostLanternGeo) {
+      this._signpostLanternGeo = makeCrossroadSignpostLanternGeo();
+      this._signpostLanternGeo.userData.shared = true;
+    }
     if (this._prewarmGroup) {
       this.scene.remove(this._prewarmGroup);
       disposeObject3D(this._prewarmGroup);
@@ -2618,6 +2718,7 @@ export class WorldMap {
       this._caravelHullGeo, this._caravelTrimGeo, this._caravelSailGeo, this._guardZoneGeo,
       this._magmaHaloGeo, this._waterReflGeo,
       this._seaStackRockGeo, this._seaStackCapGeo, this._seaStackFoamGeo,
+      this._signpostStoneGeo, this._signpostWoodGeo, this._signpostLanternGeo,
       this._butterflyWingGeo, this._hawkBodyGeo, this._hawkWingGeo,
       this.stars?.geometry, this._roadLampPoolMesh?.geometry, this._roadLampHaloMesh?.geometry,
       ...(this._cloudShadows || []).map(cs => cs.mesh.geometry),
@@ -2787,6 +2888,88 @@ export class WorldMap {
         life: 0, maxLife: 1.15,
       });
     }
+  }
+
+  /** Wave 21：预分配 6 槽生态着色英雄马蹄扬尘对象池（100% 复用预热共享 _sparkleDiscGeo 与共享柔光贴图 -> geoΔ=0, texΔ=0） */
+  _initStepDustPool() {
+    this._stepDustPool = [];
+    this._stepDustCursor = 0;
+    if (!this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+    const softTex = makeSoftParticleTexture();
+    for (let i = 0; i < 6; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: softTex,
+        color: 0xe6c88c,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        depthTest: true,
+      });
+      const mesh = new THREE.Mesh(this._sparkleDiscGeo, mat);
+      mesh.rotation.x = 0.28;
+      mesh.visible = false;
+      mesh.renderOrder = 6;
+      this.scene.add(mesh);
+      this._stepDustPool.push({
+        mesh, mat, life: 0, maxLife: 0.56,
+        vx: 0, vy: 0.72, vz: 0,
+        startSc: 0.30, endSc: 0.88, baseOp: 0.52,
+      });
+    }
+  }
+
+  /** Wave 21：在英雄疾驰踏过的已探索陆地格发射生态着色马蹄微尘烟团（道路金赭/森林苔雾/荒原沙尘/龙域余烬，水格与未探索迷雾严格跳过，geoΔ=0, texΔ=0） */
+  spawnStepDust(gx, gy) {
+    if (!this.inBounds(gx, gy) || !this.scene) return false;
+    const tType = this.type?.[gx]?.[gy];
+    if (!tType || tType === 'water') return false;
+    if (!this.showcaseMode && this.explored && !(this.explored[gx]?.[gy])) return false;
+    if (!this._stepDustPool || !this._stepDustPool.length) this._initStepDustPool();
+
+    const isVolcanic = !!(this.bossPos && Math.hypot(gx - this.bossPos.x, gy - this.bossPos.y) < 5.5);
+    const isRoad = !!(this.pathTiles && this.pathTiles.has(key(gx, gy)));
+    let nearSea = false;
+    if (!isRoad && tType !== 'forest') {
+      nearSea = this.type?.[gx - 1]?.[gy] === 'water' || this.type?.[gx + 1]?.[gy] === 'water'
+        || this.type?.[gx]?.[gy - 1] === 'water' || this.type?.[gx]?.[gy + 1] === 'water';
+    }
+    let colHex = 0xdfc98a;
+    let biomeTag = 'plains';
+    if (isVolcanic) {
+      colHex = 0xd96b38; biomeTag = 'volcanic';
+    } else if (this.scenario === 'ashen') {
+      colHex = 0xc49566; biomeTag = 'waste';
+    } else if (isRoad) {
+      colHex = 0xeed28e; biomeTag = 'road';
+    } else if (tType === 'forest') {
+      colHex = 0xa3d48c; biomeTag = 'forest';
+    } else if (nearSea) {
+      colHex = 0xe5cfa0; biomeTag = 'sand';
+    }
+
+    const w = this.tileWorld(gx, gy);
+    for (let k = 0; k < 2; k++) {
+      const slot = this._stepDustPool[this._stepDustCursor++ % this._stepDustPool.length];
+      const ang = rand(0, Math.PI * 2);
+      const offR = k === 0 ? rand(0.06, 0.22) : rand(0.14, 0.30);
+      slot.mat.color.setHex(colHex);
+      slot.mesh.position.set(w.x + Math.cos(ang) * offR, w.y + 0.14 + k * 0.05, w.z + Math.sin(ang) * offR);
+      slot.mesh.rotation.set(0.28, rand(0, Math.PI * 2), 0);
+      slot.vx = Math.cos(ang) * rand(0.22, 0.48);
+      slot.vy = rand(0.58, 0.92);
+      slot.vz = Math.sin(ang) * rand(0.22, 0.48);
+      slot.startSc = k === 0 ? 0.28 : 0.24;
+      slot.endSc = isRoad ? 0.92 : 0.80;
+      slot.baseOp = isVolcanic ? 0.58 : (isRoad ? 0.54 : 0.46);
+      slot.maxLife = k === 0 ? 0.56 : 0.48;
+      slot.life = slot.maxLife;
+      slot.mesh.scale.setScalar(slot.startSc);
+      slot.mat.opacity = slot.baseOp * 0.45;
+      slot.mesh.visible = true;
+    }
+    this._lastStepDust = { x: gx, y: gy, color: colHex, biome: biomeTag };
+    return true;
   }
 
   /** Wave 9/18：在英雄踏步地块发射贴合地形坡面的轻盈金色步尘光环（皇家石板驿道自动呈现金象牙疾行光辉双环，零 GPU 分配） */
@@ -5640,6 +5823,168 @@ export class WorldMap {
     this._crossroadsMilestones = chosen;
   }
 
+  /** Wave 21：皇家驿道主岔口（>=3 路邻）路肩偏移（±0.42 格）雕塑石座木质指路灯标（100% 复用预热共享几何体且全注册进 _veg，recvShadow=false，黄昏/夜间柔和点亮暖琥珀提灯） */
+  buildCrossroadsSignposts() {
+    this._veg = this._veg || [];
+    this._crossroadSignposts = [];
+    if (!this.pathTiles || !this.pathTiles.size) return;
+    if (!this._signpostStoneGeo || !this._signpostWoodGeo || !this._signpostLanternGeo || !this._sparkleDiscGeo) {
+      this._prewarmSharedEffectGeos();
+    }
+
+    const card4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const diag4 = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
+    const usedWay = new Set((this._frontierWaystones || []).map(w => key(w.x, w.y)));
+    const usedMile = new Map((this._crossroadsMilestones || []).map(m => [key(m.x, m.y), m]));
+    const junctions = [];
+    const fallbackBends = [];
+
+    for (const pk of this.pathTiles) {
+      if (usedWay.has(pk) || this.objects.has(pk)) continue;
+      const [rx, ry] = pk.split(',').map(Number);
+      if (!this.inBounds(rx, ry) || this.type[rx][ry] === 'water' || this.type[rx][ry] === 'mountain') continue;
+      if (this.startPos && Math.hypot(rx - this.startPos.x, ry - this.startPos.y) < 1.6) continue;
+      if (this.castlePos && Math.hypot(rx - this.castlePos.x, ry - this.castlePos.y) < 2.2) continue;
+      if (this.enemyCastlePos && Math.hypot(rx - this.enemyCastlePos.x, ry - this.enemyCastlePos.y) < 2.2) continue;
+      if (this.bossPos && Math.hypot(rx - this.bossPos.x, ry - this.bossPos.y) < 2.4) continue;
+      // 严格远离水域/桥梁，确保干爽陆地岔口
+      let touchesWater = false;
+      let roadNbrs = 0;
+      const openDirs = [];
+      for (const [dx, dy] of card4) {
+        const nx = rx + dx, ny = ry + dy;
+        const nt = this.type?.[nx]?.[ny];
+        if (!nt || nt === 'water') { touchesWater = true; break; }
+        if (this.pathTiles.has(key(nx, ny))) {
+          roadNbrs++;
+        } else if (nt !== 'mountain' && !this.objects.has(key(nx, ny))) {
+          openDirs.push([dx, dy]);
+        }
+      }
+      if (touchesWater) continue;
+      // 若已有里程石占用某侧路肩，自动选取对侧或斜向空路肩避让
+      const mile = usedMile.get(pk);
+      let shoulder = openDirs.find(([dx, dy]) => !mile || (dx !== mile.dx || dy !== mile.dy)) || null;
+      if (!shoulder && roadNbrs >= 3) {
+        for (const [dx, dy] of diag4) {
+          const nt = this.type?.[rx + dx]?.[ry + dy];
+          if (nt && nt !== 'water' && nt !== 'mountain' && !this.objects.has(key(rx + dx, ry + dy))) {
+            shoulder = [dx * 0.72, dy * 0.72];
+            break;
+          }
+        }
+      }
+      if (!shoulder) continue;
+      if (roadNbrs >= 3) junctions.push({ x: rx, y: ry, dx: shoulder[0], dy: shoulder[1], roadNbrs });
+      else if (roadNbrs === 2 && !mile) fallbackBends.push({ x: rx, y: ry, dx: shoulder[0], dy: shoulder[1], roadNbrs });
+    }
+
+    const chosen = [];
+    const pick = (arr, limit) => {
+      for (const c of arr) {
+        if (chosen.length >= limit) break;
+        if (chosen.every(s => Math.hypot(s.x - c.x, s.y - c.y) >= 3.6)) chosen.push(c);
+      }
+    };
+    pick(junctions, 5);
+    if (chosen.length < 3) pick(fallbackBends, 5);
+    if (!chosen.length) return;
+
+    const nS = chosen.length;
+    const biome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
+    const isAshen = biome === 'ashen';
+    const isHighland = biome === 'highland';
+    const stoneMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0x675b5e : (isHighland ? 0x909ca8 : 0x9b9485),
+      roughness: 0.88, metalness: 0.06, envMapIntensity: 0.30,
+    });
+    const woodMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0x6a4e3c : 0x865936,
+      roughness: 0.86, metalness: 0.02, envMapIntensity: 0.28,
+    });
+    const lanternMat = new THREE.MeshStandardMaterial({
+      color: 0xffd680,
+      emissive: 0xff9b28,
+      emissiveIntensity: 0.45,
+      roughness: 0.35,
+      metalness: 0.05,
+      envMapIntensity: 0.35,
+    });
+    this.lampMats.push(lanternMat);
+    this._signpostLanternMat = lanternMat;
+
+    const haloMat = new THREE.MeshBasicMaterial({
+      map: makeSoftParticleTexture(),
+      color: 0xffb44c,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this._signpostHaloMat = haloMat;
+
+    const spStone = new THREE.InstancedMesh(this._signpostStoneGeo, stoneMat, nS);
+    const spWood = new THREE.InstancedMesh(this._signpostWoodGeo, woodMat, nS);
+    const spLantern = new THREE.InstancedMesh(this._signpostLanternGeo, lanternMat, nS);
+    const spHalo = new THREE.InstancedMesh(this._sparkleDiscGeo, haloMat, nS);
+    spStone.castShadow = true;
+    spWood.castShadow = true;
+    spStone.receiveShadow = false;
+    spWood.receiveShadow = false;
+    spLantern.receiveShadow = false;
+    spHalo.receiveShadow = false;
+    spHalo.renderOrder = 4;
+    spHalo.visible = false;
+    this._signpostHaloMesh = spHalo;
+
+    const dummy = new THREE.Object3D();
+    const haloDummy = new THREE.Object3D();
+    const spTileOf = new Int32Array(nS * 2);
+    const shoulderOff = 0.42 * TILE; // ±0.42 格路肩偏移，不阻挡英雄中线行军
+    chosen.forEach((s, idx) => {
+      const w = this.tileWorld(s.x, s.y);
+      const wx = w.x + s.dx * shoulderOff;
+      const wz = w.z + s.dy * shoulderOff;
+      const gy = this.sampleVh(clamp(wx / TILE + MW / 2, 0, MW), clamp(wz / TILE + MH / 2, 0, MH));
+      const wy = Math.max(w.y - 0.02, gy - 0.02);
+      // 朝向道路中心，使挑灯悬于路肩内侧照亮岔口
+      const yaw = Math.atan2(-s.dx, -s.dy) - Math.PI / 2;
+      dummy.position.set(wx, wy, wz);
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.setScalar(1.0);
+      dummy.updateMatrix();
+      spStone.setMatrixAt(idx, dummy.matrix);
+      spWood.setMatrixAt(idx, dummy.matrix);
+      spLantern.setMatrixAt(idx, dummy.matrix);
+
+      haloDummy.position.set(wx - s.dx * 0.18, wy + 0.07, wz - s.dy * 0.18);
+      haloDummy.rotation.set(0, 0, 0);
+      haloDummy.scale.setScalar(1.38);
+      haloDummy.updateMatrix();
+      spHalo.setMatrixAt(idx, haloDummy.matrix);
+
+      spTileOf[idx * 2] = s.x;
+      spTileOf[idx * 2 + 1] = s.y;
+    });
+    spStone.instanceMatrix.needsUpdate = true;
+    spWood.instanceMatrix.needsUpdate = true;
+    spLantern.instanceMatrix.needsUpdate = true;
+    spHalo.instanceMatrix.needsUpdate = true;
+    this.scene.add(spStone, spWood, spLantern, spHalo);
+    this._veg.push({
+      meshes: [spStone, spWood, spLantern, spHalo],
+      tileOf: spTileOf,
+      base: [
+        spStone.instanceMatrix.array.slice(),
+        spWood.instanceMatrix.array.slice(),
+        spLantern.instanceMatrix.array.slice(),
+        spHalo.instanceMatrix.array.slice(),
+      ],
+    });
+    this._crossroadSignposts = chosen;
+  }
+
   /** Wave 10：荒野驿道与佣兵营地周边的风化苔藓古石冢 & 暖光跃动旅人营火（100% 注册进 _veg 归属陆地草格，零显存泄漏） */
   buildWildernessCairnsAndCampfires() {
     this._veg = this._veg || [];
@@ -7791,6 +8136,10 @@ export class WorldMap {
     this._causewayTiles = null;
     this._frontierWaystones = null;
     this._crossroadsMilestones = null;
+    this._crossroadSignposts = null;
+    this._signpostLanternMat = null;
+    this._signpostHaloMat = null;
+    this._signpostHaloMesh = null;
     this._wildernessCairns = null;
     this._wildernessCampfires = null;
     this._storyRuins = null;
@@ -7817,6 +8166,7 @@ export class WorldMap {
       '_caravelHullGeo', '_caravelTrimGeo', '_caravelSailGeo', '_guardZoneGeo',
       '_magmaHaloGeo', '_waterReflGeo',
       '_seaStackRockGeo', '_seaStackCapGeo', '_seaStackFoamGeo',
+      '_signpostStoneGeo', '_signpostWoodGeo', '_signpostLanternGeo',
     ]) {
       if (this[k]) { this[k].dispose(); this[k] = null; }
     }
@@ -7831,6 +8181,9 @@ export class WorldMap {
     this._celebrationPool = [];
     this._celebrationCursor = 0;
     this._lastCelebrationBurst = null;
+    this._stepDustPool = [];
+    this._stepDustCursor = 0;
+    this._lastStepDust = null;
     this._prewarmGroup = null;
     this._hawkBodyMat = null;
     this._hawkWingMat = null;
@@ -9083,6 +9436,7 @@ export class WorldMap {
           sfx('move');
           if (this.dustPool) { this.spawnDust(this.heroMesh.position); this.spawnDust(this.heroMesh.position); }
           this.spawnStepRing(st.x, st.y);
+          this.spawnStepDust(st.x, st.y);
           // 野怪警戒圈拦截：踏入相邻格立即遭遇战，打赢后再拾取（见 onBattleEnd）
           const guard = this.guardAt(st.x, st.y);
           if (guard) {
@@ -9859,6 +10213,21 @@ export class WorldMap {
           sp.mesh.rotation.x = k * 5.0;
           sp.mesh.scale.setScalar(Math.max(0.15, 1.05 * (1 - k * 0.65)));
         }
+      }
+    }
+    // Wave 21：池化生态着色英雄马蹄扬尘更新（零每帧分配）
+    if (this._stepDustPool) {
+      for (const sd of this._stepDustPool) {
+        if (!sd.mesh.visible) continue;
+        sd.life -= dt;
+        if (sd.life <= 0) { sd.mesh.visible = false; continue; }
+        const k = 1 - sd.life / sd.maxLife;
+        const easeOut = 1 - (1 - k) * (1 - k);
+        sd.mesh.position.x += sd.vx * dt;
+        sd.mesh.position.y += sd.vy * dt * (1 - k * 0.45);
+        sd.mesh.position.z += sd.vz * dt;
+        sd.mesh.scale.setScalar(sd.startSc + (sd.endSc - sd.startSc) * easeOut);
+        sd.mat.opacity = sd.baseOp * Math.pow(1 - k, 1.35) * Math.min(1, k * 6.0);
       }
     }
     // 生态自适应环境微粒（随镜头当前生态区域与昼夜动态切换：翡翠山谷暖阳花粉/花瓣、东北黑龙巢穴上涌炽热余烬、黄昏/月夜林间萤火、高地飘雪）

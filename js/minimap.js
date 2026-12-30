@@ -1389,6 +1389,78 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     else if (e.dx === 1) { c.moveTo(x1 + off, y0); c.lineTo(x1 + off, y1); }
   }
   c.stroke();
+  // 4a) Wave 21：全屏战略沙盘外海专属古典海图罗盘恒向辐射线与手绘海波纹（严守 >=260px 且严格裁剪在纯海面区域，绝不触碰陆地/迷雾/地标）
+  let rhumbLinesDrawn = false;
+  let waveHatchesCount = 0;
+  if (Math.min(W, H) >= 260) {
+    c.save();
+    c.beginPath();
+    for (let x = 0; x < MAP.W; x++) {
+      for (let y = 0; y < MAP.H; y++) {
+        if (isWater(x, y)) {
+          c.rect(Math.floor(x * sx), Math.floor(y * sy), Math.ceil(sx), Math.ceil(sy));
+        }
+      }
+    }
+    c.clip();
+    const rcx0 = W - Math.max(22, s * 2.4), rcy0 = H - Math.max(22, s * 2.4);
+    const maxRay = Math.hypot(W, H);
+    // 16 方位古海图恒向辐射丝线（主 8 方位 0.12，次 8 方位 0.08，雅致通透）
+    c.strokeStyle = 'rgba(246, 224, 168, 0.11)';
+    c.lineWidth = 0.75;
+    c.beginPath();
+    for (let ri = 0; ri < 8; ri++) {
+      const ang = (ri / 8) * Math.PI * 2;
+      c.moveTo(rcx0, rcy0);
+      c.lineTo(rcx0 + Math.cos(ang) * maxRay, rcy0 + Math.sin(ang) * maxRay);
+    }
+    c.stroke();
+    c.strokeStyle = 'rgba(246, 224, 168, 0.08)';
+    c.lineWidth = 0.55;
+    c.beginPath();
+    for (let ri = 0; ri < 8; ri++) {
+      const ang = ((ri + 0.5) / 8) * Math.PI * 2;
+      c.moveTo(rcx0, rcy0);
+      c.lineTo(rcx0 + Math.cos(ang) * maxRay, rcy0 + Math.sin(ang) * maxRay);
+    }
+    c.stroke();
+    // 远海边缘微淡对称辅节点（西北外海）
+    const nwX = Math.max(24, s * 2.2), nwY = Math.max(24, s * 2.2);
+    c.strokeStyle = 'rgba(246, 224, 168, 0.085)';
+    c.lineWidth = 0.6;
+    c.beginPath();
+    for (let ri = 0; ri < 8; ri++) {
+      const ang = (ri / 8) * Math.PI * 2;
+      c.moveTo(nwX, nwY);
+      c.lineTo(nwX + Math.cos(ang) * maxRay * 0.65, nwY + Math.sin(ang) * maxRay * 0.65);
+    }
+    c.stroke();
+    rhumbLinesDrawn = true;
+
+    // 外海开阔洋面手绘古典海图微型双浪花纹（仅绘于距岸 >=2 格之深海区，零视觉噪点）
+    c.strokeStyle = 'rgba(232, 244, 255, 0.13)';
+    c.lineWidth = 0.85;
+    c.lineCap = 'round';
+    c.beginPath();
+    for (let x = 2; x < MAP.W - 2; x++) {
+      for (let y = 2; y < MAP.H - 2; y++) {
+        if (!isWater(x, y)) continue;
+        if (isLand(x - 1, y) || isLand(x + 1, y) || isLand(x, y - 1) || isLand(x, y + 1)) continue;
+        if (((x * 17 + y * 31) % 13) !== 0) continue;
+        const wx = (x + 0.5) * sx, wy = (y + 0.5) * sy;
+        // 避开左下比例尺与右下罗盘角
+        if ((wx < 104 && wy > H - 44) || (wx > W - 56 && wy > H - 56)) continue;
+        const wl = Math.max(4.0, s * 0.44);
+        const wh = Math.max(1.5, s * 0.16);
+        c.moveTo(wx - wl, wy);
+        c.quadraticCurveTo(wx - wl * 0.5, wy - wh, wx, wy);
+        c.quadraticCurveTo(wx + wl * 0.5, wy + wh, wx + wl, wy);
+        waveHatchesCount++;
+      }
+    }
+    c.stroke();
+    c.restore();
+  }
   // 4b) Wave 19：全屏战略沙盘典藏古墨虚线五大疆域省界（严格仅绘制在相邻两格皆为已探索陆地的跨疆域边界线上，绝不透雾、绝不跨海，连续合并线段保障虚线韵律丝滑）
   let frontierEdges = 0;
   let frontierRuns = 0;
@@ -1693,6 +1765,8 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     }
     const compRcx = W - Math.max(22, s * 2.4), compRcy = H - Math.max(22, s * 2.4);
     avoidPts.push({ x: compRcx, y: compRcy, rx: Math.max(30, s * 2.6), ry: Math.max(30, s * 2.6), w: 140 });
+    // 避让左下角古海图比例尺铭牌区域
+    avoidPts.push({ x: 54, y: H - 22, rx: 48, ry: 20, w: 130 });
 
     const fontSize = Math.round(Math.max(10, Math.min(13, W * 0.0245)));
     c.save();
@@ -1827,6 +1901,49 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   drawStar4(c, rcx, rcy, rOut, rOut * 0.24);
   c.fillStyle = 'rgba(246, 220, 152, 0.40)';
   c.fill();
+  // 7b) Wave 21：全屏战略沙盘左下角典藏羊皮纸制图比例尺（10 LEAGUES / 十里王道，严守 >=260px 且安全避让右下罗盘与西南城堡）
+  let scaleBarDrawn = false;
+  if (Math.min(W, H) >= 260) {
+    const sbW = Math.round(Math.max(60, Math.min(84, s * 5.8)));
+    const sbPadX = 13;
+    const sbY = H - 15.5;
+    const pillX = sbPadX - 4, pillY = sbY - 17, pillW = sbW + 8, pillH = 23;
+    c.save();
+    drawRoundedRectPath(c, pillX, pillY, pillW, pillH, 3.5);
+    c.fillStyle = 'rgba(10, 14, 24, 0.54)';
+    c.fill();
+    c.strokeStyle = 'rgba(243, 203, 104, 0.36)';
+    c.lineWidth = 0.75;
+    c.stroke();
+
+    // 4 段黑白鎏金交替测绘比例尺条
+    const segs = 4;
+    const segW = sbW / segs;
+    const barH = 3.2;
+    for (let si = 0; si < segs; si++) {
+      c.fillStyle = (si % 2 === 0) ? 'rgba(243, 203, 104, 0.84)' : 'rgba(24, 20, 16, 0.82)';
+      c.fillRect(sbPadX + si * segW, sbY - barH * 0.5, segW, barH);
+    }
+    c.strokeStyle = 'rgba(246, 224, 168, 0.78)';
+    c.lineWidth = 0.8;
+    c.strokeRect(sbPadX, sbY - barH * 0.5, sbW, barH);
+    c.beginPath();
+    c.moveTo(sbPadX, sbY - 4.2); c.lineTo(sbPadX, sbY + 2.2);
+    c.moveTo(sbPadX + sbW * 0.5, sbY - 3.2); c.lineTo(sbPadX + sbW * 0.5, sbY + 1.8);
+    c.moveTo(sbPadX + sbW, sbY - 4.2); c.lineTo(sbPadX + sbW, sbY + 2.2);
+    c.stroke();
+
+    const sbLabel = getLang() === 'en' ? '10 LEAGUES' : '十里王道';
+    c.font = '600 8.5px Georgia, "Songti SC", "SimSun", serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = 'rgba(8, 8, 10, 0.86)';
+    c.fillText(sbLabel, sbPadX + sbW * 0.5 + 0.6, sbY - 9.4);
+    c.fillStyle = '#f6e2b0';
+    c.fillText(sbLabel, sbPadX + sbW * 0.5, sbY - 10.0);
+    c.restore();
+    scaleBarDrawn = true;
+  }
   c.restore();
-  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, routeFlagDrawn, hoverReticleDrawn, frontierEdges, frontierRuns, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, routeFlagDrawn, hoverReticleDrawn, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, scaleBarDrawn, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
