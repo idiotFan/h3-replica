@@ -304,9 +304,9 @@ const RAW = {
 
   undo:
     `<defs><linearGradient id="ic-un-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fffef2"/><stop offset="52%" stop-color="#fde047"/><stop offset="100%" stop-color="#b45309"/></linearGradient></defs>` +
-    `<path d="M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>` +
-    `<path d="M8.2 7.8L5.2 10.8" stroke="#ffffff" stroke-opacity=".76" stroke-width="0.85" stroke-linecap="round"/>` +
-    `<circle cx="13.2" cy="22" r="1.05" fill="url(#ic-un-g)"/>`,
+    `<path d="M9 6.2L4 11.2l5 5M4 11.2h11a5 5 0 010 10h-2" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<path d="M8.2 7.0L5.2 10.0" stroke="#ffffff" stroke-opacity=".76" stroke-width="0.85" stroke-linecap="round"/>` +
+    `<circle cx="13.2" cy="21.2" r="1.05" fill="url(#ic-un-g)"/>`,
 
   quest:
     `<defs>` +
@@ -342,9 +342,9 @@ const RAW = {
       `<radialGradient id="ic-ey-i" cx="38%" cy="34%" r="66%"><stop offset="0%" stop-color="#ffffff"/><stop offset="42%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#1e40af"/></radialGradient>` +
       `<linearGradient id="ic-ey-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fffef2"/><stop offset="46%" stop-color="#f5c542"/><stop offset="100%" stop-color="#78350f"/></linearGradient>` +
     `</defs>` +
-    `<path d="M2 12s3.8-6.6 10-6.6S22 12 22 12s-3.8 6.6-10 6.6S2 12 2 12z" fill="#fef3c7" fill-opacity=".28" stroke="url(#ic-ey-rim)" stroke-width="1.6" stroke-linejoin="round"/>` +
-    `<path d="M5.4 9.8A10.2 10.2 0 0112.4 7.0" fill="none" stroke="#ffffff" stroke-opacity=".84" stroke-width="0.85" stroke-linecap="round"/>` +
-    `<circle cx="12" cy="12" r="3.7" fill="url(#ic-ey-i)" stroke="url(#ic-ey-rim)" stroke-width="1.15"/>` +
+    `<path d="M2.4 12s3.6-6.4 9.6-6.4S21.6 12 21.6 12s-3.6 6.4-9.6 6.4S2.4 12 2.4 12z" fill="#fef3c7" fill-opacity=".28" stroke="url(#ic-ey-rim)" stroke-width="1.55" stroke-linejoin="round"/>` +
+    `<path d="M5.6 9.8A10.0 10.0 0 0112.4 7.1" fill="none" stroke="#ffffff" stroke-opacity=".86" stroke-width="0.85" stroke-linecap="round"/>` +
+    `<circle cx="12" cy="12" r="3.65" fill="url(#ic-ey-i)" stroke="url(#ic-ey-rim)" stroke-width="1.15"/>` +
     `<circle cx="12" cy="12" r="1.4" fill="#0f172a"/><circle cx="10.8" cy="10.8" r="0.78" fill="#ffffff"/>`,
 };
 
@@ -366,5 +366,5 @@ function scopeIconDefs(svgStr) {
  */
 export function icon(name, size = 16, cls = '') {
   const body = scopeIconDefs(RAW[name] || RAW.star);
-  return `<svg class="ico ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+  return `<svg class="ico ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true">${body}</svg>`;
 }
