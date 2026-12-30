@@ -155,10 +155,18 @@ async function main() {
 
   console.log('== 7. 读档 ==');
   await send('Page.navigate', { url: 'http://localhost:8000/' });
-  await sleep(4000);
+  for (let i = 0; i < 60; i++) {
+    const ok = await evl(`(() => { const b = document.getElementById('btn-continue-save'); return !!b && !b.classList.contains('hidden') && !b.disabled; })()`);
+    if (ok) break;
+    await sleep(250);
+  }
   check('继续按钮出现', await evl(`!document.getElementById('btn-continue-save').classList.contains('hidden')`));
   await evl(`document.getElementById('btn-continue-save').click()`);
-  await sleep(4000);
+  for (let i = 0; i < 60; i++) {
+    const loaded = await evl(`(() => { return typeof __game !== 'undefined' && __game.state?.day === ${savedDay} && __game.world?.objects?.size > 10; })()`);
+    if (loaded) break;
+    await sleep(250);
+  }
   check('读档后天数正确', await evl(`__game.state.day === ${savedDay}`), 'day=' + await evl(`__game.state.day`));
   check('读档后英雄位置正确', await evl(`(() => { const s = __game.readSave(); return __game.world.hero.x === s.world.hero.x && __game.world.hero.y === s.world.hero.y; })()`));
   check('读档后对象数量一致', await evl(`(() => { const s = __game.readSave(); return __game.world.objects.size === s.world.objects.length; })()`), 'actual=' + await evl(`__game.world.objects.size`));
