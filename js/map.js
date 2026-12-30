@@ -1212,7 +1212,10 @@ export class WorldMap {
     this._pierHaloMat = null;        // Wave 38：港湾木码头渔灯黄昏/夜间有机烛火摇曳暖光晕
     this._pierHaloMesh = null;
     this._crossroadSignposts = [];   // Wave 21：皇家驿道岔口石座木质指路灯标
-    this._harborBuoys = [];          // Wave 22：开阔港湾航道浮标与黄昏/夜航琥珀航灯
+    this._harborBuoys = [];          // Wave 22/49：开阔港湾航道浮标与 1.85 rad/s 海浪涌升及黄昏/夜航琥珀航灯呼吸
+    this._buoyWaveSync = null;
+    this._foliageWindUniforms = null; // Wave 49：全岛统一季风树冠微摇共享 GPU 统一变量（零每帧分配，+0/+0 GPU）
+    this._foliageWindSync = null;
     this._enemyThreatRings = [];     // Wave 22：敌方领主 8 格临近赤琥珀威胁共鸣光环池
     this._enemyThreatCount = 0;
     this._sleepLanternRings = [];    // Wave 39：休整/驻防副英雄脚下暖琥珀营灯静谧光环池（复用共享 _readyRingGeo -> +0/+0 GPU）
@@ -1891,11 +1894,10 @@ export class WorldMap {
         this._signpostHaloMat.opacity = showSpHalo ? clamp(duskGlow * 0.48 * spFlick, 0, 0.54) : 0;
       }
     }
-    // Wave 22：同步港湾航道浮标黄昏/夜航暖琥珀光晕（白昼零过绘，入暮与夜晚温柔泛光）
+    // Wave 22/49：同步港湾航道浮标黄昏/夜航暖琥珀光晕基态（60 FPS 逐标呼吸与航灯辉度由 update() 细化驱动，白昼零过绘）
     if (this._buoyHaloMat && this._harborBuoys && this._harborBuoys.length) {
       const showBuoyHalo = duskGlow > 0.04;
-      const bFlick = 0.91 + Math.sin(this.time * 4.6 + 0.7) * 0.06 + Math.sin(this.time * 8.4) * 0.03;
-      this._buoyHaloMat.opacity = showBuoyHalo ? clamp(duskGlow * 0.52 * bFlick, 0, 0.58) : 0;
+      this._buoyHaloMat.opacity = showBuoyHalo ? clamp(duskGlow * 0.50, 0, 0.66) : 0;
       for (let bi = 0; bi < this._harborBuoys.length; bi++) {
         this._harborBuoys[bi].halo.visible = showBuoyHalo;
       }
@@ -2469,9 +2471,10 @@ export class WorldMap {
       }
     }
     const dummy = new THREE.Object3D();
+    const tuftMat = this._applyFoliageWindSway(new THREE.MeshLambertMaterial({ color: 0x7cd466 }), 0.028, 0.35);
     const tuft = new THREE.InstancedMesh(
       new THREE.ConeGeometry(0.075, 0.20, 4),
-      new THREE.MeshLambertMaterial({ color: 0x7cd466 }), grassSpots.length * 2);
+      tuftMat, grassSpots.length * 2);
     let i = 0;
     const tuftColor = new THREE.Color();
     const tuftTileOf = new Int32Array(grassSpots.length * 2 * 2);   // 每格 2 株
@@ -2494,7 +2497,7 @@ export class WorldMap {
     this._veg = this._veg || [];
     this._veg.push({ meshes: [tuft], tileOf: tuftTileOf, base: [tuft.instanceMatrix.array.slice()] });
     // 野花（柔和暖奶油与淡彩，避免黄昏/夜间触发泛光变白点）
-    const flowerMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.16 });
+    const flowerMat = this._applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.16 }), 0.032, 0.85);
     const flower = new THREE.InstancedMesh(
       new THREE.SphereGeometry(0.068, 6, 5),
       flowerMat, flowerSpots.length);
@@ -4902,6 +4905,62 @@ export class WorldMap {
     return true;
   }
 
+  /** Wave 49：零分配、零显存增量的植被/树冠/草簇 GPU 空间行进风浪微摇着色器挂钩（严格乘以 wAlive 严守 _veg 迷雾零泄漏，共享 customProgramCacheKey） */
+  _applyFoliageWindSway(mat, amp = 0.036, phase = 0.0) {
+    if (!mat) return mat;
+    if (!this._foliageWindUniforms) {
+      this._foliageWindUniforms = {
+        uWindTime: { value: 0 },
+        uWindDir: { value: new THREE.Vector2(Math.cos(0.36), Math.sin(0.36)) },
+        uWindGust: { value: 1.0 },
+      };
+      this._foliageWindGpuCount = 0;
+    }
+    const sharedU = this._foliageWindUniforms;
+    mat.userData.foliageWindSway = { amp, phase };
+    mat.customProgramCacheKey = () => 'foliage-wind-sway-v1';
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uWindTime = sharedU.uWindTime;
+      shader.uniforms.uWindDir = sharedU.uWindDir;
+      shader.uniforms.uWindGust = sharedU.uWindGust;
+      shader.uniforms.uWindAmp = { value: amp };
+      shader.uniforms.uWindPhase = { value: phase };
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          uniform float uWindTime;
+          uniform vec2 uWindDir;
+          uniform float uWindGust;
+          uniform float uWindAmp;
+          uniform float uWindPhase;`
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          #ifdef USE_INSTANCING
+            vec3 wColX = instanceMatrix[0].xyz;
+            vec3 wColZ = instanceMatrix[2].xyz;
+            float wSc = length(wColX);
+            float wAlive = step(0.001, wSc);
+            vec3 wOrig = instanceMatrix[3].xyz;
+            float wHash = fract(sin(dot(wOrig.xz, vec2(12.9898, 78.233))) * 43758.5453);
+            float wWave = uWindTime * 1.65 - dot(wOrig.xz, uWindDir) * 0.28 + uWindPhase + wHash * 1.9;
+            float wMain = (sin(wWave) * 0.72 + sin(wWave * 2.15 + 0.65) * 0.28) * uWindGust;
+            float wFlut = cos(wWave * 1.43 + position.y * 2.2) * 0.28 * uWindGust;
+            float wHeight = clamp(position.y + 0.42, 0.12, 1.35);
+            vec2 wDisp = (uWindDir * wMain + vec2(-uWindDir.y, uWindDir.x) * wFlut) * uWindAmp * wHeight * wAlive;
+            float wInvSc = wAlive / max(wSc, 0.001);
+            float wInvSc2 = wInvSc * wInvSc;
+            transformed.x += dot(wDisp, wColX.xz) * wInvSc2;
+            transformed.z += dot(wDisp, wColZ.xz) * wInvSc2;
+          #endif`
+        );
+    };
+    this._foliageWindGpuCount = (this._foliageWindGpuCount || 0) + 1;
+    return mat;
+  }
+
   buildVegetation() {
     // Wave 5 商业级生态植被系统：
     // 1) 四层错角雕塑针叶古松 + 2) 四簇不对称绘本阔叶橡树 + 3) 焦土/龙巢焦枯枯木与炽热余烬玄武岩簇
@@ -4950,6 +5009,7 @@ export class WorldMap {
     this._veg = this._veg || [];
     this._windSwayMeshes = [];
     this._volcanicEmberMats = [];
+    const applyFoliageWindSway = (mat, amp, phase) => this._applyFoliageWindSway(mat, amp, phase);
     // 精准贴地采样辅助：将随机偏心坐标贴合 2× 细分坡面高度，临海防滑出岸坡悬浮在水面上
     const groundAt = (x, y, ox, oz) => {
       const w = this.tileWorld(x, y);
@@ -4968,10 +5028,10 @@ export class WorldMap {
     if (pineSpots.length) {
       const nP = pineSpots.length;
       const trunkMat = new THREE.MeshStandardMaterial({ color: 0x52351e, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.35 });
-      const pineMat1 = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.35 });
-      const pineMat2 = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.35 });
-      const pineMat3 = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.35 });
-      const pineMat4 = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.35 });
+      const pineMat1 = applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.35 }), 0.018, 0.0);
+      const pineMat2 = applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.35 }), 0.030, 0.45);
+      const pineMat3 = applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.35 }), 0.044, 0.90);
+      const pineMat4 = applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.35 }), 0.058, 1.35);
       const trunk  = new THREE.InstancedMesh(makeGnarledTrunkGeo(0.072, 0.178, 0.84, 7, 0.30), trunkMat, nP);
       const crown1 = new THREE.InstancedMesh(makeSculptedPineTierGeo(0.75, 0.78, 7), pineMat1, nP);
       const crown2 = new THREE.InstancedMesh(makeSculptedPineTierGeo(0.60, 0.74, 7), pineMat2, nP);
@@ -5066,19 +5126,19 @@ export class WorldMap {
       );
       const oLobeShadow = new THREE.InstancedMesh(
         makeSculptedCanopyLobeGeo(0.54),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.34 }), nO
+        applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.34 }), 0.020, 0.20), nO
       );
       const oLobeMain = new THREE.InstancedMesh(
         makeSculptedCanopyLobeGeo(0.45),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.02, envMapIntensity: 0.35 }), nO
+        applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.02, envMapIntensity: 0.35 }), 0.032, 0.65), nO
       );
       const oLobeSide = new THREE.InstancedMesh(
         makeSculptedCanopyLobeGeo(0.39),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.02, envMapIntensity: 0.35 }), nO
+        applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.02, envMapIntensity: 0.35 }), 0.038, 1.15), nO
       );
       const oLobeSun = new THREE.InstancedMesh(
         makeSculptedCanopyLobeGeo(0.36),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.84, metalness: 0.02, envMapIntensity: 0.36 }), nO
+        applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.84, metalness: 0.02, envMapIntensity: 0.36 }), 0.052, 1.60), nO
       );
       oTrunk.castShadow = oLobeShadow.castShadow = oLobeMain.castShadow = oLobeSide.castShadow = oLobeSun.castShadow = true;
       const oc1 = new THREE.Color(), oc2 = new THREE.Color(), oc3 = new THREE.Color(), oc4 = new THREE.Color();
@@ -5176,7 +5236,7 @@ export class WorldMap {
     if (deadwoodSpots.length) {
       const nD = deadwoodSpots.length;
       const charredMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.04, envMapIntensity: 0.34 });
-      const branchMat  = new THREE.MeshStandardMaterial({ color: 0x453732, roughness: 0.91, metalness: 0.04, envMapIntensity: 0.34 });
+      const branchMat  = applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0x453732, roughness: 0.91, metalness: 0.04, envMapIntensity: 0.34 }), 0.016, 1.15);
       const cinderMat  = new THREE.MeshStandardMaterial({ color: 0xff7b24, emissive: 0xff3b08, emissiveIntensity: 0.95, roughness: 0.38, metalness: 0.05 });
       this._volcanicEmberMats.push(cinderMat);
       const dwTrunk   = new THREE.InstancedMesh(makeCharredDeadwoodGeo(0.055, 0.195, 1.38), charredMat, nD);
@@ -5764,7 +5824,7 @@ export class WorldMap {
       const nRe = reedSpots.length;
       const reedMesh = new THREE.InstancedMesh(
         new THREE.ConeGeometry(0.055, 0.44, 4),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.02, envMapIntensity: 0.30 }), nRe
+        applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.02, envMapIntensity: 0.30 }), 0.052, 0.60), nRe
       );
       const rc = new THREE.Color();
       const rTileOf = new Int32Array(nRe * 2);
@@ -6684,11 +6744,14 @@ export class WorldMap {
       grp.visible = false;
       this.scene.add(grp);
       this._harborBuoys.push({
-        grp, halo, x: c.x, y: c.y,
+        grp, halo, lantern, x: c.x, y: c.y,
         anchorTx: c.anchorTx, anchorTy: c.anchorTy,
         baseY: WATER_Y,
         phase: rand(0, Math.PI * 2),
         yaw: grp.rotation.y,
+        lastHeave: 0,
+        lastTilt: 0,
+        lastBeaconBreath: 0,
       });
     }
   }
@@ -11767,6 +11830,10 @@ export class WorldMap {
     this._harborBuoys = null;
     this._buoyLanternMat = null;
     this._buoyHaloMat = null;
+    this._buoyWaveSync = null;
+    this._foliageWindUniforms = null;
+    this._foliageWindSync = null;
+    this._foliageWindGpuCount = 0;
     this._coveCaustics = null;
     this._coveCausticMat = null;
     this._coveCausticHarmony = null;
@@ -13882,14 +13949,6 @@ export class WorldMap {
         this._queuedGoalMesh.visible = false;
       }
     }
-    // 轻盈林风律动（树冠分层摇曳 + 海岸芦苇轻摆，零逐实例开销且绝不干扰迷雾隐藏矩阵）
-    if (this._windSwayMeshes) {
-      for (const ws of this._windSwayMeshes) {
-        const a = this.time * ws.speed + ws.phase;
-        ws.mesh.position.x = Math.sin(a) * ws.amp;
-        ws.mesh.position.z = Math.cos(a * 0.77) * ws.amp * 0.52;
-      }
-    }
     if (this._lavaEmberMat || (this._volcanicEmberMats && this._volcanicEmberMats.length)) {
       const ph = ((this.dayTime || 0) / DAY_LEN) % 1;
       const nightGlow = (ph < 0.22 || ph > 0.80) ? 1 : (ph < 0.30 ? (0.30 - ph) / 0.08 : (ph > 0.72 ? (ph - 0.72) / 0.08 : 0));
@@ -13951,6 +14010,30 @@ export class WorldMap {
       this._windState.dirAngle = windDirAngle;
       this._windState.dirX = windDirX;
       this._windState.dirZ = windDirZ;
+    }
+    // Wave 49：全岛林风微摇同步统一季风向量（GPU 逐树空间行进风浪 + 轻量冠层微幅共振，零每帧分配，绝不干扰 _veg 迷雾矩阵）
+    if (this._foliageWindUniforms) {
+      this._foliageWindUniforms.uWindTime.value = this.time;
+      this._foliageWindUniforms.uWindDir.value.set(windDirX, windDirZ);
+      this._foliageWindUniforms.uWindGust.value = windGust;
+    }
+    if (this._windSwayMeshes && this._windSwayMeshes.length) {
+      for (let wi = 0; wi < this._windSwayMeshes.length; wi++) {
+        const ws = this._windSwayMeshes[wi];
+        const a = this.time * ws.speed + ws.phase;
+        const along = (Math.sin(a) * 0.72 + Math.sin(a * 1.92 + 0.5) * 0.28) * ws.amp * 0.48 * windGust;
+        const cross = Math.cos(a * 0.83 + ws.phase) * ws.amp * 0.22 * windGust;
+        ws.mesh.position.x = windDirX * along - windDirZ * cross;
+        ws.mesh.position.z = windDirZ * along + windDirX * cross;
+      }
+      if (!this._foliageWindSync) this._foliageWindSync = { meshCount: 0, gpuShaderCount: 0, gust: 1, dirAngle: 0, dirX: 1, dirZ: 0, uTime: 0 };
+      this._foliageWindSync.meshCount = this._windSwayMeshes.length;
+      this._foliageWindSync.gpuShaderCount = this._foliageWindGpuCount || 0;
+      this._foliageWindSync.gust = +windGust.toFixed(3);
+      this._foliageWindSync.dirAngle = +windDirAngle.toFixed(3);
+      this._foliageWindSync.dirX = +windDirX.toFixed(3);
+      this._foliageWindSync.dirZ = +windDirZ.toFixed(3);
+      this._foliageWindSync.uTime = +this.time.toFixed(3);
     }
     if (this._signpostBannerMeta) {
       const { vegGroup, meshIndex, items } = this._signpostBannerMeta;
@@ -14098,20 +14181,63 @@ export class WorldMap {
         }
       }
     }
-    // Wave 22：港湾航道浮标随海浪轻柔起伏倾摇（零每帧分配，严格锚定近岸探索态进行迷雾门控）
+    // Wave 22/49：港湾航道浮标严格同步 1.85 rad/s 海岸涌浪节拍（相位错落波浪起伏 + 季风微倾 + 黄昏/夜航暖琥珀航灯 60 FPS 呼吸，零每帧分配与零迷雾泄漏）
     if (this._harborBuoys && this._harborBuoys.length) {
+      const buoyDuskK = clamp(this._duskGlow ?? 0, 0, 1);
+      const showBuoyBeacon = buoyDuskK > 0.04;
+      const windRockK = 0.86 + (windGust - 0.74) * 0.36;
+      const globalBreath = 0.5 + 0.5 * Math.sin(this.time * 2.4);
+      let visCount = 0;
+      let heaveSum = 0;
+      let maxTilt = 0;
       for (let bi = 0; bi < this._harborBuoys.length; bi++) {
         const b = this._harborBuoys[bi];
         const expl = this.showcaseMode || !this.explored || !!(this.explored[b.anchorTx]?.[b.anchorTy]);
         b.grp.visible = expl;
         if (!expl) continue;
-        const tB = this.time * 1.55 + b.phase;
-        const bobY = Math.sin(tB) * 0.065 + Math.cos(tB * 0.65) * 0.02;
-        const pitch = Math.cos(tB * 0.82) * 0.085;
-        const roll = Math.sin(tB * 0.74 + 1.1) * 0.105;
+        visCount++;
+        const swell = this.time * 1.85 + b.phase + b.x * 0.36 + b.y * 0.28;
+        const bobY = Math.sin(swell) * 0.072 + Math.cos(swell * 0.58 + 0.4) * 0.024;
+        const pitch = Math.cos(swell * 0.92) * 0.095 * windRockK;
+        const roll = Math.sin(swell * 0.86 + 1.05) * 0.118 * windRockK;
         b.grp.position.y = b.baseY + bobY;
-        b.grp.rotation.set(pitch, b.yaw + Math.sin(tB * 0.32) * 0.10, roll);
+        b.grp.rotation.set(pitch, b.yaw + Math.sin(swell * 0.35) * 0.11, roll);
+        b.lastHeave = +bobY.toFixed(4);
+        b.lastTilt = +Math.hypot(pitch, roll).toFixed(4);
+        heaveSum += bobY;
+        if (b.lastTilt > maxTilt) maxTilt = b.lastTilt;
+        if (b.halo) {
+          b.halo.visible = showBuoyBeacon;
+          if (showBuoyBeacon) {
+            const bPulse = clamp(0.5 + 0.44 * Math.sin(this.time * 2.4 + b.phase * 1.7) + 0.10 * Math.sin(this.time * 5.8 + b.phase * 3.1), 0, 1);
+            b.halo.scale.setScalar(1.06 + bPulse * 0.40);
+            b.lastBeaconBreath = +bPulse.toFixed(3);
+          } else {
+            b.lastBeaconBreath = 0;
+          }
+        }
       }
+      const haloOp = showBuoyBeacon ? clamp(buoyDuskK * (0.44 + 0.18 * globalBreath), 0, 0.66) : 0;
+      const lanternEm = showBuoyBeacon ? (0.68 + buoyDuskK * (1.28 + 0.42 * (0.5 + 0.5 * Math.sin(this.time * 2.4 + 0.5)))) : 0.45;
+      if (this._buoyHaloMat) {
+        this._buoyHaloMat.opacity = haloOp;
+        const nightMix = clamp(((this._surfHarmony?.nightAmt) ?? 0), 0, 1);
+        this._buoyHaloMat.color.copy(this._cA.setHex(0xffb84d)).lerp(this._cB.setHex(0xffcf6e), nightMix);
+      }
+      if (this._buoyLanternMat) {
+        this._buoyLanternMat.emissiveIntensity = lanternEm;
+      }
+      if (!this._buoyWaveSync) {
+        this._buoyWaveSync = { count: 0, visibleCount: 0, swellOmega: 1.85, avgHeave: 0, maxTilt: 0, beaconActive: false, lanternEmissive: 0.45, haloOpacity: 0 };
+      }
+      this._buoyWaveSync.count = this._harborBuoys.length;
+      this._buoyWaveSync.visibleCount = visCount;
+      this._buoyWaveSync.swellOmega = 1.85;
+      this._buoyWaveSync.avgHeave = visCount ? +(heaveSum / visCount).toFixed(4) : 0;
+      this._buoyWaveSync.maxTilt = +maxTilt.toFixed(4);
+      this._buoyWaveSync.beaconActive = showBuoyBeacon;
+      this._buoyWaveSync.lanternEmissive = +lanternEm.toFixed(3);
+      this._buoyWaveSync.haloOpacity = +haloOp.toFixed(3);
     }
     // Wave 36：浅海湾水光焦散与月夜银蓝微波步进（严格锚定相邻干岸格执行迷雾门控，零每帧分配）
     if (this._coveCausticMat?.uniforms?.uTime) {
