@@ -798,44 +798,53 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
 
   const wallMat = matL(0xffffff, {
     map: stoneTex, bumpMap: stoneBump, bumpScale: 0.044, roughness: 0.85, metalness: 0.04,
-    emissive: enemy ? 0x181420 : 0x080706, emissiveIntensity: enemy ? 0.22 : 0.06, envMapIntensity: 0.42,
+    emissive: enemy ? 0x3b354a : 0x1e1b18, emissiveIntensity: enemy ? 0.48 : 0.24, envMapIntensity: 0.42,
   });
-  const trimMat = matL(enemy ? 0xa097a8 : 0xcbc0ac, {
+  const trimMat = matL(enemy ? 0xa49bac : 0xcbc0ac, {
     roughness: 0.72, metalness: enemy ? 0.08 : 0.05,
-    emissive: enemy ? 0x1a1522 : 0x090806, emissiveIntensity: enemy ? 0.20 : 0.06, envMapIntensity: 0.42,
+    emissive: enemy ? 0x3e384e : 0x201d18, emissiveIntensity: enemy ? 0.46 : 0.24, envMapIntensity: 0.42,
   });
-  const plinthMat = matL(enemy ? 0xb6aeb9 : 0xd8d0c2, {
+  const plinthMat = matL(enemy ? 0xb8b0bc : 0xd8d0c2, {
     map: stoneTex, bumpMap: stoneBump, bumpScale: 0.035, roughness: 0.86, metalness: 0.04,
-    emissive: enemy ? 0x15111a : 0x070605, emissiveIntensity: enemy ? 0.18 : 0.05, envMapIntensity: 0.40,
+    emissive: enemy ? 0x383246 : 0x1c1916, emissiveIntensity: enemy ? 0.44 : 0.22, envMapIntensity: 0.40,
   });
-  const cobbleMat = matL(0xffffff, { map: cobbleTex, bumpMap: stoneBump, bumpScale: 0.022, roughness: 0.88, metalness: 0.03, envMapIntensity: 0.38 });
+  const cobbleMat = matL(0xffffff, {
+    map: cobbleTex, bumpMap: stoneBump, bumpScale: 0.022, roughness: 0.88, metalness: 0.03,
+    emissive: enemy ? 0x342e40 : 0x241e18, emissiveIntensity: enemy ? 0.44 : 0.24, envMapIntensity: 0.38,
+  });
   const roofMat = matL(0xffffff, {
     map: roofTex, roughness: 0.54, metalness: 0.14,
-    emissive: enemy ? 0x2c0d14 : 0x0b1a36, emissiveIntensity: enemy ? 0.26 : 0.10, envMapIntensity: 0.42,
+    emissive: enemy ? 0x4e1a24 : 0x182e58, emissiveIntensity: enemy ? 0.46 : 0.28, envMapIntensity: 0.42,
   });
   const goldMat = matL(enemy ? 0xe4ad50 : 0xf8d25a, {
     roughness: enemy ? 0.27 : 0.25, metalness: enemy ? 0.68 : 0.70,
     emissive: enemy ? 0x64360a : 0x725000, emissiveIntensity: enemy ? 0.28 : 0.26, envMapIntensity: 0.45,
   });
-  const woodMat = matL(0xffffff, { map: woodTex, roughness: 0.82, metalness: 0.04, emissive: 0x140d06, emissiveIntensity: 0.12, envMapIntensity: 0.40 });
+  const woodMat = matL(0xffffff, { map: woodTex, roughness: 0.82, metalness: 0.04, emissive: 0x2e1e10, emissiveIntensity: 0.30, envMapIntensity: 0.40 });
   // 城门洞内景带温暖庭院炉火/敌方锻炉炽红映光，凸显铁闸门剪影与金属对比且杜绝低角度暗压
   const vaultDarkMat = matL(enemy ? 0x70362c : 0x5f462e, {
     emissive: enemy ? 0x922614 : 0x58320e, emissiveIntensity: enemy ? 0.64 : 0.50,
     roughness: 0.84, metalness: 0.06, envMapIntensity: 0.38,
   });
   const ironMat = matL(enemy ? 0x748094 : 0x8492a6, {
-    roughness: 0.34, metalness: 0.62, emissive: 0x1c2432, emissiveIntensity: 0.22, envMapIntensity: 0.45,
+    roughness: 0.34, metalness: 0.62, emissive: 0x283244, emissiveIntensity: 0.32, envMapIntensity: 0.45,
   });
   const darkIronMat = matL(0x707d92, {
-    roughness: 0.35, metalness: 0.56, emissive: 0x202838, emissiveIntensity: 0.34, envMapIntensity: 0.45,
+    roughness: 0.35, metalness: 0.56, emissive: 0x303a4e, emissiveIntensity: 0.44, envMapIntensity: 0.45,
   });
   const rodMat = enemy ? darkIronMat : goldMat;
   const bannerMat = matL(enemy ? 0xcb3236 : 0x2b6fe8, {
     side: THREE.DoubleSide, roughness: 0.64, metalness: 0.05,
-    emissive: enemy ? 0x360b0e : 0x0a183a, emissiveIntensity: enemy ? 0.24 : 0.12, envMapIntensity: 0.42,
+    emissive: enemy ? 0x360b0e : 0x0a183a, emissiveIntensity: enemy ? 0.28 : 0.16, envMapIntensity: 0.42,
   });
-  const tapestryMat = matL(0xffffff, { map: tapestryTex, side: THREE.DoubleSide, roughness: 0.72, metalness: 0.08, envMapIntensity: 0.42 });
-  const marbleMat = matL(enemy ? 0xbfb7be : 0xded7c8, { bumpMap: stoneBump, bumpScale: 0.015, roughness: 0.58, metalness: 0.08, envMapIntensity: 0.44 });
+  const tapestryMat = matL(0xffffff, {
+    map: tapestryTex, side: THREE.DoubleSide, roughness: 0.72, metalness: 0.08,
+    emissive: enemy ? 0x3c1620 : 0x162a58, emissiveIntensity: enemy ? 0.42 : 0.24, envMapIntensity: 0.42,
+  });
+  const marbleMat = matL(enemy ? 0xbfb7be : 0xded7c8, {
+    bumpMap: stoneBump, bumpScale: 0.015, roughness: 0.58, metalness: 0.08,
+    emissive: enemy ? 0x3c3644 : 0x22201c, emissiveIntensity: enemy ? 0.42 : 0.22, envMapIntensity: 0.44,
+  });
   const winMat = enemy
     ? matL(0xff7240, { emissive: 0xe62c18, emissiveIntensity: 0.94, roughness: 0.30, envMapIntensity: 0.44 })
     : matL(0xffe182, { emissive: 0xffaa2c, emissiveIntensity: 0.62, roughness: 0.35, envMapIntensity: 0.44 });
@@ -1502,7 +1511,7 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
   // 8) 魔法塔升级里程碑（Mage Guild II 紫色星界尖塔 + 悬浮蓝宝奥术晶球与鎏金星盘环 -> Mage Guild III 大法师观测塔！）
   if (hasMage2) {
     const mx = -0.84, mz = -0.74;
-    const mageRoofMat = matL(0xffffff, { map: getRoofTexture('#5c2c96'), roughness: 0.50, metalness: 0.18, envMapIntensity: 0.44 });
+    const mageRoofMat = matL(0xffffff, { map: getRoofTexture('#5c2c96'), roughness: 0.50, metalness: 0.18, emissive: 0x321c56, emissiveIntensity: 0.40, envMapIntensity: 0.44 });
     const crystalMat = matL(0xd8b4fe, { emissive: 0xa855f7, emissiveIntensity: 1.05, envMapIntensity: 0.45 });
     const sapphireOrbMat = matL(0x7dd3fc, { emissive: 0x38bdf8, emissiveIntensity: 1.18, roughness: 0.22, metalness: 0.18, envMapIntensity: 0.45 });
     const mHeight = hasMage3 ? 3.15 : 2.55;
@@ -1635,8 +1644,8 @@ export function makeLandmarkMesh(kind) {
   const stoneMat = matL(0xffffff, { map: stoneTex, bumpMap: stoneBump, bumpScale: 0.036, roughness: 0.85, metalness: 0.04, emissive: 0x161412, emissiveIntensity: 0.18, envMapIntensity: 0.42 });
   const trimMat = matL(0xc7bca8, { roughness: 0.76, metalness: 0.06, emissive: 0x161412, emissiveIntensity: 0.16, envMapIntensity: 0.42 });
   const marbleMat = matL(0xd8d1c2, { bumpMap: stoneBump, bumpScale: 0.016, roughness: 0.60, metalness: 0.08, emissive: 0x161514, emissiveIntensity: 0.12, envMapIntensity: 0.44 });
-  const woodMat = matL(0xffffff, { map: woodTex, roughness: 0.82, metalness: 0.04, emissive: 0x22160c, emissiveIntensity: 0.26, envMapIntensity: 0.40 });
-  const darkWoodMat = matL(0x7a5434, { roughness: 0.80, metalness: 0.04, emissive: 0x2c1b0e, emissiveIntensity: 0.36, envMapIntensity: 0.40 });
+  const woodMat = matL(0xffffff, { map: woodTex, roughness: 0.82, metalness: 0.04, emissive: 0x362414, emissiveIntensity: 0.36, envMapIntensity: 0.40 });
+  const darkWoodMat = matL(0x7a5434, { roughness: 0.80, metalness: 0.04, emissive: 0x3c2716, emissiveIntensity: 0.42, envMapIntensity: 0.40 });
   const tudorMat = matL(0xffffff, { map: tudorTex, roughness: 0.82, metalness: 0.03, emissive: 0x221d16, emissiveIntensity: 0.22, envMapIntensity: 0.40 });
   const goldMat = matL(0xf7ca48, { roughness: 0.26, metalness: 0.68, emissive: 0x745200, emissiveIntensity: 0.30, envMapIntensity: 0.45 });
   const ironMat = matL(0x728094, { roughness: 0.34, metalness: 0.56, emissive: 0x222c3e, emissiveIntensity: 0.34, envMapIntensity: 0.45 });
@@ -2407,7 +2416,7 @@ export function makeLandmarkMesh(kind) {
     }
     case 'witch_hut': {
       // 4) AAA 隐士女巫木屋（高脚木桩门廊 + 歪斜木构屋身 + 三段弯折做旧暗紫女巫尖帽鳞瓦屋顶 + 发光秘法符文圆窗 + 石砌烟囱与袅袅青烟团 + 冒泡绿药大坩埚）
-      const witchRoof = matL(0xffffff, { map: getRoofTexture('#66408f'), roughness: 0.76, metalness: 0.05, emissive: 0x2e1a48, emissiveIntensity: 0.62, envMapIntensity: 0.40 });
+      const witchRoof = matL(0xffffff, { map: getRoofTexture('#66408f'), roughness: 0.76, metalness: 0.05, emissive: 0x3e2460, emissiveIntensity: 0.66, envMapIntensity: 0.40 });
       // 粗壮树桩高脚支柱与落地苔石柱墩（精确落地 minY = 0）
       for (const [sx, sz] of [[-0.48, -0.44], [0.48, -0.44], [-0.48, 0.44], [0.48, 0.44]]) {
         addMesh(g, cylG(0.11, 0.14, 0.07, 6), stoneMat, sx, 0.035, sz);
@@ -3382,7 +3391,7 @@ export function makeLandmarkMesh(kind) {
     }
     case 'dragon_utopia': {
       // 7) AAA 上古龙之圣殿（黑曜金脉三层阶梯金字塔神殿 + 正面台阶 + 双侧雕石龙翼方尖碑 + 熔金祭坛与悬浮龙心晶石）
-      const obsMat = matL(0xffffff, { map: getObsidianTexture(), bumpMap: stoneBump, bumpScale: 0.034, roughness: 0.62, metalness: 0.22, emissive: 0x301812, emissiveIntensity: 0.30, envMapIntensity: 0.44 });
+      const obsMat = matL(0xffffff, { map: getObsidianTexture(), bumpMap: stoneBump, bumpScale: 0.034, roughness: 0.62, metalness: 0.22, emissive: 0x42241c, emissiveIntensity: 0.50, envMapIntensity: 0.44 });
       const lavaGlow = matL(0xff722c, { emissive: 0xea580c, emissiveIntensity: 1.18, envMapIntensity: 0.45 });
       const lavaCore = matL(0xfff2a6, { emissive: 0xffcc38, emissiveIntensity: 1.38, envMapIntensity: 0.45 });
       // 三级黑曜石阶梯金字塔基台 + 熔岩金沟槽 + 鎏金檐边

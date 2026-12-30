@@ -593,6 +593,37 @@ function freezeFlashHitBaseline(root) {
   });
 }
 
+/**
+ * 临时将预绑定骨骼角色（如 createSculptedAngel）复原至 100% 确定性静息姿态，执行包围盒测量后无损恢复当前随机待机相位。
+ * 彻底消除随机 idle 相位导致的高度归一化抖动与接地偏移（minY 误差恒定为 0）。
+ */
+function withDeterministicRestPose(root, fn) {
+  const rig = root.userData?.rig;
+  const bones = rig?.skeleton?.bones;
+  if (!bones?.length) return fn();
+  const restPos = rig.restBonePos;
+  const savedPos = bones.map(b => b.position.clone());
+  const savedQuats = bones.map(b => b.quaternion.clone());
+  const savedScales = bones.map(b => b.scale.clone());
+  for (let i = 0; i < bones.length; i++) {
+    if (restPos && restPos[i]) bones[i].position.copy(restPos[i]);
+    bones[i].quaternion.identity();
+    bones[i].scale.set(1, 1, 1);
+  }
+  if (rig.rootBone && typeof rig.restRootY === 'number') rig.rootBone.position.y = rig.restRootY;
+  root.updateMatrixWorld(true);
+  try {
+    return fn();
+  } finally {
+    for (let i = 0; i < bones.length; i++) {
+      bones[i].position.copy(savedPos[i]);
+      bones[i].quaternion.copy(savedQuats[i]);
+      bones[i].scale.copy(savedScales[i]);
+    }
+    root.updateMatrixWorld(true);
+  }
+}
+
 function finalize(root, def, side, rigKey = null) {
   if (!root) return null;
   // manifest 标记优先，名字探测兜底（资产被换成 Meshy 重制版时自愈）
@@ -606,9 +637,11 @@ function finalize(root, def, side, rigKey = null) {
   // 改为按 manifest 的 targetH 把渲染高度对齐到设计值，换任何模型都自愈。
   // 必须放在下面 Box3 落地计算之前，否则抬升量会按旧尺寸算。
   if (def?.targetH) {
-    root.updateMatrixWorld(true);
-    const b0 = new THREE.Box3().setFromObject(root);
-    const h0 = b0.max.y - b0.min.y;
+    const h0 = withDeterministicRestPose(root, () => {
+      root.updateMatrixWorld(true);
+      const b0 = new THREE.Box3().setFromObject(root);
+      return b0.max.y - b0.min.y;
+    });
     if (isFinite(h0) && h0 > 1e-4) root.scale.multiplyScalar(def.targetH / h0);
   } else if (def?.scale && def.scale !== 1) {
     root.scale.multiplyScalar(def.scale);   // 无 targetH 的资产（建筑）沿用固定倍率
@@ -660,18 +693,11 @@ function finalize(root, def, side, rigKey = null) {
 
   // 自动计算 yOffset：用包围盒最低点对齐到 y=0（地面）
   // 替代手动 yOffset，消除 Blender 测量与 Three.js 坐标系的偏差
-  // Wave 76：若角色含 Pelvis 悬停位移轨（如圣殿天使），接地测量前暂复原至 restRootY，杜绝随机 idle 悬停相位拉低接地基准导致下穿！
-  const _groundRig = root.userData?.rig;
-  const _savedRootY = (_groundRig?.rootBone?.name === 'Pelvis' && typeof _groundRig.restRootY === 'number')
-    ? _groundRig.rootBone.position.y : null;
-  if (_savedRootY !== null) _groundRig.rootBone.position.y = _groundRig.restRootY;
-  root.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(root);
-  const minY = box.min.y;
-  if (_savedRootY !== null) {
-    _groundRig.rootBone.position.y = _savedRootY;
+  // Wave 79：完整在静息姿态（含全部骨骼四元数/缩放与 restRootY）下测量 minY，杜绝随机 idle 相位导致任何接地偏差！
+  const minY = withDeterministicRestPose(root, () => {
     root.updateMatrixWorld(true);
-  }
+    return new THREE.Box3().setFromObject(root).min.y;
+  });
   const needsLift = !isFinite(minY) ? false : Math.abs(minY) > 0.0005;
 
   // ★ 永远套一层 wrapper（即使不需要抬升）。原因有二：
