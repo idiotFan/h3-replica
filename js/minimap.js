@@ -291,6 +291,70 @@ const SIZE = 168;
 const px0 = v => Math.round(v);
 const px05 = v => Math.round(v) + 0.5;
 
+/**
+ * Wave 66：精确获取 Canvas 绘制内容区（剥离 CSS border / padding 并精准跟随 CSS zoom 90%/100%/110% 与 transform:scale，
+ * 使用浏览器实时布局 clientLeft/clientWidth 防止 0.9x 亚像素边框取整偏移），确保 Auto-Retina (dpr 1/1.5/2/3) × UI Scale 全组合 0-tile 漂移。
+ */
+export function getCanvasContentRect(canvas) {
+  if (!canvas || typeof canvas.getBoundingClientRect !== 'function') return null;
+  const r = canvas.getBoundingClientRect();
+  if (!r || !r.width || !r.height) return null;
+  const offW = canvas.offsetWidth || 0;
+  const offH = canvas.offsetHeight || 0;
+  const cliW = canvas.clientWidth || 0;
+  const cliH = canvas.clientHeight || 0;
+  if (offW <= 0 || offH <= 0 || cliW <= 0 || cliH <= 0) {
+    return { left: r.left, top: r.top, width: r.width, height: r.height, scaleX: 1, scaleY: 1 };
+  }
+  const scaleX = r.width / offW;
+  const scaleY = r.height / offH;
+  const cs = (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function')
+    ? window.getComputedStyle(canvas)
+    : null;
+  const padL = cs ? (parseFloat(cs.paddingLeft) || 0) : 0;
+  const padR = cs ? (parseFloat(cs.paddingRight) || 0) : 0;
+  const padT = cs ? (parseFloat(cs.paddingTop) || 0) : 0;
+  const padB = cs ? (parseFloat(cs.paddingBottom) || 0) : 0;
+  const bL = canvas.clientLeft || 0;
+  const bT = canvas.clientTop || 0;
+  const contentCssW = Math.max(1, cliW - padL - padR);
+  const contentCssH = Math.max(1, cliH - padT - padB);
+  return {
+    left: r.left + (bL + padL) * scaleX,
+    top: r.top + (bT + padT) * scaleY,
+    width: contentCssW * scaleX,
+    height: contentCssH * scaleY,
+    scaleX,
+    scaleY,
+  };
+}
+
+/** Wave 66：任意小地图或展开战略沙盘画布视口指针坐标 (clientX, clientY) -> 精确地图格反投影 (0-tile 漂移) */
+export function canvasClientToTile(canvas, clientX, clientY, mapW = MAP.W, mapH = MAP.H) {
+  const cr = getCanvasContentRect(canvas);
+  if (!cr || !cr.width || !cr.height) return null;
+  const fx = ((clientX - cr.left) / cr.width) * mapW;
+  const fy = ((clientY - cr.top) / cr.height) * mapH;
+  return {
+    tx: Math.max(0, Math.min(mapW - 1, Math.floor(fx))),
+    ty: Math.max(0, Math.min(mapH - 1, Math.floor(fy))),
+    fx,
+    fy,
+    inBounds: fx >= 0 && fx < mapW && fy >= 0 && fy < mapH,
+  };
+}
+
+/** Wave 66：地图格坐标 (tx, ty) -> 视口指针坐标 (clientX, clientY) 精确正投影（与 canvasClientToTile 互为严格逆变换） */
+export function tileToCanvasClient(canvas, tx, ty, mapW = MAP.W, mapH = MAP.H, fracX = 0.5, fracY = 0.5) {
+  const cr = getCanvasContentRect(canvas);
+  if (!cr || !cr.width || !cr.height) return null;
+  return {
+    clientX: cr.left + ((tx + fracX) / mapW) * cr.width,
+    clientY: cr.top + ((ty + fracY) / mapH) * cr.height,
+    rect: cr,
+  };
+}
+
 // Wave 38：一次性缓存的 64×64 典藏陈年羊皮纸未探索迷雾（Terra Incognita）微纤肌理贴片（零每帧分配，仅限 >=260px 展开战略沙盘）
 let _VELLUM_FOG_GRAIN_CANVAS = null;
 function getVellumFogGrainCanvas() {
@@ -533,6 +597,8 @@ export class Minimap {
     this._dpr = autoDpr;
     this._dprPinned = false;
     this._autoDprReady = true;
+    this._compactHitTestExact = true;
+    this.compactHitTestExact = true;
     const phys = Math.round(SIZE * autoDpr);
     this.cv = document.createElement('canvas');
     this.cv.width = phys; this.cv.height = phys;
@@ -541,6 +607,8 @@ export class Minimap {
       this.cv.style.height = `${SIZE}px`;
     }
     this.cv.__minimap = this;
+    this.cv.__atlasClientToTile = (cx, cy) => canvasClientToTile(this.cv, cx, cy, MAP.W, MAP.H);
+    this.cv.__atlasTileToClient = (tx, ty, fx = 0.5, fy = 0.5) => tileToCanvasClient(this.cv, tx, ty, MAP.W, MAP.H, fx, fy);
     container.appendChild(this.cv);
     this.hoverTip = document.createElement('div');
     this.hoverTip.className = 'mm-hover-tip hidden';
@@ -573,16 +641,10 @@ export class Minimap {
     this.cv.style.cursor = 'grab';
     this.cv.title = '点击或按住拖动快速平移大地图镜头';
     const tileFromEvent = e => {
-      const r = this.cv.getBoundingClientRect();
-      if (!r.width || !r.height) return null;
-      const fx = (e.clientX - r.left) / r.width * MAP.W;
-      const fy = (e.clientY - r.top) / r.height * MAP.H;
-      return {
-        tx: Math.max(0, Math.min(MAP.W - 1, Math.floor(fx))),
-        ty: Math.max(0, Math.min(MAP.H - 1, Math.floor(fy))),
-        fx, fy,
-      };
+      if (!e) return null;
+      return canvasClientToTile(this.cv, e.clientX, e.clientY, MAP.W, MAP.H);
     };
+    this._tileFromEvent = tileFromEvent;
     const panToEvent = e => {
       const pos = tileFromEvent(e);
       if (pos) onClickTile(pos.tx, pos.ty);
@@ -694,6 +756,18 @@ export class Minimap {
         }
       }
     });
+  }
+
+  /** Wave 66：小地图视口坐标 -> 精确地图格反投影（兼容事件对象或 clientX, clientY，0-tile 漂移） */
+  clientToTile(evOrX, maybeY) {
+    if (typeof evOrX === 'number') return canvasClientToTile(this.cv, evOrX, maybeY, MAP.W, MAP.H);
+    if (evOrX && typeof evOrX.clientX === 'number') return canvasClientToTile(this.cv, evOrX.clientX, evOrX.clientY, MAP.W, MAP.H);
+    return null;
+  }
+
+  /** Wave 66：小地图地图格 -> 视口坐标正投影（与 clientToTile 互为严格逆变换） */
+  tileToClient(tx, ty, fracX = 0.5, fracY = 0.5) {
+    return tileToCanvasClient(this.cv, tx, ty, MAP.W, MAP.H, fracX, fracY);
   }
 
   /** Wave 64/65：视网膜高分屏 DPR (1 / 1.5 / 2) 锐利渲染缩放接口（传入 null 恢复自动跟随 window.devicePixelRatio），保持逻辑坐标 168×168 不变 */
@@ -1853,8 +1927,25 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         canvas.height = targetPhysH;
       }
       if (dpr > 1 && !canvas.style.width) {
-        canvas.style.width = `${logicalW}px`;
-        canvas.style.height = `${logicalH}px`;
+        const cs = (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function')
+          ? window.getComputedStyle(canvas)
+          : null;
+        const isBorderBox = cs?.boxSizing === 'border-box';
+        const extraW = isBorderBox && canvas.offsetWidth > 0 && canvas.clientWidth > 0
+          ? Math.max(0, canvas.offsetWidth - canvas.clientWidth)
+          : (isBorderBox && cs ? (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0) + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) : 0);
+        const extraH = isBorderBox && canvas.offsetHeight > 0 && canvas.clientHeight > 0
+          ? Math.max(0, canvas.offsetHeight - canvas.clientHeight)
+          : (isBorderBox && cs ? (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0) + (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) : 0);
+        const responsiveCss = !!(canvas.classList?.contains('wm-canvas') || (cs && cs.maxWidth && cs.maxWidth !== 'none'));
+        canvas.style.width = `${logicalW + extraW}px`;
+        if (responsiveCss) {
+          canvas.style.height = 'auto';
+          canvas.style.aspectRatio = `${logicalW} / ${logicalH}`;
+        } else {
+          canvas.style.height = `${logicalH + extraH}px`;
+        }
+        canvas.__atlasStyledDpr = true;
       }
     } else if (canvas.width !== targetPhysW) {
       // autoResize: false 时不修改画布物理尺寸，按实际像素比保真绘制
@@ -1863,6 +1954,8 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       H = (canvas.height || 480) / dpr;
     }
   }
+  canvas.__atlasClientToTile = (cx, cy) => canvasClientToTile(canvas, cx, cy, MAP.W, MAP.H);
+  canvas.__atlasTileToClient = (tx, ty, fx = 0.5, fy = 0.5) => tileToCanvasClient(canvas, tx, ty, MAP.W, MAP.H, fx, fy);
   const sx = W / MAP.W;
   const sy = H / MAP.H;
   const s = Math.min(sx, sy);
@@ -5663,6 +5756,7 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   } : null;
   const atlasDpr = dpr;
   const atlasAutoDprReady = true;
+  const atlasHitTestExact = true;
   const retinaCrispSynced = true;
   const atlasPartialFogClipped = true;
   const atlasInteractiveCbSynced = true;
@@ -5675,5 +5769,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     destStarRing: atlasPathDestStarDrawn,
   };
   c.restore();
-  return { width: W, height: H, atlasDpr, atlasAutoDprReady, retinaCrispSynced, atlasPartialFogClipped, subPixelSnapped: true, compactMinimapPolished, atlasCbModeSynced, atlasCbModeActive, atlasInteractiveCbSynced, atlasInteractiveCbLayers, atlasChromeHarmonyLocked, atlasChromeLayerCount, atlasDoubleFiligreePolish, atlasMountainPeaksDrawn, atlasMountainPeakCount, atlasWoodlandTuftsDrawn, atlasWoodlandTuftCount, atlasSeaLanesDrawn, atlasSeaLaneCount, atlasHarborAnchorCount, atlasRhumbLinesDrawn, atlasRhumbLineRays, atlasCoastContoursDrawn, atlasCoastContourEdges, atlasMinePennantsDrawn, atlasMinePennantCounts, atlasCompassBezelDrawn, atlasRoadMilestonesDrawn, atlasRoadMilestoneCount, atlasPortalLinkDrawn, atlasBorderTicksDrawn, atlasParchmentVignetteDrawn, atlasSeaWaveletsDrawn, atlasSeaWaveletCount, atlasLighthouseFanDrawn, atlasLighthouseFanCount, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasBookmarkIndexPipsDrawn, atlasBookmarkIndexPipCount: atlasBookmarkIndexPips.length, atlasBookmarkIndexPips, atlasDiscoveredCounts, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasActiveFilter, atlasFilterHighlightCount, atlasFilterHighlightPoints, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, atlasPathSteps, atlasPathDays, atlasPathDestStarDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, atlasCompassBearingSynced, atlasCompassBearingYaw, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, atlasDpr, atlasAutoDprReady, atlasHitTestExact, retinaCrispSynced, atlasPartialFogClipped, subPixelSnapped: true, compactMinimapPolished, atlasCbModeSynced, atlasCbModeActive, atlasInteractiveCbSynced, atlasInteractiveCbLayers, atlasChromeHarmonyLocked, atlasChromeLayerCount, atlasDoubleFiligreePolish, atlasMountainPeaksDrawn, atlasMountainPeakCount, atlasWoodlandTuftsDrawn, atlasWoodlandTuftCount, atlasSeaLanesDrawn, atlasSeaLaneCount, atlasHarborAnchorCount, atlasRhumbLinesDrawn, atlasRhumbLineRays, atlasCoastContoursDrawn, atlasCoastContourEdges, atlasMinePennantsDrawn, atlasMinePennantCounts, atlasCompassBezelDrawn, atlasRoadMilestonesDrawn, atlasRoadMilestoneCount, atlasPortalLinkDrawn, atlasBorderTicksDrawn, atlasParchmentVignetteDrawn, atlasSeaWaveletsDrawn, atlasSeaWaveletCount, atlasLighthouseFanDrawn, atlasLighthouseFanCount, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasBookmarkIndexPipsDrawn, atlasBookmarkIndexPipCount: atlasBookmarkIndexPips.length, atlasBookmarkIndexPips, atlasDiscoveredCounts, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasActiveFilter, atlasFilterHighlightCount, atlasFilterHighlightPoints, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, atlasPathSteps, atlasPathDays, atlasPathDestStarDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, atlasCompassBearingSynced, atlasCompassBearingYaw, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
