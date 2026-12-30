@@ -4,7 +4,7 @@ import { UNITS, BATTLE, SPELLS } from './config.js';
 import { DIFF, damageCoef } from './difficulty.js';
 import { hexToWorld, hexNeighbors, hexDistance, Tweens, easeLinear, easeOut, rand, randInt, clamp, sfx, disposeObject3D, tiltNode } from './utils.js';
 import { createUnit, createHero, makeObstacle, makeTree } from './assets/factory.js';
-import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel, makeBattleBannerStandard, makeBattleBrazierModel, makeSiegeBarbicanTowerModel, makeHeroDaisModel, makeSiegeGateArchModel, makeSiegeWallSegmentModel, makeSiegeFortressKeepModel } from './models.js';
+import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel, makeBattleBannerStandard, makeBattleBrazierModel, makeSiegeBarbicanTowerModel, makeHeroDaisModel, makeSiegeGateArchModel, makeSiegeWallSegmentModel, makeSiegeFortressKeepModel, makeTournamentPavilionModel, makeForestRuneMonolithModel, makeDesertTempleColonnadeModel } from './models.js';
 import { playRigAnim, setRigBaseLoop, updateRigAnim } from './assets/rigging.js';
 import { makeDetailTexture, makeCloudSprite, makeSoftParticleTexture, makeHexTileTexture, makeBattleDecalTexture, makeNaturalRockTexture } from './textures.js';
 import { makeAtmosphereSkyMaterial, makeLavaMaterial, makeGrailBeamMaterial, makeMoatWaterMaterial } from './shaders.js';
@@ -694,16 +694,15 @@ export class Battle {
     this.queueHighlightRing.visible = true;
   }
 
-  /** 5 大战场专属史诗外景叙事建筑（森林圣光丁达尔光柱 / 草原锦标赛营帐与远山城堡 / 荒漠神庙断柱廊 / 黑龙岩浆瀑布峭壁 / 攻城盾墙军械） */
+  /** 5 大战场专属史诗外景叙事建筑（森林圣光光柱与凯尔特符文巨石 / 草原条纹锦标赛大帐 / 荒漠神庙柱廊 / 黑龙熔岩峭壁 / 攻城盾墙） */
   _buildBiomeBackdrop(s) {
     this._sunBeams = [];
     this._backdropZones = [];
-    const stoneTex = getStoneTexture('#968b7c', '#544d44');
-    const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, color: 0xd6cfc2, roughness: 0.90, metalness: 0.03, envMapIntensity: 0.38 });
+    this._backdropCrystals = [];
     const woodMat = new THREE.MeshStandardMaterial({ map: getWoodTexture(), color: 0xb8966e, roughness: 0.88, envMapIntensity: 0.38 });
 
     if (this.themeKey === 'forest') {
-      // 古林战场：4 道斜射林冠的金色体积丁达尔阳光柱 + 苔藓符文古石
+      // 古林战场：4 道斜射林冠的金色体积丁达尔阳光柱 + 46 组件苔藓凯尔特发光符文巨石
       for (const [bx, bz, tilt] of [[-9.5, -9.8, 0.24], [-2.5, -10.5, 0.20], [5.0, -10.2, 0.22], [11.0, -9.2, 0.26]]) {
         const bmMat = makeGrailBeamMaterial(0xfff1a8, 0.24);
         const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.85, 16, 12, 1, true), bmMat);
@@ -713,37 +712,30 @@ export class Battle {
         s.add(beam);
         this._sunBeams.push(bmMat);
       }
-      const runeMat = new THREE.MeshStandardMaterial({ color: 0x5eead4, emissive: 0x14b8a6, emissiveIntensity: 0.9, roughness: 0.4 });
-      for (const [rx, rz] of [[-12.5, -10.2], [12.5, -10.2]]) {
-        this._backdropZones.push({ x: rx, z: rz, r: 3.6 });
-        const monolith = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.8, 0.6), stoneMat);
-        monolith.position.set(rx, 1.3, rz); monolith.rotation.y = rx < 0 ? 0.3 : -0.3; s.add(monolith);
-        const rune = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), runeMat);
-        rune.position.set(rx, 1.85, rz + 0.34); s.add(rune);
+      for (const [rx, rz] of [[-12.2, -10.4], [12.2, -10.4]]) {
+        this._backdropZones.push({ x: rx, z: rz, r: 3.8 });
+        const mon = makeForestRuneMonolithModel();
+        mon.position.set(rx, -0.02, rz);
+        mon.rotation.y = rx < 0 ? 0.32 : -0.32;
+        mon.scale.setScalar(1.08);
+        s.add(mon);
+        if (mon.userData?.crystal) {
+          this._backdropCrystals.push({ obj: mon.userData.crystal, baseY: mon.userData.crystal.position.y, phase: rx });
+        }
       }
     } else if (this.themeKey === 'grass') {
-      // 草原平原：北侧皇家骑士锦标赛营帐（带条纹帷幕、三角战旗与严格避树区）+ 完整取景的远山城堡
-      const tentClothMat = new THREE.MeshStandardMaterial({ color: 0xe6dcc4, roughness: 0.86, envMapIntensity: 0.40 });
-      const goldFinMat = new THREE.MeshStandardMaterial({ color: 0xe8c04d, metalness: 0.65, roughness: 0.36, envMapIntensity: 0.6 });
-      const trimBandMat = new THREE.MeshStandardMaterial({ color: 0xd4a93a, roughness: 0.55, metalness: 0.35, envMapIntensity: 0.5 });
-      for (const [tx, tz, col] of [[-10.2, -11.4, 0x2456b8], [10.2, -11.4, 0xa82424]]) {
-        this._backdropZones.push({ x: tx, z: tz, r: 4.2 });
-        const tg = new THREE.Group();
-        tg.position.set(tx, -0.05, tz);
-        const body = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.32, 1.55, 8), tentClothMat);
-        body.position.y = 0.78; tg.add(body);
-        const rMat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.74, envMapIntensity: 0.42 });
-        const valance = new THREE.Mesh(new THREE.CylinderGeometry(1.36, 1.36, 0.22, 8), rMat);
-        valance.position.y = 1.52; tg.add(valance);
-        const goldBand = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.04, 6, 16), trimBandMat);
-        goldBand.rotation.x = Math.PI / 2; goldBand.position.y = 1.62; tg.add(goldBand);
-        const roof = new THREE.Mesh(new THREE.ConeGeometry(1.48, 1.48, 8), rMat);
-        roof.position.y = 2.34; tg.add(roof);
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.95, 6), goldFinMat);
-        pole.position.y = 3.45; tg.add(pole);
-        const pen = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.28), new THREE.MeshStandardMaterial({ color: col, side: THREE.DoubleSide, roughness: 0.7 }));
-        pen.position.set(0.38, 3.74, 0); tg.add(pen);
-        s.add(tg);
+      // 草原平原：北侧 134 组件雕塑级皇家骑士条纹锦标赛大帐（苍蓝 vs 绯红，带迎风三角战旗）+ 远景城堡
+      this.battleBanners = this.battleBanners || [];
+      for (const [tx, tz, side] of [[-10.2, -11.4, 0], [10.2, -11.4, 1]]) {
+        this._backdropZones.push({ x: tx, z: tz, r: 4.5 });
+        const pav = makeTournamentPavilionModel(side);
+        pav.position.set(tx, -0.04, tz);
+        pav.rotation.y = side === 0 ? 0.24 : -0.24;
+        pav.scale.setScalar(1.06);
+        s.add(pav);
+        if (pav.userData?.pennant) {
+          this.battleBanners.push({ pivot: pav.userData.pennant, baseY: pav.userData.pennant.rotation.y || 0 });
+        }
       }
       // 远景山脊城堡剪影（前移至 z=-24 完整框入视野不裁顶）
       const farKeep = new THREE.Group();
@@ -762,21 +754,15 @@ export class Battle {
       }
       s.add(farKeep);
     } else if (this.themeKey === 'waste') {
-      // 焦土荒漠：风化上古神庙断柱廊与斜立石门（复用共享自然岩贴图 + 材质暖砂染色，零额外纹理增长）
-      const sandStone = new THREE.MeshStandardMaterial({ map: makeNaturalRockTexture('#8e948c', '#545b54'), color: 0xe6cfa4, roughness: 0.90, envMapIntensity: 0.42 });
-      for (let i = 0; i < 6; i++) {
-        const px = -12.5 + i * 5.0;
-        this._backdropZones.push({ x: px, z: -11.8, r: 3.4 });
-        const ph = (i % 2 === 0) ? 3.8 : 2.5;
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.44, ph, 8), sandStone);
-        col.position.set(px, ph * 0.5 - 0.05, -11.8);
-        if (i === 3) col.rotation.z = 0.14;
+      // 焦土荒漠：3 组 61 组件风化砂岩上古神庙浮雕柱廊（带青金石金箍、太阳翼浮雕门楣与倒地残柱，零额外纹理）
+      for (const [cx, cz, ry] of [[-9.8, -11.6, 0.12], [0, -12.0, 0], [9.8, -11.6, -0.12]]) {
+        this._backdropZones.push({ x: cx, z: cz, r: 4.4 });
+        const col = makeDesertTempleColonnadeModel();
+        col.position.set(cx, -0.04, cz);
+        col.rotation.y = ry;
+        col.scale.setScalar(1.04);
         s.add(col);
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.28, 1.05), sandStone);
-        cap.position.set(px, ph + 0.05, -11.8); s.add(cap);
       }
-      const lintel = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.48, 0.92), sandStone);
-      lintel.position.set(-10.0, 4.05, -11.8); s.add(lintel);
     } else if (this.themeKey === 'dragon' || this.theme.lava) {
       // 黑龙巢穴：两侧玄武岩熔岩拱门峭壁 + 贴合岩坡直泻入河的熔岩瀑布与飞溅熔池（复用共享自然岩贴图，零额外纹理增长！）
       const cliffTex = makeNaturalRockTexture('#8e948c', '#545b54');
@@ -4430,6 +4416,12 @@ export class Battle {
     if (this.tentLamps && this.tentLamps.length) {
       const lp = 1.05 + Math.sin(this.time * 5.2) * 0.22;
       for (const m of this.tentLamps) m.emissiveIntensity = lp;
+    }
+    if (this._backdropCrystals && this._backdropCrystals.length) {
+      for (const bc of this._backdropCrystals) {
+        bc.obj.rotation.y += dt * 1.4;
+        bc.obj.position.y = bc.baseY + Math.sin(this.time * 2.8 + bc.phase) * 0.08;
+      }
     }
     if (this.moatWaterMat?.uniforms?.uTime) {
       this.moatWaterMat.uniforms.uTime.value = this.time;
