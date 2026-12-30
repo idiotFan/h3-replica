@@ -186,6 +186,7 @@ function hardenBuildingMaterials(root) {
         color,
         side: THREE.DoubleSide,
         transparent: !!src.transparent,
+        depthWrite: !src.transparent,
         opacity: src.opacity ?? 1,
       });
       if (map) {

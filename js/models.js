@@ -846,11 +846,11 @@ export function makeUnit(type, side) {
     case 'ghost': {
       // 收藏级幽灵 / 怨灵雕塑：多层半透明灵能斗篷 + 荧光青白兜帽边沿 + 锐利灵爪与悬浮魂火（保留 anim.ghostMats，100% cachedGeo）
       const cloakCore = P(0xcceaff, {
-        transparent: true, opacity: 0.76, roughness: 0.34, metalness: 0.06,
+        transparent: true, opacity: 0.76, depthWrite: false, roughness: 0.34, metalness: 0.06,
         emissive: 0x3b86be, emissiveIntensity: 0.66, envMapIntensity: 0.44, side: THREE.DoubleSide,
       });
       const cloakOuter = P(0xadd8fa, {
-        transparent: true, opacity: 0.62, roughness: 0.40, metalness: 0.06,
+        transparent: true, opacity: 0.62, depthWrite: false, roughness: 0.40, metalness: 0.06,
         emissive: 0x3276ad, emissiveIntensity: 0.58, envMapIntensity: 0.42, side: THREE.DoubleSide,
       });
       const cowlRim = P(0x9cf7ff, {
@@ -1470,8 +1470,9 @@ export function makeHero(faction = 'player') {
   );
   const flag = new THREE.Group();
   flag.position.set(-0.22, 1.82, -0.35);
+  const heroFlagMesh = pbrPart(planeGeo(0.46, 0.28), clothMat, 0.23, 0, 0, 0, 0, 0, false);
   flag.add(
-    pbrPart(planeGeo(0.46, 0.28), clothMat, 0.23, 0, 0, 0, 0, 0, false),
+    heroFlagMesh,
     pbrPart(boxGeo(0.46, 0.028, 0.014), trimMat, 0.23,  0.13, 0, 0, 0, 0, false),
     pbrPart(boxGeo(0.46, 0.028, 0.014), trimMat, 0.23, -0.13, 0, 0, 0, 0, false),
     pbrPart(octGeo(0.045), enemy ? accentGlow : trimMat, 0.22, 0, 0.012, 0, 0, 0, false)
@@ -1481,6 +1482,9 @@ export function makeHero(faction = 'player') {
   g.userData.type = enemy ? 'hero_enemy' : 'hero_player';
   g.userData.side = enemy ? 1 : 0;
   g.userData.anim = { legs, cape, flag };
+  _attachCbSync(heroFlagMesh, g, [
+    { mat: clothMat, stdCol: enemy ? 0xba2c3a : 0x2d68d0, cbCol: enemy ? 0xd55e00 : 0x56b4e9, stdEm: enemy ? 0x380b12 : 0x0e224e, cbEm: enemy ? 0x5c2400 : 0x185078 },
+  ]);
   return g;
 }
 
@@ -2705,6 +2709,7 @@ export function makeBallistaModel() {
     pbrPart(torusGeo(0.044, 0.009, 6, 12), brassMat, 0.436, 0.07, 0, 0, Math.PI / 2, 0, false),
     pbrPart(octGeo(0.042), brassMat, 0.442, 0.07, 0, 0, 0, 0, false)
   );
+  const ballistaShieldHost = deck.children[deck.children.length - 3];
   // 弩身发射台两侧高位皇家纹章侧盾与锻铜中心盾脐（位于战轮轮缘之上，3/4 与侧视特写 100% 无遮挡！）
   for (const sgn of [-1, 1]) {
     const shZ = sgn * 0.102;
@@ -2765,6 +2770,9 @@ export function makeBallistaModel() {
   g.userData.bolt = bolt;
   g.userData.bowArms = bowArms;
   g.userData.wheels = wheels;
+  _attachCbSync(ballistaShieldHost, g, [
+    { mat: royalBlue, stdCol: 0x2f68ce, cbCol: 0x56b4e9, stdEm: 0x122b66, cbEm: 0x185078 },
+  ]);
   return g;
 }
 
@@ -2854,13 +2862,14 @@ export function makeFirstAidTentModel() {
     }
   }
   // 鎏金冠顶尖塔 + 黄铜圣十字饰环 + 小型医疗飘幡
+  const tentPennantMesh = pbrPart(planeGeo(0.20, 0.10), crimsonMat, -0.11, 1.24, 0, 0, 0, 0, false);
   g.add(
     pbrPart(cylGeo(0.055, 0.085, 0.06, 8), goldMat, 0, 1.15, 0, 0, 0, 0, false),
     pbrPart(torusGeo(0.068, 0.010, 5, 12), goldMat, 0, 1.18, 0, Math.PI / 2, 0, 0, false),
     pbrPart(sphGeo(0.044), goldMat, 0, 1.21, 0, 0, 0, 0, false),
     pbrPart(boxGeo(0.018, 0.018, 0.12), goldMat, 0, 1.255, 0, 0, 0, 0, false),
     pbrPart(coneGeo(0.028, 0.13, 6), goldMat, 0, 1.275, 0, 0, 0, 0, false),
-    pbrPart(planeGeo(0.20, 0.10), crimsonMat, -0.11, 1.24, 0, 0, 0, 0, false)
+    tentPennantMesh
   );
 
   // 3) 正前（+X）斜切金框绯红医疗纹章盾徽（黄金圣十字 + 圣杯浮雕 + 四角鎏金铆钉）
@@ -2951,6 +2960,11 @@ export function makeFirstAidTentModel() {
   g.add(innerCandle);
 
   g.userData.warMachine = 'tent';
+  _attachCbSync(tentPennantMesh, g, [
+    { mat: crimsonMat, stdCol: 0xc82a34, cbCol: 0xd55e00, stdEm: 0x521218, cbEm: 0x642800 },
+    { mat: potionMat,  stdCol: 0x34d399, cbCol: 0x009e73, stdEm: 0x059669, cbEm: 0x00664b },
+    { mat: rubyPhial,  stdCol: 0xf43f5e, cbCol: 0xcc79a7, stdEm: 0xe11d48, cbEm: 0x8a3d68 },
+  ]);
   return g;
 }
 
@@ -3025,13 +3039,16 @@ export function makeAmmoCartModel() {
     pbrPart(octGeo(0.024), brassMat, -0.486, 0.54, 0, 0, 0, 0, false)
   );
   // 车厢双侧加固锻铁肋带与蓝金军需纹章盾饰
+  let ammoCrestHost = null;
   for (const sz of [-0.368, 0.368]) {
     const sgn = Math.sign(sz);
+    const ammoBlueCrest = pbrPart(boxGeo(0.22, 0.095, 0.026), royalBlue, -0.01, 0.55, sz + sgn * 0.010, 0, 0, 0, false);
+    if (!ammoCrestHost) ammoCrestHost = ammoBlueCrest;
     g.add(
       pbrPart(boxGeo(0.044, 0.28, 0.022), ironMat, -0.22, 0.54, sz, 0, 0, 0, false),
       pbrPart(boxGeo(0.044, 0.28, 0.022), ironMat,  0.20, 0.54, sz, 0, 0, 0, false),
       pbrPart(boxGeo(0.28, 0.135, 0.022), brassMat, -0.01, 0.55, sz + sgn * 0.008, 0, 0, 0, false),
-      pbrPart(boxGeo(0.22, 0.095, 0.026), royalBlue, -0.01, 0.55, sz + sgn * 0.010, 0, 0, 0, false),
+      ammoBlueCrest,
       pbrPart(octGeo(0.024), brassMat, -0.01, 0.55, sz + sgn * 0.026, 0, 0, 0, false)
     );
   }
@@ -3124,6 +3141,10 @@ export function makeAmmoCartModel() {
 
   g.userData.warMachine = 'ammo';
   g.userData.wheels = wheels;
+  _attachCbSync(ammoCrestHost, g, [
+    { mat: royalBlue,  stdCol: 0x2f68ce, cbCol: 0x56b4e9, stdEm: 0x122b66, cbEm: 0x185078 },
+    { mat: featherRed, stdCol: 0xd02e32, cbCol: 0xd55e00, stdEm: 0x4c1216, cbEm: 0x642800 },
+  ]);
   return g;
 }
 
@@ -3169,6 +3190,7 @@ export function makeSiegeCatapultModel() {
   }
 
   // 2) 重型榫卯橡木主车架纵梁、三道横梁、厚木甲板与四角锻铁包角铆钉
+  let catapultShieldHost = null;
   for (const sz of [-0.35, 0.35]) {
     g.add(pbrPart(boxGeo(1.42, 0.13, 0.11), oakMat, 0, 0.36, sz));
     // 纵梁两段斜撑加固与 A 字重型立柱构架
@@ -3181,9 +3203,11 @@ export function makeSiegeCatapultModel() {
     // 绯金皇家攻城盾侧护板（金框 + 绯红盾面 + 中央锻铜穹顶盾脐圈与四角鎏金铆钉）
     const shZ = sz + Math.sign(sz) * 0.072;
     const sgn = Math.sign(sz);
+    const catShieldFace = pbrPart(boxGeo(0.68, 0.17, 0.034), crimsonMat, 0.0, 0.47, shZ, 0, 0, 0, false);
+    if (!catapultShieldHost) catapultShieldHost = catShieldFace;
     g.add(
       pbrPart(boxGeo(0.76, 0.24, 0.028), brassMat, 0.0, 0.47, shZ, 0, 0, 0, false),
-      pbrPart(boxGeo(0.68, 0.17, 0.034), crimsonMat, 0.0, 0.47, shZ, 0, 0, 0, false),
+      catShieldFace,
       pbrPart(cylGeo(0.048, 0.064, 0.026, 10), brassMat, 0.0, 0.47, shZ + sgn * 0.018, Math.PI / 2, 0, 0, false),
       pbrPart(torusGeo(0.062, 0.010, 6, 14), brassMat, 0.0, 0.47, shZ + sgn * 0.020, 0, 0, 0, false),
       pbrPart(octGeo(0.038), brassMat, -0.22, 0.47, shZ + sgn * 0.018, 0, 0, 0, false),
@@ -3291,6 +3315,9 @@ export function makeSiegeCatapultModel() {
   g.userData.armPivot = armPivot;
   g.userData.slingStone = slingStone;
   g.userData.wheels = wheels;
+  _attachCbSync(catapultShieldHost, g, [
+    { mat: crimsonMat, stdCol: 0xc82a34, cbCol: 0xd55e00, stdEm: 0x4e1218, cbEm: 0x622600 },
+  ]);
   return g;
 }
 
@@ -5603,6 +5630,14 @@ export function makeBattleRuneCrystalModel(colorHex = 0xfde047) {
 
   g.userData.runeCrystal = true;
   g.userData.colorHex = colorHex;
+  const cbRuneHex = colorHex === 0x4ade80 ? 0x009e73 : (colorHex === 0x38bdf8 ? 0x56b4e9 : (colorHex === 0xfde047 ? 0xf0e442 : colorHex));
+  if (cbRuneHex !== colorHex) {
+    const cbCoreHex = new THREE.Color(cbRuneHex).lerp(new THREE.Color(0xffffff), 0.62).getHex();
+    _attachCbSync(mainPrism, g, [
+      { mat: crystalMat, stdCol: colorHex, cbCol: cbRuneHex, stdEm: colorHex, cbEm: cbRuneHex },
+      { mat: coreMat,    stdCol: coreCol.getHex(), cbCol: cbCoreHex, stdEm: coreCol.getHex(), cbEm: cbCoreHex },
+    ]);
+  }
   return g;
 }
 
