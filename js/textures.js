@@ -206,28 +206,53 @@ export function makeHexTileTexture(biome = null) {
   return tex;
 }
 
-// 商业级柔光圆点粒子贴图（彻底告别方块像素粒子，共享缓存零泄漏）
+// 商业级零色带柔光圆点粒子贴图（128² 像素级 Cubic-Hermite Smoothstep + 微量抖动，彻底消除光晕色带与方块边界，共享缓存零泄漏）
 export function makeSoftParticleTexture() {
   if (_SHARED_TEX_CACHE.has('soft_particle')) return _SHARED_TEX_CACHE.get('soft_particle');
-  const S = 64;
+  const S = 128;
   const cv = document.createElement('canvas');
   cv.width = cv.height = S;
   const ctx = cv.getContext('2d');
-  const g = ctx.createRadialGradient(S / 2, S / 2, 1, S / 2, S / 2, S / 2);
-  g.addColorStop(0.0, 'rgba(255,255,255,1)');
-  g.addColorStop(0.28, 'rgba(255,255,255,0.92)');
-  g.addColorStop(0.62, 'rgba(255,255,255,0.34)');
-  g.addColorStop(1.0, 'rgba(255,255,255,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, S, S);
+  const img = ctx.createImageData(S, S);
+  const data = img.data;
+  const cx = S * 0.5, cy = S * 0.5;
+  const invR = 1 / (S * 0.5 - 1.5);
+  for (let y = 0; y < S; y++) {
+    const dy = (y + 0.5 - cy) * invR;
+    for (let x = 0; x < S; x++) {
+      const dx = (x + 0.5 - cx) * invR;
+      const d = Math.hypot(dx, dy);
+      let a = 0;
+      if (d < 1.0) {
+        // C1 连续三次 Hermite smoothstep 径向衰减 + 柔光高核混合（0 折点零色带）
+        const sm = d * d * (3 - 2 * d);
+        const s = 1 - sm;
+        const core = Math.pow(s, 3.2);
+        const halo = s * s;
+        const raw = Math.min(1, 0.42 * core + 0.58 * halo);
+        // 微量蓝噪式三角分布抖动，消除暗夜微光中的 8-bit 量化环
+        const h1 = (((x * 73 + y * 151) ^ (x * 29)) & 31) / 31;
+        const h2 = (((x * 113 + y * 47) ^ (y * 37)) & 31) / 31;
+        const dither = (h1 - h2) * 0.45;
+        a = Math.max(0, Math.min(255, Math.round(raw * 255 + dither)));
+      }
+      const o = (y * S + x) * 4;
+      data[o] = 255;
+      data[o + 1] = 255;
+      data[o + 2] = 255;
+      data[o + 3] = a;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(cv);
   tex.userData.shared = true;
   _SHARED_TEX_CACHE.set('soft_particle', tex);
   return tex;
 }
 
-// 水面波纹纹理（可滚动）
+// 水面波纹纹理（可滚动，共享缓存零泄漏）
 export function makeWaterTexture() {
+  if (_SHARED_TEX_CACHE.has('water_tex')) return _SHARED_TEX_CACHE.get('water_tex');
   const cv = document.createElement('canvas');
   cv.width = cv.height = 256;
   const ctx = cv.getContext('2d');
@@ -247,6 +272,8 @@ export function makeWaterTexture() {
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(10, 10);
+  tex.userData.shared = true;
+  _SHARED_TEX_CACHE.set('water_tex', tex);
   return tex;
 }
 
@@ -268,65 +295,129 @@ export function makeSkyMaterial(top = 0x4a8fd8, horizon = 0x9fc8e8) {
   });
 }
 
-// 发光球精灵（太阳/光点/尘土）
+// 发光球精灵（太阳/光点/尘土，底层贴图共享缓存零泄漏）
 export function makeGlowSprite(inner = 'rgba(255,240,200,1)', outer = 'rgba(255,200,80,0)', size = 128) {
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = size;
-  const ctx = cv.getContext('2d');
-  const grad = ctx.createRadialGradient(size / 2, size / 2, 1, size / 2, size / 2, size / 2);
-  grad.addColorStop(0, inner);
-  grad.addColorStop(1, outer);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.Sprite(new THREE.SpriteMaterial({
-    map: tex, transparent: true, depthWrite: false, fog: false,
-  }));
-}
-
-// 月亮精灵
-export function makeMoonSprite() {
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = 128;
-  const ctx = cv.getContext('2d');
-  const grad = ctx.createRadialGradient(64, 64, 10, 64, 64, 64);
-  grad.addColorStop(0, 'rgba(230,236,255,0.9)');
-  grad.addColorStop(0.45, 'rgba(200,214,255,0.35)');
-  grad.addColorStop(1, 'rgba(200,214,255,0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 128, 128);
-  // 月盘
-  ctx.fillStyle = '#e8ecfa';
-  ctx.beginPath(); ctx.arc(64, 64, 20, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#c8cfe4';
-  ctx.beginPath(); ctx.arc(58, 60, 5, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(70, 70, 3.5, 0, Math.PI * 2); ctx.fill();
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.Sprite(new THREE.SpriteMaterial({
-    map: tex, transparent: true, depthWrite: false, fog: false,
-  }));
-}
-
-// 云朵精灵（柔和团块）
-export function makeCloudSprite() {
-  const cv = document.createElement('canvas');
-  cv.width = 128; cv.height = 64;
-  const ctx = cv.getContext('2d');
-  const blobs = [[40, 40, 22], [64, 34, 26], [90, 42, 20], [58, 44, 24], [78, 44, 18]];
-  for (const [x, y, r] of blobs) {
-    const grad = ctx.createRadialGradient(x, y, 2, x, y, r);
-    grad.addColorStop(0, 'rgba(255,255,255,0.95)');
-    grad.addColorStop(0.7, 'rgba(255,255,255,0.55)');
-    grad.addColorStop(1, 'rgba(255,255,255,0)');
+  const key = `glow_${inner}_${outer}_${size}`;
+  let tex = _SHARED_TEX_CACHE.get(key);
+  if (!tex) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = size;
+    const ctx = cv.getContext('2d');
+    const grad = ctx.createRadialGradient(size / 2, size / 2, 1, size / 2, size / 2, size / 2);
+    grad.addColorStop(0, inner);
+    grad.addColorStop(0.55, inner.replace(/[\d.]+\)$/, '0.35)'));
+    grad.addColorStop(1, outer);
     ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillRect(0, 0, size, size);
+    tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.userData.shared = true;
+    _SHARED_TEX_CACHE.set(key, tex);
   }
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex, transparent: true, depthWrite: false, fog: false,
+  }));
+}
+
+// 月亮精灵（共享纹理缓存零泄漏）
+export function makeMoonSprite() {
+  let tex = _SHARED_TEX_CACHE.get('moon_sprite');
+  if (!tex) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 128;
+    const ctx = cv.getContext('2d');
+    const grad = ctx.createRadialGradient(64, 64, 10, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(230,236,255,0.9)');
+    grad.addColorStop(0.45, 'rgba(200,214,255,0.35)');
+    grad.addColorStop(1, 'rgba(200,214,255,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+    // 月盘
+    ctx.fillStyle = '#e8ecfa';
+    ctx.beginPath(); ctx.arc(64, 64, 20, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#c8cfe4';
+    ctx.beginPath(); ctx.arc(58, 60, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(70, 70, 3.5, 0, Math.PI * 2); ctx.fill();
+    tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.userData.shared = true;
+    _SHARED_TEX_CACHE.set('moon_sprite', tex);
+  }
+  return new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex, transparent: true, depthWrite: false, fog: false,
+  }));
+}
+
+// 绘本级多层体积积云精灵（256×128 柔蓝云底暗影 + 蓬松乳白主体 + 暖阳银金顶冠高光，共享缓存零显存增长）
+export function makeCloudSprite() {
+  let tex = _SHARED_TEX_CACHE.get('cloud_sprite');
+  if (!tex) {
+    const W = 256, H = 128;
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d');
+
+    const drawPuff = (x, y, rx, ry, stops) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(1, ry / rx);
+      const grad = ctx.createRadialGradient(0, 0, rx * 0.06, 0, 0, rx);
+      for (const [stop, col] of stops) grad.addColorStop(stop, col);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+
+    // 1) 云底大气柔影层（冷紫灰-淡天蓝阴影，塑造平底蓬松积云重量感）
+    const underPuffs = [
+      [ 72, 86, 40, 22], [110, 90, 48, 24], [148, 89, 46, 23],
+      [186, 86, 38, 20], [ 46, 86, 28, 16], [210, 86, 26, 15],
+    ];
+    for (const [x, y, rx, ry] of underPuffs) {
+      drawPuff(x, y, rx, ry, [
+        [0.0, 'rgba(196,214,236,0.72)'],
+        [0.52, 'rgba(206,222,242,0.44)'],
+        [0.82, 'rgba(216,230,246,0.14)'],
+        [1.0, 'rgba(216,230,246,0)'],
+      ]);
+    }
+
+    // 2) 多蓬松云团体积主体（左肩、高耸主峰、右肩与飘逸余尾，柔和无硬边）
+    const bodyPuffs = [
+      [ 54, 76, 34, 24], [ 84, 64, 42, 32], [122, 52, 50, 40],
+      [158, 60, 44, 34], [192, 72, 36, 26], [104, 76, 44, 26],
+      [142, 76, 46, 26], [174, 78, 36, 22], [214, 80, 24, 16],
+    ];
+    for (const [x, y, rx, ry] of bodyPuffs) {
+      drawPuff(x, y, rx, ry, [
+        [0.0, 'rgba(250,252,255,0.92)'],
+        [0.48, 'rgba(242,247,255,0.70)'],
+        [0.78, 'rgba(228,238,250,0.26)'],
+        [1.0, 'rgba(228,238,250,0)'],
+      ]);
+    }
+
+    // 3) 顶冠暖阳受光银金边缘高光（左上主光偏移，凸显手绘积云立体鼓包）
+    const crownPuffs = [
+      [ 80, 56, 28, 20], [116, 42, 36, 28], [134, 48, 30, 22],
+      [154, 53, 28, 20], [186, 66, 22, 16], [ 52, 70, 20, 14],
+    ];
+    for (const [x, y, rx, ry] of crownPuffs) {
+      drawPuff(x, y, rx, ry, [
+        [0.0, 'rgba(255,254,248,0.95)'],
+        [0.45, 'rgba(255,252,244,0.58)'],
+        [0.80, 'rgba(255,250,240,0.16)'],
+        [1.0, 'rgba(255,250,240,0)'],
+      ]);
+    }
+
+    tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.userData.shared = true;
+    _SHARED_TEX_CACHE.set('cloud_sprite', tex);
+  }
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({
     map: tex, transparent: true, opacity: 0.9, depthWrite: false, fog: false,
   }));
@@ -470,11 +561,11 @@ export function makeBattleDecalTexture(kind = 'scorch') {
   return tex;
 }
 
-// 自然风化花岗岩/玄武岩肌理贴图（用于战场自然岩块障碍，绝不出现人工砌砖直线，全局缓存共享）
+// 自然风化花岗岩/玄武岩微肌理无缝贴图（256² 无接缝平铺矿物晶粒 + 风化岩脉节理 + 柔光石面，全局缓存共享）
 export function makeNaturalRockTexture(baseHex = '#7c827b', darkHex = '#484e48') {
   const key = `natrock_${baseHex}_${darkHex}`;
   if (_SHARED_TEX_CACHE.has(key)) return _SHARED_TEX_CACHE.get(key);
-  const S = 128;
+  const S = 256;
   const cv = document.createElement('canvas');
   cv.width = cv.height = S;
   const ctx = cv.getContext('2d');
@@ -482,30 +573,61 @@ export function makeNaturalRockTexture(baseHex = '#7c827b', darkHex = '#484e48')
   ctx.fillRect(0, 0, S, S);
   let seed = 8821;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-  // 不规则有机斑块与自然风化节理
-  for (let i = 0; i < 85; i++) {
-    const x = rnd() * S, y = rnd() * S, r = 8 + rnd() * 24;
-    const isDark = rnd() < 0.55;
-    const gr = ctx.createRadialGradient(x, y, 1, x, y, r);
-    gr.addColorStop(0, isDark ? darkHex : 'rgba(225,228,220,0.28)');
-    gr.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.globalAlpha = isDark ? 0.34 : 0.28;
-    ctx.fillStyle = gr;
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  const drawTiled = (fn, x, y, pad) => {
+    fn(x, y);
+    if (x < pad) fn(x + S, y);
+    if (x > S - pad) fn(x - S, y);
+    if (y < pad) fn(x, y + S);
+    if (y > S - pad) fn(x, y - S);
+  };
+  // 1) 无接缝水彩风化色斑与受光岩面
+  for (let i = 0; i < 160; i++) {
+    const x = rnd() * S, y = rnd() * S, r = 12 + rnd() * 36;
+    const isDark = rnd() < 0.52;
+    drawTiled((px, py) => {
+      const gr = ctx.createRadialGradient(px, py, 2, px, py, r);
+      gr.addColorStop(0, isDark ? darkHex : 'rgba(234,236,228,0.30)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = isDark ? 0.30 : 0.28;
+      ctx.fillStyle = gr;
+      ctx.fillRect(px - r, py - r, r * 2, r * 2);
+    }, x, y, r);
   }
-  ctx.globalAlpha = 0.26;
-  ctx.strokeStyle = darkHex;
-  ctx.lineWidth = 1.4;
-  for (let i = 0; i < 14; i++) {
-    let x = rnd() * S, y = rnd() * S;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    for (let s = 0; s < 4; s++) {
-      x += (rnd() - 0.5) * 24;
-      y += (rnd() - 0.5) * 24;
-      ctx.lineTo(x, y);
+  // 2) 细腻斜向沉积微岩脉与风化节理（带浅色边缘反光，绝不出现人工砌砖直线）
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < 22; i++) {
+    const x0 = rnd() * S, y0 = rnd() * S;
+    const pts = [[0, 0]];
+    let ox = 0, oy = 0;
+    for (let s = 0; s < 5; s++) {
+      ox += 8 + rnd() * 14;
+      oy += (rnd() - 0.5) * 14;
+      pts.push([ox, oy]);
     }
-    ctx.stroke();
+    drawTiled((px, py) => {
+      ctx.globalAlpha = 0.24;
+      ctx.strokeStyle = darkHex;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(px + pts[0][0], py + pts[0][1]);
+      for (let k = 1; k < pts.length; k++) ctx.lineTo(px + pts[k][0], py + pts[k][1]);
+      ctx.stroke();
+      ctx.globalAlpha = 0.16;
+      ctx.strokeStyle = 'rgba(246,244,234,0.85)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(px + pts[0][0], py + pts[0][1] - 1.4);
+      for (let k = 1; k < pts.length; k++) ctx.lineTo(px + pts[k][0], py + pts[k][1] - 1.4);
+      ctx.stroke();
+    }, x0, y0, 76);
+  }
+  // 3) 花岗岩微晶矿物颗粒（冷暖细砾点缀）
+  for (let i = 0; i < 640; i++) {
+    const x = rnd() * S, y = rnd() * S, r = 0.8 + rnd() * 1.6;
+    ctx.globalAlpha = rnd() < 0.5 ? 0.24 : 0.20;
+    ctx.fillStyle = rnd() < 0.54 ? 'rgba(242,240,232,0.9)' : darkHex;
+    ctx.fillRect(x, y, r * 1.4, r);
   }
   ctx.globalAlpha = 1;
   const tex = new THREE.CanvasTexture(cv);
