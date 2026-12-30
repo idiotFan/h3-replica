@@ -25,14 +25,16 @@ const RAW = {
     `<polygon points="12,4.5 19.2,7.8 15,13 9,10.8" fill="#e2e8f0" fill-opacity=".68"/>` +
     `<polygon points="5.8,8.8 9,10.8 10,18.2 3.5,18" fill="#334155" fill-opacity=".50"/>` +
     `<polygon points="13.0,9.0 16.4,10.5 14.5,14.8 11.6,12.8" fill="url(#ic-ore-g)" stroke="#e0f2fe" stroke-width="0.65"/>` +
+    `<circle cx="14.2" cy="10.8" r="0.55" fill="#ffffff" fill-opacity=".9"/>` +
     `<polygon points="7.4,11.6 10.2,12.8 9.2,16.2 6.8,14.8" fill="url(#ic-ore-a)" stroke="#fef9c3" stroke-width="0.55"/>`,
 
   crystal:
     `<defs><linearGradient id="ic-cry-m" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fae8ff"/><stop offset="45%" stop-color="#c084fc"/><stop offset="100%" stop-color="#581c87"/></linearGradient></defs>` +
     `<polygon points="12,2 19.2,8.8 15.2,22 8.8,22 4.8,8.8" fill="url(#ic-cry-m)" stroke="#4c1d95" stroke-width="1.35" stroke-linejoin="round"/>` +
     `<polygon points="12,2 19.2,8.8 12,12.8 4.8,8.8" fill="#fae8ff" fill-opacity=".70"/>` +
-    `<path d="M12 2v20M4.8 8.8L12 12.8l7.2-4" fill="none" stroke="#ffffff" stroke-opacity=".60" stroke-width="0.95"/>` +
-    `<circle cx="10.2" cy="7.2" r="0.85" fill="#ffffff" fill-opacity=".9"/>`,
+    `<path d="M12 2v20M4.8 8.8L12 12.8l7.2-4" fill="none" stroke="#ffffff" stroke-opacity=".64" stroke-width="0.95"/>` +
+    `<path d="M6.4 8.6L11.8 3.4" stroke="#ffffff" stroke-opacity=".86" stroke-width="0.8" stroke-linecap="round"/>` +
+    `<circle cx="10.2" cy="7.2" r="0.9" fill="#ffffff" fill-opacity=".94"/>`,
 
   sword:
     `<defs><linearGradient id="ic-sw-bl" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="46%" stop-color="#cbd5e1"/><stop offset="100%" stop-color="#475569"/></linearGradient><linearGradient id="ic-sw-gd" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff9c4"/><stop offset="52%" stop-color="#f5c542"/><stop offset="100%" stop-color="#92400e"/></linearGradient></defs>` +
@@ -187,6 +189,7 @@ const RAW = {
   bow:
     `<defs><linearGradient id="ic-bw-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#dcfce7"/><stop offset="50%" stop-color="#4ade80"/><stop offset="100%" stop-color="#15803d"/></linearGradient><linearGradient id="ic-bw-a" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#fef08a"/><stop offset="70%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#ffffff"/></linearGradient></defs>` +
     `<path d="M6.8 3.8c6.2 2 8.2 6.2 8.2 8.2s-2 6.2-8.2 8.2" fill="none" stroke="url(#ic-bw-g)" stroke-width="2.1" stroke-linecap="round"/>` +
+    `<path d="M8.0 4.8c4.8 1.6 6.4 4.8 6.4 7.2" fill="none" stroke="#ffffff" stroke-opacity=".62" stroke-width="0.65" stroke-linecap="round"/>` +
     `<line x1="6.8" y1="4.2" x2="6.8" y2="19.8" stroke="#f1f5f9" stroke-width="1.2"/>` +
     `<path d="M4 12h16.2m-3.2-3l3.2 3-3.2 3" fill="none" stroke="url(#ic-bw-a)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>` +
     `<circle cx="6.8" cy="4.0" r="0.9" fill="#fde047"/><circle cx="6.8" cy="20.0" r="0.9" fill="#fde047"/>`,
@@ -204,7 +207,8 @@ const RAW = {
   dragon:
     `<defs><linearGradient id="ic-dr-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fca5a5"/><stop offset="44%" stop-color="#dc2626"/><stop offset="100%" stop-color="#580a0a"/></linearGradient></defs>` +
     `<path d="M3.6 18.2c2-5.2 5.2-8.2 8.4-9.2l2-5 3 3 3.2-1.1-2.1 4.1c1 3 1 6-1 8.1l-3.1-2-3 3-2-2-5.4 1.1z" fill="url(#ic-dr-g)" stroke="#fde047" stroke-width="1.2" stroke-linejoin="round"/>` +
-    `<path d="M6.2 15.8c1.6-2.8 3.6-4.7 5.8-5.6" fill="none" stroke="#fecaca" stroke-opacity=".65" stroke-width="0.9" stroke-linecap="round"/>` +
+    `<path d="M6.2 15.8c1.6-2.8 3.6-4.7 5.8-5.6" fill="none" stroke="#fecaca" stroke-opacity=".72" stroke-width="0.9" stroke-linecap="round"/>` +
+    `<path d="M13.6 5.2l1.6 2.1M18.6 6.4l-1.5 2.3" stroke="#fffbeb" stroke-opacity=".78" stroke-width="0.7" stroke-linecap="round"/>` +
     `<circle cx="13.8" cy="10.4" r="1.25" fill="#fde047"/><circle cx="13.6" cy="10.2" r="0.45" fill="#ffffff"/>`,
 
   magic:

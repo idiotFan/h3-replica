@@ -26,6 +26,8 @@ let _factionTorusGeo = null;
 let _factionHaloGeo = null;
 let _factionEliteGeo = null;
 const ELITE_RING_KEYS = new Set(['pikeman2', 'archer2', 'griffin2', 'swordsman2', 'champion2', 'angel', 'dragon']);
+const UPGRADED_ELITE_KEYS = new Set(['pikeman2', 'archer2', 'swordsman2', 'griffin2', 'champion2']);
+const _ELITE_GOLD_LIFT = new THREE.Color(0xfff1cf);
 
 function getContactShadowAssets() {
   if (!_contactShadowGeo) {
@@ -221,6 +223,52 @@ function applyTeamColor(root, side, def, single = isSingleMesh(def)) {
 }
 
 /**
+ * 精锐二阶兵种（*2）鎏金精钢 PBR 材质质感微调：
+ * 保持防泛光安全（emissiveIntensity=1 搭配极微暗金底光，保证 battle.flashHit 受击闪红与精准复原）、
+ * envMapIntensity <= 0.48、receiveShadow=false、暗像素 < 16%，显著拉开与一阶兵种的精锐铠甲对比。
+ * @param {THREE.Object3D} root
+ */
+function applyEliteGildedSheen(root) {
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    let p = o;
+    while (p) {
+      if (p.name === 'FactionRing') return;
+      p = p.parent;
+    }
+    o.receiveShadow = false;
+    for (const m of matsOf(o)) {
+      if (!m || m.userData?.eliteGilded) continue;
+      if (m.color) {
+        m.color.lerp(_ELITE_GOLD_LIFT, 0.16);
+        m.color.multiplyScalar(1.06);
+        m.color.r = Math.min(1, m.color.r);
+        m.color.g = Math.min(1, m.color.g);
+        m.color.b = Math.min(1, m.color.b);
+      }
+      if (typeof m.metalness === 'number') {
+        m.metalness = m.metalnessMap
+          ? Math.min(0.32, Math.max(m.metalness, 0.24))
+          : Math.min(0.28, Math.max(m.metalness, 0.22));
+      }
+      if (typeof m.roughness === 'number') {
+        m.roughness = m.roughnessMap
+          ? Math.min(0.66, Math.max(m.roughness, 0.50))
+          : Math.min(0.54, Math.max(m.roughness, 0.42));
+      }
+      if (typeof m.envMapIntensity === 'number') {
+        m.envMapIntensity = 0.46;
+      }
+      if (m.emissive) {
+        m.emissive.setHex(0x1f1707);
+        if (typeof m.emissiveIntensity === 'number') m.emissiveIntensity = 1.0;
+      }
+      if (m.userData) m.userData.eliteGilded = true;
+    }
+  });
+}
+
+/**
  * 底座阵营光环：整体染色比例很低，俯视小尺寸下敌我主要靠这个环区分，
  * 所以做得比原来明显——加粗 + 自发光 + 外圈柔光盘，敌方额外加脉冲。
  * @param {THREE.Object3D} root
@@ -336,6 +384,10 @@ function finalize(root, def, side, rigKey = null) {
   if (single && !root.userData.skipSingleNorm) normalizeSingleMeshMaterial(root);
   if (side !== undefined && !root.userData.skipTeamTint) {
     applyTeamColor(root, side, def, single);
+  }
+  const eliteKey = rigKey || root.userData.type;
+  if (UPGRADED_ELITE_KEYS.has(eliteKey)) {
+    applyEliteGildedSheen(root);
   }
   // 兼容旧动画系统
   if (!root.userData.anim) root.userData.anim = {};
