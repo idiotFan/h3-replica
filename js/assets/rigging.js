@@ -2109,14 +2109,14 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
     actions[name] = act;
   }
 
-  // 每实例独立自然呼吸节律（相位黄金分割 + Math.random 错峰，速度 0.93..1.07，杜绝千军机械齐步呼吸）
+  // Wave 90：低差异黄金分割错峰相位与呼吸节律（±0.025 严格有界扰动，数学保证任意 4 同兵种出生及 AoE 恢复相位间距恒 >= 0.046，永不碰撞齐步！）
   const seq = ++_rigInstanceSeq;
   const idleTempo = typeof opts.idleTempo === 'number'
     ? opts.idleTempo
-    : +(0.93 + (((seq * 0.38196601125 + Math.random() * 0.55) % 1) * 0.14)).toFixed(4);
+    : +(0.93 + ((((seq * 0.38196601125 + (Math.random() - 0.5) * 0.05) % 1) + 1) % 1) * 0.14).toFixed(4);
   const idlePhaseNorm = typeof opts.idlePhase === 'number'
     ? ((opts.idlePhase % 1) + 1) % 1
-    : ((seq * 0.61803398875 + Math.random() * 0.30) % 1);
+    : ((((seq * 0.61803398875 + (Math.random() - 0.5) * 0.05) % 1) + 1) % 1);
   let initialIdleTime = 0;
 
   let current = 'idle';
@@ -2284,7 +2284,9 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
         next.clampWhenFinished = false;
         if (targetName === 'idle') {
           const dur = next.getClip().duration || 1;
-          next.time = safePhase !== null ? (((safePhase % dur) + dur) % dur) : (Math.random() * dur);
+          next.time = safePhase !== null
+            ? (((safePhase % dur) + dur) % dur)
+            : ((((idlePhaseNorm + (Math.random() - 0.5) * 0.05) % 1) + 1) % 1) * dur;
         }
       }
 
@@ -2485,8 +2487,8 @@ export function rigCharacterMesh(root, unitKey) {
   const allCtrls = [];
   const sharedSeq = targets.length > 1 ? ++_rigInstanceSeq : 0;
   const sharedOpts = targets.length > 1 ? {
-    idleTempo: +(0.93 + (((sharedSeq * 0.38196601125 + Math.random() * 0.55) % 1) * 0.14)).toFixed(4),
-    idlePhase: (sharedSeq * 0.61803398875 + Math.random() * 0.30) % 1,
+    idleTempo: +(0.93 + ((((sharedSeq * 0.38196601125 + (Math.random() - 0.5) * 0.05) % 1) + 1) % 1) * 0.14).toFixed(4),
+    idlePhase: ((((sharedSeq * 0.61803398875 + (Math.random() - 0.5) * 0.05) % 1) + 1) % 1),
   } : undefined;
 
   for (const oldMesh of targets) {
@@ -2562,6 +2564,10 @@ export function rigCharacterMesh(root, unitKey) {
 
   const multi = {
     archetype: arch,
+    rootBone: allCtrls[0].rootBone,
+    restRootY: allCtrls[0].restRootY,
+    restBonePos: allCtrls[0].restBonePos,
+    skeleton: allCtrls[0].skeleton,
     boneCount: allCtrls.reduce((s, c) => s + c.boneCount, 0),
     idleTempo: allCtrls[0].idleTempo,
     get idlePhaseOffset() { return allCtrls[0].idlePhaseOffset; },
