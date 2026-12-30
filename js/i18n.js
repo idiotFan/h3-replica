@@ -1822,10 +1822,11 @@ export function arenaDraftChoiceInfo(ch) {
     const sDesc = skillDesc(sk, '');
     const pTitle = skillPerkTitle(sk, '');
     const pDesc = skillPerkDesc(sk, '');
+    const baseDesc = (isMax && pTitle) ? `★ Unlocks Grandmaster [${pTitle}]: ${pDesc}!` : (sDesc && !/[.!?]$/.test(sDesc) ? `${sDesc}.` : sDesc);
     return {
       badge: 'Milestone Perk',
       title: `Breakthrough [${sName} Lv.${nextLv}]`,
-      desc: `${isMax && pTitle ? `★ Unlocks Grandmaster [${pTitle}]: ${pDesc}!` : sDesc} Also restores +20% fallen troops & full Mana!`,
+      desc: `${baseDesc} Also restores +20% fallen troops & full Mana!`,
       completesSet: null,
       setHint: null,
     };

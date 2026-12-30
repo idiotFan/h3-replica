@@ -3201,6 +3201,7 @@ function launchArenaWave() {
   stopBgm();
   stopMapAmbience();
   stopCastleMusic();
+  stopBattleMusic();
   if (!state.muted) {
     playUiSfx('siege_horn');
     startBattleMusic(!!wDef.isBoss || !!wDef.isSiege);
@@ -3309,6 +3310,7 @@ function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
       ar.wave++;
       launchArenaWave();
     }, () => {
+      saveArenaRun({ ...ar, wave: ar.wave + 1 });
       returnToTitleScreen();
     });
     void rec;
@@ -3482,6 +3484,7 @@ function startBattle(encounterObj) {
   stopBgm();
   stopMapAmbience();
   stopCastleMusic();
+  stopBattleMusic();
   if (!state.muted) {
     const isEpicBattle = !!encounterObj.data.boss || !!encounterObj.data.isUtopia || encounterObj.kind === 'enemyCastle';
     if (isEpicBattle) playUiSfx('siege_horn');
@@ -4791,7 +4794,13 @@ document.addEventListener('keydown', e => {
       e.preventDefault();
       e.stopPropagation();
       armEndTurnKeyGuard(360);
-      ui.closeModal();
+      if (typeof ui._modalOnEsc === 'function') {
+        const fn = ui._modalOnEsc;
+        ui._modalOnEsc = null;
+        fn();
+      } else {
+        ui.closeModal();
+      }
       return;
     }
     if (ui.isSpellMenuOpen() || battle?.activeSpell) {
