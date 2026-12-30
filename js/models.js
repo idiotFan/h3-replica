@@ -1841,6 +1841,28 @@ export function makeMine(kind) {
       );
     }
   }
+  // Wave 77：零 GC 实时同步已占领矿场皇家蓝旗（map.js._attachMineFlag 挂载 g.userData.flag，支持 body.cb-mode 一帧切换 Okabe-Ito #56B4E9）
+  let _lastMineCb = null;
+  let _lastMineFlag = null;
+  const syncMineFlagCb = () => {
+    const flag = g.userData?.flag;
+    if (!flag || !flag.material?.color) { _lastMineFlag = null; return; }
+    const cb = _isCbModeNow();
+    if (cb === _lastMineCb && flag === _lastMineFlag) return;
+    _lastMineCb = cb;
+    _lastMineFlag = flag;
+    flag.material.color.setHex(cb ? 0x56b4e9 : 0x3b82f6);
+  };
+  g.userData.syncCbColor = syncMineFlagCb;
+  let _mineHookHost = null;
+  g.traverse((o) => { if (!_mineHookHost && o.isMesh) _mineHookHost = o; });
+  if (_mineHookHost) {
+    const _prevMineObg = _mineHookHost.onBeforeRender;
+    _mineHookHost.onBeforeRender = function (...args) {
+      syncMineFlagCb();
+      if (typeof _prevMineObg === 'function') _prevMineObg.apply(this, args);
+    };
+  }
   return g;
 }
 
@@ -3661,8 +3683,9 @@ export function makeSiegeBarbicanTowerModel() {
   for (const sz of [-0.26, 0.26]) addBronzeSconce(-0.67, 1.44, sz, 0.86);
 
   // 6) 绯红铁脊高耸锥形箭楼尖顶 + 4 道锻铁瓦脊 + 鎏金塔尖纹章十字横梁刹（Gilded turret spire crossbar，总高 ~3.64）
+  const barbicanRoofCone = pbrPart(coneGeo(0.75, 0.80, 8), crimsonRoof, 0, 2.86, 0);
   g.add(
-    pbrPart(coneGeo(0.75, 0.80, 8), crimsonRoof, 0, 2.86, 0),
+    barbicanRoofCone,
     pbrPart(torusGeo(0.74, 0.022, 6, 16), ironMat, 0, 2.47, 0, Math.PI / 2, 0, 0, false),
     pbrPart(cylGeo(0.072, 0.095, 0.07, 8), goldMat, 0, 3.24, 0, 0, 0, 0, false),
     pbrPart(torusGeo(0.084, 0.018, 6, 12), goldMat, 0, 3.28, 0, Math.PI / 2, 0, 0, false),
@@ -3684,6 +3707,9 @@ export function makeSiegeBarbicanTowerModel() {
   }
 
   g.userData.barbicanTower = true;
+  _attachCbSync(barbicanRoofCone, g, [
+    { mat: crimsonRoof, stdCol: 0xc02e38, cbCol: 0xd55e00, stdEm: 0x3c0e14, cbEm: 0x622600 },
+  ]);
   return g;
 }
 
@@ -3995,6 +4021,10 @@ export function makeSiegeGateArchModel() {
   }
 
   g.userData.siegeGateArch = true;
+  _attachCbSync(crimsonShieldTip, g, [
+    { mat: crimsonMat, stdCol: 0xc42c36, cbCol: 0xd55e00, stdEm: 0x28080c, cbEm: 0x5a2400 },
+    { mat: royalBlue,  stdCol: 0x2e68d0, cbCol: 0x56b4e9, stdEm: 0x0a183a, cbEm: 0x164a6e },
+  ]);
   return g;
 }
 
@@ -4254,6 +4284,12 @@ export function makeSiegeWallSegmentModel(breached = false) {
 
   g.userData.siegeWall = true;
   g.userData.breached = !!breached;
+  let _wallCbHost = null;
+  g.traverse((o) => { if (!_wallCbHost && o.isMesh) _wallCbHost = o; });
+  _attachCbSync(_wallCbHost, g, [
+    { mat: royalBlue,  stdCol: 0x2862cc, cbCol: 0x56b4e9, stdEm: 0x0e2860, cbEm: 0x184e74 },
+    { mat: crimsonMat, stdCol: 0xc8323a, cbCol: 0xd55e00, stdEm: 0x420c12, cbEm: 0x642800 },
+  ]);
   return g;
 }
 
@@ -4384,9 +4420,10 @@ export function makeSiegeFortressKeepModel() {
   const crestGrp = new THREE.Group();
   crestGrp.position.set(-2.06, 4.86, 0);
   crestGrp.rotation.y = -Math.PI / 2;
+  const keepCrestEnamel = pbrPart(cylGeo(0.36, 0.36, 0.09, 8), slateRoof, 0, 0, 0.015, Math.PI / 2, Math.PI / 8, 0, false);
   crestGrp.add(
     pbrPart(cylGeo(0.46, 0.46, 0.07, 8), goldMat, 0, 0, 0, Math.PI / 2, Math.PI / 8, 0, false),
-    pbrPart(cylGeo(0.36, 0.36, 0.09, 8), slateRoof, 0, 0, 0.015, Math.PI / 2, Math.PI / 8, 0, false),
+    keepCrestEnamel,
     pbrPart(boxGeo(0.62, 0.07, 0.05), goldMat, 0, 0, 0.04, 0, 0, 0, false),
     pbrPart(boxGeo(0.07, 0.64, 0.05), goldMat, 0, 0, 0.04, 0, 0, 0, false)
   );
@@ -4510,6 +4547,10 @@ export function makeSiegeFortressKeepModel() {
   }
 
   g.userData.siegeFortressKeep = true;
+  _attachCbSync(keepCrestEnamel, g, [
+    { mat: slateRoof, stdCol: 0xb43842, cbCol: 0xd55e00, stdEm: 0x300e14, cbEm: 0x5c2400 },
+    { mat: roofDark,  stdCol: 0x9c303a, cbCol: 0xb34b00, stdEm: 0x280c12, cbEm: 0x481c00 },
+  ]);
   return g;
 }
 
@@ -5356,8 +5397,9 @@ export function makeSiegePaviseShieldModel() {
     pbrPart(boxGeo(0.024, 0.024, 0.88), goldMat, 0.058, 0.06, 0, 0, 0, 0, false)
   );
   // +X 防护面皇家蓝金纹章饰带、锻铁斜挑观测护眉板（Iron brow-guard plate）与中央十字鎏金盾心凸饰
+  const paviseBand = pbrPart(boxGeo(0.026, 0.32, 0.84), royalBlue, 0.044, 0.72, 0, 0, 0, 0, false);
   shieldGrp.add(
-    pbrPart(boxGeo(0.026, 0.32, 0.84), royalBlue, 0.044, 0.72, 0, 0, 0, 0, false),
+    paviseBand,
     pbrPart(boxGeo(0.032, 0.028, 0.85), goldMat,  0.046, 0.88, 0, 0, 0, 0, false),
     pbrPart(boxGeo(0.032, 0.028, 0.85), goldMat,  0.046, 0.56, 0, 0, 0, 0, false),
     pbrPart(cylGeo(0.11, 0.13, 0.055, 8), ironMat, 0.062, 0.72, 0, 0, 0, -Math.PI / 2, false),
@@ -5434,6 +5476,10 @@ export function makeSiegePaviseShieldModel() {
   g.add(qGrp);
 
   g.userData.siegePavise = true;
+  _attachCbSync(paviseBand, g, [
+    { mat: royalBlue, stdCol: 0x2b68d6, cbCol: 0x56b4e9, stdEm: 0x123070, cbEm: 0x1a547c },
+    { mat: fletchRed, stdCol: 0xd0303a, cbCol: 0xd55e00, stdEm: 0x4c1216, cbEm: 0x662800 },
+  ]);
   return g;
 }
 
@@ -5709,8 +5755,9 @@ export function makeDistantCitadelBackdropModel() {
   // 主堡顶旗（userData.flag 供战斗主循环迎风轻摆）
   const flagPivot = new THREE.Group();
   flagPivot.position.set(0, 6.08, -0.10);
+  const citadelMainFlag = pbrPart(planeGeo(0.74, 0.30), bannerMat, 0.38, 0, 0, 0, 0, 0, false);
   flagPivot.add(
-    pbrPart(planeGeo(0.74, 0.30), bannerMat, 0.38, 0, 0, 0, 0, 0, false),
+    citadelMainFlag,
     pbrPart(boxGeo(0.74, 0.04, 0.016), goldMat, 0.38,  0.14, 0, 0, 0, 0, false),
     pbrPart(boxGeo(0.74, 0.04, 0.016), goldMat, 0.38, -0.14, 0, 0, 0, 0, false)
   );
@@ -5718,6 +5765,11 @@ export function makeDistantCitadelBackdropModel() {
 
   g.userData.distantCitadel = true;
   g.userData.flag = flagPivot;
+  _attachCbSync(citadelMainFlag, g, [
+    { mat: bannerMat,  stdCol: 0x2563eb, cbCol: 0x56b4e9, stdEm: 0x0b2258, cbEm: 0x164c72 },
+    { mat: azureSlate, stdCol: 0x2c5eab, cbCol: 0x4ca6dc },
+    { mat: azureDark,  stdCol: 0x244e92, cbCol: 0x3b8ec4 },
+  ]);
   return g;
 }
 
