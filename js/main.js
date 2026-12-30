@@ -39,8 +39,14 @@ const SMOKE = new URLSearchParams(location.search).get('smoke');
 // ---------- 设备与画质（须在渲染器之前） ----------
 const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
   (('ontouchstart' in window) && Math.min(window.innerWidth, window.innerHeight) < 820);
-const savedQuality = localStorage.getItem('homm_quality');
-const savedMute = localStorage.getItem('homm_mute');
+function safeReadStorage(key, fallback = null) {
+  try { return localStorage.getItem(key); } catch (e) { return fallback; }
+}
+const rawQuality = safeReadStorage('homm_quality');
+const savedQuality = ['high', 'medium', 'low'].includes(rawQuality) ? rawQuality : null;
+const savedMute = safeReadStorage('homm_mute');
+const rawUiScale = safeReadStorage('homm_uiscale');
+const savedUiScale = ['0.9', '1', '1.1'].includes(rawUiScale) ? rawUiScale : '1';
 setMuted(savedMute === '1');
 
 // ---------- 渲染器 ----------
@@ -91,9 +97,9 @@ function createBaseHero(opts = {}) {
 const state = {
   quality: savedQuality || (IS_MOBILE ? 'low' : 'high'),
   muted: savedMute === '1',
-  dayLocked: localStorage.getItem('homm_daylock') === '1',
-  uiScale: localStorage.getItem('homm_uiscale') || '1',
-  colorblind: localStorage.getItem('homm_colorblind') === '1',
+  dayLocked: safeReadStorage('homm_daylock') === '1',
+  uiScale: savedUiScale,
+  colorblind: safeReadStorage('homm_colorblind') === '1',
   mode: 'start', // start | map | battle
   scenario: 'classic',
   heroClass: 'paladin',
@@ -1983,20 +1989,33 @@ function readSave(keyName = SAVE_KEY) {
   } catch (e) { return null; }
 }
 function buildSavePayload() {
-  const serHero = h => ({
-    id: h.id || 'main', name: h.name || '王国英雄', classId: h.classId || 'paladin',
-    formation: h.formation || 'balanced',
-    level: h.level, xp: h.xp, atk: h.atk, def: h.def,
-    mp: h.mp, mpMax: h.mpMax, army: h.army,
-    skills: h.skills, skillPoints: h.skillPoints, artifacts: h.artifacts || [],
-    personalSpecialty: h.personalSpecialty || null,
-    goldDay: h.goldDay || 0,
-    passive: h.passive ? { ...h.passive } : null,
-    _sleeping: !!h._sleeping,
-    rallyBuff: !!h.rallyBuff,
-    _hasteDay: h._hasteDay || 0,
-    _dimDoorDay: h._dimDoorDay || 0,
-  });
+  const serHero = (h, idx = 0) => {
+    const wh = world.playerHeroes?.[idx] || (idx === 0 ? world.hero : null);
+    const qg = wh?.queuedGoal;
+    const serQg = (qg && Number.isFinite(qg.x) && Number.isFinite(qg.y))
+      ? {
+          x: qg.x,
+          y: qg.y,
+          targetX: Number.isFinite(qg.targetX) ? qg.targetX : qg.x,
+          targetY: Number.isFinite(qg.targetY) ? qg.targetY : qg.y,
+        }
+      : null;
+    return {
+      id: h.id || 'main', name: h.name || '王国英雄', classId: h.classId || 'paladin',
+      formation: h.formation || 'balanced',
+      level: h.level, xp: h.xp, atk: h.atk, def: h.def,
+      mp: h.mp, mpMax: h.mpMax, army: h.army,
+      skills: h.skills, skillPoints: h.skillPoints, artifacts: h.artifacts || [],
+      personalSpecialty: h.personalSpecialty || null,
+      goldDay: h.goldDay || 0,
+      passive: h.passive ? { ...h.passive } : null,
+      _sleeping: !!h._sleeping,
+      rallyBuff: !!h.rallyBuff,
+      _hasteDay: h._hasteDay || 0,
+      _dimDoorDay: h._dimDoorDay || 0,
+      queuedGoal: serQg,
+    };
+  };
   return {
     v: 2,
     savedAt: new Date().toLocaleString('zh-CN'),
@@ -2007,8 +2026,8 @@ function buildSavePayload() {
       campaignChapter: state.campaignChapter || null,
       mutators: state.mutators || [],
       day: state.day, res: state.res, mines: state.mines,
-      hero: serHero(state.heroes[0] || state.hero),
-      heroes: state.heroes.map(serHero),
+      hero: serHero(state.heroes[0] || state.hero, 0),
+      heroes: state.heroes.map((h, i) => serHero(h, i)),
       activeHeroIdx: state.activeHeroIdx,
       buildings: state.buildings,
       warMachines: state.warMachines,
@@ -2043,7 +2062,8 @@ function saveGame(keyName = SAVE_KEY) {
 }
 function listSaveSlots() {
   return [1, 2, 3].map(slot => {
-    const d = readSave(SLOT_PREFIX + slot);
+    const raw = readSave(SLOT_PREFIX + slot);
+    const d = (raw && !validateSave(raw)) ? raw : null;
     return {
       slot,
       meta: d && d.state ? {
@@ -2064,17 +2084,21 @@ function listSaveSlots() {
 function loadFromSlot(slot) {
   const en = getLang() === 'en';
   const data = readSave(SLOT_PREFIX + slot);
-  if (!data || validateSave(data)) { ui.toast(en ? 'Save slot data is invalid or corrupted' : '槽位存档无效或已损坏', 'warn'); return; }
-  localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+  if (!data || validateSave(data)) { ui.toast(en ? 'Save slot data is invalid or corrupted' : '槽位存档无效或已损坏', 'warn'); return false; }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) {}
+  stopCastleMusic();
+  ui.closeModal();
   world.dispose();
   if (data.diff) setDifficulty(data.diff);
   applySavedState(data.state);
   world.scenario = state.scenario || 'classic';
   world.build(data.world);
   syncMultiHeroBindings();
+  syncWeekEventWorldTint();
   if (Object.keys(state.buildings || {}).length) world.rebuildCastleVisual(state.buildings);
   enterMap();
   ui.toast(en ? `Loaded manual Save Slot ${slot}` : `已读取手动存档槽位 ${slot}`, 'good');
+  return true;
 }
 // 存档结构校验：返回 null 表示合法，否则返回中文原因（用于 toast）
 // 只放行真正能被 applySavedState + world.build 消费的结构，避免导入畸形数据后
@@ -2124,6 +2148,15 @@ function syncMultiHeroBindings() {
       bindHeroMoveGetters(state.heroes[i], world.playerHeroes[i]);
       world.playerHeroes[i].sleeping = slp;
       world.playerHeroes[i]._sleeping = slp;
+      const qg = state.heroes[i].queuedGoal;
+      if (qg && Number.isFinite(qg.x) && Number.isFinite(qg.y) && qg.x >= 0 && qg.x < MAP.W && qg.y >= 0 && qg.y < MAP.H) {
+        world.playerHeroes[i].queuedGoal = {
+          x: qg.x,
+          y: qg.y,
+          targetX: Number.isFinite(qg.targetX) ? qg.targetX : qg.x,
+          targetY: Number.isFinite(qg.targetY) ? qg.targetY : qg.y,
+        };
+      }
     }
   }
   const idx = clamp(state.activeHeroIdx || 0, 0, Math.max(0, state.heroes.length - 1));
@@ -2629,6 +2662,8 @@ function enterMap() {
   // BGM 回到 1.4MB 的轻量循环曲，与首屏 glb 并发已无明显影响，恢复立即启动。
   // （曾因换成 4.6MB 完整曲目而延后 2 秒，现已无必要。）
   preloadSfx();                        // 预热音效文件，避免首次触发时才现拉造成延迟
+  stopBattleMusic();
+  stopCastleMusic();
   startBgm();
   if (!state.muted) startMapAmbience();
   guideStep();
@@ -2637,10 +2672,16 @@ function enterMap() {
 // 新手引导：按里程碑推进（localStorage 记录进度，仅首次出现）
 const GUIDE_KEY = 'homm3d_guide';
 function guideFlag(step) {
-  const done = JSON.parse(localStorage.getItem(GUIDE_KEY) || '{}');
+  let done = {};
+  try {
+    const parsed = JSON.parse(localStorage.getItem(GUIDE_KEY) || '{}');
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) done = parsed;
+  } catch (e) {
+    done = {};
+  }
   if (done[step]) return false;
   done[step] = true;
-  localStorage.setItem(GUIDE_KEY, JSON.stringify(done));
+  try { localStorage.setItem(GUIDE_KEY, JSON.stringify(done)); } catch (e) {}
   return true;
 }
 function guideStep() {
@@ -2948,6 +2989,32 @@ function applyColorblind(on, { rerenderModal = true } = {}) {
   }
 }
 
+function exportSaveJson() {
+  saveGame();
+  try { return localStorage.getItem(SAVE_KEY) || null; } catch (e) { return null; }
+}
+function importSaveJson(text) {
+  const en = getLang() === 'en';
+  let data;
+  try { data = JSON.parse(text); } catch (e) {
+    ui.toast(en ? 'Import failed: invalid JSON save file' : '导入失败：不是合法的 JSON 存档', 'warn');
+    return false;
+  }
+  const bad = validateSave(data);
+  if (bad) {
+    let enReason = 'malformed save structure';
+    if (bad.includes('state.hero')) enReason = 'invalid hero or army data';
+    else if (bad.includes('state.res') || bad.includes('state.mines') || bad.includes('state.day')) enReason = 'invalid economy or day data';
+    else if (bad.includes('world.types')) enReason = 'invalid world map dimensions';
+    else if (bad.includes('world.')) enReason = 'corrupted world map data';
+    else if (bad.includes('缺少')) enReason = 'missing required save fields';
+    ui.toast(en ? `Import failed: ${enReason}` : `导入失败：${bad}`, 'warn');
+    return false;
+  }
+  try { localStorage.setItem(SAVE_KEY, text); } catch (e) { return false; }
+  return true;
+}
+
 function openSettings() {
   ui.openSettings({
     muted: state.muted,
@@ -2997,32 +3064,8 @@ function openSettings() {
     },
     onLoadSlot: slot => loadFromSlot(slot),
     onReturnTitle: () => returnToTitleScreen(),
-    onExport: () => {
-      saveGame();
-      const s = localStorage.getItem(SAVE_KEY);
-      return s || null;
-    },
-    onImport: (text) => {
-      const en = getLang() === 'en';
-      let data;
-      try { data = JSON.parse(text); } catch (e) {
-        ui.toast(en ? 'Import failed: invalid JSON save file' : '导入失败：不是合法的 JSON 存档', 'warn');
-        return false;
-      }
-      const bad = validateSave(data);
-      if (bad) {
-        let enReason = 'malformed save structure';
-        if (bad.includes('state.hero')) enReason = 'invalid hero or army data';
-        else if (bad.includes('state.res') || bad.includes('state.mines') || bad.includes('state.day')) enReason = 'invalid economy or day data';
-        else if (bad.includes('world.types')) enReason = 'invalid world map dimensions';
-        else if (bad.includes('world.')) enReason = 'corrupted world map data';
-        else if (bad.includes('缺少')) enReason = 'missing required save fields';
-        ui.toast(en ? `Import failed: ${enReason}` : `导入失败：${bad}`, 'warn');
-        return false;
-      }
-      localStorage.setItem(SAVE_KEY, text);
-      return true;
-    },
+    onExport: () => exportSaveJson(),
+    onImport: (text) => importSaveJson(text),
   });
 }
 
@@ -3811,7 +3854,14 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
 
 // ---------- 战绩存档 ----------
 const RECORD_KEY = 'homm3d_records';
-function loadRecords() { try { return JSON.parse(localStorage.getItem(RECORD_KEY) || '[]'); } catch (e) { return []; } }
+function loadRecords() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(RECORD_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
 function saveRecord(result, score = null, rank = null) {
   // 「最近 10 局」：新记录插到最前，超出裁掉最旧的。
   // （旧实现按 胜利优先+天数升序 排序后 slice(0,10)，攒够 10 胜后新记录会被直接丢弃。）
@@ -5225,6 +5275,8 @@ window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => m
   getCamTarget: () => controls.target, getCamPos: () => camera.position, triggerBattleCameraPunch,
   // 联调/回归用
   validateSave, revertArtifact, loadRecords, bestRecord,
+  saveToSlot: (slot) => saveGame(SLOT_PREFIX + slot), loadFromSlot, listSaveSlots, exportSaveJson, importSaveJson,
+  returnToTitleScreen, startNewGame,
   isBootDone: () => bootDone, whenBootReady: () => bootPromise };
 
 // ---------- 启动：预加载 glTF → 构建世界 ----------
@@ -5259,7 +5311,11 @@ async function boot() {
     }
   }).catch(e => console.warn('[boot] 后台资产加载异常', e));
 
-  const bootSave = SMOKE ? null : readSave();
+  const rawBootSave = SMOKE ? null : readSave();
+  const bootSave = (rawBootSave && !validateSave(rawBootSave)) ? rawBootSave : null;
+  if (rawBootSave && !bootSave) {
+    console.warn('[boot] 检测到损坏的自动存档结构，已安全回退为全新世界');
+  }
   // 【难度恢复】saveGame 把 diff 写在存档顶层，而 applySavedState 读的是 s.diff（state 内层，
   // 恒 undefined）。必须在 applySavedState / world.build 之前把难度设回去，否则读档后
   // 整局都跑在 normal 数值上，且世界会按 normal 烘焙。无 diff 的旧存档回落 normal。
@@ -5269,12 +5325,22 @@ async function boot() {
   // 对象翻倍（实测 79 vs 基线 42）。
   if (!world.built) {
     if (bootSave) {
-      applySavedState(bootSave.state);
-      world.scenario = state.scenario || 'classic';
-      world.build(bootSave.world);
-      syncMultiHeroBindings();
-      if (Object.keys(state.buildings || {}).length) world.rebuildCastleVisual(state.buildings);
-      world.fromSave = true;
+      try {
+        applySavedState(bootSave.state);
+        world.scenario = state.scenario || 'classic';
+        world.build(bootSave.world);
+        syncMultiHeroBindings();
+        syncWeekEventWorldTint();
+        if (Object.keys(state.buildings || {}).length) world.rebuildCastleVisual(state.buildings);
+        world.fromSave = true;
+      } catch (e) {
+        console.warn('[boot] 存档恢复失败，安全回退全新世界', e);
+        world.dispose();
+        resetState(null);
+        world.build(null);
+        syncMultiHeroBindings();
+        world.fromSave = false;
+      }
     } else {
       world.build(null);
       syncMultiHeroBindings();

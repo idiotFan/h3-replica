@@ -372,7 +372,9 @@ export class UI {
       const renderMuts = (refocusId = null) => {
         mp.innerHTML = Object.values(MUTATORS).map(m => {
           const on = this.selectedMutators.has(m.id);
-          return `<button type="button" class="mut-pill ${on ? 'active' : ''}" data-mut="${m.id}" aria-pressed="${on ? 'true' : 'false'}" title="${i18nT('mutdesc.' + m.id, m.desc)}">${i18nT('mut.' + m.id, m.name)}</button>`;
+          const mNm = i18nT('mut.' + m.id, m.name);
+          const mDesc = i18nT('mutdesc.' + m.id, m.desc);
+          return `<button type="button" class="mut-pill ${on ? 'active' : ''}" data-mut="${m.id}" aria-pressed="${on ? 'true' : 'false'}" title="${mDesc}" aria-label="${mNm} — ${mDesc}">${mNm}</button>`;
         }).join('');
         mp.querySelectorAll('[data-mut]').forEach(el => {
           el.onclick = () => {
