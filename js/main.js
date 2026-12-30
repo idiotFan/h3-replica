@@ -5,7 +5,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { MAP, UNITS, MINES, ARTIFACTS, SKILLS, SPELLS, UPGRADE_BASE } from './config.js';
+import { MAP, BATTLE, UNITS, MINES, ARTIFACTS, SKILLS, SPELLS, UPGRADE_BASE } from './config.js';
 import { DIFF, setDifficulty, getDifficultyKey } from './difficulty.js';
 import { Tweens, easeOut, easeLinear, initAudio, sfx, clamp, setMuted, startBgm, stopBgm, preloadSfx, refreshBgmVolume } from './utils.js';
 import { WorldMap } from './map.js';
@@ -246,7 +246,73 @@ const ui = new UI({
     if (!battle) return;
     const prevForm = battle.formation;
     battle.cycleOpeningFormation?.();
-    if (battle.formation !== prevForm) playUiSfx('swap');
+    if (battle.formation !== prevForm) {
+      playUiSfx('swap');
+      playRichSfx('formation');
+    }
+  },
+  onSmartFormation: () => {
+    if (!battle || battle.busy || battle.over || battle.autoBattle) return;
+    if (battle.round !== 1 || battle.anyActionTaken || battle.active?.side !== 0) return;
+    const allies = battle.aliveStacks(0);
+    if (!allies.length) return;
+    const rows = BATTLE.ROWS || 9;
+    const isFree = (c, r, used) =>
+      c >= 0 && c <= 1 && r >= 0 && r < rows &&
+      !battle.obstacles?.has(`${c},${r}`) && !used.has(`${c},${r}`);
+    const takeSlot = (prefs, used) => {
+      for (const [c, r] of prefs) {
+        if (isFree(c, r, used)) { used.add(`${c},${r}`); return { c, r }; }
+      }
+      for (let c = 1; c >= 0; c--) {
+        for (let r = 0; r < rows; r++) {
+          if (isFree(c, r, used)) { used.add(`${c},${r}`); return { c, r }; }
+        }
+      }
+      return null;
+    };
+    const ranged = [], heavy = [], flankers = [];
+    for (const st of allies) {
+      if ((st.t?.shots || 0) > 0) ranged.push(st);
+      else if (st.t?.fly || st.type === 'champion' || st.type === 'champion2' || st.type === 'wolf') flankers.push(st);
+      else heavy.push(st);
+    }
+    const powerOf = st => (st.count || 1) * (st.t?.hp || 10) * (1 + ((st.t?.atk || 0) + (st.t?.def || 0)) * 0.05);
+    ranged.sort((a, b) => powerOf(b) - powerOf(a));
+    heavy.sort((a, b) => powerOf(b) - powerOf(a));
+    flankers.sort((a, b) => (b.t?.spd || 0) - (a.t?.spd || 0) || powerOf(b) - powerOf(a));
+
+    const rearPrefs = [[0, 4], [0, 2], [0, 6], [0, 3], [0, 5], [0, 1], [0, 7], [0, 0], [0, 8], [1, 4], [1, 2], [1, 6]];
+    const frontCenterPrefs = [[1, 4], [1, 3], [1, 5], [1, 2], [1, 6], [1, 1], [1, 7], [1, 0], [1, 8], [0, 4], [0, 3], [0, 5]];
+    const flankPrefs = [[1, 1], [1, 7], [1, 0], [1, 8], [1, 2], [1, 6], [0, 0], [0, 8], [0, 1], [0, 7], [1, 3], [1, 5]];
+
+    const used = new Set();
+    const assignments = [];
+    for (const st of ranged) { const s = takeSlot(rearPrefs, used); if (s) assignments.push([st, s]); }
+    for (const st of heavy) { const s = takeSlot(frontCenterPrefs, used); if (s) assignments.push([st, s]); }
+    for (const st of flankers) { const s = takeSlot(flankPrefs, used); if (s) assignments.push([st, s]); }
+
+    battle.tacticsSelected = null;
+    for (const [st, slot] of assignments) {
+      if (typeof battle._repositionStack === 'function') {
+        battle._repositionStack(st, slot.c, slot.r);
+      } else {
+        st.col = slot.c; st.row = slot.r;
+      }
+    }
+    playRichSfx('formation');
+    battle.refreshUI?.();
+    const en = getLang() === 'en';
+    ui.toast(en
+      ? '⚔ Smart Formation applied: Ranged rear · Heavy vanguard · Flyers & Cavalry on flanks!'
+      : '⚔ 智能布阵完成：远程后置护航 · 重装居中 · 飞骑两翼包抄！', 'good');
+  },
+  onFinishTactics: () => {
+    if (!battle || battle.busy || battle.over) return;
+    battle.anyActionTaken = true;
+    battle.tacticsSelected = null;
+    playRichSfx('ui_tab');
+    battle.refreshUI?.();
   },
   onCycleCatapultAim: () => battle && battle.cycleCatapultMode?.(),
   onCycleCamera: () => cycleBattleCamera(),
@@ -3648,6 +3714,7 @@ renderer.domElement.addEventListener('pointerup', e => {
       fn();
       if (sel && !battle.tacticsSelected && `${sel.col},${sel.row}` !== prevPos) {
         playUiSfx('swap');
+        playRichSfx('formation');
       }
     };
     // 先测单位，再测格子

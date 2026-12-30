@@ -435,6 +435,15 @@ const DICT = {
   'wm.ter.mountain':      { zh: '险峻山脉', en: 'Mountains' },
   'wm.ter.water':         { zh: '深蓝海域', en: 'Open Sea' },
   'q.clickDossier':       { zh: '点击查阅完整战术档案', en: 'Click for full tactical dossier' },
+
+  // 第十九轮 Wave 17 战前智能布阵、军团战力徽章与整编
+  'tac.badge':            { zh: '⚔ 战前布阵', en: '⚔ TACTICS' },
+  'tac.hint':             { zh: '点击友军互换或点前两列调位', en: 'Click allies to swap or cols 1–2 to deploy' },
+  'tac.smart':            { zh: '✦ 智能布阵', en: '✦ Smart Formation' },
+  'tac.start':            { zh: '⚔ 开战', en: '⚔ Start Battle' },
+  'army.power':           { zh: '总战力', en: 'Power' },
+  'army.garrisonPower':   { zh: '驻防战力', en: 'Garrison' },
+  'army.sortedToast':     { zh: '军团已合并同系兵种并按阶位战力整编完成', en: 'Army stacks consolidated & sorted by tier and power' },
 };
 
 const UNIT_EN = {

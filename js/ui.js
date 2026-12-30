@@ -947,7 +947,33 @@ export class UI {
     return d;
   }
 
-  /** 首回合战前布阵悬浮金带（行动后或摄影模式自动优雅淡出，零每帧 DOM 抖动） */
+  /** 军团合并去重并按阶位与战力降序一键整编（严格保证非空军团不变式） */
+  _consolidateAndSortArmy(army) {
+    if (!Array.isArray(army) || !army.length) return [];
+    const TIER_RANK = {
+      angel: 65, dragon: 62,
+      champion2: 55, champion: 50,
+      swordsman2: 45, swordsman: 40, ghost: 38,
+      griffin2: 35, griffin: 30, orc: 28,
+      archer2: 25, archer: 20, wolf: 18,
+      pikeman2: 15, pikeman: 10, skeleton: 12,
+    };
+    const merged = new Map();
+    for (const a of army) {
+      if (!a || !a.type || !(a.count > 0)) continue;
+      merged.set(a.type, (merged.get(a.type) || 0) + Math.floor(a.count));
+    }
+    const out = [...merged.entries()]
+      .map(([type, count]) => ({ type, count }))
+      .sort((a, b) => {
+        const td = (TIER_RANK[b.type] || 0) - (TIER_RANK[a.type] || 0);
+        if (td !== 0) return td;
+        return calcArmyPower([b]) - calcArmyPower([a]);
+      });
+    return out.length ? out : army;
+  }
+
+  /** 首回合战前布阵悬浮金带（含一键智能布阵与开战按钮，行动后或摄影模式自动优雅淡出） */
   setTacticsRibbonVisible(visible, selecting = false) {
     if (typeof document === 'undefined') return;
     const isPhoto = !!document.body?.classList.contains('photo-mode');
@@ -957,22 +983,35 @@ export class UI {
     if (this._tacticsRibbonKey === key && (show ? !!el : true)) return;
     this._tacticsRibbonKey = key;
     if (show) {
-      const text = i18nT('bat.tacticsRibbon', '🛡 战前布阵 · 点击友军互换站位或点前两列调位');
+      const en = getLang() === 'en';
+      const badgeTxt = i18nT('tac.badge', '⚔ 战前布阵');
+      const hintTxt = i18nT('tac.hint', '点击友军互换或点前两列调位');
+      const smartTxt = i18nT('tac.smart', '✦ 智能布阵');
+      const startTxt = i18nT('tac.start', '⚔ 开战');
+      const html = `<span class="tac-badge">${badgeTxt}</span>` +
+        `<span class="tac-hint">${hintTxt}</span>` +
+        `<span class="tac-actions">` +
+          `<button id="btn-smart-formation" class="tac-smart-btn" type="button" title="${en ? 'Auto-arrange ranged rear, heavy center & flyers/cavalry flanks' : '自动将远程置后、重装居中、飞骑翼侧包抄'}">${smartTxt}</button>` +
+          `<button id="btn-tactics-start" class="tac-start-btn" type="button" title="${en ? 'Lock formation and start combat' : '锁定当前布阵立即开始交锋'}">${startTxt}</button>` +
+        `</span>`;
       if (!el) {
         el = document.createElement('div');
         el.id = 'tactics-ribbon';
         el.className = 'tactics-out';
-        el.dataset.i18n = 'bat.tacticsRibbon';
         el.setAttribute('aria-live', 'polite');
-        el.textContent = text;
+        el.innerHTML = html;
         document.body.appendChild(el);
         requestAnimationFrame(() => {
           if (this._tacticsRibbonKey?.startsWith('1:')) el.classList.remove('tactics-out');
         });
       } else {
-        if (el.textContent !== text) el.textContent = text;
+        el.innerHTML = html;
         el.classList.remove('tactics-out');
       }
+      const smBtn = el.querySelector('#btn-smart-formation');
+      if (smBtn) smBtn.onclick = (e) => { e.stopPropagation(); this.h.onSmartFormation?.(); };
+      const stBtn = el.querySelector('#btn-tactics-start');
+      if (stBtn) stBtn.onclick = (e) => { e.stopPropagation(); this.h.onFinishTactics?.(); };
       el.classList.toggle('is-selecting', !!selecting);
     } else if (el) {
       el.classList.remove('is-selecting');
@@ -1226,7 +1265,7 @@ export class UI {
         }).join('') + `</div>`;
       m.querySelector('#btn-spell-close').onclick = () => this.closeSpellMenu();
       m.querySelectorAll('[data-school]').forEach(btn => {
-        btn.onclick = () => { playRichSfx('ui_tab'); curSchool = btn.dataset.school; render(); };
+        btn.onclick = () => { playRichSfx('parchment'); curSchool = btn.dataset.school; render(); };
       });
       m.querySelectorAll('.spell-item').forEach(el => {
         el.onclick = () => { if (!el.classList.contains('disabled')) this.h.onSelectSpell(el.dataset.spell); };
@@ -1318,15 +1357,16 @@ export class UI {
     document.body.appendChild(d);
   }
 
-  /** 首领/攻城/敌方英雄开战史诗战吼浮条（非阻塞，4.5秒优雅渐隐） */
+  /** 首领/攻城/敌方英雄开战史诗战吼浮条（非阻塞，6.2秒优雅渐隐） */
   showBattleQuote(speaker, quote, accent = '#ef4444') {
     $('battle-quote')?.remove();
+    clearTimeout(this._quoteTimer);
     const d = document.createElement('div');
     d.id = 'battle-quote';
     d.style.borderColor = accent;
     d.innerHTML = `<span class="bq-spk" style="color:${accent}">⚔ ${speaker}</span><span class="bq-txt">${quote}</span>`;
     document.body.appendChild(d);
-    setTimeout(() => d.remove(), 4500);
+    this._quoteTimer = setTimeout(() => d.remove(), 6200);
   }
 
   // ---------- 战术提示（自动视口边缘防裁切） ----------
@@ -1713,7 +1753,7 @@ export class UI {
       const inc = this.computeDailyIncome(state);
       const growthMult = (1 + (bld.citadel ? 0.35 : 0) + (bld.castle_keep ? 0.50 : 0) + (bld.grail_shrine ? 1.0 : 0));
       const armyText = hero.army.length
-        ? hero.army.map(a => `${unitName(a.type, UNITS[a.type].name)}x${a.count}`).join(' · ') : (en ? 'None' : '无');
+        ? hero.army.map(a => `${unitName(a.type, UNITS[a.type].name)}${en ? ' ×' : 'x'}${a.count}`).join(' · ') : (en ? 'None' : '无');
       const renderCostPills = (costObj) => {
         const entries = Object.entries(costObj || {}).filter(([, v]) => v > 0);
         if (!entries.length) return '';
@@ -1764,7 +1804,7 @@ export class UI {
               if (d > 0) diffCost[k] = d * ownedBase.count;
             }
             const canUpAll = Object.entries(diffCost).every(([k, v]) => (state.res[k] || 0) >= v);
-            const diffStr = Object.entries(diffCost).map(([k, v]) => `${resName(k, RES_NAME[k])}${v}`).join(' ');
+            const diffStr = Object.entries(diffCost).map(([k, v]) => `${resName(k, RES_NAME[k])}${en ? ' ' : ''}${v}`).join(' ');
             const upLbl = en ? `Upgrade x${ownedBase.count} (${diffStr})` : `进阶x${ownedBase.count} (${diffStr})`;
             const upTitle = en
               ? `Pay cost difference to upgrade all ${unitName(baseKey, UNITS[baseKey].name)} into ${unitName(type, t.name)}`
@@ -1825,7 +1865,7 @@ export class UI {
             upPairs.push({ fromType, toType, count: ownedBase.count, dCost });
           }
           const canUpAllNow = upPairs.length > 0 && Object.entries(totalDiff).every(([k, v]) => (state.res[k] || 0) >= v);
-          const diffLabel = Object.entries(totalDiff).map(([k, v]) => `${resName(k, RES_NAME[k])}${v}`).join(' ');
+          const diffLabel = Object.entries(totalDiff).map(([k, v]) => `${resName(k, RES_NAME[k])}${en ? ' ' : ''}${v}`).join(' ');
           const upAllBtn = upPairs.length
             ? `<button id="btn-upgrade-all" class="btn-gold btn-sm btn-primary" ${canUpAllNow ? '' : 'disabled'} title="${en ? 'Upgrade all base troops in your army to elite tiers at once' : '补差价一次性将麾下全部基础部队进阶为精锐禁卫军'}">${en ? `Upgrade All (${diffLabel})` : `一键全部进阶 (${diffLabel})`}</button>`
             : '';
@@ -1833,7 +1873,7 @@ export class UI {
             <div class="cards">${RECRUITABLE2.map(unitCard).join('')}</div>
             <div class="sec-title">${en ? 'Core Kingdom Troops' : '基础部队'}</div>`;
         } else {
-          const costText = Object.entries(BARRACKS_COST).map(([k, v]) => `${resName(k, RES_NAME[k])}${v}`).join(' ');
+          const costText = Object.entries(BARRACKS_COST).map(([k, v]) => `${resName(k, RES_NAME[k])}${en ? ' ' : ''}${v}`).join(' ');
           const can = Object.entries(BARRACKS_COST).every(([k, v]) => state.res[k] >= v);
           barracksHtml = `<div class="barracks">
               <span>${en ? `Upgrade Barracks to unlock all 5 Elite tiers & field promotion (${costText})` : `升级兵营解锁全部 5 种精锐部队与进阶功能（${costText}）`}</span>
@@ -1841,12 +1881,17 @@ export class UI {
             </div>`;
         }
         const garrison = state.garrison || (state.garrison = []);
-        const gPower = garrison.reduce((s, g) => {
-          const u = UNITS[g.type];
-          return s + (u ? Math.round(g.count * u.hp * (1 + (u.atk + u.def) * 0.05)) : 0);
-        }, 0);
+        const gPower = calcArmyPower(garrison);
+        const hPower = calcArmyPower(hero.army || []);
         const garrisonHtml = `
-          <div class="sec-title">${en ? `Castle Garrison (Freely transfer troops${gPower > 0 ? ` · Garrison Might <b style="color:#93c5fd">${gPower}</b>` : ''})` : `城堡驻防军团（可在英雄与城堡间自由存兵换兵${gPower > 0 ? ` · 驻防战力 <b style="color:#93c5fd">${gPower}</b>` : ''}）`}</div>
+          <div class="castle-garrison-head">
+            <div class="sec-title">${en ? 'Castle Garrison & Army Organization' : '城堡驻防与军团整编'}</div>
+            <div class="castle-garrison-badges">
+              <span id="castle-hero-power" class="army-power-pill">⚔ ${i18nT('army.power', '总战力')} <b>${hPower}</b></span>
+              ${gPower > 0 ? `<span id="castle-garrison-power" class="army-power-pill is-garrison">🏰 ${i18nT('army.garrisonPower', '驻防战力')} <b>${gPower}</b></span>` : ''}
+              <button id="btn-castle-army-tidy" class="btn-gold btn-sm" type="button" ${hero.army.length ? '' : 'disabled'} title="${en ? 'Merge duplicate unit stacks and sort by tier & power' : '合并重复兵种并按阶位战力一键整编'}">✦ ${i18nT('hero.btn.tidy', '一键整编')}</button>
+            </div>
+          </div>
           <div class="barracks" style="border-style:solid;border-color:var(--gold-border)">
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
               <span style="color:var(--gold)">${en ? 'Garrison:' : '驻防：'}</span>
@@ -1857,8 +1902,8 @@ export class UI {
             </div>
           </div>`;
         const grailAngelHtml = bld.grail_shrine
-          ? `<div class="barracks done" style="border-color:#fde047;margin-bottom:8px"><span>${en ? '👑 <b>Grail Shrine Mythic Unit Unlocked</b>: Recruit T6 [Archangels] (+25% DMG vs Undead/Dragons, Holy Revival on R1)!' : '👑 <b>圣杯神殿奇迹兵种已解锁</b>：可招募 6 阶天界传奇【圣殿天使】（对亡灵/黑龙 +25% 伤害，每战首回合圣光复苏友军）！'}</span></div>
-             <div class="cards" style="margin-bottom:10px">${unitCard('angel')}</div>`
+          ? `<div class="barracks done" style="border-color:#fde047;margin-bottom:6px"><span>${en ? '👑 <b>Grail Shrine Mythic Unit Unlocked</b>: Recruit T6 [Archangels] (+25% DMG vs Undead/Dragons, Holy Revival on R1)!' : '👑 <b>圣杯神殿奇迹兵种已解锁</b>：可招募 6 阶天界传奇【圣殿天使】（对亡灵/黑龙 +25% 伤害，每战首回合圣光复苏友军）！'}</span></div>
+             <div class="castle-angel-feature" style="margin-bottom:10px">${unitCard('angel')}</div>`
           : '';
         const capCnt = state.capturedCastles || 0;
         const forwardBanner = capCnt > 0
@@ -2143,8 +2188,17 @@ export class UI {
 
       $('btn-close-modal').onclick = () => { this.closeModal(); onChange(); };
       this.els.modalBox.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.onclick = () => { activeTab = btn.dataset.tab; playRichSfx('ui_tab'); render(); };
+        btn.onclick = () => { activeTab = btn.dataset.tab; playRichSfx('parchment'); render(); };
       });
+      const casTidy = $('btn-castle-army-tidy');
+      if (casTidy) casTidy.onclick = () => {
+        hero.army = this._consolidateAndSortArmy(hero.army);
+        if (state.garrison?.length) state.garrison = this._consolidateAndSortArmy(state.garrison);
+        playRichSfx('formation');
+        this.toast(i18nT('army.sortedToast', '军团已合并同系兵种并按阶位战力整编完成'), 'good');
+        onChange();
+        render();
+      };
       const liveTip = $('pano-live-tip');
       this.els.modalBox.querySelectorAll('.pano-node').forEach(node => {
         node.onclick = () => {
@@ -2802,9 +2856,12 @@ export class UI {
              ${setHtml}
            </div>
            <div class="panel-box">
-             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;border-bottom:1px solid rgba(118,92,41,.35);padding-bottom:4px;flex-wrap:nowrap">
-               <h3 style="margin:0;border:0;padding:0;white-space:nowrap">${i18nT('hero.sec.army', '麾下军团')} <small id="hero-army-might" style="color:#fde047;font-weight:700;font-size:11px;margin-left:3px">⚔${armyMight} · ${totalUnits}兵(${h.army.length}/7)</small></h3>
-               <button id="btn-army-tidy" class="btn-gold btn-sm" style="flex-shrink:0" title="合并重复兵种并按战力阶位智能排序">${i18nT('hero.btn.tidy', '一键整编')}</button>
+             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;border-bottom:1px solid rgba(118,92,41,.35);padding-bottom:5px;flex-wrap:wrap">
+               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                 <h3 style="margin:0;border:0;padding:0;white-space:nowrap">${i18nT('hero.sec.army', '麾下军团')}</h3>
+                 <span id="hero-army-might" class="army-power-pill">⚔ ${i18nT('army.power', '总战力')} <b>${armyMight}</b> <small>· ${totalUnits}${enHs ? '' : '兵'} (${h.army.length}/7)</small></span>
+               </div>
+               <button id="btn-army-tidy" class="btn-gold btn-sm" style="flex-shrink:0" title="${enHs ? 'Merge duplicate unit stacks and sort by tier & power' : '合并重复兵种并按战力阶位智能排序'}">✦ ${i18nT('hero.btn.tidy', '一键整编')}</button>
              </div>
              ${armyHtml || '<div style="font-size:12px;color:var(--text-dim)">暂无部队</div>'}
              ${caravanHtml}
@@ -2841,13 +2898,9 @@ export class UI {
       };
       const tidyBtn = $('btn-army-tidy');
       if (tidyBtn) tidyBtn.onclick = () => {
-        const merged = new Map();
-        for (const a of h.army) merged.set(a.type, (merged.get(a.type) || 0) + a.count);
-        h.army = [...merged.entries()]
-          .map(([type, count]) => ({ type, count }))
-          .sort((a, b) => (UNITS[b.type]?.hp || 0) - (UNITS[a.type]?.hp || 0));
-        playRichSfx('ui_tab');
-        this.toast('军团已合并同系兵种并按阶位整编完成', 'good');
+        h.army = this._consolidateAndSortArmy(h.army);
+        playRichSfx('formation');
+        this.toast(i18nT('army.sortedToast', '军团已合并同系兵种并按阶位战力整编完成'), 'good');
         onChange();
         render();
       };
@@ -4130,7 +4183,7 @@ export class UI {
       );
       $('btn-close-modal').onclick = () => this.closeModal();
       this.els.modalBox.querySelectorAll('[data-ct]').forEach(b => {
-        b.onclick = () => { tab = b.dataset.ct; playRichSfx('ui_tab'); render(); };
+        b.onclick = () => { tab = b.dataset.ct; playRichSfx('parchment'); render(); };
       });
       this.els.modalBox.querySelectorAll('[data-cdx-uf]').forEach(b => {
         b.onclick = () => { unitFilter = b.dataset.cdxUf || 'all'; playRichSfx('ui_tab'); render(); };
@@ -4715,6 +4768,7 @@ export class UI {
   openWorldMap(state, world, onJumpTile, minimap = null) {
     if (!world || !world.built) return;
     playUiSfx('scroll_open');
+    playRichSfx('atlas_lens');
     let filter = 'all';
     const SZ = 380;
     const MW = world.type.length, MH = world.type[0].length;
@@ -5187,7 +5241,7 @@ export class UI {
       );
       $('btn-close-modal').onclick = () => this.closeModal();
       this.els.modalBox.querySelectorAll('[data-adv-school]').forEach(btn => {
-        btn.onclick = () => { playRichSfx('ui_tab'); curSchool = btn.dataset.advSchool || 'all'; render(); };
+        btn.onclick = () => { playRichSfx('parchment'); curSchool = btn.dataset.advSchool || 'all'; render(); };
       });
       this.els.modalBox.querySelectorAll('[data-adv]').forEach(btn => {
         btn.onclick = () => {
