@@ -1907,6 +1907,8 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   let waveHatchesCount = 0;
   let atlasSeaWaveletsDrawn = false;
   let atlasSeaWaveletCount = 0;
+  let atlasLighthouseFanDrawn = false;
+  let atlasLighthouseFanCount = 0;
   let atlasOceanVignettesDrawn = 0;
   const atlasOceanVignettes = [];
   let atlasSeaLanesDrawn = false;
@@ -2586,6 +2588,116 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
           atlasSeaWaveletCount = placedWavelets.length;
           waveHatchesCount = placedWavelets.length;
           atlasSeaWaveletsDrawn = true;
+        }
+      }
+
+      // Wave 60：已探索海岸灯塔鎏金象牙航海光扇 (Lighthouse Golden Beacon Ray)（严守仅在灯塔已探索时绘制，纯开阔海面像素裁切杜绝陆地/未探索迷雾泄漏 unexplLeakPx === 0，精准避让铭牌/比例尺/罗盘/锚徽/帆船）
+      if (world.objects) {
+        const lhList = [];
+        for (const o of world.objects.values()) {
+          if (o.kind === 'landmark' && o.data?.landmark === 'lighthouse') {
+            if (exp && !opts.revealAll && !(exp[o.x] && exp[o.x][o.y])) continue;
+            lhList.push(o);
+          }
+        }
+        if (lhList.length) {
+          const rcxL = W - Math.max(24, s * 2.55), rcyL = H - Math.max(24, s * 2.55);
+          const isFanOceanClear = (px, py) => {
+            if (px < 14 || px > W - 14 || py < 14 || py > H - 14) return false;
+            const tx = Math.floor(px / sx), ty = Math.floor(py / sy);
+            if (!isWater(tx, ty)) return false;
+            if ((px < 108 && py > H - 46) || Math.hypot(px - rcxL, py - rcyL) < 38) return false;
+            if (atlasTitleCartoucheRect && px >= atlasTitleCartoucheRect.x - 10 && px <= atlasTitleCartoucheRect.x + atlasTitleCartoucheRect.w + 10 && py >= atlasTitleCartoucheRect.y - 8 && py <= atlasTitleCartoucheRect.y + atlasTitleCartoucheRect.h + 10) return false;
+            if (atlasObeliskCartoucheRect && px >= atlasObeliskCartoucheRect.x - 10 && px <= atlasObeliskCartoucheRect.x + atlasObeliskCartoucheRect.w + 10 && py >= atlasObeliskCartoucheRect.y - 8 && py <= atlasObeliskCartoucheRect.y + atlasObeliskCartoucheRect.h + 10) return false;
+            if (atlasOceanVignettes.some(v => Math.hypot(px - v.x, py - v.y) < 22)) return false;
+            if (harborPts.some(hp => Math.hypot(px - hp.x, py - hp.y) < 12)) return false;
+            return true;
+          };
+          for (const lh of lhList) {
+            const ox = (lh.x + 0.5) * sx, oy = (lh.y + 0.5) * sy;
+            // 扫描 16 个方位角，挑选最开阔无遮挡的向海航道扇区
+            let bestAng = 0, bestLen = 0;
+            const maxFanLen = Math.min(68, s * 5.6);
+            for (let ai = 0; ai < 16; ai++) {
+              const ang = (ai / 16) * Math.PI * 2;
+              const ca = Math.cos(ang), sa = Math.sin(ang);
+              let span = 0;
+              let seenWater = false;
+              for (let d = s * 0.9; d <= maxFanLen; d += 3.5) {
+                const px = ox + ca * d, py = oy + sa * d;
+                const tx = Math.floor(px / sx), ty = Math.floor(py / sy);
+                if (!seenWater) {
+                  if (tx === lh.x && ty === lh.y) continue;
+                  if (isFanOceanClear(px, py)) { seenWater = true; span = d; }
+                  else break;
+                } else {
+                  // 同时校验扇面两侧边线 (±0.20 rad) 确保整把光扇舒展于纯海面
+                  const pL = [ox + Math.cos(ang - 0.20) * d, oy + Math.sin(ang - 0.20) * d];
+                  const pR = [ox + Math.cos(ang + 0.20) * d, oy + Math.sin(ang + 0.20) * d];
+                  if (isFanOceanClear(px, py) && isFanOceanClear(pL[0], pL[1]) && isFanOceanClear(pR[0], pR[1])) {
+                    span = d;
+                  } else break;
+                }
+              }
+              if (span > bestLen) { bestLen = span; bestAng = ang; }
+            }
+            // 保底检测：若灯塔位于岛内仅邻浅湾，取朝向外海方向的短幅柔和航标光扇
+            if (bestLen < 14) {
+              bestAng = Math.atan2(oy - H * 0.5, ox - W * 0.5);
+              bestLen = Math.min(34, s * 2.8);
+            }
+            // 严格纯水格裁剪，确保 0 像素落入陆地或未探索黑雾区
+            c.save();
+            c.beginPath();
+            for (let fx = 1; fx < MAP.W - 1; fx++) for (let fy = 1; fy < MAP.H - 1; fy++) {
+              if (!isWater(fx, fy)) continue;
+              const rx = Math.floor(fx * sx), ry = Math.floor(fy * sy);
+              if (rx < 11 || rx + sx > W - 11 || ry < 11 || ry + sy > H - 11) continue;
+              c.rect(rx, ry, Math.ceil(sx), Math.ceil(sy));
+            }
+            c.clip();
+            const halfSpread = 0.24;
+            const gFan = c.createRadialGradient(ox, oy, s * 0.25, ox, oy, bestLen);
+            gFan.addColorStop(0, 'rgba(255, 246, 198, 0.38)');
+            gFan.addColorStop(0.45, 'rgba(246, 212, 118, 0.18)');
+            gFan.addColorStop(1, 'rgba(246, 212, 118, 0)');
+            c.fillStyle = gFan;
+            c.beginPath();
+            c.moveTo(ox, oy);
+            c.arc(ox, oy, bestLen, bestAng - halfSpread, bestAng + halfSpread);
+            c.closePath();
+            c.fill();
+            // 纤细海图光扇边线 + 两条虚线航海灯程弧
+            c.strokeStyle = 'rgba(254, 240, 138, 0.24)';
+            c.lineWidth = 0.65;
+            c.beginPath();
+            c.moveTo(ox, oy);
+            c.lineTo(ox + Math.cos(bestAng - halfSpread) * bestLen * 0.92, oy + Math.sin(bestAng - halfSpread) * bestLen * 0.92);
+            c.moveTo(ox, oy);
+            c.lineTo(ox + Math.cos(bestAng + halfSpread) * bestLen * 0.92, oy + Math.sin(bestAng + halfSpread) * bestLen * 0.92);
+            c.stroke();
+            c.setLineDash([2.2, 2.6]);
+            c.strokeStyle = 'rgba(255, 246, 206, 0.24)';
+            c.lineWidth = 0.65;
+            for (const frac of [0.46, 0.74]) {
+              c.beginPath();
+              c.arc(ox, oy, bestLen * frac, bestAng - halfSpread, bestAng + halfSpread);
+              c.stroke();
+            }
+            c.setLineDash([]);
+            c.restore();
+            // 在已探索灯塔本身格心点缀精致鎏金星芒灯心
+            c.save();
+            drawStar4(c, ox, oy, 3.4, 1.15);
+            c.fillStyle = '#fef9c3';
+            c.fill();
+            c.strokeStyle = 'rgba(180, 128, 32, 0.85)';
+            c.lineWidth = 0.65;
+            c.stroke();
+            c.restore();
+            atlasLighthouseFanCount++;
+            atlasLighthouseFanDrawn = true;
+          }
         }
       }
     }
@@ -5014,7 +5126,8 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     (atlasPortalLinkDrawn ? 1 : 0) +
     (atlasBorderTicksDrawn ? 1 : 0) +
     (atlasParchmentVignetteDrawn ? 1 : 0) +
-    (atlasSeaWaveletsDrawn ? 1 : 0)
+    (atlasSeaWaveletsDrawn ? 1 : 0) +
+    (atlasLighthouseFanDrawn ? 1 : 0)
   ) : 0;
   const atlasChromeHarmonyLocked = Math.min(W, H) >= 260;
   const atlasLayoutBoxes = Math.min(W, H) >= 260 ? {
@@ -5029,5 +5142,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     gridIndexPlaques,
   } : null;
   c.restore();
-  return { width: W, height: H, subPixelSnapped: true, atlasChromeHarmonyLocked, atlasChromeLayerCount, atlasDoubleFiligreePolish, atlasMountainPeaksDrawn, atlasMountainPeakCount, atlasWoodlandTuftsDrawn, atlasWoodlandTuftCount, atlasSeaLanesDrawn, atlasSeaLaneCount, atlasHarborAnchorCount, atlasRhumbLinesDrawn, atlasRhumbLineRays, atlasCoastContoursDrawn, atlasCoastContourEdges, atlasMinePennantsDrawn, atlasMinePennantCounts, atlasCompassBezelDrawn, atlasRoadMilestonesDrawn, atlasRoadMilestoneCount, atlasPortalLinkDrawn, atlasBorderTicksDrawn, atlasParchmentVignetteDrawn, atlasSeaWaveletsDrawn, atlasSeaWaveletCount, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasBookmarkIndexPipsDrawn, atlasBookmarkIndexPipCount: atlasBookmarkIndexPips.length, atlasBookmarkIndexPips, atlasDiscoveredCounts, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasActiveFilter, atlasFilterHighlightCount, atlasFilterHighlightPoints, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, atlasPathSteps, atlasPathDays, atlasPathDestStarDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, atlasCompassBearingSynced, atlasCompassBearingYaw, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, subPixelSnapped: true, atlasChromeHarmonyLocked, atlasChromeLayerCount, atlasDoubleFiligreePolish, atlasMountainPeaksDrawn, atlasMountainPeakCount, atlasWoodlandTuftsDrawn, atlasWoodlandTuftCount, atlasSeaLanesDrawn, atlasSeaLaneCount, atlasHarborAnchorCount, atlasRhumbLinesDrawn, atlasRhumbLineRays, atlasCoastContoursDrawn, atlasCoastContourEdges, atlasMinePennantsDrawn, atlasMinePennantCounts, atlasCompassBezelDrawn, atlasRoadMilestonesDrawn, atlasRoadMilestoneCount, atlasPortalLinkDrawn, atlasBorderTicksDrawn, atlasParchmentVignetteDrawn, atlasSeaWaveletsDrawn, atlasSeaWaveletCount, atlasLighthouseFanDrawn, atlasLighthouseFanCount, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasBookmarkIndexPipsDrawn, atlasBookmarkIndexPipCount: atlasBookmarkIndexPips.length, atlasBookmarkIndexPips, atlasDiscoveredCounts, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasActiveFilter, atlasFilterHighlightCount, atlasFilterHighlightPoints, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, atlasPathSteps, atlasPathDays, atlasPathDestStarDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, atlasCompassBearingSynced, atlasCompassBearingYaw, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
