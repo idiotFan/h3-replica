@@ -12,7 +12,14 @@ import {
 } from './content.js';
 import { getProfile, isUnlocked, achievementProgress, getCommanderRank } from './achievements.js';
 import { playRichSfx, playUiSfx, stopCastleMusic } from './audio_ex.js';
-import { getLang, setLang, applyStaticI18n, t as i18nT, unitName, spellName } from './i18n.js';
+import {
+  getLang, setLang, applyStaticI18n, t as i18nT,
+  unitName, spellName, spellDesc, advSpellName, advSpellDesc,
+  buildingName, buildingDesc, landmarkName, landmarkDesc,
+  artifactName, artifactDesc, artifactSetName, artifactSetDesc,
+  mineName, resName, rarityLabel, schoolLabel, rankTitle,
+  heroShortName, traitName, combatNoteLabel, battleTitleLabel,
+} from './i18n.js';
 import { CAMPAIGN_CHAPTERS, loadCampaign, resetCampaign } from './campaign.js';
 import { loadArenaRecord, getArenaWave, loadArenaRun, SKIRMISH_PRESETS, SKIRMISH_THEMES, getDailyArenaModifier } from './arena.js';
 import { getRegionAt } from './regions.js';
@@ -395,22 +402,33 @@ export class UI {
 
   // ---------- 智能皇家军师建言（根据实时战局给出精准战略指引） ----------
   getAdvisorTip(state, world) {
+    const en = getLang() === 'en';
     const b = state.buildings || {};
-    if (state.grailFound && !b.grail_shrine) return '★ 已掘出传说圣杯！立即按 C 进入「城镇建设」免费修建【圣杯神殿】登顶帝国巅峰！';
-    if (state.barracksUpgraded && state.hero.army.some(a => Object.values(UPGRADE_BASE).includes(a.type)))
-      return '精锐兵营已就绪，回城可使用「一键全部进阶」将基础部队全员升格为皇家禁卫军！';
-    if (!b.tavern && state.res.gold >= 1000 && state.res.wood >= 5)
-      return '资源已足够修建【英雄酒馆】，招募副英雄分路探荒与运兵将大幅加速扩张！';
-    if (state.mines.sawmill + state.mines.ore === 0 && state.day <= 4)
-      return '开局优先占领城堡周边的伐木场与矿坑，为修建【议会大厅】与【内城堡垒】打牢基础。';
-    if (!b.city_hall && state.res.gold >= 2000 && state.res.wood >= 5 && state.res.ore >= 5)
-      return '国库充裕，建议立即建造【议会大厅】（每日金币额外 +500）滚起经济雪球！';
-    if ((state.obelisksVisited || 0) > 0 && (state.obelisksVisited || 0) < (state.obeliskTotal || 3))
-      return `已参悟 ${state.obelisksVisited}/${state.obeliskTotal || 3} 座方尖碑，找齐剩余碑文即可揭晓传说圣杯宝藏！`;
+    if (state.grailFound && !b.grail_shrine) return en
+      ? '★ Legendary Grail unearthed! Press C → Town Hall to build the [Grail Shrine] for free and ascend!'
+      : '★ 已掘出传说圣杯！立即按 C 进入「城镇建设」免费修建【圣杯神殿】登顶帝国巅峰！';
+    if (state.barracksUpgraded && state.hero.army.some(a => Object.values(UPGRADE_BASE).includes(a.type))) return en
+      ? 'Elite Barracks ready! Visit your Castle to click "Upgrade All" and promote base troops to Royal Guard!'
+      : '精锐兵营已就绪，回城可使用「一键全部进阶」将基础部队全员升格为皇家禁卫军！';
+    if (!b.tavern && state.res.gold >= 1000 && state.res.wood >= 5) return en
+      ? 'Enough resources for the [Heroes Tavern] — hire a second hero to scout & chain troops faster!'
+      : '资源已足够修建【英雄酒馆】，招募副英雄分路探荒与运兵将大幅加速扩张！';
+    if (state.mines.sawmill + state.mines.ore === 0 && state.day <= 4) return en
+      ? 'Flag nearby Sawmills and Ore Pits early to fund [City Hall] and [Inner Citadel] expansion.'
+      : '开局优先占领城堡周边的伐木场与矿坑，为修建【议会大厅】与【内城堡垒】打牢基础。';
+    if (!b.city_hall && state.res.gold >= 2000 && state.res.wood >= 5 && state.res.ore >= 5) return en
+      ? 'Treasury is full — construct [City Hall] (+500 Gold/day) immediately to snowball your economy!'
+      : '国库充裕，建议立即建造【议会大厅】（每日金币额外 +500）滚起经济雪球！';
+    if ((state.obelisksVisited || 0) > 0 && (state.obelisksVisited || 0) < (state.obeliskTotal || 3)) return en
+      ? `Deciphered ${state.obelisksVisited}/${state.obeliskTotal || 3} Obelisks — find the rest to uncover the Grail!`
+      : `已参悟 ${state.obelisksVisited}/${state.obeliskTotal || 3} 座方尖碑，找齐剩余碑文即可揭晓传说圣杯宝藏！`;
     const enemyCastles = world ? [...world.objects.values()].filter(o => o.kind === 'enemyCastle').length : 0;
-    if (enemyCastles > 0 && state.day >= 7)
-      return '敌方要塞每数日派出敌将，攻克敌堡可将其改悬蓝旗收复为每日 +500 金的前线基地！';
-    return '集结精锐军团、在英雄档案 (H) 配好阵型与宝物套装，直指东北角【黑龙巢穴】！';
+    if (enemyCastles > 0 && state.day >= 7) return en
+      ? 'Enemy forts dispatch rival lords — capture them to raise your banner and gain +500 Gold/day!'
+      : '敌方要塞每数日派出敌将，攻克敌堡可将其改悬蓝旗收复为每日 +500 金的前线基地！';
+    return en
+      ? 'Rally elite troops, equip artifact sets in Hero Sheet (H), and march on the [Black Dragon Lair]!'
+      : '集结精锐军团、在英雄档案 (H) 配好阵型与宝物套装，直指东北角【黑龙巢穴】！';
   }
 
   // ---------- 右上战役目标追踪器（支持点击条目快捷导航至目标/城堡！） ----------
@@ -1172,8 +1190,8 @@ export class UI {
       ].map(([sk, lb]) => `<button class="wm-pill gr-school-pill ${sk !== 'all' ? `sp-school-${sk}` : ''} ${curSchool === sk ? 'active' : ''}" data-school="${sk}">${sk === 'all' ? '✦ ' : icon(sk, 11) + ' '}${lb}<small class="gr-pill-cnt">${schoolCounts[sk] || 0}</small></button>`).join('');
 
       m.innerHTML = `<div class="spell-head-row gr-head-row">
-          <div class="spell-title" style="display:flex;align-items:center;flex-wrap:wrap;gap:5px"><span class="gr-tome-crest">${icon('book', 16)}</span> ${i18nT('spell.title', '魔法书')} <span class="gr-mp-badge ${overcharged ? 'is-over' : ''}" title="${overcharged ? '星界魔力超载中' : ''}">◆ MP <b>${overcharged ? '⚡' : ''}${heroMp}${meta?.mpMax ? `/${meta.mpMax}` : ''}</b></span> <small class="gr-tier-badge">Lv.${maxTier}</small>${bonusHtml}</div>
-          <button class="spell-close" id="btn-spell-close" title="关闭 (ESC)">✕</button>
+          <div class="spell-title" style="display:flex;align-items:center;flex-wrap:wrap;gap:5px"><span class="gr-tome-crest">${icon('book', 16)}</span> ${i18nT('spell.title', '魔法书')} <span class="gr-mp-badge ${overcharged ? 'is-over' : ''}" title="${overcharged ? (en ? 'Astral Mana Overcharged' : '星界魔力超载中') : ''}">◆ MP <b>${overcharged ? '⚡' : ''}${heroMp}${meta?.mpMax ? `/${meta.mpMax}` : ''}</b></span> <small class="gr-tier-badge">Lv.${maxTier}</small>${bonusHtml}</div>
+          <button class="spell-close" id="btn-spell-close" title="${en ? 'Close (ESC)' : '关闭 (ESC)'}">✕</button>
         </div>
         <div class="wm-filters gr-filters" style="margin-bottom:8px">${pills}</div>
         <div class="spell-grid">` +
@@ -1202,7 +1220,7 @@ export class UI {
                <span class="sp-tier-chip">T${spMeta.tier}</span>
                ${shortfallHtml}
              </div>
-             <div class="sp-desc">${sp.desc}</div>
+             <div class="sp-desc">${spellDesc(k, sp.desc)}</div>
              ${pv.exact ? `<div class="sp-exact">✦ ${pv.exact}</div>` : ''}
            </div>`;
         }).join('') + `</div>`;
@@ -1311,16 +1329,89 @@ export class UI {
     setTimeout(() => d.remove(), 4500);
   }
 
-  // ---------- 战术提示 ----------
+  // ---------- 战术提示（自动视口边缘防裁切） ----------
   showTooltip(x, y, html) {
     const t = $('tooltip');
     if (!t) return;
     t.innerHTML = html;
     t.classList.remove('hidden');
-    t.style.left = Math.max(8, Math.min(window.innerWidth - 324, x)) + 'px';
-    t.style.top = Math.max(80, y) + 'px';
+    const w = t.offsetWidth || 280;
+    const h = t.offsetHeight || 96;
+    const clampedX = Math.max(8, Math.min(window.innerWidth - w - 24, x));
+    const clampedY = Math.max(h + 56, Math.min(window.innerHeight - 10, y));
+    t.style.left = clampedX + 'px';
+    t.style.top = clampedY + 'px';
   }
   hideTooltip() { $('tooltip')?.classList.add('hidden'); }
+
+  /** 格式化战场攻击悬浮预览卡片（含斩杀徽章、反击安全/警示胶囊与双语战术修正芯片） */
+  formatBattleAttackTooltip(attacker, target, p, { meleePick = null, breathTarget = null } = {}) {
+    if (!target || !p) return '';
+    const en = getLang() === 'en';
+    const tgtName = unitName(target.type, target.t?.name || target.type);
+    const actVerb = p.shoot ? i18nT('atk.shoot', '射击') : i18nT('atk.attack', '攻击');
+    const certainLethal = p.killsMin >= target.count;
+    const likelyLethal = !certainLethal && p.killsMax >= target.count;
+    const lethalPill = certainLethal
+      ? `<span class="tt-lethal-pill is-certain">${i18nT('atk.lethal', '✦ 一击全灭')}</span>`
+      : (likelyLethal ? `<span class="tt-lethal-pill is-likely">${i18nT('atk.likelyLethal', '✦ 有望全歼')}</span>` : '');
+
+    let retalRow = '';
+    if (p.shoot) {
+      retalRow = `<div class="tt-retal-row is-safe"><span class="tt-retal-badge is-safe">${i18nT('atk.noRetal', '✓ 无反击')}</span><span class="tt-retal-detail">${i18nT('atk.rangedVolley', '远程齐射')}</span></div>`;
+    } else if (!p.willRetaliate) {
+      const reason = certainLethal ? i18nT('atk.lethalWipe', '一击全灭')
+        : (target.blindRounds > 0 ? i18nT('atk.blinded', '目标失明') : i18nT('atk.retalSpent', '本回合已反击'));
+      retalRow = `<div class="tt-retal-row is-safe"><span class="tt-retal-badge is-safe">${i18nT('atk.noRetal', '✓ 无反击')}</span><span class="tt-retal-detail">${reason}</span></div>`;
+    } else {
+      const lossTxt = p.retalKillsMax > 0
+        ? (en ? `(≤${p.retalKillsMax} loss)` : `（约折损 ≤${p.retalKillsMax} 名）`)
+        : `(${i18nT('atk.retalNoLoss', '预计无阵亡')})`;
+      retalRow = `<div class="tt-retal-row is-warn"><span class="tt-retal-badge is-warn">${i18nT('atk.retaliates', '⚔ 敌将反击')}</span><span class="tt-retal-detail"><b>${p.retalMin}~${p.retalMax}</b> ${lossTxt}</span></div>`;
+    }
+
+    const chips = [];
+    for (const raw of (p.notes || [])) {
+      const lbl = combatNoteLabel(raw);
+      let cls = '';
+      if (raw.includes('夹击包抄')) cls = 'is-flank';
+      else if (raw.includes('骑枪冲锋')) cls = 'is-joust';
+      else if (raw.includes('天界裁决') || raw.includes('天界祈祷')) cls = 'is-holy';
+      else if (raw.includes('石肤') || raw.includes('重盾') || raw.includes('枪阵') || raw.includes('主城守御')) cls = 'is-shield';
+      else if (raw.includes('连射') || raw.includes('连斩') || raw.includes('撕咬')) cls = 'is-strike';
+      chips.push(`<span class="tt-mod-chip ${cls}">${lbl}</span>`);
+    }
+    if (!p.shoot && attacker?.t?.shots) {
+      chips.push(`<span class="tt-mod-chip is-warn">${i18nT('atk.meleePenalty', '⚠ 近战衰减')}</span>`);
+    }
+    if (target.type === 'dragon') {
+      chips.push(`<span class="tt-mod-chip is-magic">${i18nT('atk.magicImmune', '🛡 魔法免疫')}</span>`);
+    }
+    const chipsHtml = chips.length ? `<div class="tt-mod-chips">${chips.join('')}</div>` : '';
+
+    let breathHtml = '';
+    if (breathTarget) {
+      const bName = unitName(breathTarget.type, breathTarget.t?.name || breathTarget.type);
+      breathHtml = breathTarget.side === 1
+        ? `<div class="tt-safe">${en ? `🔥 Dragon Breath cleaves enemy [${bName}] behind!` : `🔥 龙息穿透：额外灼伤背后敌军【${bName}】！`}</div>`
+        : `<div class="tt-warn">${en ? `⚠ Dragon Breath hits allied [${bName}] behind!` : `⚠ 龙息误伤：将波及背后友军【${bName}】！`}</div>`;
+    }
+    const dirHtml = meleePick
+      ? `<div class="tt-atk-foot">${en
+          ? `⚔ ${meleePick.steps > 0 ? `March ${meleePick.steps} hex${meleePick.steps > 1 ? 'es' : ''}` : 'Adjacent melee'} (move cursor to pick angle)`
+          : `⚔ 切入方向：${meleePick.steps > 0 ? `行军 ${meleePick.steps} 格切入` : '原地近战'}（移动鼠标可切换进攻方位）`}</div>`
+      : '';
+
+    return `<div class="tt-atk-head">
+        <span class="tt-atk-title">${unitBadge(target.type, 18)}<span>${actVerb} ${tgtName}<small class="tt-atk-cnt"> ×${target.count}</small></span></span>
+        ${lethalPill}
+      </div>
+      <div class="tt-atk-metrics">
+        <div class="tt-atk-metric"><span>${i18nT('atk.estDmg', '预估伤害')}</span><b>${p.min} ~ ${p.max}</b></div>
+        <div class="tt-atk-metric"><span>${i18nT('atk.estKills', '预计击杀')}</span><b class="${certainLethal ? 'is-lethal' : (likelyLethal ? 'is-likely' : '')}">${p.killsMin} ~ ${p.killsMax}</b></div>
+      </div>
+      ${retalRow}${chipsHtml}${breathHtml}${dirHtml}`;
+  }
 
   /** 格式化战场特殊地块（符文 / 护城河 / 攻城城墙）战术悬浮提示卡片 */
   formatHexFeatureTooltip(feat, { canStep = false } = {}) {
@@ -1383,22 +1474,27 @@ export class UI {
     const hasFlank = !!(preview.notes && preview.notes.some(n => n.includes('夹击包抄')));
     const dmgPart = `⚔ ${preview.min}-${preview.max}`;
     const killPart = wipeAll
-      ? i18nT('stk.wipe', '💥 全歼!')
+      ? i18nT('atk.lethal', '✦ 一击全灭')
       : (preview.killsMin === preview.killsMax ? `💀 ${preview.killsMin}` : `💀 ${preview.killsMin}-${preview.killsMax}`);
+    const retalChip = preview.shoot || !preview.willRetaliate
+      ? `<span class="stk-pv-retal is-safe" title="${i18nT('atk.noRetal', '✓ 无反击')}">✓</span>`
+      : `<span class="stk-pv-retal is-warn" title="${i18nT('atk.retaliates', '⚔ 敌将反击')}">⚔</span>`;
     const flankPart = hasFlank ? `<span class="stk-pv-flank">${i18nT('stk.flankShort', '⚡夹击')}</span>` : '';
-    const html = `<span class="stk-pv-dmg">${dmgPart}</span><span class="stk-pv-sep">·</span><span class="stk-pv-kill${wipeAll ? ' wipe' : (wipePossible ? ' maybe-wipe' : '')}">${killPart}</span>${flankPart}`;
-    if (this._hoverPreviewStack === stack && this._hoverPreviewHtml === html && stack.label.querySelector('.stk-preview')) {
+    const html = `<span class="stk-pv-dmg">${dmgPart}</span><span class="stk-pv-sep">·</span><span class="stk-pv-kill${wipeAll ? ' wipe' : (wipePossible ? ' maybe-wipe' : '')}">${killPart}</span>${retalChip}${flankPart}`;
+    const pvCls = `stk-preview${wipeAll ? ' is-lethal' : (wipePossible ? ' is-maybe-lethal' : '')}`;
+    const existing = stack.label.querySelector('.stk-preview');
+    if (this._hoverPreviewStack === stack && this._hoverPreviewHtml === html && existing && existing.className === pvCls) {
       return;
     }
     this._hoverPreviewStack = stack;
     this._hoverPreviewHtml = html;
     stack.label.classList.add('stk-targeted');
-    let ribbon = stack.label.querySelector('.stk-preview');
+    let ribbon = existing;
     if (!ribbon) {
       ribbon = document.createElement('div');
-      ribbon.className = 'stk-preview';
       stack.label.prepend(ribbon);
     }
+    ribbon.className = pvCls;
     ribbon.innerHTML = html;
   }
   clearStackHoverPreview() {
@@ -1550,10 +1646,25 @@ export class UI {
     };
 
     const render = () => {
+      const en = getLang() === 'en';
       const hero = state.hero;
       const inc = this.computeDailyIncome(state);
+      const growthMult = (1 + (bld.citadel ? 0.35 : 0) + (bld.castle_keep ? 0.50 : 0) + (bld.grail_shrine ? 1.0 : 0));
       const armyText = hero.army.length
-        ? hero.army.map(a => `${UNITS[a.type].name}x${a.count}`).join(' · ') : '无';
+        ? hero.army.map(a => `${unitName(a.type, UNITS[a.type].name)}x${a.count}`).join(' · ') : (en ? 'None' : '无');
+      const renderCostPills = (costObj) => {
+        const entries = Object.entries(costObj || {}).filter(([, v]) => v > 0);
+        if (!entries.length) return '';
+        return `<div class="castle-cost-pills">${entries.map(([k, v]) => {
+          const ok = (state.res[k] || 0) >= v;
+          return `<span class="castle-cost-pill ${ok ? 'is-afford' : 'is-short'}" title="${resName(k, RES_NAME[k])}: ${state.res[k] || 0}/${v}">${icon(k, 12)} <b>${v}</b></span>`;
+        }).join('')}</div>`;
+      };
+      const UNIT_TIER_MAP = {
+        pikeman: 1, pikeman2: 1, archer: 2, archer2: 2, griffin: 3, griffin2: 3,
+        swordsman: 4, swordsman2: 4, champion: 5, champion2: 5, angel: 6,
+      };
+      const BASE_GROWTH_MAP = { pikeman: 6, archer: 4 };
 
       const tabsHtml = `
         <div class="tab-bar">
@@ -1569,13 +1680,17 @@ export class UI {
         const unitCard = type => {
           const t = UNITS[type];
           const cost = effectiveUnitCost(type);
-          const costText = Object.entries(cost).map(([k, v]) => `${RES_NAME[k]}${v}`).join(' ');
           const afford = maxAffCost(cost);
           const owned = hero.army.find(a => a.type === type);
           const full = !owned && hero.army.length >= 7;
           const dis = afford <= 0 || full;
           const upgraded = !!UPGRADE_BASE[type];
-          const traits = (UNIT_TRAITS[type] || []).map(tr => tr.name).join(' · ');
+          const isMythic = type === 'angel';
+          const tierNum = UNIT_TIER_MAP[type] || 1;
+          const tierLbl = isMythic ? '👑T6' : (upgraded ? `★T${tierNum}` : `T${tierNum}`);
+          const wkBase = BASE_GROWTH_MAP[type] || 0;
+          const wkGrow = wkBase ? Math.round(wkBase * growthMult) : 0;
+          const traits = (UNIT_TRAITS[type] || []).map(tr => traitName(tr.id, tr.name)).join(' · ');
           // 支持将已拥有的基础兵种原地进阶为对应精锐兵种！
           const baseKey = UPGRADE_BASE[type];
           const ownedBase = upgraded ? hero.army.find(a => a.type === baseKey) : null;
@@ -1587,20 +1702,36 @@ export class UI {
               if (d > 0) diffCost[k] = d * ownedBase.count;
             }
             const canUpAll = Object.entries(diffCost).every(([k, v]) => (state.res[k] || 0) >= v);
-            const diffStr = Object.entries(diffCost).map(([k, v]) => `${RES_NAME[k]}${v}`).join(' ');
-            upgradeBtnHtml = `<button data-upgrade-from="${baseKey}" data-upgrade-to="${type}" ${canUpAll ? '' : 'disabled'} title="补差价将全部${UNITS[baseKey].name}进阶为${t.name}">进阶x${ownedBase.count} (${diffStr})</button>`;
+            const diffStr = Object.entries(diffCost).map(([k, v]) => `${resName(k, RES_NAME[k])}${v}`).join(' ');
+            const upLbl = en ? `Upgrade x${ownedBase.count} (${diffStr})` : `进阶x${ownedBase.count} (${diffStr})`;
+            const upTitle = en
+              ? `Pay cost difference to upgrade all ${unitName(baseKey, UNITS[baseKey].name)} into ${unitName(type, t.name)}`
+              : `补差价将全部${UNITS[baseKey].name}进阶为${t.name}`;
+            upgradeBtnHtml = `<button data-upgrade-from="${baseKey}" data-upgrade-to="${type}" ${canUpAll ? '' : 'disabled'} title="${upTitle}">${upLbl}</button>`;
           }
-          return `<div class="card ${upgraded ? 'card-up' : ''}">
+          const statsLine = en
+            ? `ATK ${t.atk} DEF ${t.def} · DMG ${t.dmg[0]}-${t.dmg[1]}<br>HP ${t.hp} SPD ${t.spd}${t.shots ? ` · Ammo ${t.shots}` : ''}${t.fly ? ' · Flying' : ''}`
+            : `攻${t.atk} 防${t.def} · 伤害${t.dmg[0]}-${t.dmg[1]}<br>生命${t.hp} 速度${t.spd}${t.shots ? ` · 箭${t.shots}` : ''}${t.fly ? ' · 飞行' : ''}`;
+          return `<div class="card castle-unit-card ${upgraded ? 'card-up' : ''} ${isMythic ? 'is-mythic' : ''}">
             <div>
-              <div class="card-title">${unitBadge(type, 18)}${unitName(type, t.name)}${owned ? ` <small>${getLang() === 'en' ? `Owned ${owned.count}` : `已有${owned.count}`}</small>` : ''}</div>
-              <div class="card-stats">攻${t.atk} 防${t.def} · 伤害${t.dmg[0]}-${t.dmg[1]}<br>生命${t.hp} 速度${t.spd}${t.shots ? ` · 箭${t.shots}` : ''}${t.fly ? ' · 飞行' : ''}</div>
+              <div class="castle-unit-head">
+                <span class="castle-unit-medallion ${isMythic ? 'is-mythic' : (upgraded ? 'is-elite' : '')}">${unitBadge(type, 32)}</span>
+                <div class="castle-unit-meta">
+                  <div class="card-title"><span>${unitName(type, t.name)}</span><span class="castle-tier-pill ${isMythic ? 'is-mythic' : (upgraded ? 'is-elite' : '')}">${tierLbl}</span></div>
+                  <div class="castle-unit-sub">
+                    ${owned ? `<span class="castle-owned-pill">${en ? `Owned ${owned.count}` : `已有${owned.count}`}</span>` : ''}
+                    ${wkGrow ? `<span class="castle-growth-pill" title="${en ? 'Free weekly castle reinforcement' : '每周清晨免费补充产量'}">+${wkGrow}${en ? '/wk' : '/周'}</span>` : ''}
+                  </div>
+                </div>
+              </div>
+              <div class="card-stats">${statsLine}</div>
               ${traits ? `<div class="card-trait">✦ ${traits}</div>` : ''}
             </div>
             <div>
-              <div class="card-cost">${costText}</div>
+              ${renderCostPills(cost)}
               <div class="card-btns">
                 ${[1, 5, 10].map(n => `<button data-type="${type}" data-n="${n}" ${dis || afford < n ? 'disabled' : ''}>+${n}</button>`).join('')}
-                <button data-type="${type}" data-n="max" ${dis ? 'disabled' : ''}>${getLang() === 'en' ? `Max(${Math.max(0, afford)})` : `最大(${Math.max(0, afford)})`}</button>
+                <button data-type="${type}" data-n="max" ${dis ? 'disabled' : ''}>${en ? `Max(${Math.max(0, afford)})` : `最大(${Math.max(0, afford)})`}</button>
                 ${upgradeBtnHtml}
               </div>
             </div>
@@ -1613,7 +1744,7 @@ export class UI {
           return allow.includes(a.type);
         });
         const autoRecruitBtn = reinforceTargets.length
-          ? `<button id="btn-auto-recruit" class="btn-gold btn-sm" ${state.res.gold >= 200 ? '' : 'disabled'} title="按当前军团配比消耗最多 50% 金币一键均衡补充麾下各兵种兵力">⚡ 一键均衡补兵</button>`
+          ? `<button id="btn-auto-recruit" class="btn-gold btn-sm" ${state.res.gold >= 200 ? '' : 'disabled'} title="${en ? 'Spend up to 50% Gold to reinforce all current army stacks evenly' : '按当前军团配比消耗最多 50% 金币一键均衡补充麾下各兵种兵力'}">${en ? '⚡ Auto-Reinforce' : '⚡ 一键均衡补兵'}</button>`
           : '';
         if (state.barracksUpgraded) {
           // 计算一键进阶全部基础部队的差价
@@ -1632,19 +1763,19 @@ export class UI {
             upPairs.push({ fromType, toType, count: ownedBase.count, dCost });
           }
           const canUpAllNow = upPairs.length > 0 && Object.entries(totalDiff).every(([k, v]) => (state.res[k] || 0) >= v);
-          const diffLabel = Object.entries(totalDiff).map(([k, v]) => `${RES_NAME[k]}${v}`).join(' ');
+          const diffLabel = Object.entries(totalDiff).map(([k, v]) => `${resName(k, RES_NAME[k])}${v}`).join(' ');
           const upAllBtn = upPairs.length
-            ? `<button id="btn-upgrade-all" class="btn-gold btn-sm btn-primary" ${canUpAllNow ? '' : 'disabled'} title="补差价一次性将麾下全部基础部队进阶为精锐禁卫军">一键全部进阶 (${diffLabel})</button>`
+            ? `<button id="btn-upgrade-all" class="btn-gold btn-sm btn-primary" ${canUpAllNow ? '' : 'disabled'} title="${en ? 'Upgrade all base troops in your army to elite tiers at once' : '补差价一次性将麾下全部基础部队进阶为精锐禁卫军'}">${en ? `Upgrade All (${diffLabel})` : `一键全部进阶 (${diffLabel})`}</button>`
             : '';
-          barracksHtml = `<div class="barracks done"><span>★ 兵营已升级 · 可招募精锐禁卫军并原地进阶基础部队</span><div style="display:flex;gap:6px;flex-wrap:wrap">${autoRecruitBtn}${upAllBtn}</div></div>
+          barracksHtml = `<div class="barracks done"><span>${en ? '★ Elite Barracks Active · Recruit & Upgrade Royal Guard' : '★ 兵营已升级 · 可招募精锐禁卫军并原地进阶基础部队'}</span><div style="display:flex;gap:6px;flex-wrap:wrap">${autoRecruitBtn}${upAllBtn}</div></div>
             <div class="cards">${RECRUITABLE2.map(unitCard).join('')}</div>
-            <div class="sec-title">基础部队</div>`;
+            <div class="sec-title">${en ? 'Core Kingdom Troops' : '基础部队'}</div>`;
         } else {
-          const costText = Object.entries(BARRACKS_COST).map(([k, v]) => `${RES_NAME[k]}${v}`).join(' ');
+          const costText = Object.entries(BARRACKS_COST).map(([k, v]) => `${resName(k, RES_NAME[k])}${v}`).join(' ');
           const can = Object.entries(BARRACKS_COST).every(([k, v]) => state.res[k] >= v);
           barracksHtml = `<div class="barracks">
-              <span>升级兵营解锁全部 5 种精锐部队与进阶功能（${costText}）</span>
-              <div style="display:flex;gap:6px;flex-wrap:wrap">${autoRecruitBtn}<button id="btn-up-barracks" class="btn-gold btn-primary" ${can ? '' : 'disabled'}>升级兵营</button></div>
+              <span>${en ? `Upgrade Barracks to unlock all 5 Elite tiers & field promotion (${costText})` : `升级兵营解锁全部 5 种精锐部队与进阶功能（${costText}）`}</span>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">${autoRecruitBtn}<button id="btn-up-barracks" class="btn-gold btn-primary" ${can ? '' : 'disabled'}>${en ? 'Upgrade Barracks' : '升级兵营'}</button></div>
             </div>`;
         }
         const garrison = state.garrison || (state.garrison = []);
@@ -1653,47 +1784,50 @@ export class UI {
           return s + (u ? Math.round(g.count * u.hp * (1 + (u.atk + u.def) * 0.05)) : 0);
         }, 0);
         const garrisonHtml = `
-          <div class="sec-title">城堡驻防军团（可在英雄与城堡间自由存兵换兵${gPower > 0 ? ` · 驻防战力 <b style="color:#93c5fd">${gPower}</b>` : ''}）</div>
+          <div class="sec-title">${en ? `Castle Garrison (Freely transfer troops${gPower > 0 ? ` · Garrison Might <b style="color:#93c5fd">${gPower}</b>` : ''})` : `城堡驻防军团（可在英雄与城堡间自由存兵换兵${gPower > 0 ? ` · 驻防战力 <b style="color:#93c5fd">${gPower}</b>` : ''}）`}</div>
           <div class="barracks" style="border-style:solid;border-color:var(--gold-border)">
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-              <span style="color:var(--gold)">驻防：</span>
-              ${garrison.length ? garrison.map((g, gi) => `<button class="btn-gold btn-sm" data-g-take="${gi}" title="点击编入当前英雄">${UNITS[g.type].name} x${g.count} ↑取出</button>`).join('') + (garrison.length >= 1 ? '<button class="btn-gold btn-sm btn-primary" id="btn-g-take-all" title="一次性将驻防部队全部编入当前英雄">↑ 全部取出</button>' : '') : '<span style="color:var(--text-dim)">空</span>'}
+              <span style="color:var(--gold)">${en ? 'Garrison:' : '驻防：'}</span>
+              ${garrison.length ? garrison.map((g, gi) => `<button class="btn-gold btn-sm" data-g-take="${gi}" title="${en ? 'Transfer to active hero' : '点击编入当前英雄'}">${unitName(g.type, UNITS[g.type].name)} x${g.count} ${en ? '↑Take' : '↑取出'}</button>`).join('') + (garrison.length >= 1 ? `<button class="btn-gold btn-sm btn-primary" id="btn-g-take-all" title="${en ? 'Transfer all garrison troops to active hero' : '一次性将驻防部队全部编入当前英雄'}">${en ? '↑ Take All' : '↑ 全部取出'}</button>` : '') : `<span style="color:var(--text-dim)">${en ? 'Empty' : '空'}</span>`}
             </div>
             <div style="display:flex;gap:4px;flex-wrap:wrap">
-              ${hero.army.length > 1 ? hero.army.map((a, ai) => `<button class="btn-gold btn-sm" data-g-put="${ai}" title="存入城堡驻防">存 ${UNITS[a.type].name}</button>`).join('') : '<small style="color:var(--text-dim)">至少保留 1 队护卫英雄</small>'}
+              ${hero.army.length > 1 ? hero.army.map((a, ai) => `<button class="btn-gold btn-sm" data-g-put="${ai}" title="${en ? 'Store in Castle Garrison' : '存入城堡驻防'}">${en ? 'Store' : '存'} ${unitName(a.type, UNITS[a.type].name)}</button>`).join('') : `<small style="color:var(--text-dim)">${en ? 'Keep at least 1 stack with hero' : '至少保留 1 队护卫英雄'}</small>`}
             </div>
           </div>`;
         const grailAngelHtml = bld.grail_shrine
-          ? `<div class="barracks done" style="border-color:#fde047;margin-bottom:8px"><span>👑 <b>圣杯神殿奇迹兵种已解锁</b>：可招募 6 阶天界传奇【圣殿天使】（对亡灵/黑龙 +25% 伤害，每战首回合圣光复苏友军）！</span></div>
+          ? `<div class="barracks done" style="border-color:#fde047;margin-bottom:8px"><span>${en ? '👑 <b>Grail Shrine Mythic Unit Unlocked</b>: Recruit T6 [Archangels] (+25% DMG vs Undead/Dragons, Holy Revival on R1)!' : '👑 <b>圣杯神殿奇迹兵种已解锁</b>：可招募 6 阶天界传奇【圣殿天使】（对亡灵/黑龙 +25% 伤害，每战首回合圣光复苏友军）！'}</span></div>
              <div class="cards" style="margin-bottom:10px">${unitCard('angel')}</div>`
           : '';
         const capCnt = state.capturedCastles || 0;
         const forwardBanner = capCnt > 0
-          ? `<div class="barracks done" style="border-color:#60a5fa;margin-bottom:8px;font-size:12px"><span>🏰 <b>前线要塞联合军需</b>：已光复 <b>${capCnt}</b> 座敌方城堡，每日额外进贡 +${capCnt * 500} 金，全军征兵金币享 <b style="color:#93c5fd">-${Math.min(10, capCnt * 5)}%</b> 军需折扣！</span></div>`
+          ? `<div class="barracks done" style="border-color:#60a5fa;margin-bottom:8px;font-size:12px"><span>${en ? `🏰 <b>Forward Bastion Supply</b>: <b>${capCnt}</b> liberated fortress(es) grant +${capCnt * 500} Gold/day and <b style="color:#93c5fd">-${Math.min(10, capCnt * 5)}%</b> recruit cost!` : `🏰 <b>前线要塞联合军需</b>：已光复 <b>${capCnt}</b> 座敌方城堡，每日额外进贡 +${capCnt * 500} 金，全军征兵金币享 <b style="color:#93c5fd">-${Math.min(10, capCnt * 5)}%</b> 军需折扣！`}</span></div>`
           : '';
         bodyHtml = `${forwardBanner}${grailAngelHtml}${barracksHtml}<div class="cards">${RECRUITABLE.map(unitCard).join('')}</div>${garrisonHtml}`;
       } else if (activeTab === 'build') {
-        const growthMult = (1 + (bld.citadel ? 0.35 : 0) + (bld.castle_keep ? 0.50 : 0) + (bld.grail_shrine ? 1.0 : 0));
-        const growthTags = [bld.citadel && '内城+35%', bld.castle_keep && '巨城+50%', bld.grail_shrine && '圣杯+100%'].filter(Boolean).join(' · ') || '基础产量（修筑内城/巨城可大幅提升）';
+        const growthTags = [
+          bld.citadel && (en ? 'Citadel +35%' : '内城+35%'),
+          bld.castle_keep && (en ? 'Castle +50%' : '巨城+50%'),
+          bld.grail_shrine && (en ? 'Grail +100%' : '圣杯+100%'),
+        ].filter(Boolean).join(' · ') || (en ? 'Base Growth (Build Citadel / Castle to scale)' : '基础产量（修筑内城/巨城可大幅提升）');
         const growthBanner = `<div class="barracks done" style="margin-bottom:6px;font-size:12px">
-          <span>🏰 <b>每周清晨免费征召预估</b>：枪兵×${Math.round(6 * growthMult)} · 弓箭手×${Math.round(4 * growthMult)} · 每日城堡税收 +${inc.gold} 金</span>
+          <span>${en ? `🏰 <b>Weekly Free Growth</b>: Pikemen ×${Math.round(6 * growthMult)} · Archers ×${Math.round(4 * growthMult)} · Daily Tax +${inc.gold} Gold` : `🏰 <b>每周清晨免费征召预估</b>：枪兵×${Math.round(6 * growthMult)} · 弓箭手×${Math.round(4 * growthMult)} · 每日城堡税收 +${inc.gold} 金`}</span>
           <span style="color:#86efac">${growthTags}</span>
         </div>`;
         const bldDoneCnt = Object.keys(TOWN_BUILDINGS).filter(k => !!bld[k]).length;
         const bldTotalCnt = Object.keys(TOWN_BUILDINGS).length;
         const townPills = [
-          bld.city_hall && (bld.capitol ? '👑 皇宫税收+2000/天' : '🏛 议会税收+500/天'),
-          bld.tavern && '🍺 酒馆士气+3%',
-          bld.castle_keep && '🛡 巨城士气+5%·攻防工事',
-          bld.mage_guild_3 ? '🔮 3阶禁咒·法伤+15%' : (bld.mage_guild_2 && '🔮 2阶法术·回城术'),
-          bld.stables_town && '🐎 马厩全英雄移+2',
-          bld.marketplace && '⚖ 皇家市场配平',
-          bld.blacksmith && '⚒ 铁匠铺器械与锻炉',
-          bld.grail_shrine && '👼 圣杯神殿·天使解锁',
+          bld.city_hall && (bld.capitol ? (en ? '👑 Capitol +2000g/d' : '👑 皇宫税收+2000/天') : (en ? '🏛 City Hall +500g/d' : '🏛 议会税收+500/天')),
+          bld.tavern && (en ? '🍺 Tavern +3% Morale' : '🍺 酒馆士气+3%'),
+          bld.castle_keep && (en ? '🛡 Grand Castle +5% Morale' : '🛡 巨城士气+5%·攻防工事'),
+          bld.mage_guild_3 ? (en ? '🔮 Guild Lv.3 · +15% Spell' : '🔮 3阶禁咒·法伤+15%') : (bld.mage_guild_2 && (en ? '🔮 Guild Lv.2 · Town Portal' : '🔮 2阶法术·回城术')),
+          bld.stables_town && (en ? '🐎 Stables +2 Move' : '🐎 马厩全英雄移+2'),
+          bld.marketplace && (en ? '⚖ Royal Marketplace' : '⚖ 皇家市场配平'),
+          bld.blacksmith && (en ? '⚒ Blacksmith & Forge' : '⚒ 铁匠铺器械与锻炉'),
+          bld.grail_shrine && (en ? '👼 Grail Shrine · Archangels' : '👼 圣杯神殿·天使解锁'),
         ].filter(Boolean);
         const townSynergyStrip = `<div id="castle-bonus-strip" style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:8px;padding:5px 8px;border-radius:6px;background:rgba(18,14,9,.68);border:1px solid rgba(182,146,74,.32);font-size:11px">
           <span style="color:var(--gold);font-weight:700">${i18nT('castle.builtCount', '✦ 城镇竣工')} ${bldDoneCnt}/${bldTotalCnt}</span>
-          ${townPills.length ? townPills.map(p => `<span style="padding:1px 6px;border-radius:4px;background:rgba(74,222,128,.12);border:1px solid rgba(74,222,128,.35);color:#bbf7d0">${p}</span>`).join('') : '<span style="color:var(--text-dim)">建造议会大厅、酒馆与魔法塔开启全域王国增益</span>'}
+          ${townPills.length ? townPills.map(p => `<span style="padding:1px 6px;border-radius:4px;background:rgba(74,222,128,.12);border:1px solid rgba(74,222,128,.35);color:#bbf7d0">${p}</span>`).join('') : `<span style="color:var(--text-dim)">${en ? 'Construct City Hall, Tavern & Mage Guild to unlock realm bonuses' : '建造议会大厅、酒馆与魔法塔开启全域王国增益'}</span>`}
         </div>`;
         // 皇家军师智能建城优先推荐：按战略收益顺序标出首个可建前置就绪的建筑
         const buildPriority = ['grail_shrine', 'city_hall', 'tavern', 'citadel', 'mage_guild_2', 'blacksmith', 'marketplace', 'stables_town', 'castle_keep', 'mage_guild_3', 'capitol'];
@@ -1708,24 +1842,44 @@ export class UI {
           const reqs = b.req || [];
           const missingReq = reqs.filter(r => r === '__grail__' ? !state.grailFound : !bld[r]);
           const canAfford = Object.entries(b.cost).every(([k, v]) => (state.res[k] || 0) >= v);
-          const costText = Object.entries(b.cost).filter(([, v]) => v > 0).map(([k, v]) => `${RES_NAME[k]}${v}`).join(' ') || '免费（需圣杯）';
-          const reqNames = missingReq.map(r => r === '__grail__' ? '需掘出传说圣杯' : `需先建【${TOWN_BUILDINGS[r]?.name || r}】`).join('，');
+          const buildableNow = !built && !missingReq.length && canAfford;
+          const reqNames = missingReq.map(r => r === '__grail__'
+            ? (en ? 'Requires Legendary Grail' : '需掘出传说圣杯')
+            : (en ? `Requires [${buildingName(r, TOWN_BUILDINGS[r]?.name || r)}]` : `需先建【${TOWN_BUILDINGS[r]?.name || r}】`)
+          ).join(en ? ', ' : '，');
           const lackMats = !canAfford && !missingReq.length && ((b.cost.wood || 0) > (state.res.wood || 0) || (b.cost.ore || 0) > (state.res.ore || 0));
           const goMktBtn = (!built && lackMats && bld.marketplace && (state.res.gold || 0) >= 400)
-            ? `<button data-go-market="1" class="btn-sm" title="前往皇家市场一键配平所缺建材">⚖ 配平</button>`
+            ? `<button data-go-market="1" class="btn-sm" title="${en ? 'Go to Marketplace to auto-balance missing materials' : '前往皇家市场一键配平所缺建材'}">${en ? '⚖ Balance' : '⚖ 配平'}</button>`
             : '';
-          return `<div class="card ${built ? 'card-built' : ''}" ${isRec ? 'data-rec-bld="1" style="border-color:var(--gold);box-shadow:0 0 12px rgba(255,215,107,.24)"' : ''}>
+          const statusRibbon = built
+            ? `<span class="castle-built-ribbon">✔ ${i18nT('castle.built', '已建成')}</span>`
+            : (isRec
+                ? `<span class="castle-rec-ribbon">✦ ${i18nT('castle.rec', '军师推荐')}</span>`
+                : (buildableNow ? `<span class="castle-ready-pill">✦ ${i18nT('castle.ready', '可立即建造')}</span>` : ''));
+          const costHtml = built
+            ? `<div class="castle-active-tag">✦ ${i18nT('castle.activeBonus', '已生效 · 王国增益开启')}</div>`
+            : (Object.values(b.cost).some(v => v > 0)
+                ? renderCostPills(b.cost)
+                : `<div class="castle-cost-pills"><span class="castle-cost-pill ${state.grailFound ? 'is-afford' : 'is-short'}">👑 ${en ? 'Free (Grail Required)' : '免费（需圣杯）'}</span></div>`);
+          const medCls = built ? 'is-built' : (isRec ? 'is-rec' : (buildableNow ? 'is-ready' : ''));
+          return `<div class="card castle-bld-card ${built ? 'card-built' : ''} ${buildableNow ? 'is-buildable' : ''} ${isRec ? 'is-recommended' : ''}" ${isRec ? 'data-rec-bld="1"' : ''}>
             <div>
-              <div class="card-title">${icon(b.icon, 15)} ${b.name} ${built ? '<small style="color:#4ade80">✔ 已建成</small>' : (isRec ? '<small style="color:#fde047;font-weight:700">✦ 军师推荐</small>' : '')}</div>
-              <div class="card-stats">${b.desc}</div>
+              <div class="castle-bld-head">
+                <span class="castle-bld-medallion ${medCls}">${icon(b.icon, 20)}</span>
+                <div class="castle-bld-meta">
+                  <div class="card-title">${buildingName(b.id, b.name)}</div>
+                  ${statusRibbon}
+                </div>
+              </div>
+              <div class="card-stats">${buildingDesc(b.id, b.desc)}</div>
               ${reqNames && !built ? `<div class="card-trait" style="color:#fca5a5">${reqNames}</div>` : ''}
             </div>
             <div>
-              <div class="card-cost">${built ? '已生效' : costText}</div>
+              ${costHtml}
               <div class="card-btns">
                 ${built
-                  ? `<button disabled>已竣工</button>`
-                  : `${goMktBtn}<button data-build="${b.id}" ${missingReq.length || !canAfford ? 'disabled' : ''}>建造</button>`}
+                  ? `<button disabled>${i18nT('castle.doneBtn', '已竣工')}</button>`
+                  : `${goMktBtn}<button data-build="${b.id}" class="${buildableNow ? 'btn-primary' : ''}" ${missingReq.length || !canAfford ? 'disabled' : ''}>${i18nT('castle.buildBtn', '建造')}</button>`}
               </div>
             </div>
           </div>`;
@@ -1917,8 +2071,8 @@ export class UI {
 
       this.openModal(
         `<div class="modal-title">${icon('castle', 22)} ${i18nT('castle.title', '王国城堡')}</div>
-         <div class="modal-res">金币 <b>${state.res.gold}</b>(+${inc.gold}/天) · 木材 <b>${state.res.wood}</b>(+${inc.wood}) · 矿石 <b>${state.res.ore}</b>(+${inc.ore})</div>
-         <div class="modal-army">当前英雄部队：${armyText}</div>
+         <div class="modal-res">${resName('gold', '金币')} <b>${state.res.gold}</b>(+${inc.gold}${i18nT('kw.daily', '/天')}) · ${resName('wood', '木材')} <b>${state.res.wood}</b>(+${inc.wood}) · ${resName('ore', '矿石')} <b>${state.res.ore}</b>(+${inc.ore})</div>
+         <div class="modal-army">${en ? 'Active Hero Army: ' : '当前英雄部队：'}${armyText}</div>
          ${renderTownPanorama(state)}
          ${tabsHtml}
          ${bodyHtml}
@@ -2825,7 +2979,7 @@ export class UI {
         `<div class="br-crest-head ${isWin ? 'win' : 'lose'}">
            <div class="br-crest-emblem">${icon('sword', 24)}</div>
            <div class="modal-title" style="margin-bottom:2px">${i18nT('br.title', '帝国战报详析')} · ${en ? `Day ${lr.day || 1}` : `第 ${lr.day || 1} 天`}</div>
-           <div class="br-crest-sub"><b>${lr.title || (en ? 'Skirmish' : '遭遇战')}</b> ${outcomeBadge}</div>
+           <div class="br-crest-sub"><b>${battleTitleLabel(lr.title, en ? 'Skirmish' : '遭遇战')}</b> ${outcomeBadge}</div>
          </div>
          <div class="br-pills">${pills}</div>
          ${medalsHtml}
@@ -2869,20 +3023,23 @@ export class UI {
   // ---------- 王国作战室总览面板（K） ----------
   openKingdom(state, world, onSelectHero = null) {
     playUiSfx('scroll_open');
+    const en = getLang() === 'en';
     const inc = this.computeDailyIncome(state);
     const objs = world ? [...world.objects.values()] : [];
     const enemyCastles = objs.filter(o => o.kind === 'enemyCastle').length;
     const enemyHeroes = world ? world.enemyHeroes.length : 0;
     const monstersLeft = objs.filter(o => o.kind === 'monster').length;
-    const sc = SCENARIOS[state.scenario || 'classic'] || SCENARIOS.classic;
-    const bList = Object.entries(state.buildings || {}).filter(([, v]) => v).map(([k]) => TOWN_BUILDINGS[k]?.name || k);
+    const scKey = state.scenario || 'classic';
+    const sc = SCENARIOS[scKey] || SCENARIOS.classic;
+    const scName = i18nT('scen.' + scKey, sc.name);
+    const bList = Object.entries(state.buildings || {}).filter(([, v]) => v).map(([k]) => buildingName(k, TOWN_BUILDINGS[k]?.name || k));
     const chronicle = (state.chronicle || []).slice().reverse();
     const chronHtml = chronicle.length
-      ? `<div class="chronicle-list">${chronicle.slice(0, 20).map(c => `<div class="chronicle-item"><b>第${c.day}天</b>${c.text}</div>`).join('')}</div>`
-      : '<div style="font-size:12px;color:var(--text-dim);margin-top:4px">征程刚刚启幕，静候史诗书写…</div>';
+      ? `<div class="chronicle-list">${chronicle.slice(0, 20).map(c => `<div class="chronicle-item"><b>${en ? `Day ${c.day}` : `第${c.day}天`}</b>${c.text}</div>`).join('')}</div>`
+      : `<div style="font-size:12px;color:var(--text-dim);margin-top:4px">${en ? 'Your chronicle has just begun — await legendary deeds…' : '征程刚刚启幕，静候史诗书写…'}</div>`;
     const seedStr = world?.mapSeed ? String(world.mapSeed) : '';
     const seedBadge = seedStr
-      ? `<button id="btn-copy-seed" type="button" class="btn-gold btn-sm" style="margin-left:10px;vertical-align:middle;font-size:11px;padding:2px 8px" title="点击复制本地图种子分享给好友复现同图！">📋 种子: ${seedStr}</button>`
+      ? `<button id="btn-copy-seed" type="button" class="btn-gold btn-sm" style="margin-left:10px;vertical-align:middle;font-size:11px;padding:2px 8px" title="${en ? 'Copy map seed to share or replay this archipelago!' : '点击复制本地图种子分享给好友复现同图！'}">📋 ${en ? 'Seed' : '种子'}: ${seedStr}</button>`
       : '';
     const heroesList = state.heroes && state.heroes.length ? state.heroes : [state.hero];
     const totalMight = heroesList.reduce((sum, hr) =>
@@ -2895,6 +3052,9 @@ export class UI {
     const fortsHeld = 1 + (state.capturedCastles || 0);
     const daySuffix = i18nT('kw.daily', '/天');
     const wkSuffix = i18nT('kw.weekly', '/周');
+    const minesDetail = en
+      ? `(G:${state.mines.gold}·W:${state.mines.sawmill}·O:${state.mines.ore})`
+      : `(金${state.mines.gold}·木${state.mines.sawmill}·矿${state.mines.ore})`;
 
     const resLedgerHtml = `
       <div class="kw-res-grid" id="kw-res-ledger">
@@ -2917,34 +3077,35 @@ export class UI {
       <div class="kw-territory-strip">
         <span class="kw-ter-pill is-might">${icon('sword', 12)} ${i18nT('kingdom.might', '帝国总战力')} <b>${totalMight}</b></span>
         <span class="kw-ter-pill">${icon('castle', 12)} ${i18nT('kw.forts', '控制要塞')} <b>${fortsHeld}</b></span>
-        <span class="kw-ter-pill">${icon('ore', 12)} ${i18nT('kw.mines', '控制矿脉')} <b>${totalMines}</b> <small>(金${state.mines.gold}·木${state.mines.sawmill}·矿${state.mines.ore})</small></span>
+        <span class="kw-ter-pill">${icon('ore', 12)} ${i18nT('kw.mines', '控制矿脉')} <b>${totalMines}</b> <small>${minesDetail}</small></span>
         <span class="kw-ter-pill">${icon('shield', 12)} ${i18nT('kw.garrison', '城堡驻军')} <b>${garrisonCnt}</b></span>
       </div>`;
 
     const heroRosterHtml = heroesList.map((hr, hi) => {
       const isAct = hi === (state.activeHeroIdx || 0);
       const cls = HERO_CLASSES[hr.classId];
+      const clsLbl = cls ? i18nT('clstag.' + hr.classId, cls.title) : '';
       const mpMax = Math.max(1, Number(hr.moveMax ?? 15));
       const mpRem = Math.max(0, Math.floor(hr.movePoints ?? 0));
       const mpPct = Math.max(0, Math.min(100, Math.round((mpRem / mpMax) * 100)));
       const mpCls = (hr._sleeping || mpRem <= 0) ? 'mp-low' : (mpPct >= 50 ? 'mp-ok' : 'mp-mid');
       const armyBadges = (hr.army || []).map(a =>
-        `<span class="kw-army-chip" title="${UNITS[a.type]?.name || a.type} ×${a.count}">${unitBadge(a.type, 22)}<b>${a.count}</b></span>`
-      ).join('') || '<span style="font-size:11px;color:var(--text-dim)">无部队</span>';
+        `<span class="kw-army-chip" title="${unitName(a.type, UNITS[a.type]?.name || a.type)} ×${a.count}">${unitBadge(a.type, 22)}<b>${a.count}</b></span>`
+      ).join('') || `<span style="font-size:11px;color:var(--text-dim)">${en ? 'No Troops' : '无部队'}</span>`;
       const actionLbl = isAct ? i18nT('kw.focus', '📍 定位') : i18nT('kw.switch', '⚔ 切换');
-      return `<div class="kw-hero-card ${isAct ? 'is-active' : ''}" data-k-hero="${hi}" role="button" tabindex="0" title="点击切换并定位镜头至此英雄">
+      return `<div class="kw-hero-card ${isAct ? 'is-active' : ''}" data-k-hero="${hi}" role="button" tabindex="0" title="${en ? 'Click to focus & select this hero' : '点击切换并定位镜头至此英雄'}">
         <div class="kw-hero-head">
           <span class="kw-hero-ava">${heroPortrait(hr.classId, 36)}</span>
           <div class="kw-hero-info">
             <div class="kw-hero-name-row">
-              <b>${(hr.name || '英雄').split(' · ')[0]}</b>
+              <b>${heroShortName(hr)}</b>
               <span class="kw-lv-pill">Lv.${hr.level}</span>
-              ${cls ? `<small class="kw-cls-lbl">${cls.title}</small>` : ''}
+              ${clsLbl ? `<small class="kw-cls-lbl">${clsLbl}</small>` : ''}
               ${isAct ? `<span class="kw-act-pill">${i18nT('kw.activeHero', '★ 当前')}</span>` : ''}
             </div>
             <div class="kw-hero-stats">
-              <span>攻<b>${hr.atk}</b> / 防<b>${hr.def}</b></span>
-              <span>魔<b>${hr.mp}/${hr.mpMax}</b></span>
+              <span>${en ? 'ATK ' : '攻'}<b>${hr.atk}</b> / ${en ? 'DEF ' : '防'}<b>${hr.def}</b></span>
+              <span>${en ? 'MP ' : '魔'}<b>${hr.mp}/${hr.mpMax}</b></span>
               <span class="kw-mp-inline">
                 <span class="kw-mp-track"><span class="kw-mp-fill ${mpCls}" style="width:${mpPct}%"></span></span>
                 <small>${mpRem}/${mpMax}</small>
@@ -2970,15 +3131,16 @@ export class UI {
                <small style="color:var(--text-dim);align-self:center">${histIdx + 1}/${history.length}</small>
                <button class="btn-gold btn-sm" id="kh-next" ${histIdx <= 0 ? 'disabled' : ''}>▶</button>
              </span>` : '';
-        return `<h3 style="margin-top:12px">战役战报 · ${lr.day ? `第${lr.day}天 ` : ''}${lr.title || '遭遇战'}（${lr.rounds || 1}回合 · 杀敌${lr.kills || 0}）${navHtml}</h3>
+        const lrTitle = battleTitleLabel(lr.title, en ? 'Skirmish' : '遭遇战');
+        return `<h3 style="margin-top:12px">${en ? `Battle Log · ${lr.day ? `Day ${lr.day} ` : ''}${lrTitle} (${lr.rounds || 1} rds · ${lr.kills || 0} kills)` : `战役战报 · ${lr.day ? `第${lr.day}天 ` : ''}${lr.title || '遭遇战'}（${lr.rounds || 1}回合 · 杀敌${lr.kills || 0}）`}${navHtml}</h3>
           <div style="display:flex;flex-direction:column;gap:4px;margin-top:5px">` +
           lr.squads.map((sq, sqIdx) => {
             const pct = Math.max(4, Math.round(sq.dmg / maxDmg * 100));
             const isMvp = sqIdx === 0 && sq.dmg > 0;
             return `<div style="font-size:11.5px;background:rgba(18,13,8,.65);padding:4px 8px;border-radius:5px;${isMvp ? 'border:1px solid rgba(255,215,107,.48)' : ''}">
               <div style="display:flex;justify-content:space-between;align-items:center">
-                <span>${unitBadge(sq.type, 14)} <b>${sq.name}</b>${isMvp ? ' <small style="color:#fde047;font-weight:700">👑 MVP</small>' : ''} (${sq.end}/${sq.start}${sq.lost ? ` <small style="color:#fca5a5">-${sq.lost}</small>` : ' <small style="color:#4ade80">无损</small>'})</span>
-                <b style="color:var(--gold)">${sq.dmg} 伤</b>
+                <span>${unitBadge(sq.type, 14)} <b>${unitName(sq.type, sq.name)}</b>${isMvp ? ' <small style="color:#fde047;font-weight:700">👑 MVP</small>' : ''} (${sq.end}/${sq.start}${sq.lost ? ` <small style="color:#fca5a5">-${sq.lost}</small>` : ` <small style="color:#4ade80">${en ? '0 loss' : '无损'}</small>`})</span>
+                <b style="color:var(--gold)">${sq.dmg} ${en ? 'DMG' : '伤'}</b>
               </div>
               <div style="height:4px;background:rgba(255,255,255,.08);border-radius:3px;margin-top:3px;overflow:hidden">
                 <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#3b82f6,#ffd76b)"></div>
@@ -2987,47 +3149,47 @@ export class UI {
           }).join('') + `</div>`;
       })() : '';
       this.openModal(
-        `<div class="modal-title">${icon('crown', 20)} ${i18nT('kingdom.title', '王国总览')} · ${sc.name}${seedBadge}</div>
-         <div class="barracks done" style="margin-bottom:10px"><span>🧭 <b>皇家军师建言</b>：${this.getAdvisorTip(state, world)}</span></div>
+        `<div class="modal-title">${icon('crown', 20)} ${i18nT('kingdom.title', '王国总览')} · ${scName}${seedBadge}</div>
+         <div class="barracks done" style="margin-bottom:10px"><span>🧭 <b>${i18nT('kingdom.advisor', '皇家军师建言')}</b>${en ? ': ' : '：'}${this.getAdvisorTip(state, world)}</span></div>
          <div class="hero-sheet-grid">
            <div class="panel-box">
              <h3>${i18nT('kw.treasury', '国库与周产总览')}</h3>
              ${resLedgerHtml}
              <h3 style="margin-top:12px">${i18nT('kingdom.roster', '在编英雄军团总览')}</h3>
              <div class="kw-roster-list">${heroRosterHtml}</div>
-             <h3 style="margin-top:12px">已建成城镇设施（控制要塞 ${fortsHeld} 座）</h3>
-             <div style="font-size:12.5px;color:var(--text-mid);line-height:1.7">${bList.length ? bList.join(' · ') : '基础城堡（建议优先建造议会大厅与酒馆）'}</div>
+             <h3 style="margin-top:12px">${en ? `Constructed Buildings (${fortsHeld} Citadel${fortsHeld > 1 ? 's' : ''})` : `已建成城镇设施（控制要塞 ${fortsHeld} 座）`}</h3>
+             <div style="font-size:12.5px;color:var(--text-mid);line-height:1.7">${bList.length ? bList.join(' · ') : (en ? 'Base Keep (prioritize City Hall & Heroes Tavern)' : '基础城堡（建议优先建造议会大厅与酒馆）')}</div>
              <h3 style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:8px">
-               <span>帝国编年史</span>
-               ${chronicle.length ? '<button id="btn-copy-chronicles" class="btn-gold btn-sm" type="button" style="font-size:10.5px;padding:2px 7px" title="复制本局帝国编年史与战绩摘要到剪贴板">📜 复制编年史</button>' : ''}
+               <span>${en ? 'Imperial Chronicle' : '帝国编年史'}</span>
+               ${chronicle.length ? `<button id="btn-copy-chronicles" class="btn-gold btn-sm" type="button" style="font-size:10.5px;padding:2px 7px" title="${en ? 'Copy Imperial Chronicle to clipboard' : '复制本局帝国编年史与战绩摘要到剪贴板'}">${en ? '📜 Copy Chronicle' : '📜 复制编年史'}</button>` : ''}
              </h3>
              ${chronHtml}
            </div>
            <div class="panel-box">
-             <h3>战局情报与圣杯线索</h3>
+             <h3>${en ? 'War Intel & Grail Progress' : '战局情报与圣杯线索'}</h3>
              <div class="stat-grid">
-               <div class="stat-box"><span>已胜场次</span><b>${state.battlesWon}</b></div>
-               <div class="stat-box"><span>累计击杀</span><b>${state.totalKills}</b></div>
-               <div class="stat-box"><span>敌方城堡</span><b style="color:#fca5a5">${enemyCastles} 座</b></div>
-               <div class="stat-box"><span>敌方英雄</span><b style="color:#fca5a5">${enemyHeroes} 名</b></div>
-               <div class="stat-box"><span>野外魔物</span><b>${monstersLeft} 处</b></div>
-               <div class="stat-box"><span>方尖碑进度</span><b style="color:#fde047">${state.obelisksVisited || 0}/${state.obeliskTotal || 3}</b></div>
+               <div class="stat-box"><span>${en ? 'Battles Won' : '已胜场次'}</span><b>${state.battlesWon}</b></div>
+               <div class="stat-box"><span>${en ? 'Total Kills' : '累计击杀'}</span><b>${state.totalKills}</b></div>
+               <div class="stat-box"><span>${en ? 'Enemy Castles' : '敌方城堡'}</span><b style="color:#fca5a5">${enemyCastles}${en ? '' : ' 座'}</b></div>
+               <div class="stat-box"><span>${en ? 'Enemy Heroes' : '敌方英雄'}</span><b style="color:#fca5a5">${enemyHeroes}${en ? '' : ' 名'}</b></div>
+               <div class="stat-box"><span>${en ? 'Wild Monsters' : '野外魔物'}</span><b>${monstersLeft}${en ? '' : ' 处'}</b></div>
+               <div class="stat-box"><span>${en ? 'Obelisks' : '方尖碑进度'}</span><b style="color:#fde047">${state.obelisksVisited || 0}/${state.obeliskTotal || 3}</b></div>
              </div>
-             ${state.weekEvent ? `<div class="barracks done" style="margin-top:10px;margin-bottom:0"><span>✦ 当前周天象：${state.weekEvent.name} — ${state.weekEvent.desc}</span></div>` : ''}
+             ${state.weekEvent ? `<div class="barracks done" style="margin-top:10px;margin-bottom:0"><span>✦ ${en ? 'Weekly Astrology' : '当前周天象'}${en ? ': ' : '：'}${state.weekEvent.name} — ${state.weekEvent.desc}</span></div>` : ''}
              ${(() => {
                const mw = world?.type?.length || 36, mh = world?.type?.[0]?.length || 36;
                const discSet = new Set(state.discoveredRegions || ['royal_heartland']);
                const regTags = [[0.24, 0.78], [0.50, 0.50], [0.24, 0.24], [0.76, 0.24], [0.76, 0.76]].map(([fx, fy]) => {
                  const rg = getRegionAt(Math.floor(fx * mw), Math.floor(fy * mh), state.scenario, mw, mh);
                  const ok = discSet.has(rg.id);
-                 return `<span style="font-size:10.5px;padding:1px 6px;border-radius:4px;border:1px solid ${ok ? 'rgba(74,222,128,.45)' : 'rgba(148,163,184,.22)'};background:${ok ? 'rgba(34,197,94,.14)' : 'rgba(15,23,42,.45)'};color:${ok ? '#86efac' : 'var(--text-dim)'}">${ok ? `✔ ${rg.name}` : '◇ 未探明'}</span>`;
+                 return `<span style="font-size:10.5px;padding:1px 6px;border-radius:4px;border:1px solid ${ok ? 'rgba(74,222,128,.45)' : 'rgba(148,163,184,.22)'};background:${ok ? 'rgba(34,197,94,.14)' : 'rgba(15,23,42,.45)'};color:${ok ? '#86efac' : 'var(--text-dim)'}">${ok ? `✔ ${rg.name}` : (en ? '◇ Unexplored' : '◇ 未探明')}</span>`;
                }).join('');
-               const muts = (state.mutators || []).map(mk => MUTATORS[mk]?.name).filter(Boolean);
-               const mutLine = muts.length ? `<div style="margin-top:5px;font-size:11px;color:#fbbf24">✦ 挑战词条：${muts.join(' · ')}</div>` : '';
+               const muts = (state.mutators || []).map(mk => i18nT('mut.' + mk, MUTATORS[mk]?.name || mk)).filter(Boolean);
+               const mutLine = muts.length ? `<div style="margin-top:5px;font-size:11px;color:#fbbf24">✦ ${en ? 'Challenge Mutators: ' : '挑战词条：'}${muts.join(' · ')}</div>` : '';
                const stashLen = (state.relicStash || []).length;
-               const stashLine = stashLen ? `<div style="margin-top:4px;font-size:11px;color:#c084fc">🎒 王国共享行囊待配宝物：<b>${stashLen}</b> 件</div>` : '';
+               const stashLine = stashLen ? `<div style="margin-top:4px;font-size:11px;color:#c084fc">🎒 ${en ? `Shared Kingdom Relic Stash: <b>${stashLen}</b>` : `王国共享行囊待配宝物：<b>${stashLen}</b> 件`}</div>` : '';
                return `<div style="margin-top:10px;padding:7px 9px;border-radius:6px;background:rgba(16,12,8,.55);border:1px solid rgba(118,92,41,.35)">
-                 <div style="font-size:11.5px;color:var(--gold);font-weight:700;margin-bottom:5px">🗺 大陆五大疆域探索 (${discSet.size}/5)</div>
+                 <div style="font-size:11.5px;color:var(--gold);font-weight:700;margin-bottom:5px">🗺 ${en ? 'Five Realms Explored' : '大陆五大疆域探索'} (${discSet.size}/5)</div>
                  <div style="display:flex;gap:4px;flex-wrap:wrap">${regTags}</div>
                  ${mutLine}${stashLine}
                </div>`;
@@ -3035,7 +3197,7 @@ export class UI {
              ${reportHtml}
            </div>
          </div>
-         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭</button></div>`
+         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button></div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
       const csBtn = $('btn-copy-seed');
@@ -3049,20 +3211,22 @@ export class UI {
       if (csBtn && seedStr) csBtn.onclick = () => {
         try { navigator.clipboard?.writeText(seedStr)?.catch?.(() => {}); } catch (e) {}
         playRichSfx('ui_tab');
-        csBtn.textContent = `✔ 已复制 ${seedStr}`;
-        this.toast(`📋 已复制地图种子【${seedStr}】，可在开局界面输入复现相同大陆！`, 'good');
+        csBtn.textContent = en ? `✔ Copied ${seedStr}` : `✔ 已复制 ${seedStr}`;
+        this.toast(en ? `📋 Copied map seed [${seedStr}]!` : `📋 已复制地图种子【${seedStr}】，可在开局界面输入复现相同大陆！`, 'good');
       };
       const chBtn = $('btn-copy-chronicles');
       if (chBtn) chBtn.onclick = () => {
         const lines = [
-          `【英雄无敌 3D · 王座纪元 — 帝国编年史】`,
-          `剧本：${SCENARIOS[state.scenario]?.name || state.scenario} | 第 ${state.day} 天 | 帝国总战力 ${totalMight} | 胜场 ${state.battlesWon} | 击杀 ${state.totalKills}${seedStr ? ` | 种子 ${seedStr}` : ''}`,
-          ...(state.chronicle || []).map(c => `- 第 ${c.day} 天：${c.text}`),
+          en ? `[Heroes of Might & Magic 3D — Imperial Chronicle]` : `【英雄无敌 3D · 王座纪元 — 帝国编年史】`,
+          en
+            ? `Scenario: ${scName} | Day ${state.day} | Total Might ${totalMight} | Wins ${state.battlesWon} | Kills ${state.totalKills}${seedStr ? ` | Seed ${seedStr}` : ''}`
+            : `剧本：${SCENARIOS[state.scenario]?.name || state.scenario} | 第 ${state.day} 天 | 帝国总战力 ${totalMight} | 胜场 ${state.battlesWon} | 击杀 ${state.totalKills}${seedStr ? ` | 种子 ${seedStr}` : ''}`,
+          ...(state.chronicle || []).map(c => en ? `- Day ${c.day}: ${c.text}` : `- 第 ${c.day} 天：${c.text}`),
         ].join('\n');
         try { navigator.clipboard?.writeText(lines)?.catch?.(() => {}); } catch (e) {}
         playRichSfx('ui_tab');
-        chBtn.textContent = '✔ 已复制';
-        this.toast('📜 已复制帝国编年史全文到剪贴板！', 'good');
+        chBtn.textContent = en ? '✔ Copied' : '✔ 已复制';
+        this.toast(en ? '📜 Copied Imperial Chronicle to clipboard!' : '📜 已复制帝国编年史全文到剪贴板！', 'good');
       };
       const prev = $('kh-prev'), next = $('kh-next');
       if (prev) prev.onclick = () => { if (histIdx < history.length - 1) { histIdx++; renderKingdom(); } };
@@ -3281,10 +3445,10 @@ export class UI {
     };
     const traitList = UNIT_TRAITS[st.type] || [];
     const traitBadgesHtml = traitList.length
-      ? `<div class="cdx-trait-badges" style="margin-bottom:7px">${traitList.map(tr => `<span class="cdx-trait-badge ${traitTone(tr.id)}" title="${tr.desc}">✦ ${tr.name}</span>`).join('')}</div>`
+      ? `<div class="cdx-trait-badges" style="margin-bottom:7px">${traitList.map(tr => `<span class="cdx-trait-badge ${traitTone(tr.id)}" title="${tr.desc}">✦ ${traitName(tr.id, tr.name)}</span>`).join('')}</div>`
       : '';
     const traits = traitList.map(tr =>
-      `<div class="wm-leg-row"><span><b style="color:var(--gold)">✦ ${tr.name}</b></span><span style="text-align:right">${tr.desc}</span></div>`
+      `<div class="wm-leg-row"><span><b style="color:var(--gold)">✦ ${traitName(tr.id, tr.name)}</b></span><span style="text-align:right">${en ? traitName(tr.id, tr.name) : tr.desc}</span></div>`
     ).join('') || `<div style="font-size:12px;color:var(--text-dim)">${en ? 'Standard disciplined combat stack' : '标准精锐作战编队'}</div>`;
 
     const hpPct = Math.max(0, Math.min(100, Math.round((st.topHP / Math.max(1, t.hp)) * 100)));
@@ -3406,7 +3570,8 @@ export class UI {
   openMapObjectInspect(obj, state, myPow = 0, foePow = 0, opts = null) {
     if (!obj) return;
     playRichSfx('ui_tab');
-    let title = '地图目标侦察', subHead = '', medalHtml = `<span class="scout-medallion is-gold">${icon('eye', 22)}</span>`, body = '';
+    const en = getLang() === 'en';
+    let title = i18nT('scout.title', '地图目标侦察'), subHead = '', medalHtml = `<span class="scout-medallion is-gold">${icon('eye', 22)}</span>`, body = '';
     if (obj.kind === 'monster' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle') {
       const stacks = obj.data.stacks || [];
       const lead = stacks[0] || null;
@@ -3419,17 +3584,20 @@ export class UI {
             ? ['tier-hard', 'threat.hard', '🟠 劲敌警示']
             : ['tier-deadly', 'threat.deadly', '🔴 极度危险'];
       const ratioPct = Math.round(foeRatio * 100);
-      const verdict = `<span class="tt-threat-badge ${tierCls}">${i18nT(tierKey, tierFallback)}</span> <small style="color:var(--text-dim)">(敌/我 ${ratioPct}%)</small>`;
-      title = obj.kind === 'enemyCastle' ? `🏰 敌方要塞 · ${obj.data.name || '暗影堡垒'}`
-        : obj.kind === 'enemyHero' ? `⚔ 敌方领主 · ${obj.data.name || '暗影骑士'}`
-        : (obj.data.boss ? '🐉 终极首领 · 黑龙巢穴' : `⚔ 野外守军 · ${obj.data.name || UNITS[lead?.type]?.name || '怪物'}`);
-      subHead = `坐标 (${obj.x}, ${obj.y}) · 共 ${stacks.reduce((s, x) => s + (x.count || 0), 0)} 名敌军`;
+      const verdict = `<span class="tt-threat-badge ${tierCls}">${i18nT(tierKey, tierFallback)}</span> <small style="color:var(--text-dim)">(${en ? `Foe/You ${ratioPct}%` : `敌/我 ${ratioPct}%`})</small>`;
+      const leadName = lead ? unitName(lead.type, UNITS[lead.type]?.name || lead.type) : (en ? 'Monsters' : '怪物');
+      title = obj.kind === 'enemyCastle' ? (en ? `🏰 Enemy Fortress` : `🏰 敌方要塞 · ${obj.data.name || '暗影堡垒'}`)
+        : obj.kind === 'enemyHero' ? (en ? `⚔ Enemy Lord` : `⚔ 敌方领主 · ${obj.data.name || '暗影骑士'}`)
+        : (obj.data.boss ? (en ? '🐉 Final Boss · Black Dragon Lair' : '🐉 终极首领 · 黑龙巢穴') : (en ? `⚔ Wild Garrison · ${leadName}` : `⚔ 野外守军 · ${obj.data.name || UNITS[lead?.type]?.name || '怪物'}`));
+      const totalFoes = stacks.reduce((s, x) => s + (x.count || 0), 0);
+      subHead = en ? `Tile (${obj.x}, ${obj.y}) · ${totalFoes} Enemy Troops` : `坐标 (${obj.x}, ${obj.y}) · 共 ${totalFoes} 名敌军`;
       medalHtml = lead
         ? `<span class="scout-medallion ${obj.data.boss || obj.kind === 'enemyCastle' ? 'is-boss' : 'is-foe'}">${unitBadge(lead.type, 36)}</span>`
         : `<span class="scout-medallion is-foe">${icon('skull', 22)}</span>`;
       const rows = stacks.map(s => {
         const u = UNITS[s.type] || { name: s.type, atk: 0, def: 0, hp: 0, dmg: [0, 0] };
-        return `<div class="army-manage-row"><span>${unitBadge(s.type, 20)} <b>${unitName(s.type, u.name)} ×${s.count}</b></span><span style="color:var(--text-dim);font-size:11.5px">攻${u.atk} 防${u.def} 血${u.hp} 伤${u.dmg[0]}-${u.dmg[1]}</span></div>`;
+        const stTxt = en ? `ATK ${u.atk} DEF ${u.def} HP ${u.hp} DMG ${u.dmg[0]}-${u.dmg[1]}` : `攻${u.atk} 防${u.def} 血${u.hp} 伤${u.dmg[0]}-${u.dmg[1]}`;
+        return `<div class="army-manage-row"><span>${unitBadge(s.type, 20)} <b>${unitName(s.type, u.name)} ×${s.count}</b></span><span style="color:var(--text-dim);font-size:11.5px">${stTxt}</span></div>`;
       }).join('');
       const myPct = Math.max(8, Math.min(92, Math.round((myPow / Math.max(1, myPow + foePow)) * 100)));
       const leadLv = (state?.hero?.skills || {}).leadership || 0;
@@ -3438,27 +3606,32 @@ export class UI {
       const dipHintHtml = (obj.kind === 'monster' && !obj.data.boss && foePow > 0 && myPow >= foePow * dipThreshold)
         ? `<div class="scout-dip-box">
              <div class="scout-dip-top">
-               <span>🕊 <b>经典外交预判</b>：我军兵威压制，抵近时有 <b style="color:#86efac">${dipChance}%</b> 概率触发敌军闻风归顺或弃宝逃散${leadLv > 0 ? `（领导术 Lv.${leadLv} 加成）` : ''}！</span>
+               <span>${en
+                 ? `🕊 <b>Diplomacy Forecast</b>: Overwhelming might grants <b style="color:#86efac">${dipChance}%</b> chance foes join or flee${leadLv > 0 ? ` (Leadership Lv.${leadLv})` : ''}!`
+                 : `🕊 <b>经典外交预判</b>：我军兵威压制，抵近时有 <b style="color:#86efac">${dipChance}%</b> 概率触发敌军闻风归顺或弃宝逃散${leadLv > 0 ? `（领导术 Lv.${leadLv} 加成）` : ''}！`}</span>
              </div>
              <div class="scout-dip-track"><div class="scout-dip-fill" style="width:${dipChance}%"></div></div>
            </div>`
         : '';
+      const mechTxt = obj.kind === 'enemyCastle'
+        ? (en ? 'Fortress Siege · +500 Gold/d on Capture' : '攻城战 · 收复+500金/天')
+        : (obj.data.boss ? (en ? 'Volcanic Arena · Magic Immune Boss' : '熔岩战场 · 魔法免疫') : (en ? 'Standard Field Skirmish' : '常规野外遭遇战'));
       body = `
         <div class="barracks" style="margin-bottom:6px">
-          <span>战力评估：${verdict}</span>
-          <span>我方 <b style="color:#93c5fd">${myPow}</b> vs 敌方 <b style="color:#fca5a5">${foePow}</b></span>
+          <span>${en ? 'Threat Rating: ' : '战力评估：'}${verdict}</span>
+          <span>${en ? 'You' : '我方'} <b style="color:#93c5fd">${myPow}</b> vs ${en ? 'Foe' : '敌方'} <b style="color:#fca5a5">${foePow}</b></span>
         </div>
         <div id="inspect-pow-bar" style="height:7px;background:rgba(239,68,68,.55);border-radius:4px;overflow:hidden;margin-bottom:10px;border:1px solid rgba(255,215,107,.35)">
           <div style="height:100%;width:${myPct}%;background:linear-gradient(90deg,#2563eb,#60a5fa)"></div>
         </div>
         ${dipHintHtml}
         <div class="panel-box" style="margin-bottom:10px">
-          <h3>侦测敌军编成</h3>
+          <h3>${en ? 'Scouted Enemy Roster' : '侦测敌军编成'}</h3>
           ${rows}
         </div>
         <div class="stat-grid">
-          <div class="stat-box"><span>预计战利品金币</span><b>+${obj.data.reward || 0} 金</b></div>
-          <div class="stat-box"><span>战地特殊机制</span><b>${obj.kind === 'enemyCastle' ? '攻城战 · 收复+500金/天' : (obj.data.boss ? '熔岩战场 · 魔法免疫' : '常规野外遭遇战')}</b></div>
+          <div class="stat-box"><span>${en ? 'Est. Gold Loot' : '预计战利品金币'}</span><b>+${obj.data.reward || 0} ${en ? 'Gold' : '金'}</b></div>
+          <div class="stat-box"><span>${en ? 'Battlefield Rules' : '战地特殊机制'}</span><b>${mechTxt}</b></div>
         </div>`;
     } else if (obj.kind === 'landmark') {
       const def = LANDMARKS[obj.data.landmark] || { name: '大陆奇观', desc: '', icon: 'star' };
@@ -3467,42 +3640,49 @@ export class UI {
       let extraStatus = '';
       if (lm === 'library') {
         const lv = state?.hero?.level || 1;
-        extraStatus = done ? '本局已接受启蒙赐福' : (lv >= 4 ? '✔ 英雄已达 Lv.4，踏入即可永久全属性 +2！' : `需英雄达到 Lv.4 才可进入（当前 Lv.${lv}）`);
+        extraStatus = done ? (en ? 'Enlightenment already received' : '本局已接受启蒙赐福')
+          : (lv >= 4 ? (en ? '✔ Hero is Lv.4+ — enter for permanent +2 all stats!' : '✔ 英雄已达 Lv.4，踏入即可永久全属性 +2！') : (en ? `Requires Hero Lv.4 (currently Lv.${lv})` : `需英雄达到 Lv.4 才可进入（当前 Lv.${lv}）`));
       } else if (lm === 'seer_hut') {
-        if (obj.data.claimed) extraStatus = '✔ 先知委托已完成并领奖';
+        if (obj.data.claimed) extraStatus = en ? '✔ Seer bounty completed and claimed' : '✔ 先知委托已完成并领奖';
         else if (obj.data.accepted) {
           const qk = obj.data.questKind;
           const cur = qk === 'slay_foes' ? (state?.totalKills || 0)
             : qk === 'level_hero' ? (state?.hero?.level || 1)
             : ((state?.mines?.sawmill || 0) + (state?.mines?.ore || 0) + (state?.mines?.gold || 0));
           const tgt = qk === 'slay_foes' ? 30 : qk === 'level_hero' ? 3 : 2;
-          const lbl = qk === 'slay_foes' ? '斩杀敌军' : qk === 'level_hero' ? '英雄升至 Lv.3' : '占领矿场';
-          extraStatus = `进行中委托：${lbl} (${Math.min(cur, tgt)}/${tgt})${cur >= tgt ? ' · ✔ 已达标可回神龛领奖！' : ''}`;
+          const lbl = qk === 'slay_foes' ? (en ? 'Slay Foes' : '斩杀敌军') : qk === 'level_hero' ? (en ? 'Reach Lv.3' : '英雄升至 Lv.3') : (en ? 'Capture Mines' : '占领矿场');
+          extraStatus = en
+            ? `Active Quest: ${lbl} (${Math.min(cur, tgt)}/${tgt})${cur >= tgt ? ' · ✔ Ready to claim!' : ''}`
+            : `进行中委托：${lbl} (${Math.min(cur, tgt)}/${tgt})${cur >= tgt ? ' · ✔ 已达标可回神龛领奖！' : ''}`;
         } else {
-          extraStatus = '踏入接取动态先知神龛委托（高额神器与金币赏赐）';
+          extraStatus = en ? 'Step in to accept a dynamic Seer Quest for relics & gold' : '踏入接取动态先知神龛委托（高额神器与金币赏赐）';
         }
       } else if (lm === 'mana_vortex') {
         const over = (state?.hero?.mp || 0) >= (state?.hero?.mpMax || 10) * 2;
-        extraStatus = over ? '当前英雄已处于 2× 双倍魔力超载状态' : `踏入立即将英雄魔力充能至 ${(state?.hero?.mpMax || 10) * 2}（次日不衰减）`;
+        extraStatus = over
+          ? (en ? 'Hero is already at 2× Mana Overcharge' : '当前英雄已处于 2× 双倍魔力超载状态')
+          : (en ? `Supercharges Mana up to ${(state?.hero?.mpMax || 10) * 2} (persists overnight)` : `踏入立即将英雄魔力充能至 ${(state?.hero?.mpMax || 10) * 2}（次日不衰减）`);
       } else if (lm === 'lighthouse') {
-        extraStatus = done ? '✔ 皇家舰队灯塔已点亮（全英雄每日移速 +1）' : '点亮后永久赋予我方所有英雄移动力上限 +1';
+        extraStatus = done ? (en ? '✔ Lighthouse lit (+1 daily Move for all heroes)' : '✔ 皇家舰队灯塔已点亮（全英雄每日移速 +1）') : (en ? 'Light to permanently grant +1 Max Move to all heroes' : '点亮后永久赋予我方所有英雄移动力上限 +1');
       } else if (lm === 'dragon_utopia') {
-        extraStatus = done ? '✔ 上古龙之圣殿已攻克' : '⚠ 高危秘境：需击败远古黑龙与皇家狮鹫守军，奖励 2 件传奇神器与重金';
+        extraStatus = done ? (en ? '✔ Ancient Dragon Utopia cleared' : '✔ 上古龙之圣殿已攻克') : (en ? '⚠ Mythic Risk: Defeat Ancient Dragons for 2 Legendary Relics & 5,000 Gold' : '⚠ 高危秘境：需击败远古黑龙与皇家狮鹫守军，奖励 2 件传奇神器与重金');
       }
-      title = def.name;
-      subHead = `大陆奇观 · 坐标 (${obj.x}, ${obj.y})`;
+      title = landmarkName(lm, def.name);
+      subHead = en ? `World Landmark · Tile (${obj.x}, ${obj.y})` : `大陆奇观 · 坐标 (${obj.x}, ${obj.y})`;
       medalHtml = `<span class="scout-medallion is-gold">${icon(def.icon || 'star', 22)}</span>`;
       body = `
         <div class="barracks ${done ? 'done' : ''}" style="margin-bottom:10px">
-          <span>状态：<b>${done ? '✔ 已参悟 / 已通关' : '✦ 尚未探索（可前往互动）'}</b></span>
-          <span>坐标：<b>(${obj.x}, ${obj.y})</b></span>
+          <span>${en ? 'Status: ' : '状态：'}<b>${done ? (en ? '✔ Visited / Cleared' : '✔ 已参悟 / 已通关') : (en ? '✦ Unexplored (Ready)' : '✦ 尚未探索（可前往互动）')}</b></span>
+          <span>${en ? 'Tile: ' : '坐标：'}<b>(${obj.x}, ${obj.y})</b></span>
         </div>
         ${extraStatus ? `<div class="barracks" style="margin-bottom:10px;font-size:12px;border-color:rgba(192,132,252,.45)"><span>✦ ${extraStatus}</span></div>` : ''}
-        <div class="panel-box"><div style="font-size:13.5px;line-height:1.8;color:var(--text-hi)">${def.desc}</div></div>`;
+        <div class="panel-box"><div style="font-size:13.5px;line-height:1.8;color:var(--text-hi)">${landmarkDesc(lm, def.desc)}</div></div>`;
     } else if (obj.kind === 'artifact') {
       const a = ARTIFACTS_FULL[obj.data.art] || { name: '上古宝物', desc: '', rarity: 'rare', color: 0xfbbf24 };
       const hex = `#${(a.color ?? 0xfbbf24).toString(16).padStart(6, '0')}`;
       const setDef = a.set && ARTIFACT_SETS[a.set];
+      const setTitle = setDef ? artifactSetName(a.set, setDef.name) : '';
+      const setDescTxt = setDef ? artifactSetDesc(a.set, setDef.desc) : '';
       const ownedArts = new Set([...(state?.hero?.artifacts || []), ...(state?.relicStash || [])]);
       const completesSet = !!(setDef && !ownedArts.has(obj.data.art) && [...ownedArts].some(ok => ARTIFACTS_FULL[ok]?.set === a.set));
       const setPiecesHtml = setDef ? (() => {
@@ -3510,40 +3690,46 @@ export class UI {
         return `<div class="scout-set-pieces">` + mates.map(([mk, mv]) => {
           const isHere = mk === obj.data.art;
           const isOwned = ownedArts.has(mk);
-          return `<span class="scout-set-pill ${isHere ? 'is-incoming' : (isOwned ? 'is-owned' : 'is-missing')}">${isHere ? '✦ 本件' : (isOwned ? '✔ 已拥有' : '◇ 待寻')} · ${mv.name}</span>`;
+          const tag = isHere ? (en ? '✦ This Piece' : '✦ 本件') : (isOwned ? (en ? '✔ Owned' : '✔ 已拥有') : (en ? '◇ Missing' : '◇ 待寻'));
+          return `<span class="scout-set-pill ${isHere ? 'is-incoming' : (isOwned ? 'is-owned' : 'is-missing')}">${tag} · ${artifactName(mk, mv.name)}</span>`;
         }).join('') + `</div>`;
       })() : '';
-      title = `★ 遗落神器 · ${a.name}`;
-      subHead = `${RARITY_LABEL[a.rarity] || '稀有'}品质 · 坐标 (${obj.x}, ${obj.y})`;
+      const rarTxt = rarityLabel(a.rarity, RARITY_LABEL[a.rarity] || '稀有');
+      title = `★ ${en ? 'Relic' : '遗落神器'} · ${artifactName(obj.data.art, a.name)}`;
+      subHead = en ? `${rarTxt} Tier · Tile (${obj.x}, ${obj.y})` : `${rarTxt}品质 · 坐标 (${obj.x}, ${obj.y})`;
       medalHtml = `<span class="scout-medallion is-relic" style="border-color:${hex};box-shadow:0 0 14px ${hex}66"><span class="dot" style="background:${hex};width:14px;height:14px;margin:0;box-shadow:0 0 10px ${hex}"></span></span>`;
       body = `
         <div class="barracks done" style="margin-bottom:10px">
-          <span>品质：<b>${RARITY_LABEL[a.rarity] || '稀有'}</b></span>
-          <span>${setDef ? `套装：${setDef.name}` : '独立传奇宝物'}</span>
+          <span>${en ? 'Rarity: ' : '品质：'}<b>${rarTxt}</b></span>
+          <span>${setDef ? `${en ? 'Set: ' : '套装：'}${setTitle}` : (en ? 'Standalone Relic' : '独立传奇宝物')}</span>
         </div>
-        ${completesSet ? `<div class="barracks done scout-set-warn" style="margin-bottom:10px;font-size:12px"><span>✦ <b style="color:#fde047">套装共鸣预警</b>：拾取即可凑齐【${setDef.name}】— ${setDef.desc}</span></div>` : ''}
+        ${completesSet ? `<div class="barracks done scout-set-warn" style="margin-bottom:10px;font-size:12px"><span>✦ <b style="color:#fde047">${en ? 'Set Resonance Ready' : '套装共鸣预警'}</b>${en ? ': Picking up completes [' : '：拾取即可凑齐【'}${setTitle}${en ? '] — ' : '】— '}${setDescTxt}</span></div>` : ''}
         ${setPiecesHtml}
-        <div class="panel-box"><div style="font-size:13.5px;line-height:1.8;color:var(--text-hi)">${a.desc}</div></div>`;
+        <div class="panel-box"><div style="font-size:13.5px;line-height:1.8;color:var(--text-hi)">${artifactDesc(obj.data.art, a.desc)}</div></div>`;
     } else if (obj.kind === 'mine') {
       const m = MINES[obj.data.mine] || { name: '王国矿场', income: {} };
-      const incStr = Object.entries(m.income).map(([k, v]) => `${RES_NAME[k] || k} +${v}/天`).join(' · ');
+      const incStr = Object.entries(m.income).map(([k, v]) => `${resName(k, RES_NAME[k] || k)} +${v}${i18nT('kw.daily', '/天')}`).join(' · ');
       const mIco = obj.data.mine === 'gold' ? 'gold' : (obj.data.mine === 'sawmill' ? 'wood' : 'ore');
-      title = `⛏ ${m.name}`;
-      subHead = `资源矿脉 · 坐标 (${obj.x}, ${obj.y})`;
+      title = `⛏ ${mineName(obj.data.mine, m.name)}`;
+      subHead = en ? `Resource Mine · Tile (${obj.x}, ${obj.y})` : `资源矿脉 · 坐标 (${obj.x}, ${obj.y})`;
       medalHtml = `<span class="scout-medallion is-gold">${icon(mIco, 22)}</span>`;
-      body = `<div class="barracks ${obj.data.owned ? 'done' : ''}"><span>归属：<b>${obj.data.owned ? '✔ 已插皇家蓝旗（每日进贡）' : '中立无主（踏入即可占领）'}</b></span><span>产出：<b>${incStr}</b></span></div>`;
+      body = `<div class="barracks ${obj.data.owned ? 'done' : ''}"><span>${en ? 'Control: ' : '归属：'}<b>${obj.data.owned ? (en ? '✔ Flagged by Your Kingdom' : '✔ 已插皇家蓝旗（每日进贡）') : (en ? 'Neutral (Step in to claim)' : '中立无主（踏入即可占领）')}</b></span><span>${en ? 'Output: ' : '产出：'}<b>${incStr}</b></span></div>`;
     } else if (obj.kind === 'castle') {
-      title = `🏰 ${obj.data.name || '王国城堡'}`;
-      subHead = `战略要塞 · 坐标 (${obj.x}, ${obj.y})`;
+      title = `🏰 ${en ? (obj.data.captured ? 'Liberated Bastion' : 'Royal Capital') : (obj.data.name || '王国城堡')}`;
+      subHead = en ? `Strategic Fortress · Tile (${obj.x}, ${obj.y})` : `战略要塞 · 坐标 (${obj.x}, ${obj.y})`;
       medalHtml = `<span class="scout-medallion is-ally">${icon('castle', 22)}</span>`;
-      body = `<div class="barracks done"><span>${obj.data.captured ? '已光复的前线要塞（每日 +500 金，进驻补满魔力并直通主城补给）' : '王国首都圣光主城（按 C 随时开启建设、招募、酒馆与商行）'}</span></div>`;
+      body = `<div class="barracks done"><span>${obj.data.captured
+        ? (en ? 'Liberated forward fortress (+500 Gold/day, refills Mana & connects to Royal Castle supply)' : '已光复的前线要塞（每日 +500 金，进驻补满魔力并直通主城补给）')
+        : (en ? 'Your Royal Capital — press C anytime for Town Hall, Recruit, Tavern & Marketplace' : '王国首都圣光主城（按 C 随时开启建设、招募、酒馆与商行）')}</span></div>`;
     } else if (obj.kind === 'pickup') {
-      const nMap = { gold: '金币堆', wood: '伐木堆', ore: '矿石堆', chest: '古代宝箱（金币 / 经验二选一）' };
+      const nMap = en
+        ? { gold: 'Gold Pile', wood: 'Timber Cache', ore: 'Ore Pile', chest: 'Ancient Chest (Gold / EXP)' }
+        : { gold: '金币堆', wood: '伐木堆', ore: '矿石堆', chest: '古代宝箱（金币 / 经验二选一）' };
       const pIco = obj.data.res === 'wood' ? 'wood' : (obj.data.res === 'ore' ? 'ore' : 'gold');
-      title = `💰 ${nMap[obj.data.res] || '资源补给'}`;
-      subHead = `野外物资 · 坐标 (${obj.x}, ${obj.y})`;
+      title = `💰 ${nMap[obj.data.res] || (en ? 'Supply Cache' : '资源补给')}`;
+      subHead = en ? `Field Loot · Tile (${obj.x}, ${obj.y})` : `野外物资 · 坐标 (${obj.x}, ${obj.y})`;
       medalHtml = `<span class="scout-medallion is-gold">${icon(pIco, 22)}</span>`;
-      body = `<div class="barracks"><span>散落于野外的无主物资，英雄行军途经即可直接拾取。</span></div>`;
+      body = `<div class="barracks"><span>${en ? 'Unclaimed supplies scattered in the wild — march through to collect.' : '散落于野外的无主物资，英雄行军途经即可直接拾取。'}</span></div>`;
     } else {
       return;
     }
@@ -3557,9 +3743,9 @@ export class UI {
        </div>
        ${body}
        <div class="modal-btns">
-         ${opts?.isAdjacent && opts?.onEngage ? '<button id="btn-inspect-engage" class="btn-gold btn-primary">⚔ 立即强袭迎战</button>' : ''}
-         ${opts?.onEnterCastle ? '<button id="btn-inspect-castle" class="btn-gold btn-primary">🏰 进入城堡</button>' : ''}
-         <button id="btn-close-modal" class="btn-gold">关闭侦察</button>
+         ${opts?.isAdjacent && opts?.onEngage ? `<button id="btn-inspect-engage" class="btn-gold btn-primary">${i18nT('scout.engage', '⚔ 立即强袭迎战')}</button>` : ''}
+         ${opts?.onEnterCastle ? `<button id="btn-inspect-castle" class="btn-gold btn-primary">${i18nT('scout.enterCastle', '🏰 进入城堡')}</button>` : ''}
+         <button id="btn-close-modal" class="btn-gold">${i18nT('scout.close', '关闭侦察')}</button>
        </div>`
     );
     const engBtn = $('btn-inspect-engage');
@@ -3927,6 +4113,7 @@ export class UI {
     });
 
     const render = () => {
+      const en = getLang() === 'en';
       const list = ACHIEVEMENTS.filter(a => {
         const ok = isUnlocked(a.id);
         if (filter === 'unlocked') return ok;
@@ -3946,10 +4133,10 @@ export class UI {
               <span class="ach-wax-seal ${ok ? 'is-done' : 'is-lock'}">${ok ? doneLbl : lockLbl}</span>
             </div>
             <div class="ach-desc">${a.desc}</div>
-            <div class="ach-foot-row"><span class="ach-rarity-pill rarity-${a.rarity}">${RARITY_LABEL[a.rarity]}</span></div>
+            <div class="ach-foot-row"><span class="ach-rarity-pill rarity-${a.rarity}">${rarityLabel(a.rarity, RARITY_LABEL[a.rarity])}</span></div>
           </div>
         </div>`;
-      }).join('') || '<div style="text-align:center;color:var(--text-dim);padding:16px">当前筛选暂无成就</div>';
+      }).join('') || `<div style="text-align:center;color:var(--text-dim);padding:16px">${en ? 'No achievements match this filter' : '当前筛选暂无成就'}</div>`;
       const catStripHtml = `<div class="ach-cat-strip" id="ach-cat-strip">` +
         tierStats.map(ts => {
           const lbl = i18nT('ach.cat.' + ts.rt, RARITY_LABEL[ts.rt]);
@@ -3958,10 +4145,11 @@ export class UI {
             <div class="ach-cat-track"><div class="ach-cat-fill" style="width:${ts.pct}%"></div></div>
           </div>`;
         }).join('') + `</div>`;
-      const recHtml = records.length ? `<div class="sec-title">近期战役记录</div><div class="slot-list">` +
+      const diffLblMap = en ? { easy: 'Easy', normal: 'Normal', hard: 'Hard' } : { easy: '简单', normal: '普通', hard: '困难' };
+      const recHtml = records.length ? `<div class="sec-title">${en ? 'Recent Campaign Records' : '近期战役记录'}</div><div class="slot-list">` +
         records.slice(0, 5).map(r => `<div class="slot-row">
-          <span><b>${r.result === 'win' ? '🏆 胜利' : '💀 战败'}</b> · ${r.day} 天 · 胜 ${r.battlesWon} 场 · 击杀 ${r.kills}${r.score ? ` · <b style="color:#fde047">${r.score}分</b>` : ''}</span>
-          <span style="color:var(--text-dim)">${{ easy: '简单', normal: '普通', hard: '困难' }[r.diff] || '普通'} · ${r.date || ''}</span>
+          <span><b>${r.result === 'win' ? (en ? '🏆 Victory' : '🏆 胜利') : (en ? '💀 Defeat' : '💀 战败')}</b> · ${en ? `Day ${r.day}` : `${r.day} 天`} · ${en ? `${r.battlesWon} Wins` : `胜 ${r.battlesWon} 场`} · ${en ? `${r.kills} Kills` : `击杀 ${r.kills}`}${r.score ? ` · <b style="color:#fde047">${r.score}${en ? ' pts' : '分'}</b>` : ''}</span>
+          <span style="color:var(--text-dim)">${diffLblMap[r.diff] || (en ? 'Normal' : '普通')} · ${r.date || ''}</span>
         </div>`).join('') + `</div>` : '';
       const tabs = [
         ['all', `${i18nT('ach.tab.all', '全部')} (${ACHIEVEMENTS.length})`],
@@ -3969,24 +4157,28 @@ export class UI {
         ['locked', `${i18nT('ach.tab.locked', '未解锁')} (${prog.total - prog.done})`],
         ['legendary', i18nT('ach.tab.legendary', '👑 传说成就')],
       ].map(([k, lb]) => `<button class="wm-pill ${filter === k ? 'active' : ''}" data-achf="${k}">${lb}</button>`).join('');
-      const nextHint = rank.nextTitle
-        ? `距晋升【${rank.nextTitle}】还差 <b>${Math.max(0, rank.nextPts - rank.pts)}</b> 荣耀点`
-        : '<b style="color:#fde047">✦ 已登顶最高神话统帅军衔！</b>';
+      const rTitle = rankTitle(rank.title);
+      const rNext = rank.nextTitle ? rankTitle(rank.nextTitle) : null;
+      const nextHint = rNext
+        ? (en
+            ? `Need <b>${Math.max(0, rank.nextPts - rank.pts)}</b> Honor Pts for [${rNext}]`
+            : `距晋升【${rank.nextTitle}】还差 <b>${Math.max(0, rank.nextPts - rank.pts)}</b> 荣耀点`)
+        : `<b style="color:#fde047">${en ? '✦ Max Mythic Commander Rank Achieved!' : '✦ 已登顶最高神话统帅军衔！'}</b>`;
       this.openModal(
         `<div class="modal-title">${icon('trophy', 20)} ${i18nT('ach.title', '生涯成就与名人堂')} (${prog.done}/${prog.total})</div>
          <div class="barracks done" style="flex-direction:column;gap:6px;align-items:stretch;margin-bottom:8px">
            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-             <span>👑 统帅军衔：<b style="color:#fde047;font-size:14.5px">${rank.title}</b>（荣耀点 ${rank.pts} · ${nextHint}）</span>
-             <span style="color:var(--gold);font-size:12px">全成就达成率 <b>${pct}%</b></span>
+             <span>👑 ${en ? 'Commander Rank: ' : '统帅军衔：'}<b style="color:#fde047;font-size:14.5px">${rTitle}</b> (${en ? 'Honor ' : '荣耀点 '}${rank.pts} · ${nextHint})</span>
+             <span style="color:var(--gold);font-size:12px">${en ? 'Completion ' : '全成就达成率 '}<b>${pct}%</b></span>
            </div>
            <div style="height:5px;background:rgba(255,255,255,.1);border-radius:3px;overflow:hidden">
              <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#f59e0b,#fde047,#4ade80)"></div>
            </div>
          </div>
          <div class="stat-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:8px">
-           <div class="stat-box"><span>${i18nT('ach.stat.wins', '战役通关 / 最快')}</span><b>${prof.stats.wins}次 / ${prof.stats.bestDay ? prof.stats.bestDay + '天' : '—'}</b></div>
-           <div class="stat-box"><span>${i18nT('ach.stat.camp', '三部曲剧情')}</span><b style="color:#fde047">${campCleared}/3 章</b></div>
-           <div class="stat-box"><span>${i18nT('ach.stat.arena', '试炼塔纪录')}</span><b style="color:#4ade80">${arenaRec.bestWave ? `第 ${arenaRec.bestWave} 层` : '未登塔'}</b></div>
+           <div class="stat-box"><span>${i18nT('ach.stat.wins', '战役通关 / 最快')}</span><b>${prof.stats.wins}${en ? '' : '次'} / ${prof.stats.bestDay ? (en ? `D${prof.stats.bestDay}` : prof.stats.bestDay + '天') : '—'}</b></div>
+           <div class="stat-box"><span>${i18nT('ach.stat.camp', '三部曲剧情')}</span><b style="color:#fde047">${campCleared}/3 ${en ? 'Ch.' : '章'}</b></div>
+           <div class="stat-box"><span>${i18nT('ach.stat.arena', '试炼塔纪录')}</span><b style="color:#4ade80">${arenaRec.bestWave ? (en ? `Wave ${arenaRec.bestWave}` : `第 ${arenaRec.bestWave} 层`) : (en ? 'Unclimbed' : '未登塔')}</b></div>
            <div class="stat-box"><span>${i18nT('ach.stat.combat', '总击杀 / 施法')}</span><b>${prof.stats.totalKills} / ${prof.stats.spellsCast}</b></div>
          </div>
          ${catStripHtml}
@@ -3994,23 +4186,30 @@ export class UI {
          <div class="ach-grid">${cards}</div>
          ${recHtml}
          <div class="modal-btns">
-           <button id="btn-copy-career" class="btn-gold btn-sm" type="button" title="复制生涯统帅荣誉名片与战绩摘要到剪贴板">📋 复制荣誉名片</button>
+           <button id="btn-copy-career" class="btn-gold btn-sm" type="button" title="${en ? 'Copy Commander Honor Card to clipboard' : '复制生涯统帅荣誉名片与战绩摘要到剪贴板'}">${en ? '📋 Copy Honor Card' : '📋 复制荣誉名片'}</button>
            <button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button>
          </div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
       const ccBtn = $('btn-copy-career');
       if (ccBtn) ccBtn.onclick = () => {
-        const card = [
-          `👑【英雄无敌 3D · 王座纪元 — 统帅生涯荣誉名片】`,
-          `军衔：${rank.title}（荣耀点 ${rank.pts}） | Steam 成就：${prog.done}/${prog.total} (${pct}%)`,
-          `战役通关：${prof.stats.wins} 次（最快 ${prof.stats.bestDay ? prof.stats.bestDay + ' 天' : '—'}） | 三部曲剧情：${campCleared}/3 章`,
-          `无尽试炼塔最高：${arenaRec.bestWave ? `第 ${arenaRec.bestWave} 层` : '未登塔'} | 累计击杀：${prof.stats.totalKills} | 累计施法：${prof.stats.spellsCast}`,
-        ].join('\n');
+        const card = en
+          ? [
+              `👑 [Heroes of Might & Magic 3D — Commander Honor Card]`,
+              `Rank: ${rTitle} (Honor ${rank.pts}) | Achievements: ${prog.done}/${prog.total} (${pct}%)`,
+              `Victories: ${prof.stats.wins} (Best: ${prof.stats.bestDay ? `Day ${prof.stats.bestDay}` : '—'}) | Campaign: ${campCleared}/3 Ch.`,
+              `Arena Best: ${arenaRec.bestWave ? `Wave ${arenaRec.bestWave}` : 'None'} | Total Kills: ${prof.stats.totalKills} | Spells Cast: ${prof.stats.spellsCast}`,
+            ].join('\n')
+          : [
+              `👑【英雄无敌 3D · 王座纪元 — 统帅生涯荣誉名片】`,
+              `军衔：${rank.title}（荣耀点 ${rank.pts}） | Steam 成就：${prog.done}/${prog.total} (${pct}%)`,
+              `战役通关：${prof.stats.wins} 次（最快 ${prof.stats.bestDay ? prof.stats.bestDay + ' 天' : '—'}） | 三部曲剧情：${campCleared}/3 章`,
+              `无尽试炼塔最高：${arenaRec.bestWave ? `第 ${arenaRec.bestWave} 层` : '未登塔'} | 累计击杀：${prof.stats.totalKills} | 累计施法：${prof.stats.spellsCast}`,
+            ].join('\n');
         try { navigator.clipboard?.writeText(card)?.catch?.(() => {}); } catch (e) {}
         playRichSfx('ui_tab');
-        ccBtn.textContent = '✔ 已复制名片';
-        this.toast('📋 已复制统帅生涯荣誉名片到剪贴板！', 'good');
+        ccBtn.textContent = en ? '✔ Copied Card' : '✔ 已复制名片';
+        this.toast(en ? '📋 Copied Commander Honor Card to clipboard!' : '📋 已复制统帅生涯荣誉名片到剪贴板！', 'good');
       };
       this.els.modalBox.querySelectorAll('[data-achf]').forEach(btn => {
         btn.onclick = () => { playRichSfx('ui_tab'); filter = btn.dataset.achf; render(); };
@@ -4050,18 +4249,19 @@ export class UI {
 
   // ---------- 王国破晓奇遇与抉择事件弹窗 ----------
   openKingdomEvent(ev, state, onPick) {
+    const en = getLang() === 'en';
     const cards = ev.choices.map((ch, idx) => {
       const ok = ch.canPick ? ch.canPick(state) : true;
       return `<div class="skill-card choice-card ${ok ? '' : 'disabled'}" data-ev-idx="${idx}" style="${ok ? '' : 'opacity:.45;pointer-events:none'}">
         <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${ch.label}</div>
-        <div class="choice-reward-pill is-gold">${ch.costText || '✦ 免费抉择'}</div>
+        <div class="choice-reward-pill is-gold">${ch.costText || (en ? '✦ Free Choice' : '✦ 免费抉择')}</div>
         <div class="skill-desc">${ch.desc}</div>
       </div>`;
     }).join('');
     this.openModal(
       `<div class="choice-crest-head">
          <div class="choice-crest-orb">${icon(ev.icon || 'crown', 24)}</div>
-         <div class="modal-title" style="margin-bottom:3px">破晓奇遇 · ${ev.title}</div>
+         <div class="modal-title" style="margin-bottom:3px">${en ? 'Dawn Event' : '破晓奇遇'} · ${ev.title}</div>
          <div class="modal-res" style="margin:0">${ev.desc}</div>
        </div>
        <div class="skill-cards">${cards}</div>`
@@ -4080,24 +4280,25 @@ export class UI {
 
   // ---------- 宝箱二选一（经典 H3 金币 vs 经验） ----------
   openChestChoice(goldAmt, xpAmt, onPick) {
+    const en = getLang() === 'en';
     this.openModal(
       `<div class="choice-crest-head">
          <div class="choice-crest-orb">${icon('gold', 24)}</div>
-         <div class="modal-title" style="margin-bottom:3px">发现古代宝箱</div>
-         <div class="modal-res" style="margin:0">箱内藏有丰厚财宝与失传兵法残卷，请选择一项：</div>
+         <div class="modal-title" style="margin-bottom:3px">${en ? 'Ancient Treasure Chest' : '发现古代宝箱'}</div>
+         <div class="modal-res" style="margin:0">${en ? 'Inside lie royal gold and lost tactical scrolls — choose one reward:' : '箱内藏有丰厚财宝与失传兵法残卷，请选择一项：'}</div>
        </div>
        <div class="skill-cards">
          <div class="skill-card choice-card is-gold" id="chest-gold">
            <div class="choice-card-orb is-gold">${icon('gold', 22)}</div>
-           <div class="skill-name">充盈国库</div>
-           <div class="choice-reward-pill is-gold">${icon('gold', 13)} +${goldAmt} 金币</div>
-           <div class="skill-desc">立即获得 <b>+${goldAmt}</b> 金币用于城镇建设与招募精兵</div>
+           <div class="skill-name">${en ? 'Fill Treasury' : '充盈国库'}</div>
+           <div class="choice-reward-pill is-gold">${icon('gold', 13)} +${goldAmt} ${en ? 'Gold' : '金币'}</div>
+           <div class="skill-desc">${en ? `Immediately gain <b>+${goldAmt}</b> Gold for castle construction & recruitment` : `立即获得 <b>+${goldAmt}</b> 金币用于城镇建设与招募精兵`}</div>
          </div>
          <div class="skill-card choice-card is-xp" id="chest-xp">
            <div class="choice-card-orb is-xp">${icon('star', 22)}</div>
-           <div class="skill-name">研读兵书</div>
+           <div class="skill-name">${en ? 'Study Tactics' : '研读兵书'}</div>
            <div class="choice-reward-pill is-xp">${icon('star', 13)} +${xpAmt} EXP</div>
-           <div class="skill-desc">立即获得 <b>+${xpAmt}</b> 英雄经验，加快升级获取技能点</div>
+           <div class="skill-desc">${en ? `Immediately gain <b>+${xpAmt}</b> Hero EXP to level up and earn skills faster` : `立即获得 <b>+${xpAmt}</b> 英雄经验，加快升级获取技能点`}</div>
          </div>
        </div>`
     );
@@ -4107,24 +4308,25 @@ export class UI {
 
   // ---------- 角斗场二选一（永久 +2 攻 vs +2 防） ----------
   openArenaChoice(onPick) {
+    const en = getLang() === 'en';
     this.openModal(
       `<div class="choice-crest-head">
          <div class="choice-crest-orb">${icon('sword', 24)}</div>
-         <div class="modal-title" style="margin-bottom:3px">皇家角斗场</div>
-         <div class="modal-res" style="margin:0">资深教官愿为你传授一项永久战技：</div>
+         <div class="modal-title" style="margin-bottom:3px">${en ? 'Royal Arena' : '皇家角斗场'}</div>
+         <div class="modal-res" style="margin:0">${en ? 'A veteran instructor offers to train you in one permanent martial discipline:' : '资深教官愿为你传授一项永久战技：'}</div>
        </div>
        <div class="skill-cards">
          <div class="skill-card choice-card is-crimson" id="arena-atk">
            <div class="choice-card-orb is-crimson">${icon('sword', 22)}</div>
-           <div class="skill-name">凌厉攻势</div>
-           <div class="choice-reward-pill is-crimson">${icon('sword', 13)} 永久攻击 +2</div>
-           <div class="skill-desc">当前英雄永久 <b>攻击 +2</b></div>
+           <div class="skill-name">${en ? 'Fierce Offense' : '凌厉攻势'}</div>
+           <div class="choice-reward-pill is-crimson">${icon('sword', 13)} ${en ? 'Permanent ATK +2' : '永久攻击 +2'}</div>
+           <div class="skill-desc">${en ? 'Current hero permanently gains <b>Attack +2</b>' : '当前英雄永久 <b>攻击 +2</b>'}</div>
          </div>
          <div class="skill-card choice-card is-sky" id="arena-def">
            <div class="choice-card-orb is-sky">${icon('shield', 22)}</div>
-           <div class="skill-name">磐石铁壁</div>
-           <div class="choice-reward-pill is-sky">${icon('shield', 13)} 永久防御 +2</div>
-           <div class="skill-desc">当前英雄永久 <b>防御 +2</b></div>
+           <div class="skill-name">${en ? 'Iron Bulwark' : '磐石铁壁'}</div>
+           <div class="choice-reward-pill is-sky">${icon('shield', 13)} ${en ? 'Permanent DEF +2' : '永久防御 +2'}</div>
+           <div class="skill-desc">${en ? 'Current hero permanently gains <b>Defense +2</b>' : '当前英雄永久 <b>防御 +2</b>'}</div>
          </div>
        </div>`
     );
@@ -4134,40 +4336,41 @@ export class UI {
 
   // ---------- 经典 H3 第 18 大地标【先知任务神龛】动态王国悬赏弹窗 ----------
   openSeerHut(obj, state, onClaim) {
+    const en = getLang() === 'en';
     const qk = obj.data.questKind || 'slay_foes';
     const meta = {
       slay_foes: {
-        title: '驱逐暗影 · 战功悬赏',
-        req: '累计在战场击杀至少 30 名敌军士兵',
+        title: en ? 'Banish Shadows · Combat Bounty' : '驱逐暗影 · 战功悬赏',
+        req: en ? 'Slay at least 30 enemy troops in battle' : '累计在战场击杀至少 30 名敌军士兵',
         cur: state.totalKills || 0, target: 30,
-        reward: '1800 金币 + 精锐枪兵 ×12（若未升兵营则为枪兵 ×12）',
+        reward: en ? '1,800 Gold + 12 Halberdiers (or 12 Pikemen if base Barracks)' : '1800 金币 + 精锐枪兵 ×12（若未升兵营则为枪兵 ×12）',
       },
       level_hero: {
-        title: '统帅历练 · 进阶悬赏',
-        req: '将当前英雄等级历练至 Lv.3 及以上',
+        title: en ? 'Commander Trial · Level Bounty' : '统帅历练 · 进阶悬赏',
+        req: en ? 'Train your current hero to Lv.3 or higher' : '将当前英雄等级历练至 Lv.3 及以上',
         cur: state.hero?.level || 1, target: 3,
-        reward: '随机 1 件稀有/史诗传奇神器 + 500 经验！',
+        reward: en ? '1 Random Rare/Epic Relic + 500 EXP!' : '随机 1 件稀有/史诗传奇神器 + 500 经验！',
       },
       claim_mines: {
-        title: '复兴矿脉 · 建设悬赏',
-        req: '占领全岛任意 2 座资源矿场（伐木场 / 矿石场 / 金矿）',
+        title: en ? 'Revive the Mines · Industry Bounty' : '复兴矿脉 · 建设悬赏',
+        req: en ? 'Capture any 2 resource mines (Sawmill / Ore Pit / Gold Mine)' : '占领全岛任意 2 座资源矿场（伐木场 / 矿石场 / 金矿）',
         cur: (state.mines?.sawmill || 0) + (state.mines?.ore || 0) + (state.mines?.gold || 0), target: 2,
-        reward: '1500 金币 + 木材 +12 + 矿石 +12！',
+        reward: en ? '1,500 Gold + 12 Wood + 12 Ore!' : '1500 金币 + 木材 +12 + 矿石 +12！',
       },
-    }[qk] || { title: '先知委托', req: '完成任务', cur: 0, target: 1, reward: '丰厚奖励' };
+    }[qk] || { title: en ? 'Seer Quest' : '先知委托', req: en ? 'Complete the trial' : '完成任务', cur: 0, target: 1, reward: en ? 'Rich Reward' : '丰厚奖励' };
     const ready = meta.cur >= meta.target;
     const pct = Math.min(100, Math.round((meta.cur / Math.max(1, meta.target)) * 100));
     this.openModal(
       `<div class="choice-crest-head">
          <div class="choice-crest-orb is-xp">${icon('star', 24)}</div>
-         <div class="modal-title" style="margin-bottom:2px">先知任务神龛 · ${meta.title}</div>
+         <div class="modal-title" style="margin-bottom:2px">${en ? 'Seer’s Shrine' : '先知任务神龛'} · ${meta.title}</div>
        </div>
        <div class="panel-box" style="margin-bottom:10px">
-         <blockquote class="tavern-rumor-text" style="margin:0 0 8px;color:var(--text-hi)">“年轻的统帅，星辰指引你来到此地。若能完成这桩王国试炼，老朽愿将尘封的秘宝相赠！”</blockquote>
-         <div style="margin-top:6px;font-size:12.5px;color:var(--gold)">✦ 悬赏要求：<b>${meta.req}</b></div>
+         <blockquote class="tavern-rumor-text" style="margin:0 0 8px;color:var(--text-hi)">${en ? '“Young commander, the stars guided you here. Fulfill this trial of the realm, and my ancient treasure is yours!”' : '“年轻的统帅，星辰指引你来到此地。若能完成这桩王国试炼，老朽愿将尘封的秘宝相赠！”'}</blockquote>
+         <div style="margin-top:6px;font-size:12.5px;color:var(--gold)">✦ ${en ? 'Quest Goal: ' : '悬赏要求：'}<b>${meta.req}</b></div>
          <div style="margin-top:8px">
            <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px">
-             <span>当前完成进度</span><b style="color:${ready ? '#4ade80' : '#fde047'}">${Math.min(meta.cur, meta.target)} / ${meta.target} (${pct}%)</b>
+             <span>${en ? 'Current Progress' : '当前完成进度'}</span><b style="color:${ready ? '#4ade80' : '#fde047'}">${Math.min(meta.cur, meta.target)} / ${meta.target} (${pct}%)</b>
            </div>
            <div style="height:7px;background:rgba(0,0,0,.55);border-radius:4px;overflow:hidden;border:1px solid rgba(118,92,41,.4)">
              <div style="height:100%;width:${pct}%;background:${ready ? 'linear-gradient(90deg,#22c55e,#86efac)' : 'linear-gradient(90deg,#b8882a,#ffd76b)'}"></div>
@@ -4175,32 +4378,33 @@ export class UI {
          </div>
        </div>
        <div class="barracks done" style="margin-bottom:10px">
-         <span>🎁 <b>先知赏赐</b>：${meta.reward}</span>
+         <span>🎁 <b>${en ? 'Seer Reward' : '先知赏赐'}</b>${en ? ': ' : '：'}${meta.reward}</span>
        </div>
        <div class="modal-btns">
-         ${ready ? '<button id="seer-claim" class="btn-gold btn-primary">✦ 领取先知赏赐</button>' : '<button id="seer-accept" class="btn-gold btn-primary">✔ 铭记委托并继续征程</button>'}
-         <button id="btn-close-modal" class="btn-gold">离开神龛</button>
+         ${ready ? `<button id="seer-claim" class="btn-gold btn-primary">${en ? '✦ Claim Seer Reward' : '✦ 领取先知赏赐'}</button>` : `<button id="seer-accept" class="btn-gold btn-primary">${en ? '✔ Accept Quest & Continue' : '✔ 铭记委托并继续征程'}</button>`}
+         <button id="btn-close-modal" class="btn-gold">${en ? 'Leave Shrine' : '离开神龛'}</button>
        </div>`
     );
     const cl = $('seer-claim');
     if (cl) cl.onclick = () => { this.closeModal(); onClaim?.(); };
     const ac = $('seer-accept');
-    if (ac) ac.onclick = () => { this.closeModal(); this.toast('📜 已将先知委托记入右上角战役目标！', 'good'); };
+    if (ac) ac.onclick = () => { this.closeModal(); this.toast(en ? '📜 Seer Quest pinned to Campaign Goals!' : '📜 已将先知委托记入右上角战役目标！', 'good'); };
     $('btn-close-modal').onclick = () => this.closeModal();
   }
 
   openDragonUtopiaConfirm(onEnter) {
+    const en = getLang() === 'en';
     this.openModal(
-      `<div class="modal-title">${icon('dragon', 20)} 上古龙之圣殿 · 传说级秘境</div>
-       <div class="modal-res" style="color:#fca5a5">警告：圣殿深处蛰伏着【远古黑龙 + 皇家狮鹫 + 幽灵】守卫军团，凶险异常，却藏有全大陆最丰厚的龙族重宝！</div>
+      `<div class="modal-title">${icon('dragon', 20)} ${en ? 'Ancient Dragon Utopia · Mythic Vault' : '上古龙之圣殿 · 传说级秘境'}</div>
+       <div class="modal-res" style="color:#fca5a5">${en ? 'Warning: Ancient Black Dragons, Royal Griffins & Wraiths guard this vault — deadly peril, mythic treasure!' : '警告：圣殿深处蛰伏着【远古黑龙 + 皇家狮鹫 + 幽灵】守卫军团，凶险异常，却藏有全大陆最丰厚的龙族重宝！'}</div>
        <div class="skill-cards">
          <div class="skill-card" id="utopia-enter" style="border-color:rgba(245,158,11,.6)">
-           <div class="skill-name">${icon('sword', 18)} 强袭上古龙之圣殿</div>
-           <div class="skill-desc">击溃守殿古龙必得 <b>5000 金币</b> + <b>2 件史诗/传说神器</b> + <b>800 经验</b>！</div>
+           <div class="skill-name">${icon('sword', 18)} ${en ? 'Assault Dragon Utopia' : '强袭上古龙之圣殿'}</div>
+           <div class="skill-desc">${en ? 'Defeat the ancient dragons for <b>5,000 Gold</b> + <b>2 Epic/Legendary Relics</b> + <b>800 EXP</b>!' : '击溃守殿古龙必得 <b>5000 金币</b> + <b>2 件史诗/传说神器</b> + <b>800 经验</b>！'}</div>
          </div>
          <div class="skill-card" id="utopia-leave">
-           <div class="skill-name">${icon('move', 18)} 暂且避其锋芒</div>
-           <div class="skill-desc">先集结高阶精锐军团与治疗/防御法术后再来挑战</div>
+           <div class="skill-name">${icon('move', 18)} ${en ? 'Retreat for Now' : '暂且避其锋芒'}</div>
+           <div class="skill-desc">${en ? 'Rally stronger elites and healing/shield magic before returning' : '先集结高阶精锐军团与治疗/防御法术后再来挑战'}</div>
          </div>
        </div>`
     );
@@ -4465,24 +4669,25 @@ export class UI {
       if (world.type[x][y] !== 'water') { totalLand++; if (isExp(x, y)) expLand++; }
     }
     const expPct = totalLand ? Math.round((expLand / totalLand) * 100) : 100;
+    const en = getLang() === 'en';
     const waypoints = [];
-    if (world.castlePos) waypoints.push({ label: '🏰 王国城堡', x: world.castlePos.x, y: world.castlePos.y });
-    if (world.hero) waypoints.push({ label: '⚔ 当前英雄', x: world.hero.x, y: world.hero.y });
+    if (world.castlePos) waypoints.push({ label: en ? '🏰 Royal Castle' : '🏰 王国城堡', x: world.castlePos.x, y: world.castlePos.y });
+    if (world.hero) waypoints.push({ label: en ? '⚔ Active Hero' : '⚔ 当前英雄', x: world.hero.x, y: world.hero.y });
     for (const o of objs) {
       if (!isExp(o.x, o.y)) continue;
-      if (o.kind === 'enemyCastle') waypoints.push({ label: `🏴 ${o.data.name || '敌方城堡'}`, x: o.x, y: o.y });
-      else if (o.kind === 'monster' && o.data.boss) waypoints.push({ label: '🐉 黑龙巢穴', x: o.x, y: o.y });
-      else if (o.kind === 'landmark' && o.data.landmark === 'grail_site') waypoints.push({ label: '🏆 传说圣杯', x: o.x, y: o.y });
-      else if (o.kind === 'landmark' && o.data.landmark === 'dragon_utopia' && !o.data.cleared) waypoints.push({ label: '🔥 龙之圣殿', x: o.x, y: o.y });
-      else if (o.kind === 'landmark' && o.data.landmark === 'library') waypoints.push({ label: '📖 启蒙图书馆', x: o.x, y: o.y });
-      else if (o.kind === 'landmark' && o.data.landmark === 'seer_hut' && !o.data.claimed) waypoints.push({ label: '🔮 先知神龛', x: o.x, y: o.y });
-      else if (o.kind === 'landmark' && o.data.landmark === 'vault' && !o.data.cleared) waypoints.push({ label: '💎 失落宝库', x: o.x, y: o.y });
+      if (o.kind === 'enemyCastle') waypoints.push({ label: en ? '🏴 Enemy Castle' : `🏴 ${o.data.name || '敌方城堡'}`, x: o.x, y: o.y });
+      else if (o.kind === 'monster' && o.data.boss) waypoints.push({ label: en ? '🐉 Dragon Lair' : '🐉 黑龙巢穴', x: o.x, y: o.y });
+      else if (o.kind === 'landmark' && o.data.landmark === 'grail_site') waypoints.push({ label: en ? '🏆 Grail Site' : '🏆 传说圣杯', x: o.x, y: o.y });
+      else if (o.kind === 'landmark' && o.data.landmark === 'dragon_utopia' && !o.data.cleared) waypoints.push({ label: en ? '🔥 Dragon Utopia' : '🔥 龙之圣殿', x: o.x, y: o.y });
+      else if (o.kind === 'landmark' && o.data.landmark === 'library') waypoints.push({ label: en ? '📖 Library' : '📖 启蒙图书馆', x: o.x, y: o.y });
+      else if (o.kind === 'landmark' && o.data.landmark === 'seer_hut' && !o.data.claimed) waypoints.push({ label: en ? '🔮 Seer Shrine' : '🔮 先知神龛', x: o.x, y: o.y });
+      else if (o.kind === 'landmark' && o.data.landmark === 'vault' && !o.data.cleared) waypoints.push({ label: en ? '💎 Lost Vault' : '💎 失落宝库', x: o.x, y: o.y });
     }
     let bmIdx = 1;
     for (const bk of (world.bookmarks || [])) {
       const [bx, by] = bk.split(',').map(Number);
       if (Number.isFinite(bx) && Number.isFinite(by)) {
-        waypoints.push({ label: `📌 书签#${bmIdx++} (${bx},${by})`, x: bx, y: by });
+        waypoints.push({ label: en ? `📌 Pin #${bmIdx++} (${bx},${by})` : `📌 书签#${bmIdx++} (${bx},${by})`, x: bx, y: by });
       }
     }
 
@@ -4617,20 +4822,30 @@ export class UI {
 
     const render = () => {
       const filters = [
-        ['all', '全部标注'], ['mine', '矿场'], ['landmark', '奇观与宝物'],
-        ['enemy', '敌军与敌堡'], ['bookmark', '仅看书签'],
+        ['all', i18nT('wm.f.all', '全部标注')],
+        ['mine', i18nT('wm.f.mine', '矿场')],
+        ['landmark', i18nT('wm.f.landmark', '奇观与宝物')],
+        ['enemy', i18nT('wm.f.enemy', '敌军与敌堡')],
+        ['bookmark', i18nT('wm.f.bookmark', '仅看书签')],
       ];
       const atlasLegendHtml = `
         <div class="wm-atlas-legend-bar" id="wm-atlas-legend">
-          <span><i class="wm-dot" style="background:#60a5fa;border:1px solid #fff"></i>城堡</span>
-          <span><i class="wm-dot" style="background:#fbbf24"></i>金矿</span>
-          <span><i class="wm-dot" style="background:#34d399"></i>伐木场</span>
-          <span><i class="wm-dot" style="background:#7dd3fc"></i>矿石</span>
-          <span><i class="wm-dot" style="background:#fde047"></i>方尖碑</span>
-          <span><i class="wm-dot" style="background:#fff;border:1.5px solid #1d4ed8"></i>英雄</span>
+          <span><i class="wm-dot" style="background:#60a5fa;border:1px solid #fff"></i>${i18nT('wm.leg.castle', '城堡')}</span>
+          <span><i class="wm-dot" style="background:#fbbf24"></i>${i18nT('wm.leg.gold', '金矿')}</span>
+          <span><i class="wm-dot" style="background:#34d399"></i>${i18nT('wm.leg.sawmill', '伐木场')}</span>
+          <span><i class="wm-dot" style="background:#7dd3fc"></i>${i18nT('wm.leg.ore', '矿石')}</span>
+          <span><i class="wm-dot" style="background:#fde047"></i>${i18nT('wm.leg.obelisk', '方尖碑')}</span>
+          <span><i class="wm-dot" style="background:#fff;border:1.5px solid #1d4ed8"></i>${i18nT('wm.leg.hero', '英雄')}</span>
         </div>`;
+      const expRank = expPct >= 85
+        ? (en ? '👑 Royal Cartographer' : '👑 皇家制图大师')
+        : expPct >= 55
+          ? (en ? '🧭 Grand Explorer' : '🧭 大陆开拓者')
+          : expPct >= 25
+            ? (en ? '🔭 Frontier Surveyor' : '🔭 边境测绘师')
+            : (en ? '🌱 Apprentice Scout' : '🌱 见习斥候');
       this.openModal(
-        `<div class="modal-title">${icon('map', 20)} 战略世界沙盘（点击任意处瞬移镜头）</div>
+        `<div class="modal-title">${icon('map', 20)} ${i18nT('wm.title', '战略世界沙盘（点击任意处瞬移镜头）')}</div>
          <div class="wm-filters">
            ${filters.map(([k, lbl]) => `<button class="wm-pill ${filter === k ? 'active' : ''}" data-wmf="${k}">${lbl}</button>`).join('')}
          </div>
@@ -4640,21 +4855,21 @@ export class UI {
              ${atlasLegendHtml}
            </div>
            <div class="panel-box">
-             <h3>已探明战场情报</h3>
+             <h3>${en ? 'Scouted World Intel' : '已探明战场情报'}</h3>
              <div class="wm-legend">
                <div class="wm-leg-row" style="flex-direction:column;align-items:stretch;gap:4px">
-                 <div style="display:flex;justify-content:space-between;font-size:11.5px"><span>🗺 大陆探索度 · 疆域 ${(state.discoveredRegions || ['royal_heartland']).length}/5 · <small style="color:#86efac">${expPct >= 85 ? '👑 皇家制图大师' : expPct >= 55 ? '🧭 大陆开拓者' : expPct >= 25 ? '🔭 边境测绘师' : '🌱 见习斥候'}</small></span><b style="color:var(--gold)">${expPct}%</b></div>
+                 <div style="display:flex;justify-content:space-between;font-size:11.5px"><span>🗺 ${en ? `Exploration · Realms ${(state.discoveredRegions || ['royal_heartland']).length}/5` : `大陆探索度 · 疆域 ${(state.discoveredRegions || ['royal_heartland']).length}/5`} · <small style="color:#86efac">${expRank}</small></span><b style="color:var(--gold)">${expPct}%</b></div>
                  <div style="height:5px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden"><div style="height:100%;width:${expPct}%;background:linear-gradient(90deg,#34d399,#ffd76b)"></div></div>
                </div>
-               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#fff;border:1px solid #2563eb"></i>我方英雄</span><b>${(state.heroes || [state.hero]).length} 位</b></div>
-               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#38bdf8"></i>已占 / 未占矿场</span><b>${expMines.filter(m => m.data.owned).length} / ${expMines.length}</b></div>
-               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#34d399"></i>已探明大陆奇观</span><b>${expLandmarks.length} 处</b></div>
-               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#f97316"></i>已探明敌军据点</span><b>${expEnemies.length} 处</b></div>
-               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#ffd76b"></i>远古方尖碑进度</span><b>${state.obelisksVisited || 0}/${state.obeliskTotal || 3}</b></div>
-               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#ffd76b"></i>已标记书签</span><b>${world.bookmarks ? world.bookmarks.size : 0} 处</b></div>
+               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#fff;border:1px solid #2563eb"></i>${en ? 'Allied Heroes' : '我方英雄'}</span><b>${(state.heroes || [state.hero]).length}${en ? '' : ' 位'}</b></div>
+               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#38bdf8"></i>${en ? 'Owned / Scouted Mines' : '已占 / 未占矿场'}</span><b>${expMines.filter(m => m.data.owned).length} / ${expMines.length}</b></div>
+               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#34d399"></i>${en ? 'Scouted Landmarks' : '已探明大陆奇观'}</span><b>${expLandmarks.length}${en ? '' : ' 处'}</b></div>
+               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#f97316"></i>${en ? 'Scouted Enemy Camps' : '已探明敌军据点'}</span><b>${expEnemies.length}${en ? '' : ' 处'}</b></div>
+               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#ffd76b"></i>${en ? 'Ancient Obelisks' : '远古方尖碑进度'}</span><b>${state.obelisksVisited || 0}/${state.obeliskTotal || 3}</b></div>
+               <div class="wm-leg-row"><span><i class="wm-dot" style="background:#ffd76b"></i>${en ? 'Map Bookmarks' : '已标记书签'}</span><b>${world.bookmarks ? world.bookmarks.size : 0}${en ? '' : ' 处'}</b></div>
              </div>
              <div style="margin-top:8px">
-               <div style="font-size:11px;color:var(--gold);margin-bottom:4px;font-weight:700">🗺 五大疆域探索图鉴（点击已探明直达）</div>
+               <div style="font-size:11px;color:var(--gold);margin-bottom:4px;font-weight:700">🗺 ${en ? 'Five Realms Atlas (Click Discovered to Glide)' : '五大疆域探索图鉴（点击已探明直达）'}</div>
                <div style="display:flex;gap:4px;flex-wrap:wrap">
                  ${[[0.24, 0.78], [0.50, 0.50], [0.24, 0.24], [0.76, 0.24], [0.76, 0.76]].map(([fx, fy]) => {
                    const rx = Math.floor(fx * MW), ry = Math.floor(fy * MH);
@@ -4665,18 +4880,19 @@ export class UI {
                </div>
              </div>
              <div style="margin-top:8px">
-               <div style="font-size:11px;color:var(--gold);margin-bottom:5px;font-weight:700">快捷镜头定位</div>
+               <div style="font-size:11px;color:var(--gold);margin-bottom:5px;font-weight:700">${en ? 'Quick Camera Waypoints' : '快捷镜头定位'}</div>
                <div style="display:flex;gap:5px;flex-wrap:wrap">
                  ${waypoints.slice(0, 6).map(wp => `<button class="btn-gold btn-sm" data-wm-jump="${wp.x},${wp.y}">${wp.label}</button>`).join('')}
                </div>
              </div>
              <div style="font-size:11.5px;color:var(--text-dim);margin-top:10px;line-height:1.6">
-               • 点击左侧沙盘任意位置即可将 3D 镜头快速切换至该区域。<br>
-               • 长按大地图地块可插下金色书签，方便跨日规划远征路线。
+               ${en
+                 ? '• Click anywhere on the parchment atlas to smoothly glide the 3D camera.<br>• Long-press any world tile to drop a golden bookmark for multi-day routes.'
+                 : '• 点击左侧沙盘任意位置即可将 3D 镜头快速切换至该区域。<br>• 长按大地图地块可插下金色书签，方便跨日规划远征路线。'}
              </div>
            </div>
          </div>
-         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">关闭沙盘</button></div>`
+         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${i18nT('wm.close', '关闭沙盘')}</button></div>`
       );
       draw();
       $('btn-close-modal').onclick = () => this.closeModal();
@@ -4759,26 +4975,26 @@ export class UI {
         const noMp = h.mp < sp.cost;
         const dis = !unlocked || usedDaily || usedWeekly || noMp;
         const multiPortal = sp.id === 'town_portal' && castles.length > 1;
-        const status = !unlocked ? `需魔法塔 ${sp.tier} 级`
-          : usedDaily ? '今日已施放'
-          : usedWeekly ? '本周已施放'
-          : noMp ? `魔力不足 (${h.mp}/${sp.cost})`
-          : multiPortal ? `选择城堡 (${castles.length} 座)`
-          : '立即施放';
+        const status = !unlocked ? (en ? `Need Guild Lv.${sp.tier}` : `需魔法塔 ${sp.tier} 级`)
+          : usedDaily ? (en ? 'Used Today' : '今日已施放')
+          : usedWeekly ? (en ? 'Used This Week' : '本周已施放')
+          : noMp ? (en ? `Low MP (${h.mp}/${sp.cost})` : `魔力不足 (${h.mp}/${sp.cost})`)
+          : multiPortal ? (en ? `Pick Castle (${castles.length})` : `选择城堡 (${castles.length} 座)`)
+          : (en ? 'Cast Now' : '立即施放');
         const costCls = !unlocked ? 'is-locked' : (noMp ? 'sp-cost-short' : '');
         const potTxt = advPotency(sp);
         return `<div class="card adv-spell-card sp-school-${sp.school} ${!unlocked ? 'card-built is-locked' : ''}" data-adv-school-card="${sp.school}">
           <div>
             <div class="sp-head" style="margin-bottom:4px">
-              <b class="sp-name-wrap"><kbd class="sp-key">${idx + 1}</kbd><span class="sp-school-orb sp-orb-${sp.school}">${icon(sp.school, 13)}</span> ${sp.name}</b>
+              <b class="sp-name-wrap"><kbd class="sp-key">${idx + 1}</kbd><span class="sp-school-orb sp-orb-${sp.school}">${icon(sp.school, 13)}</span> ${advSpellName(sp.id, sp.name)}</b>
               <span class="sp-cost sp-cost-pill ${costCls}">◆ ${sp.cost} MP</span>
             </div>
             <div class="sp-meta-row" style="margin-bottom:4px">
-              <span class="sp-tier-chip">${SCHOOL_NAME[sp.school] || sp.school}</span>
+              <span class="sp-tier-chip">${schoolLabel(sp.school, SCHOOL_NAME[sp.school] || sp.school)}</span>
               <span class="sp-tier-chip">T${sp.tier}</span>
               ${sp.archmageFreeTier && h.classId === 'archmage' ? `<span class="sp-scope sp-scope-all">${en ? 'Archmage Mastery' : '大法师天生精通'}</span>` : ''}
             </div>
-            <div class="card-stats">${sp.desc}${multiPortal ? '<br><b style="color:#38bdf8">★ 专家回城：可自由瞬移至主城或光复要塞！</b>' : ''}</div>
+            <div class="card-stats">${advSpellDesc(sp.id, sp.desc)}${multiPortal ? (en ? '<br><b style="color:#38bdf8">★ Expert Portal: Teleport freely to any controlled castle!</b>' : '<br><b style="color:#38bdf8">★ 专家回城：可自由瞬移至主城或光复要塞！</b>') : ''}</div>
             ${potTxt ? `<div class="sp-exact">✦ ${potTxt}</div>` : ''}
           </div>
           <div class="card-btns" style="margin-top:8px">
@@ -4788,8 +5004,8 @@ export class UI {
       }).join('') || `<div class="barracks" style="justify-content:center;grid-column:1/-1"><span>${i18nT('adv.emptySchool', '该学派暂无战略冒险法术，点击「全部」浏览全集')}</span></div>`;
 
       this.openModal(
-        `<div class="modal-title">${icon('book', 20)} ${i18nT('adv.title', '战略冒险法术')} · ${h.name?.split(' · ')[0] || '英雄'}</div>
-         <div class="modal-res">当前魔力 <b style="${h.mp > h.mpMax ? 'color:#c084fc' : ''}">${h.mp > h.mpMax ? '⚡' : ''}${h.mp}/${h.mpMax}</b> · 魔法塔等级 <b>Lv.${mageTier}</b> · <small style="color:var(--text-dim)">支持数字键 1–6 快捷施法</small></div>
+        `<div class="modal-title">${icon('book', 20)} ${i18nT('adv.title', '战略冒险法术')} · ${heroShortName(h)}</div>
+         <div class="modal-res">${en ? 'Mana' : '当前魔力'} <b style="${h.mp > h.mpMax ? 'color:#c084fc' : ''}">${h.mp > h.mpMax ? '⚡' : ''}${h.mp}/${h.mpMax}</b> · ${en ? 'Mage Guild' : '魔法塔等级'} <b>Lv.${mageTier}</b> · <small style="color:var(--text-dim)">${en ? 'Keys 1–6 to Quick Cast' : '支持数字键 1–6 快捷施法'}</small></div>
          <div class="wm-filters gr-filters" id="adv-school-filters" style="margin-bottom:10px">${pills}</div>
          <div class="cards-wide">${cards}</div>
          <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button></div>`
@@ -4809,16 +5025,17 @@ export class UI {
 
   // ---------- 专家回城术：多城堡时空传送目的地选择器 ----------
   openTownPortalPicker(castles, onPick) {
+    const en = getLang() === 'en';
     const cards = castles.map((c, idx) => `
       <div class="skill-card" data-tp-idx="${idx}" style="cursor:pointer">
-        <div class="skill-name">${icon(c.captured ? 'sword' : 'crown', 17)} ${c.name}</div>
-        <div class="skill-desc">${c.captured ? '已光复的前线战略要塞（可快速突袭黑龙巢穴与远征北部疆域）' : '王国主城（支持修建建筑、进阶皇家精锐、参悟圣杯与酒馆招贤）'} · 坐标 (${c.x}, ${c.y})</div>
+        <div class="skill-name">${icon(c.captured ? 'sword' : 'crown', 17)} ${en ? (c.captured ? `Liberated Bastion #${idx}` : 'Royal Capital') : c.name}</div>
+        <div class="skill-desc">${c.captured ? (en ? 'Liberated forward bastion (rapid strike north & dragon wastes)' : '已光复的前线战略要塞（可快速突袭黑龙巢穴与远征北部疆域）') : (en ? 'Royal Capital (Town Hall, Elite Barracks, Grail & Tavern)' : '王国主城（支持修建建筑、进阶皇家精锐、参悟圣杯与酒馆招贤）')} · ${en ? 'Tile' : '坐标'} (${c.x}, ${c.y})</div>
       </div>`).join('');
     this.openModal(
-      `<div class="modal-title">${icon('magic', 20)} 专家回城术 · 选择时空门目的地</div>
-       <div class="modal-res">你已掌控 <b>${castles.length}</b> 座城堡，可任选其一瞬间跃迁！</div>
+      `<div class="modal-title">${icon('magic', 20)} ${en ? 'Expert Town Portal · Choose Destination' : '专家回城术 · 选择时空门目的地'}</div>
+       <div class="modal-res">${en ? `You control <b>${castles.length}</b> castles — choose one to teleport instantly!` : `你已掌控 <b>${castles.length}</b> 座城堡，可任选其一瞬间跃迁！`}</div>
        <div class="skill-cards">${cards}</div>
-       <div class="modal-btns"><button id="btn-close-tp" class="btn-gold">取消</button></div>`
+       <div class="modal-btns"><button id="btn-close-tp" class="btn-gold">${en ? 'Cancel' : '取消'}</button></div>`
     );
     $('btn-close-tp').onclick = () => this.closeModal();
     this.els.modalBox.querySelectorAll('[data-tp-idx]').forEach(el => {
@@ -4828,46 +5045,50 @@ export class UI {
 
   // ---------- 经典 H3 弱怪外交招安 / 逃散交涉 ----------
   openDiplomacyOffer(obj, canJoin, onChoice) {
+    const en = getLang() === 'en';
     const lead = obj.data.stacks?.[0];
     const u = lead ? UNITS[lead.type] : null;
+    const uLbl = lead ? unitName(lead.type, u?.name || lead.type) : (en ? 'Monsters' : '野怪');
     const total = (obj.data.stacks || []).reduce((s, x) => s + x.count, 0);
     const halfGold = Math.round((obj.data.reward || 0) * 0.5);
-    const traits = lead ? (UNIT_TRAITS[lead.type] || []).map(tr => tr.name).join(' · ') : '';
+    const traits = lead ? (UNIT_TRAITS[lead.type] || []).map(tr => traitName(tr.id, tr.name)).join(' · ') : '';
     const statStrip = u ? `<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center;padding:6px 10px;margin:0 0 10px;border-radius:8px;background:rgba(16,12,8,.72);border:1px solid rgba(182,146,74,.32);font-size:11.5px;color:var(--text-dim)">
-      <span>攻 <b style="color:var(--text-hi)">${u.atk}</b></span>
-      <span>防 <b style="color:var(--text-hi)">${u.def}</b></span>
-      <span>伤 <b style="color:#fde047">${u.dmg[0]}-${u.dmg[1]}</b></span>
-      <span>血 <b style="color:#86efac">${u.hp}</b></span>
-      <span>速 <b style="color:#93c5fd">${u.spd}</b></span>
-      ${u.ranged ? '<span style="color:#67e8f9">🏹 远程</span>' : ''}
+      <span>${en ? 'ATK' : '攻'} <b style="color:var(--text-hi)">${u.atk}</b></span>
+      <span>${en ? 'DEF' : '防'} <b style="color:var(--text-hi)">${u.def}</b></span>
+      <span>${en ? 'DMG' : '伤'} <b style="color:#fde047">${u.dmg[0]}-${u.dmg[1]}</b></span>
+      <span>${en ? 'HP' : '血'} <b style="color:#86efac">${u.hp}</b></span>
+      <span>${en ? 'SPD' : '速'} <b style="color:#93c5fd">${u.spd}</b></span>
+      ${u.ranged ? `<span style="color:#67e8f9">🏹 ${en ? 'Ranged' : '远程'}</span>` : ''}
       ${traits ? `<span style="color:#e9d5ff">✦ ${traits}</span>` : ''}
     </div>` : '';
     this.openModal(
       `<div class="choice-crest-head">
          <div class="choice-crest-orb">${lead ? unitBadge(lead.type, 34) : icon('crown', 24)}</div>
-         <div class="modal-title" style="margin-bottom:3px">敌军闻风丧胆！</div>
-         <div class="modal-res" style="margin:0">这支 <b>${u?.name || '野怪'} x${total}</b> 见你军容鼎盛，愿${canJoin ? '放下武器归顺麾下' : '丢弃部分财宝望风而逃'}！</div>
+         <div class="modal-title" style="margin-bottom:3px">${en ? 'Enemies Cower in Awe!' : '敌军闻风丧胆！'}</div>
+         <div class="modal-res" style="margin:0">${en
+           ? `Awe-struck by your mighty legion, <b>${uLbl} ×${total}</b> wish to ${canJoin ? 'lay down arms and join your banner' : 'drop their gold and flee in terror'}!`
+           : `这支 <b>${u?.name || '野怪'} x${total}</b> 见你军容鼎盛，愿${canJoin ? '放下武器归顺麾下' : '丢弃部分财宝望风而逃'}！`}</div>
        </div>
        ${statStrip}
        <div class="skill-cards">
          ${canJoin ? `
            <div class="skill-card choice-card is-gold" id="dip-join" data-dip-num="1">
              <div class="choice-card-orb is-gold">${icon('hero', 20)}</div>
-             <div class="skill-name"><kbd class="sp-key">1</kbd>招安归顺</div>
-             <div class="choice-reward-pill is-gold">✦ 收编 ${u?.name} ×${lead.count} + ${halfGold} 金</div>
-             <div class="skill-desc">不费一兵一卒收编 <b>${u?.name} x${lead.count}</b> 加入军团，并获得 ${halfGold} 金币！</div>
+             <div class="skill-name"><kbd class="sp-key">1</kbd>${en ? 'Recruit Army' : '招安归顺'}</div>
+             <div class="choice-reward-pill is-gold">✦ ${en ? `Join ${uLbl} ×${lead.count} + ${halfGold} Gold` : `收编 ${u?.name} ×${lead.count} + ${halfGold} 金`}</div>
+             <div class="skill-desc">${en ? `Recruit <b>${uLbl} ×${lead.count}</b> without bloodshed and claim ${halfGold} Gold!` : `不费一兵一卒收编 <b>${u?.name} x${lead.count}</b> 加入军团，并获得 ${halfGold} 金币！`}</div>
            </div>` : `
            <div class="skill-card choice-card is-sky" id="dip-flee" data-dip-num="1">
              <div class="choice-card-orb is-sky">${icon('move', 20)}</div>
-             <div class="skill-name"><kbd class="sp-key">1</kbd>放任逃散</div>
-             <div class="choice-reward-pill is-sky">💰 免战拾取 +${halfGold} 金币</div>
-             <div class="skill-desc">免战清空该地敌军，捡取其遗落的 <b>+${halfGold} 金币</b></div>
+             <div class="skill-name"><kbd class="sp-key">1</kbd>${en ? 'Let Them Flee' : '放任逃散'}</div>
+             <div class="choice-reward-pill is-sky">💰 ${en ? `Bloodless Loot +${halfGold} Gold` : `免战拾取 +${halfGold} 金币`}</div>
+             <div class="skill-desc">${en ? `Clear the tile without combat and collect <b>+${halfGold} Gold</b> left behind` : `免战清空该地敌军，捡取其遗落的 <b>+${halfGold} 金币</b>`}</div>
            </div>`}
          <div class="skill-card choice-card is-crimson" id="dip-fight" data-dip-num="2">
            <div class="choice-card-orb is-crimson">${icon('sword', 20)}</div>
-           <div class="skill-name"><kbd class="sp-key">2</kbd>决不姑息·开战</div>
-           <div class="choice-reward-pill is-crimson">⚔ 全额经验 + ${obj.data.reward || 0} 金币</div>
-           <div class="skill-desc">立即展开战斗，赢取全部经验值与 <b>${obj.data.reward || 0} 金币</b> 战利品</div>
+           <div class="skill-name"><kbd class="sp-key">2</kbd>${en ? 'Show No Mercy · Fight' : '决不姑息·开战'}</div>
+           <div class="choice-reward-pill is-crimson">⚔ ${en ? `Full EXP + ${obj.data.reward || 0} Gold` : `全额经验 + ${obj.data.reward || 0} 金币`}</div>
+           <div class="skill-desc">${en ? `Engage immediately for full Hero EXP and <b>${obj.data.reward || 0} Gold</b> loot` : `立即展开战斗，赢取全部经验值与 <b>${obj.data.reward || 0} 金币</b> 战利品`}</div>
          </div>
        </div>`
     );

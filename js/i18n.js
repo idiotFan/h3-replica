@@ -385,6 +385,46 @@ const DICT = {
   'set.grp.saves':        { zh: '皇家档案与多槽位存档', en: 'Royal Archives & Save Slots' },
   'br.medal.luck':        { zh: '🍀 幸运暴击', en: '🍀 Lucky Strike' },
   'br.medal.revive':      { zh: '✚ 圣光复苏', en: '✚ Holy Revival' },
+
+  // 第十七轮 Wave 15 战场斩杀/反击预览、城堡精装卡片与全系统双语收官
+  'atk.shoot':            { zh: '射击', en: 'Shoot' },
+  'atk.attack':           { zh: '攻击', en: 'Attack' },
+  'atk.lethal':           { zh: '✦ 一击全灭', en: '✦ LETHAL' },
+  'atk.likelyLethal':     { zh: '✦ 有望全歼', en: '✦ POTENTIAL LETHAL' },
+  'atk.estDmg':           { zh: '预估伤害', en: 'Est. DMG' },
+  'atk.estKills':         { zh: '预计击杀', en: 'Est. Kills' },
+  'atk.noRetal':          { zh: '✓ 无反击', en: '✓ No Retal' },
+  'atk.retaliates':       { zh: '⚔ 敌将反击', en: '⚔ Retaliates' },
+  'atk.rangedVolley':     { zh: '远程齐射', en: 'Ranged Volley' },
+  'atk.lethalWipe':       { zh: '一击全灭', en: 'Lethal Wipe' },
+  'atk.blinded':          { zh: '目标失明', en: 'Blinded' },
+  'atk.retalSpent':       { zh: '本回合已反击', en: 'Retal Spent' },
+  'atk.retalNoLoss':      { zh: '预计无阵亡', en: '0 loss' },
+  'atk.meleePenalty':     { zh: '⚠ 近战衰减', en: '⚠ Melee Penalty' },
+  'atk.magicImmune':      { zh: '🛡 魔法免疫', en: '🛡 Magic Immune' },
+  'castle.built':         { zh: '已建成', en: 'Built' },
+  'castle.rec':           { zh: '军师推荐', en: 'Recommended' },
+  'castle.ready':         { zh: '可立即建造', en: 'Buildable' },
+  'castle.buildBtn':      { zh: '建造', en: 'Build' },
+  'castle.doneBtn':       { zh: '已竣工', en: 'Built' },
+  'castle.activeBonus':   { zh: '已生效 · 王国增益开启', en: 'Active Kingdom Bonus' },
+  'wm.title':             { zh: '战略世界沙盘（点击任意处瞬移镜头）', en: 'Strategic World Atlas (Click Anywhere to Glide Camera)' },
+  'wm.f.all':             { zh: '全部标注', en: 'All Markers' },
+  'wm.f.mine':            { zh: '矿场', en: 'Mines' },
+  'wm.f.landmark':        { zh: '奇观与宝物', en: 'Landmarks & Relics' },
+  'wm.f.enemy':           { zh: '敌军与敌堡', en: 'Enemies & Castles' },
+  'wm.f.bookmark':        { zh: '仅看书签', en: 'Bookmarks Only' },
+  'wm.leg.castle':        { zh: '城堡', en: 'Castle' },
+  'wm.leg.gold':          { zh: '金矿', en: 'Gold Mine' },
+  'wm.leg.sawmill':       { zh: '伐木场', en: 'Sawmill' },
+  'wm.leg.ore':           { zh: '矿石', en: 'Ore Pit' },
+  'wm.leg.obelisk':       { zh: '方尖碑', en: 'Obelisk' },
+  'wm.leg.hero':          { zh: '英雄', en: 'Hero' },
+  'wm.close':             { zh: '关闭沙盘', en: 'Close Atlas' },
+  'scout.title':          { zh: '地图目标侦察', en: 'World Target Scout' },
+  'scout.close':          { zh: '关闭侦察', en: 'Close Scout' },
+  'scout.engage':         { zh: '⚔ 立即强袭迎战', en: '⚔ Engage Now' },
+  'scout.enterCastle':    { zh: '🏰 进入城堡', en: '🏰 Enter Castle' },
 };
 
 const UNIT_EN = {
@@ -405,6 +445,129 @@ const SPELL_EN = {
   resurrect: 'Resurrection', prayer: 'Prayer', inferno: 'Inferno',
 };
 
+const SPELL_DESC_EN = {
+  arrow:     'Launches an arcane bolt at a single enemy for scaling magic damage.',
+  heal:      'Restores HP to an allied stack and removes Slow/Blind.',
+  fireball:  'Detonates a 7-hex fire blast hitting all units in radius.',
+  haste:     'Grants an allied stack +3 Speed for this battle.',
+  slow:      'Halves an enemy stack’s Speed for 3 rounds.',
+  bless:     'Allied stack deals +20% max damage for 4 rounds.',
+  chain:     'Lightning arcs across up to 3 enemy stacks with decaying damage.',
+  shield:    'Reduces melee damage taken by an ally by 30% for 4 rounds.',
+  bloodlust: 'Grants an ally +4 ATK and +15% melee damage for 3 rounds.',
+  frost:     'Freezes all 6 hexes around target tile, damaging and slowing foes.',
+  blind:     'Incapacitates a non-undead enemy for 2 rounds (breaks on hit).',
+  meteor:    'Calls down meteors across 7 hexes for massive earth damage.',
+  resurrect: 'Permanently revives fallen allies and restores heavy HP.',
+  prayer:    'Blesses all allied stacks with +2 SPD/ATK/DEF and 2 rds of Bless.',
+  inferno:   'Engulfs a wide 2-hex radius in flames, burning all enemies (ally-safe).',
+};
+
+const ADV_SPELL_EN = {
+  haste_march:    { name: 'Wind March', desc: 'Summons tailwinds to restore +5 Movement Points today (once daily per hero).' },
+  view_earth:     { name: 'View Earth', desc: 'Senses ley lines to reveal all Mines, Ancient Obelisks, and Lost Vaults.' },
+  view_air:       { name: 'Eagle Eye', desc: 'Dispatches arcane eagles to clear a 12-tile fog radius permanently.' },
+  town_portal:    { name: 'Town Portal', desc: 'Opens a rift to teleport directly to your Castle (Guild Lv.2 or Archmage).' },
+  summon_guard:   { name: 'Summon Guard', desc: 'Summons 8 Pikemen (or Halberdiers if upgraded) weekly from your Barracks.' },
+  dimension_door: { name: 'Dimension Door', desc: 'Ultimate spell: blink up to 6 tiles across obstacles (once daily, Guild Lv.3 or Archmage).' },
+};
+
+const BUILDING_EN = {
+  city_hall:    { name: 'City Hall', desc: 'Increases daily Kingdom Gold income by +500.' },
+  capitol:      { name: 'Royal Capitol', desc: 'Imperial seat adding +1,000 Gold/day (+1,500 total with City Hall).' },
+  citadel:      { name: 'Inner Citadel', desc: 'Fortifies walls, boosts weekly troop growth by +35%, and upgrades castle visuals.' },
+  castle_keep:  { name: 'Grand Castle', desc: 'Ultimate bastion: +50% more weekly troop growth and +5% army Morale.' },
+  mage_guild_2: { name: 'Mage Guild Lv.2', desc: 'Unlocks Tier 2 spells (Frost Ring, Blind, Town Portal) and +3 Max MP for all heroes.' },
+  mage_guild_3: { name: 'Mage Guild Lv.3', desc: 'Unlocks Tier 3 ultimate spells & Dimension Door, +15% Spell Power, +4 Max MP.' },
+  tavern:       { name: 'Heroes Tavern', desc: 'Recruit up to 3 heroes to explore simultaneously, plus +3% army Morale.' },
+  marketplace:  { name: 'Royal Marketplace', desc: 'Enables resource exchange (with bulk & auto-balance) and Relic Merchant.' },
+  blacksmith:   { name: 'Royal Blacksmith', desc: 'Purchase Ballista, First Aid Tent & Ammo Cart, and unlock the Relic Forge.' },
+  stables_town: { name: 'Royal Stables', desc: '+2 Max Movement for all heroes, -10% Cavalry cost, and Courier Dispatch.' },
+  grail_shrine: { name: 'Grail Shrine', desc: 'Houses the Grail: +2,500 Gold/day, 2× growth, +2 all hero stats, unlocks T6 Archangels!' },
+};
+
+const LANDMARK_EN = {
+  windmill:           { name: 'Windmill', desc: 'Visit weekly to collect a random resource gift.' },
+  well:               { name: 'Magic Well', desc: 'Fully restores your hero’s Mana (once daily).' },
+  stables:            { name: 'Waystation Stables', desc: 'Grants +4 daily Movement Points for the rest of the week.' },
+  arena:              { name: 'Royal Arena', desc: 'Permanently grants +2 Attack or +2 Defense (once per hero).' },
+  tower:              { name: 'Watchtower', desc: 'Clears a 10-tile fog of war radius around the tower.' },
+  shrine:             { name: 'Arcane Shrine', desc: 'Teaches a powerful spell and permanently increases Max MP by +3.' },
+  witch_hut:          { name: 'Hermit Hut', desc: 'Learn a free Level 1 secondary skill from the hermit.' },
+  obelisk:            { name: 'Ancient Obelisk', desc: 'Decipher runes — visit all 3 to reveal the Legendary Grail!' },
+  dwelling_griffin:   { name: 'Griffin Cliff', desc: 'Flag to recruit additional Griffins each week.' },
+  dwelling_archer:    { name: 'Forest Archery Tower', desc: 'Flag to recruit additional Archers each week.' },
+  dwelling_swordsman: { name: 'Knight Abbey', desc: 'Flag to recruit additional Swordsmen each week.' },
+  mercenary_camp:     { name: 'Shadow Mercenary Camp', desc: 'Hire neutral mercenaries (Dire Wolves, Orcs, Wraiths) weekly with Gold.' },
+  portal_a:           { name: 'Astral Gate · South', desc: 'Two-way monolith teleporting freely to Astral Gate · North.' },
+  portal_b:           { name: 'Astral Gate · North', desc: 'Two-way monolith teleporting freely back to Astral Gate · South.' },
+  vault:              { name: 'Ancient Lost Vault', desc: 'High-risk ruin: defeat Undead guards for 2,500 Gold + an Epic/Legendary Relic!' },
+  university:         { name: 'Imperial University', desc: 'Pay 1,500 Gold to learn or advance 1 of 4 curated skills (once per hero).' },
+  dragon_utopia:      { name: 'Ancient Dragon Utopia', desc: 'Mythic vault: defeat ancient dragons for 5,000 Gold + 2 Epic/Legendary Relics + 800 EXP!' },
+  seer_hut:           { name: 'Seer’s Quest Shrine', desc: 'Accept a dynamic Kingdom bounty and return for elite troops, relics, or resources!' },
+  library:            { name: 'Library of Enlightenment', desc: 'Heroes at Lv.4+ gain permanent +2 ATK, +2 DEF, +4 Max MP & +2 Move (once per hero).' },
+  rally_flag:         { name: 'Rally Flag', desc: 'Grants +3 Move today plus +12% Morale and +12% Luck in your next battle!' },
+  lighthouse:         { name: 'Starlight Lighthouse', desc: 'Clears 10 tiles of coastal fog and grants all heroes +1 permanent Max Move!' },
+  mana_vortex:        { name: 'Astral Mana Vortex', desc: 'Weekly supercharge: doubles your hero’s current Mana up to 2× Max MP!' },
+  grail_site:         { name: 'Grail Excavation Site', desc: 'Dig here to unearth the Legendary Grail!' },
+};
+
+const ARTIFACT_EN = {
+  sword:          { name: 'Sword of Might', desc: 'Hero Attack +1' },
+  shield:         { name: 'Shield of Defense', desc: 'Hero Defense +1' },
+  boots:          { name: 'Boots of Speed', desc: 'Daily Movement +3' },
+  book:           { name: 'Tome of Magic', desc: 'Max Mana +4' },
+  dragon_blade:   { name: 'Dragonslayer Blade', desc: 'Hero Attack +3, +25% DMG vs Dragons' },
+  titan_cuirass:  { name: 'Titan’s Cuirass', desc: 'Hero Defense +3' },
+  crown_kings:    { name: 'Crown of Kings', desc: 'ATK & DEF +2, +200 Gold/day' },
+  ring_haste:     { name: 'Ring of Haste', desc: 'All allied battle units +1 Speed' },
+  amulet_mana:    { name: 'Astral Mana Amulet', desc: 'Max Mana +6, Spell Damage +15%' },
+  clover_luck:    { name: 'Four-Leaf Clover', desc: 'Army Lucky Strike chance +8%' },
+  lion_banner:    { name: 'Lion’s Courage Banner', desc: 'Army High Morale chance +8%' },
+  dragon_scale:   { name: 'Dragonscale Shield', desc: 'Hero Defense +3, -10% battle damage taken' },
+  staff_archmage: { name: 'Archmage Starstaff', desc: 'Max Mana +6, Spell Power +20%' },
+  wind_cloak:     { name: 'Galewing Cloak', desc: 'Daily Move +3, all battle units +1 Speed' },
+  halo_angel:     { name: 'Seraphim Halo', desc: 'Defense +2; army starts every battle with 2 rds of Bless' },
+  chalice_dawn:   { name: 'Chalice of Dawn', desc: 'Max Mana +5, +25% Heal & Resurrection power' },
+  elven_bow:      { name: 'Emerald Elven Bow', desc: 'Attack +2, +18% allied Ranged damage' },
+  quiver_eternal: { name: 'Eternal Starlight Quiver', desc: 'Unlimited allied ammo and +6% Luck' },
+};
+
+const ARTIFACT_SET_EN = {
+  royal:    { name: 'Royal Alliance Set', desc: '2 pcs: Army +2 ATK/DEF, +10% Morale' },
+  dragon:   { name: 'Dragonslayer Set', desc: '2 pcs: Army +15% DMG and armor penetration' },
+  arcane:   { name: 'Astral Arcana Set', desc: '2 pcs: +20% Spell Power, -1 MP battle spell cost' },
+  wind:     { name: 'Gale Expedition Set', desc: '2 pcs: Army +1 Battle Speed, +10% Luck' },
+  divine:   { name: 'Sacred Miracle Set', desc: '2 pcs: Army starts with 2 rds Stone Shield & +12% Morale' },
+  marksman: { name: 'Windrunner Marksman Set', desc: '2 pcs: No melee penalty for shooters & +15% Ranged DMG' },
+};
+
+const MINE_EN = { gold: 'Gold Mine', sawmill: 'Sawmill', ore: 'Ore Pit' };
+const RARITY_EN = { common: 'Common', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' };
+const SCHOOL_EN = { fire: 'Fire', water: 'Water', air: 'Air', earth: 'Earth' };
+const RES_EN = { gold: 'Gold', wood: 'Wood', ore: 'Ore' };
+const RANK_EN = {
+  '见习领主': 'Apprentice Lord',
+  '银盾统帅': 'Silver-Shield Commander',
+  '王国大元帅': 'Grand Marshal',
+  '屠龙圣王': 'Dragonslayer King',
+  '永恒至尊皇帝': 'Eternal Sovereign',
+  '创世神话帝皇': 'Mythic Emperor',
+};
+const HERO_NAME_EN = {
+  '罗兰德': 'Roland', '索姆拉': 'Solmyr', '格鲁': 'Gelu', '泰泽': 'Tazar',
+  '艾琳娜': 'Elena', '加里克': 'Garrick', '希尔瓦': 'Sylva', '达里乌斯': 'Darius',
+  '维拉': 'Vera', '凯恩': 'Kael', '莉拉': 'Lyra', '德拉科': 'Drako',
+};
+const TRAIT_EN = {
+  brace: 'Pike Brace', ranged: 'Ranged Shot', doubleshot: 'Double Shot',
+  fly: 'Flying', retal2: 'Double Retal', retal_inf: 'Unlimited Retal',
+  shieldwall: 'Arrow Shield', doublestrike: 'Double Strike', joust: 'Cavalry Joust',
+  divine_smite: 'Celestial Smite', angel_revive: 'Holy Revival',
+  undead: 'Undead', rage: 'Orc Rage', drain: 'Life Drain',
+  breath: 'Dragon Breath', magic_immune: 'Magic Immune',
+};
+
 export function unitName(type, fallback = '') {
   if (currentLang === 'en' && UNIT_EN[type]) return UNIT_EN[type];
   return fallback || type;
@@ -413,6 +576,150 @@ export function unitName(type, fallback = '') {
 export function spellName(key, fallback = '') {
   if (currentLang === 'en' && SPELL_EN[key]) return SPELL_EN[key];
   return fallback || key;
+}
+
+export function spellDesc(key, fallback = '') {
+  if (currentLang === 'en' && SPELL_DESC_EN[key]) return SPELL_DESC_EN[key];
+  return fallback || '';
+}
+
+export function advSpellName(id, fallback = '') {
+  if (currentLang === 'en' && ADV_SPELL_EN[id]?.name) return ADV_SPELL_EN[id].name;
+  return fallback || id;
+}
+
+export function advSpellDesc(id, fallback = '') {
+  if (currentLang === 'en' && ADV_SPELL_EN[id]?.desc) return ADV_SPELL_EN[id].desc;
+  return fallback || '';
+}
+
+export function buildingName(id, fallback = '') {
+  if (currentLang === 'en' && BUILDING_EN[id]?.name) return BUILDING_EN[id].name;
+  return fallback || id;
+}
+
+export function buildingDesc(id, fallback = '') {
+  if (currentLang === 'en' && BUILDING_EN[id]?.desc) return BUILDING_EN[id].desc;
+  return fallback || '';
+}
+
+export function landmarkName(id, fallback = '') {
+  if (currentLang === 'en' && LANDMARK_EN[id]?.name) return LANDMARK_EN[id].name;
+  return fallback || id;
+}
+
+export function landmarkDesc(id, fallback = '') {
+  if (currentLang === 'en' && LANDMARK_EN[id]?.desc) return LANDMARK_EN[id].desc;
+  return fallback || '';
+}
+
+export function artifactName(id, fallback = '') {
+  if (currentLang === 'en' && ARTIFACT_EN[id]?.name) return ARTIFACT_EN[id].name;
+  return fallback || id;
+}
+
+export function artifactDesc(id, fallback = '') {
+  if (currentLang === 'en' && ARTIFACT_EN[id]?.desc) return ARTIFACT_EN[id].desc;
+  return fallback || '';
+}
+
+export function artifactSetName(id, fallback = '') {
+  if (currentLang === 'en' && ARTIFACT_SET_EN[id]?.name) return ARTIFACT_SET_EN[id].name;
+  return fallback || id;
+}
+
+export function artifactSetDesc(id, fallback = '') {
+  if (currentLang === 'en' && ARTIFACT_SET_EN[id]?.desc) return ARTIFACT_SET_EN[id].desc;
+  return fallback || '';
+}
+
+export function mineName(id, fallback = '') {
+  if (currentLang === 'en' && MINE_EN[id]) return MINE_EN[id];
+  return fallback || id;
+}
+
+export function resName(key, fallback = '') {
+  if (currentLang === 'en' && RES_EN[key]) return RES_EN[key];
+  return fallback || key;
+}
+
+export function rarityLabel(rarity, fallback = '') {
+  if (currentLang === 'en' && RARITY_EN[rarity]) return RARITY_EN[rarity];
+  return fallback || rarity;
+}
+
+export function schoolLabel(school, fallback = '') {
+  if (currentLang === 'en' && SCHOOL_EN[school]) return SCHOOL_EN[school];
+  return fallback || school;
+}
+
+export function rankTitle(title) {
+  if (currentLang === 'en' && RANK_EN[title]) return RANK_EN[title];
+  return title || '';
+}
+
+export function heroShortName(hero) {
+  const raw = String(hero?.name || '').split(' · ')[0].trim();
+  if (currentLang === 'en') {
+    if (HERO_NAME_EN[raw]) return HERO_NAME_EN[raw];
+    if (hero?.classId && DICT['cls.' + hero.classId]?.en) return DICT['cls.' + hero.classId].en;
+    return raw || 'Hero';
+  }
+  return raw || '英雄';
+}
+
+export function traitName(id, fallback = '') {
+  if (currentLang === 'en' && TRAIT_EN[id]) return TRAIT_EN[id];
+  return fallback || id;
+}
+
+const BATTLE_TITLE_EN = {
+  '枪兵': 'Pikemen', '精锐枪兵': 'Halberdiers', '弓箭手': 'Archers', '神射手': 'Marksmen',
+  '狮鹫': 'Griffins', '皇家狮鹫': 'Royal Griffins', '剑士': 'Swordsmen', '十字军': 'Crusaders',
+  '骑士': 'Champions', '精英骑士': 'Paladins', '圣殿天使': 'Archangels',
+  '恶狼': 'Dire Wolves', '荒原狼群': 'Dire Wolf Pack', '骷髅兵': 'Skeletons', '兽人': 'Orcs',
+  '幽灵': 'Wraiths', '黑龙': 'Black Dragon', '黑龙巢穴': 'Black Dragon Lair',
+  '暗影堡垒': 'Shadow Fortress', '暗影领主': 'Shadow Lord', '暗影骑士': 'Shadow Knight',
+  '远古失落宝库': 'Ancient Lost Vault', '上古龙之圣殿': 'Ancient Dragon Utopia',
+  '遭遇战': 'Skirmish',
+};
+
+export function battleTitleLabel(title, fallback = '') {
+  const raw = String(title || fallback || '').trim();
+  if (currentLang !== 'en') return raw || fallback;
+  if (BATTLE_TITLE_EN[raw]) return BATTLE_TITLE_EN[raw];
+  let out = raw;
+  for (const [zh, en] of Object.entries(BATTLE_TITLE_EN)) {
+    if (out.includes(zh)) out = out.replaceAll(zh, en);
+  }
+  return /[\u4e00-\u9fff]/.test(out) ? (fallback || 'Skirmish') : out;
+}
+
+export function combatNoteLabel(note) {
+  const s = String(note || '');
+  if (currentLang !== 'en') return s;
+  if (s.includes('夹击包抄')) return 'Flanking +12%';
+  const joustM = s.match(/骑枪冲锋\+(\d+)%/);
+  if (joustM) return `Joust +${joustM[1]}%`;
+  const shM = s.match(/重盾-(\d+)%/);
+  if (shM) return `Arrow Shield -${shM[1]}%`;
+  if (s.includes('天界裁决')) return 'Celestial Smite +25%';
+  if (s.includes('石肤')) return 'Stone Shield -30%';
+  if (s.includes('双重连射')) return 'Double Shot ×2';
+  if (s.includes('十字连斩')) return 'Double Strike ×2';
+  if (s.includes('迅猛撕咬')) return 'Feral Bite ×1.6';
+  if (s.includes('枪阵防御')) return 'Pike Brace +20% DEF';
+  if (s.includes('主城守御')) return 'Fortress +2 DEF';
+  if (s.includes('战魂符文')) return 'Power Rune +20%';
+  if (s.includes('屠龙')) return 'Dragonslayer +25%';
+  if (s.includes('战争宗师破甲')) return 'Grandmaster Pierce +8%';
+  if (s.includes('苍穹统领')) return 'Sky Lord +20%';
+  if (s.includes('林地狙击')) return 'Forest Snipe';
+  if (s.includes('专长增伤')) return 'Hero Specialty';
+  if (s.includes('天界祈祷')) return 'Prayer +2 ATK';
+  if (s.includes('嗜血')) return 'Bloodlust +15%';
+  if (s.includes('兽人狂怒')) return 'Orc Rage +25%';
+  return s;
 }
 
 export function getLang() { return currentLang; }
