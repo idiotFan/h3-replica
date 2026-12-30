@@ -2867,6 +2867,11 @@ export class WorldMap {
       g.userData.shared = true;
       this._mineFlagClothGeo = g;
     }
+    if (!this._lighthouseSeaSweepGeo) {
+      this._lighthouseSeaSweepGeo = new THREE.PlaneGeometry(14.0, 14.0);
+      this._lighthouseSeaSweepGeo.rotateX(-Math.PI / 2);
+      this._lighthouseSeaSweepGeo.userData.shared = true;
+    }
     if (this._prewarmGroup) {
       this.scene.remove(this._prewarmGroup);
       disposeObject3D(this._prewarmGroup);
@@ -2894,6 +2899,7 @@ export class WorldMap {
       this._buoyWoodGeo, this._buoyBrassGeo, this._buoyLanternGeo,
       this._sacredShaftGeo, this._bridgeCurrentGeo, this._magmaFissureGeo,
       this._mineFlagPoleGeo, this._mineFlagFinialGeo, this._mineFlagClothGeo,
+      this._lighthouseSeaSweepGeo,
       this._butterflyWingGeo, this._hawkBodyGeo, this._hawkWingGeo,
       this.stars?.geometry, this._roadLampPoolMesh?.geometry, this._roadLampHaloMesh?.geometry,
       ...(this._cloudShadows || []).map(cs => cs.mesh.geometry),
@@ -8446,6 +8452,8 @@ export class WorldMap {
         lanternHalo.scale.setScalar(1.45);
         hub.add(lanternHalo);
         const sweepSprites = [];
+        let seaSweep = null;
+        let seaSweepMat = null;
         if (lk === 'lighthouse') {
           for (const dir of [-1, 1]) {
             const pMat = new THREE.SpriteMaterial({
@@ -8463,8 +8471,88 @@ export class WorldMap {
             hub.add(plume);
             sweepSprites.push(plume);
           }
+          // Wave 30：黄昏/夜间海岸灯塔双束海面柔光扫射倒影（100% 复用预热共享 _lighthouseSeaSweepGeo -> geoΔ=0, texΔ=0，严格仅在海面一侧及黄昏/夜间显露并随迷雾隐藏）
+          if (!this._lighthouseSeaSweepGeo) this._prewarmSharedEffectGeos();
+          let sxSum = 0, szSum = 0;
+          for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) {
+            if (!dx && !dy) continue;
+            const nx = x + dx, ny = y + dy;
+            if (!this.inBounds(nx, ny) || this.type?.[nx]?.[ny] === 'water') {
+              const wgt = 1 / Math.hypot(dx, dy);
+              sxSum += dx * wgt;
+              szSum += dy * wgt;
+            }
+          }
+          const sLen = Math.hypot(sxSum, szSum) || 1;
+          const seaDir = new THREE.Vector2(sxSum / sLen, szSum / sLen);
+          const lhW = this.tileWorld(x, y);
+          seaSweepMat = new THREE.ShaderMaterial({
+            transparent: true,
+            depthTest: true,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+            blending: THREE.AdditiveBlending,
+            polygonOffset: true,
+            polygonOffsetFactor: -2,
+            polygonOffsetUnits: -2,
+            uniforms: {
+              uTime: { value: 0 },
+              uOpacity: { value: 0 },
+              uLighthouseXZ: { value: new THREE.Vector2(lhW.x, lhW.z) },
+              uSeaDir: { value: seaDir },
+            },
+            vertexShader: /* glsl */`
+              varying vec2 vLocalXZ;
+              varying vec2 vWorldXZ;
+              void main() {
+                vLocalXZ = position.xz;
+                vec4 wp = modelMatrix * vec4(position, 1.0);
+                vWorldXZ = wp.xz;
+                gl_Position = projectionMatrix * viewMatrix * wp;
+              }
+            `,
+            fragmentShader: /* glsl */`
+              uniform float uTime;
+              uniform float uOpacity;
+              uniform vec2 uLighthouseXZ;
+              uniform vec2 uSeaDir;
+              varying vec2 vLocalXZ;
+              varying vec2 vWorldXZ;
+              void main() {
+                if (uOpacity <= 0.006) discard;
+                float r = length(vLocalXZ);
+                if (r < 1.10 || r > 6.85) discard;
+                // 严格软裁剪至邻海方向一侧，绝不向陆地泛出刺眼光斑
+                vec2 wRel = vWorldXZ - uLighthouseXZ;
+                float seaDot = dot(normalize(wRel + vec2(1e-5)), uSeaDir);
+                float seaMask = smoothstep(-0.08, 0.42, seaDot);
+                if (seaMask <= 0.01) discard;
+                // 与灯塔顶部 ±X 双灯束精确同相的锥形海面扫射倒影
+                float absX = abs(vLocalXZ.x);
+                float absZ = abs(vLocalXZ.y);
+                float coneWidth = 0.24 + r * 0.26;
+                float beamCore = exp(-pow(absZ / coneWidth, 2.0)) * smoothstep(0.35, 1.35, absX);
+                float radialEnv = smoothstep(1.10, 2.15, r) * (1.0 - smoothstep(4.2, 6.85, r));
+                // 海浪波峰闪烁细纹
+                float waveGlint = 0.68 + 0.32 * (0.5 + 0.5 * sin(r * 4.8 - uTime * 3.2)) * (0.55 + 0.45 * sin(absZ * 7.5 + uTime * 2.1));
+                float a = clamp(beamCore * radialEnv * seaMask * waveGlint * uOpacity, 0.0, 0.62);
+                if (a <= 0.008) discard;
+                vec3 warmIvory = vec3(1.00, 0.92, 0.66);
+                vec3 amberGold = vec3(0.98, 0.74, 0.30);
+                vec3 col = mix(warmIvory, amberGold, smoothstep(1.5, 5.8, r));
+                gl_FragColor = vec4(col, a);
+              }
+            `,
+          });
+          seaSweep = new THREE.Mesh(this._lighthouseSeaSweepGeo, seaSweepMat);
+          seaSweep.position.set(0, -0.47 - lhW.y, 0);
+          seaSweep.receiveShadow = false;
+          seaSweep.castShadow = false;
+          seaSweep.renderOrder = 3;
+          seaSweep.visible = false;
+          mesh.add(seaSweep);
         }
-        mesh.userData.lighthouseFx = { kind: lk, hub, beamMats, lanternHalo, sweepSprites };
+        mesh.userData.lighthouseFx = { kind: lk, hub, beamMats, lanternHalo, sweepSprites, seaSweep, seaSweepMat };
       }
       labelText = data.landmark === 'grail_site' ? '★ 传说圣杯 ★' : lm.name;
       labelY = data.landmark === 'tower' || data.landmark === 'obelisk' ? 3.2 : (data.landmark === 'dragon_utopia' ? 3.05 : (data.landmark === 'library' ? 2.95 : 2.45));
@@ -9203,6 +9291,7 @@ export class WorldMap {
       '_buoyWoodGeo', '_buoyBrassGeo', '_buoyLanternGeo',
       '_sacredShaftGeo', '_bridgeCurrentGeo', '_magmaFissureGeo',
       '_mineFlagPoleGeo', '_mineFlagFinialGeo', '_mineFlagClothGeo',
+      '_lighthouseSeaSweepGeo',
     ]) {
       if (this[k]) { this[k].dispose(); this[k] = null; }
     }
@@ -9229,6 +9318,10 @@ export class WorldMap {
     this._portalSparkEmitters = null;
     this._heroCompassReady = true;
     this._heroCompassReadyMix = 1;
+    this._weekEventKey = 'default';
+    this._weekTintDayHex = null;
+    this._weekTintNightHex = null;
+    this._weekTintTheme = 'default';
     this._sacredLightShafts = null;
     this._capturePool = [];
     this._captureCursor = 0;
@@ -10250,7 +10343,53 @@ export class WorldMap {
           if (showPlume) fx.sweepSprites[si].material.opacity = plumeOp;
         }
       }
+      if (fx.seaSweep && fx.seaSweepMat) {
+        const showSea = dusk > 0.05;
+        fx.seaSweep.visible = showSea;
+        if (showSea) {
+          fx.seaSweep.position.y = (-0.47) - o.mesh.position.y;
+          fx.seaSweep.rotation.y = fx.hub.rotation.y;
+          fx.seaSweepMat.uniforms.uTime.value = this.time;
+          fx.seaSweepMat.uniforms.uOpacity.value = clamp(dusk * 0.56 * pulse, 0, 0.62);
+        } else {
+          fx.seaSweepMat.uniforms.uOpacity.value = 0;
+        }
+      }
     }
+  }
+
+  /** Wave 30：每周星象主题联动大地图白昼花粉与夜间萤火虫微光色温（黄金庆典 / 圣光天蓝 / 巨龙赤琥珀 / 默认翠金；严守陆地约束 waterPollenLeak=0 与 geoΔ=0, texΔ=0） */
+  setWeekEventTint(eventKey = 'default') {
+    const raw = String(eventKey || 'default').toLowerCase().trim();
+    const scBiome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
+    let theme = 'default';
+    let dayHex = scBiome === 'ashen' ? 0xfdba74 : (scBiome === 'highland' ? 0xe0f2fe : (this.scenario === 'skirmish' ? 0xe4f59a : 0xffe899));
+    let nightHex = scBiome === 'ashen' ? 0xff9f38 : 0xcbf976;
+    if (raw === 'harvest' || raw === 'fortune' || raw === 'alchemy' || raw === 'festival' || raw === 'gold' || raw === 'blitz_wealth') {
+      theme = 'festival';
+      dayHex = 0xffe066;
+      nightHex = 0xfde047;
+    } else if (raw === 'archangel' || raw === 'angel' || raw === 'arcane' || raw === 'arcane_surge' || raw === 'celestial') {
+      theme = 'celestial';
+      dayHex = 0xbae6fd;
+      nightHex = 0x7dd3fc;
+    } else if (raw === 'dragon' || raw === 'dragon_fury' || raw === 'fire' || raw === 'valor' || raw === 'crimson') {
+      theme = 'dragon';
+      dayHex = 0xffb088;
+      nightHex = 0xfb923c;
+    }
+    this._weekEventKey = raw || 'default';
+    this._weekTintTheme = theme;
+    this._weekTintDayHex = dayHex;
+    this._weekTintNightHex = nightHex;
+    if (this.fireflies?.material?.uniforms) {
+      this.fireflies.material.uniforms.uDayCol.value.setHex(dayHex);
+      this.fireflies.material.uniforms.uNightCol.value.setHex(nightHex);
+    }
+    if (this.weatherPoints?.material && this.weatherMode === 'pollen') {
+      this.weatherPoints.material.color.setHex(dayHex);
+    }
+    return { key: this._weekEventKey, theme, dayHex, nightHex };
   }
   /** 标题全景展示模式：在开始画面隐藏迷雾并露出植被与建筑，正式开局后立即恢复迷雾 */
   setShowcaseMode(on) {
@@ -11542,8 +11681,9 @@ export class WorldMap {
         mat.opacity = THREE.MathUtils.lerp(mat.opacity, 0.62 * (1 - nightAmt * 0.36), lerpK);
         mat.blending = THREE.NormalBlending;
       } else {
-        // 经典/迅捷谷地白昼暖阳微尘：经典暖金 vs 迅捷翠金，夜间强衰减防海面泛白
-        _PARTICLE_COL_TARGET.setHex(this.scenario === 'skirmish' ? 0xe4f59a : 0xffe899);
+        // 经典/迅捷谷地白昼暖阳微尘：支持 Wave 30 每周星象微光色温，夜间强衰减防海面泛白
+        const pollenHex = this._weekTintDayHex ?? (this.scenario === 'skirmish' ? 0xe4f59a : 0xffe899);
+        _PARTICLE_COL_TARGET.setHex(pollenHex);
         mat.size = THREE.MathUtils.lerp(mat.size, 0.26, lerpK);
         mat.opacity = THREE.MathUtils.lerp(mat.opacity, 0.44 * pollenNightScale, Math.min(1, dt * 6.5));
         mat.blending = THREE.AdditiveBlending;
@@ -11978,6 +12118,11 @@ export class WorldMap {
         if (o.mesh.userData.beaconSpin && o.mesh.visible) {
           const spinSpd = o.data?.landmark === 'lighthouse' ? 0.78 : 0.95;
           o.mesh.userData.beaconSpin.rotation.y += dt * spinSpd;
+          const lfx = o.mesh.userData.lighthouseFx;
+          if (lfx?.seaSweep && lfx.seaSweep.visible) {
+            lfx.seaSweep.rotation.y = o.mesh.userData.beaconSpin.rotation.y;
+            if (lfx.seaSweepMat?.uniforms?.uTime) lfx.seaSweepMat.uniforms.uTime.value = this.time;
+          }
         }
         if (o.mesh.userData.floatGem) {
           o.mesh.userData.floatGem.rotation.y += dt * 1.8;
