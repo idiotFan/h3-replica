@@ -11,7 +11,7 @@ export function makeDetailTexture(repeat = 48) {
   const cv = document.createElement('canvas');
   cv.width = cv.height = S;
   const ctx = cv.getContext('2d');
-  ctx.fillStyle = '#ebe9e1';
+  ctx.fillStyle = '#f6f5f0';
   ctx.fillRect(0, 0, S, S);
   // 1) 多尺度手绘水彩斑块（完整 3×3 环面包裹含四角接缝，彻底消除近景平铺接痕）
   let seed = 1337;
@@ -90,6 +90,7 @@ export function makeDetailTexture(repeat = 48) {
     }, x, y, r + 2);
   }
   const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeat, repeat);
   tex.anisotropy = 4;
@@ -108,14 +109,14 @@ export function makeHexTileTexture(biome = null) {
   cv.width = cv.height = S;
   const ctx = cv.getContext('2d');
 
-  // 保持高明度中性暖白底（均值 ~0.91），确保草地/古林/焦土/火山/攻城五大地貌底色与移动/攻击/AoE 战术高亮100%鲜明可读
+  // 保持高明度中性暖白底（sRGB 校准等效线性 ~0.91），确保草地/古林/焦土/火山/攻城五大地貌底色与移动/攻击/AoE 战术高亮100%鲜明可读
   const biomeTint = {
-    grass:  ['#eeede3', 'rgba(222,238,206,0.22)', 'rgba(154,174,140,0.18)', 'rgba(255,252,234,0.58)'],
-    forest: ['#e8ebe2', 'rgba(206,228,196,0.24)', 'rgba(136,158,132,0.20)', 'rgba(248,252,238,0.54)'],
-    waste:  ['#f0eadc', 'rgba(246,230,196,0.24)', 'rgba(182,160,130,0.20)', 'rgba(255,248,224,0.58)'],
-    dragon: ['#e5e2e6', 'rgba(216,198,200,0.18)', 'rgba(132,118,128,0.22)', 'rgba(255,232,208,0.52)'],
-    siege:  ['#edeae1', 'rgba(244,238,224,0.24)', 'rgba(154,146,134,0.22)', 'rgba(255,250,232,0.62)'],
-  }[biome] || ['#eeece4', 'rgba(250,247,236,0.22)', 'rgba(162,158,146,0.18)', 'rgba(255,253,240,0.60)'];
+    grass:  ['#f7f6f1', 'rgba(222,238,206,0.24)', 'rgba(164,182,150,0.18)', 'rgba(255,252,234,0.60)'],
+    forest: ['#f3f5ef', 'rgba(208,230,198,0.26)', 'rgba(148,170,144,0.20)', 'rgba(248,252,238,0.56)'],
+    waste:  ['#f8f5ec', 'rgba(248,234,202,0.26)', 'rgba(190,170,140,0.20)', 'rgba(255,248,224,0.60)'],
+    dragon: ['#f2f0f3', 'rgba(222,206,208,0.20)', 'rgba(146,132,142,0.22)', 'rgba(255,234,212,0.54)'],
+    siege:  ['#f6f4ee', 'rgba(246,240,228,0.26)', 'rgba(166,158,146,0.22)', 'rgba(255,250,232,0.64)'],
+  }[biome] || ['#f7f5f0', 'rgba(250,247,236,0.24)', 'rgba(172,168,156,0.18)', 'rgba(255,253,240,0.62)'];
 
   ctx.fillStyle = biomeTint[0];
   ctx.fillRect(0, 0, S, S);
@@ -285,7 +286,8 @@ export function makeHexTileTexture(biome = null) {
   ctx.fillRect(0, 0, S, S);
 
   const tex = new THREE.CanvasTexture(cv);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.repeat.set(0.5, 0.5);
   tex.offset.set(0.5, 0.5);
   tex.anisotropy = 4;
@@ -420,6 +422,7 @@ export function makeSoftParticleTexture() {
   }
   ctx.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.userData.shared = true;
   _SHARED_TEX_CACHE.set('soft_particle', tex);
@@ -440,14 +443,15 @@ export function makeWaterTexture() {
     const y0 = row * 32 + 16;
     ctx.strokeStyle = row % 2 === 0 ? 'rgba(204,234,255,0.30)' : 'rgba(182,224,252,0.24)';
     ctx.beginPath();
-    for (let x = 0; x <= S; x += 4) {
+    for (let x = -8; x <= S + 8; x += 4) {
       const t = (x / S) * Math.PI * 2;
       const y = y0 + Math.sin(t * 3 + row * 0.92) * 4.4 + Math.sin(t * 6 - row * 1.35) * 1.25;
-      x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      x === -8 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
     }
     ctx.stroke();
   }
   const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(10, 10);
   tex.anisotropy = 4;

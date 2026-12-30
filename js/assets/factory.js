@@ -44,14 +44,15 @@ function getContactShadowAssets() {
     cv.width = cv.height = 64;
     const ctx = cv.getContext('2d');
     const g = ctx.createRadialGradient(32, 32, 3, 32, 32, 31);
-    g.addColorStop(0, 'rgba(6,10,18,0.58)');
-    g.addColorStop(0.55, 'rgba(6,10,18,0.28)');
-    g.addColorStop(1, 'rgba(6,10,18,0)');
+    g.addColorStop(0, 'rgba(26,36,52,0.52)');
+    g.addColorStop(0.55, 'rgba(26,36,52,0.24)');
+    g.addColorStop(1, 'rgba(26,36,52,0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 64, 64);
     _contactShadowTex = new THREE.CanvasTexture(cv);
+    _contactShadowTex.colorSpace = THREE.SRGBColorSpace;
     _contactShadowTex.wrapS = _contactShadowTex.wrapT = THREE.ClampToEdgeWrapping;
-    _contactShadowTex.anisotropy = 2;
+    _contactShadowTex.anisotropy = 4;
     _contactShadowTex.userData.shared = true;
   }
   return { geo: _contactShadowGeo, tex: _contactShadowTex };
@@ -130,6 +131,20 @@ function sanitizeGeometryNormals(root) {
     }
     if (!geo.userData) geo.userData = {};
     geo.userData._normalsSanitized = true;
+  });
+}
+
+const ANISO_SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'bumpMap', 'aoMap', 'alphaMap'];
+function ensureTextureAnisotropy(root) {
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    for (const m of matsOf(o)) {
+      if (!m) continue;
+      for (let i = 0; i < ANISO_SLOTS.length; i++) {
+        const t = m[ANISO_SLOTS[i]];
+        if (t && t.isTexture && (t.anisotropy || 1) < 4) t.anisotropy = 4;
+      }
+    }
   });
 }
 
@@ -274,7 +289,7 @@ const UNIT_PBR_BALANCE = {
   pikeman:     { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x17181c, metalMin: 0.20, metalMax: 0.28, roughMin: 0.44, roughMax: 0.64 },
   griffin:     { boost: 1.14, liftHex: 0x4e4434, liftAmt: 0.06, emissiveHex: 0x201e1c, metalMin: 0.14, metalMax: 0.24, roughMin: 0.48, roughMax: 0.65 },
   swordsman:   { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x17181c, metalMin: 0.20, metalMax: 0.28, roughMin: 0.44, roughMax: 0.64 },
-  champion:    { boost: 1.08, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x18191e, metalMin: 0.22, metalMax: 0.28, roughMin: 0.40, roughMax: 0.62 },
+  champion:    { boost: 1.11, liftHex: 0x4c5468, liftAmt: 0.05, emissiveHex: 0x1d2028, metalMin: 0.22, metalMax: 0.28, roughMin: 0.40, roughMax: 0.62 },
   skeleton:    { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x18181a, metalMin: 0.12, metalMax: 0.20, roughMin: 0.54, roughMax: 0.70 },
   hero_player: { boost: 1.12, liftHex: 0x4c5c76, liftAmt: 0.06, emissiveHex: 0x191c24, metalMin: 0.20, metalMax: 0.28, roughMin: 0.40, roughMax: 0.62 },
   ghost:       { boost: 1.04, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x000000, metalMin: 0.06, metalMax: 0.16, roughMin: 0.38, roughMax: 0.56 },
@@ -655,6 +670,7 @@ function finalize(root, def, side, rigKey = null) {
   }
   if (def?.rotY) root.rotation.y += def.rotY;   // 朝向修正（glb 默认朝向 → 项目 -Y 前方）
   sanitizeGeometryNormals(root);
+  ensureTextureAnisotropy(root);
   if (single && !root.userData.skipSingleNorm) normalizeSingleMeshMaterial(root);
   if (side !== undefined && !root.userData.skipTeamTint) {
     applyTeamColor(root, side, def, single);
