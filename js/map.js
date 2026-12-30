@@ -30,6 +30,7 @@ const _UP_AXIS = new THREE.Vector3(0, 1, 0);
 const _TMP_QUAT = new THREE.Quaternion();
 const _TMP_VEC = new THREE.Vector3();
 const _PARTICLE_COL_TARGET = new THREE.Color();
+const _CLICK_CORE_WHITE = new THREE.Color(0xffffff);
 const _BOAT_DUMMY = new THREE.Object3D();
 
 // ---------- Wave 5 风格化奇幻植被 / 驿道 / 飞鹰程序化雕塑几何辅助 ----------
@@ -944,6 +945,10 @@ export class WorldMap {
     this.shoreTex = null;
     this.playerHeroes = [];          // 多英雄列表：[{ id, name, x, y, movePoints, moveMax, mesh }]
     this.activeHeroIdx = 0;
+    this.citadelDoves = [];          // Wave 19：盘旋于我方大城堡尖塔上空的 4 只雪白信鸽
+    this._clickRipplePool = [];      // Wave 19：零分配预热池化战术点击地面涟漪
+    this._clickRippleCursor = 0;
+    this._lastClickRipple = null;
   }
   // 视野半径（受移动力影响，骑靴/后勤学也间接提升探索）
   get sightRadius() { return Math.max(4, Math.round(DIFF.moveMax / 3) + 2); }
@@ -1014,6 +1019,7 @@ export class WorldMap {
     this.buildAtmosphere();
     this._prewarmSharedEffectGeos();
     this._initStepRingPool();
+    this._initClickRipplePool();
     if (saved) {
       if (saved.scenario) this.scenario = saved.scenario;
       if (saved.mapSeed !== undefined) this.mapSeed = saved.mapSeed;
@@ -1043,6 +1049,7 @@ export class WorldMap {
     this.buildHarborSailboats();
     this.buildHorizonCaravels();
     this.buildCoastalSeagulls();
+    this.buildCitadelDoves();
     this.buildRoadCauseways();
     this.buildRegionalWaystones();
     this.buildCrossroadsMilestones();
@@ -2546,6 +2553,53 @@ export class WorldMap {
     }
   }
 
+  /** Wave 19：预分配战术地面点击反馈波纹对象池（100% 复用预热共享 _readyRingGeo + _rippleInnerGeo -> +0/+0 GPU 增量） */
+  _initClickRipplePool() {
+    this._clickRipplePool = [];
+    this._clickRippleCursor = 0;
+    if (!this._readyRingGeo || !this._rippleInnerGeo) this._prewarmSharedEffectGeos();
+    for (let i = 0; i < 4; i++) {
+      const grp = new THREE.Group();
+      const outerMat = new THREE.MeshBasicMaterial({
+        color: 0x4ade80,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        depthTest: true,
+        blending: THREE.AdditiveBlending,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+      // _readyRingGeo 已在 _prewarmSharedEffectGeos 中 rotateX(-PI/2) 贴平 XZ 地面
+      const outer = new THREE.Mesh(this._readyRingGeo, outerMat);
+      outer.renderOrder = 10;
+
+      const innerMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        depthTest: true,
+        blending: THREE.AdditiveBlending,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+      const inner = new THREE.Mesh(this._rippleInnerGeo, innerMat);
+      inner.rotation.x = -Math.PI / 2;
+      inner.position.y = 0.015;
+      inner.renderOrder = 11;
+
+      grp.add(outer, inner);
+      grp.visible = false;
+      this.scene.add(grp);
+      this._clickRipplePool.push({ grp, outer, inner, outerMat, innerMat, life: 0, maxLife: 0.50 });
+    }
+  }
+
   /** Wave 9/18：在英雄踏步地块发射贴合地形坡面的轻盈金色步尘光环（皇家石板驿道自动呈现金象牙疾行光辉双环，零 GPU 分配） */
   spawnStepRing(tx, ty) {
     if (!this._stepRingPool || !this._stepRingPool.length || !this.inBounds(tx, ty)) return;
@@ -3018,6 +3072,34 @@ export class WorldMap {
         disposeObject3D(grp);
       },
     });
+  }
+
+  /** Wave 19：AAA RTS 战术地面点击确认涟漪（全复用预热共享 _readyRingGeo / _rippleInnerGeo 池 -> fxGeoΔ=0, fxTexΔ=0，按 walk/interact/combat 意图着色且严守迷雾边界） */
+  spawnClickRipple(gx, gy, intent = 'walk') {
+    if (!this.inBounds(gx, gy) || !this.scene) return false;
+    const isWater = this.type?.[gx]?.[gy] === 'water';
+    if (!this.showcaseMode && this.explored && !(this.explored[gx]?.[gy]) && !isWater) return false;
+    if (!this._clickRipplePool || !this._clickRipplePool.length) this._initClickRipplePool();
+    const colHex = intent === 'combat'
+      ? 0xef4444
+      : intent === 'interact'
+        ? 0xfde047
+        : (typeof intent === 'number' ? intent : 0x4ade80);
+    const intentName = intent === 'combat' ? 'combat' : (intent === 'interact' ? 'interact' : 'walk');
+    const slot = this._clickRipplePool[this._clickRippleCursor++ % this._clickRipplePool.length];
+    const w = this.tileWorld(gx, gy);
+    slot.grp.position.set(w.x, w.y + 0.10, w.z);
+    slot.outerMat.color.setHex(colHex);
+    slot.innerMat.color.setHex(colHex).lerp(_CLICK_CORE_WHITE, 0.48);
+    slot.outerMat.opacity = 0.92;
+    slot.innerMat.opacity = 0.86;
+    slot.outer.scale.setScalar(0.42);
+    slot.inner.scale.setScalar(1.08);
+    slot.maxLife = 0.50;
+    slot.life = slot.maxLife;
+    slot.grp.visible = true;
+    this._lastClickRipple = { x: gx, y: gy, intent: intentName, color: colHex };
+    return true;
   }
 
   buildVegetation() {
@@ -4713,25 +4795,99 @@ export class WorldMap {
     }
   }
 
-  /** Wave 8：单批次复用池化烟囱与矿炉升腾炊烟系统（约 60 枚柔光粒子，严格受战争迷雾遮蔽，零每帧分配与显存泄漏） */
+  /** Wave 19：盘旋于我方大城堡蓝金尖塔上空的 4 只雪白信鸽（白昼/金黄黄昏优雅绕塔滑翔，入夜平稳落巢隐匿，100% 复用预热共享飞鸟几何体 -> +0 GPU 增量，严守迷雾门控） */
+  buildCitadelDoves() {
+    this.citadelDoves = [];
+    if (!this.castlePos) return;
+    if (!this._seagullBodyGeo || !this._seagullWingGeo) this._prewarmSharedEffectGeos();
+    const isAshen = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome === 'ashen';
+    this._doveBodyMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0xf2ece4 : 0xffffff,
+      emissive: isAshen ? 0xffe8cc : 0xfff8e7,
+      emissiveIntensity: 0.14,
+      roughness: 0.72,
+      metalness: 0.0,
+      envMapIntensity: 0.34,
+      side: THREE.DoubleSide,
+    });
+    this._doveWingMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0xe7dfd5 : 0xf6f3ea,
+      emissive: isAshen ? 0xfde6c4 : 0xfef3c7,
+      emissiveIntensity: 0.10,
+      roughness: 0.76,
+      metalness: 0.0,
+      envMapIntensity: 0.32,
+      side: THREE.DoubleSide,
+    });
+
+    const cw = this.tileWorld(this.castlePos.x, this.castlePos.y);
+    const orbitConfigs = [
+      { rx: 2.15, rz: 1.95, hOff: 4.55, ph: 0.25, sp: 0.56, dir: 1,  scale: 0.62, flapFreq: 7.4, glideOff: 0.4 },
+      { rx: 2.55, rz: 2.25, hOff: 5.05, ph: 1.85, sp: 0.50, dir: 1,  scale: 0.58, flapFreq: 7.9, glideOff: 2.1 },
+      { rx: 2.85, rz: 2.50, hOff: 5.45, ph: 3.55, sp: 0.46, dir: -1, scale: 0.64, flapFreq: 7.1, glideOff: 3.8 },
+      { rx: 2.30, rz: 2.05, hOff: 4.80, ph: 5.05, sp: 0.53, dir: 1,  scale: 0.56, flapFreq: 8.2, glideOff: 5.2 },
+    ];
+
+    for (const cfg of orbitConfigs) {
+      const dg = new THREE.Group();
+      dg.rotation.order = 'YXZ';
+      const body = new THREE.Mesh(this._seagullBodyGeo, this._doveBodyMat);
+      const wingRGrp = new THREE.Group();
+      wingRGrp.position.set(0.022, 0.01, 0.02);
+      wingRGrp.add(new THREE.Mesh(this._seagullWingGeo, this._doveWingMat));
+      const wingLGrp = new THREE.Group();
+      wingLGrp.position.set(-0.022, 0.01, 0.02);
+      wingLGrp.scale.x = -1;
+      wingLGrp.add(new THREE.Mesh(this._seagullWingGeo, this._doveWingMat));
+      dg.add(body, wingRGrp, wingLGrp);
+      dg.scale.setScalar(cfg.scale);
+      dg.userData = {
+        w1: wingLGrp,
+        w2: wingRGrp,
+        tx: this.castlePos.x,
+        ty: this.castlePos.y,
+        cx: cw.x,
+        cz: cw.z,
+        baseY: cw.y,
+        rx: cfg.rx,
+        rz: cfg.rz,
+        hOff: cfg.hOff,
+        ph: cfg.ph,
+        sp: cfg.sp,
+        dir: cfg.dir,
+        baseScale: cfg.scale,
+        flapFreq: cfg.flapFreq,
+        glideOffset: cfg.glideOff,
+      };
+      dg.visible = false;
+      this.scene.add(dg);
+      this.citadelDoves.push(dg);
+    }
+  }
+
+  /** Wave 8/19：单批次复用池化烟囱与矿炉升腾炊烟系统（含先知小屋 seer_hut 与弓箭手营房 dwelling_archer 农舍炊烟，严格受战争迷雾遮蔽，零每帧分配与显存泄漏） */
   buildSmokeWisps() {
     const emitters = [];
     for (const o of this.objects.values()) {
       const w = this.tileWorld(o.x, o.y);
       if (o.kind === 'castle') {
-        emitters.push({ tx: o.x, ty: o.y, x: w.x + 0.72, y: w.y + 3.45, z: w.z - 0.36, riseH: 2.55, r: 0.95, g: 0.92, b: 0.88, maxAlpha: 0.50 });
+        emitters.push({ tx: o.x, ty: o.y, x: w.x + 0.72, y: w.y + 3.45, z: w.z - 0.36, riseH: 2.55, r: 0.95, g: 0.92, b: 0.88, maxAlpha: 0.50, kind: 'castle' });
       } else if (o.kind === 'enemyCastle') {
-        emitters.push({ tx: o.x, ty: o.y, x: w.x + 0.64, y: w.y + 3.65, z: w.z - 0.32, riseH: 2.85, r: 0.48, g: 0.42, b: 0.46, maxAlpha: 0.54 });
+        emitters.push({ tx: o.x, ty: o.y, x: w.x + 0.64, y: w.y + 3.65, z: w.z - 0.32, riseH: 2.85, r: 0.48, g: 0.42, b: 0.46, maxAlpha: 0.54, kind: 'enemyCastle' });
       } else if (o.kind === 'landmark' && o.data?.landmark === 'witch_hut') {
-        emitters.push({ tx: o.x, ty: o.y, x: w.x + 0.34, y: w.y + 1.94, z: w.z - 0.18, riseH: 2.20, r: 0.84, g: 0.92, b: 0.84, maxAlpha: 0.48 });
+        emitters.push({ tx: o.x, ty: o.y, x: w.x + 0.34, y: w.y + 1.94, z: w.z - 0.18, riseH: 2.20, r: 0.84, g: 0.92, b: 0.84, maxAlpha: 0.48, kind: 'witch_hut' });
+      } else if (o.kind === 'landmark' && o.data?.landmark === 'seer_hut') {
+        emitters.push({ tx: o.x, ty: o.y, x: w.x - 0.36, y: w.y + 1.72, z: w.z - 0.34, riseH: 2.15, r: 0.90, g: 0.95, b: 0.90, maxAlpha: 0.46, kind: 'seer_hut' });
+      } else if (o.kind === 'landmark' && o.data?.landmark === 'dwelling_archer') {
+        emitters.push({ tx: o.x, ty: o.y, x: w.x - 0.44, y: w.y + 1.62, z: w.z - 0.34, riseH: 2.10, r: 0.94, g: 0.91, b: 0.85, maxAlpha: 0.46, kind: 'dwelling_archer' });
       } else if (o.kind === 'mine' && (o.data?.mine === 'ore' || o.data?.mine === 'sawmill')) {
-        emitters.push({ tx: o.x, ty: o.y, x: w.x + 0.28, y: w.y + 1.56, z: w.z - 0.12, riseH: 2.00, r: 0.88, g: 0.84, b: 0.80, maxAlpha: 0.46 });
+        emitters.push({ tx: o.x, ty: o.y, x: w.x + 0.28, y: w.y + 1.56, z: w.z - 0.12, riseH: 2.00, r: 0.88, g: 0.84, b: 0.80, maxAlpha: 0.46, kind: o.data.mine });
       }
     }
     this._smokeEmitters = emitters;
     if (!emitters.length) { this._smokePoints = null; return; }
 
-    const N = 60;
+    const N = 72;
     const pos = new Float32Array(N * 3);
     const col = new Float32Array(N * 3);
     const size = new Float32Array(N);
@@ -7359,12 +7515,17 @@ export class WorldMap {
     this._sunShadowStrength = 0;
     this._stepRingPool = [];
     this._stepRingCursor = 0;
+    this._clickRipplePool = [];
+    this._clickRippleCursor = 0;
+    this._lastClickRipple = null;
     this._prewarmGroup = null;
     this._hawkBodyMat = null;
     this._hawkWingMat = null;
     this._seagullBodyMat = null;
     this._seagullWingMat = null;
     this._seagullTipMat = null;
+    this._doveBodyMat = null;
+    this._doveWingMat = null;
     for (const mk of ['_pathMatDay1', '_pathMatDay2', '_pathMatDay3', '_pathMatAmbush']) {
       if (this[mk]) { this[mk].dispose(); this[mk] = null; }
     }
@@ -7412,6 +7573,7 @@ export class WorldMap {
     this.birds = [];
     this.hawks = [];
     this.seagulls = [];
+    this.citadelDoves = [];
     this.butterflies = [];
     this.dustPool = [];
     this.lampMats = [];
@@ -8480,7 +8642,7 @@ export class WorldMap {
     if (this.moving || this.enemyTurn) return;
     const obj = this.objects.get(key(x, y));
     if (obj && (obj.kind === 'monster' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle')) {
-      this.spawnMoveRipple(x, y, 0xf87171);
+      this.spawnClickRipple(x, y, 'combat');
       if (this.adjacentTo(obj)) { this.clearUndo(); this.events.onEncounter(obj); return; }
       const t = this.bestAdjacentTile(obj);
       if (!t) { this.events.toast('无法接近目标', 'warn'); return; }
@@ -8489,7 +8651,7 @@ export class WorldMap {
       return;
     }
     if (obj && obj.kind === 'castle') {
-      this.spawnMoveRipple(x, y, 0x60a5fa);
+      this.spawnClickRipple(x, y, 'interact');
       if (this.adjacentTo(obj)) { this.events.onCastle(obj); return; }
       const t = this.bestAdjacentTile(obj);
       if (!t) { this.events.toast('无法接近城堡', 'warn'); return; }
@@ -8498,14 +8660,14 @@ export class WorldMap {
       return;
     }
     if (obj && obj.kind === 'landmark' && x === this.hero.x && y === this.hero.y) {
-      this.spawnMoveRipple(x, y, 0x60a5fa);
+      this.spawnClickRipple(x, y, 'interact');
       this.events.onLandmark?.(obj);
       return;
     }
     // 点击另一位我方英雄：若相邻立即打开双英雄交接面板，否则先靠近
     const otherHeroIdx = this.playerHeroes.findIndex((ph, idx) => idx !== this.activeHeroIdx && ph.x === x && ph.y === y);
     if (otherHeroIdx >= 0) {
-      this.spawnMoveRipple(x, y, 0x60a5fa);
+      this.spawnClickRipple(x, y, 'interact');
       const other = this.playerHeroes[otherHeroIdx];
       if (Math.max(Math.abs(this.hero.x - other.x), Math.abs(this.hero.y - other.y)) <= 1) {
         this.events.onHeroMeet?.(otherHeroIdx);
@@ -8521,7 +8683,7 @@ export class WorldMap {
     if (!this.passable(x, y)) { this.events.toast('此处无法通行', 'warn'); return; }
     const p = this.findPath(this.hero.x, this.hero.y, x, y);
     if (p) {
-      this.spawnMoveRipple(x, y, obj ? 0x60a5fa : 0x4ade80);
+      this.spawnClickRipple(x, y, obj ? 'interact' : 'walk');
       this.walk(p);
     }
   }
@@ -9268,6 +9430,42 @@ export class WorldMap {
         u.w2.rotation.z = flap;
       }
     }
+    // 昼夜相位（复用供大城堡信鸽、环境微粒与各微粒池共享）
+    const phDay = (((this.dayTime || 0) / DAY_LEN) % 1 + 1) % 1;
+    // Wave 19：大城堡蓝金尖塔盘旋白鸽（白昼与金黄黄昏优雅盘旋，入夜 0.82..0.88 平滑栖息隐匿，严守迷雾门控且零每帧分配）
+    if (this.citadelDoves && this.citadelDoves.length) {
+      const doveNight = (phDay < 0.16 || phDay > 0.88)
+        ? 1
+        : (phDay < 0.22 ? (0.22 - phDay) / 0.06 : (phDay > 0.82 ? (phDay - 0.82) / 0.06 : 0));
+      const activeK = clamp(1 - doveNight, 0, 1);
+      for (const dv of this.citadelDoves) {
+        const u = dv.userData;
+        const expl = this.showcaseMode || !this.explored || !!(this.explored[u.tx]?.[u.ty]);
+        if (!expl || activeK <= 0.02) {
+          dv.visible = false;
+          continue;
+        }
+        dv.visible = true;
+        const dir = u.dir || 1;
+        const a = this.time * u.sp * dir + u.ph;
+        const radScale = 0.42 + 0.58 * activeK;
+        const px = u.cx + Math.cos(a) * u.rx * radScale;
+        const pz = u.cz + Math.sin(a) * u.rz * radScale;
+        const py = u.baseY + u.hOff * (0.72 + 0.28 * activeK) + Math.sin(this.time * 1.45 + u.ph) * 0.28 * activeK;
+        dv.position.set(px, py, pz);
+        const vx = -Math.sin(a) * u.rx * dir;
+        const vz = Math.cos(a) * u.rz * dir;
+        dv.rotation.y = Math.atan2(vx, vz);
+        dv.rotation.x = -Math.cos(this.time * 1.45 + u.ph) * 0.06;
+        dv.rotation.z = -dir * 0.18 * activeK;
+        dv.scale.setScalar(u.baseScale * (0.38 + 0.62 * activeK));
+        const glideCycle = 0.5 + 0.5 * Math.sin(this.time * 1.05 + u.glideOffset);
+        const flapAmp = glideCycle > 0.36 ? 0.50 * ((glideCycle - 0.36) / 0.64) : 0.05;
+        const flap = 0.12 + Math.sin(this.time * u.flapFreq + u.ph) * flapAmp;
+        u.w1.rotation.z = -flap;
+        u.w2.rotation.z = flap;
+      }
+    }
     // 扬尘
     if (this.dustPool) {
       for (const d of this.dustPool) {
@@ -9291,8 +9489,21 @@ export class WorldMap {
         sr.mat.opacity = sr.baseOp * (1 - k) * (1 - k);
       }
     }
+    // Wave 19：池化战术地面点击涟漪更新（外环敏捷扩散 + 内环聚焦锁定，零每帧分配）
+    if (this._clickRipplePool) {
+      for (const cr of this._clickRipplePool) {
+        if (!cr.grp.visible) continue;
+        cr.life -= dt;
+        if (cr.life <= 0) { cr.grp.visible = false; continue; }
+        const k = 1 - cr.life / cr.maxLife;
+        const easeOut = 1 - Math.pow(1 - k, 2.2);
+        cr.outer.scale.setScalar(0.42 + easeOut * 0.78);
+        cr.outerMat.opacity = 0.92 * Math.pow(1 - k, 1.35);
+        cr.inner.scale.setScalar(1.08 - easeOut * 0.72);
+        cr.innerMat.opacity = 0.86 * (1 - k);
+      }
+    }
     // 生态自适应环境微粒（随镜头当前生态区域与昼夜动态切换：翡翠山谷暖阳花粉/花瓣、东北黑龙巢穴上涌炽热余烬、黄昏/月夜林间萤火、高地飘雪）
-    const phDay = ((this.dayTime || 0) / DAY_LEN) % 1;
     const nightAmt = (phDay < 0.22 || phDay > 0.80) ? 1 : (phDay < 0.30 ? (0.30 - phDay) / 0.08 : (phDay > 0.72 ? (phDay - 0.72) / 0.08 : 0));
     if (this.weatherPoints) {
       const focus = (camera && camera.position)
