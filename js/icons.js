@@ -365,6 +365,7 @@ function scopeIconDefs(svgStr) {
  * @param {string} [cls=''] 附加类名
  */
 export function icon(name, size = 16, cls = '') {
-  const body = scopeIconDefs(RAW[name] || RAW.star);
-  return `<svg class="ico ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true">${body}</svg>`;
+  const safeName = RAW[name] ? name : 'star';
+  const body = scopeIconDefs(RAW[safeName]);
+  return `<svg class="ico ${cls}" data-icon="${safeName}" width="${size}" height="${size}" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true">${body}</svg>`;
 }

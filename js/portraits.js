@@ -565,13 +565,15 @@ function scopeSvgDefs(svgStr) {
 
 /** 渲染英雄职业肖像 */
 export function heroPortrait(classId = 'paladin', size = 34) {
-  const svg = scopeSvgDefs(HERO_PORTRAITS[classId] || HERO_PORTRAITS.paladin);
-  return `<span class="hero-portrait-wrap" style="width:${size}px;height:${size}px">${svg}</span>`;
+  const safeId = HERO_PORTRAITS[classId] ? classId : 'paladin';
+  const svg = scopeSvgDefs(HERO_PORTRAITS[safeId]);
+  return `<span class="hero-portrait-wrap" data-portrait="${safeId}" style="width:${size}px;height:${size}px">${svg}</span>`;
 }
 
 /** 渲染兵种矢量纹章图标 */
 export function unitBadge(type, size = 16) {
   const key = type === 'wraith' ? 'ghost' : type;
-  const body = scopeSvgDefs(UNIT_EMBLEMS[key] || UNIT_EMBLEMS.pikeman);
-  return `<svg class="unit-ico" width="${size}" height="${size}" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true">${body}</svg>`;
+  const safeKey = UNIT_EMBLEMS[key] ? key : 'pikeman';
+  const body = scopeSvgDefs(UNIT_EMBLEMS[safeKey]);
+  return `<svg class="unit-ico" data-unit="${safeKey}" width="${size}" height="${size}" viewBox="0 0 24 24" shape-rendering="geometricPrecision" aria-hidden="true">${body}</svg>`;
 }

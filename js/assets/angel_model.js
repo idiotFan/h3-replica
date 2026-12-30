@@ -912,6 +912,24 @@ export function createSculptedAngel(side = 0) {
   const clips = getClipsForArchetype('angel');
   const rig = createRigController(bRoot, skeleton, clips, 'angel');
 
+  // Wave 72 出生时刻幂等锁定全部 22 组神圣材质的自发光基线（_origEmissiveHex / _origEmissiveIntensity），
+  // 保障 1×/2×/3× 高频连击 flashHit 重入时 288 网格圣翼/圣剑/光环 0 漂移 100% 精确还原
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (!m || !m.emissive) continue;
+      if (!m.userData) m.userData = {};
+      if (m.userData._origEmissiveHex === undefined) {
+        m.userData._origEmissiveHex = m.emissive.getHex();
+      }
+      if (m.userData._origEmissiveIntensity === undefined && typeof m.emissiveIntensity === 'number') {
+        m.userData._origEmissiveIntensity = m.emissiveIntensity;
+      }
+      m.userData._flashBaseLocked = true;
+    }
+  });
+
   root.userData.type = 'angel';
   root.userData.side = side;
   root.userData.fromGltf = true;

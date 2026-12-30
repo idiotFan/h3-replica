@@ -165,7 +165,7 @@ function buildBuntingGarland(colors) {
       const p1x = bx(t1).toFixed(1), p1y = by(t1).toFixed(1);
       const pmx = bx(tm).toFixed(1), pmy = (by(tm) + 7.2).toFixed(1);
       const col = colors[i % colors.length];
-      out += `<polygon points="${p0x},${p0y} ${p1x},${p1y} ${pmx},${pmy}" fill="${col}" stroke="#451a03" stroke-width="0.35" opacity="0.94"/>`;
+      out += `<polygon class="pano-bf-${i % 3}" points="${p0x},${p0y} ${p1x},${p1y} ${pmx},${pmy}" fill="${col}" stroke="#451a03" stroke-width="0.35" opacity="0.94"/>`;
     }
   }
   out += '</g>';
@@ -404,7 +404,9 @@ export function renderTownPanorama(state) {
 
   const escAttr = (s) => String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;');
   const nodeA11y = (label) => `tabindex="0" role="button" aria-label="${escAttr(label)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.dispatchEvent(new MouseEvent('click',{bubbles:true}));}" onfocus="this.dispatchEvent(new MouseEvent('mouseenter'))" onblur="this.dispatchEvent(new MouseEvent('mouseleave'))"`;
-  const buntingSvg = buildBuntingGarland(theme.bunting);
+  const isCb = typeof document !== 'undefined' && !!document.body?.classList?.contains('cb-mode');
+  const buntingColors = (isCb && theme.bunting) ? ['#F0E442', '#56B4E9', '#E69F00'] : theme.bunting;
+  const buntingSvg = buildBuntingGarland(buntingColors);
 
   return `
   <div class="town-pano-wrap" data-week-event="${wkId || 'none'}" title="${txt.wrapTitle}">
@@ -448,6 +450,22 @@ export function renderTownPanorama(state) {
           .pano-node:hover .pano-hover-ring { opacity: .96; stroke-width: 1.9; filter: drop-shadow(0 0 3.8px ${theme.hoverGlow}); animation: tpHoverRingPulse 1.5s ease-in-out infinite alternate; }
           .pano-node:focus-visible .pano-hover-ring { opacity: 1; stroke: #fffbeb; stroke-dasharray: none; stroke-width: 2.1; filter: drop-shadow(0 0 4.8px ${theme.hoverGlow}); animation: tpHoverRingPulse 1.5s ease-in-out infinite alternate; }
           .pano-node:hover .pano-lbl, .pano-node:focus-visible .pano-lbl { fill: #fff8c9; filter: drop-shadow(0 0 3px rgba(251,191,36,.78)); }
+          body.cb-mode .town-pano-wrap { border-color: #56B4E9; }
+          body.cb-mode .town-pano-week { background: rgba(11,18,32,.92); border-color: #F0E442; color: #fffef0; }
+          body.cb-mode .town-pano-week b { color: #F0E442; }
+          body.cb-mode .town-pano-badge { background: rgba(11,18,32,.92); border-color: #56B4E9; color: #f8fafc; }
+          body.cb-mode .town-pano-badge b { color: #F0E442; }
+          body.cb-mode .pano-node.ghost { opacity: .54; filter: grayscale(.84) contrast(1.08); }
+          body.cb-mode .pano-node.built .pano-lbl { fill: #fffef0; stroke: rgba(4,11,24,.96); }
+          body.cb-mode .pano-node.ghost .pano-lbl { fill: #bae6fd; stroke: rgba(4,11,24,.96); }
+          body.cb-mode .pano-node.built .pano-hover-ring { stroke: #F0E442; stroke-dasharray: none; }
+          body.cb-mode .pano-node.ghost .pano-hover-ring { stroke: #56B4E9; stroke-dasharray: 5 3; }
+          body.cb-mode .pano-node.built:hover, body.cb-mode .pano-node.built:focus-visible { filter: brightness(1.16) drop-shadow(0 0 3.5px rgba(240,228,66,.92)) drop-shadow(0 0 9px rgba(240,228,66,.68)); }
+          body.cb-mode .pano-node.ghost:hover, body.cb-mode .pano-node.ghost:focus-visible { opacity: .90; filter: grayscale(.22) drop-shadow(0 0 3.5px rgba(86,180,233,.92)) drop-shadow(0 0 9px rgba(86,180,233,.70)); }
+          body.cb-mode .pano-node:focus-visible { outline: 2px solid #F0E442; outline-offset: 2px; }
+          body.cb-mode .pano-bunting .pano-bf-0 { fill: #F0E442; }
+          body.cb-mode .pano-bunting .pano-bf-1 { fill: #56B4E9; }
+          body.cb-mode .pano-bunting .pano-bf-2 { fill: #E69F00; }
           @keyframes tpCloudSlow { from { transform: translateX(14px); } to { transform: translateX(-16px); } }
           @keyframes tpWispDrift { from { transform: translateX(-18px); opacity: .20; } to { transform: translateX(22px); opacity: .36; } }
           @keyframes tpAuroraWave { from { transform: translate(-10px, 1px); opacity: .72; } to { transform: translate(12px, -3px); opacity: 1; } }
