@@ -32,6 +32,9 @@ let _factionDiamondGeo = null;
 const ELITE_RING_KEYS = new Set(['pikeman2', 'archer2', 'griffin2', 'swordsman2', 'champion2', 'angel', 'dragon']);
 const UPGRADED_ELITE_KEYS = new Set(['pikeman2', 'archer2', 'swordsman2', 'griffin2', 'champion2']);
 const _ELITE_GOLD_LIFT = new THREE.Color(0xfff1cf);
+const _CB_TEAM_ALLY = new THREE.Color(0x56b4e9);
+const _CB_TEAM_ENEMY = new THREE.Color(0xe66100);
+const _isFactoryCbNow = () => typeof document !== 'undefined' && !!document.body?.classList?.contains('cb-mode');
 
 function getContactShadowAssets() {
   if (!_contactShadowGeo) {
@@ -44,14 +47,15 @@ function getContactShadowAssets() {
     cv.width = cv.height = 64;
     const ctx = cv.getContext('2d');
     const g = ctx.createRadialGradient(32, 32, 3, 32, 32, 31);
-    g.addColorStop(0, 'rgba(6,10,18,0.58)');
-    g.addColorStop(0.55, 'rgba(6,10,18,0.28)');
-    g.addColorStop(1, 'rgba(6,10,18,0)');
+    g.addColorStop(0, 'rgba(26,36,52,0.52)');
+    g.addColorStop(0.55, 'rgba(26,36,52,0.24)');
+    g.addColorStop(1, 'rgba(26,36,52,0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 64, 64);
     _contactShadowTex = new THREE.CanvasTexture(cv);
+    _contactShadowTex.colorSpace = THREE.SRGBColorSpace;
     _contactShadowTex.wrapS = _contactShadowTex.wrapT = THREE.ClampToEdgeWrapping;
-    _contactShadowTex.anisotropy = 2;
+    _contactShadowTex.anisotropy = 4;
     _contactShadowTex.userData.shared = true;
   }
   return { geo: _contactShadowGeo, tex: _contactShadowTex };
@@ -130,6 +134,20 @@ function sanitizeGeometryNormals(root) {
     }
     if (!geo.userData) geo.userData = {};
     geo.userData._normalsSanitized = true;
+  });
+}
+
+const ANISO_SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'bumpMap', 'aoMap', 'alphaMap'];
+function ensureTextureAnisotropy(root) {
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    for (const m of matsOf(o)) {
+      if (!m) continue;
+      for (let i = 0; i < ANISO_SLOTS.length; i++) {
+        const t = m[ANISO_SLOTS[i]];
+        if (t && t.isTexture && (t.anisotropy || 1) < 4) t.anisotropy = 4;
+      }
+    }
   });
 }
 
@@ -222,8 +240,12 @@ function applyGlobalTint(root, color, amount) {
       if (!m || !m.color) continue;
       // 幂等：同一材质重复调用不会越染越深
       if (m.userData && m.userData.teamTinted) continue;
+      if (!m.userData) m.userData = {};
+      m.userData._preTintColor = m.color.clone();
+      m.userData._tintAmt = amount;
+      m.userData._tintMode = 'global';
       m.color.lerp(color, amount);
-      if (m.userData) m.userData.teamTinted = true;
+      m.userData.teamTinted = true;
       n++;
     }
   });
@@ -249,7 +271,13 @@ function applyTeamColor(root, side, def, single = isSingleMesh(def)) {
       const name = (o.name || '') + '|' + matNames;
       if (!/teamcolor/i.test(name)) return;
       for (const m of matsOf(o)) {
-        if (m && m.color) { m.color.copy(color); tinted++; }
+        if (m && m.color) {
+          if (!m.userData) m.userData = {};
+          if (!m.userData._preTintColor) m.userData._preTintColor = m.color.clone();
+          m.userData._tintMode = 'part';
+          m.color.copy(color);
+          tinted++;
+        }
       }
     });
   }
@@ -259,6 +287,76 @@ function applyTeamColor(root, side, def, single = isSingleMesh(def)) {
     return applyGlobalTint(root, color, amount);
   }
   return tinted;
+}
+
+/**
+ * Wave 88：全系 GLB 单位与英雄零 GC 实时 body.cb-mode 阵营躯干色调同步（仅改 m.color、不触碰 emissive，100% 兼容 flashHit 与 0 漂移还原）。
+ */
+function attachUnitCbBodySync(root, side, eliteKey, isElite, single) {
+  if (!root || side === undefined) return;
+  const entries = [];
+  const meshes = [];
+  const seen = new Set();
+  const cbTeam = side === 0 ? _CB_TEAM_ALLY : _CB_TEAM_ENEMY;
+  const pbrCfg = (!isElite && single && !root.userData?.skipSingleNorm) ? UNIT_PBR_BALANCE[eliteKey] : null;
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    let p = o;
+    while (p) { if (p.name === 'FactionRing') return; p = p.parent; }
+    let matched = false;
+    for (const m of matsOf(o)) {
+      if (!m || !m.color || !m.userData?._tintMode) continue;
+      matched = true;
+      if (seen.has(m)) continue;
+      seen.add(m);
+      const stdCol = m.color.clone();
+      const cbCol = m.userData._preTintColor ? m.userData._preTintColor.clone() : m.color.clone();
+      if (m.userData._tintMode === 'part') {
+        cbCol.copy(cbTeam);
+      } else {
+        const amt = Math.min(0.42, (m.userData._tintAmt || SINGLE_MESH_TINT) * 1.40);
+        cbCol.lerp(cbTeam, amt);
+      }
+      if (isElite) {
+        cbCol.lerp(_ELITE_GOLD_LIFT, 0.14);
+        cbCol.multiplyScalar(1.01);
+      } else if (pbrCfg) {
+        if (pbrCfg.liftHex && pbrCfg.liftAmt > 0) {
+          _PBR_LIFT_TMP.setHex(pbrCfg.liftHex);
+          cbCol.lerp(_PBR_LIFT_TMP, pbrCfg.liftAmt);
+        }
+        cbCol.multiplyScalar(pbrCfg.boost);
+      }
+      cbCol.r = Math.min(1, cbCol.r);
+      cbCol.g = Math.min(1, cbCol.g);
+      cbCol.b = Math.min(1, cbCol.b);
+      entries.push({ mat: m, stdCol, cbCol });
+    }
+    if (matched) meshes.push(o);
+  });
+  if (!entries.length) return;
+  let lastCb = null;
+  const syncCbBody = () => {
+    const cb = _isFactoryCbNow();
+    if (cb === lastCb) return;
+    lastCb = cb;
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      e.mat.color.copy(cb ? e.cbCol : e.stdCol);
+    }
+  };
+  syncCbBody();
+  for (let i = 0; i < meshes.length; i++) {
+    const o = meshes[i];
+    const prev = o.onBeforeRender;
+    if (prev && prev !== THREE.Object3D.prototype.onBeforeRender) {
+      o.onBeforeRender = function (...args) { syncCbBody(); prev.apply(this, args); };
+    } else {
+      o.onBeforeRender = syncCbBody;
+    }
+  }
+  if (!root.userData) root.userData = {};
+  root.userData.syncCbBody = syncCbBody;
 }
 
 // 全谱系基础/野怪/首领 Meshy 单位 PBR 暗部平衡档案：
@@ -274,7 +372,7 @@ const UNIT_PBR_BALANCE = {
   pikeman:     { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x17181c, metalMin: 0.20, metalMax: 0.28, roughMin: 0.44, roughMax: 0.64 },
   griffin:     { boost: 1.14, liftHex: 0x4e4434, liftAmt: 0.06, emissiveHex: 0x201e1c, metalMin: 0.14, metalMax: 0.24, roughMin: 0.48, roughMax: 0.65 },
   swordsman:   { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x17181c, metalMin: 0.20, metalMax: 0.28, roughMin: 0.44, roughMax: 0.64 },
-  champion:    { boost: 1.08, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x18191e, metalMin: 0.22, metalMax: 0.28, roughMin: 0.40, roughMax: 0.62 },
+  champion:    { boost: 1.11, liftHex: 0x4c5468, liftAmt: 0.05, emissiveHex: 0x1d2028, metalMin: 0.22, metalMax: 0.28, roughMin: 0.40, roughMax: 0.62 },
   skeleton:    { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x18181a, metalMin: 0.12, metalMax: 0.20, roughMin: 0.54, roughMax: 0.70 },
   hero_player: { boost: 1.12, liftHex: 0x4c5c76, liftAmt: 0.06, emissiveHex: 0x191c24, metalMin: 0.20, metalMax: 0.28, roughMin: 0.40, roughMax: 0.62 },
   ghost:       { boost: 1.04, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x000000, metalMin: 0.06, metalMax: 0.16, roughMin: 0.38, roughMax: 0.56 },
@@ -631,7 +729,7 @@ function withDeterministicRestPose(root, fn) {
   }
 }
 
-function finalize(root, def, side, rigKey = null) {
+function finalize(root, def, side = undefined, rigKey = null) {
   if (!root) return null;
   // manifest 标记优先，名字探测兜底（资产被换成 Meshy 重制版时自愈）
   const single = isSingleMesh(def) || detectSingleMesh(root);
@@ -655,17 +753,22 @@ function finalize(root, def, side, rigKey = null) {
   }
   if (def?.rotY) root.rotation.y += def.rotY;   // 朝向修正（glb 默认朝向 → 项目 -Y 前方）
   sanitizeGeometryNormals(root);
+  ensureTextureAnisotropy(root);
   if (single && !root.userData.skipSingleNorm) normalizeSingleMeshMaterial(root);
   if (side !== undefined && !root.userData.skipTeamTint) {
     applyTeamColor(root, side, def, single);
   }
   const eliteKey = rigKey || root.userData.type;
-  if (UPGRADED_ELITE_KEYS.has(eliteKey)) {
+  const isElite = UPGRADED_ELITE_KEYS.has(eliteKey);
+  if (isElite) {
     applyEliteGildedSheen(root);
   } else if (single && !root.userData.skipSingleNorm && UNIT_PBR_BALANCE[eliteKey]) {
     applyUnitPbrBalance(root, eliteKey);
   }
-  // 在全部材质校准（队伍色 / 精锐鎏金 / PBR 暗部平衡）之后锁定出生自发光基线，保障连击闪红 0 漂移
+  if (side !== undefined && !root.userData.skipTeamTint) {
+    attachUnitCbBodySync(root, side, eliteKey, isElite, single);
+  }
+  // 在全部材质校准（队伍色 / 精锐鎏金 / PBR 暗部平衡 / 实时 cb-mode 同步）之后锁定出生自发光基线，保障连击闪红 0 漂移
   freezeFlashHitBaseline(root);
   // 兼容旧动画系统
   if (!root.userData.anim) root.userData.anim = {};

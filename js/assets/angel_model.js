@@ -18,34 +18,45 @@ function geoOf(k, make) {
 
 function getArmorTexture() {
   if (SHARED_TEX.has('angel_gold')) return SHARED_TEX.get('angel_gold');
+  const S = 128;
   const cv = document.createElement('canvas');
-  cv.width = cv.height = 128;
+  cv.width = cv.height = S;
   const ctx = cv.getContext('2d');
-  // Wave 65：佛罗伦萨圣殿精锻金甲纹理（高光金沿 + 暖古铜雕花凹槽，近景与暮光下更具立体金属层次）
-  const gr = ctx.createLinearGradient(0, 0, 128, 128);
-  gr.addColorStop(0.00, '#fff5c8');
-  gr.addColorStop(0.42, '#ecc04c');
-  gr.addColorStop(0.80, '#c89226');
-  gr.addColorStop(1.00, '#a36e16');
-  ctx.fillStyle = gr;
-  ctx.fillRect(0, 0, 128, 128);
-  // 雕花浮雕细纹与倒角金沿高光线
-  ctx.strokeStyle = 'rgba(255,252,228,0.48)';
+  // Wave 65/87：佛罗伦萨圣殿精锻金甲纹理（C∞ 双向周期对称锤纹金光 + 严整 32px 周期雕花浮雕，RepeatWrapping 横纵 seamX/seamY === 0！）
+  const img = ctx.createImageData(S, S);
+  const d = img.data;
+  for (let y = 0; y < S; y++) {
+    const ty = (y / S) * Math.PI * 2;
+    for (let x = 0; x < S; x++) {
+      const tx = (x / S) * Math.PI * 2;
+      // 双向整数谐波锤锻金属起伏（x=0/S 与 y=0/S 严格周期连续，零接缝！）
+      const wave = 0.50 + 0.24 * Math.cos(tx + ty) + 0.14 * Math.cos(tx - ty) + 0.12 * Math.cos(2 * ty);
+      const r = Math.max(0, Math.min(255, Math.round(186 + wave * 68)));
+      const g = Math.max(0, Math.min(255, Math.round(134 + wave * 88)));
+      const b = Math.max(0, Math.min(255, Math.round(36 + wave * 78)));
+      const o = (y * S + x) * 4;
+      d[o] = r; d[o + 1] = g; d[o + 2] = b; d[o + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  // 严整 32px 整数周期雕花浮雕细纹与倒角金沿高光线（4 等分 128px，横纵无硬切接痕）
+  ctx.strokeStyle = 'rgba(255,252,228,0.46)';
   ctx.lineWidth = 2;
-  for (let y = 12; y < 128; y += 24) {
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(128, y); ctx.stroke();
+  for (let y = 16; y < S; y += 32) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(S, y); ctx.stroke();
   }
-  ctx.strokeStyle = 'rgba(118,70,12,0.38)';
+  ctx.strokeStyle = 'rgba(118,70,12,0.36)';
   ctx.lineWidth = 1.6;
-  for (let x = 16; x < 128; x += 32) {
-    ctx.strokeRect(x - 8, 8, 16, 112);
+  for (let x = 16; x < S; x += 32) {
+    ctx.beginPath(); ctx.moveTo(x - 8, 0); ctx.lineTo(x - 8, S); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 8, 0); ctx.lineTo(x + 8, S); ctx.stroke();
   }
-  // 菱形圣殿花丝暗刻节点
-  ctx.fillStyle = 'rgba(255,246,198,0.45)';
-  for (let y = 24; y < 128; y += 32) {
-    for (let x = 16; x < 128; x += 32) {
+  // 菱形圣殿花丝暗刻节点（严整 32px 居中网格，零边界截断）
+  ctx.fillStyle = 'rgba(255,248,204,0.48)';
+  for (let y = 16; y < S; y += 32) {
+    for (let x = 16; x < S; x += 32) {
       ctx.beginPath();
-      ctx.moveTo(x, y - 4); ctx.lineTo(x + 4, y); ctx.lineTo(x, y + 4); ctx.lineTo(x - 4, y);
+      ctx.moveTo(x, y - 4.5); ctx.lineTo(x + 4.5, y); ctx.lineTo(x, y + 4.5); ctx.lineTo(x - 4.5, y);
       ctx.closePath();
       ctx.fill();
     }

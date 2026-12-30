@@ -126,6 +126,7 @@ export function getStoneBumpTexture() {
     }
   }
   const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.NoColorSpace; // 凹凸高度数据贴图严格保持线性空间
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 2);
   tex.anisotropy = 4;
@@ -153,10 +154,12 @@ export function getRoofTexture(baseHex = '#2e62b5') {
     for (let col = 0; col < cols; col++) rArr.push(0.88 + rnd() * 0.22);
     shades.push(rArr);
   }
-  // Wave 61：由下至上（row = rows..-1）严格真实压瓦次序 + 每行先填色后描边，横纵双向 100% 零接缝平铺！
-  for (let row = rows; row >= -1; row--) {
+  // Wave 61/87：由下至上（row = rows+1..-1）严格真实叠压屋瓦 + 向上延展半行覆盖扇贝弧缝 + 垂直偏置 8px 避开接缝压线，横纵双向 100% 零接缝平铺！
+  const yShift = rowH * 0.25;
+  for (let row = rows + 1; row >= -2; row--) {
     const rIdx = ((row % rows) + rows) % rows;
-    const y = row * rowH;
+    const y = row * rowH + yShift;
+    const topY = y - rowH * 0.5;
     const off = (rIdx % 2) * (colW * 0.5);
     for (let col = -1; col <= cols; col++) {
       const cIdx = ((col % cols) + cols) % cols;
@@ -164,8 +167,8 @@ export function getRoofTexture(baseHex = '#2e62b5') {
       const cObj = new THREE.Color(baseHex).multiplyScalar(shades[rIdx][cIdx]);
       ctx.fillStyle = '#' + cObj.getHexString();
       ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + colW, y);
+      ctx.moveTo(x, topY);
+      ctx.lineTo(x + colW, topY);
       ctx.lineTo(x + colW, y + rowH * 0.56);
       ctx.arc(x + colW * 0.5, y + rowH * 0.56, colW * 0.5, 0, Math.PI, false);
       ctx.closePath();
@@ -174,8 +177,8 @@ export function getRoofTexture(baseHex = '#2e62b5') {
     for (let col = -1; col <= cols; col++) {
       const x = col * colW + off;
       ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + colW, y);
+      ctx.moveTo(x, topY);
+      ctx.lineTo(x + colW, topY);
       ctx.lineTo(x + colW, y + rowH * 0.56);
       ctx.arc(x + colW * 0.5, y + rowH * 0.56, colW * 0.5, 0, Math.PI, false);
       ctx.closePath();
@@ -609,24 +612,43 @@ function getRuneGraniteTexture() {
 function getSearchlightBeamTexture() {
   const k = 'searchlight_beam_fade';
   if (TEX_CACHE.has(k)) return TEX_CACHE.get(k);
+  const W = 32, H = 128;
   const cv = document.createElement('canvas');
-  cv.width = 32;
-  cv.height = 128;
+  cv.width = W;
+  cv.height = H;
   const ctx = cv.getContext('2d');
-  // ConeGeometry 顶点 (v=1 -> 画布顶部 y=0) 在灯笼源头最亮，敞口末端 (v=0 -> 画布底部 y=128) 平滑羽化至完全透明，彻底消除硬切圆口！
-  const gr = ctx.createLinearGradient(0, 0, 0, 128);
-  gr.addColorStop(0.00, 'rgba(255,250,210,0.92)');
-  gr.addColorStop(0.18, 'rgba(255,238,160,0.68)');
-  gr.addColorStop(0.48, 'rgba(255,228,132,0.28)');
-  gr.addColorStop(0.78, 'rgba(255,220,115,0.06)');
-  gr.addColorStop(1.00, 'rgba(255,220,115,0.00)');
-  ctx.fillStyle = gr;
-  ctx.fillRect(0, 0, 32, 128);
+  // Wave 87：像素级精确水平一致（seamX === 0）+ C1 丝滑纵向羽化至底端严格 alpha === 0，彻底消除 Skia 渐变水平抖动色差！
+  const img = ctx.createImageData(W, H);
+  const d = img.data;
+  const stops = [
+    [0.00, 255, 250, 210, 0.92],
+    [0.18, 255, 238, 160, 0.68],
+    [0.48, 255, 228, 132, 0.28],
+    [0.78, 255, 220, 115, 0.06],
+    [1.00, 255, 220, 115, 0.00],
+  ];
+  for (let y = 0; y < H; y++) {
+    const t = y / (H - 1);
+    let si = 0;
+    while (si < stops.length - 2 && t > stops[si + 1][0]) si++;
+    const s0 = stops[si], s1 = stops[si + 1];
+    const u = Math.max(0, Math.min(1, (t - s0[0]) / Math.max(1e-5, s1[0] - s0[0])));
+    const sm = u * u * (3 - 2 * u);
+    const r = Math.round(s0[1] + (s1[1] - s0[1]) * sm);
+    const g = Math.round(s0[2] + (s1[2] - s0[2]) * sm);
+    const b = Math.round(s0[3] + (s1[3] - s0[3]) * sm);
+    const a = y >= H - 2 ? 0 : Math.round((s0[4] + (s1[4] - s0[4]) * sm) * 255);
+    for (let x = 0; x < W; x++) {
+      const o = (y * W + x) * 4;
+      d[o] = r; d[o + 1] = g; d[o + 2] = b; d[o + 3] = a;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.anisotropy = 2;
+  tex.anisotropy = 4;
   tex.userData.shared = true;
   TEX_CACHE.set(k, tex);
   return tex;
@@ -1823,7 +1845,7 @@ export function makeLandmarkMesh(kind) {
       addMesh(g, cylG(0.092, 0.102, 0.14, 8), sackMat, 0.48, 0.16, 0.78);
       addMesh(g, cylG(0.082, 0.082, 0.03, 8), flourMat, 0.48, 0.235, 0.78, false);
       addMesh(g, cylG(0.11, 0.12, 0.014, 10), flourMat, 0.36, 0.185, 0.74, false);
-      addMesh(g, boxG(0.034, 0.12, 0.022), woodMat, 0.51, 0.27, 0.79, 0.25, 0, -0.35, false);
+      addMesh(g, boxG(0.034, 0.12, 0.022), woodMat, 0.51, 0.27, 0.79, false).rotation.set(0.25, 0, -0.35);
       addMesh(g, cylG(0.12, 0.13, 0.26, 8), woodMat, 0.44, 0.24, 0.62);
       addMesh(g, torG(0.128, 0.014, 5, 12), ironMat, 0.44, 0.30, 0.62, false).rotation.x = Math.PI / 2;
       addMesh(g, torG(0.132, 0.014, 5, 12), ironMat, 0.44, 0.18, 0.62, false).rotation.x = Math.PI / 2;
@@ -3448,9 +3470,12 @@ export function makeLandmarkMesh(kind) {
       const lintelGem = addMesh(g, octG(0.095), lavaCore, 0, 1.72, 0.57, false);
       lintelGem.userData.lamp = true;
       for (const s of [-1, 1]) {
-        const wingHorn = addMesh(g, coneG(0.065, 0.34, 4), goldMat, s * 0.28, 1.79, 0.55, 0.18, 0, -s * 0.92, false);
+        const wingHorn = addMesh(g, coneG(0.065, 0.34, 4), goldMat, s * 0.28, 1.79, 0.55, false);
+        wingHorn.rotation.set(0.18, 0, -s * 0.92);
         wingHorn.scale.set(0.65, 1.0, 0.45);
-        addMesh(g, coneG(0.042, 0.20, 4), lavaGlow, s * 0.17, 1.75, 0.55, 0.14, 0, -s * 0.72, false).userData.lamp = true;
+        const hornGlow = addMesh(g, coneG(0.042, 0.20, 4), lavaGlow, s * 0.17, 1.75, 0.55, false);
+        hornGlow.rotation.set(0.14, 0, -s * 0.72);
+        hornGlow.userData.lamp = true;
       }
       // 双侧雕石龙翼方尖碑（Twin carved dragon-wing stone obelisks，正法线对称旋转无负缩放！）
       for (const dir of [-1, 1]) {
@@ -3592,8 +3617,8 @@ export function makeLandmarkMesh(kind) {
       addMesh(g, boxG(0.38, 0.06, 0.14), trimMat, 0, 0.74, 0.60, false);
       addMesh(g, sphG(0.028, 6, 5), goldMat, 0.08, 0.45, 0.66, false);
       // 门前挑出木构雨棚门廊 + 双悬铁链暖琥珀门廊提灯（Warm hanging timber porch lanterns）
-      addMesh(g, boxG(0.62, 0.055, 0.30), darkWoodMat, 0, 0.86, 0.75, 0.22, 0, 0, false);
-      addMesh(g, boxG(0.66, 0.032, 0.045), goldMat, 0, 0.84, 0.89, 0, 0, 0, false);
+      addMesh(g, boxG(0.62, 0.055, 0.30), darkWoodMat, 0, 0.86, 0.75, false).rotation.set(0.22, 0, 0);
+      addMesh(g, boxG(0.66, 0.032, 0.045), goldMat, 0, 0.84, 0.89, false);
       for (const px of [-0.28, 0.28]) {
         addMesh(g, boxG(0.055, 0.66, 0.055), darkWoodMat, px, 0.52, 0.84);
         addMesh(g, cylG(0.012, 0.012, 0.14, 5), ironMat, px * 1.18, 0.76, 0.84, false);
@@ -3632,8 +3657,8 @@ export function makeLandmarkMesh(kind) {
       addMesh(g, torG(0.12, 0.020, 5, 12), goldMat, 0, 1.90, -0.06, false).rotation.x = Math.PI / 2;
       addMesh(g, torG(1.06, 0.035, 6, 18), goldMat, 0, 1.08, -0.06, false).rotation.x = Math.PI / 2;
       // 前檐雕花秘法弯月叶冠顶饰
-      addMesh(g, torG(0.11, 0.020, 5, 12, Math.PI * 1.35), goldMat, 0, 1.18, 0.96, 0, 0, Math.PI * 0.82, false);
-      addMesh(g, coneG(0.048, 0.16, 4), goldMat, 0, 1.28, 0.96, 0, Math.PI / 4, 0, false);
+      addMesh(g, torG(0.11, 0.020, 5, 12, Math.PI * 1.35), goldMat, 0, 1.18, 0.96, false).rotation.set(0, 0, Math.PI * 0.82);
+      addMesh(g, coneG(0.048, 0.16, 4), goldMat, 0, 1.28, 0.96, false).rotation.set(0, Math.PI / 4, 0);
       const eavesGem = addMesh(g, octG(0.044), matL(0x6ee7b7, { emissive: 0x10b981, emissiveIntensity: 1.2, envMapIntensity: 0.45 }), 0, 1.18, 0.97, false);
       eavesGem.userData.lamp = true;
       for (const lx of [-0.88, 0.88]) {
@@ -3647,7 +3672,7 @@ export function makeLandmarkMesh(kind) {
       const mushSpotMat = matL(0xd1fae5, { emissive: 0x34d399, emissiveIntensity: 1.26, envMapIntensity: 0.45 });
       for (const [mx, mz, sc] of [[-0.68, 0.54, 1.0], [-0.46, 0.72, 0.72], [0.68, 0.46, 0.85]]) {
         addMesh(g, cylG(0.07 * sc, 0.095 * sc, 0.36 * sc, 7), mushStem, mx, 0.20 + 0.16 * sc, mz);
-        const cap = addMesh(g, sphG(0.22 * sc, 10, 7, Math.PI * 0.55), mushCap, mx, 0.20 + 0.32 * sc, mz);
+        const cap = addMesh(g, sphG(0.22 * sc, 10, 7, Math.PI * 0.55), mushCap, mx, 0.20 + 0.32 * sc, mz, false);
         cap.userData.lamp = true;
         for (const [dx, dy, dz] of [[0.10, 0.16, 0.06], [-0.10, 0.15, 0.08], [0.02, 0.19, -0.10]]) {
           const sp = addMesh(g, sphG(0.030 * sc, 5, 4), mushSpotMat, mx + dx * sc, 0.20 + 0.32 * sc + dy * sc, mz + dz * sc, false);
