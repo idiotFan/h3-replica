@@ -2439,13 +2439,30 @@ export function makeLandmarkMesh(kind) {
         addMesh(g, boxG(0.18, 0.032, 0.12), goldMat, mx, 1.97, mz, false).rotation.y = -a;
         addRidgeFinial(g, mx, 1.98, mz, 0.44, false);
       }
-      // 塔顶皇家编织金草巨巢 + 象牙金狮鹫双卵
+      // 塔顶皇家编织金草巨巢 + 象牙金狮鹫三卵与雕金羽翎
       addMesh(g, torG(0.46, 0.13, 8, 16), matL(0x9a7538, { roughness: 0.90 }), 0.04, 1.88, -0.04).rotation.x = Math.PI / 2;
       addMesh(g, torG(0.35, 0.06, 6, 14), goldMat, 0.04, 1.96, -0.04, false).rotation.x = Math.PI / 2;
-      for (const [ex, ez, rz] of [[-0.08, 0.02, 0.14], [0.16, -0.06, -0.16]]) {
+      for (const [ex, ez, rz] of [[-0.08, 0.02, 0.14], [0.16, -0.06, -0.16], [0.02, -0.14, 0.08]]) {
         const egg = addMesh(g, sphG(0.085, 8, 6), marbleMat, ex, 1.94, ez, false);
         egg.scale.set(0.84, 1.18, 0.84);
         egg.rotation.z = rz;
+      }
+      // Wave 60：狮鹫崖塔正前登山石阶、塔身四向石肋扶壁与双翼迎风战幡（严控 minY = 0，零增高）
+      for (let si = 0; si < 3; si++) {
+        addMesh(g, boxG(0.46 - si * 0.04, 0.14, 0.24), trimMat, 0.04, 0.07 + si * 0.14, 0.98 - si * 0.18, false);
+        addMesh(g, boxG(0.48 - si * 0.04, 0.024, 0.042), goldMat, 0.04, 0.145 + si * 0.14, 1.09 - si * 0.18, false);
+      }
+      for (let bi = 0; bi < 4; bi++) {
+        const ba = (bi / 4) * Math.PI * 2 + Math.PI / 4;
+        addMesh(g, boxG(0.11, 0.86, 0.13), trimMat, 0.04 + Math.cos(ba) * 0.52, 1.22, -0.04 + Math.sin(ba) * 0.52, false).rotation.y = -ba;
+      }
+      for (const dir of [-1, 1]) {
+        const pole = addMesh(g, cylG(0.016, 0.020, 0.72, 6), goldMat, 0.04 + dir * 0.52, 1.48, -0.04, false);
+        pole.rotation.z = -dir * 0.42;
+        addMesh(pole, coneG(0.030, 0.10, 4), goldMat, 0, 0.40, 0, false);
+        addMesh(pole, plnG(0.28, 0.15), matL(0xd97706, { side: THREE.DoubleSide }), dir * 0.14, 0.24, 0, false);
+        addMesh(pole, boxG(0.29, 0.024, 0.014), goldMat, dir * 0.14, 0.315, 0, false);
+        addMesh(pole, boxG(0.29, 0.024, 0.014), goldMat, dir * 0.14, 0.165, 0, false);
       }
       // 悬崖双鹰巢雕石火盆台（Twin eyrie brazier ledges，对称矗立崖前且精确落地 minY = 0）
       const grifFire = matL(0xffc94d, { emissive: 0xff7b14, emissiveIntensity: 1.24, roughness: 0.24, envMapIntensity: 0.45 });
@@ -2714,12 +2731,32 @@ export function makeLandmarkMesh(kind) {
       for (const [px, pz] of [[-0.86, 0.46], [-0.58, 0.72], [-0.28, 0.88], [0.80, -0.44], [0.58, -0.76], [0.22, -0.92]]) {
         addMesh(g, coneG(0.075, 0.80, 5), darkWoodMat, px, 0.42, pz);
       }
-      // 雇佣兵武器架（战斧、长矛、圆铁盾）
+      // 雇佣兵武器架（战斧、双长矛、圆铁盾）+ Wave 60 军需木桶货箱、行军长凳与热汤微光（严控 minY = 0，零增高）
       addMesh(g, boxG(0.54, 0.05, 0.06), woodMat, -0.66, 0.40, 0.30, false);
       addMesh(g, cylG(0.024, 0.028, 0.44, 5), woodMat, -0.88, 0.22, 0.30, false);
       addMesh(g, cylG(0.024, 0.028, 0.44, 5), woodMat, -0.44, 0.22, 0.30, false);
       addMesh(g, cylG(0.14, 0.14, 0.04, 10), ironMat, -0.66, 0.26, 0.35, false).rotation.x = Math.PI / 2;
+      addMesh(g, octG(0.036), goldMat, -0.66, 0.26, 0.38, false);
       addMesh(g, boxG(0.04, 0.48, 0.02), ironMat, -0.52, 0.34, 0.33, false);
+      for (const [wx, rz] of [[-0.78, 0.10], [-0.58, -0.08]]) {
+        const sp = addMesh(g, cylG(0.014, 0.016, 0.72, 5), darkWoodMat, wx, 0.366, 0.28, false);
+        sp.rotation.z = rz;
+        addMesh(sp, coneG(0.032, 0.13, 4), ironMat, 0, 0.40, 0, false);
+      }
+      // 副帐旁军需铁箍橡木桶 + 鎏金包角补给箱（精确落于地面 y = 0.08 营盘之上）
+      addMesh(g, cylG(0.11, 0.10, 0.24, 8), darkWoodMat, 0.76, 0.20, -0.18, false);
+      addMesh(g, torG(0.112, 0.011, 5, 10), ironMat, 0.76, 0.26, -0.18, false).rotation.x = Math.PI / 2;
+      addMesh(g, torG(0.106, 0.011, 5, 10), goldMat, 0.76, 0.14, -0.18, false).rotation.x = Math.PI / 2;
+      addMesh(g, boxG(0.24, 0.20, 0.20), woodMat, 0.50, 0.18, -0.44, false).rotation.y = 0.38;
+      addMesh(g, boxG(0.25, 0.028, 0.21), goldMat, 0.50, 0.24, -0.44, false).rotation.y = 0.38;
+      // 篝火旁劈木战营长凳 + 帅帐四向拉绳木桩（精确落地 minY = 0）
+      addMesh(g, boxG(0.42, 0.052, 0.14), woodMat, 0.18, 0.20, 1.00, false);
+      addMesh(g, cylG(0.036, 0.042, 0.14, 6), darkWoodMat, 0.04, 0.11, 1.00, false);
+      addMesh(g, cylG(0.036, 0.042, 0.14, 6), darkWoodMat, 0.32, 0.11, 1.00, false);
+      for (const [gx, gz] of [[-0.96, -0.22], [-0.22, -0.96], [0.46, -0.78]]) {
+        addMesh(g, cylG(0.018, 0.024, 0.18, 5), darkWoodMat, gx, 0.09, gz, false);
+        addMesh(g, octG(0.024), goldMat, gx, 0.19, gz, false);
+      }
       // 帅帐门额绯金佣兵盾徽 + 外侧尖木防线战盾 + 营口对称双铁艺暖光灯柱
       addHeraldicShield(g, -0.22, 0.64, 0.62, 0, 0x991b1b, 0.92);
       addHeraldicShield(g, -0.84, 0.50, 0.54, -0.52, 0xb45309, 0.78);
@@ -2743,6 +2780,8 @@ export function makeLandmarkMesh(kind) {
       addMesh(g, boxG(0.32, 0.024, 0.024), ironMat, 0.18, 0.52, 0.62, false);
       addMesh(g, sphG(0.11, 8, 6, Math.PI * 0.65), ironMat, 0.18, 0.42, 0.62, false).rotation.x = Math.PI;
       addMesh(g, torG(0.10, 0.012, 5, 10), goldMat, 0.18, 0.47, 0.62, false).rotation.x = Math.PI / 2;
+      const cStew = addMesh(g, cylG(0.085, 0.085, 0.02, 8), campCoreMat, 0.18, 0.458, 0.62, false);
+      cStew.userData.lamp = true;
       const fire = addMesh(g, octG(0.17),
         matL(0xff8c2b, { emissive: 0xff5a18, emissiveIntensity: 1.25 }), 0.18, 0.24, 0.62, false);
       const fireCore = addMesh(fire, octG(0.095), campCoreMat, 0, -0.01, 0, false);
@@ -3754,6 +3793,12 @@ export function makeLandmarkMesh(kind) {
         if (ri % 2 === 0) {
           addMesh(g, boxG(0.18, 0.22, 0.14), marbleMat, Math.cos(ra) * 1.07, 0.11, Math.sin(ra) * 1.07, false).rotation.y = -ra;
           addMesh(g, boxG(0.20, 0.028, 0.16), goldMat, Math.cos(ra) * 1.07, 0.23, Math.sin(ra) * 1.07, false).rotation.y = -ra;
+          // Wave 60：四向朝圣白玉金阶与星界香炉祭盆（严控 minY = 0，零增高）
+          addMesh(g, boxG(0.18, 0.10, 0.36), marbleMat, Math.cos(ra) * 1.24, 0.05, Math.sin(ra) * 1.24, false).rotation.y = -ra;
+          addMesh(g, boxG(0.036, 0.022, 0.38), goldMat, Math.cos(ra) * 1.33, 0.105, Math.sin(ra) * 1.33, false).rotation.y = -ra;
+          addMesh(g, cylG(0.068, 0.048, 0.06, 8), ironMat, Math.cos(ra) * 1.07, 0.275, Math.sin(ra) * 1.07, false);
+          const mBurn = addMesh(g, octG(0.050), (ri / 2) % 2 === 0 ? cyanGlow : vioGlow, Math.cos(ra) * 1.07, 0.335, Math.sin(ra) * 1.07, false);
+          mBurn.userData.lamp = true;
         }
       }
       // 4 枚环池低空逆向公转的微型结晶魔力碎晶（spinner 水平公转环，兼容 rotation.z 动画！）
@@ -3778,6 +3823,8 @@ export function makeLandmarkMesh(kind) {
         const px = Math.cos(a) * 0.96, pz = Math.sin(a) * 0.96;
         const ob = addMesh(g, cylG(0.07, 0.13, 0.96, 4), obsPoolMat, px, 0.58, pz);
         ob.rotation.set(Math.sin(a) * 0.18, -a, -Math.cos(a) * 0.18);
+        const obRune = addMesh(ob, boxG(0.030, 0.62, 0.155), i % 2 === 0 ? cyanGlow : vioGlow, 0, 0.02, 0, false);
+        obRune.userData.lamp = true;
         addMesh(g, torG(0.115, 0.018, 5, 10), goldMat, px * 0.96, 0.26, pz * 0.96, false).rotation.x = Math.PI / 2;
         addMesh(g, torG(0.088, 0.016, 5, 10), goldMat, Math.cos(a) * 1.03, 1.02, Math.sin(a) * 1.03, false).rotation.x = Math.PI / 2;
         const cap = addMesh(g, octG(0.095), i % 2 === 0 ? cyanGlow : vioGlow, Math.cos(a) * 1.04, 1.12, Math.sin(a) * 1.04, false);
