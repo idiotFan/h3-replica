@@ -2265,11 +2265,17 @@ export function makeBallistaModel() {
   const royalBlue = P(0x285ec0, { roughness: 0.54, metalness: 0.14, envMapIntensity: 0.44 });
   const fletchGold = P(0xf7cb48, { roughness: 0.30, metalness: 0.48, emissive: 0x7a4f00, emissiveIntensity: 0.26, envMapIntensity: 0.46 });
 
-  // 1) 双铁箍辐条战轮（轮半径 0.34，精准贴地 y = 0）+ 粗橡木车轴与铁轴箍
+  // 1) 双铁箍辐条战轮（含锻铁轮毂盖与黄铜轴销，轮半径 0.34，精准贴地 y = 0）+ 粗橡木车轴与铁轴箍
   const wheelR = 0.34;
   const wheels = [];
   for (const sz of [-0.46, 0.46]) {
+    const sgn = Math.sign(sz);
     const wh = buildSpokedWheel(wheelR, oakMat, ironMat, brassMat);
+    wh.add(
+      pbrPart(torusGeo(0.058, 0.011, 6, 12), brassMat, 0, 0, sgn * 0.070, 0, 0, 0, false),
+      pbrPart(cylGeo(0.036, 0.050, 0.032, 6), ironMat, 0, 0, sgn * 0.088, Math.PI / 2, 0, 0, false),
+      pbrPart(octGeo(0.022), brassMat, 0, 0, sgn * 0.108, 0, 0, 0, false)
+    );
     wh.position.set(0.08, wheelR, sz);
     g.add(wh);
     wheels.push(wh);
@@ -2328,8 +2334,11 @@ export function makeBallistaModel() {
     pbrPart(boxGeo(0.19, 0.065, 0.76), oakDark, 0.30, 0.25, 0),
     pbrPart(boxGeo(0.12, 0.34, 0.065), oakMat, 0.30, 0.08, -0.14),
     pbrPart(boxGeo(0.12, 0.34, 0.065), oakMat, 0.30, 0.08, 0.14),
-    // 顶部皇家准星框与黄铜尖饰（精确拉伸总高至 ~1.12 世界单位）
+    // 顶部皇家准星框、黄铜十字瞄具、仰角黄铜刻度弧与尖饰（精确拉伸总高至 ~1.12 世界单位）
     pbrPart(torusGeo(0.068, 0.015, 6, 14), brassMat, 0.30, 0.34, 0, 0, Math.PI / 2, 0, false),
+    pbrPart(boxGeo(0.010, 0.12, 0.010), brassMat, 0.30, 0.34, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.010, 0.010, 0.12), brassMat, 0.30, 0.34, 0, 0, 0, 0, false),
+    pbrPart(torusGeo(0.11, 0.011, 5, 12, Math.PI * 0.55), brassMat, 0.24, 0.25, 0.14, 0, 0, -0.25, false),
     pbrPart(octGeo(0.036), brassMat, 0.30, 0.425, 0, 0, 0, 0, false),
     // 正前（+X）皇家黄铜纹章护盾板与锻铜盾脐环
     pbrPart(boxGeo(0.035, 0.24, 0.20), brassMat, 0.41, 0.07, 0, 0, 0, 0, false),
@@ -2358,6 +2367,7 @@ export function makeBallistaModel() {
       pbrPart(torusGeo(0.098, 0.016, 6, 14), ironMat, 0.30, 0.00, sz, Math.PI / 2, 0, 0, false),
       pbrPart(torusGeo(0.098, 0.016, 6, 14), ironMat, 0.30, 0.16, sz, Math.PI / 2, 0, 0, false),
       pbrPart(cylGeo(0.11, 0.11, 0.045, 10), brassMat, 0.30, 0.285, sz, 0, 0, 0, false),
+      pbrPart(torusGeo(0.112, 0.012, 5, 14), brassMat, 0.30, 0.305, sz, Math.PI / 2, 0, 0, false),
       pbrPart(cylGeo(0.11, 0.11, 0.045, 10), brassMat, 0.30, -0.125, sz, 0, 0, 0, false),
       pbrPart(octGeo(0.032), brassMat, 0.30, 0.33, sz, 0, 0, 0, false)
     );
@@ -2444,8 +2454,10 @@ export function makeFirstAidTentModel() {
         pbrPart(coneGeo(0.020, 0.095, 6), oakMat, 0.70, 0.048, 0, 0, 0, 0, false),
         pbrPart(cylGeo(0.025, 0.020, 0.024, 6), goldMat, 0.70, 0.094, 0, 0, 0, 0, false),
         pbrPart(octGeo(0.020), goldMat, 0.70, 0.118, 0, 0, 0, 0, false),
-        // 从立柱顶檐 (r=0.51, y=0.71) 绷紧斜拉至地钉 (r=0.70, y=0.09) 的风绳
-        pbrPart(cylGeo(0.006, 0.006, 0.65, 5), ropeMat, 0.605, 0.40, 0, 0, 0, 0.298, false)
+        // 底座锻铁角扣 + 从立柱顶檐 (r=0.51, y=0.71) 绷紧斜拉至地钉 (r=0.70, y=0.09) 的风绳与黄铜松紧螺扣
+        pbrPart(boxGeo(0.068, 0.056, 0.068), ironMat, 0.56, 0.028, 0, 0, 0, 0, false),
+        pbrPart(cylGeo(0.006, 0.006, 0.65, 5), ropeMat, 0.605, 0.40, 0, 0, 0, 0.298, false),
+        pbrPart(cylGeo(0.015, 0.015, 0.065, 6), goldMat, 0.642, 0.28, 0, 0, 0, 0.298, false)
       );
       g.add(pegGrp);
     }
@@ -2482,10 +2494,12 @@ export function makeFirstAidTentModel() {
       g.add(grp);
     }
   }
-  // 鎏金冠顶尖塔 + 小型医疗飘幡
+  // 鎏金冠顶尖塔 + 黄铜圣十字饰环 + 小型医疗飘幡
   g.add(
     pbrPart(cylGeo(0.055, 0.085, 0.06, 8), goldMat, 0, 1.15, 0, 0, 0, 0, false),
+    pbrPart(torusGeo(0.068, 0.010, 5, 12), goldMat, 0, 1.18, 0, Math.PI / 2, 0, 0, false),
     pbrPart(sphGeo(0.044), goldMat, 0, 1.21, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.018, 0.018, 0.12), goldMat, 0, 1.255, 0, 0, 0, 0, false),
     pbrPart(coneGeo(0.028, 0.13, 6), goldMat, 0, 1.275, 0, 0, 0, 0, false),
     pbrPart(planeGeo(0.20, 0.10), crimsonMat, -0.11, 1.24, 0, 0, 0, 0, false)
   );
@@ -2606,10 +2620,11 @@ export function makeAmmoCartModel() {
   for (const sz of [-0.44, 0.44]) {
     const sgn = Math.sign(sz);
     const wh = buildSpokedWheel(wheelR, oakMat, ironMat, brassMat);
-    // 锻铜轮毂外帽与浮雕铜箍（近景特写清晰闪亮）
+    // 锻铁六角轮毂盖、黄铜护环与横插轴销（近景特写清晰闪亮）
     wh.add(
       pbrPart(torusGeo(0.058, 0.011, 6, 12), brassMat, 0, 0, sgn * 0.072, 0, 0, 0, false),
-      pbrPart(cylGeo(0.032, 0.054, 0.030, 10), brassMat, 0, 0, sgn * 0.088, Math.PI / 2, 0, 0, false)
+      pbrPart(cylGeo(0.036, 0.054, 0.032, 6), ironMat, 0, 0, sgn * 0.088, Math.PI / 2, 0, 0, false),
+      pbrPart(cylGeo(0.009, 0.009, 0.075, 6), brassMat, 0, 0, sgn * 0.104, 0, 0, 0, false)
     );
     wh.position.set(-0.04, wheelR, sz);
     g.add(wh);
@@ -2644,7 +2659,11 @@ export function makeAmmoCartModel() {
     pbrPart(boxGeo(0.90, 0.028, 0.064), ironMat, -0.02, 0.675, -0.34, 0, 0, 0, false),
     pbrPart(boxGeo(0.90, 0.028, 0.064), ironMat, -0.02, 0.675,  0.34, 0, 0, 0, false),
     pbrPart(boxGeo(0.032, 0.16, 0.14), brassMat, 0.432, 0.55, 0, 0, 0, 0, false),
-    pbrPart(octGeo(0.036), brassMat, 0.452, 0.55, 0, 0, 0, 0, false)
+    pbrPart(octGeo(0.036), brassMat, 0.452, 0.55, 0, 0, 0, 0, false),
+    // 后挡板黄铜锁扣铰链与锻铁铆钉
+    pbrPart(boxGeo(0.028, 0.044, 0.24), brassMat, -0.472, 0.60, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.028, 0.044, 0.24), brassMat, -0.472, 0.48, 0, 0, 0, 0, false),
+    pbrPart(octGeo(0.024), brassMat, -0.486, 0.54, 0, 0, 0, 0, false)
   );
   // 车厢双侧加固锻铁肋带与蓝金军需纹章盾饰
   for (const sz of [-0.368, 0.368]) {
@@ -2777,7 +2796,13 @@ export function makeSiegeCatapultModel() {
       pbrPart(boxGeo(0.13, 0.13, 0.075), ironMat, wx, wheelR,  0.36, 0, 0, 0, false)
     );
     for (const wz of [-0.49, 0.49]) {
+      const sgn = Math.sign(wz);
       const wh = buildSpokedWheel(wheelR, oakMat, ironMat, brassMat);
+      wh.add(
+        pbrPart(torusGeo(0.052, 0.010, 6, 12), brassMat, 0, 0, sgn * 0.064, 0, 0, 0, false),
+        pbrPart(cylGeo(0.032, 0.046, 0.030, 6), ironMat, 0, 0, sgn * 0.080, Math.PI / 2, 0, 0, false),
+        pbrPart(octGeo(0.020), brassMat, 0, 0, sgn * 0.098, 0, 0, 0, false)
+      );
       wh.position.set(wx, wheelR, wz);
       g.add(wh);
       wheels.push(wh);
@@ -2822,11 +2847,14 @@ export function makeSiegeCatapultModel() {
   }
   g.add(
     pbrPart(boxGeo(1.22, 0.046, 0.60), oakLight, 0, 0.435, 0),
-    // 顶部横置减震挡臂重梁（加裹缓冲麻绳软垫）
+    // 顶部横置减震挡臂重梁（加裹缓冲麻绳软垫 + 中央黄铜瞄准垂球标尺）
     pbrPart(boxGeo(0.15, 0.15, 0.82), oakMat, 0.18, 1.07, 0),
     pbrPart(cylGeo(0.095, 0.095, 0.28, 10), ropeMat, 0.18, 1.07, 0, Math.PI / 2, 0, 0, false),
     pbrPart(torusGeo(0.098, 0.014, 6, 14), ironMat, 0.18, 1.07, -0.13, 0, 0, 0, false),
-    pbrPart(torusGeo(0.098, 0.014, 6, 14), ironMat, 0.18, 1.07,  0.13, 0, 0, 0, false)
+    pbrPart(torusGeo(0.098, 0.014, 6, 14), ironMat, 0.18, 1.07,  0.13, 0, 0, 0, false),
+    pbrPart(torusGeo(0.068, 0.013, 6, 14), brassMat, 0.18, 1.21, 0, 0, Math.PI / 2, 0, false),
+    pbrPart(boxGeo(0.010, 0.11, 0.010), brassMat, 0.18, 1.21, 0, 0, 0, 0, false),
+    pbrPart(octGeo(0.028), brassMat, 0.18, 1.29, 0, 0, 0, 0, false)
   );
 
   // 3) 粗麻扭力绞绳鼓 + 两侧锻铁棘轮齿盘 + 后置卷扬收臂绞盘与拉绳
