@@ -2440,7 +2440,7 @@ body.cb-mode .pano-node.built:focus-visible { filter: brightness(1.18) drop-shad
 
 /* ---------- 战场右键部队战术档案（纹章顶栏 / 双血条 / 五维条 / 增益卡片） ---------- */
 .dos-head {
-  display: flex; align-items: center; gap: 12px; padding: 10px 14px; margin-bottom: 10px;
+  display: flex; align-items: center; gap: 12px; padding: 8px 12px; margin-bottom: 7px;
   border-radius: 10px; border: 1.5px solid;
   box-shadow: 0 6px 20px rgba(0,0,0,.46), inset 0 1px 0 rgba(255,248,215,.22);
 }
@@ -2476,7 +2476,7 @@ body.cb-mode .pano-node.built:focus-visible { filter: brightness(1.18) drop-shad
 .dos-dmg-badge small { display: block; font-size: 10px; color: var(--text-dim); }
 .dos-dmg-badge b { font-size: 16px; color: #fde047; font-variant-numeric: tabular-nums; }
 .dos-hp-panel {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 7px;
 }
 .dos-hp-box {
   background: rgba(18,14,9,.78); border: 1px solid rgba(118,92,41,.42); border-radius: 8px; padding: 7px 10px;
@@ -2493,14 +2493,14 @@ body.cb-mode .pano-node.built:focus-visible { filter: brightness(1.18) drop-shad
 .dos-hp-fill.top-hp.low { background: linear-gradient(90deg, #b91c1c, #f87171); }
 .dos-hp-fill.pool-hp { background: linear-gradient(90deg, #2563eb, #60a5fa, #93c5fd); }
 .dos-stat-bars {
-  display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 14px;
-  padding: 9px 12px; margin-bottom: 10px; border-radius: 8px;
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px 14px;
+  padding: 7px 11px; margin-bottom: 7px; border-radius: 8px;
   background: rgba(24,18,10,.72); border: 1px solid rgba(118,92,41,.42);
 }
 .dos-stat-bars .cdx-bar-lbl { min-width: 32px; font-size: 11px; }
 .dos-stat-bars .cdx-bar-row b { min-width: 56px; font-size: 11.5px; }
 .dos-counters {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-bottom: 10px;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-bottom: 7px;
 }
 .dos-counter {
   background: rgba(18,14,9,.76); border: 1px solid rgba(118,92,41,.42); border-radius: 7px;
@@ -2511,7 +2511,7 @@ body.cb-mode .pano-node.built:focus-visible { filter: brightness(1.18) drop-shad
 .dos-counter.is-ready { border-color: rgba(74,222,128,.50); }
 .dos-counter.is-spent { border-color: rgba(148,163,184,.36); opacity: .82; }
 .dos-buffs-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 6px; margin-bottom: 10px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 6px; margin-bottom: 4px;
 }
 .dos-buff-card {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
@@ -4908,6 +4908,25 @@ body.cb-mode .castle-cost-pill.is-short {
 body.cb-mode .hk-key,
 body.cb-mode .hk-pad {
   border-color: #56B4E9; color: #e0f2fe; background: linear-gradient(180deg, rgba(0, 114, 178, .55), rgba(12, 34, 54, .88));
+}
+body.cb-mode .choice-card.is-crimson,
+body.cb-mode .choice-card-orb.is-crimson,
+body.cb-mode .choice-reward-pill.is-crimson {
+  border-color: #fb923c !important;
+  color: #ffedd5;
+}
+body.cb-mode .choice-card.is-sky,
+body.cb-mode .choice-card-orb.is-sky,
+body.cb-mode .choice-reward-pill.is-sky,
+body.cb-mode .seer-status-pill.is-ready {
+  border-color: #56B4E9 !important;
+  color: #e0f2fe;
+}
+body.cb-mode #inspect-pow-bar {
+  background: rgba(213, 94, 0, .65) !important;
+}
+body.cb-mode #inspect-pow-bar > div {
+  background: linear-gradient(90deg, #0072B2, #56B4E9) !important;
 }
 /* Wave 42: UI Scale (90% / 100% / 110%) zero-overflow modal & topbar safeguards */
 html[data-ui-scale="1.1"] #modal-box { max-width: calc(95vw / 1.1); max-height: calc(90vh / 1.1); }
