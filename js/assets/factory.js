@@ -114,6 +114,7 @@ function normalizeSingleMeshMaterial(root) {
       if (m.emissive) {
         if (SINGLE_MESH_EMISSIVE <= 0) {
           m.emissive.setRGB(0, 0, 0);
+          if (typeof m.emissiveIntensity === 'number') m.emissiveIntensity = 1.0;
           // emissive 为黑时 emissiveMap 无意义，摘掉省一次 2048² 采样
           if (m.emissiveMap) { m.emissiveMap = null; m.needsUpdate = true; }
         } else {
@@ -235,8 +236,9 @@ function applyTeamColor(root, side, def, single = isSingleMesh(def)) {
 // 温和提亮暗黑剪影（黑龙/恶狼/敌方黑骑士/游侠/兽人）并施加远低于 Bloom 阈值 (0.85) 的微弱暗部底辉，
 // 保持 emissiveIntensity = 1.0 以确保 battle.flashHit 受击闪红后 100% 精确还原原自发光 hex！
 const UNIT_PBR_BALANCE = {
-  dragon:      { boost: 1.28, liftHex: 0x463846, liftAmt: 0.10, emissiveHex: 0x2b232a },
-  wolf:        { boost: 1.32, liftHex: 0x526072, liftAmt: 0.12, emissiveHex: 0x252a33 },
+  dragon:      { boost: 1.30, liftHex: 0x543844, liftAmt: 0.11, emissiveHex: 0x2e2126 },
+  wolf:        { boost: 1.34, liftHex: 0x566478, liftAmt: 0.12, emissiveHex: 0x262c36 },
+  goblin:      { boost: 1.22, liftHex: 0x4e5c3a, liftAmt: 0.08, emissiveHex: 0x20251a },
   hero_enemy:  { boost: 1.30, liftHex: 0x5e4048, liftAmt: 0.12, emissiveHex: 0x2d2126, metalMin: 0.20, metalMax: 0.28, roughMin: 0.42, roughMax: 0.64 },
   archer:      { boost: 1.24, liftHex: 0x405640, liftAmt: 0.08, emissiveHex: 0x202720 },
   orc:         { boost: 1.20, liftHex: 0x524836, liftAmt: 0.07, emissiveHex: 0x242019 },
@@ -691,7 +693,7 @@ export function createLandmark(kind) {
  * @param {'sawmill'|'ore'|'gold'} kind
  */
 export function createMine(kind) {
-  // 使用 Wave 30 博物馆级共享几何雕塑矿场（金矿溢金矿车/锯木厂水车与圆锯台/矿坑起重机吊桶），避免旧 3-mesh GLB 覆盖细节
+  // 优先使用收藏级高精度程序化矿场（转动水车锯台、吊车滑轮、铸金矿车与铁道灯笼），严防旧单网格 GLB 意外覆盖
   const USE_GLB = false;
   const map = { sawmill: 'mine_sawmill', ore: 'mine_ore', gold: 'mine_gold' };
   const def = BUILDING_ASSETS[map[kind]];
@@ -715,7 +717,9 @@ export function createMine(kind) {
       }
     }
   }
-  return makeMinePrim(kind);
+  const mine = makeMinePrim(kind);
+  addContactShadow(mine, 1.38, 0.56);
+  return mine;
 }
 
 export { makePickup, makeArtifact, makeObstacle, makeTree };

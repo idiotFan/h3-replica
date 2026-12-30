@@ -582,16 +582,101 @@ export function makeUnit(type, side) {
       break;
     }
     case 'wolf': {
-      const body = sph(0.24, 0x5b5b66, 0, 0.34, 0); body.scale.set(1, 0.8, 1.7); g.add(body);
-      g.add(box(0.18, 0.17, 0.2, 0x5b5b66, 0, 0.48, 0.38));
-      g.add(box(0.09, 0.09, 0.16, 0x4a4a52, 0, 0.44, 0.54));
-      g.add(cone(0.05, 0.12, 0x4a4a52, -0.07, 0.6, 0.34));
-      g.add(cone(0.05, 0.12, 0x4a4a52, 0.07, 0.6, 0.34));
-      g.add(sph(0.028, 0xffd76b, -0.06, 0.5, 0.5));        // 眼
-      g.add(sph(0.028, 0xffd76b, 0.06, 0.5, 0.5));
-      const tail = cone(0.06, 0.35, 0x5b5b66, 0, 0.42, -0.42); tail.rotation.x = -1.8; g.add(tail);
-      [[-0.14, 0.2], [0.14, 0.2], [-0.14, -0.22], [0.14, -0.22]].forEach(([x, z]) =>
-        g.add(cyl(0.035, 0.03, 0.26, 0x4a4a52, x, 0.13, z)));
+      // 收藏级冰原恐狼雕塑：冷银灰分层锋锐肩颈鬃毛 + 警觉双层立耳 + 獠牙咆哮吻部 + 健硕后臀与蓬松双色尾羽（100% cachedGeo）
+      const furMain   = P(0x7c8696, { roughness: 0.78, metalness: 0.04, envMapIntensity: 0.40 });
+      const furMane   = P(0xb2bccb, { roughness: 0.74, metalness: 0.04, envMapIntensity: 0.42 });
+      const furDark   = P(0x555e6e, { roughness: 0.76, metalness: 0.06, envMapIntensity: 0.40 });
+      const earInner  = P(0xc8958a, { roughness: 0.72, metalness: 0.02, envMapIntensity: 0.38 });
+      const noseMat   = P(0x3a404a, { roughness: 0.44, metalness: 0.14, envMapIntensity: 0.42 });
+      const mouthMat  = P(0x9e3b3e, { roughness: 0.62, metalness: 0.04, envMapIntensity: 0.38 });
+      const fangIvory = P(0xf5efe0, { roughness: 0.38, metalness: 0.06, envMapIntensity: 0.44 });
+      const eyeGold   = P(0xffe066, { roughness: 0.18, metalness: 0.10, emissive: 0xe59c10, emissiveIntensity: 0.80, envMapIntensity: 0.44 });
+
+      // 1) 流线猛兽躯干、浅银胸腹、背脊暗纹与健硕肩臀肌群
+      const chest = pbrPart(sphGeo(0.24), furMain, 0, 0.42, 0.14);
+      chest.scale.set(0.92, 0.92, 1.12);
+      const waist = pbrPart(sphGeo(0.18), furMain, 0, 0.39, -0.15);
+      waist.scale.set(0.84, 0.80, 1.18);
+      const belly = pbrPart(sphGeo(0.19), furMane, 0, 0.34, 0.10, 0, 0, 0, false);
+      belly.scale.set(0.80, 0.72, 1.12);
+      const spineStripe = pbrPart(boxGeo(0.12, 0.075, 0.56), furDark, 0, 0.565, -0.02, -0.06, 0, 0, false);
+      g.add(chest, waist, belly, spineStripe);
+      for (const s of [-1, 1]) {
+        const shoulder = pbrPart(sphGeo(0.128), furMain, 0.142 * s, 0.40, 0.20);
+        shoulder.scale.set(0.82, 1.06, 0.98);
+        const haunch = pbrPart(sphGeo(0.142), furMain, 0.138 * s, 0.37, -0.25);
+        haunch.scale.set(0.78, 1.10, 1.16);
+        g.add(shoulder, haunch);
+      }
+
+      // 2) 分层锋锐肩颈鬃毛领（9 簇交错冷银/岩灰角状毛簇环绕颈项与肩胛）
+      const maneSpikes = [
+        [0,      0.60, 0.24, -0.78,  0.00,  0.00, furMane, 0.078, 0.21],
+        [-0.12,  0.57, 0.24, -0.68, -0.25,  0.52, furMane, 0.072, 0.20],
+        [ 0.12,  0.57, 0.24, -0.68,  0.25, -0.52, furMane, 0.072, 0.20],
+        [-0.175, 0.49, 0.21, -0.68, -0.32,  0.62, furMain, 0.058, 0.18],
+        [ 0.175, 0.49, 0.21, -0.68,  0.32, -0.62, furMain, 0.058, 0.18],
+        [-0.145, 0.40, 0.26, -0.45, -0.26,  0.58, furMane, 0.054, 0.16],
+        [ 0.145, 0.40, 0.26, -0.45,  0.26, -0.58, furMane, 0.054, 0.16],
+        [ 0.00,  0.36, 0.34,  0.72,  0.00,  0.00, furMane, 0.076, 0.18], // 胸前尖鬃簇
+        [ 0.00,  0.62, 0.10, -0.96,  0.00,  0.00, furDark, 0.064, 0.18], // 后颈立脊毛
+      ];
+      for (const [mx, my, mz, rx, ry, rz, mat, r, h] of maneSpikes) {
+        g.add(pbrPart(coneGeo(r, h, 4), mat, mx, my, mz, rx, ry, rz, false));
+      }
+
+      // 3) 雕塑级恶狼颅首、警觉双层立耳、怒目金瞳与裸露象牙獠牙
+      g.add(
+        pbrPart(boxGeo(0.20, 0.17, 0.22), furMain, 0, 0.56, 0.41),
+        pbrPart(boxGeo(0.15, 0.06, 0.18), furDark, 0, 0.645, 0.40, 0.08, 0, 0, false), // 颅顶暗毛
+        pbrPart(boxGeo(0.112, 0.088, 0.19), furMain, 0, 0.535, 0.575),                  // 上吻鼻梁
+        pbrPart(boxGeo(0.082, 0.044, 0.15), furMane, 0, 0.502, 0.575, 0, 0, 0, false), // 上唇银毛
+        pbrPart(sphGeo(0.032), noseMat, 0, 0.558, 0.672, 0, 0, 0, false),              // 狼鼻尖
+        pbrPart(boxGeo(0.092, 0.046, 0.155), furMane, 0, 0.464, 0.548, 0.20, 0, 0),    //  snarling 下颌
+        pbrPart(boxGeo(0.072, 0.022, 0.11), mouthMat, 0, 0.492, 0.555, 0.12, 0, 0, false)
+      );
+      for (const s of [-1, 1]) {
+        g.add(
+          // 颊侧锋锐毛簇
+          pbrPart(coneGeo(0.040, 0.115, 4), furMane, 0.112 * s, 0.525, 0.395, -0.35, 0.32 * s, -0.95 * s, false),
+          // 警觉双层立耳（外耳岩灰 + 内耳暖粉）
+          pbrPart(coneGeo(0.052, 0.15, 4), furDark, 0.076 * s, 0.695, 0.375, 0.16, 0, -0.14 * s),
+          pbrPart(coneGeo(0.028, 0.096, 4), earInner, 0.076 * s, 0.688, 0.398, 0.16, 0, -0.14 * s, false),
+          // 怒眉与炽金狼瞳
+          pbrPart(boxGeo(0.054, 0.022, 0.048), furDark, 0.062 * s, 0.612, 0.492, 0.14, 0, -0.22 * s, false),
+          pbrPart(sphGeo(0.027), eyeGold, 0.064 * s, 0.584, 0.502, 0, 0, 0, false),
+          // 上下裸露象牙尖獠牙
+          pbrPart(coneGeo(0.013, 0.052, 5), fangIvory, 0.038 * s, 0.492, 0.625, Math.PI, 0, 0, false),
+          pbrPart(coneGeo(0.011, 0.040, 5), fangIvory, 0.032 * s, 0.478, 0.605, 0.12, 0, 0, false)
+        );
+      }
+
+      // 4) 四条健硕落地狼腿、飞节与象牙利爪（严格 minY >= 0）
+      for (const s of [-1, 1]) {
+        // 前腿
+        g.add(
+          pbrPart(cylGeo(0.048, 0.036, 0.22, 7), furMain, 0.138 * s, 0.23, 0.21, -0.06, 0, 0),
+          pbrPart(cylGeo(0.035, 0.030, 0.14, 7), furMane, 0.138 * s, 0.09, 0.22, 0.05, 0, 0),
+          pbrPart(boxGeo(0.072, 0.044, 0.105), furMane, 0.138 * s, 0.028, 0.245, 0, 0, 0, false),
+          pbrPart(coneGeo(0.012, 0.038, 4), fangIvory, 0.122 * s, 0.018, 0.305, Math.PI / 2, 0, 0, false),
+          pbrPart(coneGeo(0.012, 0.038, 4), fangIvory, 0.154 * s, 0.018, 0.305, Math.PI / 2, 0, 0, false)
+        );
+        // 后腿（带奔袭飞节折角）
+        g.add(
+          pbrPart(cylGeo(0.052, 0.036, 0.20, 7), furMain, 0.142 * s, 0.23, -0.26, 0.24, 0, 0),
+          pbrPart(cylGeo(0.034, 0.028, 0.15, 7), furMane, 0.142 * s, 0.095, -0.28, -0.14, 0, 0),
+          pbrPart(boxGeo(0.070, 0.044, 0.102), furMane, 0.142 * s, 0.028, -0.255, 0, 0, 0, false),
+          pbrPart(coneGeo(0.011, 0.035, 4), fangIvory, 0.142 * s, 0.018, -0.198, Math.PI / 2, 0, 0, false)
+        );
+      }
+
+      // 5) 渐细蓬松多段双色尾羽（岩灰基部 + 丰满中段 + 冰银翘尖）
+      g.add(
+        pbrPart(cylGeo(0.042, 0.058, 0.18, 7), furDark, 0, 0.43, -0.43, -1.25, 0, 0),
+        pbrPart(sphGeo(0.074), furMain, 0, 0.47, -0.55),
+        pbrPart(coneGeo(0.068, 0.22, 6), furMain, 0, 0.51, -0.66, -1.35, 0, 0),
+        pbrPart(coneGeo(0.046, 0.15, 6), furMane, 0, 0.55, -0.77, -1.22, 0, 0, false)
+      );
       break;
     }
     case 'skeleton': {
@@ -764,51 +849,284 @@ export function makeUnit(type, side) {
       break;
     }
     case 'dragon': {
-      // 身躯 + 浅腹
-      const body = sph(0.42, 0x7a1f1f, 0, 0.55, 0); body.scale.set(1, 0.75, 1.4); g.add(body);
-      const belly = sph(0.34, 0xa8503a, 0, 0.45, 0.1); belly.scale.set(0.85, 0.6, 1.25); g.add(belly);
-      // 三段颈 + 头
-      g.add(sph(0.17, 0x7a1f1f, 0, 0.78, 0.5));
-      g.add(sph(0.14, 0x7a1f1f, 0, 0.95, 0.62));
-      const headD = box(0.26, 0.2, 0.38, 0x8a2828, 0, 1.08, 0.78);
-      g.add(headD);
-      g.add(box(0.2, 0.08, 0.3, 0x6a1818, 0, 0.99, 0.82)); // 下颌
-      g.add(sph(0.045, 0xffd76b, -0.09, 1.14, 0.9, { emissive: 0xaa7700, emissiveIntensity: 0.8 }));
-      g.add(sph(0.045, 0xffd76b, 0.09, 1.14, 0.9, { emissive: 0xaa7700, emissiveIntensity: 0.8 }));
-      const horn1 = cone(0.05, 0.22, 0xe8dcc0, -0.09, 1.24, 0.64); horn1.rotation.x = -0.7; g.add(horn1);
-      const horn2 = cone(0.05, 0.22, 0xe8dcc0, 0.09, 1.24, 0.64); horn2.rotation.x = -0.7; g.add(horn2);
-      // 翼膜（自定义三角面）+ 翼骨
+      // 收藏级火山黑龙雕塑：黑曜绯鳞分层背棘冠 + 炽金熔岩胸喉裂纹 + 关节肋骨翼指与象牙翼拇爪 + 倒刺矛刃尾（100% cachedGeo）
+      const scaleObs   = P(0x4b3b48, { roughness: 0.48, metalness: 0.28, emissive: 0x1a0e14, emissiveIntensity: 0.44, envMapIntensity: 0.44 });
+      const scaleRidge = P(0x743c44, { roughness: 0.42, metalness: 0.36, emissive: 0x2a1016, emissiveIntensity: 0.42, envMapIntensity: 0.46 });
+      const underBelly = P(0x9e5c3e, { roughness: 0.60, metalness: 0.14, emissive: 0x301306, emissiveIntensity: 0.36, envMapIntensity: 0.42 });
+      const moltenGlow = P(0xffa638, { roughness: 0.24, metalness: 0.10, emissive: 0xe85d0a, emissiveIntensity: 0.78, envMapIntensity: 0.44 });
+      const wingMem    = P(0x822e36, { side: THREE.DoubleSide, roughness: 0.56, metalness: 0.10, emissive: 0x340e12, emissiveIntensity: 0.42, envMapIntensity: 0.42 });
+      const hornIvory  = P(0xeee2c6, { roughness: 0.44, metalness: 0.12, envMapIntensity: 0.44 });
+      const eyeAmber   = P(0xffe066, { roughness: 0.18, metalness: 0.10, emissive: 0xffa812, emissiveIntensity: 0.82, envMapIntensity: 0.44 });
+
+      // 局部通用共享圆柱骨杆工具（复用单位高 cylGeo，零额外未共享几何体）
+      const _upAxis = new THREE.Vector3(0, 1, 0);
+      const addStrut = (parent, mat, ax, ay, az, bx, by, bz, rTop, rBot, cast = true) => {
+        const dx = bx - ax, dy = by - ay, dz = bz - az;
+        const len = Math.hypot(dx, dy, dz);
+        if (len < 1e-4) return;
+        const m = new THREE.Mesh(cylGeo(rTop, rBot, 1, 6), mat);
+        m.position.set((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5);
+        m.scale.set(1, len, 1);
+        m.quaternion.setFromUnitVectors(_upAxis, new THREE.Vector3(dx / len, dy / len, dz / len));
+        m.castShadow = cast;
+        m.receiveShadow = false;
+        parent.add(m);
+      };
+
+      // 1) 雄浑黑曜鳞躯干、分段铜腹甲与炽金熔岩胸喉裂纹（彻底消除暗部糊团）
+      const torso = pbrPart(sphGeo(0.39), scaleObs, 0, 0.54, 0.02);
+      torso.scale.set(0.96, 0.78, 1.40);
+      const hump = pbrPart(sphGeo(0.28), scaleRidge, 0, 0.66, 0.25);
+      hump.scale.set(1.10, 0.76, 0.82);
+      const belly = pbrPart(sphGeo(0.33), underBelly, 0, 0.44, 0.08, 0, 0, 0, false);
+      belly.scale.set(0.84, 0.58, 1.28);
+      g.add(torso, hump, belly);
+
+      // 胸腹分段鳞片 + 5 道炽金熔岩胸喉发光裂纹肋条
+      for (let bi = 0; bi < 4; bi++) {
+        const bz = -0.22 + bi * 0.17;
+        const bw = 0.34 - Math.abs(bi - 1.5) * 0.04;
+        g.add(pbrPart(boxGeo(bw, 0.055, 0.12), underBelly, 0, 0.34 + bi * 0.04, bz, -0.18 + bi * 0.08, 0, 0, false));
+      }
+      const magmaChest = [
+        [0, 0.45, 0.535, 0.18,  0.024, 0.042,  0.26],
+        [0, 0.53, 0.560, 0.20,  0.026, 0.042,  0.04],
+        [0, 0.61, 0.545, 0.16,  0.024, 0.040, -0.22],
+        [0, 0.75, 0.598, 0.11,  0.022, 0.034, -0.28],
+        [0, 0.89, 0.694, 0.095, 0.020, 0.032, -0.32],
+      ];
+      for (const [fx, fy, fz, fw, fh, fd, rx] of magmaChest) {
+        g.add(pbrPart(boxGeo(fw, fh, fd), moltenGlow, fx, fy, fz, rx, 0, 0, false));
+      }
+      // 胸骨中央熔岩纵裂心脉 + 两侧贴合胸甲的斜向熔岩肋纹
+      g.add(pbrPart(boxGeo(0.028, 0.17, 0.036), moltenGlow, 0, 0.53, 0.560, 0.04, 0, 0, false));
+      for (const s of [-1, 1]) {
+        g.add(
+          pbrPart(boxGeo(0.14, 0.16, 0.22), scaleRidge, 0.17 * s, 0.56, 0.32, 0.16, -0.28 * s, 0.24 * s, false),
+          pbrPart(boxGeo(0.095, 0.022, 0.036), moltenGlow, 0.155 * s, 0.53, 0.505, 0.08, -0.45 * s, 0.18 * s, false)
+        );
+      }
+
+      // 2) S 曲鳞颈 + 雕塑级双角龙颅、张颌炽炎龙口与象牙獠牙
+      g.add(
+        pbrPart(sphGeo(0.175), scaleObs, 0, 0.74, 0.43),
+        pbrPart(sphGeo(0.150), scaleObs, 0, 0.89, 0.55),
+        pbrPart(sphGeo(0.132), scaleRidge, 0, 1.02, 0.64),
+        // 龙颅 + 锥形吻脊 + 鼻孔棱
+        pbrPart(boxGeo(0.25, 0.19, 0.32), scaleObs, 0, 1.11, 0.78),
+        pbrPart(boxGeo(0.175, 0.125, 0.25), scaleRidge, 0, 1.10, 0.96),
+        pbrPart(boxGeo(0.17, 0.072, 0.27), scaleObs, 0, 0.985, 0.88, 0.16, 0, 0),          // 下颌
+        pbrPart(boxGeo(0.115, 0.032, 0.16), moltenGlow, 0, 1.032, 0.92, 0.08, 0, 0, false) // 龙口炽焰内膛
+      );
+      for (const s of [-1, 1]) {
+        g.add(
+          pbrPart(boxGeo(0.055, 0.038, 0.07), scaleRidge, 0.058 * s, 1.158, 1.045, 0, 0, 0, false),
+          pbrPart(boxGeo(0.068, 0.034, 0.12), scaleRidge, 0.095 * s, 1.19, 0.86, 0.08, 0, -0.24 * s, false),
+          pbrPart(sphGeo(0.042), eyeAmber, 0.096 * s, 1.152, 0.895, 0, 0, 0, false),
+          // 象牙主冠角 + 侧颊护角 + 獠牙
+          pbrPart(coneGeo(0.048, 0.28, 6), hornIvory, 0.092 * s, 1.27, 0.64, -0.78, 0, -0.20 * s),
+          pbrPart(coneGeo(0.030, 0.16, 5), hornIvory, 0.145 * s, 1.14, 0.66, -0.62, 0.20 * s, -0.68 * s, false),
+          pbrPart(coneGeo(0.017, 0.068, 5), hornIvory, 0.058 * s, 1.045, 1.02, Math.PI, 0, 0, false),
+          pbrPart(coneGeo(0.015, 0.054, 5), hornIvory, 0.050 * s, 1.018, 0.97, 0.18, 0, 0, false)
+        );
+      }
+
+      // 3) 分层黑曜绯红背棘冠（10 枚沿颈背尾错落排布的棱形棘片 + 熔岩棘根）
+      const dorsalCrest = [
+        [0, 1.16, 0.60, -0.78, 0.028, 0.11, scaleRidge],
+        [0, 1.05, 0.52, -0.70, 0.036, 0.14, scaleObs],
+        [0, 0.93, 0.44, -0.72, 0.044, 0.18, scaleRidge],
+        [0, 0.82, 0.26, -0.55, 0.050, 0.20, scaleObs],
+        [0, 0.83, 0.06, -0.42, 0.052, 0.21, scaleRidge],
+        [0, 0.79, -0.16, -0.48, 0.048, 0.19, scaleObs],
+        [0, 0.71, -0.38, -0.60, 0.042, 0.17, scaleRidge],
+        [0, 0.62, -0.62, -0.72, 0.036, 0.14, scaleObs],
+        [0, 0.55, -0.88, -0.82, 0.030, 0.12, scaleRidge],
+        [0, 0.52, -1.12, -0.90, 0.024, 0.10, scaleObs],
+      ];
+      for (let di = 0; di < dorsalCrest.length; di++) {
+        const [dx, dy, dz, rx, r, h, mat] = dorsalCrest[di];
+        g.add(pbrPart(coneGeo(r, h, 4), mat, dx, dy, dz, rx, 0, 0, false));
+        if (di >= 2 && di <= 6) {
+          g.add(pbrPart(octGeo(0.024), moltenGlow, dx, dy - 0.05, dz + 0.02, 0, 0, 0, false));
+        }
+      }
+
+      // 4) 关节肋骨翼指 + 象牙翼拇爪 + 多瓣暗绯龙翼膜（完整保留 anim.wings 与 anim.wingBase）
       const mkWing = s => {
         const wing = new THREE.Group();
-        wing.position.set(0.28 * s, 0.72, -0.05);
-        const bone = cyl(0.03, 0.03, 0.85, 0x5a1515, 0, 0.3, 0);
-        bone.rotation.z = s * 1.1;
-        wing.add(bone);
-        const memGeo = cachedGeo(`drg_wing_mem_${s}`, () => {
+        wing.position.set(0.28 * s, 0.70, -0.02);
+        const sh = [0, 0, 0];
+        const wr = [0.40 * s, 0.36, -0.06];
+        const f1 = [1.04 * s, 0.60, -0.18];
+        const f2 = [0.88 * s, 0.24, -0.52];
+        const f3 = [0.54 * s, 0.04, -0.66];
+        const fl = [0.06 * s, -0.12, -0.34];
+
+        // 翼肩肌球与肘腕关节
+        wing.add(
+          pbrPart(sphGeo(0.072), scaleRidge, sh[0], sh[1], sh[2]),
+          pbrPart(sphGeo(0.056), scaleRidge, wr[0], wr[1], wr[2], 0, 0, 0, false),
+          // 象牙翼拇爪（腕关节前上方翘起）
+          pbrPart(coneGeo(0.028, 0.145, 5), hornIvory, wr[0] + 0.03 * s, wr[1] + 0.08, wr[2] + 0.05, 0.42, 0, -0.38 * s, false)
+        );
+        // 翼臂主梁 + 3 根放射状关节肋骨翼指
+        addStrut(wing, scaleRidge, sh[0], sh[1], sh[2], wr[0], wr[1], wr[2], 0.036, 0.042);
+        addStrut(wing, scaleRidge, wr[0], wr[1], wr[2], f1[0], f1[1], f1[2], 0.020, 0.034);
+        addStrut(wing, scaleRidge, wr[0], wr[1], wr[2], f2[0], f2[1], f2[2], 0.017, 0.028);
+        addStrut(wing, scaleRidge, wr[0], wr[1], wr[2], f3[0], f3[1], f3[2], 0.015, 0.024);
+        // 翼膜炽金熔岩细脉
+        addStrut(wing, moltenGlow, wr[0], wr[1] - 0.01, wr[2] - 0.02, (wr[0] + f2[0]) * 0.55, (wr[1] + f2[1]) * 0.52, (wr[2] + f2[2]) * 0.55, 0.008, 0.012, false);
+
+        const memGeo = cachedGeo(`drg_wing_mem_v2_${s}`, () => {
           const bg = new THREE.BufferGeometry();
           const v = new Float32Array([
-            0, 0, 0, s * 0.85, 0.55, -0.15, s * 0.55, 0.05, -0.55,
-            0, 0, 0, s * 0.55, 0.05, -0.55, s * 0.2, -0.02, -0.5,
+            // 前外扇膜（腕 -> 翼指1 -> 翼指2）
+            wr[0], wr[1], wr[2],  f1[0], f1[1], f1[2],  f2[0], f2[1], f2[2],
+            // 中扇膜（腕 -> 翼指2 -> 翼指3）
+            wr[0], wr[1], wr[2],  f2[0], f2[1], f2[2],  f3[0], f3[1], f3[2],
+            // 内扇膜（肩 -> 腕 -> 翼指3）
+            sh[0], sh[1], sh[2],  wr[0], wr[1], wr[2],  f3[0], f3[1], f3[2],
+            // 胁腹联膜（肩 -> 翼指3 -> 侧腹）
+            sh[0], sh[1], sh[2],  f3[0], f3[1], f3[2],  fl[0], fl[1], fl[2],
           ]);
           bg.setAttribute('position', new THREE.BufferAttribute(v, 3));
           bg.computeVertexNormals();
           return bg;
         });
-        const mem = mesh(memGeo, M(0x4a1010, { side: THREE.DoubleSide }), 0, 0, 0);
+        const mem = new THREE.Mesh(memGeo, wingMem);
+        mem.castShadow = true;
+        mem.receiveShadow = false;
         wing.add(mem);
-        wing.rotation.z = -0.35 * s;
+
+        wing.rotation.z = 0.14 * s;
         g.add(wing);
         return wing;
       };
       anim.wings = [mkWing(-1), mkWing(1)];
-      anim.wingBase = 0.35;
-      // 尾刺
-      const tail1 = cone(0.11, 0.7, 0x7a1f1f, 0, 0.5, -0.7); tail1.rotation.x = -1.9; g.add(tail1);
-      const tail2 = cone(0.06, 0.4, 0x6a1818, 0, 0.42, -1.15); tail2.rotation.x = -2.1; g.add(tail2);
-      const spike = cone(0.08, 0.2, 0xe8dcc0, 0, 0.5, -1.35); spike.rotation.x = -2.4; g.add(spike);
-      [[-0.25, 0.25], [0.25, 0.25], [-0.25, -0.3], [0.25, -0.3]].forEach(([x, z]) =>
-        g.add(cyl(0.07, 0.06, 0.35, 0x5a1515, x, 0.18, z)));
+      anim.wingBase = -0.14;
+
+      // 5) 多段 S 曲龙尾 + 雕塑级倒刺矛刃尾尖
+      g.add(
+        pbrPart(cylGeo(0.085, 0.135, 0.48, 8), scaleObs, 0, 0.50, -0.62, -1.78, 0, 0),
+        pbrPart(cylGeo(0.055, 0.085, 0.44, 7), scaleRidge, 0, 0.44, -0.98, -1.52, 0, 0),
+        pbrPart(cylGeo(0.032, 0.054, 0.34, 6), scaleObs, 0, 0.47, -1.28, -1.36, 0, 0),
+        // 倒刺黑曜矛刃尾尖（中央尖刃 + 两侧倒钩 + 炽金熔岩尾核）
+        pbrPart(coneGeo(0.095, 0.28, 4), scaleRidge, 0, 0.52, -1.50, -1.42, 0, 0),
+        pbrPart(octGeo(0.042), moltenGlow, 0, 0.50, -1.44, 0, 0, 0, false),
+        pbrPart(coneGeo(0.046, 0.18, 4), hornIvory, -0.075, 0.50, -1.42, -1.85, 0.35, 0.65, false),
+        pbrPart(coneGeo(0.046, 0.18, 4), hornIvory,  0.075, 0.50, -1.42, -1.85, -0.35, -0.65, false)
+      );
+
+      // 6) 四条落地龙肢与象牙三趾巨爪（缩放 1.3x 后依然严格 minY = 0）
+      for (const [lx, lz, isFront] of [[-0.26, 0.24, true], [0.26, 0.24, true], [-0.27, -0.28, false], [0.27, -0.28, false]]) {
+        const sx = Math.sign(lx);
+        g.add(
+          pbrPart(sphGeo(isFront ? 0.115 : 0.132), scaleObs, lx, 0.35, lz),
+          pbrPart(cylGeo(0.074, 0.058, 0.28, 7), scaleRidge, lx, 0.19, lz + (isFront ? 0.02 : -0.02), isFront ? -0.10 : 0.12, 0, 0),
+          pbrPart(boxGeo(0.13, 0.06, 0.15), scaleObs, lx, 0.04, lz + 0.04, 0, 0, 0, false)
+        );
+        for (const ci of [-1, 0, 1]) {
+          g.add(pbrPart(coneGeo(0.018, 0.078, 4), hornIvory, lx + ci * 0.042, 0.026, lz + 0.135, Math.PI / 2 + 0.12, ci * 0.18 * sx, 0, false));
+        }
+      }
       g.scale.setScalar(1.3);
+      break;
+    }
+    case 'goblin': {
+      // 收藏级洞窟哥布林掠夺者雕塑：后掠长尖耳 + 锯齿缺口砍肉钢刀 + 铁脐橡木圆盾 + 斜挎皮质武装带与琥珀狡瞳（100% cachedGeo）
+      const skinMat    = P(0x7ca44e, { roughness: 0.64, metalness: 0.04, envMapIntensity: 0.40 });
+      const skinLight  = P(0x98bc66, { roughness: 0.62, metalness: 0.04, envMapIntensity: 0.40 });
+      const tunicMat   = P(0x8e5e3a, { roughness: 0.78, metalness: 0.04, envMapIntensity: 0.38 });
+      const leatherMat = P(0x684228, { roughness: 0.74, metalness: 0.08, envMapIntensity: 0.40 });
+      const woodMat    = P(0x9e7042, { roughness: 0.76, metalness: 0.04, envMapIntensity: 0.40 });
+      const steelMat   = P(0xbcc8d6, { roughness: 0.34, metalness: 0.64, envMapIntensity: 0.46 });
+      const ironMat    = P(0x6b7686, { roughness: 0.46, metalness: 0.56, envMapIntensity: 0.44 });
+      const brassMat   = P(0xdca83e, { roughness: 0.34, metalness: 0.64, envMapIntensity: 0.46 });
+      const clothMat   = P(teamC,    { roughness: 0.66, metalness: 0.06, envMapIntensity: 0.40 });
+      const eyeAmber   = P(0xffe048, { roughness: 0.18, metalness: 0.10, emissive: 0xf59e0b, emissiveIntensity: 0.84, envMapIntensity: 0.44 });
+      const toothMat   = P(0xf4ecd8, { roughness: 0.46, metalness: 0.04, envMapIntensity: 0.42 });
+
+      // 1) 敏捷落地皮靴、屈膝双腿、阵营腰带与斜挎皮质武装带
+      for (const s of [-1, 1]) {
+        g.add(
+          pbrPart(boxGeo(0.088, 0.072, 0.145), leatherMat, 0.105 * s, 0.040, 0.025),
+          pbrPart(cylGeo(0.048, 0.044, 0.055, 7), leatherMat, 0.105 * s, 0.10, 0.005, 0, 0, 0, false),
+          pbrPart(cylGeo(0.046, 0.038, 0.22, 7), skinMat, 0.105 * s, 0.22, 0, 0.08, 0, -0.06 * s)
+        );
+      }
+      g.add(
+        pbrPart(boxGeo(0.28, 0.11, 0.18), clothMat, 0, 0.34, 0),
+        pbrPart(boxGeo(0.295, 0.056, 0.195), leatherMat, 0, 0.39, 0.005, 0, 0, 0, false),
+        pbrPart(boxGeo(0.068, 0.054, 0.034), brassMat, 0, 0.39, 0.108, 0, 0, 0, false), // 黄铜腰扣
+        pbrPart(boxGeo(0.075, 0.085, 0.065), leatherMat, -0.155, 0.36, 0.04, 0, 0, 0.12, false), // 战利品皮囊
+        // 微微前倾的掠夺者皮甲胸膛
+        pbrPart(boxGeo(0.27, 0.28, 0.19), tunicMat, 0, 0.54, 0.02, 0.10, 0, 0),
+        pbrPart(boxGeo(0.11, 0.12, 0.10), clothMat, 0.145, 0.62, 0.02, 0.08, 0, -0.22, false),
+        // 斜挎皮质武装带（前胸 + 后背 + 3 枚黄铜铆扣）
+        pbrPart(boxGeo(0.062, 0.36, 0.032), leatherMat, 0, 0.55, 0.122, 0.10, 0, -0.68, false),
+        pbrPart(boxGeo(0.062, 0.36, 0.032), leatherMat, 0, 0.54, -0.084, 0.10, 0, 0.68, false),
+        pbrPart(boxGeo(0.046, 0.038, 0.028), brassMat, -0.07, 0.60, 0.134, 0.10, 0, -0.68, false),
+        pbrPart(boxGeo(0.046, 0.038, 0.028), brassMat,  0.00, 0.55, 0.136, 0.10, 0, -0.68, false),
+        pbrPart(boxGeo(0.046, 0.038, 0.028), brassMat,  0.07, 0.50, 0.138, 0.10, 0, -0.68, false)
+      );
+
+      // 2) 狡黠哥布林首级、后掠长尖耳、勾鼻、琥珀亮眼与双枚獠齿
+      g.add(
+        pbrPart(sphGeo(0.142), skinMat, 0, 0.78, 0.055),
+        pbrPart(boxGeo(0.14, 0.062, 0.11), skinLight, 0, 0.70, 0.105, 0, 0, 0, false),
+        pbrPart(coneGeo(0.036, 0.115, 5), skinLight, 0, 0.765, 0.215, Math.PI * 0.56, 0, 0, false), // 鹰勾鼻
+        pbrPart(torusGeo(0.136, 0.018, 6, 14), leatherMat, 0, 0.855, 0.045, Math.PI / 2 + 0.14, 0, 0, false), // 掠夺者额带
+        pbrPart(boxGeo(0.058, 0.042, 0.024), ironMat, 0, 0.865, 0.178, 0.14, 0, 0, false) // 铁额牌
+      );
+      for (const s of [-1, 1]) {
+        g.add(
+          // 后掠长尖耳（哥布林标志剪影）
+          pbrPart(coneGeo(0.046, 0.23, 5), skinMat, 0.195 * s, 0.805, 0.025, -0.26, -0.22 * s, -1.24 * s),
+          pbrPart(coneGeo(0.026, 0.14, 4), skinLight, 0.185 * s, 0.80, 0.042, -0.26, -0.22 * s, -1.24 * s, false),
+          // 怒眉、炽亮琥珀眼与下颌尖牙
+          pbrPart(boxGeo(0.058, 0.022, 0.036), skinLight, 0.056 * s, 0.832, 0.168, 0, 0, -0.26 * s, false),
+          pbrPart(sphGeo(0.028), eyeAmber, 0.054 * s, 0.798, 0.172, 0, 0, 0, false),
+          pbrPart(coneGeo(0.012, 0.038, 4), toothMat, 0.036 * s, 0.715, 0.162, 0.12, 0, 0, false)
+        );
+      }
+      g.add(pbrPart(torusGeo(0.024, 0.006, 5, 10), brassMat, -0.245, 0.785, 0.018, 0, 0.4, 0, false)); // 左耳铜环
+
+      // 3) 右臂 + 缺口锯齿精钢掠夺砍刀
+      g.add(
+        pbrPart(cylGeo(0.044, 0.036, 0.28, 7), skinMat, 0.20, 0.56, 0.06, -0.35, 0, -0.45),
+        pbrPart(cylGeo(0.042, 0.040, 0.075, 7), leatherMat, 0.255, 0.48, 0.12, -0.35, 0, -0.45, false),
+        // 刀柄 + 护手 + 宽背锯齿缺口砍刀
+        pbrPart(cylGeo(0.020, 0.020, 0.16, 6), leatherMat, 0.29, 0.46, 0.17, 0.48, 0, -0.18, false),
+        pbrPart(sphGeo(0.028), brassMat, 0.275, 0.39, 0.135, 0, 0, 0, false),
+        pbrPart(boxGeo(0.034, 0.034, 0.12), ironMat, 0.305, 0.535, 0.205, 0.48, 0, -0.18, false),
+        pbrPart(boxGeo(0.024, 0.34, 0.115), steelMat, 0.335, 0.695, 0.295, 0.48, 0, -0.18),
+        pbrPart(boxGeo(0.018, 0.11, 0.14), steelMat, 0.355, 0.855, 0.385, 0.48, 0, -0.18) // 宽刀首
+      );
+      // 刀背三枚锋利锯齿与缺口棱
+      for (let ti = 0; ti < 3; ti++) {
+        g.add(pbrPart(coneGeo(0.018, 0.055, 4), steelMat, 0.33 + ti * 0.010, 0.61 + ti * 0.088, 0.21 + ti * 0.046, -0.95, 0, -0.18, false));
+      }
+
+      // 4) 左臂 + 铁脐橡木掠夺圆盾（木盾面 + 精钢箍环 + 穹顶铁脐与4枚铆钉）
+      g.add(
+        pbrPart(cylGeo(0.042, 0.036, 0.26, 7), skinMat, -0.20, 0.55, 0.06, -0.25, 0, 0.42),
+        pbrPart(cylGeo(0.040, 0.038, 0.070, 7), leatherMat, -0.245, 0.49, 0.12, -0.25, 0, 0.42, false)
+      );
+      const buckler = new THREE.Group();
+      buckler.position.set(-0.275, 0.52, 0.185);
+      buckler.rotation.set(0.10, -0.52, 0.12);
+      buckler.add(
+        pbrPart(cylGeo(0.195, 0.195, 0.036, 12), woodMat, 0, 0, 0, Math.PI / 2, 0, 0),
+        pbrPart(torusGeo(0.195, 0.018, 6, 16), steelMat, 0, 0, 0, 0, 0, 0, false),
+        pbrPart(sphGeo(0.066), ironMat, 0, 0, 0.015, 0, 0, 0, false),
+        pbrPart(coneGeo(0.022, 0.058, 5), brassMat, 0, 0, 0.085, Math.PI / 2, 0, 0, false)
+      );
+      for (let ri = 0; ri < 4; ri++) {
+        const ra = (ri / 4) * Math.PI * 2 + Math.PI / 4;
+        buckler.add(pbrPart(sphGeo(0.015), ironMat, Math.cos(ra) * 0.142, Math.sin(ra) * 0.142, 0.022, 0, 0, 0, false));
+      }
+      g.add(buckler);
       break;
     }
     case 'angel': {
