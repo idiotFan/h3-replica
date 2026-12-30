@@ -13,13 +13,13 @@ import { getRegionAt } from './regions.js';
 // 日夜循环（秒/周期）与关键帧（明朗白昼 / 琥珀玫金晚霞黄昏 / 清辉银靛星夜，严保陆地与主城通透明晰）
 const DAY_LEN = 240;
 const SKY_KEYS = [
-  { t: 0.0,  top: 0x0a1436, hor: 0x20386c, sunI: 0.42, hemiI: 0.52, fog: 0x172b54, sunC: 0xc4deff, hemiSky: 0x729de0, hemiGnd: 0x223048, rimC: 0x9ec8ff, rimI: 0.50, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0xb8daf8, surfA: 0.90, glow: 0.24 },
+  { t: 0.0,  top: 0x081230, hor: 0x1e3870, sunI: 0.48, hemiI: 0.55, fog: 0x152954, sunC: 0xd0e6ff, hemiSky: 0x7eaaf2, hemiGnd: 0x263854, rimC: 0xb6d8ff, rimI: 0.62, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0xb8daf8, surfA: 0.90, glow: 0.26 },
   { t: 0.22, top: 0x4676c4, hor: 0xf7be8e, sunI: 1.16, hemiI: 0.80, fog: 0xdab290, sunC: 0xffd096, hemiSky: 0xfde2c8, hemiGnd: 0x4d4a3a, rimC: 0xb9c8ff, rimI: 0.50, star: 0,    cloud: 0.80, cloudC: 0xffd8b4, shadowC: 0x3b2c4e, shadowOpMul: 0.65, snowC: 0xffe4d6, snowEm: 0xffad85, snowEmI: 0.14, flurryC: 0xffdec4, surfC: 0xffe0be, surfA: 0.98, glow: 0.84 },
   { t: 0.35, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.96, cloudC: 0xfffcf2, shadowC: 0x1a345a, shadowOpMul: 1.00, snowC: 0xe2ecf6, snowEm: 0x000000, snowEmI: 0.00, flurryC: 0xffffff, surfC: 0xe8fbfc, surfA: 1.00, glow: 0.45 },
   { t: 0.68, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.96, cloudC: 0xfffcf2, shadowC: 0x1a345a, shadowOpMul: 1.00, snowC: 0xe2ecf6, snowEm: 0x000000, snowEmI: 0.00, flurryC: 0xffffff, surfC: 0xe8fbfc, surfA: 1.00, glow: 0.45 },
   { t: 0.80, top: 0x3b2c6e, hor: 0xf99964, sunI: 1.30, hemiI: 0.88, fog: 0xdc9982, sunC: 0xffaa58, hemiSky: 0xd6bcf4, hemiGnd: 0x58485a, rimC: 0xffc2be, rimI: 0.68, star: 0.18, cloud: 0.84, cloudC: 0xffad7c, shadowC: 0x4b2b52, shadowOpMul: 0.56, snowC: 0xffd4c8, snowEm: 0xff8e6c, snowEmI: 0.25, flurryC: 0xffc6b2, surfC: 0xffc89a, surfA: 1.06, glow: 1.06 },
-  { t: 0.92, top: 0x0a1436, hor: 0x20386c, sunI: 0.42, hemiI: 0.52, fog: 0x172b54, sunC: 0xc4deff, hemiSky: 0x729de0, hemiGnd: 0x223048, rimC: 0x9ec8ff, rimI: 0.50, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0xb8daf8, surfA: 0.90, glow: 0.24 },
-  { t: 1.0,  top: 0x0a1436, hor: 0x20386c, sunI: 0.42, hemiI: 0.52, fog: 0x172b54, sunC: 0xc4deff, hemiSky: 0x729de0, hemiGnd: 0x223048, rimC: 0x9ec8ff, rimI: 0.50, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0xb8daf8, surfA: 0.90, glow: 0.24 },
+  { t: 0.92, top: 0x081230, hor: 0x1e3870, sunI: 0.48, hemiI: 0.55, fog: 0x152954, sunC: 0xd0e6ff, hemiSky: 0x7eaaf2, hemiGnd: 0x263854, rimC: 0xb6d8ff, rimI: 0.62, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0xb8daf8, surfA: 0.90, glow: 0.26 },
+  { t: 1.0,  top: 0x081230, hor: 0x1e3870, sunI: 0.48, hemiI: 0.55, fog: 0x152954, sunC: 0xd0e6ff, hemiSky: 0x7eaaf2, hemiGnd: 0x263854, rimC: 0xb6d8ff, rimI: 0.62, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0xb8daf8, surfA: 0.90, glow: 0.26 },
 ];
 
 const { W: MW, H: MH, TILE } = MAP;
@@ -1203,6 +1203,7 @@ export class WorldMap {
     this._coastalSpraySync = null;
     this._caravelGlintMat = null;
     this._caravelGlintSync = null;
+    this._nightStorybookSync = null;
     this._causewayTileSet = null;    // Wave 37：临水石拱堤道/石桥地块 O(1) 查询集合
     this._causewayDeckH = null;      // Wave 48：水浸临海石拱桥干燥石板桥面标高映射 (key -> y)
     this._lastGroundOnBridge = false;
@@ -1930,45 +1931,46 @@ export class WorldMap {
       const flick = duskGlow > 0.12 ? (Math.sin(this.time * 4.2 + i * 1.7) * 0.16 * duskGlow) : 0;
       this.lampMats[i].emissiveIntensity = baseLamp + flick;
     }
-    // Wave 33：同步黄昏/夜间皇家驿道暖金路灯有机烛火摇曳光晕地贴与空气柔光环（白昼零过绘，入暮逐盏异步暖光呼吸 ±8.5% 亮度 + ±4.5% 半径微颤）
+    // Wave 33/52：同步黄昏/夜间皇家驿道暖金路灯有机烛火摇曳光晕地贴与空气柔光环（白昼零过绘，午夜冷月衬托下暖灯池通透微提）
+    const nightWarmK = clamp(starK, 0, 1);
     if (this._roadLampPoolMat && this._roadLampPoolMesh) {
       const showHalo = duskGlow > 0.04;
       this._roadLampPoolMesh.visible = showHalo;
       if (this._roadLampHaloMesh) this._roadLampHaloMesh.visible = showHalo;
       if (this._roadLampPoolMat.uniforms?.uOpacity) {
-        this._roadLampPoolMat.uniforms.uOpacity.value = showHalo ? clamp(duskGlow * 0.48, 0, 0.54) : 0;
+        this._roadLampPoolMat.uniforms.uOpacity.value = showHalo ? clamp(duskGlow * (0.48 + nightWarmK * 0.14), 0, 0.66) : 0;
       } else {
-        this._roadLampPoolMat.opacity = showHalo ? clamp(duskGlow * 0.44, 0, 0.50) : 0;
+        this._roadLampPoolMat.opacity = showHalo ? clamp(duskGlow * (0.44 + nightWarmK * 0.12), 0, 0.60) : 0;
       }
       if (this._roadLampHaloMat?.uniforms?.uOpacity) {
         const flick = 0.92 + Math.sin(this.time * 5.2) * 0.05 + Math.sin(this.time * 9.7) * 0.03;
-        this._roadLampHaloMat.uniforms.uOpacity.value = showHalo ? clamp(duskGlow * 0.86 * flick, 0, 0.92) : 0;
+        this._roadLampHaloMat.uniforms.uOpacity.value = showHalo ? clamp(duskGlow * (0.86 + nightWarmK * 0.08) * flick, 0, 0.96) : 0;
       }
     }
-    // Wave 21/33：同步岔口指路灯标黄昏/夜间有机烛火摇曳暖琥珀光晕（白昼静默隐匿，入暮逐盏独立呼吸微颤）
+    // Wave 21/33/52：同步岔口指路灯标黄昏/夜间有机烛火摇曳暖琥珀光晕（白昼静默隐匿，入暮与午夜暖灯池明朗呼吸）
     if (this._signpostHaloMat && this._signpostHaloMesh) {
       const showSpHalo = duskGlow > 0.04;
       this._signpostHaloMesh.visible = showSpHalo;
       if (this._signpostHaloMat.uniforms?.uOpacity) {
-        this._signpostHaloMat.uniforms.uOpacity.value = showSpHalo ? clamp(duskGlow * 0.52, 0, 0.58) : 0;
+        this._signpostHaloMat.uniforms.uOpacity.value = showSpHalo ? clamp(duskGlow * (0.52 + nightWarmK * 0.14), 0, 0.68) : 0;
       } else {
         const spFlick = 0.93 + Math.sin(this.time * 5.8 + 1.1) * 0.05 + Math.sin(this.time * 10.3) * 0.02;
-        this._signpostHaloMat.opacity = showSpHalo ? clamp(duskGlow * 0.48 * spFlick, 0, 0.54) : 0;
+        this._signpostHaloMat.opacity = showSpHalo ? clamp(duskGlow * (0.48 + nightWarmK * 0.12) * spFlick, 0, 0.62) : 0;
       }
     }
     // Wave 22/49：同步港湾航道浮标黄昏/夜航暖琥珀光晕基态（60 FPS 逐标呼吸与航灯辉度由 update() 细化驱动，白昼零过绘）
     if (this._buoyHaloMat && this._harborBuoys && this._harborBuoys.length) {
       const showBuoyHalo = duskGlow > 0.04;
-      this._buoyHaloMat.opacity = showBuoyHalo ? clamp(duskGlow * 0.50, 0, 0.66) : 0;
+      this._buoyHaloMat.opacity = showBuoyHalo ? clamp(duskGlow * (0.50 + nightWarmK * 0.12), 0, 0.72) : 0;
       for (let bi = 0; bi < this._harborBuoys.length; bi++) {
         this._harborBuoys[bi].halo.visible = showBuoyHalo;
       }
     }
-    // Wave 38：同步港湾木码头渔灯黄昏/夜间逐盏异步有机烛火摇曳暖琥珀光晕（正午严守隐藏零过绘，与驿道路灯/海面灯影共振）
+    // Wave 38/52：同步港湾木码头渔灯黄昏/夜间逐盏异步有机烛火摇曳暖琥珀光晕（正午严守隐藏零过绘，午夜冷月与港灯冷暖对比鲜明）
     if (this._pierHaloMat?.uniforms?.uOpacity && this._pierHaloMesh) {
       const showPierHalo = duskGlow > 0.04;
       this._pierHaloMesh.visible = showPierHalo;
-      this._pierHaloMat.uniforms.uOpacity.value = showPierHalo ? clamp(duskGlow * 0.72, 0, 0.78) : 0;
+      this._pierHaloMat.uniforms.uOpacity.value = showPierHalo ? clamp(duskGlow * (0.72 + nightWarmK * 0.14), 0, 0.88) : 0;
     }
     // Wave 31：同步远海天际轻帆船 V 形白沫尾迹昼夜色温与黄昏/夜航船艉暖琥珀灯晕（白昼尾灯柔隐，入暮与静夜远海微光熠熠）
     if (this._caravelWakeMat?.uniforms) {
@@ -2101,11 +2103,11 @@ export class WorldMap {
       }
     }
     if (this.castleNightLight) {
-      // Wave 41/50：主城与全图副城/敌堡庄严慢呼吸炉火暖光（~10s 悠缓宏阔周期，严格迷雾门控，零对象分配）
+      // Wave 41/50/52：主城与全图副城/敌堡庄严慢呼吸炉火暖光（午夜银月冷暖对照微增暖金光池，严格迷雾门控，零对象分配）
       const slowWave = 0.5 + 0.36 * Math.sin(this.time * 0.62) + 0.14 * Math.sin(this.time * 1.18 + 0.8);
       this._castleHearthBreath = duskGlow > 0.04 ? +(duskGlow * slowWave).toFixed(3) : 0;
       if (duskGlow > 0.08) {
-        this.castleNightLight.intensity = duskGlow * (2.25 + slowWave * 0.68);
+        this.castleNightLight.intensity = duskGlow * (2.25 + nightWarmK * 0.58 + slowWave * 0.68);
         cA.setHex(0xffa844); cB.setHex(0xffd27a);
         this.castleNightLight.color.copy(cA).lerp(cB, slowWave);
       } else {
@@ -2120,7 +2122,7 @@ export class WorldMap {
         const expl = this.showcaseMode || !this.explored || !!(this.explored[sc.tx]?.[sc.ty]);
         if (expl && duskGlow > 0.08) {
           const sw = 0.5 + 0.36 * Math.sin(this.time * 0.62 + sc.tx * 0.4) + 0.14 * Math.sin(this.time * 1.18 + sc.ty * 0.5);
-          sc.light.intensity = duskGlow * (1.95 + sw * 0.58);
+          sc.light.intensity = duskGlow * (1.95 + nightWarmK * 0.50 + sw * 0.58);
           cA.setHex(sc.isEnemy ? 0xf45d48 : 0xffa844);
           cB.setHex(sc.isEnemy ? 0xff8a65 : 0xffd27a);
           sc.light.color.copy(cA).lerp(cB, sw);
@@ -2129,6 +2131,24 @@ export class WorldMap {
         }
       }
     }
+    // Wave 52：同步绘本级午夜月银与暖灯池对照遥测（原位复用零每帧分配）
+    const warmPoolGlow = clamp(duskGlow * (1.0 + nightWarmK * 0.22), 0, 1.22);
+    if (this._mineHearthMat?.uniforms?.uDuskGlow) this._mineHearthMat.uniforms.uDuskGlow.value = warmPoolGlow;
+    if (this._shrineAuraMat?.uniforms?.uDuskGlow) this._shrineAuraMat.uniforms.uDuskGlow.value = warmPoolGlow;
+    if (!this._nightStorybookSync) {
+      this._nightStorybookSync = { active: false, nightK: 0, moonKeyI: 0, moonKeyHex: 0, moonRimI: 0, moonRimHex: 0, castleLightI: 0, roadPoolOp: 0, pierHaloOp: 0, mineWarmGlow: 0, shrineWarmGlow: 0 };
+    }
+    this._nightStorybookSync.active = nightWarmK > 0.6;
+    this._nightStorybookSync.nightK = +nightWarmK.toFixed(3);
+    this._nightStorybookSync.moonKeyI = +this.sun.intensity.toFixed(3);
+    this._nightStorybookSync.moonKeyHex = this.sun.color.getHex();
+    this._nightStorybookSync.moonRimI = +(this.rimLight?.intensity || 0).toFixed(3);
+    this._nightStorybookSync.moonRimHex = this.rimLight?.color?.getHex?.() || 0;
+    this._nightStorybookSync.castleLightI = +(this.castleNightLight?.intensity || 0).toFixed(3);
+    this._nightStorybookSync.roadPoolOp = +(this._roadLampPoolMat?.uniforms?.uOpacity?.value ?? this._roadLampPoolMat?.opacity ?? 0).toFixed(3);
+    this._nightStorybookSync.pierHaloOp = +(this._pierHaloMat?.uniforms?.uOpacity?.value ?? 0).toFixed(3);
+    this._nightStorybookSync.mineWarmGlow = +warmPoolGlow.toFixed(3);
+    this._nightStorybookSync.shrineWarmGlow = +warmPoolGlow.toFixed(3);
     if (force && this.objects) {
       const showHearth = duskGlow > 0.04;
       for (const o of this.objects.values()) {
@@ -3901,7 +3921,7 @@ export class WorldMap {
     return true;
   }
 
-  /** Wave 21/37/38：在英雄疾驰踏过的已探索陆地格发射生态着色马蹄微尘烟团（石拱堤道浅石灰岩微光/道路金赭/森林苔雾/荒原沙尘/龙域余烬，凯旋增益期间柔和融汇金色微辉并平滑回落自然生态尘，水格与未探索迷雾严格跳过，geoΔ=0, texΔ=0） */
+  /** Wave 21/37/38/52：在英雄疾驰踏过的已探索陆地格发射全生态马蹄微尘烟团（雪原霜白/焦土火山烬灰/石桥石灰岩/驿道金赭/草甸鼠尾草绿/森林苔绿/海岸暖沙，凯旋增益期间柔和融汇金色微辉并平滑回落自然生态尘，水格与未探索迷雾严格跳过，geoΔ=0, texΔ=0） */
   spawnStepDust(gx, gy) {
     if (!this.inBounds(gx, gy) || !this.scene) return false;
     const tType = this.type?.[gx]?.[gy];
@@ -3910,29 +3930,48 @@ export class WorldMap {
     if (!this._stepDustPool || !this._stepDustPool.length) this._initStepDustPool();
 
     const tk = key(gx, gy);
-    const isStoneBridge = !!(this._causewayTileSet && this._causewayTileSet.has(tk));
-    const isVolcanic = !!(this.bossPos && Math.hypot(gx - this.bossPos.x, gy - this.bossPos.y) < 5.5);
+    const biome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
+    const isStoneBridge = !!((this._causewayTileSet && this._causewayTileSet.has(tk)) || (this._causewayDeckH && this._causewayDeckH.has(tk)));
     const isRoad = !!(this.pathTiles && this.pathTiles.has(tk));
+    const isVolcanic = biome === 'ashen' || !!(this.bossPos && Math.hypot(gx - this.bossPos.x, gy - this.bossPos.y) < 5.5);
+    const tileElev = this.tileH?.[gx]?.[gy] ?? 0;
+    const snowLine = biome === 'highland' ? 1.48 : 1.72;
+    let nearSnowPeak = false;
+    if (biome !== 'ashen' && !isStoneBridge && !isRoad) {
+      const peakCut = biome === 'highland' ? 1.88 : 2.15;
+      for (let ddx = -1; ddx <= 1 && !nearSnowPeak; ddx++) {
+        for (let ddy = -1; ddy <= 1 && !nearSnowPeak; ddy++) {
+          if (ddx === 0 && ddy === 0) continue;
+          const nx = gx + ddx, ny = gy + ddy;
+          if (this.inBounds(nx, ny) && this.type?.[nx]?.[ny] === 'mountain' && (this.tileH?.[nx]?.[ny] ?? 0) >= peakCut) {
+            nearSnowPeak = true;
+          }
+        }
+      }
+    }
+    const isSnow = biome !== 'ashen' && (tileElev >= snowLine || (nearSnowPeak && tileElev >= (biome === 'highland' ? 0.45 : 0.72)));
     let nearSea = false;
-    if (!isStoneBridge && !isRoad && tType !== 'forest') {
+    if (!isStoneBridge && !isRoad && !isSnow && tType !== 'forest') {
       nearSea = this.type?.[gx - 1]?.[gy] === 'water' || this.type?.[gx + 1]?.[gy] === 'water'
         || this.type?.[gx]?.[gy - 1] === 'water' || this.type?.[gx]?.[gy + 1] === 'water';
     }
-    let colHex = 0xdfc98a;
-    let glintHex = 0xdfc98a;
-    let biomeTag = 'plains';
+    let colHex = 0xb2c88e;
+    let glintHex = 0xcfe0b0;
+    let biomeTag = 'meadow';
     if (isStoneBridge) {
-      colHex = 0xe8e4db; glintHex = 0xf7f5ee; biomeTag = 'limestone';
-    } else if (isVolcanic) {
-      colHex = 0xd96b38; glintHex = colHex; biomeTag = 'volcanic';
-    } else if (this.scenario === 'ashen') {
-      colHex = 0xc49566; glintHex = colHex; biomeTag = 'waste';
+      colHex = 0xe4dfd3; glintHex = 0xf6f3ea; biomeTag = 'limestone';
     } else if (isRoad) {
-      colHex = 0xeed28e; glintHex = colHex; biomeTag = 'road';
+      colHex = biome === 'ashen' ? 0xc9a56e : 0xe6c884;
+      glintHex = biome === 'ashen' ? 0xe0be8a : 0xf5dfa8;
+      biomeTag = 'road';
+    } else if (isSnow) {
+      colHex = 0xe6f3ff; glintHex = 0xffffff; biomeTag = 'snow';
+    } else if (isVolcanic) {
+      colHex = 0x7c706b; glintHex = 0xdc723a; biomeTag = 'volcanic';
     } else if (tType === 'forest') {
-      colHex = 0xa3d48c; glintHex = colHex; biomeTag = 'forest';
+      colHex = 0x8fb876; glintHex = 0xb2d896; biomeTag = 'forest';
     } else if (nearSea) {
-      colHex = 0xe5cfa0; glintHex = colHex; biomeTag = 'sand';
+      colHex = 0xe6d2a2; glintHex = 0xf4e4be; biomeTag = 'sand';
     }
 
     // Wave 38：凯旋金色蹄尘微光平滑融合曲线（随 _heroTrailBoost 倒计时平滑衰减回归原生生态尘色，零对象分配）
@@ -10297,8 +10336,8 @@ export class WorldMap {
             float tw = 0.55 + 0.45 * sin(uTime * 5.2 + vPhase + fi * 2.1);
             motes += exp(-d2 * 145.0) * tw * 0.75;
           }
-          float dayLevel = mix(0.24, 0.80, uDuskGlow);
-          float alpha = clamp((hearth * dayLevel + motes * mix(0.38, 0.88, uDuskGlow)) * vFlick * 0.62, 0.0, 0.66);
+          float dayLevel = mix(0.24, 0.86, clamp(uDuskGlow, 0.0, 1.22));
+          float alpha = clamp((hearth * dayLevel + motes * mix(0.38, 0.94, clamp(uDuskGlow, 0.0, 1.22))) * vFlick * 0.64, 0.0, 0.74);
           if (alpha <= 0.008) discard;
           vec3 col = mix(vCol, vec3(1.00, 0.96, 0.78), clamp(motes * 0.75 + hearth * 0.22, 0.0, 1.0));
           gl_FragColor = vec4(col, alpha);
@@ -10588,9 +10627,9 @@ export class WorldMap {
             sparkles += exp(-d2 * 145.0) * tw * mix(0.85, 0.22, isVisited);
           }
           float rimFade = smoothstep(1.0, 0.20, r);
-          float duskBoost = mix(0.92, 1.24, clamp(uDuskGlow, 0.0, 1.0));
+          float duskBoost = mix(0.92, 1.36, clamp(uDuskGlow, 0.0, 1.22));
           float stateMul = mix(0.54 + harmonic * 0.20, 0.18 + harmonic * 0.06, isVisited);
-          float alpha = clamp((ring + innerGlow + sparkles) * rimFade * stateMul * duskBoost, 0.0, 0.72);
+          float alpha = clamp((ring + innerGlow + sparkles) * rimFade * stateMul * duskBoost, 0.0, 0.78);
           if (alpha <= 0.008) discard;
           vec3 warmCore = vec3(1.00, 0.94, 0.72);
           vec3 coolRest = vec3(0.24, 0.66, 0.68);
@@ -12170,6 +12209,7 @@ export class WorldMap {
     this._caravelHaloMat = null;
     this._caravelGlintMat = null;
     this._caravelGlintSync = null;
+    this._nightStorybookSync = null;
     this._horizonSeaStacks = null;
     this._seaStackFoamMat = null;
     this._seaStackMistMat = null;
@@ -14414,24 +14454,26 @@ export class WorldMap {
       this._waterReflMat.uniforms.uDuskGlow.value = dg;
       this._waterReflMesh.visible = dg > 0.03;
     }
+    const warmPoolGlow = clamp((this._duskGlow ?? 0) * (1.0 + (this._nightStarK ?? 0) * 0.22), 0, 1.22);
     if (this._mineHearthMat?.uniforms?.uTime) {
       this._mineHearthMat.uniforms.uTime.value = this.time;
-      this._mineHearthMat.uniforms.uDuskGlow.value = clamp(this._duskGlow ?? 0, 0, 1);
+      this._mineHearthMat.uniforms.uDuskGlow.value = warmPoolGlow;
     }
     if (this._obeliskMoteMat?.uniforms?.uTime) {
       this._obeliskMoteMat.uniforms.uTime.value = this.time;
     }
     if (this._shrineAuraMat?.uniforms?.uTime) {
       this._shrineAuraMat.uniforms.uTime.value = this.time;
-      this._shrineAuraMat.uniforms.uDuskGlow.value = clamp(this._duskGlow ?? 0, 0, 1);
+      this._shrineAuraMat.uniforms.uDuskGlow.value = warmPoolGlow;
     }
+    const nightBoostU = clamp(this._nightStarK ?? 0, 0, 1);
     if (this.castleNightLight) {
       const dgL = clamp(this._duskGlow ?? 0, 0, 1);
       if (dgL > 0.04) {
         const slowWave = 0.5 + 0.36 * Math.sin(this.time * 0.62) + 0.14 * Math.sin(this.time * 1.18 + 0.8);
         this._castleHearthBreath = +(dgL * slowWave).toFixed(3);
         if (dgL > 0.08) {
-          this.castleNightLight.intensity = dgL * (2.25 + slowWave * 0.68);
+          this.castleNightLight.intensity = dgL * (2.25 + nightBoostU * 0.58 + slowWave * 0.68);
           this._cA.setHex(0xffa844); this._cB.setHex(0xffd27a);
           this.castleNightLight.color.copy(this._cA).lerp(this._cB, slowWave);
         } else {
@@ -14451,7 +14493,7 @@ export class WorldMap {
         const expl = this.showcaseMode || !this.explored || !!(this.explored[sc.tx]?.[sc.ty]);
         if (expl && dgS > 0.08) {
           const sw = 0.5 + 0.36 * Math.sin(this.time * 0.62 + sc.tx * 0.4) + 0.14 * Math.sin(this.time * 1.18 + sc.ty * 0.5);
-          sc.light.intensity = dgS * (1.95 + sw * 0.58);
+          sc.light.intensity = dgS * (1.95 + nightBoostU * 0.50 + sw * 0.58);
           this._cA.setHex(sc.isEnemy ? 0xf45d48 : 0xffa844);
           this._cB.setHex(sc.isEnemy ? 0xff8a65 : 0xffd27a);
           sc.light.color.copy(this._cA).lerp(this._cB, sw);
