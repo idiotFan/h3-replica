@@ -378,6 +378,13 @@ const DICT = {
   'ach.cat.epic':         { zh: '史诗', en: 'Epic' },
   'ach.cat.legendary':    { zh: '传说', en: 'Legendary' },
   'adv.emptySchool':      { zh: '该学派暂无战略冒险法术，点击「全部」浏览全集', en: 'No adventure spells in this school — select All' },
+
+  // 第十六轮 Wave 13 设置分组卡片、战报幸运/复苏勋章与 F1 键帽速查
+  'set.grp.audio':        { zh: '音频与音量控制', en: 'Audio & Volume' },
+  'set.grp.display':      { zh: '画面、语言与无障碍', en: 'Display, Language & Accessibility' },
+  'set.grp.saves':        { zh: '皇家档案与多槽位存档', en: 'Royal Archives & Save Slots' },
+  'br.medal.luck':        { zh: '🍀 幸运暴击', en: '🍀 Lucky Strike' },
+  'br.medal.revive':      { zh: '✚ 圣光复苏', en: '✚ Holy Revival' },
 };
 
 const UNIT_EN = {
