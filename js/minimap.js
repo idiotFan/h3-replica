@@ -125,6 +125,73 @@ function drawStar4(c, x, y, rOut, rIn) {
   c.closePath();
 }
 
+/** Wave 14/26：古制图师黄铜雕花取景器角括视野框（紧凑小地图与展开战略沙盘同源：超柔 0.08 暖金内晕 + 暗墨托底 + 双倒角鎏金 L 形取景角括 + 中点微刻度 + 角铆高光） */
+function drawGildedViewfinder(c, vx, vy, vw, vh, expanded = false) {
+  const bLen = expanded
+    ? Math.min(18, Math.max(9, vw * 0.28, vh * 0.28))
+    : Math.min(8.2, vw * 0.30, vh * 0.32);
+  const midX = vx + vw * 0.5;
+  const midY = vy + vh * 0.5;
+  c.save();
+  // 1) 极柔暖金黄铜视野内晕 (alpha 0.08) + 精致微细辅助引导框
+  c.fillStyle = 'rgba(253, 224, 130, 0.08)';
+  c.fillRect(vx, vy, vw, vh);
+  c.strokeStyle = 'rgba(243, 203, 104, 0.16)';
+  c.lineWidth = expanded ? 3.2 : 2.6;
+  c.strokeRect(vx, vy, vw, vh);
+  c.strokeStyle = 'rgba(24, 16, 8, 0.52)';
+  c.lineWidth = expanded ? 1.2 : 1.0;
+  c.strokeRect(vx + 0.4, vy + 0.4, vw - 0.8, vh - 0.8);
+  c.strokeStyle = 'rgba(250, 222, 138, 0.32)';
+  c.lineWidth = expanded ? 0.85 : 0.65;
+  c.strokeRect(vx + 0.5, vy + 0.5, vw - 1, vh - 1);
+  // 2) 四边中点制图师微刻准线
+  const tickIn = expanded ? 4.2 : 2.3;
+  c.strokeStyle = 'rgba(254, 240, 178, 0.64)';
+  c.lineWidth = expanded ? 1.05 : 0.85;
+  c.beginPath();
+  c.moveTo(midX, vy - 0.4); c.lineTo(midX, vy + tickIn);
+  c.moveTo(midX, vy + vh + 0.4); c.lineTo(midX, vy + vh - tickIn);
+  c.moveTo(vx - 0.4, midY); c.lineTo(vx + tickIn, midY);
+  c.moveTo(vx + vw + 0.4, midY); c.lineTo(vx + vw - tickIn, midY);
+  c.stroke();
+
+  const traceBrackets = (inset = 0) => {
+    const x0 = vx + inset, y0 = vy + inset;
+    const x1 = vx + vw - inset, y1 = vy + vh - inset;
+    const bl = Math.max(3.2, bLen - inset * 1.2);
+    c.beginPath();
+    c.moveTo(x0, y0 + bl); c.lineTo(x0, y0); c.lineTo(x0 + bl, y0);
+    c.moveTo(x1 - bl, y0); c.lineTo(x1, y0); c.lineTo(x1, y0 + bl);
+    c.moveTo(x1, y1 - bl); c.lineTo(x1, y1); c.lineTo(x1 - bl, y1);
+    c.moveTo(x0 + bl, y1); c.lineTo(x0, y1); c.lineTo(x0, y1 - bl);
+  };
+  c.lineCap = 'square';
+  c.lineJoin = 'miter';
+  // 暗墨描边托底（在雪山、沙滩、海面与暗雾上皆清晰锐利）
+  traceBrackets(0);
+  c.strokeStyle = 'rgba(12, 10, 6, 0.86)';
+  c.lineWidth = expanded ? 3.8 : 2.8;
+  c.stroke();
+  // 精锻鎏金黄铜取景角括主体
+  traceBrackets(0);
+  c.strokeStyle = '#f0c456';
+  c.lineWidth = expanded ? 2.1 : 1.55;
+  c.stroke();
+  // 内侧流金倒角微高光丝
+  traceBrackets(expanded ? 1.25 : 0.95);
+  c.strokeStyle = 'rgba(255, 248, 212, 0.70)';
+  c.lineWidth = expanded ? 0.85 : 0.65;
+  c.stroke();
+  // 四角黄铜铆钉高光点
+  const rSz = expanded ? 2.2 : 1.7;
+  c.fillStyle = '#fff8dc';
+  for (const [cx, cy] of [[vx, vy], [vx + vw, vy], [vx + vw, vy + vh], [vx, vy + vh]]) {
+    c.fillRect(cx - rSz * 0.5, cy - rSz * 0.5, rSz, rSz);
+  }
+  c.restore();
+}
+
 export class Minimap {
   constructor(world, container, onClickTile, getViewTile) {
     this.world = world;
@@ -142,6 +209,8 @@ export class Minimap {
     this.renderTerrain();
     this.t = 1;
     this.getViewTile = getViewTile || null;
+    if (this.world && this.getViewTile) this.world._minimapViewTile = this.getViewTile;
+    this._lastViewfinderDrawn = false;
     this._dragging = false;
     this._hoverObj = null;
     this._hoverTile = null;
@@ -517,9 +586,12 @@ export class Minimap {
     c.restore();
   }
 
-  /** Wave 15：将当前羊皮纸海图高清同步绘制到任意展开沙盘画布（岸线水纹 + 双阵营领土晕 + 分类矿场宝石点 + 金墨行军迹 + 古罗盘角饰） */
+  /** Wave 15/26：将当前羊皮纸海图高清同步绘制到任意展开沙盘画布（自动同步实时 3D 黄铜取景器视野框、古褐手刻海岸外晕、双阵营领土晕、分类矿场宝石点、金墨行军迹与古罗盘角饰） */
   renderToCanvas(targetCanvas, opts = {}) {
-    return renderStrategicAtlas(targetCanvas, this.world, opts);
+    const mergedOpts = (opts.viewTile === undefined && this.getViewTile)
+      ? { ...opts, viewTile: this.getViewTile() }
+      : opts;
+    return renderStrategicAtlas(targetCanvas, this.world, mergedOpts);
   }
 
   /** Wave 16：在小地图指定已探索地块发射 1.2s 金青制图声呐聚焦脉冲环（零数组分配，严格不透雾且位于悬停铭牌下方） */
@@ -1107,75 +1179,18 @@ export class Minimap {
     c.strokeStyle = '#fde047';
     c.lineWidth = 1.05;
     c.stroke();
-    // Wave 14：古制图师黄铜雕花放大镜视野框（柔金边缘微光 + 双重倒角 L 形黄铜角括 + 四边中点微刻度 + 角铆高光）
+    // Wave 14/26：古制图师黄铜雕花取景器角括视野框（柔金 0.08 内晕 + 双倒角鎏金 L 形角括 + 中点微刻度 + 角铆高光）
+    this._lastViewfinderDrawn = false;
     if (this.getViewTile) {
       const v = this.getViewTile();
-      const vx = (v.x - 4) * s;
-      const vy = (v.y - 3) * s;
-      const vw = 8 * s;
-      const vh = 6 * s;
-      const bLen = Math.min(8.2, vw * 0.30, vh * 0.32);
-      const midX = vx + vw * 0.5;
-      const midY = vy + vh * 0.5;
-      c.save();
-      // 1) 柔和暖金黄铜镜头微晕与柔和外溢光边
-      c.fillStyle = 'rgba(253, 232, 168, 0.095)';
-      c.fillRect(vx, vy, vw, vh);
-      c.strokeStyle = 'rgba(243, 203, 104, 0.18)';
-      c.lineWidth = 3.0;
-      c.strokeRect(vx, vy, vw, vh);
-      c.strokeStyle = 'rgba(28, 20, 10, 0.65)';
-      c.lineWidth = 1.3;
-      c.strokeRect(vx + 0.4, vy + 0.4, vw - 0.8, vh - 0.8);
-      c.strokeStyle = 'rgba(246, 214, 128, 0.46)';
-      c.lineWidth = 0.75;
-      c.strokeRect(vx + 0.5, vy + 0.5, vw - 1, vh - 1);
-      // 2) 四边中点精密制图师微刻线
-      c.strokeStyle = 'rgba(254, 240, 178, 0.62)';
-      c.lineWidth = 0.85;
-      c.beginPath();
-      c.moveTo(midX, vy - 0.4); c.lineTo(midX, vy + 2.3);
-      c.moveTo(midX, vy + vh + 0.4); c.lineTo(midX, vy + vh - 2.3);
-      c.moveTo(vx - 0.4, midY); c.lineTo(vx + 2.3, midY);
-      c.moveTo(vx + vw + 0.4, midY); c.lineTo(vx + vw - 2.3, midY);
-      c.stroke();
-      const traceBrackets = (inset = 0) => {
-        const x0 = vx + inset, y0 = vy + inset;
-        const x1 = vx + vw - inset, y1 = vy + vh - inset;
-        const bl = Math.max(3, bLen - inset * 1.2);
-        c.beginPath();
-        // 左上角
-        c.moveTo(x0, y0 + bl); c.lineTo(x0, y0); c.lineTo(x0 + bl, y0);
-        // 右上角
-        c.moveTo(x1 - bl, y0); c.lineTo(x1, y0); c.lineTo(x1, y0 + bl);
-        // 右下角
-        c.moveTo(x1, y1 - bl); c.lineTo(x1, y1); c.lineTo(x1 - bl, y1);
-        // 左下角
-        c.moveTo(x0 + bl, y1); c.lineTo(x0, y1); c.lineTo(x0, y1 - bl);
-      };
-      c.lineCap = 'square';
-      c.lineJoin = 'miter';
-      // 暗墨描边托底（在雪山/沙滩/暗雾上皆清晰锐利）
-      traceBrackets(0);
-      c.strokeStyle = 'rgba(12, 10, 6, 0.84)';
-      c.lineWidth = 2.8;
-      c.stroke();
-      // 精锻古黄铜角括主体
-      traceBrackets(0);
-      c.strokeStyle = '#e5b84b';
-      c.lineWidth = 1.55;
-      c.stroke();
-      // 内侧流金微高光倒角细丝
-      traceBrackets(0.95);
-      c.strokeStyle = 'rgba(255, 246, 206, 0.65)';
-      c.lineWidth = 0.65;
-      c.stroke();
-      // 拐角黄铜铆钉高光点
-      c.fillStyle = '#fff6d6';
-      for (const [cx, cy] of [[vx, vy], [vx + vw, vy], [vx + vw, vy + vh], [vx, vy + vh]]) {
-        c.fillRect(cx - 0.85, cy - 0.85, 1.7, 1.7);
+      if (v && Number.isFinite(v.x) && Number.isFinite(v.y)) {
+        const vx = (v.x - 4) * s;
+        const vy = (v.y - 3) * s;
+        const vw = 8 * s;
+        const vh = 6 * s;
+        drawGildedViewfinder(c, vx, vy, vw, vh, false);
+        this._lastViewfinderDrawn = true;
       }
-      c.restore();
     }
     // Wave 16：任务/地标声呐聚焦脉冲环（1.2s 双波扩散，严格受迷雾限制且绘于悬停铭牌下方绝不遮挡按钮与铭牌）
     this._lastPingActive = false;
@@ -1461,20 +1476,62 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       }
     }
   }
-  // 4) 已探索岸线贴岸水纹等深线
+  // 4) Wave 26：展开战略大沙盘 (>=260px) 专属古褐手刻海岸外晕（精装奇幻地图陆海浮雕轮廓）+ 已探索岸线贴岸水纹等深线
+  let coastDropHaloDrawn = false;
+  let coastHaloEdges = 0;
+  const traceCoastOffset = (off) => {
+    c.beginPath();
+    let cnt = 0;
+    for (const e of coastEdges) {
+      if (exp && !opts.revealAll && !(exp[e.x] && exp[e.x][e.y])) continue;
+      cnt++;
+      const x0 = e.x * sx, y0 = e.y * sy, x1 = (e.x + 1) * sx, y1 = (e.y + 1) * sy;
+      if (e.dy === -1) { c.moveTo(x0, y0 - off); c.lineTo(x1, y0 - off); }
+      else if (e.dy === 1) { c.moveTo(x0, y1 + off); c.lineTo(x1, y1 + off); }
+      else if (e.dx === -1) { c.moveTo(x0 - off, y0); c.lineTo(x0 - off, y1); }
+      else if (e.dx === 1) { c.moveTo(x1 + off, y0); c.lineTo(x1 + off, y1); }
+    }
+    return cnt;
+  };
+  if (Math.min(W, H) >= 260 && coastEdges.length) {
+    c.save();
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    // 1) 柔和古褐海岸投影外晕（向海面外溢，令群岛轮廓如羊皮纸精装刻本跃然海上）
+    const haloCnt = traceCoastOffset(Math.max(0.9, s * 0.14));
+    if (haloCnt > 0) {
+      coastDropHaloDrawn = true;
+      coastHaloEdges = haloCnt;
+      c.strokeStyle = 'rgba(20, 13, 6, 0.30)';
+      c.lineWidth = Math.max(4.4, s * 0.44);
+      c.stroke();
+      // 2) 中层暖褐雕版蚀刻暗影
+      traceCoastOffset(Math.max(0.45, s * 0.07));
+      c.strokeStyle = 'rgba(56, 36, 16, 0.54)';
+      c.lineWidth = Math.max(2.2, s * 0.22);
+      c.stroke();
+      // 3) 陆海交界古墨手绘精准岸线
+      traceCoastOffset(0);
+      c.strokeStyle = pal.coastInk || 'rgba(28, 19, 10, 0.82)';
+      c.lineWidth = Math.max(1.25, s * 0.13);
+      c.stroke();
+      // 4) 外海古羊皮纸细浪虚线蚀刻回声
+      traceCoastOffset(Math.max(4.2, s * 0.58));
+      c.strokeStyle = 'rgba(222, 206, 168, 0.22)';
+      c.lineWidth = Math.max(0.75, s * 0.075);
+      c.setLineDash([3.2, 2.6]);
+      c.stroke();
+      c.setLineDash([]);
+    }
+    c.restore();
+  }
+  c.save();
+  c.lineCap = 'round';
   c.strokeStyle = 'rgba(218, 242, 255, 0.28)';
   c.lineWidth = Math.max(0.9, s * 0.16);
-  c.beginPath();
-  for (const e of coastEdges) {
-    if (exp && !opts.revealAll && !(exp[e.x] && exp[e.x][e.y])) continue;
-    const x0 = e.x * sx, y0 = e.y * sy, x1 = (e.x + 1) * sx, y1 = (e.y + 1) * sy;
-    const off = Math.max(1.8, s * 0.34);
-    if (e.dy === -1) { c.moveTo(x0, y0 - off); c.lineTo(x1, y0 - off); }
-    else if (e.dy === 1) { c.moveTo(x0, y1 + off); c.lineTo(x1, y1 + off); }
-    else if (e.dx === -1) { c.moveTo(x0 - off, y0); c.lineTo(x0 - off, y1); }
-    else if (e.dx === 1) { c.moveTo(x1 + off, y0); c.lineTo(x1 + off, y1); }
-  }
+  traceCoastOffset(Math.max(1.8, s * 0.34));
   c.stroke();
+  c.restore();
   // 4a) Wave 21：全屏战略沙盘外海专属古典海图罗盘恒向辐射线与手绘海波纹（严守 >=260px 且严格裁剪在纯海面区域，绝不触碰陆地/迷雾/地标）
   let rhumbLinesDrawn = false;
   let waveHatchesCount = 0;
@@ -2077,6 +2134,29 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     }
     c.restore();
   }
+  // 6d) Wave 26：展开战略沙盘实时 3D 镜头鎏金黄铜取景器角括视野框（与紧凑小地图 100% 同源，alpha 0.08 暖金内晕）
+  let viewfinderBracketsDrawn = false;
+  if (opts.showViewfinder !== false) {
+    const vt = opts.viewTile
+      || (typeof opts.getViewTile === 'function' ? opts.getViewTile() : null)
+      || (typeof world._minimapViewTile === 'function' ? world._minimapViewTile() : null);
+    if (vt && Number.isFinite(vt.x) && Number.isFinite(vt.y)) {
+      const isExpAtlas = Math.min(W, H) >= 260;
+      const vx = (vt.x - 4) * sx;
+      const vy = (vt.y - 3) * sy;
+      const vw = 8 * sx;
+      const vh = 6 * sy;
+      c.save();
+      if (isExpAtlas) {
+        c.beginPath();
+        c.rect(7.2, 7.2, W - 14.4, H - 14.4);
+        c.clip();
+      }
+      drawGildedViewfinder(c, vx, vy, vw, vh, isExpAtlas);
+      c.restore();
+      viewfinderBracketsDrawn = true;
+    }
+  }
   // 7) Wave 18：典藏羊皮纸内凹暗影倒角边框 + 双重古金线框 + 四角精雕饰括 + 八芒罗盘玫瑰
   const edgeShade = Math.max(10, Math.min(22, s * 1.4));
   const topGrad = c.createLinearGradient(0, 0, 0, edgeShade);
@@ -2234,5 +2314,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     scaleBarDrawn = true;
   }
   c.restore();
-  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, scaleBarDrawn, degreeTicksDrawn, cornerFlourishesDrawn, fogFrontierEdges, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, scaleBarDrawn, degreeTicksDrawn, cornerFlourishesDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
