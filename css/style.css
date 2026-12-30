@@ -342,7 +342,16 @@ body.cb-mode .cdx-tier-tag.wild { background: rgba(154,52,18,.42); border-color:
 body.cb-mode .cdx-trait-badge.tb-fire { color: #ffedd5; background: rgba(154,52,18,.52); border-color: #fb923c; box-shadow: 0 0 8px rgba(251,146,60,.28); }
 body.cb-mode .cdx-duel-safe,
 body.cb-mode .cdx-duel-kills,
-body.cb-mode .ach-arena-val { color: #7dd3fc !important; }
+body.cb-mode .ach-arena-val,
+body.cb-mode .seer-prog-val.is-ready,
+body.cb-mode .dip-stat-hp { color: #7dd3fc !important; }
+body.cb-mode .seer-prog-fill.is-ready { background: linear-gradient(90deg, #0284c7, #38bdf8, #bae6fd) !important; }
+body.cb-mode .lv-stat-pill.has-gain { border-color: rgba(56,189,248,.76); background: rgba(3,105,161,.32); }
+body.cb-mode .res .inc { color: #7dd3fc; }
+body.cb-mode .qt-item.done { color: #bae6fd; background: linear-gradient(90deg, rgba(3,105,161,.32), rgba(12,74,110,.12)); border-color: rgba(56,189,248,.42); border-left-color: #38bdf8; }
+body.cb-mode .qt-item.done .qt-check { color: #7dd3fc; }
+body.cb-mode .qt-item.done .qt-label { text-decoration-color: rgba(125,211,252,.60); }
+body.cb-mode .qt-item.qt-warn-item { background: rgba(154,52,18,.48); border-color: rgba(251,146,60,.68); border-left-color: #fb923c; color: #ffedd5; }
 body.cb-mode .cdx-duel-warn { color: #fdba74 !important; }
 body.cb-mode .tt-safe, body.cb-mode .tt-ok { color: #e0f2fe; background: linear-gradient(90deg, rgba(3,105,161,.44), rgba(12,74,110,.20)); border-left-color: #38bdf8; box-shadow: inset 0 0 0 1px rgba(56,189,248,.30); }
 body.cb-mode .tt-warn { color: #ffedd5; background: linear-gradient(90deg, rgba(154,52,18,.48), rgba(124,45,18,.20)); border-left-color: #fb923c; box-shadow: inset 0 0 0 1px rgba(251,146,60,.34); }
