@@ -1232,6 +1232,14 @@ export class WorldMap {
     this._heroShockwavePool = [];    // Wave 44：2 槽零分配英雄荣耀爆发扩散地面冲击光环池（复用 _readyRingGeo & _sparkleDiscGeo）
     this._heroShockwaveCursor = 0;
     this._lastHeroShockwave = null;
+    this._focusReticlePool = [];     // Wave 46：2 槽零分配镜头跳转鎏金罗盘落地聚焦脉冲池（复用 _readyRingGeo & _sparkleDiscGeo）
+    this._focusReticleCursor = 0;
+    this._lastFocusPulse = null;
+    this._weekSkyHorHex = null;      // Wave 46：每周星象事件大气地平线与远雾柔光调色（default/clear 精确归零）
+    this._weekSkyHorMix = 0;
+    this._weekFogHex = null;
+    this._weekFogMix = 0;
+    this._weekGlowBoost = 0;
     this._windState = { gust: 1, dirAngle: 0.36, dirX: Math.cos(0.36), dirZ: Math.sin(0.36) };
     this._lastCamAzim = 0;
     this._hasCamAzim = false;
@@ -1312,6 +1320,7 @@ export class WorldMap {
     this._prewarmSharedEffectGeos();
     this._initStepRingPool();
     this._initHeroShockwavePool();
+    this._initFocusReticlePool();
     this._initClickRipplePool();
     this._initCelebrationPool();
     this._initStepDustPool();
@@ -1547,6 +1556,19 @@ export class WorldMap {
     cA.set(a.fog); cB.set(b.fog);
     this.scene.fog.color.copy(cA).lerp(cB, k);
     this.scene.background.copy(cA).lerp(cB, k);
+    // Wave 46：每周星象主题大气地平线与远雾柔辉叠印（绝不压暗太阳/半球光强度，default/clear 时 mix=0 精确还原中性基线）
+    const starKPreview = a.star + (b.star - a.star) * k;
+    if (this._weekSkyHorMix > 0 && this._weekSkyHorHex != null) {
+      const wMix = clamp(this._weekSkyHorMix * (1 - starKPreview * 0.45), 0, 0.36);
+      this._cTmp.setHex(this._weekSkyHorHex);
+      this.sky.material.uniforms.horizonColor.value.lerp(this._cTmp, wMix);
+    }
+    if (this._weekFogMix > 0 && this._weekFogHex != null) {
+      const fMix = clamp(this._weekFogMix * (1 - starKPreview * 0.50), 0, 0.24);
+      this._cTmp.setHex(this._weekFogHex);
+      this.scene.fog.color.lerp(this._cTmp, fMix);
+      this.scene.background.lerp(this._cTmp, fMix);
+    }
     this.sun.intensity = a.sunI + (b.sunI - a.sunI) * k;
     cA.set(a.sunC); cB.set(b.sunC);
     this.sun.color.copy(cA).lerp(cB, k);
@@ -1593,7 +1615,7 @@ export class WorldMap {
     if (this.sky?.material?.uniforms?.sunDir) {
       this.sky.material.uniforms.sunDir.value.copy(this.sun.position).normalize();
       this.sky.material.uniforms.sunColor.value.copy(this.sun.color);
-      const glowVal = (a.glow ?? 0.45) + ((b.glow ?? 0.45) - (a.glow ?? 0.45)) * k;
+      const glowVal = clamp(((a.glow ?? 0.45) + ((b.glow ?? 0.45) - (a.glow ?? 0.45)) * k) + (this._weekGlowBoost || 0), 0, 1.15);
       this.sky.material.uniforms.sunGlow.value = glowVal;
       if (this._atmoHarmony) {
         this._atmoHarmony.skyHorHex = this.sky.material.uniforms.horizonColor.value.getHex();
@@ -3338,6 +3360,79 @@ export class WorldMap {
     slot.life = slot.maxLife;
     slot.grp.visible = true;
     this._lastHeroShockwave = { x: +px.toFixed(2), y: +py.toFixed(2), z: +pz.toFixed(2), color };
+    return true;
+  }
+
+  /** Wave 46：预分配 2 槽零分配镜头跳转鎏金罗盘落地聚焦脉冲池（100% 复用共享 _readyRingGeo + _sparkleDiscGeo + makeSoftParticleTexture -> +0/+0 GPU） */
+  _initFocusReticlePool() {
+    this._focusReticlePool = [];
+    this._focusReticleCursor = 0;
+    if (!this._readyRingGeo || !this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+    const softTex = makeSoftParticleTexture();
+    for (let i = 0; i < 2; i++) {
+      const grp = new THREE.Group();
+      grp.visible = false;
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xfde047,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        depthTest: true,
+        blending: THREE.AdditiveBlending,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+      const ring = new THREE.Mesh(this._readyRingGeo, ringMat);
+      ring.castShadow = false;
+      ring.receiveShadow = false;
+      ring.renderOrder = 6;
+      const discMat = new THREE.MeshBasicMaterial({
+        map: softTex,
+        color: 0xfff8cc,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        depthTest: true,
+        blending: THREE.AdditiveBlending,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+      const disc = new THREE.Mesh(this._sparkleDiscGeo, discMat);
+      disc.position.y = -0.01;
+      disc.castShadow = false;
+      disc.receiveShadow = false;
+      disc.renderOrder = 5;
+      grp.add(disc, ring);
+      this.scene.add(grp);
+      this._focusReticlePool.push({ grp, ring, ringMat, disc, discMat, life: 0, maxLife: 0.75 });
+    }
+  }
+
+  /** Wave 46：镜头跳转聚焦目标地块 0.75s 鎏金罗盘脉冲（严守仅限已探索格 -> 零透雾，复用预热池 +0/+0 GPU） */
+  pulseFocusTile(tx, ty, color = 0xfde047) {
+    const gx = Math.round(Number(tx));
+    const gy = Math.round(Number(ty));
+    if (!Number.isFinite(gx) || !Number.isFinite(gy) || !this.inBounds(gx, gy) || !this.scene) return false;
+    if (!this.showcaseMode && this.explored && !(this.explored[gx]?.[gy])) return false;
+    if (!this._focusReticlePool || !this._focusReticlePool.length) this._initFocusReticlePool();
+    const w = this.tileWorld(gx, gy);
+    const slot = this._focusReticlePool[this._focusReticleCursor++ % this._focusReticlePool.length];
+    slot.grp.position.set(w.x, w.y + 0.09, w.z);
+    slot.ringMat.color.setHex(color);
+    this._cA.setHex(color).lerp(this._cB.setHex(0xfffbeb), 0.48);
+    slot.discMat.color.copy(this._cA);
+    slot.ring.scale.setScalar(1.58);
+    slot.disc.scale.setScalar(0.88);
+    slot.ringMat.opacity = 0.92;
+    slot.discMat.opacity = 0.34;
+    slot.maxLife = 0.75;
+    slot.life = slot.maxLife;
+    slot.grp.visible = true;
+    this._lastFocusPulse = { x: gx, y: gy, color };
     return true;
   }
 
@@ -11512,6 +11607,9 @@ export class WorldMap {
     this._heroShockwavePool = [];
     this._heroShockwaveCursor = 0;
     this._lastHeroShockwave = null;
+    this._focusReticlePool = [];
+    this._focusReticleCursor = 0;
+    this._lastFocusPulse = null;
     this._clickRipplePool = [];
     this._clickRippleCursor = 0;
     this._lastClickRipple = null;
@@ -11540,6 +11638,11 @@ export class WorldMap {
     this._weekTintDayHex = null;
     this._weekTintNightHex = null;
     this._weekTintTheme = 'default';
+    this._weekSkyHorHex = null;
+    this._weekSkyHorMix = 0;
+    this._weekFogHex = null;
+    this._weekFogMix = 0;
+    this._weekGlowBoost = 0;
     this._sacredLightShafts = null;
     this._capturePool = [];
     this._captureCursor = 0;
@@ -12652,30 +12755,62 @@ export class WorldMap {
     }
   }
 
-  /** Wave 30：每周星象主题联动大地图白昼花粉与夜间萤火虫微光色温（黄金庆典 / 圣光天蓝 / 巨龙赤琥珀 / 默认翠金；严守陆地约束 waterPollenLeak=0 与 geoΔ=0, texΔ=0） */
+  /** Wave 30/46：每周星象主题联动大地图天空地平线柔辉、白昼花粉与夜间萤火虫微光色温（天使圣金 / 巨龙赤玫 / 奥术蓝紫 / 丰收庆典 / 默认中性还原；严守陆地约束 waterPollenLeak=0 与 geoΔ=0, texΔ=0） */
   setWeekEventTint(eventKey = 'default') {
     const raw = String(eventKey || 'default').toLowerCase().trim();
     const scBiome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
     let theme = 'default';
     let dayHex = scBiome === 'ashen' ? 0xfdba74 : (scBiome === 'highland' ? 0xe0f2fe : (this.scenario === 'skirmish' ? 0xe4f59a : 0xffe899));
     let nightHex = scBiome === 'ashen' ? 0xff9f38 : 0xcbf976;
-    if (raw === 'harvest' || raw === 'fortune' || raw === 'alchemy' || raw === 'festival' || raw === 'gold' || raw === 'blitz_wealth') {
+    let skyHorHex = null, skyHorMix = 0, fogHex = null, fogMix = 0, glowBoost = 0;
+    if (raw === 'default' || raw === 'clear' || raw === 'none' || raw === '') {
+      theme = 'default';
+    } else if (raw.includes('angel') || raw === 'celestial') {
+      theme = 'angel';
+      dayHex = 0xfff0a6;
+      nightHex = 0xffe484;
+      skyHorHex = 0xffe5a8;
+      skyHorMix = 0.28;
+      fogHex = 0xdccfa8;
+      fogMix = 0.16;
+      glowBoost = 0.16;
+    } else if (raw.includes('dragon') || raw === 'fire' || raw === 'valor' || raw === 'crimson') {
+      theme = 'dragon';
+      dayHex = 0xff9a6c;
+      nightHex = 0xfb7185;
+      skyHorHex = 0xff9e7d;
+      skyHorMix = 0.30;
+      fogHex = 0xd4948c;
+      fogMix = 0.18;
+      glowBoost = 0.14;
+    } else if (raw.includes('arcane') || raw.includes('magic') || raw.includes('mana')) {
+      theme = 'arcane';
+      dayHex = 0xb8d8ff;
+      nightHex = 0xa78bfa;
+      skyHorHex = 0xb8b2f8;
+      skyHorMix = 0.28;
+      fogHex = 0x9aa4dc;
+      fogMix = 0.16;
+      glowBoost = 0.12;
+    } else if (raw.includes('festival') || raw === 'harvest' || raw === 'fortune' || raw === 'alchemy' || raw === 'gold' || raw === 'blitz_wealth') {
       theme = 'festival';
       dayHex = 0xffe066;
       nightHex = 0xfde047;
-    } else if (raw === 'archangel' || raw === 'angel' || raw === 'arcane' || raw === 'arcane_surge' || raw === 'celestial') {
-      theme = 'celestial';
-      dayHex = 0xbae6fd;
-      nightHex = 0x7dd3fc;
-    } else if (raw === 'dragon' || raw === 'dragon_fury' || raw === 'fire' || raw === 'valor' || raw === 'crimson') {
-      theme = 'dragon';
-      dayHex = 0xffb088;
-      nightHex = 0xfb923c;
+      skyHorHex = 0xffe096;
+      skyHorMix = 0.22;
+      fogHex = 0xd8cba0;
+      fogMix = 0.12;
+      glowBoost = 0.10;
     }
     this._weekEventKey = raw || 'default';
     this._weekTintTheme = theme;
     this._weekTintDayHex = dayHex;
     this._weekTintNightHex = nightHex;
+    this._weekSkyHorHex = skyHorHex;
+    this._weekSkyHorMix = skyHorMix;
+    this._weekFogHex = fogHex;
+    this._weekFogMix = fogMix;
+    this._weekGlowBoost = glowBoost;
     if (this.fireflies?.material?.uniforms) {
       this.fireflies.material.uniforms.uDayCol.value.setHex(dayHex);
       this.fireflies.material.uniforms.uNightCol.value.setHex(nightHex);
@@ -12683,7 +12818,10 @@ export class WorldMap {
     if (this.weatherPoints?.material && this.weatherMode === 'pollen') {
       this.weatherPoints.material.color.setHex(dayHex);
     }
-    return { key: this._weekEventKey, theme, dayHex, nightHex };
+    if (this.sky && this.sun) {
+      this.updateDayNight(true);
+    }
+    return { key: this._weekEventKey, theme, dayHex, nightHex, skyHorHex, skyHorMix, glowBoost };
   }
   /** 标题全景展示模式：在开始画面隐藏迷雾并露出植被与建筑，正式开局后立即恢复迷雾 */
   setShowcaseMode(on) {
@@ -13966,6 +14104,23 @@ export class WorldMap {
         hw.ringMat.opacity = 0.96 * Math.pow(1 - k, 1.35);
         hw.disc.scale.setScalar(0.95 + easeOut * 1.70);
         hw.discMat.opacity = 0.62 * Math.sin(k * Math.PI);
+      }
+    }
+    // Wave 46：池化镜头跳转 0.75s 鎏金罗盘落地聚焦脉冲更新（先收束锁定再柔光消散，零每帧分配）
+    if (this._focusReticlePool) {
+      for (const fr of this._focusReticlePool) {
+        if (!fr.grp.visible) continue;
+        fr.life -= dt;
+        if (fr.life <= 0) { fr.grp.visible = false; continue; }
+        const k = 1 - fr.life / fr.maxLife;
+        const sc = k < 0.42
+          ? (1.58 - (k / 0.42) * 0.72)
+          : (0.86 + ((k - 0.42) / 0.58) * 0.58);
+        fr.ring.scale.setScalar(sc);
+        fr.ring.rotation.z = k * 0.95;
+        fr.ringMat.opacity = clamp(Math.sin(Math.min(1, k * 1.15) * Math.PI) * 0.94, 0, 0.96);
+        fr.disc.scale.setScalar(0.88 + k * 0.92);
+        fr.discMat.opacity = clamp(Math.sin(k * Math.PI) * 0.50, 0, 0.54);
       }
     }
     // Wave 19：池化战术地面点击涟漪更新（外环敏捷扩散 + 内环聚焦锁定，零每帧分配）

@@ -498,7 +498,13 @@ export class Minimap {
     this.cv.addEventListener('pointerup', endDrag);
     this.cv.addEventListener('pointercancel', endDrag);
     this.cv.addEventListener('click', e => {
-      if (!this._dragging) panToEvent(e);
+      if (!this._dragging) {
+        const pos = tileFromEvent(e);
+        if (pos) {
+          onClickTile(pos.tx, pos.ty);
+          this.world?.pulseFocusTile?.(pos.tx, pos.ty);
+        }
+      }
     });
   }
 
@@ -3230,65 +3236,152 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       }
     }
   }
-  // 6b2) Wave 27：全屏战略沙盘 (>=260px) 专属玩家鎏金羊皮纸书签图钉（严格受迷雾限制，绝不透雾且自动加入疆域文字避让列表）
+  // 6b2) Wave 27/46：全屏战略沙盘 (>=260px) 专属玩家鎏金羊皮纸书签图钉 + 2+ 书签编号微标 (1, 2...) + 单源已探索分类计数遥测（严守迷雾门控零透雾）
   let bookmarkPinCount = 0;
+  let atlasBookmarkIndexPipsDrawn = false;
+  const atlasBookmarkIndexPips = [];
   const bookmarkAvoidPts = [];
   const rawBookmarks = opts.bookmarks ?? world.bookmarks;
-  if (Math.min(W, H) >= 260 && rawBookmarks) {
-    const bmList = [];
+  const exploredBookmarks = [];
+  if (rawBookmarks) {
+    const seenBm = new Set();
     const addBm = (entry) => {
+      let bx = NaN, by = NaN;
       if (typeof entry === 'string') {
-        const [bx, by] = entry.split(',').map(Number);
-        if (Number.isFinite(bx) && Number.isFinite(by)) bmList.push({ x: bx, y: by });
+        const parts = entry.split(',');
+        bx = Number(parts[0]); by = Number(parts[1]);
       } else if (entry && Number.isFinite(entry.x) && Number.isFinite(entry.y)) {
-        bmList.push({ x: entry.x, y: entry.y });
+        bx = Number(entry.x); by = Number(entry.y);
       }
+      bx = Math.round(bx); by = Math.round(by);
+      if (!Number.isFinite(bx) || !Number.isFinite(by) || bx < 0 || by < 0 || bx >= MAP.W || by >= MAP.H) return;
+      if (exp && !opts.revealAll && !(exp[bx] && exp[bx][by])) return;
+      const bk = `${bx},${by}`;
+      if (seenBm.has(bk)) return;
+      seenBm.add(bk);
+      exploredBookmarks.push({ x: bx, y: by });
     };
     if (rawBookmarks instanceof Set || Array.isArray(rawBookmarks)) {
       for (const b of rawBookmarks) addBm(b);
+    } else if (rawBookmarks instanceof Map) {
+      for (const [k, v] of rawBookmarks.entries()) addBm(v && Number.isFinite(v.x) ? v : k);
     }
-    if (bmList.length) {
-      c.save();
-      for (const bm of bmList) {
-        const bx = Math.round(bm.x), by = Math.round(bm.y);
-        if (bx < 0 || by < 0 || bx >= MAP.W || by >= MAP.H) continue;
-        if (exp && !opts.revealAll && !(exp[bx] && exp[bx][by])) continue;
-        bookmarkPinCount++;
-        const px = (bx + 0.5) * sx, py = (by + 0.5) * sy;
-        const pinH = Math.max(10.5, s * 0.92);
-        const headR = Math.max(3.8, s * 0.34);
-        const headY = py - pinH * 0.72;
-        // 1) 图钉落点柔影
-        c.fillStyle = 'rgba(10, 8, 5, 0.45)';
-        c.beginPath();
-        c.ellipse(px, py + 0.8, headR * 0.95, headR * 0.42, 0, 0, Math.PI * 2);
-        c.fill();
-        // 2) 鎏金泪滴形制图图钉轮廓 + 暖金立体高光
-        c.beginPath();
-        c.moveTo(px, py);
-        c.bezierCurveTo(px - headR * 1.15, py - pinH * 0.36, px - headR * 1.10, headY - headR * 0.25, px, headY - headR);
-        c.bezierCurveTo(px + headR * 1.10, headY - headR * 0.25, px + headR * 1.15, py - pinH * 0.36, px, py);
-        c.closePath();
-        const pg = c.createLinearGradient(px - headR, headY - headR, px + headR, py);
-        pg.addColorStop(0, '#fff4b8');
-        pg.addColorStop(0.45, '#f5c542');
-        pg.addColorStop(1, '#b4781c');
-        c.fillStyle = pg;
-        c.fill();
-        c.strokeStyle = 'rgba(20, 14, 6, 0.88)';
-        c.lineWidth = 1.05;
+  }
+  if (Math.min(W, H) >= 260 && exploredBookmarks.length) {
+    const showBmNums = exploredBookmarks.length >= 2;
+    c.save();
+    for (let bi = 0; bi < exploredBookmarks.length; bi++) {
+      const bm = exploredBookmarks[bi];
+      const bx = bm.x, by = bm.y;
+      bookmarkPinCount++;
+      const px = (bx + 0.5) * sx, py = (by + 0.5) * sy;
+      const pinH = Math.max(10.5, s * 0.92);
+      const headR = Math.max(3.8, s * 0.34);
+      const headY = py - pinH * 0.72;
+      // 1) 图钉落点柔影
+      c.fillStyle = 'rgba(10, 8, 5, 0.45)';
+      c.beginPath();
+      c.ellipse(px, py + 0.8, headR * 0.95, headR * 0.42, 0, 0, Math.PI * 2);
+      c.fill();
+      // 2) 鎏金泪滴形制图图钉轮廓 + 暖金立体高光
+      c.beginPath();
+      c.moveTo(px, py);
+      c.bezierCurveTo(px - headR * 1.15, py - pinH * 0.36, px - headR * 1.10, headY - headR * 0.25, px, headY - headR);
+      c.bezierCurveTo(px + headR * 1.10, headY - headR * 0.25, px + headR * 1.15, py - pinH * 0.36, px, py);
+      c.closePath();
+      const pg = c.createLinearGradient(px - headR, headY - headR, px + headR, py);
+      pg.addColorStop(0, '#fff4b8');
+      pg.addColorStop(0.45, '#f5c542');
+      pg.addColorStop(1, '#b4781c');
+      c.fillStyle = pg;
+      c.fill();
+      c.strokeStyle = 'rgba(20, 14, 6, 0.88)';
+      c.lineWidth = 1.05;
+      c.stroke();
+      // 3) 钉首中央红宝鎏金内嵌珠芯
+      c.fillStyle = '#fef9c3';
+      c.beginPath();
+      c.arc(px, headY, headR * 0.40, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = 'rgba(120, 62, 12, 0.75)';
+      c.lineWidth = 0.65;
+      c.stroke();
+      bookmarkAvoidPts.push({ x: px, y: py - pinH * 0.45, rx: 14, ry: 14, w: 72 });
+      // 4) Wave 46：2+ 书签时在钉首清朗侧肩绘制 px05 锐化古铜鎏金编号微标 (1, 2, ...)，严避框边与顶部铭牌
+      if (showBmNums) {
+        const rNum = 4.6;
+        const candDirs = [[1, -0.35], [-1, -0.35], [1, 0.65], [-1, 0.65]];
+        let bestNx = px05(Math.max(18, Math.min(W - 18, px + headR + rNum + 1.5)));
+        let bestNy = px05(Math.max(18, Math.min(H - 18, headY - 1.5)));
+        let bestSc = -1e9;
+        const hitRect = (cx0, cy0, rect) => rect && (cx0 + rNum + 2 > rect.x && cx0 - rNum - 2 < rect.x + rect.w && cy0 + rNum + 2 > rect.y && cy0 - rNum - 2 < rect.y + rect.h);
+        for (const [dxS, dyS] of candDirs) {
+          const cx0 = Math.max(18, Math.min(W - 18, px + dxS * (headR + rNum + 1.5)));
+          const cy0 = Math.max(18, Math.min(H - 18, headY + dyS * (headR + rNum)));
+          let sc = 0;
+          if (hitRect(cx0, cy0, atlasTitleCartoucheRect)) sc -= 120;
+          if (hitRect(cx0, cy0, atlasObeliskCartoucheRect)) sc -= 120;
+          if (cx0 < 112 && cy0 > H - 46) sc -= 120;
+          if (cx0 > W - 64 && cy0 > H - 64) sc -= 120;
+          for (const ep of atlasBookmarkIndexPips) {
+            if (Math.hypot(cx0 - (ep.x + ep.w * 0.5), cy0 - (ep.y + ep.h * 0.5)) < rNum * 2.3) sc -= 90;
+          }
+          if (sc > bestSc) { bestSc = sc; bestNx = px05(cx0); bestNy = px05(cy0); }
+        }
+        c.fillStyle = 'rgba(10, 7, 4, 0.72)';
+        c.beginPath(); c.arc(bestNx + 0.5, bestNy + 0.7, rNum + 0.4, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#2a1b0a';
+        c.beginPath(); c.arc(bestNx, bestNy, rNum, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = '#fde047';
+        c.lineWidth = 1.0;
         c.stroke();
-        // 3) 钉首中央红宝鎏金内嵌珠芯
-        c.fillStyle = '#fef9c3';
-        c.beginPath();
-        c.arc(px, headY, headR * 0.40, 0, Math.PI * 2);
-        c.fill();
-        c.strokeStyle = 'rgba(120, 62, 12, 0.75)';
-        c.lineWidth = 0.65;
-        c.stroke();
-        bookmarkAvoidPts.push({ x: px, y: py - pinH * 0.45, rx: 14, ry: 14, w: 72 });
+        c.font = '700 7px Georgia, "Times New Roman", serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillStyle = '#fffbeb';
+        c.fillText(String(bi + 1), bestNx, bestNy + 0.4);
+        atlasBookmarkIndexPips.push({
+          index: bi + 1,
+          tx: bx, ty: by,
+          x: Math.round(bestNx - rNum),
+          y: Math.round(bestNy - rNum),
+          w: Math.round(rNum * 2),
+          h: Math.round(rNum * 2),
+        });
+        atlasBookmarkIndexPipsDrawn = true;
+        bookmarkAvoidPts.push({ x: bestNx, y: bestNy, rx: rNum + 6, ry: rNum + 6, w: 80 });
       }
-      c.restore();
+    }
+    c.restore();
+  }
+  // Wave 46：单源迷雾安全已探索目标分类统计（严守与筛选高亮完全同源，未探索目标严格不计入 -> 零透雾！）
+  const atlasDiscoveredCounts = { mines: 0, landmarks: 0, enemies: 0, bookmarks: exploredBookmarks.length };
+  {
+    const seenLmk = new Set();
+    const seenEn = new Set();
+    if (world.objects) {
+      for (const o of world.objects.values()) {
+        if (!tileExpl(o.x, o.y)) continue;
+        const ok = `${o.x},${o.y}`;
+        if (o.kind === 'mine') {
+          atlasDiscoveredCounts.mines++;
+        } else if (o.kind === 'landmark' || o.kind === 'artifact') {
+          if (!seenLmk.has(ok)) { seenLmk.add(ok); atlasDiscoveredCounts.landmarks++; }
+        } else if (o.kind === 'enemyCastle' || o.kind === 'enemyHero' || o.kind === 'monster') {
+          if (!seenEn.has(ok)) { seenEn.add(ok); atlasDiscoveredCounts.enemies++; }
+        }
+      }
+    }
+    if (atlasGrailSealPos && tileExpl(atlasGrailSealPos.x, atlasGrailSealPos.y)) {
+      const gk = `${atlasGrailSealPos.x},${atlasGrailSealPos.y}`;
+      if (!seenLmk.has(gk)) { seenLmk.add(gk); atlasDiscoveredCounts.landmarks++; }
+    }
+    if (Array.isArray(world.enemyHeroes)) {
+      for (const eh of world.enemyHeroes) {
+        if (!eh || eh.x === undefined || eh.y === undefined || !tileExpl(eh.x, eh.y)) continue;
+        const ek = `${eh.x},${eh.y}`;
+        if (!seenEn.has(ek)) { seenEn.add(ek); atlasDiscoveredCounts.enemies++; }
+      }
     }
   }
   // 6c) Wave 20/25/28：全屏战略沙盘单源典藏手刻羊皮纸衬线疆域水印铭文（严格仅于 >=260px 绘制；支持 opts.discoveredRegions 区分正式发现疆域名 vs 单源「— ??? —」古墨印章，并随 opts.hoverTile 柔和点亮悬停已发现疆域的暖金羊皮纸光晕）
@@ -4044,8 +4137,9 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     oceanGalleons: atlasOceanVignettes.map(v => ({ x: v.x - 16, y: v.y - 14, w: 32, h: 28 })),
     frontierCrossings: atlasFrontierCrossings.map(fc => ({ x: fc.x - 4, y: fc.y - 4, w: 8, h: 8 })),
     heroIndexPips: atlasHeroIndexPips,
+    bookmarkIndexPips: atlasBookmarkIndexPips,
     gridIndexPlaques,
   } : null;
   c.restore();
-  return { width: W, height: H, subPixelSnapped: true, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasActiveFilter, atlasFilterHighlightCount, atlasFilterHighlightPoints, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, subPixelSnapped: true, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasBookmarkIndexPipsDrawn, atlasBookmarkIndexPipCount: atlasBookmarkIndexPips.length, atlasBookmarkIndexPips, atlasDiscoveredCounts, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasActiveFilter, atlasFilterHighlightCount, atlasFilterHighlightPoints, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
