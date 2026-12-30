@@ -2,6 +2,27 @@
 import * as THREE from 'three';
 
 /**
+ * Wave 86 长时会话（1,000,000s+）高精度双缓冲时间 uniform：
+ * 保持外部 `mat.uniforms.uTime.value = t` 读写接口 100% 兼容，同时在 CPU 64 位浮点层实时取模折返至
+ * `uTimeMod ∈ [0, period)`（4096s 内 float32 ULP <= 0.00024s，彻底消除 1,000,000s 时 0.0625s/16FPS 阶梯卡顿与 NaN/Infinity 污染！）
+ */
+function createSafeTimeUniforms(period = 4096) {
+  let _raw = 0;
+  const uTimeMod = { value: 0 };
+  const uTime = {};
+  Object.defineProperty(uTime, 'value', {
+    enumerable: true,
+    get() { return _raw; },
+    set(v) {
+      const safe = Number.isFinite(v) ? v : 0;
+      _raw = safe;
+      uTimeMod.value = ((safe % period) + period) % period;
+    },
+  });
+  return { uTime, uTimeMod };
+}
+
+/**
  * 风格化奇幻海洋 ShaderMaterial：
  * - 浅滩碧绿 → 近海蔚蓝 → 深海藏青（根据地形岸线距离贴图平滑过渡）
  * - 海岸线动态白色浪花拍岸（随时间推进与消散）
@@ -16,7 +37,7 @@ export function makeOceanMaterial(shoreTex, mapWorldW = 80, mapWorldH = 80) {
     transparent: false,
     depthWrite: true,
     uniforms: {
-      uTime:       { value: 0 },
+      ...createSafeTimeUniforms(4096),
       uSunDir:     { value: new THREE.Vector3(0.55, 0.72, 0.32).normalize() },
       uSunColor:   { value: new THREE.Color(0xfff2d8) },
       uSunInt:     { value: 1.4 },
@@ -32,15 +53,15 @@ export function makeOceanMaterial(shoreTex, mapWorldW = 80, mapWorldH = 80) {
       uHasShore:   { value: shoreTex ? 1.0 : 0.0 },
     },
     vertexShader: /* glsl */`
-      uniform float uTime;
+      uniform float uTimeMod;
       varying vec3 vWorldPos;
       varying float vFogDepth;
 
       void main() {
         vec4 wp = modelMatrix * vec4(position, 1.0);
-        // 轻微全局海面起伏（长时挂机相位模 2π 防浮点漂移）
-        float tw1 = mod(uTime * 1.15, 6.2831853);
-        float tw2 = mod(uTime * 0.95, 6.2831853);
+        // 轻微全局海面起伏（CPU 64位折返 + 相位模 2π，1,000,000s+ 60fps 丝滑无量化卡顿）
+        float tw1 = mod(uTimeMod * 1.15, 6.2831853);
+        float tw2 = mod(uTimeMod * 0.95, 6.2831853);
         float w = sin(wp.x * 0.22 + tw1) * 0.045
                 + cos(wp.z * 0.27 - tw2) * 0.04;
         wp.y += w;
@@ -51,7 +72,7 @@ export function makeOceanMaterial(shoreTex, mapWorldW = 80, mapWorldH = 80) {
       }
     `,
     fragmentShader: /* glsl */`
-      uniform float uTime;
+      uniform float uTimeMod;
       uniform vec3 uSunDir;
       uniform vec3 uSunColor;
       uniform float uSunInt;
@@ -95,13 +116,13 @@ export function makeOceanMaterial(shoreTex, mapWorldW = 80, mapWorldH = 80) {
 
       void main() {
         vec2 xz = vWorldPos.xz;
-        // 长时会话高精度周期折返（uTime=86400s+ 零噪声哈希塌缩、零波浪相位抖动）
-        float tFlow = mod(uTime, 512.0);
-        float tC1a = mod(uTime * 1.45, 6.2831853);
-        float tC1b = mod(uTime * 1.20, 6.2831853);
-        float tC2  = mod(uTime * 1.10, 6.2831853);
-        float tR1  = mod(uTime * 2.50, 6.2831853);
-        float tR2  = mod(uTime * 1.80, 6.2831853);
+        // 长时会话高精度周期折返（CPU 64位 uTimeMod 杜绝 1,000,000s+ float32 量化卡顿与噪声哈希塌缩）
+        float tFlow = mod(uTimeMod, 512.0);
+        float tC1a = mod(uTimeMod * 1.45, 6.2831853);
+        float tC1b = mod(uTimeMod * 1.20, 6.2831853);
+        float tC2  = mod(uTimeMod * 1.10, 6.2831853);
+        float tR1  = mod(uTimeMod * 2.50, 6.2831853);
+        float tR2  = mod(uTimeMod * 1.80, 6.2831853);
 
         // 1) 岸距采样（地图范围外平滑线性外推，彻底消除边界直缝！）
         float shoreDist = 1.0;
@@ -415,7 +436,7 @@ export function bakeShoreDistanceTexture(typeGrid, MW, MH) {
 export function makeLavaMaterial() {
   return new THREE.ShaderMaterial({
     uniforms: {
-      uTime: { value: 0 },
+      ...createSafeTimeUniforms(4096),
     },
     vertexShader: /* glsl */`
       varying vec3 vPos;
@@ -426,7 +447,7 @@ export function makeLavaMaterial() {
       }
     `,
     fragmentShader: /* glsl */`
-      uniform float uTime;
+      uniform float uTimeMod;
       varying vec3 vPos;
 
       float hash21(vec2 p) {
@@ -450,9 +471,9 @@ export function makeLavaMaterial() {
 
       void main() {
         vec2 p = vPos.xz * 0.40;
-        // 双层错流域扭曲（长时会话高精度周期折返，防 uTime=86400s+ 浮点哈希劣化）
-        float tFlow = mod(uTime, 1024.0);
-        float tPulse = mod(uTime * 2.3, 6.2831853);
+        // 双层错流域扭曲（CPU 64位 uTimeMod 折返，1,000,000s+ 60fps 丝滑无量化卡顿）
+        float tFlow = mod(uTimeMod, 1024.0);
+        float tPulse = mod(uTimeMod * 2.3, 6.2831853);
         vec2 flowA = vec2(tFlow * 0.14, -tFlow * 0.09);
         vec2 flowB = vec2(-tFlow * 0.08, tFlow * 0.13);
         float warp = fbm(p * 0.95 + flowA);
@@ -501,7 +522,7 @@ export function makeGrailBeamMaterial(colorHex = 0xffe484, opacity = 0.58) {
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     uniforms: {
-      uTime:    { value: 0 },
+      ...createSafeTimeUniforms(4096),
       uColor:   { value: new THREE.Color(colorHex) },
       uOpacity: { value: opacity },
     },
@@ -518,7 +539,7 @@ export function makeGrailBeamMaterial(colorHex = 0xffe484, opacity = 0.58) {
       }
     `,
     fragmentShader: /* glsl */`
-      uniform float uTime;
+      uniform float uTimeMod;
       uniform vec3 uColor;
       uniform float uOpacity;
       varying vec2 vUv;
@@ -536,27 +557,27 @@ export function makeGrailBeamMaterial(colorHex = 0xffe484, opacity = 0.58) {
         float vFade = smoothstep(0.0, 0.14, vUv.y) * (1.0 - smoothstep(0.40, 0.99, vUv.y));
         // 边缘菲涅耳柔化（圆柱侧边缘无硬线）
         float edge = pow(abs(dot(normalize(vNormal), normalize(vViewDir))), 1.50);
-        // 双频螺旋升腾圣光丝带 + 平滑上升金色辉光韵律（全周期模 2π 与整格 128 折返，86400s+ 零浮点塌缩！）
-        float ray1 = 0.65 + 0.35 * sin(vUv.x * 25.1327 - mod(uTime * 1.35, 6.2831853) + vUv.y * 4.5);
-        float ray2 = 0.72 + 0.28 * cos(vUv.x * 37.6991 + mod(uTime * 1.80, 6.2831853) - vUv.y * 7.2);
-        float shimmerWave = 0.78 + 0.22 * sin(vUv.y * 10.5 - mod(uTime * 1.85, 6.2831853));
-        float cadence = 0.91 + 0.09 * sin(mod(uTime * 1.60, 6.2831853));
+        // 双频螺旋升腾圣光丝带 + 平滑上升金色辉光韵律（CPU 64位 uTimeMod 折返，1,000,000s+ 零量化卡顿！）
+        float ray1 = 0.65 + 0.35 * sin(vUv.x * 25.1327 - mod(uTimeMod * 1.35, 6.2831853) + vUv.y * 4.5);
+        float ray2 = 0.72 + 0.28 * cos(vUv.x * 37.6991 + mod(uTimeMod * 1.80, 6.2831853) - vUv.y * 7.2);
+        float shimmerWave = 0.78 + 0.22 * sin(vUv.y * 10.5 - mod(uTimeMod * 1.85, 6.2831853));
+        float cadence = 0.91 + 0.09 * sin(mod(uTimeMod * 1.60, 6.2831853));
         // 缓升圣光环纹与无缝环绕双层璀璨金色光尘微粒带（Periodic UV-seamless ascending golden motes）
-        float band = 0.84 + 0.16 * sin(vUv.y * 22.0 - mod(uTime * 2.4, 6.2831853) + sin(vUv.x * 12.5663) * 0.8);
-        vec2 mUv = vec2(vUv.x * 14.0, vUv.y * 9.0 - mod(uTime * 0.72, 128.0));
+        float band = 0.84 + 0.16 * sin(vUv.y * 22.0 - mod(uTimeMod * 2.4, 6.2831853) + sin(vUv.x * 12.5663) * 0.8);
+        vec2 mUv = vec2(vUv.x * 14.0, vUv.y * 9.0 - mod(uTimeMod * 0.72, 128.0));
         vec2 mCell = vec2(mod(floor(mUv.x), 14.0), mod(floor(mUv.y), 128.0));
         vec2 mLoc = fract(mUv) - 0.5;
         float rnd = hashMote(mCell);
         vec2 mOff = vec2(rnd - 0.5, fract(rnd * 17.3) - 0.5) * 0.50;
         float mDist = length(mLoc - mOff);
-        float twinkle = 0.55 + 0.45 * sin(mod(uTime * 3.4, 6.2831853) + rnd * 18.8495);
+        float twinkle = 0.55 + 0.45 * sin(mod(uTimeMod * 3.4, 6.2831853) + rnd * 18.8495);
         float motes1 = smoothstep(0.23, 0.03, mDist) * step(0.42, rnd) * twinkle;
-        vec2 m2Uv = vec2(vUv.x * 22.0 + 3.0, vUv.y * 13.0 - mod(uTime * 1.05, 128.0));
+        vec2 m2Uv = vec2(vUv.x * 22.0 + 3.0, vUv.y * 13.0 - mod(uTimeMod * 1.05, 128.0));
         vec2 m2Cell = vec2(mod(floor(m2Uv.x), 22.0), mod(floor(m2Uv.y), 128.0));
         vec2 m2Loc = fract(m2Uv) - 0.5;
         float rnd2 = hashMote(m2Cell + vec2(7.1, 13.3));
         vec2 m2Off = vec2(rnd2 - 0.5, fract(rnd2 * 23.1) - 0.5) * 0.46;
-        float motes2 = smoothstep(0.18, 0.02, length(m2Loc - m2Off)) * step(0.56, rnd2) * (0.60 + 0.40 * sin(mod(uTime * 4.4, 6.2831853) + rnd2 * 12.566));
+        float motes2 = smoothstep(0.18, 0.02, length(m2Loc - m2Off)) * step(0.56, rnd2) * (0.60 + 0.40 * sin(mod(uTimeMod * 4.4, 6.2831853) + rnd2 * 12.566));
         float motes = motes1 + motes2 * 0.55;
         float alpha = clamp(vFade * edge * (ray1 * ray2 * band * shimmerWave * cadence + motes * 0.62) * uOpacity, 0.0, 0.94);
         // Wave 71：按法术主色自适配亮芯（兼顾圣金/奥术紫/雷电青/烈焰橙）+ 柔肩防泛白过曝
@@ -579,7 +600,7 @@ export function makePortalVortexMaterial(colorHex = 0x38bdf8, accentHex = 0xc084
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     uniforms: {
-      uTime:   { value: 0 },
+      ...createSafeTimeUniforms(4096),
       uColorA: { value: new THREE.Color(colorHex) },
       uColorB: { value: new THREE.Color(accentHex) },
     },
@@ -591,7 +612,7 @@ export function makePortalVortexMaterial(colorHex = 0x38bdf8, accentHex = 0xc084
       }
     `,
     fragmentShader: /* glsl */`
-      uniform float uTime;
+      uniform float uTimeMod;
       uniform vec3 uColorA;
       uniform vec3 uColorB;
       varying vec2 vUv;
@@ -607,33 +628,33 @@ export function makePortalVortexMaterial(colorHex = 0x38bdf8, accentHex = 0xc084
         float r = length(p);
         if (r > 1.0) discard;
         float ang = atan(p.y, p.x);
-        // 双臂银河星界螺旋主涡流 + 反向外层奥术环纹（全周期模 2π 与整格折返，86400s+ 零浮点哈希塌缩！）
+        // 双臂银河星界螺旋主涡流 + 反向外层奥术环纹（CPU 64位 uTimeMod 折返，1,000,000s+ 60fps 丝滑保真！）
         float logR = log(r + 0.085);
-        float swirl = sin(ang * 4.0 + r * 11.0 - mod(uTime * 3.8, 6.2831853)) * 0.5 + 0.5;
-        float ring = sin(r * 17.0 - mod(uTime * 4.4, 6.2831853)) * 0.5 + 0.5;
-        float armA = pow(0.5 + 0.5 * sin(ang * 2.0 + logR * 7.6 - mod(uTime * 3.1, 6.2831853)), 2.8);
-        float armB = pow(0.5 + 0.5 * sin(ang * 2.0 + 3.14159 + logR * 6.8 + r * 5.2 - mod(uTime * 3.9, 6.2831853)), 3.6);
-        float outerHalo = exp(-pow((r - 0.72) * 7.5, 2.0)) * (0.65 + 0.35 * sin(ang * 8.0 + mod(uTime * 2.6, 6.2831853)));
+        float swirl = sin(ang * 4.0 + r * 11.0 - mod(uTimeMod * 3.8, 6.2831853)) * 0.5 + 0.5;
+        float ring = sin(r * 17.0 - mod(uTimeMod * 4.4, 6.2831853)) * 0.5 + 0.5;
+        float armA = pow(0.5 + 0.5 * sin(ang * 2.0 + logR * 7.6 - mod(uTimeMod * 3.1, 6.2831853)), 2.8);
+        float armB = pow(0.5 + 0.5 * sin(ang * 2.0 + 3.14159 + logR * 6.8 + r * 5.2 - mod(uTimeMod * 3.9, 6.2831853)), 3.6);
+        float outerHalo = exp(-pow((r - 0.72) * 7.5, 2.0)) * (0.65 + 0.35 * sin(ang * 8.0 + mod(uTimeMod * 2.6, 6.2831853)));
         float spiralEnv = smoothstep(0.06, 0.30, r) * (1.0 - smoothstep(0.70, 0.96, r));
         float spiralDust = (armA * 0.78 + armB * 0.62) * spiralEnv;
         // 零接缝周期极坐标星尘晶点（mod 14 / mod 22 与径向 mod 128 彻底消除 ±π 接缝与长时浮点溢出！）
         float angNorm = ang / 6.2831853 + 0.5;
-        vec2 sUv = vec2(angNorm * 14.0 + r * 3.4 - mod(uTime * 0.48, 14.0), r * 7.2 - mod(uTime * 0.88, 128.0));
+        vec2 sUv = vec2(angNorm * 14.0 + r * 3.4 - mod(uTimeMod * 0.48, 14.0), r * 7.2 - mod(uTimeMod * 0.88, 128.0));
         vec2 sCell = vec2(mod(floor(sUv.x), 14.0), mod(floor(sUv.y), 128.0));
         vec2 sLoc = fract(sUv) - 0.5;
         float sRnd = hashSpark(sCell);
         vec2 sOff = (vec2(sRnd, fract(sRnd * 19.3)) - 0.5) * 0.44;
-        float spark1 = smoothstep(0.24, 0.03, length(sLoc - sOff)) * step(0.52, sRnd) * (0.55 + 0.45 * sin(mod(uTime * 5.0, 6.2831853) + sRnd * 12.566));
-        vec2 s2Uv = vec2(angNorm * 22.0 - r * 2.8 + mod(uTime * 0.34, 22.0), r * 11.0 - mod(uTime * 1.15, 128.0));
+        float spark1 = smoothstep(0.24, 0.03, length(sLoc - sOff)) * step(0.52, sRnd) * (0.55 + 0.45 * sin(mod(uTimeMod * 5.0, 6.2831853) + sRnd * 12.566));
+        vec2 s2Uv = vec2(angNorm * 22.0 - r * 2.8 + mod(uTimeMod * 0.34, 22.0), r * 11.0 - mod(uTimeMod * 1.15, 128.0));
         vec2 s2Cell = vec2(mod(floor(s2Uv.x), 22.0), mod(floor(s2Uv.y), 128.0));
         vec2 s2Loc = fract(s2Uv) - 0.5;
         float s2Rnd = hashSpark(s2Cell + vec2(9.1, 4.7));
-        float spark2 = smoothstep(0.18, 0.02, length(s2Loc)) * step(0.64, s2Rnd) * (0.55 + 0.45 * sin(mod(uTime * 6.2, 6.2831853) + s2Rnd * 18.85));
+        float spark2 = smoothstep(0.18, 0.02, length(s2Loc)) * step(0.64, s2Rnd) * (0.55 + 0.45 * sin(mod(uTimeMod * 6.2, 6.2831853) + s2Rnd * 18.85));
         float dustSpark = (spark1 + spark2 * 0.55) * spiralEnv;
         // 结晶星核六芒闪辉（Crystalline core shimmer）
         float core = 1.0 - smoothstep(0.0, 0.44, r);
-        float crystalStar = pow(max(0.0, cos(ang * 6.0 - mod(uTime * 2.4, 6.2831853))), 6.0) * core * 0.56;
-        float corePulse = pow(core, 1.75) * (0.78 + 0.22 * sin(mod(uTime * 4.6, 6.2831853)));
+        float crystalStar = pow(max(0.0, cos(ang * 6.0 - mod(uTimeMod * 2.4, 6.2831853))), 6.0) * core * 0.56;
+        float corePulse = pow(core, 1.75) * (0.78 + 0.22 * sin(mod(uTimeMod * 4.6, 6.2831853)));
         // 丝滑径向 C1 边缘羽化（r=0.98 前完全归零，零硬切圆边！）
         float edge = pow(1.0 - smoothstep(0.54, 0.98, r), 1.45);
         vec3 baseCol = mix(uColorA, uColorB, clamp(swirl * 0.54 + ring * 0.20 + armB * 0.36, 0.0, 1.0));
@@ -657,7 +678,7 @@ export function makeMoatWaterMaterial() {
     transparent: true,
     depthWrite: false,
     uniforms: {
-      uTime: { value: 0 },
+      ...createSafeTimeUniforms(4096),
     },
     vertexShader: /* glsl */`
       varying vec2 vUv;
@@ -670,7 +691,7 @@ export function makeMoatWaterMaterial() {
       }
     `,
     fragmentShader: /* glsl */`
-      uniform float uTime;
+      uniform float uTimeMod;
       varying vec2 vUv;
       varying vec3 vWp;
       void main() {
@@ -681,13 +702,13 @@ export function makeMoatWaterMaterial() {
         float sector = mod(ang + 0.5235988, 1.0471976) - 0.5235988;
         float hexR = clamp((r * cos(sector)) / 0.8660254, 0.0, 1.05);
 
-        float w1 = sin(vWp.z * 3.8 + mod(uTime * 2.4, 6.2831853) + sin(vWp.x * 2.6)) * 0.5 + 0.5;
-        float w2 = cos(vWp.z * 6.2 - mod(uTime * 1.9, 6.2831853) + vWp.x * 4.0) * 0.5 + 0.5;
+        float w1 = sin(vWp.z * 3.8 + mod(uTimeMod * 2.4, 6.2831853) + sin(vWp.x * 2.6)) * 0.5 + 0.5;
+        float w2 = cos(vWp.z * 6.2 - mod(uTimeMod * 1.9, 6.2831853) + vWp.x * 4.0) * 0.5 + 0.5;
         float wave = w1 * 0.6 + w2 * 0.4;
 
-        // 流动水下碧蓝焦散折射光网（长时会话相位模 2π 保真）
-        float cA = sin(vWp.x * 7.2 + vWp.z * 5.4 + mod(uTime * 2.6, 6.2831853) + w1 * 2.2);
-        float cB = cos(vWp.x * 6.4 - vWp.z * 7.8 - mod(uTime * 2.1, 6.2831853) + w2 * 2.4);
+        // 流动水下碧蓝焦散折射光网（CPU 64位 uTimeMod 折返，1,000,000s+ 零量化卡顿）
+        float cA = sin(vWp.x * 7.2 + vWp.z * 5.4 + mod(uTimeMod * 2.6, 6.2831853) + w1 * 2.2);
+        float cB = cos(vWp.x * 6.4 - vWp.z * 7.8 - mod(uTimeMod * 2.1, 6.2831853) + w2 * 2.4);
         float causticNet = smoothstep(0.46, 0.92, (cA * cB) * 0.5 + 0.5);
 
         vec3 deep = vec3(0.04, 0.22, 0.42);
@@ -700,8 +721,8 @@ export function makeMoatWaterMaterial() {
         // 沿六角护城河岸线向内荡漾的碧白焦散拍岸波纹与真零边缘抗锯齿羽化石壁白沫蕾丝（Wave 59 outerAA -> 0.0 彻底零硬边）
         float outerAA = 1.0 - smoothstep(0.955, 1.015, hexR);
         float bankBand = smoothstep(0.56, 0.95, hexR) * outerAA;
-        float shoreWave = sin(hexR * 22.0 - mod(uTime * 3.2, 6.2831853) + w1 * 2.8) * 0.5 + 0.5;
-        float shoreWave2 = cos(hexR * 14.0 - mod(uTime * 2.3, 6.2831853) - w2 * 2.4) * 0.5 + 0.5;
+        float shoreWave = sin(hexR * 22.0 - mod(uTimeMod * 3.2, 6.2831853) + w1 * 2.8) * 0.5 + 0.5;
+        float shoreWave2 = cos(hexR * 14.0 - mod(uTimeMod * 2.3, 6.2831853) - w2 * 2.4) * 0.5 + 0.5;
         float shoreCaustic = (smoothstep(0.56, 0.90, shoreWave) * 0.75 + smoothstep(0.64, 0.94, shoreWave2) * 0.25)
                            * bankBand * (0.55 + 0.45 * causticNet);
         float rimFoam = smoothstep(0.76, 0.93, hexR) * (1.0 - smoothstep(0.96, 1.01, hexR))

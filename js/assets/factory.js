@@ -556,7 +556,10 @@ function addFactionRing(root, side, isElite = false) {
   group.userData.syncCbColor = syncCbColor;
   torus.onBeforeRender = () => {
     syncCbColor();
-    const s = Math.sin(((performance.now() * 0.001 * speed) % (Math.PI * 2)) + phase);
+    const rawNow = performance.now();
+    const nowSec = Number.isFinite(rawNow) ? rawNow * 0.001 : 0;
+    const ang = (((nowSec * speed) % (Math.PI * 2)) + (Math.PI * 2)) % (Math.PI * 2);
+    const s = Math.sin(ang + phase);
     torus.material.emissiveIntensity = baseEmissive * (1 + amp * s);
     halo.material.opacity = baseOpacity * (1 + amp * 1.2 * s);
     const k = 1 + (isEnemy ? 0.06 : 0.02) * s;
