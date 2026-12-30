@@ -257,11 +257,18 @@ export function makeUnit(type, side) {
   g.userData.ring = ring;
   const teamC = TEAM[side];
 
-  // 人形单位通用件：队伍色披风（PBR 微暗部抬升，背光面零压黑）
+  // 人形单位通用件：队伍色披风（PBR 微暗部抬升，背光面零压黑，Wave 88 全面接入实时 cb-mode Okabe-Ito 同步）
   const capePbrMat = P(side === 0 ? 0x2f69c4 : 0xa83436, {
     side: THREE.DoubleSide, roughness: 0.60, metalness: 0.08,
     emissive: side === 0 ? 0x1a3260 : 0x521a20, emissiveIntensity: 0.40, envMapIntensity: 0.42,
   });
+  const unitCbEntries = [
+    { mat: capePbrMat, stdCol: side === 0 ? 0x2f69c4 : 0xa83436, cbCol: side === 0 ? 0x56b4e9 : 0xd55e00, stdEm: side === 0 ? 0x1a3260 : 0x521a20, cbEm: side === 0 ? 0x1a5078 : 0x622600 },
+  ];
+  const regCbTeam = (mat, stdCol, stdEm, cbCol = (side === 0 ? 0x56b4e9 : 0xd55e00), cbEm = (side === 0 ? 0x1a5078 : 0x622600)) => {
+    unitCbEntries.push({ mat, stdCol, cbCol, stdEm, cbEm });
+    return mat;
+  };
   const addCape = (y = 0.62, w = 0.3, h = 0.42) => {
     const cape = pbrPart(planeGeo(w, h), capePbrMat, 0, y, -0.17, 0.22, 0, 0);
     g.add(cape);
@@ -277,7 +284,7 @@ export function makeUnit(type, side) {
         roughness: 0.26, metalness: 0.70, envMapIntensity: 0.46,
         emissive: upgraded ? 0x563808 : 0x462e08, emissiveIntensity: upgraded ? 0.34 : 0.30,
       });
-      const teamMat   = P(side === 0 ? 0x316cc8 : 0xb03838, { roughness: 0.56, metalness: 0.08, emissive: side === 0 ? 0x1c3464 : 0x541a20, emissiveIntensity: 0.40, envMapIntensity: 0.42 });
+      const teamMat   = regCbTeam(P(side === 0 ? 0x316cc8 : 0xb03838, { roughness: 0.56, metalness: 0.08, emissive: side === 0 ? 0x1c3464 : 0x541a20, emissiveIntensity: 0.40, envMapIntensity: 0.42 }), side === 0 ? 0x316cc8 : 0xb03838, side === 0 ? 0x1c3464 : 0x541a20);
       const woodMat   = P(0x9a7344, { roughness: 0.70, metalness: 0.05, emissive: 0x3c2814, emissiveIntensity: 0.38, envMapIntensity: 0.38 });
       const leatherM  = P(0x845a36, { roughness: 0.72, metalness: 0.06, emissive: 0x402816, emissiveIntensity: 0.42, envMapIntensity: 0.38 });
       const skinMat   = P(SKIN, { roughness: 0.68, metalness: 0.04, emissive: 0x362820, emissiveIntensity: 0.28, envMapIntensity: 0.38 });
@@ -360,6 +367,7 @@ export function makeUnit(type, side) {
       const fletchMat = P(upgraded ? 0xfff4c2 : 0xf4f0e4, { roughness: 0.52, metalness: 0.05, emissive: 0x342c22, emissiveIntensity: 0.26, envMapIntensity: 0.42 });
       const stringMat = P(0xf1ead8, { roughness: 0.60, metalness: 0.04, emissive: 0x342c22, emissiveIntensity: 0.26, envMapIntensity: 0.40 });
       const skinMat   = P(SKIN, { roughness: 0.68, metalness: 0.04, emissive: 0x362820, emissiveIntensity: 0.28, envMapIntensity: 0.38 });
+      const teamMat   = regCbTeam(P(side === 0 ? 0x316cc8 : 0xb83838, { roughness: 0.56, metalness: 0.08, emissive: side === 0 ? 0x1a3466 : 0x541820, emissiveIntensity: 0.42, envMapIntensity: 0.42 }), side === 0 ? 0x316cc8 : 0xb83838, side === 0 ? 0x1a3466 : 0x541820);
 
       // 1) 落地游侠皮靴与轻捷长腿
       for (const s of [-1, 1]) {
@@ -367,13 +375,14 @@ export function makeUnit(type, side) {
         g.add(pbrPart(boxGeo(0.088, 0.065, 0.14), leatherM, 0.08 * s, 0.05, 0.025));
       }
 
-      // 2) 翠林游侠束腰猎装 + 斜挎皮带与黄铜扣 + 披肩斗篷领
+      // 2) 翠林游侠束腰猎装 + 阵营胸章襟带与肩领饰边（Wave 88：确保正面敌我镜像对决辨识清晰，100% 接入 cb-mode）
       g.add(pbrPart(cylGeo(0.148, 0.195, 0.44, 10), tunicMat, 0, 0.52, 0));
+      g.add(pbrPart(boxGeo(0.17, 0.24, 0.052), teamMat, 0, 0.50, 0.165));
       g.add(pbrPart(cylGeo(0.192, 0.202, 0.065, 10), leatherM, 0, 0.36, 0));
       g.add(pbrPart(boxGeo(0.075, 0.062, 0.042), trimMat, 0, 0.36, 0.195));
-      // 游侠斗篷肩领（绕肩翻领 + 胸前金绿领扣）
+      // 游侠斗篷肩领（绕肩翻领 + 阵营领饰带 + 胸前金绿领扣）
       g.add(pbrPart(cylGeo(0.145, 0.235, 0.13, 12), hoodMat, 0, 0.72, -0.01));
-      g.add(pbrPart(torusGeo(0.228, 0.016, 6, 16), trimMat, 0, 0.665, -0.01, Math.PI / 2, 0, 0));
+      g.add(pbrPart(torusGeo(0.228, 0.020, 6, 16), teamMat, 0, 0.665, -0.01, Math.PI / 2, 0, 0));
       g.add(pbrPart(octGeo(0.038, 0), trimMat, 0, 0.68, 0.185));
       if (upgraded) {
         for (const s of [-1, 1]) {
@@ -381,10 +390,11 @@ export function makeUnit(type, side) {
         }
       }
 
-      // 3) 游侠面庞 + 深邃翠林尖顶兜帽
+      // 3) 游侠面庞 + 深邃翠林尖顶兜帽与阵营兜帽饰带
       g.add(pbrPart(sphGeo(0.125), skinMat, 0, 0.87, 0.02));
       g.add(pbrPart(sphGeo(0.142), hoodMat, 0, 0.90, -0.02));
       g.add(pbrPart(coneGeo(0.155, 0.24, 9), hoodMat, 0, 1.03, -0.05, -0.26, 0, 0));
+      g.add(pbrPart(boxGeo(0.052, 0.12, 0.15), teamMat, 0, 0.985, 0.005, -0.18, 0, 0, false));
       g.add(pbrPart(torusGeo(0.126, 0.014, 6, 14, Math.PI * 1.3), trimMat, 0, 0.89, 0.058, 0.14, 0, -Math.PI * 0.15));
 
       // 4) 背部斜挎箭囊 + 3 支清晰羽箭尾羽
@@ -438,7 +448,7 @@ export function makeUnit(type, side) {
         roughness: 0.25, metalness: 0.70, envMapIntensity: 0.46,
         emissive: upgraded ? 0x422a04 : 0x281904, emissiveIntensity: upgraded ? 0.26 : 0.16,
       });
-      const teamTrim = P(side === 0 ? 0x326ec8 : 0xb23838, { roughness: 0.52, metalness: 0.14, emissive: side === 0 ? 0x0a1836 : 0x2a0a0c, emissiveIntensity: 0.16, envMapIntensity: 0.42 });
+      const teamTrim = regCbTeam(P(side === 0 ? 0x326ec8 : 0xb23838, { roughness: 0.52, metalness: 0.14, emissive: side === 0 ? 0x163062 : 0x52181c, emissiveIntensity: 0.34, envMapIntensity: 0.42 }), side === 0 ? 0x326ec8 : 0xb23838, side === 0 ? 0x163062 : 0x52181c);
       const eyeMat   = P(0xffdf66, { roughness: 0.22, metalness: 0.15, emissive: 0x996000, emissiveIntensity: 0.58, envMapIntensity: 0.44 });
       const pupilMat = P(0x4c3624, { roughness: 0.42, metalness: 0.10, emissive: 0x1e140a, emissiveIntensity: 0.24, envMapIntensity: 0.38 });
 
@@ -448,9 +458,11 @@ export function makeUnit(type, side) {
       const haunchL = pbrPart(sphGeo(0.14), furHiMat, -0.17, 0.38, -0.25); haunchL.scale.set(0.85, 1.05, 1.15); g.add(haunchL);
       const haunchR = pbrPart(sphGeo(0.14), furHiMat,  0.17, 0.38, -0.25); haunchR.scale.set(0.85, 1.05, 1.15); g.add(haunchR);
 
-      // 2) 精雕鎏金胸领（颈环 + 中央皇室纹章徽章 + 皇家狮鹫额外鎏金肋饰）
+      // 2) 精雕鎏金胸领（颈环 + 阵营胸垂锦帘 + 战鞍披带 + 中央皇室纹章徽章）
       g.add(pbrPart(torusGeo(0.205, 0.030, 8, 20, Math.PI * 1.35), goldMat, 0, 0.57, 0.28, 0.62, 0, -Math.PI * 0.675));
-      g.add(pbrPart(torusGeo(0.195, 0.018, 6, 16, Math.PI * 1.15), teamTrim, 0, 0.54, 0.31, 0.58, 0, -Math.PI * 0.575));
+      g.add(pbrPart(torusGeo(0.198, 0.026, 6, 16, Math.PI * 1.25), teamTrim, 0, 0.54, 0.31, 0.58, 0, -Math.PI * 0.625));
+      g.add(pbrPart(boxGeo(0.24, 0.20, 0.075), teamTrim, 0, 0.43, 0.37, 0.24, 0, 0, false));
+      g.add(pbrPart(boxGeo(0.44, 0.13, 0.34), teamTrim, 0, 0.59, -0.05, 0, 0, 0, false));
       const crestMed = pbrPart(octGeo(0.062, 0), goldMat, 0, 0.50, 0.44, 0, Math.PI / 4, 0);
       crestMed.scale.set(0.92, 1.18, 0.45); g.add(crestMed);
       if (upgraded) {
@@ -543,7 +555,7 @@ export function makeUnit(type, side) {
         roughness: 0.24, metalness: 0.72, envMapIntensity: 0.46,
         emissive: upgraded ? 0x442c04 : 0x2a1b04, emissiveIntensity: upgraded ? 0.26 : 0.16,
       });
-      const teamMat   = P(side === 0 ? 0x316cc8 : 0xb23838, { roughness: 0.56, metalness: 0.08, emissive: side === 0 ? 0x0b1a3a : 0x2c0a0c, emissiveIntensity: 0.18, envMapIntensity: 0.42 });
+      const teamMat   = regCbTeam(P(side === 0 ? 0x316cc8 : 0xb23838, { roughness: 0.56, metalness: 0.08, emissive: side === 0 ? 0x0b1a3a : 0x2c0a0c, emissiveIntensity: 0.18, envMapIntensity: 0.42 }), side === 0 ? 0x316cc8 : 0xb23838, side === 0 ? 0x0b1a3a : 0x2c0a0c);
       const hemMat    = P(upgraded ? 0xffe26c : 0xf6ebd0, { roughness: 0.40, metalness: upgraded ? 0.64 : 0.14, envMapIntensity: 0.45 });
       const visorMat  = P(0x4c5b70, { roughness: 0.42, metalness: 0.42, emissive: 0x182230, emissiveIntensity: 0.28, envMapIntensity: 0.40 });
       const leatherM  = P(0x865b36, { roughness: 0.72, metalness: 0.06, emissive: 0x1a1008, emissiveIntensity: 0.16, envMapIntensity: 0.38 });
@@ -634,13 +646,13 @@ export function makeUnit(type, side) {
     case 'champion': {
       // 收藏级骑士 / 精英骑士雕塑：扇贝马披鎏金镶边 + 骑枪燕尾飘幡 + 雕塑羽冠面甲 + 战马额甲（100% cachedGeo）
       const armorCol  = side === 0 ? (upgraded ? 0x426db8 : 0x3f68b2) : (upgraded ? 0xb03838 : 0x9c3434);
-      const armorMat  = P(armorCol, { roughness: 0.40, metalness: 0.36, emissive: side === 0 ? 0x1e3866 : 0x561a1e, emissiveIntensity: 0.42, envMapIntensity: 0.44 });
+      const armorMat  = regCbTeam(P(armorCol, { roughness: 0.40, metalness: 0.36, emissive: side === 0 ? 0x1e3866 : 0x561a1e, emissiveIntensity: 0.42, envMapIntensity: 0.44 }), armorCol, side === 0 ? 0x1e3866 : 0x561a1e);
       const steelMat  = P(upgraded ? 0xe0ebf8 : 0xd2dfee, { roughness: 0.23, metalness: 0.66, emissive: 0x2a3a52, emissiveIntensity: 0.34, envMapIntensity: 0.46 });
       const goldMat   = P(upgraded ? 0xffe26c : 0xe8bc44, {
         roughness: 0.24, metalness: 0.70, envMapIntensity: 0.46,
         emissive: upgraded ? 0x5c3e08 : 0x4c3208, emissiveIntensity: 0.36,
       });
-      const clothMat  = P(side === 0 ? 0x316cc8 : 0xb23636, { roughness: 0.58, metalness: 0.08, emissive: side === 0 ? 0x1c3464 : 0x541a20, emissiveIntensity: 0.40, envMapIntensity: 0.42 });
+      const clothMat  = regCbTeam(P(side === 0 ? 0x316cc8 : 0xb23636, { roughness: 0.58, metalness: 0.08, emissive: side === 0 ? 0x1c3464 : 0x541a20, emissiveIntensity: 0.40, envMapIntensity: 0.42 }), side === 0 ? 0x316cc8 : 0xb23636, side === 0 ? 0x1c3464 : 0x541a20);
       const plumeHi   = P(upgraded ? 0xfff4c2 : 0xf4e4c1, { roughness: 0.56, metalness: 0.10, emissive: 0x383022, emissiveIntensity: 0.30, envMapIntensity: 0.42 });
 
       // 战马与骑手整体抬升 +0.05 确保马蹄精确贴地 minY = 0.000
@@ -725,6 +737,7 @@ export function makeUnit(type, side) {
         side: THREE.DoubleSide, roughness: 0.42, metalness: upgraded ? 0.55 : 0.12,
         emissive: upgraded ? 0x543a08 : (side === 0 ? 0x1a3668 : 0x56181c), emissiveIntensity: 0.38, envMapIntensity: 0.44,
       });
+      if (!upgraded) regCbTeam(pennonMat, side === 0 ? 0x3b82f6 : 0xdc2626, side === 0 ? 0x1a3668 : 0x56181c);
       const pennon = pbrPart(pennonGeo, pennonMat, 0.23, 1.24, 0.72, 0.16, 0.14, 0, false);
       cav.add(pennon);
       cav.add(pbrPart(torusGeo(0.036, 0.012, 6, 10), goldMat, 0.22, 1.26, 0.74, 1.12, 0, 0)); // 战幡金箍
@@ -1193,7 +1206,7 @@ export function makeUnit(type, side) {
       const steelMat   = P(0xd6e2f2, { roughness: 0.24, metalness: 0.64, emissive: 0x283850, emissiveIntensity: 0.30, envMapIntensity: 0.46 });
       const ironMat    = P(0x8693a6, { roughness: 0.36, metalness: 0.56, emissive: 0x263246, emissiveIntensity: 0.32, envMapIntensity: 0.45 });
       const brassMat   = P(0xe4b246, { roughness: 0.30, metalness: 0.64, emissive: 0x382408, emissiveIntensity: 0.26, envMapIntensity: 0.46 });
-      const clothMat   = P(side === 0 ? 0x346ec8 : 0xb83838, { roughness: 0.62, metalness: 0.06, emissive: side === 0 ? 0x163062 : 0x56161c, emissiveIntensity: 0.42, envMapIntensity: 0.40 });
+      const clothMat   = regCbTeam(P(side === 0 ? 0x346ec8 : 0xb83838, { roughness: 0.62, metalness: 0.06, emissive: side === 0 ? 0x163062 : 0x56161c, emissiveIntensity: 0.42, envMapIntensity: 0.40 }), side === 0 ? 0x346ec8 : 0xb83838, side === 0 ? 0x163062 : 0x56161c);
       const eyeAmber   = P(0xffe048, { roughness: 0.18, metalness: 0.10, emissive: 0xf59e0b, emissiveIntensity: 0.84, envMapIntensity: 0.44 });
       const toothMat   = P(0xf4ecd8, { roughness: 0.46, metalness: 0.04, envMapIntensity: 0.42 });
 
@@ -1206,17 +1219,15 @@ export function makeUnit(type, side) {
         );
       }
       const gobClothHost = pbrPart(boxGeo(0.28, 0.11, 0.18), clothMat, 0, 0.34, 0);
-      _attachCbSync(gobClothHost, g, [
-        { mat: clothMat, stdCol: side === 0 ? 0x346ec8 : 0xb83838, cbCol: side === 0 ? 0x56b4e9 : 0xd55e00, stdEm: side === 0 ? 0x163062 : 0x56161c, cbEm: side === 0 ? 0x1a5078 : 0x622600 },
-      ]);
       g.add(
         gobClothHost,
         pbrPart(boxGeo(0.295, 0.056, 0.195), leatherMat, 0, 0.39, 0.005, 0, 0, 0, false),
         pbrPart(boxGeo(0.068, 0.054, 0.034), brassMat, 0, 0.39, 0.108, 0, 0, 0, false), // 黄铜腰扣
         pbrPart(boxGeo(0.075, 0.085, 0.065), leatherMat, -0.155, 0.36, 0.04, 0, 0, 0.12, false), // 战利品皮囊
-        // 微微前倾的掠夺者皮甲胸膛
+        // 微微前倾的掠夺者皮甲胸膛 + 双肩阵营战巾与前襟战徽带
         pbrPart(boxGeo(0.27, 0.28, 0.19), tunicMat, 0, 0.54, 0.02, 0.10, 0, 0),
-        pbrPart(boxGeo(0.11, 0.12, 0.10), clothMat, 0.145, 0.62, 0.02, 0.08, 0, -0.22, false),
+        pbrPart(boxGeo(0.11, 0.12, 0.10), clothMat,  0.145, 0.62, 0.02, 0.08, 0, -0.22, false),
+        pbrPart(boxGeo(0.10, 0.11, 0.10), clothMat, -0.145, 0.61, 0.02, 0.08, 0,  0.22, false),
         // 斜挎皮质武装带（前胸 + 后背 + 3 枚黄铜铆扣）
         pbrPart(boxGeo(0.062, 0.36, 0.032), leatherMat, 0, 0.55, 0.122, 0.10, 0, -0.68, false),
         pbrPart(boxGeo(0.062, 0.36, 0.032), leatherMat, 0, 0.54, -0.084, 0.10, 0, 0.68, false),
@@ -1225,12 +1236,12 @@ export function makeUnit(type, side) {
         pbrPart(boxGeo(0.046, 0.038, 0.028), brassMat,  0.07, 0.50, 0.138, 0.10, 0, -0.68, false)
       );
 
-      // 2) 狡黠哥布林首级、后掠长尖耳、勾鼻、琥珀亮眼与双枚獠齿
+      // 2) 狡黠哥布林首级、后掠长尖耳、勾鼻、阵营战巾额带、琥珀亮眼与双枚獠齿
       g.add(
         pbrPart(sphGeo(0.142), skinMat, 0, 0.78, 0.055),
         pbrPart(boxGeo(0.14, 0.062, 0.11), skinLight, 0, 0.70, 0.105, 0, 0, 0, false),
         pbrPart(coneGeo(0.036, 0.115, 5), skinLight, 0, 0.765, 0.215, Math.PI * 0.56, 0, 0, false), // 鹰勾鼻
-        pbrPart(torusGeo(0.136, 0.018, 6, 14), leatherMat, 0, 0.855, 0.045, Math.PI / 2 + 0.14, 0, 0, false), // 掠夺者额带
+        pbrPart(torusGeo(0.138, 0.022, 6, 14), clothMat, 0, 0.855, 0.045, Math.PI / 2 + 0.14, 0, 0, false), // 阵营掠夺者额带
         pbrPart(boxGeo(0.058, 0.042, 0.024), ironMat, 0, 0.865, 0.178, 0.14, 0, 0, false) // 铁额牌
       );
       for (const s of [-1, 1]) {
@@ -1272,6 +1283,7 @@ export function makeUnit(type, side) {
       buckler.rotation.set(0.10, -0.52, 0.12);
       buckler.add(
         pbrPart(cylGeo(0.195, 0.195, 0.036, 12), woodMat, 0, 0, 0, Math.PI / 2, 0, 0),
+        pbrPart(boxGeo(0.355, 0.095, 0.042), clothMat, 0, 0, 0.004, 0, 0, 0.28, false), // 盾面阵营彩绘战纹带（cb-mode 实时同步）
         pbrPart(torusGeo(0.195, 0.018, 6, 16), steelMat, 0, 0, 0, 0, 0, 0, false),
         pbrPart(sphGeo(0.066), ironMat, 0, 0, 0.015, 0, 0, 0, false),
         pbrPart(coneGeo(0.022, 0.058, 5), brassMat, 0, 0, 0.085, Math.PI / 2, 0, 0, false)
@@ -1287,7 +1299,7 @@ export function makeUnit(type, side) {
       // 6 阶圣杯传奇奇迹兵种回退雕塑（PBR 校准，env <= 0.46，四向视角零压黑）
       const robeMat  = P(0xfaf7ef, { roughness: 0.58, metalness: 0.04, emissive: 0x1e1c16, emissiveIntensity: 0.16, envMapIntensity: 0.42 });
       const goldMat  = P(0xf8cf52, { roughness: 0.24, metalness: 0.68, emissive: 0xd97706, emissiveIntensity: 0.48, envMapIntensity: 0.46 });
-      const sashMat  = P(0xd43038, { roughness: 0.54, metalness: 0.08, emissive: 0x360a0e, emissiveIntensity: 0.22, envMapIntensity: 0.42 });
+      const sashMat  = regCbTeam(P(side === 0 ? 0x2d68d0 : 0xd43038, { roughness: 0.54, metalness: 0.08, emissive: side === 0 ? 0x163062 : 0x481018, emissiveIntensity: 0.26, envMapIntensity: 0.42 }), side === 0 ? 0x2d68d0 : 0xd43038, side === 0 ? 0x163062 : 0x481018);
       const skinMat  = P(SKIN,     { roughness: 0.64, metalness: 0.04, emissive: 0x1a120a, emissiveIntensity: 0.12, envMapIntensity: 0.40 });
       const haloMat  = P(0xffe670, { roughness: 0.20, metalness: 0.24, emissive: 0xfde047, emissiveIntensity: 1.05, envMapIntensity: 0.46 });
       const bladeMat = P(0xfff0a2, { roughness: 0.18, metalness: 0.30, emissive: 0xfde047, emissiveIntensity: 0.96, envMapIntensity: 0.46 });
@@ -1322,6 +1334,9 @@ export function makeUnit(type, side) {
       break;
     }
   }
+  // Wave 88：全原语兵种阵营披风/战袍/护盾/战幡统一接入零 GC 实时 cb-mode 同步
+  const bodyCbSync = _attachCbSync(null, g, unitCbEntries);
+  g.userData.syncCbColor = () => { syncCbColor(); bodyCbSync(); };
   // 精锐形态：全系已内置专属皇室鎏金升级饰件，统一微放大增强视觉压迫感
   if (upgraded) {
     g.scale.multiplyScalar(1.07);
