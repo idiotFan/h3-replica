@@ -237,7 +237,7 @@ function applyTeamColor(root, side, def, single = isSingleMesh(def)) {
 const UNIT_PBR_BALANCE = {
   dragon:      { boost: 1.28, liftHex: 0x463846, liftAmt: 0.10, emissiveHex: 0x2b232a },
   wolf:        { boost: 1.32, liftHex: 0x526072, liftAmt: 0.12, emissiveHex: 0x252a33 },
-  hero_enemy:  { boost: 1.26, liftHex: 0x52383e, liftAmt: 0.10, emissiveHex: 0x291f24 },
+  hero_enemy:  { boost: 1.30, liftHex: 0x5e4048, liftAmt: 0.12, emissiveHex: 0x2d2126, metalMin: 0.20, metalMax: 0.28, roughMin: 0.42, roughMax: 0.64 },
   archer:      { boost: 1.24, liftHex: 0x405640, liftAmt: 0.08, emissiveHex: 0x202720 },
   orc:         { boost: 1.20, liftHex: 0x524836, liftAmt: 0.07, emissiveHex: 0x242019 },
   pikeman:     { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x17181c },
@@ -245,7 +245,7 @@ const UNIT_PBR_BALANCE = {
   swordsman:   { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x17181c },
   champion:    { boost: 1.08, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x15161a },
   skeleton:    { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x18181a },
-  hero_player: { boost: 1.08, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x15161a },
+  hero_player: { boost: 1.12, liftHex: 0x4c5c76, liftAmt: 0.06, emissiveHex: 0x191c24, metalMin: 0.20, metalMax: 0.28, roughMin: 0.40, roughMax: 0.62 },
   ghost:       { boost: 1.04, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x000000 },
 };
 const _PBR_LIFT_TMP = new THREE.Color();
@@ -279,6 +279,12 @@ function applyUnitPbrBalance(root, unitKey) {
         m.color.r = Math.min(1, m.color.r);
         m.color.g = Math.min(1, m.color.g);
         m.color.b = Math.min(1, m.color.b);
+      }
+      if (typeof m.metalness === 'number' && typeof cfg.metalMin === 'number') {
+        m.metalness = Math.min(cfg.metalMax, Math.max(m.metalness, cfg.metalMin));
+      }
+      if (typeof m.roughness === 'number' && typeof cfg.roughMin === 'number') {
+        m.roughness = Math.min(cfg.roughMax, Math.max(m.roughness, cfg.roughMin));
       }
       if (typeof m.envMapIntensity === 'number') {
         m.envMapIntensity = Math.min(m.envMapIntensity, 0.46);
