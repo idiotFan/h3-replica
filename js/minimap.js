@@ -1380,11 +1380,76 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     }
   }
   // 3) 战争迷雾遮罩（水格透明）
+  let fogFrontierEdges = 0;
   if (exp && !opts.revealAll) {
     c.fillStyle = '#0a0e1a';
     for (let x = 0; x < MAP.W; x++) for (let y = 0; y < MAP.H; y++) {
       if (!exp[x][y] && !isWater(x, y)) {
         c.fillRect(Math.floor(x * sx), Math.floor(y * sy), Math.ceil(sx), Math.ceil(sy));
+      }
+    }
+    // 3b) Wave 23：全屏战略沙盘 (>=260px) 专属文艺复兴古海图手绘云弧扇贝与微点缀未探索疆界（严守零透雾，仅在已探索与未探索迷雾交界处柔化过渡）
+    if (Math.min(W, H) >= 260) {
+      const fogCard = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+      const fEdges = [];
+      for (let x = 0; x < MAP.W; x++) for (let y = 0; y < MAP.H; y++) {
+        if (!exp[x][y]) continue;
+        for (const [dx, dy] of fogCard) {
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= MAP.W || ny >= MAP.H) continue;
+          if (!exp[nx][ny] && !isWater(nx, ny)) {
+            fEdges.push({ x, y, dx, dy });
+          }
+        }
+      }
+      fogFrontierEdges = fEdges.length;
+      if (fEdges.length) {
+        c.save();
+        // 1) 柔和暗墨云带羽化直切方块缝
+        c.strokeStyle = 'rgba(10, 14, 26, 0.46)';
+        c.lineWidth = Math.max(2.6, s * 0.30);
+        c.lineCap = 'round';
+        c.beginPath();
+        for (const fe of fEdges) {
+          const x0 = fe.x * sx, y0 = fe.y * sy, x1 = (fe.x + 1) * sx, y1 = (fe.y + 1) * sy;
+          if (fe.dy === -1) { c.moveTo(x0, y0); c.lineTo(x1, y0); }
+          else if (fe.dy === 1) { c.moveTo(x0, y1); c.lineTo(x1, y1); }
+          else if (fe.dx === -1) { c.moveTo(x0, y0); c.lineTo(x0, y1); }
+          else { c.moveTo(x1, y0); c.lineTo(x1, y1); }
+        }
+        c.stroke();
+        // 2) 古羊皮纸手绘扇贝云弧边（向未知迷雾侧轻柔拱起）
+        c.strokeStyle = 'rgba(222, 198, 148, 0.38)';
+        c.lineWidth = 0.95;
+        c.beginPath();
+        const bulge = Math.max(2.0, s * 0.24);
+        for (const fe of fEdges) {
+          const x0 = fe.x * sx, y0 = fe.y * sy, x1 = (fe.x + 1) * sx, y1 = (fe.y + 1) * sy;
+          const xm = (x0 + x1) * 0.5, ym = (y0 + y1) * 0.5;
+          if (fe.dy === -1) {
+            c.moveTo(x0, y0); c.quadraticCurveTo(xm, y0 - bulge, x1, y0);
+          } else if (fe.dy === 1) {
+            c.moveTo(x0, y1); c.quadraticCurveTo(xm, y1 + bulge, x1, y1);
+          } else if (fe.dx === -1) {
+            c.moveTo(x0, y0); c.quadraticCurveTo(x0 - bulge, ym, x0, y1);
+          } else {
+            c.moveTo(x1, y0); c.quadraticCurveTo(x1 + bulge, ym, x1, y1);
+          }
+        }
+        c.stroke();
+        // 3) 未知边疆古典手绘微点缀星点（严格落在迷雾暗面外缘，绝不透出迷雾下地形）
+        c.fillStyle = 'rgba(232, 208, 156, 0.32)';
+        const dotOff = Math.max(3.0, s * 0.34);
+        for (let i = 0; i < fEdges.length; i++) {
+          const fe = fEdges[i];
+          if ((fe.x + fe.y) % 2 !== 0) continue;
+          const mx = (fe.x + 0.5 + fe.dx * 0.5) * sx + fe.dx * dotOff;
+          const my = (fe.y + 0.5 + fe.dy * 0.5) * sy + fe.dy * dotOff;
+          c.beginPath();
+          c.arc(mx, my, 0.95, 0, Math.PI * 2);
+          c.fill();
+        }
+        c.restore();
       }
     }
   }
@@ -1966,11 +2031,55 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   c.strokeStyle = 'rgba(243, 203, 104, 0.52)';
   c.lineWidth = 1.25;
   c.strokeRect(2.5, 2.5, W - 5, H - 5);
-  c.strokeStyle = 'rgba(246, 220, 152, 0.24)';
-  c.lineWidth = 0.75;
-  c.strokeRect(5.5, 5.5, W - 11, H - 11);
-  // 四角古金海图角括
+  // Wave 23：全屏战略沙盘 (>=260px) 内沿黄铜/墨黑交替古典经纬刻度边框轨道
+  let degreeTicksDrawn = false;
   const cLen = Math.max(12, Math.min(20, W * 0.045));
+  if (Math.min(W, H) >= 260) {
+    const bandIn = 3.2, bandThick = 3.8;
+    const spanStart = 4 + cLen + 2;
+    const spanEndW = W - 4 - cLen - 2;
+    const spanEndH = H - 4 - cLen - 2;
+    const segCnt = 16;
+    const segW = (spanEndW - spanStart) / segCnt;
+    const segH = (spanEndH - spanStart) / segCnt;
+    c.save();
+    for (let di = 0; di < segCnt; di++) {
+      const col = (di % 2 === 0) ? 'rgba(243, 203, 104, 0.42)' : 'rgba(18, 14, 10, 0.62)';
+      c.fillStyle = col;
+      // 顶边与底边经度交替刻度带
+      const sx0 = spanStart + di * segW;
+      c.fillRect(sx0, bandIn, segW, bandThick);
+      c.fillRect(sx0, H - bandIn - bandThick, segW, bandThick);
+      // 左边与右边纬度交替刻度带
+      const sy0 = spanStart + di * segH;
+      c.fillRect(bandIn, sy0, bandThick, segH);
+      c.fillRect(W - bandIn - bandThick, sy0, bandThick, segH);
+    }
+    // 细经纬分隔线 + 每 4 格主子午微突刻度
+    c.strokeStyle = 'rgba(246, 224, 168, 0.46)';
+    c.lineWidth = 0.7;
+    c.beginPath();
+    for (let di = 0; di <= segCnt; di++) {
+      const major = (di % 4 === 0 && di > 0 && di < segCnt) ? 2.4 : 0;
+      const gx = spanStart + di * segW;
+      c.moveTo(gx, bandIn); c.lineTo(gx, bandIn + bandThick + major);
+      c.moveTo(gx, H - bandIn); c.lineTo(gx, H - bandIn - bandThick - major);
+      const gy = spanStart + di * segH;
+      c.moveTo(bandIn, gy); c.lineTo(bandIn + bandThick + major, gy);
+      c.moveTo(W - bandIn, gy); c.lineTo(W - bandIn - bandThick - major, gy);
+    }
+    c.stroke();
+    c.restore();
+    c.strokeStyle = 'rgba(246, 220, 152, 0.28)';
+    c.lineWidth = 0.75;
+    c.strokeRect(bandIn + bandThick, bandIn + bandThick, W - (bandIn + bandThick) * 2, H - (bandIn + bandThick) * 2);
+    degreeTicksDrawn = true;
+  } else {
+    c.strokeStyle = 'rgba(246, 220, 152, 0.24)';
+    c.lineWidth = 0.75;
+    c.strokeRect(5.5, 5.5, W - 11, H - 11);
+  }
+  // 四角古金海图角括
   c.strokeStyle = '#f3cb68';
   c.lineWidth = 1.6;
   c.beginPath();
@@ -2032,5 +2141,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     scaleBarDrawn = true;
   }
   c.restore();
-  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, routeFlagDrawn, hoverReticleDrawn, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, scaleBarDrawn, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, routeFlagDrawn, hoverReticleDrawn, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, scaleBarDrawn, degreeTicksDrawn, fogFrontierEdges, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }

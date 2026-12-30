@@ -1175,6 +1175,10 @@ export class WorldMap {
     this._enemyThreatRings = [];     // Wave 22：敌方领主 8 格临近赤琥珀威胁共鸣光环池
     this._enemyThreatCount = 0;
     this._heroGloryActive = false;
+    this._castleSparkPool = [];      // Wave 23：16 槽零分配黄昏/夜间主城暖金壁炉火星与敌堡赤红奥术火花池
+    this._castleSparkEmitters = null;
+    this._capturePool = [];          // Wave 23：3 槽零分配矿场/奇观/城堡占领纪念碑级光柱与符文闪烁池
+    this._captureCursor = 0;
   }
   // 视野半径（受移动力影响，骑靴/后勤学也间接提升探索）
   get sightRadius() { return Math.max(4, Math.round(DIFF.moveMax / 3) + 2); }
@@ -1249,6 +1253,7 @@ export class WorldMap {
     this._initCelebrationPool();
     this._initStepDustPool();
     this._initEnemyThreatRings();
+    this._initCapturePool();
     if (saved) {
       if (saved.scenario) this.scenario = saved.scenario;
       if (saved.mapSeed !== undefined) this.mapSeed = saved.mapSeed;
@@ -1288,6 +1293,7 @@ export class WorldMap {
     this.buildWildernessCairnsAndCampfires();
     this.buildBiomeStoryProps();
     this.buildSmokeWisps();
+    this._initCastleSparkPool();
     this.buildMountainMist();
     this.buildAlpineSnowFlurry();
     this.buildVolcanicEmberVents();
@@ -3097,6 +3103,118 @@ export class WorldMap {
     }
   }
 
+  /** Wave 23：预分配 3 槽零分配占领纪念碑级垂直光柱与地面符文闪烁池（100% 复用预热共享 _readyRingGeo / _heroBurstRingInnerGeo / _heroBurstBeamGeo / _sparkleDiscGeo -> geoΔ=0, texΔ=0） */
+  _initCapturePool() {
+    this._capturePool = [];
+    this._captureCursor = 0;
+    if (!this._readyRingGeo || !this._heroBurstRingInnerGeo || !this._heroBurstBeamGeo || !this._sparkleDiscGeo) {
+      this._prewarmSharedEffectGeos();
+    }
+    const softTex = makeSoftParticleTexture();
+    for (let i = 0; i < 3; i++) {
+      const grp = new THREE.Group();
+      // 1) 贴合地面扩散符文光环（_readyRingGeo 已于预热阶段水平铺平 XZ）
+      const outerMat = new THREE.MeshBasicMaterial({
+        color: 0xfde047, transparent: true, opacity: 0, side: THREE.DoubleSide,
+        depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      });
+      const outer = new THREE.Mesh(this._readyRingGeo, outerMat);
+      outer.renderOrder = 10;
+
+      // 2) 地面柔光符文微闪圆盘
+      const discMat = new THREE.MeshBasicMaterial({
+        map: softTex, color: 0xfde047, transparent: true, opacity: 0, side: THREE.DoubleSide,
+        depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending,
+      });
+      const disc = new THREE.Mesh(this._sparkleDiscGeo, discMat);
+      disc.position.y = 0.03;
+      disc.renderOrder = 9;
+
+      // 3) 升腾象牙金冠内环
+      const innerMat = new THREE.MeshBasicMaterial({
+        color: 0xfffbeb, transparent: true, opacity: 0, side: THREE.DoubleSide,
+        depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending,
+      });
+      const inner = new THREE.Mesh(this._heroBurstRingInnerGeo, innerMat);
+      inner.rotation.x = -Math.PI / 2;
+      inner.renderOrder = 12;
+
+      // 4) 羽化瞬态纪念碑级垂直胜利光柱（顶部顶点色平滑渐隐零硬切边）
+      const spireMat = new THREE.MeshBasicMaterial({
+        color: 0xfde047, vertexColors: true, transparent: true, opacity: 0, side: THREE.DoubleSide,
+        depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending,
+      });
+      const spire = new THREE.Mesh(this._heroBurstBeamGeo, spireMat);
+      spire.position.y = 2.40;
+      spire.renderOrder = 11;
+
+      grp.add(outer, disc, inner, spire);
+      grp.visible = false;
+      this.scene.add(grp);
+      this._capturePool.push({
+        grp, outer, outerMat, disc, discMat, inner, innerMat, spire, spireMat,
+        life: 0, maxLife: 0.96,
+      });
+    }
+  }
+
+  /** Wave 23：预分配 16 槽零分配黄昏/夜间城堡壁炉暖金火星与敌堡赤红奥术尖塔火花池（100% 复用共享 _sparkleDiscGeo 与共享柔光贴图，严守迷雾门控） */
+  _initCastleSparkPool() {
+    this._castleSparkPool = [];
+    this._castleSparkEmitters = [];
+    if (!this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+    const emitters = [];
+    for (const o of this.objects.values()) {
+      if (o.kind !== 'castle' && o.kind !== 'enemyCastle') continue;
+      const w = this.tileWorld(o.x, o.y);
+      const isEnemy = o.kind === 'enemyCastle';
+      emitters.push({
+        obj: o,
+        tx: o.x,
+        ty: o.y,
+        x: w.x + (isEnemy ? 0.18 : 0.72),
+        y: w.y + (isEnemy ? 3.85 : 3.48),
+        z: w.z + (isEnemy ? -0.10 : -0.34),
+        riseH: isEnemy ? 2.65 : 2.35,
+        kind: isEnemy ? 'enemy' : 'player',
+      });
+    }
+    this._castleSparkEmitters = emitters;
+    if (!emitters.length) return;
+
+    const softTex = makeSoftParticleTexture();
+    const N = 16;
+    for (let i = 0; i < N; i++) {
+      const emIdx = i % emitters.length;
+      const em = emitters[emIdx];
+      const mat = new THREE.MeshBasicMaterial({
+        map: softTex,
+        color: em.kind === 'enemy' ? 0xff4d6d : 0xffc857,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        depthTest: true,
+        blending: THREE.AdditiveBlending,
+      });
+      const mesh = new THREE.Mesh(this._sparkleDiscGeo, mat);
+      mesh.rotation.x = 0.65;
+      mesh.renderOrder = 8;
+      mesh.visible = false;
+      this.scene.add(mesh);
+      const slotInEm = Math.floor(i / emitters.length);
+      const perEm = Math.max(1, Math.ceil(N / emitters.length));
+      this._castleSparkPool.push({
+        mesh, mat, emIdx,
+        phase0: ((slotInEm / perEm + rand(-0.04, 0.04)) % 1 + 1) % 1,
+        speed: rand(0.24, 0.36),
+        seed: rand(0, Math.PI * 2),
+        swirlR: rand(0.16, 0.38),
+      });
+    }
+  }
+
   /** Wave 9/18：在英雄踏步地块发射贴合地形坡面的轻盈金色步尘光环（皇家石板驿道自动呈现金象牙疾行光辉双环，零 GPU 分配） */
   spawnStepRing(tx, ty) {
     if (!this._stepRingPool || !this._stepRingPool.length || !this.inBounds(tx, ty)) return;
@@ -3441,61 +3559,34 @@ export class WorldMap {
     });
   }
 
-  /** Wave 14：奇观参悟 / 占矿 / 拾宝升腾金青庆典光环（100% 复用预热共享 _readyRingGeo 与 _heroBurstRingInnerGeo -> +0/+0 GPU 增量） */
+  /** Wave 14/23：矿场/灯塔/敌堡占领与奇观参悟纪念碑级垂直胜利光柱 + 地面符文闪烁爆发（100% 复用预热 3 槽共享对象池 -> geoΔ=0, texΔ=0，严守迷雾门控） */
   spawnCaptureRing(x, y, color = 0xfde047) {
-    if (!this.inBounds(x, y) || !this.scene) return;
-    if (!this._readyRingGeo || !this._heroBurstRingInnerGeo) this._prewarmSharedEffectGeos();
+    if (!this.inBounds(x, y) || !this.scene) return false;
+    const isWater = this.type?.[x]?.[y] === 'water';
+    if (!this.showcaseMode && this.explored && !(this.explored[x]?.[y]) && !isWater) return false;
+    if (!this._capturePool || !this._capturePool.length) this._initCapturePool();
+    const slot = this._capturePool[this._captureCursor++ % this._capturePool.length];
     const w = this.tileWorld(x, y);
-    const grp = new THREE.Group();
-    grp.position.set(w.x, w.y + 0.14, w.z);
-
-    const outerMat = new THREE.MeshBasicMaterial({
-      color,
-      transparent: true,
-      opacity: 0.90,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const outer = new THREE.Mesh(this._readyRingGeo, outerMat);
-    outer.rotation.x = -Math.PI / 2;
-    outer.renderOrder = 10;
-
-    const innerCol = new THREE.Color(color).lerp(new THREE.Color(0xfffbeb), 0.48);
-    const innerMat = new THREE.MeshBasicMaterial({
-      color: innerCol,
-      transparent: true,
-      opacity: 0,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const inner = new THREE.Mesh(this._heroBurstRingInnerGeo, innerMat);
-    inner.rotation.x = -Math.PI / 2;
-    inner.renderOrder = 11;
-
-    grp.add(outer, inner);
-    this.scene.add(grp);
-    this._lastCaptureRingAt = { x, y, color };
-    Tweens.add({
-      dur: 0.86,
-      ease: easeLinear,
-      onUpdate: k => {
-        const ease = 1 - Math.pow(1 - k, 2.2);
-        outer.scale.setScalar(0.62 + ease * 1.28);
-        outer.position.y = ease * 1.55;
-        outerMat.opacity = 0.90 * Math.pow(1 - k, 1.35);
-        const k2 = clamp((k - 0.12) / 0.88, 0, 1);
-        const ease2 = 1 - Math.pow(1 - k2, 2.0);
-        inner.scale.setScalar(0.45 + ease2 * 1.05);
-        inner.position.y = ease2 * 2.25;
-        innerMat.opacity = k2 > 0 ? (0.78 * Math.sin(k2 * Math.PI)) : 0;
-      },
-      onDone: () => {
-        this.scene.remove(grp);
-        disposeObject3D(grp);
-      },
-    });
+    slot.grp.position.set(w.x, w.y + 0.12, w.z);
+    slot.outerMat.color.setHex(color);
+    slot.discMat.color.setHex(color);
+    slot.spireMat.color.setHex(color);
+    slot.innerMat.color.setHex(color).lerp(_CLICK_CORE_WHITE, 0.48);
+    slot.outer.scale.setScalar(0.58);
+    slot.outer.position.y = 0.02;
+    slot.disc.scale.setScalar(0.76);
+    slot.inner.scale.setScalar(0.45);
+    slot.inner.position.y = 0.10;
+    slot.spire.scale.set(0.56, 0.38, 0.56);
+    slot.outerMat.opacity = 0.92;
+    slot.discMat.opacity = 0.72;
+    slot.innerMat.opacity = 0;
+    slot.spireMat.opacity = 0.62;
+    slot.maxLife = 0.96;
+    slot.life = slot.maxLife;
+    slot.grp.visible = true;
+    this._lastCaptureRingAt = { x, y, color, hasSpire: true };
+    return true;
   }
 
   /** Wave 16：回城术 / 次元之门 / 星界传送门 / 任务跳转抵达空间涟漪特效（100% 复用预热共享几何体与贴图 -> +0/+0 GPU 增量） */
@@ -8446,6 +8537,10 @@ export class WorldMap {
     this._enemyThreatRings = [];
     this._enemyThreatCount = 0;
     this._heroGloryActive = false;
+    this._castleSparkPool = [];
+    this._castleSparkEmitters = null;
+    this._capturePool = [];
+    this._captureCursor = 0;
     this._prewarmGroup = null;
     this._hawkBodyMat = null;
     this._hawkWingMat = null;
@@ -10522,6 +10617,55 @@ export class WorldMap {
         sd.mesh.position.z += sd.vz * dt;
         sd.mesh.scale.setScalar(sd.startSc + (sd.endSc - sd.startSc) * easeOut);
         sd.mat.opacity = sd.baseOp * Math.pow(1 - k, 1.35) * Math.min(1, k * 6.0);
+      }
+    }
+    // Wave 23：池化占领纪念碑级垂直胜利光柱与地面符文闪烁更新（零每帧分配）
+    if (this._capturePool) {
+      for (const cp of this._capturePool) {
+        if (!cp.grp.visible) continue;
+        cp.life -= dt;
+        if (cp.life <= 0) { cp.grp.visible = false; continue; }
+        const k = 1 - cp.life / cp.maxLife;
+        const ease = 1 - Math.pow(1 - k, 2.2);
+        cp.outer.scale.setScalar(0.58 + ease * 1.48);
+        cp.outerMat.opacity = 0.92 * Math.pow(1 - k, 1.35);
+        cp.disc.scale.setScalar(0.76 + ease * 1.25);
+        cp.discMat.opacity = 0.72 * Math.sin(k * Math.PI) * (1 - k * 0.25);
+        const k2 = clamp((k - 0.10) / 0.90, 0, 1);
+        const ease2 = 1 - Math.pow(1 - k2, 2.0);
+        cp.inner.scale.setScalar(0.45 + ease2 * 1.12);
+        cp.inner.position.y = 0.10 + ease2 * 2.45;
+        cp.innerMat.opacity = k2 > 0 ? (0.82 * Math.sin(k2 * Math.PI)) : 0;
+        const spireEnv = Math.sin(Math.min(1, k * 1.18) * Math.PI);
+        cp.spire.scale.set(0.56 + ease * 0.42, 0.38 + ease * 0.88, 0.56 + ease * 0.42);
+        cp.spireMat.opacity = 0.64 * spireEnv * (1 - k * 0.32);
+      }
+    }
+    // Wave 23：黄昏/夜间 16 槽主城壁炉暖金火星与敌堡赤红奥术尖塔火花更新（白昼隐藏，未探索敌堡严格 0 透雾，零每帧分配）
+    if (this._castleSparkPool && this._castleSparkPool.length && this._castleSparkEmitters && this._castleSparkEmitters.length) {
+      const sparkGlow = clamp(this._duskGlow ?? 0, 0, 1);
+      const ems = this._castleSparkEmitters;
+      for (let ci = 0; ci < this._castleSparkPool.length; ci++) {
+        const sp = this._castleSparkPool[ci];
+        if (sparkGlow <= 0.04) {
+          sp.mesh.visible = false;
+          continue;
+        }
+        const em = ems[sp.emIdx];
+        const expl = this.showcaseMode || !this.explored || !!(this.explored[em.tx]?.[em.ty]);
+        if (!expl) {
+          sp.mesh.visible = false;
+          continue;
+        }
+        sp.mesh.visible = true;
+        const p = (this.time * sp.speed + sp.phase0) % 1;
+        const swayX = Math.sin(this.time * 2.1 + sp.seed + p * 4.5) * (0.12 + p * sp.swirlR);
+        const swayZ = Math.cos(this.time * 1.8 + sp.seed + p * 4.1) * (0.12 + p * sp.swirlR);
+        sp.mesh.position.set(em.x + swayX, em.y + p * em.riseH, em.z + swayZ);
+        const twinkle = 0.68 + 0.32 * Math.sin(this.time * 8.5 + sp.seed * 3.0);
+        sp.mesh.scale.setScalar((0.18 + 0.14 * Math.sin(p * Math.PI)) * (0.85 + 0.30 * twinkle));
+        sp.mat.color.setHex(em.obj?.kind === 'enemyCastle' ? 0xff4d6d : 0xffc857);
+        sp.mat.opacity = clamp(Math.sin(p * Math.PI) * sparkGlow * twinkle * 0.92, 0, 0.95);
       }
     }
     // 生态自适应环境微粒（随镜头当前生态区域与昼夜动态切换：翡翠山谷暖阳花粉/花瓣、东北黑龙巢穴上涌炽热余烬、黄昏/月夜林间萤火、高地飘雪）
