@@ -204,6 +204,7 @@ body.photo-mode #battle-quote,
 body.photo-mode #tactics-ribbon,
 body.photo-mode #auto-battle-pill,
 body.photo-mode #spell-cast-bar,
+body.photo-mode #dim-door-bar,
 body.photo-mode #spell-menu,
 body.photo-mode #week-banner,
 body.photo-mode #region-banner,
@@ -1074,6 +1075,7 @@ body:has(#spell-cast-bar:not(.scb-out)) #tactics-ribbon,
 body:has(#modal:not(.hidden)) #auto-battle-pill,
 body:has(#spell-menu) #auto-battle-pill,
 body:has(#modal:not(.hidden)) #spell-cast-bar,
+body:has(#modal:not(.hidden)) #dim-door-bar,
 body:has(#spell-menu) #spell-cast-bar {
   opacity: 0 !important; pointer-events: none !important;
 }
@@ -1227,7 +1229,7 @@ body:has(#spell-menu) #spell-cast-bar {
 }
 
 /* ---------- 提示气泡 ---------- */
-#toasts { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 90; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; transition: top .18s ease; }
+#toasts { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 92; display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; transition: top .18s ease; }
 body:has(#auto-battle-pill:not(.auto-pill-out)) #toasts { top: 92px; }
 body:has(#spell-cast-bar:not(.scb-out)) #toasts { top: 108px; }
 body:has(#modal:not(.hidden)) #toasts, body:has(#spell-menu) #toasts { top: 8px; }
@@ -1482,7 +1484,7 @@ body:has(#modal:not(.hidden)) #region-banner { opacity: 0 !important; pointer-ev
 
 /* ---------- 战术悬浮提示 ---------- */
 #tooltip {
-  position: fixed; z-index: 85; pointer-events: none; max-width: min(304px, calc(100vw - 24px));
+  position: fixed; z-index: 88; pointer-events: none; max-width: min(304px, calc(100vw - 24px));
   background: linear-gradient(180deg, rgba(26, 20, 12, .93) 0%, rgba(13, 10, 6, .96) 100%);
   border: 1.5px solid var(--gold-dark); border-radius: 9px;
   padding: 9px 12px; font-size: 12px; line-height: 1.55; color: var(--text-hi);
@@ -1592,7 +1594,7 @@ span.tt-warn, span.tt-safe, span.tt-trait, span.tt-flank, span.tt-ok {
   to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 #modal {
-  position: fixed; inset: 0; z-index: 80; background: rgba(5,4,2,.76);
+  position: fixed; inset: 0; z-index: 82; background: rgba(5,4,2,.76);
   display: flex; align-items: center; justify-content: center;
   backdrop-filter: blur(4px);
 }
@@ -1897,7 +1899,7 @@ span.tt-warn, span.tt-safe, span.tt-trait, span.tt-flank, span.tt-ok {
 
 /* ---------- 魔法书（居中弹层，避开底部战斗栏） ---------- */
 #spell-menu {
-  position: fixed; top: 45%; left: 50%; transform: translate(-50%, -50%); z-index: 95;
+  position: fixed; top: 45%; left: 50%; transform: translate(-50%, -50%); z-index: 75;
   width: min(500px, 94vw); max-height: 70vh; overflow-y: auto;
   background: linear-gradient(180deg, #281f12, #151009);
   border: 2px solid var(--gold-dark); border-radius: 12px; padding: 14px;
@@ -2213,10 +2215,14 @@ body.lang-en .rb-title { font-family: inherit; font-size: 19px; letter-spacing: 
   background: #14223b;
 }
 .town-pano-svg { width: 100%; height: 100%; display: block; }
-.pano-node { cursor: pointer; transition: opacity .2s, filter .2s; }
+.pano-node { cursor: pointer; transition: opacity .2s, filter .2s; outline: none; }
 .pano-node.ghost { opacity: .28; filter: grayscale(.85) brightness(.8); }
-.pano-node.ghost:hover { opacity: .72; filter: grayscale(.2) drop-shadow(0 0 6px rgba(255,215,107,.75)); }
-.pano-node.built:hover { filter: brightness(1.12) drop-shadow(0 0 7px rgba(255,215,107,.7)); }
+.pano-node.ghost:hover,
+.pano-node.ghost:focus-visible { opacity: .86; filter: grayscale(.12) drop-shadow(0 0 7px rgba(255,215,107,.88)); }
+.pano-node.built:hover,
+.pano-node.built:focus-visible { filter: brightness(1.16) drop-shadow(0 0 8px rgba(255,215,107,.9)); }
+body.cb-mode .pano-node.ghost:focus-visible,
+body.cb-mode .pano-node.built:focus-visible { filter: brightness(1.18) drop-shadow(0 0 9px rgba(86,180,233,.95)); }
 .pano-lbl {
   font-size: 11px; fill: #fff6d6; text-anchor: middle; font-weight: 700;
   paint-order: stroke; stroke: rgba(16,12,8,.92); stroke-width: 3px; stroke-linejoin: round;
@@ -4679,6 +4685,104 @@ body.cb-mode .wm-dot.is-ore { background: #56B4E9 !important; }
 body.cb-mode .wm-own-pill.is-ally { color: #e0f2fe; background: rgba(0, 114, 178, .48); border-color: #56B4E9; }
 body.cb-mode .wm-own-pill.is-enemy { color: #ffedd5; background: rgba(213, 94, 0, .48); border-color: #E69F00; }
 body.cb-mode .kw-reg-pill.is-discovered { color: #e0f2fe; background: linear-gradient(135deg, rgba(0, 114, 178, .42), rgba(14, 34, 52, .84)); border-color: rgba(86, 180, 233, .65); }
+/* Wave 44: Castle Advisor Smart-Build CTA, Stables Express, Dimension Door Target Bar & Zero-Overflow Polish */
+.card { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.castle-advisor-bar {
+  margin-top: 0; margin-bottom: 10px; padding: 7px 11px;
+  border-style: solid; border-color: rgba(250, 204, 21, .62);
+  background: linear-gradient(90deg, rgba(96, 68, 20, .38), rgba(34, 24, 12, .72));
+}
+.castle-advisor-info {
+  display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; flex: 1;
+}
+.castle-advisor-info .castle-cost-pills { margin: 0; }
+.castle-advisor-name {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--text-hi);
+}
+.castle-stables-strip {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  margin-top: 10px; padding: 5px 10px; border-radius: 7px; font-size: 11.5px; font-weight: 600;
+  color: #fde68a; background: linear-gradient(90deg, rgba(120, 74, 16, .34), rgba(28, 20, 10, .72));
+  border: 1px solid rgba(212, 168, 68, .45);
+}
+#dim-door-bar {
+  position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 28;
+  display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap;
+  max-width: min(720px, calc(100vw - 26px));
+  padding: 5px 9px 5px 11px; border-radius: 999px;
+  background: linear-gradient(90deg, rgba(36, 16, 60, .95), rgba(62, 24, 98, .96), rgba(36, 16, 60, .95));
+  border: 1.5px solid rgba(192, 132, 252, .86);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, .64), 0 0 22px rgba(192, 132, 252, .36), inset 0 1px 0 rgba(243, 232, 255, .24);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  color: #faf5ff; font-size: 12px; transition: opacity .18s ease, transform .18s ease;
+}
+#dim-door-bar.ddb-out {
+  opacity: 0; transform: translate(-50%, -10px) scale(.96); pointer-events: none;
+}
+.ddb-main { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.ddb-crest {
+  display: inline-flex; align-items: center; gap: 4px; font-weight: 800; color: #f5d0fe;
+  padding: 1px 7px; border-radius: 999px; background: rgba(126, 34, 206, .52); border: 1px solid rgba(216, 180, 254, .65);
+}
+.ddb-cost { font-size: 11px; font-weight: 700; color: #bae6fd; white-space: nowrap; }
+.ddb-sep { width: 1px; height: 15px; background: rgba(216, 180, 254, .34); flex-shrink: 0; }
+.ddb-hint { color: #f3e8ff; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ddb-cancel {
+  flex-shrink: 0; cursor: pointer; font-family: inherit; font-size: 11px; font-weight: 700;
+  padding: 3px 10px; border-radius: 999px; color: #fffbeb;
+  background: rgba(153, 27, 27, .74); border: 1px solid rgba(252, 165, 165, .72);
+  transition: background .15s, border-color .15s;
+}
+.ddb-cancel:hover { background: rgba(185, 28, 28, .92); border-color: #fecaca; }
+body:has(#dim-door-bar:not(.ddb-out)) #toasts { top: 106px; }
+body.cb-mode #dim-door-bar {
+  background: linear-gradient(90deg, rgba(10, 42, 72, .96), rgba(0, 114, 178, .94), rgba(10, 42, 72, .96));
+  border-color: #56B4E9;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, .66), 0 0 22px rgba(86, 180, 233, .42);
+}
+body.cb-mode .ddb-crest { color: #e0f2fe; background: rgba(0, 114, 178, .66); border-color: #56B4E9; }
+body.cb-mode .ddb-cancel { background: rgba(154, 52, 18, .85); border-color: #fb923c; color: #ffedd5; }
+body.cb-mode .castle-bld-card.is-buildable:not(.is-recommended),
+body.cb-mode .castle-bld-medallion.is-built,
+body.cb-mode .castle-bld-medallion.is-ready { border-color: #56B4E9; }
+body.cb-mode .castle-built-ribbon,
+body.cb-mode .castle-ready-pill,
+body.cb-mode .castle-active-tag { color: #e0f2fe; background: rgba(0, 114, 178, .50); border-color: #56B4E9; }
+body.cb-mode .castle-advisor-bar { border-color: #56B4E9; background: linear-gradient(90deg, rgba(0, 114, 178, .28), rgba(14, 24, 38, .84)); }
+body.cb-mode .castle-stables-strip { color: #e0f2fe; border-color: #56B4E9; background: linear-gradient(90deg, rgba(0, 114, 178, .30), rgba(14, 24, 38, .82)); }
+.castle-syn-pill { padding: 1px 6px; border-radius: 4px; background: rgba(74, 222, 128, .12); border: 1px solid rgba(74, 222, 128, .35); color: #bbf7d0; }
+.castle-req-warn { color: #fca5a5; }
+body.cb-mode .castle-syn-pill { color: #e0f2fe; background: rgba(0, 114, 178, .42); border-color: rgba(86, 180, 233, .72); }
+body.cb-mode .castle-req-warn { color: #fdba74; }
+.ddb-cancel:focus-visible,
+#btn-advisor-smart-build:focus-visible,
+#btn-auto-recruit:focus-visible,
+#btn-upgrade-all:focus-visible,
+#btn-up-barracks:focus-visible,
+#btn-castle-army-tidy:focus-visible,
+#btn-g-take-all:focus-visible,
+#btn-market-autobal:focus-visible,
+#btn-forge-relic:focus-visible,
+#btn-market-restock:focus-visible,
+#btn-tavern-rumor:focus-visible {
+  outline: 2px solid var(--gold-bright, #ffd76b);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(255, 215, 107, .26);
+}
+body.cb-mode .ddb-cancel:focus-visible,
+body.cb-mode #btn-advisor-smart-build:focus-visible,
+body.cb-mode #btn-auto-recruit:focus-visible,
+body.cb-mode #btn-upgrade-all:focus-visible,
+body.cb-mode #btn-up-barracks:focus-visible,
+body.cb-mode #btn-castle-army-tidy:focus-visible,
+body.cb-mode #btn-g-take-all:focus-visible,
+body.cb-mode #btn-market-autobal:focus-visible,
+body.cb-mode #btn-forge-relic:focus-visible,
+body.cb-mode #btn-market-restock:focus-visible,
+body.cb-mode #btn-tavern-rumor:focus-visible {
+  outline-color: #56B4E9;
+  box-shadow: 0 0 0 3px rgba(86, 180, 233, .30);
+}
 /* Wave 42: UI Scale (90% / 100% / 110%) zero-overflow modal & topbar safeguards */
 html[data-ui-scale="1.1"] #modal-box { max-width: calc(95vw / 1.1); max-height: calc(90vh / 1.1); }
 html[data-ui-scale="0.9"] #modal-box { max-width: calc(95vw / 0.9); }
@@ -4764,11 +4868,16 @@ html[data-ui-scale="0.9"] #modal-box { max-width: calc(95vw / 0.9); }
   .tac-hint { display: none; }
   .tac-smart-btn, .tac-start-btn { padding: 2px 7px; font-size: 10px; }
   #spell-cast-bar { top: 46px; max-width: calc(100vw - 14px); padding: 4px 8px; gap: 6px; font-size: 10.5px; flex-wrap: wrap; border-radius: 12px; justify-content: center; }
+  #dim-door-bar { top: 46px; max-width: calc(100vw - 14px); padding: 5px 8px; gap: 5px; font-size: 10.5px; flex-wrap: wrap; border-radius: 12px; justify-content: center; }
+  .ddb-sep { display: none; }
+  .ddb-hint { white-space: normal; text-align: center; font-size: 10.5px; }
+  .ddb-cancel { padding: 3px 8px; font-size: 10px; }
   .scb-sep, .scb-potency { display: none; }
   .scb-cancel { padding: 3px 8px; font-size: 10px; }
   body:has(#tactics-ribbon:not(.tactics-out)) #toasts,
   body:has(#auto-battle-pill:not(.auto-pill-out)) #toasts { top: 78px; }
-  body:has(#spell-cast-bar:not(.scb-out)) #toasts { top: 98px; }
+  body:has(#spell-cast-bar:not(.scb-out)) #toasts,
+  body:has(#dim-door-bar:not(.ddb-out)) #toasts { top: 104px; }
   #week-banner { top: 136px; padding: 10px 16px; }
   .wb-title { font-size: 21px; letter-spacing: 2px; }
   .region-banner { top: 126px; padding: 9px 16px 10px; }
@@ -4796,7 +4905,13 @@ html[data-ui-scale="0.9"] #modal-box { max-width: calc(95vw / 0.9); }
   .hk-pad-grid { grid-template-columns: 1fr; }
   .dos-counters { grid-template-columns: repeat(2, 1fr); }
   #modal-box { max-width: 95vw; padding: 14px 12px; }
+  .town-pano-wrap { height: 132px; }
+  .town-pano-week { max-width: calc(100% - 16px); font-size: 9.5px; padding: 2px 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .town-pano-badge { top: auto; bottom: 4px; left: 6px; right: 6px; text-align: center; font-size: 9.5px; padding: 2px 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .castle-unit-card .card-btns button { white-space: normal; word-break: break-word; line-height: 1.2; }
+  .castle-advisor-bar { padding: 7px 9px; gap: 6px; }
   .cards { grid-template-columns: repeat(auto-fit, minmax(134px, 1fr)); }
+  html[data-ui-scale="1.1"] .cards { grid-template-columns: 1fr; }
   .cards-wide, .market-grid { grid-template-columns: 1fr; }
   .forge-hearth-box { flex-direction: column; align-items: stretch; }
   .forge-wm-foot { flex-wrap: wrap; }
