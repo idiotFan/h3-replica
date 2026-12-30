@@ -1209,6 +1209,9 @@ export class WorldMap {
     this._bridgeCurrentMat = null;   // Wave 25：石拱桥墩下淡青流水微光共享着色器材质
     this._bridgeCurrentMesh = null;
     this._bridgeCurrentCount = 0;
+    this._mineHearthMat = null;      // Wave 40：资源矿场黄昏/夜间熔炉暖光与金脉微尘共享着色器材质（100% _veg）
+    this._mineHearthMesh = null;
+    this._mineHearthCount = 0;
     this._hoverTargetCol = new THREE.Color(0x4ade80);
     this._hoverTargetAccent = new THREE.Color(0xfde68a);
     this._hoverTargetPulse = 4.4;
@@ -1341,6 +1344,7 @@ export class WorldMap {
     this.buildVolcanicMagmaUnderglow();
     this.buildDragonMagmaFissures();
     this.buildHarborLanternReflections();
+    this.buildMineHearthShimmers();
     // 夜间城堡暖金灯火点光源（新局与读档均生效，日间强度为 0 零消耗，入夜点亮城门与庭院）
     if (this.castlePos) {
       const cwL = this.tileWorld(this.castlePos.x, this.castlePos.y);
@@ -9071,6 +9075,138 @@ export class WorldMap {
     });
   }
 
+  /** Wave 40：资源矿场（伐木场暖炉琥珀 / 矿石坑熔炉赤橙 / 金矿脉璀璨金辉）黄昏与夜间炉火微光与矿脉星尘（100% 复用预热共享 _sparkleDiscGeo 且全注册进 _veg -> +0/+0 GPU，零透雾） */
+  buildMineHearthShimmers() {
+    this._veg = this._veg || [];
+    this._mineHearthMesh = null;
+    this._mineHearthMat = null;
+    this._mineHearthCount = 0;
+    const mines = [];
+    for (const o of this.objects.values()) {
+      if (o.kind !== 'mine') continue;
+      mines.push({ x: o.x, y: o.y, kind: o.data?.mine || 'gold' });
+    }
+    if (!mines.length) return;
+    if (!this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+
+    const nM = mines.length;
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      uniforms: {
+        uTime: { value: 0 },
+        uDuskGlow: { value: 0 },
+      },
+      vertexShader: /* glsl */`
+        uniform float uTime;
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vPhase;
+        varying float vFlick;
+        varying vec3 vCol;
+        void main() {
+          vUv = uv;
+          #ifdef USE_INSTANCING
+            float instScale = length(instanceMatrix[0].xyz);
+            vAlive = step(0.001, instScale);
+            vec3 orig = instanceMatrix[3].xyz;
+            vPhase = fract(sin(dot(orig.xz, vec2(61.3, 97.1))) * 43758.5453) * 6.28318;
+            float wave = sin(uTime * 4.2 + vPhase) * 0.55
+                       + sin(uTime * 7.6 + vPhase * 1.63) * 0.30
+                       + cos(uTime * 11.8 - vPhase * 2.1) * 0.15;
+            vFlick = 1.0 + wave * 0.11;
+            float radSc = 1.0 + wave * 0.045;
+            #ifdef USE_INSTANCING_COLOR
+              vCol = instanceColor;
+            #else
+              vCol = vec3(1.0, 0.76, 0.28);
+            #endif
+            vec3 p = vec3(position.x * radSc, position.y, position.z * radSc);
+            gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0);
+          #else
+            vAlive = 1.0;
+            vPhase = 0.0;
+            vFlick = 1.0;
+            vCol = vec3(1.0, 0.76, 0.28);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          #endif
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uTime;
+        uniform float uDuskGlow;
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vPhase;
+        varying float vFlick;
+        varying vec3 vCol;
+        void main() {
+          if (vAlive < 0.5) discard;
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r2 = dot(p, p);
+          if (r2 >= 1.0) discard;
+          float rimFade = smoothstep(1.0, 0.18, r2);
+          // 柔和炉火/金脉地面暖晕
+          float hearth = (exp(-r2 * 3.4) * 0.58 + exp(-r2 * 1.55) * 0.34) * rimFade;
+          // 4 枚环绕矿场入口缓旋闪烁的锻炉微星/金矿碎芒
+          float motes = 0.0;
+          for (int i = 0; i < 4; i++) {
+            float fi = float(i);
+            float ang = uTime * (0.55 + fi * 0.12) + vPhase + fi * 1.5708;
+            float rad = 0.34 + 0.24 * fract(uTime * 0.18 + fi * 0.25 + vPhase * 0.16);
+            vec2 mp = vec2(cos(ang), sin(ang)) * rad;
+            float d2 = dot(p - mp, p - mp);
+            float tw = 0.55 + 0.45 * sin(uTime * 5.2 + vPhase + fi * 2.1);
+            motes += exp(-d2 * 145.0) * tw * 0.75;
+          }
+          float dayLevel = mix(0.24, 0.80, uDuskGlow);
+          float alpha = clamp((hearth * dayLevel + motes * mix(0.38, 0.88, uDuskGlow)) * vFlick * 0.62, 0.0, 0.66);
+          if (alpha <= 0.008) discard;
+          vec3 col = mix(vCol, vec3(1.00, 0.96, 0.78), clamp(motes * 0.75 + hearth * 0.22, 0.0, 1.0));
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+    mat.userData.mineHearthShimmer = true;
+    const mesh = new THREE.InstancedMesh(this._sparkleDiscGeo, mat, nM);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 3;
+    const dummy = new THREE.Object3D();
+    const colTmp = new THREE.Color();
+    const mTileOf = new Int32Array(nM * 2);
+    mines.forEach((m, idx) => {
+      const w = this.tileWorld(m.x, m.y);
+      dummy.position.set(w.x, w.y + 0.075, w.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(1.48);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(idx, dummy.matrix);
+      const hex = m.kind === 'ore' ? 0xf97316 : (m.kind === 'sawmill' ? 0xf59e0b : 0xfde047);
+      mesh.setColorAt(idx, colTmp.setHex(hex));
+      mTileOf[idx * 2] = m.x;
+      mTileOf[idx * 2 + 1] = m.y;
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    this.scene.add(mesh);
+    this._mineHearthMesh = mesh;
+    this._mineHearthMat = mat;
+    this._mineHearthCount = nM;
+    this._veg.push({
+      meshes: [mesh],
+      tileOf: mTileOf,
+      base: [mesh.instanceMatrix.array.slice()],
+    });
+  }
+
   // ---------- 对象放置 ----------
   reachableSet() {
     // 从起点 BFS（忽略对象，只看地形）
@@ -10455,6 +10591,9 @@ export class WorldMap {
     this._bridgeCurrentMat = null;
     this._bridgeCurrentMesh = null;
     this._bridgeCurrentCount = 0;
+    this._mineHearthMat = null;
+    this._mineHearthMesh = null;
+    this._mineHearthCount = 0;
     this._frontierWaystones = null;
     this._waystoneCrystalMats = null;
     this._waystoneHaloMat = null;
@@ -12525,6 +12664,10 @@ export class WorldMap {
       this._waterReflMat.uniforms.uDuskGlow.value = dg;
       this._waterReflMesh.visible = dg > 0.03;
     }
+    if (this._mineHearthMat?.uniforms?.uTime) {
+      this._mineHearthMat.uniforms.uTime.value = this.time;
+      this._mineHearthMat.uniforms.uDuskGlow.value = clamp(this._duskGlow ?? 0, 0, 1);
+    }
     if (this._harborBoatMeta) {
       const { vegGroup, items } = this._harborBoatMeta;
       const hidden = vegGroup.hidden;
@@ -12535,11 +12678,15 @@ export class WorldMap {
         if (hidden && hidden[bi] === 1) continue;
         anyVisible = true;
         const b = items[bi];
-        const tB = this.time * 1.55 + b.phase;
-        const bobY = Math.sin(tB) * 0.052 + Math.cos(tB * 0.65) * 0.018;
-        const roll = Math.sin(tB * 0.85 + 0.7) * 0.068;
-        const pitch = Math.cos(tB * 0.72) * 0.038;
-        const yawSway = Math.sin(tB * 0.42) * 0.045;
+        // Wave 40：同步海岸拍岸浪涌节拍 (1.85 rad/s) 的港湾泊船相位错落起伏 (heave ±0.032) 与纵横摇曳 (roll/pitch ±0.045 rad)，零每帧分配
+        const wSurf = this.time * 1.85 + b.phase;
+        const bobY = Math.sin(wSurf) * 0.032 + Math.cos(wSurf * 0.58 + 0.9) * 0.012;
+        const roll = Math.sin(wSurf * 0.82 + 0.7) * 0.045 + Math.cos(wSurf * 0.44) * 0.010;
+        const pitch = Math.cos(wSurf * 0.92 + 0.35) * 0.036;
+        const yawSway = Math.sin(wSurf * 0.36 + b.phase * 0.5) * 0.038;
+        b.lastBobY = bobY;
+        b.lastRoll = roll;
+        b.lastPitch = pitch;
         _BOAT_DUMMY.position.set(b.x, b.y + bobY, b.z);
         _BOAT_DUMMY.rotation.set(pitch, b.rotY + yawSway, roll);
         _BOAT_DUMMY.scale.setScalar(b.scale);
