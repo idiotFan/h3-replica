@@ -595,6 +595,33 @@ const DICT = {
   'slot.savedBadge':      { zh: '✔ 已保存', en: '✔ Saved' },
   'slot.quickSaveTip':    { zh: '快速保存当前战局到此槽位', en: 'Quick-save current campaign to this slot' },
   'slot.quickLoadTip':    { zh: '读取此存档槽位并继续征战', en: 'Load this saved campaign slot' },
+  'tip.dayPhase':         { zh: '当前昼夜天时 · 点击切换「动态昼夜 / 常昼晴空」', en: 'Day/Night phase · Click to toggle Dynamic Cycle or Clear Day' },
+  'tip.weekBadge':        { zh: '本周天象事件', en: 'Weekly Astrology Event' },
+  'tip.battlePower':      { zh: '实时战场战力天平（随双方伤亡、治疗与复活实时动态演算）', en: 'Live Battle Power Balance (updates dynamically with casualties, heals & revives)' },
+  'tip.castle':           { zh: '打开城堡建设与招募 (C)', en: 'Open Castle Construction & Recruitment (C)' },
+  'tip.hero':             { zh: '英雄属性、宝物装备与部队编排 (H)', en: 'Hero Attributes, Relics & Army Roster (H)' },
+  'tip.kingdom':          { zh: '王国经济、矿脉与圣杯线索 (K)', en: 'Kingdom Economy, Mines & Grail Progress (K)' },
+  'tip.codex':            { zh: '兵种特技、法术与奇观图鉴 (B)', en: 'Units, Spells, Relics & Landmarks Codex (B)' },
+  'tip.ach':              { zh: '生涯战绩与 Steam 成就', en: 'Career Records & Steam Achievements' },
+  'tip.mute':             { zh: '一键切换静音 / 恢复声音', en: 'Toggle Master Audio Mute' },
+  'tip.settings':         { zh: '音量、画质与多槽位存档 (Esc)', en: 'Audio, Graphics, Language & Save Slots (Esc)' },
+  'tip.qtToggle':         { zh: '折叠 / 展开目标追踪面板', en: 'Collapse or expand Campaign Goals tracker' },
+  'tip.advSpell':         { zh: '施放大地图战略魔法：回城术 / 苍鹰视野 / 疾风行军 (M)', en: 'Cast Adventure Magic: Town Portal / Eagle Eye / Wind March (M)' },
+  'tip.heroCenter':       { zh: '镜头平滑定位到当前英雄 (F)', en: 'Smoothly focus camera on active Hero (F)' },
+  'tip.tileInteract':     { zh: '重访当前脚下奇观地标', en: 'Revisit landmark on current tile' },
+  'tip.continueRoute':    { zh: '继续沿预设跨日远征路线前进 (快捷键 G)', en: 'Resume queued multi-day march route (Key G)' },
+  'tip.lastReport':       { zh: '查阅最近 8 场战役详细输出与战损分析', en: 'Inspect recent 8 battle damage & casualty reports' },
+  'tip.heroSleep':        { zh: '英雄营地休整 / 唤醒 (快捷键 Z) — 点亮暖琥珀营地灯环并在 Tab / N 切换时自动跳过', en: 'Rest / Wake Hero (Key Z) — lights warm camp lantern ring and skips hero on Tab / N' },
+  'tip.langToggle':       { zh: '切换简体中文 / English', en: 'Switch language: English / Chinese' },
+  'tip.seedRow':          { zh: '留空为每次随机生成新大陆；输入相同种子可复现同款地形', en: 'Leave blank for a random archipelago, or enter a shared seed to replay the same map' },
+  'tip.randSeed':         { zh: '生成随机地图种子', en: 'Generate random map seed' },
+  'map.worldmapTip':      { zh: '打开全屏交互式战略世界沙盘 (T)', en: 'Open Fullscreen Strategic World Atlas (T)' },
+  'map.minimapTip':       { zh: '全屏战略沙盘 (T) · 点击平移镜头', en: 'Strategic World Atlas (T) · Click to pan' },
+  'tac.ribbonAria':       { zh: '首回合战前布阵栏', en: 'Round 1 Pre-Battle Tactics Bar' },
+  'tac.badgeTip':         { zh: '首回合未行动前可免费调整己方站位，侧翼近战可触发 +12% 夹击加成', en: 'Free pre-battle positioning before Round 1 actions · Flanking melee grants +12% DMG' },
+  'tac.hintTip':          { zh: '点击友军选中，再点前两列空六角格或另一友军互换站位', en: 'Click any ally, then click cols 1–2 or another ally to reposition or swap' },
+  'tac.smartTip':         { zh: '智能布阵：自动将远程置于安全后排、重装步兵镇守中路、飞兵与骑兵部署两翼', en: 'Smart Formation: Auto-places ranged rear, heavy infantry center, and flyers/cavalry on flanks' },
+  'tac.startTip':         { zh: '锁定当前阵型并立即开启战斗交锋', en: 'Lock current formation and begin combat immediately' },
 };
 
 const UNIT_EN = {
@@ -1840,6 +1867,36 @@ export function applyStaticI18n() {
   setText('#btn-cam-preset', 'bat.cam');
   setText('#btn-threat-all', 'bat.threat');
   const setTip = (sel, key) => { const el = document.querySelector(sel); if (el) el.title = t(key); };
+  const setTipAria = (sel, key) => {
+    const el = document.querySelector(sel);
+    if (!el) return;
+    const val = t(key);
+    el.title = val;
+    el.setAttribute('aria-label', val);
+  };
+  setTipAria('#btn-day-phase', 'tip.dayPhase');
+  setTip('#week-badge', 'tip.weekBadge');
+  setTipAria('#battle-power-bar', 'tip.battlePower');
+  setTip('#btn-castle-quick', 'tip.castle');
+  setTip('#btn-hero-sheet', 'tip.hero');
+  setTip('#btn-kingdom', 'tip.kingdom');
+  setTip('#btn-codex', 'tip.codex');
+  setTip('#btn-achievements', 'tip.ach');
+  setTipAria('#btn-mute-quick', 'tip.mute');
+  setTip('#btn-settings', 'tip.settings');
+  setTipAria('#qt-toggle', 'tip.qtToggle');
+  setTip('#btn-adv-spell', 'tip.advSpell');
+  setTip('#btn-hero-center', 'tip.heroCenter');
+  setTip('#btn-tile-interact', 'tip.tileInteract');
+  setTip('#btn-continue-route', 'tip.continueRoute');
+  setTip('#btn-last-report', 'tip.lastReport');
+  setTip('#btn-hero-sleep', 'tip.heroSleep');
+  setTip('#btn-lang-toggle', 'tip.langToggle');
+  setTip('.seed-row', 'tip.seedRow');
+  setTipAria('#btn-rand-seed', 'tip.randSeed');
+  setTip('#btn-worldmap', 'map.worldmapTip');
+  setTipAria('#minimap', 'map.minimapTip');
+  setTip('#minimap canvas', 'map.minimapTip');
   setTip('#btn-wait', 'bat.tip.wait');
   setTip('#btn-defend', 'bat.tip.defend');
   setTip('#btn-spell', 'bat.tip.spell');

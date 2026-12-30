@@ -216,7 +216,7 @@ export class UI {
       const pr = achievementProgress();
       const rk = getCommanderRank();
       achBtn.title = en
-        ? `Commander Rank: ${rk.title} · Achievements ${pr.done}/${pr.total}`
+        ? `Commander Rank: ${rankTitle(rk.title)} · Achievements ${pr.done}/${pr.total}`
         : `当前军衔：${rk.title}（成就 ${pr.done}/${pr.total}）`;
     }
     const campBtn = $('btn-start-campaign');
@@ -857,7 +857,9 @@ export class UI {
           ? `${st.side === 0 ? 'Ally' : 'Enemy'} · ${unitName(st.type, st.t.name)} ×${st.count} · HP ${st.topHP}/${st.t.hp} · ATK ${st.t.atk} / DEF ${st.t.def} · DMG ${st.t.dmg[0]}-${st.t.dmg[1]} · SPD ${st.t.spd + (st.spdBonus || 0)}\n${retalTxt}${buffs.length ? ` · ${buffs.join(', ')}` : ''}\nHover for threat zone · Click to inspect (I)`
           : `${st.side === 0 ? '我方' : '敌方'} · ${st.t.name} ×${st.count} · 生命 ${st.topHP}/${st.t.hp} · 攻${st.t.atk}/防${st.t.def} · 伤${st.t.dmg[0]}-${st.t.dmg[1]} · 速${st.t.spd + (st.spdBonus || 0)}\n${retalTxt}${buffs.length ? ` · ${buffs.join(' / ')}` : ''}\n悬停高亮威胁范围 · 点击查看部队实时战术档案 (I)`;
       } else {
-        el.title = '悬停预览威胁范围 · 点击查看部队实时战术档案 (快捷键 I)';
+        el.title = en
+          ? 'Hover to preview threat range · Click to inspect live unit stats (Key I)'
+          : '悬停预览威胁范围 · 点击查看部队实时战术档案 (快捷键 I)';
       }
       el.onmouseenter = e => {
         el.classList.add('q-hovered');
@@ -1229,23 +1231,30 @@ export class UI {
       const hintTxt = i18nT('tac.hint', '点击友军互换或点前两列调位');
       const smartTxt = i18nT('tac.smart', '✦ 智能布阵');
       const startTxt = i18nT('tac.start', '⚔ 开战');
-      const html = `<span class="tac-badge">${badgeTxt}</span>` +
-        `<span class="tac-hint">${hintTxt}</span>` +
+      const badgeTip = i18nT('tac.badgeTip', '首回合未行动前可免费调整己方站位，侧翼近战可触发 +12% 夹击加成');
+      const hintTip = i18nT('tac.hintTip', '点击友军选中，再点前两列空六角格或另一友军互换站位');
+      const smartTip = i18nT('tac.smartTip', '智能布阵：自动将远程置于安全后排、重装步兵镇守中路、飞兵与骑兵部署两翼');
+      const startTip = i18nT('tac.startTip', '锁定当前阵型并立即开启战斗交锋');
+      const ribbonAria = i18nT('tac.ribbonAria', '首回合战前布阵栏');
+      const html = `<span class="tac-badge" title="${badgeTip}">${badgeTxt}</span>` +
+        `<span class="tac-hint" title="${hintTip}">${hintTxt}</span>` +
         `<span class="tac-actions">` +
-          `<button id="btn-smart-formation" class="tac-smart-btn" type="button" title="${en ? 'Auto-arrange ranged rear, heavy center & flyers/cavalry flanks' : '自动将远程置后、重装居中、飞骑翼侧包抄'}">${smartTxt}</button>` +
-          `<button id="btn-tactics-start" class="tac-start-btn" type="button" title="${en ? 'Lock formation and start combat' : '锁定当前布阵立即开始交锋'}">${startTxt}</button>` +
+          `<button id="btn-smart-formation" class="tac-smart-btn" type="button" title="${smartTip}" aria-label="${smartTip}">${smartTxt}</button>` +
+          `<button id="btn-tactics-start" class="tac-start-btn" type="button" title="${startTip}" aria-label="${startTip}">${startTxt}</button>` +
         `</span>`;
       if (!el) {
         el = document.createElement('div');
         el.id = 'tactics-ribbon';
         el.className = 'tactics-out';
         el.setAttribute('aria-live', 'polite');
+        el.setAttribute('aria-label', ribbonAria);
         el.innerHTML = html;
         document.body.appendChild(el);
         requestAnimationFrame(() => {
           if (this._tacticsRibbonKey?.startsWith('1:')) el.classList.remove('tactics-out');
         });
       } else {
+        el.setAttribute('aria-label', ribbonAria);
         el.innerHTML = html;
         el.classList.remove('tactics-out');
       }
@@ -2507,6 +2516,65 @@ export class UI {
         render();
       };
       const liveTip = $('pano-live-tip');
+      if (en) {
+        const b = state.buildings || {};
+        const hasCjk = s => /[\u4e00-\u9fff]/.test(String(s || ''));
+        const panoWrap = this.els.modalBox.querySelector('.town-pano-wrap');
+        if (panoWrap && hasCjk(panoWrap.title)) {
+          panoWrap.title = 'Click any structure in the town panorama to jump to its tab';
+        }
+        const panoEn = {
+          stables_town: {
+            lbl: 'Stables',
+            tip: b.stables_town ? 'Royal Stables (Built): +2 Daily Hero Movement' : 'Empty Plot: Build [Royal Stables] for +2 daily movement',
+          },
+          tavern: {
+            lbl: 'Tavern',
+            tip: b.tavern ? 'Hero Tavern (Click to hire secondary heroes)' : 'Empty Plot: Build [Hero Tavern] to hire up to 3 heroes',
+          },
+          barracks: {
+            lbl: state.barracksUpgraded ? 'Elite Barracks ★' : 'Barracks',
+            tip: state.barracksUpgraded ? 'Elite Guard Barracks (Upgraded · Click to recruit)' : 'Royal Barracks (Click to recruit or upgrade to Elite)',
+          },
+          citadel: {
+            lbl: `${b.capitol ? 'Royal Capitol' : b.city_hall ? 'City Hall' : 'Royal Castle'}${b.grail_shrine ? ' · Grail' : ''}`,
+            tip: `${b.castle_keep ? 'Grand Castle' : b.citadel ? 'Citadel Fortress' : 'Royal Castle'}${b.capitol ? ' · Royal Capitol' : b.city_hall ? ' · City Hall' : ''}`,
+          },
+          mage_guild_2: {
+            lbl: b.mage_guild_3 ? 'Mage Guild III' : b.mage_guild_2 ? 'Mage Guild II' : 'Mage Guild',
+            tip: b.mage_guild_3 ? 'Mage Guild Lv.3 (Tier-3 Spells & Dimension Door unlocked)' : b.mage_guild_2 ? 'Mage Guild Lv.2 (Tier-2 Spells & Town Portal unlocked)' : 'Empty Plot: Build [Mage Guild II/III] to unlock higher spells',
+          },
+          marketplace: {
+            lbl: 'Market',
+            tip: b.marketplace ? 'Kingdom Marketplace (Click to trade resources)' : 'Empty Plot: Build [Marketplace] to trade resources',
+          },
+          blacksmith: {
+            lbl: 'Blacksmith',
+            tip: b.blacksmith ? 'Royal Blacksmith (Click to purchase War Machines)' : 'Empty Plot: Build [Blacksmith] to buy Ballista & First Aid Tent',
+          },
+        };
+        this.els.modalBox.querySelectorAll('.pano-node').forEach(node => {
+          const info = panoEn[node.dataset.panoId];
+          if (!info) return;
+          const tEl = node.querySelector('title');
+          if (tEl && hasCjk(tEl.textContent)) tEl.textContent = info.tip;
+          const lEl = node.querySelector('.pano-lbl');
+          if (lEl && hasCjk(lEl.textContent)) lEl.textContent = info.lbl;
+        });
+        const wkEl = this.els.modalBox.querySelector('.town-pano-week');
+        if (wkEl && hasCjk(wkEl.textContent)) {
+          const wk = state.weekEvent;
+          wkEl.innerHTML = wk
+            ? `✦ Astral Week: <b>${weekEventName(wk)}</b>${state.capturedCastles ? ` · 🏰 Castles ×${1 + state.capturedCastles}` : ''}`
+            : `🏰 Strongholds Held: <b>${1 + (state.capturedCastles || 0)}</b>`;
+        }
+        if (liveTip && (hasCjk(liveTip.textContent) || hasCjk(liveTip.dataset.default))) {
+          const builtCnt = Object.values(b).filter(Boolean).length + (state.barracksUpgraded ? 1 : 0);
+          const defHtml = `Built <b>${builtCnt}</b>/12 structures · Hover or click any building to jump`;
+          liveTip.dataset.default = defHtml;
+          liveTip.innerHTML = defHtml;
+        }
+      }
       this.els.modalBox.querySelectorAll('.pano-node').forEach(node => {
         node.onclick = () => {
           const targetTab = node.dataset.panoTab;

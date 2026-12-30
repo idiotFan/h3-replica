@@ -274,6 +274,9 @@ body.cb-mode .hs-rt-chip.is-move { color: #fef9c3; background: rgba(161,98,7,.56
 body.cb-mode .slot-diff-pill.is-easy { color: #e0f2fe; background: rgba(3,105,161,.54); border-color: #38bdf8; }
 body.cb-mode .slot-diff-pill.is-hard { color: #ffedd5; background: rgba(154,52,18,.62); border-color: #fb923c; }
 body.cb-mode .slot-card.is-saved-flash { border-color: #38bdf8 !important; }
+body.cb-mode .tac-start-btn { color: #e0f2fe; background: linear-gradient(180deg, #0369a1 0%, #0c4a6e 100%); border-color: #38bdf8; }
+body.cb-mode .tac-smart-btn { color: #fef9c3; background: linear-gradient(180deg, #b45309 0%, #78350f 100%); border-color: #fde047; }
+body.cb-mode #minimap:hover { border-color: #38bdf8; box-shadow: 0 8px 26px rgba(0,0,0,.68), 0 0 14px rgba(56,189,248,.42), 0 0 0 1px rgba(125,211,252,.55); }
 /* Custom Skirmish Power-Balance Gauge (#sk-power-bar) */
 body.cb-mode .sk-pb-track { background: linear-gradient(90deg, #c2410c, #f97316); }
 body.cb-mode .sk-pb-fill-ally { background: linear-gradient(90deg, #0369a1, #38bdf8); box-shadow: 0 0 10px rgba(56,189,248,.55); }
@@ -318,6 +321,8 @@ body.cb-mode .log-line.cat-combat.enemy { border-left-color: #fb923c; background
 .kw-reg-pill:focus-visible,
 .kw-ob-atlas-btn:focus-visible,
 .scb-cancel:focus-visible,
+.tac-smart-btn:focus-visible,
+.tac-start-btn:focus-visible,
 .qt-grail-pulse:focus-visible,
 #btn-day-phase:focus-visible,
 #btn-worldmap:focus-visible,
@@ -685,6 +690,13 @@ body.lang-en .tb-right .btn-gold { padding: 5px 6px; font-size: 11.5px; white-sp
   border: 2px solid var(--gold-dark); border-radius: 8px; overflow: hidden;
   background: #14100a; box-shadow: 0 6px 22px rgba(0,0,0,.62), 0 0 0 1px rgba(255,215,107,.2);
   opacity: .96; cursor: pointer;
+  transition: border-color .16s ease, box-shadow .18s ease, transform .16s cubic-bezier(.22,1,.36,1), opacity .16s ease;
+}
+#minimap:hover {
+  border-color: var(--gold-bright);
+  opacity: 1;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 26px rgba(0,0,0,.68), 0 0 14px rgba(255,215,107,.34), 0 0 0 1px rgba(255,232,148,.48);
 }
 #minimap canvas { display: block; }
 .mm-hover-tip {
@@ -968,6 +980,7 @@ body:has(#tactics-ribbon:not(.tactics-out)) #battle-quote { bottom: calc(var(--b
   box-shadow: 0 2px 8px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,250,210,.42);
 }
 .tac-smart-btn:hover { filter: brightness(1.14); box-shadow: 0 0 12px rgba(253,224,71,.48); transform: translateY(-0.5px); }
+.tac-smart-btn:active, .tac-start-btn:active { transform: translateY(1px) scale(0.97); transition-duration: 60ms; }
 .tac-start-btn {
   color: #dcfce7;
   background: linear-gradient(180deg, #166534 0%, #14532d 100%);
@@ -1537,7 +1550,10 @@ span.tt-warn, span.tt-safe, span.tt-trait, span.tt-flank, span.tt-ok {
   }
   #battlebar .b-actions .btn-gold:hover:not(:disabled),
   #battlebar .b-actions .btn-gold:active:not(:disabled),
-  #battlebar .bb-top .btn-gold:active:not(:disabled) {
+  #battlebar .bb-top .btn-gold:active:not(:disabled),
+  .tac-smart-btn:hover, .tac-smart-btn:active,
+  .tac-start-btn:hover, .tac-start-btn:active,
+  #minimap:hover {
     transform: none !important;
   }
 }
