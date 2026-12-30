@@ -156,7 +156,46 @@ export class UI {
     // 渲染标题页剧本与职业选择器并应用语言偏好
     this.syncStartProgressTooltips();
     this.renderStartPickers();
+    this._bindBattleActionTooltips();
     applyStaticI18n();
+  }
+
+  /** Wave 19: 为战场主操作按钮绑定双语战术悬停提示卡（视口自动防裁切，点击/离焦/摄影模式/弹窗自动隐藏） */
+  _bindBattleActionTooltips() {
+    if (typeof document === 'undefined') return;
+    const defs = [
+      { id: 'btn-wait',       key: 'W', tKey: 'btip.wait.t',   dKey: 'btip.wait.d' },
+      { id: 'btn-defend',     key: 'D', tKey: 'btip.defend.t', dKey: 'btip.defend.d' },
+      { id: 'btn-auto',       key: 'A', tKey: 'btip.auto.t',   dKey: 'btip.auto.d' },
+      { id: 'btn-speed',      key: 'F', tKey: 'btip.speed.t',  dKey: 'btip.speed.d' },
+      { id: 'btn-cam-preset', key: 'V', tKey: 'btip.cam.t',    dKey: 'btip.cam.d' },
+      { id: 'btn-threat-all', key: 'T', tKey: 'btip.threat.t', dKey: 'btip.threat.d' },
+      { id: 'btn-log-toggle', key: 'L', tKey: 'btip.log.t',    dKey: 'btip.log.d' },
+    ];
+    for (const def of defs) {
+      const btn = $(def.id);
+      if (!btn || btn.dataset.btipBound) continue;
+      btn.dataset.btipBound = '1';
+      btn.removeAttribute('title');
+      const show = () => {
+        if (document.body?.classList.contains('photo-mode') || this.isModalOpen()) return;
+        const rect = btn.getBoundingClientRect();
+        if (!rect || rect.width <= 0) return;
+        const title = i18nT(def.tKey, def.key);
+        const desc = i18nT(def.dKey, '');
+        const html = `<div class="tt-bat-act" data-btip="${def.id}">` +
+          `<div class="tt-bat-act-head"><span class="tt-bat-act-title">${title}</span><kbd class="tt-bat-act-key">${def.key}</kbd></div>` +
+          `<div class="tt-bat-act-desc">${desc}</div>` +
+        `</div>`;
+        this.showTooltip(rect.left + rect.width / 2 - 132, rect.top - 10, html);
+      };
+      const hide = () => this.hideTooltip();
+      btn.addEventListener('mouseenter', show);
+      btn.addEventListener('focus', show);
+      btn.addEventListener('mouseleave', hide);
+      btn.addEventListener('blur', hide);
+      btn.addEventListener('click', hide);
+    }
   }
 
   /** 刷新主界面入口按钮的实时跨模式进度提示（军衔成就 / 三部曲章节 / 试炼塔纪录） */
@@ -5041,10 +5080,19 @@ export class UI {
       if (!cv) return;
       const c = cv.getContext('2d');
       const s = SZ / MW;
-      // 优先调用 Wave 15/18/19 羊皮纸典藏制图渲染器（全量模式下展现海岸等深线、疆域国界、彩色矿脉宝石、罗盘玫瑰与黄铜准星）
-      const usedAtlas = (filter === 'all' && typeof minimap?.renderToCanvas === 'function')
-        ? !!minimap.renderToCanvas(cv, { showPath: true, showCompass: true, hoverTile })
-        : false;
+      const disc = new Set(state.discoveredRegions || ['royal_heartland']);
+      // 优先调用 Wave 15/18/19/25 羊皮纸典藏制图渲染器（传入 discoveredRegions 实现单一数据源疆域水印与 ??? 零重影！）
+      const atlasRes = (filter === 'all' && typeof minimap?.renderToCanvas === 'function')
+        ? minimap.renderToCanvas(cv, {
+            showPath: true,
+            showCompass: true,
+            hoverTile,
+            discoveredRegions: [...disc],
+            showRegionLabels: true,
+          })
+        : null;
+      const usedAtlas = !!atlasRes;
+      const suppressLegacyRegions = !!(atlasRes && (atlasRes.suppressLegacyRegionLabels || atlasRes.handlesRegionLabels));
       if (!usedAtlas) {
         for (let x = 0; x < MW; x++) for (let y = 0; y < MH; y++) {
           const ty = world.type[x][y];
@@ -5143,26 +5191,27 @@ export class UI {
         }
       }
 
-      // 经典古地图测绘疆域水印（已发现疆域显示优雅鎏金地名，未探索区域显示神秘 ???）
-      const disc = new Set(state.discoveredRegions || ['royal_heartland']);
-      const anchors = [
-        [0.24, 0.78], [0.50, 0.50], [0.24, 0.24], [0.76, 0.24], [0.76, 0.76],
-      ];
-      c.save();
-      c.font = 'bold 11px "Noto Sans SC", sans-serif';
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      for (const [fx, fy] of anchors) {
-        const rx = Math.floor(fx * MW), ry = Math.floor(fy * MH);
-        const reg = getRegionAt(rx, ry, state.scenario, MW, MH);
-        const label = disc.has(reg.id) ? reg.name : '???';
-        const px = fx * SZ, py = fy * SZ;
-        c.fillStyle = 'rgba(10,8,5,0.68)';
-        c.fillText(label, px + 1, py + 1);
-        c.fillStyle = disc.has(reg.id) ? 'rgba(255,244,210,0.88)' : 'rgba(180,170,150,0.45)';
-        c.fillText(label, px, py);
+      // 经典古地图测绘疆域水印（若 minimap.renderToCanvas 已通过单一数据源渲染疆域标签，则严格跳过旧叠加防止 ??? 重影）
+      if (!suppressLegacyRegions) {
+        const anchors = [
+          [0.24, 0.78], [0.50, 0.50], [0.24, 0.24], [0.76, 0.24], [0.76, 0.76],
+        ];
+        c.save();
+        c.font = 'bold 11px "Noto Sans SC", sans-serif';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        for (const [fx, fy] of anchors) {
+          const rx = Math.floor(fx * MW), ry = Math.floor(fy * MH);
+          const reg = getRegionAt(rx, ry, state.scenario, MW, MH);
+          const label = disc.has(reg.id) ? reg.name : '???';
+          const px = fx * SZ, py = fy * SZ;
+          c.fillStyle = 'rgba(10,8,5,0.68)';
+          c.fillText(label, px + 1, py + 1);
+          c.fillStyle = disc.has(reg.id) ? 'rgba(255,244,210,0.88)' : 'rgba(180,170,150,0.45)';
+          c.fillText(label, px, py);
+        }
+        c.restore();
       }
-      c.restore();
 
       // 滤波视图或无 renderToCanvas 时的黄铜测绘准星回退绘制（保证悬停任意滤镜都有精准十字标尺）
       if (hoverTile && !usedAtlas) {

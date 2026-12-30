@@ -457,6 +457,22 @@ const DICT = {
   'lv.mythicPerk':        { zh: '★ 传奇统帅终极属性突破', en: '★ Mythic Commander Ascension Bonus' },
   'lv.tier.new':          { zh: '未习得', en: 'New' },
   'lv.mastery':           { zh: '精通进阶', en: 'Mastery' },
+
+  // 第二十一轮 Wave 19 战场操作战术悬停提示
+  'btip.wait.t':          { zh: '等待回合', en: 'Wait Turn' },
+  'btip.wait.d':          { zh: '暂缓本部队行动至本回合末段，按速度逆序后手反制。', en: 'Defer turn to end of round in reverse SPD order for counter-play.' },
+  'btip.defend.t':        { zh: '坚盾防御', en: 'Defend Stance' },
+  'btip.defend.d':        { zh: '结束本回合行动，防御力临时 +25% 直到下次行动。', en: 'End turn with +25% DEF until this stack’s next action.' },
+  'btip.auto.t':          { zh: 'AI 自动指挥', en: 'Auto-Battle AI' },
+  'btip.auto.d':          { zh: '切换 AI 自动接管战术指挥，随时按 A 键无缝收回手动控制。', en: 'Toggle AI tactical autopilot; press A anytime to resume manual control.' },
+  'btip.speed.t':         { zh: '战斗动画倍速', en: 'Combat Speed' },
+  'btip.speed.d':         { zh: '在 1x / 2x / 3x 战斗动画倍速间循环切换。', en: 'Cycle battle animation speed between 1x, 2x, and 3x.' },
+  'btip.cam.t':           { zh: '战场镜头视角', en: 'Battle Camera' },
+  'btip.cam.d':           { zh: '循环切换标准战术、电影低空与高空全局三大视角。', en: 'Cycle Classic Isometric, Dramatic Low, and High Tactical cameras.' },
+  'btip.threat.t':        { zh: '敌军威胁范围', en: 'Enemy Threat Zones' },
+  'btip.threat.d':        { zh: '高亮展示全部敌军可移动与打击覆盖格，精准规避走位风险。', en: 'Highlight movement & strike zones for all enemy stacks on the grid.' },
+  'btip.log.t':           { zh: '战斗详尽日志', en: 'Combat Log' },
+  'btip.log.d':           { zh: '展开或收起战场交锋记录，支持按全部/交锋/法术快速筛选。', en: 'Toggle the categorized combat log (All / Combat / Magic).' },
 };
 
 const UNIT_EN = {
