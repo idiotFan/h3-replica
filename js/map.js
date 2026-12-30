@@ -2196,25 +2196,90 @@ export class WorldMap {
     flowerSpots.forEach(([x, y], idx) => { flowerTileOf[idx * 2] = x; flowerTileOf[idx * 2 + 1] = y; });
     this._veg = this._veg || [];
     this._veg.push({ meshes: [flower], tileOf: flowerTileOf, base: [flower.instanceMatrix.array.slice()] });   // 白色小点在黑区上极显眼
-    // 蝴蝶（草地飞舞，共享单份翅翼几何体零显存抖动）
+    // Wave 34：日间阳光草甸蝴蝶生态池（10 槽零分配，全复用预热共享 _butterflyWingGeo，仅于黎明/白昼在已探索草地/林间翩跹，绝不入水、绝不透雾；入暮/夜晚优雅归巢隐匿交棒林间萤火虫）
     this.butterflies = [];
-    this._butterflyWingGeo = new THREE.PlaneGeometry(0.13, 0.1);
-    this._butterflyWingGeo.userData.shared = true;
-    const bColors = [0xffe9f0, 0xffd76b, 0xc58aff, 0x9fd8ff];
-    for (let i = 0; i < 8; i++) {
+    this._butterflyPool = this.butterflies;
+    if (!this._butterflyWingGeo) {
+      this._butterflyWingGeo = new THREE.PlaneGeometry(0.18, 0.135);
+      this._butterflyWingGeo.userData.shared = true;
+    }
+    const bColors = [0xfff3b0, 0xffd76b, 0xffc8dd, 0xbde0fe, 0xd8b4fe];
+    const isMeadowTile = (tx, ty) => {
+      if (!this.inBounds(tx, ty)) return false;
+      if (this.type[tx][ty] !== 'grass' && this.type[tx][ty] !== 'forest') return false;
+      if (this.castlePos && Math.hypot(tx - this.castlePos.x, ty - this.castlePos.y) < 2.2) return false;
+      if (this.enemyCastlePos && Math.hypot(tx - this.enemyCastlePos.x, ty - this.enemyCastlePos.y) < 2.2) return false;
+      if (this.bossPos && Math.hypot(tx - this.bossPos.x, ty - this.bossPos.y) < 2.0) return false;
+      return true;
+    };
+    const isSafeMeadowOrbit = (cxW, czW, r) => {
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        const tx = Math.floor((cxW + Math.cos(a) * r) / TILE + MW / 2);
+        const ty = Math.floor((czW + Math.sin(a) * r) / TILE + MH / 2);
+        if (!isMeadowTile(tx, ty)) return false;
+      }
+      return true;
+    };
+    const meadowSpots = [];
+    // 优先在玩家初始王室河谷开阔花草甸（距主城 3..7 格，严避城堡塔楼）精选 3 处，确保开局白昼即见蝶舞生机
+    if (this.castlePos) {
+      for (let rStep = 3; rStep <= 7 && meadowSpots.length < 3; rStep++) {
+        for (let dx = -rStep; dx <= rStep && meadowSpots.length < 3; dx++) {
+          for (let dy = -rStep; dy <= rStep && meadowSpots.length < 3; dy++) {
+            if (Math.abs(dx) !== rStep && Math.abs(dy) !== rStep) continue;
+            const tx = this.castlePos.x + dx, ty = this.castlePos.y + dy;
+            if (!isMeadowTile(tx, ty)) continue;
+            const w = this.tileWorld(tx, ty);
+            const r = 1.15 + (meadowSpots.length % 2) * 0.25;
+            if (!isSafeMeadowOrbit(w.x, w.z, r)) continue;
+            if (meadowSpots.some(s => Math.hypot(s.cx - w.x, s.cz - w.z) < 2.8)) continue;
+            meadowSpots.push({ tx, ty, cx: w.x, cz: w.z, baseY: w.y, r });
+          }
+        }
+      }
+    }
+    // 其余 7 处分布于全岛内陆草甸与林间空地（严格校验圆周全落草地/林地 -> waterButterflyLeak=0）
+    for (let tries = 0; tries < 240 && meadowSpots.length < 10; tries++) {
+      const tx = randInt(3, MW - 4), ty = randInt(3, MH - 4);
+      if (!isMeadowTile(tx, ty)) continue;
+      const w = this.tileWorld(tx, ty);
+      const r = rand(1.05, 1.65);
+      if (!isSafeMeadowOrbit(w.x, w.z, r)) continue;
+      if (meadowSpots.some(s => Math.hypot(s.cx - w.x, s.cz - w.z) < 3.6)) continue;
+      meadowSpots.push({ tx, ty, cx: w.x, cz: w.z, baseY: w.y, r });
+    }
+    while (meadowSpots.length < 10 && meadowSpots.length > 0) {
+      const base = meadowSpots[meadowSpots.length % meadowSpots.length];
+      meadowSpots.push({ ...base, r: Math.max(0.85, base.r * 0.85) });
+    }
+    for (let i = 0; i < meadowSpots.length; i++) {
+      const sp = meadowSpots[i];
       const g = new THREE.Group();
-      const mat = new THREE.MeshLambertMaterial({ color: choice(bColors), side: THREE.DoubleSide });
+      const mat = new THREE.MeshLambertMaterial({
+        color: bColors[i % bColors.length],
+        emissive: bColors[i % bColors.length],
+        emissiveIntensity: 0.22,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.94,
+        depthWrite: false,
+      });
       const w1 = new THREE.Mesh(this._butterflyWingGeo, mat);
       const w2 = new THREE.Mesh(this._butterflyWingGeo, mat);
-      w1.position.x = -0.06; w2.position.x = 0.06;
+      w1.position.x = -0.085; w2.position.x = 0.085;
+      w1.castShadow = w2.castShadow = false;
+      w1.receiveShadow = w2.receiveShadow = false;
       g.add(w1, w2);
-      // 随机选一块草地做活动中心
-      let bx = 0, bz = 0;
-      for (let tries = 0; tries < 40; tries++) {
-        const x = randInt(2, MW - 3), y = randInt(2, MH - 3);
-        if (this.type[x][y] === 'grass') { const w = this.tileWorld(x, y); bx = w.x; bz = w.z; break; }
-      }
-      g.userData = { w1, w2, cx: bx, cz: bz, r: rand(2, 5), ph: rand(0, Math.PI * 2), sp: rand(0.35, 0.7), h: rand(1, 2.2) };
+      g.userData = {
+        w1, w2, mat,
+        tx: sp.tx, ty: sp.ty,
+        cx: sp.cx, cz: sp.cz,
+        r: sp.r,
+        ph: rand(0, Math.PI * 2),
+        sp: rand(0.42, 0.72),
+        h: sp.baseY + rand(0.85, 1.65),
+      };
       this.scene.add(g);
       this.butterflies.push(g);
     }
@@ -3325,12 +3390,6 @@ export class WorldMap {
   _initCapturePool() {
     this._capturePool = [];
     this._captureCursor = 0;
-    this._portalRipplePool = [];
-    this._portalRippleCursor = 0;
-    this._lastPortalRippleAt = null;
-    this._pickupSparklePool = [];
-    this._pickupSparkleCursor = 0;
-    this._lastPickupSparkleAt = null;
     if (!this._readyRingGeo || !this._heroBurstRingInnerGeo || !this._heroBurstBeamGeo || !this._sparkleDiscGeo) {
       this._prewarmSharedEffectGeos();
     }
@@ -8774,8 +8833,22 @@ export class WorldMap {
 
   addObject(kind, x, y, data) {
     let mesh, labelText = '', labelY = 2.2, labelColor = '#fff4d6', labelBorder = 'rgba(218,179,90,0.85)';
-    if (kind === 'castle') { mesh = createCastle('player', data.upgrades || {}); labelText = data.name || '王国城堡'; labelY = this._castleLabelY(data.upgrades || {}); labelColor = '#a8d4ff'; labelBorder = 'rgba(79,159,255,0.9)'; }
-    else if (kind === 'enemyCastle') { mesh = createCastle('enemy', { citadel: true }); labelText = data.name || '敌方城堡'; labelY = 6.1; labelColor = '#ffaca0'; labelBorder = 'rgba(239,68,68,0.9)'; }
+    if (kind === 'castle') {
+      mesh = createCastle('player', data.upgrades || {});
+      this._attachCastleTerritoryAura(mesh, 'player');
+      labelText = data.name || '王国城堡';
+      labelY = this._castleLabelY(data.upgrades || {});
+      labelColor = '#a8d4ff';
+      labelBorder = 'rgba(79,159,255,0.9)';
+    }
+    else if (kind === 'enemyCastle') {
+      mesh = createCastle('enemy', { citadel: true });
+      this._attachCastleTerritoryAura(mesh, 'enemy');
+      labelText = data.name || '敌方城堡';
+      labelY = 6.1;
+      labelColor = '#ffaca0';
+      labelBorder = 'rgba(239,68,68,0.9)';
+    }
     else if (kind === 'mine') {
       mesh = createMine(data.mine);
       labelText = MINES[data.mine].name;
@@ -9024,18 +9097,100 @@ export class WorldMap {
     return obj;
   }
 
-  /** 攻陷敌方城堡后将其收复为我方皇家蓝色前线要塞（每日进贡 +500 金且支持前线招兵！） */
-  captureEnemyCastle(obj) {
+  /** Wave 34：为城堡挂载共享几何体阵营领土地面光环（玩家皇家蔚蓝 / 敌方绯红余烬，100% 复用预热 _readyRingGeo -> +0/+0 GPU，随城堡迷雾自动隐匿） */
+  _attachCastleTerritoryAura(mesh, faction = 'player') {
+    if (!mesh || mesh.userData.territoryAura) return;
+    if (!this._readyRingGeo) this._prewarmSharedEffectGeos();
+    const isEnemy = faction === 'enemy';
+    const mat = new THREE.MeshBasicMaterial({
+      color: isEnemy ? 0xef4444 : 0x38bdf8,
+      transparent: true,
+      opacity: isEnemy ? 0.34 : 0.36,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const ring = new THREE.Mesh(this._readyRingGeo, mat);
+    ring.position.y = 0.09;
+    ring.scale.setScalar(2.38);
+    ring.receiveShadow = false;
+    ring.renderOrder = 3;
+    ring.userData.faction = faction;
+    mesh.add(ring);
+    mesh.userData.territoryAura = ring;
+  }
+
+  /** Wave 34：攻陷敌方城堡后瞬时无缝收复为我方皇家蓝色前线要塞（同步翻转领土光环、旗帜、夜间火星赤红->暖金、烟囱青烟、lampMats 与小地图/战略沙盘阵营归属 -> 精确 +0/+0 GPU） */
+  captureEnemyCastle(obj, { silent = false } = {}) {
     if (!obj || obj.kind !== 'enemyCastle') return null;
     const { x, y } = obj;
     const oldName = obj.data?.name || '暗影要塞';
+    // 1) 清理旧敌堡残留的夜间灯火材质引用，防止 lampMats 悬挂已销毁材质
+    if (obj.mesh && this.lampMats?.length) {
+      const oldMats = new Set();
+      obj.mesh.traverse(o => { if (o.userData?.lamp && o.material) oldMats.add(o.material); });
+      if (oldMats.size) this.lampMats = this.lampMats.filter(m => !oldMats.has(m));
+    }
     this.removeObject(obj);
+    // 2) 重建我方皇家蓝前线要塞（自动挂载皇家蓝阵营旗帜与领土光环）
     const captured = this.addObject('castle', x, y, {
       captured: true,
       name: `光复 · ${oldName}`,
       upgrades: { citadel: true },
     });
+    // 3) 零分配原地翻转该城堡的夜间壁炉火星发射器与火星槽色彩（赤红 0xff4d6d -> 皇家暖金 0xffc857）
+    if (this._castleSparkEmitters && this._castleSparkPool) {
+      const w = this.tileWorld(x, y);
+      for (let ei = 0; ei < this._castleSparkEmitters.length; ei++) {
+        const em = this._castleSparkEmitters[ei];
+        if (em.tx === x && em.ty === y && em.kind === 'enemy') {
+          em.kind = 'player';
+          em.obj = captured;
+          em.x = w.x + 0.72;
+          em.y = w.y + 3.48;
+          em.z = w.z - 0.34;
+          em.riseH = 2.35;
+          for (let si = 0; si < this._castleSparkPool.length; si++) {
+            const sp = this._castleSparkPool[si];
+            if (sp.emIdx === ei && sp.mat) sp.mat.color.setHex(0xffc857);
+          }
+        }
+      }
+    }
+    // 4) 零分配原地翻转该城堡烟囱炊烟色泽（暗影灰烟 -> 温暖皇家壁炉象牙炊烟）
+    if (this._smokeEmitters && this._smokePoints) {
+      const cAttr = this._smokePoints.geometry?.attributes?.aColor;
+      const meta = this._smokePoints.userData?.meta;
+      let dirtySmoke = false;
+      for (let ei = 0; ei < this._smokeEmitters.length; ei++) {
+        const em = this._smokeEmitters[ei];
+        if (em.tx === x && em.ty === y && em.kind === 'enemyCastle') {
+          em.kind = 'castle';
+          em.r = 0.95; em.g = 0.92; em.b = 0.88;
+          em.riseH = 2.55;
+          if (cAttr && meta) {
+            for (let pi = 0; pi < meta.length; pi++) {
+              if (meta[pi].emIdx === ei) {
+                cAttr.array[pi * 3] = em.r;
+                cAttr.array[pi * 3 + 1] = em.g;
+                cAttr.array[pi * 3 + 2] = em.b;
+              }
+            }
+            dirtySmoke = true;
+          }
+        }
+      }
+      if (dirtySmoke && cAttr) cAttr.needsUpdate = true;
+    }
     this.updateFog();
+    this.updateDayNight(true);
+    if (!silent) {
+      this.spawnCaptureRing(x, y, 0x38bdf8);
+      this.spawnCelebrationBurst(x, y, null, 'victory');
+    }
     return captured;
   }
 
@@ -9046,6 +9201,7 @@ export class WorldMap {
     castle.data.upgrades = { ...upgrades };
     const old = castle.mesh;
     const neu = createCastle('player', castle.data.upgrades);
+    this._attachCastleTerritoryAura(neu, 'player');
     neu.position.copy(old.position);
     neu.userData.tile = old.userData.tile;
     const oldMats = new Set();
@@ -9800,6 +9956,8 @@ export class WorldMap {
     this._pickupSparklePool = [];
     this._pickupSparkleCursor = 0;
     this._lastPickupSparkleAt = null;
+    this._butterflyPool = null;
+    this.butterflies = null;
     this._prewarmGroup = null;
     this._hawkBodyMat = null;
     this._hawkWingMat = null;
@@ -11850,19 +12008,34 @@ export class WorldMap {
       const ty = Math.floor(wz / TILE + MH / 2);
       return this.inBounds(tx, ty) && !!(this.explored[tx] && this.explored[tx][ty]);
     };
+    // Wave 34：日间阳光草甸蝴蝶（黎明/正午于已探索草地/林间翩跹；黄昏优雅低飞渐隐归巢，入夜严格隐匿交棒林间萤火虫；严守 waterButterflyLeak=0 & fogLeak=0）
     if (this.butterflies) {
+      const dgB = clamp(this._duskGlow ?? 0, 0, 1);
+      const dayFade = dgB <= 0.12 ? 1.0 : clamp(1.0 - (dgB - 0.12) / 0.28, 0, 1);
       for (const b of this.butterflies) {
+        if (dayFade <= 0.02) {
+          b.visible = false;
+          continue;
+        }
         const u = b.userData;
         const a = this.time * u.sp + u.ph;
         const bx = u.cx + Math.cos(a) * u.r;
         const bz = u.cz + Math.sin(a) * u.r;
-        b.visible = isExploredWorld(bx, bz);
+        const tx = Math.floor(bx / TILE + MW / 2);
+        const ty = Math.floor(bz / TILE + MH / 2);
+        const tileT = this.inBounds(tx, ty) ? this.type[tx][ty] : 'water';
+        const onMeadow = tileT === 'grass' || tileT === 'forest';
+        const expl = this.showcaseMode || !this.explored || !!(this.explored[tx]?.[ty]);
+        b.visible = onMeadow && expl;
         if (!b.visible) continue;
-        b.position.set(bx, u.h + Math.sin(this.time * 2 + u.ph) * 0.35, bz);
+        // 黄昏临近归巢时优雅轻降贴近草花
+        const roostDip = (1.0 - dayFade) * 0.48;
+        b.position.set(bx, u.h - roostDip + Math.sin(this.time * 2.4 + u.ph) * 0.28, bz);
         b.rotation.y = -a + Math.PI / 2;
-        const flap = Math.sin(this.time * 16 + u.ph) * 0.7;
-        u.w1.rotation.y = 0.5 + flap;
-        u.w2.rotation.y = -0.5 - flap;
+        const flap = Math.sin(this.time * 18.0 + u.ph) * 0.72;
+        u.w1.rotation.y = 0.48 + flap;
+        u.w2.rotation.y = -0.48 - flap;
+        if (u.mat) u.mat.opacity = 0.94 * dayFade;
       }
     }
     if (this.birds) {
@@ -12659,6 +12832,12 @@ export class WorldMap {
         }
         if (o.mesh.userData.garrisonBanner?.userData?.cloth) {
           o.mesh.userData.garrisonBanner.userData.cloth.rotation.y = (Math.sin(cp * 1.25 + 0.5) * 0.30 + Math.sin(cp * 2.5) * 0.08) * windGust;
+        }
+        if (o.mesh.userData.territoryAura) {
+          const ta = o.mesh.userData.territoryAura;
+          const ts = 0.5 + 0.5 * Math.sin(this.time * 1.65 + o.x * 0.5 + o.y * 0.4);
+          ta.scale.setScalar(2.34 + ts * 0.09);
+          ta.material.opacity = (ta.userData.faction === 'enemy' ? 0.26 : 0.28) + ts * 0.14;
         }
         if (o.mesh.userData.smokePuffs) {
           for (const puff of o.mesh.userData.smokePuffs) {
