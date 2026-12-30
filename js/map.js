@@ -1212,6 +1212,10 @@ export class WorldMap {
     this._mineHearthMat = null;      // Wave 40：资源矿场黄昏/夜间熔炉暖光与金脉微尘共享着色器材质（100% _veg）
     this._mineHearthMesh = null;
     this._mineHearthCount = 0;
+    this._obeliskMoteMat = null;     // Wave 41：远古方尖碑升腾奥术银青/访后金青双态微尘共享着色器（100% _veg）
+    this._obeliskMoteMesh = null;
+    this._obeliskMoteIdx = null;
+    this._castleHearthBreath = 0;    // Wave 41：主城/敌堡黄昏与夜间庄严慢呼吸炉火暖晕强度 (0..1)
     this._hoverTargetCol = new THREE.Color(0x4ade80);
     this._hoverTargetAccent = new THREE.Color(0xfde68a);
     this._hoverTargetPulse = 4.4;
@@ -1345,6 +1349,7 @@ export class WorldMap {
     this.buildDragonMagmaFissures();
     this.buildHarborLanternReflections();
     this.buildMineHearthShimmers();
+    this.buildObeliskMoteHalos();
     // 夜间城堡暖金灯火点光源（新局与读档均生效，日间强度为 0 零消耗，入夜点亮城门与庭院）
     if (this.castlePos) {
       const cwL = this.tileWorld(this.castlePos.x, this.castlePos.y);
@@ -1766,9 +1771,18 @@ export class WorldMap {
       }
     }
     if (this.castleNightLight) {
-      this.castleNightLight.intensity = duskGlow > 0.08
-        ? duskGlow * (2.45 + Math.sin(this.time * 3.8) * 0.28)
-        : 0;
+      // Wave 41：主城与敌堡庄严慢呼吸炉火暖光（~10s 悠缓宏阔周期，与街头提灯急促烛火鲜明区分，零对象分配）
+      const slowWave = 0.5 + 0.36 * Math.sin(this.time * 0.62) + 0.14 * Math.sin(this.time * 1.18 + 0.8);
+      this._castleHearthBreath = duskGlow > 0.04 ? +(duskGlow * slowWave).toFixed(3) : 0;
+      if (duskGlow > 0.08) {
+        this.castleNightLight.intensity = duskGlow * (2.25 + slowWave * 0.68);
+        cA.setHex(0xffa844); cB.setHex(0xffd27a);
+        this.castleNightLight.color.copy(cA).lerp(cB, slowWave);
+      } else {
+        this.castleNightLight.intensity = 0;
+      }
+    } else {
+      this._castleHearthBreath = 0;
     }
     if (this.bossLairLight && this.bossPos) {
       if (this._bossKeyX !== this.bossPos.x || this._bossKeyY !== this.bossPos.y) {
@@ -9207,6 +9221,231 @@ export class WorldMap {
     });
   }
 
+  /** Wave 41：远古方尖碑升腾神圣微尘共鸣环（100% 复用预热共享 _sparkleDiscGeo 且全注册进 _veg -> +0/+0 GPU，零透雾；未参悟呈清冷奥术银青 0x9ee8ff，参悟后原地翻转暖金翡翠和谐 0xffe268） */
+  buildObeliskMoteHalos() {
+    this._veg = this._veg || [];
+    this._obeliskMoteMesh = null;
+    this._obeliskMoteMat = null;
+    this._obeliskMoteIdx = new Map();
+    const obs = [];
+    for (const o of this.objects.values()) {
+      if (o.kind === 'landmark' && o.data?.landmark === 'obelisk') {
+        obs.push(o);
+      }
+    }
+    if (!obs.length) return;
+    if (!this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+
+    const nInst = obs.length * 2; // 每座方尖碑：底座神圣符晕 + 碑身中上段升腾微尘环（均归属方尖碑陆格 _veg）
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      uniforms: {
+        uTime: { value: 0 },
+      },
+      vertexShader: /* glsl */`
+        uniform float uTime;
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vPhase;
+        varying float vLayer;
+        varying vec3 vCol;
+        void main() {
+          vUv = uv;
+          #ifdef USE_INSTANCING
+            float instScale = length(instanceMatrix[0].xyz);
+            vAlive = step(0.001, instScale);
+            vec3 orig = instanceMatrix[3].xyz;
+            vPhase = fract(sin(dot(orig.xz, vec2(37.7, 83.9))) * 43758.5453) * 6.28318;
+            vLayer = step(0.65, fract(orig.y * 0.5 + 0.1));
+            #ifdef USE_INSTANCING_COLOR
+              vCol = instanceColor;
+            #else
+              vCol = vec3(0.62, 0.91, 1.0);
+            #endif
+            float lift = sin(uTime * 1.45 + vPhase) * 0.14 * vLayer;
+            vec3 p = vec3(position.x, position.y + lift, position.z);
+            gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0);
+          #else
+            vAlive = 1.0;
+            vPhase = 0.0;
+            vLayer = 0.0;
+            vCol = vec3(0.62, 0.91, 1.0);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          #endif
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uTime;
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vPhase;
+        varying float vLayer;
+        varying vec3 vCol;
+        void main() {
+          if (vAlive < 0.5) discard;
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r = length(p);
+          if (r >= 1.0) discard;
+          float isVisited = smoothstep(0.75, 0.92, vCol.r);
+          float ring = exp(-pow((r - mix(0.64, 0.52, vLayer)) / 0.14, 2.0)) * 0.52;
+          float motes = 0.0;
+          for (int i = 0; i < 6; i++) {
+            float fi = float(i);
+            float dir = mix(1.0, -1.0, vLayer);
+            float ang = uTime * (0.72 + fi * 0.09) * dir + vPhase + fi * 1.0472;
+            float rad = 0.34 + 0.38 * fract(uTime * 0.22 + fi * 0.1667 + vPhase * 0.12);
+            vec2 mp = vec2(cos(ang), sin(ang)) * rad;
+            float d2 = dot(p - mp, p - mp);
+            float tw = 0.58 + 0.42 * sin(uTime * 4.6 + vPhase + fi * 1.7);
+            motes += exp(-d2 * 130.0) * tw * 0.92;
+          }
+          float rimFade = smoothstep(1.0, 0.22, r);
+          float pulse = 0.80 + 0.20 * sin(uTime * 2.1 + vPhase);
+          float alpha = clamp((ring * 0.55 + motes) * rimFade * pulse * mix(0.54, 0.72, isVisited), 0.0, 0.74);
+          if (alpha <= 0.008) discard;
+          vec3 unvisSilver = vec3(0.72, 0.94, 1.00);
+          vec3 visTurq = vec3(0.24, 0.90, 0.82);
+          vec3 visGold = vec3(1.00, 0.89, 0.42);
+          vec3 harmony = mix(visTurq, visGold, clamp(0.45 + 0.55 * sin(uTime * 1.6 + vPhase + r * 3.5), 0.0, 1.0));
+          vec3 col = mix(mix(vCol, unvisSilver, clamp(motes, 0.0, 1.0)), harmony, isVisited);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+    mat.userData.obeliskMoteResonance = true;
+    const mesh = new THREE.InstancedMesh(this._sparkleDiscGeo, mat, nInst);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 4;
+    const dummy = new THREE.Object3D();
+    const colTmp = new THREE.Color();
+    const oTileOf = new Int32Array(nInst * 2);
+    obs.forEach((o, oi) => {
+      const w = this.tileWorld(o.x, o.y);
+      const isVis = !!(o.data?.visited || o.data?.cleared || o.data?.claimed);
+      const hex = isVis ? 0xffe268 : 0x9ee8ff;
+      colTmp.setHex(hex);
+      const i0 = oi * 2;
+      const i1 = oi * 2 + 1;
+      // 实例 0：地面符文微尘环
+      dummy.position.set(w.x, w.y + 0.09, w.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(1.38);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i0, dummy.matrix);
+      mesh.setColorAt(i0, colTmp);
+      oTileOf[i0 * 2] = o.x; oTileOf[i0 * 2 + 1] = o.y;
+      // 实例 1：碑身上段升腾神圣微尘环
+      dummy.position.set(w.x, w.y + 1.05, w.z);
+      dummy.rotation.set(0.22, oi * 1.1, 0);
+      dummy.scale.setScalar(1.08);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i1, dummy.matrix);
+      mesh.setColorAt(i1, colTmp);
+      oTileOf[i1 * 2] = o.x; oTileOf[i1 * 2 + 1] = o.y;
+      this._obeliskMoteIdx.set(key(o.x, o.y), { i0, i1, visited: isVis });
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    this.scene.add(mesh);
+    this._obeliskMoteMesh = mesh;
+    this._obeliskMoteMat = mat;
+    this._veg.push({
+      meshes: [mesh],
+      tileOf: oTileOf,
+      base: [mesh.instanceMatrix.array.slice()],
+    });
+  }
+
+  /** Wave 41：原地翻转已参悟方尖碑的升腾微尘色彩（奥术银青 0x9ee8ff -> 暖金翡翠和谐 0xffe268，零 GPU 分配） */
+  _syncObeliskMoteColor(obj) {
+    if (!obj || !this._obeliskMoteMesh || !this._obeliskMoteIdx) return false;
+    const entry = this._obeliskMoteIdx.get(key(obj.x, obj.y));
+    if (!entry) return false;
+    const isVis = !!(obj.data?.visited || obj.data?.cleared || obj.data?.claimed || obj.mesh?.userData?._markedVisited);
+    entry.visited = isVis;
+    this._cA.setHex(isVis ? 0xffe268 : 0x9ee8ff);
+    this._obeliskMoteMesh.setColorAt(entry.i0, this._cA);
+    this._obeliskMoteMesh.setColorAt(entry.i1, this._cA);
+    if (this._obeliskMoteMesh.instanceColor) this._obeliskMoteMesh.instanceColor.needsUpdate = true;
+    return true;
+  }
+
+  /** Wave 41：为显影的圣杯埋藏点挂载帝国鎏金升腾神圣微尘双环（复用预热共享 _sparkleDiscGeo -> +0/+0 GPU，随 obj.mesh 迷雾严守零泄漏） */
+  _attachGrailSacredMotes(mesh) {
+    if (!mesh || mesh.userData.grailSacredMotes) return;
+    if (!this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      uniforms: {
+        uTime: { value: this.time || 0 },
+      },
+      vertexShader: /* glsl */`
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uTime;
+        varying vec2 vUv;
+        void main() {
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r = length(p);
+          if (r >= 1.0) discard;
+          float ang = atan(p.y, p.x);
+          float rays = 0.55 + 0.45 * cos(ang * 8.0 - uTime * 1.15);
+          float halo = exp(-r * r * 3.2) * (0.48 + 0.24 * rays);
+          float ring = exp(-pow((r - 0.62) / 0.10, 2.0)) * 0.56;
+          float motes = 0.0;
+          for (int i = 0; i < 6; i++) {
+            float fi = float(i);
+            float ma = uTime * (0.85 + fi * 0.11) + fi * 1.0472;
+            float mr = 0.24 + 0.48 * fract(uTime * 0.28 + fi * 0.1667);
+            vec2 mp = vec2(cos(ma), sin(ma)) * mr;
+            float d2 = dot(p - mp, p - mp);
+            motes += exp(-d2 * 135.0) * (0.65 + 0.35 * sin(uTime * 5.4 + fi * 2.0));
+          }
+          float rimFade = smoothstep(1.0, 0.18, r);
+          float alpha = clamp((halo + ring + motes) * rimFade * 0.78, 0.0, 0.84);
+          if (alpha <= 0.008) discard;
+          vec3 gold = vec3(1.00, 0.86, 0.30);
+          vec3 ivory = vec3(1.00, 0.98, 0.82);
+          gl_FragColor = vec4(mix(gold, ivory, clamp(motes * 0.8 + halo * 0.35, 0.0, 1.0)), alpha);
+        }
+      `,
+    });
+    const baseDisc = new THREE.Mesh(this._sparkleDiscGeo, mat);
+    baseDisc.position.y = 0.095;
+    baseDisc.scale.setScalar(1.68);
+    baseDisc.receiveShadow = false;
+    baseDisc.renderOrder = 4;
+    const upperDisc = new THREE.Mesh(this._sparkleDiscGeo, mat);
+    upperDisc.position.y = 0.96;
+    upperDisc.rotation.x = 0.24;
+    upperDisc.scale.setScalar(1.22);
+    upperDisc.receiveShadow = false;
+    upperDisc.renderOrder = 5;
+    mesh.add(baseDisc, upperDisc);
+    mesh.userData.grailSacredMotes = { mat, baseDisc, upperDisc };
+  }
+
   // ---------- 对象放置 ----------
   reachableSet() {
     // 从起点 BFS（忽略对象，只看地形）
@@ -9615,6 +9854,9 @@ export class WorldMap {
         const ready = !(data.visited || data.cleared || data.claimed);
         this._attachLandmarkReadyRing(mesh, ready, lk);
       }
+      if (lk === 'grail_site') {
+        this._attachGrailSacredMotes(mesh);
+      }
       // Wave 13：海岸灯塔/瞭望塔黄昏与夜间旋转柔光灯束增强（零额外贴图，全部挂于灯塔节点下随迷雾严格显隐）
       if ((lk === 'lighthouse' || lk === 'tower') && mesh.userData.beaconSpin) {
         const hub = mesh.userData.beaconSpin;
@@ -9818,6 +10060,32 @@ export class WorldMap {
     ring.userData.faction = faction;
     mesh.add(ring);
     mesh.userData.territoryAura = ring;
+
+    // Wave 41：城堡黄昏/夜间庄严慢呼吸炉火暖晕（正午严守隐藏零影响，复用预热共享 _sparkleDiscGeo + makeSoftParticleTexture -> +0/+0 GPU）
+    if (!this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+    const hearthMat = new THREE.MeshBasicMaterial({
+      map: makeSoftParticleTexture(),
+      color: isEnemy ? 0xf43f5e : 0xffc462,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthTest: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const hearth = new THREE.Mesh(this._sparkleDiscGeo, hearthMat);
+    hearth.position.y = 0.082;
+    hearth.scale.setScalar(3.15);
+    hearth.receiveShadow = false;
+    hearth.castShadow = false;
+    hearth.renderOrder = 3;
+    hearth.visible = false;
+    hearth.userData.faction = faction;
+    mesh.add(hearth);
+    mesh.userData.hearthHalo = hearth;
   }
 
   /** Wave 34：攻陷敌方城堡后瞬时无缝收复为我方皇家蓝色前线要塞（同步翻转领土光环、旗帜、夜间火星赤红->暖金、烟囱青烟、lampMats 与小地图/战略沙盘阵营归属 -> 精确 +0/+0 GPU） */
@@ -10320,6 +10588,7 @@ export class WorldMap {
     }
     if (obj.data?.landmark === 'obelisk') {
       this._attachObeliskResonance(obj);
+      this._syncObeliskMoteColor(obj);
     }
     if (!silent) {
       const capCol = obj.data?.landmark === 'obelisk' ? 0x38bdf8 : 0xfde047;
@@ -10594,6 +10863,10 @@ export class WorldMap {
     this._mineHearthMat = null;
     this._mineHearthMesh = null;
     this._mineHearthCount = 0;
+    this._obeliskMoteMat = null;
+    this._obeliskMoteMesh = null;
+    this._obeliskMoteIdx = null;
+    this._castleHearthBreath = 0;
     this._frontierWaystones = null;
     this._waystoneCrystalMats = null;
     this._waystoneHaloMat = null;
@@ -12668,6 +12941,28 @@ export class WorldMap {
       this._mineHearthMat.uniforms.uTime.value = this.time;
       this._mineHearthMat.uniforms.uDuskGlow.value = clamp(this._duskGlow ?? 0, 0, 1);
     }
+    if (this._obeliskMoteMat?.uniforms?.uTime) {
+      this._obeliskMoteMat.uniforms.uTime.value = this.time;
+    }
+    if (this.castleNightLight) {
+      const dgL = clamp(this._duskGlow ?? 0, 0, 1);
+      if (dgL > 0.04) {
+        const slowWave = 0.5 + 0.36 * Math.sin(this.time * 0.62) + 0.14 * Math.sin(this.time * 1.18 + 0.8);
+        this._castleHearthBreath = +(dgL * slowWave).toFixed(3);
+        if (dgL > 0.08) {
+          this.castleNightLight.intensity = dgL * (2.25 + slowWave * 0.68);
+          this._cA.setHex(0xffa844); this._cB.setHex(0xffd27a);
+          this.castleNightLight.color.copy(this._cA).lerp(this._cB, slowWave);
+        } else {
+          this.castleNightLight.intensity = 0;
+        }
+      } else {
+        this._castleHearthBreath = 0;
+        this.castleNightLight.intensity = 0;
+      }
+    } else {
+      this._castleHearthBreath = 0;
+    }
     if (this._harborBoatMeta) {
       const { vegGroup, items } = this._harborBoatMeta;
       const hidden = vegGroup.hidden;
@@ -13712,6 +14007,18 @@ export class WorldMap {
           ta.scale.setScalar(2.34 + ts * 0.09);
           ta.material.opacity = (ta.userData.faction === 'enemy' ? 0.26 : 0.28) + ts * 0.14;
         }
+        // Wave 41：黄昏/夜间城堡庄严慢呼吸炉火地光晕（正午严格隐藏，零每帧分配）
+        if (o.mesh.userData.hearthHalo) {
+          const hh = o.mesh.userData.hearthHalo;
+          const dgC = clamp(this._duskGlow ?? 0, 0, 1);
+          const showHearth = dgC > 0.04;
+          hh.visible = showHearth;
+          if (showHearth) {
+            const slowB = 0.5 + 0.36 * Math.sin(this.time * 0.62 + o.x * 0.4) + 0.14 * Math.sin(this.time * 1.18 + o.y * 0.5);
+            hh.scale.setScalar(3.05 + slowB * 0.34);
+            hh.material.opacity = clamp(dgC * (0.26 + slowB * 0.22), 0, 0.52);
+          }
+        }
         if (o.mesh.userData.smokePuffs) {
           for (const puff of o.mesh.userData.smokePuffs) {
             const p = (this.time * 0.28 + puff.userData.phase) % 1;
@@ -13765,6 +14072,12 @@ export class WorldMap {
           o.mesh.userData.grailHalo.rotation.z += dt * 0.9;
           o.mesh.userData.grailHalo.rotation.x = Math.PI / 2 + Math.sin(this.time * 1.5) * 0.14;
         }
+        if (o.mesh.userData.grailSacredMotes && o.mesh.visible) {
+          const gm = o.mesh.userData.grailSacredMotes;
+          gm.mat.uniforms.uTime.value = this.time;
+          gm.upperDisc.position.y = 0.96 + Math.sin(this.time * 1.4) * 0.18;
+          gm.upperDisc.rotation.y = this.time * 0.35;
+        }
         if (o.mesh.userData.spinner) o.mesh.userData.spinner.rotation.z -= dt * 1.4;
         if (o.mesh.userData.beaconSpin && o.mesh.visible) {
           const spinSpd = o.data?.landmark === 'lighthouse' ? 0.78 : 0.95;
@@ -13791,6 +14104,7 @@ export class WorldMap {
         // 若方尖碑已被置为 visited/cleared（含读档或外部标记）则自动挂载共享零增量共鸣光幕与基座脉冲环
         if (o.kind === 'landmark' && o.data?.landmark === 'obelisk' && (o.data.visited || o.data.cleared || o.data.claimed) && !o.mesh.userData.obeliskResonance) {
           this._attachObeliskResonance(o);
+          this._syncObeliskMoteColor(o);
         }
         if (o.mesh.visible && o.mesh.userData.obeliskResonance) {
           const res = o.mesh.userData.obeliskResonance;

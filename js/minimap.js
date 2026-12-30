@@ -314,6 +314,21 @@ export function getTileTelemetry(world, gx, gy, { revealAll = false } = {}) {
     }
   }
 
+  // Wave 41：严守战争迷雾的活跃英雄至目标可通行已探索陆格预估距离与行军天数（水域/高山/未探索黑雾严格返回 null，零透雾）
+  let estDist = null;
+  let estDays = null;
+  if (explored && !isWaterTile && rawTerrain !== 'mountain' && world.hero && Number.isFinite(world.hero.x) && Number.isFinite(world.hero.y)) {
+    const rawD = Math.hypot(x - world.hero.x, y - world.hero.y);
+    estDist = rawD < 0.001 ? 0 : Math.max(1, Math.round(rawD));
+    if (estDist === 0) {
+      estDays = 0;
+    } else {
+      const remMp = Math.max(0, world.hero.movePoints ?? 10);
+      const dayMp = Math.max(1, world.hero.moveMax ?? 15);
+      estDays = estDist <= remMp ? 1 : (1 + Math.ceil((estDist - remMp) / dayMp));
+    }
+  }
+
   return {
     x,
     y,
@@ -327,6 +342,8 @@ export function getTileTelemetry(world, gx, gy, { revealAll = false } = {}) {
     landmarkKind,
     isPortal,
     isBoss,
+    estDist,
+    estDays,
   };
 }
 
@@ -2758,9 +2775,13 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       routeFlagDrawn = true;
     }
   }
-  // 6b) Wave 18/27：可选全屏战略沙盘交互悬停黄铜十字准星 + 展开态 (>=260px) 专属古金经纬十字引导虚线（alpha 0.18，严格裁剪于内经纬框内且严守迷雾规则）
+  // 6b) Wave 18/27/41：可选全屏战略沙盘交互悬停黄铜十字准星 + 展开态 (>=260px) 古金经纬十字引导虚线 + 无路径时的英雄至悬停格虚点古墨视线细线（严格遵守迷雾规则）
+  const hoveredTelemetry = (opts.hoverTile && opts.hoverTile.x != null && opts.hoverTile.y != null)
+    ? getTileTelemetry(world, opts.hoverTile.x, opts.hoverTile.y, { revealAll: !!opts.revealAll })
+    : null;
   let hoverReticleDrawn = false;
   let meridianGuidesDrawn = false;
+  let atlasHoverSightlineDrawn = false;
   if (opts.hoverTile && opts.hoverTile.x != null && opts.hoverTile.y != null) {
     const hxT = Math.round(opts.hoverTile.x), hyT = Math.round(opts.hoverTile.y);
     if (hxT >= 0 && hyT >= 0 && hxT < MAP.W && hyT < MAP.H) {
@@ -2787,6 +2808,37 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
           if (hxS + gap < W - padIn) { c.moveTo(px0(hxS + gap), hyS); c.lineTo(W - padIn, hyS); }
           c.stroke();
           c.setLineDash([]);
+          // Wave 41：无激活行军路径时，绘制由活跃英雄信标指向悬停已探索可通行陆格的细腻古墨点状测距视线（px05 像素锐化，严守零透雾与紧凑小地图不绘制）
+          if (!routeFlagDrawn && activeHeroDrawn && hoveredTelemetry && hoveredTelemetry.estDist > 0 && world.hero) {
+            const heroPx = (world.hero.x + 0.5) * sx;
+            const heroPy = (world.hero.y + 0.5) * sy;
+            const vx = hx - heroPx, vy = hy - heroPy;
+            const distPx = Math.hypot(vx, vy);
+            const trimA = Math.max(10, s * 1.15);
+            const trimB = hr + 3.5;
+            if (distPx > trimA + trimB + 4) {
+              const ux = vx / distPx, uy = vy / distPx;
+              const x0 = px05(heroPx + ux * trimA), y0 = px05(heroPy + uy * trimA);
+              const x1 = px05(hx - ux * trimB), y1 = px05(hy - uy * trimB);
+              c.setLineDash([2.5, 3.5]);
+              c.strokeStyle = 'rgba(14, 10, 6, 0.52)';
+              c.lineWidth = 2.0;
+              c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+              c.strokeStyle = 'rgba(246, 224, 168, 0.56)';
+              c.lineWidth = 1.0;
+              c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+              c.setLineDash([]);
+              // 视线中点古金微菱标记
+              const mx = px05((x0 + x1) * 0.5), my = px05((y0 + y1) * 0.5);
+              drawDiamond(c, mx, my, 2.0);
+              c.fillStyle = '#fde68a';
+              c.fill();
+              c.strokeStyle = 'rgba(14, 10, 6, 0.78)';
+              c.lineWidth = 0.7;
+              c.stroke();
+              atlasHoverSightlineDrawn = true;
+            }
+          }
           // 内框经纬轨道上的四向古金微针刻度指针
           c.strokeStyle = 'rgba(246, 220, 152, 0.62)';
           c.lineWidth = 1.0;
@@ -3486,9 +3538,6 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     c.restore();
     atlasTitleCartoucheDrawn = true;
   }
-  const hoveredTelemetry = (opts.hoverTile && opts.hoverTile.x != null && opts.hoverTile.y != null)
-    ? getTileTelemetry(world, opts.hoverTile.x, opts.hoverTile.y, { revealAll: !!opts.revealAll })
-    : null;
   const atlasLayoutBoxes = Math.min(W, H) >= 260 ? {
     titleCartouche: atlasTitleCartoucheRect,
     scaleBar: scaleBarRect,
@@ -3498,5 +3547,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     gridIndexPlaques,
   } : null;
   c.restore();
-  return { width: W, height: H, subPixelSnapped: true, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasGridIndexDrawn, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, subPixelSnapped: true, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasGridIndexDrawn, atlasHoverSightlineDrawn, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
