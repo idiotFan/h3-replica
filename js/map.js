@@ -101,7 +101,7 @@ const SKY_KEYS = [
   { t: 0.22, top: 0x4676c4, hor: 0xf7be8e, sunI: 1.18, hemiI: 0.88, fog: 0xdab290, sunC: 0xffd096, hemiSky: 0xfde2c8, hemiGnd: 0x5c5848, rimC: 0xb9c8ff, rimI: 0.56, star: 0,    cloud: 0.80, cloudC: 0xffd8b4, shadowC: 0x3b2c4e, shadowOpMul: 0.65, snowC: 0xffe4d6, snowEm: 0xffad85, snowEmI: 0.14, flurryC: 0xffdec4, surfC: 0xffe0be, surfA: 0.98, glow: 0.84 },
   { t: 0.35, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.96, cloudC: 0xfffcf2, shadowC: 0x1a345a, shadowOpMul: 1.00, snowC: 0xe2ecf6, snowEm: 0x000000, snowEmI: 0.00, flurryC: 0xffffff, surfC: 0xe8fbfc, surfA: 1.00, glow: 0.45 },
   { t: 0.68, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.96, cloudC: 0xfffcf2, shadowC: 0x1a345a, shadowOpMul: 1.00, snowC: 0xe2ecf6, snowEm: 0x000000, snowEmI: 0.00, flurryC: 0xffffff, surfC: 0xe8fbfc, surfA: 1.00, glow: 0.45 },
-  { t: 0.80, top: 0x3b2c6e, hor: 0xf99964, sunI: 1.36, hemiI: 1.14, fog: 0xdc9982, sunC: 0xffba70, hemiSky: 0xe6d2fa, hemiGnd: 0x847286, rimC: 0xffd0cc, rimI: 0.86, star: 0.18, cloud: 0.84, cloudC: 0xffad7c, shadowC: 0x624468, shadowOpMul: 0.36, snowC: 0xffd4c8, snowEm: 0xff8e6c, snowEmI: 0.25, flurryC: 0xffc6b2, surfC: 0xffc89a, surfA: 1.06, glow: 1.06 },
+  { t: 0.80, top: 0x3b2c6e, hor: 0xf99964, sunI: 1.36, hemiI: 1.18, fog: 0xdc9982, sunC: 0xffba70, hemiSky: 0xe6d2fa, hemiGnd: 0x8c7a8e, rimC: 0xffd0cc, rimI: 0.86, star: 0.18, cloud: 0.84, cloudC: 0xffad7c, shadowC: 0x624468, shadowOpMul: 0.34, snowC: 0xffd4c8, snowEm: 0xff8e6c, snowEmI: 0.25, flurryC: 0xffc6b2, surfC: 0xffc89a, surfA: 1.06, glow: 1.06 },
   { t: 0.92, top: 0x081230, hor: 0x1e3870, sunI: 0.68, hemiI: 0.92, fog: 0x152954, sunC: 0xd0e6ff, hemiSky: 0x9ac2ff, hemiGnd: 0x5c769c, rimC: 0xb6d8ff, rimI: 0.84, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0xb8daf8, surfA: 0.90, glow: 0.26 },
   { t: 1.0,  top: 0x081230, hor: 0x1e3870, sunI: 0.68, hemiI: 0.92, fog: 0x152954, sunC: 0xd0e6ff, hemiSky: 0x9ac2ff, hemiGnd: 0x5c769c, rimC: 0xb6d8ff, rimI: 0.84, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0xb8daf8, surfA: 0.90, glow: 0.26 },
 ];
@@ -1472,6 +1472,7 @@ export class WorldMap {
     this.pending = null;      // 移动结束后的待触发对象
     this._undoState = null;   // 撤销快照 { x, y, movePoints, explored:Uint8Array, pending:[] }
     this.hero = { x: 4, y: MH - 6, movePoints: DIFF.moveMax, moveMax: DIFF.moveMax };
+    this._worldStateRev = 0;
     this.time = 0;
     this.animated = [];       // 需要待机动画的网格
     this.enemyHeroes = [];    // 敌方英雄列表
@@ -1771,7 +1772,23 @@ export class WorldMap {
     return this.getTileWorldPos(tx, ty, yOffset);
   }
   worldToTile(px, pz) {
+    if (!Number.isFinite(px) || !Number.isFinite(pz)) {
+      return { x: this.hero?.x ?? 0, y: this.hero?.y ?? 0 };
+    }
     return { x: Math.floor(px / TILE + MW / 2), y: Math.floor(pz / TILE + MH / 2) };
+  }
+  /** Wave 72：大地图四角边缘镜头舒适钳位（依据缩放距 dist=8..45 将镜头焦点平稳束于群岛海域内，杜绝虚空越界与边缘抖动） */
+  clampCameraTarget(wx, wz, dist = 22) {
+    const safeX = Number.isFinite(wx) ? wx : 0;
+    const safeZ = Number.isFinite(wz) ? wz : 0;
+    const d = Number.isFinite(dist) ? clamp(dist, 8, 45) : 22;
+    const halfW = MW * TILE * 0.5;
+    const halfH = MH * TILE * 0.5;
+    const pad = clamp((d - 8) * 0.08, 0, 3.0);
+    return {
+      x: clamp(safeX, -halfW + pad, halfW - pad),
+      z: clamp(safeZ, -halfH + pad, halfH - pad),
+    };
   }
   inBounds(x, y) { return x >= 0 && y >= 0 && x < MW && y < MH; }
 
@@ -13617,6 +13634,7 @@ export class WorldMap {
     const prevObj = this.objects.get(key(x, y));
     if (prevObj) this.removeObject(prevObj);
     this.objects.set(key(x, y), obj);
+    this._worldStateRev = (this._worldStateRev || 0) + 1;
     // 登记夜间发光材质
     mesh.traverse(o => { if (o.userData.lamp && o.material) this.lampMats.push(o.material); });
     if (kind === 'artifact' || kind === 'pickup' || kind === 'monster' || kind === 'mine' ||
@@ -13750,6 +13768,7 @@ export class WorldMap {
     }
     this.updateFog();
     this.updateDayNight(true);
+    this._worldStateRev = (this._worldStateRev || 0) + 1;
     if (!silent) {
       this.spawnCaptureRing(x, y, 0x38bdf8);
       this.spawnCelebrationBurst(x, y, null, 'victory');
@@ -13970,6 +13989,20 @@ export class WorldMap {
     mesh.userData.flag = flag;
     mesh.userData.flagFinial = finial;
     mesh.userData.flagOwner = faction;
+  }
+
+  /** Wave 72：矿场阵营归属单源权威同步（player / enemy / null 中立），同时修正敌方劫掠与撤销拾取遗留的 owner 失同步并实时推进 _worldStateRev 驱动小地图 1 帧刷新 */
+  setMineOwner(mineObj, faction = null) {
+    if (!mineObj || mineObj.kind !== 'mine' || !mineObj.data) return false;
+    const next = (faction === 'player' || faction === 'enemy') ? faction : null;
+    mineObj.data.owned = (next === 'player');
+    mineObj.data.owner = next;
+    if (mineObj.mesh) {
+      if (next) this._attachMineFlag(mineObj.mesh, next);
+      else this._removeMineFlag(mineObj);
+    }
+    this._worldStateRev = (this._worldStateRev || 0) + 1;
+    return true;
   }
 
   /** 更新主英雄 3D 头顶名牌文字（与玩家所选职业名同步） */
@@ -14207,7 +14240,7 @@ export class WorldMap {
       this.spawnCaptureRing(obj.x, obj.y, capCol);
       this.boostHeroTrail(3.0);
     }
-    if (!obj.label) return;
+    if (!obj.label) { this._worldStateRev = (this._worldStateRev || 0) + 1; return; }
     const def = LANDMARKS[obj.data.landmark] || { name: '奇观' };
     const baseLmName = getLang() === 'en' ? (WORLD_LANDMARK_EN[obj.data.landmark] || 'Landmark') : def.name;
     const text = `${baseLmName} ✓`;
@@ -14221,6 +14254,7 @@ export class WorldMap {
     label.visible = vis;
     this.scene.add(label);
     obj.label = label;
+    this._worldStateRev = (this._worldStateRev || 0) + 1;
   }
 
   refreshLabel(obj) {
@@ -14279,6 +14313,7 @@ export class WorldMap {
     if (i >= 0) this.animated.splice(i, 1);
     const j = this.enemyHeroes.indexOf(obj);
     if (j >= 0) this.enemyHeroes.splice(j, 1);
+    this._worldStateRev = (this._worldStateRev || 0) + 1;
   }
 
   // 敌方英雄通行规则：避开水/山/对象/玩家
@@ -14337,8 +14372,7 @@ export class WorldMap {
         if (adj) this.battlePending = eh;
         else if (target?.raidMine && target.raidMine.data.owned &&
             Math.max(Math.abs(eh.x - target.raidMine.x), Math.abs(eh.y - target.raidMine.y)) <= 1) {
-          target.raidMine.data.owned = false;
-          this._removeMineFlag(target.raidMine);
+          this.setMineOwner(target.raidMine, 'enemy');
           this.events.onEnemyRaidMine?.(eh, target.raidMine);
         }
         resolve();
@@ -14360,6 +14394,8 @@ export class WorldMap {
         Tweens.add({
           dur: 0.16, ease: easeLinear,
           onUpdate: k => {
+            if (!Number.isFinite(k)) k = 1;
+            k = clamp(k, 0, 1);
             eh.mesh.position.lerpVectors(_ehFrom, _ehTo, k);
             const hop = Math.abs(Math.sin(k * Math.PI)) * (eh.mesh.userData.hasSkeleton ? 0.06 : 0.15);
             const groundY = this.getGroundHeightAt(eh.mesh.position.x, eh.mesh.position.z);
@@ -14418,6 +14454,7 @@ export class WorldMap {
     // Wave 67：递增销毁纪元拦截在途瞬态 FX 补间，释放迷雾 2D 离屏画布与场景对象强引用，确保多轮切换剧本 0 显存/材质/对象残留
     this._disposeEpoch = (this._disposeEpoch || 0) + 1;
     this._disposeCount = (this._disposeCount || 0) + 1;
+    this._worldStateRev = 0;
     if (this._fogTex) { this._fogTex.dispose(); this._fogTex = null; }
     if (this.shoreTex) { this.shoreTex.dispose(); this.shoreTex = null; }
     this.waterTex = null;
@@ -15141,6 +15178,7 @@ export class WorldMap {
       }
     }
     this.updateFog();
+    this._worldStateRev = (this._worldStateRev || 0) + 1;
   }
 
   /** 集齐 3 座方尖碑后在岛屿中心附近生成发光圣杯埋藏点 */
@@ -15788,6 +15826,7 @@ export class WorldMap {
       if (o.label) o.label.visible = o.mesh.visible;
     }
     if (this._cloudShadows) this._updateCloudShadows(0);
+    this._worldStateRev = (this._worldStateRev || 0) + 1;
   }
 
   /** Wave 37：零每帧闭包分配的世界坐标探索态查询辅助 */
@@ -15808,6 +15847,8 @@ export class WorldMap {
   /** Wave 13：更新晴空流云地形投影（逐顶点贴合地形且严守低于迷雾层 +0.048 < +0.12、未探索区自动隐匿、入夜平滑归零） */
   _updateCloudShadows(dt) {
     if (!this._cloudShadows || !this._cloudShadows.length) return;
+    if (!Number.isFinite(dt) || dt < 0) dt = 0;
+    else if (dt > 0.1) dt = 0.1;
     const sunK = this._sunShadowStrength ?? 0;
     const limitX = MW * TILE * 0.5 + 12;
     const limitZ = MH * TILE * 0.5 + 12;
@@ -15817,7 +15858,9 @@ export class WorldMap {
         cs.x += cs.vx * dt;
         cs.z += (cs.vz + Math.sin(this.time * 0.25 + cs.phase) * 0.08) * dt;
         if (cs.x > limitX) cs.x = -limitX;
+        else if (cs.x < -limitX) cs.x = limitX;
         if (cs.z > limitZ) cs.z = -limitZ;
+        else if (cs.z < -limitZ) cs.z = limitZ;
       }
       if (sunK <= 0.005) {
         cs.fogFade = 0;
@@ -16007,6 +16050,7 @@ export class WorldMap {
       this.updateFog();
     }
     if (this._cloudShadows) this._updateCloudShadows(0);
+    this._worldStateRev = (this._worldStateRev || 0) + 1;
   }
 
   // 按已探索状态隐藏植被实例。
@@ -16307,6 +16351,8 @@ export class WorldMap {
       Tweens.add({
         dur: 0.2 * (st.cost > 1.4 ? 1.35 : 1), ease: easeLinear,
         onUpdate: k => {
+          if (!Number.isFinite(k)) k = 1;
+          k = clamp(k, 0, 1);
           this.heroMesh.position.lerpVectors(from, toPos, k);
           const hop = Math.abs(Math.sin(k * Math.PI)) * (this.heroMesh.userData.hasSkeleton ? 0.07 : 0.18);
           const groundY = this.getGroundHeightAt(this.heroMesh.position.x, this.heroMesh.position.z);
@@ -16379,13 +16425,12 @@ export class WorldMap {
       this.events.onPickup(obj);
     }
     else if (obj.kind === 'mine' && !obj.data.owned) {
-      obj.data.owned = true;
-      obj.data.owner = 'player';
-      this._attachMineFlag(obj.mesh, 'player');
+      const prevOwner = obj.data.owner || null;
+      this.setMineOwner(obj, 'player');
       this.spawnPickupSparkle(x, y, 0x60a5fa);
       this.spawnTileSparkle(x, y, 0x60a5fa);
       this.spawnCaptureRing(x, y, 0x38bdf8);
-      if (undo) undo.pending.push({ kind: 'mine', x: obj.x, y: obj.y, data: obj.data, obj });
+      if (undo) undo.pending.push({ kind: 'mine', x: obj.x, y: obj.y, data: obj.data, obj, prevOwner });
       this.events.onMine(obj);
     }
     else if (obj.kind === 'artifact') {
@@ -16499,8 +16544,7 @@ export class WorldMap {
           // 重新放回被删除的资源堆 / 宝物（复用原 data 对象，数量与种类不变）
           if (!this.objects.has(key(rec.x, rec.y))) this.addObject(rec.kind, rec.x, rec.y, rec.data);
         } else if (rec.kind === 'mine') {
-          rec.data.owned = false; // 先退状态再摘旗，摘旗抛错也不会留下"已占领"
-          this._removeMineFlag(rec.obj || this.objects.get(key(rec.x, rec.y)));
+          this.setMineOwner(rec.obj || this.objects.get(key(rec.x, rec.y)), rec.prevOwner ?? null);
         }
       } catch (e) {
         console.warn('[undoMove] 场景回滚失败（继续回滚数值）', rec, e);
@@ -16696,6 +16740,11 @@ export class WorldMap {
   // ---------- 帧更新 ----------
   update(dt, camera = null) {
     if (!this.built) return;
+    // Wave 72：后台休眠恢复/异常帧间隔 dt 安全净化与 100ms 尖峰钳位（杜绝 NaN、云鸟船只出界与英雄步进脱同步）
+    if (!Number.isFinite(dt) || dt < 0) dt = 0;
+    else if (dt > 0.1) dt = 0.1;
+    if (!Number.isFinite(this.time)) this.time = 0;
+    if (!Number.isFinite(this.dayTime)) this.dayTime = DAY_LEN * 0.5;
     this.time += dt;
     if (!this.dayLocked) this.dayTime += dt;
     this.updateDayNight();
@@ -16994,7 +17043,7 @@ export class WorldMap {
         const slowWave = 0.5 + 0.36 * Math.sin(this.time * 0.62) + 0.14 * Math.sin(this.time * 1.18 + 0.8);
         this._castleHearthBreath = +(dgL * slowWave).toFixed(3);
         if (dgL > 0.08) {
-          this.castleNightLight.intensity = dgL * (2.65 + nightBoostU * 0.65 + slowWave * 0.68);
+          this.castleNightLight.intensity = dgL * (2.90 + nightBoostU * 0.65 + slowWave * 0.58);
           this._cA.setHex(0xffb252); this._cB.setHex(0xffd888);
           this.castleNightLight.color.copy(this._cA).lerp(this._cB, slowWave);
         } else {
@@ -17291,13 +17340,17 @@ export class WorldMap {
         this.waterTex.offset.y += dt * 0.009;
       }
     }
+    const liveCamPos = (camera && camera.position) || (typeof window !== 'undefined' && window.__game?.getCamPos?.()) || null;
     for (let ci = 0; ci < this.clouds.length; ci++) {
       const c = this.clouds[ci];
       c.position.x += c.userData.speed * dt;
       c.position.z += Math.sin(this.time * 0.35 + ci) * dt * 0.12;
       if (c.position.x > 80) c.position.x = -80;
-      if (camera && camera.position) {
-        c.visible = c.position.distanceTo(camera.position) > 12.5;
+      else if (c.position.x < -80) c.position.x = 80;
+      if (c.position.z > 80) c.position.z = -80;
+      else if (c.position.z < -80) c.position.z = 80;
+      if (liveCamPos) {
+        c.visible = c.position.distanceTo(liveCamPos) > 12.5;
       } else {
         c.visible = true;
       }
@@ -17733,18 +17786,20 @@ export class WorldMap {
     const orbitFocus = (typeof window !== 'undefined' && window.__game?.getCamTarget?.()) || this.heroMesh?.position || _ZERO_XZ;
     let camAzim = this._lastCamAzim || 0;
     let orbitBoost = 0;
-    if (camera && camera.position) {
-      const az = Math.atan2(camera.position.x - orbitFocus.x, camera.position.z - orbitFocus.z);
-      if (this._hasCamAzim) {
-        let dAz = az - this._lastCamAzim;
-        while (dAz > Math.PI) dAz -= Math.PI * 2;
-        while (dAz < -Math.PI) dAz += Math.PI * 2;
-        orbitBoost = clamp((Math.abs(dAz) / Math.max(0.008, dt)) * 0.14, 0, 0.24);
+    if (liveCamPos) {
+      const az = Math.atan2(liveCamPos.x - orbitFocus.x, liveCamPos.z - orbitFocus.z);
+      if (Number.isFinite(az)) {
+        if (this._hasCamAzim) {
+          let dAz = az - this._lastCamAzim;
+          while (dAz > Math.PI) dAz -= Math.PI * 2;
+          while (dAz < -Math.PI) dAz += Math.PI * 2;
+          orbitBoost = clamp((Math.abs(dAz) / Math.max(0.008, dt)) * 0.14, 0, 0.24);
+        }
+        this._lastCamAzim = az;
+        this.camAngle = az;
+        this._hasCamAzim = true;
+        camAzim = az;
       }
-      this._lastCamAzim = az;
-      this.camAngle = az;
-      this._hasCamAzim = true;
-      camAzim = az;
     } else {
       this.camAngle = camAzim;
     }
@@ -18548,9 +18603,9 @@ export class WorldMap {
         const hTileY = (this.hero && this.tileH?.[this.hero.x]?.[this.hero.y]) ?? 0;
         const rawGndLuma = hBiome === 'ashen' ? 0.34 : (hTileY >= (hBiome === 'highland' ? 1.48 : 1.72) ? 0.92 : 0.60);
         const compGndLuma = clamp(rawGndLuma * (1.0 - dgComp * 0.56), 0.14, 0.94);
-        if (camera && camera.position) {
-          const camFocus = this.heroMesh?.position || _ZERO_XZ;
-          const distNow = Math.hypot(camera.position.x - (camFocus.x || 0), camera.position.y, camera.position.z - (camFocus.z || 0));
+        if (liveCamPos) {
+          const camFocus = orbitFocus || this.heroMesh?.position || _ZERO_XZ;
+          const distNow = Math.hypot(liveCamPos.x - (camFocus.x || 0), liveCamPos.y - (camFocus.y || 0), liveCamPos.z - (camFocus.z || 0));
           if (Number.isFinite(distNow) && distNow > 2) this._lastCamDist = clamp(distNow, 8, 45);
         }
         if (cu?.ringMat?.uniforms?.uTime) cu.ringMat.uniforms.uTime.value = this.time;
