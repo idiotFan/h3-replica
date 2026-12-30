@@ -2160,8 +2160,9 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
     }
     return minY;
   };
+  let disposed = false;
   const enforceFloorContact = () => {
-    if (!_floorProbes || !rootBone || !skeleton?.boneInverses?.length) return;
+    if (disposed || !_floorProbes || !rootBone || !skeleton?.boneInverses?.length) return;
     rootBone.position.y = _restRootY;
     const invs = skeleton.boneInverses;
     const bCount = _bones.length;
@@ -2202,7 +2203,6 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
     }
   };
 
-  let disposed = false;
   const onFinished = (e) => {
     if (disposed || dead) return;
     if (e.action === actions[current] && current !== 'death') {
