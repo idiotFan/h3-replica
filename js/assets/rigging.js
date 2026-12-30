@@ -1933,7 +1933,7 @@ function buildAngelClips() {
   // 天界圣剑裁决（Wave 43/50/54/59 广弧圣光斜劈与七拍蓄势阻尼回收）：凌空浮升侧展斜举蓄势 + 双节圣翼错峰盛放 -> 雷霆大弧圣剑顺劈 + 腕部与披风滞后随动 -> 庄严阻尼回落浮姿
   const attack = new THREE.AnimationClip('attack', 0.72, [
     posOffsetTrack('Pelvis', pelvisBase, [0, 0.11, 0.21, 0.32, 0.48, 0.60, 0.72], [
-      [0, 0, 0], [0, 0.018, 0], [0, 0.046, 0], [0, -0.014, 0], [0, 0.014, 0], [0, 0.004, 0], [0, 0, 0],
+      [0, 0, 0], [0, 0.018, 0], [0, 0.046, 0], [0, 0.002, 0], [0, 0.014, 0], [0, 0.004, 0], [0, 0, 0],
     ]),
     rotTrack('Chest',      [0, 0.11, 0.21, 0.32, 0.48, 0.60, 0.72], [[0, 0, 0], [-0.06, -0.16, -0.02], [-0.16, -0.36, -0.04], [0.30, 0.38, 0.04], [0.22, 0.26, 0.02], [-0.03, 0.05, 0], [0, 0, 0]]),
     rotTrack('Head',       [0, 0.11, 0.21, 0.32, 0.49, 0.61, 0.72], [[0, 0, 0], [0.02, 0.12, 0], [0.05, 0.28, 0.02], [-0.07, -0.22, -0.02], [-0.04, -0.12, 0], [0.01, -0.02, 0], [0, 0, 0]]),
@@ -1971,9 +1971,9 @@ function buildAngelClips() {
     rotTrack('HaloOrbit',  [0, 0.08, 0.23, 0.40], [[0, 0, 0], [0, 0, 0.40], [0, 0, -0.16], [0, 0, 0]]),
   ]);
 
-  // 天界圣翼护幕防御（Wave 43）：沉稳肃立 + 三层圣羽双翼深合茧盾 + 炽金圣剑斜置护心高防 + 左手祝福护佑印
+  // 天界圣翼护幕防御（Wave 43/76）：沉稳肃立 + 三层圣羽双翼深合茧盾 + 炽金圣剑斜置护心高防 + 零下穿悬停基线
   const defend = new THREE.AnimationClip('defend', 1.4, [
-    posOffsetTrack('Pelvis', pelvisBase, [0, 0.7, 1.4], [[0, -0.008, 0], [0, -0.018, 0], [0, -0.008, 0]]),
+    posOffsetTrack('Pelvis', pelvisBase, [0, 0.7, 1.4], [[0, 0.018, 0], [0, 0.010, 0], [0, 0.018, 0]]),
     rotTrack('Pelvis',     [0, 0.7, 1.4], [[0.11, -0.12, 0], [0.14, -0.12, 0], [0.11, -0.12, 0]]),
     rotTrack('Chest',      [0, 0.7, 1.4], [[0.13, -0.14, 0], [0.16, -0.14, 0], [0.13, -0.14, 0]]),
     rotTrack('Head',       [0, 0.35, 0.7, 1.05, 1.4], [[-0.11, 0.14, 0], [-0.10, 0.18, 0], [-0.09, 0.14, 0], [-0.10, 0.10, 0], [-0.11, 0.14, 0]]),
@@ -1992,7 +1992,7 @@ function buildAngelClips() {
   // 圣光复苏施法（Wave 57 圣辉爆发节拍与双节圣翼波浪随动强化）：低颔收翼蓄光 -> 凌空升腾 + 双节圣翼错峰辉煌满展 + 剑指苍穹共鸣巅峰 -> 迅疾圣辉前推倾泻 -> 优雅阻尼浮姿归位
   const cast = new THREE.AnimationClip('cast', 0.96, [
     posOffsetTrack('Pelvis', pelvisBase, [0, 0.15, 0.36, 0.54, 0.67, 0.82, 0.96], [
-      [0, 0, 0], [0, -0.030, 0], [0, 0.094, 0], [0, 0.086, 0], [0, 0.022, 0], [0, 0.008, 0], [0, 0, 0],
+      [0, 0, 0], [0, 0.002, 0], [0, 0.094, 0], [0, 0.086, 0], [0, 0.022, 0], [0, 0.008, 0], [0, 0, 0],
     ]),
     rotTrack('Pelvis',     [0, 0.15, 0.36, 0.54, 0.67, 0.82, 0.96], [
       [0, 0, 0], [0.11, 0, 0], [-0.14, 0, 0], [-0.11, 0, 0], [0.11, 0, 0], [-0.02, 0, 0], [0, 0, 0],
@@ -2133,6 +2133,57 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
   let _snapDur = 0;
   let _inFinishedCallback = false;
 
+  // Wave 76：零 GC 局部空间贴地防下穿求解器（每实例预分配矩阵与行缓冲，杜绝四足/龙/狮鹫/骑兵动作中爪蹄穿入地面！）
+  const _restRootY = rootBone ? rootBone.position.y : 0;
+  const _floorProbes = opts.floorProbes || null;
+  const _parentIdx = _floorProbes ? _bones.map((b) => _bones.indexOf(b.parent)) : null;
+  const _localMats = _floorProbes ? _bones.map(() => new THREE.Matrix4()) : null;
+  const _tmpSkinMat = _floorProbes ? new THREE.Matrix4() : null;
+  const _skinRowY = _floorProbes ? new Float32Array(_bones.length * 4) : null;
+  const enforceFloorContact = () => {
+    if (!_floorProbes || !rootBone || !skeleton?.boneInverses?.length) return;
+    if (dead || current === 'death') {
+      rootBone.position.y = _restRootY;
+      return;
+    }
+    rootBone.position.y = _restRootY;
+    const invs = skeleton.boneInverses;
+    const bCount = _bones.length;
+    for (let i = 0; i < bCount; i++) {
+      const b = _bones[i];
+      b.updateMatrix();
+      const pIdx = _parentIdx[i];
+      if (pIdx < 0) _localMats[i].copy(b.matrix);
+      else _localMats[i].multiplyMatrices(_localMats[pIdx], b.matrix);
+      _tmpSkinMat.multiplyMatrices(_localMats[i], invs[i]);
+      const e = _tmpSkinMat.elements;
+      const o = i * 4;
+      _skinRowY[o] = e[1];
+      _skinRowY[o + 1] = e[5];
+      _skinRowY[o + 2] = e[9];
+      _skinRowY[o + 3] = e[13];
+    }
+    const { count, pos, idx, wgt, floorY, maxLift } = _floorProbes;
+    let minY = Infinity;
+    for (let k = 0; k < count; k++) {
+      const po = k * 3, io = k * 4;
+      const px = pos[po], py = pos[po + 1], pz = pos[po + 2];
+      let sy = 0;
+      for (let j = 0; j < 4; j++) {
+        const w = wgt[io + j];
+        if (w <= 0) continue;
+        const bo = idx[io + j] * 4;
+        sy += w * (_skinRowY[bo] * px + _skinRowY[bo + 1] * py + _skinRowY[bo + 2] * pz + _skinRowY[bo + 3]);
+      }
+      if (sy < minY) minY = sy;
+    }
+    if (minY < floorY) {
+      const lift = Math.min(maxLift, floorY - minY);
+      rootBone.position.y = _restRootY + lift;
+      rootBone.updateMatrix();
+    }
+  };
+
   let disposed = false;
   const onFinished = (e) => {
     if (disposed || dead) return;
@@ -2149,6 +2200,7 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
   const ctrl = {
     archetype,
     rootBone,
+    restRootY: _restRootY,
     skeleton,
     boneCount: skeleton ? skeleton.bones.length : 0,
     mixer,
@@ -2186,6 +2238,7 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
         nextW > 0.02 ||
         prev.timeScale > 1.35 ||
         organicScale > 1.35 ||
+        fadeSec < 0.085 ||
         _inFinishedCallback
       );
       if (needInertial) {
@@ -2249,7 +2302,9 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
           _snapDur = 0;
         }
       }
+      enforceFloorContact();
     },
+    enforceFloorContact,
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -2276,9 +2331,73 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
     idleAct.play();
     idleAct.time = initialIdleTime;
     mixer.update(0);
+    enforceFloorContact();
   }
 
   return ctrl;
+}
+
+/**
+ * 一次性提取并缓存几何体底部贴地探测点（<= 32 个极低顶点覆盖 16 方位 × 内外环，共享缓存零重复开销）
+ */
+function getFloorProbes(geo, arch) {
+  if (!geo.userData) geo.userData = {};
+  if (geo.userData._floorProbes && geo.userData._floorProbesArch === arch) {
+    return geo.userData._floorProbes;
+  }
+  const posAttr = geo.attributes.position;
+  const idxAttr = geo.attributes.skinIndex;
+  const wgtAttr = geo.attributes.skinWeight;
+  if (!posAttr || !idxAttr || !wgtAttr) return null;
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  const bb = geo.boundingBox;
+  const cx = (bb.min.x + bb.max.x) * 0.5;
+  const cz = (bb.min.z + bb.max.z) * 0.5;
+  const H = Math.max(1e-4, bb.max.y - bb.min.y);
+  const maxR = Math.max(1e-4, Math.hypot(bb.max.x - bb.min.x, bb.max.z - bb.min.z) * 0.5);
+
+  const SECTORS = 16;
+  const CELLS = SECTORS * 2;
+  const bestIdx = new Int32Array(CELLS).fill(-1);
+  const bestY = new Float32Array(CELLS).fill(Infinity);
+  for (let i = 0; i < posAttr.count; i++) {
+    const x = posAttr.getX(i), y = posAttr.getY(i), z = posAttr.getZ(i);
+    if (y > bb.min.y + H * 0.45) continue;
+    const dx = x - cx, dz = z - cz;
+    const ang = Math.atan2(dz, dx) + Math.PI;
+    const sec = Math.min(SECTORS - 1, Math.floor((ang / (Math.PI * 2)) * SECTORS));
+    const band = Math.hypot(dx, dz) > maxR * 0.42 ? 1 : 0;
+    const cell = sec * 2 + band;
+    if (y < bestY[cell]) {
+      bestY[cell] = y;
+      bestIdx[cell] = i;
+    }
+  }
+  const chosen = [];
+  for (let c = 0; c < CELLS; c++) if (bestIdx[c] >= 0) chosen.push(bestIdx[c]);
+  const count = chosen.length;
+  if (!count) return null;
+  const pos = new Float32Array(count * 3);
+  const idx = new Uint8Array(count * 4);
+  const wgt = new Float32Array(count * 4);
+  for (let k = 0; k < count; k++) {
+    const vi = chosen[k];
+    pos[k * 3] = posAttr.getX(vi);
+    pos[k * 3 + 1] = posAttr.getY(vi);
+    pos[k * 3 + 2] = posAttr.getZ(vi);
+    idx[k * 4] = idxAttr.getX(vi);
+    idx[k * 4 + 1] = idxAttr.getY(vi);
+    idx[k * 4 + 2] = idxAttr.getZ(vi);
+    idx[k * 4 + 3] = idxAttr.getW(vi);
+    wgt[k * 4] = wgtAttr.getX(vi);
+    wgt[k * 4 + 1] = wgtAttr.getY(vi);
+    wgt[k * 4 + 2] = wgtAttr.getZ(vi);
+    wgt[k * 4 + 3] = wgtAttr.getW(vi);
+  }
+  const probes = { count, pos, idx, wgt, floorY: bb.min.y, maxLift: H * 0.25 };
+  geo.userData._floorProbes = probes;
+  geo.userData._floorProbesArch = arch;
+  return probes;
 }
 
 // =========================================================================
@@ -2362,7 +2481,9 @@ export function rigCharacterMesh(root, unitKey) {
       oldMesh.parent.remove(oldMesh);
     }
 
-    const ctrl = createRigController(bones[0], skeleton, clips, arch, sharedOpts);
+    const floorProbes = getFloorProbes(geo, arch);
+    const ctrlOpts = sharedOpts ? { ...sharedOpts, floorProbes } : { floorProbes };
+    const ctrl = createRigController(bones[0], skeleton, clips, arch, ctrlOpts);
     allCtrls.push(ctrl);
     if (!primaryCtrl) primaryCtrl = ctrl;
   }
@@ -2392,6 +2513,7 @@ export function rigCharacterMesh(root, unitKey) {
       for (const c of allCtrls) c.play(n, nextOpts);
     },
     update(dt) { for (const c of allCtrls) c.update(dt); },
+    enforceFloorContact() { for (const c of allCtrls) c.enforceFloorContact?.(); },
     dispose() { for (const c of allCtrls) c.dispose(); },
   };
   root.userData.rig = multi;
