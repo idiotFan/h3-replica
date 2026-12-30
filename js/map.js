@@ -1390,6 +1390,10 @@ export class WorldMap {
     this._warlordAuraSync = null;
     this._valleyMistSync = null;
     this._valleyMistAlphaScale = 1.0;
+    this.heroLanternLight = null;
+    this._heroLanternSync = null;
+    this._fogRimSync = null;
+    this._fogFrontierCount = 0;
     this._causewayTileSet = null;    // Wave 37：临水石拱堤道/石桥地块 O(1) 查询集合
     this._causewayDeckH = null;      // Wave 48：水浸临海石拱桥干燥石板桥面标高映射 (key -> y)
     this._lastGroundOnBridge = false;
@@ -2511,6 +2515,22 @@ export class WorldMap {
     this._valleyMistSync.fogFar  = +(this.scene?.fog?.far ?? 180);
     this._valleyMistSync.mistTintHex = this._cA.getHex();
     this._valleyMistSync.mistAlphaScale = +mistAlphaScale.toFixed(3);
+    // Wave 64：战争迷雾云边随正午/黄昏/午夜轻柔色调和谐（不修改 canvas 任何像素 alpha，严守 depthTest=true / waterMax=0 / landMin>=245）
+    this._cA.setHex(0xffffff);
+    this._cB.setHex(0xf6dec8);
+    this._cA.lerp(this._cB, duskOnlyK);
+    this._cB.setHex(0xb8ceff);
+    this._cA.lerp(this._cB, nightWarmK);
+    if (this.fogMesh?.material?.color) {
+      this.fogMesh.material.color.copy(this._cA);
+    }
+    if (!this._fogRimSync) {
+      this._fogRimSync = { frontierTiles: 0, phase: 'noon', tintHex: 0xffffff, depthTest: true };
+    }
+    this._fogRimSync.frontierTiles = this._fogFrontierCount || 0;
+    this._fogRimSync.phase = mistPhase;
+    this._fogRimSync.tintHex = this._cA.getHex();
+    this._fogRimSync.depthTest = !!(this.fogMesh?.material?.depthTest);
     if (!this._nightStorybookSync) {
       this._nightStorybookSync = { active: false, nightK: 0, moonKeyI: 0, moonKeyHex: 0, moonRimI: 0, moonRimHex: 0, castleLightI: 0, roadPoolOp: 0, pierHaloOp: 0, mineWarmGlow: 0, shrineWarmGlow: 0 };
     }
@@ -13556,6 +13576,10 @@ export class WorldMap {
     this._warlordAuraSync = null;
     this._valleyMistSync = null;
     this._valleyMistAlphaScale = 1.0;
+    this.heroLanternLight = null;
+    this._heroLanternSync = null;
+    this._fogRimSync = null;
+    this._fogFrontierCount = 0;
     this._horizonSeaStacks = null;
     this._seaStackFoamMat = null;
     this._seaStackMistMat = null;
@@ -13892,9 +13916,78 @@ export class WorldMap {
     gloryRing.position.y = 0.012;
     gloryRing.renderOrder = 5;
     gloryRing.visible = false;
-    compGrp.add(compRing, compArrow, gloryRing);
+    // Wave 64：活跃英雄黄昏/午夜随行暖金马灯漫射地光晕 + 轻柔英雄随身提灯点光（正午严格隐匿/归零，100% 复用共享 _sparkleDiscGeo -> +0/+0 GPU，严守零触碰 heroMesh/animNode）
+    if (!this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+    const lanternPoolMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 0 },
+        uNightK: { value: 0 },
+      },
+      vertexShader: /* glsl */`
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uTime;
+        uniform float uOpacity;
+        uniform float uNightK;
+        varying vec2 vUv;
+        void main() {
+          if (uOpacity <= 0.004) discard;
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r = length(p);
+          if (r >= 1.0) discard;
+          float breath = 0.90 + 0.10 * sin(uTime * 2.45) * cos(uTime * 1.35 + 0.6);
+          float pool = exp(-r * r * 2.35) * 0.58;
+          float softRim = exp(-pow((r - 0.64) / 0.15, 2.0)) * 0.24;
+          float motes = 0.0;
+          for (int k = 0; k < 3; k++) {
+            float fk = float(k);
+            float ang = uTime * 0.42 + fk * 2.0944;
+            float rad = 0.46 + 0.10 * sin(uTime * 1.5 + fk * 2.1);
+            vec2 mp = vec2(cos(ang), sin(ang)) * rad;
+            motes += exp(-dot(p - mp, p - mp) * 140.0) * (0.60 + 0.40 * sin(uTime * 3.6 + fk * 1.9));
+          }
+          float rimFade = smoothstep(1.0, 0.14, r);
+          float alpha = clamp((pool + softRim + motes * 0.36) * rimFade * breath * uOpacity, 0.0, 0.84);
+          if (alpha <= 0.005) discard;
+          vec3 honeyGold = vec3(1.00, 0.78, 0.38);
+          vec3 lanternIvory = vec3(1.00, 0.93, 0.70);
+          vec3 col = mix(honeyGold, lanternIvory, clamp(pool * 0.65 + uNightK * 0.22 + motes * 0.5, 0.0, 1.0));
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+    const lanternPool = new THREE.Mesh(this._sparkleDiscGeo, lanternPoolMat);
+    lanternPool.position.y = -0.014;
+    lanternPool.scale.setScalar(2.65);
+    lanternPool.renderOrder = 3;
+    lanternPool.castShadow = false;
+    lanternPool.receiveShadow = false;
+    lanternPool.visible = false;
+    if (this.heroLanternLight) {
+      this.scene.remove(this.heroLanternLight);
+      this.heroLanternLight = null;
+    }
+    this.heroLanternLight = new THREE.PointLight(0xffcb78, 0, 10.5, 1.6);
+    this.heroLanternLight.position.set(w.x, gy + 2.15, w.z + 0.55);
+    this.scene.add(this.heroLanternLight);
+
+    compGrp.add(lanternPool, compRing, compArrow, gloryRing);
     compGrp.position.set(w.x, gy + 0.07, w.z);
-    compGrp.userData = { ringMat: compRingMat, arrowMat: compArrowMat, arrow: compArrow, gloryRing, gloryMat, readyMix: 1.0, sleepMix: 0.0 };
+    compGrp.userData = { ringMat: compRingMat, arrowMat: compArrowMat, arrow: compArrow, gloryRing, gloryMat, lanternPool, lanternMat: lanternPoolMat, readyMix: 1.0, sleepMix: 0.0 };
     this.scene.add(compGrp);
     this._heroCompassBase = compGrp;
   }
@@ -15003,6 +15096,39 @@ export class WorldMap {
         ctx.fillRect(px - rad, py - rad, rad * 2, rad * 2);
       }
     }
+    // Wave 64：在 source-atop 内为已探索/未探索陆地迷雾前沿增添雕塑感月银云脊镶边（严守不改变任何像素 alpha -> waterMax=0, landMin>=245！）
+    let frontierCnt = 0;
+    for (let x = 0; x < MW; x++) {
+      for (let y = 0; y < MH; y++) {
+        if (this.type[x][y] === 'water' || this.explored[x][y]) continue;
+        let nearExpl = false;
+        let dirX = 0, dirY = 0;
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dy = -1; dy <= 1; dy++) {
+            if (!dx && !dy) continue;
+            const nx = x + dx, ny = y + dy;
+            if (nx >= 0 && ny >= 0 && nx < MW && ny < MH && this.type[nx][ny] !== 'water' && this.explored[nx][ny]) {
+              nearExpl = true;
+              dirX += dx; dirY += dy;
+            }
+          }
+        }
+        if (!nearExpl) continue;
+        frontierCnt++;
+        const len = Math.hypot(dirX, dirY) || 1;
+        const fx = (x + 0.5 + (dirX / len) * 0.42) * SS;
+        const fy = (y + 0.5 + (dirY / len) * 0.42) * SS;
+        const fRad = SS * 1.18;
+        const fg = ctx.createRadialGradient(fx, fy, SS * 0.08, fx, fy, fRad);
+        fg.addColorStop(0, 'rgba(138, 168, 214, 0.34)');
+        fg.addColorStop(0.55, 'rgba(78, 108, 158, 0.16)');
+        fg.addColorStop(1, 'rgba(22, 34, 60, 0)');
+        ctx.fillStyle = fg;
+        ctx.fillRect(fx - fRad, fy - fRad, fRad * 2, fRad * 2);
+      }
+    }
+    this._fogFrontierCount = frontierCnt;
+    if (this._fogRimSync) this._fogRimSync.frontierTiles = frontierCnt;
     ctx.globalCompositeOperation = 'source-over';
     this._fogTex.needsUpdate = true;
   }
@@ -17413,6 +17539,38 @@ export class WorldMap {
         this._heroCompassSync.duskGlow = +dgComp.toFixed(3);
         this._heroCompassSync.groundLuma = +compGndLuma.toFixed(3);
         this._heroCompassSync.arrowOpacity = +(cu?.arrowMat?.opacity || 0).toFixed(3);
+        // Wave 64：同步活跃英雄黄昏/午夜暖金马灯地光晕与随身柔光（正午完全归零不影响主光照，零每帧分配，绝对不触碰 heroMesh/animNode）
+        const hlNightK = clamp((this.stars?.material?.opacity ?? 0) * 1.45, 0, 1);
+        const hlPhase = hlNightK > 0.55 ? 'night' : (dgComp > 0.03 ? 'dusk' : 'noon');
+        const hlShow = dgComp > 0.03;
+        const hlPoolOp = hlShow ? clamp(dgComp * (0.48 + hlNightK * 0.34), 0, 0.84) : 0;
+        const hlLightInt = hlShow ? clamp(dgComp * (0.68 + hlNightK * 0.72), 0, 1.42) : 0;
+        if (cu?.lanternPool && cu?.lanternMat) {
+          cu.lanternPool.visible = hlShow;
+          if (hlShow) {
+            cu.lanternMat.uniforms.uTime.value = this.time;
+            cu.lanternMat.uniforms.uOpacity.value = hlPoolOp;
+            cu.lanternMat.uniforms.uNightK.value = hlNightK;
+            cu.lanternPool.scale.setScalar(2.58 + hlNightK * 0.24);
+          } else {
+            cu.lanternMat.uniforms.uOpacity.value = 0;
+          }
+        }
+        if (this.heroLanternLight) {
+          this.heroLanternLight.position.set(this.heroMesh.position.x, compassGroundY + 2.15, this.heroMesh.position.z + 0.55);
+          this.heroLanternLight.intensity = hlLightInt;
+          this._cA.setHex(0xffc470);
+          this._cB.setHex(0xffd794);
+          this.heroLanternLight.color.copy(this._cA).lerp(this._cB, hlNightK);
+        }
+        if (!this._heroLanternSync) {
+          this._heroLanternSync = { active: false, phase: 'noon', poolOpacity: 0, lightIntensity: 0, hex: 0xffc470 };
+        }
+        this._heroLanternSync.active = hlShow;
+        this._heroLanternSync.phase = hlPhase;
+        this._heroLanternSync.poolOpacity = +hlPoolOp.toFixed(3);
+        this._heroLanternSync.lightIntensity = +hlLightInt.toFixed(3);
+        this._heroLanternSync.hex = this.heroLanternLight ? this.heroLanternLight.color.getHex() : 0xffc470;
         if (cu?.arrow) {
           const arrowPulse = 1.0 + cu.readyMix * 0.06 * Math.sin(this.time * 3.2);
           cu.arrow.scale.setScalar(0.92 + 0.08 * cu.readyMix * arrowPulse);
@@ -17431,6 +17589,13 @@ export class WorldMap {
             cu.gloryMat.color.setHex(hasGrail ? 0xfff3b0 : 0xffd76b);
             cu.gloryMat.opacity = (hasGrail ? 0.58 : 0.40) + gPulse * 0.28;
           }
+        }
+      } else if (this.heroLanternLight) {
+        this.heroLanternLight.intensity = 0;
+        if (this._heroLanternSync) {
+          this._heroLanternSync.active = false;
+          this._heroLanternSync.poolOpacity = 0;
+          this._heroLanternSync.lightIntensity = 0;
         }
       }
     }
