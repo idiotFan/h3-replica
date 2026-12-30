@@ -385,6 +385,7 @@ const ui = new UI({
     cameraFree = true;
     glideCameraTo(w.x, w.z, 18, 14, 0.36, { freeAfter: true });
     world.pingTile?.(tx, ty, 0xffd76b);
+    world?.pulseFocusTile?.(tx, ty, 0xfde047);
     minimap?.pingTile?.(tx, ty, '#fde047');
     playUiSfx('compass_chime');
   },
@@ -692,6 +693,7 @@ function switchHero(idx) {
   ui.setUndoAvailable(false);
   cameraFree = false;
   glideCameraTo(world.heroMesh.position.x, world.heroMesh.position.z, 17, 13);
+  if (world?.hero) world?.pulseFocusTile?.(world.hero.x, world.hero.y, 0x60a5fa);
   playUiSfx('compass_chime');
   sfx('select');
   refreshUI();
@@ -1982,8 +1984,10 @@ function listSaveSlots() {
     return {
       slot,
       meta: d && d.state ? {
-        day: d.state.day,
+        day: d.state.day || 1,
+        week: Math.floor(((d.state.day || 1) - 1) / 7) + 1,
         level: d.state.hero?.level || 1,
+        gold: Number.isFinite(d.state.res?.gold) ? d.state.res.gold : null,
         date: d.savedAt || '',
         scenario: d.state.scenario || 'classic',
         classId: d.state.hero?.classId || 'paladin',
@@ -2191,6 +2195,7 @@ function focusHeroSmooth(dur = 0.32) {
   // 过渡期间保持 cameraFree=true 防止默认跟随 lerp 与平滑飞跃打架，落地后自动恢复跟随
   cameraFree = true;
   glideCameraTo(hp.x, hp.z, hp.y + 17, 13, dur, { freeAfter: false });
+  if (world?.hero) world?.pulseFocusTile?.(world.hero.x, world.hero.y, 0xfde047);
   sfx('select');
   return true;
 }
@@ -2472,6 +2477,7 @@ function openWorldMapModal(opts = {}) {
     cameraFree = true;
     glideCameraTo(w.x, w.z, 18, 14);
     world.pingTile?.(tx, ty, 0xffd76b);
+    world?.pulseFocusTile?.(tx, ty, 0xfde047);
     minimap?.pingTile?.(tx, ty, '#fde047');
     playUiSfx('compass_chime');
   }, minimap, opts);
@@ -2816,6 +2822,7 @@ function openSettings() {
     colorblind: state.colorblind,
     ironman: !!state.mutators?.includes('ironman'),
     slots: state.mode === 'map' ? listSaveSlots() : [],
+    getSlots: () => (state.mode === 'map' ? listSaveSlots() : []),
     onUiScale: sc => applyUiScale(sc),
     onColorblind: on => {
       state.colorblind = !!on;
@@ -2856,8 +2863,13 @@ function openSettings() {
       syncDayPhasePill();
     },
     onSaveSlot: slot => {
-      if (saveGame(SLOT_PREFIX + slot)) ui.toast(`已保存到手动槽位 ${slot}`, 'good');
-      else ui.toast('仅可在大地图模式下保存', 'warn');
+      const en = getLang() === 'en';
+      if (saveGame(SLOT_PREFIX + slot)) {
+        ui.toast(en ? `Saved to Slot ${slot}` : `已保存到手动槽位 ${slot}`, 'good');
+        return true;
+      }
+      ui.toast(en ? 'Saving is only available on the World Map' : '仅可在大地图模式下保存', 'warn');
+      return false;
     },
     onLoadSlot: slot => loadFromSlot(slot),
     onReturnTitle: () => returnToTitleScreen(),
@@ -4545,6 +4557,7 @@ document.addEventListener('keydown', e => {
     if (e.code === 'Home' && world.castlePos) {
       const cw = world.tileWorld(world.castlePos.x, world.castlePos.y);
       glideCameraTo(cw.x, cw.z, 18, 14, 0.32, { freeAfter: true });
+      world?.pulseFocusTile?.(world.castlePos.x, world.castlePos.y, 0xfde047);
       sfx('select');
       return;
     }

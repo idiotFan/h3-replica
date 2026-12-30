@@ -2938,6 +2938,62 @@ export class UI {
           </div>`;
         }).join('') + `</div>`;
 
+      // Wave 30: 英雄档案装备宝物 + 传奇套装总属性加成速览条
+      const rTot = {
+        atk: 0, def: 0, mp: 0, spellPct: 0, battleSpd: 0, move: 0,
+        goldDay: 0, moralePct: 0, luckPct: 0, dmgReduce: 0, dmgPct: 0, rangedBonus: 0, healPct: 0, mpDiscount: 0,
+      };
+      for (const ak of arts) {
+        const e = ARTIFACTS_FULL[ak]?.eff || {};
+        if (e.atk) rTot.atk += e.atk;
+        if (e.def) rTot.def += e.def;
+        if (e.mp) rTot.mp += e.mp;
+        if (e.spellPct) rTot.spellPct += Math.round(e.spellPct * 100);
+        if (e.battleSpd) rTot.battleSpd += e.battleSpd;
+        if (e.move) rTot.move += e.move;
+        if (e.goldDay) rTot.goldDay += e.goldDay;
+        if (e.moralePct) rTot.moralePct += Math.round(e.moralePct * 100);
+        if (e.luckPct) rTot.luckPct += Math.round(e.luckPct * 100);
+        if (e.dmgReduce) rTot.dmgReduce += Math.round(e.dmgReduce * 100);
+        if (e.rangedBonus) rTot.rangedBonus += Math.round(e.rangedBonus * 100);
+        if (e.healPct) rTot.healPct += Math.round(e.healPct * 100);
+      }
+      let activeSetsN = 0;
+      for (const [sk, sv] of Object.entries(ARTIFACT_SETS)) {
+        if ((setCounts[sk] || 0) >= sv.need) {
+          activeSetsN++;
+          const b = sv.bonus || {};
+          if (b.atk) rTot.atk += b.atk;
+          if (b.def) rTot.def += b.def;
+          if (b.spellPct) rTot.spellPct += Math.round(b.spellPct * 100);
+          if (b.battleSpd) rTot.battleSpd += b.battleSpd;
+          if (b.moralePct) rTot.moralePct += Math.round(b.moralePct * 100);
+          if (b.luckPct) rTot.luckPct += Math.round(b.luckPct * 100);
+          if (b.dmgPct) rTot.dmgPct += Math.round(b.dmgPct * 100);
+          if (b.rangedBonus) rTot.rangedBonus += Math.round(b.rangedBonus * 100);
+          if (b.mpDiscount) rTot.mpDiscount += b.mpDiscount;
+        }
+      }
+      const relicTotalPills = [];
+      if (rTot.atk) relicTotalPills.push(`<span class="hs-rt-chip is-atk">${enHs ? `+${rTot.atk} ATK` : `攻 +${rTot.atk}`}</span>`);
+      if (rTot.def) relicTotalPills.push(`<span class="hs-rt-chip is-def">${enHs ? `+${rTot.def} DEF` : `防 +${rTot.def}`}</span>`);
+      if (rTot.spellPct) relicTotalPills.push(`<span class="hs-rt-chip is-sp">${enHs ? `+${rTot.spellPct}% SP` : `法威 +${rTot.spellPct}%`}</span>`);
+      if (rTot.mp) relicTotalPills.push(`<span class="hs-rt-chip is-mp">${enHs ? `+${rTot.mp} MP` : `魔 +${rTot.mp}`}</span>`);
+      if (rTot.battleSpd) relicTotalPills.push(`<span class="hs-rt-chip is-spd">${enHs ? `+${rTot.battleSpd} SPD` : `速 +${rTot.battleSpd}`}</span>`);
+      if (rTot.move) relicTotalPills.push(`<span class="hs-rt-chip is-move">${enHs ? `+${rTot.move} Move` : `移动 +${rTot.move}`}</span>`);
+      if (rTot.goldDay) relicTotalPills.push(`<span class="hs-rt-chip is-gold">${enHs ? `+${rTot.goldDay}g/d` : `金 +${rTot.goldDay}/天`}</span>`);
+      if (rTot.moralePct) relicTotalPills.push(`<span class="hs-rt-chip is-morale">${enHs ? `+${rTot.moralePct}% Morale` : `士气 +${rTot.moralePct}%`}</span>`);
+      if (rTot.luckPct) relicTotalPills.push(`<span class="hs-rt-chip is-luck">${enHs ? `+${rTot.luckPct}% Luck` : `幸运 +${rTot.luckPct}%`}</span>`);
+      if (rTot.dmgPct) relicTotalPills.push(`<span class="hs-rt-chip is-atk">${enHs ? `+${rTot.dmgPct}% DMG` : `伤害 +${rTot.dmgPct}%`}</span>`);
+      if (rTot.dmgReduce) relicTotalPills.push(`<span class="hs-rt-chip is-def">${enHs ? `-${rTot.dmgReduce}% Taken` : `减伤 ${rTot.dmgReduce}%`}</span>`);
+      if (rTot.rangedBonus) relicTotalPills.push(`<span class="hs-rt-chip is-atk">${enHs ? `+${rTot.rangedBonus}% Ranged` : `远程 +${rTot.rangedBonus}%`}</span>`);
+      if (rTot.healPct) relicTotalPills.push(`<span class="hs-rt-chip is-luck">${enHs ? `+${rTot.healPct}% Heal` : `治疗 +${rTot.healPct}%`}</span>`);
+      if (rTot.mpDiscount) relicTotalPills.push(`<span class="hs-rt-chip is-mp">${enHs ? `-${rTot.mpDiscount} Spell MP` : `耗魔 -${rTot.mpDiscount}`}</span>`);
+      const relicTotalStripHtml = `<div id="hero-relic-total-strip" class="hs-relic-total-strip ${relicTotalPills.length ? 'has-bonuses' : 'is-empty'}">
+        <span class="hs-rt-head">✦ ${i18nT('hero.relicTotal', '宝物总加成')}${activeSetsN > 0 ? ` <b class="hs-rt-set-tag">★ ${i18nT('hero.setActiveCount', '{n} 套共鸣激活').replace('{n}', String(activeSetsN))}</b>` : ''}</span>
+        <div class="hs-rt-pills">${relicTotalPills.length ? relicTotalPills.join('') : `<span class="hs-rt-none">${i18nT('hero.relicNone', '暂未装备宝物 · 探索奇观或宝物商行获取')}</span>`}</div>
+      </div>`;
+
       // 实时汇总士气率 / 幸运率 / 法术增幅（整合技能+职业+城镇建筑+宝物+套装+周天象）
       let moralePct = (h.skills?.leadership || 0) * 8 + (state.buildings?.tavern ? 3 : 0) + (state.buildings?.castle_keep ? 5 : 0) + Math.round((state.weekEvent?.moraleTemp || 0) * 100);
       let luckPct = (h.skills?.luck || 0) * 10 + Math.round((state.weekEvent?.luckTemp || 0) * 100);
@@ -3040,15 +3096,16 @@ export class UI {
         if (!sd) return { cls: '', html: '' };
         const cnt = setCounts[sk] || 0;
         const need = sd.need || 2;
+        const setTip = artifactSetDesc(sk, sd.desc);
         if (cnt >= need) {
           return {
             cls: 'pd-set-active',
-            html: `<div class="pd-set-pill active" data-set-status="active" title="${sd.desc}">✦ ${cnt}/${need} ${i18nT('hero.set.active', '套装共鸣已激活')}</div>`,
+            html: `<div class="pd-set-pill active" data-set-status="active" title="${setTip}">✦ ${cnt}/${need} ${i18nT('hero.set.active', '套装共鸣已激活')}</div>`,
           };
         }
         return {
           cls: 'pd-set-partial',
-          html: `<div class="pd-set-pill partial" data-set-status="partial" title="${sd.desc}">◇ ${cnt}/${need} ${i18nT('hero.set.partial', '缺另一件激活套装')}</div>`,
+          html: `<div class="pd-set-pill partial" data-set-status="partial" title="${setTip}">◇ ${cnt}/${need} ${i18nT('hero.set.partial', '缺另一件激活套装')}</div>`,
         };
       };
       const usedIdx = new Set();
@@ -3213,8 +3270,8 @@ export class UI {
                <div class="stat-box"><span>${i18nT('hero.stat.def', '防御')}</span><b>${h.def}</b></div>
                <div class="stat-box"><span>${i18nT('hero.stat.mp', '魔法值')}</span><b style="${h.mp > h.mpMax ? 'color:#c084fc' : ''}">${h.mp > h.mpMax ? '⚡' : ''}${h.mp}/${h.mpMax}</b></div>
                <div class="stat-box"><span>${i18nT('hero.stat.move', '移动力')}</span><b>${Math.floor(h.movePoints ?? 0)}/${h.moveMax ?? 15}</b></div>
-               <div class="stat-box" title="高士气可触发额外连动一次"><span>${i18nT('hero.stat.ml', '士气 / 幸运')}</span><b style="color:#fde047">${moralePct}% / ${luckPct}%</b></div>
-               <div class="stat-box" title="综合大法师、魔力技能、三级魔法塔与神器"><span>${i18nT('hero.stat.sp', '法术增幅')}</span><b style="color:#c084fc">+${spellPct}%</b></div>
+               <div class="stat-box" title="${enHs ? 'High Morale grants an extra action in battle' : '高士气可触发额外连动一次'}"><span>${i18nT('hero.stat.ml', '士气 / 幸运')}</span><b style="color:#fde047">${moralePct}% / ${luckPct}%</b></div>
+               <div class="stat-box" title="${enHs ? 'Combines Hero Class, Sorcery skill, Mage Guild III & equipped relics' : '综合大法师、魔力技能、三级魔法塔与神器'}"><span>${i18nT('hero.stat.sp', '法术增幅')}</span><b style="color:#c084fc">+${spellPct}%</b></div>
              </div>
              <h3 style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:8px">
                <span>${i18nT('hero.sec.skills', '已习得技能')}</span>
@@ -3222,6 +3279,7 @@ export class UI {
              </h3>
              <div class="stat-grid hero-skills-grid">${skillsHtml}</div>
              <h3 style="margin-top:12px">${i18nT('hero.sec.relics', '宝物与传奇套装')}</h3>
+             ${relicTotalStripHtml}
              ${setProgressStripHtml}
              ${equipHtml}
              ${setHtml}
@@ -3234,7 +3292,7 @@ export class UI {
                </div>
                <button id="btn-army-tidy" class="btn-gold btn-sm" style="flex-shrink:0" title="${enHs ? 'Merge duplicate unit stacks and sort by tier & power' : '合并重复兵种并按战力阶位智能排序'}">✦ ${i18nT('hero.btn.tidy', '一键整编')}</button>
              </div>
-             ${armyHtml || '<div style="font-size:12px;color:var(--text-dim)">暂无部队</div>'}
+             ${armyHtml || `<div style="font-size:12px;color:var(--text-dim)">${enHs ? 'No troops assigned' : '暂无部队'}</div>`}
              ${caravanHtml}
              ${formHtml}
              ${transferHtml}
@@ -5666,6 +5724,20 @@ export class UI {
       cv.dataset.grailFocused = (opts?.focusGrail && grailCoord) ? '1' : '0';
       cv.dataset.atlasGrailSeal = atlasRes?.atlasGrailSealDrawn ? '1' : '0';
       cv.dataset.atlasFilter = atlasFilterKey;
+      // Wave 30: 若 World Wave 46 minimap.renderToCanvas 提供单一数据源 atlasDiscoveredCounts，则直接同步筛选页签计数（零重复、零透雾）
+      if (atlasRes?.atlasDiscoveredCounts) {
+        const dc = atlasRes.atlasDiscoveredCounts;
+        const syncMap = { mine: dc.mines, landmark: dc.landmarks, enemy: dc.enemies, bookmark: dc.bookmarks };
+        for (const [fk, val] of Object.entries(syncMap)) {
+          if (typeof val !== 'number') continue;
+          const pill = this.els.modalBox?.querySelector(`.wm-pill[data-wmf="${fk}"]`);
+          if (pill) {
+            pill.dataset.wmfCnt = String(val);
+            const cntEl = pill.querySelector('.wm-filter-cnt');
+            if (cntEl) cntEl.textContent = `(${val})`;
+          }
+        }
+      }
       const usedAtlas = !!(atlasRes && (filter === 'all' || typeof atlasRes.atlasFilterHighlightCount === 'number'));
       const suppressLegacyRegions = !!(atlasRes && (atlasRes.suppressLegacyRegionLabels || atlasRes.handlesRegionLabels));
       if (!usedAtlas) {
@@ -6279,29 +6351,50 @@ export class UI {
 
   // ---------- 设置与多槽位存档（典藏版分组面板 + 全量中英双语即时热切换） ----------
   openSettings(opts) {
-    const { muted, quality, volumes, dayLocked, uiScale, colorblind, ironman, slots, onMute, onVolume, onQuality, onDayLock, onUiScale, onColorblind, onSaveSlot, onLoadSlot, onReturnTitle, onExport, onImport, onLangChange } = opts;
+    const { muted, quality, volumes, dayLocked, uiScale, colorblind, ironman, slots, getSlots, flashSlot, onMute, onVolume, onQuality, onDayLock, onUiScale, onColorblind, onSaveSlot, onLoadSlot, onReturnTitle, onExport, onImport, onLangChange } = opts;
     const en = getLang() === 'en';
     const v = volumes || { master: 0.85, bgm: 0.7, sfx: 0.85 };
     const sc = uiScale || '1';
     let curQ = quality;
     let curSc = sc;
+    const normalizeSlotDate = (raw) => {
+      if (!raw) return '';
+      const s = String(raw);
+      if (!en) return s;
+      return s
+        .replace(/上午\s*/g, 'AM ')
+        .replace(/下午\s*/g, 'PM ')
+        .replace(/[年月]/g, '-')
+        .replace(/日/g, '')
+        .replace(/[\u4e00-\u9fff]+/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    };
     const slotRows = ironman
       ? `<div class="barracks"><span>${en ? '☠ Ironman Mode active: manual save slots are locked to preserve hardcore honor!' : '☠ 当前处于【铁人模式】：手动多槽位存读档已锁定，以证硬核荣耀！'}</span></div>`
       : (slots || []).map(sl => {
         const m = sl.meta;
         const scName = m ? i18nT('scen.' + m.scenario, SCENARIOS[m.scenario]?.name || '翡翠龙岛') : '';
+        const diffKey = m?.diff || 'normal';
         const diffLbl = m ? (en
-          ? ({ easy: 'Easy', normal: 'Normal', hard: 'Hard' }[m.diff] || 'Normal')
-          : ({ easy: '简单', normal: '普通', hard: '困难' }[m.diff] || '普通')) : '';
+          ? ({ easy: 'Easy', normal: 'Normal', hard: 'Hard' }[diffKey] || 'Normal')
+          : ({ easy: '简单', normal: '普通', hard: '困难' }[diffKey] || '普通')) : '';
+        const wkNum = m ? (m.week || Math.floor(((m.day || 1) - 1) / 7) + 1) : 1;
+        const dayStr = m ? (en ? `W${wkNum} · Day ${m.day || 1}` : `第${wkNum}周 · 第${m.day || 1}天`) : '';
+        const goldChip = (m && Number.isFinite(m.gold))
+          ? `<span class="slot-gold-pill">💰 ${m.gold}${en ? 'g' : '金'}</span>`
+          : '';
+        const dateClean = m ? normalizeSlotDate(m.date) : '';
+        const isFlashed = flashSlot != null && Number(flashSlot) === Number(sl.slot);
         const info = m
-          ? `<div class="slot-meta-wrap"><span class="slot-ava-ring">${heroPortrait(m.classId || 'paladin', 26)}</span><div class="slot-meta-txt"><div class="slot-head-line"><b>${en ? `Slot ${sl.slot}` : `槽位 ${sl.slot}`}</b><span class="slot-scen-pill">${scName}</span><span class="slot-day-pill">${en ? `Day ${m.day}` : `第 ${m.day} 天`}</span></div><div class="slot-sub-line">${heroShortName({ name: m.heroName, classId: m.classId })} Lv.${m.level} · <small>[${diffLbl}${m.mutators ? `·✦${m.mutators}` : ''}] ${m.date}</small></div></div></div>`
+          ? `<div class="slot-meta-wrap"><span class="slot-ava-ring">${heroPortrait(m.classId || 'paladin', 28)}</span><div class="slot-meta-txt"><div class="slot-head-line"><b>${en ? `Slot ${sl.slot}` : `槽位 ${sl.slot}`}</b><span class="slot-scen-pill">${scName}</span><span class="slot-diff-pill is-${diffKey}">${diffLbl}</span><span class="slot-day-pill">${dayStr}</span></div><div class="slot-sub-line"><b>${heroShortName({ name: m.heroName, classId: m.classId })}</b> <span class="slot-lv-tag">Lv.${m.level || 1}</span>${goldChip}${m.mutators ? ` <span class="slot-mut-tag">✦${m.mutators}</span>` : ''}${dateClean ? ` <small class="slot-date-txt">${dateClean}</small>` : ''}</div></div></div>`
           : `<div class="slot-meta-wrap"><span class="slot-empty-orb">${sl.slot}</span><div class="slot-meta-txt"><b>${en ? `Slot ${sl.slot}` : `槽位 ${sl.slot}`}</b> <i style="color:var(--text-dim);font-size:11.5px">${en ? 'Empty Archive' : '空存档槽位'}</i></div></div>`;
         return `
-      <div class="slot-row slot-card ${m ? 'has-save' : ''}">
+      <div class="slot-row slot-card ${m ? 'has-save' : ''} ${isFlashed ? 'is-saved-flash' : ''}" data-slot-card="${sl.slot}">
         ${info}
         <div style="display:flex;gap:6px;flex-shrink:0">
-          <button class="btn-gold btn-sm" data-slot-save="${sl.slot}">${en ? 'Save' : '保存'}</button>
-          <button class="btn-gold btn-sm ${m ? 'btn-primary' : ''}" data-slot-load="${sl.slot}" ${m ? '' : 'disabled'}>${en ? 'Load' : '读取'}</button>
+          <button class="btn-gold btn-sm ${isFlashed ? 'is-saved-btn' : ''}" data-slot-save="${sl.slot}" title="${i18nT('slot.quickSaveTip', '快速保存当前战局到此槽位')}">${isFlashed ? i18nT('slot.savedBadge', '✔ 已保存') : (en ? 'Save' : '保存')}</button>
+          <button class="btn-gold btn-sm ${m ? 'btn-primary' : ''}" data-slot-load="${sl.slot}" title="${i18nT('slot.quickLoadTip', '读取此存档槽位并继续征战')}" ${m ? '' : 'disabled'}>${en ? 'Load' : '读取'}</button>
         </div>
       </div>`;
       }).join('');
@@ -6452,11 +6545,20 @@ export class UI {
         }
         this.renderStartPickers();
         onLangChange?.();
-        this.openSettings({ ...opts, muted: m, dayLocked: dl, colorblind: cb, quality: curQ, uiScale: curSc });
+        this.openSettings({ ...opts, muted: m, dayLocked: dl, colorblind: cb, quality: curQ, uiScale: curSc, flashSlot: null });
       };
     });
     this.els.modalBox.querySelectorAll('[data-slot-save]').forEach(btn => {
-      btn.onclick = () => { onSaveSlot?.(Number(btn.dataset.slotSave)); this.closeModal(); };
+      btn.onclick = () => {
+        const sNum = Number(btn.dataset.slotSave);
+        const ok = onSaveSlot?.(sNum);
+        playRichSfx('ui_tab');
+        if (ok !== false && typeof getSlots === 'function') {
+          this.openSettings({ ...opts, slots: getSlots(), muted: m, dayLocked: dl, colorblind: cb, quality: curQ, uiScale: curSc, flashSlot: sNum });
+        } else {
+          this.closeModal();
+        }
+      };
     });
     this.els.modalBox.querySelectorAll('[data-slot-load]').forEach(btn => {
       btn.onclick = () => { onLoadSlot?.(Number(btn.dataset.slotLoad)); this.closeModal(); };

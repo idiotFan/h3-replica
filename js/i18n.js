@@ -589,6 +589,12 @@ const DICT = {
   'adv.needMp':           { zh: '还差 {n} 魔力', en: 'Need +{n} MP' },
   'adv.quickHint':        { zh: '快捷施法', en: 'Quick Cast' },
   'adv.overcharged':      { zh: '⚡ 超载魔力', en: '⚡ Overcharged' },
+  'hero.relicTotal':      { zh: '宝物总加成', en: 'Relic Total' },
+  'hero.relicNone':       { zh: '暂未装备宝物 · 探索奇观或宝物商行获取', en: 'None equipped · Explore Landmarks & Market' },
+  'hero.setActiveCount':  { zh: '{n} 套共鸣激活', en: '{n} Set Active' },
+  'slot.savedBadge':      { zh: '✔ 已保存', en: '✔ Saved' },
+  'slot.quickSaveTip':    { zh: '快速保存当前战局到此槽位', en: 'Quick-save current campaign to this slot' },
+  'slot.quickLoadTip':    { zh: '读取此存档槽位并继续征战', en: 'Load this saved campaign slot' },
 };
 
 const UNIT_EN = {
