@@ -259,6 +259,12 @@ body.cb-mode .kw-ob-atlas-btn.is-grail { border-color: #fde047; color: #fffbeb; 
 body.cb-mode .save-meta-pill { color: #e0f2fe; background: rgba(3,105,161,.72); border-color: #38bdf8; }
 body.cb-mode .pick-scen-chip { color: #e0f2fe; background: rgba(3,105,161,.44); border-color: rgba(56,189,248,.68); }
 body.cb-mode .pick-scen-chip.is-ashen { color: #ffedd5; background: rgba(154,52,18,.52); border-color: rgba(251,146,60,.74); }
+body.cb-mode .wm-filter-cnt { color: #7dd3fc; }
+body.cb-mode .adv-mp-fill.is-ok { background: linear-gradient(90deg, #0284c7, #38bdf8, #bae6fd); }
+body.cb-mode .adv-mp-fill.is-low { background: linear-gradient(90deg, #c2410c, #fb923c); }
+body.cb-mode .adv-mp-deficit { color: #ffedd5; background: rgba(154,52,18,.72); border-color: #fb923c; }
+body.cb-mode .br-rib-seg.is-medal.is-flawless { color: #e0f2fe; background: rgba(2,132,199,.50); border-color: #38bdf8; }
+body.cb-mode .br-rib-seg.is-medal.is-lose { color: #ffedd5; background: rgba(154,52,18,.56); border-color: #fb923c; }
 /* Custom Skirmish Power-Balance Gauge (#sk-power-bar) */
 body.cb-mode .sk-pb-track { background: linear-gradient(90deg, #c2410c, #f97316); }
 body.cb-mode .sk-pb-fill-ally { background: linear-gradient(90deg, #0369a1, #38bdf8); box-shadow: 0 0 10px rgba(56,189,248,.55); }
@@ -1665,6 +1671,36 @@ span.tt-warn, span.tt-safe, span.tt-trait, span.tt-flank, span.tt-ok {
 .br-outcome.win { color: #bbf7d0; background: rgba(22,101,52,.38); border-color: #4ade80; }
 .br-outcome.lose { color: #fecaca; background: rgba(153,27,27,.42); border-color: #f87171; }
 .br-pills { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 10px; }
+/* Wave 29: 战后胜利/战败典藏总览缎带 & 快捷键返回提示 */
+.br-summary-ribbon {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px;
+  margin: 0 auto 6px; padding: 3.5px 11px; border-radius: 999px; max-width: 100%;
+  font-size: 11px; color: var(--text-hi); font-variant-numeric: tabular-nums;
+  background: linear-gradient(90deg, rgba(44,32,14,.86), rgba(74,54,18,.88), rgba(44,32,14,.86));
+  border: 1px solid rgba(250,204,21,.58);
+  box-shadow: 0 2px 10px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,248,214,.24);
+}
+.br-summary-ribbon.is-lose {
+  background: linear-gradient(90deg, rgba(44,16,16,.88), rgba(78,24,24,.86), rgba(44,16,16,.88));
+  border-color: rgba(248,113,113,.56);
+}
+.br-rib-seg { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.br-rib-seg.is-xp b { color: #fde047; }
+.br-rib-dot { opacity: .45; }
+.br-rib-seg.is-medal {
+  padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+  border: 1px solid rgba(250,204,21,.55); color: #fef08a; background: rgba(113,63,18,.48);
+}
+.br-rib-seg.is-medal.is-flawless {
+  color: #bbf7d0; background: rgba(20,83,45,.58); border-color: rgba(74,222,128,.68);
+}
+.br-rib-seg.is-medal.is-lose {
+  color: #fecaca; background: rgba(127,29,29,.58); border-color: rgba(248,113,113,.66);
+}
+.modal-key-hint {
+  margin-top: 5px; text-align: center; font-size: 10px; letter-spacing: .25px;
+  color: var(--text-dim); opacity: .88;
+}
 .br-pill {
   font-size: 11.5px; color: var(--text-mid); padding: 3px 9px; border-radius: 999px;
   background: rgba(26,20,12,.76); border: 1px solid rgba(138,108,48,.48);
@@ -2131,6 +2167,11 @@ body.lang-en .rb-title { font-family: inherit; font-size: 19px; letter-spacing: 
   font-family: inherit;
 }
 .wm-pill.active { background: linear-gradient(180deg, #6e521e, #3f2d0d); border-color: var(--gold); color: var(--gold-bright); font-weight: 700; }
+.wm-filter-cnt {
+  font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums;
+  color: #fde68a; opacity: .88; margin-left: 1px;
+}
+.wm-pill.active .wm-filter-cnt { color: #fffbeb; opacity: 1; }
 .wm-legend { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-mid); }
 .wm-leg-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 8px; background: rgba(20,15,9,.65); border-radius: 5px; }
 .wm-leg-row > span:first-child { white-space: nowrap; flex-shrink: 0; }
@@ -3111,6 +3152,43 @@ body.lang-en .rb-title { font-family: inherit; font-size: 19px; letter-spacing: 
 }
 
 .adv-spell-card { border-left-width: 3px !important; display: flex; flex-direction: column; justify-content: space-between; }
+/* Wave 29: 战略冒险法术 (M) 顶部英雄魔力进度条与缺魔醒目标签 */
+.adv-mana-bar {
+  margin: 0 0 7px; padding: 5px 10px 6px; border-radius: 8px;
+  background: linear-gradient(180deg, rgba(16,24,42,.86), rgba(10,15,28,.92));
+  border: 1px solid rgba(56,189,248,.46);
+  box-shadow: inset 0 1px 0 rgba(186,230,253,.16), 0 3px 10px rgba(0,0,0,.38);
+}
+.adv-mana-bar.is-over { border-color: rgba(192,132,252,.72); background: linear-gradient(180deg, rgba(44,18,68,.88), rgba(20,10,36,.92)); }
+.adv-mana-bar.is-low { border-color: rgba(248,113,113,.60); background: linear-gradient(180deg, rgba(48,18,18,.86), rgba(24,10,10,.92)); }
+.adv-mp-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  font-size: 11.5px; margin-bottom: 5px;
+}
+.adv-mp-lbl { display: inline-flex; align-items: center; gap: 5px; color: #e0f2fe; font-variant-numeric: tabular-nums; }
+.adv-mp-over-tag {
+  font-size: 10px; font-weight: 700; padding: 0.5px 6px; border-radius: 999px;
+  color: #f3e8ff; background: rgba(126,34,206,.58); border: 1px solid rgba(216,180,254,.68);
+}
+.adv-mp-meta { font-size: 11px; color: var(--text-mid); display: inline-flex; align-items: center; gap: 4px; }
+.adv-hk-badge {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px; font-weight: 800; padding: 0.5px 5px; border-radius: 4px;
+  color: #fef08a; background: rgba(28,22,12,.92); border: 1px solid rgba(212,168,68,.62);
+}
+.adv-mp-track {
+  height: 6px; border-radius: 999px; overflow: hidden;
+  background: rgba(6,10,18,.86); border: 1px solid rgba(100,116,139,.38);
+}
+.adv-mp-fill { display: block; height: 100%; border-radius: 999px; transition: width .24s ease; }
+.adv-mp-fill.is-ok { background: linear-gradient(90deg, #0284c7, #38bdf8, #7dd3fc); box-shadow: 0 0 8px rgba(56,189,248,.55); }
+.adv-mp-fill.is-over { background: linear-gradient(90deg, #9333ea, #c084fc, #fde047); box-shadow: 0 0 9px rgba(192,132,252,.65); }
+.adv-mp-fill.is-low { background: linear-gradient(90deg, #b91c1c, #f87171); box-shadow: 0 0 6px rgba(248,113,113,.45); }
+.adv-mp-deficit {
+  display: inline-flex; align-items: center; padding: 0.5px 6px; border-radius: 999px;
+  font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums;
+  color: #fecaca; background: rgba(127,29,29,.72); border: 1px solid rgba(248,113,113,.76);
+}
 .adv-spell-card.sp-school-fire, .cdx-spell-card.sp-school-fire {
   background: linear-gradient(145deg, rgba(84,30,14,.54), rgba(24,14,9,.86)) !important;
   border-color: rgba(249,115,22,.46) !important; border-left-color: #f97316 !important;
