@@ -195,7 +195,106 @@ export class UI {
     this.syncStartProgressTooltips();
     this.renderStartPickers();
     this._bindBattleActionTooltips();
+    this._bindOverworldTooltips();
     applyStaticI18n();
+  }
+
+  /** Wave 61: 零 DOM [title] 兼容助手（确保 e2e .title 属性可读，同时浏览器永不弹出重复原生 OS tooltip） */
+  _setCompatTitleProp(el, txt) {
+    if (!el) return;
+    el.removeAttribute('title');
+    el.dataset.compatTitle = String(txt ?? '');
+    if (!el.dataset.compatTitleDef) {
+      el.dataset.compatTitleDef = '1';
+      try {
+        Object.defineProperty(el, 'title', {
+          get: () => el.dataset.compatTitle || '',
+          set: (v) => { el.dataset.compatTitle = String(v ?? ''); el.removeAttribute('title'); },
+          configurable: true,
+        });
+      } catch {}
+    }
+  }
+
+  /** Wave 61: 统一绑定大地图自定义 0px 防裁切提示卡（消除所有重复原生 title） */
+  _attachOverworldTip(el, { id, key = '', titleFn, descFn, below = false }) {
+    if (!el) return;
+    el.dataset.btipBound = '1';
+    el.removeAttribute('title');
+    const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
+    const show = (ev) => {
+      if (document.body?.classList.contains('photo-mode') || this.isModalOpen()) return;
+      if (ev?.type === 'focus' && (performance.now() < (this._suppressFocusTipUntil || 0) || (el.matches && !el.matches(':focus-visible')))) return;
+      const rect = el.getBoundingClientRect();
+      if (!rect || rect.width <= 0 || rect.height <= 0) return;
+      const title = typeof titleFn === 'function' ? titleFn(el) : (el.dataset.otipT || '');
+      const desc = typeof descFn === 'function' ? descFn(el) : (el.dataset.otipD || el.getAttribute('aria-label') || '');
+      if (!title && !desc) return;
+      const keyHtml = key ? `<kbd class="tt-bat-act-key">${key}</kbd>` : '';
+      const html = `<div class="tt-bat-act" data-otip="${id || el.id || 'ow'}">` +
+        `<div class="tt-bat-act-head"><span class="tt-bat-act-title">${esc(title)}</span>${keyHtml}</div>` +
+        (desc ? `<div class="tt-bat-act-desc">${esc(desc)}</div>` : '') +
+      `</div>`;
+      const sy = below ? (rect.bottom - 4) : (rect.top - 10);
+      this.showTooltip(rect.left + rect.width / 2 - 132, sy, html, { allowTouch: true });
+    };
+    const hide = () => this.hideTooltip();
+    el.onmouseenter = show;
+    el.onfocus = show;
+    el.onmouseleave = hide;
+    el.onblur = hide;
+    if (!el.dataset.otipClickHide) {
+      el.dataset.otipClickHide = '1';
+      el.addEventListener('click', hide);
+    }
+  }
+
+  /** Wave 61: 为大地图顶栏、任务追踪与底部英雄栏全部静态交互控件绑定自定义双语悬停提示卡 */
+  _bindOverworldTooltips() {
+    if (typeof document === 'undefined') return;
+    const staticDefs = [
+      { id: 'btn-day-phase',      key: '',       tKey: 'otip.dayPhase.t',      dKey: 'tip.dayPhase',      below: true },
+      { id: 'week-badge',         key: '',       tKey: 'tip.weekBadge',        dKey: 'tip.weekBadge',     below: true },
+      { id: 'btn-castle-quick',   key: 'C',      tKey: 'otip.castle.t',        dKey: 'tip.castle',        below: true },
+      { id: 'btn-hero-sheet',     key: 'H',      tKey: 'otip.hero.t',          dKey: 'tip.hero',          below: true },
+      { id: 'btn-kingdom',        key: 'K',      tKey: 'otip.kingdom.t',       dKey: 'tip.kingdom',       below: true },
+      { id: 'btn-codex',          key: 'B',      tKey: 'otip.codex.t',         dKey: 'tip.codex',         below: true },
+      { id: 'btn-achievements',   key: '',       tKey: 'otip.ach.t',           dKey: 'tip.ach',           below: true },
+      { id: 'btn-mute-quick',     key: '',       tKey: 'otip.mute.t',          dKey: 'tip.mute',          below: true },
+      { id: 'btn-settings',       key: 'ESC',    tKey: 'otip.settings.t',      dKey: 'tip.settings',      below: true },
+      { id: 'btn-endturn',        key: 'Space',  tKey: 'otip.endturn.t',       dKey: 'otip.endturn.t',    below: true },
+      { id: 'qt-toggle',          key: '',       tKey: 'otip.qtToggle.t',      dKey: 'tip.qtToggle',      below: true },
+      { id: 'btn-undo',           key: 'Ctrl+Z', tKey: 'otip.undo.t',          dKey: 'tip.undo',          below: false },
+      { id: 'btn-adv-spell',      key: 'M',      tKey: 'otip.advSpell.t',      dKey: 'tip.advSpell',      below: false },
+      { id: 'btn-hero-center',    key: 'F',      tKey: 'otip.heroCenter.t',    dKey: 'tip.heroCenter',    below: false },
+      { id: 'btn-tile-interact',  key: '',       tKey: 'otip.tileInteract.t',  dKey: 'tip.tileInteract',  below: false },
+      { id: 'btn-continue-route', key: 'G',      tKey: 'otip.continueRoute.t', dKey: 'tip.continueRoute', below: false },
+      { id: 'btn-last-report',    key: '',       tKey: 'otip.lastReport.t',    dKey: 'tip.lastReport',    below: false },
+      { id: 'btn-hero-sleep',     key: 'Z',      tKey: 'otip.heroSleep.t',     dKey: 'tip.heroSleep',     below: false },
+    ];
+    for (const def of staticDefs) {
+      const el = $(def.id);
+      if (!el) continue;
+      this._attachOverworldTip(el, {
+        id: def.id,
+        key: def.key,
+        below: def.below,
+        titleFn: (node) => node.dataset.otipT || i18nT(def.tKey, def.id),
+        descFn: (node) => node.dataset.otipD || i18nT(def.dKey, node.getAttribute('aria-label') || ''),
+      });
+    }
+  }
+
+  /** Wave 61: 为小地图内动态生成的【战略沙盘 T】按钮绑定自定义 0px 防裁切提示卡 */
+  bindWorldmapButtonTooltip(wmBtn) {
+    if (!wmBtn) return;
+    this._attachOverworldTip(wmBtn, {
+      id: 'btn-worldmap',
+      key: 'T',
+      below: false,
+      titleFn: () => i18nT('otip.worldmap.t', '战略世界沙盘'),
+      descFn: () => i18nT('map.worldmapTip', '打开全屏交互式战略世界沙盘 (T)'),
+    });
   }
 
   /** Wave 19: 为战场主操作按钮绑定双语战术悬停提示卡（视口自动防裁切，点击/离焦/摄影模式/弹窗自动隐藏） */
@@ -502,7 +601,9 @@ export class UI {
         const wNm = weekEventName(state.weekEvent);
         const wDesc = weekEventDesc(state.weekEvent);
         this.els.weekBadge.textContent = `✦ ${wNm}`;
-        this.els.weekBadge.title = wDesc;
+        this.els.weekBadge.dataset.otipT = `✦ ${wNm}`;
+        this.els.weekBadge.dataset.otipD = wDesc;
+        this.els.weekBadge.removeAttribute('title');
         this.els.weekBadge.setAttribute('role', 'button');
         this.els.weekBadge.setAttribute('tabindex', '0');
         this.els.weekBadge.setAttribute('aria-label', `${wNm}: ${wDesc}`);
@@ -551,13 +652,24 @@ export class UI {
     if (bd.heroSpecGold) gParts.push(enTop ? `Hero Specialty +${bd.heroSpecGold}` : `英雄专长 +${bd.heroSpecGold}`);
     if (bd.artGold) gParts.push(enTop ? `Relics +${bd.artGold}` : `宝物 +${bd.artGold}`);
     if (bd.weekMult && bd.weekMult !== 1) gParts.push(enTop ? `Celestial Week ×${bd.weekMult}` : `周天象 ×${bd.weekMult}`);
-    const bindResPill = (valEl, tip, aria) => {
+    const bindResPill = (valEl, resKey, resTitle, tip, aria) => {
       const pill = valEl?.parentElement;
       if (!pill) return;
-      pill.title = tip;
+      this._setCompatTitleProp(pill, tip);
+      pill.dataset.otipT = resTitle;
+      pill.dataset.otipD = tip;
       pill.setAttribute('role', 'button');
       pill.setAttribute('tabindex', '0');
       pill.setAttribute('aria-label', aria);
+      if (!pill.dataset.btipBound) {
+        this._attachOverworldTip(pill, {
+          id: `res-${resKey}`,
+          key: 'C',
+          below: true,
+          titleFn: (n) => n.dataset.otipT || resTitle,
+          descFn: (n) => n.dataset.otipD || '',
+        });
+      }
       if (!pill.dataset.kbdBound) {
         pill.dataset.kbdBound = '1';
         pill.addEventListener('keydown', (e) => {
@@ -593,9 +705,9 @@ export class UI {
     const oAria = enTop
       ? `Ore ${state.res.ore}, +${inc.ore} per day (${oParts.join(', ')}). Open Castle or Market.`
       : `矿石 ${state.res.ore}，每日 +${inc.ore}（${oParts.join('、')}）。点击进入城堡或市场。`;
-    bindResPill(this.els.rGold, gTip, gAria);
-    bindResPill(this.els.rWood, wTip, wAria);
-    bindResPill(this.els.rOre, oTip, oAria);
+    bindResPill(this.els.rGold, 'gold', enTop ? `Gold · ${state.res.gold} (+${inc.gold}/d)` : `金币 · ${state.res.gold} (+${inc.gold}/天)`, gTip, gAria);
+    bindResPill(this.els.rWood, 'wood', enTop ? `Wood · ${state.res.wood} (+${inc.wood}/d)` : `木材 · ${state.res.wood} (+${inc.wood}/天)`, wTip, wAria);
+    bindResPill(this.els.rOre, 'ore', enTop ? `Ore · ${state.res.ore} (+${inc.ore}/d)` : `矿石 · ${state.res.ore} (+${inc.ore}/天)`, oTip, oAria);
     // 经典 H3 体验细节：当全部未休整英雄移动力耗尽时，结束回合按钮温和闪耀翡翠金光提醒进入下一天
     const heroes = state.heroes && state.heroes.length ? state.heroes : [state.hero];
     const readyHeroes = heroes.filter(h => !h._sleeping && Math.floor(h.movePoints ?? 0) > 0);
@@ -609,9 +721,11 @@ export class UI {
       const heroNote = allSpent
         ? (en ? '✔ All active heroes finished moving — press Space for next day!' : '✔ 全部待命英雄今日行军完毕，按空格进入下一天！')
         : (en ? `⚠ ${readyHeroes.length} hero(es) still have movement points (press N to cycle)` : `⚠ 尚有 ${readyHeroes.length} 位英雄仍有剩余移动力未用完（按 N 键快捷切换）`);
-      endBtn.title = en
-        ? `End Turn (Space) · Advance to Day ${d + 1} · Income: +${inc.gold} Gold, +${inc.wood} Wood, +${inc.ore} Ore\nNext Celestial Week: ${daysToWeek === 1 ? 'Tomorrow Dawn!' : `in ${daysToWeek} days`}\n${heroNote}`
-        : `结束回合 (空格) · 进入第 ${d + 1} 天 · 预计入账：+${inc.gold} 金、+${inc.wood} 木、+${inc.ore} 矿\n下周天象刷新：${daysToWeek === 1 ? '明日破晓触发！' : `还剩 ${daysToWeek} 天`}\n${heroNote}`;
+      endBtn.dataset.otipT = en ? `End Turn · Day ${d + 1}` : `结束回合 · 第 ${d + 1} 天`;
+      endBtn.dataset.otipD = en
+        ? `Income: +${inc.gold} Gold, +${inc.wood} Wood, +${inc.ore} Ore\nNext Celestial Week: ${daysToWeek === 1 ? 'Tomorrow Dawn!' : `in ${daysToWeek} days`}\n${heroNote}`
+        : `预计入账：+${inc.gold} 金、+${inc.wood} 木、+${inc.ore} 矿\n下周天象刷新：${daysToWeek === 1 ? '明日破晓触发！' : `还剩 ${daysToWeek} 天`}\n${heroNote}`;
+      endBtn.removeAttribute('title');
       endBtn.setAttribute('aria-label', en
         ? `End Turn (Space): Advance to Day ${d + 1}, income +${inc.gold} Gold, +${inc.wood} Wood, +${inc.ore} Ore`
         : `结束回合 (空格)：进入第 ${d + 1} 天，预计入账 +${inc.gold} 金、+${inc.wood} 木、+${inc.ore} 矿`);
@@ -660,9 +774,12 @@ export class UI {
     const hints = [];
     if (info.canBuild) hints.push(en ? `${info.buildCount} buildable upgrade(s)` : `有 ${info.buildCount} 项建筑可立即兴建`);
     if (info.hasGarrison) hints.push(en ? `${info.garrisonCount} garrison troop(s) waiting` : `驻防待编入兵力 ${info.garrisonCount} 名`);
-    castleBtn.title = en
+    const castleTip = en
       ? `Open Castle Construction & Recruitment (C)${hints.length ? `\n✦ ${hints.join(' · ')}` : ''}`
       : `打开城堡建设与招募 (C)${hints.length ? `\n✦ ${hints.join(' · ')}` : ''}`;
+    castleBtn.dataset.otipD = castleTip;
+    castleBtn.setAttribute('aria-label', castleTip.replace(/\n/g, ' — '));
+    castleBtn.removeAttribute('title');
   }
 
   // ---------- 智能皇家军师建言（根据实时战局给出精准战略指引） ----------
@@ -732,35 +849,42 @@ export class UI {
     const campHtml = campCh
       ? `<div style="font-size:11px;color:#fde047;background:rgba(120,82,16,.42);border:1px solid rgba(250,204,21,.45);border-radius:6px;padding:3px 7px;margin-bottom:5px;font-weight:700">📜 ${campaignChapterTitle(campCh.chapter, campCh.title)}</div>`
       : '';
+    const escAttr = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const visEnemy = (world.enemyHeroes || []).find(eh => world.visible?.[eh.x]?.[eh.y]);
     const enemyWarnTip = en ? 'Click to focus enemy hero' : '点击镜头平滑飞跃至入侵敌将';
     const enemyWarnLbl = visEnemy ? (en ? `Enemy Spotted: ${enemyNameLabel(visEnemy.data?.name, 'Shadow Lord')}` : `敌将逼近：${visEnemy.data?.name || '暗影领主'}`) : '';
     const enemyWarnHtml = visEnemy
-      ? `<button type="button" class="qt-item qt-warn-item" data-qt-go="enemyHero" title="${enemyWarnTip}" aria-label="${enemyWarnLbl} — ${enemyWarnTip}"><span class="qt-check">⚠</span><span class="qt-label">${enemyWarnLbl}</span><span class="qt-go-ico" aria-hidden="true">${icon('compass', 12)}</span></button>`
+      ? `<button type="button" class="qt-item qt-warn-item" data-qt-go="enemyHero" data-otip-t="${escAttr(enemyWarnLbl)}" data-otip-d="${escAttr(enemyWarnTip)}" aria-label="${escAttr(`${enemyWarnLbl} — ${enemyWarnTip}`)}"><span class="qt-check">⚠</span><span class="qt-label">${enemyWarnLbl}</span><span class="qt-go-ico" aria-hidden="true">${icon('compass', 12)}</span></button>`
       : '';
     const grailObj = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'grail_site');
     const grailRevealed = !state.grailFound && !grailDone && !!(world.grailPos || grailObj);
     const grailAtlasTip = i18nT('qt.grailAtlasTip', '点击直达战略沙盘查看八芒鎏金圣杯印记');
     const grailAtlasLbl = i18nT('qt.grailAtlas', '圣杯坐标已破译 · 沙盘定位 [T]');
     const grailPulseHtml = grailRevealed
-      ? `<button type="button" id="qt-grail-atlas-btn" class="qt-item qt-grail-pulse" data-qt-go="grailAtlas" title="${grailAtlasTip}" aria-label="${grailAtlasLbl} — ${grailAtlasTip}"><span class="qt-check">✦</span><span class="qt-label">${grailAtlasLbl}</span><span class="qt-go-ico" aria-hidden="true">${icon('map', 12)}</span></button>`
+      ? `<button type="button" id="qt-grail-atlas-btn" class="qt-item qt-grail-pulse" data-qt-go="grailAtlas" data-otip-t="${escAttr(grailAtlasLbl)}" data-otip-d="${escAttr(grailAtlasTip)}" aria-label="${escAttr(`${grailAtlasLbl} — ${grailAtlasTip}`)}"><span class="qt-check">✦</span><span class="qt-label">${grailAtlasLbl}</span><span class="qt-go-ico" aria-hidden="true">${icon('map', 12)}</span></button>`
       : '';
     const regTip = en ? 'Open Fullscreen Strategic World Atlas (T)' : '点击打开全屏交互式战略世界沙盘 (T)';
+    const regHead = curReg ? `📍 ${curReg.name} (${regCount}/5 ${en ? 'Regions' : '疆域'})` : '';
     const regHtml = campHtml + grailPulseHtml + enemyWarnHtml + (curReg
-      ? `<div class="qt-region" role="button" tabindex="0" data-qt-go="worldmap" style="color:${curReg.color || 'var(--gold)'};cursor:pointer" title="${regTip}" aria-label="${curReg.name} (${regCount}/5 ${en ? 'Regions' : '疆域'}) — ${regTip}">📍 ${curReg.name} <small style="color:var(--text-dim)">(${regCount}/5 ${en ? 'Regions' : '疆域'})</small></div>`
+      ? `<div class="qt-region" role="button" tabindex="0" data-qt-go="worldmap" data-otip-t="${escAttr(regHead)}" data-otip-d="${escAttr(regTip)}" style="color:${curReg.color || 'var(--gold)'};cursor:pointer" aria-label="${escAttr(`${regHead} — ${regTip}`)}">📍 ${curReg.name} <small style="color:var(--text-dim)">(${regCount}/5 ${en ? 'Regions' : '疆域'})</small></div>`
       : '');
     const flyTip = i18nT('qt.flyTip', '点击平滑飞跃镜头定位目标');
     const castleTip = i18nT('qt.castleTip', '点击打开城堡建设与招募');
     this.els.qtBody.innerHTML = regHtml + items.map(it => {
       const itTip = it.goIcon === 'castle' ? castleTip : flyTip;
-      return `<button type="button" class="qt-item ${it.main ? 'main' : ''} ${it.done ? 'done' : ''}" data-qt-go="${it.key}" title="${itTip}" aria-label="${it.text} — ${itTip}">
+      return `<button type="button" class="qt-item ${it.main ? 'main' : ''} ${it.done ? 'done' : ''}" data-qt-go="${it.key}" data-otip-t="${escAttr(it.text)}" data-otip-d="${escAttr(itTip)}" aria-label="${escAttr(`${it.text} — ${itTip}`)}">
          <span class="qt-check">${it.done ? '✔' : (it.main ? '⚔' : '◇')}</span>
          <span class="qt-label">${it.text}</span>
          <span class="qt-go-ico" aria-hidden="true">${icon(it.goIcon || 'compass', 12)}</span>
        </button>`;
     }).join('');
     this.els.qtBody.querySelectorAll('[data-qt-go]').forEach(el => {
-      el.onclick = () => this.h.onQuestClick?.(el.dataset.qtGo);
+      el.onclick = () => { this.hideTooltip(); this.h.onQuestClick?.(el.dataset.qtGo); };
+      this._attachOverworldTip(el, {
+        id: `qt-${el.dataset.qtGo}`,
+        key: el.dataset.qtGo === 'worldmap' || el.dataset.qtGo === 'grailAtlas' ? 'T' : '',
+        below: false,
+      });
       if (el.tagName !== 'BUTTON') {
         el.addEventListener('keydown', (e) => {
           if (e.code === 'Enter' || e.code === 'Space') {
@@ -790,7 +914,8 @@ export class UI {
       const sleepTip = en
         ? 'Rest / Wake Hero (Key Z) — lights warm camp lantern ring and skips hero on Tab / N'
         : '英雄营地休整 / 唤醒 (快捷键 Z) — 点亮暖琥珀营地灯环并在 Tab / N 切换时自动跳过';
-      sleepBtn.title = sleepTip;
+      sleepBtn.dataset.otipD = sleepTip;
+      sleepBtn.removeAttribute('title');
       sleepBtn.setAttribute('aria-label', sleepTip);
       sleepBtn.classList.toggle('q-on', isSleep);
     }
@@ -800,6 +925,7 @@ export class UI {
       return;
     }
     bar.classList.remove('hidden');
+    const escAttr = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const rosterTip = i18nT('hero.rosterTabHint', '点击切换或按 Tab / N / 1–3 轮换英雄');
     bar.innerHTML = heroes.map((h, i) => {
       const mpMax = Math.max(1, Number(h.moveMax ?? 15));
@@ -809,16 +935,18 @@ export class UI {
       const exhausted = !sleeping && mpLeft <= 0;
       const mpCls = sleeping ? 'mp-sleep' : (exhausted ? 'mp-low' : (mpPct >= 40 ? 'mp-ok' : 'mp-mid'));
       const mpState = sleeping ? 'sleeping' : (exhausted ? 'exhausted' : (mpPct >= 40 ? 'ready' : 'low'));
-      const readyDot = `<span class="hb-pill-ready ${sleeping ? 'is-sleep' : (exhausted ? 'is-empty' : '')}" title="${sleeping ? (en ? 'Resting at camp (Press Z or move to wake)' : '营地休整中（按 Z 或移动唤醒）') : (exhausted ? (en ? 'No movement left today' : '今日移动力已耗尽') : (en ? 'Movement remaining' : '尚有移动力可行动'))}"></span>`;
-      const spBadge = (h.skillPoints || 0) > 0 ? `<span class="sp-tip hb-pill-sp" title="${en ? `${h.skillPoints} unspent skill point(s)` : `尚有 ${h.skillPoints} 点未分配技能点`}">★</span>` : '';
+      const readyDot = `<span class="hb-pill-ready ${sleeping ? 'is-sleep' : (exhausted ? 'is-empty' : '')}" aria-hidden="true"></span>`;
+      const spBadge = (h.skillPoints || 0) > 0 ? `<span class="sp-tip hb-pill-sp" aria-hidden="true">★</span>` : '';
       const restBadge = sleeping ? `<span class="hb-pill-rest">💤 ${i18nT('hero.restShort', '休整')}</span>` : '';
       const totArmy = (h.army || []).reduce((s, a) => s + (a.count || 0), 0);
       const shortName = heroShortName(h);
-      const tip = en
-        ? `${shortName} Lv.${h.level}${sleeping ? ' [Resting]' : ''} · ATK ${h.atk}/DEF ${h.def} · Troops ${totArmy} · Move ${mpLeft}/${mpMax} · MP ${h.mp}/${h.mpMax}${h.skillPoints ? ` · Skill Pts ${h.skillPoints}` : ''} (Key ${i + 1})`
-        : `${h.name} Lv.${h.level}${sleeping ? '【休整中】' : ''} · 攻${h.atk}/防${h.def} · 兵力 ${totArmy} · 移动 ${mpLeft}/${mpMax} · 魔法 ${h.mp}/${h.mpMax}${h.skillPoints ? ` · 待分配技能点 ${h.skillPoints}` : ''}（快捷键 ${i + 1}）`;
+      const tabHead = `${shortName} Lv.${h.level}${sleeping ? (en ? ' [Resting]' : '【休整中】') : ''}`;
+      const tabDesc = en
+        ? `ATK ${h.atk}/DEF ${h.def} · Troops ${totArmy} · Move ${mpLeft}/${mpMax} · MP ${h.mp}/${h.mpMax}${h.skillPoints ? ` · Skill Pts ${h.skillPoints}` : ''}`
+        : `攻${h.atk}/防${h.def} · 兵力 ${totArmy} · 移动 ${mpLeft}/${mpMax} · 魔法 ${h.mp}/${h.mpMax}${h.skillPoints ? ` · 待分配技能点 ${h.skillPoints}` : ''}`;
+      const tipAria = `${tabHead} — ${tabDesc} (${en ? `Key ${i + 1}` : `快捷键 ${i + 1}`})`;
       return `
-      <button type="button" class="hero-tab hb-hero-pill ${i === activeIdx ? 'active' : ''} ${sleeping ? 'is-sleeping' : ''} ${exhausted ? 'is-exhausted' : ''}" data-hi="${i}" data-mp-state="${mpState}" title="${tip}" aria-label="${tip}" aria-pressed="${i === activeIdx ? 'true' : 'false'}">
+      <button type="button" class="hero-tab hb-hero-pill ${i === activeIdx ? 'active' : ''} ${sleeping ? 'is-sleeping' : ''} ${exhausted ? 'is-exhausted' : ''}" data-hi="${i}" data-mp-state="${mpState}" data-otip-t="${escAttr(tabHead)}" data-otip-d="${escAttr(tabDesc)}" aria-label="${escAttr(tipAria)}" aria-pressed="${i === activeIdx ? 'true' : 'false'}">
         <span class="hb-pill-ava">${heroPortrait(h.classId, 18)}${readyDot}</span>
         <span class="hb-pill-body">
           <span class="hb-pill-name">${shortName}<small>Lv.${h.level}</small>${spBadge}</span>
@@ -828,25 +956,31 @@ export class UI {
           </span>
         </span>
       </button>`;
-    }).join('') + `<button type="button" class="hb-roster-hk" id="btn-hero-tab-cycle" title="${rosterTip}" aria-label="${rosterTip}">Tab</button>`;
+    }).join('') + `<button type="button" class="hb-roster-hk" id="btn-hero-tab-cycle" data-otip-t="${escAttr(en ? 'Cycle Active Hero' : '切换在编英雄')}" data-otip-d="${escAttr(rosterTip)}" aria-label="${escAttr(rosterTip)}">Tab</button>`;
     const switchCb = onSwitch || this._onHeroSwitch || this.h.onSwitchHeroIdx;
     bar.querySelectorAll('.hero-tab').forEach(el => {
-      el.onclick = () => switchCb?.(Number(el.dataset.hi));
+      const hi = Number(el.dataset.hi);
+      el.onclick = () => { this.hideTooltip(); switchCb?.(hi); };
+      this._attachOverworldTip(el, { id: `hero-tab-${hi}`, key: String(hi + 1), below: false });
     });
     const tabBtn = bar.querySelector('#btn-hero-tab-cycle');
-    if (tabBtn) tabBtn.onclick = () => {
-      for (let off = 1; off < heroes.length; off++) {
-        const ni = (activeIdx + off) % heroes.length;
-        const nh = heroes[ni];
-        if (!(nh?._sleeping || nh?.sleeping) && Math.floor(nh?.movePoints ?? 0) >= 1) { switchCb?.(ni); return; }
-      }
-      for (let off = 1; off < heroes.length; off++) {
-        const ni = (activeIdx + off) % heroes.length;
-        const nh = heroes[ni];
-        if (!(nh?._sleeping || nh?.sleeping)) { switchCb?.(ni); return; }
-      }
-      switchCb?.((activeIdx + 1) % heroes.length);
-    };
+    if (tabBtn) {
+      this._attachOverworldTip(tabBtn, { id: 'btn-hero-tab-cycle', key: 'Tab', below: false });
+      tabBtn.onclick = () => {
+        this.hideTooltip();
+        for (let off = 1; off < heroes.length; off++) {
+          const ni = (activeIdx + off) % heroes.length;
+          const nh = heroes[ni];
+          if (!(nh?._sleeping || nh?.sleeping) && Math.floor(nh?.movePoints ?? 0) >= 1) { switchCb?.(ni); return; }
+        }
+        for (let off = 1; off < heroes.length; off++) {
+          const ni = (activeIdx + off) % heroes.length;
+          const nh = heroes[ni];
+          if (!(nh?._sleeping || nh?.sleeping)) { switchCb?.(ni); return; }
+        }
+        switchCb?.((activeIdx + 1) % heroes.length);
+      };
+    }
   }
 
   // ---------- 英雄栏 ----------
@@ -865,22 +999,27 @@ export class UI {
       : rankCls === 'rank-gold' ? (en ? 'Grand Marshal' : '皇家大元帅')
       : rankCls === 'rank-silver' ? (en ? 'Royal General' : '王国将领')
       : (en ? 'Vanguard Commander' : '初阶统帅');
+    const escAttr = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const portraitTip = en ? `Open Hero Sheet / Relics / Formation (H) · Prestige: ${hRankTitle}` : `点击打开【英雄档案 / 宝物 / 阵型】(H) · 威望阶位：${hRankTitle}`;
     const nameTip = en ? 'Click to view Hero Sheet (H)' : '点击查看英雄详情 (H)';
     const spTip = en ? `Click to assign Skill Point (${hero.skillPoints})` : `点击立即分配技能点 (${hero.skillPoints})`;
+    const xpTip = en
+      ? `XP ${hero.xp}/${xpNeed} (${Math.max(0, xpNeed - hero.xp)} XP to Lv.${hero.level + 1})`
+      : `当前经验 ${hero.xp}/${xpNeed}（还差 ${Math.max(0, xpNeed - hero.xp)} XP 晋升 Lv.${hero.level + 1} · 属性成长 + 技能点）`;
+    const mpOverTip = hero.mp > hero.mpMax ? (en ? 'Astral Mana Overcharged (persists through dawn)' : '星界魔力超载中（次日破晓不衰减）') : '';
     this.els.heroInfo.innerHTML =
       `<div class="hero-bar-top">` +
-        `<div class="hero-portrait-btn ${rankCls}" id="hb-portrait-btn" role="button" tabindex="0" title="${portraitTip}" aria-label="${portraitTip}">${heroPortrait(hero.classId, 42)}</div>` +
+        `<div class="hero-portrait-btn ${rankCls}" id="hb-portrait-btn" role="button" tabindex="0" data-otip-t="${escAttr(`${displayName} · ${hRankTitle}`)}" data-otip-d="${escAttr(portraitTip)}" aria-label="${escAttr(portraitTip)}">${heroPortrait(hero.classId, 42)}</div>` +
         `<div class="hero-bar-meta">` +
           `<div class="hero-head-row">` +
-            `<div class="hero-name" style="cursor:pointer" id="hb-name-btn" role="button" tabindex="0" title="${nameTip}" aria-label="${displayName} Lv.${hero.level} — ${nameTip}">${displayName} Lv.${hero.level}${hero.skillPoints ? ` <small id="hb-sp-btn" class="sp-tip" role="button" tabindex="0" style="cursor:pointer;padding:1px 5px;border-radius:4px;border:1px solid rgba(194,107,255,.55);background:rgba(88,28,135,.45)" title="${spTip}" aria-label="${spTip}">${en ? `★SP(${hero.skillPoints})` : `★技能点(${hero.skillPoints})`}</small>` : ''}</div>` +
+            `<div class="hero-name" style="cursor:pointer" id="hb-name-btn" role="button" tabindex="0" data-otip-t="${escAttr(`${displayName} Lv.${hero.level}`)}" data-otip-d="${escAttr(nameTip)}" aria-label="${escAttr(`${displayName} Lv.${hero.level} — ${nameTip}`)}">${displayName} Lv.${hero.level}${hero.skillPoints ? ` <small id="hb-sp-btn" class="sp-tip" role="button" tabindex="0" style="cursor:pointer;padding:1px 5px;border-radius:4px;border:1px solid rgba(194,107,255,.55);background:rgba(88,28,135,.45)" data-otip-t="${escAttr(en ? 'Unspent Skill Points' : '待分配技能点')}" data-otip-d="${escAttr(spTip)}" aria-label="${escAttr(spTip)}">${en ? `★SP(${hero.skillPoints})` : `★技能点(${hero.skillPoints})`}</small>` : ''}</div>` +
             (cls ? `<span class="hero-class-tag">${i18nT('clstag.' + hero.classId, cls.name.split(' · ')[1] || cls.title)}</span>` : '') +
           `</div>` +
-          `<div class="hero-stats"><span>${i18nT('hero.atk')}<b>${hero.atk}</b> ${i18nT('hero.def')}<b>${hero.def}</b></span><span title="${hero.mp > hero.mpMax ? (en ? 'Astral Mana Overcharged (persists through dawn)' : '星界魔力超载中（次日破晓不衰减）') : ''}">${i18nT('hero.mp')} <b style="${hero.mp > hero.mpMax ? 'color:#c084fc' : ''}">${hero.mp > hero.mpMax ? '⚡' : ''}${hero.mp}/${hero.mpMax}</b></span>` +
+          `<div class="hero-stats"><span>${i18nT('hero.atk')}<b>${hero.atk}</b> ${i18nT('hero.def')}<b>${hero.def}</b></span><span id="hb-mp-stat"${mpOverTip ? ` data-otip-t="${escAttr(en ? '⚡ Overcharged Mana' : '⚡ 星界魔力超载')}" data-otip-d="${escAttr(mpOverTip)}"` : ''}>${i18nT('hero.mp')} <b style="${hero.mp > hero.mpMax ? 'color:#c084fc' : ''}">${hero.mp > hero.mpMax ? '⚡' : ''}${hero.mp}/${hero.mpMax}</b></span>` +
           `${hero.artifacts?.length ? `<span>${i18nT('hero.arts')} <b>${hero.artifacts.length}</b></span>` : ''}${skillText ? `<span>${skillText}</span>` : ''}</div>` +
         `</div>` +
       `</div>` +
-      `<div class="xp-bar" title="${en ? `XP ${hero.xp}/${xpNeed} (${Math.max(0, xpNeed - hero.xp)} XP to Lv.${hero.level + 1})` : `当前经验 ${hero.xp}/${xpNeed}（还差 ${Math.max(0, xpNeed - hero.xp)} XP 晋升 Lv.${hero.level + 1} · 属性成长 + 技能点）`}"><div class="xp-fill" style="width:${xpPct}%"></div><span>${hero.xp}/${xpNeed}</span></div>`;
+      `<div class="xp-bar" id="hb-xp-bar" aria-label="${escAttr(xpTip)}"><div class="xp-fill" style="width:${xpPct}%"></div><span>${hero.xp}/${xpNeed}</span></div>`;
     const wireKbdClick = (el) => {
       if (!el) return;
       el.addEventListener('keydown', (e) => {
@@ -892,28 +1031,40 @@ export class UI {
       });
     };
     const pBtn = $('hb-portrait-btn');
-    if (pBtn) { pBtn.onclick = () => this.h.onOpenHeroSheet?.(); wireKbdClick(pBtn); }
+    if (pBtn) { pBtn.onclick = () => { this.hideTooltip(); this.h.onOpenHeroSheet?.(); }; wireKbdClick(pBtn); this._attachOverworldTip(pBtn, { id: 'hb-portrait', key: 'H', below: false }); }
     const nBtn = $('hb-name-btn');
-    if (nBtn) { nBtn.onclick = () => this.h.onOpenHeroSheet?.(); wireKbdClick(nBtn); }
+    if (nBtn) { nBtn.onclick = () => { this.hideTooltip(); this.h.onOpenHeroSheet?.(); }; wireKbdClick(nBtn); this._attachOverworldTip(nBtn, { id: 'hb-name', key: 'H', below: false }); }
     const spBtn = $('hb-sp-btn');
-    if (spBtn) { spBtn.onclick = (e) => { e.stopPropagation(); this.h.onOpenSkillPicker?.(); }; wireKbdClick(spBtn); }
+    if (spBtn) { spBtn.onclick = (e) => { e.stopPropagation(); this.hideTooltip(); this.h.onOpenSkillPicker?.(); }; wireKbdClick(spBtn); this._attachOverworldTip(spBtn, { id: 'hb-sp', below: false }); }
+    const mpStat = $('hb-mp-stat');
+    if (mpStat && mpOverTip) this._attachOverworldTip(mpStat, { id: 'hb-mp-over', below: false });
+    const xpBar = $('hb-xp-bar');
+    if (xpBar) {
+      this._setCompatTitleProp(xpBar, xpTip);
+      xpBar.dataset.otipT = en ? `Hero Experience · Lv.${hero.level}` : `英雄成长经验 · Lv.${hero.level}`;
+      xpBar.dataset.otipD = xpTip;
+      this._attachOverworldTip(xpBar, { id: 'hb-xp', below: false });
+    }
 
     this.els.army.innerHTML = hero.army.length
       ? hero.army.map(a => {
           const t = UNITS[a.type];
           const uNm = unitName(a.type, t.name);
           const traits = (UNIT_TRAITS[a.type] || []).map(tr => traitName(tr.id, tr.name)).join(' / ');
-          const chipTip = en
-            ? `Inspect [${uNm}] ×${a.count} · ATK ${t.atk} DEF ${t.def} DMG ${t.dmg[0]}-${t.dmg[1]} HP ${t.hp} SPD ${t.spd}${traits ? ' · ' + traits : ''}`
-            : `点击查看【${t.name}】×${a.count} 完整兵种档案 · 攻${t.atk} 防${t.def} 伤${t.dmg[0]}-${t.dmg[1]} 血${t.hp} 速${t.spd}${traits ? ' · ' + traits : ''}`;
-          return `<div class="chip army-chip" role="button" tabindex="0" data-unit-inspect="${a.type}" data-unit-count="${a.count}" style="border-color:#3b82f6;cursor:pointer" title="${chipTip}" aria-label="${chipTip}">
+          const chipHead = `${uNm} ×${a.count}`;
+          const chipDesc = en
+            ? `ATK ${t.atk} · DEF ${t.def} · DMG ${t.dmg[0]}-${t.dmg[1]} · HP ${t.hp} · SPD ${t.spd}${traits ? `\n✦ ${traits}` : ''}\nClick to inspect full unit dossier`
+            : `攻${t.atk} · 防${t.def} · 伤${t.dmg[0]}-${t.dmg[1]} · 血${t.hp} · 速${t.spd}${traits ? `\n✦ ${traits}` : ''}\n点击查看完整兵种档案`;
+          const chipAria = `${chipHead} — ${chipDesc.replace(/\n/g, ' · ')}`;
+          return `<div class="chip army-chip" role="button" tabindex="0" data-unit-inspect="${a.type}" data-unit-count="${a.count}" data-otip-t="${escAttr(chipHead)}" data-otip-d="${escAttr(chipDesc)}" style="border-color:#3b82f6;cursor:pointer" aria-label="${escAttr(chipAria)}">
             ${unitBadge(a.type, 15)}
             ${uNm} <b>${a.count}</b></div>`;
         }).join('')
       : `<div class="chip">${en ? 'No Troops' : '没有部队'}</div>`;
     this.els.army.querySelectorAll('[data-unit-inspect]').forEach(el => {
-      el.onclick = () => this.openUnitInspect(el.dataset.unitInspect, Number(el.dataset.unitCount) || 0);
+      el.onclick = () => { this.hideTooltip(); this.openUnitInspect(el.dataset.unitInspect, Number(el.dataset.unitCount) || 0); };
       wireKbdClick(el);
+      this._attachOverworldTip(el, { id: `army-${el.dataset.unitInspect}`, below: false });
     });
 
     const ratio = Math.max(0, hero.movePoints / Math.max(1, hero.moveMax));
@@ -1273,7 +1424,8 @@ export class UI {
       const lbl = en
         ? (m ? 'Muted (Click to unmute)' : 'Audio On (Click to mute)')
         : (m ? '已静音（点击恢复声音）' : '声音开启中（点击一键静音）');
-      b.title = lbl;
+      b.dataset.otipD = lbl;
+      b.removeAttribute('title');
       b.setAttribute('aria-label', lbl);
     }
     const sm = $('set-mute');

@@ -220,7 +220,7 @@ function triggerHeroUltimate() {
       }
       if (left > 0) bRef._ultBufTimer = setTimeout(() => retry(left - 1), 25);
     };
-    bRef._ultBufTimer = setTimeout(() => retry(12), 25);
+    bRef._ultBufTimer = setTimeout(() => retry(28), 25);
   }
   return false;
 }
@@ -2801,7 +2801,7 @@ function enterMap() {
   const mmWrap = document.getElementById('minimap');
   mmWrap.innerHTML = '';
   const mmTip = i18nT('map.minimapTip', '全屏战略沙盘 (T) · 点击平移镜头');
-  mmWrap.title = mmTip;
+  mmWrap.removeAttribute('title');
   mmWrap.setAttribute('aria-label', mmTip);
   let lastMinimapJumpTs = 0;
   minimap = new Minimap(world, mmWrap, (tx, ty) => {
@@ -2812,14 +2812,15 @@ function enterMap() {
     lastMinimapJumpTs = now;
     glideCameraTo(w.x, w.z, 17, 13, rapidDrag ? 0.10 : 0.32, { preserveOffset: true, freeAfter: true });
   }, () => world.worldToTile(controls.target.x, controls.target.z));
-  if (minimap?.cv) minimap.cv.title = mmTip;
+  if (minimap?.cv) minimap.cv.removeAttribute('title');
   const wmBtn = document.createElement('button');
   wmBtn.type = 'button';
   wmBtn.id = 'btn-worldmap';
   wmBtn.textContent = getLang() === 'en' ? 'Map T' : '沙盘 T';
-  wmBtn.title = i18nT('map.worldmapTip', '打开全屏交互式战略世界沙盘 (T)');
-  wmBtn.setAttribute('aria-label', wmBtn.title);
-  wmBtn.onclick = e => { e.stopPropagation(); openWorldMapModal(); };
+  const wmTip = i18nT('map.worldmapTip', '打开全屏交互式战略世界沙盘 (T)');
+  wmBtn.setAttribute('aria-label', wmTip);
+  wmBtn.onclick = e => { e.stopPropagation(); ui.hideTooltip(); openWorldMapModal(); };
+  ui.bindWorldmapButtonTooltip?.(wmBtn);
   mmWrap.appendChild(wmBtn);
   ui.hideStart();
   state.mode = 'map';
@@ -4312,7 +4313,11 @@ function refreshUI() {
       const lmKey = under.data?.landmark;
       const lmName = landmarkName(lmKey, LANDMARKS[lmKey]?.name || (getLang() === 'en' ? 'Landmark' : '奇观'));
       interBtn.textContent = `✦ ${lmName}`;
-      interBtn.title = getLang() === 'en' ? `Click to revisit [${lmName}]` : `一键重访脚下【${lmName}】`;
+      const lmTip = getLang() === 'en' ? `Click to revisit [${lmName}]` : `一键重访脚下【${lmName}】`;
+      interBtn.dataset.otipT = `✦ ${lmName}`;
+      interBtn.dataset.otipD = lmTip;
+      interBtn.setAttribute('aria-label', lmTip);
+      interBtn.removeAttribute('title');
     }
   }
 }

@@ -505,6 +505,24 @@ const DICT = {
   'btip.quick.d':         { zh: '立即自动演算本场剩余交锋并直接生成详尽战果与伤亡报告。', en: 'Instantly simulate the remaining battle and open the full outcome report.' },
   'btip.retreat.t':       { zh: '战术撤退', en: 'Tactical Retreat' },
   'btip.retreat.d':       { zh: '损失 25% 兵力安全撤回己方主城，完整保留英雄、技能与宝物。', en: 'Withdraw to your castle (-25% troops) while keeping your Hero, skills, and relics.' },
+  'otip.dayPhase.t':      { zh: '昼夜天时日晷', en: 'Day / Night Sundial' },
+  'otip.castle.t':        { zh: '皇家城堡', en: 'Royal Castle' },
+  'otip.hero.t':          { zh: '英雄档案', en: 'Hero Sheet' },
+  'otip.kingdom.t':       { zh: '王国总览', en: 'Kingdom Overview' },
+  'otip.codex.t':         { zh: '帝国图鉴', en: 'Royal Codex' },
+  'otip.ach.t':           { zh: '生涯成就', en: 'Career Hall' },
+  'otip.mute.t':          { zh: '音频开关', en: 'Audio Toggle' },
+  'otip.settings.t':      { zh: '系统设置', en: 'System Settings' },
+  'otip.endturn.t':       { zh: '结束回合', en: 'End Turn' },
+  'otip.qtToggle.t':      { zh: '战役目标面板', en: 'Campaign Goals' },
+  'otip.advSpell.t':      { zh: '大地图冒险魔法', en: 'Adventure Magic' },
+  'otip.heroCenter.t':    { zh: '镜头定位英雄', en: 'Focus Active Hero' },
+  'otip.tileInteract.t':  { zh: '脚下奇观地标', en: 'Revisit Landmark' },
+  'otip.continueRoute.t': { zh: '续行远征路线', en: 'Resume March' },
+  'otip.lastReport.t':    { zh: '战役详析战报', en: 'Battle Reports' },
+  'otip.heroSleep.t':     { zh: '营地休整 / 唤醒', en: 'Rest / Wake Hero' },
+  'otip.undo.t':          { zh: '撤销移动', en: 'Undo Movement' },
+  'otip.worldmap.t':      { zh: '战略世界沙盘', en: 'Strategic World Atlas' },
 
   // 第二十二轮 Wave 20 魔法书 1-6 快施徽章、元素瞄准徽章、神器套装进度条与续档元数据胶囊
   'gr.hkHint':            { zh: '⌨ 1–6 快施 · ESC 取消', en: '⌨ 1–6 Quick-Cast · ESC Cancel' },
@@ -2345,13 +2363,24 @@ export function applyStaticI18n() {
   setText('#btn-log-toggle', 'bat.log');
   setText('#btn-cam-preset', 'bat.cam');
   setText('#btn-threat-all', 'bat.threat');
-  const setTip = (sel, key) => { const el = document.querySelector(sel); if (el) el.title = t(key); };
+  const setTip = (sel, key) => {
+    const el = document.querySelector(sel);
+    if (!el) return;
+    const val = t(key);
+    if (el.dataset.btipBound === '1') {
+      el.removeAttribute('title');
+      el.dataset.otipD = val;
+    } else el.title = val;
+  };
   const setTipAria = (sel, key) => {
     const el = document.querySelector(sel);
     if (!el) return;
     const val = t(key);
-    el.title = val;
     el.setAttribute('aria-label', val);
+    if (el.dataset.btipBound === '1') {
+      el.removeAttribute('title');
+      el.dataset.otipD = val;
+    } else el.title = val;
   };
   setTipAria('#btn-day-phase', 'tip.dayPhase');
   setTip('#week-badge', 'tip.weekBadge');
@@ -2375,8 +2404,9 @@ export function applyStaticI18n() {
   setTip('.seed-row', 'tip.seedRow');
   setTipAria('#btn-rand-seed', 'tip.randSeed');
   setTipAria('#btn-worldmap', 'map.worldmapTip');
-  setTipAria('#minimap', 'map.minimapTip');
-  setTip('#minimap canvas', 'map.minimapTip');
+  const mmEl = document.querySelector('#minimap');
+  if (mmEl) { mmEl.setAttribute('aria-label', t('map.minimapTip')); mmEl.removeAttribute('title'); }
+  document.querySelector('#minimap canvas')?.removeAttribute('title');
   const setBattleTip = (sel, key) => {
     const el = document.querySelector(sel);
     if (!el) return;
