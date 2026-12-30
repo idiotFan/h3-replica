@@ -246,6 +246,12 @@ export function makeUnit(type, side) {
   };
   ring.userData.syncCbColor = syncCbColor;
   ring.onBeforeRender = syncCbColor;
+  // Wave 89：深锻石青对比外压边，确保高亮雪地/沙地战场原语阵营环同样锐利分离
+  const ringBezel = mesh(torusGeo(0.478, 0.017, 6, 24), M(0x46556c, {
+    emissive: 0x283448, emissiveIntensity: 0.65,
+  }), 0, 0, -0.004);
+  ringBezel.castShadow = false;
+  ring.add(ringBezel);
   if (upgraded) {
     const goldRim = mesh(torusGeo(0.49, 0.022, 6, 24), new THREE.MeshBasicMaterial({
       color: 0xfde047, transparent: true, opacity: 0.90, depthWrite: false,
