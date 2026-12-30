@@ -93,6 +93,15 @@ function mapWorldIntentColor(intentHex, cbMode) {
   if (intentHex === 0xfde047 || intentHex === 0xfbbf24) return 0x56b4e9;
   return 0x009e73;
 }
+function mapWorldFxColor(hex, cbMode) {
+  if (!cbMode || typeof hex !== 'number' || !Number.isFinite(hex)) return hex;
+  if (hex === 0xef4444 || hex === 0xdc2626 || hex === 0xff5a4a || hex === 0xf43f5e || hex === 0xdc444c || hex === 0xf87171 || hex === 0xff4d6d) return 0xd55e00;
+  if (hex === 0x4ade80 || hex === 0x22c55e || hex === 0x10b981 || hex === 0x6ee7b7 || hex === 0x34d399) return 0x56b4e9;
+  if (hex === 0xc084fc || hex === 0xa855f7 || hex === 0xd946ef) return 0xcc79a7;
+  if (hex === 0x38bdf8 || hex === 0x60a5fa || hex === 0x3b82f6) return 0x56b4e9;
+  if (hex === 0xfde047 || hex === 0xffd76b || hex === 0xfbbf24 || hex === 0xfef08a || hex === 0xf59e0b) return 0xf0e442;
+  return hex;
+}
 function getMineFlagPalette(faction, cbMode) {
   if (faction === 'enemy') {
     return cbMode ? { cloth: 0xd55e00, finial: 0xfdba74 } : { cloth: 0xef4444, finial: 0xf59e0b };
@@ -3934,22 +3943,29 @@ export class WorldMap {
   }
 
   spawnDust(pos, overrideTint = null) {
+    if (!this.built || !this.scene || !this.dustPool?.length || !pos) return false;
+    const tx = Math.floor(pos.x / TILE + MW / 2);
+    const ty = Math.floor(pos.z / TILE + MH / 2);
+    if (this.inBounds(tx, ty) && !this.showcaseMode && this.explored && !(this.explored[tx]?.[ty])) return false;
     const d = this.dustPool[this.dustCursor++ % this.dustPool.length];
     const tileT = this.hero ? this.type?.[this.hero.x]?.[this.hero.y] : 'grass';
-    const tint = overrideTint != null ? overrideTint
+    const rawTint = overrideTint != null ? overrideTint
       : this.scenario === 'ashen' ? 0xfdba74
       : tileT === 'forest' ? 0x86efac
       : this.scenario === 'twin_crowns' ? 0xe0f2fe
       : 0xfef3c7;
+    const tint = overrideTint != null ? mapWorldFxColor(rawTint, isWorldCbMode()) : rawTint;
     if (d.sp.material?.color) d.sp.material.color.setHex(tint);
     d.sp.position.set(pos.x + rand(-0.2, 0.2), pos.y + 0.1, pos.z + rand(-0.2, 0.2));
     d.sp.scale.setScalar(0.5);
     d.sp.visible = true;
     d.life = 0.55;
+    return true;
   }
 
-  /** 根据主城驻防兵力实时升降城门皇家驻军战旗（无驻军时彻底释放显存） */
+  /** 根据主城驻防兵力实时升降城门皇家驻军战旗（全复用预热共享几何体 +0/+0 GPU，无驻军时彻底释放材质显存） */
   syncCastleGarrison(totalCount = 0) {
+    if (!this.built || !this.scene) return;
     const castle = [...this.objects.values()].find(o => o.kind === 'castle' && !o.data?.captured);
     if (!castle?.mesh) return;
     const hasGarrison = totalCount > 0;
@@ -3961,25 +3977,35 @@ export class WorldMap {
       castle.mesh.userData.garrisonBanner = null;
       return;
     }
+    if (!this._garrisonPoleGeo || !this._garrisonClothGeo || !this._garrisonTipGeo) {
+      this._prewarmSharedEffectGeos();
+    }
+    const cbNow = isWorldCbMode();
     const grp = new THREE.Group();
     grp.position.set(-1.18, 0, 1.05);
     const pole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.035, 0.045, 1.85, 6),
+      this._garrisonPoleGeo,
       new THREE.MeshLambertMaterial({ color: 0xe6c86e })
     );
     pole.position.y = 0.92;
     const cloth = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.68, 0.44),
-      new THREE.MeshLambertMaterial({ color: 0x2563eb, emissive: 0x1d4ed8, emissiveIntensity: 0.32, side: THREE.DoubleSide })
+      this._garrisonClothGeo,
+      new THREE.MeshLambertMaterial({
+        color: cbNow ? 0x0072b2 : 0x2563eb,
+        emissive: cbNow ? 0x005282 : 0x1d4ed8,
+        emissiveIntensity: 0.32,
+        side: THREE.DoubleSide,
+      })
     );
     cloth.position.set(0.36, 1.56, 0);
     const finial = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.11),
-      new THREE.MeshBasicMaterial({ color: 0xffd76b })
+      this._garrisonTipGeo,
+      new THREE.MeshBasicMaterial({ color: cbNow ? 0xf0e442 : 0xffd76b })
     );
     finial.position.y = 1.90;
     grp.add(pole, cloth, finial);
     grp.userData.cloth = cloth;
+    grp.userData.finial = finial;
     castle.mesh.add(grp);
     castle.mesh.userData.garrisonBanner = grp;
   }
@@ -4355,6 +4381,27 @@ export class WorldMap {
       this._dimDoorRingGeo = new THREE.RingGeometry(6 * TILE - 0.25, 6 * TILE + 0.12, 64);
       this._dimDoorRingGeo.userData.shared = true;
     }
+    if (!this._pingRingGeo) {
+      this._pingRingGeo = new THREE.RingGeometry(0.62, 0.96, 28);
+      this._pingRingGeo.rotateX(-Math.PI / 2);
+      this._pingRingGeo.userData.shared = true;
+    }
+    if (!this._garrisonPoleGeo) {
+      this._garrisonPoleGeo = new THREE.CylinderGeometry(0.035, 0.045, 1.85, 6);
+      this._garrisonPoleGeo.userData.shared = true;
+    }
+    if (!this._garrisonClothGeo) {
+      this._garrisonClothGeo = new THREE.PlaneGeometry(0.68, 0.44);
+      this._garrisonClothGeo.userData.shared = true;
+    }
+    if (!this._garrisonTipGeo) {
+      this._garrisonTipGeo = new THREE.OctahedronGeometry(0.11);
+      this._garrisonTipGeo.userData.shared = true;
+    }
+    if (!this._campLogGeo) {
+      this._campLogGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.34, 5);
+      this._campLogGeo.userData.shared = true;
+    }
     if (this._prewarmGroup) {
       this.scene.remove(this._prewarmGroup);
       disposeObject3D(this._prewarmGroup);
@@ -4385,6 +4432,7 @@ export class WorldMap {
       this._sacredShaftGeo, this._bridgeCurrentGeo, this._magmaFissureGeo,
       this._mineFlagPoleGeo, this._mineFlagFinialGeo, this._mineFlagClothGeo,
       this._lighthouseSeaSweepGeo, this._bookmarkGeo, this._dimDoorRingGeo,
+      this._pingRingGeo, this._garrisonPoleGeo, this._garrisonClothGeo, this._garrisonTipGeo, this._campLogGeo,
       this._butterflyWingGeo, this._hawkBodyGeo, this._hawkWingGeo,
       this.stars?.geometry, this._roadLampPoolMesh?.geometry, this._roadLampHaloMesh?.geometry,
       ...(this._cloudShadows || []).map(cs => cs.mesh.geometry),
@@ -4479,12 +4527,17 @@ export class WorldMap {
   }
 
   _triggerHeroShockwave(px, py, pz, color = 0xffd76b) {
-    if (!this.scene) return false;
+    if (!this.built || !this.scene) return false;
+    const tx = Math.floor(px / TILE + MW / 2);
+    const ty = Math.floor(pz / TILE + MH / 2);
+    if (this.inBounds(tx, ty) && !this.showcaseMode && this.explored && !(this.explored[tx]?.[ty])) return false;
     if (!this._heroShockwavePool || !this._heroShockwavePool.length) this._initHeroShockwavePool();
+    const cb = isWorldCbMode();
+    const dispCol = mapWorldFxColor(color, cb);
     const slot = this._heroShockwavePool[this._heroShockwaveCursor++ % this._heroShockwavePool.length];
     slot.grp.position.set(px, py + 0.09, pz);
-    slot.ringMat.color.setHex(color);
-    this._cA.setHex(color).lerp(this._cB.setHex(0xfff6cc), 0.45);
+    slot.ringMat.color.setHex(dispCol);
+    this._cA.setHex(dispCol).lerp(this._cB.setHex(0xfff6cc), 0.45);
     slot.discMat.color.copy(this._cA);
     slot.ring.scale.setScalar(0.65);
     slot.disc.scale.setScalar(0.95);
@@ -4493,7 +4546,7 @@ export class WorldMap {
     slot.maxLife = 0.85;
     slot.life = slot.maxLife;
     slot.grp.visible = true;
-    this._lastHeroShockwave = { x: +px.toFixed(2), y: +py.toFixed(2), z: +pz.toFixed(2), color };
+    this._lastHeroShockwave = { x: +px.toFixed(2), y: +py.toFixed(2), z: +pz.toFixed(2), color: dispCol, cbMode: cb };
     return true;
   }
 
@@ -4550,14 +4603,16 @@ export class WorldMap {
   pulseFocusTile(tx, ty, color = 0xfde047) {
     const gx = Math.round(Number(tx));
     const gy = Math.round(Number(ty));
-    if (!Number.isFinite(gx) || !Number.isFinite(gy) || !this.inBounds(gx, gy) || !this.scene) return false;
+    if (!this.built || !Number.isFinite(gx) || !Number.isFinite(gy) || !this.inBounds(gx, gy) || !this.scene) return false;
     if (!this.showcaseMode && this.explored && !(this.explored[gx]?.[gy])) return false;
     if (!this._focusReticlePool || !this._focusReticlePool.length) this._initFocusReticlePool();
+    const cb = isWorldCbMode();
+    const dispCol = mapWorldFxColor(color, cb);
     const w = this.tileWorld(gx, gy);
     const slot = this._focusReticlePool[this._focusReticleCursor++ % this._focusReticlePool.length];
     slot.grp.position.set(w.x, w.y + 0.09, w.z);
-    slot.ringMat.color.setHex(color);
-    this._cA.setHex(color).lerp(this._cB.setHex(0xfffbeb), 0.48);
+    slot.ringMat.color.setHex(dispCol);
+    this._cA.setHex(dispCol).lerp(this._cB.setHex(0xfffbeb), 0.48);
     slot.discMat.color.copy(this._cA);
     slot.ring.scale.setScalar(1.58);
     slot.disc.scale.setScalar(0.88);
@@ -4566,7 +4621,7 @@ export class WorldMap {
     slot.maxLife = 0.75;
     slot.life = slot.maxLife;
     slot.grp.visible = true;
-    this._lastFocusPulse = { x: gx, y: gy, color };
+    this._lastFocusPulse = { x: gx, y: gy, color: dispCol, cbMode: cb };
     return true;
   }
 
@@ -4733,6 +4788,7 @@ export class WorldMap {
 
   /** Wave 38：英雄升级、攻占要塞或参悟圣坛后开启短时凯旋金色蹄尘微光（复用 6 槽 _stepDustPool，+0/+0 GPU，严守陆地与迷雾门控） */
   boostHeroTrail(durationSec = 3.0) {
+    if (!this.built) return false;
     const dur = Math.max(0.25, Number(durationSec) || 3.0);
     this._heroTrailBoost = Math.max(this._heroTrailBoost || 0, dur);
     this._heroTrailBoostDur = Math.max(this._heroTrailBoostDur || 0, dur);
@@ -4741,7 +4797,7 @@ export class WorldMap {
 
   /** Wave 21/37/38/52：在英雄疾驰踏过的已探索陆地格发射全生态马蹄微尘烟团（雪原霜白/焦土火山烬灰/石桥石灰岩/驿道金赭/草甸鼠尾草绿/森林苔绿/海岸暖沙，凯旋增益期间柔和融汇金色微辉并平滑回落自然生态尘，水格与未探索迷雾严格跳过，geoΔ=0, texΔ=0） */
   spawnStepDust(gx, gy) {
-    if (!this.inBounds(gx, gy) || !this.scene) return false;
+    if (!this.built || !this.inBounds(gx, gy) || !this.scene) return false;
     const tType = this.type?.[gx]?.[gy];
     if (!tType || tType === 'water') return false;
     if (!this.showcaseMode && this.explored && !(this.explored[gx]?.[gy])) return false;
@@ -4846,9 +4902,9 @@ export class WorldMap {
     return true;
   }
 
-  /** Wave 43：敌方领主在已探索陆地行军时扬起的绯红灰烬马蹄微尘（100% 复用 6 槽 _stepDustPool -> +0/+0 GPU，未探索迷雾与水域严格跳过零泄漏） */
+  /** Wave 43/78：敌方领主在已探索陆地行军时扬起的绯红/cb-mode 朱橙马蹄微尘（100% 复用 6 槽 _stepDustPool -> +0/+0 GPU，未探索迷雾与水域严格跳过零泄漏） */
   spawnEnemyStepDust(gx, gy) {
-    if (!this.inBounds(gx, gy) || !this.scene) return false;
+    if (!this.built || !this.inBounds(gx, gy) || !this.scene) return false;
     const tType = this.type?.[gx]?.[gy];
     if (!tType || tType === 'water') return false;
     if (!this.showcaseMode && this.explored && !(this.explored[gx]?.[gy])) return false;
@@ -4857,8 +4913,9 @@ export class WorldMap {
     const wx = (gx - MW / 2 + 0.5) * TILE;
     const wy = this.getTileGroundY(gx, gy);
     const wz = (gy - MH / 2 + 0.5) * TILE;
-    const ashHex = 0x7a4c50;
-    const crimsonHex = 0xdc444c;
+    const cb = isWorldCbMode();
+    const ashHex = cb ? 0x8c5636 : 0x7a4c50;
+    const crimsonHex = cb ? 0xd55e00 : 0xdc444c;
     for (let k = 0; k < 2; k++) {
       const slot = this._stepDustPool[this._stepDustCursor++ % this._stepDustPool.length];
       const ang = rand(0, Math.PI * 2);
@@ -4883,7 +4940,7 @@ export class WorldMap {
       slot.mat.opacity = slot.baseOp * 0.48;
       slot.mesh.visible = true;
     }
-    this._lastEnemyStepDust = { x: gx, y: gy, ashColor: ashHex, crimsonColor: crimsonHex, explored: true };
+    this._lastEnemyStepDust = { x: gx, y: gy, ashColor: ashHex, crimsonColor: crimsonHex, cbMode: cb, explored: true };
     return true;
   }
 
@@ -5477,13 +5534,15 @@ export class WorldMap {
     }
   }
 
-  /** Wave 9/18：在英雄踏步地块发射贴合地形坡面的轻盈金色步尘光环（皇家石板驿道自动呈现金象牙疾行光辉双环，零 GPU 分配） */
+  /** Wave 9/18/78：在英雄踏步地块发射贴合地形坡面的轻盈金色步尘光环（皇家石板驿道自动呈现金象牙疾行光辉双环，严格迷雾与水域门控，零 GPU 分配） */
   spawnStepRing(tx, ty) {
-    if (!this._stepRingPool || !this._stepRingPool.length || !this.inBounds(tx, ty)) return;
+    if (!this.built || !this.scene || !this._stepRingPool || !this._stepRingPool.length || !this.inBounds(tx, ty)) return false;
+    const tType = this.type?.[tx]?.[ty];
+    if (!tType || tType === 'water') return false;
+    if (!this.showcaseMode && this.explored && !(this.explored[tx]?.[ty])) return false;
     const slot = this._stepRingPool[this._stepRingCursor++ % this._stepRingPool.length];
     const w = this.tileWorld(tx, ty);
     const onRoad = this.pathTiles.has(key(tx, ty));
-    const tType = this.type?.[tx]?.[ty] || 'grass';
     const colHex = onRoad
       ? (this.scenario === 'ashen' ? 0xffedd5 : 0xfff6c4)
       : tType === 'forest'
@@ -5533,12 +5592,14 @@ export class WorldMap {
       inner.mesh.scale.setScalar(inner.startSc);
       inner.mesh.visible = true;
     }
+    return true;
   }
 
-  /** 高阶/套装统帅大地图 3D 荣耀冠冕光环（Lv.3+ 金环 / 激活传奇套装紫金星环，复用预热共享几何体零显存增量） */
+  /** 高阶/套装统帅大地图 3D 荣耀冠冕光环（Lv.3+ 金环 / 激活传奇套装紫金星环，复用预热共享几何体零显存增量，实时适配 cb-mode） */
   syncHeroAuras(heroesData = []) {
-    if (!this.playerHeroes) return;
+    if (!this.built || !this.scene || !this.playerHeroes) return;
     if (!this._auraRingGeo || !this._auraGemGeo) this._prewarmSharedEffectGeos();
+    const cbNow = isWorldCbMode();
     for (let i = 0; i < this.playerHeroes.length; i++) {
       const ph = this.playerHeroes[i];
       const hd = heroesData[i];
@@ -5558,50 +5619,54 @@ export class WorldMap {
       }
       ph.mesh.userData.auraTier = want;
       if (!want) continue;
-      const col = want === 'mythic' ? 0xd946ef : 0xffd76b;
+      const col = want === 'mythic' ? (cbNow ? 0xcc79a7 : 0xd946ef) : (cbNow ? 0xf0e442 : 0xffd76b);
       const grp = new THREE.Group();
       grp.position.y = 0.08;
-      const outer = new THREE.Mesh(
-        this._auraRingGeo,
-        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
-      );
+      const outerMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false });
+      const outer = new THREE.Mesh(this._auraRingGeo, outerMat);
       outer.rotation.x = -Math.PI / 2;
       grp.add(outer);
       // 4 枚环绕星芒微晶（复用预热共享几何体）
-      const gemMat = new THREE.MeshBasicMaterial({ color: want === 'mythic' ? 0xf5d0fe : 0xfef08a });
+      const gemMat = new THREE.MeshBasicMaterial({ color: want === 'mythic' ? (cbNow ? 0xf5d0fe : 0xf5d0fe) : (cbNow ? 0x56b4e9 : 0xfef08a) });
       for (let g = 0; g < 4; g++) {
         const ang = (g / 4) * Math.PI * 2;
         const gm = new THREE.Mesh(this._auraGemGeo, gemMat);
         gm.position.set(Math.cos(ang) * 0.70, 0.14, Math.sin(ang) * 0.70);
         grp.add(gm);
       }
+      grp.userData.tier = want;
+      grp.userData.outerMat = outerMat;
+      grp.userData.gemMat = gemMat;
       ph.mesh.add(grp);
       ph.mesh.userData.auraGroup = grp;
     }
   }
 
-  /** 大地图 3D 英雄荣耀光柱、地面冲击波光环与双升金环星雨特效（全复用预热共享几何体池，升级/圣杯/套装/瞬移零新增 GPU 几何体） */
+  /** 大地图 3D 英雄荣耀光柱、地面冲击波光环与双升金环星雨特效（全复用预热共享几何体池，严格迷雾与销毁门控，支持 cb-mode 与毒化 dt 净化） */
   spawnHeroBurst(color = 0xffd76b) {
-    if (!this.heroMesh || !this.scene) return;
+    if (!this.built || !this.heroMesh || !this.scene) return false;
+    if (!this.showcaseMode && this.explored && this.hero && this.inBounds(this.hero.x, this.hero.y) && !(this.explored[this.hero.x]?.[this.hero.y])) return false;
     this.boostHeroTrail(3.0);
     if (!this._heroBurstRingGeo || !this._heroBurstRingInnerGeo || !this._heroBurstSparkGeo) {
       this._prewarmSharedEffectGeos();
     }
+    const cb = isWorldCbMode();
+    const dispCol = mapWorldFxColor(color, cb);
     const p = this.heroMesh.position;
-    this._triggerHeroShockwave(p.x, p.y, p.z, color);
+    this._triggerHeroShockwave(p.x, p.y, p.z, dispCol);
     const grp = new THREE.Group();
     grp.position.set(p.x, p.y + 0.15, p.z);
 
     // 1) 外层升腾荣耀金环
     const ringMat = new THREE.MeshBasicMaterial({
-      color, transparent: true, opacity: 0.92, side: THREE.DoubleSide,
+      color: dispCol, transparent: true, opacity: 0.92, side: THREE.DoubleSide,
       depthWrite: false, blending: THREE.AdditiveBlending,
     });
     const ring = new THREE.Mesh(this._heroBurstRingGeo, ringMat);
     ring.rotation.x = -Math.PI / 2;
 
     // 2) 错拍升腾内层星冠双环（错开 0.14 相位升得更高，层次丰盈）
-    const innerCol = new THREE.Color(color).lerp(new THREE.Color(0xfff8d6), 0.45);
+    const innerCol = new THREE.Color(dispCol).lerp(new THREE.Color(0xfff8d6), 0.45);
     const ring2Mat = new THREE.MeshBasicMaterial({
       color: innerCol, transparent: true, opacity: 0, side: THREE.DoubleSide,
       depthWrite: false, blending: THREE.AdditiveBlending,
@@ -5612,7 +5677,7 @@ export class WorldMap {
 
     // 3) 顶部羽化圣光柱（顶点色平滑淡出，绝无硬切圆柱顶边）
     const beamMat = new THREE.MeshBasicMaterial({
-      color, vertexColors: true, transparent: true, opacity: 0.46, side: THREE.DoubleSide,
+      color: dispCol, vertexColors: true, transparent: true, opacity: 0.46, side: THREE.DoubleSide,
       depthWrite: false, blending: THREE.AdditiveBlending,
     });
     const beam = new THREE.Mesh(this._heroBurstBeamGeo, beamMat);
@@ -5622,7 +5687,7 @@ export class WorldMap {
 
     // 4) 16 枚螺旋升腾璀璨星雨微晶（全复用预热共享 _heroBurstSparkGeo）
     const sparkMat = new THREE.MeshBasicMaterial({
-      color: 0xfff6c2, transparent: true, opacity: 1.0,
+      color: cb ? 0xf0e442 : 0xfff6c2, transparent: true, opacity: 1.0,
       depthWrite: false, blending: THREE.AdditiveBlending,
     });
     const sparks = [];
@@ -5652,6 +5717,8 @@ export class WorldMap {
       dur: 0.95, ease: easeLinear,
       onUpdate: k => {
         if ((this._disposeEpoch || 0) !== epoch) return;
+        if (!Number.isFinite(k)) k = 1;
+        k = clamp(k, 0, 1);
         ring.scale.setScalar(0.95 + k * 2.65);
         ring.position.y = k * 1.85;
         ringMat.opacity = 0.94 * (1 - k);
@@ -5681,24 +5748,27 @@ export class WorldMap {
         disposeObject3D(grp);
       },
     });
+    return true;
   }
 
-  /** 城镇重大建筑竣工时的城堡 3D 欢庆光柱（共享几何体复用池，自动释放零显存残留） */
+  /** 城镇重大建筑竣工时的城堡 3D 欢庆光柱（共享几何体复用池，自动释放零显存残留，严格迷雾与销毁门控） */
   spawnCastleBurst(color = 0xfde047) {
-    if (!this.castlePos || !this.scene) return;
+    if (!this.built || !this.castlePos || !this.scene) return false;
+    if (!this.showcaseMode && this.explored && !(this.explored[this.castlePos.x]?.[this.castlePos.y])) return false;
     if (!this._castleBurstRingGeo) {
       this._castleBurstRingGeo = new THREE.RingGeometry(1.1, 1.55, 28);
       this._castleBurstRingGeo.userData.shared = true;
       this._castleBurstBeamGeo = new THREE.CylinderGeometry(0.65, 1.15, 7.2, 16, 1, true);
       this._castleBurstBeamGeo.userData.shared = true;
     }
+    const dispCol = mapWorldFxColor(color, isWorldCbMode());
     const w = this.tileWorld(this.castlePos.x, this.castlePos.y);
     const grp = new THREE.Group();
     grp.position.set(w.x, w.y + 0.3, w.z);
-    const ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false });
+    const ringMat = new THREE.MeshBasicMaterial({ color: dispCol, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false });
     const ring = new THREE.Mesh(this._castleBurstRingGeo, ringMat);
     ring.rotation.x = -Math.PI / 2;
-    const beamMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
+    const beamMat = new THREE.MeshBasicMaterial({ color: dispCol, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
     const beam = new THREE.Mesh(this._castleBurstBeamGeo, beamMat);
     beam.position.y = 3.6;
     grp.add(ring, beam);
@@ -5708,6 +5778,8 @@ export class WorldMap {
       dur: 0.95, ease: easeLinear,
       onUpdate: k => {
         if ((this._disposeEpoch || 0) !== epoch) return;
+        if (!Number.isFinite(k)) k = 1;
+        k = clamp(k, 0, 1);
         ring.scale.setScalar(1 + k * 2.1);
         ring.position.y = k * 2.2;
         ringMat.opacity = 0.88 * (1 - k);
@@ -5720,21 +5792,24 @@ export class WorldMap {
         disposeObject3D(grp);
       },
     });
+    return true;
   }
 
-  /** 大地图 3D 点击地块扩散波纹光环（共享几何体复用池，自动释放零显存残留） */
+  /** 大地图 3D 点击地块扩散波纹光环（共享几何体复用池，自动释放零显存残留，严格迷雾与销毁门控） */
   spawnMoveRipple(x, y, color = 0x4ade80) {
-    if (!this.inBounds(x, y) || !this.scene) return;
+    if (!this.built || !this.inBounds(x, y) || !this.scene) return false;
+    if (!this.showcaseMode && this.explored && !(this.explored[x]?.[y])) return false;
     if (!this._rippleOuterGeo) {
       this._rippleOuterGeo = new THREE.RingGeometry(0.32, 0.48, 24);
       this._rippleOuterGeo.userData.shared = true;
       this._rippleInnerGeo = new THREE.RingGeometry(0.14, 0.24, 24);
       this._rippleInnerGeo.userData.shared = true;
     }
+    const dispCol = mapWorldFxColor(color, isWorldCbMode());
     const w = this.tileWorld(x, y);
     const grp = new THREE.Group();
     grp.position.set(w.x, w.y + 0.09, w.z);
-    const mat1 = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false });
+    const mat1 = new THREE.MeshBasicMaterial({ color: dispCol, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false });
     const r1 = new THREE.Mesh(this._rippleOuterGeo, mat1);
     r1.rotation.x = -Math.PI / 2;
     const mat2 = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false });
@@ -5748,6 +5823,8 @@ export class WorldMap {
       dur: 0.42, ease: easeLinear,
       onUpdate: k => {
         if ((this._disposeEpoch || 0) !== epoch) return;
+        if (!Number.isFinite(k)) k = 1;
+        k = clamp(k, 0, 1);
         r1.scale.setScalar(0.55 + k * 1.45);
         r2.scale.setScalar(0.4 + k * 1.85);
         mat1.opacity = 0.88 * (1 - k);
@@ -5759,11 +5836,13 @@ export class WorldMap {
         disposeObject3D(grp);
       },
     });
+    return true;
   }
 
-  /** 大地图 3D 拾取 / 神器 / 占矿 / 敌军足迹星辉爆发特效（共享几何体复用池，自动 disposeObject3D 零显存残留） */
+  /** 大地图 3D 拾取 / 神器 / 占矿 / 敌军足迹星辉爆发特效（共享几何体复用池，自动 disposeObject3D 零显存残留，严格迷雾与销毁门控） */
   spawnTileSparkle(x, y, color = 0xffd76b, count = 10) {
-    if (!this.inBounds(x, y) || !this.scene) return;
+    if (!this.built || !this.inBounds(x, y) || !this.scene) return false;
+    if (!this.showcaseMode && this.explored && !(this.explored[x]?.[y])) return false;
     if (!this._sparkleGeo) {
       this._sparkleGeo = new THREE.OctahedronGeometry(0.11, 0);
       this._sparkleGeo.userData.shared = true;
@@ -5773,6 +5852,7 @@ export class WorldMap {
       this._sparkleDiscGeo.rotateX(-Math.PI / 2);
       this._sparkleDiscGeo.userData.shared = true;
     }
+    const dispCol = mapWorldFxColor(color, isWorldCbMode());
     const nShards = clamp(Math.round(count) || 10, 3, 14);
     const compact = nShards <= 6;
     const w = this.tileWorld(x, y);
@@ -5781,7 +5861,7 @@ export class WorldMap {
 
     const ringOp0 = compact ? 0.68 : 0.92;
     const ringMat = new THREE.MeshBasicMaterial({
-      color, transparent: true, opacity: ringOp0, side: THREE.DoubleSide,
+      color: dispCol, transparent: true, opacity: ringOp0, side: THREE.DoubleSide,
       depthWrite: false, blending: THREE.AdditiveBlending,
     });
     const ring = new THREE.Mesh(this._sparkleRingGeo, ringMat);
@@ -5790,7 +5870,7 @@ export class WorldMap {
 
     const discOp0 = compact ? 0.55 : 0.85;
     const discMat = new THREE.MeshBasicMaterial({
-      map: makeSoftParticleTexture(), color, transparent: true, opacity: discOp0,
+      map: makeSoftParticleTexture(), color: dispCol, transparent: true, opacity: discOp0,
       side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
     });
     const disc = new THREE.Mesh(this._sparkleDiscGeo, discMat);
@@ -5798,7 +5878,7 @@ export class WorldMap {
     grp.add(disc);
 
     const sparkMat = new THREE.MeshBasicMaterial({
-      color, transparent: true, opacity: 1.0,
+      color: dispCol, transparent: true, opacity: 1.0,
       depthWrite: false, blending: THREE.AdditiveBlending,
     });
     const shards = [];
@@ -5818,6 +5898,8 @@ export class WorldMap {
       dur: compact ? 0.48 : 0.68, ease: easeLinear,
       onUpdate: k => {
         if ((this._disposeEpoch || 0) !== epoch) return;
+        if (!Number.isFinite(k)) k = 1;
+        k = clamp(k, 0, 1);
         ring.scale.setScalar(0.55 + k * (compact ? 1.45 : 2.15));
         ring.position.y = k * (compact ? 0.25 : 0.45);
         ringMat.opacity = ringOp0 * (1 - k);
@@ -5837,21 +5919,23 @@ export class WorldMap {
         disposeObject3D(grp);
       },
     });
+    return true;
   }
 
-  /** Wave 14/23：矿场/灯塔/敌堡占领与奇观参悟纪念碑级垂直胜利光柱 + 地面符文闪烁爆发（100% 复用预热 3 槽共享对象池 -> geoΔ=0, texΔ=0，严守迷雾门控） */
+  /** Wave 14/23/78：矿场/灯塔/敌堡占领与奇观参悟纪念碑级垂直胜利光柱 + 地面符文闪烁爆发（100% 复用预热 3 槽共享对象池 -> geoΔ=0, texΔ=0，严守迷雾零透雾与 cb-mode） */
   spawnCaptureRing(x, y, color = 0xfde047) {
-    if (!this.inBounds(x, y) || !this.scene) return false;
-    const isWater = this.type?.[x]?.[y] === 'water';
-    if (!this.showcaseMode && this.explored && !(this.explored[x]?.[y]) && !isWater) return false;
+    if (!this.built || !this.inBounds(x, y) || !this.scene) return false;
+    if (!this.showcaseMode && this.explored && !(this.explored[x]?.[y])) return false;
     if (!this._capturePool || !this._capturePool.length) this._initCapturePool();
+    const cb = isWorldCbMode();
+    const dispCol = mapWorldFxColor(color, cb);
     const slot = this._capturePool[this._captureCursor++ % this._capturePool.length];
     const w = this.tileWorld(x, y);
     slot.grp.position.set(w.x, w.y + 0.12, w.z);
-    slot.outerMat.color.setHex(color);
-    slot.discMat.color.setHex(color);
-    slot.spireMat.color.setHex(color);
-    slot.innerMat.color.setHex(color).lerp(_CLICK_CORE_WHITE, 0.48);
+    slot.outerMat.color.setHex(dispCol);
+    slot.discMat.color.setHex(dispCol);
+    slot.spireMat.color.setHex(dispCol);
+    slot.innerMat.color.setHex(dispCol).lerp(_CLICK_CORE_WHITE, 0.48);
     slot.outer.scale.setScalar(0.58);
     slot.outer.position.y = 0.02;
     slot.disc.scale.setScalar(0.76);
@@ -5865,26 +5949,28 @@ export class WorldMap {
     slot.maxLife = 0.96;
     slot.life = slot.maxLife;
     slot.grp.visible = true;
-    this._lastCaptureRingAt = { x, y, color, hasSpire: true };
+    this._lastCaptureRingAt = { x, y, color: dispCol, cbMode: cb, hasSpire: true };
     return true;
   }
 
-  /** Wave 16/32：回城术 / 次元之门 / 星界传送门离抵双环星芒空间涟漪特效（3 槽零分配对象池，100% 复用预热共享几何体与贴图 -> +0/+0 GPU 增量，严格迷雾门控） */
+  /** Wave 16/32/78：回城术 / 次元之门 / 星界传送门离抵双环星芒空间涟漪特效（3 槽零分配对象池，100% 复用预热共享几何体与贴图 -> +0/+0 GPU 增量，严格迷雾门控与 cb-mode） */
   spawnPortalRipple(gx, gy, color = 0x38bdf8) {
-    if (!this.inBounds(gx, gy) || !this.scene) return false;
+    if (!this.built || !this.inBounds(gx, gy) || !this.scene) return false;
     if (!this.showcaseMode && this.explored && !(this.explored[gx]?.[gy])) return false;
     if (!this._portalRipplePool || !this._portalRipplePool.length) {
       this._initPortalRipplePool();
     }
+    const cb = isWorldCbMode();
     const slot = this._portalRipplePool[this._portalRippleCursor++ % this._portalRipplePool.length];
     const w = this.tileWorld(gx, gy);
     slot.grp.position.set(w.x, w.y + 0.12, w.z);
     slot.grp.visible = true;
     slot.life = slot.maxLife;
-    // 青紫双主色和谐呼应：传入偏紫时外环青光内环紫晶，传入偏青时外环星青内环神秘紫晶
-    const isVioletPrimary = color === 0xc084fc || color === 0xa855f7;
-    const cyanHex = isVioletPrimary ? 0x38bdf8 : color;
-    const violetHex = isVioletPrimary ? color : 0xc084fc;
+    // 青紫双主色和谐呼应；cb-mode 自动切为 Okabe-Ito 天空蓝 #56B4E9 + 红紫 #CC79A7
+    const isVioletPrimary = color === 0xc084fc || color === 0xa855f7 || color === 0xcc79a7;
+    const cyanHex = cb ? 0x56b4e9 : (isVioletPrimary ? 0x38bdf8 : color);
+    const violetHex = cb ? 0xcc79a7 : (isVioletPrimary ? color : 0xc084fc);
+    const dispCol = isVioletPrimary ? violetHex : mapWorldFxColor(color, cb);
     slot.cyanMat.color.setHex(cyanHex);
     slot.violetMat.color.setHex(violetHex);
     slot.coreMat.color.setHex(cyanHex).lerp(this._cTmp.setHex(0xf0f9ff), 0.56);
@@ -5903,28 +5989,31 @@ export class WorldMap {
     slot.poolMat.opacity = 0.68;
     for (let si = 0; si < slot.sparks.length; si++) {
       const sp = slot.sparks[si];
+      sp.mat.color.setHex(si % 2 === 0 ? cyanHex : violetHex);
       sp.mesh.position.set(Math.cos(sp.ang0) * 0.32, 0.14, Math.sin(sp.ang0) * 0.32);
       sp.mesh.scale.setScalar(0.75);
       sp.mat.opacity = 0.92;
     }
-    this._lastPortalRippleAt = { x: gx, y: gy, color, dualRing: true, sparks: slot.sparks.length };
+    this._lastPortalRippleAt = { x: gx, y: gy, color: dispCol, cyanHex, violetHex, cbMode: cb, dualRing: true, sparks: slot.sparks.length };
     return true;
   }
 
-  /** Wave 33：大地图资源/宝箱/矿石/木材/神器拾取星爆光环（4 槽零分配对象池，复用共享几何体与贴图 -> +0/+0 GPU，严格迷雾门控） */
+  /** Wave 33/78：大地图资源/宝箱/矿石/木材/神器拾取星爆光环（4 槽零分配对象池，复用共享几何体与贴图 -> +0/+0 GPU，严格迷雾门控与 cb-mode） */
   spawnPickupSparkle(gx, gy, color = 0xfde047) {
-    if (!this.inBounds(gx, gy) || !this.scene) return false;
+    if (!this.built || !this.inBounds(gx, gy) || !this.scene) return false;
     if (!this.showcaseMode && this.explored && !(this.explored[gx]?.[gy])) return false;
     if (!this._pickupSparklePool || !this._pickupSparklePool.length) {
       this._initPickupSparklePool();
     }
+    const cb = isWorldCbMode();
+    const dispCol = mapWorldFxColor(color, cb);
     const slot = this._pickupSparklePool[this._pickupSparkleCursor++ % this._pickupSparklePool.length];
     const w = this.tileWorld(gx, gy);
     slot.grp.position.set(w.x, w.y + 0.14, w.z);
     slot.grp.visible = true;
     slot.life = slot.maxLife;
-    slot.ringMat.color.setHex(color);
-    slot.discMat.color.setHex(color).lerp(this._cTmp.setHex(0xffffff), 0.25);
+    slot.ringMat.color.setHex(dispCol);
+    slot.discMat.color.setHex(dispCol).lerp(this._cTmp.setHex(0xffffff), 0.25);
     slot.ring.scale.setScalar(0.32);
     slot.ring.position.y = 0.05;
     slot.ringMat.opacity = 0.94;
@@ -5932,27 +6021,28 @@ export class WorldMap {
     slot.discMat.opacity = 0.78;
     for (let mi = 0; mi < slot.motes.length; mi++) {
       const m = slot.motes[mi];
-      m.mat.color.setHex(color);
+      m.mat.color.setHex(dispCol);
       if (m.bright) m.mat.color.lerp(this._cTmp.setHex(0xffffff), 0.52);
       m.mesh.position.set(Math.cos(m.ang0) * 0.16, 0.14, Math.sin(m.ang0) * 0.16);
       m.mesh.scale.setScalar(0.76);
       m.mat.opacity = 0.96;
     }
-    this._lastPickupSparkleAt = { x: gx, y: gy, color, motes: slot.motes.length };
+    this._lastPickupSparkleAt = { x: gx, y: gy, color: dispCol, cbMode: cb, motes: slot.motes.length };
     return true;
   }
 
-  /** Wave 19：AAA RTS 战术地面点击确认涟漪（全复用预热共享 _readyRingGeo / _rippleInnerGeo 池 -> fxGeoΔ=0, fxTexΔ=0，按 walk/interact/combat 意图着色且严守迷雾边界） */
+  /** Wave 19/78：AAA RTS 战术地面点击确认涟漪（全复用预热共享 _readyRingGeo / _rippleInnerGeo 池 -> fxGeoΔ=0, fxTexΔ=0，按 walk/interact/combat 意图与 cb-mode Okabe-Ito 着色且严守迷雾零透雾） */
   spawnClickRipple(gx, gy, intent = 'walk') {
-    if (!this.inBounds(gx, gy) || !this.scene) return false;
-    const isWater = this.type?.[gx]?.[gy] === 'water';
-    if (!this.showcaseMode && this.explored && !(this.explored[gx]?.[gy]) && !isWater) return false;
+    if (!this.built || !this.inBounds(gx, gy) || !this.scene) return false;
+    if (!this.showcaseMode && this.explored && !(this.explored[gx]?.[gy])) return false;
     if (!this._clickRipplePool || !this._clickRipplePool.length) this._initClickRipplePool();
-    const colHex = intent === 'combat'
+    const cb = isWorldCbMode();
+    const rawHex = intent === 'combat'
       ? 0xef4444
       : intent === 'interact'
         ? 0xfde047
         : (typeof intent === 'number' ? intent : 0x4ade80);
+    const colHex = mapWorldFxColor(rawHex, cb);
     const intentName = intent === 'combat' ? 'combat' : (intent === 'interact' ? 'interact' : 'walk');
     const slot = this._clickRipplePool[this._clickRippleCursor++ % this._clickRipplePool.length];
     const w = this.tileWorld(gx, gy);
@@ -5966,15 +6056,14 @@ export class WorldMap {
     slot.maxLife = 0.50;
     slot.life = slot.maxLife;
     slot.grp.visible = true;
-    this._lastClickRipple = { x: gx, y: gy, intent: intentName, color: colHex };
+    this._lastClickRipple = { x: gx, y: gy, intent: intentName, color: colHex, cbMode: cb };
     return true;
   }
 
-  /** Wave 20/26：大地图主题化庆典爆发（支持 'gold' 升级/圣杯、'arcane' 方尖碑/圣坛蓝金奥术、'victory' 夺城/凯旋皇蓝鎏金；100% 复用 2 槽预热池 -> geoΔ=0, texΔ=0，严守迷雾门控） */
+  /** Wave 20/26/78：大地图主题化庆典爆发（支持 'gold' / 'arcane' / 'victory' 与 cb-mode Okabe-Ito；100% 复用 2 槽预热池 -> geoΔ=0, texΔ=0，严守迷雾零透雾） */
   spawnCelebrationBurst(gx, gy, color = null, style = 'gold') {
-    if (!this.inBounds(gx, gy) || !this.scene) return false;
-    const isWater = this.type?.[gx]?.[gy] === 'water';
-    if (!this.showcaseMode && this.explored && !(this.explored[gx]?.[gy]) && !isWater) return false;
+    if (!this.built || !this.inBounds(gx, gy) || !this.scene) return false;
+    if (!this.showcaseMode && this.explored && !(this.explored[gx]?.[gy])) return false;
     if (!this._celebrationPool || !this._celebrationPool.length) this._initCelebrationPool();
     // 兼容两种调用：spawnCelebrationBurst(x, y, 0xffd76b, 'gold') 或 spawnCelebrationBurst(x, y, 'arcane')
     let rawColor = color;
@@ -5983,26 +6072,32 @@ export class WorldMap {
       rawStyle = color;
       rawColor = null;
     }
+    const cb = isWorldCbMode();
     const normStyle = (rawStyle === 'arcane' || rawStyle === 'victory' || rawStyle === 'gold') ? rawStyle : 'gold';
-    const THEMES = {
+    const THEMES = cb ? {
+      gold:    { ground: 0xf0e442, disc: 0xe69f00, ring1: 0xf0e442, ring2: 0xfffbeb, beam: 0xf0e442, sparkA: 0xf0e442, sparkB: 0xffffff, beamMul: 1.00, spinMul: 1.00 },
+      arcane:  { ground: 0x56b4e9, disc: 0xcc79a7, ring1: 0x56b4e9, ring2: 0xf0e442, beam: 0x56b4e9, sparkA: 0x56b4e9, sparkB: 0xf0e442, beamMul: 1.08, spinMul: 1.32 },
+      victory: { ground: 0xf0e442, disc: 0x0072b2, ring1: 0x56b4e9, ring2: 0xf0e442, beam: 0x56b4e9, sparkA: 0xf0e442, sparkB: 0x56b4e9, beamMul: 1.24, spinMul: 1.15 },
+    } : {
       gold:    { ground: 0xffd76b, disc: 0xfbbf24, ring1: 0xfde047, ring2: 0xfffbeb, beam: 0xffd76b, sparkA: 0xfef08a, sparkB: 0xffffff, beamMul: 1.00, spinMul: 1.00 },
       arcane:  { ground: 0x38bdf8, disc: 0x22d3ee, ring1: 0x67e8f9, ring2: 0xfde68a, beam: 0x38bdf8, sparkA: 0x7dd3fc, sparkB: 0xfde68a, beamMul: 1.08, spinMul: 1.32 },
       victory: { ground: 0xf59e0b, disc: 0x3b82f6, ring1: 0xfde047, ring2: 0x93c5fd, beam: 0x60a5fa, sparkA: 0xfde047, sparkB: 0x60a5fa, beamMul: 1.24, spinMul: 1.15 },
     };
     const th = THEMES[normStyle];
     const hasCustomColor = typeof rawColor === 'number' && Number.isFinite(rawColor);
-    const primaryCol = hasCustomColor ? rawColor : th.ground;
+    const mappedCustom = hasCustomColor ? mapWorldFxColor(rawColor, cb) : null;
+    const primaryCol = hasCustomColor ? mappedCustom : th.ground;
     const slot = this._celebrationPool[this._celebrationCursor++ % this._celebrationPool.length];
     const w = this.tileWorld(gx, gy);
     slot.grp.position.set(w.x, w.y + 0.12, w.z);
     slot.groundMat.color.setHex(primaryCol);
-    slot.discMat.color.setHex(hasCustomColor && normStyle === 'gold' ? rawColor : th.disc);
-    slot.ring1Mat.color.setHex(hasCustomColor && normStyle === 'gold' ? rawColor : th.ring1);
-    slot.beamMat.color.setHex(hasCustomColor && normStyle === 'gold' ? rawColor : th.beam);
+    slot.discMat.color.setHex(hasCustomColor && normStyle === 'gold' ? mappedCustom : th.disc);
+    slot.ring1Mat.color.setHex(hasCustomColor && normStyle === 'gold' ? mappedCustom : th.ring1);
+    slot.beamMat.color.setHex(hasCustomColor && normStyle === 'gold' ? mappedCustom : th.beam);
     if (hasCustomColor && normStyle === 'gold') {
-      slot.ring2Mat.color.setHex(rawColor).lerp(_CLICK_CORE_WHITE, 0.48);
-      slot.sparkMat.color.setHex(rawColor).lerp(_CLICK_CORE_WHITE, 0.56);
-      if (slot.sparkMat2) slot.sparkMat2.color.setHex(rawColor).lerp(_CLICK_CORE_WHITE, 0.28);
+      slot.ring2Mat.color.setHex(mappedCustom).lerp(_CLICK_CORE_WHITE, 0.48);
+      slot.sparkMat.color.setHex(mappedCustom).lerp(_CLICK_CORE_WHITE, 0.56);
+      if (slot.sparkMat2) slot.sparkMat2.color.setHex(mappedCustom).lerp(_CLICK_CORE_WHITE, 0.28);
     } else {
       slot.ring2Mat.color.setHex(th.ring2);
       slot.sparkMat.color.setHex(th.sparkA);
@@ -6032,7 +6127,7 @@ export class WorldMap {
     slot.maxLife = normStyle === 'victory' ? 1.28 : 1.15;
     slot.life = slot.maxLife;
     slot.grp.visible = true;
-    this._lastCelebrationBurst = { x: gx, y: gy, color: primaryCol, style: normStyle };
+    this._lastCelebrationBurst = { x: gx, y: gy, color: primaryCol, style: normStyle, cbMode: cb };
     return true;
   }
 
@@ -13698,13 +13793,14 @@ export class WorldMap {
       const total = data.stacks.reduce((s, st) => s + st.count, 0);
       // 强力野怪营地旁点缀微光篝火（黄昏与黑夜点亮冒险氛围）
       if (total >= 14 || data.boss) {
+        if (!this._campLogGeo || !this._sparkleGeo) this._prewarmSharedEffectGeos();
         const camp = new THREE.Group();
         const logM = new THREE.MeshLambertMaterial({ color: 0x4b321d });
-        const l1 = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.34, 5), logM);
+        const l1 = new THREE.Mesh(this._campLogGeo, logM);
         l1.rotation.z = Math.PI / 2; l1.position.y = 0.05; camp.add(l1);
         const l2 = l1.clone(); l2.rotation.y = Math.PI / 2; camp.add(l2);
         const ember = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.11, 0),
+          this._sparkleGeo,
           new THREE.MeshBasicMaterial({ color: data.boss ? 0xff4518 : 0xffa030 })
         );
         ember.position.y = 0.14;
@@ -14323,7 +14419,7 @@ export class WorldMap {
 
   /** 将已参悟/已通关的大地图奇观标记为已完成（熄灭未探索光柱 + 地面光环优雅切换为静谧翡翠青完成态 + 方尖碑点亮青金共鸣 + 升腾庆典光环 + 浮标缀以翡翠 ✓） */
   markLandmarkVisited(obj, { silent = false } = {}) {
-    if (!obj || obj.kind !== 'landmark') return;
+    if (!this.built || !this.scene || !obj || obj.kind !== 'landmark') return;
     if (obj.mesh?.userData?.unvisitedBeam) {
       obj.mesh.userData.unvisitedBeam.visible = false;
     }
@@ -14500,7 +14596,7 @@ export class WorldMap {
         else if (target?.raidMine && target.raidMine.data.owned &&
             Math.max(Math.abs(eh.x - target.raidMine.x), Math.abs(eh.y - target.raidMine.y)) <= 1) {
           this.setMineOwner(target.raidMine, 'enemy');
-          this.events.onEnemyRaidMine?.(eh, target.raidMine);
+          this.events?.onEnemyRaidMine?.(eh, target.raidMine);
         }
         doneResolve();
       };
@@ -14796,7 +14892,8 @@ export class WorldMap {
       '_buoyWoodGeo', '_buoyBrassGeo', '_buoyLanternGeo',
       '_sacredShaftGeo', '_bridgeCurrentGeo', '_magmaFissureGeo',
       '_mineFlagPoleGeo', '_mineFlagFinialGeo', '_mineFlagClothGeo',
-      '_lighthouseSeaSweepGeo',
+      '_lighthouseSeaSweepGeo', '_bookmarkGeo', '_dimDoorRingGeo',
+      '_pingRingGeo', '_garrisonPoleGeo', '_garrisonClothGeo', '_garrisonTipGeo', '_campLogGeo',
     ]) {
       if (this[k]) { this[k].dispose(); this[k] = null; }
     }
@@ -14847,6 +14944,7 @@ export class WorldMap {
     this._sacredLightShafts = null;
     this._capturePool = [];
     this._captureCursor = 0;
+    this._lastCaptureRingAt = null;
     this._portalRipplePool = [];
     this._portalRippleCursor = 0;
     this._lastPortalRippleAt = null;
@@ -15277,17 +15375,20 @@ export class WorldMap {
     return { x: destObj.x, y: destObj.y };
   }
 
-  /** 次元之门：开启/关闭 6 格空间跃迁范围紫金光环（关闭时彻底释放几何体，零显存泄漏） */
+  /** 次元之门：开启/关闭 6 格空间跃迁范围紫金光环（复用预热共享几何体，关闭时彻底释放材质，实时适配 cb-mode） */
   setDimensionDoorMode(active) {
-    this.dimDoorActive = !!active;
+    this.dimDoorActive = !!(active && this.built);
     if (this._dimDoorRing) {
-      this.scene.remove(this._dimDoorRing);
+      this.scene?.remove(this._dimDoorRing);
       disposeObject3D(this._dimDoorRing);
       this._dimDoorRing = null;
     }
-    if (active && this.heroMesh && this.scene) {
+    if (active && this.built && this.heroMesh && this.scene) {
       if (!this._dimDoorRingGeo) this._prewarmSharedEffectGeos();
-      const mat = new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false });
+      const mat = new THREE.MeshBasicMaterial({
+        color: isWorldCbMode() ? 0xcc79a7 : 0xc084fc,
+        transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false,
+      });
       const ring = new THREE.Mesh(this._dimDoorRingGeo, mat);
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(this.heroMesh.position.x, this.heroMesh.position.y + 0.35, this.heroMesh.position.z);
@@ -15318,7 +15419,7 @@ export class WorldMap {
     this.updateFog();
     if (oldX !== tx || oldY !== ty) this.spawnPortalRipple(oldX, oldY, 0x38bdf8);
     this.spawnPortalRipple(tx, ty, 0xc084fc);
-    this.collectAt(tx, ty, null);
+    this.collectAt(tx, ty);
     return { x: tx, y: ty };
   }
 
@@ -15389,6 +15490,7 @@ export class WorldMap {
 
   /** Wave 35：新的一天/新一周晨曦金辉扫过（0.9s 丝滑缓出，流光掠过活跃英雄罗盘基环与全部已探索未访神龛光环，新一周强化帝国鎏金，+0/+0 GPU） */
   triggerDawnPulse(isNewWeek = false) {
+    if (!this.built) return { active: false, isNewWeek: !!isNewWeek, dur: 0 };
     this._dawnPulse = 1.0;
     this._dawnPulseElapsed = 0;
     this._dawnPulseDur = 0.9;
@@ -15692,14 +15794,16 @@ export class WorldMap {
     } else {
       this._tileHoverRim.quaternion.identity();
     }
-    let mainHex = 0x4ade80, accentHex = 0xfde68a, pulseSp = 4.4, intentName = 'walk';
+    const cb = isWorldCbMode();
+    let mainHex = cb ? 0x56b4e9 : 0x4ade80, accentHex = cb ? 0xf0e442 : 0xfde68a, pulseSp = 4.4, intentName = 'walk';
     if (colorOrIntent === 'combat' || colorOrIntent === 0xef4444 || colorOrIntent === 0xff5a4a) {
-      mainHex = 0xef4444; accentHex = 0xf59e0b; pulseSp = 7.2; intentName = 'combat';
+      mainHex = cb ? 0xd55e00 : 0xef4444; accentHex = cb ? 0xf0e442 : 0xf59e0b; pulseSp = 7.2; intentName = 'combat';
     } else if (colorOrIntent === 'interact' || colorOrIntent === 0xfde047 || colorOrIntent === 0xfbbf24) {
-      mainHex = (typeof colorOrIntent === 'number') ? colorOrIntent : 0xfde047;
+      const rawI = (typeof colorOrIntent === 'number') ? colorOrIntent : 0xfde047;
+      mainHex = mapWorldFxColor(rawI, cb);
       accentHex = 0xfff7d6; pulseSp = 5.4; intentName = 'interact';
     } else if (typeof colorOrIntent === 'number') {
-      mainHex = colorOrIntent; accentHex = 0xfde68a; pulseSp = 4.4; intentName = 'walk';
+      mainHex = mapWorldFxColor(colorOrIntent, cb); accentHex = cb ? 0xf0e442 : 0xfde68a; pulseSp = 4.4; intentName = 'walk';
     }
     this._hoverTargetCol.setHex(mainHex);
     this._hoverTargetAccent.setHex(accentHex);
@@ -16434,29 +16538,30 @@ export class WorldMap {
 
   // ---------- 点击交互 ----------
   clickTile(x, y) {
-    if (this.moving || this.enemyTurn) return;
+    if (!this.built || this.moving || this.enemyTurn) return;
+    const en = getLang() === 'en';
     const obj = this.objects.get(key(x, y));
     if (obj && (obj.kind === 'monster' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle')) {
       this.spawnClickRipple(x, y, 'combat');
-      if (this.adjacentTo(obj)) { this.clearUndo(); this.events.onEncounter(obj); return; }
+      if (this.adjacentTo(obj)) { this.clearUndo(); this.events?.onEncounter?.(obj); return; }
       const t = this.bestAdjacentTile(obj);
-      if (!t) { this.events.toast('无法接近目标', 'warn'); return; }
+      if (!t) { this.events?.toast?.(en ? 'Cannot reach target' : '无法接近目标', 'warn'); return; }
       this.pending = obj;
       this.walk(t.path);
       return;
     }
     if (obj && obj.kind === 'castle') {
       this.spawnClickRipple(x, y, 'interact');
-      if (this.adjacentTo(obj)) { this.events.onCastle(obj); return; }
+      if (this.adjacentTo(obj)) { this.events?.onCastle?.(obj); return; }
       const t = this.bestAdjacentTile(obj);
-      if (!t) { this.events.toast('无法接近城堡', 'warn'); return; }
+      if (!t) { this.events?.toast?.(en ? 'Cannot reach castle' : '无法接近城堡', 'warn'); return; }
       this.pending = obj;
       this.walk(t.path);
       return;
     }
     if (obj && obj.kind === 'landmark' && x === this.hero.x && y === this.hero.y) {
       this.spawnClickRipple(x, y, 'interact');
-      this.events.onLandmark?.(obj);
+      this.events?.onLandmark?.(obj);
       return;
     }
     // 点击另一位我方英雄：若相邻立即打开双英雄交接面板，否则先靠近
@@ -16465,7 +16570,7 @@ export class WorldMap {
       this.spawnClickRipple(x, y, 'interact');
       const other = this.playerHeroes[otherHeroIdx];
       if (Math.max(Math.abs(this.hero.x - other.x), Math.abs(this.hero.y - other.y)) <= 1) {
-        this.events.onHeroMeet?.(otherHeroIdx);
+        this.events?.onHeroMeet?.(otherHeroIdx);
         return;
       }
       const t = this.bestAdjacentTile(other);
@@ -16475,7 +16580,7 @@ export class WorldMap {
         return;
       }
     }
-    if (!this.passable(x, y)) { this.events.toast('此处无法通行', 'warn'); return; }
+    if (!this.passable(x, y)) { this.events?.toast?.(en ? 'Impassable terrain' : '此处无法通行', 'warn'); return; }
     const p = this.findPath(this.hero.x, this.hero.y, x, y);
     if (p) {
       this.spawnClickRipple(x, y, obj ? 'interact' : 'walk');
@@ -16484,6 +16589,8 @@ export class WorldMap {
   }
 
   walk(path) {
+    if (!this.built) return;
+    const en = getLang() === 'en';
     if (!path || !path.steps.length) { if (this.hero) this.hero.queuedGoal = null; this.arrive(); return; }
     // 按剩余移动力截断，并记录跨日远征预设路线供次日按 G 键一键续行（经典 H3 体验！）
     const steps = [];
@@ -16503,7 +16610,12 @@ export class WorldMap {
     } else {
       this.hero.queuedGoal = null;
     }
-    if (!steps.length) { this.events.toast('移动力不足，请结束回合（明日按 G 可继续此路线）', 'warn'); this.pending = null; this.events.onArrive?.(); return; }
+    if (!steps.length) {
+      this.events?.toast?.(en ? 'Not enough movement — end turn (press G tomorrow to continue)' : '移动力不足，请结束回合（明日按 G 可继续此路线）', 'warn');
+      this.pending = null;
+      this.events?.onArrive?.();
+      return;
+    }
     // 移动开始前记录完整撤销快照（位置 + 移动力 + 迷雾位图），路上 collectAt 触发的
     // 每一项世界变更再记入 pending，供 undoMove 逆序回滚（否则撤销只退人不退资源＝无限刷）
     this._undoState = {
@@ -16587,13 +16699,16 @@ export class WorldMap {
             if (this.hero) this.hero.queuedGoal = null;
             this.clearUndo(); // 战斗会改变世界状态，被拦截后不允许撤销
             this.hidePath();
-            const gName = guard.data.name || UNITS[guard.data.stacks[0].type].name;
-            this.events.toast(`${gName} 拦截了你的去路！`, 'warn');
-            this.events.onEncounter(guard);
+            const gType = guard.data?.stacks?.[0]?.type;
+            const gName = getLang() === 'en'
+              ? (gType ? unitName(gType) : localizeWorldName(guard.data?.name, 'Monsters'))
+              : (guard.data?.name || UNITS[gType]?.name || '野怪');
+            this.events?.toast?.(getLang() === 'en' ? `${gName} ambushed your march!` : `${gName} 拦截了你的去路！`, 'warn');
+            this.events?.onEncounter?.(guard);
             return;
           }
           this.collectAt(st.x, st.y);
-          this.events.onArrive();
+          this.events?.onArrive?.();
           i++; step();
         },
       });
@@ -16612,7 +16727,7 @@ export class WorldMap {
       this.spawnTileSparkle(x, y, spCol);
       this.spawnCaptureRing(x, y, spCol);
       this.removeObject(obj);
-      this.events.onPickup(obj);
+      this.events?.onPickup?.(obj);
     }
     else if (obj.kind === 'mine' && !obj.data.owned) {
       const prevOwner = obj.data.owner || null;
@@ -16621,7 +16736,7 @@ export class WorldMap {
       this.spawnTileSparkle(x, y, 0x60a5fa);
       this.spawnCaptureRing(x, y, 0x38bdf8);
       if (undo) undo.pending.push({ kind: 'mine', x: obj.x, y: obj.y, data: obj.data, obj, prevOwner });
-      this.events.onMine(obj);
+      this.events?.onMine?.(obj);
     }
     else if (obj.kind === 'artifact') {
       if (undo) undo.pending.push({ kind: 'artifact', x: obj.x, y: obj.y, data: obj.data });
@@ -16631,12 +16746,12 @@ export class WorldMap {
       this.spawnTileSparkle(x, y, aCol);
       this.spawnCaptureRing(x, y, aCol);
       this.removeObject(obj);
-      this.events.onArtifact(obj);
+      this.events?.onArtifact?.(obj);
     }
     else if (obj.kind === 'landmark') {
       // 奇观地标访问不可撤销（会改属性/迷雾/圣杯），先清撤销再交由 main.js 结算
       this.clearUndo();
-      this.events.onLandmark?.(obj);
+      this.events?.onLandmark?.(obj);
     }
   }
 
@@ -16646,33 +16761,36 @@ export class WorldMap {
     if (p && (p.kind === 'monster' || p.kind === 'enemyHero' || p.kind === 'enemyCastle') &&
         this.objects.has(key(p.x, p.y)) && this.adjacentTo(p)) {
       this.clearUndo(); // 进入战斗后不允许撤销
-      this.events.onEncounter(p);
+      this.events?.onEncounter?.(p);
       return;
     }
     if (p && p.kind === 'castle' && this.adjacentTo(p)) {
-      this.events.onCastle(p);
+      this.events?.onCastle?.(p);
       return;
     }
     if (p && p.kind === 'friendlyHero') {
       const other = this.playerHeroes[p.heroIdx];
       if (other && Math.max(Math.abs(this.hero.x - other.x), Math.abs(this.hero.y - other.y)) <= 1) {
-        this.events.onHeroMeet?.(p.heroIdx);
+        this.events?.onHeroMeet?.(p.heroIdx);
         return;
       }
     }
-    this.events.onArrive();
+    this.events?.onArrive?.();
   }
 
   /** 经典 H3 G 键：继续沿当前英雄昨日截断的跨日远征路线前进 */
   continueQueuedRoute() {
-    if (this.moving || this.enemyTurn || !this.hero || !this.hero.queuedGoal) return false;
+    if (!this.built || this.moving || this.enemyTurn || !this.hero || !this.hero.queuedGoal) return false;
     const q = this.hero.queuedGoal;
     if (this.hero.x === q.x && this.hero.y === q.y) {
       this.hero.queuedGoal = null;
       return false;
     }
     if ((this.hero.movePoints || 0) < 1) {
-      this.events.toast('今日移动力不足，请按空格结束回合后再按 G 继续行军', 'warn');
+      this.events?.toast?.(
+        getLang() === 'en' ? 'Out of movement today — end turn then press G to continue' : '今日移动力不足，请按空格结束回合后再按 G 继续行军',
+        'warn'
+      );
       return false;
     }
     this.pingTile?.(q.targetX ?? q.x, q.targetY ?? q.y, 0x4ade80);
@@ -16742,7 +16860,7 @@ export class WorldMap {
       // 1b) 数值回滚（资源数量 / 矿场计数 / 宝物属性加成）——必须独立 try，
       //     否则上面任何一处抛错都会吞掉这一步，退了人却没退资源＝刷资源漏洞复活
       try {
-        if (typeof this.events.onUndoPickup === 'function') this.events.onUndoPickup(rec.kind, rec.data);
+        this.events?.onUndoPickup?.(rec.kind, rec.data);
       } catch (e) {
         console.warn('[undoMove] 数值回滚失败', rec, e);
       }
@@ -16905,26 +17023,32 @@ export class WorldMap {
     return obj;
   }
 
-  /** 在大地图指定地块闪烁 3D 战略定位信标光环（复用单个网格零 GPU 泄漏） */
+  /** 在大地图指定已探索地块闪烁 3D 战略定位信标光环（复用预热共享 _pingRingGeo 零 GPU 几何体增量，严守迷雾门控与 cb-mode） */
   pingTile(tx, ty, color = 0xffd76b) {
-    if (!this.scene) return;
+    if (!this.built || !this.scene || !this.inBounds(tx, ty)) return false;
+    if (!this.showcaseMode && this.explored && !(this.explored[tx]?.[ty])) return false;
+    const cb = isWorldCbMode();
+    const dispCol = mapWorldFxColor(color, cb);
     if (!this._pingRing) {
-      const geo = new THREE.RingGeometry(0.62, 0.96, 28);
-      geo.rotateX(-Math.PI / 2);
+      if (!this._pingRingGeo) this._prewarmSharedEffectGeos();
       const mat = new THREE.MeshBasicMaterial({
-        color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, depthTest: false,
+        color: dispCol, transparent: true, opacity: 0.9, side: THREE.DoubleSide,
+        depthWrite: false, depthTest: true,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       });
-      this._pingRing = new THREE.Mesh(geo, mat);
+      this._pingRing = new THREE.Mesh(this._pingRingGeo, mat);
       this._pingRing.renderOrder = 16;
       this._pingRing.visible = false;
       this.scene.add(this._pingRing);
     }
     const w = this.tileWorld(tx, ty);
-    this._pingRing.position.set(w.x, Math.max(0.24, (this.height?.[tx]?.[ty] || 0) + 0.24), w.z);
-    this._pingRing.material.color.setHex(color);
+    const gy = this.getTileGroundY(tx, ty);
+    this._pingRing.position.set(w.x, gy + 0.14, w.z);
+    this._pingRing.material.color.setHex(dispCol);
     this._pingRing.visible = true;
     this._pingLife = 1.9;
     this._pingMax = 1.9;
+    return true;
   }
 
   // ---------- 帧更新 ----------
@@ -17490,7 +17614,22 @@ export class WorldMap {
       if (this._bookmarkMat?.color) {
         this._bookmarkMat.color.setHex(cbNowWorld ? 0xcc79a7 : 0xffd76b);
       }
-      // Wave 73：1 帧零分配同步全图 3D 矿场阵营旗帜与城堡领土光环的 Normal <-> Okabe-Ito cb-mode 配色
+      if (this._dimDoorRing?.material?.color) {
+        this._dimDoorRing.material.color.setHex(cbNowWorld ? 0xcc79a7 : 0xc084fc);
+      }
+      if (this.playerHeroes) {
+        for (const ph of this.playerHeroes) {
+          const ag = ph?.mesh?.userData?.auraGroup;
+          if (ag?.userData?.outerMat) {
+            const isMyth = ag.userData.tier === 'mythic';
+            ag.userData.outerMat.color.setHex(isMyth ? (cbNowWorld ? 0xcc79a7 : 0xd946ef) : (cbNowWorld ? 0xf0e442 : 0xffd76b));
+            if (ag.userData.gemMat) {
+              ag.userData.gemMat.color.setHex(isMyth ? 0xf5d0fe : (cbNowWorld ? 0x56b4e9 : 0xfef08a));
+            }
+          }
+        }
+      }
+      // Wave 73/78：1 帧零分配同步全图 3D 矿场阵营旗帜、驻军旗帜与城堡领土光环的 Normal <-> Okabe-Ito cb-mode 配色
       if (this.objects) {
         for (const o of this.objects.values()) {
           if (o.kind === 'mine' && o.mesh?.userData?.flag) {
@@ -17506,6 +17645,14 @@ export class WorldMap {
             o.mesh.userData.territoryAura.material.color.setHex(
               isEnC ? (cbNowWorld ? 0xd55e00 : 0xef4444) : (cbNowWorld ? 0x56b4e9 : 0x38bdf8)
             );
+            const gb = o.mesh.userData.garrisonBanner?.userData;
+            if (gb?.cloth?.material) {
+              gb.cloth.material.color.setHex(cbNowWorld ? 0x0072b2 : 0x2563eb);
+              gb.cloth.material.emissive?.setHex(cbNowWorld ? 0x005282 : 0x1d4ed8);
+            }
+            if (gb?.finial?.material) {
+              gb.finial.material.color.setHex(cbNowWorld ? 0xf0e442 : 0xffd76b);
+            }
           }
         }
       }
@@ -18446,11 +18593,11 @@ export class WorldMap {
               mRing.scale.setScalar(1.10 + tp * 0.16);
               const ch0 = mRing.children[0], ch1 = mRing.children[1];
               if (ch0?.material?.color) {
-                ch0.material.color.setHex(0xef4444).lerp(_PARTICLE_COL_TARGET.setHex(0xfbbf24), tp * 0.72);
+                ch0.material.color.setHex(cbNowWorld ? 0xd55e00 : 0xef4444).lerp(_PARTICLE_COL_TARGET.setHex(cbNowWorld ? 0xf0e442 : 0xfbbf24), tp * 0.72);
                 if (ch0.material.emissive) ch0.material.emissive.copy(ch0.material.color);
               }
               if (ch1?.material?.color) {
-                ch1.material.color.setHex(0xf97316).lerp(_PARTICLE_COL_TARGET.setHex(0xfde047), tp * 0.65);
+                ch1.material.color.setHex(cbNowWorld ? 0xe69f00 : 0xf97316).lerp(_PARTICLE_COL_TARGET.setHex(cbNowWorld ? 0xf0e442 : 0xfde047), tp * 0.65);
               }
             }
           } else if (o.mesh.userData.tensionActive) {
@@ -18458,11 +18605,12 @@ export class WorldMap {
             if (mRing) {
               mRing.scale.setScalar(1.0);
               const ch0 = mRing.children[0], ch1 = mRing.children[1];
+              const baseR = cbNowWorld ? 0xd55e00 : 0xef4444;
               if (ch0?.material?.color) {
-                ch0.material.color.setHex(0xef4444);
-                if (ch0.material.emissive) ch0.material.emissive.setHex(0xef4444);
+                ch0.material.color.setHex(baseR);
+                if (ch0.material.emissive) ch0.material.emissive.setHex(baseR);
               }
-              if (ch1?.material?.color) ch1.material.color.setHex(0xef4444);
+              if (ch1?.material?.color) ch1.material.color.setHex(baseR);
             }
           }
           if (distTiles <= 3.05) {
