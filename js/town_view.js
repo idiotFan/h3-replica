@@ -342,6 +342,8 @@ export function renderTownPanorama(state) {
     </g>`;
   }
 
+  const escAttr = (s) => String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  const nodeA11y = (label) => `tabindex="0" role="button" aria-label="${escAttr(label)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.dispatchEvent(new MouseEvent('click',{bubbles:true}));}" onfocus="this.dispatchEvent(new MouseEvent('mouseenter'))" onblur="this.dispatchEvent(new MouseEvent('mouseleave'))"`;
   const buntingSvg = buildBuntingGarland(theme.bunting);
 
   return `
@@ -377,12 +379,14 @@ export function renderTownPanorama(state) {
           .pano-firefly-a { animation: tpFireflyA 6.4s ease-in-out infinite alternate; }
           .pano-firefly-b { animation: tpFireflyB 7.8s ease-in-out infinite alternate; }
           .pano-roof-sheen { animation: tpRoofSheen 4.8s ease-in-out infinite alternate; }
-          .pano-node { transform-box: fill-box; transform-origin: center bottom; transition: transform .22s cubic-bezier(.22,1,.36,1), filter .22s ease, opacity .22s ease; }
-          .pano-node .pano-hover-ring { opacity: 0; transition: opacity .22s ease; pointer-events: none; }
-          .pano-node.built:hover { transform: translateY(-2px); filter: brightness(1.16) drop-shadow(0 0 8px rgba(255,220,115,.82)); }
-          .pano-node.ghost:hover { transform: translateY(-1.5px); opacity: .80; filter: grayscale(.12) drop-shadow(0 0 7px rgba(255,215,107,.82)); }
-          .pano-node:hover .pano-hover-ring { opacity: .92; }
-          .pano-node:hover .pano-lbl { fill: #fff6c2; }
+          .pano-node { cursor: pointer; outline: none; transform-box: fill-box; transform-origin: center bottom; transition: transform .22s cubic-bezier(.22,1,.36,1), filter .22s ease, opacity .22s ease; }
+          .pano-node .pano-hover-ring { opacity: 0; transition: opacity .22s ease, stroke-width .22s ease; pointer-events: none; }
+          .pano-node.built:hover, .pano-node.built:focus-visible { transform: translateY(-2.2px); filter: brightness(1.16) drop-shadow(0 0 3.5px rgba(255,248,205,.88)) drop-shadow(0 0 9px rgba(251,191,36,.82)); }
+          .pano-node.ghost:hover, .pano-node.ghost:focus-visible { transform: translateY(-1.8px); opacity: .86; filter: grayscale(.06) drop-shadow(0 0 3.5px rgba(255,244,186,.80)) drop-shadow(0 0 8.5px rgba(251,191,36,.76)); }
+          .pano-node:focus-visible { outline: 2px solid #fde047; outline-offset: 2px; }
+          .pano-node:hover .pano-hover-ring { opacity: .96; stroke-width: 1.9; filter: drop-shadow(0 0 3.5px rgba(253,224,71,.90)); animation: tpHoverRingPulse 1.5s ease-in-out infinite alternate; }
+          .pano-node:focus-visible .pano-hover-ring { opacity: 1; stroke: #fffbeb; stroke-dasharray: none; stroke-width: 2.1; filter: drop-shadow(0 0 4.5px rgba(253,224,71,.96)); animation: tpHoverRingPulse 1.5s ease-in-out infinite alternate; }
+          .pano-node:hover .pano-lbl, .pano-node:focus-visible .pano-lbl { fill: #fff8c9; filter: drop-shadow(0 0 3px rgba(251,191,36,.78)); }
           @keyframes tpCloudSlow { from { transform: translateX(14px); } to { transform: translateX(-16px); } }
           @keyframes tpWispDrift { from { transform: translateX(-18px); opacity: .20; } to { transform: translateX(22px); opacity: .36; } }
           @keyframes tpAuroraWave { from { transform: translate(-10px, 1px); opacity: .72; } to { transform: translate(12px, -3px); opacity: 1; } }
@@ -411,6 +415,7 @@ export function renderTownPanorama(state) {
           @keyframes tpFireflyA { 0% { transform: translate(-6px, 2px); opacity: .44; } 50% { transform: translate(4px, -4px); opacity: .96; } 100% { transform: translate(9px, 1px); opacity: .58; } }
           @keyframes tpFireflyB { 0% { transform: translate(7px, -2px); opacity: .88; } 50% { transform: translate(-5px, 3px); opacity: .42; } 100% { transform: translate(-8px, -4px); opacity: .94; } }
           @keyframes tpRoofSheen { from { opacity: .34; } to { opacity: .78; } }
+          @keyframes tpHoverRingPulse { from { opacity: .84; } to { opacity: 1; } }
           @media (prefers-reduced-motion: reduce) { .town-pano-svg * { animation: none !important; transition: none !important; } }
         </style>
         <linearGradient id="${pid}-sky" x1="0" y1="0" x2="0" y2="1">
@@ -721,7 +726,7 @@ export function renderTownPanorama(state) {
       <line x1="432" y1="153" x2="448" y2="153" stroke="#fffbeb" stroke-width="0.9" opacity="0.68" class="pano-water-shimmer" pointer-events="none"/>
 
       <!-- 1. 皇家马厩（左坡红瓦木棚与围栏） -->
-      <g class="pano-node ${hasStables ? 'built' : 'ghost'}" data-pano-tab="${hasStables ? 'recruit' : 'build'}" data-pano-id="stables_town">
+      <g class="pano-node ${hasStables ? 'built' : 'ghost'}" data-pano-tab="${hasStables ? 'recruit' : 'build'}" data-pano-id="stables_town" ${nodeA11y(txt.stablesTitle)}>
         <title>${txt.stablesTitle}</title>
         <ellipse cx="96" cy="151" rx="46" ry="5.5" fill="#0d1b0e" opacity="0.38"/>
         <ellipse class="pano-hover-ring" cx="96" cy="151" rx="49" ry="7" fill="none" stroke="#fde047" stroke-width="1.4" stroke-dasharray="4 3"/>
@@ -738,7 +743,7 @@ export function renderTownPanorama(state) {
       </g>
 
       <!-- 2. 英雄酒馆（左前都铎木构暖窗） -->
-      <g class="pano-node ${hasTavern ? 'built' : 'ghost'}" data-pano-tab="tavern" data-pano-id="tavern">
+      <g class="pano-node ${hasTavern ? 'built' : 'ghost'}" data-pano-tab="tavern" data-pano-id="tavern" ${nodeA11y(txt.tavernTitle)}>
         <title>${txt.tavernTitle}</title>
         <ellipse cx="193" cy="151" rx="42" ry="5.5" fill="#0d1b0e" opacity="0.38"/>
         <ellipse class="pano-hover-ring" cx="193" cy="151" rx="45" ry="7" fill="none" stroke="#fde047" stroke-width="1.4" stroke-dasharray="4 3"/>
@@ -762,7 +767,7 @@ export function renderTownPanorama(state) {
       </g>
 
       <!-- 3. 皇家兵营（左侧城垣下 · 配皇家纹章旗帜与光照层次） -->
-      <g class="pano-node built" data-pano-tab="recruit" data-pano-id="barracks">
+      <g class="pano-node built" data-pano-tab="recruit" data-pano-id="barracks" ${nodeA11y(txt.barracksTitle)}>
         <title>${txt.barracksTitle}</title>
         <ellipse cx="296" cy="147" rx="46" ry="5.5" fill="#0d1b0e" opacity="0.38"/>
         <ellipse class="pano-hover-ring" cx="296" cy="147" rx="49" ry="7" fill="none" stroke="#fde047" stroke-width="1.4" stroke-dasharray="4 3"/>
@@ -784,7 +789,7 @@ export function renderTownPanorama(state) {
       </g>
 
       <!-- 4. 中央宏伟主城堡 + 议会大厅/皇家皇宫 + 内城/巨城进化（哥特拱门 + 皇家蓝金挂毯 + 鎏金雕饰） -->
-      <g class="pano-node built" data-pano-tab="build" data-pano-id="citadel">
+      <g class="pano-node built" data-pano-tab="build" data-pano-id="citadel" ${nodeA11y(txt.citadelTitle)}>
         <title>${txt.citadelTitle}</title>
         <ellipse cx="440" cy="145" rx="100" ry="8.5" fill="#0d1b0e" opacity="0.40"/>
         <ellipse class="pano-hover-ring" cx="440" cy="145" rx="104" ry="10.5" fill="none" stroke="#fde047" stroke-width="1.6" stroke-dasharray="5 3.5"/>
@@ -921,7 +926,7 @@ export function renderTownPanorama(state) {
       </g>
 
       <!-- 5. 魔法塔（右侧山崖高耸秘法尖塔 + 星界晶环） -->
-      <g class="pano-node ${hasMage2 ? 'built' : 'ghost'}" data-pano-tab="build" data-pano-id="mage_guild_2">
+      <g class="pano-node ${hasMage2 ? 'built' : 'ghost'}" data-pano-tab="build" data-pano-id="mage_guild_2" ${nodeA11y(txt.mageTitle)}>
         <title>${txt.mageTitle}</title>
         <ellipse cx="574" cy="147" rx="25" ry="4.5" fill="#0d1b0e" opacity="0.38"/>
         <ellipse class="pano-hover-ring" cx="574" cy="147" rx="29" ry="6.2" fill="none" stroke="#e9d5ff" stroke-width="1.4" stroke-dasharray="4 3"/>
@@ -942,7 +947,7 @@ export function renderTownPanorama(state) {
       </g>
 
       <!-- 6. 王国市场（右中彩帐商行 + 金币货摊） -->
-      <g class="pano-node ${hasMarket ? 'built' : 'ghost'}" data-pano-tab="market" data-pano-id="marketplace">
+      <g class="pano-node ${hasMarket ? 'built' : 'ghost'}" data-pano-tab="market" data-pano-id="marketplace" ${nodeA11y(txt.marketTitle)}>
         <title>${txt.marketTitle}</title>
         <ellipse cx="672" cy="149" rx="46" ry="5.5" fill="#0d1b0e" opacity="0.38"/>
         <ellipse class="pano-hover-ring" cx="672" cy="149" rx="49" ry="7" fill="none" stroke="#fde047" stroke-width="1.4" stroke-dasharray="4 3"/>
@@ -962,7 +967,7 @@ export function renderTownPanorama(state) {
       </g>
 
       <!-- 7. 皇家铁匠铺（最右熔炉动态搏动暖光 + 跃动锻火星屑 + 石烟囱袅袅青烟与跃升金火星） -->
-      <g class="pano-node ${hasSmith ? 'built' : 'ghost'}" data-pano-tab="market" data-pano-id="blacksmith">
+      <g class="pano-node ${hasSmith ? 'built' : 'ghost'}" data-pano-tab="market" data-pano-id="blacksmith" ${nodeA11y(txt.smithTitle)}>
         <title>${txt.smithTitle}</title>
         <ellipse cx="781" cy="151" rx="42" ry="5.5" fill="#0d1b0e" opacity="0.40"/>
         <ellipse class="pano-hover-ring" cx="781" cy="151" rx="45" ry="7" fill="none" stroke="#fbbf24" stroke-width="1.4" stroke-dasharray="4 3"/>

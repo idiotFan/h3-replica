@@ -236,15 +236,35 @@ export function makeAtmosphereSkyMaterial(top = 0x3b7fd0, horizon = 0xa8d4f0, su
         return fract(p.x * p.y);
       }
 
+      float vnoiseSky(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hashSky(i), hashSky(i + vec2(1.0, 0.0)), f.x),
+          mix(hashSky(i + vec2(0.0, 1.0)), hashSky(i + vec2(1.0, 1.0)), f.x),
+          f.y
+        );
+      }
+
+      float fbmSky(vec2 p) {
+        float v = 0.0;
+        v += 0.62 * vnoiseSky(p);
+        v += 0.38 * vnoiseSky(p * 2.13 + vec2(13.7, 29.4));
+        return v;
+      }
+
       void main() {
         vec3 d = normalize(vDir);
         vec3 sDir = normalize(sunDir);
         float h = clamp(d.y, 0.0, 1.0);
-        vec3 col = mix(horizonColor, topColor, pow(h, 0.54));
-        // 地平线柔和薄雾带
+        // 柔和天顶大气瑞利散射渐变（中天通透、天顶沉润微深、地平线暖朗）
+        vec3 zenithCol = topColor * mix(1.0, 0.91, smoothstep(0.42, 0.98, h));
+        vec3 col = mix(horizonColor, zenithCol, pow(h, 0.54));
+        // 地平线柔和薄雾带与大气暖边
         float horBand = exp(-abs(d.y) * 9.0) * 0.16;
-        col = mix(col, horizonColor * 1.10, horBand);
-        // 金玫黄昏/破晓地平线瑞利散射辉光带（白昼清朗浅暖、黄昏灿烂金玫、深夜静谧藏蓝无杂色）
+        col = mix(col, horizonColor * 1.11, horBand);
+        // 金玫黄昏/破晓地平线瑞利散射辉光带（白昼清朗浅暖、黄昏灿烂金玫、火山炽红、深夜静谧藏蓝无杂色）
         float sunDayVis = smoothstep(-0.14, 0.06, sDir.y);
         float duskWeight = smoothstep(0.72, 0.14, sDir.y) * sunDayVis;
         vec2 dHor = normalize(vec2(d.x, d.z) + vec2(1e-5, 0.0));
@@ -254,15 +274,41 @@ export function makeAtmosphereSkyMaterial(top = 0x3b7fd0, horizon = 0xa8d4f0, su
         vec3 roseGold = mix(vec3(1.0, 0.58, 0.42), sunColor, 0.50);
         float scatterAmt = scatterBand * azimGlow * (0.12 * sunDayVis + 0.34 * duskWeight) * clamp(sunGlow * 1.35, 0.0, 1.0);
         col += roseGold * scatterAmt;
-        // 太阳大气散射光晕
-        float sDot = max(dot(d, sDir), 0.0);
-        float halo = pow(sDot, 8.0) * 0.25 + pow(sDot, 48.0) * 0.45;
-        col += sunColor * halo * sunGlow;
-        // 深夜高天顶星尘微辉与淡银河薄纱（仅在深蓝寒夜触发，白昼/黄昏/火山红天 100% 为零！）
+        // 深夜判定（提前复用：白昼/黄昏/火山红天均为 0，仅深蓝寒夜收敛云带并绽放璀璨星穹）
         float topLum = dot(topColor, vec3(0.2126, 0.7152, 0.0722));
         float nightMask = smoothstep(0.16, 0.05, topLum)
                         * smoothstep(0.32, 0.18, sunGlow)
                         * smoothstep(0.0, 0.06, topColor.b - topColor.r);
+        // 手绘电影级地平线云带薄缕与高空流云丝（零接缝单位圆方位投影，兼顾 5 大战场与大地图昼暮夜）
+        if (d.y > 0.015 && d.y < 0.48) {
+          vec2 horRing = d.xz / (length(d.xz) + 1e-4);
+          // 1) 低空横幅霞云带（水平拉丝，贴近远山/城堡地平线烘托史诗绘本纵深）
+          float bandEnv1 = smoothstep(0.02, 0.10, d.y) * (1.0 - smoothstep(0.15, 0.29, d.y));
+          float n1 = fbmSky(horRing * 2.55 + vec2(d.y * 7.2, -d.y * 4.8));
+          float n1Detail = vnoiseSky(horRing * 5.8 + vec2(-d.y * 11.5, d.y * 8.4));
+          float wisp1 = smoothstep(0.45, 0.80, n1 * 0.72 + n1Detail * 0.28) * bandEnv1;
+          // 2) 中高空透亮卷云轻缕（淡雅水彩笔触，绝不喧宾夺主）
+          float bandEnv2 = smoothstep(0.14, 0.24, d.y) * (1.0 - smoothstep(0.31, 0.46, d.y));
+          float n2 = fbmSky(horRing * 3.85 + vec2(-d.y * 6.4 + 4.3, d.y * 5.6 - 2.1));
+          float wisp2 = smoothstep(0.50, 0.84, n2) * bandEnv2;
+          // 火山焦岩天穹（红>蓝且天顶偏暗）呈现炽热熔灰云纹；常日/攻城/森谷/荒漠呈现暖银金边霞云
+          float lavaSky = smoothstep(0.08, 0.34, horizonColor.r - horizonColor.b) * smoothstep(0.18, 0.06, topLum);
+          vec3 cloudTint = mix(
+            mix(horizonColor * 1.12, vec3(1.0, 0.98, 0.94), 0.36),
+            mix(sunColor, vec3(1.0, 0.68, 0.44), 0.42),
+            clamp(0.28 + 0.44 * azimGlow + 0.35 * duskWeight, 0.0, 0.92)
+          );
+          cloudTint = mix(cloudTint, mix(horizonColor * 1.28, sunColor, 0.52), lavaSky * 0.78);
+          float cloudVis = (1.0 - nightMask * 0.82) * clamp(0.62 + sunGlow * 0.75, 0.40, 1.0);
+          col = mix(col, cloudTint, clamp(wisp1 * 0.28 + wisp2 * 0.16, 0.0, 0.34) * cloudVis);
+          // 迎光云带边缘一抹纤细暖阳金晕（日向强化空气感）
+          col += sunColor * (wisp1 * 0.11 + wisp2 * 0.06) * azimGlow * (0.45 + 0.55 * duskWeight) * cloudVis;
+        }
+        // 太阳大气散射光晕（柔和外晕 + 璀璨日核）
+        float sDot = max(dot(d, sDir), 0.0);
+        float halo = pow(sDot, 7.0) * 0.24 + pow(sDot, 42.0) * 0.46;
+        col += sunColor * halo * sunGlow;
+        // 深夜高天顶星尘微辉与淡银河薄纱（仅在深蓝寒夜触发，白昼/黄昏/火山红天 100% 为零！）
         if (nightMask > 0.001 && d.y > 0.22) {
           float zenith = smoothstep(0.22, 0.60, d.y);
           vec2 skyP = d.xz / (d.y + 0.42);

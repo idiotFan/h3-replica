@@ -563,11 +563,11 @@ export function makeCloudSprite() {
   return sp;
 }
 
-// 战场地面法术印记纹理（256² 手绘焦土石裂 / 冰晶霜裂 / 圣光符印，全局缓存共享零显存增长）
+// 收藏级战场地面法术印记纹理（512² 手绘焦土余烬星裂 / 六芒冰晶蕨曼陀罗 / 八芒炽金圣殿符印，丝滑径向羽化零方边，全局缓存共享零显存增长）
 const _battleDecalCache = new Map();
 export function makeBattleDecalTexture(kind = 'scorch') {
   if (_battleDecalCache.has(kind)) return _battleDecalCache.get(kind);
-  const S = 256;
+  const S = 512;
   const cv = document.createElement('canvas');
   cv.width = cv.height = S;
   const ctx = cv.getContext('2d');
@@ -575,126 +575,324 @@ export function makeBattleDecalTexture(kind = 'scorch') {
   let seed = kind === 'scorch' ? 9101 : (kind === 'frost' ? 9203 : 9307);
   const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
   if (kind === 'scorch') {
-    const g = ctx.createRadialGradient(cx, cy, 8, cx, cy, 118);
-    g.addColorStop(0, 'rgba(18, 10, 8, 0.86)');
-    g.addColorStop(0.42, 'rgba(34, 16, 10, 0.68)');
-    g.addColorStop(0.74, 'rgba(66, 28, 12, 0.28)');
-    g.addColorStop(1, 'rgba(20, 10, 8, 0)');
+    // 1) 多层焦炭冲击坑水彩晕染底盘 + 炭灰外圈飞溅烟尘
+    const g = ctx.createRadialGradient(cx, cy, 14, cx, cy, 232);
+    g.addColorStop(0.00, 'rgba(14, 7, 5, 0.90)');
+    g.addColorStop(0.32, 'rgba(26, 12, 8, 0.78)');
+    g.addColorStop(0.58, 'rgba(54, 22, 10, 0.52)');
+    g.addColorStop(0.80, 'rgba(84, 34, 12, 0.20)');
+    g.addColorStop(1.00, 'rgba(20, 10, 8, 0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, S, S);
-    // 手绘烟灰飞溅与冲击石屑边缘
-    for (let i = 0; i < 42; i++) {
+
+    for (let i = 0; i < 64; i++) {
       const a = rnd() * Math.PI * 2;
-      const dist = 28 + rnd() * 76;
-      const r = 3 + rnd() * 11;
-      const sg = ctx.createRadialGradient(cx + Math.cos(a) * dist, cy + Math.sin(a) * dist, 1, cx + Math.cos(a) * dist, cy + Math.sin(a) * dist, r);
-      sg.addColorStop(0, 'rgba(22, 13, 10, 0.42)');
-      sg.addColorStop(1, 'rgba(22, 13, 10, 0)');
+      const dist = 48 + rnd() * 148;
+      const r = 8 + rnd() * 24;
+      const px = cx + Math.cos(a) * dist, py = cy + Math.sin(a) * dist;
+      const sg = ctx.createRadialGradient(px, py, 2, px, py, r);
+      sg.addColorStop(0, 'rgba(18, 10, 7, 0.44)');
+      sg.addColorStop(1, 'rgba(18, 10, 7, 0)');
       ctx.fillStyle = sg;
-      ctx.fillRect(cx + Math.cos(a) * dist - r, cy + Math.sin(a) * dist - r, r * 2, r * 2);
+      ctx.fillRect(px - r, py - r, r * 2, r * 2);
     }
-    // 清晰碎裂石缝（深炭裂沟 + 内部暖橙余烬描边，防泛光过曝）
-    for (let i = 0; i < 11; i++) {
-      const a = (i / 11) * Math.PI * 2 + 0.24 + (rnd() - 0.5) * 0.14;
-      const r1 = 12 + rnd() * 8;
-      const r2 = 48 + rnd() * 16;
-      const r3 = 82 + rnd() * 24;
-      const a2 = a + (rnd() - 0.5) * 0.28;
-      const a3 = a2 + (rnd() - 0.5) * 0.24;
-      const p0x = cx + Math.cos(a) * r1, p0y = cy + Math.sin(a) * r1;
+
+    // 2) 炽热冲击波余烬环（不规则熔橙光晕 + 焦黑爆裂冲击脊）
+    const emberRing = ctx.createRadialGradient(cx, cy, 126, cx, cy, 186);
+    emberRing.addColorStop(0.00, 'rgba(255, 118, 28, 0)');
+    emberRing.addColorStop(0.42, 'rgba(255, 124, 32, 0.34)');
+    emberRing.addColorStop(0.62, 'rgba(251, 168, 56, 0.22)');
+    emberRing.addColorStop(1.00, 'rgba(180, 56, 14, 0)');
+    ctx.fillStyle = emberRing;
+    ctx.fillRect(0, 0, S, S);
+
+    for (let i = 0; i < 16; i++) {
+      const a0 = (i / 16) * Math.PI * 2 + (rnd() - 0.5) * 0.08;
+      const a1 = a0 + 0.14 + rnd() * 0.14;
+      const rad = 148 + (rnd() - 0.5) * 16;
+      ctx.strokeStyle = 'rgba(16, 8, 5, 0.68)';
+      ctx.lineWidth = 4.6;
+      ctx.beginPath(); ctx.arc(cx, cy, rad, a0, a1); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 138, 42, 0.56)';
+      ctx.lineWidth = 1.9;
+      ctx.beginPath(); ctx.arc(cx, cy, rad - 1.5, a0 + 0.02, a1 - 0.02); ctx.stroke();
+    }
+
+    // 3) 13 道星芒焦裂石缝（深玄武焦槽 + 炙橙裂缘 + 黄金热芯 + 支裂纹理）
+    for (let i = 0; i < 13; i++) {
+      const a = (i / 13) * Math.PI * 2 + 0.18 + (rnd() - 0.5) * 0.12;
+      const r1 = 16 + rnd() * 14;
+      const r2 = 82 + rnd() * 34;
+      const r3 = 142 + rnd() * 34;
+      const r4 = 186 + rnd() * 32;
+      const a2 = a + (rnd() - 0.5) * 0.22;
+      const a3 = a2 + (rnd() - 0.5) * 0.20;
+      const a4 = a3 + (rnd() - 0.5) * 0.18;
+      const p0x = cx + Math.cos(a) * r1,  p0y = cy + Math.sin(a) * r1;
       const p1x = cx + Math.cos(a2) * r2, p1y = cy + Math.sin(a2) * r2;
       const p2x = cx + Math.cos(a3) * r3, p2y = cy + Math.sin(a3) * r3;
-      // 深色焦裂槽
-      ctx.strokeStyle = 'rgba(12, 6, 4, 0.85)';
-      ctx.lineWidth = 4.6;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
+      const p3x = cx + Math.cos(a4) * r4, p3y = cy + Math.sin(a4) * r4;
+
+      // 焦黑裂沟外廓
+      ctx.strokeStyle = 'rgba(10, 5, 4, 0.90)';
+      ctx.lineWidth = 7.6;
+      ctx.beginPath(); ctx.moveTo(p0x, p0y); ctx.lineTo(p1x, p1y); ctx.lineTo(p2x, p2y); ctx.lineTo(p3x, p3y); ctx.stroke();
+      // 熔橙裂肩
+      ctx.strokeStyle = 'rgba(245, 112, 28, 0.66)';
+      ctx.lineWidth = 3.4;
       ctx.beginPath(); ctx.moveTo(p0x, p0y); ctx.lineTo(p1x, p1y); ctx.lineTo(p2x, p2y); ctx.stroke();
-      // 余烬橙金裂芯
-      ctx.strokeStyle = 'rgba(255, 132, 42, 0.62)';
-      ctx.lineWidth = 2.0;
-      ctx.beginPath(); ctx.moveTo(p0x, p0y); ctx.lineTo(p1x, p1y); ctx.lineTo(p2x, p2y); ctx.stroke();
-      // 细分支石裂
-      if (i % 2 === 0) {
-        const ba = a2 + (i % 4 === 0 ? 0.45 : -0.45);
-        const bx = p1x + Math.cos(ba) * 26, by = p1y + Math.sin(ba) * 26;
-        ctx.strokeStyle = 'rgba(16, 8, 6, 0.72)';
-        ctx.lineWidth = 2.6;
-        ctx.beginPath(); ctx.moveTo(p1x, p1y); ctx.lineTo(bx, by); ctx.stroke();
-        ctx.strokeStyle = 'rgba(245, 110, 32, 0.42)';
-        ctx.lineWidth = 1.1;
-        ctx.beginPath(); ctx.moveTo(p1x, p1y); ctx.lineTo(bx, by); ctx.stroke();
-      }
+      // 中心暖金炽缝
+      ctx.strokeStyle = 'rgba(255, 206, 96, 0.72)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(p0x, p0y); ctx.lineTo(p1x, p1y); ctx.stroke();
+
+      // 侧向二级龟裂枝杈
+      const ba = a2 + (i % 2 === 0 ? 0.46 : -0.46);
+      const bl = 38 + rnd() * 28;
+      const bx = p1x + Math.cos(ba) * bl, by = p1y + Math.sin(ba) * bl;
+      ctx.strokeStyle = 'rgba(14, 7, 5, 0.78)';
+      ctx.lineWidth = 4.0;
+      ctx.beginPath(); ctx.moveTo(p1x, p1y); ctx.lineTo(bx, by); ctx.stroke();
+      ctx.strokeStyle = 'rgba(248, 122, 36, 0.48)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(p1x, p1y); ctx.lineTo(bx, by); ctx.stroke();
     }
-    // 中心冷却余烬微粒
-    for (let i = 0; i < 18; i++) {
-      const a = rnd() * Math.PI * 2, d = 8 + rnd() * 52;
-      ctx.fillStyle = rnd() < 0.5 ? 'rgba(255, 186, 82, 0.68)' : 'rgba(235, 92, 28, 0.55)';
-      ctx.beginPath(); ctx.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 1.4 + rnd() * 1.6, 0, Math.PI * 2); ctx.fill();
+
+    // 4) 震中炽热余烬核与飞溅火星碎砾
+    const coreGlow = ctx.createRadialGradient(cx, cy, 4, cx, cy, 56);
+    coreGlow.addColorStop(0, 'rgba(255, 198, 92, 0.56)');
+    coreGlow.addColorStop(0.55, 'rgba(234, 88, 12, 0.28)');
+    coreGlow.addColorStop(1, 'rgba(234, 88, 12, 0)');
+    ctx.fillStyle = coreGlow;
+    ctx.fillRect(cx - 60, cy - 60, 120, 120);
+
+    for (let i = 0; i < 42; i++) {
+      const a = rnd() * Math.PI * 2, d = 14 + rnd() * 168;
+      const ex = cx + Math.cos(a) * d, ey = cy + Math.sin(a) * d;
+      ctx.fillStyle = d < 92
+        ? (rnd() < 0.55 ? 'rgba(255, 212, 108, 0.84)' : 'rgba(249, 115, 22, 0.72)')
+        : 'rgba(245, 118, 36, 0.56)';
+      ctx.beginPath(); ctx.arc(ex, ey, 1.8 + rnd() * 2.8, 0, Math.PI * 2); ctx.fill();
     }
   } else if (kind === 'frost') {
-    const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, 118);
-    g.addColorStop(0, 'rgba(204, 238, 255, 0.58)');
-    g.addColorStop(0.52, 'rgba(56, 189, 248, 0.36)');
-    g.addColorStop(0.84, 'rgba(14, 165, 233, 0.16)');
-    g.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    // 1) 澄澈冰川寒霜底晕 + 冰雾微光环
+    const g = ctx.createRadialGradient(cx, cy, 16, cx, cy, 232);
+    g.addColorStop(0.00, 'rgba(226, 248, 255, 0.68)');
+    g.addColorStop(0.36, 'rgba(125, 211, 252, 0.44)');
+    g.addColorStop(0.68, 'rgba(14, 165, 233, 0.24)');
+    g.addColorStop(0.88, 'rgba(2, 132, 199, 0.08)');
+    g.addColorStop(1.00, 'rgba(56, 189, 248, 0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, S, S);
-    // 冰晶内环与六向冰棱碎裂脉络
-    ctx.strokeStyle = 'rgba(224, 242, 254, 0.45)';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const px = cx + Math.cos(a) * 62, py = cy + Math.sin(a) * 62;
-      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+
+    // 柔和寒霜冰雾斑点
+    for (let i = 0; i < 48; i++) {
+      const a = rnd() * Math.PI * 2, d = 40 + rnd() * 150, r = 10 + rnd() * 22;
+      const px = cx + Math.cos(a) * d, py = cy + Math.sin(a) * d;
+      const fg = ctx.createRadialGradient(px, py, 1, px, py, r);
+      fg.addColorStop(0, 'rgba(224, 244, 255, 0.22)');
+      fg.addColorStop(1, 'rgba(224, 244, 255, 0)');
+      ctx.fillStyle = fg;
+      ctx.fillRect(px - r, py - r, r * 2, r * 2);
     }
-    ctx.closePath(); ctx.stroke();
-    ctx.strokeStyle = 'rgba(232, 248, 255, 0.78)';
-    ctx.lineCap = 'round';
+
+    // 2) 双重错角六边形冰晶曼陀罗内环 + 外圈晶格细环
+    const drawHex = (rad, rot, stroke, lw) => {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + rot;
+        const px = cx + Math.cos(a) * rad, py = cy + Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); ctx.stroke();
+    };
+    drawHex(146, Math.PI / 6, 'rgba(186, 230, 253, 0.44)', 2.4);
+    drawHex(112, 0, 'rgba(224, 242, 254, 0.62)', 3.0);
+    drawHex(64, Math.PI / 6, 'rgba(240, 249, 255, 0.72)', 2.2);
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.36)';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath(); ctx.arc(cx, cy, 174, 0, Math.PI * 2); ctx.stroke();
+
+    // 3) 6 向手雕结晶冰蕨主脊（3 级对称羽状冰针 + 尖端菱形冰棱）+ 6 向次级斜向冰针
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
-      ctx.lineWidth = 2.8;
-      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * 102, cy + Math.sin(a) * 102); ctx.stroke();
-      ctx.lineWidth = 2.0;
-      for (const d of [44, 72]) {
+      const tipX = cx + Math.cos(a) * 214, tipY = cy + Math.sin(a) * 214;
+      // 柔和冰蓝光鞘
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.46)';
+      ctx.lineWidth = 9.0;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(tipX, tipY); ctx.stroke();
+      // 锐利白霜主脉
+      ctx.strokeStyle = 'rgba(242, 251, 255, 0.90)';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(tipX, tipY); ctx.stroke();
+
+      // 3 级对称结晶蕨翼（宽 -> 中 -> 精巧尖簇）
+      const tiers = [[66, 48, 3.2], [116, 42, 2.8], [162, 30, 2.2]];
+      for (const [d, len, lw] of tiers) {
         const bx = cx + Math.cos(a) * d, by = cy + Math.sin(a) * d;
-        const len = d < 55 ? 24 : 18;
-        ctx.beginPath();
-        ctx.moveTo(bx, by); ctx.lineTo(bx + Math.cos(a + 0.52) * len, by + Math.sin(a + 0.52) * len);
-        ctx.moveTo(bx, by); ctx.lineTo(bx + Math.cos(a - 0.52) * len, by + Math.sin(a - 0.52) * len);
-        ctx.stroke();
+        for (const sgn of [-1, 1]) {
+          const fa = a + sgn * 0.56;
+          const fx = bx + Math.cos(fa) * len, fy = by + Math.sin(fa) * len;
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+          ctx.lineWidth = lw + 2.8;
+          ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(fx, fy); ctx.stroke();
+          ctx.strokeStyle = 'rgba(236, 248, 255, 0.86)';
+          ctx.lineWidth = lw;
+          ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(fx, fy); ctx.stroke();
+          // 蕨翼小倒刺细晶
+          const mx = bx + Math.cos(fa) * (len * 0.55), my = by + Math.sin(fa) * (len * 0.55);
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(mx, my);
+          ctx.lineTo(mx + Math.cos(a) * (len * 0.34), my + Math.sin(a) * (len * 0.34));
+          ctx.stroke();
+        }
       }
+      // 主脊顶端微雕冰钻菱尖
+      const nx = -Math.sin(a), ny = Math.cos(a);
+      ctx.fillStyle = 'rgba(244, 252, 255, 0.92)';
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 226, cy + Math.sin(a) * 226);
+      ctx.lineTo(cx + Math.cos(a) * 204 + nx * 8, cy + Math.sin(a) * 204 + ny * 8);
+      ctx.lineTo(cx + Math.cos(a) * 192, cy + Math.sin(a) * 192);
+      ctx.lineTo(cx + Math.cos(a) * 204 - nx * 8, cy + Math.sin(a) * 204 - ny * 8);
+      ctx.closePath(); ctx.fill();
+
+      // 次级间位 6 向精细冰晶短矛
+      const sa = a + Math.PI / 6;
+      ctx.strokeStyle = 'rgba(218, 242, 255, 0.68)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(sa) * 32, cy + Math.sin(sa) * 32);
+      ctx.lineTo(cx + Math.cos(sa) * 156, cy + Math.sin(sa) * 156);
+      ctx.stroke();
+      const sbx = cx + Math.cos(sa) * 108, sby = cy + Math.sin(sa) * 108;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(sbx, sby); ctx.lineTo(sbx + Math.cos(sa + 0.54) * 22, sby + Math.sin(sa + 0.54) * 22);
+      ctx.moveTo(sbx, sby); ctx.lineTo(sbx + Math.cos(sa - 0.54) * 22, sby + Math.sin(sa - 0.54) * 22);
+      ctx.stroke();
+    }
+
+    // 中心冰核星芒与散落冰晶闪点
+    ctx.fillStyle = 'rgba(248, 253, 255, 0.94)';
+    ctx.beginPath(); ctx.arc(cx, cy, 11, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 28; i++) {
+      const a = rnd() * Math.PI * 2, d = 32 + rnd() * 165;
+      ctx.fillStyle = 'rgba(240, 250, 255, 0.80)';
+      ctx.beginPath(); ctx.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 1.8 + rnd() * 2.4, 0, Math.PI * 2); ctx.fill();
     }
   } else {
-    // holy: 精致双环日芒圣殿符印
-    const g = ctx.createRadialGradient(cx, cy, 12, cx, cy, 118);
-    g.addColorStop(0, 'rgba(255, 246, 178, 0.52)');
-    g.addColorStop(0.58, 'rgba(250, 204, 21, 0.24)');
-    g.addColorStop(1, 'rgba(250, 204, 21, 0)');
+    // holy: 8 芒天界炽金圣殿符印（同心鎏金圣环 + 16 刻符文轨 + 8 主/8 次纤细日芒剑脊 + 中心八瓣星花）
+    const g = ctx.createRadialGradient(cx, cy, 16, cx, cy, 232);
+    g.addColorStop(0.00, 'rgba(255, 251, 206, 0.64)');
+    g.addColorStop(0.38, 'rgba(253, 224, 71, 0.34)');
+    g.addColorStop(0.72, 'rgba(245, 158, 11, 0.14)');
+    g.addColorStop(1.00, 'rgba(245, 158, 11, 0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, S, S);
-    ctx.strokeStyle = 'rgba(254, 240, 138, 0.86)';
-    ctx.lineWidth = 3.2;
-    ctx.beginPath(); ctx.arc(cx, cy, 86, 0, Math.PI * 2); ctx.stroke();
-    ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.arc(cx, cy, 60, 0, Math.PI * 2); ctx.stroke();
-    // 8 道日轮放射细芒与符环刻点
-    ctx.lineWidth = 2.0;
+
+    // 同心天界金环与柔光衬晕
+    const drawHaloRing = (rad, lw, col, glowLw) => {
+      if (glowLw) {
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.34)';
+        ctx.lineWidth = glowLw;
+        ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.strokeStyle = col;
+      ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
+    };
+    drawHaloRing(186, 5.2, 'rgba(254, 240, 138, 0.90)', 12.0);
+    drawHaloRing(168, 2.0, 'rgba(255, 249, 204, 0.72)', 0);
+    drawHaloRing(126, 3.6, 'rgba(253, 224, 71, 0.84)', 8.0);
+    drawHaloRing(72,  2.4, 'rgba(255, 251, 214, 0.82)', 0);
+
+    // 环间 16 段圣殿刻符虚线轨
+    ctx.save();
+    ctx.strokeStyle = 'rgba(254, 243, 199, 0.72)';
+    ctx.lineWidth = 2.6;
+    ctx.setLineDash([12, 10]);
+    ctx.beginPath(); ctx.arc(cx, cy, 148, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+
+    // 8 道主天界日芒矛脊 + 8 道间位鎏金细芒 + 菱形圣晶卡扣
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
+      const nx = -Math.sin(a), ny = Math.cos(a);
+      // 锥形鎏金日芒主剑脊
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.88)';
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * 34, cy + Math.sin(a) * 34);
-      ctx.lineTo(cx + Math.cos(a) * 98, cy + Math.sin(a) * 98);
+      ctx.moveTo(cx + Math.cos(a) * 40, cy + Math.sin(a) * 40);
+      ctx.lineTo(cx + Math.cos(a) * 124 + nx * 10, cy + Math.sin(a) * 124 + ny * 10);
+      ctx.lineTo(cx + Math.cos(a) * 222, cy + Math.sin(a) * 222);
+      ctx.lineTo(cx + Math.cos(a) * 124 - nx * 10, cy + Math.sin(a) * 124 - ny * 10);
+      ctx.closePath(); ctx.fill();
+      // 脊心乳白圣光高光脉
+      ctx.strokeStyle = 'rgba(255, 253, 232, 0.94)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 46, cy + Math.sin(a) * 46);
+      ctx.lineTo(cx + Math.cos(a) * 214, cy + Math.sin(a) * 214);
       ctx.stroke();
+
+      // 间位 8 道纤细次级圣芒与环间菱晶
       const ma = a + Math.PI / 8;
-      ctx.fillStyle = 'rgba(255, 249, 205, 0.82)';
-      ctx.beginPath(); ctx.arc(cx + Math.cos(ma) * 73, cy + Math.sin(ma) * 73, 2.8, 0, Math.PI * 2); ctx.fill();
+      const mnx = -Math.sin(ma), mny = Math.cos(ma);
+      ctx.strokeStyle = 'rgba(254, 243, 199, 0.78)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(ma) * 66, cy + Math.sin(ma) * 66);
+      ctx.lineTo(cx + Math.cos(ma) * 176, cy + Math.sin(ma) * 176);
+      ctx.stroke();
+      // 外环间位菱形鎏金圣晶
+      const dx = cx + Math.cos(ma) * 148, dy = cy + Math.sin(ma) * 148;
+      ctx.fillStyle = 'rgba(255, 252, 220, 0.94)';
+      ctx.beginPath();
+      ctx.moveTo(dx + Math.cos(ma) * 12, dy + Math.sin(ma) * 12);
+      ctx.lineTo(dx + mnx * 6.5, dy + mny * 6.5);
+      ctx.lineTo(dx - Math.cos(ma) * 12, dy - Math.sin(ma) * 12);
+      ctx.lineTo(dx - mnx * 6.5, dy - mny * 6.5);
+      ctx.closePath(); ctx.fill();
+      // 内环星点
+      ctx.fillStyle = 'rgba(255, 250, 210, 0.88)';
+      ctx.beginPath(); ctx.arc(cx + Math.cos(ma) * 98, cy + Math.sin(ma) * 98, 4.2, 0, Math.PI * 2); ctx.fill();
     }
+
+    // 中心八瓣天界圣徽星核
+    ctx.fillStyle = 'rgba(255, 253, 232, 0.92)';
+    ctx.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const rad = i % 2 === 0 ? 44 : 18;
+      const px = cx + Math.cos(a) * rad, py = cy + Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath(); ctx.fill();
   }
+
+  // 丝滑径向渐隐遮罩：100% 保证四条贴图边缘像素 alpha === 0（彻底杜绝任何方块裁剪边界！）
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-in';
+  const fadeMask = ctx.createRadialGradient(cx, cy, 0, cx, cy, S * 0.488);
+  fadeMask.addColorStop(0.00, 'rgba(255,255,255,1)');
+  fadeMask.addColorStop(0.76, 'rgba(255,255,255,1)');
+  fadeMask.addColorStop(0.91, 'rgba(255,255,255,0.48)');
+  fadeMask.addColorStop(0.985, 'rgba(255,255,255,0)');
+  fadeMask.addColorStop(1.00, 'rgba(255,255,255,0)');
+  ctx.fillStyle = fadeMask;
+  ctx.fillRect(0, 0, S, S);
+  ctx.restore();
+
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   tex.userData.shared = true;
   _battleDecalCache.set(kind, tex);
   return tex;
