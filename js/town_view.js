@@ -442,22 +442,28 @@ export function renderTownPanorama(state) {
           .pano-firefly-b { animation: tpFireflyB 7.8s ease-in-out infinite alternate; }
           .pano-roof-sheen { animation: tpRoofSheen 4.8s ease-in-out infinite alternate; }
           .pano-node { cursor: pointer; outline: none; transform-box: fill-box; transform-origin: center bottom; transition: transform .22s cubic-bezier(.22,1,.36,1), filter .22s ease, opacity .22s ease; }
-          .pano-node.ghost { opacity: .50; filter: grayscale(.34) saturate(.72); }
+          .pano-node.ghost { opacity: .62; filter: grayscale(.46) saturate(.66); }
+          .pano-node.ghost .pano-lbl { fill: #f8fafc; stroke: rgba(12,10,6,.96); stroke-width: 3.2px; }
+          .town-pano-week { background: rgba(18,14,8,.88); text-shadow: 0 1px 2px rgba(0,0,0,.85); }
+          .town-pano-badge { background: rgba(14,11,8,.86); text-shadow: 0 1px 2px rgba(0,0,0,.85); }
+          .pano-grail .pano-grail-crest { paint-order: stroke; }
           .pano-node .pano-hover-ring { opacity: 0; transition: opacity .22s ease, stroke-width .22s ease; pointer-events: none; }
           .pano-node.built:hover, .pano-node.built:focus-visible { transform: translateY(-2.2px); filter: brightness(1.16) drop-shadow(0 0 3.5px rgba(255,248,205,.88)) drop-shadow(0 0 9.5px ${theme.hoverGlow}); }
-          .pano-node.ghost:hover, .pano-node.ghost:focus-visible { transform: translateY(-1.8px); opacity: .86; filter: grayscale(.06) drop-shadow(0 0 3.5px rgba(255,244,186,.80)) drop-shadow(0 0 8.5px ${theme.hoverGlow}); }
+          .pano-node.ghost:hover, .pano-node.ghost:focus-visible { transform: translateY(-1.8px); opacity: .90; filter: grayscale(.06) drop-shadow(0 0 3.5px rgba(255,244,186,.80)) drop-shadow(0 0 8.5px ${theme.hoverGlow}); }
           .pano-node:focus-visible { outline: 2px solid #fde047; outline-offset: 2px; }
           .pano-node:hover .pano-hover-ring { opacity: .96; stroke-width: 1.9; filter: drop-shadow(0 0 3.8px ${theme.hoverGlow}); animation: tpHoverRingPulse 1.5s ease-in-out infinite alternate; }
           .pano-node:focus-visible .pano-hover-ring { opacity: 1; stroke: #fffbeb; stroke-dasharray: none; stroke-width: 2.1; filter: drop-shadow(0 0 4.8px ${theme.hoverGlow}); animation: tpHoverRingPulse 1.5s ease-in-out infinite alternate; }
           .pano-node:hover .pano-lbl, .pano-node:focus-visible .pano-lbl { fill: #fff8c9; filter: drop-shadow(0 0 3px rgba(251,191,36,.78)); }
           body.cb-mode .town-pano-wrap { border-color: #56B4E9; }
-          body.cb-mode .town-pano-week { background: rgba(11,18,32,.92); border-color: #F0E442; color: #fffef0; }
+          body.cb-mode .town-pano-week { background: rgba(7,14,28,.94); border-color: #F0E442; color: #fffef0; text-shadow: 0 1px 2px rgba(0,0,0,.92); }
           body.cb-mode .town-pano-week b { color: #F0E442; }
-          body.cb-mode .town-pano-badge { background: rgba(11,18,32,.92); border-color: #56B4E9; color: #f8fafc; }
+          body.cb-mode .town-pano-badge { background: rgba(7,14,28,.94); border-color: #56B4E9; color: #f8fafc; text-shadow: 0 1px 2px rgba(0,0,0,.92); }
           body.cb-mode .town-pano-badge b { color: #F0E442; }
-          body.cb-mode .pano-node.ghost { opacity: .54; filter: grayscale(.84) contrast(1.08); }
-          body.cb-mode .pano-node.built .pano-lbl { fill: #fffef0; stroke: rgba(4,11,24,.96); }
-          body.cb-mode .pano-node.ghost .pano-lbl { fill: #bae6fd; stroke: rgba(4,11,24,.96); }
+          body.cb-mode .pano-node.ghost { opacity: .72; filter: grayscale(.86) contrast(1.10); }
+          body.cb-mode .pano-node.built .pano-lbl { fill: #fffef0; stroke: rgba(2,6,23,.98); stroke-width: 3.3px; }
+          body.cb-mode .pano-node.ghost .pano-lbl { fill: #e0f2fe; stroke: rgba(2,6,23,.98); stroke-width: 3.4px; }
+          body.cb-mode .pano-grail .pano-grail-ring { stroke: #F0E442; }
+          body.cb-mode .pano-grail .pano-grail-crest { stroke: #0b1220; stroke-width: 1.9px; paint-order: stroke; }
           body.cb-mode .pano-node.built .pano-hover-ring { stroke: #F0E442; stroke-dasharray: none; }
           body.cb-mode .pano-node.ghost .pano-hover-ring { stroke: #56B4E9; stroke-dasharray: 5 3; }
           body.cb-mode .pano-node.built:hover, body.cb-mode .pano-node.built:focus-visible { filter: brightness(1.16) drop-shadow(0 0 3.5px rgba(240,228,66,.92)) drop-shadow(0 0 9px rgba(240,228,66,.68)); }
@@ -680,10 +686,10 @@ export function renderTownPanorama(state) {
             <polygon points="440,40 406,44 406,36"/>
             <polygon points="440,40 412,26 420,18"/>
           </g>
-          <circle cx="440" cy="40" r="25" fill="none" stroke="#fde047" stroke-width="1" stroke-dasharray="5 4" opacity="0.74"/>
-          <circle cx="440" cy="40" r="16" fill="none" stroke="#fffbeb" stroke-width="1.2" opacity="0.88"/>
-          <path d="M402,42 q15,-16 33,-2 q-11,6 -24,13 Z M478,42 q-15,-16 -33,-2 q11,6 24,13 Z" fill="#fffbeb" stroke="#fbbf24" stroke-width="0.6" opacity="0.94" filter="url(#${pid}-glow)"/>
-          <polygon points="440,21 449,45 440,55 431,45" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.2" filter="url(#${pid}-glow)"/>
+          <circle class="pano-grail-ring" cx="440" cy="40" r="25" fill="none" stroke="#fde047" stroke-width="1" stroke-dasharray="5 4" opacity="0.78"/>
+          <circle class="pano-grail-ring" cx="440" cy="40" r="16" fill="none" stroke="#fffbeb" stroke-width="1.2" opacity="0.90"/>
+          <path class="pano-grail-crest" d="M402,42 q15,-16 33,-2 q-11,6 -24,13 Z M478,42 q-15,-16 -33,-2 q11,6 24,13 Z" fill="#fffbeb" stroke="#92400e" stroke-width="1.35" opacity="0.96" filter="url(#${pid}-glow)"/>
+          <polygon class="pano-grail-crest" points="440,21 449,45 440,55 431,45" fill="#fffbeb" stroke="#b45309" stroke-width="1.5" filter="url(#${pid}-glow)"/>
           <circle cx="440" cy="40" r="21" fill="url(#${pid}-sun)"/>
           <g class="pano-festival-float" fill="#fef08a" opacity="0.9">
             <circle cx="406" cy="61" r="1.8"/><circle cx="474" cy="55" r="1.8"/>
