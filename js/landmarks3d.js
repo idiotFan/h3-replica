@@ -2120,17 +2120,36 @@ export function makeLandmarkMesh(kind) {
       crag1.scale.set(1.24, 0.84, 1.12);
       addMesh(g, geoOf('dodec_56', () => new THREE.DodecahedronGeometry(0.56)), stoneMat, 0.42, 0.76, -0.18);
       addMesh(g, geoOf('dodec_42', () => new THREE.DodecahedronGeometry(0.42)), trimMat, -0.52, 0.45, 0.36);
-      // 崖顶圆形狮鹫哨塔与叠涩女墙 + 皇家狮鹫绯金纹章盾 + 对称双暖光壁挂灯笼 + 拱门 + 鎏金垛口冠饰与六向尖刹
+      // 崖顶圆形狮鹫哨塔与叠涩女墙 + 皇家狮鹫绯金纹章盾 + 雕塑鎏金狮鹫展翼檐饰 + 对称双暖光壁挂灯笼 + 拱门 + 鎏金垛口冠饰与六向尖刹
       addMesh(g, cylG(0.46, 0.54, 0.96, 10), stoneMat, 0.04, 1.24, -0.04);
       addMesh(g, torG(0.55, 0.032, 6, 16), trimMat, 0.04, 0.78, -0.04, false).rotation.x = Math.PI / 2;
       addMesh(g, cylG(0.54, 0.48, 0.14, 10), trimMat, 0.04, 1.74, -0.04);
+      addMesh(g, torG(0.555, 0.026, 6, 18), goldMat, 0.04, 1.79, -0.04, false).rotation.x = Math.PI / 2;
       addMesh(g, boxG(0.28, 0.36, 0.10), woodMat, 0.04, 0.96, 0.44, false);
       addMesh(g, boxG(0.32, 0.045, 0.12), goldMat, 0.04, 1.14, 0.45, false);
+      for (const s of [-1, 1]) {
+        addMesh(g, boxG(0.036, 0.38, 0.115), goldMat, 0.04 + s * 0.155, 0.96, 0.445, false);
+      }
       addHeraldicShield(g, 0.04, 1.54, 0.49, 0, 0xb45309, 0.80);
+      // 雕塑鎏金狮鹫双翼檐冠浮雕（Sculpted gilded griffin-wing crest cornice，左右四羽层次舒展）
+      for (const s of [-1, 1]) {
+        const wWing1 = addMesh(g, boxG(0.22, 0.046, 0.042), goldMat, 0.04 + s * 0.19, 1.61, 0.47, false);
+        wWing1.rotation.z = s * 0.34; wWing1.rotation.y = -s * 0.24;
+        const wWing2 = addMesh(g, boxG(0.26, 0.042, 0.038), goldMat, 0.04 + s * 0.24, 1.68, 0.44, false);
+        wWing2.rotation.z = s * 0.50; wWing2.rotation.y = -s * 0.36;
+        const wWing3 = addMesh(g, boxG(0.20, 0.036, 0.034), goldMat, 0.04 + s * 0.18, 1.53, 0.48, false);
+        wWing3.rotation.z = s * 0.18; wWing3.rotation.y = -s * 0.22;
+        const wWing4 = addMesh(g, coneG(0.030, 0.14, 4), goldMat, 0.04 + s * 0.34, 1.75, 0.40, false);
+        wWing4.rotation.z = -s * 0.92;
+      }
+      addMesh(g, coneG(0.042, 0.12, 4), goldMat, 0.04, 1.71, 0.50, false);
       addLanternSconce(g, -0.26, 1.32, 0.42, -0.48, 0);
       addLanternSconce(g,  0.34, 1.32, 0.42,  0.48, 0);
       const gWin = addMesh(g, boxG(0.14, 0.24, 0.08), winMat, 0.04, 1.24, 0.46, false);
       gWin.userData.lamp = true;
+      addMesh(g, boxG(0.020, 0.24, 0.105), ironMat, 0.04, 1.24, 0.465, false);
+      addMesh(g, boxG(0.15, 0.020, 0.105), ironMat, 0.04, 1.26, 0.465, false);
+      addMesh(g, boxG(0.20, 0.032, 0.115), goldMat, 0.04, 1.37, 0.465, false);
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
         const mx = 0.04 + Math.cos(a) * 0.50, mz = -0.04 + Math.sin(a) * 0.50;
@@ -2138,41 +2157,76 @@ export function makeLandmarkMesh(kind) {
         addMesh(g, boxG(0.18, 0.032, 0.12), goldMat, mx, 1.97, mz, false).rotation.y = -a;
         addRidgeFinial(g, mx, 1.98, mz, 0.44, false);
       }
-      // 塔顶皇家编织金草巨巢
+      // 塔顶皇家编织金草巨巢 + 象牙金狮鹫双卵
       addMesh(g, torG(0.46, 0.13, 8, 16), matL(0x9a7538, { roughness: 0.90 }), 0.04, 1.88, -0.04).rotation.x = Math.PI / 2;
       addMesh(g, torG(0.35, 0.06, 6, 14), goldMat, 0.04, 1.96, -0.04, false).rotation.x = Math.PI / 2;
-      // 悬崖双火炬
-      for (const [tx, tz] of [[-0.50, 0.46], [0.56, 0.40]]) {
-        addMesh(g, cylG(0.035, 0.045, 0.50, 6), ironMat, tx, 0.80, tz);
-        const torch = addMesh(g, octG(0.10), winMat, tx, 1.08, tz, false);
-        torch.userData.lamp = true;
+      for (const [ex, ez, rz] of [[-0.08, 0.02, 0.14], [0.16, -0.06, -0.16]]) {
+        const egg = addMesh(g, sphG(0.085, 8, 6), marbleMat, ex, 1.94, ez, false);
+        egg.scale.set(0.84, 1.18, 0.84);
+        egg.rotation.z = rz;
+      }
+      // 悬崖双鹰巢雕石火盆台（Twin eyrie brazier ledges，对称矗立崖前且精确落地 minY = 0）
+      const grifFire = matL(0xffc94d, { emissive: 0xff7b14, emissiveIntensity: 1.24, roughness: 0.24, envMapIntensity: 0.45 });
+      for (const [tx, tz] of [[-0.60, 0.56], [0.64, 0.46]]) {
+        addMesh(g, cylG(0.13, 0.17, 0.72, 6), stoneMat, tx, 0.36, tz);
+        addMesh(g, cylG(0.19, 0.13, 0.10, 6), trimMat, tx, 0.76, tz);
+        addMesh(g, torG(0.185, 0.018, 5, 12), goldMat, tx, 0.81, tz, false).rotation.x = Math.PI / 2;
+        addMesh(g, cylG(0.14, 0.09, 0.11, 8), ironMat, tx, 0.87, tz, false);
+        addMesh(g, torG(0.145, 0.016, 5, 12), goldMat, tx, 0.92, tz, false).rotation.x = Math.PI / 2;
+        const emb = addMesh(g, sphG(0.105, 8, 6, Math.PI * 0.6), grifFire, tx, 0.91, tz, false);
+        const flm = addMesh(g, octG(0.095), winMat, tx, 1.03, tz, false);
+        flm.scale.set(0.82, 1.38, 0.82);
+        emb.userData.lamp = flm.userData.lamp = true;
       }
       const crest = addMesh(g, octG(0.24), goldMat, 0.04, 2.34, -0.04, false);
       g.userData.floatGem = crest;
       break;
     }
     case 'dwelling_archer': {
-      // AAA 林间弓箭手工坊（石基都铎林间箭屋 + 翡翠绿鱼鳞双坡顶 + 弓形金饰檐标 + 暖窗 + 双红白金三环箭靶场与箭筒）
+      // AAA 林间弓箭手工坊（石基都铎林间箭屋 + 翡翠绿鱼鳞双坡顶 + 暖光瞭望挑檐双灯廊 + 弓形金饰檐标 + 五环彩绘箭靶场与长弓箭筒架）
       addMesh(g, boxG(1.36, 0.16, 1.18), stoneMat, -0.14, 0.08, -0.08);
       addMesh(g, boxG(1.16, 0.78, 0.98), tudorMat, -0.14, 0.54, -0.08);
       addMesh(g, getGableRoofGeo(1.16, 0.52, 0.98), tudorMat, -0.14, 0.93, -0.08);
       for (const [cx, cz] of [[-0.72, -0.56], [0.44, -0.56], [-0.72, 0.40], [0.44, 0.40]]) {
         addMesh(g, boxG(0.075, 0.80, 0.075), woodMat, cx, 0.54, cz, false);
       }
-      // 暖橡木铁带拱门 + 双面暖光工坊窗 + 门旁暖光挂灯 + 山墙翡翠箭羽盾徽 + 门楣鎏金长弓徽饰
+      // 暖橡木铁带拱门 + 双柱翡翠瞭望雨棚与双悬垂暖光灯笼 + 铅格暖窗 + 山墙翡翠箭羽盾徽 + 门楣鎏金长弓徽饰
+      const fletcherRoof = roofM('#3d9a54');
       addMesh(g, boxG(0.36, 0.54, 0.08), woodMat, -0.14, 0.42, 0.42);
       addMesh(g, boxG(0.38, 0.04, 0.10), goldMat, -0.14, 0.56, 0.42, false);
       addMesh(g, boxG(0.38, 0.04, 0.10), ironMat, -0.14, 0.28, 0.42, false);
       addMesh(g, sphG(0.028, 6, 5), goldMat, -0.02, 0.42, 0.47, false);
-      addLanternSconce(g, -0.42, 0.64, 0.44, -0.14, 0);
-      addLanternSconce(g,  0.14, 0.64, 0.44,  0.14, 0);
+      // 入口瞭望木廊挑檐与檐下双暖光悬灯（Watch-canopy porch & warm hanging lanterns，落地 minY = 0）
+      addMesh(g, boxG(0.76, 0.10, 0.30), stoneMat, -0.14, 0.05, 0.54);
+      const canopyRoof = addMesh(g, boxG(0.80, 0.055, 0.34), fletcherRoof, -0.14, 0.77, 0.57);
+      canopyRoof.rotation.x = 0.22;
+      addMesh(g, boxG(0.82, 0.028, 0.04), goldMat, -0.14, 0.735, 0.72, false);
+      for (const px of [-0.46, 0.18]) {
+        addMesh(g, cylG(0.026, 0.032, 0.68, 6), darkWoodMat, px, 0.40, 0.66);
+        addMesh(g, cylG(0.042, 0.046, 0.05, 6), goldMat, px, 0.11, 0.66, false);
+        addMesh(g, cylG(0.040, 0.032, 0.05, 6), goldMat, px, 0.72, 0.66, false);
+        // 檐下暖光瞭望灯笼
+        addMesh(g, cylG(0.008, 0.008, 0.07, 4), ironMat, px, 0.69, 0.71, false);
+        addMesh(g, coneG(0.052, 0.044, 6), ironMat, px, 0.65, 0.71, false);
+        const cLan = addMesh(g, octG(0.054), winMat, px, 0.59, 0.71, false);
+        cLan.userData.lamp = true;
+        addMesh(g, coneG(0.036, 0.032, 6), goldMat, px, 0.54, 0.71, false).rotation.x = Math.PI;
+      }
+      addLanternSconce(g, -0.44, 0.86, 0.44, -0.14, 0);
+      addLanternSconce(g,  0.16, 0.86, 0.44,  0.14, 0);
       addHeraldicShield(g, -0.14, 1.12, 0.44, 0, 0x16a34a, 0.78);
-      const aWin = addMesh(g, boxG(0.24, 0.22, 0.07), winMat, -0.50, 0.62, 0.42, false);
+      const aWin = addMesh(g, boxG(0.24, 0.22, 0.07), winMat, -0.52, 0.62, 0.42, false);
       const aSideWin = addMesh(g, boxG(0.07, 0.24, 0.28), winMat, 0.45, 0.62, -0.08, false);
       aWin.userData.lamp = aSideWin.userData.lamp = true;
-      addMesh(g, torG(0.18, 0.025, 6, 12, Math.PI), goldMat, -0.14, 0.86, 0.44, false);
+      // 铅格窗棂与鎏金窗檐
+      addMesh(g, boxG(0.018, 0.22, 0.085), ironMat, -0.52, 0.62, 0.425, false);
+      addMesh(g, boxG(0.24, 0.018, 0.085), ironMat, -0.52, 0.62, 0.425, false);
+      addMesh(g, boxG(0.28, 0.030, 0.095), goldMat, -0.52, 0.74, 0.425, false);
+      addMesh(g, boxG(0.085, 0.24, 0.018), ironMat, 0.455, 0.62, -0.08, false);
+      addMesh(g, boxG(0.085, 0.018, 0.28), ironMat, 0.455, 0.62, -0.08, false);
+      addMesh(g, boxG(0.095, 0.030, 0.32), goldMat, 0.455, 0.75, -0.08, false);
+      addMesh(g, torG(0.18, 0.025, 6, 12, Math.PI), goldMat, -0.14, 0.88, 0.44, false);
       // 翡翠绿鱼鳞瓦双坡屋顶 + 鎏金脊冠与双山花十字脊刹
-      const fletcherRoof = roofM('#3d9a54');
       const arL = addMesh(g, boxG(0.88, 0.10, 1.20), fletcherRoof, -0.47, 1.22, -0.08);
       arL.rotation.z = 0.72;
       const arR = addMesh(g, boxG(0.88, 0.10, 1.20), fletcherRoof, 0.19, 1.22, -0.08);
@@ -2182,52 +2236,114 @@ export function makeLandmarkMesh(kind) {
       addRidgeFinial(g, -0.14, 1.54, -0.64, 0.76, true);
       addMesh(g, coneG(0.06, 0.24, 4), goldMat, -0.14, 1.66, -0.08, false);
       addMesh(g, octG(0.055), goldMat, -0.14, 1.80, -0.08, false);
-      // 右侧露天靶场：两具木架红白金三环箭靶 + 满插羽箭的铁箍箭桶
+      // 右侧露天靶场：两具三角木架五环彩绘靶盘（象牙白/钴蓝/绯红/鎏金靶心 + 命中羽箭）与长弓箭筒木架
+      const targetBlue = matL(0x2563eb, { roughness: 0.62, envMapIntensity: 0.40 });
+      const targetRed  = matL(0xdc2626, { roughness: 0.62, envMapIntensity: 0.40 });
+      const targetIvory = matL(0xf2ebd6, { roughness: 0.68, envMapIntensity: 0.40 });
+      const fletchCrimson = matL(0xe11d48, { roughness: 0.62, envMapIntensity: 0.40 });
       const addTarget = (tx, tz, ry) => {
         const tg = new THREE.Group();
         tg.position.set(tx, 0, tz);
         tg.rotation.y = ry;
-        addMesh(tg, cylG(0.028, 0.032, 0.68, 5), darkWoodMat, -0.08, 0.34, -0.06, false).rotation.x = -0.22;
-        addMesh(tg, cylG(0.028, 0.032, 0.68, 5), darkWoodMat, 0.08, 0.34, -0.06, false).rotation.x = -0.22;
-        addMesh(tg, cylG(0.24, 0.24, 0.065, 14), matL(0xe5dec8), 0, 0.48, 0.02).rotation.x = Math.PI / 2;
-        addMesh(tg, cylG(0.16, 0.16, 0.075, 14), matL(0xdc2626), 0, 0.48, 0.02).rotation.x = Math.PI / 2;
-        addMesh(tg, cylG(0.07, 0.07, 0.085, 12), goldMat, 0, 0.48, 0.02, false).rotation.x = Math.PI / 2;
-        addMesh(tg, cylG(0.012, 0.012, 0.28, 5), goldMat, 0.02, 0.48, 0.16, false).rotation.x = Math.PI / 2;
+        // 稳固三脚木靶架（底脚精确 >= 0，保持 minY === 0）
+        addMesh(tg, cylG(0.026, 0.032, 0.68, 5), darkWoodMat, -0.11, 0.35, 0.02, false).rotation.x = -0.16;
+        addMesh(tg, cylG(0.026, 0.032, 0.68, 5), darkWoodMat,  0.11, 0.35, 0.02, false).rotation.x = -0.16;
+        addMesh(tg, cylG(0.024, 0.028, 0.64, 5), darkWoodMat,  0.00, 0.33, -0.14, false).rotation.x = 0.34;
+        addMesh(tg, boxG(0.28, 0.036, 0.036), woodMat, 0, 0.20, 0.02, false);
+        // 五环彩绘靶盘（木箍背板 + 象牙白 + 皇家蓝 + 绯红 + 鎏金靶心 + 金钉）
+        addMesh(tg, cylG(0.265, 0.265, 0.052, 16), woodMat,     0, 0.50, 0.01).rotation.x = Math.PI / 2;
+        addMesh(tg, cylG(0.240, 0.240, 0.064, 16), targetIvory, 0, 0.50, 0.016).rotation.x = Math.PI / 2;
+        addMesh(tg, cylG(0.188, 0.188, 0.072, 16), targetBlue,  0, 0.50, 0.020).rotation.x = Math.PI / 2;
+        addMesh(tg, cylG(0.130, 0.130, 0.080, 14), targetRed,   0, 0.50, 0.024).rotation.x = Math.PI / 2;
+        addMesh(tg, cylG(0.068, 0.068, 0.088, 12), goldMat,     0, 0.50, 0.028, false).rotation.x = Math.PI / 2;
+        addMesh(tg, sphG(0.024, 6, 5), winMat, 0, 0.50, 0.076, false);
+        // 两支命中靶心的带羽长箭
+        for (const [ax, ay, rz] of [[0.02, 0.01, 0.06], [-0.08, 0.07, -0.08]]) {
+          addMesh(tg, cylG(0.010, 0.010, 0.28, 5), woodMat, ax, 0.50 + ay, 0.18, false).rotation.x = Math.PI / 2;
+          addMesh(tg, boxG(0.036, 0.008, 0.058), fletchCrimson, ax, 0.50 + ay, 0.30, false).rotation.z = rz;
+          addMesh(tg, boxG(0.008, 0.036, 0.058), targetIvory,   ax, 0.50 + ay, 0.30, false).rotation.z = rz;
+        }
         g.add(tg);
       };
-      addTarget(0.76, 0.18, -0.45);
-      addTarget(0.68, 0.66, -0.28);
-      addMesh(g, cylG(0.11, 0.12, 0.28, 8), woodMat, 0.34, 0.16, 0.64);
-      addMesh(g, torG(0.118, 0.013, 5, 12), ironMat, 0.34, 0.23, 0.64, false).rotation.x = Math.PI / 2;
-      for (const [ax, az, rz] of [[-0.03, 0.02, 0.14], [0.03, -0.02, -0.12], [0.0, 0.03, 0.05]]) {
-        const arr = addMesh(g, cylG(0.010, 0.010, 0.36, 5), woodMat, 0.34 + ax, 0.36, 0.64 + az, false);
+      addTarget(0.78, 0.16, -0.45);
+      addTarget(0.72, 0.66, -0.28);
+      // 专设橡木箭筒与紫杉反曲长弓架（Quiver & longbow stand，落地 minY = 0）
+      addMesh(g, boxG(0.38, 0.05, 0.28), stoneMat, 0.36, 0.025, 0.66);
+      addMesh(g, cylG(0.11, 0.12, 0.28, 8), woodMat, 0.32, 0.19, 0.66);
+      addMesh(g, torG(0.118, 0.014, 5, 12), ironMat, 0.32, 0.13, 0.66, false).rotation.x = Math.PI / 2;
+      addMesh(g, torG(0.116, 0.014, 5, 12), goldMat, 0.32, 0.28, 0.66, false).rotation.x = Math.PI / 2;
+      for (const [ax, az, rz, colM] of [
+        [-0.04, 0.02,  0.14, fletchCrimson], [0.04, -0.02, -0.12, targetIvory],
+        [ 0.00, 0.04,  0.05, fletchCrimson], [-0.02,-0.04, -0.09, targetIvory],
+        [ 0.03, 0.03,  0.11, goldMat]
+      ]) {
+        const arr = addMesh(g, cylG(0.010, 0.010, 0.38, 5), woodMat, 0.32 + ax, 0.39, 0.66 + az, false);
         arr.rotation.z = rz;
-        addMesh(arr, coneG(0.022, 0.06, 4), goldMat, 0, 0.20, 0, false);
+        addMesh(arr, coneG(0.022, 0.06, 4), colM, 0, 0.20, 0, false);
       }
+      // 箭筒旁木弓柱与挂置紫杉反曲长弓
+      addMesh(g, cylG(0.020, 0.024, 0.56, 6), darkWoodMat, 0.48, 0.32, 0.66, false);
+      addMesh(g, octG(0.028), goldMat, 0.48, 0.61, 0.66, false);
+      const bowArc = addMesh(g, torG(0.22, 0.016, 6, 12, Math.PI * 0.88), woodMat, 0.48, 0.34, 0.70, false);
+      bowArc.rotation.z = -Math.PI * 0.44;
+      addMesh(g, cylG(0.005, 0.005, 0.43, 4), targetIvory, 0.44, 0.34, 0.70, false);
       break;
     }
     case 'dwelling_swordsman': {
-      // AAA 皇家骑士卫戍兵营（石阶台基 + 扶壁石砌营殿 + 皇家蓝瓦高顶 + 锻铁鎏金双剑盾徽顶饰 + 双垂幡 + 门前刀盾武器架）
+      // AAA 皇家骑士卫戍兵营（石阶台基 + 扶壁石砌营殿 + 拱门交叉锻钢阔剑徽饰 + 双卫兵火盆灯柱 + 皇家蓝瓦高顶 + 刀盾盔甲架）
       addMesh(g, boxG(1.62, 0.18, 1.34), trimMat, 0, 0.09, -0.06);
       addMesh(g, boxG(1.36, 1.02, 1.10), stoneMat, 0, 0.68, -0.06);
       for (const bx of [-0.70, 0.70]) {
         addMesh(g, boxG(0.16, 0.94, 0.24), trimMat, bx, 0.62, 0.34);
         addMesh(g, boxG(0.16, 0.94, 0.24), trimMat, bx, 0.62, -0.44);
       }
-      // 铁箍拱门 + 门楣皇家十字军纹章盾牌 + 双扶壁暖光铁艺挂灯 + 暖光花窗 + 双垂挂皇家蓝幡
+      // 铁箍拱门 + 五块放射石金拱券 + 门楣交叉锻钢阔剑与皇家十字军盾徽 + 双侧门卫暖光灯柱 + 铅格暖窗与皇家蓝幡
       addMesh(g, boxG(0.44, 0.60, 0.10), darkWoodMat, 0, 0.48, 0.50);
       addMesh(g, boxG(0.46, 0.05, 0.12), ironMat, 0, 0.62, 0.50, false);
-      addMesh(g, boxG(0.50, 0.08, 0.14), goldMat, 0, 0.80, 0.50, false);
-      addHeraldicShield(g, 0, 0.99, 0.52, 0, 0x1d4ed8, 0.96);
+      addMesh(g, boxG(0.46, 0.05, 0.12), ironMat, 0, 0.34, 0.50, false);
+      addMesh(g, boxG(0.50, 0.07, 0.14), goldMat, 0, 0.80, 0.50, false);
+      for (let vi = 0; vi < 5; vi++) {
+        const ang = -Math.PI * 0.42 + (vi / 4) * Math.PI * 0.84;
+        const vb = addMesh(g, boxG(0.11, 0.10, 0.09), vi === 2 ? goldMat : trimMat,
+          Math.sin(ang) * 0.28, 0.74 + Math.cos(ang) * 0.18, 0.495, false);
+        vb.rotation.z = -ang;
+      }
+      // 拱门上方锻钢鎏金交叉阔剑徽饰（Crossed forged broadswords archway crest，高对比暗钢刃身清晰舒展于门楣盾徽之后）
+      const bladeSteel = matL(0x55657d, { roughness: 0.28, metalness: 0.68, emissive: 0x1b2434, emissiveIntensity: 0.20, envMapIntensity: 0.45 });
+      for (const s of [-1, 1]) {
+        const aSw = new THREE.Group();
+        aSw.position.set(0, 1.03, 0.532);
+        aSw.rotation.z = s * 0.86;
+        addMesh(aSw, boxG(0.056, 0.74, 0.026), bladeSteel, 0, 0.06, 0, false);
+        addMesh(aSw, coneG(0.040, 0.11, 4), bladeSteel, 0, 0.475, 0, false);
+        addMesh(aSw, boxG(0.18, 0.034, 0.036), goldMat, 0, -0.25, 0, false);
+        addMesh(aSw, cylG(0.019, 0.021, 0.12, 5), darkWoodMat, 0, -0.32, 0, false);
+        addMesh(aSw, octG(0.034), goldMat, 0, -0.40, 0, false);
+        g.add(aSw);
+      }
+      addHeraldicShield(g, 0, 1.03, 0.562, 0, 0x1d4ed8, 0.90);
       addHeraldicShield(g, -0.79, 0.66, 0.34, -Math.PI / 2, 0x1d4ed8, 0.82);
       addHeraldicShield(g, 0.79, 0.66, 0.34, Math.PI / 2, 0x1d4ed8, 0.82);
+      // 扶壁壁灯 + 门前对称双卫兵暖光壁灯与雕石火盆柱（Twin guard sconces，与两侧刀盾盔甲架保持优雅间距，落地 minY = 0）
       addLanternSconce(g, -0.70, 0.82, 0.46, 0, 0);
-      addLanternSconce(g, 0.70, 0.82, 0.46, 0, 0);
-      addLanternSconce(g, 0, 0.84, 0.54, 0, 0);
+      addLanternSconce(g,  0.70, 0.82, 0.46, 0, 0);
+      addLanternSconce(g, -0.30, 0.78, 0.52, -0.18, 0);
+      addLanternSconce(g,  0.30, 0.78, 0.52,  0.18, 0);
+      for (const gx of [-0.30, 0.30]) {
+        addMesh(g, boxG(0.13, 0.12, 0.13), stoneMat, gx, 0.06, 0.64);
+        addMesh(g, cylG(0.032, 0.042, 0.42, 6), ironMat, gx, 0.31, 0.64, false);
+        addMesh(g, torG(0.062, 0.014, 5, 10), goldMat, gx, 0.52, 0.64, false).rotation.x = Math.PI / 2;
+        const gFlm = addMesh(g, octG(0.066), winMat, gx, 0.59, 0.64, false);
+        gFlm.scale.set(0.85, 1.30, 0.85);
+        gFlm.userData.lamp = true;
+      }
       const swTap = matL(0xffffff, { map: getTapestryTexture(false), side: THREE.DoubleSide, roughness: 0.70, envMapIntensity: 0.42 });
-      for (const wx of [-0.42, 0.42]) {
+      for (const wx of [-0.46, 0.46]) {
         const sw = addMesh(g, boxG(0.16, 0.32, 0.06), winMat, wx, 0.88, 0.50, false);
         sw.userData.lamp = true;
+        addMesh(g, boxG(0.018, 0.32, 0.075), ironMat, wx, 0.88, 0.505, false);
+        addMesh(g, boxG(0.16, 0.018, 0.075), ironMat, wx, 0.90, 0.505, false);
+        addMesh(g, boxG(0.21, 0.030, 0.088), goldMat, wx, 1.05, 0.505, false);
         addMesh(g, plnG(0.22, 0.46), swTap, wx, 0.44, 0.52, false);
       }
       addMesh(g, boxG(1.46, 0.10, 1.18), trimMat, 0, 1.22, -0.06);
@@ -2237,19 +2353,42 @@ export function makeLandmarkMesh(kind) {
       }
       addMesh(g, coneG(1.06, 0.82, 4), roofM('#25539e'), 0, 1.66, -0.06).rotation.y = Math.PI / 4;
       addRidgeFinial(g, 0, 2.04, -0.06, 0.82, true);
-      // 锻铁鎏金交叉巨剑与盾徽顶饰（Iron-crested garrison emblem）
-      const sCrestL = addMesh(g, boxG(0.055, 0.62, 0.03), ironMat, 0, 2.24, -0.06, false);
-      sCrestL.rotation.z = 0.46;
-      const sCrestR = addMesh(g, boxG(0.055, 0.62, 0.03), ironMat, 0, 2.24, -0.06, false);
-      sCrestR.rotation.z = -0.46;
-      addMesh(g, getShieldCrestGeo(), goldMat, 0, 2.20, -0.03, false);
-      // 营前武器架（长剑与圆盾）
-      addMesh(g, boxG(0.56, 0.05, 0.06), woodMat, 0.54, 0.42, 0.72, false);
-      addMesh(g, cylG(0.025, 0.03, 0.46, 5), woodMat, 0.30, 0.23, 0.72, false);
-      addMesh(g, cylG(0.025, 0.03, 0.46, 5), woodMat, 0.78, 0.23, 0.72, false);
-      for (const sx of [0.42, 0.54, 0.66]) {
-        addMesh(g, boxG(0.035, 0.44, 0.02), ironMat, sx, 0.34, 0.75, false).rotation.x = -0.22;
+      // 屋顶锻铁鎏金交叉巨剑与盾徽顶饰（含鎏金剑格与剑首）
+      for (const s of [-1, 1]) {
+        const sCrest = new THREE.Group();
+        sCrest.position.set(0, 2.24, -0.06);
+        sCrest.rotation.z = s * 0.48;
+        addMesh(sCrest, boxG(0.055, 0.62, 0.030), bladeSteel, 0, 0.04, 0, false);
+        addMesh(sCrest, boxG(0.18, 0.034, 0.038), goldMat, 0, -0.22, 0, false);
+        addMesh(sCrest, octG(0.032), goldMat, 0, -0.32, 0, false);
+        g.add(sCrest);
       }
+      addMesh(g, getShieldCrestGeo(), goldMat, 0, 2.20, -0.03, false);
+      // 营前右翼刀盾武器架（Armor & shield rack，优雅避开入口火盆柱，落地 minY = 0）
+      addMesh(g, boxG(0.56, 0.05, 0.20), stoneMat, 0.78, 0.025, 0.74);
+      addMesh(g, boxG(0.50, 0.05, 0.06), woodMat, 0.78, 0.44, 0.74, false);
+      addMesh(g, cylG(0.026, 0.030, 0.46, 5), woodMat, 0.56, 0.25, 0.74, false);
+      addMesh(g, cylG(0.026, 0.030, 0.46, 5), woodMat, 1.00, 0.25, 0.74, false);
+      addMesh(g, octG(0.032), goldMat, 0.56, 0.49, 0.74, false);
+      addMesh(g, octG(0.032), goldMat, 1.00, 0.49, 0.74, false);
+      for (const sx of [0.68, 0.78, 0.88]) {
+        const rs = new THREE.Group();
+        rs.position.set(sx, 0.34, 0.77);
+        rs.rotation.x = -0.20;
+        addMesh(rs, boxG(0.034, 0.42, 0.018), bladeSteel, 0, 0.04, 0, false);
+        addMesh(rs, boxG(0.11, 0.024, 0.024), goldMat, 0, -0.14, 0, false);
+        addMesh(rs, octG(0.020), goldMat, 0, -0.21, 0, false);
+        g.add(rs);
+      }
+      addHeraldicShield(g, 0.56, 0.28, 0.82, -0.24, 0x1d4ed8, 0.68);
+      addHeraldicShield(g, 1.00, 0.28, 0.82,  0.24, 0x1d4ed8, 0.68);
+      // 营前左翼骑士板甲立架（Knight's armor & helm stand，落地 minY = 0）
+      addMesh(g, cylG(0.14, 0.17, 0.06, 8), stoneMat, -0.72, 0.03, 0.74);
+      addMesh(g, cylG(0.024, 0.030, 0.56, 6), woodMat, -0.72, 0.31, 0.74, false);
+      addMesh(g, boxG(0.20, 0.24, 0.12), bladeSteel, -0.72, 0.40, 0.74, false);
+      addMesh(g, boxG(0.26, 0.045, 0.13), goldMat, -0.72, 0.51, 0.74, false);
+      addMesh(g, sphG(0.085, 8, 6), bladeSteel, -0.72, 0.62, 0.74, false);
+      addMesh(g, boxG(0.032, 0.12, 0.14), goldMat, -0.72, 0.70, 0.74, false);
       break;
     }
     case 'mercenary_camp': {
@@ -2412,16 +2551,57 @@ export function makeLandmarkMesh(kind) {
       addMesh(g, boxG(1.10, 0.045, 1.06), goldMat, 0, 1.50, -0.04, false);
       addMesh(g, coneG(0.66, 0.56, 4), goldMat, 0, 1.76, -0.04).rotation.y = Math.PI / 4;
       addRidgeFinial(g, 0, 1.98, -0.04, 0.74, true);
-      // 哥特尖拱重型铁包宝库双门 + 双侧暖光壁挂灯笼 + 拱顶矮人鎏金盾徽
+      // 哥特尖拱重型铁包宝库双门 + 双侧暖光壁挂灯笼 + 内凹蓝宝石金印拱心石 + 两侧与上层炽金秘宝透光窄缝 + 门前双鎏金大理石守卫柱
+      const saphSealMat = matL(0x38bdf8, { emissive: 0x0284c7, emissiveIntensity: 1.18, roughness: 0.20, metalness: 0.22, envMapIntensity: 0.45 });
       addMesh(g, boxG(0.86, 0.96, 0.22), darkStone, 0, 0.64, 0.66);
       addLanternSconce(g, -0.48, 0.92, 0.70, -0.18, 0);
       addLanternSconce(g,  0.48, 0.92, 0.70,  0.18, 0);
-      addHeraldicShield(g, 0, 1.24, 0.76, 0, 0xb45309, 0.76);
+      addHeraldicShield(g, 0, 1.38, 0.50, 0, 0xb45309, 0.76);
       for (let vi = 0; vi < 7; vi++) {
         const ang = -Math.PI * 0.5 + (vi / 6) * Math.PI;
         const vb = addMesh(g, boxG(0.13, 0.14, 0.16), vi === 3 ? goldMat : trimMat,
           Math.sin(ang) * 0.38, 0.78 + Math.cos(ang) * 0.34, 0.74, false);
         vb.rotation.z = -ang;
+      }
+      // 内凹蓝宝石鎏金宝库封印拱心石（Recessed sapphire-gold vault seal keystone）
+      addMesh(g, boxG(0.20, 0.22, 0.17), goldMat, 0, 1.13, 0.75, false);
+      addMesh(g, torG(0.072, 0.016, 6, 12), goldMat, 0, 1.13, 0.84, false);
+      const sealGem = addMesh(g, octG(0.056), saphSealMat, 0, 1.13, 0.835, false);
+      sealGem.userData.lamp = true;
+      addMesh(g, boxG(0.17, 0.018, 0.022), goldMat, 0, 1.13, 0.855, false);
+      addMesh(g, boxG(0.018, 0.17, 0.022), goldMat, 0, 1.13, 0.855, false);
+      // 宝库两侧壁与上层金库秘宝发光透隙（Glowing treasure slits with forged iron bars）
+      for (const sx of [-0.745, 0.745]) {
+        for (const sz of [-0.26, 0.18]) {
+          addMesh(g, boxG(0.04, 0.44, 0.18), ironMat, sx, 0.74, sz, false);
+          const slit = addMesh(g, boxG(0.052, 0.36, 0.10), glowGold, sx, 0.74, sz, false);
+          slit.userData.lamp = true;
+          addMesh(g, boxG(0.064, 0.38, 0.018), ironMat, sx, 0.74, sz, false);
+          addMesh(g, boxG(0.068, 0.032, 0.21), goldMat, sx, 0.96, sz, false);
+          addMesh(g, boxG(0.068, 0.026, 0.21), goldMat, sx, 0.52, sz, false);
+        }
+      }
+      for (const uz of [-0.555, 0.475]) {
+        for (const ux of [-0.28, 0.28]) {
+          addMesh(g, boxG(0.14, 0.16, 0.04), ironMat, ux, 1.35, uz, false);
+          const uSlit = addMesh(g, boxG(0.08, 0.11, 0.052), glowGold, ux, 1.35, uz, false);
+          uSlit.userData.lamp = true;
+          addMesh(g, boxG(0.17, 0.024, 0.062), goldMat, ux, 1.44, uz, false);
+        }
+      }
+      // 宝库门前双鎏金大理石守卫柱（Twin gilded marble guardian plinths，精确落地 minY = 0）
+      for (const px of [-0.66, 0.66]) {
+        addMesh(g, boxG(0.28, 0.14, 0.28), marbleMat, px, 0.07, 0.94);
+        addMesh(g, boxG(0.30, 0.032, 0.30), goldMat, px, 0.15, 0.94, false);
+        addMesh(g, cylG(0.095, 0.11, 0.56, 8), marbleMat, px, 0.44, 0.94);
+        addMesh(g, torG(0.112, 0.018, 5, 12), goldMat, px, 0.20, 0.94, false).rotation.x = Math.PI / 2;
+        addMesh(g, torG(0.105, 0.018, 5, 12), goldMat, px, 0.68, 0.94, false).rotation.x = Math.PI / 2;
+        addMesh(g, boxG(0.24, 0.065, 0.24), marbleMat, px, 0.75, 0.94, false);
+        addMesh(g, boxG(0.26, 0.028, 0.26), goldMat, px, 0.795, 0.94, false);
+        addMesh(g, cylG(0.105, 0.065, 0.075, 8), goldMat, px, 0.845, 0.94, false);
+        const pSap = addMesh(g, octG(0.072), saphSealMat, px, 0.95, 0.94, false);
+        pSap.scale.set(0.85, 1.32, 0.85);
+        pSap.userData.lamp = true;
       }
       // 门缝内部炽金光芒核心
       const innerGlow = addMesh(g, boxG(0.46, 0.66, 0.08), glowGold, 0, 0.58, 0.73, false);
