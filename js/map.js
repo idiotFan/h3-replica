@@ -1376,6 +1376,9 @@ export class WorldMap {
     this._snowGlintMat = null;
     this._snowGlintSync = null;
     this._snowPeakPositions = null;
+    this._forestFireflyMesh = null;
+    this._forestFireflyMat = null;
+    this._forestFireflySync = null;
     this._causewayTileSet = null;    // Wave 37：临水石拱堤道/石桥地块 O(1) 查询集合
     this._causewayDeckH = null;      // Wave 48：水浸临海石拱桥干燥石板桥面标高映射 (key -> y)
     this._lastGroundOnBridge = false;
@@ -1693,6 +1696,7 @@ export class WorldMap {
     this.buildShrineGroundAuras();
     this.buildSettlementPlazaHearths();
     this.buildSnowfieldGlints();
+    this.buildWoodlandFireflies();
     // 夜间城堡暖金灯火点光源（新局与读档均生效，日间强度为 0 零消耗，入夜点亮城门与庭院）
     if (this.castlePos) {
       const cwL = this.tileWorld(this.castlePos.x, this.castlePos.y);
@@ -2204,6 +2208,19 @@ export class WorldMap {
         this._snowGlintSync.active = true;
         this._snowGlintSync.intensity = +glintI.toFixed(3);
         this._snowGlintSync.mode = nightW > 0.55 ? 'moonlit' : (duskW > 0.28 ? 'alpenglow' : 'sunlit');
+      }
+    }
+    // Wave 59：同步林间草甸萤火虫黄昏/午夜氛围微光（正午严格隐匿零过绘，黄昏暖蜜金 -> 午夜萤黄翠金柔曳，火山焦土剧本严格静默，100% _veg +0/+0 GPU）
+    if (this._forestFireflyMat?.uniforms?.uOpacity && this._forestFireflyMesh) {
+      const showFf = duskGlow > 0.04;
+      const ffOp = showFf ? clamp(duskGlow * (0.60 + nightWarmK * 0.28), 0, 0.90) : 0;
+      this._forestFireflyMesh.visible = showFf;
+      this._forestFireflyMat.uniforms.uOpacity.value = ffOp;
+      this._forestFireflyMat.uniforms.uNightMix.value = nightWarmK;
+      if (this._forestFireflySync) {
+        this._forestFireflySync.active = showFf;
+        this._forestFireflySync.opacity = +ffOp.toFixed(3);
+        this._forestFireflySync.phase = nightWarmK > 0.6 ? 'night' : (showFf ? 'dusk' : 'noon');
       }
     }
     // Wave 31：同步远海天际轻帆船 V 形白沫尾迹昼夜色温与黄昏/夜航船艉暖琥珀灯晕（白昼尾灯柔隐，入暮与静夜远海微光熠熠）
@@ -11432,6 +11449,160 @@ export class WorldMap {
     });
   }
 
+  /** Wave 59：森林林冠与林缘草甸黄昏/午夜暖金萤火虫氛围集群（100% 复用预热 _sparkleDiscGeo -> +0/+0 GPU，100% 注册进 _veg 归属干燥林地/草甸格，正午严守隐藏、火山焦土严格静默，严守 waterMax=0 与零透雾） */
+  buildWoodlandFireflies() {
+    this._veg = this._veg || [];
+    this._forestFireflyMesh = null;
+    this._forestFireflyMat = null;
+    const scDef = SCENARIOS[this.scenario] || SCENARIOS.classic;
+    const biome = scDef.biome || 'emerald';
+    if (biome === 'ashen') {
+      this._forestFireflySync = { count: 0, active: false, opacity: 0, phase: 'none', biome };
+      return;
+    }
+    const forestCands = [];
+    const meadowCands = [];
+    for (let x = 2; x < MW - 2; x++) for (let y = 2; y < MH - 2; y++) {
+      const t = this.type?.[x]?.[y];
+      if (!t || t === 'water' || t === 'mountain') continue;
+      if (this.objects?.has(key(x, y))) continue;
+      if (this.castlePos && Math.hypot(x - this.castlePos.x, y - this.castlePos.y) < 2.2) continue;
+      if (this.enemyCastlePos && Math.hypot(x - this.enemyCastlePos.x, y - this.enemyCastlePos.y) < 2.2) continue;
+      if (this.bossPos && Math.hypot(x - this.bossPos.x, y - this.bossPos.y) < 2.4) continue;
+      const dCas = this.castlePos ? Math.hypot(x - this.castlePos.x, y - this.castlePos.y) : 99;
+      if (t === 'forest') {
+        forestCands.push({ x, y, dCas, isForest: true });
+      } else if (t === 'grass' && !this.pathTiles?.has(key(x, y))) {
+        const adjF = this.type?.[x + 1]?.[y] === 'forest' || this.type?.[x - 1]?.[y] === 'forest' ||
+                     this.type?.[x]?.[y + 1] === 'forest' || this.type?.[x]?.[y - 1] === 'forest';
+        if (adjF) meadowCands.push({ x, y, dCas, isForest: false });
+      }
+    }
+    // 优先主城周边皇家林海与林缘草甸，确保入暮与深夜开局视野即见漫林流萤
+    forestCands.sort((a, b) => a.dCas - b.dCas);
+    meadowCands.sort((a, b) => a.dCas - b.dCas);
+    const spots = [];
+    const tryAdd = (cand, minGap, cap) => {
+      if (spots.length >= cap) return;
+      if (spots.some(s => Math.hypot(s.x - cand.x, s.y - cand.y) < minGap)) return;
+      spots.push(cand);
+    };
+    for (const c of forestCands) tryAdd(c, 1.65, 32);
+    for (const c of meadowCands) tryAdd(c, 1.75, 44);
+    if (!spots.length) {
+      this._forestFireflySync = { count: 0, active: false, opacity: 0, phase: 'none', biome };
+      return;
+    }
+    if (!this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+    const nF = spots.length;
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: this.time || 0 },
+        uOpacity: { value: 0 },
+        uNightMix: { value: 0 },
+      },
+      vertexShader: /* glsl */`
+        uniform float uTime;
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vSeed;
+        void main() {
+          vUv = uv;
+          #ifdef USE_INSTANCING
+            float sc = length(instanceMatrix[0].xyz);
+            vAlive = step(0.001, sc);
+            vec3 wc = instanceMatrix[3].xyz;
+            vSeed = fract(sin(dot(wc.xz, vec2(61.3, 97.1))) * 43758.5453) * 6.28318;
+            float bobY = sin(uTime * 0.95 + vSeed) * 0.16;
+            vec3 centerW = vec3(wc.x, wc.y + bobY * vAlive, wc.z);
+            vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+            vec3 camUp    = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+            vec3 worldPos = centerW + (camRight * position.x + camUp * (-position.z)) * sc;
+            gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
+          #else
+            vAlive = 1.0;
+            vSeed = 0.0;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          #endif
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uTime;
+        uniform float uOpacity;
+        uniform float uNightMix;
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vSeed;
+        void main() {
+          if (vAlive < 0.5 || uOpacity <= 0.005) discard;
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r2 = dot(p, p);
+          if (r2 >= 1.0) discard;
+          float edge = smoothstep(1.0, 0.16, r2);
+          float sum = 0.0;
+          float coreSum = 0.0;
+          for (int i = 0; i < 3; i++) {
+            float fi = float(i);
+            float ph = vSeed + fi * 2.0944;
+            vec2 baseP = vec2(cos(ph), sin(ph)) * (0.28 + 0.16 * fract(sin(vSeed + fi * 13.7) * 43758.5453));
+            vec2 drift = vec2(
+              sin(uTime * (0.68 + fi * 0.17) + ph),
+              cos(uTime * (0.82 - fi * 0.13) + ph * 1.4)
+            ) * 0.22;
+            vec2 d = p - (baseP + drift);
+            float dd = dot(d, d);
+            float blink = 0.24 + 0.76 * pow(0.5 + 0.5 * sin(uTime * (1.85 + fi * 0.42) + ph * 1.7), 2.2);
+            float core = exp(-dd * 110.0) * blink;
+            float halo = exp(-dd * 20.0) * 0.44 * blink;
+            coreSum += core;
+            sum += core * 1.15 + halo;
+          }
+          float alpha = clamp(sum * edge * uOpacity, 0.0, 0.90);
+          if (alpha <= 0.008) discard;
+          vec3 duskCol  = vec3(1.00, 0.80, 0.30);
+          vec3 nightCol = vec3(0.84, 1.00, 0.40);
+          vec3 baseCol = mix(duskCol, nightCol, clamp(uNightMix, 0.0, 1.0));
+          vec3 hotCol = vec3(1.00, 0.99, 0.82);
+          gl_FragColor = vec4(mix(baseCol, hotCol, clamp(coreSum * 0.85, 0.0, 0.82)), alpha);
+        }
+      `,
+    });
+    const mesh = new THREE.InstancedMesh(this._sparkleDiscGeo, mat, nF);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 6;
+    mesh.visible = false; // 正午严格隐匿零过绘，黄昏与午夜自动苏醒流曳
+    const dummy = new THREE.Object3D();
+    const fTileOf = new Int32Array(nF * 2);
+    spots.forEach((s, idx) => {
+      const w = this.tileWorld(s.x, s.y);
+      const gy = this.getTileGroundY(s.x, s.y);
+      dummy.position.set(w.x + rand(-0.35, 0.35), gy + (s.isForest ? rand(1.15, 1.85) : rand(0.75, 1.25)), w.z + rand(-0.35, 0.35));
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(s.isForest ? rand(1.12, 1.38) : rand(0.95, 1.18));
+      dummy.updateMatrix();
+      mesh.setMatrixAt(idx, dummy.matrix);
+      fTileOf[idx * 2] = s.x;
+      fTileOf[idx * 2 + 1] = s.y;
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    this.scene.add(mesh);
+    this._forestFireflyMesh = mesh;
+    this._forestFireflyMat = mat;
+    this._forestFireflySync = { count: nF, active: false, opacity: 0, phase: 'noon', biome };
+    this._veg.push({
+      meshes: [mesh],
+      tileOf: fTileOf,
+      base: [mesh.instanceMatrix.array.slice()],
+    });
+  }
+
   /** Wave 45：原地翻转冒险圣坛/奇观地光晕状态（未访暖金呼吸 -> 访后柔和青黛静息，零 GPU 分配） */
   _syncShrineAuraState(obj) {
     if (!obj || !this._shrineAuraMesh || !this._shrineAuraIdx) return false;
@@ -12979,6 +13150,9 @@ export class WorldMap {
     this._snowGlintMat = null;
     this._snowGlintSync = null;
     this._snowPeakPositions = null;
+    this._forestFireflyMesh = null;
+    this._forestFireflyMat = null;
+    this._forestFireflySync = null;
     this._horizonSeaStacks = null;
     this._seaStackFoamMat = null;
     this._seaStackMistMat = null;
@@ -15149,6 +15323,9 @@ export class WorldMap {
     }
     if (this._snowGlintMat?.uniforms?.uTime && this._snowGlintMesh?.visible) {
       this._snowGlintMat.uniforms.uTime.value = this.time;
+    }
+    if (this._forestFireflyMat?.uniforms?.uTime && this._forestFireflyMesh?.visible) {
+      this._forestFireflyMat.uniforms.uTime.value = this.time;
     }
     if (this._heroTrailBoost > 0) {
       this._heroTrailBoost = Math.max(0, this._heroTrailBoost - dt);
