@@ -1969,8 +1969,9 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       routeFlagDrawn = true;
     }
   }
-  // 6b) Wave 18：可选全屏战略沙盘交互悬停黄铜十字准星（严守迷雾规则）
+  // 6b) Wave 18/27：可选全屏战略沙盘交互悬停黄铜十字准星 + 展开态 (>=260px) 专属古金经纬十字引导虚线（alpha 0.18，严格裁剪于内经纬框内且严守迷雾规则）
   let hoverReticleDrawn = false;
+  let meridianGuidesDrawn = false;
   if (opts.hoverTile && opts.hoverTile.x != null && opts.hoverTile.y != null) {
     const hxT = Math.round(opts.hoverTile.x), hyT = Math.round(opts.hoverTile.y);
     if (hxT >= 0 && hyT >= 0 && hxT < MAP.W && hyT < MAP.H) {
@@ -1978,6 +1979,36 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       if (hExpl) {
         const hx = (hxT + 0.5) * sx, hy = (hyT + 0.5) * sy;
         const hr = Math.max(5.5, s * 0.78);
+        if (Math.min(W, H) >= 260) {
+          const padIn = 7.2;
+          const gap = hr + 3.8;
+          c.save();
+          c.beginPath();
+          c.rect(padIn, padIn, W - padIn * 2, H - padIn * 2);
+          c.clip();
+          // 古金经纬十字虚引导细线 (alpha 0.18)
+          c.strokeStyle = 'rgba(243, 203, 104, 0.18)';
+          c.lineWidth = 0.9;
+          c.setLineDash([4.5, 4.0]);
+          c.beginPath();
+          if (hy - gap > padIn) { c.moveTo(hx, padIn); c.lineTo(hx, hy - gap); }
+          if (hy + gap < H - padIn) { c.moveTo(hx, hy + gap); c.lineTo(hx, H - padIn); }
+          if (hx - gap > padIn) { c.moveTo(padIn, hy); c.lineTo(hx - gap, hy); }
+          if (hx + gap < W - padIn) { c.moveTo(hx + gap, hy); c.lineTo(W - padIn, hy); }
+          c.stroke();
+          c.setLineDash([]);
+          // 内框经纬轨道上的四向古金微针刻度指针
+          c.strokeStyle = 'rgba(246, 220, 152, 0.58)';
+          c.lineWidth = 1.15;
+          c.beginPath();
+          c.moveTo(hx, padIn); c.lineTo(hx, padIn + 4.2);
+          c.moveTo(hx, H - padIn); c.lineTo(hx, H - padIn - 4.2);
+          c.moveTo(padIn, hy); c.lineTo(padIn + 4.2, hy);
+          c.moveTo(W - padIn, hy); c.lineTo(W - padIn - 4.2, hy);
+          c.stroke();
+          c.restore();
+          meridianGuidesDrawn = true;
+        }
         c.save();
         c.strokeStyle = 'rgba(12, 10, 6, 0.72)';
         c.lineWidth = 2.4;
@@ -1994,6 +2025,67 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         c.restore();
         hoverReticleDrawn = true;
       }
+    }
+  }
+  // 6b2) Wave 27：全屏战略沙盘 (>=260px) 专属玩家鎏金羊皮纸书签图钉（严格受迷雾限制，绝不透雾且自动加入疆域文字避让列表）
+  let bookmarkPinCount = 0;
+  const bookmarkAvoidPts = [];
+  const rawBookmarks = opts.bookmarks ?? world.bookmarks;
+  if (Math.min(W, H) >= 260 && rawBookmarks) {
+    const bmList = [];
+    const addBm = (entry) => {
+      if (typeof entry === 'string') {
+        const [bx, by] = entry.split(',').map(Number);
+        if (Number.isFinite(bx) && Number.isFinite(by)) bmList.push({ x: bx, y: by });
+      } else if (entry && Number.isFinite(entry.x) && Number.isFinite(entry.y)) {
+        bmList.push({ x: entry.x, y: entry.y });
+      }
+    };
+    if (rawBookmarks instanceof Set || Array.isArray(rawBookmarks)) {
+      for (const b of rawBookmarks) addBm(b);
+    }
+    if (bmList.length) {
+      c.save();
+      for (const bm of bmList) {
+        const bx = Math.round(bm.x), by = Math.round(bm.y);
+        if (bx < 0 || by < 0 || bx >= MAP.W || by >= MAP.H) continue;
+        if (exp && !opts.revealAll && !(exp[bx] && exp[bx][by])) continue;
+        bookmarkPinCount++;
+        const px = (bx + 0.5) * sx, py = (by + 0.5) * sy;
+        const pinH = Math.max(10.5, s * 0.92);
+        const headR = Math.max(3.8, s * 0.34);
+        const headY = py - pinH * 0.72;
+        // 1) 图钉落点柔影
+        c.fillStyle = 'rgba(10, 8, 5, 0.45)';
+        c.beginPath();
+        c.ellipse(px, py + 0.8, headR * 0.95, headR * 0.42, 0, 0, Math.PI * 2);
+        c.fill();
+        // 2) 鎏金泪滴形制图图钉轮廓 + 暖金立体高光
+        c.beginPath();
+        c.moveTo(px, py);
+        c.bezierCurveTo(px - headR * 1.15, py - pinH * 0.36, px - headR * 1.10, headY - headR * 0.25, px, headY - headR);
+        c.bezierCurveTo(px + headR * 1.10, headY - headR * 0.25, px + headR * 1.15, py - pinH * 0.36, px, py);
+        c.closePath();
+        const pg = c.createLinearGradient(px - headR, headY - headR, px + headR, py);
+        pg.addColorStop(0, '#fff4b8');
+        pg.addColorStop(0.45, '#f5c542');
+        pg.addColorStop(1, '#b4781c');
+        c.fillStyle = pg;
+        c.fill();
+        c.strokeStyle = 'rgba(20, 14, 6, 0.88)';
+        c.lineWidth = 1.05;
+        c.stroke();
+        // 3) 钉首中央红宝鎏金内嵌珠芯
+        c.fillStyle = '#fef9c3';
+        c.beginPath();
+        c.arc(px, headY, headR * 0.40, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = 'rgba(120, 62, 12, 0.75)';
+        c.lineWidth = 0.65;
+        c.stroke();
+        bookmarkAvoidPts.push({ x: px, y: py - pinH * 0.45, rx: 14, ry: 14, w: 72 });
+      }
+      c.restore();
     }
   }
   // 6c) Wave 20/25：全屏战略沙盘单源典藏手刻羊皮纸衬线疆域水印铭文（严格仅于 >=260px 绘制；支持 opts.discoveredRegions 区分正式发现疆域名 vs 单源「— ??? —」古墨印章，零重复叠字）
@@ -2027,6 +2119,7 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     }
     for (const rp of relicAvoidPts) avoidPts.push(rp);
     for (const hp of heroAvoidPts) avoidPts.push(hp);
+    for (const bp of bookmarkAvoidPts) avoidPts.push(bp);
     for (const wp of dayWaypoints) avoidPts.push({ x: wp.x, y: wp.y, rx: 14, ry: 12, w: 65 });
     const compRcx = W - Math.max(22, s * 2.4), compRcy = H - Math.max(22, s * 2.4);
     avoidPts.push({ x: compRcx, y: compRcy, rx: Math.max(30, s * 2.6), ry: Math.max(30, s * 2.6), w: 140 });
@@ -2314,5 +2407,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     scaleBarDrawn = true;
   }
   c.restore();
-  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, scaleBarDrawn, degreeTicksDrawn, cornerFlourishesDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, scaleBarDrawn, degreeTicksDrawn, cornerFlourishesDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
