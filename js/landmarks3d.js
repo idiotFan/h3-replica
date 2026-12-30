@@ -751,28 +751,53 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
   const enemy = faction === 'enemy';
   const g = new THREE.Group();
 
-  // 校准 HDR PMREM 下的石灰岩与暗黑哥特玄武岩明度（envMapIntensity <= 0.45，凸显块石砌筑立体纹理、零发白零纯黑）
-  const stoneTex = getStoneTexture(enemy ? '#958c97' : '#b7ac9a', enemy ? '#4f4854' : '#63594e');
+  // 校准 HDR PMREM 下的石灰岩与暗黑哥特玄武岩明度（envMapIntensity <= 0.45，凸显块石砌筑立体纹理、零发白零纯黑，午夜/黄昏背光面零压黑）
+  const stoneTex = getStoneTexture(enemy ? '#a89fad' : '#b7ac9a', enemy ? '#625a6a' : '#63594e');
   const stoneBump = getStoneBumpTexture();
-  const roofHex = enemy ? '#8c242e' : '#2555a4';
+  const roofHex = enemy ? '#a83440' : '#2555a4';
   const roofTex = getRoofTexture(roofHex);
   const woodTex = getWoodTexture();
-  const cobbleTex = getCobbleTexture(enemy ? '#8f848c' : '#baa98f', enemy ? '#4d444a' : '#6d6253');
+  const cobbleTex = getCobbleTexture(enemy ? '#9b909a' : '#baa98f', enemy ? '#5a5058' : '#6d6253');
   const tapestryTex = getTapestryTexture(enemy);
 
-  const wallMat = matL(0xffffff, { map: stoneTex, bumpMap: stoneBump, bumpScale: 0.044, roughness: 0.85, metalness: 0.04, envMapIntensity: 0.42 });
-  const trimMat = matL(enemy ? 0x867e8a : 0xc7bba7, { roughness: 0.74, metalness: enemy ? 0.12 : 0.06, envMapIntensity: 0.42 });
-  const plinthMat = matL(enemy ? 0xada5ae : 0xd8d0c2, { map: stoneTex, bumpMap: stoneBump, bumpScale: 0.035, roughness: 0.86, metalness: 0.04, envMapIntensity: 0.40 });
+  const wallMat = matL(0xffffff, {
+    map: stoneTex, bumpMap: stoneBump, bumpScale: 0.044, roughness: 0.85, metalness: 0.04,
+    emissive: enemy ? 0x181420 : 0x080706, emissiveIntensity: enemy ? 0.22 : 0.06, envMapIntensity: 0.42,
+  });
+  const trimMat = matL(enemy ? 0xa097a8 : 0xcbc0ac, {
+    roughness: 0.72, metalness: enemy ? 0.08 : 0.05,
+    emissive: enemy ? 0x1a1522 : 0x090806, emissiveIntensity: enemy ? 0.20 : 0.06, envMapIntensity: 0.42,
+  });
+  const plinthMat = matL(enemy ? 0xb6aeb9 : 0xd8d0c2, {
+    map: stoneTex, bumpMap: stoneBump, bumpScale: 0.035, roughness: 0.86, metalness: 0.04,
+    emissive: enemy ? 0x15111a : 0x070605, emissiveIntensity: enemy ? 0.18 : 0.05, envMapIntensity: 0.40,
+  });
   const cobbleMat = matL(0xffffff, { map: cobbleTex, bumpMap: stoneBump, bumpScale: 0.022, roughness: 0.88, metalness: 0.03, envMapIntensity: 0.38 });
-  const roofMat = matL(0xffffff, { map: roofTex, roughness: 0.56, metalness: 0.14, envMapIntensity: 0.42 });
-  const goldMat = matL(enemy ? 0xd49b44 : 0xf5cb52, { roughness: 0.32, metalness: 0.72, emissive: enemy ? 0x4d2608 : 0x6b4b00, emissiveIntensity: 0.22, envMapIntensity: 0.45 });
-  const woodMat = matL(0xffffff, { map: woodTex, roughness: 0.84, metalness: 0.04, envMapIntensity: 0.40 });
-  // 城门洞内景带微妙庭院暖火/敌方烬火映光，铁闸门轮廓清晰且确保低角度纯黑像素极低
-  const vaultDarkMat = matL(enemy ? 0x5c2c26 : 0x4f3a26, { emissive: enemy ? 0x6b1a0e : 0x3d2208, emissiveIntensity: enemy ? 0.52 : 0.38, roughness: 0.86, metalness: 0.08, envMapIntensity: 0.36 });
-  const ironMat = matL(enemy ? 0x687384 : 0x768294, { roughness: 0.36, metalness: 0.68, envMapIntensity: 0.45 });
-  const darkIronMat = matL(0x616c7d, { roughness: 0.40, metalness: 0.60, emissive: 0x161a24, emissiveIntensity: 0.26, envMapIntensity: 0.45 });
+  const roofMat = matL(0xffffff, {
+    map: roofTex, roughness: 0.54, metalness: 0.14,
+    emissive: enemy ? 0x2c0d14 : 0x0b1a36, emissiveIntensity: enemy ? 0.26 : 0.10, envMapIntensity: 0.42,
+  });
+  const goldMat = matL(enemy ? 0xe4ad50 : 0xf8d25a, {
+    roughness: enemy ? 0.27 : 0.25, metalness: enemy ? 0.68 : 0.70,
+    emissive: enemy ? 0x64360a : 0x725000, emissiveIntensity: enemy ? 0.28 : 0.26, envMapIntensity: 0.45,
+  });
+  const woodMat = matL(0xffffff, { map: woodTex, roughness: 0.82, metalness: 0.04, emissive: 0x140d06, emissiveIntensity: 0.12, envMapIntensity: 0.40 });
+  // 城门洞内景带温暖庭院炉火/敌方锻炉炽红映光，凸显铁闸门剪影与金属对比且杜绝低角度暗压
+  const vaultDarkMat = matL(enemy ? 0x70362c : 0x5f462e, {
+    emissive: enemy ? 0x922614 : 0x58320e, emissiveIntensity: enemy ? 0.64 : 0.50,
+    roughness: 0.84, metalness: 0.06, envMapIntensity: 0.38,
+  });
+  const ironMat = matL(enemy ? 0x748094 : 0x8492a6, {
+    roughness: 0.34, metalness: 0.62, emissive: 0x1c2432, emissiveIntensity: 0.22, envMapIntensity: 0.45,
+  });
+  const darkIronMat = matL(0x707d92, {
+    roughness: 0.35, metalness: 0.56, emissive: 0x202838, emissiveIntensity: 0.34, envMapIntensity: 0.45,
+  });
   const rodMat = enemy ? darkIronMat : goldMat;
-  const bannerMat = matL(enemy ? 0xb52424 : 0x2b6fe8, { side: THREE.DoubleSide, roughness: 0.68, metalness: 0.05, envMapIntensity: 0.42 });
+  const bannerMat = matL(enemy ? 0xcb3236 : 0x2b6fe8, {
+    side: THREE.DoubleSide, roughness: 0.64, metalness: 0.05,
+    emissive: enemy ? 0x360b0e : 0x0a183a, emissiveIntensity: enemy ? 0.24 : 0.12, envMapIntensity: 0.42,
+  });
   const tapestryMat = matL(0xffffff, { map: tapestryTex, side: THREE.DoubleSide, roughness: 0.72, metalness: 0.08, envMapIntensity: 0.42 });
   const marbleMat = matL(enemy ? 0xbfb7be : 0xded7c8, { bumpMap: stoneBump, bumpScale: 0.015, roughness: 0.58, metalness: 0.08, envMapIntensity: 0.44 });
   const winMat = enemy
@@ -881,6 +906,25 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
       cap.rotation.z = sx > 0 ? -0.38 : 0.38;
     }
     addMesh(g, boxG(0.22, wallH * 0.84, 0.20), trimMat, bp, 0.31 + wallH * 0.42, -1.39);
+  }
+  // 外城后墙与双翼侧墙中央凹嵌哥特尖拱灯窗（照亮午夜/黄昏背光城壁并消除暗部死角，零越界零增高！）
+  {
+    const embY = 0.31 + wallH * 0.58;
+    const embSpecs = [
+      [0, embY, -1.39, Math.PI],
+      [1.39, embY, 0, Math.PI / 2],
+      [-1.39, embY, 0, -Math.PI / 2],
+    ];
+    for (const [ex, ey, ez, ery] of embSpecs) {
+      const eGrp = new THREE.Group();
+      eGrp.position.set(ex, ey, ez);
+      eGrp.rotation.y = ery;
+      addMesh(eGrp, getLancetGeo(0.24, 0.38, 0.048), enemy ? darkIronMat : trimMat, 0, 0, 0, false);
+      const eGlass = addMesh(eGrp, getLancetGeo(0.15, 0.30, 0.066), winMat, 0, 0, 0.006, false);
+      eGlass.userData.lamp = true;
+      addMesh(eGrp, boxG(0.28, 0.045, 0.095), trimMat, 0, -0.19, 0.02, false);
+      g.add(eGrp);
+    }
   }
 
   // 3) 雕塑级哥特穹拱石门楼（分层拱心石/拱券石 + 皇家盾徽拱心石 + 铁闸门 + 双吊挂铁笼灯笼 + 吊桥铁链）
@@ -1230,8 +1274,9 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
       addMesh(dorm, coneG(0.022, 0.12, 4), darkIronMat, 0, 0.26, 0.09, false);
     }
     g.add(dorm);
-    // 尖塔冠饰（敌方：锻铁倒钩尖刺塔尖；玩家：鎏金尖顶球饰 + 精细风向标）
+    // 尖塔冠饰（敌方：锻铁倒钩尖刺塔尖 + 鎏金托环；玩家：鎏金塔冠托环 + 尖顶球饰 + 精细风向标）
     const tipY = tCrownY + 0.12 + spireH;
+    addMesh(g, torG(0.088, 0.018, 6, 12), goldMat, tx, tipY - 0.04, tz, false).rotation.x = Math.PI / 2;
     if (enemy) {
       addDreadSpireFinial(g, tx, tipY, tz, hasCitadel ? 1.08 : 0.92);
       if (hasCitadel) {

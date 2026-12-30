@@ -243,9 +243,9 @@ const UNIT_PBR_BALANCE = {
   archer:      { boost: 1.24, liftHex: 0x405640, liftAmt: 0.08, emissiveHex: 0x202720, metalMin: 0.10, metalMax: 0.18, roughMin: 0.52, roughMax: 0.68 },
   orc:         { boost: 1.20, liftHex: 0x524836, liftAmt: 0.07, emissiveHex: 0x242019, metalMin: 0.14, metalMax: 0.22, roughMin: 0.52, roughMax: 0.68 },
   pikeman:     { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x17181c, metalMin: 0.20, metalMax: 0.28, roughMin: 0.44, roughMax: 0.64 },
-  griffin:     { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x17171a, metalMin: 0.14, metalMax: 0.24, roughMin: 0.48, roughMax: 0.65 },
+  griffin:     { boost: 1.14, liftHex: 0x4e4434, liftAmt: 0.06, emissiveHex: 0x201e1c, metalMin: 0.14, metalMax: 0.24, roughMin: 0.48, roughMax: 0.65 },
   swordsman:   { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x17181c, metalMin: 0.20, metalMax: 0.28, roughMin: 0.44, roughMax: 0.64 },
-  champion:    { boost: 1.08, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x15161a, metalMin: 0.22, metalMax: 0.28, roughMin: 0.40, roughMax: 0.62 },
+  champion:    { boost: 1.08, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x18191e, metalMin: 0.22, metalMax: 0.28, roughMin: 0.40, roughMax: 0.62 },
   skeleton:    { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x18181a, metalMin: 0.12, metalMax: 0.20, roughMin: 0.54, roughMax: 0.70 },
   hero_player: { boost: 1.12, liftHex: 0x4c5c76, liftAmt: 0.06, emissiveHex: 0x191c24, metalMin: 0.20, metalMax: 0.28, roughMin: 0.40, roughMax: 0.62 },
   ghost:       { boost: 1.04, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x000000, metalMin: 0.06, metalMax: 0.16, roughMin: 0.38, roughMax: 0.56 },
@@ -338,7 +338,7 @@ function applyEliteGildedSheen(root) {
         m.envMapIntensity = 0.46;
       }
       if (m.emissive) {
-        m.emissive.setHex(0x1f1707);
+        m.emissive.setHex(0x251c0a);
         if (typeof m.emissiveIntensity === 'number') m.emissiveIntensity = 1.0;
       }
       if (m.userData) m.userData.eliteGilded = true;
