@@ -1366,6 +1366,9 @@ export class WorldMap {
     this._pathCollarMat = null;
     this._caravelCollectorUpgrade = null;
     this._pierCollectorUpgrade = null;
+    this._plazaHearthMesh = null;
+    this._plazaHearthMat = null;
+    this._plazaHearthSync = null;
     this._causewayTileSet = null;    // Wave 37：临水石拱堤道/石桥地块 O(1) 查询集合
     this._causewayDeckH = null;      // Wave 48：水浸临海石拱桥干燥石板桥面标高映射 (key -> y)
     this._lastGroundOnBridge = false;
@@ -1681,6 +1684,7 @@ export class WorldMap {
     this.buildMineHearthShimmers();
     this.buildObeliskMoteHalos();
     this.buildShrineGroundAuras();
+    this.buildSettlementPlazaHearths();
     // 夜间城堡暖金灯火点光源（新局与读档均生效，日间强度为 0 零消耗，入夜点亮城门与庭院）
     if (this.castlePos) {
       const cwL = this.tileWorld(this.castlePos.x, this.castlePos.y);
@@ -2148,6 +2152,18 @@ export class WorldMap {
       const showPierHalo = duskGlow > 0.04;
       this._pierHaloMesh.visible = showPierHalo;
       this._pierHaloMat.uniforms.uOpacity.value = showPierHalo ? clamp(duskGlow * (0.72 + nightWarmK * 0.14), 0, 0.88) : 0;
+    }
+    // Wave 57：同步城堡/要塞/港湾/石桥广场黄昏与午夜暖金炉火漫射地光池（正午严守隐藏零过绘，入暮与深夜如阿尔卑斯绘本小镇温馨透亮，100% _veg +0/+0 GPU）
+    if (this._plazaHearthMat?.uniforms?.uOpacity && this._plazaHearthMesh) {
+      const showPlaza = duskGlow > 0.04;
+      const pOp = showPlaza ? clamp(duskGlow * (0.44 + nightWarmK * 0.14), 0, 0.62) : 0;
+      this._plazaHearthMesh.visible = showPlaza;
+      this._plazaHearthMat.uniforms.uOpacity.value = pOp;
+      if (!this._plazaHearthSync) this._plazaHearthSync = { count: 0, active: false, opacity: 0, phase: 'noon' };
+      this._plazaHearthSync.count = this._plazaHearthMesh.count || 0;
+      this._plazaHearthSync.active = showPlaza;
+      this._plazaHearthSync.opacity = +pOp.toFixed(3);
+      this._plazaHearthSync.phase = nightWarmK > 0.6 ? 'night' : (showPlaza ? 'dusk' : 'noon');
     }
     // Wave 31：同步远海天际轻帆船 V 形白沫尾迹昼夜色温与黄昏/夜航船艉暖琥珀灯晕（白昼尾灯柔隐，入暮与静夜远海微光熠熠）
     if (this._caravelWakeMat?.uniforms) {
@@ -2936,10 +2952,14 @@ export class WorldMap {
     this.birds = [];
     this.hawks = this.birds;
     const isAshenWorld = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome === 'ashen';
-    this._hawkBodyGeo = makeHawkBodyGeo();
-    this._hawkBodyGeo.userData.shared = true;
-    this._hawkWingGeo = makeHawkWingGeo();
-    this._hawkWingGeo.userData.shared = true;
+    if (!this._hawkBodyGeo) {
+      this._hawkBodyGeo = makeHawkBodyGeo();
+      this._hawkBodyGeo.userData.shared = true;
+    }
+    if (!this._hawkWingGeo) {
+      this._hawkWingGeo = makeHawkWingGeo();
+      this._hawkWingGeo.userData.shared = true;
+    }
     this._hawkBodyMat = new THREE.MeshStandardMaterial({
       color: isAshenWorld ? 0x2c2630 : 0x563922,
       roughness: 0.84, metalness: 0.04, envMapIntensity: 0.35, side: THREE.DoubleSide,
@@ -3491,6 +3511,18 @@ export class WorldMap {
     if (!this._seagullTipGeo) {
       this._seagullTipGeo = makeSeagullWingTipGeo();
       this._seagullTipGeo.userData.shared = true;
+    }
+    if (!this._butterflyWingGeo) {
+      this._butterflyWingGeo = new THREE.PlaneGeometry(0.18, 0.135);
+      this._butterflyWingGeo.userData.shared = true;
+    }
+    if (!this._hawkBodyGeo) {
+      this._hawkBodyGeo = makeHawkBodyGeo();
+      this._hawkBodyGeo.userData.shared = true;
+    }
+    if (!this._hawkWingGeo) {
+      this._hawkWingGeo = makeHawkWingGeo();
+      this._hawkWingGeo.userData.shared = true;
     }
     if (!this._obeliskAuraShellGeo) {
       const shGeo = new THREE.CylinderGeometry(0.24, 0.46, 2.35, 4, 4, true);
@@ -10940,6 +10972,162 @@ export class WorldMap {
     });
   }
 
+  /** Wave 57：城堡/敌堡/港湾码头与石桥引道广场黄昏/午夜暖琥珀炉火漫射地光池（100% 复用预热 _sparkleDiscGeo -> +0/+0 GPU，100% 注册进 _veg 归属干燥陆格严守零透雾与 waterMax=0） */
+  buildSettlementPlazaHearths() {
+    this._veg = this._veg || [];
+    this._plazaHearthMesh = null;
+    this._plazaHearthMat = null;
+    if (!this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+    const seen = new Set();
+    const spots = [];
+    const addSpot = (tx, ty, scale, hex, isEnemy = false) => {
+      if (!this.inBounds(tx, ty) || this.type?.[tx]?.[ty] === 'water') return;
+      const k = key(tx, ty);
+      if (seen.has(k) || spots.length >= 18) return;
+      seen.add(k);
+      spots.push({ x: tx, y: ty, scale, hex, isEnemy });
+    };
+    const card4 = [[0, 1], [1, 0], [-1, 0], [0, -1]];
+    // 1) 主城门前广场与相邻驿道入口
+    if (this.castlePos) {
+      addSpot(this.castlePos.x, this.castlePos.y, 2.75, 0xffbe58, false);
+      for (const [dx, dy] of card4) {
+        const nx = this.castlePos.x + dx, ny = this.castlePos.y + dy;
+        if (this.pathTiles?.has(key(nx, ny))) addSpot(nx, ny, 2.05, 0xffb347, false);
+      }
+    }
+    // 2) 副城与敌方要塞门前广场（敌堡呈赤橙余烬光池，我方城堡呈暖金光池）
+    if (this.objects) {
+      for (const o of this.objects.values()) {
+        if (o.kind !== 'enemyCastle' && !(o.kind === 'castle' && o.data?.captured)) continue;
+        const isEn = o.kind === 'enemyCastle';
+        addSpot(o.x, o.y, 2.55, isEn ? 0xf56c42 : 0xffbe58, isEn);
+        for (const [dx, dy] of card4) {
+          const nx = o.x + dx, ny = o.y + dy;
+          if (this.pathTiles?.has(key(nx, ny))) addSpot(nx, ny, 1.90, isEn ? 0xf26438 : 0xffb347, isEn);
+        }
+      }
+    }
+    // 3) 港湾渔港码头干岸入口广场
+    if (Array.isArray(this._coastalPierTiles)) {
+      for (const p of this._coastalPierTiles) {
+        addSpot(p.x, p.y, 1.95, 0xffb44c, false);
+      }
+    }
+    // 4) 精选临海石拱桥桥头引道（至多 4 处）
+    if (Array.isArray(this._causewayTiles)) {
+      let brAdded = 0;
+      for (let i = 0; i < this._causewayTiles.length && brAdded < 4; i += 2) {
+        const ct = this._causewayTiles[i];
+        if (!ct) continue;
+        const before = spots.length;
+        addSpot(ct.x, ct.y, 1.78, 0xffb852, false);
+        if (spots.length > before) brAdded++;
+      }
+    }
+    if (!spots.length) return;
+    const nP = spots.length;
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      uniforms: {
+        uTime: { value: this.time || 0 },
+        uOpacity: { value: 0 },
+      },
+      vertexShader: /* glsl */`
+        uniform float uTime;
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vPhase;
+        varying float vBreath;
+        varying vec3 vCol;
+        void main() {
+          vUv = uv;
+          #ifdef USE_INSTANCING
+            float instScale = length(instanceMatrix[0].xyz);
+            vAlive = step(0.001, instScale);
+            vec3 wc = instanceMatrix[3].xyz;
+            vPhase = fract(sin(dot(wc.xz, vec2(41.7, 83.9))) * 43758.5453) * 6.28318;
+            vBreath = 0.88 + 0.08 * sin(uTime * 1.15 + vPhase) + 0.04 * sin(uTime * 2.45 - vPhase * 1.3);
+            #ifdef USE_INSTANCING_COLOR
+              vCol = instanceColor;
+            #else
+              vCol = vec3(1.0, 0.72, 0.30);
+            #endif
+            gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          #else
+            vAlive = 1.0;
+            vPhase = 0.0;
+            vBreath = 1.0;
+            vCol = vec3(1.0, 0.72, 0.30);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          #endif
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uTime;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vPhase;
+        varying float vBreath;
+        varying vec3 vCol;
+        void main() {
+          if (vAlive < 0.5 || uOpacity <= 0.005) discard;
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r2 = dot(p, p);
+          if (r2 >= 1.0) discard;
+          float edgeFade = smoothstep(1.0, 0.14, r2);
+          float core = exp(-r2 * 2.65);
+          float apron = exp(-r2 * 1.15) * 0.42;
+          float cobble = 0.90 + 0.10 * sin(p.x * 11.0 + vPhase) * cos(p.y * 11.0 - vPhase);
+          float alpha = clamp((core * 0.74 + apron) * edgeFade * cobble * vBreath * uOpacity, 0.0, 0.62);
+          if (alpha <= 0.006) discard;
+          vec3 warmCenter = vec3(1.00, 0.90, 0.62);
+          vec3 col = mix(vCol, warmCenter, clamp(core * 0.52, 0.0, 1.0));
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+    const mesh = new THREE.InstancedMesh(this._sparkleDiscGeo, mat, nP);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 3;
+    mesh.visible = false; // 正午严守隐藏零过绘，黄昏与午夜自动点亮
+    const dummy = new THREE.Object3D();
+    const colTmp = new THREE.Color();
+    const pTileOf = new Int32Array(nP * 2);
+    spots.forEach((s, idx) => {
+      const w = this.tileWorld(s.x, s.y);
+      const gy = this.getTileGroundY(s.x, s.y);
+      dummy.position.set(w.x, gy + 0.056, w.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(s.scale);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(idx, dummy.matrix);
+      mesh.setColorAt(idx, colTmp.setHex(s.hex));
+      pTileOf[idx * 2] = s.x;
+      pTileOf[idx * 2 + 1] = s.y;
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    this.scene.add(mesh);
+    this._plazaHearthMesh = mesh;
+    this._plazaHearthMat = mat;
+    this._veg.push({
+      meshes: [mesh],
+      tileOf: pTileOf,
+      base: [mesh.instanceMatrix.array.slice()],
+    });
+  }
+
   /** Wave 45：原地翻转冒险圣坛/奇观地光晕状态（未访暖金呼吸 -> 访后柔和青黛静息，零 GPU 分配） */
   _syncShrineAuraState(obj) {
     if (!obj || !this._shrineAuraMesh || !this._shrineAuraIdx) return false;
@@ -12477,6 +12665,9 @@ export class WorldMap {
     this._pathCollarMat = null;
     this._caravelCollectorUpgrade = null;
     this._pierCollectorUpgrade = null;
+    this._plazaHearthMesh = null;
+    this._plazaHearthMat = null;
+    this._plazaHearthSync = null;
     this._horizonSeaStacks = null;
     this._seaStackFoamMat = null;
     this._seaStackMistMat = null;
@@ -14638,6 +14829,9 @@ export class WorldMap {
     }
     if (this._pierHaloMat?.uniforms?.uTime && this._pierHaloMesh?.visible) {
       this._pierHaloMat.uniforms.uTime.value = this.time;
+    }
+    if (this._plazaHearthMat?.uniforms?.uTime && this._plazaHearthMesh?.visible) {
+      this._plazaHearthMat.uniforms.uTime.value = this.time;
     }
     if (this._heroTrailBoost > 0) {
       this._heroTrailBoost = Math.max(0, this._heroTrailBoost - dt);
