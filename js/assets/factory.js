@@ -19,12 +19,16 @@ import { makeGrandCastle, makeLandmarkMesh } from '../landmarks3d.js';
 import { rigCharacterMesh } from './rigging.js';
 import { createSculptedAngel } from './angel_model.js';
 
-// 全局共享柔光接触阴影与阵营环几何（零 GPU 显存增长）
+// 全局共享柔光接触阴影与分层雕纹阵营底座几何（零 GPU 显存增长）
 let _contactShadowGeo = null;
 let _contactShadowTex = null;
 let _factionTorusGeo = null;
 let _factionHaloGeo = null;
+let _factionInnerBezelGeo = null;
+let _factionStdOuterGeo = null;
 let _factionEliteGeo = null;
+let _factionEliteOuterGeo = null;
+let _factionDiamondGeo = null;
 const ELITE_RING_KEYS = new Set(['pikeman2', 'archer2', 'griffin2', 'swordsman2', 'champion2', 'angel', 'dragon']);
 const UPGRADED_ELITE_KEYS = new Set(['pikeman2', 'archer2', 'swordsman2', 'griffin2', 'champion2']);
 const _ELITE_GOLD_LIFT = new THREE.Color(0xfff1cf);
@@ -269,10 +273,14 @@ function applyEliteGildedSheen(root) {
 }
 
 /**
- * 底座阵营光环：整体染色比例很低，俯视小尺寸下敌我主要靠这个环区分，
- * 所以做得比原来明显——加粗 + 自发光 + 外圈柔光盘，敌方额外加脉冲。
+ * 分层雕纹战术阵营底座：
+ * - 普通兵种：核心阵营光带 + 柔光外晕 + 温润古铜精钢内外压边（不含 0xfde047 金环，与精锐阶层一眼拉开）
+ * - 精锐二阶（*2）与传奇/首领（angel / dragon）：双层同心皇家鎏金压边（保留 0xfde047 鎏金环）+ 4 枚四向鎏金菱形铭刻卡扣
+ * 全部底座几何 100% 全局共享（userData.shared = true，GPU 压测严格 +0/+0），
+ * 外缘半径严格收敛在单格六角内（含峰值脉动 <= 0.78），绝不越格或遮挡 #10f9a8 布阵环。
  * @param {THREE.Object3D} root
  * @param {0|1} side
+ * @param {boolean} isElite
  */
 function addFactionRing(root, side, isElite = false) {
   if (root.userData.ring) return root.userData.ring;
@@ -283,18 +291,37 @@ function addFactionRing(root, side, isElite = false) {
   group.name = 'FactionRing';
 
   if (!_factionTorusGeo) {
-    _factionTorusGeo = new THREE.TorusGeometry(0.44, 0.068, 8, 28);
+    _factionTorusGeo = new THREE.TorusGeometry(0.44, 0.064, 8, 32);
     _factionTorusGeo.userData.shared = true;
   }
   if (!_factionHaloGeo) {
-    _factionHaloGeo = new THREE.RingGeometry(0.50, 0.80, 28);
+    // 峰值脉动 1.06× 后最大半径 0.72 * 1.06 = 0.763 <= 0.78，严守单格六角内接圆边界
+    _factionHaloGeo = new THREE.RingGeometry(0.48, 0.72, 32);
     _factionHaloGeo.userData.shared = true;
   }
+  if (!_factionInnerBezelGeo) {
+    _factionInnerBezelGeo = new THREE.TorusGeometry(0.366, 0.015, 6, 32);
+    _factionInnerBezelGeo.userData.shared = true;
+  }
+  if (!_factionStdOuterGeo) {
+    _factionStdOuterGeo = new THREE.TorusGeometry(0.516, 0.017, 6, 32);
+    _factionStdOuterGeo.userData.shared = true;
+  }
   if (!_factionEliteGeo) {
-    _factionEliteGeo = new THREE.TorusGeometry(0.56, 0.028, 6, 32);
+    _factionEliteGeo = new THREE.TorusGeometry(0.535, 0.024, 6, 36);
     _factionEliteGeo.userData.shared = true;
   }
-  // 实心环：自发光，暗处/阴影里也看得见
+  if (!_factionEliteOuterGeo) {
+    _factionEliteOuterGeo = new THREE.TorusGeometry(0.618, 0.017, 6, 36);
+    _factionEliteOuterGeo.userData.shared = true;
+  }
+  if (!_factionDiamondGeo) {
+    _factionDiamondGeo = new THREE.OctahedronGeometry(0.044, 0);
+    _factionDiamondGeo.scale(1.06, 0.28, 1.06);
+    _factionDiamondGeo.userData.shared = true;
+  }
+
+  // 实心阵营主环：自发光，暗处/阴影里也清晰可辨
   const torus = new THREE.Mesh(
     _factionTorusGeo,
     new THREE.MeshLambertMaterial({
@@ -306,7 +333,7 @@ function addFactionRing(root, side, isElite = false) {
   torus.rotation.x = -Math.PI / 2;
   torus.position.y = 0.048;
 
-  // 外圈柔光盘：俯视时扩大可辨识面积
+  // 外圈柔光盘：俯视时扩大可辨识面积，同时严守 <= 0.78 不越格
   const halo = new THREE.Mesh(
     _factionHaloGeo,
     new THREE.MeshBasicMaterial({
@@ -318,24 +345,77 @@ function addFactionRing(root, side, isElite = false) {
     })
   );
   halo.rotation.x = -Math.PI / 2;
-  halo.position.y = 0.03;
+  halo.position.y = 0.030;
 
-  for (const m of [torus, halo]) {
+  // 内侧嵌槽金属收边：营造勋章底座的立体镶嵌层次
+  const innerBezel = new THREE.Mesh(
+    _factionInnerBezelGeo,
+    new THREE.MeshLambertMaterial(isElite
+      ? { color: 0xd4a12a, emissive: 0x78500a, emissiveIntensity: 0.46 }
+      : { color: 0x8f7e64, emissive: 0x261f16, emissiveIntensity: 0.34 })
+  );
+  innerBezel.rotation.x = -Math.PI / 2;
+  innerBezel.position.y = 0.054;
+
+  for (const m of [torus, halo, innerBezel]) {
     m.castShadow = false;
     m.receiveShadow = false;
     group.add(m);
   }
-  // 精锐二阶/传奇神话兵种专属鎏金外嵌细环（远景一眼辨识精锐军团，共享几何零显存增长）
+
   if (isElite) {
+    // 精锐二阶/传奇神话兵种：双层同心皇家鎏金压边（保留 0xfde047 金环标识）+ 四向鎏金菱形铭刻卡扣
     const goldRim = new THREE.Mesh(
       _factionEliteGeo,
-      new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.86, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.90, depthWrite: false })
     );
     goldRim.rotation.x = -Math.PI / 2;
-    goldRim.position.y = 0.056;
+    goldRim.position.y = 0.058;
     goldRim.castShadow = false;
     goldRim.receiveShadow = false;
     group.add(goldRim);
+
+    const royalOuterRim = new THREE.Mesh(
+      _factionEliteOuterGeo,
+      new THREE.MeshLambertMaterial({ color: 0xd9a028, emissive: 0x85580d, emissiveIntensity: 0.48 })
+    );
+    royalOuterRim.rotation.x = -Math.PI / 2;
+    royalOuterRim.position.y = 0.052;
+    royalOuterRim.castShadow = false;
+    royalOuterRim.receiveShadow = false;
+    group.add(royalOuterRim);
+
+    const notchMat = new THREE.MeshLambertMaterial({
+      color: 0xfef08a,
+      emissive: 0xb45309,
+      emissiveIntensity: 0.52,
+    });
+    const notchR = 0.578;
+    const cardinalCoords = [
+      [0, -notchR],
+      [0, notchR],
+      [notchR, 0],
+      [-notchR, 0],
+    ];
+    for (const [nx, nz] of cardinalCoords) {
+      const notch = new THREE.Mesh(_factionDiamondGeo, notchMat);
+      notch.position.set(nx, 0.062, nz);
+      notch.rotation.y = Math.PI / 4;
+      notch.castShadow = false;
+      notch.receiveShadow = false;
+      group.add(notch);
+    }
+  } else {
+    // 普通兵种：温润古铜精钢外压边（绝不使用 0xfde047，视觉精致且与精锐层级清晰区分）
+    const stdOuterBezel = new THREE.Mesh(
+      _factionStdOuterGeo,
+      new THREE.MeshLambertMaterial({ color: 0xb59c72, emissive: 0x3b2f1c, emissiveIntensity: 0.38 })
+    );
+    stdOuterBezel.rotation.x = -Math.PI / 2;
+    stdOuterBezel.position.y = 0.054;
+    stdOuterBezel.castShadow = false;
+    stdOuterBezel.receiveShadow = false;
+    group.add(stdOuterBezel);
   }
 
   // 脉冲：敌方明显（速度快/幅度大，峰值越过 bloom threshold 会轻微泛光），
