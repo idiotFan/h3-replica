@@ -807,6 +807,7 @@ async function main() {
     __game.startBattle(boss);
   })()`);
   await waitFor(`__game.state.mode === 'battle' && __game.getBattle()?.active`, 12000);
+  check('黑龙首领开战触发史诗战吼横幅', await evl(`!!document.getElementById('battle-quote') && document.getElementById('battle-quote').textContent.includes('远古黑龙')`));
   check('黑龙巢穴进入熔岩火山主题战场', await evl(`__game.getBattle().isBoss === true && !!__game.getBattle().lavaMat && __game.getBattle().runeHexes.size === 3`));
   check('大法师在龙巢/奥术生态触发原生地形【星界共鸣】加成与战场套装徽章展示', await evl(`!!__game.getBattle().heroBonus.terrainTag && document.getElementById('war-machines-bar').textContent.includes('星界共鸣') && document.getElementById('war-machines-bar').textContent.includes('星界秘法套装')`));
   const angDiag = await evl(`(() => {
@@ -839,8 +840,6 @@ async function main() {
     h.artifacts = prev;
     return !dup.activeSets.includes('屠龙尊者套装') && dist.activeSets.includes('屠龙尊者套装');
   })()`));
-  check('黑龙首领开战触发史诗战吼横幅', await evl(`!!document.getElementById('battle-quote') && document.getElementById('battle-quote').textContent.includes('远古黑龙')`));
-
   await waitFor(`(() => { const b = __game.getBattle(); return b && !b.busy && b.active && b.active.side === 0; })()`, 15000);
   const dragonHpBefore = await evl(`(() => { const d = __game.getBattle().aliveStacks(1).find(s => s.type === 'dragon'); return d ? d.count * d.t.hp : -1; })()`);
   await evl(`(() => {
