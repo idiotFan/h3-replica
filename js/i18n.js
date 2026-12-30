@@ -314,10 +314,10 @@ const DICT = {
   'tt.moatDesc':          { zh: '非飞行陆军踏入将立即停步并遭暗桩刺伤！飞行兵种可飞越，中路木质吊桥可安全通过。', en: 'Ground units stop and suffer spike damage! Flyers cross freely; central drawbridge is safe.' },
 
   // 第十二轮 Wave 9 战场施法瞄准条、任务目标镜头飞跃、英雄栏快捷切换胶囊
-  'scb.cancel':           { zh: '取消 (右键)', en: 'Cancel (RMB)' },
-  'scb.aimEnemy':         { zh: '🎯 点击敌方目标施放', en: '🎯 Click enemy target to cast' },
-  'scb.aimAlly':          { zh: '✦ 点击友军目标施放', en: '✦ Click allied target to cast' },
-  'scb.aimAoe':           { zh: '🎯 悬停战场预览法术范围，点击施放', en: '🎯 Hover grid to preview AoE, click to cast' },
+  'scb.cancel':           { zh: '取消 (ESC / 右键)', en: 'Cancel (ESC / RMB)' },
+  'scb.aimEnemy':         { zh: '🎯 点击敌方目标施放', en: '🎯 Click enemy stack' },
+  'scb.aimAlly':          { zh: '✦ 点击友军目标施放', en: '✦ Click ally stack' },
+  'scb.aimAoe':           { zh: '🎯 点击范围中心施放', en: '🎯 Click AoE center' },
   'scb.aimAllAllies':     { zh: '☀ 点击任意友军施放全军祈祷 ({n} 支友军)', en: '☀ Click any ally to buff all {n} allies' },
   'scb.aoeHitFoe':        { zh: '🔥 将命中 {n} 支敌军', en: '🔥 Will hit {n} enemy stack(s)' },
   'scb.aoeZeroFoe':       { zh: '🎯 当前范围未覆盖敌军', en: '🎯 No enemies in blast radius' },
@@ -473,6 +473,17 @@ const DICT = {
   'btip.threat.d':        { zh: '高亮展示全部敌军可移动与打击覆盖格，精准规避走位风险。', en: 'Highlight movement & strike zones for all enemy stacks on the grid.' },
   'btip.log.t':           { zh: '战斗详尽日志', en: 'Combat Log' },
   'btip.log.d':           { zh: '展开或收起战场交锋记录，支持按全部/交锋/法术快速筛选。', en: 'Toggle the categorized combat log (All / Combat / Magic).' },
+
+  // 第二十二轮 Wave 20 魔法书 1-6 快施徽章、元素瞄准徽章、神器套装进度条与续档元数据胶囊
+  'gr.hkHint':            { zh: '⌨ 1–6 快施 · ESC 取消', en: '⌨ 1–6 Quick-Cast · ESC Cancel' },
+  'scb.school.fire':      { zh: '火系', en: 'Fire' },
+  'scb.school.water':     { zh: '水系', en: 'Water' },
+  'scb.school.air':       { zh: '气系', en: 'Air' },
+  'scb.school.earth':     { zh: '土系', en: 'Earth' },
+  'scb.school.holy':      { zh: '圣光', en: 'Holy' },
+  'hero.set.stripEmpty':  { zh: '◇ 装备 2 件同系传奇神器即可激活套装共鸣', en: '◇ Equip 2 matching relics to activate Legendary Set Resonance' },
+  'hero.set.activeShort': { zh: '已激活', en: 'Active' },
+  'hero.set.missing':     { zh: '缺', en: 'Need' },
 };
 
 const UNIT_EN = {
@@ -1055,7 +1066,17 @@ export function applyStaticI18n() {
   setText('button[data-diff="normal"] small', 'start.normSub');
   setText('button[data-diff="hard"] b', 'start.hard');
   setText('button[data-diff="hard"] small', 'start.hardSub');
-  setText('#btn-continue-save', 'start.continue');
+  const contBtn = document.querySelector('#btn-continue-save');
+  if (contBtn) {
+    const pill = contBtn.querySelector('.save-meta-pill');
+    contBtn.textContent = t('start.continue');
+    if (pill) {
+      const day = pill.dataset.day || '1';
+      const lv = pill.dataset.lv || '1';
+      pill.textContent = currentLang === 'en' ? `Day ${day} · Lv.${lv}` : `第${day}天 · Lv.${lv}`;
+      contBtn.appendChild(pill);
+    }
+  }
   setText('#btn-start-campaign', 'start.campaign');
   setText('#btn-start-arena', 'start.arena');
   setText('#btn-start-codex', 'start.codex');

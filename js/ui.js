@@ -1142,6 +1142,9 @@ export class UI {
     const lang = getLang();
     const en = lang === 'en';
     const school = SPELL_META[spKey]?.school || 'air';
+    const isHolySpell = ['heal', 'bless', 'prayer', 'resurrect'].includes(spKey);
+    const crestKey = isHolySpell ? 'holy' : school;
+    const schoolCrestLbl = i18nT('scb.school.' + crestKey, schoolLabel(school, school));
     const pv = info.preview || { cost: sp.cost, exact: '' };
     const cost = pv.cost ?? sp.cost;
     const potency = this._formatSpellPotency(spKey, pv.exact);
@@ -1199,7 +1202,7 @@ export class UI {
         : i18nT('scb.aimEnemy', '🎯 点击敌方目标施放');
     }
 
-    const sig = [spKey, school, cost, potency, primaryTone, primaryTxt, warnTxt, safeTxt, lang].join('|');
+    const sig = [spKey, crestKey, cost, potency, primaryTone, primaryTxt, warnTxt, safeTxt, lang].join('|');
     let el = $('spell-cast-bar');
     if (this._spellBarKey === sig && el && !el.classList.contains('scb-out')) {
       return el;
@@ -1213,17 +1216,18 @@ export class UI {
       el.setAttribute('aria-live', 'polite');
       document.body.appendChild(el);
     }
-    el.className = `scb-bar scb-${school}`;
+    el.className = `scb-bar scb-${crestKey}`;
     el.dataset.spell = spKey;
-    el.dataset.school = school;
+    el.dataset.school = crestKey;
 
     const dispName = spellName(spKey, sp.name);
-    const cancelLbl = i18nT('scb.cancel', '取消 (右键)');
+    const cancelLbl = i18nT('scb.cancel', '取消 (ESC / 右键)');
+    const crestIcon = isHolySpell ? 'star' : school;
     el.innerHTML =
       `<div class="scb-main">` +
-        `<span class="scb-ico">${icon(school, 16)}</span>` +
+        `<span class="scb-school-crest is-${crestKey}" data-scb-crest="${crestKey}">${icon(crestIcon, 13)} ${schoolCrestLbl}</span>` +
         `<span class="scb-name">${dispName}</span>` +
-        `<span class="scb-cost">${cost} MP</span>` +
+        `<span class="scb-cost">◆ ${cost} MP</span>` +
         (potency ? `<span class="scb-potency">${potency}</span>` : '') +
       `</div>` +
       `<span class="scb-sep" aria-hidden="true"></span>` +
@@ -1297,13 +1301,17 @@ export class UI {
         ['earth', i18nT('school.earth', '土系')],
       ].map(([sk, lb]) => `<button class="wm-pill gr-school-pill ${sk !== 'all' ? `sp-school-${sk}` : ''} ${curSchool === sk ? 'active' : ''}" data-school="${sk}">${sk === 'all' ? '✦ ' : icon(sk, 11) + ' '}${lb}<small class="gr-pill-cnt">${schoolCounts[sk] || 0}</small></button>`).join('');
 
+      let castSlot = 0;
       m.innerHTML = `<div class="spell-head-row gr-head-row">
           <div class="spell-title" style="display:flex;align-items:center;flex-wrap:wrap;gap:5px"><span class="gr-tome-crest">${icon('book', 16)}</span> ${i18nT('spell.title', '魔法书')} <span class="gr-mp-badge ${overcharged ? 'is-over' : ''}" title="${overcharged ? (en ? 'Astral Mana Overcharged' : '星界魔力超载中') : ''}">◆ MP <b>${overcharged ? '⚡' : ''}${heroMp}${meta?.mpMax ? `/${meta.mpMax}` : ''}</b></span> <small class="gr-tier-badge">Lv.${maxTier}</small>${bonusHtml}</div>
-          <button class="spell-close" id="btn-spell-close" title="${en ? 'Close (ESC)' : '关闭 (ESC)'}">✕</button>
+          <div style="display:inline-flex;align-items:center;gap:6px">
+            <span class="gr-hk-hint">${i18nT('gr.hkHint', '⌨ 1–6 快施 · ESC 取消')}</span>
+            <button class="spell-close" id="btn-spell-close" title="${en ? 'Close (ESC)' : '关闭 (ESC)'}">✕</button>
+          </div>
         </div>
         <div class="wm-filters gr-filters" style="margin-bottom:8px">${pills}</div>
         <div class="spell-grid">` +
-        entries.map(([k, sp], idx) => {
+        entries.map(([k, sp]) => {
           const spMeta = SPELL_META[k] || { tier: 1, school: 'air' };
           const unlocked = spMeta.tier <= maxTier || (unlockedSpells && unlockedSpells.includes(k));
           const pv = previewFn ? previewFn(k) : { cost: sp.cost, exact: '', discounted: false };
@@ -1311,14 +1319,16 @@ export class UI {
           const noMp = heroMp < cost;
           const deficit = Math.max(0, cost - heroMp);
           const dis = !unlocked || noMp;
-          const hk = idx < 9 ? `<kbd class="sp-key">${idx + 1}</kbd>` : '';
+          const spNum = (!dis && castSlot < 6) ? ++castSlot : 0;
+          const hk = spNum ? `<kbd class="sp-key sp-key-live" title="${en ? `Press ${spNum} to quick-cast` : `按 ${spNum} 键快速施放`}">${spNum}</kbd>` : '';
           const sc = SPELL_SCOPE[k] || { key: 'sp.scope.single', fb: '单体', cls: 'single' };
           const scopeLabel = i18nT(sc.key, sc.fb);
           const shortfallHtml = (unlocked && noMp)
             ? `<span class="sp-shortfall">${i18nT('sp.shortfall', '缺 {n} MP').replace('{n}', String(deficit))}</span>`
             : '';
           const costPillCls = !unlocked ? 'is-locked' : (noMp ? 'sp-cost-short' : (pv.discounted ? 'is-disc' : ''));
-          return `<div class="spell-item sp-school-${spMeta.school} ${dis ? 'disabled' : ''} ${!unlocked ? 'locked' : ''}" data-spell="${k}" data-school-card="${spMeta.school}" data-sp-num="${idx + 1}">
+          const exactDisp = pv.exact ? (en ? this._formatSpellPotency(k, pv.exact) : pv.exact) : '';
+          return `<div class="spell-item sp-school-${spMeta.school} ${dis ? 'disabled' : ''} ${!unlocked ? 'locked' : ''}" data-spell="${k}" data-school-card="${spMeta.school}"${spNum ? ` data-sp-num="${spNum}"` : ''}>
              <div class="sp-head">
                <b class="sp-name-wrap">${hk}<span class="sp-school-orb sp-orb-${spMeta.school}">${icon(spMeta.school, 13)}</span> ${spellName(k, sp.name)}</b>
                <span class="sp-cost sp-cost-pill ${costPillCls}">${unlocked ? `◆ ${cost} MP${pv.discounted ? ' ↓' : ''}` : (en ? `Guild Lv.${spMeta.tier}` : `需${spMeta.tier}阶塔`)}</span>
@@ -1329,7 +1339,7 @@ export class UI {
                ${shortfallHtml}
              </div>
              <div class="sp-desc">${spellDesc(k, sp.desc)}</div>
-             ${pv.exact ? `<div class="sp-exact">✦ ${pv.exact}</div>` : ''}
+             ${exactDisp ? `<div class="sp-exact">✦ ${exactDisp}</div>` : ''}
            </div>`;
         }).join('') + `</div>`;
       m.querySelector('#btn-spell-close').onclick = () => this.closeSpellMenu();
@@ -2656,6 +2666,38 @@ export class UI {
       const setCounts = Object.fromEntries(Object.entries(setPieces).map(([k, v]) => [k, v.size]));
       const enHs = getLang() === 'en';
       const setEntries = Object.entries(ARTIFACT_SETS);
+      // Wave 20: 神器套装进度速览条（高亮展示已激活与已收集部件的传奇套装，清晰呈现已拥有 vs 缺件与共鸣效果）
+      const setAllKeys = {};
+      for (const [ak, ad] of Object.entries(ARTIFACTS_FULL)) {
+        if (ad?.set) (setAllKeys[ad.set] ||= []).push(ak);
+      }
+      const ownedSet = new Set(arts);
+      const progressSets = setEntries
+        .map(([sk, sv]) => ({ sk, sv, c: setCounts[sk] || 0, need: sv.need || 2, keys: setAllKeys[sk] || [] }))
+        .filter(x => x.c > 0)
+        .sort((a, b) => (b.c >= b.need ? 1 : 0) - (a.c >= a.need ? 1 : 0) || b.c - a.c);
+      const setProgressStripHtml = progressSets.length
+        ? `<div id="hero-set-progress-strip" class="hs-set-strip">` + progressSets.map(({ sk, sv, c, need, keys }) => {
+            const done = c >= need;
+            const sNm = artifactSetName(sk, sv.name);
+            const sBrief = enHs
+              ? artifactSetDesc(sk, sv.desc).replace(/^2 pcs:\s*/i, '')
+              : sv.desc.replace(/^集齐\s*\d+\s*件：/, '');
+            const pieceChips = keys.map(ak => {
+              const has = ownedSet.has(ak);
+              const nm = artifactName(ak, ARTIFACTS_FULL[ak]?.name || ak);
+              return `<span class="hs-piece-chip ${has ? 'is-owned' : 'is-missing'}">${has ? '✔' : '◇'} ${nm}</span>`;
+            }).join('');
+            return `<div class="hs-set-strip-item ${done ? 'is-complete' : 'is-partial'}" data-set-progress="${sk}" data-set-complete="${done ? '1' : '0'}">
+              <div class="hs-set-strip-top">
+                <span class="hs-set-strip-name">${done ? '★' : '◆'} ${sNm}</span>
+                <span class="hs-set-strip-count">${c}/${need}${done ? ` · ${i18nT('hero.set.activeShort', '已激活')}` : ''}</span>
+              </div>
+              <div class="hs-set-strip-pieces">${pieceChips}</div>
+              <div class="hs-set-strip-bonus">✦ ${sBrief}</div>
+            </div>`;
+          }).join('') + `</div>`
+        : `<div id="hero-set-progress-strip" class="hs-set-strip-empty">${i18nT('hero.set.stripEmpty', '◇ 装备 2 件同系传奇神器即可激活套装共鸣')}</div>`;
       const setHtml = `<div class="hero-sets-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:5px 8px;margin-top:6px">` +
         setEntries.map(([sk, sv], si) => {
           const c = setCounts[sk] || 0;
@@ -2958,6 +3000,7 @@ export class UI {
              </h3>
              <div class="stat-grid hero-skills-grid">${skillsHtml}</div>
              <h3 style="margin-top:12px">${i18nT('hero.sec.relics', '宝物与传奇套装')}</h3>
+             ${setProgressStripHtml}
              ${equipHtml}
              ${setHtml}
            </div>

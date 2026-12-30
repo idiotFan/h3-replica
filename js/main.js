@@ -1570,16 +1570,21 @@ function syncContinueSaveButton(saved = null) {
   if (!sv) { bc.classList.add('hidden'); return; }
   bc.classList.remove('hidden');
   const bs = sv.state;
+  const isEn = getLang() === 'en';
+  const lbl = i18nT('start.continue', isEn ? 'Continue Campaign' : '继续上次征程');
   if (bs?.hero) {
-    const isEn = getLang() === 'en';
+    const day = bs.day || 1;
+    const lv = bs.hero.level || 1;
     const scKey = bs.scenario || 'classic';
-    const scName = isEn
-      ? ({ classic: 'Emerald Isle', twin_crowns: 'Twin Crowns', ashen: 'Ashen Crusade', skirmish: 'Blitz Skirmish' }[scKey] || 'Emerald Isle')
-      : (SCENARIOS[scKey]?.name || '翡翠龙岛');
-    const hShort = (bs.hero.name || (isEn ? 'Hero' : '英雄')).split(' · ')[0];
-    bc.textContent = isEn
-      ? `Continue · Day ${bs.day || 1} · ${hShort} Lv.${bs.hero.level || 1} (${scName})`
-      : `继续上次征程 · 第 ${bs.day || 1} 天 · ${hShort} Lv.${bs.hero.level || 1}（${scName}）`;
+    const scName = i18nT('scen.' + scKey, SCENARIOS[scKey]?.name || (isEn ? 'Emerald Isle' : '翡翠龙岛'));
+    const hShort = heroShortName(bs.hero);
+    const metaTxt = isEn ? `Day ${day} · Lv.${lv}` : `第${day}天 · Lv.${lv}`;
+    bc.title = isEn
+      ? `Resume ${hShort} Lv.${lv} · Day ${day} (${scName})`
+      : `继续 ${hShort} Lv.${lv} · 第 ${day} 天（${scName}）`;
+    bc.innerHTML = `<span class="save-resume-lbl">${lbl}</span><span class="save-meta-pill" data-day="${day}" data-lv="${lv}">${metaTxt}</span>`;
+  } else {
+    bc.textContent = lbl;
   }
 }
 
@@ -4251,7 +4256,8 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (state.mode === 'battle' && battle) {
-    if (ui.isSpellMenuOpen() && /^Digit[1-9]$/.test(e.code)) {
+    const actTag = document.activeElement?.tagName;
+    if (ui.isSpellMenuOpen() && /^Digit[1-6]$/.test(e.code) && actTag !== 'INPUT' && actTag !== 'TEXTAREA' && actTag !== 'SELECT') {
       const n = e.code.slice(5);
       const item = document.querySelector(`#spell-menu .spell-item[data-sp-num="${n}"]:not(.disabled)`);
       if (item) { e.preventDefault(); item.click(); return; }
