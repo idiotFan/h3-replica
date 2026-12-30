@@ -182,6 +182,56 @@ function getMinimapFactionPalette(cb) {
   return cb ? FACTION_PALETTE_CB : FACTION_PALETTE_STD;
 }
 
+/** Wave 69：统一判断我方英雄三态（active / ready / resting），双端 336px 小地图与 960px 战略沙盘同源 */
+function getHeroVisualState(ph, world) {
+  if (!ph) return 'ready';
+  if (world && ph === world.hero) return 'active';
+  if (ph.sleeping || ph._sleeping || (typeof ph.movePoints === 'number' && ph.movePoints < 1)) return 'resting';
+  return 'ready';
+}
+
+// Wave 69：轻量级跨日远征 queuedGoal A* 路径缓存（60 FPS 零重复寻路，按地图/起止格/物件计数失效）
+const _QUEUED_PATH_CACHE = new WeakMap();
+function resolveQueuedGoalSteps(world, hero, goal) {
+  if (!world || !hero || !goal || typeof world.findPath !== 'function') return null;
+  const gx = Math.round(goal.targetX ?? goal.x);
+  const gy = Math.round(goal.targetY ?? goal.y);
+  if (!Number.isFinite(gx) || !Number.isFinite(gy) || (gx === hero.x && gy === hero.y)) return null;
+  const cacheKey = `${hero.x},${hero.y}->${gx},${gy}@${world.mapSeed || ''}:${world.scenario || ''}:${world.objects?.size || 0}`;
+  const prev = _QUEUED_PATH_CACHE.get(world);
+  if (prev && prev.key === cacheKey) return prev.steps;
+  let res = world.findPath(hero.x, hero.y, gx, gy);
+  if (!res) {
+    res = world.findPath(hero.x, hero.y, gx, gy, (x, y) => (x === gx && y === gy) || world.passable(x, y));
+  }
+  const steps = (res && Array.isArray(res.steps) && res.steps.length) ? res.steps : null;
+  _QUEUED_PATH_CACHE.set(world, { key: cacheKey, steps });
+  return steps;
+}
+
+/** Wave 69：按英雄当日剩余与单日移动力计算跨日宿营里程点索引（Day 1 / Day 2 / Day 3...） */
+function computeDayBreakIndices(steps, remMp, dayMp) {
+  const breaks = [];
+  if (!Array.isArray(steps) || steps.length < 2) return breaks;
+  const safeDay = Math.max(1, dayMp || 15);
+  let accMp = 0;
+  let nextBreak = Math.max(0, remMp ?? 10);
+  let dayIdx = 1;
+  for (let si = 0; si < steps.length - 1; si++) {
+    const stCost = steps[si].cost ?? 1;
+    accMp += stCost;
+    const nextCost = steps[si + 1].cost ?? 1;
+    if (accMp <= nextBreak + 0.001 && accMp + nextCost > nextBreak + 0.001) {
+      breaks.push({ stepIdx: si, day: dayIdx });
+      dayIdx++;
+      nextBreak += safeDay;
+    } else if (accMp > nextBreak + 0.001) {
+      while (accMp > nextBreak + 0.001) { nextBreak += safeDay; dayIdx++; }
+    }
+  }
+  return breaks;
+}
+
 const LANDMARK_EN = {
   grail_site: 'Holy Grail',
   obelisk: 'Obelisk',
@@ -1132,6 +1182,11 @@ export class Minimap {
   /** Wave 15/26：将当前羊皮纸海图高清同步绘制到任意展开沙盘画布（自动同步实时 3D 黄铜取景器视野框、古褐手刻海岸外晕、双阵营领土晕、分类矿场宝石点、金墨行军迹与古罗盘角饰） */
   renderToCanvas(targetCanvas, opts = {}) {
     if (this._disposed || !this.world) return null;
+    const curLang = getLang();
+    if (curLang !== this._langActive) {
+      this._langActive = curLang;
+      this._syncLocaleTitle();
+    }
     const mergedOpts = (opts.viewTile === undefined && this.getViewTile)
       ? { ...opts, viewTile: this.getViewTile() }
       : opts;
@@ -1645,36 +1700,70 @@ export class Minimap {
         c.fill();
       }
     }
-    // Wave 22/65：多英雄清晰区分（活跃主英雄=亮金双环+朝向箭标；就绪副英雄=柔和暮银天青菱；休整副英雄=虚线暖琥珀休整环；同步 cb-mode）
+    // Wave 22/65/69：多英雄三态清晰分层（活跃主英雄=亮金双环+视野轻环+朝向箭标；就绪副英雄=银青实环菱；休整/耗尽副英雄=虚线暖琥珀环+微雕 z 休整角标；同步 cb-mode 且严守迷雾裁剪）
     let secHeroCnt = 0;
+    let readyHeroCnt = 0;
+    let restingHeroCnt = 0;
     for (const ph of (this.world.playerHeroes || [this.world.hero])) {
       if (!ph || ph === this.world.hero) continue;
+      if (exp && !(exp[ph.x] && exp[ph.x][ph.y])) continue;
       secHeroCnt++;
       const px = (ph.x + 0.5) * s, py = (ph.y + 0.5) * s;
-      const isSleeping = !!(ph.sleeping || ph._sleeping);
+      const isResting = getHeroVisualState(ph, this.world) === 'resting';
+      if (isResting) restingHeroCnt++; else readyHeroCnt++;
       c.save();
-      if (isSleeping) {
-        c.strokeStyle = cbModeLive ? 'rgba(230, 159, 0, 0.86)' : 'rgba(245, 158, 11, 0.82)';
+      if (isResting) {
+        c.strokeStyle = cbModeLive ? 'rgba(230, 159, 0, 0.88)' : 'rgba(245, 158, 11, 0.82)';
         c.lineWidth = 0.95;
         c.setLineDash([1.8, 1.5]);
         c.beginPath(); c.arc(px, py, 4.4, 0, Math.PI * 2); c.stroke();
         c.setLineDash([]);
       } else {
-        c.strokeStyle = `rgba(${fpLive.heroSecHaloRgb}, 0.82)`;
-        c.lineWidth = 0.9;
-        c.beginPath(); c.arc(px, py, 4.3, 0, Math.PI * 2); c.stroke();
+        c.strokeStyle = `rgba(${fpLive.heroSecHaloRgb}, 0.86)`;
+        c.lineWidth = 0.95;
+        c.beginPath(); c.arc(px, py, 4.4, 0, Math.PI * 2); c.stroke();
       }
       drawDiamond(c, px, py, 2.95);
-      c.fillStyle = isSleeping ? '#fef3c7' : '#e2e8f0';
+      c.fillStyle = isResting ? '#e7dec8' : '#e2e8f0';
       c.fill();
-      c.strokeStyle = isSleeping ? (cbModeLive ? '#E69F00' : '#f59e0b') : fpLive.heroSecRim;
+      c.strokeStyle = isResting ? (cbModeLive ? '#E69F00' : '#f59e0b') : fpLive.heroSecRim;
       c.lineWidth = 1.05;
       c.stroke();
+      // 休整英雄紧凑微雕 z 徽标（深墨托底 + 暖琥珀微字，确保不侵入相邻未探索黑雾）
+      if (isResting) {
+        const zx = Math.max(5, Math.min(SIZE - 5, px + 4.2));
+        const zy = Math.max(5, Math.min(SIZE - 5, py - 4.0));
+        const ztx = Math.floor(zx / s), zty = Math.floor(zy / s);
+        if (!exp || (exp[ztx] && exp[ztx][zty]) || this.world.type?.[ztx]?.[zty] === 'water') {
+          c.fillStyle = 'rgba(12, 10, 6, 0.88)';
+          c.beginPath(); c.arc(zx, zy, 3.0, 0, Math.PI * 2); c.fill();
+          c.strokeStyle = cbModeLive ? '#F0E442' : '#fbbf24';
+          c.lineWidth = 0.7;
+          c.stroke();
+          c.fillStyle = cbModeLive ? '#FEF9C3' : '#fde68a';
+          c.font = 'bold 5.5px Georgia, serif';
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.fillText('z', zx, zy + 0.25);
+        }
+      }
       c.restore();
     }
     this._lastHeroMarkers = { active: this.world.hero ? 1 : 0, secondary: secHeroCnt };
+    this._lastHeroStates = { active: this.world.hero ? 1 : 0, ready: readyHeroCnt, resting: restingHeroCnt };
     const h = this.world.hero;
     const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
+    // Wave 69：紧凑小地图迷雾安全裁切辅助（用于活跃英雄视野圈与跨日远征虚线轨迹，保证 unexplLeakPx === 0）
+    const clipCompactExplored = () => {
+      if (!exp) return;
+      c.beginPath();
+      for (let fx = 0; fx < MAP.W; fx++) for (let fy = 0; fy < MAP.H; fy++) {
+        if ((exp[fx] && exp[fx][fy]) || this.world.type?.[fx]?.[fy] === 'water') {
+          c.rect(Math.floor(fx * s), Math.floor(fy * s), Math.ceil(s), Math.ceil(s));
+        }
+      }
+      c.clip();
+    };
     // Wave 12/13：英雄行军/悬停路径迷你羊皮纸金墨虚线轨迹（平滑渐显渐隐，严格裁剪在已探索区域内，绘制于悬停铭牌下方绝不遮挡铭牌与按钮）
     const rawTrail = (this.world._activeWalkSteps && this.world._activeWalkSteps.length)
       ? this.world._activeWalkSteps
@@ -1754,48 +1843,101 @@ export class Minimap {
       c.fill();
       c.restore();
     }
-    // 若英雄存在跨日预设远征路线，于小地图绘制虚线航向与动态脉动瞄准十字准星
+    // Wave 69：若英雄存在跨日预设远征路线，于紧凑小地图沿真实 A* 路径绘制跨日虚线轨迹 + 分日宿营金珠 + 已探索终点脉动准星（严格裁切于已探索区域内，同步 cb-mode，unexplLeakPx === 0）
+    this._lastQueuedTrailSteps = 0;
+    this._lastQueuedDayBreaks = 0;
     if (h?.queuedGoal && (h.queuedGoal.x !== h.x || h.queuedGoal.y !== h.y)) {
       const qg = h.queuedGoal;
-      const qx = ((qg.targetX ?? qg.x) + 0.5) * s;
-      const qy = ((qg.targetY ?? qg.y) + 0.5) * s;
-      const cr = 3.4 + pulse * 1.4;
-      c.save();
-      c.strokeStyle = 'rgba(253,224,71,0.82)';
-      c.lineWidth = 1.25;
-      c.setLineDash([3, 3]);
-      c.beginPath();
-      c.moveTo((h.x + 0.5) * s, (h.y + 0.5) * s);
-      c.lineTo(qx, qy);
-      c.stroke();
-      c.setLineDash([]);
-      // 脉动瞄准外环 + 四向十字准星
-      c.strokeStyle = `rgba(253,224,71,${(0.65 + pulse * 0.35).toFixed(2)})`;
-      c.lineWidth = 1.2;
-      c.beginPath();
-      c.arc(qx, qy, cr, 0, Math.PI * 2);
-      c.stroke();
-      c.beginPath();
-      c.moveTo(qx - cr - 2.2, qy); c.lineTo(qx - cr + 1.2, qy);
-      c.moveTo(qx + cr - 1.2, qy); c.lineTo(qx + cr + 2.2, qy);
-      c.moveTo(qx, qy - cr - 2.2); c.lineTo(qx, qy - cr + 1.2);
-      c.moveTo(qx, qy + cr - 1.2); c.lineTo(qx, qy + cr + 2.2);
-      c.stroke();
-      c.fillStyle = '#4ade80';
-      c.beginPath();
-      c.arc(qx, qy, 1.6, 0, Math.PI * 2);
-      c.fill();
-      c.restore();
+      const gxT = Math.round(qg.targetX ?? qg.x);
+      const gyT = Math.round(qg.targetY ?? qg.y);
+      const qSteps = resolveQueuedGoalSteps(this.world, h, qg);
+      const qExplSteps = [];
+      const qPts = [{ x: (h.x + 0.5) * s, y: (h.y + 0.5) * s }];
+      if (qSteps && qSteps.length) {
+        for (let si = 0; si < qSteps.length; si++) {
+          const st = qSteps[si];
+          if (exp && !(exp[st.x] && exp[st.x][st.y])) break;
+          qExplSteps.push(st);
+          qPts.push({ x: (st.x + 0.5) * s, y: (st.y + 0.5) * s });
+        }
+      } else if (!exp || (exp[gxT] && exp[gxT][gyT])) {
+        qPts.push({ x: (gxT + 0.5) * s, y: (gyT + 0.5) * s });
+      }
+      if (qPts.length >= 2) {
+        this._lastQueuedTrailSteps = qExplSteps.length || 1;
+        const qBreaks = computeDayBreakIndices(qExplSteps, h.movePoints ?? 10, h.moveMax ?? 15);
+        this._lastQueuedDayBreaks = qBreaks.length;
+        const qEnd = qPts[qPts.length - 1];
+        const destExplored = !exp || !!(exp[gxT] && exp[gxT][gyT]);
+        const cr = 3.3 + pulse * 1.25;
+        c.save();
+        if (exp) clipCompactExplored();
+        c.lineCap = 'round';
+        c.lineJoin = 'round';
+        c.setLineDash([2.8, 2.4]);
+        c.lineDashOffset = -(now * 0.010) % 5.2;
+        c.strokeStyle = 'rgba(12, 10, 6, 0.72)';
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.moveTo(qPts[0].x, qPts[0].y);
+        for (let qi = 1; qi < qPts.length; qi++) c.lineTo(qPts[qi].x, qPts[qi].y);
+        c.stroke();
+        c.strokeStyle = fpLive.routeWalk;
+        c.lineWidth = 1.2;
+        c.beginPath();
+        c.moveTo(qPts[0].x, qPts[0].y);
+        for (let qi = 1; qi < qPts.length; qi++) c.lineTo(qPts[qi].x, qPts[qi].y);
+        c.stroke();
+        c.setLineDash([]);
+        // 分日宿营金珠节点 (Day 1 / Day 2 / Day 3+)
+        for (let bi = 0; bi < qBreaks.length; bi++) {
+          const bp = qPts[qBreaks[bi].stepIdx + 1];
+          if (!bp) continue;
+          const bCol = qBreaks[bi].day === 1
+            ? fpLive.routeWalk
+            : (qBreaks[bi].day === 2 ? (cbModeLive ? '#56B4E9' : '#fbbf24') : (cbModeLive ? '#CC79A7' : '#fb923c'));
+          c.fillStyle = 'rgba(12, 10, 6, 0.88)';
+          c.beginPath(); c.arc(bp.x, bp.y, 2.6, 0, Math.PI * 2); c.fill();
+          c.fillStyle = bCol;
+          c.beginPath(); c.arc(bp.x, bp.y, 1.75, 0, Math.PI * 2); c.fill();
+        }
+        // 仅当目标格已探索时于终点绘脉动瞄准十字准星（绝不透雾）
+        if (destExplored) {
+          c.strokeStyle = 'rgba(12, 10, 6, 0.78)';
+          c.lineWidth = 2.0;
+          c.beginPath(); c.arc(qEnd.x, qEnd.y, cr, 0, Math.PI * 2); c.stroke();
+          c.strokeStyle = `rgba(${fpLive.routeWalkRgb},${(0.68 + pulse * 0.30).toFixed(2)})`;
+          c.lineWidth = 1.15;
+          c.beginPath(); c.arc(qEnd.x, qEnd.y, cr, 0, Math.PI * 2); c.stroke();
+          c.beginPath();
+          c.moveTo(qEnd.x - cr - 2.0, qEnd.y); c.lineTo(qEnd.x - cr + 1.1, qEnd.y);
+          c.moveTo(qEnd.x + cr - 1.1, qEnd.y); c.lineTo(qEnd.x + cr + 2.0, qEnd.y);
+          c.moveTo(qEnd.x, qEnd.y - cr - 2.0); c.lineTo(qEnd.x, qEnd.y - cr + 1.1);
+          c.moveTo(qEnd.x, qEnd.y + cr - 1.1); c.lineTo(qEnd.x, qEnd.y + cr + 2.0);
+          c.stroke();
+          c.fillStyle = cbModeLive ? '#56B4E9' : '#4ade80';
+          c.beginPath(); c.arc(qEnd.x, qEnd.y, 1.5, 0, Math.PI * 2); c.fill();
+        }
+        c.restore();
+      }
     }
     const hx = (h.x + 0.5) * s, hy = (h.y + 0.5) * s;
-    // Wave 11/22：当前活跃英雄亮皇家鎏金双环脉动定位信标（外扩流金光波 + 稳态亮金内环，与副英雄银青菱形鲜明区分）
+    // Wave 11/22/69：当前活跃英雄亮皇家鎏金双环脉动定位信标 + 轻柔已探索视野虚环（严守迷雾裁切）
     c.save();
-    c.strokeStyle = `rgba(253, 224, 71, ${((1 - radarWave1) * 0.68).toFixed(2)})`;
+    if (exp) clipCompactExplored();
+    c.strokeStyle = `rgba(${fpLive.playerRingRgb}, ${cbModeLive ? 0.34 : 0.24})`;
+    c.lineWidth = 0.85;
+    c.setLineDash([2.4, 2.2]);
+    c.beginPath();
+    c.arc(hx, hy, Math.max(14, s * 4.6), 0, Math.PI * 2);
+    c.stroke();
+    c.setLineDash([]);
+    c.strokeStyle = `rgba(${fpLive.routeWalkRgb}, ${((1 - radarWave1) * 0.68).toFixed(2)})`;
     c.lineWidth = 1.0;
     c.beginPath();
     c.arc(hx, hy, 4.6 + radarWave1 * 5.8, 0, Math.PI * 2);
     c.stroke();
-    c.strokeStyle = `rgba(255, 215, 107, ${(0.62 + pulse * 0.36).toFixed(2)})`;
+    c.strokeStyle = `rgba(${fpLive.routeWalkRgb}, ${(0.64 + pulse * 0.34).toFixed(2)})`;
     c.lineWidth = 1.35;
     c.beginPath();
     c.arc(hx, hy, 4.7 + pulse * 1.15, 0, Math.PI * 2);
@@ -3877,14 +4019,19 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       relicAvoidPts.push({ x: gx, y: gy, rx: 16, ry: 16, w: 95 });
     }
   }
-  // 5b) Wave 22/40/43：展开战略大沙盘多英雄银青/鎏金区分标、活跃英雄实时朝向箭标与 2+ 英雄编组数字徽标 (1/2/3)
+  // 5b) Wave 22/40/43/69：展开战略大沙盘多英雄三态分层（Active 鎏金双环+视野轻环+实时朝向箭标 / Ready 银青实环菱 / Resting 虚线暖琥珀环+微雕 Zz 休整徽标）与 2+ 英雄编组数字徽标 (1/2/3)
   let activeHeroDrawn = false;
   let secondaryHeroCount = 0;
+  let readyHeroCount = 0;
+  let restingHeroCount = 0;
+  let atlasActiveVisionRingDrawn = false;
   let atlasHeroIndexPipsDrawn = false;
   const atlasHeroIndexPips = [];
+  const atlasHeroRestBadges = [];
   const heroAvoidPts = [];
   const allHeroes = (world.playerHeroes && world.playerHeroes.length) ? world.playerHeroes : (world.hero ? [world.hero] : []);
   const showMultiHeroPips = Math.min(W, H) >= 260 && allHeroes.length >= 2;
+  const boxOverlapAny = (bx, by, bw, bh, rect, pad = 2) => !!(rect && (bx + bw + pad > rect.x && bx - pad < rect.x + rect.w && by + bh + pad > rect.y && by - pad < rect.y + rect.h));
   const drawHeroIndexPip = (hx0, hy0, idxNum, isActive, offDist, avoidDirX, avoidDirY) => {
     const rPip = 5.4;
     const shoulders = [
@@ -3898,8 +4045,9 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     const boxHitRect = (px, py, rect) => rect && (px + rPip + 3 > rect.x && px - rPip - 3 < rect.x + rect.w && py + rPip + 3 > rect.y && py - rPip - 3 < rect.y + rect.h);
     for (let si = 0; si < shoulders.length; si++) {
       const [ux, uy] = shoulders[si];
-      const px = Math.max(19, Math.min(W - 19, hx0 + ux * offDist));
-      const py = Math.max(19, Math.min(H - 19, hy0 + uy * offDist));
+      // 严守与四边图幅索引铭牌区 A-D/I-IV 保持安全距离 (>=24px)
+      const px = Math.max(24, Math.min(W - 24, hx0 + ux * offDist));
+      const py = Math.max(24, Math.min(H - 24, hy0 + uy * offDist));
       let sc = 0;
       if (avoidDirX !== null && avoidDirY !== null) {
         // 严避活跃英雄朝向箭标方向（背向箭头得分最高）
@@ -3914,16 +4062,20 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       if (px < 112 && py > H - 46) sc -= 120; // 避让左下比例尺
       if (px > W - 64 && py > H - 64) sc -= 120; // 避让右下罗盘玫瑰
       for (let vi = 0; vi < atlasOceanVignettes.length; vi++) {
-        if (Math.hypot(px - atlasOceanVignettes[vi].x, py - atlasOceanVignettes[vi].y) < 24) sc -= 120;
+        if (Math.hypot(px - atlasOceanVignettes[vi].x, py - atlasOceanVignettes[vi].y) < 26) sc -= 120;
       }
       for (let pi = 0; pi < atlasHeroIndexPips.length; pi++) {
         const ep = atlasHeroIndexPips[pi];
-        if (Math.hypot(px - (ep.x + ep.w * 0.5), py - (ep.y + ep.h * 0.5)) < rPip * 2.4) sc -= 90;
+        if (Math.hypot(px - (ep.x + ep.w * 0.5), py - (ep.y + ep.h * 0.5)) < rPip * 2.5) sc -= 120;
+      }
+      for (let ri = 0; ri < atlasHeroRestBadges.length; ri++) {
+        if (boxOverlapAny(px - rPip, py - rPip, rPip * 2, rPip * 2, atlasHeroRestBadges[ri], 2)) sc -= 120;
       }
       if (sc > bestScore) { bestScore = sc; bestPt = { x: px05(px), y: px05(py) }; }
     }
     if (!bestPt) return;
     c.save();
+    if (isPartialFog) clipExploredAndWater(0);
     c.fillStyle = 'rgba(8, 10, 14, 0.72)';
     c.beginPath(); c.arc(bestPt.x + 0.6, bestPt.y + 0.8, rPip + 0.5, 0, Math.PI * 2); c.fill();
     c.fillStyle = isActive ? fp.heroPipActiveBg : fp.heroPipAltBg;
@@ -3949,6 +4101,53 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     atlasHeroIndexPipsDrawn = true;
     heroAvoidPts.push({ x: bestPt.x, y: bestPt.y, rx: rPip + 7, ry: rPip + 7, w: 85 });
   };
+  const drawHeroRestBadge = (hx0, hy0, offDist) => {
+    const bw = 15, bh = 10;
+    const dirs = [[-0.85, -0.68], [0.85, 0.68], [-0.85, 0.68], [0.85, -0.68]];
+    let best = null, bestSc = -1e9;
+    for (const [ux, uy] of dirs) {
+      const cx0 = Math.max(24 + bw * 0.5, Math.min(W - 24 - bw * 0.5, hx0 + ux * offDist));
+      const cy0 = Math.max(24 + bh * 0.5, Math.min(H - 24 - bh * 0.5, hy0 + uy * offDist));
+      const bx = Math.round(cx0 - bw * 0.5), by = Math.round(cy0 - bh * 0.5);
+      let sc = 0;
+      if (boxOverlapAny(bx, by, bw, bh, atlasTitleCartoucheRect, 3)) sc -= 140;
+      if (boxOverlapAny(bx, by, bw, bh, atlasObeliskCartoucheRect, 3)) sc -= 140;
+      if (bx < 114 && by + bh > H - 46) sc -= 140;
+      if (bx + bw > W - 64 && by + bh > H - 64) sc -= 140;
+      if (isPartialFog) {
+        const btx = Math.floor(cx0 / sx), bty = Math.floor(cy0 / sy);
+        if (isLand(btx, bty) && !(exp[btx] && exp[btx][bty])) sc -= 120;
+      }
+      for (let vi = 0; vi < atlasOceanVignettes.length; vi++) {
+        const vBox = { x: atlasOceanVignettes[vi].x - 16, y: atlasOceanVignettes[vi].y - 14, w: 32, h: 28 };
+        if (boxOverlapAny(bx, by, bw, bh, vBox, 2)) sc -= 140;
+      }
+      for (let pi = 0; pi < atlasHeroIndexPips.length; pi++) {
+        if (boxOverlapAny(bx, by, bw, bh, atlasHeroIndexPips[pi], 2)) sc -= 150;
+      }
+      for (let ri = 0; ri < atlasHeroRestBadges.length; ri++) {
+        if (boxOverlapAny(bx, by, bw, bh, atlasHeroRestBadges[ri], 2)) sc -= 140;
+      }
+      if (sc > bestSc) { bestSc = sc; best = { x: bx, y: by, w: bw, h: bh, cx: px05(bx + bw * 0.5), cy: px05(by + bh * 0.5) }; }
+    }
+    if (!best) return;
+    c.save();
+    if (isPartialFog) clipExploredAndWater(0);
+    drawRoundedRectPath(c, best.x + 0.5, best.y + 0.5, bw - 1, bh - 1, 3.2);
+    c.fillStyle = 'rgba(20, 15, 8, 0.88)';
+    c.fill();
+    c.strokeStyle = atlasCbModeActive ? '#F0E442' : '#fbbf24';
+    c.lineWidth = 0.95;
+    c.stroke();
+    c.font = '700 6.5px Georgia, "Times New Roman", serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = atlasCbModeActive ? '#FEF9C3' : '#fde68a';
+    c.fillText('Zz', best.cx, best.cy + 0.3);
+    c.restore();
+    atlasHeroRestBadges.push({ x: best.x, y: best.y, w: best.w, h: best.h });
+    heroAvoidPts.push({ x: best.cx, y: best.cy, rx: bw * 0.5 + 6, ry: bh * 0.5 + 6, w: 80 });
+  };
   for (let hi = 0; hi < allHeroes.length; hi++) {
     const ph = allHeroes[hi];
     if (!ph || ph === world.hero) continue;
@@ -3956,29 +4155,34 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     secondaryHeroCount++;
     const px = (ph.x + 0.5) * sx, py = (ph.y + 0.5) * sy;
     const rSec = Math.max(3.5, s * 0.42);
-    const phSleeping = !!(ph.sleeping || ph._sleeping);
+    const phResting = getHeroVisualState(ph, world) === 'resting';
+    if (phResting) restingHeroCount++; else readyHeroCount++;
     c.save();
-    if (phSleeping) {
-      c.strokeStyle = atlasCbModeActive ? 'rgba(230, 159, 0, 0.88)' : 'rgba(245, 158, 11, 0.86)';
+    if (isPartialFog) clipExploredAndWater(0);
+    if (phResting) {
+      c.strokeStyle = atlasCbModeActive ? 'rgba(230, 159, 0, 0.90)' : 'rgba(245, 158, 11, 0.86)';
       c.lineWidth = 1.15;
       c.setLineDash([2.2, 1.8]);
-      c.beginPath(); c.arc(px, py, rSec * 1.55, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.arc(px, py, rSec * 1.56, 0, Math.PI * 2); c.stroke();
       c.setLineDash([]);
     } else {
-      c.strokeStyle = `rgba(${fp.heroSecHaloRgb}, 0.84)`;
-      c.lineWidth = 1.1;
-      c.beginPath(); c.arc(px, py, rSec * 1.52, 0, Math.PI * 2); c.stroke();
+      c.strokeStyle = `rgba(${fp.heroSecHaloRgb}, 0.86)`;
+      c.lineWidth = 1.15;
+      c.beginPath(); c.arc(px, py, rSec * 1.55, 0, Math.PI * 2); c.stroke();
     }
     drawDiamond(c, px, py, rSec);
-    c.fillStyle = phSleeping ? '#fef3c7' : '#e2e8f0';
+    c.fillStyle = phResting ? '#e7dec8' : '#e2e8f0';
     c.fill();
-    c.strokeStyle = phSleeping ? (atlasCbModeActive ? '#E69F00' : '#f59e0b') : fp.heroSecRim;
+    c.strokeStyle = phResting ? (atlasCbModeActive ? '#E69F00' : '#f59e0b') : fp.heroSecRim;
     c.lineWidth = 1.15;
     c.stroke();
     c.restore();
     heroAvoidPts.push({ x: px, y: py, rx: 16, ry: 14, w: 75 });
     if (showMultiHeroPips) {
       drawHeroIndexPip(px, py, hi + 1, false, Math.max(10.5, rSec * 2.15), null, null);
+    }
+    if (phResting && Math.min(W, H) >= 260) {
+      drawHeroRestBadge(px, py, Math.max(13.5, rSec * 2.65));
     }
   }
   let atlasHeroChevronDrawn = false;
@@ -3988,7 +4192,30 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     const hx = (world.hero.x + 0.5) * sx, hy = (world.hero.y + 0.5) * sy;
     const rAct = Math.max(4.0, s * 0.48);
     let actDx = null, actDy = null;
+    // Wave 69：展开战略沙盘 (>=260px) 活跃主英雄轻柔斥候视野外环（严守内框与已探索迷雾裁切，unexplLeakPx === 0）
+    if (Math.min(W, H) >= 260) {
+      const rVis = Math.max(26, Math.min(68, s * 4.8));
+      c.save();
+      c.beginPath();
+      c.rect(11, 11, W - 22, H - 22);
+      c.clip();
+      if (isPartialFog) clipExploredAndWater(11);
+      const vg = c.createRadialGradient(hx, hy, rAct * 1.4, hx, hy, rVis);
+      vg.addColorStop(0, `rgba(${fp.playerRingRgb}, ${atlasCbModeActive ? 0.14 : 0.10})`);
+      vg.addColorStop(0.75, `rgba(${fp.playerRingRgb}, 0.04)`);
+      vg.addColorStop(1, `rgba(${fp.playerRingRgb}, 0)`);
+      c.fillStyle = vg;
+      c.beginPath(); c.arc(hx, hy, rVis, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = `rgba(${fp.playerRingRgb}, ${atlasCbModeActive ? 0.56 : 0.40})`;
+      c.lineWidth = 1.0;
+      c.setLineDash([4.2, 3.6]);
+      c.beginPath(); c.arc(px05(hx), px05(hy), px05(rVis), 0, Math.PI * 2); c.stroke();
+      c.setLineDash([]);
+      c.restore();
+      atlasActiveVisionRingDrawn = true;
+    }
     c.save();
+    if (isPartialFog) clipExploredAndWater(0);
     c.strokeStyle = `rgba(${fp.routeWalkRgb}, 0.48)`;
     c.lineWidth = 1.15;
     c.beginPath(); c.arc(hx, hy, rAct * 2.05, 0, Math.PI * 2); c.stroke();
@@ -4295,14 +4522,17 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         if (nx * toCenterX + ny * toCenterY < 0) { nx = -nx; ny = -ny; }
         const bow = Math.min(64, Math.max(22, dist * 0.24));
         const cxCtrl = mx + nx * bow, cyCtrl = my + ny * bow;
-        // 1) 柔和紫金奥术地脉光晕带
+        // 1) 柔和紫金/Okabe-Ito 奥术地脉光晕带（cb-mode 切换为 #CC79A7 / #F0E442 / #56B4E9 与敌军 #D55E00 零混色）
+        const portalMain = atlasCbModeActive ? '#CC79A7' : '#c084fc';
+        const portalMid = atlasCbModeActive ? '#F0E442' : '#f5d070';
+        const portalCore = atlasCbModeActive ? '#56B4E9' : '#67e8f9';
         const grad = c.createLinearGradient(ax, ay, bx, by);
-        grad.addColorStop(0, '#c084fc');
-        grad.addColorStop(0.28, '#f5d070');
-        grad.addColorStop(0.5, '#67e8f9');
-        grad.addColorStop(0.72, '#f5d070');
-        grad.addColorStop(1, '#c084fc');
-        c.strokeStyle = 'rgba(168, 85, 247, 0.24)';
+        grad.addColorStop(0, portalMain);
+        grad.addColorStop(0.28, portalMid);
+        grad.addColorStop(0.5, portalCore);
+        grad.addColorStop(0.72, portalMid);
+        grad.addColorStop(1, portalMain);
+        c.strokeStyle = atlasCbModeActive ? 'rgba(204, 121, 167, 0.30)' : 'rgba(168, 85, 247, 0.24)';
         c.lineWidth = 4.6;
         c.beginPath();
         c.moveTo(ax, ay);
@@ -4332,14 +4562,14 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
           const [qx, qy] = evalArc(tBead);
           c.fillStyle = 'rgba(14, 10, 28, 0.80)';
           c.beginPath(); c.arc(qx, qy, 2.2, 0, Math.PI * 2); c.fill();
-          c.fillStyle = '#fef08a';
+          c.fillStyle = portalMid;
           c.beginPath(); c.arc(qx, qy, 1.35, 0, Math.PI * 2); c.fill();
         }
         const [midArcX, midArcY] = evalArc(0.5);
         drawStar4(c, midArcX, midArcY, 4.6, 1.65);
         c.fillStyle = '#fef9c3';
         c.fill();
-        c.strokeStyle = '#c084fc';
+        c.strokeStyle = portalMain;
         c.lineWidth = 0.9;
         c.stroke();
         for (const [px, py] of [[ax, ay], [bx, by]]) {
@@ -4347,13 +4577,13 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
           c.strokeStyle = 'rgba(14, 10, 28, 0.76)';
           c.lineWidth = 2.6;
           c.beginPath(); c.arc(px, py, rRing, 0, Math.PI * 2); c.stroke();
-          c.strokeStyle = '#c084fc';
+          c.strokeStyle = portalMain;
           c.lineWidth = 1.35;
           c.beginPath(); c.arc(px, py, rRing, 0, Math.PI * 2); c.stroke();
-          c.strokeStyle = 'rgba(245, 208, 112, 0.82)';
+          c.strokeStyle = atlasCbModeActive ? 'rgba(240, 228, 66, 0.88)' : 'rgba(245, 208, 112, 0.82)';
           c.lineWidth = 0.7;
           c.beginPath(); c.arc(px, py, rRing * 0.68, 0, Math.PI * 2); c.stroke();
-          c.fillStyle = '#67e8f9';
+          c.fillStyle = portalCore;
           c.beginPath(); c.arc(px, py, Math.max(2.0, s * 0.19), 0, Math.PI * 2); c.fill();
         }
         portalLinkArcsDrawn++;
@@ -4362,10 +4592,29 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       c.restore();
     }
   }
-  // 6) Wave 18/24/49：金墨行军虚线轨迹 + 多日行军分日金标节点 + 展开态终点鎏金星芒罗盘环 (>=260px) + 中世纪战旗信标（严格止于迷雾边界）
-  const rawTrail = (Array.isArray(opts.pathSteps) && opts.pathSteps.length)
-    ? opts.pathSteps
-    : ((world._activeWalkSteps && world._activeWalkSteps.length) ? world._activeWalkSteps : world._previewPathSteps);
+  // 6) Wave 18/24/49/69：金墨行军虚线轨迹（无缝支持跨日 queuedGoal 远征自动 A* 展开）+ 分日宿营金标节点 (Day 1/2/3+) + 展开态终点鎏金星芒罗盘环 (>=260px) + 中世纪战旗信标（全层严格裁切于已探索地形，unexplLeakPx === 0）
+  let atlasRouteSource = 'none';
+  let atlasQueuedGoalDrawn = false;
+  let rawTrail = null;
+  if (Array.isArray(opts.pathSteps) && opts.pathSteps.length) {
+    rawTrail = opts.pathSteps;
+    atlasRouteSource = 'path';
+  } else if (world._activeWalkSteps && world._activeWalkSteps.length) {
+    rawTrail = world._activeWalkSteps;
+    atlasRouteSource = 'walk';
+  } else if (world._previewPathSteps && world._previewPathSteps.length) {
+    rawTrail = world._previewPathSteps;
+    atlasRouteSource = 'preview';
+  } else if (world.hero && opts.showPath !== false) {
+    const qg = opts.queuedGoal || world.hero.queuedGoal;
+    if (qg && (qg.x !== world.hero.x || qg.y !== world.hero.y)) {
+      const qResolved = resolveQueuedGoalSteps(world, world.hero, qg);
+      if (qResolved && qResolved.length) {
+        rawTrail = qResolved;
+        atlasRouteSource = 'queuedGoal';
+      }
+    }
+  }
   let routeFlagDrawn = false;
   let atlasPathSteps = 0;
   let atlasPathDays = 0;
@@ -4380,6 +4629,7 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       tPts.push({ x: (st.x + 0.5) * sx, y: (st.y + 0.5) * sy });
     }
     if (tPts.length >= 2) {
+      if (atlasRouteSource === 'queuedGoal') atlasQueuedGoalDrawn = true;
       atlasPathSteps = explSteps.length;
       const remMp = Math.max(0, world.hero.movePoints ?? 10);
       const dayMp = Math.max(1, world.hero.moveMax ?? 15);
@@ -4388,9 +4638,10 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       atlasPathDays = totalPathCost <= remMp + 0.001
         ? 1
         : (1 + Math.ceil((totalPathCost - remMp - 0.001) / dayMp));
-      const intentHex = opts.pathIntent === 'combat' ? 0xef4444 : world._previewPathIntent;
+      const intentHex = opts.pathIntent === 'combat' ? 0xef4444 : (atlasRouteSource === 'queuedGoal' ? null : world._previewPathIntent);
       const flagCol = intentHex === 0xef4444 ? fp.routeCombat : fp.routeWalk;
       c.save();
+      if (isPartialFog) clipExploredAndWater(0);
       c.lineCap = 'round'; c.lineJoin = 'round';
       c.setLineDash([4.5, 3.2]);
       c.strokeStyle = 'rgba(14, 10, 6, 0.72)';
@@ -4406,35 +4657,27 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       for (let i = 1; i < tPts.length; i++) c.lineTo(tPts[i].x, tPts[i].y);
       c.stroke();
       c.setLineDash([]);
-      // Wave 24：仅在展开大沙盘 (>=260px) 沿跨日行军路径绘制 Day-1 / Day-2 宿营金标里程点
+      // Wave 24/69：在展开大沙盘 (>=260px) 沿跨日行军/远征路径绘制 Day-1 / Day-2 / Day-3+ 分日宿营金标里程点（同步 cb-mode，严守迷雾裁切）
       if (Math.min(W, H) >= 260 && explSteps.length >= 2) {
-        let accMp = 0;
-        let nextBreak = remMp;
-        let dayIdx = 1;
-        for (let si = 0; si < explSteps.length - 1; si++) {
-          const stCost = explSteps[si].cost ?? 1;
-          accMp += stCost;
-          const nextCost = explSteps[si + 1].cost ?? 1;
-          if (accMp <= nextBreak + 0.001 && accMp + nextCost > nextBreak + 0.001) {
-            const wp = tPts[si + 1];
-            dayWaypoints.push({ x: wp.x, y: wp.y, day: dayIdx });
-            dayIdx++;
-            nextBreak += dayMp;
-          } else if (accMp > nextBreak + 0.001) {
-            // 若起点已耗尽当日移动力，向后推算下一日宿营界
-            while (accMp > nextBreak + 0.001) { nextBreak += dayMp; dayIdx++; }
-          }
+        const dBreaks = computeDayBreakIndices(explSteps, remMp, dayMp);
+        for (let bi = 0; bi < dBreaks.length; bi++) {
+          const wp = tPts[dBreaks[bi].stepIdx + 1];
+          if (wp) dayWaypoints.push({ x: wp.x, y: wp.y, day: dBreaks[bi].day });
         }
         const wpR = Math.max(4.8, s * 0.46);
         for (const wp of dayWaypoints) {
-          c.fillStyle = 'rgba(14, 10, 6, 0.86)';
+          const wpFill = wp.day === 1
+            ? fp.routeWalk
+            : (wp.day === 2 ? (atlasCbModeActive ? '#56B4E9' : '#fbbf24') : (atlasCbModeActive ? '#CC79A7' : '#fb923c'));
+          const wpTxt = (atlasCbModeActive && wp.day >= 3) ? '#fffbeb' : '#1c1408';
+          c.fillStyle = 'rgba(14, 10, 6, 0.88)';
           c.beginPath(); c.arc(wp.x, wp.y, wpR + 1.4, 0, Math.PI * 2); c.fill();
-          c.fillStyle = wp.day === 1 ? '#fde047' : '#fbbf24';
+          c.fillStyle = wpFill;
           c.beginPath(); c.arc(wp.x, wp.y, wpR, 0, Math.PI * 2); c.fill();
           c.strokeStyle = '#fffbeb';
           c.lineWidth = 0.95;
           c.stroke();
-          c.fillStyle = '#1c1408';
+          c.fillStyle = wpTxt;
           c.font = `bold ${Math.round(Math.max(7.5, wpR * 1.35))}px Georgia, serif`;
           c.textAlign = 'center';
           c.textBaseline = 'middle';
@@ -4770,6 +5013,9 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
           for (let hi = 0; hi < atlasHeroIndexPips.length; hi++) {
             const hp = atlasHeroIndexPips[hi];
             if (Math.hypot(cx0 - (hp.x + hp.w * 0.5), cy0 - (hp.y + hp.h * 0.5)) < rNum + 7.5) sc -= 140;
+          }
+          for (let ri = 0; ri < atlasHeroRestBadges.length; ri++) {
+            if (boxOverlapAny(cx0 - rNum, cy0 - rNum, rNum * 2, rNum * 2, atlasHeroRestBadges[ri], 2)) sc -= 140;
           }
           for (const ep of atlasBookmarkIndexPips) {
             if (Math.hypot(cx0 - (ep.x + ep.w * 0.5), cy0 - (ep.y + ep.h * 0.5)) < rNum * 2.3) sc -= 90;
@@ -5861,9 +6107,12 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     oceanGalleons: atlasOceanVignettes.map(v => ({ x: v.x - 16, y: v.y - 14, w: 32, h: 28 })),
     frontierCrossings: atlasFrontierCrossings.map(fc => ({ x: fc.x - 4, y: fc.y - 4, w: 8, h: 8 })),
     heroIndexPips: atlasHeroIndexPips,
+    heroRestBadges: atlasHeroRestBadges,
     bookmarkIndexPips: atlasBookmarkIndexPips,
     gridIndexPlaques,
   } : null;
+  const atlasHeroStates = { active: activeHeroDrawn ? 1 : 0, ready: readyHeroCount, resting: restingHeroCount };
+  const atlasRestingBadgeCount = atlasHeroRestBadges.length;
   const atlasDpr = dpr;
   const atlasAutoDprReady = true;
   const atlasHitTestExact = true;
@@ -5881,5 +6130,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     destStarRing: atlasPathDestStarDrawn,
   };
   c.restore();
-  return { width: W, height: H, atlasDpr, atlasAutoDprReady, atlasHitTestExact, atlasLangActive, atlasHotToggleReady, retinaCrispSynced, atlasPartialFogClipped, subPixelSnapped: true, compactMinimapPolished, atlasCbModeSynced, atlasCbModeActive, atlasInteractiveCbSynced, atlasInteractiveCbLayers, atlasChromeHarmonyLocked, atlasChromeLayerCount, atlasDoubleFiligreePolish, atlasMountainPeaksDrawn, atlasMountainPeakCount, atlasWoodlandTuftsDrawn, atlasWoodlandTuftCount, atlasSeaLanesDrawn, atlasSeaLaneCount, atlasHarborAnchorCount, atlasRhumbLinesDrawn, atlasRhumbLineRays, atlasCoastContoursDrawn, atlasCoastContourEdges, atlasMinePennantsDrawn, atlasMinePennantCounts, atlasCompassBezelDrawn, atlasRoadMilestonesDrawn, atlasRoadMilestoneCount, atlasPortalLinkDrawn, atlasBorderTicksDrawn, atlasParchmentVignetteDrawn, atlasSeaWaveletsDrawn, atlasSeaWaveletCount, atlasLighthouseFanDrawn, atlasLighthouseFanCount, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasBookmarkIndexPipsDrawn, atlasBookmarkIndexPipCount: atlasBookmarkIndexPips.length, atlasBookmarkIndexPips, atlasDiscoveredCounts, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasActiveFilter, atlasFilterHighlightCount, atlasFilterHighlightPoints, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, atlasPathSteps, atlasPathDays, atlasPathDestStarDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, atlasCompassBearingSynced, atlasCompassBearingYaw, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, atlasDpr, atlasAutoDprReady, atlasHitTestExact, atlasLangActive, atlasHotToggleReady, retinaCrispSynced, atlasPartialFogClipped, subPixelSnapped: true, compactMinimapPolished, atlasCbModeSynced, atlasCbModeActive, atlasInteractiveCbSynced, atlasInteractiveCbLayers, atlasChromeHarmonyLocked, atlasChromeLayerCount, atlasDoubleFiligreePolish, atlasMountainPeaksDrawn, atlasMountainPeakCount, atlasWoodlandTuftsDrawn, atlasWoodlandTuftCount, atlasSeaLanesDrawn, atlasSeaLaneCount, atlasHarborAnchorCount, atlasRhumbLinesDrawn, atlasRhumbLineRays, atlasCoastContoursDrawn, atlasCoastContourEdges, atlasMinePennantsDrawn, atlasMinePennantCounts, atlasCompassBezelDrawn, atlasRoadMilestonesDrawn, atlasRoadMilestoneCount, atlasPortalLinkDrawn, atlasBorderTicksDrawn, atlasParchmentVignetteDrawn, atlasSeaWaveletsDrawn, atlasSeaWaveletCount, atlasLighthouseFanDrawn, atlasLighthouseFanCount, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasHeroStates, atlasActiveVisionRingDrawn, atlasRestingBadgeCount, atlasHeroRestBadges, atlasRouteSource, atlasQueuedGoalDrawn, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasBookmarkIndexPipsDrawn, atlasBookmarkIndexPipCount: atlasBookmarkIndexPips.length, atlasBookmarkIndexPips, atlasDiscoveredCounts, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasActiveFilter, atlasFilterHighlightCount, atlasFilterHighlightPoints, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, atlasPathSteps, atlasPathDays, atlasPathDestStarDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, atlasCompassBearingSynced, atlasCompassBearingYaw, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
