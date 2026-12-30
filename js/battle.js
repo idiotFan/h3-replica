@@ -4,7 +4,7 @@ import { UNITS, BATTLE, SPELLS } from './config.js';
 import { DIFF, damageCoef } from './difficulty.js';
 import { hexToWorld, hexNeighbors, hexDistance, Tweens, easeLinear, easeOut, rand, randInt, clamp, sfx, disposeObject3D, tiltNode } from './utils.js';
 import { createUnit, createHero, makeObstacle, makeTree } from './assets/factory.js';
-import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel, makeBattleBannerStandard, makeBattleBrazierModel, makeSiegeBarbicanTowerModel, makeHeroDaisModel, makeSiegeGateArchModel, makeSiegeWallSegmentModel, makeSiegeFortressKeepModel, makeTournamentPavilionModel, makeForestRuneMonolithModel, makeDesertTempleColonnadeModel, makeDragonThroneArchModel, makeSiegePaviseShieldModel, makeBattleRuneCrystalModel, makeDistantCitadelBackdropModel, makeArenaPillarModel } from './models.js';
+import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel, makeBattleBannerStandard, makeBattleBrazierModel, makeSiegeBarbicanTowerModel, makeHeroDaisModel, makeSiegeGateArchModel, makeSiegeWallSegmentModel, makeSiegeFortressKeepModel, makeTournamentPavilionModel, makeForestRuneMonolithModel, makeDesertTempleColonnadeModel, makeDragonThroneArchModel, makeSiegePaviseShieldModel, makeBattleRuneCrystalModel, makeDistantCitadelBackdropModel, makeArenaPillarModel, makeBattleObstacleModel } from './models.js';
 import { playRigAnim, setRigBaseLoop, updateRigAnim } from './assets/rigging.js';
 import { makeDetailTexture, makeCloudSprite, makeSoftParticleTexture, makeHexTileTexture, makeBattleDecalTexture, makeNaturalRockTexture } from './textures.js';
 import { makeAtmosphereSkyMaterial, makeLavaMaterial, makeGrailBeamMaterial, makeMoatWaterMaterial } from './shaders.js';
@@ -67,6 +67,10 @@ function prewarmBattleLandmarkGeos() {
     () => makeDistantCitadelBackdropModel(),
     () => makeArenaPillarModel(false),
     () => makeArenaPillarModel(true),
+    () => makeBattleObstacleModel('grass'),
+    () => makeBattleObstacleModel('forest'),
+    () => makeBattleObstacleModel('waste'),
+    () => makeBattleObstacleModel('dragon'),
   ];
   for (const fn of builders) {
     try { const tmp = fn(); disposeObject3D(tmp); } catch (e) {}
@@ -840,122 +844,19 @@ export class Battle {
     }
   }
 
-  /** 四大生态专属 3D 战术障碍物（草原自然花岗岩苔石 / 森林风化橡木倒木与暖光蘑菇 / 荒漠风化神庙断柱 / 火山黑曜石裂纹尖晶） */
+  /** 四大生态博物馆级共享几何 3D 战术障碍物（草原苔石界碑与野花 / 森林倒木与暖光蘑菇 / 荒漠太阳神庙残碑 / 火山熔岩裂隙黑曜岩） */
   _makeBiomeObstacle() {
-    if (this.theme.lava || this.themeKey === 'dragon') return this._makeObsidianObstacle();
-    const g = new THREE.Group();
-    if (this.themeKey === 'forest') {
-      // 森林风化橡木倒木（暖褐树皮 + 浅色木芯断切面 + 断枝岔节 + 柔和苔藓与暖玉林间菇）
-      const woodMat = new THREE.MeshStandardMaterial({ map: getWoodTexture(), color: 0xb88b5a, roughness: 0.88, envMapIntensity: 0.36 });
-      const endGrainMat = new THREE.MeshStandardMaterial({ color: 0xd8be94, roughness: 0.90, envMapIntensity: 0.34 });
-      const mossMat = new THREE.MeshStandardMaterial({ color: 0x45823d, roughness: 0.92, envMapIntensity: 0.32 });
-      const yaw = rand(-1.45, 1.45);
-      const logGrp = new THREE.Group();
-      logGrp.rotation.y = yaw;
-      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.31, 1.42, 9), woodMat);
-      log.rotation.z = Math.PI / 2;
-      log.position.set(0, 0.25, 0);
-      log.castShadow = true;
-      logGrp.add(log);
-      for (const [ex, er] of [[-0.715, 0.22], [0.715, 0.28]]) {
-        const cut = new THREE.Mesh(new THREE.CircleGeometry(er, 9), endGrainMat);
-        cut.rotation.y = ex < 0 ? -Math.PI / 2 : Math.PI / 2;
-        cut.position.set(ex, 0.25, 0);
-        logGrp.add(cut);
-      }
-      // 断枝岔节增强自然有机轮廓
-      const stub = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.11, 0.36, 6), woodMat);
-      stub.position.set(0.22, 0.44, 0.16); stub.rotation.set(0.55, 0.2, -0.45); logGrp.add(stub);
-      const moss1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), mossMat);
-      moss1.scale.set(1.5, 0.36, 0.95); moss1.position.set(-0.18, 0.46, 0.04); logGrp.add(moss1);
-      const moss2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16, 0), mossMat);
-      moss2.scale.set(1.2, 0.34, 0.85); moss2.position.set(0.30, 0.42, -0.06); logGrp.add(moss2);
-      const stemMat = new THREE.MeshStandardMaterial({ color: 0xe6dac4, roughness: 0.85 });
-      const capMat = new THREE.MeshStandardMaterial({ color: 0xf4c878, emissive: 0xd98a2b, emissiveIntensity: 0.42, roughness: 0.65 });
-      for (let i = 0; i < 3; i++) {
-        const sx = -0.32 + i * 0.26, sz = (i % 2 ? 0.16 : -0.14);
-        const st = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.038, 0.16, 5), stemMat);
-        st.position.set(sx, 0.50, sz); logGrp.add(st);
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.085, 7), capMat);
-        cap.position.set(sx, 0.60, sz); logGrp.add(cap);
-      }
-      g.add(logGrp);
-      return g;
-    }
-    if (this.themeKey === 'waste') {
-      // 荒漠风化神庙断柱 + 倾斜石碑（复用共享自然岩贴图，零额外显存）
-      const sandMat = new THREE.MeshStandardMaterial({ map: makeNaturalRockTexture('#8e948c', '#545b54'), color: 0xe5cca0, roughness: 0.90, envMapIntensity: 0.38 });
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.24, 0.92), sandMat);
-      base.position.y = 0.12; base.castShadow = true; g.add(base);
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.34, 1.18, 8), sandMat);
-      col.position.set(-0.08, 0.78, -0.04); col.rotation.z = 0.09; col.castShadow = true; g.add(col);
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.22, 0.42), sandMat);
-      slab.position.set(0.32, 0.28, 0.22); slab.rotation.set(0.2, 0.4, -0.35); slab.castShadow = true; g.add(slab);
-      return g;
-    }
-    // 草原：自然花岗岩风化苔石簇（绝无砌砖线！）+ 精致野花
-    const rockMat = new THREE.MeshStandardMaterial({
-      map: makeNaturalRockTexture('#8e948c', '#545b54'),
-      color: 0xffffff, roughness: 0.92, metalness: 0.03, envMapIntensity: 0.36,
-    });
-    const mossMat = new THREE.MeshStandardMaterial({ color: 0x4b873e, roughness: 0.92, envMapIntensity: 0.30 });
-    const r1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.56, 0), rockMat);
-    r1.scale.set(1.16, 0.84, 0.94); r1.position.set(-0.06, 0.40, 0); r1.rotation.set(0.3, rand(0, 3), 0.1); r1.castShadow = true; g.add(r1);
-    const r2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.36, 0), rockMat);
-    r2.scale.set(1.1, 0.78, 0.95); r2.position.set(0.38, 0.24, 0.22); r2.rotation.set(0.6, rand(0, 3), 0.2); r2.castShadow = true; g.add(r2);
-    const r3 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), rockMat);
-    r3.position.set(-0.42, 0.18, 0.26); r3.rotation.set(0.2, rand(0, 3), 0.5); g.add(r3);
-    const moss1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), mossMat);
-    moss1.scale.set(1.2, 0.28, 0.95); moss1.position.set(-0.10, 0.76, 0.02); g.add(moss1);
-    const moss2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18, 0), mossMat);
-    moss2.scale.set(1.1, 0.26, 0.9); moss2.position.set(0.34, 0.46, 0.20); g.add(moss2);
-    const flowerCols = [0xe8cf5a, 0xe8e0c4, 0xd48ad8];
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + 0.4;
-      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.068, 5, 4), new THREE.MeshStandardMaterial({ color: flowerCols[i % flowerCols.length], roughness: 0.85, envMapIntensity: 0.25 }));
-      fl.position.set(Math.cos(a) * 0.54, 0.14, Math.sin(a) * 0.48);
-      g.add(fl);
-    }
-    return g;
+    const biome = (this.theme.lava || this.themeKey === 'dragon') ? 'dragon'
+      : (this.themeKey === 'forest' ? 'forest' : (this.themeKey === 'waste' ? 'waste' : 'grass'));
+    const ob = makeBattleObstacleModel(biome);
+    ob.rotation.y = rand(0, Math.PI * 2);
+    return ob;
   }
 
   _makeObsidianObstacle() {
-    const g = new THREE.Group();
-    const rockTex = makeNaturalRockTexture('#8e948c', '#545b54');
-    const m = new THREE.MeshStandardMaterial({
-      map: rockTex, color: 0x624a56, roughness: 0.84, metalness: 0.18,
-      emissive: 0x3b1208, emissiveIntensity: 0.34, envMapIntensity: 0.42,
-    });
-    const darkRock = new THREE.MeshStandardMaterial({
-      map: rockTex, color: 0x48353f, roughness: 0.78, metalness: 0.26,
-      emissive: 0x280c06, emissiveIntensity: 0.26, envMapIntensity: 0.44,
-    });
-    const fissureMat = new THREE.MeshStandardMaterial({
-      color: 0xff7020, emissive: 0xff4e0a, emissiveIntensity: 1.35, roughness: 0.3,
-    });
-    // 不规则阶梯黑曜石岩座 + 交错斜棱玄武岩晶簇
-    const base = new THREE.Mesh(new THREE.DodecahedronGeometry(0.60, 0), darkRock);
-    base.scale.set(1.18, 0.34, 1.04);
-    base.position.y = 0.15; base.rotation.y = rand(0, 3); base.castShadow = true; base.receiveShadow = true; g.add(base);
-    const s1 = new THREE.Mesh(new THREE.ConeGeometry(0.36, 1.48, 5), m);
-    s1.scale.set(1.05, 1.0, 0.78);
-    s1.position.set(-0.06, 0.80, -0.02); s1.rotation.set(0.08, rand(0, 3), -0.11); s1.castShadow = true; g.add(s1);
-    const s2 = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.02, 5), darkRock);
-    s2.position.set(0.36, 0.54, 0.16); s2.rotation.set(0.16, 0.9, -0.34); s2.castShadow = true; g.add(s2);
-    const s3 = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.84, 5), m);
-    s3.position.set(-0.34, 0.46, 0.12); s3.rotation.set(-0.14, 1.9, 0.32); s3.castShadow = true; g.add(s3);
-    const s4 = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.64, 5), darkRock);
-    s4.position.set(0.08, 0.38, -0.34); s4.rotation.set(-0.30, 0.4, 0.14); s4.castShadow = true; g.add(s4);
-    // 单道斜贯岩体的狭长熔岩裂隙脉纹（彻底消除对称双亮点像"眼睛"的违和感！）
-    const vein1 = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.62, 0.08), fissureMat);
-    vein1.position.set(0.10, 0.44, 0.22);
-    vein1.rotation.set(0.18, 0.35, -0.38);
-    g.add(vein1);
-    const vein2 = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.36, 0.07), fissureMat);
-    vein2.position.set(-0.18, 0.28, 0.26);
-    vein2.rotation.set(0.24, -0.4, 0.52);
-    g.add(vein2);
-    return g;
+    const ob = makeBattleObstacleModel('dragon');
+    ob.rotation.y = rand(0, Math.PI * 2);
+    return ob;
   }
 
   /** 攻城战专属：博物馆级可摧毁城墙（第 9 列）+ 哥特要塞主堡 + 双瓮城箭塔 + 112组件投石车 */
