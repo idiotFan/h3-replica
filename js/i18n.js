@@ -61,7 +61,7 @@ const DICT = {
   'bat.threat':     { zh: '威胁(T)', en: 'Threat(T)' },
   'hero.report':    { zh: '📊 战报', en: '📊 Reports' },
   'hero.sleep':     { zh: '💤 休整', en: '💤 Sleep' },
-  'photo.exit':     { zh: '📷 纯净摄影模式 · 按 P / ESC 或点击此处恢复界面', en: '📷 Photo Mode · Press P / ESC or Click to Restore HUD' },
+  'photo.exit':     { zh: '📷 摄影模式 · 按 P / ESC 退出', en: '📷 Photo Mode · Press P / ESC to exit' },
   'adv.title':      { zh: '冒险法术 · 大地图战略魔典', en: 'Adventure Magic · World Map Grimoire' },
   'set.sfxTest':    { zh: '🔊 试听', en: '🔊 Test' },
   'set.export':     { zh: '导出 JSON', en: 'Export JSON' },
@@ -536,6 +536,11 @@ const DICT = {
   'cdx.sf.earth_holy':    { zh: '土系 / 圣光', en: 'Earth / Holy' },
   'cdx.sf.adventure':     { zh: '冒险魔法', en: 'Adventure' },
   'cdx.empty':            { zh: '未检索到匹配的图鉴条目，请尝试其他关键词', en: 'No matching codex entries found — try another keyword' },
+
+  // 第二十六轮 Wave 24 沙盘城堡/矿场归属徽章、全模式 EN 终极零汉字清扫与摄影模式静谧提示
+  'wm.own.player':        { zh: '👑 我方', en: '👑 Allied' },
+  'wm.own.enemy':         { zh: '☠ 敌方', en: '☠ Enemy' },
+  'wm.own.neutral':       { zh: '✦ 中立', en: '✦ Neutral' },
 };
 
 const UNIT_EN = {
@@ -1268,6 +1273,188 @@ export function campaignBonusInfo(b) {
     if (row) return row;
   }
   return { title: b.title || '', desc: b.desc || '' };
+}
+
+const ACHIEVEMENT_EN = {
+  first_blood:       { name: 'First Blood',          desc: 'Win your very first tactical battle.' },
+  flawless:          { name: 'Flawless Tactician',   desc: 'Win a battle without losing a single soldier.' },
+  dragon_slayer:     { name: 'Dragonslayer Legend',  desc: 'Conquer the Black Dragon Lair to win a campaign.' },
+  speedrunner:       { name: 'Blitz Marshal',        desc: 'Achieve campaign victory within 12 days.' },
+  hard_victor:       { name: 'Iron Conqueror',       desc: 'Complete a campaign on Hard difficulty.' },
+  castle_destroy:    { name: 'Citadel Breaker',      desc: 'Storm and capture an enemy fortress.' },
+  architect:         { name: 'Imperial Architect',   desc: 'Construct a City Hall or Royal Capitol in a match.' },
+  archmage_tower:    { name: 'Arcane Pinnacle',      desc: 'Upgrade the Mage Guild to Tier III.' },
+  elite_army:        { name: 'Royal Guard',          desc: 'Upgrade the Barracks and recruit elite units.' },
+  two_heroes:        { name: 'Two-Front Command',    desc: 'Recruit a second commander at the Tavern.' },
+  grail_hunter:      { name: 'Grail Seeker',         desc: 'Study all 3 Obelisks and unearth the Legendary Grail.' },
+  treasure_lord:     { name: 'Relic Collector',      desc: 'Acquire 4 or more artifacts in a single campaign.' },
+  set_master:        { name: 'Set Awakening',        desc: 'Activate any Legendary Artifact Set resonance.' },
+  mine_baron:        { name: 'Resource Baron',       desc: 'Control a Sawmill, Ore Pit, and Gold Mine simultaneously.' },
+  spell_master:      { name: 'Grand Spellcaster',    desc: 'Cast 10 or more spells across tactical battles.' },
+  killer_500:        { name: 'Veteran Commander',    desc: 'Slay 500 enemy creatures across your career.' },
+  explorer:          { name: 'Master Explorer',      desc: 'Visit 5 or more World Landmarks in one campaign.' },
+  war_engineer:      { name: 'Siege Engineer',       desc: 'Purchase a War Machine at the Royal Blacksmith.' },
+  lucky_strike:      { name: 'Fortune’s Chosen',     desc: 'Trigger a double-damage Lucky Strike in battle.' },
+  twin_victory:      { name: 'Realm Sovereign',      desc: 'Win in Twin Crowns or Ashen Crusade.' },
+  campaign_trilogy:  { name: 'Age of Thrones Hero',  desc: 'Clear all 3 chapters of the Age of Thrones Trilogy.' },
+  arena_champion:    { name: 'Tower Conqueror',      desc: 'Breach Floor 5 (Shadow Prince Citadel) in Arena Tower.' },
+  relic_forger:      { name: 'Master Forgemaster',   desc: 'Forge a high-tier artifact at the Blacksmith Forge.' },
+  portal_walker:     { name: 'Astral Voyager',       desc: 'Cross the realm via Astral Portal or Town Portal.' },
+  utopia_raider:     { name: 'Utopia Raider',        desc: 'Raid the Ancient Dragon Utopia and claim its hoard.' },
+  cartographer:      { name: 'Royal Cartographer',   desc: 'Discover all 5 continental realms in a single campaign.' },
+  arena_ascended:    { name: 'Hardcore Ascendant',   desc: 'Clear Floor 5 of Arena Tower with Hardcore Pact active.' },
+  spell_archmaster:  { name: 'Elemental Archmage',   desc: 'Cast any Tier-3 ultimate spell or Dimension Door.' },
+  dragon_archangel:  { name: 'Celestial Arbiter',    desc: 'Lead Tier-6 Archangels into battle against the Black Dragon.' },
+  emperor_rich:      { name: 'Imperial Magnate',     desc: 'Amass 10,000+ Gold or build the Royal Capitol.' },
+  lighthouse_keeper: { name: 'Starlight Keeper',     desc: 'Light the Starlight Lighthouse for permanent +1 max Move.' },
+  mana_overlord:     { name: 'Overcharged Arcanist', desc: 'Tap the Astral Mana Vortex to double hero Mana.' },
+  sharpshooter_set:  { name: 'Windborne Marksman',   desc: 'Activate the Marksman’s Wind Set for zero ranged penalty.' },
+  skirmish_victor:   { name: 'Skirmish Grandmaster', desc: 'Win any battle in Custom Tactical Skirmish.' },
+  rally_commander:   { name: 'Banner Marshal',       desc: 'Rally troops at a Rally Flag or resume a multi-day route.' },
+  arena_wave10:      { name: 'Eternal Throne Lord',  desc: 'Conquer Floor 10 (Eternal Throne) in Endless Arena Tower.' },
+};
+
+export function achievementName(id, fallback = '') {
+  if (currentLang === 'en' && ACHIEVEMENT_EN[id]?.name) return ACHIEVEMENT_EN[id].name;
+  return fallback || id;
+}
+export function achievementDesc(id, fallback = '') {
+  if (currentLang === 'en' && ACHIEVEMENT_EN[id]?.desc) return ACHIEVEMENT_EN[id].desc;
+  return fallback || '';
+}
+
+const ARENA_DAILY_MOD_EN = {
+  mana_surge:        { name: 'Arcane Tide',       desc: 'Hero Max MP +10 and Spell Cost -1 — unleash nonstop high-tier spells!' },
+  swift_wind:        { name: 'Gale Vanguard',     desc: 'Allied stacks gain +2 SPD & +10% Luck — seize runes on Turn 1!' },
+  titan_clash:       { name: 'Titan Clash',       desc: 'Both armies deploy +35% larger legions for massive epic clashes!' },
+  holy_aegis:        { name: 'Sacred Aegis',      desc: 'Allies begin every fight with 2 rds of Stone Shield (post-battle revival 18%).' },
+  glass_cannon:      { name: 'Blazing Fury',      desc: 'All combat and spell damage +25% for both sides — blistering high-stakes tactics!' },
+  marksman_blessing: { name: 'Marksman Sanctum',  desc: 'Allied ranged units deal +20% DMG with unlimited ammo!' },
+  vanguard_glory:    { name: 'Glorious Vanguard', desc: 'Allies start every fight with 2 rds of Bless and +12% Lucky Strike chance!' },
+};
+export function arenaDailyModInfo(mod) {
+  if (!mod) return { name: '', desc: '' };
+  if (currentLang === 'en' && ARENA_DAILY_MOD_EN[mod.id]) return ARENA_DAILY_MOD_EN[mod.id];
+  return { name: mod.name || '', desc: mod.desc || '' };
+}
+
+const ARENA_WAVE_TITLE_EN = {
+  1:  'Floor 1 · Border Undead Outpost',
+  2:  'Floor 2 · Emerald Wolf Pack',
+  3:  'Floor 3 · Badlands Orc Warband',
+  4:  'Floor 4 · Shadow Wraith Host',
+  5:  'Floor 5 · Shadow Prince Citadel (Boss Siege)',
+  6:  'Floor 6 · Iron Templar Cavalry',
+  7:  'Floor 7 · Twin Molten Dragons (Legendary Boss)',
+  8:  'Floor 8 · Celestial Mirror Sanctum',
+  9:  'Floor 9 · Ashen Tri-Dragon Cataclysm',
+  10: 'Floor 10 · Eternal Throne Finale (Apex Siege)',
+};
+export function arenaWaveTitle(wave) {
+  if (!wave) return '';
+  if (currentLang !== 'en') return wave.title || `第 ${wave.wave} 层`;
+  const hc = String(wave.title || '').includes('狂暴') ? ' · 🔥Hardcore' : '';
+  if (ARENA_WAVE_TITLE_EN[wave.wave]) return ARENA_WAVE_TITLE_EN[wave.wave] + hc;
+  const sub = wave.isSiege ? 'Mythic Citadel Siege' : (wave.isBoss ? 'Mythic Dragon Council' : 'Abyssal Vanguard Legion');
+  return `Floor ${wave.wave} · ${sub}${hc}`;
+}
+
+const ARENA_TROOP_LABEL_EN = {
+  angel: 'Celestial Descent',
+  champion2: 'Paladin Vanguard',
+  griffin2: 'Royal Griffin Wing',
+  archer2: 'Marksman Regiment',
+  swordsman2: 'Crusader Order',
+  griffin: 'Griffin Assault Wing',
+  swordsman: 'Heavy Swordsman Phalanx',
+  pikeman2: 'Royal Halberdier Guard',
+  champion: 'Royal Cavalry Charge',
+};
+export function arenaDraftChoiceInfo(ch) {
+  if (!ch) return { badge: '', title: '', desc: '', completesSet: null, setHint: null };
+  if (currentLang !== 'en') {
+    return {
+      badge: ch.badge || '',
+      title: ch.title || '',
+      desc: ch.desc || '',
+      completesSet: ch.completesSet || null,
+      setHint: ch.setHint || null,
+    };
+  }
+  const mapSet = s => s ? { id: s.id, name: artifactSetName(s.id, s.name), desc: artifactSetDesc(s.id, s.desc) } : null;
+  if (ch.id === 'troop') {
+    const uDisp = unitName(ch.unitType, ch.unitType);
+    const lbl = ARENA_TROOP_LABEL_EN[ch.unitType] || 'Elite Reinforcements';
+    return {
+      badge: 'Troop Reinforce',
+      title: `${lbl} (${uDisp} ×${ch.unitCount})`,
+      desc: `Immediately adds ${ch.unitCount} [${uDisp}] to your expedition army to bolster frontline power!`,
+      completesSet: null,
+      setHint: null,
+    };
+  }
+  if (ch.id === 'artifact' && ch.artifactKey) {
+    const aName = artifactName(ch.artifactKey, ch.artifactKey);
+    const aDesc = artifactDesc(ch.artifactKey, '');
+    return {
+      badge: ch.completesSet ? '★ Completes Set' : 'Vault Relic',
+      title: `Claim Relic [${aName}]`,
+      desc: `${aDesc} (Equipped immediately for upcoming floors!)`,
+      completesSet: mapSet(ch.completesSet),
+      setHint: mapSet(ch.setHint),
+    };
+  }
+  if (ch.id === 'stats') {
+    return {
+      badge: 'Divine Grace',
+      title: 'Sovereign Radiance (All Stats Up)',
+      desc: 'Hero gains ATK +2, DEF +2, and Max MP +6 to amplify the entire legion!',
+      completesSet: null,
+      setHint: null,
+    };
+  }
+  if (ch.id === 'talent_breakthrough') {
+    const sk = ch.skillKey || 'offense';
+    const lvM = String(ch.title || '').match(/Lv\.(\d+)/);
+    const nextLv = lvM ? lvM[1] : '2';
+    const isMax = String(ch.desc || '').includes('宗师特技');
+    const sName = skillName(sk, sk);
+    const sDesc = skillDesc(sk, '');
+    const pTitle = skillPerkTitle(sk, '');
+    const pDesc = skillPerkDesc(sk, '');
+    return {
+      badge: 'Milestone Perk',
+      title: `Breakthrough [${sName} Lv.${nextLv}]`,
+      desc: `${isMax && pTitle ? `★ Unlocks Grandmaster [${pTitle}]: ${pDesc}!` : sDesc} Also restores +20% fallen troops & full Mana!`,
+      completesSet: null,
+      setHint: null,
+    };
+  }
+  if (ch.id === 'revive_buff') {
+    return {
+      badge: 'Sanctuary Rest',
+      title: 'Battlefield Revival & Martial Growth',
+      desc: 'Restores +25% fallen troops across all stacks, grants ATK +1 & DEF +1, and refills Mana to full!',
+      completesSet: null,
+      setHint: null,
+    };
+  }
+  if (ch.id === 'arcane_mastery') {
+    return {
+      badge: 'Arcane Blessing',
+      title: 'Grand Mage Guild & Mana Surge',
+      desc: 'Unlocks all Tier-3 ultimate spells (Resurrection / Prayer / Inferno / Meteor), Max MP +6, plus +1 Offense or Sorcery!',
+      completesSet: null,
+      setHint: null,
+    };
+  }
+  return {
+    badge: 'Tower Blessing',
+    title: 'Commander Enhancement',
+    desc: 'Strengthens your commander and expedition legion for the next floor.',
+    completesSet: mapSet(ch.completesSet),
+    setHint: mapSet(ch.setHint),
+  };
 }
 
 const BATTLE_TITLE_EN = {

@@ -20,6 +20,7 @@ import {
   mineName, resName, rarityLabel, schoolLabel, rankTitle,
   heroShortName, traitName, traitDesc, battleStatusInfo, combatNoteLabel, battleTitleLabel,
   heroClassCodexInfo, tavernHeroCodexInfo, campaignChapterInfo, campaignBonusInfo,
+  achievementName, achievementDesc, arenaDailyModInfo, arenaWaveTitle, arenaDraftChoiceInfo,
   skillName, skillDesc, skillPerkTitle, skillPerkDesc,
   weekEventName, weekEventDesc, warMachineName, warMachineDesc,
   formationName, formationDesc, enemyNameLabel, campaignChapterTitle,
@@ -718,8 +719,8 @@ export class UI {
       <div class="ach-ico">${icon(def.icon || 'trophy', 22)}</div>
       <div>
         <div class="ach-kicker">🏆 ${en ? 'Achievement Unlocked' : '成就已解锁'} · ${rarityLabel(def.rarity, RARITY_LABEL[def.rarity] || '精良')}</div>
-        <div class="ach-name">${def.name}</div>
-        <div class="ach-desc">${def.desc}</div>
+        <div class="ach-name">${achievementName(def.id, def.name)}</div>
+        <div class="ach-desc">${achievementDesc(def.id, def.desc)}</div>
       </div>`;
     this.els.achToasts.appendChild(d);
     setTimeout(() => d.remove(), 4800);
@@ -4682,10 +4683,10 @@ export class UI {
           <div class="ach-medallion rarity-${a.rarity}">${icon(a.icon, 20)}</div>
           <div class="ach-body">
             <div class="ach-title-row">
-              <span class="ach-name" style="color:${ok ? 'var(--gold)' : 'var(--text-mid)'}">${a.name} ${ok ? '✔' : ''}</span>
+              <span class="ach-name" style="color:${ok ? 'var(--gold)' : 'var(--text-mid)'}">${achievementName(a.id, a.name)} ${ok ? '✔' : ''}</span>
               <span class="ach-wax-seal ${ok ? 'is-done' : 'is-lock'}">${ok ? doneLbl : lockLbl}</span>
             </div>
-            <div class="ach-desc">${a.desc}</div>
+            <div class="ach-desc">${achievementDesc(a.id, a.desc)}</div>
             <div class="ach-foot-row"><span class="ach-rarity-pill rarity-${a.rarity}">${rarityLabel(a.rarity, RARITY_LABEL[a.rarity])}</span></div>
           </div>
         </div>`;
@@ -4773,29 +4774,53 @@ export class UI {
 
   // ---------- 玩法指南 ----------
   openHelp() {
+    const en = getLang() === 'en';
     this.openModal(
-      `<div class="modal-title">${icon('compass', 20)} 征战指南 · 王座纪元典藏版</div>
-       <div class="hero-sheet-grid">
-         <div class="panel-box">
-           <h3>四大游戏模式与大地图战略</h3>
-           <div class="card-stats" style="font-size:12.5px;line-height:1.8">
-             • <b>四大模式</b>：4 大自由战役剧本 · 3 章节联动《王座纪元三部曲》· 肉鸽【无尽试炼塔】· 全 16 兵种【自定义演武场】（含 <code>SK1:</code> 分享码与 AI 观战）。<br>
-             • <b>城建与多英雄</b>：按 <b>C</b> 修筑 11 座核心城镇建筑、招 3 名传奇副将与锻造神器；<b>18 件宝物 / 6 套传奇套装</b>支持全王国共享行囊自由换装。<br>
-             • <b>22 大奇观与圣杯</b>：参悟 3 座方尖碑掘出圣杯修建【圣杯神殿】解锁 6 阶<b>圣殿天使</b>；探索先知神龛、启蒙图书馆、星辰灯塔、魔力漩涡与龙之圣殿！<br>
-             • <b>右键侦察与外交</b>：大地图右键点击任意敌军/奇观/宝物不耗移动力即时侦察战力、外交归顺率与套装共鸣。
+      en
+        ? `<div class="modal-title">${icon('compass', 20)} Field Guide · Age of Thrones Collector's Edition</div>
+           <div class="hero-sheet-grid">
+             <div class="panel-box">
+               <h3>Four Game Modes &amp; World Strategy</h3>
+               <div class="card-stats" style="font-size:12.5px;line-height:1.8">
+                 • <b>Four Modes</b>: 4 Sandbox Scenarios · 3-Chapter [Age of Thrones Trilogy] · Roguelite [Endless Arena Tower] · 16-Unit [Custom Skirmish] (with <code>SK1:</code> share codes &amp; AI spectator).<br>
+                 • <b>Towns &amp; Multi-Hero</b>: Press <b>C</b> to build 11 Town structures, recruit 3 lieutenants, and forge artifacts; <b>18 Relics / 6 Legendary Sets</b> swap freely via the Royal Relic Stash.<br>
+                 • <b>22 Landmarks &amp; Grail</b>: Study 3 Obelisks to unearth the Grail and erect the [Grail Shrine] for Tier-6 <b>Archangels</b>; explore Seer Shrines, Libraries, Lighthouses, Mana Vortexes, and Dragon Utopias!<br>
+                 • <b>Right-Click Scout &amp; Diplomacy</b>: Right-click any overworld monster, landmark, or relic to inspect enemy strength, diplomacy join odds, and set resonance without spending Move Points.
+               </div>
+             </div>
+             <div class="panel-box">
+               <h3>Hex Tactics &amp; Essential Hotkeys</h3>
+               <div class="card-stats" style="font-size:12.5px;line-height:1.8">
+                 • World Map: <b>WASD/Arrows</b> Pan · <b>RMB Drag</b> Orbit · <b>Wheel</b> Zoom · <b>G</b> Resume Route · <b>P</b> Pure Photo Mode<br>
+                 • Quick Panels: <b>C</b> Castle · <b>H</b> Hero · <b>M</b> Adv. Magic · <b>T</b> World Atlas · <b>K</b> Kingdom · <b>B</b> Codex · <b>N/Tab</b> Cycle Hero · <b>Space</b> End Turn · <b>F1</b> Hotkeys &amp; Gamepad<br>
+                 • Hex Battle: <b>W</b> Wait · <b>D</b> Defend · <b>S</b> Spells (1–6 Quick-Cast) · <b>E</b> Hero Ultimate · <b>T</b> Danger Zones · <b>V</b> Camera · <b>A</b> Auto · <b>Q</b> Quick Resolve · <b>F</b> Speed · <b>R</b> Retreat<br>
+                 • Unit Traits: Archangel Celestial Smite + Holy Revival, Marksman Double Shot, Royal Griffin Unlimited Retaliation, Crusader Double Strike, Champion Joust, Black Dragon Magic Immune + Breath!
+               </div>
+             </div>
            </div>
-         </div>
-         <div class="panel-box">
-           <h3>六角棋战术与全套快捷键</h3>
-           <div class="card-stats" style="font-size:12.5px;line-height:1.8">
-             • 大地图：<b>WASD/方向键</b>平移 · <b>右键拖拽</b>旋转 · <b>滚轮</b>缩放 · <b>G</b> 跨日续行 · <b>P</b> 纯净摄影模式<br>
-             • 快捷面板：<b>C</b> 城堡 · <b>H</b> 英雄 · <b>M</b> 冒险法术 · <b>T</b> 世界沙盘 · <b>K</b> 王国 · <b>B</b> 图鉴 · <b>N/Tab</b> 切英雄 · <b>空格</b>结束回合 · <b>F1</b> 完整键位与手柄指南<br>
-             • 战场：<b>W</b> 等待 · <b>D</b> 防御 · <b>S</b> 魔法书(1–9快施) · <b>E</b> 职业绝技 · <b>T</b> 全局危险域 · <b>V</b> 视角 · <b>A</b> 自动 · <b>Q</b> 速战 · <b>F</b> 变速 · <b>R</b> 撤退<br>
-             • 兵种特技：圣殿天使天界裁决+圣光复苏、神射手连射、皇家狮鹫无限反击、十字军连斩、骑士冲锋、黑龙魔免+龙息穿透！
+           <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">Start Conquering!</button></div>`
+        : `<div class="modal-title">${icon('compass', 20)} 征战指南 · 王座纪元典藏版</div>
+           <div class="hero-sheet-grid">
+             <div class="panel-box">
+               <h3>四大游戏模式与大地图战略</h3>
+               <div class="card-stats" style="font-size:12.5px;line-height:1.8">
+                 • <b>四大模式</b>：4 大自由战役剧本 · 3 章节联动《王座纪元三部曲》· 肉鸽【无尽试炼塔】· 全 16 兵种【自定义演武场】（含 <code>SK1:</code> 分享码与 AI 观战）。<br>
+                 • <b>城建与多英雄</b>：按 <b>C</b> 修筑 11 座核心城镇建筑、招 3 名传奇副将与锻造神器；<b>18 件宝物 / 6 套传奇套装</b>支持全王国共享行囊自由换装。<br>
+                 • <b>22 大奇观与圣杯</b>：参悟 3 座方尖碑掘出圣杯修建【圣杯神殿】解锁 6 阶<b>圣殿天使</b>；探索先知神龛、启蒙图书馆、星辰灯塔、魔力漩涡与龙之圣殿！<br>
+                 • <b>右键侦察与外交</b>：大地图右键点击任意敌军/奇观/宝物不耗移动力即时侦察战力、外交归顺率与套装共鸣。
+               </div>
+             </div>
+             <div class="panel-box">
+               <h3>六角棋战术与全套快捷键</h3>
+               <div class="card-stats" style="font-size:12.5px;line-height:1.8">
+                 • 大地图：<b>WASD/方向键</b>平移 · <b>右键拖拽</b>旋转 · <b>滚轮</b>缩放 · <b>G</b> 跨日续行 · <b>P</b> 纯净摄影模式<br>
+                 • 快捷面板：<b>C</b> 城堡 · <b>H</b> 英雄 · <b>M</b> 冒险法术 · <b>T</b> 世界沙盘 · <b>K</b> 王国 · <b>B</b> 图鉴 · <b>N/Tab</b> 切英雄 · <b>空格</b>结束回合 · <b>F1</b> 完整键位与手柄指南<br>
+                 • 战场：<b>W</b> 等待 · <b>D</b> 防御 · <b>S</b> 魔法书(1–9快施) · <b>E</b> 职业绝技 · <b>T</b> 全局危险域 · <b>V</b> 视角 · <b>A</b> 自动 · <b>Q</b> 速战 · <b>F</b> 变速 · <b>R</b> 撤退<br>
+                 • 兵种特技：圣殿天使天界裁决+圣光复苏、神射手连射、皇家狮鹫无限反击、十字军连斩、骑士冲锋、黑龙魔免+龙息穿透！
+               </div>
+             </div>
            </div>
-         </div>
-       </div>
-       <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">开始征服！</button></div>`
+           <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">开始征服！</button></div>`
     );
     $('btn-close-modal').onclick = () => this.closeModal();
   }
@@ -5305,14 +5330,36 @@ export class UI {
     }
 
     let hoverTile = null;
+    let lastTelemetry = null;
 
-    const describeAtlasTile = (tx, ty) => {
+    const resolveHoverOwner = (tx, ty, obj, telemetry) => {
+      if (telemetry && telemetry.x === tx && telemetry.y === ty) {
+        if (telemetry.terrain === 'fog') return null;
+        if (telemetry.objectKind === 'castle' || telemetry.objectKind === 'enemyCastle' || telemetry.objectKind === 'mine') {
+          if (telemetry.owner === 'player') return 'player';
+          if (telemetry.owner === 'enemy') return 'enemy';
+          return 'neutral';
+        }
+        return null;
+      }
+      if (!obj) return null;
+      if (obj.kind === 'castle') return 'player';
+      if (obj.kind === 'enemyCastle') return 'enemy';
+      if (obj.kind === 'mine') {
+        if (obj.data?.owner === 'enemy') return 'enemy';
+        return (obj.data?.owner === 'player' || obj.data?.owned) ? 'player' : 'neutral';
+      }
+      return null;
+    };
+
+    const describeAtlasTile = (tx, ty, telemetry = null) => {
       const enNow = getLang() === 'en';
       const ter = world.type[tx]?.[ty] || 'grass';
-      if (exp && !exp[tx]?.[ty] && ter !== 'water') {
+      if ((telemetry && telemetry.terrain === 'fog') || (exp && !exp[tx]?.[ty] && ter !== 'water')) {
         return {
           title: `🌫 ${i18nT('wm.hoverFog', '未探索战争迷雾')}`,
           region: '',
+          owner: null,
         };
       }
       const reg = getRegionAt(tx, ty, state.scenario, MW, MH);
@@ -5321,35 +5368,43 @@ export class UI {
 
       const pHero = (world.playerHeroes || [world.hero]).find(ph => ph && ph.x === tx && ph.y === ty);
       if (pHero) {
-        return { title: `⚔ ${enNow ? 'Hero' : '我方英雄'} · ${heroShortName(state.heroes?.[pHero.idx ?? 0] || state.hero)}`, region: regLabel };
+        return { title: `⚔ ${enNow ? 'Hero' : '我方英雄'} · ${heroShortName(state.heroes?.[pHero.idx ?? 0] || state.hero)}`, region: regLabel, owner: null };
       }
       const obj = world.objects?.get?.(`${tx},${ty}`) || objs.find(o => o.x === tx && o.y === ty);
+      const owner = resolveHoverOwner(tx, ty, obj, telemetry);
       const vis = world.visible;
       if (obj && !(obj.kind === 'enemyHero' && vis && !(vis[tx] && vis[tx][ty]))) {
-        if (obj.kind === 'castle') return { title: `🏰 ${enNow ? (obj.data.captured ? 'Liberated Bastion' : 'Royal Castle') : (obj.data.name || '王国城堡')}`, region: regLabel };
-        if (obj.kind === 'enemyCastle') return { title: `🏴 ${enNow ? 'Enemy Fortress' : (obj.data.name || '敌方要塞')}`, region: regLabel };
-        if (obj.kind === 'enemyHero') return { title: `⚔ ${enNow ? 'Enemy Lord' : (obj.data.name || '敌方领主')}`, region: regLabel };
+        if (obj.kind === 'castle') return { title: `🏰 ${enNow ? (obj.data.captured ? 'Liberated Bastion' : 'Royal Castle') : (obj.data.name || '王国城堡')}`, region: regLabel, owner: owner || 'player' };
+        if (obj.kind === 'enemyCastle') return { title: `🏴 ${enNow ? 'Enemy Fortress' : (obj.data.name || '敌方要塞')}`, region: regLabel, owner: owner || 'enemy' };
+        if (obj.kind === 'enemyHero') return { title: `⚔ ${enNow ? 'Enemy Lord' : (obj.data.name || '敌方领主')}`, region: regLabel, owner: null };
         if (obj.kind === 'monster') {
           const lead = obj.data.stacks?.[0];
           const mLbl = obj.data.boss ? (enNow ? '🐉 Black Dragon Lair' : '🐉 黑龙巢穴') : `⚔ ${lead ? unitName(lead.type, UNITS[lead.type]?.name || lead.type) : (obj.data.name || (enNow ? 'Monsters' : '野外守军'))}`;
-          return { title: mLbl, region: regLabel };
+          return { title: mLbl, region: regLabel, owner: null };
         }
         if (obj.kind === 'mine') {
           const mDef = MINES[obj.data.mine];
-          const ownTag = obj.data.owned ? (enNow ? ' (Owned)' : ' (已占)') : '';
-          return { title: `⛏ ${mineName(obj.data.mine, mDef?.name || '矿场')}${ownTag}`, region: regLabel };
+          return { title: `⛏ ${mineName(obj.data.mine, mDef?.name || '矿场')}`, region: regLabel, owner: owner || 'neutral' };
         }
         if (obj.kind === 'landmark') {
           const lDef = LANDMARKS[obj.data.landmark];
-          return { title: `✦ ${landmarkName(obj.data.landmark, lDef?.name || '大陆奇观')}`, region: regLabel };
+          return { title: `✦ ${landmarkName(obj.data.landmark, lDef?.name || '大陆奇观')}`, region: regLabel, owner: null };
         }
         if (obj.kind === 'artifact') {
           const aDef = ARTIFACTS_FULL[obj.data.art];
-          return { title: `★ ${artifactName(obj.data.art, aDef?.name || '遗落神器')}`, region: regLabel };
+          return { title: `★ ${artifactName(obj.data.art, aDef?.name || '遗落神器')}`, region: regLabel, owner: null };
         }
       }
+      if (telemetry && telemetry.terrain !== 'fog' && (telemetry.objectKind === 'castle' || telemetry.objectKind === 'enemyCastle' || telemetry.objectKind === 'mine')) {
+        const title = telemetry.objectKind === 'castle'
+          ? `🏰 ${enNow ? 'Royal Castle' : '王国城堡'}`
+          : telemetry.objectKind === 'enemyCastle'
+            ? `🏴 ${enNow ? 'Enemy Fortress' : '敌方要塞'}`
+            : `⛏ ${mineName(telemetry.mineKind || 'gold', MINES[telemetry.mineKind]?.name || '矿场')}`;
+        return { title, region: regLabel, owner };
+      }
       if (world.bookmarks?.has?.(`${tx},${ty}`)) {
-        return { title: `📌 ${enNow ? 'Strategic Bookmark' : '战略金色书签'}`, region: regLabel };
+        return { title: `📌 ${enNow ? 'Strategic Bookmark' : '战略金色书签'}`, region: regLabel, owner: null };
       }
       const terMap = {
         grass: i18nT('wm.ter.grass', '翡翠原野'),
@@ -5357,7 +5412,7 @@ export class UI {
         mountain: i18nT('wm.ter.mountain', '险峻山脉'),
         water: i18nT('wm.ter.water', '深蓝海域'),
       };
-      return { title: `🗺 ${terMap[ter] || ter}`, region: regLabel };
+      return { title: `🗺 ${terMap[ter] || ter}`, region: regLabel, owner: null };
     };
 
     const updateHoverBar = () => {
@@ -5368,9 +5423,16 @@ export class UI {
         bar.innerHTML = `<span class="wm-hb-info">${i18nT('wm.hoverIdle', '🧭 移动鼠标测绘地块 · 点击瞬移镜头')}</span>`;
         return;
       }
-      const info = describeAtlasTile(hoverTile.x, hoverTile.y);
+      const info = describeAtlasTile(hoverTile.x, hoverTile.y, lastTelemetry);
+      const ownHtml = info.owner === 'player'
+        ? `<span class="wm-own-pill is-ally" data-wm-owner="player">${i18nT('wm.own.player', '👑 我方')}</span>`
+        : info.owner === 'enemy'
+          ? `<span class="wm-own-pill is-enemy" data-wm-owner="enemy">${i18nT('wm.own.enemy', '☠ 敌方')}</span>`
+          : info.owner === 'neutral'
+            ? `<span class="wm-own-pill is-neutral" data-wm-owner="neutral">${i18nT('wm.own.neutral', '✦ 中立')}</span>`
+            : '';
       bar.classList.add('is-live');
-      bar.innerHTML = `<span class="wm-hb-info"><b>${info.title}</b>${info.region ? `<span class="wm-hb-reg">${info.region}</span>` : ''}</span>` +
+      bar.innerHTML = `<span class="wm-hb-info"><b>${info.title}</b>${ownHtml}${info.region ? `<span class="wm-hb-reg">${info.region}</span>` : ''}</span>` +
         `<span class="wm-hb-right"><span class="wm-hb-coord">(${hoverTile.x}, ${hoverTile.y})</span><span class="wm-hb-hint">${i18nT('wm.hoverClick', '点击瞬移')}</span></span>`;
     };
 
@@ -5380,7 +5442,7 @@ export class UI {
       const c = cv.getContext('2d');
       const s = SZ / MW;
       const disc = new Set(state.discoveredRegions || ['royal_heartland']);
-      // 优先调用 Wave 15/18/19/25 羊皮纸典藏制图渲染器（传入 discoveredRegions 实现单一数据源疆域水印与 ??? 零重影！）
+      // 优先调用 Wave 15/18/19/25/34 羊皮纸典藏制图渲染器（传入 discoveredRegions 实现单一数据源疆域水印，并接收 hoveredTelemetry 归属遥测！）
       const atlasRes = (filter === 'all' && typeof minimap?.renderToCanvas === 'function')
         ? minimap.renderToCanvas(cv, {
             showPath: true,
@@ -5390,6 +5452,7 @@ export class UI {
             showRegionLabels: true,
           })
         : null;
+      lastTelemetry = hoverTile ? (atlasRes?.hoveredTelemetry || null) : null;
       const usedAtlas = !!atlasRes;
       const suppressLegacyRegions = !!(atlasRes && (atlasRes.suppressLegacyRegionLabels || atlasRes.handlesRegionLabels));
       if (!usedAtlas) {
@@ -5995,7 +6058,7 @@ export class UI {
           ? ({ easy: 'Easy', normal: 'Normal', hard: 'Hard' }[m.diff] || 'Normal')
           : ({ easy: '简单', normal: '普通', hard: '困难' }[m.diff] || '普通')) : '';
         const info = m
-          ? `<div class="slot-meta-wrap"><span class="slot-ava-ring">${heroPortrait(m.classId || 'paladin', 26)}</span><div class="slot-meta-txt"><div class="slot-head-line"><b>${en ? `Slot ${sl.slot}` : `槽位 ${sl.slot}`}</b><span class="slot-scen-pill">${scName}</span><span class="slot-day-pill">${en ? `Day ${m.day}` : `第 ${m.day} 天`}</span></div><div class="slot-sub-line">${m.heroName || (en ? 'Hero' : '英雄')} Lv.${m.level} · <small>[${diffLbl}${m.mutators ? `·✦${m.mutators}` : ''}] ${m.date}</small></div></div></div>`
+          ? `<div class="slot-meta-wrap"><span class="slot-ava-ring">${heroPortrait(m.classId || 'paladin', 26)}</span><div class="slot-meta-txt"><div class="slot-head-line"><b>${en ? `Slot ${sl.slot}` : `槽位 ${sl.slot}`}</b><span class="slot-scen-pill">${scName}</span><span class="slot-day-pill">${en ? `Day ${m.day}` : `第 ${m.day} 天`}</span></div><div class="slot-sub-line">${heroShortName({ name: m.heroName, classId: m.classId })} Lv.${m.level} · <small>[${diffLbl}${m.mutators ? `·✦${m.mutators}` : ''}] ${m.date}</small></div></div></div>`
           : `<div class="slot-meta-wrap"><span class="slot-empty-orb">${sl.slot}</span><div class="slot-meta-txt"><b>${en ? `Slot ${sl.slot}` : `槽位 ${sl.slot}`}</b> <i style="color:var(--text-dim);font-size:11.5px">${en ? 'Empty Archive' : '空存档槽位'}</i></div></div>`;
         return `
       <div class="slot-row slot-card ${m ? 'has-save' : ''}">
@@ -6041,9 +6104,9 @@ export class UI {
              <button id="set-daylock" class="btn-gold ${dayLocked ? 'q-on' : ''}">${dayLocked ? (en ? 'Always Clear Day' : '锁定晴朗白昼') : (en ? 'Auto Day / Night' : '自动昼夜流转')}</button>
            </div>
            <div class="set-row">
-             <span>界面语言 / Language</span>
+             <span>${en ? 'Display Language' : '界面语言 / Language'}</span>
              <div class="set-q">
-               <button data-lang="zh" class="btn-gold ${!en ? 'q-on' : ''}">简体中文</button>
+               <button data-lang="zh" class="btn-gold ${!en ? 'q-on' : ''}">${en ? 'Chinese (ZH)' : '简体中文'}</button>
                <button data-lang="en" class="btn-gold ${en ? 'q-on' : ''}">English</button>
              </div>
            </div>
@@ -6148,7 +6211,7 @@ export class UI {
           const pr = achievementProgress();
           const rk = getCommanderRank();
           achBtn.title = getLang() === 'en'
-            ? `Commander Rank: ${rk.title} (${pr.done}/${pr.total} Achievements)`
+            ? `Commander Rank: ${rankTitle(rk.title)} (${pr.done}/${pr.total} Achievements)`
             : `当前军衔：${rk.title}（成就 ${pr.done}/${pr.total}）`;
         }
         this.renderStartPickers();
@@ -6174,8 +6237,8 @@ export class UI {
           a.download = `homm3d_save_${new Date().toISOString().slice(0, 10)}.json`;
           a.click();
           URL.revokeObjectURL(url);
-          this.toast('存档已导出', 'good');
-        } else this.toast('暂无可导出的存档', 'warn');
+          this.toast(en ? 'Save exported to JSON' : '存档已导出', 'good');
+        } else this.toast(en ? 'No save data available to export' : '暂无可导出的存档', 'warn');
       }
     };
     $('set-import').onclick = () => $('set-import-file').click();
@@ -6186,7 +6249,7 @@ export class UI {
       reader.onload = () => {
         if (onImport) {
           const ok = onImport(reader.result);
-          this.toast(ok ? '存档已导入，刷新生效' : '导入失败：文件格式错误', ok ? 'good' : 'warn');
+          this.toast(ok ? (en ? 'Save imported — reload to apply' : '存档已导入，刷新生效') : (en ? 'Import failed: invalid JSON file' : '导入失败：文件格式错误'), ok ? 'good' : 'warn');
           if (ok) setTimeout(() => this.closeModal(), 800);
         }
       };
@@ -6205,39 +6268,52 @@ export class UI {
     let hardcore = false;
     let useDaily = false;
     const render = () => {
+      const en = getLang() === 'en';
       const w1 = getArenaWave(1, hardcore);
-      const w1Line = w1.stacks.map(s => `${UNITS[s.type]?.name || s.type}×${s.count}`).join('、');
+      const w1Line = w1.stacks.map(s => `${unitName(s.type, UNITS[s.type]?.name || s.type)}×${s.count}`).join(en ? ', ' : '、');
+      const clsInfo = heroClassCodexInfo(cls);
+      const dmInfo = arenaDailyModInfo(dailyMod);
       const classRecs = Object.values(HERO_CLASSES).map(hc => {
         const bw = rec.byClass?.[hc.id] || 0;
         const medal = bw >= 10 ? '👑 ' : bw >= 5 ? '🥈 ' : bw >= 3 ? '🥉 ' : '';
         const isSel = hc.id === this.selectedClass;
+        const hcDisp = en ? i18nT('clstag.' + hc.id, hc.title) : (hc.name.split(' · ')[1] || hc.title);
         return `<div class="stat-box" style="${isSel ? 'border-color:var(--gold)' : ''}">
-          <span style="display:flex;align-items:center;gap:5px">${heroPortrait(hc.id, 18)} ${hc.name.split(' · ')[1] || hc.title}</span>
-          <b style="color:${bw ? '#4ade80' : 'var(--text-dim)'}">${bw ? `${medal}第 ${bw} 层` : '未挑战'}</b>
+          <span style="display:flex;align-items:center;gap:5px">${heroPortrait(hc.id, 18)} ${hcDisp}</span>
+          <b style="color:${bw ? '#4ade80' : 'var(--text-dim)'}">${bw ? (en ? `${medal}Floor ${bw}` : `${medal}第 ${bw} 层`) : (en ? 'Unclimbed' : '未挑战')}</b>
         </div>`;
       }).join('');
       const savedRun = loadArenaRun();
       const resumeBanner = savedRun ? `
         <div class="barracks done" style="margin-bottom:10px;border-color:#4ade80;background:rgba(20,58,36,.52)">
-          <span>🔄 <b>未完试炼进度</b>：第 <b>${savedRun.wave}</b> 层${savedRun.hardcore ? ' (🔥狂暴)' : ''} · ${savedRun.hero.name} Lv.${savedRun.hero.level}（击杀 ${savedRun.totalKills || 0}）</span>
-          <button id="btn-arena-resume" class="btn-gold btn-primary btn-sm" type="button">⚔ 继续第 ${savedRun.wave} 层</button>
+          <span>🔄 ${en
+            ? `<b>Saved Tower Run</b>: Floor <b>${savedRun.wave}</b>${savedRun.hardcore ? ' (🔥Hardcore)' : ''} · ${heroShortName(savedRun.hero)} Lv.${savedRun.hero.level} (${savedRun.totalKills || 0} Kills)`
+            : `<b>未完试炼进度</b>：第 <b>${savedRun.wave}</b> 层${savedRun.hardcore ? ' (🔥狂暴)' : ''} · ${savedRun.hero.name} Lv.${savedRun.hero.level}（击杀 ${savedRun.totalKills || 0}）`}</span>
+          <button id="btn-arena-resume" class="btn-gold btn-primary btn-sm" type="button">${en ? `⚔ Resume Floor ${savedRun.wave}` : `⚔ 继续第 ${savedRun.wave} 层`}</button>
         </div>` : '';
-      const milestoneDefs = [
-        { f: 3, tag: '✦ 3F 突破', sub: '天赋突破', key: true },
-        { f: 5, tag: '🏰 5F 攻城', sub: '暗影要塞', key: false },
-        { f: 6, tag: '✦ 6F 突破', sub: '天赋突破', key: true },
-        { f: 7, tag: '🐉 7F 双龙', sub: '熔岩王座', key: false },
-        { f: 9, tag: '✦ 9F 突破', sub: '终极突破', key: true },
-        { f: 10, tag: '👑 10F 王座', sub: '永恒试炼', key: false },
+      const milestoneDefs = en ? [
+        { f: 3,  tag: '✦ 3F Perk',   sub: 'Breakthrough', key: true },
+        { f: 5,  tag: '🏰 5F Siege',  sub: 'Shadow Keep',  key: false },
+        { f: 6,  tag: '✦ 6F Perk',   sub: 'Breakthrough', key: true },
+        { f: 7,  tag: '🐉 7F Twin',   sub: 'Molten Throne', key: false },
+        { f: 9,  tag: '✦ 9F Apex',   sub: 'Grand Perk',   key: true },
+        { f: 10, tag: '👑 10F Crown', sub: 'Eternal Trial', key: false },
+      ] : [
+        { f: 3,  tag: '✦ 3F 突破',   sub: '天赋突破', key: true },
+        { f: 5,  tag: '🏰 5F 攻城',   sub: '暗影要塞', key: false },
+        { f: 6,  tag: '✦ 6F 突破',   sub: '天赋突破', key: true },
+        { f: 7,  tag: '🐉 7F 双龙',   sub: '熔岩王座', key: false },
+        { f: 9,  tag: '✦ 9F 突破',   sub: '终极突破', key: true },
+        { f: 10, tag: '👑 10F 王座',  sub: '永恒试炼', key: false },
       ];
       const milestonesHtml = `
         <div id="arena-milestones" class="arena-milestone-bar">
-          <div class="arena-ms-head"><span>✦ ${i18nT('arena.milestones', '3/6/9 层突破 · 试炼塔里程碑')}</span><small>每逢 3/6/9 层解锁里程碑天赋突破</small></div>
+          <div class="arena-ms-head"><span>✦ ${i18nT('arena.milestones', '3/6/9 层突破 · 试炼塔里程碑')}</span><small>${en ? 'Floors 3/6/9 unlock Milestone Talent Breakthroughs' : '每逢 3/6/9 层解锁里程碑天赋突破'}</small></div>
           <div class="arena-ms-track">
             ${milestoneDefs.map(ms => {
               const reached = (rec.bestWave || 0) >= ms.f;
               return `<div class="arena-ms-node ${ms.key ? 'is-breakthrough' : 'is-boss'} ${reached ? 'is-reached' : ''}" data-ms-floor="${ms.f}">
-                <b>${ms.tag}</b><small>${reached ? '✔ 已登顶' : ms.sub}</small>
+                <b>${ms.tag}</b><small>${reached ? (en ? '✔ Cleared' : '✔ 已登顶') : ms.sub}</small>
               </div>`;
             }).join('')}
           </div>
@@ -6247,47 +6323,61 @@ export class UI {
          <div class="arena-hero-banner">
            <div id="arena-floor-badge" class="arena-floor-orb ${rec.bestWave >= 10 ? 'is-mythic' : ''}">
              <span class="arena-floor-num">${rec.bestWave ? `${rec.bestWave}F` : '1F'}</span>
-             <small>${rec.bestWave ? '最高层' : '启程'}</small>
+             <small>${rec.bestWave ? (en ? 'Best' : '最高层') : (en ? 'Start' : '启程')}</small>
            </div>
            <div class="arena-hero-summary">
-             <div class="arena-summary-line">最高突破记录：<b>${rec.bestWave ? `第 ${rec.bestWave} 层` : '尚未登塔'}</b>${rec.bestWave >= 10 ? ' <span class="arena-crown-pill">👑 永恒王座主宰</span>' : ''} · 累计试炼胜场 <b>${rec.totalWins}</b></div>
-             <div class="arena-summary-sub">突破第 3/6/9 层触发【里程碑天赋突破】，第 5/7/10 层迎战攻城与传奇巨龙王座！</div>
+             <div class="arena-summary-line">${en
+               ? `Highest Floor: <b>${rec.bestWave ? `Floor ${rec.bestWave}` : 'Unclimbed'}</b>${rec.bestWave >= 10 ? ' <span class="arena-crown-pill">👑 Eternal Throne Lord</span>' : ''} · Career Wins <b>${rec.totalWins}</b>`
+               : `最高突破记录：<b>${rec.bestWave ? `第 ${rec.bestWave} 层` : '尚未登塔'}</b>${rec.bestWave >= 10 ? ' <span class="arena-crown-pill">👑 永恒王座主宰</span>' : ''} · 累计试炼胜场 <b>${rec.totalWins}</b>`}</div>
+             <div class="arena-summary-sub">${en
+               ? 'Clear Floors 3/6/9 for Milestone Talent Breakthroughs, and storm Siege & Twin-Dragon Boss Thrones on Floors 5/7/10!'
+               : '突破第 3/6/9 层触发【里程碑天赋突破】，第 5/7/10 层迎战攻城与传奇巨龙王座！'}</div>
            </div>
            <div class="arena-commander-pill">
              ${heroPortrait(cls.id, 30)}
-             <div><small>出战统帅</small><b>${cls.name}</b></div>
+             <div><small>${en ? 'Commander' : '出战统帅'}</small><b>${en ? `${clsInfo.name} · ${clsInfo.title}` : cls.name}</b></div>
            </div>
          </div>
          ${resumeBanner}
          ${milestonesHtml}
          <div class="stat-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:10px">${classRecs}</div>
          <div class="panel-box" style="margin-bottom:10px">
-           <h3>试炼规则与肉鸽进阶</h3>
+           <h3>${en ? 'Tower Rules & Roguelite Progression' : '试炼规则与肉鸽进阶'}</h3>
            <div class="wm-legend">
-             <div class="wm-leg-row"><span>⚔ 10大史诗预设 + 无尽层</span><span>迎战草地、密林、攻城要塞、双龙王座、双天使圣域与第10层永恒王座，突破后进入无尽传奇！</span></div>
-             <div class="wm-leg-row"><span>✦ 战后 3 选 1 赏赐</span><span>每胜一层自动抚恤复活 ${hardcore ? '<b style="color:#fde047">40%</b>' : '25%'} 伤兵，并从【精锐兵团 / 上古神器 / 圣殿祝福】中任选一项强化！</span></div>
-             <div class="wm-leg-row"><span>🛡 自动断点存档</span><span>通关每层自动保存爬塔进度，绝不覆盖大地图战役存档，随时可从上次层数续战！</span></div>
-             <div class="wm-leg-row"><span>👁 首层敌情预览</span><span style="color:#fca5a5">${w1.title}（${w1Line}）</span></div>
+             <div class="wm-leg-row"><span>${en ? '⚔ 10 Handcrafted + Endless' : '⚔ 10大史诗预设 + 无尽层'}</span><span>${en
+               ? 'Battle across Plains, Woodland, Citadel Siege, Twin-Dragon Throne, Celestial Sanctum, and Floor 10 Eternal Throne — then ascend into Endless Mythic Waves!'
+               : '迎战草地、密林、攻城要塞、双龙王座、双天使圣域与第10层永恒王座，突破后进入无尽传奇！'}</span></div>
+             <div class="wm-leg-row"><span>${en ? '✦ Post-Floor 3-Pick Draft' : '✦ 战后 3 选 1 赏赐'}</span><span>${en
+               ? `Automatically revives ${hardcore ? '<b style="color:#fde047">40%</b>' : '25%'} fallen troops after each floor, then pick 1 of 3 [Elite Troops / Relics / Blessings]!`
+               : `每胜一层自动抚恤复活 ${hardcore ? '<b style="color:#fde047">40%</b>' : '25%'} 伤兵，并从【精锐兵团 / 上古神器 / 圣殿祝福】中任选一项强化！`}</span></div>
+             <div class="wm-leg-row"><span>${en ? '🛡 Auto Checkpoint Save' : '🛡 自动断点存档'}</span><span>${en
+               ? 'Auto-saves Tower progress after every floor without touching your World Campaign saves — resume anytime!'
+               : '通关每层自动保存爬塔进度，绝不覆盖大地图战役存档，随时可从上次层数续战！'}</span></div>
+             <div class="wm-leg-row"><span>${en ? '👁 Floor 1 Scout Intel' : '👁 首层敌情预览'}</span><span style="color:#fca5a5">${arenaWaveTitle(w1)} (${w1Line})</span></div>
            </div>
          </div>
          <div class="arena-contracts-grid">
            <div class="barracks arena-contract-card is-hc ${hardcore ? 'is-active' : ''}" id="btn-arena-hc">
              <div class="arena-ct-body">
-               <span class="arena-mut-pill pill-hc">🔥 狂暴契约</span>
-               <span><b>狂暴试炼契约</b>：敌军兵力 +25%，但第 1 层起即解锁高阶精锐与史诗/传说神器池，且战后复活升至 40%！</span>
+               <span class="arena-mut-pill pill-hc">${en ? '🔥 Hardcore Pact' : '🔥 狂暴契约'}</span>
+               <span>${en
+                 ? '<b>Hardcore Trial Pact</b>: Enemy armies +25% stronger, unlocking elite & legendary relic pools from Floor 1 with 40% post-battle revival!'
+                 : '<b>狂暴试炼契约</b>：敌军兵力 +25%，但第 1 层起即解锁高阶精锐与史诗/传说神器池，且战后复活升至 40%！'}</span>
              </div>
-             <button class="btn-gold btn-sm ${hardcore ? 'q-on' : ''}" type="button">${hardcore ? '🔥 已开启' : '未开启'}</button>
+             <button class="btn-gold btn-sm ${hardcore ? 'q-on' : ''}" type="button">${hardcore ? (en ? '🔥 Active' : '🔥 已开启') : (en ? 'Off' : '未开启')}</button>
            </div>
            <div class="barracks arena-contract-card is-daily ${useDaily ? 'is-active' : ''}" id="btn-arena-daily">
              <div class="arena-ct-body">
-               <span class="arena-mut-pill pill-daily">⚡ 今日异变</span>
-               <span><b>今日试炼异变【${dailyMod.name}】</b>（${dailyMod.date}）：${dailyMod.desc}</span>
+               <span class="arena-mut-pill pill-daily">${en ? '⚡ Daily Mutator' : '⚡ 今日异变'}</span>
+               <span>${en
+                 ? `<b>Daily Trial Mutator [${dmInfo.name}]</b> (${dailyMod.date}): ${dmInfo.desc}`
+                 : `<b>今日试炼异变【${dailyMod.name}】</b>（${dailyMod.date}）：${dailyMod.desc}`}</span>
              </div>
-             <button class="btn-gold btn-sm ${useDaily ? 'q-on' : ''}" type="button">${useDaily ? '⚡ 已启用' : '未启用'}</button>
+             <button class="btn-gold btn-sm ${useDaily ? 'q-on' : ''}" type="button">${useDaily ? (en ? '⚡ Enabled' : '⚡ 已启用') : (en ? 'Off' : '未启用')}</button>
            </div>
          </div>
          <div class="modal-btns">
-           <button id="btn-arena-go" class="btn-gold btn-primary">${icon('sword', 14)} ${hardcore ? '开启狂暴第 1 层' : '踏入第 1 层试炼'}</button>
+           <button id="btn-arena-go" class="btn-gold btn-primary">${icon('sword', 14)} ${hardcore ? (en ? 'Enter Hardcore Floor 1' : '开启狂暴第 1 层') : (en ? 'Enter Floor 1 Trial' : '踏入第 1 层试炼')}</button>
            ${onOpenSkirmish ? `<button id="btn-open-skirmish" class="btn-gold" type="button">${i18nT('skirmish.open', '⚔ 自定义战术演武场')}</button>` : ''}
            <button id="btn-close-modal" class="btn-gold">${i18nT('ui.back', '返回主界面')}</button>
          </div>`
@@ -6307,39 +6397,47 @@ export class UI {
   openArenaDraftModal(arena, choices, nextWave, onPick, onExit) {
     const h = arena.hero;
     const render = () => {
+      const en = getLang() === 'en';
       const curForm = h.formation || 'balanced';
-      const armyChips = h.army.map(a => `<span class="chip">${unitBadge(a.type, 15)}${UNITS[a.type]?.name || a.type}<b>${a.count}</b></span>`).join('');
+      const armyChips = h.army.map(a => `<span class="chip">${unitBadge(a.type, 15)}${unitName(a.type, UNITS[a.type]?.name || a.type)}<b>${a.count}</b></span>`).join('');
       const formPills = Object.values(FORMATIONS).map(f =>
-        `<button class="wm-pill ${curForm === f.id ? 'active' : ''}" data-arena-form="${f.id}" title="${f.desc}">${f.name}</button>`
+        `<button class="wm-pill ${curForm === f.id ? 'active' : ''}" data-arena-form="${f.id}" title="${formationDesc(f.id, f.desc)}">${formationName(f.id, f.name)}</button>`
       ).join('');
-      const nextLine = nextWave.stacks.map(s => `${UNITS[s.type]?.name || s.type}×${s.count}`).join('、');
+      const nextLine = nextWave.stacks.map(s => `${unitName(s.type, UNITS[s.type]?.name || s.type)}×${s.count}`).join(en ? ', ' : '、');
       const activeSetBadges = Object.entries(ARTIFACT_SETS)
         .filter(([sid, sd]) => new Set((h.artifacts || []).filter(k => ARTIFACTS_FULL[k]?.set === sid)).size >= (sd.need || 2))
-        .map(([, sd]) => `<span class="set-tag" style="padding:1px 6px;border-radius:4px;background:rgba(192,132,252,.22);border:1px solid #c084fc;color:#e9d5ff;font-size:10.5px">★ ${sd.name}</span>`)
+        .map(([sid, sd]) => `<span class="set-tag" style="padding:1px 6px;border-radius:4px;background:rgba(192,132,252,.22);border:1px solid #c084fc;color:#e9d5ff;font-size:10.5px">★ ${artifactSetName(sid, sd.name)}</span>`)
         .join(' ');
       const cards = choices.map((ch, idx) => {
-        const synBanner = ch.completesSet
-          ? `<div style="margin-top:6px;padding:4px 7px;border-radius:5px;background:rgba(168,85,247,.22);border:1px solid rgba(192,132,252,.65);color:#f3e8ff;font-size:11px;line-height:1.45">✦ <b>凑齐套装【${ch.completesSet.name}】</b>：${ch.completesSet.desc}</div>`
-          : (ch.setHint ? `<div style="margin-top:5px;color:#fde68a;font-size:10.5px">◈ 传奇套装组件【${ch.setHint.name}】（收集 2 件：${ch.setHint.desc}）</div>` : '');
-        const cardStyle = ch.completesSet
+        const ci = arenaDraftChoiceInfo(ch);
+        const synBanner = ci.completesSet
+          ? `<div style="margin-top:6px;padding:4px 7px;border-radius:5px;background:rgba(168,85,247,.22);border:1px solid rgba(192,132,252,.65);color:#f3e8ff;font-size:11px;line-height:1.45">✦ ${en
+              ? `<b>Completes Set [${ci.completesSet.name}]</b>: ${ci.completesSet.desc}`
+              : `<b>凑齐套装【${ci.completesSet.name}】</b>：${ci.completesSet.desc}`}</div>`
+          : (ci.setHint ? `<div style="margin-top:5px;color:#fde68a;font-size:10.5px">◈ ${en
+              ? `Set Piece [${ci.setHint.name}] (2-pc: ${ci.setHint.desc})`
+              : `传奇套装组件【${ci.setHint.name}】（收集 2 件：${ci.setHint.desc}）`}</div>` : '');
+        const cardStyle = ci.completesSet
           ? 'cursor:pointer;border-color:#c084fc;box-shadow:0 0 18px rgba(192,132,252,.28)'
           : 'cursor:pointer';
         return `
         <div class="card card-up" style="${cardStyle}" data-arena-pick="${idx}">
           <div>
-            <div class="card-title"><kbd class="sp-key">${idx + 1}</kbd>${icon(ch.icon || 'star', 15)} ${ch.title} <small style="color:${ch.completesSet ? '#e879f9' : '#4ade80'}">${ch.badge}</small></div>
-            <div class="card-stats" style="margin-top:6px;line-height:1.55">${ch.desc}</div>
+            <div class="card-title"><kbd class="sp-key">${idx + 1}</kbd>${icon(ch.icon || 'star', 15)} ${ci.title} <small style="color:${ci.completesSet ? '#e879f9' : '#4ade80'}">${ci.badge}</small></div>
+            <div class="card-stats" style="margin-top:6px;line-height:1.55">${ci.desc}</div>
             ${synBanner}
           </div>
           <div class="card-btns" style="margin-top:10px">
-            <button class="btn-gold btn-primary">✦ 选择并进军第 ${nextWave.wave} 层</button>
+            <button class="btn-gold btn-primary">${en ? `✦ Pick & Advance to Floor ${nextWave.wave}` : `✦ 选择并进军第 ${nextWave.wave} 层`}</button>
           </div>
         </div>`;
       }).join('');
 
       const isBossMilestone = arena.wave === 5 || arena.wave === 7 || arena.wave >= 10;
       const trophyBanner = isBossMilestone
-        ? `<div class="barracks done" style="margin-bottom:8px;justify-content:center;border-color:#fbbf24;background:linear-gradient(90deg,rgba(120,82,16,.45),rgba(180,120,24,.35),rgba(120,82,16,.45))"><span>🏆 <b>史诗首领捷报！成功攻破第 ${arena.wave} 层传奇王座！</b></span></div>`
+        ? `<div class="barracks done" style="margin-bottom:8px;justify-content:center;border-color:#fbbf24;background:linear-gradient(90deg,rgba(120,82,16,.45),rgba(180,120,24,.35),rgba(120,82,16,.45))"><span>🏆 <b>${en
+            ? `Epic Boss Triumph! Conquered Legendary Floor ${arena.wave}!`
+            : `史诗首领捷报！成功攻破第 ${arena.wave} 层传奇王座！`}</b></span></div>`
         : '';
       const maxShown = Math.max(10, arena.wave + 2);
       const startFloor = Math.max(1, maxShown - 9);
@@ -6353,42 +6451,48 @@ export class UI {
         const cls = clearedF ? 'is-cleared' : (nextF ? 'is-next' : (isBreak ? 'is-break' : (isBossF ? 'is-boss' : 'is-future')));
         ladderPills.push(`<span class="arena-lad-pill ${cls}">${f}F${tag}</span>`);
       }
-      const ladderHtml = `<div id="arena-ladder" class="arena-ladder-bar" title="试炼塔里程碑阶梯：3/6/9F 天赋突破 · 5F 王城攻城 · 7F 熔岩双龙 · 10F 永恒王座">${ladderPills.join('')}</div>`;
+      const ladderTitle = en
+        ? 'Tower Milestone Ladder: 3/6/9F Talent Breakthrough · 5F Citadel Siege · 7F Twin Dragons · 10F Eternal Throne'
+        : '试炼塔里程碑阶梯：3/6/9F 天赋突破 · 5F 王城攻城 · 7F 熔岩双龙 · 10F 永恒王座';
+      const ladderHtml = `<div id="arena-ladder" class="arena-ladder-bar" title="${ladderTitle}">${ladderPills.join('')}</div>`;
+      const hDisp = en ? heroShortName(h) : h.name;
 
       this.openModal(
-        `<div class="modal-title">${icon('crown', 20)} 第 ${arena.wave} 层试炼凯旋！</div>
+        `<div class="modal-title">${icon('crown', 20)} ${en ? `Floor ${arena.wave} Cleared!` : `第 ${arena.wave} 层试炼凯旋！`}</div>
          ${trophyBanner}
          ${ladderHtml}
          <div class="barracks" style="margin-bottom:10px">
-           <span>${heroPortrait(h.classId, 28)} <b>${h.name} Lv.${h.level}</b> · 攻${h.atk} 防${h.def} · 魔${h.mp}/${h.mpMax} · 累计击杀 <b>${arena.totalKills}</b></span>
-           <span style="color:#4ade80">✔ 战后抚恤已自动复活 ${arena.hardcore ? '40%' : '25%'} 阵亡伤兵</span>
+           <span>${heroPortrait(h.classId, 28)} <b>${hDisp} Lv.${h.level}</b> · ${en ? `ATK ${h.atk} DEF ${h.def} · MP ${h.mp}/${h.mpMax} · Total Kills` : `攻${h.atk} 防${h.def} · 魔${h.mp}/${h.mpMax} · 累计击杀`} <b>${arena.totalKills}</b></span>
+           <span style="color:#4ade80">✔ ${en ? `Post-battle revival restored ${arena.hardcore ? '40%' : '25%'} fallen troops` : `战后抚恤已自动复活 ${arena.hardcore ? '40%' : '25%'} 阵亡伤兵`}</span>
          </div>
          <div class="panel-box" style="margin-bottom:10px">
            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:6px">
-             <span style="font-size:12px;color:var(--gold);font-weight:700">当前出征军团</span>
-             <div style="display:flex;gap:5px;align-items:center"><span style="font-size:11px;color:var(--text-dim)">下战阵型：</span>${formPills}</div>
+             <span style="font-size:12px;color:var(--gold);font-weight:700">${en ? 'Current Expedition Army' : '当前出征军团'}</span>
+             <div style="display:flex;gap:5px;align-items:center"><span style="font-size:11px;color:var(--text-dim)">${en ? 'Next Formation:' : '下战阵型：'}</span>${formPills}</div>
            </div>
            <div style="display:flex;gap:5px;flex-wrap:wrap">${armyChips}</div>
-           ${activeSetBadges ? `<div style="margin-top:6px;display:flex;gap:5px;flex-wrap:wrap;align-items:center"><span style="font-size:11px;color:var(--text-dim)">已激活套装：</span>${activeSetBadges}</div>` : ''}
+           ${activeSetBadges ? `<div style="margin-top:6px;display:flex;gap:5px;flex-wrap:wrap;align-items:center"><span style="font-size:11px;color:var(--text-dim)">${en ? 'Active Sets:' : '已激活套装：'}</span>${activeSetBadges}</div>` : ''}
          </div>
-         <div class="sec-title">选择一项战后肉鸽赏赐（3 选 1）</div>
+         <div class="sec-title">${en ? 'Choose 1 Roguelite Blessing (Pick 1 of 3)' : '选择一项战后肉鸽赏赐（3 选 1）'}</div>
          <div class="cards-wide" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">${cards}</div>
          <div class="barracks" style="margin-top:10px;border-color:#dc2626">
-           <span>👁 下层敌情：<b>${nextWave.title}</b></span>
+           <span>👁 ${en ? 'Next Floor:' : '下层敌情：'} <b>${arenaWaveTitle(nextWave)}</b></span>
            <span style="color:#fca5a5">${nextLine}</span>
          </div>
          <div class="modal-btns">
-           <button id="btn-arena-share" class="btn-gold" type="button">📋 复制当前战绩名片</button>
-           <button id="btn-arena-exit" class="btn-gold btn-danger">光荣凯旋 · 返回主界面</button>
+           <button id="btn-arena-share" class="btn-gold" type="button">${en ? '📋 Copy Run Card' : '📋 复制当前战绩名片'}</button>
+           <button id="btn-arena-exit" class="btn-gold btn-danger">${en ? 'Retire & Return to Title' : '光荣凯旋 · 返回主界面'}</button>
          </div>`
       );
       const shBtn = $('btn-arena-share');
       if (shBtn) shBtn.onclick = () => {
-        const cardTxt = `【英雄无敌3D · 无尽试炼塔】已突破第 ${arena.wave} 层${arena.hardcore ? ' (🔥狂暴)' : ''} · ${h.name} Lv.${h.level} · 击杀 ${arena.totalKills} · 神器 ${(h.artifacts || []).length} 件`;
+        const cardTxt = en
+          ? `[Heroes 3D · Endless Arena Tower] Cleared Floor ${arena.wave}${arena.hardcore ? ' (🔥Hardcore)' : ''} · ${hDisp} Lv.${h.level} · Kills ${arena.totalKills} · Relics ${(h.artifacts || []).length}`
+          : `【英雄无敌3D · 无尽试炼塔】已突破第 ${arena.wave} 层${arena.hardcore ? ' (🔥狂暴)' : ''} · ${h.name} Lv.${h.level} · 击杀 ${arena.totalKills} · 神器 ${(h.artifacts || []).length} 件`;
         try { navigator.clipboard?.writeText(cardTxt)?.catch?.(() => {}); } catch (e) {}
         playRichSfx('ui_tab');
-        shBtn.textContent = '✔ 已复制战绩';
-        this.toast('📋 已复制试炼塔战绩名片到剪贴板！', 'good');
+        shBtn.textContent = en ? '✔ Copied Card' : '✔ 已复制战绩';
+        this.toast(en ? '📋 Copied Arena Tower run card to clipboard!' : '📋 已复制试炼塔战绩名片到剪贴板！', 'good');
       };
       this.els.modalBox.querySelectorAll('[data-arena-form]').forEach(btn => {
         btn.onclick = () => {
@@ -6410,24 +6514,30 @@ export class UI {
   }
 
   openArenaOverModal(arena, bestWave, onRetry, onExit) {
+    const en = getLang() === 'en';
     const cleared = Math.max(0, arena.wave - 1);
-    const grade = (cleared >= 10 || (cleared >= 7 && arena.hardcore)) ? { g: 'S+', lbl: '永恒神话', col: '#fde047' }
-      : (cleared >= 7 || (cleared >= 5 && arena.hardcore)) ? { g: 'S', lbl: '传奇大元帅', col: '#f59e0b' }
-      : cleared >= 5 ? { g: 'A', lbl: '王室统帅', col: '#c084fc' }
-      : cleared >= 3 ? { g: 'B', lbl: '精锐战将', col: '#60a5fa' }
-      : { g: 'C', lbl: '初入试炼', col: '#94a3b8' };
-    const arts = (arena.hero.artifacts || []).map(k => ARTIFACTS_FULL[k]?.name || k);
-    const artLine = arts.length ? arts.join(' · ') : '无';
-    const shareText = `【英雄无敌3D · 无尽试炼塔战绩证书】评级 ${grade.g}（${grade.lbl}）· 突破第 ${cleared} 层${arena.hardcore ? ' [🔥狂暴契约]' : ''} · ${arena.hero.name} Lv.${arena.hero.level} · 累计击杀 ${arena.totalKills} · 收集神器 ${arts.length} 件`;
+    const grade = (cleared >= 10 || (cleared >= 7 && arena.hardcore)) ? { g: 'S+', lbl: en ? 'Eternal Myth' : '永恒神话', col: '#fde047' }
+      : (cleared >= 7 || (cleared >= 5 && arena.hardcore)) ? { g: 'S', lbl: en ? 'Grand Marshal' : '传奇大元帅', col: '#f59e0b' }
+      : cleared >= 5 ? { g: 'A', lbl: en ? 'Royal Commander' : '王室统帅', col: '#c084fc' }
+      : cleared >= 3 ? { g: 'B', lbl: en ? 'Elite Captain' : '精锐战将', col: '#60a5fa' }
+      : { g: 'C', lbl: en ? 'Tower Initiate' : '初入试炼', col: '#94a3b8' };
+    const arts = (arena.hero.artifacts || []).map(k => artifactName(k, ARTIFACTS_FULL[k]?.name || k));
+    const artLine = arts.length ? arts.join(' · ') : (en ? 'None' : '无');
+    const hDisp = en ? heroShortName(arena.hero) : arena.hero.name;
+    const shareText = en
+      ? `[Heroes 3D · Arena Tower Certificate] Grade ${grade.g} (${grade.lbl}) · Cleared Floor ${cleared}${arena.hardcore ? ' [🔥Hardcore]' : ''} · ${hDisp} Lv.${arena.hero.level} · Kills ${arena.totalKills} · Relics ${arts.length}`
+      : `【英雄无敌3D · 无尽试炼塔战绩证书】评级 ${grade.g}（${grade.lbl}）· 突破第 ${cleared} 层${arena.hardcore ? ' [🔥狂暴契约]' : ''} · ${arena.hero.name} Lv.${arena.hero.level} · 累计击杀 ${arena.totalKills} · 收集神器 ${arts.length} 件`;
     this.openModal(
-      `<div class="modal-title">${icon('trophy', 22)} 无尽试炼塔 · 荣誉战绩证书</div>
+      `<div class="modal-title">${icon('trophy', 22)} ${en ? 'Endless Arena Tower · Honor Certificate' : '无尽试炼塔 · 荣誉战绩证书'}</div>
        <div class="panel-box" style="margin:10px 0;border-color:${grade.col};background:linear-gradient(180deg,rgba(42,30,14,.62),rgba(16,12,8,.82))">
          <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap">
            <div style="display:flex;align-items:center;gap:10px">
              ${heroPortrait(arena.hero.classId, 46)}
              <div>
-               <div style="font-size:15px;font-weight:700;color:var(--gold)">${arena.hero.name} Lv.${arena.hero.level} ${arena.hardcore ? '<small style="color:#fb923c">🔥狂暴契约</small>' : ''}</div>
-               <div style="font-size:12px;color:var(--text-mid);margin-top:2px">止步第 <b>${arena.wave}</b> 层 · 成功突破 <b style="color:#4ade80">${cleared}</b> 层 · 历史最高 <b style="color:#fde047">第 ${bestWave} 层</b></div>
+               <div style="font-size:15px;font-weight:700;color:var(--gold)">${hDisp} Lv.${arena.hero.level} ${arena.hardcore ? `<small style="color:#fb923c">${en ? '🔥Hardcore Pact' : '🔥狂暴契约'}</small>` : ''}</div>
+               <div style="font-size:12px;color:var(--text-mid);margin-top:2px">${en
+                 ? `Fell on Floor <b>${arena.wave}</b> · Cleared <b style="color:#4ade80">${cleared}</b> Floors · All-Time Best <b style="color:#fde047">Floor ${bestWave}</b>`
+                 : `止步第 <b>${arena.wave}</b> 层 · 成功突破 <b style="color:#4ade80">${cleared}</b> 层 · 历史最高 <b style="color:#fde047">第 ${bestWave} 层</b>`}</div>
              </div>
            </div>
            <div style="text-align:center;padding:6px 14px;border-radius:10px;border:2px solid ${grade.col};background:rgba(0,0,0,.38)">
@@ -6436,23 +6546,23 @@ export class UI {
            </div>
          </div>
          <div class="stat-grid" style="grid-template-columns:repeat(3,1fr);margin-top:10px">
-           <div class="stat-box"><span>累计击杀强敌</span><b>${arena.totalKills}</b></div>
-           <div class="stat-box"><span>英雄攻 / 防</span><b>${arena.hero.atk} / ${arena.hero.def}</b></div>
-           <div class="stat-box"><span>收集传奇神器</span><b>${arts.length} 件</b></div>
+           <div class="stat-box"><span>${en ? 'Total Enemies Slain' : '累计击杀强敌'}</span><b>${arena.totalKills}</b></div>
+           <div class="stat-box"><span>${en ? 'Hero ATK / DEF' : '英雄攻 / 防'}</span><b>${arena.hero.atk} / ${arena.hero.def}</b></div>
+           <div class="stat-box"><span>${en ? 'Relics Collected' : '收集传奇神器'}</span><b>${arts.length}${en ? '' : ' 件'}</b></div>
          </div>
-         <div style="font-size:11.5px;color:var(--text-dim);margin-top:8px">✨ 随身神器：<span style="color:#d8b4fe">${artLine}</span></div>
+         <div style="font-size:11.5px;color:var(--text-dim);margin-top:8px">✨ ${en ? 'Equipped Relics:' : '随身神器：'} <span style="color:#d8b4fe">${artLine}</span></div>
        </div>
        <div class="modal-btns">
-         <button id="btn-arena-copy" class="btn-gold" type="button">📋 复制战绩证书</button>
-         <button id="btn-arena-retry" class="btn-gold btn-primary">再战试炼塔</button>
-         <button id="btn-arena-home" class="btn-gold">返回主界面</button>
+         <button id="btn-arena-copy" class="btn-gold" type="button">${en ? '📋 Copy Certificate' : '📋 复制战绩证书'}</button>
+         <button id="btn-arena-retry" class="btn-gold btn-primary">${en ? 'Challenge Again' : '再战试炼塔'}</button>
+         <button id="btn-arena-home" class="btn-gold">${i18nT('ui.back', '返回主界面')}</button>
        </div>`
     );
     $('btn-arena-copy').onclick = () => {
       try { navigator.clipboard?.writeText(shareText)?.catch?.(() => {}); } catch (e) {}
       playRichSfx('ui_tab');
-      $('btn-arena-copy').textContent = '✔ 已复制战绩证书';
-      this.toast('📋 已复制无尽试炼塔战绩证书到剪贴板！', 'good');
+      $('btn-arena-copy').textContent = en ? '✔ Certificate Copied' : '✔ 已复制战绩证书';
+      this.toast(en ? '📋 Copied Arena Tower Honor Certificate to clipboard!' : '📋 已复制无尽试炼塔战绩证书到剪贴板！', 'good');
     };
     $('btn-arena-retry').onclick = () => { this.closeModal(); onRetry?.(); };
     $('btn-arena-home').onclick = () => { this.closeModal(); onExit?.(); };

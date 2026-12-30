@@ -220,12 +220,14 @@ body.photo-mode #labels {
   pointer-events: none !important; transition: opacity .16s ease, visibility 0s linear .16s;
 }
 #photo-exit-pill {
-  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 98;
-  background: rgba(14,11,7,.76); border: 1px solid rgba(255,215,107,.55); border-radius: 20px;
-  padding: 6px 16px; color: #fde68a; font-size: 12px; font-family: inherit; cursor: pointer;
-  backdrop-filter: blur(6px); box-shadow: 0 4px 18px rgba(0,0,0,.55); transition: opacity .45s ease, background .2s, border-color .2s;
+  position: fixed; left: 50%; bottom: 18px; transform: translate(-50%, 0); z-index: 98;
+  background: rgba(12,10,7,.72); border: 1px solid rgba(255,215,107,.48); border-radius: 999px;
+  padding: 5px 15px; color: #fef3c7; font-size: 11.5px; font-family: inherit; letter-spacing: .25px; cursor: pointer;
+  backdrop-filter: blur(8px); box-shadow: 0 4px 18px rgba(0,0,0,.5);
+  opacity: .92; pointer-events: auto;
+  transition: opacity .55s ease, transform .55s ease, background .2s, border-color .2s;
 }
-#photo-exit-pill.photo-idle { opacity: .14; }
+#photo-exit-pill.photo-idle { opacity: 0; pointer-events: none; transform: translate(-50%, 6px); }
 #photo-exit-pill:hover { opacity: 1; background: rgba(46,34,16,.92); border-color: var(--gold); }
 /* ---------- 色盲友好高对比无障碍配色（Okabe-Ito 蓝/橙高辨识方案） ---------- */
 body.cb-mode .stk-label.ally { border-color: #38bdf8; color: #e0f2fe; }
@@ -3519,6 +3521,20 @@ body.lang-en .rb-title { font-family: inherit; font-size: 19px; letter-spacing: 
   font-size: 10px; color: #93c5fd; padding: 0.5px 5px; border-radius: 4px;
   background: rgba(30, 58, 138, .38); border: 1px solid rgba(96, 165, 250, .38);
   flex-shrink: 0;
+}
+.wm-own-pill {
+  display: inline-flex; align-items: center; gap: 3px;
+  font-size: 10px; font-weight: 700; padding: 0.5px 6px; border-radius: 999px;
+  border: 1px solid; flex-shrink: 0; white-space: nowrap;
+}
+.wm-own-pill.is-ally {
+  color: #bae6fd; background: rgba(14, 74, 138, .55); border-color: rgba(56, 189, 248, .72);
+}
+.wm-own-pill.is-enemy {
+  color: #fecdd3; background: rgba(136, 19, 55, .58); border-color: rgba(244, 63, 94, .75);
+}
+.wm-own-pill.is-neutral {
+  color: #fef08a; background: rgba(113, 63, 18, .52); border-color: rgba(250, 204, 21, .64);
 }
 .wm-hb-right {
   display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
