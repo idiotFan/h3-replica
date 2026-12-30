@@ -319,6 +319,18 @@ const ui = new UI({
     battle.refreshUI?.();
   },
   onCycleCatapultAim: () => battle && battle.cycleCatapultMode?.(),
+  getSiegeStatus: () => {
+    if (!battle || !battle.isSiege) return null;
+    return {
+      mode: battle.catapultMode || 'auto',
+      manualRow: battle.catapultManualRow ?? null,
+      walls: (battle.siegeWalls || []).map(w => ({
+        row: w.row,
+        hp: Math.max(0, Number(w.hp ?? (w.breached ? 0 : 2))),
+        breached: !!w.breached,
+      })),
+    };
+  },
   onCycleCamera: () => cycleBattleCamera(),
   onToggleThreatOverlay: () => battle && battle.toggleGlobalThreatOverlay?.(),
   onRetreat: () => battle && ui.confirmRetreat(() => battle.retreat()),
@@ -1594,6 +1606,7 @@ function returnToTitleScreen() {
   state.skirmish = null;
   togglePhotoMode(false);
   world.setDimensionDoorMode?.(false);
+  world?.setWeekEventTint?.('default');
   ui.closeSpellMenu();
   ui.clearStackHoverPreview();
   ui.hideTooltip();
@@ -2483,16 +2496,21 @@ function startNewGame(opts = null) {
   }
   const mutStr = state.mutators.length ? ` · 词条：${state.mutators.map(k => MUTATORS[k]?.name || k).join(' ')}` : '';
   addChronicle(`率领【${state.hero.name}】开启《${sc.name}》征程${world.mapSeed ? `（种子 ${world.mapSeed}）` : ''}${mutStr}`);
+  syncWeekEventWorldTint();
   enterMap();
   ui.toast(getLang() === 'en'
     ? `[${i18nT('scen.' + state.scenario, sc.name)}] Campaign begins! Press C for Castle, F1 for Hotkeys.`
     : `【${sc.name}】征程启幕！按 C 建城招兵，按 F1 查看全快捷键`, 'good');
+}
+function syncWeekEventWorldTint() {
+  world?.setWeekEventTint?.(state.weekEvent?.id || 'default');
 }
 function continueGame() {
   world.dayLocked = state.dayLocked;
   syncMultiHeroBindings();
   world.setHeroDisplayName(state.hero.name);
   if (Object.keys(state.buildings || {}).length) world.rebuildCastleVisual(state.buildings);
+  syncWeekEventWorldTint();
   enterMap();
   ui.toast('存档已读取，继续你的征程', 'good');
 }
@@ -2530,6 +2548,7 @@ function endTurn() {
     };
     if (ev.freeUnit) grantUnit(ev.freeUnit);
     if (ev.freeUnits) ev.freeUnits.forEach(grantUnit);
+    syncWeekEventWorldTint();
     playRichSfx('week');
     addChronicle(`新周天象降临：【${ev.name}】`);
     ui.showWeekBanner(ev, state.day);
@@ -3046,7 +3065,7 @@ function startSkirmishBattle(cfg = {}) {
 function onSkirmishEnd(win, surviving, kills, report, cfg) {
   if (battle) { battle.dispose(); battle = null; }
   stopBattleMusic();
-  playUiSfx(win === true ? 'victory' : 'defeat');
+  playUiSfx(win === true ? 'royal_victory' : 'defeat');
   if (win === true) unlockAchievement('skirmish_victor');
   ui.openSkirmishResultModal(
     win === true,
@@ -3308,7 +3327,7 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
     saveGame();
     if (encounterObj.data.boss) {
       addChronicle('斩杀暗黑巨龙，统御奇幻大陆！');
-      playUiSfx('victory');
+      playUiSfx('royal_victory');
       state.won = true;
       state.mode = 'map';
       ui.setMode('map');
@@ -4524,7 +4543,7 @@ window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => m
   cycleBattleCamera, getBattleCamPreset: () => battleCamPreset, playUiSfx, playSpellSchoolSfx, setMapBiomeFactor, worldFloater,
   getBattleHexFeature: (col, row) => getBattleHexFeature(battle, col, row),
   focusHeroSmooth, focusWorldPos, glideCameraTo, cancelMapCamGlide, isMapCamGliding: () => !!_mapCamTween,
-  syncSpellCastBar,
+  syncSpellCastBar, syncWeekEventWorldTint,
   getGpuMemory: () => ({ ...renderer.info.memory }),
   getCamTarget: () => controls.target, getCamPos: () => camera.position, triggerBattleCameraPunch,
   // 联调/回归用
