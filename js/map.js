@@ -1301,6 +1301,7 @@ export class WorldMap {
     this.buildCoastalBreakwaters();
     this.buildHarborSailboats();
     this.buildHarborChannelBuoys();
+    this.buildShallowCoveCaustics();
     this.buildHorizonCaravels();
     this.buildHorizonSeaStacks();
     this.buildCoastalSeagulls();
@@ -1692,6 +1693,22 @@ export class WorldMap {
       const showWsHalo = duskGlow > 0.04;
       this._waystoneHaloMesh.visible = showWsHalo;
       this._waystoneHaloMat.uniforms.uOpacity.value = showWsHalo ? clamp(duskGlow * 0.76, 0, 0.84) : 0;
+    }
+    // Wave 36：同步浅海湾水光焦散昼夜色温（正午碧青日光碎金 -> 黄昏暖琥珀夕照 -> 静夜清澈银蓝月华）
+    if (this._coveCausticMat?.uniforms?.uCausticCol) {
+      const duskW = clamp(duskGlow * (1.0 - starK * 0.85), 0, 1);
+      const nightW = clamp(starK, 0, 1);
+      cA.setHex(0x7ff2e2);
+      cB.setHex(0xffb866);
+      const cCol = this._cTmp.copy(cA).lerp(cB, duskW);
+      cA.setHex(0x8ecaff);
+      cCol.lerp(cA, nightW);
+      this._coveCausticMat.uniforms.uCausticCol.value.copy(cCol);
+      const cAlpha = 0.44 - duskW * 0.02 - nightW * 0.10;
+      this._coveCausticMat.uniforms.uAlpha.value = cAlpha;
+      this._coveCausticMat.uniforms.uDusk.value = duskW;
+      this._coveCausticMat.uniforms.uNight.value = nightW;
+      this._coveCausticHarmony = { hex: cCol.getHex(), alpha: +cAlpha.toFixed(3), dusk: +duskW.toFixed(2), night: +nightW.toFixed(2) };
     }
     // Wave 10：荒野旅人营火暖琥珀地光与跃动火晕（白昼微暖，黄昏与静夜熠熠生辉）
     if (this._campfirePoolMat) {
@@ -2975,6 +2992,11 @@ export class WorldMap {
       wg.userData.shared = true;
       this._waystoneCrystalGeo = wg;
     }
+    if (!this._coveCausticGeo) {
+      this._coveCausticGeo = new THREE.PlaneGeometry(2.35, 2.35);
+      this._coveCausticGeo.rotateX(-Math.PI / 2);
+      this._coveCausticGeo.userData.shared = true;
+    }
     if (!this._guardZoneGeo) {
       this._guardZoneGeo = new THREE.PlaneGeometry(TILE * 3, TILE * 3);
       this._guardZoneGeo.rotateX(-Math.PI / 2);
@@ -3092,7 +3114,7 @@ export class WorldMap {
       this._hoverRingGeo, this._hoverTileRingGeo, this._tileHoverRimGeo, this._pathChevronGeo,
       this._destPinStaffGeo, this._destPinFlagGeo, this._destPinGemGeo, this._artifactHaloGeo,
       this._pierFoamGeo, this._heroCompassRingGeo, this._heroCompassArrowGeo,
-      this._caravelHullGeo, this._caravelTrimGeo, this._caravelSailGeo, this._caravelWakeGeo, this._caravelLanternGeo, this._waystoneCrystalGeo, this._guardZoneGeo,
+      this._caravelHullGeo, this._caravelTrimGeo, this._caravelSailGeo, this._caravelWakeGeo, this._caravelLanternGeo, this._waystoneCrystalGeo, this._coveCausticGeo, this._guardZoneGeo,
       this._magmaHaloGeo, this._waterReflGeo,
       this._seaStackRockGeo, this._seaStackCapGeo, this._seaStackFoamGeo,
       this._signpostStoneGeo, this._signpostWoodGeo, this._signpostLanternGeo,
@@ -6000,6 +6022,133 @@ export class WorldMap {
         baseY: WATER_Y,
         phase: rand(0, Math.PI * 2),
         yaw: grp.rotation.y,
+      });
+    }
+  }
+
+  /** Wave 36：浅海湾日光水光焦散与月夜银蓝微波（精选 6 处贴岸浅海湾水格，严避码头/泊船/浮标/石桥，100% 复用预热共享 _coveCausticGeo -> +0/+0 GPU，严格锚定相邻干岸格执行战争迷雾门控） */
+  buildShallowCoveCaustics() {
+    this._coveCaustics = [];
+    this._coveCausticMat = null;
+    this._coveCausticHarmony = null;
+    if (!this._coveCausticGeo) this._prewarmSharedEffectGeos();
+    const card4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const piers = this._coastalPierTiles || [];
+    const boats = this._harborBoatTiles || [];
+    const buoys = this._harborBuoys || [];
+    const causeways = this._causewayTiles || [];
+
+    const cands = [];
+    for (let x = 2; x < MW - 2; x++) {
+      for (let y = 2; y < MH - 2; y++) {
+        if (this.type[x][y] !== 'water') continue;
+        let landAdj = 0, waterAdj = 0;
+        let anchorTx = -1, anchorTy = -1;
+        for (const [dx, dy] of card4) {
+          const nx = x + dx, ny = y + dy;
+          if (!this.inBounds(nx, ny)) continue;
+          if (this.type[nx][ny] !== 'water') {
+            landAdj++;
+            if (anchorTx < 0) { anchorTx = nx; anchorTy = ny; }
+          } else {
+            waterAdj++;
+          }
+        }
+        if (landAdj < 1 || waterAdj < 1) continue;
+        if (piers.some(p => Math.hypot(p.x - x, p.y - y) < 2.2)) continue;
+        if (boats.some(b => Math.hypot(b.x - x, b.y - y) < 2.2)) continue;
+        if (buoys.some(b => Math.hypot(b.anchorTx - x, b.anchorTy - y) < 2.3)) continue;
+        if (causeways.some(c => Math.hypot(c.x - x, c.y - y) < 2.0)) continue;
+        const distCastle = this.castlePos ? Math.hypot(x - this.castlePos.x, y - this.castlePos.y) : 99;
+        const score = (distCastle <= 9.5 ? 28 - distCastle : 6) + (landAdj >= 2 ? 12 : 4) + ((x * 13 + y * 29) % 7);
+        cands.push({ x, y, anchorTx, anchorTy, score });
+      }
+    }
+    cands.sort((a, b) => b.score - a.score);
+    const chosen = [];
+    const pickWithSep = (minSep) => {
+      for (const cd of cands) {
+        if (chosen.length >= 6) break;
+        if (chosen.every(p => Math.hypot(p.x - cd.x, p.y - cd.y) >= minSep)) {
+          chosen.push(cd);
+        }
+      }
+    };
+    pickWithSep(5.2);
+    if (chosen.length < 6) pickWithSep(2.8);
+    if (!chosen.length) return;
+
+    const causticMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+      uniforms: {
+        uTime: { value: this.time || 0 },
+        uCausticCol: { value: new THREE.Color(0x7ff2e2) },
+        uAlpha: { value: 0.44 },
+        uDusk: { value: 0 },
+        uNight: { value: 0 },
+      },
+      vertexShader: /* glsl */`
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uTime;
+        uniform vec3 uCausticCol;
+        uniform float uAlpha;
+        uniform float uDusk;
+        uniform float uNight;
+        varying vec2 vUv;
+        void main() {
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r = length(p);
+          if (r >= 1.0) discard;
+          float radFade = smoothstep(1.0, 0.22, r);
+          float w1 = sin(p.x * 7.8 + uTime * 1.45 + sin(p.y * 6.4 - uTime * 1.10) * 1.15);
+          float w2 = cos(p.y * 7.2 - uTime * 1.25 + cos(p.x * 6.0 + uTime * 1.55) * 1.10);
+          float web = pow(clamp(1.0 - abs(w1 + w2) * 0.65, 0.0, 1.0), 2.6);
+          float glint = pow(clamp(0.5 + 0.5 * sin(p.x * 13.5 - p.y * 11.0 + uTime * 2.6), 0.0, 1.0), 4.0);
+          float net = web * 0.78 + glint * 0.42;
+          float alpha = clamp(net * radFade * uAlpha, 0.0, 0.58);
+          if (alpha <= 0.008) discard;
+          vec3 crestGold = mix(vec3(1.00, 0.96, 0.70), vec3(1.00, 0.84, 0.58), uDusk);
+          crestGold = mix(crestGold, vec3(0.86, 0.95, 1.00), uNight);
+          vec3 col = mix(uCausticCol, crestGold, clamp(glint * 0.65 + web * 0.25, 0.0, 1.0));
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+    this._coveCausticMat = causticMat;
+    const WATER_Y = -0.52;
+    for (let i = 0; i < chosen.length; i++) {
+      const cd = chosen[i];
+      const w = this.tileWorld(cd.x, cd.y);
+      const mesh = new THREE.Mesh(this._coveCausticGeo, causticMat);
+      mesh.position.set(w.x, WATER_Y + 0.036, w.z);
+      mesh.rotation.y = (i * 1.17) % (Math.PI * 2);
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 3;
+      const expl = this.showcaseMode || !this.explored || !!(this.explored[cd.anchorTx]?.[cd.anchorTy]);
+      mesh.visible = expl;
+      this.scene.add(mesh);
+      this._coveCaustics.push({
+        mesh,
+        wx: cd.x,
+        wy: cd.y,
+        anchorTx: cd.anchorTx,
+        anchorTy: cd.anchorTy,
+        phase: i * 1.1,
       });
     }
   }
@@ -10016,6 +10165,9 @@ export class WorldMap {
     this._harborBuoys = null;
     this._buoyLanternMat = null;
     this._buoyHaloMat = null;
+    this._coveCaustics = null;
+    this._coveCausticMat = null;
+    this._coveCausticHarmony = null;
     this._horizonCaravels = null;
     this._caravelWakeMat = null;
     this._caravelLanternMat = null;
@@ -10065,7 +10217,7 @@ export class WorldMap {
       '_hoverRingGeo', '_hoverTileRingGeo', '_tileHoverRimGeo',
       '_destPinStaffGeo', '_destPinFlagGeo', '_destPinGemGeo', '_artifactHaloGeo',
       '_pierFoamGeo', '_heroCompassRingGeo', '_heroCompassArrowGeo',
-      '_caravelHullGeo', '_caravelTrimGeo', '_caravelSailGeo', '_caravelWakeGeo', '_caravelLanternGeo', '_waystoneCrystalGeo', '_guardZoneGeo',
+      '_caravelHullGeo', '_caravelTrimGeo', '_caravelSailGeo', '_caravelWakeGeo', '_caravelLanternGeo', '_waystoneCrystalGeo', '_coveCausticGeo', '_guardZoneGeo',
       '_magmaHaloGeo', '_waterReflGeo',
       '_seaStackRockGeo', '_seaStackCapGeo', '_seaStackFoamGeo',
       '_signpostStoneGeo', '_signpostWoodGeo', '_signpostLanternGeo',
@@ -12143,6 +12295,20 @@ export class WorldMap {
         b.grp.rotation.set(pitch, b.yaw + Math.sin(tB * 0.32) * 0.10, roll);
       }
     }
+    // Wave 36：浅海湾水光焦散与月夜银蓝微波步进（严格锚定相邻干岸格执行迷雾门控，零每帧分配）
+    if (this._coveCausticMat?.uniforms?.uTime) {
+      this._coveCausticMat.uniforms.uTime.value = this.time;
+    }
+    if (this._coveCaustics && this._coveCaustics.length) {
+      for (let ci = 0; ci < this._coveCaustics.length; ci++) {
+        const cc = this._coveCaustics[ci];
+        const expl = this.showcaseMode || !this.explored || !!(this.explored[cc.anchorTx]?.[cc.anchorTy]);
+        cc.mesh.visible = expl;
+        if (!expl) continue;
+        const sc = 0.96 + 0.06 * Math.sin(this.time * 1.2 + cc.phase);
+        cc.mesh.scale.setScalar(sc);
+      }
+    }
     // Wave 20：远海海蚀柱基底海浪白沫轻柔呼吸（零每帧分配）
     if (this._seaStackFoamMat?.uniforms?.uTime) {
       this._seaStackFoamMat.uniforms.uTime.value = this.time;
@@ -12886,6 +13052,7 @@ export class WorldMap {
         if (eh?.mesh && eh.mesh.visible) updateRigAnim(eh.mesh, dt);
       }
     }
+    this._proximateTensionCount = 0;
     for (const o of this.animated) {
       if (o.kind === 'artifact') {
         if (!o.mesh.visible) continue;
@@ -12917,11 +13084,40 @@ export class WorldMap {
             tiltNode(o.mesh).rotation.x = Math.sin(this.time * 1.5 + o.x) * 0.015;
           }
         }
-        // 野怪警戒响应：玩家英雄逼近可见野怪 3 格内时平滑面向英雄（仅绕 Y 轴四元数插值，不破坏 animNode）并挑衅咆哮一次！
+        // 野怪警戒响应 + Wave 36 临近 2.2 格遭遇紧张底座光环脉冲（不触碰 animNode，零 GPU 分配，严守迷雾门控）
         if (this.heroMesh && o.mesh.visible && !this.showcaseMode) {
           const dx = this.heroMesh.position.x - o.mesh.position.x;
           const dz = this.heroMesh.position.z - o.mesh.position.z;
           const distTiles = Math.hypot(dx, dz) / TILE;
+          const isProximate = distTiles <= 2.25;
+          const mRing = o.mesh.userData.ring;
+          if (isProximate) {
+            this._proximateTensionCount++;
+            o.mesh.userData.tensionActive = true;
+            if (mRing) {
+              const tp = 0.5 + 0.5 * Math.sin(this.time * 8.6 + o.x * 1.1 + o.y * 0.9);
+              mRing.scale.setScalar(1.10 + tp * 0.16);
+              const ch0 = mRing.children[0], ch1 = mRing.children[1];
+              if (ch0?.material?.color) {
+                ch0.material.color.setHex(0xef4444).lerp(_PARTICLE_COL_TARGET.setHex(0xfbbf24), tp * 0.72);
+                if (ch0.material.emissive) ch0.material.emissive.copy(ch0.material.color);
+              }
+              if (ch1?.material?.color) {
+                ch1.material.color.setHex(0xf97316).lerp(_PARTICLE_COL_TARGET.setHex(0xfde047), tp * 0.65);
+              }
+            }
+          } else if (o.mesh.userData.tensionActive) {
+            o.mesh.userData.tensionActive = false;
+            if (mRing) {
+              mRing.scale.setScalar(1.0);
+              const ch0 = mRing.children[0], ch1 = mRing.children[1];
+              if (ch0?.material?.color) {
+                ch0.material.color.setHex(0xef4444);
+                if (ch0.material.emissive) ch0.material.emissive.setHex(0xef4444);
+              }
+              if (ch1?.material?.color) ch1.material.color.setHex(0xef4444);
+            }
+          }
           if (distTiles <= 3.05) {
             if (distTiles > 0.05) {
               _TMP_QUAT.setFromAxisAngle(_UP_AXIS, Math.atan2(dx, dz));
@@ -13272,18 +13468,21 @@ export class WorldMap {
           }
         }
         const isThreat = minDist <= 8.0;
+        const isImminent = minDist <= 2.25;
         slot.threat = isThreat;
+        slot.imminent = isImminent;
         if (isThreat) {
           this._enemyThreatCount++;
-          const tp = 0.5 + 0.5 * Math.sin(this.time * 4.4 + ri * 1.3);
-          const wave = (this.time * 0.95 + ri * 0.45) % 1;
-          slot.innerMat.color.setHex(tp > 0.55 ? 0xf59e0b : 0xef4444);
-          slot.innerMat.opacity = 0.64 + tp * 0.30;
-          slot.inner.scale.setScalar(1.0 + tp * 0.08);
+          if (isImminent) this._proximateTensionCount++;
+          const tp = 0.5 + 0.5 * Math.sin(this.time * (isImminent ? 8.6 : 4.4) + ri * 1.3);
+          const wave = (this.time * (isImminent ? 1.65 : 0.95) + ri * 0.45) % 1;
+          slot.innerMat.color.setHex(isImminent ? (tp > 0.45 ? 0xfbbf24 : 0xef4444) : (tp > 0.55 ? 0xf59e0b : 0xef4444));
+          slot.innerMat.opacity = (isImminent ? 0.74 : 0.64) + tp * (isImminent ? 0.24 : 0.30);
+          slot.inner.scale.setScalar((isImminent ? 1.08 : 1.0) + tp * (isImminent ? 0.14 : 0.08));
           slot.outer.visible = true;
-          slot.outer.scale.setScalar(0.96 + wave * 0.38);
-          slot.outerMat.color.setHex(0xf97316);
-          slot.outerMat.opacity = (1 - wave) * 0.78;
+          slot.outer.scale.setScalar(0.96 + wave * (isImminent ? 0.52 : 0.38));
+          slot.outerMat.color.setHex(isImminent ? 0xfbbf24 : 0xf97316);
+          slot.outerMat.opacity = (1 - wave) * (isImminent ? 0.90 : 0.78);
         } else {
           slot.innerMat.color.setHex(0xdc2626);
           slot.innerMat.opacity = 0.34;
