@@ -401,12 +401,12 @@ export function makeSoftParticleTexture() {
       const d = Math.hypot(dx, dy);
       let a = 0;
       if (d < 1.0) {
-        // C1 连续三次 Hermite smoothstep 径向衰减 + 柔光高核混合（0 折点零色带）
+        // Wave 91：C1 连续三次 Hermite smoothstep 径向衰减 + 紧致星核/柔润外晕（3× 叠加不泛白过曝，四边严格 alpha === 0）
         const sm = d * d * (3 - 2 * d);
         const s = 1 - sm;
-        const core = Math.pow(s, 3.2);
-        const halo = s * s;
-        const raw = Math.min(1, 0.42 * core + 0.58 * halo);
+        const core = Math.pow(s, 4.2);
+        const halo = Math.pow(s, 2.45);
+        const raw = Math.min(0.94, 0.44 * core + 0.50 * halo);
         // 微量蓝噪式三角分布抖动，消除暗夜微光中的 8-bit 量化环
         const h1 = (((x * 73 + y * 151) ^ (x * 29)) & 31) / 31;
         const h2 = (((x * 113 + y * 47) ^ (y * 37)) & 31) / 31;
@@ -514,10 +514,10 @@ export function makeGlowSprite(inner = 'rgba(255,240,200,1)', outer = 'rgba(255,
         }
         const sm = d * d * (3 - 2 * d);
         const s = 1 - sm;
-        const core = Math.pow(s, 3.4);
-        const halo = Math.pow(s, 1.85);
-        const rawA = Math.min(1, (0.48 * core + 0.52 * halo)) * cIn[3];
-        const tCol = Math.min(1, Math.pow(d, 0.82));
+        const core = Math.pow(s, 4.0);
+        const halo = Math.pow(s, 2.35);
+        const rawA = Math.min(0.92, (0.44 * core + 0.48 * halo)) * cIn[3];
+        const tCol = Math.min(1, Math.pow(d, 0.65));
         const h1 = (((x * 73 + y * 151) ^ (x * 29)) & 31) / 31;
         const h2 = (((x * 113 + y * 47) ^ (y * 37)) & 31) / 31;
         const dither = (h1 - h2) * 0.45;

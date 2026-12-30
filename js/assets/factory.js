@@ -45,15 +45,30 @@ function getContactShadowAssets() {
     _contactShadowGeo.userData.shared = true;
   }
   if (!_contactShadowTex) {
+    // Wave 91：像素级 C1 Cubic-Hermite Smoothstep 柔光接触阴影，四边外框 2px 数学锁定 alpha === 0（零色带、零方边）
+    const S = 64;
     const cv = document.createElement('canvas');
-    cv.width = cv.height = 64;
+    cv.width = cv.height = S;
     const ctx = cv.getContext('2d');
-    const g = ctx.createRadialGradient(32, 32, 3, 32, 32, 31);
-    g.addColorStop(0, 'rgba(26,36,52,0.52)');
-    g.addColorStop(0.55, 'rgba(26,36,52,0.24)');
-    g.addColorStop(1, 'rgba(26,36,52,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 64, 64);
+    const img = ctx.createImageData(S, S);
+    const data = img.data;
+    const c = S * 0.5;
+    const invR = 1 / (c - 2.0);
+    for (let y = 0; y < S; y++) {
+      const dy = (y + 0.5 - c) * invR;
+      for (let x = 0; x < S; x++) {
+        const dx = (x + 0.5 - c) * invR;
+        const d = Math.hypot(dx, dy);
+        const o = (y * S + x) * 4;
+        data[o] = 26; data[o + 1] = 36; data[o + 2] = 52;
+        if (d >= 1.0) { data[o + 3] = 0; continue; }
+        const sm = d * d * (3 - 2 * d);
+        const s = 1 - sm;
+        const raw = 0.54 * (0.38 * s * s + 0.62 * s);
+        data[o + 3] = Math.max(0, Math.min(255, Math.round(raw * 255)));
+      }
+    }
+    ctx.putImageData(img, 0, 0);
     _contactShadowTex = new THREE.CanvasTexture(cv);
     _contactShadowTex.colorSpace = THREE.SRGBColorSpace;
     _contactShadowTex.wrapS = _contactShadowTex.wrapT = THREE.ClampToEdgeWrapping;
