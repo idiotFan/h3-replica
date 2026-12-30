@@ -302,6 +302,7 @@ const ui = new UI({
         const cw = world.tileWorld(world.castlePos.x, world.castlePos.y);
         focusWorldPos(cw.x, cw.z, { dur: 0.42 });
         world.pingTile?.(world.castlePos.x, world.castlePos.y, 0xffd76b);
+        minimap?.pingTile?.(world.castlePos.x, world.castlePos.y, '#fde047');
         playUiSfx('compass_chime');
         sfx('select');
       }
@@ -388,6 +389,7 @@ const ui = new UI({
       const w = world.tileWorld(target.x, target.y);
       focusWorldPos(w.x, w.z, { dur: 0.45 });
       world.pingTile?.(target.x, target.y, pingColor);
+      minimap?.pingTile?.(target.x, target.y, pingColor === 0xf87171 ? '#f87171' : '#fde047');
       playUiSfx('compass_chime');
       sfx('select');
     }
@@ -864,6 +866,8 @@ function castAdventureSpell(spellKey, targetCastle = null) {
     setCameraMap(true);
     playRichSfx('grail');
     world.spawnHeroBurst(0x38bdf8);
+    world?.spawnPortalRipple?.(dest.x, dest.y, 0x38bdf8);
+    minimap?.pingTile?.(dest.x, dest.y, '#38bdf8');
     const cname = chosen?.name || '王国城堡正门';
     worldFloater(`✦ 传送 · ${cname.split(' · ')[0]}`, 'crit');
     ui.toast(`施放【回城术】：瞬间传送至【${cname}】门前！`, 'good');
@@ -913,6 +917,8 @@ function executeDimensionDoor(tx, ty) {
   setCameraMap(true);
   playRichSfx('dimension_door');
   world.spawnHeroBurst(0xc084fc);
+  world?.spawnPortalRipple?.(tx, ty, 0x38bdf8);
+  minimap?.pingTile?.(tx, ty, '#38bdf8');
   worldFloater('✦ 次元之门跃迁', 'crit');
   ui.toast(`施放【次元之门】：穿山越岭瞬移至 (${tx}, ${ty})！`, 'good');
   addChronicle(`${(h.name || '英雄').split(' · ')[0]} 施放【次元之门】跨越空间天险`);
@@ -2244,7 +2250,9 @@ function openWorldMapModal() {
     cameraFree = true;
     glideCameraTo(w.x, w.z, 18, 14);
     world.pingTile?.(tx, ty, 0xffd76b);
-  });
+    minimap?.pingTile?.(tx, ty, '#fde047');
+    playUiSfx('compass_chime');
+  }, minimap);
 }
 
 function enterMap() {
@@ -4390,7 +4398,7 @@ function loop() {
 loop();
 
 // ---------- 调试句柄 ----------
-window.__game = { state, world, ui, getBattle: () => battle, startBattle, startArenaRun, startSkirmishBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
+window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => minimap, startBattle, startArenaRun, startSkirmishBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
   castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, armyPower, setLang, getLang,
   cycleBattleCamera, getBattleCamPreset: () => battleCamPreset, playUiSfx, playSpellSchoolSfx, setMapBiomeFactor, worldFloater,
   getBattleHexFeature: (col, row) => getBattleHexFeature(battle, col, row),
