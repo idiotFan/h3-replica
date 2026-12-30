@@ -1462,6 +1462,9 @@ export class WorldMap {
     this._lighthouseWaterMesh = null;
     this._lighthouseWaterMat = null;
     this._lighthouseWaterSync = null;
+    this._biomeMotesMesh = null;
+    this._biomeMotesMat = null;
+    this._biomeMotesSync = null;
     this._sanctuaryAuraSync = null;
     this._portalAuraCount = 0;
     this._warlordAuraSync = null;
@@ -1819,6 +1822,7 @@ export class WorldMap {
     this.buildSnowfieldGlints();
     this.buildWoodlandFireflies();
     this.buildLighthouseWaterShimmers();
+    this.buildBiomeAtmosphereMotes();
     // 夜间城堡暖金灯火点光源（新局与读档均生效，日间强度为 0 零消耗，入夜点亮城门与庭院）
     if (this.castlePos) {
       const cwL = this.tileWorld(this.castlePos.x, this.castlePos.y);
@@ -2372,6 +2376,26 @@ export class WorldMap {
         this._lighthouseWaterSync.opacity = +lhOp.toFixed(3);
         this._lighthouseWaterSync.phase = nightWarmK > 0.6 ? 'night' : (showLhW ? 'dusk' : 'noon');
         this._lighthouseWaterSync.sweepAngle = +((this.time * 0.78) % (Math.PI * 2)).toFixed(3);
+      }
+    }
+    // Wave 70：同步 4 剧本确定性生态微尘/余烬/海雾光粒（正午晴金花粉/海雾 -> 黄昏暖辉 -> 午夜萤火/火山缓升余烬，零过曝且严守 _veg 零显存泄漏）
+    if (this._biomeMotesMat?.uniforms && this._biomeMotesMesh) {
+      const mDusk = clamp(duskGlow * (1.0 - starK * 0.82), 0, 1);
+      const mNight = clamp(starK, 0, 1);
+      const modeVal = this._biomeMotesSync?.mode ?? 0;
+      const mOp = modeVal === 1
+        ? clamp(0.46 + mDusk * 0.16 + mNight * 0.14, 0.38, 0.72) // ashen 火山余烬：全天候柔和缓升且零过曝
+        : (modeVal === 2
+          ? clamp(0.42 + mDusk * 0.12 - mNight * 0.06, 0.30, 0.56) // twin_crowns 银金海雾/日光微粒
+          : clamp(0.40 + mDusk * 0.14 + mNight * 0.16, 0.34, 0.66)); // classic/skirmish 晴金花粉 -> 午夜流萤
+      this._biomeMotesMesh.visible = true;
+      this._biomeMotesMat.uniforms.uOpacity.value = mOp;
+      this._biomeMotesMat.uniforms.uDuskAmt.value = mDusk;
+      this._biomeMotesMat.uniforms.uNightAmt.value = mNight;
+      if (this._biomeMotesSync) {
+        this._biomeMotesSync.active = true;
+        this._biomeMotesSync.opacity = +mOp.toFixed(3);
+        this._biomeMotesSync.phase = mNight > 0.6 ? 'night' : (mDusk > 0.25 ? 'dusk' : 'noon');
       }
     }
     // Wave 31：同步远海天际轻帆船 V 形白沫尾迹昼夜色温与黄昏/夜航船艉暖琥珀灯晕（白昼尾灯柔隐，入暮与静夜远海微光熠熠）
@@ -12593,6 +12617,226 @@ export class WorldMap {
     });
   }
 
+  /** Wave 70：4 剧本确定性生态微尘/火山缓升余烬/港湾银金日光微粒（_reseedPhase('motes') 绝对确定性、单次 InstancedMesh 复用共享 _sparkleDiscGeo -> 零额外贴图/几何、depthTest=true & depthWrite=false 100% 注册进 _veg、dispose() 零残留） */
+  buildBiomeAtmosphereMotes() {
+    this._veg = this._veg || [];
+    this._biomeMotesMesh = null;
+    this._biomeMotesMat = null;
+    const scKey = this.scenario || 'classic';
+    const biome = (SCENARIOS[scKey] || SCENARIOS.classic).biome || 'emerald';
+    const mode = biome === 'ashen' ? 1 : (biome === 'highland' ? 2 : 0);
+    this._biomeMotesSync = { count: 0, biome, scenario: scKey, mode, active: false, opacity: 0, phase: 'noon', coords: [] };
+    if (!this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+
+    this._reseedPhase('motes');
+    try {
+      const causewaySet = this._causewayTileSet || new Set();
+      const priCands = [];
+      const secCands = [];
+      const card4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+      for (let x = 2; x < MW - 2; x++) {
+        for (let y = 2; y < MH - 2; y++) {
+          const t = this.type?.[x]?.[y];
+          if (!t || t === 'water' || t === 'mountain') continue;
+          const tk = key(x, y);
+          if (this.objects?.has(tk)) continue;
+          const dCastle = this.castlePos ? Math.hypot(x - this.castlePos.x, y - this.castlePos.y) : 99;
+          const dEnemy = this.enemyCastlePos ? Math.hypot(x - this.enemyCastlePos.x, y - this.enemyCastlePos.y) : 99;
+          const dCore = Math.min(dCastle, dEnemy);
+
+          let nearWater = false, nearMountain = false, nearBridge = causewaySet.has(tk);
+          for (const [dx, dy] of card4) {
+            const nt = this.type?.[x + dx]?.[y + dy];
+            if (nt === 'water') nearWater = true;
+            if (nt === 'mountain') nearMountain = true;
+            if (causewaySet.has(key(x + dx, y + dy))) nearBridge = true;
+          }
+
+          if (mode === 1) {
+            // ashen：火山岭缘、焦土腹地与主城外围缓升余烬
+            if (nearMountain || dCore <= 6.5) priCands.push({ x, y, sc: dCore + this._pRand() * 1.4 });
+            else if (t === 'grass') secCands.push({ x, y, sc: dCore + this._pRand() * 3.0 });
+          } else if (mode === 2) {
+            // twin_crowns：港湾海岸、石拱桥头与城堡花园银金日光/海雾微粒
+            if (nearWater || nearBridge || dCore <= 5.5) priCands.push({ x, y, sc: dCore + this._pRand() * 1.4 });
+            else if (t === 'grass') secCands.push({ x, y, sc: dCore + this._pRand() * 3.0 });
+          } else {
+            // classic / skirmish：晴日草甸、皇家大道两侧与林缘暖金花粉 -> 午夜流萤
+            if (t === 'grass' && (dCore <= 7.5 || this.pathTiles?.has(tk))) priCands.push({ x, y, sc: dCore + this._pRand() * 1.6 });
+            else if (t === 'grass') secCands.push({ x, y, sc: dCore + this._pRand() * 3.2 });
+          }
+        }
+      }
+
+      priCands.sort((a, b) => a.sc - b.sc || (a.x - b.x) || (a.y - b.y));
+      secCands.sort((a, b) => a.sc - b.sc || (a.x - b.x) || (a.y - b.y));
+      const chosen = [];
+      const addSpots = (arr, minSep, cap) => {
+        for (const c of arr) {
+          if (chosen.length >= cap) break;
+          if (chosen.every(p => Math.hypot(p.x - c.x, p.y - c.y) >= minSep)) chosen.push(c);
+        }
+      };
+      addSpots(priCands, 2.2, 24);
+      addSpots(secCands, 2.8, 36);
+      if (chosen.length < 18) addSpots(secCands, 1.8, 32);
+      if (!chosen.length) return;
+
+      const nM = chosen.length;
+      const mat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthTest: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uTime: { value: this.time || 0 },
+          uOpacity: { value: 0.44 },
+          uDuskAmt: { value: 0 },
+          uNightAmt: { value: 0 },
+          uBiomeMode: { value: mode },
+        },
+        vertexShader: /* glsl */`
+          uniform float uTime;
+          uniform float uBiomeMode;
+          varying vec2 vUv;
+          varying float vAlive;
+          varying float vSeed;
+          void main() {
+            vUv = uv;
+            #ifdef USE_INSTANCING
+              float sc = length(instanceMatrix[0].xyz);
+              vAlive = step(0.001, sc);
+              vec3 wc = instanceMatrix[3].xyz;
+              vSeed = fract(sin(dot(wc.xz, vec2(43.7, 109.3))) * 43758.5453) * 6.28318;
+              float swayX = sin(uTime * 0.55 + vSeed) * 0.14;
+              float bobY = (uBiomeMode > 0.5 && uBiomeMode < 1.5)
+                ? (fract(uTime * 0.14 + vSeed * 0.159) * 0.55)
+                : (sin(uTime * 0.72 + vSeed * 1.3) * 0.16);
+              vec3 centerW = vec3(wc.x + swayX * vAlive, wc.y + bobY * vAlive, wc.z);
+              vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+              vec3 camUp    = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+              vec3 worldPos = centerW + (camRight * position.x + camUp * (-position.z)) * sc;
+              gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
+            #else
+              vAlive = 1.0;
+              vSeed = 0.0;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            #endif
+          }
+        `,
+        fragmentShader: /* glsl */`
+          uniform float uTime;
+          uniform float uOpacity;
+          uniform float uDuskAmt;
+          uniform float uNightAmt;
+          uniform float uBiomeMode;
+          varying vec2 vUv;
+          varying float vAlive;
+          varying float vSeed;
+          void main() {
+            if (vAlive < 0.5 || uOpacity <= 0.005) discard;
+            vec2 p = (vUv - 0.5) * 2.0;
+            float r2 = dot(p, p);
+            if (r2 >= 1.0) discard;
+            float edge = smoothstep(1.0, 0.18, r2);
+            float sum = 0.0;
+            float hot = 0.0;
+            bool isAshen = (uBiomeMode > 0.5 && uBiomeMode < 1.5);
+            bool isCoastal = (uBiomeMode >= 1.5);
+            for (int i = 0; i < 3; i++) {
+              float fi = float(i);
+              float ph = vSeed + fi * 2.0944;
+              vec2 pos;
+              float pulse;
+              if (isAshen) {
+                float rise = fract(uTime * (0.20 + fi * 0.06) + fract(ph * 0.3183));
+                float fadeY = smoothstep(0.0, 0.18, rise) * (1.0 - smoothstep(0.72, 1.0, rise));
+                pos = vec2(sin(rise * 5.2 + ph) * 0.34, mix(-0.56, 0.58, rise));
+                pulse = (0.45 + 0.55 * sin(uTime * 3.1 + ph * 1.9)) * fadeY;
+              } else if (isCoastal) {
+                pos = vec2(cos(ph) * 0.30 + sin(uTime * (0.75 + fi * 0.14) + ph) * 0.24,
+                           sin(ph) * 0.26 + cos(uTime * (0.64 + fi * 0.18) - ph) * 0.20);
+                pulse = 0.38 + 0.62 * pow(0.5 + 0.5 * sin(uTime * (2.2 + fi * 0.45) + ph), 2.0);
+              } else {
+                pos = vec2(cos(ph) * 0.28 + sin(uTime * (0.48 + fi * 0.12) + ph) * 0.28,
+                           sin(ph) * 0.22 + cos(uTime * (0.62 - fi * 0.09) + ph * 1.3) * 0.22);
+                pulse = 0.34 + 0.66 * pow(0.5 + 0.5 * sin(uTime * (1.55 + fi * 0.35) + ph * 1.6), 1.8);
+              }
+              vec2 d = p - pos;
+              float dd = dot(d, d);
+              float core = exp(-dd * 125.0) * pulse;
+              float halo = exp(-dd * 24.0) * 0.38 * pulse;
+              hot += core;
+              sum += core * 0.95 + halo;
+            }
+            float alpha = clamp(sum * edge * uOpacity, 0.0, 0.72);
+            if (alpha <= 0.008) discard;
+            vec3 col;
+            if (isAshen) {
+              vec3 emberBase = vec3(1.00, 0.52, 0.18);
+              vec3 emberHot  = vec3(1.00, 0.88, 0.54);
+              col = mix(emberBase, emberHot, clamp(hot * 0.78, 0.0, 0.78));
+            } else if (isCoastal) {
+              vec3 sprayDay  = vec3(0.84, 0.96, 1.00);
+              vec3 sprayGold = vec3(1.00, 0.92, 0.68);
+              vec3 baseC = mix(sprayDay, sprayGold, clamp(uDuskAmt * 0.75 + 0.25, 0.0, 1.0));
+              col = mix(baseC, vec3(0.96, 0.99, 1.00), clamp(hot * 0.70, 0.0, 0.72));
+            } else {
+              vec3 pollenNoon = vec3(1.00, 0.92, 0.58);
+              vec3 pollenDusk = vec3(1.00, 0.78, 0.36);
+              vec3 fireflyNgt = vec3(0.88, 1.00, 0.44);
+              vec3 baseC = mix(mix(pollenNoon, pollenDusk, clamp(uDuskAmt, 0.0, 1.0)), fireflyNgt, clamp(uNightAmt, 0.0, 1.0));
+              col = mix(baseC, vec3(1.00, 0.98, 0.84), clamp(hot * 0.72, 0.0, 0.75));
+            }
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
+      });
+
+      const mesh = new THREE.InstancedMesh(this._sparkleDiscGeo, mat, nM);
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 6;
+      mesh.visible = true;
+
+      const dummy = new THREE.Object3D();
+      const mTileOf = new Int32Array(nM * 2);
+      const coords = [];
+      chosen.forEach((s, idx) => {
+        const w = this.tileWorld(s.x, s.y);
+        const gy = this.getTileGroundY(s.x, s.y);
+        const ox = (this._pRand() - 0.5) * 0.72;
+        const oz = (this._pRand() - 0.5) * 0.72;
+        const oy = mode === 1 ? (0.85 + this._pRand() * 0.95) : (0.90 + this._pRand() * 0.90);
+        const sc = 1.02 + this._pRand() * 0.36;
+        dummy.position.set(w.x + ox, gy + oy, w.z + oz);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(sc);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(idx, dummy.matrix);
+        mTileOf[idx * 2] = s.x;
+        mTileOf[idx * 2 + 1] = s.y;
+        coords.push(`${s.x},${s.y}`);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      this.scene.add(mesh);
+
+      this._biomeMotesMesh = mesh;
+      this._biomeMotesMat = mat;
+      this._biomeMotesSync = { count: nM, biome, scenario: scKey, mode, active: true, opacity: 0.44, phase: 'noon', coords };
+      this._veg.push({
+        meshes: [mesh],
+        tileOf: mTileOf,
+        base: [mesh.instanceMatrix.array.slice()],
+      });
+    } finally {
+      this._phaseRng = null;
+    }
+  }
+
   /** Wave 45：原地翻转冒险圣坛/奇观地光晕状态（未访暖金呼吸 -> 访后柔和青黛静息，零 GPU 分配） */
   _syncShrineAuraState(obj) {
     if (!obj || !this._shrineAuraMesh || !this._shrineAuraIdx) return false;
@@ -14179,6 +14423,9 @@ export class WorldMap {
     this._lighthouseWaterMesh = null;
     this._lighthouseWaterMat = null;
     this._lighthouseWaterSync = null;
+    this._biomeMotesMesh = null;
+    this._biomeMotesMat = null;
+    this._biomeMotesSync = null;
     this._sanctuaryAuraSync = null;
     this._portalAuraCount = 0;
     this._warlordAuraSync = null;
@@ -16482,6 +16729,9 @@ export class WorldMap {
       if (this._lighthouseWaterSync) {
         this._lighthouseWaterSync.sweepAngle = +((this.time * 0.78) % (Math.PI * 2)).toFixed(3);
       }
+    }
+    if (this._biomeMotesMat?.uniforms?.uTime && this._biomeMotesMesh?.visible) {
+      this._biomeMotesMat.uniforms.uTime.value = this.time;
     }
     if (this._heroTrailBoost > 0) {
       this._heroTrailBoost = Math.max(0, this._heroTrailBoost - dt);
