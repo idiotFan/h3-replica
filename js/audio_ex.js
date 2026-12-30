@@ -1347,6 +1347,16 @@ export function playUiSfx(kind) {
         softNote(isSoft ? 290 : 310, 0.060, 0.020, 'sine', 0.010, 700, 0);
         return true;
       }
+      case 'formation': {
+        // 战前智能布阵 / 锁定开战：利落甲胄归位金属轻响 + 暖金五度共鸣
+        noiseBurst(ac, ac.destination, t, {
+          dur: 0.052, vol: 0.042 * v, filterType: 'bandpass',
+          freqStart: 2600, freqEnd: 1200, q: 2.1, attack: 0.008, pan: -0.08,
+        });
+        harpPluck(ac, ac.destination, t + 0.012, 392.00, 0.22, 0.052 * v, -0.06);
+        harpPluck(ac, ac.destination, t + 0.072, 587.33, 0.28, 0.058 * v, 0.08);
+        return true;
+      }
       case 'victory': {
         // 交响凯旋号角（D大调定音鼓滚奏 + 荣耀铜管三连音 + 宽阔弦乐竖琴长和弦）
         warDrum(ac, ac.destination, t, 73.42, 0.16 * v, -0.14);

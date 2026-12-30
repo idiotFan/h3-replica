@@ -321,6 +321,7 @@ const ui = new UI({
       }
     }
     playRichSfx('formation');
+    playUiSfx('formation');
     battle.refreshUI?.();
     const en = getLang() === 'en';
     ui.toast(en
@@ -332,6 +333,7 @@ const ui = new UI({
     battle.anyActionTaken = true;
     battle.tacticsSelected = null;
     playRichSfx('ui_tab');
+    playUiSfx('formation');
     battle.refreshUI?.();
   },
   onCycleCatapultAim: () => battle && battle.cycleCatapultMode?.(),
@@ -2487,6 +2489,9 @@ function enterMap() {
   world.setShowcaseMode(false);
   const mmWrap = document.getElementById('minimap');
   mmWrap.innerHTML = '';
+  const mmTip = i18nT('map.minimapTip', '全屏战略沙盘 (T) · 点击平移镜头');
+  mmWrap.title = mmTip;
+  mmWrap.setAttribute('aria-label', mmTip);
   let lastMinimapJumpTs = 0;
   minimap = new Minimap(world, mmWrap, (tx, ty) => {
     // 点击/拖动小地图：0.32s 三次缓动丝滑飞跃镜头（连续拖动时自动短平滑跟手，操作 WASD/鼠标拖拽立即让权）
@@ -2496,10 +2501,11 @@ function enterMap() {
     lastMinimapJumpTs = now;
     glideCameraTo(w.x, w.z, 17, 13, rapidDrag ? 0.10 : 0.32, { preserveOffset: true, freeAfter: true });
   }, () => world.worldToTile(controls.target.x, controls.target.z));
+  if (minimap?.cv) minimap.cv.title = mmTip;
   const wmBtn = document.createElement('button');
   wmBtn.id = 'btn-worldmap';
   wmBtn.textContent = getLang() === 'en' ? 'Map T' : '沙盘 T';
-  wmBtn.title = '打开全屏交互式战略世界沙盘 (T)';
+  wmBtn.title = i18nT('map.worldmapTip', '打开全屏交互式战略世界沙盘 (T)');
   wmBtn.onclick = e => { e.stopPropagation(); openWorldMapModal(); };
   mmWrap.appendChild(wmBtn);
   ui.hideStart();
@@ -3769,9 +3775,10 @@ function refreshUI() {
     const isLm = under && under.kind === 'landmark';
     interBtn.classList.toggle('hidden', !isLm);
     if (isLm) {
-      const lmName = LANDMARKS[under.data?.landmark]?.name || '奇观';
+      const lmKey = under.data?.landmark;
+      const lmName = landmarkName(lmKey, LANDMARKS[lmKey]?.name || (getLang() === 'en' ? 'Landmark' : '奇观'));
       interBtn.textContent = `✦ ${lmName}`;
-      interBtn.title = `一键重访脚下【${lmName}】`;
+      interBtn.title = getLang() === 'en' ? `Click to revisit [${lmName}]` : `一键重访脚下【${lmName}】`;
     }
   }
 }
