@@ -776,12 +776,12 @@ export class Battle {
         s.add(beam);
         this._sunBeams.push(bmMat);
       }
-      for (const [rx, rz] of [[-11.4, -10.1], [11.4, -10.1]]) {
+      for (const [rx, rz] of [[-10.6, -9.85], [10.6, -9.85]]) {
         this._backdropZones.push({ x: rx, z: rz, r: 3.6 });
         const mon = makeForestRuneMonolithModel();
         mon.position.set(rx, -0.02, rz);
         mon.rotation.y = rx < 0 ? 0.30 : -0.30;
-        mon.scale.setScalar(0.80);
+        mon.scale.setScalar(0.56);
         s.add(mon);
         if (mon.userData?.crystal) {
           this._backdropCrystals.push({ obj: mon.userData.crystal, baseY: mon.userData.crystal.position.y, phase: rx });
@@ -812,12 +812,12 @@ export class Battle {
       }
     } else if (this.themeKey === 'waste') {
       // 焦土荒漠：3 组 61 组件风化砂岩上古神庙浮雕柱廊（完整露出太阳翼浮雕门楣）
-      for (const [cx, cz, ry] of [[-9.6, -10.35, 0.12], [0, -10.55, 0], [9.6, -10.35, -0.12]]) {
+      for (const [cx, cz, ry] of [[-9.4, -9.85, 0.14], [0, -9.90, 0], [9.4, -9.85, -0.14]]) {
         this._backdropZones.push({ x: cx, z: cz, r: 4.1 });
         const col = makeDesertTempleColonnadeModel();
         col.position.set(cx, -0.04, cz);
         col.rotation.y = ry;
-        col.scale.setScalar(0.78);
+        col.scale.setScalar(0.55);
         s.add(col);
       }
     } else if (this.themeKey === 'dragon' || this.theme.lava) {
