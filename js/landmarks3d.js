@@ -633,7 +633,7 @@ function getSearchlightBeamTexture() {
 }
 
 // ---------- 辅助构建函数（PBR Standard 兼具金属屋顶与石材凹凸质感，校准 envMapIntensity <= 0.45 防发白、关闭自阴影防变黑） ----------
-// Wave 76：零 GC 单帧实时 body.cb-mode 色盲模式 3D 旗帜材质同步（标准蓝/红 <-> Okabe-Ito #56B4E9/#D55E00）
+// Wave 76/80：零 GC 0帧延迟实时 body.cb-mode 色盲模式 3D 旗帜材质同步（标准蓝/红 <-> Okabe-Ito #56B4E9/#D55E00）
 const _isLandmarkCbNow = () => typeof document !== 'undefined' && !!document.body?.classList?.contains('cb-mode');
 function _attachLandmarkCbSync(hostMesh, rootGroup, entries) {
   let lastCb = null;
@@ -650,7 +650,23 @@ function _attachLandmarkCbSync(hostMesh, rootGroup, entries) {
   };
   syncCbColor();
   if (hostMesh) hostMesh.onBeforeRender = syncCbColor;
-  if (rootGroup?.userData) rootGroup.userData.syncCbColor = syncCbColor;
+  if (rootGroup) {
+    const matSet = new Set();
+    for (let i = 0; i < entries.length; i++) if (entries[i]?.mat) matSet.add(entries[i].mat);
+    rootGroup.traverse((o) => {
+      if (!o.isMesh || o === hostMesh || !o.material) return;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      for (let j = 0; j < ms.length; j++) {
+        if (matSet.has(ms[j])) {
+          if (!o.onBeforeRender || o.onBeforeRender === THREE.Object3D.prototype.onBeforeRender) {
+            o.onBeforeRender = syncCbColor;
+          }
+          break;
+        }
+      }
+    });
+    if (rootGroup.userData) rootGroup.userData.syncCbColor = syncCbColor;
+  }
   return syncCbColor;
 }
 
@@ -1641,8 +1657,8 @@ export function makeLandmarkMesh(kind) {
   const stoneBump = getStoneBumpTexture();
   const woodTex = getWoodTexture();
   const tudorTex = getTudorTexture('#e5dcc6', '#724e2f');
-  const stoneMat = matL(0xffffff, { map: stoneTex, bumpMap: stoneBump, bumpScale: 0.036, roughness: 0.85, metalness: 0.04, emissive: 0x161412, emissiveIntensity: 0.18, envMapIntensity: 0.42 });
-  const trimMat = matL(0xc7bca8, { roughness: 0.76, metalness: 0.06, emissive: 0x161412, emissiveIntensity: 0.16, envMapIntensity: 0.42 });
+  const stoneMat = matL(0xffffff, { map: stoneTex, bumpMap: stoneBump, bumpScale: 0.036, roughness: 0.85, metalness: 0.04, emissive: 0x262422, emissiveIntensity: 0.28, envMapIntensity: 0.42 });
+  const trimMat = matL(0xc7bca8, { roughness: 0.76, metalness: 0.06, emissive: 0x282522, emissiveIntensity: 0.26, envMapIntensity: 0.42 });
   const marbleMat = matL(0xd8d1c2, { bumpMap: stoneBump, bumpScale: 0.016, roughness: 0.60, metalness: 0.08, emissive: 0x161514, emissiveIntensity: 0.12, envMapIntensity: 0.44 });
   const woodMat = matL(0xffffff, { map: woodTex, roughness: 0.82, metalness: 0.04, emissive: 0x362414, emissiveIntensity: 0.36, envMapIntensity: 0.40 });
   const darkWoodMat = matL(0x7a5434, { roughness: 0.80, metalness: 0.04, emissive: 0x3c2716, emissiveIntensity: 0.42, envMapIntensity: 0.40 });
@@ -1671,6 +1687,7 @@ export function makeLandmarkMesh(kind) {
     const fEm = fc.clone().multiplyScalar(0.32).addScalar(0.05);
     const field = addMesh(shGrp, getShieldCrestGeo(), matL(fieldHex, { roughness: 0.52, metalness: 0.14, emissive: fEm, emissiveIntensity: 0.46, envMapIntensity: 0.42 }), 0, 0, 0.014, false);
     field.scale.set(0.88, 0.88, 0.85);
+    shGrp.userData.fieldMat = field.material;
     addMesh(shGrp, octG(0.042), goldMat, 0, 0.01, 0.040, false);
     parent.add(shGrp);
     return shGrp;
@@ -3791,12 +3808,13 @@ export function makeLandmarkMesh(kind) {
         const strip = addMesh(g, boxG(0.042, 0.60, 0.042), rallyRuneMat, rx, 0.64, rz, false);
         strip.userData.lamp = true;
       }
-      addHeraldicShield(g, 0, 0.66, 0.30, 0, 0xb91c1c, 0.92);
-      addHeraldicShield(g, 0, 0.66, -0.30, Math.PI, 0xb91c1c, 0.92);
-      addHeraldicShield(g,  0.30, 0.66, 0,  Math.PI / 2, 0x1d4ed8, 0.80);
-      addHeraldicShield(g, -0.30, 0.66, 0, -Math.PI / 2, 0x1d4ed8, 0.80);
+      const rallySh1 = addHeraldicShield(g, 0, 0.66, 0.30, 0, 0xb91c1c, 0.92);
+      const rallySh2 = addHeraldicShield(g, 0, 0.66, -0.30, Math.PI, 0xb91c1c, 0.92);
+      const rallySh3 = addHeraldicShield(g,  0.30, 0.66, 0,  Math.PI / 2, 0x1d4ed8, 0.80);
+      const rallySh4 = addHeraldicShield(g, -0.30, 0.66, 0, -Math.PI / 2, 0x1d4ed8, 0.80);
       // 誓师台前左鎏金皇家战鼓 + 前右仪仗战戟架（精确承于二阶台面 y = 0.34）
-      addMesh(g, cylG(0.14, 0.14, 0.20, 10), matL(0xb82828, { roughness: 0.66, emissive: 0x360a0a, emissiveIntensity: 0.36, envMapIntensity: 0.40 }), -0.44, 0.44, 0.44, false);
+      const rallyDrumMat = matL(0xb82828, { roughness: 0.66, emissive: 0x360a0a, emissiveIntensity: 0.36, envMapIntensity: 0.40 });
+      addMesh(g, cylG(0.14, 0.14, 0.20, 10), rallyDrumMat, -0.44, 0.44, 0.44, false);
       addMesh(g, cylG(0.142, 0.142, 0.02, 10), matL(0xf3e8d0, { roughness: 0.82, envMapIntensity: 0.38 }), -0.44, 0.545, 0.44, false);
       addMesh(g, torG(0.145, 0.015, 5, 12), goldMat, -0.44, 0.53, 0.44, false).rotation.x = Math.PI / 2;
       addMesh(g, torG(0.145, 0.015, 5, 12), goldMat, -0.44, 0.36, 0.44, false).rotation.x = Math.PI / 2;
@@ -3844,8 +3862,13 @@ export function makeLandmarkMesh(kind) {
       const rallyFlagMat = matL(0xdc2626, { emissive: 0x991b1b, emissiveIntensity: 0.30, side: THREE.DoubleSide });
       const flagMesh = addMesh(flagPivot, plnG(1.18, 0.70), rallyFlagMat, 0.59, 0, 0, false);
       _attachLandmarkCbSync(flagMesh, g, [
-        { mat: rallyFlagMat,    stdCol: 0xdc2626, cbCol: 0xd55e00, stdEm: 0x991b1b, cbEm: 0x7c2d00 },
-        { mat: rallySubFlagMat, stdCol: 0x3470f2, cbCol: 0x56b4e9, stdEm: 0x0e224e, cbEm: 0x164c72 },
+        { mat: rallyFlagMat,             stdCol: 0xdc2626, cbCol: 0xd55e00, stdEm: 0x991b1b, cbEm: 0x7c2d00 },
+        { mat: rallySubFlagMat,          stdCol: 0x3470f2, cbCol: 0x56b4e9, stdEm: 0x0e224e, cbEm: 0x164c72 },
+        { mat: rallyDrumMat,             stdCol: 0xb82828, cbCol: 0xd55e00, stdEm: 0x360a0a, cbEm: 0x5e2600 },
+        { mat: rallySh1.userData.fieldMat, stdCol: 0xb91c1c, cbCol: 0xd55e00, stdEm: 0x481414, cbEm: 0x5e2600 },
+        { mat: rallySh2.userData.fieldMat, stdCol: 0xb91c1c, cbCol: 0xd55e00, stdEm: 0x481414, cbEm: 0x5e2600 },
+        { mat: rallySh3.userData.fieldMat, stdCol: 0x1d4ed8, cbCol: 0x56b4e9, stdEm: 0x152552, cbEm: 0x185078 },
+        { mat: rallySh4.userData.fieldMat, stdCol: 0x1d4ed8, cbCol: 0x56b4e9, stdEm: 0x152552, cbEm: 0x185078 },
       ]);
       addMesh(flagMesh, boxG(1.18, 0.075, 0.02), goldMat, 0, 0.33, 0, false);
       addMesh(flagMesh, boxG(1.18, 0.075, 0.02), goldMat, 0, -0.33, 0, false);
@@ -3952,8 +3975,8 @@ export function makeLandmarkMesh(kind) {
         const wb = addMesh(g, boxG(0.24, 0.22, 0.34), trimMat, Math.cos(wa) * 1.18, 0.11, Math.sin(wa) * 1.18, false);
         wb.rotation.y = -wa + Math.PI / 2;
       }
-      const ivoryMat = matL(0xdcd5c6, { map: stoneTex, bumpMap: stoneBump, bumpScale: 0.022, roughness: 0.78, envMapIntensity: 0.42 });
-      const redBandMat = matL(0xc83232, { bumpMap: stoneBump, bumpScale: 0.022, roughness: 0.66, emissive: 0x3a0e0e, emissiveIntensity: 0.38, envMapIntensity: 0.42 });
+      const ivoryMat = matL(0xdcd5c6, { map: stoneTex, bumpMap: stoneBump, bumpScale: 0.022, roughness: 0.78, emissive: 0x2e2c28, emissiveIntensity: 0.30, envMapIntensity: 0.42 });
+      const redBandMat = matL(0xc83232, { bumpMap: stoneBump, bumpScale: 0.022, roughness: 0.66, emissive: 0x5c1a1c, emissiveIntensity: 0.48, envMapIntensity: 0.42 });
       addMesh(g, cylG(0.60, 0.72, 0.84, 10), ivoryMat, 0, 0.74, 0);
       addHeraldicShield(g, 0, 0.72, 0.67, 0, 0x1d4ed8, 0.74);
       addMesh(g, torG(0.62, 0.028, 6, 18), trimMat, 0, 1.16, 0, false).rotation.x = Math.PI / 2;

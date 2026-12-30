@@ -11,14 +11,17 @@ const P = (c, o = {}) => new THREE.MeshStandardMaterial({
   ...o,
 });
 
-// Wave 76：零 GC 单帧实时 body.cb-mode 色盲模式 3D 阵营材质同步器（标准蓝/红 <-> Okabe-Ito #56B4E9/#D55E00）
+// Wave 76/80：零 GC 0帧延迟实时 body.cb-mode 色盲模式 3D 阵营材质同步器（支持静态全子网格 + 战斗场景动态挂载旗帜/飘幡，标准蓝/红 <-> Okabe-Ito #56B4E9/#D55E00）
 const _isCbModeNow = () => typeof document !== 'undefined' && !!document.body?.classList?.contains('cb-mode');
-function _attachCbSync(hostMesh, rootGroup, entries) {
+function _attachCbSync(hostMesh, rootGroup, entries, onSync = null) {
   let lastCb = null;
+  let lastChildCount = -1;
   const syncCbColor = () => {
     const cb = _isCbModeNow();
-    if (cb === lastCb) return;
+    const curCount = rootGroup ? rootGroup.children.length : 0;
+    if (cb === lastCb && (!onSync || curCount === lastChildCount)) return;
     lastCb = cb;
+    lastChildCount = curCount;
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i];
       const mat = e.mat;
@@ -26,11 +29,79 @@ function _attachCbSync(hostMesh, rootGroup, entries) {
       if (mat.color && e.stdCol !== undefined) mat.color.setHex(cb ? e.cbCol : e.stdCol);
       if (mat.emissive && e.stdEm !== undefined) mat.emissive.setHex(cb ? e.cbEm : e.stdEm);
     }
+    if (onSync) onSync(cb, syncCbColor);
   };
   syncCbColor();
   if (hostMesh) hostMesh.onBeforeRender = syncCbColor;
-  if (rootGroup?.userData) rootGroup.userData.syncCbColor = syncCbColor;
+  if (rootGroup) {
+    const matSet = new Set();
+    for (let i = 0; i < entries.length; i++) if (entries[i]?.mat) matSet.add(entries[i].mat);
+    rootGroup.traverse((o) => {
+      if (!o.isMesh || o === hostMesh || !o.material) return;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      for (let j = 0; j < ms.length; j++) {
+        if (matSet.has(ms[j])) {
+          if (!o.onBeforeRender || o.onBeforeRender === THREE.Object3D.prototype.onBeforeRender) {
+            o.onBeforeRender = syncCbColor;
+          }
+          break;
+        }
+      }
+    });
+    if (onSync) {
+      const origAdd = rootGroup.add.bind(rootGroup);
+      rootGroup.add = function (...objs) {
+        const res = origAdd(...objs);
+        syncCbColor();
+        return res;
+      };
+    }
+    if (rootGroup.userData) rootGroup.userData.syncCbColor = syncCbColor;
+  }
   return syncCbColor;
+}
+function _makeDynamicBannerSync(rootGroup, baseChildCount) {
+  const dynEntries = [];
+  const seenMats = new Set();
+  const hookedMeshes = new WeakSet();
+  return (cb, syncFn) => {
+    const kids = rootGroup.children;
+    for (let i = baseChildCount; i < kids.length; i++) {
+      const ch = kids[i];
+      if (!ch) continue;
+      // 严禁触碰挂载在统帅高台上的英雄单位及其阵营底座（由 factory.js 自行同步）
+      if (ch.userData?.type || ch.userData?.rig || ch.userData?.wrapper || ch.userData?.ring || ch.name === 'FactionRing') continue;
+      ch.traverse((o) => {
+        if (!o.isMesh || !o.material) return;
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        let matched = false;
+        for (let mi = 0; mi < mats.length; mi++) {
+          const m = mats[mi];
+          if (!m || !m.color) continue;
+          if (!m.userData) m.userData = {};
+          const origHex = m.userData._cbStdHex !== undefined ? m.userData._cbStdHex : m.color.getHex();
+          const r = (origHex >> 16) & 255, gr = (origHex >> 8) & 255, b = origHex & 255;
+          const isRed = r >= 130 && r > gr * 1.45 && r > b * 1.45;
+          const isBlue = b >= 140 && b > r * 1.45 && b > gr * 1.12;
+          if (!isRed && !isBlue) continue;
+          matched = true;
+          if (!seenMats.has(m)) {
+            m.userData._cbStdHex = origHex;
+            seenMats.add(m);
+            dynEntries.push({ mat: m, stdCol: origHex, cbCol: isRed ? 0xd55e00 : 0x56b4e9 });
+          }
+        }
+        if (matched && syncFn && !hookedMeshes.has(o)) {
+          hookedMeshes.add(o);
+          o.onBeforeRender = syncFn;
+        }
+      });
+    }
+    for (let i = 0; i < dynEntries.length; i++) {
+      const e = dynEntries[i];
+      e.mat.color.setHex(cb ? e.cbCol : e.stdCol);
+    }
+  };
 }
 
 // 几何体缓存（同规格共享，标记 shared 避免被 dispose，保障 8 连战 GPU 零增长）
@@ -1081,15 +1152,15 @@ export function makeUnit(type, side) {
     }
     case 'goblin': {
       // 收藏级洞窟哥布林掠夺者雕塑：后掠长尖耳 + 锯齿缺口砍肉钢刀 + 铁脐橡木圆盾 + 斜挎皮质武装带与琥珀狡瞳（100% cachedGeo）
-      const skinMat    = P(0x84ae54, { roughness: 0.62, metalness: 0.04, emissive: 0x141d0a, emissiveIntensity: 0.16, envMapIntensity: 0.40 });
-      const skinLight  = P(0xa0c46e, { roughness: 0.60, metalness: 0.04, emissive: 0x16200c, emissiveIntensity: 0.14, envMapIntensity: 0.40 });
-      const tunicMat   = P(0xa26f48, { roughness: 0.74, metalness: 0.04, emissive: 0x1c1108, emissiveIntensity: 0.18, envMapIntensity: 0.40 });
-      const leatherMat = P(0x885c3a, { roughness: 0.70, metalness: 0.06, emissive: 0x1e1209, emissiveIntensity: 0.22, envMapIntensity: 0.40 });
-      const woodMat    = P(0xaa7b4c, { roughness: 0.72, metalness: 0.04, emissive: 0x181008, emissiveIntensity: 0.16, envMapIntensity: 0.40 });
-      const steelMat   = P(0xd6e2f2, { roughness: 0.24, metalness: 0.64, emissive: 0x202e42, emissiveIntensity: 0.24, envMapIntensity: 0.46 });
-      const ironMat    = P(0x8693a6, { roughness: 0.36, metalness: 0.56, emissive: 0x1c2432, emissiveIntensity: 0.24, envMapIntensity: 0.45 });
-      const brassMat   = P(0xe4b246, { roughness: 0.30, metalness: 0.64, emissive: 0x301e06, emissiveIntensity: 0.22, envMapIntensity: 0.46 });
-      const clothMat   = P(side === 0 ? 0x346ec8 : 0xb83838, { roughness: 0.62, metalness: 0.06, emissive: side === 0 ? 0x0b1a38 : 0x300a0c, emissiveIntensity: 0.20, envMapIntensity: 0.40 });
+      const skinMat    = P(0x84ae54, { roughness: 0.62, metalness: 0.04, emissive: 0x2c3c1c, emissiveIntensity: 0.34, envMapIntensity: 0.40 });
+      const skinLight  = P(0xa0c46e, { roughness: 0.60, metalness: 0.04, emissive: 0x2e3f1e, emissiveIntensity: 0.30, envMapIntensity: 0.40 });
+      const tunicMat   = P(0xa26f48, { roughness: 0.74, metalness: 0.04, emissive: 0x3a2618, emissiveIntensity: 0.36, envMapIntensity: 0.40 });
+      const leatherMat = P(0x885c3a, { roughness: 0.70, metalness: 0.06, emissive: 0x3c2718, emissiveIntensity: 0.40, envMapIntensity: 0.40 });
+      const woodMat    = P(0xaa7b4c, { roughness: 0.72, metalness: 0.04, emissive: 0x362414, emissiveIntensity: 0.34, envMapIntensity: 0.40 });
+      const steelMat   = P(0xd6e2f2, { roughness: 0.24, metalness: 0.64, emissive: 0x283850, emissiveIntensity: 0.30, envMapIntensity: 0.46 });
+      const ironMat    = P(0x8693a6, { roughness: 0.36, metalness: 0.56, emissive: 0x263246, emissiveIntensity: 0.32, envMapIntensity: 0.45 });
+      const brassMat   = P(0xe4b246, { roughness: 0.30, metalness: 0.64, emissive: 0x382408, emissiveIntensity: 0.26, envMapIntensity: 0.46 });
+      const clothMat   = P(side === 0 ? 0x346ec8 : 0xb83838, { roughness: 0.62, metalness: 0.06, emissive: side === 0 ? 0x163062 : 0x56161c, emissiveIntensity: 0.42, envMapIntensity: 0.40 });
       const eyeAmber   = P(0xffe048, { roughness: 0.18, metalness: 0.10, emissive: 0xf59e0b, emissiveIntensity: 0.84, envMapIntensity: 0.44 });
       const toothMat   = P(0xf4ecd8, { roughness: 0.46, metalness: 0.04, envMapIntensity: 0.42 });
 
@@ -1101,8 +1172,12 @@ export function makeUnit(type, side) {
           pbrPart(cylGeo(0.046, 0.038, 0.22, 7), skinMat, 0.105 * s, 0.22, 0, 0.08, 0, -0.06 * s)
         );
       }
+      const gobClothHost = pbrPart(boxGeo(0.28, 0.11, 0.18), clothMat, 0, 0.34, 0);
+      _attachCbSync(gobClothHost, g, [
+        { mat: clothMat, stdCol: side === 0 ? 0x346ec8 : 0xb83838, cbCol: side === 0 ? 0x56b4e9 : 0xd55e00, stdEm: side === 0 ? 0x163062 : 0x56161c, cbEm: side === 0 ? 0x1a5078 : 0x622600 },
+      ]);
       g.add(
-        pbrPart(boxGeo(0.28, 0.11, 0.18), clothMat, 0, 0.34, 0),
+        gobClothHost,
         pbrPart(boxGeo(0.295, 0.056, 0.195), leatherMat, 0, 0.39, 0.005, 0, 0, 0, false),
         pbrPart(boxGeo(0.068, 0.054, 0.034), brassMat, 0, 0.39, 0.108, 0, 0, 0, false), // 黄铜腰扣
         pbrPart(boxGeo(0.075, 0.085, 0.065), leatherMat, -0.155, 0.36, 0.04, 0, 0, 0.12, false), // 战利品皮囊
@@ -1482,9 +1557,13 @@ export function makeHero(faction = 'player') {
   g.userData.type = enemy ? 'hero_enemy' : 'hero_player';
   g.userData.side = enemy ? 1 : 0;
   g.userData.anim = { legs, cape, flag };
-  _attachCbSync(heroFlagMesh, g, [
+  const heroCbEntries = [
     { mat: clothMat, stdCol: enemy ? 0xba2c3a : 0x2d68d0, cbCol: enemy ? 0xd55e00 : 0x56b4e9, stdEm: enemy ? 0x380b12 : 0x0e224e, cbEm: enemy ? 0x5c2400 : 0x185078 },
-  ]);
+  ];
+  if (!enemy) {
+    heroCbEntries.push({ mat: plumeOrHorn, stdCol: 0xe42e34, cbCol: 0xd55e00, stdEm: 0x441016, cbEm: 0x622600 });
+  }
+  _attachCbSync(heroFlagMesh, g, heroCbEntries);
   return g;
 }
 
@@ -1556,6 +1635,7 @@ export function makeCastle(faction = 'player') {
   g.userData.flag = flag;
   _attachCbSync(flag, g, [
     { mat: flagMat, stdCol: enemy ? 0xd2323c : 0x3b82f6, cbCol: enemy ? 0xd55e00 : 0x56b4e9, stdEm: enemy ? 0x521218 : 0x163472, cbEm: enemy ? 0x6e2c00 : 0x1c5680 },
+    { mat: roofMat, stdCol: enemy ? 0xb42e36 : 0x3b72c8, cbCol: enemy ? 0xd55e00 : 0x56b4e9, stdEm: enemy ? 0x4a1218 : 0x142c5c, cbEm: enemy ? 0x6a2800 : 0x1a5078 },
   ]);
   return g;
 }
@@ -1563,10 +1643,10 @@ export function makeCastle(faction = 'player') {
 // ---------- 博物馆级大地图资源矿场（金矿/伐木场/采石矿：全共享 cachedGeo，maxEnv <= 0.48，dark < 12%，minY = 0） ----------
 export function makeMine(kind) {
   const g = new THREE.Group();
-  const oakMat   = P(0x90643a, { roughness: 0.78, metalness: 0.04, emissive: 0x22140a, emissiveIntensity: 0.24, envMapIntensity: 0.42 });
-  const oakLight = P(0xaa7b4c, { roughness: 0.74, metalness: 0.04, emissive: 0x1e1309, emissiveIntensity: 0.18, envMapIntensity: 0.44 });
-  const oakDark  = P(0x7c5432, { roughness: 0.80, metalness: 0.04, emissive: 0x28180c, emissiveIntensity: 0.32, envMapIntensity: 0.40 });
-  const ironMat  = P(0x6c7a8e, { roughness: 0.34, metalness: 0.56, emissive: 0x202a3c, emissiveIntensity: 0.28, envMapIntensity: 0.46 });
+  const oakMat   = P(0x90643a, { roughness: 0.78, metalness: 0.04, emissive: 0x342212, emissiveIntensity: 0.36, envMapIntensity: 0.42 });
+  const oakLight = P(0xaa7b4c, { roughness: 0.74, metalness: 0.04, emissive: 0x302012, emissiveIntensity: 0.30, envMapIntensity: 0.44 });
+  const oakDark  = P(0x7c5432, { roughness: 0.80, metalness: 0.04, emissive: 0x382414, emissiveIntensity: 0.40, envMapIntensity: 0.40 });
+  const ironMat  = P(0x6c7a8e, { roughness: 0.34, metalness: 0.56, emissive: 0x263246, emissiveIntensity: 0.34, envMapIntensity: 0.46 });
   const steelMat = P(0xc8d8eb, { roughness: 0.22, metalness: 0.62, emissive: 0x202c3e, emissiveIntensity: 0.18, envMapIntensity: 0.48 });
   const brassMat = P(0xf2c144, { roughness: 0.26, metalness: 0.68, emissive: 0x6b4800, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
   const lampMat  = P(0xffe07d, { roughness: 0.24, metalness: 0.12, emissive: 0xffa624, emissiveIntensity: 0.96, envMapIntensity: 0.46 });
@@ -1697,9 +1777,9 @@ export function makeMine(kind) {
     }
   } else {
     const isGold = kind === 'gold';
-    const rockMain   = P(isGold ? 0x8a7d66 : 0x747e90, { roughness: 0.82, metalness: 0.08, emissive: isGold ? 0x201a12 : 0x1a202c, emissiveIntensity: 0.28, envMapIntensity: 0.42 });
-    const rockSub    = P(isGold ? 0x9e8f72 : 0x8892a4, { roughness: 0.78, metalness: 0.12, emissive: isGold ? 0x1c1710 : 0x181e28, emissiveIntensity: 0.22, envMapIntensity: 0.44 });
-    const portalDark = P(isGold ? 0x5f4e3e : 0x566070, { roughness: 0.84, metalness: 0.06, emissive: isGold ? 0x36220e : 0x1c2c44, emissiveIntensity: 0.38, envMapIntensity: 0.38 });
+    const rockMain   = P(isGold ? 0x8a7d66 : 0x747e90, { roughness: 0.82, metalness: 0.08, emissive: isGold ? 0x3a3020 : 0x2a3444, emissiveIntensity: isGold ? 0.40 : 0.38, envMapIntensity: 0.42 });
+    const rockSub    = P(isGold ? 0x9e8f72 : 0x8892a4, { roughness: 0.78, metalness: 0.12, emissive: isGold ? 0x362d1e : 0x283242, emissiveIntensity: isGold ? 0.36 : 0.34, envMapIntensity: 0.44 });
+    const portalDark = P(isGold ? 0x5f4e3e : 0x566070, { roughness: 0.84, metalness: 0.06, emissive: isGold ? 0x4e3216 : 0x263c5a, emissiveIntensity: isGold ? 0.48 : 0.44, envMapIntensity: 0.38 });
     const oreMat = isGold
       ? P(0xf7ca44, { roughness: 0.22, metalness: 0.68, emissive: 0x785000, emissiveIntensity: 0.34, envMapIntensity: 0.48 })
       : P(0x60a5fa, { roughness: 0.18, metalness: 0.42, emissive: 0x1d4ed8, emissiveIntensity: 0.42, envMapIntensity: 0.48 });
@@ -1731,6 +1811,7 @@ export function makeMine(kind) {
       );
     }
     addPortalLantern(0.38, 0.64, 0.40, 0);
+    addPortalLantern(-0.38, 0.64, 0.40, 0);
     addRailTrack(0.34, 4, 0.19);
 
     if (isGold) {
@@ -3763,9 +3844,10 @@ export function makeSiegeBarbicanTowerModel() {
   }
 
   g.userData.barbicanTower = true;
+  const _barbBaseChildren = g.children.length;
   _attachCbSync(barbicanRoofCone, g, [
     { mat: crimsonRoof, stdCol: 0xc02e38, cbCol: 0xd55e00, stdEm: 0x3c0e14, cbEm: 0x622600 },
-  ]);
+  ], _makeDynamicBannerSync(g, _barbBaseChildren));
   return g;
 }
 
@@ -3875,11 +3957,12 @@ export function makeHeroDaisModel(side = 0) {
   g.add(sigil);
 
   g.userData.dais = true;
+  const _daisBaseChildren = g.children.length;
   _attachCbSync(sigil, g, [
     { mat: factionMat, stdCol: enemy ? 0xc2252c : 0x2563eb, cbCol: enemy ? 0xd55e00 : 0x56b4e9, stdEm: enemy ? 0x7f1419 : 0x1d4ed8, cbEm: enemy ? 0x8a3800 : 0x1b6ea0 },
     { mat: sigilMat,   stdCol: enemy ? 0xff7038 : 0x56d0ff, cbCol: enemy ? 0xd55e00 : 0x56b4e9 },
     { mat: inlayWell,  stdCol: enemy ? 0x462432 : 0x22488a, cbCol: enemy ? 0x4a2410 : 0x16446b, stdEm: enemy ? 0x360e18 : 0x10285c, cbEm: enemy ? 0x381606 : 0x0c2c4a },
-  ]);
+  ], _makeDynamicBannerSync(g, _daisBaseChildren));
   g.userData.side = side;
   g.userData.sigil = sigil;
   return g;
@@ -4357,13 +4440,13 @@ export function makeSiegeWallSegmentModel(breached = false) {
  */
 export function makeSiegeFortressKeepModel() {
   const g = new THREE.Group();
-  const stonePlinth = P(0x9e958a, { roughness: 0.86, metalness: 0.05, emissive: 0x161418, emissiveIntensity: 0.18, envMapIntensity: 0.40 });
-  const stoneWall   = P(0xbeb5a6, { roughness: 0.82, metalness: 0.04, emissive: 0x141216, emissiveIntensity: 0.14, envMapIntensity: 0.42 });
-  const stoneTrim   = P(0xd4cbb9, { roughness: 0.74, metalness: 0.05, emissive: 0x121014, emissiveIntensity: 0.10, envMapIntensity: 0.44 });
-  const slateRoof   = P(0xb43842, { roughness: 0.52, metalness: 0.14, emissive: 0x300e14, emissiveIntensity: 0.28, envMapIntensity: 0.44 });
-  const roofDark    = P(0x9c303a, { roughness: 0.56, metalness: 0.14, emissive: 0x280c12, emissiveIntensity: 0.26, envMapIntensity: 0.44 });
-  const ironMat     = P(0x66748a, { roughness: 0.32, metalness: 0.58, emissive: 0x1e2838, emissiveIntensity: 0.26, envMapIntensity: 0.46 });
-  const woodMat     = P(0x946840, { roughness: 0.74, metalness: 0.05, emissive: 0x180e06, emissiveIntensity: 0.16, envMapIntensity: 0.40 });
+  const stonePlinth = P(0x9e958a, { roughness: 0.86, metalness: 0.05, emissive: 0x2e2a34, emissiveIntensity: 0.34, envMapIntensity: 0.40 });
+  const stoneWall   = P(0xbeb5a6, { roughness: 0.82, metalness: 0.04, emissive: 0x2e2a34, emissiveIntensity: 0.32, envMapIntensity: 0.42 });
+  const stoneTrim   = P(0xd4cbb9, { roughness: 0.74, metalness: 0.05, emissive: 0x2c2832, emissiveIntensity: 0.28, envMapIntensity: 0.44 });
+  const slateRoof   = P(0xb43842, { roughness: 0.52, metalness: 0.14, emissive: 0x4e1a24, emissiveIntensity: 0.44, envMapIntensity: 0.44 });
+  const roofDark    = P(0x9c303a, { roughness: 0.56, metalness: 0.14, emissive: 0x441620, emissiveIntensity: 0.42, envMapIntensity: 0.44 });
+  const ironMat     = P(0x66748a, { roughness: 0.32, metalness: 0.58, emissive: 0x2a3648, emissiveIntensity: 0.34, envMapIntensity: 0.46 });
+  const woodMat     = P(0x946840, { roughness: 0.74, metalness: 0.05, emissive: 0x362212, emissiveIntensity: 0.34, envMapIntensity: 0.40 });
   const goldMat     = P(0xf6ca4e, { roughness: 0.24, metalness: 0.68, emissive: 0x704c00, emissiveIntensity: 0.28, envMapIntensity: 0.48 });
   const winGlow     = P(0xffa030, { roughness: 0.24, metalness: 0.08, emissive: 0xf96a14, emissiveIntensity: 1.24, envMapIntensity: 0.46 });
   const winCore     = P(0xfff4b0, { roughness: 0.18, metalness: 0.06, emissive: 0xffd54a, emissiveIntensity: 1.40, envMapIntensity: 0.46 });
@@ -4604,8 +4687,8 @@ export function makeSiegeFortressKeepModel() {
 
   g.userData.siegeFortressKeep = true;
   _attachCbSync(keepCrestEnamel, g, [
-    { mat: slateRoof, stdCol: 0xb43842, cbCol: 0xd55e00, stdEm: 0x300e14, cbEm: 0x5c2400 },
-    { mat: roofDark,  stdCol: 0x9c303a, cbCol: 0xb34b00, stdEm: 0x280c12, cbEm: 0x481c00 },
+    { mat: slateRoof, stdCol: 0xb43842, cbCol: 0xd55e00, stdEm: 0x4e1a24, cbEm: 0x5c2400 },
+    { mat: roofDark,  stdCol: 0x9c303a, cbCol: 0xb34b00, stdEm: 0x441620, cbEm: 0x481c00 },
   ]);
   return g;
 }
@@ -5678,11 +5761,11 @@ export function makeBattleRuneCrystalModel(colorHex = 0xfde047) {
  */
 export function makeDistantCitadelBackdropModel() {
   const g = new THREE.Group();
-  const hillStone   = P(0x989d8b, { roughness: 0.90, metalness: 0.04, envMapIntensity: 0.38 });
-  const stoneWall   = P(0xcac2b2, { roughness: 0.82, metalness: 0.05, envMapIntensity: 0.42 });
-  const stoneTrim   = P(0xdfd8c9, { roughness: 0.76, metalness: 0.06, envMapIntensity: 0.44 });
-  const azureSlate  = P(0x2c5eab, { roughness: 0.56, metalness: 0.16, envMapIntensity: 0.44 });
-  const azureDark   = P(0x244e92, { roughness: 0.58, metalness: 0.14, envMapIntensity: 0.42 });
+  const hillStone   = P(0x989d8b, { roughness: 0.90, metalness: 0.04, emissive: 0x242828, emissiveIntensity: 0.28, envMapIntensity: 0.38 });
+  const stoneWall   = P(0xcac2b2, { roughness: 0.82, metalness: 0.05, emissive: 0x282a30, emissiveIntensity: 0.26, envMapIntensity: 0.42 });
+  const stoneTrim   = P(0xdfd8c9, { roughness: 0.76, metalness: 0.06, emissive: 0x26282e, emissiveIntensity: 0.22, envMapIntensity: 0.44 });
+  const azureSlate  = P(0x2c5eab, { roughness: 0.56, metalness: 0.16, emissive: 0x18305a, emissiveIntensity: 0.36, envMapIntensity: 0.44 });
+  const azureDark   = P(0x244e92, { roughness: 0.58, metalness: 0.14, emissive: 0x162a50, emissiveIntensity: 0.36, envMapIntensity: 0.42 });
   const ironMat     = P(0x556074, { roughness: 0.38, metalness: 0.52, emissive: 0x1b2332, emissiveIntensity: 0.22, envMapIntensity: 0.46 });
   const gateDark    = P(0x5c4d3e, { roughness: 0.86, emissive: 0x422810, emissiveIntensity: 0.40, envMapIntensity: 0.38 });
   const goldMat     = P(0xf0c244, { roughness: 0.28, metalness: 0.66, emissive: 0x604000, emissiveIntensity: 0.22, envMapIntensity: 0.48 });
@@ -5831,8 +5914,8 @@ export function makeDistantCitadelBackdropModel() {
   g.userData.flag = flagPivot;
   _attachCbSync(citadelMainFlag, g, [
     { mat: bannerMat,  stdCol: 0x2563eb, cbCol: 0x56b4e9, stdEm: 0x0b2258, cbEm: 0x164c72 },
-    { mat: azureSlate, stdCol: 0x2c5eab, cbCol: 0x4ca6dc },
-    { mat: azureDark,  stdCol: 0x244e92, cbCol: 0x3b8ec4 },
+    { mat: azureSlate, stdCol: 0x2c5eab, cbCol: 0x4ca6dc, stdEm: 0x18305a, cbEm: 0x18486e },
+    { mat: azureDark,  stdCol: 0x244e92, cbCol: 0x3b8ec4, stdEm: 0x162a50, cbEm: 0x143e60 },
   ]);
   return g;
 }
