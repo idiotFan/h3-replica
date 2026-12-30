@@ -202,13 +202,16 @@ export class UI {
   _bindBattleActionTooltips() {
     if (typeof document === 'undefined') return;
     const defs = [
-      { id: 'btn-wait',       key: 'W', tKey: 'btip.wait.t',   dKey: 'btip.wait.d' },
-      { id: 'btn-defend',     key: 'D', tKey: 'btip.defend.t', dKey: 'btip.defend.d' },
-      { id: 'btn-auto',       key: 'A', tKey: 'btip.auto.t',   dKey: 'btip.auto.d' },
-      { id: 'btn-speed',      key: 'F', tKey: 'btip.speed.t',  dKey: 'btip.speed.d' },
-      { id: 'btn-cam-preset', key: 'V', tKey: 'btip.cam.t',    dKey: 'btip.cam.d' },
-      { id: 'btn-threat-all', key: 'T', tKey: 'btip.threat.t', dKey: 'btip.threat.d' },
-      { id: 'btn-log-toggle', key: 'L', tKey: 'btip.log.t',    dKey: 'btip.log.d' },
+      { id: 'btn-wait',          key: 'W', tKey: 'btip.wait.t',    dKey: 'btip.wait.d' },
+      { id: 'btn-defend',        key: 'D', tKey: 'btip.defend.t',  dKey: 'btip.defend.d' },
+      { id: 'btn-spell',         key: 'S', tKey: 'btip.spell.t',   dKey: 'btip.spell.d' },
+      { id: 'btn-auto',          key: 'A', tKey: 'btip.auto.t',    dKey: 'btip.auto.d' },
+      { id: 'btn-quick-resolve', key: 'Q', tKey: 'btip.quick.t',   dKey: 'btip.quick.d' },
+      { id: 'btn-speed',         key: 'F', tKey: 'btip.speed.t',   dKey: 'btip.speed.d' },
+      { id: 'btn-retreat',       key: 'R', tKey: 'btip.retreat.t', dKey: 'btip.retreat.d' },
+      { id: 'btn-cam-preset',    key: 'V', tKey: 'btip.cam.t',     dKey: 'btip.cam.d' },
+      { id: 'btn-threat-all',    key: 'T', tKey: 'btip.threat.t',  dKey: 'btip.threat.d' },
+      { id: 'btn-log-toggle',    key: 'L', tKey: 'btip.log.t',     dKey: 'btip.log.d' },
     ];
     for (const def of defs) {
       const btn = $(def.id);
@@ -230,7 +233,7 @@ export class UI {
           `<div class="tt-bat-act-head"><span class="tt-bat-act-title">${title}</span><kbd class="tt-bat-act-key">${def.key}</kbd></div>` +
           `<div class="tt-bat-act-desc">${desc}</div>` +
         `</div>`;
-        this.showTooltip(rect.left + rect.width / 2 - 132, rect.top - 10, html);
+        this.showTooltip(rect.left + rect.width / 2 - 132, rect.top - 10, html, { allowTouch: true });
       };
       const hide = () => this.hideTooltip();
       btn.addEventListener('mouseenter', show);
@@ -238,6 +241,28 @@ export class UI {
       btn.addEventListener('mouseleave', hide);
       btn.addEventListener('blur', hide);
       btn.addEventListener('click', hide);
+    }
+    const bpBar = $('battle-power-bar');
+    if (bpBar && !bpBar.dataset.btipBound) {
+      bpBar.dataset.btipBound = '1';
+      bpBar.removeAttribute('title');
+      const showBp = () => {
+        if (document.body?.classList.contains('photo-mode') || this.isModalOpen()) return;
+        const rect = bpBar.getBoundingClientRect();
+        if (!rect || rect.width <= 0) return;
+        const en = getLang() === 'en';
+        const title = en ? '⚔ Balance of Power' : '⚔ 实时战场战力天平';
+        const desc = bpBar.dataset.bpTip || (en
+          ? 'Live strength comparison updated as stacks suffer losses, heal, or revive.'
+          : '随双方部队伤亡、治疗与复活实时动态演算双方剩余战力对比。');
+        const html = `<div class="tt-bat-act" data-btip="battle-power-bar">` +
+          `<div class="tt-bat-act-head"><span class="tt-bat-act-title">${title}</span></div>` +
+          `<div class="tt-bat-act-desc">${desc}</div>` +
+        `</div>`;
+        this.showTooltip(rect.left + rect.width / 2 - 132, rect.bottom + 96, html, { allowTouch: true });
+      };
+      bpBar.addEventListener('mouseenter', showBp);
+      bpBar.addEventListener('mouseleave', () => this.hideTooltip());
     }
     const ultBtn = $('btn-hero-ult');
     if (ultBtn && !ultBtn.dataset.btipBound) {
@@ -1063,12 +1088,31 @@ export class UI {
     for (const st of queue.slice(0, maxCur)) if (st.alive) { stackMap.set(st.id, st); items.push(this.queueChip(st, false)); }
     if (nextRoundPreview && nextRoundPreview.length) {
       const slotsLeft = (typeof window !== 'undefined' && window.innerWidth >= 1480) ? 3 : 2;
-      items.push(`<span class="q-next-div" style="font-size:10.5px;color:var(--gold);padding:2px 5px;border-left:1px solid rgba(255,215,107,.45);opacity:.88;white-space:nowrap;flex-shrink:0" title="${getLang() === 'en' ? 'Next-round initiative preview' : '下回合优先行动顺位预览'}">R${round + 1} ▶</span>`);
+      const nrTip = getLang() === 'en' ? 'Next-round initiative preview' : '下回合优先行动顺位预览';
+      items.push(`<span class="q-next-div" tabindex="0" style="font-size:10.5px;color:var(--gold);padding:2px 5px;border-left:1px solid rgba(255,215,107,.45);opacity:.88;white-space:nowrap;flex-shrink:0" aria-label="${nrTip}">R${round + 1} ▶</span>`);
       for (const ns of nextRoundPreview.slice(0, slotsLeft)) {
         if (ns.alive) { stackMap.set(ns.id, ns); items.push(this.queueChip(ns, false, true)); }
       }
     }
     this.els.queue.innerHTML = items.join('');
+    const nextDiv = this.els.queue.querySelector('.q-next-div');
+    if (nextDiv) {
+      const showNext = () => {
+        if (document.body?.classList.contains('photo-mode') || this.isModalOpen()) return;
+        const r = nextDiv.getBoundingClientRect();
+        if (!r || r.width <= 0) return;
+        const en = getLang() === 'en';
+        const html = `<div class="tt-bat-act" data-btip="q-next-div">` +
+          `<div class="tt-bat-act-head"><span class="tt-bat-act-title">▶ ${en ? `Round ${round + 1} Preview` : `第 ${round + 1} 回合顺位预览`}</span></div>` +
+          `<div class="tt-bat-act-desc">${en ? 'Shows the fastest stacks scheduled to act first next round.' : '预览下回合按当前有效速度最先行动的部队顺位。'}</div>` +
+        `</div>`;
+        this.showTooltip(r.left + r.width / 2 - 120, r.top - 10, html, { allowTouch: true });
+      };
+      nextDiv.onmouseenter = showNext;
+      nextDiv.onfocus = showNext;
+      nextDiv.onmouseleave = () => this.hideTooltip();
+      nextDiv.onblur = () => this.hideTooltip();
+    }
     this.els.queue.querySelectorAll('.q-chip').forEach(el => {
       const sid = Number(el.dataset.stackId);
       const st = stackMap.get(sid);
@@ -1090,18 +1134,10 @@ export class UI {
           st.slowRounds > 0 && `${en ? 'Slow' : '减速'}(${st.slowRounds})`,
           st.blindRounds > 0 && `${en ? 'Blind' : '失明'}(${st.blindRounds})`,
         ].filter(Boolean);
-        const retalTxt = st.retaliationsLeft > 50
-          ? i18nT('q.retalInf', '✓ 无限反击')
-          : (st.retaliated || st.retaliationsLeft <= 0)
-            ? i18nT('q.retalSpent', '✕ 本回合已消耗反击')
-            : `${i18nT('q.retalReady', '✓ 可反击')} (${st.retaliationsLeft})`;
         const effSpd = st.t.spd + (st.spdBonus || 0);
         const uNm = unitName(st.type, st.t.name);
         const sideLbl = st.side === 0 ? (en ? 'Ally' : '我方') : (en ? 'Enemy' : '敌方');
-        const turnSuffix = turnTag ? ` · [${turnTag}]` : '';
-        el.title = en
-          ? `${sideLbl} · ${uNm} ×${st.count}${turnSuffix} · HP ${st.topHP}/${st.t.hp} · ATK ${st.t.atk} / DEF ${st.t.def} · DMG ${st.t.dmg[0]}-${st.t.dmg[1]} · SPD ${effSpd}\n${retalTxt}${buffs.length ? ` · ${buffs.join(', ')}` : ''}\nHover for threat zone · Click to inspect (I)`
-          : `${sideLbl} · ${st.t.name} ×${st.count}${turnSuffix} · 生命 ${st.topHP}/${st.t.hp} · 攻${st.t.atk}/防${st.t.def} · 伤${st.t.dmg[0]}-${st.t.dmg[1]} · 速${effSpd}\n${retalTxt}${buffs.length ? ` · ${buffs.join(' / ')}` : ''}\n悬停高亮威胁范围 · 点击查看部队实时战术档案 (I)`;
+        el.removeAttribute('title');
         el.setAttribute('aria-label', en
           ? `${sideLbl} ${uNm} x${st.count}${turnTag ? `, ${turnTag}` : ''}, HP ${st.topHP}/${st.t.hp}, SPD ${effSpd}${buffs.length ? `, ${buffs.join(', ')}` : ''}`
           : `${sideLbl} ${st.t.name} ×${st.count}${turnTag ? `，${turnTag}` : ''}，生命 ${st.topHP}/${st.t.hp}，速度 ${effSpd}${buffs.length ? `，${buffs.join('、')}` : ''}`);
@@ -1109,7 +1145,7 @@ export class UI {
         const fb = en
           ? 'Hover to preview threat range · Click to inspect live unit stats (Key I)'
           : '悬停预览威胁范围 · 点击查看部队实时战术档案 (快捷键 I)';
-        el.title = fb;
+        el.removeAttribute('title');
         el.setAttribute('aria-label', fb);
       }
       const enter = e => {
@@ -1140,15 +1176,14 @@ export class UI {
     if (ri) ri.textContent = i18nT('bat.roundFmt', '第 {n} 回合').replace('{n}', String(round));
   }
   queueChip(st, isActive, dim = false) {
-    const en = getLang() === 'en';
-    const statusIcon = st.blindRounds > 0 ? `<span class="q-st" style="color:#c084fc" title="${en ? 'Blinded' : '失明'}">👁</span>`
-      : st.enraged ? `<span class="q-st" style="color:#f97316" title="${en ? 'Dragon Fury' : '龙血狂怒'}">🔥</span>`
-      : st.slowRounds > 0 ? `<span class="q-st" style="color:#67e8f9" title="${en ? 'Slowed' : '减速中'}">❄</span>`
-      : ((st.spdBonus || 0) > 0 || (st.prayerRounds || 0) > 0) ? `<span class="q-st" style="color:#fde047" title="${en ? 'Haste / Prayer' : '加速/祈祷中'}">⚡</span>`
-      : (st.defending ? `<span class="q-st" style="color:#cbd5e1" title="${en ? 'Defending' : '防御中'}">🛡</span>`
-      : (st.waited && !isActive && !dim ? `<span class="q-st" style="color:#fcd34d" title="${en ? 'Waited' : '等待中'}">⏳</span>` : ''));
+    const statusIcon = st.blindRounds > 0 ? `<span class="q-st" style="color:#c084fc" aria-hidden="true">👁</span>`
+      : st.enraged ? `<span class="q-st" style="color:#f97316" aria-hidden="true">🔥</span>`
+      : st.slowRounds > 0 ? `<span class="q-st" style="color:#67e8f9" aria-hidden="true">❄</span>`
+      : ((st.spdBonus || 0) > 0 || (st.prayerRounds || 0) > 0) ? `<span class="q-st" style="color:#fde047" aria-hidden="true">⚡</span>`
+      : (st.defending ? `<span class="q-st" style="color:#cbd5e1" aria-hidden="true">🛡</span>`
+      : (st.waited && !isActive && !dim ? `<span class="q-st" style="color:#fcd34d" aria-hidden="true">⏳</span>` : ''));
     const retalDot = (st.alive && (st.retaliated || st.retaliationsLeft <= 0))
-      ? `<span class="q-noret" title="${i18nT('stk.noRetalTip', '本回合已反击')}">·</span>`
+      ? `<span class="q-noret" aria-hidden="true">·</span>`
       : '';
     const sideCls = st.side === 0 ? 'q-ally' : 'q-enemy';
     return `<div class="chip q-chip ${sideCls} ${isActive ? 'q-active' : ''} ${dim ? 'q-dim' : ''}" role="button" tabindex="0" data-stack-id="${st.id}" style="cursor:pointer">
@@ -1165,7 +1200,7 @@ export class UI {
       const info = battleStatusInfo(key);
       const lbl = rds > 0 ? `${info.name}(${rds})` : info.name;
       const head = rds > 0 ? `${info.name} · ${rds}${rdUnit}` : info.name;
-      statusItems.push(`<span class="ai-status-pill is-${tone}" data-ai-tip-t="${head}" data-ai-tip-d="${info.desc}">${lbl}</span>`);
+      statusItems.push(`<span class="ai-status-pill is-${tone}" tabindex="0" data-ai-tip-t="${head}" data-ai-tip-d="${info.desc}">${lbl}</span>`);
     };
     if (st.defending) pushSt('defending', 'buff', 0);
     if (st.blessRounds > 0) pushSt('bless', 'gold', st.blessRounds);
@@ -1180,7 +1215,7 @@ export class UI {
     const traitItems = (UNIT_TRAITS[st.type] || []).map(tr => {
       const tn = traitName(tr.id, tr.name);
       const td = traitDesc(tr.id, tr.desc);
-      return `<span class="trait-pill" data-ai-tip-t="✦ ${tn}" data-ai-tip-d="${td}">${tn}</span>`;
+      return `<span class="trait-pill" tabindex="0" data-ai-tip-t="✦ ${tn}" data-ai-tip-d="${td}">${tn}</span>`;
     });
     const pillsRow = [...statusItems, ...traitItems].join('');
     this.els.activeInfo.innerHTML =
@@ -1201,11 +1236,13 @@ export class UI {
         const barR = $('battlebar')?.getBoundingClientRect();
         const y = barR && barR.top > 0 ? Math.min(r.top - 8, barR.top - 10) : (r.top - 10);
         const html = `<div class="tt-ai-pill"><div class="tt-ai-pill-head">${pill.dataset.aiTipT}</div><div class="tt-ai-pill-desc">${pill.dataset.aiTipD}</div></div>`;
-        this.showTooltip(r.left + r.width / 2 - 120, y, html);
+        this.showTooltip(r.left + r.width / 2 - 120, y, html, { allowTouch: true });
       };
       const hide = () => this.hideTooltip();
       pill.onmouseenter = show;
+      pill.onfocus = show;
       pill.onmouseleave = hide;
+      pill.onblur = hide;
     });
   }
   updateBattlePower(allyPow, enemyPow) {
@@ -1217,9 +1254,12 @@ export class UI {
     if (al) al.textContent = `⚔ ${pct}%`;
     if (el) el.textContent = `${100 - pct}% ☠`;
     if (fill) fill.style.width = `${pct}%`;
-    bar.title = getLang() === 'en'
-      ? `Battle Balance of Power: Your Forces ${allyPow} (${pct}%) vs Enemy Forces ${enemyPow} (${100 - pct}%)`
-      : `战场实时战力天平：我军残存战力 ${allyPow} (${pct}%) vs 敌军残存战力 ${enemyPow} (${100 - pct}%)`;
+    const bpDesc = getLang() === 'en'
+      ? `Your Forces ${allyPow} (${pct}%) vs Enemy Forces ${enemyPow} (${100 - pct}%)`
+      : `我军残存战力 ${allyPow} (${pct}%) vs 敌军残存战力 ${enemyPow} (${100 - pct}%)`;
+    bar.dataset.bpTip = bpDesc;
+    bar.setAttribute('aria-label', getLang() === 'en' ? `Battle Balance of Power: ${bpDesc}` : `战场实时战力天平：${bpDesc}`);
+    bar.removeAttribute('title');
   }
   updateMuteButton(muted) {
     const m = !!muted;
@@ -1303,6 +1343,7 @@ export class UI {
     if (this.els.warMachinesBar) {
       const en = getLang() === 'en';
       const wm = warMachines || {};
+      const escAttr = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       const list = [];
       if (canSwapFormation) {
         const fShort = en
@@ -1310,52 +1351,82 @@ export class UI {
           : (formName || '均衡阵型').replace(/阵型?$/, '');
         const tacLbl = `${i18nT('bat.tactics', '战前布阵 / 点友军换位')} · ${fShort}`;
         const tacTitle = i18nT('bat.tacticsTitle', '首回合行动前：点击一键切换阵型（均衡/铁壁护弓/先锋突击），或直接左键点击我方部队自由换位 / 调至前两列');
-        list.push(`<button id="btn-battle-form" class="wm-badge wm-tactics-btn" type="button" title="${tacTitle}">🛡 ${tacLbl}</button>`);
+        const formHead = en ? `🛡 Opening Formation · ${fShort}` : `🛡 战前临阵变阵 · ${fShort}`;
+        list.push(`<button id="btn-battle-form" class="wm-badge wm-tactics-btn" type="button" data-wm-tip="formation" data-tip-t="${escAttr(formHead)}" data-tip-d="${escAttr(tacTitle)}" aria-label="${escAttr(tacTitle)}">🛡 ${tacLbl}</button>`);
       }
       if (catapultModeLabel) {
         const catDisp = catapultModeEn(catapultModeLabel);
         const stNow = this.h.getSiegeStatus?.();
         const modeTag = (stNow?.manualRow !== undefined && stNow?.manualRow !== null) ? 'manual' : (stNow?.mode || 'auto');
-        list.push(`<button id="btn-catapult-aim" class="wm-badge" type="button" data-catapult-mode="${modeTag}" data-role="btn-catapult-mode" style="cursor:pointer;border-color:#fb923c;color:#fed7aa;background:rgba(82,36,12,.85)">🎯 ${en ? `Catapult: ${catDisp}` : `投石：${catapultModeLabel}`}</button>`);
+        const catAria = en ? `Siege Catapult Targeting: ${catDisp}` : `攻城投石车指令：${catapultModeLabel}`;
+        list.push(`<button id="btn-catapult-aim" class="wm-badge" type="button" data-catapult-mode="${modeTag}" data-role="btn-catapult-mode" aria-label="${escAttr(catAria)}" style="cursor:pointer;border-color:#fb923c;color:#fed7aa;background:rgba(82,36,12,.85)">🎯 ${en ? `Catapult: ${catDisp}` : `投石：${catapultModeLabel}`}</button>`);
       }
       if (enemyHero && enemyHero.name) {
         const ehDisp = enemyNameLabel(enemyHero.name, 'Shadow Lord');
         const ehShort = en ? ehDisp.slice(0, 16) : enemyHero.name.split(' · ')[0].slice(0, 6);
-        list.push(`<span class="wm-badge wm-enemy-badge" style="border-color:rgba(248,113,113,.65);color:#fecaca;background:rgba(127,29,29,.42)" title="${en ? `Enemy Commander: ${ehDisp} · ATK ${enemyHero.atk} / DEF ${enemyHero.def}${enemyHero.canCast ? ` · ${enemyHero.mp} MP (casts dark spells)` : ''}` : `敌方主帅：${enemyHero.name} · 攻击 ${enemyHero.atk} / 防御 ${enemyHero.def}${enemyHero.canCast ? ` · 剩余魔力 ${enemyHero.mp} MP（每回合可施放暗影法术）` : ''}`}">☠ ${ehShort}${enemyHero.canCast ? (en ? ` MP ${enemyHero.mp}` : ` 魔${enemyHero.mp}`) : ` ${enemyHero.atk}/${enemyHero.def}`}</span>`);
+        const ehHead = en ? `☠ Enemy Commander: ${ehDisp}` : `☠ 敌方主帅：${enemyHero.name}`;
+        const ehDesc = en
+          ? `ATK ${enemyHero.atk} / DEF ${enemyHero.def}${enemyHero.canCast ? ` · ${enemyHero.mp} MP (casts dark spells each round)` : ''}`
+          : `攻击 ${enemyHero.atk} / 防御 ${enemyHero.def}${enemyHero.canCast ? ` · 剩余魔力 ${enemyHero.mp} MP（每回合可施放暗影法术）` : ''}`;
+        list.push(`<span class="wm-badge wm-enemy-badge" tabindex="0" data-wm-tip="enemy_hero" data-tip-t="${escAttr(ehHead)}" data-tip-d="${escAttr(ehDesc)}" aria-label="${escAttr(`${ehHead} — ${ehDesc}`)}" style="border-color:rgba(248,113,113,.65);color:#fecaca;background:rgba(127,29,29,.42)">☠ ${ehShort}${enemyHero.canCast ? (en ? ` MP ${enemyHero.mp}` : ` 魔${enemyHero.mp}`) : ` ${enemyHero.atk}/${enemyHero.def}`}</span>`);
       }
       if (terrainTag) {
         const terDisp = battleTerrainLabel(terrainTag);
-        list.push(`<span class="wm-badge wm-terrain-badge" style="border-color:#4ade80;color:#86efac" title="${en ? 'Native biome advantage granting extra morale and combat bonuses' : '当前战场地形为我军故土优势地形，触发额外士气与攻防加成'}">${terDisp}</span>`);
+        const terDesc = en
+          ? 'Native biome advantage granting extra morale and combat bonuses.'
+          : '当前战场地形为我军故土优势地形，触发额外士气与攻防加成。';
+        list.push(`<span class="wm-badge wm-terrain-badge" tabindex="0" data-wm-tip="terrain" data-tip-t="${escAttr(terDisp)}" data-tip-d="${escAttr(terDesc)}" aria-label="${escAttr(`${terDisp} — ${terDesc}`)}" style="border-color:#4ade80;color:#86efac">${terDisp}</span>`);
       }
       for (const sName of (activeSets || [])) {
         const setDisp = battleSetTagLabel(sName);
-        list.push(`<span class="wm-badge" style="border-color:#c084fc;color:#e9d5ff" title="${en ? `Active Legendary Set / Battle Resonance: ${setDisp}` : `英雄已激活传奇宝物套装羁绊：${sName}`}">★ ${setDisp}</span>`);
+        const setDesc = en
+          ? `Active Legendary Set / Battle Resonance: ${setDisp}`
+          : `英雄已激活传奇宝物套装羁绊：${sName}`;
+        list.push(`<span class="wm-badge" tabindex="0" data-wm-tip="set" data-tip-t="${escAttr(`★ ${setDisp}`)}" data-tip-d="${escAttr(setDesc)}" aria-label="${escAttr(setDesc)}" style="border-color:#c084fc;color:#e9d5ff">★ ${setDisp}</span>`);
       }
-      if (wm.ballista) list.push(`<span class="wm-badge" tabindex="0" data-wm-tip="ballista" title="${warMachineDesc('ballista', '重型弩车：每回合自动齐射敌方高威胁部队，造成穿甲箭矢伤害')}" aria-label="${warMachineName('ballista', '重型弩车')}">🏹 ${warMachineName('ballista', '重型弩车')}</span>`);
-      if (wm.tent) list.push(`<span class="wm-badge" tabindex="0" data-wm-tip="tent" title="${warMachineDesc('tent', '急救帐篷：每回合自动治疗我方最危急的受伤部队')}" aria-label="${warMachineName('tent', '急救帐篷')}">✚ ${warMachineName('tent', '急救帐篷')}</span>`);
-      if (wm.ammo_cart) list.push(`<span class="wm-badge" tabindex="0" data-wm-tip="ammo_cart" title="${warMachineDesc('ammo_cart', '军需弹药车：我方所有远程射手本战享受无限弹药补给')}" aria-label="${warMachineName('ammo_cart', '弹药车')}">📦 ${warMachineName('ammo_cart', '弹药车')}</span>`);
-      if (wm.home_fortress) list.push(`<span class="wm-badge" tabindex="0" data-wm-tip="home_fortress" style="border-color:#60a5fa;color:#93c5fd" title="${en ? 'Home Citadel Defense: +2 DEF to all allied stacks' : '主城防卫战加成：依托坚固城防，我方全体部队额外获得 +2 防御'}" aria-label="${en ? 'Home Citadel' : '主城守御'}">🏰 ${en ? 'Home Citadel' : '主城守御'}</span>`);
+      if (wm.ballista) {
+        const bNm = warMachineName('ballista', '重型弩车');
+        const bDesc = warMachineDesc('ballista', '重型弩车：每回合自动齐射敌方高威胁部队，造成穿甲箭矢伤害');
+        list.push(`<span class="wm-badge" tabindex="0" data-wm-tip="ballista" data-tip-t="${escAttr(`🏹 ${bNm}`)}" data-tip-d="${escAttr(bDesc)}" aria-label="${escAttr(bNm)}">🏹 ${bNm}</span>`);
+      }
+      if (wm.tent) {
+        const tNm = warMachineName('tent', '急救帐篷');
+        const tDesc = warMachineDesc('tent', '急救帐篷：每回合自动治疗我方最危急的受伤部队');
+        list.push(`<span class="wm-badge" tabindex="0" data-wm-tip="tent" data-tip-t="${escAttr(`✚ ${tNm}`)}" data-tip-d="${escAttr(tDesc)}" aria-label="${escAttr(tNm)}">✚ ${tNm}</span>`);
+      }
+      if (wm.ammo_cart) {
+        const aNm = warMachineName('ammo_cart', '弹药车');
+        const aDesc = warMachineDesc('ammo_cart', '军需弹药车：我方所有远程射手本战享受无限弹药补给');
+        list.push(`<span class="wm-badge" tabindex="0" data-wm-tip="ammo_cart" data-tip-t="${escAttr(`📦 ${aNm}`)}" data-tip-d="${escAttr(aDesc)}" aria-label="${escAttr(aNm)}">📦 ${aNm}</span>`);
+      }
+      if (wm.home_fortress) {
+        const hNm = en ? 'Home Citadel' : '主城守御';
+        const hDesc = en
+          ? 'Fortress ramparts grant +2 DEF to all allied stacks & royal watchtower volley support.'
+          : '依托己方坚固城防，全体友军额外获得 +2 防御，并享王国守城箭塔齐射支援。';
+        list.push(`<span class="wm-badge" tabindex="0" data-wm-tip="home_fortress" data-tip-t="${escAttr(`🏰 ${en ? 'Home Citadel Defense' : '主城防卫战加成'}`)}" data-tip-d="${escAttr(hDesc)}" style="border-color:#60a5fa;color:#93c5fd" aria-label="${escAttr(hNm)}">🏰 ${hNm}</span>`);
+      }
       this.els.warMachinesBar.innerHTML = list.join('');
       const fBtn = $('btn-battle-form');
-      if (fBtn) fBtn.onclick = () => this.h.onSwapBattleFormation?.();
+      if (fBtn) fBtn.onclick = () => { this.hideTooltip(); this.h.onSwapBattleFormation?.(); };
       const anchorBarTipY = (btnRect) => {
         const barRect = $('battlebar')?.getBoundingClientRect();
         return barRect && barRect.top > 0 ? Math.min(btnRect.top - 10, barRect.top - 10) : (btnRect.top - 12);
       };
       this.els.warMachinesBar.querySelectorAll('[data-wm-tip]').forEach(el => {
         const k = el.dataset.wmTip;
-        const showWmTip = () => {
+        const showWmTip = (ev) => {
           if (document.body?.classList.contains('photo-mode') || this.isModalOpen()) return;
+          if (ev?.type === 'focus' && (performance.now() < (this._suppressFocusTipUntil || 0) || (el.matches && !el.matches(':focus-visible')))) return;
           const rect = el.getBoundingClientRect();
           if (!rect || rect.width <= 0) return;
-          const enTip = getLang() === 'en';
-          const titleTxt = k === 'home_fortress'
-            ? (enTip ? '🏰 Home Citadel Defense' : '🏰 主城防卫战加成')
-            : `${k === 'ballista' ? '🏹' : k === 'tent' ? '✚' : '📦'} ${warMachineName(k, k)}`;
-          const descTxt = k === 'home_fortress'
-            ? (enTip ? 'Fortress ramparts grant +2 DEF to all allied stacks & royal watchtower volley support.' : '依托己方坚固城防，全体友军额外获得 +2 防御，并享王国守城箭塔齐射支援。')
-            : warMachineDesc(k, el.getAttribute('title') || '');
-          this.showTooltip(rect.left + rect.width / 2 - 120, anchorBarTipY(rect), `<b>${titleTxt}</b><div class="tt-safe" style="margin-top:4px">${descTxt}</div>`, { allowTouch: true });
+          const titleTxt = el.dataset.tipT || el.textContent?.trim() || k;
+          const descTxt = el.dataset.tipD || '';
+          const html = `<div class="tt-bat-act" data-btip="wm-${k}">` +
+            `<div class="tt-bat-act-head"><span class="tt-bat-act-title">${titleTxt}</span></div>` +
+            `<div class="tt-bat-act-desc">${descTxt}</div>` +
+          `</div>`;
+          this.showTooltip(rect.left + rect.width / 2 - 120, anchorBarTipY(rect), html, { allowTouch: true });
         };
         el.onmouseenter = showWmTip;
         el.onfocus = showWmTip;
@@ -1365,11 +1436,12 @@ export class UI {
       const cBtn = $('btn-catapult-aim');
       if (cBtn) {
         const anchorCatTipY = anchorBarTipY;
-        const showCatTip = () => {
+        const showCatTip = (ev) => {
           if (document.body?.classList.contains('photo-mode') || this.isModalOpen()) return;
+          if (ev?.type === 'focus' && (performance.now() < (this._suppressFocusTipUntil || 0) || (cBtn.matches && !cBtn.matches(':focus-visible')))) return;
           const rect = cBtn.getBoundingClientRect();
           if (!rect || rect.width <= 0) return;
-          this.showTooltip(rect.left + rect.width / 2 - 140, anchorCatTipY(rect), this._buildCatapultTooltipHtml(catapultModeLabel));
+          this.showTooltip(rect.left + rect.width / 2 - 140, anchorCatTipY(rect), this._buildCatapultTooltipHtml(catapultModeLabel), { allowTouch: true });
         };
         const hideCatTip = () => this.hideTooltip();
         cBtn.onmouseenter = showCatTip;
@@ -1382,7 +1454,7 @@ export class UI {
           if (refreshed && refreshed.matches(':hover')) {
             const rect = refreshed.getBoundingClientRect();
             const liveLabel = refreshed.textContent?.replace(/^🎯\s*(?:Catapult:\s*|投石[：:])/, '').trim() || catapultModeLabel;
-            if (rect && rect.width > 0) this.showTooltip(rect.left + rect.width / 2 - 140, anchorCatTipY(rect), this._buildCatapultTooltipHtml(liveLabel));
+            if (rect && rect.width > 0) this.showTooltip(rect.left + rect.width / 2 - 140, anchorCatTipY(rect), this._buildCatapultTooltipHtml(liveLabel), { allowTouch: true });
           }
         };
       }
@@ -1463,6 +1535,7 @@ export class UI {
     this._autoPillKey = key;
     if (show) {
       const text = i18nT('bat.autoBanner', '🤖 AI 自动指挥中 · 按 A 接管');
+      const tipDesc = getLang() === 'en' ? 'Click or press A to resume manual control immediately.' : '点击此处或按 A 键立即接管手动指挥。';
       if (!el) {
         el = document.createElement('button');
         el.id = 'auto-battle-pill';
@@ -1470,16 +1543,33 @@ export class UI {
         el.className = 'auto-pill-out';
         el.dataset.i18n = 'bat.autoBanner';
         el.setAttribute('aria-live', 'polite');
-        el.title = getLang() === 'en' ? 'Click or press A to resume manual control' : '点击此处或按 A 键立即接管手动指挥';
+        el.setAttribute('aria-label', tipDesc);
+        el.removeAttribute('title');
         el.textContent = text;
-        el.onclick = () => this.h.onAutoBattle?.();
+        el.onclick = () => { this.hideTooltip(); this.h.onAutoBattle?.(); };
+        const showAutoTip = () => {
+          if (document.body?.classList.contains('photo-mode') || this.isModalOpen()) return;
+          const r = el.getBoundingClientRect();
+          if (!r || r.width <= 0) return;
+          const enNow = getLang() === 'en';
+          const html = `<div class="tt-bat-act" data-btip="auto-battle-pill">` +
+            `<div class="tt-bat-act-head"><span class="tt-bat-act-title">${i18nT('btip.auto.t', 'AI 自动指挥')}</span><kbd class="tt-bat-act-key">A</kbd></div>` +
+            `<div class="tt-bat-act-desc">${enNow ? 'Click or press A to resume manual control immediately.' : '点击此处或按 A 键立即接管手动指挥。'}</div>` +
+          `</div>`;
+          this.showTooltip(r.left + r.width / 2 - 120, r.bottom + 96, html, { allowTouch: true });
+        };
+        el.onmouseenter = showAutoTip;
+        el.onfocus = showAutoTip;
+        el.onmouseleave = () => this.hideTooltip();
+        el.onblur = () => this.hideTooltip();
         document.body.appendChild(el);
         requestAnimationFrame(() => {
           if (this._autoPillKey?.startsWith('1:')) el.classList.remove('auto-pill-out');
         });
       } else {
         if (el.textContent !== text) el.textContent = text;
-        el.title = getLang() === 'en' ? 'Click or press A to resume manual control' : '点击此处或按 A 键立即接管手动指挥';
+        el.setAttribute('aria-label', tipDesc);
+        el.removeAttribute('title');
         el.classList.remove('auto-pill-out');
       }
     } else if (el) {
@@ -1596,11 +1686,12 @@ export class UI {
       const smartTip = i18nT('tac.smartTip', '智能布阵：自动将远程置于安全后排、重装步兵镇守中路、飞兵与骑兵部署两翼');
       const startTip = i18nT('tac.startTip', '锁定当前阵型并立即开启战斗交锋');
       const ribbonAria = i18nT('tac.ribbonAria', '首回合战前布阵栏');
-      const html = `<span class="tac-badge" title="${badgeTip}">${badgeTxt}</span>` +
-        `<span class="tac-hint" title="${hintTip}">${hintTxt}</span>` +
+      const escAttr = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const html = `<span class="tac-badge" tabindex="0" data-tac-tip-t="${escAttr(badgeTxt)}" data-tac-tip-d="${escAttr(badgeTip)}" aria-label="${escAttr(badgeTip)}">${badgeTxt}</span>` +
+        `<span class="tac-hint">${hintTxt}</span>` +
         `<span class="tac-actions">` +
-          `<button id="btn-smart-formation" class="tac-smart-btn" type="button" title="${smartTip}" aria-label="${smartTip}">${smartTxt}</button>` +
-          `<button id="btn-tactics-start" class="tac-start-btn" type="button" title="${startTip}" aria-label="${startTip}">${startTxt}</button>` +
+          `<button id="btn-smart-formation" class="tac-smart-btn" type="button" data-tac-tip-t="${escAttr(smartTxt)}" data-tac-tip-d="${escAttr(smartTip)}" aria-label="${escAttr(smartTip)}">${smartTxt}</button>` +
+          `<button id="btn-tactics-start" class="tac-start-btn" type="button" data-tac-tip-t="${escAttr(startTxt)}" data-tac-tip-d="${escAttr(startTip)}" aria-label="${escAttr(startTip)}">${startTxt}</button>` +
         `</span>`;
       if (!el) {
         el = document.createElement('div');
@@ -1618,10 +1709,27 @@ export class UI {
         el.innerHTML = html;
         el.classList.remove('tactics-out');
       }
+      el.querySelectorAll('[data-tac-tip-t]').forEach(node => {
+        const showTacTip = (ev) => {
+          if (document.body?.classList.contains('photo-mode') || this.isModalOpen()) return;
+          if (ev?.type === 'focus' && (performance.now() < (this._suppressFocusTipUntil || 0) || (node.matches && !node.matches(':focus-visible')))) return;
+          const r = node.getBoundingClientRect();
+          if (!r || r.width <= 0) return;
+          const htmlTip = `<div class="tt-bat-act" data-btip="${node.id || 'tac-badge'}">` +
+            `<div class="tt-bat-act-head"><span class="tt-bat-act-title">${node.dataset.tacTipT}</span></div>` +
+            `<div class="tt-bat-act-desc">${node.dataset.tacTipD}</div>` +
+          `</div>`;
+          this.showTooltip(r.left + r.width / 2 - 120, r.top - 10, htmlTip, { allowTouch: true });
+        };
+        node.onmouseenter = showTacTip;
+        node.onfocus = showTacTip;
+        node.onmouseleave = () => this.hideTooltip();
+        node.onblur = () => this.hideTooltip();
+      });
       const smBtn = el.querySelector('#btn-smart-formation');
-      if (smBtn) smBtn.onclick = (e) => { e.stopPropagation(); this.h.onSmartFormation?.(); };
+      if (smBtn) smBtn.onclick = (e) => { e.stopPropagation(); this.hideTooltip(); this.h.onSmartFormation?.(); };
       const stBtn = el.querySelector('#btn-tactics-start');
-      if (stBtn) stBtn.onclick = (e) => { e.stopPropagation(); this.h.onFinishTactics?.(); };
+      if (stBtn) stBtn.onclick = (e) => { e.stopPropagation(); this.hideTooltip(); this.h.onFinishTactics?.(); };
       el.classList.toggle('is-selecting', !!selecting);
     } else if (el) {
       el.classList.remove('is-selecting');
@@ -1777,7 +1885,7 @@ export class UI {
         (warnTxt ? `<span class="scb-warn">${warnTxt}</span>` : '') +
         (!warnTxt && safeTxt ? `<span class="scb-safe">${safeTxt}</span>` : '') +
       `</div>` +
-      `<button type="button" id="btn-spell-cast-cancel" class="scb-cancel">${cancelLbl}</button>`;
+      `<button type="button" id="btn-spell-cast-cancel" class="scb-cancel" aria-label="${cancelLbl}">${cancelLbl}</button>`;
     const cBtn = el.querySelector('#btn-spell-cast-cancel');
     if (cBtn) cBtn.onclick = () => this.h.onCancelSpell?.();
     return el;

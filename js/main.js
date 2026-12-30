@@ -524,7 +524,7 @@ const ui = new UI({
     battle?.highlightStackFromQueue?.(st);
     if (battle.busy || battle.activeSpell) return;
     const reachCnt = battle.previewEnemyThreat(st);
-    ui.showTooltip(ev.clientX, ev.clientY - 12, ui.formatQueueUnitTooltip(st, battle, reachCnt));
+    ui.showTooltip(ev.clientX, ev.clientY - 12, ui.formatQueueUnitTooltip(st, battle, reachCnt), { allowTouch: true });
   },
   onQueueLeave: () => {
     battle?.highlightStackFromQueue?.(null);
@@ -4272,6 +4272,8 @@ function syncAllLanguageUI() {
     if (battle.stacks) battle.stacks.forEach(s => ui.updateStackLabel(s));
     ui._preserveSpellMenuDuringLangSync = true;
     try { battle.refreshUI?.(); } finally { ui._preserveSpellMenuDuringLangSync = false; }
+    const showTacNow = !photoMode && !battle.activeSpell && battle.round === 1 && !battle.anyActionTaken && !battle.over && !battle.autoBattle && !battle.busy && battle.active?.side === 0;
+    ui.setTacticsRibbonVisible(showTacNow, !!battle.tacticsSelected);
     ui.refreshSpellMenuI18n?.();
     syncSpellCastBar();
   } else {

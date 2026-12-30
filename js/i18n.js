@@ -499,6 +499,12 @@ const DICT = {
   'btip.threat.d':        { zh: '高亮展示全部敌军可移动与打击覆盖格，精准规避走位风险。', en: 'Highlight movement & strike zones for all enemy stacks on the grid.' },
   'btip.log.t':           { zh: '战斗详尽日志', en: 'Combat Log' },
   'btip.log.d':           { zh: '展开或收起战场交锋记录，支持按全部/交锋/法术快速筛选。', en: 'Toggle the categorized combat log (All / Combat / Magic).' },
+  'btip.spell.t':         { zh: '元素魔法书', en: 'Spellbook' },
+  'btip.spell.d':         { zh: '展开四系元素法术书（1–6 键快速施放，ESC 或右键取消瞄准）。', en: 'Open the 4-school grimoire (Keys 1–6 quick-cast, ESC or RMB to cancel).' },
+  'btip.quick.t':         { zh: '一键速战决算', en: 'Quick Resolve' },
+  'btip.quick.d':         { zh: '立即自动演算本场剩余交锋并直接生成详尽战果与伤亡报告。', en: 'Instantly simulate the remaining battle and open the full outcome report.' },
+  'btip.retreat.t':       { zh: '战术撤退', en: 'Tactical Retreat' },
+  'btip.retreat.d':       { zh: '损失 25% 兵力安全撤回己方主城，完整保留英雄、技能与宝物。', en: 'Withdraw to your castle (-25% troops) while keeping your Hero, skills, and relics.' },
 
   // 第二十二轮 Wave 20 魔法书 1-6 快施徽章、元素瞄准徽章、神器套装进度条与续档元数据胶囊
   'gr.hkHint':            { zh: '⌨ 1–6 快施 · ESC 取消', en: '⌨ 1–6 Quick-Cast · ESC Cancel' },
