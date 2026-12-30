@@ -396,17 +396,7 @@ const ui = new UI({
     playUiSfx('compass_chime');
   },
   onOpenAchievements: () => ui.openAchievements(loadRecords()),
-  onLangChange: () => {
-    syncWorldMapLabels();
-    syncContinueSaveButton();
-    ui.syncStartProgressTooltips?.();
-    ui.syncGuideToasts?.();
-    ui.syncBattleLogI18n?.();
-    if (battle?.stacks) battle.stacks.forEach(s => ui.updateStackLabel(s));
-    if (state.mode === 'map') refreshUI();
-    else if (state.mode === 'battle' && battle) battle.refreshUI?.();
-    else ui.updateTopbar?.(state);
-  },
+  onLangChange: () => syncAllLanguageUI(),
   onQuestClick: (qKey) => {
     if (state.mode !== 'map' || state.over || !world || !world.built) return;
     if (qKey === 'worldmap') { openWorldMapModal(); return; }
@@ -2968,15 +2958,7 @@ function openSettings() {
       else if (state.mode === 'map') { startBgm(); startMapAmbience(); }
       else if (state.mode === 'battle' && battle) { startBattleMusic(!!battle.isBoss || !!battle.isSiege); }
     },
-    onLangChange: () => {
-      syncWorldMapLabels();
-      ui.syncGuideToasts?.();
-    ui.syncBattleLogI18n?.();
-      if (battle?.stacks) battle.stacks.forEach(s => ui.updateStackLabel(s));
-      if (state.mode === 'map') refreshUI();
-      else if (state.mode === 'battle' && battle) battle.refreshUI();
-      else ui.updateTopbar?.(state);
-    },
+    onLangChange: () => syncAllLanguageUI(),
     onVolume: v => {
       setVolumes(v);
       refreshBgmVolume();
@@ -3927,6 +3909,32 @@ function syncWorldMapLabels() {
     const lbl = enemyHeroWorldLabel(eh);
     if (lbl) redrawTextSpriteInPlace(eh.label, lbl, { scale: 0.8, color: '#ff8a7a', border: 'rgba(218,179,90,0.82)' });
   }
+}
+
+/** 统一中/英双语热切换同步器：即时重绘全量 HUD、3D 浮标、战斗日志、魔法书、瞄准条与当前打开弹窗（0 残留） */
+function syncAllLanguageUI() {
+  ui.renderStartPickers?.();
+  ui.syncStartProgressTooltips?.();
+  syncContinueSaveButton();
+  syncWorldMapLabels();
+  syncDayPhasePill();
+  ui.syncGuideToasts?.();
+  ui.syncBattleLogI18n?.();
+  ui.updateMuteButton(state.muted);
+  if (state.mode === 'map') {
+    refreshUI();
+    syncDimensionDoorBar();
+  } else if (state.mode === 'battle' && battle) {
+    ui.updateTopbar?.(state);
+    if (battle.stacks) battle.stacks.forEach(s => ui.updateStackLabel(s));
+    ui._preserveSpellMenuDuringLangSync = true;
+    try { battle.refreshUI?.(); } finally { ui._preserveSpellMenuDuringLangSync = false; }
+    ui.refreshSpellMenuI18n?.();
+    syncSpellCastBar();
+  } else {
+    ui.updateTopbar?.(state);
+  }
+  ui.refreshOpenModalI18n?.();
 }
 
 function refreshUI() {
@@ -5188,18 +5196,9 @@ window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => m
   castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, armyPower,
   setLang: (l) => {
     const r = setLang(l);
-    ui.renderStartPickers?.();
-    ui.syncStartProgressTooltips?.();
-    syncContinueSaveButton();
-    syncWorldMapLabels();
-    ui.syncGuideToasts?.();
-    ui.syncBattleLogI18n?.();
-    if (battle?.stacks) battle.stacks.forEach(s => ui.updateStackLabel(s));
-    refreshUI();
-    syncDimensionDoorBar();
-    if (battle) battle.refreshUI?.();
+    syncAllLanguageUI();
     return r;
-  }, getLang, syncWorldMapLabels, syncContinueSaveButton,
+  }, getLang, syncAllLanguageUI, syncWorldMapLabels, syncContinueSaveButton,
   cycleBattleCamera, getBattleCamPreset: () => battleCamPreset, playUiSfx, playRichSfx, playSpellSchoolSfx, playUnitAttackSfx, getAudioSafetyStats,
   stopAllMusic: () => { stopBgm(); stopBattleMusic(); stopCastleMusic(); stopMapAmbience(); }, setMapBiomeFactor, worldFloater,
   getBattleHexFeature: (col, row) => getBattleHexFeature(battle, col, row),
