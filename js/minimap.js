@@ -4318,42 +4318,50 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   const drawHeroIndexPip = (hx0, hy0, idxNum, isActive, offDist, avoidDirX, avoidDirY) => {
     const rPip = 5.4;
     const shoulders = [
-      [0.74, -0.68],
-      [-0.74, -0.68],
-      [0.74, 0.68],
-      [-0.74, 0.68],
+      [0.74, -0.68, 1.0, 0],
+      [-0.74, -0.68, 1.0, 0],
+      [0.74, 0.68, 1.0, 0],
+      [-0.74, 0.68, 1.0, 0],
+      [0, -1.0, 1.08, -4],
+      [1.0, 0, 1.08, -4],
+      [-1.0, 0, 1.08, -4],
+      [0, 1.0, 1.08, -4],
+      [0.74, -0.68, 1.52, -10],
+      [-0.74, -0.68, 1.52, -10],
+      [0.74, 0.68, 1.52, -10],
+      [-0.74, 0.68, 1.52, -10],
     ];
     let bestPt = null;
     let bestScore = -1e9;
     const boxHitRect = (px, py, rect) => rect && (px + rPip + 3 > rect.x && px - rPip - 3 < rect.x + rect.w && py + rPip + 3 > rect.y && py - rPip - 3 < rect.y + rect.h);
     for (let si = 0; si < shoulders.length; si++) {
-      const [ux, uy] = shoulders[si];
-      // 严守与四边图幅索引铭牌区 A-D/I-IV 保持安全距离 (>=24px)
-      const px = Math.max(24, Math.min(W - 24, hx0 + ux * offDist));
-      const py = Math.max(24, Math.min(H - 24, hy0 + uy * offDist));
-      let sc = 0;
+      const [ux, uy, distMul, basePref] = shoulders[si];
+      // 严守与四边图幅索引铭牌区 A-D/I-IV 保持安全距离 (>=25px)
+      const px = Math.max(25, Math.min(W - 25, hx0 + ux * offDist * distMul));
+      const py = Math.max(25, Math.min(H - 25, hy0 + uy * offDist * distMul));
+      let sc = basePref;
       if (avoidDirX !== null && avoidDirY !== null) {
         // 严避活跃英雄朝向箭标方向（背向箭头得分最高）
-        sc -= (ux * avoidDirX + uy * avoidDirY) * 30;
+        sc -= (ux * avoidDirX + uy * avoidDirY) * 26;
       }
-      if (boxHitRect(px, py, atlasTitleCartoucheRect)) sc -= 120;
-      if (boxHitRect(px, py, atlasObeliskCartoucheRect)) sc -= 120;
-      if (boxHitRect(px, py, atlasTerritoryBadgeRect)) sc -= 140;
+      if (boxHitRect(px, py, atlasTitleCartoucheRect)) sc -= 160;
+      if (boxHitRect(px, py, atlasObeliskCartoucheRect)) sc -= 160;
+      if (boxHitRect(px, py, atlasTerritoryBadgeRect)) sc -= 180;
       if (isPartialFog) {
         const ptx = Math.floor(px / sx), pty = Math.floor(py / sy);
         if (isLand(ptx, pty) && !(exp[ptx] && exp[ptx][pty])) sc -= 95;
       }
-      if (px < 112 && py > H - 46) sc -= 120; // 避让左下比例尺
-      if (px > W - 64 && py > H - 64) sc -= 120; // 避让右下罗盘玫瑰
+      if (px < 118 && py > H - 46) sc -= 180; // 避让左下比例尺
+      if (px > W - 68 && py > H - 68) sc -= 180; // 避让右下罗盘玫瑰
       for (let vi = 0; vi < atlasOceanVignettes.length; vi++) {
-        if (Math.hypot(px - atlasOceanVignettes[vi].x, py - atlasOceanVignettes[vi].y) < 26) sc -= 120;
+        if (Math.hypot(px - atlasOceanVignettes[vi].x, py - atlasOceanVignettes[vi].y) < 26) sc -= 160;
       }
       for (let pi = 0; pi < atlasHeroIndexPips.length; pi++) {
         const ep = atlasHeroIndexPips[pi];
-        if (Math.hypot(px - (ep.x + ep.w * 0.5), py - (ep.y + ep.h * 0.5)) < rPip * 2.5) sc -= 120;
+        if (Math.hypot(px - (ep.x + ep.w * 0.5), py - (ep.y + ep.h * 0.5)) < rPip * 2.5) sc -= 180;
       }
       for (let ri = 0; ri < atlasHeroRestBadges.length; ri++) {
-        if (boxOverlapAny(px - rPip, py - rPip, rPip * 2, rPip * 2, atlasHeroRestBadges[ri], 2)) sc -= 120;
+        if (boxOverlapAny(px - rPip, py - rPip, rPip * 2, rPip * 2, atlasHeroRestBadges[ri], 2)) sc -= 180;
       }
       if (sc > bestScore) { bestScore = sc; bestPt = { x: px05(px), y: px05(py) }; }
     }
@@ -4387,31 +4395,35 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   };
   const drawHeroRestBadge = (hx0, hy0, offDist) => {
     const bw = 15, bh = 10;
-    const dirs = [[-0.85, -0.68], [0.85, 0.68], [-0.85, 0.68], [0.85, -0.68]];
+    const dirs = [
+      [-0.85, -0.68, 1.0, 0], [0.85, 0.68, 1.0, 0], [-0.85, 0.68, 1.0, 0], [0.85, -0.68, 1.0, 0],
+      [0, -1.05, 1.08, -4], [0, 1.05, 1.08, -4], [-1.05, 0, 1.12, -4], [1.05, 0, 1.12, -4],
+      [-0.85, -0.68, 1.56, -10], [0.85, -0.68, 1.56, -10], [-0.85, 0.68, 1.56, -10], [0.85, 0.68, 1.56, -10],
+    ];
     let best = null, bestSc = -1e9;
-    for (const [ux, uy] of dirs) {
-      const cx0 = Math.max(24 + bw * 0.5, Math.min(W - 24 - bw * 0.5, hx0 + ux * offDist));
-      const cy0 = Math.max(24 + bh * 0.5, Math.min(H - 24 - bh * 0.5, hy0 + uy * offDist));
+    for (const [ux, uy, dMul, basePref] of dirs) {
+      const cx0 = Math.max(25 + bw * 0.5, Math.min(W - 25 - bw * 0.5, hx0 + ux * offDist * dMul));
+      const cy0 = Math.max(25 + bh * 0.5, Math.min(H - 25 - bh * 0.5, hy0 + uy * offDist * dMul));
       const bx = Math.round(cx0 - bw * 0.5), by = Math.round(cy0 - bh * 0.5);
-      let sc = 0;
-      if (boxOverlapAny(bx, by, bw, bh, atlasTitleCartoucheRect, 3)) sc -= 140;
-      if (boxOverlapAny(bx, by, bw, bh, atlasObeliskCartoucheRect, 3)) sc -= 140;
-      if (boxOverlapAny(bx, by, bw, bh, atlasTerritoryBadgeRect, 3)) sc -= 140;
-      if (bx < 114 && by + bh > H - 46) sc -= 140;
-      if (bx + bw > W - 64 && by + bh > H - 64) sc -= 140;
+      let sc = basePref;
+      if (boxOverlapAny(bx, by, bw, bh, atlasTitleCartoucheRect, 3)) sc -= 180;
+      if (boxOverlapAny(bx, by, bw, bh, atlasObeliskCartoucheRect, 3)) sc -= 180;
+      if (boxOverlapAny(bx, by, bw, bh, atlasTerritoryBadgeRect, 3)) sc -= 180;
+      if (bx < 118 && by + bh > H - 46) sc -= 180;
+      if (bx + bw > W - 68 && by + bh > H - 68) sc -= 180;
       if (isPartialFog) {
         const btx = Math.floor(cx0 / sx), bty = Math.floor(cy0 / sy);
         if (isLand(btx, bty) && !(exp[btx] && exp[btx][bty])) sc -= 120;
       }
       for (let vi = 0; vi < atlasOceanVignettes.length; vi++) {
         const vBox = { x: atlasOceanVignettes[vi].x - 16, y: atlasOceanVignettes[vi].y - 14, w: 32, h: 28 };
-        if (boxOverlapAny(bx, by, bw, bh, vBox, 2)) sc -= 140;
+        if (boxOverlapAny(bx, by, bw, bh, vBox, 2)) sc -= 180;
       }
       for (let pi = 0; pi < atlasHeroIndexPips.length; pi++) {
-        if (boxOverlapAny(bx, by, bw, bh, atlasHeroIndexPips[pi], 2)) sc -= 150;
+        if (boxOverlapAny(bx, by, bw, bh, atlasHeroIndexPips[pi], 2)) sc -= 180;
       }
       for (let ri = 0; ri < atlasHeroRestBadges.length; ri++) {
-        if (boxOverlapAny(bx, by, bw, bh, atlasHeroRestBadges[ri], 2)) sc -= 140;
+        if (boxOverlapAny(bx, by, bw, bh, atlasHeroRestBadges[ri], 2)) sc -= 180;
       }
       if (sc > bestSc) { bestSc = sc; best = { x: bx, y: by, w: bw, h: bh, cx: px05(bx + bw * 0.5), cy: px05(by + bh * 0.5) }; }
     }
@@ -5283,36 +5295,40 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       // 4) Wave 46：2+ 书签时在钉首清朗侧肩绘制 px05 锐化古铜鎏金编号微标 (1, 2, ...)，严避框边与顶部铭牌
       if (showBmNums) {
         const rNum = 4.6;
-        const candDirs = [[1, -0.35], [-1, -0.35], [1, 0.65], [-1, 0.65]];
-        let bestNx = px05(Math.max(18, Math.min(W - 18, px + headR + rNum + 1.5)));
-        let bestNy = px05(Math.max(18, Math.min(H - 18, headY - 1.5)));
+        const candDirs = [
+          [1, -0.35, 1.0, 0], [-1, -0.35, 1.0, 0], [1, 0.65, 1.0, 0], [-1, 0.65, 1.0, 0],
+          [0, -1.25, 1.0, -4], [0, 1.25, 1.0, -4], [1.2, 0.15, 1.0, -4], [-1.2, 0.15, 1.0, -4],
+          [1, -0.35, 1.62, -10], [-1, -0.35, 1.62, -10], [1, 0.65, 1.62, -10], [-1, 0.65, 1.62, -10],
+        ];
+        let bestNx = px05(Math.max(24, Math.min(W - 24, px + headR + rNum + 1.5)));
+        let bestNy = px05(Math.max(24, Math.min(H - 24, headY - 1.5)));
         let bestSc = -1e9;
-        const hitRect = (cx0, cy0, rect) => rect && (cx0 + rNum + 2 > rect.x && cx0 - rNum - 2 < rect.x + rect.w && cy0 + rNum + 2 > rect.y && cy0 - rNum - 2 < rect.y + rect.h);
-        for (const [dxS, dyS] of candDirs) {
-          const cx0 = Math.max(18, Math.min(W - 18, px + dxS * (headR + rNum + 1.5)));
-          const cy0 = Math.max(18, Math.min(H - 18, headY + dyS * (headR + rNum)));
-          let sc = 0;
-          if (hitRect(cx0, cy0, atlasTitleCartoucheRect)) sc -= 120;
-          if (hitRect(cx0, cy0, atlasObeliskCartoucheRect)) sc -= 120;
-          if (hitRect(cx0, cy0, atlasTerritoryBadgeRect)) sc -= 140;
+        const hitRect = (cx0, cy0, rect) => rect && (cx0 + rNum + 2.5 > rect.x && cx0 - rNum - 2.5 < rect.x + rect.w && cy0 + rNum + 2.5 > rect.y && cy0 - rNum - 2.5 < rect.y + rect.h);
+        for (const [dxS, dyS, dMul, basePref] of candDirs) {
+          const cx0 = Math.max(24, Math.min(W - 24, px + dxS * (headR + rNum + 1.5) * dMul));
+          const cy0 = Math.max(24, Math.min(H - 24, headY + dyS * (headR + rNum) * dMul));
+          let sc = basePref;
+          if (hitRect(cx0, cy0, atlasTitleCartoucheRect)) sc -= 180;
+          if (hitRect(cx0, cy0, atlasObeliskCartoucheRect)) sc -= 180;
+          if (hitRect(cx0, cy0, atlasTerritoryBadgeRect)) sc -= 180;
           if (isPartialFog) {
             const btx = Math.floor(cx0 / sx), bty = Math.floor(cy0 / sy);
             if (isLand(btx, bty) && !(exp[btx] && exp[btx][bty])) sc -= 95;
           }
-          if (cx0 < 112 && cy0 > H - 46) sc -= 120;
-          if (cx0 > W - 64 && cy0 > H - 64) sc -= 120;
+          if (cx0 < 118 && cy0 > H - 46) sc -= 180;
+          if (cx0 > W - 68 && cy0 > H - 68) sc -= 180;
           for (let vi = 0; vi < atlasOceanVignettes.length; vi++) {
-            if (Math.hypot(cx0 - atlasOceanVignettes[vi].x, cy0 - atlasOceanVignettes[vi].y) < 24) sc -= 120;
+            if (Math.hypot(cx0 - atlasOceanVignettes[vi].x, cy0 - atlasOceanVignettes[vi].y) < 25) sc -= 180;
           }
           for (let hi = 0; hi < atlasHeroIndexPips.length; hi++) {
             const hp = atlasHeroIndexPips[hi];
-            if (Math.hypot(cx0 - (hp.x + hp.w * 0.5), cy0 - (hp.y + hp.h * 0.5)) < rNum + 7.5) sc -= 140;
+            if (Math.hypot(cx0 - (hp.x + hp.w * 0.5), cy0 - (hp.y + hp.h * 0.5)) < rNum + 8.0) sc -= 180;
           }
           for (let ri = 0; ri < atlasHeroRestBadges.length; ri++) {
-            if (boxOverlapAny(cx0 - rNum, cy0 - rNum, rNum * 2, rNum * 2, atlasHeroRestBadges[ri], 2)) sc -= 140;
+            if (boxOverlapAny(cx0 - rNum, cy0 - rNum, rNum * 2, rNum * 2, atlasHeroRestBadges[ri], 2)) sc -= 180;
           }
           for (const ep of atlasBookmarkIndexPips) {
-            if (Math.hypot(cx0 - (ep.x + ep.w * 0.5), cy0 - (ep.y + ep.h * 0.5)) < rNum * 2.3) sc -= 90;
+            if (Math.hypot(cx0 - (ep.x + ep.w * 0.5), cy0 - (ep.y + ep.h * 0.5)) < rNum * 2.4) sc -= 180;
           }
           if (sc > bestSc) { bestSc = sc; bestNx = px05(cx0); bestNy = px05(cy0); }
         }
@@ -5415,21 +5431,22 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     for (const hp of heroAvoidPts) avoidPts.push(hp);
     for (const bp of bookmarkAvoidPts) avoidPts.push(bp);
     for (const wp of dayWaypoints) avoidPts.push({ x: wp.x, y: wp.y, rx: 14, ry: 12, w: 65 });
+    for (const ovg of atlasOceanVignettes) avoidPts.push({ x: ovg.x, y: ovg.y, rx: 22, ry: 18, w: 180 });
     const compRcx = W - Math.max(22, s * 2.4), compRcy = H - Math.max(22, s * 2.4);
-    avoidPts.push({ x: compRcx, y: compRcy, rx: Math.max(30, s * 2.6), ry: Math.max(30, s * 2.6), w: 140 });
+    avoidPts.push({ x: compRcx, y: compRcy, rx: Math.max(30, s * 2.6), ry: Math.max(30, s * 2.6), w: 320 });
     // 避让左下角古海图比例尺铭牌与顶部左右疆域/方尖碑铭牌区域
-    avoidPts.push({ x: 54, y: H - 22, rx: 48, ry: 20, w: 130 });
+    avoidPts.push({ x: 58, y: H - 24, rx: 56, ry: 22, w: 320 });
     if (atlasTitleCartoucheRect) {
       const rT = atlasTitleCartoucheRect;
-      avoidPts.push({ x: rT.x + rT.w * 0.5, y: rT.y + rT.h * 0.5, rx: rT.w * 0.5 + 16, ry: rT.h * 0.5 + 12, w: 140 });
+      avoidPts.push({ x: rT.x + rT.w * 0.5, y: rT.y + rT.h * 0.5, rx: rT.w * 0.5 + 16, ry: rT.h * 0.5 + 12, w: 360 });
     }
     if (atlasObeliskCartoucheRect) {
       const rO = atlasObeliskCartoucheRect;
-      avoidPts.push({ x: rO.x + rO.w * 0.5, y: rO.y + rO.h * 0.5, rx: rO.w * 0.5 + 16, ry: rO.h * 0.5 + 12, w: 140 });
+      avoidPts.push({ x: rO.x + rO.w * 0.5, y: rO.y + rO.h * 0.5, rx: rO.w * 0.5 + 16, ry: rO.h * 0.5 + 12, w: 360 });
     }
     if (atlasTerritoryBadgeRect) {
       const rB = atlasTerritoryBadgeRect;
-      avoidPts.push({ x: rB.x + rB.w * 0.5, y: rB.y + rB.h * 0.5, rx: rB.w * 0.5 + 14, ry: rB.h * 0.5 + 12, w: 140 });
+      avoidPts.push({ x: rB.x + rB.w * 0.5, y: rB.y + rB.h * 0.5, rx: rB.w * 0.5 + 14, ry: rB.h * 0.5 + 12, w: 360 });
     }
 
     const isEnWm = getLang() === 'en';
@@ -5453,8 +5470,8 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       const displayText = isDiscovered ? cl.name : '— ??? —';
       const tw = c.measureText(displayText).width;
       const halfW = tw * 0.5;
-      const padX = Math.max(14, halfW + 12);
-      const padY = 20;
+      const padX = Math.max(24, halfW + 12);
+      const padY = 24;
       const baseX = (cl.sumX / cl.count) * sx;
       const baseY = (cl.sumY / cl.count) * sy;
 
@@ -5495,7 +5512,7 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
           const dy = Math.abs(py - placed.y);
           const needX = halfW + placed.halfW + 10;
           const needY = fontSize + 10;
-          if (dx < needX && dy < needY) score -= 180;
+          if (dx < needX && dy < needY) score -= 380;
         }
         if (!best || score > best.score) best = { x: px, y: py, score };
       }
