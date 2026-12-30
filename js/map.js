@@ -1369,6 +1369,13 @@ export class WorldMap {
     this._plazaHearthMesh = null;
     this._plazaHearthMat = null;
     this._plazaHearthSync = null;
+    this._bridgeLanternMesh = null;
+    this._bridgeLanternMat = null;
+    this._bridgeLanternSync = null;
+    this._snowGlintMesh = null;
+    this._snowGlintMat = null;
+    this._snowGlintSync = null;
+    this._snowPeakPositions = null;
     this._causewayTileSet = null;    // Wave 37：临水石拱堤道/石桥地块 O(1) 查询集合
     this._causewayDeckH = null;      // Wave 48：水浸临海石拱桥干燥石板桥面标高映射 (key -> y)
     this._lastGroundOnBridge = false;
@@ -1685,6 +1692,7 @@ export class WorldMap {
     this.buildObeliskMoteHalos();
     this.buildShrineGroundAuras();
     this.buildSettlementPlazaHearths();
+    this.buildSnowfieldGlints();
     // 夜间城堡暖金灯火点光源（新局与读档均生效，日间强度为 0 零消耗，入夜点亮城门与庭院）
     if (this.castlePos) {
       const cwL = this.tileWorld(this.castlePos.x, this.castlePos.y);
@@ -2164,6 +2172,39 @@ export class WorldMap {
       this._plazaHearthSync.active = showPlaza;
       this._plazaHearthSync.opacity = +pOp.toFixed(3);
       this._plazaHearthSync.phase = nightWarmK > 0.6 ? 'night' : (showPlaza ? 'dusk' : 'noon');
+    }
+    // Wave 58：同步临海石拱桥护栏灯柱黄昏/午夜暖琥珀微光（正午严守隐藏零过绘，入暮与午夜柔和摇曳，与广场炉火地光池无缝呼应，100% _veg +0/+0 GPU）
+    if (this._bridgeLanternMat?.uniforms?.uOpacity && this._bridgeLanternMesh) {
+      const showBrL = duskGlow > 0.04;
+      const brOp = showBrL ? clamp(duskGlow * (0.64 + nightWarmK * 0.28), 0, 0.94) : 0;
+      this._bridgeLanternMesh.visible = showBrL;
+      this._bridgeLanternMat.uniforms.uOpacity.value = brOp;
+      if (!this._bridgeLanternSync) this._bridgeLanternSync = { count: 0, active: false, opacity: 0, phase: 'noon' };
+      this._bridgeLanternSync.count = this._bridgeLanternMesh.count || 0;
+      this._bridgeLanternSync.active = showBrL;
+      this._bridgeLanternSync.opacity = +brOp.toFixed(3);
+      this._bridgeLanternSync.phase = nightWarmK > 0.6 ? 'night' : (showBrL ? 'dusk' : 'noon');
+    }
+    // Wave 58：同步雪原/高寒雪岭全天候晶钻闪光（正午晴雪冰白晶钻 -> 黄昏玫瑰金霞辉 -> 午夜银月寒晶，火山焦土剧本严格静默，100% _veg +0/+0 GPU）
+    if (this._snowGlintMat?.uniforms && this._snowGlintMesh) {
+      const duskW = clamp(duskGlow * (1.0 - starK * 0.85), 0, 1);
+      const nightW = clamp(starK, 0, 1);
+      const glintI = clamp(0.74 - duskW * 0.24 - nightW * 0.10, 0.42, 0.78);
+      // 零分配插值三态雪晶色温
+      const cR = 0.93 * (1 - duskW) + 1.00 * duskW;
+      const cG = 0.97 * (1 - duskW) + 0.87 * duskW;
+      const cB = 1.00 * (1 - duskW) + 0.78 * duskW;
+      this._snowGlintMat.uniforms.uTint.value.setRGB(
+        cR * (1 - nightW) + 0.78 * nightW,
+        cG * (1 - nightW) + 0.90 * nightW,
+        cB * (1 - nightW) + 1.00 * nightW
+      );
+      this._snowGlintMat.uniforms.uIntensity.value = glintI;
+      if (this._snowGlintSync) {
+        this._snowGlintSync.active = true;
+        this._snowGlintSync.intensity = +glintI.toFixed(3);
+        this._snowGlintSync.mode = nightW > 0.55 ? 'moonlit' : (duskW > 0.28 ? 'alpenglow' : 'sunlit');
+      }
     }
     // Wave 31：同步远海天际轻帆船 V 形白沫尾迹昼夜色温与黄昏/夜航船艉暖琥珀灯晕（白昼尾灯柔隐，入暮与静夜远海微光熠熠）
     if (this._caravelWakeMat?.uniforms) {
@@ -5807,6 +5848,7 @@ export class WorldMap {
         mMainPeak.castShadow = mSideCrag.castShadow = mTalus1.castShadow = true;
         const mc1 = new THREE.Color(), mc2 = new THREE.Color(), tc1 = new THREE.Color();
         const aTileOf = new Int32Array(nA * 2);
+        this._snowPeakPositions = [];
         alpineMountains.forEach(([x, y], idx) => {
           const w = this.tileWorld(x, y);
           const sc = rand(0.80, 1.32);
@@ -5842,6 +5884,7 @@ export class WorldMap {
             dummy.scale.set(sc * 0.98, sy * 0.96, sc * 0.98);
             dummy.updateMatrix();
             mSnowCap.setMatrixAt(idx, dummy.matrix);
+            this._snowPeakPositions.push({ tx: x, ty: y, wx: ox + Math.cos(ry) * 0.02 * sc, wy: w.y + 1.72 * sy, wz: oz - Math.sin(ry) * 0.02 * sc });
           } else {
             dummy.scale.set(0, 0, 0);
             dummy.updateMatrix();
@@ -8204,6 +8247,11 @@ export class WorldMap {
     const colTmp = new THREE.Color();
 
     if (causewaySpots.length) {
+      // 按距主城距离优先排序，确保玩家出生城堡与港湾石桥 100% 优先点亮护栏灯柱
+      if (this.castlePos) {
+        const cx0 = this.castlePos.x, cy0 = this.castlePos.y;
+        causewaySpots.sort((a, b) => Math.hypot(a.x - cx0, a.y - cy0) - Math.hypot(b.x - cx0, b.y - cy0));
+      }
       const nC = causewaySpots.length;
       const wallMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.32 });
       const capMat  = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.02, envMapIntensity: 0.34 });
@@ -8213,6 +8261,7 @@ export class WorldMap {
       cwWall.frustumCulled = false;
       cwCoping.frustumCulled = false;
       const cwTileOf = new Int32Array(nC * 2);
+      const lanternPosts = [];
       causewaySpots.forEach((s, idx) => {
         const w = this.tileWorld(s.x, s.y);
         const rotY = Math.atan2(s.dx, s.dy); // local +Z 朝向水/坡侧，local X 沿驿道走向
@@ -8220,9 +8269,10 @@ export class WorldMap {
         const wz = w.z + s.dy * 0.86;
         const roadDip = w.y > 0.1 ? 0.04 : 0;
         const wy = Math.max(w.y - roadDip, -0.16);
+        const ySc = rand(0.95, 1.06);
         dummy.position.set(wx, wy, wz);
         dummy.rotation.set(0, rotY, 0);
-        dummy.scale.set(1, rand(0.95, 1.06), 1);
+        dummy.scale.set(1, ySc, 1);
         dummy.updateMatrix();
         cwWall.setMatrixAt(idx, dummy.matrix);
         cwCoping.setMatrixAt(idx, dummy.matrix);
@@ -8230,6 +8280,17 @@ export class WorldMap {
         cwWall.setColorAt(idx, colTmp.setHex(wallHex).offsetHSL(rand(-0.01, 0.015), rand(-0.02, 0.02), jL));
         cwCoping.setColorAt(idx, colTmp.setHex(capHex).offsetHSL(0, rand(-0.02, 0.02), jL * 0.8));
         cwTileOf[idx * 2] = s.x; cwTileOf[idx * 2 + 1] = s.y;
+        // 采集石桥端柱压顶灯位（相邻桥段共享端柱自动去重，上限 56 盏，覆盖全岛石桥）
+        const cosR = Math.cos(rotY), sinR = Math.sin(rotY);
+        for (const sx of [-0.88, 0.88]) {
+          if (lanternPosts.length >= 56) break;
+          const lx = wx + cosR * sx;
+          const lz = wz - sinR * sx;
+          const ly = wy + 0.56 * ySc;
+          if (!lanternPosts.some(lp => Math.hypot(lp.wx - lx, lp.wz - lz) < 0.62)) {
+            lanternPosts.push({ tx: s.x, ty: s.y, wx: lx, wy: ly, wz: lz });
+          }
+        }
       });
       cwWall.instanceColor.needsUpdate = true;
       cwCoping.instanceColor.needsUpdate = true;
@@ -8239,6 +8300,100 @@ export class WorldMap {
         tileOf: cwTileOf,
         base: [cwWall.instanceMatrix.array.slice(), cwCoping.instanceMatrix.array.slice()],
       });
+
+      // Wave 58：临海石拱桥端柱黄昏/午夜暖琥珀灯火微芒（100% 复用预热 _sparkleDiscGeo -> +0/+0 GPU，100% 注册进 _veg 归属干燥桥格严守 waterMax=0 与零透雾，正午严格隐匿）
+      this._bridgeLanternMesh = null;
+      this._bridgeLanternMat = null;
+      this._bridgeLanternSync = { count: 0, active: false, opacity: 0, phase: 'noon' };
+      if (lanternPosts.length) {
+        if (!this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+        const nL = lanternPosts.length;
+        const brLMat = new THREE.ShaderMaterial({
+          transparent: true,
+          depthTest: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          uniforms: {
+            uTime: { value: this.time || 0 },
+            uOpacity: { value: 0 },
+          },
+          vertexShader: /* glsl */`
+            uniform float uTime;
+            varying vec2 vUv;
+            varying float vAlive;
+            varying float vFlicker;
+            void main() {
+              vUv = uv;
+              #ifdef USE_INSTANCING
+                float sc = length(instanceMatrix[0].xyz);
+                vAlive = step(0.001, sc);
+                vec3 wc = instanceMatrix[3].xyz;
+                float ph = fract(sin(dot(wc.xz, vec2(53.1, 91.7))) * 43758.5453) * 6.28318;
+                vFlicker = 0.86 + 0.09 * sin(uTime * 3.1 + ph) + 0.05 * sin(uTime * 6.7 - ph * 1.4);
+                vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+                vec3 camUp    = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+                float bSc = sc * (0.94 + 0.06 * vFlicker);
+                vec3 worldPos = wc + (camRight * position.x + camUp * (-position.z)) * bSc;
+                gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
+              #else
+                vAlive = 1.0;
+                vFlicker = 1.0;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+              #endif
+            }
+          `,
+          fragmentShader: /* glsl */`
+            uniform float uOpacity;
+            varying vec2 vUv;
+            varying float vAlive;
+            varying float vFlicker;
+            void main() {
+              if (vAlive < 0.5 || uOpacity <= 0.005) discard;
+              vec2 p = (vUv - 0.5) * 2.0;
+              float r2 = dot(p, p);
+              if (r2 >= 1.0) discard;
+              float edge = smoothstep(1.0, 0.12, r2);
+              float core = exp(-r2 * 13.0);
+              float halo = exp(-r2 * 2.8) * 0.68;
+              float starH = exp(-abs(p.y) * 12.0) * exp(-abs(p.x) * 3.4) * 0.38;
+              float starV = exp(-abs(p.x) * 12.0) * exp(-abs(p.y) * 3.4) * 0.38;
+              float alpha = clamp((core * 1.15 + halo + starH + starV) * edge * vFlicker * uOpacity, 0.0, 0.96);
+              if (alpha <= 0.008) discard;
+              vec3 amber = vec3(1.00, 0.66, 0.22);
+              vec3 flame = vec3(1.00, 0.96, 0.78);
+              vec3 col = mix(amber, flame, clamp(core * 0.92 + (starH + starV) * 0.5, 0.0, 1.0));
+              gl_FragColor = vec4(col, alpha);
+            }
+          `,
+        });
+        const brLMesh = new THREE.InstancedMesh(this._sparkleDiscGeo, brLMat, nL);
+        brLMesh.castShadow = false;
+        brLMesh.receiveShadow = false;
+        brLMesh.frustumCulled = false;
+        brLMesh.renderOrder = 6;
+        brLMesh.visible = false; // 正午严格隐藏零过绘，黄昏与午夜自动点亮
+        const brLTileOf = new Int32Array(nL * 2);
+        lanternPosts.forEach((lp, idx) => {
+          dummy.position.set(lp.wx, lp.wy, lp.wz);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.setScalar(0.76);
+          dummy.updateMatrix();
+          brLMesh.setMatrixAt(idx, dummy.matrix);
+          brLTileOf[idx * 2] = lp.tx;
+          brLTileOf[idx * 2 + 1] = lp.ty;
+        });
+        brLMesh.instanceMatrix.needsUpdate = true;
+        this.scene.add(brLMesh);
+        this._bridgeLanternMesh = brLMesh;
+        this._bridgeLanternMat = brLMat;
+        this._bridgeLanternSync.count = nL;
+        this._veg.push({
+          meshes: [brLMesh],
+          tileOf: brLTileOf,
+          base: [brLMesh.instanceMatrix.array.slice()],
+        });
+      }
 
       // Wave 48：低洼临海石拱桥格铺设干燥风化石灰岩桥面（严格位于陆地路格内 ±0.83 与 100% 注册进 _veg，防止海峡石桥路面浸水导致英雄沉蹄）
       const deckSeen = new Set();
@@ -11128,6 +11283,155 @@ export class WorldMap {
     });
   }
 
+  /** Wave 58：雪原/高寒雪岭晴雪与月夜晶钻闪光（100% 复用预热 _sparkleDiscGeo -> +0/+0 GPU，100% 注册进 _veg 归属干燥雪地/雪山格，火山焦土严守不生雪晶，严守 waterMax=0 与零透雾） */
+  buildSnowfieldGlints() {
+    this._veg = this._veg || [];
+    this._snowGlintMesh = null;
+    this._snowGlintMat = null;
+    const scDef = SCENARIOS[this.scenario] || SCENARIOS.classic;
+    const biome = scDef.biome || 'emerald';
+    if (biome === 'ashen') {
+      this._snowGlintSync = { count: 0, active: false, mode: 'none', intensity: 0, biome };
+      return;
+    }
+    const isHighland = biome === 'highland';
+    const snowLine = isHighland ? 1.32 : 1.65;
+    const spots = [];
+    const tryAdd = (cand, minGap, cap) => {
+      if (spots.length >= cap) return;
+      if (spots.some(s => Math.hypot(s.wx - cand.wx, s.wz - cand.wz) < minGap)) return;
+      spots.push(cand);
+    };
+    // 1) 优先取雪峰雪冠真实峰顶坐标（绝不埋入岩石锥体内部，晴日/月夜如冰钻闪耀峰冠）
+    const peakList = Array.isArray(this._snowPeakPositions) ? this._snowPeakPositions.slice() : [];
+    peakList.sort((a, b) => b.wy - a.wy);
+    for (const pk of peakList) {
+      if (!this.inBounds(pk.tx, pk.ty) || this.type?.[pk.tx]?.[pk.ty] === 'water') continue;
+      if (this.castlePos && Math.hypot(pk.tx - this.castlePos.x, pk.ty - this.castlePos.y) < 2.6) continue;
+      tryAdd({ x: pk.tx, y: pk.ty, wx: pk.wx, wy: pk.wy + 0.07, wz: pk.wz, sc: 0.58 }, 2.2, 20);
+    }
+    // 2) 开阔干燥雪原/高寒冻土谷地与雪峰山麓（贴合地面微浮，无山体遮挡）
+    const groundCands = [];
+    for (let x = 2; x < MW - 2; x++) for (let y = 2; y < MH - 2; y++) {
+      const t = this.type?.[x]?.[y];
+      if (!t || t === 'water' || t === 'mountain') continue;
+      if (this.objects?.has(key(x, y))) continue;
+      if (this.castlePos && Math.hypot(x - this.castlePos.x, y - this.castlePos.y) < 2.6) continue;
+      if (this.enemyCastlePos && Math.hypot(x - this.enemyCastlePos.x, y - this.enemyCastlePos.y) < 2.6) continue;
+      const h = this.tileH?.[x]?.[y] ?? 0;
+      const adjMt = this.type?.[x + 1]?.[y] === 'mountain' || this.type?.[x - 1]?.[y] === 'mountain' ||
+                    this.type?.[x]?.[y + 1] === 'mountain' || this.type?.[x]?.[y - 1] === 'mountain';
+      if (h >= snowLine || (isHighland && h >= 0.88) || (adjMt && h >= (isHighland ? 0.65 : 1.05))) {
+        const w = this.tileWorld(x, y);
+        const gy = this.getTileGroundY(x, y);
+        groundCands.push({ x, y, h, wx: w.x + rand(-0.35, 0.35), wy: gy + 0.22, wz: w.z + rand(-0.35, 0.35), sc: 0.64 });
+      }
+    }
+    groundCands.sort((a, b) => b.h - a.h);
+    for (const c of groundCands) tryAdd(c, 2.4, 36);
+    if (!spots.length) {
+      this._snowGlintSync = { count: 0, active: false, mode: 'none', intensity: 0, biome };
+      return;
+    }
+    if (!this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+    const nS = spots.length;
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: this.time || 0 },
+        uCamAzim: { value: 0 },
+        uTint: { value: new THREE.Color(0xeef8ff) },
+        uIntensity: { value: 0.78 },
+      },
+      vertexShader: /* glsl */`
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vSeed;
+        void main() {
+          vUv = uv;
+          #ifdef USE_INSTANCING
+            float sc = length(instanceMatrix[0].xyz);
+            vAlive = step(0.001, sc);
+            vec3 wc = instanceMatrix[3].xyz;
+            vSeed = fract(sin(dot(wc.xz, vec2(37.2, 79.6))) * 43758.5453) * 6.28318;
+            vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+            vec3 camUp    = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+            vec3 worldPos = wc + (camRight * position.x + camUp * (-position.z)) * sc;
+            gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
+          #else
+            vAlive = 1.0;
+            vSeed = 0.0;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          #endif
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uTime;
+        uniform float uCamAzim;
+        uniform vec3 uTint;
+        uniform float uIntensity;
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vSeed;
+        void main() {
+          if (vAlive < 0.5 || uIntensity <= 0.005) discard;
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r2 = dot(p, p);
+          if (r2 >= 1.0) discard;
+          float edge = smoothstep(1.0, 0.12, r2);
+          float sum = 0.0;
+          for (int i = 0; i < 3; i++) {
+            float fi = float(i);
+            float ang = vSeed + fi * 2.0944;
+            float rad = fi < 0.5 ? 0.05 : (0.24 + 0.14 * fract(sin(vSeed + fi * 19.31) * 43758.5453));
+            vec2 sp = vec2(cos(ang), sin(ang)) * rad;
+            vec2 d = p - sp;
+            float dd = dot(d, d);
+            float tw = pow(max(0.0, 0.5 + 0.5 * sin(uTime * (1.45 + fi * 0.31) + uCamAzim * (1.8 + fi * 0.6) + vSeed + fi * 2.1)), 3.2);
+            float core = exp(-dd * 115.0);
+            float star = (exp(-abs(d.x) * 28.0) * exp(-abs(d.y) * 5.8) + exp(-abs(d.y) * 28.0) * exp(-abs(d.x) * 5.8)) * 0.56;
+            float halo = exp(-dd * 24.0) * 0.18;
+            sum += (core * 1.12 + star + halo) * (0.24 + 0.76 * tw);
+          }
+          float alpha = clamp(sum * edge * uIntensity, 0.0, 0.90);
+          if (alpha <= 0.01) discard;
+          vec3 col = mix(uTint, vec3(1.0, 1.0, 1.0), clamp(sum * 0.62, 0.0, 0.78));
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+    const mesh = new THREE.InstancedMesh(this._sparkleDiscGeo, mat, nS);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 6;
+    const dummy = new THREE.Object3D();
+    const sTileOf = new Int32Array(nS * 2);
+    spots.forEach((s, idx) => {
+      dummy.position.set(s.wx, s.wy, s.wz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(s.sc);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(idx, dummy.matrix);
+      sTileOf[idx * 2] = s.x;
+      sTileOf[idx * 2 + 1] = s.y;
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    this.scene.add(mesh);
+    this._snowGlintMesh = mesh;
+    this._snowGlintMat = mat;
+    this._snowGlintSync = { count: nS, active: true, mode: 'sunlit', intensity: 0.78, biome };
+    this._veg.push({
+      meshes: [mesh],
+      tileOf: sTileOf,
+      base: [mesh.instanceMatrix.array.slice()],
+    });
+  }
+
   /** Wave 45：原地翻转冒险圣坛/奇观地光晕状态（未访暖金呼吸 -> 访后柔和青黛静息，零 GPU 分配） */
   _syncShrineAuraState(obj) {
     if (!obj || !this._shrineAuraMesh || !this._shrineAuraIdx) return false;
@@ -12668,6 +12972,13 @@ export class WorldMap {
     this._plazaHearthMesh = null;
     this._plazaHearthMat = null;
     this._plazaHearthSync = null;
+    this._bridgeLanternMesh = null;
+    this._bridgeLanternMat = null;
+    this._bridgeLanternSync = null;
+    this._snowGlintMesh = null;
+    this._snowGlintMat = null;
+    this._snowGlintSync = null;
+    this._snowPeakPositions = null;
     this._horizonSeaStacks = null;
     this._seaStackFoamMat = null;
     this._seaStackMistMat = null;
@@ -14833,6 +15144,12 @@ export class WorldMap {
     if (this._plazaHearthMat?.uniforms?.uTime && this._plazaHearthMesh?.visible) {
       this._plazaHearthMat.uniforms.uTime.value = this.time;
     }
+    if (this._bridgeLanternMat?.uniforms?.uTime && this._bridgeLanternMesh?.visible) {
+      this._bridgeLanternMat.uniforms.uTime.value = this.time;
+    }
+    if (this._snowGlintMat?.uniforms?.uTime && this._snowGlintMesh?.visible) {
+      this._snowGlintMat.uniforms.uTime.value = this.time;
+    }
     if (this._heroTrailBoost > 0) {
       this._heroTrailBoost = Math.max(0, this._heroTrailBoost - dt);
     }
@@ -15700,6 +16017,9 @@ export class WorldMap {
       this._waterReflMat.uniforms.uShimmerRes.value = shimmerRes;
       this._waterReflMat.uniforms.uCamAzim.value = camAzim;
       pierReflSynced = true;
+    }
+    if (this._snowGlintMat?.uniforms?.uCamAzim) {
+      this._snowGlintMat.uniforms.uCamAzim.value = camAzim;
     }
     if (!this._starSeaResonance) {
       this._starSeaResonance = { active: false, nightK: 0, camAzim: 0, starCadence: 0.5, shimmerRes: 1, starsSynced: false, coveGlintSynced: false, pierReflSynced: false };
