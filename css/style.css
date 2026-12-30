@@ -4883,16 +4883,31 @@ body.cb-mode #btn-tavern-rumor:focus-visible {
 /* Wave 50: Universal Modal & Spellbook High-Contrast Focus-Visible Ring (Normal & Okabe-Ito cb-mode) */
 #modal-box :is(button, input, select, textarea, [tabindex]):focus-visible,
 #spell-menu :is(button, [tabindex]):focus-visible,
-#wm-canvas:focus-visible {
+#wm-canvas:focus-visible,
+.pano-node:focus-visible,
+.pano-grail:focus-visible {
   outline: 2px solid var(--gold-bright, #ffd76b);
   outline-offset: 2px;
   box-shadow: 0 0 0 3px rgba(255, 215, 107, .28);
 }
+.pano-grail { cursor: pointer; }
 body.cb-mode #modal-box :is(button, input, select, textarea, [tabindex]):focus-visible,
 body.cb-mode #spell-menu :is(button, [tabindex]):focus-visible,
-body.cb-mode #wm-canvas:focus-visible {
+body.cb-mode #wm-canvas:focus-visible,
+body.cb-mode .pano-node:focus-visible,
+body.cb-mode .pano-grail:focus-visible {
   outline-color: #56B4E9;
   box-shadow: 0 0 0 3px rgba(86, 180, 233, .34);
+}
+body.cb-mode .castle-cost-pill.is-afford {
+  color: #e0f2fe; border-color: #56B4E9; background: rgba(0, 114, 178, .38);
+}
+body.cb-mode .castle-cost-pill.is-short {
+  color: #ffedd5; border-color: #fb923c; background: rgba(154, 52, 18, .42);
+}
+body.cb-mode .hk-key,
+body.cb-mode .hk-pad {
+  border-color: #56B4E9; color: #e0f2fe; background: linear-gradient(180deg, rgba(0, 114, 178, .55), rgba(12, 34, 54, .88));
 }
 /* Wave 42: UI Scale (90% / 100% / 110%) zero-overflow modal & topbar safeguards */
 html[data-ui-scale="1.1"] #modal-box { max-width: calc(95vw / 1.1); max-height: calc(90vh / 1.1); }
