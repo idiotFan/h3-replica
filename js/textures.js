@@ -552,6 +552,20 @@ export function makeCloudSprite() {
       ]);
     }
 
+    // 4) 柔滑椭圆径向边缘羽化遮罩：100% 保证四条贴图边缘像素 alpha === 0（绝无矩形切边或色带！）
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.translate(W * 0.5, H * 0.5);
+    ctx.scale(1, (H * 0.482) / (W * 0.486));
+    const edgeMask = ctx.createRadialGradient(0, 0, W * 0.34, 0, 0, W * 0.486);
+    edgeMask.addColorStop(0.00, 'rgba(255,255,255,1)');
+    edgeMask.addColorStop(0.76, 'rgba(255,255,255,1)');
+    edgeMask.addColorStop(0.96, 'rgba(255,255,255,0)');
+    edgeMask.addColorStop(1.00, 'rgba(255,255,255,0)');
+    ctx.fillStyle = edgeMask;
+    ctx.fillRect(-W * 0.6, -W * 0.6, W * 1.2, W * 1.2);
+    ctx.restore();
+
     tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.userData.shared = true;
