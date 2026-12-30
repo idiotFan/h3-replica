@@ -217,9 +217,13 @@ export function makeUnit(type, side) {
   const ring = mesh(torusGeo(0.42, 0.05, 8, 24), M(ringC, {
     emissive: ringC,
     emissiveIntensity: side === 0 ? 0.62 : 0.68,
-  }), 0, 0.05, 0);
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  }), 0, 0.040, 0);
   ring.name = 'FactionRing';
   ring.rotation.x = -Math.PI / 2;
+  ring.scale.set(1, 1, 0.72);
   ring.castShadow = false;
   const syncCbColor = () => {
     const cb = isCbNow();

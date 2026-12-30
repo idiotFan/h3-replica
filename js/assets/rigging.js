@@ -2306,7 +2306,7 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
       current = targetName;
     },
     update(dt) {
-      if (disposed || !dt || dt <= 0) return;
+      if (disposed || !Number.isFinite(dt) || dt <= 0) return;
       const step = Math.min(dt, 0.1);
       mixer.update(step);
       if (_snapDur > 0 && _snapElapsed < _snapDur) {
