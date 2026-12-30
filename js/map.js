@@ -840,6 +840,68 @@ function makeCrossroadsMossGeo() {
   return mergeStaticGeos(parts);
 }
 
+// ---------- Wave 18 码头干岸货箱酒桶群 & 海岸防波礁岩簇组合几何辅助（零临时显存残留） ----------
+function makePierApronCratesGeo() {
+  // 紧邻木栈道岸边干地的补给木箱、斜靠垫木与双橡木酒桶（local x=+0.56, z=-0.16 稳落干爽岸坡）
+  const parts = [];
+  const skid = new THREE.BoxGeometry(0.56, 0.045, 0.44);
+  skid.translate(0.56, 0.02, -0.18);
+  parts.push(skid);
+  const c1 = new THREE.BoxGeometry(0.24, 0.22, 0.24);
+  c1.rotateY(0.18);
+  c1.translate(0.46, 0.14, -0.14);
+  parts.push(c1);
+  const c2 = new THREE.BoxGeometry(0.18, 0.16, 0.18);
+  c2.rotateY(-0.34);
+  c2.translate(0.50, 0.33, -0.16);
+  parts.push(c2);
+  const b1 = new THREE.CylinderGeometry(0.082, 0.092, 0.25, 8);
+  b1.translate(0.71, 0.16, -0.10);
+  parts.push(b1);
+  const b2 = new THREE.CylinderGeometry(0.078, 0.086, 0.23, 8);
+  b2.translate(0.68, 0.15, -0.30);
+  parts.push(b2);
+  return mergeStaticGeos(parts);
+}
+
+function makePierApronBandsGeo() {
+  // 酒桶锻铁箍环与货箱铁角包边，强化港口手工器物细节
+  const parts = [];
+  for (const [bx, bz, y1, y2] of [[0.71, -0.10, 0.10, 0.22], [0.68, -0.30, 0.10, 0.20]]) {
+    for (const by of [y1, y2]) {
+      const hoop = new THREE.CylinderGeometry(0.090, 0.092, 0.022, 8);
+      hoop.translate(bx, by, bz);
+      parts.push(hoop);
+    }
+  }
+  const strap = new THREE.BoxGeometry(0.255, 0.032, 0.255);
+  strap.rotateY(0.18);
+  strap.translate(0.46, 0.14, -0.14);
+  parts.push(strap);
+  return mergeStaticGeos(parts);
+}
+
+function makeCoastalBreakwaterGeo() {
+  // 三块错落风化的海岸防波礁岩簇（底宽稳贴潮间岸线，切面峻朗）
+  const parts = [];
+  const r1 = new THREE.DodecahedronGeometry(0.32, 0);
+  r1.scale(1.38, 0.68, 1.12);
+  r1.rotateY(0.42);
+  r1.translate(0.0, 0.14, 0.0);
+  parts.push(r1);
+  const r2 = new THREE.DodecahedronGeometry(0.23, 0);
+  r2.scale(1.18, 0.82, 0.96);
+  r2.rotateY(-0.55);
+  r2.translate(0.34, 0.12, 0.16);
+  parts.push(r2);
+  const r3 = new THREE.DodecahedronGeometry(0.19, 0);
+  r3.scale(1.25, 0.56, 1.18);
+  r3.rotateY(1.10);
+  r3.translate(-0.28, 0.08, -0.14);
+  parts.push(r3);
+  return mergeStaticGeos(parts);
+}
+
 export class WorldMap {
   /**
    * @param {THREE.Scene} scene
@@ -977,6 +1039,7 @@ export class WorldMap {
     }
     // Wave 8/9/10/11/12 活世界细节：临海木制码头 + 港湾泊船与水纹 + 盘旋海岸白鸥 + 皇家石拱堤道/疆域界碑 + 荒野石冢/营火/叙事古迹 + 炊烟与高山云雾微粒池
     this.buildCoastalPiers();
+    this.buildCoastalBreakwaters();
     this.buildHarborSailboats();
     this.buildHorizonCaravels();
     this.buildCoastalSeagulls();
@@ -987,6 +1050,7 @@ export class WorldMap {
     this.buildBiomeStoryProps();
     this.buildSmokeWisps();
     this.buildMountainMist();
+    this.buildAlpineSnowFlurry();
     this.buildVolcanicEmberVents();
     this.buildWoodlandLeaves();
     this.buildVolcanicMagmaUnderglow();
@@ -2482,7 +2546,7 @@ export class WorldMap {
     }
   }
 
-  /** 在英雄踏步地块发射贴合地形坡面的轻盈金色步尘光环（零 GPU 分配） */
+  /** Wave 9/18：在英雄踏步地块发射贴合地形坡面的轻盈金色步尘光环（皇家石板驿道自动呈现金象牙疾行光辉双环，零 GPU 分配） */
   spawnStepRing(tx, ty) {
     if (!this._stepRingPool || !this._stepRingPool.length || !this.inBounds(tx, ty)) return;
     const slot = this._stepRingPool[this._stepRingCursor++ % this._stepRingPool.length];
@@ -2490,7 +2554,7 @@ export class WorldMap {
     const onRoad = this.pathTiles.has(key(tx, ty));
     const tType = this.type?.[tx]?.[ty] || 'grass';
     const colHex = onRoad
-      ? (this.scenario === 'ashen' ? 0xfdba74 : 0xfde047)
+      ? (this.scenario === 'ashen' ? 0xffedd5 : 0xfff6c4)
       : tType === 'forest'
         ? (this.scenario === 'ashen' ? 0xfb923c : 0xd9f99d)
         : this.scenario === 'twin_crowns'
@@ -2499,13 +2563,13 @@ export class WorldMap {
             ? 0xfdba74
             : 0xfef08a;
     slot.mat.color.setHex(colHex);
-    slot.baseOp = onRoad ? 0.58 : (tType === 'forest' ? 0.38 : 0.46);
-    slot.startSc = onRoad ? 0.52 : 0.46;
-    slot.endSc = onRoad ? 1.58 : 1.38;
-    slot.maxLife = onRoad ? 0.54 : 0.48;
+    slot.baseOp = onRoad ? 0.76 : (tType === 'forest' ? 0.38 : 0.46);
+    slot.startSc = onRoad ? 0.56 : 0.46;
+    slot.endSc = onRoad ? 1.76 : 1.38;
+    slot.maxLife = onRoad ? 0.56 : 0.48;
     slot.life = slot.maxLife;
     slot.mat.opacity = slot.baseOp;
-    slot.mesh.position.set(w.x + rand(-0.10, 0.10), w.y + 0.06, w.z + rand(-0.10, 0.10));
+    slot.mesh.position.set(w.x + rand(-0.08, 0.08), w.y + 0.06, w.z + rand(-0.08, 0.08));
     if (this.vh && this.vh[tx] && this.vh[tx + 1]) {
       const hx0 = (this.vh[tx][ty] + this.vh[tx][ty + 1]) * 0.5;
       const hx1 = (this.vh[tx + 1][ty] + this.vh[tx + 1][ty + 1]) * 0.5;
@@ -2518,6 +2582,22 @@ export class WorldMap {
     }
     slot.mesh.scale.setScalar(slot.startSc);
     slot.mesh.visible = true;
+    this._lastStepRingRoad = onRoad;
+    // Wave 18：皇家驿道疾行额外触发内层象牙金速光微环（复用同一 8 槽对象池 -> +0/+0 GPU）
+    if (onRoad && this._stepRingPool.length >= 2) {
+      const inner = this._stepRingPool[this._stepRingCursor++ % this._stepRingPool.length];
+      inner.mat.color.setHex(this.scenario === 'ashen' ? 0xfde68a : 0xfffbeb);
+      inner.baseOp = 0.64;
+      inner.startSc = 0.34;
+      inner.endSc = 1.18;
+      inner.maxLife = 0.38;
+      inner.life = inner.maxLife;
+      inner.mat.opacity = inner.baseOp;
+      inner.mesh.position.set(w.x, w.y + 0.08, w.z);
+      inner.mesh.quaternion.copy(slot.mesh.quaternion);
+      inner.mesh.scale.setScalar(inner.startSc);
+      inner.mesh.visible = true;
+    }
   }
 
   /** 高阶/套装统帅大地图 3D 荣耀冠冕光环（Lv.3+ 金环 / 激活传奇套装紫金星环，复用预热共享几何体零显存增量） */
@@ -4171,6 +4251,12 @@ export class WorldMap {
     this._pierFoamMesh = pierFoam;
     this._pierFoamMat = foamMat;
 
+    // Wave 18：干岸码头补给货箱与铁箍橡木酒桶（归属码头陆地格 _veg 组，严守 waterMax = 0 与 100% 迷雾对齐）
+    const apronBandMat = new THREE.MeshStandardMaterial({ color: 0x3b4252, roughness: 0.55, metalness: 0.62, envMapIntensity: 0.36 });
+    const apronCrates = new THREE.InstancedMesh(makePierApronCratesGeo(), cargoMat, nP);
+    const apronBands = new THREE.InstancedMesh(makePierApronBandsGeo(), apronBandMat, nP);
+    apronCrates.castShadow = true;
+
     const dummy = new THREE.Object3D();
     const pTileOf = new Int32Array(nP * 2);
     const WATER_Y = -0.52;
@@ -4189,6 +4275,15 @@ export class WorldMap {
       pierPlanks.setMatrixAt(idx, dummy.matrix);
       pierPilings.setMatrixAt(idx, dummy.matrix);
       pierCargo.setMatrixAt(idx, dummy.matrix);
+
+      // 干岸货箱酒桶紧依码头陆坡（略微贴地防止悬空）
+      const apY = Math.max(WATER_Y + 0.24, w.y - 0.03);
+      dummy.position.set(w.x, apY, w.z);
+      dummy.rotation.set(0, rotY, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      apronCrates.setMatrixAt(idx, dummy.matrix);
+      apronBands.setMatrixAt(idx, dummy.matrix);
 
       // 贴岸浅水浪花闪烁弧带（居中于码头滨海滩线处，随码头所在陆地格迷雾严格显隐）
       dummy.position.set(w.x + p.dx * 0.96, WATER_Y + 0.032, w.z + p.dy * 0.96);
@@ -4209,10 +4304,10 @@ export class WorldMap {
       pTileOf[idx * 2] = p.x; pTileOf[idx * 2 + 1] = p.y;
     });
 
-    this.scene.add(pierDeck, pierPlanks, pierPilings, pierCargo, pierLantern, pierFoam);
+    this.scene.add(pierDeck, pierPlanks, pierPilings, pierCargo, pierLantern, pierFoam, apronCrates, apronBands);
     this._coastalPierTiles = chosen;
     this._veg.push({
-      meshes: [pierDeck, pierPlanks, pierPilings, pierCargo, pierLantern, pierFoam],
+      meshes: [pierDeck, pierPlanks, pierPilings, pierCargo, pierLantern, pierFoam, apronCrates, apronBands],
       tileOf: pTileOf,
       base: [
         pierDeck.instanceMatrix.array.slice(),
@@ -4221,8 +4316,82 @@ export class WorldMap {
         pierCargo.instanceMatrix.array.slice(),
         pierLantern.instanceMatrix.array.slice(),
         pierFoam.instanceMatrix.array.slice(),
+        apronCrates.instanceMatrix.array.slice(),
+        apronBands.instanceMatrix.array.slice(),
       ],
     });
+  }
+
+  /** Wave 18：滨海岩石岬角风化防波礁岩簇（避让码头/帆船/道路/城堡，100% 注册进 _veg 归属临岸陆格，严守 waterMax = 0） */
+  buildCoastalBreakwaters() {
+    this._veg = this._veg || [];
+    this._coastalBreakwaters = [];
+    const piers = this._coastalPierTiles || [];
+    const card4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const cands = [];
+    for (let x = 2; x < MW - 2; x++) for (let y = 2; y < MH - 2; y++) {
+      const t = this.type[x][y];
+      if (t === 'water' || t === 'mountain') continue;
+      const pk = key(x, y);
+      if (this.pathTiles.has(pk) || this.objects.has(pk)) continue;
+      if (this.startPos && Math.hypot(x - this.startPos.x, y - this.startPos.y) < 3.0) continue;
+      if (this.castlePos && Math.hypot(x - this.castlePos.x, y - this.castlePos.y) < 3.5) continue;
+      if (this.enemyCastlePos && Math.hypot(x - this.enemyCastlePos.x, y - this.enemyCastlePos.y) < 3.0) continue;
+      if (this.bossPos && Math.hypot(x - this.bossPos.x, y - this.bossPos.y) < 3.2) continue;
+      if (piers.some(p => Math.hypot(p.x - x, p.y - y) < 3.2)) continue;
+      let seaCount = 0, sdx = 0, sdz = 0;
+      for (const [dx, dy] of card4) {
+        if (this.type?.[x + dx]?.[y + dy] === 'water') {
+          seaCount++;
+          sdx += dx; sdz += dy;
+        }
+      }
+      if (seaCount < 1) continue;
+      const len = Math.hypot(sdx, sdz) || 1;
+      cands.push({ x, y, sdx: sdx / len, sdz: sdz / len, seaCount });
+    }
+    if (!cands.length) return;
+    // 优先岬角弯折处（2+ 面临海），保证空间舒展不扎堆
+    cands.sort((a, b) => b.seaCount - a.seaCount);
+    const chosen = [];
+    for (const c of cands) {
+      if (chosen.length >= 8) break;
+      if (chosen.every(p => Math.hypot(p.x - c.x, p.y - c.y) >= 4.6)) {
+        chosen.push(c);
+      }
+    }
+    if (!chosen.length) return;
+    const nR = chosen.length;
+    const biome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
+    const rockHex = biome === 'ashen' ? 0x4b4448 : (biome === 'highland' ? 0x73808e : 0x7b807d);
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90, metalness: 0.04, envMapIntensity: 0.32 });
+    const rockMesh = new THREE.InstancedMesh(makeCoastalBreakwaterGeo(), rockMat, nR);
+    rockMesh.castShadow = true;
+    const dummy = new THREE.Object3D();
+    const colTmp = new THREE.Color();
+    const rTileOf = new Int32Array(nR * 2);
+    const WATER_Y = -0.52;
+    chosen.forEach((s, idx) => {
+      const w = this.tileWorld(s.x, s.y);
+      const bx = w.x + s.sdx * 0.62;
+      const bz = w.z + s.sdz * 0.62;
+      const by = Math.max(WATER_Y + 0.04, w.y - 0.14);
+      dummy.position.set(bx, by, bz);
+      dummy.rotation.set(rand(-0.06, 0.06), Math.atan2(s.sdx, s.sdz) + rand(-0.4, 0.4), rand(-0.06, 0.06));
+      dummy.scale.setScalar(rand(0.88, 1.18));
+      dummy.updateMatrix();
+      rockMesh.setMatrixAt(idx, dummy.matrix);
+      rockMesh.setColorAt(idx, colTmp.setHex(rockHex).offsetHSL(0, rand(-0.02, 0.02), rand(-0.05, 0.05)));
+      rTileOf[idx * 2] = s.x; rTileOf[idx * 2 + 1] = s.y;
+    });
+    rockMesh.instanceColor.needsUpdate = true;
+    this.scene.add(rockMesh);
+    this._veg.push({
+      meshes: [rockMesh],
+      tileOf: rTileOf,
+      base: [rockMesh.instanceMatrix.array.slice()],
+    });
+    this._coastalBreakwaters = chosen;
   }
 
   /** Wave 10：紧邻木制渔港码头停泊的风格化木帆船 / 轻舟（注册进 _veg 归属临岸陆地格，随波轻摇且零每帧分配与零水雾） */
@@ -5539,6 +5708,98 @@ export class WorldMap {
     pts.userData.meta = meta;
     this.scene.add(pts);
     this._mountainMistPoints = pts;
+  }
+
+  /** Wave 18：已探索雪顶高山山脊飘雪霜晶微粒池（复用共享 makeSoftParticleTexture -> +0 贴图，逐粒子迷雾掩膜严守 snowLeak = 0） */
+  buildAlpineSnowFlurry() {
+    this._alpineSnowPoints = null;
+    this._alpineSnowAnchors = [];
+    const pool = (this._mountainMistAnchors && this._mountainMistAnchors.length) ? this._mountainMistAnchors : [];
+    if (!pool.length) return;
+    const anchors = pool.slice(0, 12);
+    this._alpineSnowAnchors = anchors;
+
+    const isAshen = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome === 'ashen';
+    const N = 28;
+    const pos = new Float32Array(N * 3);
+    const col = new Float32Array(N * 3);
+    const size = new Float32Array(N);
+    const alpha = new Float32Array(N);
+    const meta = [];
+    for (let i = 0; i < N; i++) {
+      const anc = anchors[i % anchors.length];
+      const w = this.tileWorld(anc.tx, anc.ty);
+      const isIce = i % 2 === 0;
+      const rC = isAshen ? 0.86 : (isIce ? 0.94 : 0.80);
+      const gC = isAshen ? 0.80 : (isIce ? 0.98 : 0.92);
+      const bC = isAshen ? 0.78 : 1.00;
+      meta.push({
+        tx: anc.tx, ty: anc.ty,
+        cx: w.x + rand(-0.65, 0.65),
+        baseY: Math.max(2.35, w.y + rand(1.15, 2.35)),
+        cz: w.z + rand(-0.65, 0.65),
+        driftR: rand(0.65, 1.45),
+        phase: rand(0, 1),
+        speed: rand(0.22, 0.36),
+        baseSize: rand(0.32, 0.56),
+        maxAlpha: rand(0.34, 0.56),
+      });
+      pos[i * 3] = w.x; pos[i * 3 + 1] = -30; pos[i * 3 + 2] = w.z;
+      col[i * 3] = rC; col[i * 3 + 1] = gC; col[i * 3 + 2] = bC;
+      size[i] = 0.42;
+      alpha[i] = 0;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+    geo.setAttribute('aAlpha', new THREE.BufferAttribute(alpha, 1));
+
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTex: { value: makeSoftParticleTexture() }, // 复用共享柔光粒子贴图 -> +0 贴图
+        uPixelRatio: { value: Math.min(typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1, 2) },
+      },
+      vertexShader: /* glsl */`
+        attribute float aSize;
+        attribute float aAlpha;
+        attribute vec3 aColor;
+        uniform float uPixelRatio;
+        varying vec3 vColor;
+        varying float vAlpha;
+        void main() {
+          vColor = aColor;
+          vAlpha = aAlpha;
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = clamp((aSize * 185.0 * uPixelRatio) / max(-mvPosition.z, 1.0), 0.0, 22.0);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform sampler2D uTex;
+        varying vec3 vColor;
+        varying float vAlpha;
+        void main() {
+          if (vAlpha <= 0.004) discard;
+          float texA = texture2D(uTex, gl_PointCoord).a;
+          float a = texA * vAlpha;
+          if (a <= 0.004) discard;
+          gl_FragColor = vec4(vColor, a);
+        }
+      `,
+    });
+
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    pts.renderOrder = 7;
+    pts.userData.meta = meta;
+    this.scene.add(pts);
+    this._alpineSnowPoints = pts;
   }
 
   /** Wave 14：东北黑龙火山域升腾余烬喷口火花微粒池（复用共享 makeSoftParticleTexture -> +0 贴图，逐粒子迷雾掩膜严守 ventLeak = 0，黄昏与夜间炽热增辉） */
@@ -7040,6 +7301,8 @@ export class WorldMap {
     this._smokeEmitters = null;
     this._mountainMistPoints = null;
     this._mountainMistAnchors = null;
+    this._alpineSnowPoints = null;
+    this._alpineSnowAnchors = null;
     this._volcanicVentPoints = null;
     this._volcanicVentAnchors = null;
     this._woodlandLeafPoints = null;
@@ -7051,6 +7314,7 @@ export class WorldMap {
     this._waterReflMat = null;
     this._waterReflTiles = null;
     this._coastalPierTiles = null;
+    this._coastalBreakwaters = null;
     this._pierFoamMesh = null;
     this._pierFoamMat = null;
     this._heroCompassBase = null;
@@ -9217,6 +9481,39 @@ export class WorldMap {
         const breathe = 0.76 + 0.24 * Math.sin(this.time * 0.48 + m.phase * 1.3);
         sArr[mi] = m.baseSize * (0.92 + 0.14 * breathe);
         aArr[mi] = m.maxAlpha * breathe * nightDim;
+      }
+      posAttr.needsUpdate = true;
+      sizeAttr.needsUpdate = true;
+      alphaAttr.needsUpdate = true;
+    }
+    // Wave 18：池化高山雪脊霜晶飘雪微粒更新（零每帧分配，未探索峰顶严格 y=-30 / aAlpha=0 严守 snowLeak = 0）
+    if (this._alpineSnowPoints) {
+      const geo = this._alpineSnowPoints.geometry;
+      const posAttr = geo.attributes.position;
+      const sizeAttr = geo.attributes.aSize;
+      const alphaAttr = geo.attributes.aAlpha;
+      const pArr = posAttr.array;
+      const sArr = sizeAttr.array;
+      const aArr = alphaAttr.array;
+      const meta = this._alpineSnowPoints.userData.meta;
+      const nightDim = 1.0 - nightAmt * 0.34;
+      for (let si = 0; si < meta.length; si++) {
+        const m = meta[si];
+        const expl = this.showcaseMode || !this.explored || !!(this.explored[m.tx]?.[m.ty]);
+        const i3 = si * 3;
+        if (!expl) {
+          pArr[i3 + 1] = -30;
+          aArr[si] = 0;
+          continue;
+        }
+        const cyc = (this.time * m.speed + m.phase) % 1;
+        const gust = this.time * 1.45 + si * 1.9;
+        pArr[i3] = m.cx + (cyc - 0.5) * m.driftR * 1.8 + Math.sin(gust) * 0.25;
+        pArr[i3 + 1] = m.baseY + 0.95 - cyc * 1.35 + Math.cos(gust * 0.8) * 0.14;
+        pArr[i3 + 2] = m.cz + Math.cos(gust * 0.7) * m.driftR * 0.55;
+        const glint = 0.70 + 0.30 * Math.sin(this.time * 3.8 + si * 2.3);
+        sArr[si] = m.baseSize * (0.85 + 0.25 * glint);
+        aArr[si] = clamp(m.maxAlpha * Math.sin(cyc * Math.PI) * glint * nightDim, 0, 0.78);
       }
       posAttr.needsUpdate = true;
       sizeAttr.needsUpdate = true;

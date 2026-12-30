@@ -1471,33 +1471,133 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       }
     }
   }
-  // 6) 金墨行军虚线轨迹（严格止于迷雾边界）
+  // 6) Wave 18：金墨行军虚线轨迹 + 终点中世纪战旗信标（严格止于迷雾边界）
   const rawTrail = (world._activeWalkSteps && world._activeWalkSteps.length) ? world._activeWalkSteps : world._previewPathSteps;
-  if (world.hero && Array.isArray(rawTrail) && rawTrail.length) {
-    c.strokeStyle = '#fde047';
-    c.lineWidth = Math.max(1.5, s * 0.25);
-    c.setLineDash([4, 3]);
-    c.beginPath();
-    c.moveTo((world.hero.x + 0.5) * sx, (world.hero.y + 0.5) * sy);
+  let routeFlagDrawn = false;
+  if (world.hero && opts.showPath !== false && Array.isArray(rawTrail) && rawTrail.length) {
+    const tPts = [{ x: (world.hero.x + 0.5) * sx, y: (world.hero.y + 0.5) * sy }];
     for (const st of rawTrail) {
       if (exp && !opts.revealAll && !(exp[st.x] && exp[st.x][st.y])) break;
-      c.lineTo((st.x + 0.5) * sx, (st.y + 0.5) * sy);
+      tPts.push({ x: (st.x + 0.5) * sx, y: (st.y + 0.5) * sy });
     }
-    c.stroke();
-    c.setLineDash([]);
+    if (tPts.length >= 2) {
+      const intentHex = world._previewPathIntent;
+      const flagCol = intentHex === 0xef4444 ? '#f87171' : '#fde047';
+      c.save();
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      c.setLineDash([4.5, 3.2]);
+      c.strokeStyle = 'rgba(14, 10, 6, 0.72)';
+      c.lineWidth = Math.max(2.6, s * 0.36);
+      c.beginPath();
+      c.moveTo(tPts[0].x, tPts[0].y);
+      for (let i = 1; i < tPts.length; i++) c.lineTo(tPts[i].x, tPts[i].y);
+      c.stroke();
+      c.strokeStyle = flagCol;
+      c.lineWidth = Math.max(1.5, s * 0.22);
+      c.beginPath();
+      c.moveTo(tPts[0].x, tPts[0].y);
+      for (let i = 1; i < tPts.length; i++) c.lineTo(tPts[i].x, tPts[i].y);
+      c.stroke();
+      c.setLineDash([]);
+      // 终点迷你战旗标与呼吸底座环
+      const ep = tPts[tPts.length - 1];
+      const fH = Math.max(8, s * 1.15);
+      const fW = Math.max(6, s * 0.85);
+      c.strokeStyle = flagCol;
+      c.lineWidth = 1.2;
+      c.beginPath(); c.arc(ep.x, ep.y, Math.max(3.2, s * 0.42), 0, Math.PI * 2); c.stroke();
+      c.strokeStyle = 'rgba(16, 12, 8, 0.85)';
+      c.lineWidth = 2.2;
+      c.beginPath(); c.moveTo(ep.x, ep.y); c.lineTo(ep.x, ep.y - fH); c.stroke();
+      c.strokeStyle = '#fff3c4';
+      c.lineWidth = 1.15;
+      c.beginPath(); c.moveTo(ep.x, ep.y); c.lineTo(ep.x, ep.y - fH); c.stroke();
+      c.fillStyle = flagCol;
+      c.beginPath();
+      c.moveTo(ep.x, ep.y - fH);
+      c.lineTo(ep.x + fW, ep.y - fH * 0.72);
+      c.lineTo(ep.x + fW * 0.70, ep.y - fH * 0.56);
+      c.lineTo(ep.x + fW, ep.y - fH * 0.40);
+      c.lineTo(ep.x, ep.y - fH * 0.36);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = 'rgba(16, 12, 8, 0.75)';
+      c.lineWidth = 0.75;
+      c.stroke();
+      c.restore();
+      routeFlagDrawn = true;
+    }
   }
-  // 7) 典藏海图边框、四角古金饰纹与右下角八芒罗盘玫瑰
-  c.strokeStyle = 'rgba(243, 203, 104, 0.35)';
-  c.lineWidth = 1.2;
-  c.strokeRect(2, 2, W - 4, H - 4);
-  const rcx = W - Math.max(18, s * 2.2), rcy = H - Math.max(18, s * 2.2);
-  const rOut = Math.max(9, s * 1.15);
-  c.strokeStyle = 'rgba(246, 220, 152, 0.32)';
-  c.lineWidth = 0.9;
-  c.beginPath(); c.arc(rcx, rcy, rOut * 1.08, 0, Math.PI * 2); c.stroke();
+  // 6b) Wave 18：可选全屏战略沙盘交互悬停黄铜十字准星（严守迷雾规则）
+  let hoverReticleDrawn = false;
+  if (opts.hoverTile && opts.hoverTile.x != null && opts.hoverTile.y != null) {
+    const hxT = Math.round(opts.hoverTile.x), hyT = Math.round(opts.hoverTile.y);
+    if (hxT >= 0 && hyT >= 0 && hxT < MAP.W && hyT < MAP.H) {
+      const hExpl = !exp || opts.revealAll || !!(exp[hxT] && exp[hxT][hyT]) || isWater(hxT, hyT);
+      if (hExpl) {
+        const hx = (hxT + 0.5) * sx, hy = (hyT + 0.5) * sy;
+        const hr = Math.max(5.5, s * 0.78);
+        c.save();
+        c.strokeStyle = 'rgba(12, 10, 6, 0.72)';
+        c.lineWidth = 2.4;
+        c.beginPath(); c.arc(hx, hy, hr, 0, Math.PI * 2); c.stroke();
+        c.strokeStyle = '#f3cb68';
+        c.lineWidth = 1.2;
+        c.beginPath(); c.arc(hx, hy, hr, 0, Math.PI * 2); c.stroke();
+        c.beginPath();
+        c.moveTo(hx - hr - 3, hy); c.lineTo(hx - hr + 2, hy);
+        c.moveTo(hx + hr - 2, hy); c.lineTo(hx + hr + 3, hy);
+        c.moveTo(hx, hy - hr - 3); c.lineTo(hx, hy - hr + 2);
+        c.moveTo(hx, hy + hr - 2); c.lineTo(hx, hy + hr + 3);
+        c.stroke();
+        c.restore();
+        hoverReticleDrawn = true;
+      }
+    }
+  }
+  // 7) Wave 18：典藏羊皮纸内凹暗影倒角边框 + 双重古金线框 + 四角精雕饰括 + 八芒罗盘玫瑰
+  const edgeShade = Math.max(10, Math.min(22, s * 1.4));
+  const topGrad = c.createLinearGradient(0, 0, 0, edgeShade);
+  topGrad.addColorStop(0, 'rgba(8, 6, 4, 0.42)'); topGrad.addColorStop(1, 'rgba(8, 6, 4, 0)');
+  c.fillStyle = topGrad; c.fillRect(0, 0, W, edgeShade);
+  const botGrad = c.createLinearGradient(0, H, 0, H - edgeShade);
+  botGrad.addColorStop(0, 'rgba(8, 6, 4, 0.42)'); botGrad.addColorStop(1, 'rgba(8, 6, 4, 0)');
+  c.fillStyle = botGrad; c.fillRect(0, H - edgeShade, W, edgeShade);
+  const leftGrad = c.createLinearGradient(0, 0, edgeShade, 0);
+  leftGrad.addColorStop(0, 'rgba(8, 6, 4, 0.36)'); leftGrad.addColorStop(1, 'rgba(8, 6, 4, 0)');
+  c.fillStyle = leftGrad; c.fillRect(0, 0, edgeShade, H);
+  const rightGrad = c.createLinearGradient(W, 0, W - edgeShade, 0);
+  rightGrad.addColorStop(0, 'rgba(8, 6, 4, 0.36)'); rightGrad.addColorStop(1, 'rgba(8, 6, 4, 0)');
+  c.fillStyle = rightGrad; c.fillRect(W - edgeShade, 0, edgeShade, H);
+
+  c.strokeStyle = 'rgba(20, 14, 8, 0.85)';
+  c.lineWidth = 2.6;
+  c.strokeRect(1.5, 1.5, W - 3, H - 3);
+  c.strokeStyle = 'rgba(243, 203, 104, 0.52)';
+  c.lineWidth = 1.25;
+  c.strokeRect(2.5, 2.5, W - 5, H - 5);
+  c.strokeStyle = 'rgba(246, 220, 152, 0.24)';
+  c.lineWidth = 0.75;
+  c.strokeRect(5.5, 5.5, W - 11, H - 11);
+  // 四角古金海图角括
+  const cLen = Math.max(12, Math.min(20, W * 0.045));
+  c.strokeStyle = '#f3cb68';
+  c.lineWidth = 1.6;
+  c.beginPath();
+  c.moveTo(4, 4 + cLen); c.lineTo(4, 4); c.lineTo(4 + cLen, 4);
+  c.moveTo(W - 4 - cLen, 4); c.lineTo(W - 4, 4); c.lineTo(W - 4, 4 + cLen);
+  c.moveTo(W - 4, H - 4 - cLen); c.lineTo(W - 4, H - 4); c.lineTo(W - 4 - cLen, H - 4);
+  c.moveTo(4 + cLen, H - 4); c.lineTo(4, H - 4); c.lineTo(4, H - 4 - cLen);
+  c.stroke();
+
+  const rcx = W - Math.max(22, s * 2.4), rcy = H - Math.max(22, s * 2.4);
+  const rOut = Math.max(10, s * 1.20);
+  c.strokeStyle = 'rgba(246, 220, 152, 0.36)';
+  c.lineWidth = 0.95;
+  c.beginPath(); c.arc(rcx, rcy, rOut * 1.10, 0, Math.PI * 2); c.stroke();
   drawStar4(c, rcx, rcy, rOut, rOut * 0.24);
-  c.fillStyle = 'rgba(246, 220, 152, 0.36)';
+  c.fillStyle = 'rgba(246, 220, 152, 0.40)';
   c.fill();
   c.restore();
-  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, coastEdges: coastEdges.length };
+  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, routeFlagDrawn, hoverReticleDrawn, coastEdges: coastEdges.length };
 }
