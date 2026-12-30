@@ -19,6 +19,11 @@ import {
   artifactName, artifactDesc, artifactSetName, artifactSetDesc,
   mineName, resName, rarityLabel, schoolLabel, rankTitle,
   heroShortName, traitName, combatNoteLabel, battleTitleLabel,
+  skillName, skillDesc, skillPerkTitle, skillPerkDesc,
+  weekEventName, weekEventDesc, warMachineName, warMachineDesc,
+  formationName, formationDesc, enemyNameLabel, campaignChapterTitle,
+  battleTerrainLabel, battleSetTagLabel, catapultModeEn,
+  battleQuoteLabel, localizeRuntimeText,
 } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, loadCampaign, resetCampaign } from './campaign.js';
 import { loadArenaRecord, getArenaWave, loadArenaRun, SKIRMISH_PRESETS, SKIRMISH_THEMES, getDailyArenaModifier } from './arena.js';
@@ -301,8 +306,8 @@ export class UI {
       : `第 ${d} 天<span class="tb-day-sub"> · ${month}月${week}周${dayOfWeek}日</span>`;
     if (this.els.weekBadge) {
       if (state.weekEvent) {
-        this.els.weekBadge.textContent = `✦ ${state.weekEvent.name}`;
-        this.els.weekBadge.title = state.weekEvent.desc;
+        this.els.weekBadge.textContent = `✦ ${weekEventName(state.weekEvent)}`;
+        this.els.weekBadge.title = weekEventDesc(state.weekEvent);
         this.els.weekBadge.classList.remove('hidden');
         this.els.weekBadge.style.cursor = 'pointer';
         this.els.weekBadge.onclick = () => this.showWeekBanner(state.weekEvent, state.day);
@@ -465,11 +470,11 @@ export class UI {
     const regCount = (state.discoveredRegions || ['royal_heartland']).length;
     const campCh = state.campaignChapter ? CAMPAIGN_CHAPTERS.find(x => x.chapter === state.campaignChapter) : null;
     const campHtml = campCh
-      ? `<div style="font-size:11px;color:#fde047;background:rgba(120,82,16,.42);border:1px solid rgba(250,204,21,.45);border-radius:6px;padding:3px 7px;margin-bottom:5px;font-weight:700">📜 ${campCh.title}</div>`
+      ? `<div style="font-size:11px;color:#fde047;background:rgba(120,82,16,.42);border:1px solid rgba(250,204,21,.45);border-radius:6px;padding:3px 7px;margin-bottom:5px;font-weight:700">📜 ${campaignChapterTitle(campCh.chapter, campCh.title)}</div>`
       : '';
     const visEnemy = (world.enemyHeroes || []).find(eh => world.visible?.[eh.x]?.[eh.y]);
     const enemyWarnHtml = visEnemy
-      ? `<button type="button" class="qt-item qt-warn-item" data-qt-go="enemyHero" title="${en ? 'Click to focus enemy hero' : '点击镜头平滑飞跃至入侵敌将'}"><span class="qt-check">⚠</span><span class="qt-label">${en ? 'Enemy Spotted' : '敌将逼近'}：${visEnemy.data?.name || (en ? 'Shadow Lord' : '暗影领主')}</span><span class="qt-go-ico" aria-hidden="true">${icon('compass', 12)}</span></button>`
+      ? `<button type="button" class="qt-item qt-warn-item" data-qt-go="enemyHero" title="${en ? 'Click to focus enemy hero' : '点击镜头平滑飞跃至入侵敌将'}"><span class="qt-check">⚠</span><span class="qt-label">${en ? `Enemy Spotted: ${enemyNameLabel(visEnemy.data?.name, 'Shadow Lord')}` : `敌将逼近：${visEnemy.data?.name || '暗影领主'}`}</span><span class="qt-go-ico" aria-hidden="true">${icon('compass', 12)}</span></button>`
       : '';
     const regHtml = campHtml + enemyWarnHtml + (curReg
       ? `<div class="qt-region" data-qt-go="worldmap" style="color:${curReg.color || 'var(--gold)'};cursor:pointer" title="${en ? 'Open Fullscreen Strategic World Map (T)' : '点击打开全屏交互式战略世界沙盘 (T)'}">📍 ${curReg.name} <small style="color:var(--text-dim)">(${regCount}/5 ${en ? 'Regions' : '疆域'})</small></div>`
@@ -543,30 +548,33 @@ export class UI {
 
   // ---------- 英雄栏 ----------
   updateHeroBar(hero) {
+    const en = getLang() === 'en';
     const xpNeed = hero.level * DIFF.xpThreshold;
     const xpPct = Math.min(100, (hero.xp / xpNeed) * 100).toFixed(1);
     const skillText = Object.entries(hero.skills || {}).filter(([, v]) => v > 0)
-      .map(([k, v]) => `${SKILLS[k].name}${v}`).join(' ');
+      .map(([k, v]) => `${skillName(k, SKILLS[k]?.name || k)}${en ? ' ' : ''}${v}`).join(en ? ' · ' : ' ');
     const cls = HERO_CLASSES[hero.classId];
-    const baseName = hero.name ? hero.name.split(' · ')[0] : '英雄';
-    const displayName = (getLang() === 'en' && hero.id === 'main' && cls) ? i18nT('cls.' + hero.classId, baseName) : baseName;
+    const displayName = heroShortName(hero);
     const hArts = hero.artifacts || [];
     const hasSet = Object.entries(ARTIFACT_SETS).some(([sk, sd]) => hArts.filter(k => ARTIFACTS_FULL[k]?.set === sk).length >= (sd.need || 2));
     const rankCls = (hasSet || (hero.level || 1) >= 7) ? 'rank-mythic' : ((hero.level || 1) >= 5 ? 'rank-gold' : ((hero.level || 1) >= 3 ? 'rank-silver' : ''));
-    const rankTitle = rankCls === 'rank-mythic' ? '神话统帅' : rankCls === 'rank-gold' ? '皇家大元帅' : rankCls === 'rank-silver' ? '王国将领' : '初阶统帅';
+    const hRankTitle = rankCls === 'rank-mythic' ? (en ? 'Mythic Commander' : '神话统帅')
+      : rankCls === 'rank-gold' ? (en ? 'Grand Marshal' : '皇家大元帅')
+      : rankCls === 'rank-silver' ? (en ? 'Royal General' : '王国将领')
+      : (en ? 'Vanguard Commander' : '初阶统帅');
     this.els.heroInfo.innerHTML =
       `<div class="hero-bar-top">` +
-        `<div class="hero-portrait-btn ${rankCls}" id="hb-portrait-btn" title="点击打开【英雄档案 / 宝物 / 阵型】(H) · 威望阶位：${rankTitle}">${heroPortrait(hero.classId, 42)}</div>` +
+        `<div class="hero-portrait-btn ${rankCls}" id="hb-portrait-btn" title="${en ? `Open Hero Sheet / Relics / Formation (H) · Prestige: ${hRankTitle}` : `点击打开【英雄档案 / 宝物 / 阵型】(H) · 威望阶位：${hRankTitle}`}">${heroPortrait(hero.classId, 42)}</div>` +
         `<div class="hero-bar-meta">` +
           `<div class="hero-head-row">` +
-            `<div class="hero-name" style="cursor:pointer" id="hb-name-btn" title="点击查看英雄详情 (H)">${displayName} Lv.${hero.level}${hero.skillPoints ? ` <small id="hb-sp-btn" class="sp-tip" style="cursor:pointer;padding:1px 5px;border-radius:4px;border:1px solid rgba(194,107,255,.55);background:rgba(88,28,135,.45)" title="点击立即分配技能点">★技能点(${hero.skillPoints})</small>` : ''}</div>` +
+            `<div class="hero-name" style="cursor:pointer" id="hb-name-btn" title="${en ? 'Click to view Hero Sheet (H)' : '点击查看英雄详情 (H)'}">${displayName} Lv.${hero.level}${hero.skillPoints ? ` <small id="hb-sp-btn" class="sp-tip" style="cursor:pointer;padding:1px 5px;border-radius:4px;border:1px solid rgba(194,107,255,.55);background:rgba(88,28,135,.45)" title="${en ? 'Click to assign Skill Point' : '点击立即分配技能点'}">${en ? `★SP(${hero.skillPoints})` : `★技能点(${hero.skillPoints})`}</small>` : ''}</div>` +
             (cls ? `<span class="hero-class-tag">${i18nT('clstag.' + hero.classId, cls.name.split(' · ')[1] || cls.title)}</span>` : '') +
           `</div>` +
-          `<div class="hero-stats"><span>${i18nT('hero.atk')}<b>${hero.atk}</b> ${i18nT('hero.def')}<b>${hero.def}</b></span><span title="${hero.mp > hero.mpMax ? '星界魔力超载中（次日破晓不衰减）' : ''}">${i18nT('hero.mp')} <b style="${hero.mp > hero.mpMax ? 'color:#c084fc' : ''}">${hero.mp > hero.mpMax ? '⚡' : ''}${hero.mp}/${hero.mpMax}</b></span>` +
+          `<div class="hero-stats"><span>${i18nT('hero.atk')}<b>${hero.atk}</b> ${i18nT('hero.def')}<b>${hero.def}</b></span><span title="${hero.mp > hero.mpMax ? (en ? 'Astral Mana Overcharged (persists through dawn)' : '星界魔力超载中（次日破晓不衰减）') : ''}">${i18nT('hero.mp')} <b style="${hero.mp > hero.mpMax ? 'color:#c084fc' : ''}">${hero.mp > hero.mpMax ? '⚡' : ''}${hero.mp}/${hero.mpMax}</b></span>` +
           `${hero.artifacts?.length ? `<span>${i18nT('hero.arts')} <b>${hero.artifacts.length}</b></span>` : ''}${skillText ? `<span>${skillText}</span>` : ''}</div>` +
         `</div>` +
       `</div>` +
-      `<div class="xp-bar" title="当前经验 ${hero.xp}/${xpNeed}（还差 ${Math.max(0, xpNeed - hero.xp)} XP 晋升 Lv.${hero.level + 1} · 属性成长 + 技能点）"><div class="xp-fill" style="width:${xpPct}%"></div><span>${hero.xp}/${xpNeed}</span></div>`;
+      `<div class="xp-bar" title="${en ? `XP ${hero.xp}/${xpNeed} (${Math.max(0, xpNeed - hero.xp)} XP to Lv.${hero.level + 1})` : `当前经验 ${hero.xp}/${xpNeed}（还差 ${Math.max(0, xpNeed - hero.xp)} XP 晋升 Lv.${hero.level + 1} · 属性成长 + 技能点）`}"><div class="xp-fill" style="width:${xpPct}%"></div><span>${hero.xp}/${xpNeed}</span></div>`;
     const pBtn = $('hb-portrait-btn');
     if (pBtn) pBtn.onclick = () => this.h.onOpenHeroSheet?.();
     const nBtn = $('hb-name-btn');
@@ -577,12 +585,13 @@ export class UI {
     this.els.army.innerHTML = hero.army.length
       ? hero.army.map(a => {
           const t = UNITS[a.type];
-          const traits = (UNIT_TRAITS[a.type] || []).map(tr => tr.name).join(' / ');
-          return `<div class="chip army-chip" data-unit-inspect="${a.type}" data-unit-count="${a.count}" style="border-color:#3b82f6;cursor:pointer" title="点击查看【${t.name}】完整兵种档案 · 攻${t.atk} 防${t.def} 伤${t.dmg[0]}-${t.dmg[1]} 血${t.hp} 速${t.spd}${traits ? ' · ' + traits : ''}">
+          const uNm = unitName(a.type, t.name);
+          const traits = (UNIT_TRAITS[a.type] || []).map(tr => traitName(tr.id, tr.name)).join(' / ');
+          return `<div class="chip army-chip" data-unit-inspect="${a.type}" data-unit-count="${a.count}" style="border-color:#3b82f6;cursor:pointer" title="${en ? `Inspect [${uNm}] · ATK ${t.atk} DEF ${t.def} DMG ${t.dmg[0]}-${t.dmg[1]} HP ${t.hp} SPD ${t.spd}${traits ? ' · ' + traits : ''}` : `点击查看【${t.name}】完整兵种档案 · 攻${t.atk} 防${t.def} 伤${t.dmg[0]}-${t.dmg[1]} 血${t.hp} 速${t.spd}${traits ? ' · ' + traits : ''}`}">
             ${unitBadge(a.type, 15)}
-            ${unitName(a.type, t.name)} <b>${a.count}</b></div>`;
+            ${uNm} <b>${a.count}</b></div>`;
         }).join('')
-      : `<div class="chip">${getLang() === 'en' ? 'No Troops' : '没有部队'}</div>`;
+      : `<div class="chip">${en ? 'No Troops' : '没有部队'}</div>`;
     this.els.army.querySelectorAll('[data-unit-inspect]').forEach(el => {
       el.onclick = () => this.openUnitInspect(el.dataset.unitInspect, Number(el.dataset.unitCount) || 0);
     });
@@ -638,7 +647,7 @@ export class UI {
   toast(msg, cls = '') {
     const d = document.createElement('div');
     d.className = 'toast ' + cls;
-    d.textContent = msg;
+    d.textContent = localizeRuntimeText(msg);
     this.els.toasts.appendChild(d);
     while (this.els.toasts.children.length > 4) this.els.toasts.firstChild.remove();
     setTimeout(() => d.remove(), 2900);
@@ -647,7 +656,7 @@ export class UI {
     this.els.toasts.querySelectorAll('.toast.guide').forEach(el => el.remove());
     const d = document.createElement('div');
     d.className = 'toast guide';
-    d.innerHTML = `<span>${msg}</span><b>✕</b>`;
+    d.innerHTML = `<span>${localizeRuntimeText(msg)}</span><b>✕</b>`;
     d.querySelector('b').onclick = () => d.remove();
     this.els.toasts.appendChild(d);
     while (this.els.toasts.children.length > 4) this.els.toasts.firstChild.remove();
@@ -656,12 +665,13 @@ export class UI {
   showAchievementToast(def) {
     if (!this.els.achToasts) return;
     playRichSfx('achievement');
+    const en = getLang() === 'en';
     const d = document.createElement('div');
     d.className = `ach-toast rarity-${def.rarity || 'common'}`;
     d.innerHTML = `
       <div class="ach-ico">${icon(def.icon || 'trophy', 22)}</div>
       <div>
-        <div class="ach-kicker">🏆 成就已解锁 · ${RARITY_LABEL[def.rarity] || '精良'}</div>
+        <div class="ach-kicker">🏆 ${en ? 'Achievement Unlocked' : '成就已解锁'} · ${rarityLabel(def.rarity, RARITY_LABEL[def.rarity] || '精良')}</div>
         <div class="ach-name">${def.name}</div>
         <div class="ach-desc">${def.desc}</div>
       </div>`;
@@ -724,7 +734,7 @@ export class UI {
     for (const st of queue.slice(0, maxCur)) if (st.alive) { stackMap.set(st.id, st); items.push(this.queueChip(st, false)); }
     if (nextRoundPreview && nextRoundPreview.length) {
       const slotsLeft = (typeof window !== 'undefined' && window.innerWidth >= 1480) ? 3 : 2;
-      items.push(`<span class="q-next-div" style="font-size:10.5px;color:var(--gold);padding:2px 5px;border-left:1px solid rgba(255,215,107,.45);opacity:.88;white-space:nowrap;flex-shrink:0" title="下回合优先行动顺位预览">R${round + 1} ▶</span>`);
+      items.push(`<span class="q-next-div" style="font-size:10.5px;color:var(--gold);padding:2px 5px;border-left:1px solid rgba(255,215,107,.45);opacity:.88;white-space:nowrap;flex-shrink:0" title="${getLang() === 'en' ? 'Next-round initiative preview' : '下回合优先行动顺位预览'}">R${round + 1} ▶</span>`);
       for (const ns of nextRoundPreview.slice(0, slotsLeft)) {
         if (ns.alive) { stackMap.set(ns.id, ns); items.push(this.queueChip(ns, false, true)); }
       }
@@ -771,11 +781,12 @@ export class UI {
     if (ri) ri.textContent = i18nT('bat.roundFmt', '第 {n} 回合').replace('{n}', String(round));
   }
   queueChip(st, isActive, dim = false) {
-    const statusIcon = st.blindRounds > 0 ? '<span class="q-st" style="color:#c084fc" title="失明">👁</span>'
-      : st.enraged ? '<span class="q-st" style="color:#f97316" title="龙血狂怒">🔥</span>'
-      : st.slowRounds > 0 ? '<span class="q-st" style="color:#67e8f9" title="减速中">❄</span>'
-      : ((st.spdBonus || 0) > 0 || (st.prayerRounds || 0) > 0) ? '<span class="q-st" style="color:#fde047" title="加速/祈祷中">⚡</span>'
-      : (st.defending ? '<span class="q-st" style="color:#cbd5e1" title="防御中">🛡</span>' : '');
+    const en = getLang() === 'en';
+    const statusIcon = st.blindRounds > 0 ? `<span class="q-st" style="color:#c084fc" title="${en ? 'Blinded' : '失明'}">👁</span>`
+      : st.enraged ? `<span class="q-st" style="color:#f97316" title="${en ? 'Dragon Fury' : '龙血狂怒'}">🔥</span>`
+      : st.slowRounds > 0 ? `<span class="q-st" style="color:#67e8f9" title="${en ? 'Slowed' : '减速中'}">❄</span>`
+      : ((st.spdBonus || 0) > 0 || (st.prayerRounds || 0) > 0) ? `<span class="q-st" style="color:#fde047" title="${en ? 'Haste / Prayer' : '加速/祈祷中'}">⚡</span>`
+      : (st.defending ? `<span class="q-st" style="color:#cbd5e1" title="${en ? 'Defending' : '防御中'}">🛡</span>` : '');
     const retalDot = (st.alive && (st.retaliated || st.retaliationsLeft <= 0))
       ? `<span class="q-noret" title="${i18nT('stk.noRetalTip', '本回合已反击')}">·</span>`
       : '';
@@ -797,7 +808,7 @@ export class UI {
       st.bloodlustRounds > 0 && `${en ? 'Fury' : '嗜血'}(${st.bloodlustRounds})`,
       st.blindRounds > 0 && `${en ? 'Blind' : '失明'}(${st.blindRounds})`,
     ].filter(Boolean).join(' · ');
-    const traits = (UNIT_TRAITS[st.type] || []).map(tr => `<span class="trait-pill" title="${tr.desc}">${tr.name}</span>`).join('');
+    const traits = (UNIT_TRAITS[st.type] || []).map(tr => `<span class="trait-pill" title="${en ? traitName(tr.id, tr.name) : tr.desc}">${traitName(tr.id, tr.name)}</span>`).join('');
     this.els.activeInfo.innerHTML =
       `<b style="color:${st.side === 0 ? '#7db8ff' : '#ff9a8a'}">${sideName} · ${unitName(st.type, t.name)}</b> x${st.count}` +
       `<span class="ai-line">${en ? 'HP' : '生命'} ${st.topHP}/${t.hp} · ${i18nT('hero.atk')}${t.atk} ${i18nT('hero.def')}${t.def} · ${en ? 'DMG' : '伤害'} ${t.dmg[0]}-${t.dmg[1]} · ${en ? 'SPD' : '速度'} ${t.spd + (st.spdBonus || 0)}` +
@@ -835,39 +846,45 @@ export class UI {
       this.els.btnSpeed.textContent = `${speedMult || 1}x (F)`;
     }
     if (this.els.warMachinesBar) {
+      const en = getLang() === 'en';
       const wm = warMachines || {};
       const list = [];
       if (canSwapFormation) {
-        const en = getLang() === 'en';
-        const fMap = { '均衡阵型': 'Balanced', '铁壁护弓阵': 'Archer Box', '先锋突击阵': 'Vanguard' };
         const fShort = en
-          ? (fMap[formName] || formName || 'Balanced')
+          ? formationName(formName, 'Balanced')
           : (formName || '均衡阵型').replace(/阵型?$/, '');
         const tacLbl = `${i18nT('bat.tactics', '战前布阵 / 点友军换位')} · ${fShort}`;
         const tacTitle = i18nT('bat.tacticsTitle', '首回合行动前：点击一键切换阵型（均衡/铁壁护弓/先锋突击），或直接左键点击我方部队自由换位 / 调至前两列');
         list.push(`<button id="btn-battle-form" class="wm-badge wm-tactics-btn" type="button" title="${tacTitle}">🛡 ${tacLbl}</button>`);
       }
       if (catapultModeLabel) {
-        list.push(`<button id="btn-catapult-aim" class="wm-badge" type="button" style="cursor:pointer;border-color:#fb923c;color:#fed7aa;background:rgba(82,36,12,.85)" title="点击切换攻城投石车本战优先轰击的城墙段（智能寻隙 / 北段城墙 / 南段城墙）">🎯 投石：${catapultModeLabel}</button>`);
+        const catDisp = catapultModeEn(catapultModeLabel);
+        list.push(`<button id="btn-catapult-aim" class="wm-badge" type="button" style="cursor:pointer;border-color:#fb923c;color:#fed7aa;background:rgba(82,36,12,.85)" title="${en ? 'Click to cycle Siege Catapult priority target (Auto Breach / North Wall / South Wall)' : '点击切换攻城投石车本战优先轰击的城墙段（智能寻隙 / 北段城墙 / 南段城墙）'}">🎯 ${en ? `Catapult: ${catDisp}` : `投石：${catapultModeLabel}`}</button>`);
       }
       if (enemyHero && enemyHero.name) {
-        const ehShort = enemyHero.name.split(' · ')[0].slice(0, 6);
-        list.push(`<span class="wm-badge" style="border-color:rgba(248,113,113,.65);color:#fecaca;background:rgba(127,29,29,.42)" title="敌方主帅：${enemyHero.name} · 攻击 ${enemyHero.atk} / 防御 ${enemyHero.def}${enemyHero.canCast ? ` · 剩余魔力 ${enemyHero.mp} MP（每回合可施放暗影法术）` : ''}">☠ ${ehShort}${enemyHero.canCast ? ` 魔${enemyHero.mp}` : ` ${enemyHero.atk}/${enemyHero.def}`}</span>`);
+        const ehDisp = enemyNameLabel(enemyHero.name, 'Shadow Lord');
+        const ehShort = en ? ehDisp.slice(0, 16) : enemyHero.name.split(' · ')[0].slice(0, 6);
+        list.push(`<span class="wm-badge" style="border-color:rgba(248,113,113,.65);color:#fecaca;background:rgba(127,29,29,.42)" title="${en ? `Enemy Commander: ${ehDisp} · ATK ${enemyHero.atk} / DEF ${enemyHero.def}${enemyHero.canCast ? ` · ${enemyHero.mp} MP (casts dark spells)` : ''}` : `敌方主帅：${enemyHero.name} · 攻击 ${enemyHero.atk} / 防御 ${enemyHero.def}${enemyHero.canCast ? ` · 剩余魔力 ${enemyHero.mp} MP（每回合可施放暗影法术）` : ''}`}">☠ ${ehShort}${enemyHero.canCast ? (en ? ` MP ${enemyHero.mp}` : ` 魔${enemyHero.mp}`) : ` ${enemyHero.atk}/${enemyHero.def}`}</span>`);
       }
-      if (terrainTag) list.push(`<span class="wm-badge" style="border-color:#4ade80;color:#86efac" title="当前战场地形为我军故土优势地形，触发额外士气与攻防加成">${terrainTag}</span>`);
+      if (terrainTag) {
+        const terDisp = battleTerrainLabel(terrainTag);
+        list.push(`<span class="wm-badge" style="border-color:#4ade80;color:#86efac" title="${en ? 'Native biome advantage granting extra morale and combat bonuses' : '当前战场地形为我军故土优势地形，触发额外士气与攻防加成'}">${terDisp}</span>`);
+      }
       for (const sName of (activeSets || [])) {
-        list.push(`<span class="wm-badge" style="border-color:#c084fc;color:#e9d5ff" title="英雄已激活传奇宝物套装羁绊：${sName}">★ ${sName}</span>`);
+        const setDisp = battleSetTagLabel(sName);
+        list.push(`<span class="wm-badge" style="border-color:#c084fc;color:#e9d5ff" title="${en ? `Active Legendary Set / Battle Resonance: ${setDisp}` : `英雄已激活传奇宝物套装羁绊：${sName}`}">★ ${setDisp}</span>`);
       }
-      if (wm.ballista) list.push('<span class="wm-badge" title="重型弩车：每回合自动齐射敌方高威胁部队，造成穿甲箭矢伤害">🏹 重型弩车</span>');
-      if (wm.tent) list.push('<span class="wm-badge" title="急救帐篷：每回合自动治疗我方最危急的受伤部队">✚ 急救帐篷</span>');
-      if (wm.ammo_cart) list.push('<span class="wm-badge" title="军需弹药车：我方所有远程射手本战享受无限弹药补给">📦 弹药车</span>');
-      if (wm.home_fortress) list.push('<span class="wm-badge" style="border-color:#60a5fa;color:#93c5fd" title="主城防卫战加成：依托坚固城防，我方全体部队额外获得 +2 防御">🏰 主城守御</span>');
+      if (wm.ballista) list.push(`<span class="wm-badge" title="${warMachineDesc('ballista', '重型弩车：每回合自动齐射敌方高威胁部队，造成穿甲箭矢伤害')}">🏹 ${warMachineName('ballista', '重型弩车')}</span>`);
+      if (wm.tent) list.push(`<span class="wm-badge" title="${warMachineDesc('tent', '急救帐篷：每回合自动治疗我方最危急的受伤部队')}">✚ ${warMachineName('tent', '急救帐篷')}</span>`);
+      if (wm.ammo_cart) list.push(`<span class="wm-badge" title="${warMachineDesc('ammo_cart', '军需弹药车：我方所有远程射手本战享受无限弹药补给')}">📦 ${warMachineName('ammo_cart', '弹药车')}</span>`);
+      if (wm.home_fortress) list.push(`<span class="wm-badge" style="border-color:#60a5fa;color:#93c5fd" title="${en ? 'Home Citadel Defense: +2 DEF to all allied stacks' : '主城防卫战加成：依托坚固城防，我方全体部队额外获得 +2 防御'}">🏰 ${en ? 'Home Citadel' : '主城守御'}</span>`);
       this.els.warMachinesBar.innerHTML = list.join('');
       const fBtn = $('btn-battle-form');
       if (fBtn) fBtn.onclick = () => this.h.onSwapBattleFormation?.();
       const cBtn = $('btn-catapult-aim');
       if (cBtn) cBtn.onclick = () => this.h.onCycleCatapultAim?.();
     }
+    this._syncBattlebarClearance();
     this.setTacticsRibbonVisible(!!canSwapFormation);
     this.setAutoBattleIndicator(!!autoBattle);
   }
@@ -938,9 +955,9 @@ export class UI {
     d.innerHTML = `
       <div class="wb-crest-orb">${icon(meta.ico, 20)}</div>
       <div class="wb-kicker">✦ ${kicker} ✦</div>
-      <div class="wb-title"><span>${meta.glyph}</span><span>${weekEvent.name}</span><span>${meta.glyph}</span></div>
+      <div class="wb-title"><span>${meta.glyph}</span><span>${weekEventName(weekEvent)}</span><span>${meta.glyph}</span></div>
       <div class="wb-orn"></div>
-      <div class="wb-desc">${weekEvent.desc || ''}</div>`;
+      <div class="wb-desc">${weekEventDesc(weekEvent)}</div>`;
     document.body.appendChild(d);
     this._weekBannerFadeTimer = setTimeout(() => d.classList.add('wb-out'), 3300);
     this._weekBannerRmTimer = setTimeout(() => d.remove(), 3900);
@@ -973,9 +990,22 @@ export class UI {
     return out.length ? out : army;
   }
 
+  /** 动态同步底栏高度至 CSS 变量 --battlebar-h，确保桌面 #tactics-ribbon 与 #battle-quote 永不与队列/状态胶囊重叠 */
+  _syncBattlebarClearance() {
+    if (typeof document === 'undefined') return;
+    const bar = $('battlebar');
+    if (!bar || bar.classList.contains('hidden')) return;
+    const h = Math.round(bar.getBoundingClientRect().height || 0);
+    if (h >= 80 && this._lastBattlebarH !== h) {
+      this._lastBattlebarH = h;
+      document.documentElement.style.setProperty('--battlebar-h', `${h}px`);
+    }
+  }
+
   /** 首回合战前布阵悬浮金带（含一键智能布阵与开战按钮，行动后或摄影模式自动优雅淡出） */
   setTacticsRibbonVisible(visible, selecting = false) {
     if (typeof document === 'undefined') return;
+    this._syncBattlebarClearance();
     const isPhoto = !!document.body?.classList.contains('photo-mode');
     const show = !!visible && !isPhoto;
     const key = `${show ? 1 : 0}:${selecting ? 1 : 0}:${getLang()}`;
@@ -1172,7 +1202,7 @@ export class UI {
     this.els.btnWait.disabled = !wait;
     this.els.btnDefend.disabled = !defend;
     this.els.btnSpell.disabled = !spell;
-    this.els.btnSpell.textContent = spellText || '魔法书';
+    this.els.btnSpell.textContent = spellText || i18nT('spell.title', '魔法书');
     this.els.btnSpell.classList.toggle('btn-spell-ready', !!spell);
     if (this.els.btnUlt) {
       this.els.btnUlt.disabled = !ult;
@@ -1284,7 +1314,7 @@ export class UI {
         <button class="bl-tab active" data-blf="all" type="button">${i18nT('bl.all', '全部')}</button>
         <button class="bl-tab" data-blf="combat" type="button">${i18nT('bl.combat', '交锋')}</button>
         <button class="bl-tab" data-blf="spell" type="button">${i18nT('bl.spell', '法术')}</button>
-        <button class="bl-close" type="button" title="收起战斗日志 (L)">✕</button>
+        <button class="bl-close" type="button" title="${getLang() === 'en' ? 'Hide Battle Log (L)' : '收起战斗日志 (L)'}">✕</button>
       </div>`;
     log.querySelectorAll('.bl-tab').forEach(btn => {
       btn.onclick = () => {
@@ -1341,7 +1371,7 @@ export class UI {
       b.id = 'turn-banner';
       document.body.appendChild(b);
     }
-    b.textContent = text;
+    b.textContent = localizeRuntimeText(text);
     b.className = 'tb-anim ' + cls;
     clearTimeout(this.bannerTimer);
     this.bannerTimer = setTimeout(() => b.classList.remove('tb-anim'), 1500);
@@ -1361,10 +1391,12 @@ export class UI {
   showBattleQuote(speaker, quote, accent = '#ef4444') {
     $('battle-quote')?.remove();
     clearTimeout(this._quoteTimer);
+    this._syncBattlebarClearance();
+    const { speaker: spkDisp, quote: qDisp } = battleQuoteLabel(speaker, quote);
     const d = document.createElement('div');
     d.id = 'battle-quote';
     d.style.borderColor = accent;
-    d.innerHTML = `<span class="bq-spk" style="color:${accent}">⚔ ${speaker}</span><span class="bq-txt">${quote}</span>`;
+    d.innerHTML = `<span class="bq-spk" style="color:${accent}">⚔ ${spkDisp}</span><span class="bq-txt">${qDisp}</span>`;
     document.body.appendChild(d);
     this._quoteTimer = setTimeout(() => d.remove(), 6200);
   }
@@ -1994,8 +2026,8 @@ export class UI {
       } else if (activeTab === 'tavern') {
         if (!bld.tavern) {
           bodyHtml = `<div class="barracks">
-            <span>酒馆尚未建造。前往「城镇建设」修建【英雄酒馆】后即可招募最多 3 名英雄分头探险！</span>
-            <button id="btn-go-build-tavern" class="btn-gold">前往建设</button>
+            <span>${en ? 'Tavern not built yet. Construct [Heroes Tavern] in Town Hall to recruit up to 3 heroes!' : '酒馆尚未建造。前往「城镇建设」修建【英雄酒馆】后即可招募最多 3 名英雄分头探险！'}</span>
+            <button id="btn-go-build-tavern" class="btn-gold">${en ? 'Go to Town Hall' : '前往建设'}</button>
           </div>`;
         } else {
           const curCount = state.heroes?.length || 1;
@@ -2005,31 +2037,31 @@ export class UI {
           const rumorHtml = curRumor ? `
             <div id="tavern-rumor-box" class="tavern-rumor-quote">
               <div class="tavern-rumor-main">
-                <div class="tavern-rumor-kicker">🍺 酒馆情报传闻 · 吟游诗人密报</div>
-                <blockquote class="tavern-rumor-text">“${curRumor}”</blockquote>
+                <div class="tavern-rumor-kicker">🍺 ${en ? 'Tavern Rumors · Bard Intelligence' : '酒馆情报传闻 · 吟游诗人密报'}</div>
+                <blockquote class="tavern-rumor-text">“${localizeRuntimeText(curRumor)}”</blockquote>
               </div>
-              ${rumors.length > 1 ? '<button id="btn-tavern-rumor" class="btn-gold btn-sm" type="button" style="flex-shrink:0">🎲 换一条</button>' : ''}
+              ${rumors.length > 1 ? `<button id="btn-tavern-rumor" class="btn-gold btn-sm" type="button" style="flex-shrink:0">🎲 ${en ? 'Another' : '换一条'}</button>` : ''}
             </div>` : '';
-          bodyHtml = `${rumorHtml}<div class="modal-army">当前已招募英雄：${curCount} / 3（切换英雄快捷键 Tab）</div>
+          bodyHtml = `${rumorHtml}<div class="modal-army">${en ? `Active Heroes: ${curCount} / 3 (Press Tab to switch hero)` : `当前已招募英雄：${curCount} / 3（切换英雄快捷键 Tab）`}</div>
             <div class="cards-wide">` + TAVERN_HEROES.map(th => {
             const hired = hiredIds.has(th.id);
             const cls = HERO_CLASSES[th.classId];
             const can = !hired && curCount < 3 && state.res.gold >= th.cost;
-            const armyChips = th.army.map(a => `<span class="tavern-unit-chip">${unitBadge(a.type, 16)}${UNITS[a.type].name}<b>×${a.count}</b></span>`).join('');
+            const armyChips = th.army.map(a => `<span class="tavern-unit-chip">${unitBadge(a.type, 16)}${unitName(a.type, UNITS[a.type].name)}<b>×${a.count}</b></span>`).join('');
             return `<div class="card tavern-hero-card ${hired ? 'card-built' : ''}">
               <div class="tavern-hero-top">
                 <span class="tavern-portrait-frame">${heroPortrait(th.classId, 44)}</span>
                 <div class="tavern-hero-meta">
-                  <div class="card-title" style="margin-bottom:2px">${th.name}</div>
-                  <span class="tavern-cls-pill">${icon('hero', 11)} ${cls?.title || ''}</span>
-                  ${th.specialty ? `<div class="tavern-spec-badge">${icon('star', 11)} ${th.specialty}</div>` : ''}
+                  <div class="card-title" style="margin-bottom:2px">${heroShortName(th)}</div>
+                  <span class="tavern-cls-pill">${icon('hero', 11)} ${i18nT('clstag.' + th.classId, cls?.title || '')}</span>
+                  ${th.specialty ? `<div class="tavern-spec-badge">${icon('star', 11)} ${en ? i18nT('clsdesc.' + th.classId, th.specialty) : th.specialty}</div>` : ''}
                 </div>
               </div>
               <div class="tavern-army-row">${armyChips}</div>
               <div class="tavern-hero-foot">
-                <div class="card-cost" style="margin:0">${hired ? '<span style="color:#4ade80">✔ 已在麾下</span>' : `${icon('gold', 13)} 金币 <b>${th.cost}</b>`}</div>
+                <div class="card-cost" style="margin:0">${hired ? `<span style="color:#4ade80">✔ ${en ? 'Recruited' : '已在麾下'}</span>` : `${icon('gold', 13)} ${resName('gold', '金币')} <b>${th.cost}</b>`}</div>
                 <div class="card-btns" style="margin:0">
-                  <button data-hire="${th.id}" class="${can ? 'btn-primary' : ''}" ${can ? '' : 'disabled'}>${hired ? '已招募' : (curCount >= 3 ? '已达上限' : '⚔ 招募出征')}</button>
+                  <button data-hire="${th.id}" class="${can ? 'btn-primary' : ''}" ${can ? '' : 'disabled'}>${hired ? (en ? 'Hired' : '已招募') : (curCount >= 3 ? (en ? 'Roster Full' : '已达上限') : (en ? '⚔ Recruit' : '⚔ 招募出征'))}</button>
                 </div>
               </div>
             </div>`;
@@ -2051,90 +2083,92 @@ export class UI {
         const autoGold = (wPacks + oPacks) * buyRate;
         const autoBalHtml = (bld.marketplace && nextBld && (needW > 0 || needO > 0))
           ? `<div class="barracks mkt-autobal-bar" style="margin-top:8px">
-               <span>⚖ <b>军师配平建材</b>：为修建【${nextBld.name}】一键购齐缺口（${wPacks ? `+${wPacks * 2}木 ` : ''}${oPacks ? `+${oPacks * 2}矿` : ''}，共耗 <b>${autoGold}</b> 金）</span>
-               <button id="btn-market-autobal" class="btn-gold btn-primary btn-sm" ${state.res.gold >= autoGold ? '' : 'disabled'}>⚖ 一键补齐建材</button>
+               <span>⚖ ${en
+                 ? `<b>Auto-Balance Materials</b>: Buy missing mats for [${buildingName(nextBld.id, nextBld.name)}] (${wPacks ? `+${wPacks * 2} Wood ` : ''}${oPacks ? `+${oPacks * 2} Ore` : ''}, total <b>${autoGold}</b> Gold)`
+                 : `<b>军师配平建材</b>：为修建【${nextBld.name}】一键购齐缺口（${wPacks ? `+${wPacks * 2}木 ` : ''}${oPacks ? `+${oPacks * 2}矿` : ''}，共耗 <b>${autoGold}</b> 金）`}</span>
+               <button id="btn-market-autobal" class="btn-gold btn-primary btn-sm" ${state.res.gold >= autoGold ? '' : 'disabled'}>⚖ ${en ? 'Auto-Balance' : '一键补齐建材'}</button>
              </div>`
           : '';
         const marketSection = bld.marketplace ? `
-          <div class="sec-title">${icon('gold', 14)} 王国资源市场${capMkt ? ` <small style="color:#4ade80">🏰 多城商贸优待（购${buyRate}金 / 售${sellRate}金）</small>` : ''}</div>
+          <div class="sec-title">${icon('gold', 14)} ${en ? 'Royal Resource Marketplace' : '王国资源市场'}${capMkt ? ` <small style="color:#4ade80">🏰 ${en ? `Multi-Castle Trade Rate (Buy ${buyRate}g / Sell ${sellRate}g)` : `多城商贸优待（购${buyRate}金 / 售${sellRate}金）`}</small>` : ''}</div>
           <div class="market-grid">
             <div class="card mkt-exchange-card is-buy">
               <div class="mkt-ex-head">
                 <span class="mkt-jewel-pair">${icon('wood', 18)}${icon('ore', 18)}</span>
                 <div>
-                  <div class="card-title" style="margin:0">购入木材 / 矿石</div>
-                  <div class="mkt-rate-badge">${icon('gold', 12)} ${buyRate} 金 ⇄ 2 建材</div>
+                  <div class="card-title" style="margin:0">${en ? 'Buy Wood / Ore' : '购入木材 / 矿石'}</div>
+                  <div class="mkt-rate-badge">${icon('gold', 12)} ${en ? `${buyRate} Gold ⇄ 2 Mats` : `${buyRate} 金 ⇄ 2 建材`}</div>
                 </div>
               </div>
-              <div class="card-stats" style="margin:5px 0 8px">用国库金币即时采购紧缺建材（${buyRate} 金币 = 2 单位）</div>
+              <div class="card-stats" style="margin:5px 0 8px">${en ? `Purchase scarce materials instantly (${buyRate} Gold = 2 units)` : `用国库金币即时采购紧缺建材（${buyRate} 金币 = 2 单位）`}</div>
               <div class="card-btns mkt-trade-btns">
-                <button data-trade="buy_wood" ${state.res.gold >= buyRate ? '' : 'disabled'}>${icon('wood', 12)} ${buyRate}金 → 2木</button>
-                <button data-trade="buy_wood_bulk" ${state.res.gold >= buyRate * 3 ? '' : 'disabled'}>${icon('wood', 12)} ${buyRate * 3}金 → 6木</button>
-                <button data-trade="buy_ore" ${state.res.gold >= buyRate ? '' : 'disabled'}>${icon('ore', 12)} ${buyRate}金 → 2矿</button>
-                <button data-trade="buy_ore_bulk" ${state.res.gold >= buyRate * 3 ? '' : 'disabled'}>${icon('ore', 12)} ${buyRate * 3}金 → 6矿</button>
+                <button data-trade="buy_wood" ${state.res.gold >= buyRate ? '' : 'disabled'}>${icon('wood', 12)} ${en ? `${buyRate}g → 2 Wood` : `${buyRate}金 → 2木`}</button>
+                <button data-trade="buy_wood_bulk" ${state.res.gold >= buyRate * 3 ? '' : 'disabled'}>${icon('wood', 12)} ${en ? `${buyRate * 3}g → 6 Wood` : `${buyRate * 3}金 → 6木`}</button>
+                <button data-trade="buy_ore" ${state.res.gold >= buyRate ? '' : 'disabled'}>${icon('ore', 12)} ${en ? `${buyRate}g → 2 Ore` : `${buyRate}金 → 2矿`}</button>
+                <button data-trade="buy_ore_bulk" ${state.res.gold >= buyRate * 3 ? '' : 'disabled'}>${icon('ore', 12)} ${en ? `${buyRate * 3}g → 6 Ore` : `${buyRate * 3}金 → 6矿`}</button>
               </div>
             </div>
             <div class="card mkt-exchange-card is-sell">
               <div class="mkt-ex-head">
                 <span class="mkt-jewel-pair">${icon('gold', 18)}</span>
                 <div>
-                  <div class="card-title" style="margin:0">出售富余资源</div>
-                  <div class="mkt-rate-badge">3 建材 ⇄ ${icon('gold', 12)} ${sellRate} 金</div>
+                  <div class="card-title" style="margin:0">${en ? 'Sell Surplus Materials' : '出售富余资源'}</div>
+                  <div class="mkt-rate-badge">${en ? `3 Mats ⇄ ` : `3 建材 ⇄ `}${icon('gold', 12)} ${en ? `${sellRate} Gold` : `${sellRate} 金`}</div>
                 </div>
               </div>
-              <div class="card-stats" style="margin:5px 0 8px">将多余木材或矿石变现招募部队（3 单位 = ${sellRate} 金币）</div>
+              <div class="card-stats" style="margin:5px 0 8px">${en ? `Convert surplus Wood or Ore into Gold (3 units = ${sellRate} Gold)` : `将多余木材或矿石变现招募部队（3 单位 = ${sellRate} 金币）`}</div>
               <div class="card-btns mkt-trade-btns">
-                <button data-trade="sell_wood" ${state.res.wood >= 3 ? '' : 'disabled'}>3木 → ${sellRate}金</button>
-                <button data-trade="sell_wood_bulk" ${state.res.wood >= 9 ? '' : 'disabled'}>9木 → ${sellRate * 3}金</button>
-                <button data-trade="sell_ore" ${state.res.ore >= 3 ? '' : 'disabled'}>3矿 → ${sellRate}金</button>
-                <button data-trade="sell_ore_bulk" ${state.res.ore >= 9 ? '' : 'disabled'}>9矿 → ${sellRate * 3}金</button>
+                <button data-trade="sell_wood" ${state.res.wood >= 3 ? '' : 'disabled'}>${en ? `3 Wood → ${sellRate}g` : `3木 → ${sellRate}金`}</button>
+                <button data-trade="sell_wood_bulk" ${state.res.wood >= 9 ? '' : 'disabled'}>${en ? `9 Wood → ${sellRate * 3}g` : `9木 → ${sellRate * 3}金`}</button>
+                <button data-trade="sell_ore" ${state.res.ore >= 3 ? '' : 'disabled'}>${en ? `3 Ore → ${sellRate}g` : `3矿 → ${sellRate}金`}</button>
+                <button data-trade="sell_ore_bulk" ${state.res.ore >= 9 ? '' : 'disabled'}>${en ? `9 Ore → ${sellRate * 3}g` : `9矿 → ${sellRate * 3}金`}</button>
               </div>
             </div>
-          </div>${autoBalHtml}` : `<div class="barracks"><span>尚未修建【王国市场】，建成后可自由兑换金币、木材与矿石并开放皇家宝物商行。</span><button data-go-build="1" class="btn-gold btn-sm">前往建设</button></div>`;
+          </div>${autoBalHtml}` : `<div class="barracks"><span>${en ? 'Royal Marketplace not built yet. Construct it in Town Hall to trade resources and unlock the Relic Merchant.' : '尚未修建【王国市场】，建成后可自由兑换金币、木材与矿石并开放皇家宝物商行。'}</span><button data-go-build="1" class="btn-gold btn-sm">${en ? 'Go to Town Hall' : '前往建设'}</button></div>`;
 
         const wmIconMap = { ballista: 'bow', tent: 'shield', ammo_cart: 'ore' };
         const smithSection = bld.blacksmith ? `
-          <div class="sec-title">${icon('fire', 14)} 皇家铁匠铺 · 战争器械与锻炉</div>
+          <div class="sec-title">${icon('fire', 14)} ${en ? 'Royal Blacksmith · War Machines & Relic Forge' : '皇家铁匠铺 · 战争器械与锻炉'}</div>
           <div class="cards-wide">` + Object.values(WAR_MACHINES).map(m => {
             const owned = !!wm[m.id];
             const can = !owned && Object.entries(m.cost).every(([k, v]) => (state.res[k] || 0) >= v);
-            const costStr = Object.entries(m.cost).map(([k, v]) => `${RES_NAME[k]}${v}`).join(' ');
+            const costStr = Object.entries(m.cost).map(([k, v]) => en ? `${resName(k, RES_NAME[k])} ${v}` : `${RES_NAME[k]}${v}`).join(' ');
             return `<div class="card forge-wm-card ${owned ? 'card-built is-owned' : ''}">
               <div>
                 <div class="forge-wm-head">
                   <span class="forge-wm-orb">${icon(wmIconMap[m.id] || 'sword', 17)}</span>
                   <div class="forge-wm-meta">
-                    <div class="card-title" style="margin:0">${m.name}</div>
-                    ${owned ? '<span class="forge-active-badge">✔ 已装备 · 全军生效</span>' : '<span class="forge-slot-badge">⚒ 战争器械</span>'}
+                    <div class="card-title" style="margin:0">${warMachineName(m.id, m.name)}</div>
+                    ${owned ? `<span class="forge-active-badge">✔ ${en ? 'Equipped · Army-Wide' : '已装备 · 全军生效'}</span>` : `<span class="forge-slot-badge">⚒ ${en ? 'War Machine' : '战争器械'}</span>`}
                   </div>
                 </div>
-                <div class="card-stats" style="margin-top:6px">${m.desc}</div>
+                <div class="card-stats" style="margin-top:6px">${warMachineDesc(m.id, m.desc)}</div>
               </div>
               <div class="forge-wm-foot">
-                <div class="card-cost" style="margin:0">${owned ? '全军通用' : costStr}</div>
-                <div class="card-btns" style="margin:0"><button data-wm="${m.id}" class="${can ? 'btn-primary' : ''}" ${can ? '' : 'disabled'}>${owned ? '已购置' : '⚒ 锻造购置'}</button></div>
+                <div class="card-cost" style="margin:0">${owned ? (en ? 'Active for All' : '全军通用') : costStr}</div>
+                <div class="card-btns" style="margin:0"><button data-wm="${m.id}" class="${can ? 'btn-primary' : ''}" ${can ? '' : 'disabled'}>${owned ? (en ? 'Owned' : '已购置') : (en ? '⚒ Forge' : '⚒ 锻造购置')}</button></div>
               </div>
             </div>`;
           }).join('') + `</div>
           <div class="forge-hearth-box">
             <div class="forge-hearth-info">
-              <div class="forge-hearth-title">${icon('fire', 17)} <b>皇家神器锻造炉</b> <span class="forge-hearth-pill">稀有 / 史诗 / 传说</span></div>
-              <div class="forge-hearth-desc">熔铸多余建材锻造 1 件当前英雄尚未拥有的高阶传奇神器，出炉即刻装备！</div>
+              <div class="forge-hearth-title">${icon('fire', 17)} <b>${en ? 'Royal Relic Forge' : '皇家神器锻造炉'}</b> <span class="forge-hearth-pill">${en ? 'Rare / Epic / Legendary' : '稀有 / 史诗 / 传说'}</span></div>
+              <div class="forge-hearth-desc">${en ? 'Smelt surplus materials to forge 1 unowned high-tier relic and equip it immediately!' : '熔铸多余建材锻造 1 件当前英雄尚未拥有的高阶传奇神器，出炉即刻装备！'}</div>
               <div class="forge-cost-pills">
-                <span>${icon('gold', 12)} 2000 金币</span>
-                <span>${icon('wood', 12)} 6 木材</span>
-                <span>${icon('ore', 12)} 6 矿石</span>
+                <span>${icon('gold', 12)} 2000 ${resName('gold', '金币')}</span>
+                <span>${icon('wood', 12)} 6 ${resName('wood', '木材')}</span>
+                <span>${icon('ore', 12)} 6 ${resName('ore', '矿石')}</span>
               </div>
             </div>
-            <button id="btn-forge-relic" class="btn-gold btn-primary forge-go-btn" ${(state.res.gold >= 2000 && state.res.wood >= 6 && state.res.ore >= 6) ? '' : 'disabled'}>🔥 锻造上古神器</button>
-          </div>` : `<div class="barracks"><span>尚未修建【皇家铁匠铺】，建成后可购置重型弩车、急救帐篷与军需弹药车，并开启神器锻造炉。</span><button data-go-build="1" class="btn-gold btn-sm">前往建设</button></div>`;
+            <button id="btn-forge-relic" class="btn-gold btn-primary forge-go-btn" ${(state.res.gold >= 2000 && state.res.wood >= 6 && state.res.ore >= 6) ? '' : 'disabled'}>🔥 ${en ? 'Forge Relic' : '锻造上古神器'}</button>
+          </div>` : `<div class="barracks"><span>${en ? 'Royal Blacksmith not built yet. Construct it to acquire Ballista, First Aid Tent, Ammo Cart, and the Relic Forge.' : '尚未修建【皇家铁匠铺】，建成后可购置重型弩车、急救帐篷与军需弹药车，并开启神器锻造炉。'}</span><button data-go-build="1" class="btn-gold btn-sm">${en ? 'Go to Town Hall' : '前往建设'}</button></div>`;
 
         const ART_PRICE = { common: 900, rare: 1800, epic: 3200, legendary: 4800 };
         const mStock = state.marketArtifacts || ['ring_haste', 'crown_kings', 'dragon_blade'];
         const artMerchantSection = bld.marketplace ? `
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:10px 0 6px">
-            <div class="sec-title" style="margin:0">皇家宝物商行（每周刷新货品 · 凑齐传奇套装！）</div>
-            <button id="btn-market-restock" class="btn-gold btn-sm" ${(state.res.gold >= 500 && state._marketRerollDay !== state.day) ? '' : 'disabled'} title="花费 500 金币委托商队立刻换一批全新未售宝物（每日限一次）">🔄 刷新货品 (${state._marketRerollDay === state.day ? '今日已刷' : '500金'})</button>
+            <div class="sec-title" style="margin:0">${en ? 'Royal Relic Merchant (Weekly Stock · Complete Legendary Sets!)' : '皇家宝物商行（每周刷新货品 · 凑齐传奇套装！）'}</div>
+            <button id="btn-market-restock" class="btn-gold btn-sm" ${(state.res.gold >= 500 && state._marketRerollDay !== state.day) ? '' : 'disabled'} title="${en ? 'Spend 500 Gold to refresh merchant stock once per day' : '花费 500 金币委托商队立刻换一批全新未售宝物（每日限一次）'}">🔄 ${en ? 'Restock' : '刷新货品'} (${state._marketRerollDay === state.day ? (en ? 'Used Today' : '今日已刷') : (en ? '500g' : '500金')})</button>
           </div>
           <div class="cards-wide">` + mStock.map((ak, idx) => {
             const a = ARTIFACTS_FULL[ak];
@@ -2145,30 +2179,32 @@ export class UI {
             const allOwned = new Set([...(hero.artifacts || []), ...(state.relicStash || [])]);
             const completesSet = !sold && a.set && ARTIFACT_SETS[a.set] && !allOwned.has(ak)
               && [...allOwned].some(ok => ARTIFACTS_FULL[ok]?.set === a.set);
-            const setTag = a.set && ARTIFACT_SETS[a.set]
+            const setNm = a.set && ARTIFACT_SETS[a.set] ? artifactSetName(a.set, ARTIFACT_SETS[a.set].name) : '';
+            const setTag = setNm
               ? (completesSet
-                  ? `<div class="card-trait" style="color:#e879f9;font-weight:700">✦ 购入即凑齐【${ARTIFACT_SETS[a.set].name}】！</div>`
-                  : `<div class="card-trait">★ ${ARTIFACT_SETS[a.set].name}</div>`)
+                  ? `<div class="card-trait" style="color:#e879f9;font-weight:700">✦ ${en ? `Completes [${setNm}]!` : `购入即凑齐【${setNm}】！`}</div>`
+                  : `<div class="card-trait">★ ${setNm}</div>`)
               : '';
             const synStyle = completesSet ? 'style="border-color:#c084fc;box-shadow:0 0 14px rgba(192,132,252,.28)"' : '';
             return `<div class="card ${sold ? 'card-built' : ''}" ${synStyle}>
               <div>
-                <div class="card-title"><span class="dot" style="background:#${a.color.toString(16).padStart(6, '0')}"></span>${a.name} <small>[${RARITY_LABEL[a.rarity]}]</small></div>
-                <div class="card-stats">${a.desc}</div>${setTag}
+                <div class="card-title"><span class="dot" style="background:#${a.color.toString(16).padStart(6, '0')}"></span>${artifactName(ak, a.name)} <small>[${rarityLabel(a.rarity, RARITY_LABEL[a.rarity])}]</small></div>
+                <div class="card-stats">${artifactDesc(ak, a.desc)}</div>${setTag}
               </div>
               <div>
-                <div class="card-cost">${sold ? '已售罄' : `金币 ${price}`}</div>
-                <div class="card-btns"><button data-buy-art="${idx}" ${can ? '' : 'disabled'}>${sold ? '已购' : '购入装备'}</button></div>
+                <div class="card-cost">${sold ? (en ? 'Sold Out' : '已售罄') : `${resName('gold', '金币')} ${price}`}</div>
+                <div class="card-btns"><button data-buy-art="${idx}" ${can ? '' : 'disabled'}>${sold ? (en ? 'Sold' : '已购') : (en ? 'Buy & Equip' : '购入装备')}</button></div>
               </div>
             </div>`;
           }).join('') + `</div>` + ((hero.artifacts || []).length ? `
           <div class="barracks" style="margin-top:6px">
-            <span style="color:var(--gold)">回收闲置宝物（50% 折现）：</span>
+            <span style="color:var(--gold)">${en ? 'Sell Spare Relics (50% Refund):' : '回收闲置宝物（50% 折现）：'}</span>
             <div style="display:flex;gap:5px;flex-wrap:wrap">
               ${hero.artifacts.map((ak, ai) => {
                 const a = ARTIFACTS_FULL[ak];
+                const aDisp = artifactName(ak, a?.name || ak);
                 const val = Math.round((ART_PRICE[a?.rarity] || 900) * 0.5);
-                return `<button class="btn-gold btn-sm" data-sell-art="${ai}" title="出售 ${a?.name || ak} 换取 ${val} 金币">售 ${a?.name || ak} (+${val}金)</button>`;
+                return `<button class="btn-gold btn-sm" data-sell-art="${ai}" title="${en ? `Sell ${aDisp} for ${val} Gold` : `出售 ${a?.name || ak} 换取 ${val} 金币`}">${en ? `Sell ${aDisp} (+${val}g)` : `售 ${a?.name || ak} (+${val}金)`}</button>`;
               }).join('')}
             </div>
           </div>` : '') : '';
@@ -2586,14 +2622,16 @@ export class UI {
           const c = setCounts[sk] || 0;
           const active = c >= sv.need;
           const partial = !active && c > 0;
-          const brief = sv.desc.replace(/^集齐\s*\d+\s*件：/, '');
+          const brief = enHs
+            ? artifactSetDesc(sk, sv.desc).replace(/^2 pcs:\s*/i, '')
+            : sv.desc.replace(/^集齐\s*\d+\s*件：/, '');
           const spanLast = (setEntries.length % 2 === 1 && si === setEntries.length - 1) ? 'grid-column:1 / -1;' : '';
           const stateCls = active ? 'is-active' : (partial ? 'is-partial' : '');
           const statePill = active
             ? `<span class="hs-set-badge" data-set-pill="active">✦ ${c}/${sv.need} ${i18nT('hero.set.active', '套装共鸣已激活')}</span>`
             : (partial ? `<span class="hs-set-badge" data-set-pill="partial">◇ ${c}/${sv.need} ${i18nT('hero.set.partial', '缺另一件激活套装')}</span>` : `<span style="opacity:.72">(${c}/${sv.need})</span>`);
           return `<div class="hs-set-card ${stateCls}" data-hero-set="${sk}" style="${spanLast}">
-            ${active ? '★' : '◇'} <b>${sv.name}</b> ${statePill}${spanLast ? ' — ' : '<br>'}<span style="opacity:.86">${brief}</span>
+            ${active ? '★' : '◇'} <b>${artifactSetName(sk, sv.name)}</b> ${statePill}${spanLast ? ' — ' : '<br>'}<span style="opacity:.86">${brief}</span>
           </div>`;
         }).join('') + `</div>`;
 
@@ -2624,19 +2662,23 @@ export class UI {
           const maxed = v >= maxLv;
           const pipsHtml = this._renderSkillPips(v, maxLv);
           const gmTag = i18nT('skill.gmTag', '✦ 宗师质变');
-          return `<div class="stat-box skill-badge-box ${maxed ? 'skill-box-gm' : ''}" data-skill-key="${k}" data-skill-lv="${v}" title="${maxed ? (sm.perkDesc || skDef.desc) : skDef.desc}">
+          const sNm = skillName(k, skDef.name);
+          const sDesc = skillDesc(k, skDef.desc);
+          const pTitle = skillPerkTitle(k, sm.perkTitle || '');
+          const pDesc = skillPerkDesc(k, sm.perkDesc || '');
+          return `<div class="stat-box skill-badge-box ${maxed ? 'skill-box-gm' : ''}" data-skill-key="${k}" data-skill-lv="${v}" title="${maxed ? (pDesc || sDesc) : sDesc}">
             <div class="sk-box-main">
-              <span class="sk-box-title">${icon(sm.icon || 'star', 14)} <b>${skDef.name}</b></span>
+              <span class="sk-box-title">${icon(sm.icon || 'star', 14)} <b>${sNm}</b></span>
               <b class="sk-lv-num">Lv.${v}/${maxLv}</b>
             </div>
             <div class="sk-box-pips-row">
               ${pipsHtml}
-              ${maxed ? `<span class="sk-gm-chip">${gmTag}${sm.perkTitle ? ` · ${sm.perkTitle}` : ''}</span>` : ''}
+              ${maxed ? `<span class="sk-gm-chip">${gmTag}${pTitle ? ` · ${pTitle}` : ''}</span>` : ''}
             </div>
-            ${maxed && sm.perkDesc ? `<div class="sk-box-perk">${sm.perkDesc}</div>` : `<div class="sk-box-desc">${skDef.desc}</div>`}
+            ${maxed && pDesc ? `<div class="sk-box-perk">${pDesc}</div>` : `<div class="sk-box-desc">${sDesc}</div>`}
           </div>`;
         }).join('')
-        || '<div style="font-size:12px;color:var(--text-dim)">尚未习得技能，升级后可选择</div>';
+        || `<div style="font-size:12px;color:var(--text-dim)">${enHs ? 'No skills learned yet — level up to choose mastery' : '尚未习得技能，升级后可选择'}</div>`;
 
       const curForm = h.formation || 'balanced';
       const fDef = FORMATIONS[curForm] || FORMATIONS.balanced;
@@ -2649,14 +2691,20 @@ export class UI {
           const bg = si >= 0
             ? (isRangedSlot ? '#fbbf24' : '#3b82f6')
             : 'rgba(255,255,255,.06)';
-          fCells.push(`<span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:14px;border-radius:3px;font-size:9px;font-weight:700;background:${bg};color:${si >= 0 ? '#0c0a07' : 'transparent'};margin-left:${r % 2 ? '8px' : '0'}">${si >= 0 ? (isRangedSlot ? '弓' : si + 1) : '·'}</span>`);
+          fCells.push(`<span style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:14px;border-radius:3px;font-size:9px;font-weight:700;background:${bg};color:${si >= 0 ? '#0c0a07' : 'transparent'};margin-left:${r % 2 ? '8px' : '0'}">${si >= 0 ? (isRangedSlot ? (enHs ? 'R' : '弓') : si + 1) : '·'}</span>`);
         }
       }
-      const formGridHtml = `<div class="form-mini-grid" style="display:grid;grid-template-columns:repeat(3,22px);gap:2px 4px;padding:6px 10px;background:rgba(12,9,5,.65);border:1px solid rgba(118,92,41,.38);border-radius:6px;flex-shrink:0" title="左翼战场部署示意（数字为部队序号，金色为远程安全角位）">${fCells.join('')}</div>`;
+      const formGridHtml = `<div class="form-mini-grid" style="display:grid;grid-template-columns:repeat(3,22px);gap:2px 4px;padding:6px 10px;background:rgba(12,9,5,.65);border:1px solid rgba(118,92,41,.38);border-radius:6px;flex-shrink:0" title="${enHs ? 'Left-wing battle deployment preview (gold = safe ranged corner)' : '左翼战场部署示意（数字为部队序号，金色为远程安全角位）'}">${fCells.join('')}</div>`;
+      const ultEnDesc = {
+        holy_rally: 'Grants all allies +2 ATK/DEF and 2 rds of Bless (1/battle).',
+        arcane_surge: 'Restores +10 MP and resets your spellcast for this round (1/battle).',
+        arrow_rain: 'Unleashes an armor-piercing volley striking all enemy stacks (1/battle).',
+        iron_charge: 'Grants all allies +3 Speed and +20% melee damage for 2 rounds (1/battle).',
+      };
       const ultCardHtml = cls?.ultimate ? `
         <div class="hero-ult-card" style="margin-top:10px;padding:8px 10px;border-radius:7px;background:linear-gradient(135deg,rgba(88,40,124,.38),rgba(24,18,12,.82));border:1px solid #c084fc">
-          <div style="font-size:12px;color:#e9d5ff;font-weight:700">✦ 英雄战场绝技【${cls.ultimate.name}】 <small style="color:var(--text-dim)">(快捷键 E · 每战一次)</small></div>
-          <div style="font-size:11px;color:var(--text-mid);margin-top:3px;line-height:1.45">${cls.ultimate.desc}</div>
+          <div style="font-size:12px;color:#e9d5ff;font-weight:700">✦ ${enHs ? `Hero Ultimate [${i18nT('ult.' + cls.ultimate.id, cls.ultimate.name)}]` : `英雄战场绝技【${cls.ultimate.name}】`} <small style="color:var(--text-dim)">${enHs ? '(Key E · Once per Battle)' : '(快捷键 E · 每战一次)'}</small></div>
+          <div style="font-size:11px;color:var(--text-mid);margin-top:3px;line-height:1.45">${enHs ? (ultEnDesc[cls.ultimate.id] || cls.ultimate.desc) : cls.ultimate.desc}</div>
         </div>` : '';
       const formHtml = `
         <h3 style="margin-top:12px">${i18nT('hero.form.title', '战场出阵阵型')}</h3>
@@ -2664,11 +2712,11 @@ export class UI {
           <div style="flex:1">
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               ${Object.values(FORMATIONS).map(f => `
-                <button class="btn-gold btn-sm ${curForm === f.id ? 'q-on' : ''}" data-form="${f.id}" title="${f.desc}">
-                  ${icon(f.icon, 12)} ${f.name}
+                <button class="btn-gold btn-sm ${curForm === f.id ? 'q-on' : ''}" data-form="${f.id}" title="${formationDesc(f.id, f.desc)}">
+                  ${icon(f.icon, 12)} ${formationName(f.id, f.name)}
                 </button>`).join('')}
             </div>
-            <div style="font-size:11px;color:var(--text-dim);margin-top:5px;line-height:1.5">${fDef.desc}</div>
+            <div style="font-size:11px;color:var(--text-dim);margin-top:5px;line-height:1.5">${formationDesc(fDef.id, fDef.desc)}</div>
             ${ultCardHtml}
           </div>
           ${formGridHtml}
@@ -2708,13 +2756,15 @@ export class UI {
           const ak = arts[ai];
           const a = ARTIFACTS_FULL[ak] || { name: ak, desc: '', rarity: 'common' };
           const setUi = renderPieceSetBadge(a);
-          return `<div class="pd-slot filled rarity-${a.rarity} ${setUi.cls}" title="${a.desc}">
+          const aDisp = artifactName(ak, a.name);
+          const aDescDisp = artifactDesc(ak, a.desc);
+          return `<div class="pd-slot filled rarity-${a.rarity} ${setUi.cls}" title="${aDescDisp}">
             <div class="pd-slot-lbl" style="display:flex;justify-content:space-between;align-items:center">
-              <span>${sd.label} · ${RARITY_LABEL[a.rarity] || ''}</span>
-              ${onUnequipArtifact ? `<button class="btn-gold" data-unequip-art="${ak}" style="font-size:9.5px;padding:1px 5px;line-height:1.2" title="卸下收入王国宝物行囊供任意英雄调换">${enHs ? 'Unequip' : '卸下'}</button>` : ''}
+              <span>${sd.label} · ${rarityLabel(a.rarity, RARITY_LABEL[a.rarity] || '')}</span>
+              ${onUnequipArtifact ? `<button class="btn-gold" data-unequip-art="${ak}" style="font-size:9.5px;padding:1px 5px;line-height:1.2" title="${enHs ? 'Move to shared Kingdom Relic Stash' : '卸下收入王国宝物行囊供任意英雄调换'}">${enHs ? 'Unequip' : '卸下'}</button>` : ''}
             </div>
-            <div style="font-weight:700;color:var(--gold)">${a.name}</div>
-            <div style="color:var(--text-mid);font-size:10.5px">${a.desc}</div>
+            <div style="font-weight:700;color:var(--gold)">${aDisp}</div>
+            <div style="color:var(--text-mid);font-size:10.5px">${aDescDisp}</div>
             ${setUi.html}
           </div>`;
         }
@@ -2728,23 +2778,27 @@ export class UI {
         ? `<div class="equip-list" style="margin-top:6px">` + extras.map(ak => {
             const a = ARTIFACTS_FULL[ak] || { name: ak, desc: '', rarity: 'common' };
             const setUi = renderPieceSetBadge(a);
+            const aDisp = artifactName(ak, a.name);
+            const aDescDisp = artifactDesc(ak, a.desc);
             return `<div class="equip-slot rarity-${a.rarity} ${setUi.cls}">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-                <div style="font-weight:700;color:var(--gold)">${a.name} <small style="color:var(--text-dim)">[副槽·${RARITY_LABEL[a.rarity] || ''}]</small></div>
-                ${onUnequipArtifact ? `<button class="btn-gold" data-unequip-art="${ak}" style="font-size:9.5px;padding:1px 5px" title="卸下收入王国宝物行囊">${enHs ? 'Unequip' : '卸下'}</button>` : ''}
+                <div style="font-weight:700;color:var(--gold)">${aDisp} <small style="color:var(--text-dim)">[${enHs ? 'Bag' : '副槽'}·${rarityLabel(a.rarity, RARITY_LABEL[a.rarity] || '')}]</small></div>
+                ${onUnequipArtifact ? `<button class="btn-gold" data-unequip-art="${ak}" style="font-size:9.5px;padding:1px 5px" title="${enHs ? 'Move to Kingdom Relic Stash' : '卸下收入王国宝物行囊'}">${enHs ? 'Unequip' : '卸下'}</button>` : ''}
               </div>
-              <div style="color:var(--text-mid);margin-top:2px">${a.desc}</div>
+              <div style="color:var(--text-mid);margin-top:2px">${aDescDisp}</div>
               ${setUi.html}
             </div>`;
           }).join('') + `</div>` : '';
       const stash = state.relicStash || [];
       const stashHtml = stash.length
         ? `<div id="relic-stash-box" style="margin-top:7px;padding:6px 8px;background:rgba(28,22,12,.72);border:1px solid rgba(212,168,68,.42);border-radius:6px">
-            <div style="font-size:11px;color:var(--gold);margin-bottom:5px;font-weight:700">🎒 王国共享宝物行囊 (${stash.length}) · 任意英雄可随时穿戴切换套装</div>
+            <div style="font-size:11px;color:var(--gold);margin-bottom:5px;font-weight:700">🎒 ${enHs ? `Shared Kingdom Relic Stash (${stash.length}) · Equip on any hero` : `王国共享宝物行囊 (${stash.length}) · 任意英雄可随时穿戴切换套装`}</div>
             <div style="display:flex;gap:5px;flex-wrap:wrap">
               ${stash.map((ak, si) => {
                 const a = ARTIFACTS_FULL[ak] || { name: ak, desc: '', rarity: 'common', color: 0xffd76b };
-                return `<button class="btn-gold btn-sm" data-equip-stash="${si}" title="${a.desc}（点击立即由当前英雄穿戴）"><span class="dot" style="background:#${(a.color || 0xffd76b).toString(16).padStart(6, '0')}"></span>${a.name} ↑穿戴</button>`;
+                const aDisp = artifactName(ak, a.name);
+                const aDescDisp = artifactDesc(ak, a.desc);
+                return `<button class="btn-gold btn-sm" data-equip-stash="${si}" title="${aDescDisp}"><span class="dot" style="background:#${(a.color || 0xffd76b).toString(16).padStart(6, '0')}"></span>${aDisp} ${enHs ? '↑Equip' : '↑穿戴'}</button>`;
               }).join('')}
             </div>
           </div>` : '';
@@ -2758,14 +2812,14 @@ export class UI {
         if (e.goldDay) equipTotals.goldDay += e.goldDay;
       }
       const eqParts = [
-        equipTotals.atk && `攻+${equipTotals.atk}`,
-        equipTotals.def && `防+${equipTotals.def}`,
-        equipTotals.mp && `魔+${equipTotals.mp}`,
-        equipTotals.move && `移+${equipTotals.move}`,
-        equipTotals.goldDay && `金+${equipTotals.goldDay}/天`,
+        equipTotals.atk && (enHs ? `ATK +${equipTotals.atk}` : `攻+${equipTotals.atk}`),
+        equipTotals.def && (enHs ? `DEF +${equipTotals.def}` : `防+${equipTotals.def}`),
+        equipTotals.mp && (enHs ? `MP +${equipTotals.mp}` : `魔+${equipTotals.mp}`),
+        equipTotals.move && (enHs ? `Move +${equipTotals.move}` : `移+${equipTotals.move}`),
+        equipTotals.goldDay && (enHs ? `Gold +${equipTotals.goldDay}/d` : `金+${equipTotals.goldDay}/天`),
       ].filter(Boolean);
       const eqSumHtml = eqParts.length
-        ? `<div id="hero-relic-summary" style="font-size:11px;color:#fde68a;background:rgba(92,68,20,.32);border:1px solid rgba(250,204,21,.35);border-radius:5px;padding:3px 7px;margin-top:5px">✦ 神器累计加成：<b>${eqParts.join(' · ')}</b></div>`
+        ? `<div id="hero-relic-summary" style="font-size:11px;color:#fde68a;background:rgba(92,68,20,.32);border:1px solid rgba(250,204,21,.35);border-radius:5px;padding:3px 7px;margin-top:5px">✦ ${enHs ? 'Total Relic Bonuses: ' : '神器累计加成：'}<b>${eqParts.join(' · ')}</b></div>`
         : '';
       const equipHtml = `<div class="paperdoll-grid">${slotCards}</div>${extraHtml}${stashHtml}${eqSumHtml}`;
 
@@ -2787,40 +2841,45 @@ export class UI {
       };
       const armyHtml = h.army.map((a, idx) => {
         const t = UNITS[a.type];
-        const traits = (UNIT_TRAITS[a.type] || []).map(tr => tr.name).join(' / ');
+        const traits = (UNIT_TRAITS[a.type] || []).map(tr => traitName(tr.id, tr.name)).join(' / ');
         const canSplit = a.count >= 2 && h.army.length < 7;
         const stPow = stackPower(a);
         const uTier = UNIT_TIER[a.type] || 1;
         const tierBadge = t.upgraded
           ? `<span style="font-size:9.5px;padding:0 4px;border-radius:3px;background:rgba(250,204,21,.18);border:1px solid rgba(250,204,21,.45);color:#fde047">★T${uTier}</span>`
           : `<span style="font-size:9.5px;padding:0 4px;border-radius:3px;background:rgba(148,163,184,.14);border:1px solid rgba(148,163,184,.3);color:#cbd5e1">T${uTier}</span>`;
+        const statLine = enHs
+          ? `ATK ${t.atk} DEF ${t.def} DMG ${t.dmg[0]}-${t.dmg[1]} SPD ${t.spd} · <span style="color:#fde68a">PWR ${stPow}</span>${traits ? ' · ' + traits : ''}`
+          : `攻${t.atk} 防${t.def} 伤${t.dmg[0]}-${t.dmg[1]} 速${t.spd} · <span style="color:#fde68a">战力${stPow}</span>${traits ? ' · ' + traits : ''}`;
         return `<div class="army-manage-row">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             ${unitBadge(a.type, 16)}
             <b>${unitName(a.type, t.name)}</b> x${a.count} ${tierBadge}
-            <small style="color:var(--text-dim);margin-left:2px">攻${t.atk} 防${t.def} 伤${t.dmg[0]}-${t.dmg[1]} 速${t.spd} · <span style="color:#fde68a">战力${stPow}</span>${traits ? ' · ' + traits : ''}</small>
+            <small style="color:var(--text-dim);margin-left:2px">${statLine}</small>
           </div>
           <div style="display:flex;gap:4px">
             <button class="btn-gold btn-sm" data-move-up="${idx}" ${idx === 0 ? 'disabled' : ''}>↑</button>
-            <button class="btn-gold btn-sm" data-split="${idx}" ${canSplit ? '' : 'disabled'} title="拆分为两队">分兵</button>
+            <button class="btn-gold btn-sm" data-split="${idx}" ${canSplit ? '' : 'disabled'} title="${enHs ? 'Split into two stacks' : '拆分为两队'}">${enHs ? 'Split' : '分兵'}</button>
           </div>
         </div>`;
       }).join('');
 
       const otherHeroes = (state.heroes || []).filter(x => x !== h);
       const canCourierArt = !!(state.buildings?.stables_town && otherHeroes.length && arts.length > 0 && onCourierArtifact);
+      const lastArtKey = arts[arts.length - 1];
+      const lastArtDisp = lastArtKey ? artifactName(lastArtKey, ARTIFACTS_FULL[lastArtKey]?.name || lastArtKey) : '';
       const courierArtHtml = canCourierArt ? `
         <div style="margin-top:8px;padding-top:6px;border-top:1px dashed rgba(118,92,41,.35)">
-          <div style="font-size:11.5px;color:#fde68a;margin-bottom:5px">📦 皇家马厩神器驿递（100金 · 跨图运送随身末件宝物【${ARTIFACTS_FULL[arts[arts.length - 1]]?.name || arts[arts.length - 1]}】给同伴）：</div>
+          <div style="font-size:11.5px;color:#fde68a;margin-bottom:5px">📦 ${enHs ? `Royal Stables Relic Courier (100g · send [${lastArtDisp}] to an ally):` : `皇家马厩神器驿递（100金 · 跨图运送随身末件宝物【${ARTIFACTS_FULL[lastArtKey]?.name || lastArtKey}】给同伴）：`}</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
-            ${otherHeroes.map(oh => `<button class="btn-gold btn-sm" data-courier-art="${oh.id}" ${(state.res?.gold || 0) >= 100 ? '' : 'disabled'}>寄给 ${(oh.name || '英雄').split(' · ')[0]} (100金)</button>`).join('')}
+            ${otherHeroes.map(oh => `<button class="btn-gold btn-sm" data-courier-art="${oh.id}" ${(state.res?.gold || 0) >= 100 ? '' : 'disabled'}>${enHs ? `Send to ${heroShortName(oh)} (100g)` : `寄给 ${(oh.name || '英雄').split(' · ')[0]} (100金)`}</button>`).join('')}
           </div>
         </div>` : '';
       const transferHtml = otherHeroes.length ? `
         <div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(118,92,41,.35)">
-          <div style="font-size:12px;color:var(--gold);margin-bottom:6px">英雄间调兵（将当前英雄多余兵力调拨给其他英雄）：</div>
+          <div style="font-size:12px;color:var(--gold);margin-bottom:6px">${enHs ? 'Transfer Troops (dispatch a spare stack to another hero):' : '英雄间调兵（将当前英雄多余兵力调拨给其他英雄）：'}</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
-            ${otherHeroes.map(oh => `<button class="btn-gold btn-sm" data-give-to="${oh.id}">调遣 1 队给 ${(oh.name || '英雄').split(' · ')[0]}</button>`).join('')}
+            ${otherHeroes.map(oh => `<button class="btn-gold btn-sm" data-give-to="${oh.id}">${enHs ? `Send 1 Stack to ${heroShortName(oh)}` : `调遣 1 队给 ${(oh.name || '英雄').split(' · ')[0]}`}</button>`).join('')}
           </div>
           ${courierArtHtml}
         </div>` : '';
@@ -2828,13 +2887,21 @@ export class UI {
       const canCaravan = !!(state.buildings?.stables_town && state.garrison && state.garrison.length > 0);
       const caravanHtml = canCaravan ? `
         <div style="margin-top:8px;padding:7px 9px;background:rgba(52,38,14,.52);border:1px solid rgba(250,204,21,.42);border-radius:7px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-          <span style="font-size:11.5px;color:#fde68a">🐎 <b>皇家马厩驿车</b>：城堡驻防待命 ${state.garrison.reduce((s, g) => s + g.count, 0)} 兵</span>
-          <button id="btn-caravan-call" class="btn-gold btn-sm" ${(state.res?.gold || 0) >= 300 ? '' : 'disabled'} title="花费 300 金币由驿车跨图急调城堡驻防部队直接汇入当前英雄军团">急调增援 (300金)</button>
+          <span style="font-size:11.5px;color:#fde68a">🐎 ${enHs ? `<b>Royal Caravan</b>: ${state.garrison.reduce((s, g) => s + g.count, 0)} garrison troops ready` : `<b>皇家马厩驿车</b>：城堡驻防待命 ${state.garrison.reduce((s, g) => s + g.count, 0)} 兵`}</span>
+          <button id="btn-caravan-call" class="btn-gold btn-sm" ${(state.res?.gold || 0) >= 300 ? '' : 'disabled'} title="${enHs ? 'Pay 300 Gold to dispatch Castle Garrison directly to this hero' : '花费 300 金币由驿车跨图急调城堡驻防部队直接汇入当前英雄军团'}">${enHs ? 'Dispatch (300g)' : '急调增援 (300金)'}</button>
         </div>` : '';
 
+      const heroTitleDisp = enHs
+        ? `${heroShortName(h)} · ${i18nT('clstag.' + h.classId, cls?.title || 'Commander')}`
+        : (h.name || '王国英雄');
+      const heroSpecDisp = cls
+        ? (enHs
+            ? `${i18nT('clstag.' + h.classId, cls.title)} · ${i18nT('clsdesc.' + h.classId, cls.specialty)}`
+            : `${cls.title} · 专长：${h.personalSpecialty || cls.specialty}`)
+        : '';
       this.openModal(
-        `<div class="modal-title" style="display:flex;align-items:center;justify-content:center;gap:10px">${heroPortrait(h.classId, 38)} <span>${h.name || '王国英雄'} · Lv.${h.level}</span></div>
-         <div class="modal-res">${cls ? `${cls.title} · 专长：${h.personalSpecialty || cls.specialty}` : ''}</div>
+        `<div class="modal-title" style="display:flex;align-items:center;justify-content:center;gap:10px">${heroPortrait(h.classId, 38)} <span>${heroTitleDisp} · Lv.${h.level}</span></div>
+         <div class="modal-res">${heroSpecDisp}</div>
          <div class="hero-sheet-grid">
            <div class="panel-box">
              <h3>${i18nT('hero.sec.stats', '核心属性')}</h3>
@@ -3032,7 +3099,6 @@ export class UI {
     const sorted = [...squads].sort((a, b) => (b.dmg || 0) - (a.dmg || 0));
     const totalDmg = Math.max(1, sorted.reduce((s, x) => s + (x.dmg || 0), 0));
     const totalLost = sorted.reduce((s, x) => s + (x.lost || 0), 0);
-    const maxDmg = Math.max(1, sorted[0]?.dmg || 1);
     const mvp = sorted[0] && (sorted[0].dmg || 0) > 0 ? sorted[0] : null;
     const mvpShare = mvp ? Math.round(((mvp.dmg || 0) / totalDmg) * 100) : 0;
     const { medals, medalsHtml } = this._renderTacticalMedals(meta, totalLost);
@@ -3044,7 +3110,7 @@ export class UI {
         </div>
         <div class="br-mvp-meta">
           <div class="br-mvp-kicker">${i18nT('br.mvp', '👑 全场 MVP')}</div>
-          <div class="br-mvp-name">${unitName(mvp.type, mvp.name)} <small>${en ? `Alive ${mvp.end}/${mvp.start}` : `存活 ${mvp.end}/${mvp.start}`}${mvp.lost ? ` <span class="br-lost">(-${mvp.lost})</span>` : ` <span class="br-safe">(${en ? 'No Loss' : '零伤亡'})</span>`}</small></div>
+          <div class="br-mvp-name">${unitName(mvp.type, mvp.name)} <small>${mvp.lost ? `${mvp.start} → ${mvp.end} <span class="br-lost">(-${mvp.lost})</span>` : `${mvp.start} <span class="br-safe">(${i18nT('br.flawlessTag', '无损')})</span>`}</small></div>
           <div class="br-mvp-share-track"><div class="br-mvp-share-fill" style="width:${Math.max(8, mvpShare)}%"></div></div>
         </div>
         <div class="br-mvp-stat">
@@ -3052,27 +3118,52 @@ export class UI {
           <small>${i18nT('br.dmgShare', '伤害占比')} ${mvpShare}%</small>
         </div>
       </div>` : '';
-    const rowsHtml = sorted.map((sq, i) => {
-      const share = Math.round(((sq.dmg || 0) / totalDmg) * 100);
-      const relPct = Math.max(4, Math.round(((sq.dmg || 0) / maxDmg) * 100));
-      const isMvp = i === 0 && (sq.dmg || 0) > 0;
-      const survTxt = en
-        ? `Alive ${sq.end}/${sq.start}${sq.lost ? ` <small class="br-lost">(-${sq.lost})</small>` : ' <small class="br-safe">(0 lost)</small>'}`
-        : `存活 ${sq.end}/${sq.start}${sq.lost ? ` <small class="br-lost">(阵亡 ${sq.lost})</small>` : ' <small class="br-safe">(零伤亡)</small>'}`;
-      return `<div class="br-squad-row ${isMvp ? 'is-mvp' : ''}">
-        <div class="br-squad-top">
-          <span class="br-squad-id">${unitBadge(sq.type, 18)} <b>${unitName(sq.type, sq.name)}</b>${isMvp ? ` <span class="br-mvp-tag">${i18nT('br.mvp', '👑 全场 MVP')}</span>` : ''} · <span class="br-surv">${survTxt}</span></span>
-          <b class="br-dmg-val">${sq.dmg || 0} ${en ? 'DMG' : '伤'} <small>(${share}%)</small></b>
+    const flawlessLbl = i18nT('br.flawlessTag', '无损');
+    const fallenLbl = i18nT('br.fallenTag', '全灭');
+    const dmgShort = i18nT('br.dmgShort', '伤');
+    const innerRows = sorted.map((sq, i) => {
+      const dmgVal = Math.max(0, Number(sq.dmg) || 0);
+      const share = dmgVal > 0 ? Math.round((dmgVal / totalDmg) * 100) : 0;
+      const barPct = dmgVal > 0 ? Math.max(4, Math.min(100, share)) : 0;
+      const isMvp = i === 0 && dmgVal > 0;
+      const startN = Number(sq.start ?? sq.end ?? 0);
+      const endN = Number(sq.end ?? 0);
+      const lostN = Math.max(0, Number(sq.lost ?? (startN - endN)));
+      const survChip = lostN === 0
+        ? `<span class="br-surv-chip is-flawless">${startN} · ${flawlessLbl}</span>`
+        : (endN <= 0
+            ? `<span class="br-surv-chip is-fallen">${startN} → 0 · ${fallenLbl}</span>`
+            : `<span class="br-surv-chip is-loss">${startN} → ${endN} (-${lostN})</span>`);
+      return `<div class="br-squad-row br-ledger-row ${isMvp ? 'is-mvp' : ''}" data-unit-type="${sq.type}" data-dmg-share="${share}">
+        <span class="br-ledger-medallion">${unitBadge(sq.type, 22)}</span>
+        <div class="br-ledger-body">
+          <div class="br-ledger-top">
+            <span class="br-ledger-id">
+              <b class="br-ledger-name">${unitName(sq.type, sq.name)}</b>
+              ${isMvp ? `<span class="br-mvp-tag">👑 MVP</span>` : ''}
+              ${survChip}
+            </span>
+            <span class="br-ledger-dmg"><b>${dmgVal}</b><small>${dmgShort}</small><span class="br-ledger-share">${share}%</span></span>
+          </div>
+          <div class="br-bar-track"><div class="br-bar-fill ${isMvp ? 'mvp' : ''}" style="width:${barPct}%"></div></div>
         </div>
-        <div class="br-bar-track"><div class="br-bar-fill ${isMvp ? 'mvp' : ''}" style="width:${relPct}%"></div></div>
       </div>`;
     }).join('');
+    const rowsHtml = innerRows
+      ? `<div class="br-ledger ${sorted.length >= 4 ? 'is-grid' : ''}">${innerRows}</div>`
+      : '';
     return { sorted, totalDmg, totalLost, mvp, mvpHtml, medals, medalsHtml, rowsHtml };
   }
 
-  // ---------- 详尽战役战报分析弹窗（支持切换近 8 场战役，呈现剧院级纹章/战术勋章/MVP 聚焦/伤害进度条/奖励胶囊） ----------
+  /** 兼容别名：单场或历史数组战报入口 */
+  showBattleResult(historyOrReport = []) {
+    const list = Array.isArray(historyOrReport) ? historyOrReport : (historyOrReport ? [historyOrReport] : []);
+    return this.openBattleReportModal(list);
+  }
+
+  // ---------- 详尽战役战报分析弹窗（支持切换近 8 场战役，呈现剧院级纹章/战术勋章/MVP 聚焦/军团战绩输出占比微账簿） ----------
   openBattleReportModal(history = []) {
-    if (!history.length) { this.toast('暂无历史战役记录', ''); return; }
+    if (!history.length) { this.toast(i18nT('br.noHistory', '暂无历史战役记录'), ''); return; }
     let idx = 0;
     const render = () => {
       const en = getLang() === 'en';
@@ -3092,15 +3183,15 @@ export class UI {
         : `<span class="br-outcome ${isWin ? 'win' : 'lose'}">${isWin ? i18nT('br.victory', '⚔ 凯旋大捷') : i18nT('br.defeat', '☠ 惜败重整')} · ${en ? `Lost ${totalLost}` : `阵亡 ${totalLost} 名`}</span>`;
       this.openModal(
         `<div class="br-crest-head ${isWin ? 'win' : 'lose'}">
-           <div class="br-crest-emblem">${icon('sword', 24)}</div>
+           <div class="br-crest-emblem">${icon('sword', 22)}</div>
            <div class="modal-title" style="margin-bottom:2px">${i18nT('br.title', '帝国战报详析')} · ${en ? `Day ${lr.day || 1}` : `第 ${lr.day || 1} 天`}</div>
            <div class="br-crest-sub"><b>${battleTitleLabel(lr.title, en ? 'Skirmish' : '遭遇战')}</b> ${outcomeBadge}</div>
          </div>
          <div class="br-pills">${pills}</div>
          ${medalsHtml}
          ${mvpHtml}
-         <div class="panel-box" style="margin-bottom:10px">
-           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+         <div class="panel-box br-ledger-box">
+           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
              <h3 style="margin:0;border:0;padding:0">${i18nT('br.squadBreakdown', '参战军团输出与战损明细')}</h3>
              ${history.length > 1 ? `<div style="display:flex;gap:6px;align-items:center">
                <button id="br-prev" class="btn-gold btn-sm" ${idx >= history.length - 1 ? 'disabled' : ''}>◀ ${en ? 'Prev' : '上一场'}</button>
@@ -3111,22 +3202,27 @@ export class UI {
            ${rowsHtml}
          </div>
          <div class="modal-btns">
-           <button id="btn-copy-report" class="btn-gold btn-sm" type="button" title="复制本场战役详析战报到剪贴板">📋 ${en ? 'Copy Report' : '复制战报'}</button>
+           <button id="btn-copy-report" class="btn-gold btn-sm" type="button" title="${en ? 'Copy battle report summary to clipboard' : '复制本场战役详析战报到剪贴板'}">📋 ${en ? 'Copy Report' : '复制战报'}</button>
            <button id="btn-close-modal" class="btn-gold">${en ? 'Close' : '关闭战报'}</button>
          </div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
       const crBtn = $('btn-copy-report');
       if (crBtn) crBtn.onclick = () => {
-        const lines = [
+        const titleDisp = battleTitleLabel(lr.title, en ? 'Skirmish' : '遭遇战');
+        const lines = en ? [
+          `⚔ [HoMM 3D · Battle Report] Day ${lr.day || 1} · ${titleDisp}`,
+          `${lr.rounds || 1} Rounds | Kills ${lr.kills || 0} | Total DMG ${totalDmg} | ${totalLost === 0 ? 'Flawless Victory' : `Lost ${totalLost}`}${lr.healed ? ` | Heal ${lr.healed}` : ''}`,
+          ...squads.map((sq, i) => `- ${i === 0 && sq.dmg > 0 ? '[MVP] ' : ''}${unitName(sq.type, sq.name)}: ${sq.dmg || 0} DMG (${Math.round(((sq.dmg || 0) / totalDmg) * 100)}%) · ${sq.start}→${sq.end}`),
+        ].join('\n') : [
           `⚔【英雄无敌 3D · 战役战报】第 ${lr.day || 1} 天 · ${lr.title || '遭遇战'}`,
           `历时 ${lr.rounds || 1} 回合 | 歼敌 ${lr.kills || 0} | 总输出 ${totalDmg} | ${totalLost === 0 ? '零伤亡完美大捷' : `阵亡 ${totalLost} 名`}${lr.healed ? ` | 治疗 ${lr.healed}` : ''}`,
-          ...squads.map((sq, i) => `- ${i === 0 && sq.dmg > 0 ? '[MVP] ' : ''}${sq.name}: 输出 ${sq.dmg || 0} (${Math.round(((sq.dmg || 0) / totalDmg) * 100)}%) · 存活 ${sq.end}/${sq.start}`),
+          ...squads.map((sq, i) => `- ${i === 0 && sq.dmg > 0 ? '[MVP] ' : ''}${sq.name}: 输出 ${sq.dmg || 0} (${Math.round(((sq.dmg || 0) / totalDmg) * 100)}%) · ${sq.start}→${sq.end}`),
         ].join('\n');
         try { navigator.clipboard?.writeText(lines)?.catch?.(() => {}); } catch (e) {}
         playRichSfx('ui_tab');
         crBtn.textContent = en ? '✔ Copied' : '✔ 已复制';
-        this.toast('📋 已复制战役战报到剪贴板！', 'good');
+        this.toast(en ? '📋 Battle report copied to clipboard!' : '📋 已复制战役战报到剪贴板！', 'good');
       };
       const pv = $('br-prev'), nx = $('br-next');
       if (pv) pv.onclick = () => { if (idx < history.length - 1) { idx++; render(); } };
@@ -4132,22 +4228,26 @@ export class UI {
       } else if (tab === 'skills') {
         const sList = Object.entries(SKILLS).filter(([sk, def]) => {
           const meta = SKILL_META[sk] || {};
-          return match(sk, def.name, def.desc, meta.perkTitle || '', meta.perkDesc || '');
+          return match(sk, def.name, skillName(sk, def.name), def.desc, skillDesc(sk, def.desc), meta.perkTitle || '', skillPerkTitle(sk, ''), meta.perkDesc || '', skillPerkDesc(sk, ''));
         });
         body = `<div class="cards-wide">` + sList.map(([sk, def]) => {
           const meta = SKILL_META[sk] || {};
+          const sNm = skillName(sk, def.name);
+          const sDesc = skillDesc(sk, def.desc);
+          const pTitle = skillPerkTitle(sk, meta.perkTitle || '');
+          const pDesc = skillPerkDesc(sk, meta.perkDesc || '');
           return `<div class="card cdx-skill-card">
             <div>
               <div class="cdx-card-head">
                 <span class="cdx-icon-medallion">${icon(meta.icon || 'star', 18)}</span>
                 <div class="cdx-head-meta">
-                  <div class="card-title" style="margin:0">${def.name}</div>
+                  <div class="card-title" style="margin:0">${sNm}</div>
                   <div style="margin-top:2px">${this._renderSkillPips(def.max || 3, def.max || 3)}</div>
                 </div>
-                <span class="cdx-tier-tag elite">最高 Lv.${def.max || 3}</span>
+                <span class="cdx-tier-tag elite">${en ? `Max Lv.${def.max || 3}` : `最高 Lv.${def.max || 3}`}</span>
               </div>
-              <div class="card-stats" style="margin-top:6px;line-height:1.55">${def.desc}</div>
-              ${meta.perkTitle ? `<div class="card-trait cdx-gm-box" style="margin-top:6px">★ 宗师特技【${meta.perkTitle}】：${meta.perkDesc}</div>` : ''}
+              <div class="card-stats" style="margin-top:6px;line-height:1.55">${sDesc}</div>
+              ${pTitle ? `<div class="card-trait cdx-gm-box" style="margin-top:6px">★ ${en ? `Master Perk [${pTitle}]: ${pDesc}` : `宗师特技【${pTitle}】：${pDesc}`}</div>` : ''}
             </div>
           </div>`;
         }).join('') + `</div>`;
@@ -4549,6 +4649,7 @@ export class UI {
 
   // ---------- 帝国魔法学院（经典 H3 4 门精选课程付费进修，每英雄限修 1 门） ----------
   openUniversity(obj, state, onLearn) {
+    const en = getLang() === 'en';
     const h = state.hero;
     const courses = (obj.data.courses && obj.data.courses.length) ? obj.data.courses : ['offense', 'armorer', 'sorcery', 'logistics'];
     const fee = 1500;
@@ -4559,26 +4660,32 @@ export class UI {
       const maxed = cur >= def.max;
       const canPay = state.res.gold >= fee;
       const nextLv = cur + 1;
-      const perkTip = nextLv >= def.max && meta.perkTitle ? `<div class="card-trait">★ 满级解锁宗师特技【${meta.perkTitle}】：${meta.perkDesc}</div>` : '';
+      const sNm = skillName(sk, def.name);
+      const sDesc = skillDesc(sk, def.desc);
+      const pTitle = skillPerkTitle(sk, meta.perkTitle || '');
+      const pDesc = skillPerkDesc(sk, meta.perkDesc || '');
+      const perkTip = nextLv >= def.max && pTitle
+        ? `<div class="card-trait">★ ${en ? `Unlocks Master Perk [${pTitle}]: ${pDesc}` : `满级解锁宗师特技【${pTitle}】：${pDesc}`}</div>`
+        : '';
       return `<div class="card ${maxed ? 'card-built' : ''}">
         <div>
-          <div class="card-title">${icon(meta.icon || 'star', 16)} ${def.name} <small>Lv.${cur}/${def.max}</small></div>
-          <div class="card-stats">${def.desc}</div>
+          <div class="card-title">${icon(meta.icon || 'star', 16)} ${sNm} <small>Lv.${cur}/${def.max}</small></div>
+          <div class="card-stats">${sDesc}</div>
           ${perkTip}
         </div>
         <div>
-          <div class="card-cost">学费 ${fee} 金币</div>
+          <div class="card-cost">${en ? `Tuition ${fee} Gold` : `学费 ${fee} 金币`}</div>
           <div class="card-btns">
-            <button data-univ="${sk}" ${maxed || !canPay ? 'disabled' : ''}>${maxed ? '已登峰造极' : canPay ? `进修至 Lv.${nextLv}` : '金币不足'}</button>
+            <button data-univ="${sk}" ${maxed || !canPay ? 'disabled' : ''}>${maxed ? (en ? 'Mastered' : '已登峰造极') : canPay ? (en ? `Train to Lv.${nextLv}` : `进修至 Lv.${nextLv}`) : (en ? 'Not Enough Gold' : '金币不足')}</button>
           </div>
         </div>
       </div>`;
     }).join('');
     this.openModal(
-      `<div class="modal-title">${icon('book', 20)} 帝国魔法学院 · 皇家进修课程</div>
-       <div class="modal-res">国库金币 <b>${state.res.gold}</b> · <b>${(h.name || '英雄').split(' · ')[0]}</b> 可自选 1 门课程直接深造（每名英雄限修一次）</div>
+      `<div class="modal-title">${icon('book', 20)} ${en ? 'Imperial University · Royal Studies' : '帝国魔法学院 · 皇家进修课程'}</div>
+       <div class="modal-res">${en ? `Treasury <b>${state.res.gold}</b> Gold · <b>${heroShortName(h)}</b> may train 1 skill (once per hero)` : `国库金币 <b>${state.res.gold}</b> · <b>${(h.name || '英雄').split(' · ')[0]}</b> 可自选 1 门课程直接深造（每名英雄限修一次）`}</div>
        <div class="cards-wide">${cards}</div>
-       <div class="modal-btns"><button id="btn-close-univ" class="btn-gold">暂不进修</button></div>`
+       <div class="modal-btns"><button id="btn-close-univ" class="btn-gold">${en ? 'Leave' : '暂不进修'}</button></div>`
     );
     $('btn-close-univ').onclick = () => this.closeModal();
     this.els.modalBox.querySelectorAll('[data-univ]').forEach(btn => {
@@ -4708,56 +4815,108 @@ export class UI {
     return `<span class="sk-pips ${isGm ? 'is-gm' : ''}" title="${tierLbl} (${nxt}/${safeMax})">${diamonds}<span class="sk-tier-lbl">${tierLbl}</span></span>`;
   }
 
+  /** 渲染 3 晶精通阶位晋升对比预览（◆ ◇ ◇ → ◆ ◆ ◇，含宗师鎏金发光） */
+  _renderMasteryTransition(curLv = 0, maxLv = 3) {
+    const safeMax = Math.max(1, Number(maxLv) || 3);
+    const cur = Math.max(0, Math.min(safeMax, Number(curLv) || 0));
+    const nxt = Math.min(safeMax, cur + 1);
+    const toPips = lv => (lv >= safeMax ? 3 : (lv <= 0 ? 0 : (safeMax === 2 ? 1 : Math.min(2, lv))));
+    const curP = toPips(cur);
+    const nxtP = toPips(nxt);
+    const isGm = nxt >= safeMax;
+    const tierName = p => p >= 3
+      ? i18nT('skill.tier.exp', '宗师')
+      : (p === 2 ? i18nT('skill.tier.adv', '高级') : (p === 1 ? i18nT('skill.tier.basic', '初级') : i18nT('lv.tier.new', '未习得')));
+    const beforeHtml = [0, 1, 2].map(i =>
+      `<span class="sk-pip ${i < curP ? 'is-lit' : 'is-empty'}" aria-hidden="true">${i < curP ? '◆' : '◇'}</span>`
+    ).join('');
+    const afterHtml = [0, 1, 2].map(i => {
+      const lit = i < curP;
+      const gained = !lit && i < nxtP;
+      const gmCls = isGm && (lit || gained) ? 'is-gm' : '';
+      const cls = lit ? `is-lit ${gmCls}` : (gained ? `is-next ${gmCls}` : 'is-empty');
+      return `<span class="sk-pip ${cls}" aria-hidden="true">${(lit || gained) ? '◆' : '◇'}</span>`;
+    }).join('');
+    return `<div class="sk-prog-preview ${isGm ? 'is-gm' : ''}" title="${tierName(curP)} → ${tierName(nxtP)} (${cur}/${safeMax} → ${nxt}/${safeMax})">` +
+      `<span class="sk-prog-group">${beforeHtml}</span>` +
+      `<span class="sk-prog-arrow" aria-hidden="true">→</span>` +
+      `<span class="sk-prog-group">${afterHtml}</span>` +
+      `<span class="sk-prog-tier">${tierName(nxtP)}</span>` +
+    `</div>`;
+  }
+
+  openLevelUp(hero, onPick) { return this.openSkillChoice(hero, onPick); }
   openLevelUpModal(hero, onPick) { return this.openSkillChoice(hero, onPick); }
   openSkillChoice(hero, onPick) {
-    const available = Object.entries(SKILLS).filter(([k, s]) => (hero.skills[k] || 0) < s.max);
-    const learnedStr = Object.entries(hero.skills || {}).filter(([, v]) => v > 0)
-      .map(([k, v]) => `${SKILLS[k]?.name || k} Lv.${v}`).join(' · ');
+    const en = getLang() === 'en';
+    const available = Object.entries(SKILLS).filter(([k, s]) => (hero.skills?.[k] || 0) < s.max);
+    const learnedList = Object.entries(hero.skills || {}).filter(([, v]) => v > 0);
     const gmTag = i18nT('skill.gmTag', '✦ 宗师质变');
     const gmReady = i18nT('skill.gmReady', '✦ 本次解锁宗师质变');
+    const curLv = Math.max(1, Number(hero.level) || 2);
+    const gain = hero._lastLevelGain && hero._lastLevelGain.to === curLv
+      ? hero._lastLevelGain
+      : { from: Math.max(1, curLv - 1), to: curLv, atk: curLv % 2 ? 1 : 0, def: curLv % 2 ? 0 : 1, mpMax: 2 };
     let cards;
     if (!available.length) {
       // 全 8 技能登峰造极后的无限神话进阶三选一（杜绝后期技能点卡死！）
       const mythic = [
-        { k: '__atk', icon: 'sword', name: '战神淬炼（神话进阶）', desc: '全技能已臻宗师！永久提升英雄攻击力 +1，率军无坚不摧！' },
-        { k: '__def', icon: 'shield', name: '圣盾铁壁（神话进阶）', desc: '全技能已臻宗师！永久提升英雄防御力 +1，全军固若金汤！' },
-        { k: '__mp',  icon: 'book',   name: '星泉启迪（神话进阶）', desc: '全技能已臻宗师！永久提升魔力上限 +4 并立即回复 4 点魔力！' },
+        { k: '__atk', icon: 'sword', name: en ? 'Warlord Temper (Mythic)' : '战神淬炼（神话进阶）', desc: en ? 'All skills mastered! Permanently grants Hero Attack +1.' : '全技能已臻宗师！永久提升英雄攻击力 +1，率军无坚不摧！' },
+        { k: '__def', icon: 'shield', name: en ? 'Aegis Bastion (Mythic)' : '圣盾铁壁（神话进阶）', desc: en ? 'All skills mastered! Permanently grants Hero Defense +1.' : '全技能已臻宗师！永久提升英雄防御力 +1，全军固若金汤！' },
+        { k: '__mp',  icon: 'book',   name: en ? 'Astral Wellspring (Mythic)' : '星泉启迪（神话进阶）', desc: en ? 'All skills mastered! Permanently grants +4 Max MP & restores 4 MP.' : '全技能已臻宗师！永久提升魔力上限 +4 并立即回复 4 点魔力！' },
       ];
       cards = mythic.map((m, idx) => `<div class="skill-card skill-card-gm" data-skill="${m.k}" data-skill-num="${idx + 1}">
         <div class="sk-gm-ribbon">${gmTag}</div>
         <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${icon(m.icon, 17)} ${m.name}</div>
         <div class="sk-card-pips">${this._renderSkillPips(3, 3, 3)}</div>
         <div class="skill-desc">${m.desc}</div>
-        <div class="sk-gm-perk-box">★ 传奇统帅终极属性突破</div>
+        <div class="sk-gm-perk-box">${i18nT('lv.mythicPerk', '★ 传奇统帅终极属性突破')}</div>
       </div>`).join('');
     } else {
       const shuffled = available.sort(() => Math.random() - 0.5).slice(0, 3);
       cards = shuffled.map(([k, s], idx) => {
-        const cur = hero.skills[k] || 0;
+        const cur = hero.skills?.[k] || 0;
         const sm = SKILL_META[k] || {};
         const willMax = cur + 1 >= s.max;
-        const pipsHtml = this._renderSkillPips(cur, s.max, cur + 1);
+        const sNm = skillName(k, s.name);
+        const sDesc = skillDesc(k, s.desc);
+        const pTitle = skillPerkTitle(k, sm.perkTitle || '');
+        const pDesc = skillPerkDesc(k, sm.perkDesc || '');
+        const progHtml = this._renderMasteryTransition(cur, s.max);
         return `<div class="skill-card ${willMax ? 'skill-card-gm' : ''}" data-skill="${k}" data-skill-num="${idx + 1}">
-          ${willMax ? `<div class="sk-gm-ribbon">${gmTag}${sm.perkTitle ? ` · ${sm.perkTitle}` : ''}</div>` : ''}
-          <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${icon(sm.icon || 'star', 17)} ${s.name} Lv.${cur + 1}<small>（${cur}/${s.max}）</small></div>
-          <div class="sk-card-pips">${pipsHtml}</div>
-          <div class="skill-desc">${s.desc}</div>
-          ${sm.perkDesc
+          ${willMax ? `<div class="sk-gm-ribbon">${gmTag}${pTitle ? ` · ${pTitle}` : ''}</div>` : ''}
+          <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${icon(sm.icon || 'star', 17)} ${sNm} Lv.${cur + 1}<small>${en ? ` (${cur}/${s.max})` : `（${cur}/${s.max}）`}</small></div>
+          ${progHtml}
+          <div class="skill-desc">${sDesc}</div>
+          ${pDesc
             ? (willMax
-                ? `<div class="sk-gm-perk-box"><b>${gmReady}：</b>${sm.perkDesc}</div>`
-                : `<div class="sk-gm-preview">◇ ${sm.perkDesc}</div>`)
+                ? `<div class="sk-gm-perk-box"><b>${gmReady}${en ? ': ' : '：'}</b>${pDesc}</div>`
+                : `<div class="sk-gm-preview">◇ ${pDesc}</div>`)
             : ''}
         </div>`;
       }).join('');
     }
+    const statBadgesHtml = `
+      <span class="lv-stat-pill ${gain.atk > 0 ? 'has-gain' : ''}">⚔ ${i18nT('hero.atk', '攻')} <b>${hero.atk ?? 1}</b>${gain.atk > 0 ? ` <span class="lv-gain-delta">+${gain.atk}</span>` : ''}</span>
+      <span class="lv-stat-pill ${gain.def > 0 ? 'has-gain' : ''}">🛡 ${i18nT('hero.def', '防')} <b>${hero.def ?? 1}</b>${gain.def > 0 ? ` <span class="lv-gain-delta">+${gain.def}</span>` : ''}</span>
+      <span class="lv-stat-pill ${gain.mpMax > 0 ? 'has-gain' : ''}">✦ ${i18nT('hero.mp', '魔法')} <b>${hero.mpMax ?? 10}</b>${gain.mpMax > 0 ? ` <span class="lv-gain-delta">+${gain.mpMax}</span>` : ''}</span>`;
+    const learnedHtml = learnedList.length
+      ? `<div class="lv-learned-strip"><span>${i18nT('lv.learned', '当前已习得')}${en ? ':' : '：'}</span>${learnedList.map(([k, v]) => `<span class="lv-learned-chip">${skillName(k, SKILLS[k]?.name || k)} Lv.${v}</span>`).join('')}</div>`
+      : '';
     this.openModal(
-      `<div class="modal-title">${icon('star', 20)} 英雄升级 · 三选一专精</div>
-       <div class="barracks done" style="margin-bottom:10px;justify-content:center;gap:10px">
-         ${heroPortrait(hero.classId, 30)}
-         <span><b>${(hero.name || '英雄').split(' · ')[0]}</b> 晋升至 <b style="color:#fde047">Lv.${hero.level}</b>（当前 攻<b>${hero.atk}</b> 防<b>${hero.def}</b> 魔力上限<b>${hero.mpMax}</b>）</span>
+      `<div class="modal-title">${icon('star', 20)} ${i18nT('lv.title', '英雄升级 · 三选一专精')}</div>
+       <div class="lv-crest-banner">
+         <div class="lv-portrait-ring">${heroPortrait(hero.classId, 44)}</div>
+         <div class="lv-crest-main">
+           <div class="lv-crest-top">
+             <span class="lv-hero-name">${heroShortName(hero)}</span>
+             <span class="lv-advance-pill"><span>Lv.${gain.from}</span><span class="lv-arrow">→</span><span>Lv.${gain.to}</span></span>
+           </div>
+           <div class="lv-stat-badges">${statBadgesHtml}</div>
+         </div>
        </div>
        <div class="skill-cards">${cards}</div>
-       ${learnedStr ? `<div style="text-align:center;font-size:11.5px;color:var(--text-dim);margin-top:10px">当前已习得：${learnedStr}</div>` : ''}`
+       ${learnedHtml}`
     );
     this.els.modalBox.querySelectorAll('.skill-card').forEach(el => {
       el.onclick = () => { this.closeModal(); onPick(el.dataset.skill); };
@@ -6256,8 +6415,9 @@ export class UI {
       : survPct >= 82  ? { g: 'S',  lbl: en ? 'Decisive Victory' : '精锐大捷', col: '#4ade80' }
       : survPct >= 55  ? { g: 'A',  lbl: en ? 'Triumphant' : '凯旋而归', col: '#60a5fa' }
       : { g: 'B', lbl: en ? 'Hard-Fought' : '浴血惨胜', col: '#fb923c' };
+    const titleDisp = battleTitleLabel(cfg?.title, en ? 'Tactical Skirmish' : '战术演武');
     const pills = [
-      `<span class="br-pill">📜 <b>${cfg?.title || (en ? 'Tactical Skirmish' : '战术演武')}</b></span>`,
+      `<span class="br-pill">📜 <b>${titleDisp}</b></span>`,
       `<span class="br-pill gold">🏅 ${en ? 'Grade' : '评级'} <b style="color:${grade.col}">${grade.g} · ${grade.lbl}</b> (${survPct}%)</span>`,
       `<span class="br-pill">⏱ ${i18nT('br.rounds', '回合')} <b>${report?.rounds || 1}</b></span>`,
       `<span class="br-pill">💀 ${i18nT('br.kills', '歼敌')} <b>${kills || 0}</b></span>`,
@@ -6266,13 +6426,13 @@ export class UI {
     ].filter(Boolean).join('');
     this.openModal(
       `<div class="br-crest-head ${win ? 'win' : 'lose'}">
-         <div class="br-crest-emblem">${icon(win ? 'trophy' : 'skull', 26)}</div>
-         <div class="modal-title end-title ${win ? 'win' : 'lose'}" style="margin-bottom:2px">${win ? (en ? '⚔ SKIRMISH VICTORY' : '⚔ 演武凯旋') : (en ? '☠ SKIRMISH DEFEAT' : '☠ 演武惜败')} · <span style="color:${grade.col}">${grade.g} 级</span></div>
+         <div class="br-crest-emblem">${icon(win ? 'trophy' : 'skull', 24)}</div>
+         <div class="modal-title end-title ${win ? 'win' : 'lose'}" style="margin-bottom:2px">${win ? (en ? '⚔ SKIRMISH VICTORY' : '⚔ 演武凯旋') : (en ? '☠ SKIRMISH DEFEAT' : '☠ 演武惜败')} · <span style="color:${grade.col}">${en ? `Rank ${grade.g}` : `${grade.g} 级`}</span></div>
        </div>
        <div class="br-pills">${pills}</div>
        ${medalsHtml}
        ${mvpHtml}
-       ${rowsHtml ? `<div class="panel-box" style="margin-bottom:10px"><h3>${i18nT('br.squadBreakdown', '参战军团输出与战损明细')}</h3>${rowsHtml}</div>` : ''}
+       ${rowsHtml ? `<div class="panel-box br-ledger-box"><h3 style="margin:0 0 6px;border:0;padding:0">${i18nT('br.squadBreakdown', '参战军团输出与战损明细')}</h3>${rowsHtml}</div>` : ''}
        <div class="modal-btns">
          <button id="btn-skirmish-replay" class="btn-gold btn-primary">🔄 ${en ? 'Rematch' : '再战一局'}</button>
          <button id="btn-sk-res-copy" class="btn-gold" type="button">📋 ${en ? 'Copy Result' : '复制战果'}</button>
@@ -6282,11 +6442,13 @@ export class UI {
     );
     const cpBtn = $('btn-sk-res-copy');
     if (cpBtn) cpBtn.onclick = () => {
-      const txt = `【英雄无敌3D · 战术演武场】《${cfg?.title || '战术演武'}》${win ? '胜利' : '惜败'} · 指挥评级 ${grade.g}（存活 ${survPct}%）· ${report?.rounds || 1} 回合歼敌 ${kills || 0} · 总输出 ${totalDmg}${mvp ? ` · MVP ${mvp.name}` : ''}`;
+      const txt = en
+        ? `[HoMM 3D · Skirmish] ${titleDisp} — ${win ? 'Victory' : 'Defeat'} · Rank ${grade.g} (${survPct}% survived) · ${report?.rounds || 1} rds, ${kills || 0} kills, ${totalDmg} DMG${mvp ? ` · MVP ${unitName(mvp.type, mvp.name)}` : ''}`
+        : `【英雄无敌3D · 战术演武场】《${cfg?.title || '战术演武'}》${win ? '胜利' : '惜败'} · 指挥评级 ${grade.g}（存活 ${survPct}%）· ${report?.rounds || 1} 回合歼敌 ${kills || 0} · 总输出 ${totalDmg}${mvp ? ` · MVP ${mvp.name}` : ''}`;
       try { navigator.clipboard?.writeText(txt)?.catch?.(() => {}); } catch (e) {}
       playRichSfx('ui_tab');
       cpBtn.textContent = en ? '✔ Copied' : '✔ 已复制战果';
-      this.toast('📋 已复制演武场战果评级到剪贴板！', 'good');
+      this.toast(en ? '📋 Skirmish result copied to clipboard!' : '📋 已复制演武场战果评级到剪贴板！', 'good');
     };
     $('btn-skirmish-replay').onclick = () => { this.closeModal(); onReplay?.(); };
     $('btn-skirmish-cfg').onclick = () => { this.closeModal(); onConfig?.(); };
@@ -6295,12 +6457,13 @@ export class UI {
 
   // ---------- 撤退确认 ----------
   confirmRetreat(onYes) {
+    const en = getLang() === 'en';
     this.openModal(
-      `<div class="modal-title">确认撤退？</div>
-       <div class="end-stats">撤退将损失各部队 <b>25%</b> 兵力并结束战斗。</div>
+      `<div class="modal-title">${en ? 'Confirm Retreat?' : '确认撤退？'}</div>
+       <div class="end-stats">${en ? 'Retreating loses <b>25%</b> of each stack and ends this battle.' : '撤退将损失各部队 <b>25%</b> 兵力并结束战斗。'}</div>
        <div class="modal-btns">
-         <button id="btn-retreat-yes" class="btn-gold btn-danger">确认撤退</button>
-         <button id="btn-retreat-no" class="btn-gold">继续战斗</button>
+         <button id="btn-retreat-yes" class="btn-gold btn-danger">${en ? 'Confirm Retreat' : '确认撤退'}</button>
+         <button id="btn-retreat-no" class="btn-gold">${en ? 'Keep Fighting' : '继续战斗'}</button>
        </div>`
     );
     $('btn-retreat-yes').onclick = () => { this.closeModal(); onYes(); };
@@ -6309,26 +6472,27 @@ export class UI {
 
   // ---------- 胜利 CG ----------
   showVictoryCG(stats, onRestart, onContinue, epilogue = '黑龙巢穴已被摧毁，大陆重归和平！', onNextChapter = null) {
+    const en = getLang() === 'en';
     this.openModal(
       `<canvas id="cg-canvas"></canvas>
        <div class="cg-content">
-         <div class="cg-title">胜 利</div>
+         <div class="cg-title">${en ? 'VICTORY' : '胜 利'}</div>
          <div class="cg-sub">${epilogue}</div>
          <div class="cg-stats">${stats}</div>
          <div class="modal-btns">
-           ${onNextChapter ? '<button id="btn-cg-next-ch" class="btn-gold btn-primary">⚔ 进军下一章（继承英雄）</button>' : ''}
-           <button id="btn-cg-copy" class="btn-gold" type="button">📋 复制通关战报</button>
-           <button id="btn-cg-continue" class="btn-gold">继续漫游</button>
-           <button id="btn-cg-restart" class="btn-gold ${onNextChapter ? '' : 'btn-primary'}">重新开始</button>
+           ${onNextChapter ? `<button id="btn-cg-next-ch" class="btn-gold btn-primary">${en ? '⚔ Next Chapter (Carry Hero)' : '⚔ 进军下一章（继承英雄）'}</button>` : ''}
+           <button id="btn-cg-copy" class="btn-gold" type="button">📋 ${en ? 'Copy Chronicle' : '复制通关战报'}</button>
+           <button id="btn-cg-continue" class="btn-gold">${en ? 'Continue Roaming' : '继续漫游'}</button>
+           <button id="btn-cg-restart" class="btn-gold ${onNextChapter ? '' : 'btn-primary'}">${en ? 'New Campaign' : '重新开始'}</button>
          </div>
        </div>`
     );
     $('btn-cg-copy').onclick = () => {
-      const plain = `【英雄无敌3D · 史诗凯旋】${epilogue} | ${String(stats || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}`;
+      const plain = `${en ? '[HoMM 3D · Grand Victory] ' : '【英雄无敌3D · 史诗凯旋】'}${epilogue} | ${String(stats || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}`;
       try { navigator.clipboard?.writeText(plain)?.catch?.(() => {}); } catch (e) {}
       playRichSfx('ui_tab');
-      $('btn-cg-copy').textContent = '✔ 已复制战报';
-      this.toast('📋 已复制史诗通关战报到剪贴板！', 'good');
+      $('btn-cg-copy').textContent = en ? '✔ Copied' : '✔ 已复制战报';
+      this.toast(en ? '📋 Victory chronicle copied to clipboard!' : '📋 已复制史诗通关战报到剪贴板！', 'good');
     };
     $('btn-cg-restart').onclick = onRestart;
     $('btn-cg-continue').onclick = () => { this.stopConfetti(); this.closeModal(); onContinue(); };
@@ -6386,20 +6550,20 @@ export class UI {
        </div>
        <div class="end-stats">${stats}</div>
        <div class="modal-btns">
-         ${!win && onRetry ? '<button id="btn-retry-battle" class="btn-gold btn-primary">⚔ 重新挑战本场战斗</button>' : ''}
-         ${win ? '<button id="btn-copy-end" class="btn-gold btn-sm" type="button" title="复制本局通关荣誉评分与战绩卡片">📋 复制战绩</button>' : ''}
-         ${win && onContinue ? '<button id="btn-continue" class="btn-gold">继续漫游</button>' : ''}
-         <button id="btn-restart" class="btn-gold ${!win && onRetry ? '' : 'btn-primary'}">重新开始</button>
+         ${!win && onRetry ? `<button id="btn-retry-battle" class="btn-gold btn-primary">${en ? '⚔ Retry Battle' : '⚔ 重新挑战本场战斗'}</button>` : ''}
+         ${win ? `<button id="btn-copy-end" class="btn-gold btn-sm" type="button" title="${en ? 'Copy victory honor summary to clipboard' : '复制本局通关荣誉评分与战绩卡片'}">📋 ${en ? 'Copy Summary' : '复制战绩'}</button>` : ''}
+         ${win && onContinue ? `<button id="btn-continue" class="btn-gold">${en ? 'Continue Roaming' : '继续漫游'}</button>` : ''}
+         <button id="btn-restart" class="btn-gold ${!win && onRetry ? '' : 'btn-primary'}">${en ? 'New Campaign' : '重新开始'}</button>
        </div>`
     );
     const ceBtn = $('btn-copy-end');
     if (ceBtn) ceBtn.onclick = () => {
       const plain = (stats || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/\n{2,}/g, '\n').trim();
-      const txt = `🏆【英雄无敌 3D · 王座纪元 — 战役通关荣誉战绩】\n${plain}`;
+      const txt = `${en ? '🏆 [HoMM 3D · Age of Thrones — Campaign Victory]' : '🏆【英雄无敌 3D · 王座纪元 — 战役通关荣誉战绩】'}\n${plain}`;
       try { navigator.clipboard?.writeText(txt)?.catch?.(() => {}); } catch (e) {}
       playRichSfx('ui_tab');
-      ceBtn.textContent = '✔ 已复制';
-      this.toast('📋 已复制战役通关荣誉战绩到剪贴板！', 'good');
+      ceBtn.textContent = en ? '✔ Copied' : '✔ 已复制';
+      this.toast(en ? '📋 Victory summary copied to clipboard!' : '📋 已复制战役通关荣誉战绩到剪贴板！', 'good');
     };
     $('btn-restart').onclick = onRestart;
     if (win && onContinue) $('btn-continue').onclick = () => { this.closeModal(); onContinue(); };
