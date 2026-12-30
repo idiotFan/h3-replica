@@ -380,17 +380,17 @@ function attachUnitCbBodySync(root, side, eliteKey, isElite, single) {
 // 温和提亮暗黑剪影（黑龙/恶狼/敌方黑骑士/游侠/兽人）并施加远低于 Bloom 阈值 (0.85) 的微弱暗部底辉，
 // 保持 emissiveIntensity = 1.0 以确保 battle.flashHit 受击闪红后 100% 精确还原原自发光 hex！
 const UNIT_PBR_BALANCE = {
-  dragon:      { boost: 1.24, liftHex: 0x463448, liftAmt: 0.10, emissiveHex: 0x2e222e, metalMin: 0.22, metalMax: 0.30, roughMin: 0.40, roughMax: 0.58 },
-  wolf:        { boost: 1.34, liftHex: 0x566478, liftAmt: 0.12, emissiveHex: 0x262c36, metalMin: 0.00, metalMax: 0.08, roughMin: 0.58, roughMax: 0.70 },
-  goblin:      { boost: 1.22, liftHex: 0x4e5c3a, liftAmt: 0.10, emissiveHex: 0x323929, metalMin: 0.10, metalMax: 0.18, roughMin: 0.54, roughMax: 0.70 },
+  dragon:      { boost: 1.32, liftHex: 0x523e56, liftAmt: 0.14, emissiveHex: 0x3b2b3d, metalMin: 0.22, metalMax: 0.30, roughMin: 0.40, roughMax: 0.58 },
+  wolf:        { boost: 1.44, liftHex: 0x5e6e84, liftAmt: 0.15, emissiveHex: 0x333c4c, metalMin: 0.00, metalMax: 0.08, roughMin: 0.58, roughMax: 0.70 },
+  goblin:      { boost: 1.26, liftHex: 0x52623e, liftAmt: 0.11, emissiveHex: 0x38412f, metalMin: 0.10, metalMax: 0.18, roughMin: 0.54, roughMax: 0.70 },
   hero_enemy:  { boost: 1.30, liftHex: 0x5e4048, liftAmt: 0.12, emissiveHex: 0x32242a, metalMin: 0.20, metalMax: 0.28, roughMin: 0.40, roughMax: 0.62 },
-  archer:      { boost: 1.24, liftHex: 0x405640, liftAmt: 0.08, emissiveHex: 0x202720, metalMin: 0.10, metalMax: 0.18, roughMin: 0.52, roughMax: 0.68 },
+  archer:      { boost: 1.29, liftHex: 0x465e46, liftAmt: 0.10, emissiveHex: 0x273128, metalMin: 0.10, metalMax: 0.18, roughMin: 0.52, roughMax: 0.68 },
   orc:         { boost: 1.20, liftHex: 0x524836, liftAmt: 0.07, emissiveHex: 0x242019, metalMin: 0.14, metalMax: 0.22, roughMin: 0.52, roughMax: 0.68 },
   pikeman:     { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x17181c, metalMin: 0.20, metalMax: 0.28, roughMin: 0.44, roughMax: 0.64 },
   griffin:     { boost: 1.14, liftHex: 0x4e4434, liftAmt: 0.06, emissiveHex: 0x201e1c, metalMin: 0.14, metalMax: 0.24, roughMin: 0.48, roughMax: 0.65 },
   swordsman:   { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x17181c, metalMin: 0.20, metalMax: 0.28, roughMin: 0.44, roughMax: 0.64 },
   champion:    { boost: 1.11, liftHex: 0x4c5468, liftAmt: 0.05, emissiveHex: 0x1d2028, metalMin: 0.22, metalMax: 0.28, roughMin: 0.40, roughMax: 0.62 },
-  skeleton:    { boost: 1.10, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x18181a, metalMin: 0.12, metalMax: 0.20, roughMin: 0.54, roughMax: 0.70 },
+  skeleton:    { boost: 1.14, liftHex: 0x464852, liftAmt: 0.06, emissiveHex: 0x222328, metalMin: 0.12, metalMax: 0.20, roughMin: 0.54, roughMax: 0.70 },
   hero_player: { boost: 1.12, liftHex: 0x4c5c76, liftAmt: 0.06, emissiveHex: 0x191c24, metalMin: 0.20, metalMax: 0.28, roughMin: 0.40, roughMax: 0.62 },
   ghost:       { boost: 1.04, liftHex: 0,        liftAmt: 0,    emissiveHex: 0x000000, metalMin: 0.06, metalMax: 0.16, roughMin: 0.38, roughMax: 0.56 },
 };

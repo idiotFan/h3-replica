@@ -585,8 +585,8 @@ export function createSculptedAngel(side = 0) {
   const haloPivot = new THREE.Group();
   haloPivot.position.set(0, 0.36, -0.02);
   haloPivot.rotation.set(Math.PI / 2 - 0.12, 0, 0);
-  const haloOuter = makePart(geoOf('ang_halo1', () => new THREE.TorusGeometry(0.23, 0.022, 8, 24)), haloMat, 0, 0, 0, 0, 0, 0, false);
-  const haloInner = makePart(geoOf('ang_halo2', () => new THREE.TorusGeometry(0.155, 0.012, 6, 20)), bladeMat, 0, 0, 0, 0, 0, 0, false);
+  const haloOuter = makePart(geoOf('ang_halo1', () => new THREE.TorusGeometry(0.23, 0.026, 8, 24)), haloMat, 0, 0, 0, 0, 0, 0, false);
+  const haloInner = makePart(geoOf('ang_halo2', () => new THREE.TorusGeometry(0.155, 0.016, 6, 20)), bladeMat, 0, 0, 0, 0, 0, 0, false);
   // Wave 44 圣光环背面八芒日轮花丝背饰（紧凑收束于光环半径内，零影响 boneCount=13 与包围盒比例）
   const haloBackRing = makePart(geoOf('ang_halo_back_ring', () => new THREE.TorusGeometry(0.194, 0.0085, 6, 24)), gildedIvoryTipMat, 0, 0, -0.018, 0, 0, 0, false);
   const haloBackRayLong = geoOf('ang_halo_bray_l', () => new THREE.ConeGeometry(0.013, 0.088, 4));
@@ -750,11 +750,11 @@ export function createSculptedAngel(side = 0) {
     makePart(guardBezelGeo, goldMat, 0, 0.04, -0.036, 0, 0, 0, false),
     makePart(guardCabGeo, hiltCabochonMat, 0, 0.04,  0.042, 0, 0, 0, false),
     makePart(guardCabGeo, hiltCabochonMat, 0, 0.04, -0.042, 0, 0, 0, false),
-    // 实心圣光阔剑身 + 鎏金剑脊 + 暖金剑槽烈焰脊 + Wave 65 白金炽阳剑心芯丝与三枚菱形符节 + 符文光鞘
-    makePart(geoOf('ang_blade', () => new THREE.BoxGeometry(0.09, 0.94, 0.028)), bladeMat, 0, 0.53, 0, 0, 0, 0, false),
-    makePart(geoOf('ang_fuller', () => new THREE.BoxGeometry(0.026, 0.78, 0.036)), goldMat, 0, 0.46, 0, 0, 0, 0, false),
-    makePart(geoOf('ang_fuller_flame', () => new THREE.BoxGeometry(0.015, 0.74, 0.044)), fullerFlameMat, 0, 0.50, 0, 0, 0, 0, false),
-    makePart(geoOf('ang_blade_core_spine', () => new THREE.BoxGeometry(0.008, 0.80, 0.049)), fullerCoreMat, 0, 0.54, 0, 0, 0, 0, false),
+    // 实心圣光阔剑身 + 鎏金剑脊 + 暖金剑槽烈焰脊 + Wave 65/93 白金炽阳剑心芯丝（加厚防 24m 侧视亚像素消失，严格阶梯厚度零共面）+ 符文光鞘
+    makePart(geoOf('ang_blade', () => new THREE.BoxGeometry(0.098, 0.94, 0.036)), bladeMat, 0, 0.53, 0, 0, 0, 0, false),
+    makePart(geoOf('ang_fuller', () => new THREE.BoxGeometry(0.028, 0.78, 0.044)), goldMat, 0, 0.46, 0, 0, 0, 0, false),
+    makePart(geoOf('ang_fuller_flame', () => new THREE.BoxGeometry(0.017, 0.74, 0.052)), fullerFlameMat, 0, 0.50, 0, 0, 0, 0, false),
+    makePart(geoOf('ang_blade_core_spine', () => new THREE.BoxGeometry(0.012, 0.80, 0.057)), fullerCoreMat, 0, 0.54, 0, 0, 0, 0, false),
     makePart(fullerNodeGeo, fullerCoreMat, 0, 0.24, 0, 0, 0, 0, false),
     makePart(fullerNodeGeo, fullerCoreMat, 0, 0.50, 0, 0, 0, 0, false),
     makePart(fullerNodeGeo, fullerCoreMat, 0, 0.76, 0, 0, 0, 0, false),
