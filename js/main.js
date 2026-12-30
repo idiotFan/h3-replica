@@ -2929,6 +2929,23 @@ function applyUiScale(sc) {
     const el = document.getElementById(id);
     if (el) el.style.zoom = val;
   }
+  ui?._syncBattlebarClearance?.();
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => ui?._syncBattlebarClearance?.());
+  }
+}
+
+function applyColorblind(on, { rerenderModal = true } = {}) {
+  state.colorblind = !!on;
+  localStorage.setItem('homm_colorblind', state.colorblind ? '1' : '0');
+  document.body.classList.toggle('cb-mode', state.colorblind);
+  if (battle) {
+    battle.highlight?.();
+    if (battle.threatOverlay) battle.showAllEnemyThreats?.();
+  }
+  if (rerenderModal && ui?.isModalOpen?.()) {
+    ui.refreshOpenModalI18n?.();
+  }
 }
 
 function openSettings() {
@@ -2943,12 +2960,7 @@ function openSettings() {
     slots: state.mode === 'map' ? listSaveSlots() : [],
     getSlots: () => (state.mode === 'map' ? listSaveSlots() : []),
     onUiScale: sc => applyUiScale(sc),
-    onColorblind: on => {
-      state.colorblind = !!on;
-      localStorage.setItem('homm_colorblind', state.colorblind ? '1' : '0');
-      document.body.classList.toggle('cb-mode', state.colorblind);
-      battle?.highlight?.();
-    },
+    onColorblind: on => applyColorblind(on, { rerenderModal: false }),
     onMute: m => {
       state.muted = m;
       setMuted(m);
@@ -4959,6 +4971,7 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
   bloomPass.setSize(Math.max(1, Math.floor(window.innerWidth / 2)), Math.max(1, Math.floor(window.innerHeight / 2)));
+  requestAnimationFrame(() => ui?._syncBattlebarClearance?.());
 });
 
 // ---------- 主循环 ----------
@@ -5199,6 +5212,8 @@ window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => m
     syncAllLanguageUI();
     return r;
   }, getLang, syncAllLanguageUI, syncWorldMapLabels, syncContinueSaveButton,
+  setColorblind: (on) => applyColorblind(on, { rerenderModal: true }),
+  setUiScale: (sc) => applyUiScale(sc),
   cycleBattleCamera, getBattleCamPreset: () => battleCamPreset, playUiSfx, playRichSfx, playSpellSchoolSfx, playUnitAttackSfx, getAudioSafetyStats,
   stopAllMusic: () => { stopBgm(); stopBattleMusic(); stopCastleMusic(); stopMapAmbience(); }, setMapBiomeFactor, worldFloater,
   getBattleHexFeature: (col, row) => getBattleHexFeature(battle, col, row),
