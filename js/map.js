@@ -1387,6 +1387,9 @@ export class WorldMap {
     this._lighthouseWaterSync = null;
     this._sanctuaryAuraSync = null;
     this._portalAuraCount = 0;
+    this._warlordAuraSync = null;
+    this._valleyMistSync = null;
+    this._valleyMistAlphaScale = 1.0;
     this._causewayTileSet = null;    // Wave 37：临水石拱堤道/石桥地块 O(1) 查询集合
     this._causewayDeckH = null;      // Wave 48：水浸临海石拱桥干燥石板桥面标高映射 (key -> y)
     this._lastGroundOnBridge = false;
@@ -2472,6 +2475,42 @@ export class WorldMap {
     this._sanctuaryAuraSync.grailActive = grailActive;
     this._sanctuaryAuraSync.phase = nightWarmK > 0.6 ? 'night' : (duskGlow > 0.04 ? 'dusk' : 'noon');
     this._sanctuaryAuraSync.todBoost = +sancBoost.toFixed(3);
+    // Wave 63：4 剧本 × 3 时段大气远雾景深与高山谷岚色温/透明度和谐微调（正午清透 -> 黄昏暖霞 -> 午夜月银/火山微烬，严守零每帧分配与城堡明朗不压暗）
+    const mistBiome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
+    const isHighlandMist = mistBiome === 'highland';
+    const mistPhase = nightWarmK > 0.6 ? 'night' : (duskGlow > 0.04 ? 'dusk' : 'noon');
+    if (this.scene?.fog && this.scene.fog.isFog) {
+      const baseNear = isAshenBiome ? 68 : (isHighlandMist ? 70 : 72);
+      const baseFar  = isAshenBiome ? 176 : (isHighlandMist ? 180 : 184);
+      const duskShiftN = duskGlow * 6.0;
+      const nightShiftN = nightWarmK * 2.0;
+      const duskShiftF = duskGlow * 10.0;
+      this.scene.fog.near = +(baseNear - duskShiftN - nightShiftN).toFixed(2);
+      this.scene.fog.far  = +(baseFar - duskShiftF + nightWarmK * 2.0).toFixed(2);
+    }
+    const duskOnlyK = clamp(duskGlow * (1.0 - nightWarmK * 0.92), 0, 1);
+    const noonMistHex  = isAshenBiome ? 0xe8d5c2 : (isHighlandMist ? 0xf2f8ff : 0xf8fbff);
+    const duskMistHex  = isAshenBiome ? 0xffae78 : 0xffcfa0;
+    const nightMistHex = isAshenBiome ? 0xc89a86 : 0xaec8f2;
+    this._cA.setHex(noonMistHex);
+    this._cB.setHex(duskMistHex);
+    this._cA.lerp(this._cB, duskOnlyK);
+    this._cB.setHex(nightMistHex);
+    this._cA.lerp(this._cB, nightWarmK);
+    if (this._mountainMistPoints?.material?.uniforms?.uTint) {
+      this._mountainMistPoints.material.uniforms.uTint.value.copy(this._cA);
+    }
+    const mistAlphaScale = clamp(1.0 + duskOnlyK * 0.14 - nightWarmK * 0.14, 0.80, 1.18);
+    this._valleyMistAlphaScale = mistAlphaScale;
+    if (!this._valleyMistSync) {
+      this._valleyMistSync = { biome: mistBiome, phase: 'noon', fogNear: 72, fogFar: 184, mistTintHex: noonMistHex, mistAlphaScale: 1.0, mistActiveCount: 0 };
+    }
+    this._valleyMistSync.biome = mistBiome;
+    this._valleyMistSync.phase = mistPhase;
+    this._valleyMistSync.fogNear = +(this.scene?.fog?.near ?? 70);
+    this._valleyMistSync.fogFar  = +(this.scene?.fog?.far ?? 180);
+    this._valleyMistSync.mistTintHex = this._cA.getHex();
+    this._valleyMistSync.mistAlphaScale = +mistAlphaScale.toFixed(3);
     if (!this._nightStorybookSync) {
       this._nightStorybookSync = { active: false, nightK: 0, moonKeyI: 0, moonKeyHex: 0, moonRimI: 0, moonRimHex: 0, castleLightI: 0, roadPoolOp: 0, pierHaloOp: 0, mineWarmGlow: 0, shrineWarmGlow: 0 };
     }
@@ -4467,12 +4506,12 @@ export class WorldMap {
     }
   }
 
-  /** Wave 22：预分配敌方领主脚下赤琥珀威胁共鸣光环池（100% 复用预热共享 _heroCompassRingGeo 与 _readyRingGeo -> geoΔ=0, texΔ=0，零触碰骨骼节点） */
+  /** Wave 22/63：预分配 4 槽敌方领主脚下赤琥珀威胁共鸣光环 + 黄昏/午夜赤烬战旗灯笼地光晕池（100% 复用预热共享 _heroCompassRingGeo / _readyRingGeo / _sparkleDiscGeo -> +0/+0 GPU，严守迷雾门控与零触碰骨骼） */
   _initEnemyThreatRings() {
     this._enemyThreatRings = [];
     this._enemyThreatCount = 0;
-    if (!this._heroCompassRingGeo || !this._readyRingGeo) this._prewarmSharedEffectGeos();
-    for (let i = 0; i < 2; i++) {
+    if (!this._heroCompassRingGeo || !this._readyRingGeo || !this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+    for (let i = 0; i < 4; i++) {
       const grp = new THREE.Group();
       const innerMat = new THREE.MeshBasicMaterial({
         color: 0xef4444,
@@ -4505,10 +4544,79 @@ export class WorldMap {
       outer.position.y = 0.015;
       outer.renderOrder = 5;
 
-      grp.add(inner, outer);
+      // Wave 63：已探索可见敌方领主黄昏/午夜赤烬战旗灯笼地面光晕（零纹理程序化着色器 + 共享 _sparkleDiscGeo -> +0/+0 GPU，正午与迷雾中严格隐匿）
+      const dreadMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthTest: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+        uniforms: {
+          uTime: { value: 0 },
+          uOpacity: { value: 0 },
+          uNightK: { value: 0 },
+          uThreat: { value: 0 },
+          uSeed: { value: i * 1.97 + 0.4 },
+        },
+        vertexShader: /* glsl */`
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */`
+          uniform float uTime;
+          uniform float uOpacity;
+          uniform float uNightK;
+          uniform float uThreat;
+          uniform float uSeed;
+          varying vec2 vUv;
+          void main() {
+            if (uOpacity <= 0.005) discard;
+            vec2 p = (vUv - 0.5) * 2.0;
+            float r = length(p);
+            if (r >= 1.0) discard;
+            float flick = 0.86 + 0.14 * sin(uTime * 5.2 + uSeed) * cos(uTime * 3.1 + uSeed * 1.7);
+            float corePool = exp(-r * r * 2.8) * 0.62;
+            float runeR = 0.66 + 0.04 * sin(uTime * 2.6 + uSeed);
+            float runeRing = exp(-pow((r - runeR) / 0.11, 2.0)) * (0.46 + uThreat * 0.24);
+            float embers = 0.0;
+            for (int k = 0; k < 4; k++) {
+              float fk = float(k);
+              float ang = -uTime * (0.75 + uThreat * 0.45) + uSeed + fk * 1.5708;
+              float rad = 0.54 + 0.13 * sin(uTime * 2.1 + fk * 1.8 + uSeed);
+              vec2 ep = vec2(cos(ang), sin(ang)) * rad;
+              float d2 = dot(p - ep, p - ep);
+              embers += exp(-d2 * 130.0) * (0.65 + 0.35 * sin(uTime * 4.8 + fk * 2.3 + uSeed));
+            }
+            float rimFade = smoothstep(1.0, 0.18, r);
+            float alpha = clamp((corePool + runeRing + embers * 0.72) * rimFade * flick * uOpacity, 0.0, 0.90);
+            if (alpha <= 0.006) discard;
+            vec3 crimson = vec3(0.94, 0.22, 0.14);
+            vec3 molten  = vec3(1.00, 0.54, 0.16);
+            vec3 spark   = vec3(1.00, 0.86, 0.42);
+            vec3 col = mix(crimson, molten, clamp(uNightK * 0.35 + runeRing * 0.6 + uThreat * 0.25, 0.0, 1.0));
+            col = mix(col, spark, clamp(embers * 0.75, 0.0, 1.0));
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
+      });
+      const dreadLantern = new THREE.Mesh(this._sparkleDiscGeo, dreadMat);
+      dreadLantern.position.y = 0.005;
+      dreadLantern.scale.setScalar(2.28);
+      dreadLantern.renderOrder = 3;
+      dreadLantern.castShadow = false;
+      dreadLantern.receiveShadow = false;
+      dreadLantern.visible = false;
+
+      grp.add(dreadLantern, inner, outer);
       grp.visible = false;
       this.scene.add(grp);
-      this._enemyThreatRings.push({ grp, inner, innerMat, outer, outerMat, threat: false });
+      this._enemyThreatRings.push({ grp, inner, innerMat, outer, outerMat, dreadLantern, dreadMat, threat: false });
     }
   }
 
@@ -9863,6 +9971,7 @@ export class WorldMap {
       uniforms: {
         uTex: { value: makeSoftParticleTexture() }, // 复用共享柔光粒子贴图，零显存新增
         uPixelRatio: { value: Math.min(typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1, 2) },
+        uTint: { value: new THREE.Color(0xffffff) },
       },
       vertexShader: /* glsl */`
         attribute float aSize;
@@ -9881,6 +9990,7 @@ export class WorldMap {
       `,
       fragmentShader: /* glsl */`
         uniform sampler2D uTex;
+        uniform vec3 uTint;
         varying vec3 vColor;
         varying float vAlpha;
         void main() {
@@ -9894,7 +10004,7 @@ export class WorldMap {
           float soft = smoothstep(0.25, 0.015, r2);
           float a = texA * soft * vAlpha;
           if (a <= 0.003) discard;
-          gl_FragColor = vec4(vColor, a);
+          gl_FragColor = vec4(vColor * uTint, a);
         }
       `,
     });
@@ -13443,6 +13553,9 @@ export class WorldMap {
     this._lighthouseWaterSync = null;
     this._sanctuaryAuraSync = null;
     this._portalAuraCount = 0;
+    this._warlordAuraSync = null;
+    this._valleyMistSync = null;
+    this._valleyMistAlphaScale = 1.0;
     this._horizonSeaStacks = null;
     this._seaStackFoamMat = null;
     this._seaStackMistMat = null;
@@ -16713,7 +16826,8 @@ export class WorldMap {
       const sArr = sizeAttr.array;
       const aArr = alphaAttr.array;
       const meta = this._mountainMistPoints.userData.meta;
-      const nightDim = 1.0 - nightAmt * 0.28;
+      const mistScale = this._valleyMistAlphaScale ?? (1.0 - nightAmt * 0.28);
+      let mistVisCnt = 0;
       for (let mi = 0; mi < meta.length; mi++) {
         const m = meta[mi];
         const expl = this.showcaseMode || !this.explored || !!(this.explored[m.tx]?.[m.ty]);
@@ -16723,14 +16837,16 @@ export class WorldMap {
           aArr[mi] = 0;
           continue;
         }
+        mistVisCnt++;
         const ang = this.time * m.speed + m.phase;
         pArr[i3] = m.cx + Math.cos(ang) * m.rx;
         pArr[i3 + 1] = clamp(m.cy + Math.sin(ang * 0.72 + m.phase) * 0.24, 2.40, 4.20);
         pArr[i3 + 2] = m.cz + Math.sin(ang) * m.rz;
         const breathe = 0.76 + 0.24 * Math.sin(this.time * 0.48 + m.phase * 1.3);
         sArr[mi] = m.baseSize * (0.92 + 0.14 * breathe);
-        aArr[mi] = m.maxAlpha * breathe * nightDim;
+        aArr[mi] = clamp(m.maxAlpha * breathe * mistScale, 0, 0.42);
       }
+      if (this._valleyMistSync) this._valleyMistSync.mistActiveCount = mistVisCnt;
       posAttr.needsUpdate = true;
       sizeAttr.needsUpdate = true;
       alphaAttr.needsUpdate = true;
@@ -17342,8 +17458,12 @@ export class WorldMap {
         this._sleepLanternRings[sSlot].mesh.visible = false;
       }
     }
-    // Wave 22：敌方领主脚下赤琥珀威胁共鸣光环（可见出雾且距任意我方英雄或城堡 <= 8 格时爆发脉动赤琥珀警戒波，零每帧分配）
+    // Wave 22/63：敌方领主脚下赤琥珀威胁共鸣光环 + 黄昏/午夜赤烬战旗灯笼地光晕（严守迷雾/可见门控，零每帧分配，+0/+0 GPU）
     this._enemyThreatCount = 0;
+    const wlDuskGlow = this._duskGlow ?? 0;
+    const wlNightK = clamp(((this.stars?.material?.opacity ?? 0) * 1.45), 0, 1);
+    const wlPhase = wlNightK > 0.55 ? 'night' : (wlDuskGlow > 0.03 ? 'dusk' : 'noon');
+    let wlVisibleCount = 0, wlActiveLanterns = 0, wlLastOp = 0, wlFogLeaks = 0;
     if (this._enemyThreatRings && this._enemyThreatRings.length) {
       const ehs = this.enemyHeroes || _EMPTY_ARR;
       let pHeroes = _EMPTY_ARR;
@@ -17356,11 +17476,18 @@ export class WorldMap {
       for (let ri = 0; ri < this._enemyThreatRings.length; ri++) {
         const slot = this._enemyThreatRings[ri];
         const eh = ehs[ri];
-        if (!eh || !eh.mesh || !eh.mesh.visible || this.showcaseMode) {
+        const ehExpl = !!(eh && (!this.explored || (this.explored[eh.x] && this.explored[eh.x][eh.y])));
+        const ehVis  = !!(eh && (!this.visible  || (this.visible[eh.x]  && this.visible[eh.x][eh.y])));
+        if (!eh || !eh.mesh || !eh.mesh.visible || !ehExpl || !ehVis || this.showcaseMode) {
           slot.grp.visible = false;
+          if (slot.dreadLantern) {
+            slot.dreadLantern.visible = false;
+            slot.dreadMat.uniforms.uOpacity.value = 0;
+          }
           slot.threat = false;
           continue;
         }
+        wlVisibleCount++;
         slot.grp.visible = true;
         const ehGroundY = eh.mesh.userData.groundY ?? eh.mesh.position.y;
         slot.grp.position.set(eh.mesh.position.x, ehGroundY + 0.075, eh.mesh.position.z);
@@ -17390,6 +17517,24 @@ export class WorldMap {
         slot.threat = isThreat;
         slot.imminent = isImminent;
         slot.prox = +prox.toFixed(3);
+        if (slot.dreadLantern && slot.dreadMat) {
+          const showDread = wlDuskGlow > 0.03;
+          slot.dreadLantern.visible = showDread;
+          if (showDread) {
+            const dreadOp = clamp(wlDuskGlow * (0.64 + wlNightK * 0.28 + prox * 0.10), 0, 0.94);
+            const u = slot.dreadMat.uniforms;
+            u.uTime.value = this.time;
+            u.uOpacity.value = dreadOp;
+            u.uNightK.value = wlNightK;
+            u.uThreat.value = prox;
+            slot.dreadLantern.scale.setScalar(2.26 + prox * 0.28 + wlNightK * 0.12);
+            wlActiveLanterns++;
+            wlLastOp = dreadOp;
+            if (!ehExpl || !ehVis) wlFogLeaks++;
+          } else {
+            slot.dreadMat.uniforms.uOpacity.value = 0;
+          }
+        }
         if (isThreat) {
           this._enemyThreatCount++;
           if (isImminent) this._proximateTensionCount++;
@@ -17420,6 +17565,15 @@ export class WorldMap {
         }
       }
     }
+    if (!this._warlordAuraSync) {
+      this._warlordAuraSync = { totalWarlords: 0, visibleCount: 0, activeLanterns: 0, phase: 'noon', opacity: 0, fogLeaks: 0 };
+    }
+    this._warlordAuraSync.totalWarlords = (this.enemyHeroes || _EMPTY_ARR).length;
+    this._warlordAuraSync.visibleCount = wlVisibleCount;
+    this._warlordAuraSync.activeLanterns = wlActiveLanterns;
+    this._warlordAuraSync.phase = wlPhase;
+    this._warlordAuraSync.opacity = +wlLastOp.toFixed(3);
+    this._warlordAuraSync.fogLeaks = wlFogLeaks;
     this._syncLighthouseBeams();
   }
 }
