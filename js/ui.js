@@ -24,6 +24,7 @@ import {
   formationName, formationDesc, enemyNameLabel, campaignChapterTitle,
   battleTerrainLabel, battleSetTagLabel, catapultModeEn,
   battleQuoteLabel, localizeRuntimeText,
+  skirmishThemeLabel, skirmishPresetLabel,
 } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, loadCampaign, resetCampaign } from './campaign.js';
 import { loadArenaRecord, getArenaWave, loadArenaRun, SKIRMISH_PRESETS, SKIRMISH_THEMES, getDailyArenaModifier } from './arena.js';
@@ -307,6 +308,7 @@ export class UI {
     for (const [k, on] of Object.entries(b)) {
       if (on && TOWN_BUILDINGS[k]?.incomeGold) bGold += TOWN_BUILDINGS[k].incomeGold;
     }
+    const grailGold = b.grail_shrine ? (TOWN_BUILDINGS.grail_shrine?.incomeGold || 2000) : 0;
     const heroes = state.heroes && state.heroes.length ? state.heroes : [state.hero];
     let estatesGold = 0, artGold = 0, heroSpecGold = 0, bonusMat = 0;
     for (const h of heroes) {
@@ -330,7 +332,7 @@ export class UI {
     const ore = minesOre + bonusMat + weekMat;
     return {
       gold, wood, ore,
-      breakdown: { base: DIFF.castleIncome, bGold, castleCapGold, minesGold, estatesGold, artGold, heroSpecGold, weekMult, minesWood, minesOre, bonusMat, weekMat },
+      breakdown: { base: DIFF.castleIncome, bGold, grailGold, castleCapGold, minesGold, estatesGold, artGold, heroSpecGold, weekMult, minesWood, minesOre, bonusMat, weekMat },
     };
   }
 
@@ -1814,9 +1816,16 @@ export class UI {
       if (!cam) return;
       const p = projectToScreen(v3, cam, {});
       if (p.behind) return;
+      const rawTxt = String(text ?? '');
+      const dispTxt = getLang() === 'en' ? localizeRuntimeText(rawTxt) : rawTxt;
       const d = document.createElement('div');
-      d.className = 'floater ' + cls;
-      d.textContent = text;
+      const extraCls = [];
+      if (/幸运|LUCKY/i.test(rawTxt)) extraCls.push('is-lucky');
+      if (/裁决|SMITE/i.test(rawTxt)) extraCls.push('is-smite');
+      if (/士气|MORALE/i.test(rawTxt)) extraCls.push('is-morale');
+      if (/复活|REVIVE/i.test(rawTxt)) extraCls.push('is-revive');
+      d.className = ['floater', cls, ...extraCls].filter(Boolean).join(' ');
+      d.textContent = dispTxt;
       const jitterX = (cls === 'kill' || cls === 'crit' || cls === 'holy') ? ((Math.random() - 0.5) * 18) : ((Math.random() - 0.5) * 10);
       d.style.left = (p.x + jitterX).toFixed(1) + 'px';
       d.style.top = p.y.toFixed(1) + 'px';
@@ -3419,7 +3428,7 @@ export class UI {
     const bList = Object.entries(state.buildings || {}).filter(([, v]) => v).map(([k]) => buildingName(k, TOWN_BUILDINGS[k]?.name || k));
     const chronicle = (state.chronicle || []).slice().reverse();
     const chronHtml = chronicle.length
-      ? `<div class="chronicle-list">${chronicle.slice(0, 20).map(c => `<div class="chronicle-item"><b>${en ? `Day ${c.day}` : `第${c.day}天`}</b>${c.text}</div>`).join('')}</div>`
+      ? `<div class="chronicle-list">${chronicle.slice(0, 20).map(c => `<div class="chronicle-item"><b>${en ? `Day ${c.day}` : `第${c.day}天`}</b>${en ? localizeRuntimeText(c.text) : c.text}</div>`).join('')}</div>`
       : `<div style="font-size:12px;color:var(--text-dim);margin-top:4px">${en ? 'Your chronicle has just begun — await legendary deeds…' : '征程刚刚启幕，静候史诗书写…'}</div>`;
     const seedStr = world?.mapSeed ? String(world.mapSeed) : '';
     const seedBadge = seedStr
@@ -3440,22 +3449,52 @@ export class UI {
       ? `(G:${state.mines.gold}·W:${state.mines.sawmill}·O:${state.mines.ore})`
       : `(金${state.mines.gold}·木${state.mines.sawmill}·矿${state.mines.ore})`;
 
+    const bd = inc.breakdown || {};
+    const castleCoreGold = (bd.base || 0) + Math.max(0, (bd.bGold || 0) - (bd.grailGold || 0)) + (bd.castleCapGold || 0);
+    const extraHeroGold = (bd.estatesGold || 0) + (bd.heroSpecGold || 0) + (bd.artGold || 0);
+    const goldSrcParts = [
+      castleCoreGold > 0 && { cls: 'is-castle', txt: `${i18nT('kw.src.castle', '城堡')} +${castleCoreGold}` },
+      (bd.minesGold || 0) > 0 && { cls: 'is-mine', txt: `${i18nT('kw.src.mines', '矿脉')} +${bd.minesGold}` },
+      (bd.grailGold || 0) > 0 && { cls: 'is-grail', txt: `${i18nT('kw.src.grail', '圣杯')} +${bd.grailGold}` },
+      extraHeroGold > 0 && { cls: 'is-estate', txt: `${i18nT('kw.src.estates', '理财/专长')} +${extraHeroGold}` },
+      (bd.weekMult && bd.weekMult !== 1) && { cls: 'is-week', txt: `${i18nT('kw.src.week', '周天象')} ×${bd.weekMult}` },
+    ].filter(Boolean);
+    const woodSrcParts = [
+      (bd.minesWood || 0) > 0 && { cls: 'is-mine', txt: `${i18nT('kw.src.mines', '矿脉')} +${bd.minesWood}` },
+      (bd.bonusMat || 0) > 0 && { cls: 'is-estate', txt: `${i18nT('kw.src.estates', '理财/专长')} +${bd.bonusMat}` },
+      (bd.weekMat || 0) > 0 && { cls: 'is-week', txt: `${i18nT('kw.src.week', '周天象')} +${bd.weekMat}` },
+    ].filter(Boolean);
+    const oreSrcParts = [
+      (bd.minesOre || 0) > 0 && { cls: 'is-mine', txt: `${i18nT('kw.src.mines', '矿脉')} +${bd.minesOre}` },
+      (bd.bonusMat || 0) > 0 && { cls: 'is-estate', txt: `${i18nT('kw.src.estates', '理财/专长')} +${bd.bonusMat}` },
+      (bd.weekMat || 0) > 0 && { cls: 'is-week', txt: `${i18nT('kw.src.week', '周天象')} +${bd.weekMat}` },
+    ].filter(Boolean);
+    const renderSrcRow = (parts) => parts.length
+      ? `<div class="kw-res-src">${parts.map(p => `<span class="kw-src-chip ${p.cls}">${p.txt}</span>`).join('')}</div>`
+      : `<div class="kw-res-src"><span class="kw-src-chip">${i18nT('kw.src.mines', '矿脉')} +0</span></div>`;
+    const goldTitle = goldSrcParts.map(p => p.txt).join(' · ') || `${i18nT('kw.src.castle', '城堡')} +${inc.gold}`;
+    const woodTitle = woodSrcParts.map(p => p.txt).join(' · ') || `${i18nT('kw.src.mines', '矿脉')} +0`;
+    const oreTitle = oreSrcParts.map(p => p.txt).join(' · ') || `${i18nT('kw.src.mines', '矿脉')} +0`;
+
     const resLedgerHtml = `
       <div class="kw-res-grid" id="kw-res-ledger">
-        <div class="kw-res-tile is-gold">
+        <div class="kw-res-tile is-gold" title="${goldTitle}">
           <div class="kw-res-top"><span class="kw-jewel">${icon('gold', 20)}</span><span class="kw-res-lbl">${i18nT('res.gold', '金币')}</span></div>
           <div class="kw-res-stock">${state.res.gold}</div>
           <div class="kw-res-proj"><span class="kw-day">+${inc.gold}${daySuffix}</span><span class="kw-wk">+${inc.gold * 7}${wkSuffix}</span></div>
+          ${renderSrcRow(goldSrcParts)}
         </div>
-        <div class="kw-res-tile is-wood">
+        <div class="kw-res-tile is-wood" title="${woodTitle}">
           <div class="kw-res-top"><span class="kw-jewel">${icon('wood', 20)}</span><span class="kw-res-lbl">${i18nT('res.wood', '木材')}</span></div>
           <div class="kw-res-stock">${state.res.wood}</div>
           <div class="kw-res-proj"><span class="kw-day">+${inc.wood}${daySuffix}</span><span class="kw-wk">+${inc.wood * 7}${wkSuffix}</span></div>
+          ${renderSrcRow(woodSrcParts)}
         </div>
-        <div class="kw-res-tile is-ore">
+        <div class="kw-res-tile is-ore" title="${oreTitle}">
           <div class="kw-res-top"><span class="kw-jewel">${icon('ore', 20)}</span><span class="kw-res-lbl">${i18nT('res.ore', '矿石')}</span></div>
           <div class="kw-res-stock">${state.res.ore}</div>
           <div class="kw-res-proj"><span class="kw-day">+${inc.ore}${daySuffix}</span><span class="kw-wk">+${inc.ore * 7}${wkSuffix}</span></div>
+          ${renderSrcRow(oreSrcParts)}
         </div>
       </div>
       <div class="kw-territory-strip">
@@ -3559,22 +3598,29 @@ export class UI {
                <div class="stat-box"><span>${en ? 'Wild Monsters' : '野外魔物'}</span><b>${monstersLeft}${en ? '' : ' 处'}</b></div>
                <div class="stat-box"><span>${en ? 'Obelisks' : '方尖碑进度'}</span><b style="color:#fde047">${state.obelisksVisited || 0}/${state.obeliskTotal || 3}</b></div>
              </div>
-             ${state.weekEvent ? `<div class="barracks done" style="margin-top:10px;margin-bottom:0"><span>✦ ${en ? 'Weekly Astrology' : '当前周天象'}${en ? ': ' : '：'}${state.weekEvent.name} — ${state.weekEvent.desc}</span></div>` : ''}
+             ${state.weekEvent ? `<div class="barracks done" style="margin-top:10px;margin-bottom:0"><span>✦ ${en ? 'Weekly Astrology' : '当前周天象'}${en ? ': ' : '：'}${weekEventName(state.weekEvent)} — ${weekEventDesc(state.weekEvent)}</span></div>` : ''}
              ${(() => {
                const mw = world?.type?.length || 36, mh = world?.type?.[0]?.length || 36;
                const discSet = new Set(state.discoveredRegions || ['royal_heartland']);
-               const regTags = [[0.24, 0.78], [0.50, 0.50], [0.24, 0.24], [0.76, 0.24], [0.76, 0.76]].map(([fx, fy]) => {
-                 const rg = getRegionAt(Math.floor(fx * mw), Math.floor(fy * mh), state.scenario, mw, mh);
+               const regSpots = [[0.24, 0.78], [0.50, 0.50], [0.24, 0.24], [0.76, 0.24], [0.76, 0.76]];
+               const regTags = regSpots.map(([fx, fy]) => {
+                 const rx = Math.floor(fx * mw), ry = Math.floor(fy * mh);
+                 const rg = getRegionAt(rx, ry, state.scenario, mw, mh);
                  const ok = discSet.has(rg.id);
-                 return `<span style="font-size:10.5px;padding:1px 6px;border-radius:4px;border:1px solid ${ok ? 'rgba(74,222,128,.45)' : 'rgba(148,163,184,.22)'};background:${ok ? 'rgba(34,197,94,.14)' : 'rgba(15,23,42,.45)'};color:${ok ? '#86efac' : 'var(--text-dim)'}">${ok ? `✔ ${rg.name}` : (en ? '◇ Unexplored' : '◇ 未探明')}</span>`;
+                 if (ok) {
+                   return `<button type="button" class="kw-reg-pill is-discovered" data-kw-region="${rg.id}" data-kw-tx="${rx}" data-kw-ty="${ry}" title="${i18nT('kw.regionJumpHint', '点击镜头飞跃至此疆域')}">✔ ${rg.name} <span class="kw-reg-go">🧭</span></button>`;
+                 }
+                 return `<span class="kw-reg-pill is-fog" data-kw-region="${rg.id}" title="${i18nT('kw.regionFogHint', '尚未探明，派遣英雄探索对应方位解锁')}">◇ ${i18nT('kw.unexplored', '未探明')}</span>`;
                }).join('');
+               const regPct = Math.min(100, Math.round((discSet.size / 5) * 100));
                const muts = (state.mutators || []).map(mk => i18nT('mut.' + mk, MUTATORS[mk]?.name || mk)).filter(Boolean);
-               const mutLine = muts.length ? `<div style="margin-top:5px;font-size:11px;color:#fbbf24">✦ ${en ? 'Challenge Mutators: ' : '挑战词条：'}${muts.join(' · ')}</div>` : '';
+               const mutLine = muts.length ? `<div style="margin-top:6px;font-size:11px;color:#fbbf24">✦ ${en ? 'Challenge Mutators: ' : '挑战词条：'}${muts.join(' · ')}</div>` : '';
                const stashLen = (state.relicStash || []).length;
                const stashLine = stashLen ? `<div style="margin-top:4px;font-size:11px;color:#c084fc">🎒 ${en ? `Shared Kingdom Relic Stash: <b>${stashLen}</b>` : `王国共享行囊待配宝物：<b>${stashLen}</b> 件`}</div>` : '';
-               return `<div style="margin-top:10px;padding:7px 9px;border-radius:6px;background:rgba(16,12,8,.55);border:1px solid rgba(118,92,41,.35)">
-                 <div style="font-size:11.5px;color:var(--gold);font-weight:700;margin-bottom:5px">🗺 ${en ? 'Five Realms Explored' : '大陆五大疆域探索'} (${discSet.size}/5)</div>
-                 <div style="display:flex;gap:4px;flex-wrap:wrap">${regTags}</div>
+               return `<div id="kw-region-mastery-strip" class="kw-region-mastery">
+                 <div class="kw-reg-head"><span>🗺 ${i18nT('kw.regionsTitle', '大陆五大疆域探索')}</span><span class="kw-reg-cnt">${discSet.size}/5</span></div>
+                 <div class="kw-reg-bar"><span class="kw-reg-bar-fill" style="width:${regPct}%"></span></div>
+                 <div class="kw-reg-pills">${regTags}</div>
                  ${mutLine}${stashLine}
                </div>`;
              })()}
@@ -3590,6 +3636,14 @@ export class UI {
           const hi = Number(el.dataset.kHero);
           this.closeModal();
           onSelectHero?.(hi);
+        };
+      });
+      this.els.modalBox.querySelectorAll('[data-kw-region][data-kw-tx]').forEach(btn => {
+        btn.onclick = () => {
+          const tx = Number(btn.dataset.kwTx);
+          const ty = Number(btn.dataset.kwTy);
+          this.closeModal();
+          this.h.onGlideToTile?.(tx, ty);
         };
       });
       if (csBtn && seedStr) csBtn.onclick = () => {
@@ -6324,56 +6378,57 @@ export class UI {
       `<option value="${k}" ${k === cur ? 'selected' : ''}>${unitName(k, u.name)} (${getLang() === 'en' ? `HP ${u.hp}/ATK ${u.atk}` : `血${u.hp}/攻${u.atk}`})</option>`
     ).join('');
     const render = () => {
+      const enSk = getLang() === 'en';
       const p = SKIRMISH_PRESETS.find(x => x.id === presetId) || SKIRMISH_PRESETS[0];
       const presetCards = SKIRMISH_PRESETS.map(pr => {
         const active = !customTitle && pr.id === p.id;
+        const pl = skirmishPresetLabel(pr);
         return `<div class="card sk-preset-card ${active ? 'card-built is-active' : ''}" data-sk-preset="${pr.id}">
           <div class="sk-preset-head">
             <span class="sk-preset-orb">${icon(pr.icon || 'sword', 16)}</span>
             <div class="sk-preset-meta">
-              <div class="sk-preset-title">${pr.title}</div>
-              <span class="sk-preset-badge">${pr.badge}</span>
+              <div class="sk-preset-title">${pl.title}</div>
+              <span class="sk-preset-badge">${pl.badge}</span>
             </div>
             ${active ? '<span class="sk-preset-check">✔</span>' : ''}
           </div>
-          <div class="card-stats sk-preset-desc">${pr.desc}</div>
+          <div class="card-stats sk-preset-desc">${pl.desc}</div>
         </div>`;
       }).join('');
       const themePills = SKIRMISH_THEMES.map(tm =>
-        `<button type="button" class="wm-pill ${theme === tm.id ? 'active' : ''}" data-sk-theme="${tm.id}">${tm.name}</button>`
+        `<button type="button" class="wm-pill ${theme === tm.id ? 'active' : ''}" data-sk-theme="${tm.id}">${skirmishThemeLabel(tm)}</button>`
       ).join('');
       const clsPills = Object.values(HERO_CLASSES).map(hc =>
-        `<button type="button" class="wm-pill ${classId === hc.id ? 'active' : ''}" data-sk-cls="${hc.id}">${heroPortrait(hc.id, 15)} ${hc.name.split(' · ')[0]}</button>`
+        `<button type="button" class="wm-pill ${classId === hc.id ? 'active' : ''}" data-sk-cls="${hc.id}">${heroPortrait(hc.id, 15)} ${heroShortName(hc)}</button>`
       ).join('');
       const scalePills = [
-        { v: 0.75, lbl: '硬核 75%' },
-        { v: 1,    lbl: '标准 100%' },
-        { v: 1.25, lbl: '精锐 125%' },
+        { v: 0.75, lbl: i18nT('sk.scale.75', '硬核 75%') },
+        { v: 1,    lbl: i18nT('sk.scale.100', '标准 100%') },
+        { v: 1.25, lbl: i18nT('sk.scale.125', '精锐 125%') },
       ].map(sc => `<button type="button" class="wm-pill ${scale === sc.v ? 'active' : ''}" data-sk-scale="${sc.v}">${sc.lbl}</button>`).join('');
       const wmPills = [
-        ['ballista', '🏹 弩车'],
-        ['tent', '✚ 帐篷'],
-        ['ammo_cart', '📦 弹药车'],
+        ['ballista', i18nT('sk.wm.ballista', '🏹 弩车')],
+        ['tent', i18nT('sk.wm.tent', '✚ 帐篷')],
+        ['ammo_cart', i18nT('sk.wm.ammo', '📦 弹药车')],
       ].map(([k, lbl]) => `<button type="button" class="wm-pill ${wmState[k] ? 'active' : ''}" data-sk-wm="${k}">${lbl}</button>`).join('')
-        + `<button type="button" id="btn-sk-spec" class="wm-pill ${spectator ? 'active' : ''}" title="开启后双方均由战术 AI 自动决战（适合观赏天使大战黑龙等史诗对决，战中可随时按 A 接管）">${getLang() === 'en' ? '🤖 AI Spectator' : '🤖 AI观战'}</button>`;
+        + `<button type="button" id="btn-sk-spec" class="wm-pill ${spectator ? 'active' : ''}" title="${i18nT('sk.specTip', '开启后双方均由战术 AI 自动决战（战中可随时按 A 接管）')}">${enSk ? '🤖 AI Spectator' : '🤖 AI观战'}</button>`;
       const renderTroopRow = (a, idx, side, canDel) => {
         const stp = stepOf(a.type);
         const u = UNITS[a.type] || { name: a.type, hp: 10, atk: 2, def: 2, spd: 4 };
         const isEnemy = side === 'e';
-        const enSk = getLang() === 'en';
         const statSub = enSk
           ? `HP ${u.hp} · ATK ${u.atk} · SPD ${u.spd}`
           : `血${u.hp} · 攻${u.atk} · 速${u.spd}`;
         return `<div class="sk-troop-row ${isEnemy ? 'is-enemy' : 'is-ally'}">
-          <span class="sk-unit-crest">${unitBadge(a.type, 22)}</span>
+          <span class="sk-unit-crest">${unitBadge(a.type, 18)}</span>
           <div class="sk-troop-info">
             <span class="sk-u-title">${unitName(a.type, u.name)}<b class="sk-u-cnt">${a.count}</b></span>
             <span class="sk-u-sub">${statSub}</span>
           </div>
           <div class="sk-troop-ctrl">
-            <button type="button" class="sk-adj-btn" data-sk-adj="${side}:${idx}:${-stp}" title="减少数量">−</button>
-            <button type="button" class="sk-adj-btn is-plus" data-sk-adj="${side}:${idx}:${stp}" title="增加数量">+</button>
-            ${canDel ? `<button type="button" class="sk-del-btn" data-sk-del="${side}:${idx}" title="移出编队">×</button>` : ''}
+            <button type="button" class="sk-adj-btn" data-sk-adj="${side}:${idx}:${-stp}" title="${enSk ? 'Decrease count' : '减少数量'}">−</button>
+            <button type="button" class="sk-adj-btn is-plus" data-sk-adj="${side}:${idx}:${stp}" title="${enSk ? 'Increase count' : '增加数量'}">+</button>
+            ${canDel ? `<button type="button" class="sk-del-btn" data-sk-del="${side}:${idx}" title="${enSk ? 'Remove squad' : '移出编队'}">×</button>` : ''}
           </div>
         </div>`;
       };
@@ -6383,12 +6438,19 @@ export class UI {
       const totPow = Math.max(1, pPow + ePow);
       const pPct = Math.max(6, Math.min(94, Math.round((pPow / totPow) * 100)));
       const ePct = 100 - pPct;
-      const artNames = (p.artifacts || []).map(k => ARTIFACTS_FULL[k]?.name || k).join('、');
+      const balTone = Math.abs(pPct - 50) <= 6 ? 'even' : (pPct > 50 ? 'ally' : 'enemy');
+      const balLabel = i18nT('sk.bal.' + balTone, balTone === 'even' ? '势均力敌' : (balTone === 'ally' ? '我军占优' : '敌军占优'));
+      const artNames = (p.artifacts || []).map(k => artifactName(k, ARTIFACTS_FULL[k]?.name || k)).join(enSk ? ', ' : '、');
+      const foeTitle = p.enemyHero?.name ? enemyNameLabel(p.enemyHero.name, i18nT('sk.wildLegion', '野外军团')) : i18nT('sk.wildLegion', '野外军团');
+      const metaLine = enSk
+        ? `Hero Lv.${p.heroLevel} · Mage Guild T${p.mageTier} · Relics: <b style="color:#c084fc">${artNames || 'None'}</b> (All 16 units customizable!)`
+        : `英雄 Lv.${p.heroLevel} · 魔法塔 ${p.mageTier} 阶 · 神器：<b style="color:#c084fc">${artNames || '无'}</b>（支持全 16 兵种自由增编/裁撤与数量微调！）`;
       const addBar = (side, arr, curSel) => arr.length >= 6
-        ? `<div style="font-size:10.5px;color:var(--text-dim);margin-top:5px">已满 6 编队（点击 × 可腾出编制）</div>`
-        : `<div style="display:flex;gap:4px;margin-top:6px;align-items:center">
+        ? `<div style="font-size:10.5px;color:var(--text-dim);margin-top:5px">${i18nT('sk.addFull', '已满 6 编队（点击 × 可腾出编制）')}</div>`
+        : `<div style="display:flex;gap:5px;margin-top:6px;align-items:center">
+            <span id="sk-pick-med-${side}" class="sk-picker-medallion ${side === 'e' ? 'is-enemy' : 'is-ally'}">${unitBadge(curSel, 18)}</span>
             <select id="sk-add-sel-${side}" style="flex:1;min-width:0;padding:4px 6px;border-radius:5px;border:1px solid rgba(182,146,74,.4);background:rgba(12,9,6,.85);color:var(--text-hi);font-size:11px">${allUnitOpts(curSel)}</select>
-            <button type="button" id="btn-sk-add-${side}" class="btn-gold btn-sm" style="padding:4px 8px;font-size:11px">${getLang() === 'en' ? '+ Add' : '+ 增编'}</button>
+            <button type="button" id="btn-sk-add-${side}" class="btn-gold btn-sm" style="padding:4px 8px;font-size:11px">${enSk ? '+ Add' : '+ 增编'}</button>
           </div>`;
 
       this.openModal(
@@ -6404,15 +6466,21 @@ export class UI {
              <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"><span style="font-size:11.5px;color:var(--gold)">${i18nT('sk.wm', '战争器械：')}</span>${wmPills}</div>
            </div>
            <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:8px">
-             ✨ ${customTitle ? `<b style="color:#4ade80">🎲 ${customTitle}</b> · ` : ''}英雄 Lv.${p.heroLevel} · 魔法塔 ${p.mageTier} 阶 · 神器：<b style="color:#c084fc">${artNames || '无'}</b>（支持全 16 兵种自由增编/裁撤与数量微调！）
+             ✨ ${customTitle ? `<b style="color:#4ade80">🎲 ${customTitle}</b> · ` : ''}${metaLine}
            </div>
-           <div id="sk-power-bar" class="sk-power-balance" title="${i18nT('sk.powerBalance', '双方实时战力天平')}">
-             <span class="sk-pb-lbl is-ally">🛡 ${pPct}% <small>(${pPow})</small></span>
-             <div class="sk-pb-track">
-               <div class="sk-pb-fill-ally" style="width:${pPct}%"></div>
-               <div class="sk-pb-clash" style="left:${pPct}%"></div>
+           <div id="sk-power-bar" class="sk-power-balance" data-ally-pct="${pPct}" data-enemy-pct="${ePct}" title="${i18nT('sk.powerBalance', '双方实时战力天平')}">
+             <div class="sk-pb-top">
+               <span>⚖ ${i18nT('sk.powerBalance', '双方实时战力天平')}</span>
+               <span class="sk-pb-verdict is-${balTone}">${balLabel}</span>
              </div>
-             <span class="sk-pb-lbl is-enemy"><small>(${ePow})</small> ${ePct}% ☠</span>
+             <div class="sk-pb-row">
+               <span class="sk-pb-lbl is-ally">🛡 ${pPct}% <small>(${pPow})</small></span>
+               <div class="sk-pb-track">
+                 <div class="sk-pb-fill-ally" style="width:${pPct}%"></div>
+                 <div class="sk-pb-clash" style="left:${pPct}%"></div>
+               </div>
+               <span class="sk-pb-lbl is-enemy"><small>(${ePow})</small> ${ePct}% ☠</span>
+             </div>
            </div>
            <div class="sk-armies-grid">
              <div class="sk-army-panel sk-ally-panel">
@@ -6421,7 +6489,7 @@ export class UI {
                ${addBar('p', pArmy, selUnitP)}
              </div>
              <div class="sk-army-panel sk-enemy-panel">
-               <div class="sk-army-head is-enemy"><span>${i18nT('sk.foe', '☠ 敌方军团')} (${eArmy.length}/6 · ${p.enemyHero?.name || '野外军团'})</span><span>${i18nT('sk.power', '战力')} <b>${ePow}</b></span></div>
+               <div class="sk-army-head is-enemy"><span>${i18nT('sk.foe', '☠ 敌方军团')} (${eArmy.length}/6 · ${foeTitle})</span><span>${i18nT('sk.power', '战力')} <b>${ePow}</b></span></div>
                <div class="sk-troop-list">${foeRows}</div>
                ${addBar('e', eArmy, selUnitE)}
              </div>
@@ -6430,14 +6498,14 @@ export class UI {
          <div class="modal-btns">
            ${onBack ? `<button id="btn-sk-back" class="btn-gold">${i18nT('skirmish.back', '返回试炼塔')}</button>` : ''}
            <button id="btn-sk-rand" class="btn-gold" type="button">${i18nT('skirmish.rand', '🎲 随机史诗对局')}</button>
-           <button id="btn-sk-share" class="btn-gold btn-sm" type="button" title="复制当前双方部队与地形配置码分享给好友挑战">${i18nT('sk.share', '📋 分享码')}</button>
-           <button id="btn-sk-import" class="btn-gold btn-sm" type="button" title="粘贴好友分享的 SK1 演武码一键载入同款对局">${i18nT('sk.import', '📥 导入')}</button>
+           <button id="btn-sk-share" class="btn-gold btn-sm" type="button" title="${enSk ? 'Copy SK1 skirmish code to share with friends' : '复制当前双方部队与地形配置码分享给好友挑战'}">${i18nT('sk.share', '📋 分享码')}</button>
+           <button id="btn-sk-import" class="btn-gold btn-sm" type="button" title="${enSk ? 'Paste an SK1 skirmish code to load a match' : '粘贴好友分享的 SK1 演武码一键载入同款对局'}">${i18nT('sk.import', '📥 导入')}</button>
            <button id="btn-skirmish-go" class="btn-gold btn-primary">${i18nT('skirmish.go', '⚔ 立即开战')}</button>
            <button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button>
          </div>
          <div id="sk-import-row" class="hidden" style="display:flex;gap:6px;margin-top:8px;align-items:center">
-           <input id="sk-import-input" type="text" placeholder="粘贴 SK1:... 演武分享码" style="flex:1;padding:5px 8px;border-radius:6px;border:1px solid var(--gold-dark);background:rgba(12,9,6,.85);color:var(--text-hi);font-size:12px" />
-           <button id="btn-sk-import-apply" class="btn-gold btn-sm btn-primary" type="button">载入对局</button>
+           <input id="sk-import-input" type="text" placeholder="${i18nT('sk.importPh', '粘贴 SK1:... 演武分享码')}" style="flex:1;padding:5px 8px;border-radius:6px;border:1px solid var(--gold-dark);background:rgba(12,9,6,.85);color:var(--text-hi);font-size:12px" />
+           <button id="btn-sk-import-apply" class="btn-gold btn-sm btn-primary" type="button">${i18nT('sk.importApply', '载入对局')}</button>
          </div>`
       );
       this.els.modalBox.querySelectorAll('[data-sk-preset]').forEach(el => {
@@ -6493,7 +6561,11 @@ export class UI {
       const wireAdd = (side, arr, setSel) => {
         const sel = $(`sk-add-sel-${side}`);
         const btn = $(`btn-sk-add-${side}`);
-        if (sel) sel.onchange = () => setSel(sel.value);
+        const med = $(`sk-pick-med-${side}`);
+        if (sel) sel.onchange = () => {
+          setSel(sel.value);
+          if (med) med.innerHTML = unitBadge(sel.value, 18);
+        };
         if (btn && sel) btn.onclick = () => {
           const tp = sel.value;
           setSel(tp);
@@ -6527,7 +6599,7 @@ export class UI {
         pArmy = shuf(pPool);
         eArmy = shuf(ePool);
         wmState = { ballista: Math.random() < 0.65, tent: Math.random() < 0.65, ammo_cart: Math.random() < 0.65 };
-        customTitle = '随机史诗沙盘对局';
+        customTitle = i18nT('sk.randTitle', '随机史诗沙盘对局');
         playRichSfx('horn');
         render();
       };
@@ -6541,8 +6613,8 @@ export class UI {
         const code = 'SK1:' + btoa(JSON.stringify(payload));
         try { navigator.clipboard?.writeText(code)?.catch?.(() => {}); } catch (e) {}
         playRichSfx('ui_tab');
-        $('btn-sk-share').textContent = '✔ 已复制';
-        this.toast('📋 已复制自定义演武分享码（SK1）到剪贴板！', 'good');
+        $('btn-sk-share').textContent = i18nT('sk.copied', '✔ 已复制');
+        this.toast(enSk ? '📋 Copied SK1 Skirmish share code to clipboard!' : '📋 已复制自定义演武分享码（SK1）到剪贴板！', 'good');
       };
       $('btn-sk-import').onclick = () => {
         const row = $('sk-import-row');
@@ -6565,12 +6637,12 @@ export class UI {
           if ([0.75, 1, 1.25].includes(Number(obj.s))) scale = Number(obj.s);
           if ('sp' in obj) spectator = !!obj.sp;
           if (Array.isArray(obj.w)) wmState = { ballista: !!obj.w[0], tent: !!obj.w[1], ammo_cart: !!obj.w[2] };
-          pArmy = na; eArmy = ne; customTitle = '导入好友演武对局';
+          pArmy = na; eArmy = ne; customTitle = i18nT('sk.importTitle', '导入好友演武对局');
           playRichSfx('relic_equip');
-          this.toast('📥 已成功载入演武分享码对局配置！', 'good');
+          this.toast(enSk ? '📥 Loaded SK1 skirmish match configuration!' : '📥 已成功载入演武分享码对局配置！', 'good');
           render();
         } catch (err) {
-          this.toast('演武分享码格式损坏，请核对后重试', 'warn');
+          this.toast(enSk ? 'Invalid SK1 share code format' : '演武分享码格式损坏，请核对后重试', 'warn');
         }
       };
       const bk = $('btn-sk-back');

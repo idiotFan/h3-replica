@@ -498,6 +498,35 @@ const DICT = {
   'siege.wall.south':     { zh: '南段城墙', en: 'South Wall' },
   'siege.gate.open':      { zh: '吊桥通路', en: 'Drawbridge Open' },
   'siege.wall.summary':   { zh: '已破 {b}/{tot} 段 · 完好 {i} 段', en: 'Breached {b}/{tot} · Intact {i}' },
+
+  // 第二十四轮 Wave 22 王国作战室经济细分与五域跳转、自定义演武场战力天平与徽章、战斗飘字排版
+  'kw.src.castle':        { zh: '城堡', en: 'Castle' },
+  'kw.src.mines':         { zh: '矿脉', en: 'Mines' },
+  'kw.src.grail':         { zh: '圣杯', en: 'Grail' },
+  'kw.src.estates':       { zh: '理财/专长', en: 'Estates' },
+  'kw.src.relic':         { zh: '神器', en: 'Relic' },
+  'kw.src.week':          { zh: '周天象', en: 'Week' },
+  'kw.regionsTitle':      { zh: '大陆五大疆域探索', en: 'Five Realms Mastery' },
+  'kw.regionJumpHint':    { zh: '点击镜头飞跃至此疆域', en: 'Click to glide camera to this realm' },
+  'kw.regionFogHint':     { zh: '尚未探明，派遣英雄探索对应方位解锁', en: 'Unexplored — send a hero to uncover this realm' },
+  'kw.unexplored':        { zh: '未探明', en: 'Unexplored' },
+  'sk.bal.even':          { zh: '势均力敌', en: 'Balanced Duel' },
+  'sk.bal.ally':          { zh: '我军占优', en: 'Allied Advantage' },
+  'sk.bal.enemy':         { zh: '敌军占优', en: 'Enemy Advantage' },
+  'sk.scale.75':          { zh: '硬核 75%', en: 'Hardcore 75%' },
+  'sk.scale.100':         { zh: '标准 100%', en: 'Standard 100%' },
+  'sk.scale.125':         { zh: '精锐 125%', en: 'Elite 125%' },
+  'sk.wm.ballista':       { zh: '🏹 弩车', en: '🏹 Ballista' },
+  'sk.wm.tent':           { zh: '✚ 帐篷', en: '✚ First Aid Tent' },
+  'sk.wm.ammo':           { zh: '📦 弹药车', en: '📦 Ammo Cart' },
+  'sk.addFull':           { zh: '已满 6 编队（点击 × 可腾出编制）', en: 'Max 6 squads reached (click × to remove one)' },
+  'sk.importPh':          { zh: '粘贴 SK1:... 演武分享码', en: 'Paste SK1:... skirmish share code' },
+  'sk.importApply':       { zh: '载入对局', en: 'Load Match' },
+  'sk.copied':            { zh: '✔ 已复制', en: '✔ Copied' },
+  'sk.randTitle':         { zh: '随机史诗沙盘对局', en: 'Random Epic Sandbox Match' },
+  'sk.importTitle':       { zh: '导入好友演武对局', en: 'Imported Skirmish Match' },
+  'sk.wildLegion':        { zh: '野外军团', en: 'Wild Legion' },
+  'sk.specTip':           { zh: '开启后双方均由战术 AI 自动决战（战中可随时按 A 接管）', en: 'Both sides fought by tactical AI (press A anytime to take over)' },
 };
 
 const UNIT_EN = {
@@ -813,6 +842,59 @@ export function catapultModeEn(lbl) {
   if (m) return `Wall #${m[1]}`;
   return s;
 }
+
+const SKIRMISH_THEME_EN = {
+  grass:  'Emerald Plains',
+  forest: 'Ancient Woodland',
+  waste:  'Ashen Wasteland',
+  siege:  'Fortress Siege',
+  dragon: 'Black Dragon Lair',
+};
+const SKIRMISH_PRESET_EN = {
+  angel_vs_dragon: {
+    title: 'Archangels vs Black Dragons',
+    badge: 'Tier-6 Epic',
+    desc: 'Lead Tier-6 Archangels & the Sacred Miracle Set against 3 Volcanic Black Dragons — test +25% Celestial Smite & Holy Revival!',
+  },
+  siege_breach: {
+    title: 'Citadel Breach · Siege Drill',
+    badge: 'Siege Craft',
+    desc: 'Command Catapult, Ballista, First Aid Tent & Ammo Cart — vault the ramparts with Royal Griffins and storm the keep!',
+  },
+  arcane_duel: {
+    title: 'Astral Arcana · Grand Spell Duel',
+    badge: 'All 15 Spells',
+    desc: 'Wield the Astral Arcana Set with all 4 schools & 15 ultimate spells (Meteor Shower, Inferno, Chain Lightning, Prayer)!',
+  },
+  tactical_chess: {
+    title: 'Mirror Match · Rune Chess',
+    badge: 'Pure Tactics',
+    desc: 'Balanced mirror clash! Win purely via Battlefield Runes, Wait (W)/Defend (D) initiative tempo, flanking & ranged positioning.',
+  },
+  cavalry_blitz: {
+    title: 'Iron Cavalry · Lightning Charge',
+    badge: 'High Mobility',
+    desc: 'Equip the Gale Expedition Set with 8 Paladins & 12 Royal Griffins for devastating +8%/hex Jousting Charges across the plains!',
+  },
+  dragon_siege: {
+    title: 'Twin-Dragon Siege · Final Storm',
+    badge: 'Siege × Dragon',
+    desc: 'Ultimate combined assault! Moat, watchtowers & Twin Black Dragons behind fortress walls — strike with Dragonslayer Set & Angels!',
+  },
+};
+export function skirmishThemeLabel(tm) {
+  if (!tm) return '';
+  if (currentLang === 'en') return SKIRMISH_THEME_EN[tm.id] || tm.name || tm.id;
+  return tm.name || tm.id;
+}
+export function skirmishPresetLabel(pr) {
+  if (!pr) return { title: '', badge: '', desc: '' };
+  if (currentLang === 'en') {
+    const row = SKIRMISH_PRESET_EN[pr.id];
+    if (row) return row;
+  }
+  return { title: pr.title || '', badge: pr.badge || '', desc: pr.desc || '' };
+}
 export function battleQuoteLabel(speaker, quote) {
   if (currentLang !== 'en') return { speaker, quote };
   const spk = enemyNameLabel(speaker, 'Enemy Commander');
@@ -862,6 +944,44 @@ export function localizeRuntimeText(msg) {
   if (s === '无法接近城堡') return 'Cannot approach castle';
   if (s === '此处无法通行') return 'Impassable terrain';
   if (s.includes('移动力不足') && s.includes('G')) return 'Out of movement — press Space for next day, then G to resume route';
+  // Wave 22: 战斗飘字与帝国编年史常见英文兜底（确保 EN 0 残留汉字）
+  if (s.includes('幸运一击') || s.includes('幸运暴击')) return s.replace(/幸运[一暴]击[!！]?/g, 'LUCKY!');
+  if (s.includes('士气高涨')) return s.replace(/士气高涨[!！]?/g, 'HIGH MORALE!');
+  if (s.includes('天界裁决')) return s.replace(/天界裁决[!！]?/g, 'SMITE!');
+  if (s.includes('圣光复活') || s.includes('复活')) return s.replace(/圣光复活|复活/g, 'REVIVE');
+  if (s.includes('圣光+') || s.includes('治疗+')) return s.replace(/圣光\+|治疗\+/g, 'HEAL +');
+  if (s.includes('魔法免疫') || s === '免疫') return 'IMMUNE';
+  if (s.includes('反击')) return s.replace(/反击/g, 'RETAL');
+  if (s.includes('夹击')) return s.replace(/夹击/g, 'FLANK');
+  if ((m = s.match(/^率领【(.+?)】开启《(.+?)》征程(.*)$/))) {
+    const hNm = heroShortName({ name: m[1] });
+    const seedM = m[3]?.match(/种子\s*(\d+)/);
+    return `Led ${hNm} into a new campaign${seedM ? ` (Seed ${seedM[1]})` : ''}`;
+  }
+  if ((m = s.match(/^建成城镇设施【(.+?)】$/))) return `Constructed town building [${m[1].replace(/[\u4e00-\u9fff]+/g, 'Structure')}]`;
+  if ((m = s.match(/^在酒馆招募英雄【(.+?)】出征$/))) return `Recruited ${heroShortName({ name: m[1] })} at the Heroes Tavern`;
+  if ((m = s.match(/^新周天象降临[：:]【(.+?)】$/))) return `New Week heralded: ${weekEventName({ name: m[1] })}`;
+  if ((m = s.match(/^探索发现新疆域【(.+?)】$/))) return `Discovered a new realm across the archipelago`;
+  if (s.includes('完成皇家兵营升级')) return 'Upgraded Royal Barracks — unlocked Elite Vanguard';
+  if (s.includes('掘出传说圣杯')) return 'Unearthed the Legendary Grail!';
+  if (s.includes('参悟全部远古方尖碑')) return 'Deciphered all Ancient Obelisks — Grail site revealed!';
+  if (s.includes('激活传奇套装')) return 'Activated a Legendary Artifact Set resonance!';
+  if (s.includes('斩杀暗黑巨龙')) return 'Slayed the Ancient Black Dragon and unified the realm!';
+  if (s.includes('光复敌方城堡')) return 'Captured an Enemy Citadel (+500 Gold/day tribute)!';
+  if (s.includes('击败敌方英雄')) return 'Defeated an invading Shadow Commander!';
+  if (s.includes('星辰灯塔')) return 'Lit the Coastal Lighthouse (+1 permanent movement)!';
+  if (s.includes('启蒙图书馆')) return 'Studied at the Library of Enlightenment (+all stats)!';
+  if (s.includes('星界魔力漩涡')) return 'Tapped the Astral Mana Vortex (2× Mana overcharge)!';
+  if (s.includes('皇家宝物商行')) return 'Acquired a legendary relic at the Artifact Merchant';
+  if (s.includes('皇家神器锻造炉')) return 'Forged a legendary relic at the Royal Forge';
+  if (s.includes('远古失落宝库')) return 'Conquered an Ancient Vault for a relic & 2,500 Gold!';
+  if (s.includes('上古龙之圣殿')) return 'Conquered Dragon Utopia for 5,000 Gold & dual relics!';
+  if (s.includes('进修')) return 'Trained a mastery skill at the Magic University';
+  if (s.includes('回城术')) return 'Cast Town Portal back to the Citadel';
+  if (s.includes('次元之门')) return 'Cast Dimension Door across terrain';
+  if (s.includes('招安')) return 'Recruited wandering creatures via Diplomacy';
+  if (s.includes('皇室诏令')) return 'Claimed a Royal Campaign Edict bonus';
+  if (/[\u4e00-\u9fff]/.test(s) && s.length > 6) return 'Imperial milestone recorded in the realm annals';
   if ((m = s.match(/^(.+?)\s*拦截了你的去路！$/))) return `${battleTitleLabel(m[1])} intercepted your march!`;
   if (s === '🔇 已静音') return '🔇 Audio Muted';
   if (s === '🔊 声音已恢复') return '🔊 Audio Restored';
