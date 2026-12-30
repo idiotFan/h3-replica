@@ -1193,9 +1193,16 @@ export class WorldMap {
     this._celebrationPool = [];      // Wave 20：零分配预热池化胜利庆典光柱与星辉爆发
     this._celebrationCursor = 0;
     this._lastCelebrationBurst = null;
-    this._horizonSeaStacks = [];     // Wave 20/37：远海天际 4 座风化海蚀柱礁岛与低空海雾轻纱
+    this._horizonSeaStacks = [];     // Wave 20/37/51：远海天际 4 座风化海蚀柱礁岛、低空海雾轻纱与海岸浪花微粒
     this._seaStackMistMat = null;
     this._seaStackMistHarmony = null;
+    this._seaStackSprayMat = null;
+    this._bridgeSprayMat = null;
+    this._bridgeSprayMesh = null;
+    this._bridgeSprayCount = 0;
+    this._coastalSpraySync = null;
+    this._caravelGlintMat = null;
+    this._caravelGlintSync = null;
     this._causewayTileSet = null;    // Wave 37：临水石拱堤道/石桥地块 O(1) 查询集合
     this._causewayDeckH = null;      // Wave 48：水浸临海石拱桥干燥石板桥面标高映射 (key -> y)
     this._lastGroundOnBridge = false;
@@ -1974,11 +1981,23 @@ export class WorldMap {
       const showCaravelHalo = duskGlow > 0.04;
       const cvFlick = 0.92 + Math.sin(this.time * 4.1 + 1.3) * 0.05 + Math.sin(this.time * 7.9) * 0.03;
       this._caravelHaloMat.opacity = showCaravelHalo ? clamp(duskGlow * 0.66 * cvFlick, 0, 0.74) : 0;
+      const glintOp = showCaravelHalo ? clamp(duskGlow * 0.78 * cvFlick, 0, 0.84) : 0;
+      if (this._caravelGlintMat?.uniforms?.uOpacity) {
+        this._caravelGlintMat.uniforms.uOpacity.value = glintOp;
+      }
       for (let hi = 0; hi < this._horizonCaravels.length; hi++) {
         if (this._horizonCaravels[hi].sternHalo) {
           this._horizonCaravels[hi].sternHalo.visible = showCaravelHalo;
         }
+        if (this._horizonCaravels[hi].sternGlint) {
+          this._horizonCaravels[hi].sternGlint.visible = showCaravelHalo;
+        }
       }
+      if (!this._caravelGlintSync) this._caravelGlintSync = { count: 0, active: false, opacity: 0, duskGlow: 0 };
+      this._caravelGlintSync.count = this._horizonCaravels.length;
+      this._caravelGlintSync.active = showCaravelHalo;
+      this._caravelGlintSync.opacity = +glintOp.toFixed(3);
+      this._caravelGlintSync.duskGlow = +duskGlow.toFixed(3);
     }
     // Wave 35：同步五大疆域交界碑顶晶石黄昏/夜航省色柔光晕（白昼隐藏零过绘，入暮与静夜按行省主色微辉脉动）
     if (this._waystoneHaloMat?.uniforms?.uOpacity && this._waystoneHaloMesh) {
@@ -2047,6 +2066,31 @@ export class WorldMap {
       this._seaStackMistHarmony.opacity = +mOp.toFixed(3);
       this._seaStackMistHarmony.dusk = +duskW.toFixed(2);
       this._seaStackMistHarmony.night = +nightW.toFixed(2);
+    }
+    // Wave 51：外海海蚀柱与临海石桥浪花飞沫微粒昼夜和谐（正午明朗象牙海沫 -> 黄昏暖琥珀霞雾 -> 静夜清澈月银薄雾，+0/+0 GPU）
+    if (this._seaStackSprayMat || this._bridgeSprayMat) {
+      const duskW = clamp(duskGlow * (1.0 - starK * 0.85), 0, 1);
+      const nightW = clamp(starK, 0, 1);
+      cA.setHex(0xf4fcff);
+      cB.setHex(0xffcfa2);
+      const spCol = this._cTmp.copy(cA).lerp(cB, duskW);
+      cA.setHex(0xb8d4f2);
+      spCol.lerp(cA, nightW);
+      const spOp = clamp(0.46 - duskW * 0.05 - nightW * 0.20, 0.18, 0.52);
+      if (this._seaStackSprayMat) {
+        this._seaStackSprayMat.color.copy(spCol);
+        this._seaStackSprayMat.opacity = spOp;
+      }
+      if (this._bridgeSprayMat?.uniforms) {
+        this._bridgeSprayMat.uniforms.uTint.value.copy(spCol);
+        this._bridgeSprayMat.uniforms.uOpacity.value = clamp(spOp * 1.08, 0.18, 0.58);
+      }
+      if (!this._coastalSpraySync) this._coastalSpraySync = { seaStackMotes: 0, bridgeSprayCount: 0, phase: 'noon', tintHex: 0xf4fcff, opacity: 0.46 };
+      this._coastalSpraySync.seaStackMotes = (this._horizonSeaStacks?.length || 0) * 3;
+      this._coastalSpraySync.bridgeSprayCount = this._bridgeSprayCount || 0;
+      this._coastalSpraySync.phase = nightW > 0.6 ? 'night' : (duskW > 0.25 ? 'dusk' : 'noon');
+      this._coastalSpraySync.tintHex = spCol.getHex();
+      this._coastalSpraySync.opacity = +spOp.toFixed(3);
     }
     // Wave 10：荒野旅人营火暖琥珀地光与跃动火晕（白昼微暖，黄昏与静夜熠熠生辉）
     if (this._campfirePoolMat) {
@@ -7082,7 +7126,7 @@ export class WorldMap {
   /** Wave 15/31：远海天际巡航的 4 艘商队轻帆船（沿岛外开阔大洋圆角方环航道缓行，挂载预热共享几何体 V 形羽化白沫尾迹带与黄昏/夜航船艉暖琥珀灯火 -> +0 显存增量，绝不触陆且零水雾干扰） */
   buildHorizonCaravels() {
     this._horizonCaravels = [];
-    if (!this._caravelHullGeo || !this._caravelTrimGeo || !this._caravelSailGeo || !this._caravelWakeGeo || !this._caravelLanternGeo) {
+    if (!this._caravelHullGeo || !this._caravelTrimGeo || !this._caravelSailGeo || !this._caravelWakeGeo || !this._caravelLanternGeo || !this._sparkleDiscGeo) {
       this._prewarmSharedEffectGeos();
     }
     const biome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
@@ -7172,6 +7216,48 @@ export class WorldMap {
       blending: THREE.AdditiveBlending,
     });
     this._caravelHaloMat = sternHaloMat;
+    // Wave 51：黄昏/夜间远海轻帆船船艉提灯正下方水面暖琥珀碎波倒影（正午严格隐藏零过绘，100% 复用共享 _sparkleDiscGeo -> +0/+0 GPU）
+    const sternGlintMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      uniforms: {
+        uTime: { value: this.time || 0 },
+        uOpacity: { value: 0 },
+      },
+      vertexShader: /* glsl */`
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uTime;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        void main() {
+          if (uOpacity <= 0.005) discard;
+          vec2 p = (vUv - 0.5) * 2.0;
+          // 沿尾流纵轴拉长的三段水波碎金光斑（边缘平滑归零，模拟提灯暖光在波脊上碎裂跃动且零方框接缝）
+          float edgeMask = smoothstep(1.0, 0.36, abs(p.y)) * smoothstep(1.0, 0.38, abs(p.x));
+          float env = exp(-(p.x * p.x * 4.6 + p.y * p.y * 1.95)) * edgeMask;
+          float bars = 0.52 + 0.48 * sin(p.y * 14.5 - uTime * 5.2 + sin(p.x * 5.0 + uTime * 2.1) * 0.8);
+          float spark = pow(clamp(bars, 0.0, 1.0), 1.85);
+          float flick = 0.86 + 0.14 * sin(uTime * 6.4 + p.y * 4.0);
+          float alpha = clamp(env * (0.28 + 0.72 * spark) * flick * uOpacity, 0.0, 0.84);
+          if (alpha <= 0.01) discard;
+          vec3 col = mix(vec3(1.00, 0.62, 0.18), vec3(1.00, 0.90, 0.58), clamp(env * spark, 0.0, 1.0));
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+    this._caravelGlintMat = sternGlintMat;
 
     const lanes = [
       { radius: 48.0, ang: 2.38, speed: 0.022, scale: 1.18, phase: 0.4 },  // 西南外海航线（开局海岸即见）
@@ -7204,13 +7290,20 @@ export class WorldMap {
       sternHalo.visible = false;
       shipBody.add(hull, trim, sail, sternLantern, sternHalo);
 
-      // 水平紧贴海面的 V 形白沫尾迹带（独立于船体纵横摇晃，永不插入海面下）
+      // 水平紧贴海面的 V 形白沫尾迹带与船艉提灯碎波倒影（独立于船体纵横摇晃，永不插入海面下）
       const vWake = new THREE.Mesh(this._caravelWakeGeo, vWakeMat);
       vWake.position.set(0, 0.055, 0);
       vWake.castShadow = false;
       vWake.receiveShadow = false;
       vWake.renderOrder = 3;
-      grp.add(shipBody, vWake);
+      const sternGlint = new THREE.Mesh(this._sparkleDiscGeo, sternGlintMat);
+      sternGlint.position.set(0, 0.068, -0.82);
+      sternGlint.scale.set(0.62, 1.0, 1.38);
+      sternGlint.castShadow = false;
+      sternGlint.receiveShadow = false;
+      sternGlint.renderOrder = 4;
+      sternGlint.visible = false;
+      grp.add(shipBody, vWake, sternGlint);
 
       grp.scale.setScalar(ln.scale);
       const p0 = lanePt(ln.radius, ln.ang);
@@ -7224,6 +7317,7 @@ export class WorldMap {
         vWake,
         sternLantern,
         sternHalo,
+        sternGlint,
         radius: ln.radius,
         ang: ln.ang,
         speed: ln.speed,
@@ -7313,6 +7407,19 @@ export class WorldMap {
       fog: true,
     });
     this._seaStackMistMat = mistMat;
+    // Wave 51：外海海蚀柱白昼明朗象牙海沫飞沫微粒（无缝过渡至黄昏暖琥珀霞雾与静夜清银薄雾，100% 复用 _sparkleDiscGeo + makeSoftParticleTexture -> +0/+0 GPU）
+    const sprayMat = new THREE.MeshBasicMaterial({
+      map: makeSoftParticleTexture(),
+      color: 0xf4fcff,
+      transparent: true,
+      opacity: 0.46,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+      fog: true,
+    });
+    this._seaStackSprayMat = sprayMat;
     const WATER_Y = -0.52;
     // 严格坐落于可玩格 [-40..40] 与外海帆船航道 [-52..52] 之外，绝不与迷雾或商船碰撞
     const specs = [
@@ -7325,6 +7432,11 @@ export class WorldMap {
       { rad: 2.05, baseY: 0.74, sx: 3.6, sz: 2.6, tiltX: 0.14, tiltZ:  0.06, speed:  0.11, phaseOff: 0.3 },
       { rad: 2.35, baseY: 1.26, sx: 3.2, sz: 2.3, tiltX: 0.22, tiltZ: -0.08, speed: -0.09, phaseOff: 2.4 },
       { rad: 1.88, baseY: 0.98, sx: 2.9, sz: 2.1, tiltX: 0.18, tiltZ:  0.05, speed:  0.08, phaseOff: 4.5 },
+    ];
+    const sprayConfigs = [
+      { rad: 1.92, baseY: 0.30, rise: 0.58, sc: 1.48, phaseOff: 0.0 },
+      { rad: 2.12, baseY: 0.26, rise: 0.64, sc: 1.32, phaseOff: 2.1 },
+      { rad: 1.98, baseY: 0.34, rise: 0.54, sc: 1.40, phaseOff: 4.2 },
     ];
     for (const sp of specs) {
       const grp = new THREE.Group();
@@ -7358,11 +7470,33 @@ export class WorldMap {
           phase: ph,
         });
       }
+      const sprayMotes = [];
+      for (let ki = 0; ki < sprayConfigs.length; ki++) {
+        const scfg = sprayConfigs[ki];
+        const sMesh = new THREE.Mesh(this._sparkleDiscGeo, sprayMat);
+        const sph = sp.phase + scfg.phaseOff;
+        sMesh.position.set(Math.cos(sph) * scfg.rad, scfg.baseY, Math.sin(sph) * scfg.rad);
+        sMesh.rotation.set(0.54, -sph, 0.14);
+        sMesh.scale.setScalar(scfg.sc);
+        sMesh.castShadow = false;
+        sMesh.receiveShadow = false;
+        sMesh.frustumCulled = false;
+        sMesh.renderOrder = 5;
+        grp.add(sMesh);
+        sprayMotes.push({
+          mesh: sMesh,
+          rad: scfg.rad,
+          baseY: scfg.baseY,
+          rise: scfg.rise,
+          sc: scfg.sc,
+          phase: sph,
+        });
+      }
       grp.position.set(sp.x, WATER_Y, sp.z);
       grp.rotation.y = sp.rotY;
       grp.scale.setScalar(sp.scale);
       this.scene.add(grp);
-      this._horizonSeaStacks.push({ grp, foam, mistWisps, phase: sp.phase, x: sp.x, z: sp.z, scale: sp.scale });
+      this._horizonSeaStacks.push({ grp, foam, mistWisps, sprayMotes, phase: sp.phase, x: sp.x, z: sp.z, scale: sp.scale });
     }
   }
 
@@ -7937,6 +8071,98 @@ export class WorldMap {
         this._bridgeCurrentMat = curMat;
         this._bridgeCurrentMesh = cwCurrent;
         this._bridgeCurrentCount = nW;
+
+        // Wave 51：临海石拱桥墩迎浪轻盈水花飞沫微粒（100% 复用预热 _sparkleDiscGeo 且全注册进 _veg 归属干燥桥格，白昼象牙飞沫 -> 黄昏暖琥珀霞雾 -> 静夜银月微雾，waterMax=0，+0/+0 GPU）
+        if (!this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+        const bSprayMat = new THREE.ShaderMaterial({
+          transparent: true,
+          depthTest: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+          uniforms: {
+            uTime: { value: this.time || 0 },
+            uTint: { value: new THREE.Color(0xf4fcff) },
+            uOpacity: { value: 0.48 },
+          },
+          vertexShader: /* glsl */`
+            uniform float uTime;
+            varying vec2 vUv;
+            varying float vAlive;
+            varying float vEnv;
+            void main() {
+              vUv = uv;
+              #ifdef USE_INSTANCING
+                float sc = length(instanceMatrix[0].xyz);
+                vAlive = step(0.001, sc);
+                vec3 orig = instanceMatrix[3].xyz;
+                float ph = fract(sin(dot(orig.xz, vec2(27.19, 73.41))) * 43758.5453);
+                float cyc = fract(uTime * 0.42 + ph);
+                vEnv = sin(cyc * 3.14159);
+                float burstSc = 0.65 + cyc * 0.72;
+                vec3 lp = vec3(position.x * burstSc, position.y + cyc * 0.34 * vAlive, position.z * burstSc);
+                gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(lp, 1.0);
+              #else
+                vAlive = 1.0;
+                vEnv = 1.0;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+              #endif
+            }
+          `,
+          fragmentShader: /* glsl */`
+            uniform vec3 uTint;
+            uniform float uOpacity;
+            varying vec2 vUv;
+            varying float vAlive;
+            varying float vEnv;
+            void main() {
+              if (vAlive < 0.5 || uOpacity <= 0.005) discard;
+              vec2 p = (vUv - 0.5) * 2.0;
+              float r2 = dot(p, p);
+              if (r2 >= 1.0) discard;
+              float puff = exp(-r2 * 4.2) * smoothstep(1.0, 0.2, r2);
+              float alpha = clamp(puff * vEnv * uOpacity, 0.0, 0.58);
+              if (alpha <= 0.01) discard;
+              gl_FragColor = vec4(uTint, alpha);
+            }
+          `,
+        });
+        const nSp = nW * 2;
+        const cwSpray = new THREE.InstancedMesh(this._sparkleDiscGeo, bSprayMat, nSp);
+        cwSpray.receiveShadow = false;
+        cwSpray.castShadow = false;
+        cwSpray.frustumCulled = false;
+        cwSpray.renderOrder = 4;
+        const spTileOf = new Int32Array(nSp * 2);
+        let spi = 0;
+        waterBridges.forEach((s) => {
+          const w = this.tileWorld(s.x, s.y);
+          const rotY = Math.atan2(s.dx, s.dy);
+          const px = -s.dy, py = s.dx;
+          for (const side of [-0.56, 0.56]) {
+            dummy.position.set(w.x + s.dx * 1.05 + px * side, WATER_Y + 0.14, w.z + s.dy * 1.05 + py * side);
+            dummy.rotation.set(0.35, rotY, 0);
+            dummy.scale.setScalar(0.58);
+            dummy.updateMatrix();
+            cwSpray.setMatrixAt(spi, dummy.matrix);
+            spTileOf[spi * 2] = s.x;
+            spTileOf[spi * 2 + 1] = s.y;
+            spi++;
+          }
+        });
+        cwSpray.instanceMatrix.needsUpdate = true;
+        this.scene.add(cwSpray);
+        this._veg.push({
+          meshes: [cwSpray],
+          tileOf: spTileOf,
+          base: [cwSpray.instanceMatrix.array.slice()],
+        });
+        this._bridgeSprayMat = bSprayMat;
+        this._bridgeSprayMesh = cwSpray;
+        this._bridgeSprayCount = nSp;
       }
     }
 
@@ -11942,10 +12168,17 @@ export class WorldMap {
     this._caravelWakeMat = null;
     this._caravelLanternMat = null;
     this._caravelHaloMat = null;
+    this._caravelGlintMat = null;
+    this._caravelGlintSync = null;
     this._horizonSeaStacks = null;
     this._seaStackFoamMat = null;
     this._seaStackMistMat = null;
     this._seaStackMistHarmony = null;
+    this._seaStackSprayMat = null;
+    this._bridgeSprayMat = null;
+    this._bridgeSprayMesh = null;
+    this._bridgeSprayCount = 0;
+    this._coastalSpraySync = null;
     this._boatRippleMesh = null;
     this._boatRippleMat = null;
     this._surfHarmony = null;
@@ -14265,11 +14498,16 @@ export class WorldMap {
         for (let m = 0; m < boatMeshCount; m++) meshes[m].instanceMatrix.needsUpdate = true;
       }
     }
-    // Wave 15/31：远海天际商队轻帆船沿开阔大洋缓行轻摇，V 形白沫尾迹带紧贴海面水平延展（零每帧分配，绝不侵入陆地或影响迷雾）
+    // Wave 15/31/51：远海天际商队轻帆船沿开阔大洋缓行轻摇，V 形白沫尾迹带与黄昏/夜航船艉提灯水面碎波倒影紧贴海面延展（零每帧分配，绝不侵入陆地或影响迷雾）
     if (this._caravelWakeMat?.uniforms?.uTime) {
       this._caravelWakeMat.uniforms.uTime.value = this.time;
     }
+    if (this._caravelGlintMat?.uniforms?.uTime) {
+      this._caravelGlintMat.uniforms.uTime.value = this.time;
+    }
     if (this._horizonCaravels && this._horizonCaravels.length) {
+      const cvDusk = clamp(this._duskGlow ?? 0, 0, 1);
+      const showCvGlint = cvDusk > 0.04;
       for (let hi = 0; hi < this._horizonCaravels.length; hi++) {
         const cv = this._horizonCaravels[hi];
         cv.ang += cv.speed * dt;
@@ -14289,6 +14527,13 @@ export class WorldMap {
         if (cv.shipBody) {
           cv.shipBody.position.y = bobY;
           cv.shipBody.rotation.set(pitch, 0, roll);
+        }
+        if (cv.sternGlint) {
+          cv.sternGlint.visible = showCvGlint;
+          if (showCvGlint) {
+            const gPulse = 0.90 + 0.16 * Math.sin(this.time * 2.8 + cv.phase * 1.7);
+            cv.sternGlint.scale.set(0.62 * gPulse, 1.0, 1.38 * (0.94 + 0.12 * Math.cos(this.time * 2.2 + cv.phase)));
+          }
         }
       }
     }
@@ -14367,9 +14612,12 @@ export class WorldMap {
         cc.mesh.scale.setScalar(sc);
       }
     }
-    // Wave 20/37：远海海蚀柱基底海浪白沫轻柔呼吸 + 低空沿岸海雾轻纱缓漂（零每帧分配）
+    // Wave 20/37/51：远海海蚀柱基底海浪白沫轻柔呼吸 + 低空沿岸海雾轻纱缓漂 + 浪花飞沫呼吸（零每帧分配）
     if (this._seaStackFoamMat?.uniforms?.uTime) {
       this._seaStackFoamMat.uniforms.uTime.value = this.time;
+    }
+    if (this._bridgeSprayMat?.uniforms?.uTime) {
+      this._bridgeSprayMat.uniforms.uTime.value = this.time;
     }
     if (this._horizonSeaStacks && this._horizonSeaStacks.length) {
       for (let si = 0; si < this._horizonSeaStacks.length; si++) {
@@ -14388,6 +14636,17 @@ export class WorldMap {
             );
             mw.mesh.rotation.set(mw.tiltX, -ang * 0.65, mw.tiltZ);
             mw.mesh.scale.set(mw.sx * br, 1, mw.sz * (1.96 - br));
+          }
+        }
+        if (st.sprayMotes) {
+          for (let ki = 0; ki < st.sprayMotes.length; ki++) {
+            const sm = st.sprayMotes[ki];
+            const cyc = ((this.time * 0.36 + sm.phase * 0.16) % 1 + 1) % 1;
+            const swell = Math.sin(cyc * Math.PI);
+            const ang = sm.phase + Math.sin(this.time * 0.25 + sm.phase) * 0.18;
+            const rCur = sm.rad + cyc * 0.32;
+            sm.mesh.position.set(Math.cos(ang) * rCur, sm.baseY + cyc * sm.rise, Math.sin(ang) * rCur);
+            sm.mesh.scale.setScalar(sm.sc * (0.55 + swell * 0.65));
           }
         }
       }

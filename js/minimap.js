@@ -3837,24 +3837,49 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   c.moveTo(W - 4, H - 4 - cLen); c.lineTo(W - 4, H - 4); c.lineTo(W - 4 - cLen, H - 4);
   c.moveTo(4 + cLen, H - 4); c.lineTo(4, H - 4); c.lineTo(4, H - 4 - cLen);
   c.stroke();
-  // Wave 24：全屏战略沙盘 (>=260px) 四角羊皮纸古典卷草花纹微雕（严守内沿安全角区，绝不触碰比例尺/罗盘/城堡/疆域水印）
+  // Wave 24/51：全屏战略沙盘 (>=260px) 四角羊皮纸文艺复兴黄铜卷草微雕 + 双层浮雕暗影高光（严守内沿安全角区 7..19px，紧凑 168×168 零触碰）
   let cornerFlourishesDrawn = false;
+  let atlasDoubleFiligreePolish = false;
   if (Math.min(W, H) >= 260) {
     c.save();
-    c.strokeStyle = 'rgba(243, 203, 104, 0.46)';
-    c.fillStyle = 'rgba(246, 224, 168, 0.52)';
-    c.lineWidth = 0.9;
     c.lineCap = 'round';
     const drawCornerScroll = (cx0, cy0, sxDir, syDir) => {
-      // 轻巧对称内卷草线 + 角隅小金菱铆花（严格限制在距角 7..19px 内）
+      const p1x = px05(cx0 + sxDir * 7), p1y = px05(cy0 + syDir * 18);
+      const q1x = px05(cx0 + sxDir * 8), q1y = px05(cy0 + syDir * 8);
+      const p2x = px05(cx0 + sxDir * 18), p2y = px05(cy0 + syDir * 7);
+      const p3x = px05(cx0 + sxDir * 9), p3y = px05(cy0 + syDir * 14);
+      const q2x = px05(cx0 + sxDir * 13), q2y = px05(cy0 + syDir * 13);
+      const p4x = px05(cx0 + sxDir * 14), p4y = px05(cy0 + syDir * 9);
+      const dxR = px05(cx0 + sxDir * 8.5), dyR = px05(cy0 + syDir * 8.5);
+      // 1) 古墨压底浮雕投影，赋予黄铜卷草立体厚重质感
+      c.strokeStyle = 'rgba(6, 5, 4, 0.72)';
+      c.lineWidth = 1.6;
       c.beginPath();
-      c.moveTo(cx0 + sxDir * 7, cy0 + syDir * 18);
-      c.quadraticCurveTo(cx0 + sxDir * 8, cy0 + syDir * 8, cx0 + sxDir * 18, cy0 + syDir * 7);
-      c.moveTo(cx0 + sxDir * 9, cy0 + syDir * 14);
-      c.quadraticCurveTo(cx0 + sxDir * 13, cy0 + syDir * 13, cx0 + sxDir * 14, cy0 + syDir * 9);
+      c.moveTo(p1x + 0.9, p1y + 1.0); c.quadraticCurveTo(q1x + 0.9, q1y + 1.0, p2x + 0.9, p2y + 1.0);
+      c.moveTo(p3x + 0.9, p3y + 1.0); c.quadraticCurveTo(q2x + 0.9, q2y + 1.0, p4x + 0.9, p4y + 1.0);
       c.stroke();
-      drawDiamond(c, cx0 + sxDir * 8.5, cy0 + syDir * 8.5, 1.85);
+      // 2) 主体鎏金黄铜双卷草
+      c.strokeStyle = 'rgba(243, 203, 104, 0.62)';
+      c.lineWidth = 1.0;
+      c.beginPath();
+      c.moveTo(p1x, p1y); c.quadraticCurveTo(q1x, q1y, p2x, p2y);
+      c.moveTo(p3x, p3y); c.quadraticCurveTo(q2x, q2y, p4x, p4y);
+      c.stroke();
+      // 3) 纤细象牙金棱边高光 + 角隅古墨镶边金菱铆花
+      c.strokeStyle = 'rgba(255, 246, 214, 0.40)';
+      c.lineWidth = 0.55;
+      c.beginPath();
+      c.moveTo(p1x - 0.3, p1y - 0.3); c.quadraticCurveTo(q1x - 0.3, q1y - 0.3, p2x - 0.3, p2y - 0.3);
+      c.stroke();
+      drawDiamond(c, dxR + 0.7, dyR + 0.8, 2.0);
+      c.fillStyle = 'rgba(6, 5, 4, 0.74)';
       c.fill();
+      drawDiamond(c, dxR, dyR, 1.9);
+      c.fillStyle = 'rgba(253, 224, 71, 0.84)';
+      c.fill();
+      c.strokeStyle = 'rgba(20, 14, 6, 0.78)';
+      c.lineWidth = 0.55;
+      c.stroke();
     };
     drawCornerScroll(0, 0, 1, 1);
     drawCornerScroll(W, 0, -1, 1);
@@ -3862,6 +3887,7 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     drawCornerScroll(0, H, 1, -1);
     c.restore();
     cornerFlourishesDrawn = true;
+    atlasDoubleFiligreePolish = true;
   }
 
   let compassRose8PtDrawn = false;
@@ -4107,22 +4133,35 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       c.lineWidth = 1.0;
       c.stroke();
     }
-    // 2) 中央羊皮纸深褐烫金主铭牌
+    // 2) 中央羊皮纸深褐烫金主铭牌（Wave 51：新增底部浮雕投影 + px05 顶沿象牙金棱光 + 双花丝凹槽细框）
+    drawRoundedRectPath(c, rx + 0.5, ry + 1.8, rw, rh, 3.4);
+    c.fillStyle = 'rgba(5, 4, 3, 0.54)';
+    c.fill();
     const bgG = c.createLinearGradient(rx, ry, rx, ry + rh);
-    bgG.addColorStop(0, 'rgba(28, 20, 12, 0.76)');
-    bgG.addColorStop(0.5, 'rgba(18, 14, 10, 0.72)');
-    bgG.addColorStop(1, 'rgba(12, 9, 6, 0.80)');
+    bgG.addColorStop(0, 'rgba(28, 20, 12, 0.80)');
+    bgG.addColorStop(0.5, 'rgba(18, 14, 10, 0.74)');
+    bgG.addColorStop(1, 'rgba(12, 9, 6, 0.84)');
     drawRoundedRectPath(c, rx, ry, rw, rh, 3.2);
     c.fillStyle = bgG;
     c.fill();
-    // 暖羊皮纸微光泽内衬 + 半像素级古金双框
+    // 暖羊皮纸微光泽内衬 + 半像素级古金双花丝凹槽框 + 顶沿金棱高光
     drawRoundedRectPath(c, rx + 0.5, ry + 0.5, rw - 1, rh - 1, 3.0);
-    c.strokeStyle = 'rgba(243, 203, 104, 0.56)';
+    c.strokeStyle = 'rgba(243, 203, 104, 0.64)';
     c.lineWidth = 1.0;
     c.stroke();
+    drawRoundedRectPath(c, rx + 1.5, ry + 1.5, rw - 3, rh - 3, 2.4);
+    c.strokeStyle = 'rgba(6, 5, 4, 0.62)';
+    c.lineWidth = 0.85;
+    c.stroke();
     drawRoundedRectPath(c, rx + 2.5, ry + 2.5, rw - 5, rh - 5, 2.0);
-    c.strokeStyle = 'rgba(246, 224, 168, 0.24)';
+    c.strokeStyle = 'rgba(246, 224, 168, 0.30)';
     c.lineWidth = 1.0;
+    c.stroke();
+    c.beginPath();
+    c.moveTo(rx + 4, ry + 1.5);
+    c.lineTo(rx + rw - 4, ry + 1.5);
+    c.strokeStyle = 'rgba(255, 248, 220, 0.42)';
+    c.lineWidth = 0.7;
     c.stroke();
     // 左右微雕黄铜菱花铆点
     c.fillStyle = 'rgba(243, 203, 104, 0.78)';
@@ -4168,27 +4207,40 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       c.lineWidth = 1.0;
       c.stroke();
     }
-    // 2) 中央羊皮纸深褐 / 全解锁帝国鎏金铭牌主体
+    // 2) 中央羊皮纸深褐 / 全解锁帝国鎏金铭牌主体（Wave 51：对称底部浮雕投影 + px05 顶沿高光 + 双花丝凹槽框）
+    drawRoundedRectPath(c, ox + 0.5, oy + 1.8, ow, oh, 3.4);
+    c.fillStyle = 'rgba(5, 4, 3, 0.54)';
+    c.fill();
     const obBg = c.createLinearGradient(ox, oy, ox, oy + oh);
     if (isGold) {
-      obBg.addColorStop(0, 'rgba(54, 38, 12, 0.86)');
-      obBg.addColorStop(0.5, 'rgba(36, 25, 8, 0.84)');
-      obBg.addColorStop(1, 'rgba(24, 16, 6, 0.90)');
+      obBg.addColorStop(0, 'rgba(54, 38, 12, 0.88)');
+      obBg.addColorStop(0.5, 'rgba(36, 25, 8, 0.85)');
+      obBg.addColorStop(1, 'rgba(24, 16, 6, 0.92)');
     } else {
-      obBg.addColorStop(0, 'rgba(28, 20, 12, 0.76)');
-      obBg.addColorStop(0.5, 'rgba(18, 14, 10, 0.72)');
-      obBg.addColorStop(1, 'rgba(12, 9, 6, 0.80)');
+      obBg.addColorStop(0, 'rgba(28, 20, 12, 0.80)');
+      obBg.addColorStop(0.5, 'rgba(18, 14, 10, 0.74)');
+      obBg.addColorStop(1, 'rgba(12, 9, 6, 0.84)');
     }
     drawRoundedRectPath(c, ox, oy, ow, oh, 3.2);
     c.fillStyle = obBg;
     c.fill();
     drawRoundedRectPath(c, ox + 0.5, oy + 0.5, ow - 1, oh - 1, 3.0);
-    c.strokeStyle = isGold ? 'rgba(253, 224, 71, 0.88)' : 'rgba(243, 203, 104, 0.56)';
+    c.strokeStyle = isGold ? 'rgba(253, 224, 71, 0.90)' : 'rgba(243, 203, 104, 0.64)';
     c.lineWidth = 1.0;
     c.stroke();
+    drawRoundedRectPath(c, ox + 1.5, oy + 1.5, ow - 3, oh - 3, 2.4);
+    c.strokeStyle = 'rgba(6, 5, 4, 0.62)';
+    c.lineWidth = 0.85;
+    c.stroke();
     drawRoundedRectPath(c, ox + 2.5, oy + 2.5, ow - 5, oh - 5, 2.0);
-    c.strokeStyle = isGold ? 'rgba(254, 240, 138, 0.44)' : 'rgba(246, 224, 168, 0.24)';
+    c.strokeStyle = isGold ? 'rgba(254, 240, 138, 0.48)' : 'rgba(246, 224, 168, 0.30)';
     c.lineWidth = 1.0;
+    c.stroke();
+    c.beginPath();
+    c.moveTo(ox + 4, oy + 1.5);
+    c.lineTo(ox + ow - 4, oy + 1.5);
+    c.strokeStyle = isGold ? 'rgba(255, 251, 235, 0.58)' : 'rgba(255, 248, 220, 0.42)';
+    c.lineWidth = 0.7;
     c.stroke();
     // 3) 左侧微雕方尖碑古金尖柱徽记
     const icX = px05(ox + 12.5);
@@ -4301,5 +4353,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     gridIndexPlaques,
   } : null;
   c.restore();
-  return { width: W, height: H, subPixelSnapped: true, atlasChromeHarmonyLocked, atlasChromeLayerCount, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasBookmarkIndexPipsDrawn, atlasBookmarkIndexPipCount: atlasBookmarkIndexPips.length, atlasBookmarkIndexPips, atlasDiscoveredCounts, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasActiveFilter, atlasFilterHighlightCount, atlasFilterHighlightPoints, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, atlasPathSteps, atlasPathDays, atlasPathDestStarDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, atlasCompassBearingSynced, atlasCompassBearingYaw, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, subPixelSnapped: true, atlasChromeHarmonyLocked, atlasChromeLayerCount, atlasDoubleFiligreePolish, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasBookmarkIndexPipsDrawn, atlasBookmarkIndexPipCount: atlasBookmarkIndexPips.length, atlasBookmarkIndexPips, atlasDiscoveredCounts, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasActiveFilter, atlasFilterHighlightCount, atlasFilterHighlightPoints, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, atlasPathSteps, atlasPathDays, atlasPathDestStarDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, atlasCompassBearingSynced, atlasCompassBearingYaw, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
