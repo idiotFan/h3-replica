@@ -1976,6 +1976,10 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   // 4b) Wave 19：全屏战略沙盘典藏古墨虚线五大疆域省界（严格仅绘制在相邻两格皆为已探索陆地的跨疆域边界线上，绝不透雾、绝不跨海，连续合并线段保障虚线韵律丝滑）
   let frontierEdges = 0;
   let frontierRuns = 0;
+  let atlasFrontierCrossingsDrawn = 0;
+  const atlasFrontierCrossings = [];
+  const rawCrossings = [];
+  const pathSet = world.pathTiles;
   const scenKey = world.scenario || 'classic';
   const regIds = new Array(MAP.W * MAP.H);
   const regClusters = new Map();
@@ -2020,6 +2024,9 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         if (isEdge) {
           frontierEdges++;
           if (runStart < 0) runStart = x;
+          if (Math.min(W, H) >= 260 && pathSet && pathSet.has(`${x},${y}`) && pathSet.has(`${x},${y + 1}`)) {
+            rawCrossings.push({ x: (x + 0.5) * sx, y: (y + 1) * sy, tx: x, ty: y });
+          }
         } else if (runStart >= 0) {
           runs.push({ x0: runStart * sx, y0: (y + 1) * sy, x1: x * sx, y1: (y + 1) * sy });
           markCorner(runStart, y + 1, 1);
@@ -2039,6 +2046,9 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         if (isEdge) {
           frontierEdges++;
           if (runStart < 0) runStart = y;
+          if (Math.min(W, H) >= 260 && pathSet && pathSet.has(`${x},${y}`) && pathSet.has(`${x + 1},${y}`)) {
+            rawCrossings.push({ x: (x + 1) * sx, y: (y + 0.5) * sy, tx: x, ty: y });
+          }
         } else if (runStart >= 0) {
           runs.push({ x0: (x + 1) * sx, y0: runStart * sy, x1: (x + 1) * sx, y1: y * sy });
           markCorner(x + 1, runStart, 2);
@@ -2083,6 +2093,36 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         c.beginPath();
         c.arc(gx * sx, gy * sy, dotR, 0, Math.PI * 2);
         c.fill();
+      }
+      // Wave 35：展开战略沙盘 (>=260px) 皇家驿道跨省界处微雕古金界关菱标（严格要求双侧皆已探明且远避城堡/地标图标，零视觉堆叠）
+      if (Math.min(W, H) >= 260 && rawCrossings.length) {
+        const iconBlockPts = [];
+        if (world.objects) {
+          for (const o of world.objects.values()) {
+            if (o.kind === 'castle' || o.kind === 'enemyCastle' || o.kind === 'mine' || o.kind === 'landmark' || (o.kind === 'monster' && o.data?.boss)) {
+              iconBlockPts.push({ x: (o.x + 0.5) * sx, y: (o.y + 0.5) * sy });
+            }
+          }
+        }
+        if (world.hero) iconBlockPts.push({ x: (world.hero.x + 0.5) * sx, y: (world.hero.y + 0.5) * sy });
+        const minCrossingSep = Math.max(12, s * 1.15);
+        const minIconSep = Math.max(13, s * 1.20);
+        const dR = Math.max(2.1, Math.min(2.8, s * 0.22));
+        for (const cr of rawCrossings) {
+          if (iconBlockPts.some(p => Math.hypot(cr.x - p.x, cr.y - p.y) < minIconSep)) continue;
+          if (atlasFrontierCrossings.some(p => Math.hypot(cr.x - p.x, cr.y - p.y) < minCrossingSep)) continue;
+          drawDiamond(c, cr.x, cr.y, dR + 1.0);
+          c.fillStyle = 'rgba(14, 10, 6, 0.86)';
+          c.fill();
+          drawDiamond(c, cr.x, cr.y, dR);
+          c.fillStyle = '#f3cb68';
+          c.fill();
+          drawDiamond(c, cr.x, cr.y, dR * 0.38);
+          c.fillStyle = '#fff8dc';
+          c.fill();
+          atlasFrontierCrossings.push({ x: Math.round(cr.x), y: Math.round(cr.y), tx: cr.tx, ty: cr.ty });
+          atlasFrontierCrossingsDrawn++;
+        }
       }
       c.restore();
     }
@@ -3154,5 +3194,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     ? getTileTelemetry(world, opts.hoverTile.x, opts.hoverTile.y, { revealAll: !!opts.revealAll })
     : null;
   c.restore();
-  return { width: W, height: H, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
