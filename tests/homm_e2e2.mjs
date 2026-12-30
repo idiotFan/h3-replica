@@ -102,7 +102,10 @@ async function main() {
   await evl(`__game.getBattle().defendAction()`);
   await waitPlayerTurn();
   await evl(`(() => { const b = __game.getBattle(); b.selectSpell('heal'); b.castSpell('heal', b.active); })()`);
-  await sleep(800);
+  for (let i = 0; i < 20; i++) {
+    if (await evl(`(() => { const b = __game.getBattle(); return b && b.spellRound === b.round && !b.busy; })()`)) break;
+    await sleep(200);
+  }
   check('治疗术施放成功', await evl(`(() => { const b = __game.getBattle(); return b.spellRound === b.round; })()`));
 
   // 等下一个玩家回合，测试火球
@@ -122,7 +125,10 @@ async function main() {
   await waitPlayerTurn();
   const activeId = await evl(`(() => { Math.random = () => 0.01; const b = __game.getBattle(); return b.active.id; })()`);
   await evl(`__game.getBattle().defendAction()`);
-  await sleep(600);
+  for (let i = 0; i < 20; i++) {
+    if (await evl(`(() => { const b = __game.getBattle(); return b && b.active && b.active.id === ${activeId} && b.active.moraleTriggered; })()`)) break;
+    await sleep(200);
+  }
   check('士气高涨再行动', await evl(`(() => { const b = __game.getBattle(); return b.active.id === ${activeId} && b.active.moraleTriggered; })()`));
   await evl(`(() => { Math.random = () => 0.99; __game.getBattle().defendAction(); })()`);
 

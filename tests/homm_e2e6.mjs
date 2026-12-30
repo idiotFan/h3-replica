@@ -86,7 +86,10 @@ async function main() {
   })()`);
   if (!setup) { check('拦截场景可构造', false, '(地形不满足，跳过)'); }
   else {
-    await sleep(2500);
+    for (let i = 0; i < 32; i++) {
+      if (await evl(`__game.state.mode === 'battle'`)) break;
+      await sleep(250);
+    }
     check('踏入警戒圈触发战斗', await evl(`__game.state.mode === 'battle'`));
     // 秒杀敌军结束战斗，验证战后拾取逻辑不报错
     for (let i = 0; i < 30; i++) {
