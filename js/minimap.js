@@ -315,7 +315,10 @@ function formatMinimapHoverLabel(world, tx, ty, hit, isWater, isExplored) {
     if (hit.kind === 'enemyHero') return `☠ ${tag} (${hit.x},${hit.y})`;
     if (hit.kind === 'monster') return `${hit.data?.boss ? '🐉' : '⚔'} ${tag} (${hit.x},${hit.y})`;
     if (hit.kind === 'mine') {
-      const ownTag = hit.data?.owned ? (en ? ' [Owned]' : '[已占]') : '';
+      const mOwner = hit.data?.owner === 'enemy' ? 'enemy' : ((hit.data?.owned || hit.data?.owner === 'player') ? 'player' : null);
+      const ownTag = mOwner === 'player'
+        ? (en ? ' [Owned]' : '[已占]')
+        : (mOwner === 'enemy' ? (en ? ' [Enemy]' : '[敌占]') : '');
       return `⛏ ${tag}${ownTag} (${hit.x},${hit.y})`;
     }
     if (hit.kind === 'landmark') return `✦ ${tag} (${hit.x},${hit.y})`;
@@ -735,7 +738,8 @@ export class Minimap {
     this._cachedTrailPts = null;
     this._cachedTrailIntent = null;
     this._lastTerritoryHalos = { player: 0, enemy: 0 };
-    this._lastMinePips = { gold: 0, sawmill: 0, ore: 0, owned: 0 };
+    this._lastTerritoryCounts = { player: 0, enemy: 0, playerCastles: 0, playerMines: 0, enemyCastles: 0, enemyMines: 0 };
+    this._lastMinePips = { gold: 0, sawmill: 0, ore: 0, owned: 0, enemy: 0 };
     this._lastObeliskStats = { visited: 0, unvisited: 0 };
     this._lastBossCrownCount = 0;
     this._activePing = null;
@@ -1233,6 +1237,10 @@ export class Minimap {
 
   update(dt) {
     if (this._disposed || !this.cv || !this.ctx || !this.world?.type) return;
+    // Wave 72：后台标签休眠 dt 尖峰与 NaN 安全钳位，杜绝 _pathInkAlpha / t 毒化
+    if (!Number.isFinite(dt) || dt < 0) dt = 0;
+    else if (dt > 0.1) dt = 0.1;
+    if (!Number.isFinite(this.t)) this.t = 1;
     if (!this._dprPinned && typeof window !== 'undefined') {
       const liveAutoDpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
       if (Math.abs(liveAutoDpr - (this._dpr || 1)) >= 0.01) {
@@ -1247,9 +1255,11 @@ export class Minimap {
     }
     const cbModeLive = isMinimapColorblind();
     const langLive = getLang();
-    const hotSwitch = (this._cbModeActive !== cbModeLive) || (this._langActive !== langLive);
+    const revLive = this.world._worldStateRev || 0;
+    const hotSwitch = (this._cbModeActive !== cbModeLive) || (this._langActive !== langLive) || (this._lastWorldRev !== revLive);
     this.t += dt;
-    if (this.t < 0.10 && !hotSwitch) return; // 10Hz 丝滑刷新；cb-mode 或 ZH<->EN 热切换时 1 帧零延迟即时重绘
+    if (this.t < 0.10 && !hotSwitch) return; // 10Hz 丝滑刷新；cb-mode / ZH<->EN / 探索占领状态变化时 1 帧零延迟即时重绘
+    this._lastWorldRev = revLive;
     if (this._langActive !== langLive) {
       this._langActive = langLive;
       this._syncLocaleTitle?.();
@@ -1396,7 +1406,7 @@ export class Minimap {
     }
     c.restore();
     // 2) Wave 17：战术图标层级（黑龙熔岩赤金王冠光环、城堡皇家蓝/暗影赤金菱盾、方尖碑未参悟琥珀菱 vs 已参悟青金勾选环、矿场占领/中立彩色宝石点）
-    const minePips = { gold: 0, sawmill: 0, ore: 0, owned: 0 };
+    const minePips = { gold: 0, sawmill: 0, ore: 0, owned: 0, enemy: 0 };
     const obStats = { visited: 0, unvisited: 0 };
     let bossCrownCount = 0;
     for (const o of this.world.objects.values()) {
@@ -1557,20 +1567,30 @@ export class Minimap {
         c.fillStyle = '#c084fc';
         c.fill();
       } else if (o.kind === 'mine') {
-        // Wave 14/17：已探索矿场分类彩色宝石标点（金矿暖金 / 伐木场松绿 / 矿石坑钢蓝；已占领外嵌皇家蓝控权光环 vs 中立典藏暗金细框）
+        // Wave 14/17/72：已探索矿场分类彩色宝石标点（同步我方皇家蓝 / 敌方绯红或 cb-mode 朱橙 / 中立暗金三态控权外环）
         const mk = o.data?.mine || 'gold';
         if (mk === 'gold') minePips.gold++;
         else if (mk === 'sawmill') minePips.sawmill++;
         else minePips.ore++;
-        if (o.data?.owned) minePips.owned++;
+        const mOwn = o.data?.owner === 'enemy' ? 'enemy' : ((o.data?.owned || o.data?.owner === 'player') ? 'player' : null);
+        if (mOwn === 'player') minePips.owned++;
+        else if (mOwn === 'enemy') minePips.enemy = (minePips.enemy || 0) + 1;
         const fillCol = mk === 'sawmill' ? fpLive.mineSawmill : (mk === 'ore' ? fpLive.mineOre : fpLive.mineGold);
         const coreCol = mk === 'sawmill' ? fpLive.mineSawmillCore : (mk === 'ore' ? fpLive.mineOreCore : fpLive.mineGoldCore);
-        if (o.data?.owned) {
+        if (mOwn === 'player') {
           c.strokeStyle = `rgba(${fpLive.playerRingRgb}, 0.96)`;
           c.lineWidth = 1.2;
           c.beginPath();
           c.arc(cx, cy, 4.0, 0, Math.PI * 2);
           c.stroke();
+        } else if (mOwn === 'enemy') {
+          c.strokeStyle = fpLive.mineRingEnemy;
+          c.lineWidth = 1.25;
+          if (cbModeLive) c.setLineDash([2.0, 1.4]);
+          c.beginPath();
+          c.arc(cx, cy, 4.05, 0, Math.PI * 2);
+          c.stroke();
+          c.setLineDash([]);
         } else {
           c.strokeStyle = 'rgba(243, 203, 104, 0.42)';
           c.lineWidth = 0.75;
@@ -1613,6 +1633,14 @@ export class Minimap {
       }
     }
     this._lastMinePips = minePips;
+    this._lastTerritoryCounts = {
+      player: playerTerritory + minePips.owned,
+      enemy: enemyTerritory + (minePips.enemy || 0),
+      playerCastles: playerTerritory,
+      playerMines: minePips.owned,
+      enemyCastles: enemyTerritory,
+      enemyMines: minePips.enemy || 0,
+    };
     this._lastObeliskStats = obStats;
     this._lastBossCrownCount = bossCrownCount;
     // Wave 9/13：小地图战略地标/城堡/黑龙巢穴悬停柔光聚焦环（平滑渐显渐隐过渡，清晰交互反馈且不阻断点击/拖拽平移）
@@ -1642,8 +1670,9 @@ export class Minimap {
             rgb = '56, 189, 248'; core = '#e0f2fe';
           } else { rgb = '52, 211, 153'; core = '#d1fae5'; }
         } else if (ho.kind === 'mine') {
-          rgb = ho.data?.owned ? '125, 179, 255' : '251, 191, 36';
-          core = ho.data?.owned ? '#dbeafe' : '#fef3c7';
+          const hmOwn = ho.data?.owner === 'enemy' ? 'enemy' : ((ho.data?.owned || ho.data?.owner === 'player') ? 'player' : null);
+          rgb = hmOwn === 'player' ? fpLive.hoverPlayerRgb : (hmOwn === 'enemy' ? fpLive.hoverEnemyRgb : '251, 191, 36');
+          core = hmOwn === 'player' ? '#dbeafe' : (hmOwn === 'enemy' ? fpLive.hoverEnemyCore : '#fef3c7');
         } else if (ho.kind === 'artifact') {
           rgb = '192, 132, 252'; core = '#f3e8ff';
         }
@@ -2014,8 +2043,8 @@ export class Minimap {
         const { tw, th } = computeViewfinderTileSpan(v, this.world);
         const vw = tw * s;
         const vh = th * s;
-        const vx = Math.max(2, Math.min(SIZE - 2 - vw, (v.x - tw * 0.5) * s));
-        const vy = Math.max(2, Math.min(SIZE - 2 - vh, (v.y - th * 0.5) * s));
+        const vx = Math.max(2, Math.min(SIZE - 2 - vw, (v.x + 0.5 - tw * 0.5) * s));
+        const vy = Math.max(2, Math.min(SIZE - 2 - vh, (v.y + 0.5 - th * 0.5) * s));
         c.save();
         c.beginPath();
         c.rect(2, 2, SIZE - 4, SIZE - 4);
@@ -3910,10 +3939,16 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
           }
           c.restore();
         } else {
-          if (o.data?.owned) {
+          if (mineOwner === 'player') {
             c.strokeStyle = `rgba(${fp.playerRingRgb}, 0.95)`;
             c.lineWidth = 1.4;
             c.beginPath(); c.arc(cx, cy, rM * 1.45, 0, Math.PI * 2); c.stroke();
+          } else if (mineOwner === 'enemy') {
+            c.strokeStyle = fp.mineRingEnemy;
+            c.lineWidth = 1.45;
+            if (atlasCbModeActive) c.setLineDash([2.2, 1.4]);
+            c.beginPath(); c.arc(cx, cy, rM * 1.45, 0, Math.PI * 2); c.stroke();
+            c.setLineDash([]);
           } else {
             c.strokeStyle = 'rgba(243, 203, 104, 0.46)';
             c.lineWidth = 0.9;
@@ -5405,8 +5440,8 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       const vw = tw * sx;
       const vh = th * sy;
       const padV = isExpAtlas ? 12 : 2;
-      const vx = Math.max(padV, Math.min(W - padV - vw, (vt.x - tw * 0.5) * sx));
-      const vy = Math.max(padV, Math.min(H - padV - vh, (vt.y - th * 0.5) * sy));
+      const vx = Math.max(padV, Math.min(W - padV - vw, (vt.x + 0.5 - tw * 0.5) * sx));
+      const vy = Math.max(padV, Math.min(H - padV - vh, (vt.y + 0.5 - th * 0.5) * sy));
       c.save();
       if (isExpAtlas) {
         c.beginPath();
