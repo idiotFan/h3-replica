@@ -1389,6 +1389,103 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     else if (e.dx === 1) { c.moveTo(x1 + off, y0); c.lineTo(x1 + off, y1); }
   }
   c.stroke();
+  // 4b) Wave 19：全屏战略沙盘典藏古墨虚线五大疆域省界（严格仅绘制在相邻两格皆为已探索陆地的跨疆域边界线上，绝不透雾、绝不跨海，连续合并线段保障虚线韵律丝滑）
+  let frontierEdges = 0;
+  let frontierRuns = 0;
+  {
+    const scenKey = world.scenario || 'classic';
+    const regIds = new Array(MAP.W * MAP.H);
+    for (let x = 0; x < MAP.W; x++) {
+      for (let y = 0; y < MAP.H; y++) {
+        regIds[x * MAP.H + y] = isLand(x, y) ? getRegionAt(x, y, scenKey, MAP.W, MAP.H).id : '';
+      }
+    }
+    const tileExpl = (x, y) => !exp || !!opts.revealAll || !!(exp[x] && exp[x][y]);
+    const runs = [];
+    const corners = new Map();
+    const markCorner = (gx, gy, axis) => {
+      const k = `${gx},${gy}`;
+      const prev = corners.get(k) || 0;
+      corners.set(k, prev | axis);
+    };
+    // 水平疆域边界线（y 与 y+1 之间，合并同排连续边段）
+    for (let y = 0; y < MAP.H - 1; y++) {
+      let runStart = -1;
+      for (let x = 0; x <= MAP.W; x++) {
+        const isEdge = x < MAP.W
+          && regIds[x * MAP.H + y] && regIds[x * MAP.H + (y + 1)]
+          && regIds[x * MAP.H + y] !== regIds[x * MAP.H + (y + 1)]
+          && tileExpl(x, y) && tileExpl(x, y + 1);
+        if (isEdge) {
+          frontierEdges++;
+          if (runStart < 0) runStart = x;
+        } else if (runStart >= 0) {
+          runs.push({ x0: runStart * sx, y0: (y + 1) * sy, x1: x * sx, y1: (y + 1) * sy });
+          markCorner(runStart, y + 1, 1);
+          markCorner(x, y + 1, 1);
+          runStart = -1;
+        }
+      }
+    }
+    // 垂直疆域边界线（x 与 x+1 之间，合并同列连续边段）
+    for (let x = 0; x < MAP.W - 1; x++) {
+      let runStart = -1;
+      for (let y = 0; y <= MAP.H; y++) {
+        const isEdge = y < MAP.H
+          && regIds[x * MAP.H + y] && regIds[(x + 1) * MAP.H + y]
+          && regIds[x * MAP.H + y] !== regIds[(x + 1) * MAP.H + y]
+          && tileExpl(x, y) && tileExpl(x + 1, y);
+        if (isEdge) {
+          frontierEdges++;
+          if (runStart < 0) runStart = y;
+        } else if (runStart >= 0) {
+          runs.push({ x0: (x + 1) * sx, y0: runStart * sy, x1: (x + 1) * sx, y1: y * sy });
+          markCorner(x + 1, runStart, 2);
+          markCorner(x + 1, y, 2);
+          runStart = -1;
+        }
+      }
+    }
+    frontierRuns = runs.length;
+    if (runs.length) {
+      const isAshenBiome = scDef.biome === 'ashen';
+      const dashOn = Math.max(2.6, s * 0.30);
+      const dashOff = Math.max(2.8, s * 0.32);
+      const traceFrontier = () => {
+        c.beginPath();
+        for (let i = 0; i < runs.length; i++) {
+          const r = runs[i];
+          c.moveTo(r.x0, r.y0);
+          c.lineTo(r.x1, r.y1);
+        }
+      };
+      c.save();
+      c.lineCap = 'round';
+      c.setLineDash([dashOn, dashOff]);
+      // 底层柔光衬托（确保在深绿密林、山脉与灰烬焦土上皆雅致清晰）
+      traceFrontier();
+      c.strokeStyle = isAshenBiome ? 'rgba(12, 9, 7, 0.62)' : 'rgba(255, 242, 206, 0.44)';
+      c.lineWidth = Math.max(2.1, s * 0.25);
+      c.stroke();
+      // 上层古典羊皮纸深褐墨点虚线（灰烬生态采用古金墨丝）
+      traceFrontier();
+      c.strokeStyle = isAshenBiome ? 'rgba(240, 198, 120, 0.80)' : 'rgba(48, 30, 15, 0.82)';
+      c.lineWidth = Math.max(1.15, s * 0.135);
+      c.stroke();
+      c.setLineDash([]);
+      // 省界拐角微墨点铆标（手绘古海图精雕质感）
+      const dotR = Math.max(1.25, s * 0.135);
+      c.fillStyle = isAshenBiome ? 'rgba(246, 214, 146, 0.86)' : 'rgba(54, 34, 18, 0.86)';
+      for (const [ck, mask] of corners) {
+        if (mask !== 3) continue;
+        const [gx, gy] = ck.split(',').map(Number);
+        c.beginPath();
+        c.arc(gx * sx, gy * sy, dotR, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.restore();
+    }
+  }
   // 5) Wave 17：战略战术图标全层级同源渲染（黑龙熔岩赤金王冠光环、城堡皇家/敌堡菱盾、方尖碑已参悟青金勾选 vs 未参悟琥珀菱、占领/中立彩色矿场宝石点）
   let mineCount = 0, bossCrownCount = 0, obVisited = 0, obUnvisited = 0;
   if (world.objects) {
@@ -1599,5 +1696,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   c.fillStyle = 'rgba(246, 220, 152, 0.40)';
   c.fill();
   c.restore();
-  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, routeFlagDrawn, hoverReticleDrawn, coastEdges: coastEdges.length };
+  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, routeFlagDrawn, hoverReticleDrawn, frontierEdges, frontierRuns, coastEdges: coastEdges.length };
 }
