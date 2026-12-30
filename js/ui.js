@@ -554,35 +554,39 @@ export class UI {
       sleepBtn.textContent = curH?._sleeping ? (en ? '☀ Wake' : '☀ 唤醒') : (en ? '💤 Sleep' : '💤 休整');
       sleepBtn.classList.toggle('q-on', !!curH?._sleeping);
     }
-    const rosterTip = i18nT('hero.rosterTip', '点击切换英雄 · 快捷键 Tab / N / 1-3');
+    const rosterTip = i18nT('hero.rosterTabHint', '点击切换或按 Tab / N / 1–3 轮换英雄');
     bar.innerHTML = heroes.map((h, i) => {
       const mpMax = Math.max(1, Number(h.moveMax ?? 15));
       const mpLeft = Math.max(0, Math.floor(h.movePoints ?? 0));
       const mpPct = Math.max(0, Math.min(100, Math.round((mpLeft / mpMax) * 100)));
-      const mpCls = (h._sleeping || mpLeft <= 0) ? 'mp-low' : (mpPct >= 50 ? 'mp-ok' : 'mp-mid');
-      const readyDot = (!h._sleeping && mpLeft > 0) ? `<span class="hb-pill-ready" title="${en ? 'Movement remaining' : '尚有移动力可行动'}"></span>` : '';
+      const exhausted = !!h._sleeping || mpLeft <= 0;
+      const mpCls = exhausted ? 'mp-low' : (mpPct >= 40 ? 'mp-ok' : 'mp-mid');
+      const mpState = exhausted ? 'exhausted' : (mpPct >= 40 ? 'ready' : 'low');
+      const readyDot = `<span class="hb-pill-ready ${exhausted ? 'is-empty' : ''}" title="${exhausted ? (en ? 'No movement left today' : '今日移动力已耗尽或休整中') : (en ? 'Movement remaining' : '尚有移动力可行动')}"></span>`;
       const spBadge = (h.skillPoints || 0) > 0 ? `<span class="sp-tip hb-pill-sp" title="${en ? `${h.skillPoints} unspent skill point(s)` : `尚有 ${h.skillPoints} 点未分配技能点`}">★</span>` : '';
       const totArmy = (h.army || []).reduce((s, a) => s + (a.count || 0), 0);
-      const shortName = (h.name || (en ? 'Hero' : '英雄')).split(' · ')[0];
+      const shortName = heroShortName(h);
       const tip = en
         ? `${shortName} Lv.${h.level} · ATK ${h.atk}/DEF ${h.def} · Troops ${totArmy} · Move ${mpLeft}/${mpMax} · MP ${h.mp}/${h.mpMax}${h.skillPoints ? ` · Skill Pts ${h.skillPoints}` : ''} (Key ${i + 1})`
         : `${h.name} Lv.${h.level} · 攻${h.atk}/防${h.def} · 兵力 ${totArmy} · 移动 ${mpLeft}/${mpMax} · 魔法 ${h.mp}/${h.mpMax}${h.skillPoints ? ` · 待分配技能点 ${h.skillPoints}` : ''}（快捷键 ${i + 1}）`;
       return `
-      <button type="button" class="hero-tab hb-hero-pill ${i === activeIdx ? 'active' : ''} ${h._sleeping ? 'is-sleeping' : ''}" data-hi="${i}" title="${tip}">
-        <span class="hb-pill-ava">${heroPortrait(h.classId, 24)}${readyDot}</span>
+      <button type="button" class="hero-tab hb-hero-pill ${i === activeIdx ? 'active' : ''} ${h._sleeping ? 'is-sleeping' : ''} ${exhausted ? 'is-exhausted' : ''}" data-hi="${i}" data-mp-state="${mpState}" title="${tip}">
+        <span class="hb-pill-ava">${heroPortrait(h.classId, 18)}${readyDot}</span>
         <span class="hb-pill-body">
           <span class="hb-pill-name">${h._sleeping ? '💤 ' : ''}${shortName}<small>Lv.${h.level}</small>${spBadge}</span>
           <span class="hb-pill-mp-row">
-            <span class="hb-pill-mp-track"><span class="hb-pill-mp-fill ${mpCls}" style="width:${mpPct}%"></span></span>
+            <span class="hb-pill-mp-track"><span class="hb-pill-mp-fill ${mpCls}" style="width:${exhausted ? 100 : mpPct}%"></span></span>
             <span class="hero-tab-mp">${mpLeft}/${mpMax}</span>
           </span>
         </span>
       </button>`;
-    }).join('') + `<span class="hb-roster-hk" title="${rosterTip}">Tab/N</span>`;
+    }).join('') + `<button type="button" class="hb-roster-hk" id="btn-hero-tab-cycle" title="${rosterTip}">Tab</button>`;
     const switchCb = onSwitch || this._onHeroSwitch || this.h.onSwitchHeroIdx;
     bar.querySelectorAll('.hero-tab').forEach(el => {
       el.onclick = () => switchCb?.(Number(el.dataset.hi));
     });
+    const tabBtn = bar.querySelector('#btn-hero-tab-cycle');
+    if (tabBtn) tabBtn.onclick = () => switchCb?.((activeIdx + 1) % heroes.length);
   }
 
   // ---------- 英雄栏 ----------
@@ -898,7 +902,9 @@ export class UI {
       }
       if (catapultModeLabel) {
         const catDisp = catapultModeEn(catapultModeLabel);
-        list.push(`<button id="btn-catapult-aim" class="wm-badge" type="button" style="cursor:pointer;border-color:#fb923c;color:#fed7aa;background:rgba(82,36,12,.85)" title="${en ? 'Click to cycle Siege Catapult priority target (Auto Breach / North Wall / South Wall)' : '点击切换攻城投石车本战优先轰击的城墙段（智能寻隙 / 北段城墙 / 南段城墙）'}">🎯 ${en ? `Catapult: ${catDisp}` : `投石：${catapultModeLabel}`}</button>`);
+        const stNow = this.h.getSiegeStatus?.();
+        const modeTag = (stNow?.manualRow !== undefined && stNow?.manualRow !== null) ? 'manual' : (stNow?.mode || 'auto');
+        list.push(`<button id="btn-catapult-aim" class="wm-badge" type="button" data-catapult-mode="${modeTag}" data-role="btn-catapult-mode" style="cursor:pointer;border-color:#fb923c;color:#fed7aa;background:rgba(82,36,12,.85)">🎯 ${en ? `Catapult: ${catDisp}` : `投石：${catapultModeLabel}`}</button>`);
       }
       if (enemyHero && enemyHero.name) {
         const ehDisp = enemyNameLabel(enemyHero.name, 'Shadow Lord');
@@ -921,11 +927,96 @@ export class UI {
       const fBtn = $('btn-battle-form');
       if (fBtn) fBtn.onclick = () => this.h.onSwapBattleFormation?.();
       const cBtn = $('btn-catapult-aim');
-      if (cBtn) cBtn.onclick = () => this.h.onCycleCatapultAim?.();
+      if (cBtn) {
+        const anchorCatTipY = (btnRect) => {
+          const barRect = $('battlebar')?.getBoundingClientRect();
+          return barRect && barRect.top > 0 ? Math.min(btnRect.top - 10, barRect.top - 10) : (btnRect.top - 12);
+        };
+        const showCatTip = () => {
+          if (document.body?.classList.contains('photo-mode') || this.isModalOpen()) return;
+          const rect = cBtn.getBoundingClientRect();
+          if (!rect || rect.width <= 0) return;
+          this.showTooltip(rect.left + rect.width / 2 - 140, anchorCatTipY(rect), this._buildCatapultTooltipHtml(catapultModeLabel));
+        };
+        const hideCatTip = () => this.hideTooltip();
+        cBtn.onmouseenter = showCatTip;
+        cBtn.onfocus = showCatTip;
+        cBtn.onmouseleave = hideCatTip;
+        cBtn.onblur = hideCatTip;
+        cBtn.onclick = () => {
+          this.h.onCycleCatapultAim?.();
+          const refreshed = $('btn-catapult-aim');
+          if (refreshed && refreshed.matches(':hover')) {
+            const rect = refreshed.getBoundingClientRect();
+            const liveLabel = refreshed.textContent?.replace(/^🎯\s*(?:Catapult:\s*|投石[：:])/, '').trim() || catapultModeLabel;
+            if (rect && rect.width > 0) this.showTooltip(rect.left + rect.width / 2 - 140, anchorCatTipY(rect), this._buildCatapultTooltipHtml(liveLabel));
+          }
+        };
+      }
     }
     this._syncBattlebarClearance();
     this.setTacticsRibbonVisible(!!canSwapFormation);
     this.setAutoBattleIndicator(!!autoBattle);
+  }
+
+  /** Wave 21: 构建攻城投石车双语战术悬停卡（含当前轰击模式详解与城墙/城门实时完整度刻度） */
+  _buildCatapultTooltipHtml(modeLabel = '') {
+    const en = getLang() === 'en';
+    const st = this.h.getSiegeStatus?.() || { mode: 'auto', manualRow: null, walls: [] };
+    const modeDisp = catapultModeEn(modeLabel || (st.mode === 'north' ? '北段城墙' : st.mode === 'south' ? '南段城墙' : '智能寻隙'));
+    const hasManual = st.manualRow !== undefined && st.manualRow !== null;
+    const modeDesc = hasManual
+      ? i18nT('siege.cat.manual', '精准锁定：持续轰击指定第 {row} 段城墙，直至彻底坍塌。').replace('{row}', String(st.manualRow + 1))
+      : st.mode === 'north'
+        ? i18nT('siege.cat.north', '北段城墙：集中火力轰击北翼 1–3 排城墙，掩护北路突进。')
+        : st.mode === 'south'
+          ? i18nT('siege.cat.south', '南段城墙：集中火力轰击南翼 5–7 排城墙，打开南路奇袭通道。')
+          : i18nT('siege.cat.auto', '智能寻隙：自动优先轰击最薄弱城墙段，迅速撕开突击缺口。');
+
+    const walls = Array.isArray(st.walls) && st.walls.length
+      ? st.walls
+      : [1, 2, 3, 5, 6, 7].map(row => ({ row, hp: 2, breached: false }));
+    const north = walls.filter(w => w.row < 4);
+    const south = walls.filter(w => w.row > 4);
+    const renderPips = (arr) => {
+      const intactN = arr.filter(w => !w.breached).length;
+      const blocks = arr.map(w => {
+        if (w.breached || w.hp <= 0) return `<span class="tt-pip is-breached" data-wall-state="breached">░</span>`;
+        if (w.hp === 1) return `<span class="tt-pip is-cracked" data-wall-state="cracked">▓</span>`;
+        return `<span class="tt-pip is-intact" data-wall-state="intact">█</span>`;
+      }).join('');
+      return `<span class="tt-siege-pips">${blocks}<span class="tt-pip-cnt">${intactN}/${arr.length}</span></span>`;
+    };
+    const breachedTot = walls.filter(w => w.breached || w.hp <= 0).length;
+    const intactTot = walls.length - breachedTot;
+    const sumTxt = i18nT('siege.wall.summary', '已破 {b}/{tot} 段 · 完好 {i} 段')
+      .replace('{b}', String(breachedTot))
+      .replace('{tot}', String(walls.length))
+      .replace('{i}', String(intactTot));
+
+    return `<div class="tt-siege-card" data-siege-tip="${hasManual ? 'manual' : st.mode}">` +
+      `<div class="tt-siege-head">` +
+        `<span class="tt-siege-title">🎯 ${i18nT('siege.cat.title', '攻城投石车指令')}</span>` +
+        `<span class="tt-siege-mode">${modeDisp}</span>` +
+      `</div>` +
+      `<div class="tt-siege-desc">${modeDesc}</div>` +
+      `<div class="tt-siege-grid">` +
+        `<div class="tt-siege-row ${st.mode === 'north' && !hasManual ? 'is-focus' : ''}">` +
+          `<span class="tt-siege-lbl">${i18nT('siege.wall.north', '北段城墙')}</span>${renderPips(north)}` +
+        `</div>` +
+        `<div class="tt-siege-row">` +
+          `<span class="tt-siege-lbl">${i18nT('siege.wall.gate', '城门拱道')}</span>` +
+          `<span class="tt-siege-gate">${i18nT('siege.gate.open', '吊桥通路')}</span>` +
+        `</div>` +
+        `<div class="tt-siege-row ${st.mode === 'south' && !hasManual ? 'is-focus' : ''}">` +
+          `<span class="tt-siege-lbl">${i18nT('siege.wall.south', '南段城墙')}</span>${renderPips(south)}` +
+        `</div>` +
+      `</div>` +
+      `<div class="tt-siege-foot">` +
+        `<span class="tt-siege-sum">${sumTxt}</span>` +
+        `<span>${i18nT('siege.cat.hint', '点击按钮循环切换模式 · 点击战场完好城墙可精准锁定')}</span>` +
+      `</div>` +
+    `</div>`;
   }
 
   /** 自动战斗实时状态脉冲胶囊（按 A 或点击立即接管，摄影模式自动隐藏，零每帧 DOM 抖动） */

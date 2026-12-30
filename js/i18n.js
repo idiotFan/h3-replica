@@ -484,6 +484,20 @@ const DICT = {
   'hero.set.stripEmpty':  { zh: '◇ 装备 2 件同系传奇神器即可激活套装共鸣', en: '◇ Equip 2 matching relics to activate Legendary Set Resonance' },
   'hero.set.activeShort': { zh: '已激活', en: 'Active' },
   'hero.set.missing':     { zh: '缺', en: 'Need' },
+
+  // 第二十三轮 Wave 21 多英雄快捷队列、攻城投石车城防完整度悬停卡与仪式音效
+  'hero.rosterTabHint':   { zh: '点击切换或按 Tab / N / 1–3 轮换英雄', en: 'Click or press Tab / N / 1–3 to cycle heroes' },
+  'siege.cat.title':      { zh: '攻城投石车指令', en: 'Siege Catapult Targeting' },
+  'siege.cat.auto':       { zh: '智能寻隙：自动优先轰击最薄弱城墙段，迅速撕开突击缺口。', en: 'Smart Breach: Auto-targets the weakest intact wall to open a breach fast.' },
+  'siege.cat.north':      { zh: '北段城墙：集中火力轰击北翼 1–3 排城墙，掩护北路突进。', en: 'North Wall: Focuses fire on northern ramparts (Rows 1–3) for a north flank breach.' },
+  'siege.cat.south':      { zh: '南段城墙：集中火力轰击南翼 5–7 排城墙，打开南路奇袭通道。', en: 'South Wall: Focuses fire on southern ramparts (Rows 5–7) for a south flank breach.' },
+  'siege.cat.manual':     { zh: '精准锁定：持续轰击指定第 {row} 段城墙，直至彻底坍塌。', en: 'Manual Lock: Sustained barrage on Wall #{row} until breached.' },
+  'siege.cat.hint':       { zh: '点击按钮循环切换模式 · 点击战场完好城墙可精准锁定', en: 'Click pill to cycle mode · Click any intact wall hex to lock' },
+  'siege.wall.north':     { zh: '北段城墙', en: 'North Wall' },
+  'siege.wall.gate':      { zh: '城门拱道', en: 'Gatehouse' },
+  'siege.wall.south':     { zh: '南段城墙', en: 'South Wall' },
+  'siege.gate.open':      { zh: '吊桥通路', en: 'Drawbridge Open' },
+  'siege.wall.summary':   { zh: '已破 {b}/{tot} 段 · 完好 {i} 段', en: 'Breached {b}/{tot} · Intact {i}' },
 };
 
 const UNIT_EN = {
@@ -792,7 +806,7 @@ export function battleSetTagLabel(tag) {
 export function catapultModeEn(lbl) {
   const s = String(lbl || '');
   if (currentLang !== 'en' || !s) return s;
-  if (s.includes('智能寻隙')) return 'Auto Breach';
+  if (s.includes('智能寻隙')) return 'Smart Breach';
   if (s.includes('北段')) return 'North Wall';
   if (s.includes('南段')) return 'South Wall';
   const m = s.match(/锁定第(\d+)段/);

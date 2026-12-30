@@ -754,9 +754,26 @@ export function playRichSfx(kind) {
       softNote(1318.5, 0.10, 0.11, 'sine', 0, 3200);
       softNote(1760.0, 0.18, 0.12, 'sine', 0.06, 3600);
       break;
-    case 'week': // 新一周号角 + 竖琴琶音
-      [293.66, 369.99, 440.00, 587.33].forEach((f, i) => softNote(f, 0.55, 0.11, 'triangle', i * 0.09, 1400));
+    case 'week': { // 新一周破晓竖琴琶音 + 温暖铜管微光（AudioContext 挂起时自动静默安全）
+      const ac = ensureAC();
+      const v = masterVol * sfxVol;
+      if (ac && ac.state === 'running' && v > 0.005) {
+        try {
+          const t = ac.currentTime;
+          battleString(ac, ac.destination, t, 293.66, 1.10, 0.044 * v, { pan: -0.16, bright: 960, attack: 0.14 });
+          battleString(ac, ac.destination, t + 0.05, 440.00, 1.05, 0.036 * v, { pan: 0.16, bright: 1220, attack: 0.14 });
+          const dawnHarp = [293.66, 369.99, 440.00, 554.37, 587.33, 739.99, 880.00];
+          dawnHarp.forEach((f, idx) => {
+            const pan = ((idx % 2) ? 1 : -1) * Math.min(0.24, 0.06 + idx * 0.028);
+            harpPluck(ac, ac.destination, t + idx * 0.068, f, 0.88, (0.062 - idx * 0.003) * v, pan);
+          });
+          softNote(1174.66, 0.72, 0.026, 'sine', 0.44, 3400, 0.10);
+          break;
+        } catch (e) {}
+      }
+      [293.66, 369.99, 440.00, 587.33].forEach((f, i) => softNote(f, 0.55, 0.10, 'triangle', i * 0.09, 1400));
       break;
+    }
     case 'achievement': // Steam 成就解锁华丽金铃和弦
       [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => softNote(f, 0.65, 0.11, 'sine', i * 0.075, 2800));
       break;
@@ -1588,6 +1605,38 @@ export function playUiSfx(kind) {
         });
         harpPluck(ac, ac.destination, t + 0.012, 783.99, 0.42, 0.078 * v, -0.14);
         harpPluck(ac, ac.destination, t + 0.076, 1174.66, 0.54, 0.086 * v, 0.14);
+        return true;
+      }
+      case 'dawn_week': {
+        // 新周天象破晓竖琴琶音：温暖弦乐晨曦铺底 + D 大九和弦立体声竖琴琶音
+        battleString(ac, ac.destination, t, 293.66, 1.12, 0.046 * v, { pan: -0.16, bright: 980, attack: 0.14 });
+        battleString(ac, ac.destination, t + 0.05, 440.00, 1.06, 0.038 * v, { pan: 0.16, bright: 1240, attack: 0.14 });
+        const dawnNotes = [293.66, 369.99, 440.00, 554.37, 587.33, 739.99, 880.00];
+        dawnNotes.forEach((f, idx) => {
+          const pan = ((idx % 2) ? 1 : -1) * Math.min(0.24, 0.06 + idx * 0.028);
+          harpPluck(ac, ac.destination, t + idx * 0.068, f, 0.90, (0.064 - idx * 0.003) * v, pan);
+        });
+        softNote(1174.66, 0.74, 0.028, 'sine', 0.44, 3400, 0.08);
+        return true;
+      }
+      case 'royal_victory': {
+        // 战役/演武凯旋皇家铜管礼赞：定音鼓托底 + 双声部中世纪圆号五度齐鸣 + 宽阔弦乐与金色竖琴收束
+        warDrum(ac, ac.destination, t, 73.42, 0.18 * v, -0.14);
+        warDrum(ac, ac.destination, t + 0.16, 110.0, 0.14 * v, 0.12);
+        warDrum(ac, ac.destination, t + 0.42, 73.42, 0.22 * v, 0);
+        battleBrass(ac, ac.destination, t + 0.00, 146.83, 0.46, 0.064 * v, -0.22);
+        battleBrass(ac, ac.destination, t + 0.02, 220.00, 0.44, 0.058 * v, 0.22);
+        battleBrass(ac, ac.destination, t + 0.18, 293.66, 0.42, 0.068 * v, -0.14);
+        battleBrass(ac, ac.destination, t + 0.22, 440.00, 0.40, 0.060 * v, 0.14);
+        battleBrass(ac, ac.destination, t + 0.42, 369.99, 1.15, 0.066 * v, -0.16);
+        battleBrass(ac, ac.destination, t + 0.42, 587.33, 1.22, 0.072 * v, 0.16);
+        battleString(ac, ac.destination, t + 0.40, 146.83, 1.28, 0.082 * v, { pan: -0.20, bright: 960, attack: 0.08 });
+        battleString(ac, ac.destination, t + 0.42, 293.66, 1.24, 0.070 * v, { pan: 0.20, bright: 1320, attack: 0.08 });
+        [587.33, 739.99, 880.00, 1174.66].forEach((f, idx) => {
+          const pan = (idx - 1.5) * 0.15;
+          harpPluck(ac, ac.destination, t + 0.44 + idx * 0.052, f, 1.05, 0.072 * v, pan);
+          softNote(f * 2, 0.78, 0.026, 'sine', 0.48 + idx * 0.052, 4000, -pan);
+        });
         return true;
       }
       default:
