@@ -1160,7 +1160,7 @@ export class UI {
       <button type="button" class="hero-tab hb-hero-pill ${i === activeIdx ? 'active' : ''} ${sleeping ? 'is-sleeping' : ''} ${exhausted ? 'is-exhausted' : ''}" data-hi="${i}" data-mp-state="${mpState}" data-otip-t="${escAttr(tabHead)}" data-otip-d="${escAttr(tabDesc)}" aria-label="${escAttr(tipAria)}" aria-pressed="${i === activeIdx ? 'true' : 'false'}">
         <span class="hb-pill-ava">${heroPortrait(h.classId, 18)}${readyDot}</span>
         <span class="hb-pill-body">
-          <span class="hb-pill-name">${shortName}<small>Lv.${h.level}</small>${spBadge}</span>
+          <span class="hb-pill-name"><span class="hb-pill-title">${shortName}</span><small>Lv.${h.level}</small>${spBadge}</span>
           <span class="hb-pill-mp-row">
             <span class="hb-pill-mp-track"><span class="hb-pill-mp-fill ${mpCls}" style="width:${(exhausted || sleeping) ? 100 : mpPct}%"></span></span>
             ${sleeping ? restBadge : `<span class="hero-tab-mp">${mpLeft}/${mpMax}</span>`}
