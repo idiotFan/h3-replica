@@ -3289,6 +3289,42 @@ export class UI {
           }
         };
       });
+      const grailEl = this.els.modalBox.querySelector('.pano-grail');
+      if (grailEl) {
+        const gTip = en
+          ? 'Grail Shrine of Sanctuary (Built · Click to recruit Archangels)'
+          : '传说圣杯圣殿（已建成 · 点击招募圣殿天使）';
+        grailEl.setAttribute('tabindex', '0');
+        grailEl.setAttribute('role', 'button');
+        grailEl.setAttribute('aria-label', gTip);
+        const showGTip = () => { if (liveTip) liveTip.innerHTML = `🏆 <b>${gTip}</b>`; };
+        const resetGTip = () => { if (liveTip && liveTip.dataset.default) liveTip.innerHTML = liveTip.dataset.default; };
+        const activateGrail = () => {
+          if (activeTab !== 'recruit') {
+            activeTab = 'recruit';
+            playRichSfx('ui_tab');
+            render();
+            queueMicrotask(() => {
+              this.els.modalBox.querySelector('.tab-btn[data-tab="recruit"]')?.focus?.({ preventScroll: true });
+            });
+          } else {
+            playRichSfx('ui_tab');
+            showGTip();
+          }
+        };
+        grailEl.onclick = activateGrail;
+        grailEl.onmouseenter = showGTip;
+        grailEl.onmouseleave = resetGTip;
+        grailEl.onfocus = showGTip;
+        grailEl.onblur = resetGTip;
+        grailEl.onkeydown = (e) => {
+          if (e.code === 'Enter' || e.code === 'Space') {
+            e.preventDefault();
+            e.stopPropagation();
+            activateGrail();
+          }
+        };
+      }
       const goTav = $('btn-go-build-tavern');
       if (goTav) goTav.onclick = () => { activeTab = 'build'; playRichSfx('ui_tab'); render(); };
       this.els.modalBox.querySelectorAll('button[data-go-build]').forEach(btn => {
@@ -3301,7 +3337,9 @@ export class UI {
       // 兵营升级
       const upBtn = $('btn-up-barracks');
       if (upBtn) upBtn.onclick = () => {
-        for (const [k, v] of Object.entries(BARRACKS_COST)) state.res[k] -= v;
+        if (state.barracksUpgraded) return;
+        if (!Object.entries(BARRACKS_COST).every(([k, v]) => (Number(state.res[k]) || 0) >= v)) return;
+        for (const [k, v] of Object.entries(BARRACKS_COST)) state.res[k] = Math.max(0, Math.floor((Number(state.res[k]) || 0) - v));
         state.barracksUpgraded = true;
         playUiSfx('build');
         this.toast(en ? 'Barracks upgraded! Elite Guards unlocked for recruitment & promotion.' : '兵营升级完成！精锐禁卫军开放招募与进阶', 'good');
@@ -3473,7 +3511,10 @@ export class UI {
           const id = btn.dataset.build;
           const b = TOWN_BUILDINGS[id];
           if (!b || bld[id]) return;
-          for (const [k, v] of Object.entries(b.cost)) state.res[k] -= v;
+          const reqOk = (b.req || []).every(r => r === '__grail__' ? !!state.grailFound : !!bld[r]);
+          const affordOk = Object.entries(b.cost || {}).every(([k, v]) => (Number(state.res[k]) || 0) >= v);
+          if (!reqOk || !affordOk) return;
+          for (const [k, v] of Object.entries(b.cost)) state.res[k] = Math.max(0, Math.floor((Number(state.res[k]) || 0) - v));
           bld[id] = true;
           playUiSfx('build');
           this.toast(en ? `[${buildingName(id, b.name)}] construction complete!` : `【${b.name}】建造完成！`, 'good');
@@ -3499,12 +3540,19 @@ export class UI {
         };
       });
 
-      // 市场交易（受光复敌方要塞数量加成：经典 H3 多城商贸优待汇率）
+      // 市场交易（受光复敌方要塞数量加成：经典 H3 多城商贸优待汇率，严格防止负值/NaN/小数）
+      const sanitizeRes = () => {
+        for (const rk of ['gold', 'wood', 'ore']) {
+          const raw = Number(state.res?.[rk]);
+          state.res[rk] = Number.isFinite(raw) ? Math.max(0, Math.floor(raw)) : 0;
+        }
+      };
       const capMktOp = Math.min(2, state.capturedCastles || 0);
       const buyR = 350 - capMktOp * 50;
       const sellR = 300 + capMktOp * 60;
       const autoBalBtn = $('btn-market-autobal');
       if (autoBalBtn) autoBalBtn.onclick = () => {
+        sanitizeRes();
         const buildPriority = ['grail_shrine', 'city_hall', 'tavern', 'citadel', 'mage_guild_2', 'blacksmith', 'marketplace', 'stables_town', 'castle_keep', 'mage_guild_3', 'capitol'];
         const nid = buildPriority.find(bid => {
           const b = TOWN_BUILDINGS[bid];
@@ -3516,7 +3564,7 @@ export class UI {
         const op = Math.ceil(Math.max(0, (nb.cost.ore || 0) - state.res.ore) / 2);
         const costG = (wp + op) * buyR;
         if (costG <= 0 || state.res.gold < costG) return;
-        state.res.gold -= costG;
+        state.res.gold = Math.max(0, state.res.gold - costG);
         state.res.wood += wp * 2;
         state.res.ore += op * 2;
         playUiSfx('coin_trade');
@@ -3528,6 +3576,7 @@ export class UI {
       };
       this.els.modalBox.querySelectorAll('button[data-trade]').forEach(btn => {
         btn.onclick = () => {
+          sanitizeRes();
           const act = btn.dataset.trade;
           if (act === 'buy_wood' && state.res.gold >= buyR) { state.res.gold -= buyR; state.res.wood += 2; }
           else if (act === 'buy_wood_bulk' && state.res.gold >= buyR * 3) { state.res.gold -= buyR * 3; state.res.wood += 6; }
@@ -3538,6 +3587,7 @@ export class UI {
           else if (act === 'sell_ore' && state.res.ore >= 3) { state.res.ore -= 3; state.res.gold += sellR; }
           else if (act === 'sell_ore_bulk' && state.res.ore >= 9) { state.res.ore -= 9; state.res.gold += sellR * 3; }
           else return;
+          sanitizeRes();
           playUiSfx('coin_trade');
           onChange();
           render();
@@ -3547,9 +3597,11 @@ export class UI {
       // 购置战争器械
       this.els.modalBox.querySelectorAll('button[data-wm]').forEach(btn => {
         btn.onclick = () => {
+          sanitizeRes();
           const m = WAR_MACHINES[btn.dataset.wm];
           if (!m || wm[m.id]) return;
-          for (const [k, v] of Object.entries(m.cost)) state.res[k] -= v;
+          if (!Object.entries(m.cost || {}).every(([k, v]) => (Number(state.res[k]) || 0) >= v)) return;
+          for (const [k, v] of Object.entries(m.cost)) state.res[k] = Math.max(0, Math.floor((Number(state.res[k]) || 0) - v));
           wm[m.id] = true;
           playUiSfx('anvil_forge');
           this.toast(en ? `Purchased War Machine: [${warMachineName(m.id, m.name)}]!` : `购置战争器械【${m.name}】！`, 'good');
@@ -3641,8 +3693,13 @@ export class UI {
 
   maxAffordable(state, t) {
     let m = Infinity;
-    for (const [k, v] of Object.entries(t.cost)) m = Math.min(m, Math.floor(state.res[k] / v));
-    return m === Infinity ? 0 : m;
+    for (const [k, v] of Object.entries(t.cost || {})) {
+      if (!(v > 0)) continue;
+      const have = Number(state.res?.[k]);
+      const safeHave = Number.isFinite(have) ? Math.max(0, Math.floor(have)) : 0;
+      m = Math.min(m, Math.floor(safeHave / v));
+    }
+    return m === Infinity ? 0 : Math.max(0, m);
   }
 
   // ---------- 英雄详细档案面板（属性/专长/宝物套装/编队调整/英雄换兵） ----------
@@ -7292,85 +7349,89 @@ export class UI {
   // ---------- 快捷键速查浮层（F1 随时唤出，浮雕中世纪键帽 <kbd> 双栏速查 + 手柄键位） ----------
   openHotkeyCheatsheet() {
     playUiSfx('scroll_open');
-    const en = getLang() === 'en';
-    const keysHtml = (arr) => arr.map(k => `<kbd class="hk-key">${k}</kbd>`).join('<span class="hk-sep">/</span>');
-    const mapRows = en ? [
-      [['WASD', 'Q·E'], i18nT('cam.orbitDesc', 'Smooth Camera Pan / Q & E Orbit Rotation')],
-      [['C'], 'Enter Castle (Panorama / Build / Recruit / Tavern)'],
-      [['H'], 'Hero Sheet, Skills, Relic Sets & Army Split'],
-      [['M', '1–6'], 'Adventure Magic Grimoire & Quick-Cast (Keys 1–6)'],
-      [['T'], 'Interactive Full-Screen Strategic World Atlas'],
-      [['K', 'B'], 'Kingdom Overview & Chronicle / Encyclopedia Codex'],
-      [['Tab', '1–3', 'N'], 'Switch Active Hero (Skips Resting) / Jump to Ready Hero'],
-      [['Z'], 'Rest / Wake Hero (Camp Lantern Cue)'],
-      [['G', 'Ctrl+Z', 'Space'], 'Resume Route / Undo Last Step / End Turn'],
-      [['F', 'Home', 'Hold'], 'Focus Active Hero / Center on Castle / Golden Bookmark'],
-      [['P', 'F1'], 'Pure Photo Mode (Hide HUD) / Hotkeys Reference'],
-    ] : [
-      [['WASD', 'Q·E'], i18nT('cam.orbitDesc', '平滑平移镜头 / Q·E 键丝滑环绕旋转视角')],
-      [['C', '点城'], '进入城堡（全景/建设/招兵/酒馆）'],
-      [['H'], '英雄档案、技能、宝物套装与分兵'],
-      [['M', '1–6'], '战略冒险法术魔典与 1–6 键快捷施放'],
-      [['T'], '全屏交互式战略世界沙盘'],
-      [['K', 'B'], '王国总览与编年史 / 百科图鉴'],
-      [['Tab', '1–3', 'N'], '切换多英雄（自动跳过休整） / 跳至有移动力英雄'],
-      [['Z'], '休整 / 唤醒英雄（营地琥珀灯环提示）'],
-      [['G', 'Ctrl+Z', '空格'], '继续跨日预设路线 / 撤销上步 / 结束回合'],
-      [['F', 'Home', '长按'], '定位当前英雄 / 镜头回城 / 标记或取消金色书签'],
-      [['P', 'F1'], '纯净摄影模式（隐藏 HUD）/ 快捷键速查指南'],
-    ];
-    const batRows = en ? [
-      [['R1 Click'], i18nT('hk.tacticsDesc', 'Pre-battle Tactics: Swap allies or move to cols 1–2 · Flanking +12%')],
-      [['Hover'], 'Pick Melee Approach Angle (Charge / Flanking / Breath)'],
-      [['W', 'D'], `Wait (Act Later) / Defend (+${Math.round(((DIFF?.defendBonus || 1.20) - 1) * 100)}% DEF)`],
-      [['S', '1–6'], 'Open Combat Spellbook & Quick-Cast Spells (Keys 1–6)'],
-      [['E'], 'Cast Hero Class Signature Ultimate (1/Battle)'],
-      [['A', 'Q'], 'Toggle AI Auto-Battle / Instant Quick Resolve'],
-      [['I', 'RMB'], 'Inspect Live Stack Stats, Sets & Damage Totals'],
-      [['V', 'L', 'T'], 'Cycle 3 Camera Angles / Combat Log / Danger Zone'],
-      [['F', 'R'], 'Cycle 1x–3x Battle Speed / Tactical Retreat'],
-      [['1–3', '←·→', 'Enter·Esc'], 'Quick-Pick Cards · Tablist Navigation · Confirm / Close'],
-    ] : [
-      [['首回合点友'], i18nT('hk.tacticsDesc', '战前战术布阵：自由换位或调整至前两列 · 侧翼近战触发夹击+12%')],
-      [['悬停方位'], '选择不同切入格（触发冲锋 / 夹击包抄+12% / 躲龙息）'],
-      [['W', 'D'], `等待后置行动 / 磐石防御 (+${Math.round(((DIFF?.defendBonus || 1.20) - 1) * 100)}% 防)`],
-      [['S', '1–6'], '打开战斗魔法书 · 1–6 键快速施放元素法术'],
-      [['E'], '发动当前职业专属战场绝技（每战一次）'],
-      [['A', 'Q'], '切换 AI 自动战斗 / 一键即时速战'],
-      [['I', '右键'], '查看部队实时战术档案、套装与输出统计'],
-      [['V', 'L', 'T'], '切换 3 档镜头 / 战斗日志 / 全局敌军危险域'],
-      [['F', 'R'], '循环切换 1x–3x 战斗倍速 / 战术撤退'],
-      [['1–3', '←·→', 'Enter·Esc'], '升级与奇遇速选 · 页签方向键导航 · 确认 / 关闭弹窗'],
-    ];
-    const renderRows = rows => rows.map(([ks, v]) =>
-      `<div class="hk-row"><span class="hk-keys">${keysHtml(ks)}</span><span class="hk-desc">${v}</span></div>`
-    ).join('');
-    this.openModal(
-      `<div class="modal-title">${icon('book', 20)} ${i18nT('hk.title', '快捷键与核心机制速查 (F1)')}</div>
-       <div class="hero-sheet-grid hk-grid">
-         <div class="panel-box hk-panel">
-           <h3>${icon('map', 14)} ${en ? 'World Map Strategic Commands' : '大地图战略指令'}</h3>
-           <div class="hk-list">${renderRows(mapRows)}</div>
+    const render = () => {
+      const en = getLang() === 'en';
+      const keysHtml = (arr) => arr.map(k => `<kbd class="hk-key">${k}</kbd>`).join('<span class="hk-sep">/</span>');
+      const mapRows = en ? [
+        [['WASD', 'Q·E'], i18nT('cam.orbitDesc', 'Smooth Camera Pan / Q & E Orbit Rotation')],
+        [['C'], 'Enter Castle (Panorama / Build / Recruit / Tavern)'],
+        [['H'], 'Hero Sheet, Skills, Relic Sets & Army Split'],
+        [['M', '1–6'], 'Adventure Magic Grimoire & Quick-Cast (Keys 1–6)'],
+        [['T'], 'Interactive Full-Screen Strategic World Atlas'],
+        [['K', 'B'], 'Kingdom Overview & Chronicle / Encyclopedia Codex'],
+        [['Tab', '1–3', 'N'], 'Switch Active Hero (Skips Resting) / Jump to Ready Hero'],
+        [['Z'], 'Rest / Wake Hero (Camp Lantern Cue)'],
+        [['G', 'Ctrl+Z', 'Space'], 'Resume Route / Undo Last Step / End Turn'],
+        [['F', 'Home', 'Hold'], 'Focus Active Hero / Center on Castle / Golden Bookmark'],
+        [['P', 'F1'], 'Pure Photo Mode (Hide HUD) / Hotkeys Reference'],
+      ] : [
+        [['WASD', 'Q·E'], i18nT('cam.orbitDesc', '平滑平移镜头 / Q·E 键丝滑环绕旋转视角')],
+        [['C', '点城'], '进入城堡（全景/建设/招兵/酒馆）'],
+        [['H'], '英雄档案、技能、宝物套装与分兵'],
+        [['M', '1–6'], '战略冒险法术魔典与 1–6 键快捷施放'],
+        [['T'], '全屏交互式战略世界沙盘'],
+        [['K', 'B'], '王国总览与编年史 / 百科图鉴'],
+        [['Tab', '1–3', 'N'], '切换多英雄（自动跳过休整） / 跳至有移动力英雄'],
+        [['Z'], '休整 / 唤醒英雄（营地琥珀灯环提示）'],
+        [['G', 'Ctrl+Z', '空格'], '继续跨日预设路线 / 撤销上步 / 结束回合'],
+        [['F', 'Home', '长按'], '定位当前英雄 / 镜头回城 / 标记或取消金色书签'],
+        [['P', 'F1'], '纯净摄影模式（隐藏 HUD）/ 快捷键速查指南'],
+      ];
+      const batRows = en ? [
+        [['R1 Click'], i18nT('hk.tacticsDesc', 'Pre-battle Tactics: Swap allies or move to cols 1–2 · Flanking +12%')],
+        [['Hover'], 'Pick Melee Approach Angle (Charge / Flanking / Breath)'],
+        [['W', 'D'], `Wait (Act Later) / Defend (+${Math.round(((DIFF?.defendBonus || 1.20) - 1) * 100)}% DEF)`],
+        [['S', '1–6'], 'Open Combat Spellbook & Quick-Cast Spells (Keys 1–6)'],
+        [['E'], 'Cast Hero Class Signature Ultimate (1/Battle)'],
+        [['A', 'Q'], 'Toggle AI Auto-Battle / Instant Quick Resolve'],
+        [['I', 'RMB'], 'Inspect Live Stack Stats, Sets & Damage Totals'],
+        [['V', 'L', 'T'], 'Cycle 3 Camera Angles / Combat Log / Danger Zone'],
+        [['F', 'R'], 'Cycle 1x–3x Battle Speed / Tactical Retreat'],
+        [['1–3', '←·→', 'Enter·Esc'], 'Quick-Pick Cards · Tablist Navigation · Confirm / Close'],
+      ] : [
+        [['首回合点友'], i18nT('hk.tacticsDesc', '战前战术布阵：自由换位或调整至前两列 · 侧翼近战触发夹击+12%')],
+        [['悬停方位'], '选择不同切入格（触发冲锋 / 夹击包抄+12% / 躲龙息）'],
+        [['W', 'D'], `等待后置行动 / 磐石防御 (+${Math.round(((DIFF?.defendBonus || 1.20) - 1) * 100)}% 防)`],
+        [['S', '1–6'], '打开战斗魔法书 · 1–6 键快速施放元素法术'],
+        [['E'], '发动当前职业专属战场绝技（每战一次）'],
+        [['A', 'Q'], '切换 AI 自动战斗 / 一键即时速战'],
+        [['I', '右键'], '查看部队实时战术档案、套装与输出统计'],
+        [['V', 'L', 'T'], '切换 3 档镜头 / 战斗日志 / 全局敌军危险域'],
+        [['F', 'R'], '循环切换 1x–3x 战斗倍速 / 战术撤退'],
+        [['1–3', '←·→', 'Enter·Esc'], '升级与奇遇速选 · 页签方向键导航 · 确认 / 关闭弹窗'],
+      ];
+      const renderRows = rows => rows.map(([ks, v]) =>
+        `<div class="hk-row"><span class="hk-keys">${keysHtml(ks)}</span><span class="hk-desc">${v}</span></div>`
+      ).join('');
+      this.openModal(
+        `<div class="modal-title">${icon('book', 20)} ${i18nT('hk.title', '快捷键与核心机制速查 (F1)')}</div>
+         <div class="hero-sheet-grid hk-grid">
+           <div class="panel-box hk-panel">
+             <h3>${icon('map', 14)} ${en ? 'World Map Strategic Commands' : '大地图战略指令'}</h3>
+             <div class="hk-list">${renderRows(mapRows)}</div>
+           </div>
+           <div class="panel-box hk-panel">
+             <h3>${icon('sword', 14)} ${en ? 'Hex Battlefield Tactical Commands' : '六角战场战术指令'}</h3>
+             <div class="hk-list">${renderRows(batRows)}</div>
+           </div>
          </div>
-         <div class="panel-box hk-panel">
-           <h3>${icon('sword', 14)} ${en ? 'Hex Battlefield Tactical Commands' : '六角战场战术指令'}</h3>
-           <div class="hk-list">${renderRows(batRows)}</div>
+         <div class="panel-box hk-pad-panel" style="margin-top:10px">
+           <h3>🎮 ${en ? 'Native Steam Deck / Xbox Controller Controls' : 'Steam Deck / Xbox 手柄原生操控'}</h3>
+           <div class="hk-pad-grid">
+             <div>${en
+               ? '<b style="color:var(--gold)">World Map:</b> <kbd class="hk-pad">L-Stick</kbd> Pan · <kbd class="hk-pad">R-Stick</kbd> Orbit · <kbd class="hk-pad">X</kbd> Castle · <kbd class="hk-pad">Y</kbd> End Turn · <kbd class="hk-pad">LT/RT</kbd> Magic/Hero · <kbd class="hk-pad">LB/RB</kbd> Hero'
+               : '<b style="color:var(--gold)">大地图：</b><kbd class="hk-pad">左摇杆</kbd> 移镜 · <kbd class="hk-pad">右摇杆</kbd> 旋转 · <kbd class="hk-pad">X</kbd> 城堡 · <kbd class="hk-pad">Y</kbd> 结束回合 · <kbd class="hk-pad">LT/RT</kbd> 魔法/英雄 · <kbd class="hk-pad">LB/RB</kbd> 切英雄'}</div>
+             <div>${en
+               ? '<b style="color:var(--gold)">Hex Battle:</b> <kbd class="hk-pad">Y</kbd> Wait · <kbd class="hk-pad">X</kbd> Defend · <kbd class="hk-pad">LT</kbd> Spells · <kbd class="hk-pad">RT</kbd> Ult · <kbd class="hk-pad">LB/RB</kbd> Cam/Speed · <kbd class="hk-pad">Start</kbd> Auto · <kbd class="hk-pad">B</kbd> Back'
+               : '<b style="color:var(--gold)">六角战场：</b><kbd class="hk-pad">Y</kbd> 等待 · <kbd class="hk-pad">X</kbd> 防御 · <kbd class="hk-pad">LT</kbd> 魔法书 · <kbd class="hk-pad">RT</kbd> 绝技 · <kbd class="hk-pad">LB/RB</kbd> 视角/变速 · <kbd class="hk-pad">Start</kbd> 自动 · <kbd class="hk-pad">B</kbd> 返回'}</div>
+           </div>
          </div>
-       </div>
-       <div class="panel-box hk-pad-panel" style="margin-top:10px">
-         <h3>🎮 ${en ? 'Native Steam Deck / Xbox Controller Controls' : 'Steam Deck / Xbox 手柄原生操控'}</h3>
-         <div class="hk-pad-grid">
-           <div>${en
-             ? '<b style="color:var(--gold)">World Map:</b> <kbd class="hk-pad">L-Stick</kbd> Pan · <kbd class="hk-pad">R-Stick</kbd> Orbit · <kbd class="hk-pad">X</kbd> Castle · <kbd class="hk-pad">Y</kbd> End Turn · <kbd class="hk-pad">LT/RT</kbd> Magic/Hero · <kbd class="hk-pad">LB/RB</kbd> Hero'
-             : '<b style="color:var(--gold)">大地图：</b><kbd class="hk-pad">左摇杆</kbd> 移镜 · <kbd class="hk-pad">右摇杆</kbd> 旋转 · <kbd class="hk-pad">X</kbd> 城堡 · <kbd class="hk-pad">Y</kbd> 结束回合 · <kbd class="hk-pad">LT/RT</kbd> 魔法/英雄 · <kbd class="hk-pad">LB/RB</kbd> 切英雄'}</div>
-           <div>${en
-             ? '<b style="color:var(--gold)">Hex Battle:</b> <kbd class="hk-pad">Y</kbd> Wait · <kbd class="hk-pad">X</kbd> Defend · <kbd class="hk-pad">LT</kbd> Spells · <kbd class="hk-pad">RT</kbd> Ult · <kbd class="hk-pad">LB/RB</kbd> Cam/Speed · <kbd class="hk-pad">Start</kbd> Auto · <kbd class="hk-pad">B</kbd> Back'
-             : '<b style="color:var(--gold)">六角战场：</b><kbd class="hk-pad">Y</kbd> 等待 · <kbd class="hk-pad">X</kbd> 防御 · <kbd class="hk-pad">LT</kbd> 魔法书 · <kbd class="hk-pad">RT</kbd> 绝技 · <kbd class="hk-pad">LB/RB</kbd> 视角/变速 · <kbd class="hk-pad">Start</kbd> 自动 · <kbd class="hk-pad">B</kbd> 返回'}</div>
-         </div>
-       </div>
-       <div class="modal-btns"><button type="button" id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button></div>`
-    );
-    $('btn-close-modal').onclick = () => this.closeModal();
+         <div class="modal-btns"><button type="button" id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button></div>`
+      );
+      $('btn-close-modal').onclick = () => this.closeModal();
+      this._modalRerender = render;
+    };
+    render();
   }
 
   // ---------- 设置与多槽位存档（典藏版分组面板 + 全量中英双语即时热切换） ----------
@@ -8276,57 +8337,65 @@ export class UI {
   }
 
   openSkirmishResultModal(win, cfg, kills, report, onReplay, onConfig, onExit) {
-    const en = getLang() === 'en';
-    const { sorted: squads, totalDmg, mvp, mvpHtml, medalsHtml, rowsHtml } = this._renderSquadBreakdownHtml(
-      report?.squads || [],
-      { ...(report || {}), win }
-    );
-    const totalStart = Math.max(1, squads.reduce((s, x) => s + (x.start || 0), 0));
-    const totalEnd = squads.reduce((s, x) => s + (x.end || 0), 0);
-    const survPct = Math.round((totalEnd / totalStart) * 100);
-    const grade = !win ? { g: 'C', lbl: en ? 'Regroup' : '惜败重整', col: '#fca5a5' }
-      : survPct >= 100 ? { g: 'S+', lbl: en ? 'Flawless Mythic' : '零伤亡神话指挥', col: '#fde047' }
-      : survPct >= 82  ? { g: 'S',  lbl: en ? 'Decisive Victory' : '精锐大捷', col: '#4ade80' }
-      : survPct >= 55  ? { g: 'A',  lbl: en ? 'Triumphant' : '凯旋而归', col: '#60a5fa' }
-      : { g: 'B', lbl: en ? 'Hard-Fought' : '浴血惨胜', col: '#fb923c' };
-    const titleDisp = battleTitleLabel(cfg?.title, en ? 'Tactical Skirmish' : '战术演武');
-    const pills = [
-      `<span class="br-pill">📜 <b>${titleDisp}</b></span>`,
-      `<span class="br-pill gold">🏅 ${en ? 'Grade' : '评级'} <b style="color:${grade.col}">${grade.g} · ${grade.lbl}</b> (${survPct}%)</span>`,
-      `<span class="br-pill">⏱ ${i18nT('br.rounds', '回合')} <b>${report?.rounds || 1}</b></span>`,
-      `<span class="br-pill">💀 ${i18nT('br.kills', '歼敌')} <b>${kills || 0}</b></span>`,
-      `<span class="br-pill">⚔ ${i18nT('br.totalDmg', '总输出')} <b>${totalDmg}</b></span>`,
-      (report?.healed > 0) && `<span class="br-pill heal">✚ ${en ? 'Heal' : '治疗'} <b>${report.healed}</b></span>`,
-    ].filter(Boolean).join('');
-    this.openModal(
-      `<div class="br-crest-head ${win ? 'win' : 'lose'}">
-         <div class="br-crest-emblem">${icon(win ? 'trophy' : 'skull', 24)}</div>
-         <div class="modal-title end-title ${win ? 'win' : 'lose'}" style="margin-bottom:2px">${win ? (en ? '⚔ SKIRMISH VICTORY' : '⚔ 演武凯旋') : (en ? '☠ SKIRMISH DEFEAT' : '☠ 演武惜败')} · <span style="color:${grade.col}">${en ? `Rank ${grade.g}` : `${grade.g} 级`}</span></div>
-       </div>
-       <div class="br-pills">${pills}</div>
-       ${medalsHtml}
-       ${mvpHtml}
-       ${rowsHtml ? `<div class="panel-box br-ledger-box"><h3 style="margin:0 0 6px;border:0;padding:0">${i18nT('br.squadBreakdown', '参战军团输出与战损明细')}</h3>${rowsHtml}</div>` : ''}
-       <div class="modal-btns">
-         <button type="button" id="btn-skirmish-replay" class="btn-gold btn-primary">🔄 ${en ? 'Rematch' : '再战一局'}</button>
-         <button id="btn-sk-res-copy" class="btn-gold" type="button">📋 ${en ? 'Copy Result' : '复制战果'}</button>
-         <button type="button" id="btn-skirmish-cfg" class="btn-gold">⚙ ${en ? 'Edit Setup' : '调整演武配置'}</button>
-         <button type="button" id="btn-skirmish-exit" class="btn-gold">🏠 ${en ? 'Main Menu' : '返回主界面'}</button>
-       </div>`
-    );
-    const cpBtn = $('btn-sk-res-copy');
-    if (cpBtn) cpBtn.onclick = () => {
-      const txt = en
-        ? `[HoMM 3D · Skirmish] ${titleDisp} — ${win ? 'Victory' : 'Defeat'} · Rank ${grade.g} (${survPct}% survived) · ${report?.rounds || 1} rds, ${kills || 0} kills, ${totalDmg} DMG${mvp ? ` · MVP ${unitName(mvp.type, mvp.name)}` : ''}`
-        : `【英雄无敌3D · 战术演武场】《${cfg?.title || '战术演武'}》${win ? '胜利' : '惜败'} · 指挥评级 ${grade.g}（存活 ${survPct}%）· ${report?.rounds || 1} 回合歼敌 ${kills || 0} · 总输出 ${totalDmg}${mvp ? ` · MVP ${mvp.name}` : ''}`;
-      try { navigator.clipboard?.writeText(txt)?.catch?.(() => {}); } catch (e) {}
-      playRichSfx('ui_tab');
-      cpBtn.textContent = en ? '✔ Copied' : '✔ 已复制战果';
-      this.toast(en ? '📋 Skirmish result copied to clipboard!' : '📋 已复制演武场战果评级到剪贴板！', 'good');
+    let copied = false;
+    const render = () => {
+      const en = getLang() === 'en';
+      const isCb = typeof document !== 'undefined' && !!document.body?.classList?.contains('cb-mode');
+      const { sorted: squads, totalDmg, mvp, mvpHtml, medalsHtml, rowsHtml } = this._renderSquadBreakdownHtml(
+        report?.squads || [],
+        { ...(report || {}), win }
+      );
+      const totalStart = Math.max(1, squads.reduce((s, x) => s + (x.start || 0), 0));
+      const totalEnd = squads.reduce((s, x) => s + (x.end || 0), 0);
+      const survPct = Math.round((totalEnd / totalStart) * 100);
+      const grade = !win ? { g: 'C', lbl: en ? 'Regroup' : '惜败重整', col: isCb ? '#fb923c' : '#fca5a5' }
+        : survPct >= 100 ? { g: 'S+', lbl: en ? 'Flawless Mythic' : '零伤亡神话指挥', col: '#fde047' }
+        : survPct >= 82  ? { g: 'S',  lbl: en ? 'Decisive Victory' : '精锐大捷', col: isCb ? '#56B4E9' : '#4ade80' }
+        : survPct >= 55  ? { g: 'A',  lbl: en ? 'Triumphant' : '凯旋而归', col: isCb ? '#56B4E9' : '#60a5fa' }
+        : { g: 'B', lbl: en ? 'Hard-Fought' : '浴血惨胜', col: '#fb923c' };
+      const titleDisp = battleTitleLabel(cfg?.title, en ? 'Tactical Skirmish' : '战术演武');
+      const pills = [
+        `<span class="br-pill">📜 <b>${titleDisp}</b></span>`,
+        `<span class="br-pill gold">🏅 ${en ? 'Grade' : '评级'} <b style="color:${grade.col}">${grade.g} · ${grade.lbl}</b> (${survPct}%)</span>`,
+        `<span class="br-pill">⏱ ${i18nT('br.rounds', '回合')} <b>${report?.rounds || 1}</b></span>`,
+        `<span class="br-pill">💀 ${i18nT('br.kills', '歼敌')} <b>${kills || 0}</b></span>`,
+        `<span class="br-pill">⚔ ${i18nT('br.totalDmg', '总输出')} <b>${totalDmg}</b></span>`,
+        (report?.healed > 0) && `<span class="br-pill heal">✚ ${en ? 'Heal' : '治疗'} <b>${report.healed}</b></span>`,
+      ].filter(Boolean).join('');
+      this.openModal(
+        `<div class="br-crest-head ${win ? 'win' : 'lose'}">
+           <div class="br-crest-emblem">${icon(win ? 'trophy' : 'skull', 24)}</div>
+           <div class="modal-title end-title ${win ? 'win' : 'lose'}" style="margin-bottom:2px">${win ? (en ? '⚔ SKIRMISH VICTORY' : '⚔ 演武凯旋') : (en ? '☠ SKIRMISH DEFEAT' : '☠ 演武惜败')} · <span style="color:${grade.col}">${en ? `Rank ${grade.g}` : `${grade.g} 级`}</span></div>
+         </div>
+         <div class="br-pills">${pills}</div>
+         ${medalsHtml}
+         ${mvpHtml}
+         ${rowsHtml ? `<div class="panel-box br-ledger-box"><h3 style="margin:0 0 6px;border:0;padding:0">${i18nT('br.squadBreakdown', '参战军团输出与战损明细')}</h3>${rowsHtml}</div>` : ''}
+         <div class="modal-btns">
+           <button type="button" id="btn-skirmish-replay" class="btn-gold btn-primary">🔄 ${en ? 'Rematch' : '再战一局'}</button>
+           <button id="btn-sk-res-copy" class="btn-gold" type="button">${copied ? (en ? '✔ Copied' : '✔ 已复制战果') : (en ? '📋 Copy Result' : '📋 复制战果')}</button>
+           <button type="button" id="btn-skirmish-cfg" class="btn-gold">⚙ ${en ? 'Edit Setup' : '调整演武配置'}</button>
+           <button type="button" id="btn-skirmish-exit" class="btn-gold">🏠 ${en ? 'Main Menu' : '返回主界面'}</button>
+         </div>`
+      );
+      const cpBtn = $('btn-sk-res-copy');
+      if (cpBtn) cpBtn.onclick = () => {
+        const txt = en
+          ? `[HoMM 3D · Skirmish] ${titleDisp} — ${win ? 'Victory' : 'Defeat'} · Rank ${grade.g} (${survPct}% survived) · ${report?.rounds || 1} rds, ${kills || 0} kills, ${totalDmg} DMG${mvp ? ` · MVP ${unitName(mvp.type, mvp.name)}` : ''}`
+          : `【英雄无敌3D · 战术演武场】《${cfg?.title || '战术演武'}》${win ? '胜利' : '惜败'} · 指挥评级 ${grade.g}（存活 ${survPct}%）· ${report?.rounds || 1} 回合歼敌 ${kills || 0} · 总输出 ${totalDmg}${mvp ? ` · MVP ${mvp.name}` : ''}`;
+        try { navigator.clipboard?.writeText(txt)?.catch?.(() => {}); } catch (e) {}
+        playRichSfx('ui_tab');
+        copied = true;
+        cpBtn.textContent = en ? '✔ Copied' : '✔ 已复制战果';
+        this.toast(en ? '📋 Skirmish result copied to clipboard!' : '📋 已复制演武场战果评级到剪贴板！', 'good');
+      };
+      $('btn-skirmish-replay').onclick = () => { this.closeModal(); onReplay?.(); };
+      $('btn-skirmish-cfg').onclick = () => { this.closeModal(); onConfig?.(); };
+      $('btn-skirmish-exit').onclick = () => { this.closeModal(); onExit?.(); };
+      this._modalRerender = render;
+      this._modalOnEsc = () => { this.closeModal(); onExit?.(); };
     };
-    $('btn-skirmish-replay').onclick = () => { this.closeModal(); onReplay?.(); };
-    $('btn-skirmish-cfg').onclick = () => { this.closeModal(); onConfig?.(); };
-    $('btn-skirmish-exit').onclick = () => { this.closeModal(); onExit?.(); };
+    render();
   }
 
   // ---------- 撤退确认 ----------

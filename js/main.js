@@ -3376,6 +3376,7 @@ function startSkirmishBattle(cfg = {}) {
   stopBgm();
   stopMapAmbience();
   stopCastleMusic();
+  stopBattleMusic();
   const isSiege = theme === 'siege';
   const isBoss = eArmySrc.some(s => s.type === 'dragon');
   if (!state.muted) {
