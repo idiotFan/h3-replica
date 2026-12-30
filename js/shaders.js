@@ -586,28 +586,42 @@ export function makePortalVortexMaterial(colorHex = 0x38bdf8, accentHex = 0xc084
         float r = length(p);
         if (r > 1.0) discard;
         float ang = atan(p.y, p.x);
-        // 基础能量涡流 + 双臂星界螺旋尘带（Dual-arm arcane spiral dust streaks）
+        // 双臂银河星界螺旋主涡流 + 反向外层奥术环纹（Luminous dual-arm galactic swirl depth）
+        float logR = log(r + 0.085);
         float swirl = sin(ang * 4.0 + r * 11.0 - uTime * 3.8) * 0.5 + 0.5;
-        float ring = sin(r * 16.0 - uTime * 4.5) * 0.5 + 0.5;
-        float armA = pow(0.5 + 0.5 * sin(ang * 2.0 + log(r + 0.08) * 7.2 - uTime * 3.2), 3.0);
-        float armB = pow(0.5 + 0.5 * sin(ang * 2.0 + 3.14159 + r * 13.5 - uTime * 4.1), 4.0);
-        float spiralDust = (armA * 0.72 + armB * 0.52) * smoothstep(0.08, 0.35, r) * (1.0 - smoothstep(0.76, 0.98, r));
-        // 沿螺旋旋入的极坐标星尘晶点
-        vec2 sUv = vec2((ang / 6.28318 + 0.5) * 14.0 + r * 3.6 - uTime * 0.52, r * 7.0 - uTime * 0.9);
-        vec2 sCell = floor(sUv);
+        float ring = sin(r * 17.0 - uTime * 4.4) * 0.5 + 0.5;
+        float armA = pow(0.5 + 0.5 * sin(ang * 2.0 + logR * 7.6 - uTime * 3.1), 2.8);
+        float armB = pow(0.5 + 0.5 * sin(ang * 2.0 + 3.14159 + logR * 6.8 + r * 5.2 - uTime * 3.9), 3.6);
+        float outerHalo = exp(-pow((r - 0.72) * 7.5, 2.0)) * (0.65 + 0.35 * sin(ang * 8.0 + uTime * 2.6));
+        float spiralEnv = smoothstep(0.06, 0.30, r) * (1.0 - smoothstep(0.70, 0.96, r));
+        float spiralDust = (armA * 0.78 + armB * 0.62) * spiralEnv;
+        // 零接缝周期极坐标星尘晶点（mod 14 / mod 22 彻底消除 ±π 角度接缝！）
+        float angNorm = ang / 6.2831853 + 0.5;
+        vec2 sUv = vec2(angNorm * 14.0 + r * 3.4 - uTime * 0.48, r * 7.2 - uTime * 0.88);
+        vec2 sCell = vec2(mod(floor(sUv.x), 14.0), floor(sUv.y));
         vec2 sLoc = fract(sUv) - 0.5;
         float sRnd = hashSpark(sCell);
-        float dustSpark = smoothstep(0.24, 0.04, length(sLoc)) * step(0.55, sRnd) * (0.5 + 0.5 * sin(uTime * 5.0 + sRnd * 12.566));
+        vec2 sOff = (vec2(sRnd, fract(sRnd * 19.3)) - 0.5) * 0.44;
+        float spark1 = smoothstep(0.24, 0.03, length(sLoc - sOff)) * step(0.52, sRnd) * (0.55 + 0.45 * sin(uTime * 5.0 + sRnd * 12.566));
+        vec2 s2Uv = vec2(angNorm * 22.0 - r * 2.8 + uTime * 0.34, r * 11.0 - uTime * 1.15);
+        vec2 s2Cell = vec2(mod(floor(s2Uv.x), 22.0), floor(s2Uv.y));
+        vec2 s2Loc = fract(s2Uv) - 0.5;
+        float s2Rnd = hashSpark(s2Cell + vec2(9.1, 4.7));
+        float spark2 = smoothstep(0.18, 0.02, length(s2Loc)) * step(0.64, s2Rnd) * (0.55 + 0.45 * sin(uTime * 6.2 + s2Rnd * 18.85));
+        float dustSpark = (spark1 + spark2 * 0.55) * spiralEnv;
         // 结晶星核六芒闪辉（Crystalline core shimmer）
-        float core = 1.0 - smoothstep(0.0, 0.42, r);
-        float crystalStar = pow(max(0.0, cos(ang * 6.0 - uTime * 2.4)), 6.0) * core * 0.52;
-        float corePulse = pow(core, 1.8) * (0.76 + 0.24 * sin(uTime * 4.8));
-        float edge = 1.0 - smoothstep(0.68, 1.0, r);
-        vec3 baseCol = mix(uColorA, uColorB, clamp(swirl * 0.62 + ring * 0.22 + armA * 0.28, 0.0, 1.0));
-        vec3 col = baseCol + mix(uColorB, vec3(0.95, 0.98, 1.0), 0.65) * (spiralDust * 0.48 + dustSpark * 0.65)
-                 + vec3(0.68, 0.78, 0.88) * (corePulse + crystalStar);
-        float alpha = edge * (0.40 + 0.42 * swirl + 0.28 * spiralDust + 0.28 * core + 0.22 * crystalStar + 0.24 * dustSpark);
-        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.96));
+        float core = 1.0 - smoothstep(0.0, 0.44, r);
+        float crystalStar = pow(max(0.0, cos(ang * 6.0 - uTime * 2.4)), 6.0) * core * 0.56;
+        float corePulse = pow(core, 1.75) * (0.78 + 0.22 * sin(uTime * 4.6));
+        // 丝滑径向 C1 边缘羽化（r=0.98 前完全归零，零硬切圆边！）
+        float edge = pow(1.0 - smoothstep(0.54, 0.98, r), 1.45);
+        vec3 baseCol = mix(uColorA, uColorB, clamp(swirl * 0.54 + ring * 0.20 + armB * 0.36, 0.0, 1.0));
+        vec3 col = baseCol
+                 + mix(uColorA, vec3(0.96, 0.99, 1.0), 0.58) * (armA * spiralEnv * 0.42 + outerHalo * 0.26)
+                 + mix(uColorB, vec3(0.98, 0.95, 1.0), 0.62) * (armB * spiralEnv * 0.36 + dustSpark * 0.72)
+                 + vec3(0.76, 0.86, 0.98) * (corePulse + crystalStar);
+        float alpha = edge * (0.36 + 0.38 * swirl + 0.32 * spiralDust + 0.20 * outerHalo + 0.30 * core + 0.24 * crystalStar + 0.26 * dustSpark);
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
       }
     `,
   });
