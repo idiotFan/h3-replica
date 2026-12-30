@@ -18,7 +18,10 @@ const HERO_PORTRAITS = {
     `<path d="M9.6 10.6a12.8 12.8 0 0120.8 0" fill="none" stroke="#fef08a" stroke-width="0.6" stroke-dasharray="2 2.2" opacity="0.54"/>` +
     `<path d="M5 38c1.5-6.5 6.5-9.5 15-9.5s13.5 3 15 9.5z" fill="#1d4ed8" stroke="url(#hp-pal-gold)" stroke-width="1.45"/>` +
     `<path d="M7 35c1.8-4 5-6 8.5-6.5l2 5.5H7zm26 0c-1.8-4-5-6-8.5-6.5l-2 5.5H33z" fill="url(#hp-pal-steel)" stroke="url(#hp-pal-gold)" stroke-width="1.0"/>` +
-    `<path d="M7.6 34.4c1.6-3.2 4.3-4.9 7.2-5.4M32.4 34.4c-1.6-3.2-4.3-4.9-7.2-5.4" fill="none" stroke="#fffef0" stroke-width="0.75" opacity="0.86"/>` +
+    `<path d="M7.6 34.4c1.6-3.2 4.3-4.9 7.2-5.4M32.4 34.4c-1.6-3.2-4.3-4.9-7.2-5.4" fill="none" stroke="#fffef0" stroke-width="0.85" opacity="0.92" stroke-linecap="round"/>` +
+    `<path d="M12.0 32.0Q20 35.8 28.0 32.0L26.6 36.2Q20 38.4 13.4 36.2z" fill="url(#hp-pal-steel)" stroke="url(#hp-pal-gold)" stroke-width="0.95" stroke-linejoin="round"/>` +
+    `<path d="M13.2 32.8Q20 35.7 26.8 32.8" fill="none" stroke="#fffef5" stroke-width="0.8" opacity="0.94" stroke-linecap="round"/>` +
+    `<polygon points="20,32.7 21.8,34.6 20,36.4 18.2,34.6" fill="url(#hp-pal-gold)" stroke="#5c2808" stroke-width="0.55"/><circle cx="19.7" cy="34.2" r="0.45" fill="#ffffff"/>` +
     `<path d="M9.5 17.5L4.5 9.8l7.2 3.1L10 17.5zm21 0L35.5 9.8l-7.2 3.1L30 17.5zM20 5.3l9.7 4.7v8.5c0 6.6-3.8 11.4-9.7 14.2-5.9-2.8-9.7-7.6-9.7-14.2V10L20 5.3z" fill="none" stroke="#060d1f" stroke-width="2.4" stroke-linejoin="round" opacity="0.78"/>` +
     `<path d="M9.5 17.5L4.5 9.8l7.2 3.1L10 17.5zm21 0L35.5 9.8l-7.2 3.1L30 17.5z" fill="url(#hp-pal-gold)" stroke="#5c2808" stroke-width="0.85" stroke-linejoin="round"/>` +
     `<path d="M5.7 10.9l5.0 2.2M34.3 10.9l-5.0 2.2" stroke="#fffef0" stroke-width="0.8" opacity="0.94" stroke-linecap="round"/>` +
@@ -27,8 +30,8 @@ const HERO_PORTRAITS = {
     `<path d="M11.3 18.4v-7.7L20 6.3" fill="none" stroke="#fffef0" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.96"/>` +
     `<path d="M28.8 11.2v7.0c0 4.6-2.4 8.5-6.2 11.0" fill="none" stroke="#93c5fd" stroke-width="0.75" stroke-linecap="round" opacity="0.62"/>` +
     `<path d="M11.9 16.1h16.2v4.3H11.9z" fill="#040914" stroke="#f7ca44" stroke-width="0.65"/>` +
-    `<path d="M14.7 18.2h3.9M21.4 18.2h3.9" stroke="#38bdf8" stroke-width="2.35" stroke-linecap="round"/>` +
-    `<path d="M15.4 18.2h2.6M22.0 18.2h2.6" stroke="#ffffff" stroke-width="1.05" stroke-linecap="round"/>` +
+    `<path d="M14.7 18.2h3.9M21.4 18.2h3.9" stroke="#7dd3fc" stroke-width="2.45" stroke-linecap="round"/>` +
+    `<path d="M15.4 18.2h2.6M22.0 18.2h2.6" stroke="#fffef5" stroke-width="1.15" stroke-linecap="round"/>` +
     `<path d="M20 7.2v23.0M13.8 13.0h12.4" stroke="url(#hp-pal-gold)" stroke-width="1.95" stroke-linecap="round"/>` +
     `<path d="M20 7.9v21.6" stroke="#fffef2" stroke-width="0.65" opacity="0.82"/>` +
     `<polygon points="20,9.2 22.3,12.5 20,15.3 17.7,12.5" fill="#fef08a" stroke="#78350f" stroke-width="0.7"/>` +
@@ -59,6 +62,8 @@ const HERO_PORTRAITS = {
     `<circle cx="20" cy="18" r="13.8" fill="none" stroke="#d8b4fe" stroke-width="0.75" stroke-dasharray="2.5 2.5" opacity="0.58"/>` +
     `<circle cx="8.5" cy="11" r="1.05" fill="#f5d0fe" opacity="0.88"/><circle cx="32" cy="12" r="1.25" fill="#7dd3fc" opacity="0.92"/><circle cx="31" cy="24" r="0.95" fill="#fde047" opacity="0.86"/>` +
     `<path d="M5.5 38L11 26h18l5.5 12z" fill="#3b0764" stroke="url(#hp-mag-gold)" stroke-width="1.45"/>` +
+    `<path d="M6.8 36.2c2.2-4.2 5.2-6.8 9.2-7.6l1.4 4.2H6.8zm26.4 0c-2.2-4.2-5.2-6.8-9.2-7.6l-1.4 4.2h10.6z" fill="url(#hp-mag-cloak)" stroke="url(#hp-mag-gold)" stroke-width="0.95" stroke-linejoin="round"/>` +
+    `<path d="M7.8 35.0c1.9-3.2 4.3-5.1 7.4-5.7M32.2 35.0c-1.9-3.2-4.3-5.1-7.4-5.7" fill="none" stroke="#fffbeb" stroke-width="0.82" opacity="0.90" stroke-linecap="round"/>` +
     `<path d="M20 4.2L8.2 30.8h23.6L20 4.2z" fill="none" stroke="#080214" stroke-width="2.6" stroke-linejoin="round" opacity="0.80"/>` +
     `<path d="M20 4.2L8.2 30.8h23.6L20 4.2z" fill="url(#hp-mag-cloak)" stroke="#f5d0fe" stroke-width="1.55" stroke-linejoin="round"/>` +
     `<path d="M20 5.1L9.4 29.6" fill="none" stroke="#fffbeb" stroke-width="1.2" opacity="0.92" stroke-linecap="round"/>` +
@@ -71,7 +76,8 @@ const HERO_PORTRAITS = {
     `<polygon points="20,8.2 21.8,11.9 20,14.3 18.2,11.9" fill="#fffbeb" opacity="0.75"/>` +
     `<circle cx="19.5" cy="10.7" r="0.72" fill="#ffffff"/>` +
     `<path d="M12.0 32.5h16.0" stroke="url(#hp-mag-gold)" stroke-width="2.2" stroke-linecap="round"/>` +
-    `<polygon points="20,29.2 22.8,32.5 20,35.8 17.2,32.5" fill="#e879f9" stroke="#fef08a" stroke-width="0.85"/>` +
+    `<path d="M13.4 31.8h13.2" stroke="#fffef5" stroke-width="0.68" opacity="0.88" stroke-linecap="round"/>` +
+    `<polygon points="20,29.2 22.8,32.5 20,35.8 17.2,32.5" fill="#e879f9" stroke="#fef08a" stroke-width="0.85"/><circle cx="19.6" cy="31.9" r="0.58" fill="#ffffff"/>` +
     `<rect x="1.2" y="1.2" width="37.6" height="37.6" rx="5.2" fill="none" stroke="url(#hp-mag-gold)" stroke-width="1.5"/>` +
     `<rect x="2.4" y="2.4" width="35.2" height="35.2" rx="4.2" fill="none" stroke="#0b0518" stroke-width="0.7" opacity="0.65"/>` +
     `<rect x="3.1" y="3.1" width="33.8" height="33.8" rx="3.7" fill="none" stroke="url(#hp-mag-bevel)" stroke-width="0.72"/>` +
@@ -100,14 +106,17 @@ const HERO_PORTRAITS = {
     `<path d="M29.7 8.4c4.5 4.4 4.5 17.8 0 22.4" fill="none" stroke="#fffef0" stroke-width="0.85" opacity="0.88" stroke-linecap="round"/>` +
     `<line x1="29.2" y1="8" x2="29.2" y2="31.5" stroke="#f1f5f9" stroke-width="1.05" opacity="0.90"/>` +
     `<path d="M6 38c1.5-6 6-9.5 13-9.5s11.5 3.5 13 9.5z" fill="#14532d" stroke="url(#hp-rng-gold)" stroke-width="1.4"/>` +
+    `<path d="M7.6 35.6c2.0-3.4 5.0-5.4 8.6-5.8l2.8 4.4 2.8-4.4c3.6 0.4 6.6 2.4 8.6 5.8" fill="none" stroke="url(#hp-rng-gold)" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<path d="M8.5 34.9c1.8-2.8 4.3-4.3 7.2-4.7M29.5 34.9c-1.8-2.8-4.3-4.3-7.2-4.7" fill="none" stroke="#fffef0" stroke-width="0.72" opacity="0.88" stroke-linecap="round"/>` +
     `<path d="M19 5.8c-7.6 2.2-11.5 9.7-10.5 23.2h21.0C30.5 15.5 26.6 8.0 19 5.8z" fill="none" stroke="#031209" stroke-width="2.6" stroke-linejoin="round" opacity="0.84"/>` +
     `<path d="M19 5.8c-7.6 2.2-11.5 9.7-10.5 23.2h21.0C30.5 15.5 26.6 8.0 19 5.8z" fill="url(#hp-rng-hood)" stroke="#dcfce7" stroke-width="1.5"/>` +
     `<path d="M19 6.5c-6.5 2.1-9.7 8.5-9.3 21.2" fill="none" stroke="#fef9c3" stroke-width="1.25" opacity="0.92" stroke-linecap="round"/>` +
     `<path d="M19 6.8c6.2 2.0 9.4 8.2 9.0 21.6H19z" fill="#052111" opacity="0.26"/>` +
     `<path d="M19 11.2c-4.3 1.2-6.4 5.0-6.2 10.6 0 3.7 2.7 6.3 6.2 6.3s6.2-2.6 6.2-6.3c.2-5.6-1.9-9.4-6.2-10.6z" fill="#03140b" stroke="#86efac" stroke-width="0.9"/>` +
-    `<path d="M14.2 21.8c1.2 3.2 2.8 4.8 4.8 4.8s3.6-1.6 4.8-4.8c-1.8-1-3.4-1.4-4.8-1.4s-3 .4-4.8 1.4z" fill="#eab38f" stroke="#5c2d16" stroke-width="0.45"/>` +
-    `<path d="M15.1 19.3l2.8.5M22.9 19.3l-2.8.5" stroke="#fde047" stroke-width="2.15" stroke-linecap="round"/>` +
-    `<circle cx="16.7" cy="19.5" r="0.82" fill="#ffffff"/><circle cx="21.3" cy="19.5" r="0.82" fill="#ffffff"/>` +
+    `<path d="M14.2 21.8c1.2 3.2 2.8 4.8 4.8 4.8s3.6-1.6 4.8-4.8c-1.8-1-3.4-1.4-4.8-1.4s-3 .4-4.8 1.4z" fill="#f2c4a0" stroke="#5c2d16" stroke-width="0.45"/>` +
+    `<path d="M15.4 22.3c1.1 1.6 2.2 2.4 3.6 2.4" fill="none" stroke="#fff3e0" stroke-width="0.65" opacity="0.72" stroke-linecap="round"/>` +
+    `<path d="M15.1 19.3l2.8.5M22.9 19.3l-2.8.5" stroke="#fef08a" stroke-width="2.25" stroke-linecap="round"/>` +
+    `<circle cx="16.7" cy="19.5" r="0.88" fill="#ffffff"/><circle cx="21.3" cy="19.5" r="0.88" fill="#ffffff"/>` +
     `<path d="M10.4 33.6l19.3-13.7" stroke="#04150b" stroke-width="3.0" stroke-linecap="round" opacity="0.72"/>` +
     `<path d="M10.4 33.6l19.3-13.7" stroke="#fef08a" stroke-width="1.7" stroke-linecap="round"/>` +
     `<polygon points="32.2,18.1 27.5,19.3 29.6,22.6" fill="#ffffff" stroke="#1e293b" stroke-width="0.6" stroke-linejoin="round"/>` +
@@ -139,7 +148,9 @@ const HERO_PORTRAITS = {
     `<circle cx="20" cy="17.5" r="15.5" fill="url(#hp-war-rim)"/>` +
     `<circle cx="8.2" cy="24" r="0.95" fill="#fde047" opacity="0.84"/><circle cx="32.2" cy="22" r="1.05" fill="#fb923c" opacity="0.86"/><circle cx="9.6" cy="18.8" r="0.65" fill="#fffbeb" opacity="0.78"/>` +
     `<path d="M5 38c1.8-6.5 6.8-9.5 15-9.5s13.2 3 15 9.5z" fill="#991b1b" stroke="url(#hp-war-gold)" stroke-width="1.5"/>` +
-    `<path d="M6.4 36.2c1.6-4.5 5.2-6.8 11.4-7.1" fill="none" stroke="#fef08a" stroke-width="0.75" opacity="0.78" stroke-linecap="round"/>` +
+    `<path d="M6.6 36.0c1.9-4.2 5.2-6.4 9.0-6.8l2.2 5.2H6.6zm26.8 0c-1.9-4.2-5.2-6.4-9.0-6.8l-2.2 5.2h11.2z" fill="url(#hp-war-iron)" stroke="url(#hp-war-gold)" stroke-width="1.05" stroke-linejoin="round"/>` +
+    `<path d="M7.6 35.2c1.6-3.2 4.3-4.9 7.3-5.4M32.4 35.2c-1.6-3.2-4.3-4.9-7.3-5.4" fill="none" stroke="#fff8cc" stroke-width="0.82" opacity="0.90" stroke-linecap="round"/>` +
+    `<circle cx="11.2" cy="33.4" r="0.72" fill="#fef08a"/><circle cx="28.8" cy="33.4" r="0.72" fill="#fef08a"/>` +
     `<path d="M11 16.6C4.5 14.0 3.7 7.6 8.9 4.5c1.5 3.7 3.3 5.5 6.1 6.9zm18 0c6.5-2.6 7.3-9.0 2.1-12.1-1.5 3.7-3.3 5.5-6.1 6.9zM11.1 15.8c0-6.3 17.8-6.3 17.8 0v11.8c0 4.3-3.9 6.9-8.9 6.9s-8.9-2.6-8.9-6.9V15.8z" fill="none" stroke="#180303" stroke-width="2.5" stroke-linejoin="round" opacity="0.84"/>` +
     `<path d="M11 16.6C4.5 14.0 3.7 7.6 8.9 4.5c1.5 3.7 3.3 5.5 6.1 6.9zm18 0c6.5-2.6 7.3-9.0 2.1-12.1-1.5 3.7-3.3 5.5-6.1 6.9z" fill="url(#hp-war-horn)" stroke="#451a03" stroke-width="1.15" stroke-linejoin="round"/>` +
     `<path d="M8.5 6.0c-1.9 2.3-1.2 5.6 1.9 7.8M31.5 6.0c1.9 2.3 1.2 5.6-1.9 7.8" fill="none" stroke="#ffffff" stroke-width="0.9" opacity="0.94" stroke-linecap="round"/>` +
@@ -149,10 +160,10 @@ const HERO_PORTRAITS = {
     `<path d="M28.1 16.0v10.2c-.3 2.5-1.8 4.4-4.4 5.5" fill="none" stroke="#fb923c" stroke-width="0.85" opacity="0.78" stroke-linecap="round"/>` +
     `<path d="M11.0 13.8l2.2 1.2M29.0 13.8l-2.2 1.2" stroke="url(#hp-war-gold)" stroke-width="1.5" stroke-linecap="round"/>` +
     `<path d="M20 9.4v24.4" stroke="url(#hp-war-gold)" stroke-width="1.85"/>` +
-    `<path d="M12.5 18.4h15.0v4.6H12.5z" fill="#0b0202" stroke="#f59e0b" stroke-width="0.65"/>` +
-    `<path d="M14.1 20.7h4.5M21.4 20.7h4.5" stroke="#ff3b14" stroke-width="2.4" stroke-linecap="round"/>` +
-    `<circle cx="16.7" cy="20.7" r="1.2" fill="#fef08a"/><circle cx="23.3" cy="20.7" r="1.2" fill="#fef08a"/>` +
-    `<circle cx="16.7" cy="20.7" r="0.58" fill="#ffffff"/><circle cx="23.3" cy="20.7" r="0.58" fill="#ffffff"/>` +
+    `<path d="M12.5 18.4h15.0v4.6H12.5z" fill="#0b0202" stroke="#fbbf24" stroke-width="0.72"/>` +
+    `<path d="M14.1 20.7h4.5M21.4 20.7h4.5" stroke="#ff5722" stroke-width="2.55" stroke-linecap="round"/>` +
+    `<circle cx="16.7" cy="20.7" r="1.28" fill="#fef08a"/><circle cx="23.3" cy="20.7" r="1.28" fill="#fef08a"/>` +
+    `<circle cx="16.7" cy="20.7" r="0.64" fill="#ffffff"/><circle cx="23.3" cy="20.7" r="0.64" fill="#ffffff"/>` +
     `<path d="M12.6 15.1h14.8" stroke="url(#hp-war-gold)" stroke-width="1.8"/>` +
     `<path d="M15.4 27.3h9.2M16.9 30.3h6.2" stroke="#0f172a" stroke-width="2.1" stroke-linecap="round" opacity="0.72"/>` +
     `<path d="M15.4 27.3h9.2M16.9 30.3h6.2" stroke="#f8fafc" stroke-width="1.3" stroke-linecap="round"/>` +
@@ -453,21 +464,21 @@ const UNIT_EMBLEMS = {
 
   // 14. 兽人（收藏珐琅战褐古铜斜框 + 战纹翠绿重眉兽首 + 亮白粗弯獠牙 + 炽红怒瞳）
   orc: `<defs>` +
-      `<radialGradient id="ue-or-bg" cx="36%" cy="28%" r="72%"><stop offset="0%" stop-color="#3f2a14"/><stop offset="68%" stop-color="#1e1309"/><stop offset="100%" stop-color="#0d0804"/></radialGradient>` +
-      `<linearGradient id="ue-or-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fef3c7"/><stop offset="36%" stop-color="#b4783c"/><stop offset="72%" stop-color="#6b3e18"/><stop offset="100%" stop-color="#291508"/></linearGradient>` +
-      `<linearGradient id="ue-or-sk" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#bef264"/><stop offset="48%" stop-color="#65a30d"/><stop offset="100%" stop-color="#1e3a05"/></linearGradient>` +
-      `<linearGradient id="ue-or-tk" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#e5cfa0"/></linearGradient>` +
+      `<radialGradient id="ue-or-bg" cx="36%" cy="28%" r="72%"><stop offset="0%" stop-color="#4d3418"/><stop offset="68%" stop-color="#24170a"/><stop offset="100%" stop-color="#110a04"/></radialGradient>` +
+      `<linearGradient id="ue-or-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fffbeb"/><stop offset="34%" stop-color="#d4964e"/><stop offset="72%" stop-color="#854d1e"/><stop offset="100%" stop-color="#3a1e0a"/></linearGradient>` +
+      `<linearGradient id="ue-or-sk" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#d9f99d"/><stop offset="46%" stop-color="#76b818"/><stop offset="100%" stop-color="#234507"/></linearGradient>` +
+      `<linearGradient id="ue-or-tk" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#f0d9a8"/></linearGradient>` +
     `</defs>` +
     `<circle cx="12" cy="12" r="10.75" fill="url(#ue-or-bg)" stroke="url(#ue-or-rim)" stroke-width="1.15"/>` +
-    `<circle cx="12" cy="12" r="9.6" fill="none" stroke="#d9f99d" stroke-opacity=".26" stroke-width="0.45"/>` +
-    `<path d="M5.2 5.4A9.5 9.5 0 0117.4 4.2" fill="none" stroke="#ffffff" stroke-opacity=".74" stroke-width="0.74" stroke-linecap="round"/>` +
-    `<path d="M18.7 18.5A9.5 9.5 0 0110.2 21.3" fill="none" stroke="#fde68a" stroke-opacity=".44" stroke-width="0.60" stroke-linecap="round"/>` +
+    `<circle cx="12" cy="12" r="9.6" fill="none" stroke="#fde68a" stroke-opacity=".34" stroke-width="0.45"/>` +
+    `<path d="M5.2 5.4A9.5 9.5 0 0117.4 4.2" fill="none" stroke="#ffffff" stroke-opacity=".82" stroke-width="0.74" stroke-linecap="round"/>` +
+    `<path d="M18.7 18.5A9.5 9.5 0 0110.2 21.3" fill="none" stroke="#fde68a" stroke-opacity=".54" stroke-width="0.60" stroke-linecap="round"/>` +
     `<path d="M6.2 17.2c-2.0-4.9-1.0-10.8 5.8-11.7 6.8 0.9 7.8 6.8 5.8 11.7L12 19.9l-5.8-2.7z" fill="url(#ue-or-sk)" stroke="#142604" stroke-width="0.95" stroke-linejoin="round"/>` +
-    `<path d="M12 6.0c5.7 0.9 6.7 6.2 5.0 10.7L12 19.2z" fill="#0f1f04" opacity="0.22"/>` +
-    `<path d="M8.1 8.0a4.6 4.6 0 013.9-1.6" fill="none" stroke="#ecfccb" stroke-width="0.82" stroke-linecap="round" opacity="0.76"/>` +
+    `<path d="M12 6.0c5.7 0.9 6.7 6.2 5.0 10.7L12 19.2z" fill="#0f1f04" opacity="0.20"/>` +
+    `<path d="M8.0 8.1a4.8 4.8 0 014.0-1.7" fill="none" stroke="#f7fee7" stroke-width="0.9" stroke-linecap="round" opacity="0.88"/>` +
     `<path d="M7.4 9.9l4.6 1.6 4.6-1.6" fill="none" stroke="#142604" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>` +
-    `<circle cx="9.4" cy="11.7" r="1.32" fill="#dc2626" stroke="#450a0a" stroke-width="0.38"/><circle cx="14.6" cy="11.7" r="1.32" fill="#dc2626" stroke="#450a0a" stroke-width="0.38"/>` +
-    `<circle cx="9.1" cy="11.35" r="0.45" fill="#fef08a"/><circle cx="14.3" cy="11.35" r="0.45" fill="#fef08a"/>` +
+    `<circle cx="9.4" cy="11.7" r="1.38" fill="#ef4444" stroke="#450a0a" stroke-width="0.38"/><circle cx="14.6" cy="11.7" r="1.38" fill="#ef4444" stroke="#450a0a" stroke-width="0.38"/>` +
+    `<circle cx="9.2" cy="11.4" r="0.56" fill="#fffbeb"/><circle cx="14.4" cy="11.4" r="0.56" fill="#fffbeb"/>` +
     `<path d="M7.8 17.9l1.5-4.2 1.7 2.8zm8.4 0l-1.5-4.2-1.7 2.8z" fill="url(#ue-or-tk)" stroke="#78350f" stroke-width="0.56" stroke-linejoin="round"/>`,
 
   // 15. 幽灵（收藏珐琅渊青冰银斜框 + 冰青半透发光幽魂斗篷 + 深邃幽影兜帽 + 双星魂眸）
@@ -506,10 +517,10 @@ const UNIT_EMBLEMS = {
     `<path d="M13.1 3.4l-1.6 4.0 2.5-0.6zM19.7 5.5l-3.5 2.5 1.3 1.5z" fill="url(#ue-dr-hn)" stroke="#78350f" stroke-width="0.48" stroke-linejoin="round"/>` +
     `<path d="M8.9 11.4c1.6-1.3 3.8-2.0 6.2-1.8M10.4 14.3c2.0-0.4 4.0-1.1 5.6-2.5" fill="none" stroke="url(#ue-dr-gd)" stroke-width="0.72" stroke-linecap="round" opacity="0.92"/>` +
     `<path d="M6.0 16.6l1.0-1.6 0.8 1.6M8.4 16.6l0.8-1.4 0.8 1.4" fill="#fffbeb" stroke="#78350f" stroke-width="0.4" stroke-linejoin="round"/>` +
-    `<polygon points="12.2,9.9 15.7,8.9 14.4,11.4 12.6,11.0" fill="#fde047" stroke="#7c2d12" stroke-width="0.45"/>` +
+    `<polygon points="12.2,9.9 15.7,8.9 14.4,11.4 12.6,11.0" fill="#fef08a" stroke="#7c2d12" stroke-width="0.45"/>` +
     `<line x1="14.0" y1="9.3" x2="13.7" y2="11.0" stroke="#450a0a" stroke-width="0.65"/>` +
-    `<circle cx="13.4" cy="10.0" r="0.52" fill="#ffffff"/>` +
-    `<circle cx="5.8" cy="13.7" r="0.68" fill="#fb923c"/>`,
+    `<circle cx="13.3" cy="10.0" r="0.62" fill="#ffffff"/>` +
+    `<circle cx="5.8" cy="13.7" r="0.74" fill="#fb923c"/>`,
 };
 
 // 为每个渲染出的 SVG 实例附加确定性局部 ID 后缀，彻底规避 Chromium 在隐藏面板（display:none 如标题页/弹窗）
