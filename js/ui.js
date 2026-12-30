@@ -25,7 +25,7 @@ import {
   weekEventName, weekEventDesc, warMachineName, warMachineDesc,
   formationName, formationDesc, enemyNameLabel, campaignChapterTitle,
   battleTerrainLabel, battleSetTagLabel, catapultModeEn,
-  battleQuoteLabel, localizeRuntimeText,
+  battleQuoteLabel, localizeRuntimeText, localizeBattleLogText,
   skirmishThemeLabel, skirmishPresetLabel,
 } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, loadCampaign, resetCampaign } from './campaign.js';
@@ -1481,10 +1481,11 @@ export class UI {
     document.body.appendChild(m);
   }
 
-  // ---------- 战斗日志（含 全部/交锋/法术 紧凑筛选胶囊 + 语义色彩分类条） ----------
+  // ---------- 战斗日志（含 全部/交锋/法术 紧凑筛选胶囊 + 回合分隔条 + 3px 语义色轨） ----------
   _resetBattleLog(log) {
     if (!log) return;
     log.dataset.filter = 'all';
+    delete log.dataset.lastRound;
     log.innerHTML = `
       <div class="bl-head">
         <button class="bl-tab active" data-blf="all" type="button">${i18nT('bl.all', '全部')}</button>
@@ -1512,11 +1513,12 @@ export class UI {
     }
   }
   _classifyBattleLog(msg = '', cls = '') {
-    const s = String(msg || '');
-    if (cls === 'round') return 'cat-round';
-    if (/恢复|治疗|复活|圣愈|祝福|祈祷|护盾|加速|圣光|复苏|防御|Heal|Revive|Bless|Prayer|Shield|Haste|Defend/i.test(s)) return 'cat-heal';
-    if (cls === 'morale' || /投石车|城墙|缺口|攻城|士气|幸运|绝技|狂怒|护城河|Catapult|Wall|Breach|Morale|Luck|Ultimate|Siege/i.test(s)) return 'cat-siege';
-    if (cls === 'spell' || /施放|魔法|火球|寒冰|闪电|陨石|火海|失明|减速|免疫|Spell|Magic|Fireball|Frost|Lightning|Meteor/i.test(s)) return 'cat-magic';
+    const s = String(msg || '').trim();
+    if (/^[-—\s]*(?:第\s*\d+\s*回合|Round\s*\d+)[-—\s]*$/i.test(s)) return 'cat-round';
+    if (/恢复|治疗|复活|圣愈|祝福|祈祷|护盾|加速|圣光|复苏|防御|Heal|Revive|Bless|Prayer|Shield|Haste|Defend|Cure|Resurrect|Aegis/i.test(s)) return 'cat-heal';
+    if (cls === 'spell' || /施放|魔法|火球|寒冰|闪电|陨石|火海|失明|减速|免疫|涌泉|涌流|Spell|Magic|Fireball|Frost|Lightning|Meteor|Inferno|Blind|Slow|Immune|Arcane|Dark\s/i.test(s)) return 'cat-magic';
+    if (cls === 'round') return 'cat-system';
+    if (cls === 'morale' || /投石车|城墙|缺口|攻城|士气|幸运|绝技|狂怒|护城河|Catapult|Wall|Breach|Morale|Luck|Ultimate|Siege|Fury/i.test(s)) return 'cat-siege';
     return 'cat-combat';
   }
   battleLog(msg, cls = '') {
@@ -1525,11 +1527,24 @@ export class UI {
     if (!log.querySelector('.bl-head')) this._resetBattleLog(log);
     log.classList.remove('hidden');
     if (window.matchMedia('(max-width: 820px)').matches) log.classList.add('mobile-show');
-    const cat = this._classifyBattleLog(msg, cls);
+    const raw = String(msg || '').trim();
+    const rdMatch = raw.match(/^[-—\s]*(?:第\s*(\d+)\s*回合|Round\s*(\d+))[-—\s]*$/i);
     const d = document.createElement('div');
-    d.className = `log-line ${cls} ${cat}`.trim();
-    d.dataset.cat = cat;
-    d.textContent = msg;
+    if (rdMatch) {
+      const rn = rdMatch[1] || rdMatch[2];
+      if (log.dataset.lastRound === rn) return;
+      log.dataset.lastRound = rn;
+      d.className = 'log-line bl-round-divider round cat-round';
+      d.dataset.cat = 'cat-round';
+      d.dataset.round = rn;
+      const lbl = i18nT('bl.roundDivider', '— 第 {n} 回合 —').replace('{n}', rn);
+      d.innerHTML = `<span class="bl-rd-rule"></span><span class="bl-rd-lbl">${lbl}</span><span class="bl-rd-rule"></span>`;
+    } else {
+      const cat = this._classifyBattleLog(raw, cls);
+      d.className = `log-line ${cls} ${cat}`.trim();
+      d.dataset.cat = cat;
+      d.textContent = getLang() === 'en' ? localizeBattleLogText(raw) : raw;
+    }
     log.appendChild(d);
     while (log.children.length > 66) {
       const firstLine = log.querySelector('.log-line');

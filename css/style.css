@@ -229,13 +229,72 @@ body.photo-mode #labels {
 }
 #photo-exit-pill.photo-idle { opacity: 0; pointer-events: none; transform: translate(-50%, 6px); }
 #photo-exit-pill:hover { opacity: 1; background: rgba(46,34,16,.92); border-color: var(--gold); }
-/* ---------- 色盲友好高对比无障碍配色（Okabe-Ito 蓝/橙高辨识方案） ---------- */
+/* ---------- 色盲友好高对比无障碍配色（Okabe-Ito 蓝/橙/金高辨识方案 · Wave 25 全量 Phase-4 覆盖） ---------- */
 body.cb-mode .stk-label.ally { border-color: #38bdf8; color: #e0f2fe; }
 body.cb-mode .stk-label.enemy { border-color: #f97316; color: #ffedd5; }
 body.cb-mode .stk-label.ally .stk-hp-fill { background: linear-gradient(90deg, #0284c7, #38bdf8); }
 body.cb-mode .stk-label.enemy .stk-hp-fill { background: linear-gradient(90deg, #ea580c, #fb923c); }
 body.cb-mode .toast.good { border-color: #38bdf8; color: #bae6fd; }
 body.cb-mode .toast.warn { border-color: #f97316; color: #fed7aa; }
+/* Queue & Active Unit Enamel Medallion / Status Pills */
+body.cb-mode .q-chip.q-ally { border-color: rgba(56,189,248,.82); border-left-color: #38bdf8; color: #e0f2fe; }
+body.cb-mode .q-chip.q-enemy { background: linear-gradient(180deg, rgba(124,45,18,.88), rgba(67,20,7,.94)); border-color: rgba(251,146,60,.82); border-left-color: #f97316; color: #ffedd5; }
+body.cb-mode .ai-unit-medallion.is-enemy { background: radial-gradient(circle at 32% 28%, rgba(194,65,12,.94), rgba(67,20,7,.96)); border-color: rgba(251,146,60,.90); box-shadow: 0 0 0 1px rgba(10,8,5,.92), 0 0 9px rgba(249,115,22,.38); }
+body.cb-mode .ai-status-pill.is-buff { color: #e0f2fe; background: rgba(3,105,161,.56); border-color: rgba(56,189,248,.78); }
+body.cb-mode .ai-status-pill.is-debuff { color: #ffedd5; background: rgba(154,52,18,.62); border-color: rgba(251,146,60,.82); }
+/* Siege Catapult Wall Integrity Blocks (.tt-siege-card) */
+body.cb-mode .tt-pip.is-intact { background: linear-gradient(180deg, #7dd3fc 0%, #0284c7 100%); border-color: #e0f2fe; box-shadow: 0 0 6px rgba(56,189,248,.52), inset 0 1px 0 rgba(255,255,255,.42); }
+body.cb-mode .tt-pip.is-cracked { background: linear-gradient(180deg, rgba(251,191,36,.18) 0% 42%, #ea580c 46%, #fbbf24 100%); border-color: #fef08a; box-shadow: 0 0 6px rgba(249,115,22,.50); }
+body.cb-mode .tt-pip.is-breached { background: rgba(15,23,42,.80); border-color: rgba(203,213,225,.72); }
+/* Strategic Atlas Ownership Pills (.wm-own-pill) */
+body.cb-mode .wm-own-pill.is-ally { color: #e0f2fe; background: rgba(3,105,161,.68); border-color: #38bdf8; }
+body.cb-mode .wm-own-pill.is-enemy { color: #ffedd5; background: rgba(154,52,18,.70); border-color: #fb923c; }
+body.cb-mode .wm-own-pill.is-neutral { color: #fef9c3; background: rgba(133,77,14,.62); border-color: #facc15; }
+/* Custom Skirmish Power-Balance Gauge (#sk-power-bar) */
+body.cb-mode .sk-pb-track { background: linear-gradient(90deg, #c2410c, #f97316); }
+body.cb-mode .sk-pb-fill-ally { background: linear-gradient(90deg, #0369a1, #38bdf8); box-shadow: 0 0 10px rgba(56,189,248,.55); }
+body.cb-mode .sk-pb-lbl.is-ally { color: #7dd3fc; }
+body.cb-mode .sk-pb-lbl.is-enemy { color: #fdba74; }
+body.cb-mode .sk-pb-verdict.is-ally { color: #e0f2fe; background: rgba(3,105,161,.48); border-color: #38bdf8; }
+body.cb-mode .sk-pb-verdict.is-enemy { color: #ffedd5; background: rgba(154,52,18,.52); border-color: #fb923c; }
+/* Multi-Hero Roster MP Micro-Bars (#hero-tabs) */
+body.cb-mode .hb-pill-mp-fill.mp-ok { background: linear-gradient(90deg, #0284c7, #38bdf8, #bae6fd); box-shadow: 0 0 6px rgba(56,189,248,.58); }
+body.cb-mode .hb-pill-mp-fill.mp-mid { background: linear-gradient(90deg, #d97706, #fbbf24, #fde047); }
+body.cb-mode .hb-pill-mp-fill.mp-low { background: #f97316; }
+body.cb-mode .hero-tab-mp { color: #7dd3fc; }
+/* Battle Report Ledger Flawless / Loss / Fallen Pills (.br-ledger) */
+body.cb-mode .br-surv-chip.is-flawless { color: #e0f2fe; background: rgba(2,132,199,.42); border-color: #38bdf8; }
+body.cb-mode .br-surv-chip.is-loss { color: #fef9c3; background: rgba(161,98,7,.46); border-color: #facc15; }
+body.cb-mode .br-surv-chip.is-fallen { color: #ffedd5; background: rgba(194,65,12,.54); border-color: #fb923c; }
+/* Lethal & No-Retaliation Combat Preview Badges */
+body.cb-mode .tt-retal-row.is-safe { background: linear-gradient(90deg, rgba(3,105,161,.40), rgba(12,74,110,.20)); border-color: rgba(56,189,248,.62); color: #e0f2fe; }
+body.cb-mode .tt-retal-badge.is-safe { color: #e0f2fe; background: rgba(2,132,199,.70); border-color: #38bdf8; }
+body.cb-mode .tt-retal-row.is-warn { background: linear-gradient(90deg, rgba(154,52,18,.46), rgba(124,45,18,.26)); border-color: rgba(251,146,60,.68); color: #ffedd5; }
+body.cb-mode .tt-retal-badge.is-warn { color: #ffedd5; background: rgba(194,65,12,.74); border-color: #fb923c; }
+body.cb-mode .tt-lethal-pill.is-certain { color: #1c1306; background: linear-gradient(135deg, #fde047, #f59e0b); border-color: #fffbeb; }
+body.cb-mode .tt-lethal-pill.is-likely { color: #fff7ed; background: linear-gradient(135deg, #c2410c, #ea580c); border-color: #fdba74; }
+body.cb-mode .log-line.cat-heal { border-left-color: #38bdf8; background: rgba(12,74,110,.22); color: #e0f2fe; }
+body.cb-mode .log-line.cat-combat.enemy { border-left-color: #fb923c; background: rgba(154,52,18,.22); color: #ffedd5; }
+
+/* ---------- Wave 25: 键鼠与 Steam Deck 鎏金键盘焦点无障碍环 (:focus-visible) ---------- */
+.btn-gold:focus-visible,
+.wm-pill:focus-visible,
+.tab-btn:focus-visible,
+.hero-tab:focus-visible,
+.bl-tab:focus-visible,
+.pick-card:focus-visible,
+.mut-pill:focus-visible,
+.spell-item:focus-visible,
+.hb-roster-hk:focus-visible,
+.kw-reg-pill:focus-visible,
+.scb-cancel:focus-visible,
+#btn-day-phase:focus-visible,
+#btn-worldmap:focus-visible,
+#photo-exit-pill:focus-visible {
+  outline: 2px solid #fde047;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(250, 204, 21, .28), 0 0 12px rgba(253, 224, 71, .42);
+}
 /* ---------- 敌方回合行军横幅（经典 H3 敌方动向仪式感） ---------- */
 #enemy-turn-banner {
   position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 44;
@@ -713,23 +772,33 @@ button.wm-badge:active { transform: translateY(0) scale(.98); }
 .bl-close:hover { color: var(--gold); }
 #battle-log[data-filter="combat"] .log-line:not(.cat-combat):not(.cat-siege):not(.cat-round) { display: none; }
 #battle-log[data-filter="spell"] .log-line:not(.cat-magic):not(.cat-heal):not(.cat-round) { display: none; }
-#battle-log[data-filter="ally"] .log-line:not(.ally):not(.morale):not(.round) { display: none; }
-#battle-log[data-filter="enemy"] .log-line:not(.enemy):not(.round) { display: none; }
+#battle-log[data-filter="ally"] .log-line:not(.ally):not(.morale):not(.cat-round) { display: none; }
+#battle-log[data-filter="enemy"] .log-line:not(.enemy):not(.cat-round) { display: none; }
 .log-line {
   position: relative; color: #d6c8a8;
   border-bottom: 1px solid rgba(107,90,46,.18);
-  border-left: 2.5px solid transparent;
-  padding: 3px 9px 3px 9px;
+  border-left: 3px solid transparent;
+  padding: 3.5px 9px 3.5px 9px;
 }
-.log-line.cat-combat { border-left-color: #ef4444; background: rgba(127,29,29,.12); color: #fecaca; }
-.log-line.cat-combat.ally { border-left-color: #f43f5e; background: rgba(136,19,55,.11); color: #dbeafe; }
-.log-line.cat-magic { border-left-color: #38bdf8; background: rgba(12,74,110,.18); color: #bae6fd; }
-.log-line.cat-heal { border-left-color: #4ade80; background: rgba(20,83,45,.18); color: #bbf7d0; }
-.log-line.cat-siege { border-left-color: #fbbf24; background: rgba(113,63,18,.20); color: #fde68a; font-weight: 600; }
-.log-line.cat-round, .log-line.round {
-  border-left-color: transparent; background: rgba(255,215,107,.05);
-  color: var(--gold); font-size: 10.5px; font-weight: 700; text-align: center; letter-spacing: 1px;
+/* Wave 25: 3px 语义分类左色轨（交锋金琥珀 / 法术奥术紫 / 治疗圣光翠 / 攻城鎏金 / 系统羊皮纸） */
+.log-line.cat-combat { border-left-color: #f59e0b; background: rgba(146,64,14,.16); color: #fef3c7; }
+.log-line.cat-combat.enemy { border-left-color: #f97316; background: rgba(154,52,18,.18); color: #fed7aa; }
+.log-line.cat-magic { border-left-color: #a855f7; background: rgba(88,28,135,.22); color: #e9d5ff; }
+.log-line.cat-heal { border-left-color: #34d399; background: rgba(16,83,52,.20); color: #bbf7d0; }
+.log-line.cat-siege { border-left-color: #fbbf24; background: rgba(133,77,14,.22); color: #fde68a; font-weight: 600; }
+.log-line.cat-system { border-left-color: #d6b87c; background: rgba(148,122,74,.14); color: #e7dcc2; }
+.log-line.bl-round-divider,
+.log-line.cat-round {
+  display: flex; align-items: center; gap: 7px;
+  border-left: none; padding: 5px 8px;
+  background: linear-gradient(90deg, rgba(250,204,21,.03), rgba(250,204,21,.10), rgba(250,204,21,.03));
+  color: var(--gold-bright); font-size: 10.5px; font-weight: 800; letter-spacing: .8px;
 }
+.bl-rd-rule {
+  flex: 1 1 auto; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(250,204,21,.56), transparent);
+}
+.bl-rd-lbl { white-space: nowrap; text-shadow: 0 1px 4px rgba(0,0,0,.7); }
 
 /* ---------- 回合横幅（鎏金顶底细丝装帧） ---------- */
 #turn-banner {

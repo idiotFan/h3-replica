@@ -541,6 +541,9 @@ const DICT = {
   'wm.own.player':        { zh: '👑 我方', en: '👑 Allied' },
   'wm.own.enemy':         { zh: '☠ 敌方', en: '☠ Enemy' },
   'wm.own.neutral':       { zh: '✦ 中立', en: '✦ Neutral' },
+
+  // 第二十七轮 Wave 25 战斗日志回合分隔条与语义边轨、高对比无障碍升级
+  'bl.roundDivider':      { zh: '— 第 {n} 回合 —', en: '— Round {n} —' },
 };
 
 const UNIT_EN = {
@@ -1105,6 +1108,123 @@ export function localizeRuntimeText(msg) {
   ];
   for (const [zh, en] of pairs) if (out.includes(zh)) out = out.replaceAll(zh, en);
   for (const [zh, en] of Object.entries(BATTLE_TITLE_EN)) if (out.includes(zh)) out = out.replaceAll(zh, en);
+  return out;
+}
+
+/** Wave 25: 战斗日志专属英文翻译器（完整覆盖近战/远程/法术/器械/治疗/士气/系统条目，EN 严格 0 残留汉字） */
+export function localizeBattleLogText(msg) {
+  const s = String(msg ?? '').trim();
+  if (currentLang !== 'en' || !s || !/[\u4e00-\u9fff]/.test(s)) return s;
+  const u = name => {
+    const raw = String(name || '').trim();
+    if (BATTLE_TITLE_EN[raw]) return BATTLE_TITLE_EN[raw];
+    let o = raw;
+    for (const [zh, en] of Object.entries(BATTLE_TITLE_EN)) if (o.includes(zh)) o = o.replaceAll(zh, en);
+    return /[\u4e00-\u9fff]/.test(o) ? 'Unit' : o;
+  };
+  let m;
+  if ((m = s.match(/^[-—\s]*第\s*(\d+)\s*回合[-—\s]*$/))) return `— Round ${m[1]} —`;
+  if ((m = s.match(/^(?:【(反击|连击)】)?(.+?)(射击|攻击)(.+?)，造成\s*(\d+)\s*伤害(（幸运一击）)?(?:，击杀\s*(\d+))?$/))) {
+    const pre = m[1] === '反击' ? '[Retal] ' : (m[1] === '连击' ? '[Double] ' : '');
+    const verb = m[3] === '射击' ? 'shot' : 'struck';
+    const luck = m[6] ? ' (Lucky!)' : '';
+    const k = m[7] ? `, slew ${m[7]}` : '';
+    return `${pre}${u(m[2])} ${verb} ${u(m[4])} for ${m[5]} DMG${luck}${k}`;
+  }
+  if ((m = s.match(/^(.+?)\s*等待$/))) return `${u(m[1])} waits for a later turn`;
+  if ((m = s.match(/^(.+?)\s*防御（防御力\s*\+(\d+)%）$/))) return `${u(m[1])} defends (+${m[2]}% DEF)`;
+  if ((m = s.match(/^(.+?)\s*处于失明状态，跳过本回合行动$/))) return `${u(m[1])} is Blinded and skips its turn`;
+  if ((m = s.match(/^(.+?)\s*士气高涨，再次行动！$/))) return `${u(m[1])} triggers High Morale and acts again!`;
+  if (s.includes('英雄下令撤退')) return 'Hero ordered a tactical retreat (-25% forces)';
+  if (s.includes('攻城投石车') && s.includes('缺口')) return '[Catapult] Breached the fortress wall — infantry can storm inside!';
+  if (s.includes('攻城投石车')) return '[Catapult] Heavy boulder cracked the fortress wall!';
+  if (s.includes('圣杯神殿') && (m = s.match(/\+(\d+)/))) return `✦ [Grail Shrine] Astral spring restores +${m[1]} MP!`;
+  if (s.includes('炽天使光环')) return '✦ [Seraph Halo] Radiant light grants all allies 2 rds of Bless!';
+  if (s.includes('圣光奇迹套装')) return '✦ [Divine Miracle Set] Grants all allies 2 rds of Stone Shield!';
+  if ((m = s.match(/^【重型弩车】齐射命中\s*(.+?)，造成\s*(\d+)\s*伤害(?:，击杀\s*(\d+))?$/))) {
+    return `[Ballista] Hit ${u(m[1])} for ${m[2]} DMG${m[3] ? `, slew ${m[3]}` : ''}`;
+  }
+  if ((m = s.match(/^【急救帐篷】治疗\s*(.+?)\s*\+(\d+)\s*HP(?:（复活\s*(\d+)）)?$/))) {
+    return `[First Aid Tent] Healed ${u(m[1])} +${m[2]} HP${m[3] ? ` (Revived ${m[3]})` : ''}`;
+  }
+  if ((m = s.match(/^【(敌城箭塔|王国守城箭塔)】.+?命中\s*(.+?)，造成\s*(\d+)\s*伤害(?:，(?:击杀|阵亡)\s*(\d+))?$/))) {
+    const src = m[1] === '敌城箭塔' ? 'Enemy Watchtower' : 'Royal Watchtower';
+    return `[${src}] Hit ${u(m[2])} for ${m[3]} DMG${m[4] ? `, ${m[4]} fallen` : ''}`;
+  }
+  if ((m = s.match(/^【圣泉治愈符文】滋养\s*(.+?)\s*恢复\s*\+(\d+)\s*生命(?:（复活\s*(\d+)）)?/))) {
+    return `[Healing Rune] Restored ${u(m[1])} +${m[2]} HP${m[3] ? ` (Revived ${m[3]})` : ''}`;
+  }
+  if ((m = s.match(/^【星界涌泉符文】共鸣[：:]\s*(.+?)\s*为英雄引导回复\s*\+(\d+)\s*魔力/))) {
+    return `[Mana Rune] ${u(m[1])} channeled +${m[2]} MP to Hero!`;
+  }
+  if ((m = s.match(/^【圣殿天使 · 圣光复苏】治愈\s*(.+?)\s*\+(\d+)\s*生命(?:（复活\s*(\d+)）)?/))) {
+    return `[Archangel · Holy Revival] Healed ${u(m[1])} +${m[2]} HP${m[3] ? ` (Revived ${m[3]})` : ''}`;
+  }
+  if ((m = s.match(/^✦\s*(我方|敌方)\s*(.+?)\s*占据【(.+?)】/))) {
+    const rMap = { '烈焰战魂符文': 'Power Rune', '圣泉治愈符文': 'Healing Rune', '星界涌泉符文': 'Mana Rune' };
+    return `✦ ${m[1] === '我方' ? 'Allied' : 'Enemy'} ${u(m[2])} claimed [${rMap[m[3]] || 'Battlefield Rune'}]!`;
+  }
+  if ((m = s.match(/^🌊\s*(.+?)\s*涉入敌城【护城河】.+?刺伤\s*(\d+)(?:（阵亡\s*(\d+)）)?/))) {
+    return `🌊 ${u(m[1])} stepped into the Castle Moat for ${m[2]} spike DMG${m[3] ? ` (${m[3]} fallen)` : ''}!`;
+  }
+  if (s.includes('二阶段龙血狂怒')) return '🔥 Black Dragon Boss entered [Dragon Fury]: +1 SPD & 3 rds Bloodlust!';
+  if ((m = s.match(/^【黑龙吐息】.+?命中背后\s*(.+?)，造成\s*(\d+)\s*伤害(?:，击杀\s*(\d+))?$/))) {
+    return `[Dragon Breath] Scorched ${u(m[1])} behind for ${m[2]} DMG${m[3] ? `, slew ${m[3]}` : ''}`;
+  }
+  if (s.includes('英雄发动绝技【圣光号令】')) return 'Hero cast Ultimate [Holy Rally]: All allies heal 20% HP & gain 2 rds Bless!';
+  if (s.includes('英雄发动绝技【星界涌流】')) return 'Hero cast Ultimate [Arcane Surge]: +10 MP & spellcast reset this round!';
+  if (s.includes('英雄发动绝技【铁血冲锋】')) return 'Hero cast Ultimate [Iron Charge]: All allies +2 SPD & 2 rds Bloodlust!';
+  if ((m = s.match(/^【穿云箭雨】命中\s*(.+?)\s*造成\s*(\d+)\s*物理伤害(?:，击杀\s*(\d+))?$/))) {
+    return `[Arrow Rain] Hit ${u(m[1])} for ${m[2]} physical DMG${m[3] ? `, slew ${m[3]}` : ''}`;
+  }
+  if ((m = s.match(/^黑龙免疫了【(.+?)】/))) return `Black Dragon is Magic Immune to [${m[1].replace(/[\u4e00-\u9fff]+/g, 'Spell')}]!`;
+  if (s.includes('亡灵部队免疫【失明术】')) return 'Undead stack is immune to [Blind]!';
+  if ((m = s.match(/^英雄施放【魔法神箭】，(.+?)\s*受到\s*(\d+)\s*伤害(?:，击杀\s*(\d+))?$/))) {
+    return `Hero cast [Magic Arrow] on ${u(m[1])} for ${m[2]} DMG${m[3] ? `, slew ${m[3]}` : ''}`;
+  }
+  if ((m = s.match(/^英雄施放【治疗术】，(.+?)\s*恢复\s*(\d+)\s*生命(?:，复活\s*(\d+))?$/))) {
+    return `Hero cast [Cure] on ${u(m[1])} (+${m[2]} HP${m[3] ? `, revived ${m[3]}` : ''})`;
+  }
+  if ((m = s.match(/^英雄施放【烈火火球】，(\d+)\s*支部队各受到\s*(\d+)\s*伤害$/))) {
+    return `Hero cast [Fireball] hitting ${m[1]} stack(s) for ${m[2]} DMG each`;
+  }
+  if ((m = s.match(/^英雄施放【攻击加速】，(.+?)\s*速度\s*\+3$/))) return `Hero cast [Haste] on ${u(m[1])} (+3 SPD)`;
+  if ((m = s.match(/^英雄施放【减速】，(.+?)\s*速度减半$/))) return `Hero cast [Slow] on ${u(m[1])} (SPD halved)`;
+  if ((m = s.match(/^英雄施放【祝福】，(.+?)\s*将造成最大伤害$/))) return `Hero cast [Bless] on ${u(m[1])} (Max DMG +20%)`;
+  if ((m = s.match(/^英雄施放【石肤护盾】，(.+?)\s*受到近战伤害\s*-30%$/))) return `Hero cast [Stone Shield] on ${u(m[1])} (-30% melee DMG)`;
+  if ((m = s.match(/^英雄施放【嗜血狂暴】，(.+?)\s*攻击\s*\+4/))) return `Hero cast [Bloodlust] on ${u(m[1])} (+4 ATK, +15% melee)`;
+  if ((m = s.match(/^英雄施放【失明术】，(.+?)\s*暂时无法行动$/))) return `Hero cast [Blind] on ${u(m[1])} (2 rds)`;
+  if ((m = s.match(/^英雄施放【寒冰之环】，冻结外环\s*(\d+)\s*支部队各受\s*(\d+)\s*伤害/))) {
+    return `Hero cast [Frost Ring] freezing ${m[1]} stack(s) for ${m[2]} DMG + Slow`;
+  }
+  if ((m = s.match(/^英雄召唤【陨石风暴】！轰击\s*(\d+)\s*支部队各造成\s*(\d+)/))) {
+    return `Hero summoned [Meteor Shower] hitting ${m[1]} stack(s) for ${m[2]} DMG!`;
+  }
+  if ((m = s.match(/^英雄施放【神圣复活】，(.+?)\s*恢复\s*(\d+)\s*生命(?:并复活\s*(\d+))?/))) {
+    return `Hero cast [Resurrection] on ${u(m[1])} (+${m[2]} HP${m[3] ? `, revived ${m[3]}` : ''})!`;
+  }
+  if ((m = s.match(/^英雄施放【天界祈祷】：全军\s*(\d+)\s*支部队/))) {
+    return `Hero cast [Prayer] blessing all ${m[1]} allied stacks (+2 SPD/ATK/DEF)!`;
+  }
+  if ((m = s.match(/^英雄召唤【地狱火海】！.+?吞没\s*(\d+)\s*支敌军各造成\s*(\d+)/))) {
+    return `Hero summoned [Inferno] engulfing ${m[1]} enemy stack(s) for ${m[2]} Fire DMG!`;
+  }
+  if ((m = s.match(/^【连环闪电】第(\d+)击命中\s*(.+?)，(\d+)\s*伤害(?:，击杀\s*(\d+))?$/))) {
+    return `[Chain Lightning] Arc #${m[1]} hit ${u(m[2])} for ${m[3]} DMG${m[4] ? `, slew ${m[4]}` : ''}`;
+  }
+  if ((m = s.match(/^敌方英雄施放【暗影治愈】，为\s*(.+?)\s*恢复\s*(\d+)/))) return `Enemy Lord cast [Dark Cure] on ${u(m[1])} (+${m[2]} HP)!`;
+  if ((m = s.match(/^敌方英雄施放【暗影火球】，轰击我方\s*(\d+)\s*支部队各受\s*(\d+)\s*伤害(?:，阵亡\s*(\d+))?/))) {
+    return `Enemy Lord cast [Dark Fireball] hitting ${m[1]} stack(s) for ${m[2]} DMG${m[3] ? ` (${m[3]} fallen)` : ''}`;
+  }
+  if ((m = s.match(/^敌方英雄施放【暗影减速】，(.+?)\s*速度减半/))) return `Enemy Lord cast [Dark Slow] on ${u(m[1])} (3 rds)!`;
+  if ((m = s.match(/^敌方英雄对\s*(.+?)\s*施放【暗影嗜血】/))) return `Enemy Lord cast [Dark Bloodlust] on ${u(m[1])}!`;
+  if ((m = s.match(/^敌方英雄施放【暗影神箭】，(.+?)\s*受到\s*(\d+)\s*伤害(?:，阵亡\s*(\d+))?/))) {
+    return `Enemy Lord cast [Dark Bolt] on ${u(m[1])} for ${m[2]} DMG${m[3] ? ` (${m[3]} fallen)` : ''}`;
+  }
+  // Safe zero-CJK fallback for any custom combat log string
+  let out = s;
+  for (const [zh, en] of Object.entries(BATTLE_TITLE_EN)) if (out.includes(zh)) out = out.replaceAll(zh, en);
+  if (/[\u4e00-\u9fff]/.test(out)) out = out.replace(/[\u4e00-\u9fff]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Battle event recorded';
   return out;
 }
 
