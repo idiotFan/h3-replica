@@ -95,7 +95,9 @@ function makeHorsebody(coat, dark) {
 export function makeUnit(type, side) {
   const upgraded = !!UPGRADE_BASE[type] || type === 'sword2' || type === 'knight2';
   const baseType = UPGRADE_BASE[type]
-    || (type === 'sword2' ? 'swordsman' : (type === 'cavalier' || type === 'knight2') ? 'champion' : type);
+    || (type === 'sword2' ? 'swordsman'
+      : (type === 'cavalier' || type === 'knight2') ? 'champion'
+      : type === 'wraith' ? 'ghost' : type);
   const g = new THREE.Group();
   const anim = {};
   const ringC = upgraded ? 0xd4af37 : (side === 0 ? 0x3b82f6 : 0xef4444);
@@ -116,24 +118,162 @@ export function makeUnit(type, side) {
 
   switch (baseType) {
     case 'pikeman': {
-      g.add(cyl(0.16, 0.21, 0.5, 0x7f96b8, 0, 0.5, 0));
-      g.add(box(0.2, 0.3, 0.05, teamC, 0, 0.48, 0.19)); // 队色胸甲
-      g.add(sph(0.14, SKIN, 0, 0.88, 0));
-      g.add(cone(0.16, 0.22, 0x5a6b80, 0, 1.02, 0));
-      const spear = cyl(0.022, 0.022, 1.15, 0x8a6b3d, 0.24, 0.62, 0);
-      spear.rotation.z = -0.12; g.add(spear);
-      g.add(cone(0.045, 0.16, 0xcfd6dd, 0.31, 1.22, 0));
-      addCape();
+      // 收藏级枪兵 / 精锐枪兵雕塑：凹槽斧刃长戟 + 精钢起脊盔檐 + 铆钉胸甲腰带（精锐配鎏金戟穗与皇室肩饰，100% cachedGeo）
+      const steelMat  = P(upgraded ? 0xd2ddeb : 0xb2c2d6, { roughness: 0.34, metalness: 0.66, envMapIntensity: 0.46 });
+      const steelHi   = P(upgraded ? 0xe5eef8 : 0xcbd7e6, { roughness: 0.28, metalness: 0.72, envMapIntensity: 0.46 });
+      const goldMat   = P(upgraded ? 0xffe066 : 0xdcb03a, {
+        roughness: 0.28, metalness: 0.76, envMapIntensity: 0.46,
+        emissive: upgraded ? 0x3a2604 : 0x181002, emissiveIntensity: upgraded ? 0.22 : 0.08,
+      });
+      const teamMat   = P(side === 0 ? 0x2e67bf : 0xa43333, { roughness: 0.58, metalness: 0.10, envMapIntensity: 0.42 });
+      const woodMat   = P(0x8e693b, { roughness: 0.72, metalness: 0.06, envMapIntensity: 0.36 });
+      const leatherM  = P(0x6b4728, { roughness: 0.76, metalness: 0.08, envMapIntensity: 0.36 });
+      const skinMat   = P(SKIN, { roughness: 0.68, metalness: 0.04, envMapIntensity: 0.38 });
+
+      // 1) 落地铁靴与护胫
+      for (const s of [-1, 1]) {
+        g.add(pbrPart(cylGeo(0.060, 0.054, 0.28, 8), steelMat, 0.085 * s, 0.18, 0));
+        g.add(pbrPart(boxGeo(0.095, 0.07, 0.15), leatherM, 0.085 * s, 0.055, 0.025));
+      }
+
+      // 2) 精钢铆钉胸甲 + 皮革铆扣腰带 + 队色前襟
+      g.add(pbrPart(cylGeo(0.165, 0.205, 0.44, 10), steelMat, 0, 0.53, 0));
+      g.add(pbrPart(boxGeo(0.21, 0.30, 0.058), teamMat, 0, 0.52, 0.185));
+      g.add(pbrPart(boxGeo(0.225, 0.036, 0.064), upgraded ? goldMat : steelHi, 0, 0.65, 0.188));
+      g.add(pbrPart(boxGeo(0.225, 0.036, 0.064), upgraded ? goldMat : steelHi, 0, 0.38, 0.188));
+      // 胸甲六枚铆钉
+      for (const rx of [-0.085, 0.085]) {
+        for (const ry of [0.43, 0.52, 0.61]) {
+          g.add(pbrPart(sphGeo(0.016), upgraded ? goldMat : steelHi, rx, ry, 0.218));
+        }
+      }
+      // 宽皮带与鎏金腰扣 + 垂裙甲
+      g.add(pbrPart(cylGeo(0.208, 0.218, 0.072, 10), leatherM, 0, 0.36, 0));
+      g.add(pbrPart(boxGeo(0.085, 0.068, 0.048), goldMat, 0, 0.36, 0.205));
+
+      // 3) 叠层钢肩甲（精锐配皇室鎏金肩饰缘边与金钉）
+      for (const s of [-1, 1]) {
+        const sh = pbrPart(sphGeo(0.105), upgraded ? steelHi : steelMat, 0.215 * s, 0.70, 0);
+        sh.scale.set(1.05, 0.82, 1.08); g.add(sh);
+        if (upgraded) {
+          g.add(pbrPart(torusGeo(0.094, 0.016, 6, 12, Math.PI), goldMat, 0.222 * s, 0.69, 0, 0, Math.PI / 2, -0.22 * s));
+          g.add(pbrPart(coneGeo(0.028, 0.085, 6), goldMat, 0.225 * s, 0.77, 0, 0, 0, -0.4 * s));
+        }
+      }
+
+      // 4) 头部 + 精钢起脊盔檐头盔（宽帽檐 + 中央钢脊 + 鎏金眉箍，精锐配羽饰）
+      g.add(pbrPart(sphGeo(0.132), skinMat, 0, 0.88, 0));
+      g.add(pbrPart(sphGeo(0.145), steelMat, 0, 0.93, 0));
+      g.add(pbrPart(cylGeo(0.145, 0.205, 0.068, 12), steelHi, 0, 0.93, 0));           // 经典钢盔宽帽檐
+      g.add(pbrPart(boxGeo(0.036, 0.14, 0.24), upgraded ? goldMat : steelHi, 0, 1.02, 0)); // 中央盔脊
+      g.add(pbrPart(torusGeo(0.155, 0.015, 6, 14), goldMat, 0, 0.945, 0, Math.PI / 2, 0, 0));
+      if (upgraded) {
+        g.add(pbrPart(coneGeo(0.045, 0.16, 6), teamMat, 0, 1.13, -0.05, -0.48, 0, 0));
+      }
+
+      // 5) 凹槽斧刃长戟（长杆 + 精钢斧月刃 + 后刺喙 + 尖矛锋 + 精锐鎏金戟穗）
+      const halberd = new THREE.Group();
+      halberd.position.set(0.27, 0.66, 0.08);
+      halberd.rotation.z = -0.10;
+      halberd.add(pbrPart(cylGeo(0.022, 0.024, 1.24, 8), woodMat, 0, 0, 0));
+      halberd.add(pbrPart(cylGeo(0.028, 0.028, 0.06, 8), goldMat, 0, 0.56, 0)); // 鎏金戟箍
+      halberd.add(pbrPart(cylGeo(0.026, 0.026, 0.06, 8), steelMat, 0, -0.56, 0));
+      // 凹槽竖矛锋
+      halberd.add(pbrPart(coneGeo(0.044, 0.24, 4), steelHi, 0, 0.72, 0, 0, Math.PI / 4, 0));
+      halberd.add(pbrPart(boxGeo(0.022, 0.16, 0.032), upgraded ? goldMat : steelMat, 0, 0.65, 0));
+      // 斧月刃 + 凹槽脊 + 后破甲喙刺
+      halberd.add(pbrPart(boxGeo(0.022, 0.20, 0.14), steelHi, 0, 0.58, 0.085));
+      halberd.add(pbrPart(boxGeo(0.030, 0.14, 0.06), steelMat, 0, 0.58, 0.045));
+      halberd.add(pbrPart(coneGeo(0.032, 0.13, 4), steelHi, 0, 0.59, -0.075, -Math.PI * 0.45, 0, 0));
+      if (upgraded) {
+        // 精锐枪兵皇家鎏金丝穗
+        halberd.add(pbrPart(sphGeo(0.032), goldMat, 0, 0.49, 0.03));
+        halberd.add(pbrPart(coneGeo(0.048, 0.15, 8), goldMat, 0, 0.41, 0.045, 0.15, 0, 0));
+        halberd.add(pbrPart(coneGeo(0.036, 0.12, 8), teamMat, 0, 0.37, 0.055, 0.18, 0, 0));
+      }
+      g.add(halberd);
+      addCape(0.62, 0.30, 0.42);
       break;
     }
     case 'archer': {
-      g.add(cyl(0.15, 0.2, 0.48, 0x3f8f4f, 0, 0.49, 0));
-      g.add(sph(0.13, SKIN, 0, 0.86, 0));
-      g.add(cone(0.16, 0.24, 0x2c6b38, 0, 0.98, 0));
-      const bow = mesh(torusGeo(0.2, 0.022, 6, 16, Math.PI * 1.4), M(0x8a6b3d), 0.24, 0.6, 0);
-      bow.rotation.set(0, Math.PI / 2, Math.PI / 2 - 0.7); g.add(bow);
-      g.add(box(0.1, 0.26, 0.12, 0x6b4f2a, -0.14, 0.62, -0.12));
-      addCape(0.58, 0.26, 0.36);
+      // 收藏级弓箭手 / 神射手雕塑：雕塑反曲弓臂与紧绷弓弦 + 三支羽箭箭囊 + 游侠风帽斗篷领（神射手配银金弓梢与绿金披风下摆）
+      const tunicMat  = P(upgraded ? 0x3b9650 : 0x458b4e, { roughness: 0.68, metalness: 0.06, envMapIntensity: 0.40 });
+      const hoodMat   = P(upgraded ? 0x2a763c : 0x35723e, { roughness: 0.66, metalness: 0.06, envMapIntensity: 0.40 });
+      const leatherM  = P(0x7c552e, { roughness: 0.74, metalness: 0.08, envMapIntensity: 0.38 });
+      const bowWood   = P(upgraded ? 0xb5884a : 0x946b38, { roughness: 0.54, metalness: 0.12, envMapIntensity: 0.42 });
+      const trimMat   = P(upgraded ? 0xf7d358 : 0xd9c28c, {
+        roughness: 0.30, metalness: upgraded ? 0.74 : 0.36, envMapIntensity: 0.46,
+        emissive: upgraded ? 0x322204 : 0x000000, emissiveIntensity: upgraded ? 0.20 : 0,
+      });
+      const fletchMat = P(upgraded ? 0xfff4c2 : 0xf4f0e4, { roughness: 0.52, metalness: 0.05, envMapIntensity: 0.42 });
+      const stringMat = P(0xf1ead8, { roughness: 0.60, metalness: 0.04, envMapIntensity: 0.40 });
+      const skinMat   = P(SKIN, { roughness: 0.68, metalness: 0.04, envMapIntensity: 0.38 });
+
+      // 1) 落地游侠皮靴与轻捷长腿
+      for (const s of [-1, 1]) {
+        g.add(pbrPart(cylGeo(0.052, 0.046, 0.27, 8), leatherM, 0.08 * s, 0.17, 0));
+        g.add(pbrPart(boxGeo(0.088, 0.065, 0.14), leatherM, 0.08 * s, 0.05, 0.025));
+      }
+
+      // 2) 翠林游侠束腰猎装 + 斜挎皮带与黄铜扣 + 披肩斗篷领
+      g.add(pbrPart(cylGeo(0.148, 0.195, 0.44, 10), tunicMat, 0, 0.52, 0));
+      g.add(pbrPart(cylGeo(0.192, 0.202, 0.065, 10), leatherM, 0, 0.36, 0));
+      g.add(pbrPart(boxGeo(0.075, 0.062, 0.042), trimMat, 0, 0.36, 0.195));
+      // 游侠斗篷肩领（绕肩翻领 + 胸前金绿领扣）
+      g.add(pbrPart(cylGeo(0.145, 0.235, 0.13, 12), hoodMat, 0, 0.72, -0.01));
+      g.add(pbrPart(torusGeo(0.228, 0.016, 6, 16), trimMat, 0, 0.665, -0.01, Math.PI / 2, 0, 0));
+      g.add(pbrPart(octGeo(0.038, 0), trimMat, 0, 0.68, 0.185));
+      if (upgraded) {
+        for (const s of [-1, 1]) {
+          g.add(pbrPart(sphGeo(0.076), trimMat, 0.195 * s, 0.71, 0));
+        }
+      }
+
+      // 3) 游侠面庞 + 深邃翠林尖顶兜帽
+      g.add(pbrPart(sphGeo(0.125), skinMat, 0, 0.87, 0.02));
+      g.add(pbrPart(sphGeo(0.142), hoodMat, 0, 0.90, -0.02));
+      g.add(pbrPart(coneGeo(0.155, 0.24, 9), hoodMat, 0, 1.03, -0.05, -0.26, 0, 0));
+      g.add(pbrPart(torusGeo(0.126, 0.014, 6, 14, Math.PI * 1.3), trimMat, 0, 0.89, 0.058, 0.14, 0, -Math.PI * 0.15));
+
+      // 4) 背部斜挎箭囊 + 3 支清晰羽箭尾羽
+      const quiver = new THREE.Group();
+      quiver.position.set(-0.14, 0.64, -0.17);
+      quiver.rotation.set(0.15, 0, 0.34);
+      quiver.add(pbrPart(cylGeo(0.058, 0.044, 0.30, 8), leatherM, 0, 0, 0));
+      quiver.add(pbrPart(torusGeo(0.058, 0.013, 6, 12), trimMat, 0, 0.145, 0, Math.PI / 2, 0, 0));
+      for (let a = 0; a < 3; a++) {
+        const ang = (a - 1) * 0.14;
+        const ax = (a - 1) * 0.024, az = (a === 1 ? 0.02 : -0.014);
+        quiver.add(pbrPart(cylGeo(0.008, 0.008, 0.22, 6), bowWood, ax, 0.18, az, 0, 0, ang));
+        quiver.add(pbrPart(boxGeo(0.042, 0.068, 0.010), fletchMat, ax + Math.sin(ang) * 0.07, 0.26, az, 0, 0.5 * a, ang));
+        quiver.add(pbrPart(boxGeo(0.010, 0.068, 0.042), a === 1 && upgraded ? trimMat : fletchMat, ax + Math.sin(ang) * 0.07, 0.26, az, 0, 0.5 * a, ang));
+      }
+      g.add(quiver);
+
+      // 5) 雕塑反曲长弓（握手 + 上下反曲弓臂 + 银金弓梢 + 紧绷弓弦 + 待发长箭）
+      const bowGrp = new THREE.Group();
+      bowGrp.position.set(0.25, 0.62, 0.12);
+      bowGrp.rotation.y = 0.22;
+      bowGrp.add(pbrPart(cylGeo(0.022, 0.022, 0.16, 8), leatherM, 0, 0, 0.04)); // 弓把
+      const limbTop = pbrPart(torusGeo(0.21, 0.018, 6, 14, Math.PI * 0.58), bowWood, 0, 0.06, -0.15, 0, Math.PI / 2, -0.12);
+      bowGrp.add(limbTop);
+      const limbBot = pbrPart(torusGeo(0.21, 0.018, 6, 14, Math.PI * 0.58), bowWood, 0, -0.06, -0.15, 0, Math.PI / 2, -Math.PI * 0.58 + 0.12);
+      bowGrp.add(limbBot);
+      // 反曲弓梢（神射手配银金反曲弓尖）
+      bowGrp.add(pbrPart(coneGeo(0.020, 0.085, 6), trimMat, 0, 0.30, -0.15, 0.55, 0, 0));
+      bowGrp.add(pbrPart(coneGeo(0.020, 0.085, 6), trimMat, 0, -0.30, -0.15, Math.PI - 0.55, 0, 0));
+      // 紧绷弓弦
+      bowGrp.add(pbrPart(cylGeo(0.005, 0.005, 0.58, 5), stringMat, 0, 0, -0.15));
+      // 搭弦长箭
+      bowGrp.add(pbrPart(cylGeo(0.009, 0.009, 0.44, 6), bowWood, 0.016, 0.01, 0.04, Math.PI / 2, 0, 0));
+      bowGrp.add(pbrPart(coneGeo(0.020, 0.068, 4), trimMat, 0.016, 0.01, 0.27, Math.PI / 2, 0, 0));
+      g.add(bowGrp);
+
+      // 游侠披风（神射手底部镶绿金下摆边）
+      addCape(0.58, 0.28, 0.38);
+      if (upgraded) {
+        g.add(pbrPart(boxGeo(0.29, 0.042, 0.018), trimMat, 0, 0.40, -0.215, 0.22, 0, 0));
+      }
       break;
     }
     case 'griffin': {
@@ -455,45 +595,172 @@ export function makeUnit(type, side) {
       break;
     }
     case 'skeleton': {
-      g.add(cyl(0.1, 0.13, 0.5, 0xd8d8c8, 0, 0.5, 0));
-      // 肋骨
-      for (let i = 0; i < 3; i++) g.add(box(0.22 - i * 0.03, 0.03, 0.14, 0xc8c8b8, 0, 0.42 + i * 0.1, 0.02));
-      g.add(sph(0.13, 0xe8e8d8, 0, 0.88, 0));
-      g.add(box(0.05, 0.05, 0.02, 0x222222, -0.05, 0.9, 0.12));
-      g.add(box(0.05, 0.05, 0.02, 0x222222, 0.05, 0.9, 0.12));
-      const arm = cyl(0.03, 0.03, 0.4, 0xd8d8c8, 0.2, 0.6, 0); arm.rotation.z = 0.6; g.add(arm);
-      g.add(box(0.04, 0.44, 0.08, 0x9aa0a8, 0.34, 0.6, 0.05));
-      g.add(box(0.05, 0.3, 0.22, 0x6a5a3a, -0.2, 0.55, 0.08)); // 破盾
+      // 收藏级骷髅勇士雕塑：古铜尖冠颅骨头盔 + 浮雕骨肋纹圆盾 + 立体肋骨胸腔与裂刃古剑（100% cachedGeo）
+      const boneMat   = P(0xe8e2d0, { roughness: 0.68, metalness: 0.04, envMapIntensity: 0.40 });
+      const boneShade = P(0xc8c0aa, { roughness: 0.74, metalness: 0.04, envMapIntensity: 0.38 });
+      const bronzeMat = P(0x9a7846, { roughness: 0.44, metalness: 0.58, envMapIntensity: 0.45 });
+      const ironMat   = P(0x7c8694, { roughness: 0.46, metalness: 0.62, envMapIntensity: 0.44 });
+      const bladeMat  = P(0xb8c3d0, { roughness: 0.36, metalness: 0.68, envMapIntensity: 0.46 });
+      const eyeGlow   = P(0x7ef2c8, { roughness: 0.22, metalness: 0.10, emissive: 0x14b8a6, emissiveIntensity: 0.85, envMapIntensity: 0.44 });
+
+      // 1) 落地胫骨足掌 + 骨盆 + 脊柱
+      for (const s of [-1, 1]) {
+        g.add(pbrPart(cylGeo(0.032, 0.028, 0.32, 6), boneMat, 0.085 * s, 0.20, 0));
+        g.add(pbrPart(sphGeo(0.042), boneShade, 0.085 * s, 0.22, 0.01));
+        g.add(pbrPart(boxGeo(0.075, 0.045, 0.13), boneShade, 0.085 * s, 0.045, 0.025));
+      }
+      g.add(pbrPart(boxGeo(0.20, 0.09, 0.12), boneShade, 0, 0.38, 0));
+      g.add(pbrPart(cylGeo(0.045, 0.052, 0.38, 8), boneShade, 0, 0.58, -0.02));
+      // 4 层立体环绕肋骨 + 锁骨
+      for (let i = 0; i < 4; i++) {
+        const w = 0.23 - i * 0.016;
+        g.add(pbrPart(torusGeo(w * 0.52, 0.018, 6, 12, Math.PI * 1.45), boneMat, 0, 0.48 + i * 0.078, 0.02, Math.PI / 2, 0, -Math.PI * 0.225));
+      }
+      g.add(pbrPart(boxGeo(0.042, 0.24, 0.032), boneMat, 0, 0.59, 0.105)); // 胸骨柄
+
+      // 2) 骷髅颅首 + 冥翠荧光眼窝 + 锯齿古铜颅冠头盔
+      g.add(pbrPart(sphGeo(0.132), boneMat, 0, 0.90, 0));
+      g.add(pbrPart(boxGeo(0.12, 0.068, 0.10), boneShade, 0, 0.81, 0.055)); // 下颌骨
+      for (const s of [-1, 1]) {
+        g.add(pbrPart(sphGeo(0.030), eyeGlow, 0.048 * s, 0.91, 0.115));
+      }
+      // 颅冠王盔（古铜冠箍 + 5 枚锋利王冠尖刺 + 鼻梁铁护）
+      g.add(pbrPart(torusGeo(0.134, 0.022, 6, 14), bronzeMat, 0, 0.97, 0, Math.PI / 2, 0, 0));
+      g.add(pbrPart(sphGeo(0.128), ironMat, 0, 0.985, -0.01));
+      g.add(pbrPart(boxGeo(0.028, 0.11, 0.035), bronzeMat, 0, 0.94, 0.13));
+      for (let sp = 0; sp < 5; sp++) {
+        const ang = (sp / 5) * Math.PI * 2;
+        g.add(pbrPart(coneGeo(0.024, 0.105, 4), bronzeMat, Math.sin(ang) * 0.125, 1.045, Math.cos(ang) * 0.125, Math.cos(ang) * 0.22, 0, -Math.sin(ang) * 0.22));
+      }
+
+      // 3) 骨臂 + 古墓弯刃钢剑
+      g.add(pbrPart(cylGeo(0.026, 0.024, 0.36, 6), boneMat, 0.20, 0.62, 0.02, 0, 0, 0.52));
+      g.add(pbrPart(sphGeo(0.045), bronzeMat, 0.19, 0.74, 0));
+      g.add(pbrPart(boxGeo(0.035, 0.035, 0.18), bronzeMat, 0.32, 0.56, 0.10, 0.18, 0, -0.10));
+      g.add(pbrPart(boxGeo(0.028, 0.44, 0.075), bladeMat, 0.34, 0.78, 0.15, 0.18, 0, -0.10));
+      g.add(pbrPart(coneGeo(0.040, 0.12, 4), bladeMat, 0.355, 1.04, 0.20, 0.18, Math.PI / 4, -0.10));
+
+      // 4) 浮雕骨肋纹圆盾（古铜圆盾 + 铆钉铁框 + 4 道骨肋放射浮雕 + 中央圆脐）
+      const buckler = new THREE.Group();
+      buckler.position.set(-0.24, 0.57, 0.10);
+      buckler.rotation.set(0, 0.28, 0);
+      buckler.add(pbrPart(cylGeo(0.185, 0.185, 0.036, 14), bronzeMat, 0, 0, 0, 0, 0, Math.PI / 2));
+      buckler.add(pbrPart(torusGeo(0.185, 0.020, 6, 16), ironMat, -0.01, 0, 0, 0, Math.PI / 2, 0));
+      for (let r = 0; r < 4; r++) {
+        const ra = (r / 4) * Math.PI;
+        buckler.add(pbrPart(boxGeo(0.048, 0.31, 0.024), boneMat, -0.014, 0, 0, ra, 0, 0));
+      }
+      buckler.add(pbrPart(sphGeo(0.056), ironMat, -0.032, 0, 0));
+      g.add(buckler);
       break;
     }
     case 'orc': {
-      g.add(cyl(0.2, 0.25, 0.52, 0x5f7d3a, 0, 0.5, 0));
-      g.add(sph(0.15, 0x4a6329, 0, 0.9, 0));
-      g.add(box(0.2, 0.08, 0.1, 0x3a4d20, 0, 0.82, 0.08));
-      g.add(cone(0.03, 0.08, 0xe8e8d8, -0.06, 0.84, 0.13)); // 獠牙
-      g.add(cone(0.03, 0.08, 0xe8e8d8, 0.06, 0.84, 0.13));
-      g.add(sph(0.09, 0x4a4a52, -0.2, 0.72, 0));            // 肩甲
-      g.add(sph(0.09, 0x4a4a52, 0.2, 0.72, 0));
-      const club = cyl(0.04, 0.07, 0.5, 0x6b4f2a, 0.3, 0.62, 0); club.rotation.z = -0.5; g.add(club);
-      g.add(sph(0.09, 0x6b4f2a, 0.42, 0.85, 0));
+      // 收藏级兽人狂战士雕塑：锻钢缺口重战斧 + 角饰重铁肩甲 + 獠牙战盔与铜钉战裙（100% cachedGeo）
+      const skinMat   = P(0x698842, { roughness: 0.70, metalness: 0.05, envMapIntensity: 0.38 });
+      const skinDark  = P(0x526e32, { roughness: 0.74, metalness: 0.05, envMapIntensity: 0.36 });
+      const ironMat   = P(0x7c8696, { roughness: 0.44, metalness: 0.64, envMapIntensity: 0.46 });
+      const bladeHi   = P(0xc8d2de, { roughness: 0.30, metalness: 0.72, envMapIntensity: 0.46 });
+      const brassMat  = P(0xd4a43e, { roughness: 0.34, metalness: 0.70, envMapIntensity: 0.45 });
+      const leatherM  = P(0x6d4929, { roughness: 0.76, metalness: 0.08, envMapIntensity: 0.36 });
+      const tuskMat   = P(0xf3ebd4, { roughness: 0.50, metalness: 0.06, envMapIntensity: 0.42 });
+      const eyeMat    = P(0xffd048, { roughness: 0.24, metalness: 0.12, emissive: 0xb45309, emissiveIntensity: 0.62, envMapIntensity: 0.44 });
+
+      // 1) 粗壮铁靴腿 + 铜钉兽皮战裙腰带
+      for (const s of [-1, 1]) {
+        g.add(pbrPart(cylGeo(0.076, 0.068, 0.28, 8), skinDark, 0.105 * s, 0.19, 0));
+        g.add(pbrPart(boxGeo(0.125, 0.085, 0.175), leatherM, 0.105 * s, 0.06, 0.025));
+      }
+      g.add(pbrPart(cylGeo(0.215, 0.255, 0.46, 10), skinMat, 0, 0.55, 0));
+      g.add(pbrPart(cylGeo(0.252, 0.268, 0.10, 10), leatherM, 0, 0.37, 0));
+      g.add(pbrPart(boxGeo(0.11, 0.095, 0.055), brassMat, 0, 0.37, 0.245)); // 粗犷铜腰扣
+      g.add(pbrPart(boxGeo(0.08, 0.40, 0.28), leatherM, 0, 0.56, 0.02, 0, 0, 0.62)); // 斜挎皮带
+
+      // 2) 狰狞兽人首级（宽下颌 + 双曲象牙獠牙 + 炽金双目 + 铁眉环）
+      g.add(pbrPart(sphGeo(0.158), skinMat, 0, 0.90, 0.02));
+      g.add(pbrPart(boxGeo(0.21, 0.09, 0.13), skinDark, 0, 0.82, 0.10));
+      g.add(pbrPart(boxGeo(0.20, 0.045, 0.12), skinDark, 0, 0.955, 0.10));
+      for (const s of [-1, 1]) {
+        g.add(pbrPart(coneGeo(0.028, 0.11, 6), tuskMat, 0.068 * s, 0.86, 0.165, 0.25, 0, -0.18 * s));
+        g.add(pbrPart(sphGeo(0.024), eyeMat, 0.055 * s, 0.92, 0.15));
+      }
+      g.add(pbrPart(torusGeo(0.145, 0.018, 6, 12), ironMat, 0, 0.985, 0.01, Math.PI / 2, 0, 0));
+
+      // 3) 非对称角饰重铁肩甲（左肩巨型双角铁肩甲 + 铜铆钉；右肩铁箍皮护肩）
+      const pauldronL = pbrPart(sphGeo(0.148), ironMat, -0.255, 0.75, 0);
+      pauldronL.scale.set(1.12, 0.86, 1.14); g.add(pauldronL);
+      g.add(pbrPart(torusGeo(0.132, 0.020, 6, 12, Math.PI), brassMat, -0.265, 0.73, 0, 0, Math.PI / 2, 0.22));
+      g.add(pbrPart(coneGeo(0.036, 0.17, 6), tuskMat, -0.32, 0.87, 0.05, 0.25, 0, 0.58));  // 肩甲前弯角
+      g.add(pbrPart(coneGeo(0.032, 0.15, 6), tuskMat, -0.30, 0.85, -0.06, -0.25, 0, 0.52)); // 肩甲后弯角
+      g.add(pbrPart(sphGeo(0.105), leatherM, 0.235, 0.73, 0));
+      g.add(pbrPart(torusGeo(0.095, 0.016, 6, 10, Math.PI), ironMat, 0.242, 0.72, 0, 0, Math.PI / 2, -0.2));
+
+      // 4) 锻钢缺口重战斧（粗木铁箍柄 + 厚重钢斧身 + 战损缺口刃 + 后尖刺）
+      const axe = new THREE.Group();
+      axe.position.set(0.32, 0.66, 0.10);
+      axe.rotation.set(0.20, 0, -0.36);
+      axe.add(pbrPart(cylGeo(0.030, 0.036, 0.78, 8), leatherM, 0, 0, 0));
+      axe.add(pbrPart(sphGeo(0.044), brassMat, 0, -0.38, 0));
+      axe.add(pbrPart(cylGeo(0.042, 0.042, 0.10, 8), brassMat, 0, 0.26, 0));
+      // 锻钢主斧面（上下分片塑造清晰战损缺口轮廓） + 锐利亮钢刃缘 + 后尖锤刺
+      axe.add(pbrPart(boxGeo(0.042, 0.13, 0.19), ironMat, 0, 0.34, 0.095));
+      axe.add(pbrPart(boxGeo(0.042, 0.11, 0.17), ironMat, 0, 0.19, 0.085));
+      axe.add(pbrPart(boxGeo(0.022, 0.13, 0.05), bladeHi, 0, 0.34, 0.195));
+      axe.add(pbrPart(boxGeo(0.022, 0.11, 0.045), bladeHi, 0, 0.19, 0.175));
+      axe.add(pbrPart(coneGeo(0.040, 0.14, 4), ironMat, 0, 0.27, -0.095, -Math.PI / 2, 0, 0));
+      g.add(axe);
       break;
     }
     case 'ghost': {
-      const gm = { transparent: true, opacity: 0.6, emissive: 0x334455 };
-      anim.ghostMats = [];
-      const bodyC = cone(0.26, 0.8, 0xafc3de, 0, 0.55, 0, 10, gm);
-      g.add(bodyC); anim.ghostMats.push(bodyC.material);
-      const wisp1 = cone(0.16, 0.4, 0xafc3de, -0.1, 0.22, 0.05, 8, gm);
-      wisp1.rotation.z = 0.5; g.add(wisp1); anim.ghostMats.push(wisp1.material);
-      const wisp2 = cone(0.14, 0.35, 0xafc3de, 0.12, 0.22, -0.05, 8, gm);
-      wisp2.rotation.z = -0.4; g.add(wisp2); anim.ghostMats.push(wisp2.material);
-      const headG = sph(0.16, 0xc8d8ea, 0, 1.0, 0, gm);
-      g.add(headG); anim.ghostMats.push(headG.material);
-      // 发光眼
-      g.add(sph(0.035, 0x7df0ff, -0.06, 1.02, 0.13, { emissive: 0x4ac8df, emissiveIntensity: 1 }));
-      g.add(sph(0.035, 0x7df0ff, 0.06, 1.02, 0.13, { emissive: 0x4ac8df, emissiveIntensity: 1 }));
-      const a1 = cone(0.06, 0.3, 0xafc3de, -0.24, 0.72, 0.08, 6, gm); a1.rotation.z = 0.9; g.add(a1);
-      const a2 = cone(0.06, 0.3, 0xafc3de, 0.24, 0.72, 0.08, 6, gm); a2.rotation.z = -0.9; g.add(a2);
+      // 收藏级幽灵 / 怨灵雕塑：多层半透明灵能斗篷 + 荧光青白兜帽边沿 + 锐利灵爪与悬浮魂火（保留 anim.ghostMats，100% cachedGeo）
+      const cloakCore = P(0xbde2ff, {
+        transparent: true, opacity: 0.74, roughness: 0.35, metalness: 0.08,
+        emissive: 0x2d6d9e, emissiveIntensity: 0.48, envMapIntensity: 0.44, side: THREE.DoubleSide,
+      });
+      const cloakOuter = P(0x98c9f0, {
+        transparent: true, opacity: 0.58, roughness: 0.42, metalness: 0.06,
+        emissive: 0x255b88, emissiveIntensity: 0.42, envMapIntensity: 0.42, side: THREE.DoubleSide,
+      });
+      const cowlRim = P(0x9cf7ff, {
+        roughness: 0.22, metalness: 0.12,
+        emissive: 0x38bdf8, emissiveIntensity: 0.96, envMapIntensity: 0.46,
+      });
+      const eyeMat = P(0xd8feff, {
+        roughness: 0.18, metalness: 0.05,
+        emissive: 0x7dd3fc, emissiveIntensity: 1.15, envMapIntensity: 0.46,
+      });
+      anim.ghostMats = [cloakCore, cloakOuter];
+
+      // 1) 三层立体半透明灵能披风裙摆 + 4 缕飘曳幽灵尾焰（严格浮离 minY >= 0.05）
+      g.add(pbrPart(coneGeo(0.24, 0.74, 12), cloakCore, 0, 0.56, 0));
+      g.add(pbrPart(coneGeo(0.32, 0.56, 12), cloakOuter, 0, 0.48, -0.03));
+      g.add(pbrPart(cylGeo(0.18, 0.29, 0.24, 10), cloakOuter, 0, 0.76, -0.01)); // 披肩灵衣上层
+      g.add(pbrPart(torusGeo(0.20, 0.018, 6, 16), cowlRim, 0, 0.62, 0, Math.PI / 2, 0, 0)); // 灵能束腰光环
+      const wisps = [
+        [-0.16, 0.24,  0.08, 0.44, 0.12],
+        [ 0.16, 0.23, -0.06, -0.42, -0.10],
+        [ 0.00, 0.22, -0.18, 0.05, -0.42],
+        [-0.08, 0.25,  0.16, 0.22, 0.34],
+      ];
+      for (const [wx, wy, wz, rz, rx] of wisps) {
+        g.add(pbrPart(coneGeo(0.11, 0.34, 7), cloakOuter, wx, wy, wz, rx, 0, rz));
+      }
+
+      // 2) 深邃灵帽头罩 + 荧光青白发光帽沿（Cowl Rim）+ 炽亮幽蓝双目
+      g.add(pbrPart(sphGeo(0.145), cloakCore, 0, 1.00, 0));
+      g.add(pbrPart(coneGeo(0.185, 0.30, 10), cloakOuter, 0, 1.11, -0.04, -0.32, 0, 0));
+      g.add(pbrPart(torusGeo(0.148, 0.022, 8, 18, Math.PI * 1.48), cowlRim, 0, 1.00, 0.065, 0.16, 0, -Math.PI * 0.24));
+      for (const s of [-1, 1]) {
+        g.add(pbrPart(sphGeo(0.036), eyeMat, 0.055 * s, 1.01, 0.13));
+      }
+
+      // 3) 舒展幽灵袖袍 + 三趾荧光灵爪 + 环绕魂火晶粒
+      for (const s of [-1, 1]) {
+        g.add(pbrPart(coneGeo(0.075, 0.36, 7), cloakOuter, 0.24 * s, 0.75, 0.09, 0.28, 0, -0.88 * s));
+        for (const spread of [-0.26, 0, 0.26]) {
+          g.add(pbrPart(coneGeo(0.014, 0.11, 5), cowlRim, 0.36 * s + spread * 0.02, 0.67 + spread * 0.04, 0.18, 0.95, spread, -0.5 * s));
+        }
+        g.add(pbrPart(octGeo(0.032, 0), cowlRim, 0.32 * s, 0.98 + (s > 0 ? 0.06 : -0.04), -0.06));
+      }
       break;
     }
     case 'dragon': {
@@ -584,13 +851,8 @@ export function makeUnit(type, side) {
       break;
     }
   }
-  // 精锐形态：基础步/弓附金色肩饰 + 全精锐微放大（狮鹫/剑士/骑士已在各自雕塑内置专属皇室鎏金升级饰件）
+  // 精锐形态：全系已内置专属皇室鎏金升级饰件，统一微放大增强视觉压迫感
   if (upgraded) {
-    if (baseType !== 'griffin' && baseType !== 'swordsman' && baseType !== 'champion') {
-      const gold = { emissive: 0x443300 };
-      g.add(sph(0.09, 0xd4af37, -0.16, 0.95, 0, gold));
-      g.add(sph(0.09, 0xd4af37, 0.16, 0.95, 0, gold));
-    }
     g.scale.multiplyScalar(1.07);
   }
   g.userData.type = type;

@@ -133,7 +133,12 @@ export function renderTownPanorama(state) {
   const hasStables = !!b.stables_town;
   const hasGrail = !!b.grail_shrine;
 
-  const builtCount = Object.values(b).filter(Boolean).length + (hasBarracks ? 1 : 0);
+  const builtCount = [
+    hasHall, hasCapitol, hasCitadel, hasKeep,
+    hasMage2, hasMage3, hasTavern, hasMarket,
+    hasSmith, hasStables, hasBarracks, hasGrail,
+  ].filter(Boolean).length;
+  const totalFacilities = 12;
   const isEn = getLang() === 'en';
   const wk = state.weekEvent || null;
   const wkId = wk?.id || '';
@@ -193,8 +198,8 @@ export function renderTownPanorama(state) {
               : `<div class="town-pano-week">🏰 统辖要塞：<b>${1 + state.capturedCastles} 座</b></div>`)
           : ''),
     badgeDefault: isEn
-      ? `Built <b>${builtCount}</b>/12 · Hover or click buildings to jump`
-      : `已建成设施 <b>${builtCount}</b>/12 · 悬停或点击全景建筑快捷直达`,
+      ? `Built <b>${builtCount}</b>/${totalFacilities}${hasGrail ? ' · ✦ Grail' : ''} · Hover or click buildings to jump`
+      : `已建成设施 <b>${builtCount}</b>/${totalFacilities}${hasGrail ? ' · ✦ 圣杯' : ''} · 悬停或点击全景建筑快捷直达`,
   };
   const theme = WEEK_SKY_THEMES[wkId] || {
     sky: [hasGrail ? '#142f68' : '#112242', hasGrail ? '#2e5d9c' : '#254778', hasGrail ? '#7ca0c9' : '#5e7da6', '#d89d66', '#f2ca8c'],
