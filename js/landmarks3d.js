@@ -645,7 +645,11 @@ function _attachLandmarkCbSync(hostMesh, rootGroup, entries) {
       const e = entries[i];
       if (!e.mat) continue;
       if (e.mat.color && e.stdCol !== undefined) e.mat.color.setHex(cb ? e.cbCol : e.stdCol);
-      if (e.mat.emissive && e.stdEm !== undefined) e.mat.emissive.setHex(cb ? e.cbEm : e.stdEm);
+      if (e.mat.emissive && e.stdEm !== undefined) {
+        const emHex = cb ? e.cbEm : e.stdEm;
+        e.mat.emissive.setHex(emHex);
+        if (e.mat.userData) e.mat.userData._origEmissiveHex = emHex;
+      }
     }
   };
   syncCbColor();
@@ -1665,14 +1669,14 @@ export function makeLandmarkMesh(kind) {
   const darkWoodMat = matL(0x7a5434, { roughness: 0.80, metalness: 0.04, emissive: 0x3c2716, emissiveIntensity: 0.42, envMapIntensity: 0.40 });
   const tudorMat = matL(0xffffff, { map: tudorTex, roughness: 0.82, metalness: 0.03, emissive: 0x221d16, emissiveIntensity: 0.22, envMapIntensity: 0.40 });
   const goldMat = matL(0xf7ca48, { roughness: 0.26, metalness: 0.68, emissive: 0x745200, emissiveIntensity: 0.30, envMapIntensity: 0.45 });
-  const ironMat = matL(0x728094, { roughness: 0.34, metalness: 0.56, emissive: 0x222c3e, emissiveIntensity: 0.34, envMapIntensity: 0.45 });
+  const ironMat = matL(0x728094, { roughness: 0.34, metalness: 0.56, emissive: 0x222c3e, emissiveIntensity: 0.34, envMapIntensity: 0.45, side: THREE.DoubleSide });
   const winMat = matL(0xffdf7a, { emissive: 0xffa826, emissiveIntensity: 0.85, roughness: 0.35, envMapIntensity: 0.44 });
   const roofM = (hex) => {
     const rc = new THREE.Color(hex);
     const em = rc.clone().multiplyScalar(0.36).addScalar(0.06);
     return matL(0xffffff, {
       map: getRoofTexture(hex), roughness: 0.54, metalness: 0.12,
-      emissive: em, emissiveIntensity: 0.56, envMapIntensity: 0.42,
+      emissive: em, emissiveIntensity: 0.56, envMapIntensity: 0.42, side: THREE.DoubleSide,
     });
   };
 
@@ -1793,7 +1797,7 @@ export function makeLandmarkMesh(kind) {
         const pad = addMesh(wheelGrp, boxG(0.18, 0.035, 0.14), woodMat, 0, Math.sin(wa) * 0.42, Math.cos(wa) * 0.42, false);
         pad.rotation.x = -wa;
         if (wi < 4) {
-          const spk = addMesh(wheelGrp, boxG(0.035, 0.80, 0.04), darkWoodMat, 0, 0, 0, false);
+          const spk = addMesh(wheelGrp, boxG(0.035 + wi * 0.002, 0.80, 0.04), darkWoodMat, 0, 0, 0, false);
           spk.rotation.x = wa;
         }
       }
@@ -2015,7 +2019,7 @@ export function makeLandmarkMesh(kind) {
       addMesh(wheelG, torG(0.20, 0.024, 6, 12), darkWoodMat, 0, 0, 0, false);
       addMesh(wheelG, cylG(0.040, 0.040, 0.052, 8), ironMat, 0, 0, 0, false).rotation.x = Math.PI / 2;
       for (let wi = 0; wi < 4; wi++) {
-        addMesh(wheelG, boxG(0.020, 0.38, 0.020), woodMat, 0, 0, 0, false).rotation.z = (wi / 4) * Math.PI;
+        addMesh(wheelG, boxG(0.020, 0.38, 0.020 + wi * 0.002), woodMat, 0, 0, 0, false).rotation.z = (wi / 4) * Math.PI;
       }
       g.add(wheelG);
       // 陡坡鱼鳞红瓦双坡顶（左右对称坡面精确贴合三角山墙）+ 鎏金三脊刹 + 干草阁楼吊梁与垂挂暖光门廊灯 + 鎏金马蹄门徽
@@ -2428,7 +2432,7 @@ export function makeLandmarkMesh(kind) {
       }
       for (let si = 0; si < 4; si++) {
         const sa = (si / 4) * Math.PI;
-        addMesh(g, boxG(0.68, 0.012, 0.026), goldMat, 0, 0.372, 0, false).rotation.y = sa;
+        addMesh(g, boxG(0.68, 0.012 + si * 0.002, 0.026), goldMat, 0, 0.372, 0, false).rotation.y = sa;
       }
       break;
     }
@@ -2470,7 +2474,7 @@ export function makeLandmarkMesh(kind) {
       addMesh(broom, torG(0.042, 0.010, 5, 10), goldMat, 0, -0.19, 0, false).rotation.x = Math.PI / 2;
       g.add(broom);
       addMesh(g, cylG(0.20, 0.24, 0.05, 7), stoneMat, 0.16, 0.025, 1.12, false);
-      const toadMat = matL(0xc084fc, { emissive: 0x9333ea, emissiveIntensity: 0.72, roughness: 0.46, envMapIntensity: 0.42 });
+      const toadMat = matL(0xc084fc, { emissive: 0x9333ea, emissiveIntensity: 0.72, roughness: 0.46, envMapIntensity: 0.42, side: THREE.DoubleSide });
       for (const [tx, tz, ts] of [[-0.20, 0.96, 1.0], [-0.88, 0.72, 0.82]]) {
         addMesh(g, cylG(0.030 * ts, 0.042 * ts, 0.13 * ts, 6), matL(0xe5dbc2, { roughness: 0.84 }), tx, 0.065 * ts, tz, false);
         const tCap = addMesh(g, sphG(0.095 * ts, 8, 6, Math.PI * 0.56), toadMat, tx, 0.13 * ts, tz, false);
@@ -2700,7 +2704,7 @@ export function makeLandmarkMesh(kind) {
         addMesh(pole, boxG(0.29, 0.024, 0.014), goldMat, dir * 0.14, 0.165, 0, false);
       }
       // 悬崖双鹰巢雕石火盆台（Twin eyrie brazier ledges，对称矗立崖前且精确落地 minY = 0）
-      const grifFire = matL(0xffc94d, { emissive: 0xff7b14, emissiveIntensity: 1.24, roughness: 0.24, envMapIntensity: 0.45 });
+      const grifFire = matL(0xffc94d, { emissive: 0xff7b14, emissiveIntensity: 1.24, roughness: 0.24, envMapIntensity: 0.45, side: THREE.DoubleSide });
       for (const [tx, tz] of [[-0.60, 0.56], [0.64, 0.46]]) {
         addMesh(g, cylG(0.13, 0.17, 0.72, 6), stoneMat, tx, 0.36, tz);
         addMesh(g, cylG(0.19, 0.13, 0.10, 6), trimMat, tx, 0.76, tz);
@@ -3213,7 +3217,7 @@ export function makeLandmarkMesh(kind) {
       const sealGem = addMesh(g, octG(0.056), saphSealMat, 0, 1.13, 0.835, false);
       sealGem.userData.lamp = true;
       addMesh(g, boxG(0.17, 0.018, 0.022), goldMat, 0, 1.13, 0.855, false);
-      addMesh(g, boxG(0.018, 0.17, 0.022), goldMat, 0, 1.13, 0.855, false);
+      addMesh(g, boxG(0.018, 0.17, 0.025), goldMat, 0, 1.13, 0.855, false);
       // 宝库两侧壁与上层金库秘宝发光透隙（Glowing treasure slits with forged iron bars）
       for (const sx of [-0.745, 0.745]) {
         for (const sz of [-0.26, 0.18]) {
@@ -3639,7 +3643,7 @@ export function makeLandmarkMesh(kind) {
       }
       // 屋侧奇幻斑点发光巨蘑菇簇（带荧光星点斑纹与伴生小菇，精确落地 minY = 0）
       const mushStem = matL(0xe5dbc2, { roughness: 0.82 });
-      const mushCap = matL(0x10b981, { emissive: 0x059669, emissiveIntensity: 0.45, roughness: 0.52 });
+      const mushCap = matL(0x10b981, { emissive: 0x059669, emissiveIntensity: 0.45, roughness: 0.52, side: THREE.DoubleSide });
       const mushSpotMat = matL(0xd1fae5, { emissive: 0x34d399, emissiveIntensity: 1.26, envMapIntensity: 0.45 });
       for (const [mx, mz, sc] of [[-0.68, 0.54, 1.0], [-0.46, 0.72, 0.72], [0.68, 0.46, 0.85]]) {
         addMesh(g, cylG(0.07 * sc, 0.095 * sc, 0.36 * sc, 7), mushStem, mx, 0.20 + 0.16 * sc, mz);
@@ -4552,7 +4556,7 @@ export function makeLandmarkMesh(kind) {
       addMesh(sawWheel, octG(0.042), goldMat, 0.11, 0, 0, false);
       for (let wi = 0; wi < 4; wi++) {
         const wa = (wi / 4) * Math.PI;
-        const sp = addMesh(sawWheel, boxG(0.032, 0.72, 0.04), darkWoodMat, 0, 0, 0, false);
+        const sp = addMesh(sawWheel, boxG(0.032 + wi * 0.002, 0.72, 0.04), darkWoodMat, 0, 0, 0, false);
         sp.rotation.x = wa;
         addMesh(sawWheel, octG(0.020), goldMat, 0.035, Math.sin(wa) * 0.36, Math.cos(wa) * 0.36, false);
         addMesh(sawWheel, octG(0.020), goldMat, 0.035, -Math.sin(wa) * 0.36, -Math.cos(wa) * 0.36, false);
