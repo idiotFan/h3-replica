@@ -137,13 +137,16 @@ export class UI {
     bindClick('btn-lang-toggle', () => {
       setLang(getLang() === 'zh' ? 'en' : 'zh');
       // 标题页同步呈现指挥官军衔与成就达成进度
-    const achBtn = $('btn-start-ach');
-    if (achBtn && getLang() === 'zh') {
-      const pr = achievementProgress();
-      const rk = getCommanderRank();
-      achBtn.title = `当前军衔：${rk.title}（成就 ${pr.done}/${pr.total}）`;
-    }
-    this.renderStartPickers();
+      const achBtn = $('btn-start-ach');
+      if (achBtn) {
+        const pr = achievementProgress();
+        const rk = getCommanderRank();
+        achBtn.title = getLang() === 'en'
+          ? `Commander Rank: ${rankTitle(rk.title)} (${pr.done}/${pr.total} Achievements)`
+          : `当前军衔：${rk.title}（成就 ${pr.done}/${pr.total}）`;
+      }
+      this.renderStartPickers();
+      handlers.onLangChange?.();
       this.toast(getLang() === 'en' ? 'Switched to English UI' : '已切换为简体中文界面', 'good');
     });
     bindClick('btn-log-toggle', () => this.toggleBattleLog());
@@ -703,11 +706,20 @@ export class UI {
     this.els.toasts.querySelectorAll('.toast.guide').forEach(el => el.remove());
     const d = document.createElement('div');
     d.className = 'toast guide';
+    d.dataset.rawGuide = String(msg ?? '');
     d.innerHTML = `<span>${localizeRuntimeText(msg)}</span><b>✕</b>`;
     d.querySelector('b').onclick = () => d.remove();
     this.els.toasts.appendChild(d);
     while (this.els.toasts.children.length > 4) this.els.toasts.firstChild.remove();
     setTimeout(() => d.remove(), 7000);
+  }
+  syncGuideToasts() {
+    this.els.toasts?.querySelectorAll('.toast:not(.guide)').forEach(el => el.remove());
+    this.els.toasts?.querySelectorAll('.toast.guide').forEach(el => {
+      const raw = el.dataset.rawGuide;
+      const sp = el.querySelector('span');
+      if (raw && sp) sp.textContent = getLang() === 'en' ? localizeRuntimeText(raw) : raw;
+    });
   }
   showAchievementToast(def) {
     if (!this.els.achToasts) return;
@@ -1763,25 +1775,26 @@ export class UI {
     return d;
   }
   _renderStackLabelInner(el, st) {
+    const en = getLang() === 'en';
     const hpPct = Math.max(0, Math.min(100, Math.round((st.topHP / st.t.hp) * 100)));
     const flags = [];
-    if (st.defending) flags.push('<span class="sb-pill sb-gray">盾</span>');
-    if (st.blessRounds > 0) flags.push(`<span class="sb-pill sb-gold">祝${st.blessRounds}</span>`);
-    if (st.prayerRounds > 0) flags.push(`<span class="sb-pill sb-sky">祈${st.prayerRounds}</span>`);
-    if (st.shieldRounds > 0) flags.push(`<span class="sb-pill sb-blue">甲${st.shieldRounds}</span>`);
-    if (st.enraged) flags.push('<span class="sb-pill sb-red">🔥怒</span>');
-    if (st.bloodlustRounds > 0) flags.push(`<span class="sb-pill sb-red">狂${st.bloodlustRounds}</span>`);
-    if (st.spdBonus > 0) flags.push('<span class="sb-pill sb-gold">速</span>');
-    if (st.slowRounds > 0) flags.push(`<span class="sb-pill sb-ice">缓${st.slowRounds}</span>`);
-    if (st.blindRounds > 0) flags.push(`<span class="sb-pill sb-purp">盲${st.blindRounds}</span>`);
+    if (st.defending) flags.push(`<span class="sb-pill sb-gray">${en ? 'DEF' : '盾'}</span>`);
+    if (st.blessRounds > 0) flags.push(`<span class="sb-pill sb-gold">${en ? `BLS${st.blessRounds}` : `祝${st.blessRounds}`}</span>`);
+    if (st.prayerRounds > 0) flags.push(`<span class="sb-pill sb-sky">${en ? `PRY${st.prayerRounds}` : `祈${st.prayerRounds}`}</span>`);
+    if (st.shieldRounds > 0) flags.push(`<span class="sb-pill sb-blue">${en ? `SHD${st.shieldRounds}` : `甲${st.shieldRounds}`}</span>`);
+    if (st.enraged) flags.push(`<span class="sb-pill sb-red">${en ? '🔥RAG' : '🔥怒'}</span>`);
+    if (st.bloodlustRounds > 0) flags.push(`<span class="sb-pill sb-red">${en ? `BLD${st.bloodlustRounds}` : `狂${st.bloodlustRounds}`}</span>`);
+    if (st.spdBonus > 0) flags.push(`<span class="sb-pill sb-gold">${en ? 'SPD' : '速'}</span>`);
+    if (st.slowRounds > 0) flags.push(`<span class="sb-pill sb-ice">${en ? `SLW${st.slowRounds}` : `缓${st.slowRounds}`}</span>`);
+    if (st.blindRounds > 0) flags.push(`<span class="sb-pill sb-purp">${en ? `BLN${st.blindRounds}` : `盲${st.blindRounds}`}</span>`);
     const retalSpent = !!(st.alive && (st.retaliated || st.retaliationsLeft <= 0));
     st._lblRetalSpent = retalSpent;
     if (retalSpent) {
       flags.push(`<span class="sb-pill sb-gray" title="${i18nT('stk.noRetalTip', '本回合已反击')}">${i18nT('stk.noRetal', '无反')}</span>`);
     }
-    if (st.t.shots && !st.infiniteAmmo && st.shotsLeft <= 0) flags.push('<span class="sb-pill sb-gray">无箭</span>');
-    else if (st._meleeBlocked) flags.push('<span class="sb-pill sb-red">贴身</span>');
-    if (st.side === 0 && (st.totalDmgDealt || 0) >= 240) flags.unshift('<span class="sb-pill sb-gold">👑战神</span>');
+    if (st.t.shots && !st.infiniteAmmo && st.shotsLeft <= 0) flags.push(`<span class="sb-pill sb-gray">${en ? '0ARR' : '无箭'}</span>`);
+    else if (st._meleeBlocked) flags.push(`<span class="sb-pill sb-red">${en ? 'ENG' : '贴身'}</span>`);
+    if (st.side === 0 && (st.totalDmgDealt || 0) >= 240) flags.unshift(`<span class="sb-pill sb-gold">${en ? '👑MVP' : '👑战神'}</span>`);
     const pvHtml = (this._hoverPreviewStack === st && this._hoverPreviewHtml)
       ? `<div class="stk-preview">${this._hoverPreviewHtml}</div>`
       : '';

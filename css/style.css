@@ -668,8 +668,9 @@ body.lang-en .tb-right .btn-gold { padding: 5px 6px; font-size: 11.5px; white-sp
   from { box-shadow: 0 0 10px rgba(255,215,107,.50), inset 0 1px 0 rgba(255,248,215,.36); }
   to   { box-shadow: 0 0 18px rgba(255,215,107,.86), inset 0 1px 0 rgba(255,252,230,.55); }
 }
-#active-info { font-size: 13px; flex-shrink: 0; max-width: 416px; }
-.ai-wrap { display: flex; align-items: center; gap: 8px; }
+#active-info { font-size: 13px; flex-shrink: 0; max-width: 458px; }
+body.lang-en #active-info { max-width: 478px; }
+.ai-wrap { display: flex; align-items: center; gap: 7px; }
 .ai-unit-medallion {
   width: 26px; height: 26px; min-width: 26px; border-radius: 50%; flex-shrink: 0;
   display: inline-flex; align-items: center; justify-content: center;
@@ -685,16 +686,20 @@ body.lang-en .tb-right .btn-gold { padding: 5px 6px; font-size: 11.5px; white-sp
 .ai-body { min-width: 0; flex: 1; }
 .ai-head-line { display: flex; align-items: center; gap: 4px; line-height: 1.15; white-space: nowrap; }
 .ai-line { display: block; font-size: 11px; color: var(--text-mid); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ai-traits { display: flex; gap: 4px; flex-wrap: nowrap; overflow: hidden; margin-top: 2px; align-items: center; }
+.ai-traits { display: flex; gap: 3px; flex-wrap: nowrap; overflow: hidden; margin-top: 2px; align-items: center; }
 .trait-pill {
-  font-size: 10px; padding: 1px 6px; border-radius: 4px; cursor: help; white-space: nowrap;
+  font-size: 10px; padding: 1px 5.5px; border-radius: 4px; cursor: help; white-space: nowrap; flex-shrink: 0;
   background: rgba(255,215,107,.14); border: 1px solid rgba(255,215,107,.42); color: #fde68a;
   transition: border-color .13s ease, filter .13s ease;
 }
 .trait-pill:hover { border-color: #fef08a; filter: brightness(1.16); }
 .ai-status-pill {
-  font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; cursor: help; white-space: nowrap;
+  font-size: 10px; font-weight: 700; padding: 1px 5.5px; border-radius: 999px; cursor: help; white-space: nowrap; flex-shrink: 0;
   border: 1px solid; transition: filter .13s ease, transform .12s ease;
+}
+body.lang-en .trait-pill,
+body.lang-en .ai-status-pill {
+  font-size: 9.5px; padding: 1px 4.5px; letter-spacing: -.15px;
 }
 .ai-status-pill.is-buff {
   color: #bbf7d0; background: rgba(20,83,45,.52); border-color: rgba(74,222,128,.62);
@@ -1407,17 +1412,43 @@ span.tt-warn, span.tt-safe, span.tt-trait, span.tt-flank, span.tt-ok {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28);
 }
 
-/* ---------- 模态框（城堡/英雄/王国/图鉴/成就/设置） ---------- */
+/* ---------- 模态框（城堡/英雄/王国/图鉴/成就/设置 · Wave 26 丝滑微动效 + 无障碍减弱动效） ---------- */
+@keyframes modalBackdropIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes modalBoxEaseIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
 #modal {
   position: fixed; inset: 0; z-index: 80; background: rgba(5,4,2,.76);
   display: flex; align-items: center; justify-content: center;
   backdrop-filter: blur(4px);
 }
+#modal:not(.hidden) { animation: modalBackdropIn 140ms ease-out both; }
 #modal-box {
   background: linear-gradient(180deg, #261e12 0%, #16110a 100%);
   border: 2px solid var(--gold-dark); border-radius: 12px; padding: 14px 20px;
   width: min(920px, 94vw); max-height: 93vh; overflow-y: auto;
   box-shadow: 0 18px 54px rgba(0,0,0,.78), 0 0 36px rgba(201,161,69,.22);
+}
+#modal:not(.hidden) #modal-box {
+  animation: modalBoxEaseIn 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+@media (prefers-reduced-motion: reduce) {
+  #modal:not(.hidden),
+  #modal:not(.hidden) #modal-box,
+  .q-chip.q-active,
+  #turn-banner.tb-anim,
+  #spell-cast-bar,
+  .region-banner,
+  .floater {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 #modal-box::-webkit-scrollbar { width: 6px; }
 #modal-box::-webkit-scrollbar-track { background: rgba(0,0,0,.2); border-radius: 4px; }
