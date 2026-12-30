@@ -4099,6 +4099,44 @@ export function makeSiegeWallSegmentModel(breached = false) {
       em.userData.lamp = true;
       g.add(em);
     }
+    // 5) Wave 65 破壁残垣战争叙事增丰（67m -> ~86m，严守 minY=0, maxY<=0.6235 畅通通行）：
+    // 翻落碎裂的王室纹章盾牌 + 折断攻城木梯残节 + 嵌入残木的攻城箭矢 + 焦石余火炭层
+    const shieldFrag = new THREE.Group();
+    shieldFrag.position.set(-0.24, 0.20, 0.28);
+    shieldFrag.rotation.set(-0.78, 0.42, 0.34);
+    shieldFrag.add(
+      pbrPart(boxGeo(0.20, 0.16, 0.024), goldMat,   0, 0, 0, 0, 0, 0, false),
+      pbrPart(boxGeo(0.16, 0.12, 0.028), royalBlue, 0, 0, 0.004, 0, 0, 0, false),
+      pbrPart(boxGeo(0.14, 0.022, 0.016), goldMat,  0, 0, 0.016, 0, 0, 0, false),
+      pbrPart(boxGeo(0.022, 0.12, 0.016), goldMat,  0, 0, 0.016, 0, 0, 0, false),
+      pbrPart(octGeo(0.024),             goldMat,   0, 0, 0.022, 0, 0, 0, false)
+    );
+    g.add(shieldFrag);
+    // 断折攻城云梯残段（双侧木梯柱 + 3 根梯级 + 锻铁攀城挂钩）
+    const ladderG = new THREE.Group();
+    ladderG.position.set(0.22, 0.24, -0.18);
+    ladderG.rotation.set(0.24, -0.66, 0.42);
+    ladderG.add(
+      pbrPart(boxGeo(0.036, 0.036, 0.54), woodMat, -0.09, 0, 0, 0, 0, 0, false),
+      pbrPart(boxGeo(0.036, 0.036, 0.54), woodMat,  0.09, 0, 0, 0, 0, 0, false),
+      pbrPart(cylGeo(0.014, 0.014, 0.18, 6), woodSplinter, 0, 0, -0.16, 0, 0, Math.PI / 2, false),
+      pbrPart(cylGeo(0.014, 0.014, 0.18, 6), woodSplinter, 0, 0,  0.00, 0, 0, Math.PI / 2, false),
+      pbrPart(cylGeo(0.014, 0.014, 0.18, 6), woodSplinter, 0, 0,  0.16, 0, 0, Math.PI / 2, false),
+      pbrPart(torusGeo(0.028, 0.009, 5, 10), ironMat, -0.09, 0.01, 0.27, 0, Math.PI / 2, 0, false),
+      pbrPart(torusGeo(0.028, 0.009, 5, 10), ironMat,  0.09, 0.01, 0.27, 0, Math.PI / 2, 0, false)
+    );
+    g.add(ladderG);
+    // 3 支斜钉在焦木横梁与残石间的攻城羽箭 + 2 颗闷烧余火炭核
+    for (const [ax, ay, az, arx, ary, arz] of [[-0.08, 0.36, -0.12, 0.38, 0.3, -0.45], [0.10, 0.34, 0.18, -0.34, -0.4, 0.42], [-0.18, 0.33, -0.34, 0.28, 0.5, 0.36]]) {
+      g.add(
+        pbrPart(cylGeo(0.008, 0.008, 0.28, 5), woodSplinter, ax, ay, az, arx, ary, arz, false),
+        pbrPart(coneGeo(0.020, 0.055, 4), crimsonMat, ax, ay + 0.11, az, arx, ary, arz, false)
+      );
+    }
+    const coalA = pbrPart(octGeo(0.036), flameCore,  0.14, 0.19,  0.02, 0.2, 0.4, 0, false);
+    const coalB = pbrPart(octGeo(0.032), flameOuter, -0.14, 0.20, 0.18, 0.3, 0.8, 0, false);
+    coalA.userData.lamp = coalB.userData.lamp = true;
+    g.add(coalA, coalB);
   }
 
   g.userData.siegeWall = true;
@@ -5681,6 +5719,29 @@ export function makeArenaPillarModel(isLava = false) {
       capEmber.userData.lamp = true;
       g.add(capEmber);
     }
+  } else {
+    // Wave 65 石柱收藏级增丰（61m -> ~79m，与熔岩柱 73m 齐平超越，严控 minY=0, maxY=1.11 不变）：
+    // 上下鎏金柱颈箍环 + 四角雕石柱头涡卷托臂 + 四向基台倒角压脚块 + 侧面鎏金桂冠饰环
+    g.add(
+      pbrPart(torusGeo(0.256, 0.014, 5, 16), brassMat, 0, 0.28, 0, Math.PI / 2, 0, 0, false),
+      pbrPart(torusGeo(0.244, 0.014, 5, 16), brassMat, 0, 0.76, 0, Math.PI / 2, 0, 0, false)
+    );
+    for (const [cx, cz] of [[-0.21, -0.21], [0.21, -0.21], [-0.21, 0.21], [0.21, 0.21]]) {
+      g.add(
+        // 柱头四角雕石涡卷托臂 + 鎏金托珠
+        pbrPart(boxGeo(0.075, 0.065, 0.075), capMat,   cx, 0.805, cz, 0, Math.PI / 4, 0, false),
+        pbrPart(octGeo(0.020),               brassMat, cx * 1.12, 0.805, cz * 1.12, 0, 0, 0, false),
+        // 底座四角倒角石护墩
+        pbrPart(boxGeo(0.09, 0.07, 0.09),    plinthMat, cx * 1.16, 0.165, cz * 1.16, 0, Math.PI / 4, 0, false)
+      );
+    }
+    for (const dirX of [-1, 1]) {
+      g.add(
+        pbrPart(torusGeo(0.066, 0.011, 5, 12), brassMat, dirX * 0.244, 0.54, 0, 0, Math.PI / 2, 0, false),
+        pbrPart(octGeo(0.016), brassMat, dirX * 0.248, 0.65, 0, 0, 0, 0, false),
+        pbrPart(octGeo(0.016), brassMat, dirX * 0.248, 0.41, 0, 0, 0, 0, false)
+      );
+    }
   }
 
   // 5) 左右（±X）双侧面辅助锻铁系环与圆徽座（确保任意视角饱满细节！）
@@ -5906,6 +5967,43 @@ export function makeBattleObstacleModel(biome = 'grass') {
       sh.userData.lamp = rim.userData.lamp = true;
       g.add(sh, rim);
     }
+    // Wave 65 森林倒木微雕增丰（60m -> ~78m，严守 minY=0, maxY<=0.9172, r<=0.63）：
+    // 1) 嵌入苔垫的远古森林青苔符文石片（配淡翡翠发光林符）+ 4 根盘结断根 + 林地野花与倒木苔藓枕垫
+    const sylvanStone = P(0x889488, { roughness: 0.82, metalness: 0.06, envMapIntensity: 0.42 });
+    const sylvanRune  = P(0x6ef0b4, { roughness: 0.24, metalness: 0.08, emissive: 0x22c88a, emissiveIntensity: 1.15, envMapIntensity: 0.46 });
+    const runeSlab = new THREE.Group();
+    runeSlab.position.set(-0.28, 0.26, -0.26);
+    runeSlab.rotation.set(0.10, 0.62, 0.14);
+    runeSlab.add(
+      pbrPart(boxGeo(0.22, 0.40, 0.09), sylvanStone, 0, 0, 0, 0, 0, 0, false),
+      pbrPart(boxGeo(0.20, 0.05, 0.10), mossMat,     0, 0.20, 0, 0, 0, 0, false)
+    );
+    const sGlyphV = pbrPart(boxGeo(0.022, 0.20, 0.020), sylvanRune, 0, 0.02, 0.046, 0, 0, 0, false);
+    const sGlyphL = pbrPart(boxGeo(0.08,  0.020, 0.020), sylvanRune, -0.02, 0.05, 0.046, 0, 0, 0.52, false);
+    const sGlyphR = pbrPart(boxGeo(0.08,  0.020, 0.020), sylvanRune,  0.02, -0.01, 0.046, 0, 0, -0.52, false);
+    sGlyphV.userData.lamp = sGlyphL.userData.lamp = sGlyphR.userData.lamp = true;
+    runeSlab.add(sGlyphV, sGlyphL, sGlyphR);
+    g.add(runeSlab);
+    // 盘结露地枯根爪 + 溪石苔枕 + 4 枝林间蕨叶小芽
+    const rootSpurs = [
+      [-0.36, 0.16,  0.22, 0.30,  0.52,  0.48],
+      [ 0.36, 0.15, -0.18, 0.26, -0.46, -0.50],
+      [ 0.26, 0.14,  0.30, 0.24,  0.80, -0.42],
+      [-0.14, 0.15, -0.34, 0.26, -0.82,  0.40],
+    ];
+    for (const [rx, ry, rz, rl, ary, arz] of rootSpurs) {
+      g.add(pbrPart(cylGeo(0.024, 0.046, rl, 6), barkMain, rx, ry, rz, 0.42, ary, arz, false));
+    }
+    g.add(
+      pbrPart(dodecGeo(0.068), sylvanStone, 0.04, 0.10,  0.42, 0.12, 0.4, 0.08, false),
+      pbrPart(dodecGeo(0.062), mossMat,    -0.06, 0.10, -0.40, 0.10, -0.3, 0.08, false),
+      pbrPart(boxGeo(0.18, 0.055, 0.14), mossMat, -0.32, 0.11, -0.08, 0, 0.4, 0, false),
+      pbrPart(boxGeo(0.16, 0.050, 0.13), mossMat,  0.32, 0.10,  0.08, 0, -0.3, 0, false),
+      pbrPart(cylGeo(0.012, 0.014, 0.16, 5), fernMat, -0.06, 0.16,  0.42, 0.18, 0, 0.10, false),
+      pbrPart(octGeo(0.036), mushCore, -0.05, 0.24, 0.43, 0.2, 0.5, 0, false),
+      pbrPart(cylGeo(0.012, 0.014, 0.15, 5), fernMat,  0.38, 0.15,  0.02, -0.14, 0, -0.12, false),
+      pbrPart(octGeo(0.034), mushCore,  0.39, 0.23, 0.02, 0.3, -0.4, 0, false)
+    );
   } else if (key === 'waste') {
     // 3) 荒漠战场：风化砂岩柱鼓 + 青金鎏金檐边日轮石碑 + 沙丘石基台 (h ~ 1.18, r <= 0.63)
     const sandPlinth = P(0xc8a97a, { roughness: 0.88, metalness: 0.04, envMapIntensity: 0.40 });
@@ -6349,6 +6447,45 @@ export function makeBattleBasaltSpireModel() {
     const sIn  = pbrPart(boxGeo(0.026, fh * 0.86, 0.052), lavaCore, fx, fy, fz, 0, fry, 0.05, false);
     sOut.userData.lamp = sIn.userData.lamp = true;
     g.add(sOut, sIn);
+  }
+  // 4) Wave 65 玄武岩尖峰收藏级增丰（56m -> ~80m，严守 minY=0, maxY<=4.2828）：
+  // 紫黑曜岩侧刺晶簇 + 4 根外围低阶护墩玄武岩柱 + 主柱锻铁龙缚禁箍与青铜铆钉 + 腾升余烬火星
+  const obsCrystal = P(0x886b82, { roughness: 0.34, metalness: 0.44, emissive: 0x3a142a, emissiveIntensity: 0.26, envMapIntensity: 0.48 });
+  const spireIron  = P(0x636f82, { roughness: 0.38, metalness: 0.54, emissive: 0x1e2534, emissiveIntensity: 0.22, envMapIntensity: 0.46 });
+  const spireBrass = P(0xd89c36, { roughness: 0.30, metalness: 0.64, emissive: 0x543408, emissiveIntensity: 0.22, envMapIntensity: 0.48 });
+  const outerCols = [
+    [-0.92, -0.06, 0.19, 0.72, basaltMid],
+    [ 0.90,  0.14, 0.18, 0.64, basaltTop],
+    [-0.22,  0.92, 0.17, 0.58, basaltBase],
+    [ 0.24, -0.90, 0.19, 0.68, basaltMid],
+  ];
+  for (const [ox, oz, or, oh, omat] of outerCols) {
+    g.add(
+      pbrPart(cylGeo(or * 0.92, or, oh, 6), omat, ox, oh * 0.5, oz, 0, 0.3, 0),
+      pbrPart(cylGeo(or * 0.76, or * 0.92, 0.06, 6), basaltTop, ox, oh + 0.03, oz, 0, 0.3, 0, false)
+    );
+  }
+  const spireShards = [
+    [-0.56, 1.82,  0.42, 0.13, 0.92,  0.26,  0.34,  0.38],
+    [ 0.62, 1.48,  0.30, 0.12, 0.84,  0.22, -0.40, -0.42],
+    [-0.34, 1.98, -0.58, 0.12, 0.86, -0.32,  0.20,  0.28],
+    [ 0.46, 1.24, -0.54, 0.11, 0.76, -0.28, -0.36, -0.34],
+    [ 0.18, 1.10,  0.66, 0.10, 0.68,  0.36,  0.12, -0.20],
+  ];
+  for (const [sx, sy, sz, sr, sh, rx, ry, rz] of spireShards) {
+    g.add(pbrPart(coneGeo(sr, sh, 4), obsCrystal, sx, sy, sz, rx, ry, rz, false));
+    const spTip = pbrPart(octGeo(0.042), lavaCore, sx, sy + sh * 0.42, sz, 0.2, 0.5, 0, false);
+    spTip.userData.lamp = true;
+    g.add(spTip);
+  }
+  // 主尖峰中腰锻铁龙缚禁箍 + 4 枚青铜铆钉
+  g.add(
+    pbrPart(torusGeo(0.365, 0.034, 6, 16), spireIron,  0, 2.28, 0, Math.PI / 2, 0, 0, false),
+    pbrPart(torusGeo(0.372, 0.014, 5, 16), spireBrass, 0, 2.31, 0, Math.PI / 2, 0, 0, false)
+  );
+  for (let ri = 0; ri < 4; ri++) {
+    const ra = (ri / 4) * Math.PI * 2 + Math.PI / 4;
+    g.add(pbrPart(octGeo(0.036), spireBrass, Math.cos(ra) * 0.385, 2.28, Math.sin(ra) * 0.385, 0, 0, 0, false));
   }
 
   g.userData.basaltSpire = true;
