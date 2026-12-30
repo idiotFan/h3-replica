@@ -445,27 +445,30 @@ export function makeLavaMaterial() {
         float baseN = fbm(p * 1.25 + flowB + vec2(warp * 1.35, -warp * 1.15));
         float fineN = fbm(p * 2.55 - flowA * 1.25 + vec2(baseN * 1.2, warp * 0.9));
 
-        // 冷却玄武岩板块与锐利熔岩裂脊（清晰的暗色玄武岩冷却板块 + 炽热发光主/次熔岩裂缝脉络）
-        float ridgeMain = pow(clamp(1.0 - abs(baseN * 2.0 - 1.0), 0.0, 1.0), 4.6);
-        float ridgeFine = pow(clamp(1.0 - abs(fineN * 2.0 - 1.0), 0.0, 1.0), 5.6);
-        float vein = clamp(ridgeMain * 1.05 + ridgeFine * 0.62, 0.0, 1.0);
-        float pulse = 0.86 + 0.14 * sin(uTime * 2.3 + warp * 6.2 + fineN * 3.1);
+        // 冷却玄武岩板块与锐利熔岩裂脊（Wave 54：与火山灰云天空盒色调和谐，强化裂脊斜缘余烬反光）
+        float ridgeMain = pow(clamp(1.0 - abs(baseN * 2.0 - 1.0), 0.0, 1.0), 4.4);
+        float ridgeFine = pow(clamp(1.0 - abs(fineN * 2.0 - 1.0), 0.0, 1.0), 5.2);
+        float vein = clamp(ridgeMain * 1.06 + ridgeFine * 0.64, 0.0, 1.0);
+        float pulse = 0.87 + 0.13 * sin(uTime * 2.3 + warp * 6.2 + fineN * 3.1);
 
-        // 冷却深玄武岩板块（带矿物微砾与余烬裂缘）→ 炽红裂缘 → 熔橙岩浆 → ACESFilmic 黄金炽核
+        // 冷却深玄武岩板块（带火山灰紫冷暖微砾与斜坡灼红裂缘）→ 炽红裂缘 → 熔橙岩浆 → ACESFilmic 黄金炽核
         float crustTex = vnoise(p * 5.2 + vec2(warp * 0.45));
-        vec3 crust = mix(vec3(0.075, 0.048, 0.058), vec3(0.165, 0.092, 0.098), crustTex);
-        float emberRim = smoothstep(0.08, 0.24, vein) * (1.0 - smoothstep(0.24, 0.44, vein));
-        vec3 red   = vec3(0.78, 0.12, 0.03);
-        vec3 hot   = vec3(1.02, 0.46, 0.06);
-        vec3 core  = vec3(1.08, 0.86, 0.36);
+        float crustPlate = vnoise(p * 2.8 - flowB * 0.45);
+        vec3 crust = mix(vec3(0.084, 0.056, 0.068), vec3(0.184, 0.106, 0.112), crustTex * 0.72 + crustPlate * 0.28);
+        float crustBevel = smoothstep(0.05, 0.17, vein) * (1.0 - smoothstep(0.17, 0.32, vein));
+        float emberRim   = smoothstep(0.10, 0.26, vein) * (1.0 - smoothstep(0.26, 0.45, vein));
+        vec3 red   = vec3(0.84, 0.135, 0.028);
+        vec3 hot   = vec3(1.05, 0.48,  0.065);
+        vec3 core  = vec3(1.12, 0.89,  0.40);
 
-        vec3 col = mix(crust, red, smoothstep(0.14, 0.36, vein));
-        col += vec3(0.22, 0.04, 0.015) * emberRim * pulse;
-        col = mix(col, hot, smoothstep(0.36, 0.64, vein));
-        col = mix(col, core, smoothstep(0.64, 0.90, vein) * pulse);
+        vec3 col = mix(crust, red, smoothstep(0.13, 0.35, vein));
+        col += vec3(0.32, 0.085, 0.028) * crustBevel * (0.82 + 0.18 * pulse);
+        col += vec3(0.22, 0.045, 0.016) * emberRim * pulse;
+        col = mix(col, hot, smoothstep(0.35, 0.63, vein));
+        col = mix(col, core, smoothstep(0.63, 0.89, vein) * pulse);
         // 裂隙交汇处额外熔核增辉（ACESFilmic 下保持暖金饱和不过曝泛白）
-        float hotspot = smoothstep(0.28, 0.68, ridgeMain * ridgeFine) * pulse;
-        col += vec3(0.28, 0.17, 0.04) * hotspot;
+        float hotspot = smoothstep(0.26, 0.66, ridgeMain * ridgeFine) * pulse;
+        col += vec3(0.26, 0.17, 0.045) * hotspot;
         gl_FragColor = vec4(col, 1.0);
       }
     `,
