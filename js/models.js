@@ -211,6 +211,7 @@ function makeHorsebody(coat, dark) {
 }
 
 // ---------- 战场/野怪单位 ----------
+let _primRingPhaseSeq = 0;
 export function makeUnit(type, side) {
   const upgraded = !!UPGRADE_BASE[type] || type === 'sword2' || type === 'knight2';
   const baseType = UPGRADE_BASE[type]
@@ -245,9 +246,20 @@ export function makeUnit(type, side) {
     }
   };
   ring.userData.syncCbColor = syncCbColor;
-  ring.onBeforeRender = syncCbColor;
-  // Wave 89：深锻石青对比外压边，确保高亮雪地/沙地战场原语阵营环同样锐利分离
-  const ringBezel = mesh(torusGeo(0.478, 0.017, 6, 24), M(0x46556c, {
+  const _ringBaseEm = side === 0 ? 0.66 : 0.72;
+  const _ringSpd = side === 1 ? 3.2 : 1.6;
+  const _ringAmp = 0.12;
+  const _ringSeq = ++_primRingPhaseSeq;
+  const _ringPhase = ((((_ringSeq * 0.61803398875 + (Math.random() - 0.5) * 0.06) % 1) + 1) % 1) * Math.PI * 2;
+  ring.onBeforeRender = () => {
+    syncCbColor();
+    const rawNow = performance.now();
+    const nowSec = Number.isFinite(rawNow) ? rawNow * 0.001 : 0;
+    const ang = (((nowSec * _ringSpd) % (Math.PI * 2)) + (Math.PI * 2)) % (Math.PI * 2);
+    ring.material.emissiveIntensity = _ringBaseEm * (1 + _ringAmp * Math.sin(ang + _ringPhase));
+  };
+  // Wave 89/90：深锻石青对比外压边，兼顾高亮雪地/沙地对比与同兵种阵营识别
+  const ringBezel = mesh(torusGeo(0.478, 0.015, 6, 24), M(0x46556c, {
     emissive: 0x283448, emissiveIntensity: 0.65,
   }), 0, 0, -0.004);
   ringBezel.castShadow = false;
@@ -464,11 +476,15 @@ export function makeUnit(type, side) {
       const haunchL = pbrPart(sphGeo(0.14), furHiMat, -0.17, 0.38, -0.25); haunchL.scale.set(0.85, 1.05, 1.15); g.add(haunchL);
       const haunchR = pbrPart(sphGeo(0.14), furHiMat,  0.17, 0.38, -0.25); haunchR.scale.set(0.85, 1.05, 1.15); g.add(haunchR);
 
-      // 2) 精雕鎏金胸领（颈环 + 阵营胸垂锦帘 + 战鞍披带 + 中央皇室纹章徽章）
+      // 2) 精雕鎏金胸领（颈环 + 阵营胸垂锦帘 + 战鞍披带 + 双翼肩战纹护甲 + 中央皇室纹章徽章）
       g.add(pbrPart(torusGeo(0.205, 0.030, 8, 20, Math.PI * 1.35), goldMat, 0, 0.57, 0.28, 0.62, 0, -Math.PI * 0.675));
-      g.add(pbrPart(torusGeo(0.198, 0.026, 6, 16, Math.PI * 1.25), teamTrim, 0, 0.54, 0.31, 0.58, 0, -Math.PI * 0.625));
-      g.add(pbrPart(boxGeo(0.24, 0.20, 0.075), teamTrim, 0, 0.43, 0.37, 0.24, 0, 0, false));
-      g.add(pbrPart(boxGeo(0.44, 0.13, 0.34), teamTrim, 0, 0.59, -0.05, 0, 0, 0, false));
+      g.add(pbrPart(torusGeo(0.198, 0.028, 6, 16, Math.PI * 1.35), teamTrim, 0, 0.54, 0.31, 0.58, 0, -Math.PI * 0.675));
+      g.add(pbrPart(boxGeo(0.28, 0.24, 0.082), teamTrim, 0, 0.42, 0.37, 0.24, 0, 0, false));
+      g.add(pbrPart(boxGeo(0.48, 0.16, 0.38), teamTrim, 0, 0.59, -0.05, 0, 0, 0, false));
+      for (const s of [-1, 1]) {
+        g.add(pbrPart(boxGeo(0.14, 0.15, 0.20), teamTrim, 0.24 * s, 0.58, 0.10, 0.10, 0, -0.18 * s, false));
+        g.add(pbrPart(torusGeo(0.068, 0.018, 6, 12), teamTrim, 0.16 * s, 0.27, 0.24, Math.PI / 2, 0, 0, false));
+      }
       const crestMed = pbrPart(octGeo(0.062, 0), goldMat, 0, 0.50, 0.44, 0, Math.PI / 4, 0);
       crestMed.scale.set(0.92, 1.18, 0.45); g.add(crestMed);
       if (upgraded) {
@@ -658,7 +674,7 @@ export function makeUnit(type, side) {
         roughness: 0.24, metalness: 0.70, envMapIntensity: 0.46,
         emissive: upgraded ? 0x5c3e08 : 0x4c3208, emissiveIntensity: 0.36,
       });
-      const clothMat  = regCbTeam(P(side === 0 ? 0x316cc8 : 0xb23636, { roughness: 0.58, metalness: 0.08, emissive: side === 0 ? 0x1c3464 : 0x541a20, emissiveIntensity: 0.40, envMapIntensity: 0.42 }), side === 0 ? 0x316cc8 : 0xb23636, side === 0 ? 0x1c3464 : 0x541a20);
+      const clothMat  = regCbTeam(P(side === 0 ? 0x316cc8 : 0xb23636, { roughness: 0.58, metalness: 0.08, emissive: side === 0 ? 0x1c3464 : 0x541a20, emissiveIntensity: 0.46, envMapIntensity: 0.42 }), side === 0 ? 0x316cc8 : 0xb23636, side === 0 ? 0x1c3464 : 0x541a20);
       const plumeHi   = P(upgraded ? 0xfff4c2 : 0xf4e4c1, { roughness: 0.56, metalness: 0.10, emissive: 0x383022, emissiveIntensity: 0.30, envMapIntensity: 0.42 });
 
       // 战马与骑手整体抬升 +0.05 确保马蹄精确贴地 minY = 0.000

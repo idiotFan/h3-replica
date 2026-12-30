@@ -30,6 +30,7 @@ let _factionEliteGeo = null;
 let _factionEliteOuterGeo = null;
 let _factionEliteBaseBezelGeo = null;
 let _factionDiamondGeo = null;
+let _ringPhaseSeq = 0;
 const ELITE_RING_KEYS = new Set(['pikeman2', 'archer2', 'griffin2', 'swordsman2', 'champion2', 'angel', 'dragon']);
 const UPGRADED_ELITE_KEYS = new Set(['pikeman2', 'archer2', 'swordsman2', 'griffin2', 'champion2']);
 const _ELITE_GOLD_LIFT = new THREE.Color(0xfff1cf);
@@ -651,7 +652,8 @@ function addFactionRing(root, side, isElite = false) {
   // 因此同一帧被多个渲染 pass 重复调用也是幂等的。
   const speed = isEnemy ? 3.2 : 1.6;
   const amp = isEnemy ? 0.4 : 0.12;
-  const phase = Math.random() * Math.PI * 2;
+  const ringSeq = ++_ringPhaseSeq;
+  const phase = ((((ringSeq * 0.61803398875 + (Math.random() - 0.5) * 0.06) % 1) + 1) % 1) * Math.PI * 2;
   const baseEmissive = torus.material.emissiveIntensity;
   let baseOpacity = lastCb ? cbHaloOp : stdHaloOp;
   const syncCbColor = () => {
@@ -732,6 +734,7 @@ function withDeterministicRestPose(root, fn) {
   }
   if (rig.rootBone && typeof rig.restRootY === 'number') rig.rootBone.position.y = rig.restRootY;
   root.updateMatrixWorld(true);
+  if (rig.skeleton && typeof rig.skeleton.update === 'function') rig.skeleton.update();
   try {
     return fn();
   } finally {
@@ -741,6 +744,7 @@ function withDeterministicRestPose(root, fn) {
       bones[i].scale.copy(savedScales[i]);
     }
     root.updateMatrixWorld(true);
+    if (rig.skeleton && typeof rig.skeleton.update === 'function') rig.skeleton.update();
   }
 }
 

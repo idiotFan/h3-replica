@@ -1056,7 +1056,7 @@ export function makeNaturalRockTexture(baseHex = '#7c827b', darkHex = '#484e48')
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (let i = 0; i < 22; i++) {
-    const x0 = rnd() * S, y0 = rnd() * S;
+    const x0 = rnd() * S, y0 = (rnd() * S + 64) % S;
     const pts = [[0, 0]];
     let ox = 0, oy = 0;
     for (let s = 0; s < 5; s++) {
