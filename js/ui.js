@@ -912,6 +912,11 @@ export class UI {
       this.setEnemyTurnBanner(false);
       const cDot = ($('btn-castle-quick') || $('btn-castle'))?.querySelector('.btn-dot');
       if (cDot) cDot.classList.add('hidden');
+      if (mode === 'start') {
+        if (this.els.weekBadge) this.els.weekBadge.classList.add('hidden');
+        if (this.els.heroTabs) this.els.heroTabs.innerHTML = '';
+        if (this.els.floaters) this.els.floaters.innerHTML = '';
+      }
     }
   }
 
