@@ -2383,7 +2383,24 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       viewfinderBracketsDrawn = true;
     }
   }
-  // 7) Wave 18：典藏羊皮纸内凹暗影倒角边框 + 双重古金线框 + 四角精雕饰括 + 八芒罗盘玫瑰
+  // 7) Wave 18/30：典藏羊皮纸内凹暗影倒角边框 + 展开态 (>=260px) 古羊皮纸内缘柔晕暗角 + 双重古金线框 + 四角精雕饰括 + 8芒百合花黄铜罗盘玫瑰
+  let parchmentVignetteDrawn = false;
+  if (Math.min(W, H) >= 260) {
+    c.save();
+    c.beginPath();
+    c.rect(7.0, 7.0, W - 14.0, H - 14.0);
+    c.clip();
+    const radOuter = Math.hypot(W, H) * 0.52;
+    const pv = c.createRadialGradient(W * 0.5, H * 0.5, radOuter * 0.52, W * 0.5, H * 0.5, radOuter);
+    pv.addColorStop(0, 'rgba(246, 224, 174, 0)');
+    pv.addColorStop(0.68, 'rgba(218, 186, 126, 0.05)');
+    pv.addColorStop(0.88, 'rgba(66, 44, 18, 0.14)');
+    pv.addColorStop(1, 'rgba(28, 18, 8, 0.28)');
+    c.fillStyle = pv;
+    c.fillRect(7.0, 7.0, W - 14.0, H - 14.0);
+    c.restore();
+    parchmentVignetteDrawn = true;
+  }
   const edgeShade = Math.max(10, Math.min(22, s * 1.4));
   const topGrad = c.createLinearGradient(0, 0, 0, edgeShade);
   topGrad.addColorStop(0, 'rgba(8, 6, 4, 0.42)'); topGrad.addColorStop(1, 'rgba(8, 6, 4, 0)');
@@ -2488,14 +2505,115 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     cornerFlourishesDrawn = true;
   }
 
-  const rcx = W - Math.max(22, s * 2.4), rcy = H - Math.max(22, s * 2.4);
-  const rOut = Math.max(10, s * 1.20);
-  c.strokeStyle = 'rgba(246, 220, 152, 0.36)';
-  c.lineWidth = 0.95;
-  c.beginPath(); c.arc(rcx, rcy, rOut * 1.10, 0, Math.PI * 2); c.stroke();
-  drawStar4(c, rcx, rcy, rOut, rOut * 0.24);
-  c.fillStyle = 'rgba(246, 220, 152, 0.40)';
-  c.fill();
+  let compassRose8PtDrawn = false;
+  const rcx = W - Math.max(24, s * 2.55), rcy = H - Math.max(24, s * 2.55);
+  const rOut = Math.max(11, s * 1.24);
+  if (Math.min(W, H) >= 260) {
+    // Wave 30：展开战略沙盘专属 8 芒黄铜/古褐交替浮雕罗盘玫瑰 + 鎏金指北百合花饰 (Fleur-de-Lis)
+    c.save();
+    // 1) 柔和深墨海图罗盘托底晕 + 双层精雕黄铜刻环
+    const cg = c.createRadialGradient(rcx, rcy, rOut * 0.15, rcx, rcy, rOut * 1.45);
+    cg.addColorStop(0, 'rgba(10, 14, 24, 0.56)');
+    cg.addColorStop(0.72, 'rgba(10, 14, 24, 0.28)');
+    cg.addColorStop(1, 'rgba(10, 14, 24, 0)');
+    c.fillStyle = cg;
+    c.beginPath(); c.arc(rcx, rcy, rOut * 1.45, 0, Math.PI * 2); c.fill();
+
+    c.strokeStyle = 'rgba(243, 203, 104, 0.58)';
+    c.lineWidth = 1.1;
+    c.beginPath(); c.arc(rcx, rcy, rOut * 1.08, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = 'rgba(246, 224, 168, 0.30)';
+    c.lineWidth = 0.7;
+    c.beginPath(); c.arc(rcx, rcy, rOut * 0.94, 0, Math.PI * 2); c.stroke();
+    // 8 方位外圈小刻度
+    c.strokeStyle = 'rgba(246, 224, 168, 0.45)';
+    c.lineWidth = 0.75;
+    c.beginPath();
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      c.moveTo(rcx + Math.cos(a) * rOut * 0.94, rcy + Math.sin(a) * rOut * 0.94);
+      c.lineTo(rcx + Math.cos(a) * rOut * 1.08, rcy + Math.sin(a) * rOut * 1.08);
+    }
+    c.stroke();
+
+    const drawBeveledPoint = (ang, len, halfBase, lightCol, darkCol) => {
+      const tipX = rcx + Math.cos(ang) * len;
+      const tipY = rcy + Math.sin(ang) * len;
+      const lx = rcx + Math.cos(ang - Math.PI * 0.5) * halfBase;
+      const ly = rcy + Math.sin(ang - Math.PI * 0.5) * halfBase;
+      const rx = rcx + Math.cos(ang + Math.PI * 0.5) * halfBase;
+      const ry = rcy + Math.sin(ang + Math.PI * 0.5) * halfBase;
+      // 阳面（黄铜亮金）
+      c.beginPath();
+      c.moveTo(rcx, rcy); c.lineTo(tipX, tipY); c.lineTo(lx, ly); c.closePath();
+      c.fillStyle = lightCol; c.fill();
+      // 阴面（古褐浮雕）
+      c.beginPath();
+      c.moveTo(rcx, rcy); c.lineTo(tipX, tipY); c.lineTo(rx, ry); c.closePath();
+      c.fillStyle = darkCol; c.fill();
+      // 纤细墨金外廓
+      c.beginPath();
+      c.moveTo(lx, ly); c.lineTo(tipX, tipY); c.lineTo(rx, ry);
+      c.strokeStyle = 'rgba(20, 14, 6, 0.72)';
+      c.lineWidth = 0.65;
+      c.stroke();
+    };
+    // 2) 四隅辅星（NE/SE/SW/NW，黄铜与古褐交替斜角）
+    for (let oi = 0; oi < 4; oi++) {
+      const ang = (oi * Math.PI * 0.5) + Math.PI * 0.25;
+      drawBeveledPoint(ang, rOut * 0.78, rOut * 0.16, '#e5c16a', '#6b4a20');
+    }
+    // 3) 四正主星（N/E/S/W，亮金与深褐鲜明立体斜角）
+    for (let ci = 0; ci < 4; ci++) {
+      const ang = ci * Math.PI * 0.5 - Math.PI * 0.5;
+      const isNorth = ci === 0;
+      drawBeveledPoint(ang, rOut * (isNorth ? 1.12 : 1.00), rOut * 0.22, isNorth ? '#fef08a' : '#f3cb68', '#523614');
+    }
+    // 4) 北向鎏金百合花冠饰 (Fleur-de-Lis) + 精致 N 铭文
+    const fx = rcx, fy = rcy - rOut * 1.14;
+    c.fillStyle = '#fde047';
+    c.strokeStyle = 'rgba(20, 14, 6, 0.80)';
+    c.lineWidth = 0.7;
+    // 中央百合尖瓣
+    c.beginPath();
+    c.moveTo(fx, fy - 4.8);
+    c.quadraticCurveTo(fx + 2.2, fy - 1.8, fx, fy + 1.4);
+    c.quadraticCurveTo(fx - 2.2, fy - 1.8, fx, fy - 4.8);
+    c.closePath();
+    c.fill(); c.stroke();
+    // 左右卷曲侧瓣
+    for (const sgn of [-1, 1]) {
+      c.beginPath();
+      c.moveTo(fx, fy + 0.5);
+      c.quadraticCurveTo(fx + sgn * 3.8, fy - 2.6, fx + sgn * 4.2, fy + 0.4);
+      c.quadraticCurveTo(fx + sgn * 2.4, fy + 1.6, fx, fy + 0.5);
+      c.closePath();
+      c.fill(); c.stroke();
+    }
+    // 百合横束环
+    c.fillRect(fx - 2.3, fy + 0.4, 4.6, 1.15);
+    c.fillStyle = '#fff3c4';
+    c.font = 'bold 8.5px Georgia, serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText('N', rcx, rcy - rOut * 1.14 - 8.2);
+    // 中心黄铜铆核
+    c.fillStyle = '#f3cb68';
+    c.beginPath(); c.arc(rcx, rcy, 2.5, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = 'rgba(20, 14, 6, 0.75)';
+    c.lineWidth = 0.7; c.stroke();
+    c.fillStyle = '#fffbeb';
+    c.beginPath(); c.arc(rcx - 0.5, rcy - 0.5, 0.9, 0, Math.PI * 2); c.fill();
+    c.restore();
+    compassRose8PtDrawn = true;
+  } else {
+    c.strokeStyle = 'rgba(246, 220, 152, 0.36)';
+    c.lineWidth = 0.95;
+    c.beginPath(); c.arc(rcx, rcy, rOut * 1.10, 0, Math.PI * 2); c.stroke();
+    drawStar4(c, rcx, rcy, rOut, rOut * 0.24);
+    c.fillStyle = 'rgba(246, 220, 152, 0.40)';
+    c.fill();
+  }
   // 7b) Wave 21/24：全屏战略沙盘左下角典藏羊皮纸制图比例尺（10 LEAGUES / 十里王道，安全避让左下卷草角花、右下罗盘与西南城堡）
   let scaleBarDrawn = false;
   if (Math.min(W, H) >= 260) {
@@ -2540,5 +2658,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     scaleBarDrawn = true;
   }
   c.restore();
-  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, scaleBarDrawn, degreeTicksDrawn, cornerFlourishesDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, scaleBarDrawn, degreeTicksDrawn, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
