@@ -357,6 +357,8 @@ export function renderTownPanorama(state) {
           .pano-rays { animation: tpRayShimmer 5.2s ease-in-out infinite alternate; }
           .pano-stars { animation: tpStarTwinkle 3.8s ease-in-out infinite alternate; }
           .pano-stars-alt { animation: tpStarTwinkleAlt 4.4s ease-in-out infinite alternate; }
+          .pano-star-twinkle { transform-box: fill-box; transform-origin: center; animation: tpCelestialSparkle 3.2s ease-in-out infinite alternate; }
+          .pano-lantern-breath { transform-box: fill-box; transform-origin: center; animation: tpLanternBreath 3.4s ease-in-out infinite alternate; }
           .pano-comet { animation: tpCometGlide 5.5s ease-in-out infinite; }
           .pano-furnace-glow { transform-box: fill-box; transform-origin: center; animation: tpFurnacePulse 1.75s ease-in-out infinite alternate; }
           .pano-furnace-core { transform-box: fill-box; transform-origin: center; animation: tpFurnaceCore 1.35s ease-in-out infinite alternate; }
@@ -389,6 +391,8 @@ export function renderTownPanorama(state) {
           @keyframes tpRayShimmer { from { opacity: .76; } to { opacity: 1; } }
           @keyframes tpStarTwinkle { from { opacity: .58; } to { opacity: 1; } }
           @keyframes tpStarTwinkleAlt { from { opacity: 1; } to { opacity: .42; } }
+          @keyframes tpCelestialSparkle { 0% { opacity: .38; transform: scale(.80); } 50% { opacity: 1; transform: scale(1.16); } 100% { opacity: .52; transform: scale(.88); } }
+          @keyframes tpLanternBreath { from { opacity: .64; transform: scale(.94); } to { opacity: 1; transform: scale(1.07); } }
           @keyframes tpCometGlide { 0% { opacity: 0; transform: translate(-14px, -5px); } 25% { opacity: .95; } 70% { opacity: .8; transform: translate(10px, 3px); } 100% { opacity: 0; transform: translate(18px, 6px); } }
           @keyframes tpFurnacePulse { from { opacity: .54; transform: scale(.94); } to { opacity: .94; transform: scale(1.08); } }
           @keyframes tpFurnaceCore { from { opacity: .82; transform: scale(.95, .92); } to { opacity: 1; transform: scale(1.06, 1.10); } }
@@ -407,6 +411,7 @@ export function renderTownPanorama(state) {
           @keyframes tpFireflyA { 0% { transform: translate(-6px, 2px); opacity: .44; } 50% { transform: translate(4px, -4px); opacity: .96; } 100% { transform: translate(9px, 1px); opacity: .58; } }
           @keyframes tpFireflyB { 0% { transform: translate(7px, -2px); opacity: .88; } 50% { transform: translate(-5px, 3px); opacity: .42; } 100% { transform: translate(-8px, -4px); opacity: .94; } }
           @keyframes tpRoofSheen { from { opacity: .34; } to { opacity: .78; } }
+          @media (prefers-reduced-motion: reduce) { .town-pano-svg * { animation: none !important; transition: none !important; } }
         </style>
         <linearGradient id="${pid}-sky" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="${theme.sky[0]}"/>
@@ -559,6 +564,13 @@ export function renderTownPanorama(state) {
         <polygon points="694,11 695.2,14 698.2,15.2 695.2,16.4 694,19.4 692.8,16.4 689.8,15.2 692.8,14"/>
         <polygon points="824,11 825,13.4 827.4,14.4 825,15.4 824,17.8 823,15.4 820.6,14.4 823,13.4"/>
         ${isDarkSky ? '<circle cx="158" cy="20" r="1.15"/><circle cx="352" cy="15" r="1.1"/><circle cx="614" cy="20" r="1.05"/><circle cx="766" cy="28" r="1.1"/>' : ''}
+      </g>
+      <g class="pano-stars-celestial" fill="${theme.starColor}" opacity="${isDarkSky ? '0.96' : Math.min(0.92, theme.starOp + 0.16).toFixed(2)}" pointer-events="none">
+        <polygon class="pano-star-twinkle" points="58,28 59.1,30.8 61.9,31.9 59.1,33.0 58,35.8 56.9,33.0 54.1,31.9 56.9,30.8"/>
+        <polygon class="pano-star-twinkle" style="animation-delay:.75s" points="164,12 165.3,15.2 168.5,16.5 165.3,17.8 164,21.0 162.7,17.8 159.5,16.5 162.7,15.2"/>
+        <polygon class="pano-star-twinkle" style="animation-delay:1.55s" points="342,10 343.1,12.8 345.9,13.9 343.1,15.0 342,17.8 340.9,15.0 338.1,13.9 340.9,12.8"/>
+        <polygon class="pano-star-twinkle" style="animation-delay:2.25s" points="588,12 589.2,15.0 592.2,16.2 589.2,17.4 588,20.4 586.8,17.4 583.8,16.2 586.8,15.0"/>
+        <polygon class="pano-star-twinkle" style="animation-delay:2.95s" points="752,18 753.1,20.6 755.7,21.7 753.1,22.8 752,25.4 750.9,22.8 748.3,21.7 750.9,20.6"/>
       </g>
       <circle cx="440" cy="88" r="138" fill="url(#${pid}-sun)"/>
       <g class="pano-rays" opacity="${theme.rayOp}" fill="${theme.rayColor}">
@@ -737,15 +749,15 @@ export function renderTownPanorama(state) {
         <line x1="204" y1="114" x2="204" y2="150" stroke="#5c4326" stroke-width="1.6"/>
         <polygon points="151,115 193,89 235,115" fill="#991b1b" stroke="#450a0a" stroke-width="1.3"/>
         <line x1="153" y1="115" x2="233" y2="115" stroke="#f5c542" stroke-width="1" opacity="0.55"/>
-        <circle cx="172.5" cy="124" r="10.5" fill="url(#${pid}-win-glow)" opacity="${hasTavern ? '0.88' : '0.2'}"/>
-        <circle cx="213.5" cy="124" r="10.5" fill="url(#${pid}-win-glow)" opacity="${hasTavern ? '0.88' : '0.2'}"/>
+        <circle class="pano-lantern-breath" cx="172.5" cy="124" r="10.5" fill="url(#${pid}-win-glow)" opacity="${hasTavern ? '0.88' : '0.2'}" pointer-events="none"/>
+        <circle class="pano-lantern-breath" style="animation-delay:.9s" cx="213.5" cy="124" r="10.5" fill="url(#${pid}-win-glow)" opacity="${hasTavern ? '0.88' : '0.2'}" pointer-events="none"/>
         <rect x="168" y="120" width="9" height="8" rx="1" fill="#fde047" stroke="#78350f" stroke-width="0.55"/>
         <rect x="209" y="120" width="9" height="8" rx="1" fill="#fde047" stroke="#78350f" stroke-width="0.55"/>
         <g class="pano-mullions" stroke="#78350f" stroke-width="0.6" opacity="0.76" pointer-events="none">
           <path d="M172.5,120.3 V127.7 M168.3,124 H176.7 M213.5,120.3 V127.7 M209.3,124 H217.7"/>
         </g>
         <rect x="188" y="135" width="10" height="15" rx="1" fill="#451a03" stroke="#a68a52" stroke-width="0.9"/>
-        ${hasTavern ? '<line x1="160" y1="126" x2="150" y2="126" stroke="#fde047" stroke-width="1.3"/><rect x="148" y="127" width="7" height="7" rx="1" fill="#f59e0b" stroke="#fef08a" stroke-width="0.6"/>' : ''}
+        ${hasTavern ? `<circle class="pano-lantern-breath" style="animation-delay:1.4s" cx="151.5" cy="130.5" r="7.5" fill="url(#${pid}-win-glow)" pointer-events="none"/><line x1="160" y1="126" x2="150" y2="126" stroke="#fde047" stroke-width="1.3"/><rect x="148" y="127" width="7" height="7" rx="1" fill="#f59e0b" stroke="#fef08a" stroke-width="0.6"/>` : ''}
         <text x="193" y="164" class="pano-lbl">${txt.tavernLbl}</text>
       </g>
 
@@ -818,9 +830,9 @@ export function renderTownPanorama(state) {
                <line x1="441" y1="${hasHall ? 23.4 : 34.4}" x2="452" y2="${hasHall ? 26 : 37}" stroke="#e0f2fe" stroke-width="0.6" opacity="0.78"/>
              </g>
              <circle cx="440" cy="${hasHall ? 35 : 46}" r="2.6" fill="#fde047"/>`}
-        <!-- 城堡暖光窗晕、哥特拱窗精雕窗棂与鎏金拱门 -->
-        <circle cx="419" cy="91" r="11.5" fill="url(#${pid}-win-glow)" opacity="0.76"/>
-        <circle cx="461" cy="91" r="11.5" fill="url(#${pid}-win-glow)" opacity="0.76"/>
+        <!-- 城堡暖光呼吸窗晕、哥特拱窗精雕窗棂与鎏金拱门 -->
+        <circle class="pano-lantern-breath" style="animation-delay:.35s" cx="419" cy="91" r="11.5" fill="url(#${pid}-win-glow)" opacity="0.78" pointer-events="none"/>
+        <circle class="pano-lantern-breath" style="animation-delay:1.25s" cx="461" cy="91" r="11.5" fill="url(#${pid}-win-glow)" opacity="0.78" pointer-events="none"/>
         <rect x="414" y="84" width="10" height="14" rx="5" fill="#fde68a" stroke="#b45309" stroke-width="0.75"/>
         <rect x="456" y="84" width="10" height="14" rx="5" fill="#fde68a" stroke="#b45309" stroke-width="0.75"/>
         <g class="pano-mullions" fill="none" stroke="#92400e" stroke-width="0.62" opacity="0.80" pointer-events="none">
@@ -920,6 +932,7 @@ export function renderTownPanorama(state) {
         ${hasMage3 ? '<ellipse cx="574" cy="24" rx="13.5" ry="4.6" fill="none" stroke="#fde047" stroke-width="1.1" opacity="0.86"/>' : ''}
         ${hasMage2 ? `<circle cx="574" cy="${hasMage3 ? 24 : 35}" r="${hasMage3 ? 11 : 8.5}" fill="#e879f9" opacity="0.30"/>` : ''}
         <circle cx="574" cy="${hasMage3 ? 24 : 35}" r="${hasMage3 ? 5.8 : 4.4}" fill="#f0abfc" stroke="#fff" stroke-width="1" class="${hasMage2 ? 'pano-orb-glow' : ''}" filter="url(#${pid}-glow)"/>
+        ${hasMage2 ? `<circle class="pano-lantern-breath" style="animation-delay:.6s" cx="574" cy="92" r="10.5" fill="url(#${pid}-win-glow)" opacity="0.62" pointer-events="none"/>` : ''}
         <rect x="569" y="84" width="10" height="16" rx="5" fill="#d8b4fe" stroke="#6b21a8" stroke-width="0.85"/>
         <g class="pano-mullions" fill="none" stroke="#581c87" stroke-width="0.6" opacity="0.82" pointer-events="none">
           <path d="M574,84.5 V99.5 M569.5,92.2 H578.5 M570.8,89.6 Q574,85.6 577.2,89.6"/>
@@ -942,6 +955,7 @@ export function renderTownPanorama(state) {
           <polygon points="672,84 686,88 672,92" fill="#f59e0b" stroke="#92400e" stroke-width="0.45"/>
           <line x1="673" y1="85.4" x2="683" y2="88" stroke="#fef3c7" stroke-width="0.55" opacity="0.80"/>
         </g>
+        ${hasMarket ? `<circle class="pano-lantern-breath" style="animation-delay:.5s" cx="640" cy="124" r="7.2" fill="url(#${pid}-win-glow)" pointer-events="none"/><circle class="pano-lantern-breath" style="animation-delay:1.6s" cx="704" cy="124" r="7.2" fill="url(#${pid}-win-glow)" pointer-events="none"/><circle cx="640" cy="124" r="1.7" fill="#fef08a" stroke="#b45309" stroke-width="0.45" pointer-events="none"/><circle cx="704" cy="124" r="1.7" fill="#fef08a" stroke="#b45309" stroke-width="0.45" pointer-events="none"/>` : ''}
         <circle cx="655" cy="138" r="5.5" fill="url(#${pid}-gold-sheen)" stroke="#92400e" stroke-width="0.7"/>
         <circle cx="688" cy="138" r="5.5" fill="url(#${pid}-gold-sheen)" stroke="#92400e" stroke-width="0.7"/>
         <text x="672" y="164" class="pano-lbl">${txt.marketLbl}</text>
