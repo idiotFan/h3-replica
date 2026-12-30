@@ -242,7 +242,8 @@ function noiseBurst(ac, dest, t, {
   src.connect(filt);
   filt.connect(g);
   const p = connectWithPan(ac, g, dest, pan);
-  registerVoice(src, [filt, g, p], Math.max(300, Math.round((dur + 0.35) * 1000)));
+  const futureOff = Math.max(0, t - ac.currentTime);
+  registerVoice(src, [filt, g, p], Math.max(300, Math.round((futureOff + dur + 0.42) * 1000)));
   src.start(t, Math.random() * 0.4, dur + 0.04);
   src.stop(t + dur + 0.05);
 }
@@ -294,7 +295,8 @@ function warDrum(ac, dest, t, pitch = 92, vol = 0.24, pan = 0) {
   osc.connect(g);
   body.connect(bodyGain); bodyGain.connect(g);
   const p = connectWithPan(ac, g, dest, pan);
-  registerVoice(osc, [body, bodyGain, g, p], 650);
+  const futureOff = Math.max(0, t - ac.currentTime);
+  registerVoice(osc, [body, bodyGain, g, p], Math.max(650, Math.round((futureOff + 0.65) * 1000)));
   osc.start(t); body.start(t);
   osc.stop(t + 0.30); body.stop(t + 0.14);
   noiseBurst(ac, dest, t, { dur: 0.036, vol: vol * 0.28, filterType: 'bandpass', freqStart: 360, freqEnd: 140, q: 1.2, attack: 0.003, pan });
@@ -332,7 +334,8 @@ function battleString(ac, dest, t, freq, dur = 0.34, vol = 0.09, { pan = 0, brig
   oscB.connect(gB); gB.connect(filt);
   filt.connect(g);
   const p = connectWithPan(ac, g, dest, pan);
-  registerVoice(oscA, [oscB, gB, filt, g, p], Math.max(400, Math.round((dur + 0.45) * 1000)));
+  const futureOff = Math.max(0, t - ac.currentTime);
+  registerVoice(oscA, [oscB, gB, filt, g, p], Math.max(400, Math.round((futureOff + dur + 0.45) * 1000)));
   oscA.start(t); oscB.start(t);
   oscA.stop(t + dur + 0.04); oscB.stop(t + dur + 0.04);
 }
@@ -362,7 +365,8 @@ function battleBrass(ac, dest, t, freq, dur = 0.95, vol = 0.085, pan = 0.14) {
   oscA.connect(filt); oscB.connect(filt);
   filt.connect(g);
   const p = connectWithPan(ac, g, dest, pan);
-  registerVoice(oscA, [oscB, filt, g, p], Math.max(450, Math.round((dur + 0.45) * 1000)));
+  const futureOff = Math.max(0, t - ac.currentTime);
+  registerVoice(oscA, [oscB, filt, g, p], Math.max(450, Math.round((futureOff + dur + 0.45) * 1000)));
   oscA.start(t); oscB.start(t);
   oscA.stop(t + dur + 0.05); oscB.stop(t + dur + 0.05);
 }
@@ -473,7 +477,8 @@ function harpPluck(ac, dest, t, freq, dur = 1.15, vol = 0.24, pan = 0) {
   osc2.connect(g2); g2.connect(filt);
   filt.connect(g);
   const p = connectWithPan(ac, g, dest, pan);
-  registerVoice(osc, [osc2, g2, filt, g, p], Math.max(450, Math.round((dur + 0.45) * 1000)));
+  const futureOff = Math.max(0, t - ac.currentTime);
+  registerVoice(osc, [osc2, g2, filt, g, p], Math.max(450, Math.round((futureOff + dur + 0.45) * 1000)));
   osc.start(t); osc2.start(t);
   osc.stop(t + dur + 0.05); osc2.stop(t + dur + 0.05);
 }
@@ -502,7 +507,8 @@ function castlePad(ac, dest, t, freq, dur = 2.6, vol = 0.09) {
   filt.connect(g);
   const target = (dest === ac.destination) ? getMasterBus(ac) : dest;
   g.connect(target);
-  registerVoice(oscA, [oscB, gB, filt, g], Math.max(800, Math.round((dur + 0.45) * 1000)));
+  const futureOff = Math.max(0, t - ac.currentTime);
+  registerVoice(oscA, [oscB, gB, filt, g], Math.max(800, Math.round((futureOff + dur + 0.45) * 1000)));
   oscA.start(t); oscB.start(t);
   oscA.stop(t + dur + 0.06); oscB.stop(t + dur + 0.06);
 }
@@ -851,7 +857,8 @@ export function playRichSfx(kind) {
       softNote(1318.5, 0.10, 0.11, 'sine', 0, 3200);
       softNote(1760.0, 0.18, 0.12, 'sine', 0.06, 3600);
       break;
-    case 'week': { // 新一周破晓竖琴琶音 + 温暖铜管微光（AudioContext 挂起时自动静默安全）
+    case 'week':
+    case 'dawn_harp': { // 新一周破晓竖琴琶音 + 温暖铜管微光（AudioContext 挂起时自动静默安全）
       const ac = ensureAC();
       const v = masterVol * sfxVol;
       if (ac && ac.state === 'running' && v > 0.005) {
@@ -880,6 +887,12 @@ export function playRichSfx(kind) {
     case 'horn': // 开战/攻城号角
       softNote(196.0, 0.5, 0.16, 'sawtooth', 0, 720);
       softNote(293.66, 0.7, 0.14, 'sawtooth', 0.18, 920);
+      break;
+    case 'royal_horn': // 皇家仪式号角礼赞（经由主软限幅母线温暖共鸣）
+      playUiSfx('royal_horn');
+      break;
+    case 'camp_chime': // 营地休整/唤醒暖灯清鸣
+      playUiSfx('camp_chime');
       break;
     case 'dragon_breath': { // 黑龙吐息：超低频震地轰鸣 + 炙热烈焰爆裂噪波
       const ac = ensureAC();
@@ -1749,35 +1762,37 @@ export function playUiSfx(kind) {
         softNote(783.99, 0.48, 0.020, 'sine', 0.11, 2400, 0.04);
         return true;
       }
+      case 'dawn_harp':
       case 'dawn_week': {
         // 新周天象破晓竖琴琶音：温暖弦乐晨曦铺底 + D 大九和弦立体声竖琴琶音
-        battleString(ac, ac.destination, t, 293.66, 1.12, 0.046 * v, { pan: -0.16, bright: 980, attack: 0.14 });
-        battleString(ac, ac.destination, t + 0.05, 440.00, 1.06, 0.038 * v, { pan: 0.16, bright: 1240, attack: 0.14 });
+        battleString(ac, ac.destination, t, 293.66, 1.05, 0.044 * v, { pan: -0.16, bright: 960, attack: 0.14 });
+        battleString(ac, ac.destination, t + 0.05, 440.00, 1.00, 0.036 * v, { pan: 0.16, bright: 1200, attack: 0.14 });
         const dawnNotes = [293.66, 369.99, 440.00, 554.37, 587.33, 739.99, 880.00];
         dawnNotes.forEach((f, idx) => {
           const pan = ((idx % 2) ? 1 : -1) * Math.min(0.24, 0.06 + idx * 0.028);
-          harpPluck(ac, ac.destination, t + idx * 0.068, f, 0.90, (0.064 - idx * 0.003) * v, pan);
+          harpPluck(ac, ac.destination, t + idx * 0.068, f, 0.86, (0.060 - idx * 0.003) * v, pan);
         });
-        softNote(1174.66, 0.74, 0.028, 'sine', 0.44, 3400, 0.08);
+        softNote(1174.66, 0.68, 0.026, 'sine', 0.44, 3200, 0.08);
         return true;
       }
+      case 'royal_horn':
       case 'royal_victory': {
         // 战役/演武凯旋皇家铜管礼赞：定音鼓托底 + 双声部中世纪圆号五度齐鸣 + 宽阔弦乐与金色竖琴收束
-        warDrum(ac, ac.destination, t, 73.42, 0.18 * v, -0.14);
-        warDrum(ac, ac.destination, t + 0.16, 110.0, 0.14 * v, 0.12);
-        warDrum(ac, ac.destination, t + 0.42, 73.42, 0.22 * v, 0);
-        battleBrass(ac, ac.destination, t + 0.00, 146.83, 0.46, 0.064 * v, -0.22);
-        battleBrass(ac, ac.destination, t + 0.02, 220.00, 0.44, 0.058 * v, 0.22);
-        battleBrass(ac, ac.destination, t + 0.18, 293.66, 0.42, 0.068 * v, -0.14);
-        battleBrass(ac, ac.destination, t + 0.22, 440.00, 0.40, 0.060 * v, 0.14);
-        battleBrass(ac, ac.destination, t + 0.42, 369.99, 1.15, 0.066 * v, -0.16);
-        battleBrass(ac, ac.destination, t + 0.42, 587.33, 1.22, 0.072 * v, 0.16);
-        battleString(ac, ac.destination, t + 0.40, 146.83, 1.28, 0.082 * v, { pan: -0.20, bright: 960, attack: 0.08 });
-        battleString(ac, ac.destination, t + 0.42, 293.66, 1.24, 0.070 * v, { pan: 0.20, bright: 1320, attack: 0.08 });
+        warDrum(ac, ac.destination, t, 73.42, 0.17 * v, -0.14);
+        warDrum(ac, ac.destination, t + 0.16, 110.0, 0.13 * v, 0.12);
+        warDrum(ac, ac.destination, t + 0.42, 73.42, 0.20 * v, 0);
+        battleBrass(ac, ac.destination, t + 0.00, 146.83, 0.46, 0.060 * v, -0.22);
+        battleBrass(ac, ac.destination, t + 0.02, 220.00, 0.44, 0.054 * v, 0.22);
+        battleBrass(ac, ac.destination, t + 0.18, 293.66, 0.42, 0.064 * v, -0.14);
+        battleBrass(ac, ac.destination, t + 0.22, 440.00, 0.40, 0.056 * v, 0.14);
+        battleBrass(ac, ac.destination, t + 0.42, 369.99, 1.08, 0.062 * v, -0.16);
+        battleBrass(ac, ac.destination, t + 0.42, 587.33, 1.12, 0.068 * v, 0.16);
+        battleString(ac, ac.destination, t + 0.40, 146.83, 1.16, 0.076 * v, { pan: -0.20, bright: 940, attack: 0.08 });
+        battleString(ac, ac.destination, t + 0.42, 293.66, 1.12, 0.066 * v, { pan: 0.20, bright: 1280, attack: 0.08 });
         [587.33, 739.99, 880.00, 1174.66].forEach((f, idx) => {
           const pan = (idx - 1.5) * 0.15;
-          harpPluck(ac, ac.destination, t + 0.44 + idx * 0.052, f, 1.05, 0.072 * v, pan);
-          softNote(f * 2, 0.78, 0.026, 'sine', 0.48 + idx * 0.052, 4000, -pan);
+          harpPluck(ac, ac.destination, t + 0.44 + idx * 0.052, f, 0.96, 0.068 * v, pan);
+          softNote(f * 2, 0.72, 0.024, 'sine', 0.48 + idx * 0.052, 3800, -pan);
         });
         return true;
       }

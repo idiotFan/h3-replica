@@ -400,6 +400,7 @@ const ui = new UI({
     syncContinueSaveButton();
     ui.syncStartProgressTooltips?.();
     ui.syncGuideToasts?.();
+    ui.syncBattleLogI18n?.();
     if (battle?.stacks) battle.stacks.forEach(s => ui.updateStackLabel(s));
     if (state.mode === 'map') refreshUI();
     else if (state.mode === 'battle' && battle) battle.refreshUI?.();
@@ -2922,6 +2923,7 @@ function openSettings() {
     onLangChange: () => {
       syncWorldMapLabels();
       ui.syncGuideToasts?.();
+    ui.syncBattleLogI18n?.();
       if (battle?.stacks) battle.stacks.forEach(s => ui.updateStackLabel(s));
       if (state.mode === 'map') refreshUI();
       else if (state.mode === 'battle' && battle) battle.refreshUI();
@@ -5034,6 +5036,7 @@ window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => m
     syncContinueSaveButton();
     syncWorldMapLabels();
     ui.syncGuideToasts?.();
+    ui.syncBattleLogI18n?.();
     if (battle?.stacks) battle.stacks.forEach(s => ui.updateStackLabel(s));
     refreshUI();
     if (battle) battle.refreshUI?.();
@@ -5043,7 +5046,7 @@ window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => m
   getBattleHexFeature: (col, row) => getBattleHexFeature(battle, col, row),
   focusHeroSmooth, focusWorldPos, glideCameraTo, cancelMapCamGlide, isMapCamGliding: () => !!_mapCamTween,
   syncSpellCastBar, syncWeekEventWorldTint,
-  setHeroSleeping, toggleHeroSleep, cycleHeroSmartTab, openWorldMapModal,
+  setHeroSleeping, toggleHeroSleep, cycleHeroSmartTab, openWorldMapModal, offerSkillChoices,
   cancelBattleSpellTargeting, armEndTurnKeyGuard, getEndTurnKeyGuardUntil: () => _endTurnKeyGuardUntil,
   getGpuMemory: () => ({ ...renderer.info.memory }),
   getCamTarget: () => controls.target, getCamPos: () => camera.position, triggerBattleCameraPunch,
