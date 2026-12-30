@@ -858,6 +858,58 @@ export function playRichSfx(kind) {
       softNote(987.77, 0.16, 0.09, 'sine', 0, 3400);
       softNote(1479.98, 0.28, 0.10, 'sine', 0.065, 3800);
       break;
+    case 'formation': { // 战前智能布阵 / 军团一键整编：甲胄错位金铁清响 + 队列归位五度共鸣
+      softNote(293.66, 0.14, 0.11, 'triangle', 0, 1450, -0.10);
+      softNote(440.00, 0.22, 0.105, 'triangle', 0.055, 1900, 0.10);
+      softNote(1318.51, 0.18, 0.055, 'sine', 0.04, 3600, 0.06);
+      try {
+        const ac = ensureAC();
+        if (ac && ac.state === 'running') {
+          const v = masterVol * sfxVol;
+          if (v > 0.005) {
+            noiseBurst(ac, ac.destination, ac.currentTime, {
+              dur: 0.075, vol: 0.055 * v, filterType: 'bandpass',
+              freqStart: 2200, freqEnd: 1100, q: 2.2, attack: 0.006, pan: 0,
+            });
+          }
+        }
+      } catch (e) {}
+      break;
+    }
+    case 'parchment': { // 典籍/法术书/城堡页签柔和羊皮纸翻页沙沙声
+      softNote(340, 0.055, 0.032, 'triangle', 0, 900, -0.05);
+      try {
+        const ac = ensureAC();
+        if (ac && ac.state === 'running') {
+          const v = masterVol * sfxVol;
+          if (v > 0.005) {
+            noiseBurst(ac, ac.destination, ac.currentTime, {
+              dur: 0.088, vol: 0.042 * v, filterType: 'bandpass',
+              freqStart: 1750, freqEnd: 3300, q: 1.4, attack: 0.012, pan: 0.08,
+            });
+          }
+        }
+      } catch (e) {}
+      break;
+    }
+    case 'atlas_lens': { // 战略世界沙盘黄铜放大镜启幕清鸣
+      softNote(880.00, 0.15, 0.075, 'sine', 0, 3200, -0.10);
+      softNote(1318.51, 0.22, 0.072, 'sine', 0.055, 3600, 0.10);
+      softNote(1760.00, 0.28, 0.048, 'sine', 0.11, 4100, 0);
+      try {
+        const ac = ensureAC();
+        if (ac && ac.state === 'running') {
+          const v = masterVol * sfxVol;
+          if (v > 0.005) {
+            noiseBurst(ac, ac.destination, ac.currentTime, {
+              dur: 0.042, vol: 0.036 * v, filterType: 'highpass',
+              freqStart: 2800, freqEnd: 3600, q: 1.1, attack: 0.005, pan: 0,
+            });
+          }
+        }
+      } catch (e) {}
+      break;
+    }
   }
 }
 
