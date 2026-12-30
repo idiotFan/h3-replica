@@ -824,8 +824,8 @@ export class Battle {
       // 黑龙巢穴：中北 110 组件黑曜石龙角王座拱门 + 两侧 48 组件雕塑级熔岩瀑布玄武岩峭壁（零原始几何体！）
       this._backdropZones.push({ x: 0, z: -9.85, r: 4.2 });
       const throneArch = makeDragonThroneArchModel();
-      throneArch.position.set(0, -0.04, -9.85);
-      throneArch.scale.setScalar(0.56);
+      throneArch.position.set(0, -0.04, -9.80);
+      throneArch.scale.setScalar(0.53);
       s.add(throneArch);
       if (throneArch.userData?.coreOrb) {
         this._backdropCrystals.push({ obj: throneArch.userData.coreOrb, baseY: throneArch.userData.coreOrb.position.y, phase: 1.5 });
