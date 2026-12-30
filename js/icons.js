@@ -37,19 +37,22 @@ const RAW = {
     `<circle cx="10.2" cy="7.2" r="0.9" fill="#ffffff" fill-opacity=".94"/>`,
 
   sword:
-    `<defs><linearGradient id="ic-sw-bl" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="46%" stop-color="#cbd5e1"/><stop offset="100%" stop-color="#475569"/></linearGradient><linearGradient id="ic-sw-gd" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff9c4"/><stop offset="52%" stop-color="#f5c542"/><stop offset="100%" stop-color="#92400e"/></linearGradient></defs>` +
+    `<defs><linearGradient id="ic-sw-bl" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="44%" stop-color="#dce4ee"/><stop offset="100%" stop-color="#475569"/></linearGradient><linearGradient id="ic-sw-gd" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fffef2"/><stop offset="48%" stop-color="#f7ca44"/><stop offset="100%" stop-color="#8c440a"/></linearGradient></defs>` +
     `<path d="M19.5 2.4l2.1 2.1-10.1 10.1-2.1-2.1 10.1-10.1z" fill="url(#ic-sw-bl)" stroke="#334155" stroke-width="1.25" stroke-linejoin="round"/>` +
-    `<path d="M19.4 4.6L11.6 12.4" stroke="#ffffff" stroke-opacity=".86" stroke-width="1.05" stroke-linecap="round"/>` +
-    `<path d="M7.2 12.2l4.6 4.6M5.8 18.2l3.4-3.4" stroke="url(#ic-sw-gd)" stroke-width="2.15" stroke-linecap="round"/>` +
-    `<circle cx="4.8" cy="19.2" r="1.65" fill="url(#ic-sw-gd)" stroke="#78350f" stroke-width="0.9"/><circle cx="4.4" cy="18.8" r="0.5" fill="#ffffff"/>`,
+    `<path d="M19.8 4.2L11.4 12.6" stroke="#ffffff" stroke-opacity=".94" stroke-width="1.15" stroke-linecap="round"/>` +
+    `<circle cx="19.8" cy="4.2" r="0.68" fill="#ffffff"/>` +
+    `<path d="M7.2 12.2l4.6 4.6M5.8 18.2l3.4-3.4" stroke="url(#ic-sw-gd)" stroke-width="2.25" stroke-linecap="round"/>` +
+    `<path d="M7.6 12.6l3.8 3.8" stroke="#fffef2" stroke-opacity=".76" stroke-width="0.65" stroke-linecap="round"/>` +
+    `<circle cx="4.8" cy="19.2" r="1.68" fill="url(#ic-sw-gd)" stroke="#78350f" stroke-width="0.9"/><circle cx="4.3" cy="18.7" r="0.58" fill="#ffffff"/>`,
 
   shield:
-    `<defs><linearGradient id="ic-sh-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#93c5fd"/><stop offset="48%" stop-color="#2563eb"/><stop offset="100%" stop-color="#172554"/></linearGradient><linearGradient id="ic-sh-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff9cc"/><stop offset="52%" stop-color="#f5c542"/><stop offset="100%" stop-color="#92400e"/></linearGradient></defs>` +
-    `<path d="M12 2.4l8.2 3.1v6.2c0 5.1-3.5 8.8-8.2 10.4-4.7-1.6-8.2-5.3-8.2-10.4V5.5L12 2.4z" fill="url(#ic-sh-bg)" stroke="url(#ic-sh-rim)" stroke-width="1.75" stroke-linejoin="round"/>` +
+    `<defs><linearGradient id="ic-sh-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#93c5fd"/><stop offset="48%" stop-color="#2563eb"/><stop offset="100%" stop-color="#172554"/></linearGradient><linearGradient id="ic-sh-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fffef2"/><stop offset="42%" stop-color="#fde047"/><stop offset="78%" stop-color="#d97706"/><stop offset="100%" stop-color="#78350f"/></linearGradient></defs>` +
+    `<path d="M12 2.4l8.2 3.1v6.2c0 5.1-3.5 8.8-8.2 10.4-4.7-1.6-8.2-5.3-8.2-10.4V5.5L12 2.4z" fill="url(#ic-sh-bg)" stroke="url(#ic-sh-rim)" stroke-width="1.85" stroke-linejoin="round"/>` +
     `<path d="M12 3.5v17.2c3.8-1.4 6.6-4.5 6.6-8.9V6.5L12 3.5z" fill="#0f172a" fill-opacity=".26"/>` +
-    `<path d="M5.6 6.7L11.4 4.3" stroke="#ffffff" stroke-opacity=".62" stroke-width="0.85" stroke-linecap="round"/>` +
-    `<path d="M12 5.2v13.8M7.8 9.8h8.4" stroke="url(#ic-sh-rim)" stroke-width="1.4" stroke-linecap="round"/>` +
-    `<circle cx="12" cy="9.8" r="0.95" fill="#fffbeb"/>`,
+    `<path d="M5.2 6.5L11.7 3.8" stroke="#ffffff" stroke-opacity=".86" stroke-width="0.95" stroke-linecap="round"/>` +
+    `<path d="M12 4.1l6.4 2.4v5.1c0 4.1-2.6 7.1-6.4 8.5-3.8-1.4-6.4-4.4-6.4-8.5V6.5L12 4.1z" fill="none" stroke="#fef08a" stroke-opacity=".46" stroke-width="0.55"/>` +
+    `<path d="M12 5.2v13.8M7.8 9.8h8.4" stroke="url(#ic-sh-rim)" stroke-width="1.45" stroke-linecap="round"/>` +
+    `<circle cx="12" cy="9.8" r="1.05" fill="#fffef2" stroke="#92400e" stroke-width="0.35"/>`,
 
   mp:
     `<defs><radialGradient id="ic-mp-g" cx="36%" cy="38%" r="70%"><stop offset="0%" stop-color="#f0f9ff"/><stop offset="42%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#1e40af"/></radialGradient></defs>` +
@@ -96,19 +99,21 @@ const RAW = {
     `<path d="M10.4 16.5v3M12 16.5v3M13.6 16.5v3" stroke="#475569" stroke-width="0.95"/>`,
 
   crown:
-    `<defs><linearGradient id="ic-cr-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff9cc"/><stop offset="46%" stop-color="#fbbf24"/><stop offset="100%" stop-color="#a84a08"/></linearGradient></defs>` +
+    `<defs><linearGradient id="ic-cr-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fffef2"/><stop offset="42%" stop-color="#fde047"/><stop offset="78%" stop-color="#d97706"/><stop offset="100%" stop-color="#8c3b06"/></linearGradient></defs>` +
     `<path d="M3 16.8L5 6.8l4.4 4L12 4.8l2.6 6 4.4-4 2 10H3z" fill="url(#ic-cr-g)" stroke="#78350f" stroke-width="1.35" stroke-linejoin="round"/>` +
-    `<path d="M5.4 8.2l3.8 3.4L12 6.0" fill="none" stroke="#ffffff" stroke-opacity=".68" stroke-width="0.8" stroke-linecap="round"/>` +
-    `<rect x="3" y="16.8" width="18" height="3.2" rx="1" fill="#d97706" stroke="#78350f" stroke-width="1.2"/>` +
-    `<circle cx="12" cy="13.2" r="1.4" fill="#ef4444" stroke="#fef08a" stroke-width="0.6"/><circle cx="11.6" cy="12.7" r="0.45" fill="#ffffff"/>` +
-    `<circle cx="7.4" cy="14" r="1.05" fill="#38bdf8"/><circle cx="16.6" cy="14" r="1.05" fill="#38bdf8"/>`,
+    `<path d="M5.2 7.8l4.0 3.6L12 5.6" fill="none" stroke="#ffffff" stroke-opacity=".86" stroke-width="0.9" stroke-linecap="round"/>` +
+    `<circle cx="12" cy="4.4" r="0.85" fill="#fffef2" stroke="#92400e" stroke-width="0.35"/>` +
+    `<rect x="3" y="16.8" width="18" height="3.2" rx="1" fill="url(#ic-cr-g)" stroke="#78350f" stroke-width="1.2"/>` +
+    `<line x1="4.4" y1="17.8" x2="19.6" y2="17.8" stroke="#fffef2" stroke-opacity=".62" stroke-width="0.6" stroke-linecap="round"/>` +
+    `<circle cx="12" cy="13.2" r="1.45" fill="#ef4444" stroke="#fffef2" stroke-width="0.65"/><circle cx="11.5" cy="12.7" r="0.5" fill="#ffffff"/>` +
+    `<circle cx="7.4" cy="14" r="1.08" fill="#38bdf8" stroke="#e0f2fe" stroke-width="0.4"/><circle cx="16.6" cy="14" r="1.08" fill="#38bdf8" stroke="#e0f2fe" stroke-width="0.4"/>`,
 
   trophy:
-    `<defs><linearGradient id="ic-tr-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fffce0"/><stop offset="46%" stop-color="#fbbf24"/><stop offset="100%" stop-color="#92400e"/></linearGradient></defs>` +
+    `<defs><linearGradient id="ic-tr-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fffef2"/><stop offset="44%" stop-color="#fde047"/><stop offset="78%" stop-color="#d97706"/><stop offset="100%" stop-color="#8c3b06"/></linearGradient></defs>` +
     `<path d="M6.8 3.8h10.4v5.2a5.2 5.2 0 01-10.4 0V3.8z" fill="url(#ic-tr-g)" stroke="#78350f" stroke-width="1.35"/>` +
-    `<path d="M6.8 5.8H3.8v2.2a3 3 0 003 3M17.2 5.8h3v2.2a3 3 0 01-3 3M12 14.2v4.3M8.2 20.2h7.6" fill="none" stroke="url(#ic-tr-g)" stroke-width="1.8" stroke-linecap="round"/>` +
-    `<path d="M9.1 5.4v3.8" stroke="#ffffff" stroke-opacity=".78" stroke-width="1.1" stroke-linecap="round"/>` +
-    `<circle cx="12" cy="8.4" r="1.25" fill="#ef4444" stroke="#fffbeb" stroke-width="0.55"/><circle cx="11.6" cy="8.0" r="0.4" fill="#ffffff"/>`,
+    `<path d="M6.8 5.8H3.8v2.2a3 3 0 003 3M17.2 5.8h3v2.2a3 3 0 01-3 3M12 14.2v4.3M8.2 20.2h7.6" fill="none" stroke="url(#ic-tr-g)" stroke-width="1.85" stroke-linecap="round"/>` +
+    `<path d="M9.0 5.2v4.2" stroke="#ffffff" stroke-opacity=".90" stroke-width="1.2" stroke-linecap="round"/>` +
+    `<circle cx="12" cy="8.4" r="1.3" fill="#ef4444" stroke="#fffef2" stroke-width="0.6"/><circle cx="11.5" cy="7.9" r="0.48" fill="#ffffff"/>`,
 
   gear:
     `<circle cx="12" cy="12" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.2" fill="currentColor" fill-opacity=".45"/>` +
@@ -176,10 +181,11 @@ const RAW = {
     `<rect x="7.2" y="13" width="3" height="2.6" rx="0.5" fill="#fbbf24" fill-opacity=".85"/>`,
 
   grail:
-    `<defs><linearGradient id="ic-gr-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fffef0"/><stop offset="46%" stop-color="#fde047"/><stop offset="100%" stop-color="#a84a08"/></linearGradient></defs>` +
-    `<path d="M6.8 3h10.4l-1.5 7.5a3.7 3.7 0 01-7.4 0L6.8 3zM12 14.2v5M7.8 21h8.4" fill="url(#ic-gr-g)" stroke="#854d0e" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>` +
-    `<path d="M8.4 4.4l.7 4.4" stroke="#ffffff" stroke-opacity=".76" stroke-width="0.95" stroke-linecap="round"/>` +
-    `<circle cx="12" cy="7.6" r="1.5" fill="#ef4444" stroke="#fffbeb" stroke-width="0.6"/><circle cx="11.5" cy="7.1" r="0.45" fill="#ffffff"/>`,
+    `<defs><linearGradient id="ic-gr-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="42%" stop-color="#fde047"/><stop offset="78%" stop-color="#d97706"/><stop offset="100%" stop-color="#8c3b06"/></linearGradient></defs>` +
+    `<path d="M6.8 3h10.4l-1.5 7.5a3.7 3.7 0 01-7.4 0L6.8 3zM12 14.2v5M7.8 21h8.4" fill="url(#ic-gr-g)" stroke="#854d0e" stroke-width="1.38" stroke-linejoin="round" stroke-linecap="round"/>` +
+    `<path d="M8.3 4.2l.8 4.8" stroke="#ffffff" stroke-opacity=".90" stroke-width="1.05" stroke-linecap="round"/>` +
+    `<line x1="7.8" y1="3.4" x2="16.2" y2="3.4" stroke="#fffef2" stroke-opacity=".72" stroke-width="0.65" stroke-linecap="round"/>` +
+    `<circle cx="12" cy="7.6" r="1.55" fill="#ef4444" stroke="#fffef2" stroke-width="0.65"/><circle cx="11.5" cy="7.0" r="0.52" fill="#ffffff"/>`,
 
   fly:
     `<defs><linearGradient id="ic-fl-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff"/><stop offset="48%" stop-color="#fde68a"/><stop offset="100%" stop-color="#b45309"/></linearGradient></defs>` +
@@ -205,11 +211,11 @@ const RAW = {
     `<circle cx="15.8" cy="17.2" r="1.7" fill="#ef4444" stroke="#fef08a" stroke-width="0.65"/><circle cx="15.3" cy="16.7" r="0.5" fill="#ffffff"/>`,
 
   dragon:
-    `<defs><linearGradient id="ic-dr-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fca5a5"/><stop offset="44%" stop-color="#dc2626"/><stop offset="100%" stop-color="#580a0a"/></linearGradient></defs>` +
-    `<path d="M3.6 18.2c2-5.2 5.2-8.2 8.4-9.2l2-5 3 3 3.2-1.1-2.1 4.1c1 3 1 6-1 8.1l-3.1-2-3 3-2-2-5.4 1.1z" fill="url(#ic-dr-g)" stroke="#fde047" stroke-width="1.2" stroke-linejoin="round"/>` +
-    `<path d="M6.2 15.8c1.6-2.8 3.6-4.7 5.8-5.6" fill="none" stroke="#fecaca" stroke-opacity=".72" stroke-width="0.9" stroke-linecap="round"/>` +
-    `<path d="M13.6 5.2l1.6 2.1M18.6 6.4l-1.5 2.3" stroke="#fffbeb" stroke-opacity=".78" stroke-width="0.7" stroke-linecap="round"/>` +
-    `<circle cx="13.8" cy="10.4" r="1.25" fill="#fde047"/><circle cx="13.6" cy="10.2" r="0.45" fill="#ffffff"/>`,
+    `<defs><linearGradient id="ic-dr-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fca5a5"/><stop offset="42%" stop-color="#dc2626"/><stop offset="100%" stop-color="#450a0a"/></linearGradient><linearGradient id="ic-dr-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fffef0"/><stop offset="48%" stop-color="#fbbf24"/><stop offset="100%" stop-color="#b45309"/></linearGradient></defs>` +
+    `<path d="M3.6 18.2c2-5.2 5.2-8.2 8.4-9.2l2-5 3 3 3.2-1.1-2.1 4.1c1 3 1 6-1 8.1l-3.1-2-3 3-2-2-5.4 1.1z" fill="url(#ic-dr-g)" stroke="url(#ic-dr-rim)" stroke-width="1.3" stroke-linejoin="round"/>` +
+    `<path d="M6.0 15.8c1.6-2.8 3.6-4.7 5.9-5.7" fill="none" stroke="#fff5f5" stroke-opacity=".82" stroke-width="0.95" stroke-linecap="round"/>` +
+    `<path d="M13.6 5.2l1.6 2.1M18.6 6.4l-1.5 2.3" stroke="#fffef2" stroke-opacity=".88" stroke-width="0.78" stroke-linecap="round"/>` +
+    `<circle cx="13.8" cy="10.4" r="1.3" fill="#fde047" stroke="#7c2d12" stroke-width="0.35"/><circle cx="13.5" cy="10.1" r="0.52" fill="#ffffff"/>`,
 
   magic:
     `<defs><radialGradient id="ic-mg-g" cx="50%" cy="50%" r="58%"><stop offset="0%" stop-color="#ffffff"/><stop offset="42%" stop-color="#e9d5ff"/><stop offset="78%" stop-color="#a855f7"/><stop offset="100%" stop-color="#581c87"/></radialGradient></defs>` +
