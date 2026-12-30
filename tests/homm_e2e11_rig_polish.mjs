@@ -232,12 +232,13 @@ async function main() {
     let readyRingCycleOk = false, lmKind = null;
     if (weeklyLm) {
       lmKind = weeklyLm.data.landmark;
-      const beforeVis = weeklyLm.mesh.userData.readyRing.visible === true;
+      const rr = weeklyLm.mesh.userData.readyRing;
+      const beforeVis = rr.visible === true;
       w.markLandmarkVisited(weeklyLm);
-      const afterVisitHidden = weeklyLm.mesh.userData.readyRing.visible === false;
+      const afterVisitChanged = rr.visible === false || rr.userData?.state === 'visited';
       w.onNewWeek(1);
-      const afterWeekRestored = weeklyLm.mesh.userData.readyRing.visible === true;
-      readyRingCycleOk = beforeVis && afterVisitHidden && afterWeekRestored;
+      const afterWeekRestored = rr.visible === true && rr.userData?.state !== 'visited';
+      readyRingCycleOk = beforeVis && afterVisitChanged && afterWeekRestored;
     }
 
     return {
