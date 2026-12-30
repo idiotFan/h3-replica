@@ -2306,6 +2306,8 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   }
   // 5) Wave 17/22：战略战术图标全层级同源渲染（黑龙熔岩赤金王冠光环、城堡皇家/敌堡菱盾、方尖碑已参悟青金勾选 vs 未参悟琥珀菱、占领/中立彩色矿场宝石点、>=260px 专属已探索遗物/圣杯微光金菱）
   let mineCount = 0, bossCrownCount = 0, obVisited = 0, obUnvisited = 0, relicPipCount = 0;
+  let atlasCastleCrestDrawn = false;
+  let atlasCastleCrestCount = 0;
   const atlasMineOwnershipRings = { total: 0, player: 0, enemy: 0, neutral: 0 };
   const relicAvoidPts = [];
   if (world.objects) {
@@ -2314,14 +2316,67 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       if (o.kind === 'enemyHero' && vis && !(vis[o.x] && vis[o.x][o.y])) continue;
       const cx = (o.x + 0.5) * sx, cy = (o.y + 0.5) * sy;
       if (o.kind === 'castle' || o.kind === 'enemyCastle') {
-        const isP = o.kind === 'castle';
-        drawDiamond(c, cx, cy, Math.max(4.8, s * 0.76));
+        const isP = o.kind === 'castle' || o.data?.owner === 'player' || !!o.data?.captured;
+        const isCaptured = isP && !!o.data?.captured;
+        const rCas = Math.max(4.8, s * 0.76);
+        drawDiamond(c, cx, cy, rCas);
         c.fillStyle = isP ? '#3b82f6' : '#dc2626';
         c.fill();
         c.strokeStyle = isP ? '#fde047' : '#fca5a5';
         c.lineWidth = 1.35; c.stroke();
         c.fillStyle = isP ? '#dbeafe' : '#450a0a';
         c.fillRect(cx - s * 0.14, cy - s * 0.14, s * 0.28, s * 0.28);
+        // Wave 43：全屏战略沙盘 (>=260px) 专属我方皇室城堡/光复前线要塞顶部微雕三尖皇冠纹章（紧凑 168px 严格隐藏，清晰区分敌方暗影魔堡）
+        if (Math.min(W, H) >= 260) {
+          c.save();
+          if (isP) {
+            const crX = px05(cx);
+            const crBaseY = px05(cy - rCas - 1.5);
+            const crW = 5.4;
+            const crH = 5.0;
+            c.beginPath();
+            c.moveTo(crX - crW, crBaseY);
+            c.lineTo(crX - crW - 0.8, crBaseY - crH * 0.76);
+            c.lineTo(crX - crW * 0.44, crBaseY - crH * 0.36);
+            c.lineTo(crX, crBaseY - crH);
+            c.lineTo(crX + crW * 0.44, crBaseY - crH * 0.36);
+            c.lineTo(crX + crW + 0.8, crBaseY - crH * 0.76);
+            c.lineTo(crX + crW, crBaseY);
+            c.closePath();
+            c.fillStyle = isCaptured ? '#fef08a' : '#fde047';
+            c.fill();
+            c.strokeStyle = 'rgba(14, 10, 5, 0.92)';
+            c.lineWidth = 1.0;
+            c.lineJoin = 'round';
+            c.stroke();
+            // 皇冠底座宝石镶边（首都帝国金红 / 光复前线要塞天青金镶带）
+            c.fillStyle = isCaptured ? '#38bdf8' : '#f59e0b';
+            c.fillRect(px0(crX - crW + 0.5), px0(crBaseY - 1.4), px0(crW * 2 - 1), 1.5);
+            c.fillStyle = '#ffffff';
+            c.fillRect(px0(crX - 0.5), px0(crBaseY - crH - 0.5), 1.2, 1.2);
+            atlasCastleCrestDrawn = true;
+            atlasCastleCrestCount++;
+          } else {
+            // 敌方暗影魔堡顶端锐角暗红双棘饰，与我方金皇冠形成一眼可辨的阵营剪影对比
+            const ecX = px05(cx);
+            const ecBaseY = px05(cy - rCas - 1.2);
+            c.beginPath();
+            c.moveTo(ecX - 4.4, ecBaseY);
+            c.lineTo(ecX - 5.2, ecBaseY - 4.2);
+            c.lineTo(ecX - 1.8, ecBaseY - 1.4);
+            c.lineTo(ecX, ecBaseY - 3.2);
+            c.lineTo(ecX + 1.8, ecBaseY - 1.4);
+            c.lineTo(ecX + 5.2, ecBaseY - 4.2);
+            c.lineTo(ecX + 4.4, ecBaseY);
+            c.closePath();
+            c.fillStyle = '#991b1b';
+            c.fill();
+            c.strokeStyle = '#fca5a5';
+            c.lineWidth = 0.85;
+            c.stroke();
+          }
+          c.restore();
+        }
       } else if (o.kind === 'monster' && o.data?.boss) {
         bossCrownCount++;
         const rHalo = Math.max(10, s * 1.65);
@@ -2571,12 +2626,73 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       relicAvoidPts.push({ x: gx, y: gy, rx: 16, ry: 16, w: 95 });
     }
   }
-  // 5b) Wave 22：展开战略大沙盘多英雄银青/鎏金区分标（副英雄银青菱形光环，当前主控英雄亮金双环信标）
+  // 5b) Wave 22/40/43：展开战略大沙盘多英雄银青/鎏金区分标、活跃英雄实时朝向箭标与 2+ 英雄编组数字徽标 (1/2/3)
   let activeHeroDrawn = false;
   let secondaryHeroCount = 0;
+  let atlasHeroIndexPipsDrawn = false;
+  const atlasHeroIndexPips = [];
   const heroAvoidPts = [];
   const allHeroes = (world.playerHeroes && world.playerHeroes.length) ? world.playerHeroes : (world.hero ? [world.hero] : []);
-  for (const ph of allHeroes) {
+  const showMultiHeroPips = Math.min(W, H) >= 260 && allHeroes.length >= 2;
+  const drawHeroIndexPip = (hx0, hy0, idxNum, isActive, offDist, avoidDirX, avoidDirY) => {
+    const rPip = 5.4;
+    const shoulders = [
+      [0.74, -0.68],
+      [-0.74, -0.68],
+      [0.74, 0.68],
+      [-0.74, 0.68],
+    ];
+    let bestPt = null;
+    let bestScore = -1e9;
+    const boxHitRect = (px, py, rect) => rect && (px + rPip + 3 > rect.x && px - rPip - 3 < rect.x + rect.w && py + rPip + 3 > rect.y && py - rPip - 3 < rect.y + rect.h);
+    for (let si = 0; si < shoulders.length; si++) {
+      const [ux, uy] = shoulders[si];
+      const px = Math.max(19, Math.min(W - 19, hx0 + ux * offDist));
+      const py = Math.max(19, Math.min(H - 19, hy0 + uy * offDist));
+      let sc = 0;
+      if (avoidDirX !== null && avoidDirY !== null) {
+        // 严避活跃英雄朝向箭标方向（背向箭头得分最高）
+        sc -= (ux * avoidDirX + uy * avoidDirY) * 30;
+      }
+      if (boxHitRect(px, py, atlasTitleCartoucheRect)) sc -= 120;
+      if (boxHitRect(px, py, atlasObeliskCartoucheRect)) sc -= 120;
+      if (px < 112 && py > H - 46) sc -= 120; // 避让左下比例尺
+      if (px > W - 64 && py > H - 64) sc -= 120; // 避让右下罗盘玫瑰
+      for (let pi = 0; pi < atlasHeroIndexPips.length; pi++) {
+        const ep = atlasHeroIndexPips[pi];
+        if (Math.hypot(px - (ep.x + ep.w * 0.5), py - (ep.y + ep.h * 0.5)) < rPip * 2.4) sc -= 90;
+      }
+      if (sc > bestScore) { bestScore = sc; bestPt = { x: px05(px), y: px05(py) }; }
+    }
+    if (!bestPt) return;
+    c.save();
+    c.fillStyle = 'rgba(8, 10, 14, 0.72)';
+    c.beginPath(); c.arc(bestPt.x + 0.6, bestPt.y + 0.8, rPip + 0.5, 0, Math.PI * 2); c.fill();
+    c.fillStyle = isActive ? '#1e3a8a' : '#0f2942';
+    c.beginPath(); c.arc(bestPt.x, bestPt.y, rPip, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = isActive ? '#fde047' : '#7dd3fc';
+    c.lineWidth = 1.05;
+    c.stroke();
+    c.font = '700 7.5px Georgia, "Times New Roman", serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = isActive ? '#fffbeb' : '#e0f2fe';
+    c.fillText(String(idxNum), bestPt.x, bestPt.y + 0.4);
+    c.restore();
+    const pipBox = {
+      index: idxNum,
+      active: isActive,
+      x: Math.round(bestPt.x - rPip),
+      y: Math.round(bestPt.y - rPip),
+      w: Math.round(rPip * 2),
+      h: Math.round(rPip * 2),
+    };
+    atlasHeroIndexPips.push(pipBox);
+    atlasHeroIndexPipsDrawn = true;
+    heroAvoidPts.push({ x: bestPt.x, y: bestPt.y, rx: rPip + 7, ry: rPip + 7, w: 85 });
+  };
+  for (let hi = 0; hi < allHeroes.length; hi++) {
+    const ph = allHeroes[hi];
     if (!ph || ph === world.hero) continue;
     if (exp && !opts.revealAll && !(exp[ph.x] && exp[ph.x][ph.y])) continue;
     secondaryHeroCount++;
@@ -2594,6 +2710,9 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     c.stroke();
     c.restore();
     heroAvoidPts.push({ x: px, y: py, rx: 16, ry: 14, w: 75 });
+    if (showMultiHeroPips) {
+      drawHeroIndexPip(px, py, hi + 1, false, Math.max(10.5, rSec * 2.15), null, null);
+    }
   }
   let atlasHeroChevronDrawn = false;
   let atlasHeroChevronYaw = null;
@@ -2601,6 +2720,7 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     activeHeroDrawn = true;
     const hx = (world.hero.x + 0.5) * sx, hy = (world.hero.y + 0.5) * sy;
     const rAct = Math.max(4.0, s * 0.48);
+    let actDx = null, actDy = null;
     c.save();
     c.strokeStyle = 'rgba(253, 224, 71, 0.48)';
     c.lineWidth = 1.15;
@@ -2626,6 +2746,7 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         yaw = hm.rotation.y;
       }
       const dx = Math.sin(yaw), dy = Math.cos(yaw);
+      actDx = dx; actDy = dy;
       const px = -dy, py = dx;
       const rBase = rAct * 1.56;
       const rTip = rAct * 2.58;
@@ -2658,6 +2779,10 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     }
     c.restore();
     heroAvoidPts.push({ x: hx, y: hy, rx: 18, ry: 16, w: 90 });
+    if (showMultiHeroPips) {
+      const activeIdx = Math.max(0, allHeroes.indexOf(world.hero));
+      drawHeroIndexPip(hx, hy, activeIdx + 1, true, Math.max(12.5, rAct * 2.25), actDx, actDy);
+    }
   }
   // 5c) Wave 29：全屏战略沙盘 (>=260px) 双端均已探明星界传送门弯曲紫青奥术虚线连接弧（任一端仍在战争迷雾下严格隐藏，绝不透雾！）
   let portalLinkArcsDrawn = 0;
@@ -3748,8 +3873,9 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     compassRose: { x: Math.round(rcx - rOut * 1.4), y: Math.round(rcy - rOut * 1.4 - 9), w: Math.round(rOut * 2.8), h: Math.round(rOut * 2.8 + 9) },
     oceanGalleons: atlasOceanVignettes.map(v => ({ x: v.x - 16, y: v.y - 14, w: 32, h: 28 })),
     frontierCrossings: atlasFrontierCrossings.map(fc => ({ x: fc.x - 4, y: fc.y - 4, w: 8, h: 8 })),
+    heroIndexPips: atlasHeroIndexPips,
     gridIndexPlaques,
   } : null;
   c.restore();
-  return { width: W, height: H, subPixelSnapped: true, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, subPixelSnapped: true, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }

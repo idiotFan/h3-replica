@@ -1217,6 +1217,10 @@ export class WorldMap {
     this._obeliskMoteIdx = null;
     this._castleHearthBreath = 0;    // Wave 41：主城/敌堡黄昏与夜间庄严慢呼吸炉火暖晕强度 (0..1)
     this._signpostBannerMeta = null; // Wave 42：驿道岔口路标迎风燕尾旗元数据（100% 复用 _mineFlagClothGeo & _veg）
+    this._coveGlintMesh = null;      // Wave 43：浅海湾黄金时刻水光星芒闪烁（100% 复用 _sparkleDiscGeo & _veg）
+    this._coveGlintMat = null;
+    this._coveGlintCount = 0;
+    this._lastEnemyStepDust = null;  // Wave 43：敌方领主已探索陆地绯红灰烬马蹄扬尘遥测
     this._windState = { gust: 1, dirAngle: 0.36, dirX: Math.cos(0.36), dirZ: Math.sin(0.36) };
     this._lastCamAzim = 0;
     this._hasCamAzim = false;
@@ -1760,6 +1764,13 @@ export class WorldMap {
       this._coveCausticHarmony.alpha = +cAlpha.toFixed(3);
       this._coveCausticHarmony.dusk = +duskW.toFixed(2);
       this._coveCausticHarmony.night = +nightW.toFixed(2);
+    }
+    // Wave 43：同步浅海湾黄金时刻水光星芒闪烁昼夜色温（正午碧白水星 -> 黄昏暖琥珀金辉 -> 静夜清澈银月星芒，100% _veg 零显存分配）
+    if (this._coveGlintMat?.uniforms) {
+      const duskW = clamp(duskGlow * (1.0 - starK * 0.85), 0, 1);
+      const nightW = clamp(starK, 0, 1);
+      this._coveGlintMat.uniforms.uDusk.value = duskW;
+      this._coveGlintMat.uniforms.uNight.value = nightW;
     }
     // Wave 37：同步远海天际 4 座海蚀柱低空沿岸海雾轻纱昼夜色温（正午象牙淡青 -> 黄昏瑰琥珀暖霞 -> 静夜清冽冷银，零显存/对象分配）
     if (this._seaStackMistMat) {
@@ -3502,6 +3513,47 @@ export class WorldMap {
       trailBoost: +goldBlend.toFixed(3),
       goldenTrail: goldBlend > 0.05,
     };
+    return true;
+  }
+
+  /** Wave 43：敌方领主在已探索陆地行军时扬起的绯红灰烬马蹄微尘（100% 复用 6 槽 _stepDustPool -> +0/+0 GPU，未探索迷雾与水域严格跳过零泄漏） */
+  spawnEnemyStepDust(gx, gy) {
+    if (!this.inBounds(gx, gy) || !this.scene) return false;
+    const tType = this.type?.[gx]?.[gy];
+    if (!tType || tType === 'water') return false;
+    if (!this.showcaseMode && this.explored && !(this.explored[gx]?.[gy])) return false;
+    if (!this._stepDustPool || !this._stepDustPool.length) this._initStepDustPool();
+
+    const wx = (gx - MW / 2 + 0.5) * TILE;
+    const wy = this.tileH[gx][gy];
+    const wz = (gy - MH / 2 + 0.5) * TILE;
+    const ashHex = 0x7a4c50;
+    const crimsonHex = 0xdc444c;
+    for (let k = 0; k < 2; k++) {
+      const slot = this._stepDustPool[this._stepDustCursor++ % this._stepDustPool.length];
+      const ang = rand(0, Math.PI * 2);
+      const offR = k === 0 ? rand(0.06, 0.20) : rand(0.12, 0.28);
+      slot.mat.color.setHex(k === 0 ? ashHex : crimsonHex);
+      slot.mat.blending = k === 1 ? THREE.AdditiveBlending : THREE.NormalBlending;
+      slot.mesh.position.set(
+        wx + Math.cos(ang) * offR,
+        wy + 0.14 + k * 0.06,
+        wz + Math.sin(ang) * offR
+      );
+      slot.mesh.rotation.set(0.28, rand(0, Math.PI * 2), 0);
+      slot.vx = Math.cos(ang) * rand(0.22, 0.46);
+      slot.vy = rand(0.56, 0.88);
+      slot.vz = Math.sin(ang) * rand(0.22, 0.46);
+      slot.startSc = k === 0 ? 0.26 : 0.20;
+      slot.endSc = k === 0 ? 0.82 : 0.64;
+      slot.baseOp = k === 0 ? 0.50 : 0.56;
+      slot.maxLife = k === 0 ? 0.52 : 0.44;
+      slot.life = slot.maxLife;
+      slot.mesh.scale.setScalar(slot.startSc);
+      slot.mat.opacity = slot.baseOp * 0.48;
+      slot.mesh.visible = true;
+    }
+    this._lastEnemyStepDust = { x: gx, y: gy, ashColor: ashHex, crimsonColor: crimsonHex, explored: true };
     return true;
   }
 
@@ -6399,6 +6451,118 @@ export class WorldMap {
         phase: i * 1.1,
       });
     }
+
+    // Wave 43：浅海湾黄金时刻水光星芒闪烁（每处浅海湾 3 枚异步四芒星辉，100% 复用共享 _sparkleDiscGeo -> +0/+0 GPU，归属 _veg 锚定邻岸陆格严守零透雾与水格 alpha=0）
+    if (!this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+    const glintsPerCove = 3;
+    const totalGlints = chosen.length * glintsPerCove;
+    const glintMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      uniforms: {
+        uTime: { value: this.time || 0 },
+        uDusk: { value: 0 },
+        uNight: { value: 0 },
+      },
+      vertexShader: /* glsl */`
+        uniform float uTime;
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vSpark;
+        void main() {
+          vUv = uv;
+          #ifdef USE_INSTANCING
+            float instScale = length(instanceMatrix[0].xyz);
+            vAlive = step(0.001, instScale);
+            vec3 wc = instanceMatrix[3].xyz;
+            float ph = fract(sin(dot(wc.xz, vec2(53.17, 89.41))) * 43758.5453) * 6.28318;
+            float w1 = 0.5 + 0.5 * sin(uTime * 2.45 + ph);
+            float w2 = 0.5 + 0.5 * sin(uTime * 4.15 - ph * 1.43);
+            vSpark = pow(w1, 2.2) * 0.72 + pow(w2, 3.0) * 0.28;
+            float pulseSc = 0.78 + vSpark * 0.48;
+            vec3 sp = vec3(position.x * pulseSc, position.y, position.z * pulseSc);
+            gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(sp, 1.0);
+          #else
+            vAlive = 1.0;
+            vSpark = 0.7;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          #endif
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uDusk;
+        uniform float uNight;
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vSpark;
+        void main() {
+          if (vAlive < 0.5) discard;
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r2 = dot(p, p);
+          if (r2 >= 1.0) discard;
+          float core = exp(-r2 * 7.5);
+          float rayH = exp(-abs(p.y) * 10.5) * exp(-abs(p.x) * 2.6);
+          float rayV = exp(-abs(p.x) * 10.5) * exp(-abs(p.y) * 2.6);
+          float star = clamp(core * 0.88 + (rayH + rayV) * 0.48, 0.0, 1.0) * smoothstep(1.0, 0.18, r2);
+          float phaseBoost = mix(mix(0.68, 0.88, clamp(uDusk, 0.0, 1.0)), 0.56, clamp(uNight, 0.0, 1.0));
+          float alpha = clamp(star * (0.28 + vSpark * 0.72) * phaseBoost, 0.0, 0.86);
+          if (alpha <= 0.01) discard;
+          vec3 noonCol = mix(vec3(0.80, 0.99, 0.96), vec3(1.00, 1.00, 0.96), core);
+          vec3 duskCol = mix(vec3(1.00, 0.74, 0.36), vec3(1.00, 0.96, 0.74), core);
+          vec3 nightCol = mix(vec3(0.70, 0.86, 1.00), vec3(0.95, 0.99, 1.00), core);
+          vec3 col = mix(mix(noonCol, duskCol, clamp(uDusk, 0.0, 1.0)), nightCol, clamp(uNight, 0.0, 1.0));
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+    glintMat.userData.coveSunGlint = true;
+    this._coveGlintMat = glintMat;
+    const glintMesh = new THREE.InstancedMesh(this._sparkleDiscGeo, glintMat, totalGlints);
+    glintMesh.castShadow = false;
+    glintMesh.receiveShadow = false;
+    glintMesh.renderOrder = 4;
+    const gDummy = new THREE.Object3D();
+    const gTileOf = new Int32Array(totalGlints * 2);
+    const offsets = [
+      [-0.48, -0.34, 0.64],
+      [0.44, 0.28, 0.54],
+      [-0.10, 0.52, 0.48],
+    ];
+    let gi = 0;
+    for (let i = 0; i < chosen.length; i++) {
+      const cd = chosen[i];
+      const w = this.tileWorld(cd.x, cd.y);
+      for (let j = 0; j < glintsPerCove; j++) {
+        const [ox, oz, sc] = offsets[j];
+        const ang = (i * 0.95 + j * 1.15);
+        const rx = ox * Math.cos(ang) - oz * Math.sin(ang);
+        const rz = ox * Math.sin(ang) + oz * Math.cos(ang);
+        gDummy.position.set(w.x + rx, WATER_Y + 0.044, w.z + rz);
+        gDummy.rotation.set(0, ang, 0);
+        gDummy.scale.setScalar(sc);
+        gDummy.updateMatrix();
+        glintMesh.setMatrixAt(gi, gDummy.matrix);
+        gTileOf[gi * 2] = cd.anchorTx;
+        gTileOf[gi * 2 + 1] = cd.anchorTy;
+        gi++;
+      }
+    }
+    glintMesh.instanceMatrix.needsUpdate = true;
+    this.scene.add(glintMesh);
+    this._veg = this._veg || [];
+    this._veg.push({
+      meshes: [glintMesh],
+      tileOf: gTileOf,
+      base: [glintMesh.instanceMatrix.array.slice()],
+    });
+    this._coveGlintMesh = glintMesh;
+    this._coveGlintCount = totalGlints;
   }
 
   /** Wave 15/31：远海天际巡航的 4 艘商队轻帆船（沿岛外开阔大洋圆角方环航道缓行，挂载预热共享几何体 V 形羽化白沫尾迹带与黄昏/夜航船艉暖琥珀灯火 -> +0 显存增量，绝不触陆且零水雾干扰） */
@@ -10822,7 +10986,7 @@ export class WorldMap {
             if (eh.label) eh.label.visible = visNow;
             if (visNow || wasVis) {
               this.spawnTileSparkle(st.x, st.y, 0xef4444, 6);
-              if (this.dustPool) this.spawnDust(eh.mesh.position, 0xf87171);
+              this.spawnEnemyStepDust(st.x, st.y);
             }
             i++; step();
           },
@@ -10888,6 +11052,10 @@ export class WorldMap {
     this._coveCaustics = null;
     this._coveCausticMat = null;
     this._coveCausticHarmony = null;
+    this._coveGlintMesh = null;
+    this._coveGlintMat = null;
+    this._coveGlintCount = 0;
+    this._lastEnemyStepDust = null;
     this._horizonCaravels = null;
     this._caravelWakeMat = null;
     this._caravelLanternMat = null;
@@ -13134,6 +13302,9 @@ export class WorldMap {
     if (this._coveCausticMat?.uniforms?.uTime) {
       this._coveCausticMat.uniforms.uTime.value = this.time;
     }
+    if (this._coveGlintMat?.uniforms?.uTime) {
+      this._coveGlintMat.uniforms.uTime.value = this.time;
+    }
     if (this._coveCaustics && this._coveCaustics.length) {
       for (let ci = 0; ci < this._coveCaustics.length; ci++) {
         const cc = this._coveCaustics[ci];
@@ -14449,21 +14620,33 @@ export class WorldMap {
         }
         const isThreat = minDist <= 8.0;
         const isImminent = minDist <= 2.25;
+        const prox = isThreat ? clamp(1 - (minDist - 1.5) / 6.5, 0, 1) : 0;
         slot.threat = isThreat;
         slot.imminent = isImminent;
+        slot.prox = +prox.toFixed(3);
         if (isThreat) {
           this._enemyThreatCount++;
           if (isImminent) this._proximateTensionCount++;
-          const tp = 0.5 + 0.5 * Math.sin(this.time * (isImminent ? 8.6 : 4.4) + ri * 1.3);
-          const wave = (this.time * (isImminent ? 1.65 : 0.95) + ri * 0.45) % 1;
-          slot.innerMat.color.setHex(isImminent ? (tp > 0.45 ? 0xfbbf24 : 0xef4444) : (tp > 0.55 ? 0xf59e0b : 0xef4444));
-          slot.innerMat.opacity = (isImminent ? 0.74 : 0.64) + tp * (isImminent ? 0.24 : 0.30);
-          slot.inner.scale.setScalar((isImminent ? 1.08 : 1.0) + tp * (isImminent ? 0.14 : 0.08));
+          // Wave 43：随我方英雄逼近 8 格警戒圈平滑收紧节奏、振幅与预警色温（零每帧分配）
+          const freq = 3.8 + prox * 5.0;
+          const waveSpd = 0.85 + prox * 0.85;
+          const pulseAmp = 0.06 + prox * 0.10;
+          slot.pulseAmp = +pulseAmp.toFixed(3);
+          const tp = 0.5 + 0.5 * Math.sin(this.time * freq + ri * 1.3);
+          const wave = (this.time * waveSpd + ri * 0.45) % 1;
+          this._cA.setHex(0xef4444);
+          this._cB.setHex(isImminent ? 0xfbbf24 : 0xf97316);
+          slot.innerMat.color.copy(this._cA).lerp(this._cB, clamp(tp * (0.42 + prox * 0.52), 0, 1));
+          slot.innerMat.opacity = clamp((0.60 + prox * 0.16) + tp * (0.24 + prox * 0.10), 0, 0.98);
+          slot.inner.scale.setScalar((0.98 + prox * 0.12) + tp * pulseAmp);
           slot.outer.visible = true;
-          slot.outer.scale.setScalar(0.96 + wave * (isImminent ? 0.52 : 0.38));
-          slot.outerMat.color.setHex(isImminent ? 0xfbbf24 : 0xf97316);
-          slot.outerMat.opacity = (1 - wave) * (isImminent ? 0.90 : 0.78);
+          slot.outer.scale.setScalar(0.94 + wave * (0.32 + prox * 0.24));
+          this._cA.setHex(0xf97316);
+          this._cB.setHex(0xfbbf24);
+          slot.outerMat.color.copy(this._cA).lerp(this._cB, prox);
+          slot.outerMat.opacity = (1 - wave) * (0.68 + prox * 0.26);
         } else {
+          slot.pulseAmp = 0;
           slot.innerMat.color.setHex(0xdc2626);
           slot.innerMat.opacity = 0.34;
           slot.inner.scale.setScalar(0.96);
