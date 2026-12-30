@@ -4569,6 +4569,39 @@ body.cb-mode .seer-status-pill.is-progress {
   color: #fde68a;
 }
 
+/* ---------- Wave 40: Battle Initiative Strip, Combat Preview, Title Screen Focus-Visible & cb-mode Parity ---------- */
+.q-chip:focus-visible,
+.pick-card:focus-visible,
+.mut-pill:focus-visible,
+#start-screen .btn-gold:focus-visible,
+#map-seed:focus-visible {
+  outline: 2px solid var(--gold-bright, #ffd76b);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(255, 215, 107, .26);
+}
+body.cb-mode .q-chip:focus-visible,
+body.cb-mode .pick-card:focus-visible,
+body.cb-mode .mut-pill:focus-visible,
+body.cb-mode #start-screen .btn-gold:focus-visible,
+body.cb-mode #map-seed:focus-visible {
+  outline-color: #56B4E9;
+  box-shadow: 0 0 0 3px rgba(86, 180, 233, .30);
+}
+body.cb-mode .stk-pv-retal.is-safe {
+  color: #e0f2fe; background: rgba(2, 132, 199, .78); border-color: #38bdf8;
+}
+body.cb-mode .stk-pv-retal.is-warn {
+  color: #ffedd5; background: rgba(194, 65, 12, .80); border-color: #fb923c;
+}
+body.cb-mode .tt-safe { color: #7dd3fc; }
+body.cb-mode .tt-warn { color: #fdba74; }
+body.cb-mode .tt-mod-chip.is-flank { color: #fef9c3; background: rgba(161, 98, 7, .62); border-color: #fde047; }
+body.cb-mode .tt-mod-chip.is-shield { color: #e0f2fe; background: rgba(3, 105, 161, .56); border-color: #38bdf8; }
+body.cb-mode .tt-mod-chip.is-warn { color: #ffedd5; background: rgba(154, 52, 18, .62); border-color: #fb923c; }
+#start-screen { overflow-x: hidden; }
+.start-card { max-width: 100%; box-sizing: border-box; }
+.start-card.ornate::before, .start-card.ornate::after { display: none; }
+
 /* ---------- 移动端适配 ---------- */
 .help-single-pane { max-width: 680px; margin: 0 auto; }
 #modal-box { box-sizing: border-box; }
@@ -4679,6 +4712,11 @@ body.cb-mode .seer-status-pill.is-progress {
   .tavern-rumor-quote { flex-direction: column; align-items: stretch; gap: 6px; }
   .tavern-hero-foot { flex-wrap: wrap; gap: 6px; }
   .arena-contracts-grid { grid-template-columns: 1fr; }
+  .start-shell { max-width: 100%; width: 100%; box-sizing: border-box; }
+  .start-footer-btns { gap: 5px; }
+  .seed-row { max-width: 100%; flex-wrap: wrap; justify-content: center; }
+  #battlebar { box-sizing: border-box; max-width: 100vw; overflow-x: hidden; }
+  #battlebar .b-actions { flex-wrap: wrap; justify-content: center; }
   .cg-title { font-size: 38px; letter-spacing: 10px; }
   #turn-banner { font-size: 30px; letter-spacing: 6px; }
 }

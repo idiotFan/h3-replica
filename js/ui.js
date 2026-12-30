@@ -249,15 +249,20 @@ export class UI {
   renderStartPickers() {
     const sp = $('scenario-picker'), sd = $('scenario-desc');
     if (sp) {
-      const renderScen = () => {
+      sp.setAttribute('role', 'tablist');
+      sp.setAttribute('aria-label', i18nT('start.scenAria', '选择战役剧本'));
+      const renderScen = (refocusId = null) => {
         const cleared = getProfile().clearedScenarios || {};
-        sp.innerHTML = Object.values(SCENARIOS).map(sc => {
+        const scList = Object.values(SCENARIOS);
+        sp.innerHTML = scList.map(sc => {
           const isSel = this.selectedScenario === sc.id;
           const icoKey = sc.id === 'ashen' ? 'fire' : sc.id === 'twin_crowns' ? 'crown' : sc.id === 'skirmish' ? 'speed' : 'map';
-          return `<div class="pick-card pick-scen-card ${isSel ? 'selected' : ''}" data-scen="${sc.id}" role="button" tabindex="0">
-            <div class="pick-name"><span class="pick-scen-orb is-${sc.id}">${icon(icoKey, 13)}</span><span class="pick-name-txt">${i18nT('scen.' + sc.id, sc.name)}</span>${cleared[sc.id] ? ' <small class="pick-crown-badge">👑</small>' : (isSel ? ' <small class="pick-sel-mark">✦</small>' : '')}</div>
+          const scLabel = i18nT('scen.' + sc.id, sc.name);
+          const scTag = cleared[sc.id] ? (getLang() === 'en' ? `Cleared · ${cleared[sc.id]}d` : `已通关 · ${cleared[sc.id]}天`) : i18nT('scentag.' + sc.id, sc.tag);
+          return `<div class="pick-card pick-scen-card ${isSel ? 'selected' : ''}" data-scen="${sc.id}" role="tab" aria-selected="${isSel ? 'true' : 'false'}" aria-label="${scLabel} · ${scTag}" tabindex="0">
+            <div class="pick-name"><span class="pick-scen-orb is-${sc.id}">${icon(icoKey, 13)}</span><span class="pick-name-txt">${scLabel}</span>${cleared[sc.id] ? ' <small class="pick-crown-badge">👑</small>' : (isSel ? ' <small class="pick-sel-mark">✦</small>' : '')}</div>
             <div class="pick-scen-foot">
-              <span class="pick-tag">${cleared[sc.id] ? (getLang() === 'en' ? `Cleared · ${cleared[sc.id]}d` : `已通关 · ${cleared[sc.id]}天`) : i18nT('scentag.' + sc.id, sc.tag)}</span>
+              <span class="pick-tag">${scTag}</span>
               <span class="pick-scen-chip is-${sc.id}">${i18nT('scenchip.' + sc.id, '')}</span>
             </div>
           </div>`;
@@ -266,25 +271,46 @@ export class UI {
         if (sd) sd.textContent = getLang() === 'en'
           ? i18nT('scendesc.' + cur.id, cur.desc)
           : `${cur.desc} 目标：${cur.objective}`;
-        sp.querySelectorAll('[data-scen]').forEach(el => {
-          const pick = () => { playRichSfx('ui_tab'); this.selectedScenario = el.dataset.scen; renderScen(); };
-          el.onclick = pick;
-          el.onkeydown = e => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); pick(); } };
+        const cards = [...sp.querySelectorAll('[data-scen]')];
+        cards.forEach((el, idx) => {
+          const pick = (keepFocus = false) => {
+            playRichSfx('ui_tab');
+            this.selectedScenario = el.dataset.scen;
+            renderScen(keepFocus ? el.dataset.scen : null);
+          };
+          el.onclick = () => pick(false);
+          el.onkeydown = e => {
+            if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); pick(true); }
+            else if (e.code === 'ArrowRight' || e.code === 'ArrowLeft' || e.code === 'Home' || e.code === 'End') {
+              e.preventDefault();
+              const nextIdx = e.code === 'ArrowRight' ? (idx + 1) % cards.length
+                : e.code === 'ArrowLeft' ? (idx - 1 + cards.length) % cards.length
+                : e.code === 'Home' ? 0 : cards.length - 1;
+              const nextId = cards[nextIdx]?.dataset?.scen;
+              if (nextId) { playRichSfx('ui_tab'); this.selectedScenario = nextId; renderScen(nextId); }
+            }
+          };
         });
+        if (refocusId) sp.querySelector(`[data-scen="${refocusId}"]`)?.focus({ preventScroll: true });
       };
       renderScen();
     }
     const cp = $('class-picker'), cd = $('class-desc');
     if (cp) {
-      const renderCls = () => {
-        cp.innerHTML = Object.values(HERO_CLASSES).map(hc => {
+      cp.setAttribute('role', 'tablist');
+      cp.setAttribute('aria-label', i18nT('start.heroAria', '选择起始英雄职业'));
+      const renderCls = (refocusId = null) => {
+        const hcList = Object.values(HERO_CLASSES);
+        cp.innerHTML = hcList.map(hc => {
           const isSel = this.selectedClass === hc.id;
-          return `<div class="pick-card pick-hero-card ${isSel ? 'selected' : ''}" data-cls="${hc.id}" role="button" tabindex="0">
+          const nm = i18nT('cls.' + hc.id, hc.name.split(' · ')[0]);
+          const tg = i18nT('clstag.' + hc.id, hc.name.split(' · ')[1] || hc.title);
+          return `<div class="pick-card pick-hero-card ${isSel ? 'selected' : ''}" data-cls="${hc.id}" role="tab" aria-selected="${isSel ? 'true' : 'false'}" aria-label="${nm} · ${tg}" tabindex="0">
             <div class="pick-hero-row">
               <span class="pick-portrait-ring ${isSel ? 'is-sel' : ''}">${heroPortrait(hc.id, 34)}</span>
               <div class="pick-hero-meta">
-                <div class="pick-name">${i18nT('cls.' + hc.id, hc.name.split(' · ')[0])}${isSel ? ' <small class="pick-sel-mark">✦</small>' : ''}</div>
-                <div class="pick-tag">${i18nT('clstag.' + hc.id, hc.name.split(' · ')[1] || hc.title)}</div>
+                <div class="pick-name">${nm}${isSel ? ' <small class="pick-sel-mark">✦</small>' : ''}</div>
+                <div class="pick-tag">${tg}</div>
               </div>
             </div>
           </div>`;
@@ -298,28 +324,49 @@ export class UI {
             cd.innerHTML = `<b>${cur.name}</b>：${cur.specialty}${cur.ultimate ? ` · 绝技【${cur.ultimate.name}】` : ''}`;
           }
         }
-        cp.querySelectorAll('[data-cls]').forEach(el => {
-          const pick = () => { playRichSfx('ui_tab'); this.selectedClass = el.dataset.cls; renderCls(); };
-          el.onclick = pick;
-          el.onkeydown = e => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); pick(); } };
+        const cards = [...cp.querySelectorAll('[data-cls]')];
+        cards.forEach((el, idx) => {
+          const pick = (keepFocus = false) => {
+            playRichSfx('ui_tab');
+            this.selectedClass = el.dataset.cls;
+            renderCls(keepFocus ? el.dataset.cls : null);
+          };
+          el.onclick = () => pick(false);
+          el.onkeydown = e => {
+            if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); pick(true); }
+            else if (e.code === 'ArrowRight' || e.code === 'ArrowLeft' || e.code === 'Home' || e.code === 'End') {
+              e.preventDefault();
+              const nextIdx = e.code === 'ArrowRight' ? (idx + 1) % cards.length
+                : e.code === 'ArrowLeft' ? (idx - 1 + cards.length) % cards.length
+                : e.code === 'Home' ? 0 : cards.length - 1;
+              const nextId = cards[nextIdx]?.dataset?.cls;
+              if (nextId) { playRichSfx('ui_tab'); this.selectedClass = nextId; renderCls(nextId); }
+            }
+          };
         });
+        if (refocusId) cp.querySelector(`[data-cls="${refocusId}"]`)?.focus({ preventScroll: true });
       };
       renderCls();
     }
     const mp = $('mutator-picker');
     if (mp) {
-      const renderMuts = () => {
-        mp.innerHTML = Object.values(MUTATORS).map(m => `
-          <button type="button" class="mut-pill ${this.selectedMutators.has(m.id) ? 'active' : ''}" data-mut="${m.id}" title="${i18nT('mutdesc.' + m.id, m.desc)}">${i18nT('mut.' + m.id, m.name)}</button>`).join('');
+      mp.setAttribute('role', 'group');
+      mp.setAttribute('aria-label', i18nT('start.mutAria', 'Steam 挑战词条开关'));
+      const renderMuts = (refocusId = null) => {
+        mp.innerHTML = Object.values(MUTATORS).map(m => {
+          const on = this.selectedMutators.has(m.id);
+          return `<button type="button" class="mut-pill ${on ? 'active' : ''}" data-mut="${m.id}" aria-pressed="${on ? 'true' : 'false'}" title="${i18nT('mutdesc.' + m.id, m.desc)}">${i18nT('mut.' + m.id, m.name)}</button>`;
+        }).join('');
         mp.querySelectorAll('[data-mut]').forEach(el => {
           el.onclick = () => {
             playRichSfx('ui_tab');
             const k = el.dataset.mut;
             if (this.selectedMutators.has(k)) this.selectedMutators.delete(k);
             else this.selectedMutators.add(k);
-            renderMuts();
+            renderMuts(k);
           };
         });
+        if (refocusId) mp.querySelector(`[data-mut="${refocusId}"]`)?.focus({ preventScroll: true });
       };
       renderMuts();
     }
@@ -849,8 +896,13 @@ export class UI {
     this.els.queue.querySelectorAll('.q-chip').forEach(el => {
       const sid = Number(el.dataset.stackId);
       const st = stackMap.get(sid);
+      const en = getLang() === 'en';
       if (st) {
-        const en = getLang() === 'en';
+        const isActChip = el.classList.contains('q-active');
+        const isDimChip = el.classList.contains('q-dim');
+        const turnTag = isActChip ? i18nT('q.active', '当前行动')
+          : isDimChip ? i18nT('q.nextRd', '下回合')
+          : (st.waited ? i18nT('q.waited', '等待中') : '');
         const buffs = [
           st.defending && (en ? 'Defend' : '防御'),
           st.blessRounds > 0 && `${en ? 'Bless' : '祝福'}(${st.blessRounds})`,
@@ -867,23 +919,46 @@ export class UI {
           : (st.retaliated || st.retaliationsLeft <= 0)
             ? i18nT('q.retalSpent', '✕ 本回合已消耗反击')
             : `${i18nT('q.retalReady', '✓ 可反击')} (${st.retaliationsLeft})`;
+        const effSpd = st.t.spd + (st.spdBonus || 0);
+        const uNm = unitName(st.type, st.t.name);
+        const sideLbl = st.side === 0 ? (en ? 'Ally' : '我方') : (en ? 'Enemy' : '敌方');
+        const turnSuffix = turnTag ? ` · [${turnTag}]` : '';
         el.title = en
-          ? `${st.side === 0 ? 'Ally' : 'Enemy'} · ${unitName(st.type, st.t.name)} ×${st.count} · HP ${st.topHP}/${st.t.hp} · ATK ${st.t.atk} / DEF ${st.t.def} · DMG ${st.t.dmg[0]}-${st.t.dmg[1]} · SPD ${st.t.spd + (st.spdBonus || 0)}\n${retalTxt}${buffs.length ? ` · ${buffs.join(', ')}` : ''}\nHover for threat zone · Click to inspect (I)`
-          : `${st.side === 0 ? '我方' : '敌方'} · ${st.t.name} ×${st.count} · 生命 ${st.topHP}/${st.t.hp} · 攻${st.t.atk}/防${st.t.def} · 伤${st.t.dmg[0]}-${st.t.dmg[1]} · 速${st.t.spd + (st.spdBonus || 0)}\n${retalTxt}${buffs.length ? ` · ${buffs.join(' / ')}` : ''}\n悬停高亮威胁范围 · 点击查看部队实时战术档案 (I)`;
+          ? `${sideLbl} · ${uNm} ×${st.count}${turnSuffix} · HP ${st.topHP}/${st.t.hp} · ATK ${st.t.atk} / DEF ${st.t.def} · DMG ${st.t.dmg[0]}-${st.t.dmg[1]} · SPD ${effSpd}\n${retalTxt}${buffs.length ? ` · ${buffs.join(', ')}` : ''}\nHover for threat zone · Click to inspect (I)`
+          : `${sideLbl} · ${st.t.name} ×${st.count}${turnSuffix} · 生命 ${st.topHP}/${st.t.hp} · 攻${st.t.atk}/防${st.t.def} · 伤${st.t.dmg[0]}-${st.t.dmg[1]} · 速${effSpd}\n${retalTxt}${buffs.length ? ` · ${buffs.join(' / ')}` : ''}\n悬停高亮威胁范围 · 点击查看部队实时战术档案 (I)`;
+        el.setAttribute('aria-label', en
+          ? `${sideLbl} ${uNm} x${st.count}${turnTag ? `, ${turnTag}` : ''}, HP ${st.topHP}/${st.t.hp}, SPD ${effSpd}${buffs.length ? `, ${buffs.join(', ')}` : ''}`
+          : `${sideLbl} ${st.t.name} ×${st.count}${turnTag ? `，${turnTag}` : ''}，生命 ${st.topHP}/${st.t.hp}，速度 ${effSpd}${buffs.length ? `，${buffs.join('、')}` : ''}`);
       } else {
-        el.title = en
+        const fb = en
           ? 'Hover to preview threat range · Click to inspect live unit stats (Key I)'
           : '悬停预览威胁范围 · 点击查看部队实时战术档案 (快捷键 I)';
+        el.title = fb;
+        el.setAttribute('aria-label', fb);
       }
-      el.onmouseenter = e => {
+      const enter = e => {
         el.classList.add('q-hovered');
         this.h.onQueueHover?.(sid, e);
       };
-      el.onmouseleave = () => {
+      const leave = () => {
         el.classList.remove('q-hovered');
         this.h.onQueueLeave?.();
       };
+      el.onmouseenter = enter;
+      el.onmouseleave = leave;
+      el.onfocus = () => {
+        const r = el.getBoundingClientRect();
+        enter({ clientX: r.left + r.width / 2, clientY: r.top });
+      };
+      el.onblur = leave;
       el.onclick = () => this.h.onQueueClick?.(sid);
+      el.onkeydown = e => {
+        if (e.code === 'Enter' || e.code === 'Space') {
+          e.preventDefault();
+          e.stopPropagation();
+          this.h.onQueueClick?.(sid);
+        }
+      };
     });
     const ri = $('round-ind');
     if (ri) ri.textContent = i18nT('bat.roundFmt', '第 {n} 回合').replace('{n}', String(round));
@@ -894,12 +969,13 @@ export class UI {
       : st.enraged ? `<span class="q-st" style="color:#f97316" title="${en ? 'Dragon Fury' : '龙血狂怒'}">🔥</span>`
       : st.slowRounds > 0 ? `<span class="q-st" style="color:#67e8f9" title="${en ? 'Slowed' : '减速中'}">❄</span>`
       : ((st.spdBonus || 0) > 0 || (st.prayerRounds || 0) > 0) ? `<span class="q-st" style="color:#fde047" title="${en ? 'Haste / Prayer' : '加速/祈祷中'}">⚡</span>`
-      : (st.defending ? `<span class="q-st" style="color:#cbd5e1" title="${en ? 'Defending' : '防御中'}">🛡</span>` : '');
+      : (st.defending ? `<span class="q-st" style="color:#cbd5e1" title="${en ? 'Defending' : '防御中'}">🛡</span>`
+      : (st.waited && !isActive && !dim ? `<span class="q-st" style="color:#fcd34d" title="${en ? 'Waited' : '等待中'}">⏳</span>` : ''));
     const retalDot = (st.alive && (st.retaliated || st.retaliationsLeft <= 0))
       ? `<span class="q-noret" title="${i18nT('stk.noRetalTip', '本回合已反击')}">·</span>`
       : '';
     const sideCls = st.side === 0 ? 'q-ally' : 'q-enemy';
-    return `<div class="chip q-chip ${sideCls} ${isActive ? 'q-active' : ''} ${dim ? 'q-dim' : ''}" data-stack-id="${st.id}" style="cursor:pointer">
+    return `<div class="chip q-chip ${sideCls} ${isActive ? 'q-active' : ''} ${dim ? 'q-dim' : ''}" role="button" tabindex="0" data-stack-id="${st.id}" style="cursor:pointer">
       ${unitBadge(st.type, 15)}${statusIcon}<span class="q-name">${unitName(st.type, st.t.name)}</span><b class="q-cnt">${st.count}</b>${retalDot}</div>`;
   }
   updateActivePanel(st, heroMp) {
@@ -1818,16 +1894,20 @@ export class UI {
     this._quoteTimer = setTimeout(() => d.remove(), 6200);
   }
 
-  // ---------- 战术提示（自动视口边缘防裁切） ----------
+  // ---------- 战术提示（自动视口边缘防裁切，精确补偿 transform: translate(16px, -100%)） ----------
   showTooltip(x, y, html) {
     const t = $('tooltip');
     if (!t) return;
     t.innerHTML = html;
     t.classList.remove('hidden');
+    const tx = 16;
     const w = t.offsetWidth || 280;
     const h = t.offsetHeight || 96;
-    const clampedX = Math.max(8, Math.min(window.innerWidth - w - 24, x));
-    const clampedY = Math.max(h + 56, Math.min(window.innerHeight - 10, y));
+    const minX = 8 - tx;
+    const maxX = Math.max(minX, window.innerWidth - w - 8 - tx);
+    const clampedX = Math.max(minX, Math.min(maxX, x));
+    const minY = Math.min(window.innerHeight - 8, h + 12);
+    const clampedY = Math.max(minY, Math.min(window.innerHeight - 8, y));
     t.style.left = clampedX + 'px';
     t.style.top = clampedY + 'px';
   }
@@ -2996,6 +3076,7 @@ export class UI {
           const th = TAVERN_HEROES.find(x => x.id === btn.dataset.hire);
           if (!th || state.res.gold < th.cost) return;
           if (helpers.onHireHero?.(th)) {
+            playUiSfx('tavern_hire');
             playRichSfx('horn');
             onChange();
             render();
@@ -5408,8 +5489,8 @@ export class UI {
          </div>
        </div>`
     );
-    $('chest-gold').onclick = () => { playRichSfx('ui_tab'); this.closeModal(); onPick('gold'); };
-    $('chest-xp').onclick = () => { playRichSfx('ui_tab'); this.closeModal(); onPick('xp'); };
+    $('chest-gold').onclick = () => { playUiSfx('choice_pick'); this.closeModal(); onPick('gold'); };
+    $('chest-xp').onclick = () => { playUiSfx('choice_pick'); this.closeModal(); onPick('xp'); };
   }
 
   // ---------- 角斗场二选一（永久 +2 攻 vs +2 防） ----------
@@ -5436,8 +5517,8 @@ export class UI {
          </div>
        </div>`
     );
-    $('arena-atk').onclick = () => { playRichSfx('ui_tab'); this.closeModal(); onPick('atk'); };
-    $('arena-def').onclick = () => { playRichSfx('ui_tab'); this.closeModal(); onPick('def'); };
+    $('arena-atk').onclick = () => { playUiSfx('choice_pick'); this.closeModal(); onPick('atk'); };
+    $('arena-def').onclick = () => { playUiSfx('choice_pick'); this.closeModal(); onPick('def'); };
   }
 
   // ---------- 经典 H3 第 18 大地标【先知任务神龛】动态王国悬赏弹窗 ----------

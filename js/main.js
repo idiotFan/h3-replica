@@ -191,7 +191,7 @@ let bootDone = false;
 let bootPromise = null;   // 在文件末尾赋值
 let startPending = false; // 防止连点导致重复开局
 function setStartButtonsEnabled(on) {
-  const hint = on ? '' : '资源加载中，稍候…';
+  const hint = on ? '' : (getLang() === 'en' ? 'Loading assets, please wait…' : '资源加载中，稍候…');
   document.querySelectorAll('button[data-diff]').forEach(b => { b.disabled = !on; b.title = hint; });
   const c = document.getElementById('btn-continue-save');
   if (c) { c.disabled = !on; c.title = hint; }
@@ -335,7 +335,7 @@ const ui = new UI({
     battle.anyActionTaken = true;
     battle.tacticsSelected = null;
     playRichSfx('ui_tab');
-    playUiSfx('formation');
+    playUiSfx('tactics_lock');
     battle.refreshUI?.();
   },
   onCycleCatapultAim: () => battle && battle.cycleCatapultMode?.(),
@@ -1524,6 +1524,7 @@ function handleLandmark(obj) {
         msg = '完成先知矿脉委托：获得 1500 金币、木材 +12、矿石 +12！';
         msgEn = "Seer's Tribute complete: +1,500 Gold, +12 Wood & +12 Ore!";
       }
+      playUiSfx('seer_claim');
       playRichSfx('grail');
       world.spawnHeroBurst(0x34d399);
       worldFloater(enS ? '★ Seer Quest Complete!' : '★ 先知委托达成!', 'relic', obj);
@@ -4456,7 +4457,8 @@ renderer.domElement.addEventListener('pointermove', e => {
           const mPct = isUnd ? 0 : Math.round(((DIFF.morale?.player || 0.12) + 0.05 * battle.skill('leadership') + (battle.heroBonus.moralePct || 0)) * 100);
           const lPct = Math.round(((DIFF.luckChance || 0.06) * battle.skill('luck') + (battle.heroBonus.luckPct || 0)) * 100);
           const rn = battle.runeAt(hoveredStack.col, hoveredStack.row);
-          threatHtml = `<div class="tt-safe">${en ? `✦ Morale ${mPct}% · Luck ${lPct}%` : `✦ 实时士气 ${mPct}% · 幸运 ${lPct}%`}${rn ? (en ? ` · On [${rn.name}]` : ` · 驻足【${rn.name}】`) : ''}</div>`;
+          const rnDisp = rn ? (en ? localizeRuntimeText(rn.name) : rn.name) : '';
+          threatHtml = `<div class="tt-safe">${en ? `✦ Morale ${mPct}% · Luck ${lPct}%` : `✦ 实时士气 ${mPct}% · 幸运 ${lPct}%`}${rn ? (en ? ` · On [${rnDisp}]` : ` · 驻足【${rnDisp}】`) : ''}</div>`;
           if (battle.round === 1 && !battle.anyActionTaken && !battle.activeSpell) {
             const tacText = battle.tacticsSelected === hoveredStack
               ? i18nT('tt.tacticsSelected', '🛡 战前战术布阵（已选中）：点前两列空位调位，或点另一友军互换')
@@ -4484,7 +4486,7 @@ renderer.domElement.addEventListener('pointermove', e => {
         if (canTacticsDrop) {
           ui.showTooltip(e.clientX, e.clientY,
             `<b style="color:#fde047">${i18nT('tt.tacticsDrop', '🛡 战术布阵落位点')}</b>` +
-            `<div class="tt-flank">${i18nT('tt.tacticsDropDesc', '✔ 点击将【{name}】调整至此格（不消耗行动）').replace('{name}', battle.tacticsSelected.t.name)}</div>`);
+            `<div class="tt-flank">${i18nT('tt.tacticsDropDesc', '✔ 点击将【{name}】调整至此格（不消耗行动）').replace('{name}', unitName(battle.tacticsSelected.type, battle.tacticsSelected.t.name))}</div>`);
           shown = true;
           pointerCursor = true;
         } else {
@@ -4880,6 +4882,7 @@ let smokeFrames = 0;
 let _lastBiomeAudioAt = 0;
 let _lastBattleRef = null;
 let _lastBattleFlankHits = 0;
+let _lastBattleActiveTurnKey = '';
 
 /** 根据大地图镜头焦点坐标平滑计算东北火山焦域与海岸水域声场权重（零每帧分配） */
 function syncMapBiomeAudio() {
@@ -5066,11 +5069,19 @@ function loop() {
     if (battle !== _lastBattleRef) {
       _lastBattleRef = battle;
       _lastBattleFlankHits = battle.tacticsStats?.flankHits || 0;
+      _lastBattleActiveTurnKey = `${battle.round}:${battle.active?.id ?? ''}`;
     } else {
       const curFlanks = battle.tacticsStats?.flankHits || 0;
       if (curFlanks > _lastBattleFlankHits) {
         _lastBattleFlankHits = curFlanks;
         playUiSfx('flank');
+      }
+      const curTurnKey = `${battle.round}:${battle.active?.id ?? ''}`;
+      if (curTurnKey !== _lastBattleActiveTurnKey) {
+        _lastBattleActiveTurnKey = curTurnKey;
+        if (!battle.over && !battle.autoBattle && battle.active?.side === 0) {
+          playUiSfx('turn_ding');
+        }
       }
     }
     const showTactics = !photoMode && !battle.activeSpell && battle.round === 1 && !battle.anyActionTaken && !battle.over && !battle.autoBattle && !battle.busy && battle.active?.side === 0;

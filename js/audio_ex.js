@@ -1390,7 +1390,7 @@ const _uiSfxLastAt = Object.create(null);
 
 /**
  * 商业级程序化 UI 与成就拟音（零音频文件依赖，AudioContext 挂起或不可用时静默安全返回）
- * @param {'build'|'equip'|'recruit'|'page'|'victory'|'defeat'|'swap'|'flank'|'discover'|'fire_hit'|'ice_shatter'|'bolt_crack'|'holy_bell'|'siege_horn'|'anvil_forge'|'coin_trade'|'scroll_open'|'compass_chime'|'levelup'|'grail'} kind
+ * @param {'build'|'equip'|'recruit'|'page'|'parchment'|'formation'|'tactics_lock'|'choice_pick'|'tavern_hire'|'seer_claim'|'turn_ding'|'victory'|'defeat'|'swap'|'flank'|'discover'|'fire_hit'|'ice_shatter'|'bolt_crack'|'holy_bell'|'siege_horn'|'anvil_forge'|'coin_trade'|'scroll_open'|'compass_chime'|'camp_chime'|'dawn_harp'|'royal_horn'|'levelup'|'grail'} kind
  * @returns {boolean} 是否成功调度播放
  */
 export function playUiSfx(kind) {
@@ -1470,7 +1470,8 @@ export function playUiSfx(kind) {
         softNote(isSoft ? 290 : 310, 0.060, 0.020, 'sine', 0.010, 700, 0);
         return true;
       }
-      case 'formation': {
+      case 'formation':
+      case 'tactics_lock': {
         // 战前智能布阵 / 锁定开战：利落甲胄归位金属轻响 + 暖金五度共鸣
         noiseBurst(ac, ac.destination, t, {
           dur: 0.052, vol: 0.042 * v, filterType: 'bandpass',
@@ -1478,6 +1479,36 @@ export function playUiSfx(kind) {
         });
         harpPluck(ac, ac.destination, t + 0.012, 392.00, 0.22, 0.052 * v, -0.06);
         harpPluck(ac, ac.destination, t + 0.072, 587.33, 0.28, 0.058 * v, 0.08);
+        return true;
+      }
+      case 'choice_pick': {
+        // 抉择速选确认：柔和羊皮纸微光 + 晶莹双音拨弦（8ms 平滑起音，零爆音）
+        harpPluck(ac, ac.destination, t, 523.25, 0.20, 0.056 * v, -0.08);
+        harpPluck(ac, ac.destination, t + 0.052, 783.99, 0.26, 0.064 * v, 0.08);
+        return true;
+      }
+      case 'tavern_hire': {
+        // 酒馆招将：温暖鲁特竖琴大三和弦 + 昂扬铜管五度集结
+        [293.66, 369.99, 440.00].forEach((f, idx) => {
+          harpPluck(ac, ac.destination, t + idx * 0.048, f, 0.42, 0.064 * v, (idx - 1) * 0.12);
+        });
+        battleBrass(ac, ac.destination, t + 0.07, 293.66, 0.36, 0.054 * v, -0.10);
+        battleBrass(ac, ac.destination, t + 0.16, 440.00, 0.44, 0.058 * v, 0.10);
+        return true;
+      }
+      case 'seer_claim': {
+        // 先知神龛悬赏领奖：空灵圣铃上行琶音 + 柔和高八度星辉余韵
+        [440.00, 554.37, 659.25, 880.00, 1108.73].forEach((f, idx) => {
+          const pan = ((idx % 2) ? 1 : -1) * 0.12;
+          harpPluck(ac, ac.destination, t + idx * 0.058, f, 0.62, 0.062 * v, pan);
+          if (idx >= 2) softNote(f * 2, 0.46, 0.022, 'sine', idx * 0.058 + 0.02, 4200, -pan);
+        });
+        return true;
+      }
+      case 'turn_ding': {
+        // 战场我方回合提示清鸣：柔和古铜五度微铃（低扰动、零尖锐高频）
+        softNote(783.99, 0.16, 0.040, 'sine', 0, 2200, -0.06);
+        softNote(1174.66, 0.24, 0.044, 'sine', 0.055, 2600, 0.06);
         return true;
       }
       case 'victory': {

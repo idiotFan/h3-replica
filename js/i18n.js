@@ -669,6 +669,13 @@ const DICT = {
   'tavern.hired':         { zh: '✔ 已在麾下', en: '✔ Hired' },
   'seer.statusReady':     { zh: '✔ 已达标 · 可立即领奖', en: '✔ Complete · Ready to Claim' },
   'seer.statusActive':    { zh: '进行中 · {cur}/{tgt}', en: 'In Progress · {cur}/{tgt}' },
+  'start.scenAria':       { zh: '选择战役剧本', en: 'Campaign Scenario Selection' },
+  'start.heroAria':       { zh: '选择起始英雄职业', en: 'Starting Hero Class Selection' },
+  'start.mutAria':        { zh: 'Steam 挑战词条开关', en: 'Challenge Mutator Toggles' },
+  'start.seedAria':       { zh: '自定义地图种子', en: 'Custom Map Seed Input' },
+  'q.active':             { zh: '当前行动', en: 'Acting Now' },
+  'q.waited':             { zh: '等待中', en: 'Waited' },
+  'q.nextRd':             { zh: '下回合', en: 'Next Round' },
   'sk.presetsAria':       { zh: '演武场史诗预设', en: 'Skirmish Battle Presets' },
   'sk.terrainAria':       { zh: '战场地形选择', en: 'Arena Biome Selection' },
   'sk.scaleAria':         { zh: '我军规模选择', en: 'Army Scale Selection' },
@@ -1210,6 +1217,9 @@ export function localizeRuntimeText(msg) {
     const ultMap = { '圣光号令': 'Holy Rally', '星界涌流': 'Arcane Surge', '穿云箭雨': 'Arrow Rain', '铁血冲锋': 'Iron Charge' };
     return `✦ ${ultMap[m[1]] || m[1]} ✦`;
   }
+  if (s === '烈焰战魂符文') return 'Blazing Fury Rune';
+  if (s === '圣泉治愈符文') return 'Sacred Spring Rune';
+  if (s === '星界涌泉符文') return 'Astral Mana Rune';
   if (s === '已取消标记') return 'Bookmark removed';
   if (s === '已标记地点') return 'Tile bookmarked';
   if (s === '无法接近目标') return 'Cannot reach target';
@@ -1841,6 +1851,7 @@ const BATTLE_TITLE_EN = {
   '远古宝库守护军团': 'Ancient Vault Guardians', '守殿龙群': 'Elder Dragon Guard',
   '亡灵军团': 'Undead Legion', '荒原兽人': 'Wasteland Orcs',
   '远古失落宝库': 'Ancient Lost Vault', '上古龙之圣殿': 'Ancient Dragon Utopia',
+  '烈焰战魂符文': 'Blazing Fury Rune', '圣泉治愈符文': 'Sacred Spring Rune', '星界涌泉符文': 'Astral Mana Rune',
   '遭遇战': 'Skirmish',
 };
 
@@ -1879,6 +1890,8 @@ export function combatNoteLabel(note) {
   if (s.includes('天界祈祷')) return 'Prayer +2 ATK';
   if (s.includes('嗜血')) return 'Bloodlust +15%';
   if (s.includes('兽人狂怒')) return 'Orc Rage +25%';
+  if (s.includes('城墙')) return 'Siege Wall Cover';
+  if (s.includes('远距')) return 'Long Range -50%';
   return s;
 }
 
@@ -2237,7 +2250,10 @@ export function applyStaticI18n() {
   setText('#btn-start-help', 'start.help');
   setText('label[for="map-seed"]', 'start.seed');
   const seedIn = document.getElementById('map-seed');
-  if (seedIn) seedIn.placeholder = currentLang === 'en' ? 'Random' : '随机';
+  if (seedIn) {
+    seedIn.placeholder = currentLang === 'en' ? 'Random' : '随机';
+    seedIn.setAttribute('aria-label', t('start.seedAria', '自定义地图种子'));
+  }
   setText('#photo-exit-pill', 'photo.exit');
 
   setText('#btn-castle-quick', 'top.castle');
