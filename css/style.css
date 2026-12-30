@@ -429,6 +429,18 @@ body.cb-mode .hs-set-strip-item.is-complete,
 body.cb-mode .hs-set-card.is-active { border-color: #38bdf8; background: linear-gradient(135deg, rgba(3,105,161,.34), rgba(14,26,42,.82)); }
 body.cb-mode .hs-piece-chip.is-owned { color: #e0f2fe; border-color: #38bdf8; background: rgba(3,105,161,.44); }
 body.cb-mode .pd-slot.pd-set-active { border-color: #38bdf8; box-shadow: 0 0 12px rgba(56,189,248,.32); }
+body.cb-mode .btn-gold:focus-visible,
+body.cb-mode .pick-card:focus-visible,
+body.cb-mode .mut-pill:focus-visible,
+body.cb-mode .pano-node:focus-visible,
+body.cb-mode .pano-grail:focus-visible,
+body.cb-mode #modal-box button:focus-visible,
+body.cb-mode #modal-box [role="tab"]:focus-visible,
+body.cb-mode #modal-box [role="button"]:focus-visible,
+body.cb-mode #modal-box input:focus-visible,
+body.cb-mode #modal-box select:focus-visible,
+body.cb-mode #start-screen button:focus-visible,
+body.cb-mode #start-screen input:focus-visible,
 body.cb-mode .tab-btn:focus-visible,
 body.cb-mode .wm-pill:focus-visible,
 body.cb-mode .bl-tab:focus-visible,
@@ -448,10 +460,16 @@ body.cb-mode .camp-step-node:focus-visible,
 body.cb-mode .camp-decree-card:focus-visible,
 body.cb-mode .choice-card:focus-visible,
 body.cb-mode [data-arena-pick]:focus-visible {
-  outline: 2px solid #38bdf8;
+  outline: 2px solid #56B4E9 !important;
   outline-offset: 2px;
-  box-shadow: 0 0 0 4px rgba(56, 189, 248, .34), 0 0 12px rgba(125, 211, 252, .48);
+  box-shadow: 0 0 0 4px rgba(86, 180, 233, .36), 0 0 12px rgba(125, 211, 252, .52) !important;
 }
+body.cb-mode #tooltip {
+  border-color: rgba(86, 180, 233, .82);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .78), 0 0 0 1px rgba(86, 180, 233, .22), inset 0 1px 0 rgba(224, 242, 254, .22);
+}
+body.cb-mode .tt-bat-act-head { border-bottom-color: rgba(86, 180, 233, .38); }
+body.cb-mode .tt-bat-act-key { color: #e0f2fe; border-color: rgba(86, 180, 233, .72); }
 body.cb-mode .arena-lad-pill.is-cleared { color: #e0f2fe; background: rgba(3,105,161,.56); border-color: #38bdf8; }
 body.cb-mode .arena-lad-pill.is-next { color: #fef9c3; background: rgba(161,98,7,.68); border-color: #fde047; }
 body.cb-mode .arena-lad-pill.is-boss { color: #ffedd5; background: rgba(154,52,18,.62); border-color: #fb923c; }
@@ -537,7 +555,13 @@ body.cb-mode .log-line.cat-combat.enemy { border-left-color: #fb923c; background
 .qt-grail-pulse:focus-visible,
 #btn-day-phase:focus-visible,
 #btn-worldmap:focus-visible,
-#photo-exit-pill:focus-visible {
+#photo-exit-pill:focus-visible,
+#start-screen input:focus-visible,
+#modal-box button:focus-visible,
+#modal-box input:focus-visible,
+#modal-box select:focus-visible,
+#modal-box .pano-node:focus-visible,
+#modal-box .pano-grail:focus-visible {
   outline: 2px solid #fde047;
   outline-offset: 2px;
   box-shadow: 0 0 0 4px rgba(250, 204, 21, .28), 0 0 12px rgba(253, 224, 71, .42);
@@ -2202,10 +2226,16 @@ body.lang-en .start-hero-header h1 { font-size: clamp(28px, 3.6vw, 44px); letter
   box-shadow: inset 0 1px 0 rgba(255,236,178,.14), 0 2px 8px rgba(0,0,0,.35);
   transition: transform .15s cubic-bezier(.22,1,.36,1), border-color .16s, background .16s, box-shadow .18s;
 }
-.pick-card:hover, .pick-card:focus-visible {
-  border-color: var(--gold); outline: none; transform: translateY(-1.5px);
+.pick-card:hover {
+  border-color: var(--gold); transform: translateY(-1.5px);
   background: linear-gradient(180deg, rgba(74,56,26,.78), rgba(40,30,14,.84));
   box-shadow: 0 6px 16px rgba(0,0,0,.48), 0 0 12px rgba(255,215,107,.22), inset 0 1px 0 rgba(255,246,210,.28);
+}
+.pick-card:focus-visible {
+  border-color: var(--gold); transform: translateY(-1.5px);
+  background: linear-gradient(180deg, rgba(74,56,26,.78), rgba(40,30,14,.84));
+  outline: 2px solid #fde047; outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(250, 204, 21, .28), 0 0 12px rgba(253, 224, 71, .42);
 }
 .pick-card.selected {
   border-color: var(--gold-bright);
