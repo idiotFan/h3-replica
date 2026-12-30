@@ -92,8 +92,8 @@ export class UI {
       document.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'touch') {
           this._lastTouchAt = performance.now();
-          this.hideTooltip();
         }
+        this.hideTooltip();
       }, { passive: true, capture: true });
       document.addEventListener('touchstart', () => {
         this._lastTouchAt = performance.now();
@@ -2193,23 +2193,54 @@ export class UI {
     this._quoteTimer = setTimeout(() => d.remove(), 6200);
   }
 
-  // ---------- 战术提示（自动视口边缘防裁切，精确补偿 transform: translate(16px, -100%)） ----------
+  // ---------- 战术提示（4角 0px 视口防裁切 + 后置像素精校，精确补偿 transform: translate(16px, -100%)） ----------
   showTooltip(x, y, html, opts = {}) {
-    if (!opts?.allowTouch && performance.now() - (this._lastTouchAt || 0) < 420) return;
     const t = $('tooltip');
     if (!t) return;
+    if (typeof document !== 'undefined' && document.body?.classList.contains('photo-mode')) {
+      t.classList.add('hidden');
+      return;
+    }
+    if (!opts?.allowTouch && performance.now() - (this._lastTouchAt || 0) < 420) return;
+    const vw = Math.max(1, window.innerWidth || document.documentElement?.clientWidth || 1280);
+    const vh = Math.max(1, window.innerHeight || document.documentElement?.clientHeight || 720);
+    const sx = Number.isFinite(Number(x)) ? Number(x) : Math.round(vw * 0.5);
+    const sy = Number.isFinite(Number(y)) ? Number(y) : Math.round(vh * 0.5);
+    const pad = 8;
+    const tx = 16;
+    // 先复位坐标再显影量测，彻底杜绝上次靠边位置触发的 shrink-wrap 错位
+    t.style.left = '0px';
+    t.style.top = '0px';
     t.innerHTML = html;
     t.classList.remove('hidden');
-    const tx = 16;
-    const w = t.offsetWidth || 280;
-    const h = t.offsetHeight || 96;
-    const minX = 8 - tx;
-    const maxX = Math.max(minX, window.innerWidth - w - 8 - tx);
-    const clampedX = Math.max(minX, Math.min(maxX, x));
-    const minY = Math.min(window.innerHeight - 8, h + 12);
-    const clampedY = Math.max(minY, Math.min(window.innerHeight - 8, y));
-    t.style.left = clampedX + 'px';
-    t.style.top = clampedY + 'px';
+    const measured = t.getBoundingClientRect();
+    const w = measured.width || t.offsetWidth || 280;
+    const h = measured.height || t.offsetHeight || 96;
+    let leftPx = sx;
+    if (leftPx + tx + w > vw - pad) {
+      leftPx = sx - tx - w - tx;
+    }
+    const minX = pad - tx;
+    const maxX = Math.max(minX, vw - w - pad - tx);
+    leftPx = Math.max(minX, Math.min(maxX, leftPx));
+    let topPx = sy;
+    if (topPx - h < pad) {
+      topPx = sy + h + 16;
+    }
+    const minY = Math.min(vh - pad, h + pad);
+    const maxY = Math.max(minY, vh - pad);
+    topPx = Math.max(minY, Math.min(maxY, topPx));
+    t.style.left = `${Math.round(leftPx)}px`;
+    t.style.top = `${Math.round(topPx)}px`;
+    // 二次渲染盒实测精校：确保 4 角 × 多分辨率 × 90%/100%/110% 缩放均严格 0px 越界
+    const r = t.getBoundingClientRect();
+    let dx = 0, dy = 0;
+    if (r.right > vw - pad) dx = (vw - pad) - r.right;
+    if (r.left + dx < pad) dx += pad - (r.left + dx);
+    if (r.bottom > vh - pad) dy = (vh - pad) - r.bottom;
+    if (r.top + dy < pad) dy += pad - (r.top + dy);
+    if (Math.abs(dx) >= 0.5) t.style.left = `${Math.round(leftPx + dx)}px`;
+    if (Math.abs(dy) >= 0.5) t.style.top = `${Math.round(topPx + dy)}px`;
   }
   hideTooltip() { $('tooltip')?.classList.add('hidden'); }
 
@@ -5488,10 +5519,10 @@ export class UI {
         const rangedNoRetal = !!(UNITS[duelAtt]?.shots);
         const rev = calcDuel(duelDef, Math.max(1, duelNd - Math.floor((fwd.killsMin + fwd.killsMax) / 2)), duelAtt, duelNa, 0);
         const retalHtml = wiped
-          ? `<span style="color:#4ade80;font-weight:700">${en ? '✔ Guaranteed Wipe · No Retaliation!' : '✔ 稳定一击团灭 · 免受反击！'}</span>`
+          ? `<span class="cdx-duel-safe" style="color:#4ade80;font-weight:700">${en ? '✔ Guaranteed Wipe · No Retaliation!' : '✔ 稳定一击团灭 · 免受反击！'}</span>`
           : rangedNoRetal
-            ? `<span style="color:#86efac">${en ? '🏹 Ranged Volley · No Melee Retaliation' : '🏹 远程齐射 · 不触发敌方近战反击'}</span>`
-            : `<span style="color:#fca5a5">${en ? `Est. Retaliation: <b>${rev.min} ~ ${rev.max}</b> DMG (${rev.killsMin}~${rev.killsMax} lost)` : `残存反击预估：<b>${rev.min} ~ ${rev.max}</b> 伤（折损 ${rev.killsMin}~${rev.killsMax} 名）`}</span>`;
+            ? `<span class="cdx-duel-safe" style="color:#86efac">${en ? '🏹 Ranged Volley · No Melee Retaliation' : '🏹 远程齐射 · 不触发敌方近战反击'}</span>`
+            : `<span class="cdx-duel-warn" style="color:#fca5a5">${en ? `Est. Retaliation: <b>${rev.min} ~ ${rev.max}</b> DMG (${rev.killsMin}~${rev.killsMax} lost)` : `残存反击预估：<b>${rev.min} ~ ${rev.max}</b> 伤（折损 ${rev.killsMin}~${rev.killsMax} 名）`}</span>`;
         const heroAtkOpts = [0, 3, 6, 10].map(v => `<option value="${v}" ${duelHeroAtk === v ? 'selected' : ''}>${en ? `Hero ATK +${v}` : `英雄攻+${v}`}</option>`).join('');
         const duelNotesDisp = fwd.notes.map(n => {
           if (!en) return n;
@@ -5512,7 +5543,7 @@ export class UI {
               </div>
             </div>
             <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--text-hi)">
-              <span>${en ? `Est. First-Strike DMG: <b style="color:#fde047">${fwd.min} ~ ${fwd.max}</b> (Est. Kills <b style="color:#4ade80">${fwd.killsMin}~${fwd.killsMax}</b>)` : `先手预估伤害：<b style="color:#fde047">${fwd.min} ~ ${fwd.max}</b>（预计击杀 <b style="color:#4ade80">${fwd.killsMin}~${fwd.killsMax}</b> 名）`}${duelNotesDisp.length ? ` <small style="color:#93c5fd">[${duelNotesDisp.join(' · ')}]</small>` : ''}</span>
+              <span>${en ? `Est. First-Strike DMG: <b style="color:#fde047">${fwd.min} ~ ${fwd.max}</b> (Est. Kills <b class="cdx-duel-kills" style="color:#4ade80">${fwd.killsMin}~${fwd.killsMax}</b>)` : `先手预估伤害：<b style="color:#fde047">${fwd.min} ~ ${fwd.max}</b>（预计击杀 <b class="cdx-duel-kills" style="color:#4ade80">${fwd.killsMin}~${fwd.killsMax}</b> 名）`}${duelNotesDisp.length ? ` <small style="color:#93c5fd">[${duelNotesDisp.join(' · ')}]</small>` : ''}</span>
               ${retalHtml}
             </div>
           </div>`;
@@ -5873,13 +5904,13 @@ export class UI {
              <span style="color:var(--gold);font-size:12px">${en ? 'Completion ' : '全成就达成率 '}<b>${pct}%</b></span>
            </div>
            <div style="height:5px;background:rgba(255,255,255,.1);border-radius:3px;overflow:hidden">
-             <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#f59e0b,#fde047,#4ade80)"></div>
+             <div class="ach-prog-fill" style="height:100%;width:${pct}%;background:linear-gradient(90deg,#f59e0b,#fde047,#4ade80)"></div>
            </div>
          </div>
          <div class="stat-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:8px">
            <div class="stat-box"><span>${i18nT('ach.stat.wins', '战役通关 / 最快')}</span><b>${prof.stats.wins}${en ? '' : '次'} / ${prof.stats.bestDay ? (en ? `D${prof.stats.bestDay}` : prof.stats.bestDay + '天') : '—'}</b></div>
            <div class="stat-box"><span>${i18nT('ach.stat.camp', '三部曲剧情')}</span><b style="color:#fde047">${campCleared}/3 ${en ? 'Ch.' : '章'}</b></div>
-           <div class="stat-box"><span>${i18nT('ach.stat.arena', '试炼塔纪录')}</span><b style="color:#4ade80">${arenaRec.bestWave ? (en ? `Wave ${arenaRec.bestWave}` : `第 ${arenaRec.bestWave} 层`) : (en ? 'Unclimbed' : '未登塔')}</b></div>
+           <div class="stat-box"><span>${i18nT('ach.stat.arena', '试炼塔纪录')}</span><b class="ach-arena-val" style="color:#4ade80">${arenaRec.bestWave ? (en ? `Wave ${arenaRec.bestWave}` : `第 ${arenaRec.bestWave} 层`) : (en ? 'Unclimbed' : '未登塔')}</b></div>
            <div class="stat-box"><span>${i18nT('ach.stat.combat', '总击杀 / 施法')}</span><b>${prof.stats.totalKills} / ${prof.stats.spellsCast}</b></div>
          </div>
          ${catStripHtml}

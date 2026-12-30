@@ -1706,7 +1706,7 @@ function returnToTitleScreen() {
   state.arena = null;
   state.skirmish = null;
   preBattleSnapshot = null;
-  togglePhotoMode(false);
+  togglePhotoMode(false, { silent: true });
   world.setDimensionDoorMode?.(false);
   ui.hideDimensionDoorBar();
   ui.hideWeekBanner?.();
@@ -2112,6 +2112,7 @@ function loadFromSlot(slot) {
   const data = readSave(SLOT_PREFIX + slot);
   if (!data || validateSave(data)) { ui.toast(en ? 'Save slot data is invalid or corrupted' : '槽位存档无效或已损坏', 'warn'); return false; }
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) {}
+  togglePhotoMode(false, { silent: true });
   stopCastleMusic();
   ui.closeModal();
   world.dispose();
@@ -2717,6 +2718,7 @@ function openWorldMapModal(opts = {}) {
 }
 
 function enterMap() {
+  togglePhotoMode(false, { silent: true });
   world.setShowcaseMode(false);
   if (minimap) { minimap.dispose?.(); minimap = null; }
   const mmWrap = document.getElementById('minimap');
@@ -2783,6 +2785,7 @@ function guideStep() {
 
 function startNewGame(opts = null) {
   if (battle) { battle.dispose(); battle = null; }
+  togglePhotoMode(false, { silent: true });
   state.arena = null;
   state.skirmish = null;
   preBattleSnapshot = null;
@@ -2917,6 +2920,7 @@ function syncWeekEventWorldTint() {
 }
 function continueGame() {
   if (battle) { battle.dispose(); battle = null; }
+  togglePhotoMode(false, { silent: true });
   state.arena = null;
   state.skirmish = null;
   preBattleSnapshot = null;
@@ -3231,7 +3235,7 @@ function maybeSpawnEnemy() {
 function startArenaRun(classId = 'paladin', opts = null) {
   if (battle) { battle.dispose(); battle = null; }
   state.skirmish = null;
-  togglePhotoMode(false);
+  togglePhotoMode(false, { silent: true });
   world.setDimensionDoorMode?.(false);
   ui.hideDimensionDoorBar();
   if (opts && opts.resume && opts.resume.hero) {
@@ -3361,6 +3365,7 @@ function launchArenaWave() {
 
 function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
   if (battle) { battle.dispose(); battle = null; }
+  togglePhotoMode(false, { silent: true });
   stopBattleMusic();
   const ar = state.arena;
   if (!ar || !ar.active) return;
@@ -3444,7 +3449,7 @@ function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
 function startSkirmishBattle(cfg = {}) {
   if (battle) { battle.dispose(); battle = null; }
   state.arena = null;
-  togglePhotoMode(false);
+  togglePhotoMode(false, { silent: true });
   world.setDimensionDoorMode?.(false);
   ui.hideDimensionDoorBar();
   const preset = SKIRMISH_PRESETS.find(p => p.id === cfg.presetId) || SKIRMISH_PRESETS[0];
@@ -3542,6 +3547,7 @@ function startSkirmishBattle(cfg = {}) {
 
 function onSkirmishEnd(win, surviving, kills, report, cfg) {
   if (battle) { battle.dispose(); battle = null; }
+  togglePhotoMode(false, { silent: true });
   stopBattleMusic();
   playUiSfx(win === true ? 'royal_victory' : 'defeat');
   if (win === true) unlockAchievement('skirmish_victor');
@@ -3570,6 +3576,7 @@ let preBattleSnapshot = null;
 
 function startBattle(encounterObj) {
   if (battle) { battle.dispose(); battle = null; }
+  togglePhotoMode(false, { silent: true });
   world?.setDimensionDoorMode?.(false);
   ui.hideDimensionDoorBar();
   ui.closeModal();
@@ -3723,6 +3730,7 @@ function offerSkillChoices() {
 
 function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 0, report = null) {
   if (!battle || battle._disposed) return;
+  togglePhotoMode(false, { silent: true });
   stopBattleMusic();
   renderer.domElement.style.cursor = 'default';
   flashSceneFade();
@@ -4280,7 +4288,8 @@ document.getElementById('btn-day-phase')?.addEventListener('click', () => {
 
 let photoMode = false;
 let _photoIdleTimer = null;
-function togglePhotoMode(force = null) {
+function togglePhotoMode(force = null, opts = {}) {
+  const silent = !!opts?.silent;
   const prev = photoMode;
   if (state.mode !== 'map' && state.mode !== 'battle') {
     photoMode = false;
@@ -4312,8 +4321,7 @@ function togglePhotoMode(force = null) {
     ui.hideTooltip();
     world?.setHoverTile?.(null);
     world?.hidePath?.();
-    ui.hideTooltip();
-  } else if (state.mode === 'battle' && battle) {
+  } else if (state.mode === 'battle' && battle && !battle.over && !battle._disposed) {
     const showTac = !battle.activeSpell && battle.round === 1 && !battle.anyActionTaken && !battle.over && !battle.autoBattle && !battle.busy && battle.active?.side === 0;
     ui.setTacticsRibbonVisible(showTac, !!battle.tacticsSelected);
     ui.setAutoBattleIndicator(!!battle.autoBattle && !battle.over);
@@ -4321,7 +4329,7 @@ function togglePhotoMode(force = null) {
   } else if (state.mode === 'map') {
     syncDimensionDoorBar();
   }
-  if (photoMode !== prev && (state.mode === 'map' || state.mode === 'battle')) {
+  if (photoMode !== prev && !silent && (state.mode === 'map' || state.mode === 'battle')) {
     if (force === null) sfx('select');
     ui.toast(
       photoMode
@@ -4925,6 +4933,7 @@ document.addEventListener('keydown', e => {
   if (e.code === 'F1') {
     e.preventDefault();
     ui.hideTooltip();
+    if (photoMode) togglePhotoMode(false, { silent: true });
     armEndTurnKeyGuard(360);
     if (ui.isModalOpen()) {
       if (typeof ui._modalOnEsc !== 'function') ui.closeModal();
@@ -5134,7 +5143,7 @@ document.addEventListener('keydown', e => {
   }
   if (e.code === 'KeyP' && (state.mode === 'map' || state.mode === 'battle')) {
     e.preventDefault();
-    togglePhotoMode();
+    if (!e.repeat) togglePhotoMode();
     return;
   }
   if (e.repeat) {
@@ -5492,7 +5501,7 @@ loop();
 
 // ---------- 调试句柄 ----------
 window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => minimap, startBattle, startArenaRun, startSkirmishBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
-  castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, armyPower,
+  castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, isPhotoMode: () => photoMode, armyPower,
   setLang: (l) => {
     const r = setLang(l);
     syncAllLanguageUI();
@@ -5513,7 +5522,7 @@ window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => m
   // 联调/回归用
   validateSave, revertArtifact, loadRecords, bestRecord,
   saveToSlot: (slot) => saveGame(SLOT_PREFIX + slot), loadFromSlot, listSaveSlots, exportSaveJson, importSaveJson,
-  returnToTitleScreen, startNewGame,
+  returnToTitleScreen, startNewGame, continueGame, enterMap,
   isBootDone: () => bootDone, whenBootReady: () => bootPromise };
 
 // ---------- 启动：预加载 glTF → 构建世界 ----------
