@@ -176,7 +176,28 @@ h1, .cg-title, .load-title, .modal-title { font-family: "Ma Shan Zheng", "Noto S
   background: rgba(255,215,107,.85); transform: translateX(-50%);
 }
 body.cb-mode .bp-track { background: linear-gradient(90deg, #c2410c, #f97316); }
+body.cb-mode .bp-fill-ally { background: linear-gradient(90deg, #0072B2, #56B4E9); }
+body.cb-mode .bp-ally { color: #7dd3fc; }
 body.cb-mode .bp-enemy { color: #fdba74; }
+body.cb-mode #mp-fill { background: linear-gradient(90deg, #0072B2, #56B4E9, #bae6fd); }
+body.cb-mode .scb-warn { color: #ffedd5; background: rgba(194,65,12,.68); border-color: #fb923c; }
+body.cb-mode .scb-safe { color: #e0f2fe; background: rgba(0,114,178,.52); border-color: #56B4E9; }
+.wm-exp-rank { color: #86efac; }
+.wm-exp-fill { height: 100%; background: linear-gradient(90deg, #34d399, #ffd76b); }
+body.cb-mode .wm-exp-rank { color: #7dd3fc; }
+body.cb-mode .wm-exp-fill { background: linear-gradient(90deg, #56B4E9, #F0E442); }
+body.cb-mode .qt-region { color: #7dd3fc !important; }
+body.cb-mode .btn-active {
+  border-color: #56B4E9 !important;
+  background: linear-gradient(180deg, rgba(0, 114, 178, .72), rgba(12, 42, 74, .88)) !important;
+  color: #e0f2fe !important;
+  box-shadow: 0 0 10px rgba(86, 180, 233, .42) !important;
+}
+body.cb-mode .btn-danger {
+  border-color: #D55E00;
+  color: #ffedd5;
+  background: linear-gradient(180deg, rgba(154, 52, 18, .68), rgba(67, 20, 7, .84));
+}
 .tb-left { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .tb-day { font-size: 15px; color: var(--gold); font-weight: 700; letter-spacing: 1.5px; white-space: nowrap; }
 .week-badge {
@@ -4995,8 +5016,14 @@ html[data-ui-scale="0.9"] #modal-box { max-width: calc(95vw / 0.9); }
   .tavern-hero-foot { flex-wrap: wrap; gap: 6px; }
   .arena-contracts-grid { grid-template-columns: 1fr; }
   .arena-hero-banner { flex-wrap: wrap; justify-content: center; text-align: center; }
+  html[data-ui-scale="0.9"] #topbar,
+  html[data-ui-scale="0.9"] #battlebar,
+  html[data-ui-scale="0.9"] #herobar,
+  html[data-ui-scale="0.9"] #quest-tracker,
   html[data-ui-scale="1.1"] #topbar,
-  html[data-ui-scale="1.1"] #battlebar { zoom: 1 !important; }
+  html[data-ui-scale="1.1"] #battlebar,
+  html[data-ui-scale="1.1"] #herobar,
+  html[data-ui-scale="1.1"] #quest-tracker { zoom: 1 !important; }
   html[data-ui-scale="1.1"] #modal-box { max-width: calc(95vw / 1.1); padding: 12px 10px; }
   .start-shell { max-width: 100%; width: 100%; box-sizing: border-box; }
   .start-footer-btns { gap: 5px; }
@@ -5072,8 +5099,14 @@ html[data-ui-scale="0.9"] #modal-box { max-width: calc(95vw / 0.9); }
   #wm-canvas { max-height: min(220px, 55vh) !important; width: auto !important; max-width: 100%; }
   #spell-menu { top: 50%; max-height: 84vh; width: min(560px, 94vw); padding: 9px 11px; box-sizing: border-box; }
   .spell-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-ui-scale="0.9"] #topbar,
+  html[data-ui-scale="0.9"] #battlebar,
+  html[data-ui-scale="0.9"] #herobar,
+  html[data-ui-scale="0.9"] #quest-tracker,
   html[data-ui-scale="1.1"] #topbar,
-  html[data-ui-scale="1.1"] #battlebar { zoom: 1 !important; }
+  html[data-ui-scale="1.1"] #battlebar,
+  html[data-ui-scale="1.1"] #herobar,
+  html[data-ui-scale="1.1"] #quest-tracker { zoom: 1 !important; }
   html[data-ui-scale="1.1"] #modal-box { max-width: calc(95vw / 1.1); max-height: calc(92vh / 1.1); }
   #start-screen { align-items: flex-start; padding: 8px 12px 16px; }
   .start-hero-header h1 { font-size: 28px; letter-spacing: 4px; }

@@ -3,9 +3,19 @@
 
 let ctxRef = null;
 let mutedFlag = false;
-let masterVol = Number(localStorage.getItem('homm_vol_master') ?? 0.85);
-let bgmVol    = Number(localStorage.getItem('homm_vol_bgm') ?? 0.7);
-let sfxVol    = Number(localStorage.getItem('homm_vol_sfx') ?? 0.85);
+function readSafeVol(key, def) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null || raw === '') return def;
+    const n = Number(raw);
+    return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : def;
+  } catch (e) {
+    return def;
+  }
+}
+let masterVol = readSafeVol('homm_vol_master', 0.85);
+let bgmVol    = readSafeVol('homm_vol_bgm', 0.7);
+let sfxVol    = readSafeVol('homm_vol_sfx', 0.85);
 
 let battleTimer = null;
 let battleGain = null;
@@ -82,9 +92,18 @@ export function getVolumes() {
   return { master: masterVol, bgm: bgmVol, sfx: sfxVol };
 }
 export function setVolumes({ master, bgm, sfx } = {}) {
-  if (typeof master === 'number') { masterVol = Math.max(0, Math.min(1, master)); localStorage.setItem('homm_vol_master', String(masterVol)); }
-  if (typeof bgm === 'number')    { bgmVol = Math.max(0, Math.min(1, bgm));       localStorage.setItem('homm_vol_bgm', String(bgmVol)); }
-  if (typeof sfx === 'number')    { sfxVol = Math.max(0, Math.min(1, sfx));       localStorage.setItem('homm_vol_sfx', String(sfxVol)); }
+  if (typeof master === 'number' && Number.isFinite(master)) {
+    masterVol = Math.max(0, Math.min(1, master));
+    try { localStorage.setItem('homm_vol_master', String(masterVol)); } catch (e) {}
+  }
+  if (typeof bgm === 'number' && Number.isFinite(bgm)) {
+    bgmVol = Math.max(0, Math.min(1, bgm));
+    try { localStorage.setItem('homm_vol_bgm', String(bgmVol)); } catch (e) {}
+  }
+  if (typeof sfx === 'number' && Number.isFinite(sfx)) {
+    sfxVol = Math.max(0, Math.min(1, sfx));
+    try { localStorage.setItem('homm_vol_sfx', String(sfxVol)); } catch (e) {}
+  }
   if (battleGain && ctxRef) {
     battleGain.gain.setTargetAtTime(0.22 * masterVol * bgmVol, ctxRef.currentTime, 0.08);
   }
@@ -205,6 +224,16 @@ export function getAudioSafetyStats() {
     totalVoicesCleaned,
     voiceCapDrops,
     acState: ctxRef?.state || 'none',
+    volumes: { master: masterVol, bgm: bgmVol, sfx: sfxVol },
+    muted: !!mutedFlag,
+    bgmTracks: {
+      battle: !!battleTimer,
+      castle: !!castleTimer,
+      mapMusic: !!mapMusicTimer,
+      mapAmbience: !!ambientSrc,
+      mapMusicDucked: !!mapMusicDucked,
+      concurrentActive: (battleTimer ? 1 : 0) + (castleTimer ? 1 : 0) + ((mapMusicTimer && !mapMusicDucked) ? 1 : 0),
+    },
   };
 }
 
@@ -374,6 +403,8 @@ function battleBrass(ac, dest, t, freq, dur = 0.95, vol = 0.085, pan = 0.14) {
 /** 启动动态中世纪战斗鼓乐（D小调交响定音鼓 + 失谐弦乐合奏 + 英雄圆号；首领/攻城自动开启史诗低音铜管与双定音鼓强化） */
 export function startBattleMusic(isBossOrSiege = false) {
   stopBattleMusic();
+  stopCastleMusic();
+  stopMapAmbience();
   if (mutedFlag) return;
   let ac = null;
   try { ac = ensureAC(); } catch (e) { return; }
@@ -514,6 +545,7 @@ function castlePad(ac, dest, t, freq, dur = 2.6, vol = 0.09) {
 }
 
 export function startCastleMusic() {
+  stopBattleMusic();
   stopCastleMusic();
   if (mutedFlag) return;
   const ac = ensureAC();
@@ -604,6 +636,7 @@ function pastoralFlute(ac, dest, t, freq, dur = 0.85, vol = 0.16, pan = -0.18) {
 
 /** 启动大地图奇幻探索伴奏（D Dorian / G Major 长笛 + 立体声竖琴 + 柔和弦乐垫音，随昼夜自然变化） */
 export function startMapMusic() {
+  stopBattleMusic();
   stopMapMusic();
   if (mutedFlag) return;
   const ac = ensureAC();

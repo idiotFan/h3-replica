@@ -372,7 +372,9 @@ export class UI {
       const renderMuts = (refocusId = null) => {
         mp.innerHTML = Object.values(MUTATORS).map(m => {
           const on = this.selectedMutators.has(m.id);
-          return `<button type="button" class="mut-pill ${on ? 'active' : ''}" data-mut="${m.id}" aria-pressed="${on ? 'true' : 'false'}" title="${i18nT('mutdesc.' + m.id, m.desc)}">${i18nT('mut.' + m.id, m.name)}</button>`;
+          const mNm = i18nT('mut.' + m.id, m.name);
+          const mDesc = i18nT('mutdesc.' + m.id, m.desc);
+          return `<button type="button" class="mut-pill ${on ? 'active' : ''}" data-mut="${m.id}" aria-pressed="${on ? 'true' : 'false'}" title="${mDesc}" aria-label="${mNm} — ${mDesc}">${mNm}</button>`;
         }).join('');
         mp.querySelectorAll('[data-mut]').forEach(el => {
           el.onclick = () => {
@@ -881,6 +883,10 @@ export class UI {
       this.syncBattleToggleAria({ log: false, camPreset: 0, threat: false, auto: false, speed: 1 });
     }
     if (mode !== 'battle') {
+      if (this._blScrollRaf) { cancelAnimationFrame(this._blScrollRaf); this._blScrollRaf = 0; }
+      clearTimeout(this._quoteTimer);
+      this._quoteTimer = null;
+      $('battle-quote')?.remove();
       this.setTacticsRibbonVisible(false);
       this.setAutoBattleIndicator(false);
       this.hideSpellCastBar();
@@ -890,6 +896,10 @@ export class UI {
       this.hideTooltip();
     }
     if (mode !== 'map') {
+      this.hideDimensionDoorBar?.();
+      this.hideRegionDiscovery?.();
+      this.hideWeekBanner?.();
+      this.setEnemyTurnBanner(false);
       const cDot = ($('btn-castle-quick') || $('btn-castle'))?.querySelector('.btn-dot');
       if (cDot) cDot.classList.add('hidden');
     }
@@ -947,6 +957,7 @@ export class UI {
         <div class="ach-desc">${achievementDesc(def.id, def.desc)}</div>
       </div>`;
     this.els.achToasts.appendChild(d);
+    while (this.els.achToasts.children.length > 3) this.els.achToasts.firstChild.remove();
     setTimeout(() => d.remove(), 4800);
   }
   setHint(text) { this.els.battleHint.textContent = text; }
@@ -1420,8 +1431,15 @@ export class UI {
       <div class="wb-desc">${weekEventDesc(weekEvent)}</div>`;
     document.body.appendChild(d);
     this._weekBannerFadeTimer = setTimeout(() => d.classList.add('wb-out'), 3300);
-    this._weekBannerRmTimer = setTimeout(() => d.remove(), 3900);
+    this._weekBannerRmTimer = setTimeout(() => { d.remove(); this._weekBannerFadeTimer = null; this._weekBannerRmTimer = null; }, 3900);
     return d;
+  }
+  hideWeekBanner() {
+    clearTimeout(this._weekBannerFadeTimer);
+    clearTimeout(this._weekBannerRmTimer);
+    this._weekBannerFadeTimer = null;
+    this._weekBannerRmTimer = null;
+    $('week-banner')?.remove();
   }
 
   /** 军团合并去重并按阶位与战力降序一键整编（严格保证非空军团不变式） */
@@ -2493,8 +2511,10 @@ export class UI {
       this._modalReturnFocusEl = (act && act !== document.body && act !== document.documentElement && !this.els.modal.contains(act)) ? act : null;
     }
     this.hideTooltip();
+    this.stopConfetti();
     this.clearStackHoverPreview();
     this.hideRegionDiscovery();
+    this.hideWeekBanner();
     this.els.modalBox.setAttribute('role', 'dialog');
     this.els.modalBox.setAttribute('aria-modal', 'true');
     this.els.modalBox.innerHTML = html;
@@ -3550,7 +3570,8 @@ export class UI {
   }
 
   // ---------- 英雄详细档案面板（属性/专长/宝物套装/编队调整/英雄换兵） ----------
-  openHeroSheet(state, onChange, { onSwitchHero, onTransferArmy, onCourierArtifact, onUnequipArtifact, onEquipFromStash } = {}) {
+  openHeroSheet(state, onChange, helpers = {}) {
+    const { onSwitchHero, onTransferArmy, onCourierArtifact, onUnequipArtifact, onEquipFromStash } = helpers || {};
     const render = () => {
       const h = state.hero;
       const cls = HERO_CLASSES[h.classId];
@@ -6328,37 +6349,38 @@ export class UI {
       if (world.type[x][y] !== 'water') { totalLand++; if (isExp(x, y)) expLand++; }
     }
     const expPct = totalLand ? Math.round((expLand / totalLand) * 100) : 100;
-    const en = getLang() === 'en';
-    const waypoints = [];
-    if (world.castlePos) waypoints.push({ label: en ? '🏰 Royal Castle' : '🏰 王国城堡', x: world.castlePos.x, y: world.castlePos.y });
-    if (world.hero) waypoints.push({ label: en ? '⚔ Active Hero' : '⚔ 当前英雄', x: world.hero.x, y: world.hero.y });
-    for (const o of objs) {
-      if (!isExp(o.x, o.y)) continue;
-      if (o.kind === 'enemyCastle') waypoints.push({ label: en ? '🏴 Enemy Castle' : `🏴 ${o.data.name || '敌方城堡'}`, x: o.x, y: o.y });
-      else if (o.kind === 'monster' && o.data.boss) waypoints.push({ label: en ? '🐉 Dragon Lair' : '🐉 黑龙巢穴', x: o.x, y: o.y });
-      else if (o.kind === 'landmark' && o.data.landmark === 'grail_site') waypoints.push({ label: en ? '🏆 Grail Site' : '🏆 传说圣杯', x: o.x, y: o.y });
-      else if (o.kind === 'landmark' && o.data.landmark === 'dragon_utopia' && !o.data.cleared) waypoints.push({ label: en ? '🔥 Dragon Utopia' : '🔥 龙之圣殿', x: o.x, y: o.y });
-      else if (o.kind === 'landmark' && o.data.landmark === 'library') waypoints.push({ label: en ? '📖 Library' : '📖 启蒙图书馆', x: o.x, y: o.y });
-      else if (o.kind === 'landmark' && o.data.landmark === 'seer_hut' && !o.data.claimed) waypoints.push({ label: en ? '🔮 Seer Shrine' : '🔮 先知神龛', x: o.x, y: o.y });
-      else if (o.kind === 'landmark' && o.data.landmark === 'vault' && !o.data.cleared) waypoints.push({ label: en ? '💎 Lost Vault' : '💎 失落宝库', x: o.x, y: o.y });
-    }
-    let bmIdx = 1;
-    for (const bk of (world.bookmarks || [])) {
-      const [bx, by] = bk.split(',').map(Number);
-      if (Number.isFinite(bx) && Number.isFinite(by)) {
-        waypoints.push({ label: en ? `📌 Pin #${bmIdx++} (${bx},${by})` : `📌 书签#${bmIdx++} (${bx},${by})`, x: bx, y: by });
-      }
-    }
-
     const grailSiteObj = objs.find(o => o.kind === 'landmark' && o.data.landmark === 'grail_site');
     const grailCoord = (!state.grailFound && (world.grailPos || grailSiteObj))
       ? { x: (world.grailPos?.x ?? grailSiteObj.x), y: (world.grailPos?.y ?? grailSiteObj.y) }
       : null;
-    if (grailCoord) {
-      const dupIdx = waypoints.findIndex(w => w.x === grailCoord.x && w.y === grailCoord.y);
-      if (dupIdx >= 0) waypoints.splice(dupIdx, 1);
-      waypoints.unshift({ x: grailCoord.x, y: grailCoord.y, label: en ? '✦ Grail Site' : '✦ 圣杯圣地' });
-    }
+    const buildWaypoints = (isEn) => {
+      const wps = [];
+      if (world.castlePos) wps.push({ label: isEn ? '🏰 Royal Castle' : '🏰 王国城堡', x: world.castlePos.x, y: world.castlePos.y });
+      if (world.hero) wps.push({ label: isEn ? '⚔ Active Hero' : '⚔ 当前英雄', x: world.hero.x, y: world.hero.y });
+      for (const o of objs) {
+        if (!isExp(o.x, o.y)) continue;
+        if (o.kind === 'enemyCastle') wps.push({ label: isEn ? '🏴 Enemy Castle' : `🏴 ${o.data.name || '敌方城堡'}`, x: o.x, y: o.y });
+        else if (o.kind === 'monster' && o.data.boss) wps.push({ label: isEn ? '🐉 Dragon Lair' : '🐉 黑龙巢穴', x: o.x, y: o.y });
+        else if (o.kind === 'landmark' && o.data.landmark === 'grail_site') wps.push({ label: isEn ? '🏆 Grail Site' : '🏆 传说圣杯', x: o.x, y: o.y });
+        else if (o.kind === 'landmark' && o.data.landmark === 'dragon_utopia' && !o.data.cleared) wps.push({ label: isEn ? '🔥 Dragon Utopia' : '🔥 龙之圣殿', x: o.x, y: o.y });
+        else if (o.kind === 'landmark' && o.data.landmark === 'library') wps.push({ label: isEn ? '📖 Library' : '📖 启蒙图书馆', x: o.x, y: o.y });
+        else if (o.kind === 'landmark' && o.data.landmark === 'seer_hut' && !o.data.claimed) wps.push({ label: isEn ? '🔮 Seer Shrine' : '🔮 先知神龛', x: o.x, y: o.y });
+        else if (o.kind === 'landmark' && o.data.landmark === 'vault' && !o.data.cleared) wps.push({ label: isEn ? '💎 Lost Vault' : '💎 失落宝库', x: o.x, y: o.y });
+      }
+      let bmIdx = 1;
+      for (const bk of (world.bookmarks || [])) {
+        const [bx, by] = bk.split(',').map(Number);
+        if (Number.isFinite(bx) && Number.isFinite(by)) {
+          wps.push({ label: isEn ? `📌 Pin #${bmIdx++} (${bx},${by})` : `📌 书签#${bmIdx++} (${bx},${by})`, x: bx, y: by });
+        }
+      }
+      if (grailCoord) {
+        const dupIdx = wps.findIndex(w => w.x === grailCoord.x && w.y === grailCoord.y);
+        if (dupIdx >= 0) wps.splice(dupIdx, 1);
+        wps.unshift({ x: grailCoord.x, y: grailCoord.y, label: isEn ? '✦ Grail Site' : '✦ 圣杯圣地' });
+      }
+      return wps;
+    };
     let hoverTile = (opts?.focusGrail && grailCoord) ? { x: grailCoord.x, y: grailCoord.y } : null;
     let lastTelemetry = null;
 
@@ -6585,6 +6607,8 @@ export class UI {
           }
         }
       }
+      const isCb = typeof document !== 'undefined' && !!document.body?.classList?.contains('cb-mode');
+      cv.dataset.cbMode = isCb ? '1' : '0';
       const usedAtlas = !!(atlasRes && (filter === 'all' || typeof atlasRes.atlasFilterHighlightCount === 'number'));
       const suppressLegacyRegions = !!(atlasRes && (atlasRes.suppressLegacyRegionLabels || atlasRes.handlesRegionLabels));
       if (!usedAtlas) {
@@ -6615,16 +6639,23 @@ export class UI {
           if (filter === 'bookmark') continue;
 
           let col = '#ffe9b0', rad = 3.2;
-          if (o.kind === 'castle') { col = '#60a5fa'; rad = 5.5; }
-          else if (o.kind === 'enemyCastle') { col = '#ef4444'; rad = 5.5; }
-          else if (o.kind === 'monster') { col = o.data.boss ? '#ff2222' : '#f97316'; rad = o.data.boss ? 5.8 : 3.5; }
-          else if (o.kind === 'enemyHero') { col = '#fb7185'; rad = 4.4; }
+          if (o.kind === 'castle') { col = isCb ? '#56B4E9' : '#60a5fa'; rad = 5.5; }
+          else if (o.kind === 'enemyCastle') { col = isCb ? '#D55E00' : '#ef4444'; rad = 5.5; }
+          else if (o.kind === 'monster') { col = isCb ? (o.data.boss ? '#D55E00' : '#E69F00') : (o.data.boss ? '#ff2222' : '#f97316'); rad = o.data.boss ? 5.8 : 3.5; }
+          else if (o.kind === 'enemyHero') { col = isCb ? '#E69F00' : '#fb7185'; rad = 4.4; }
           else if (o.kind === 'mine') {
-            col = o.data.mine === 'gold' ? '#fbbf24' : (o.data.mine === 'sawmill' ? '#34d399' : '#7dd3fc');
+            col = o.data.mine === 'gold'
+              ? (isCb ? '#F0E442' : '#fbbf24')
+              : (o.data.mine === 'sawmill' ? (isCb ? '#009E73' : '#34d399') : (isCb ? '#56B4E9' : '#7dd3fc'));
             rad = 4.2;
           }
-          else if (o.kind === 'artifact') { col = '#c084fc'; rad = 4.0; }
-          else if (o.kind === 'landmark') { col = o.data.landmark === 'grail_site' ? '#fde047' : (o.data.landmark === 'obelisk' ? '#facc15' : '#34d399'); rad = o.data.landmark === 'grail_site' ? 6.0 : 4.2; }
+          else if (o.kind === 'artifact') { col = isCb ? '#CC79A7' : '#c084fc'; rad = 4.0; }
+          else if (o.kind === 'landmark') {
+            col = o.data.landmark === 'grail_site'
+              ? (isCb ? '#F0E442' : '#fde047')
+              : (o.data.landmark === 'obelisk' ? (isCb ? '#F0E442' : '#facc15') : (isCb ? '#009E73' : '#34d399'));
+            rad = o.data.landmark === 'grail_site' ? 6.0 : 4.2;
+          }
 
           c.fillStyle = col;
           c.beginPath();
@@ -6732,6 +6763,8 @@ export class UI {
     };
 
     const render = () => {
+      const en = getLang() === 'en';
+      const waypoints = buildWaypoints(en);
       const filters = [
         ['all', i18nT('wm.f.all', '全部标注'), null],
         ['mine', i18nT('wm.f.mine', '矿场'), expMines.length],
@@ -6770,8 +6803,8 @@ export class UI {
              <h3>${en ? 'Scouted World Intel' : '已探明战场情报'}</h3>
              <div class="wm-legend">
                <div class="wm-leg-row" style="flex-direction:column;align-items:stretch;gap:4px">
-                 <div style="display:flex;justify-content:space-between;font-size:11.5px"><span>🗺 ${en ? `Exploration · Realms ${(state.discoveredRegions || ['royal_heartland']).length}/5` : `大陆探索度 · 疆域 ${(state.discoveredRegions || ['royal_heartland']).length}/5`} · <small style="color:#86efac">${expRank}</small></span><b style="color:var(--gold)">${expPct}%</b></div>
-                 <div style="height:5px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden"><div style="height:100%;width:${expPct}%;background:linear-gradient(90deg,#34d399,#ffd76b)"></div></div>
+                 <div style="display:flex;justify-content:space-between;font-size:11.5px"><span>🗺 ${en ? `Exploration · Realms ${(state.discoveredRegions || ['royal_heartland']).length}/5` : `大陆探索度 · 疆域 ${(state.discoveredRegions || ['royal_heartland']).length}/5`} · <small class="wm-exp-rank">${expRank}</small></span><b style="color:var(--gold)">${expPct}%</b></div>
+                 <div style="height:5px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden"><div class="wm-exp-fill" style="width:${expPct}%"></div></div>
                </div>
                <div class="wm-leg-row"><span><i class="wm-dot is-hero" style="background:#fff;border:1px solid #2563eb"></i>${en ? 'Allied Heroes' : '我方英雄'}</span><b>${(state.heroes || [state.hero]).length}${en ? '' : ' 位'}</b></div>
                <div class="wm-leg-row"><span><i class="wm-dot is-ore" style="background:#38bdf8"></i>${en ? 'Owned / Scouted Mines' : '已占 / 未占矿场'}</span><b>${expMines.filter(m => m.data.owned).length} / ${expMines.length}</b></div>
@@ -7423,7 +7456,15 @@ export class UI {
         else this.openSettings({ ...opts, muted: m, dayLocked: dl, colorblind: cb, quality: curQ, uiScale: curSc, flashSlot: null });
       };
     });
-    this._modalRerender = () => this.openSettings({ ...opts, muted: m, dayLocked: dl, colorblind: cb, quality: curQ, uiScale: curSc, flashSlot: null });
+    this._modalRerender = () => this.openSettings({
+      ...opts,
+      muted: m,
+      dayLocked: dl,
+      colorblind: typeof document !== 'undefined' ? document.body.classList.contains('cb-mode') : cb,
+      quality: curQ,
+      uiScale: (typeof document !== 'undefined' && document.documentElement?.dataset?.uiScale) || curSc,
+      flashSlot: null,
+    });
     this.els.modalBox.querySelectorAll('[data-slot-save]').forEach(btn => {
       btn.onclick = () => {
         const sNum = Number(btn.dataset.slotSave);
@@ -8213,6 +8254,7 @@ export class UI {
     this.runConfetti();
   }
   runConfetti() {
+    this.stopConfetti();
     const cv = $('cg-canvas');
     if (!cv) return;
     const box = this.els.modalBox;
@@ -8232,7 +8274,7 @@ export class UI {
     };
     let frames = 0;
     const tick = () => {
-      if (!$('cg-canvas')) return;
+      if (!$('cg-canvas')) { this.confettiTimer = 0; return; }
       if (frames++ < 240) spawn();
       ctx.clearRect(0, 0, cv.width, cv.height);
       for (let i = parts.length - 1; i >= 0; i--) {
@@ -8246,11 +8288,20 @@ export class UI {
         ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2);
         ctx.restore();
       }
+      if (frames >= 240 && parts.length === 0) {
+        this.confettiTimer = 0;
+        return;
+      }
       this.confettiTimer = requestAnimationFrame(tick);
     };
     tick();
   }
-  stopConfetti() { if (this.confettiTimer) cancelAnimationFrame(this.confettiTimer); }
+  stopConfetti() {
+    if (this.confettiTimer) {
+      cancelAnimationFrame(this.confettiTimer);
+      this.confettiTimer = 0;
+    }
+  }
 
   // ---------- 结算画面 ----------
   showEnd(win, stats, onRestart, onContinue, onRetry = null, summary = null) {
