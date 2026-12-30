@@ -757,8 +757,8 @@ export function getTileTelemetry(world, gx, gy, { revealAll = false } = {}) {
 export class Minimap {
   constructor(world, container, onClickTile, getViewTile) {
     this.world = world;
-    // Wave 65：默认自动对齐视网膜 DPR (clamp(devicePixelRatio, 1, 2))，1x 屏零变更、2x/4K/移动高清屏自动锐化
-    const autoDpr = Math.max(1, Math.min(2, typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1));
+    // Wave 65/79：默认自动对齐视网膜 DPR (clamp(devicePixelRatio, 1, 3))，1x/1.5x/2x/3x 高分屏全档原生锐化
+    const autoDpr = Math.max(1, Math.min(3, typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1));
     this._dpr = autoDpr;
     this._dprPinned = false;
     this._autoDprReady = true;
@@ -1080,10 +1080,10 @@ export class Minimap {
     return tileToCanvasClient(this.cv, tx, ty, MAP.W, MAP.H, fracX, fracY);
   }
 
-  /** Wave 64/65：视网膜高分屏 DPR (1 / 1.5 / 2) 锐利渲染缩放接口（传入 null 恢复自动跟随 window.devicePixelRatio），保持逻辑坐标 168×168 不变 */
+  /** Wave 64/65/79：视网膜高分屏 DPR (1 / 1.5 / 2 / 3) 锐利渲染缩放接口（传入 null 恢复自动跟随 window.devicePixelRatio），保持逻辑坐标 168×168 不变 */
   setDpr(dpr = null) {
     if (this._disposed || !this.cv || !this.terrainCache) return this._dpr || 1;
-    const autoDpr = Math.max(1, Math.min(2, typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1));
+    const autoDpr = Math.max(1, Math.min(3, typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1));
     this._dprPinned = (dpr != null);
     const nextDpr = (typeof dpr === 'number' && Number.isFinite(dpr)) ? Math.max(1, Math.min(3, dpr)) : autoDpr;
     const phys = Math.round(SIZE * nextDpr);
@@ -1103,6 +1103,7 @@ export class Minimap {
 
   renderTerrain() {
     if (this._disposed || !this.terrainCache || !this.world?.type) return;
+    this._lastTerrainSig = `${this.world.scenario || ''}|${this.world.mapSeed ?? ''}|${this.world._disposeCount || 0}`;
     const c = this.terrainCache.getContext('2d');
     const dpr = this._dpr || 1;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1347,6 +1348,7 @@ export class Minimap {
 
   /** Wave 34：获取指定地块的结构化战略遥测数据（严格遵循战争迷雾规则） */
   getTileTelemetry(gx, gy, opts = {}) {
+    if (this._disposed || !this.world) return null;
     return getTileTelemetry(this.world, gx, gy, opts);
   }
 
@@ -1371,7 +1373,9 @@ export class Minimap {
     const x = Math.round(gx), y = Math.round(gz);
     if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x >= MAP.W || y >= MAP.H) return false;
     const exp = this.world.explored;
-    if (!this.world.showcaseMode && exp && !(exp[x] && exp[x][y])) return false;
+    const isOwnHero = (this.world.hero && this.world.hero.x === x && this.world.hero.y === y)
+      || !!this.world.playerHeroes?.some(h => h && h.x === x && h.y === y);
+    if (!this.world.showcaseMode && !isOwnHero && exp && !(exp[x] && exp[x][y])) return false;
     this._activePing = { x, y, color: color || '#fde047', startMs: performance.now(), durMs: 1200 };
     this.t = 1;
     this.update(0);
@@ -1385,16 +1389,21 @@ export class Minimap {
     else if (dt > 0.1) dt = 0.1;
     if (!Number.isFinite(this.t)) this.t = 1;
     if (!this._dprPinned && typeof window !== 'undefined') {
-      const liveAutoDpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+      const liveAutoDpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
       if (Math.abs(liveAutoDpr - (this._dpr || 1)) >= 0.01) {
         const phys = Math.round(SIZE * liveAutoDpr);
         this._dpr = liveAutoDpr;
         this.cv.width = phys; this.cv.height = phys;
-        if (liveAutoDpr > 1) { this.cv.style.width = `${SIZE}px`; this.cv.style.height = `${SIZE}px`; }
+        this.cv.style.width = `${SIZE}px`; this.cv.style.height = `${SIZE}px`;
         this.terrainCache.width = phys; this.terrainCache.height = phys;
         this.renderTerrain();
         this.t = 1;
       }
+    }
+    const terrainSig = `${this.world.scenario || ''}|${this.world.mapSeed ?? ''}|${this.world._disposeCount || 0}`;
+    if (this._lastTerrainSig !== terrainSig) {
+      this.renderTerrain();
+      this.t = 1;
     }
     const cbModeLive = isMinimapColorblind();
     const langLive = getLang();
@@ -2225,7 +2234,9 @@ export class Minimap {
       if (elapsed >= pg.durMs) {
         this._activePing = null;
       } else {
-        const isE = this.world.showcaseMode || !exp || !!(exp[pg.x] && exp[pg.x][pg.y]);
+        const isOwnHero = (this.world.hero && this.world.hero.x === pg.x && this.world.hero.y === pg.y)
+          || !!this.world.playerHeroes?.some(h => h && h.x === pg.x && h.y === pg.y);
+        const isE = this.world.showcaseMode || isOwnHero || !exp || !!(exp[pg.x] && exp[pg.x][pg.y]);
         if (isE) {
           this._lastPingActive = true;
           const pingCol = mapMinimapPingColor(pg.color, cbModeLive);
@@ -2382,12 +2393,23 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   const c = canvas.getContext('2d');
   if (!c) return null;
   const hasExplicitDpr = (typeof opts.dpr === 'number' && Number.isFinite(opts.dpr) && opts.dpr >= 1 && opts.dpr <= 3);
-  const autoDpr = Math.max(1, Math.min(2, typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1));
+  const autoDpr = Math.max(1, Math.min(3, typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1));
   let dpr, W, H;
   if (hasExplicitDpr) {
     dpr = opts.dpr;
-    W = (canvas.width || 480) / dpr;
-    H = (canvas.height || 480) / dpr;
+    if (opts.autoResize !== false && canvas.__atlasLogicalW && canvas.__atlasLogicalH) {
+      W = canvas.__atlasLogicalW;
+      H = canvas.__atlasLogicalH;
+      const targetPhysW = Math.round(W * dpr);
+      const targetPhysH = Math.round(H * dpr);
+      if (canvas.width !== targetPhysW || canvas.height !== targetPhysH) {
+        canvas.width = targetPhysW;
+        canvas.height = targetPhysH;
+      }
+    } else {
+      W = (canvas.width || 480) / dpr;
+      H = (canvas.height || 480) / dpr;
+    }
   } else {
     const logicalW = canvas.__atlasLogicalW || parseFloat(canvas.style?.width) || canvas.clientWidth || canvas.width || 480;
     const logicalH = canvas.__atlasLogicalH || parseFloat(canvas.style?.height) || canvas.clientHeight || canvas.height || 480;
