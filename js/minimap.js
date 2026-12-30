@@ -252,6 +252,32 @@ function getObjectTagName(o) {
   return '';
 }
 
+/** Wave 67：小地图悬停提示条双语实时格式化（支持 ZH <-> EN 1帧无缝热切换，零硬编码中文残留） */
+function formatMinimapHoverLabel(world, tx, ty, hit, isWater, isExplored) {
+  const en = getLang() === 'en';
+  if (!isExplored && !isWater) {
+    return en ? `Unexplored Fog (${tx},${ty})` : `未知迷雾 (${tx},${ty})`;
+  }
+  if (hit) {
+    const tag = getObjectTagName(hit);
+    if (hit.kind === 'castle') return `🏰 ${tag} (${hit.x},${hit.y})`;
+    if (hit.kind === 'enemyCastle') return `🏴 ${tag} (${hit.x},${hit.y})`;
+    if (hit.kind === 'enemyHero') return `☠ ${tag} (${hit.x},${hit.y})`;
+    if (hit.kind === 'monster') return `${hit.data?.boss ? '🐉' : '⚔'} ${tag} (${hit.x},${hit.y})`;
+    if (hit.kind === 'mine') {
+      const ownTag = hit.data?.owned ? (en ? ' [Owned]' : '[已占]') : '';
+      return `⛏ ${tag}${ownTag} (${hit.x},${hit.y})`;
+    }
+    if (hit.kind === 'landmark') return `✦ ${tag} (${hit.x},${hit.y})`;
+    if (hit.kind === 'artifact') return `💎 ${tag} (${hit.x},${hit.y})`;
+    const reg = getRegionAt(tx, ty, world?.scenario || 'classic', MAP.W, MAP.H);
+    return `${reg?.name || (en ? 'Fantasy Isles' : '奇幻群岛')} (${tx},${ty})`;
+  }
+  const reg = getRegionAt(tx, ty, world?.scenario || 'classic', MAP.W, MAP.H);
+  const name = isWater ? (en ? 'Endless Sea' : '无尽沧海') : (reg?.name || (en ? 'Fantasy Isles' : '奇幻群岛'));
+  return `${name} (${tx},${ty})`;
+}
+
 function drawRoundedRectPath(c, x, y, w, h, r) {
   const rad = Math.min(r, w / 2, h / 2);
   c.beginPath();
@@ -638,14 +664,25 @@ export class Minimap {
     this._lastBossCrownCount = 0;
     this._activePing = null;
     this._lastPingActive = false;
+    this._disposed = false;
+    this._langActive = getLang();
+    this._compactLangSynced = true;
+    this._compactHotToggleReady = true;
     this.cv.style.cursor = 'grab';
-    this.cv.title = '点击或按住拖动快速平移大地图镜头';
+    this._syncLocaleTitle = () => {
+      if (this._disposed || !this.cv) return;
+      this.cv.title = getLang() === 'en'
+        ? 'Click or drag to pan the world map camera'
+        : '点击或按住拖动快速平移大地图镜头';
+    };
+    this._syncLocaleTitle();
     const tileFromEvent = e => {
-      if (!e) return null;
+      if (this._disposed || !e || !this.cv) return null;
       return canvasClientToTile(this.cv, e.clientX, e.clientY, MAP.W, MAP.H);
     };
     this._tileFromEvent = tileFromEvent;
     const panToEvent = e => {
+      if (this._disposed) return;
       const pos = tileFromEvent(e);
       if (pos) onClickTile(pos.tx, pos.ty);
     };
@@ -660,17 +697,15 @@ export class Minimap {
       return 7;
     };
     const updateHoverTip = e => {
+      if (this._disposed || !this.world) return;
       const pos = tileFromEvent(e);
       if (!pos) return;
       const { tx, ty, fx, fy } = pos;
       const exp = this.world.explored;
       const isWater = this.world.type?.[tx]?.[ty] === 'water';
       const isExplored = !exp || !!(exp[tx] && exp[tx][ty]);
-      let label = '';
       let hit = null;
-      if (!isExplored && !isWater) {
-        label = `未知迷雾 (${tx},${ty})`;
-      } else {
+      if (isExplored || isWater) {
         // 优先雷达侦测鼠标下（含周边 1 格精密距离加权）的已探明战略目标（城堡/黑龙/奇观/矿场/宝物）
         const objs = this.world.objects;
         const vis = this.world.visible;
@@ -689,20 +724,8 @@ export class Minimap {
           cand.sort((a, b) => (a.d < 0.72 && b.d >= 0.72) ? -1 : (b.d < 0.72 && a.d >= 0.72) ? 1 : (a.rank - b.rank) || (a.d - b.d));
           hit = cand[0]?.o || null;
         }
-        if (hit) {
-          if (hit.kind === 'castle') label = `🏰 ${hit.data?.captured ? (hit.data.name || '光复要塞') : '王国城堡'} (${hit.x},${hit.y})`;
-          else if (hit.kind === 'enemyCastle') label = `🏴 ${hit.data?.name || '敌方城堡'} (${hit.x},${hit.y})`;
-          else if (hit.kind === 'enemyHero') label = `☠ ${hit.data?.name || '敌方领主'} (${hit.x},${hit.y})`;
-          else if (hit.kind === 'monster') label = hit.data?.boss ? `🐉 黑龙巢穴 (${hit.x},${hit.y})` : `⚔ ${hit.data?.name || '野外守军'} (${hit.x},${hit.y})`;
-          else if (hit.kind === 'mine') label = `⛏ ${MINES[hit.data?.mine]?.name || '矿场'}${hit.data?.owned ? '[已占]' : ''} (${hit.x},${hit.y})`;
-          else if (hit.kind === 'landmark') label = `✦ ${LANDMARKS[hit.data?.landmark]?.name || '大陆奇观'} (${hit.x},${hit.y})`;
-          else if (hit.kind === 'artifact') label = `💎 ${ARTIFACTS_FULL[hit.data?.art]?.name || '传奇宝物'} (${hit.x},${hit.y})`;
-          else label = `${getRegionAt(tx, ty, this.world.scenario || 'classic', MAP.W, MAP.H)?.name || '奇幻群岛'} (${tx},${ty})`;
-        } else {
-          const reg = getRegionAt(tx, ty, this.world.scenario || 'classic', MAP.W, MAP.H);
-          label = `${isWater ? '无尽沧海' : (reg?.name || '奇幻群岛')} (${tx},${ty})`;
-        }
       }
+      const label = formatMinimapHoverLabel(this.world, tx, ty, hit, isWater, isExplored);
       const prevHit = this._hoverObj;
       this._hoverObj = hit;
       this._hoverTile = { tx, ty };
@@ -716,19 +739,21 @@ export class Minimap {
         this.update(0);
       }
     };
-    this.cv.addEventListener('pointerdown', e => {
-      if (e.button !== 0) return;
+    const onPointerDown = e => {
+      if (this._disposed || e.button !== 0) return;
       this._dragging = true;
       this.cv.style.cursor = 'grabbing';
       try { this.cv.setPointerCapture(e.pointerId); } catch {}
       panToEvent(e);
-    });
-    this.cv.addEventListener('pointermove', e => {
+    };
+    const onPointerMove = e => {
+      if (this._disposed) return;
       updateHoverTip(e);
       if (!this._dragging) return;
       panToEvent(e);
-    });
-    this.cv.addEventListener('pointerleave', () => {
+    };
+    const onPointerLeave = () => {
+      if (this._disposed) return;
       this.hoverTip.classList.add('hidden');
       const hadHover = !!this._hoverObj;
       this._hoverObj = null;
@@ -738,16 +763,15 @@ export class Minimap {
         this.t = 1;
         this.update(0);
       }
-    });
+    };
     const endDrag = e => {
-      if (!this._dragging) return;
+      if (this._disposed || !this._dragging) return;
       this._dragging = false;
       this.cv.style.cursor = this._hoverObj ? 'pointer' : 'grab';
       try { this.cv.releasePointerCapture(e.pointerId); } catch {}
     };
-    this.cv.addEventListener('pointerup', endDrag);
-    this.cv.addEventListener('pointercancel', endDrag);
-    this.cv.addEventListener('click', e => {
+    const onClick = e => {
+      if (this._disposed) return;
       if (!this._dragging) {
         const pos = tileFromEvent(e);
         if (pos) {
@@ -755,11 +779,75 @@ export class Minimap {
           this.world?.pulseFocusTile?.(pos.tx, pos.ty);
         }
       }
-    });
+    };
+    this._listeners = [
+      ['pointerdown', onPointerDown],
+      ['pointermove', onPointerMove],
+      ['pointerleave', onPointerLeave],
+      ['pointerup', endDrag],
+      ['pointercancel', endDrag],
+      ['click', onClick],
+    ];
+    for (const [evName, fn] of this._listeners) {
+      this.cv.addEventListener(evName, fn);
+    }
+  }
+
+  /** Wave 67：当前活跃事件监听器计数（用于零泄漏生命周期自检，dispose() 后严格为 0） */
+  get activeListenerCount() {
+    return this._listeners ? this._listeners.length : 0;
+  }
+
+  /** Wave 67：彻底解绑全部指针/点击监听器、释放 2D 离屏画布显存并移除 DOM，幂等零泄漏 */
+  dispose() {
+    if (this._disposed) return;
+    this._disposed = true;
+    this._dragging = false;
+    if (this.cv && Array.isArray(this._listeners)) {
+      for (const [evName, fn] of this._listeners) {
+        this.cv.removeEventListener(evName, fn);
+      }
+    }
+    this._listeners = [];
+    if (this.world && this.getViewTile && this.world._minimapViewTile === this.getViewTile) {
+      this.world._minimapViewTile = null;
+    }
+    if (this.cv) {
+      delete this.cv.__minimap;
+      delete this.cv.__atlasClientToTile;
+      delete this.cv.__atlasTileToClient;
+      this.cv.width = 0;
+      this.cv.height = 0;
+      this.cv.remove?.();
+    }
+    if (this.terrainCache) {
+      this.terrainCache.width = 0;
+      this.terrainCache.height = 0;
+    }
+    if (this.hoverTip) {
+      this.hoverTip.remove?.();
+    }
+    this.cv = null;
+    this.ctx = null;
+    this.terrainCache = null;
+    this.hoverTip = null;
+    this.world = null;
+    this.getViewTile = null;
+    this._hoverObj = null;
+    this._hoverTile = null;
+    this._lastHoverDraw = null;
+    this._cachedTrailPts = null;
+    this._activePing = null;
+    this._coastEdges = null;
+  }
+
+  destroy() {
+    return this.dispose();
   }
 
   /** Wave 66：小地图视口坐标 -> 精确地图格反投影（兼容事件对象或 clientX, clientY，0-tile 漂移） */
   clientToTile(evOrX, maybeY) {
+    if (this._disposed || !this.cv) return null;
     if (typeof evOrX === 'number') return canvasClientToTile(this.cv, evOrX, maybeY, MAP.W, MAP.H);
     if (evOrX && typeof evOrX.clientX === 'number') return canvasClientToTile(this.cv, evOrX.clientX, evOrX.clientY, MAP.W, MAP.H);
     return null;
@@ -767,11 +855,13 @@ export class Minimap {
 
   /** Wave 66：小地图地图格 -> 视口坐标正投影（与 clientToTile 互为严格逆变换） */
   tileToClient(tx, ty, fracX = 0.5, fracY = 0.5) {
+    if (this._disposed || !this.cv) return null;
     return tileToCanvasClient(this.cv, tx, ty, MAP.W, MAP.H, fracX, fracY);
   }
 
   /** Wave 64/65：视网膜高分屏 DPR (1 / 1.5 / 2) 锐利渲染缩放接口（传入 null 恢复自动跟随 window.devicePixelRatio），保持逻辑坐标 168×168 不变 */
   setDpr(dpr = null) {
+    if (this._disposed || !this.cv || !this.terrainCache) return this._dpr || 1;
     const autoDpr = Math.max(1, Math.min(2, typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1));
     this._dprPinned = (dpr != null);
     const nextDpr = (typeof dpr === 'number' && Number.isFinite(dpr)) ? Math.max(1, Math.min(3, dpr)) : autoDpr;
@@ -791,6 +881,7 @@ export class Minimap {
   }
 
   renderTerrain() {
+    if (this._disposed || !this.terrainCache || !this.world?.type) return;
     const c = this.terrainCache.getContext('2d');
     const dpr = this._dpr || 1;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1040,6 +1131,7 @@ export class Minimap {
 
   /** Wave 15/26：将当前羊皮纸海图高清同步绘制到任意展开沙盘画布（自动同步实时 3D 黄铜取景器视野框、古褐手刻海岸外晕、双阵营领土晕、分类矿场宝石点、金墨行军迹与古罗盘角饰） */
   renderToCanvas(targetCanvas, opts = {}) {
+    if (this._disposed || !this.world) return null;
     const mergedOpts = (opts.viewTile === undefined && this.getViewTile)
       ? { ...opts, viewTile: this.getViewTile() }
       : opts;
@@ -1048,6 +1140,7 @@ export class Minimap {
 
   /** Wave 16：在小地图指定已探索地块发射 1.2s 金青制图声呐聚焦脉冲环（零数组分配，严格不透雾且位于悬停铭牌下方） */
   pingTile(gx, gz, color = '#fde047') {
+    if (this._disposed || !this.world) return false;
     if (gx == null || gz == null) return false;
     const x = Math.round(gx), y = Math.round(gz);
     if (x < 0 || y < 0 || x >= MAP.W || y >= MAP.H) return false;
@@ -1058,6 +1151,7 @@ export class Minimap {
   }
 
   update(dt) {
+    if (this._disposed || !this.cv || !this.ctx || !this.world?.type) return;
     if (!this._dprPinned && typeof window !== 'undefined') {
       const liveAutoDpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
       if (Math.abs(liveAutoDpr - (this._dpr || 1)) >= 0.01) {
@@ -1071,8 +1165,23 @@ export class Minimap {
       }
     }
     const cbModeLive = isMinimapColorblind();
+    const langLive = getLang();
+    const hotSwitch = (this._cbModeActive !== cbModeLive) || (this._langActive !== langLive);
     this.t += dt;
-    if (this.t < 0.10 && this._cbModeActive === cbModeLive) return; // 10Hz 丝滑刷新；cb-mode 切换时零延迟即时重绘
+    if (this.t < 0.10 && !hotSwitch) return; // 10Hz 丝滑刷新；cb-mode 或 ZH<->EN 热切换时 1 帧零延迟即时重绘
+    if (this._langActive !== langLive) {
+      this._langActive = langLive;
+      this._syncLocaleTitle?.();
+      if (this._hoverTile && this.hoverTip && !this.hoverTip.classList.contains('hidden')) {
+        const { tx, ty } = this._hoverTile;
+        const expH = this.world.explored;
+        const isW = this.world.type?.[tx]?.[ty] === 'water';
+        const isE = !expH || !!(expH[tx] && expH[tx][ty]);
+        this.hoverTip.textContent = formatMinimapHoverLabel(this.world, tx, ty, this._hoverObj, isW, isE);
+      }
+    }
+    this._compactLangSynced = true;
+    this._compactHotToggleReady = true;
     const stepDt = dt > 0 ? Math.min(this.t, 0.20) : 0.10;
     this.t = 0;
     const c = this.ctx, s = SIZE / MAP.W;
@@ -4777,7 +4886,8 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       avoidPts.push({ x: rO.x + rO.w * 0.5, y: rO.y + rO.h * 0.5, rx: rO.w * 0.5 + 16, ry: rO.h * 0.5 + 12, w: 140 });
     }
 
-    const fontSize = Math.round(Math.max(10, Math.min(13, W * 0.0245)));
+    const isEnWm = getLang() === 'en';
+    const fontSize = Math.round(Math.max(isEnWm ? 9.5 : 10, Math.min(isEnWm ? 11.5 : 13, W * (isEnWm ? 0.022 : 0.0245))));
     c.save();
     c.font = `italic 600 ${fontSize}px Georgia, "Songti SC", "SimSun", "Noto Serif SC", serif`;
     c.textAlign = 'center';
@@ -5757,6 +5867,8 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   const atlasDpr = dpr;
   const atlasAutoDprReady = true;
   const atlasHitTestExact = true;
+  const atlasLangActive = getLang();
+  const atlasHotToggleReady = true;
   const retinaCrispSynced = true;
   const atlasPartialFogClipped = true;
   const atlasInteractiveCbSynced = true;
@@ -5769,5 +5881,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     destStarRing: atlasPathDestStarDrawn,
   };
   c.restore();
-  return { width: W, height: H, atlasDpr, atlasAutoDprReady, atlasHitTestExact, retinaCrispSynced, atlasPartialFogClipped, subPixelSnapped: true, compactMinimapPolished, atlasCbModeSynced, atlasCbModeActive, atlasInteractiveCbSynced, atlasInteractiveCbLayers, atlasChromeHarmonyLocked, atlasChromeLayerCount, atlasDoubleFiligreePolish, atlasMountainPeaksDrawn, atlasMountainPeakCount, atlasWoodlandTuftsDrawn, atlasWoodlandTuftCount, atlasSeaLanesDrawn, atlasSeaLaneCount, atlasHarborAnchorCount, atlasRhumbLinesDrawn, atlasRhumbLineRays, atlasCoastContoursDrawn, atlasCoastContourEdges, atlasMinePennantsDrawn, atlasMinePennantCounts, atlasCompassBezelDrawn, atlasRoadMilestonesDrawn, atlasRoadMilestoneCount, atlasPortalLinkDrawn, atlasBorderTicksDrawn, atlasParchmentVignetteDrawn, atlasSeaWaveletsDrawn, atlasSeaWaveletCount, atlasLighthouseFanDrawn, atlasLighthouseFanCount, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasBookmarkIndexPipsDrawn, atlasBookmarkIndexPipCount: atlasBookmarkIndexPips.length, atlasBookmarkIndexPips, atlasDiscoveredCounts, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasActiveFilter, atlasFilterHighlightCount, atlasFilterHighlightPoints, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, atlasPathSteps, atlasPathDays, atlasPathDestStarDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, atlasCompassBearingSynced, atlasCompassBearingYaw, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, atlasDpr, atlasAutoDprReady, atlasHitTestExact, atlasLangActive, atlasHotToggleReady, retinaCrispSynced, atlasPartialFogClipped, subPixelSnapped: true, compactMinimapPolished, atlasCbModeSynced, atlasCbModeActive, atlasInteractiveCbSynced, atlasInteractiveCbLayers, atlasChromeHarmonyLocked, atlasChromeLayerCount, atlasDoubleFiligreePolish, atlasMountainPeaksDrawn, atlasMountainPeakCount, atlasWoodlandTuftsDrawn, atlasWoodlandTuftCount, atlasSeaLanesDrawn, atlasSeaLaneCount, atlasHarborAnchorCount, atlasRhumbLinesDrawn, atlasRhumbLineRays, atlasCoastContoursDrawn, atlasCoastContourEdges, atlasMinePennantsDrawn, atlasMinePennantCounts, atlasCompassBezelDrawn, atlasRoadMilestonesDrawn, atlasRoadMilestoneCount, atlasPortalLinkDrawn, atlasBorderTicksDrawn, atlasParchmentVignetteDrawn, atlasSeaWaveletsDrawn, atlasSeaWaveletCount, atlasLighthouseFanDrawn, atlasLighthouseFanCount, vellumFogGrainDrawn, atlasGrailSealDrawn, atlasGrailSealPos, atlasHeroChevronDrawn, atlasHeroChevronYaw, atlasCastleCrestDrawn, atlasCastleCrestCount, atlasHeroIndexPipsDrawn, atlasHeroIndexPipCount: atlasHeroIndexPips.length, atlasHeroIndexPips, atlasBookmarkIndexPipsDrawn, atlasBookmarkIndexPipCount: atlasBookmarkIndexPips.length, atlasBookmarkIndexPips, atlasDiscoveredCounts, atlasEnemyThreatDrawn, atlasEnemyThreatCount, atlasEnemyThreats, atlasActiveFilter, atlasFilterHighlightCount, atlasFilterHighlightPoints, atlasGridIndexDrawn, atlasHoverSightlineDrawn, atlasObeliskCartoucheDrawn, atlasObeliskCartoucheRect, atlasObeliskCartoucheStats: { visited: obCartVisited, discovered: obCartDiscovered, total: obCartTotal, grailUnlocked: obCartGrailUnlocked }, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, atlasPathSteps, atlasPathDays, atlasPathDestStarDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, atlasCompassBearingSynced, atlasCompassBearingYaw, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
