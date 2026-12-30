@@ -13,13 +13,13 @@ import { getRegionAt } from './regions.js';
 // 日夜循环（秒/周期）与关键帧（明朗白昼 / 琥珀玫金晚霞黄昏 / 清辉银靛星夜，严保陆地与主城通透明晰）
 const DAY_LEN = 240;
 const SKY_KEYS = [
-  { t: 0.0,  top: 0x081230, hor: 0x1e3870, sunI: 0.48, hemiI: 0.55, fog: 0x152954, sunC: 0xd0e6ff, hemiSky: 0x7eaaf2, hemiGnd: 0x263854, rimC: 0xb6d8ff, rimI: 0.62, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0xb8daf8, surfA: 0.90, glow: 0.26 },
-  { t: 0.22, top: 0x4676c4, hor: 0xf7be8e, sunI: 1.16, hemiI: 0.80, fog: 0xdab290, sunC: 0xffd096, hemiSky: 0xfde2c8, hemiGnd: 0x4d4a3a, rimC: 0xb9c8ff, rimI: 0.50, star: 0,    cloud: 0.80, cloudC: 0xffd8b4, shadowC: 0x3b2c4e, shadowOpMul: 0.65, snowC: 0xffe4d6, snowEm: 0xffad85, snowEmI: 0.14, flurryC: 0xffdec4, surfC: 0xffe0be, surfA: 0.98, glow: 0.84 },
+  { t: 0.0,  top: 0x081230, hor: 0x1e3870, sunI: 0.68, hemiI: 0.92, fog: 0x152954, sunC: 0xd0e6ff, hemiSky: 0x9ac2ff, hemiGnd: 0x5c769c, rimC: 0xb6d8ff, rimI: 0.84, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0xb8daf8, surfA: 0.90, glow: 0.26 },
+  { t: 0.22, top: 0x4676c4, hor: 0xf7be8e, sunI: 1.18, hemiI: 0.88, fog: 0xdab290, sunC: 0xffd096, hemiSky: 0xfde2c8, hemiGnd: 0x5c5848, rimC: 0xb9c8ff, rimI: 0.56, star: 0,    cloud: 0.80, cloudC: 0xffd8b4, shadowC: 0x3b2c4e, shadowOpMul: 0.65, snowC: 0xffe4d6, snowEm: 0xffad85, snowEmI: 0.14, flurryC: 0xffdec4, surfC: 0xffe0be, surfA: 0.98, glow: 0.84 },
   { t: 0.35, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.96, cloudC: 0xfffcf2, shadowC: 0x1a345a, shadowOpMul: 1.00, snowC: 0xe2ecf6, snowEm: 0x000000, snowEmI: 0.00, flurryC: 0xffffff, surfC: 0xe8fbfc, surfA: 1.00, glow: 0.45 },
   { t: 0.68, top: 0x2c78d4, hor: 0xaad8f5, sunI: 1.58, hemiI: 1.16, fog: 0x8cc2eb, sunC: 0xfff5de, hemiSky: 0xcfe8ff, hemiGnd: 0x526b4e, rimC: 0x9ecaff, rimI: 0.48, star: 0,    cloud: 0.96, cloudC: 0xfffcf2, shadowC: 0x1a345a, shadowOpMul: 1.00, snowC: 0xe2ecf6, snowEm: 0x000000, snowEmI: 0.00, flurryC: 0xffffff, surfC: 0xe8fbfc, surfA: 1.00, glow: 0.45 },
-  { t: 0.80, top: 0x3b2c6e, hor: 0xf99964, sunI: 1.30, hemiI: 0.88, fog: 0xdc9982, sunC: 0xffaa58, hemiSky: 0xd6bcf4, hemiGnd: 0x58485a, rimC: 0xffc2be, rimI: 0.68, star: 0.18, cloud: 0.84, cloudC: 0xffad7c, shadowC: 0x4b2b52, shadowOpMul: 0.56, snowC: 0xffd4c8, snowEm: 0xff8e6c, snowEmI: 0.25, flurryC: 0xffc6b2, surfC: 0xffc89a, surfA: 1.06, glow: 1.06 },
-  { t: 0.92, top: 0x081230, hor: 0x1e3870, sunI: 0.48, hemiI: 0.55, fog: 0x152954, sunC: 0xd0e6ff, hemiSky: 0x7eaaf2, hemiGnd: 0x263854, rimC: 0xb6d8ff, rimI: 0.62, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0xb8daf8, surfA: 0.90, glow: 0.26 },
-  { t: 1.0,  top: 0x081230, hor: 0x1e3870, sunI: 0.48, hemiI: 0.55, fog: 0x152954, sunC: 0xd0e6ff, hemiSky: 0x7eaaf2, hemiGnd: 0x263854, rimC: 0xb6d8ff, rimI: 0.62, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0xb8daf8, surfA: 0.90, glow: 0.26 },
+  { t: 0.80, top: 0x3b2c6e, hor: 0xf99964, sunI: 1.36, hemiI: 1.14, fog: 0xdc9982, sunC: 0xffba70, hemiSky: 0xe6d2fa, hemiGnd: 0x847286, rimC: 0xffd0cc, rimI: 0.86, star: 0.18, cloud: 0.84, cloudC: 0xffad7c, shadowC: 0x624468, shadowOpMul: 0.36, snowC: 0xffd4c8, snowEm: 0xff8e6c, snowEmI: 0.25, flurryC: 0xffc6b2, surfC: 0xffc89a, surfA: 1.06, glow: 1.06 },
+  { t: 0.92, top: 0x081230, hor: 0x1e3870, sunI: 0.68, hemiI: 0.92, fog: 0x152954, sunC: 0xd0e6ff, hemiSky: 0x9ac2ff, hemiGnd: 0x5c769c, rimC: 0xb6d8ff, rimI: 0.84, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0xb8daf8, surfA: 0.90, glow: 0.26 },
+  { t: 1.0,  top: 0x081230, hor: 0x1e3870, sunI: 0.68, hemiI: 0.92, fog: 0x152954, sunC: 0xd0e6ff, hemiSky: 0x9ac2ff, hemiGnd: 0x5c769c, rimC: 0xb6d8ff, rimI: 0.84, star: 1,    cloud: 0.24, cloudC: 0x86a4d8, shadowC: 0x162244, shadowOpMul: 0.00, snowC: 0xc6e0fc, snowEm: 0x6498de, snowEmI: 0.18, flurryC: 0xabd4ff, surfC: 0xb8daf8, surfA: 0.90, glow: 0.26 },
 ];
 
 const { W: MW, H: MH, TILE } = MAP;
@@ -1041,6 +1041,61 @@ function makeCrossroadsMossGeo() {
   return mergeStaticGeos(parts);
 }
 
+// ---------- Wave 69 皇家驿道/城堡与石桥引道雕石里程灯碑组合几何（严格 minY = 0 贴地、低 DrawCall、零额外贴图） ----------
+function makeApproachMilestonePillarGeo() {
+  const parts = [];
+  // 八角斜倒石 plinth 底座（底面精准落于 y = 0.000）
+  const plinth = new THREE.CylinderGeometry(0.19, 0.23, 0.14, 8);
+  plinth.translate(0, 0.07, 0);
+  parts.push(plinth);
+  // 渐收雕刻石碑身
+  const shaft = new THREE.CylinderGeometry(0.115, 0.155, 0.56, 8);
+  shaft.translate(0, 0.42, 0);
+  parts.push(shaft);
+  // 檐口承台
+  const cornice = new THREE.CylinderGeometry(0.165, 0.135, 0.08, 8);
+  cornice.translate(0, 0.74, 0);
+  parts.push(cornice);
+  // 四角锻铁灯笼柱框架
+  for (const [px, pz] of [[-0.082, -0.082], [0.082, -0.082], [-0.082, 0.082], [0.082, 0.082]]) {
+    const post = new THREE.BoxGeometry(0.022, 0.15, 0.022);
+    post.translate(px, 0.855, pz);
+    parts.push(post);
+  }
+  // 尖顶石檐灯帽
+  const cap = new THREE.ConeGeometry(0.175, 0.14, 8);
+  cap.translate(0, 0.99, 0);
+  parts.push(cap);
+  const merged = mergeStaticGeos(parts);
+  merged.computeBoundingBox();
+  if (merged.boundingBox && Math.abs(merged.boundingBox.min.y) > 1e-6) {
+    merged.translate(0, -merged.boundingBox.min.y, 0);
+    merged.computeBoundingBox();
+  }
+  return merged;
+}
+
+function makeApproachMilestoneTrimGeo() {
+  const parts = [];
+  const band = new THREE.CylinderGeometry(0.142, 0.148, 0.055, 8);
+  band.translate(0, 0.48, 0);
+  parts.push(band);
+  const collar = new THREE.CylinderGeometry(0.158, 0.158, 0.032, 8);
+  collar.translate(0, 0.785, 0);
+  parts.push(collar);
+  const finial = new THREE.OctahedronGeometry(0.038, 0);
+  finial.translate(0, 1.075, 0);
+  parts.push(finial);
+  return mergeStaticGeos(parts);
+}
+
+function makeApproachMilestoneLanternGeo() {
+  const glass = new THREE.OctahedronGeometry(0.084, 0);
+  glass.scale(0.92, 1.06, 0.92);
+  glass.translate(0, 0.855, 0);
+  return glass;
+}
+
 // ---------- Wave 18 码头干岸货箱酒桶群 & 海岸防波礁岩簇组合几何辅助（零临时显存残留） ----------
 function makePierApronCratesGeo() {
   // 紧邻木栈道岸边干地的补给木箱、斜靠垫木与双橡木酒桶（local x=+0.56, z=-0.16 稳落干爽岸坡）
@@ -1391,6 +1446,9 @@ export class WorldMap {
     this._bridgeLanternMesh = null;
     this._bridgeLanternMat = null;
     this._bridgeLanternSync = null;
+    this._milestoneHaloMesh = null;
+    this._milestoneHaloMat = null;
+    this._approachMilestones = null;
     this._snowGlintMesh = null;
     this._snowGlintMat = null;
     this._snowGlintSync = null;
@@ -1740,6 +1798,7 @@ export class WorldMap {
     this.buildRegionalWaystones();
     this.buildCrossroadsMilestones();
     this.buildCrossroadsSignposts();
+    this.buildApproachMilestoneMarkers();
     this.buildWildernessCairnsAndCampfires();
     this.buildBiomeStoryProps();
     this.buildSmokeWisps();
@@ -1763,8 +1822,8 @@ export class WorldMap {
     // 夜间城堡暖金灯火点光源（新局与读档均生效，日间强度为 0 零消耗，入夜点亮城门与庭院）
     if (this.castlePos) {
       const cwL = this.tileWorld(this.castlePos.x, this.castlePos.y);
-      this.castleNightLight = new THREE.PointLight(0xffb454, 0, 15, 1.5);
-      this.castleNightLight.position.set(cwL.x, cwL.y + 3.2, cwL.z + 1.0);
+      this.castleNightLight = new THREE.PointLight(0xffb454, 0, 19, 1.35);
+      this.castleNightLight.position.set(cwL.x, cwL.y + 2.4, cwL.z + 1.8);
       this.scene.add(this.castleNightLight);
     }
     // Wave 50：副城与敌方要塞（含双王争霸双敌堡）同步慢呼吸炉火点光源（严格受 explored 迷雾门控，白昼与未探索严格归零，+0/+0 GPU）
@@ -1972,11 +2031,13 @@ export class WorldMap {
       this.hemi.color.copy(cA).lerp(cB, k);
       cA.set(a.hemiGnd); cB.set(b.hemiGnd);
       this.hemi.groundColor.copy(cA).lerp(cB, k);
-      // Wave 50：焦土远征火山生态暖灰地反光微提，彻底消除玄武岩/城堡背光暗部死黑
+      // Wave 50/69：焦土远征火山生态暖灰地反光微提（含黄昏/午夜玄武岩柔光补足，彻底消除城堡/玄武岩背光暗部死黑，确保 12-Matrix darkPct <= 0.05%）
       if (isAshenBiome) {
-        this._cTmp.setHex(0x6e5c50);
-        this.hemi.groundColor.lerp(this._cTmp, 0.34);
-        this.hemi.intensity *= 1.08;
+        const starBoost = a.star + (b.star - a.star) * k;
+        const duskLift = (t > 0.70 && t < 0.90) ? Math.sin(((t - 0.70) / 0.20) * Math.PI) : 0;
+        this._cTmp.setHex(starBoost > 0.4 ? 0x867468 : 0x826f62);
+        this.hemi.groundColor.lerp(this._cTmp, clamp(0.42 + starBoost * 0.16 + duskLift * 0.16, 0, 0.72));
+        this.hemi.intensity *= (1.14 + starBoost * 0.16 + duskLift * 0.18);
       }
     }
     // 太阳/月亮位置（白昼高空日照 -> 黄昏低斜暖金侧前光 -> 入夜前侧高位清辉月光，配合 -Z 轮廓背光 rimLight，杜绝黄昏/夜间主城正面背光发黑）
@@ -2145,9 +2206,10 @@ export class WorldMap {
       this._waterReflMat.uniforms.uDuskGlow.value = duskGlow;
       this._waterReflMesh.visible = duskGlow > 0.03;
     }
-    // Wave 13/27：白昼/黄昏流云地影强度（正午 1.0 清朗、黄昏 0.58 紫金柔化、入夜严格归零零暗斑）
+    // Wave 13/27/69：白昼/黄昏流云地影强度（正午 1.0 清朗、黄昏紫金柔化、焦土火山薄霭柔影防玄武岩暗部死黑、入夜严格归零零暗斑）
     const shMul = (a.shadowOpMul ?? 1) + ((b.shadowOpMul ?? 1) - (a.shadowOpMul ?? 1)) * k;
-    this._sunShadowStrength = clamp(shMul * (starK > 0.85 ? 0 : 1), 0, 1);
+    const ashenShadowSoften = isAshenBiome ? ((t > 0.68 && t < 0.92) ? 0.35 : 0.72) : 1.0;
+    this._sunShadowStrength = clamp(shMul * ashenShadowSoften * (starK > 0.85 ? 0 : 1), 0, 1);
     if (!this._cloudPalette) this._cloudPalette = { cloudOp: 0, cloudHex: 0, shadowHex: 0, shadowStrength: 0 };
     this._cloudPalette.cloudOp = +cloudOp.toFixed(3);
     this._cloudPalette.cloudHex = cloudCol.getHex();
@@ -2212,6 +2274,18 @@ export class WorldMap {
       } else {
         const spFlick = 0.93 + Math.sin(this.time * 5.8 + 1.1) * 0.05 + Math.sin(this.time * 10.3) * 0.02;
         this._signpostHaloMat.opacity = showSpHalo ? clamp(duskGlow * (0.48 + nightWarmK * 0.12) * spFlick, 0, 0.62) : 0;
+      }
+    }
+    // Wave 69：同步皇家驿道/城堡与石桥引道雕石里程灯碑黄昏/午夜暖琥珀灯晕（正午严守隐藏零过绘，入暮与深夜柔和摇曳，100% _veg +0/+0 GPU）
+    if (this._milestoneHaloMat?.uniforms?.uOpacity && this._milestoneHaloMesh) {
+      const showMsH = duskGlow > 0.04;
+      const msOp = showMsH ? clamp(duskGlow * (0.60 + nightWarmK * 0.24), 0, 0.88) : 0;
+      this._milestoneHaloMesh.visible = showMsH;
+      this._milestoneHaloMat.uniforms.uOpacity.value = msOp;
+      if (this._approachMilestones) {
+        this._approachMilestones.haloActive = showMsH;
+        this._approachMilestones.haloOpacity = +msOp.toFixed(3);
+        this._approachMilestones.phase = nightWarmK > 0.6 ? 'night' : (showMsH ? 'dusk' : 'noon');
       }
     }
     // Wave 22/49：同步港湾航道浮标黄昏/夜航暖琥珀光晕基态（60 FPS 逐标呼吸与航灯辉度由 update() 细化驱动，白昼零过绘）
@@ -2473,8 +2547,8 @@ export class WorldMap {
       const slowWave = 0.5 + 0.36 * Math.sin(this.time * 0.62) + 0.14 * Math.sin(this.time * 1.18 + 0.8);
       this._castleHearthBreath = duskGlow > 0.04 ? +(duskGlow * slowWave).toFixed(3) : 0;
       if (duskGlow > 0.08) {
-        this.castleNightLight.intensity = duskGlow * (2.25 + nightWarmK * 0.58 + slowWave * 0.68);
-        cA.setHex(0xffa844); cB.setHex(0xffd27a);
+        this.castleNightLight.intensity = duskGlow * (2.65 + nightWarmK * 0.65 + slowWave * 0.68);
+        cA.setHex(0xffb252); cB.setHex(0xffd888);
         this.castleNightLight.color.copy(cA).lerp(cB, slowWave);
       } else {
         this.castleNightLight.intensity = 0;
@@ -3006,9 +3080,9 @@ export class WorldMap {
     // 按剧本生态定制浅滩碧绿 → 近海蔚蓝 → 深海藏青水色梯度，提升波光与水深层次感
     const scBiome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
     if (scBiome === 'ashen') {
-      this.oceanMat.uniforms.uShallowCol.value.setHex(0x4b8088);
-      this.oceanMat.uniforms.uMidCol.value.setHex(0x1f425e);
-      this.oceanMat.uniforms.uDeepCol.value.setHex(0x0c1b30);
+      this.oceanMat.uniforms.uShallowCol.value.setHex(0x62969e);
+      this.oceanMat.uniforms.uMidCol.value.setHex(0x426e8c);
+      this.oceanMat.uniforms.uDeepCol.value.setHex(0x2e4e6e);
     } else if (scBiome === 'highland') {
       this.oceanMat.uniforms.uShallowCol.value.setHex(0x56c2d6);
       this.oceanMat.uniforms.uMidCol.value.setHex(0x1c629c);
@@ -3994,6 +4068,18 @@ export class WorldMap {
     if (!this._signpostLanternGeo) {
       this._signpostLanternGeo = makeCrossroadSignpostLanternGeo();
       this._signpostLanternGeo.userData.shared = true;
+    }
+    if (!this._approachPillarGeo) {
+      this._approachPillarGeo = makeApproachMilestonePillarGeo();
+      this._approachPillarGeo.userData.shared = true;
+    }
+    if (!this._approachTrimGeo) {
+      this._approachTrimGeo = makeApproachMilestoneTrimGeo();
+      this._approachTrimGeo.userData.shared = true;
+    }
+    if (!this._approachLanternGeo) {
+      this._approachLanternGeo = makeApproachMilestoneLanternGeo();
+      this._approachLanternGeo.userData.shared = true;
     }
     if (!this._buoyWoodGeo) {
       this._buoyWoodGeo = makeChannelBuoyWoodGeo();
@@ -9730,6 +9816,270 @@ export class WorldMap {
     this._crossroadSignposts = chosen;
   }
 
+  /** Wave 69：独立确定性种子 (_reseedPhase('milestones')) 驱动的皇家大道/城堡与石桥引道雕石里程灯碑（偏离可行走中心 ±0.44 格、严格 minY=0 贴地、4 剧本生态配色、黄昏/午夜暖琥珀微辉、100% 注册进 _veg 严守 depthTest/waterMax=0 与零显存泄漏） */
+  buildApproachMilestoneMarkers() {
+    this._veg = this._veg || [];
+    this._milestoneHaloMesh = null;
+    this._milestoneHaloMat = null;
+    this._approachMilestones = { count: 0, biome: 'emerald', markers: [], minGeoY: 0, haloActive: false, haloOpacity: 0, phase: 'noon' };
+    if (!this.pathTiles || !this.pathTiles.size) return;
+    if (!this._approachPillarGeo || !this._approachTrimGeo || !this._approachLanternGeo || !this._sparkleDiscGeo) {
+      this._prewarmSharedEffectGeos();
+    }
+
+    this._reseedPhase('milestones');
+    try {
+      const card4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      const occupied = new Set([
+        ...(this._frontierWaystones || []).map(w => key(w.x, w.y)),
+        ...(this._crossroadsMilestones || []).map(m => key(m.x, m.y)),
+        ...(this._crossroadSignposts || []).map(s => key(s.x, s.y)),
+      ]);
+      const causewaySet = this._causewayTileSet || new Set();
+
+      const castleCands = [];
+      const bridgeCands = [];
+      const highwayCands = [];
+      const sortedRoads = [...this.pathTiles].sort();
+
+      for (const pk of sortedRoads) {
+        if (occupied.has(pk) || this.objects.has(pk) || causewaySet.has(pk)) continue;
+        const [rx, ry] = pk.split(',').map(Number);
+        if (!this.inBounds(rx, ry) || this.type[rx][ry] !== 'grass') continue;
+        if (this.startPos && Math.hypot(rx - this.startPos.x, ry - this.startPos.y) < 1.35) continue;
+        if (this.castlePos && Math.hypot(rx - this.castlePos.x, ry - this.castlePos.y) < 1.55) continue;
+        if (this.enemyCastlePos && Math.hypot(rx - this.enemyCastlePos.x, ry - this.enemyCastlePos.y) < 1.55) continue;
+        if (this.bossPos && Math.hypot(rx - this.bossPos.x, ry - this.bossPos.y) < 2.2) continue;
+
+        let touchesWater = false;
+        let adjCauseway = false;
+        let roadNbrs = 0;
+        const openShoulders = [];
+        for (const [dx, dy] of card4) {
+          const nx = rx + dx, ny = ry + dy;
+          const nt = this.type?.[nx]?.[ny];
+          if (!nt || nt === 'water') { touchesWater = true; break; }
+          const nk = key(nx, ny);
+          if (causewaySet.has(nk)) adjCauseway = true;
+          if (this.pathTiles.has(nk)) {
+            roadNbrs++;
+          } else if (nt === 'grass' && !this.objects.has(nk)) {
+            openShoulders.push([dx, dy]);
+          }
+        }
+        if (touchesWater || !openShoulders.length || roadNbrs < 1) continue;
+
+        const chosenDir = openShoulders[Math.floor(this._pRand() * openShoulders.length)];
+        const dPlayerCastle = this.castlePos ? Math.hypot(rx - this.castlePos.x, ry - this.castlePos.y) : 99;
+        const dEnemyCastle = this.enemyCastlePos ? Math.hypot(rx - this.enemyCastlePos.x, ry - this.enemyCastlePos.y) : 99;
+        const cand = { x: rx, y: ry, dx: chosenDir[0], dy: chosenDir[1], kind: 'highway', dC: Math.min(dPlayerCastle, dEnemyCastle) };
+
+        if (dPlayerCastle <= 4.8 || dEnemyCastle <= 4.6) {
+          cand.kind = 'castle_approach';
+          castleCands.push(cand);
+        } else if (adjCauseway) {
+          cand.kind = 'bridge_approach';
+          bridgeCands.push(cand);
+        } else {
+          highwayCands.push(cand);
+        }
+      }
+
+      castleCands.sort((a, b) => a.dC - b.dC || (a.x - b.x) || (a.y - b.y));
+      bridgeCands.sort((a, b) => a.dC - b.dC || (a.x - b.x) || (a.y - b.y));
+      highwayCands.sort((a, b) => ((a.x * 37 + a.y * 19) % 23) - ((b.x * 37 + b.y * 19) % 23) || (a.x - b.x) || (a.y - b.y));
+
+      const chosen = [];
+      const addFrom = (arr, minSep, maxAdd) => {
+        let added = 0;
+        for (const c of arr) {
+          if (chosen.length >= 16 || added >= maxAdd) break;
+          if (chosen.every(p => Math.hypot(p.x - c.x, p.y - c.y) >= minSep)) {
+            chosen.push(c);
+            added++;
+          }
+        }
+      };
+      addFrom(castleCands, 2.3, 6);
+      addFrom(bridgeCands, 2.6, 5);
+      addFrom(highwayCands, 4.2, 8);
+      if (chosen.length < 6) addFrom(highwayCands, 2.8, 6);
+      if (!chosen.length) return;
+
+      const nM = chosen.length;
+      const scKey = this.scenario || 'classic';
+      const biome = (SCENARIOS[scKey] || SCENARIOS.classic).biome || 'emerald';
+      const isAshen = biome === 'ashen';
+      const isHighland = biome === 'highland';
+      const isSkirmish = scKey === 'skirmish';
+
+      const stoneBaseHex = isAshen ? 0x6b5f63 : (isHighland ? 0x96a3b1 : (isSkirmish ? 0xae9f82 : 0xa69d8c));
+      const trimHex = isAshen ? 0x9c5534 : (isHighland ? 0x6f8298 : (isSkirmish ? 0xb88934 : 0x8d6e3f));
+      const lanternHex = isAshen ? 0xff9248 : (isHighland ? 0xffcf70 : 0xffbe50);
+      const lanternEmHex = isAshen ? 0xff6a24 : 0xff9d2e;
+
+      const stoneMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.04, envMapIntensity: 0.32 });
+      const trimMat = new THREE.MeshStandardMaterial({ color: trimHex, roughness: 0.56, metalness: 0.36, envMapIntensity: 0.42 });
+      const lanternMat = new THREE.MeshStandardMaterial({
+        color: lanternHex,
+        emissive: lanternEmHex,
+        emissiveIntensity: 0.45,
+        roughness: 0.32,
+        metalness: 0.05,
+        envMapIntensity: 0.35,
+      });
+      this.lampMats.push(lanternMat);
+
+      const haloMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthTest: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+        uniforms: {
+          uTime: { value: this.time || 0 },
+          uOpacity: { value: 0 },
+          uColor: { value: new THREE.Color(isAshen ? 0xff9442 : 0xffb94a) },
+        },
+        vertexShader: /* glsl */`
+          uniform float uTime;
+          varying vec2 vUv;
+          varying float vAlive;
+          varying float vFlick;
+          void main() {
+            vUv = uv;
+            #ifdef USE_INSTANCING
+              float sc = length(instanceMatrix[0].xyz);
+              vAlive = step(0.001, sc);
+              vec3 wc = instanceMatrix[3].xyz;
+              float ph = fract(sin(dot(wc.xz, vec2(67.31, 113.19))) * 43758.5453) * 6.28318;
+              vFlick = 0.88 + 0.08 * sin(uTime * 3.8 + ph) + 0.04 * sin(uTime * 7.5 - ph * 1.3);
+              vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+              vec3 camUp    = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+              float bSc = sc * (0.95 + 0.05 * vFlick);
+              vec3 worldPos = wc + (camRight * position.x + camUp * (-position.z)) * bSc;
+              gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
+            #else
+              vAlive = 1.0;
+              vFlick = 1.0;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            #endif
+          }
+        `,
+        fragmentShader: /* glsl */`
+          uniform float uOpacity;
+          uniform vec3 uColor;
+          varying vec2 vUv;
+          varying float vAlive;
+          varying float vFlick;
+          void main() {
+            if (vAlive < 0.5 || uOpacity <= 0.005) discard;
+            vec2 p = (vUv - 0.5) * 2.0;
+            float r2 = dot(p, p);
+            if (r2 >= 1.0) discard;
+            float edge = smoothstep(1.0, 0.14, r2);
+            float core = exp(-r2 * 11.5);
+            float halo = exp(-r2 * 2.5) * 0.62;
+            float alpha = clamp((core * 1.05 + halo) * edge * vFlick * uOpacity, 0.0, 0.92);
+            if (alpha <= 0.008) discard;
+            vec3 flame = vec3(1.00, 0.96, 0.80);
+            vec3 col = mix(uColor, flame, clamp(core * 0.88, 0.0, 1.0));
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
+      });
+
+      const msPillar = new THREE.InstancedMesh(this._approachPillarGeo, stoneMat, nM);
+      const msTrim = new THREE.InstancedMesh(this._approachTrimGeo, trimMat, nM);
+      const msLantern = new THREE.InstancedMesh(this._approachLanternGeo, lanternMat, nM);
+      const msHalo = new THREE.InstancedMesh(this._sparkleDiscGeo, haloMat, nM);
+      msPillar.castShadow = true;
+      msPillar.receiveShadow = true;
+      msTrim.castShadow = false;
+      msTrim.receiveShadow = false;
+      msLantern.castShadow = false;
+      msLantern.receiveShadow = false;
+      msHalo.castShadow = false;
+      msHalo.receiveShadow = false;
+      msHalo.frustumCulled = false;
+      msHalo.renderOrder = 6;
+      msHalo.visible = false; // 正午严守隐藏零过绘，黄昏与午夜自动点亮
+
+      const dummy = new THREE.Object3D();
+      const haloDummy = new THREE.Object3D();
+      const colTmp = new THREE.Color();
+      const msTileOf = new Int32Array(nM * 2);
+      const shoulderOff = 0.44 * TILE; // 偏离可行走中心，绝不遮挡英雄与路径光点
+      const placed = [];
+
+      chosen.forEach((s, idx) => {
+        const w = this.tileWorld(s.x, s.y);
+        const wx = w.x + s.dx * shoulderOff;
+        const wz = w.z + s.dy * shoulderOff;
+        const gy = this.sampleVh(clamp(wx / TILE + MW / 2, 0, MW), clamp(wz / TILE + MH / 2, 0, MH));
+        const wy = Math.max(gy, w.y - 0.03);
+        const ySc = 0.94 + this._pRand() * 0.14;
+        const yaw = Math.atan2(-s.dx, -s.dy) + (this._pRand() - 0.5) * 0.14;
+
+        dummy.position.set(wx, wy, wz);
+        dummy.rotation.set(0, yaw, 0);
+        dummy.scale.set(1.0, ySc, 1.0);
+        dummy.updateMatrix();
+        msPillar.setMatrixAt(idx, dummy.matrix);
+        msTrim.setMatrixAt(idx, dummy.matrix);
+        msLantern.setMatrixAt(idx, dummy.matrix);
+
+        const lumJ = (this._pRand() - 0.5) * 0.06;
+        msPillar.setColorAt(idx, colTmp.setHex(stoneBaseHex).offsetHSL(0, (this._pRand() - 0.5) * 0.03, lumJ));
+
+        haloDummy.position.set(wx, wy + 0.855 * ySc, wz);
+        haloDummy.rotation.set(0, 0, 0);
+        haloDummy.scale.setScalar(0.84);
+        haloDummy.updateMatrix();
+        msHalo.setMatrixAt(idx, haloDummy.matrix);
+
+        msTileOf[idx * 2] = s.x;
+        msTileOf[idx * 2 + 1] = s.y;
+        placed.push({ x: s.x, y: s.y, kind: s.kind, wy: +wy.toFixed(3), gy: +gy.toFixed(3) });
+      });
+
+      msPillar.instanceColor.needsUpdate = true;
+      msPillar.instanceMatrix.needsUpdate = true;
+      msTrim.instanceMatrix.needsUpdate = true;
+      msLantern.instanceMatrix.needsUpdate = true;
+      msHalo.instanceMatrix.needsUpdate = true;
+      this.scene.add(msPillar, msTrim, msLantern, msHalo);
+
+      this._milestoneHaloMesh = msHalo;
+      this._milestoneHaloMat = haloMat;
+      this._veg.push({
+        meshes: [msPillar, msTrim, msLantern, msHalo],
+        tileOf: msTileOf,
+        base: [
+          msPillar.instanceMatrix.array.slice(),
+          msTrim.instanceMatrix.array.slice(),
+          msLantern.instanceMatrix.array.slice(),
+          msHalo.instanceMatrix.array.slice(),
+        ],
+      });
+      this._approachMilestones = {
+        count: nM,
+        biome,
+        scenario: scKey,
+        markers: placed,
+        minGeoY: +(this._approachPillarGeo.boundingBox?.min?.y ?? 0).toFixed(6),
+        haloActive: false,
+        haloOpacity: 0,
+        phase: 'noon',
+      };
+    } finally {
+      this._phaseRng = null;
+    }
+  }
+
   /** Wave 10：荒野驿道与佣兵营地周边的风化苔藓古石冢 & 暖光跃动旅人营火（100% 注册进 _veg 归属陆地草格，零显存泄漏） */
   buildWildernessCairnsAndCampfires() {
     this._veg = this._veg || [];
@@ -13813,6 +14163,9 @@ export class WorldMap {
     this._bridgeLanternMesh = null;
     this._bridgeLanternMat = null;
     this._bridgeLanternSync = null;
+    this._milestoneHaloMesh = null;
+    this._milestoneHaloMat = null;
+    this._approachMilestones = null;
     this._snowGlintMesh = null;
     this._snowGlintMat = null;
     this._snowGlintSync = null;
@@ -13921,6 +14274,7 @@ export class WorldMap {
       '_magmaHaloGeo', '_waterReflGeo',
       '_seaStackRockGeo', '_seaStackCapGeo', '_seaStackFoamGeo',
       '_signpostStoneGeo', '_signpostWoodGeo', '_signpostLanternGeo',
+      '_approachPillarGeo', '_approachTrimGeo', '_approachLanternGeo',
       '_buoyWoodGeo', '_buoyBrassGeo', '_buoyLanternGeo',
       '_sacredShaftGeo', '_bridgeCurrentGeo', '_magmaFissureGeo',
       '_mineFlagPoleGeo', '_mineFlagFinialGeo', '_mineFlagClothGeo',
@@ -16096,6 +16450,9 @@ export class WorldMap {
     if (this._signpostHaloMat?.uniforms?.uTime && this._signpostHaloMesh?.visible) {
       this._signpostHaloMat.uniforms.uTime.value = this.time;
     }
+    if (this._milestoneHaloMat?.uniforms?.uTime && this._milestoneHaloMesh?.visible) {
+      this._milestoneHaloMat.uniforms.uTime.value = this.time;
+    }
     if (this._roadLampHaloMat?.uniforms?.uTime && this._roadLampHaloMesh?.visible) {
       this._roadLampHaloMat.uniforms.uTime.value = this.time;
     }
@@ -16256,8 +16613,8 @@ export class WorldMap {
         const slowWave = 0.5 + 0.36 * Math.sin(this.time * 0.62) + 0.14 * Math.sin(this.time * 1.18 + 0.8);
         this._castleHearthBreath = +(dgL * slowWave).toFixed(3);
         if (dgL > 0.08) {
-          this.castleNightLight.intensity = dgL * (2.25 + nightBoostU * 0.58 + slowWave * 0.68);
-          this._cA.setHex(0xffa844); this._cB.setHex(0xffd27a);
+          this.castleNightLight.intensity = dgL * (2.65 + nightBoostU * 0.65 + slowWave * 0.68);
+          this._cA.setHex(0xffb252); this._cB.setHex(0xffd888);
           this.castleNightLight.color.copy(this._cA).lerp(this._cB, slowWave);
         } else {
           this.castleNightLight.intensity = 0;
