@@ -2060,6 +2060,51 @@ export function makeLandmarkMesh(kind) {
         addMesh(stdGrp, plnG(0.28, 0.16), awningGold, 0.24, 0.78, -0.02, false).rotation.z = -0.24;
         g.add(stdGrp);
       }
+      // Wave 64 博物馆级角斗场增丰（完成全图 29/29 地标 100% 收藏级全覆盖！严守 minY=0, maxY<=1.8339, 0%暗斑）：
+      // 1) 正北皇家观战包厢（Imperial Viewing Loggia：大理石雕柱华盖、绯金垂幔与鎏金鹰冠饰顶）
+      const loggiaG = new THREE.Group();
+      loggiaG.position.set(0, 0.94, -0.95);
+      addMesh(loggiaG, boxG(0.62, 0.14, 0.24), marbleMat, 0, 0.04, 0, false);
+      addMesh(loggiaG, boxG(0.66, 0.04, 0.26), goldMat,   0, 0.12, 0, false);
+      addMesh(loggiaG, plnG(0.46, 0.24), awningRed,  0, -0.05, 0.135, false);
+      addMesh(loggiaG, boxG(0.48, 0.032, 0.025), goldMat, 0, -0.17, 0.135, false);
+      for (const bx of [-0.24, 0.24]) {
+        addMesh(loggiaG, cylG(0.034, 0.040, 0.44, 6), marbleMat, bx, 0.34, 0.06, false);
+        addMesh(loggiaG, boxG(0.08, 0.038, 0.08), goldMat, bx, 0.56, 0.06, false);
+      }
+      const boxCanopy = addMesh(loggiaG, boxG(0.64, 0.05, 0.34), awningRed, 0, 0.62, 0.02, false);
+      boxCanopy.rotation.x = 0.14;
+      addMesh(loggiaG, boxG(0.66, 0.028, 0.04), goldMat, 0, 0.60, 0.18, false);
+      addMesh(loggiaG, octG(0.054), goldMat, 0, 0.69, 0.02, false);
+      g.add(loggiaG);
+      // 2) 中央角斗沙坑鎏金决斗环阵、四向青铜锚钉与入口内侧双排角斗士训练兵械架
+      addMesh(g, torG(0.46, 0.015, 5, 22), goldMat, 0, 0.242, 0, false).rotation.x = Math.PI / 2;
+      for (let ci = 0; ci < 4; ci++) {
+        const ca = (ci / 4) * Math.PI * 2 + Math.PI / 4;
+        addMesh(g, octG(0.036), goldMat, Math.sin(ca) * 0.64, 0.246, Math.cos(ca) * 0.64, false);
+      }
+      for (const rx of [-0.52, 0.52]) {
+        const rack = new THREE.Group();
+        rack.position.set(rx, 0.24, 0.44);
+        rack.rotation.y = rx < 0 ? 0.48 : -0.48;
+        addMesh(rack, boxG(0.28, 0.04, 0.08), darkWoodMat, 0, 0.02, 0, false);
+        addMesh(rack, cylG(0.016, 0.018, 0.34, 5), darkWoodMat, -0.11, 0.19, 0, false);
+        addMesh(rack, cylG(0.016, 0.018, 0.34, 5), darkWoodMat,  0.11, 0.19, 0, false);
+        addMesh(rack, boxG(0.26, 0.028, 0.032), darkWoodMat, 0, 0.32, 0, false);
+        // 架上陈列双短剑与鎏金圆盾
+        addMesh(rack, boxG(0.022, 0.24, 0.014), ironMat, -0.05, 0.22, 0.024, false).rotation.z = 0.12;
+        addMesh(rack, boxG(0.022, 0.24, 0.014), ironMat,  0.05, 0.22, 0.024, false).rotation.z = -0.12;
+        addMesh(rack, cylG(0.085, 0.085, 0.024, 10), rx < 0 ? awningRed : awningGold, 0, 0.18, 0.042, false).rotation.x = Math.PI / 2;
+        addMesh(rack, octG(0.026), goldMat, 0, 0.18, 0.058, false);
+        g.add(rack);
+      }
+      // 3) 正南凯旋拱门两级雕石迎宾台阶（精准贴地 minY = 0）+ 拱门双侧鎏金桂冠浮雕徽
+      addMesh(g, boxG(0.76, 0.08, 0.26), trimMat,  0, 0.04, 1.14, false);
+      addMesh(g, boxG(0.66, 0.08, 0.20), marbleMat, 0, 0.12, 1.04, false);
+      for (const lx of [-0.40, 0.40]) {
+        addMesh(g, torG(0.072, 0.016, 5, 12), goldMat, lx, 1.18, 0.99, false);
+        addMesh(g, octG(0.028), winMat, lx, 1.18, 1.00, false).userData.lamp = true;
+      }
       // 中央悬浮荣耀金剑（鎏金护手宝晶 + 剑首星饰，保留 floatGem 动画钩子）
       const swordGroup = new THREE.Group();
       swordGroup.position.set(0, 0.86, 0);

@@ -232,6 +232,19 @@ function rotTrack(boneName, times, eulers) {
     const [rx, ry, rz] = eulers[i];
     _eTmp.set(rx, ry, rz, 'XYZ');
     _qTmp.setFromEuler(_eTmp);
+    // Wave 64 四元数半球连续性守卫：确保相邻关键帧点积 >= 0，彻底杜绝 SLERP 绕远半球翻转跳变
+    if (i > 0) {
+      const px = vals[(i - 1) * 4];
+      const py = vals[(i - 1) * 4 + 1];
+      const pz = vals[(i - 1) * 4 + 2];
+      const pw = vals[(i - 1) * 4 + 3];
+      if (px * _qTmp.x + py * _qTmp.y + pz * _qTmp.z + pw * _qTmp.w < 0) {
+        _qTmp.x = -_qTmp.x;
+        _qTmp.y = -_qTmp.y;
+        _qTmp.z = -_qTmp.z;
+        _qTmp.w = -_qTmp.w;
+      }
+    }
     vals[i * 4] = _qTmp.x;
     vals[i * 4 + 1] = _qTmp.y;
     vals[i * 4 + 2] = _qTmp.z;
@@ -2112,7 +2125,8 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
       next.timeScale = organicScale;
       if (isOneShot) {
         next.setLoop(THREE.LoopOnce, 1);
-        next.clampWhenFinished = targetName === 'death';
+        // Wave 64：所有单次动作播完时保留末帧姿态直至 crossFadeTo 丝滑接力，彻底消除 finished 瞬间的 1 帧骨架归零跳变！
+        next.clampWhenFinished = true;
       } else {
         next.setLoop(THREE.LoopRepeat, Infinity);
         next.clampWhenFinished = false;
@@ -2123,7 +2137,14 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
       }
 
       lastFadeDuration = Math.max(0.02, fadeSec);
+      // 柔和收束其余尚未淡尽的旧动作（防止连续打断 idle->walk->attack->hit 产生多轨残留权重污染）
+      for (const [aName, act] of Object.entries(actions)) {
+        if (act !== next && act !== prev && act.isRunning() && act.getEffectiveWeight() > 0.001) {
+          act.fadeOut(Math.min(lastFadeDuration, 0.08));
+        }
+      }
       if (prev && prev !== next) {
+        prev.enabled = true;
         next.play();
         prev.crossFadeTo(next, lastFadeDuration, false);
       } else {
