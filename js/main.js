@@ -374,6 +374,7 @@ const ui = new UI({
     syncSpellCastBar();
   },
   onCancelSpell: () => cancelBattleSpellTargeting(true),
+  onCancelDimensionDoor: () => cancelDimensionDoorTargeting(true),
   onSwitchHeroIdx: idx => switchHero(idx),
   onUndo: () => undoMove(),
   onCenterHero: () => { focusHeroSmooth(0.32); },
@@ -1022,7 +1023,7 @@ function castAdventureSpell(spellKey, targetCastle = null) {
   } else if (spellKey === 'dimension_door') {
     world.setDimensionDoorMode(true);
     sfx('magic');
-    ui.guide('✦ 次元之门已开启：点击紫环内 6 格任意可通行陆地穿障瞬移！（按 Esc 取消）');
+    queueMicrotask(() => syncDimensionDoorBar());
     return true;
   }
   addCareerStat('spellsCast', 1);
@@ -1039,6 +1040,7 @@ function executeDimensionDoor(tx, ty) {
   const h = state.hero;
   if (h.mp < sp.cost) {
     world.setDimensionDoorMode(false);
+    ui.hideDimensionDoorBar();
     ui.toast(en ? 'Not enough Hero Mana' : '英雄魔力不足', 'warn');
     return false;
   }
@@ -1048,6 +1050,7 @@ function executeDimensionDoor(tx, ty) {
     return false;
   }
   world.setDimensionDoorMode(false);
+  ui.hideDimensionDoorBar();
   h.mp -= sp.cost;
   h._dimDoorDay = state.day;
   cameraFree = false;
@@ -1699,6 +1702,7 @@ function returnToTitleScreen() {
   state.skirmish = null;
   togglePhotoMode(false);
   world.setDimensionDoorMode?.(false);
+  ui.hideDimensionDoorBar();
   world?.setWeekEventTint?.('default');
   ui.closeSpellMenu();
   ui.clearStackHoverPreview();
@@ -2344,6 +2348,29 @@ function syncSpellCastBar(hoverOverride = undefined) {
   const preview = battle.getSpellPreview?.(key) || null;
   const allyCount = battle.aliveStacks ? battle.aliveStacks(0).length : 0;
   return ui.setSpellCastBar({ key, preview, hover: _spellHoverInfo, allyCount });
+}
+
+function syncDimensionDoorBar() {
+  if (state.mode !== 'map' || photoMode || !world?.dimDoorActive || ui.isModalOpen()) {
+    ui.hideDimensionDoorBar();
+    return null;
+  }
+  return ui.setDimensionDoorBar(true, ADVENTURE_SPELLS.dimension_door?.cost || 6);
+}
+
+function cancelDimensionDoorTargeting(withFeedback = true) {
+  const wasActive = !!world?.dimDoorActive;
+  if (wasActive) world.setDimensionDoorMode(false);
+  ui.hideDimensionDoorBar();
+  ui.hideTooltip();
+  if (wasActive) {
+    armEndTurnKeyGuard(360);
+    if (withFeedback) {
+      playUiSfx('parchment');
+      ui.toast(getLang() === 'en' ? 'Dimension Door targeting cancelled' : '已取消【次元之门】瞄准', '');
+    }
+  }
+  return wasActive;
 }
 
 let _battleIntroCamTween = null;
@@ -3029,6 +3056,7 @@ function startArenaRun(classId = 'paladin', opts = null) {
   state.skirmish = null;
   togglePhotoMode(false);
   world.setDimensionDoorMode?.(false);
+  ui.hideDimensionDoorBar();
   if (opts && opts.resume && opts.resume.hero) {
     const sv = opts.resume;
     state.arena = {
@@ -3235,6 +3263,7 @@ function startSkirmishBattle(cfg = {}) {
   state.arena = null;
   togglePhotoMode(false);
   world.setDimensionDoorMode?.(false);
+  ui.hideDimensionDoorBar();
   const preset = SKIRMISH_PRESETS.find(p => p.id === cfg.presetId) || SKIRMISH_PRESETS[0];
   const classId = cfg.classId || preset.defaultClass || 'paladin';
   const theme = cfg.theme || preset.theme || 'grass';
@@ -3353,6 +3382,8 @@ let preBattleSnapshot = null;
 
 function startBattle(encounterObj) {
   if (battle) { battle.dispose(); battle = null; }
+  world?.setDimensionDoorMode?.(false);
+  ui.hideDimensionDoorBar();
   ui.closeModal();
   flashSceneFade();
   if (!state.mutators?.includes('ironman') && !state.arena?.active) {
@@ -4017,6 +4048,7 @@ function togglePhotoMode(force = null) {
     ui.setTacticsRibbonVisible(false);
     ui.setAutoBattleIndicator(false);
     ui.hideSpellCastBar();
+    ui.hideDimensionDoorBar();
     ui.hideRegionDiscovery();
     ui.closeSpellMenu();
     ui.clearStackHoverPreview();
@@ -4029,6 +4061,8 @@ function togglePhotoMode(force = null) {
     ui.setTacticsRibbonVisible(showTac, !!battle.tacticsSelected);
     ui.setAutoBattleIndicator(!!battle.autoBattle && !battle.over);
     syncSpellCastBar();
+  } else if (state.mode === 'map') {
+    syncDimensionDoorBar();
   }
   if (photoMode !== prev && (state.mode === 'map' || state.mode === 'battle')) {
     if (force === null) sfx('select');
@@ -4655,10 +4689,7 @@ document.addEventListener('keydown', e => {
     if (world.dimDoorActive) {
       e.preventDefault();
       e.stopPropagation();
-      armEndTurnKeyGuard(360);
-      world.setDimensionDoorMode(false);
-      playUiSfx('parchment');
-      ui.toast(getLang() === 'en' ? 'Dimension Door targeting cancelled' : '已取消【次元之门】瞄准', '');
+      cancelDimensionDoorTargeting(true);
       return;
     }
     if (state.mode === 'battle' && ui.isBattleLogOpen?.()) {
@@ -4740,14 +4771,19 @@ document.addEventListener('keydown', e => {
       }
       const inModalBtn = tag === 'BUTTON' && !!actEl?.closest('#modal-box');
       const focusedCard = actEl?.closest?.('#modal-box .choice-card:not(.disabled), #modal-box [data-arena-pick], #modal-box .camp-decree-card, #modal-box [role="tab"]:not([disabled]), #modal-box [role="button"]:not([disabled])');
+      const triggerEl = el => {
+        if (!el) return;
+        if (typeof el.click === 'function') el.click();
+        else el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      };
       if (e.code === 'Enter') {
         if (focusedCard && !inModalBtn) {
           e.preventDefault();
           armEndTurnKeyGuard(420);
-          focusedCard.click();
+          triggerEl(focusedCard);
         } else if (!inModalBtn) {
           const prim = document.querySelector('#modal-box #btn-camp-launch, #modal-box #btn-skirmish-go, #modal-box #seer-claim, #modal-box #seer-accept, #modal-box .modal-btns .btn-primary:not([disabled]), #modal-box #btn-close-modal:not([disabled])');
-          if (prim) { e.preventDefault(); armEndTurnKeyGuard(420); prim.click(); }
+          if (prim) { e.preventDefault(); armEndTurnKeyGuard(420); triggerEl(prim); }
         } else {
           armEndTurnKeyGuard(420);
         }
@@ -4758,7 +4794,7 @@ document.addEventListener('keydown', e => {
         const activeInteractive = (tag === 'BUTTON' && actEl?.closest('#modal-box')) ? actEl : focusedCard;
         const dismissBtn = activeInteractive || document.querySelector('#modal-box #btn-close-modal:not([disabled]), #modal-box .modal-btns .btn-primary:not([disabled])');
         armEndTurnKeyGuard(420);
-        if (dismissBtn) dismissBtn.click();
+        if (dismissBtn) triggerEl(dismissBtn);
       }
     }
     return;
@@ -5004,8 +5040,7 @@ function loop() {
       if (btn === 'B') {
         if (photoMode) { togglePhotoMode(false); return; }
         if (world.dimDoorActive) {
-          world.setDimensionDoorMode(false);
-          ui.toast(getLang() === 'en' ? 'Dimension Door targeting cancelled' : '已取消【次元之门】瞄准', '');
+          cancelDimensionDoorTargeting(true);
           return;
         }
         if (ui.isSpellMenuOpen() || battle?.activeSpell) { _spellHoverInfo = null; battle?.cancelSpell(); ui.hideSpellCastBar(); return; }
@@ -5161,14 +5196,15 @@ window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => m
     ui.syncBattleLogI18n?.();
     if (battle?.stacks) battle.stacks.forEach(s => ui.updateStackLabel(s));
     refreshUI();
+    syncDimensionDoorBar();
     if (battle) battle.refreshUI?.();
     return r;
   }, getLang, syncWorldMapLabels, syncContinueSaveButton,
   cycleBattleCamera, getBattleCamPreset: () => battleCamPreset, playUiSfx, playRichSfx, playSpellSchoolSfx, playUnitAttackSfx, getAudioSafetyStats, setMapBiomeFactor, worldFloater,
   getBattleHexFeature: (col, row) => getBattleHexFeature(battle, col, row),
   focusHeroSmooth, focusWorldPos, glideCameraTo, cancelMapCamGlide, isMapCamGliding: () => !!_mapCamTween,
-  syncSpellCastBar, syncWeekEventWorldTint,
-  setHeroSleeping, toggleHeroSleep, cycleHeroSmartTab, switchHero, openWorldMapModal, offerSkillChoices,
+  syncSpellCastBar, syncDimensionDoorBar, cancelDimensionDoorTargeting, syncWeekEventWorldTint,
+  setHeroSleeping, toggleHeroSleep, cycleHeroSmartTab, switchHero, openWorldMapModal, openCastleModal, openAdventureSpellModal, offerSkillChoices,
   cancelBattleSpellTargeting, armEndTurnKeyGuard, getEndTurnKeyGuardUntil: () => _endTurnKeyGuardUntil,
   getGpuMemory: () => ({ ...renderer.info.memory }),
   getCamTarget: () => controls.target, getCamPos: () => camera.position, triggerBattleCameraPunch,
