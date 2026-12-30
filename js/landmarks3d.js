@@ -2492,7 +2492,7 @@ export function makeLandmarkMesh(kind) {
       const chimCap = addMesh(g, coneG(0.25, 0.18, 4), witchRoof, 0.59, 2.02, -0.30, false);
       chimCap.rotation.set(0.06, Math.PI / 4, -0.15);
       addMesh(g, octG(0.036), goldMat, 0.61, 2.13, -0.30, false);
-      const puffMat = matL(0xdcd6e6, { transparent: true, opacity: 0.72, roughness: 0.95, envMapIntensity: 0.32 });
+      const puffMat = matL(0xdcd6e6, { transparent: true, opacity: 0.72, depthWrite: false, roughness: 0.95, envMapIntensity: 0.32 });
       addMesh(g, sphG(0.095, 8, 6), puffMat, 0.66, 2.16, -0.30, false);
       addMesh(g, sphG(0.135, 8, 6), puffMat, 0.76, 2.34, -0.32, false);
       addMesh(g, sphG(0.165, 8, 6), puffMat, 0.88, 2.54, -0.30, false);
@@ -3592,7 +3592,7 @@ export function makeLandmarkMesh(kind) {
       // 屋侧古石烟囱与柔和白烟团（Seer cottage hearth chimney）
       addMesh(g, boxG(0.22, 0.88, 0.22), stoneMat, -0.54, 1.06, -0.24);
       addMesh(g, boxG(0.27, 0.07, 0.27), trimMat, -0.54, 1.52, -0.24, false);
-      const seerSmokeMat = matL(0xe2e8f0, { transparent: true, opacity: 0.68, roughness: 0.94, envMapIntensity: 0.34 });
+      const seerSmokeMat = matL(0xe2e8f0, { transparent: true, opacity: 0.68, depthWrite: false, roughness: 0.94, envMapIntensity: 0.34 });
       addMesh(g, sphG(0.085, 8, 6), seerSmokeMat, -0.54, 1.66, -0.24, false);
       addMesh(g, sphG(0.115, 8, 6), seerSmokeMat, -0.58, 1.84, -0.26, false);
       // 苔绿鱼鳞宽檐穹顶 + 雕花秘法前檐冠饰（Carved mystic eaves finial）+ 鎏金尖顶帽饰 + 双挂檐暖金灯笼
@@ -3999,7 +3999,7 @@ export function makeLandmarkMesh(kind) {
       }
       // 锻铜玻璃灯室（8 根锻铜灯窗竖肋 + 上中下三环黄铜框筋 + 檐角铜饰托，严控零增高）
       const lantern = addMesh(g, cylG(0.36, 0.36, 0.52, 8),
-        matL(0xfef08a, { emissive: 0xf59e0b, emissiveIntensity: 1.38, transparent: true, opacity: 0.72 }), 0, 2.86, 0, false);
+        matL(0xfef08a, { emissive: 0xf59e0b, emissiveIntensity: 1.38, transparent: true, opacity: 0.72, depthWrite: false }), 0, 2.86, 0, false);
       lantern.userData.lamp = true;
       addMesh(g, torG(0.378, 0.022, 6, 16), bronzeMat, 0, 2.62, 0, false).rotation.x = Math.PI / 2;
       addMesh(g, torG(0.374, 0.014, 5, 16), goldMat,   0, 2.86, 0, false).rotation.x = Math.PI / 2;
