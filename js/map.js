@@ -1180,6 +1180,9 @@ export class WorldMap {
     this._capturePool = [];          // Wave 23：3 槽零分配矿场/奇观/城堡占领纪念碑级光柱与符文闪烁池
     this._captureCursor = 0;
     this._sacredLightShafts = [];    // Wave 24：神圣地标斜射体积日光/月光圣柱（最多 4 处，严守迷雾门控）
+    this._bridgeCurrentMat = null;   // Wave 25：石拱桥墩下淡青流水微光共享着色器材质
+    this._bridgeCurrentMesh = null;
+    this._bridgeCurrentCount = 0;
     this._hoverTargetCol = new THREE.Color(0x4ade80);
     this._hoverTargetAccent = new THREE.Color(0xfde68a);
     this._hoverTargetPulse = 4.4;
@@ -2790,6 +2793,11 @@ export class WorldMap {
       this._sacredShaftGeo = new THREE.CylinderGeometry(0.42, 1.32, 7.6, 14, 1, true);
       this._sacredShaftGeo.userData.shared = true;
     }
+    if (!this._bridgeCurrentGeo) {
+      this._bridgeCurrentGeo = new THREE.PlaneGeometry(1.95, 1.85);
+      this._bridgeCurrentGeo.rotateX(-Math.PI / 2);
+      this._bridgeCurrentGeo.userData.shared = true;
+    }
     if (this._prewarmGroup) {
       this.scene.remove(this._prewarmGroup);
       disposeObject3D(this._prewarmGroup);
@@ -2815,7 +2823,7 @@ export class WorldMap {
       this._seaStackRockGeo, this._seaStackCapGeo, this._seaStackFoamGeo,
       this._signpostStoneGeo, this._signpostWoodGeo, this._signpostLanternGeo,
       this._buoyWoodGeo, this._buoyBrassGeo, this._buoyLanternGeo,
-      this._sacredShaftGeo,
+      this._sacredShaftGeo, this._bridgeCurrentGeo,
       this._butterflyWingGeo, this._hawkBodyGeo, this._hawkWingGeo,
       this.stars?.geometry, this._roadLampPoolMesh?.geometry, this._roadLampHaloMesh?.geometry,
       ...(this._cloudShadows || []).map(cs => cs.mesh.geometry),
@@ -6018,6 +6026,8 @@ export class WorldMap {
       const cwWall   = new THREE.InstancedMesh(makeCausewayArchWallGeo(), wallMat, nC);
       const cwCoping = new THREE.InstancedMesh(makeCausewayCopingGeo(), capMat, nC);
       cwWall.castShadow = true;
+      cwWall.frustumCulled = false;
+      cwCoping.frustumCulled = false;
       const cwTileOf = new Int32Array(nC * 2);
       causewaySpots.forEach((s, idx) => {
         const w = this.tileWorld(s.x, s.y);
@@ -6045,6 +6055,109 @@ export class WorldMap {
         tileOf: cwTileOf,
         base: [cwWall.instanceMatrix.array.slice(), cwCoping.instanceMatrix.array.slice()],
       });
+
+      // Wave 25：临水石拱桥墩下流动淡青水流微光（100% 复用预热共享 _bridgeCurrentGeo 且注册进 _veg 归属干燥桥格，recvShadow=false, depthWrite=false, waterMax=0）
+      const waterBridges = causewaySpots.filter(s => this.type?.[s.x + s.dx]?.[s.y + s.dy] === 'water');
+      if (waterBridges.length) {
+        if (!this._bridgeCurrentGeo) this._prewarmSharedEffectGeos();
+        const isAshenB = biome === 'ashen';
+        const curMat = new THREE.ShaderMaterial({
+          transparent: true,
+          depthTest: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+          uniforms: {
+            uTime: { value: 0 },
+            uNightAmt: { value: 0 },
+            uDayCol: { value: new THREE.Color(isAshenB ? 0x7cb6c4 : 0x7ee8fa) },
+            uNightCol: { value: new THREE.Color(0x6bb8e8) },
+          },
+          vertexShader: /* glsl */`
+            varying vec2 vUv;
+            varying float vAlive;
+            varying float vPhase;
+            void main() {
+              vUv = uv;
+              #ifdef USE_INSTANCING
+                float instScale = length(instanceMatrix[0].xyz);
+                vAlive = step(0.001, instScale);
+                vec3 orig = instanceMatrix[3].xyz;
+                vPhase = fract(sin(dot(orig.xz, vec2(41.3, 87.9))) * 43758.5453);
+                vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+              #else
+                vAlive = 1.0;
+                vPhase = 0.0;
+                vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+              #endif
+              gl_Position = projectionMatrix * mvPosition;
+            }
+          `,
+          fragmentShader: /* glsl */`
+            uniform float uTime;
+            uniform float uNightAmt;
+            uniform vec3 uDayCol;
+            uniform vec3 uNightCol;
+            varying vec2 vUv;
+            varying float vAlive;
+            varying float vPhase;
+            void main() {
+              if (vAlive < 0.5) discard;
+              // _bridgeCurrentGeo 经 rotateX(-PI/2) 后 vUv.y=1 贴近石拱涵洞口(-Z)，vUv.y=0 朝向开阔海面(+Z)
+              // 翻转 y = 1.0 - vUv.y 令淡青水流弧带自拱门正下方平稳涌出并向外凸弯曲羽化
+              float x = (vUv.x - 0.5) * 2.0;
+              float y = 1.0 - vUv.y;
+              float curve = y + x * x * 0.34;
+              float flow1 = fract(curve * 2.2 - uTime * 0.58 + vPhase);
+              float flow2 = fract(curve * 2.2 - uTime * 0.58 + vPhase + 0.5);
+              float arc1 = exp(-pow((flow1 - 0.38) / 0.13, 2.0));
+              float arc2 = exp(-pow((flow2 - 0.68) / 0.11, 2.0)) * 0.72;
+              float shimmer = 0.84 + 0.16 * sin(x * 14.0 - uTime * 3.2 + vPhase * 6.283);
+              float edgeX = 1.0 - smoothstep(0.38, 0.94, abs(x));
+              float edgeY = smoothstep(0.03, 0.22, y) * (1.0 - smoothstep(0.64, 0.96, y));
+              float crest = clamp(arc1 * 0.65 + arc2 * 0.45, 0.0, 1.0);
+              float a = clamp((arc1 + arc2) * shimmer * edgeX * edgeY * mix(0.54, 0.38, uNightAmt), 0.0, 0.58);
+              if (a <= 0.008) discard;
+              vec3 baseCol = mix(uDayCol, uNightCol, uNightAmt);
+              vec3 foamTint = mix(vec3(0.92, 0.99, 1.0), vec3(0.68, 0.88, 0.98), uNightAmt);
+              vec3 col = mix(baseCol, foamTint, crest * 0.42);
+              gl_FragColor = vec4(col, a);
+            }
+          `,
+        });
+        const nW = waterBridges.length;
+        const cwCurrent = new THREE.InstancedMesh(this._bridgeCurrentGeo, curMat, nW);
+        cwCurrent.receiveShadow = false;
+        cwCurrent.castShadow = false;
+        cwCurrent.frustumCulled = false;
+        cwCurrent.renderOrder = 3;
+        const curTileOf = new Int32Array(nW * 2);
+        const WATER_Y = -0.52;
+        waterBridges.forEach((s, idx) => {
+          const w = this.tileWorld(s.x, s.y);
+          const rotY = Math.atan2(s.dx, s.dy);
+          dummy.position.set(w.x + s.dx * 1.48, WATER_Y + 0.042, w.z + s.dy * 1.48);
+          dummy.rotation.set(0, rotY, 0);
+          dummy.scale.set(1.0, 1.0, 1.0);
+          dummy.updateMatrix();
+          cwCurrent.setMatrixAt(idx, dummy.matrix);
+          curTileOf[idx * 2] = s.x;
+          curTileOf[idx * 2 + 1] = s.y;
+        });
+        cwCurrent.instanceMatrix.needsUpdate = true;
+        this.scene.add(cwCurrent);
+        this._veg.push({
+          meshes: [cwCurrent],
+          tileOf: curTileOf,
+          base: [cwCurrent.instanceMatrix.array.slice()],
+        });
+        this._bridgeCurrentMat = curMat;
+        this._bridgeCurrentMesh = cwCurrent;
+        this._bridgeCurrentCount = nW;
+      }
     }
 
     if (parapetSpots.length) {
@@ -8227,11 +8340,11 @@ export class WorldMap {
     mesh.userData.readyRing = ring;
   }
 
-  /** Wave 11：为已参悟方尖碑挂载青金符文共鸣光幕与盘旋升腾符文微晶（全复用预热共享几何体，随 obj.mesh 迷雾隐匿且零显存增量） */
+  /** Wave 11/25：为已参悟方尖碑挂载青金符文共鸣光幕、基座呼吸扩展青金符文脉冲环与盘旋升腾符文微晶（全复用预热共享几何体，随 obj.mesh 迷雾隐匿且零显存增量） */
   _attachObeliskResonance(obj) {
     const mesh = obj?.mesh;
     if (!mesh || mesh.userData.obeliskResonance) return;
-    if (!this._obeliskAuraShellGeo || !this._obeliskRuneMoteGeo || !this._readyRingGeo) {
+    if (!this._obeliskAuraShellGeo || !this._obeliskRuneMoteGeo || !this._readyRingGeo || !this._auraRingGeo || !this._sparkleDiscGeo) {
       this._prewarmSharedEffectGeos();
     }
     const grp = new THREE.Group();
@@ -8271,12 +8384,13 @@ export class WorldMap {
     });
     const shell = new THREE.Mesh(this._obeliskAuraShellGeo, shellMat);
     shell.position.y = 1.24;
+    shell.receiveShadow = false;
     shell.renderOrder = 5;
     grp.add(shell);
 
-    // 2) 地面青金共鸣符环（复用预热 _readyRingGeo）
+    // 2) 地面青金共鸣稳态符环（复用预热 _readyRingGeo，清澈奥术青光贴环石座四角）
     const ringMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
+      color: 0x22d3ee,
       transparent: true,
       opacity: 0.44,
       side: THREE.DoubleSide,
@@ -8287,10 +8401,49 @@ export class WorldMap {
       polygonOffsetUnits: -1,
     });
     const ring = new THREE.Mesh(this._readyRingGeo, ringMat);
-    ring.position.y = 0.09;
-    ring.scale.setScalar(0.84);
+    ring.position.y = 0.13;
+    ring.scale.setScalar(1.20);
+    ring.receiveShadow = false;
     ring.renderOrder = 4;
     grp.add(ring);
+
+    // 2b) Wave 25：基座慢呼吸向外扩散的纤细暖金奥术符文脉冲环与清澈青光柔晕（100% 复用预热 _auraRingGeo & _sparkleDiscGeo -> +0/+0 GPU）
+    const pulseMat = new THREE.MeshBasicMaterial({
+      color: 0xfde047,
+      transparent: true,
+      opacity: 0.54,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const pulseRing = new THREE.Mesh(this._auraRingGeo, pulseMat);
+    pulseRing.rotation.x = -Math.PI / 2;
+    pulseRing.position.y = 0.15;
+    pulseRing.scale.setScalar(1.45);
+    pulseRing.receiveShadow = false;
+    pulseRing.renderOrder = 5;
+    grp.add(pulseRing);
+
+    const glowDiscMat = new THREE.MeshBasicMaterial({
+      map: makeSoftParticleTexture(),
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.26,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+    });
+    const glowDisc = new THREE.Mesh(this._sparkleDiscGeo, glowDiscMat);
+    glowDisc.position.y = 0.10;
+    glowDisc.scale.setScalar(1.75);
+    glowDisc.receiveShadow = false;
+    glowDisc.renderOrder = 3;
+    grp.add(glowDisc);
 
     // 3) 6 枚盘旋升腾的青金符文微晶（全复用预热 _obeliskRuneMoteGeo）
     const cyanMoteMat = new THREE.MeshBasicMaterial({
@@ -8302,6 +8455,7 @@ export class WorldMap {
     const motes = [];
     for (let i = 0; i < 6; i++) {
       const m = new THREE.Mesh(this._obeliskRuneMoteGeo, i % 2 === 0 ? cyanMoteMat : goldMoteMat);
+      m.receiveShadow = false;
       m.renderOrder = 6;
       grp.add(m);
       motes.push({
@@ -8312,7 +8466,7 @@ export class WorldMap {
       });
     }
     mesh.add(grp);
-    mesh.userData.obeliskResonance = { grp, shellMat, ring, motes };
+    mesh.userData.obeliskResonance = { grp, shellMat, ring, pulseRing, pulseMat, glowDisc, glowDiscMat, motes };
   }
 
   /** 将已参悟/已通关的大地图奇观标记为已完成（熄灭未探索光柱与就绪金环 + 方尖碑点亮青金共鸣 + 升腾庆典光环 + 浮标缀以翡翠 ✓） */
@@ -8571,6 +8725,9 @@ export class WorldMap {
     this._boatRippleMesh = null;
     this._boatRippleMat = null;
     this._causewayTiles = null;
+    this._bridgeCurrentMat = null;
+    this._bridgeCurrentMesh = null;
+    this._bridgeCurrentCount = 0;
     this._frontierWaystones = null;
     this._crossroadsMilestones = null;
     this._crossroadSignposts = null;
@@ -8605,7 +8762,7 @@ export class WorldMap {
       '_seaStackRockGeo', '_seaStackCapGeo', '_seaStackFoamGeo',
       '_signpostStoneGeo', '_signpostWoodGeo', '_signpostLanternGeo',
       '_buoyWoodGeo', '_buoyBrassGeo', '_buoyLanternGeo',
-      '_sacredShaftGeo',
+      '_sacredShaftGeo', '_bridgeCurrentGeo',
     ]) {
       if (this[k]) { this[k].dispose(); this[k] = null; }
     }
@@ -10818,6 +10975,11 @@ export class WorldMap {
         sh.mat.uniforms.uNightAmt.value = nightAmt;
       }
     }
+    // Wave 25：临水石拱桥墩下淡青水流微光更新（零每帧分配）
+    if (this._bridgeCurrentMat?.uniforms) {
+      this._bridgeCurrentMat.uniforms.uTime.value = this.time;
+      this._bridgeCurrentMat.uniforms.uNightAmt.value = nightAmt;
+    }
     if (this.weatherPoints) {
       const focus = (camera && camera.position)
         || (typeof window !== 'undefined' && window.__game?.getCamTarget?.())
@@ -11280,13 +11442,32 @@ export class WorldMap {
           const cf = 0.88 + Math.sin(this.time * 9.5 + o.x) * 0.18;
           o.mesh.userData.campFire.scale.set(cf, cf * 1.2, cf);
         }
+        // 若方尖碑已被置为 visited/cleared（含读档或外部标记）则自动挂载共享零增量共鸣光幕与基座脉冲环
+        if (o.kind === 'landmark' && o.data?.landmark === 'obelisk' && (o.data.visited || o.data.cleared || o.data.claimed) && !o.mesh.userData.obeliskResonance) {
+          this._attachObeliskResonance(o);
+        }
         if (o.mesh.visible && o.mesh.userData.obeliskResonance) {
           const res = o.mesh.userData.obeliskResonance;
           if (res.shellMat?.uniforms?.uTime) res.shellMat.uniforms.uTime.value = this.time;
           if (res.ring) {
             const pR = 0.5 + 0.5 * Math.sin(this.time * 2.4 + o.x);
-            res.ring.scale.setScalar(0.80 + pR * 0.12);
-            res.ring.material.opacity = 0.30 + pR * 0.24;
+            res.ring.scale.setScalar(1.18 + pR * 0.07);
+            res.ring.rotation.y = this.time * 0.36;
+            res.ring.material.opacity = 0.36 + pR * 0.20;
+          }
+          if (res.pulseRing && res.pulseMat) {
+            const cyc = (this.time * 0.42 + o.x * 0.37) % 1;
+            const easeP = 1 - Math.pow(1 - cyc, 2.0);
+            // 纤细暖金符文波环自石座外缘(r≈1.06)舒展至林间空地(r≈1.50)，与内圈青辉形成纯净青金双色共鸣
+            res.pulseRing.scale.setScalar(1.40 + easeP * 0.58);
+            res.pulseRing.rotation.z = this.time * 0.28;
+            res.pulseMat.color.setHex(0xf59e0b).lerp(_PARTICLE_COL_TARGET.setHex(0xfef08a), easeP);
+            res.pulseMat.opacity = clamp(Math.sin(cyc * Math.PI) * (1 - cyc * 0.25) * 0.60, 0, 0.62);
+          }
+          if (res.glowDisc && res.glowDiscMat) {
+            const gB = 0.5 + 0.5 * Math.sin(this.time * 1.85 + o.y * 0.7);
+            res.glowDisc.scale.setScalar(1.65 + gB * 0.28);
+            res.glowDiscMat.opacity = 0.22 + gB * 0.14;
           }
           if (res.motes) {
             for (let mi = 0; mi < res.motes.length; mi++) {
