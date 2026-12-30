@@ -36,6 +36,13 @@ const MINE_EN = {
   gold: 'Gold Mine',
 };
 
+const ATLAS_REALM_TITLES = {
+  classic:     { zh: '翡翠龙岛舆图', en: 'EMERALD ISLES' },
+  twin_crowns: { zh: '双王争霸舆图', en: 'TWIN CROWNS' },
+  ashen:       { zh: '焦土远征舆图', en: 'ASHEN REACH' },
+  skirmish:    { zh: '龙岛速战舆图', en: 'DRAGON SKIRMISH' },
+};
+
 function getObjectTagName(o) {
   const en = getLang() === 'en';
   if (o.kind === 'castle') {
@@ -1532,11 +1539,52 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   traceCoastOffset(Math.max(1.8, s * 0.34));
   c.stroke();
   c.restore();
-  // 4a) Wave 21/31：全屏战略沙盘外海专属古典海图罗盘恒向辐射线、文艺复兴古墨远海帆船微雕插画与手绘海波纹（严守 >=260px 且严格裁剪在纯海面区域，绝不触碰陆地/迷雾/地标/比例尺/罗盘/传送弧）
+  // 4a) Wave 21/31/32：全屏战略沙盘外海专属古典海图罗盘恒向辐射线、文艺复兴古墨远海帆船微雕插画与手绘海波纹（严守 >=260px 且严格裁剪在纯海面区域，绝不触碰陆地/迷雾/地标/比例尺/罗盘/传送弧/顶部卷轴铭牌）
   let rhumbLinesDrawn = false;
   let waveHatchesCount = 0;
   let atlasOceanVignettesDrawn = 0;
   const atlasOceanVignettes = [];
+  // 预计算顶部典藏羊皮纸疆域卷轴铭牌安全矩形（>=260px 专属，贴附西北外海留白，对称呼应左下比例尺并让远海帆船与海波纹自动优雅避让）
+  let atlasTitleCartoucheDrawn = false;
+  let atlasTitleCartoucheText = '';
+  let atlasTitleCartoucheRect = null;
+  if (Math.min(W, H) >= 260) {
+    const scId = world.scenario || 'classic';
+    const isEnLang = getLang() === 'en';
+    const tDef = ATLAS_REALM_TITLES[scId];
+    atlasTitleCartoucheText = tDef
+      ? (isEnLang ? tDef.en : tDef.zh)
+      : (isEnLang ? 'REALM ATLAS' : `${SCENARIOS[scId]?.name || '翡翠龙岛'}舆图`);
+    c.save();
+    c.font = isEnLang
+      ? '700 8.5px Georgia, "Times New Roman", serif'
+      : '600 9.5px Georgia, "Songti SC", "SimSun", serif';
+    const tw = c.measureText(atlasTitleCartoucheText).width;
+    c.restore();
+    const cw = Math.round(Math.max(96, Math.min(Math.min(156, W * 0.34), tw + 30)));
+    const ch = 20;
+    const cy = 14.5;
+    // 默认紧贴左上角内框与卷草角花右侧的宁静外海留白；如自定义地图西北偶有陆地则自动微调至顶部最开阔的纯海槽位
+    let bestCx = 25;
+    const checkRectSeaClear = (rx, ry, rw, rh) => {
+      const tx0 = Math.max(0, Math.floor((rx - 4) / sx));
+      const tx1 = Math.min(MAP.W - 1, Math.floor((rx + rw + 4) / sx));
+      const ty0 = Math.max(0, Math.floor((ry - 3) / sy));
+      const ty1 = Math.min(MAP.H - 1, Math.floor((ry + rh + 4) / sy));
+      for (let tx = tx0; tx <= tx1; tx++) {
+        for (let ty = ty0; ty <= ty1; ty++) {
+          if (!isWater(tx, ty)) return false;
+        }
+      }
+      return true;
+    };
+    if (!checkRectSeaClear(bestCx, cy, cw, ch)) {
+      for (let candX = 25; candX <= W - 25 - cw; candX += 8) {
+        if (checkRectSeaClear(candX, cy, cw, ch)) { bestCx = candX; break; }
+      }
+    }
+    atlasTitleCartoucheRect = { x: bestCx, y: cy, w: cw, h: ch };
+  }
   if (Math.min(W, H) >= 260) {
     c.save();
     c.beginPath();
@@ -1582,7 +1630,7 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     c.stroke();
     rhumbLinesDrawn = true;
 
-    // Wave 31：自动寻位 2 处宁静开阔远海留白，手绘典藏古羊皮纸褐墨文艺复兴微型帆船雕版插画（alpha ~0.16-0.20，严避陆地/迷雾/城堡/Boss/比例尺/罗盘/传送弧）
+    // Wave 31：自动寻位 2 处宁静开阔远海留白，手绘典藏古羊皮纸褐墨文艺复兴微型帆船雕版插画（alpha ~0.16-0.20，严避陆地/迷雾/城堡/Boss/比例尺/罗盘/传送弧/顶部卷轴铭牌）
     {
       const avoidPts = [];
       const portalObjs = [];
@@ -1626,7 +1674,7 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         }
       }
 
-      // 计算海域候补格距最近陆地的欧氏格距，筛选 3x3 纯海且远避角隅/比例尺/罗盘/物件的雅致外海空位
+      // 计算海域候补格距最近陆地的欧氏格距，筛选 3x3 纯海且远避角隅/比例尺/罗盘/顶部铭牌/物件的雅致外海空位
       const edgePad = Math.max(30, s * 2.45);
       const compassR = Math.max(60, s * 5.0);
       const shipCandidates = [];
@@ -1644,9 +1692,13 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
             if (!allWater3) continue;
             const px = (tx + 0.5) * sx, py = (ty + 0.5) * sy;
             if (px < edgePad || px > W - edgePad || py < edgePad || py > H - edgePad) continue;
-            // 严避左下比例尺与右下 8 芒罗盘玫瑰
+            // 严避左下比例尺、右下 8 芒罗盘玫瑰与顶部羊皮纸疆域卷轴铭牌
             if (px < Math.max(128, s * 10.6) && py > H - Math.max(58, s * 4.8)) continue;
             if (Math.hypot(px - rcx0, py - rcy0) < compassR) continue;
+            if (atlasTitleCartoucheRect) {
+              const rT = atlasTitleCartoucheRect;
+              if (px >= rT.x - 24 && px <= rT.x + rT.w + 24 && py >= rT.y - 18 && py <= rT.y + rT.h + 24) continue;
+            }
             let nearestLand = 7.0;
             for (let lx = Math.max(0, tx - 5); lx <= Math.min(MAP.W - 1, tx + 5); lx++) {
               for (let ly = Math.max(0, ty - 5); ly <= Math.min(MAP.H - 1, ty + 5); ly++) {
@@ -1836,8 +1888,9 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         if (isLand(x - 1, y) || isLand(x + 1, y) || isLand(x, y - 1) || isLand(x, y + 1)) continue;
         if (((x * 17 + y * 31) % 13) !== 0) continue;
         const wx = (x + 0.5) * sx, wy = (y + 0.5) * sy;
-        // 避开左下比例尺、右下罗盘角与远海古墨帆船微雕
+        // 避开左下比例尺、右下罗盘角、顶部卷轴铭牌与远海古墨帆船微雕
         if ((wx < 104 && wy > H - 44) || (wx > W - 56 && wy > H - 56)) continue;
+        if (atlasTitleCartoucheRect && wx >= atlasTitleCartoucheRect.x - 10 && wx <= atlasTitleCartoucheRect.x + atlasTitleCartoucheRect.w + 10 && wy >= atlasTitleCartoucheRect.y - 8 && wy <= atlasTitleCartoucheRect.y + atlasTitleCartoucheRect.h + 10) continue;
         if (atlasOceanVignettes.some(v => Math.hypot(wx - v.x, wy - v.y) < 26)) continue;
         const wl = Math.max(4.0, s * 0.44);
         const wh = Math.max(1.5, s * 0.16);
@@ -2903,6 +2956,63 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     c.restore();
     scaleBarDrawn = true;
   }
+  // 7c) Wave 32：全屏战略沙盘 (>=260px) 顶部典藏古羊皮纸疆域卷轴铭牌（双语自适应剧本名，轻贴西北外海留白，严避敌城/黑龙皇冠/经纬外框/陆地格）
+  if (Math.min(W, H) >= 260 && atlasTitleCartoucheRect && atlasTitleCartoucheText) {
+    const { x: rx, y: ry, w: rw, h: rh } = atlasTitleCartoucheRect;
+    const isEnLang = getLang() === 'en';
+    const midY = ry + rh * 0.5;
+    c.save();
+    // 1) 左右微卷羊皮纸燕尾绶带尾翼（带沉稳古褐投影）
+    const tailW = 7.5;
+    for (const side of [-1, 1]) {
+      const bx = side < 0 ? rx : rx + rw;
+      const tipX = bx + side * tailW;
+      c.beginPath();
+      c.moveTo(bx - side * 1.5, ry + 3.2);
+      c.lineTo(tipX, ry + 3.2);
+      c.lineTo(tipX - side * 2.8, midY + 1.0);
+      c.lineTo(tipX, ry + rh - 1.2);
+      c.lineTo(bx - side * 1.5, ry + rh - 1.2);
+      c.closePath();
+      c.fillStyle = 'rgba(12, 9, 6, 0.64)';
+      c.fill();
+      c.strokeStyle = 'rgba(243, 203, 104, 0.36)';
+      c.lineWidth = 0.7;
+      c.stroke();
+    }
+    // 2) 中央羊皮纸深褐烫金主铭牌
+    const bgG = c.createLinearGradient(rx, ry, rx, ry + rh);
+    bgG.addColorStop(0, 'rgba(28, 20, 12, 0.76)');
+    bgG.addColorStop(0.5, 'rgba(18, 14, 10, 0.72)');
+    bgG.addColorStop(1, 'rgba(12, 9, 6, 0.80)');
+    drawRoundedRectPath(c, rx, ry, rw, rh, 3.2);
+    c.fillStyle = bgG;
+    c.fill();
+    // 暖羊皮纸微光泽内衬 + 古金双框
+    c.strokeStyle = 'rgba(243, 203, 104, 0.54)';
+    c.lineWidth = 0.9;
+    c.stroke();
+    drawRoundedRectPath(c, rx + 2.0, ry + 2.0, rw - 4.0, rh - 4.0, 2.0);
+    c.strokeStyle = 'rgba(246, 224, 168, 0.22)';
+    c.lineWidth = 0.55;
+    c.stroke();
+    // 左右微雕黄铜菱花铆点
+    c.fillStyle = 'rgba(243, 203, 104, 0.78)';
+    drawDiamond(c, rx + 7.5, midY, 2.0); c.fill();
+    drawDiamond(c, rx + rw - 7.5, midY, 2.0); c.fill();
+    // 3) 居中精印古典衬线疆域舆图标题（ZH / EN 双语自适应）
+    c.font = isEnLang
+      ? '700 8.5px Georgia, "Times New Roman", serif'
+      : '600 9.5px Georgia, "Songti SC", "SimSun", serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = 'rgba(6, 5, 4, 0.90)';
+    c.fillText(atlasTitleCartoucheText, rx + rw * 0.5 + 0.6, midY + 0.9);
+    c.fillStyle = '#f6e4b4';
+    c.fillText(atlasTitleCartoucheText, rx + rw * 0.5, midY + 0.2);
+    c.restore();
+    atlasTitleCartoucheDrawn = true;
+  }
   c.restore();
-  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, scaleBarDrawn, degreeTicksDrawn, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
