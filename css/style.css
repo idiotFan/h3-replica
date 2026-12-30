@@ -4501,6 +4501,74 @@ body.lang-en .rb-title { font-family: inherit; font-size: 19px; letter-spacing: 
 }
 .tt-siege-sum { color: #fde68a; font-weight: 700; font-size: 10.5px; }
 
+/* ---------- Wave 39: Choice Dialogs, Tavern, Seer's Hut & Mage Guild Focus-Visible + cb-mode Parity ---------- */
+.choice-card:focus-visible,
+.skill-card:focus-visible,
+#modal-box [role="button"]:focus-visible,
+#modal-box [role="tab"]:focus-visible {
+  outline: 2px solid var(--gold-bright, #ffd76b);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(255, 215, 107, .24);
+}
+body.cb-mode .choice-card:focus-visible,
+body.cb-mode .skill-card:focus-visible,
+body.cb-mode #modal-box [role="button"]:focus-visible,
+body.cb-mode #modal-box [role="tab"]:focus-visible {
+  outline-color: #56B4E9;
+  box-shadow: 0 0 0 3px rgba(86, 180, 233, .28);
+}
+.tavern-hero-card.is-unaffordable,
+.adv-spell-card.is-unaffordable {
+  opacity: .84;
+  border-color: rgba(148, 163, 184, .34);
+}
+.tavern-hero-card.is-unaffordable:hover,
+.adv-spell-card.is-unaffordable:hover {
+  opacity: .96;
+}
+.tavern-meta-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+}
+.seer-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.seer-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid rgba(250, 204, 21, .48);
+  background: rgba(120, 82, 16, .34);
+  color: #fde68a;
+}
+.seer-status-pill.is-ready {
+  border-color: rgba(74, 222, 128, .62);
+  background: rgba(20, 83, 45, .48);
+  color: #86efac;
+}
+body.cb-mode .seer-status-pill.is-ready {
+  border-color: rgba(86, 180, 233, .75);
+  background: rgba(14, 74, 118, .55);
+  color: #bae6fd;
+}
+body.cb-mode .seer-status-pill.is-progress {
+  border-color: rgba(230, 159, 0, .72);
+  background: rgba(122, 78, 8, .5);
+  color: #fde68a;
+}
+
 /* ---------- 移动端适配 ---------- */
 .help-single-pane { max-width: 680px; margin: 0 auto; }
 #modal-box { box-sizing: border-box; }
@@ -4608,6 +4676,9 @@ body.lang-en .rb-title { font-family: inherit; font-size: 19px; letter-spacing: 
   .hero-sets-grid, .hero-skills-grid, .paperdoll-grid, .equip-list { grid-template-columns: 1fr !important; }
   .army-manage-row { flex-wrap: wrap; gap: 6px; }
   .hs-form-wrap { flex-wrap: wrap; }
+  .tavern-rumor-quote { flex-direction: column; align-items: stretch; gap: 6px; }
+  .tavern-hero-foot { flex-wrap: wrap; gap: 6px; }
+  .arena-contracts-grid { grid-template-columns: 1fr; }
   .cg-title { font-size: 38px; letter-spacing: 10px; }
   #turn-banner { font-size: 30px; letter-spacing: 6px; }
 }

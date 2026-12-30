@@ -657,6 +657,18 @@ const DICT = {
   'tab.eventChoiceAria':  { zh: '王国事件抉择', en: 'Kingdom Event Choices' },
   'tab.spellSchoolAria':  { zh: '战斗魔法学派筛选', en: 'Combat Spellbook Schools' },
   'tab.heroFormAria':     { zh: '战场出阵阵型选择', en: 'Battlefield Formation Selection' },
+  'tab.chestAria':        { zh: '古代宝箱奖励选择', en: 'Ancient Chest Reward Choice' },
+  'tab.arenaChoiceAria':  { zh: '皇家角斗场训练选择', en: 'Royal Arena Discipline Choice' },
+  'tab.diplomacyAria':    { zh: '外交交涉抉择', en: 'Diplomacy Encounter Choice' },
+  'tab.tpAria':           { zh: '时空门城堡目的地选择', en: 'Town Portal Castle Destination' },
+  'tab.vaultAria':        { zh: '远古宝库行动抉择', en: 'Ancient Vault Action Choice' },
+  'tab.utopiaAria':       { zh: '龙之圣殿行动抉择', en: 'Dragon Utopia Action Choice' },
+  'tavern.ready':         { zh: '可立即招募', en: 'Can Hire' },
+  'tavern.needGold':      { zh: '还差 {n} 金', en: 'Need +{n}g' },
+  'tavern.full':          { zh: '英雄满编 3/3', en: 'Roster Full 3/3' },
+  'tavern.hired':         { zh: '✔ 已在麾下', en: '✔ Hired' },
+  'seer.statusReady':     { zh: '✔ 已达标 · 可立即领奖', en: '✔ Complete · Ready to Claim' },
+  'seer.statusActive':    { zh: '进行中 · {cur}/{tgt}', en: 'In Progress · {cur}/{tgt}' },
   'sk.presetsAria':       { zh: '演武场史诗预设', en: 'Skirmish Battle Presets' },
   'sk.terrainAria':       { zh: '战场地形选择', en: 'Arena Biome Selection' },
   'sk.scaleAria':         { zh: '我军规模选择', en: 'Army Scale Selection' },
@@ -1221,10 +1233,23 @@ export function localizeRuntimeText(msg) {
     const seedM = m[3]?.match(/种子\s*(\d+)/);
     return `Led ${hNm} into a new campaign${seedM ? ` (Seed ${seedM[1]})` : ''}`;
   }
-  if ((m = s.match(/^建成城镇设施【(.+?)】$/))) return `Constructed town building [${m[1].replace(/[\u4e00-\u9fff]+/g, 'Structure')}]`;
+  if ((m = s.match(/^建成城镇设施【(.+?)】$/))) {
+    const bldZhEn = {
+      '议会大厅': 'City Hall', '皇家宫殿': 'Royal Capitol', '内城工事': 'Inner Citadel', '巨城要塞': 'Grand Castle',
+      '魔法塔 II': 'Mage Guild Lv.2', '魔法塔 III': 'Mage Guild Lv.3', '英雄酒馆': 'Heroes Tavern',
+      '王国市场': 'Royal Marketplace', '皇家铁匠铺': 'Royal Blacksmith', '皇家马厩': 'Royal Stables', '圣杯神殿': 'Grail Shrine',
+    };
+    return `Constructed town building [${bldZhEn[m[1]] || m[1].replace(/[\u4e00-\u9fff]+/g, 'Structure')}]`;
+  }
   if ((m = s.match(/^在酒馆招募英雄【(.+?)】出征$/))) return `Recruited ${heroShortName({ name: m[1] })} at the Heroes Tavern`;
   if ((m = s.match(/^新周天象降临[：:]【(.+?)】$/))) return `New Week heralded: ${weekEventName({ name: m[1] })}`;
-  if ((m = s.match(/^探索发现新疆域【(.+?)】$/))) return `Discovered a new realm across the archipelago`;
+  if ((m = s.match(/^探索发现新疆域【(.+?)】$/))) {
+    return /[\u4e00-\u9fff]/.test(m[1]) ? 'Discovered a new realm across the archipelago' : `Discovered new region [${m[1]}]`;
+  }
+  if (s.includes('完成先知战功委托')) return 'Completed Seer Combat Bounty (+1,800 Gold & Elite Guard)!';
+  if (s.includes('完成先知历练委托')) return 'Completed Seer Commander Trial (+Relic & 500 XP)!';
+  if (s.includes('完成先知矿脉委托')) return 'Completed Seer Industry Bounty (+1,500 Gold, +12 Wood & +12 Ore)!';
+  if (s.includes('突袭劫掠了我方')) return 'An enemy warlord raided one of your resource mines!';
   if (s.includes('完成皇家兵营升级')) return 'Upgraded Royal Barracks — unlocked Elite Vanguard';
   if (s.includes('掘出传说圣杯')) return 'Unearthed the Legendary Grail!';
   if (s.includes('参悟全部远古方尖碑')) return 'Deciphered all Ancient Obelisks — Grail site revealed!';
@@ -1811,7 +1836,10 @@ const BATTLE_TITLE_EN = {
   '骑士': 'Champions', '精英骑士': 'Paladins', '圣殿天使': 'Archangels',
   '恶狼': 'Dire Wolves', '荒原狼群': 'Dire Wolf Pack', '骷髅兵': 'Skeletons', '兽人': 'Orcs',
   '幽灵': 'Wraiths', '黑龙': 'Black Dragon', '黑龙巢穴': 'Black Dragon Lair',
-  '暗影堡垒': 'Shadow Fortress', '暗影领主': 'Shadow Lord', '暗影骑士': 'Shadow Knight',
+  '暗影堡垒': 'Shadow Fortress', '暗黑堡垒': 'Shadow Fortress', '暗影领主': 'Shadow Lord', '暗影骑士': 'Shadow Knight',
+  '暗影亲王要塞': 'Shadow Prince Fortress', '双王堡垒': 'Twin-Crown Citadel', '北方暗影要塞': 'Northern Shadow Fortress',
+  '远古宝库守护军团': 'Ancient Vault Guardians', '守殿龙群': 'Elder Dragon Guard',
+  '亡灵军团': 'Undead Legion', '荒原兽人': 'Wasteland Orcs',
   '远古失落宝库': 'Ancient Lost Vault', '上古龙之圣殿': 'Ancient Dragon Utopia',
   '遭遇战': 'Skirmish',
 };
@@ -1833,14 +1861,14 @@ export function combatNoteLabel(note) {
   if (s.includes('夹击包抄')) return 'Flanking +12%';
   const joustM = s.match(/骑枪冲锋\+(\d+)%/);
   if (joustM) return `Joust +${joustM[1]}%`;
-  const shM = s.match(/重盾-(\d+)%/);
+  const shM = s.match(/重盾(?:抗箭)?-(\d+)%/);
   if (shM) return `Arrow Shield -${shM[1]}%`;
   if (s.includes('天界裁决')) return 'Celestial Smite +25%';
   if (s.includes('石肤')) return 'Stone Shield -30%';
   if (s.includes('双重连射')) return 'Double Shot ×2';
   if (s.includes('十字连斩')) return 'Double Strike ×2';
   if (s.includes('迅猛撕咬')) return 'Feral Bite ×1.6';
-  if (s.includes('枪阵防御')) return 'Pike Brace +20% DEF';
+  if (s.includes('枪阵防御') || s.includes('反骑枪阵')) return 'Pike Brace +20% DEF';
   if (s.includes('主城守御')) return 'Fortress +2 DEF';
   if (s.includes('战魂符文')) return 'Power Rune +20%';
   if (s.includes('屠龙')) return 'Dragonslayer +25%';

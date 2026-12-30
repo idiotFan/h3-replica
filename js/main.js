@@ -4682,6 +4682,7 @@ document.addEventListener('keydown', e => {
           || (n <= 3 && document.querySelector(`#modal-box [data-arena-pick="${n - 1}"]`))
           || (n <= 3 && document.querySelector(`#modal-box [data-camp-bonus="${n - 1}"]`))
           || (n <= 2 && document.querySelector(`#modal-box [data-dip-num="${n}"]`))
+          || (n <= 3 && document.querySelector(`#modal-box [data-choice-num="${n}"]:not([disabled])`))
           || (n <= 3 && document.querySelector(`#modal-box .skill-card[data-ev-idx="${n - 1}"]:not(.disabled)`));
         if (target) { e.preventDefault(); armEndTurnKeyGuard(380); target.click(); return; }
         const disAdv = document.querySelector(`#modal-box button[data-adv-num="${n}"][disabled]`);
@@ -4697,14 +4698,15 @@ document.addEventListener('keydown', e => {
           return;
         }
       }
+      const inModalBtn = tag === 'BUTTON' && !!actEl?.closest('#modal-box');
       const focusedCard = actEl?.closest?.('#modal-box .choice-card:not(.disabled), #modal-box [data-arena-pick], #modal-box .camp-decree-card, #modal-box [role="tab"]:not([disabled]), #modal-box [role="button"]:not([disabled])');
       if (e.code === 'Enter') {
-        if (focusedCard && tag !== 'BUTTON') {
+        if (focusedCard && !inModalBtn) {
           e.preventDefault();
           armEndTurnKeyGuard(420);
           focusedCard.click();
-        } else if (tag !== 'BUTTON') {
-          const prim = document.querySelector('#modal-box #btn-camp-launch, #modal-box #btn-skirmish-go, #modal-box #seer-claim, #modal-box .modal-btns .btn-primary:not([disabled]), #modal-box #btn-close-modal:not([disabled])');
+        } else if (!inModalBtn) {
+          const prim = document.querySelector('#modal-box #btn-camp-launch, #modal-box #btn-skirmish-go, #modal-box #seer-claim, #modal-box #seer-accept, #modal-box .modal-btns .btn-primary:not([disabled]), #modal-box #btn-close-modal:not([disabled])');
           if (prim) { e.preventDefault(); armEndTurnKeyGuard(420); prim.click(); }
         } else {
           armEndTurnKeyGuard(420);

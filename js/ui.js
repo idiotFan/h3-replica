@@ -2448,7 +2448,7 @@ export class UI {
           ).join(en ? ', ' : '，');
           const lackMats = !canAfford && !missingReq.length && ((b.cost.wood || 0) > (state.res.wood || 0) || (b.cost.ore || 0) > (state.res.ore || 0));
           const goMktBtn = (!built && lackMats && bld.marketplace && (state.res.gold || 0) >= 400)
-            ? `<button data-go-market="1" class="btn-sm" title="${en ? 'Go to Marketplace to auto-balance missing materials' : '前往皇家市场一键配平所缺建材'}">${en ? '⚖ Balance' : '⚖ 配平'}</button>`
+            ? `<button type="button" data-go-market="1" class="btn-sm" title="${en ? 'Go to Marketplace to auto-balance missing materials' : '前往皇家市场一键配平所缺建材'}" aria-label="${en ? 'Go to Marketplace to balance materials' : '前往皇家市场配平建材'}">${en ? '⚖ Balance' : '⚖ 配平'}</button>`
             : '';
           const statusRibbon = built
             ? `<span class="castle-built-ribbon">✔ ${i18nT('castle.built', '已建成')}</span>`
@@ -2477,8 +2477,8 @@ export class UI {
               ${costHtml}
               <div class="card-btns">
                 ${built
-                  ? `<button disabled>${i18nT('castle.doneBtn', '已竣工')}</button>`
-                  : `${goMktBtn}<button data-build="${b.id}" class="${buildableNow ? 'btn-primary' : ''}" ${missingReq.length || !canAfford ? 'disabled' : ''}>${i18nT('castle.buildBtn', '建造')}</button>`}
+                  ? `<button type="button" disabled>${i18nT('castle.doneBtn', '已竣工')}</button>`
+                  : `${goMktBtn}<button type="button" data-build="${b.id}" class="${buildableNow ? 'btn-primary' : ''}" ${missingReq.length || !canAfford ? 'disabled' : ''} aria-label="${en ? `Build ${buildingName(b.id, b.name)}` : `建造${b.name}`}">${i18nT('castle.buildBtn', '建造')}</button>`}
               </div>
             </div>
           </div>`;
@@ -2487,7 +2487,7 @@ export class UI {
         if (!bld.tavern) {
           bodyHtml = `<div class="barracks">
             <span>${en ? 'Tavern not built yet. Construct [Heroes Tavern] in Town Hall to recruit up to 3 heroes!' : '酒馆尚未建造。前往「城镇建设」修建【英雄酒馆】后即可招募最多 3 名英雄分头探险！'}</span>
-            <button id="btn-go-build-tavern" class="btn-gold">${en ? 'Go to Town Hall' : '前往建设'}</button>
+            <button type="button" id="btn-go-build-tavern" class="btn-gold">${en ? 'Go to Town Hall' : '前往建设'}</button>
           </div>`;
         } else {
           const curCount = state.heroes?.length || 1;
@@ -2500,28 +2500,50 @@ export class UI {
                 <div class="tavern-rumor-kicker">🍺 ${en ? 'Tavern Rumors · Bard Intelligence' : '酒馆情报传闻 · 吟游诗人密报'}</div>
                 <blockquote class="tavern-rumor-text">“${localizeRuntimeText(curRumor)}”</blockquote>
               </div>
-              ${rumors.length > 1 ? `<button id="btn-tavern-rumor" class="btn-gold btn-sm" type="button" style="flex-shrink:0">🎲 ${en ? 'Another' : '换一条'}</button>` : ''}
+              ${rumors.length > 1 ? `<button id="btn-tavern-rumor" class="btn-gold btn-sm" type="button" style="flex-shrink:0" aria-label="${en ? 'Show another Tavern rumor' : '换一条酒馆情报'}">🎲 ${en ? 'Another' : '换一条'}</button>` : ''}
             </div>` : '';
           bodyHtml = `${rumorHtml}<div class="modal-army">${en ? `Active Heroes: ${curCount} / 3 (Press Tab to switch hero)` : `当前已招募英雄：${curCount} / 3（切换英雄快捷键 Tab）`}</div>
             <div class="cards-wide">` + TAVERN_HEROES.map(th => {
             const hired = hiredIds.has(th.id);
             const cls = HERO_CLASSES[th.classId];
-            const can = !hired && curCount < 3 && state.res.gold >= th.cost;
+            const ti = tavernHeroCodexInfo(th);
+            const goldDeficit = Math.max(0, th.cost - (state.res.gold || 0));
+            const rosterFull = !hired && curCount >= 3;
+            const can = !hired && !rosterFull && goldDeficit === 0;
             const armyChips = th.army.map(a => `<span class="tavern-unit-chip">${unitBadge(a.type, 16)}${unitName(a.type, UNITS[a.type].name)}<b>×${a.count}</b></span>`).join('');
-            return `<div class="card tavern-hero-card ${hired ? 'card-built' : ''}">
+            const statusPill = hired
+              ? `<span class="castle-stock-pill is-ready">${i18nT('tavern.hired', '✔ 已在麾下')}</span>`
+              : rosterFull
+                ? `<span class="castle-stock-pill is-full">${i18nT('tavern.full', '英雄满编 3/3')}</span>`
+                : goldDeficit === 0
+                  ? `<span class="castle-stock-pill is-ready">${i18nT('tavern.ready', '可立即招募')}</span>`
+                  : `<span class="castle-stock-pill is-short">${i18nT('tavern.needGold', '还差 {n} 金').replace('{n}', String(goldDeficit))}</span>`;
+            const heroDisp = heroShortName(th);
+            const specDisp = en ? (ti.specialty || i18nT('clsdesc.' + th.classId, '')) : th.specialty;
+            const hireAria = hired
+              ? (en ? `${heroDisp} already hired` : `${heroDisp}已在麾下`)
+              : rosterFull
+                ? (en ? `Cannot hire ${heroDisp}: Hero roster full (3/3)` : `无法招募${heroDisp}：英雄已达 3/3 上限`)
+                : goldDeficit > 0
+                  ? (en ? `Cannot hire ${heroDisp}: need ${goldDeficit} more Gold` : `无法招募${heroDisp}：还差 ${goldDeficit} 金`)
+                  : (en ? `Recruit ${heroDisp} for ${th.cost} Gold` : `花费 ${th.cost} 金招募${heroDisp}`);
+            return `<div class="card tavern-hero-card ${hired ? 'card-built' : (can ? '' : 'is-unaffordable')}">
               <div class="tavern-hero-top">
                 <span class="tavern-portrait-frame">${heroPortrait(th.classId, 44)}</span>
                 <div class="tavern-hero-meta">
-                  <div class="card-title" style="margin-bottom:2px">${heroShortName(th)}</div>
-                  <span class="tavern-cls-pill">${icon('hero', 11)} ${i18nT('clstag.' + th.classId, cls?.title || '')}</span>
-                  ${th.specialty ? `<div class="tavern-spec-badge">${icon('star', 11)} ${en ? i18nT('clsdesc.' + th.classId, th.specialty) : th.specialty}</div>` : ''}
+                  <div class="card-title" style="margin-bottom:2px">${heroDisp}</div>
+                  <div class="tavern-meta-badges">
+                    <span class="tavern-cls-pill">${icon('hero', 11)} ${i18nT('clstag.' + th.classId, cls?.title || '')}</span>
+                    ${statusPill}
+                  </div>
+                  ${specDisp ? `<div class="tavern-spec-badge">${icon('star', 11)} ${specDisp}</div>` : ''}
                 </div>
               </div>
               <div class="tavern-army-row">${armyChips}</div>
               <div class="tavern-hero-foot">
-                <div class="card-cost" style="margin:0">${hired ? `<span style="color:#4ade80">✔ ${en ? 'Recruited' : '已在麾下'}</span>` : `${icon('gold', 13)} ${resName('gold', '金币')} <b>${th.cost}</b>`}</div>
+                <div class="castle-cost-pills" style="margin:0">${hired ? `<span class="castle-cost-pill is-afford">✔ ${en ? 'Recruited' : '已在麾下'}</span>` : `<span class="castle-cost-pill ${goldDeficit === 0 ? 'is-afford' : 'is-short'}">${icon('gold', 12)} <b>${th.cost}</b> ${resName('gold', '金币')}</span>`}</div>
                 <div class="card-btns" style="margin:0">
-                  <button data-hire="${th.id}" class="${can ? 'btn-primary' : ''}" ${can ? '' : 'disabled'}>${hired ? (en ? 'Hired' : '已招募') : (curCount >= 3 ? (en ? 'Roster Full' : '已达上限') : (en ? '⚔ Recruit' : '⚔ 招募出征'))}</button>
+                  <button type="button" data-hire="${th.id}" class="${can ? 'btn-primary' : ''}" ${can ? '' : 'disabled'} aria-label="${hireAria}">${hired ? (en ? 'Hired' : '已招募') : (rosterFull ? (en ? 'Roster Full' : '已达上限') : (en ? '⚔ Recruit' : '⚔ 招募出征'))}</button>
                 </div>
               </div>
             </div>`;
@@ -2546,7 +2568,7 @@ export class UI {
                <span>⚖ ${en
                  ? `<b>Auto-Balance Materials</b>: Buy missing mats for [${buildingName(nextBld.id, nextBld.name)}] (${wPacks ? `+${wPacks * 2} Wood ` : ''}${oPacks ? `+${oPacks * 2} Ore` : ''}, total <b>${autoGold}</b> Gold)`
                  : `<b>军师配平建材</b>：为修建【${nextBld.name}】一键购齐缺口（${wPacks ? `+${wPacks * 2}木 ` : ''}${oPacks ? `+${oPacks * 2}矿` : ''}，共耗 <b>${autoGold}</b> 金）`}</span>
-               <button id="btn-market-autobal" class="btn-gold btn-primary btn-sm" ${state.res.gold >= autoGold ? '' : 'disabled'}>⚖ ${en ? 'Auto-Balance' : '一键补齐建材'}</button>
+               <button type="button" id="btn-market-autobal" class="btn-gold btn-primary btn-sm" ${state.res.gold >= autoGold ? '' : 'disabled'}>⚖ ${en ? 'Auto-Balance' : '一键补齐建材'}</button>
              </div>`
           : '';
         const marketSection = bld.marketplace ? `
@@ -2665,7 +2687,7 @@ export class UI {
                 const a = ARTIFACTS_FULL[ak];
                 const aDisp = artifactName(ak, a?.name || ak);
                 const val = Math.round((ART_PRICE[a?.rarity] || 900) * 0.5);
-                return `<button class="btn-gold btn-sm" data-sell-art="${ai}" title="${en ? `Sell ${aDisp} for ${val} Gold` : `出售 ${a?.name || ak} 换取 ${val} 金币`}">${en ? `Sell ${aDisp} (+${val}g)` : `售 ${a?.name || ak} (+${val}金)`}</button>`;
+                return `<button type="button" class="btn-gold btn-sm" data-sell-art="${ai}" title="${en ? `Sell ${aDisp} for ${val} Gold` : `出售 ${a?.name || ak} 换取 ${val} 金币`}" aria-label="${en ? `Sell ${aDisp} for ${val} Gold` : `出售${a?.name || ak}换取 ${val} 金币`}">${en ? `Sell ${aDisp} (+${val}g)` : `售 ${a?.name || ak} (+${val}金)`}</button>`;
               }).join('')}
             </div>
           </div>` : '') : '';
@@ -2680,7 +2702,7 @@ export class UI {
          ${renderTownPanorama(state)}
          ${tabsHtml}
          ${bodyHtml}
-         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${i18nT('castle.leave', '离开城堡')}</button></div>`
+         <div class="modal-btns"><button type="button" id="btn-close-modal" class="btn-gold">${i18nT('castle.leave', '离开城堡')}</button></div>`
       );
 
       $('btn-close-modal').onclick = () => { this.closeModal(); onChange(); };
@@ -3508,9 +3530,10 @@ export class UI {
       const heroTitleDisp = enHs
         ? `${heroShortName(h)} · ${i18nT('clstag.' + h.classId, cls?.title || 'Commander')}`
         : (h.name || '王国英雄');
+      const thMatch = TAVERN_HEROES.find(x => x.id === h.id);
       const heroSpecDisp = cls
         ? (enHs
-            ? `${i18nT('clstag.' + h.classId, cls.title)} · ${i18nT('clsdesc.' + h.classId, cls.specialty)}`
+            ? `${i18nT('clstag.' + h.classId, cls.title)} · ${thMatch ? (tavernHeroCodexInfo(thMatch).specialty || i18nT('clsdesc.' + h.classId, cls.specialty)) : i18nT('clsdesc.' + h.classId, cls.specialty)}`
             : `${cls.title} · 专长：${h.personalSpecialty || cls.specialty}`)
         : '';
       this.openModal(
@@ -3833,9 +3856,9 @@ export class UI {
            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
              <h3 style="margin:0;border:0;padding:0">${i18nT('br.squadBreakdown', '参战军团输出与战损明细')}</h3>
              ${history.length > 1 ? `<div style="display:flex;gap:6px;align-items:center">
-               <button id="br-prev" class="btn-gold btn-sm" ${idx >= history.length - 1 ? 'disabled' : ''}>◀ ${en ? 'Prev' : '上一场'}</button>
+               <button type="button" id="br-prev" class="btn-gold btn-sm" aria-label="${en ? 'Previous Battle Report' : '上一场战报'}" ${idx >= history.length - 1 ? 'disabled' : ''}>◀ ${en ? 'Prev' : '上一场'}</button>
                <small style="color:var(--text-dim)">${idx + 1} / ${history.length}</small>
-               <button id="br-next" class="btn-gold btn-sm" ${idx <= 0 ? 'disabled' : ''}>${en ? 'Next' : '下一场'} ▶</button>
+               <button type="button" id="br-next" class="btn-gold btn-sm" aria-label="${en ? 'Next Battle Report' : '下一场战报'}" ${idx <= 0 ? 'disabled' : ''}>${en ? 'Next' : '下一场'} ▶</button>
              </div>` : ''}
            </div>
            ${rowsHtml}
@@ -4008,9 +4031,9 @@ export class UI {
         const maxDmg = Math.max(1, ...lr.squads.map(s => s.dmg));
         const navHtml = history.length > 1
           ? `<span style="float:right;display:inline-flex;gap:4px">
-               <button class="btn-gold btn-sm" id="kh-prev" ${histIdx >= history.length - 1 ? 'disabled' : ''}>◀</button>
+               <button type="button" class="btn-gold btn-sm" id="kh-prev" aria-label="${en ? 'Previous battle' : '上一场战报'}" ${histIdx >= history.length - 1 ? 'disabled' : ''}>◀</button>
                <small style="color:var(--text-dim);align-self:center">${histIdx + 1}/${history.length}</small>
-               <button class="btn-gold btn-sm" id="kh-next" ${histIdx <= 0 ? 'disabled' : ''}>▶</button>
+               <button type="button" class="btn-gold btn-sm" id="kh-next" aria-label="${en ? 'Next battle' : '下一场战报'}" ${histIdx <= 0 ? 'disabled' : ''}>▶</button>
              </span>` : '';
         const lrTitle = battleTitleLabel(lr.title, en ? 'Skirmish' : '遭遇战');
         return `<h3 style="margin-top:12px">${en ? `Battle Log · ${lr.day ? `Day ${lr.day} ` : ''}${lrTitle} (${lr.rounds || 1} rds · ${lr.kills || 0} kills)` : `战役战报 · ${lr.day ? `第${lr.day}天 ` : ''}${lr.title || '遭遇战'}（${lr.rounds || 1}回合 · 杀敌${lr.kills || 0}）`}${navHtml}</h3>
@@ -4159,7 +4182,7 @@ export class UI {
           en
             ? `Scenario: ${scName} | Day ${state.day} | Total Might ${totalMight} | Wins ${state.battlesWon} | Kills ${state.totalKills}${seedStr ? ` | Seed ${seedStr}` : ''}`
             : `剧本：${SCENARIOS[state.scenario]?.name || state.scenario} | 第 ${state.day} 天 | 帝国总战力 ${totalMight} | 胜场 ${state.battlesWon} | 击杀 ${state.totalKills}${seedStr ? ` | 种子 ${seedStr}` : ''}`,
-          ...(state.chronicle || []).map(c => en ? `- Day ${c.day}: ${c.text}` : `- 第 ${c.day} 天：${c.text}`),
+          ...(state.chronicle || []).map(c => en ? `- Day ${c.day}: ${localizeRuntimeText(c.text)}` : `- 第 ${c.day} 天：${c.text}`),
         ].join('\n');
         try { navigator.clipboard?.writeText(lines)?.catch?.(() => {}); } catch (e) {}
         playRichSfx('ui_tab');
@@ -4826,7 +4849,7 @@ export class UI {
         for (const [k] of allEntries) ufCounts[unitCategory(k)]++;
         const list = allEntries.filter(([k, u]) => {
           if (unitFilter !== 'all' && unitCategory(k) !== unitFilter) return false;
-          const trTxt = (UNIT_TRAITS[k] || []).map(x => x.name + x.desc).join(' ');
+          const trTxt = (UNIT_TRAITS[k] || []).map(x => `${x.name} ${x.desc} ${traitName(x.id, x.name)} ${traitDesc(x.id, x.desc)}`).join(' ');
           return match(k, u.name, unitName(k, u.name), trTxt, u.fly ? '飞行 flying' : '', u.shots ? '远程 ranged' : '近战 melee', unitTierMeta(k).tag);
         });
         const ufPills = [
@@ -5370,16 +5393,16 @@ export class UI {
          <div class="modal-title" style="margin-bottom:3px">${en ? 'Ancient Treasure Chest' : '发现古代宝箱'}</div>
          <div class="modal-res" style="margin:0">${en ? 'Inside lie royal gold and lost tactical scrolls — choose one reward:' : '箱内藏有丰厚财宝与失传兵法残卷，请选择一项：'}</div>
        </div>
-       <div class="skill-cards">
-         <div class="skill-card choice-card is-gold" id="chest-gold" role="button" tabindex="0">
+       <div class="skill-cards" role="tablist" data-kbd-mode="focus" aria-label="${i18nT('tab.chestAria', '古代宝箱奖励选择')}">
+         <div class="skill-card choice-card is-gold" id="chest-gold" role="tab" tabindex="0" data-choice-num="1" aria-label="${en ? `Fill Treasury: +${goldAmt} Gold` : `充盈国库：+${goldAmt} 金币`}">
            <div class="choice-card-orb is-gold">${icon('gold', 22)}</div>
-           <div class="skill-name">${en ? 'Fill Treasury' : '充盈国库'}</div>
+           <div class="skill-name"><kbd class="sp-key">1</kbd>${en ? 'Fill Treasury' : '充盈国库'}</div>
            <div class="choice-reward-pill is-gold">${icon('gold', 13)} +${goldAmt} ${en ? 'Gold' : '金币'}</div>
            <div class="skill-desc">${en ? `Immediately gain <b>+${goldAmt}</b> Gold for castle construction & recruitment` : `立即获得 <b>+${goldAmt}</b> 金币用于城镇建设与招募精兵`}</div>
          </div>
-         <div class="skill-card choice-card is-xp" id="chest-xp" role="button" tabindex="0">
+         <div class="skill-card choice-card is-xp" id="chest-xp" role="tab" tabindex="0" data-choice-num="2" aria-label="${en ? `Study Tactics: +${xpAmt} EXP` : `研读兵书：+${xpAmt} 经验`}">
            <div class="choice-card-orb is-xp">${icon('star', 22)}</div>
-           <div class="skill-name">${en ? 'Study Tactics' : '研读兵书'}</div>
+           <div class="skill-name"><kbd class="sp-key">2</kbd>${en ? 'Study Tactics' : '研读兵书'}</div>
            <div class="choice-reward-pill is-xp">${icon('star', 13)} +${xpAmt} EXP</div>
            <div class="skill-desc">${en ? `Immediately gain <b>+${xpAmt}</b> Hero EXP to level up and earn skills faster` : `立即获得 <b>+${xpAmt}</b> 英雄经验，加快升级获取技能点`}</div>
          </div>
@@ -5398,16 +5421,16 @@ export class UI {
          <div class="modal-title" style="margin-bottom:3px">${en ? 'Royal Arena' : '皇家角斗场'}</div>
          <div class="modal-res" style="margin:0">${en ? 'A veteran instructor offers to train you in one permanent martial discipline:' : '资深教官愿为你传授一项永久战技：'}</div>
        </div>
-       <div class="skill-cards">
-         <div class="skill-card choice-card is-crimson" id="arena-atk" role="button" tabindex="0">
+       <div class="skill-cards" role="tablist" data-kbd-mode="focus" aria-label="${i18nT('tab.arenaChoiceAria', '皇家角斗场训练选择')}">
+         <div class="skill-card choice-card is-crimson" id="arena-atk" role="tab" tabindex="0" data-choice-num="1" aria-label="${en ? 'Fierce Offense: Permanent ATK +2' : '凌厉攻势：永久攻击 +2'}">
            <div class="choice-card-orb is-crimson">${icon('sword', 22)}</div>
-           <div class="skill-name">${en ? 'Fierce Offense' : '凌厉攻势'}</div>
+           <div class="skill-name"><kbd class="sp-key">1</kbd>${en ? 'Fierce Offense' : '凌厉攻势'}</div>
            <div class="choice-reward-pill is-crimson">${icon('sword', 13)} ${en ? 'Permanent ATK +2' : '永久攻击 +2'}</div>
            <div class="skill-desc">${en ? 'Current hero permanently gains <b>Attack +2</b>' : '当前英雄永久 <b>攻击 +2</b>'}</div>
          </div>
-         <div class="skill-card choice-card is-sky" id="arena-def" role="button" tabindex="0">
+         <div class="skill-card choice-card is-sky" id="arena-def" role="tab" tabindex="0" data-choice-num="2" aria-label="${en ? 'Iron Bulwark: Permanent DEF +2' : '磐石铁壁：永久防御 +2'}">
            <div class="choice-card-orb is-sky">${icon('shield', 22)}</div>
-           <div class="skill-name">${en ? 'Iron Bulwark' : '磐石铁壁'}</div>
+           <div class="skill-name"><kbd class="sp-key">2</kbd>${en ? 'Iron Bulwark' : '磐石铁壁'}</div>
            <div class="choice-reward-pill is-sky">${icon('shield', 13)} ${en ? 'Permanent DEF +2' : '永久防御 +2'}</div>
            <div class="skill-desc">${en ? 'Current hero permanently gains <b>Defense +2</b>' : '当前英雄永久 <b>防御 +2</b>'}</div>
          </div>
@@ -5443,12 +5466,19 @@ export class UI {
     }[qk] || { title: en ? 'Seer Quest' : '先知委托', req: en ? 'Complete the trial' : '完成任务', cur: 0, target: 1, reward: en ? 'Rich Reward' : '丰厚奖励' };
     const ready = meta.cur >= meta.target;
     const pct = Math.min(100, Math.round((meta.cur / Math.max(1, meta.target)) * 100));
+    const statusPillHtml = ready
+      ? `<span class="seer-status-pill is-ready">${i18nT('seer.statusReady', '✔ 已达标 · 可立即领奖')}</span>`
+      : `<span class="seer-status-pill is-progress">${i18nT('seer.statusActive', '进行中 · {cur}/{tgt}').replace('{cur}', String(Math.min(meta.cur, meta.target))).replace('{tgt}', String(meta.target))}</span>`;
     this.openModal(
       `<div class="choice-crest-head">
          <div class="choice-crest-orb is-xp">${icon('star', 24)}</div>
          <div class="modal-title" style="margin-bottom:2px">${en ? 'Seer’s Shrine' : '先知任务神龛'} · ${meta.title}</div>
        </div>
        <div class="panel-box" style="margin-bottom:10px">
+         <div class="seer-status-row">
+           <span style="font-size:12px;color:var(--text-dim);font-weight:700">${en ? 'Royal Oracle Commission' : '先知神谕委任'}</span>
+           ${statusPillHtml}
+         </div>
          <blockquote class="tavern-rumor-text" style="margin:0 0 8px;color:var(--text-hi)">${en ? '“Young commander, the stars guided you here. Fulfill this trial of the realm, and my ancient treasure is yours!”' : '“年轻的统帅，星辰指引你来到此地。若能完成这桩王国试炼，老朽愿将尘封的秘宝相赠！”'}</blockquote>
          <div style="margin-top:6px;font-size:12.5px;color:var(--gold)">✦ ${en ? 'Quest Goal: ' : '悬赏要求：'}<b>${meta.req}</b></div>
          <div style="margin-top:8px">
@@ -5464,8 +5494,8 @@ export class UI {
          <span>🎁 <b>${en ? 'Seer Reward' : '先知赏赐'}</b>${en ? ': ' : '：'}${meta.reward}</span>
        </div>
        <div class="modal-btns">
-         ${ready ? `<button id="seer-claim" class="btn-gold btn-primary">${en ? '✦ Claim Seer Reward' : '✦ 领取先知赏赐'}</button>` : `<button id="seer-accept" class="btn-gold btn-primary">${en ? '✔ Accept Quest & Continue' : '✔ 铭记委托并继续征程'}</button>`}
-         <button id="btn-close-modal" class="btn-gold">${en ? 'Leave Shrine' : '离开神龛'}</button>
+         ${ready ? `<button type="button" id="seer-claim" class="btn-gold btn-primary" aria-label="${en ? 'Claim Seer Reward' : '领取先知赏赐'}">${en ? '✦ Claim Seer Reward' : '✦ 领取先知赏赐'}</button>` : `<button type="button" id="seer-accept" class="btn-gold btn-primary" aria-label="${en ? 'Accept Seer Quest and Continue' : '铭记委托并继续征程'}">${en ? '✔ Accept Quest & Continue' : '✔ 铭记委托并继续征程'}</button>`}
+         <button type="button" id="btn-close-modal" class="btn-gold" aria-label="${en ? 'Leave Seer Shrine' : '离开先知神龛'}">${en ? 'Leave Shrine' : '离开神龛'}</button>
        </div>`
     );
     const cl = $('seer-claim');
@@ -5480,13 +5510,13 @@ export class UI {
     this.openModal(
       `<div class="modal-title">${icon('dragon', 20)} ${en ? 'Ancient Dragon Utopia · Mythic Vault' : '上古龙之圣殿 · 传说级秘境'}</div>
        <div class="modal-res" style="color:#fca5a5">${en ? 'Warning: Ancient Black Dragons, Royal Griffins & Wraiths guard this vault — deadly peril, mythic treasure!' : '警告：圣殿深处蛰伏着【远古黑龙 + 皇家狮鹫 + 幽灵】守卫军团，凶险异常，却藏有全大陆最丰厚的龙族重宝！'}</div>
-       <div class="skill-cards">
-         <div class="skill-card" id="utopia-enter" role="button" tabindex="0" style="border-color:rgba(245,158,11,.6)">
-           <div class="skill-name">${icon('sword', 18)} ${en ? 'Assault Dragon Utopia' : '强袭上古龙之圣殿'}</div>
+       <div class="skill-cards" role="tablist" data-kbd-mode="focus" aria-label="${i18nT('tab.utopiaAria', '龙之圣殿行动抉择')}">
+         <div class="skill-card choice-card" id="utopia-enter" role="tab" tabindex="0" data-choice-num="1" style="border-color:rgba(245,158,11,.6)">
+           <div class="skill-name"><kbd class="sp-key">1</kbd>${icon('sword', 18)} ${en ? 'Assault Dragon Utopia' : '强袭上古龙之圣殿'}</div>
            <div class="skill-desc">${en ? 'Defeat the ancient dragons for <b>5,000 Gold</b> + <b>2 Epic/Legendary Relics</b> + <b>800 EXP</b>!' : '击溃守殿古龙必得 <b>5000 金币</b> + <b>2 件史诗/传说神器</b> + <b>800 经验</b>！'}</div>
          </div>
-         <div class="skill-card" id="utopia-leave" role="button" tabindex="0">
-           <div class="skill-name">${icon('move', 18)} ${en ? 'Retreat for Now' : '暂且避其锋芒'}</div>
+         <div class="skill-card choice-card" id="utopia-leave" role="tab" tabindex="0" data-choice-num="2">
+           <div class="skill-name"><kbd class="sp-key">2</kbd>${icon('move', 18)} ${en ? 'Retreat for Now' : '暂且避其锋芒'}</div>
            <div class="skill-desc">${en ? 'Rally stronger elites and healing/shield magic before returning' : '先集结高阶精锐军团与治疗/防御法术后再来挑战'}</div>
          </div>
        </div>`
@@ -5501,13 +5531,13 @@ export class UI {
     this.openModal(
       `<div class="modal-title">${icon('trophy', 20)} ${en ? 'Ancient Lost Vault' : '远古失落宝库'}</div>
        <div class="modal-res">${en ? 'Formidable undead & orc guardians slumber within (Wraiths + Skeletons + Orcs), guarding priceless relics!' : '地宫内沉睡着强大的亡灵守护军团（幽灵 + 骷髅兵 + 兽人重卫），但深处藏有惊世重宝！'}</div>
-       <div class="skill-cards">
-         <div class="skill-card" id="vault-enter" role="button" tabindex="0">
-           <div class="skill-name">${icon('sword', 18)} ${en ? 'Storm the Vault' : '挥师强攻宝库'}</div>
+       <div class="skill-cards" role="tablist" data-kbd-mode="focus" aria-label="${i18nT('tab.vaultAria', '远古宝库行动抉择')}">
+         <div class="skill-card choice-card" id="vault-enter" role="tab" tabindex="0" data-choice-num="1">
+           <div class="skill-name"><kbd class="sp-key">1</kbd>${icon('sword', 18)} ${en ? 'Storm the Vault' : '挥师强攻宝库'}</div>
            <div class="skill-desc">${en ? 'Defeat the guardians for <b>2,500 Gold</b> + <b>1 Epic/Legendary Relic</b>!' : '击溃守卫必得 <b>2500 金币</b> + <b>1 件史诗/传说传奇神器</b>！'}</div>
          </div>
-         <div class="skill-card" id="vault-leave" role="button" tabindex="0">
-           <div class="skill-name">${icon('move', 18)} ${en ? 'Withdraw for Now' : '暂且撤离'}</div>
+         <div class="skill-card choice-card" id="vault-leave" role="tab" tabindex="0" data-choice-num="2">
+           <div class="skill-name"><kbd class="sp-key">2</kbd>${icon('move', 18)} ${en ? 'Withdraw for Now' : '暂且撤离'}</div>
            <div class="skill-desc">${en ? 'Return when your legion is stronger' : '待军团兵强马壮后再来开启地宫'}</div>
          </div>
        </div>`
@@ -5522,12 +5552,15 @@ export class UI {
     const h = state.hero;
     const courses = (obj.data.courses && obj.data.courses.length) ? obj.data.courses : ['offense', 'armorer', 'sorcery', 'logistics'];
     const fee = 1500;
-    const cards = courses.map(sk => {
+    const cards = courses.map(rawSk => {
+      const sk = normalizeSkillKey(rawSk);
       const def = SKILLS[sk];
+      if (!def) return '';
       const meta = SKILL_META[sk] || {};
       const cur = h.skills?.[sk] || 0;
       const maxed = cur >= def.max;
-      const canPay = state.res.gold >= fee;
+      const goldDef = Math.max(0, fee - (state.res.gold || 0));
+      const canPay = goldDef === 0;
       const nextLv = cur + 1;
       const sNm = skillName(sk, def.name);
       const sDesc = skillDesc(sk, def.desc);
@@ -5536,16 +5569,21 @@ export class UI {
       const perkTip = nextLv >= def.max && pTitle
         ? `<div class="card-trait">★ ${en ? `Unlocks Master Perk [${pTitle}]: ${pDesc}` : `满级解锁宗师特技【${pTitle}】：${pDesc}`}</div>`
         : '';
-      return `<div class="card ${maxed ? 'card-built' : ''}">
+      const statusBadge = maxed
+        ? `<span class="castle-stock-pill is-ready">${en ? 'Mastered' : '已满级'}</span>`
+        : canPay
+          ? `<span class="castle-stock-pill is-ready">${en ? `Lv.${cur} → Lv.${nextLv}` : `升至 Lv.${nextLv}`}</span>`
+          : `<span class="castle-stock-pill is-short">${i18nT('tavern.needGold', '还差 {n} 金').replace('{n}', String(goldDef))}</span>`;
+      return `<div class="card ${maxed ? 'card-built' : (canPay ? '' : 'is-unaffordable')}">
         <div>
-          <div class="card-title">${icon(meta.icon || 'star', 16)} ${sNm} <small>Lv.${cur}/${def.max}</small></div>
+          <div class="card-title">${icon(meta.icon || 'star', 16)} ${sNm} <small>Lv.${cur}/${def.max}</small> ${statusBadge}</div>
           <div class="card-stats">${sDesc}</div>
           ${perkTip}
         </div>
         <div>
-          <div class="card-cost">${en ? `Tuition ${fee} Gold` : `学费 ${fee} 金币`}</div>
+          <div class="castle-cost-pills"><span class="castle-cost-pill ${canPay ? 'is-afford' : 'is-short'}">${icon('gold', 12)} <b>${fee}</b> ${resName('gold', '金币')}</span></div>
           <div class="card-btns">
-            <button data-univ="${sk}" ${maxed || !canPay ? 'disabled' : ''}>${maxed ? (en ? 'Mastered' : '已登峰造极') : canPay ? (en ? `Train to Lv.${nextLv}` : `进修至 Lv.${nextLv}`) : (en ? 'Not Enough Gold' : '金币不足')}</button>
+            <button type="button" data-univ="${sk}" class="${!maxed && canPay ? 'btn-primary' : ''}" ${maxed || !canPay ? 'disabled' : ''} aria-label="${maxed ? (en ? `${sNm} already mastered` : `${sNm}已满级`) : canPay ? (en ? `Train ${sNm} to Lv.${nextLv} for ${fee} Gold` : `花费 ${fee} 金进修${sNm}至 Lv.${nextLv}`) : (en ? `Need ${goldDef} more Gold for ${sNm}` : `还差 ${goldDef} 金以进修${sNm}`)}">${maxed ? (en ? 'Mastered' : '已登峰造极') : canPay ? (en ? `Train to Lv.${nextLv}` : `进修至 Lv.${nextLv}`) : (en ? 'Not Enough Gold' : '金币不足')}</button>
           </div>
         </div>
       </div>`;
@@ -5554,7 +5592,7 @@ export class UI {
       `<div class="modal-title">${icon('book', 20)} ${en ? 'Imperial University · Royal Studies' : '帝国魔法学院 · 皇家进修课程'}</div>
        <div class="modal-res">${en ? `Treasury <b>${state.res.gold}</b> Gold · <b>${heroShortName(h)}</b> may train 1 skill (once per hero)` : `国库金币 <b>${state.res.gold}</b> · <b>${(h.name || '英雄').split(' · ')[0]}</b> 可自选 1 门课程直接深造（每名英雄限修一次）`}</div>
        <div class="cards-wide">${cards}</div>
-       <div class="modal-btns"><button id="btn-close-univ" class="btn-gold">${en ? 'Leave' : '暂不进修'}</button></div>`
+       <div class="modal-btns"><button type="button" id="btn-close-univ" class="btn-gold">${en ? 'Leave' : '暂不进修'}</button></div>`
     );
     $('btn-close-univ').onclick = () => this.closeModal();
     this.els.modalBox.querySelectorAll('[data-univ]').forEach(btn => {
@@ -5634,18 +5672,25 @@ export class UI {
       const costText = Object.entries(t.cost).map(([k, v]) => `${resName(k, RES_NAME[k])} ${v}`).join(' · ');
       const uNm = unitName(type, t.name);
       const lmNm = landmarkName(obj.data.landmark, lm.name);
+      const dwCostPills = `<div class="castle-cost-pills" style="margin-top:6px">${Object.entries(t.cost).filter(([, v]) => v > 0).map(([k, v]) => `<span class="castle-cost-pill ${(state.res[k] || 0) >= v ? 'is-afford' : 'is-short'}">${icon(k, 12)} <b>${v}</b> ${resName(k, RES_NAME[k])}</span>`).join('')}</div>`;
+      const dwStockPill = avail <= 0
+        ? `<span class="castle-stock-pill is-short">${enDw ? 'Sold Out' : '本周已空'}</span>`
+        : afford > 0
+          ? `<span class="castle-stock-pill is-ready">${i18nT('castle.stockReady', '可募 {n}').replace('{n}', String(afford))}</span>`
+          : `<span class="castle-stock-pill is-short">${i18nT('castle.stockShort', '资源不足')}</span>`;
       this.openModal(
         `<div class="modal-title">${icon(lm.icon, 20)} ${lmNm}</div>
          <div class="modal-res">${enDw ? `Weekly Recruit [${uNm}]: <b>${avail}</b> available · Cost ${costText}` : `本周可招募【${t.name}】：<b>${avail}</b> 名 · 单价 ${costText}`}</div>
-         <div class="card" style="max-width:360px;margin:0 auto">
-           <div class="card-title">${unitBadge(type, 18)}${uNm}</div>
+         <div class="card ${afford <= 0 ? 'is-unaffordable' : ''}" style="max-width:380px;margin:0 auto">
+           <div class="card-title">${unitBadge(type, 18)}${uNm} ${dwStockPill}</div>
            <div class="card-stats">${enDw ? `ATK ${t.atk} DEF ${t.def} · DMG ${t.dmg[0]}-${t.dmg[1]} · HP ${t.hp} SPD ${t.spd}` : `攻${t.atk} 防${t.def} · 伤${t.dmg[0]}-${t.dmg[1]} · 血${t.hp} 速${t.spd}`}</div>
+           ${dwCostPills}
            <div class="card-btns" style="margin-top:10px">
-             <button id="dw-1" ${afford >= 1 ? '' : 'disabled'}>${enDw ? 'Recruit 1' : '招募 1'}</button>
-             <button id="dw-all" ${afford >= 1 ? '' : 'disabled'}>${enDw ? `Recruit All (${afford})` : `全部招募 (${afford})`}</button>
+             <button type="button" id="dw-1" ${afford >= 1 ? '' : 'disabled'} aria-label="${enDw ? `Recruit 1 ${uNm}` : `招募 1 名${t.name}`}">${enDw ? 'Recruit 1' : '招募 1'}</button>
+             <button type="button" id="dw-all" class="${afford >= 1 ? 'btn-primary' : ''}" ${afford >= 1 ? '' : 'disabled'} aria-label="${enDw ? `Recruit all ${afford} ${uNm}` : `全部招募 ${afford} 名${t.name}`}">${enDw ? `Recruit All (${afford})` : `全部招募 (${afford})`}</button>
            </div>
          </div>
-         <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${enDw ? 'Leave' : '离开'}</button></div>`
+         <div class="modal-btns"><button type="button" id="btn-close-modal" class="btn-gold">${enDw ? 'Leave' : '离开'}</button></div>`
       );
       $('btn-close-modal').onclick = () => { this.closeModal(); onChange(); };
       const hire = n => {
@@ -6423,10 +6468,20 @@ export class UI {
         const deficitBadge = (unlocked && !usedDaily && !usedWeekly && noMp)
           ? `<span class="adv-mp-deficit" data-mp-deficit="${mpDeficit}">${needMpTxt}</span>`
           : '';
-        return `<div class="card adv-spell-card sp-school-${sp.school} ${!unlocked ? 'card-built is-locked' : ''} ${noMp && unlocked ? 'is-short-mp' : ''}" data-adv-school-card="${sp.school}">
+        const spDisp = advSpellName(sp.id, sp.name);
+        const advAria = !unlocked
+          ? (en ? `${spDisp} locked: requires Mage Guild Lv.${sp.tier}` : `${spDisp}未解锁：需魔法塔 ${sp.tier} 级`)
+          : usedDaily
+            ? (en ? `${spDisp} already used today` : `${spDisp}今日已施放`)
+            : usedWeekly
+              ? (en ? `${spDisp} already used this week` : `${spDisp}本周已施放`)
+              : noMp
+                ? (en ? `Cannot cast ${spDisp}: need ${mpDeficit} more MP` : `无法施放${spDisp}：还差 ${mpDeficit} 魔力`)
+                : (en ? `Cast ${spDisp} (${sp.cost} MP)` : `施放${spDisp}（耗魔 ${sp.cost}）`);
+        return `<div class="card adv-spell-card sp-school-${sp.school} ${!unlocked ? 'card-built is-locked' : ''} ${dis && unlocked ? 'is-unaffordable' : ''} ${noMp && unlocked ? 'is-short-mp' : ''}" data-adv-school-card="${sp.school}">
           <div>
             <div class="sp-head" style="margin-bottom:4px">
-              <b class="sp-name-wrap"><kbd class="sp-key">${idx + 1}</kbd><span class="sp-school-orb sp-orb-${sp.school}">${icon(sp.school, 13)}</span> ${advSpellName(sp.id, sp.name)}</b>
+              <b class="sp-name-wrap"><kbd class="sp-key">${idx + 1}</kbd><span class="sp-school-orb sp-orb-${sp.school}">${icon(sp.school, 13)}</span> ${spDisp}</b>
               <span class="sp-cost sp-cost-pill ${costCls}">◆ ${sp.cost} MP</span>
             </div>
             <div class="sp-meta-row" style="margin-bottom:4px">
@@ -6439,7 +6494,7 @@ export class UI {
             ${potTxt ? `<div class="sp-exact">✦ ${potTxt}</div>` : ''}
           </div>
           <div class="card-btns" style="margin-top:8px">
-            <button data-adv="${sp.id}" data-adv-num="${idx + 1}" data-adv-deficit="${noMp ? mpDeficit : 0}" class="${dis ? '' : 'btn-primary'}" ${dis ? 'disabled' : ''}>${status}</button>
+            <button type="button" data-adv="${sp.id}" data-adv-num="${idx + 1}" data-adv-deficit="${noMp ? mpDeficit : 0}" class="${dis ? '' : 'btn-primary'}" ${dis ? 'disabled' : ''} aria-label="${advAria}">${status}</button>
           </div>
         </div>`;
       }).join('') || `<div class="barracks" style="justify-content:center;grid-column:1/-1"><span>${i18nT('adv.emptySchool', '该学派暂无战略冒险法术，点击「全部」浏览全集')}</span></div>`;
@@ -6481,16 +6536,19 @@ export class UI {
   // ---------- 专家回城术：多城堡时空传送目的地选择器 ----------
   openTownPortalPicker(castles, onPick) {
     const en = getLang() === 'en';
-    const cards = castles.map((c, idx) => `
-      <div class="skill-card" data-tp-idx="${idx}" style="cursor:pointer">
-        <div class="skill-name">${icon(c.captured ? 'sword' : 'crown', 17)} ${en ? (c.captured ? `Liberated Bastion #${idx}` : 'Royal Capital') : c.name}</div>
+    const cards = castles.map((c, idx) => {
+      const cName = en ? (c.captured ? `Liberated Bastion #${idx}` : 'Royal Capital') : c.name;
+      return `
+      <div class="skill-card choice-card" role="tab" tabindex="0" data-tp-idx="${idx}" data-choice-num="${idx + 1}" aria-label="${en ? `Teleport to ${cName} (${c.x}, ${c.y})` : `传送至${cName} (${c.x}, ${c.y})`}" style="cursor:pointer">
+        <div class="skill-name"><kbd class="sp-key">${idx + 1}</kbd>${icon(c.captured ? 'sword' : 'crown', 17)} ${cName}</div>
         <div class="skill-desc">${c.captured ? (en ? 'Liberated forward bastion (rapid strike north & dragon wastes)' : '已光复的前线战略要塞（可快速突袭黑龙巢穴与远征北部疆域）') : (en ? 'Royal Capital (Town Hall, Elite Barracks, Grail & Tavern)' : '王国主城（支持修建建筑、进阶皇家精锐、参悟圣杯与酒馆招贤）')} · ${en ? 'Tile' : '坐标'} (${c.x}, ${c.y})</div>
-      </div>`).join('');
+      </div>`;
+    }).join('');
     this.openModal(
       `<div class="modal-title">${icon('magic', 20)} ${en ? 'Expert Town Portal · Choose Destination' : '专家回城术 · 选择时空门目的地'}</div>
        <div class="modal-res">${en ? `You control <b>${castles.length}</b> castles — choose one to teleport instantly!` : `你已掌控 <b>${castles.length}</b> 座城堡，可任选其一瞬间跃迁！`}</div>
-       <div class="skill-cards">${cards}</div>
-       <div class="modal-btns"><button id="btn-close-tp" class="btn-gold">${en ? 'Cancel' : '取消'}</button></div>`
+       <div class="skill-cards" role="tablist" data-kbd-mode="focus" aria-label="${i18nT('tab.tpAria', '时空门城堡目的地选择')}">${cards}</div>
+       <div class="modal-btns"><button type="button" id="btn-close-tp" class="btn-gold">${en ? 'Cancel' : '取消'}</button></div>`
     );
     $('btn-close-tp').onclick = () => this.closeModal();
     this.els.modalBox.querySelectorAll('[data-tp-idx]').forEach(el => {
@@ -6525,21 +6583,21 @@ export class UI {
            : `这支 <b>${u?.name || '野怪'} x${total}</b> 见你军容鼎盛，愿${canJoin ? '放下武器归顺麾下' : '丢弃部分财宝望风而逃'}！`}</div>
        </div>
        ${statStrip}
-       <div class="skill-cards">
+       <div class="skill-cards" role="tablist" data-kbd-mode="focus" aria-label="${i18nT('tab.diplomacyAria', '外交交涉抉择')}">
          ${canJoin ? `
-           <div class="skill-card choice-card is-gold" id="dip-join" data-dip-num="1">
+           <div class="skill-card choice-card is-gold" id="dip-join" role="tab" tabindex="0" data-dip-num="1" aria-label="${en ? `Recruit ${uLbl} ×${lead.count} + ${halfGold} Gold` : `招安归顺：${u?.name} ×${lead.count} + ${halfGold} 金`}">
              <div class="choice-card-orb is-gold">${icon('hero', 20)}</div>
              <div class="skill-name"><kbd class="sp-key">1</kbd>${en ? 'Recruit Army' : '招安归顺'}</div>
              <div class="choice-reward-pill is-gold">✦ ${en ? `Join ${uLbl} ×${lead.count} + ${halfGold} Gold` : `收编 ${u?.name} ×${lead.count} + ${halfGold} 金`}</div>
              <div class="skill-desc">${en ? `Recruit <b>${uLbl} ×${lead.count}</b> without bloodshed and claim ${halfGold} Gold!` : `不费一兵一卒收编 <b>${u?.name} x${lead.count}</b> 加入军团，并获得 ${halfGold} 金币！`}</div>
            </div>` : `
-           <div class="skill-card choice-card is-sky" id="dip-flee" data-dip-num="1">
+           <div class="skill-card choice-card is-sky" id="dip-flee" role="tab" tabindex="0" data-dip-num="1" aria-label="${en ? `Let Them Flee: +${halfGold} Gold` : `放任逃散：+${halfGold} 金币`}">
              <div class="choice-card-orb is-sky">${icon('move', 20)}</div>
              <div class="skill-name"><kbd class="sp-key">1</kbd>${en ? 'Let Them Flee' : '放任逃散'}</div>
              <div class="choice-reward-pill is-sky">💰 ${en ? `Bloodless Loot +${halfGold} Gold` : `免战拾取 +${halfGold} 金币`}</div>
              <div class="skill-desc">${en ? `Clear the tile without combat and collect <b>+${halfGold} Gold</b> left behind` : `免战清空该地敌军，捡取其遗落的 <b>+${halfGold} 金币</b>`}</div>
            </div>`}
-         <div class="skill-card choice-card is-crimson" id="dip-fight" data-dip-num="2">
+         <div class="skill-card choice-card is-crimson" id="dip-fight" role="tab" tabindex="0" data-dip-num="2" aria-label="${en ? `Show No Mercy · Fight for full EXP and ${obj.data.reward || 0} Gold` : `决不姑息·开战：全额经验 + ${obj.data.reward || 0} 金币`}">
            <div class="choice-card-orb is-crimson">${icon('sword', 20)}</div>
            <div class="skill-name"><kbd class="sp-key">2</kbd>${en ? 'Show No Mercy · Fight' : '决不姑息·开战'}</div>
            <div class="choice-reward-pill is-crimson">⚔ ${en ? `Full EXP + ${obj.data.reward || 0} Gold` : `全额经验 + ${obj.data.reward || 0} 金币`}</div>
@@ -7060,7 +7118,7 @@ export class UI {
                  ? '<b>Hardcore Trial Pact</b>: Enemy armies +25% stronger, unlocking elite & legendary relic pools from Floor 1 with 40% post-battle revival!'
                  : '<b>狂暴试炼契约</b>：敌军兵力 +25%，但第 1 层起即解锁高阶精锐与史诗/传说神器池，且战后复活升至 40%！'}</span>
              </div>
-             <button class="btn-gold btn-sm ${hardcore ? 'q-on' : ''}" type="button">${hardcore ? (en ? '🔥 Active' : '🔥 已开启') : (en ? 'Off' : '未开启')}</button>
+             <button class="btn-gold btn-sm ${hardcore ? 'q-on' : ''}" type="button" aria-pressed="${hardcore ? 'true' : 'false'}">${hardcore ? (en ? '🔥 Active' : '🔥 已开启') : (en ? 'Off' : '未开启')}</button>
            </div>
            <div class="barracks arena-contract-card is-daily ${useDaily ? 'is-active' : ''}" id="btn-arena-daily">
              <div class="arena-ct-body">
@@ -7069,13 +7127,13 @@ export class UI {
                  ? `<b>Daily Trial Mutator [${dmInfo.name}]</b> (${dailyMod.date}): ${dmInfo.desc}`
                  : `<b>今日试炼异变【${dailyMod.name}】</b>（${dailyMod.date}）：${dailyMod.desc}`}</span>
              </div>
-             <button class="btn-gold btn-sm ${useDaily ? 'q-on' : ''}" type="button">${useDaily ? (en ? '⚡ Enabled' : '⚡ 已启用') : (en ? 'Off' : '未启用')}</button>
+             <button class="btn-gold btn-sm ${useDaily ? 'q-on' : ''}" type="button" aria-pressed="${useDaily ? 'true' : 'false'}">${useDaily ? (en ? '⚡ Enabled' : '⚡ 已启用') : (en ? 'Off' : '未启用')}</button>
            </div>
          </div>
          <div class="modal-btns">
-           <button id="btn-arena-go" class="btn-gold btn-primary">${icon('sword', 14)} ${hardcore ? (en ? 'Enter Hardcore Floor 1' : '开启狂暴第 1 层') : (en ? 'Enter Floor 1 Trial' : '踏入第 1 层试炼')}</button>
+           <button type="button" id="btn-arena-go" class="btn-gold btn-primary">${icon('sword', 14)} ${hardcore ? (en ? 'Enter Hardcore Floor 1' : '开启狂暴第 1 层') : (en ? 'Enter Floor 1 Trial' : '踏入第 1 层试炼')}</button>
            ${onOpenSkirmish ? `<button id="btn-open-skirmish" class="btn-gold" type="button">${i18nT('skirmish.open', '⚔ 自定义战术演武场')}</button>` : ''}
-           <button id="btn-close-modal" class="btn-gold">${i18nT('ui.back', '返回主界面')}</button>
+           <button type="button" id="btn-close-modal" class="btn-gold">${i18nT('ui.back', '返回主界面')}</button>
          </div>`
       );
       const resBtn = $('btn-arena-resume');
@@ -7636,8 +7694,8 @@ export class UI {
       `<div class="modal-title">${en ? 'Confirm Retreat?' : '确认撤退？'}</div>
        <div class="end-stats">${en ? 'Retreating loses <b>25%</b> of each stack and ends this battle.' : '撤退将损失各部队 <b>25%</b> 兵力并结束战斗。'}</div>
        <div class="modal-btns">
-         <button id="btn-retreat-yes" class="btn-gold btn-danger">${en ? 'Confirm Retreat' : '确认撤退'}</button>
-         <button id="btn-retreat-no" class="btn-gold">${en ? 'Keep Fighting' : '继续战斗'}</button>
+         <button type="button" id="btn-retreat-yes" class="btn-gold btn-danger">${en ? 'Confirm Retreat' : '确认撤退'}</button>
+         <button type="button" id="btn-retreat-no" class="btn-gold">${en ? 'Keep Fighting' : '继续战斗'}</button>
        </div>`
     );
     $('btn-retreat-yes').onclick = () => { this.closeModal(); onYes(); };
