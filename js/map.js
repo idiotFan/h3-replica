@@ -2206,9 +2206,9 @@ export class WorldMap {
       if (isAshenBiome) {
         const starBoost = a.star + (b.star - a.star) * k;
         const duskLift = (t > 0.70 && t < 0.90) ? Math.sin(((t - 0.70) / 0.20) * Math.PI) : 0;
-        this._cTmp.setHex(starBoost > 0.4 ? 0x867468 : 0x826f62);
-        this.hemi.groundColor.lerp(this._cTmp, clamp(0.42 + starBoost * 0.16 + duskLift * 0.16, 0, 0.72));
-        this.hemi.intensity *= (1.14 + starBoost * 0.16 + duskLift * 0.18);
+        this._cTmp.setHex(starBoost > 0.4 ? 0x8a786c : 0x907e72);
+        this.hemi.groundColor.lerp(this._cTmp, clamp(0.46 + starBoost * 0.14 + duskLift * 0.14, 0, 0.74));
+        this.hemi.intensity *= (1.24 + starBoost * 0.08 + duskLift * 0.10);
       }
     }
     // 太阳/月亮位置（白昼高空日照 -> 黄昏低斜暖金侧前光 -> 入夜前侧高位清辉月光，配合 -Z 轮廓背光 rimLight，杜绝黄昏/夜间主城正面背光发黑）
@@ -3285,9 +3285,9 @@ export class WorldMap {
     // 按剧本生态定制浅滩碧绿 → 近海蔚蓝 → 深海藏青水色梯度，提升波光与水深层次感
     const scBiome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
     if (scBiome === 'ashen') {
-      this.oceanMat.uniforms.uShallowCol.value.setHex(0x62969e);
-      this.oceanMat.uniforms.uMidCol.value.setHex(0x426e8c);
-      this.oceanMat.uniforms.uDeepCol.value.setHex(0x2e4e6e);
+      this.oceanMat.uniforms.uShallowCol.value.setHex(0x6ea0a8);
+      this.oceanMat.uniforms.uMidCol.value.setHex(0x4e7a98);
+      this.oceanMat.uniforms.uDeepCol.value.setHex(0x385a7a);
     } else if (scBiome === 'highland') {
       this.oceanMat.uniforms.uShallowCol.value.setHex(0x56c2d6);
       this.oceanMat.uniforms.uMidCol.value.setHex(0x1c629c);
@@ -4351,6 +4351,10 @@ export class WorldMap {
       this._bookmarkGeo = new THREE.TorusGeometry(0.45, 0.07, 8, 20);
       this._bookmarkGeo.userData.shared = true;
     }
+    if (!this._dimDoorRingGeo) {
+      this._dimDoorRingGeo = new THREE.RingGeometry(6 * TILE - 0.25, 6 * TILE + 0.12, 64);
+      this._dimDoorRingGeo.userData.shared = true;
+    }
     if (this._prewarmGroup) {
       this.scene.remove(this._prewarmGroup);
       disposeObject3D(this._prewarmGroup);
@@ -4380,7 +4384,7 @@ export class WorldMap {
       this._buoyWoodGeo, this._buoyBrassGeo, this._buoyLanternGeo,
       this._sacredShaftGeo, this._bridgeCurrentGeo, this._magmaFissureGeo,
       this._mineFlagPoleGeo, this._mineFlagFinialGeo, this._mineFlagClothGeo,
-      this._lighthouseSeaSweepGeo, this._bookmarkGeo,
+      this._lighthouseSeaSweepGeo, this._bookmarkGeo, this._dimDoorRingGeo,
       this._butterflyWingGeo, this._hawkBodyGeo, this._hawkWingGeo,
       this.stars?.geometry, this._roadLampPoolMesh?.geometry, this._roadLampHaloMesh?.geometry,
       ...(this._cloudShadows || []).map(cs => cs.mesh.geometry),
@@ -6662,7 +6666,7 @@ export class WorldMap {
           dummy.position.set(ox, w.y + 0.58 * sy, oz);
           dummy.updateMatrix();
           vMainSpire.setMatrixAt(idx, dummy.matrix);
-          vMainSpire.setColorAt(idx, vc.setHex(idx % 2 === 0 ? 0x352c36 : 0x2b232c).offsetHSL(0, 0, rand(-0.02, 0.04)));
+          vMainSpire.setColorAt(idx, vc.setHex(idx % 2 === 0 ? 0x453a48 : 0x3b313e).offsetHSL(0, 0, rand(-0.015, 0.035)));
 
           const sideAng = ry + 2.0 + rand(-0.4, 0.4);
           const sSc = sc * rand(0.72, 0.95);
@@ -6672,7 +6676,7 @@ export class WorldMap {
           dummy.position.set(ox + Math.cos(sideAng) * 0.54 * sc, w.y + 0.36 * sSy, oz + Math.sin(sideAng) * 0.54 * sc);
           dummy.updateMatrix();
           vSideSpire.setMatrixAt(idx, dummy.matrix);
-          vSideSpire.setColorAt(idx, vc.setHex(0x282029).offsetHSL(0, 0, rand(-0.02, 0.035)));
+          vSideSpire.setColorAt(idx, vc.setHex(0x3a303c).offsetHSL(0, 0, rand(-0.015, 0.035)));
 
           // 纤细有机熔岩裂纹带（严格沿山脚至峰脊方向向量贴合黑曜岩锥面，绝不悬空外翘）
           const mAng = ry + 0.8;
@@ -6703,7 +6707,7 @@ export class WorldMap {
           dummy.rotation.set(rand(-0.4, 0.4), rand(0, Math.PI * 2), rand(-0.4, 0.4));
           dummy.updateMatrix();
           vTalus2.setMatrixAt(idx, dummy.matrix);
-          vTalus2.setColorAt(idx, vc.setHex(0x2e252a).offsetHSL(0, 0, rand(-0.02, 0.03)));
+          vTalus2.setColorAt(idx, vc.setHex(0x3e333a).offsetHSL(0, 0, rand(-0.015, 0.03)));
 
           vTileOf[idx * 2] = x; vTileOf[idx * 2 + 1] = y;
         });
@@ -7288,9 +7292,9 @@ export class WorldMap {
 
     const nP = chosen.length;
     const isAshen = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome === 'ashen';
-    const deckMat    = new THREE.MeshStandardMaterial({ color: isAshen ? 0x625042 : 0x906c46, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.32 });
-    const plankMat   = new THREE.MeshStandardMaterial({ color: isAshen ? 0x4b3c32 : 0x6d4e30, roughness: 0.92, metalness: 0.02, envMapIntensity: 0.30 });
-    const pilingMat  = new THREE.MeshStandardMaterial({ color: isAshen ? 0x3b2f28 : 0x523922, roughness: 0.92, metalness: 0.02, envMapIntensity: 0.28 });
+    const deckMat    = new THREE.MeshStandardMaterial({ color: isAshen ? 0x705c4d : 0x906c46, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.34 });
+    const plankMat   = new THREE.MeshStandardMaterial({ color: isAshen ? 0x5c4c40 : 0x6d4e30, roughness: 0.92, metalness: 0.02, envMapIntensity: 0.32 });
+    const pilingMat  = new THREE.MeshStandardMaterial({ color: isAshen ? 0x4f4036 : 0x523922, roughness: 0.92, metalness: 0.02, envMapIntensity: 0.30 });
     const cargoMat   = new THREE.MeshStandardMaterial({ color: isAshen ? 0x6b5642 : 0xa37c4c, roughness: 0.88, metalness: 0.03, envMapIntensity: 0.32 });
     const lanternMat = new THREE.MeshStandardMaterial({
       color: 0xffe494, emissive: 0xffa629, emissiveIntensity: 0.65,
@@ -7585,7 +7589,7 @@ export class WorldMap {
     if (!chosen.length) return;
     const nR = chosen.length;
     const biome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
-    const rockHex = biome === 'ashen' ? 0x4b4448 : (biome === 'highland' ? 0x73808e : 0x7b807d);
+    const rockHex = biome === 'ashen' ? 0x625960 : (biome === 'highland' ? 0x73808e : 0x7b807d);
     const rockMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90, metalness: 0.04, envMapIntensity: 0.32 });
     const rockMesh = new THREE.InstancedMesh(makeCoastalBreakwaterGeo(), rockMat, nR);
     rockMesh.castShadow = true;
@@ -9047,8 +9051,8 @@ export class WorldMap {
 
     const scDef = SCENARIOS[this.scenario] || SCENARIOS.classic;
     const biome = scDef.biome || 'emerald';
-    const wallHex = biome === 'ashen' ? 0x5c5255 : (biome === 'highland' ? 0x8994a2 : 0x9b9282);
-    const capHex  = biome === 'ashen' ? 0x897870 : (biome === 'highland' ? 0xccd7e3 : 0xc6bca6);
+    const wallHex = biome === 'ashen' ? 0x766a6e : (biome === 'highland' ? 0x8994a2 : 0x9b9282);
+    const capHex  = biome === 'ashen' ? 0x9a8880 : (biome === 'highland' ? 0xccd7e3 : 0xc6bca6);
     const dummy = new THREE.Object3D();
     const colTmp = new THREE.Color();
 
@@ -9059,7 +9063,11 @@ export class WorldMap {
         causewaySpots.sort((a, b) => Math.hypot(a.x - cx0, a.y - cy0) - Math.hypot(b.x - cx0, b.y - cy0));
       }
       const nC = causewaySpots.length;
-      const wallMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.32 });
+      const wallMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.32,
+        emissive: biome === 'ashen' ? 0x262024 : 0x000000,
+        emissiveIntensity: biome === 'ashen' ? 0.32 : 0,
+      });
       const capMat  = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.02, envMapIntensity: 0.34 });
       const cwWall   = new THREE.InstancedMesh(makeCausewayArchWallGeo(), wallMat, nC);
       const cwCoping = new THREE.InstancedMesh(makeCausewayCopingGeo(), capMat, nC);
@@ -9444,7 +9452,11 @@ export class WorldMap {
 
     if (parapetSpots.length) {
       const nR = parapetSpots.length;
-      const rWallMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.91, metalness: 0.02, envMapIntensity: 0.30 });
+      const rWallMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff, roughness: 0.91, metalness: 0.02, envMapIntensity: 0.30,
+        emissive: biome === 'ashen' ? 0x262024 : 0x000000,
+        emissiveIntensity: biome === 'ashen' ? 0.32 : 0,
+      });
       const rCapMat  = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.02, envMapIntensity: 0.32 });
       const rsWall   = new THREE.InstancedMesh(makeRoadsideWallGeo(), rWallMat, nR);
       const rsCoping = new THREE.InstancedMesh(makeRoadsideWallCapGeo(), rCapMat, nR);
@@ -10685,7 +10697,7 @@ export class WorldMap {
         dummy.updateMatrix();
         spireRock.setMatrixAt(idx, dummy.matrix);
         spireFissure.setMatrixAt(idx, dummy.matrix);
-        spireRock.setColorAt(idx, colTmp.setHex(idx % 2 === 0 ? 0x332934 : 0x29212c).offsetHSL(0, 0, rand(-0.02, 0.04)));
+        spireRock.setColorAt(idx, colTmp.setHex(idx % 2 === 0 ? 0x443846 : 0x3a303e).offsetHSL(0, 0, rand(-0.015, 0.035)));
         sTileOf[idx * 2] = s.x; sTileOf[idx * 2 + 1] = s.y;
       });
       spireRock.instanceColor.needsUpdate = true;
@@ -14333,7 +14345,9 @@ export class WorldMap {
     }
     if (!obj.label) { this._worldStateRev = (this._worldStateRev || 0) + 1; return; }
     const def = LANDMARKS[obj.data.landmark] || { name: '奇观' };
-    const baseLmName = getLang() === 'en' ? (WORLD_LANDMARK_EN[obj.data.landmark] || 'Landmark') : def.name;
+    const baseLmName = getLang() === 'en'
+      ? (WORLD_LANDMARK_EN[obj.data.landmark] || 'Landmark')
+      : (obj.data.landmark === 'grail_site' ? '传说圣杯' : def.name);
     const text = `${baseLmName} ✓`;
     const pos = obj.label.position.clone();
     const vis = obj.label.visible;
@@ -14849,7 +14863,7 @@ export class WorldMap {
     this._seagullTipMat = null;
     this._doveBodyMat = null;
     this._doveWingMat = null;
-    for (const mk of ['_pathMatDay1', '_pathMatDay2', '_pathMatDay3', '_pathMatAmbush']) {
+    for (const mk of ['_pathMatDay1', '_pathMatDay2', '_pathMatDay3', '_pathMatAmbush', '_pathCollarMat']) {
       if (this[mk]) { this[mk].dispose(); this[mk] = null; }
     }
     this._pathMatOk = null;
@@ -14857,6 +14871,8 @@ export class WorldMap {
     disposeObject3D(this.scene);
     this.scene.clear();
     this._guardZoneMesh = null;
+    this._dimDoorRing = null;
+    this.dimDoorActive = false;
     this._hoverTileRing = null;
     this._tileHoverRim = null;
     this._destPinGroup = null;
@@ -14904,6 +14920,7 @@ export class WorldMap {
     this.lampMats = [];
     this.pathTiles.clear();
     this.built = false;
+    this.time = 0;
     this.enemyTurn = false;
     this.battlePending = null;
     this.moving = false;
@@ -15269,8 +15286,9 @@ export class WorldMap {
       this._dimDoorRing = null;
     }
     if (active && this.heroMesh && this.scene) {
+      if (!this._dimDoorRingGeo) this._prewarmSharedEffectGeos();
       const mat = new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false });
-      const ring = new THREE.Mesh(new THREE.RingGeometry(6 * TILE - 0.25, 6 * TILE + 0.12, 64), mat);
+      const ring = new THREE.Mesh(this._dimDoorRingGeo, mat);
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(this.heroMesh.position.x, this.heroMesh.position.y + 0.35, this.heroMesh.position.z);
       this.scene.add(ring);
@@ -15858,14 +15876,14 @@ export class WorldMap {
       this.removeBookmarkMesh(x, y);
       this._worldStateRev = (this._worldStateRev || 0) + 1;
       sfx('select');
-      this.events.toast(en ? 'Bookmark removed' : '已取消标记', '');
+      this.events?.toast?.(en ? 'Bookmark removed' : '已取消标记', '');
       return false;
     } else {
       this.bookmarks.add(k);
       this.addBookmarkMesh(x, y);
       this._worldStateRev = (this._worldStateRev || 0) + 1;
       sfx('select');
-      this.events.toast(en ? 'Bookmark placed' : '已标记地点', 'good');
+      this.events?.toast?.(en ? 'Bookmark placed' : '已标记地点', 'good');
       return true;
     }
   }
