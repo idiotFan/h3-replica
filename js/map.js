@@ -3515,12 +3515,16 @@ export class WorldMap {
       this._hawkWingGeo.userData.shared = true;
     }
     this._hawkBodyMat = new THREE.MeshStandardMaterial({
-      color: isAshenWorld ? 0x2c2630 : 0x563922,
-      roughness: 0.84, metalness: 0.04, envMapIntensity: 0.35, side: THREE.DoubleSide,
+      color: isAshenWorld ? 0x5c4f64 : 0x7c5738,
+      emissive: isAshenWorld ? 0x281e2c : 0x261a0e,
+      emissiveIntensity: 0.28,
+      roughness: 0.80, metalness: 0.04, envMapIntensity: 0.42, side: THREE.DoubleSide,
     });
     this._hawkWingMat = new THREE.MeshStandardMaterial({
-      color: isAshenWorld ? 0x453b4a : 0x7d5734,
-      roughness: 0.80, metalness: 0.04, envMapIntensity: 0.38, side: THREE.DoubleSide,
+      color: isAshenWorld ? 0x74647e : 0x9b7048,
+      emissive: isAshenWorld ? 0x2e2334 : 0x2d1f10,
+      emissiveIntensity: 0.26,
+      roughness: 0.76, metalness: 0.04, envMapIntensity: 0.44, side: THREE.DoubleSide,
     });
     // 采集城堡与分散森林区域作为雄鹰盘旋锚点（2 只守护主城天际，4 只巡弋林海）
     const hawkAnchors = [];
@@ -14510,7 +14514,6 @@ export class WorldMap {
               t.rotation.z = 0;
             }
             this.objects.delete(key(eh.x, eh.y));
-            const wasVis = eh.mesh.visible || !!(this.visible && (this.visible[eh.x]?.[eh.y] || this.visible[st.x]?.[st.y]));
             eh.x = st.x; eh.y = st.y;
             const landY = this.getTileGroundY(st.x, st.y);
             eh.baseY = landY; // 关键：待机动画以 baseY 为基准，同步石桥与地形坡面落地高度
@@ -14523,8 +14526,8 @@ export class WorldMap {
             const visNow = !this.visible || !!(this.visible[st.x] && this.visible[st.x][st.y]);
             eh.mesh.visible = visNow;
             if (eh.label) eh.label.visible = visNow;
-            if (visNow || wasVis) {
-              this.spawnTileSparkle(st.x, st.y, 0xef4444, 6);
+            if (visNow) {
+              this.spawnPickupSparkle(st.x, st.y, isWorldCbMode() ? 0xd55e00 : 0xef4444);
               this.spawnEnemyStepDust(st.x, st.y);
             }
             this._worldStateRev = (this._worldStateRev || 0) + 1;
@@ -15140,6 +15143,34 @@ export class WorldMap {
     this.playerHeroes.push(entry);
     this.updateFog();
     return entry;
+  }
+
+  /** Wave 75：移除/遣散副英雄实体（保留至少 1 位主英雄），洁净释放网格与标签显存并 1 帧重算全图视野与迷雾（零残留幻影视野、+0/+0 GPU） */
+  removePlayerHero(target) {
+    if (!this.playerHeroes || this.playerHeroes.length <= 1) return false;
+    const idx = typeof target === 'number' ? target : this.playerHeroes.indexOf(target);
+    if (idx < 0 || idx >= this.playerHeroes.length) return false;
+    const [removed] = this.playerHeroes.splice(idx, 1);
+    if (removed?.mesh) {
+      this.scene?.remove(removed.mesh);
+      disposeObject3D(removed.mesh);
+      removed.mesh = null;
+    }
+    if (this.activeHeroIdx >= this.playerHeroes.length) {
+      this.activeHeroIdx = this.playerHeroes.length - 1;
+    } else if (idx < this.activeHeroIdx) {
+      this.activeHeroIdx = Math.max(0, this.activeHeroIdx - 1);
+    }
+    this.hero = this.playerHeroes[this.activeHeroIdx];
+    this.heroMesh = this.hero?.mesh || null;
+    if (this._heroCompassBase && this.heroMesh) {
+      const cgY = this.heroMesh.userData?.groundY ?? this.heroMesh.position.y;
+      this._heroCompassBase.position.set(this.heroMesh.position.x, cgY + 0.07, this.heroMesh.position.z);
+    }
+    this._undoState = null;
+    this.hidePath();
+    this.updateFog();
+    return true;
   }
 
   /** 返回玩家拥有的所有城堡列表（主城在前，光复的前线敌城在后） */
@@ -16435,6 +16466,8 @@ export class WorldMap {
     this.hoverRing.visible = false;
     playRigAnim(this.heroMesh, 'walk', { fade: 0.08, loop: true, timeScale: 1.15 });
     const epoch = this._disposeEpoch || 0;
+    const _walkFrom = new THREE.Vector3();
+    const _walkTo = new THREE.Vector3();
     let i = 0;
     const step = () => {
       if ((this._disposeEpoch || 0) !== epoch || !this.built || !this.heroMesh?.userData) return;
@@ -16446,19 +16479,19 @@ export class WorldMap {
         return;
       }
       const st = steps[i];
-      const from = this.heroMesh.position.clone();
-      from.y = this.getTileGroundY(this.hero.x, this.hero.y);
+      _walkFrom.copy(this.heroMesh.position);
+      _walkFrom.y = this.getTileGroundY(this.hero.x, this.hero.y);
       const w = this.tileWorld(st.x, st.y);
       const endGy = this.getTileGroundY(st.x, st.y);
-      const toPos = new THREE.Vector3(w.x, endGy, w.z);
-      this.heroMesh.lookAt(w.x, from.y, w.z);
+      _walkTo.set(w.x, endGy, w.z);
+      this.heroMesh.lookAt(w.x, _walkFrom.y, w.z);
       Tweens.add({
         dur: 0.2 * (st.cost > 1.4 ? 1.35 : 1), ease: easeLinear,
         onUpdate: k => {
           if ((this._disposeEpoch || 0) !== epoch || !this.built || !this.heroMesh?.userData) return;
           if (!Number.isFinite(k)) k = 1;
           k = clamp(k, 0, 1);
-          this.heroMesh.position.lerpVectors(from, toPos, k);
+          this.heroMesh.position.lerpVectors(_walkFrom, _walkTo, k);
           const hop = Math.abs(Math.sin(k * Math.PI)) * (this.heroMesh.userData.hasSkeleton ? 0.07 : 0.18);
           const groundY = this.getGroundHeightAt(this.heroMesh.position.x, this.heroMesh.position.z);
           this.heroMesh.position.y = groundY + hop;

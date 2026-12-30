@@ -302,7 +302,8 @@ function getObjectTagName(o) {
   }
   if (o.kind === 'landmark') {
     const lk = o.data?.landmark;
-    return en ? (LANDMARK_EN[lk] || 'Landmark') : (LANDMARKS[lk]?.name || '奇观');
+    if (en) return LANDMARK_EN[lk] || 'Landmark';
+    return lk === 'grail_site' ? '传说圣杯' : (LANDMARKS[lk]?.name || '奇观');
   }
   if (o.kind === 'artifact') {
     return en ? 'Relic' : (ARTIFACTS_FULL[o.data?.art]?.name || '传奇宝物');
@@ -1614,26 +1615,30 @@ export class Minimap {
         const lk = o.data.landmark;
         const done = !!(o.data.visited || o.data.cleared || o.data.claimed);
         if (lk === 'grail_site') {
-          // 传说圣杯埋藏点圣金脉动雷达指引环（未掘出前柔和脉冲提示）
+          // Wave 75：传说圣杯埋藏点脉动雷达指引环（Normal 圣金 / cb-mode Okabe-Ito 亮黄 #F0E442 + 天蓝 #56B4E9 双波，未掘出前柔和脉冲提示）
           if (!done) {
             c.save();
             c.lineWidth = 1.2;
-            c.strokeStyle = `rgba(253, 224, 71, ${((1 - radarWave1) * 0.88).toFixed(2)})`;
+            c.strokeStyle = cbModeLive
+              ? `rgba(240, 228, 66, ${((1 - radarWave1) * 0.92).toFixed(2)})`
+              : `rgba(253, 224, 71, ${((1 - radarWave1) * 0.88).toFixed(2)})`;
             c.beginPath();
             c.arc(cx, cy, 4.2 + radarWave1 * 8.4, 0, Math.PI * 2);
             c.stroke();
             c.lineWidth = 0.85;
-            c.strokeStyle = `rgba(254, 249, 195, ${((1 - radarWave2) * 0.56).toFixed(2)})`;
+            c.strokeStyle = cbModeLive
+              ? `rgba(86, 180, 233, ${((1 - radarWave2) * 0.72).toFixed(2)})`
+              : `rgba(254, 249, 195, ${((1 - radarWave2) * 0.56).toFixed(2)})`;
             c.beginPath();
             c.arc(cx, cy, 4.0 + radarWave2 * 6.8, 0, Math.PI * 2);
             c.stroke();
             c.restore();
           }
           drawDiamond(c, cx, cy, 4.0);
-          c.fillStyle = '#fde047';
+          c.fillStyle = cbModeLive ? '#F0E442' : '#fde047';
           c.fill();
-          c.strokeStyle = 'rgba(0,0,0,0.85)';
-          c.lineWidth = 0.9;
+          c.strokeStyle = cbModeLive ? '#0c2340' : 'rgba(0,0,0,0.85)';
+          c.lineWidth = 0.95;
           c.stroke();
         } else if (lk === 'obelisk') {
           // Wave 17：远古方尖碑清晰双态区分——已参悟（静谧青金光环 + 精致勾选 ✓）vs 未参悟（脉动琥珀金菱徽 + 琥珀信标环）
@@ -1792,7 +1797,10 @@ export class Minimap {
           core = ho.data?.boss ? fpLive.bossSpikeCol : fpLive.hoverEnemyCore;
         } else if (ho.kind === 'landmark') {
           const lk = ho.data?.landmark;
-          if (lk === 'grail_site' || lk === 'dragon_utopia') { rgb = '253, 224, 71'; core = '#fef9c3'; }
+          if (lk === 'grail_site') {
+            rgb = cbModeLive ? '240, 228, 66' : '253, 224, 71';
+            core = cbModeLive ? '#FEFCE8' : '#fef9c3';
+          } else if (lk === 'dragon_utopia') { rgb = '253, 224, 71'; core = '#fef9c3'; }
           else if (lk === 'obelisk' || lk === 'shrine' || lk === 'vault' || lk === 'library' || lk === 'university' || lk === 'seer_hut' || lk === 'mana_vortex') {
             rgb = '56, 189, 248'; core = '#e0f2fe';
           } else { rgb = '52, 211, 153'; core = '#d1fae5'; }
@@ -2886,7 +2894,7 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         }
       }
     }
-    obCartGrailUnlocked = obCartTotal > 0 && (obCartVisited >= obCartTotal || !!world.grailPos || hasGrailSiteObj);
+    obCartGrailUnlocked = obCartTotal > 0 && (obCartVisited >= obCartTotal || hasGrailSiteObj);
     if (obCartTotal > 0) {
       const pipCnt = Math.min(5, obCartTotal);
       const ocw = Math.round(Math.max(84, Math.min(112, 48 + pipCnt * 13)));
@@ -4188,12 +4196,15 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       }
     }
     const grailDone = !!(grailObj && (grailObj.data?.visited || grailObj.data?.claimed || grailObj.data?.cleared));
-    const obAllRead = obVisited > 0 && obUnvisited === 0;
+    // Wave 75：必须全部方尖碑 (obCartVisited >= obCartTotal) 参悟完毕才视为解锁，修复仅探索并参悟 1/3 座方尖碑时 obUnvisited===0 提前泄露 world.grailPos 的剧透隐患！
+    const obAllRead = obCartTotal > 0 ? (obCartVisited >= obCartTotal) : (obVisited > 0 && obUnvisited === 0);
     if (!grailDone) {
       if (grailObj && (!exp || opts.revealAll || (exp[grailObj.x] && exp[grailObj.x][grailObj.y]))) {
         atlasGrailSealPos = { x: grailObj.x, y: grailObj.y };
       } else if (world.grailPos && Number.isFinite(world.grailPos.x) && Number.isFinite(world.grailPos.y) && (opts.grailRevealed === true || obAllRead)) {
-        atlasGrailSealPos = { x: world.grailPos.x, y: world.grailPos.y };
+        if (opts.grailRevealed === true || !exp || opts.revealAll || (exp[world.grailPos.x] && exp[world.grailPos.x][world.grailPos.y])) {
+          atlasGrailSealPos = { x: world.grailPos.x, y: world.grailPos.y };
+        }
       }
     }
     if (atlasGrailSealPos) {
@@ -4202,29 +4213,36 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       const sealR = Math.max(7.2, s * 0.78);
       c.save();
       if (isPartialFog) clipExploredAndWater(0);
-      // 1) 帝国鎏金旭日暖光柔晕
+      // 1) 帝国鎏金 / Okabe-Ito cb-mode 天蓝圣黄旭日暖光柔晕（杜绝与敌方朱橙 #D55E00 混色）
       const sg = c.createRadialGradient(gx, gy, sealR * 0.15, gx, gy, sealR * 2.15);
-      sg.addColorStop(0, 'rgba(254, 249, 195, 0.76)');
-      sg.addColorStop(0.45, 'rgba(250, 204, 21, 0.36)');
-      sg.addColorStop(0.80, 'rgba(217, 119, 6, 0.14)');
-      sg.addColorStop(1, 'rgba(217, 119, 6, 0)');
+      if (atlasCbModeActive) {
+        sg.addColorStop(0, 'rgba(254, 252, 232, 0.84)');
+        sg.addColorStop(0.45, 'rgba(240, 228, 66, 0.42)');
+        sg.addColorStop(0.80, 'rgba(86, 180, 233, 0.22)');
+        sg.addColorStop(1, 'rgba(86, 180, 233, 0)');
+      } else {
+        sg.addColorStop(0, 'rgba(254, 249, 195, 0.76)');
+        sg.addColorStop(0.45, 'rgba(250, 204, 21, 0.36)');
+        sg.addColorStop(0.80, 'rgba(217, 119, 6, 0.14)');
+        sg.addColorStop(1, 'rgba(217, 119, 6, 0)');
+      }
       c.fillStyle = sg;
       c.beginPath(); c.arc(gx, gy, sealR * 2.15, 0, Math.PI * 2); c.fill();
       // 2) 外圈墨金圣杯封印环
-      c.strokeStyle = 'rgba(18, 12, 6, 0.76)';
-      c.lineWidth = 2.0;
+      c.strokeStyle = atlasCbModeActive ? 'rgba(12, 35, 64, 0.86)' : 'rgba(18, 12, 6, 0.78)';
+      c.lineWidth = atlasCbModeActive ? 2.4 : 2.0;
       c.beginPath(); c.arc(gx, gy, sealR * 0.92, 0, Math.PI * 2); c.stroke();
-      c.strokeStyle = 'rgba(254, 240, 138, 0.88)';
-      c.lineWidth = 1.0;
+      c.strokeStyle = atlasCbModeActive ? '#56B4E9' : 'rgba(254, 240, 138, 0.88)';
+      c.lineWidth = atlasCbModeActive ? 1.35 : 1.05;
       c.setLineDash([2.8, 2.2]);
       c.beginPath(); c.arc(gx, gy, sealR * 0.92, 0, Math.PI * 2); c.stroke();
       c.setLineDash([]);
-      // 3) 8 芒鎏金旭日交替尖芒（四正主芒 + 四隅次芒，暗墨细轮廓保证雪山/草地/沙岸全高对比）
+      // 3) 8 芒鎏金/圣黄天青旭日交替尖芒（四正主芒 + 四隅次芒，暗墨细轮廓保证雪山/草地/沙岸全高对比）
       for (let ri = 0; ri < 8; ri++) {
         const ang = (ri * Math.PI) / 4 - Math.PI / 2;
         const isMain = ri % 2 === 0;
-        const len = sealR * (isMain ? 1.48 : 1.12);
-        const hw = sealR * (isMain ? 0.20 : 0.14);
+        const len = sealR * (isMain ? 1.48 : (atlasCbModeActive ? 1.22 : 1.12));
+        const hw = sealR * (isMain ? 0.21 : (atlasCbModeActive ? 0.17 : 0.14));
         const tipX = gx + Math.cos(ang) * len;
         const tipY = gy + Math.sin(ang) * len;
         const lx = gx + Math.cos(ang - Math.PI * 0.5) * hw;
@@ -4233,11 +4251,11 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         const ry = gy + Math.sin(ang + Math.PI * 0.5) * hw;
         c.beginPath();
         c.moveTo(gx, gy); c.lineTo(tipX, tipY); c.lineTo(lx, ly); c.closePath();
-        c.fillStyle = isMain ? '#fef08a' : '#f59e0b';
+        c.fillStyle = atlasCbModeActive ? (isMain ? '#F0E442' : '#56B4E9') : (isMain ? '#fef08a' : '#f59e0b');
         c.fill();
         c.beginPath();
         c.moveTo(gx, gy); c.lineTo(tipX, tipY); c.lineTo(rx, ry); c.closePath();
-        c.fillStyle = isMain ? '#d97706' : '#92400e';
+        c.fillStyle = atlasCbModeActive ? (isMain ? '#d4b810' : '#0072B2') : (isMain ? '#d97706' : '#92400e');
         c.fill();
         c.beginPath();
         c.moveTo(lx, ly); c.lineTo(tipX, tipY); c.lineTo(rx, ry);
@@ -4245,14 +4263,14 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         c.lineWidth = 0.6;
         c.stroke();
       }
-      // 4) 中央古金圣杯徽核（深褐底托 + 精致圣杯杯盏剪影 + 象牙金高光芯）
+      // 4) 中央古金圣杯徽核（深褐/深靛底托 + 精致圣杯杯盏剪影 + 象牙金高光芯）
       const coreR = Math.max(3.6, sealR * 0.44);
-      c.fillStyle = '#291a08';
+      c.fillStyle = atlasCbModeActive ? '#0c2340' : '#291a08';
       c.beginPath(); c.arc(gx, gy, coreR, 0, Math.PI * 2); c.fill();
-      c.strokeStyle = '#fde047';
+      c.strokeStyle = atlasCbModeActive ? '#F0E442' : '#fde047';
       c.lineWidth = 1.05;
       c.stroke();
-      c.fillStyle = '#fef08a';
+      c.fillStyle = atlasCbModeActive ? '#FEFCE8' : '#fef08a';
       c.beginPath();
       c.moveTo(gx - coreR * 0.52, gy - coreR * 0.45);
       c.lineTo(gx + coreR * 0.52, gy - coreR * 0.45);
@@ -6367,12 +6385,12 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       const isVisPip = pi < obCartVisited;
       const isDiscPip = !isVisPip && pi < (obCartVisited + obCartDiscovered);
       if (isGold) {
-        c.fillStyle = 'rgba(253, 224, 71, 0.24)';
+        c.fillStyle = atlasCbModeActive ? 'rgba(86, 180, 233, 0.28)' : 'rgba(253, 224, 71, 0.24)';
         c.beginPath(); c.arc(px, py, 5.2, 0, Math.PI * 2); c.fill();
         drawDiamond(c, px, py, 4.1);
-        c.fillStyle = '#fef08a';
+        c.fillStyle = atlasCbModeActive ? '#F0E442' : '#fef08a';
         c.fill();
-        c.strokeStyle = '#f59e0b';
+        c.strokeStyle = atlasCbModeActive ? '#56B4E9' : '#f59e0b';
         c.lineWidth = 1.0;
         c.stroke();
         c.fillStyle = '#ffffff';
