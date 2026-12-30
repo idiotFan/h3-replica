@@ -1740,3 +1740,220 @@ export function makeSiegeBarbicanTowerModel() {
   g.userData.barbicanTower = true;
   return g;
 }
+
+/**
+ * 博物馆级战场统帅高台（Battlefield Hero Command Dais）
+ * @param {number} [side=0] 0 = 王国白石鎏金阵营 / 1 = 暗黑玄岩绯铁阵营
+ * 顶面平台精确位于 y = 0.46（总高 ~0.485），外半径 1.44，精准贴地 y = 0
+ * 含 userData.{dais:true, side, sigil}，sigil 为 transparent + depthWrite:false 中心阵营符文网格供施法共鸣驱动
+ * 100% cachedGeo (unsharedGeo = 0, recvShadow = 0, maxEnv <= 0.52)
+ */
+export function makeHeroDaisModel(side = 0) {
+  const enemy = side === 1;
+  const g = new THREE.Group();
+  const stoneBase   = P(enemy ? 0x5c535d : 0xbdb3a0, { roughness: 0.84, metalness: 0.08, envMapIntensity: 0.42 });
+  const stoneDeck   = P(enemy ? 0x726670 : 0xd6cebe, { roughness: 0.78, metalness: 0.08, envMapIntensity: 0.44 });
+  const stonePillar = P(enemy ? 0x675c66 : 0xcbc2b0, { roughness: 0.80, metalness: 0.08, envMapIntensity: 0.44 });
+  const inlayWell   = P(enemy ? 0x26141d : 0x16356b, { roughness: 0.58, metalness: 0.22, emissive: enemy ? 0x1f080d : 0x0b1f48, emissiveIntensity: 0.26, envMapIntensity: 0.46 });
+  const trimMetal   = P(enemy ? 0x535c6b : 0xf2c144, { roughness: 0.30, metalness: 0.68, emissive: enemy ? 0x161c26 : 0x664400, emissiveIntensity: 0.20, envMapIntensity: 0.52 });
+  const goldStud    = P(enemy ? 0xe5a432 : 0xf7cb48, { roughness: 0.26, metalness: 0.72, emissive: 0x684600, emissiveIntensity: 0.24, envMapIntensity: 0.52 });
+  const factionMat  = P(enemy ? 0xc2252c : 0x2563eb, { roughness: 0.46, metalness: 0.24, emissive: enemy ? 0x7f1419 : 0x1d4ed8, emissiveIntensity: 0.34, envMapIntensity: 0.48 });
+
+  // 1) 双层雕石八角统帅底座（下层外径 1.44，上层台面严齐 y = 0.46，底缘严密贴地 y = 0）
+  //    外缘采用 8 边同相八角包边（rz = PI/8 与八角石座棱角 100% 严丝合缝）
+  g.add(
+    pbrPart(cylGeo(1.34, 1.44, 0.22, 8), stoneBase, 0, 0.11, 0, 0, Math.PI / 8, 0),
+    pbrPart(torusGeo(1.35, 0.026, 6, 8), trimMetal, 0, 0.22, 0, Math.PI / 2, 0, Math.PI / 8, false),
+    pbrPart(cylGeo(1.12, 1.18, 0.24, 8), stoneDeck, 0, 0.34, 0, 0, Math.PI / 8, 0),
+    pbrPart(torusGeo(1.13, 0.024, 6, 8), goldStud, 0, 0.460, 0, Math.PI / 2, 0, Math.PI / 8, false)
+  );
+
+  // 2) 8 根倒角八角棱柱扶壁与鎏金角钉（Beveled edge pilasters & gilded brass rim studs，精准贴合 8 个棱角）
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const pGrp = new THREE.Group();
+    pGrp.rotation.y = a;
+    pGrp.add(
+      pbrPart(boxGeo(0.18, 0.43, 0.19), stonePillar, 1.21, 0.215, 0),
+      pbrPart(boxGeo(0.20, 0.042, 0.21), trimMetal, 1.21, 0.434, 0, 0, 0, 0, false),
+      pbrPart(octGeo(0.036), goldStud, 1.21, 0.456, 0, 0, 0, 0, false)
+    );
+    g.add(pGrp);
+  }
+
+  // 3) 台面阵营嵌金纹章圆环 + 深邃琉璃珐琅底盘（衬托中心发光阵营符文，蓝金/绯黑高对比零过曝！）
+  g.add(
+    pbrPart(torusGeo(0.90, 0.030, 6, 20), factionMat, 0, 0.463, 0, Math.PI / 2, 0, 0, false),
+    pbrPart(torusGeo(0.66, 0.020, 6, 20), goldStud, 0, 0.464, 0, Math.PI / 2, 0, 0, false),
+    pbrPart(cylGeo(0.63, 0.63, 0.008, 20), inlayWell, 0, 0.462, 0, 0, 0, 0, false)
+  );
+
+  // 4) 中心发光阵营八芒星符文徽记（sigil 为水平 THREE.Mesh，rotation=(0,0,0) 可直接旋 y 轴，transparent:true, depthWrite:false）
+  const sigilMat = new THREE.MeshBasicMaterial({
+    color: enemy ? 0xff7038 : 0x56d0ff,
+    transparent: true,
+    opacity: 0.86,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const sigil = pbrPart(cylGeo(0.13, 0.13, 0.008, 8), sigilMat, 0, 0.468, 0, 0, 0, 0, false);
+  sigil.userData.lamp = true;
+  // 双层发光星环 + 八芒星射线共用 sigilMat（随 sigil.material.opacity 与 sigil.rotation.y 同步施法共鸣！）
+  sigil.add(
+    pbrPart(torusGeo(0.54, 0.024, 6, 24), sigilMat, 0, 0.003, 0, Math.PI / 2, 0, 0, false),
+    pbrPart(torusGeo(0.32, 0.015, 6, 20), sigilMat, 0, 0.003, 0, Math.PI / 2, 0, 0, false),
+    pbrPart(boxGeo(1.02, 0.008, 0.044), sigilMat, 0, 0.004, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.044, 0.008, 1.02), sigilMat, 0, 0.004, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.84, 0.008, 0.032), sigilMat, 0, 0.004, 0, 0, Math.PI / 4, 0, false),
+    pbrPart(boxGeo(0.84, 0.008, 0.032), sigilMat, 0, 0.004, 0, 0, -Math.PI / 4, 0, false)
+  );
+  g.add(sigil);
+
+  g.userData.dais = true;
+  g.userData.side = side;
+  g.userData.sigil = sigil;
+  return g;
+}
+
+/**
+ * 博物馆级攻城要塞城门拱楼（Siege Gatehouse Archway）
+ * 正面朝向 -X（面向攻城方），总高 ~3.14，精准贴地 y = 0
+ * 中央净空拱门宽 1.82 × 净高 1.66（兵种畅行无阻！）+ 密合拱券石环 + 升起锻铁闸门尖齿 + 两侧吊桥重铁链 + 绯金拱心盾徽 + 双门柱暖光火炬
+ * 100% cachedGeo (unsharedGeo = 0, recvShadow = 0, maxEnv <= 0.52)
+ */
+export function makeSiegeGateArchModel() {
+  const g = new THREE.Group();
+  const stonePlinth = P(0x91887d, { roughness: 0.86, metalness: 0.06, envMapIntensity: 0.42 });
+  const stoneWall   = P(0xb5ab9b, { roughness: 0.82, metalness: 0.05, envMapIntensity: 0.44 });
+  const stoneTrim   = P(0xcbc2b3, { roughness: 0.76, metalness: 0.06, envMapIntensity: 0.44 });
+  const ironMat     = P(0x4b5565, { roughness: 0.36, metalness: 0.64, emissive: 0x141a24, emissiveIntensity: 0.14, envMapIntensity: 0.50 });
+  const crimsonMat  = P(0xad222a, { roughness: 0.54, metalness: 0.14, envMapIntensity: 0.46 });
+  const goldMat     = P(0xefc042, { roughness: 0.28, metalness: 0.70, emissive: 0x624200, emissiveIntensity: 0.22, envMapIntensity: 0.52 });
+  const flameOuter  = P(0xff8e24, { roughness: 0.28, metalness: 0.08, emissive: 0xf95c10, emissiveIntensity: 1.24, envMapIntensity: 0.48 });
+  const flameCore   = P(0xfff3a8, { roughness: 0.20, metalness: 0.06, emissive: 0xffd240, emissiveIntensity: 1.40, envMapIntensity: 0.48 });
+
+  // 1) 双侧重型城门石墩（z = ±1.26，内基座边缘 ±0.91，中央 1.82 宽 × 1.66 净高 100% 无障碍通行！）
+  for (const sz of [-1.26, 1.26]) {
+    g.add(
+      // 斜壁石基座（底缘严密贴地 y = 0）
+      pbrPart(boxGeo(1.04, 0.34, 0.70), stonePlinth, 0, 0.17, sz),
+      pbrPart(boxGeo(0.96, 0.08, 0.66), stoneTrim, 0, 0.38, sz, 0, 0, 0, false),
+      // 城门主石墩与中腰/拱脚雕石线脚
+      pbrPart(boxGeo(0.88, 2.34, 0.62), stoneWall, 0, 1.57, sz),
+      pbrPart(boxGeo(0.94, 0.08, 0.66), stoneTrim, 0, 1.04, sz, 0, 0, 0, false),
+      pbrPart(boxGeo(0.96, 0.10, 0.68), stoneTrim, 0, 1.72, sz, 0, 0, 0, false),
+      // 面向攻城方（-X）的加固石扶壁
+      pbrPart(boxGeo(0.16, 1.58, 0.24), stoneTrim, -0.46, 1.14, sz + Math.sign(sz) * 0.16)
+    );
+  }
+
+  // 2) 城门上部石砌楣墙 + 拱腋填角 + 9 块严丝合缝椭圆法线放射状拱券楔石（底缘严格 >= 1.69，零缝隙零阻挡！）
+  g.add(
+    pbrPart(boxGeo(0.86, 0.76, 3.12), stoneWall, 0, 2.36, 0),
+    pbrPart(boxGeo(0.98, 0.12, 3.24), stoneTrim, 0, 2.76, 0),
+    pbrPart(boxGeo(1.00, 0.04, 3.26), goldMat, 0, 2.83, 0, 0, 0, 0, false),
+    // 左右拱腋填石，严密衔接门墩与上方拱券楣墙
+    pbrPart(boxGeo(0.84, 0.26, 0.38), stoneWall, 0, 1.92, -0.84, 0, 0, 0, false),
+    pbrPart(boxGeo(0.84, 0.26, 0.38), stoneWall, 0, 1.92,  0.84, 0, 0, 0, false)
+  );
+  // 门洞上方 9 块严密咬合放射状雕石拱券（使用真实椭圆外法线角 atan2(b*sin, a*cos) 确保弧线平滑连续！）
+  const archA = 0.94, archB = 0.34;
+  for (let vi = 0; vi < 9; vi++) {
+    const t = vi / 8;
+    const ang = -Math.PI * 0.44 + t * Math.PI * 0.88;
+    const isKey = vi === 4;
+    const vz = Math.sin(ang) * archA;
+    const vy = 1.75 + Math.cos(ang) * archB + (isKey ? 0.03 : 0);
+    const normAng = Math.atan2(archB * Math.sin(ang), archA * Math.cos(ang));
+    g.add(pbrPart(
+      boxGeo(isKey ? 0.18 : 0.14, isKey ? 0.24 : 0.17, isKey ? 0.28 : 0.26),
+      vi % 2 === 0 ? stoneTrim : stoneWall,
+      -0.46, vy, vz, normAng, 0, 0, false
+    ));
+  }
+  for (const cz of [-1.32, -0.80, -0.28, 0.28, 0.80, 1.32]) {
+    g.add(pbrPart(boxGeo(0.14, 0.16, 0.12), stoneTrim, -0.48, 2.66, cz, 0, 0, 0.24, false));
+  }
+  // 楣墙两侧镶金铆钉盾牌微饰（与中央皇家拱心盾徽呼应）
+  for (const sz of [-0.76, 0.76]) {
+    g.add(
+      pbrPart(boxGeo(0.05, 0.24, 0.18), goldMat, -0.45, 2.38, sz, 0, 0, 0, false),
+      pbrPart(boxGeo(0.06, 0.18, 0.12), crimsonMat, -0.46, 2.38, sz, 0, 0, 0, false)
+    );
+  }
+
+  // 3) 门楼顶部 5 块带哥特铁尖刺的城垛（总高严控 ~3.14）
+  for (const mz of [-1.30, -0.65, 0, 0.65, 1.30]) {
+    g.add(
+      pbrPart(boxGeo(0.24, 0.22, 0.38), stoneWall, -0.34, 2.94, mz),
+      pbrPart(boxGeo(0.28, 0.045, 0.42), stoneTrim, -0.34, 3.06, mz, 0, 0, 0, false),
+      pbrPart(coneGeo(0.026, 0.10, 4), ironMat, -0.34, 3.12, mz, 0, 0, 0, false)
+    );
+  }
+
+  // 4) 高悬的锻铁闸门尖齿（Portcullis teeth：齿尖悬于 y = 1.68..1.80，门洞 0..1.65 100% 净空！）
+  g.add(
+    pbrPart(boxGeo(0.09, 0.075, 1.92), ironMat, -0.32, 1.84, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.07, 0.055, 1.92), ironMat, -0.32, 2.00, 0, 0, 0, 0, false)
+  );
+  for (const gz of [-0.68, -0.34, 0, 0.34, 0.68]) {
+    g.add(
+      pbrPart(cylGeo(0.024, 0.024, 0.26, 6), ironMat, -0.32, 1.92, gz, 0, 0, 0, false),
+      pbrPart(octGeo(0.028), goldMat, -0.37, 1.84, gz, 0, 0, 0, false),
+      // 向下锐利铁闸齿尖（底端位于 y = 1.68 > 1.65！）
+      pbrPart(coneGeo(0.042, 0.14, 4), ironMat, -0.32, 1.74, gz, Math.PI, Math.PI / 4, 0, false)
+    );
+  }
+
+  // 5) 攻城面（-X）拱心绯金皇家纹章盾徽（crestGrp 旋转 -PI/2 使八角盾面 100% 对称朝向 -X！）
+  const crestGrp = new THREE.Group();
+  crestGrp.position.set(-0.47, 2.40, 0);
+  crestGrp.rotation.y = -Math.PI / 2;
+  crestGrp.add(
+    pbrPart(cylGeo(0.24, 0.24, 0.040, 8), goldMat, 0, 0, 0, Math.PI / 2, Math.PI / 8, 0, false),
+    pbrPart(cylGeo(0.185, 0.185, 0.048, 8), crimsonMat, 0, 0, 0.008, Math.PI / 2, Math.PI / 8, 0, false),
+    pbrPart(boxGeo(0.32, 0.036, 0.028), goldMat, 0, 0, 0.022, 0, 0, 0, false),
+    pbrPart(boxGeo(0.036, 0.34, 0.028), goldMat, 0, 0, 0.022, 0, 0, 0, false)
+  );
+  const keyGem = pbrPart(octGeo(0.068), flameOuter, 0, 0, 0.042, 0, 0, 0, false);
+  keyGem.userData.lamp = true;
+  crestGrp.add(keyGem);
+  g.add(crestGrp);
+
+  // 6) 两侧吊桥重铁链（严贴门柱边缘 z = ±0.98，从上方壁环 (-0.45,1.84) 斜拉至前方石锚座 (-1.00,0.18)，绝不阻挡门道！）
+  for (const cz of [-0.98, 0.98]) {
+    g.add(
+      // 城墙上方铁链孔环
+      pbrPart(torusGeo(0.068, 0.018, 6, 12), ironMat, -0.45, 1.84, cz, 0, Math.PI / 2, 0, false),
+      // 斜拉重铁链（负 rz 使顶端朝 +X 壁环倾斜）与前方落地石锚墩
+      pbrPart(cylGeo(0.024, 0.024, 1.74, 6), ironMat, -0.725, 1.01, cz, 0, 0, -0.32, false),
+      pbrPart(boxGeo(0.18, 0.16, 0.18), stonePlinth, -1.00, 0.08, cz),
+      pbrPart(torusGeo(0.052, 0.015, 6, 12), ironMat, -1.00, 0.18, cz, 0, Math.PI / 2, 0, false)
+    );
+    // 沿铁链点缀 4 枚立式锻铁链环
+    for (let li = 0; li < 4; li++) {
+      const f = (li + 0.5) / 4;
+      g.add(pbrPart(torusGeo(0.042, 0.012, 5, 10), ironMat, -0.46 - f * 0.52, 1.80 - f * 1.56, cz, 0, li % 2 ? Math.PI / 2 : 0, -0.32, false));
+    }
+  }
+
+  // 7) 双门柱攻城面暖光壁挂火炬（userData.lamp = true）
+  for (const tz of [-1.30, 1.30]) {
+    const tGrp = new THREE.Group();
+    tGrp.position.set(-0.48, 1.38, tz);
+    tGrp.add(
+      pbrPart(boxGeo(0.16, 0.042, 0.042), ironMat, -0.05, 0.0, 0, 0, 0, 0, false),
+      pbrPart(cylGeo(0.028, 0.032, 0.30, 6), ironMat, -0.14, 0.11, 0, 0, 0, 0.16, false),
+      pbrPart(cylGeo(0.072, 0.042, 0.085, 6), ironMat, -0.17, 0.27, 0, 0, 0, 0.16, false),
+      pbrPart(torusGeo(0.072, 0.015, 5, 12), goldMat, -0.18, 0.31, 0, Math.PI / 2, 0, 0.16, false)
+    );
+    const fl = pbrPart(coneGeo(0.072, 0.22, 6), flameOuter, -0.19, 0.42, 0, 0, 0, 0.10, false);
+    const cr = pbrPart(octGeo(0.048), flameCore, -0.185, 0.38, 0, 0, 0.4, 0, false);
+    fl.userData.lamp = cr.userData.lamp = true;
+    tGrp.add(fl, cr);
+    g.add(tGrp);
+  }
+
+  g.userData.siegeGateArch = true;
+  return g;
+}
