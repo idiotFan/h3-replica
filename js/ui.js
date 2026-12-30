@@ -239,6 +239,35 @@ export class UI {
       btn.addEventListener('blur', hide);
       btn.addEventListener('click', hide);
     }
+    const ultBtn = $('btn-hero-ult');
+    if (ultBtn && !ultBtn.dataset.btipBound) {
+      ultBtn.dataset.btipBound = '1';
+      ultBtn.removeAttribute('title');
+      const showUlt = (ev) => {
+        if (document.body?.classList.contains('photo-mode') || this.isModalOpen()) return;
+        if (ev?.type === 'focus' && (performance.now() < (this._suppressFocusTipUntil || 0) || (ultBtn.matches && !ultBtn.matches(':focus-visible')))) return;
+        const rect = ultBtn.getBoundingClientRect();
+        if (!rect || rect.width <= 0) return;
+        const en = getLang() === 'en';
+        const rawTxt = (ultBtn.textContent || '').replace(/\((?:E|已用|Used)\)\s*$/i, '').trim() || (en ? 'Hero Ultimate' : '英雄绝技');
+        const used = ultBtn.dataset.ultUsed === '1';
+        const statusHtml = used
+          ? `<span class="tt-ult-pill tt-ult-used">${en ? 'Used' : '本战已用'}</span>`
+          : `<span class="tt-ult-pill tt-ult-ready">${en ? 'Ready' : '就绪'}</span>`;
+        const desc = ultBtn.getAttribute('aria-label') || i18nT('bat.tip.ult', '英雄绝技 (E)：释放当前职业专属战场王牌（每战一次）');
+        const html = `<div class="tt-bat-act" data-btip="btn-hero-ult">` +
+          `<div class="tt-bat-act-head"><span class="tt-bat-act-title">✦ ${rawTxt} ${statusHtml}</span><kbd class="tt-bat-act-key">E</kbd></div>` +
+          `<div class="tt-bat-act-desc">${desc}</div>` +
+        `</div>`;
+        this.showTooltip(rect.left + rect.width / 2 - 132, rect.top - 10, html, { allowTouch: true });
+      };
+      const hideUlt = () => this.hideTooltip();
+      ultBtn.addEventListener('mouseenter', showUlt);
+      ultBtn.addEventListener('focus', showUlt);
+      ultBtn.addEventListener('mouseleave', hideUlt);
+      ultBtn.addEventListener('blur', hideUlt);
+      ultBtn.addEventListener('click', hideUlt);
+    }
   }
 
   /** 刷新主界面入口按钮的实时跨模式进度提示（军衔成就 / 三部曲章节 / 试炼塔纪录） */
@@ -1832,16 +1861,19 @@ export class UI {
     if (this.els.btnUlt) {
       this.els.btnUlt.disabled = !ult;
       if (ultText) this.els.btnUlt.textContent = ultText;
+      const isUsed = !ult && /(?:已用|Used)\)$/i.test(ultText || '');
+      this.els.btnUlt.dataset.ultUsed = isUsed ? '1' : '0';
       let uTip;
       if (en) {
         const clsMatch = Object.values(HERO_CLASSES).find(hc => hc.ultimate?.desc && hc.ultimate.desc === ultTitle);
         const enDesc = clsMatch ? heroClassCodexInfo(clsMatch).ultDesc : '';
-        uTip = enDesc ? `Hero Ultimate (E): ${enDesc}` : i18nT('bat.tip.ult', 'Hero Ultimate (E): Unleash class signature trump card (1/battle)');
+        const base = enDesc ? `Hero Ultimate (E): ${enDesc}` : i18nT('bat.tip.ult', 'Hero Ultimate (E): Unleash class signature trump card (1/battle)');
+        uTip = isUsed ? `${base} [Already used this battle]` : base;
       } else {
-        uTip = ultTitle || i18nT('bat.tip.ult', '英雄绝技 (E)：释放当前职业专属战场王牌（每战一次）');
+        const base = ultTitle || i18nT('bat.tip.ult', '英雄绝技 (E)：释放当前职业专属战场王牌（每战一次）');
+        uTip = isUsed ? `${base}（本场战斗已施放）` : base;
       }
-      this.els.btnUlt.title = uTip;
-      this.els.btnUlt.setAttribute('aria-label', uTip);
+      setBtnTip(this.els.btnUlt, uTip);
     }
   }
 

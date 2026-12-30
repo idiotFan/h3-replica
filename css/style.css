@@ -358,6 +358,12 @@ body.cb-mode .log-line.cat-heal { border-left-color: #38bdf8; background: rgba(3
 body.cb-mode .log-line.cat-combat.enemy { border-left-color: #fb923c; background: rgba(154,52,18,.28); color: #ffedd5; }
 body.cb-mode .sb-pill.sb-red { background: rgba(154,52,18,.92); color: #ffedd5; border-color: #fb923c; }
 body.cb-mode .cg-camp-ok { color: #7dd3fc !important; }
+body.cb-mode .gr-bonus-chip.is-heal { color: #7dd3fc; border-color: #38bdf8; }
+.tt-ult-pill { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 999px; font-size: 9.5px; font-weight: 700; border: 1px solid; vertical-align: middle; }
+.tt-ult-ready { color: #bbf7d0; border-color: #4ade80; background: rgba(22,101,52,.44); }
+.tt-ult-used  { color: #fecaca; border-color: #f87171; background: rgba(127,29,29,.44); }
+body.cb-mode .tt-ult-ready { color: #e0f2fe; border-color: #38bdf8; background: rgba(3,105,161,.52); }
+body.cb-mode .tt-ult-used  { color: #ffedd5; border-color: #fb923c; background: rgba(154,52,18,.52); }
 body.cb-mode .cdx-duel-warn { color: #fdba74 !important; }
 body.cb-mode .tt-safe, body.cb-mode .tt-ok { color: #e0f2fe; background: linear-gradient(90deg, rgba(3,105,161,.44), rgba(12,74,110,.20)); border-left-color: #38bdf8; box-shadow: inset 0 0 0 1px rgba(56,189,248,.30); }
 body.cb-mode .tt-warn { color: #ffedd5; background: linear-gradient(90deg, rgba(154,52,18,.48), rgba(124,45,18,.20)); border-left-color: #fb923c; box-shadow: inset 0 0 0 1px rgba(251,146,60,.34); }

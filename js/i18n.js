@@ -1234,9 +1234,9 @@ export function localizeRuntimeText(msg) {
     const ultMap = { '圣光号令': 'Holy Rally', '星界涌流': 'Arcane Surge', '穿云箭雨': 'Arrow Rain', '铁血冲锋': 'Iron Charge' };
     return `✦ ${ultMap[m[1]] || m[1]} ✦`;
   }
-  if (s === '烈焰战魂符文') return 'Blazing Fury Rune';
-  if (s === '圣泉治愈符文') return 'Sacred Spring Rune';
-  if (s === '星界涌泉符文') return 'Astral Mana Rune';
+  if (s === '烈焰战魂符文' || s === '✦ 烈焰战魂符文') return s.startsWith('✦') ? '✦ Blazing Fury Rune' : 'Blazing Fury Rune';
+  if (s === '圣泉治愈符文' || s === '✦ 圣泉治愈符文') return s.startsWith('✦') ? '✦ Sacred Spring Rune' : 'Sacred Spring Rune';
+  if (s === '星界涌泉符文' || s === '✦ 星界涌泉符文') return s.startsWith('✦') ? '✦ Astral Mana Rune' : 'Astral Mana Rune';
   if (s === '已取消标记') return 'Bookmark removed';
   if (s === '已标记地点') return 'Tile bookmarked';
   if (s === '无法接近目标') return 'Cannot reach target';
@@ -1254,6 +1254,8 @@ export function localizeRuntimeText(msg) {
   if ((m = s.match(/^🌊\s*护城河\s*-(\d+)$/))) return `🌊 MOAT -${m[1]}`;
   if ((m = s.match(/^(\d+)\s*阵亡$/))) return `${m[1]} SLAIN`;
   if (s.includes('亡灵免疫')) return 'UNDEAD IMMUNE!';
+  if (s === '魔免!' || s === '魔免！' || s === '魔免') return 'IMMUNE!';
+  if (s === '失明！' || s === '失明!') return 'BLINDED!';
   if (s === '失明中…') return 'BLINDED…';
   if (s === '解除失明') return 'UNBLINDED';
   if (s === '防御') return 'DEFEND';
@@ -1262,7 +1264,14 @@ export function localizeRuntimeText(msg) {
   if (s === '祝福') return 'BLESSED';
   if (s === '石肤护盾') return 'STONE SHIELD';
   if (s === '嗜血狂暴') return 'BLOODLUST';
+  if (s === '天界祈祷！' || s === '天界祈祷!') return 'PRAYER!';
+  if (s === '暗影减速') return 'DARK SLOW';
+  if (s === '暗影嗜血') return 'DARK FURY';
+  if ((m = s.match(/^暗影治愈\+(\d+)$/))) return `DARK HEAL +${m[1]}`;
+  if ((m = s.match(/^神圣复活\s*\+(\d+)$/))) return `RESURRECT +${m[1]}`;
+  if ((m = s.match(/^圣愈\s*\+(\d+)$/))) return `HOLY HEAL +${m[1]}`;
   if (s.includes('铁血冲锋')) return 'IRON CHARGE!';
+  if ((m = s.match(/^⚡\s*夹击\+(\d+)%$/))) return `⚡ FLANK +${m[1]}%`;
   if ((m = s.match(/^骑枪冲锋\+(\d+)%$/))) return `JOUST +${m[1]}%`;
   if ((m = s.match(/^汲取\+(\d+)$/))) return `DRAIN +${m[1]}`;
   if ((m = s.match(/^天命\+(\d+)$/))) return `HEAL +${m[1]}`;
