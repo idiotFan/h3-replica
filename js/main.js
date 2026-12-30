@@ -1705,18 +1705,28 @@ function returnToTitleScreen() {
   if (!state.arena?.active && !state.skirmish) saveGame();
   state.arena = null;
   state.skirmish = null;
+  preBattleSnapshot = null;
   togglePhotoMode(false);
   world.setDimensionDoorMode?.(false);
   ui.hideDimensionDoorBar();
+  ui.hideWeekBanner?.();
+  ui.hideRegionDiscovery?.();
+  ui.setEnemyTurnBanner?.(false);
   world?.setWeekEventTint?.('default');
   ui.closeSpellMenu();
   ui.clearStackHoverPreview();
   ui.hideTooltip();
+  ui.setUndoAvailable(false);
+  if (ui.els?.toasts) ui.els.toasts.innerHTML = '';
+  renderer.domElement.style.cursor = 'default';
   stopBgm();
   stopMapAmbience();
   stopCastleMusic();
   stopBattleMusic();
   if (battle) { battle.dispose(); battle = null; }
+  if (minimap) { minimap.dispose?.(); minimap = null; }
+  const mmWrap = document.getElementById('minimap');
+  if (mmWrap) mmWrap.innerHTML = '';
   resetBattleCameraPunch();
   cancelMapCamGlide();
   keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = keys.KeyQ = keys.KeyE = false;
@@ -1725,7 +1735,10 @@ function returnToTitleScreen() {
   ui.setMode('start');
   ui.closeModal();
   const ss = document.getElementById('start-screen');
-  if (ss) ss.classList.remove('hidden');
+  if (ss) {
+    ss.classList.remove('hidden');
+    ss.scrollTop = 0;
+  }
   syncContinueSaveButton();
   ui.renderStartPickers();
   ui.syncStartProgressTooltips();
@@ -2705,6 +2718,7 @@ function openWorldMapModal(opts = {}) {
 
 function enterMap() {
   world.setShowcaseMode(false);
+  if (minimap) { minimap.dispose?.(); minimap = null; }
   const mmWrap = document.getElementById('minimap');
   mmWrap.innerHTML = '';
   const mmTip = i18nT('map.minimapTip', '全屏战略沙盘 (T) · 点击平移镜头');
@@ -2768,6 +2782,18 @@ function guideStep() {
 }
 
 function startNewGame(opts = null) {
+  if (battle) { battle.dispose(); battle = null; }
+  state.arena = null;
+  state.skirmish = null;
+  preBattleSnapshot = null;
+  stopBattleMusic();
+  stopCastleMusic();
+  world.setDimensionDoorMode?.(false);
+  ui.hideDimensionDoorBar();
+  ui.hideWeekBanner?.();
+  ui.hideRegionDiscovery?.();
+  if (ui.els?.toasts) ui.els.toasts.innerHTML = '';
+  renderer.domElement.style.cursor = 'default';
   world.dispose();
   resetState(opts);
   world.scenario = state.scenario;
@@ -2890,6 +2916,13 @@ function syncWeekEventWorldTint() {
   world?.setWeekEventTint?.(state.weekEvent?.id || 'default');
 }
 function continueGame() {
+  if (battle) { battle.dispose(); battle = null; }
+  state.arena = null;
+  state.skirmish = null;
+  preBattleSnapshot = null;
+  ui.hideWeekBanner?.();
+  ui.hideRegionDiscovery?.();
+  renderer.domElement.style.cursor = 'default';
   world.dayLocked = state.dayLocked;
   syncMultiHeroBindings();
   world.setHeroDisplayName(state.hero.name);
