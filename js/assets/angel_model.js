@@ -254,8 +254,8 @@ export function createSculptedAngel(side = 0) {
     emissive: 0x1a2230, emissiveIntensity: 0.10, envMapIntensity: 0.46,
   });
   const visorMat = new THREE.MeshStandardMaterial({
-    color: 0x2c384e, roughness: 0.34, metalness: 0.62,
-    emissive: 0x101828, emissiveIntensity: 0.24, envMapIntensity: 0.44,
+    color: 0x34435c, roughness: 0.34, metalness: 0.60,
+    emissive: 0x182438, emissiveIntensity: 0.30, envMapIntensity: 0.44,
   });
   // 面甲缝内苍蓝金辉神圣双目（小面积高清晰度，零泛光过曝）
   const eyeGlowMat = new THREE.MeshStandardMaterial({
@@ -270,13 +270,15 @@ export function createSculptedAngel(side = 0) {
     color: 0xd6ccb9, roughness: 0.76, metalness: 0.04, envMapIntensity: 0.42, side: THREE.DoubleSide,
   });
   const sashMat = new THREE.MeshStandardMaterial({
-    color: side === 1 ? 0x991b1b : 0xbd2130, roughness: 0.58, metalness: 0.08, envMapIntensity: 0.45, side: THREE.DoubleSide,
+    color: side === 1 ? 0xb82428 : 0xbd2130, roughness: 0.58, metalness: 0.08,
+    emissive: side === 1 ? 0x3e0e12 : 0x380c12, emissiveIntensity: 0.32, envMapIntensity: 0.45, side: THREE.DoubleSide,
   });
   const hipBannerMat = new THREE.MeshStandardMaterial({
     map: hipSashTex, color: 0xffffff, roughness: 0.56, metalness: 0.12, envMapIntensity: 0.45, side: THREE.DoubleSide,
   });
   const accentMat = new THREE.MeshStandardMaterial({
-    color: accentHex, roughness: 0.52, metalness: 0.14, envMapIntensity: 0.45, side: THREE.DoubleSide,
+    color: accentHex, roughness: 0.52, metalness: 0.14,
+    emissive: side === 1 ? 0x420e12 : 0x0e2458, emissiveIntensity: 0.30, envMapIntensity: 0.45, side: THREE.DoubleSide,
   });
   const capeOuterMat = new THREE.MeshStandardMaterial({
     map: capeTex, color: 0xffffff, roughness: 0.62, metalness: 0.12, envMapIntensity: 0.44, side: THREE.DoubleSide,
@@ -444,14 +446,16 @@ export function createSculptedAngel(side = 0) {
   sunburstGroup.position.set(0, 0.145, 0.206);
   const crossArmGeo = geoOf('ang_sun_cross', () => {
     const sh = new THREE.Shape();
+    // 严格逆时针（CCW）轮廓，确保胸徽十字臂法线 100% 朝外
     sh.moveTo(-0.012, 0);
-    sh.lineTo(-0.028, 0.118);
-    sh.lineTo(0, 0.138);
-    sh.lineTo(0.028, 0.118);
     sh.lineTo(0.012, 0);
+    sh.lineTo(0.028, 0.118);
+    sh.lineTo(0, 0.138);
+    sh.lineTo(-0.028, 0.118);
     sh.closePath();
     const g = new THREE.ExtrudeGeometry(sh, { depth: 0.014, bevelEnabled: false });
     g.translate(0, 0, -0.007);
+    g.computeVertexNormals();
     return g;
   });
   const raySpikeGeo = geoOf('ang_sun_ray', () => new THREE.ConeGeometry(0.011, 0.095, 4));
@@ -497,18 +501,20 @@ export function createSculptedAngel(side = 0) {
   // T形面甲缝内流线型尖细苍蓝金辉发光双目（雕塑渐细眉眼狭缝，非生硬方块！）
   const makeEyeSlitGeo = (dir) => geoOf(dir < 0 ? 'ang_eye_slit_l' : 'ang_eye_slit_r', () => {
     const sh = new THREE.Shape();
+    // 严格逆时针（CCW）左右对称眼缝轮廓
     if (dir > 0) {
       sh.moveTo(-0.017, -0.002);
-      sh.quadraticCurveTo(-0.002, 0.0085, 0.018, 0.0055);
-      sh.quadraticCurveTo(0.004, -0.0065, -0.017, -0.002);
+      sh.quadraticCurveTo(0.004, -0.0065, 0.018, 0.0055);
+      sh.quadraticCurveTo(-0.002, 0.0085, -0.017, -0.002);
     } else {
       sh.moveTo(0.017, -0.002);
-      sh.quadraticCurveTo(-0.004, -0.0065, -0.018, 0.0055);
-      sh.quadraticCurveTo(0.002, 0.0085, 0.017, -0.002);
+      sh.quadraticCurveTo(0.002, 0.0085, -0.018, 0.0055);
+      sh.quadraticCurveTo(-0.004, -0.0065, 0.017, -0.002);
     }
     sh.closePath();
     const g = new THREE.ExtrudeGeometry(sh, { depth: 0.010, bevelEnabled: false });
     g.translate(0, 0, -0.005);
+    g.computeVertexNormals();
     return g;
   });
   const eyeCoreGeo = geoOf('ang_eye_core_v2', () => new THREE.OctahedronGeometry(0.0065, 0));
@@ -525,12 +531,15 @@ export function createSculptedAngel(side = 0) {
   const diademGem = makePart(geoOf('ang_dgem', () => new THREE.OctahedronGeometry(0.034, 0)), bladeMat, 0, 0.195, 0.148, 0, 0, 0, false);
   const helmWingGeo = geoOf('ang_hwing', () => {
     const sh = new THREE.Shape();
-    sh.moveTo(0, 0);
-    sh.quadraticCurveTo(0.055, 0.095, 0.155, 0.165);
-    sh.quadraticCurveTo(0.105, 0.065, 0.125, 0.012);
-    sh.quadraticCurveTo(0.06, -0.01, 0, -0.03);
+    // 严格逆时针（CCW）轮廓，确保圣盔太阳翼正反面法线朝外
+    sh.moveTo(0, -0.03);
+    sh.quadraticCurveTo(0.06, -0.01, 0.125, 0.012);
+    sh.quadraticCurveTo(0.105, 0.065, 0.155, 0.165);
+    sh.quadraticCurveTo(0.055, 0.095, 0, 0);
     sh.closePath();
-    return new THREE.ExtrudeGeometry(sh, { depth: 0.014, bevelEnabled: false });
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.014, bevelEnabled: false });
+    g.computeVertexNormals();
+    return g;
   });
   const helmWingL = makePart(helmWingGeo, goldMat, -0.128, 0.155, 0.02, 0.08, 2.55, 0.18);
   const helmWingR = makePart(helmWingGeo, goldMat, 0.128, 0.155, 0.02, 0.08, 0.59, -0.18);
@@ -592,13 +601,22 @@ export function createSculptedAngel(side = 0) {
   const pauldronGemGeo = geoOf('ang_pauld_gem', () => new THREE.OctahedronGeometry(0.026, 0));
   const makePauldronWingletGeo = (dir) => geoOf(dir < 0 ? 'ang_pauld_wing_l' : 'ang_pauld_wing_r', () => {
     const sh = new THREE.Shape();
-    sh.moveTo(0, 0);
-    sh.quadraticCurveTo(dir * 0.055, 0.055, dir * 0.125, 0.095);
-    sh.quadraticCurveTo(dir * 0.090, 0.032, dir * 0.105, -0.015);
-    sh.quadraticCurveTo(dir * 0.050, -0.025, 0, -0.035);
+    // 严格逆时针（CCW）左右对称护肩小翼，消除左右绕序反转
+    if (dir > 0) {
+      sh.moveTo(0, -0.035);
+      sh.quadraticCurveTo(0.050, -0.025, 0.105, -0.015);
+      sh.quadraticCurveTo(0.090, 0.032, 0.125, 0.095);
+      sh.quadraticCurveTo(0.055, 0.055, 0, 0);
+    } else {
+      sh.moveTo(0, 0);
+      sh.quadraticCurveTo(-0.055, 0.055, -0.125, 0.095);
+      sh.quadraticCurveTo(-0.090, 0.032, -0.105, -0.015);
+      sh.quadraticCurveTo(-0.050, -0.025, 0, -0.035);
+    }
     sh.closePath();
     const g = new THREE.ExtrudeGeometry(sh, { depth: 0.016, bevelEnabled: false });
     g.translate(0, 0, -0.008);
+    g.computeVertexNormals();
     return g;
   });
   const shoulderJointGeo = geoOf('ang_sh_joint', () => new THREE.SphereGeometry(0.082, 10, 8));

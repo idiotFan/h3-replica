@@ -105,6 +105,32 @@ function detectSingleMesh(root) {
  * 并收敛过高的 metalness 防止低环境光下整模压黑。
  * @param {THREE.Object3D} root
  */
+/**
+ * 修复 GLB 网格中偶发的零长度或 NaN 顶点法线（幂等，按几何缓存一次执行，零额外内存分配）。
+ * @param {THREE.Object3D} root
+ */
+function sanitizeGeometryNormals(root) {
+  root.traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    const geo = o.geometry;
+    if (geo.userData?._normalsSanitized) return;
+    const norm = geo.attributes?.normal;
+    if (norm) {
+      let fixed = false;
+      for (let i = 0; i < norm.count; i++) {
+        const nx = norm.getX(i), ny = norm.getY(i), nz = norm.getZ(i);
+        if (!Number.isFinite(nx) || !Number.isFinite(ny) || !Number.isFinite(nz) || (nx * nx + ny * ny + nz * nz) < 0.25) {
+          norm.setXYZ(i, 0, 1, 0);
+          fixed = true;
+        }
+      }
+      if (fixed) norm.needsUpdate = true;
+    }
+    if (!geo.userData) geo.userData = {};
+    geo.userData._normalsSanitized = true;
+  });
+}
+
 function normalizeSingleMeshMaterial(root) {
   root.traverse((o) => {
     if (!o.isMesh || !o.material) return;
@@ -536,6 +562,7 @@ function finalize(root, def, side, rigKey = null) {
     root.scale.multiplyScalar(def.scale);   // 无 targetH 的资产（建筑）沿用固定倍率
   }
   if (def?.rotY) root.rotation.y += def.rotY;   // 朝向修正（glb 默认朝向 → 项目 -Y 前方）
+  sanitizeGeometryNormals(root);
   if (single && !root.userData.skipSingleNorm) normalizeSingleMeshMaterial(root);
   if (side !== undefined && !root.userData.skipTeamTint) {
     applyTeamColor(root, side, def, single);
