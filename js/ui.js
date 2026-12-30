@@ -3485,12 +3485,27 @@ export class UI {
       const outcomeBadge = totalLost === 0
         ? `<span class="br-outcome lossless">${i18nT('br.lossless', '🌟 零伤亡完美大捷！')}</span>`
         : `<span class="br-outcome ${isWin ? 'win' : 'lose'}">${isWin ? i18nT('br.victory', '⚔ 凯旋大捷') : i18nT('br.defeat', '☠ 惜败重整')} · ${en ? `Lost ${totalLost}` : `阵亡 ${totalLost} 名`}</span>`;
+      const medalTag = !isWin
+        ? i18nT('br.ribbonDefiant', '虽败犹荣')
+        : totalLost === 0
+          ? i18nT('br.ribbonFlawless', '零伤亡完胜')
+          : (lr.rounds || 1) <= 3
+            ? i18nT('br.ribbonQuick', '速胜奔袭')
+            : i18nT('br.ribbonTactical', '凯旋授勋');
+      const ribbonParts = [
+        `<span class="br-rib-seg">⏱ ${i18nT('br.ribbonRounds', '回合')}: <b>${lr.rounds || 1}</b></span>`,
+        (lr.xpGain > 0)
+          ? `<span class="br-rib-seg is-xp">⭐ <b>+${lr.xpGain} XP</b></span>`
+          : `<span class="br-rib-seg is-xp">⚔ <b>${totalDmg} ${en ? 'DMG' : '总伤'}</b></span>`,
+        `<span class="br-rib-seg is-medal ${totalLost === 0 && isWin ? 'is-flawless' : (isWin ? 'is-win' : 'is-lose')}">🎖 ${medalTag}</span>`,
+      ].join('<span class="br-rib-dot" aria-hidden="true">·</span>');
       this.openModal(
         `<div class="br-crest-head ${isWin ? 'win' : 'lose'}">
            <div class="br-crest-emblem">${icon('sword', 22)}</div>
            <div class="modal-title" style="margin-bottom:2px">${i18nT('br.title', '帝国战报详析')} · ${en ? `Day ${lr.day || 1}` : `第 ${lr.day || 1} 天`}</div>
            <div class="br-crest-sub"><b>${battleTitleLabel(lr.title, en ? 'Skirmish' : '遭遇战')}</b> ${outcomeBadge}</div>
          </div>
+         <div id="br-summary-ribbon" class="br-summary-ribbon ${isWin ? 'is-win' : 'is-lose'}">${ribbonParts}</div>
          <div class="br-pills">${pills}</div>
          ${medalsHtml}
          ${mvpHtml}
@@ -3508,7 +3523,8 @@ export class UI {
          <div class="modal-btns">
            <button id="btn-copy-report" class="btn-gold btn-sm" type="button" title="${en ? 'Copy battle report summary to clipboard' : '复制本场战役详析战报到剪贴板'}">📋 ${en ? 'Copy Report' : '复制战报'}</button>
            <button id="btn-close-modal" class="btn-gold">${en ? 'Close' : '关闭战报'}</button>
-         </div>`
+         </div>
+         <div class="modal-key-hint">${i18nT('modal.returnMapHint', '按回车或空格键返回大地图')}</div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
       const crBtn = $('btn-copy-report');
@@ -5431,7 +5447,19 @@ export class UI {
     const isExp = (x, y) => !exp || (exp[x] && exp[x][y]);
     const expMines = objs.filter(o => o.kind === 'mine' && isExp(o.x, o.y));
     const expLandmarks = objs.filter(o => o.kind === 'landmark' && isExp(o.x, o.y));
+    const expLandmarksRelics = objs.filter(o => (o.kind === 'landmark' || o.kind === 'artifact') && isExp(o.x, o.y));
+    const visGrid = world.visible;
     const expEnemies = objs.filter(o => (o.kind === 'monster' || o.kind === 'enemyCastle') && isExp(o.x, o.y));
+    const expEnemiesFilter = objs.filter(o => {
+      if (!isExp(o.x, o.y)) return false;
+      if (o.kind === 'monster' || o.kind === 'enemyCastle') return true;
+      if (o.kind === 'enemyHero') return !visGrid || !!(visGrid[o.x] && visGrid[o.x][o.y]);
+      return false;
+    });
+    const expBookmarksCount = [...(world.bookmarks || [])].filter(bk => {
+      const [bx, by] = bk.split(',').map(Number);
+      return Number.isFinite(bx) && Number.isFinite(by) && isExp(bx, by);
+    }).length;
     let totalLand = 0, expLand = 0;
     for (let x = 0; x < MW; x++) for (let y = 0; y < MH; y++) {
       if (world.type[x][y] !== 'water') { totalLand++; if (isExp(x, y)) expLand++; }
@@ -5620,8 +5648,9 @@ export class UI {
       const c = cv.getContext('2d');
       const s = SZ / MW;
       const disc = new Set(state.discoveredRegions || ['royal_heartland']);
-      // 优先调用 Wave 15/18/19/25/34 羊皮纸典藏制图渲染器（传入 discoveredRegions 实现单一数据源疆域水印，并接收 hoveredTelemetry 归属遥测！）
-      const atlasRes = (filter === 'all' && typeof minimap?.renderToCanvas === 'function')
+      // 优先调用 Wave 15/18/19/25/34/45 羊皮纸典藏制图渲染器（支持 filter 聚焦光环与单一数据源疆域水印 + hoveredTelemetry）
+      const atlasFilterKey = { all: 'all', mine: 'mines', landmark: 'landmarks', enemy: 'enemies', bookmark: 'bookmarks' }[filter] || 'all';
+      const atlasRes = (typeof minimap?.renderToCanvas === 'function')
         ? minimap.renderToCanvas(cv, {
             showPath: true,
             showCompass: true,
@@ -5629,13 +5658,15 @@ export class UI {
             discoveredRegions: [...disc],
             showRegionLabels: true,
             grailRevealed: !!grailCoord,
+            filter: atlasFilterKey,
           })
         : null;
       lastTelemetry = hoverTile ? (atlasRes?.hoveredTelemetry || null) : null;
       cv.dataset.grailRevealed = grailCoord ? '1' : '0';
       cv.dataset.grailFocused = (opts?.focusGrail && grailCoord) ? '1' : '0';
       cv.dataset.atlasGrailSeal = atlasRes?.atlasGrailSealDrawn ? '1' : '0';
-      const usedAtlas = !!atlasRes;
+      cv.dataset.atlasFilter = atlasFilterKey;
+      const usedAtlas = !!(atlasRes && (filter === 'all' || typeof atlasRes.atlasFilterHighlightCount === 'number'));
       const suppressLegacyRegions = !!(atlasRes && (atlasRes.suppressLegacyRegionLabels || atlasRes.handlesRegionLabels));
       if (!usedAtlas) {
         for (let x = 0; x < MW; x++) for (let y = 0; y < MH; y++) {
@@ -5783,11 +5814,11 @@ export class UI {
 
     const render = () => {
       const filters = [
-        ['all', i18nT('wm.f.all', '全部标注')],
-        ['mine', i18nT('wm.f.mine', '矿场')],
-        ['landmark', i18nT('wm.f.landmark', '奇观与宝物')],
-        ['enemy', i18nT('wm.f.enemy', '敌军与敌堡')],
-        ['bookmark', i18nT('wm.f.bookmark', '仅看书签')],
+        ['all', i18nT('wm.f.all', '全部标注'), null],
+        ['mine', i18nT('wm.f.mine', '矿场'), expMines.length],
+        ['landmark', i18nT('wm.f.landmark', '奇观与宝物'), expLandmarksRelics.length],
+        ['enemy', i18nT('wm.f.enemy', '敌军与敌堡'), expEnemiesFilter.length],
+        ['bookmark', i18nT('wm.f.bookmark', '仅看书签'), expBookmarksCount],
       ];
       const atlasLegendHtml = `
         <div class="wm-atlas-legend-bar" id="wm-atlas-legend">
@@ -5808,7 +5839,7 @@ export class UI {
       this.openModal(
         `<div class="modal-title">${icon('map', 20)} ${i18nT('wm.title', '战略世界沙盘（点击任意处瞬移镜头）')}</div>
          <div class="wm-filters">
-           ${filters.map(([k, lbl]) => `<button class="wm-pill ${filter === k ? 'active' : ''}" data-wmf="${k}">${lbl}</button>`).join('')}
+           ${filters.map(([k, lbl, cnt]) => `<button type="button" class="wm-pill ${filter === k ? 'active' : ''}" data-wmf="${k}" ${cnt != null ? `data-wmf-cnt="${cnt}"` : ''}>${lbl}${cnt != null ? ` <span class="wm-filter-cnt">(${cnt})</span>` : ''}</button>`).join('')}
          </div>
          <div class="worldmap-grid">
            <div class="wm-atlas-wrap">
@@ -5955,17 +5986,22 @@ export class UI {
         const usedDaily = sp.daily && (sp.id === 'dimension_door' ? h._dimDoorDay === state.day : h._hasteDay === state.day);
         const usedWeekly = sp.weekly && state._summonWeek === curWeek;
         const noMp = h.mp < sp.cost;
+        const mpDeficit = Math.max(0, sp.cost - (h.mp || 0));
         const dis = !unlocked || usedDaily || usedWeekly || noMp;
         const multiPortal = sp.id === 'town_portal' && castles.length > 1;
+        const needMpTxt = i18nT('adv.needMp', '还差 {n} 魔力').replace('{n}', String(mpDeficit));
         const status = !unlocked ? (en ? `Need Guild Lv.${sp.tier}` : `需魔法塔 ${sp.tier} 级`)
           : usedDaily ? (en ? 'Used Today' : '今日已施放')
           : usedWeekly ? (en ? 'Used This Week' : '本周已施放')
-          : noMp ? (en ? `Low MP (${h.mp}/${sp.cost})` : `魔力不足 (${h.mp}/${sp.cost})`)
+          : noMp ? needMpTxt
           : multiPortal ? (en ? `Pick Castle (${castles.length})` : `选择城堡 (${castles.length} 座)`)
           : (en ? 'Cast Now' : '立即施放');
         const costCls = !unlocked ? 'is-locked' : (noMp ? 'sp-cost-short' : '');
         const potTxt = advPotency(sp);
-        return `<div class="card adv-spell-card sp-school-${sp.school} ${!unlocked ? 'card-built is-locked' : ''}" data-adv-school-card="${sp.school}">
+        const deficitBadge = (unlocked && !usedDaily && !usedWeekly && noMp)
+          ? `<span class="adv-mp-deficit" data-mp-deficit="${mpDeficit}">${needMpTxt}</span>`
+          : '';
+        return `<div class="card adv-spell-card sp-school-${sp.school} ${!unlocked ? 'card-built is-locked' : ''} ${noMp && unlocked ? 'is-short-mp' : ''}" data-adv-school-card="${sp.school}">
           <div>
             <div class="sp-head" style="margin-bottom:4px">
               <b class="sp-name-wrap"><kbd class="sp-key">${idx + 1}</kbd><span class="sp-school-orb sp-orb-${sp.school}">${icon(sp.school, 13)}</span> ${advSpellName(sp.id, sp.name)}</b>
@@ -5975,19 +6011,34 @@ export class UI {
               <span class="sp-tier-chip">${schoolLabel(sp.school, SCHOOL_NAME[sp.school] || sp.school)}</span>
               <span class="sp-tier-chip">T${sp.tier}</span>
               ${sp.archmageFreeTier && h.classId === 'archmage' ? `<span class="sp-scope sp-scope-all">${en ? 'Archmage Mastery' : '大法师天生精通'}</span>` : ''}
+              ${deficitBadge}
             </div>
             <div class="card-stats">${advSpellDesc(sp.id, sp.desc)}${multiPortal ? (en ? '<br><b style="color:#38bdf8">★ Expert Portal: Teleport freely to any controlled castle!</b>' : '<br><b style="color:#38bdf8">★ 专家回城：可自由瞬移至主城或光复要塞！</b>') : ''}</div>
             ${potTxt ? `<div class="sp-exact">✦ ${potTxt}</div>` : ''}
           </div>
           <div class="card-btns" style="margin-top:8px">
-            <button data-adv="${sp.id}" data-adv-num="${idx + 1}" class="${dis ? '' : 'btn-primary'}" ${dis ? 'disabled' : ''}>${status}</button>
+            <button data-adv="${sp.id}" data-adv-num="${idx + 1}" data-adv-deficit="${noMp ? mpDeficit : 0}" class="${dis ? '' : 'btn-primary'}" ${dis ? 'disabled' : ''}>${status}</button>
           </div>
         </div>`;
       }).join('') || `<div class="barracks" style="justify-content:center;grid-column:1/-1"><span>${i18nT('adv.emptySchool', '该学派暂无战略冒险法术，点击「全部」浏览全集')}</span></div>`;
 
+      const mpMaxSafe = Math.max(1, h.mpMax || 10);
+      const mpCur = Math.max(0, h.mp || 0);
+      const mpOver = mpCur > mpMaxSafe;
+      const mpPct = Math.max(0, Math.min(100, Math.round((mpCur / mpMaxSafe) * 100)));
+      const mpTone = mpOver ? 'is-over' : (mpCur < 4 ? 'is-low' : 'is-ok');
+      const manaBarHtml = `
+        <div id="adv-mana-bar" class="adv-mana-bar ${mpTone}">
+          <div class="adv-mp-head">
+            <span class="adv-mp-lbl">${icon('mana', 14)} <b>MP ${mpCur}/${mpMaxSafe}</b>${mpOver ? ` <span class="adv-mp-over-tag">${i18nT('adv.overcharged', '⚡ 超载魔力')}</span>` : ''}</span>
+            <span class="adv-mp-meta">${en ? `Mage Guild Lv.${mageTier}` : `魔法塔 Lv.${mageTier}`} · <kbd class="adv-hk-badge">1–6</kbd> ${i18nT('adv.quickHint', '快捷施法')}</span>
+          </div>
+          <div class="adv-mp-track"><span class="adv-mp-fill ${mpTone}" style="width:${mpPct}%"></span></div>
+        </div>`;
+
       this.openModal(
         `<div class="modal-title">${icon('book', 20)} ${i18nT('adv.title', '战略冒险法术')} · ${heroShortName(h)}</div>
-         <div class="modal-res">${en ? 'Mana' : '当前魔力'} <b style="${h.mp > h.mpMax ? 'color:#c084fc' : ''}">${h.mp > h.mpMax ? '⚡' : ''}${h.mp}/${h.mpMax}</b> · ${en ? 'Mage Guild' : '魔法塔等级'} <b>Lv.${mageTier}</b> · <small style="color:var(--text-dim)">${en ? 'Keys 1–6 to Quick Cast' : '支持数字键 1–6 快捷施法'}</small></div>
+         ${manaBarHtml}
          <div class="wm-filters gr-filters" id="adv-school-filters" style="margin-bottom:10px">${pills}</div>
          <div class="cards-wide">${cards}</div>
          <div class="modal-btns"><button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button></div>`
@@ -7132,13 +7183,22 @@ export class UI {
   }
 
   // ---------- 胜利 CG ----------
-  showVictoryCG(stats, onRestart, onContinue, epilogue = '黑龙巢穴已被摧毁，大陆重归和平！', onNextChapter = null) {
+  showVictoryCG(stats, onRestart, onContinue, epilogue = '黑龙巢穴已被摧毁，大陆重归和平！', onNextChapter = null, summary = null) {
     const en = getLang() === 'en';
+    const epTxt = en ? localizeRuntimeText(epilogue) : epilogue;
+    const sumRibbon = summary ? `<div id="br-summary-ribbon" class="br-summary-ribbon is-win">
+      <span class="br-rib-seg">⏱ ${i18nT('br.ribbonRounds', '回合')}: <b>${summary.rounds || 1}</b></span>
+      <span class="br-rib-dot" aria-hidden="true">·</span>
+      <span class="br-rib-seg is-xp">⭐ <b>+${summary.xpGain || 0} XP</b></span>
+      <span class="br-rib-dot" aria-hidden="true">·</span>
+      <span class="br-rib-seg is-medal ${summary.flawless ? 'is-flawless' : 'is-win'}">🎖 ${summary.flawless ? i18nT('br.ribbonFlawless', '零伤亡完胜') : i18nT('br.ribbonTactical', '凯旋授勋')}</span>
+    </div>` : '';
     this.openModal(
       `<canvas id="cg-canvas"></canvas>
        <div class="cg-content">
          <div class="cg-title">${en ? 'VICTORY' : '胜 利'}</div>
-         <div class="cg-sub">${epilogue}</div>
+         <div class="cg-sub">${epTxt}</div>
+         ${sumRibbon}
          <div class="cg-stats">${stats}</div>
          <div class="modal-btns">
            ${onNextChapter ? `<button id="btn-cg-next-ch" class="btn-gold btn-primary">${en ? '⚔ Next Chapter (Carry Hero)' : '⚔ 进军下一章（继承英雄）'}</button>` : ''}
@@ -7146,6 +7206,7 @@ export class UI {
            <button id="btn-cg-continue" class="btn-gold">${en ? 'Continue Roaming' : '继续漫游'}</button>
            <button id="btn-cg-restart" class="btn-gold ${onNextChapter ? '' : 'btn-primary'}">${en ? 'New Campaign' : '重新开始'}</button>
          </div>
+         <div class="modal-key-hint">${i18nT('modal.returnMapHint', '按回车或空格键返回大地图')}</div>
        </div>`
     );
     $('btn-cg-copy').onclick = () => {
@@ -7201,21 +7262,30 @@ export class UI {
   stopConfetti() { if (this.confettiTimer) cancelAnimationFrame(this.confettiTimer); }
 
   // ---------- 结算画面 ----------
-  showEnd(win, stats, onRestart, onContinue, onRetry = null) {
+  showEnd(win, stats, onRestart, onContinue, onRetry = null, summary = null) {
     const en = getLang() === 'en';
     const title = win ? (en ? 'VICTORY' : '胜 利') : (en ? 'DEFEAT' : '战 败');
+    const sumRibbon = summary ? `<div id="br-summary-ribbon" class="br-summary-ribbon ${win ? 'is-win' : 'is-lose'}">
+      <span class="br-rib-seg">⏱ ${i18nT('br.ribbonRounds', '回合')}: <b>${summary.rounds || 1}</b></span>
+      <span class="br-rib-dot" aria-hidden="true">·</span>
+      <span class="br-rib-seg is-xp">${summary.xpGain > 0 ? `⭐ <b>+${summary.xpGain} XP</b>` : `💀 <b>${summary.kills || 0} ${en ? 'Kills' : '击杀'}</b>`}</span>
+      <span class="br-rib-dot" aria-hidden="true">·</span>
+      <span class="br-rib-seg is-medal ${win ? (summary.flawless ? 'is-flawless' : 'is-win') : 'is-lose'}">🎖 ${win ? (summary.flawless ? i18nT('br.ribbonFlawless', '零伤亡完胜') : i18nT('br.ribbonTactical', '凯旋授勋')) : i18nT('br.ribbonDefiant', '虽败犹荣')}</span>
+    </div>` : '';
     this.openModal(
       `<div class="br-crest-head ${win ? 'win' : 'lose'}">
          <div class="br-crest-emblem">${icon(win ? 'trophy' : 'skull', 28)}</div>
          <div class="modal-title end-title ${win ? 'win' : 'lose'}" style="margin-bottom:2px">${title}</div>
        </div>
+       ${sumRibbon}
        <div class="end-stats">${stats}</div>
        <div class="modal-btns">
          ${!win && onRetry ? `<button id="btn-retry-battle" class="btn-gold btn-primary">${en ? '⚔ Retry Battle' : '⚔ 重新挑战本场战斗'}</button>` : ''}
          ${win ? `<button id="btn-copy-end" class="btn-gold btn-sm" type="button" title="${en ? 'Copy victory honor summary to clipboard' : '复制本局通关荣誉评分与战绩卡片'}">📋 ${en ? 'Copy Summary' : '复制战绩'}</button>` : ''}
          ${win && onContinue ? `<button id="btn-continue" class="btn-gold">${en ? 'Continue Roaming' : '继续漫游'}</button>` : ''}
          <button id="btn-restart" class="btn-gold ${!win && onRetry ? '' : 'btn-primary'}">${en ? 'New Campaign' : '重新开始'}</button>
-       </div>`
+       </div>
+       <div class="modal-key-hint">${i18nT('modal.returnMapHint', '按回车或空格键返回大地图')}</div>`
     );
     const ceBtn = $('btn-copy-end');
     if (ceBtn) ceBtn.onclick = () => {

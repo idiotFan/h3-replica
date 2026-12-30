@@ -3376,9 +3376,15 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
   if (result === 'retreat') {
     if (!surviving.length) {
       state.over = true;
+      armEndTurnKeyGuard(420);
       ui.setMode('map');
-      ui.showEnd(false, `撤退失败，军队全军覆没…<br>坚持 ${state.day} 天 · 获胜 ${state.battlesWon} 场 · 英雄 Lv.${h.level}`,
-        () => location.reload(), null);
+      const enRet = getLang() === 'en';
+      ui.showEnd(false,
+        enRet
+          ? `Retreat failed — your army has fallen…<br>Survived ${state.day} Days · ${state.battlesWon} Victories · Hero Lv.${h.level}`
+          : `撤退失败，军队全军覆没…<br>坚持 ${state.day} 天 · 获胜 ${state.battlesWon} 场 · 英雄 Lv.${h.level}`,
+        () => location.reload(), null, null,
+        { rounds: report?.rounds || 1, xpGain: 0, kills, flawless: false });
       return;
     }
     h.army = surviving;
@@ -3491,26 +3497,37 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
       }
       const best = bestRecord();
       const bestText = best ? `<br><span class="cg-best">最佳：${best.day} 天通关（${{ easy: '简单', normal: '普通', hard: '困难' }[best.diff]}）</span>` : '';
-      const clsEp = {
+      const enCg = getLang() === 'en';
+      const clsEp = enCg ? ({
+        paladin: 'The Paladin Commander reforges the Golden Crown — light and order shine across the archipelago for a century!',
+        archmage: 'The Archmage seals the dragonflame within the Astral Spire — the ley lines return to luminous peace!',
+        ranger: 'The Emerald Ranger\'s silver shafts pierce the ancient shroud — the woodlands greet a free dawn!',
+        warlord: 'The Griffin Warlord plants iron banners atop the scorched throne — legends echo across every realm!',
+      }[h.classId || state.heroClass] || 'The Black Dragon Lair has fallen, and peace returns to the realm!') : ({
         paladin: '圣殿骑士重铸黄金王冠，光明与秩序再度照耀群岛百年！',
         archmage: '奥术大法师将龙焰封印入星界尖塔，魔网重归宁静与繁荣！',
         ranger: '翡翠游侠的银箭射穿千年阴霾，古林与村落重迎自由晨风！',
         warlord: '狮鹫领主的铁血旌旗插上焦土王座，威名传颂整片奇幻大陆！',
-      }[h.classId || state.heroClass] || '黑龙巢穴已被摧毁，大陆重归和平！';
+      }[h.classId || state.heroClass] || '黑龙巢穴已被摧毁，大陆重归和平！');
       const honorTags = [];
-      if (state.buildings?.grail_shrine) honorTags.push('👑 圣杯神殿纪元');
-      if (state.mutators?.includes('ironman')) honorTags.push('☠ 铁人硬核通关');
-      if (state.mutators?.includes('dragon_fury')) honorTags.push('🔥 巨龙狂潮征服者');
-      const honorHtml = honorTags.length ? `<br><span style="color:#fde68a;font-size:12.5px">荣誉勋带：${honorTags.join(' · ')}</span>` : '';
+      if (state.buildings?.grail_shrine) honorTags.push(enCg ? '👑 Grail Sanctuary Era' : '👑 圣杯神殿纪元');
+      if (state.mutators?.includes('ironman')) honorTags.push(enCg ? '☠ Ironman Conqueror' : '☠ 铁人硬核通关');
+      if (state.mutators?.includes('dragon_fury')) honorTags.push(enCg ? '🔥 Dragon Fury Slayer' : '🔥 巨龙狂潮征服者');
+      const honorHtml = honorTags.length ? `<br><span style="color:#fde68a;font-size:12.5px">${enCg ? 'Honors: ' : '荣誉勋带：'}${honorTags.join(' · ')}</span>` : '';
       const nextChDef = (state.campaignChapter && state.campaignChapter < 3)
         ? CAMPAIGN_CHAPTERS.find(x => x.chapter === state.campaignChapter + 1) : null;
+      const cgStatsHtml = enCg
+        ? `<div style="font-size:15px;color:#fde047;font-weight:700;margin-bottom:6px">🏆 Hall of Heroes Score ${campScore} · ${vRank}</div>` +
+          `Cleared in <b>${state.day}</b> Days · <b>${state.battlesWon}</b> Victories · <b>${state.totalKills}</b> Kills<br>` +
+          `Hero Lv.${h.level} (ATK ${h.atk} DEF ${h.def}) · Surviving Troops ${armyLeft}${honorHtml}`
+        : `<div style="font-size:15px;color:#fde047;font-weight:700;margin-bottom:6px">🏆 英雄殿堂评分 ${campScore} 分 · ${vRank}</div>` +
+          `用时 <b>${state.day}</b> 天 · 获胜 <b>${state.battlesWon}</b> 场 · 累计击杀 <b>${state.totalKills}</b><br>` +
+          `英雄 Lv.${h.level}（攻${h.atk} 防${h.def}） · 剩余兵力 ${armyLeft}<br>` +
+          `<span class="cg-skills">${skillText}</span>${bestText}${honorHtml}${campBanner}`;
       ui.showVictoryCG(
-        `<div style="font-size:15px;color:#fde047;font-weight:700;margin-bottom:6px">🏆 英雄殿堂评分 ${campScore} 分 · ${vRank}</div>` +
-        `用时 <b>${state.day}</b> 天 · 获胜 <b>${state.battlesWon}</b> 场 · 累计击杀 <b>${state.totalKills}</b><br>` +
-        `英雄 Lv.${h.level}（攻${h.atk} 防${h.def}） · 剩余兵力 ${armyLeft}<br>` +
-        `<span class="cg-skills">${skillText}</span>${bestText}${honorHtml}${campBanner}`,
+        cgStatsHtml,
         () => location.reload(),
-        () => { refreshUI(); offerSkillChoices(); },
+        () => { armEndTurnKeyGuard(420); refreshUI(); offerSkillChoices(); },
         clsEp,
         nextChDef ? () => {
           const progNow = loadCampaign();
@@ -3527,7 +3544,8 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
               campaignBonus: bonus || null,
             });
           }, () => ui.closeModal());
-        } : null);
+        } : null,
+        { rounds: report?.rounds || 1, xpGain, kills, flawless: startPlayerTotal > 0 && endTotal >= startPlayerTotal });
       return;
     }
     const enWin = getLang() === 'en';
@@ -3593,7 +3611,8 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
         state.hero.mp = preBattleSnapshot.mp;
         refreshUI();
         startBattle(preBattleSnapshot.encounterObj);
-      } : null);
+      } : null,
+      { rounds: report?.rounds || 1, xpGain: 0, kills, flawless: false });
   }
 }
 
@@ -4445,8 +4464,8 @@ document.addEventListener('keydown', e => {
   if (ui.isModalOpen()) {
     const tag = document.activeElement?.tagName;
     if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
-      if (/^Digit[1-6]$/.test(e.code)) {
-        const n = Number(e.code.slice(5));
+      if (/^(Digit|Numpad)[1-6]$/.test(e.code)) {
+        const n = Number(e.code.slice(-1));
         const target =
           document.querySelector(`#modal-box button[data-adv-num="${n}"]:not([disabled])`)
           || (n <= 3 && document.querySelector(`#modal-box .skill-card[data-skill-num="${n}"]`))
@@ -4455,6 +4474,18 @@ document.addEventListener('keydown', e => {
           || (n <= 2 && document.querySelector(`#modal-box [data-dip-num="${n}"]`))
           || (n <= 3 && document.querySelector(`#modal-box .skill-card[data-ev-idx="${n - 1}"]:not(.disabled)`));
         if (target) { e.preventDefault(); armEndTurnKeyGuard(380); target.click(); return; }
+        const disAdv = document.querySelector(`#modal-box button[data-adv-num="${n}"][disabled]`);
+        if (disAdv) {
+          e.preventDefault();
+          sfx('click');
+          const defMp = Number(disAdv.dataset.advDeficit || 0);
+          if (defMp > 0) {
+            ui.toast(i18nT('adv.needMp', '还差 {n} 魔力').replace('{n}', String(defMp)), 'warn');
+          } else {
+            ui.toast(disAdv.textContent?.trim() || '', 'warn');
+          }
+          return;
+        }
       }
       if (e.code === 'Enter' && tag !== 'BUTTON') {
         const prim = document.querySelector('#modal-box #btn-camp-launch, #modal-box #btn-skirmish-go, #modal-box #seer-claim, #modal-box .modal-btns .btn-primary:not([disabled]), #modal-box #btn-close-modal:not([disabled])');

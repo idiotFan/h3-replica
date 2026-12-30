@@ -580,6 +580,15 @@ const DICT = {
   'kw.grailRevealedBtn':  { zh: '圣杯坐标已破译 · 沙盘定位', en: 'Grail Revealed · View Atlas' },
   'kw.grailFound':        { zh: '传说圣杯已掘出', en: 'Holy Grail Unearthed' },
   'kw.atlasJump':         { zh: '战略沙盘 [T]', en: 'Atlas [T]' },
+  'modal.returnMapHint':  { zh: '按回车或空格键返回大地图', en: 'Press Enter / Space to return to World Map' },
+  'br.ribbonRounds':      { zh: '回合', en: 'Rounds' },
+  'br.ribbonFlawless':    { zh: '零伤亡完胜', en: 'Flawless' },
+  'br.ribbonQuick':       { zh: '速胜奔袭', en: 'Blitz' },
+  'br.ribbonTactical':    { zh: '凯旋授勋', en: 'Tactical Win' },
+  'br.ribbonDefiant':     { zh: '虽败犹荣', en: 'Defiant Stand' },
+  'adv.needMp':           { zh: '还差 {n} 魔力', en: 'Need +{n} MP' },
+  'adv.quickHint':        { zh: '快捷施法', en: 'Quick Cast' },
+  'adv.overcharged':      { zh: '⚡ 超载魔力', en: '⚡ Overcharged' },
 };
 
 const UNIT_EN = {
