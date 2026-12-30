@@ -412,6 +412,13 @@ export function makeGrailBeamMaterial(colorHex = 0xffe484, opacity = 0.58) {
       varying vec2 vUv;
       varying vec3 vNormal;
       varying vec3 vViewDir;
+
+      float hashMote(vec2 p) {
+        p = fract(p * vec2(127.1, 311.7));
+        p += dot(p, p + 34.5);
+        return fract(p.x * p.y);
+      }
+
       void main() {
         // 底部柔和起辉 + 顶部羽化消散
         float vFade = smoothstep(0.0, 0.14, vUv.y) * (1.0 - smoothstep(0.45, 1.0, vUv.y));
@@ -420,8 +427,18 @@ export function makeGrailBeamMaterial(colorHex = 0xffe484, opacity = 0.58) {
         // 双频螺旋升腾圣光丝带
         float ray1 = 0.65 + 0.35 * sin(vUv.x * 25.1327 - uTime * 1.4 + vUv.y * 4.5);
         float ray2 = 0.72 + 0.28 * cos(vUv.x * 37.6991 + uTime * 1.9 - vUv.y * 7.2);
-        float alpha = vFade * edge * ray1 * ray2 * uOpacity;
-        vec3 col = mix(uColor, vec3(1.0, 0.98, 0.90), 0.35 * ray1);
+        // 缓升圣光环纹与璀璨金色光尘微粒带（Ascending golden light-mote bands）
+        float band = 0.84 + 0.16 * sin(vUv.y * 22.0 - uTime * 2.5 + sin(vUv.x * 12.5663) * 0.8);
+        vec2 mUv = vec2(vUv.x * 14.0, vUv.y * 9.0 - uTime * 0.72);
+        vec2 mCell = floor(mUv);
+        vec2 mLoc = fract(mUv) - 0.5;
+        float rnd = hashMote(mCell);
+        vec2 mOff = vec2(rnd - 0.5, fract(rnd * 17.3) - 0.5) * 0.52;
+        float mDist = length(mLoc - mOff);
+        float twinkle = 0.55 + 0.45 * sin(uTime * 3.6 + rnd * 18.8495);
+        float motes = smoothstep(0.24, 0.03, mDist) * step(0.42, rnd) * twinkle;
+        float alpha = clamp(vFade * edge * (ray1 * ray2 * band + motes * 0.62) * uOpacity, 0.0, 0.96);
+        vec3 col = mix(uColor, vec3(1.0, 0.99, 0.90), clamp(0.35 * ray1 + motes * 0.58, 0.0, 1.0));
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -454,18 +471,40 @@ export function makePortalVortexMaterial(colorHex = 0x38bdf8, accentHex = 0xc084
       uniform vec3 uColorA;
       uniform vec3 uColorB;
       varying vec2 vUv;
+
+      float hashSpark(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
       void main() {
         vec2 p = vUv * 2.0 - 1.0;
         float r = length(p);
         if (r > 1.0) discard;
         float ang = atan(p.y, p.x);
+        // 基础能量涡流 + 双臂星界螺旋尘带（Dual-arm arcane spiral dust streaks）
         float swirl = sin(ang * 4.0 + r * 11.0 - uTime * 3.8) * 0.5 + 0.5;
         float ring = sin(r * 16.0 - uTime * 4.5) * 0.5 + 0.5;
+        float armA = pow(0.5 + 0.5 * sin(ang * 2.0 + log(r + 0.08) * 7.2 - uTime * 3.2), 3.0);
+        float armB = pow(0.5 + 0.5 * sin(ang * 2.0 + 3.14159 + r * 13.5 - uTime * 4.1), 4.0);
+        float spiralDust = (armA * 0.72 + armB * 0.52) * smoothstep(0.08, 0.35, r) * (1.0 - smoothstep(0.76, 0.98, r));
+        // 沿螺旋旋入的极坐标星尘晶点
+        vec2 sUv = vec2((ang / 6.28318 + 0.5) * 14.0 + r * 3.6 - uTime * 0.52, r * 7.0 - uTime * 0.9);
+        vec2 sCell = floor(sUv);
+        vec2 sLoc = fract(sUv) - 0.5;
+        float sRnd = hashSpark(sCell);
+        float dustSpark = smoothstep(0.24, 0.04, length(sLoc)) * step(0.55, sRnd) * (0.5 + 0.5 * sin(uTime * 5.0 + sRnd * 12.566));
+        // 结晶星核六芒闪辉（Crystalline core shimmer）
         float core = 1.0 - smoothstep(0.0, 0.42, r);
+        float crystalStar = pow(max(0.0, cos(ang * 6.0 - uTime * 2.4)), 6.0) * core * 0.52;
+        float corePulse = pow(core, 1.8) * (0.76 + 0.24 * sin(uTime * 4.8));
         float edge = 1.0 - smoothstep(0.68, 1.0, r);
-        vec3 col = mix(uColorA, uColorB, swirl * 0.72 + ring * 0.28) + vec3(0.55) * core;
-        float alpha = edge * (0.42 + 0.48 * swirl + 0.25 * core);
-        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
+        vec3 baseCol = mix(uColorA, uColorB, clamp(swirl * 0.62 + ring * 0.22 + armA * 0.28, 0.0, 1.0));
+        vec3 col = baseCol + mix(uColorB, vec3(0.95, 0.98, 1.0), 0.65) * (spiralDust * 0.48 + dustSpark * 0.65)
+                 + vec3(0.68, 0.78, 0.88) * (corePulse + crystalStar);
+        float alpha = edge * (0.40 + 0.42 * swirl + 0.28 * spiralDust + 0.28 * core + 0.22 * crystalStar + 0.24 * dustSpark);
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.96));
       }
     `,
   });
