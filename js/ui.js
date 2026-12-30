@@ -307,6 +307,84 @@ export class UI {
     wireRoot(this.els.modalBox, 'modal');
   }
 
+  /** Wave 63: 安全剪贴板复制（兼容 NotAllowedError 拒绝与非 HTTPS 环境，含焦点保留 textarea/execCommand 回退与微任务诚实回滚，零未捕获 Promise 拒绝） */
+  copyTextSafe(text, { btn = null, onSuccess, onFail, onRevert } = {}) {
+    const payload = String(text ?? '');
+    const prevHtml = btn ? btn.innerHTML : null;
+    let appliedOptimistic = false;
+    let optimisticToastEl = null;
+    let settled = false;
+    const tryExecFallback = () => {
+      try {
+        if (typeof document === 'undefined' || !document.body) return false;
+        const prevFocus = document.activeElement;
+        const ta = document.createElement('textarea');
+        ta.value = payload;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;pointer-events:none';
+        document.body.appendChild(ta);
+        ta.focus({ preventScroll: true });
+        ta.select();
+        const ok = !!(typeof document.execCommand === 'function' && document.execCommand('copy'));
+        ta.remove();
+        if (prevFocus && prevFocus.isConnected && typeof prevFocus.focus === 'function') {
+          try { prevFocus.focus({ preventScroll: true }); } catch {}
+        }
+        return ok;
+      } catch {
+        return false;
+      }
+    };
+    const showWarn = () => {
+      if (onFail) { onFail(); return; }
+      const en = getLang() === 'en';
+      this.toast(en ? '⚠ Clipboard access restricted — please copy manually' : '⚠ 浏览器剪贴板权限受限，未能自动复制', 'warn');
+    };
+    const revertOptimistic = () => {
+      if (!appliedOptimistic) return;
+      appliedOptimistic = false;
+      if (btn && btn.isConnected && prevHtml !== null) btn.innerHTML = prevHtml;
+      if (optimisticToastEl && optimisticToastEl.isConnected) optimisticToastEl.remove();
+      onRevert?.();
+    };
+    const runSuccess = (optimistic = false) => {
+      if (optimistic) appliedOptimistic = true;
+      const beforeLast = this.els?.toasts?.lastElementChild || null;
+      onSuccess?.();
+      const afterLast = this.els?.toasts?.lastElementChild || null;
+      if (optimistic && afterLast && afterLast !== beforeLast) optimisticToastEl = afterLast;
+    };
+    let clipPromise = null;
+    try {
+      const cb = typeof navigator !== 'undefined' ? navigator.clipboard : null;
+      if (cb && typeof cb.writeText === 'function') {
+        clipPromise = Promise.resolve(cb.writeText(payload));
+      }
+    } catch {}
+    if (tryExecFallback()) {
+      settled = true;
+      if (clipPromise) clipPromise.then(() => {}, () => {});
+      runSuccess(false);
+      return;
+    }
+    if (clipPromise) {
+      runSuccess(true);
+      clipPromise.then(
+        () => { settled = true; },
+        () => {
+          if (settled) return;
+          settled = true;
+          if (tryExecFallback()) return;
+          revertOptimistic();
+          showWarn();
+        }
+      );
+      return;
+    }
+    settled = true;
+    showWarn();
+  }
+
   /** Wave 61: 零 DOM [title] 兼容助手（确保 e2e .title 属性可读，同时浏览器永不弹出重复原生 OS tooltip） */
   _setCompatTitleProp(el, txt) {
     if (!el) return;
@@ -1251,11 +1329,20 @@ export class UI {
       const cDot = ($('btn-castle-quick') || $('btn-castle'))?.querySelector('.btn-dot');
       if (cDot) cDot.classList.add('hidden');
       if (mode === 'start') {
+        clearTimeout(this.bannerTimer);
+        this.bannerTimer = null;
+        $('turn-banner')?.classList.remove('tb-anim');
+        clearTimeout(this._vigTimer);
+        this._vigTimer = null;
+        $('vignette')?.classList.remove('vig-gold', 'vig-fire', 'vig-arcane');
+        clearTimeout(this._importCloseTimer);
+        this._importCloseTimer = null;
         if (this.els.weekBadge) this.els.weekBadge.classList.add('hidden');
         if (this.els.heroTabs) this.els.heroTabs.innerHTML = '';
         if (this.els.floaters) this.els.floaters.innerHTML = '';
       }
     }
+    this._modeEpoch = (this._modeEpoch || 0) + 1;
   }
 
   setUndoAvailable(available) {
@@ -2946,7 +3033,9 @@ export class UI {
     this.floater3D(v, text, cls, delay);
   }
   floater3D(v3, text, cls = '', delay = 0) {
+    const epoch = this._modeEpoch || 0;
     setTimeout(() => {
+      if (epoch !== (this._modeEpoch || 0)) return;
       if (typeof document !== 'undefined' && document.body?.classList.contains('photo-mode')) return;
       const cam = this.h.getCamera();
       if (!cam) return;
@@ -3116,6 +3205,8 @@ export class UI {
     return false;
   }
   closeModal() {
+    clearTimeout(this._importCloseTimer);
+    this._importCloseTimer = null;
     this._modalRerender = null;
     this._modalOnEsc = null;
     this.hideTooltip();
@@ -4973,10 +5064,14 @@ export class UI {
           `历时 ${lr.rounds || 1} 回合 | 歼敌 ${lr.kills || 0} | 总输出 ${totalDmg} | ${totalLost === 0 ? '零伤亡完美大捷' : `阵亡 ${totalLost} 名`}${lr.healed ? ` | 治疗 ${lr.healed}` : ''}`,
           ...squads.map((sq, i) => `- ${i === 0 && sq.dmg > 0 ? '[MVP] ' : ''}${sq.name}: 输出 ${sq.dmg || 0} (${Math.round(((sq.dmg || 0) / totalDmg) * 100)}%) · ${sq.start}→${sq.end}`),
         ].join('\n');
-        try { navigator.clipboard?.writeText(lines)?.catch?.(() => {}); } catch (e) {}
-        playRichSfx('ui_tab');
-        crBtn.textContent = en ? '✔ Copied' : '✔ 已复制';
-        this.toast(en ? '📋 Battle report copied to clipboard!' : '📋 已复制战役战报到剪贴板！', 'good');
+        this.copyTextSafe(lines, {
+          btn: crBtn,
+          onSuccess: () => {
+            playRichSfx('ui_tab');
+            if (crBtn.isConnected) crBtn.textContent = en ? '✔ Copied' : '✔ 已复制';
+            this.toast(en ? '📋 Battle report copied to clipboard!' : '📋 已复制战役战报到剪贴板！', 'good');
+          },
+        });
       };
       const pv = $('br-prev'), nx = $('br-next');
       if (pv) pv.onclick = () => { if (idx < history.length - 1) { idx++; render(); } };
@@ -5273,10 +5368,14 @@ export class UI {
         this.h.onQuestClick?.('worldmap');
       };
       if (csBtn && seedStr) csBtn.onclick = () => {
-        try { navigator.clipboard?.writeText(seedStr)?.catch?.(() => {}); } catch (e) {}
-        playRichSfx('ui_tab');
-        csBtn.textContent = en ? `✔ Copied ${seedStr}` : `✔ 已复制 ${seedStr}`;
-        this.toast(en ? `📋 Copied map seed [${seedStr}]!` : `📋 已复制地图种子【${seedStr}】，可在开局界面输入复现相同大陆！`, 'good');
+        this.copyTextSafe(seedStr, {
+          btn: csBtn,
+          onSuccess: () => {
+            playRichSfx('ui_tab');
+            if (csBtn.isConnected) csBtn.textContent = en ? `✔ Copied ${seedStr}` : `✔ 已复制 ${seedStr}`;
+            this.toast(en ? `📋 Copied map seed [${seedStr}]!` : `📋 已复制地图种子【${seedStr}】，可在开局界面输入复现相同大陆！`, 'good');
+          },
+        });
       };
       const chBtn = $('btn-copy-chronicles');
       if (chBtn) chBtn.onclick = () => {
@@ -5287,10 +5386,14 @@ export class UI {
             : `剧本：${SCENARIOS[state.scenario]?.name || state.scenario} | 第 ${state.day} 天 | 帝国总战力 ${totalMight} | 胜场 ${state.battlesWon} | 击杀 ${state.totalKills}${seedStr ? ` | 种子 ${seedStr}` : ''}`,
           ...(state.chronicle || []).map(c => en ? `- Day ${c.day}: ${localizeRuntimeText(c.text)}` : `- 第 ${c.day} 天：${c.text}`),
         ].join('\n');
-        try { navigator.clipboard?.writeText(lines)?.catch?.(() => {}); } catch (e) {}
-        playRichSfx('ui_tab');
-        chBtn.textContent = en ? '✔ Copied' : '✔ 已复制';
-        this.toast(en ? '📜 Copied Imperial Chronicle to clipboard!' : '📜 已复制帝国编年史全文到剪贴板！', 'good');
+        this.copyTextSafe(lines, {
+          btn: chBtn,
+          onSuccess: () => {
+            playRichSfx('ui_tab');
+            if (chBtn.isConnected) chBtn.textContent = en ? '✔ Copied' : '✔ 已复制';
+            this.toast(en ? '📜 Copied Imperial Chronicle to clipboard!' : '📜 已复制帝国编年史全文到剪贴板！', 'good');
+          },
+        });
       };
       const prev = $('kh-prev'), next = $('kh-next');
       if (prev) prev.onclick = () => { if (histIdx < history.length - 1) { histIdx++; renderKingdom(); } };
@@ -5416,8 +5519,11 @@ export class UI {
         const txt = en
           ? `[Heroes of Might & Magic 3D · Age of Thrones] ${campTitle} · ${clearedNums.length}/3 Cleared (${totalDays}d total) · ${lines}`
           : `【英雄无敌 3D · 王座纪元三部曲】${campTitle} · 已通关 ${clearedNums.length}/3 章（累计 ${totalDays} 天）· ${lines}`;
-        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).catch(() => {});
-        this.toast(en ? '📋 Copied Trilogy Record to clipboard!' : '📋 已复制三部曲荣誉战绩到剪贴板！', 'good');
+        this.copyTextSafe(txt, {
+          onSuccess: () => {
+            this.toast(en ? '📋 Copied Trilogy Record to clipboard!' : '📋 已复制三部曲荣誉战绩到剪贴板！', 'good');
+          },
+        });
       };
       $('btn-camp-reset').onclick = () => {
         resetCampaign();
@@ -6399,10 +6505,14 @@ export class UI {
               `战役通关：${prof.stats.wins} 次（最快 ${prof.stats.bestDay ? prof.stats.bestDay + ' 天' : '—'}） | 三部曲剧情：${campCleared}/3 章`,
               `无尽试炼塔最高：${arenaRec.bestWave ? `第 ${arenaRec.bestWave} 层` : '未登塔'} | 累计击杀：${prof.stats.totalKills} | 累计施法：${prof.stats.spellsCast}`,
             ].join('\n');
-        try { navigator.clipboard?.writeText(card)?.catch?.(() => {}); } catch (e) {}
-        playRichSfx('ui_tab');
-        ccBtn.textContent = en ? '✔ Copied Card' : '✔ 已复制名片';
-        this.toast(en ? '📋 Copied Commander Honor Card to clipboard!' : '📋 已复制统帅生涯荣誉名片到剪贴板！', 'good');
+        this.copyTextSafe(card, {
+          btn: ccBtn,
+          onSuccess: () => {
+            playRichSfx('ui_tab');
+            if (ccBtn.isConnected) ccBtn.textContent = en ? '✔ Copied Card' : '✔ 已复制名片';
+            this.toast(en ? '📋 Copied Commander Honor Card to clipboard!' : '📋 已复制统帅生涯荣誉名片到剪贴板！', 'good');
+          },
+        });
       };
       this.els.modalBox.querySelectorAll('[data-achf]').forEach(btn => {
         btn.onclick = () => { playRichSfx('ui_tab'); filter = btn.dataset.achf; render(); };
@@ -8217,8 +8327,6 @@ export class UI {
         playRichSfx('ui_tab');
         if (ok !== false && typeof getSlots === 'function') {
           this.openSettings({ ...opts, slots: getSlots(), muted: readMuted(), volumes: typeof getLiveVolumes === 'function' ? getLiveVolumes() : { ...v }, dayLocked: dl, colorblind: cb, quality: curQ, uiScale: curSc, flashSlot: sNum });
-        } else {
-          this.closeModal();
         }
       };
     });
@@ -8252,7 +8360,8 @@ export class UI {
           const ok = onImport(reader.result);
           if (ok) {
             this.toast(en ? 'Save imported — reload to apply' : '存档已导入，刷新生效', 'good');
-            setTimeout(() => this.closeModal(), 800);
+            clearTimeout(this._importCloseTimer);
+            this._importCloseTimer = setTimeout(() => { this._importCloseTimer = null; this.closeModal(); }, 800);
           }
         }
       };
@@ -8501,10 +8610,14 @@ export class UI {
         const cardTxt = en
           ? `[Heroes 3D · Endless Arena Tower] Cleared Floor ${arena.wave}${arena.hardcore ? ' (🔥Hardcore)' : ''} · ${hDisp} Lv.${h.level} · Kills ${arena.totalKills} · Relics ${(h.artifacts || []).length}`
           : `【英雄无敌3D · 无尽试炼塔】已突破第 ${arena.wave} 层${arena.hardcore ? ' (🔥狂暴)' : ''} · ${h.name} Lv.${h.level} · 击杀 ${arena.totalKills} · 神器 ${(h.artifacts || []).length} 件`;
-        try { navigator.clipboard?.writeText(cardTxt)?.catch?.(() => {}); } catch (e) {}
-        playRichSfx('ui_tab');
-        shBtn.textContent = en ? '✔ Copied Card' : '✔ 已复制战绩';
-        this.toast(en ? '📋 Copied Arena Tower run card to clipboard!' : '📋 已复制试炼塔战绩名片到剪贴板！', 'good');
+        this.copyTextSafe(cardTxt, {
+          btn: shBtn,
+          onSuccess: () => {
+            playRichSfx('ui_tab');
+            if (shBtn.isConnected) shBtn.textContent = en ? '✔ Copied Card' : '✔ 已复制战绩';
+            this.toast(en ? '📋 Copied Arena Tower run card to clipboard!' : '📋 已复制试炼塔战绩名片到剪贴板！', 'good');
+          },
+        });
       };
       this.els.modalBox.querySelectorAll('[data-arena-form]').forEach(btn => {
         btn.onclick = () => {
@@ -8576,11 +8689,17 @@ export class UI {
          </div>`
       );
       $('btn-arena-copy').onclick = () => {
-        try { navigator.clipboard?.writeText(shareText)?.catch?.(() => {}); } catch (e) {}
-        playRichSfx('ui_tab');
-        copied = true;
-        $('btn-arena-copy').textContent = en ? '✔ Certificate Copied' : '✔ 已复制战绩证书';
-        this.toast(en ? '📋 Copied Arena Tower Honor Certificate to clipboard!' : '📋 已复制无尽试炼塔战绩证书到剪贴板！', 'good');
+        const ac = $('btn-arena-copy');
+        this.copyTextSafe(shareText, {
+          btn: ac,
+          onSuccess: () => {
+            playRichSfx('ui_tab');
+            copied = true;
+            if (ac && ac.isConnected) ac.textContent = en ? '✔ Certificate Copied' : '✔ 已复制战绩证书';
+            this.toast(en ? '📋 Copied Arena Tower Honor Certificate to clipboard!' : '📋 已复制无尽试炼塔战绩证书到剪贴板！', 'good');
+          },
+          onRevert: () => { copied = false; },
+        });
       };
       $('btn-arena-retry').onclick = () => { this.closeModal(); onRetry?.(); };
       $('btn-arena-home').onclick = () => { this.closeModal(); onExit?.(); };
@@ -8856,10 +8975,15 @@ export class UI {
           e: eArmy.map(x => [x.type, x.count]),
         };
         const code = 'SK1:' + btoa(JSON.stringify(payload));
-        try { navigator.clipboard?.writeText(code)?.catch?.(() => {}); } catch (e) {}
-        playRichSfx('ui_tab');
-        $('btn-sk-share').textContent = i18nT('sk.copied', '✔ 已复制');
-        this.toast(enSk ? '📋 Copied SK1 Skirmish share code to clipboard!' : '📋 已复制自定义演武分享码（SK1）到剪贴板！', 'good');
+        const sb = $('btn-sk-share');
+        this.copyTextSafe(code, {
+          btn: sb,
+          onSuccess: () => {
+            playRichSfx('ui_tab');
+            if (sb && sb.isConnected) sb.textContent = i18nT('sk.copied', '✔ 已复制');
+            this.toast(enSk ? '📋 Copied SK1 Skirmish share code to clipboard!' : '📋 已复制自定义演武分享码（SK1）到剪贴板！', 'good');
+          },
+        });
       };
       $('btn-sk-import').onclick = () => {
         const row = $('sk-import-row');
@@ -8949,11 +9073,16 @@ export class UI {
         const txt = en
           ? `[HoMM 3D · Skirmish] ${titleDisp} — ${win ? 'Victory' : 'Defeat'} · Rank ${grade.g} (${survPct}% survived) · ${report?.rounds || 1} rds, ${kills || 0} kills, ${totalDmg} DMG${mvp ? ` · MVP ${unitName(mvp.type, mvp.name)}` : ''}`
           : `【英雄无敌3D · 战术演武场】《${cfg?.title || '战术演武'}》${win ? '胜利' : '惜败'} · 指挥评级 ${grade.g}（存活 ${survPct}%）· ${report?.rounds || 1} 回合歼敌 ${kills || 0} · 总输出 ${totalDmg}${mvp ? ` · MVP ${mvp.name}` : ''}`;
-        try { navigator.clipboard?.writeText(txt)?.catch?.(() => {}); } catch (e) {}
-        playRichSfx('ui_tab');
-        copied = true;
-        cpBtn.textContent = en ? '✔ Copied' : '✔ 已复制战果';
-        this.toast(en ? '📋 Skirmish result copied to clipboard!' : '📋 已复制演武场战果评级到剪贴板！', 'good');
+        this.copyTextSafe(txt, {
+          btn: cpBtn,
+          onSuccess: () => {
+            playRichSfx('ui_tab');
+            copied = true;
+            if (cpBtn.isConnected) cpBtn.textContent = en ? '✔ Copied' : '✔ 已复制战果';
+            this.toast(en ? '📋 Skirmish result copied to clipboard!' : '📋 已复制演武场战果评级到剪贴板！', 'good');
+          },
+          onRevert: () => { copied = false; },
+        });
       };
       $('btn-skirmish-replay').onclick = () => { this.closeModal(); onReplay?.(); };
       $('btn-skirmish-cfg').onclick = () => { this.closeModal(); onConfig?.(); };
@@ -9015,11 +9144,17 @@ export class UI {
       );
       $('btn-cg-copy').onclick = () => {
         const plain = `${en ? '[HoMM 3D · Grand Victory] ' : '【英雄无敌3D · 史诗凯旋】'}${epTxt} | ${String(statsHtml || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}`;
-        try { navigator.clipboard?.writeText(plain)?.catch?.(() => {}); } catch (e) {}
-        playRichSfx('ui_tab');
-        copied = true;
-        $('btn-cg-copy').textContent = en ? '✔ Copied' : '✔ 已复制战报';
-        this.toast(en ? '📋 Victory chronicle copied to clipboard!' : '📋 已复制史诗通关战报到剪贴板！', 'good');
+        const cgb = $('btn-cg-copy');
+        this.copyTextSafe(plain, {
+          btn: cgb,
+          onSuccess: () => {
+            playRichSfx('ui_tab');
+            copied = true;
+            if (cgb && cgb.isConnected) cgb.textContent = en ? '✔ Copied' : '✔ 已复制战报';
+            this.toast(en ? '📋 Victory chronicle copied to clipboard!' : '📋 已复制史诗通关战报到剪贴板！', 'good');
+          },
+          onRevert: () => { copied = false; },
+        });
       };
       $('btn-cg-restart').onclick = onRestart;
       $('btn-cg-continue').onclick = () => { this.stopConfetti(); this.closeModal(); onContinue?.(); };
@@ -9113,11 +9248,16 @@ export class UI {
       if (ceBtn) ceBtn.onclick = () => {
         const plain = (statsHtml || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/\n{2,}/g, '\n').trim();
         const txt = `${en ? '🏆 [HoMM 3D · Age of Thrones — Campaign Victory]' : '🏆【英雄无敌 3D · 王座纪元 — 战役通关荣誉战绩】'}\n${plain}`;
-        try { navigator.clipboard?.writeText(txt)?.catch?.(() => {}); } catch (e) {}
-        playRichSfx('ui_tab');
-        copied = true;
-        ceBtn.textContent = en ? '✔ Copied' : '✔ 已复制';
-        this.toast(en ? '📋 Victory summary copied to clipboard!' : '📋 已复制战役通关荣誉战绩到剪贴板！', 'good');
+        this.copyTextSafe(txt, {
+          btn: ceBtn,
+          onSuccess: () => {
+            playRichSfx('ui_tab');
+            copied = true;
+            if (ceBtn.isConnected) ceBtn.textContent = en ? '✔ Copied' : '✔ 已复制';
+            this.toast(en ? '📋 Victory summary copied to clipboard!' : '📋 已复制战役通关荣誉战绩到剪贴板！', 'good');
+          },
+          onRevert: () => { copied = false; },
+        });
       };
       $('btn-restart').onclick = onRestart;
       if (win && onContinue) $('btn-continue').onclick = () => { this.closeModal(); onContinue(); };
