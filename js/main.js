@@ -24,6 +24,7 @@ import {
   setLang, getLang, t as i18nT, unitName, spellName, traitName,
   skillName, weekEventName, artifactName, artifactDesc, artifactSetName, artifactSetDesc,
   mineName, landmarkName, enemyNameLabel, heroShortName, localizeRuntimeText,
+  worldObjectLabel, enemyHeroWorldLabel,
 } from './i18n.js';
 import { CAMPAIGN_CHAPTERS, CAMPAIGN_DISPATCHES, loadCampaign, recordCampaignChapterWin } from './campaign.js';
 import { createArenaStartingArmy, getArenaWave, rollArenaDraftChoices, recordArenaWave, loadArenaRecord, saveArenaRun, loadArenaRun, clearArenaRun, SKIRMISH_PRESETS } from './arena.js';
@@ -203,9 +204,9 @@ function triggerHeroUltimate() {
     const retry = (left) => {
       if (battle !== bRef || bRef._disposed || bRef.over || bRef.ultimateUsed || bRef.autoBattle) return;
       if (!bRef.busy) { bRef.useHeroUltimate?.(); return; }
-      if (left > 0) bRef._ultBufTimer = setTimeout(() => retry(left - 1), 30);
+      if (left > 0) bRef._ultBufTimer = setTimeout(() => retry(left - 1), 25);
     };
-    bRef._ultBufTimer = setTimeout(() => retry(8), 30);
+    bRef._ultBufTimer = setTimeout(() => retry(12), 25);
   }
   return false;
 }
@@ -403,6 +404,14 @@ const ui = new UI({
     playUiSfx('compass_chime');
   },
   onOpenAchievements: () => ui.openAchievements(loadRecords()),
+  onLangChange: () => {
+    syncWorldMapLabels();
+    ui.syncGuideToasts?.();
+    if (battle?.stacks) battle.stacks.forEach(s => ui.updateStackLabel(s));
+    if (state.mode === 'map') refreshUI();
+    else if (state.mode === 'battle' && battle) battle.refreshUI?.();
+    else ui.updateTopbar?.(state);
+  },
   onQuestClick: (qKey) => {
     if (state.mode !== 'map' || state.over || !world || !world.built) return;
     if (qKey === 'worldmap') { openWorldMapModal(); return; }
@@ -2748,6 +2757,9 @@ function openSettings() {
       else if (state.mode === 'battle' && battle) { startBattleMusic(!!battle.isBoss || !!battle.isSiege); }
     },
     onLangChange: () => {
+      syncWorldMapLabels();
+      ui.syncGuideToasts?.();
+      if (battle?.stacks) battle.stacks.forEach(s => ui.updateStackLabel(s));
       if (state.mode === 'map') refreshUI();
       else if (state.mode === 'battle' && battle) battle.refreshUI();
       else ui.updateTopbar?.(state);
@@ -3531,11 +3543,102 @@ function bestRecord() {
     .sort((a, b) => a.day - b.day)[0] || null;
 }
 
+/** Wave 26: 重绘 3D 大地图浮标贴图（立即 dispose 旧贴图保持 +0/+0 GPU，完美适配中/英不同画布尺寸热切换） */
+function redrawTextSpriteInPlace(sprite, text, { size = 40, color = '#fff4d6', bg = 'rgba(18,14,10,0.86)', border = 'rgba(218,179,90,0.82)', pad = 16, scale = 0.85 } = {}) {
+  if (!sprite || !sprite.isSprite || !sprite.material) return false;
+  const desired = String(text ?? '');
+  if (!desired) return false;
+  if (sprite.userData._lblText === desired) return false;
+  const cv = document.createElement('canvas');
+  let ctx = cv.getContext('2d');
+  if (!ctx) return false;
+  const lines = desired.split('\n');
+  const font = `700 ${size}px "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif`;
+  ctx.font = font;
+  const w = Math.max(...lines.map(l => ctx.measureText(l).width));
+  cv.width = Math.max(16, Math.ceil(w + pad * 2.4));
+  cv.height = Math.max(16, Math.ceil(size * 1.32 * lines.length + pad * 1.6));
+  ctx = cv.getContext('2d');
+  const r = 14, bw = 3;
+  const grad = ctx.createLinearGradient(0, 0, 0, cv.height);
+  grad.addColorStop(0, 'rgba(36,28,16,0.92)');
+  grad.addColorStop(1, bg);
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(r, bw); ctx.arcTo(cv.width - bw, bw, cv.width - bw, cv.height - bw, r);
+  ctx.arcTo(cv.width - bw, cv.height - bw, bw, cv.height - bw, r);
+  ctx.arcTo(bw, cv.height - bw, bw, bw, r); ctx.arcTo(bw, bw, cv.width - bw, bw, r);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.font = font;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0,0,0,0.88)';
+  ctx.shadowBlur = 4;
+  ctx.shadowOffsetY = 2;
+  ctx.fillStyle = color;
+  lines.forEach((l, i) => ctx.fillText(l, cv.width / 2, pad * 0.8 + size * 0.66 + i * size * 1.32));
+  const oldMap = sprite.material.map;
+  const newTex = new THREE.CanvasTexture(cv);
+  newTex.colorSpace = THREE.SRGBColorSpace;
+  sprite.material.map = newTex;
+  sprite.material.needsUpdate = true;
+  if (oldMap && !oldMap.userData?.shared) oldMap.dispose();
+  sprite.scale.set((cv.width / 114) * scale, (cv.height / 114) * scale, 1);
+  sprite.userData._lblText = desired;
+  return true;
+}
+
+/** 同步全部 3D 大地图实体（英雄、城堡、矿场、拾取物、宝物、奇观、野怪、敌将）浮标为当前语言 */
+function syncWorldMapLabels() {
+  if (!world || !world.built) return;
+  const objStyle = (obj) => {
+    const d = obj.data || {};
+    if (obj.kind === 'castle') return { scale: 0.85, color: '#a8d4ff', border: 'rgba(79,159,255,0.9)' };
+    if (obj.kind === 'enemyCastle') return { scale: 0.85, color: '#ffaca0', border: 'rgba(239,68,68,0.9)' };
+    if (obj.kind === 'mine') return d.owned ? { scale: 0.78, color: '#86efac', border: 'rgba(74,222,128,0.8)' } : { scale: 0.85, color: '#fff4d6', border: 'rgba(218,179,90,0.85)' };
+    if (obj.kind === 'artifact') return { scale: 0.85, color: '#e9d5ff', border: 'rgba(192,132,252,0.9)' };
+    if (obj.kind === 'landmark') {
+      if (d.landmark === 'grail_site') return { scale: 0.85, color: '#fde047', border: 'rgba(253,224,71,0.95)' };
+      if (d.landmark === 'dragon_utopia') return { scale: 0.85, color: '#fde047', border: 'rgba(239,68,68,0.92)' };
+      return { scale: 0.85, color: '#a7f3d0', border: 'rgba(52,211,153,0.85)' };
+    }
+    if (obj.kind === 'monster') {
+      return d.boss
+        ? { scale: 0.85, color: '#ffd76b', border: 'rgba(245,158,11,0.95)' }
+        : { scale: 0.85, color: '#ffb4a8', border: 'rgba(239,68,68,0.88)' };
+    }
+    return { scale: 0.85, color: '#fff4d6', border: 'rgba(218,179,90,0.85)' };
+  };
+  for (const obj of world.objects.values()) {
+    if (!obj?.label) continue;
+    const lbl = worldObjectLabel(obj);
+    if (lbl) redrawTextSpriteInPlace(obj.label, lbl, objStyle(obj));
+  }
+  const pHeroes = world.playerHeroes || (world.hero ? [world.hero] : []);
+  pHeroes.forEach((ph, idx) => {
+    const tag = ph?.mesh?.children?.find?.(c => c.isSprite);
+    if (!tag) return;
+    const hState = state.heroes?.[idx] || state.hero || ph;
+    const txt = heroShortName(hState);
+    redrawTextSpriteInPlace(tag, txt, { scale: 0.62, color: idx === 0 ? '#a8d4ff' : '#93c5fd', border: 'rgba(79,159,255,0.9)' });
+  });
+  for (const eh of (world.enemyHeroes || [])) {
+    if (!eh?.label) continue;
+    const lbl = enemyHeroWorldLabel(eh);
+    if (lbl) redrawTextSpriteInPlace(eh.label, lbl, { scale: 0.8, color: '#ff8a7a', border: 'rgba(218,179,90,0.82)' });
+  }
+}
+
 function refreshUI() {
   if ((state.res?.gold || 0) >= 10000) unlockAchievement('emperor_rich');
   if ((state.hero?.mp || 0) >= (state.hero?.mpMax || 10) * 2) unlockAchievement('mana_overlord');
   world?.syncHeroAuras?.(state.heroes);
   world?.syncCastleGarrison?.((state.garrison || []).reduce((s, g) => s + (g.count || 0), 0));
+  syncWorldMapLabels();
   syncDayPhasePill();
   ui.updateTopbar(state);
   ui.updateHeroBar(state.hero);
@@ -4581,7 +4684,15 @@ loop();
 // ---------- 调试句柄 ----------
 window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => minimap, startBattle, startArenaRun, startSkirmishBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
   castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, armyPower,
-  setLang: (l) => { const r = setLang(l); refreshUI(); if (battle) battle.refreshUI?.(); return r; }, getLang,
+  setLang: (l) => {
+    const r = setLang(l);
+    syncWorldMapLabels();
+    ui.syncGuideToasts?.();
+    if (battle?.stacks) battle.stacks.forEach(s => ui.updateStackLabel(s));
+    refreshUI();
+    if (battle) battle.refreshUI?.();
+    return r;
+  }, getLang, syncWorldMapLabels,
   cycleBattleCamera, getBattleCamPreset: () => battleCamPreset, playUiSfx, playSpellSchoolSfx, setMapBiomeFactor, worldFloater,
   getBattleHexFeature: (col, row) => getBattleHexFeature(battle, col, row),
   focusHeroSmooth, focusWorldPos, glideCameraTo, cancelMapCamGlide, isMapCamGliding: () => !!_mapCamTween,

@@ -462,7 +462,7 @@ const DICT = {
   'btip.wait.t':          { zh: '等待回合', en: 'Wait Turn' },
   'btip.wait.d':          { zh: '暂缓本部队行动至本回合末段，按速度逆序后手反制。', en: 'Defer turn to end of round in reverse SPD order for counter-play.' },
   'btip.defend.t':        { zh: '坚盾防御', en: 'Defend Stance' },
-  'btip.defend.d':        { zh: '结束本回合行动，防御力临时 +25% 直到下次行动。', en: 'End turn with +25% DEF until this stack’s next action.' },
+  'btip.defend.d':        { zh: '结束本回合行动，防御力临时 +25% 直到下次行动。', en: "End turn with +25% DEF until this stack's next action." },
   'btip.auto.t':          { zh: 'AI 自动指挥', en: 'Auto-Battle AI' },
   'btip.auto.d':          { zh: '切换 AI 自动接管战术指挥，随时按 A 键无缝收回手动控制。', en: 'Toggle AI tactical autopilot; press A anytime to resume manual control.' },
   'btip.speed.t':         { zh: '战斗动画倍速', en: 'Combat Speed' },
@@ -569,7 +569,7 @@ const SPELL_DESC_EN = {
   heal:      'Restores HP to an allied stack and removes Slow/Blind.',
   fireball:  'Detonates a 7-hex fire blast hitting all units in radius.',
   haste:     'Grants an allied stack +3 Speed for this battle.',
-  slow:      'Halves an enemy stack’s Speed for 3 rounds.',
+  slow:      "Halves an enemy stack's Speed for 3 rounds.",
   bless:     'Allied stack deals +20% max damage for 4 rounds.',
   chain:     'Lightning arcs across up to 3 enemy stacks with decaying damage.',
   shield:    'Reduces melee damage taken by an ally by 30% for 4 rounds.',
@@ -607,7 +607,7 @@ const BUILDING_EN = {
 
 const LANDMARK_EN = {
   windmill:           { name: 'Windmill', desc: 'Visit weekly to collect a random resource gift.' },
-  well:               { name: 'Magic Well', desc: 'Fully restores your hero’s Mana (once daily).' },
+  well:               { name: 'Magic Well', desc: "Fully restores your hero's Mana (once daily)." },
   stables:            { name: 'Waystation Stables', desc: 'Grants +4 daily Movement Points for the rest of the week.' },
   arena:              { name: 'Royal Arena', desc: 'Permanently grants +2 Attack or +2 Defense (once per hero).' },
   tower:              { name: 'Watchtower', desc: 'Clears a 10-tile fog of war radius around the tower.' },
@@ -623,11 +623,11 @@ const LANDMARK_EN = {
   vault:              { name: 'Ancient Lost Vault', desc: 'High-risk ruin: defeat Undead guards for 2,500 Gold + an Epic/Legendary Relic!' },
   university:         { name: 'Imperial University', desc: 'Pay 1,500 Gold to learn or advance 1 of 4 curated skills (once per hero).' },
   dragon_utopia:      { name: 'Ancient Dragon Utopia', desc: 'Mythic vault: defeat ancient dragons for 5,000 Gold + 2 Epic/Legendary Relics + 800 EXP!' },
-  seer_hut:           { name: 'Seer’s Quest Shrine', desc: 'Accept a dynamic Kingdom bounty and return for elite troops, relics, or resources!' },
+  seer_hut:           { name: "Seer's Quest Shrine", desc: 'Accept a dynamic Kingdom bounty and return for elite troops, relics, or resources!' },
   library:            { name: 'Library of Enlightenment', desc: 'Heroes at Lv.4+ gain permanent +2 ATK, +2 DEF, +4 Max MP & +2 Move (once per hero).' },
   rally_flag:         { name: 'Rally Flag', desc: 'Grants +3 Move today plus +12% Morale and +12% Luck in your next battle!' },
   lighthouse:         { name: 'Starlight Lighthouse', desc: 'Clears 10 tiles of coastal fog and grants all heroes +1 permanent Max Move!' },
-  mana_vortex:        { name: 'Astral Mana Vortex', desc: 'Weekly supercharge: doubles your hero’s current Mana up to 2× Max MP!' },
+  mana_vortex:        { name: 'Astral Mana Vortex', desc: "Weekly supercharge: doubles your hero's current Mana up to 2× Max MP!" },
   grail_site:         { name: 'Grail Excavation Site', desc: 'Dig here to unearth the Legendary Grail!' },
 };
 
@@ -637,12 +637,12 @@ const ARTIFACT_EN = {
   boots:          { name: 'Boots of Speed', desc: 'Daily Movement +3' },
   book:           { name: 'Tome of Magic', desc: 'Max Mana +4' },
   dragon_blade:   { name: 'Dragonslayer Blade', desc: 'Hero Attack +3, +25% DMG vs Dragons' },
-  titan_cuirass:  { name: 'Titan’s Cuirass', desc: 'Hero Defense +3' },
+  titan_cuirass:  { name: "Titan's Cuirass", desc: 'Hero Defense +3' },
   crown_kings:    { name: 'Crown of Kings', desc: 'ATK & DEF +2, +200 Gold/day' },
   ring_haste:     { name: 'Ring of Haste', desc: 'All allied battle units +1 Speed' },
   amulet_mana:    { name: 'Astral Mana Amulet', desc: 'Max Mana +6, Spell Damage +15%' },
   clover_luck:    { name: 'Four-Leaf Clover', desc: 'Army Lucky Strike chance +8%' },
-  lion_banner:    { name: 'Lion’s Courage Banner', desc: 'Army High Morale chance +8%' },
+  lion_banner:    { name: "Lion's Courage Banner", desc: 'Army High Morale chance +8%' },
   dragon_scale:   { name: 'Dragonscale Shield', desc: 'Hero Defense +3, -10% battle damage taken' },
   staff_archmage: { name: 'Archmage Starstaff', desc: 'Max Mana +6, Spell Power +20%' },
   wind_cloak:     { name: 'Galewing Cloak', desc: 'Daily Move +3, all battle units +1 Speed' },
@@ -705,7 +705,7 @@ const TRAIT_DESC_EN = {
   magic_immune: 'Completely blocks all hostile damage and control spells.',
 };
 const BATTLE_STATUS_EN = {
-  defending: { name: 'Defending',   desc: '+25%–35% DEF until this stack’s next action.' },
+  defending: { name: 'Defending',   desc: "+25%–35% DEF until this stack's next action." },
   bless:     { name: 'Bless',       desc: 'Deals +20% maximum damage on every attack.' },
   prayer:    { name: 'Prayer',      desc: '+2 SPD, +2 ATK, and +2 DEF from celestial blessing.' },
   shield:    { name: 'Stone Shield', desc: 'Reduces incoming melee damage taken by 30%.' },
@@ -746,7 +746,7 @@ const CAMPAIGN_CHAPTER_EN = {
   1: {
     title: 'Chapter I · Emerald Dawn',
     subtitle: 'Reclaiming the Homeland',
-    lore: 'The Ancient Black Dragon shattered a century-old peace while Shadow Lords raised fortresses to the north. As the realm’s last royal commander, rebuild the Emerald Isle mines and citadel, rally the royal guard, and crush the dragon vanguard!',
+    lore: "The Ancient Black Dragon shattered a century-old peace while Shadow Lords raised fortresses to the north. As the realm's last royal commander, rebuild the Emerald Isle mines and citadel, rally the royal guard, and crush the dragon vanguard!",
     goal: 'Conquer the [Black Dragon Lair] in the northeast of Emerald Isle',
     rewardTip: 'Unlocks Chapter II and carries over Hero Level, Stats, Skills & Legendary Relics!',
   },
@@ -761,7 +761,7 @@ const CAMPAIGN_CHAPTER_EN = {
     title: 'Finale · Ashen End',
     subtitle: 'Epic Reckoning at the Molten Throne',
     lore: 'Tempered by two wars, your legendary commander steps onto the volcanic Ashen Reach. Fierce beasts guard ancient vaults and relics across scorched cliffs. Destroy the final Dragon Lair and etch the Age of Thrones into eternity!',
-    goal: 'End the Black Dragon’s millennial dominion in the Hardcore Ashen Crusade',
+    goal: "End the Black Dragon's millennial dominion in the Hardcore Ashen Crusade",
     rewardTip: 'Crowns you [Eternal Sovereign of the Age of Thrones] in the Hall of Fame!',
   },
 };
@@ -1050,6 +1050,9 @@ export function localizeRuntimeText(msg) {
   if (s === '无法接近目标') return 'Cannot reach target';
   if (s === '无法接近城堡') return 'Cannot approach castle';
   if (s === '此处无法通行') return 'Impassable terrain';
+  if (s.includes('点击地块移动英雄')) return 'Click a tile to move · Scroll to zoom · Right-drag to orbit camera';
+  if (s.includes('城堡中可招募部队')) return 'Recruit troops, build town structures, and hire a 2nd Hero in the Tavern!';
+  if (s.includes('次元之门已开启')) return '✦ Dimension Door Active: Click any passable land tile within 6 hexes to teleport! (ESC to cancel)';
   if (s.includes('移动力不足') && s.includes('G')) return 'Out of movement — press Space for next day, then G to resume route';
   // Wave 22: 战斗飘字与帝国编年史常见英文兜底（确保 EN 0 残留汉字）
   if (s.includes('幸运一击') || s.includes('幸运暴击')) return s.replace(/幸运[一暴]击[!！]?/g, 'LUCKY!');
@@ -1414,7 +1417,7 @@ const ACHIEVEMENT_EN = {
   killer_500:        { name: 'Veteran Commander',    desc: 'Slay 500 enemy creatures across your career.' },
   explorer:          { name: 'Master Explorer',      desc: 'Visit 5 or more World Landmarks in one campaign.' },
   war_engineer:      { name: 'Siege Engineer',       desc: 'Purchase a War Machine at the Royal Blacksmith.' },
-  lucky_strike:      { name: 'Fortune’s Chosen',     desc: 'Trigger a double-damage Lucky Strike in battle.' },
+  lucky_strike:      { name: "Fortune's Chosen",     desc: 'Trigger a double-damage Lucky Strike in battle.' },
   twin_victory:      { name: 'Realm Sovereign',      desc: 'Win in Twin Crowns or Ashen Crusade.' },
   campaign_trilogy:  { name: 'Age of Thrones Hero',  desc: 'Clear all 3 chapters of the Age of Thrones Trilogy.' },
   arena_champion:    { name: 'Tower Conqueror',      desc: 'Breach Floor 5 (Shadow Prince Citadel) in Arena Tower.' },
@@ -1428,7 +1431,7 @@ const ACHIEVEMENT_EN = {
   emperor_rich:      { name: 'Imperial Magnate',     desc: 'Amass 10,000+ Gold or build the Royal Capitol.' },
   lighthouse_keeper: { name: 'Starlight Keeper',     desc: 'Light the Starlight Lighthouse for permanent +1 max Move.' },
   mana_overlord:     { name: 'Overcharged Arcanist', desc: 'Tap the Astral Mana Vortex to double hero Mana.' },
-  sharpshooter_set:  { name: 'Windborne Marksman',   desc: 'Activate the Marksman’s Wind Set for zero ranged penalty.' },
+  sharpshooter_set:  { name: 'Windborne Marksman',   desc: "Activate the Marksman's Wind Set for zero ranged penalty." },
   skirmish_victor:   { name: 'Skirmish Grandmaster', desc: 'Win any battle in Custom Tactical Skirmish.' },
   rally_commander:   { name: 'Banner Marshal',       desc: 'Rally troops at a Rally Flag or resume a multi-day route.' },
   arena_wave10:      { name: 'Eternal Throne Lord',  desc: 'Conquer Floor 10 (Eternal Throne) in Endless Arena Tower.' },
@@ -1441,6 +1444,75 @@ export function achievementName(id, fallback = '') {
 export function achievementDesc(id, fallback = '') {
   if (currentLang === 'en' && ACHIEVEMENT_EN[id]?.desc) return ACHIEVEMENT_EN[id].desc;
   return fallback || '';
+}
+
+const PICKUP_ZH = { gold: '金币', wood: '木材', ore: '矿石', chest: '宝箱' };
+const PICKUP_EN = { gold: 'Gold', wood: 'Wood', ore: 'Ore', chest: 'Chest' };
+const MINE_ZH = { sawmill: '伐木场', ore_pit: '矿石坑', gold_mine: '黄金矿', ore: '矿石坑', gold: '金矿' };
+const LANDMARK_ZH = {
+  windmill: '风车磨坊', well: '魔法水井', stables: '驿站马厩', arena: '皇家角斗场',
+  tower: '瞭望高塔', shrine: '秘法圣殿', witch_hut: '隐士小屋', obelisk: '远古方尖碑',
+  dwelling_griffin: '狮鹫崖巢', dwelling_archer: '林间箭塔', dwelling_swordsman: '骑士修道院',
+  mercenary_camp: '暗影佣兵营地', portal_a: '星界传送门·南', portal_b: '星界传送门·北',
+  vault: '远古失落宝库', university: '帝国魔法学院', dragon_utopia: '上古龙之圣殿',
+  seer_hut: '先知任务神龛', library: '启蒙图书馆', rally_flag: '战旗集会坛',
+  lighthouse: '星辰灯塔', mana_vortex: '星界魔力漩涡', grail_site: '★ 传说圣杯 ★',
+};
+const UNIT_ZH = {
+  pikeman: '枪兵', pikeman2: '精锐枪兵', archer: '弓箭手', archer2: '神射手',
+  griffin: '狮鹫', griffin2: '皇家狮鹫', swordsman: '剑士', swordsman2: '十字军',
+  champion: '骑士', champion2: '精英骑士', angel: '圣殿天使',
+  wolf: '恶狼', skeleton: '骷髅兵', orc: '兽人', ghost: '幽灵', dragon: '黑龙',
+};
+
+/** Wave 26: 大地图 3D 浮标多语言标签（严格中/英双语零残留汉字，支持运行中实时热切换） */
+export function worldObjectLabel(obj) {
+  if (!obj) return '';
+  const en = currentLang === 'en';
+  const d = obj.data || {};
+  if (obj.kind === 'castle') {
+    if (en) return d.captured ? 'Liberated Bastion' : 'Royal Castle';
+    return d.name || (d.captured ? '光复 · 暗影要塞' : '王国城堡');
+  }
+  if (obj.kind === 'enemyCastle') {
+    return en ? enemyNameLabel(d.name, 'Enemy Castle') : (d.name || '敌方城堡');
+  }
+  if (obj.kind === 'mine') {
+    const base = mineName(d.mine, MINE_ZH[d.mine] || '矿场');
+    return d.owned ? (en ? `${base} ✓` : `${base} (已占)`) : base;
+  }
+  if (obj.kind === 'pickup') {
+    return en ? (PICKUP_EN[d.res] || 'Treasure') : (PICKUP_ZH[d.res] || '宝箱');
+  }
+  if (obj.kind === 'artifact') {
+    return artifactName(d.art, d.name || (en ? 'Relic' : '宝物'));
+  }
+  if (obj.kind === 'landmark') {
+    if (d.landmark === 'grail_site') return en ? '★ Legendary Grail ★' : '★ 传说圣杯 ★';
+    const base = landmarkName(d.landmark, LANDMARK_ZH[d.landmark] || (en ? 'Landmark' : '奇观'));
+    const done = !!(d.visited || d.cleared || d.claimed);
+    return done ? `✓ ${base}` : base;
+  }
+  if (obj.kind === 'monster') {
+    if (d.boss) return en ? 'Black Dragon Lair' : (d.name || '黑龙巢穴');
+    const stacks = Array.isArray(d.stacks) ? d.stacks : [];
+    const mainType = stacks[0]?.type || 'wolf';
+    const total = stacks.reduce((s, st) => s + (st.count || 0), 0);
+    const uLbl = unitName(mainType, UNIT_ZH[mainType] || mainType);
+    return en ? `${uLbl} ×${total}` : (d.name || `${uLbl} x${total}`);
+  }
+  return '';
+}
+
+export function enemyHeroWorldLabel(eh) {
+  if (!eh) return '';
+  const en = currentLang === 'en';
+  const rawName = eh.data?.name || eh.name || '暗影领主';
+  const army = eh.data?.army || eh.army || [];
+  const total = army.reduce((s, a) => s + (a.count || 0), 0);
+  return en
+    ? `${enemyNameLabel(rawName, 'Shadow Lord')}\nForces ${total}`
+    : `${rawName}\n兵力 ${total}`;
 }
 
 const ARENA_DAILY_MOD_EN = {
