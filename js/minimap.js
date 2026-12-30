@@ -1807,13 +1807,16 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     c.restore();
     heroAvoidPts.push({ x: hx, y: hy, rx: 18, ry: 16, w: 90 });
   }
-  // 6) Wave 18：金墨行军虚线轨迹 + 终点中世纪战旗信标（严格止于迷雾边界）
+  // 6) Wave 18/24：金墨行军虚线轨迹 + 多日行军分日金标节点 (>=260px) + 终点中世纪战旗信标（严格止于迷雾边界）
   const rawTrail = (world._activeWalkSteps && world._activeWalkSteps.length) ? world._activeWalkSteps : world._previewPathSteps;
   let routeFlagDrawn = false;
+  const dayWaypoints = [];
   if (world.hero && opts.showPath !== false && Array.isArray(rawTrail) && rawTrail.length) {
     const tPts = [{ x: (world.hero.x + 0.5) * sx, y: (world.hero.y + 0.5) * sy }];
+    const explSteps = [];
     for (const st of rawTrail) {
       if (exp && !opts.revealAll && !(exp[st.x] && exp[st.x][st.y])) break;
+      explSteps.push(st);
       tPts.push({ x: (st.x + 0.5) * sx, y: (st.y + 0.5) * sy });
     }
     if (tPts.length >= 2) {
@@ -1835,6 +1838,43 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       for (let i = 1; i < tPts.length; i++) c.lineTo(tPts[i].x, tPts[i].y);
       c.stroke();
       c.setLineDash([]);
+      // Wave 24：仅在展开大沙盘 (>=260px) 沿跨日行军路径绘制 Day-1 / Day-2 宿营金标里程点
+      if (Math.min(W, H) >= 260 && explSteps.length >= 2) {
+        const remMp = Math.max(0, world.hero.movePoints ?? 10);
+        const dayMp = Math.max(1, world.hero.moveMax ?? 15);
+        let accMp = 0;
+        let nextBreak = remMp;
+        let dayIdx = 1;
+        for (let si = 0; si < explSteps.length - 1; si++) {
+          const stCost = explSteps[si].cost ?? 1;
+          accMp += stCost;
+          const nextCost = explSteps[si + 1].cost ?? 1;
+          if (accMp <= nextBreak + 0.001 && accMp + nextCost > nextBreak + 0.001) {
+            const wp = tPts[si + 1];
+            dayWaypoints.push({ x: wp.x, y: wp.y, day: dayIdx });
+            dayIdx++;
+            nextBreak += dayMp;
+          } else if (accMp > nextBreak + 0.001) {
+            // 若起点已耗尽当日移动力，向后推算下一日宿营界
+            while (accMp > nextBreak + 0.001) { nextBreak += dayMp; dayIdx++; }
+          }
+        }
+        const wpR = Math.max(4.8, s * 0.46);
+        for (const wp of dayWaypoints) {
+          c.fillStyle = 'rgba(14, 10, 6, 0.86)';
+          c.beginPath(); c.arc(wp.x, wp.y, wpR + 1.4, 0, Math.PI * 2); c.fill();
+          c.fillStyle = wp.day === 1 ? '#fde047' : '#fbbf24';
+          c.beginPath(); c.arc(wp.x, wp.y, wpR, 0, Math.PI * 2); c.fill();
+          c.strokeStyle = '#fffbeb';
+          c.lineWidth = 0.95;
+          c.stroke();
+          c.fillStyle = '#1c1408';
+          c.font = `bold ${Math.round(Math.max(7.5, wpR * 1.35))}px Georgia, serif`;
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.fillText(String(wp.day), wp.x, wp.y + 0.4);
+        }
+      }
       // 终点迷你战旗标与呼吸底座环
       const ep = tPts[tPts.length - 1];
       const fH = Math.max(8, s * 1.15);
@@ -1915,6 +1955,7 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     }
     for (const rp of relicAvoidPts) avoidPts.push(rp);
     for (const hp of heroAvoidPts) avoidPts.push(hp);
+    for (const wp of dayWaypoints) avoidPts.push({ x: wp.x, y: wp.y, rx: 14, ry: 12, w: 65 });
     const compRcx = W - Math.max(22, s * 2.4), compRcy = H - Math.max(22, s * 2.4);
     avoidPts.push({ x: compRcx, y: compRcy, rx: Math.max(30, s * 2.6), ry: Math.max(30, s * 2.6), w: 140 });
     // 避让左下角古海图比例尺铭牌区域
@@ -2088,6 +2129,32 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   c.moveTo(W - 4, H - 4 - cLen); c.lineTo(W - 4, H - 4); c.lineTo(W - 4 - cLen, H - 4);
   c.moveTo(4 + cLen, H - 4); c.lineTo(4, H - 4); c.lineTo(4, H - 4 - cLen);
   c.stroke();
+  // Wave 24：全屏战略沙盘 (>=260px) 四角羊皮纸古典卷草花纹微雕（严守内沿安全角区，绝不触碰比例尺/罗盘/城堡/疆域水印）
+  let cornerFlourishesDrawn = false;
+  if (Math.min(W, H) >= 260) {
+    c.save();
+    c.strokeStyle = 'rgba(243, 203, 104, 0.46)';
+    c.fillStyle = 'rgba(246, 224, 168, 0.52)';
+    c.lineWidth = 0.9;
+    c.lineCap = 'round';
+    const drawCornerScroll = (cx0, cy0, sxDir, syDir) => {
+      // 轻巧对称内卷草线 + 角隅小金菱铆花（严格限制在距角 7..19px 内）
+      c.beginPath();
+      c.moveTo(cx0 + sxDir * 7, cy0 + syDir * 18);
+      c.quadraticCurveTo(cx0 + sxDir * 8, cy0 + syDir * 8, cx0 + sxDir * 18, cy0 + syDir * 7);
+      c.moveTo(cx0 + sxDir * 9, cy0 + syDir * 14);
+      c.quadraticCurveTo(cx0 + sxDir * 13, cy0 + syDir * 13, cx0 + sxDir * 14, cy0 + syDir * 9);
+      c.stroke();
+      drawDiamond(c, cx0 + sxDir * 8.5, cy0 + syDir * 8.5, 1.85);
+      c.fill();
+    };
+    drawCornerScroll(0, 0, 1, 1);
+    drawCornerScroll(W, 0, -1, 1);
+    drawCornerScroll(W, H, -1, -1);
+    drawCornerScroll(0, H, 1, -1);
+    c.restore();
+    cornerFlourishesDrawn = true;
+  }
 
   const rcx = W - Math.max(22, s * 2.4), rcy = H - Math.max(22, s * 2.4);
   const rOut = Math.max(10, s * 1.20);
@@ -2097,12 +2164,12 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   drawStar4(c, rcx, rcy, rOut, rOut * 0.24);
   c.fillStyle = 'rgba(246, 220, 152, 0.40)';
   c.fill();
-  // 7b) Wave 21：全屏战略沙盘左下角典藏羊皮纸制图比例尺（10 LEAGUES / 十里王道，严守 >=260px 且安全避让右下罗盘与西南城堡）
+  // 7b) Wave 21/24：全屏战略沙盘左下角典藏羊皮纸制图比例尺（10 LEAGUES / 十里王道，安全避让左下卷草角花、右下罗盘与西南城堡）
   let scaleBarDrawn = false;
   if (Math.min(W, H) >= 260) {
     const sbW = Math.round(Math.max(60, Math.min(84, s * 5.8)));
-    const sbPadX = 13;
-    const sbY = H - 15.5;
+    const sbPadX = 25;
+    const sbY = H - 17.5;
     const pillX = sbPadX - 4, pillY = sbY - 17, pillW = sbW + 8, pillH = 23;
     c.save();
     drawRoundedRectPath(c, pillX, pillY, pillW, pillH, 3.5);
@@ -2141,5 +2208,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     scaleBarDrawn = true;
   }
   c.restore();
-  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, routeFlagDrawn, hoverReticleDrawn, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, scaleBarDrawn, degreeTicksDrawn, fogFrontierEdges, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, scaleBarDrawn, degreeTicksDrawn, cornerFlourishesDrawn, fogFrontierEdges, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }

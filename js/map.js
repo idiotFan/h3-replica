@@ -1179,6 +1179,11 @@ export class WorldMap {
     this._castleSparkEmitters = null;
     this._capturePool = [];          // Wave 23：3 槽零分配矿场/奇观/城堡占领纪念碑级光柱与符文闪烁池
     this._captureCursor = 0;
+    this._sacredLightShafts = [];    // Wave 24：神圣地标斜射体积日光/月光圣柱（最多 4 处，严守迷雾门控）
+    this._hoverTargetCol = new THREE.Color(0x4ade80);
+    this._hoverTargetAccent = new THREE.Color(0xfde68a);
+    this._hoverTargetPulse = 4.4;
+    this._hoverIntent = 'walk';
   }
   // 视野半径（受移动力影响，骑靴/后勤学也间接提升探索）
   get sightRadius() { return Math.max(4, Math.round(DIFF.moveMax / 3) + 2); }
@@ -1294,6 +1299,7 @@ export class WorldMap {
     this.buildBiomeStoryProps();
     this.buildSmokeWisps();
     this._initCastleSparkPool();
+    this.buildSacredLightShafts();
     this.buildMountainMist();
     this.buildAlpineSnowFlurry();
     this.buildVolcanicEmberVents();
@@ -2780,6 +2786,10 @@ export class WorldMap {
       this._buoyLanternGeo = makeChannelBuoyLanternGeo();
       this._buoyLanternGeo.userData.shared = true;
     }
+    if (!this._sacredShaftGeo) {
+      this._sacredShaftGeo = new THREE.CylinderGeometry(0.42, 1.32, 7.6, 14, 1, true);
+      this._sacredShaftGeo.userData.shared = true;
+    }
     if (this._prewarmGroup) {
       this.scene.remove(this._prewarmGroup);
       disposeObject3D(this._prewarmGroup);
@@ -2805,6 +2815,7 @@ export class WorldMap {
       this._seaStackRockGeo, this._seaStackCapGeo, this._seaStackFoamGeo,
       this._signpostStoneGeo, this._signpostWoodGeo, this._signpostLanternGeo,
       this._buoyWoodGeo, this._buoyBrassGeo, this._buoyLanternGeo,
+      this._sacredShaftGeo,
       this._butterflyWingGeo, this._hawkBodyGeo, this._hawkWingGeo,
       this.stars?.geometry, this._roadLampPoolMesh?.geometry, this._roadLampHaloMesh?.geometry,
       ...(this._cloudShadows || []).map(cs => cs.mesh.geometry),
@@ -3212,6 +3223,83 @@ export class WorldMap {
         seed: rand(0, Math.PI * 2),
         swirlR: rand(0.16, 0.38),
       });
+    }
+  }
+
+  /** Wave 24：神圣地标斜射体积日光/月光圣柱（最多 4 处，100% 复用预热共享 _sacredShaftGeo -> geoΔ=0, texΔ=0，白昼暖金日光、深夜柔银月光，严守迷雾门控） */
+  buildSacredLightShafts() {
+    this._sacredLightShafts = [];
+    if (!this._sacredShaftGeo) this._prewarmSharedEffectGeos();
+    const priority = ['sanctuary', 'fountain', 'magic_well', 'well', 'shrine', 'mana_vortex', 'grail_site', 'library'];
+    const rankOf = lk => {
+      const i = priority.indexOf(lk);
+      return i >= 0 ? i : 99;
+    };
+    const cands = [];
+    for (const o of this.objects.values()) {
+      if (o.kind !== 'landmark') continue;
+      const lk = o.data?.landmark;
+      const rk = rankOf(lk);
+      if (rk < 99) cands.push({ obj: o, lk, rk });
+    }
+    cands.sort((a, b) => a.rk - b.rk);
+    const chosen = cands.slice(0, 4);
+    if (!chosen.length) return;
+
+    for (let i = 0; i < chosen.length; i++) {
+      const { obj, lk } = chosen[i];
+      const w = this.tileWorld(obj.x, obj.y);
+      const mat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        depthTest: true,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uTime: { value: 0 },
+          uNightAmt: { value: 0 },
+          uPhase: { value: i * 1.65 },
+        },
+        vertexShader: /* glsl */`
+          varying vec2 vUv;
+          varying vec3 vNormalV;
+          varying vec3 vViewDir;
+          void main() {
+            vUv = uv;
+            vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+            vNormalV = normalize(normalMatrix * normal);
+            vViewDir = normalize(-mvPos.xyz);
+            gl_Position = projectionMatrix * mvPos;
+          }
+        `,
+        fragmentShader: /* glsl */`
+          uniform float uTime;
+          uniform float uNightAmt;
+          uniform float uPhase;
+          varying vec2 vUv;
+          varying vec3 vNormalV;
+          varying vec3 vViewDir;
+          void main() {
+            float vFade = smoothstep(0.0, 0.20, vUv.y) * pow(max(0.0, 1.0 - vUv.y), 1.80);
+            float edge = pow(abs(dot(normalize(vNormalV), normalize(vViewDir))), 1.35);
+            float shimmer = 0.84 + 0.16 * sin(vUv.y * 10.0 - uTime * 1.15 + uPhase);
+            vec3 sunCol = vec3(1.0, 0.90, 0.62);
+            vec3 moonCol = vec3(0.68, 0.85, 1.0);
+            vec3 col = mix(sunCol, moonCol, uNightAmt);
+            float alpha = clamp(vFade * edge * shimmer * mix(0.24, 0.21, uNightAmt), 0.0, 0.28);
+            if (alpha <= 0.004) discard;
+            gl_FragColor = vec4(col, alpha);
+          }
+        `,
+      });
+      const mesh = new THREE.Mesh(this._sacredShaftGeo, mat);
+      mesh.position.set(w.x + 0.52, w.y + 3.55, w.z - 0.34);
+      mesh.rotation.set(0.14, 0, -0.22);
+      mesh.receiveShadow = false;
+      mesh.renderOrder = 7;
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this._sacredLightShafts.push({ mesh, mat, tx: obj.x, ty: obj.y, landmark: lk });
     }
   }
 
@@ -8517,6 +8605,7 @@ export class WorldMap {
       '_seaStackRockGeo', '_seaStackCapGeo', '_seaStackFoamGeo',
       '_signpostStoneGeo', '_signpostWoodGeo', '_signpostLanternGeo',
       '_buoyWoodGeo', '_buoyBrassGeo', '_buoyLanternGeo',
+      '_sacredShaftGeo',
     ]) {
       if (this[k]) { this[k].dispose(); this[k] = null; }
     }
@@ -8539,6 +8628,7 @@ export class WorldMap {
     this._heroGloryActive = false;
     this._castleSparkPool = [];
     this._castleSparkEmitters = null;
+    this._sacredLightShafts = null;
     this._capturePool = [];
     this._captureCursor = 0;
     this._prewarmGroup = null;
@@ -8923,6 +9013,8 @@ export class WorldMap {
       uniforms: {
         uTime: { value: 0 },
         uColor: { value: new THREE.Color(0x4ade80) },
+        uAccentColor: { value: new THREE.Color(0xfde68a) },
+        uPulseSpeed: { value: 4.4 },
       },
       vertexShader: /* glsl */`
         varying vec2 vUv;
@@ -8934,6 +9026,8 @@ export class WorldMap {
       fragmentShader: /* glsl */`
         uniform float uTime;
         uniform vec3 uColor;
+        uniform vec3 uAccentColor;
+        uniform float uPulseSpeed;
         varying vec2 vUv;
         void main() {
           vec2 p = abs(vUv - 0.5) * 2.0;
@@ -8943,9 +9037,10 @@ export class WorldMap {
           float cornerGlow = frame * (0.45 + 0.55 * cornerMask);
           float innerGlow = smoothstep(0.55, 0.90, edge) * 0.24 * (1.0 - smoothstep(0.95, 1.0, edge));
           float fill = 0.08 * (1.0 - smoothstep(0.92, 1.0, edge));
-          float pulse = 0.84 + 0.16 * sin(uTime * 5.2);
+          float pulse = 0.82 + 0.18 * sin(uTime * uPulseSpeed);
+          float sweep = 0.5 + 0.5 * sin(atan(vUv.y - 0.5, vUv.x - 0.5) * 2.0 - uTime * (uPulseSpeed * 0.45));
           float alpha = clamp((cornerGlow * 0.95 + innerGlow + fill) * pulse, 0.0, 0.94);
-          vec3 col = mix(uColor, vec3(1.0, 0.98, 0.90), clamp(cornerGlow * 0.42, 0.0, 1.0));
+          vec3 col = mix(uColor, uAccentColor, clamp(cornerGlow * 0.48 + sweep * 0.26, 0.0, 1.0));
           gl_FragColor = vec4(col, alpha);
         }
       `,
@@ -8955,7 +9050,7 @@ export class WorldMap {
     this._hoverTileRing.visible = false;
     this.scene.add(this._hoverTileRing);
 
-    // Wave 12：预分配细腻地面外廓悬停光边（_tileHoverRim，随地形坡度贴合，零每帧分配，支持 setHoverTile(gx, gz)）
+    // Wave 12/24：预分配细腻地面外廓悬停光边（_tileHoverRim，随地形坡度贴合与意图平滑变色呼吸，零每帧分配，支持 setHoverTile(gx, gz)）
     const rimGeo = this._tileHoverRimGeo;
     const rimMat = new THREE.ShaderMaterial({
       transparent: true,
@@ -8967,6 +9062,8 @@ export class WorldMap {
       uniforms: {
         uTime: { value: 0 },
         uColor: { value: new THREE.Color(0x4ade80) },
+        uAccentColor: { value: new THREE.Color(0xfde68a) },
+        uPulseSpeed: { value: 4.4 },
       },
       vertexShader: /* glsl */`
         varying vec2 vUv;
@@ -8978,15 +9075,19 @@ export class WorldMap {
       fragmentShader: /* glsl */`
         uniform float uTime;
         uniform vec3 uColor;
+        uniform vec3 uAccentColor;
+        uniform float uPulseSpeed;
         varying vec2 vUv;
         void main() {
           vec2 p = abs(vUv - 0.5) * 2.0;
           float edge = max(p.x, p.y);
-          float rim = smoothstep(0.88, 0.94, edge) * (1.0 - smoothstep(0.97, 1.0, edge));
-          float pulse = 0.65 + 0.35 * sin(uTime * 4.4);
-          float alpha = rim * 0.48 * pulse;
+          float rim = smoothstep(0.87, 0.94, edge) * (1.0 - smoothstep(0.975, 1.0, edge));
+          float corner = smoothstep(0.50, 0.72, min(p.x, p.y));
+          float pulse = 0.66 + 0.34 * sin(uTime * uPulseSpeed);
+          float alpha = rim * (0.44 + 0.16 * corner) * pulse;
           if (alpha <= 0.01) discard;
-          gl_FragColor = vec4(mix(uColor, vec3(1.0, 0.98, 0.88), 0.35), alpha);
+          vec3 col = mix(uColor, uAccentColor, 0.35 + 0.25 * corner);
+          gl_FragColor = vec4(col, alpha);
         }
       `,
     });
@@ -9148,14 +9249,15 @@ export class WorldMap {
   }
   clearPathPreview() { this.hidePath(); }
 
-  /** Wave 12：设置精细地面悬停外廓光边（贴合地形坡度，零分配；传入无效格或未探索格自动隐藏） */
-  setHoverTile(gx, gz, colorHex = 0x4ade80) {
+  /** Wave 12/24：设置精细地面悬停外廓光边（按意图平滑双色渐变与呼吸脉冲：翠金行军/暖金交互/绯琥珀迎战，贴合地形坡度，零分配；水/山/迷雾格严格隐匿） */
+  setHoverTile(gx, gz, colorOrIntent = 0x4ade80) {
     if (!this._tileHoverRim) return;
     if (gx == null || gz == null || !this.inBounds(gx, gz) || this.type[gx][gz] === 'water' || this.type[gx][gz] === 'mountain' ||
         (this.explored && this.explored[gx] && !this.explored[gx][gz])) {
       this._tileHoverRim.visible = false;
       return;
     }
+    const wasHidden = !this._tileHoverRim.visible;
     const w = this.tileWorld(gx, gz);
     this._tileHoverRim.position.set(w.x, w.y + 0.11, w.z);
     if (this.vh && this.vh[gx] && this.vh[gx + 1]) {
@@ -9168,7 +9270,29 @@ export class WorldMap {
     } else {
       this._tileHoverRim.quaternion.identity();
     }
-    this._tileHoverRim.material.uniforms.uColor.value.setHex(colorHex);
+    let mainHex = 0x4ade80, accentHex = 0xfde68a, pulseSp = 4.4, intentName = 'walk';
+    if (colorOrIntent === 'combat' || colorOrIntent === 0xef4444 || colorOrIntent === 0xff5a4a) {
+      mainHex = 0xef4444; accentHex = 0xf59e0b; pulseSp = 7.2; intentName = 'combat';
+    } else if (colorOrIntent === 'interact' || colorOrIntent === 0xfde047 || colorOrIntent === 0xfbbf24) {
+      mainHex = (typeof colorOrIntent === 'number') ? colorOrIntent : 0xfde047;
+      accentHex = 0xfff7d6; pulseSp = 5.4; intentName = 'interact';
+    } else if (typeof colorOrIntent === 'number') {
+      mainHex = colorOrIntent; accentHex = 0xfde68a; pulseSp = 4.4; intentName = 'walk';
+    }
+    this._hoverTargetCol.setHex(mainHex);
+    this._hoverTargetAccent.setHex(accentHex);
+    this._hoverTargetPulse = pulseSp;
+    this._hoverIntent = intentName;
+    if (wasHidden) {
+      this._tileHoverRim.material.uniforms.uColor.value.copy(this._hoverTargetCol);
+      this._tileHoverRim.material.uniforms.uAccentColor.value.copy(this._hoverTargetAccent);
+      this._tileHoverRim.material.uniforms.uPulseSpeed.value = pulseSp;
+      if (this._hoverTileRing) {
+        this._hoverTileRing.material.uniforms.uColor.value.copy(this._hoverTargetCol);
+        this._hoverTileRing.material.uniforms.uAccentColor.value.copy(this._hoverTargetAccent);
+        this._hoverTileRing.material.uniforms.uPulseSpeed.value = pulseSp;
+      }
+    }
     this._tileHoverRim.visible = true;
   }
 
@@ -10106,6 +10230,7 @@ export class WorldMap {
           : 0x4ade80;
     this.hoverRing.material.color.setHex(reticleHex);
     if (this._hoverTileRing) {
+      const wasRingHidden = !this._hoverTileRing.visible;
       this._hoverTileRing.position.set(w.x, w.y + 0.13, w.z);
       if (this.vh && this.vh[x] && this.vh[x + 1]) {
         const hx0 = (this.vh[x][y] + this.vh[x][y + 1]) * 0.5;
@@ -10117,7 +10242,9 @@ export class WorldMap {
       } else {
         this._hoverTileRing.quaternion.identity();
       }
-      this._hoverTileRing.material.uniforms.uColor.value.setHex(reticleHex);
+      if (wasRingHidden) {
+        this._hoverTileRing.material.uniforms.uColor.value.setHex(reticleHex);
+      }
       this._hoverTileRing.visible = true;
     }
     this.setHoverTile(x, y, reticleHex);
@@ -10166,11 +10293,21 @@ export class WorldMap {
       this._hoverTileRing.visible = false;
       this._setHoveredObj(null);
     }
+    const hoverColLerp = Math.min(1, dt * 14);
     if (this._hoverTileRing && this._hoverTileRing.visible) {
-      this._hoverTileRing.material.uniforms.uTime.value = this.time;
+      const u = this._hoverTileRing.material.uniforms;
+      u.uTime.value = this.time;
+      u.uColor.value.lerp(this._hoverTargetCol, hoverColLerp);
+      u.uAccentColor.value.lerp(this._hoverTargetAccent, hoverColLerp);
+      u.uPulseSpeed.value = THREE.MathUtils.lerp(u.uPulseSpeed.value, this._hoverTargetPulse, hoverColLerp);
     }
     if (this._tileHoverRim && this._tileHoverRim.visible) {
-      this._tileHoverRim.material.uniforms.uTime.value = this.time;
+      const u = this._tileHoverRim.material.uniforms;
+      u.uTime.value = this.time;
+      u.uColor.value.lerp(this._hoverTargetCol, hoverColLerp);
+      u.uAccentColor.value.lerp(this._hoverTargetAccent, hoverColLerp);
+      u.uPulseSpeed.value = THREE.MathUtils.lerp(u.uPulseSpeed.value, this._hoverTargetPulse, hoverColLerp);
+      this._tileHoverRim.scale.setScalar(1.0 + Math.sin(this.time * u.uPulseSpeed.value) * 0.025);
     }
     if (this._destPinGroup && this._destPinGroup.visible) {
       const du = this._destPinGroup.userData;
@@ -10668,8 +10805,19 @@ export class WorldMap {
         sp.mat.opacity = clamp(Math.sin(p * Math.PI) * sparkGlow * twinkle * 0.92, 0, 0.95);
       }
     }
-    // 生态自适应环境微粒（随镜头当前生态区域与昼夜动态切换：翡翠山谷暖阳花粉/花瓣、东北黑龙巢穴上涌炽热余烬、黄昏/月夜林间萤火、高地飘雪）
+    // 生态自适应环境微粒与神圣圣柱共用的昼夜夜间权重（0=白昼，1=深夜）
     const nightAmt = (phDay < 0.22 || phDay > 0.80) ? 1 : (phDay < 0.30 ? (0.30 - phDay) / 0.08 : (phDay > 0.72 ? (phDay - 0.72) / 0.08 : 0));
+    // Wave 24：神圣地标斜射体积日光/月光圣柱更新（白昼暖金日光、入夜淡银蓝月光，未探索神龛严格 0 显露，零每帧分配）
+    if (this._sacredLightShafts && this._sacredLightShafts.length) {
+      for (let si = 0; si < this._sacredLightShafts.length; si++) {
+        const sh = this._sacredLightShafts[si];
+        const expl = this.showcaseMode || !this.explored || !!(this.explored[sh.tx]?.[sh.ty]);
+        sh.mesh.visible = expl;
+        if (!expl) continue;
+        sh.mat.uniforms.uTime.value = this.time;
+        sh.mat.uniforms.uNightAmt.value = nightAmt;
+      }
+    }
     if (this.weatherPoints) {
       const focus = (camera && camera.position)
         || (typeof window !== 'undefined' && window.__game?.getCamTarget?.())
