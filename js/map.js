@@ -1308,6 +1308,7 @@ export class WorldMap {
     this.buildVolcanicEmberVents();
     this.buildWoodlandLeaves();
     this.buildVolcanicMagmaUnderglow();
+    this.buildDragonMagmaFissures();
     this.buildHarborLanternReflections();
     // 夜间城堡暖金灯火点光源（新局与读档均生效，日间强度为 0 零消耗，入夜点亮城门与庭院）
     if (this.castlePos) {
@@ -2798,6 +2799,11 @@ export class WorldMap {
       this._bridgeCurrentGeo.rotateX(-Math.PI / 2);
       this._bridgeCurrentGeo.userData.shared = true;
     }
+    if (!this._magmaFissureGeo) {
+      this._magmaFissureGeo = new THREE.PlaneGeometry(1.76, 1.76);
+      this._magmaFissureGeo.rotateX(-Math.PI / 2);
+      this._magmaFissureGeo.userData.shared = true;
+    }
     if (this._prewarmGroup) {
       this.scene.remove(this._prewarmGroup);
       disposeObject3D(this._prewarmGroup);
@@ -2823,7 +2829,7 @@ export class WorldMap {
       this._seaStackRockGeo, this._seaStackCapGeo, this._seaStackFoamGeo,
       this._signpostStoneGeo, this._signpostWoodGeo, this._signpostLanternGeo,
       this._buoyWoodGeo, this._buoyBrassGeo, this._buoyLanternGeo,
-      this._sacredShaftGeo, this._bridgeCurrentGeo,
+      this._sacredShaftGeo, this._bridgeCurrentGeo, this._magmaFissureGeo,
       this._butterflyWingGeo, this._hawkBodyGeo, this._hawkWingGeo,
       this.stars?.geometry, this._roadLampPoolMesh?.geometry, this._roadLampHaloMesh?.geometry,
       ...(this._cloudShadows || []).map(cs => cs.mesh.geometry),
@@ -2969,9 +2975,13 @@ export class WorldMap {
         color: 0xfffbeb, transparent: true, opacity: 0,
         depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending,
       });
+      const sparkMat2 = new THREE.MeshBasicMaterial({
+        color: 0xfde047, transparent: true, opacity: 0,
+        depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending,
+      });
       const sparks = [];
       for (let si = 0; si < 8; si++) {
-        const sm = new THREE.Mesh(this._heroBurstSparkGeo, sparkMat);
+        const sm = new THREE.Mesh(this._heroBurstSparkGeo, si % 2 === 0 ? sparkMat : sparkMat2);
         sm.renderOrder = 15;
         grp.add(sm);
         sparks.push({
@@ -2989,7 +2999,8 @@ export class WorldMap {
       this._celebrationPool.push({
         grp, groundRing, groundMat, glowDisc, discMat,
         ascendRing1, ring1Mat, ascendRing2, ring2Mat,
-        beam, beamMat, sparkMat, sparks,
+        beam, beamMat, sparkMat, sparkMat2, sparks,
+        style: 'gold', beamMul: 1.0, spinMul: 1.0,
         life: 0, maxLife: 1.15,
       });
     }
@@ -3786,42 +3797,69 @@ export class WorldMap {
     return true;
   }
 
-  /** Wave 20：大地图升级/夺城/圣杯出土凯旋庆典爆发（100% 复用预热共享光环/光柱/晶屑池 -> fxGeoΔ=0, fxTexΔ=0，严守迷雾门控） */
-  spawnCelebrationBurst(gx, gy, color = 0xffd76b) {
+  /** Wave 20/26：大地图主题化庆典爆发（支持 'gold' 升级/圣杯、'arcane' 方尖碑/圣坛蓝金奥术、'victory' 夺城/凯旋皇蓝鎏金；100% 复用 2 槽预热池 -> geoΔ=0, texΔ=0，严守迷雾门控） */
+  spawnCelebrationBurst(gx, gy, color = null, style = 'gold') {
     if (!this.inBounds(gx, gy) || !this.scene) return false;
     const isWater = this.type?.[gx]?.[gy] === 'water';
     if (!this.showcaseMode && this.explored && !(this.explored[gx]?.[gy]) && !isWater) return false;
     if (!this._celebrationPool || !this._celebrationPool.length) this._initCelebrationPool();
+    // 兼容两种调用：spawnCelebrationBurst(x, y, 0xffd76b, 'gold') 或 spawnCelebrationBurst(x, y, 'arcane')
+    let rawColor = color;
+    let rawStyle = style;
+    if (typeof color === 'string') {
+      rawStyle = color;
+      rawColor = null;
+    }
+    const normStyle = (rawStyle === 'arcane' || rawStyle === 'victory' || rawStyle === 'gold') ? rawStyle : 'gold';
+    const THEMES = {
+      gold:    { ground: 0xffd76b, disc: 0xfbbf24, ring1: 0xfde047, ring2: 0xfffbeb, beam: 0xffd76b, sparkA: 0xfef08a, sparkB: 0xffffff, beamMul: 1.00, spinMul: 1.00 },
+      arcane:  { ground: 0x38bdf8, disc: 0x22d3ee, ring1: 0x67e8f9, ring2: 0xfde68a, beam: 0x38bdf8, sparkA: 0x7dd3fc, sparkB: 0xfde68a, beamMul: 1.08, spinMul: 1.32 },
+      victory: { ground: 0xf59e0b, disc: 0x3b82f6, ring1: 0xfde047, ring2: 0x93c5fd, beam: 0x60a5fa, sparkA: 0xfde047, sparkB: 0x60a5fa, beamMul: 1.24, spinMul: 1.15 },
+    };
+    const th = THEMES[normStyle];
+    const hasCustomColor = typeof rawColor === 'number' && Number.isFinite(rawColor);
+    const primaryCol = hasCustomColor ? rawColor : th.ground;
     const slot = this._celebrationPool[this._celebrationCursor++ % this._celebrationPool.length];
     const w = this.tileWorld(gx, gy);
     slot.grp.position.set(w.x, w.y + 0.12, w.z);
-    slot.groundMat.color.setHex(color);
-    slot.discMat.color.setHex(color);
-    slot.ring1Mat.color.setHex(color);
-    slot.beamMat.color.setHex(color);
-    slot.ring2Mat.color.setHex(color).lerp(_CLICK_CORE_WHITE, 0.48);
-    slot.sparkMat.color.setHex(color).lerp(_CLICK_CORE_WHITE, 0.56);
+    slot.groundMat.color.setHex(primaryCol);
+    slot.discMat.color.setHex(hasCustomColor && normStyle === 'gold' ? rawColor : th.disc);
+    slot.ring1Mat.color.setHex(hasCustomColor && normStyle === 'gold' ? rawColor : th.ring1);
+    slot.beamMat.color.setHex(hasCustomColor && normStyle === 'gold' ? rawColor : th.beam);
+    if (hasCustomColor && normStyle === 'gold') {
+      slot.ring2Mat.color.setHex(rawColor).lerp(_CLICK_CORE_WHITE, 0.48);
+      slot.sparkMat.color.setHex(rawColor).lerp(_CLICK_CORE_WHITE, 0.56);
+      if (slot.sparkMat2) slot.sparkMat2.color.setHex(rawColor).lerp(_CLICK_CORE_WHITE, 0.28);
+    } else {
+      slot.ring2Mat.color.setHex(th.ring2);
+      slot.sparkMat.color.setHex(th.sparkA);
+      if (slot.sparkMat2) slot.sparkMat2.color.setHex(th.sparkB);
+    }
+    slot.style = normStyle;
+    slot.beamMul = th.beamMul;
+    slot.spinMul = th.spinMul;
     slot.groundRing.scale.setScalar(0.55);
     slot.glowDisc.scale.setScalar(0.85);
     slot.ascendRing1.scale.setScalar(0.65);
     slot.ascendRing1.position.y = 0.08;
     slot.ascendRing2.scale.setScalar(0.48);
     slot.ascendRing2.position.y = 0.12;
-    slot.beam.scale.set(0.85, 0.45, 0.85);
+    slot.beam.scale.set(0.85, 0.45 * th.beamMul, 0.85);
     slot.groundMat.opacity = 0.94;
     slot.discMat.opacity = 0.72;
     slot.ring1Mat.opacity = 0.90;
     slot.ring2Mat.opacity = 0.0;
     slot.beamMat.opacity = 0.52;
     slot.sparkMat.opacity = 0.95;
+    if (slot.sparkMat2) slot.sparkMat2.opacity = 0.95;
     for (const sp of slot.sparks) {
       sp.mesh.position.set(Math.cos(sp.ang0) * 0.35, 0.18, Math.sin(sp.ang0) * 0.35);
       sp.mesh.scale.setScalar(1.0);
     }
-    slot.maxLife = 1.15;
+    slot.maxLife = normStyle === 'victory' ? 1.28 : 1.15;
     slot.life = slot.maxLife;
     slot.grp.visible = true;
-    this._lastCelebrationBurst = { x: gx, y: gy, color };
+    this._lastCelebrationBurst = { x: gx, y: gy, color: primaryCol, style: normStyle };
     return true;
   }
 
@@ -7527,6 +7565,212 @@ export class WorldMap {
     });
   }
 
+  /** Wave 26：龙域/灰烬火山干燥地面炽热熔岩裂隙贴花（100% 复用预热共享 _magmaFissureGeo，recvShadow=false, depthWrite=false，100% 注册进 _veg 避让水域/驿道/地标/城堡，严守 unreg=0, mis=0, waterMax=0 与黄昏/夜间辉光增强） */
+  buildDragonMagmaFissures() {
+    this._veg = this._veg || [];
+    this._magmaFissureMesh = null;
+    this._magmaFissureMat = null;
+    this._magmaFissureTiles = [];
+    const scDef = SCENARIOS[this.scenario] || SCENARIOS.classic;
+    const isAshen = scDef.biome === 'ashen';
+    const bx = this.bossPos ? this.bossPos.x : -999;
+    const by = this.bossPos ? this.bossPos.y : -999;
+    const card4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const isSafeDryTile = (x, y, allowShore = false) => {
+      if (!this.inBounds(x, y) || this.type?.[x]?.[y] !== 'grass') return false;
+      const k = key(x, y);
+      if (this.pathTiles?.has(k) || this.objects?.has(k)) return false;
+      if (this.startPos && Math.hypot(x - this.startPos.x, y - this.startPos.y) < 2.2) return false;
+      if (this.castlePos && Math.hypot(x - this.castlePos.x, y - this.castlePos.y) < 2.2) return false;
+      if (this.enemyCastlePos && Math.hypot(x - this.enemyCastlePos.x, y - this.enemyCastlePos.y) < 2.2) return false;
+      if (this.bossPos && Math.hypot(x - bx, y - by) < 0.95) return false;
+      let waterAdj = 0;
+      for (const [dx, dy] of card4) {
+        if (!this.inBounds(x + dx, y + dy) || this.type[x + dx][y + dy] === 'water') waterAdj++;
+      }
+      if (!allowShore && waterAdj > 0) return false;
+      if (allowShore && waterAdj > 2) return false;
+      return true;
+    };
+
+    const makeSpot = (x, y, scaleMin, scaleMax) => {
+      let wxOff = 0, wzOff = 0, waterAdj = 0;
+      for (const [dx, dy] of card4) {
+        if (!this.inBounds(x + dx, y + dy) || this.type[x + dx][y + dy] === 'water') {
+          wxOff -= dx * 0.30;
+          wzOff -= dy * 0.30;
+          waterAdj++;
+        }
+      }
+      const scMul = waterAdj > 0 ? 0.78 : 1.0;
+      return { x, y, wxOff, wzOff, scale: rand(scaleMin, scaleMax) * scMul, yaw: rand(0, Math.PI * 2) };
+    };
+
+    const spots = [];
+    // 1) 优先环绕黑龙巢穴焦土龙域 (1.0 <= dBoss <= 6.8) 布置 8..16 处分叉炽热地表熔岩裂隙（近岸陆格自动微向内陆收缩，零海面悬空）
+    if (this.bossPos) {
+      const domainCands = [];
+      for (let x = Math.max(2, bx - 7); x <= Math.min(MW - 3, bx + 7); x++) {
+        for (let y = Math.max(2, by - 7); y <= Math.min(MH - 3, by + 7); y++) {
+          const d = Math.hypot(x - bx, y - by);
+          if (d < 1.0 || d > 6.8) continue;
+          if (!isSafeDryTile(x, y, true)) continue;
+          let waterAdj = 0;
+          for (const [dx, dy] of card4) {
+            if (!this.inBounds(x + dx, y + dy) || this.type[x + dx][y + dy] === 'water') waterAdj++;
+          }
+          domainCands.push({ x, y, d, waterAdj, h: ((x * 37 + y * 73) % 100) / 100 });
+        }
+      }
+      // 内陆格优先于岛缘格，兼顾环绕巢穴的均衡分布
+      domainCands.sort((a, b) => (a.waterAdj - b.waterAdj) * 2.2 + (a.d - b.d) + (a.h - b.h) * 1.1);
+      for (const c of domainCands) {
+        if (spots.length >= 16) break;
+        if (spots.every(s => Math.hypot(s.x - c.x, s.y - c.y) >= 1.24)) {
+          spots.push(makeSpot(c.x, c.y, 0.84, 1.12));
+        }
+      }
+    }
+    // 2) 灰烬焦土剧本额外在干燥焦原散落至多 8 处熔岩地缝，凸显火山盆地张力
+    if (isAshen && spots.length < 24) {
+      for (let x = 3; x < MW - 3 && spots.length < 24; x++) {
+        for (let y = 3; y < MH - 3 && spots.length < 24; y++) {
+          if (((x * 19 + y * 43) % 11) !== 0) continue;
+          if (!isSafeDryTile(x, y, false)) continue;
+          if (spots.every(s => Math.hypot(s.x - x, s.y - y) >= 3.2)) {
+            spots.push(makeSpot(x, y, 0.80, 1.06));
+          }
+        }
+      }
+    }
+    if (!spots.length) return;
+    if (!this._magmaFissureGeo) this._prewarmSharedEffectGeos();
+    const nF = spots.length;
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      uniforms: {
+        uTime: { value: 0 },
+        uDuskGlow: { value: 0 },
+      },
+      vertexShader: /* glsl */`
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vSeed;
+        void main() {
+          vUv = uv;
+          #ifdef USE_INSTANCING
+            float instScale = length(instanceMatrix[0].xyz);
+            vAlive = step(0.001, instScale);
+            vec3 orig = instanceMatrix[3].xyz;
+            vSeed = fract(sin(dot(orig.xz, vec2(61.7, 113.3))) * 43758.5453);
+            gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          #else
+            vAlive = 1.0;
+            vSeed = 0.0;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          #endif
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uTime;
+        uniform float uDuskGlow;
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vSeed;
+
+        float segDist(vec2 p, vec2 a, vec2 b) {
+          vec2 pa = p - a, ba = b - a;
+          float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+          return length(pa - ba * h);
+        }
+
+        void main() {
+          if (vAlive < 0.5) discard;
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r = length(p);
+          if (r > 0.94) discard;
+          // 自然不对称火山断层裂谷（折线主裂隙 + 单侧偏心 Y 字分叉 + 细微末梢支纹，杜绝四向旋转对称）
+          vec2 w = p + vec2(
+            sin(p.y * 9.2 + vSeed * 6.283) * 0.052 + sin(p.y * 19.0 - vSeed * 11.0) * 0.018,
+            cos(p.x * 8.4 + vSeed * 9.420) * 0.064 + cos(p.x * 17.5 + vSeed * 5.0) * 0.022
+          );
+          float dSeg1 = segDist(w, vec2(-0.76, -0.14), vec2(-0.14, 0.08));
+          float dSeg2 = segDist(w, vec2(-0.14, 0.08), vec2(0.32, -0.06));
+          float dSeg3 = segDist(w, vec2(0.32, -0.06), vec2(0.76, 0.12));
+          float dMain = min(dSeg1, min(dSeg2, dSeg3));
+          float dFork = segDist(w, vec2(-0.12, 0.08), vec2(0.26, 0.52)) * 1.24;
+          float dHair = segDist(w, vec2(0.32, -0.06), vec2(0.56, -0.38)) * 1.55;
+          float dCrack = min(dMain, min(dFork, dHair));
+
+          float radialFade = 1.0 - smoothstep(0.52, 0.92, r);
+          float pulse = 0.80 + 0.20 * sin(uTime * 2.15 + vSeed * 6.283 + p.x * 3.4);
+          float duskBoost = mix(0.86, 1.38, uDuskGlow);
+
+          float core = exp(-pow(dCrack / 0.032, 2.0));
+          float ember = exp(-pow(dCrack / 0.102, 2.0));
+          float charLip = exp(-pow((dCrack - 0.050) / 0.040, 2.0)) * 0.62;
+
+          vec3 charCol = vec3(0.10, 0.045, 0.035);
+          vec3 crimson = vec3(0.92, 0.20, 0.05);
+          vec3 molten  = vec3(1.00, 0.68, 0.18);
+          float heat = clamp((core * 0.95 + ember * 0.52) * pulse * duskBoost, 0.0, 1.35);
+          vec3 glowCol = mix(crimson, molten, clamp(core * 0.92 + uDuskGlow * 0.22, 0.0, 1.0));
+          float glowMask = clamp(ember * 0.92, 0.0, 1.0);
+          vec3 col = mix(charCol, glowCol * (0.85 + 0.35 * duskBoost), clamp(glowMask * 1.15, 0.0, 1.0));
+          float alpha = clamp((charLip * (1.0 - core * 0.7) + heat * 0.78) * radialFade, 0.0, 0.92);
+          if (alpha <= 0.015) discard;
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+    const mesh = new THREE.InstancedMesh(this._magmaFissureGeo, mat, nF);
+    mesh.receiveShadow = false;
+    mesh.castShadow = false;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 3;
+    const dummy = new THREE.Object3D();
+    const up = new THREE.Vector3(0, 1, 0);
+    const nrm = new THREE.Vector3();
+    const qSlope = new THREE.Quaternion();
+    const qYaw = new THREE.Quaternion();
+    const fTileOf = new Int32Array(nF * 2);
+    spots.forEach((s, idx) => {
+      const w = this.tileWorld(s.x, s.y);
+      const px = w.x + (s.wxOff || 0), pz = w.z + (s.wzOff || 0);
+      const fx = clamp(px / TILE + MW / 2, 0.2, MW - 0.2);
+      const fz = clamp(pz / TILE + MH / 2, 0.2, MH - 0.2);
+      const step = 0.28;
+      const hL = this.sampleVh(fx - step, fz), hR = this.sampleVh(fx + step, fz);
+      const hU = this.sampleVh(fx, fz - step), hD = this.sampleVh(fx, fz + step);
+      const gy = Math.max(w.y, this.sampleVh(fx, fz));
+      nrm.set(hL - hR, step * 2 * TILE, hU - hD).normalize();
+      qSlope.setFromUnitVectors(up, nrm);
+      qYaw.setFromAxisAngle(up, s.yaw);
+      dummy.position.set(px, gy + 0.058, pz);
+      dummy.quaternion.copy(qSlope).multiply(qYaw);
+      dummy.scale.setScalar(s.scale);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(idx, dummy.matrix);
+      fTileOf[idx * 2] = s.x; fTileOf[idx * 2 + 1] = s.y;
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    this.scene.add(mesh);
+    this._magmaFissureMesh = mesh;
+    this._magmaFissureMat = mat;
+    this._magmaFissureTiles = spots;
+    this._veg.push({
+      meshes: [mesh],
+      tileOf: fTileOf,
+      base: [mesh.instanceMatrix.array.slice()],
+    });
+  }
+
   /** Wave 17：黄昏与静夜码头渔灯/海岸灯塔海面暖金倒影波光（复用预热共享 _waterReflGeo 与 makeSoftParticleTexture -> +0/+0 GPU，100% 注册进 _veg 归属临岸陆格，严守 waterMax = 0 与 reflLeak = 0） */
   buildHarborLanternReflections() {
     this._veg = this._veg || [];
@@ -8706,6 +8950,9 @@ export class WorldMap {
     this._magmaHaloMesh = null;
     this._magmaHaloMat = null;
     this._magmaHaloTiles = null;
+    this._magmaFissureMesh = null;
+    this._magmaFissureMat = null;
+    this._magmaFissureTiles = null;
     this._waterReflMesh = null;
     this._waterReflMat = null;
     this._waterReflTiles = null;
@@ -8762,7 +9009,7 @@ export class WorldMap {
       '_seaStackRockGeo', '_seaStackCapGeo', '_seaStackFoamGeo',
       '_signpostStoneGeo', '_signpostWoodGeo', '_signpostLanternGeo',
       '_buoyWoodGeo', '_buoyBrassGeo', '_buoyLanternGeo',
-      '_sacredShaftGeo', '_bridgeCurrentGeo',
+      '_sacredShaftGeo', '_bridgeCurrentGeo', '_magmaFissureGeo',
     ]) {
       if (this[k]) { this[k].dispose(); this[k] = null; }
     }
@@ -10589,6 +10836,10 @@ export class WorldMap {
       this._magmaHaloMat.uniforms.uTime.value = this.time;
       this._magmaHaloMat.uniforms.uDuskGlow.value = clamp(this._duskGlow ?? 0, 0, 1);
     }
+    if (this._magmaFissureMat?.uniforms?.uTime) {
+      this._magmaFissureMat.uniforms.uTime.value = this.time;
+      this._magmaFissureMat.uniforms.uDuskGlow.value = clamp(this._duskGlow ?? 0, 0, 1);
+    }
     if (this._waterReflMat?.uniforms?.uTime && this._waterReflMesh) {
       const dg = clamp(this._duskGlow ?? 0, 0, 1);
       this._waterReflMat.uniforms.uTime.value = this.time;
@@ -10885,13 +11136,16 @@ export class WorldMap {
         cb.ascendRing2.position.y = 0.12 + ease2 * 3.35;
         cb.ring2Mat.opacity = k2 > 0 ? (0.84 * Math.sin(k2 * Math.PI)) : 0;
         const beamEnv = Math.sin(Math.min(1, k * 1.15) * Math.PI);
-        cb.beam.scale.set(0.85 + ease * 0.48, 0.45 + ease * 0.85, 0.85 + ease * 0.48);
+        const bm = cb.beamMul || 1.0;
+        const sm = cb.spinMul || 1.0;
+        cb.beam.scale.set(0.85 + ease * 0.48, (0.45 + ease * 0.85) * bm, 0.85 + ease * 0.48);
         cb.beamMat.opacity = 0.56 * beamEnv * (1 - k * 0.35);
         cb.sparkMat.opacity = 0.95 * (1 - k * k);
+        if (cb.sparkMat2) cb.sparkMat2.opacity = cb.sparkMat.opacity;
         for (const sp of cb.sparks) {
-          const ang = sp.ang0 + k * sp.spin;
+          const ang = sp.ang0 + k * sp.spin * sm;
           const r = 0.32 + ease * sp.rad;
-          sp.mesh.position.set(Math.cos(ang) * r, 0.18 + ease * sp.rise, Math.sin(ang) * r);
+          sp.mesh.position.set(Math.cos(ang) * r, 0.18 + ease * sp.rise * bm, Math.sin(ang) * r);
           sp.mesh.rotation.y = ang * 1.6;
           sp.mesh.rotation.x = k * 5.0;
           sp.mesh.scale.setScalar(Math.max(0.15, 1.05 * (1 - k * 0.65)));
