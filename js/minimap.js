@@ -2088,10 +2088,18 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
       c.restore();
     }
   }
-  // 6c) Wave 20/25：全屏战略沙盘单源典藏手刻羊皮纸衬线疆域水印铭文（严格仅于 >=260px 绘制；支持 opts.discoveredRegions 区分正式发现疆域名 vs 单源「— ??? —」古墨印章，零重复叠字）
+  // 6c) Wave 20/25/28：全屏战略沙盘单源典藏手刻羊皮纸衬线疆域水印铭文（严格仅于 >=260px 绘制；支持 opts.discoveredRegions 区分正式发现疆域名 vs 单源「— ??? —」古墨印章，并随 opts.hoverTile 柔和点亮悬停已发现疆域的暖金羊皮纸光晕）
   const regionWatermarks = [];
   let discoveredRegionLabelCount = 0;
   let unknownRegionStampCount = 0;
+  let hoveredRegionId = null;
+  let hoverTargetRegionId = null;
+  if (Math.min(W, H) >= 260 && opts.hoverTile && opts.hoverTile.x != null && opts.hoverTile.y != null) {
+    const hrx = Math.round(opts.hoverTile.x), hry = Math.round(opts.hoverTile.y);
+    if (hrx >= 0 && hry >= 0 && hrx < MAP.W && hry < MAP.H && isLand(hrx, hry) && tileExpl(hrx, hry)) {
+      hoverTargetRegionId = regIds[hrx * MAP.H + hry] || null;
+    }
+  }
   const handlesRegionLabels = Math.min(W, H) >= 260 && opts.showRegionLabels !== false;
   if (handlesRegionLabels && regClusters.size) {
     const isAshenBiome = scDef.biome === 'ashen';
@@ -2196,25 +2204,65 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
 
       const lx = Math.round(best.x * 2) * 0.5;
       const ly = Math.round(best.y * 2) * 0.5;
-      // 典藏手刻凹印微衬底 + 低对比古典羊皮纸墨文（未发现区域用更淡雅的「— ??? —」单源古墨印章）
+      const isHovered = !!(isDiscovered && hoverTargetRegionId && cl.id === hoverTargetRegionId);
+      // 典藏手刻凹印微衬底 + 低对比古典羊皮纸墨文（悬停已发现疆域柔和浮现暖金羊皮纸光晕；未发现区域保持雅致淡墨「— ??? —」印章）
       if (isDiscovered) {
         discoveredRegionLabelCount++;
-        c.fillStyle = isAshenBiome ? 'rgba(8, 6, 5, 0.68)' : 'rgba(255, 245, 214, 0.42)';
-        c.fillText(displayText, lx + 0.75, ly + 0.9);
-        c.fillStyle = isAshenBiome ? 'rgba(242, 212, 152, 0.56)' : 'rgba(38, 24, 12, 0.58)';
-        c.fillText(displayText, lx, ly);
-        // 铭文下方极细古典海图装饰短线与微型菱点
-        const ruleW = Math.min(halfW * 0.68, 26);
-        const ryLine = ly + fontSize * 0.64;
-        c.strokeStyle = isAshenBiome ? 'rgba(242, 212, 152, 0.34)' : 'rgba(48, 30, 15, 0.32)';
-        c.lineWidth = 0.75;
-        c.beginPath();
-        c.moveTo(lx - ruleW, ryLine); c.lineTo(lx - 2.6, ryLine);
-        c.moveTo(lx + 2.6, ryLine); c.lineTo(lx + ruleW, ryLine);
-        c.stroke();
-        c.fillStyle = isAshenBiome ? 'rgba(242, 212, 152, 0.46)' : 'rgba(48, 30, 15, 0.44)';
-        drawDiamond(c, lx, ryLine, 1.5);
-        c.fill();
+        if (isHovered) {
+          hoveredRegionId = cl.id;
+          // Wave 28：悬停已发现疆域的暖金羊皮纸椭圆柔晕托底
+          c.save();
+          const haloRx = Math.max(halfW + 18, 36);
+          const haloRy = Math.max(fontSize * 1.35, 16);
+          c.translate(lx, ly + 1.5);
+          c.scale(1, haloRy / haloRx);
+          const hg = c.createRadialGradient(0, 0, haloRx * 0.12, 0, 0, haloRx);
+          hg.addColorStop(0, isAshenBiome ? 'rgba(253, 224, 130, 0.32)' : 'rgba(254, 243, 186, 0.54)');
+          hg.addColorStop(0.55, isAshenBiome ? 'rgba(243, 203, 104, 0.14)' : 'rgba(246, 220, 148, 0.24)');
+          hg.addColorStop(1, 'rgba(243, 203, 104, 0)');
+          c.fillStyle = hg;
+          c.beginPath();
+          c.arc(0, 0, haloRx, 0, Math.PI * 2);
+          c.fill();
+          c.restore();
+
+          c.fillStyle = isAshenBiome ? 'rgba(10, 8, 5, 0.84)' : 'rgba(255, 250, 224, 0.78)';
+          c.fillText(displayText, lx + 0.85, ly + 1.0);
+          c.fillStyle = isAshenBiome ? '#fde68a' : '#2a1808';
+          c.fillText(displayText, lx, ly);
+          // 鎏金点亮装饰短线与发光金菱花
+          const ruleW = Math.min(halfW * 0.82, 34);
+          const ryLine = ly + fontSize * 0.66;
+          c.strokeStyle = isAshenBiome ? 'rgba(253, 224, 71, 0.76)' : 'rgba(180, 126, 28, 0.74)';
+          c.lineWidth = 1.05;
+          c.beginPath();
+          c.moveTo(lx - ruleW, ryLine); c.lineTo(lx - 3.2, ryLine);
+          c.moveTo(lx + 3.2, ryLine); c.lineTo(lx + ruleW, ryLine);
+          c.stroke();
+          c.fillStyle = '#fde047';
+          drawDiamond(c, lx, ryLine, 2.1);
+          c.fill();
+          c.strokeStyle = 'rgba(42, 24, 8, 0.65)';
+          c.lineWidth = 0.65;
+          c.stroke();
+        } else {
+          c.fillStyle = isAshenBiome ? 'rgba(8, 6, 5, 0.68)' : 'rgba(255, 245, 214, 0.42)';
+          c.fillText(displayText, lx + 0.75, ly + 0.9);
+          c.fillStyle = isAshenBiome ? 'rgba(242, 212, 152, 0.56)' : 'rgba(38, 24, 12, 0.58)';
+          c.fillText(displayText, lx, ly);
+          // 铭文下方极细古典海图装饰短线与微型菱点
+          const ruleW = Math.min(halfW * 0.68, 26);
+          const ryLine = ly + fontSize * 0.64;
+          c.strokeStyle = isAshenBiome ? 'rgba(242, 212, 152, 0.34)' : 'rgba(48, 30, 15, 0.32)';
+          c.lineWidth = 0.75;
+          c.beginPath();
+          c.moveTo(lx - ruleW, ryLine); c.lineTo(lx - 2.6, ryLine);
+          c.moveTo(lx + 2.6, ryLine); c.lineTo(lx + ruleW, ryLine);
+          c.stroke();
+          c.fillStyle = isAshenBiome ? 'rgba(242, 212, 152, 0.46)' : 'rgba(48, 30, 15, 0.44)';
+          drawDiamond(c, lx, ryLine, 1.5);
+          c.fill();
+        }
       } else {
         unknownRegionStampCount++;
         c.fillStyle = isAshenBiome ? 'rgba(8, 6, 5, 0.52)' : 'rgba(255, 245, 214, 0.30)';
@@ -2223,7 +2271,7 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         c.fillText(displayText, lx, ly);
       }
 
-      regionWatermarks.push({ id: cl.id, name: cl.name, text: displayText, discovered: isDiscovered, x: lx, y: ly, halfW });
+      regionWatermarks.push({ id: cl.id, name: cl.name, text: displayText, discovered: isDiscovered, hovered: isHovered, x: lx, y: ly, halfW });
     }
     c.restore();
   }
@@ -2407,5 +2455,5 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     scaleBarDrawn = true;
   }
   c.restore();
-  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, scaleBarDrawn, degreeTicksDrawn, cornerFlourishesDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, territoryCount, mineCount, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, rhumbLinesDrawn, waveHatchesCount, scaleBarDrawn, degreeTicksDrawn, cornerFlourishesDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
