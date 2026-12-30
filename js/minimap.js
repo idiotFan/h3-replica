@@ -2897,8 +2897,9 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   c.strokeStyle = 'rgba(243, 203, 104, 0.52)';
   c.lineWidth = 1.25;
   c.strokeRect(2.5, 2.5, W - 5, H - 5);
-  // Wave 23：全屏战略沙盘 (>=260px) 内沿黄铜/墨黑交替古典经纬刻度边框轨道
+  // Wave 23/36：全屏战略沙盘 (>=260px) 内沿黄铜/墨黑交替古典经纬刻度边框轨道与鎏金内发丝线框
   let degreeTicksDrawn = false;
+  let gildedInnerFrameDrawn = false;
   const cLen = Math.max(12, Math.min(20, W * 0.045));
   if (Math.min(W, H) >= 260) {
     const bandIn = 3.2, bandThick = 3.8;
@@ -2936,10 +2937,31 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
     }
     c.stroke();
     c.restore();
-    c.strokeStyle = 'rgba(246, 220, 152, 0.28)';
-    c.lineWidth = 0.75;
-    c.strokeRect(bandIn + bandThick, bandIn + bandThick, W - (bandIn + bandThick) * 2, H - (bandIn + bandThick) * 2);
+    // Wave 36：展开态 (>=260px) 典藏羊皮纸双重鎏金内发丝线框 + 四边中轴微雕黄铜菱扣（紧凑 168px 严格不触碰）
+    const innerEdge = bandIn + bandThick;
+    c.strokeStyle = 'rgba(243, 203, 104, 0.46)';
+    c.lineWidth = 0.85;
+    c.strokeRect(innerEdge, innerEdge, W - innerEdge * 2, H - innerEdge * 2);
+    c.strokeStyle = 'rgba(255, 243, 204, 0.24)';
+    c.lineWidth = 0.55;
+    c.strokeRect(innerEdge + 2.2, innerEdge + 2.2, W - (innerEdge + 2.2) * 2, H - (innerEdge + 2.2) * 2);
+    c.save();
+    c.fillStyle = 'rgba(243, 203, 104, 0.68)';
+    c.strokeStyle = 'rgba(18, 12, 6, 0.72)';
+    c.lineWidth = 0.55;
+    const midEdgePts = [
+      [W * 0.5, innerEdge + 1.1],
+      [W * 0.5, H - innerEdge - 1.1],
+      [innerEdge + 1.1, H * 0.5],
+      [W - innerEdge - 1.1, H * 0.5],
+    ];
+    for (const [mx, my] of midEdgePts) {
+      drawDiamond(c, mx, my, 2.1);
+      c.fill(); c.stroke();
+    }
+    c.restore();
     degreeTicksDrawn = true;
+    gildedInnerFrameDrawn = true;
   } else {
     c.strokeStyle = 'rgba(246, 220, 152, 0.24)';
     c.lineWidth = 0.75;
@@ -3092,11 +3114,13 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   }
   // 7b) Wave 21/24：全屏战略沙盘左下角典藏羊皮纸制图比例尺（10 LEAGUES / 十里王道，安全避让左下卷草角花、右下罗盘与西南城堡）
   let scaleBarDrawn = false;
+  let scaleBarRect = null;
   if (Math.min(W, H) >= 260) {
     const sbW = Math.round(Math.max(60, Math.min(84, s * 5.8)));
     const sbPadX = 25;
     const sbY = H - 17.5;
     const pillX = sbPadX - 4, pillY = sbY - 17, pillW = sbW + 8, pillH = 23;
+    scaleBarRect = { x: pillX, y: pillY, w: pillW, h: pillH };
     c.save();
     drawRoundedRectPath(c, pillX, pillY, pillW, pillH, 3.5);
     c.fillStyle = 'rgba(10, 14, 24, 0.54)';
@@ -3193,6 +3217,13 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
   const hoveredTelemetry = (opts.hoverTile && opts.hoverTile.x != null && opts.hoverTile.y != null)
     ? getTileTelemetry(world, opts.hoverTile.x, opts.hoverTile.y, { revealAll: !!opts.revealAll })
     : null;
+  const atlasLayoutBoxes = Math.min(W, H) >= 260 ? {
+    titleCartouche: atlasTitleCartoucheRect,
+    scaleBar: scaleBarRect,
+    compassRose: { x: Math.round(rcx - rOut * 1.4), y: Math.round(rcy - rOut * 1.4 - 9), w: Math.round(rOut * 2.8), h: Math.round(rOut * 2.8 + 9) },
+    oceanGalleons: atlasOceanVignettes.map(v => ({ x: v.x - 16, y: v.y - 14, w: 32, h: 28 })),
+    frontierCrossings: atlasFrontierCrossings.map(fc => ({ x: fc.x - 4, y: fc.y - 4, w: 8, h: 8 })),
+  } : null;
   c.restore();
-  return { width: W, height: H, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
+  return { width: W, height: H, territoryCount, mineCount, atlasMineOwnershipRings, hoveredTelemetry, bossCrownCount, obVisited, obUnvisited, relicPipCount, activeHeroDrawn, secondaryHeroCount, portalLinkArcsDrawn, routeFlagDrawn, dayWaypointCount: dayWaypoints.length, dayWaypoints, hoverReticleDrawn, meridianGuidesDrawn, bookmarkPinCount, hoveredRegionId, frontierEdges, frontierRuns, atlasFrontierCrossingsDrawn, atlasFrontierCrossings, rhumbLinesDrawn, waveHatchesCount, atlasOceanVignettesDrawn, atlasOceanVignettes, atlasTitleCartoucheDrawn, atlasTitleCartoucheText, atlasTitleCartoucheRect, scaleBarDrawn, degreeTicksDrawn, gildedInnerFrameDrawn, atlasLayoutBoxes, cornerFlourishesDrawn, compassRose8PtDrawn, parchmentVignetteDrawn, fogFrontierEdges, coastDropHaloDrawn, coastHaloEdges, viewfinderBracketsDrawn, handlesRegionLabels, suppressLegacyRegionLabels: handlesRegionLabels || !!opts.suppressLegacyRegionLabels, discoveredRegionLabelCount, unknownRegionStampCount, regionWatermarks: regionWatermarks.map(r => ({ id: r.id, name: r.name, text: r.text, discovered: r.discovered, hovered: !!r.hovered, x: r.x, y: r.y })), regionWatermarkCount: regionWatermarks.length, coastEdges: coastEdges.length };
 }
