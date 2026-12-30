@@ -1382,6 +1382,9 @@ export class WorldMap {
     this._seaStackRimMats = null;
     this._seaStackReflMat = null;
     this._horizonSilhouetteSync = null;
+    this._lighthouseWaterMesh = null;
+    this._lighthouseWaterMat = null;
+    this._lighthouseWaterSync = null;
     this._causewayTileSet = null;    // Wave 37：临水石拱堤道/石桥地块 O(1) 查询集合
     this._causewayDeckH = null;      // Wave 48：水浸临海石拱桥干燥石板桥面标高映射 (key -> y)
     this._lastGroundOnBridge = false;
@@ -1700,6 +1703,7 @@ export class WorldMap {
     this.buildSettlementPlazaHearths();
     this.buildSnowfieldGlints();
     this.buildWoodlandFireflies();
+    this.buildLighthouseWaterShimmers();
     // 夜间城堡暖金灯火点光源（新局与读档均生效，日间强度为 0 零消耗，入夜点亮城门与庭院）
     if (this.castlePos) {
       const cwL = this.tileWorld(this.castlePos.x, this.castlePos.y);
@@ -2224,6 +2228,20 @@ export class WorldMap {
         this._forestFireflySync.active = showFf;
         this._forestFireflySync.opacity = +ffOp.toFixed(3);
         this._forestFireflySync.phase = nightWarmK > 0.6 ? 'night' : (showFf ? 'dusk' : 'noon');
+      }
+    }
+    // Wave 61：同步海岸星辰灯塔离岸海面扫射金光水影（正午严守隐藏零过绘，黄昏暖琥珀 -> 午夜璀璨金辉随灯塔 0.78 rad/s 旋转呼吸，100% _veg +0/+0 GPU）
+    if (this._lighthouseWaterMat?.uniforms?.uOpacity && this._lighthouseWaterMesh) {
+      const showLhW = duskGlow > 0.04;
+      const lhOp = showLhW ? clamp(duskGlow * (0.58 + nightWarmK * 0.30), 0, 0.90) : 0;
+      this._lighthouseWaterMesh.visible = showLhW;
+      this._lighthouseWaterMat.uniforms.uOpacity.value = lhOp;
+      this._lighthouseWaterMat.uniforms.uNightMix.value = nightWarmK;
+      if (this._lighthouseWaterSync) {
+        this._lighthouseWaterSync.active = showLhW;
+        this._lighthouseWaterSync.opacity = +lhOp.toFixed(3);
+        this._lighthouseWaterSync.phase = nightWarmK > 0.6 ? 'night' : (showLhW ? 'dusk' : 'noon');
+        this._lighthouseWaterSync.sweepAngle = +((this.time * 0.78) % (Math.PI * 2)).toFixed(3);
       }
     }
     // Wave 31：同步远海天际轻帆船 V 形白沫尾迹昼夜色温与黄昏/夜航船艉暖琥珀灯晕（白昼尾灯柔隐，入暮与静夜远海微光熠熠）
@@ -11692,6 +11710,139 @@ export class WorldMap {
     });
   }
 
+  /** Wave 61：海岸星辰灯塔黄昏/午夜离岸海面金光水影扫射微澜（100% 复用预热 _sparkleDiscGeo -> +0/+0 GPU，100% 注册进 _veg 归属干燥灯塔陆格严守 waterMax=0 与零透雾，正午严格隐匿） */
+  buildLighthouseWaterShimmers() {
+    this._veg = this._veg || [];
+    this._lighthouseWaterMesh = null;
+    this._lighthouseWaterMat = null;
+    this._lighthouseWaterSync = { count: 0, active: false, opacity: 0, phase: 'noon', sweepAngle: 0 };
+    if (!this.objects) return;
+    const dirs8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+    const spots = [];
+    for (const o of this.objects.values()) {
+      if (o.kind !== 'landmark' || o.data?.landmark !== 'lighthouse') continue;
+      if (!this.inBounds(o.x, o.y) || this.type?.[o.x]?.[o.y] === 'water') continue;
+      let seaDx = 0, seaDz = 0, found = false;
+      for (const [dx, dy] of dirs8) {
+        if (this.inBounds(o.x + dx, o.y + dy) && this.type?.[o.x + dx]?.[o.y + dy] === 'water') {
+          seaDx += dx; seaDz += dy; found = true;
+        }
+      }
+      if (!found) {
+        // 次选半径 2 格内最近海岸水面方向
+        for (let r = 2; r <= 3 && !found; r++) {
+          for (const [dx, dy] of dirs8) {
+            if (this.inBounds(o.x + dx * r, o.y + dy * r) && this.type?.[o.x + dx * r]?.[o.y + dy * r] === 'water') {
+              seaDx = dx; seaDz = dy; found = true; break;
+            }
+          }
+        }
+      }
+      if (!found) continue;
+      const len = Math.hypot(seaDx, seaDz) || 1;
+      const ux = seaDx / len, uz = seaDz / len;
+      const w = this.tileWorld(o.x, o.y);
+      spots.push({
+        tx: o.x, ty: o.y,
+        wx: w.x + ux * 2.55,
+        wz: w.z + uz * 2.55,
+        rotY: Math.atan2(ux, uz),
+      });
+    }
+    if (!spots.length) return;
+    if (!this._sparkleDiscGeo) this._prewarmSharedEffectGeos();
+    const nL = spots.length;
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      uniforms: {
+        uTime: { value: this.time || 0 },
+        uOpacity: { value: 0 },
+        uNightMix: { value: 0 },
+      },
+      vertexShader: /* glsl */`
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vPhase;
+        void main() {
+          vUv = uv;
+          #ifdef USE_INSTANCING
+            float sc = length(instanceMatrix[0].xyz);
+            vAlive = step(0.001, sc);
+            vec3 wc = instanceMatrix[3].xyz;
+            vPhase = fract(sin(dot(wc.xz, vec2(47.3, 89.1))) * 43758.5453) * 6.28318;
+            gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          #else
+            vAlive = 1.0;
+            vPhase = 0.0;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          #endif
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uTime;
+        uniform float uOpacity;
+        uniform float uNightMix;
+        varying vec2 vUv;
+        varying float vAlive;
+        varying float vPhase;
+        void main() {
+          if (vAlive < 0.5 || uOpacity <= 0.005) discard;
+          vec2 p = (vUv - 0.5) * 2.0;
+          float r2 = dot(p, p);
+          if (r2 >= 1.0) discard;
+          float edge = smoothstep(1.0, 0.14, r2);
+          float sweepAng = uTime * 0.78 + vPhase;
+          float ang = atan(p.y, p.x);
+          float beam = pow(max(0.0, cos(ang - sweepAng)), 3.0) * 0.72 + pow(max(0.0, cos(ang - sweepAng + 3.14159)), 3.0) * 0.36;
+          float core = exp(-r2 * 2.6) * 0.65;
+          float wave = 0.66 + 0.34 * sin(p.y * 22.0 - uTime * 2.8 + sin(p.x * 7.0) * 0.9);
+          float sparkle = 0.80 + 0.20 * sin(p.x * 16.0 + uTime * 3.4);
+          float alpha = clamp((core + beam * exp(-r2 * 1.15)) * wave * sparkle * edge * uOpacity, 0.0, 0.76);
+          if (alpha <= 0.008) discard;
+          vec3 duskGold = vec3(1.00, 0.76, 0.32);
+          vec3 nightIvory = vec3(1.00, 0.90, 0.58);
+          vec3 col = mix(duskGold, nightIvory, clamp(uNightMix * 0.55 + beam * 0.45, 0.0, 1.0));
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+    const mesh = new THREE.InstancedMesh(this._sparkleDiscGeo, mat, nL);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 3;
+    mesh.visible = false; // 正午严守隐藏零过绘，黄昏与午夜随灯塔旋转轻盈流光
+    const dummy = new THREE.Object3D();
+    const lTileOf = new Int32Array(nL * 2);
+    const WATER_Y = -0.52;
+    spots.forEach((s, idx) => {
+      dummy.position.set(s.wx, WATER_Y + 0.048, s.wz);
+      dummy.rotation.set(0, s.rotY, 0);
+      dummy.scale.setScalar(4.4);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(idx, dummy.matrix);
+      lTileOf[idx * 2] = s.x ?? s.tx;
+      lTileOf[idx * 2 + 1] = s.y ?? s.ty;
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    this.scene.add(mesh);
+    this._lighthouseWaterMesh = mesh;
+    this._lighthouseWaterMat = mat;
+    this._lighthouseWaterSync.count = nL;
+    this._veg.push({
+      meshes: [mesh],
+      tileOf: lTileOf,
+      base: [mesh.instanceMatrix.array.slice()],
+    });
+  }
+
   /** Wave 45：原地翻转冒险圣坛/奇观地光晕状态（未访暖金呼吸 -> 访后柔和青黛静息，零 GPU 分配） */
   _syncShrineAuraState(obj) {
     if (!obj || !this._shrineAuraMesh || !this._shrineAuraIdx) return false;
@@ -13245,6 +13396,9 @@ export class WorldMap {
     this._seaStackRimMats = null;
     this._seaStackReflMat = null;
     this._horizonSilhouetteSync = null;
+    this._lighthouseWaterMesh = null;
+    this._lighthouseWaterMat = null;
+    this._lighthouseWaterSync = null;
     this._horizonSeaStacks = null;
     this._seaStackFoamMat = null;
     this._seaStackMistMat = null;
@@ -15421,6 +15575,12 @@ export class WorldMap {
     }
     if (this._seaStackReflMat?.uniforms?.uTime && this._seaStackReflMat.uniforms.uOpacity.value > 0.005) {
       this._seaStackReflMat.uniforms.uTime.value = this.time;
+    }
+    if (this._lighthouseWaterMat?.uniforms?.uTime && this._lighthouseWaterMesh?.visible) {
+      this._lighthouseWaterMat.uniforms.uTime.value = this.time;
+      if (this._lighthouseWaterSync) {
+        this._lighthouseWaterSync.sweepAngle = +((this.time * 0.78) % (Math.PI * 2)).toFixed(3);
+      }
     }
     if (this._heroTrailBoost > 0) {
       this._heroTrailBoost = Math.max(0, this._heroTrailBoost - dt);
