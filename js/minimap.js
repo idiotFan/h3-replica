@@ -5012,12 +5012,12 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
             ? fp.routeWalk
             : (wp.day === 2 ? (atlasCbModeActive ? '#56B4E9' : '#fbbf24') : (atlasCbModeActive ? '#CC79A7' : '#fb923c'));
           const wpTxt = (atlasCbModeActive && wp.day >= 3) ? '#fffbeb' : '#1c1408';
-          c.fillStyle = 'rgba(14, 10, 6, 0.88)';
-          c.beginPath(); c.arc(wp.x, wp.y, wpR + 1.4, 0, Math.PI * 2); c.fill();
+          c.fillStyle = 'rgba(10, 8, 5, 0.94)';
+          c.beginPath(); c.arc(wp.x, wp.y, wpR + 1.6, 0, Math.PI * 2); c.fill();
           c.fillStyle = wpFill;
           c.beginPath(); c.arc(wp.x, wp.y, wpR, 0, Math.PI * 2); c.fill();
           c.strokeStyle = '#fffbeb';
-          c.lineWidth = 0.95;
+          c.lineWidth = 1.0;
           c.stroke();
           c.fillStyle = wpTxt;
           c.font = `bold ${Math.round(Math.max(7.5, wpR * 1.35))}px Georgia, serif`;
@@ -5026,11 +5026,13 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
           c.fillText(String(wp.day), wp.x, wp.y + 0.4);
         }
       }
-      // 终点迷你战旗标与 Wave 49 展开态 (>=260px) px05 鎏金终点星芒罗盘环（紧凑 168×168 严守原貌不触碰）
+      // 终点迷你战旗标与 Wave 49/80 展开态 (>=260px) px05 鎏金终点星芒罗盘环（仅当真实终点格已探索时绘制，严守未探索路径端点零透雾）
+      const destTile = rawTrail[rawTrail.length - 1];
+      const destExplored = !exp || !!opts.revealAll || !!(destTile && exp[destTile.x] && exp[destTile.x][destTile.y]);
       const ep = tPts[tPts.length - 1];
       const fH = Math.max(8, s * 1.15);
       const fW = Math.max(6, s * 0.85);
-      if (Math.min(W, H) >= 260) {
+      if (destExplored && Math.min(W, H) >= 260) {
         const epx = px05(ep.x), epy = px05(ep.y);
         const rStar = Math.max(6.2, s * 0.64);
         const isMultiDay = atlasPathDays >= 2;
@@ -5091,7 +5093,7 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         c.stroke();
         c.restore();
         atlasPathDestStarDrawn = true;
-      } else {
+      } else if (destExplored) {
         c.strokeStyle = 'rgba(12, 10, 8, 0.82)';
         c.lineWidth = 2.2;
         c.beginPath(); c.arc(ep.x, ep.y, Math.max(3.2, s * 0.42), 0, Math.PI * 2); c.stroke();
@@ -5101,26 +5103,28 @@ export function renderStrategicAtlas(canvas, world, opts = {}) {
         c.fillStyle = '#fffbeb';
         c.beginPath(); c.arc(ep.x, ep.y, 1.5, 0, Math.PI * 2); c.fill();
       }
-      c.strokeStyle = 'rgba(16, 12, 8, 0.85)';
-      c.lineWidth = 2.2;
-      c.beginPath(); c.moveTo(ep.x, ep.y); c.lineTo(ep.x, ep.y - fH); c.stroke();
-      c.strokeStyle = '#fff3c4';
-      c.lineWidth = 1.15;
-      c.beginPath(); c.moveTo(ep.x, ep.y); c.lineTo(ep.x, ep.y - fH); c.stroke();
-      c.fillStyle = flagCol;
-      c.beginPath();
-      c.moveTo(ep.x, ep.y - fH);
-      c.lineTo(ep.x + fW, ep.y - fH * 0.72);
-      c.lineTo(ep.x + fW * 0.70, ep.y - fH * 0.56);
-      c.lineTo(ep.x + fW, ep.y - fH * 0.40);
-      c.lineTo(ep.x, ep.y - fH * 0.36);
-      c.closePath();
-      c.fill();
-      c.strokeStyle = 'rgba(16, 12, 8, 0.75)';
-      c.lineWidth = 0.75;
-      c.stroke();
+      if (destExplored) {
+        c.strokeStyle = 'rgba(16, 12, 8, 0.85)';
+        c.lineWidth = 2.2;
+        c.beginPath(); c.moveTo(ep.x, ep.y); c.lineTo(ep.x, ep.y - fH); c.stroke();
+        c.strokeStyle = '#fff3c4';
+        c.lineWidth = 1.15;
+        c.beginPath(); c.moveTo(ep.x, ep.y); c.lineTo(ep.x, ep.y - fH); c.stroke();
+        c.fillStyle = flagCol;
+        c.beginPath();
+        c.moveTo(ep.x, ep.y - fH);
+        c.lineTo(ep.x + fW, ep.y - fH * 0.72);
+        c.lineTo(ep.x + fW * 0.70, ep.y - fH * 0.56);
+        c.lineTo(ep.x + fW, ep.y - fH * 0.40);
+        c.lineTo(ep.x, ep.y - fH * 0.36);
+        c.closePath();
+        c.fill();
+        c.strokeStyle = 'rgba(16, 12, 8, 0.75)';
+        c.lineWidth = 0.75;
+        c.stroke();
+        routeFlagDrawn = true;
+      }
       c.restore();
-      routeFlagDrawn = true;
     }
   }
   // 6b) Wave 18/27/41：可选全屏战略沙盘交互悬停黄铜十字准星 + 展开态 (>=260px) 古金经纬十字引导虚线 + 无路径时的英雄至悬停格虚点古墨视线细线（严格遵守迷雾规则）
