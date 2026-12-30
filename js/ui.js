@@ -2356,6 +2356,7 @@ export class UI {
   }
   closeModal() {
     this.hideTooltip();
+    this.stopConfetti();
     const wasOpen = !this.els.modal.classList.contains('hidden');
     if (wasOpen) {
       this._lastModalCloseAt = performance.now();
@@ -4414,7 +4415,7 @@ export class UI {
           const conn = idx < 2
             ? `<div class="camp-step-line ${cleared ? 'is-lit' : ''}" aria-hidden="true"><span>→</span></div>`
             : '';
-          return `<button type="button" role="tab" aria-selected="${isCurrent ? 'true' : 'false'}" class="camp-step-node ${stateCls}" data-camp-step="${c.chapter}" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}" ${unlocked ? '' : 'disabled'}>
+          return `<button type="button" role="tab" aria-selected="${isCurrent ? 'true' : 'false'}" class="camp-step-node ${stateCls}" data-camp-step="${c.chapter}" aria-label="${stepLabels[idx]} — ${statusSub}" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}" ${unlocked ? '' : 'disabled'}>
             <span class="camp-step-orb">${cleared ? '✔' : romanMap[idx]}</span>
             <span class="camp-step-txt"><b>${stepLabels[idx]}</b><small>${statusSub}</small></span>
           </button>${conn}`;
@@ -4468,7 +4469,7 @@ export class UI {
             <div class="camp-reward-note">✦ ${ci.rewardTip}</div>
           </div>
           <div class="card-btns" style="margin-top:10px">
-            <button data-camp-ch="${c.chapter}" class="${unlocked ? 'btn-primary' : ''}" ${unlocked ? '' : 'disabled'}>${unlocked ? (cleared ? (en ? 'Replay Chapter' : '重温此章') : (en ? '⚔ Embark' : '⚔ 启程出征')) : (en ? 'Clear Previous Chapter' : '需先通关前章')}</button>
+            <button type="button" data-camp-ch="${c.chapter}" class="${unlocked ? 'btn-primary' : ''}" ${unlocked ? '' : 'disabled'}>${unlocked ? (cleared ? (en ? 'Replay Chapter' : '重温此章') : (en ? '⚔ Embark' : '⚔ 启程出征')) : (en ? 'Clear Previous Chapter' : '需先通关前章')}</button>
           </div>
         </div>`;
       }).join('');
@@ -4481,8 +4482,8 @@ export class UI {
          ${carryBanner}
          <div class="cards-wide camp-cards-grid">${cards}</div>
          <div class="modal-btns">
-           <button id="btn-camp-reset" class="btn-gold btn-danger btn-sm">${i18nT('camp.reset', '重置战役进度')}</button>
-           <button id="btn-close-modal" class="btn-gold">${i18nT('ui.back', '返回主界面')}</button>
+           <button type="button" id="btn-camp-reset" class="btn-gold btn-danger btn-sm">${i18nT('camp.reset', '重置战役进度')}</button>
+           <button type="button" id="btn-close-modal" class="btn-gold">${i18nT('ui.back', '返回主界面')}</button>
          </div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
@@ -4530,7 +4531,7 @@ export class UI {
       const bonusHtml = bonuses.map((b, i) => {
         const bi = campaignBonusInfo(b);
         return `
-        <div class="card camp-decree-card ${i === pickedIdx ? 'card-built is-selected' : ''}" role="tab" tabindex="0" aria-selected="${i === pickedIdx ? 'true' : 'false'}" data-camp-bonus="${i}" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}">
+        <div class="card camp-decree-card ${i === pickedIdx ? 'card-built is-selected' : ''}" role="tab" tabindex="0" aria-selected="${i === pickedIdx ? 'true' : 'false'}" aria-label="${bi.title}: ${bi.desc}" data-camp-bonus="${i}" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}">
           <div class="camp-decree-top">
             <span class="camp-decree-ribbon"><kbd class="sp-key">${i + 1}</kbd> ${en ? 'Decree' : '诏令'} ${decreeNum[i] || (i + 1)}</span>
             ${i === pickedIdx ? `<span class="camp-decree-check">${en ? '✔ Selected' : '✔ 已颁行'}</span>` : `<span class="camp-decree-pick">${en ? 'Click to select' : '点击择定'}</span>`}
@@ -4561,8 +4562,8 @@ export class UI {
          <div class="sec-title" style="margin-top:4px">${i18nT('camp.decree', '✦ 皇室战前诏令（三选一开局赏赐）')}</div>
          <div class="cards-wide camp-decree-grid" role="tablist" aria-label="${i18nT('tab.campDecreeAria', '皇室战前诏令选择')}">${bonusHtml}</div>
          <div class="modal-btns" style="margin-top:12px">
-           <button id="btn-camp-back" class="btn-gold">${en ? 'Back to Chapters' : '返回章节'}</button>
-           <button id="btn-camp-launch" class="btn-gold btn-primary">${en ? '⚔ Launch Campaign' : '⚔ 挥师出征'}</button>
+           <button type="button" id="btn-camp-back" class="btn-gold">${en ? 'Back to Chapters' : '返回章节'}</button>
+           <button type="button" id="btn-camp-launch" class="btn-gold btn-primary">${en ? '⚔ Launch Campaign' : '⚔ 挥师出征'}</button>
          </div>`
       );
       this.els.modalBox.querySelectorAll('[data-camp-bonus]').forEach(el => {
@@ -5397,10 +5398,16 @@ export class UI {
           </div>`;
         }).join('') + `</div>`;
       const diffLblMap = en ? { easy: 'Easy', normal: 'Normal', hard: 'Hard' } : { easy: '简单', normal: '普通', hard: '困难' };
+      const cleanRecDate = (raw) => {
+        if (!raw) return '';
+        const s = String(raw);
+        if (!en) return s;
+        return s.replace(/上午\s*/g, 'AM ').replace(/下午\s*/g, 'PM ').replace(/[年月]/g, '-').replace(/日/g, '').replace(/[\u4e00-\u9fff]+/g, '').replace(/\s+/g, ' ').trim();
+      };
       const recHtml = records.length ? `<div class="sec-title">${en ? 'Recent Campaign Records' : '近期战役记录'}</div><div class="slot-list">` +
         records.slice(0, 5).map(r => `<div class="slot-row">
           <span><b>${r.result === 'win' ? (en ? '🏆 Victory' : '🏆 胜利') : (en ? '💀 Defeat' : '💀 战败')}</b> · ${en ? `Day ${r.day}` : `${r.day} 天`} · ${en ? `${r.battlesWon} Wins` : `胜 ${r.battlesWon} 场`} · ${en ? `${r.kills} Kills` : `击杀 ${r.kills}`}${r.score ? ` · <b style="color:#fde047">${r.score}${en ? ' pts' : '分'}</b>` : ''}</span>
-          <span style="color:var(--text-dim)">${diffLblMap[r.diff] || (en ? 'Normal' : '普通')} · ${r.date || ''}</span>
+          <span style="color:var(--text-dim)">${diffLblMap[r.diff] || (en ? 'Normal' : '普通')} · ${cleanRecDate(r.date)}</span>
         </div>`).join('') + `</div>` : '';
       const legendaryCnt = ACHIEVEMENTS.filter(a => a.rarity === 'legendary').length;
       const tabs = [
@@ -5443,7 +5450,7 @@ export class UI {
          <div class="modal-key-hint">${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}</div>
          <div class="modal-btns">
            <button id="btn-copy-career" class="btn-gold btn-sm" type="button" title="${en ? 'Copy Commander Honor Card to clipboard' : '复制生涯统帅荣誉名片与战绩摘要到剪贴板'}">${en ? '📋 Copy Honor Card' : '📋 复制荣誉名片'}</button>
-           <button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button>
+           <button type="button" id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button>
          </div>`
       );
       $('btn-close-modal').onclick = () => this.closeModal();
@@ -7009,8 +7016,8 @@ export class UI {
       <div class="slot-row slot-card ${m ? 'has-save' : ''} ${isFlashed ? 'is-saved-flash' : ''}" data-slot-card="${sl.slot}">
         ${info}
         <div style="display:flex;gap:6px;flex-shrink:0">
-          <button class="btn-gold btn-sm ${isFlashed ? 'is-saved-btn' : ''}" data-slot-save="${sl.slot}" title="${i18nT('slot.quickSaveTip', '快速保存当前战局到此槽位')}">${isFlashed ? i18nT('slot.savedBadge', '✔ 已保存') : (en ? 'Save' : '保存')}</button>
-          <button class="btn-gold btn-sm ${m ? 'btn-primary' : ''}" data-slot-load="${sl.slot}" title="${i18nT('slot.quickLoadTip', '读取此存档槽位并继续征战')}" ${m ? '' : 'disabled'}>${en ? 'Load' : '读取'}</button>
+          <button type="button" class="btn-gold btn-sm ${isFlashed ? 'is-saved-btn' : ''}" data-slot-save="${sl.slot}" title="${i18nT('slot.quickSaveTip', '快速保存当前战局到此槽位')}">${isFlashed ? i18nT('slot.savedBadge', '✔ 已保存') : (en ? 'Save' : '保存')}</button>
+          <button type="button" class="btn-gold btn-sm ${m ? 'btn-primary' : ''}" data-slot-load="${sl.slot}" title="${i18nT('slot.quickLoadTip', '读取此存档槽位并继续征战')}" ${m ? '' : 'disabled'}>${en ? 'Load' : '读取'}</button>
         </div>
       </div>`;
       }).join('');
@@ -7022,14 +7029,14 @@ export class UI {
            <h3>🔊 ${i18nT('set.grp.audio', '音频与音量控制')}</h3>
            <div class="set-row">
              <span>${i18nT('set.mute', '全局静音')}</span>
-             <button id="set-mute" class="btn-gold ${muted ? '' : 'q-on'}">${muted ? (en ? 'Muted' : '已静音') : (en ? 'Audio On' : '开启中')}</button>
+             <button type="button" id="set-mute" class="btn-gold ${muted ? '' : 'q-on'}" aria-pressed="${muted ? 'true' : 'false'}">${muted ? (en ? 'Muted' : '已静音') : (en ? 'Audio On' : '开启中')}</button>
            </div>
            <div class="set-row">
              <span>${i18nT('set.vol', '主音量 / 音乐 / 音效')}</span>
              <div class="set-q">
-               <label style="font-size:12px">${en ? 'All' : '主'} <input id="vol-master" class="vol-slider" type="range" min="0" max="100" value="${Math.round(v.master * 100)}"></label>
-               <label style="font-size:12px">${en ? 'BGM' : '乐'} <input id="vol-bgm" class="vol-slider" type="range" min="0" max="100" value="${Math.round(v.bgm * 100)}"></label>
-               <label style="font-size:12px">${en ? 'SFX' : '效'} <input id="vol-sfx" class="vol-slider" type="range" min="0" max="100" value="${Math.round(v.sfx * 100)}"></label>
+               <label style="font-size:12px">${en ? 'All' : '主'} <input id="vol-master" class="vol-slider" type="range" min="0" max="100" value="${Math.round(v.master * 100)}" aria-label="${en ? 'Master Volume' : '主音量'}"></label>
+               <label style="font-size:12px">${en ? 'BGM' : '乐'} <input id="vol-bgm" class="vol-slider" type="range" min="0" max="100" value="${Math.round(v.bgm * 100)}" aria-label="${en ? 'Music Volume' : '背景音乐音量'}"></label>
+               <label style="font-size:12px">${en ? 'SFX' : '效'} <input id="vol-sfx" class="vol-slider" type="range" min="0" max="100" value="${Math.round(v.sfx * 100)}" aria-label="${en ? 'Sound Effects Volume' : '音效音量'}"></label>
                <button id="btn-sfx-test" class="btn-gold btn-sm" type="button" title="${en ? 'Play victory fanfare to test volume' : '试听凯旋号角检验音量'}">${i18nT('set.sfxTest', '🔊 试听')}</button>
              </div>
            </div>
@@ -7039,32 +7046,32 @@ export class UI {
            <div class="set-row">
              <span>${i18nT('set.quality', '画面品质')}</span>
              <div class="set-q">
-               <button data-q="high" class="btn-gold ${quality === 'high' ? 'q-on' : ''}">${en ? 'High (Shadows+Bloom)' : '高（阴影+泛光）'}</button>
-               <button data-q="medium" class="btn-gold ${quality === 'medium' ? 'q-on' : ''}">${en ? 'Medium' : '中（均衡）'}</button>
-               <button data-q="low" class="btn-gold ${quality === 'low' ? 'q-on' : ''}">${en ? 'Low (Eco)' : '低（省电流畅）'}</button>
+               <button type="button" data-q="high" class="btn-gold ${quality === 'high' ? 'q-on' : ''}" aria-pressed="${quality === 'high' ? 'true' : 'false'}">${en ? 'High (Shadows+Bloom)' : '高（阴影+泛光）'}</button>
+               <button type="button" data-q="medium" class="btn-gold ${quality === 'medium' ? 'q-on' : ''}" aria-pressed="${quality === 'medium' ? 'true' : 'false'}">${en ? 'Medium' : '中（均衡）'}</button>
+               <button type="button" data-q="low" class="btn-gold ${quality === 'low' ? 'q-on' : ''}" aria-pressed="${quality === 'low' ? 'true' : 'false'}">${en ? 'Low (Eco)' : '低（省电流畅）'}</button>
              </div>
            </div>
            <div class="set-row">
              <span>${i18nT('set.daylock', '昼夜循环')}</span>
-             <button id="set-daylock" class="btn-gold ${dayLocked ? 'q-on' : ''}">${dayLocked ? (en ? 'Always Clear Day' : '锁定晴朗白昼') : (en ? 'Auto Day / Night' : '自动昼夜流转')}</button>
+             <button type="button" id="set-daylock" class="btn-gold ${dayLocked ? 'q-on' : ''}" aria-pressed="${dayLocked ? 'true' : 'false'}">${dayLocked ? (en ? 'Always Clear Day' : '锁定晴朗白昼') : (en ? 'Auto Day / Night' : '自动昼夜流转')}</button>
            </div>
            <div class="set-row">
              <span>${en ? 'Display Language' : '界面语言 / Language'}</span>
              <div class="set-q">
-               <button data-lang="zh" class="btn-gold ${!en ? 'q-on' : ''}">${en ? 'Chinese (ZH)' : '简体中文'}</button>
-               <button data-lang="en" class="btn-gold ${en ? 'q-on' : ''}">English</button>
+               <button type="button" data-lang="zh" class="btn-gold ${!en ? 'q-on' : ''}" aria-pressed="${!en ? 'true' : 'false'}">${en ? 'Chinese (ZH)' : '简体中文'}</button>
+               <button type="button" data-lang="en" class="btn-gold ${en ? 'q-on' : ''}" aria-pressed="${en ? 'true' : 'false'}">English</button>
              </div>
            </div>
            <div class="set-row">
              <span>${i18nT('set.cb', '无障碍配色（色盲高对比蓝/橙棋盘）')}</span>
-             <button id="set-colorblind" class="btn-gold ${colorblind ? 'q-on' : ''}">${colorblind ? (en ? 'Enabled (High Contrast)' : '已开启（高对比）') : (en ? 'Standard Fantasy' : '标准奇幻配色')}</button>
+             <button type="button" id="set-colorblind" class="btn-gold ${colorblind ? 'q-on' : ''}" aria-pressed="${colorblind ? 'true' : 'false'}">${colorblind ? (en ? 'Enabled (High Contrast)' : '已开启（高对比）') : (en ? 'Standard Fantasy' : '标准奇幻配色')}</button>
            </div>
            <div class="set-row">
              <span>${i18nT('set.uiscale', '界面缩放（高分屏/掌机适配）')}</span>
              <div class="set-q">
-               <button data-uisc="0.9" class="btn-gold ${sc === '0.9' ? 'q-on' : ''}">${en ? 'Compact 90%' : '紧凑 90%'}</button>
-               <button data-uisc="1" class="btn-gold ${sc === '1' ? 'q-on' : ''}">${en ? 'Normal 100%' : '标准 100%'}</button>
-               <button data-uisc="1.1" class="btn-gold ${sc === '1.1' ? 'q-on' : ''}">${en ? 'Large 110%' : '放大 110%'}</button>
+               <button type="button" data-uisc="0.9" class="btn-gold ${sc === '0.9' ? 'q-on' : ''}" aria-pressed="${sc === '0.9' ? 'true' : 'false'}">${en ? 'Compact 90%' : '紧凑 90%'}</button>
+               <button type="button" data-uisc="1" class="btn-gold ${sc === '1' ? 'q-on' : ''}" aria-pressed="${sc === '1' ? 'true' : 'false'}">${en ? 'Normal 100%' : '标准 100%'}</button>
+               <button type="button" data-uisc="1.1" class="btn-gold ${sc === '1.1' ? 'q-on' : ''}" aria-pressed="${sc === '1.1' ? 'true' : 'false'}">${en ? 'Large 110%' : '放大 110%'}</button>
              </div>
            </div>
          </div>
@@ -7074,8 +7081,8 @@ export class UI {
            <div class="set-row" style="border-bottom:none;padding-bottom:2px">
              <span>${i18nT('set.savefile', '存档文件')}</span>
              <div class="set-q">
-               <button id="set-export" class="btn-gold">${i18nT('set.export', '导出 JSON')}</button>
-               <button id="set-import" class="btn-gold">${i18nT('set.import', '导入 JSON')}</button>
+               <button type="button" id="set-export" class="btn-gold">${i18nT('set.export', '导出 JSON')}</button>
+               <button type="button" id="set-import" class="btn-gold">${i18nT('set.import', '导入 JSON')}</button>
              </div>
              <input type="file" id="set-import-file" accept="application/json,.json" hidden>
            </div>
@@ -7088,8 +7095,8 @@ export class UI {
        </div>
        <div class="modal-btns">
          <button id="btn-open-hotkeys" class="btn-gold btn-sm" type="button" title="${en ? 'Open Keyboard & Steam Deck Controller Reference (F1)' : '打开快捷键与 Steam Deck 手柄速查面板 (F1)'}">${i18nT('set.hotkeys', '📖 F1 键位指南')}</button>
-         ${onReturnTitle ? `<button id="btn-return-title" class="btn-gold btn-danger">${i18nT('set.returnTitle', '返回主菜单')}</button>` : ''}
-         <button id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button>
+         ${onReturnTitle ? `<button type="button" id="btn-return-title" class="btn-gold btn-danger">${i18nT('set.returnTitle', '返回主菜单')}</button>` : ''}
+         <button type="button" id="btn-close-modal" class="btn-gold">${i18nT('ui.close', '关闭')}</button>
        </div>`
     );
     const hkBtn = $('btn-open-hotkeys');
@@ -7101,6 +7108,7 @@ export class UI {
       if (!m) playRichSfx('ui_tab');
       $('set-mute').textContent = m ? (en ? 'Muted' : '已静音') : (en ? 'Audio On' : '开启中');
       $('set-mute').classList.toggle('q-on', !m);
+      $('set-mute').setAttribute('aria-pressed', m ? 'true' : 'false');
     };
     const bindVol = (id, key) => {
       const el = $(id);
@@ -7120,6 +7128,7 @@ export class UI {
       onColorblind?.(cb);
       cbBtn.textContent = cb ? (en ? 'Enabled (High Contrast)' : '已开启（高对比）') : (en ? 'Standard Fantasy' : '标准奇幻配色');
       cbBtn.classList.toggle('q-on', cb);
+      cbBtn.setAttribute('aria-pressed', cb ? 'true' : 'false');
     };
 
     let dl = !!dayLocked;
@@ -7129,6 +7138,7 @@ export class UI {
       onDayLock?.(dl);
       $('set-daylock').textContent = dl ? (en ? 'Always Clear Day' : '锁定晴朗白昼') : (en ? 'Auto Day / Night' : '自动昼夜流转');
       $('set-daylock').classList.toggle('q-on', dl);
+      $('set-daylock').setAttribute('aria-pressed', dl ? 'true' : 'false');
     };
 
     this.els.modalBox.querySelectorAll('button[data-q]').forEach(btn => {
@@ -7136,7 +7146,10 @@ export class UI {
         playRichSfx('ui_tab');
         curQ = btn.dataset.q;
         onQuality(curQ);
-        this.els.modalBox.querySelectorAll('button[data-q]').forEach(b => b.classList.toggle('q-on', b === btn));
+        this.els.modalBox.querySelectorAll('button[data-q]').forEach(b => {
+          b.classList.toggle('q-on', b === btn);
+          b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+        });
       };
     });
     this.els.modalBox.querySelectorAll('button[data-uisc]').forEach(btn => {
@@ -7144,7 +7157,10 @@ export class UI {
         playRichSfx('ui_tab');
         curSc = btn.dataset.uisc;
         onUiScale?.(curSc);
-        this.els.modalBox.querySelectorAll('button[data-uisc]').forEach(b => b.classList.toggle('q-on', b === btn));
+        this.els.modalBox.querySelectorAll('button[data-uisc]').forEach(b => {
+          b.classList.toggle('q-on', b === btn);
+          b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+        });
       };
     });
     this.els.modalBox.querySelectorAll('button[data-lang]').forEach(btn => {
@@ -7198,13 +7214,16 @@ export class UI {
     $('set-import').onclick = () => $('set-import-file').click();
     $('set-import-file').onchange = (e) => {
       const file = e.target.files[0];
+      e.target.value = '';
       if (!file) return;
       const reader = new FileReader();
       reader.onload = () => {
         if (onImport) {
           const ok = onImport(reader.result);
-          this.toast(ok ? (en ? 'Save imported — reload to apply' : '存档已导入，刷新生效') : (en ? 'Import failed: invalid JSON file' : '导入失败：文件格式错误'), ok ? 'good' : 'warn');
-          if (ok) setTimeout(() => this.closeModal(), 800);
+          if (ok) {
+            this.toast(en ? 'Save imported — reload to apply' : '存档已导入，刷新生效', 'good');
+            setTimeout(() => this.closeModal(), 800);
+          }
         }
       };
       reader.readAsText(file);
@@ -7318,7 +7337,7 @@ export class UI {
                  ? '<b>Hardcore Trial Pact</b>: Enemy armies +25% stronger, unlocking elite & legendary relic pools from Floor 1 with 40% post-battle revival!'
                  : '<b>狂暴试炼契约</b>：敌军兵力 +25%，但第 1 层起即解锁高阶精锐与史诗/传说神器池，且战后复活升至 40%！'}</span>
              </div>
-             <button class="btn-gold btn-sm ${hardcore ? 'q-on' : ''}" type="button" aria-pressed="${hardcore ? 'true' : 'false'}">${hardcore ? (en ? '🔥 Active' : '🔥 已开启') : (en ? 'Off' : '未开启')}</button>
+             <button id="btn-arena-hc-toggle" class="btn-gold btn-sm ${hardcore ? 'q-on' : ''}" type="button" aria-pressed="${hardcore ? 'true' : 'false'}" aria-label="${en ? `Toggle Hardcore Trial Pact (${hardcore ? 'Active' : 'Off'})` : `切换狂暴试炼契约（${hardcore ? '已开启' : '未开启'}）`}">${hardcore ? (en ? '🔥 Active' : '🔥 已开启') : (en ? 'Off' : '未开启')}</button>
            </div>
            <div class="barracks arena-contract-card is-daily ${useDaily ? 'is-active' : ''}" id="btn-arena-daily">
              <div class="arena-ct-body">
@@ -7327,7 +7346,7 @@ export class UI {
                  ? `<b>Daily Trial Mutator [${dmInfo.name}]</b> (${dailyMod.date}): ${dmInfo.desc}`
                  : `<b>今日试炼异变【${dailyMod.name}】</b>（${dailyMod.date}）：${dailyMod.desc}`}</span>
              </div>
-             <button class="btn-gold btn-sm ${useDaily ? 'q-on' : ''}" type="button" aria-pressed="${useDaily ? 'true' : 'false'}">${useDaily ? (en ? '⚡ Enabled' : '⚡ 已启用') : (en ? 'Off' : '未启用')}</button>
+             <button id="btn-arena-daily-toggle" class="btn-gold btn-sm ${useDaily ? 'q-on' : ''}" type="button" aria-pressed="${useDaily ? 'true' : 'false'}" aria-label="${en ? `Toggle Daily Trial Mutator ${dmInfo.name} (${useDaily ? 'Enabled' : 'Off'})` : `切换今日试炼异变【${dailyMod.name}】（${useDaily ? '已启用' : '未启用'}）`}">${useDaily ? (en ? '⚡ Enabled' : '⚡ 已启用') : (en ? 'Off' : '未启用')}</button>
            </div>
          </div>
          <div class="modal-btns">
@@ -7338,8 +7357,16 @@ export class UI {
       );
       const resBtn = $('btn-arena-resume');
       if (resBtn && savedRun) resBtn.onclick = () => { this.closeModal(); onBegin?.({ resume: savedRun }); };
-      $('btn-arena-hc').onclick = () => { hardcore = !hardcore; playRichSfx('ui_tab'); render(); };
-      $('btn-arena-daily').onclick = () => { useDaily = !useDaily; playRichSfx('ui_tab'); render(); };
+      $('btn-arena-hc').onclick = () => {
+        const keepFocus = document.activeElement?.id === 'btn-arena-hc-toggle';
+        hardcore = !hardcore; playRichSfx('ui_tab'); render();
+        if (keepFocus) queueMicrotask(() => $('btn-arena-hc-toggle')?.focus({ preventScroll: true }));
+      };
+      $('btn-arena-daily').onclick = () => {
+        const keepFocus = document.activeElement?.id === 'btn-arena-daily-toggle';
+        useDaily = !useDaily; playRichSfx('ui_tab'); render();
+        if (keepFocus) queueMicrotask(() => $('btn-arena-daily-toggle')?.focus({ preventScroll: true }));
+      };
       $('btn-arena-go').onclick = () => { this.closeModal(); onBegin?.({ hardcore, dailyMod: useDaily ? dailyMod : null }); };
       const skBtn = $('btn-open-skirmish');
       if (skBtn && onOpenSkirmish) skBtn.onclick = () => { playRichSfx('ui_tab'); onOpenSkirmish(); };
@@ -7375,7 +7402,7 @@ export class UI {
           ? 'cursor:pointer;border-color:#c084fc;box-shadow:0 0 18px rgba(192,132,252,.28)'
           : 'cursor:pointer';
         return `
-        <div class="card card-up" style="${cardStyle}" role="button" tabindex="0" aria-label="${ci.title}" data-arena-pick="${idx}">
+        <div class="card card-up arena-draft-card" style="${cardStyle}" role="tab" tabindex="0" aria-label="${ci.title}: ${ci.desc}" data-arena-pick="${idx}">
           <div>
             <div class="card-title"><kbd class="sp-key">${idx + 1}</kbd>${icon(ch.icon || 'star', 15)} ${ci.title} <small style="color:${ci.completesSet ? '#e879f9' : '#4ade80'}">${ci.badge}</small></div>
             <div class="card-stats" style="margin-top:6px;line-height:1.55">${ci.desc}</div>
@@ -7428,14 +7455,14 @@ export class UI {
            ${activeSetBadges ? `<div style="margin-top:6px;display:flex;gap:5px;flex-wrap:wrap;align-items:center"><span style="font-size:11px;color:var(--text-dim)">${en ? 'Active Sets:' : '已激活套装：'}</span>${activeSetBadges}</div>` : ''}
          </div>
          <div class="sec-title">${en ? 'Choose 1 Roguelite Blessing (Pick 1 of 3)' : '选择一项战后肉鸽赏赐（3 选 1）'}</div>
-         <div class="cards-wide" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">${cards}</div>
+         <div class="cards-wide" role="tablist" data-kbd-mode="focus" aria-label="${i18nT('tab.arenaDraftAria', '战后肉鸽赏赐三选一')}" style="grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))">${cards}</div>
          <div class="barracks" style="margin-top:10px;border-color:#dc2626">
            <span>👁 ${en ? 'Next Floor:' : '下层敌情：'} <b>${arenaWaveTitle(nextWave)}</b></span>
            <span style="color:#fca5a5">${nextLine}</span>
          </div>
          <div class="modal-btns">
            <button id="btn-arena-share" class="btn-gold" type="button">${en ? '📋 Copy Run Card' : '📋 复制当前战绩名片'}</button>
-           <button id="btn-arena-exit" class="btn-gold btn-danger">${en ? 'Retire & Return to Title' : '光荣凯旋 · 返回主界面'}</button>
+           <button type="button" id="btn-arena-exit" class="btn-gold btn-danger">${en ? 'Retire & Return to Title' : '光荣凯旋 · 返回主界面'}</button>
          </div>`
       );
       const shBtn = $('btn-arena-share');
@@ -7508,8 +7535,8 @@ export class UI {
        </div>
        <div class="modal-btns">
          <button id="btn-arena-copy" class="btn-gold" type="button">${en ? '📋 Copy Certificate' : '📋 复制战绩证书'}</button>
-         <button id="btn-arena-retry" class="btn-gold btn-primary">${en ? 'Challenge Again' : '再战试炼塔'}</button>
-         <button id="btn-arena-home" class="btn-gold">${i18nT('ui.back', '返回主界面')}</button>
+         <button type="button" id="btn-arena-retry" class="btn-gold btn-primary">${en ? 'Challenge Again' : '再战试炼塔'}</button>
+         <button type="button" id="btn-arena-home" class="btn-gold">${i18nT('ui.back', '返回主界面')}</button>
        </div>`
     );
     $('btn-arena-copy').onclick = () => {
@@ -7866,10 +7893,10 @@ export class UI {
        ${mvpHtml}
        ${rowsHtml ? `<div class="panel-box br-ledger-box"><h3 style="margin:0 0 6px;border:0;padding:0">${i18nT('br.squadBreakdown', '参战军团输出与战损明细')}</h3>${rowsHtml}</div>` : ''}
        <div class="modal-btns">
-         <button id="btn-skirmish-replay" class="btn-gold btn-primary">🔄 ${en ? 'Rematch' : '再战一局'}</button>
+         <button type="button" id="btn-skirmish-replay" class="btn-gold btn-primary">🔄 ${en ? 'Rematch' : '再战一局'}</button>
          <button id="btn-sk-res-copy" class="btn-gold" type="button">📋 ${en ? 'Copy Result' : '复制战果'}</button>
-         <button id="btn-skirmish-cfg" class="btn-gold">⚙ ${en ? 'Edit Setup' : '调整演武配置'}</button>
-         <button id="btn-skirmish-exit" class="btn-gold">🏠 ${en ? 'Main Menu' : '返回主界面'}</button>
+         <button type="button" id="btn-skirmish-cfg" class="btn-gold">⚙ ${en ? 'Edit Setup' : '调整演武配置'}</button>
+         <button type="button" id="btn-skirmish-exit" class="btn-gold">🏠 ${en ? 'Main Menu' : '返回主界面'}</button>
        </div>`
     );
     const cpBtn = $('btn-sk-res-copy');
@@ -7921,10 +7948,10 @@ export class UI {
          ${sumRibbon}
          <div class="cg-stats">${stats}</div>
          <div class="modal-btns">
-           ${onNextChapter ? `<button id="btn-cg-next-ch" class="btn-gold btn-primary">${en ? '⚔ Next Chapter (Carry Hero)' : '⚔ 进军下一章（继承英雄）'}</button>` : ''}
+           ${onNextChapter ? `<button type="button" id="btn-cg-next-ch" class="btn-gold btn-primary">${en ? '⚔ Next Chapter (Carry Hero)' : '⚔ 进军下一章（继承英雄）'}</button>` : ''}
            <button id="btn-cg-copy" class="btn-gold" type="button">📋 ${en ? 'Copy Chronicle' : '复制通关战报'}</button>
-           <button id="btn-cg-continue" class="btn-gold">${en ? 'Continue Roaming' : '继续漫游'}</button>
-           <button id="btn-cg-restart" class="btn-gold ${onNextChapter ? '' : 'btn-primary'}">${en ? 'New Campaign' : '重新开始'}</button>
+           <button type="button" id="btn-cg-continue" class="btn-gold ${onNextChapter ? '' : 'btn-primary'}">${en ? 'Continue Roaming' : '继续漫游'}</button>
+           <button type="button" id="btn-cg-restart" class="btn-gold">${en ? 'New Campaign' : '重新开始'}</button>
          </div>
          <div class="modal-key-hint">${i18nT('modal.returnMapHint', '按回车或空格键返回大地图')}</div>
        </div>`
@@ -8000,12 +8027,12 @@ export class UI {
        ${sumRibbon}
        <div class="end-stats">${stats}</div>
        <div class="modal-btns">
-         ${!win && onRetry ? `<button id="btn-retry-battle" class="btn-gold btn-primary">${en ? '⚔ Retry Battle' : '⚔ 重新挑战本场战斗'}</button>` : ''}
+         ${!win && onRetry ? `<button type="button" id="btn-retry-battle" class="btn-gold btn-primary">${en ? '⚔ Retry Battle' : '⚔ 重新挑战本场战斗'}</button>` : ''}
          ${win ? `<button id="btn-copy-end" class="btn-gold btn-sm" type="button" title="${en ? 'Copy victory honor summary to clipboard' : '复制本局通关荣誉评分与战绩卡片'}">📋 ${en ? 'Copy Summary' : '复制战绩'}</button>` : ''}
-         ${win && onContinue ? `<button id="btn-continue" class="btn-gold">${en ? 'Continue Roaming' : '继续漫游'}</button>` : ''}
-         <button id="btn-restart" class="btn-gold ${!win && onRetry ? '' : 'btn-primary'}">${en ? 'New Campaign' : '重新开始'}</button>
+         ${win && onContinue ? `<button type="button" id="btn-continue" class="btn-gold btn-primary">${en ? 'Continue Roaming' : '继续漫游'}</button>` : ''}
+         <button type="button" id="btn-restart" class="btn-gold ${(!win && onRetry) || (win && onContinue) ? '' : 'btn-primary'}">${en ? 'New Campaign' : '重新开始'}</button>
        </div>
-       <div class="modal-key-hint">${i18nT('modal.returnMapHint', '按回车或空格键返回大地图')}</div>`
+       <div class="modal-key-hint">${win && onContinue ? i18nT('modal.returnMapHint', '按回车或空格键返回大地图') : (!win && onRetry ? i18nT('modal.retryHint', '按回车键重战本场 · ESC 关闭') : i18nT('modal.restartHint', '按回车键重新启程 · ESC 关闭'))}</div>`
     );
     const ceBtn = $('btn-copy-end');
     if (ceBtn) ceBtn.onclick = () => {
