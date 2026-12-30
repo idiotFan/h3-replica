@@ -4906,19 +4906,39 @@ export function makeDragonThroneArchModel() {
     );
   }
 
-  // 3) 拱顶黑曜拱心冠桥 + 中央三叉王冠尖峰（总高严控 ~5.62）
+  // 3) 拱顶黑曜拱心冠桥 + Wave 55 鎏金黑曜拱心楔石符文列 + 中央三叉王冠尖峰（总高严控 ~5.64，零增高）
   g.add(
     pbrPart(boxGeo(1.76, 0.48, 0.74), basaltMid,  0, 4.54, 0),
     pbrPart(boxGeo(1.94, 0.12, 0.82), basaltEdge, 0, 4.82, 0, 0, 0, 0, false),
     pbrPart(boxGeo(1.88, 0.05, 0.84), goldMat,    0, 4.90, 0, 0, 0, 0, false),
-    pbrPart(coneGeo(0.26, 0.76, 4), basaltEdge, 0, 5.26, 0, 0, Math.PI / 4, 0)
+    pbrPart(coneGeo(0.26, 0.76, 4), basaltEdge, 0, 5.26, 0, 0, Math.PI / 4, 0),
+    // 拱心雕花楔石框座（Gilded-obsidian voussoir keystone housing，严控 y <= 4.90）
+    pbrPart(boxGeo(0.42, 0.54, 0.80), basaltEdge, 0, 4.54, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.46, 0.045, 0.84), goldMat,   0, 4.82, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.46, 0.045, 0.84), goldMat,   0, 4.28, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.052, 0.48, 0.82), goldMat, -0.22, 4.54, 0, 0, 0, 0, false),
+    pbrPart(boxGeo(0.052, 0.48, 0.82), goldMat,  0.22, 4.54, 0, 0, 0, 0, false)
   );
-  const archGem = pbrPart(octGeo(0.18), magmaOuter, 0, 4.56, 0.40, 0, 0, 0, false);
-  const archCore = pbrPart(octGeo(0.10), magmaCore, 0, 4.56, 0.44, 0, 0.4, 0, false);
-  archGem.userData.lamp = archCore.userData.lamp = true;
-  g.add(archGem, archCore);
+  // 前后双面拱心熔核主晶 + 左右 4 组鎏金拱券楔石炽燃符文（Archway voussoir keystone runes）
+  for (const fz of [1, -1]) {
+    const archGem  = pbrPart(octGeo(0.18), magmaOuter, 0, 4.56, fz * 0.40, 0, 0, 0, false);
+    const archCore = pbrPart(octGeo(0.10), magmaCore,  0, 4.56, fz * 0.44, 0, 0.4, 0, false);
+    archGem.userData.lamp = archCore.userData.lamp = true;
+    g.add(archGem, archCore);
+    for (const vx of [-0.68, -0.44, 0.44, 0.68]) {
+      g.add(
+        pbrPart(boxGeo(0.18, 0.34, 0.058), basaltEdge, vx, 4.54, fz * 0.382, 0, 0, 0, false),
+        pbrPart(boxGeo(0.19, 0.036, 0.068), goldMat,   vx, 4.72, fz * 0.388, 0, 0, 0, false),
+        pbrPart(boxGeo(0.19, 0.036, 0.068), goldMat,   vx, 4.36, fz * 0.388, 0, 0, 0, false)
+      );
+      const rOut = pbrPart(boxGeo(0.038, 0.20, 0.032), magmaOuter, vx, 4.54, fz * 0.415, 0, 0, 0, false);
+      const rIn  = pbrPart(boxGeo(0.018, 0.14, 0.042), magmaCore,  vx, 4.54, fz * 0.420, 0, 0, 0, false);
+      rOut.userData.lamp = rIn.userData.lamp = true;
+      g.add(rOut, rIn);
+    }
+  }
 
-  // 4) 拱门中央锻铁重链 + 炽燃熔锻链扣（Glowing forged-iron suspension chain shackles）+ 悬吊熔核火球 (userData.coreOrb)
+  // 4) 拱门中央锻铁重链 + 炽燃熔锻链扣 + Wave 55 炽燃余烬锁链勋章（Ember chain medallions）+ 悬吊熔核火球 (userData.coreOrb)
   const addGlowingShackle = (sx, sy, sz, rotY = 0, rotZ = 0) => {
     const shG = new THREE.Group();
     shG.position.set(sx, sy, sz);
@@ -4934,6 +4954,22 @@ export function makeDragonThroneArchModel() {
     shG.add(emberRing, pinF, pinB);
     g.add(shG);
   };
+  const addEmberMedallion = (mx, my, mz, sc = 1) => {
+    const medG = new THREE.Group();
+    medG.position.set(mx, my, mz);
+    medG.scale.setScalar(sc);
+    medG.add(
+      pbrPart(cylGeo(0.16, 0.16, 0.072, 8), ironMat, 0, 0, 0, Math.PI / 2, 0, 0, false),
+      pbrPart(torusGeo(0.164, 0.022, 6, 12), goldMat, 0, 0, 0, 0, 0, 0, false)
+    );
+    const eRingF = pbrPart(torusGeo(0.112, 0.016, 5, 10), magmaOuter, 0, 0,  0.036, 0, 0, 0, false);
+    const eRingB = pbrPart(torusGeo(0.112, 0.016, 5, 10), magmaOuter, 0, 0, -0.036, 0, 0, 0, false);
+    const eBossF = pbrPart(octGeo(0.058), magmaCore, 0, 0,  0.056, 0, 0, 0, false);
+    const eBossB = pbrPart(octGeo(0.058), magmaCore, 0, 0, -0.056, 0, 0, 0, false);
+    eRingF.userData.lamp = eRingB.userData.lamp = eBossF.userData.lamp = eBossB.userData.lamp = true;
+    medG.add(eRingF, eRingB, eBossF, eBossB);
+    g.add(medG);
+  };
   g.add(
     pbrPart(cylGeo(0.036, 0.036, 0.92, 6), ironMat, 0, 3.92, 0, 0, 0, 0, false),
     pbrPart(torusGeo(0.075, 0.020, 5, 10), ironMat, 0, 4.22, 0, 0, 0, 0, false),
@@ -4941,12 +4977,15 @@ export function makeDragonThroneArchModel() {
     pbrPart(torusGeo(0.075, 0.020, 5, 10), ironMat, 0, 3.62, 0, 0, 0, 0, false)
   );
   addGlowingShackle(0, 4.28, 0, 0, 0);
+  addEmberMedallion(0, 4.26, 0, 1.06);
   addGlowingShackle(0, 3.55, 0, Math.PI / 2, 0);
-  // 两侧斜拉稳定铁链与 3 组炽燃锻铁链扣（从龙角内壁 (±1.34, 4.02) 斜牵至火球护环 (±0.44, 3.24)）
+  // 两侧斜拉稳定铁链与 3 组炽燃锻铁链扣 + 龙角锚点余烬锁链勋章（从龙角内壁 (±1.34, 4.02) 斜牵至火球护环 (±0.44, 3.24)）
   for (const dir of [-1, 1]) {
     g.add(pbrPart(cylGeo(0.026, 0.026, 1.18, 6), ironMat, dir * 0.88, 3.62, 0, 0, 0, -dir * 0.84, false));
     addGlowingShackle(dir * 1.24, 3.94, 0, 0, -dir * 0.84);
+    addEmberMedallion(dir * 1.24, 3.94, 0, 0.92);
     addGlowingShackle(dir * 0.88, 3.62, 0, Math.PI / 2, -dir * 0.84);
+    addEmberMedallion(dir * 0.88, 3.62, 0, 0.72);
     addGlowingShackle(dir * 0.52, 3.30, 0, 0, -dir * 0.84);
   }
   const coreOrb = new THREE.Group();

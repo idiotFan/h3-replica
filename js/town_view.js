@@ -21,6 +21,12 @@ const WEEK_SKY_THEMES = {
     sky: ['#163578', '#2f65b3', '#82b5e0', '#f1c76e', '#fff2be'],
     sun: ['#ffffff', '#ffe888', '#f5b841', '#ffe082'],
     haze: ['#fff3c4', '#ffe29a', '#f5c26b'],
+    mtnFar: ['#8ba2c7', '#5f769d', '#3e5070'],
+    mtnNear: ['#677fa5', '#44587a', '#2b3a54'],
+    snowLit: '#fff9e6',
+    river: ['#5aaed8', '#a8e4ff', '#4b90c4'],
+    birdStroke: '#1e293b',
+    hoverGlow: 'rgba(253,224,71,.94)',
     rayColor: '#fff8c9', rayOp: 0.34, starOp: 0.84, starColor: '#fffbe0',
     cloudLit: '#fff4d4', cloudLitOp: 0.34, cloudSh: '#8ca4d4',
     bunting: ['#fde047', '#fffbeb', '#3b82f6'],
@@ -29,6 +35,12 @@ const WEEK_SKY_THEMES = {
     sky: ['#1f294d', '#494e78', '#9e7c58', '#e6a64c', '#fce094'],
     sun: ['#fffde6', '#ffdb70', '#f5a136', '#ffd266'],
     haze: ['#ffebba', '#ffd584', '#f2b154'],
+    mtnFar: ['#9b857e', '#6d5e6b', '#443c4e'],
+    mtnNear: ['#756468', '#4f4656', '#312c3c'],
+    snowLit: '#fff1d6',
+    river: ['#689eb5', '#b5d9e2', '#4c7b96'],
+    birdStroke: '#29201c',
+    hoverGlow: 'rgba(251,191,36,.92)',
     rayColor: '#ffe999', rayOp: 0.28, starOp: 0.62, starColor: '#fef08a',
     cloudLit: '#ffebc2', cloudLitOp: 0.32, cloudSh: '#947e8c',
     bunting: ['#f59e0b', '#fde047', '#dc2626'],
@@ -37,6 +49,12 @@ const WEEK_SKY_THEMES = {
     sky: ['#101b47', '#253c7c', '#5b72a8', '#d9a45a', '#f7dc92'],
     sun: ['#fffef0', '#ffe484', '#f0aa48', '#ffe07d'],
     haze: ['#fff0c2', '#ffd894', '#ebb466'],
+    mtnFar: ['#6c7ea8', '#475982', '#2c3a5c'],
+    mtnNear: ['#4f608a', '#314063', '#1e2842'],
+    snowLit: '#fef3d4',
+    river: ['#4c8ec2', '#95cdf2', '#396fa3'],
+    birdStroke: '#fef08a',
+    hoverGlow: 'rgba(254,240,138,.94)',
     rayColor: '#fef08a', rayOp: 0.25, starOp: 0.92, starColor: '#fef08a',
     cloudLit: '#fae9c8', cloudLitOp: 0.28, cloudSh: '#6b7aa8',
     bunting: ['#fde047', '#38bdf8', '#f59e0b'],
@@ -45,6 +63,12 @@ const WEEK_SKY_THEMES = {
     sky: ['#140a33', '#2e1a66', '#5a3a96', '#9b5ba8', '#d49ad6'],
     sun: ['#f5e8ff', '#d8b4fe', '#a855f7', '#c084fc'],
     haze: ['#e9d5ff', '#c084fc', '#9333ea'],
+    mtnFar: ['#7d62a6', '#533d7d', '#342454'],
+    mtnNear: ['#5c4484', '#3b295e', '#24183d'],
+    snowLit: '#f3e8ff',
+    river: ['#6c7fd6', '#b8b2f8', '#4f5ca8'],
+    birdStroke: '#f5d0fe',
+    hoverGlow: 'rgba(233,213,255,.94)',
     rayColor: '#e9d5ff', rayOp: 0.22, starOp: 0.95, starColor: '#f5d0fe',
     cloudLit: '#e9d5ff', cloudLitOp: 0.26, cloudSh: '#4c1d95',
     bunting: null,
@@ -53,6 +77,12 @@ const WEEK_SKY_THEMES = {
     sky: ['#0f2d5e', '#2462a6', '#66a7d8', '#e0a66c', '#f7d89c'],
     sun: ['#fffce8', '#ffe082', '#f5a94c', '#ffd97a'],
     haze: ['#ffefc7', '#ffdca4', '#f2bd74'],
+    mtnFar: ['#7e99be', '#526d94', '#344968'],
+    mtnNear: ['#5a749b', '#3a4f70', '#23334c'],
+    snowLit: '#faf6ec',
+    river: ['#4fa8d6', '#94defc', '#3b86ba'],
+    birdStroke: '#1e293b',
+    hoverGlow: 'rgba(253,224,71,.90)',
     rayColor: '#fff4cc', rayOp: 0.22, starOp: 0.45, starColor: '#fff8dc',
     cloudLit: '#fff4dc', cloudLitOp: 0.34, cloudSh: '#7c94bd',
     bunting: ['#2563eb', '#fde047', '#f8fafc'],
@@ -61,6 +91,12 @@ const WEEK_SKY_THEMES = {
     sky: ['#26132d', '#5a2544', '#a64d56', '#df8852', '#f6c57a'],
     sun: ['#fff8e0', '#ffc966', '#ea6a30', '#ffb84d'],
     haze: ['#ffe0b2', '#f9b372', '#e07b42'],
+    mtnFar: ['#986674', '#6b4557', '#442b3c'],
+    mtnNear: ['#744c5c', '#4f3242', '#321f2c'],
+    snowLit: '#ffe9d2',
+    river: ['#7c86a8', '#c8b4b8', '#5c5f80'],
+    birdStroke: '#fed7aa',
+    hoverGlow: 'rgba(253,186,116,.94)',
     rayColor: '#fed7aa', rayOp: 0.25, starOp: 0.58, starColor: '#fef08a',
     cloudLit: '#ffd8b0', cloudLitOp: 0.30, cloudSh: '#7d445c',
     bunting: ['#dc2626', '#fde047', '#1d4ed8'],
@@ -69,6 +105,12 @@ const WEEK_SKY_THEMES = {
     sky: ['#122552', '#264f92', '#6283b2', '#da9758', '#f5cc82'],
     sun: ['#fffce6', '#ffde7d', '#f5a64a', '#ffd97a'],
     haze: ['#ffe8b8', '#ffda98', '#efb768'],
+    mtnFar: ['#7b90b4', '#52678b', '#354563'],
+    mtnNear: ['#5a6f93', '#394b69', '#243148'],
+    snowLit: '#fbf3e4',
+    river: ['#529fc9', '#92d2f2', '#3d7ead'],
+    birdStroke: '#1e293b',
+    hoverGlow: 'rgba(253,224,71,.90)',
     rayColor: '#fef08a', rayOp: 0.22, starOp: 0.54, starColor: '#fff8dc',
     cloudLit: '#fdebc4', cloudLitOp: 0.30, cloudSh: '#7185b0',
     bunting: ['#1d4ed8', '#fde047', '#dc2626'],
@@ -77,6 +119,12 @@ const WEEK_SKY_THEMES = {
     sky: ['#11304d', '#245d7c', '#5e9ab0', '#de9e62', '#f7d594'],
     sun: ['#fffce8', '#ffe388', '#f0a94c', '#ffdb7a'],
     haze: ['#ffefc6', '#f7d89e', '#ebb66c'],
+    mtnFar: ['#6e96a8', '#486c7d', '#2e4958'],
+    mtnNear: ['#4e7588', '#335060', '#203642'],
+    snowLit: '#f9f7ea',
+    river: ['#44a4bd', '#88dce8', '#327f99'],
+    birdStroke: '#1e293b',
+    hoverGlow: 'rgba(253,224,71,.90)',
     rayColor: '#fef3c7', rayOp: 0.22, starOp: 0.50, starColor: '#fef9c3',
     cloudLit: '#fff1d0', cloudLitOp: 0.32, cloudSh: '#678da6',
     bunting: ['#10b981', '#fde047', '#2563eb'],
@@ -85,6 +133,12 @@ const WEEK_SKY_THEMES = {
     sky: ['#0d2b36', '#1b535e', '#458784', '#c99b52', '#f0cf84'],
     sun: ['#f0fdf4', '#a7f3d0', '#fbbf24', '#6ee7b7'],
     haze: ['#d1fae5', '#a7f3d0', '#eab308'],
+    mtnFar: ['#5d8f8b', '#3b6768', '#25454a'],
+    mtnNear: ['#426f6e', '#2a4d50', '#1a3338'],
+    snowLit: '#ecfdf5',
+    river: ['#3ea89c', '#82e6d0', '#2b7f7c'],
+    birdStroke: '#d1fae5',
+    hoverGlow: 'rgba(167,243,208,.94)',
     rayColor: '#d1fae5', rayOp: 0.24, starOp: 0.78, starColor: '#a7f3d0',
     cloudLit: '#d8f8e6', cloudLitOp: 0.28, cloudSh: '#2e646e',
     bunting: ['#10b981', '#fde047', '#f59e0b'],
@@ -205,6 +259,12 @@ export function renderTownPanorama(state) {
     sky: [hasGrail ? '#142f68' : '#112242', hasGrail ? '#2e5d9c' : '#254778', hasGrail ? '#7ca0c9' : '#5e7da6', '#d89d66', '#f2ca8c'],
     sun: ['#fffce6', '#ffde7d', '#f5a64a', '#ffd97a'],
     haze: ['#ffe7b3', '#ffda9e', '#f5b869'],
+    mtnFar: ['#7c92b6', '#52678a', '#354663'],
+    mtnNear: ['#596f94', '#384a68', '#243148'],
+    snowLit: '#faf3e6',
+    river: ['#4fa3d1', '#8ed8f8', '#3c82b5'],
+    birdStroke: '#1e293b',
+    hoverGlow: 'rgba(251,191,36,.84)',
     rayColor: '#fff4c8', rayOp: hasGrail ? 0.26 : 0.15, starOp: hasGrail ? 0.68 : 0.42, starColor: '#fff8dc',
     cloudLit: '#fde9c2', cloudLitOp: 0.28, cloudSh: '#7e8cb8',
     bunting: null,
@@ -381,11 +441,11 @@ export function renderTownPanorama(state) {
           .pano-roof-sheen { animation: tpRoofSheen 4.8s ease-in-out infinite alternate; }
           .pano-node { cursor: pointer; outline: none; transform-box: fill-box; transform-origin: center bottom; transition: transform .22s cubic-bezier(.22,1,.36,1), filter .22s ease, opacity .22s ease; }
           .pano-node .pano-hover-ring { opacity: 0; transition: opacity .22s ease, stroke-width .22s ease; pointer-events: none; }
-          .pano-node.built:hover, .pano-node.built:focus-visible { transform: translateY(-2.2px); filter: brightness(1.16) drop-shadow(0 0 3.5px rgba(255,248,205,.88)) drop-shadow(0 0 9px rgba(251,191,36,.82)); }
-          .pano-node.ghost:hover, .pano-node.ghost:focus-visible { transform: translateY(-1.8px); opacity: .86; filter: grayscale(.06) drop-shadow(0 0 3.5px rgba(255,244,186,.80)) drop-shadow(0 0 8.5px rgba(251,191,36,.76)); }
+          .pano-node.built:hover, .pano-node.built:focus-visible { transform: translateY(-2.2px); filter: brightness(1.16) drop-shadow(0 0 3.5px rgba(255,248,205,.88)) drop-shadow(0 0 9.5px ${theme.hoverGlow}); }
+          .pano-node.ghost:hover, .pano-node.ghost:focus-visible { transform: translateY(-1.8px); opacity: .86; filter: grayscale(.06) drop-shadow(0 0 3.5px rgba(255,244,186,.80)) drop-shadow(0 0 8.5px ${theme.hoverGlow}); }
           .pano-node:focus-visible { outline: 2px solid #fde047; outline-offset: 2px; }
-          .pano-node:hover .pano-hover-ring { opacity: .96; stroke-width: 1.9; filter: drop-shadow(0 0 3.5px rgba(253,224,71,.90)); animation: tpHoverRingPulse 1.5s ease-in-out infinite alternate; }
-          .pano-node:focus-visible .pano-hover-ring { opacity: 1; stroke: #fffbeb; stroke-dasharray: none; stroke-width: 2.1; filter: drop-shadow(0 0 4.5px rgba(253,224,71,.96)); animation: tpHoverRingPulse 1.5s ease-in-out infinite alternate; }
+          .pano-node:hover .pano-hover-ring { opacity: .96; stroke-width: 1.9; filter: drop-shadow(0 0 3.8px ${theme.hoverGlow}); animation: tpHoverRingPulse 1.5s ease-in-out infinite alternate; }
+          .pano-node:focus-visible .pano-hover-ring { opacity: 1; stroke: #fffbeb; stroke-dasharray: none; stroke-width: 2.1; filter: drop-shadow(0 0 4.8px ${theme.hoverGlow}); animation: tpHoverRingPulse 1.5s ease-in-out infinite alternate; }
           .pano-node:hover .pano-lbl, .pano-node:focus-visible .pano-lbl { fill: #fff8c9; filter: drop-shadow(0 0 3px rgba(251,191,36,.78)); }
           @keyframes tpCloudSlow { from { transform: translateX(14px); } to { transform: translateX(-16px); } }
           @keyframes tpWispDrift { from { transform: translateX(-18px); opacity: .20; } to { transform: translateX(22px); opacity: .36; } }
@@ -471,14 +531,14 @@ export function renderTownPanorama(state) {
           <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
         </radialGradient>
         <linearGradient id="${pid}-mtn-far" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#7c92b6"/>
-          <stop offset="55%" stop-color="#52678a"/>
-          <stop offset="100%" stop-color="#354663"/>
+          <stop offset="0%" stop-color="${theme.mtnFar[0]}"/>
+          <stop offset="55%" stop-color="${theme.mtnFar[1]}"/>
+          <stop offset="100%" stop-color="${theme.mtnFar[2]}"/>
         </linearGradient>
         <linearGradient id="${pid}-mtn" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#596f94"/>
-          <stop offset="62%" stop-color="#384a68"/>
-          <stop offset="100%" stop-color="#243148"/>
+          <stop offset="0%" stop-color="${theme.mtnNear[0]}"/>
+          <stop offset="62%" stop-color="${theme.mtnNear[1]}"/>
+          <stop offset="100%" stop-color="${theme.mtnNear[2]}"/>
         </linearGradient>
         <linearGradient id="${pid}-hill1" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="#487c40"/>
@@ -489,9 +549,9 @@ export function renderTownPanorama(state) {
           <stop offset="100%" stop-color="#213f21"/>
         </linearGradient>
         <linearGradient id="${pid}-river" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stop-color="#4fa3d1" stop-opacity="0.72"/>
-          <stop offset="50%" stop-color="#8ed8f8" stop-opacity="0.88"/>
-          <stop offset="100%" stop-color="#3c82b5" stop-opacity="0.65"/>
+          <stop offset="0%" stop-color="${theme.river[0]}" stop-opacity="0.74"/>
+          <stop offset="50%" stop-color="${theme.river[1]}" stop-opacity="0.88"/>
+          <stop offset="100%" stop-color="${theme.river[2]}" stop-opacity="0.68"/>
         </linearGradient>
         <linearGradient id="${pid}-stone" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stop-color="#f2e9d8"/>
@@ -636,14 +696,14 @@ export function renderTownPanorama(state) {
       <!-- 周天象动态节庆天穹 -->
       ${festivalSvg}
 
-      <!-- 盘旋王城尖塔天际线的动态飞鸟剪影（pointer-events=none） -->
-      <g class="pano-spire-birds" pointer-events="none" fill="none" stroke="${wkId === 'arcane' ? '#f5d0fe' : '#1e293b'}" stroke-linecap="round" stroke-linejoin="round">
-        <g class="pano-spire-birds-a" opacity="${wkId === 'arcane' ? '0.68' : '0.62'}">
+      <!-- 盘旋王城尖塔天际线的动态飞鸟剪影（pointer-events=none，随 10 大周天象自动协调高对比剪影色） -->
+      <g class="pano-spire-birds" pointer-events="none" fill="none" stroke="${theme.birdStroke}" stroke-linecap="round" stroke-linejoin="round">
+        <g class="pano-spire-birds-a" opacity="${isDarkSky || wkId === 'valor' ? '0.70' : '0.62'}">
           <path class="pano-bird-wing" d="M294,42 q4,-4 8,0 q4,-4 8,0" stroke-width="1.25"/>
           <path class="pano-bird-wing" d="M318,34 q3,-3.2 6,0 q3,-3.2 6,0" stroke-width="1.05" style="animation-delay:.35s"/>
           <path class="pano-bird-wing" d="M338,44 q2.8,-2.8 5.6,0 q2.8,-2.8 5.6,0" stroke-width="0.95" style="animation-delay:.68s"/>
         </g>
-        <g class="pano-spire-birds-b" opacity="${wkId === 'arcane' ? '0.64' : '0.56'}">
+        <g class="pano-spire-birds-b" opacity="${isDarkSky || wkId === 'valor' ? '0.66' : '0.56'}">
           <path class="pano-bird-wing" d="M518,30 q3.8,-3.8 7.6,0 q3.8,-3.8 7.6,0" stroke-width="1.2" style="animation-delay:.22s"/>
           <path class="pano-bird-wing" d="M542,39 q3,-3 6,0 q3,-3 6,0" stroke-width="1.0" style="animation-delay:.58s"/>
           <path class="pano-bird-wing" d="M622,26 q2.6,-2.6 5.2,0 q2.6,-2.6 5.2,0" stroke-width="0.9" style="animation-delay:.84s"/>
@@ -653,11 +713,11 @@ export function renderTownPanorama(state) {
       <!-- 远景双层阿尔卑斯雪峰群山（后层淡雾山脊 + 前层暖金日照雪峰） -->
       <polygon points="0,122 52,72 132,108 214,62 315,104 412,56 520,102 612,58 724,98 825,62 880,92 880,176 0,176" fill="url(#${pid}-mtn-far)" opacity="0.56"/>
       <polygon points="0,128 90,62 175,112 270,54 360,110 470,48 565,105 660,52 765,104 880,66 880,176 0,176" fill="url(#${pid}-mtn)" opacity="0.90"/>
-      <!-- 雪峰日照迎光面与冷影背坡 -->
-      <polygon points="90,62 112,78 96,80 86,74 72,78" fill="#faf3e6" opacity="0.76"/>
-      <polygon points="270,54 294,72 276,73 262,67 250,71" fill="#faf3e6" opacity="0.78"/>
-      <polygon points="470,48 494,67 476,69 462,62 448,67" fill="#fff7e3" opacity="0.82"/>
-      <polygon points="660,52 684,70 666,71 652,65 639,70" fill="#faf3e6" opacity="0.76"/>
+      <!-- 雪峰日照迎光面（Wave 55 随 10 大周天象动态呼应雪顶天光色温） -->
+      <polygon points="90,62 112,78 96,80 86,74 72,78" fill="${theme.snowLit}" opacity="0.76"/>
+      <polygon points="270,54 294,72 276,73 262,67 250,71" fill="${theme.snowLit}" opacity="0.78"/>
+      <polygon points="470,48 494,67 476,69 462,62 448,67" fill="${theme.snowLit}" opacity="0.84"/>
+      <polygon points="660,52 684,70 666,71 652,65 639,70" fill="${theme.snowLit}" opacity="0.76"/>
       <!-- 山谷温暖晨雾带（空气透视层次） -->
       <rect x="0" y="72" width="880" height="62" fill="url(#${pid}-haze)"/>
 

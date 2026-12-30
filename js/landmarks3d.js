@@ -3355,9 +3355,20 @@ export function makeLandmarkMesh(kind) {
       const port1 = addMesh(g, boxG(0.16, 0.22, 0.08), winMat, 0, 1.00, 0.63, false);
       const port2 = addMesh(g, boxG(0.14, 0.20, 0.08), winMat, 0, 2.08, 0.49, false);
       port1.userData.lamp = port2.userData.lamp = true;
-      // 左侧依塔而建的守塔人温馨小屋（Keeper's cottage + 橡木门 + 暖光挂灯 + 屋脊小金刹）
+      // 左侧依塔而建的守塔人温馨小屋（Wave 55 拱石橡木黄铜守塔门 + 锻铁黄铜铰链 + 石门槛 + 暖光挂灯 + 屋脊小金刹）
       addMesh(g, boxG(0.76, 0.56, 0.64), tudorMat, -0.76, 0.60, 0.16);
-      addMesh(g, boxG(0.24, 0.42, 0.06), woodMat, -0.60, 0.51, 0.48, false);
+      addMesh(g, boxG(0.24, 0.40, 0.06), woodMat, -0.60, 0.50, 0.48, false);
+      const archDoorTop = addMesh(g, cylG(0.12, 0.12, 0.062, 10), woodMat, -0.60, 0.70, 0.48, false);
+      archDoorTop.rotation.x = Math.PI / 2;
+      // 拱形雕石门框、拱心楔石与石门槛 + 黄铜横条铰链与门环（Arched timber-and-brass keeper doorway）
+      addMesh(g, boxG(0.048, 0.42, 0.082), trimMat, -0.735, 0.51, 0.49, false);
+      addMesh(g, boxG(0.048, 0.42, 0.082), trimMat, -0.465, 0.51, 0.49, false);
+      addMesh(g, torG(0.136, 0.028, 6, 12), trimMat, -0.60, 0.70, 0.49, false);
+      addMesh(g, boxG(0.058, 0.072, 0.092), trimMat, -0.60, 0.835, 0.495, false);
+      addMesh(g, boxG(0.32, 0.055, 0.13), trimMat, -0.60, 0.31, 0.535, false);
+      addMesh(g, boxG(0.21, 0.022, 0.022), bronzeMat, -0.60, 0.43, 0.515, false);
+      addMesh(g, boxG(0.21, 0.022, 0.022), bronzeMat, -0.60, 0.61, 0.515, false);
+      addMesh(g, torG(0.024, 0.007, 5, 10), goldMat, -0.53, 0.52, 0.518, false);
       addLanternSconce(g, -0.44, 0.72, 0.50, 0.16, 0);
       const kRoofL = addMesh(g, boxG(0.58, 0.08, 0.78), roofM('#ab2424'), -0.94, 0.98, 0.16);
       kRoofL.rotation.z = 0.58;
@@ -3367,25 +3378,51 @@ export function makeLandmarkMesh(kind) {
       const kWin = addMesh(g, boxG(0.20, 0.20, 0.06), winMat, -0.90, 0.62, 0.49, false);
       kWin.userData.lamp = true;
       addMesh(g, boxG(0.14, 0.46, 0.14), stoneMat, -0.98, 1.12, -0.02);
-      // 挑出雕花铁艺观景阳台（含 10 根立柱栏杆 + 5 座古铜护栏尖刹 + 古铜扶手环）
+      // 挑出雕花石檐牛腿与锻铜观景阳台（Wave 55 石檐托架 + 双层古铜扶手栏杆 + 10 根石墩铜柱 + 5 座古铜尖刹）
+      addMesh(g, cylG(0.75, 0.60, 0.10, 12), trimMat, 0, 2.47, 0, false);
+      addMesh(g, torG(0.74, 0.024, 6, 18), trimMat, 0, 2.52, 0, false).rotation.x = Math.PI / 2;
       addMesh(g, cylG(0.72, 0.56, 0.16, 12), ironMat, 0, 2.54, 0);
       addMesh(g, torG(0.68, 0.028, 6, 18), bronzeMat, 0, 2.74, 0, false).rotation.x = Math.PI / 2;
+      addMesh(g, torG(0.68, 0.014, 5, 18), bronzeMat, 0, 2.65, 0, false).rotation.x = Math.PI / 2;
       for (let ri = 0; ri < 10; ri++) {
         const ra = (ri / 10) * Math.PI * 2;
         const rx = Math.cos(ra) * 0.68, rz = Math.sin(ra) * 0.68;
-        addMesh(g, cylG(0.014, 0.014, 0.18, 5), ironMat, rx, 2.66, rz, false);
+        // 挑檐雕石牛腿托架（Stone cornice gallery corbels）
+        const corb = addMesh(g, boxG(0.065, 0.13, 0.15), trimMat, Math.cos(ra) * 0.56, 2.39, Math.sin(ra) * 0.56, false);
+        corb.rotation.y = -ra + Math.PI / 2;
+        // 护栏立柱石墩与交替锻铜/精铁立柱（Stone cornice gallery handrail posts）
+        addMesh(g, boxG(0.056, 0.062, 0.056), trimMat, rx, 2.58, rz, false).rotation.y = -ra;
+        addMesh(g, cylG(0.016, 0.019, 0.18, 6), ri % 2 === 0 ? bronzeMat : ironMat, rx, 2.66, rz, false);
         if (ri % 2 === 0) {
           addMesh(g, coneG(0.032, 0.14, 5), bronzeMat, rx, 2.82, rz, false);
           addMesh(g, octG(0.024), goldMat, rx, 2.91, rz, false);
         }
       }
+      // 锻铜玻璃灯室（8 根锻铜灯窗竖肋 + 上中下三环黄铜框筋 + 檐角铜饰托，严控零增高）
       const lantern = addMesh(g, cylG(0.36, 0.36, 0.52, 8),
-        matL(0xfef08a, { emissive: 0xf59e0b, emissiveIntensity: 1.4 }), 0, 2.86, 0, false);
+        matL(0xfef08a, { emissive: 0xf59e0b, emissiveIntensity: 1.38, transparent: true, opacity: 0.72 }), 0, 2.86, 0, false);
       lantern.userData.lamp = true;
+      addMesh(g, torG(0.378, 0.022, 6, 16), bronzeMat, 0, 2.62, 0, false).rotation.x = Math.PI / 2;
+      addMesh(g, torG(0.374, 0.014, 5, 16), goldMat,   0, 2.86, 0, false).rotation.x = Math.PI / 2;
+      addMesh(g, torG(0.378, 0.022, 6, 16), bronzeMat, 0, 3.10, 0, false).rotation.x = Math.PI / 2;
+      for (let mi = 0; mi < 8; mi++) {
+        const ma = (mi / 8) * Math.PI * 2 + Math.PI / 8;
+        const mx = Math.cos(ma) * 0.372, mz = Math.sin(ma) * 0.372;
+        addMesh(g, cylG(0.016, 0.018, 0.50, 6), bronzeMat, mx, 2.86, mz, false);
+        const brk = addMesh(g, boxG(0.032, 0.072, 0.095), goldMat, Math.cos(ma) * 0.40, 3.08, Math.sin(ma) * 0.40, false);
+        brk.rotation.y = -ma + Math.PI / 2;
+      }
       addMesh(g, coneG(0.56, 0.62, 8), roofM('#ab2424'), 0, 3.42, 0);
       addRidgeFinial(g, 0, 3.70, 0, 0.86, true);
+      // 旋转多面菲涅耳聚光棱镜灯核 + 双束探照灯（Luminous faceted Fresnel beacon core，挂于 beaconSpin 同步旋转！）
       const beamHub = new THREE.Group();
       beamHub.position.set(0, 2.86, 0);
+      const fresnelCoreMat = matL(0xfffef2, { roughness: 0.14, metalness: 0.10, emissive: 0xffe46b, emissiveIntensity: 1.52, envMapIntensity: 0.45 });
+      const fresnelLensMat = matL(0xfef9c3, { roughness: 0.18, metalness: 0.12, emissive: 0xfbbf24, emissiveIntensity: 1.38, envMapIntensity: 0.45 });
+      const fresnelCore = addMesh(beamHub, octG(0.165), fresnelCoreMat, 0, 0, 0, false);
+      const fresnelGimbal = addMesh(beamHub, torG(0.225, 0.014, 5, 16), bronzeMat, 0, 0, 0, false);
+      fresnelGimbal.rotation.x = Math.PI / 2;
+      fresnelCore.userData.lamp = true;
       const beamTex = getSearchlightBeamTexture();
       const beamOuterMat = new THREE.MeshBasicMaterial({
         map: beamTex, color: 0xfef08a, transparent: true, opacity: 0.52,
@@ -3396,6 +3433,11 @@ export function makeLandmarkMesh(kind) {
         side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
       });
       for (const dir of [-1, 1]) {
+        const bullRim = addMesh(beamHub, torG(0.18, 0.018, 6, 14), goldMat, dir * 0.23, 0, 0, false);
+        bullRim.rotation.y = Math.PI / 2;
+        const bullLens = addMesh(beamHub, cylG(0.155, 0.155, 0.036, 10), fresnelLensMat, dir * 0.225, 0, 0, false);
+        bullLens.rotation.z = Math.PI / 2;
+        bullLens.userData.lamp = true;
         const outerCone = new THREE.Mesh(coneG(0.66, 3.0, 16, true), beamOuterMat);
         outerCone.rotation.z = dir * Math.PI / 2;
         outerCone.position.x = dir * 1.55;
