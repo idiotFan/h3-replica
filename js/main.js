@@ -377,6 +377,16 @@ const ui = new UI({
   onOpenHeroSheet: () => openHeroSheetModal(),
   onOpenSkillPicker: () => offerSkillChoices(),
   onOpenKingdom: () => ui.openKingdom(state, world, hi => switchHero(hi)),
+  onGlideToTile: (tx, ty) => {
+    if (state.mode !== 'map' || !world?.built) return;
+    const w = world.tileWorld(tx, ty);
+    camFreeGoal.set(w.x, 0, w.z);
+    cameraFree = true;
+    glideCameraTo(w.x, w.z, 18, 14, 0.36, { freeAfter: true });
+    world.pingTile?.(tx, ty, 0xffd76b);
+    minimap?.pingTile?.(tx, ty, '#fde047');
+    playUiSfx('compass_chime');
+  },
   onOpenAchievements: () => ui.openAchievements(loadRecords()),
   onQuestClick: (qKey) => {
     if (state.mode !== 'map' || state.over || !world || !world.built) return;
