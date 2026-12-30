@@ -4,7 +4,7 @@ import { UNITS, BATTLE, SPELLS } from './config.js';
 import { DIFF, damageCoef } from './difficulty.js';
 import { hexToWorld, hexNeighbors, hexDistance, Tweens, easeLinear, easeOut, rand, randInt, clamp, sfx, disposeObject3D, tiltNode } from './utils.js';
 import { createUnit, createHero, makeObstacle, makeTree } from './assets/factory.js';
-import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel, makeBattleBannerStandard, makeBattleBrazierModel, makeSiegeBarbicanTowerModel, makeHeroDaisModel, makeSiegeGateArchModel, makeSiegeWallSegmentModel, makeSiegeFortressKeepModel, makeTournamentPavilionModel, makeForestRuneMonolithModel, makeDesertTempleColonnadeModel } from './models.js';
+import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel, makeBattleBannerStandard, makeBattleBrazierModel, makeSiegeBarbicanTowerModel, makeHeroDaisModel, makeSiegeGateArchModel, makeSiegeWallSegmentModel, makeSiegeFortressKeepModel, makeTournamentPavilionModel, makeForestRuneMonolithModel, makeDesertTempleColonnadeModel, makeDragonThroneArchModel, makeSiegePaviseShieldModel, makeBattleRuneCrystalModel } from './models.js';
 import { playRigAnim, setRigBaseLoop, updateRigAnim } from './assets/rigging.js';
 import { makeDetailTexture, makeCloudSprite, makeSoftParticleTexture, makeHexTileTexture, makeBattleDecalTexture, makeNaturalRockTexture } from './textures.js';
 import { makeAtmosphereSkyMaterial, makeLavaMaterial, makeGrailBeamMaterial, makeMoatWaterMaterial } from './shaders.js';
@@ -39,6 +39,36 @@ let _sharedImpactRingGeo = null;
 let _sharedHaloTorusGeo = null;
 let _sharedBeamGeo = null;
 let _sharedArrowGeos = null;
+let _battleGeosPrewarmed = false;
+function prewarmBattleLandmarkGeos() {
+  if (_battleGeosPrewarmed) return;
+  _battleGeosPrewarmed = true;
+  // 一次性预热所有生态/攻城/符文共享几何体并立即释放临时材质，彻底杜绝后续随机切换地貌时 GEO_CACHE 懒加载导致的稳态几何增长
+  const builders = [
+    () => makeTournamentPavilionModel(0),
+    () => makeForestRuneMonolithModel(),
+    () => makeDesertTempleColonnadeModel(),
+    () => makeDragonThroneArchModel(),
+    () => makeSiegePaviseShieldModel(),
+    () => makeBattleRuneCrystalModel(0xfde047),
+    () => makeSiegeWallSegmentModel(false),
+    () => makeSiegeWallSegmentModel(true),
+    () => makeSiegeFortressKeepModel(),
+    () => makeSiegeGateArchModel(),
+    () => makeSiegeBarbicanTowerModel(),
+    () => makeSiegeCatapultModel(),
+    () => makeBattleBannerStandard(0),
+    () => makeBattleBrazierModel(false),
+    () => makeBattleBrazierModel(true),
+    () => makeHeroDaisModel(0),
+    () => makeBallistaModel(),
+    () => makeFirstAidTentModel(),
+    () => makeAmmoCartModel(),
+  ];
+  for (const fn of builders) {
+    try { const tmp = fn(); disposeObject3D(tmp); } catch (e) {}
+  }
+}
 function getSharedDecalGeo() {
   if (!_sharedDecalGeo) {
     _sharedDecalGeo = new THREE.CircleGeometry(1.0, 24);
@@ -302,6 +332,7 @@ export class Battle {
   }
 
   buildField() {
+    prewarmBattleLandmarkGeos();
     this.root = new THREE.Group();
     this.scene.add(this.root);
     const s = this.root;
@@ -536,11 +567,9 @@ export class Battle {
         );
         core.rotation.x = -Math.PI / 2;
         core.position.y = 0.012;
-        const crystal = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.18, 0),
-          new THREE.MeshBasicMaterial({ color: rd.inner, transparent: true, opacity: 0.9 })
-        );
-        crystal.position.y = 0.44;
+        const crystal = makeBattleRuneCrystalModel(rd.inner);
+        crystal.scale.setScalar(0.88);
+        crystal.position.y = 0.48;
         grp.add(darkHalo, outer, inner, core, crystal);
         s.add(grp);
         this.runeHexes.set(key(rc, rr), { ...rd, col: rc, row: rr, grp, outer, inner, core, crystal });
@@ -712,26 +741,26 @@ export class Battle {
         s.add(beam);
         this._sunBeams.push(bmMat);
       }
-      for (const [rx, rz] of [[-12.2, -10.4], [12.2, -10.4]]) {
-        this._backdropZones.push({ x: rx, z: rz, r: 3.8 });
+      for (const [rx, rz] of [[-11.4, -10.1], [11.4, -10.1]]) {
+        this._backdropZones.push({ x: rx, z: rz, r: 3.6 });
         const mon = makeForestRuneMonolithModel();
         mon.position.set(rx, -0.02, rz);
-        mon.rotation.y = rx < 0 ? 0.32 : -0.32;
-        mon.scale.setScalar(1.08);
+        mon.rotation.y = rx < 0 ? 0.30 : -0.30;
+        mon.scale.setScalar(0.80);
         s.add(mon);
         if (mon.userData?.crystal) {
           this._backdropCrystals.push({ obj: mon.userData.crystal, baseY: mon.userData.crystal.position.y, phase: rx });
         }
       }
     } else if (this.themeKey === 'grass') {
-      // 草原平原：北侧 134 组件雕塑级皇家骑士条纹锦标赛大帐（苍蓝 vs 绯红，带迎风三角战旗）+ 远景城堡
+      // 草原平原：北侧 134 组件雕塑级皇家骑士条纹锦标赛大帐（精调比例与景深，确保顶旗完整展现于顶栏之下）+ 远景城堡
       this.battleBanners = this.battleBanners || [];
-      for (const [tx, tz, side] of [[-10.2, -11.4, 0], [10.2, -11.4, 1]]) {
-        this._backdropZones.push({ x: tx, z: tz, r: 4.5 });
+      for (const [tx, tz, side] of [[-9.8, -10.35, 0], [9.8, -10.35, 1]]) {
+        this._backdropZones.push({ x: tx, z: tz, r: 4.2 });
         const pav = makeTournamentPavilionModel(side);
         pav.position.set(tx, -0.04, tz);
         pav.rotation.y = side === 0 ? 0.24 : -0.24;
-        pav.scale.setScalar(1.06);
+        pav.scale.setScalar(0.76);
         s.add(pav);
         if (pav.userData?.pennant) {
           this.battleBanners.push({ pivot: pav.userData.pennant, baseY: pav.userData.pennant.rotation.y || 0 });
@@ -754,17 +783,25 @@ export class Battle {
       }
       s.add(farKeep);
     } else if (this.themeKey === 'waste') {
-      // 焦土荒漠：3 组 61 组件风化砂岩上古神庙浮雕柱廊（带青金石金箍、太阳翼浮雕门楣与倒地残柱，零额外纹理）
-      for (const [cx, cz, ry] of [[-9.8, -11.6, 0.12], [0, -12.0, 0], [9.8, -11.6, -0.12]]) {
-        this._backdropZones.push({ x: cx, z: cz, r: 4.4 });
+      // 焦土荒漠：3 组 61 组件风化砂岩上古神庙浮雕柱廊（完整露出太阳翼浮雕门楣）
+      for (const [cx, cz, ry] of [[-9.6, -10.35, 0.12], [0, -10.55, 0], [9.6, -10.35, -0.12]]) {
+        this._backdropZones.push({ x: cx, z: cz, r: 4.1 });
         const col = makeDesertTempleColonnadeModel();
         col.position.set(cx, -0.04, cz);
         col.rotation.y = ry;
-        col.scale.setScalar(1.04);
+        col.scale.setScalar(0.78);
         s.add(col);
       }
     } else if (this.themeKey === 'dragon' || this.theme.lava) {
-      // 黑龙巢穴：两侧玄武岩熔岩拱门峭壁 + 贴合岩坡直泻入河的熔岩瀑布与飞溅熔池（复用共享自然岩贴图，零额外纹理增长！）
+      // 黑龙巢穴：中北 110 组件黑曜石龙角王座拱门 + 两侧玄武岩熔岩瀑布峭壁
+      this._backdropZones.push({ x: 0, z: -10.6, r: 4.5 });
+      const throneArch = makeDragonThroneArchModel();
+      throneArch.position.set(0, -0.04, -10.6);
+      throneArch.scale.setScalar(0.72);
+      s.add(throneArch);
+      if (throneArch.userData?.coreOrb) {
+        this._backdropCrystals.push({ obj: throneArch.userData.coreOrb, baseY: throneArch.userData.coreOrb.position.y, phase: 1.5 });
+      }
       const cliffTex = makeNaturalRockTexture('#8e948c', '#545b54');
       const cliffMat = new THREE.MeshStandardMaterial({ map: cliffTex, color: 0x5c3e46, roughness: 0.92, metalness: 0.12, emissive: 0x3b0f06, emissiveIntensity: 0.26, envMapIntensity: 0.36 });
       const fallLavaMat = this.lavaMat || makeLavaMaterial();
@@ -795,17 +832,15 @@ export class Battle {
         s.add(grp);
       }
     } else if (this.isSiege) {
-      // 攻城战：攻方侧木质攻城防箭盾墙（若已部署实模战争器械则自动让位防穿模）
+      // 攻城战：46 组件博物馆级铁箍橡木攻城防箭巨盾（若已部署实模战争器械则自动让位防穿模）
       const shieldZs = [];
-      if (!this.warMachines?.ballista) shieldZs.push(-2.4);
+      if (!this.warMachines?.ballista) shieldZs.push(-2.2);
       if (!this.warMachines?.tent) shieldZs.push(2.6);
       for (const mz of shieldZs) {
-        const shield = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.25, 1.65), woodMat);
-        shield.position.set(-OX - 2.65, 0.62, mz);
-        shield.rotation.z = -0.22;
-        shield.castShadow = true; s.add(shield);
-        const prop = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.12, 0.14), woodMat);
-        prop.position.set(-OX - 2.95, 0.32, mz); prop.rotation.z = 0.55; s.add(prop);
+        const pavise = makeSiegePaviseShieldModel();
+        pavise.position.set(-OX - 2.45, 0, mz);
+        pavise.scale.setScalar(1.02);
+        s.add(pavise);
       }
     }
   }
