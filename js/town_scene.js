@@ -1544,24 +1544,114 @@ function buildTerrainGroup(theme, M) {
     addLanternBracket(root, M, side * 2.75, 2.22, 4.35, side > 0 ? -Math.PI / 2 : Math.PI / 2);
   }
 
-  // 3) 兵营、铁匠铺、魔法高塔、圣杯峰台地底座
+  // 3) 兵营、铁匠铺、魔法高塔、圣杯峰台地底座 + 100% 落地连接阶梯与飞拱石桥
   addCyl(root, 3.85, 4.6, 2.10, 8, M.stone, -10.2, 0.94, -1.1, 0, 0.3, 0);
   addCyl(root, 4.00, 3.92, 0.20, 8, M.cobble, -10.2, 1.96, -1.1, 0, 0.3, 0);
+  // 兵营台地南向 5 级实心石阶与两侧护壁（无缝接入酒馆广场大道！）
+  {
+    const bsG = new THREE.Group();
+    bsG.position.set(-9.15, 0.24, 2.55);
+    bsG.rotation.y = 0.36;
+    for (let s = 0; s < 5; s++) {
+      const k = s / 4;
+      const topY = 0.26 + k * 1.44;
+      addBox(bsG, 1.75, topY + 0.55, 0.44, M.stone, 0, (topY - 0.55) * 0.5, 0.84 - k * 1.68);
+    }
+    for (const side of [-1, 1]) {
+      addBox(bsG, 0.26, 1.35, 2.05, M.marble, side * 0.98, 0.68, 0, 0.62, 0, 0);
+    }
+    root.add(bsG);
+  }
+
   addCyl(root, 3.65, 4.4, 2.00, 8, M.stone,  11.6, 0.88, -0.7, 0, 0.2, 0);
   addCyl(root, 3.82, 3.74, 0.20, 8, M.cobble,  11.6, 1.86, -0.7, 0, 0.2, 0);
+  // 铁匠铺台地南向 5 级实心石阶与两侧护壁（无缝接入商行广场！）
+  {
+    const smG = new THREE.Group();
+    smG.position.set(10.15, 0.24, 2.55);
+    smG.rotation.y = -0.44;
+    for (let s = 0; s < 5; s++) {
+      const k = s / 4;
+      const topY = 0.26 + k * 1.34;
+      addBox(smG, 1.68, topY + 0.55, 0.44, M.stone, 0, (topY - 0.55) * 0.5, 0.84 - k * 1.68);
+    }
+    for (const side of [-1, 1]) {
+      addBox(smG, 0.26, 1.28, 2.05, M.stone, side * 0.94, 0.64, 0, 0.58, 0, 0);
+    }
+    root.add(smG);
+  }
 
   addGeo(root, sculptedCragBaseGeo(3.6, 4.3, 19), M.cliff, 10.8, -0.10, -6.6, 1.10, 1.0, 1.04, 0.4);
   addCyl(root, 3.25, 3.45, 0.32, 12, M.cobble, 10.8, 4.10, -6.6);
-  addBox(root, 5.2, 0.38, 1.30, M.stone, 6.2, 3.86, -5.8, 0, 0.26, 0.08);
+  // 卫城-魔法高塔哥特石拱飞桥（双实心石墩深插山坡 + 尖拱斜撑石拱肋 + 两侧女儿墙，彻底消除悬空石板且超省面！）
+  {
+    const skyBr = new THREE.Group();
+    skyBr.position.set(6.2, 3.86, -5.8);
+    skyBr.rotation.set(0, 0.26, 0.08);
+    addBox(skyBr, 5.45, 0.42, 1.46, M.stone, 0, 0, 0);
+    addBox(skyBr, 5.45, 0.14, 1.26, M.cobble, 0, 0.22, 0);
+    for (const sz of [-0.66, 0.66]) {
+      addBox(skyBr, 5.45, 0.42, 0.18, M.marble, 0, 0.40, sz);
+    }
+    // 尖拱石肋斜撑（以极省面几何勾勒清晰哥特拱券！）
+    addBox(skyBr, 1.65, 0.56, 1.32, M.stone, -0.78, -0.68, 0, 0, 0, 0.52);
+    addBox(skyBr, 1.65, 0.56, 1.32, M.stone,  0.78, -0.68, 0, 0, 0, -0.52);
+    for (const px of [-1.42, 1.42]) {
+      addBox(skyBr, 0.86, 4.15, 1.44, M.stone, px, -2.18, 0);
+    }
+    root.add(skyBr);
+  }
 
   addGeo(root, sculptedCragBaseGeo(3.9, 5.3, 31), M.cliff, -10.2, -0.10, -7.2, 1.12, 1.0, 1.06, -0.35);
   addCyl(root, 3.4, 3.7, 0.36, 12, M.marble, -10.2, 5.08, -7.2);
+  // 圣杯神殿-卫城 6 级白玉朝圣阶梯与实心山岩扶壁底座（100% 扎实落地！）
+  {
+    const grG = new THREE.Group();
+    grG.position.set(-6.55, 3.74, -5.85);
+    grG.rotation.y = -0.34;
+    for (let s = 0; s < 6; s++) {
+      const k = s / 5;
+      const topY = 0.20 + k * 1.18;
+      addBox(grG, 0.48, topY + 2.40, 1.56, M.marble, 1.05 - k * 2.10, (topY - 2.40) * 0.5, 0);
+    }
+    for (const sz of [-0.84, 0.84]) {
+      addBox(grG, 2.48, 0.92, 0.24, M.stone, 0, 0.56, sz, 0, 0, -0.46);
+    }
+    root.add(grG);
+  }
 
-  // 4) 中庭鹅卵石皇家广场、主大道、系缆雕石墩与中央喷泉纪念碑
-  addCyl(root, 4.1, 4.3, 0.16, 16, M.cobble, 0.0, 0.22, 3.9);
-  addBox(root, 3.2, 0.16, 5.4, M.cobble, 0.0, 0.22, 4.6);
-  addBox(root, 14.8, 0.15, 2.1, M.cobble, 0.0, 0.22, 4.7);
-  addBox(root, 6.6, 0.15, 1.75, M.cobble, -11.4, 0.34, 4.0, 0, 0.24, 0.03);
+  // 4) 中庭鹅卵石皇家广场、主大道（加厚深基座完全沉入土坡）、系缆雕石墩与中央喷泉纪念碑
+  addCyl(root, 4.1, 4.45, 0.56, 16, M.cobble, 0.0, 0.02, 3.9);
+  addBox(root, 3.2, 0.56, 5.4, M.cobble, 0.0, 0.02, 4.6);
+  addBox(root, 14.8, 0.62, 2.1, M.cobble, 0.0, -0.01, 4.7);
+  addBox(root, 14.9, 0.70, 0.22, M.stone, 0.0, -0.02, 5.72);
+  // 马厩-酒馆临河石木栈道高架桥（实心石台端座 + 4 对深桩木构架桥墩 + 斜撑 + 石砌路缘，近景 100% 稳固落地！）
+  {
+    const stCauseway = new THREE.Group();
+    stCauseway.position.set(-11.4, 0.34, 4.0);
+    stCauseway.rotation.set(0, 0.24, 0.03);
+    addBox(stCauseway, 6.85, 0.22, 1.82, M.cobble, 0, 0, 0);
+    for (const sz of [-0.88, 0.88]) {
+      addBox(stCauseway, 6.85, 0.32, 0.18, M.stone, 0, 0.04, sz);
+      addBox(stCauseway, 6.55, 0.22, 0.18, M.timber, 0, -0.20, sz * 0.84);
+    }
+    // 东西两座实心石砌桥台挡墙（严丝合缝衔接入马厩与酒馆台坡！）
+    for (const ex of [-3.12, 3.12]) {
+      addBox(stCauseway, 0.76, 1.85, 1.96, M.stone, ex, -0.96, 0);
+    }
+    // 4 组方木重柱桥墩 + 石墩基座 + 横梁斜撑（直插河岸土坡与河床，绝无悬空缝隙！）
+    for (const px of [-2.25, -0.75, 0.75, 2.25]) {
+      for (const pz of [-0.70, 0.70]) {
+        addBox(stCauseway, 0.22, 2.35, 0.22, M.timber, px, -1.26, pz);
+        if (pz > 0) addBox(stCauseway, 0.34, 0.56, 0.34, M.stone, px, -1.55, pz);
+      }
+      addBox(stCauseway, 0.16, 0.16, 1.56, M.timber, px, -0.34, 0);
+    }
+    for (const px of [-0.75, 0.75]) {
+      addBox(stCauseway, 0.12, 0.12, 1.66, M.timber, px, -0.82, 0, 0.48, 0, 0);
+    }
+    root.add(stCauseway);
+  }
   // 广场两侧古典雕石立柱墩
   for (const [bx, bz] of [[-4.2, 3.8], [4.2, 3.8], [-4.4, 5.6], [4.4, 5.6]]) {
     addGeo(root, sculptedMooringBollardGeo(0.22, 0.68), M.marble, bx, 0.30, bz);
@@ -1626,7 +1716,7 @@ function buildTerrainGroup(theme, M) {
   applyUniformShadows(root, new Set([M.masonryVC]));
   bakeStaticGroup(root, {
     minShadowRadius: 0,
-    cacheKey: `town_terrain_baked_w4b_${theme}`,
+    cacheKey: `town_terrain_baked_w10_${theme}`,
     minMeshesToBake: 2,
   });
   return root;
@@ -2348,7 +2438,9 @@ function buildStablesPlot(theme, M) {
   const group = new THREE.Group();
   const staticG = new THREE.Group();
 
-  addBox(staticG, 3.65, 0.26, 2.45, M.stone, 0, 0.13, -0.52);
+  // 加厚马厩山坡石基与围栏深桩（无缝咬合瀑布河谷斜坡，连最陡崖侧边角亦 100% 实心落地！）
+  addBox(staticG, 3.72, 1.15, 2.52, M.stone, 0, -0.31, -0.52);
+  addBox(staticG, 3.95, 1.18, 2.10, M.stone, 0, -0.47, 0.92);
   addBox(staticG, 3.38, 1.58, 2.08, M.timber, 0, 1.04, -0.52);
   addGeo(staticG, curvedRoofGableGeo(3.95, 1.28, 2.45), M.roofAccent, 0, 1.84, -0.52);
   addGeo(staticG, sculptedBargeboardGeo(3.95, 1.28, 0.08), M.timber, 0, 1.84, 0.71);
@@ -2363,7 +2455,7 @@ function buildStablesPlot(theme, M) {
   const posts = [[-1.92, 1.66], [-0.90, 1.86], [0.24, 1.86], [1.40, 1.72], [1.96, 0.88]];
   for (let i = 0; i < posts.length; i++) {
     const [px, pz] = posts[i];
-    addBox(staticG, 0.12, 0.74, 0.12, M.timber, px, 0.44, pz);
+    addBox(staticG, 0.12, 1.04, 0.12, M.timber, px, 0.29, pz);
     if (i > 0) {
       const [ax, az] = posts[i - 1];
       const len = Math.hypot(px - ax, pz - az);
@@ -2389,7 +2481,7 @@ function buildStablesPlot(theme, M) {
   applyUniformShadows(staticG, new Set([M.roofVC]));
   bakeStaticGroup(staticG, {
     minShadowRadius: 0,
-    cacheKey: `town_stables_w4_${theme}`,
+    cacheKey: `town_stables_w10_${theme}`,
     minMeshesToBake: 2,
   });
   group.add(staticG);
