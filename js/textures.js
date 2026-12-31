@@ -8,6 +8,7 @@ const _IS_MOBILE_TEX = typeof navigator !== 'undefined' && (
 );
 const MAX_TEX_ANISOTROPY = _IS_MOBILE_TEX ? 1 : 4;
 const _HI_TEX_RES = _IS_MOBILE_TEX ? 256 : 512;
+const _BUMP_TEX_RES = _IS_MOBILE_TEX ? 128 : 256;
 
 function _createScaledCanvas(logicalSize, physicalSize = logicalSize) {
   const cv = document.createElement('canvas');
@@ -1144,7 +1145,19 @@ function _finalizePbrPair(key, albedoCv, bumpCv, repeatX = 1, repeatY = 1) {
   const map = new THREE.CanvasTexture(albedoCv);
   _configureCanvasTex(map, { tiled: true, srgb: true, repeatX, repeatY });
 
-  const bumpMap = new THREE.CanvasTexture(bumpCv);
+  // 移动端对非城堡石砖的环境凹凸图降采样至 128²（节省 75% 凹凸显存，同时完整保留英雄与城堡石墙 256² 锐利度）
+  let finalBumpCv = bumpCv;
+  if (_IS_MOBILE_TEX && !String(key).startsWith('env_ashlar_') && bumpCv && bumpCv.width > _BUMP_TEX_RES) {
+    const lean = document.createElement('canvas');
+    lean.width = lean.height = _BUMP_TEX_RES;
+    const lctx = lean.getContext('2d');
+    if (lctx) {
+      lctx.drawImage(bumpCv, 0, 0, _BUMP_TEX_RES, _BUMP_TEX_RES);
+      bumpCv.width = bumpCv.height = 0;
+      finalBumpCv = lean;
+    }
+  }
+  const bumpMap = new THREE.CanvasTexture(finalBumpCv);
   _configureCanvasTex(bumpMap, { tiled: true, srgb: false, repeatX, repeatY });
 
   const pair = { map, bumpMap };
@@ -1153,7 +1166,37 @@ function _finalizePbrPair(key, albedoCv, bumpCv, repeatX = 1, repeatY = 1) {
 }
 
 export function getTextureCacheStats() {
-  return { cachedEntries: _SHARED_TEX_CACHE.size, maxAnisotropy: MAX_TEX_ANISOTROPY, hiTexRes: _HI_TEX_RES, isMobile: _IS_MOBILE_TEX };
+  const seenTex = new Set();
+  const seenCanvas = new Set();
+  let totalBytes = 0;
+  const visit = (tex) => {
+    if (!tex || !tex.isTexture || seenTex.has(tex)) return;
+    seenTex.add(tex);
+    const img = tex.image;
+    if (img) seenCanvas.add(img);
+    const w = img?.width || 0;
+    const h = img?.height || 0;
+    const mipFactor = tex.generateMipmaps !== false ? 1.3333 : 1.0;
+    totalBytes += w * h * 4 * mipFactor;
+  };
+  for (const v of _SHARED_TEX_CACHE.values()) {
+    if (!v) continue;
+    if (v.isTexture) visit(v);
+    else {
+      if (v.map) visit(v.map);
+      if (v.bumpMap) visit(v.bumpMap);
+    }
+  }
+  return {
+    count: seenTex.size,
+    approxVramMB: +(totalBytes / (1024 * 1024)).toFixed(2),
+    cachedEntries: _SHARED_TEX_CACHE.size,
+    uniqueCanvases: seenCanvas.size,
+    maxAnisotropy: MAX_TEX_ANISOTROPY,
+    hiTexRes: _HI_TEX_RES,
+    bumpTexRes: _BUMP_TEX_RES,
+    isMobile: _IS_MOBILE_TEX,
+  };
 }
 
 /** 树皮 PBR 贴图 + 纵沟凹凸图（oak / pine / charred / acacia / neutral） */
