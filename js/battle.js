@@ -377,7 +377,7 @@ function _getAlpineSnowCapGeo(variant = 0) {
   return _sharedArenaGeo(`arena_snowcap_${variant}`, () => {
     const seed = 7200 + variant * 251 + 11;
     const sp = _peakSeedParams('grass', seed, false);
-    const g = new THREE.CylinderGeometry(0.045, 0.52, 0.48, 20, 5, false);
+    const g = new THREE.CylinderGeometry(0.045, 0.52, 0.48, 24, 6, false);
     g.translate(0, 0.76, 0);
     _scaleGeoUV(g, 2.4, 1.4);
     const pos = g.attributes.position;
@@ -386,13 +386,15 @@ function _getAlpineSnowCapGeo(variant = 0) {
       const t = clamp(y, 0.52, 1.0);
       const rad = Math.hypot(x, z);
       const ang = Math.atan2(z, x);
-      const { rMult, yOut, edgeMask } = _evalPeakProfile('grass', ang, t, rad, false, sp);
-      // 严丝合缝包裹阿尔卑斯主峰上部雪线（仅外偏 +1.8% 零浮空，波浪雪舌自然垂入山谷）
-      const snowTongue = (t < 0.58) ? (-0.055 - 0.055 * Math.sin(ang * 4 + sp.p2)) * edgeMask : 0;
-      const surfR = (1.0 - t) + t * 0.045;
+      // 沿方位角强烈起伏的锯齿冰川雪线（沟谷雪舌深垂、迎风岩脊上退，彻底消除水平直线雪线）
+      const jaggedSnow = Math.sin(ang * 3 + sp.p1) * 0.12 + Math.cos(ang * 5 + sp.p2) * 0.065 + Math.sin(ang * 2 + sp.p3) * 0.05;
+      const skirtWeight = Math.pow(clamp((0.92 - t) / 0.40, 0, 1), 1.25) * Math.min(1, rad * 4.5);
+      const tEff = clamp(t + jaggedSnow * skirtWeight, 0.34, 1.0);
+      const { rMult, yOut, edgeMask } = _evalPeakProfile('grass', ang, tEff, rad, false, sp);
+      const surfR = (1.0 - tEff) + tEff * 0.045;
       const cx = rad > 1e-4 ? Math.cos(ang) * surfR * rMult * 1.018 : 0;
       const cz = rad > 1e-4 ? Math.sin(ang) * surfR * rMult * 1.018 : 0;
-      pos.setXYZ(i, cx + t * t * sp.leanX * edgeMask, yOut + snowTongue + 0.012, cz + t * t * sp.leanZ * edgeMask);
+      pos.setXYZ(i, cx + tEff * tEff * sp.leanX * edgeMask, yOut + 0.012, cz + tEff * tEff * sp.leanZ * edgeMask);
     }
     g.computeVertexNormals();
     return g;
@@ -946,13 +948,16 @@ function _getMidgroundKit(biome) {
   if (b === 'waste') {
     return {
       spire: _sharedArenaGeo('mid_waste_spire', () => {
-        const s1 = _makeTaperedBlock(0.76, 0.34, 1.85, 0.68, 0.32, 0.08, 0, 1.2, 1.4);
-        s1.translate(0, 0.85, 0);
-        const cap = _makeTaperedBlock(0.42, 0.48, 0.24, 0.38, 0.42, 0, 0, 1.2, 1.2);
-        cap.translate(0.08, 1.84, 0);
-        const s2 = _makeTaperedBlock(0.56, 0.22, 1.08, 0.50, 0.20, -0.06, 0.04, 1.2, 1.2);
-        s2.translate(0.48, 0.46, 0.22);
-        return _mergeArenaGeos([s1, cap, s2]);
+        // 风蚀渐尖砂岩尖峰石林（层状风蚀腰线 + 自然削尖峰顶，告别生硬方块石帽）
+        const s1Bot = _makeTaperedBlock(0.76, 0.42, 0.96, 0.68, 0.38, 0.04, 0, 1.2, 1.2);
+        s1Bot.translate(0, 0.44, 0);
+        const s1Mid = _makeTaperedBlock(0.46, 0.24, 0.72, 0.42, 0.22, 0.06, -0.02, 1.2, 1.2);
+        s1Mid.translate(0.04, 1.22, 0);
+        const s1Tip = _makeTaperedBlock(0.24, 0.05, 0.46, 0.22, 0.05, 0.03, 0, 1.2, 1.2);
+        s1Tip.translate(0.10, 1.78, -0.02);
+        const s2 = _makeTaperedBlock(0.50, 0.08, 1.18, 0.44, 0.08, -0.08, 0.05, 1.2, 1.2);
+        s2.translate(0.46, 0.54, 0.20);
+        return _mergeArenaGeos([s1Bot, s1Mid, s1Tip, s2]);
       }),
       scrub: _sharedArenaGeo('mid_waste_scrub', () => {
         const parts = [];
@@ -3883,15 +3888,16 @@ export class Battle {
     } else if (biome === 'waste') {
       const sandTex = makeEnvCliffTextures('sandstone');
       const autTex = makeEnvFoliageTextures('autumn');
+      // 修正材质与实例色双重叠加过暗：提暖至阳照砂岩赭金色，与远景台地和谐融合
       const spireMat = new THREE.MeshStandardMaterial({
-        map: sandTex.map, bumpMap: sandTex.bumpMap, bumpScale: 0.09,
-        color: 0xc99664, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.28,
+        map: sandTex.map, bumpMap: sandTex.bumpMap, bumpScale: 0.085,
+        color: 0xffffff, roughness: 0.86, metalness: 0.02, envMapIntensity: 0.36,
       });
       const scrubMat = new THREE.MeshStandardMaterial({
         map: autTex.map, bumpMap: autTex.bumpMap, bumpScale: 0.04,
-        color: 0x8c8d52, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.24,
+        color: 0xffffff, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.28,
       });
-      addMidInst(kit.spire, spireMat, [0xce9a66, 0xb88252, 0xdcb07c]);
+      addMidInst(kit.spire, spireMat, [0xebd0a0, 0xdfc08e, 0xf2dab2]);
       addMidInst(kit.scrub, scrubMat, [0x8c9656, 0x9b8e54, 0x76824b]);
     } else {
       const chBark = makeEnvBarkTextures('charred');
