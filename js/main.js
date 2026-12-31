@@ -22,7 +22,7 @@ import {
 } from './content.js';
 import { KINGDOM_EVENTS } from './events.js';
 import { setAchievementListener, unlockAchievement, addCareerStat, recordVictory } from './achievements.js';
-import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startCastleMusic, stopCastleMusic, startMapAmbience, stopMapAmbience, setMapNightFactor, setMapBiomeFactor, playRichSfx, playUiSfx, playSpellSchoolSfx, playUnitAttackSfx, getAudioSafetyStats } from './audio_ex.js';
+import { getVolumes, setVolumes, startBattleMusic, stopBattleMusic, startCastleMusic, stopCastleMusic, startMapAmbience, stopMapAmbience, setMapNightFactor, setMapBiomeFactor, playRichSfx, playUiSfx, playSpellSchoolSfx, playUnitAttackSfx, getAudioSafetyStats, suspendAudioEngine, resumeAudioEngine } from './audio_ex.js';
 import {
   setLang, getLang, t as i18nT, unitName, spellName, traitName,
   skillName, weekEventName, artifactName, artifactDesc, artifactSetName, artifactSetDesc,
@@ -2942,9 +2942,9 @@ function applySavedState(s) {
 window.addEventListener('beforeunload', () => saveGame());
 // pagehide 比 beforeunload 可靠（移动端 / bfcache 场景 beforeunload 常不触发），
 // 两个都挂：存档 + 停掉音频。BGM 一旦被浏览器完整缓冲，光关服务器是停不下来的，
-// 必须显式 stop，否则切走标签页/关页面后音乐还在响。
-window.addEventListener('pagehide', () => { saveGame(); stopBgm(); stopMapAmbience(); stopCastleMusic(); stopBattleMusic(); });
-// 切到后台就静音并暂停高耗悬停/键鼠状态，切回来再平滑恢复（后台标签页接近 0% CPU 占用）
+// 必须显式 stop 并挂起 AudioContext，否则切走标签页/关页面后音乐或 DSP 线程仍在消耗 CPU。
+window.addEventListener('pagehide', () => { saveGame(); stopBgm(); stopMapAmbience(); stopCastleMusic(); stopBattleMusic(); suspendAudioEngine(); });
+// 切到后台就静音、挂起 AudioContext 并暂停高耗悬停/键鼠状态，切回来再平滑唤醒恢复（后台标签页 0.0% WebAudio DSP 占用）
 const _visibilityGuard = { hiddenPauseCount: 0, visibleResumeCount: 0, isHiddenPaused: false };
 function handleVisibilityStateChange(isHidden) {
   if (isHidden) {
@@ -2962,6 +2962,7 @@ function handleVisibilityStateChange(isHidden) {
     stopMapAmbience();
     stopCastleMusic();
     stopBattleMusic();
+    suspendAudioEngine();
   } else {
     _visibilityGuard.isHiddenPaused = false;
     _visibilityGuard.visibleResumeCount++;
@@ -2969,10 +2970,17 @@ function handleVisibilityStateChange(isHidden) {
     clock.getDelta();
     markShadowDirty();
     minimap?.markDirty?.();
-    if (!state.muted) {
+    const restartActiveAudio = () => {
+      if (_visibilityGuard.isHiddenPaused || state.muted) return;
       if (state.mode === 'map') { startBgm(); startMapAmbience(); }
       else if (state.mode === 'town') { startCastleMusic(); }
       else if (state.mode === 'battle' && battle) { startBattleMusic(!!battle.isBoss || !!battle.isSiege); }
+    };
+    const resumeP = resumeAudioEngine();
+    if (resumeP && typeof resumeP.then === 'function') {
+      resumeP.then(restartActiveAudio).catch(() => {});
+    } else {
+      restartActiveAudio();
     }
   }
 }
@@ -7557,7 +7565,7 @@ window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => m
   }, getLang, syncAllLanguageUI, syncWorldMapLabels, syncContinueSaveButton,
   setColorblind: (on) => applyColorblind(on, { rerenderModal: true }),
   setUiScale: (sc) => applyUiScale(sc),
-  cycleBattleCamera, getBattleCamPreset: () => battleCamPreset, playUiSfx, playRichSfx, playSpellSchoolSfx, playUnitAttackSfx, getAudioSafetyStats,
+  cycleBattleCamera, getBattleCamPreset: () => battleCamPreset, playUiSfx, playRichSfx, playSpellSchoolSfx, playUnitAttackSfx, getAudioSafetyStats, suspendAudioEngine, resumeAudioEngine,
   sfx, setVolumes, getVolumes, toggleBattleAuto, cycleBattleSpeed, requestBattleRetreat,
   stopAllMusic: () => { stopBgm(); stopBattleMusic(); stopCastleMusic(); stopMapAmbience(); }, setMapBiomeFactor, worldFloater,
   getBattleHexFeature: (col, row) => getBattleHexFeature(battle, col, row),

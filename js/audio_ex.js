@@ -35,6 +35,7 @@ let ambientVolcOsc = null;
 let ambientVolcFilt = null;
 let ambientVolcGain = null;
 let ambientVolcLfo = null;
+let ambientExtraNodes = [];
 let ambientWildlifeTimer = null;
 let mapMusicTimer = null;
 let mapMusicGain = null;
@@ -156,7 +157,14 @@ export function setVolumes({ master, bgm, sfx } = {}) {
 export function effectiveBgmGain(base = 0.35) { return mutedFlag ? 0 : base * masterVol * bgmVol; }
 export function effectiveSfxGain(base = 0.50) { return mutedFlag ? 0 : base * masterVol * sfxVol; }
 
+let tabSuspended = false;
+let _suspendGen = 0;
+let _suspendTimer = null;
+let _suspendCalls = 0;
+let _resumeCalls = 0;
+
 function ensureAC() {
+  if (tabSuspended) return null;
   if (!ctxRef) {
     try { ctxRef = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
   }
@@ -164,11 +172,88 @@ function ensureAC() {
   return ctxRef;
 }
 
-// 缓存一份公共粉白混合噪波缓冲，供战鼓皮面/箭矢破空/龙息烈焰/羽翼扑风复用（零逐帧分配）
+/**
+ * 标签页隐藏/后台切出时平滑淡出并真正挂起 AudioContext（将 WebAudio DSP 线程降至 0.0% CPU，零爆音）。
+ * 若在 22ms 防爆音淡出期间标签页立刻切回，resumeAudioEngine() 会原子取消挂起。
+ */
+export function suspendAudioEngine() {
+  tabSuspended = true;
+  _suspendCalls++;
+  const gen = ++_suspendGen;
+  if (_suspendTimer !== null) { clearTimeout(_suspendTimer); _suspendTimer = null; }
+  if (!ctxRef || ctxRef.state === 'closed') return Promise.resolve(ctxRef?.state || 'none');
+  if (ctxRef.state === 'suspended') return Promise.resolve('suspended');
+  const ac = ctxRef;
+  if (masterBusMute) {
+    try {
+      const t = safeTime(ac);
+      masterBusMute.gain.cancelScheduledValues(t);
+      masterBusMute.gain.setValueAtTime(safeGain(masterBusMute.gain.value, 0.0001, 1.0), t);
+      masterBusMute.gain.linearRampToValueAtTime(0.0001, t + 0.018);
+    } catch (e) {}
+  }
+  return new Promise((resolve) => {
+    _suspendTimer = setTimeout(() => {
+      _suspendTimer = null;
+      if (gen !== _suspendGen || !tabSuspended || !ctxRef || ctxRef !== ac || ac.state !== 'running') {
+        resolve(ctxRef?.state || 'none');
+        return;
+      }
+      try {
+        Promise.resolve(ac.suspend()).then(() => resolve(ac.state)).catch(() => resolve(ac.state));
+      } catch (e) {
+        resolve(ac.state);
+      }
+    }, 22);
+  });
+}
+
+/**
+ * 标签页恢复前景时平滑唤醒 AudioContext 并以 30ms 防爆音包络恢复主母线增益。
+ */
+export function resumeAudioEngine() {
+  ++_suspendGen;
+  if (_suspendTimer !== null) { clearTimeout(_suspendTimer); _suspendTimer = null; }
+  tabSuspended = false;
+  _resumeCalls++;
+  if (!ctxRef || ctxRef.state === 'closed') return Promise.resolve(ctxRef?.state || 'none');
+  const ac = ctxRef;
+  const restoreGain = () => {
+    if (tabSuspended || ctxRef !== ac || ac.state === 'closed') return ac.state;
+    if (masterBusMute) {
+      try {
+        const t = safeTime(ac);
+        const target = mutedFlag ? 0.0001 : 1.0;
+        masterBusMute.gain.cancelScheduledValues(t);
+        masterBusMute.gain.setValueAtTime(safeGain(masterBusMute.gain.value, 0.0001, 1.0), t);
+        masterBusMute.gain.linearRampToValueAtTime(target, t + 0.030);
+      } catch (e) {}
+    }
+    return ac.state;
+  };
+  if (ac.state === 'suspended') {
+    try {
+      return Promise.resolve(ac.resume()).then(restoreGain).catch(() => ac.state);
+    } catch (e) {
+      return Promise.resolve(ac.state);
+    }
+  }
+  return Promise.resolve(restoreGain());
+}
+
+// 缓存公共白/粉噪波缓冲（1.2s 瞬态爆发缓冲 + 3.0s 海岸微风粉噪缓冲），每个 AudioContext 仅生成一次（零重复 Float32Array 分配）
 let noiseBufRef = null;
 let noiseBufAc = null;
+let pinkAmbientBufRef = null;
+let pinkAmbientBufAc = null;
+let noiseBufAllocations = 0;
+let noiseBufReuses = 0;
+
 function getNoiseBuffer(ac) {
-  if (noiseBufRef && noiseBufAc === ac) return noiseBufRef;
+  if (noiseBufRef && noiseBufAc === ac) {
+    noiseBufReuses++;
+    return noiseBufRef;
+  }
   const len = Math.max(1, Math.floor(ac.sampleRate * 1.2));
   const buf = ac.createBuffer(1, len, ac.sampleRate);
   const d = buf.getChannelData(0);
@@ -180,6 +265,29 @@ function getNoiseBuffer(ac) {
   }
   noiseBufRef = buf;
   noiseBufAc = ac;
+  noiseBufAllocations++;
+  return buf;
+}
+
+function getPinkAmbientBuffer(ac) {
+  if (pinkAmbientBufRef && pinkAmbientBufAc === ac) {
+    noiseBufReuses++;
+    return pinkAmbientBufRef;
+  }
+  const len = Math.max(1, Math.floor(ac.sampleRate * 3));
+  const buf = ac.createBuffer(1, len, ac.sampleRate);
+  const data = buf.getChannelData(0);
+  let b0 = 0, b1 = 0, b2 = 0;
+  for (let i = 0; i < len; i++) {
+    const w = Math.random() * 2 - 1;
+    b0 = 0.997 * b0 + w * 0.029;
+    b1 = 0.985 * b1 + w * 0.032;
+    b2 = 0.950 * b2 + w * 0.048;
+    data[i] = (b0 + b1 + b2) * 0.45;
+  }
+  pinkAmbientBufRef = buf;
+  pinkAmbientBufAc = ac;
+  noiseBufAllocations++;
   return buf;
 }
 
@@ -190,10 +298,27 @@ let masterBusComp = null;
 let masterBusMute = null;
 let masterBusOut = null;
 let activeVoices = 0;
+let peakActiveVoices = 0;
 let totalVoicesCreated = 0;
 let totalVoicesCleaned = 0;
+let onendedCleanups = 0;
+let timeoutCleanups = 0;
 let voiceCapDrops = 0;
+let cooldownDrops = 0;
 const MAX_CONCURRENT_VOICES = 36;
+const _sfxCooldownAt = Object.create(null);
+
+function _allowSfxKey(key, minIntervalMs) {
+  if (!key || !(minIntervalMs > 0)) return true;
+  const nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  const prev = _sfxCooldownAt[key] || 0;
+  if (nowMs - prev < minIntervalMs) {
+    cooldownDrops++;
+    return false;
+  }
+  _sfxCooldownAt[key] = nowMs;
+  return true;
+}
 
 function getMasterBus(ac) {
   if (!ac) return null;
@@ -240,24 +365,31 @@ function canSpawnVoice() {
 
 function registerVoice(srcNode, extraNodes = [], maxMs = 2400) {
   activeVoices++;
+  if (activeVoices > peakActiveVoices) peakActiveVoices = activeVoices;
   totalVoicesCreated++;
   let done = false;
   const safeMs = Number.isFinite(maxMs) ? Math.max(120, Math.min(8000, Math.round(maxMs))) : 2400;
   let tid = null;
-  const cleanup = () => {
+  const cleanup = (fromEnded = false) => {
     if (done) return;
     done = true;
     if (tid !== null) { clearTimeout(tid); tid = null; }
     activeVoices = Math.max(0, activeVoices - 1);
     totalVoicesCleaned++;
+    if (fromEnded === true) onendedCleanups++;
+    else timeoutCleanups++;
+    if (srcNode && 'onended' in srcNode) srcNode.onended = null;
     try { srcNode?.disconnect?.(); } catch (e) {}
-    for (const n of extraNodes) { try { n?.disconnect?.(); } catch (e) {} }
+    for (let i = 0; i < extraNodes.length; i++) {
+      const n = extraNodes[i];
+      if (n) { try { n.disconnect(); } catch (e) {} }
+    }
   };
   if (srcNode && 'onended' in srcNode) {
-    srcNode.onended = cleanup;
+    srcNode.onended = () => cleanup(true);
   }
-  tid = setTimeout(cleanup, safeMs);
-  return cleanup;
+  tid = setTimeout(() => cleanup(false), safeMs);
+  return () => cleanup(false);
 }
 
 export function getAudioSafetyStats() {
@@ -267,9 +399,20 @@ export function getAudioSafetyStats() {
     masterGainCeiling: masterBusOut ? Number(masterBusOut.gain.value.toFixed(2)) : 0.90,
     maxConcurrentVoices: MAX_CONCURRENT_VOICES,
     activeVoices,
+    peakActiveVoices,
     totalVoicesCreated,
     totalVoicesCleaned,
+    onendedCleanups,
+    timeoutCleanups,
     voiceCapDrops,
+    cooldownDrops,
+    noiseBufAllocations,
+    noiseBufReuses,
+    hasBurstNoiseBuf: !!noiseBufRef,
+    hasPinkAmbientBuf: !!pinkAmbientBufRef,
+    tabSuspended,
+    suspendCalls: _suspendCalls,
+    resumeCalls: _resumeCalls,
     acState: ctxRef?.state || 'none',
     volumes: { master: masterVol, bgm: bgmVol, sfx: sfxVol },
     muted: !!mutedFlag,
@@ -830,18 +973,7 @@ export function startMapAmbience() {
   const ac = ensureAC();
   if (!ac || ac.state !== 'running') return;
   try {
-    const len = ac.sampleRate * 3;
-    const buf = ac.createBuffer(1, len, ac.sampleRate);
-    const data = buf.getChannelData(0);
-    // 软化粉噪模拟海风微澜
-    let b0 = 0, b1 = 0, b2 = 0;
-    for (let i = 0; i < len; i++) {
-      const w = Math.random() * 2 - 1;
-      b0 = 0.997 * b0 + w * 0.029;
-      b1 = 0.985 * b1 + w * 0.032;
-      b2 = 0.950 * b2 + w * 0.048;
-      data[i] = (b0 + b1 + b2) * 0.45;
-    }
+    const buf = getPinkAmbientBuffer(ac);
     const src = ac.createBufferSource();
     src.buffer = buf;
     src.loop = true;
@@ -918,6 +1050,7 @@ export function startMapAmbience() {
     ambientVolcFilt = volcFilt;
     ambientVolcGain = volcGain;
     ambientVolcLfo = volcLfo;
+    ambientExtraNodes = [lfoGain, coastLfoGain, volcLfoG, volcOscMix];
     _applyMapBiomeAudio();
     // 动态昼夜生态微音效（白昼偶闻林间鸟鸣，夜幕降临切换为夏夜轻柔虫鸣与远林枭啼）
     if (ambientWildlifeTimer) clearInterval(ambientWildlifeTimer);
@@ -966,9 +1099,11 @@ export function stopMapAmbience() {
   const src = ambientSrc, g = ambientGain, lfo = ambientLfo, filt = ambientFilt;
   const cFilt = ambientCoastFilt, cGain = ambientCoastGain;
   const vOsc = ambientVolcOsc, vFilt = ambientVolcFilt, vGain = ambientVolcGain, vLfo = ambientVolcLfo;
+  const extras = ambientExtraNodes;
   ambientSrc = null; ambientGain = null; ambientLfo = null; ambientFilt = null;
   ambientCoastFilt = null; ambientCoastGain = null;
   ambientVolcOsc = null; ambientVolcFilt = null; ambientVolcGain = null; ambientVolcLfo = null;
+  ambientExtraNodes = [];
   try {
     if (ctxRef) {
       const t = ctxRef.currentTime;
@@ -990,13 +1125,17 @@ export function stopMapAmbience() {
       try { g?.disconnect(); } catch (e) {}
       try { cGain?.disconnect(); } catch (e) {}
       try { vGain?.disconnect(); } catch (e) {}
+      for (let i = 0; i < extras.length; i++) {
+        try { extras[i]?.disconnect(); } catch (e) {}
+      }
     }, 340);
   } catch (e) {}
 }
 
-/** 丰富情境音效（建筑锤击/金币叮当/新周号角/成就解锁/宝箱开启/圣杯） */
+/** 丰富情境音效（建筑锤击/金币叮当/新周号角/成就解锁/宝箱开启/圣杯；带每音效防连发冷却门控，杜绝 3x 爆音削波） */
 export function playRichSfx(kind) {
-  if (mutedFlag) return;
+  if (mutedFlag || tabSuspended || !kind) return;
+  if (!_allowSfxKey('rich:' + kind, 55)) return;
   switch (kind) {
     case 'build': // 建筑落成：石木锤音 + 荣耀和弦
       softNote(220, 0.14, 0.18, 'triangle', 0, 900);
@@ -1256,12 +1395,13 @@ function playFireEmberTail(ac, t, v, intensity = 1) {
 
 /** 四大学派专属施法声效（火系爆裂烈焰 / 水系冰晶圣泉 / 气系雷霆电弧 / 土系巨岩共鸣 / 圣光天钟；含深潜次低音、余烬噼啪与圣钟泛音尾音，AudioContext 挂起时静默安全） */
 export function playSpellSchoolSfx(school = 'air', spellKey = '') {
-  if (mutedFlag) return false;
+  if (mutedFlag || tabSuspended) return false;
   let ac = null;
   try { ac = ensureAC(); } catch (e) { return false; }
   if (!ac || ac.state !== 'running') return false;
   const v = masterVol * sfxVol;
   if (v <= 0.005) return false;
+  if (!_allowSfxKey('spell:' + school + ':' + (spellKey || ''), 65)) return false;
   try {
     const t = safeTime(ac);
     const subGlide = (f0, f1, dur, vol, delay = 0) => {
@@ -1346,11 +1486,12 @@ export function playSpellSchoolSfx(school = 'air', spellKey = '') {
 
 /** 商业级全 16 兵种分层战斗拟音（圣光合唱剑鸣 / 巨龙深渊火吼 / 铁骑雷鸣马蹄 / 十字军重钢双斩 / 弓弦破空 / 狮鹫鹰唳振翅 / 幽魂回响） */
 export function playUnitAttackSfx(unitType, shoot = false) {
-  if (mutedFlag) return;
+  if (mutedFlag || tabSuspended) return;
   const ac = ensureAC();
   if (!ac || ac.state !== 'running') return;
   const v = masterVol * sfxVol;
   if (v <= 0.005) return;
+  if (!_allowSfxKey('unit:' + (unitType || 'default') + ':' + (shoot ? 1 : 0), 50)) return;
 
   try {
     const t = safeTime(ac);
@@ -1540,24 +1681,14 @@ export function playUnitAttackSfx(unitType, shoot = false) {
   } catch (e) {}
 }
 
-// 商业级非侵入式 UI 拟音防抖表（避免批量招募/连点叠音削波）
-const _uiSfxLastAt = Object.create(null);
-
-/**
- * 商业级程序化 UI 与成就拟音（零音频文件依赖，AudioContext 挂起或不可用时静默安全返回）
- * @param {'build'|'equip'|'recruit'|'page'|'parchment'|'formation'|'tactics_lock'|'choice_pick'|'tavern_hire'|'seer_claim'|'turn_ding'|'victory'|'defeat'|'swap'|'flank'|'discover'|'fire_hit'|'ice_shatter'|'bolt_crack'|'holy_bell'|'siege_horn'|'anvil_forge'|'coin_trade'|'scroll_open'|'compass_chime'|'camp_chime'|'dawn_harp'|'royal_horn'|'levelup'|'grail'} kind
- * @returns {boolean} 是否成功调度播放
- */
 export function playUiSfx(kind) {
-  if (mutedFlag || !kind) return false;
+  if (mutedFlag || tabSuspended || !kind) return false;
   let ac = null;
   try { ac = ensureAC(); } catch (e) { return false; }
   if (!ac || ac.state !== 'running') return false;
   const v = masterVol * sfxVol;
   if (v <= 0.002) return false;
-  const nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-  if (nowMs - (_uiSfxLastAt[kind] || 0) < 65) return false;
-  _uiSfxLastAt[kind] = nowMs;
+  if (!_allowSfxKey('ui:' + kind, 65)) return false;
 
   try {
     const t = ac.currentTime;
