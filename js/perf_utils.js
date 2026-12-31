@@ -239,7 +239,8 @@ export function bakeStaticGroup(root, opts = {}) {
 
   // 若提供 cacheKey 且已缓存，直接移除静态子网格并挂上共享合批网格（零重新合并、零新增 Geometry）
   if (cacheKey && BAKED_BUCKET_CACHE.has(cacheKey)) {
-    const cachedBuckets = BAKED_BUCKET_CACHE.get(cacheKey);
+    const cachedEntry = BAKED_BUCKET_CACHE.get(cacheKey);
+    const cachedBuckets = cachedEntry.buckets || cachedEntry;
     for (let i = 0; i < candidates.length; i++) {
       const m = candidates[i];
       if (m.parent) m.parent.remove(m);
@@ -255,6 +256,9 @@ export function bakeStaticGroup(root, opts = {}) {
       mesh.userData.baked = true;
       root.add(mesh);
     }
+    root.userData = root.userData || {};
+    root.userData.bakedSourceMeshes = (root.userData.bakedSourceMeshes || 0) + (cachedEntry.sourceCount || candidates.length);
+    root.userData.bakedDrawCalls = (root.userData.bakedDrawCalls || 0) + cachedBuckets.length;
     return root;
   }
 
@@ -330,8 +334,12 @@ export function bakeStaticGroup(root, opts = {}) {
     root.add(mesh);
   }
 
+  root.userData = root.userData || {};
+  root.userData.bakedSourceMeshes = (root.userData.bakedSourceMeshes || 0) + candidates.length;
+  root.userData.bakedDrawCalls = (root.userData.bakedDrawCalls || 0) + builtBuckets.length;
+
   if (cacheKey && builtBuckets.length > 0) {
-    BAKED_BUCKET_CACHE.set(cacheKey, builtBuckets);
+    BAKED_BUCKET_CACHE.set(cacheKey, { buckets: builtBuckets, sourceCount: candidates.length });
   }
   return root;
 }
