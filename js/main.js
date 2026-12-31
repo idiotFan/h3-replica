@@ -90,7 +90,7 @@ renderer.shadowMap.needsUpdate = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
 let _webglContextLost = false;
-const _bootMetrics = { startedAt: performance.now(), doneAt: null, elapsedMs: null, bgAssetsDone: false, bgAssetsOk: 0, bgAssetsTotal: 0, bgAssetsFailed: 0 };
+const _bootMetrics = { startedAt: performance.now(), doneAt: null, elapsedMs: null, firstFrameAt: null, firstFrameMs: null, firstWorldFrameAt: null, firstWorldFrameMs: null, bgAssetsDone: false, bgAssetsOk: 0, bgAssetsTotal: 0, bgAssetsFailed: 0 };
 renderer.domElement.addEventListener('webglcontextlost', e => {
   e.preventDefault();
   _webglContextLost = true;
@@ -677,7 +677,10 @@ setAchievementListener(def => ui.showAchievementToast(def));
 const _origUiCloseModal = ui.closeModal.bind(ui);
 ui.closeModal = function (...args) {
   const res = _origUiCloseModal(...args);
-  if (state.mode === 'town' && !_closingTown) {
+  // 若全屏 #town-screen 处于显示态，关闭叠加在主城上的普通弹窗（如 F1/设置）时严禁把玩家踢出主城！
+  const tsEl = document.getElementById('town-screen');
+  const townScreenVisible = !!(tsEl && !tsEl.classList.contains('hidden'));
+  if (state.mode === 'town' && !_closingTown && !townScreenVisible) {
     closeTownScreen({ fromCloseModal: true });
   }
   return res;
@@ -2832,17 +2835,30 @@ function loadFromSlot(slot) {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) {}
   togglePhotoMode(false, { silent: true });
   cancelPendingAutoSave();
+  disposeBattleSafe();
+  closeTownScreen({ restoreMode: false, fromCloseModal: true });
   clearTimeout(_campaignDecreeTimer);
   _campaignDecreeTimer = null;
+  clearTownFade();
   _worldSessionGen++;
+  _townActiveCastleIdx = 0;
+  state.arena = null;
+  state.skirmish = null;
+  preBattleSnapshot = null;
+  stopBattleMusic();
   stopCastleMusic();
+  ui.hideWeekBanner?.();
+  ui.hideRegionDiscovery?.();
   ui.closeModal();
   disposeWorldSafe();
   if (data.diff) setDifficulty(data.diff);
   applySavedState(data.state);
   world.scenario = state.scenario || 'classic';
+  world.dayLocked = state.dayLocked;
   world.build(data.world);
+  world.fromSave = true;
   syncMultiHeroBindings();
+  world.setHeroDisplayName(state.hero.name);
   syncWeekEventWorldTint();
   if (Object.keys(state.buildings || {}).length) world.rebuildCastleVisual(state.buildings);
   enterMap();
@@ -3492,6 +3508,7 @@ function openWorldMapModal(opts = {}) {
 }
 
 function enterMap() {
+  if (battle || battleScene) disposeBattleSafe();
   togglePhotoMode(false, { silent: true });
   world.setShowcaseMode(false);
   if (minimap) { minimap.dispose?.(); minimap = null; }
@@ -3570,6 +3587,7 @@ function startNewGame(opts = null) {
   _campaignDecreeTimer = null;
   clearTownFade();
   _worldSessionGen++;
+  _townActiveCastleIdx = 0;
   togglePhotoMode(false, { silent: true });
   state.arena = null;
   state.skirmish = null;
@@ -3706,6 +3724,7 @@ function startNewGame(opts = null) {
 function syncWeekEventWorldTint() {
   world?.setWeekEventTint?.(state.weekEvent?.id || 'default');
 }
+let _importedSavePending = false;
 function continueGame() {
   cancelPendingAutoSave();
   disposeBattleSafe();
@@ -3714,13 +3733,30 @@ function continueGame() {
   _campaignDecreeTimer = null;
   clearTownFade();
   _worldSessionGen++;
+  _townActiveCastleIdx = 0;
   togglePhotoMode(false, { silent: true });
   state.arena = null;
   state.skirmish = null;
   preBattleSnapshot = null;
+  stopBattleMusic();
+  stopCastleMusic();
   ui.hideWeekBanner?.();
   ui.hideRegionDiscovery?.();
+  ui.closeModal();
   renderer.domElement.style.cursor = 'default';
+  if (_importedSavePending || !world.fromSave) {
+    const data = readSave(SAVE_KEY);
+    if (data && !validateSave(data)) {
+      disposeWorldSafe();
+      if (data.diff) setDifficulty(data.diff);
+      applySavedState(data.state);
+      world.scenario = state.scenario || 'classic';
+      world.dayLocked = state.dayLocked;
+      world.build(data.world);
+      world.fromSave = true;
+    }
+    _importedSavePending = false;
+  }
   world.dayLocked = state.dayLocked;
   syncMultiHeroBindings();
   world.setHeroDisplayName(state.hero.name);
@@ -4366,6 +4402,8 @@ function getPerfStats() {
     contextLost: _webglContextLost,
     hasContextLostGuard: true,
     bootMs: _bootMetrics.elapsedMs,
+    firstFrameMs: _bootMetrics.firstFrameMs,
+    firstWorldFrameMs: _bootMetrics.firstWorldFrameMs,
     perfHud: _perfHudVisible,
     minimapDraws: minimap?.getDrawCount?.() ?? 0,
     minimapLastRedrawMs: minimap?.getLastRedrawMs?.() ?? 0,
@@ -4437,6 +4475,8 @@ function benchmarkScene(frames = 15) {
 function getEngineHealth() {
   return {
     bootMs: _bootMetrics.elapsedMs,
+    firstFrameMs: _bootMetrics.firstFrameMs,
+    firstWorldFrameMs: _bootMetrics.firstWorldFrameMs,
     prewarmSlices: _prewarmState.slicesRun,
     prewarmTotalSlices: _prewarmState.totalSlices,
     prewarmDone: _prewarmState.done,
@@ -4565,6 +4605,7 @@ function importSaveJson(text) {
     ui.toast(en ? '⚠ Storage full or restricted — save file could not be persisted' : '⚠ 浏览器存储空间不足或权限受限，无法写入导入存档', 'warn');
     return false;
   }
+  _importedSavePending = true;
   return true;
 }
 
@@ -6908,7 +6949,40 @@ document.addEventListener('keydown', e => {
       togglePhotoMode(false);
       return;
     }
-    // 严格按顶层 z-index 栈关闭：#modal / #town-screen -> #spell-menu / 战场施法瞄准 -> 次元之门瞄准 -> 战斗日志抽屉 -> 打开设置
+    // 严格按顶层 z-index 栈级联关闭：
+    // 1) 主城模式叠加弹窗（如 F1/设置）-> 仅关弹窗不离城；2) 主城纯净摄影 -> 2D 蓝图 -> 离开主城；
+    // 3) 兼容基线 #modal 城堡弹窗 -> 关闭弹窗并离开主城
+    const _modalOverlayEl = document.getElementById('modal');
+    const _modalOverlayVisible = !!(_modalOverlayEl && !_modalOverlayEl.classList.contains('hidden'));
+    const _townScreenEl = document.getElementById('town-screen');
+    const _townScreenVisible = !!(_townScreenEl && !_townScreenEl.classList.contains('hidden'));
+    if (state.mode === 'town' && _townScreenVisible) {
+      e.preventDefault();
+      e.stopPropagation();
+      armEndTurnKeyGuard(360);
+      if (_modalOverlayVisible) {
+        if (typeof ui._modalOnEsc === 'function') {
+          const fn = ui._modalOnEsc;
+          ui._modalOnEsc = null;
+          fn();
+        } else {
+          ui.closeModal();
+        }
+        return;
+      }
+      if (_townScreenEl.classList.contains('is-showcase')) {
+        if (typeof ui.toggleTownShowcase === 'function') ui.toggleTownShowcase(false);
+        else document.getElementById('btn-town-showcase')?.click?.();
+        return;
+      }
+      const _bpPanel = document.getElementById('town-blueprint-panel');
+      if (_bpPanel && !_bpPanel.classList.contains('hidden')) {
+        document.getElementById('btn-town-blueprint')?.click?.();
+        return;
+      }
+      closeTownScreen();
+      return;
+    }
     if (ui.isModalOpen()) {
       e.preventDefault();
       e.stopPropagation();
@@ -6957,59 +7031,77 @@ document.addEventListener('keydown', e => {
       return;
     }
   }
-  // 全屏 3D 主城快捷键（1-6 镜头预设 · Tab 切换多城 · B 建设 / R 招募 / T 酒馆 / M 市场）
+  // 全屏 3D 主城快捷键（1-6 镜头预设 · Tab 切换多城 · B 2D蓝图 · H 纯净欣赏 · O 全景巡航 · R/A/T/M/G 页签）
   if (state.mode === 'town') {
-    const tAct = document.activeElement;
-    const tTag = tAct?.tagName;
-    const editingInput = tTag === 'INPUT' || tTag === 'TEXTAREA' || tTag === 'SELECT' || !!tAct?.isContentEditable;
-    if (!editingInput && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (/^(Digit|Numpad)[1-6]$/.test(e.code)) {
-        const idx = Number(e.code.slice(-1)) - 1;
-        const preset = TOWN_CAM_PRESETS[idx];
-        if (preset) {
+    const _mEl = document.getElementById('modal');
+    const _tEl = document.getElementById('town-screen');
+    const _stackedModal = !!(_mEl && !_mEl.classList.contains('hidden') && _tEl && !_tEl.classList.contains('hidden'));
+    if (!_stackedModal) {
+      const tAct = document.activeElement;
+      const tTag = tAct?.tagName;
+      const editingInput = tTag === 'INPUT' || tTag === 'TEXTAREA' || tTag === 'SELECT' || !!tAct?.isContentEditable;
+      if (!editingInput && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (/^(Digit|Numpad)[1-6]$/.test(e.code)) {
+          const idx = Number(e.code.slice(-1)) - 1;
+          const preset = TOWN_CAM_PRESETS[idx];
+          if (preset) {
+            e.preventDefault();
+            e.stopPropagation();
+            townScene?.setCameraPreset?.(preset);
+            ui.setTownCameraPreset?.(preset);
+            markShadowDirty();
+            playRichSfx('ui_tab');
+            return;
+          }
+        }
+        if (e.code === 'Tab') {
+          const castles = getOwnedCastles();
+          if (castles.length > 1) {
+            e.preventDefault();
+            e.stopPropagation();
+            switchTownCastle((_townActiveCastleIdx + 1) % castles.length);
+            return;
+          }
+        }
+        if (e.code === 'KeyO') {
           e.preventDefault();
           e.stopPropagation();
-          townScene?.setCameraPreset?.(preset);
-          ui.setTownCameraPreset?.(preset);
+          const nextPreset = townScene?.camPreset === 'orbit' ? 'overview' : 'orbit';
+          townScene?.setCameraPreset?.(nextPreset);
+          ui.setTownCameraPreset?.(nextPreset);
           markShadowDirty();
           playRichSfx('ui_tab');
           return;
         }
-      }
-      if (e.code === 'Tab') {
-        const castles = getOwnedCastles();
-        if (castles.length > 1) {
+        if (e.code === 'KeyH') {
           e.preventDefault();
           e.stopPropagation();
-          switchTownCastle((_townActiveCastleIdx + 1) % castles.length);
+          if (typeof ui.toggleTownShowcase === 'function') ui.toggleTownShowcase();
+          else document.getElementById('btn-town-showcase')?.click?.();
+          playRichSfx('ui_tab');
           return;
         }
-      }
-      if (e.code === 'KeyO') {
-        e.preventDefault();
-        e.stopPropagation();
-        const nextPreset = townScene?.camPreset === 'orbit' ? 'overview' : 'orbit';
-        townScene?.setCameraPreset?.(nextPreset);
-        ui.setTownCameraPreset?.(nextPreset);
-        markShadowDirty();
-        playRichSfx('ui_tab');
-        return;
-      }
-      if (e.code === 'KeyH') {
-        e.preventDefault();
-        e.stopPropagation();
-        if (typeof ui.toggleTownShowcase === 'function') ui.toggleTownShowcase();
-        else document.getElementById('btn-town-showcase')?.click?.();
-        playRichSfx('ui_tab');
-        return;
-      }
-      const townTabMap = { KeyB: 'build', KeyR: 'recruit', KeyT: 'tavern', KeyM: 'market', KeyG: 'garrison', KeyA: 'mage' };
-      const targetTownTab = townTabMap[e.code];
-      if (targetTownTab) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (selectTownTabSafe(targetTownTab)) playRichSfx('ui_tab');
-        return;
+        if (e.code === 'KeyB') {
+          e.preventDefault();
+          e.stopPropagation();
+          const bpBtn = document.getElementById('btn-town-blueprint');
+          if (bpBtn) {
+            bpBtn.click();
+          } else if (selectTownTabSafe('build')) {
+            playRichSfx('ui_tab');
+          }
+          return;
+        }
+        const townTabMap = { KeyR: 'recruit', KeyT: 'tavern', KeyM: 'market', KeyG: 'garrison', KeyA: 'mage' };
+        const targetTownTab = townTabMap[e.code];
+        if (targetTownTab) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (selectTownTabSafe(targetTownTab)) playRichSfx('ui_tab');
+          return;
+        }
+        // 在 #town-screen 激活期间隔离所有底层大地图快捷键（防 Space 结束回合 / K 王国 / WASD 误触）
+        if (_tEl && !_tEl.classList.contains('hidden')) return;
       }
     }
   }
@@ -7632,15 +7724,22 @@ function loop() {
   }
   updatePerfHud(nowMs);
 
-  if (SMOKE && ++smokeFrames === 45) {
+  if (SMOKE && bootDone) {
     const d = document.getElementById('smoke');
-    if (d && !d.textContent) d.textContent = 'OK';
+    if (d && !d.textContent && ++smokeFrames >= 45) d.textContent = 'OK';
   }
-  // 首帧渲染后隐藏加载画面
+  // 首帧与首个 3D 世界帧冷启动 TTF 遥测
   if (!loop.firstFrameDone) {
     loop.firstFrameDone = true;
+    _bootMetrics.firstFrameAt = performance.now();
+    _bootMetrics.firstFrameMs = +(_bootMetrics.firstFrameAt - _bootMetrics.startedAt).toFixed(1);
     const l = document.getElementById('loading');
     if (l) { l.classList.add('fade'); setTimeout(() => l.remove(), 700); }
+  }
+  if (!loop.firstWorldFrameDone && world.built && didRender) {
+    loop.firstWorldFrameDone = true;
+    _bootMetrics.firstWorldFrameAt = performance.now();
+    _bootMetrics.firstWorldFrameMs = +(_bootMetrics.firstWorldFrameAt - _bootMetrics.startedAt).toFixed(1);
   }
 }
 loop();
