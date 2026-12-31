@@ -614,29 +614,38 @@ export function makeGrailBeamMaterial(colorHex = 0xffe484, opacity = 0.58) {
       void main() {
         // 底部柔和起辉 + 顶部羽化消散（Wave 59 柔和肩部色彩抑制，防圣光叠加泛白）
         float vFade = smoothstep(0.0, 0.14, vUv.y) * (1.0 - smoothstep(0.40, 0.99, vUv.y));
-        // 边缘菲涅耳柔化（圆柱侧边缘无硬线）
-        float edge = pow(abs(dot(normalize(vNormal), normalize(vViewDir))), 1.50);
+        if (vFade <= 0.001) discard;
+        // 边缘菲涅耳柔化（精确 x*sqrt(x) === pow(x, 1.5)，免 pow 超越指令）
+        float ndv = abs(dot(normalize(vNormal), normalize(vViewDir)));
+        float edge = ndv * sqrt(ndv);
+        if (edge <= 0.001) discard;
         // 双频螺旋升腾圣光丝带 + 平滑上升金色辉光韵律（CPU 64位 uTimeMod 折返，1,000,000s+ 零量化卡顿！）
         float ray1 = 0.65 + 0.35 * sin(vUv.x * 25.1327 - mod(uTimeMod * 1.35, 6.2831853) + vUv.y * 4.5);
         float ray2 = 0.72 + 0.28 * cos(vUv.x * 37.6991 + mod(uTimeMod * 1.80, 6.2831853) - vUv.y * 7.2);
         float shimmerWave = 0.78 + 0.22 * sin(vUv.y * 10.5 - mod(uTimeMod * 1.85, 6.2831853));
         float cadence = 0.91 + 0.09 * sin(mod(uTimeMod * 1.60, 6.2831853));
-        // 缓升圣光环纹与无缝环绕双层璀璨金色光尘微粒带（Periodic UV-seamless ascending golden motes）
+        // 缓升圣光环纹与无缝环绕双层璀璨金色光尘微粒带（稀疏网格门控，跳过空网格 length/sin 开销）
         float band = 0.84 + 0.16 * sin(vUv.y * 22.0 - mod(uTimeMod * 2.4, 6.2831853) + sin(vUv.x * 12.5663) * 0.8);
         vec2 mUv = vec2(vUv.x * 14.0, vUv.y * 9.0 - mod(uTimeMod * 0.72, 128.0));
         vec2 mCell = vec2(mod(floor(mUv.x), 14.0), mod(floor(mUv.y), 128.0));
-        vec2 mLoc = fract(mUv) - 0.5;
         float rnd = hashMote(mCell);
-        vec2 mOff = vec2(rnd - 0.5, fract(rnd * 17.3) - 0.5) * 0.50;
-        float mDist = length(mLoc - mOff);
-        float twinkle = 0.55 + 0.45 * sin(mod(uTimeMod * 3.4, 6.2831853) + rnd * 18.8495);
-        float motes1 = smoothstep(0.23, 0.03, mDist) * step(0.42, rnd) * twinkle;
+        float motes1 = 0.0;
+        if (rnd >= 0.42) {
+          vec2 mLoc = fract(mUv) - 0.5;
+          vec2 mOff = vec2(rnd - 0.5, fract(rnd * 17.3) - 0.5) * 0.50;
+          float mDist = length(mLoc - mOff);
+          float twinkle = 0.55 + 0.45 * sin(mod(uTimeMod * 3.4, 6.2831853) + rnd * 18.8495);
+          motes1 = smoothstep(0.23, 0.03, mDist) * twinkle;
+        }
         vec2 m2Uv = vec2(vUv.x * 22.0 + 3.0, vUv.y * 13.0 - mod(uTimeMod * 1.05, 128.0));
         vec2 m2Cell = vec2(mod(floor(m2Uv.x), 22.0), mod(floor(m2Uv.y), 128.0));
-        vec2 m2Loc = fract(m2Uv) - 0.5;
         float rnd2 = hashMote(m2Cell + vec2(7.1, 13.3));
-        vec2 m2Off = vec2(rnd2 - 0.5, fract(rnd2 * 23.1) - 0.5) * 0.46;
-        float motes2 = smoothstep(0.18, 0.02, length(m2Loc - m2Off)) * step(0.56, rnd2) * (0.60 + 0.40 * sin(mod(uTimeMod * 4.4, 6.2831853) + rnd2 * 12.566));
+        float motes2 = 0.0;
+        if (rnd2 >= 0.56) {
+          vec2 m2Loc = fract(m2Uv) - 0.5;
+          vec2 m2Off = vec2(rnd2 - 0.5, fract(rnd2 * 23.1) - 0.5) * 0.46;
+          motes2 = smoothstep(0.18, 0.02, length(m2Loc - m2Off)) * (0.60 + 0.40 * sin(mod(uTimeMod * 4.4, 6.2831853) + rnd2 * 12.566));
+        }
         float motes = motes1 + motes2 * 0.55;
         float alpha = clamp(vFade * edge * (ray1 * ray2 * band * shimmerWave * cadence + motes * 0.56) * uOpacity, 0.0, 0.84);
         // Wave 71/91：按法术主色自适配亮芯 + 3× 叠加柔和肩部保色抑制（高光润泽不泛死白）
@@ -685,7 +694,7 @@ export function makePortalVortexMaterial(colorHex = 0x38bdf8, accentHex = 0xc084
       void main() {
         vec2 p = vUv * 2.0 - 1.0;
         float r = length(p);
-        if (r > 1.0) discard;
+        if (r >= 0.96) discard;
         float ang = atan(p.y, p.x);
         // 双臂银河星界螺旋主涡流 + 反向外层奥术环纹（CPU 64位 uTimeMod 折返，1,000,000s+ 60fps 丝滑保真！）
         float logR = log(r + 0.085);
@@ -697,29 +706,36 @@ export function makePortalVortexMaterial(colorHex = 0x38bdf8, accentHex = 0xc084
         float outerHalo = exp(-(ohDist * ohDist)) * (0.65 + 0.35 * sin(ang * 8.0 + mod(uTimeMod * 2.6, 6.2831853)));
         float spiralEnv = smoothstep(0.06, 0.30, r) * (1.0 - smoothstep(0.70, 0.96, r));
         float spiralDust = (armA * 0.78 + armB * 0.62) * spiralEnv;
-        // 零接缝周期极坐标星尘晶点（仅在螺旋带区域评估，中心核与外缘直接跳过）
+        // 零接缝周期极坐标星尘晶点（螺旋带+稀疏网格双门控，跳过空网格 length/sin 开销）
         float dustSpark = 0.0;
         if (spiralEnv > 0.001) {
           float angNorm = ang / 6.2831853 + 0.5;
           vec2 sUv = vec2(angNorm * 14.0 + r * 3.4 - mod(uTimeMod * 0.48, 14.0), r * 7.2 - mod(uTimeMod * 0.88, 128.0));
           vec2 sCell = vec2(mod(floor(sUv.x), 14.0), mod(floor(sUv.y), 128.0));
-          vec2 sLoc = fract(sUv) - 0.5;
           float sRnd = hashSpark(sCell);
-          vec2 sOff = (vec2(sRnd, fract(sRnd * 19.3)) - 0.5) * 0.44;
-          float spark1 = smoothstep(0.24, 0.03, length(sLoc - sOff)) * step(0.52, sRnd) * (0.55 + 0.45 * sin(mod(uTimeMod * 5.0, 6.2831853) + sRnd * 12.566));
+          float spark1 = 0.0;
+          if (sRnd >= 0.52) {
+            vec2 sLoc = fract(sUv) - 0.5;
+            vec2 sOff = (vec2(sRnd, fract(sRnd * 19.3)) - 0.5) * 0.44;
+            spark1 = smoothstep(0.24, 0.03, length(sLoc - sOff)) * (0.55 + 0.45 * sin(mod(uTimeMod * 5.0, 6.2831853) + sRnd * 12.566));
+          }
           vec2 s2Uv = vec2(angNorm * 22.0 - r * 2.8 + mod(uTimeMod * 0.34, 22.0), r * 11.0 - mod(uTimeMod * 1.15, 128.0));
           vec2 s2Cell = vec2(mod(floor(s2Uv.x), 22.0), mod(floor(s2Uv.y), 128.0));
-          vec2 s2Loc = fract(s2Uv) - 0.5;
           float s2Rnd = hashSpark(s2Cell + vec2(9.1, 4.7));
-          float spark2 = smoothstep(0.18, 0.02, length(s2Loc)) * step(0.64, s2Rnd) * (0.55 + 0.45 * sin(mod(uTimeMod * 6.2, 6.2831853) + s2Rnd * 18.85));
+          float spark2 = 0.0;
+          if (s2Rnd >= 0.64) {
+            vec2 s2Loc = fract(s2Uv) - 0.5;
+            spark2 = smoothstep(0.18, 0.02, length(s2Loc)) * (0.55 + 0.45 * sin(mod(uTimeMod * 6.2, 6.2831853) + s2Rnd * 18.85));
+          }
           dustSpark = (spark1 + spark2 * 0.55) * spiralEnv;
         }
-        // 结晶星核六芒闪辉（精确整数连乘替代 pow(6)/pow(3)）
+        // 结晶星核六芒闪辉（精确整数连乘替代 pow(6)/pow(3)/pow(2.2)）
         float core = 1.0 - smoothstep(0.0, 0.42, r);
+        float core2 = core * core;
         float cs = max(0.0, cos(ang * 6.0 - mod(uTimeMod * 2.4, 6.2831853)));
         float cs2 = cs * cs;
         float crystalStar = (cs2 * cs2 * cs2) * core * 0.44;
-        float corePulse = (core * core * core) * (0.64 + 0.18 * sin(mod(uTimeMod * 4.6, 6.2831853)));
+        float corePulse = (core2 * core) * (0.64 + 0.18 * sin(mod(uTimeMod * 4.6, 6.2831853)));
         // 丝滑径向 C1 边缘羽化（r=0.96 前完全归零，零硬切圆边与 3× 叠加色晕柔和保色）
         float edge = pow(1.0 - smoothstep(0.46, 0.96, r), 1.65);
         vec3 baseCol = mix(uColorA, uColorB, clamp(swirl * 0.54 + ring * 0.20 + armB * 0.36, 0.0, 1.0));
@@ -729,7 +745,7 @@ export function makePortalVortexMaterial(colorHex = 0x38bdf8, accentHex = 0xc084
                  + mix(uColorB, vec3(0.96, 0.92, 1.0), 0.26) * (armB * spiralEnv * 0.28 + dustSpark * 0.48)
                  + coreTint * (corePulse + crystalStar * 0.75);
         col = col / (vec3(1.0) + max(col - vec3(0.68), vec3(0.0)) * 0.85);
-        float alpha = edge * (0.20 + 0.22 * swirl + 0.22 * spiralDust + 0.14 * outerHalo + 0.24 * pow(core, 2.2) + 0.16 * crystalStar + 0.18 * dustSpark);
+        float alpha = edge * (0.20 + 0.22 * swirl + 0.22 * spiralDust + 0.14 * outerHalo + 0.24 * core2 + 0.16 * crystalStar + 0.18 * dustSpark);
         gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.58));
       }
     `,
@@ -763,10 +779,11 @@ export function makeMoatWaterMaterial() {
       void main() {
         vec2 p = vUv * 2.0 - 1.0;
         float r = length(p);
-        // 精准贴合六角护城河六条直壁的岸距度量（hexR: 0=池心, 1=六角石岸边）
+        // 精准贴合六角护城河六条直壁的岸距度量（六角外角像素提前 discard，零无效波纹计算！）
         float ang = atan(p.y, p.x);
         float sector = mod(ang + 0.5235988, 1.0471976) - 0.5235988;
         float hexR = clamp((r * cos(sector)) / 0.8660254, 0.0, 1.05);
+        if (hexR >= 1.015) discard;
 
         float w1 = sin(vWp.z * 3.8 + mod(uTimeMod * 2.4, 6.2831853) + sin(vWp.x * 2.6)) * 0.5 + 0.5;
         float w2 = cos(vWp.z * 6.2 - mod(uTimeMod * 1.9, 6.2831853) + vWp.x * 4.0) * 0.5 + 0.5;
@@ -784,15 +801,19 @@ export function makeMoatWaterMaterial() {
         vec3 col = mix(deep, mid, wave);
         col = mix(col, aqua, causticNet * 0.24);
 
-        // 沿六角护城河岸线向内荡漾的碧白焦散拍岸波纹与真零边缘抗锯齿羽化石壁白沫蕾丝（Wave 59 outerAA -> 0.0 彻底零硬边）
+        // 仅在贴近六角石岸区评估拍岸焦散与白沫蕾丝，池心 56% 面积直接跳过岸浪计算
         float outerAA = 1.0 - smoothstep(0.955, 1.015, hexR);
         float bankBand = smoothstep(0.56, 0.95, hexR) * outerAA;
-        float shoreWave = sin(hexR * 22.0 - mod(uTimeMod * 3.2, 6.2831853) + w1 * 2.8) * 0.5 + 0.5;
-        float shoreWave2 = cos(hexR * 14.0 - mod(uTimeMod * 2.3, 6.2831853) - w2 * 2.4) * 0.5 + 0.5;
-        float shoreCaustic = (smoothstep(0.56, 0.90, shoreWave) * 0.75 + smoothstep(0.64, 0.94, shoreWave2) * 0.25)
-                           * bankBand * (0.55 + 0.45 * causticNet);
-        float rimFoam = smoothstep(0.76, 0.93, hexR) * (1.0 - smoothstep(0.96, 1.01, hexR))
-                      * (0.60 + 0.28 * w2 + 0.12 * causticNet);
+        float shoreCaustic = 0.0;
+        float rimFoam = 0.0;
+        if (bankBand > 0.001) {
+          float shoreWave = sin(hexR * 22.0 - mod(uTimeMod * 3.2, 6.2831853) + w1 * 2.8) * 0.5 + 0.5;
+          float shoreWave2 = cos(hexR * 14.0 - mod(uTimeMod * 2.3, 6.2831853) - w2 * 2.4) * 0.5 + 0.5;
+          shoreCaustic = (smoothstep(0.56, 0.90, shoreWave) * 0.75 + smoothstep(0.64, 0.94, shoreWave2) * 0.25)
+                       * bankBand * (0.55 + 0.45 * causticNet);
+          rimFoam = smoothstep(0.76, 0.93, hexR) * (1.0 - smoothstep(0.96, 1.01, hexR))
+                  * (0.60 + 0.28 * w2 + 0.12 * causticNet);
+        }
         float crest = smoothstep(0.74, 0.94, wave) * 0.30;
         float glint = smoothstep(0.84, 0.98, w1 * w2) * 0.34;
 

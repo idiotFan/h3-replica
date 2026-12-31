@@ -7,6 +7,18 @@ const _IS_MOBILE_TEX = typeof navigator !== 'undefined' && (
   (typeof window !== 'undefined' && ('ontouchstart' in window) && Math.min(window.innerWidth, window.innerHeight) < 820)
 );
 const MAX_TEX_ANISOTROPY = _IS_MOBILE_TEX ? 1 : 4;
+const _HI_TEX_RES = _IS_MOBILE_TEX ? 256 : 512;
+
+function _createScaledCanvas(logicalSize, physicalSize = logicalSize) {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = physicalSize;
+  const ctx = cv.getContext('2d');
+  if (physicalSize !== logicalSize) {
+    const k = physicalSize / logicalSize;
+    ctx.scale(k, k);
+  }
+  return { cv, ctx };
+}
 
 function _configureCanvasTex(tex, {
   tiled = false,
@@ -30,9 +42,7 @@ let _DETAIL_BASE_CANVAS = null;
 function _getDetailBaseCanvas() {
   if (_DETAIL_BASE_CANVAS) return _DETAIL_BASE_CANVAS;
   const S = 512;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = S;
-  const ctx = cv.getContext('2d');
+  const { cv, ctx } = _createScaledCanvas(S, _HI_TEX_RES);
   ctx.fillStyle = '#f6f5f0';
   ctx.fillRect(0, 0, S, S);
   // 1) 多尺度手绘水彩斑块（完整 3×3 环面包裹含四角接缝，彻底消除近景平铺接痕）
@@ -131,9 +141,7 @@ export function makeHexTileTexture(biome = null) {
   if (_SHARED_TEX_CACHE.has(cacheKey)) return _SHARED_TEX_CACHE.get(cacheKey);
   const S = 512;
   const cx = S * 0.5, cy = S * 0.5;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = S;
-  const ctx = cv.getContext('2d');
+  const { cv, ctx } = _createScaledCanvas(S, _HI_TEX_RES);
 
   // 保持高明度中性暖白底（sRGB 校准等效线性 ~0.91），确保草地/古林/焦土/火山/攻城五大地貌底色与移动/攻击/AoE 战术高亮100%鲜明可读
   const biomeTint = {
@@ -323,9 +331,7 @@ let _SIEGE_COBBLE_BASE_CANVAS = null;
 function _getSiegeCobbleBaseCanvas() {
   if (_SIEGE_COBBLE_BASE_CANVAS) return _SIEGE_COBBLE_BASE_CANVAS;
   const S = 512;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = S;
-  const ctx = cv.getContext('2d');
+  const { cv, ctx } = _createScaledCanvas(S, _HI_TEX_RES);
   ctx.fillStyle = '#aba396';
   ctx.fillRect(0, 0, S, S);
 
@@ -687,9 +693,7 @@ export function makeBattleDecalTexture(kind = 'scorch') {
   const key = `battle_decal_${kind}`;
   if (_SHARED_TEX_CACHE.has(key)) return _SHARED_TEX_CACHE.get(key);
   const S = 512;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = S;
-  const ctx = cv.getContext('2d');
+  const { cv, ctx } = _createScaledCanvas(S, _HI_TEX_RES);
   const cx = S * 0.5, cy = S * 0.5;
   let seed = kind === 'scorch' ? 9101 : (kind === 'frost' ? 9203 : 9307);
   const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
@@ -1149,7 +1153,7 @@ function _finalizePbrPair(key, albedoCv, bumpCv, repeatX = 1, repeatY = 1) {
 }
 
 export function getTextureCacheStats() {
-  return { cachedEntries: _SHARED_TEX_CACHE.size, maxAnisotropy: MAX_TEX_ANISOTROPY, isMobile: _IS_MOBILE_TEX };
+  return { cachedEntries: _SHARED_TEX_CACHE.size, maxAnisotropy: MAX_TEX_ANISOTROPY, hiTexRes: _HI_TEX_RES, isMobile: _IS_MOBILE_TEX };
 }
 
 /** 树皮 PBR 贴图 + 纵沟凹凸图（oak / pine / charred / acacia / neutral） */

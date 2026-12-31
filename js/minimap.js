@@ -807,6 +807,7 @@ export class Minimap {
     this._disposed = false;
     this._dirty = true;
     this._drawCount = 0;
+    this._lastDrawMs = 0;
     this._fogHash = -1;
     this._fogPath = null;
     this._exploredClipPath = null;
@@ -1514,8 +1515,9 @@ export class Minimap {
     const fogChanged = fogHash !== this._fogHash;
     const hotSwitch = this._dirty || fogChanged || (this._cbModeActive !== cbModeLive) || (this._langActive !== langLive) || (this._lastWorldRev !== revLive);
     this.t += dt;
+    const nowWall = performance.now();
 
-    // 脏标记驱动节流：状态变更（英雄移动/镜头平移/寻路/悬停/声呐）最高 ~8Hz；完全静止空闲降至 ~2Hz 仅保留轻柔脉冲，热切换 1 帧零延迟！
+    // 脏标记驱动节流（按真实时钟毫秒节流，避免低帧率 dt 钳位导致空闲脉冲停滞）：状态变更最高 ~8Hz（125ms），完全静止空闲 ~2Hz（500ms），热切换 1 帧零延迟！
     if (dt > 0 && !hotSwitch) {
       const hChk = this.world.hero;
       const hxChk = hChk ? hChk.x : -999;
@@ -1560,12 +1562,14 @@ export class Minimap {
         !!this._hoverObj ||
         (this._hoverAlpha > 0.01 && this._hoverAlpha < 0.99) ||
         (this._pathInkAlpha > 0.01 && this._pathInkAlpha < 0.99);
-      const minInterval = stateDirty ? 0.125 : 0.50;
-      if (this.t < minInterval) return;
+      const minIntervalMs = stateDirty ? 125 : 500;
+      const wallElapsed = this._lastDrawMs > 0 ? (nowWall - this._lastDrawMs) : 9999;
+      if (wallElapsed < minIntervalMs && this.t < (minIntervalMs * 0.001)) return;
     }
 
     this._dirty = false;
     this._drawCount++;
+    this._lastDrawMs = nowWall;
     this._lastWorldRev = revLive;
     {
       const hSnap = this.world.hero;
