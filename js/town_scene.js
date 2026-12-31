@@ -2378,13 +2378,55 @@ function buildOuterFortificationGroup(fortLv, theme, M) {
 
   // 桥头石拱门楼（跨坐于三孔石拱高架桥北端 Z=6.35，雄伟护卫河谷咽喉！）
   const gz = 6.35;
+  // 门楼正中英雄无敌徽章盾徽（王城：鎏金太阳雄狮王冠蓝盾 + 双斜挑皇室燕尾旗；魔城：黑曜猩红双角魔颅盾 + 荆棘战旗！0 额外 Mesh！）
+  const addGatehouseHeraldicCrest = (cy, cz) => {
+    const cr = new THREE.Group();
+    cr.position.set(0, cy, cz);
+    if (!isDread) {
+      // 鎏金镶边蓝底平薄哥特盾徽（0 额外材质桶，严格复用 roofPrimary + gold！）
+      addBox(cr, 0.90, 0.72, 0.12, M.gold, 0, 0.14, 0);
+      addBox(cr, 0.635, 0.635, 0.12, M.gold, 0, -0.22, 0, 0, 0, Math.PI / 4);
+      addBox(cr, 0.74, 0.60, 0.14, M.roofPrimary, 0, 0.14, 0.03);
+      addBox(cr, 0.52, 0.52, 0.14, M.roofPrimary, 0, -0.18, 0.03, 0, 0, Math.PI / 4);
+      // 盾心浮雕太阳雄狮金徽 + 四向日芒 + 三尖皇冠顶徽
+      addCyl(cr, 0.21, 0.21, 0.09, 8, M.gold, 0, 0.02, 0.11, Math.PI / 2, 0, 0);
+      addBox(cr, 0.54, 0.08, 0.07, M.gold, 0, 0.02, 0.11, 0, 0, Math.PI / 4);
+      addBox(cr, 0.54, 0.08, 0.07, M.gold, 0, 0.02, 0.11, 0, 0, -Math.PI / 4);
+      addBox(cr, 0.56, 0.14, 0.11, M.gold, 0, 0.58, 0.02);
+      for (const kx of [-0.19, 0, 0.19]) {
+        addCone(cr, 0.075, 0.22, 4, M.gold, kx, 0.74, 0.02);
+      }
+      // 盾徽两侧斜挑皇室小战旗
+      for (const sx of [-1, 1]) {
+        addCyl(cr, 0.026, 0.032, 1.18, 5, M.gold, sx * 0.78, 0.18, -0.02, 0, 0, -sx * 0.52);
+        addBox(cr, 0.46, 0.26, 0.04, M.roofPrimary, sx * 1.12, 0.42, -0.02, 0, 0, -sx * 0.52);
+      }
+    } else {
+      // 魔城：黑铁镶边猩红平薄哥特盾徽 + 苍白魔颅 + 双弯金角 + 炽红双眸 + 双尖棘战旗
+      addBox(cr, 0.90, 0.72, 0.12, M.stone, 0, 0.14, 0);
+      addBox(cr, 0.635, 0.635, 0.12, M.stone, 0, -0.22, 0, 0, 0, Math.PI / 4);
+      addBox(cr, 0.74, 0.60, 0.14, M.roofPrimary, 0, 0.14, 0.03);
+      addBox(cr, 0.52, 0.52, 0.14, M.roofPrimary, 0, -0.18, 0.03, 0, 0, Math.PI / 4);
+      // 盾心浮雕魔颅 + 双金角 + 炽红双眸
+      addBox(cr, 0.36, 0.34, 0.12, M.marble, 0, 0.08, 0.11);
+      addBox(cr, 0.22, 0.16, 0.10, M.marble, 0, -0.16, 0.10);
+      for (const sx of [-1, 1]) {
+        addCone(cr, 0.085, 0.44, 5, M.gold, sx * 0.28, 0.38, 0.11, 0, 0, -sx * 0.58);
+        addBox(cr, 0.085, 0.075, 0.06, M.emberGlow, sx * 0.095, 0.10, 0.17);
+        addCyl(cr, 0.026, 0.032, 1.18, 5, M.stone, sx * 0.78, 0.18, -0.02, 0, 0, -sx * 0.52);
+        addBox(cr, 0.46, 0.26, 0.04, M.roofPrimary, sx * 1.12, 0.42, -0.02, 0, 0, -sx * 0.52);
+      }
+    }
+    staticG.add(cr);
+  };
+
   if (fortLv === 1) {
     addGeo(staticG, townArchGeo(4.35, 3.15, 1.05, 1.48, 'gothic'), M.stone, 0, 0.32, gz);
     addBox(staticG, 4.55, 0.42, 1.22, M.stone, 0, 3.55, gz);
     for (let i = -3; i <= 3; i++) {
       addBox(staticG, 0.38, 0.36, 0.32, M.stone, i * 0.64, 3.92, gz + 0.44);
     }
-    addGeo(staticG, sculptedKeystoneReliefGeo(0.42, 0.48, 0.22), M.gold, 0, 2.78, gz + 0.56);
+    addGatehouseHeraldicCrest(3.26, gz + 0.62);
     for (const side of [-1, 1]) {
       addCyl(staticG, 0.22, 0.16, 0.30, 8, M.gold, side * 1.98, 4.18, gz + 0.36);
       addCone(staticG, 0.15, 0.32, 6, M.emberGlow, side * 1.98, 4.46, gz + 0.36);
@@ -2397,19 +2439,19 @@ function buildOuterFortificationGroup(fortLv, theme, M) {
     for (let i = -3; i <= 3; i++) {
       addBox(staticG, 0.36, 0.38, 0.32, M.stone, i * 0.62, 4.56, gz + 0.50);
     }
-    addGeo(staticG, sculptedKeystoneReliefGeo(0.48, 0.54, 0.24), M.gold, 0, 3.12, gz + 0.66);
+    addGatehouseHeraldicCrest(3.66, gz + 0.68);
     addBox(staticG, 2.75, 0.10, 0.12, M.gold, 0, 2.52, gz + 0.10);
-    for (let k = -4; k <= 4; k++) {
-      addBox(staticG, 0.08, 1.15, 0.10, M.stone, k * 0.30, 2.65, gz + 0.08);
+    for (let k = -2; k <= 2; k++) {
+      addBox(staticG, 0.09, 1.15, 0.10, M.stone, k * 0.52, 2.65, gz + 0.08);
     }
     for (const side of [-1, 1]) {
       const tx = side * 2.42;
       addCyl(staticG, 0.86, 0.98, 4.45, 8, M.stone, tx, 2.52, gz);
       addCyl(staticG, 1.02, 0.88, 0.36, 8, M.stone, tx, 4.86, gz);
       addCyl(staticG, 1.04, 1.04, 0.10, 8, M.gold, tx, 5.02, gz);
-      for (let m = 0; m < 6; m++) {
-        const a = (m / 6) * Math.PI * 2;
-        addBox(staticG, 0.30, 0.32, 0.20, M.stone, tx + Math.cos(a) * 0.92, 5.18, gz + Math.sin(a) * 0.92, 0, -a, 0);
+      for (let m = 0; m < 4; m++) {
+        const a = (m / 4) * Math.PI * 2 + Math.PI / 4;
+        addBox(staticG, 0.34, 0.32, 0.22, M.stone, tx + Math.cos(a) * 0.92, 5.18, gz + Math.sin(a) * 0.92, 0, -a, 0);
       }
       addGeo(staticG, flaredSpireRoofGeo(1.06, 2.05, 8), M.roofPrimary, tx, 5.04, gz);
       addCyl(staticG, 0.035, 0.055, 0.72, 6, M.gold, tx, 7.36, gz);
@@ -2426,7 +2468,7 @@ function buildOuterFortificationGroup(fortLv, theme, M) {
 
   bakeStaticGroup(staticG, {
     minShadowRadius: 0,
-    cacheKey: `town_outer_fort_w4_lv${fortLv}_${theme}`,
+    cacheKey: `town_outer_fort_w12_lv${fortLv}_${theme}`,
     minMeshesToBake: 2,
   });
   group.add(staticG);
@@ -3668,12 +3710,13 @@ export class TownScene3D {
     const dayPhase = (((Number(state?.day) || 1) - 1) % 7) / 7;
     const azShift = (dayPhase - 0.5) * 0.20;
 
-    // 星界周天象专属奇观判定（0 额外 Mesh：动态驱动微粒色板、飞行轨迹与极光/圣光束辉光！）
-    let weekSpec = 'default';
+    // 星界周天象 + 昼夜中庭生态奇观判定（0 额外 Mesh：白昼草坪彩蝶 / 暮夜闪烁流萤 / 魔城火星 / 圣光花瓣 / 奥术极光！）
+    let weekSpec = 'butterflies';
     if (isDread || wkId === 'valor') weekSpec = 'ember';
     else if (wkId === 'archangel' || wkId === 'fortune') weekSpec = 'celestial';
     else if (wkId === 'arcane' || wkId === 'alchemy') weekSpec = 'arcane';
     else if (wkId === 'harvest') weekSpec = 'harvest';
+    else if (palKey === 'dusk' || palKey === 'night') weekSpec = 'fireflies';
     this._weekSpectacle = weekSpec;
 
     const beamHex = weekSpec === 'arcane' ? 0xc084fc : (weekSpec === 'celestial' ? 0xfff3a8 : pal.sun);
@@ -3751,8 +3794,16 @@ export class TownScene3D {
           mc[i * 3] = 1.0; mc[i * 3 + 1] = v === 0 ? 0.74 : (v === 1 ? 0.52 : 0.84); mc[i * 3 + 2] = v === 2 ? 0.20 : 0.08;
         } else if (weekSpec === 'ember') {
           mc[i * 3] = 1.0; mc[i * 3 + 1] = v === 0 ? 0.56 : (v === 1 ? 0.34 : 0.74); mc[i * 3 + 2] = 0.12;
+        } else if (weekSpec === 'fireflies') {
+          // 暮色/星夜庭院流萤（暖金绿与琥珀黄柔和交错闪烁！）
+          mc[i * 3] = v === 1 ? 0.84 : 1.0;
+          mc[i * 3 + 1] = v === 2 ? 0.78 : (v === 1 ? 1.0 : 0.94);
+          mc[i * 3 + 2] = v === 2 ? 0.26 : 0.38;
         } else {
-          mc[i * 3] = 1.0; mc[i * 3 + 1] = 0.92; mc[i * 3 + 2] = 0.50;
+          // 白昼草坪河岸灵动彩蝶（阳光帝王金、晨露浅蓝、花蜜象牙白交错！）
+          mc[i * 3] = v === 1 ? 0.46 : 1.0;
+          mc[i * 3 + 1] = v === 1 ? 0.86 : (v === 2 ? 0.96 : 0.86);
+          mc[i * 3 + 2] = v === 1 ? 1.0 : (v === 2 ? 0.76 : 0.32);
         }
       }
       this._ambient.motePoints.geometry.attributes.color.needsUpdate = true;
@@ -5081,10 +5132,20 @@ export class TownScene3D {
           mp[p3]     = Math.sin(ph * 2.5 + t * 0.35 * spd) * 15.5 + Math.sin(t * 3.2 + ph) * 0.7;
           mp[p3 + 1] = -0.8 + cyc * 14.2;
           mp[p3 + 2] = 2.2 + Math.cos(ph * 1.8 - t * 0.28 * spd) * 7.4;
+        } else if (spec === 'fireflies') {
+          // 暮色/星夜庭院流萤：沿河岸、花灌木与喷泉轻柔漫游并自然明灭闪烁（0 额外 Mesh/Shader！）
+          if (Math.sin(t * 2.3 + ph * 4.2) < -0.76) {
+            mp[p3 + 1] = -60;
+          } else {
+            mp[p3]     = Math.sin(t * 0.22 * spd + ph * 2.1) * 13.5 + Math.cos(t * 1.1 + ph) * 0.55;
+            mp[p3 + 1] = 0.85 + rad * 2.25 + Math.sin(t * 1.55 + ph * 2.0) * 0.42;
+            mp[p3 + 2] = 2.6 + Math.cos(t * 0.19 * spd + ph * 1.8) * 6.2;
+          }
         } else {
-          mp[p3]     = Math.sin(t * 0.28 * spd + ph * 2.0) * 14.5;
-          mp[p3 + 1] = 1.6 + rad * 4.2 + Math.sin(t * 1.3 + ph) * 0.65;
-          mp[p3 + 2] = 1.5 + Math.cos(t * 0.22 * spd + ph * 1.7) * 7.8;
+          // 白昼庭院花蝶：双频振翅弧线轻盈掠过中庭广场与河谷草坡！
+          mp[p3]     = Math.sin(t * 0.32 * spd + ph * 2.0) * 12.8 + Math.sin(t * 2.6 + ph) * 0.42;
+          mp[p3 + 1] = 1.10 + rad * 2.45 + Math.abs(Math.sin(t * 4.4 + ph * 3.0)) * 0.62;
+          mp[p3 + 2] = 2.2 + Math.cos(t * 0.26 * spd + ph * 1.7) * 6.4;
         }
       }
       amb.motePoints.geometry.attributes.position.needsUpdate = true;
