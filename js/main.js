@@ -192,7 +192,11 @@ let _townTouchY = 0;
 let _townPinchDist = 0;
 let _townBuildAnimUntil = 0;
 let _townFadeTimer = null;
+let _townActiveTab = 'recruit';
+let _lastCastleClickTs = 0;
+let _lastCastleClickKey = '';
 const TOWN_CAM_PRESETS = ['overview', 'citadel', 'barracks', 'arcane', 'market', 'orbit'];
+const TOWN_TABS_ORDER = ['recruit', 'build', 'mage', 'tavern', 'market', 'garrison'];
 
 function flashTownFade() {
   if (SMOKE) return;
@@ -988,8 +992,17 @@ function handleTownHoverBuilding(info) {
   renderer.domElement.style.cursor = info ? 'pointer' : 'default';
 }
 
+function getActiveTownTab() {
+  const activeEl = document.querySelector('#town-screen .town-dock-btn.active[data-tab], #town-screen .tab-btn.active[data-tab], #modal-box .tab-btn.active[data-tab]');
+  if (activeEl?.dataset?.tab && TOWN_TABS_ORDER.includes(activeEl.dataset.tab)) {
+    _townActiveTab = activeEl.dataset.tab;
+  }
+  return _townActiveTab || 'recruit';
+}
+
 function selectTownTabSafe(tab) {
   if (!tab) return false;
+  if (TOWN_TABS_ORDER.includes(tab)) _townActiveTab = tab;
   if (typeof ui.setTownTab === 'function') {
     ui.setTownTab(tab);
     return true;
@@ -998,12 +1011,33 @@ function selectTownTabSafe(tab) {
     ui.selectTownTab(tab);
     return true;
   }
-  const tabBtn = document.querySelector(`#town-screen .tab-btn[data-tab="${tab}"], #modal-box .tab-btn[data-tab="${tab}"]`);
+  const tabBtn = document.querySelector(`#town-screen .town-dock-btn[data-tab="${tab}"], #town-screen .tab-btn[data-tab="${tab}"], #modal-box .tab-btn[data-tab="${tab}"]`);
   if (tabBtn) {
     tabBtn.click();
     return true;
   }
   return false;
+}
+
+function cycleTownTab(dir = 1) {
+  const cur = getActiveTownTab();
+  const idx = TOWN_TABS_ORDER.indexOf(cur);
+  const next = TOWN_TABS_ORDER[((idx < 0 ? 0 : idx) + (dir >= 0 ? 1 : TOWN_TABS_ORDER.length - 1)) % TOWN_TABS_ORDER.length];
+  selectTownTabSafe(next);
+  playRichSfx('ui_tab');
+  return next;
+}
+
+function cycleTownCameraPreset(dir = 1) {
+  if (!townScene) return null;
+  const cur = townScene.camPreset || 'overview';
+  const idx = TOWN_CAM_PRESETS.indexOf(cur);
+  const next = TOWN_CAM_PRESETS[((idx < 0 ? 0 : idx) + (dir >= 0 ? 1 : TOWN_CAM_PRESETS.length - 1)) % TOWN_CAM_PRESETS.length];
+  townScene.setCameraPreset?.(next);
+  ui.setTownCameraPreset?.(next);
+  markShadowDirty();
+  playRichSfx('ui_tab');
+  return next;
 }
 
 function switchTownCastle(idx) {
@@ -1034,6 +1068,10 @@ function switchTownHero(heroIdx) {
   state.hero = state.heroes[nextIdx];
   world.forestCost = ((state.hero.skills?.logistics || 0) >= 2) ? 1.3 : 2;
   if (world.hero) bindHeroMoveGetters(state.hero, world.hero);
+  if (state.mode === 'town' && townScene?.active) {
+    townScene.syncState(state);
+    markShadowDirty();
+  }
   playRichSfx('ui_tab');
   refreshUI();
   saveGame();
@@ -1160,11 +1198,14 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
     syncMapSceneShadowPause();
     flashTownFade();
     ui.setMode('town');
+    stopBattleMusic();
+    stopBgm();
     stopMapAmbience();
     playRichSfx('castle_enter');
     if (!state.muted) startCastleMusic();
     _autoGraceUntil = performance.now() + 2500;
   }
+  _townActiveTab = TOWN_TABS_ORDER.includes(initialTab) ? initialTab : 'recruit';
   const castles = getOwnedCastles();
   const reqIdx = Number.isInteger(modalOpts?.castleIdx) ? modalOpts.castleIdx : _townActiveCastleIdx;
   _townActiveCastleIdx = clamp(reqIdx, 0, Math.max(0, castles.length - 1));
@@ -5806,6 +5847,20 @@ renderer.domElement.addEventListener('pointerup', e => {
     }
     const triggerMapTileClick = (tx, ty) => {
       const obj = world.objects?.get?.(`${tx},${ty}`);
+      if (obj && obj.kind === 'castle') {
+        const nowClick = performance.now();
+        const cKey = `${tx},${ty}`;
+        if (_lastCastleClickKey === cKey && (nowClick - _lastCastleClickTs) <= 380) {
+          _lastCastleClickTs = 0;
+          _lastCastleClickKey = '';
+          if (openOwnCastleAtTile(tx, ty)) return;
+        }
+        _lastCastleClickTs = nowClick;
+        _lastCastleClickKey = cKey;
+      } else {
+        _lastCastleClickTs = 0;
+        _lastCastleClickKey = '';
+      }
       const isCombat = !!(world.lastHoverPath?.ambush || (obj && (obj.kind === 'monster' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle')));
       const isInteract = !!(obj && (obj.kind === 'castle' || obj.kind === 'mine' || obj.kind === 'landmark' || obj.kind === 'pickup' || obj.kind === 'artifact'));
       const intent = isCombat ? 'combat' : (isInteract ? 'interact' : 'walk');
@@ -5852,6 +5907,40 @@ renderer.domElement.addEventListener('pointerup', e => {
       if (occ) { runBattleActionWithSwapSfx(() => battle.onStackClick(occ)); return; }
       runBattleActionWithSwapSfx(() => battle.onHexClick(col, row));
     }
+  }
+});
+
+function openOwnCastleAtTile(tx, ty) {
+  if (state.mode !== 'map' || state.over || ui.isModalOpen() || world?.dimDoorActive || photoMode || !world?.built) return false;
+  const obj = world.objects?.get?.(`${tx},${ty}`);
+  if (!obj || obj.kind !== 'castle') return false;
+  if (!world.moving) world.pending = null;
+  world.hidePath?.();
+  const castles = getOwnedCastles();
+  const cIdx = castles.findIndex(c => c.x === obj.x && c.y === obj.y);
+  openCastleModal('recruit', {
+    castleIdx: cIdx >= 0 ? cIdx : 0,
+    castleTheme: obj.data?.captured ? 'dread' : 'royal',
+  });
+  return true;
+}
+
+renderer.domElement.addEventListener('dblclick', e => {
+  if (state.mode !== 'map' || state.over || ui.isModalOpen() || world?.dimDoorActive || photoMode || !world?.built) return;
+  if (e.target !== renderer.domElement) return;
+  setPointer(e);
+  raycaster.setFromCamera(pointer, camera);
+  const objMeshes = visibleObjMeshes();
+  let hits = raycaster.intersectObjects(objMeshes, true);
+  if (hits.length) {
+    let g = hits[0].object;
+    while (g && !g.userData.tile) g = g.parent;
+    if (g && openOwnCastleAtTile(g.userData.tile.x, g.userData.tile.y)) return;
+  }
+  hits = raycaster.intersectObject(world.terrain);
+  if (hits.length) {
+    const t = world.worldToTile(hits[0].point.x, hits[0].point.z);
+    openOwnCastleAtTile(t.x, t.y);
   }
 });
 
@@ -6841,6 +6930,17 @@ const _gamepadCtx = {
     camFreeGoal.copy(controls.target);
   },
   onRightStick: (rx, ry) => {
+    if (state.mode === 'town' && townScene?.active) {
+      if (rx !== 0) {
+        townScene.onPointerDrag?.(rx * _frameDt * 240, 0);
+        markShadowDirty();
+      }
+      if (ry !== 0) {
+        townScene.onWheel?.(ry * _frameDt * 420);
+        markShadowDirty();
+      }
+      return;
+    }
     cancelMapCamGlide();
     _gpOffset.copy(camera.position).sub(controls.target);
     if (rx !== 0) {
@@ -6854,6 +6954,21 @@ const _gamepadCtx = {
     camera.position.copy(controls.target).add(_gpOffset);
   },
   onButton: btn => {
+    if (state.mode === 'town' && townScene?.active) {
+      if (btn === 'B') { closeTownScreen(); return; }
+      if (btn === 'LB') { cycleTownTab(-1); return; }
+      if (btn === 'RB') { cycleTownTab(1); return; }
+      if (btn === 'LT') { cycleTownCameraPreset(-1); return; }
+      if (btn === 'RT') { cycleTownCameraPreset(1); return; }
+      if (btn === 'SELECT') { ui.toggleTownShowcase?.(); playRichSfx('ui_tab'); return; }
+      if (btn === 'START') { document.getElementById('btn-town-blueprint')?.click(); return; }
+      if (btn === 'Y') {
+        const castles = getOwnedCastles();
+        if (castles.length > 1) switchTownCastle((_townActiveCastleIdx + 1) % castles.length);
+        return;
+      }
+      return;
+    }
     if (btn === 'B') {
       if (photoMode) { togglePhotoMode(false); return; }
       if (world.dimDoorActive) {
@@ -6966,8 +7081,9 @@ function loop() {
   const dt = clamp(clock.getDelta(), 0, 0.05);
   _frameDt = dt;
   Tweens.update(dt);
-  _gamepadCtx.mode = state.mode;
-  _gamepadCtx.modalOpen = ui.isModalOpen();
+  const inTownGp = state.mode === 'town' && !!townScene?.active;
+  _gamepadCtx.mode = inTownGp ? 'battle' : state.mode;
+  _gamepadCtx.modalOpen = inTownGp ? false : ui.isModalOpen();
   pollGamepad(dt, _gamepadCtx);
 
   let didRender = false;
@@ -7127,7 +7243,7 @@ loop();
 
 // ---------- 调试句柄 ----------
 window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => minimap, getTownScene: () => townScene,
-  getPerfStats, getEngineHealth, benchmarkScene, togglePerfHud, setPerfHud: (on) => togglePerfHud(!!on), isPerfHudVisible: () => _perfHudVisible,
+  getPerfStats, getEngineHealth, getTextureCacheStats, benchmarkScene, togglePerfHud, setPerfHud: (on) => togglePerfHud(!!on), isPerfHudVisible: () => _perfHudVisible,
   setQuality: setQualityMode, getBattleLoadMetrics, closeTownScreen, switchTownHero, isContextLost: () => _webglContextLost,
   startBattle, startArenaRun, startSkirmishBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
   castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, isPhotoMode: () => photoMode, armyPower,
