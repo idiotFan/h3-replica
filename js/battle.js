@@ -1708,6 +1708,234 @@ function _getCornerLanternKit() {
   };
 }
 
+// ---------- Wave 6：雕塑级攻城燃烧火山巨石、风格化立体流云与远山翱翔雄鹰（100% 共享几何，零泄漏） ----------
+function _getCatapultBoulderKit() {
+  return {
+    rock: _sharedArenaGeo('catapult_boulder_rock', () => {
+      const g = new THREE.DodecahedronGeometry(0.35, 1);
+      const pos = g.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        const f = 0.86 + 0.16 * Math.sin(x * 11 + y * 7) + 0.11 * Math.cos(z * 13 - x * 6);
+        pos.setXYZ(i, x * f * 1.08, y * f * 0.94, z * f * 1.02);
+      }
+      g.computeVertexNormals();
+      _applyBoxUV(g, 1.5, 1.5);
+      return g;
+    }),
+    cracks: _sharedArenaGeo('catapult_boulder_cracks', () => {
+      const parts = [];
+      for (const [rx, ry, rz] of [[0.35, 0.2, 0.1], [-0.85, 1.1, 0.4], [1.2, -0.7, 0.9]]) {
+        const r = new THREE.TorusGeometry(0.335, 0.026, 5, 12);
+        r.rotateX(rx); r.rotateY(ry); r.rotateZ(rz);
+        parts.push(r);
+      }
+      return _mergeArenaGeos(parts);
+    }),
+    flames: _sharedArenaGeo('catapult_boulder_flames', () => {
+      const parts = [];
+      const specs = [
+        [ 0.00,  0.18, -0.18, 0.13, 0.34, -0.58,  0.00],
+        [ 0.15,  0.12, -0.22, 0.095, 0.28, -0.72, -0.28],
+        [-0.15,  0.11, -0.21, 0.095, 0.27, -0.68,  0.30],
+        [ 0.07, -0.12, -0.24, 0.088, 0.26, -0.95, -0.16],
+        [-0.08, -0.06, -0.26, 0.098, 0.30, -1.08,  0.14],
+      ];
+      for (const [x, y, z, r, h, rx, rz] of specs) {
+        const c = new THREE.ConeGeometry(r, h, 6);
+        c.translate(0, h * 0.40, 0);
+        c.rotateX(rx); c.rotateZ(rz);
+        c.translate(x, y, z);
+        parts.push(c);
+      }
+      return _mergeArenaGeos(parts);
+    }),
+  };
+}
+
+function _getSkyCloudGeo(biome) {
+  const b = biome === 'siege' ? 'grass' : biome;
+  return _sharedArenaGeo(`sky_cloud_3d_${b}`, () => {
+    const isDragon = b === 'dragon';
+    const lobes = isDragon
+      ? [
+        [0.0, 0.35, 0.0, 2.8, 1.55, 2.3],
+        [-2.4, 0.95, 0.3, 2.5, 1.15, 2.0],
+        [2.6, 0.85, -0.2, 2.6, 1.10, 2.1],
+        [-0.4, 1.35, -0.3, 2.7, 1.15, 2.2],
+        [1.2, 1.42, 0.4, 2.3, 1.05, 1.9],
+        [-4.2, 0.80, 0.1, 1.9, 0.72, 1.6],
+        [4.4, 0.72, -0.3, 2.0, 0.70, 1.6],
+        [0.1, -0.35, 0.0, 1.9, 1.10, 1.7],
+      ]
+      : [
+        [0.0, 0.45, 0.0, 2.6, 1.65, 2.1],
+        [-2.2, 0.15, 0.35, 2.1, 1.25, 1.8],
+        [2.3, 0.22, -0.25, 2.2, 1.32, 1.85],
+        [-1.0, 1.05, -0.20, 1.95, 1.35, 1.75],
+        [1.1, 0.92, 0.35, 1.85, 1.22, 1.65],
+        [-3.9, -0.15, 0.10, 1.55, 0.82, 1.35],
+        [4.0, -0.12, -0.18, 1.65, 0.86, 1.40],
+      ];
+    const parts = [];
+    for (const [cx, cy, cz, sx, sy, sz] of lobes) {
+      const g = new THREE.IcosahedronGeometry(1.0, 1);
+      g.scale(sx, sy, sz);
+      const pos = g.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        let px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+        if (!isDragon && py < -0.25) py = -0.25 + (py + 0.25) * 0.34;
+        pos.setXYZ(i, px + cx, py + cy, pz + cz);
+      }
+      g.computeVertexNormals();
+      parts.push(g);
+    }
+    const merged = _mergeArenaGeos(parts);
+    const pos = merged.attributes.position;
+    const nrm = merged.attributes.normal;
+    let minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    const span = Math.max(0.1, maxY - minY);
+    const cTop = new THREE.Color(
+      isDragon ? 0x563236 : (b === 'forest' ? 0xf6fcf6 : (b === 'waste' ? 0xfff6e4 : 0xfffefb))
+    );
+    const cMid = new THREE.Color(
+      isDragon ? 0x743c36 : (b === 'forest' ? 0xe1f0ea : (b === 'waste' ? 0xf6dcba : 0xf2f7fd))
+    );
+    const cBot = new THREE.Color(
+      isDragon ? 0xe05a28 : (b === 'forest' ? 0xb8d5cc : (b === 'waste' ? 0xe4be94 : 0xd0e2f4))
+    );
+    const cTmp = new THREE.Color();
+    const cols = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const t = clamp((pos.getY(i) - minY) / span, 0, 1);
+      const ny = nrm.getY(i), nx = nrm.getX(i), nz = nrm.getZ(i);
+      const sunDot = clamp(nx * 0.36 + ny * 0.84 + nz * 0.32, -1, 1);
+      const shade = clamp(t * 0.72 + (sunDot * 0.5 + 0.5) * 0.28, 0, 1);
+      if (shade < 0.48) cTmp.copy(cBot).lerp(cMid, shade / 0.48);
+      else cTmp.copy(cMid).lerp(cTop, (shade - 0.48) / 0.52);
+      cols[i * 3] = cTmp.r;
+      cols[i * 3 + 1] = cTmp.g;
+      cols[i * 3 + 2] = cTmp.b;
+    }
+    merged.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    return merged;
+  });
+}
+
+function _makeCamberedHawkWingGeo(side) {
+  // 封闭 3D 弧面翼型放样（前缘厚实圆润、上翼面弓形拱起、后缘收薄，绝非单面纸片）
+  const stations = [
+    [0.05,  0.10,  0.00, 0.58, 0.085],
+    [0.44,  0.16,  0.06, 0.54, 0.072],
+    [0.92,  0.18,  0.10, 0.46, 0.056],
+    [1.36,  0.02,  0.08, 0.36, 0.042],
+    [1.72, -0.18,  0.04, 0.24, 0.026],
+  ];
+  const prof = [
+    [ 0.50,  0.00], [ 0.26,  0.52], [-0.10,  0.44], [-0.50,  0.06],
+    [-0.12, -0.18], [ 0.24, -0.22],
+  ];
+  const ringPts = stations.map(([sx, sz, sy, ch, th]) =>
+    prof.map(([pz, py]) => [sx * side, sy + py * th, sz + pz * ch])
+  );
+  const verts = [];
+  const colors = [];
+  const pushTri = (a, b, c, col) => {
+    const p2 = side > 0 ? b : c;
+    const p3 = side > 0 ? c : b;
+    verts.push(...a, ...p2, ...p3);
+    for (let k = 0; k < 3; k++) colors.push(col[0], col[1], col[2]);
+  };
+  const cTop = [0.46, 0.31, 0.19];
+  const cTip = [0.28, 0.18, 0.11];
+  const cBot = [0.76, 0.64, 0.46];
+  const P = prof.length;
+  for (let s = 0; s < stations.length - 1; s++) {
+    const r0 = ringPts[s], r1 = ringPts[s + 1];
+    for (let k = 0; k < P; k++) {
+      const kn = (k + 1) % P;
+      const isUnder = k >= 3;
+      const col = isUnder ? cBot : (s >= 2 ? cTip : cTop);
+      pushTri(r0[k], r1[k], r1[kn], col);
+      pushTri(r0[k], r1[kn], r0[kn], col);
+    }
+  }
+  for (let k = 1; k < P - 1; k++) {
+    pushTri(ringPts[0][0], ringPts[0][k + 1], ringPts[0][k], cTop);
+    const last = ringPts[stations.length - 1];
+    pushTri(last[0], last[k], last[k + 1], cTip);
+  }
+  const wingLoft = new THREE.BufferGeometry();
+  wingLoft.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  wingLoft.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  wingLoft.computeVertexNormals();
+  const parts = [wingLoft];
+  const cF = new THREE.Color(0x3a2415);
+  for (let fi = 0; fi < 4; fi++) {
+    const f = _makeTaperedBlock(0.068, 0.018, 0.020, 0.36, 0.08, 0, 0.04, 1, 1);
+    f.rotateY(side * (Math.PI * 0.5 - 0.14 + fi * 0.20));
+    f.rotateZ(side * (0.14 + fi * 0.04));
+    f.translate(side * (1.76 + (3 - fi) * 0.04), 0.05 + fi * 0.018, -0.10 - fi * 0.09);
+    const n = f.attributes.position.count;
+    const fc = new Float32Array(n * 3);
+    for (let vi = 0; vi < n; vi++) { fc[vi * 3] = cF.r; fc[vi * 3 + 1] = cF.g; fc[vi * 3 + 2] = cF.b; }
+    f.setAttribute('color', new THREE.BufferAttribute(fc, 3));
+    parts.push(f);
+  }
+  return _mergeArenaGeos(parts, true);
+}
+
+function _getValleyHawkKit() {
+  return {
+    body: _sharedArenaGeo('valley_hawk_body', () => {
+      const parts = [];
+      const lathePts = [
+        new THREE.Vector2(0.01, -0.42), new THREE.Vector2(0.08, -0.28),
+        new THREE.Vector2(0.15, -0.04), new THREE.Vector2(0.16,  0.18),
+        new THREE.Vector2(0.12,  0.38), new THREE.Vector2(0.095, 0.54),
+        new THREE.Vector2(0.08,  0.64), new THREE.Vector2(0.01,  0.70),
+      ];
+      const torso = new THREE.LatheGeometry(lathePts, 8);
+      torso.rotateX(Math.PI / 2);
+      torso.scale(0.92, 0.85, 1.0);
+      const tPos = torso.attributes.position;
+      const tCol = new Float32Array(tPos.count * 3);
+      const cDark = new THREE.Color(0x523620), cChest = new THREE.Color(0xd6b482);
+      for (let i = 0; i < tPos.count; i++) {
+        const y = tPos.getY(i);
+        const c = y < -0.01 ? cChest : cDark;
+        tCol[i * 3] = c.r; tCol[i * 3 + 1] = c.g; tCol[i * 3 + 2] = c.b;
+      }
+      torso.setAttribute('color', new THREE.BufferAttribute(tCol, 3));
+      parts.push(torso);
+      const beak = new THREE.ConeGeometry(0.042, 0.16, 5);
+      beak.rotateX(Math.PI / 2 + 0.28);
+      beak.translate(0, -0.01, 0.74);
+      const bn = beak.attributes.position.count;
+      const bCol = new Float32Array(bn * 3);
+      for (let i = 0; i < bn; i++) { bCol[i * 3] = 0.88; bCol[i * 3 + 1] = 0.65; bCol[i * 3 + 2] = 0.18; }
+      beak.setAttribute('color', new THREE.BufferAttribute(bCol, 3));
+      parts.push(beak);
+      const tail = _makeTaperedBlock(0.18, 0.44, 0.026, 0.48, 0.48, 0, 0, 1, 1);
+      tail.rotateX(0.06);
+      tail.translate(0, 0.02, -0.58);
+      const tn = tail.attributes.position.count;
+      const tailCol = new Float32Array(tn * 3);
+      for (let i = 0; i < tn; i++) { tailCol[i * 3] = 0.36; tailCol[i * 3 + 1] = 0.23; tailCol[i * 3 + 2] = 0.14; }
+      tail.setAttribute('color', new THREE.BufferAttribute(tailCol, 3));
+      parts.push(tail);
+      return _mergeArenaGeos(parts, true);
+    }),
+    wingR: _sharedArenaGeo('valley_hawk_wing_r', () => _makeCamberedHawkWingGeo(1)),
+    wingL: _sharedArenaGeo('valley_hawk_wing_l', () => _makeCamberedHawkWingGeo(-1)),
+  };
+}
+
 // ---------- Wave 2：程序化地面接触环境光遮蔽（AO）羽化贴图（userData.shared = true，零泄漏） ----------
 let _sharedAoStripTex = null;
 let _sharedAoDiscTex = null;
@@ -2030,8 +2258,12 @@ function _getAllPrewarmArenaAssets() {
     _getSiegeCampKit(), _getStorytellingKit(),
     _getDragonLavaShoreKit(), _getDeploymentApronKit(), _getMicroMotionKit(),
     _getRuneSocketKit(), _getCornerLanternKit(),
+    _getCatapultBoulderKit(), _getValleyHawkKit(),
   ]) {
     for (const g of Object.values(kit)) geos.push(g);
+  }
+  for (const b of ['grass', 'forest', 'waste', 'dragon']) {
+    geos.push(_getSkyCloudGeo(b));
   }
   geos.push(_getHexCornerMarkerGeo(), _getAoPlaneGeo(), _getCourtCurbGeo(), _getCourtSkirtGeo(), _getHorizonHazeGeo());
   for (const k of [
@@ -2062,7 +2294,7 @@ function _getAllPrewarmArenaAssets() {
     makeEnvFabricTextures('banner'),
     makeEnvSnowTextures(),
   ];
-  const aoTexs = [_getArenaAoStripTex(), _getArenaAoDiscTex(), _getCourtEdgeBlendTex(), _getHorizonHazeTex()];
+  const aoTexs = [_getArenaAoStripTex(), _getArenaAoDiscTex(), _getCourtEdgeBlendTex(), _getHorizonHazeTex(), makeBattleDecalTexture('scorch')];
   return { geos, pbrPairs, aoTexs };
 }
 
@@ -2437,6 +2669,8 @@ export class Battle {
     this._volcanicVentMats = [];
     this._lanternGlowMats = [];
     this._lanternZones = [];
+    this._skyClouds = null;
+    this._valleyHawks = [];
     this.shakeAmt = 0;
     this.particles = new Particles(s);
 
@@ -2453,7 +2687,7 @@ export class Battle {
     sky.frustumCulled = false;
     sc.add(sky);
 
-    // 远景环形云朵（严格位于相机活动球外，绝不遮挡战场）
+    // 远景环形云朵（严格位于相机活动球外，绝不遮挡战场）+ 雕塑级风格化 3D 积云群与远山盘旋雄鹰
     for (let i = 0; i < 6; i++) {
       const cloud = makeCloudSprite();
       const s2 = rand(10, 16);
@@ -2468,6 +2702,8 @@ export class Battle {
       }
       sc.add(cloud);
     }
+    this._buildSkyClouds(s);
+    this._buildValleyHawks(s);
 
     sc.add(new THREE.HemisphereLight(th.lava ? 0xffb080 : 0xdff0ff, th.lava ? 0x3b120e : 0x304c2c, 1.05));
     const sun = new THREE.DirectionalLight(th.sunCol || 0xfff2d8, th.sunI || 1.65);
@@ -3230,14 +3466,37 @@ export class Battle {
     }
 
     const g = new THREE.Group();
+    const bKit = _getCatapultBoulderKit();
+    const basTex = makeEnvCliffTextures('basalt');
     const rock = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(0.28, 0),
-      new THREE.MeshLambertMaterial({ color: 0x5c534a, emissive: 0xff5a1f, emissiveIntensity: 0.7 })
+      bKit.rock,
+      new THREE.MeshStandardMaterial({
+        map: basTex.map, bumpMap: basTex.bumpMap, bumpScale: 0.08,
+        color: 0x908086, roughness: 0.78, metalness: 0.14,
+        emissive: 0x521808, emissiveIntensity: 0.52, envMapIntensity: 0.46,
+      })
     );
-    g.add(rock);
+    const cracks = new THREE.Mesh(
+      bKit.cracks,
+      new THREE.MeshStandardMaterial({
+        color: 0xff8a2b, emissive: 0xff4c0a, emissiveIntensity: 1.95,
+        roughness: 0.25, metalness: 0.04,
+      })
+    );
+    const flames = new THREE.Mesh(
+      bKit.flames,
+      new THREE.MeshStandardMaterial({
+        color: 0xffc84a, emissive: 0xff6210, emissiveIntensity: 1.75,
+        roughness: 0.30, transparent: true, opacity: 0.86, depthWrite: false,
+      })
+    );
+    const spinCore = new THREE.Group();
+    spinCore.add(rock, cracks);
+    g.add(spinCore, flames);
     const from = this.catapultPos.clone();
     const to = targetWall.pos.clone();
     g.position.copy(from);
+    g.lookAt(to);
     this.root.add(g);
 
     Tweens.add({
@@ -3245,8 +3504,13 @@ export class Battle {
       onUpdate: k => {
         g.position.lerpVectors(from, to, k);
         g.position.y += Math.sin(k * Math.PI) * 4.2;
-        rock.rotation.x += 0.24;
-        rock.rotation.z += 0.18;
+        spinCore.rotation.x += 0.24;
+        spinCore.rotation.z += 0.18;
+        const fp = 0.90 + Math.sin(k * Math.PI * 8) * 0.18;
+        flames.scale.set(fp, fp * 1.08, 1.0 + Math.sin(k * Math.PI) * 0.25);
+        if (Math.random() < 0.45) {
+          this.particles.burst(g.position.x, g.position.y, g.position.z, { color: 0xff7b24, n: 1, speed: 0.7, up: 0.9, life: 0.36 });
+        }
       },
       onDone: () => {
         this.root.remove(g);
@@ -3263,6 +3527,7 @@ export class Battle {
           this.obstacles.delete(key(targetWall.col, targetWall.row));
           if (targetWall.intact) targetWall.intact.visible = false;
           if (targetWall.rubble) targetWall.rubble.visible = true;
+          this._spawnGroundDecal(targetWall.col, targetWall.row, 'scorch', 1.42);
           playRichSfx('catapult_breach');
           this.triggerHitStop(0.075);
           this.ui.battleLog('【攻城投石车】巨石轰塌城墙缺口！步兵可直接突入城内！', 'ally');
@@ -3449,6 +3714,126 @@ export class Battle {
       im.setMatrixAt(i, dum.matrix);
     }
     im.instanceMatrix.needsUpdate = true;
+  }
+
+  // ---------- Wave 6：风格化低多边形 3D 积云群（烘焙日光柔光顶面与生态染色云底，高空缓慢漂移，零遮挡零分配） ----------
+  _buildSkyClouds(s) {
+    const biome = this.theme.lava ? 'dragon' : this.themeKey;
+    const rnd = _arenaRng(biome === 'forest' ? 6113 : biome === 'waste' ? 6221 : biome === 'dragon' ? 6337 : biome === 'siege' ? 6449 : 6011);
+    const geo = _getSkyCloudGeo(biome);
+    const isDragon = biome === 'dragon';
+    // 烘焙顶点日光着色 + MeshBasicMaterial，避免背光云底泛暗发灰，呈现通透手绘幻想云海
+    const mat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: isDragon ? 0.90 : 0.92,
+      fog: false,
+    });
+    const N = 12;
+    const specs = [];
+    for (let i = 0; i < N; i++) {
+      // 主云带盘旋于北侧及东西天际群峰之上（rad=58..74, y=18.5..26.5），标准视角可见且绝不遮挡战盘
+      const ang = i < 9
+        ? (-Math.PI * 0.96 + (i / 8) * Math.PI * 0.92 + (rnd() - 0.5) * 0.12)
+        : (Math.PI * (0.20 + (i - 9) * 0.30) + (rnd() - 0.5) * 0.15);
+      const rad = 58 + rnd() * 16;
+      const y = 18.5 + rnd() * 8.0;
+      const sx = 1.45 + rnd() * 1.05;
+      const sy = 0.85 + rnd() * 0.45;
+      const sz = 1.15 + rnd() * 0.68;
+      const speed = (0.008 + rnd() * 0.009) * (isDragon ? 1.25 : 1.0);
+      specs.push({ ang, rad, y, sx, sy, sz, ry: rnd() * Math.PI * 2, speed, ph: rnd() * Math.PI * 2 });
+    }
+    const im = new THREE.InstancedMesh(geo, mat, N);
+    im.castShadow = false;
+    im.receiveShadow = false;
+    im.frustumCulled = false;
+    im.renderOrder = -1;
+    this._microDummy = this._microDummy || new THREE.Object3D();
+    const dum = this._microDummy;
+    for (let i = 0; i < N; i++) {
+      const c = specs[i];
+      dum.position.set(Math.cos(c.ang) * c.rad, c.y, Math.sin(c.ang) * c.rad);
+      dum.rotation.set(0, c.ry, 0);
+      dum.scale.set(c.sx, c.sy, c.sz);
+      dum.updateMatrix();
+      im.setMatrixAt(i, dum.matrix);
+    }
+    im.instanceMatrix.needsUpdate = true;
+    s.add(im);
+    this._arenaInstancedMeshes.push(im);
+    this._skyClouds = { im, specs };
+  }
+
+  _updateSkyClouds(dt) {
+    if (!this._skyClouds || !this._microDummy) return;
+    const { im, specs } = this._skyClouds;
+    const dum = this._microDummy;
+    const t = this.time;
+    for (let i = 0; i < specs.length; i++) {
+      const c = specs[i];
+      c.ang += c.speed * dt;
+      dum.position.set(
+        Math.cos(c.ang) * c.rad,
+        c.y + Math.sin(t * 0.42 + c.ph) * 0.28,
+        Math.sin(c.ang) * c.rad
+      );
+      dum.rotation.set(0, c.ry - c.ang * 0.35, 0);
+      dum.scale.set(c.sx, c.sy, c.sz);
+      dum.updateMatrix();
+      im.setMatrixAt(i, dum.matrix);
+    }
+    im.instanceMatrix.needsUpdate = true;
+  }
+
+  // ---------- Wave 6：北山幽谷 3D 弧面翼盘旋雄鹰（grass/forest/siege，零 GC，完全随 root 释放） ----------
+  _buildValleyHawks(s) {
+    const biome = this.theme.lava ? 'dragon' : this.themeKey;
+    if (biome !== 'grass' && biome !== 'forest' && biome !== 'siege') return;
+    const kit = _getValleyHawkKit();
+    const mat = new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: 0.72, metalness: 0.04, envMapIntensity: 0.34,
+    });
+    const configs = [
+      { cx: -6.5, cy: 14.8, cz: -25.5, rx: 10.5, rz: 4.6, spd: 0.31, ph: 0.4,  sc: 0.96 },
+      { cx:  7.8, cy: 17.2, cz: -30.5, rx: 12.2, rz: 5.2, spd: -0.26, ph: 2.6, sc: 0.88 },
+    ];
+    for (const cfg of configs) {
+      const grp = new THREE.Group();
+      const body = new THREE.Mesh(kit.body, mat);
+      const wingR = new THREE.Mesh(kit.wingR, mat);
+      const wingL = new THREE.Mesh(kit.wingL, mat);
+      grp.add(body, wingR, wingL);
+      grp.scale.setScalar(cfg.sc);
+      s.add(grp);
+      this._valleyHawks.push({ grp, wingR, wingL, ...cfg });
+    }
+    this._updateValleyHawks(0);
+  }
+
+  _updateValleyHawks(dt) {
+    if (!this._valleyHawks || !this._valleyHawks.length) return;
+    const t = this.time;
+    for (let i = 0; i < this._valleyHawks.length; i++) {
+      const h = this._valleyHawks[i];
+      const ang = h.ph + t * h.spd;
+      const x = h.cx + Math.cos(ang) * h.rx;
+      const z = h.cz + Math.sin(ang) * h.rz;
+      const y = h.cy + Math.sin(ang * 2.0 + i) * 0.75;
+      const dx = -Math.sin(ang) * h.rx * h.spd;
+      const dz =  Math.cos(ang) * h.rz * h.spd;
+      h.grp.position.set(x, y, z);
+      h.grp.rotation.y = Math.atan2(dx, dz);
+      // 顺着盘旋弯道优雅压坡倾斜 + 间歇性滑翔与振翅
+      h.grp.rotation.z = (h.spd > 0 ? 1 : -1) * 0.24;
+      h.grp.rotation.x = -Math.cos(ang * 2.0 + i) * 0.06;
+      const cycle = (t * 0.55 + i * 1.9) % 3.2;
+      const flap = cycle < 0.85
+        ? Math.sin(cycle * Math.PI * 3.5) * 0.42
+        : 0.12 + Math.sin(t * 1.5 + i) * 0.05;
+      h.wingR.rotation.z = flap;
+      h.wingL.rotation.z = -flap;
+    }
   }
 
   /** 重盾/石肤减伤格挡金色火花环 */
@@ -8228,6 +8613,8 @@ export class Battle {
     this.particles.update(dt);
     this._updateAmbientMotes(dt);
     this._updateBiomeMicroMotion(dt);
+    this._updateSkyClouds(dt);
+    this._updateValleyHawks(dt);
     // 黑龙巢穴冷却浮岩岛微幅起伏（零分配复用 _microDummy）
     if (this._lavaIslands && this._microDummy) {
       const { im, specs } = this._lavaIslands;
