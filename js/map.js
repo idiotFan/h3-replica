@@ -3038,6 +3038,215 @@ function makeOverworldSkyCloudGeo() {
   return merged;
 }
 
+// ---------- Wave 6 最终收官：野怪雕塑篝火、哥特战旗标、罗盘靶环与远征晶标几何 ----------
+function makeMonsterCampHearthGeo() {
+  // 焦土灰床 + 6 块环抱式倒角护炉卵石（取代野怪旁简陋木棒交叉）
+  const parts = [];
+  const ash = new THREE.CylinderGeometry(0.18, 0.23, 0.032, 10);
+  ash.translate(0, 0.014, 0);
+  parts.push(applyTriplanarUVs(ash, 1.8));
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * TWO_PI + (k % 2) * 0.14;
+    const r = 0.215 + (k % 3) * 0.014;
+    const rock = makeTalusBoulderGeo(0.072 + (k % 2) * 0.014);
+    rock.scale(1.18, 0.54 + (k % 3) * 0.06, 0.96);
+    rock.rotateY(a + 0.7);
+    rock.translate(Math.cos(a) * r, 0.038, Math.sin(a) * r);
+    parts.push(rock);
+  }
+  return mergeStaticGeos(parts);
+}
+
+function makeMonsterCampLogsGeo() {
+  // 4 根交错架起的炭焦橡木柴薪（自然搭成篝火柴架，贴合炉心绝不穿模）
+  const parts = [];
+  const specs = [
+    { ry: 0.25, rx:  0.18, rz: Math.PI * 0.44, ox:  0.02, oy: 0.062, oz:  0.01 },
+    { ry: 1.82, rx: -0.16, rz: Math.PI * 0.43, ox: -0.02, oy: 0.070, oz: -0.01 },
+    { ry: 3.38, rx:  0.20, rz: Math.PI * 0.45, ox:  0.01, oy: 0.078, oz: -0.02 },
+    { ry: 4.92, rx: -0.18, rz: Math.PI * 0.42, ox: -0.01, oy: 0.066, oz:  0.02 },
+  ];
+  for (const s of specs) {
+    const log = new THREE.CylinderGeometry(0.028, 0.038, 0.36, 7);
+    log.rotateZ(s.rz);
+    log.rotateX(s.rx);
+    log.rotateY(s.ry);
+    log.translate(s.ox, s.oy, s.oz);
+    parts.push(scaleGeoUVs(log, 1.4, 2.0));
+  }
+  return mergeStaticGeos(parts);
+}
+
+function makeMonsterCampFlameGeo() {
+  // 余烬炭床 + 3 簇扭曲跃动 3D 火舌（层次分明取代扁平菱形黄块）
+  const parts = [];
+  const coals = new THREE.DodecahedronGeometry(0.105, 0);
+  coals.scale(1.1, 0.36, 1.1);
+  coals.translate(0, 0.055, 0);
+  parts.push(coals);
+  const tongues = [
+    { r: 0.066, h: 0.26, ox:  0.00, oz:  0.00, twist:  0.42, tiltX:  0.06, tiltZ: -0.05 },
+    { r: 0.048, h: 0.19, ox:  0.045, oz:  0.025, twist: -0.52, tiltX: -0.16, tiltZ: -0.18 },
+    { r: 0.044, h: 0.17, ox: -0.042, oz: -0.020, twist:  0.48, tiltX:  0.15, tiltZ:  0.16 },
+  ];
+  for (const t of tongues) {
+    const f = new THREE.ConeGeometry(t.r, t.h, 6, 4);
+    const pos = f.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const ny = clamp((y + t.h * 0.5) / t.h, 0, 1);
+      const sw = Math.sin(ny * Math.PI * 1.4) * t.r * 0.45 * ny;
+      const ca = Math.cos(ny * t.twist), sa = Math.sin(ny * t.twist);
+      const nx = x * ca - z * sa + sw;
+      const nz = x * sa + z * ca - sw * 0.5;
+      pos.setXYZ(i, nx, y + t.h * 0.5 + 0.055, nz);
+    }
+    f.rotateX(t.tiltX);
+    f.rotateZ(t.tiltZ);
+    f.translate(t.ox, 0, t.oz);
+    f.computeVertexNormals();
+    parts.push(f);
+  }
+  return mergeStaticGeos(parts);
+}
+
+function makeDestPinPlinthGeo() {
+  // 目的地战旗车削鎏金八角罗盘底座（稳贴地面 y=0..0.15，带四向方位指针凸耳）
+  const parts = [];
+  const step1 = new THREE.CylinderGeometry(0.21, 0.27, 0.065, 8);
+  step1.translate(0, 0.032, 0);
+  parts.push(step1);
+  const step2 = new THREE.CylinderGeometry(0.13, 0.19, 0.065, 8);
+  step2.translate(0, 0.095, 0);
+  parts.push(step2);
+  const collar = new THREE.CylinderGeometry(0.065, 0.088, 0.045, 8);
+  collar.translate(0, 0.145, 0);
+  parts.push(collar);
+  for (let k = 0; k < 4; k++) {
+    const a = k * Math.PI * 0.5;
+    const ptr = new THREE.ConeGeometry(0.044, 0.13, 4);
+    ptr.rotateZ(-Math.PI * 0.5);
+    ptr.rotateY(a);
+    ptr.translate(Math.cos(a) * 0.26, 0.042, -Math.sin(a) * 0.26);
+    parts.push(ptr);
+  }
+  return mergeStaticGeos(parts);
+}
+
+function makeDestPinStaffGeo() {
+  // 8 棱倒角车削鎏金战旗枪杆 + 双饰环 + 护手横杠 + 晶托座
+  const parts = [];
+  const shaft = new THREE.CylinderGeometry(0.022, 0.030, 0.94, 8);
+  parts.push(shaft);
+  for (const [cy, r] of [[-0.38, 0.044], [-0.04, 0.038], [0.22, 0.042], [0.46, 0.046]]) {
+    const ring = new THREE.CylinderGeometry(r, r * 1.06, 0.038, 8);
+    ring.translate(0, cy, 0);
+    parts.push(ring);
+  }
+  const xbar = new THREE.CylinderGeometry(0.015, 0.015, 0.20, 6);
+  xbar.rotateZ(Math.PI / 2);
+  xbar.translate(0.08, 0.43, 0);
+  parts.push(xbar);
+  return mergeStaticGeos(parts);
+}
+
+function makeDestPinFlagGeo() {
+  // 迎风 S 曲波纹雕塑燕尾战旗（7×3 细分三维波浪布面 + 深燕尾双尖，搭配 makeEnvFabricTextures('banner')）
+  const g = new THREE.PlaneGeometry(0.54, 0.28, 7, 3);
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i) + 0.27; // x: 0..0.54（左侧紧贴旗杆）
+    let y = pos.getY(i);
+    const t = clamp(x / 0.54, 0, 1);
+    // 优雅收窄燕尾轮廓 + 末端深 V 燕尾剪裁
+    y *= (1.0 - t * 0.34);
+    if (t > 0.72) {
+      const ny = Math.abs(y) / Math.max(0.01, 0.14 * (1.0 - t * 0.34));
+      x -= (1.0 - clamp(ny, 0, 1)) * 0.145 * ((t - 0.72) / 0.28);
+    }
+    const waveZ = Math.sin(t * Math.PI * 1.85) * 0.052 * t + Math.cos(y * 10.0) * 0.008 * t;
+    const droopY = -t * t * 0.025;
+    pos.setXYZ(i, x, y + droopY, waveZ);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+function makeDestPinGemGeo() {
+  // 8 棱削面罗盘宝钻 + 倾斜鎏金赤道托环
+  const parts = [];
+  const gem = new THREE.OctahedronGeometry(0.085, 0);
+  gem.scale(0.86, 1.38, 0.86);
+  parts.push(gem);
+  const band = new THREE.TorusGeometry(0.105, 0.015, 6, 14);
+  band.rotateX(Math.PI * 0.38);
+  parts.push(band);
+  return mergeStaticGeos(parts);
+}
+
+function makeCompassTargetRingGeo() {
+  // 雕塑低矮倒角四向方位箭头罗盘靶环（平展于 XZ 平面，取代单薄平面圆环）
+  const parts = [];
+  const rim = new THREE.TorusGeometry(0.80, 0.044, 6, 28);
+  rim.rotateX(Math.PI / 2);
+  rim.scale(1, 0.42, 1);
+  parts.push(rim);
+  for (let k = 0; k < 4; k++) {
+    const a = k * Math.PI * 0.5;
+    const arrow = new THREE.ConeGeometry(0.085, 0.20, 4);
+    arrow.rotateZ(Math.PI * 0.5);
+    arrow.scale(1, 0.38, 1);
+    arrow.rotateY(a);
+    arrow.translate(Math.cos(a) * 0.72, 0.008, -Math.sin(a) * 0.72);
+    parts.push(arrow);
+  }
+  return mergeStaticGeos(parts);
+}
+
+function makeHoverCompassGeo() {
+  // 雕塑八向悬停罗盘环（位于 XY 平面，与 hoverRing.rotation.x = -Math.PI/2 精准匹配）
+  const parts = [];
+  const rim = new THREE.TorusGeometry(0.76, 0.046, 6, 28);
+  rim.scale(1, 1, 0.48);
+  parts.push(rim);
+  for (let k = 0; k < 4; k++) {
+    const a = k * Math.PI * 0.5;
+    const ptr = new THREE.OctahedronGeometry(0.075, 0);
+    ptr.scale(1.45, 0.72, 0.42);
+    ptr.rotateZ(a);
+    ptr.translate(Math.cos(a) * 0.82, Math.sin(a) * 0.82, 0);
+    parts.push(ptr);
+  }
+  return mergeStaticGeos(parts);
+}
+
+function makeWaypointCrystalGeo() {
+  // 跨日远征 8 棱削面奥术晶钻尖碑
+  const parts = [];
+  const top = new THREE.ConeGeometry(0.22, 0.46, 8);
+  top.translate(0, 0.23, 0);
+  parts.push(top);
+  const bot = new THREE.ConeGeometry(0.22, 0.34, 8);
+  bot.rotateX(Math.PI);
+  bot.translate(0, -0.17, 0);
+  parts.push(bot);
+  const waist = new THREE.CylinderGeometry(0.235, 0.235, 0.06, 8);
+  parts.push(waist);
+  return mergeStaticGeos(parts);
+}
+
+function makeWaypointGyroGeo() {
+  // 双正交倾斜精雕星盘陀螺环
+  const parts = [];
+  const r1 = new THREE.TorusGeometry(0.37, 0.028, 6, 24);
+  parts.push(r1);
+  const r2 = new THREE.TorusGeometry(0.31, 0.022, 6, 20);
+  r2.rotateY(Math.PI * 0.46);
+  r2.rotateX(Math.PI * 0.22);
+  parts.push(r2);
+  return mergeStaticGeos(parts);
+}
+
 // ---------- Wave 4 生态奇观条石镶边广场、石拱桥头灯墩与岔口苔石草花微工艺雕塑几何 ----------
 function makeLandmarkPlazaCurbGeo() {
   // 16 棱倒角风化石砌环形广场地台（底裙下探 -0.06 防斜坡悬空）+ 8 块略凸径向压顶界石（彻底取代刺眼平面纯白圆环）
@@ -6029,7 +6238,7 @@ export class WorldMap {
       this._boatRippleGeo.userData.shared = true;
     }
     if (!this._hoverRingGeo) {
-      this._hoverRingGeo = new THREE.TorusGeometry(0.76, 0.048, 8, 28);
+      this._hoverRingGeo = makeHoverCompassGeo();
       this._hoverRingGeo.userData.shared = true;
     }
     if (!this._hoverTileRingGeo) {
@@ -6043,42 +6252,56 @@ export class WorldMap {
       this._tileHoverRimGeo.userData.shared = true;
     }
     if (!this._pathChevronGeo) {
+      // Wave 6：雕塑中世纪纹章倒钩行军箭头（严格保留 ExtrudeGeometry 类型与 2 段顺滑倒角轮廓）
       const chShape = new THREE.Shape();
-      chShape.moveTo(0, 0.42);
-      chShape.lineTo(0.32, -0.25);
-      chShape.lineTo(0, -0.06);
-      chShape.lineTo(-0.32, -0.25);
+      chShape.moveTo(0, 0.46);
+      chShape.lineTo(0.14, 0.16);
+      chShape.lineTo(0.34, -0.17);
+      chShape.lineTo(0.21, -0.27);
+      chShape.lineTo(0, -0.05);
+      chShape.lineTo(-0.21, -0.27);
+      chShape.lineTo(-0.34, -0.17);
+      chShape.lineTo(-0.14, 0.16);
       chShape.closePath();
       const chGeo = new THREE.ExtrudeGeometry(chShape, {
-        depth: 0.08,
+        depth: 0.088,
         bevelEnabled: true,
-        bevelThickness: 0.022,
-        bevelSize: 0.022,
-        bevelSegments: 1,
+        bevelThickness: 0.028,
+        bevelSize: 0.025,
+        bevelSegments: 2,
       });
-      chGeo.translate(0, 0, -0.04);
+      chGeo.translate(0, 0, -0.044);
       chGeo.rotateX(Math.PI / 2);
       chGeo.userData.shared = true;
       this._pathChevronGeo = chGeo;
     }
+    if (!this._destPinPlinthGeo) {
+      this._destPinPlinthGeo = makeDestPinPlinthGeo();
+      this._destPinPlinthGeo.userData.shared = true;
+    }
     if (!this._destPinStaffGeo) {
-      this._destPinStaffGeo = new THREE.CylinderGeometry(0.022, 0.028, 0.92, 6);
+      this._destPinStaffGeo = makeDestPinStaffGeo();
       this._destPinStaffGeo.userData.shared = true;
     }
     if (!this._destPinFlagGeo) {
-      const flagShape = new THREE.Shape();
-      flagShape.moveTo(0, 0.14);
-      flagShape.lineTo(0.46, 0.07);
-      flagShape.lineTo(0.34, 0.0);
-      flagShape.lineTo(0.46, -0.07);
-      flagShape.lineTo(0, -0.14);
-      flagShape.closePath();
-      this._destPinFlagGeo = new THREE.ShapeGeometry(flagShape);
+      this._destPinFlagGeo = makeDestPinFlagGeo();
       this._destPinFlagGeo.userData.shared = true;
     }
     if (!this._destPinGemGeo) {
-      this._destPinGemGeo = new THREE.OctahedronGeometry(0.082, 0);
+      this._destPinGemGeo = makeDestPinGemGeo();
       this._destPinGemGeo.userData.shared = true;
+    }
+    if (!this._compassRingGeo) {
+      this._compassRingGeo = makeCompassTargetRingGeo();
+      this._compassRingGeo.userData.shared = true;
+    }
+    if (!this._waypointCrystalGeo) {
+      this._waypointCrystalGeo = makeWaypointCrystalGeo();
+      this._waypointCrystalGeo.userData.shared = true;
+    }
+    if (!this._waypointGyroGeo) {
+      this._waypointGyroGeo = makeWaypointGyroGeo();
+      this._waypointGyroGeo.userData.shared = true;
     }
     if (!this._artifactHaloGeo) {
       this._artifactHaloGeo = new THREE.TorusGeometry(0.42, 0.04, 6, 18);
@@ -6290,9 +6513,17 @@ export class WorldMap {
       this._garrisonTipGeo = new THREE.OctahedronGeometry(0.11);
       this._garrisonTipGeo.userData.shared = true;
     }
+    if (!this._campHearthGeo) {
+      this._campHearthGeo = makeMonsterCampHearthGeo();
+      this._campHearthGeo.userData.shared = true;
+    }
     if (!this._campLogGeo) {
-      this._campLogGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.34, 5);
+      this._campLogGeo = makeMonsterCampLogsGeo();
       this._campLogGeo.userData.shared = true;
+    }
+    if (!this._campFlameGeo) {
+      this._campFlameGeo = makeMonsterCampFlameGeo();
+      this._campFlameGeo.userData.shared = true;
     }
     if (this._prewarmGroup) {
       this.scene.remove(this._prewarmGroup);
@@ -6313,7 +6544,8 @@ export class WorldMap {
       this._doveBodyGeo, this._doveWingGeo,
       this._obeliskAuraShellGeo, this._obeliskRuneMoteGeo, this._boatRippleGeo,
       this._hoverRingGeo, this._hoverTileRingGeo, this._tileHoverRimGeo, this._pathChevronGeo,
-      this._destPinStaffGeo, this._destPinFlagGeo, this._destPinGemGeo, this._artifactHaloGeo,
+      this._destPinPlinthGeo, this._destPinStaffGeo, this._destPinFlagGeo, this._destPinGemGeo,
+      this._compassRingGeo, this._waypointCrystalGeo, this._waypointGyroGeo, this._artifactHaloGeo,
       this._pierFoamGeo, this._heroCompassRingGeo, this._heroCompassArrowGeo,
       this._caravelHullGeo, this._caravelTrimGeo, this._caravelSailGeo, this._caravelWakeGeo, this._caravelLanternGeo,
       this._caravelGoldGeo, this._caravelRigGeo, this._caravelCrimsonGeo, this._caravelTransomGeo,
@@ -6325,7 +6557,8 @@ export class WorldMap {
       this._sacredShaftGeo, this._bridgeCurrentGeo, this._magmaFissureGeo,
       this._mineFlagPoleGeo, this._mineFlagFinialGeo, this._mineFlagClothGeo,
       this._lighthouseSeaSweepGeo, this._bookmarkGeo, this._dimDoorRingGeo,
-      this._pingRingGeo, this._garrisonPoleGeo, this._garrisonClothGeo, this._garrisonTipGeo, this._campLogGeo,
+      this._pingRingGeo, this._garrisonPoleGeo, this._garrisonClothGeo, this._garrisonTipGeo,
+      this._campHearthGeo, this._campLogGeo, this._campFlameGeo,
       this._butterflyWingGeo, this._hawkBodyGeo, this._hawkWingGeo,
       this.stars?.geometry, this._roadLampPoolMesh?.geometry, this._roadLampHaloMesh?.geometry,
       ...(this._cloudShadows || []).map(cs => cs.mesh.geometry),
@@ -16499,21 +16732,39 @@ export class WorldMap {
       // 缩放 wrapper 则补偿量一起缩放，底部始终贴合 y=0。与 refreshObjectMeshes 保持一致。
       mesh.scale.multiplyScalar(data.boss ? 1.5 : 1.15);
       const total = data.stacks.reduce((s, st) => s + st.count, 0);
-      // 强力野怪营地旁点缀微光篝火（黄昏与黑夜点亮冒险氛围）
+      // Wave 6：强力野怪营地旁雕塑篝火（6 块倒角护炉卵石环 + 4 根交错炭焦橡木柴薪 + 3 簇扭曲跃动 3D 火舌，共享几何与材质零 GPU 泄漏）
       if (total >= 14 || data.boss) {
-        if (!this._campLogGeo || !this._sparkleGeo) this._prewarmSharedEffectGeos();
+        if (!this._campHearthGeo || !this._campLogGeo || !this._campFlameGeo) this._prewarmSharedEffectGeos();
+        if (!this._campHearthMat) {
+          const chTex = makeEnvCliffTextures('basalt');
+          this._campHearthMat = new THREE.MeshStandardMaterial({
+            color: 0x867c82, map: chTex.map, bumpMap: chTex.bumpMap, bumpScale: 0.042,
+            roughness: 0.90, metalness: 0.05, envMapIntensity: 0.30,
+          });
+          this._campHearthMat.userData.shared = true;
+        }
+        if (!this._campLogsMat) {
+          const clTex = makeEnvBarkTextures('charred');
+          this._campLogsMat = new THREE.MeshStandardMaterial({
+            color: 0x8a6448, map: clTex.map, bumpMap: clTex.bumpMap, bumpScale: 0.040,
+            roughness: 0.90, metalness: 0.02, envMapIntensity: 0.28,
+          });
+          this._campLogsMat.userData.shared = true;
+        }
         const camp = new THREE.Group();
-        const logM = new THREE.MeshLambertMaterial({ color: 0x4b321d });
-        const l1 = new THREE.Mesh(this._campLogGeo, logM);
-        l1.rotation.z = Math.PI / 2; l1.position.y = 0.05; camp.add(l1);
-        const l2 = l1.clone(); l2.rotation.y = Math.PI / 2; camp.add(l2);
-        const ember = new THREE.Mesh(
-          this._sparkleGeo,
-          new THREE.MeshBasicMaterial({ color: data.boss ? 0xff4518 : 0xffa030 })
-        );
-        ember.position.y = 0.14;
+        const hearth = new THREE.Mesh(this._campHearthGeo, this._campHearthMat);
+        const logs = new THREE.Mesh(this._campLogGeo, this._campLogsMat);
+        const flameMat = new THREE.MeshStandardMaterial({
+          color: data.boss ? 0xff6a20 : 0xffb838,
+          emissive: data.boss ? 0xff2c06 : 0xff6e10,
+          emissiveIntensity: 1.18,
+          roughness: 0.30,
+          metalness: 0.02,
+          envMapIntensity: 0.25,
+        });
+        const ember = new THREE.Mesh(this._campFlameGeo, flameMat);
         ember.userData.lamp = true;
-        camp.add(ember);
+        camp.add(hearth, logs, ember);
         camp.position.set(0.55, 0, 0.42);
         mesh.add(camp);
       }
@@ -16825,25 +17076,54 @@ export class WorldMap {
     this.updateFog();
   }
 
-  /** Wave 27：为中立未占领矿场挂载暖琥珀慢呼吸探索微光环（100% 复用预热 _readyRingGeo -> geoΔ=0, texΔ=0，随父节点 obj.mesh 严守迷雾门控） */
+  /** Wave 27 + Wave 6 (#736/#737)：为矿场挂载生态条石广场地台（焦土暗玄武岩/高地花岗岩/草原暖砂石）+ 精致古铜金未占领状态细环（彻底消除焦土刺眼亮黄扁环，+0/+0 GPU） */
   _attachMineShimmer(mesh, visible = true) {
     if (!mesh || mesh.userData.mineShimmerRing) return;
-    if (!this._readyRingGeo) this._prewarmSharedEffectGeos();
+    if (!this._landmarkPlazaGeo || !this._landmarkReadyGeo) this._prewarmSharedEffectGeos();
+    const biome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
+    const isAshen = biome === 'ashen';
+    const isHighland = biome === 'highland';
+    const cbNow = isWorldCbMode();
+    if (!this._landmarkPlazaMat || this._landmarkPlazaBiome !== biome) {
+      if (this._landmarkPlazaMat) this._landmarkPlazaMat.dispose();
+      const plazaTex = makeEnvAshlarTextures(isAshen ? 'obsidian' : 'ruin');
+      this._landmarkPlazaMat = new THREE.MeshStandardMaterial({
+        color: isAshen ? 0x7c7278 : (isHighland ? 0xb4beca : 0xc0b49c),
+        map: plazaTex.map,
+        bumpMap: plazaTex.bumpMap,
+        bumpScale: 0.040,
+        roughness: 0.90,
+        metalness: isAshen ? 0.06 : 0.03,
+        envMapIntensity: 0.30,
+      });
+      this._landmarkPlazaMat.userData.shared = true;
+      this._landmarkPlazaBiome = biome;
+    }
+    if (!mesh.userData.minePlaza) {
+      const plaza = new THREE.Mesh(this._landmarkPlazaGeo, this._landmarkPlazaMat);
+      plaza.position.y = 0.006;
+      plaza.scale.setScalar(1.12);
+      plaza.castShadow = false;
+      plaza.receiveShadow = false;
+      plaza.userData.minePlaza = true;
+      mesh.add(plaza);
+      mesh.userData.minePlaza = plaza;
+    }
     const mat = new THREE.MeshBasicMaterial({
-      color: 0xfbbf24,
+      color: cbNow ? 0xe69f00 : (isAshen ? 0xd8882c : 0xdca834),
       transparent: true,
-      opacity: 0.44,
+      opacity: isAshen ? 0.44 : 0.42,
       side: THREE.DoubleSide,
       depthWrite: false,
       depthTest: true,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     });
-    const ring = new THREE.Mesh(this._readyRingGeo, mat);
-    ring.position.y = 0.095;
-    ring.scale.setScalar(1.06);
+    const ring = new THREE.Mesh(this._landmarkReadyGeo, mat);
+    ring.position.y = 0.058;
+    ring.scale.setScalar(1.12);
     ring.receiveShadow = false;
     ring.castShadow = false;
     ring.renderOrder = 4;
@@ -17608,6 +17888,8 @@ export class WorldMap {
     this.bookmarkMeshes.clear();
     if (this._bookmarkMat) { this._bookmarkMat.dispose(); this._bookmarkMat = null; }
     if (this._landmarkPlazaMat) { this._landmarkPlazaMat.dispose(); this._landmarkPlazaMat = null; }
+    if (this._campHearthMat) { this._campHearthMat.dispose(); this._campHearthMat = null; }
+    if (this._campLogsMat) { this._campLogsMat.dispose(); this._campLogsMat = null; }
     this._landmarkPlazaBiome = null;
     for (const k of [
       '_heroBurstRingGeo', '_heroBurstRingInnerGeo', '_heroBurstBeamGeo', '_heroBurstSparkGeo',
@@ -17619,7 +17901,8 @@ export class WorldMap {
       '_doveBodyGeo', '_doveWingGeo',
       '_obeliskAuraShellGeo', '_obeliskRuneMoteGeo', '_boatRippleGeo',
       '_hoverRingGeo', '_hoverTileRingGeo', '_tileHoverRimGeo',
-      '_destPinStaffGeo', '_destPinFlagGeo', '_destPinGemGeo', '_artifactHaloGeo',
+      '_destPinPlinthGeo', '_destPinStaffGeo', '_destPinFlagGeo', '_destPinGemGeo',
+      '_compassRingGeo', '_waypointCrystalGeo', '_waypointGyroGeo', '_artifactHaloGeo',
       '_pierFoamGeo', '_heroCompassRingGeo', '_heroCompassArrowGeo',
       '_caravelHullGeo', '_caravelTrimGeo', '_caravelSailGeo', '_caravelWakeGeo', '_caravelLanternGeo',
       '_caravelGoldGeo', '_caravelRigGeo', '_caravelCrimsonGeo', '_caravelTransomGeo',
@@ -17632,7 +17915,8 @@ export class WorldMap {
       '_sacredShaftGeo', '_bridgeCurrentGeo', '_magmaFissureGeo',
       '_mineFlagPoleGeo', '_mineFlagFinialGeo', '_mineFlagClothGeo',
       '_lighthouseSeaSweepGeo', '_bookmarkGeo', '_dimDoorRingGeo',
-      '_pingRingGeo', '_garrisonPoleGeo', '_garrisonClothGeo', '_garrisonTipGeo', '_campLogGeo',
+      '_pingRingGeo', '_garrisonPoleGeo', '_garrisonClothGeo', '_garrisonTipGeo',
+      '_campHearthGeo', '_campLogGeo', '_campFlameGeo',
     ]) {
       if (this[k]) { this[k].dispose(); this[k] = null; }
     }
@@ -18356,35 +18640,40 @@ export class WorldMap {
     this._tileHoverRim.visible = false;
     this.scene.add(this._tileHoverRim);
 
-    // Wave 12：预分配动态目的地信标环与迷你战旗插针（_destPinGroup，按意图着色：绿走/金拾/红战，零每帧分配与零 GPU 增量）
-    if (!this._readyRingGeo) this._prewarmSharedEffectGeos();
+    // Wave 12 + Wave 6：预分配雕塑鎏金罗盘底座 + 迎风波纹燕尾战旗 + 四向箭头靶环（_destPinGroup，零每帧分配与零 GPU 增量）
+    if (!this._compassRingGeo || !this._destPinPlinthGeo) this._prewarmSharedEffectGeos();
     const dpGrp = new THREE.Group();
+    const pinPlinthMat = new THREE.MeshStandardMaterial({ color: 0xdcb95c, roughness: 0.36, metalness: 0.62, envMapIntensity: 0.44 });
+    const pinPlinth = new THREE.Mesh(this._destPinPlinthGeo, pinPlinthMat);
+    pinPlinth.position.y = 0.0;
     const pinFloat = new THREE.Group();
     const pinStaff = new THREE.Mesh(
       this._destPinStaffGeo,
-      new THREE.MeshStandardMaterial({ color: 0xe6c86e, roughness: 0.36, metalness: 0.65, envMapIntensity: 0.40 })
+      new THREE.MeshStandardMaterial({ color: 0xe6c86e, roughness: 0.34, metalness: 0.66, envMapIntensity: 0.44 })
     );
     pinStaff.position.y = 0.56;
+    const dpBannerTex = makeEnvFabricTextures('banner');
     const flagMat = new THREE.MeshStandardMaterial({
-      color: 0x4ade80, emissive: 0x22c55e, emissiveIntensity: 0.55,
-      roughness: 0.42, metalness: 0.08, side: THREE.DoubleSide,
+      color: 0x4ade80, emissive: 0x22c55e, emissiveIntensity: 0.48,
+      map: dpBannerTex.map, bumpMap: dpBannerTex.bumpMap, bumpScale: 0.024,
+      roughness: 0.52, metalness: 0.06, side: THREE.DoubleSide,
     });
     const pinFlag = new THREE.Mesh(this._destPinFlagGeo, flagMat);
-    pinFlag.position.set(0.02, 0.86, 0);
+    pinFlag.position.set(0.015, 0.86, 0);
     const gemMat = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
     const pinGem = new THREE.Mesh(this._destPinGemGeo, gemMat);
-    pinGem.position.y = 1.08;
+    pinGem.position.y = 1.12;
     pinFloat.add(pinStaff, pinFlag, pinGem);
     const pinRingMat = new THREE.MeshBasicMaterial({
       color: 0x4ade80, transparent: true, opacity: 0.72, side: THREE.DoubleSide,
       depthWrite: false, blending: THREE.AdditiveBlending,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
-    const pinRing = new THREE.Mesh(this._readyRingGeo, pinRingMat);
-    pinRing.position.y = 0.12;
+    const pinRing = new THREE.Mesh(this._compassRingGeo, pinRingMat);
+    pinRing.position.y = 0.08;
     pinRing.scale.setScalar(0.76);
-    dpGrp.add(pinFloat, pinRing);
-    dpGrp.userData = { pinFloat, pinFlag, pinGem, pinRing, flagMat, gemMat, pinRingMat };
+    dpGrp.add(pinPlinth, pinFloat, pinRing);
+    dpGrp.userData = { pinPlinth, pinFloat, pinFlag, pinGem, pinRing, flagMat, gemMat, pinRingMat };
     dpGrp.renderOrder = 16;
     dpGrp.visible = false;
     this.scene.add(dpGrp);
@@ -18478,30 +18767,30 @@ export class WorldMap {
     this._guardZoneMesh.visible = false;
     this.scene.add(this._guardZoneMesh);
 
-    // 复用池化 3D 跨日远征目的地信标（G 键续行金翠旋转晶钻 + 脉动靶环，零 GPU 泄漏）
+    // Wave 6：复用池化雕塑 3D 跨日远征目的地晶钻信标（8 棱削面奥术晶钻 + 双环星盘陀螺 + 四向罗盘靶环，零 GPU 泄漏）
+    if (!this._waypointCrystalGeo || !this._waypointGyroGeo || !this._compassRingGeo) this._prewarmSharedEffectGeos();
     const qCbInit = isWorldCbMode();
     const qGrp = new THREE.Group();
     const qDiamond = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.26, 0),
+      this._waypointCrystalGeo,
       new THREE.MeshStandardMaterial({
         color: qCbInit ? 0x56b4e9 : 0xfde047, emissive: qCbInit ? 0x0072b2 : 0x10b981, emissiveIntensity: 0.65,
         roughness: 0.25, metalness: 0.45, envMapIntensity: 0.45,
       })
     );
-    qDiamond.scale.set(0.85, 1.48, 0.85);
     qDiamond.position.y = 1.65;
     const qHalo = new THREE.Mesh(
-      new THREE.TorusGeometry(0.36, 0.032, 6, 20),
-      new THREE.MeshBasicMaterial({ color: qCbInit ? 0xf0e442 : 0xfef08a, transparent: true, opacity: 0.82, depthWrite: false })
+      this._waypointGyroGeo,
+      new THREE.MeshBasicMaterial({ color: qCbInit ? 0xf0e442 : 0xfef08a, transparent: true, opacity: 0.84, depthWrite: false })
     );
     qHalo.position.y = 1.65;
     qHalo.rotation.x = Math.PI / 3;
     const qRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.46, 0.66, 28),
+      this._compassRingGeo,
       new THREE.MeshBasicMaterial({ color: qCbInit ? 0x009e73 : 0x4ade80, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false })
     );
-    qRing.rotation.x = -Math.PI / 2;
-    qRing.position.y = 0.14;
+    qRing.scale.setScalar(0.78);
+    qRing.position.y = 0.08;
     qGrp.add(qDiamond, qHalo, qRing);
     qGrp.userData = { diamond: qDiamond, halo: qHalo, ring: qRing };
     qGrp.renderOrder = 15;
@@ -19868,8 +20157,9 @@ export class WorldMap {
       du.pinFlag.rotation.y = Math.sin(this.time * 6.4) * 0.28;
       du.pinGem.rotation.y = wrapRad(du.pinGem.rotation.y + dt * 2.5);
       const pr = 0.5 + 0.5 * Math.sin(this.time * 4.8);
-      du.pinRing.scale.setScalar(0.72 + pr * 0.16);
-      du.pinRingMat.opacity = 0.45 + pr * 0.38;
+      du.pinRing.rotation.y = wrapRad(du.pinRing.rotation.y + dt * 0.65);
+      du.pinRing.scale.setScalar(0.72 + pr * 0.14);
+      du.pinRingMat.opacity = 0.48 + pr * 0.36;
     }
     // 悬停交互物件（矿场/奇观/拾取/宝物）轻柔微抬与呼吸缩放，移开后平滑复位
     const hoverLerp = Math.min(1, dt * 14);
@@ -19930,7 +20220,8 @@ export class WorldMap {
         }
         if (qu.ring) {
           const qs = 0.5 + 0.5 * Math.sin(this.time * 4.0);
-          qu.ring.scale.setScalar(0.88 + qs * 0.24);
+          qu.ring.rotation.y = wrapRad(qu.ring.rotation.y + dt * 0.55);
+          qu.ring.scale.setScalar(0.74 + qs * 0.16);
           qu.ring.material.opacity = 0.48 + qs * 0.36;
         }
       } else {
@@ -21493,9 +21784,11 @@ export class WorldMap {
           if (mr) {
             mr.visible = true;
             const pulseM = 0.5 + 0.5 * Math.sin(this.time * 2.15 + o.x * 0.7 + o.y * 0.5);
-            mr.scale.setScalar(1.02 + pulseM * 0.10);
+            mr.scale.setScalar(1.10 + pulseM * 0.04);
             mr.rotation.y = wrapRad(this.time * 0.42);
-            mr.material.opacity = 0.28 + pulseM * 0.30;
+            mr.material.opacity = 0.30 + pulseM * 0.24;
+            const isAshenM = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome === 'ashen';
+            mr.material.color.setHex(cbNowWorld ? 0xe69f00 : (isAshenM ? 0xd8882c : 0xdca834));
           }
         }
       } else if (o.kind === 'castle' || o.kind === 'enemyCastle') {
