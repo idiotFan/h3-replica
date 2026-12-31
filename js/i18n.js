@@ -2489,6 +2489,19 @@ export function applyStaticI18n() {
   }
   setText('#photo-exit-pill', 'photo.exit');
   setText('#town-showcase-exit', 'town.showcase.exit');
+  // 切换语言时同步清零全屏主城瞬态浮标与竣工横幅，严防旧语种残留在 DOM 中
+  const townPin = document.getElementById('town-hover-pin');
+  if (townPin && (!townPin.classList.contains('hidden') || townPin.innerHTML)) {
+    townPin.classList.add('hidden');
+    townPin.setAttribute('aria-hidden', 'true');
+    townPin.innerHTML = '';
+    townPin.style.transform = 'translate3d(-9999px, -9999px, 0)';
+  }
+  const townBanner = document.getElementById('town-build-banner');
+  if (townBanner && (!townBanner.classList.contains('hidden') || townBanner.innerHTML)) {
+    townBanner.classList.add('hidden');
+    townBanner.innerHTML = '';
+  }
 
   setText('#btn-castle-quick', 'top.castle');
   setText('#btn-hero-sheet', 'top.hero');

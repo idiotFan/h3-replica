@@ -5804,7 +5804,7 @@ body.lang-en .town-cam-btn { padding: 3.5px 5px; font-size: 10.5px; }
   position: fixed;
   left: 0;
   top: 0;
-  z-index: 73;
+  z-index: 74;
   pointer-events: none;
   will-change: transform;
   contain: layout style;
@@ -6849,8 +6849,8 @@ body.cb-mode .ttc-bar-def { background: linear-gradient(90deg, #0072B2, #56B4E9)
   display: flex;
   flex-direction: column;
   gap: 5px;
-  flex: 0 0 282px;
-  min-width: 248px;
+  flex: 0 0 296px;
+  min-width: 262px;
 }
 .town-nav-tabs {
   display: grid;
@@ -6903,9 +6903,10 @@ body.cb-mode .ttc-bar-def { background: linear-gradient(90deg, #0072B2, #56B4E9)
 }
 .tnav-cnt {
   font-style: normal;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
-  padding: 0 4px;
+  padding: 0 3.5px;
+  flex-shrink: 0;
   border-radius: 999px;
   background: rgba(0, 0, 0, .38);
   color: #fde68a;
@@ -7415,10 +7416,10 @@ body.perf-low .town-qpill-dot {
     padding: 5px 8px 6px;
     gap: 6px;
   }
-  .town-dock-nav { flex: 0 0 276px; min-width: 266px; }
+  .town-dock-nav { flex: 0 0 286px; min-width: 278px; }
   .town-nav-tabs { gap: 3px; }
-  .town-nav-tabs .tab-btn { padding: 4px 3px; font-size: 10.5px; gap: 2px; }
-  body.lang-en .town-nav-tabs .tab-btn { font-size: 10px; }
+  .town-nav-tabs .tab-btn { padding: 4px 2.5px; font-size: 10.5px; gap: 2px; }
+  body.lang-en .town-nav-tabs .tab-btn { font-size: 9.5px; }
   .town-army-lead { width: 88px; padding: 2px 4px; gap: 4px; }
   .tal-crest, .tal-ava { width: 22px; height: 22px; }
   .tal-name { font-size: 10px; }
