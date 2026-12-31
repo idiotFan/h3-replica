@@ -14,7 +14,7 @@ import {
   UNIT_ASSETS, HERO_ASSETS, BUILDING_ASSETS, TEAM_COLORS,
   SINGLE_MESH_TINT, SINGLE_MESH_EMISSIVE, hasGlb, isSingleMesh,
 } from './manifest.js';
-import { getCached, cloneGltfScene } from './loader.js';
+import { getCached, cloneGltfScene, markTexturesShared } from './loader.js';
 import { makeGrandCastle, makeLandmarkMesh } from '../landmarks3d.js';
 import { rigCharacterMesh } from './rigging.js';
 import { createSculptedAngel } from './angel_model.js';
@@ -33,10 +33,84 @@ let _factionDiamondGeo = null;
 let _ringPhaseSeq = 0;
 const ELITE_RING_KEYS = new Set(['pikeman2', 'archer2', 'griffin2', 'swordsman2', 'champion2', 'angel', 'dragon']);
 const UPGRADED_ELITE_KEYS = new Set(['pikeman2', 'archer2', 'swordsman2', 'griffin2', 'champion2']);
+// 飞行单位（battle.js 按升空高度改写 contactShadow.material.opacity）与英雄（map.js 按行军弹跳改写）保留独立接触阴影材质，
+// 其余全部地面单位/野怪/矿场共享池化 contactShadow 材质（userData.shared = true）
+const DYNAMIC_SHADOW_KEYS = new Set(['griffin', 'griffin2', 'angel', 'dragon', 'ghost', 'hero_player', 'hero_enemy']);
 const _ELITE_GOLD_LIFT = new THREE.Color(0xfff1cf);
 const _CB_TEAM_ALLY = new THREE.Color(0x56b4e9);
 const _CB_TEAM_ENEMY = new THREE.Color(0xe66100);
+const _BOX3_TMP = new THREE.Box3();
 const _isFactoryCbNow = () => typeof document !== 'undefined' && !!document.body?.classList?.contains('cb-mode');
+
+// Wave 11: GLB 单位/英雄躯干材质池、静息态归一化缓存、接触阴影材质池、FactionRing 静态镶边材质池
+const _UNIT_BODY_MAT_POOL = new Map();
+const _GLB_NORM_CACHE = new WeakMap(); // gltf.scene -> Map<normKey, { single, scaleFactor, minY }>
+const _CONTACT_SHADOW_MAT_POOL = new Map(); // quantized opacity (int 0..100) -> MeshBasicMaterial (shared)
+let _ringBezelMats = null;
+const _POOLED_CB_ENTRIES = [];
+let _lastPooledCbState = null;
+const _factoryStats = {
+  bodyMatPoolHits: 0,
+  bodyMatPoolMisses: 0,
+  normCacheHits: 0,
+  normCacheMisses: 0,
+};
+
+function _syncAllPooledCbBodyMaterials() {
+  const cb = _isFactoryCbNow();
+  if (cb === _lastPooledCbState) return;
+  _lastPooledCbState = cb;
+  for (let i = 0; i < _POOLED_CB_ENTRIES.length; i++) {
+    const e = _POOLED_CB_ENTRIES[i];
+    e.mat.color.copy(cb ? e.cbCol : e.stdCol);
+  }
+}
+
+function getRingBezelMaterials() {
+  if (!_ringBezelMats) {
+    const mkShared = (mat) => {
+      if (!mat.userData) mat.userData = {};
+      mat.userData.shared = true;
+      return mat;
+    };
+    const contrastBezel = mkShared(new THREE.MeshLambertMaterial({
+      color: 0x46556c, emissive: 0x283448, emissiveIntensity: 0.65,
+    }));
+    _ringBezelMats = {
+      innerElite: mkShared(new THREE.MeshLambertMaterial({
+        color: 0x8f6b22, emissive: 0x422d08, emissiveIntensity: 0.48,
+      })),
+      innerStd: contrastBezel,
+      stdOuterBezel: contrastBezel,
+      goldRim: mkShared(new THREE.MeshBasicMaterial({
+        color: 0xfde047, transparent: true, opacity: 0.90, depthWrite: false,
+      })),
+      royalOuterRim: mkShared(new THREE.MeshLambertMaterial({
+        color: 0xd9a028, emissive: 0x85580d, emissiveIntensity: 0.48,
+      })),
+      eliteContrastBezel: mkShared(new THREE.MeshLambertMaterial({
+        color: 0x44536a, emissive: 0x283448, emissiveIntensity: 0.65,
+      })),
+      notchMat: mkShared(new THREE.MeshLambertMaterial({
+        color: 0xfef08a, emissive: 0xb45309, emissiveIntensity: 0.52,
+      })),
+    };
+  }
+  return _ringBezelMats;
+}
+
+export function getFactoryPoolStats() {
+  return {
+    bodyMatPoolSize: _UNIT_BODY_MAT_POOL.size,
+    bodyMatPoolHits: _factoryStats.bodyMatPoolHits,
+    bodyMatPoolMisses: _factoryStats.bodyMatPoolMisses,
+    normCacheHits: _factoryStats.normCacheHits,
+    normCacheMisses: _factoryStats.normCacheMisses,
+    contactShadowMatPoolSize: _CONTACT_SHADOW_MAT_POOL.size,
+    bezelMatPoolReady: !!_ringBezelMats,
+    pooledCbEntries: _POOLED_CB_ENTRIES.length,
+  };
+}
 
 function getContactShadowAssets() {
   if (!_contactShadowGeo) {
@@ -78,13 +152,28 @@ function getContactShadowAssets() {
   return { geo: _contactShadowGeo, tex: _contactShadowTex };
 }
 
-export function addContactShadow(root, radius = 1.0, opacity = 0.82) {
+export function addContactShadow(root, radius = 1.0, opacity = 0.82, opts = null) {
   if (!root || root.userData.contactShadow) return null;
   const { geo, tex } = getContactShadowAssets();
-  const mat = new THREE.MeshBasicMaterial({
-    map: tex, transparent: true, opacity, depthWrite: false,
-    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
-  });
+  const mutableOpacity = !!(opts && opts.mutableOpacity);
+  let mat;
+  if (mutableOpacity) {
+    mat = new THREE.MeshBasicMaterial({
+      map: tex, transparent: true, opacity, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    });
+  } else {
+    const qKey = Math.round(opacity * 100);
+    mat = _CONTACT_SHADOW_MAT_POOL.get(qKey);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({
+        map: tex, transparent: true, opacity: qKey / 100, depthWrite: false,
+        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+      });
+      mat.userData.shared = true;
+      _CONTACT_SHADOW_MAT_POOL.set(qKey, mat);
+    }
+  }
   const m = new THREE.Mesh(geo, mat);
   m.position.y = 0.018;
   m.scale.setScalar(radius);
@@ -580,12 +669,11 @@ function addFactionRing(root, side, isElite = false) {
   halo.position.y = 0.030;
   halo.renderOrder = 2;
 
-  // 内侧嵌槽金属收边：Wave 89 深锻钢石青对比框边，在高亮雪地/荒漠地表上牢牢托住阵营光环不发白
+  // 内侧嵌槽金属收边：Wave 89 深锻钢石青对比框边（Wave 11: 静态镶边材质 100% 池化共享 userData.shared = true）
+  const bezelMats = getRingBezelMaterials();
   const innerBezel = new THREE.Mesh(
     _factionInnerBezelGeo,
-    new THREE.MeshLambertMaterial(isElite
-      ? { color: 0x8f6b22, emissive: 0x422d08, emissiveIntensity: 0.48 }
-      : { color: 0x46556c, emissive: 0x283448, emissiveIntensity: 0.65 })
+    isElite ? bezelMats.innerElite : bezelMats.innerStd
   );
   innerBezel.rotation.x = -Math.PI / 2;
   innerBezel.position.y = 0.054;
@@ -598,41 +686,28 @@ function addFactionRing(root, side, isElite = false) {
 
   if (isElite) {
     // 精锐二阶/传奇神话兵种：双层同心皇家鎏金压边（保留 0xfde047 金环标识）+ 深石青对比外框（雪地/荒漠高明度不融合）+ 四向鎏金菱形卡扣
-    const goldRim = new THREE.Mesh(
-      _factionEliteGeo,
-      new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.90, depthWrite: false })
-    );
+    const goldRim = new THREE.Mesh(_factionEliteGeo, bezelMats.goldRim);
     goldRim.rotation.x = -Math.PI / 2;
     goldRim.position.y = 0.058;
     goldRim.castShadow = false;
     goldRim.receiveShadow = false;
     group.add(goldRim);
 
-    const royalOuterRim = new THREE.Mesh(
-      _factionEliteOuterGeo,
-      new THREE.MeshLambertMaterial({ color: 0xd9a028, emissive: 0x85580d, emissiveIntensity: 0.48 })
-    );
+    const royalOuterRim = new THREE.Mesh(_factionEliteOuterGeo, bezelMats.royalOuterRim);
     royalOuterRim.rotation.x = -Math.PI / 2;
     royalOuterRim.position.y = 0.052;
     royalOuterRim.castShadow = false;
     royalOuterRim.receiveShadow = false;
     group.add(royalOuterRim);
 
-    const eliteContrastBezel = new THREE.Mesh(
-      _factionEliteBaseBezelGeo,
-      new THREE.MeshLambertMaterial({ color: 0x44536a, emissive: 0x283448, emissiveIntensity: 0.65 })
-    );
+    const eliteContrastBezel = new THREE.Mesh(_factionEliteBaseBezelGeo, bezelMats.eliteContrastBezel);
     eliteContrastBezel.rotation.x = -Math.PI / 2;
     eliteContrastBezel.position.y = 0.046;
     eliteContrastBezel.castShadow = false;
     eliteContrastBezel.receiveShadow = false;
     group.add(eliteContrastBezel);
 
-    const notchMat = new THREE.MeshLambertMaterial({
-      color: 0xfef08a,
-      emissive: 0xb45309,
-      emissiveIntensity: 0.52,
-    });
+    const notchMat = bezelMats.notchMat;
     const notchR = 0.578;
     const cardinalCoords = [
       [0, -notchR],
@@ -650,10 +725,7 @@ function addFactionRing(root, side, isElite = false) {
     }
   } else {
     // 普通兵种：Wave 89 深锻铁石青对比外压边（高亮雪地/沙地对比清晰，绝不使用 0xfde047，与精锐层级分明）
-    const stdOuterBezel = new THREE.Mesh(
-      _factionStdOuterGeo,
-      new THREE.MeshLambertMaterial({ color: 0x46556c, emissive: 0x283448, emissiveIntensity: 0.65 })
-    );
+    const stdOuterBezel = new THREE.Mesh(_factionStdOuterGeo, bezelMats.stdOuterBezel);
     stdOuterBezel.rotation.x = -Math.PI / 2;
     stdOuterBezel.position.y = 0.054;
     stdOuterBezel.castShadow = false;
@@ -763,47 +835,241 @@ function withDeterministicRestPose(root, fn) {
   }
 }
 
-function finalize(root, def, side = undefined, rigKey = null) {
-  if (!root) return null;
-  // manifest 标记优先，名字探测兜底（资产被换成 Meshy 重制版时自愈）
-  const single = isSingleMesh(def) || detectSingleMesh(root);
-  // 商业级 GPU 骨骼绑定：对所有 Meshy 单网格角色在缩放落地前构建局部骨骼与 SkinnedMesh
-  if (rigKey && !root.userData.hasSkeleton) {
-    rigCharacterMesh(root, rigKey);
+function _collectUnitBodyMeshes(root) {
+  const meshes = [];
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    let p = o;
+    while (p) { if (p.name === 'FactionRing') return; p = p.parent; }
+    meshes.push(o);
+  });
+  return meshes;
+}
+
+function _attachSharedCbHook(meshes) {
+  for (let i = 0; i < meshes.length; i++) {
+    const o = meshes[i];
+    const prev = o.onBeforeRender;
+    if (prev === _syncAllPooledCbBodyMaterials) continue;
+    if (prev && prev !== THREE.Object3D.prototype.onBeforeRender) {
+      o.onBeforeRender = function (...args) {
+        _syncAllPooledCbBodyMaterials();
+        prev.apply(this, args);
+      };
+    } else {
+      o.onBeforeRender = _syncAllPooledCbBodyMaterials;
+    }
   }
-  // 目标高度归一化：AI 生成的模型（Meshy）不论体型都被归一化到最长轴 ≈1.9，
-  // 直接用固定 scale 会让相对体型全乱（实测黑龙 1.45 反而矮于枪兵 1.90）。
-  // 改为按 manifest 的 targetH 把渲染高度对齐到设计值，换任何模型都自愈。
-  // 必须放在下面 Box3 落地计算之前，否则抬升量会按旧尺寸算。
-  if (def?.targetH) {
-    const h0 = withDeterministicRestPose(root, () => {
-      root.updateMatrixWorld(true);
-      const b0 = new THREE.Box3().setFromObject(root);
-      return b0.max.y - b0.min.y;
-    });
-    if (isFinite(h0) && h0 > 1e-4) root.scale.multiplyScalar(def.targetH / h0);
-  } else if (def?.scale && def.scale !== 1) {
-    root.scale.multiplyScalar(def.scale);   // 无 targetH 的资产（建筑）沿用固定倍率
+}
+
+/**
+ * Wave 11: 按 (glbPath, side, eliteKey, single, teamTint) 池化校准后的 GLB 角色躯干材质：
+ * - 命中时 0 次 MeshStandardMaterial 克隆、0 次 PBR/染色/基线重算；
+ * - 全部池化材质标记 userData.shared = true（disposeObject3D 永不释放，与 battle.flashHit 克隆受击机制 100% 兼容）；
+ * - 统一挂接零 GC 全局 _syncAllPooledCbBodyMaterials 钩子，保持 body.cb-mode 切换 0 漂移瞬时响应。
+ */
+function _bindPooledGlbBodyMaterials(root, def, side, eliteKey, isElite, single) {
+  const meshes = _collectUnitBodyMeshes(root);
+  if (!meshes.length) return false;
+  const poolKey = `${def.path}|s:${side ?? 'n'}|k:${eliteKey || ''}|u:${single ? 1 : 0}|t:${typeof def?.teamTint === 'number' ? def.teamTint : SINGLE_MESH_TINT}|sn:${root.userData.skipSingleNorm ? 1 : 0}|st:${root.userData.skipTeamTint ? 1 : 0}`;
+  const cached = _UNIT_BODY_MAT_POOL.get(poolKey);
+  if (cached && cached.meshMats.length === meshes.length) {
+    _factoryStats.bodyMatPoolHits++;
+    for (let i = 0; i < meshes.length; i++) {
+      meshes[i].material = cached.meshMats[i];
+      meshes[i].receiveShadow = cached.receiveShadowList[i];
+    }
+    if (cached.hasCb) {
+      _attachSharedCbHook(meshes);
+      _syncAllPooledCbBodyMaterials();
+      root.userData.syncCbBody = _syncAllPooledCbBodyMaterials;
+    }
+    return true;
   }
-  if (def?.rotY) root.rotation.y += def.rotY;   // 朝向修正（glb 默认朝向 → 项目 -Y 前方）
-  sanitizeGeometryNormals(root);
-  ensureTextureAnisotropy(root);
+
+  _factoryStats.bodyMatPoolMisses++;
+  // 首次构建该 (unitType, side, tier) 组合：从原始 glTF 材质克隆一份作为长期池化材质并标记 shared = true
+  const meshMats = new Array(meshes.length);
+  const receiveShadowList = new Array(meshes.length);
+  for (let i = 0; i < meshes.length; i++) {
+    const o = meshes[i];
+    if (Array.isArray(o.material)) {
+      const clonedArr = new Array(o.material.length);
+      for (let j = 0; j < o.material.length; j++) {
+        const src = o.material[j];
+        if (!src) { clonedArr[j] = src; continue; }
+        markTexturesShared(src);
+        const cm = src.clone();
+        if (!cm.userData) cm.userData = {};
+        cm.userData.shared = true;
+        clonedArr[j] = cm;
+      }
+      o.material = clonedArr;
+    } else {
+      markTexturesShared(o.material);
+      const cm = o.material.clone();
+      if (!cm.userData) cm.userData = {};
+      cm.userData.shared = true;
+      o.material = cm;
+    }
+    meshMats[i] = o.material;
+  }
+
   if (single && !root.userData.skipSingleNorm) normalizeSingleMeshMaterial(root);
   if (side !== undefined && !root.userData.skipTeamTint) {
     applyTeamColor(root, side, def, single);
   }
-  const eliteKey = rigKey || root.userData.type;
-  const isElite = UPGRADED_ELITE_KEYS.has(eliteKey);
   if (isElite) {
     applyEliteGildedSheen(root);
   } else if (single && !root.userData.skipSingleNorm && UNIT_PBR_BALANCE[eliteKey]) {
     applyUnitPbrBalance(root, eliteKey);
   }
+
+  let hasCb = false;
   if (side !== undefined && !root.userData.skipTeamTint) {
-    attachUnitCbBodySync(root, side, eliteKey, isElite, single);
+    const seen = new Set();
+    const cbTeam = side === 0 ? _CB_TEAM_ALLY : _CB_TEAM_ENEMY;
+    const pbrCfg = (!isElite && single && !root.userData.skipSingleNorm) ? UNIT_PBR_BALANCE[eliteKey] : null;
+    const curCb = _isFactoryCbNow();
+    for (let i = 0; i < meshes.length; i++) {
+      for (const m of matsOf(meshes[i])) {
+        if (!m || !m.color || !m.userData?._tintMode || seen.has(m)) continue;
+        seen.add(m);
+        hasCb = true;
+        const stdCol = m.color.clone();
+        const cbCol = m.userData._preTintColor ? m.userData._preTintColor.clone() : m.color.clone();
+        if (m.userData._tintMode === 'part') {
+          cbCol.copy(cbTeam);
+        } else {
+          const amt = Math.min(0.42, (m.userData._tintAmt || SINGLE_MESH_TINT) * 1.40);
+          cbCol.lerp(cbTeam, amt);
+        }
+        if (isElite) {
+          cbCol.lerp(_ELITE_GOLD_LIFT, 0.14);
+          cbCol.multiplyScalar(1.01);
+        } else if (pbrCfg) {
+          if (pbrCfg.liftHex && pbrCfg.liftAmt > 0) {
+            _PBR_LIFT_TMP.setHex(pbrCfg.liftHex);
+            cbCol.lerp(_PBR_LIFT_TMP, pbrCfg.liftAmt);
+          }
+          cbCol.multiplyScalar(pbrCfg.boost);
+        }
+        cbCol.r = Math.min(1, cbCol.r);
+        cbCol.g = Math.min(1, cbCol.g);
+        cbCol.b = Math.min(1, cbCol.b);
+        _POOLED_CB_ENTRIES.push({ mat: m, stdCol, cbCol });
+        // 立刻对齐当前 cb-mode 状态，防止在 cb-mode 已开启时首次生成该兵种颜色滞后
+        m.color.copy(curCb ? cbCol : stdCol);
+      }
+    }
+    if (hasCb) {
+      if (_lastPooledCbState !== curCb) _syncAllPooledCbBodyMaterials();
+      _attachSharedCbHook(meshes);
+      root.userData.syncCbBody = _syncAllPooledCbBodyMaterials;
+    }
   }
-  // 在全部材质校准（队伍色 / 精锐鎏金 / PBR 暗部平衡 / 实时 cb-mode 同步）之后锁定出生自发光基线，保障连击闪红 0 漂移
+
   freezeFlashHitBaseline(root);
+  for (let i = 0; i < meshes.length; i++) receiveShadowList[i] = meshes[i].receiveShadow;
+  _UNIT_BODY_MAT_POOL.set(poolKey, { meshMats, receiveShadowList, hasCb });
+  return true;
+}
+
+function finalize(root, def, side = undefined, rigKey = null, gltf = null) {
+  if (!root) return null;
+  const gltfScene = gltf?.scene || null;
+  const normKey = gltfScene ? `${def?.targetH || 0}|${def?.scale || 1}|${def?.rotY || 0}|${rigKey || ''}` : null;
+  let normMap = gltfScene ? _GLB_NORM_CACHE.get(gltfScene) : null;
+  const cachedNorm = normMap ? normMap.get(normKey) : null;
+
+  // manifest 标记优先，名字探测兜底（命中缓存后免去重复整树遍历）
+  const single = cachedNorm ? cachedNorm.single : (isSingleMesh(def) || detectSingleMesh(root));
+  // 商业级 GPU 骨骼绑定：对所有 Meshy 单网格角色在缩放落地前构建局部骨骼与 SkinnedMesh
+  if (rigKey && !root.userData.hasSkeleton) {
+    rigCharacterMesh(root, rigKey);
+  }
+
+  // 一次性按 GLB 源预规整法线与贴图各向异性（几何与贴图全局共享，重复实例零遍历）
+  if (gltf) {
+    if (!gltf.userData) gltf.userData = {};
+    if (!gltf.userData._factoryPrepped) {
+      sanitizeGeometryNormals(root);
+      ensureTextureAnisotropy(root);
+      gltf.userData._factoryPrepped = true;
+    }
+  } else {
+    sanitizeGeometryNormals(root);
+    ensureTextureAnisotropy(root);
+  }
+
+  // 目标高度归一化 + 确定性静息贴地高度：按 GLB 原件缓存一次，后续同模实例跳过两次全顶点 SkinnedMesh Box3 扫描！
+  let minY = 0;
+  if (cachedNorm) {
+    _factoryStats.normCacheHits++;
+    if (cachedNorm.scaleFactor !== 1) root.scale.multiplyScalar(cachedNorm.scaleFactor);
+    if (def?.rotY) root.rotation.y += def.rotY;
+    minY = cachedNorm.minY;
+  } else {
+    if (gltfScene) _factoryStats.normCacheMisses++;
+    let scaleFactor = 1;
+    if (def?.targetH) {
+      const h0 = withDeterministicRestPose(root, () => {
+        root.updateMatrixWorld(true);
+        _BOX3_TMP.setFromObject(root);
+        return _BOX3_TMP.max.y - _BOX3_TMP.min.y;
+      });
+      if (isFinite(h0) && h0 > 1e-4) {
+        scaleFactor = def.targetH / h0;
+        root.scale.multiplyScalar(scaleFactor);
+      }
+    } else if (def?.scale && def.scale !== 1) {
+      scaleFactor = def.scale;
+      root.scale.multiplyScalar(scaleFactor);
+    }
+    if (def?.rotY) root.rotation.y += def.rotY;   // 朝向修正（glb 默认朝向 → 项目 -Y 前方）
+    minY = withDeterministicRestPose(root, () => {
+      root.updateMatrixWorld(true);
+      _BOX3_TMP.setFromObject(root);
+      return _BOX3_TMP.min.y;
+    });
+    if (gltfScene && normKey) {
+      if (!normMap) {
+        normMap = new Map();
+        _GLB_NORM_CACHE.set(gltfScene, normMap);
+      }
+      normMap.set(normKey, { single, scaleFactor, minY });
+    }
+  }
+
+  const eliteKey = rigKey || root.userData.type;
+  const isElite = UPGRADED_ELITE_KEYS.has(eliteKey);
+  const usedPooledMats = !!(gltf && def?.path) && _bindPooledGlbBodyMaterials(root, def, side, eliteKey, isElite, single);
+  if (!usedPooledMats) {
+    // 兜底：若来源带有 sharedSourceMaterials 但未能入池，先隔离材质再原地校准
+    if (root.userData.sharedSourceMaterials) {
+      root.traverse((o) => {
+        if (!o.isMesh || !o.material) return;
+        o.material = Array.isArray(o.material)
+          ? o.material.map((m) => (m ? m.clone() : m))
+          : o.material.clone();
+      });
+      root.userData.sharedSourceMaterials = false;
+    }
+    if (single && !root.userData.skipSingleNorm) normalizeSingleMeshMaterial(root);
+    if (side !== undefined && !root.userData.skipTeamTint) {
+      applyTeamColor(root, side, def, single);
+    }
+    if (isElite) {
+      applyEliteGildedSheen(root);
+    } else if (single && !root.userData.skipSingleNorm && UNIT_PBR_BALANCE[eliteKey]) {
+      applyUnitPbrBalance(root, eliteKey);
+    }
+    if (side !== undefined && !root.userData.skipTeamTint) {
+      attachUnitCbBodySync(root, side, eliteKey, isElite, single);
+    }
+    // 在全部材质校准之后锁定出生自发光基线，保障连击闪红 0 漂移
+    freezeFlashHitBaseline(root);
+  }
   // 兼容旧动画系统
   if (!root.userData.anim) root.userData.anim = {};
   root.userData.singleMesh = single;
@@ -835,28 +1101,15 @@ function finalize(root, def, side = undefined, rigKey = null) {
   }
   root.userData.side = side;
 
-  // 自动计算 yOffset：用包围盒最低点对齐到 y=0（地面）
-  // 替代手动 yOffset，消除 Blender 测量与 Three.js 坐标系的偏差
-  // Wave 79：完整在静息姿态（含全部骨骼四元数/缩放与 restRootY）下测量 minY，杜绝随机 idle 相位导致任何接地偏差！
-  const minY = withDeterministicRestPose(root, () => {
-    root.updateMatrixWorld(true);
-    return new THREE.Box3().setFromObject(root).min.y;
-  });
   const needsLift = !isFinite(minY) ? false : Math.abs(minY) > 0.0005;
 
   // ★ 永远套一层 wrapper（即使不需要抬升）。原因有二：
   //   1. 抬升：root.position.y = -minY 让模型最低点贴合 y=0
   //   2. **朝向解耦**：外部对 wrapper 调 lookAt()，颠簸/摇晃动画写在内层 root 上。
-  //      若两者写在同一个对象上，three.js 对含 -Z 分量（朝北）的朝向会用
-  //      (±180°, 180°−θ, ±180°) 这种退化欧拉表示，单独给 .x/.z 赋值会静默丢掉
-  //      那对 ±180°，朝向被绕世界 X 轴镜像——实测正北误差 180°（倒着走）、
-  //      东北/西北 90°（横着走）。结构统一后此类 bug 从根上不可能发生。
   const wrapper = new THREE.Object3D();
   wrapper.add(root);
   if (needsLift) root.position.y = -minY;
   // 先透传 userData（动画/队伍色等），再加光环。
-  // 顺序反了的话，整体赋值会把 addFactionRing 刚写进 wrapper.userData 的
-  // ring 引用冲掉，同时让 addFactionRing 的去重守卫失效。
   wrapper.userData = root.userData;
   root.userData.wrapper = wrapper;
   root.userData.root = root;
@@ -867,7 +1120,7 @@ function finalize(root, def, side = undefined, rigKey = null) {
     const unitKey = rigKey || root.userData.type;
     addFactionRing(wrapper, side, ELITE_RING_KEYS.has(unitKey));
     const shR = rigKey === 'dragon' ? 1.55 : (rigKey === 'champion' || rigKey === 'champion2' || rigKey === 'hero_player' || rigKey === 'hero_enemy' ? 1.28 : 0.96);
-    addContactShadow(wrapper, shR, 0.78);
+    addContactShadow(wrapper, shR, 0.78, { mutableOpacity: DYNAMIC_SHADOW_KEYS.has(unitKey) });
   } else {
     addContactShadow(wrapper, 1.35, 0.65);
   }
@@ -885,16 +1138,16 @@ export function createUnit(type, side) {
     angelRoot.userData.type = 'angel';
     angelRoot.userData.skipSingleNorm = true;
     angelRoot.userData.skipTeamTint = true;
-    return finalize(angelRoot, { targetH: 1.72 }, side, null);
+    return finalize(angelRoot, { targetH: 1.72 }, side, null, null);
   }
   const def = UNIT_ASSETS[type];
   if (def && hasGlb(def)) {
     const gltf = getCached(def.path);
     if (gltf) {
-      const root = cloneGltfScene(gltf);
+      const root = cloneGltfScene(gltf, { cloneMaterials: false });
       if (root) {
         root.userData.type = type;
-        return finalize(root, def, side, type);
+        return finalize(root, def, side, type, gltf);
       }
     }
   }
@@ -902,7 +1155,7 @@ export function createUnit(type, side) {
   if (prim?.userData?.ring && !prim.userData.ring.name) {
     prim.userData.ring.name = 'FactionRing';
   }
-  addContactShadow(prim, 0.88, 0.76);
+  addContactShadow(prim, 0.88, 0.76, { mutableOpacity: DYNAMIC_SHADOW_KEYS.has(type) });
   freezeFlashHitBaseline(prim);
   return prim;
 }
@@ -918,15 +1171,15 @@ export function createHero(faction = 'player') {
   if (def && hasGlb(def)) {
     const gltf = getCached(def.path);
     if (gltf) {
-      const root = cloneGltfScene(gltf);
-      if (root) return finalize(root, def, side, faction === 'enemy' ? 'hero_enemy' : 'hero_player');
+      const root = cloneGltfScene(gltf, { cloneMaterials: false });
+      if (root) return finalize(root, def, side, faction === 'enemy' ? 'hero_enemy' : 'hero_player', gltf);
     }
   }
   const prim = makeHeroPrim(faction);
   if (prim?.userData?.ring && !prim.userData.ring.name) {
     prim.userData.ring.name = 'FactionRing';
   }
-  addContactShadow(prim, 1.24, 0.78);
+  addContactShadow(prim, 1.24, 0.78, { mutableOpacity: true });
   freezeFlashHitBaseline(prim);
   return prim;
 }
