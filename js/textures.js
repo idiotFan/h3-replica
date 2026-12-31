@@ -500,7 +500,7 @@ export function makeSkyMaterial(top = 0x4a8fd8, horizon = 0x9fc8e8) {
         vec3 d = normalize(vPos);
         float h = clamp(d.y, 0.0, 1.0);
         vec3 zenith = topColor * mix(1.0, 0.90, smoothstep(0.45, 0.98, h));
-        vec3 col = mix(horizonColor, zenith, pow(h, 0.55));
+        vec3 col = mix(horizonColor, zenith, sqrt(h) * (0.93 + 0.07 * h));
         float horGlow = exp(-abs(d.y) * 9.5) * 0.12;
         col = mix(col, horizonColor * 1.10, horGlow);
         gl_FragColor = vec4(col, 1.0);
