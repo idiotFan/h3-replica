@@ -7,6 +7,7 @@ import { createHero, createCastle, createMine, createUnit, createLandmark, makeP
 import {
   makeDetailTexture, makeWaterTexture, makeCloudSprite, makeGlowSprite, makeMoonSprite, makeSkyMaterial, makeSoftParticleTexture,
   makeEnvBarkTextures, makeEnvFoliageTextures, makeEnvCliffTextures, makeEnvSnowTextures,
+  makeEnvAshlarTextures, makeEnvTimberTextures, makeEnvFabricTextures,
 } from './textures.js';
 import { makeOceanMaterial, makeAtmosphereSkyMaterial, bakeShoreDistanceTexture } from './shaders.js';
 import { playRigAnim, updateRigAnim } from './assets/rigging.js';
@@ -826,13 +827,174 @@ function makeObsidianClusterGeo() {
   return mergeStaticGeos(parts);
 }
 
+// ---------- Wave 2 AAA 草甸植物簇 / 倒角砌石 / 弧腰木桶通用雕塑基础辅助 ----------
+function makeBeveledBlockGeo(w, h, d, bevel = 0.016, uvScale = 1.35) {
+  const b = Math.min(bevel, w * 0.22, h * 0.22, d * 0.22);
+  const hw = Math.max(0.008, w * 0.5 - b);
+  const hh = Math.max(0.008, h * 0.5 - b);
+  const sh = new THREE.Shape();
+  sh.moveTo(-hw, -hh);
+  sh.lineTo(hw, -hh);
+  sh.lineTo(hw, hh);
+  sh.lineTo(-hw, hh);
+  sh.closePath();
+  const bodyD = Math.max(0.008, d - b * 2);
+  const geo = new THREE.ExtrudeGeometry(sh, {
+    depth: bodyD,
+    bevelEnabled: true,
+    bevelThickness: b,
+    bevelSize: b,
+    bevelSegments: 1,
+  });
+  geo.translate(0, 0, -bodyD * 0.5);
+  computeSmoothNormals(geo, 0.34);
+  return applyTriplanarUVs(geo, uvScale);
+}
+
+function makeBilgedBarrelGeo(rMid, rEnd, h, segs = 10) {
+  const geo = new THREE.CylinderGeometry(rEnd, rEnd, h, segs, 4);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const ny = clamp((y + h * 0.5) / h, 0, 1);
+    const r = Math.hypot(x, z);
+    if (r > 0.001) {
+      const bulge = 1.0 + ((rMid / Math.max(0.001, rEnd)) - 1.0) * Math.sin(ny * Math.PI);
+      x *= bulge; z *= bulge;
+      pos.setXYZ(i, x, y, z);
+    }
+  }
+  computeSmoothNormals(geo, 0.80);
+  scaleGeoUVs(geo, 1.8, 1.1);
+  return geo;
+}
+
+function _makeCurvedGrassBlade(width, height, archOut, baseY = 0) {
+  // 3 段弯曲渐收草叶丝带（6 三角形，优雅外弯弧度，DoubleSide 明朗渲染）
+  const segs = 3;
+  const pos = new Float32Array((segs + 1) * 2 * 3);
+  const uvs = new Float32Array((segs + 1) * 2 * 2);
+  const idx = [];
+  for (let k = 0; k <= segs; k++) {
+    const t = k / segs;
+    const hw = width * 0.5 * Math.pow(1 - t, 0.85) + 0.002;
+    const y = baseY + height * (t - 0.14 * t * t * t);
+    const z = archOut * Math.pow(t, 1.65);
+    const v0 = k * 2, v1 = v0 + 1;
+    pos[v0 * 3] = -hw; pos[v0 * 3 + 1] = y; pos[v0 * 3 + 2] = z;
+    pos[v1 * 3] =  hw; pos[v1 * 3 + 1] = y; pos[v1 * 3 + 2] = z;
+    uvs[v0 * 2] = 0; uvs[v0 * 2 + 1] = t;
+    uvs[v1 * 2] = 1; uvs[v1 * 2 + 1] = t;
+    if (k < segs) {
+      idx.push(v0, v1, v1 + 2, v0, v1 + 2, v0 + 2);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function makeMeadowGrassTuftGeo() {
+  // 6 片错落外弯渐收草叶组成的自然草甸丛（彻底取代低模绿色小圆锥，36 tris 极速实例化）
+  const specs = [
+    { ang: 0.12, h: 0.27, w: 0.044, arch: 0.12, ox:  0.015, oz:  0.010 },
+    { ang: 1.18, h: 0.23, w: 0.040, arch: 0.14, ox: -0.018, oz:  0.020 },
+    { ang: 2.25, h: 0.29, w: 0.046, arch: 0.11, ox:  0.020, oz: -0.014 },
+    { ang: 3.30, h: 0.21, w: 0.038, arch: 0.15, ox: -0.022, oz: -0.018 },
+    { ang: 4.38, h: 0.26, w: 0.042, arch: 0.13, ox:  0.006, oz:  0.024 },
+    { ang: 5.42, h: 0.24, w: 0.040, arch: 0.14, ox: -0.010, oz: -0.022 },
+  ];
+  const parts = specs.map(s => {
+    const b = _makeCurvedGrassBlade(s.w, s.h, s.arch, -0.09);
+    b.rotateY(s.ang);
+    b.translate(s.ox, 0, s.oz);
+    return b;
+  });
+  return mergeStaticGeos(parts);
+}
+
+function makeCoastalReedTuftGeo() {
+  // 7 片修长迎风弯弧水岸芦苇叶 + 2 枚细长香蒲穗（彻底告别海边 4 棱圆锥针）
+  const specs = [
+    { ang: 0.08, h: 0.50, w: 0.040, arch: 0.18, ox:  0.02, oz:  0.01 },
+    { ang: 0.96, h: 0.44, w: 0.036, arch: 0.21, ox: -0.03, oz:  0.02 },
+    { ang: 1.88, h: 0.54, w: 0.042, arch: 0.16, ox:  0.01, oz: -0.03 },
+    { ang: 2.74, h: 0.41, w: 0.035, arch: 0.22, ox: -0.02, oz: -0.02 },
+    { ang: 3.66, h: 0.48, w: 0.038, arch: 0.19, ox:  0.03, oz:  0.02 },
+    { ang: 4.58, h: 0.45, w: 0.036, arch: 0.20, ox: -0.01, oz:  0.03 },
+    { ang: 5.48, h: 0.39, w: 0.034, arch: 0.17, ox:  0.02, oz: -0.02 },
+  ];
+  const parts = specs.map(s => {
+    const b = _makeCurvedGrassBlade(s.w, s.h, s.arch, -0.18);
+    b.rotateY(s.ang);
+    b.translate(s.ox, 0, s.oz);
+    return b;
+  });
+  // 2 枚修长挺拔芦苇穗棒
+  for (const [ox, oz, tiltX, tiltZ, h] of [[0.03, 0.02, 0.12, -0.08, 0.44], [-0.04, -0.02, -0.10, 0.14, 0.38]]) {
+    const stalk = new THREE.CylinderGeometry(0.008, 0.012, h, 4);
+    stalk.rotateX(tiltX); stalk.rotateZ(tiltZ);
+    stalk.translate(ox, h * 0.5 - 0.18, oz);
+    parts.push(stalk);
+    const head = new THREE.CylinderGeometry(0.018, 0.020, 0.10, 5);
+    head.rotateX(tiltX); head.rotateZ(tiltZ);
+    head.translate(ox + tiltZ * -0.18, h - 0.18, oz + tiltX * 0.18);
+    parts.push(head);
+  }
+  return mergeStaticGeos(parts);
+}
+
+function makeWildflowerClusterGeo() {
+  // 3 枝绽放五瓣星花簇 + 细茎与基底舒展绿叶（彻底取代粉色/黄色球砾石）
+  const parts = [];
+  const blooms = [
+    { ox:  0.00, oz:  0.00, h: 0.16, r: 0.072, tiltX:  0.10, tiltZ: -0.08, rotY: 0.2 },
+    { ox:  0.08, oz:  0.05, h: 0.12, r: 0.058, tiltX: -0.16, tiltZ: -0.20, rotY: 1.4 },
+    { ox: -0.07, oz:  0.04, h: 0.13, r: 0.062, tiltX:  0.14, tiltZ:  0.18, rotY: 2.7 },
+  ];
+  // 基底 3 片小型拱形承花绿叶
+  for (let k = 0; k < 3; k++) {
+    const leaf = _makeCurvedGrassBlade(0.048, 0.11, 0.09, -0.08);
+    leaf.rotateY(k * (TWO_PI / 3) + 0.5);
+    parts.push(leaf);
+  }
+  for (const bl of blooms) {
+    // 弯曲细花茎
+    const stem = new THREE.CylinderGeometry(0.007, 0.010, bl.h + 0.06, 4);
+    stem.rotateX(bl.tiltX * 0.6); stem.rotateZ(bl.tiltZ * 0.6);
+    stem.translate(bl.ox * 0.55, bl.h * 0.5 - 0.05, bl.oz * 0.55);
+    parts.push(stem);
+    // 5 片微向上卷翘的杯状花瓣 + 中央凸起花蕊
+    const cy = bl.h - 0.02;
+    for (let p = 0; p < 5; p++) {
+      const pa = bl.rotY + (p / 5) * TWO_PI;
+      const pet = new THREE.PlaneGeometry(bl.r * 0.72, bl.r * 1.05, 1, 1);
+      pet.rotateX(-Math.PI * 0.38); // 微呈杯状舒展承接日光
+      pet.translate(0, 0.008, bl.r * 0.54);
+      pet.rotateY(pa);
+      pet.rotateX(bl.tiltX); pet.rotateZ(bl.tiltZ);
+      pet.translate(bl.ox, cy, bl.oz);
+      parts.push(pet);
+    }
+    const center = new THREE.IcosahedronGeometry(bl.r * 0.30, 0);
+    center.scale(1.0, 0.65, 1.0);
+    center.translate(bl.ox, cy + 0.014, bl.oz);
+    parts.push(center);
+  }
+  return mergeStaticGeos(parts);
+}
+
 function makeStratifiedCragGeo(radius, height, radialSegs = 14, heightSegs = 7, ridgeAmp = 0.26, volcanic = false) {
   const segs = Math.max(12, radialSegs);
   const hSegs = Math.max(6, heightSegs);
   const parts = [];
 
-  // 1) 主峰多棱峻崖（14×7 阶梯岩层台坎 + 三条锐利刃脊 + 深切竖向冰蚀沟槽 couloir）
-  const peak = new THREE.ConeGeometry(radius, height, segs, hSegs, false);
+  // 1) 主峰多棱峻崖（14×7 阶梯岩层台坎 + 三条锐利刃脊 + 冰蚀沟槽 + 锯齿刀锋山脊峰顶，彻底消除尖锥针顶感）
+  const topRad = volcanic ? radius * 0.05 : radius * 0.22;
+  const peak = new THREE.CylinderGeometry(topRad, radius, height, segs, hSegs, false);
   const pos = peak.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
@@ -842,32 +1004,53 @@ function makeStratifiedCragGeo(radius, height, radialSegs = 14, heightSegs = 7, 
       const ang = Math.atan2(z, x);
       const r3 = Math.cos(ang * 3 + 0.5);
       const r5 = Math.sin(ang * 5 - 0.85);
-      // 深切垂直蚀沟（couloir gullies）与阶梯状沉积/变质断崖台坎
-      const gully = -(volcanic ? 0.17 : 0.14) * Math.pow(Math.max(0, -r3), 1.75) * (1 - ny * 0.28);
+      const gully = -(volcanic ? 0.17 : 0.16) * Math.pow(Math.max(0, -r3), 1.65) * (1 - ny * 0.22);
       const strataWave = Math.sin(ny * Math.PI * 6.0) + 0.38 * Math.sin(ny * Math.PI * 12.0);
-      const strata = 1.0 + (volcanic ? 0.095 : 0.085) * strataWave * (1 - ny * 0.34);
-      const ridge = 1.0 + (ridgeAmp * r3 + 0.13 * r5) * (1 - ny * 0.24) + gully;
+      const strata = 1.0 + (volcanic ? 0.095 : 0.092) * strataWave * (1 - ny * 0.26);
+      const ridge = 1.0 + (ridgeAmp * r3 + 0.14 * r5) * (1 - ny * 0.18) + gully;
       const baseApron = ny < 0.22 ? (1.0 + 0.16 * Math.pow(1 - ny / 0.22, 1.8)) : 1.0;
       const s = strata * ridge * baseApron;
       x *= s; z *= s;
-      // 倾斜岩层台面微抬，强化真实山地地层错动感
-      y += 0.036 * height * r3 * (1 - ny);
+      // 峰脊横向收捏为凌厉刀刃山脊（knife-edge alpine arête）并沿 X 轴雕出高低错落锯齿主副角峰！
+      if (!volcanic) {
+        const crestK = Math.pow(clamp((ny - 0.36) / 0.64, 0, 1), 1.15);
+        z *= (1.0 - 0.72 * crestK);
+        // 顶脊不对称锯齿峰顶（东高西斜的锯齿岩脊，告别圆锥尖顶）
+        if (ny > 0.78) {
+          const topK = (ny - 0.78) / 0.22;
+          const ridgeSlope = (x / Math.max(0.08, radius * 0.32)) * 0.12 - Math.abs(x / Math.max(0.08, radius * 0.32) - 0.35) * 0.08;
+          y += topK * height * ridgeSlope;
+        }
+      }
+      y += 0.042 * height * r3 * (1 - ny * 0.60);
+    } else if (!volcanic && ny > 0.9) {
+      // 顶面中心微沉，形成自然锯齿刃脊鞍部
+      y -= height * 0.03;
     }
-    // 峰顶不对称险峻斜切（与 makeSnowCapGeo 精确同相咬合）
-    x += ny * radius * 0.16;
+    const hornX = (!volcanic ? Math.pow(ny, 1.65) * radius * 0.22 : ny * radius * 0.16);
+    x += hornX;
     z -= ny * radius * 0.10;
     pos.setXYZ(i, x, y, z);
   }
-  computeSmoothNormals(peak, volcanic ? 0.24 : 0.40);
+  computeSmoothNormals(peak, volcanic ? 0.24 : 0.34);
   parts.push(applyTriplanarUVs(peak, 0.68));
 
-  // 2) 2–3 座环绕主峰的山肩岩壁扶壁（buttress shoulders / 火山六棱玄武岩柱）
+  // 2) 高峻岩石双肩副峰与破雪岩脊断崖 + 低坡山肩扶壁（彻底打破单峰圆锥剪影！）
   const buttressCount = segs >= 14 ? 3 : 2;
-  const buttressSpecs = [
-    { offAng: 0.18,  dist: 0.46, rK: 0.44, hK: 0.54, yShift: -0.24, tilt: 0.14 },
-    { offAng: -0.22, dist: 0.48, rK: 0.38, hK: 0.46, yShift: -0.28, tilt: 0.16 },
-    { offAng: 0.12,  dist: 0.43, rK: 0.34, hK: 0.40, yShift: -0.31, tilt: 0.12 },
-  ];
+  const buttressSpecs = volcanic
+    ? [
+        { offAng: 0.18,  dist: 0.46, rK: 0.44, hK: 0.54, yShift: -0.24, tilt: 0.14 },
+        { offAng: -0.22, dist: 0.48, rK: 0.38, hK: 0.46, yShift: -0.28, tilt: 0.16 },
+        { offAng: 0.12,  dist: 0.43, rK: 0.34, hK: 0.40, yShift: -0.31, tilt: 0.12 },
+      ]
+    : [
+        // 高峻岩石副角峰（阶梯刀刃顶，高耸至主峰 76% 形成经典双峰阿尔卑斯剪影）
+        { offAng: 0.32,  dist: 0.50, rK: 0.46, hK: 0.74, yShift: -0.14, tilt: 0.14 },
+        // 陡峭花岗岩破雪断崖肩（横切雪线凸显厚重暗灰岩骨）
+        { offAng: -0.24, dist: 0.44, rK: 0.38, hK: 0.62, yShift: -0.18, tilt: 0.18 },
+        // 山麓阶梯岩壁扶壁
+        { offAng: 0.14,  dist: 0.52, rK: 0.42, hK: 0.46, yShift: -0.28, tilt: 0.15 },
+      ];
   for (let k = 0; k < buttressCount; k++) {
     const sp = buttressSpecs[k];
     const az = (k * TWO_PI - 0.5) / 3 + sp.offAng;
@@ -880,7 +1063,7 @@ function makeStratifiedCragGeo(radius, height, radialSegs = 14, heightSegs = 7, 
       bCol.translate(bx, height * sp.yShift, bz);
       parts.push(bCol);
     } else {
-      const bGeo = new THREE.ConeGeometry(radius * sp.rK, height * sp.hK, 6, 3, true);
+      const bGeo = new THREE.CylinderGeometry(radius * sp.rK * 0.24, radius * sp.rK, height * sp.hK, 7, 4, false);
       const bPos = bGeo.attributes.position;
       for (let i = 0; i < bPos.count; i++) {
         let x = bPos.getX(i), y = bPos.getY(i), z = bPos.getZ(i);
@@ -888,15 +1071,17 @@ function makeStratifiedCragGeo(radius, height, radialSegs = 14, heightSegs = 7, 
         const r = Math.hypot(x, z);
         if (r > 0.001) {
           const a = Math.atan2(z, x);
-          const s = (1 + 0.075 * Math.sin(ny * Math.PI * 5.0)) * (1 + 0.18 * Math.cos(a * 3 + k * 1.4));
-          x *= s; z *= s;
+          const s = (1 + 0.085 * Math.sin(ny * Math.PI * 5.0)) * (1 + 0.22 * Math.cos(a * 3 + k * 1.4));
+          x *= s; z *= s * (1 - 0.48 * Math.pow(ny, 1.4));
         }
+        if (ny > 0.75) y += (x * 0.32) * ((ny - 0.75) / 0.25);
+        x += ny * radius * 0.09 * (k === 0 ? -1 : 1);
         bPos.setXYZ(i, x, y, z);
       }
       bGeo.rotateZ(-Math.cos(az) * sp.tilt);
       bGeo.rotateX(Math.sin(az) * sp.tilt);
       bGeo.translate(bx, height * sp.yShift, bz);
-      computeSmoothNormals(bGeo, 0.36);
+      computeSmoothNormals(bGeo, 0.34);
       parts.push(applyTriplanarUVs(bGeo, 0.72));
     }
   }
@@ -906,39 +1091,78 @@ function makeStratifiedCragGeo(radius, height, radialSegs = 14, heightSegs = 7, 
 
 function makeSnowCapGeo(radius, height, radialSegs = 14) {
   const segs = Math.max(12, radialSegs);
-  const geo = new THREE.ConeGeometry(radius, height, segs, 4, true);
+  const parts = [];
+  // 匹配刀锋山脊峰顶的截顶冰川雪帽（彻底告别白圆锥尖顶！顶部自然形成风吹冰脊与锯齿轮廓）
+  const geo = new THREE.CylinderGeometry(radius * 0.42, radius, height, segs, 5, false);
   const pos = geo.attributes.position;
   const rScale = radius / 0.55;
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
     const ny = clamp((y + height * 0.5) / height, 0, 1);
+    const nyPeak = 0.56 + ny * 0.44;
     const r = Math.hypot(x, z);
     if (r > 0.001) {
       const ang = Math.atan2(z, x);
       const r3 = Math.cos(ang * 3 + 0.5);
       const r5 = Math.sin(ang * 5 - 0.85);
-      // 严格同步主峰刃脊相位与冰蚀沟槽，外浮 10% 彻底杜绝岩峰透穿与深度闪烁
-      const gully = -0.10 * Math.pow(Math.max(0, -r3), 1.75) * (1 - ny * 0.30);
+      const gully = -0.11 * Math.pow(Math.max(0, -r3), 1.65) * (1 - ny * 0.24);
       const finger = 0.25 * r3 + 0.13 * r5;
-      const drift = 0.042 * Math.sin(ny * Math.PI * 4.0);
-      const s = 1.11 + (finger * (1 - ny * 0.24) + gully) * 0.92 + drift;
+      const drift = 0.044 * Math.sin(ny * Math.PI * 4.0);
+      const s = 1.11 + (finger * (1 - ny * 0.20) + gully) * 0.90 + drift;
       x *= s; z *= s;
-      // 下缘雪线沿山脊与沟槽自然垂落出冰川指状雪舌
-      if (ny < 0.46) {
-        const edgeK = Math.pow(1 - ny / 0.46, 1.32);
-        const ridgeTongue = Math.max(0, r3 * 0.60 + Math.cos(ang * 5 - 0.85) * 0.40);
-        const couloirTongue = Math.pow(Math.max(0, -r3), 1.40) * 0.65;
-        y -= edgeK * (ridgeTongue * 0.25 + couloirTongue * 0.32) * height;
+      // 同步主峰横向刀脊收捏（严防两侧岩棱穿模，又完全保留峻峭锯齿冰脊！）
+      const crestK = Math.pow(clamp((nyPeak - 0.36) / 0.64, 0, 1), 1.15);
+      z *= (1.0 - 0.68 * crestK);
+      // 同步锯齿峰顶坡度（一侧高角峰、一侧斜肩脊，自然如阿尔卑斯冰峰）
+      if (ny > 0.55) {
+        const topK = (ny - 0.55) / 0.45;
+        const ridgeSlope = (x / Math.max(0.08, radius * 0.62)) * 0.22 - Math.abs(x / Math.max(0.08, radius * 0.62) - 0.35) * 0.14;
+        y += topK * height * ridgeSlope;
       }
+      // 迎风面雪线上提露出嶙峋花岗岩壁，背风冰蚀沟槽垂落深邃指状雪舌
+      const windExpose = Math.pow(Math.max(0, Math.cos(ang - 1.75)), 2.2);
+      if (ny < 0.56) {
+        const edgeK = Math.pow(1 - ny / 0.56, 1.25);
+        const ridgeTongue = Math.max(0, r3 * 0.58 + Math.cos(ang * 5 - 0.85) * 0.42);
+        const couloirTongue = Math.pow(Math.max(0, -r3), 1.38) * 0.72;
+        y -= edgeK * (ridgeTongue * 0.24 + couloirTongue * 0.36) * height;
+        y += edgeK * windExpose * 0.42 * height;
+      }
+    } else if (ny > 0.9) {
+      y -= height * 0.04;
     }
-    // 严格沿主峰上半段（ny_peak = 0.56..1.00）轴线斜切对齐，零岩棱穿模
-    x += (0.092 + ny * 0.078) * rScale;
-    z -= (0.056 + ny * 0.048) * rScale;
-    y += ny * 0.06 * height;
+    x += Math.pow(nyPeak, 1.65) * 1.06 * 0.22 * rScale;
+    z -= nyPeak * 1.06 * 0.10 * rScale;
+    y += ny * 0.045 * height;
     pos.setXYZ(i, x, y, z);
   }
-  computeSmoothNormals(geo, 0.82);
-  return applyTriplanarUVs(geo, 1.15);
+  computeSmoothNormals(geo, 0.76);
+  parts.push(applyTriplanarUVs(geo, 1.15));
+
+  // 高肩副峰顶部精致风吹雪肩（与主锯齿峰脊构成双峰层次）
+  const az0 = -0.5 / 3 + 0.32;
+  const subSnow = new THREE.CylinderGeometry(radius * 0.16, radius * 0.46, height * 0.44, 8, 3, false);
+  const sp = subSnow.attributes.position;
+  for (let i = 0; i < sp.count; i++) {
+    let x = sp.getX(i), y = sp.getY(i), z = sp.getZ(i);
+    const ny = clamp((y + height * 0.22) / (height * 0.44), 0, 1);
+    const r = Math.hypot(x, z);
+    if (r > 0.001) {
+      const a = Math.atan2(z, x);
+      const s = 1.10 + 0.18 * Math.cos(a * 3 + 0.4) * (1 - ny * 0.25);
+      x *= s; z *= s * (1 - 0.42 * Math.pow(ny, 1.3));
+      if (ny < 0.42) y -= (1 - ny / 0.42) * Math.max(0, Math.cos(a * 3 + 0.4)) * height * 0.14;
+      if (ny > 0.70) y += (x * 0.30) * ((ny - 0.70) / 0.30);
+    }
+    sp.setXYZ(i, x, y, z);
+  }
+  subSnow.rotateZ(-Math.cos(az0) * 0.14);
+  subSnow.rotateX(Math.sin(az0) * 0.14);
+  subSnow.translate(Math.cos(az0) * 1.06 * 0.50 * rScale - 0.06 * rScale, -height * 0.28, Math.sin(az0) * 1.06 * 0.50 * rScale);
+  computeSmoothNormals(subSnow, 0.78);
+  parts.push(applyTriplanarUVs(subSnow, 1.25));
+
+  return mergeStaticGeos(parts);
 }
 
 function makeTalusBoulderGeo(radius) {
@@ -983,20 +1207,25 @@ function makeTalusBoulderGeo(radius) {
   return mergeStaticGeos(parts);
 }
 
-// ---------- Wave 8 海岸木制码头组合几何辅助（零临时显存残留） ----------
-
+// ---------- Wave 8 + Wave 2 AAA 海岸木制码头 / 石砌拱桥 / 帆船商船 / 古遗迹 / 路标 / 浮标组合雕塑几何 ----------
 function makePierDeckGeo() {
-  // 主栈道木板台面 + 两侧纵梁 + 岸边微倾登桥斜坡（local +Z 伸向海面）
+  // 重型倒角纵梁 + 横向托梁 + 岸边倒角登桥斜坡（local +Z 伸向海面，支持 PBR 风化木纹）
   const parts = [];
-  const deck = new THREE.BoxGeometry(0.74, 0.075, 1.56);
+  const deck = makeBeveledBlockGeo(0.74, 0.068, 1.56, 0.012, 1.25);
   deck.translate(0, 0, 0.86);
   parts.push(deck);
   for (const sx of [-0.30, 0.30]) {
-    const rail = new THREE.BoxGeometry(0.08, 0.09, 1.54);
-    rail.translate(sx, -0.065, 0.86);
+    const rail = makeBeveledBlockGeo(0.088, 0.10, 1.56, 0.012, 1.35);
+    rail.translate(sx, -0.068, 0.86);
     parts.push(rail);
   }
-  const ramp = new THREE.BoxGeometry(0.70, 0.065, 0.44);
+  // 4 道底部横托梁（跨接双纵梁，强化真实木栈桥工程骨架）
+  for (const tz of [0.28, 0.72, 1.16, 1.56]) {
+    const joist = makeBeveledBlockGeo(0.78, 0.072, 0.085, 0.010, 1.35);
+    joist.translate(0, -0.078, tz);
+    parts.push(joist);
+  }
+  const ramp = makeBeveledBlockGeo(0.72, 0.064, 0.46, 0.012, 1.25);
   ramp.rotateX(0.28);
   ramp.translate(0, -0.04, -0.04);
   parts.push(ramp);
@@ -1004,172 +1233,214 @@ function makePierDeckGeo() {
 }
 
 function makePierPlanksGeo() {
-  // 错落横向木板条与系船绳护缘，凸显手工绘本木码头细节
+  // 11 块逐片倒角错落木栈板 + 双侧系泊护轮木缘 + 码头前端重型防撞护木
   const parts = [];
-  for (let i = 0; i < 8; i++) {
-    const plank = new THREE.BoxGeometry(0.78, 0.028, 0.135);
-    plank.translate((i % 2 ? 0.015 : -0.015), 0.048, 0.16 + i * 0.195);
+  for (let i = 0; i < 11; i++) {
+    const w = 0.78 + ((i * 3) % 3 - 1) * 0.022;
+    const plank = makeBeveledBlockGeo(w, 0.030, 0.118, 0.006, 1.55);
+    plank.translate((i % 2 ? 0.012 : -0.012), 0.046 + (i % 3 === 0 ? 0.003 : 0), 0.14 + i * 0.142);
     parts.push(plank);
   }
-  const headTrim = new THREE.BoxGeometry(0.82, 0.05, 0.08);
-  headTrim.translate(0, 0.055, 1.62);
+  for (const sx of [-0.36, 0.36]) {
+    const curb = makeBeveledBlockGeo(0.056, 0.048, 1.48, 0.008, 1.4);
+    curb.translate(sx, 0.070, 0.88);
+    parts.push(curb);
+  }
+  const headTrim = makeBeveledBlockGeo(0.84, 0.062, 0.095, 0.010, 1.35);
+  headTrim.translate(0, 0.062, 1.62);
   parts.push(headTrim);
   return mergeStaticGeos(parts);
 }
 
 function makePierPilingsGeo() {
-  // 6 根浸水圆木桥桩 + 码头前端高耸系船柱 + 2 枚重型系泊缆柱 + 灯架立杆与斜撑（Wave 56 港口收藏级升级）
+  // 6 根 8 棱粗壮浸水圆木桩 + 水上交叉斜木撑（X-bracing）+ 双倒角系泊缆柱 + 榫接曲线渔灯挑臂
   const parts = [];
   for (const sz of [0.28, 0.94, 1.56]) {
     for (const sx of [-0.33, 0.33]) {
-      const tall = sz > 1.4 ? 0.96 : 0.78;
-      const post = new THREE.CylinderGeometry(0.052, 0.068, tall, 6);
-      post.translate(sx, (sz > 1.4 ? -0.10 : -0.19), sz);
+      const tall = sz > 1.4 ? 0.98 : 0.80;
+      const post = new THREE.CylinderGeometry(0.052, 0.070, tall, 8);
+      scaleGeoUVs(post, 1.6, 1.8);
+      post.translate(sx, (sz > 1.4 ? -0.09 : -0.18), sz);
       parts.push(post);
     }
+    // 左右桩间水上斜撑加固木（X 形交叉拉撑）
+    const brace1 = makeBeveledBlockGeo(0.68, 0.040, 0.040, 0.006, 1.5);
+    brace1.rotateZ(0.36);
+    brace1.translate(0, -0.22, sz);
+    parts.push(brace1);
+    const brace2 = makeBeveledBlockGeo(0.68, 0.040, 0.040, 0.006, 1.5);
+    brace2.rotateZ(-0.36);
+    brace2.translate(0, -0.22, sz);
+    parts.push(brace2);
   }
-  // 2 枚重型码头系泊铁墩（带收腰与底座法兰）
+  // 2 枚带收腰与八角法兰底座的重型系泊柱
   for (const bx of [-0.28, 0.28]) {
-    const bBase = new THREE.CylinderGeometry(0.055, 0.066, 0.04, 6);
+    const bBase = new THREE.CylinderGeometry(0.058, 0.070, 0.042, 8);
     bBase.translate(bx, 0.075, 1.38);
     parts.push(bBase);
-    const bPost = new THREE.CylinderGeometry(0.034, 0.042, 0.13, 6);
-    bPost.translate(bx, 0.145, 1.38);
+    const bPost = new THREE.CylinderGeometry(0.036, 0.046, 0.135, 8);
+    bPost.translate(bx, 0.148, 1.38);
     parts.push(bPost);
   }
-  // 码头远端左侧小巧渔港灯杆与斜向木托撑
-  const lampPole = new THREE.CylinderGeometry(0.026, 0.036, 0.72, 6);
-  lampPole.translate(-0.33, 0.56, 1.56);
+  // 码头远端左侧榫接渔港灯杆与弧形斜托撑
+  const lampPole = new THREE.CylinderGeometry(0.028, 0.040, 0.74, 8);
+  lampPole.translate(-0.33, 0.57, 1.56);
   parts.push(lampPole);
-  const lampArm = new THREE.BoxGeometry(0.22, 0.03, 0.03);
-  lampArm.translate(-0.24, 0.88, 1.56);
+  const lampArm = makeBeveledBlockGeo(0.24, 0.034, 0.036, 0.006, 1.6);
+  lampArm.translate(-0.23, 0.88, 1.56);
   parts.push(lampArm);
-  const lampBrace = new THREE.BoxGeometry(0.14, 0.022, 0.022);
-  lampBrace.rotateZ(0.76);
-  lampBrace.translate(-0.27, 0.81, 1.56);
+  const lampBrace = makeTaperedLimbGeo([
+    [-0.32, 0.74, 1.56],
+    [-0.27, 0.82, 1.56],
+    [-0.20, 0.87, 1.56],
+  ], 0.018, 0.014, 5, 2.0, false);
   parts.push(lampBrace);
   return mergeStaticGeos(parts);
 }
 
 function makePierCargoGeo() {
-  // 码头补给双层木箱、橡木酒桶与盘绕系泊缆绳卷（Wave 56 港口生活细节增强）
+  // 倒角框板补给木箱、10 棱弧腰橡木酒桶与双层盘绕粗麻系泊缆绳
   const parts = [];
-  const crate = new THREE.BoxGeometry(0.22, 0.20, 0.22);
+  const crate = makeBeveledBlockGeo(0.22, 0.20, 0.22, 0.012, 1.5);
   crate.rotateY(0.26);
   crate.translate(0.16, 0.15, 1.24);
   parts.push(crate);
-  const crateTop = new THREE.BoxGeometry(0.14, 0.12, 0.14);
+  const crateTop = makeBeveledBlockGeo(0.14, 0.12, 0.14, 0.010, 1.6);
   crateTop.rotateY(-0.18);
   crateTop.translate(0.17, 0.30, 1.23);
   parts.push(crateTop);
-  const barrel = new THREE.CylinderGeometry(0.085, 0.095, 0.22, 7);
-  barrel.translate(-0.14, 0.16, 1.08);
+  const barrel = makeBilgedBarrelGeo(0.102, 0.082, 0.23, 10);
+  barrel.translate(-0.14, 0.165, 1.08);
   parts.push(barrel);
-  // 码头甲板盘绕麻绳缆卷
-  const ropeCoil = new THREE.TorusGeometry(0.085, 0.024, 5, 10);
-  ropeCoil.rotateX(Math.PI / 2);
-  ropeCoil.translate(0.14, 0.082, 0.62);
-  parts.push(ropeCoil);
+  // 双层盘绕系泊缆绳卷
+  const rope1 = new THREE.TorusGeometry(0.088, 0.022, 6, 12);
+  rope1.rotateX(Math.PI / 2);
+  rope1.translate(0.14, 0.082, 0.62);
+  parts.push(rope1);
+  const rope2 = new THREE.TorusGeometry(0.062, 0.019, 6, 10);
+  rope2.rotateX(Math.PI / 2);
+  rope2.translate(0.14, 0.104, 0.62);
+  parts.push(rope2);
   return mergeStaticGeos(parts);
 }
 
 function makePierBrassGeo() {
-  // Wave 56：码头锻铜五金（系泊柱铜顶帽 + 渔灯锻铜檐帽与顶珠 + 货箱铜包角，100% 归属 _veg）
+  // 码头锻铜五金（圆顶系泊柱铜帽 + 渔灯八角雨檐、顶珠与灯笼底托 + 货箱铜包带 + 酒桶铜箍）
   const parts = [];
   for (const bx of [-0.28, 0.28]) {
-    const cap = new THREE.CylinderGeometry(0.048, 0.042, 0.028, 6);
-    cap.translate(bx, 0.215, 1.38);
+    const cap = new THREE.CylinderGeometry(0.052, 0.044, 0.032, 8);
+    cap.translate(bx, 0.218, 1.38);
     parts.push(cap);
   }
-  // 渔港挂灯顶部锻铜雨檐与顶珠
-  const hood = new THREE.ConeGeometry(0.095, 0.068, 6);
-  hood.translate(-0.15, 0.875, 1.56);
+  const hood = new THREE.ConeGeometry(0.102, 0.072, 8);
+  hood.translate(-0.15, 0.878, 1.56);
   parts.push(hood);
-  const finial = new THREE.OctahedronGeometry(0.026, 0);
-  finial.translate(-0.15, 0.922, 1.56);
+  const baseTray = new THREE.CylinderGeometry(0.062, 0.046, 0.022, 8);
+  baseTray.translate(-0.15, 0.728, 1.56);
+  parts.push(baseTray);
+  const finial = new THREE.OctahedronGeometry(0.028, 0);
+  finial.translate(-0.15, 0.928, 1.56);
   parts.push(finial);
-  // 补给箱顶面铜扣条
-  const clasp = new THREE.BoxGeometry(0.23, 0.018, 0.036);
+  const clasp = makeBeveledBlockGeo(0.232, 0.022, 0.040, 0.004, 1.5);
   clasp.rotateY(0.26);
   clasp.translate(0.16, 0.252, 1.24);
   parts.push(clasp);
+  for (const by of [0.10, 0.22]) {
+    const hoop = new THREE.CylinderGeometry(0.098, 0.098, 0.020, 10);
+    hoop.translate(-0.14, by, 1.08);
+    parts.push(hoop);
+  }
   return mergeStaticGeos(parts);
 }
 
-// ---------- Wave 9 3D 皇家驿道石砌拱桥堤道 & 路畔矮石护墙组合几何辅助（零临时显存残留） ----------
+// ---------- Wave 9 + Wave 2 3D 皇家驿道石砌拱桥堤道 & 路畔矮石护墙组合雕塑几何 ----------
 function makeCausewayArchWallGeo() {
-  // 沿局部 X 延伸（跨度 1.98，连续堤道无缝衔接），局部 +Z 面向水域/堤坡，底部深扎 -0.72 杜绝临海悬空
+  // 沿局部 X 延伸（跨度 1.98），局部 +Z 面向水域，底部深扎 -0.72；含三角破浪分水墩、9 块精雕拱券与倒角条石胸墙
   const parts = [];
-  // 1) 左右厚重桥墩与水下基础
   for (const sx of [-0.68, 0.68]) {
-    const pier = new THREE.BoxGeometry(0.56, 1.06, 0.25);
+    const pier = makeBeveledBlockGeo(0.56, 1.06, 0.26, 0.018, 1.15);
     pier.translate(sx, -0.19, 0.0);
     parts.push(pier);
-    // 面向水域的破浪扶壁石墩（cutwater buttress）
-    const buttress = new THREE.BoxGeometry(0.19, 0.86, 0.16);
-    buttress.translate(sx, -0.27, 0.14);
-    parts.push(buttress);
+    // 尖锐三角破浪分水墩（cutwater starling buttress）+ 斜坡石帽
+    const cutwater = new THREE.CylinderGeometry(0.11, 0.145, 0.84, 3);
+    cutwater.rotateY(Math.PI);
+    cutwater.scale(1.15, 1.0, 1.25);
+    cutwater.translate(sx, -0.28, 0.17);
+    computeSmoothNormals(cutwater, 0.26);
+    parts.push(applyTriplanarUVs(cutwater, 1.2));
+    const cwCap = new THREE.ConeGeometry(0.13, 0.12, 3);
+    cwCap.rotateY(Math.PI);
+    cwCap.scale(1.15, 1.0, 1.25);
+    cwCap.translate(sx, 0.20, 0.17);
+    computeSmoothNormals(cwCap, 0.26);
+    parts.push(applyTriplanarUVs(cwCap, 1.2));
   }
-  // 2) 上层连续低矮护墙胸墙（留出中央半圆泄水石拱洞）
-  const spandrel = new THREE.BoxGeometry(1.94, 0.16, 0.20);
+  // 上层连续倒角护墙胸墙 + 凹槽装饰线脚
+  const spandrel = makeBeveledBlockGeo(1.94, 0.165, 0.21, 0.014, 1.25);
   spandrel.translate(0, 0.27, 0.0);
   parts.push(spandrel);
-  // 3) 5 块半圆石拱券块（voussoirs，面向海侧微凸雕以增强光影轮廓）
-  const archR = 0.35;
-  const angles = [-1.12, -0.56, 0.0, 0.56, 1.12];
-  for (let i = 0; i < angles.length; i++) {
-    const a = angles[i];
-    const isKey = i === 2;
-    const blk = new THREE.BoxGeometry(isKey ? 0.15 : 0.20, isKey ? 0.16 : 0.12, isKey ? 0.25 : 0.23);
+  const stringCourse = makeBeveledBlockGeo(1.96, 0.044, 0.25, 0.008, 1.3);
+  stringCourse.translate(0, 0.34, 0.005);
+  parts.push(stringCourse);
+  // 9 块精雕径向半圆石拱券块（voussoirs）
+  const archR = 0.365;
+  for (let i = 0; i < 9; i++) {
+    const a = -1.24 + (i / 8) * 2.48;
+    const isKey = i === 4;
+    const blk = makeBeveledBlockGeo(isKey ? 0.145 : 0.135, isKey ? 0.17 : 0.125, isKey ? 0.28 : 0.25, 0.012, 1.35);
     blk.rotateZ(-a);
-    blk.translate(Math.sin(a) * archR, -0.05 + Math.cos(a) * archR, 0.01);
+    blk.translate(Math.sin(a) * archR, -0.05 + Math.cos(a) * archR, 0.012);
     parts.push(blk);
   }
-  // 4) 两端风化方柱石墩（护栏端柱）
+  // 两端倒角方柱石墩与柱颈线条
   for (const sx of [-0.88, 0.88]) {
-    const post = new THREE.BoxGeometry(0.22, 0.46, 0.22);
+    const post = makeBeveledBlockGeo(0.24, 0.48, 0.24, 0.018, 1.25);
     post.translate(sx, 0.22, 0.0);
     parts.push(post);
+    const neck = makeBeveledBlockGeo(0.27, 0.048, 0.27, 0.010, 1.3);
+    neck.translate(sx, 0.42, 0.0);
+    parts.push(neck);
   }
   return mergeStaticGeos(parts);
 }
 
 function makeCausewayCopingGeo() {
-  // 浅色风化石灰岩压顶石板 + 端柱方帽 + 中央拱心石冠饰（双色材质层次）
+  // 倒角微拱浅石灰岩压顶石板 + 金字塔倒角端柱石帽 + 凸雕拱心石冠
   const parts = [];
-  const slabs = [[-0.44, 0.004], [0.0, 0.0], [0.44, -0.004]];
-  for (const [sx, jy] of slabs) {
-    const cap = new THREE.BoxGeometry(0.46, 0.062, 0.24);
-    cap.translate(sx, 0.375 + jy, 0.0);
+  for (const [sx, jy] of [[-0.50, 0.003], [-0.16, 0.0], [0.16, 0.0], [0.50, -0.003]]) {
+    const cap = makeBeveledBlockGeo(0.35, 0.068, 0.26, 0.014, 1.3);
+    cap.translate(sx, 0.382 + jy, 0.0);
     parts.push(cap);
   }
   for (const sx of [-0.88, 0.88]) {
-    const topCap = new THREE.BoxGeometry(0.26, 0.064, 0.26);
-    topCap.translate(sx, 0.475, 0.0);
+    const topCap = makeBeveledBlockGeo(0.28, 0.062, 0.28, 0.014, 1.3);
+    topCap.translate(sx, 0.482, 0.0);
     parts.push(topCap);
+    const pyr = new THREE.ConeGeometry(0.165, 0.075, 4);
+    pyr.rotateY(Math.PI / 4);
+    pyr.translate(sx, 0.545, 0.0);
+    computeSmoothNormals(pyr, 0.25);
+    parts.push(applyTriplanarUVs(pyr, 1.3));
   }
-  const keystone = new THREE.BoxGeometry(0.14, 0.14, 0.27);
-  keystone.translate(0, 0.315, 0.02);
+  const keystone = makeBeveledBlockGeo(0.155, 0.16, 0.30, 0.014, 1.35);
+  keystone.translate(0, 0.325, 0.024);
   parts.push(keystone);
   return mergeStaticGeos(parts);
 }
 
 function makeCausewayDeckGeo() {
-  // Wave 48：临水海峡石拱桥干燥石板桥面（顶面严格平齐局部 y=0，宽度 1.66 严守双侧石护墙 ±0.86 内绝不伸入水格，底部沉墩扎至 -0.68 杜绝海面悬空）
+  // Wave 48 + Wave 2：临水海峡石拱桥干燥条石桥面（顶面严守局部 y=0，宽 1.66 严守陆地格，带倒角路缘石与水下石座）
   const parts = [];
-  // 主桥面风化石板（长 2.04 沿驿道方向无缝衔接相邻桥格，宽 1.66 严守陆地格内）
-  const slab = new THREE.BoxGeometry(2.04, 0.22, 1.66);
+  const slab = makeBeveledBlockGeo(2.04, 0.22, 1.66, 0.014, 0.95);
   slab.translate(0, -0.11, 0);
   parts.push(slab);
-  // 桥面两侧微凸磨边路缘石（柔和引导行军视线，不遮挡马蹄）
   for (const sz of [-0.75, 0.75]) {
-    const curb = new THREE.BoxGeometry(2.02, 0.045, 0.13);
-    curb.translate(0, 0.008, sz);
+    const curb = makeBeveledBlockGeo(2.02, 0.052, 0.14, 0.012, 1.2);
+    curb.translate(0, 0.010, sz);
     parts.push(curb);
   }
-  // 桥底双纵梁与水下石座基础（避免侧面视角看到薄片悬空）
   for (const sx of [-0.66, 0.66]) {
-    const beam = new THREE.BoxGeometry(0.52, 0.48, 1.48);
+    const beam = makeBeveledBlockGeo(0.52, 0.48, 1.48, 0.018, 1.0);
     beam.translate(sx, -0.44, 0);
     parts.push(beam);
   }
@@ -1177,20 +1448,22 @@ function makeCausewayDeckGeo() {
 }
 
 function makeRoadsideWallGeo() {
-  // 山口/王道两侧低矮乡野风化石砌矮护墙（底部埋深 -0.26 贴合起伏坡地）
+  // 倒角砌石乡野矮护墙（阶梯基脚 + 错缝条石扶壁浮雕 + 倒角端柱，底部埋深 -0.26 贴合坡地）
   const parts = [];
-  const body = new THREE.BoxGeometry(1.74, 0.54, 0.16);
-  body.translate(0, 0.01, 0.0);
+  const plinth = makeBeveledBlockGeo(1.78, 0.24, 0.22, 0.014, 1.2);
+  plinth.translate(0, -0.14, 0.0);
+  parts.push(plinth);
+  const body = makeBeveledBlockGeo(1.74, 0.38, 0.17, 0.014, 1.25);
+  body.translate(0, 0.10, 0.0);
   parts.push(body);
-  // 错缝外凸手工石块浮雕
-  const relief = [[-0.44, 0.15, 0.018], [0.04, 0.09, -0.018], [0.44, 0.16, 0.018]];
-  for (const [sx, sy, sz] of relief) {
-    const blk = new THREE.BoxGeometry(0.36, 0.12, 0.18);
+  // 错缝外凸倒角条石浮雕与中柱扶壁
+  for (const [sx, sy, sz, bw] of [[-0.44, 0.15, 0.016, 0.34], [0.0, 0.08, 0.016, 0.24], [0.44, 0.16, 0.016, 0.34]]) {
+    const blk = makeBeveledBlockGeo(bw, 0.13, 0.20, 0.012, 1.35);
     blk.translate(sx, sy, sz);
     parts.push(blk);
   }
   for (const sx of [-0.84, 0.84]) {
-    const pier = new THREE.BoxGeometry(0.21, 0.62, 0.21);
+    const pier = makeBeveledBlockGeo(0.23, 0.64, 0.23, 0.016, 1.25);
     pier.translate(sx, 0.05, 0.0);
     parts.push(pier);
   }
@@ -1198,180 +1471,230 @@ function makeRoadsideWallGeo() {
 }
 
 function makeRoadsideWallCapGeo() {
-  // 路畔石墙风化浅石压顶石与双端柱帽
+  // 倒角浅石灰岩压顶石板与端柱斜尖石帽
   const parts = [];
   for (const sx of [-0.46, 0.0, 0.46]) {
-    const cap = new THREE.BoxGeometry(0.46, 0.052, 0.20);
-    cap.translate(sx, 0.30, 0.0);
+    const cap = makeBeveledBlockGeo(0.47, 0.058, 0.22, 0.014, 1.3);
+    cap.translate(sx, 0.312, 0.0);
     parts.push(cap);
   }
   for (const sx of [-0.84, 0.84]) {
-    const pCap = new THREE.BoxGeometry(0.25, 0.056, 0.25);
-    pCap.translate(sx, 0.385, 0.0);
+    const pCap = makeBeveledBlockGeo(0.27, 0.058, 0.27, 0.014, 1.3);
+    pCap.translate(sx, 0.392, 0.0);
     parts.push(pCap);
+    const crown = new THREE.ConeGeometry(0.15, 0.064, 4);
+    crown.rotateY(Math.PI / 4);
+    crown.translate(sx, 0.448, 0.0);
+    computeSmoothNormals(crown, 0.25);
+    parts.push(applyTriplanarUVs(crown, 1.35));
   }
   return mergeStaticGeos(parts);
 }
 
-// ---------- Wave 10 海岸木帆船 / 荒野风化石冢 / 旅人营火组合几何辅助（零临时显存残留） ----------
+// ---------- Wave 10 + Wave 2 搭接板弧线帆船 / 远海商船 / 凯尔特立石冢 / 旅人营火雕塑几何 ----------
 function makeSailboatHullGeo() {
-  // 雕塑化弧线木帆船船身（局部 +Z 为尖锐船艏，底部龙骨收窄，船舷两头微翘，带木质划桨座板与船首斜桅）
+  // 搭接板（clinker-planked）弧线木帆船船体（局部 +Z 尖锐船艏 + 突出龙骨 + 翘首舷弧 + 船艉横板 + 敞口舱内三道木坐板）
   const parts = [];
-  const hull = new THREE.BoxGeometry(0.50, 0.26, 1.18, 4, 3, 8);
+  const hull = new THREE.BoxGeometry(0.54, 0.28, 1.24, 6, 5, 12);
   const pos = hull.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const nz = clamp(z / 0.59, -1, 1);         // -1 船艉, +1 船艏
-    const ny = clamp((y + 0.13) / 0.26, 0, 1); // 0 龙骨底, 1 船舷顶
-    const bowTaper = nz > 0 ? Math.pow(Math.max(0.04, 1 - nz * 0.94), 0.62) : (0.58 + 0.42 * (1 + nz));
-    const keelTaper = 0.40 + 0.60 * Math.pow(ny, 0.68);
-    x *= bowTaper * keelTaper;
-    // 经典中世纪帆船翘首舷弧（sheer curve）
-    y += (nz * nz) * 0.085 + Math.max(0, nz) * 0.055;
-    // 船舱顶面内凹，塑造真实敞口木船舱
-    if (ny > 0.85 && Math.abs(x) < 0.14 && nz > -0.68 && nz < 0.58) {
-      y -= 0.06;
+    const nz = clamp(z / 0.62, -1, 1);
+    const ny = clamp((y + 0.14) / 0.28, 0, 1);
+    const bowTaper = nz > 0 ? Math.pow(Math.max(0.03, 1 - nz * 0.96), 0.58) : (0.56 + 0.44 * Math.pow(1 + nz, 0.72));
+    const keelTaper = 0.34 + 0.66 * Math.pow(ny, 0.64);
+    // 经典中世纪搭接船板阶梯楞条（clinker strake ribs）
+    const clinker = 1.0 + 0.045 * Math.sin(ny * Math.PI * 5.0) * (1 - Math.abs(nz) * 0.45);
+    x *= bowTaper * keelTaper * clinker;
+    // 经典帆船优雅翘首舷弧（sheer curve）+ 艉楼微抬
+    y += (nz * nz) * 0.092 + Math.max(0, nz) * 0.062 + Math.max(0, -nz - 0.4) * 0.045;
+    if (ny > 0.84 && Math.abs(x) < 0.155 && nz > -0.64 && nz < 0.56) {
+      y -= 0.072;
     }
     pos.setXYZ(i, x, y + 0.08, z);
   }
-  hull.computeVertexNormals();
-  parts.push(hull);
-  // 两条舱内横木坐板
-  for (const bz of [-0.22, 0.16]) {
-    const bench = new THREE.BoxGeometry(0.32, 0.032, 0.10);
-    bench.translate(0, 0.18, bz);
+  computeSmoothNormals(hull, 0.55);
+  parts.push(applyTriplanarUVs(hull, 1.35));
+  // 突出水下龙骨条与船艏弯首柱（stempost）
+  const keel = makeBeveledBlockGeo(0.048, 0.085, 1.02, 0.008, 1.4);
+  keel.translate(0, -0.055, -0.02);
+  parts.push(keel);
+  const stem = makeTaperedLimbGeo([
+    [0, -0.04, 0.46],
+    [0,  0.10, 0.60],
+    [0,  0.29, 0.66],
+  ], 0.032, 0.020, 5, 2.0, true);
+  parts.push(stem);
+  // 舱内 3 条倒角横木坐板与艉部甲板
+  for (const bz of [-0.26, 0.04, 0.30]) {
+    const bw = bz > 0.2 ? 0.26 : 0.34;
+    const bench = makeBeveledBlockGeo(bw, 0.030, 0.095, 0.006, 1.5);
+    bench.translate(0, 0.185, bz);
     parts.push(bench);
   }
   return mergeStaticGeos(parts);
 }
 
 function makeSailboatTrimGeo() {
-  // 桅杆 + 主横桁 + 下帆杆 + 船首斜桅 + 船艉小舵
+  // 8 棱渐收主桅 + 桅顶箍环 + 弧形横桁 + 下帆杆 + 船首斜桅与水下支杆 + 雕刻船舵与舵柄
   const parts = [];
-  const mast = new THREE.CylinderGeometry(0.022, 0.036, 1.38, 6);
-  mast.translate(0, 0.80, 0.04);
+  const mast = new THREE.CylinderGeometry(0.022, 0.038, 1.42, 8);
+  scaleGeoUVs(mast, 1.5, 2.2);
+  mast.translate(0, 0.81, 0.04);
   parts.push(mast);
-  const yard = new THREE.CylinderGeometry(0.015, 0.018, 0.72, 5);
+  // 桅杆双木箍环
+  for (const my of [0.58, 0.98]) {
+    const band = new THREE.CylinderGeometry(0.036, 0.038, 0.032, 8);
+    band.translate(0, my, 0.04);
+    parts.push(band);
+  }
+  const yard = new THREE.CylinderGeometry(0.014, 0.020, 0.76, 6);
   yard.rotateZ(Math.PI / 2);
   yard.translate(0, 1.24, 0.07);
   parts.push(yard);
-  const boom = new THREE.CylinderGeometry(0.014, 0.018, 0.68, 5);
+  const boom = new THREE.CylinderGeometry(0.013, 0.019, 0.70, 6);
   boom.rotateZ(Math.PI / 2);
   boom.translate(0, 0.44, 0.07);
   parts.push(boom);
-  const bowsprit = new THREE.CylinderGeometry(0.012, 0.022, 0.42, 5);
+  const bowsprit = new THREE.CylinderGeometry(0.013, 0.024, 0.46, 6);
   bowsprit.rotateX(Math.PI / 2 - 0.34);
-  bowsprit.translate(0, 0.30, 0.68);
+  bowsprit.translate(0, 0.31, 0.69);
   parts.push(bowsprit);
-  const rudder = new THREE.BoxGeometry(0.03, 0.24, 0.12);
-  rudder.translate(0, 0.08, -0.60);
+  const rudder = makeBeveledBlockGeo(0.034, 0.25, 0.14, 0.006, 1.6);
+  rudder.translate(0, 0.08, -0.63);
   parts.push(rudder);
+  const tiller = new THREE.CylinderGeometry(0.010, 0.013, 0.24, 5);
+  tiller.rotateX(Math.PI / 2 - 0.12);
+  tiller.translate(0, 0.23, -0.52);
+  parts.push(tiller);
   return mergeStaticGeos(parts);
 }
 
 function makeSailboatSailGeo() {
-  // 迎风饱满鼓胀的奶油亚麻主方帆（双面鼓弧，兼顾正反视角，零额外贴图）
+  // 8×8 迎风饱满鼓胀亚麻主方帆（优雅底缘凹弧 roach + 缝线微褶）+ 弯曲鼓风 4×4 三角前帆（jib）+ 轻巧顶帆
   const parts = [];
-  const sail = new THREE.PlaneGeometry(0.66, 0.76, 5, 5);
+  const sail = new THREE.PlaneGeometry(0.68, 0.78, 8, 8);
   const pos = sail.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const u = clamp(x / 0.66 + 0.5, 0, 1);
-    const v = clamp(y / 0.76 + 0.5, 0, 1);
-    // 顶部微收窄呈梯形风帆，中部沿 +Z 饱满鼓风
-    const topScale = 1.04 - v * 0.14;
+    const u = clamp(x / 0.68 + 0.5, 0, 1);
+    const v = clamp(y / 0.78 + 0.5, 0, 1);
+    const topScale = 1.05 - v * 0.16;
     x *= topScale;
-    const belly = Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * 0.17 + Math.sin(v * Math.PI) * 0.05;
+    // 帆底优雅微上拱（roach curve），露出甲板空间更显轻盈灵动
+    const roach = (1 - v) * (1 - v) * Math.sin(u * Math.PI) * 0.075;
+    y += roach;
+    // 饱满受风双弧面 + 细腻拼幅缝线起伏
+    const seamWave = Math.sin(v * Math.PI * 4.0) * 0.008;
+    const belly = Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * 0.19 + Math.sin(v * Math.PI) * 0.055 + seamWave;
     z += belly;
     pos.setXYZ(i, x, y + 0.84, z + 0.09);
   }
-  sail.computeVertexNormals();
+  computeSmoothNormals(sail, 0.95);
   parts.push(sail);
-  // 船艏小巧三角前帆（jib staysail，丰富剪影轮廓）
-  const jib = new THREE.BufferGeometry();
-  const jVerts = new Float32Array([
-    0.0, 1.32, 0.06,
-    0.0, 0.38, 0.78,
-    0.04, 0.46, 0.18,
-  ]);
-  jib.setAttribute('position', new THREE.BufferAttribute(jVerts, 3));
-  jib.computeVertexNormals();
+
+  // 4×4 鼓风曲线三角前帆（jib staysail，取代单三角形平板）
+  const jib = new THREE.PlaneGeometry(0.56, 0.86, 4, 4);
+  const jPos = jib.attributes.position;
+  for (let i = 0; i < jPos.count; i++) {
+    const px = jPos.getX(i), py = jPos.getY(i);
+    const u = clamp(px / 0.56 + 0.5, 0, 1); // 0=桅侧, 1=船艏斜桅尖
+    const v = clamp(py / 0.86 + 0.5, 0, 1); // 0=底缘, 1=顶角
+    // 将矩形平滑收缩为前三角帆并沿侧风优雅鼓胀
+    const span = (1 - v * 0.96);
+    const zCoord = 0.14 + u * span * 0.68;
+    const yCoord = 0.42 + v * 0.90 - u * span * 0.06;
+    const xBulge = Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * 0.095 + 0.012;
+    jPos.setXYZ(i, xBulge, yCoord, zCoord);
+  }
+  computeSmoothNormals(jib, 0.92);
   parts.push(jib);
+
+  // 桅顶轻巧鼓风小顶帆（topsail，丰富远海与港湾帆船层叠剪影）
+  const topsail = new THREE.PlaneGeometry(0.40, 0.22, 4, 3);
+  const tPos = topsail.attributes.position;
+  for (let i = 0; i < tPos.count; i++) {
+    let x = tPos.getX(i), y = tPos.getY(i), z = tPos.getZ(i);
+    const u = clamp(x / 0.40 + 0.5, 0, 1);
+    const v = clamp(y / 0.22 + 0.5, 0, 1);
+    x *= (1.06 - v * 0.24);
+    z += Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * 0.065 + 0.025;
+    tPos.setXYZ(i, x, y + 1.35, z + 0.08);
+  }
+  computeSmoothNormals(topsail, 0.92);
+  parts.push(topsail);
   return mergeStaticGeos(parts);
 }
 
 function makeCaravelGoldGeo() {
-  // Wave 56：远海巡航商队帆船收藏级镀金饰件（船艏雕花撞角女神像 + 斜桅铜箍 + 艉楼拱廊金栏 + 左右 6 枚铜炮窗环 + 桅楼铜箍与桅顶金球）
+  // 远海商队帆船镀金饰件（船艏雕花女神像 + 艉楼金栏柱头 + 左右舷 6 枚黄铜炮窗环 + 瞭望台金箍 + 桅顶金球）
   const parts = [];
-  // 1) 船艏雕花镀金船首像（紧贴斜桅下方翘首）
-  const figBody = new THREE.ConeGeometry(0.042, 0.16, 6);
+  const figBody = new THREE.ConeGeometry(0.044, 0.17, 7);
   figBody.rotateX(Math.PI / 2 - 0.30);
-  figBody.translate(0, 0.27, 0.65);
+  figBody.translate(0, 0.28, 0.67);
   parts.push(figBody);
-  const figCrest = new THREE.OctahedronGeometry(0.038, 0);
-  figCrest.translate(0, 0.31, 0.72);
+  const figCrest = new THREE.OctahedronGeometry(0.040, 0);
+  figCrest.translate(0, 0.32, 0.74);
   parts.push(figCrest);
-  // 2) 艉楼高翘拱廊金栏与转角柱头
-  const sternRail = new THREE.BoxGeometry(0.36, 0.032, 0.032);
-  sternRail.translate(0, 0.395, -0.54);
+  const sternRail = makeBeveledBlockGeo(0.37, 0.034, 0.034, 0.005, 1.5);
+  sternRail.translate(0, 0.40, -0.56);
   parts.push(sternRail);
-  for (const sx of [-0.17, 0.17]) {
-    const sideRail = new THREE.BoxGeometry(0.026, 0.028, 0.28);
-    sideRail.translate(sx, 0.385, -0.42);
+  for (const sx of [-0.175, 0.175]) {
+    const sideRail = makeBeveledBlockGeo(0.028, 0.030, 0.30, 0.005, 1.5);
+    sideRail.translate(sx, 0.39, -0.43);
     parts.push(sideRail);
-    const finial = new THREE.OctahedronGeometry(0.026, 0);
-    finial.translate(sx, 0.425, -0.54);
+    const finial = new THREE.OctahedronGeometry(0.028, 0);
+    finial.translate(sx, 0.432, -0.56);
     parts.push(finial);
   }
-  // 3) 左右舷各 3 枚黄铜炮窗装饰环（严格贴合船艏/船艉收窄舷线，零悬空浮离）
-  const portSpecs = [[-0.24, 0.185, 0.175], [0.0, 0.205, 0.165], [0.22, 0.175, 0.175]];
+  const portSpecs = [[-0.25, 0.195, 0.18], [0.0, 0.215, 0.17], [0.23, 0.185, 0.18]];
   for (const side of [-1, 1]) {
     for (const [pz, pxAbs, py] of portSpecs) {
-      const port = new THREE.CylinderGeometry(0.025, 0.025, 0.024, 6);
+      const port = new THREE.CylinderGeometry(0.026, 0.026, 0.026, 8);
       port.rotateZ(Math.PI / 2);
       port.translate(side * pxAbs, py, pz);
       parts.push(port);
     }
   }
-  // 4) 桅楼瞭望台镀金护环 + 桅顶金球
-  const nestRing = new THREE.TorusGeometry(0.088, 0.015, 5, 10);
+  const nestRing = new THREE.TorusGeometry(0.092, 0.016, 6, 12);
   nestRing.rotateX(Math.PI / 2);
-  nestRing.translate(0, 1.335, 0.04);
+  nestRing.translate(0, 1.34, 0.04);
   parts.push(nestRing);
-  const mastFinial = new THREE.OctahedronGeometry(0.042, 0);
-  mastFinial.translate(0, 1.54, 0.04);
+  const mastFinial = new THREE.OctahedronGeometry(0.044, 0);
+  mastFinial.translate(0, 1.56, 0.04);
   parts.push(mastFinial);
   return mergeStaticGeos(parts);
 }
 
 function makeCaravelRigGeo() {
-  // Wave 56：远海商船桅楼瞭望斗、高翘艉楼舱体、顶帆横桁、绷紧支索/前支索与甲板盘绳
+  // 高翘倒角艉楼舱体 + 八角棱肋瞭望斗 + 顶帆横桁 + 双排绷紧绳梯支索 + 前斜支索 + 甲板盘绳
   const parts = [];
-  // 1) 高翘艉楼木舱
-  const sternHouse = new THREE.BoxGeometry(0.32, 0.15, 0.26);
-  sternHouse.translate(0, 0.295, -0.41);
+  const sternHouse = makeBeveledBlockGeo(0.34, 0.16, 0.28, 0.012, 1.4);
+  sternHouse.translate(0, 0.30, -0.42);
   parts.push(sternHouse);
-  // 2) 主桅瞭望斗（crow's-nest）与顶帆短横桁
-  const nest = new THREE.CylinderGeometry(0.086, 0.064, 0.072, 7);
+  const sternRoof = makeBeveledBlockGeo(0.37, 0.032, 0.31, 0.008, 1.4);
+  sternRoof.translate(0, 0.385, -0.42);
+  parts.push(sternRoof);
+  const nest = new THREE.CylinderGeometry(0.092, 0.066, 0.078, 8);
   nest.translate(0, 1.30, 0.04);
   parts.push(nest);
-  const topYard = new THREE.CylinderGeometry(0.011, 0.013, 0.42, 5);
+  const topYard = new THREE.CylinderGeometry(0.012, 0.014, 0.44, 6);
   topYard.rotateZ(Math.PI / 2);
-  topYard.translate(0, 1.41, 0.06);
+  topYard.translate(0, 1.45, 0.07);
   parts.push(topYard);
-  // 3) 左右舷绷紧麻绳支索（shrouds）与前斜支索（forestay：由桅顶瞭望斗斜绷至船首斜桅尖）
   for (const side of [-1, 1]) {
-    const shroud = new THREE.CylinderGeometry(0.008, 0.009, 1.04, 4);
-    shroud.rotateZ(side * 0.17);
-    shroud.translate(side * 0.11, 0.75, 0.03);
-    parts.push(shroud);
+    for (const sz of [-0.04, 0.09]) {
+      const shroud = new THREE.CylinderGeometry(0.007, 0.009, 1.06, 4);
+      shroud.rotateZ(side * 0.17);
+      shroud.translate(side * 0.115, 0.76, sz);
+      parts.push(shroud);
+    }
   }
-  const stay = new THREE.CylinderGeometry(0.008, 0.009, 1.18, 4);
+  const stay = new THREE.CylinderGeometry(0.008, 0.009, 1.22, 4);
   stay.rotateX(-0.56);
-  stay.translate(0, 0.80, 0.36);
+  stay.translate(0, 0.81, 0.37);
   parts.push(stay);
-  // 4) 甲板盘绕系泊缆绳
-  const rope = new THREE.TorusGeometry(0.062, 0.018, 5, 8);
+  const rope = new THREE.TorusGeometry(0.065, 0.018, 6, 10);
   rope.rotateX(Math.PI / 2);
   rope.translate(-0.08, 0.215, 0.24);
   parts.push(rope);
@@ -1379,130 +1702,194 @@ function makeCaravelRigGeo() {
 }
 
 function makeCaravelCrimsonGeo() {
-  // Wave 56：皇家纹章绯红十字主帆徽记（沿鼓胀主帆弧面平滑包覆双面清晰无穿插）+ 桅顶飘扬绯红燕尾长旗
+  // 贴合鼓胀主帆弧面的皇家绯红十字纹章 + 随风起伏飘扬的燕尾绯红长旗
   const parts = [];
-  const crossV = new THREE.BoxGeometry(0.070, 0.34, 0.056);
-  crossV.translate(0, 0.86, 0.296);
+  const crossV = makeBeveledBlockGeo(0.072, 0.34, 0.058, 0.006, 1.5);
+  crossV.translate(0, 0.86, 0.312);
   parts.push(crossV);
-  const crossH = new THREE.BoxGeometry(0.28, 0.070, 0.052);
-  crossH.translate(0, 0.89, 0.288);
+  const crossH = makeBeveledBlockGeo(0.29, 0.072, 0.054, 0.006, 1.5);
+  crossH.translate(0, 0.89, 0.304);
   parts.push(crossH);
-  // 桅顶绯红燕尾长旗（两段微飘弧度）
-  const pen1 = new THREE.BoxGeometry(0.018, 0.085, 0.24);
-  pen1.translate(0, 1.49, -0.09);
-  parts.push(pen1);
-  const pen2 = new THREE.BoxGeometry(0.014, 0.058, 0.18);
-  pen2.rotateY(0.14);
-  pen2.translate(0.014, 1.48, -0.27);
-  parts.push(pen2);
+  // 迎风 S 形波浪飘扬燕尾桅旗
+  const pen = new THREE.PlaneGeometry(0.42, 0.095, 6, 2);
+  pen.rotateY(Math.PI / 2);
+  const pPos = pen.attributes.position;
+  for (let i = 0; i < pPos.count; i++) {
+    let x = pPos.getX(i), y = pPos.getY(i), z = pPos.getZ(i);
+    const t = clamp((-z + 0.21) / 0.42, 0, 1); // 0=旗杆, 1=旗尾
+    y *= (1.0 - t * 0.42);
+    // 燕尾分叉微凹
+    if (t > 0.84 && Math.abs(y) < 0.018) z += 0.055;
+    x += Math.sin(t * Math.PI * 2.0) * 0.028 * t;
+    pPos.setXYZ(i, x, y + 1.50, z - 0.17);
+  }
+  computeSmoothNormals(pen, 0.9);
+  parts.push(pen);
   return mergeStaticGeos(parts);
 }
 
 function makeCaravelTransomGeo() {
-  // Wave 56：艉楼后窗 3 扇铅条菱格暖光尾窗（复用 sternLanternMat，黄昏与夜航自动亮起暖琥珀灯光，+0 材质）
   const parts = [];
-  for (const wx of [-0.095, 0, 0.095]) {
-    const pane = new THREE.BoxGeometry(0.058, 0.068, 0.022);
-    pane.translate(wx, 0.305, -0.545);
+  for (const wx of [-0.098, 0, 0.098]) {
+    const pane = new THREE.BoxGeometry(0.060, 0.072, 0.024);
+    pane.translate(wx, 0.308, -0.566);
     parts.push(pane);
   }
   return mergeStaticGeos(parts);
 }
 
 function makeSailboatPennantGeo() {
-  // 桅顶随风舒展的微型王国三角桅旗
+  // 桅顶随风柔波飘扬的燕尾王国旗 + 雕花顶饰
   const parts = [];
-  const flag = new THREE.BoxGeometry(0.018, 0.10, 0.28);
-  flag.translate(0, 1.46, -0.13);
+  const flag = new THREE.PlaneGeometry(0.32, 0.105, 5, 2);
+  flag.rotateY(Math.PI / 2);
+  const fPos = flag.attributes.position;
+  for (let i = 0; i < fPos.count; i++) {
+    let x = fPos.getX(i), y = fPos.getY(i), z = fPos.getZ(i);
+    const t = clamp((-z + 0.16) / 0.32, 0, 1);
+    y *= (1.0 - t * 0.48);
+    if (t > 0.82 && Math.abs(y) < 0.018) z += 0.048;
+    x += Math.sin(t * Math.PI * 1.8) * 0.024 * t;
+    fPos.setXYZ(i, x, y + 1.48, z - 0.12);
+  }
+  computeSmoothNormals(flag, 0.9);
   parts.push(flag);
-  const finial = new THREE.OctahedronGeometry(0.036, 0);
-  finial.translate(0, 1.52, 0.04);
+  const finial = new THREE.OctahedronGeometry(0.038, 0);
+  finial.translate(0, 1.54, 0.04);
   parts.push(finial);
   return mergeStaticGeos(parts);
 }
 
 function makeStandingCairnGeo() {
-  // 荒野古石阵 / 苔藓风化立石（1 尊微倾主立石 + 2 尊伴生矮石碑 + 堆叠石冢基石）
+  // 凯尔特风化雕刻巨石立碑（menhir）+ 4 层叠置平衡扁平石冢（cairn）+ 倾倚副碑 + 5 块多面解理苔石裙
   const parts = [];
-  const main = new THREE.CylinderGeometry(0.08, 0.17, 0.84, 6, 2);
-  main.rotateZ(0.09);
-  main.rotateX(-0.05);
-  main.translate(0, 0.36, 0);
-  parts.push(main);
-  const side1 = new THREE.CylinderGeometry(0.06, 0.13, 0.54, 5, 1);
-  side1.rotateZ(-0.18);
-  side1.translate(-0.26, 0.22, 0.14);
-  parts.push(side1);
-  const side2 = new THREE.CylinderGeometry(0.055, 0.12, 0.44, 5, 1);
-  side2.rotateX(0.16);
-  side2.translate(0.24, 0.18, -0.12);
-  parts.push(side2);
-  // 石冢基座碎砾
-  for (const [bx, bz, r] of [[0.14, 0.20, 0.11], [-0.14, -0.18, 0.10], [0.02, 0.26, 0.085]]) {
-    const rock = new THREE.DodecahedronGeometry(r, 0);
-    rock.scale(1.2, 0.65, 1.1);
-    rock.translate(bx, 0.05, bz);
+  // 1) 主立石：8 棱非对称风化扁平刻石（带微斜削肩与中段符文凹槽）
+  const menhir = new THREE.CylinderGeometry(0.085, 0.185, 0.94, 8, 5);
+  const mPos = menhir.attributes.position;
+  for (let i = 0; i < mPos.count; i++) {
+    let x = mPos.getX(i), y = mPos.getY(i), z = mPos.getZ(i);
+    const ny = clamp((y + 0.47) / 0.94, 0, 1);
+    const ang = Math.atan2(z, x);
+    // 扁平立石横截面（宽厚如碑，非圆棒）+ 表面风化凿痕与腰间凹环
+    x *= 1.28 * (1 + 0.09 * Math.cos(ang * 3 + ny * 2.2));
+    z *= 0.72 * (1 + 0.08 * Math.sin(ang * 2 - ny * 3.0));
+    if (ny > 0.46 && ny < 0.56) { x *= 0.92; z *= 0.92; }
+    if (ny > 0.80) y += (x * 0.36) * ((ny - 0.80) / 0.20);
+    mPos.setXYZ(i, x, y, z);
+  }
+  menhir.rotateZ(0.08);
+  menhir.rotateX(-0.04);
+  menhir.translate(0.02, 0.40, 0);
+  computeSmoothNormals(menhir, 0.38);
+  parts.push(applyTriplanarUVs(menhir, 1.3));
+
+  // 2) 左侧 4 层平衡堆叠扁平页岩石冢（authentic stacked flat-stone cairn）
+  const stackSpecs = [
+    { r: 0.165, sy: 0.42, y: 0.06, ox: -0.27, oz: 0.13, rot: 0.3 },
+    { r: 0.138, sy: 0.40, y: 0.16, ox: -0.26, oz: 0.12, rot: 1.4 },
+    { r: 0.108, sy: 0.38, y: 0.24, ox: -0.28, oz: 0.13, rot: 2.5 },
+    { r: 0.078, sy: 0.42, y: 0.31, ox: -0.27, oz: 0.12, rot: 0.8 },
+  ];
+  for (const st of stackSpecs) {
+    const slab = makeTalusBoulderGeo(st.r);
+    slab.scale(1.18, st.sy, 1.02);
+    slab.rotateY(st.rot);
+    slab.translate(st.ox, st.y, st.oz);
+    parts.push(slab);
+  }
+
+  // 3) 右侧微倾矮刻石副碑
+  const sideSlab = makeBeveledBlockGeo(0.16, 0.46, 0.10, 0.022, 1.5);
+  sideSlab.rotateZ(-0.16);
+  sideSlab.rotateY(0.42);
+  sideSlab.translate(0.25, 0.19, -0.11);
+  parts.push(sideSlab);
+
+  // 4) 环绕石冢脚底的 4 块细分倒角苔石裙
+  for (const [bx, bz, r, rot] of [[0.15, 0.21, 0.12, 0.4], [-0.12, -0.20, 0.11, 1.7], [0.02, 0.28, 0.095, 2.8], [0.30, 0.10, 0.09, 4.1]]) {
+    const rock = makeTalusBoulderGeo(r);
+    rock.scale(1.15, 0.62, 1.02);
+    rock.rotateY(rot);
+    rock.translate(bx, 0.045, bz);
     parts.push(rock);
   }
   return mergeStaticGeos(parts);
 }
 
 function makeCairnMossCapGeo() {
-  // 古立石顶端风化苔藓 / 寒霜石冠微饰
+  // 附着于凯尔特立石肩头与叠石冢顶的雕塑有机苔藓/寒霜植冠
   const parts = [];
-  const cap1 = new THREE.DodecahedronGeometry(0.095, 0);
-  cap1.scale(1.15, 0.52, 1.05);
-  cap1.translate(-0.03, 0.77, -0.02);
+  const cap1 = _makeSculptedLeafPuff(0.105, 0.6);
+  cap1.scale(1.25, 0.48, 0.92);
+  cap1.translate(-0.02, 0.86, -0.02);
   parts.push(cap1);
-  const cap2 = new THREE.DodecahedronGeometry(0.072, 0);
-  cap2.scale(1.1, 0.5, 1.0);
-  cap2.translate(-0.30, 0.48, 0.14);
+  const cap2 = _makeSculptedLeafPuff(0.082, 2.1);
+  cap2.scale(1.18, 0.46, 1.02);
+  cap2.translate(-0.27, 0.36, 0.12);
   parts.push(cap2);
+  const cap3 = _makeSculptedLeafPuff(0.072, 3.8);
+  cap3.scale(1.22, 0.45, 0.95);
+  cap3.translate(0.22, 0.41, -0.11);
+  parts.push(cap3);
   return mergeStaticGeos(parts);
 }
 
 function makeCampfireRingGeo() {
-  // 旅人营火石圈（7 枚围炉砾石 + 4 根交叉柴薪 + 一根供旅人歇脚的倒木坐凳）
+  // 9 枚细分倒角围炉卵石 + 微微隆起灰烬火床 + 5 根交叉焦木柴薪 + 旅人歇脚分叉原木凳
   const parts = [];
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2;
-    const st = new THREE.DodecahedronGeometry(0.072, 0);
-    st.scale(1.15, 0.65, 1.0);
-    st.translate(Math.cos(a) * 0.22, 0.04, Math.sin(a) * 0.22);
+  const ashBed = new THREE.CylinderGeometry(0.19, 0.23, 0.045, 9);
+  ashBed.translate(0, 0.02, 0);
+  parts.push(applyTriplanarUVs(ashBed, 1.8));
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * TWO_PI + 0.15;
+    const r = 0.068 + (i % 3) * 0.008;
+    const st = makeTalusBoulderGeo(r);
+    st.scale(1.18, 0.62, 0.98);
+    st.rotateY(a + 0.5);
+    st.translate(Math.cos(a) * 0.23, 0.042, Math.sin(a) * 0.23);
     parts.push(st);
   }
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI + 0.35;
-    const log = new THREE.CylinderGeometry(0.026, 0.032, 0.34, 5);
-    log.rotateZ(Math.PI / 2 - 0.22);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TWO_PI + 0.35;
+    const log = new THREE.CylinderGeometry(0.022, 0.032, 0.36, 7);
+    log.rotateZ(Math.PI / 2 - 0.26);
     log.rotateY(a);
-    log.translate(Math.cos(a) * 0.03, 0.07, Math.sin(a) * 0.03);
+    log.translate(Math.cos(a) * 0.035, 0.076, Math.sin(a) * 0.035);
     parts.push(log);
   }
-  // 篝火旁旅人歇脚原木座
-  const seat = new THREE.CylinderGeometry(0.068, 0.074, 0.46, 6);
+  // 篝火旁旅人歇脚粗原木坐凳 + 两端支石
+  const seat = new THREE.CylinderGeometry(0.068, 0.076, 0.50, 8);
   seat.rotateZ(Math.PI / 2);
   seat.rotateY(0.45);
-  seat.translate(0.36, 0.065, 0.28);
+  seat.translate(0.38, 0.075, 0.29);
   parts.push(seat);
+  for (const sOff of [-0.16, 0.16]) {
+    const chock = makeTalusBoulderGeo(0.055);
+    chock.scale(1.1, 0.65, 1.0);
+    chock.translate(0.38 + Math.cos(0.45) * sOff, 0.03, 0.29 - Math.sin(0.45) * sOff);
+    parts.push(chock);
+  }
   return mergeStaticGeos(parts);
 }
 
 function makeCampfireFlameGeo() {
-  // 跃动多层绘本风格篝火火舌（主火芯 + 双偏心副火苗）
+  // 5 缕旋扭跃动曲线火舌（中心主焰 + 4 瓣偏心卷曲副焰）
   const parts = [];
-  const core = new THREE.ConeGeometry(0.105, 0.32, 5);
-  core.translate(0, 0.22, 0);
-  parts.push(core);
-  const f1 = new THREE.ConeGeometry(0.068, 0.22, 5);
-  f1.rotateZ(0.24);
-  f1.translate(-0.055, 0.17, 0.035);
-  parts.push(f1);
-  const f2 = new THREE.ConeGeometry(0.062, 0.20, 5);
-  f2.rotateZ(-0.22);
-  f2.rotateX(0.18);
-  f2.translate(0.05, 0.16, -0.03);
-  parts.push(f2);
+  parts.push(makeTaperedLimbGeo([
+    [0.0, 0.06, 0.0],
+    [0.02, 0.18, -0.01],
+    [-0.015, 0.29, 0.015],
+    [0.01, 0.39, 0.0],
+  ], 0.095, 0.008, 6, 1.5, true));
+  const tongues = [
+    [[-0.05, 0.06, 0.03], [-0.08, 0.16, 0.05], [-0.04, 0.27, 0.02]],
+    [[0.05, 0.06, -0.03], [0.08, 0.15, -0.05], [0.04, 0.25, -0.02]],
+    [[0.03, 0.06, 0.05], [0.05, 0.14, 0.07], [0.02, 0.22, 0.04]],
+    [[-0.04, 0.06, -0.04], [-0.06, 0.14, -0.06], [-0.02, 0.21, -0.03]],
+  ];
+  for (const pts of tongues) {
+    parts.push(makeTaperedLimbGeo(pts, 0.052, 0.006, 5, 1.5, true));
+  }
   return mergeStaticGeos(parts);
 }
 
@@ -1553,97 +1940,151 @@ function makeSeagullWingTipGeo() {
 }
 
 function makeWaystoneBodyGeo() {
-  // 疆域交界处风化苔藓石刻界碑（阶梯六棱底座 + 锥形四面雕纹石碑 + 颈环石线 + 伴生界石）
+  // 疆域交界处精雕八角阶梯石座 + 倒角符文碑身 + 线脚石檐 + 伴生解理界石
   const parts = [];
-  const plinth = new THREE.CylinderGeometry(0.22, 0.28, 0.16, 6);
-  plinth.translate(0, 0.06, 0);
-  parts.push(plinth);
-  const shaft = new THREE.CylinderGeometry(0.105, 0.17, 0.94, 4);
-  shaft.rotateY(Math.PI / 4);
-  shaft.translate(0, 0.56, 0);
-  parts.push(shaft);
-  const collar = new THREE.BoxGeometry(0.24, 0.075, 0.24);
-  collar.translate(0, 0.84, 0);
+  const plinth1 = new THREE.CylinderGeometry(0.24, 0.30, 0.11, 8);
+  plinth1.translate(0, 0.04, 0);
+  parts.push(applyTriplanarUVs(plinth1, 1.3));
+  const plinth2 = new THREE.CylinderGeometry(0.18, 0.23, 0.10, 8);
+  plinth2.translate(0, 0.14, 0);
+  parts.push(applyTriplanarUVs(plinth2, 1.3));
+  const shaft = new THREE.CylinderGeometry(0.105, 0.165, 0.88, 8, 2);
+  shaft.rotateY(Math.PI / 8);
+  shaft.translate(0, 0.58, 0);
+  computeSmoothNormals(shaft, 0.32);
+  parts.push(applyTriplanarUVs(shaft, 1.35));
+  // 四面外凸雕刻铭文石框线脚
+  const collarLow = makeBeveledBlockGeo(0.24, 0.055, 0.24, 0.012, 1.4);
+  collarLow.translate(0, 0.34, 0);
+  parts.push(collarLow);
+  const collar = makeBeveledBlockGeo(0.26, 0.078, 0.26, 0.014, 1.4);
+  collar.translate(0, 0.86, 0);
   parts.push(collar);
-  const sideRock = new THREE.DodecahedronGeometry(0.11, 0);
-  sideRock.scale(1.2, 0.72, 1.0);
-  sideRock.translate(0.24, 0.05, 0.14);
+  const sideRock = makeTalusBoulderGeo(0.12);
+  sideRock.scale(1.18, 0.68, 1.0);
+  sideRock.translate(0.25, 0.048, 0.14);
   parts.push(sideRock);
   return mergeStaticGeos(parts);
 }
 
 function makeWaystoneBrassCapGeo() {
-  // 界碑顶端皇家鎏金黄铜锥帽 + 菱晶宝顶 + 疆域铭牌铜饰框
+  // 界碑顶端皇家鎏金八角锥帽 + 卷草角饰 + 菱晶宝顶 + 疆域浮雕铜铭牌
   const parts = [];
-  const cap = new THREE.ConeGeometry(0.145, 0.16, 4);
-  cap.rotateY(Math.PI / 4);
-  cap.translate(0, 1.09, 0);
+  const cap = new THREE.ConeGeometry(0.155, 0.18, 8);
+  cap.rotateY(Math.PI / 8);
+  cap.translate(0, 1.10, 0);
   parts.push(cap);
-  const finial = new THREE.OctahedronGeometry(0.058, 0);
-  finial.translate(0, 1.22, 0);
+  const collarRing = new THREE.TorusGeometry(0.132, 0.016, 6, 12);
+  collarRing.rotateX(Math.PI / 2);
+  collarRing.translate(0, 1.01, 0);
+  parts.push(collarRing);
+  const finial = new THREE.OctahedronGeometry(0.060, 0);
+  finial.translate(0, 1.24, 0);
   parts.push(finial);
-  const plaque = new THREE.BoxGeometry(0.16, 0.22, 0.235);
+  const plaque = makeBeveledBlockGeo(0.165, 0.24, 0.245, 0.010, 1.5);
   plaque.translate(0, 0.62, 0);
   parts.push(plaque);
   return mergeStaticGeos(parts);
 }
 
-// ---------- Wave 12 荒野残垣石拱 / 火山裂隙玄武岩尖塔程序化雕塑几何辅助（零临时显存残留） ----------
+// ---------- Wave 12 + Wave 2 哥特风化古石残拱 / 六棱玄武岩尖塔程序化雕塑几何 ----------
 function makeRuinedArchStoneGeo() {
-  // 风化古石拱门 / 倾颓瞭望残柱（左右断柱 + 残缺拱门楣石 + 散落雕石块，底部埋深贴地）
+  // 真正哥特式风化破损古石拱门（阶梯倒角柱础 + 线脚壁柱残墩 + 柱头冠石 + 7 块交错哥特拱券 voussoirs + 倾倒圆柱残节与砌石碎砾）
   const parts = [];
-  // 左侧较高残柱与基座
-  const baseL = new THREE.BoxGeometry(0.36, 0.22, 0.36);
-  baseL.translate(-0.42, 0.04, 0);
-  parts.push(baseL);
-  const colL = new THREE.BoxGeometry(0.24, 1.18, 0.24);
-  colL.rotateZ(0.05);
-  colL.translate(-0.40, 0.68, 0);
+  // 1) 左侧较高哥特残柱（双层阶梯倒角 plinth + 凹槽壁柱身 + 柱头冠檐）
+  const baseL1 = makeBeveledBlockGeo(0.42, 0.15, 0.42, 0.018, 1.2);
+  baseL1.translate(-0.44, 0.02, 0);
+  parts.push(baseL1);
+  const baseL2 = makeBeveledBlockGeo(0.32, 0.12, 0.32, 0.016, 1.25);
+  baseL2.translate(-0.44, 0.14, 0);
+  parts.push(baseL2);
+  const colL = makeBeveledBlockGeo(0.24, 0.94, 0.24, 0.020, 1.3);
+  colL.rotateZ(0.04);
+  colL.translate(-0.42, 0.64, 0);
   parts.push(colL);
-  // 右侧较矮崩塌残柱
-  const baseR = new THREE.BoxGeometry(0.34, 0.20, 0.34);
-  baseR.translate(0.42, 0.03, 0.04);
-  parts.push(baseR);
-  const colR = new THREE.BoxGeometry(0.23, 0.84, 0.23);
-  colR.rotateZ(-0.08);
-  colR.translate(0.43, 0.50, 0.04);
+  // 左侧柱身外侧强化扶壁石肋
+  const pilL = makeBeveledBlockGeo(0.08, 0.86, 0.14, 0.012, 1.35);
+  pilL.rotateZ(0.04);
+  pilL.translate(-0.54, 0.60, 0);
+  parts.push(pilL);
+  const capL = makeBeveledBlockGeo(0.32, 0.10, 0.32, 0.016, 1.3);
+  capL.rotateZ(0.04);
+  capL.translate(-0.40, 1.12, 0);
+  parts.push(capL);
+
+  // 2) 右侧崩塌矮残柱（双层阶梯底座 + 断柱身 + 柱头残檐）
+  const baseR1 = makeBeveledBlockGeo(0.40, 0.14, 0.40, 0.018, 1.2);
+  baseR1.translate(0.44, 0.01, 0.04);
+  parts.push(baseR1);
+  const baseR2 = makeBeveledBlockGeo(0.30, 0.11, 0.30, 0.016, 1.25);
+  baseR2.translate(0.44, 0.12, 0.04);
+  parts.push(baseR2);
+  const colR = makeBeveledBlockGeo(0.23, 0.66, 0.23, 0.020, 1.3);
+  colR.rotateZ(-0.07);
+  colR.translate(0.45, 0.48, 0.04);
   parts.push(colR);
-  // 断裂斜跨的古石拱楣（半截残拱）
-  const lintel = new THREE.BoxGeometry(0.68, 0.18, 0.26);
-  lintel.rotateZ(-0.18);
-  lintel.translate(-0.14, 1.24, 0.0);
-  parts.push(lintel);
-  const archStub = new THREE.BoxGeometry(0.34, 0.16, 0.24);
-  archStub.rotateZ(0.34);
-  archStub.translate(0.32, 0.94, 0.04);
-  parts.push(archStub);
-  // 地面散落的崩塌石块
-  const fallen1 = new THREE.BoxGeometry(0.28, 0.14, 0.22);
-  fallen1.rotateY(0.55);
-  fallen1.translate(0.08, 0.07, 0.34);
-  parts.push(fallen1);
-  const fallen2 = new THREE.DodecahedronGeometry(0.13, 0);
-  fallen2.scale(1.25, 0.68, 1.0);
-  fallen2.translate(-0.24, 0.06, -0.32);
-  parts.push(fallen2);
+  const capR = makeBeveledBlockGeo(0.30, 0.095, 0.30, 0.016, 1.3);
+  capR.rotateZ(-0.07);
+  capR.translate(0.47, 0.82, 0.04);
+  parts.push(capR);
+
+  // 3) 7 块交错哥特弧形石拱券块（左侧 5 块悬挑越过拱顶呈浪漫残破剪影，右侧 2 块起拱断口）
+  const archR = 0.46;
+  const archCy = 1.06;
+  for (const [a, szW, szH] of [
+    [-1.42, 0.16, 0.22],
+    [-1.08, 0.17, 0.21],
+    [-0.72, 0.17, 0.22],
+    [-0.36, 0.18, 0.24],
+    [ 0.02, 0.16, 0.23],
+  ]) {
+    const v = makeBeveledBlockGeo(szW, szH, 0.26, 0.016, 1.35);
+    v.rotateZ(-a);
+    v.translate(Math.sin(a) * archR + 0.03, archCy + Math.cos(a) * archR, 0.0);
+    parts.push(v);
+  }
+  for (const [a, szW, szH] of [[1.38, 0.16, 0.20], [1.06, 0.15, 0.19]]) {
+    const v = makeBeveledBlockGeo(szW, szH, 0.25, 0.016, 1.35);
+    v.rotateZ(-a);
+    v.translate(Math.sin(a) * archR + 0.02, archCy - 0.18 + Math.cos(a) * archR, 0.04);
+    parts.push(v);
+  }
+
+  // 4) 门前散落的崩塌柱鼓、倒角断券石与解理砾石
+  const drum = new THREE.CylinderGeometry(0.115, 0.125, 0.26, 10);
+  drum.rotateZ(Math.PI / 2 - 0.15);
+  drum.rotateY(0.62);
+  drum.translate(0.06, 0.09, 0.36);
+  computeSmoothNormals(drum, 0.45);
+  parts.push(applyTriplanarUVs(drum, 1.4));
+  const fallenBlk = makeBeveledBlockGeo(0.24, 0.13, 0.19, 0.016, 1.35);
+  fallenBlk.rotateY(-0.48);
+  fallenBlk.rotateZ(0.12);
+  fallenBlk.translate(-0.22, 0.065, -0.32);
+  parts.push(fallenBlk);
+  const rubble = makeTalusBoulderGeo(0.13);
+  rubble.scale(1.22, 0.62, 0.96);
+  rubble.translate(0.26, 0.055, 0.24);
+  parts.push(rubble);
   return mergeStaticGeos(parts);
 }
 
 function makeRuinedArchMossGeo() {
-  // 攀附残拱顶冠与断柱肩部的风化苔藓 / 寒霜植衣
+  // 披覆于哥特断拱顶缘、残柱肩与倾倒柱鼓上的有机垂苔与常春藤团簇
   const parts = [];
-  const cap1 = new THREE.DodecahedronGeometry(0.15, 0);
-  cap1.scale(1.6, 0.45, 1.05);
-  cap1.translate(-0.34, 1.33, 0.0);
-  parts.push(cap1);
-  const cap2 = new THREE.DodecahedronGeometry(0.12, 0);
-  cap2.scale(1.3, 0.48, 1.0);
-  cap2.translate(0.38, 1.00, 0.04);
-  parts.push(cap2);
-  const cap3 = new THREE.DodecahedronGeometry(0.11, 0);
-  cap3.scale(1.4, 0.42, 1.1);
-  cap3.translate(0.08, 0.15, 0.34);
-  parts.push(cap3);
+  const clusters = [
+    { r: 0.145, sx: 1.55, sy: 0.50, sz: 1.08, x: -0.22, y: 1.50, z: 0.00, ph: 0.4 },
+    { r: 0.115, sx: 1.35, sy: 0.48, sz: 1.02, x:  0.02, y: 1.58, z: 0.02, ph: 1.8 },
+    { r: 0.125, sx: 1.32, sy: 0.52, sz: 1.04, x:  0.42, y: 1.04, z: 0.04, ph: 3.1 },
+    { r: 0.095, sx: 1.40, sy: 0.44, sz: 1.10, x:  0.06, y: 0.19, z: 0.36, ph: 4.6 },
+    { r: 0.088, sx: 1.25, sy: 0.46, sz: 0.96, x: -0.44, y: 0.22, z: 0.14, ph: 5.5 },
+  ];
+  for (const c of clusters) {
+    const g = _makeSculptedLeafPuff(c.r, c.ph);
+    g.scale(c.sx, c.sy, c.sz);
+    g.translate(c.x, c.y, c.z);
+    parts.push(g);
+  }
   return mergeStaticGeos(parts);
 }
 
@@ -1724,70 +2165,87 @@ function makeVolcanicSpireFissureGeo() {
   return mergeStaticGeos(parts);
 }
 
-// ---------- Wave 15 皇家驿道岔口雕纹里程踏石与路肩苔簇组合几何辅助（零临时显存残留） ----------
+// ---------- Wave 15 + Wave 2 皇家驿道岔口雕纹里程踏石 / 引道灯碑 / 码头货箱 / 防波礁 / 海蚀柱 / 路标 / 浮标雕塑几何 ----------
 function makeCrossroadsBoulderGeo() {
   const parts = [];
-  // 主雕纹里程短碑石 + 两块路肩踏脚卵石
-  const main = new THREE.CylinderGeometry(0.125, 0.175, 0.34, 6);
-  main.translate(0, 0.16, 0);
-  parts.push(main);
-  const cap = new THREE.DodecahedronGeometry(0.135, 0);
-  cap.scale(1.05, 0.48, 1.05);
-  cap.translate(0, 0.33, 0);
-  parts.push(cap);
-  const step1 = new THREE.DodecahedronGeometry(0.14, 0);
-  step1.scale(1.35, 0.45, 1.05);
-  step1.translate(0.24, 0.04, 0.12);
-  parts.push(step1);
-  const step2 = new THREE.DodecahedronGeometry(0.10, 0);
-  step2.scale(1.18, 0.48, 0.92);
-  step2.translate(-0.20, 0.035, -0.10);
-  parts.push(step2);
+  // 倒角圆顶里程石碑 + 3 块细分倒角路肩踏脚卵石
+  const plinth = new THREE.CylinderGeometry(0.17, 0.21, 0.08, 8);
+  plinth.translate(0, 0.04, 0);
+  parts.push(applyTriplanarUVs(plinth, 1.4));
+  const main = new THREE.CylinderGeometry(0.12, 0.16, 0.28, 8);
+  main.translate(0, 0.20, 0);
+  computeSmoothNormals(main, 0.42);
+  parts.push(applyTriplanarUVs(main, 1.4));
+  const dome = new THREE.SphereGeometry(0.122, 8, 5, 0, TWO_PI, 0, Math.PI * 0.55);
+  dome.translate(0, 0.33, 0);
+  computeSmoothNormals(dome, 0.72);
+  parts.push(applyTriplanarUVs(dome, 1.4));
+  for (const [bx, bz, r, sx, sy, rot] of [
+    [0.24, 0.12, 0.145, 1.32, 0.46, 0.4],
+    [-0.21, -0.10, 0.108, 1.18, 0.48, 1.9],
+    [0.10, -0.22, 0.088, 1.15, 0.44, 3.1],
+  ]) {
+    const step = makeTalusBoulderGeo(r);
+    step.scale(sx, sy, 1.02);
+    step.rotateY(rot);
+    step.translate(bx, 0.04, bz);
+    parts.push(step);
+  }
   return mergeStaticGeos(parts);
 }
 
 function makeCrossroadsMossGeo() {
   const parts = [];
-  const m1 = new THREE.DodecahedronGeometry(0.13, 0);
-  m1.scale(1.45, 0.42, 1.25);
-  m1.translate(0.10, 0.05, -0.14);
-  parts.push(m1);
-  const m2 = new THREE.DodecahedronGeometry(0.105, 0);
-  m2.scale(1.25, 0.36, 1.10);
-  m2.translate(-0.15, 0.05, 0.15);
-  parts.push(m2);
-  const crown = new THREE.DodecahedronGeometry(0.085, 0);
-  crown.scale(1.15, 0.32, 1.15);
-  crown.translate(0.03, 0.36, 0.02);
-  parts.push(crown);
+  for (const [x, y, z, r, sx, sy, ph] of [
+    [0.10, 0.055, -0.14, 0.125, 1.42, 0.42, 0.5],
+    [-0.15, 0.052, 0.15, 0.105, 1.25, 0.38, 2.0],
+    [0.02, 0.42, 0.01, 0.085, 1.12, 0.36, 3.7],
+  ]) {
+    const m = _makeSculptedLeafPuff(r, ph);
+    m.scale(sx, sy, 1.15);
+    m.translate(x, y, z);
+    parts.push(m);
+  }
   return mergeStaticGeos(parts);
 }
 
-// ---------- Wave 69 皇家驿道/城堡与石桥引道雕石里程灯碑组合几何（严格 minY = 0 贴地、低 DrawCall、零额外贴图） ----------
+// ---------- Wave 69 + Wave 2 皇家驿道/城堡与石桥引道雕石里程灯碑（严格 minY = 0 贴地、倒角石艺 + 凹弧尖帽） ----------
 function makeApproachMilestonePillarGeo() {
   const parts = [];
-  // 八角斜倒石 plinth 底座（底面精准落于 y = 0.000）
-  const plinth = new THREE.CylinderGeometry(0.19, 0.23, 0.14, 8);
-  plinth.translate(0, 0.07, 0);
-  parts.push(plinth);
-  // 渐收雕刻石碑身
-  const shaft = new THREE.CylinderGeometry(0.115, 0.155, 0.56, 8);
-  shaft.translate(0, 0.42, 0);
-  parts.push(shaft);
-  // 檐口承台
-  const cornice = new THREE.CylinderGeometry(0.165, 0.135, 0.08, 8);
-  cornice.translate(0, 0.74, 0);
-  parts.push(cornice);
-  // 四角锻铁灯笼柱框架
-  for (const [px, pz] of [[-0.082, -0.082], [0.082, -0.082], [-0.082, 0.082], [0.082, 0.082]]) {
-    const post = new THREE.BoxGeometry(0.022, 0.15, 0.022);
-    post.translate(px, 0.855, pz);
+  const plinth1 = new THREE.CylinderGeometry(0.21, 0.25, 0.09, 8);
+  plinth1.translate(0, 0.045, 0);
+  parts.push(applyTriplanarUVs(plinth1, 1.35));
+  const plinth2 = new THREE.CylinderGeometry(0.165, 0.20, 0.08, 8);
+  plinth2.translate(0, 0.13, 0);
+  parts.push(applyTriplanarUVs(plinth2, 1.35));
+  const shaft = new THREE.CylinderGeometry(0.115, 0.155, 0.54, 8);
+  shaft.translate(0, 0.43, 0);
+  computeSmoothNormals(shaft, 0.32);
+  parts.push(applyTriplanarUVs(shaft, 1.35));
+  // 雕刻盾形石纹浮雕与外挑叠涩石檐口
+  const boss = makeBeveledBlockGeo(0.15, 0.18, 0.18, 0.012, 1.45);
+  boss.translate(0, 0.48, 0.03);
+  parts.push(boss);
+  const cornice = new THREE.CylinderGeometry(0.18, 0.135, 0.09, 8);
+  cornice.translate(0, 0.745, 0);
+  parts.push(applyTriplanarUVs(cornice, 1.35));
+  for (const [px, pz] of [[-0.084, -0.084], [0.084, -0.084], [-0.084, 0.084], [0.084, 0.084]]) {
+    const post = makeBeveledBlockGeo(0.024, 0.155, 0.024, 0.004, 1.6);
+    post.translate(px, 0.858, pz);
     parts.push(post);
   }
-  // 尖顶石檐灯帽
-  const cap = new THREE.ConeGeometry(0.175, 0.14, 8);
-  cap.translate(0, 0.99, 0);
-  parts.push(cap);
+  // 优雅微凹尖顶石檐灯帽
+  const cap = new THREE.ConeGeometry(0.185, 0.16, 8, 3);
+  const cPos = cap.attributes.position;
+  for (let i = 0; i < cPos.count; i++) {
+    let x = cPos.getX(i), y = cPos.getY(i), z = cPos.getZ(i);
+    const ny = clamp((y + 0.08) / 0.16, 0, 1);
+    const curve = 1.0 - 0.14 * Math.sin(ny * Math.PI);
+    cPos.setXYZ(i, x * curve, y, z * curve);
+  }
+  cap.translate(0, 1.00, 0);
+  computeSmoothNormals(cap, 0.35);
+  parts.push(applyTriplanarUVs(cap, 1.35));
   const merged = mergeStaticGeos(parts);
   merged.computeBoundingBox();
   if (merged.boundingBox && Math.abs(merged.boundingBox.min.y) > 1e-6) {
@@ -1799,298 +2257,385 @@ function makeApproachMilestonePillarGeo() {
 
 function makeApproachMilestoneTrimGeo() {
   const parts = [];
-  const band = new THREE.CylinderGeometry(0.142, 0.148, 0.055, 8);
+  const band = new THREE.CylinderGeometry(0.146, 0.152, 0.055, 8);
   band.translate(0, 0.48, 0);
   parts.push(band);
-  const collar = new THREE.CylinderGeometry(0.158, 0.158, 0.032, 8);
-  collar.translate(0, 0.785, 0);
+  const collar = new THREE.TorusGeometry(0.145, 0.016, 6, 12);
+  collar.rotateX(Math.PI / 2);
+  collar.translate(0, 0.788, 0);
   parts.push(collar);
-  const finial = new THREE.OctahedronGeometry(0.038, 0);
-  finial.translate(0, 1.075, 0);
+  const finial = new THREE.OctahedronGeometry(0.042, 0);
+  finial.translate(0, 1.095, 0);
   parts.push(finial);
   return mergeStaticGeos(parts);
 }
 
 function makeApproachMilestoneLanternGeo() {
-  const glass = new THREE.OctahedronGeometry(0.084, 0);
-  glass.scale(0.92, 1.06, 0.92);
-  glass.translate(0, 0.855, 0);
+  const glass = new THREE.OctahedronGeometry(0.086, 0);
+  glass.scale(0.92, 1.08, 0.92);
+  glass.translate(0, 0.858, 0);
   return glass;
 }
 
-// ---------- Wave 18 码头干岸货箱酒桶群 & 海岸防波礁岩簇组合几何辅助（零临时显存残留） ----------
+// ---------- Wave 18 + Wave 2 码头干岸倒角货箱弧腰酒桶群 & 海岸多面解理防波礁岩簇 ----------
 function makePierApronCratesGeo() {
-  // 紧邻木栈道岸边干地的补给木箱、斜靠垫木与双橡木酒桶（local x=+0.56, z=-0.16 稳落干爽岸坡）
   const parts = [];
-  const skid = new THREE.BoxGeometry(0.56, 0.045, 0.44);
-  skid.translate(0.56, 0.02, -0.18);
+  const skid = makeBeveledBlockGeo(0.58, 0.048, 0.46, 0.008, 1.35);
+  skid.translate(0.56, 0.022, -0.18);
   parts.push(skid);
-  const c1 = new THREE.BoxGeometry(0.24, 0.22, 0.24);
+  const c1 = makeBeveledBlockGeo(0.24, 0.22, 0.24, 0.014, 1.45);
   c1.rotateY(0.18);
-  c1.translate(0.46, 0.14, -0.14);
+  c1.translate(0.46, 0.145, -0.14);
   parts.push(c1);
-  const c2 = new THREE.BoxGeometry(0.18, 0.16, 0.18);
+  const c2 = makeBeveledBlockGeo(0.18, 0.16, 0.18, 0.012, 1.5);
   c2.rotateY(-0.34);
-  c2.translate(0.50, 0.33, -0.16);
+  c2.translate(0.50, 0.335, -0.16);
   parts.push(c2);
-  const b1 = new THREE.CylinderGeometry(0.082, 0.092, 0.25, 8);
-  b1.translate(0.71, 0.16, -0.10);
+  const b1 = makeBilgedBarrelGeo(0.100, 0.080, 0.25, 10);
+  b1.translate(0.71, 0.165, -0.10);
   parts.push(b1);
-  const b2 = new THREE.CylinderGeometry(0.078, 0.086, 0.23, 8);
-  b2.translate(0.68, 0.15, -0.30);
+  const b2 = makeBilgedBarrelGeo(0.094, 0.076, 0.23, 10);
+  b2.translate(0.68, 0.155, -0.30);
   parts.push(b2);
   return mergeStaticGeos(parts);
 }
 
 function makePierApronBandsGeo() {
-  // 酒桶锻铁箍环与货箱铁角包边，强化港口手工器物细节
   const parts = [];
   for (const [bx, bz, y1, y2] of [[0.71, -0.10, 0.10, 0.22], [0.68, -0.30, 0.10, 0.20]]) {
     for (const by of [y1, y2]) {
-      const hoop = new THREE.CylinderGeometry(0.090, 0.092, 0.022, 8);
+      const hoop = new THREE.CylinderGeometry(0.096, 0.096, 0.022, 10);
       hoop.translate(bx, by, bz);
       parts.push(hoop);
     }
   }
-  const strap = new THREE.BoxGeometry(0.255, 0.032, 0.255);
+  const strap = makeBeveledBlockGeo(0.255, 0.032, 0.255, 0.004, 1.5);
   strap.rotateY(0.18);
-  strap.translate(0.46, 0.14, -0.14);
+  strap.translate(0.46, 0.145, -0.14);
   parts.push(strap);
   return mergeStaticGeos(parts);
 }
 
 function makeCoastalBreakwaterGeo() {
-  // 三块错落风化的海岸防波礁岩簇（底宽稳贴潮间岸线，切面峻朗）
+  // 5 块咬合叠置的细分多面解理防波花岗巨岩（取代 3 枚低模正十二面体，自带潮间浪蚀底台）
   const parts = [];
-  const r1 = new THREE.DodecahedronGeometry(0.32, 0);
-  r1.scale(1.38, 0.68, 1.12);
-  r1.rotateY(0.42);
-  r1.translate(0.0, 0.14, 0.0);
-  parts.push(r1);
-  const r2 = new THREE.DodecahedronGeometry(0.23, 0);
-  r2.scale(1.18, 0.82, 0.96);
-  r2.rotateY(-0.55);
-  r2.translate(0.34, 0.12, 0.16);
-  parts.push(r2);
-  const r3 = new THREE.DodecahedronGeometry(0.19, 0);
-  r3.scale(1.25, 0.56, 1.18);
-  r3.rotateY(1.10);
-  r3.translate(-0.28, 0.08, -0.14);
-  parts.push(r3);
+  const specs = [
+    { r: 0.33, sx: 1.38, sy: 0.68, sz: 1.12, rotY:  0.42, x:  0.00, y: 0.14, z:  0.00 },
+    { r: 0.24, sx: 1.18, sy: 0.84, sz: 0.96, rotY: -0.55, x:  0.34, y: 0.12, z:  0.16 },
+    { r: 0.21, sx: 1.25, sy: 0.58, sz: 1.18, rotY:  1.10, x: -0.28, y: 0.08, z: -0.14 },
+    { r: 0.17, sx: 1.20, sy: 0.62, sz: 0.95, rotY:  2.25, x:  0.14, y: 0.07, z: -0.26 },
+    { r: 0.16, sx: 1.30, sy: 0.52, sz: 1.08, rotY: -1.35, x: -0.22, y: 0.06, z:  0.24 },
+  ];
+  for (const sp of specs) {
+    const rock = makeTalusBoulderGeo(sp.r);
+    rock.scale(sp.sx, sp.sy, sp.sz);
+    rock.rotateY(sp.rotY);
+    rock.translate(sp.x, sp.y, sp.z);
+    parts.push(rock);
+  }
   return mergeStaticGeos(parts);
 }
 
-// ---------- Wave 20 远海群岛海蚀柱礁岛程序化雕塑几何辅助（零临时显存残留） ----------
+// ---------- Wave 20 + Wave 2 远海浪蚀内凹岩台 + 天然海蚀拱门礁岛雕塑几何 ----------
 function makeSeaStackRockGeo() {
-  // 巍峨峻峭的远海层叠风化海蚀礁岩群岛（宽阔水下礁盘 + 多层错角切削岩壁 + 侧翼断崖岩柱 + 潮间暗礁群）
+  // 真实浪蚀层理海蚀柱群岛（宽阔浪蚀潮间礁盘 + 显著浪蚀内凹海崖主柱 + 天然海蚀拱桥连接副峰 + 3 块解理暗礁）
   const parts = [];
-  const baseLedge = new THREE.DodecahedronGeometry(2.05, 1);
-  baseLedge.scale(1.24, 0.42, 0.96);
-  baseLedge.rotateY(0.35);
-  baseLedge.translate(0.0, 0.12, 0.0);
-  parts.push(baseLedge);
-  const subPlinth = new THREE.CylinderGeometry(1.75, 2.35, 0.85, 8);
-  subPlinth.scale(1.16, 1.0, 0.92);
-  subPlinth.translate(0.0, -0.35, 0.0);
-  parts.push(subPlinth);
-  // 主海蚀岩峰（三段错位棱面岩石叠起，呈现自然海蚀风化断层剪影）
-  const cragLow = new THREE.DodecahedronGeometry(1.38, 0);
-  cragLow.scale(1.06, 1.28, 0.88);
-  cragLow.rotateY(0.45);
-  cragLow.rotateZ(0.06);
-  cragLow.translate(-0.24, 1.42, -0.10);
-  parts.push(cragLow);
-  const cragMid = new THREE.DodecahedronGeometry(1.02, 0);
-  cragMid.scale(0.96, 1.38, 0.82);
-  cragMid.rotateY(1.25);
-  cragMid.rotateZ(-0.08);
-  cragMid.translate(-0.36, 2.86, -0.14);
-  parts.push(cragMid);
-  const cragPeak = new THREE.DodecahedronGeometry(0.68, 0);
-  cragPeak.scale(0.92, 1.25, 0.78);
-  cragPeak.rotateY(2.10);
-  cragPeak.translate(-0.28, 3.92, -0.12);
-  parts.push(cragPeak);
-  // 侧翼斜倚海蚀副峰（不对称双峰剪影）
-  const flankLow = new THREE.DodecahedronGeometry(0.92, 0);
-  flankLow.scale(0.92, 1.22, 0.85);
-  flankLow.rotateZ(-0.16);
-  flankLow.rotateY(0.82);
-  flankLow.translate(1.14, 1.05, 0.34);
-  parts.push(flankLow);
-  const flankTop = new THREE.DodecahedronGeometry(0.58, 0);
-  flankTop.scale(0.88, 1.15, 0.80);
-  flankTop.rotateZ(-0.12);
-  flankTop.translate(1.28, 2.02, 0.40);
-  parts.push(flankTop);
-  // 潮间散落暗礁块
-  const skerry1 = new THREE.DodecahedronGeometry(0.62, 0);
-  skerry1.scale(1.38, 0.52, 1.04);
-  skerry1.rotateY(0.6);
-  skerry1.translate(-1.55, 0.16, 0.88);
-  parts.push(skerry1);
-  const skerry2 = new THREE.DodecahedronGeometry(0.48, 0);
-  skerry2.scale(1.28, 0.58, 0.94);
-  skerry2.rotateY(1.8);
-  skerry2.translate(0.92, 0.18, -1.26);
-  parts.push(skerry2);
-  const skerry3 = new THREE.DodecahedronGeometry(0.40, 0);
-  skerry3.scale(1.18, 0.48, 1.12);
-  skerry3.translate(1.85, 0.10, 0.96);
-  parts.push(skerry3);
+  // 1) 浪蚀阶梯潮间礁盘（12 棱雕塑宽基，水下扎深 -0.82）
+  const base = new THREE.CylinderGeometry(1.92, 2.55, 0.95, 12, 3);
+  const bPos = base.attributes.position;
+  for (let i = 0; i < bPos.count; i++) {
+    let x = bPos.getX(i), y = bPos.getY(i), z = bPos.getZ(i);
+    const a = Math.atan2(z, x);
+    const s = 1.0 + 0.14 * Math.cos(a * 3 + 0.4) + 0.09 * Math.sin(a * 5 - 0.7);
+    bPos.setXYZ(i, x * s * 1.12, y - 0.22, z * s * 0.90);
+  }
+  computeSmoothNormals(base, 0.36);
+  parts.push(applyTriplanarUVs(base, 0.42));
+
+  // 2) 主海蚀柱岩塔（12×6 分层海岸岩壁，底部浪蚀内凹腰线 undercut notch + 上层外悬岩台 + 险峻峰脊）
+  const mainStack = new THREE.CylinderGeometry(0.68, 1.38, 4.35, 12, 6);
+  const mPos = mainStack.attributes.position;
+  for (let i = 0; i < mPos.count; i++) {
+    let x = mPos.getX(i), y = mPos.getY(i), z = mPos.getZ(i);
+    const ny = clamp((y + 2.175) / 4.35, 0, 1);
+    const r = Math.hypot(x, z);
+    if (r > 0.001) {
+      const a = Math.atan2(z, x);
+      // 经典海岸浪蚀内凹槽（ny=0.14..0.34 向内收束）+ 沉积岩层外挑台坎
+      const undercut = 1.0 - 0.24 * Math.exp(-Math.pow((ny - 0.22) / 0.11, 2.0));
+      const strata = 1.0 + 0.09 * Math.sin(ny * Math.PI * 7.0);
+      const ridge = 1.0 + 0.18 * Math.cos(a * 3 + 0.5) + 0.10 * Math.sin(a * 5 - 0.8);
+      x *= undercut * strata * ridge * 1.06;
+      z *= undercut * strata * ridge * 0.86;
+    }
+    x += ny * 0.24 - 0.34;
+    z -= ny * 0.10 + 0.10;
+    mPos.setXYZ(i, x, y + 2.26, z);
+  }
+  computeSmoothNormals(mainStack, 0.34);
+  parts.push(applyTriplanarUVs(mainStack, 0.45));
+
+  // 3) 侧翼海蚀副柱（8×4 分层断崖柱，与主峰之间留出清晰海蚀拱门空洞）
+  const flank = new THREE.CylinderGeometry(0.46, 0.82, 2.55, 8, 4);
+  const fPos = flank.attributes.position;
+  for (let i = 0; i < fPos.count; i++) {
+    let x = fPos.getX(i), y = fPos.getY(i), z = fPos.getZ(i);
+    const ny = clamp((y + 1.275) / 2.55, 0, 1);
+    const a = Math.atan2(z, x);
+    const undercut = 1.0 - 0.18 * Math.exp(-Math.pow((ny - 0.24) / 0.12, 2.0));
+    const s = undercut * (1 + 0.15 * Math.cos(a * 3 + 1.2)) * (1 + 0.07 * Math.sin(ny * Math.PI * 5.0));
+    fPos.setXYZ(i, x * s, y, z * s * 0.86);
+  }
+  flank.rotateZ(-0.10);
+  flank.translate(1.26, 1.30, 0.36);
+  computeSmoothNormals(flank, 0.34);
+  parts.push(applyTriplanarUVs(flank, 0.48));
+
+  // 4) 连接主柱与副柱的天然海蚀石拱桥（wave-carved natural sea-arch span）
+  const seaArch = makeTaperedLimbGeo([
+    [-0.18, 1.92, -0.02],
+    [ 0.48, 2.22,  0.14],
+    [ 1.18, 1.88,  0.32],
+  ], 0.42, 0.34, 7, 0.8, false);
+  seaArch.scale(1.0, 0.78, 0.92);
+  parts.push(applyTriplanarUVs(seaArch, 0.48));
+
+  // 5) 3 块多面解理潮间暗礁岩
+  for (const [rx, ry, rz, rad, sx, sy, rot] of [
+    [-1.62, 0.16,  0.88, 0.62, 1.35, 0.54, 0.6],
+    [ 0.94, 0.18, -1.26, 0.50, 1.26, 0.58, 1.8],
+    [ 1.90, 0.10,  0.96, 0.42, 1.20, 0.50, 2.9],
+  ]) {
+    const sk = makeTalusBoulderGeo(rad);
+    sk.scale(sx, sy, 0.98);
+    sk.rotateY(rot);
+    sk.translate(rx, ry, rz);
+    parts.push(sk);
+  }
   return mergeStaticGeos(parts);
 }
 
 function makeSeaStackCapGeo() {
-  // 海蚀柱岩肩迎风苍翠苔草冠与崖顶耐风双层小古松剪影
+  // 海蚀柱岩顶雕塑有机草苔帽 + 海蚀拱肩绿苔 + 崖顶迎风耐风双层雕塑小古松
   const parts = [];
-  const capMain = new THREE.DodecahedronGeometry(0.66, 0);
-  capMain.scale(1.14, 0.36, 0.96);
-  capMain.rotateY(0.5);
-  capMain.translate(-0.28, 4.46, -0.12);
+  const capMain = _makeSculptedLeafPuff(0.76, 0.4);
+  capMain.scale(1.12, 0.38, 0.92);
+  capMain.translate(-0.12, 4.44, -0.18);
   parts.push(capMain);
-  const capShoulder = new THREE.DodecahedronGeometry(0.48, 0);
-  capShoulder.scale(1.22, 0.32, 0.92);
-  capShoulder.translate(-0.72, 3.22, 0.12);
-  parts.push(capShoulder);
-  const capFlank = new THREE.DodecahedronGeometry(0.46, 0);
-  capFlank.scale(1.18, 0.34, 0.95);
-  capFlank.translate(1.28, 2.48, 0.40);
+  const capArch = _makeSculptedLeafPuff(0.46, 1.9);
+  capArch.scale(1.38, 0.30, 0.88);
+  capArch.translate(0.50, 2.48, 0.14);
+  parts.push(capArch);
+  const capFlank = _makeSculptedLeafPuff(0.52, 3.4);
+  capFlank.scale(1.16, 0.36, 0.94);
+  capFlank.translate(1.34, 2.58, 0.38);
   parts.push(capFlank);
-  // 崖顶双层微型海风松冠
-  const pine1 = new THREE.ConeGeometry(0.42, 0.62, 6);
-  pine1.rotateZ(0.10);
-  pine1.translate(-0.22, 4.86, -0.10);
+  // 崖顶双层扇贝形迎风海松冠（沿用 SculptedPineTier 雕塑工艺）
+  const pine1 = makeSculptedPineTierGeo(0.46, 0.66, 12);
+  pine1.rotateZ(0.11);
+  pine1.translate(-0.08, 4.88, -0.16);
   parts.push(pine1);
-  const pine2 = new THREE.ConeGeometry(0.28, 0.56, 6);
-  pine2.rotateZ(0.14);
-  pine2.translate(-0.18, 5.26, -0.08);
+  const pine2 = makeSculptedPineTierGeo(0.32, 0.58, 12);
+  pine2.rotateZ(0.15);
+  pine2.translate(-0.04, 5.28, -0.14);
   parts.push(pine2);
   return mergeStaticGeos(parts);
 }
 
-// ---------- Wave 21 皇家驿道岔口石座木质指路灯标程序化雕塑几何辅助（零临时显存残留） ----------
-function makeCrossroadSignpostStoneGeo() {
-  // 八角阶梯风化条石基座 + 铁质柱箍 + 顶端锻铁挑灯曲臂与尖檐灯帽
+// ---------- Wave 2 驿道锻铁牧羊钩路灯雕塑几何（八角倒角条石基座 + 锻铁柱与S卷涡挂钩灯笼架 + 六角琥珀灯芯） ----------
+function makeRoadLampPlinthGeo() {
+  // 两级八角倒角条石基座 + 承柱石环（y=0..0.38，贴合驿道路肩杜绝细木棍插土感）
   const parts = [];
-  const base1 = new THREE.CylinderGeometry(0.22, 0.27, 0.14, 8);
+  const base1 = new THREE.CylinderGeometry(0.165, 0.205, 0.13, 8);
+  base1.translate(0, 0.06, 0);
+  parts.push(applyTriplanarUVs(base1, 1.45));
+  const base2 = new THREE.CylinderGeometry(0.105, 0.150, 0.18, 8);
+  base2.translate(0, 0.21, 0);
+  parts.push(applyTriplanarUVs(base2, 1.45));
+  const capRing = new THREE.CylinderGeometry(0.120, 0.112, 0.06, 8);
+  capRing.translate(0, 0.33, 0);
+  parts.push(applyTriplanarUVs(capRing, 1.45));
+  return mergeStaticGeos(parts);
+}
+
+function makeRoadLampIronGeo() {
+  // 锻铁八棱灯柱 + 装饰锻环 + 优雅弯曲牧羊钩悬臂 + S形铁艺斜撑 + 四肋中世纪六角灯笼笼架与翘檐尖帽
+  const parts = [];
+  // 主铁柱（插于石座顶 y=0.35 起至 y=1.18）
+  const shaft = new THREE.CylinderGeometry(0.030, 0.044, 0.84, 8);
+  shaft.translate(0, 0.76, 0);
+  parts.push(shaft);
+  for (const [cy, cr] of [[0.40, 0.058], [0.94, 0.048]]) {
+    const collar = new THREE.CylinderGeometry(cr, cr * 1.06, 0.045, 8);
+    collar.translate(0, cy, 0);
+    parts.push(collar);
+  }
+  // 牧羊钩鹅颈弯臂（沿 +X 向驿道中心优雅探出悬吊）
+  const hook = makeTaperedLimbGeo([
+    [0.00, 1.15, 0],
+    [0.02, 1.29, 0],
+    [0.10, 1.37, 0],
+    [0.20, 1.35, 0],
+    [0.25, 1.26, 0],
+  ], 0.028, 0.017, 6, 1.6, false);
+  parts.push(hook);
+  // S 形锻铁卷涡斜撑
+  const scroll = makeTaperedLimbGeo([
+    [0.025, 0.94, 0],
+    [0.095, 1.04, 0],
+    [0.115, 1.17, 0],
+    [0.180, 1.27, 0],
+  ], 0.016, 0.012, 5, 1.6, false);
+  parts.push(scroll);
+  // 悬吊灯笼组件（中心位于 x=0.25, y=1.02）
+  const lx = 0.25;
+  const roof = new THREE.ConeGeometry(0.145, 0.135, 6);
+  roof.translate(lx, 1.185, 0);
+  parts.push(roof);
+  const finial = new THREE.OctahedronGeometry(0.028, 0);
+  finial.translate(lx, 1.265, 0);
+  parts.push(finial);
+  const eave = new THREE.CylinderGeometry(0.125, 0.135, 0.022, 6);
+  eave.translate(lx, 1.115, 0);
+  parts.push(eave);
+  const tray = new THREE.CylinderGeometry(0.088, 0.062, 0.036, 6);
+  tray.translate(lx, 0.915, 0);
+  parts.push(tray);
+  const dropPin = new THREE.ConeGeometry(0.032, 0.055, 6);
+  dropPin.rotateX(Math.PI);
+  dropPin.translate(lx, 0.875, 0);
+  parts.push(dropPin);
+  // 4 根纤细中世纪灯笼铁肋
+  for (let r = 0; r < 4; r++) {
+    const ra = r * Math.PI * 0.5 + Math.PI * 0.25;
+    const rib = new THREE.CylinderGeometry(0.010, 0.008, 0.195, 4);
+    rib.translate(lx + Math.cos(ra) * 0.082, 1.015, Math.sin(ra) * 0.082);
+    parts.push(rib);
+  }
+  return mergeStaticGeos(parts);
+}
+
+function makeRoadLampGlassGeo() {
+  // 六角收腰琥珀玻璃灯罩芯（稳稳嵌套于牧羊钩悬吊铁肋灯笼内，x=0.25, y=1.015）
+  const glass = new THREE.CylinderGeometry(0.072, 0.054, 0.172, 6);
+  glass.translate(0.25, 1.015, 0);
+  return glass;
+}
+
+// ---------- Wave 21 + Wave 2 皇家驿道岔口倒角石座木质指路灯标雕塑几何 ----------
+function makeCrossroadSignpostStoneGeo() {
+  // 八角双层倒角条石座 + 锻铁柱靴 + 曲线卷涡锻铁挑灯臂与八角灯檐
+  const parts = [];
+  const base1 = new THREE.CylinderGeometry(0.23, 0.28, 0.13, 8);
   base1.translate(0, 0.05, 0);
-  parts.push(base1);
-  const base2 = new THREE.CylinderGeometry(0.15, 0.20, 0.14, 8);
-  base2.translate(0, 0.18, 0);
-  parts.push(base2);
-  const collar = new THREE.CylinderGeometry(0.085, 0.095, 0.08, 6);
-  collar.translate(0, 0.28, 0);
-  parts.push(collar);
-  // 顶部锻铁挑灯横臂与斜撑
-  const arm = new THREE.BoxGeometry(0.32, 0.036, 0.036);
-  arm.translate(0.14, 1.32, 0);
+  parts.push(applyTriplanarUVs(base1, 1.35));
+  const base2 = new THREE.CylinderGeometry(0.155, 0.21, 0.13, 8);
+  base2.translate(0, 0.175, 0);
+  parts.push(applyTriplanarUVs(base2, 1.35));
+  const collar = new THREE.CylinderGeometry(0.088, 0.102, 0.085, 8);
+  collar.translate(0, 0.275, 0);
+  parts.push(applyTriplanarUVs(collar, 1.4));
+  const arm = makeBeveledBlockGeo(0.34, 0.038, 0.038, 0.006, 1.5);
+  arm.translate(0.15, 1.32, 0);
   parts.push(arm);
-  const brace = new THREE.BoxGeometry(0.20, 0.028, 0.028);
-  brace.rotateZ(0.68);
-  brace.translate(0.09, 1.24, 0);
-  parts.push(brace);
-  // 提灯尖顶铸铁檐帽与底座
-  const cap = new THREE.ConeGeometry(0.11, 0.11, 4);
-  cap.rotateY(Math.PI / 4);
-  cap.translate(0.27, 1.24, 0);
+  // 锻铁卷曲斜撑托架
+  const scroll = makeTaperedLimbGeo([
+    [0.03, 1.16, 0],
+    [0.10, 1.24, 0],
+    [0.21, 1.31, 0],
+  ], 0.017, 0.013, 5, 2.0, false);
+  parts.push(scroll);
+  const cap = new THREE.ConeGeometry(0.118, 0.12, 8);
+  cap.translate(0.27, 1.245, 0);
   parts.push(cap);
-  const tray = new THREE.CylinderGeometry(0.08, 0.06, 0.04, 4);
-  tray.rotateY(Math.PI / 4);
+  const tray = new THREE.CylinderGeometry(0.082, 0.060, 0.042, 8);
   tray.translate(0.27, 1.02, 0);
   parts.push(tray);
   return mergeStaticGeos(parts);
 }
 
 function makeCrossroadSignpostWoodGeo() {
-  // 倒角橡木路标立柱 + 双错向尖头木质指路牌（极具中世纪奇幻驿道辨识度）
+  // 8 棱倒角榫接橡木主柱 + 雕花柱顶 + 双错向真实倒角箭尾指路木牌（告别简陋圆锥拼贴）
   const parts = [];
-  const post = new THREE.CylinderGeometry(0.052, 0.068, 1.24, 6);
+  const post = new THREE.CylinderGeometry(0.052, 0.070, 1.24, 8);
+  scaleGeoUVs(post, 1.6, 2.2);
   post.translate(0, 0.84, 0);
   parts.push(post);
-  const finial = new THREE.ConeGeometry(0.068, 0.14, 6);
-  finial.translate(0, 1.52, 0);
+  const collarRing = new THREE.CylinderGeometry(0.068, 0.068, 0.042, 8);
+  collarRing.translate(0, 1.44, 0);
+  parts.push(collarRing);
+  const finial = new THREE.ConeGeometry(0.066, 0.14, 8);
+  finial.translate(0, 1.53, 0);
   parts.push(finial);
-  // 上层指路木牌（指向 -X / +Z 斜向）
-  const b1 = new THREE.BoxGeometry(0.42, 0.11, 0.034);
-  b1.translate(-0.18, 1.12, 0.03);
-  b1.rotateY(0.22);
-  parts.push(b1);
-  const tip1 = new THREE.ConeGeometry(0.065, 0.12, 4);
-  tip1.rotateZ(Math.PI / 2);
-  tip1.translate(-0.43, 1.12, 0.03);
-  tip1.rotateY(0.22);
-  parts.push(tip1);
-  // 下层错向指路木牌（指向 +Z）
-  const b2 = new THREE.BoxGeometry(0.38, 0.105, 0.034);
-  b2.rotateY(Math.PI / 2 + 0.25);
-  b2.translate(-0.04, 0.94, 0.17);
-  parts.push(b2);
-  const tip2 = new THREE.ConeGeometry(0.062, 0.11, 4);
-  tip2.rotateX(Math.PI / 2);
-  tip2.rotateY(0.25);
-  tip2.translate(-0.09, 0.94, 0.39);
-  parts.push(tip2);
+  // 上层倒角箭尾木牌（指向 -X / +Z）
+  const b1 = makeSignArrowGeo();
+  b1.scale(1.12, 1.42, 1.15);
+  b1.rotateY(Math.PI + 0.22);
+  b1.translate(-0.22, 1.12, 0.04);
+  parts.push(applyTriplanarUVs(b1, 1.8));
+  // 下层错向倒角箭尾木牌（指向 +Z）
+  const b2 = makeSignArrowGeo();
+  b2.scale(1.04, 1.36, 1.12);
+  b2.rotateY(-Math.PI / 2 + 0.25);
+  b2.translate(-0.04, 0.94, 0.20);
+  parts.push(applyTriplanarUVs(b2, 1.8));
   return mergeStaticGeos(parts);
 }
 
 function makeCrossroadSignpostLanternGeo() {
-  // 悬挂于锻铁挑臂下的暖琥珀多面玻璃提灯灯芯
-  const lantern = new THREE.CylinderGeometry(0.068, 0.056, 0.17, 4);
-  lantern.rotateY(Math.PI / 4);
-  lantern.translate(0.27, 1.12, 0);
+  const lantern = new THREE.CylinderGeometry(0.070, 0.058, 0.175, 6);
+  lantern.translate(0.27, 1.125, 0);
   return lantern;
 }
 
-// ---------- Wave 22 港湾航道浮标与黄昏/夜航琥珀航灯程序化雕塑几何辅助（零临时显存残留） ----------
+// ---------- Wave 22 + Wave 2 港湾弧腰木桶黄铜航灯浮标雕塑几何 ----------
 function makeChannelBuoyWoodGeo() {
-  // 风化木桶浮体（底部延至水下 -0.22 防晃动浮空）+ 顶盖 + 双木制航灯支架柱
+  // 12 棱弧腰箍桶浮体（底部延至水下 -0.22 防晃动露底）+ 倒角顶甲板 + 4 根斜交木笼灯架柱
   const parts = [];
-  const lower = new THREE.CylinderGeometry(0.32, 0.24, 0.30, 8);
-  lower.translate(0, -0.06, 0);
-  parts.push(lower);
-  const upper = new THREE.CylinderGeometry(0.28, 0.32, 0.28, 8);
-  upper.translate(0, 0.22, 0);
-  parts.push(upper);
-  const deck = new THREE.CylinderGeometry(0.24, 0.28, 0.06, 8);
-  deck.translate(0, 0.38, 0);
-  parts.push(deck);
-  const post1 = new THREE.CylinderGeometry(0.028, 0.036, 0.44, 5);
-  post1.rotateZ(-0.14);
-  post1.translate(-0.12, 0.60, 0);
-  parts.push(post1);
-  const post2 = new THREE.CylinderGeometry(0.028, 0.036, 0.44, 5);
-  post2.rotateZ(0.14);
-  post2.translate(0.12, 0.60, 0);
-  parts.push(post2);
+  const barrel = makeBilgedBarrelGeo(0.345, 0.255, 0.62, 12);
+  barrel.translate(0, 0.08, 0);
+  parts.push(barrel);
+  const deck = new THREE.CylinderGeometry(0.245, 0.285, 0.068, 12);
+  deck.translate(0, 0.39, 0);
+  parts.push(applyTriplanarUVs(deck, 1.5));
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * TWO_PI + Math.PI / 4;
+    const strut = makeTaperedLimbGeo([
+      [Math.cos(a) * 0.18, 0.40, Math.sin(a) * 0.18],
+      [Math.cos(a) * 0.11, 0.80, Math.sin(a) * 0.11],
+    ], 0.028, 0.020, 5, 2.0, false);
+    parts.push(strut);
+  }
   return mergeStaticGeos(parts);
 }
 
 function makeChannelBuoyBrassGeo() {
-  // 黄铜双木桶铁箍 + 航灯底盘 + 锥形黄铜防雨顶帽与尖顶饰
+  // 3 道重型锻铜桶箍 + 雕花灯盘护圈 + 凹弧八角黄铜防雨顶帽与尖顶饰
   const parts = [];
-  const hoop1 = new THREE.CylinderGeometry(0.335, 0.335, 0.045, 8);
-  hoop1.translate(0, 0.09, 0);
-  parts.push(hoop1);
-  const hoop2 = new THREE.CylinderGeometry(0.302, 0.302, 0.042, 8);
-  hoop2.translate(0, 0.28, 0);
-  parts.push(hoop2);
-  const basePlate = new THREE.CylinderGeometry(0.14, 0.16, 0.045, 6);
+  for (const [ry, rad] of [[-0.08, 0.305], [0.10, 0.352], [0.28, 0.312]]) {
+    const hoop = new THREE.CylinderGeometry(rad, rad, 0.042, 12);
+    hoop.translate(0, ry, 0);
+    parts.push(hoop);
+  }
+  const basePlate = new THREE.CylinderGeometry(0.145, 0.168, 0.048, 8);
   basePlate.translate(0, 0.80, 0);
   parts.push(basePlate);
-  const roof = new THREE.ConeGeometry(0.165, 0.16, 6);
-  roof.translate(0, 1.07, 0);
+  const gallery = new THREE.TorusGeometry(0.132, 0.015, 6, 12);
+  gallery.rotateX(Math.PI / 2);
+  gallery.translate(0, 0.84, 0);
+  parts.push(gallery);
+  const roof = new THREE.ConeGeometry(0.175, 0.17, 8, 2);
+  roof.translate(0, 1.075, 0);
   parts.push(roof);
-  const finial = new THREE.OctahedronGeometry(0.042, 0);
-  finial.translate(0, 1.18, 0);
+  const finial = new THREE.OctahedronGeometry(0.044, 0);
+  finial.translate(0, 1.19, 0);
   parts.push(finial);
   return mergeStaticGeos(parts);
 }
 
 function makeChannelBuoyLanternGeo() {
-  // 浮标灯笼核心多面暖琥珀玻璃航灯
-  const core = new THREE.CylinderGeometry(0.088, 0.088, 0.18, 6);
-  core.translate(0, 0.91, 0);
+  const core = new THREE.CylinderGeometry(0.090, 0.090, 0.185, 8);
+  core.translate(0, 0.915, 0);
   return core;
 }
 
@@ -3987,7 +4532,10 @@ export class WorldMap {
         fogFade: 0,
       });
     }
-    // 草簇（实例化小锥体）
+    // 6 叶弯曲拱形草甸草簇（彻底取代绿色小圆锥；火山焦土切换焦褐枯草，高地切换青灰石楠）
+    const biome = this.scenario?.biome || 'classic';
+    const isAshen = biome === 'ashen';
+    const isHighland = biome === 'highland';
     const grassSpots = [];
     const flowerSpots = [];
     for (let x = 0; x < MW; x++) for (let y = 0; y < MH; y++) {
@@ -3997,9 +4545,10 @@ export class WorldMap {
       }
     }
     const dummy = new THREE.Object3D();
-    const tuftMat = this._applyFoliageWindSway(new THREE.MeshLambertMaterial({ color: 0x7cd466 }), 0.028, 0.35);
+    const tuftBaseHex = isAshen ? 0xa4927a : isHighland ? 0x8cc894 : 0x9ae27c;
+    const tuftMat = this._applyFoliageWindSway(new THREE.MeshLambertMaterial({ color: tuftBaseHex, side: THREE.DoubleSide }), 0.028, 0.35);
     const tuft = new THREE.InstancedMesh(
-      new THREE.ConeGeometry(0.075, 0.20, 4),
+      makeMeadowGrassTuftGeo(),
       tuftMat, grassSpots.length * 2);
     let i = 0;
     const tuftColor = new THREE.Color();
@@ -4012,25 +4561,33 @@ export class WorldMap {
         dummy.rotation.set(rand(-0.15, 0.15), rand(0, Math.PI * 2), rand(-0.15, 0.15));
         dummy.updateMatrix();
         tuft.setMatrixAt(i, dummy.matrix);
-        tuft.setColorAt(i, tuftColor.setHSL(0.28 + Math.random() * 0.06, 0.48, 0.40 + Math.random() * 0.14));
+        const rH = Math.random(), rL = Math.random();
+        if (isAshen) tuftColor.setHSL(0.075 + rH * 0.045, 0.22, 0.36 + rL * 0.12);
+        else if (isHighland) tuftColor.setHSL(0.30 + rH * 0.06, 0.34, 0.40 + rL * 0.14);
+        else tuftColor.setHSL(0.28 + rH * 0.06, 0.48, 0.42 + rL * 0.14);
+        tuft.setColorAt(i, tuftColor);
         tuftTileOf[i * 2] = x; tuftTileOf[i * 2 + 1] = y;
         i++;
       }
     }
     tuft.instanceColor.needsUpdate = true;
     this.scene.add(tuft);
-    // 注册进迷雾隐藏机制——否则未探索黑区上会露出绿色小锥体（远看像小树）
+    // 注册进迷雾隐藏机制——否则未探索黑区上会露出草簇
     this._veg = this._veg || [];
     this._veg.push({ meshes: [tuft], tileOf: tuftTileOf, base: [tuft.instanceMatrix.array.slice()] });
-    // 野花（柔和暖奶油与淡彩，避免黄昏/夜间触发泛光变白点）
-    const flowerMat = this._applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.16 }), 0.032, 0.85);
+    // 3 枝五瓣星花簇（柔和暖奶油与淡彩，取代单球砾石，焦土改用熔岩琥珀旱花避免粉花违和）
+    const flowerMat = this._applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90, metalness: 0.0, envMapIntensity: 0.16, side: THREE.DoubleSide }), 0.032, 0.85);
     const flower = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(0.068, 6, 5),
+      makeWildflowerClusterGeo(),
       flowerMat, flowerSpots.length);
     this._flowerMats = this._flowerMats || [];
     this._flowerMats.push(flowerMat);
     const fColor = new THREE.Color();
-    const palette = [0xd8c8ce, 0xd8be74, 0xb394cf, 0xd4968c, 0xd6d0bc];
+    const palette = isAshen
+      ? [0xd68c5c, 0xc8a46e, 0xb8765e, 0xd8a87c, 0xc29874]
+      : isHighland
+        ? [0xd4dae4, 0xd8cc8c, 0xb6a8d4, 0xc6d4e0, 0xd8d6c8]
+        : [0xd8c8ce, 0xd8be74, 0xb394cf, 0xd4968c, 0xd6d0bc];
     flowerSpots.forEach(([x, y], idx) => {
       const w = this.tileWorld(x, y);
       dummy.position.set(w.x + rand(-0.8, 0.8), w.y + 0.12, w.z + rand(-0.8, 0.8));
@@ -4219,12 +4776,21 @@ export class WorldMap {
     }
     if (lanternSpots.length) {
       const nL = lanternSpots.length;
-      const post = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.04, 0.055, 0.9, 6), new THREE.MeshStandardMaterial({ color: 0x5c4a32, roughness: 0.86, metalness: 0.05, envMapIntensity: 0.35 }), nL);
-      const hood = new THREE.InstancedMesh(new THREE.ConeGeometry(0.145, 0.12, 6), new THREE.MeshStandardMaterial({ color: 0x3b3532, roughness: 0.72, metalness: 0.25, envMapIntensity: 0.35 }), nL);
+      const plinthTex = makeEnvAshlarTextures(isAshen ? 'obsidian' : 'castle');
+      const post = new THREE.InstancedMesh(
+        makeRoadLampPlinthGeo(),
+        new THREE.MeshStandardMaterial({ color: isAshen ? 0x90888e : 0xd2ccc0, map: plinthTex.map, bumpMap: plinthTex.bumpMap, bumpScale: 0.028, roughness: 0.88, metalness: 0.04, envMapIntensity: 0.34 }),
+        nL
+      );
+      const hood = new THREE.InstancedMesh(
+        makeRoadLampIronGeo(),
+        new THREE.MeshStandardMaterial({ color: 0x48444a, roughness: 0.48, metalness: 0.58, envMapIntensity: 0.55 }),
+        nL
+      );
       const lampMat = new THREE.MeshStandardMaterial({ color: 0xffe484, emissive: 0xffaa22, emissiveIntensity: 0.75, roughness: 0.3, metalness: 0.1, envMapIntensity: 0.4 });
       this.lampMats.push(lampMat);
       this._roadLampMat = lampMat;
-      const lamp = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.115), lampMat, nL);
+      const lamp = new THREE.InstancedMesh(makeRoadLampGlassGeo(), lampMat, nL);
       // 1) Wave 33：地面暖琥珀有机烛火摇曳光晕池（逐盏独立相位 ±8.5% 呼吸亮度 + ±4.5% 暖晕微颤，零额外贴图，贴合路面 + _veg 迷雾零透漏）
       const poolGeo = new THREE.PlaneGeometry(2.85, 2.85);
       poolGeo.rotateX(-Math.PI / 2);
@@ -4362,21 +4928,24 @@ export class WorldMap {
       this._roadLampHaloMesh = lampHalo;
 
       const lTileOf = new Int32Array(nL * 2);
+      const lampYaw = Math.atan2(0.55, -0.62); // 牧羊钩向驿道路心优雅悬挑
+      const lampOffX = Math.cos(lampYaw) * 0.25;
+      const lampOffZ = -Math.sin(lampYaw) * 0.25;
       lanternSpots.forEach(([x, y], idx) => {
         const w = this.tileWorld(x, y);
         const ox = w.x + 0.62, oz = w.z + 0.55;
-        dummy.rotation.set(0, 0, 0);
         dummy.scale.setScalar(1);
-        dummy.position.set(ox, w.y + 0.45, oz);
+        dummy.rotation.set(0, lampYaw, 0);
+        dummy.position.set(ox, w.y, oz);
         dummy.updateMatrix();
         post.setMatrixAt(idx, dummy.matrix);
-        dummy.position.set(ox, w.y + 0.96, oz);
-        dummy.updateMatrix();
-        lamp.setMatrixAt(idx, dummy.matrix);
-        lampHalo.setMatrixAt(idx, dummy.matrix);
-        dummy.position.set(ox, w.y + 1.10, oz);
-        dummy.updateMatrix();
         hood.setMatrixAt(idx, dummy.matrix);
+        lamp.setMatrixAt(idx, dummy.matrix);
+        // 镜头朝向灯笼空气柔光晕精确对齐悬挑灯芯中心
+        dummy.rotation.set(0, 0, 0);
+        dummy.position.set(ox + lampOffX, w.y + 1.015, oz + lampOffZ);
+        dummy.updateMatrix();
+        lampHalo.setMatrixAt(idx, dummy.matrix);
         // 地面光晕池略向路心微偏，轻抚石砌驿道路面
         dummy.position.set(w.x + 0.34, w.y + 0.06, w.z + 0.30);
         dummy.updateMatrix();
@@ -7550,9 +8119,9 @@ export class WorldMap {
       }
       if (flowerSpots.length) {
         const nF = flowerSpots.length;
-        const flMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.16 });
+        const flMat = applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90, metalness: 0.0, envMapIntensity: 0.16, side: THREE.DoubleSide }), 0.030, 0.50);
         const flMesh = new THREE.InstancedMesh(
-          new THREE.DodecahedronGeometry(0.095, 0),
+          makeWildflowerClusterGeo(),
           flMat,
           nF
         );
@@ -7677,9 +8246,13 @@ export class WorldMap {
     }
     if (milestoneSpots.length) {
       const nM = milestoneSpots.length;
-      const stoneMat = new THREE.MeshStandardMaterial({ color: 0xc2b8a3, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.32 });
-      const mBody = new THREE.InstancedMesh(new THREE.BoxGeometry(0.18, 0.42, 0.14), stoneMat, nM);
-      const mCap = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, 0.07, 0.18), stoneMat, nM);
+      const msStoneTex = makeEnvAshlarTextures('ruin');
+      const stoneMat = new THREE.MeshStandardMaterial({
+        color: 0xd8cebc, map: msStoneTex.map, bumpMap: msStoneTex.bumpMap, bumpScale: 0.042,
+        roughness: 0.88, metalness: 0.02, envMapIntensity: 0.32,
+      });
+      const mBody = new THREE.InstancedMesh(makeBeveledBlockGeo(0.19, 0.42, 0.15, 0.018, 1.5), stoneMat, nM);
+      const mCap = new THREE.InstancedMesh(makeBeveledBlockGeo(0.24, 0.075, 0.20, 0.014, 1.5), stoneMat, nM);
       mBody.castShadow = true;
       const mTileOf = new Int32Array(nM * 2);
       milestoneSpots.forEach(([x, y], idx) => {
@@ -7745,8 +8318,8 @@ export class WorldMap {
     if (reedSpots.length) {
       const nRe = reedSpots.length;
       const reedMesh = new THREE.InstancedMesh(
-        new THREE.ConeGeometry(0.055, 0.44, 4),
-        applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.02, envMapIntensity: 0.30 }), 0.052, 0.60), nRe
+        makeCoastalReedTuftGeo(),
+        applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.02, envMapIntensity: 0.30, side: THREE.DoubleSide }), 0.052, 0.60), nRe
       );
       const rc = new THREE.Color();
       const rTileOf = new Int32Array(nRe * 2);
@@ -7812,13 +8385,17 @@ export class WorldMap {
     }
     if (paverItems.length) {
       const nPv = paverItems.length;
-      const paverMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.30 });
+      const paverTex = makeEnvAshlarTextures('ruin');
+      const paverMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff, map: paverTex.map, bumpMap: paverTex.bumpMap, bumpScale: 0.036,
+        roughness: 0.89, metalness: 0.02, envMapIntensity: 0.30,
+      });
       const paverMesh = new THREE.InstancedMesh(makeCobblestoneGeo(), paverMat, nPv);
       paverMesh.receiveShadow = true;
       const pc = new THREE.Color();
       const pvTileOf = new Int32Array(nPv * 2);
-      const emeraldCobble = [0xbca98b, 0xa89b82, 0x879072, 0xc9b796, 0x978e7a];
-      const ashenCobble   = [0x6e5f53, 0x574c45, 0x7b6656, 0x4b4240];
+      const emeraldCobble = [0xd4c3a4, 0xc4b79c, 0xa2ac8c, 0xe0d0ae, 0xb5ac96];
+      const ashenCobble   = [0x928276, 0x7b6f66, 0x9c8676, 0x6f6460];
       paverItems.forEach(([x, y, pi, tot], idx) => {
         const w = this.tileWorld(x, y);
         const ang = (pi / tot) * Math.PI * 2 + rand(-0.45, 0.45);
@@ -7843,10 +8420,20 @@ export class WorldMap {
     }
     if (signpostSpots.length) {
       const nSp = signpostSpots.length;
-      const postMat   = new THREE.MeshStandardMaterial({ color: 0x5a3d22, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.32 });
-      const boardMat1 = new THREE.MeshStandardMaterial({ color: 0x9b7444, roughness: 0.86, metalness: 0.02, envMapIntensity: 0.34 });
-      const boardMat2 = new THREE.MeshStandardMaterial({ color: 0x886238, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.34 });
-      const spPost   = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.036, 0.052, 0.94, 6), postMat, nSp);
+      const oakWoodTex = makeEnvTimberTextures('oak');
+      const postMat   = new THREE.MeshStandardMaterial({
+        color: 0x9e7a56, map: oakWoodTex.map, bumpMap: oakWoodTex.bumpMap, bumpScale: 0.040,
+        roughness: 0.89, metalness: 0.02, envMapIntensity: 0.32,
+      });
+      const boardMat1 = new THREE.MeshStandardMaterial({
+        color: 0xd0a876, map: oakWoodTex.map, bumpMap: oakWoodTex.bumpMap, bumpScale: 0.036,
+        roughness: 0.86, metalness: 0.02, envMapIntensity: 0.34,
+      });
+      const boardMat2 = new THREE.MeshStandardMaterial({
+        color: 0xbe9464, map: oakWoodTex.map, bumpMap: oakWoodTex.bumpMap, bumpScale: 0.036,
+        roughness: 0.88, metalness: 0.02, envMapIntensity: 0.34,
+      });
+      const spPost   = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.038, 0.056, 0.96, 8), postMat, nSp);
       const spBoard1 = new THREE.InstancedMesh(makeSignArrowGeo(), boardMat1, nSp);
       const spBoard2 = new THREE.InstancedMesh(makeSignArrowGeo(), boardMat2, nSp);
       spPost.castShadow = spBoard1.castShadow = spBoard2.castShadow = true;
@@ -8081,10 +8668,24 @@ export class WorldMap {
 
     const nP = chosen.length;
     const isAshen = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome === 'ashen';
-    const deckMat    = new THREE.MeshStandardMaterial({ color: isAshen ? 0x705c4d : 0x906c46, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.34 });
-    const plankMat   = new THREE.MeshStandardMaterial({ color: isAshen ? 0x5c4c40 : 0x6d4e30, roughness: 0.92, metalness: 0.02, envMapIntensity: 0.32 });
-    const pilingMat  = new THREE.MeshStandardMaterial({ color: isAshen ? 0x4f4036 : 0x523922, roughness: 0.92, metalness: 0.02, envMapIntensity: 0.30 });
-    const cargoMat   = new THREE.MeshStandardMaterial({ color: isAshen ? 0x6b5642 : 0xa37c4c, roughness: 0.88, metalness: 0.03, envMapIntensity: 0.32 });
+    const pierTimber = makeEnvTimberTextures('weathered');
+    const pierOak = makeEnvTimberTextures('oak');
+    const deckMat    = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0x9a8474 : 0xc09c76, map: pierTimber.map, bumpMap: pierTimber.bumpMap, bumpScale: 0.044,
+      roughness: 0.89, metalness: 0.02, envMapIntensity: 0.34,
+    });
+    const plankMat   = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0x867264 : 0xa68462, map: pierTimber.map, bumpMap: pierTimber.bumpMap, bumpScale: 0.044,
+      roughness: 0.90, metalness: 0.02, envMapIntensity: 0.32,
+    });
+    const pilingMat  = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0x766458 : 0x8c6e52, map: pierTimber.map, bumpMap: pierTimber.bumpMap, bumpScale: 0.045,
+      roughness: 0.91, metalness: 0.02, envMapIntensity: 0.30,
+    });
+    const cargoMat   = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0x98806a : 0xcaa474, map: pierOak.map, bumpMap: pierOak.bumpMap, bumpScale: 0.040,
+      roughness: 0.87, metalness: 0.03, envMapIntensity: 0.32,
+    });
     const lanternMat = new THREE.MeshStandardMaterial({
       color: 0xffe494, emissive: 0xffa629, emissiveIntensity: 0.65,
       roughness: 0.32, metalness: 0.08, envMapIntensity: 0.36,
@@ -8378,8 +8979,12 @@ export class WorldMap {
     if (!chosen.length) return;
     const nR = chosen.length;
     const biome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
-    const rockHex = biome === 'ashen' ? 0x625960 : (biome === 'highland' ? 0x73808e : 0x7b807d);
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90, metalness: 0.04, envMapIntensity: 0.32 });
+    const bwCliff = makeEnvCliffTextures(biome === 'ashen' ? 'basalt' : 'granite');
+    const rockHex = biome === 'ashen' ? 0x8e828a : (biome === 'highland' ? 0x9aa8b8 : 0xa2aaa6);
+    const rockMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff, map: bwCliff.map, bumpMap: bwCliff.bumpMap, bumpScale: 0.055,
+      roughness: 0.89, metalness: 0.04, envMapIntensity: 0.32,
+    });
     const rockMesh = new THREE.InstancedMesh(makeCoastalBreakwaterGeo(), rockMat, nR);
     rockMesh.castShadow = true;
     const dummy = new THREE.Object3D();
@@ -8452,19 +9057,27 @@ export class WorldMap {
     const isAshen = biome === 'ashen';
     const isHighland = biome === 'highland';
 
+    const hullTex = makeEnvTimberTextures('hull');
+    const trimTex = makeEnvTimberTextures('oak');
+    const sailTex = makeEnvFabricTextures('sail');
+    const bannerTex = makeEnvFabricTextures('banner');
     const hullMat = new THREE.MeshStandardMaterial({
-      color: isAshen ? 0x5c463a : 0x7c5130, roughness: 0.88, metalness: 0.03, envMapIntensity: 0.32,
+      color: isAshen ? 0x9a7e6e : 0xc29872, map: hullTex.map, bumpMap: hullTex.bumpMap, bumpScale: 0.042,
+      roughness: 0.86, metalness: 0.03, envMapIntensity: 0.32,
     });
     const trimMat = new THREE.MeshStandardMaterial({
-      color: isAshen ? 0x45352c : 0x5a3b22, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.30,
+      color: isAshen ? 0x7d6658 : 0x9e7a58, map: trimTex.map, bumpMap: trimTex.bumpMap, bumpScale: 0.038,
+      roughness: 0.88, metalness: 0.02, envMapIntensity: 0.30,
     });
     const sailMat = new THREE.MeshStandardMaterial({
-      color: isAshen ? 0xd0c4b2 : (isHighland ? 0xf2f6fa : 0xf7ecd4),
-      roughness: 0.86, metalness: 0.0, envMapIntensity: 0.28, side: THREE.DoubleSide,
+      color: isAshen ? 0xe4d8c8 : (isHighland ? 0xf8fbff : 0xfff8ea),
+      map: sailTex.map, bumpMap: sailTex.bumpMap, bumpScale: 0.028,
+      roughness: 0.85, metalness: 0.0, envMapIntensity: 0.28, side: THREE.DoubleSide,
     });
     const pennantMat = new THREE.MeshStandardMaterial({
       color: isAshen ? 0xf59e0b : (isHighland ? 0x38bdf8 : 0x3b82f6),
-      roughness: 0.72, metalness: 0.06, envMapIntensity: 0.32,
+      map: bannerTex.map, bumpMap: bannerTex.bumpMap, bumpScale: 0.024,
+      roughness: 0.72, metalness: 0.06, envMapIntensity: 0.32, side: THREE.DoubleSide,
     });
 
     const boatHull    = new THREE.InstancedMesh(makeSailboatHullGeo(), hullMat, nB);
@@ -8652,9 +9265,11 @@ export class WorldMap {
 
     const biome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
     const isAshen = biome === 'ashen';
+    const buoyTimber = makeEnvTimberTextures('weathered');
     const woodMat = new THREE.MeshStandardMaterial({
-      color: isAshen ? 0x614a3c : 0x825533,
-      roughness: 0.88, metalness: 0.04, envMapIntensity: 0.28,
+      color: isAshen ? 0x907664 : 0xb88c64,
+      map: buoyTimber.map, bumpMap: buoyTimber.bumpMap, bumpScale: 0.042,
+      roughness: 0.87, metalness: 0.04, envMapIntensity: 0.28,
     });
     const brassMat = new THREE.MeshStandardMaterial({
       color: isAshen ? 0xa3854d : 0xd0a84c,
@@ -8970,21 +9585,29 @@ export class WorldMap {
     const biome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
     const isAshen = biome === 'ashen';
     const isHighland = biome === 'highland';
+    const hullTex = makeEnvTimberTextures('hull');
+    const trimTex = makeEnvTimberTextures('oak');
+    const sailTex = makeEnvFabricTextures('sail');
+    const bannerTex = makeEnvFabricTextures('banner');
     const hullMat = new THREE.MeshStandardMaterial({
-      color: isAshen ? 0x5c463a : 0x764c2e, roughness: 0.88, metalness: 0.03, envMapIntensity: 0.30,
+      color: isAshen ? 0x9a7e6e : 0xbe946e, map: hullTex.map, bumpMap: hullTex.bumpMap, bumpScale: 0.042,
+      roughness: 0.86, metalness: 0.03, envMapIntensity: 0.30,
     });
     const trimMat = new THREE.MeshStandardMaterial({
-      color: isAshen ? 0x45352c : 0x54361f, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.28,
+      color: isAshen ? 0x7d6658 : 0x987454, map: trimTex.map, bumpMap: trimTex.bumpMap, bumpScale: 0.038,
+      roughness: 0.88, metalness: 0.02, envMapIntensity: 0.28,
     });
     const sailMat = new THREE.MeshStandardMaterial({
-      color: isAshen ? 0xd4c6b2 : (isHighland ? 0xf2f7fc : 0xf9efd8),
+      color: isAshen ? 0xe6dac8 : (isHighland ? 0xf8fbff : 0xfff8ec),
+      map: sailTex.map, bumpMap: sailTex.bumpMap, bumpScale: 0.028,
       roughness: 0.84, metalness: 0.0, envMapIntensity: 0.28, side: THREE.DoubleSide,
     });
     const caravelGoldMat = new THREE.MeshStandardMaterial({
       color: isAshen ? 0xc49546 : 0xe3b74d, roughness: 0.32, metalness: 0.64, envMapIntensity: 0.44,
     });
     const caravelCrimsonMat = new THREE.MeshStandardMaterial({
-      color: isAshen ? 0x991b1b : 0xb91c1c, roughness: 0.72, metalness: 0.06, envMapIntensity: 0.32,
+      color: isAshen ? 0xb42424 : 0xd02626, map: bannerTex.map, bumpMap: bannerTex.bumpMap, bumpScale: 0.024,
+      roughness: 0.72, metalness: 0.06, envMapIntensity: 0.32, side: THREE.DoubleSide,
     });
     // Wave 31：程序化开尔文 V 形海沫尾迹着色器（100% 复用预热 _caravelWakeGeo，receiveShadow=false, depthWrite=false，白昼清沫/黄昏余晖/月夜银涟）
     const vWakeMat = new THREE.ShaderMaterial({
@@ -9196,17 +9819,23 @@ export class WorldMap {
     const biome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
     const isAshen = biome === 'ashen';
     const isHighland = biome === 'highland';
+    const stackGranite = makeEnvCliffTextures('granite');
+    const stackBasalt = makeEnvCliffTextures('basalt');
+    const stackFoliage = makeEnvFoliageTextures('pine');
     const rockMat = new THREE.MeshStandardMaterial({
-      color: isAshen ? 0x453b3b : (isHighland ? 0x6b7785 : 0x6d7882),
-      roughness: 0.92, metalness: 0.03, envMapIntensity: 0.28, flatShading: true,
+      color: isAshen ? 0x76696c : (isHighland ? 0x94a2b2 : 0x96a2ae),
+      map: stackGranite.map, bumpMap: stackGranite.bumpMap, bumpScale: 0.055,
+      roughness: 0.90, metalness: 0.03, envMapIntensity: 0.30,
     });
     const volRockMat = new THREE.MeshStandardMaterial({
-      color: isAshen ? 0x3b3131 : 0x4d4a52,
-      roughness: 0.92, metalness: 0.04, envMapIntensity: 0.26, flatShading: true,
+      color: isAshen ? 0x6e6066 : 0x787480,
+      map: stackBasalt.map, bumpMap: stackBasalt.bumpMap, bumpScale: 0.055,
+      roughness: 0.90, metalness: 0.04, envMapIntensity: 0.28,
     });
     const capMat = new THREE.MeshStandardMaterial({
-      color: isAshen ? 0x5c4f44 : (isHighland ? 0x527a58 : 0x46793e),
-      roughness: 0.92, metalness: 0.0, envMapIntensity: 0.24, flatShading: true,
+      color: isAshen ? 0x827264 : (isHighland ? 0x6a9a72 : 0x5c9652),
+      map: stackFoliage.map, bumpMap: stackFoliage.bumpMap, bumpScale: 0.036,
+      roughness: 0.89, metalness: 0.0, envMapIntensity: 0.26,
     });
     this._seaStackRimMats = [rockMat, volRockMat, capMat];
     // Wave 60：远海海蚀柱黄昏/午夜天际水影柔光反射（100% 复用预热共享 _sparkleDiscGeo -> +0/+0 GPU，正午严格隐藏，黄昏暖暮金/午夜银月辉）
@@ -9840,8 +10469,9 @@ export class WorldMap {
 
     const scDef = SCENARIOS[this.scenario] || SCENARIOS.classic;
     const biome = scDef.biome || 'emerald';
-    const wallHex = biome === 'ashen' ? 0x766a6e : (biome === 'highland' ? 0x8994a2 : 0x9b9282);
-    const capHex  = biome === 'ashen' ? 0x9a8880 : (biome === 'highland' ? 0xccd7e3 : 0xc6bca6);
+    const ashlarTex = makeEnvAshlarTextures('castle');
+    const wallHex = biome === 'ashen' ? 0x988a90 : (biome === 'highland' ? 0xadb8c6 : 0xc0b6a4);
+    const capHex  = biome === 'ashen' ? 0xb8a69e : (biome === 'highland' ? 0xdde6f0 : 0xdad0bc);
     const dummy = new THREE.Object3D();
     const colTmp = new THREE.Color();
 
@@ -9853,11 +10483,15 @@ export class WorldMap {
       }
       const nC = causewaySpots.length;
       const wallMat = new THREE.MeshStandardMaterial({
-        color: 0xffffff, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.32,
+        color: 0xffffff, map: ashlarTex.map, bumpMap: ashlarTex.bumpMap, bumpScale: 0.046,
+        roughness: 0.89, metalness: 0.02, envMapIntensity: 0.32,
         emissive: biome === 'ashen' ? 0x262024 : 0x000000,
         emissiveIntensity: biome === 'ashen' ? 0.32 : 0,
       });
-      const capMat  = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.02, envMapIntensity: 0.34 });
+      const capMat  = new THREE.MeshStandardMaterial({
+        color: 0xffffff, map: ashlarTex.map, bumpMap: ashlarTex.bumpMap, bumpScale: 0.038,
+        roughness: 0.85, metalness: 0.02, envMapIntensity: 0.34,
+      });
       const cwWall   = new THREE.InstancedMesh(makeCausewayArchWallGeo(), wallMat, nC);
       const cwCoping = new THREE.InstancedMesh(makeCausewayCopingGeo(), capMat, nC);
       cwWall.castShadow = true;
@@ -10012,8 +10646,11 @@ export class WorldMap {
       }
       if (deckSpots.length) {
         const nD = deckSpots.length;
-        const deckHex = biome === 'ashen' ? 0x6f625c : (biome === 'highland' ? 0x9aa4b0 : 0xb3a892);
-        const deckMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.30 });
+        const deckHex = biome === 'ashen' ? 0x92847e : (biome === 'highland' ? 0xbac4d0 : 0xd0c4ae);
+        const deckMat = new THREE.MeshStandardMaterial({
+          color: 0xffffff, map: ashlarTex.map, bumpMap: ashlarTex.bumpMap, bumpScale: 0.044,
+          roughness: 0.89, metalness: 0.02, envMapIntensity: 0.30,
+        });
         const cwDeck = new THREE.InstancedMesh(makeCausewayDeckGeo(), deckMat, nD);
         cwDeck.castShadow = false;
         cwDeck.receiveShadow = true;
@@ -10242,11 +10879,15 @@ export class WorldMap {
     if (parapetSpots.length) {
       const nR = parapetSpots.length;
       const rWallMat = new THREE.MeshStandardMaterial({
-        color: 0xffffff, roughness: 0.91, metalness: 0.02, envMapIntensity: 0.30,
+        color: 0xffffff, map: ashlarTex.map, bumpMap: ashlarTex.bumpMap, bumpScale: 0.046,
+        roughness: 0.90, metalness: 0.02, envMapIntensity: 0.30,
         emissive: biome === 'ashen' ? 0x262024 : 0x000000,
         emissiveIntensity: biome === 'ashen' ? 0.32 : 0,
       });
-      const rCapMat  = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.02, envMapIntensity: 0.32 });
+      const rCapMat  = new THREE.MeshStandardMaterial({
+        color: 0xffffff, map: ashlarTex.map, bumpMap: ashlarTex.bumpMap, bumpScale: 0.038,
+        roughness: 0.85, metalness: 0.02, envMapIntensity: 0.32,
+      });
       const rsWall   = new THREE.InstancedMesh(makeRoadsideWallGeo(), rWallMat, nR);
       const rsCoping = new THREE.InstancedMesh(makeRoadsideWallCapGeo(), rCapMat, nR);
       rsWall.castShadow = true;
@@ -10326,8 +10967,12 @@ export class WorldMap {
 
     const nW = spots.length;
     const biome = (SCENARIOS[sc] || SCENARIOS.classic).biome || 'emerald';
-    const stoneHex = biome === 'ashen' ? 0x62575a : (biome === 'highland' ? 0x909ca8 : 0x9a9484);
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.89, metalness: 0.03, envMapIntensity: 0.32 });
+    const wsStoneTex = makeEnvAshlarTextures('ruin');
+    const stoneHex = biome === 'ashen' ? 0x8a7d82 : (biome === 'highland' ? 0xb4c0cc : 0xc2bba8);
+    const stoneMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff, map: wsStoneTex.map, bumpMap: wsStoneTex.bumpMap, bumpScale: 0.045,
+      roughness: 0.88, metalness: 0.03, envMapIntensity: 0.32,
+    });
     const brassMat = new THREE.MeshStandardMaterial({ color: 0xe3bc5b, roughness: 0.38, metalness: 0.68, envMapIntensity: 0.42 });
 
     const wsBody = new THREE.InstancedMesh(makeWaystoneBodyGeo(), stoneMat, nW);
@@ -10547,10 +11192,18 @@ export class WorldMap {
 
     const nC = chosen.length;
     const biome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
-    const stoneHex = biome === 'ashen' ? 0x61565a : (biome === 'highland' ? 0x919da8 : 0x9b9687);
-    const mossHex = biome === 'ashen' ? 0x625a48 : (biome === 'highland' ? 0x4c7c5c : 0x4e8642);
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90, metalness: 0.03, envMapIntensity: 0.30 });
-    const mossMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, metalness: 0.0, envMapIntensity: 0.25 });
+    const crStoneTex = makeEnvAshlarTextures('ruin');
+    const crMossTex = makeEnvFoliageTextures('neutral');
+    const stoneHex = biome === 'ashen' ? 0x887b80 : (biome === 'highland' ? 0xb4c0cc : 0xc2bca8);
+    const mossHex = biome === 'ashen' ? 0x827864 : (biome === 'highland' ? 0x629672 : 0x64a056);
+    const stoneMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff, map: crStoneTex.map, bumpMap: crStoneTex.bumpMap, bumpScale: 0.044,
+      roughness: 0.89, metalness: 0.03, envMapIntensity: 0.30,
+    });
+    const mossMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff, map: crMossTex.map, bumpMap: crMossTex.bumpMap, bumpScale: 0.030,
+      roughness: 0.92, metalness: 0.0, envMapIntensity: 0.25,
+    });
 
     const crStone = new THREE.InstancedMesh(makeCrossroadsBoulderGeo(), stoneMat, nC);
     const crMoss = new THREE.InstancedMesh(makeCrossroadsMossGeo(), mossMat, nC);
@@ -10657,13 +11310,17 @@ export class WorldMap {
     const biome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
     const isAshen = biome === 'ashen';
     const isHighland = biome === 'highland';
+    const spStoneTex = makeEnvAshlarTextures('ruin');
+    const spOakTex = makeEnvTimberTextures('oak');
     const stoneMat = new THREE.MeshStandardMaterial({
-      color: isAshen ? 0x675b5e : (isHighland ? 0x909ca8 : 0x9b9485),
-      roughness: 0.88, metalness: 0.06, envMapIntensity: 0.30,
+      color: isAshen ? 0x8d8084 : (isHighland ? 0xb4c0cc : 0xc2baa6),
+      map: spStoneTex.map, bumpMap: spStoneTex.bumpMap, bumpScale: 0.042,
+      roughness: 0.87, metalness: 0.06, envMapIntensity: 0.30,
     });
     const woodMat = new THREE.MeshStandardMaterial({
-      color: isAshen ? 0x6a4e3c : 0x865936,
-      roughness: 0.86, metalness: 0.02, envMapIntensity: 0.28,
+      color: isAshen ? 0x987860 : 0xbe8e62,
+      map: spOakTex.map, bumpMap: spOakTex.bumpMap, bumpScale: 0.040,
+      roughness: 0.85, metalness: 0.02, envMapIntensity: 0.28,
     });
     const lanternMat = new THREE.MeshStandardMaterial({
       color: 0xffd680,
@@ -10927,12 +11584,16 @@ export class WorldMap {
       const isHighland = biome === 'highland';
       const isSkirmish = scKey === 'skirmish';
 
-      const stoneBaseHex = isAshen ? 0x6b5f63 : (isHighland ? 0x96a3b1 : (isSkirmish ? 0xae9f82 : 0xa69d8c));
+      const msAshlarTex = makeEnvAshlarTextures('castle');
+      const stoneBaseHex = isAshen ? 0x928488 : (isHighland ? 0xb8c4d2 : (isSkirmish ? 0xccc0a2 : 0xc6bca8));
       const trimHex = isAshen ? 0x9c5534 : (isHighland ? 0x6f8298 : (isSkirmish ? 0xb88934 : 0x8d6e3f));
       const lanternHex = isAshen ? 0xff9248 : (isHighland ? 0xffcf70 : 0xffbe50);
       const lanternEmHex = isAshen ? 0xff6a24 : 0xff9d2e;
 
-      const stoneMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.04, envMapIntensity: 0.32 });
+      const stoneMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff, map: msAshlarTex.map, bumpMap: msAshlarTex.bumpMap, bumpScale: 0.044,
+        roughness: 0.87, metalness: 0.04, envMapIntensity: 0.32,
+      });
       const trimMat = new THREE.MeshStandardMaterial({ color: trimHex, roughness: 0.56, metalness: 0.36, envMapIntensity: 0.42 });
       const lanternMat = new THREE.MeshStandardMaterial({
         color: lanternHex,
@@ -11165,13 +11826,21 @@ export class WorldMap {
     const dummy = new THREE.Object3D();
     const colTmp = new THREE.Color();
 
-    // A) 荒野风化古石冢（苔藓/霜冠双材质层次，100% 注册进 _veg）
+    // A) 荒野风化凯尔特立石与叠置石冢（PBR 苔石 + 叶簇凹凸贴图，100% 注册进 _veg）
     if (cairnSpots.length) {
       const nCa = cairnSpots.length;
-      const stoneHex = isAshen ? 0x52494d : (isHighland ? 0x808c9a : 0x8b8678);
-      const mossHex  = isAshen ? 0x7a6558 : (isHighland ? 0xcad8e6 : 0x5a8248);
-      const cBodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.91, metalness: 0.02, envMapIntensity: 0.30 });
-      const cCapMat  = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.28 });
+      const cairnCliff = makeEnvCliffTextures(isAshen ? 'basalt' : 'mossy');
+      const cairnMossTex = makeEnvFoliageTextures('neutral');
+      const stoneHex = isAshen ? 0x7e7278 : (isHighland ? 0xa6b3c0 : 0xb8b2a2);
+      const mossHex  = isAshen ? 0x947c6e : (isHighland ? 0xdce8f4 : 0x6fa05a);
+      const cBodyMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff, map: cairnCliff.map, bumpMap: cairnCliff.bumpMap, bumpScale: 0.052,
+        roughness: 0.90, metalness: 0.02, envMapIntensity: 0.30,
+      });
+      const cCapMat  = new THREE.MeshStandardMaterial({
+        color: 0xffffff, map: cairnMossTex.map, bumpMap: cairnMossTex.bumpMap, bumpScale: 0.030,
+        roughness: 0.87, metalness: 0.02, envMapIntensity: 0.28,
+      });
       const cairnBody = new THREE.InstancedMesh(makeStandingCairnGeo(), cBodyMat, nCa);
       const cairnCap  = new THREE.InstancedMesh(makeCairnMossCapGeo(), cCapMat, nCa);
       cairnBody.castShadow = true;
@@ -11207,8 +11876,11 @@ export class WorldMap {
     // B) 荒野旅人跃动营火（石圈柴薪 + 发光火舌 + 地面暖琥珀光池 + 镜头朝向火光柔晕，100% 注册进 _veg 且 +0 贴图）
     if (campfireSpots.length) {
       const nCf = campfireSpots.length;
+      const cfStoneTex = makeEnvCliffTextures(isAshen ? 'basalt' : 'granite');
       const ringMat = new THREE.MeshStandardMaterial({
-        color: isAshen ? 0x4c403c : 0x6c5944, roughness: 0.92, metalness: 0.02, envMapIntensity: 0.28,
+        color: isAshen ? 0x7c6c66 : 0x9c8870,
+        map: cfStoneTex.map, bumpMap: cfStoneTex.bumpMap, bumpScale: 0.045,
+        roughness: 0.90, metalness: 0.02, envMapIntensity: 0.28,
       });
       const flameMat = new THREE.MeshStandardMaterial({
         color: 0xffd56a, emissive: 0xff6214, emissiveIntensity: 1.35,
@@ -11431,10 +12103,18 @@ export class WorldMap {
 
     if (ruinSpots.length) {
       const nR = ruinSpots.length;
-      const stoneHex = isAshen ? 0x5c5356 : (isHighland ? 0x8d99a6 : 0x9b9484);
-      const mossHex  = isAshen ? 0x745d52 : (isHighland ? 0xd2dfec : 0x557e44);
-      const rStoneMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.91, metalness: 0.02, envMapIntensity: 0.30 });
-      const rMossMat  = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.28 });
+      const ruinStoneTex = makeEnvAshlarTextures('ruin');
+      const ruinMossTex = makeEnvFoliageTextures('neutral');
+      const stoneHex = isAshen ? 0x867c80 : (isHighland ? 0xb4c0cc : 0xc4bca8);
+      const mossHex  = isAshen ? 0x8e7466 : (isHighland ? 0xe0ebf6 : 0x6ca256);
+      const rStoneMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff, map: ruinStoneTex.map, bumpMap: ruinStoneTex.bumpMap, bumpScale: 0.048,
+        roughness: 0.90, metalness: 0.02, envMapIntensity: 0.30,
+      });
+      const rMossMat  = new THREE.MeshStandardMaterial({
+        color: 0xffffff, map: ruinMossTex.map, bumpMap: ruinMossTex.bumpMap, bumpScale: 0.032,
+        roughness: 0.87, metalness: 0.02, envMapIntensity: 0.28,
+      });
       const ruinStone = new THREE.InstancedMesh(makeRuinedArchStoneGeo(), rStoneMat, nR);
       const ruinMoss  = new THREE.InstancedMesh(makeRuinedArchMossGeo(), rMossMat, nR);
       ruinStone.castShadow = true;
