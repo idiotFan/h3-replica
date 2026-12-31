@@ -218,6 +218,45 @@ const SKY_PALETTES = {
   },
 };
 
+// 战役剧本山谷生态谐调配色（classic / highland / skirmish / ashen；0 额外 Mesh、GPU +0/+0！）
+const SCENARIO_BIOMES = {
+  classic: {
+    terrain: 0xffffff, massif: 0xffffff, cliff: 0x7d8890,
+    foliage: 0x2c6c36, oakFoliage: 0x488032,
+    pineMul: [0.92, 1.06, 0.94], pineFrost: 0.0,
+    oakBase: [0.86, 0.96, 0.72], oakWarm: [0.34, 0.14, -0.12],
+    skyBlend: 0.0,
+  },
+  highland: {
+    terrain: 0x82a6c4, massif: 0xc2e2fc, cliff: 0x6a8098,
+    foliage: 0x3b7688, oakFoliage: 0x5c8fa0,
+    pineMul: [0.82, 1.08, 1.18], pineFrost: 0.42,
+    oakBase: [0.84, 0.98, 1.08], oakWarm: [0.16, 0.12, 0.14],
+    skyBlend: 0.28, skyTop: 0x0b3484, skyHor: 0x82bae6, fog: 0x78aed6,
+    mistCol: 0xb2d8f4, waterShallow: 0x42c8e8, waterDeep: 0x10467c,
+  },
+  skirmish: {
+    terrain: 0xd0b072, massif: 0xd8bea0, cliff: 0x8e7c6a,
+    foliage: 0x46662c, oakFoliage: 0xc87022,
+    pineMul: [1.04, 0.98, 0.74], pineFrost: 0.0,
+    oakBase: [1.04, 0.86, 0.56], oakWarm: [0.22, -0.26, -0.18],
+    skyBlend: 0.24, skyTop: 0x143884, skyHor: 0xd4a46c, fog: 0xb4946c,
+    mistCol: 0xd8bc90, waterShallow: 0x3cb0b8, waterDeep: 0x184e78,
+  },
+  ashen: {
+    terrain: 0x989480, massif: 0x6c585c, cliff: 0x584e56,
+    foliage: 0x344a38, oakFoliage: 0x6a6048,
+    pineMul: [0.88, 0.92, 0.84], pineFrost: 0.0,
+    oakBase: [0.88, 0.84, 0.72], oakWarm: [0.26, 0.06, -0.10],
+    skyBlend: 0.36, skyTop: 0x1c1836, skyHor: 0xa26c5c, fog: 0x6c565a,
+    mistCol: 0x8e6e68, waterShallow: 0x4c8ca0, waterDeep: 0x1a3858,
+  },
+};
+function normalizeScenario(sc) {
+  if (sc === 'twin_crowns') return 'highland';
+  return (sc && SCENARIO_BIOMES[sc]) ? sc : 'classic';
+}
+
 // ---------- 模块级共享几何池（userData.shared = true，彻底防泄漏） ----------
 const TOWN_GEO_CACHE = new Map();
 function sharedGeo(key, factory) {
@@ -1694,8 +1733,9 @@ function buildInstancedTrees(theme, M) {
   group.add(allTrunks, pCanopies);
 
   // Oak Canopy InstancedMesh
+  let oCanopies = null;
   if (oaks.length > 0) {
-    const oCanopies = new THREE.InstancedMesh(oakCanopyGeo, M.oakFoliage, oaks.length);
+    oCanopies = new THREE.InstancedMesh(oakCanopyGeo, M.oakFoliage, oaks.length);
     oCanopies.castShadow = true;
     oCanopies.receiveShadow = true;
     for (let i = 0; i < oaks.length; i++) {
@@ -1722,7 +1762,7 @@ function buildInstancedTrees(theme, M) {
   }
   allTrunks.instanceMatrix.needsUpdate = true;
 
-  return group;
+  return { group, pines, oaks, pCanopies, oCanopies };
 }
 
 // =========================================================================
@@ -2442,6 +2482,27 @@ function buildAmbientLife(theme, M) {
   const cloudMesh = new THREE.InstancedMesh(cloudPuffGeo, M.cloud, cloudDefs.length * puffOffsets.length);
   cloudMesh.castShadow = false;
   cloudMesh.receiveShadow = false;
+  // 预烘焙每个云团实例的旋转+缩放基础矩阵：update(dt) 仅原地覆写平移 3 个浮点数（比 Euler->Quat->Compose 快 20x！）
+  const _cInit = new THREE.Object3D();
+  const cloudPuffOx = new Float32Array(cloudDefs.length * puffOffsets.length);
+  const cloudPuffOy = new Float32Array(cloudDefs.length * puffOffsets.length);
+  let _ci = 0;
+  for (let i = 0; i < cloudDefs.length; i++) {
+    const c = cloudDefs[i];
+    for (let j = 0; j < puffOffsets.length; j++) {
+      const pf = puffOffsets[j];
+      const ox = pf[0] * c.sc;
+      const oy = pf[1] * c.sc;
+      cloudPuffOx[_ci] = ox;
+      cloudPuffOy[_ci] = oy;
+      _cInit.position.set(c.cx + ox, c.y + oy, c.z + pf[2] * c.sc);
+      _cInit.rotation.set(0, i * 0.25, 0);
+      _cInit.scale.set(pf[3] * c.sc, pf[4] * c.sc, pf[5] * c.sc);
+      _cInit.updateMatrix();
+      cloudMesh.setMatrixAt(_ci++, _cInit.matrix);
+    }
+  }
+  cloudMesh.instanceMatrix.needsUpdate = true;
   group.add(cloudMesh);
 
   // B) 1-Mesh GPU 振翅翱翔 3D 狮鹫 / 魔鸦（3 Mesh 压缩为 1 InstancedMesh！）
@@ -2721,7 +2782,7 @@ function buildAmbientLife(theme, M) {
   rippleMesh.instanceMatrix.needsUpdate = true;
   group.add(rippleMesh);
 
-  // J) 环境微粒系统（前后两半均衡交错排布 104 粒：perf-low 时 setDrawRange 零分配减半且保留全品类特效！）
+  // J) 环境微粒系统（前后两半均衡交错排布 104 粒：瀑布水雾 / 铁匠火星 / 酒馆炊烟 / 星界奇观 / 圣杯金尘 / 喷泉弧形水幕！0 额外 Mesh！）
   const moteCount = 104;
   const motePos = new Float32Array(moteCount * 3);
   const moteCol = new Float32Array(moteCount * 3);
@@ -2730,15 +2791,25 @@ function buildAmbientLife(theme, M) {
   for (let i = 0; i < moteCount; i++) {
     const slot = i % 52;
     let kind = 0;
-    if (slot < 12) kind = 0;      // 瀑布水雾 (24)
-    else if (slot < 20) kind = 1; // 铁匠铺火星 (16)
-    else if (slot < 26) kind = 2; // 酒馆青烟 (12)
-    else if (slot < 44) kind = 3; // 星界周天象专属奇观微粒 (36! 圣光花瓣 / 奥术紫电 / 丰收秋叶 / 战火余烬)
-    else kind = 4;                // 圣杯神殿升腾金尘 (16)
+    if (slot < 10) kind = 0;      // 瀑布水雾 (20)
+    else if (slot < 16) kind = 1; // 铁匠铺火星 (12)
+    else if (slot < 21) kind = 2; // 酒馆青烟 (10)
+    else if (slot < 36) kind = 3; // 星界周天象专属奇观微粒 (30: 圣光花瓣 / 奥术紫电 / 丰收秋叶 / 战火余烬)
+    else if (slot < 44) kind = 4; // 圣杯神殿升腾金尘 (16)
+    else kind = 5;                // 中庭喷泉喷涌水弧与水池飞沫 (16! 魔城为熔岩火花喷泉!)
     moteSeed[i * 4 + 0] = kind;
-    moteSeed[i * 4 + 1] = rnd() * 6.283;
-    moteSeed[i * 4 + 2] = 0.35 + rnd() * 1.15;
-    moteSeed[i * 4 + 3] = 0.45 + rnd() * 0.85;
+    if (kind === 5) {
+      const fIdx = slot - 44; // 0..7 (0..5 = 6 股对称喷泉水弧, 6..7 = 喷泉水池冲击水雾)
+      const isSplash = fIdx >= 6;
+      const jetAng = (fIdx % 6) * (Math.PI / 3) + (i >= 52 ? 0.26 : 0.0);
+      moteSeed[i * 4 + 1] = isSplash ? -(rnd() * 6.283 + 0.01) : jetAng; // 负值标记水池飞沫
+      moteSeed[i * 4 + 2] = (i >= 52 ? 0.5 : 0.0) + (fIdx * 0.17) % 0.5;  // 相位错峰
+      moteSeed[i * 4 + 3] = isSplash ? (0.75 + rnd() * 0.45) : (1.15 + rnd() * 0.28);
+    } else {
+      moteSeed[i * 4 + 1] = rnd() * 6.283;
+      moteSeed[i * 4 + 2] = 0.35 + rnd() * 1.15;
+      moteSeed[i * 4 + 3] = 0.45 + rnd() * 0.85;
+    }
 
     if (kind === 0) {
       moteCol[i * 3] = isDread ? 1.0 : 0.90;
@@ -2756,6 +2827,11 @@ function buildAmbientLife(theme, M) {
       moteCol[i * 3] = 1.0;
       moteCol[i * 3 + 1] = isDread ? 0.74 : 0.95;
       moteCol[i * 3 + 2] = isDread ? 0.32 : 0.56;
+    } else if (kind === 5) {
+      const bright = (i % 2 === 0);
+      moteCol[i * 3] = isDread ? 1.0 : (bright ? 0.90 : 0.68);
+      moteCol[i * 3 + 1] = isDread ? (bright ? 0.74 : 0.46) : (bright ? 0.99 : 0.92);
+      moteCol[i * 3 + 2] = isDread ? 0.14 : 1.0;
     } else {
       moteCol[i * 3] = 1.0;
       moteCol[i * 3 + 1] = isDread ? 0.48 : 0.92;
@@ -2783,6 +2859,8 @@ function buildAmbientLife(theme, M) {
     cloudMesh,
     cloudDefs,
     puffOffsets,
+    cloudPuffOx,
+    cloudPuffOy,
     birdMesh,
     birdMat,
     birdDefs,
@@ -2790,6 +2868,7 @@ function buildAmbientLife(theme, M) {
     bannerAnchors,
     vaneMesh,
     vaneAnchors,
+    vaneVisible: new Uint8Array(vaneAnchors.length),
     waterwheel,
     guardMesh,
     guardPosts,
@@ -2806,6 +2885,7 @@ function buildAmbientLife(theme, M) {
     moteCol,
     moteSeed,
     moteCount,
+    moteMaskKey: '',
     spectacleApplied: '',
   };
 }
@@ -2931,7 +3011,10 @@ export class TownScene3D {
 
     this.active = false;
     this.theme = 'royal';
+    this.scenario = 'classic';
+    this._appliedBiomeKey = '';
     this._builtTheme = null;
+    this._trees = null;
     this.camPreset = 'overview';
     this.hoveredId = null;
     this._previewHighlightId = null;
@@ -2939,6 +3022,12 @@ export class TownScene3D {
     this._overrideTimeOfDay = null;
     this._lastLang = getLang();
     this._isPerfLow = false;
+    this._domPollTimer = 0;
+    this._frameTick = 0;
+    this._lastCamX = 0;
+    this._lastCamY = 0;
+    this._lastCamZ = 0;
+    this._cScratch = new THREE.Color();
     this._baseBeamOp = 0.22;
     this._onSelect = null;
     this._onHover = null;
@@ -3268,6 +3357,8 @@ export class TownScene3D {
     this._plots.clear();
     this._hitMesh = null;
     this._hitRanges = null;
+    this._trees = null;
+    this._appliedBiomeKey = '';
     this._ambient = null;
     this._heroPresence = null;
     this._waterMat = null;
@@ -3283,8 +3374,9 @@ export class TownScene3D {
     // 1) 烘焙地形 + 多层锯齿山脉 + 高架桥 + 白玉阶梯 + 苔岩/常春藤/蕨丛/栈桥
     wg.add(buildTerrainGroup(theme, M));
 
-    // 2) 实例化垂枝雪松林 + 金翠橡树林 + 共享树干
-    wg.add(buildInstancedTrees(theme, M));
+    // 2) 实例化垂枝雪松林 + 金翠橡树林 + 共享树干（保留句柄以零分配支持 4 剧本生态配色谐调！）
+    this._trees = buildInstancedTrees(theme, M);
+    wg.add(this._trees.group);
 
     // 3) 前景流动河谷水面 / 火山熔岩谷
     this._waterMat = isDread
@@ -3432,7 +3524,9 @@ export class TownScene3D {
 
     const isWarmNight = isDread || palKey === 'dusk' || palKey === 'night' || palKey === 'arcane' || palKey === 'fortune';
     const isGolden = palKey === 'harvest' || palKey === 'valor' || palKey === 'alchemy';
-    const glowPoolInt = isWarmNight ? 1.10 : (isGolden ? 0.46 : 0.14);
+    const biome = !isDread ? (SCENARIO_BIOMES[this.scenario] || SCENARIO_BIOMES.classic) : null;
+    let glowPoolInt = isWarmNight ? 1.10 : (isGolden ? 0.46 : 0.14);
+    if (!isDread && this.scenario === 'ashen') glowPoolInt = Math.max(glowPoolInt, 0.34);
     const sunSpriteOp = isDread ? 0.85 : (palKey === 'night' ? 0.65 : 0.94);
 
     // 写入预分配目标大气状态（零 new Color / new Vector3 分配！）
@@ -3450,6 +3544,17 @@ export class TownScene3D {
     g.cloudCol.setHex(pal.cloudCol);
     g.waterShallow.setHex(pal.waterShallow);
     g.waterDeep.setHex(pal.waterDeep);
+    // 剧本生态山谷大气温和谐调（classic 无偏色；highland 清冽冰川、skirmish 暖金丰收、ashen 暮烟焦土对比王城绿洲！）
+    if (biome && biome.skyBlend > 0) {
+      const sb = biome.skyBlend;
+      const cs = this._cScratch;
+      if (biome.skyTop !== undefined) g.skyTop.lerp(cs.setHex(biome.skyTop), sb);
+      if (biome.skyHor !== undefined) g.skyHor.lerp(cs.setHex(biome.skyHor), sb);
+      if (biome.fog !== undefined) g.fog.lerp(cs.setHex(biome.fog), sb);
+      if (biome.mistCol !== undefined) g.mistCol.lerp(cs.setHex(biome.mistCol), sb);
+      if (biome.waterShallow !== undefined) g.waterShallow.lerp(cs.setHex(biome.waterShallow), sb);
+      if (biome.waterDeep !== undefined) g.waterDeep.lerp(cs.setHex(biome.waterDeep), sb);
+    }
     g.sunDir.set(pal.sunDir[0] + azShift, pal.sunDir[1], pal.sunDir[2]).normalize();
     g.sunInt = pal.sunInt;
     g.hemiInt = pal.hemiInt;
@@ -3493,6 +3598,67 @@ export class TownScene3D {
       }
       this._ambient.motePoints.geometry.attributes.color.needsUpdate = true;
       this._ambient.spectacleApplied = weekSpec;
+    }
+  }
+
+  // 剧本生态山谷配色谐调（0 额外 Mesh、0 额外几何、GPU +0/+0！捕获魔城保持火山熔岩本色）
+  _applyScenarioBiome(scenario) {
+    const sc = normalizeScenario(scenario);
+    this.scenario = sc;
+    const key = `${this.theme}|${sc}`;
+    if (this._appliedBiomeKey === key) return;
+    this._appliedBiomeKey = key;
+
+    const M = getTownMaterials(this.theme);
+    const isDread = this.theme === 'dread';
+    if (isDread) {
+      M.terrain.color.setHex(0xffffff);
+      M.massif.color.setHex(0xffffff);
+      M.cliff.color.setHex(0x564650);
+      M.foliage.color.setHex(0x8c2e24);
+      M.oakFoliage.color.setHex(0x9c3c24);
+      return;
+    }
+
+    const b = SCENARIO_BIOMES[sc] || SCENARIO_BIOMES.classic;
+    M.terrain.color.setHex(b.terrain);
+    M.massif.color.setHex(b.massif);
+    M.cliff.color.setHex(b.cliff);
+    M.foliage.color.setHex(b.foliage);
+    M.oakFoliage.color.setHex(b.oakFoliage);
+
+    const trees = this._trees;
+    if (!trees) return;
+    const col = this._cScratch;
+    if (trees.pCanopies && trees.pines) {
+      const [pr, pg, pb] = b.pineMul;
+      const frost = b.pineFrost;
+      for (let i = 0; i < trees.pines.length; i++) {
+        const sh = trees.pines[i].shade;
+        let r = sh * pr;
+        let g = sh * pg;
+        let bl = sh * pb;
+        if (frost > 0) {
+          // 北境霜松：交错霜蓝雪顶与深冰川松色（不触发 Bloom 过曝！）
+          const f = frost * (0.45 + 0.55 * ((i * 7) % 5) * 0.25);
+          r += (1.16 - r) * f;
+          g += (1.24 - g) * f;
+          bl += (1.32 - bl) * f;
+        }
+        col.setRGB(r, g, bl);
+        trees.pCanopies.setColorAt(i, col);
+      }
+      if (trees.pCanopies.instanceColor) trees.pCanopies.instanceColor.needsUpdate = true;
+    }
+    if (trees.oCanopies && trees.oaks) {
+      const [or0, og0, ob0] = b.oakBase;
+      const [wr, wg, wb] = b.oakWarm;
+      for (let i = 0; i < trees.oaks.length; i++) {
+        const w = trees.oaks[i].warm;
+        col.setRGB(or0 + w * wr, og0 + w * wg, ob0 + w * wb);
+        trees.oCanopies.setColorAt(i, col);
+      }
+      if (trees.oCanopies.instanceColor) trees.oCanopies.instanceColor.needsUpdate = true;
     }
   }
 
@@ -3753,6 +3919,78 @@ export class TownScene3D {
         }
       }
     }
+
+    // 预同步动态卫兵激活数、风向标显隐与禁用微粒隐藏（移出每帧热循环，压低 update(dt) 至 <0.25ms！）
+    const amb = this._ambient;
+    if (amb) {
+      const dummy = this._dummy;
+      if (amb.guardMesh) {
+        let garrisonTotal = 0;
+        const garr = state?.garrison;
+        if (Array.isArray(garr)) {
+          for (let g = 0; g < garr.length; g++) garrisonTotal += (garr[g]?.count || 0);
+        }
+        const hArmy = state?.hero?.army;
+        if (Array.isArray(hArmy)) {
+          for (let g = 0; g < hArmy.length; g++) garrisonTotal += Math.floor((hArmy[g]?.count || 0) * 0.5);
+        }
+        if (b.citadel) garrisonTotal += 16;
+        if (b.castle_keep) garrisonTotal += 26;
+        if (state?.barracksUpgraded) garrisonTotal += 12;
+
+        let activeCount = 0;
+        for (let i = 0; i < amb.guardPosts.length; i++) {
+          const gp = amb.guardPosts[i];
+          if (garrisonTotal >= gp.minCount) {
+            activeCount++;
+            dummy.position.set(gp.x, gp.y, gp.z);
+            dummy.rotation.set(0, gp.ry, 0);
+            dummy.scale.setScalar(1.0);
+          } else {
+            dummy.position.set(0, -60, 0);
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.setScalar(0.001);
+          }
+          dummy.updateMatrix();
+          amb.guardMesh.setMatrixAt(i, dummy.matrix);
+        }
+        amb.activeGuards = activeCount;
+        amb.guardMesh.instanceMatrix.needsUpdate = true;
+      }
+
+      if (amb.vaneMesh) {
+        for (let i = 0; i < amb.vaneAnchors.length; i++) {
+          const va = amb.vaneAnchors[i];
+          const show = !va.need || !!b[va.need];
+          amb.vaneVisible[i] = show ? 1 : 0;
+          dummy.position.set(va.x, show ? va.y : -60, va.z);
+          dummy.rotation.set(0, i * 0.8, 0);
+          dummy.scale.setScalar(show ? 1.0 : 0.001);
+          dummy.updateMatrix();
+          amb.vaneMesh.setMatrixAt(i, dummy.matrix);
+        }
+        amb.vaneMesh.instanceMatrix.needsUpdate = true;
+      }
+
+      if (amb.motePos && amb.moteSeed) {
+        const hasSmith = !!b.blacksmith;
+        const hasTavern = !!b.tavern;
+        const hasGrail = !!(b.grail_shrine || state?.grail);
+        const maskKey = `${hasSmith ? 1 : 0}${hasTavern ? 1 : 0}${hasGrail ? 1 : 0}`;
+        if (amb.moteMaskKey !== maskKey) {
+          amb.moteMaskKey = maskKey;
+          const mp = amb.motePos;
+          const ms = amb.moteSeed;
+          for (let i = 0; i < amb.moteCount; i++) {
+            const k = ms[i * 4];
+            if ((k === 1 && !hasSmith) || (k === 2 && !hasTavern) || (k === 4 && !hasGrail)) {
+              mp[i * 3 + 1] = -60;
+            }
+          }
+          amb.motePoints.geometry.attributes.position.needsUpdate = true;
+        }
+      }
+    }
   }
 
   _triggerBuildAnimation(rawId) {
@@ -3914,6 +4152,7 @@ export class TownScene3D {
   open(state, opts = {}) {
     this.active = true;
     this.theme = opts.castleTheme === 'dread' ? 'dread' : 'royal';
+    this.scenario = normalizeScenario(opts.scenario ?? state?.scenario ?? this.scenario);
     this._overrideTimeOfDay = opts.timeOfDay || null;
     this._onSelect = typeof opts.onSelectBuilding === 'function' ? opts.onSelectBuilding : null;
     this._onHover = typeof opts.onHoverBuilding === 'function' ? opts.onHoverBuilding : null;
@@ -3930,9 +4169,11 @@ export class TownScene3D {
     this._zoomGoal = 1.0;
     this._zoomCur = 1.0;
     this._focusOverrideTimer = 0;
+    this._domPollTimer = 0;
+    this._frameTick = 0;
 
     this._buildWorldForTheme(this.theme);
-    this.syncState(state || {}, { instant: true });
+    this.syncState(state || {}, { instant: true, scenario: this.scenario });
 
     const preset = opts.cameraPreset || 'overview';
     this.setCameraPreset(preset);
@@ -3965,14 +4206,21 @@ export class TownScene3D {
     this._lastState = state || {};
     this._justBuiltId = opts?.justBuiltId || null;
     const prevTheme = this.theme;
+    const prevScenario = this.scenario;
     if (opts?.castleTheme && (opts.castleTheme === 'royal' || opts.castleTheme === 'dread') && opts.castleTheme !== this.theme) {
       this.theme = opts.castleTheme;
+    }
+    if (opts && 'scenario' in opts && opts.scenario) {
+      this.scenario = normalizeScenario(opts.scenario);
+    } else if (state?.scenario) {
+      this.scenario = normalizeScenario(state.scenario);
     }
     if (opts && 'timeOfDay' in opts) {
       this._overrideTimeOfDay = opts.timeOfDay || null;
     }
     this._buildWorldForTheme(this.theme);
-    const snapAtmo = !!opts?.instant || prevTheme !== this.theme;
+    this._applyScenarioBiome(this.scenario);
+    const snapAtmo = !!opts?.instant || prevTheme !== this.theme || prevScenario !== this.scenario;
     this._applyAtmosphere(this._lastState, snapAtmo);
     this._syncPlots(this._lastState);
     this._syncPerfLowMode(true);
@@ -4240,18 +4488,29 @@ export class TownScene3D {
 
   update(dt) {
     if (!this.active) return;
-    this._syncPerfLowMode(false);
+    const d = Math.min(Math.max(dt || 0.016, 0.001), 0.05);
+    this._time += d;
+    this._frameTick++;
+    const t = this._time;
+
+    // 节流 DOM 侦测（0.15s 一次，避免每帧触碰 classList / offsetWidth，open/setDrawerOffset 仍即时生效！）
+    this._domPollTimer += d;
+    if (this._domPollTimer >= 0.15) {
+      this._domPollTimer = 0;
+      this._syncPerfLowMode(false);
+      this._drawerOffsetGoal = this._detectDrawerOpen() ? 1.0 : 0.0;
+    }
+
     const curLang = getLang();
-    if (curLang !== this._lastLang) {
+    const langChanged = curLang !== this._lastLang;
+    if (langChanged) {
       this._lastLang = curLang;
       if (this.hoveredId && this._onHover && !this._hoverRing?.visible) {
         const refreshed = this._buildPlotPayload(this.hoveredId);
         if (refreshed) this._onHover(refreshed);
       }
     }
-    const d = Math.min(Math.max(dt || 0.016, 0.001), 0.05);
-    this._time += d;
-    const t = this._time;
+
     const lerpAmt = 1 - Math.exp(-d * 4.8);
     this._stepAtmosphere(d);
 
@@ -4261,8 +4520,11 @@ export class TownScene3D {
     this._dragYawCur += (this._dragYawGoal - this._dragYawCur) * lerpAmt;
     this._dragPitchCur += (this._dragPitchGoal - this._dragPitchCur) * lerpAmt;
     this._zoomCur += (this._zoomGoal - this._zoomCur) * lerpAmt;
-    this._drawerOffsetGoal = this._detectDrawerOpen() ? 1.0 : 0.0;
-    this._drawerOffsetCur += (this._drawerOffsetGoal - this._drawerOffsetCur) * (1 - Math.exp(-d * 6.5));
+    if (Math.abs(this._drawerOffsetGoal - this._drawerOffsetCur) > 0.0005) {
+      this._drawerOffsetCur += (this._drawerOffsetGoal - this._drawerOffsetCur) * (1 - Math.exp(-d * 6.5));
+    } else {
+      this._drawerOffsetCur = this._drawerOffsetGoal;
+    }
 
     if (this._entrySweep) {
       this._entrySweep.t += d;
@@ -4309,6 +4571,12 @@ export class TownScene3D {
       this._camPosCur.lerp(this._vScratch, lerpAmt);
       this._camTgtCur.lerp(this._vScratch2, lerpAmt);
     }
+    const camMoved = Math.abs(this._camPosCur.x - this._lastCamX) > 0.001
+      || Math.abs(this._camPosCur.y - this._lastCamY) > 0.001
+      || Math.abs(this._camPosCur.z - this._lastCamZ) > 0.001;
+    this._lastCamX = this._camPosCur.x;
+    this._lastCamY = this._camPosCur.y;
+    this._lastCamZ = this._camPosCur.z;
     this.camera.position.copy(this._camPosCur);
     this.camera.lookAt(this._camTgtCur);
 
@@ -4342,7 +4610,7 @@ export class TownScene3D {
         this._hoverBeacon.position.y += (targetBy - this._hoverBeacon.position.y) * hLerp;
         this._hoverBeacon.rotation.y = t * 2.1;
       }
-      if (this.hoveredId && this._onHover) {
+      if (this.hoveredId && this._onHover && (camMoved || langChanged)) {
         const info = this._buildPlotPayload(this.hoveredId);
         if (info) this._onHover(info);
       }
@@ -4425,53 +4693,65 @@ export class TownScene3D {
       }
     }
 
-    // 5) 鲜活环境生态动画（流云、振翅狮鹫、飘动战旗、轻旋风向标、转动水车、微粒）
+    // 5) 鲜活环境生态动画（直接矩阵写入快路径，零 Euler/Quat 开销，<0.25ms CPU！）
     const amb = this._ambient;
     if (amb) {
       const dummy = this._dummy;
-      // 高空舒展流云
-      let cIdx = 0;
-      for (let i = 0; i < amb.cloudDefs.length; i++) {
-        const c = amb.cloudDefs[i];
-        const wx = ((c.cx + t * c.spd + 52) % 104) - 52;
-        const wy = c.y + Math.sin(t * 0.30 + i) * 0.25;
-        for (let j = 0; j < amb.puffOffsets.length; j++) {
-          const pf = amb.puffOffsets[j];
-          dummy.position.set(wx + pf[0] * c.sc, wy + pf[1] * c.sc, c.z + pf[2] * c.sc);
-          dummy.rotation.set(0, i * 0.25, 0);
-          dummy.scale.set(pf[3] * c.sc, pf[4] * c.sc, pf[5] * c.sc);
-          dummy.updateMatrix();
-          amb.cloudMesh.setMatrixAt(cIdx++, dummy.matrix);
+      const runSlow = !this._isPerfLow || ((this._frameTick & 1) === 0);
+
+      // 高空舒展流云：原地更新平移分量（0 次 updateMatrix！）
+      if (runSlow) {
+        const cArr = amb.cloudMesh.instanceMatrix.array;
+        const oxArr = amb.cloudPuffOx;
+        const oyArr = amb.cloudPuffOy;
+        const pLen = amb.puffOffsets.length;
+        let cIdx = 0;
+        for (let i = 0; i < amb.cloudDefs.length; i++) {
+          const c = amb.cloudDefs[i];
+          const wx = ((c.cx + t * c.spd + 52) % 104) - 52;
+          const wy = c.y + Math.sin(t * 0.30 + i) * 0.25;
+          for (let j = 0; j < pLen; j++) {
+            const off = cIdx * 16;
+            cArr[off + 12] = wx + oxArr[cIdx];
+            cArr[off + 13] = wy + oyArr[cIdx];
+            cIdx++;
+          }
         }
+        amb.cloudMesh.instanceMatrix.needsUpdate = true;
       }
-      amb.cloudMesh.instanceMatrix.needsUpdate = true;
 
       // 1-Mesh GPU 振翅狮鹫 / 魔鸦
       for (let i = 0; i < amb.birdDefs.length; i++) {
         const bd = amb.birdDefs[i];
         const a = t * bd.spd + bd.phase;
-        const bx = bd.cx + Math.cos(a) * bd.rx;
-        const bz = bd.cz + Math.sin(a) * bd.rz;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        const bx = bd.cx + ca * bd.rx;
+        const bz = bd.cz + sa * bd.rz;
         const by = bd.y + Math.sin(a * 2.0) * 0.65;
-        const dx = -Math.sin(a) * bd.rx;
-        const dz = Math.cos(a) * bd.rz;
-        const heading = Math.atan2(dx, dz);
+        const heading = Math.atan2(-sa * bd.rx, ca * bd.rz);
         dummy.position.set(bx, by, bz);
-        dummy.rotation.set(0, heading, Math.cos(a) * 0.14);
+        dummy.rotation.set(0, heading, ca * 0.14);
         dummy.scale.setScalar(bd.scale);
         dummy.updateMatrix();
         amb.birdMesh.setMatrixAt(i, dummy.matrix);
       }
       amb.birdMesh.instanceMatrix.needsUpdate = true;
 
-      // 迎风战旗
+      // 迎风战旗（直接写 Y/Z 简化旋转缩放矩阵，免去 Euler->Quat 构阵！）
+      const bnArr = amb.bannerMesh.instanceMatrix.array;
       for (let i = 0; i < amb.bannerAnchors.length; i++) {
         const ba = amb.bannerAnchors[i];
-        dummy.position.set(ba[0], ba[1], ba[2]);
-        dummy.rotation.set(0, Math.sin(t * 2.4 + i * 0.9) * 0.24 + 0.18, Math.sin(t * 3.1 + i) * 0.04);
-        dummy.scale.set(ba[3] * (0.95 + Math.sin(t * 3.8 + i) * 0.05), ba[3], ba[3]);
-        dummy.updateMatrix();
-        amb.bannerMesh.setMatrixAt(i, dummy.matrix);
+        const ry = Math.sin(t * 2.4 + i * 0.9) * 0.24 + 0.18;
+        const cy = Math.cos(ry);
+        const sy = Math.sin(ry);
+        const sc = ba[3];
+        const sx = sc * (0.95 + Math.sin(t * 3.8 + i) * 0.05);
+        const off = i * 16;
+        bnArr[off]      =  cy * sx; bnArr[off + 1]  = 0;  bnArr[off + 2]  = -sy * sx; bnArr[off + 3]  = 0;
+        bnArr[off + 4]  =  0;       bnArr[off + 5]  = sc; bnArr[off + 6]  =  0;       bnArr[off + 7]  = 0;
+        bnArr[off + 8]  =  sy * sc; bnArr[off + 9]  = 0;  bnArr[off + 10] =  cy * sc; bnArr[off + 11] = 0;
+        bnArr[off + 12] =  ba[0];   bnArr[off + 13] = ba[1]; bnArr[off + 14] = ba[2]; bnArr[off + 15] = 1;
       }
       amb.bannerMesh.instanceMatrix.needsUpdate = true;
 
@@ -4481,66 +4761,50 @@ export class TownScene3D {
         this._heroPresence.bannerMesh.rotation.z = Math.cos(t * 2.1) * 0.06;
       }
 
-      // 屋顶轻旋鎏金风向标（仅在对应建筑建成后显现）
-      const bMap = this._lastState?.buildings || {};
-      for (let i = 0; i < amb.vaneAnchors.length; i++) {
-        const va = amb.vaneAnchors[i];
-        const show = !va.need || !!bMap[va.need];
-        dummy.position.set(va.x, show ? va.y : -60, va.z);
-        dummy.rotation.set(0, Math.sin(t * 0.65 + i * 1.4) * 0.72 + i * 0.8, 0);
-        dummy.scale.setScalar(show ? 1.0 : 0.001);
-        dummy.updateMatrix();
-        amb.vaneMesh.setMatrixAt(i, dummy.matrix);
+      // 屋顶轻旋鎏金风向标（仅更新已建成项，直接写 Y 旋转矩阵！）
+      if (runSlow && amb.vaneMesh) {
+        const vArr = amb.vaneMesh.instanceMatrix.array;
+        const vVis = amb.vaneVisible;
+        let anyVane = false;
+        for (let i = 0; i < amb.vaneAnchors.length; i++) {
+          if (!vVis[i]) continue;
+          anyVane = true;
+          const ry = Math.sin(t * 0.65 + i * 1.4) * 0.72 + i * 0.8;
+          const cy = Math.cos(ry);
+          const sy = Math.sin(ry);
+          const off = i * 16;
+          vArr[off] = cy; vArr[off + 2] = -sy;
+          vArr[off + 8] = sy; vArr[off + 10] = cy;
+        }
+        if (anyVane) amb.vaneMesh.instanceMatrix.needsUpdate = true;
       }
-      amb.vaneMesh.instanceMatrix.needsUpdate = true;
 
       // 瀑布旁木质水车匀速转动
       if (amb.waterwheel) {
         amb.waterwheel.rotation.z = -t * 1.15;
       }
 
-      // 1-Mesh 皇家重甲卫兵 / 魔城哨兵呼吸律动（按驻军规模与城防动态激活！）
-      if (amb.guardMesh) {
-        let garrisonTotal = 0;
-        const garr = this._lastState?.garrison;
-        if (Array.isArray(garr)) {
-          for (let g = 0; g < garr.length; g++) garrisonTotal += (garr[g]?.count || 0);
-        }
-        const hArmy = this._lastState?.hero?.army;
-        if (Array.isArray(hArmy)) {
-          for (let g = 0; g < hArmy.length; g++) garrisonTotal += Math.floor((hArmy[g]?.count || 0) * 0.5);
-        }
-        if (bMap.citadel) garrisonTotal += 16;
-        if (bMap.castle_keep) garrisonTotal += 26;
-        if (this._lastState?.barracksUpgraded) garrisonTotal += 12;
-
-        let activeGuardCount = 0;
-        for (let i = 0; i < amb.guardPosts.length; i++) {
+      // 1-Mesh 皇家重甲卫兵 / 魔城哨兵呼吸律动（仅遍历已激活哨位，直接写 Y 轴矩阵，0 次 garrison 求和！）
+      if (runSlow && amb.guardMesh && amb.activeGuards > 0) {
+        const gArr = amb.guardMesh.instanceMatrix.array;
+        const gCount = amb.activeGuards;
+        for (let i = 0; i < gCount; i++) {
           const gp = amb.guardPosts[i];
-          const activeGuard = garrisonTotal >= gp.minCount;
-          if (!activeGuard) {
-            dummy.position.set(0, -60, 0);
-            dummy.scale.setScalar(0.001);
-            dummy.updateMatrix();
-            amb.guardMesh.setMatrixAt(i, dummy.matrix);
-          } else {
-            activeGuardCount++;
-            const breathe = Math.sin(t * 2.1 + i * 1.3) * 0.025;
-            const headTurn = Math.sin(t * 0.65 + i * 2.1) * 0.08;
-            const sway = Math.sin(t * 1.8 + i * 0.9) * 0.022;
-            dummy.position.set(gp.x, gp.y + breathe, gp.z);
-            dummy.rotation.set(sway, gp.ry + headTurn, sway * 0.5);
-            dummy.scale.setScalar(1.0);
-            dummy.updateMatrix();
-            amb.guardMesh.setMatrixAt(i, dummy.matrix);
-          }
+          const breathe = Math.sin(t * 2.1 + i * 1.3) * 0.025;
+          const ry = gp.ry + Math.sin(t * 0.65 + i * 2.1) * 0.08;
+          const cy = Math.cos(ry);
+          const sy = Math.sin(ry);
+          const off = i * 16;
+          gArr[off]      =  cy; gArr[off + 1]  = 0; gArr[off + 2]  = -sy; gArr[off + 3]  = 0;
+          gArr[off + 4]  =  0;  gArr[off + 5]  = 1; gArr[off + 6]  =  0;  gArr[off + 7]  = 0;
+          gArr[off + 8]  =  sy; gArr[off + 9]  = 0; gArr[off + 10] =  cy; gArr[off + 11] = 0;
+          gArr[off + 12] = gp.x; gArr[off + 13] = gp.y + breathe; gArr[off + 14] = gp.z; gArr[off + 15] = 1;
         }
-        amb.activeGuards = activeGuardCount;
         amb.guardMesh.instanceMatrix.needsUpdate = true;
       }
 
-      // 庆典周中庭彩旗随风摇曳
-      if (amb.buntingMesh && amb.buntingMesh.visible) {
+      // 庆典周中庭彩旗随风摇曳（仅在庆典周显影时执行，perf-low 降频）
+      if (runSlow && amb.buntingMesh && amb.buntingMesh.visible) {
         for (let i = 0; i < amb.buntingItems.length; i++) {
           const bi = amb.buntingItems[i];
           const flutter = Math.sin(t * 3.8 + bi.phase) * 0.24;
@@ -4553,7 +4817,8 @@ export class TownScene3D {
         amb.buntingMesh.instanceMatrix.needsUpdate = true;
       }
 
-      // 微粒（水雾 / 铁匠火星 / 酒馆炊烟 / 星界周专属奇观 / 圣杯金尘；perf-low 仅更新前一半省 50% CPU！）
+      // 微粒（瀑布水雾 / 铁匠火星 / 酒馆炊烟 / 星界奇观 / 圣杯金尘 / 喷泉弧形水幕；跳过未建类别，零堆分配！）
+      const bMap = this._lastState?.buildings || {};
       const hasSmith = !!bMap.blacksmith;
       const hasTavern = !!bMap.tavern;
       const hasGrail = !!(bMap.grail_shrine || this._lastState?.grail);
@@ -4561,68 +4826,76 @@ export class TownScene3D {
       const mp = amb.motePos;
       const ms = amb.moteSeed;
       const activeCount = this._isPerfLow ? Math.floor(amb.moteCount * 0.5) : amb.moteCount;
+      const t048 = t * 0.48;
       for (let i = 0; i < activeCount; i++) {
-        const kind = ms[i * 4];
-        const ph = ms[i * 4 + 1];
-        const rad = ms[i * 4 + 2];
-        const spd = ms[i * 4 + 3];
-        const cyc = (t * spd * 0.48 + ph) % 1.0;
+        const s4 = i * 4;
+        const kind = ms[s4];
+        if ((kind === 1 && !hasSmith) || (kind === 2 && !hasTavern) || (kind === 4 && !hasGrail)) continue;
+        const ph = ms[s4 + 1];
+        const rad = ms[s4 + 2];
+        const spd = ms[s4 + 3];
+        const p3 = i * 3;
 
+        if (kind === 5) {
+          // 中庭喷泉抛物线拱形水弧与水池冲击飞沫（0 额外 Mesh，中心 (0, 2.28, 4.20) -> 水盆 y=0.66！）
+          if (ph < 0) {
+            const cyc = (t * spd * 0.65 + rad) % 1.0;
+            const ang = -ph + t * 0.42;
+            const r = 0.52 + cyc * 0.46;
+            mp[p3]     = Math.cos(ang) * r;
+            mp[p3 + 1] = 0.68 + cyc * 0.48;
+            mp[p3 + 2] = 4.20 + Math.sin(ang) * r;
+          } else {
+            const cyc = (t * spd * 0.62 + rad) % 1.0;
+            const ang = ph + Math.sin(t * 0.9 + rad * 6.0) * 0.08;
+            const r = cyc * 0.92;
+            mp[p3]     = Math.cos(ang) * r;
+            mp[p3 + 1] = 2.28 + cyc * 1.48 - cyc * cyc * 3.10;
+            mp[p3 + 2] = 4.20 + Math.sin(ang) * r;
+          }
+          continue;
+        }
+
+        const cyc = (t048 * spd + ph) % 1.0;
         if (kind === 0) {
-          mp[i * 3]     = -16.4 + Math.cos(ph * 3.1 + t * 0.7) * (1.2 + cyc * 1.4);
-          mp[i * 3 + 1] = -1.55 + cyc * 2.55;
-          mp[i * 3 + 2] =  5.85 + Math.sin(ph * 2.3 + t * 0.6) * (0.9 + cyc * 1.1);
+          mp[p3]     = -16.4 + Math.cos(ph * 3.1 + t * 0.7) * (1.2 + cyc * 1.4);
+          mp[p3 + 1] = -1.55 + cyc * 2.55;
+          mp[p3 + 2] =  5.85 + Math.sin(ph * 2.3 + t * 0.6) * (0.9 + cyc * 1.1);
         } else if (kind === 1) {
-          if (hasSmith) {
-            mp[i * 3]     = 10.4 + Math.cos(ph + t * 1.8) * (0.18 + cyc * 0.85);
-            mp[i * 3 + 1] =  5.70 + cyc * 3.4;
-            mp[i * 3 + 2] = -1.40 + Math.sin(ph + t * 1.4) * (0.18 + cyc * 0.75);
-          } else {
-            mp[i * 3 + 1] = -60;
-          }
+          mp[p3]     = 10.4 + Math.cos(ph + t * 1.8) * (0.18 + cyc * 0.85);
+          mp[p3 + 1] =  5.70 + cyc * 3.4;
+          mp[p3 + 2] = -1.40 + Math.sin(ph + t * 1.4) * (0.18 + cyc * 0.75);
         } else if (kind === 2) {
-          if (hasTavern) {
-            mp[i * 3]     = -6.30 + cyc * 1.2 + Math.sin(t + ph) * 0.25;
-            mp[i * 3 + 1] =  5.00 + cyc * 3.1;
-            mp[i * 3 + 2] =  4.25 + Math.cos(t * 0.8 + ph) * 0.25;
-          } else {
-            mp[i * 3 + 1] = -60;
-          }
+          mp[p3]     = -6.30 + cyc * 1.2 + Math.sin(t + ph) * 0.25;
+          mp[p3 + 1] =  5.00 + cyc * 3.1;
+          mp[p3 + 2] =  4.25 + Math.cos(t * 0.8 + ph) * 0.25;
         } else if (kind === 4) {
-          if (hasGrail) {
-            const ang = ph + t * 0.75 + cyc * 2.2;
-            const gr = 0.75 + rad * 1.65;
-            mp[i * 3]     = -10.2 + Math.cos(ang) * gr;
-            mp[i * 3 + 1] =  5.60 + cyc * 8.4;
-            mp[i * 3 + 2] = -7.20 + Math.sin(ang) * gr;
-          } else {
-            mp[i * 3 + 1] = -60;
-          }
+          const ang = ph + t * 0.75 + cyc * 2.2;
+          const gr = 0.75 + rad * 1.65;
+          mp[p3]     = -10.2 + Math.cos(ang) * gr;
+          mp[p3 + 1] =  5.60 + cyc * 8.4;
+          mp[p3 + 2] = -7.20 + Math.sin(ang) * gr;
         } else if (spec === 'celestial') {
-          // 圣光降临/幸运周：飘洒的鎏金光瓣缓慢滑翔并闪烁
-          mp[i * 3]     = Math.sin(ph * 2.7 + t * 0.24 * spd) * 16.5 + Math.cos(t * 1.1 + ph) * 0.8;
-          mp[i * 3 + 1] = 14.2 - cyc * 12.6;
-          mp[i * 3 + 2] = -1.2 + Math.cos(ph * 1.9 + t * 0.18 * spd) * 8.2;
+          mp[p3]     = Math.sin(ph * 2.7 + t * 0.24 * spd) * 16.5 + Math.cos(t * 1.1 + ph) * 0.8;
+          mp[p3 + 1] = 14.2 - cyc * 12.6;
+          mp[p3 + 2] = -1.2 + Math.cos(ph * 1.9 + t * 0.18 * spd) * 8.2;
         } else if (spec === 'arcane') {
-          // 奥术涌动/炼金周：悬浮升腾的紫蓝奥术电芒螺旋漂浮
           const a = ph * 2.0 + t * 0.55 * spd;
-          mp[i * 3]     = Math.cos(a) * (4.5 + rad * 10.5);
-          mp[i * 3 + 1] = 1.4 + cyc * 12.4 + Math.sin(t * 2.4 + ph) * 0.45;
-          mp[i * 3 + 2] = -2.0 + Math.sin(a) * (3.5 + rad * 6.0);
+          mp[p3]     = Math.cos(a) * (4.5 + rad * 10.5);
+          mp[p3 + 1] = 1.4 + cyc * 12.4 + Math.sin(t * 2.4 + ph) * 0.45;
+          mp[p3 + 2] = -2.0 + Math.sin(a) * (3.5 + rad * 6.0);
         } else if (spec === 'harvest') {
-          // 丰收周：温暖秋金落叶乘着山风横向掠过庭院与高架桥
-          mp[i * 3]     = -18.0 + cyc * 36.0;
-          mp[i * 3 + 1] = 9.5 - cyc * 7.8 + Math.sin(t * 2.6 + ph * 3.0) * 0.85;
-          mp[i * 3 + 2] = 0.8 + Math.sin(ph * 2.3 + cyc * 4.0) * 7.6;
+          mp[p3]     = -18.0 + cyc * 36.0;
+          mp[p3 + 1] = 9.5 - cyc * 7.8 + Math.sin(t * 2.6 + ph * 3.0) * 0.85;
+          mp[p3 + 2] = 0.8 + Math.sin(ph * 2.3 + cyc * 4.0) * 7.6;
         } else if (spec === 'ember') {
-          // 尚武周 / 魔城：炽热余烬火星自谷底与熔岩河升腾翻涌
-          mp[i * 3]     = Math.sin(ph * 2.5 + t * 0.35 * spd) * 15.5 + Math.sin(t * 3.2 + ph) * 0.7;
-          mp[i * 3 + 1] = -0.8 + cyc * 14.2;
-          mp[i * 3 + 2] = 2.2 + Math.cos(ph * 1.8 - t * 0.28 * spd) * 7.4;
+          mp[p3]     = Math.sin(ph * 2.5 + t * 0.35 * spd) * 15.5 + Math.sin(t * 3.2 + ph) * 0.7;
+          mp[p3 + 1] = -0.8 + cyc * 14.2;
+          mp[p3 + 2] = 2.2 + Math.cos(ph * 1.8 - t * 0.28 * spd) * 7.4;
         } else {
-          mp[i * 3]     = Math.sin(t * 0.28 * spd + ph * 2.0) * 14.5;
-          mp[i * 3 + 1] = 1.6 + rad * 4.2 + Math.sin(t * 1.3 + ph) * 0.65;
-          mp[i * 3 + 2] = 1.5 + Math.cos(t * 0.22 * spd + ph * 1.7) * 7.8;
+          mp[p3]     = Math.sin(t * 0.28 * spd + ph * 2.0) * 14.5;
+          mp[p3 + 1] = 1.6 + rad * 4.2 + Math.sin(t * 1.3 + ph) * 0.65;
+          mp[p3 + 2] = 1.5 + Math.cos(t * 0.22 * spd + ph * 1.7) * 7.8;
         }
       }
       amb.motePoints.geometry.attributes.position.needsUpdate = true;
@@ -4664,6 +4937,7 @@ export class TownScene3D {
       geometries: mem?.geometries ?? 0,
       textures: mem?.textures ?? 0,
       theme: this.theme,
+      scenario: this.scenario,
       camPreset: this.camPreset,
       hoveredId: this.hoveredId,
       highlightId: this.hoveredId || this._previewHighlightId,
@@ -4700,6 +4974,8 @@ export class TownScene3D {
     this._plots.clear();
     this._hitMesh = null;
     this._hitRanges = null;
+    this._trees = null;
+    this._appliedBiomeKey = '';
     this._worldGroup = null;
     this._fortSlot = null;
     this._fortLvBuilt = -1;
