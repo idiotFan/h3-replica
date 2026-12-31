@@ -26,7 +26,36 @@ const THEMES = {
   siege:  { ground: 0x4a5244, hexA: 0x66735c, hexB: 0x728067, fog: 0x98b2c8, skyTop: 0x3b679e, skyHor: 0xc2d4e4, sunCol: 0xfff0d4, sunI: 1.55, trees: 10, siege: true },
 };
 
-const key = (c, r) => c + ',' + r;
+const _HEX_COUNT = BC * BR;
+const _HEX_COL = new Int8Array(_HEX_COUNT);
+const _HEX_ROW = new Int8Array(_HEX_COUNT);
+const _HEX_KEYS = new Array(_HEX_COUNT);
+const _HEX_NEI_IDS = new Array(_HEX_COUNT);
+for (let c = 0; c < BC; c++) {
+  for (let r = 0; r < BR; r++) {
+    const id = c * BR + r;
+    _HEX_COL[id] = c;
+    _HEX_ROW[id] = r;
+    _HEX_KEYS[id] = c + ',' + r;
+    const rawN = hexNeighbors(c, r);
+    const valid = [];
+    for (let ni = 0; ni < rawN.length; ni++) {
+      const nc = rawN[ni][0], nr = rawN[ni][1];
+      if (nc >= 0 && nr >= 0 && nc < BC && nr < BR) valid.push(nc * BR + nr);
+    }
+    _HEX_NEI_IDS[id] = Int16Array.from(valid);
+  }
+}
+const _EMPTY_REACH_MAP = new Map();
+const _BFS_QUEUE = new Int16Array(_HEX_COUNT);
+const _BFS_DIST = new Int16Array(_HEX_COUNT);
+const _BFS_PREV = new Int16Array(_HEX_COUNT);
+const _BFS_NOLAND = new Uint8Array(_HEX_COUNT);
+const _BFS_NODES = new Array(_HEX_COUNT);
+const _AI_THREAT_BUF = new Float64Array(16);
+const _AI_MELEE_SCORE_CACHE = new Map();
+
+const key = (c, r) => (c >= 0 && r >= 0 && c < BC && r < BR) ? _HEX_KEYS[c * BR + r] : (c + ',' + r);
 const OX = (BC - 1) * 1.5 / 2;
 const OZ = ((BR - 1) + 0.5) * Math.sqrt(3) / 2;
 
@@ -3158,7 +3187,28 @@ export class Battle {
     this.catapultMode = 'auto';
     this.globalThreatOverlay = false;
     this._globalDangerCount = 0;
-    this._dangerFlags = new Uint8Array(BC * BR);
+    this._dangerFlags = new Uint8Array(_HEX_COUNT);
+    this._boardRev = 1;
+    this._cacheEpoch = 0;
+    this._lastSyncedRev = -1;
+    this._lastBoardSig = -1;
+    this._reachCache = new Map();
+    this._threatCacheEpoch = -1;
+    this._cachedDangerCount = 0;
+    this._stackGrid = new Array(_HEX_COUNT).fill(null);
+    this._obsFlags = new Uint8Array(_HEX_COUNT);
+    this._moatFlags = new Uint8Array(_HEX_COUNT);
+    this._runeGrid = new Array(_HEX_COUNT).fill(null);
+    this._perfBfsRuns = 0;
+    this._perfBfsHits = 0;
+    this._perfThreatRuns = 0;
+    this._perfThreatHits = 0;
+    this._lastHoverPathId = -1;
+    this._lastHoverPathEpoch = -1;
+    this._lastSpellPreviewId = -1;
+    this._lastSpellPreviewEpoch = -1;
+    this._lastSpellPreviewKey = null;
+    this._lastSpellPreviewResult = null;
     this._activeVfxReleases = new Set();
     this.cinematic = false;
     this.dyingMeshes = [];
@@ -6832,48 +6882,219 @@ export class Battle {
     }
   }
 
-  // ---------- 范围计算 ----------
+  // ---------- 范围计算（Wave 4：自校验棋盘修订号 + O(1) 整数网格 + 零分配扁平 BFS & 全局威胁记忆化） ----------
+  _bumpBoardRev() {
+    this._boardRev = (this._boardRev + 1) | 0;
+  }
+
+  _computeBoardSig() {
+    let h = (2166136261 ^ this.obstacles.size) | 0;
+    h = Math.imul(h ^ (this.moatHexes ? this.moatHexes.size : 0), 16777619);
+    h = Math.imul(h ^ (this.runeHexes ? this.runeHexes.size : 0), 16777619);
+    const stks = this.stacks;
+    h = Math.imul(h ^ stks.length, 16777619);
+    for (let i = 0; i < stks.length; i++) {
+      const s = stks[i];
+      const v = s.alive
+        ? ((s.id << 16) ^ (s.col << 11) ^ (s.row << 7) ^ (this.effSpd(s) << 2) ^ (s.blindRounds > 0 ? 2 : 0) ^ 1)
+        : (s.id << 16);
+      h = Math.imul(h ^ v, 16777619);
+    }
+    return h | 0;
+  }
+
+  _syncBoardState() {
+    const sig = this._computeBoardSig();
+    if (sig === this._lastBoardSig && this._boardRev === this._lastSyncedRev) return this._cacheEpoch;
+    this._lastBoardSig = sig;
+    this._lastSyncedRev = this._boardRev;
+    this._cacheEpoch = (this._cacheEpoch + 1) | 0;
+    this._reachCache.clear();
+    this._threatCacheEpoch = -1;
+    this._lastHoverPathId = -1;
+    this._lastSpellPreviewId = -1;
+
+    const sg = this._stackGrid;
+    const obsF = this._obsFlags;
+    const moatF = this._moatFlags;
+    const rg = this._runeGrid;
+    sg.fill(null);
+    obsF.fill(0);
+    moatF.fill(0);
+    rg.fill(null);
+
+    for (let i = 0; i < this.stacks.length; i++) {
+      const s = this.stacks[i];
+      if (s.alive && s.col >= 0 && s.row >= 0 && s.col < BC && s.row < BR) {
+        sg[s.col * BR + s.row] = s;
+      }
+    }
+    if (this.obstacles && this.obstacles.size) {
+      for (let id = 0; id < _HEX_COUNT; id++) {
+        if (this.obstacles.has(_HEX_KEYS[id])) obsF[id] = 1;
+      }
+    }
+    if (this.moatHexes && this.moatHexes.size) {
+      for (let id = 0; id < _HEX_COUNT; id++) {
+        if (this.moatHexes.has(_HEX_KEYS[id])) moatF[id] = 1;
+      }
+    }
+    if (this._runeList && this._runeList.length) {
+      for (let i = 0; i < this._runeList.length; i++) {
+        const rn = this._runeList[i];
+        if (rn.col >= 0 && rn.row >= 0 && rn.col < BC && rn.row < BR) {
+          rg[rn.col * BR + rn.row] = rn;
+        }
+      }
+    } else if (this.runeHexes && this.runeHexes.size) {
+      for (let id = 0; id < _HEX_COUNT; id++) {
+        const rn = this.runeHexes.get(_HEX_KEYS[id]);
+        if (rn) rg[id] = rn;
+      }
+    }
+    return this._cacheEpoch;
+  }
+
+  getPerfCounters() {
+    return {
+      boardRev: this._boardRev,
+      cacheEpoch: this._cacheEpoch,
+      bfsRuns: this._perfBfsRuns,
+      bfsHits: this._perfBfsHits,
+      threatRuns: this._perfThreatRuns,
+      threatHits: this._perfThreatHits,
+    };
+  }
+
   stackAt(col, row) {
-    return this.stacks.find(s => s.alive && s.col === col && s.row === row) || null;
+    if (col < 0 || row < 0 || col >= BC || row >= BR) return null;
+    this._syncBoardState();
+    return this._stackGrid[col * BR + row];
   }
+
   adjacentEnemies(st) {
-    return hexNeighbors(st.col, st.row)
-      .map(([c, r]) => this.stackAt(c, r))
-      .filter(s => s && s.side !== st.side);
+    this._syncBoardState();
+    const out = [];
+    if (st.col < 0 || st.row < 0 || st.col >= BC || st.row >= BR) return out;
+    const neis = _HEX_NEI_IDS[st.col * BR + st.row];
+    const sg = this._stackGrid;
+    for (let i = 0; i < neis.length; i++) {
+      const s = sg[neis[i]];
+      if (s && s.side !== st.side) out.push(s);
+    }
+    return out;
   }
+
   canShoot(st) {
-    return st.t.shots && (st.infiniteAmmo || st.shotsLeft > 0) && (this.adjacentEnemies(st).length === 0 || (st.side === 0 && !!this.heroBonus.noMeleePenalty));
+    if (!st.t.shots || !(st.infiniteAmmo || st.shotsLeft > 0)) return false;
+    if (st.side === 0 && this.heroBonus.noMeleePenalty) return true;
+    this._syncBoardState();
+    const neis = _HEX_NEI_IDS[st.col * BR + st.row];
+    const sg = this._stackGrid;
+    for (let i = 0; i < neis.length; i++) {
+      const s = sg[neis[i]];
+      if (s && s.side !== st.side) return false;
+    }
+    return true;
   }
 
   computeReach(st) {
-    const res = new Map();
-    const start = { c: st.col, r: st.row, d: 0, prev: null, noLand: false };
-    res.set(key(start.c, start.r), start);
-    const q = [start];
+    this._syncBoardState();
     const maxD = this.effSpd(st);
-    while (q.length) {
-      const cur = q.shift();
-      if (cur.d >= maxD) continue;
-      for (const [nc, nr] of hexNeighbors(cur.c, cur.r)) {
-        if (nc < 0 || nr < 0 || nc >= BC || nr >= BR) continue;
-        const k = key(nc, nr);
-        if (res.has(k)) continue;
-        const occ = this.stackAt(nc, nr), blocked = this.obstacles.has(k);
-        if (occ || blocked) {
-          if (st.t.fly) {
-            const node = { c: nc, r: nr, d: cur.d + 1, prev: cur, noLand: true };
-            res.set(k, node); q.push(node);
+    const cacheKey = (st.id << 6) | (maxD & 63);
+    const cached = this._reachCache.get(cacheKey);
+    if (cached) {
+      this._perfBfsHits++;
+      return cached;
+    }
+    this._perfBfsRuns++;
+
+    const startId = st.col * BR + st.row;
+    const fly = !!st.t.fly;
+    const sg = this._stackGrid;
+    const obsF = this._obsFlags;
+    const moatF = this._moatFlags;
+
+    _BFS_DIST.fill(-1);
+    _BFS_PREV.fill(-1);
+    _BFS_NOLAND.fill(0);
+
+    let head = 0, tail = 0;
+    _BFS_DIST[startId] = 0;
+    _BFS_QUEUE[tail++] = startId;
+
+    while (head < tail) {
+      const curId = _BFS_QUEUE[head++];
+      const curD = _BFS_DIST[curId];
+      if (curD >= maxD) continue;
+      const nextD = curD + 1;
+      const neis = _HEX_NEI_IDS[curId];
+      for (let i = 0; i < neis.length; i++) {
+        const nid = neis[i];
+        if (_BFS_DIST[nid] !== -1) continue;
+        if (sg[nid] !== null || obsF[nid] !== 0) {
+          if (fly) {
+            _BFS_DIST[nid] = nextD;
+            _BFS_PREV[nid] = curId;
+            _BFS_NOLAND[nid] = 1;
+            _BFS_QUEUE[tail++] = nid;
           }
           continue;
         }
-        const node = { c: nc, r: nr, d: cur.d + 1, prev: cur, noLand: false };
-        res.set(k, node);
+        _BFS_DIST[nid] = nextD;
+        _BFS_PREV[nid] = curId;
         // 经典 H3 护城河：非飞行部队踏入护城河后移动力立即耗尽（停步于此格），飞行部队可直接飞越
-        if (st.t.fly || !this.moatHexes?.has(k)) q.push(node);
+        if (fly || moatF[nid] === 0) {
+          _BFS_QUEUE[tail++] = nid;
+        }
       }
     }
-    res.delete(key(st.col, st.row));
+
+    const res = new Map();
+    const startNode = { c: st.col, r: st.row, id: startId, d: 0, prev: null, noLand: false };
+    _BFS_NODES[startId] = startNode;
+    for (let qi = 1; qi < tail; qi++) {
+      const id = _BFS_QUEUE[qi];
+      const node = {
+        c: _HEX_COL[id],
+        r: _HEX_ROW[id],
+        id,
+        d: _BFS_DIST[id],
+        prev: _BFS_NODES[_BFS_PREV[id]] || null,
+        noLand: _BFS_NOLAND[id] === 1,
+      };
+      _BFS_NODES[id] = node;
+      res.set(_HEX_KEYS[id], node);
+    }
+    for (let qi = 0; qi < tail; qi++) _BFS_NODES[_BFS_QUEUE[qi]] = null;
+    this._reachCache.set(cacheKey, res);
     return res;
+  }
+
+  _getGlobalDangerFlags() {
+    this._syncBoardState();
+    if (this._threatCacheEpoch === this._cacheEpoch) {
+      this._perfThreatHits++;
+      return this._cachedDangerCount;
+    }
+    this._perfThreatRuns++;
+    const dangerFlags = this._dangerFlags;
+    dangerFlags.fill(0);
+    let dangerCount = 0;
+    const stks = this.stacks;
+    for (let i = 0; i < stks.length; i++) {
+      const e = stks[i];
+      if (!e.alive || e.side !== 1 || e.blindRounds > 0) continue;
+      const er = this.computeReach(e);
+      for (const node of er.values()) {
+        if (node.noLand) continue;
+        const id = node.id !== undefined ? node.id : (node.c * BR + node.r);
+        if (!dangerFlags[id]) { dangerFlags[id] = 1; dangerCount++; }
+      }
+    }
+    this._cachedDangerCount = dangerCount;
+    this._threatCacheEpoch = this._cacheEpoch;
+    return dangerCount;
   }
 
   // ---------- 精致混色六角战术高亮（保留棋盘质感，告别刺眼大蓝块） ----------
@@ -6882,13 +7103,14 @@ export class Battle {
   clearHighlight() {
     for (let id = 0; id < BC * BR; id++) this.hexInst.setColorAt(id, this.hexBaseColor[id]);
     this.hexInst.instanceColor.needsUpdate = true;
-    this.reach.clear();
+    this.reach = _EMPTY_REACH_MAP;
     this.attackable.clear();
     this.hideHoverPath();
     if (this.meleeArrow) this.meleeArrow.visible = false;
     if (this.aoeRing) this.aoeRing.visible = false;
     if (this.tacticsRing) this.tacticsRing.visible = false;
     this._aoePreviewHexes = [];
+    this._lastSpellPreviewId = -1;
     this._hoverAttackTarget = null;
     this._hoverAttackNode = null;
     this._threatStack = null;
@@ -6933,6 +7155,7 @@ export class Battle {
   }
 
   hideHoverPath() {
+    this._lastHoverPathId = -1;
     if (this.hoverPathInst) {
       this.hoverPathInst.count = 0;
       this.hoverPathInst.visible = false;
@@ -7044,13 +7267,19 @@ export class Battle {
     }
   }
 
-  /** 战场悬停空地时，在六角棋盘上实时绘制 3D 方向金箭路径与落点光环 */
+  /** 战场悬停空地时，在六角棋盘上实时绘制 3D 方向金箭路径与落点光环（同格同修订号短路零重复计算） */
   showHoverPath(col, row) {
+    if (this.busy || this.over || this.moved || this.activeSpell) { this.hideHoverPath(); return false; }
+    if (col < 0 || row < 0 || col >= BC || row >= BR) { this.hideHoverPath(); return false; }
+    const hid = col * BR + row;
+    const ep = this._syncBoardState();
+    if (hid === this._lastHoverPathId && ep === this._lastHoverPathEpoch) return true;
     this.hideHoverPath();
-    if (this.busy || this.over || this.moved || this.activeSpell) return false;
-    const node = this.reach.get(key(col, row));
+    const node = this.reach.get(_HEX_KEYS[hid]);
     if (!node || node.noLand) return false;
     this._drawPathNodes(node);
+    this._lastHoverPathId = hid;
+    this._lastHoverPathEpoch = ep;
     return true;
   }
 
@@ -7062,6 +7291,12 @@ export class Battle {
     const isBurst = spKey === 'fireball' || spKey === 'meteor';
     const isWide = spKey === 'inferno';
     if (!isRing && !isBurst && !isWide) return null;
+    if (col < 0 || row < 0 || col >= BC || row >= BR) return null;
+    const hid = col * BR + row;
+    const ep = this._syncBoardState();
+    if (hid === this._lastSpellPreviewId && ep === this._lastSpellPreviewEpoch && spKey === this._lastSpellPreviewKey) {
+      return this._lastSpellPreviewResult;
+    }
     // 先恢复旧高亮
     this.highlight();
     const hexes = [];
@@ -7071,16 +7306,21 @@ export class Battle {
       }
     } else {
       if (isBurst) hexes.push([col, row]);
-      for (const [c, r] of hexNeighbors(col, row)) {
-        if (c >= 0 && r >= 0 && c < BC && r < BR) hexes.push([c, r]);
+      const neis = _HEX_NEI_IDS[hid];
+      for (let i = 0; i < neis.length; i++) {
+        const nid = neis[i];
+        hexes.push([_HEX_COL[nid], _HEX_ROW[nid]]);
       }
     }
     _TMP_COL_B.setHex(isRing ? 0x38bdf8 : isWide ? 0xef4444 : 0xff6b2b);
     const hitEnemies = [], hitAllies = [];
-    for (const [c, r] of hexes) {
-      const base = this.hexBaseColor[this.hexId(c, r)];
-      this.setHex(c, r, _TMP_COL_A.copy(base).lerp(_TMP_COL_B, 0.72));
-      const occ = this.stackAt(c, r);
+    const sg = this._stackGrid;
+    for (let i = 0; i < hexes.length; i++) {
+      const c = hexes[i][0], r = hexes[i][1];
+      const id = c * BR + r;
+      const base = this.hexBaseColor[id];
+      this.hexInst.setColorAt(id, _TMP_COL_A.copy(base).lerp(_TMP_COL_B, 0.72));
+      const occ = sg[id];
       if (occ) {
         if (occ.side === 1) hitEnemies.push(occ);
         else if (!isWide) hitAllies.push(occ);
@@ -7099,9 +7339,14 @@ export class Battle {
       this.aoeRing.scale.setScalar(rScale);
       this.aoeRing.visible = true;
     }
-    return { hitEnemies, hitAllies };
+    this._lastSpellPreviewId = hid;
+    this._lastSpellPreviewEpoch = ep;
+    this._lastSpellPreviewKey = spKey;
+    this._lastSpellPreviewResult = { hitEnemies, hitAllies };
+    return this._lastSpellPreviewResult;
   }
   clearSpellPreview() {
+    this._lastSpellPreviewId = -1;
     if (this.aoeRing) this.aoeRing.visible = false;
     if (this._aoePreviewHexes && this._aoePreviewHexes.length) {
       this._aoePreviewHexes = [];
@@ -7129,25 +7374,16 @@ export class Battle {
     this.clearHighlight();
     const st = this.active;
     if (!st || st.side !== 0) { this.hexInst.instanceColor.needsUpdate = true; return; }
+    this._syncBoardState();
     const cb = typeof document !== 'undefined' && document.body.classList.contains('cb-mode');
-    // 若开启【全局敌军危险域(T)】，复用零分配 Uint8Array 标记所有存活敌军下回合可达区域
-    const dangerFlags = this._dangerFlags || (this._dangerFlags = new Uint8Array(BC * BR));
-    dangerFlags.fill(0);
+    // 若开启【全局敌军危险域(T)】，直接复用同修订号记忆化危险域位图（零重复 BFS！）
+    const dangerFlags = this._dangerFlags;
     let dangerCount = 0;
     if (this.globalThreatOverlay) {
-      for (const e of this.aliveStacks(1)) {
-        if (e.blindRounds > 0) continue;
-        const er = this.computeReach(e);
-        for (const node of er.values()) {
-          if (!node.noLand) {
-            const id = this.hexId(node.c, node.r);
-            if (!dangerFlags[id]) { dangerFlags[id] = 1; dangerCount++; }
-          }
-        }
-      }
+      dangerCount = this._getGlobalDangerFlags();
       _TMP_COL_B.setHex(cb ? 0xd946ef : 0xdc3838);
       const threatAlpha = cb ? 0.50 : 0.38;
-      for (let id = 0; id < BC * BR; id++) {
+      for (let id = 0; id < _HEX_COUNT; id++) {
         if (!dangerFlags[id]) continue;
         const base = this.hexBaseColor[id];
         this.hexInst.setColorAt(id, _TMP_COL_A.copy(base).lerp(_TMP_COL_B, threatAlpha));
@@ -7164,6 +7400,7 @@ export class Battle {
     // 主动格（温润琥珀金）
     this.setHex(st.col, st.row, _TMP_COL_A.setHex(0xc29832));
     // 可移动格（克制混色权重，保留草地/森林/焦土/火山黑曜石原生地貌氛围，不泛白冲淡质感！）
+    const showDanger = this.globalThreatOverlay;
     if (!this.moved) {
       this.reach = this.computeReach(st);
       const isLava = !!this.theme.lava;
@@ -7173,30 +7410,37 @@ export class Battle {
       const dangerAlpha = cb ? 0.56 : 0.36;
       for (const node of this.reach.values()) {
         if (node.noLand) continue;
-        const id = this.hexId(node.c, node.r);
+        const id = node.id !== undefined ? node.id : (node.c * BR + node.r);
         const base = this.hexBaseColor[id];
-        const inDanger = dangerFlags[id] !== 0;
+        const inDanger = showDanger && dangerFlags[id] !== 0;
         this.hexInst.setColorAt(id, _TMP_COL_A.copy(base).lerp(inDanger ? _TMP_COL_C : _TMP_COL_B, inDanger ? dangerAlpha : moveAlpha));
       }
     }
-    // 可攻击敌人
+    // 可攻击敌人（使用预计算 _HEX_NEI_IDS + O(1) _stackGrid，零数组/字符串分配！）
+    const sg = this._stackGrid;
     if (this.canShoot(st)) {
-      for (const e of this.aliveStacks(1)) this.attackable.add(e.id);
+      for (let i = 0; i < this.stacks.length; i++) {
+        const e = this.stacks[i];
+        if (e.alive && e.side === 1) this.attackable.add(e.id);
+      }
     } else {
-      for (const e of this.adjacentEnemies(st)) this.attackable.add(e.id);
+      const adj = this.adjacentEnemies(st);
+      for (let i = 0; i < adj.length; i++) this.attackable.add(adj[i].id);
       if (!this.moved) {
         for (const node of this.reach.values()) {
           if (node.noLand) continue;
-          for (const [c, r] of hexNeighbors(node.c, node.r)) {
-            const e = this.stackAt(c, r);
+          const neis = _HEX_NEI_IDS[node.id !== undefined ? node.id : (node.c * BR + node.r)];
+          for (let ni = 0; ni < neis.length; ni++) {
+            const e = sg[neis[ni]];
             if (e && e.side === 1) this.attackable.add(e.id);
           }
         }
       }
     }
     _TMP_COL_B.setHex(cb ? 0xf97316 : 0xc94238);
-    for (const e of this.aliveStacks(1)) {
-      if (this.attackable.has(e.id)) this.setHex(e.col, e.row, _TMP_COL_B);
+    for (let i = 0; i < this.stacks.length; i++) {
+      const e = this.stacks[i];
+      if (e.alive && e.side === 1 && this.attackable.has(e.id)) this.setHex(e.col, e.row, _TMP_COL_B);
     }
     // 战前战术布阵模式（第 1 回合首次行动前点击任意友军）：高亮 0–1 列可部署格与所选部队
     if (this.tacticsSelected && this.tacticsSelected.alive && this.round === 1 && !this.anyActionTaken && !this.activeSpell) {
@@ -7751,9 +7995,11 @@ export class Battle {
     return false;
   }
 
-  /** 查询指定六角格上的战术秘法符文 */
+  /** 查询指定六角格上的战术秘法符文（O(1) 整数网格查找，零字符串分配） */
   runeAt(c, r) {
-    return this.runeHexes?.get(key(c, r)) || null;
+    if (c < 0 || r < 0 || c >= BC || r >= BR) return null;
+    this._syncBoardState();
+    return this._runeGrid[c * BR + r];
   }
 
   calcDamage(att, def, { shoot = false, dmgScale = 1 } = {}) {
@@ -9290,7 +9536,7 @@ export class Battle {
     if (avg >= pool) score += this.threatOf(def) * 2.2;
     else {
       score += this.threatOf(def) * (avg / Math.max(pool, 1)) * 1.1;
-      const hpRatio = pool / Math.max(this.poolOf({ ...def, count: def.maxCount, topHP: def.t.hp }), 1);
+      const hpRatio = pool / Math.max(def.maxCount * def.t.hp, 1);
       if (hpRatio < 0.34) score *= 1.25;
     }
     if (!shoot && def.alive && !def.retaliated && def.retaliationsLeft > 0 && def.blindRounds <= 0) {
@@ -9454,24 +9700,40 @@ export class Battle {
     const reach = this.computeReach(st);
     const spd = this.effSpd(st);
     const isJoust = st.type === 'champion' || st.type === 'champion2';
+    const isDragon = st.type === 'dragon';
+    const isWounded = st.count < st.maxCount || st.topHP < st.t.hp;
+    const checkMoat = this.isSiege && !st.t.fly && st.side === 0;
+    const hasHeroMana = st.side === 0 || !!this.enemyHero?.canCast;
+    const isShooterReady = !!(st.t.shots && (st.infiniteAmmo || st.shotsLeft > 0));
+    const sg = this._stackGrid;
+    const rg = this._runeGrid;
+    const moatF = this._moatFlags;
+    const tCount = targets.length;
+    for (let ti = 0; ti < tCount; ti++) _AI_THREAT_BUF[ti] = this.threatOf(targets[ti]);
+    _AI_MELEE_SCORE_CACHE.clear();
     let bestPlan = null, bestScore = -Infinity;
     for (const node of reach.values()) {
       if (node.noLand) continue;
+      const nid = node.id !== undefined ? node.id : (node.c * BR + node.r);
       let hitBest = null, hitScore = -Infinity;
-      for (const [c, r] of hexNeighbors(node.c, node.r)) {
-        const e = this.stackAt(c, r);
+      const neis = _HEX_NEI_IDS[nid];
+      for (let ni = 0; ni < neis.length; ni++) {
+        const e = sg[neis[ni]];
         if (!e || e.side !== foeSide) continue;
-        let sc = this.scoreTarget(st, e);
-        if (st.type === 'dragon') {
+        let sc = _AI_MELEE_SCORE_CACHE.get(e.id);
+        if (sc === undefined) {
+          sc = this.scoreTarget(st, e);
+          _AI_MELEE_SCORE_CACHE.set(e.id, sc);
+        }
+        if (isDragon) {
           const b = this.findBreathBehind(node.c, node.r, e, st);
           if (b) sc += b.side === foeSide ? (this.threatOf(b) * 0.75 + 35) : -(this.threatOf(b) * 0.9 + 45);
         }
         if (sc > hitScore) { hitScore = sc; hitBest = e; }
       }
       let score;
-      const rune = this.runeAt(node.c, node.r);
-      const isWounded = st.count < st.maxCount || st.topHP < st.t.hp;
-      const inMoatPenalty = (this.isSiege && !st.t.fly && st.side === 0 && this.moatHexes?.has(key(node.c, node.r))) ? -28 : 0;
+      const rune = rg[nid];
+      const inMoatPenalty = (checkMoat && moatF[nid] !== 0) ? -28 : 0;
       if (hitBest) {
         const distScore = isJoust ? node.d * (st.type === 'champion2' ? 14 : 10) : (spd - node.d) * 0.5;
         score = hitScore + distScore + inMoatPenalty;
@@ -9479,16 +9741,17 @@ export class Battle {
         else if (rune?.kind === 'heal' && isWounded) score += 22;
       } else {
         let nearest = Infinity;
-        for (const t of targets) {
+        for (let ti = 0; ti < tCount; ti++) {
+          const t = targets[ti];
           const d = hexDistance(node.c, node.r, t.col, t.row);
-          const w = d - this.threatOf(t) / 400;
+          const w = d - _AI_THREAT_BUF[ti] / 400;
           if (w < nearest) nearest = w;
         }
         score = -1000 - nearest * 10 + inMoatPenalty;
         if (rune?.kind === 'power') score += 28;
         else if (rune?.kind === 'heal' && isWounded) score += 35;
-        else if (rune?.kind === 'mana' && (st.side === 0 || this.enemyHero?.canCast)) score += 16;
-        if (st.t.shots && (st.infiniteAmmo || st.shotsLeft > 0)) score -= 300;
+        else if (rune?.kind === 'mana' && hasHeroMana) score += 16;
+        if (isShooterReady) score -= 300;
       }
       if (score > bestScore) { bestScore = score; bestPlan = { node, target: hitBest }; }
     }
@@ -9651,8 +9914,10 @@ export class Battle {
       this.tacticsRing.scale.setScalar(0.96 + tp * 0.09);
       this.tacticsRing.material.opacity = 0.70 + tp * 0.24;
     }
-    // 战场战术秘法符文六角格水平绕 Y 轴脉动旋转（缓存数组零每帧 MapIterator 分配！）
+    // 战场战术秘法符文六角格水平绕 Y 轴脉动旋转（缓存数组 + O(1) _stackGrid，零每帧 MapIterator 与重复签名开销！）
     if (this._runeList && this._runeList.length) {
+      this._syncBoardState();
+      const sg = this._stackGrid;
       const rp = Math.sin(this.time * 3.4);
       if (this._runeRingVcMat) this._runeRingVcMat.opacity = 0.78 + rp * 0.16;
       const dum = this._microDummy || (this._microDummy = new THREE.Object3D());
@@ -9672,7 +9937,7 @@ export class Battle {
           this._runeInnerInst.setMatrixAt(rn.idx, dum.matrix);
         }
         if (rn.crystal) {
-          const occ = this.stackAt(rn.col, rn.row);
+          const occ = sg[rn.col * BR + rn.row];
           rn.crystal.visible = !occ;
           if (!occ) {
             rn.crystal.rotation.y += dt * 1.9;
