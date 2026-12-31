@@ -112,7 +112,7 @@ const _VC_VPOS = new THREE.Vector3();
 const _VC_VNRM = new THREE.Vector3();
 const _VC_SPHERE = new THREE.Sphere();
 
-function _classifyMaterialForVC(mat, isLamp) {
+function _classifyMaterialForVC(mat, isLamp, singleVcMat = false) {
   if (!mat) return { mat, useVC: false, r: 1, g: 1, b: 1, isGlow: false };
   if (
     mat.userData?.isSharedCb ||
@@ -132,9 +132,7 @@ function _classifyMaterialForVC(mat, isLamp) {
 
   if (mat.map) {
     const mapId = mat.map.uuid.slice(0, 8);
-    const bmpId = mat.bumpMap ? mat.bumpMap.uuid.slice(0, 8) : '0';
-    const isWarmLift = !!(em && emI >= 0.30 && em.r > 0.34 && em.r > em.b * 1.8);
-    const tag = `mdl_vc_tex_${mapId}_${bmpId}_${isWarmLift ? 'w' : 'n'}_s${side}`;
+    const tag = `mdl_vc_tex_${mapId}_s${side}`;
     const canon = getSharedMaterial(tag, () => new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
@@ -143,11 +141,16 @@ function _classifyMaterialForVC(mat, isLamp) {
       bumpScale: mat.bumpScale || 0.036,
       roughness: Math.min(0.88, Math.max(0.55, mat.roughness ?? 0.78)),
       metalness: Math.min(0.20, mat.metalness ?? 0.06),
-      emissive: isWarmLift ? 0x482016 : 0x2c241e,
-      emissiveIntensity: isWarmLift ? 0.42 : 0.28,
+      emissive: 0x32261e,
+      emissiveIntensity: 0.32,
       envMapIntensity: 0.44,
       side,
     }));
+    if (!canon.bumpMap && mat.bumpMap) {
+      canon.bumpMap = mat.bumpMap;
+      canon.bumpScale = mat.bumpScale || 0.036;
+      canon.needsUpdate = true;
+    }
     return { mat: canon, useVC: true, r: cr, g: cg, b: cb, isGlow: false };
   }
 
@@ -164,7 +167,7 @@ function _classifyMaterialForVC(mat, isLamp) {
     return { mat: canon, useVC: true, r: gr, g: gg, b: gb, isGlow: true };
   }
 
-  if ((mat.metalness ?? 0) >= 0.35) {
+  if (!singleVcMat && (mat.metalness ?? 0) >= 0.35) {
     const canon = getSharedMaterial(`mdl_vc_metal_s${side}`, () => new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
@@ -339,7 +342,9 @@ function _bakeModel(g, cacheKey, opts = {}) {
   const minShadowRadius = opts.minShadowRadius ?? 0.24;
   const keepShadows = opts.keepShadows !== false;
   const mergeShadowBuckets = !!opts.mergeShadowBuckets;
+  const mergeReceiveShadow = !!opts.mergeReceiveShadow;
   const minMeshesToBake = opts.minMeshesToBake ?? 2;
+  const singleVcMat = !!opts.singleVcMat;
   const extraPreserve = opts.extraPreserve || null;
 
   g.updateMatrixWorld(true);
@@ -396,7 +401,7 @@ function _bakeModel(g, cacheKey, opts = {}) {
     const m = candidates[i];
     _VC_REL_MAT.multiplyMatrices(_VC_INV_ROOT, m.matrixWorld);
     const isLamp = !!m.userData?.lamp;
-    const cls = _classifyMaterialForVC(m.material, isLamp);
+    const cls = _classifyMaterialForVC(m.material, isLamp, singleVcMat);
     let castSh = keepShadows && !!m.castShadow && !cls.isGlow;
     if (castSh && minShadowRadius > 0 && !m.userData?.forceShadow) {
       if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
@@ -408,8 +413,8 @@ function _bakeModel(g, cacheKey, opts = {}) {
     const recvSh = !!m.receiveShadow;
     const ro = m.renderOrder || 0;
     const bKey = mergeShadowBuckets
-      ? `${cls.mat.uuid}|${recvSh ? 1 : 0}|${ro}`
-      : `${cls.mat.uuid}|${castSh ? 1 : 0}|${recvSh ? 1 : 0}|${ro}`;
+      ? `${cls.mat.uuid}|${mergeReceiveShadow ? 'r' : (recvSh ? 1 : 0)}|${ro}`
+      : `${cls.mat.uuid}|${castSh ? 1 : 0}|${mergeReceiveShadow ? 'r' : (recvSh ? 1 : 0)}|${ro}`;
     let bucket = buckets.get(bKey);
     if (!bucket) {
       bucket = {
@@ -422,8 +427,9 @@ function _bakeModel(g, cacheKey, opts = {}) {
         entries: [],
       };
       buckets.set(bKey, bucket);
-    } else if (mergeShadowBuckets && castSh) {
-      bucket.castShadow = true;
+    } else {
+      if (mergeShadowBuckets && castSh) bucket.castShadow = true;
+      if (mergeReceiveShadow && recvSh && !cls.isGlow) bucket.receiveShadow = true;
     }
     if (isLamp && cls.mat.userData?.keepMat) bucket.isLamp = true;
     bucket.entries.push({ geo: m.geometry, mat: _VC_REL_MAT.clone(), useVC: cls.useVC, r: cls.r, g: cls.g, b: cls.b });
@@ -662,14 +668,24 @@ function cachedGeo(key, make) {
   return GEO_CACHE.get(key);
 }
 const boxGeo = (w, h, d) => cachedGeo(`b${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d));
-const cylGeo = (rt, rb, h, s) => cachedGeo(`c${rt},${rb},${h},${s}`, () => new THREE.CylinderGeometry(rt, rb, h, s));
-const coneGeo = (r, h, s) => cachedGeo(`k${r},${h},${s}`, () => new THREE.ConeGeometry(r, h, s));
-const sphGeo = r => cachedGeo(`s${r}`, () => (r < 0.06 ? new THREE.SphereGeometry(r, 6, 4) : new THREE.SphereGeometry(r, 8, 6)));
+const cylGeo = (rt, rb, h, s) => {
+  const maxR = Math.max(rt, rb);
+  const cs = maxR <= 0.045 ? Math.min(s, 5) : (maxR < 0.25 ? Math.min(s, 6) : Math.min(s, 10));
+  return cachedGeo(`c${rt},${rb},${h},${cs}`, () => new THREE.CylinderGeometry(rt, rb, h, cs));
+};
+const coneGeo = (r, h, s) => {
+  const cs = r <= 0.045 ? Math.min(s, 5) : (r < 0.25 ? Math.min(s, 6) : Math.min(s, 10));
+  return cachedGeo(`k${r},${h},${cs}`, () => new THREE.ConeGeometry(r, h, cs));
+};
+const sphGeo = r => cachedGeo(`s${r}`, () => (
+  r <= 0.045 ? new THREE.OctahedronGeometry(r, 0)
+    : (r <= 0.14 ? new THREE.SphereGeometry(r, 6, 4) : new THREE.SphereGeometry(r, 7, 5))
+));
 const octGeo = (r, d = 0) => cachedGeo(`o${r},${d}`, () => new THREE.OctahedronGeometry(r, d));
 const dodecGeo = (r, d = 0) => cachedGeo(`d${r},${d}`, () => new THREE.DodecahedronGeometry(r, d));
 const torusGeo = (r, t, rs = 8, ts = 24, arc = Math.PI * 2) => {
-  const cRs = Math.min(rs, 6);
-  const cTs = r < 0.25 ? Math.min(ts, 12) : Math.min(ts, 18);
+  const cRs = r < 0.09 ? Math.min(rs, 3) : Math.min(rs, 4);
+  const cTs = r < 0.09 ? Math.min(ts, 7) : (r < 0.25 ? Math.min(ts, 9) : Math.min(ts, 12));
   return cachedGeo(`t${r},${t},${cRs},${cTs},${arc.toFixed(3)}`, () => {
     const g = new THREE.TorusGeometry(r, t, cRs, cTs, arc);
     if (arc < Math.PI * 2 - 1e-3) {
@@ -838,7 +854,7 @@ function _finalizeSculptedGeo(g, smoothBlend = 0.55, uvScale = 0.85, keepUv = fa
 /** 1) 雕塑风化层状巨石/岩丘（Icosahedron 2级细分 + 岩层阶理 + 凿面斜切 + 精准平底 y=0 + 无拉伸三平面 UV） */
 const sculptedRockGeo = (rx, ry, rz, seed = 1) =>
   cachedGeo(`srock_${rx.toFixed(3)}_${ry.toFixed(3)}_${rz.toFixed(3)}_${seed}`, () => {
-    const g = new THREE.IcosahedronGeometry(1, 1);
+    const g = Math.max(rx, ry, rz) < 0.30 ? new THREE.DodecahedronGeometry(1, 0) : new THREE.IcosahedronGeometry(1, 1);
     const pos = g.attributes.position;
     // 5 个确定性凿岩切面（打造手雕硬朗岩面而非滚圆球体）
     const planes = [];
@@ -879,7 +895,7 @@ const sculptedRockGeo = (rx, ry, rz, seed = 1) =>
 /** 2) 雕塑拱形植物蕨叶/龙舌兰叶（8段自然弯曲中肋V折锯齿叶羽，闭合立体薄片零 openSingleSided，精准基底 y=0） */
 const sculptedFernFrondGeo = (len = 0.32, width = 0.10) =>
   cachedGeo(`sfern_${len.toFixed(3)}_${width.toFixed(3)}`, () => {
-    const segs = 8;
+    const segs = 4;
     const rings = [];
     for (let s = 0; s <= segs; s++) {
       const t = s / segs;
@@ -940,7 +956,7 @@ const sculptedFernFrondGeo = (len = 0.32, width = 0.10) =>
 /** 3) 雕塑有机弯曲凹槽树干/枝桠/盘根（10边×7段弯曲锥度+板根棱肋，两端封闭零 openSingleSided，精确基座 y=0） */
 const sculptedCurvedBranchGeo = (rBot, rTop, len, bendX = 0.12, bendZ = 0.08, flute = 0.14) =>
   cachedGeo(`sbranch_${rBot.toFixed(3)}_${rTop.toFixed(3)}_${len.toFixed(3)}_${bendX.toFixed(3)}_${bendZ.toFixed(3)}_${flute.toFixed(3)}`, () => {
-    const rSegs = 10, hSegs = 7;
+    const rSegs = 6, hSegs = 4;
     const centerAt = (t) => {
       const s = t * t * (1.5 - 0.5 * t);
       const cx = bendX * s + bendX * 0.16 * Math.sin(t * Math.PI * 1.5);
@@ -1045,7 +1061,7 @@ const sculptedCurvedBranchGeo = (rBot, rTop, len, bendX = 0.12, bendZ = 0.08, fl
 /** 4) 雕塑有机多层树冠叶团（Icosahedron 2级细分 + 多鼓包云朵叶冠 + 柔和底部微平 + 丝滑体积法线与无拉伸叶纹 UV） */
 const sculptedFoliageClusterGeo = (r = 0.5, seed = 1) =>
   cachedGeo(`sfol_${r.toFixed(3)}_${seed}`, () => {
-    const g = new THREE.IcosahedronGeometry(r, 1);
+    const g = r < 0.45 ? new THREE.DodecahedronGeometry(r, 0) : new THREE.IcosahedronGeometry(r, 1);
     const pos = g.attributes.position;
     const lobes = [];
     for (let l = 0; l < 7; l++) {
@@ -1077,7 +1093,7 @@ const sculptedFoliageClusterGeo = (r = 0.5, seed = 1) =>
 /** 5) 雕塑弧形奔涌熔岩瀑布立体泻流（顶部溢流唇 + 抛物弧落 + 波浪起伏熔脊 + 底部飞沫扩散裙，100% 闭合流形） */
 const sculptedLavaWaterfallGeo = (w = 1.08, h = 3.52, archDepth = 0.68, seed = 0) =>
   cachedGeo(`slavaf_${w.toFixed(3)}_${h.toFixed(3)}_${archDepth.toFixed(3)}_${seed}`, () => {
-    const uSegs = 10, vSegs = 16;
+    const uSegs = 6, vSegs = 10;
     const M = uSegs * 2;
     const rings = [];
     const centers = [];
@@ -1145,7 +1161,7 @@ const sculptedLavaWaterfallGeo = (w = 1.08, h = 3.52, archDepth = 0.68, seed = 0
 /** 6) 雕塑层状锯齿火山峭壁山体（细分盒形雕塑 + 岩层台阶 + 双峰锯齿山脊 + 可选中央熔岩峡槽 + 精准底面 y=0） */
 const sculptedCliffWallGeo = (w, h, d, seed = 1, gorge = 0) =>
   cachedGeo(`scliff_${w.toFixed(2)}_${h.toFixed(2)}_${d.toFixed(2)}_${seed}_${gorge.toFixed(2)}`, () => {
-    const g = new THREE.BoxGeometry(w, h, d, 12, 8, 5).toNonIndexed();
+    const g = new THREE.BoxGeometry(w, h, d, 7, 5, 3).toNonIndexed();
     const pos = g.attributes.position;
     const hw = w * 0.5, hd = d * 0.5;
     for (let i = 0; i < pos.count; i++) {
@@ -1184,7 +1200,7 @@ const sculptedCliffWallGeo = (w, h, d, seed = 1, gorge = 0) =>
 /** 7) 雕塑古典凹槽石柱身（收分微鼓 + 深度凹槽棱脊 + 上下柱颈圆线脚，两端封闭零 openSingleSided，精确 y ∈ [0, h]） */
 const sculptedFlutedColumnGeo = (rTop, rBot, h, flutes = 12) =>
   cachedGeo(`sflute_${rTop.toFixed(3)}_${rBot.toFixed(3)}_${h.toFixed(3)}_${flutes}`, () => {
-    const rSegs = Math.max(16, flutes * 3), hSegs = 8;
+    const rSegs = Math.min(20, Math.max(12, flutes * 2)), hSegs = 4;
     const rings = [];
     for (let i = 0; i <= hSegs; i++) {
       const t = i / hSegs;
@@ -1234,7 +1250,7 @@ const sculptedFlutedColumnGeo = (rTop, rBot, h, flutes = 12) =>
 /** 8) 雕塑古埃及钟形莲花柱头（8瓣立体莲瓣曲线展开，两端封闭零 openSingleSided，精确 y ∈ [0, h]） */
 const sculptedLotusCapitalGeo = (rBot, rTop, h) =>
   cachedGeo(`slotus_${rBot.toFixed(3)}_${rTop.toFixed(3)}_${h.toFixed(3)}`, () => {
-    const rSegs = 24, hSegs = 7;
+    const rSegs = 14, hSegs = 4;
     const rings = [];
     for (let i = 0; i <= hSegs; i++) {
       const t = i / hSegs;
@@ -1292,7 +1308,7 @@ const sculptedBrazierBowlGeo = (rRim = 0.36, rBase = 0.19, h = 0.28) =>
       new THREE.Vector2(rRim  * 0.72,  h * 0.62),
       new THREE.Vector2(0.0,           h * 0.56),
     ];
-    const g = new THREE.LatheGeometry(pts, 18);
+    const g = new THREE.LatheGeometry(pts, 12);
     g.computeVertexNormals();
     const pos = g.attributes.position, norm = g.attributes.normal;
     for (let i = 0; i < norm.count; i++) {
@@ -1313,7 +1329,7 @@ const sculptedArchwayGeo = (outerW, outerH, depth, archW, archSpringY, archRise,
     sh.moveTo(-hw, 0);
     sh.lineTo(-aw, 0);
     sh.lineTo(-aw, archSpringY);
-    const steps = 12;
+    const steps = 8;
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;
       const ang = Math.PI * (1 - t);
@@ -1334,8 +1350,8 @@ const sculptedArchwayGeo = (outerW, outerH, depth, archW, archSpringY, archRise,
       bevelEnabled: true,
       bevelThickness: bev,
       bevelSize: bev * 0.85,
-      bevelSegments: 2,
-      curveSegments: 10,
+      bevelSegments: 1,
+      curveSegments: 6,
     });
     g.computeBoundingBox();
     g.translate(0, -g.boundingBox.min.y, -coreD * 0.5);
@@ -1351,7 +1367,7 @@ const sculptedArchwayGeo = (outerW, outerH, depth, archW, archSpringY, archRise,
 /** 11) 雕塑凹弧哥特板岩尖顶（优美凹曲面收尖 + 微翘檐口，闭合底盖零 openSingleSided，无退化顶点法线） */
 const sculptedCurvedSpireGeo = (r, h, segs = 8, flare = 0.22) =>
   cachedGeo(`sspire_${r.toFixed(3)}_${h.toFixed(3)}_${segs}_${flare.toFixed(2)}`, () => {
-    const g = new THREE.ConeGeometry(r, h, segs, 6);
+    const g = new THREE.ConeGeometry(r, h, Math.min(segs, 8), 4);
     const pos = g.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
@@ -1376,7 +1392,7 @@ const sculptedCurvedSpireGeo = (r, h, segs = 8, flare = 0.22) =>
 /** 12) 雕塑垂弧锦标赛军帐篷瓣（立体双面闭合厚篷瓣 + 优雅悬链垂弧 + 扇贝下缘，零 openSingleSided，织物 UV） */
 const sculptedPavilionGoreGeo = (r = 1.56, h = 1.44, sides = 8, sag = 0.13) =>
   cachedGeo(`spavgore_${r.toFixed(3)}_${h.toFixed(3)}_${sides}_${sag.toFixed(2)}`, () => {
-    const uSegs = 6, vSegs = 6, halfA = Math.PI / sides, thick = 0.024;
+    const uSegs = 4, vSegs = 4, halfA = Math.PI / sides, thick = 0.024;
     const xMax = Math.sin(halfA) * r, zMax = Math.cos(halfA) * r;
     const pt = (u, v, isBack) => {
       const vv = Math.max(0.02, v);
@@ -1439,7 +1455,7 @@ const sculptedPavilionGoreGeo = (r = 1.56, h = 1.44, sides = 8, sag = 0.13) =>
 /** 13) 雕塑微风起伏织布垂旗（闭合双壁立体波纹布面 + 可选三瓣扇贝/燕尾下摆，零 openSingleSided，清晰布纹 UV） */
 const sculptedBannerClothGeo = (w = 0.68, h = 0.84, wave = 0.040, swallowtail = true) =>
   cachedGeo(`sbanner_${w.toFixed(3)}_${h.toFixed(3)}_${wave.toFixed(3)}_${swallowtail ? 1 : 0}`, () => {
-    const uSegs = 6, vSegs = 8, halfT = 0.011;
+    const uSegs = 4, vSegs = 5, halfT = 0.011;
     const pt = (u, v, zSide) => {
       const px = u * w * 0.5;
       const tailDip = swallowtail ? Math.pow(v, 2.2) * h * 0.14 * Math.cos(u * Math.PI * 1.5) : 0;
@@ -1494,7 +1510,7 @@ const sculptedBannerClothGeo = (w = 0.68, h = 0.84, wave = 0.040, swallowtail = 
 /** 14) 雕塑褶皱皮质钱袋（闭合双曲鼓肚 + 7道抽绳竖褶 + 束口花边顶褶，零 openSingleSided，精确 y ∈ [0, r*2.2]） */
 const sculptedPouchGeo = (r = 0.24) =>
   cachedGeo(`spouch_${r.toFixed(3)}`, () => {
-    const rSegs = 21, hSegs = 10;
+    const rSegs = 12, hSegs = 10;
     const profile = [
       [0.00, 0.00], [0.76, 0.04], [0.98, 0.22], [1.06, 0.44], [0.98, 0.68],
       [0.74, 0.90], [0.46, 1.12], [0.42, 1.30], [0.56, 1.54], [0.64, 1.78], [0.48, 1.92],
@@ -1546,7 +1562,7 @@ const sculptedChestLidGeo = (w = 0.62, h = 0.16, d = 0.42) =>
     sh.moveTo(-hd, 0);
     sh.lineTo(hd, 0);
     sh.lineTo(hd, h * 0.24);
-    const steps = 14;
+    const steps = 8;
     for (let i = 1; i <= steps; i++) {
       const ang = (i / steps) * Math.PI;
       const sx = Math.cos(ang) * hd;
@@ -1561,8 +1577,8 @@ const sculptedChestLidGeo = (w = 0.62, h = 0.16, d = 0.42) =>
       bevelEnabled: true,
       bevelThickness: bev,
       bevelSize: bev * 0.75,
-      bevelSegments: 2,
-      curveSegments: 12,
+      bevelSegments: 1,
+      curveSegments: 6,
     });
     g.rotateY(Math.PI / 2); // 将挤出轴旋转至 X 轴，宽 = w，深 = d
     g.computeBoundingBox();
@@ -1599,8 +1615,8 @@ const sculptedCorbelGeo = (w = 0.14, h = 0.24, d = 0.18) =>
       bevelEnabled: true,
       bevelThickness: bev,
       bevelSize: bev * 0.7,
-      bevelSegments: 2,
-      curveSegments: 6,
+      bevelSegments: 1,
+      curveSegments: 4,
     });
     g.computeBoundingBox();
     const cz = (g.boundingBox.min.z + g.boundingBox.max.z) * 0.5;
@@ -1617,7 +1633,7 @@ const sculptedCorbelGeo = (w = 0.14, h = 0.24, d = 0.18) =>
 /** 17) 雕塑垂挂苔藓/地衣藤蔓须（闭合波纹有机垂须，挂点 y=0 向下垂落至 y=-len，零 openSingleSided，法线严格朝外） */
 const sculptedMossTendrilGeo = (len = 0.42, rTop = 0.034, seed = 1) =>
   cachedGeo(`smoss_${len.toFixed(3)}_${rTop.toFixed(3)}_${seed}`, () => {
-    const rSegs = 8, hSegs = 8;
+    const rSegs = 5, hSegs = 4;
     const rings = [];
     for (let i = 1; i <= hSegs; i++) {
       const t = i / hSegs; // t=1 top (y=0), t=0 bottom tip (y=-len)
@@ -1669,7 +1685,7 @@ const sculptedMossTendrilGeo = (len = 0.42, rTop = 0.034, seed = 1) =>
 /** 18) 雕塑扭曲棱面黑曜火山冰棱獠牙（闭合 6 棱折面岩牙，底面 y=0 尖峰 y=+len，倒挂钟乳只需 rx=PI） */
 const sculptedObsidianFangGeo = (r = 0.13, len = 0.62, seed = 1) =>
   cachedGeo(`sobsfang_${r.toFixed(3)}_${len.toFixed(3)}_${seed}`, () => {
-    const rSegs = 6, hSegs = 6;
+    const rSegs = 5, hSegs = 4;
     const rings = [];
     for (let i = 0; i < hSegs; i++) {
       const t = i / hSegs;
@@ -3002,15 +3018,15 @@ function _makeUnitImpl(type, side) {
   g.userData.anim = anim;
   if (anim.wings && anim.wings.length) {
     for (let wi = 0; wi < anim.wings.length; wi++) {
-      _bakeModel(anim.wings[wi], null, { minShadowRadius: 0.24, mergeShadowBuckets: true, minMeshesToBake: 1 });
+      _bakeModel(anim.wings[wi], null, { minShadowRadius: 0.24, mergeShadowBuckets: true, minMeshesToBake: 1, singleVcMat: true });
     }
   }
   if (anim.legs && anim.legs.length) {
     for (let li = 0; li < anim.legs.length; li++) {
-      _bakeModel(anim.legs[li], null, { minShadowRadius: 0.30, mergeShadowBuckets: true, minMeshesToBake: 1 });
+      _bakeModel(anim.legs[li], null, { minShadowRadius: 0.30, mergeShadowBuckets: true, minMeshesToBake: 1, singleVcMat: true });
     }
   }
-  _bakeModel(g, null, { minShadowRadius: 0.22, mergeShadowBuckets: true, minMeshesToBake: 2 });
+  _bakeModel(g, null, { minShadowRadius: 0.22, mergeShadowBuckets: true, minMeshesToBake: 2, singleVcMat: true });
   g.userData.syncCbColor = syncSharedModelCbMaterials;
   // 精锐形态：全系已内置专属皇室鎏金升级饰件，统一微放大增强视觉压迫感
   if (upgraded) {
@@ -3288,12 +3304,12 @@ function _makeHeroImpl(faction = 'player') {
   g.userData.type = enemy ? 'hero_enemy' : 'hero_player';
   g.userData.side = enemy ? 1 : 0;
   for (let li = 0; li < legs.length; li++) {
-    _bakeModel(legs[li], null, { minShadowRadius: 0.35, mergeShadowBuckets: true, minMeshesToBake: 1 });
+    _bakeModel(legs[li], null, { minShadowRadius: 0.35, mergeShadowBuckets: true, minMeshesToBake: 1, singleVcMat: true });
   }
-  _bakeModel(cape, null, { minShadowRadius: 99, mergeShadowBuckets: true, minMeshesToBake: 1 });
-  _bakeModel(flag, null, { minShadowRadius: 99, mergeShadowBuckets: true, minMeshesToBake: 1 });
+  _bakeModel(cape, null, { minShadowRadius: 99, mergeShadowBuckets: true, minMeshesToBake: 1, singleVcMat: true });
+  _bakeModel(flag, null, { minShadowRadius: 99, mergeShadowBuckets: true, minMeshesToBake: 1, singleVcMat: true });
   g.userData.anim = { legs, cape, flag };
-  _bakeModel(g, null, { minShadowRadius: 0.22, mergeShadowBuckets: true, minMeshesToBake: 2 });
+  _bakeModel(g, null, { minShadowRadius: 0.22, mergeShadowBuckets: true, minMeshesToBake: 2, singleVcMat: true });
   g.userData.syncCbColor = syncSharedModelCbMaterials;
   return g;
 }
@@ -4767,13 +4783,13 @@ export function makeBallistaModel() {
   const bannerTex = makeEnvFabricTextures('banner');
   const oakMat     = _envPbr(oakTex,    0xcc9c6c, { roughness: 0.74, metalness: 0.04, bumpScale: 0.036, emissive: 0x3c2614, emissiveIntensity: 0.40, envMapIntensity: 0.42 });
   const oakDark    = _envPbr(oakTex,    0xb48458, { roughness: 0.78, metalness: 0.04, bumpScale: 0.040, emissive: 0x382412, emissiveIntensity: 0.42, envMapIntensity: 0.40 });
-  const ropeMat    = _envPbr(tentTex,   0xe6ca92, { roughness: 0.80, metalness: 0.04, bumpScale: 0.030, emissive: 0x302614, emissiveIntensity: 0.24, envMapIntensity: 0.38 });
+  const ropeMat    = P(0xe6ca92, { roughness: 0.80, metalness: 0.04, emissive: 0x302614, emissiveIntensity: 0.24, envMapIntensity: 0.38 });
   const ironMat    = P(0x74849a, { roughness: 0.34, metalness: 0.50, emissive: 0x2c3a4e, emissiveIntensity: 0.40, envMapIntensity: 0.46 });
   const steelMat   = P(0xd4e4f4, { roughness: 0.22, metalness: 0.60, emissive: 0x223044, emissiveIntensity: 0.20, envMapIntensity: 0.48 });
   const brassMat   = P(0xf2c244, { roughness: 0.24, metalness: 0.68, emissive: 0x664400, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
   const royalBlue  = _cbEnvPbr('blue_fabric', bannerTex, 0x3874e2, { roughness: 0.52, metalness: 0.12, bumpScale: 0.024, emissive: 0x18387c, emissiveIntensity: 0.40, envMapIntensity: 0.44 }, { stdCol: 0x3874e2, cbCol: 0x62bef2, stdEm: 0x18387c, cbEm: 0x1c5884 });
   const fletchGold = P(0xf7cb48, { roughness: 0.28, metalness: 0.48, emissive: 0x7a4f00, emissiveIntensity: 0.26, envMapIntensity: 0.46 });
-  const leatherQuiv = _envPbr(weathTex, 0xb68256, { roughness: 0.76, metalness: 0.05, bumpScale: 0.032, emissive: 0x3a2414, emissiveIntensity: 0.36, envMapIntensity: 0.40 });
+  const leatherQuiv = P(0xb68256, { roughness: 0.76, metalness: 0.05, emissive: 0x3a2414, emissiveIntensity: 0.36, envMapIntensity: 0.40 });
 
   // 1) 双铁箍辐条战轮（橡木 PBR 木纹 + 锻铁轮毂盖与黄铜轴销，精准贴地 y = 0）+ 粗橡木车轴与铁轴箍
   const wheelR = 0.34;
@@ -4961,7 +4977,7 @@ export function makeBallistaModel() {
       wh.add(pbrPart(sphGeo(0.013), brassMat, Math.cos(sa) * (wheelR - 0.028), Math.sin(sa) * (wheelR - 0.028), -0.044, 0, 0, 0, false));
     }
   }
-  _bakeModel(bolt, 'wm_bal_bolt', { minShadowRadius: 99, mergeShadowBuckets: true });
+  _bakeModel(bolt, 'wm_bal_bolt', { minShadowRadius: 99, mergeShadowBuckets: true, singleVcMat: true });
 
   g.userData.warMachine = 'ballista';
   g.userData.bolt = bolt;
@@ -5225,12 +5241,12 @@ function _buildAmmoCartModel() {
   const ironMat      = P(0x74849a, { roughness: 0.34, metalness: 0.50, emissive: 0x2c3a4e, emissiveIntensity: 0.40, envMapIntensity: 0.46 });
   const steelMat     = P(0xd4e4f4, { roughness: 0.22, metalness: 0.60, emissive: 0x223044, emissiveIntensity: 0.20, envMapIntensity: 0.48 });
   const brassMat     = P(0xf2c244, { roughness: 0.24, metalness: 0.68, emissive: 0x664400, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
-  const ropeMat      = _envPbr(tentTex,   0xe6ca92, { roughness: 0.82, metalness: 0.04, bumpScale: 0.028, emissive: 0x2e2414, emissiveIntensity: 0.24, envMapIntensity: 0.38 });
-  const featherWhite = _envPbr(tentTex,   0xfff8ea, { roughness: 0.74, metalness: 0.04, bumpScale: 0.022, emissive: 0x2e2a20, emissiveIntensity: 0.20, envMapIntensity: 0.42 });
+  const ropeMat      = P(0xe6ca92, { roughness: 0.82, metalness: 0.04, emissive: 0x2e2414, emissiveIntensity: 0.24, envMapIntensity: 0.38 });
+  const featherWhite = P(0xfff8ea, { roughness: 0.74, metalness: 0.04, emissive: 0x2e2a20, emissiveIntensity: 0.20, envMapIntensity: 0.42 });
   const featherRed   = _cbEnvPbr('red_fabric', bannerTex, 0xdc3640, { roughness: 0.64, metalness: 0.06, bumpScale: 0.022, emissive: 0x56161c, emissiveIntensity: 0.40, envMapIntensity: 0.44 }, { stdCol: 0xdc3640, cbCol: 0xe46808, stdEm: 0x56161c, cbEm: 0x642800 });
   const fletchGold   = P(0xf7cb48, { roughness: 0.28, metalness: 0.50, emissive: 0x7a4f00, emissiveIntensity: 0.26, envMapIntensity: 0.46 });
   const royalBlue    = _cbEnvPbr('blue_fabric', bannerTex, 0x3874e2, { roughness: 0.52, metalness: 0.12, bumpScale: 0.024, emissive: 0x18387c, emissiveIntensity: 0.40, envMapIntensity: 0.44 }, { stdCol: 0x3874e2, cbCol: 0x62bef2, stdEm: 0x18387c, cbEm: 0x1c5884 });
-  const leatherMat   = _envPbr(tentTex,   0xb68256, { roughness: 0.76, metalness: 0.05, bumpScale: 0.030, emissive: 0x362212, emissiveIntensity: 0.36, envMapIntensity: 0.40 });
+  const leatherMat   = P(0xb68256, { roughness: 0.76, metalness: 0.05, emissive: 0x362212, emissiveIntensity: 0.36, envMapIntensity: 0.40 });
 
   // 1) 双铁箍辐条车轮（橡木 PBR 木纹 + 锻铜外轮毂穹帽与护环，精准贴地 y = 0）+ 粗橡木车轴 + 雕花双牵引车辕
   const wheelR = 0.32;
@@ -5425,7 +5441,7 @@ export function makeSiegeCatapultModel() {
   const oakDark    = _envPbr(oakTex,    0xb48458, { roughness: 0.78, metalness: 0.04, bumpScale: 0.040, emissive: 0x402a16, emissiveIntensity: 0.44, envMapIntensity: 0.40 });
   const ironMat    = P(0x74849a, { roughness: 0.34, metalness: 0.50, emissive: 0x2e3f58, emissiveIntensity: 0.44, envMapIntensity: 0.46 });
   const brassMat   = P(0xf4c546, { roughness: 0.24, metalness: 0.68, emissive: 0x6b4800, emissiveIntensity: 0.25, envMapIntensity: 0.48 });
-  const ropeMat    = _envPbr(tentTex,   0xe8cc94, { roughness: 0.80, metalness: 0.04, bumpScale: 0.030, emissive: 0x2e2414, emissiveIntensity: 0.24, envMapIntensity: 0.40 });
+  const ropeMat    = P(0xe8cc94, { roughness: 0.80, metalness: 0.04, emissive: 0x2e2414, emissiveIntensity: 0.24, envMapIntensity: 0.40 });
   const crimsonMat = _cbEnvPbr('red_fabric', bannerTex, 0xdc3640, { roughness: 0.54, metalness: 0.12, bumpScale: 0.024, emissive: 0x58161e, emissiveIntensity: 0.44, envMapIntensity: 0.44 }, { stdCol: 0xdc3640, cbCol: 0xe46808, stdEm: 0x58161e, cbEm: 0x622600 });
   const stoneCore  = _envPbr(basaltTex, 0xb8a2a8, { roughness: 0.80, metalness: 0.10, bumpScale: 0.048, emissive: 0x5a2410, emissiveIntensity: 0.42, envMapIntensity: 0.42 });
   const magmaGlow  = P(0xff8c28, { roughness: 0.28, metalness: 0.10, emissive: 0xf25814, emissiveIntensity: 1.06, envMapIntensity: 0.46 });
@@ -5584,7 +5600,7 @@ export function makeSiegeCatapultModel() {
   slingStone.add(f1, f2, f3);
   _bakeModel(slingStone, 'wm_cat_stone', { minShadowRadius: 99, mergeShadowBuckets: true });
   armPivot.add(slingStone);
-  _bakeModel(armPivot, 'wm_cat_arm', { minShadowRadius: 0.26, mergeShadowBuckets: true, extraPreserve: [slingStone] });
+  _bakeModel(armPivot, 'wm_cat_arm', { minShadowRadius: 0.26, mergeShadowBuckets: true, singleVcMat: true, extraPreserve: [slingStone] });
   g.add(armPivot);
 
   // 前车头锻铁防撞横杠与双黄铜牵引环 + 后绞盘制动棘轮拉杆 + 备用粗麻绞绳卷 + 车架斜撑黄铜连接铁板
