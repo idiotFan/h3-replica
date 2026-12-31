@@ -3471,6 +3471,8 @@ export class UI {
     this.hideTooltip();
     clearTimeout(this._townBannerTimer);
     this._townBannerTimer = null;
+    clearTimeout(this._prereqFlashTimer);
+    this._prereqFlashTimer = null;
     if (this.els.townBuildBanner) {
       this.els.townBuildBanner.classList.add('hidden');
       this.els.townBuildBanner.innerHTML = '';
@@ -3794,7 +3796,7 @@ export class UI {
     let lastRenderedTab = activeTab;
     let lastRenderedLang = getLang();
     let lastDrawerOpenSent = null;
-    const bld = state.buildings || (state.buildings = {});
+    const getBld = () => state.buildings || (state.buildings = {});
     const wm = state.warMachines || (state.warMachines = {});
     const plotToTab = {
       citadel: 'build', city_hall: 'build', capitol: 'build', castle_keep: 'build',
@@ -3815,6 +3817,7 @@ export class UI {
     };
 
     const effectiveUnitCost = (type) => {
+      const bld = getBld();
       const base = UNITS[type].cost;
       const out = { ...base };
       if (bld.stables_town && (type === 'champion' || type === 'champion2') && out.gold) {
@@ -3895,6 +3898,7 @@ export class UI {
       if (this.els.labels) this.els.labels.innerHTML = '';
       if (this.els.floaters) this.els.floaters.innerHTML = '';
       const en = getLang() === 'en';
+      const bld = getBld();
       const hero = state.hero;
       const garrison = state.garrison || (state.garrison = []);
       const inc = this.computeDailyIncome(state);
@@ -4178,6 +4182,12 @@ export class UI {
             <div class="tbp-track"><div class="tbp-fill" style="width:${Math.min(100, progPct)}%"></div></div>
           </div>`;
 
+        const BLD_IMPACT_TONE = {
+          city_hall: 'gold', capitol: 'gold', marketplace: 'gold', grail_shrine: 'gold',
+          citadel: 'fort', castle_keep: 'fort', blacksmith: 'fort',
+          mage_guild_2: 'arcane', mage_guild_3: 'arcane',
+          tavern: 'swift', stables_town: 'swift',
+        };
         const renderBuildCard = (b) => {
           const built = !!bld[b.id];
           const isRec = !built && b.id === recBldId;
@@ -4191,8 +4201,16 @@ export class UI {
                 const nm = r === '__grail__'
                   ? (en ? 'Holy Grail' : '传说圣杯')
                   : buildingName(r, TOWN_BUILDINGS[r]?.name || r);
+                if (!ok && r !== '__grail__' && TOWN_BUILDINGS[r]) {
+                  const jumpTip = i18nT('town.req.jumpTip', '点击定位前置建筑【{name}】并高亮 3D 地块').replace('{name}', nm);
+                  return `<button type="button" class="trc-pill is-miss is-jumpable" data-jump-prereq="${r}" title="${jumpTip}" aria-label="${jumpTip}">${nm} 🔒 ↗</button>`;
+                }
                 return `<span class="trc-pill ${ok ? 'is-met' : 'is-miss'}">${nm} ${ok ? '✓' : '🔒'}</span>`;
               }).join('')}</div>`
+            : '';
+          const impactLbl = i18nT(`town.impact.${b.id}`, '');
+          const impactTagHtml = impactLbl
+            ? `<span class="tbld-impact-tag is-${BLD_IMPACT_TONE[b.id] || 'gold'}" data-impact-bld="${b.id}">✦ ${impactLbl}</span>`
             : '';
           const lackMats = !canAfford && !missingReq.length && ((b.cost.wood || 0) > (state.res.wood || 0) || (b.cost.ore || 0) > (state.res.ore || 0));
           const goMktBtn = (!built && lackMats && bld.marketplace && (state.res.gold || 0) >= 400)
@@ -4219,7 +4237,7 @@ export class UI {
                 <span class="castle-bld-medallion ${medCls}">${icon(b.icon, 20)}</span>
                 <div class="castle-bld-meta">
                   <div class="card-title"><span>${buildingName(b.id, b.name)}</span>${focusBtn}</div>
-                  ${statusRibbon}
+                  <div class="castle-bld-badges">${statusRibbon}${impactTagHtml}</div>
                 </div>
               </div>
               <div class="card-stats">${buildingDesc(b.id, b.desc)}</div>
@@ -4881,6 +4899,12 @@ export class UI {
       const recruitDotTip = recruitStockReady ? i18nT('town.dot.recruitReady', '兵营有可立即招募的兵力或精锐升级！') : '';
       const mageDotTip = mageUpgradeReady ? i18nT('town.dot.mageReady', '魔法高塔可立即升级解锁更高阶奥术！') : '';
 
+      const artCountHero = Array.isArray(hero.artifacts) ? hero.artifacts.length : 0;
+      const heroSheetTip = i18nT('town.dock.heroSheetTip', '打开【{name}】英雄面板查看技能与更换神器装备').replace('{name}', heroShortName(hero));
+      const heroSheetBtnHtml = typeof helpers.onOpenHeroSheet === 'function'
+        ? `<button type="button" id="btn-town-hero-sheet" class="town-hero-sheet-btn" title="${heroSheetTip}" aria-label="${heroSheetTip}"><span>${i18nT('town.dock.heroSheet', '⚔ 装备')}</span>${artCountHero > 0 ? ` <small>${artCountHero}</small>` : ''}</button>`
+        : '';
+
       const dockHtml = `
         <div class="town-dock-nav">
           <div class="town-nav-tabs" role="tablist" aria-label="${i18nT('tab.castleAria', '城堡功能页签')}">
@@ -4921,6 +4945,7 @@ export class UI {
           </div>
           <div class="town-dock-foot-row">
             ${heroSwitcherHtml}
+            ${heroSheetBtnHtml}
             <div id="town-army-hint" class="town-army-hint ${selStackObj ? 'is-selecting' : ''}"><span>${armyHintText}</span>${splitBtnHtml}</div>
           </div>
         </div>
@@ -5246,7 +5271,17 @@ export class UI {
       const dockDrawerBtn = $('btn-town-dock-drawer');
       if (dockDrawerBtn) dockDrawerBtn.onclick = toggleDrawer;
 
-      // 3D 建筑卡片聚焦镜头按钮 + 建筑卡片悬停 <-> 3D 快捷胶囊联动 + 浮空 3D 建筑快捷导览胶囊
+      // 底部指令坞一键直达英雄面板 / 神器装备栏（当 perf-engine 注入 onOpenHeroSheet 时显示）
+      const heroSheetBtn = $('btn-town-hero-sheet');
+      if (heroSheetBtn && typeof helpers.onOpenHeroSheet === 'function') {
+        heroSheetBtn.onclick = () => {
+          playRichSfx('parchment');
+          this.setTownHoverInfo(null);
+          helpers.onOpenHeroSheet();
+        };
+      }
+
+      // 3D 建筑卡片聚焦镜头按钮 + 建筑卡片悬停 <-> 3D 快捷胶囊联动 + 前置建筑一键跳转 + 浮空 3D 建筑快捷导览胶囊
       const syncFocusedPillVisuals = (bid) => {
         activeFocusBuildingId = bid || null;
         const pillId = buildingToPillId(activeFocusBuildingId);
@@ -5293,6 +5328,35 @@ export class UI {
           card.classList.remove('is-card-hover-linked');
           if (pillId) ts.querySelector(`.town-qpill[data-quick-bld="${pillId}"]`)?.classList.remove('is-hover-linked');
           notifyHover(null);
+        };
+      });
+      // Wave 8: 未满足的前置建筑胶囊一键滚屏定位 + 鎏金脉冲闪光 + 3D 地块高亮联动
+      ts.querySelectorAll('[data-jump-prereq]').forEach(btn => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const targetId = btn.dataset.jumpPrereq;
+          if (!targetId) return;
+          const targetCard = ts.querySelector(`.castle-bld-card[data-build-card="${targetId}"]`);
+          playRichSfx('ui_tab');
+          if (targetCard) {
+            ts.querySelectorAll('.castle-bld-card.is-prereq-flash').forEach(el => el.classList.remove('is-prereq-flash'));
+            void targetCard.offsetWidth;
+            targetCard.classList.add('is-prereq-flash');
+            targetCard.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+            clearTimeout(this._prereqFlashTimer);
+            this._prereqFlashTimer = setTimeout(() => targetCard.classList.remove('is-prereq-flash'), 1700);
+            const focusTarget = targetCard.querySelector('button[data-build]:not([disabled]), [data-focus-bld]');
+            focusTarget?.focus?.({ preventScroll: true });
+          }
+          const targetPillId = buildingToPillId(targetId);
+          ts.querySelectorAll('.town-qpill.is-hover-linked').forEach(p => p.classList.remove('is-hover-linked'));
+          if (targetPillId) ts.querySelector(`.town-qpill[data-quick-bld="${targetPillId}"]`)?.classList.add('is-hover-linked');
+          helpers.onHighlightBuilding?.(targetId);
+          helpers.onHoverBuilding?.(targetId);
+          if (!helpers.onHighlightBuilding && !helpers.onHoverBuilding) {
+            if (typeof helpers.townScene?.highlightBuilding === 'function') helpers.townScene.highlightBuilding(targetId);
+            else helpers.townScene?.setHoverPlot?.(targetId);
+          }
         };
       });
       ts.querySelectorAll('[data-quick-bld]').forEach(btn => {
@@ -6117,6 +6181,7 @@ export class UI {
       selectBuilding: (bid) => {
         const id = String(bid || '');
         if (!id) return false;
+        const bld = getBld();
         const isBuilt = id === 'barracks' || id === 'citadel' || id === 'mage_guild_2' ? true : !!bld[id];
         activeFocusBuildingId = id;
         activeTab = (!isBuilt && TOWN_BUILDINGS[id]) ? 'build' : (plotToTab[id] || 'build');
