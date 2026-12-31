@@ -1857,7 +1857,7 @@ span.tt-warn, span.tt-safe, span.tt-trait, span.tt-flank, span.tt-ok {
 .card-title small { color: var(--text-dim); font-weight: normal; font-size: 11px; }
 .card-stats { font-size: 11.5px; color: var(--text-mid); line-height: 1.52; }
 .card-trait { font-size: 10.5px; color: #fde68a; margin-top: 3px; line-height: 1.4; }
-.cdx-card-click { cursor: pointer; transition: border-color .14s, transform .14s, box-shadow .14s; }
+.cdx-card-click { cursor: pointer; contain: layout style; transition: border-color .14s, transform .14s, box-shadow .14s; }
 .cdx-card-click:hover { border-color: var(--gold); transform: translateY(-1px); box-shadow: 0 4px 14px rgba(255,215,107,.16); }
 .cdx-tier-tag { font-size: 10px; padding: 1px 5px; border-radius: 4px; background: rgba(255,215,107,.14); border: 1px solid rgba(255,215,107,.45); color: var(--gold); font-weight: 700; margin-left: auto; }
 .cdx-tier-tag.elite { background: rgba(234,179,8,.22); border-color: #facc15; color: #fef08a; }
@@ -1919,8 +1919,8 @@ span.tt-warn, span.tt-safe, span.tt-trait, span.tt-flank, span.tt-ok {
 .market-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
 
 /* 英雄面板与装备槽 */
-.hero-sheet-grid { display: grid; grid-template-columns: 1fr 1.2fr; gap: 14px; }
-.panel-box { background: rgba(34,26,14,.65); border: 1px solid var(--gold-border); border-radius: 8px; padding: 12px; }
+.hero-sheet-grid { display: grid; grid-template-columns: 1fr 1.2fr; gap: 14px; contain: layout style; }
+.panel-box { background: rgba(34,26,14,.65); border: 1px solid var(--gold-border); border-radius: 8px; padding: 12px; contain: layout style; }
 .panel-box h3 { font-size: 14px; color: var(--gold); margin-bottom: 8px; letter-spacing: 1.5px; border-bottom: 1px solid rgba(118,92,41,.35); padding-bottom: 4px; }
 .stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
 .stat-box { background: rgba(18,14,8,.7); border: 1px solid rgba(118,92,41,.4); border-radius: 6px; padding: 5px 9px; display: flex; justify-content: space-between; font-size: 12.5px; }
@@ -2397,7 +2397,7 @@ body.lang-en .rb-title { font-family: inherit; font-size: 19px; letter-spacing: 
 }
 .seed-input:focus { border-color: var(--gold); }
 .chronicle-list {
-  max-height: 155px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;
+  max-height: 155px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 4px;
   margin-top: 6px; padding-right: 4px;
 }
 .chronicle-item {
@@ -2463,7 +2463,7 @@ body.cb-mode .pano-node.built:focus-visible { filter: brightness(1.18) drop-shad
   cursor: pointer; font-family: inherit; font-weight: 700;
 }
 #btn-worldmap:hover { background: #5a4318; color: #fff; }
-.worldmap-grid { display: grid; grid-template-columns: minmax(0, 404px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.worldmap-grid { display: grid; grid-template-columns: minmax(0, 404px) minmax(0, 1fr); gap: 14px; align-items: start; contain: layout style; }
 .worldmap-grid > *, .hero-sheet-grid > * { min-width: 0; max-width: 100%; }
 .wm-canvas {
   display: block; width: 380px; max-width: 100%; height: auto; aspect-ratio: 1 / 1;
@@ -3128,7 +3128,7 @@ body.cb-mode .pano-node.built:focus-visible { filter: brightness(1.18) drop-shad
 .sk-adj-btn:hover, .sk-del-btn:hover { filter: brightness(1.18); border-color: var(--gold); }
 
 /* ---------- Wave 11: 王国作战室经济总览 (K) ---------- */
-.kw-res-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 6px; }
+.kw-res-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 6px; contain: layout style; }
 .kw-res-tile {
   padding: 8px 9px; border-radius: 8px;
   background: linear-gradient(160deg, rgba(46,35,16,.78), rgba(18,14,9,.92));
@@ -3260,7 +3260,7 @@ body.cb-mode .pano-node.built:focus-visible { filter: brightness(1.18) drop-shad
 
 .kw-roster-list { display: flex; flex-direction: column; gap: 7px; margin-top: 6px; }
 .kw-hero-card {
-  padding: 8px 10px; border-radius: 8px; cursor: pointer;
+  padding: 8px 10px; border-radius: 8px; cursor: pointer; contain: layout style;
   background: linear-gradient(135deg, rgba(32,24,14,.82), rgba(16,12,8,.92));
   border: 1px solid rgba(182,146,74,.42);
   transition: transform .14s ease, border-color .16s ease, box-shadow .16s ease;
@@ -4026,16 +4026,44 @@ body.cb-mode .pano-node.built:focus-visible { filter: brightness(1.18) drop-shad
 /* 城堡精装招募卡片 & 城镇建设卡片 */
 .castle-unit-card {
   position: relative;
+  contain: layout style;
   transition: border-color .16s ease, box-shadow .16s ease, transform .14s ease;
 }
 .castle-unit-card:hover {
   border-color: rgba(255, 215, 107, .72);
   box-shadow: 0 6px 18px rgba(0, 0, 0, .48), 0 0 12px rgba(255, 215, 107, .14);
 }
+.castle-unit-card.card-up {
+  border-color: rgba(250, 204, 21, .80);
+  background: linear-gradient(168deg, rgba(108, 76, 18, .58) 0%, rgba(44, 30, 12, .84) 56%, rgba(20, 15, 9, .92) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 245, 196, .34), 0 4px 14px rgba(0, 0, 0, .46), 0 0 12px rgba(250, 204, 21, .16);
+}
+.castle-unit-card.card-up:hover {
+  border-color: #fef08a;
+  box-shadow: inset 0 1px 0 rgba(255, 250, 220, .46), 0 6px 18px rgba(0, 0, 0, .54), 0 0 16px rgba(250, 204, 21, .28);
+}
 .castle-unit-card.is-mythic {
-  border-color: rgba(56, 189, 248, .78);
-  background: linear-gradient(180deg, rgba(16, 52, 76, .58), rgba(22, 18, 12, .80));
-  box-shadow: 0 0 16px rgba(56, 189, 248, .20);
+  border-color: #7dd3fc;
+  background: linear-gradient(165deg, rgba(14, 74, 110, .70) 0%, rgba(30, 41, 78, .78) 54%, rgba(18, 16, 26, .94) 100%);
+  box-shadow: inset 0 1px 0 rgba(224, 242, 254, .46), 0 0 18px rgba(56, 189, 248, .28);
+}
+.castle-unit-card.is-mythic:hover {
+  border-color: #bae6fd;
+  box-shadow: inset 0 1px 0 rgba(240, 249, 255, .58), 0 0 22px rgba(56, 189, 248, .42);
+}
+#town-screen.theme-dread .castle-unit-card.card-up {
+  border-color: rgba(245, 158, 11, .84);
+  background: linear-gradient(168deg, rgba(112, 34, 24, .58) 0%, rgba(48, 22, 16, .86) 56%, rgba(22, 12, 12, .94) 100%);
+  box-shadow: inset 0 1px 0 rgba(254, 215, 170, .30), 0 4px 14px rgba(0, 0, 0, .52), 0 0 12px rgba(245, 158, 11, .18);
+}
+body.cb-mode .castle-unit-card.card-up {
+  border-color: #F0E442;
+  box-shadow: inset 0 1px 0 rgba(254, 249, 195, .44), 0 0 12px rgba(240, 228, 66, .24);
+}
+body.cb-mode .castle-unit-card.is-mythic {
+  border-color: #56B4E9;
+  background: linear-gradient(165deg, rgba(7, 89, 133, .74) 0%, rgba(15, 36, 68, .86) 100%);
+  box-shadow: inset 0 1px 0 rgba(224, 242, 254, .48), 0 0 16px rgba(86, 180, 233, .34);
 }
 .castle-angel-feature .castle-unit-card {
   flex-direction: row; align-items: center; justify-content: space-between; gap: 16px;
@@ -5330,7 +5358,7 @@ html[data-ui-scale="0.9"] #modal-box { max-width: calc(95vw / 0.9); }
   #minimap { right: 6px; bottom: 5px; transform: scale(.60); transform-origin: bottom right; }
   #minimap #btn-worldmap { min-height: 40px; padding: 4px 9px; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; }
   #quest-tracker {
-    top: 42px; right: 6px; width: 215px; max-height: calc(100vh - 158px); overflow-y: auto;
+    top: 42px; right: 6px; width: 215px; max-height: calc(100vh - 158px); overflow-y: auto; overscroll-behavior: contain;
     padding: 5px 8px; font-size: 10.5px; box-sizing: border-box;
   }
   #quest-tracker .qt-btn, #quest-tracker .qt-item { min-height: 24px; box-sizing: border-box; }
@@ -5795,7 +5823,20 @@ body.lang-en .town-cam-btn { padding: 3.5px 5px; font-size: 10.5px; }
   box-shadow: 0 0 10px rgba(255, 215, 107, .28);
 }
 .town-bp-toggle { padding: 4px 8px; font-size: 11px; }
-.town-leave-btn { padding: 4px 10px; font-size: 11.5px; letter-spacing: .3px; }
+.town-leave-btn { position: relative; overflow: visible; padding: 4px 10px; font-size: 11.5px; letter-spacing: .3px; }
+.town-leave-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #fde047 55%, #d97706 100%);
+  border: 1px solid rgba(20, 14, 6, .92);
+  box-shadow: 0 0 8px rgba(253, 224, 71, .95);
+  pointer-events: none;
+  animation: townDotPulse 1.55s ease-in-out infinite alternate;
+}
 @media (max-width: 1360px) {
   body.lang-en .town-fort-pill,
   body.lang-en .town-week-pill { display: none; }
@@ -6036,7 +6077,7 @@ body.lang-en .town-cam-btn { padding: 3.5px 5px; font-size: 10.5px; }
   grid-template-columns: 1fr;
   gap: 8px;
 }
-.town-drawer-body .castle-unit-card.is-affordable {
+.town-drawer-body .castle-unit-card.is-affordable:not(.card-up):not(.is-mythic) {
   border-color: rgba(212, 168, 68, .54);
 }
 .town-qty-row {
@@ -6204,6 +6245,7 @@ body.lang-en .town-cam-btn { padding: 3.5px 5px; font-size: 10.5px; }
   box-shadow: 0 0 10px rgba(255, 215, 107, .48);
 }
 .town-drawer-body .castle-bld-card {
+  contain: layout style;
   transition: transform .14s ease, border-color .16s ease, box-shadow .18s ease;
 }
 .town-drawer-body .castle-bld-card:hover,
@@ -7070,6 +7112,7 @@ body.cb-mode .ttc-bar-def { background: linear-gradient(90deg, #0072B2, #56B4E9)
 }
 .town-army-slot {
   position: relative;
+  overflow: visible;
   width: 44px;
   height: 38px;
   border-radius: 7px;
@@ -7225,6 +7268,7 @@ body.cb-mode .ttc-bar-def { background: linear-gradient(90deg, #0072B2, #56B4E9)
 }
 .town-qr-btn {
   position: relative;
+  overflow: visible;
   width: 44px;
   height: 46px;
   border-radius: 8px;
@@ -7245,6 +7289,39 @@ body.cb-mode .ttc-bar-def { background: linear-gradient(90deg, #0072B2, #56B4E9)
 .town-qr-btn.is-short { opacity: .55; filter: saturate(.6); }
 .town-qr-btn.is-elite { border-color: rgba(192, 132, 252, .72); }
 .town-qr-btn.is-mythic { border-color: #fde047; box-shadow: 0 0 10px rgba(253, 224, 71, .34); }
+.town-qr-btn.is-hire-pop {
+  border-color: #fffbeb !important;
+  box-shadow: 0 0 0 2px var(--gold), 0 0 18px rgba(253, 224, 71, .85) !important;
+  animation: townQrPulse .5s ease-out;
+}
+@keyframes townQrPulse {
+  0% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+.tqr-pop {
+  position: absolute;
+  left: 50%;
+  top: -12px;
+  z-index: 80;
+  pointer-events: none;
+  white-space: nowrap;
+  padding: 2.5px 8px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(133, 77, 14, .98), rgba(56, 32, 8, .98));
+  border: 1px solid #fde047;
+  color: #fffbeb;
+  font-size: 10.5px;
+  font-weight: 800;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .72), 0 0 12px rgba(253, 224, 71, .56);
+  will-change: transform, opacity;
+  animation: townHirePop .96s cubic-bezier(.22, 1, .36, 1) forwards;
+}
+@keyframes townHirePop {
+  0% { opacity: 1; transform: translate3d(-50%, 0, 0) scale(.94); }
+  18% { opacity: 1; transform: translate3d(-50%, -12px, 0) scale(1.05); }
+  80% { opacity: 1; transform: translate3d(-50%, -26px, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(-50%, -34px, 0) scale(.96); }
+}
 .tqr-cnt {
   position: absolute;
   bottom: -4px;
@@ -7382,7 +7459,11 @@ body.perf-low #town-blueprint-panel,
 body.perf-low #town-build-banner,
 body.perf-low #town-hotkey-strip,
 body.perf-low #town-showcase-exit,
-body.perf-low .town-qpill {
+body.perf-low .town-qpill,
+body.perf-low .start-badge,
+body.perf-low .region-banner,
+body.perf-low .town-pano-badge,
+body.perf-low .town-pano-week {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
@@ -7434,6 +7515,28 @@ body.perf-low #spell-menu {
 body.perf-low #modal {
   background: rgba(5, 4, 2, .86) !important;
 }
+/* Wave 9: 非主城弹窗（王国总览 / 英雄面板 / 图鉴 / 世界战略地图 / 胜负结算）低画质高对比实底 */
+body.perf-low .panel-box,
+body.perf-low .start-card {
+  background: linear-gradient(180deg, #21180d 0%, #140f08 100%) !important;
+  border-color: rgba(196, 156, 76, .62) !important;
+}
+body.perf-low .stat-box,
+body.perf-low .wm-leg-row,
+body.perf-low .wm-pill,
+body.perf-low .kw-hero-card,
+body.perf-low .kw-res-tile,
+body.perf-low .cdx-card-click {
+  background: linear-gradient(180deg, #1b140b 0%, #110d07 100%) !important;
+}
+body.perf-low .castle-unit-card.card-up {
+  background: linear-gradient(180deg, #3c2b0e 0%, #1b1307 100%) !important;
+  border-color: #facc15 !important;
+}
+body.perf-low .castle-unit-card.is-mythic {
+  background: linear-gradient(180deg, #123b56 0%, #141726 100%) !important;
+  border-color: #7dd3fc !important;
+}
 body.perf-low .ornate::before,
 body.perf-low .ornate::after {
   filter: none !important;
@@ -7447,6 +7550,7 @@ body.perf-low #auto-battle-pill::before,
 body.perf-low .town-army-slot.is-selected,
 body.perf-low .town-tab-dot,
 body.perf-low .town-qpill-dot,
+body.perf-low .town-leave-dot,
 body.perf-low .castle-bld-card.is-prereq-flash,
 body.perf-low .castle-bld-card.is-focused-pulse {
   animation: none !important;
