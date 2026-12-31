@@ -2701,19 +2701,10 @@ function buildAmbientLife(theme, M) {
     });
   }
 
-  // C) 迎风招展的轻量燕尾皇家战旗（1 个 InstancedMesh，节省 2,200+ 三角！）
+  // C) 迎风招展的轻量燕尾皇家战旗（1 个 InstancedMesh，随建筑阶段动态挂载与显隐，Day 1 零悬空旗！）
   const bannerGeo = townBannerGeo(1.05, 0.48);
-  const bannerAnchors = [
-    [-2.50, 9.10, -3.60, 1.05],
-    [ 2.50, 9.10, -3.60, 1.05],
-    [-4.40, 8.05, -4.45, 0.85],
-    [ 4.40, 8.05, -4.45, 0.85],
-    [-10.2, 6.20, -1.10, 0.92],
-    [-1.70, 2.05,  4.10, 0.74],
-    [ 1.70, 2.05,  4.10, 0.74],
-    [ 0.00, 12.2, -5.55, 1.15],
-  ];
-  const bannerMesh = new THREE.InstancedMesh(bannerGeo, M.clothPrimary, bannerAnchors.length);
+  const bannerState = Array.from({ length: 8 }, () => ({ x: 0, y: -60, z: 0, sc: 0.001, vis: false }));
+  const bannerMesh = new THREE.InstancedMesh(bannerGeo, M.clothPrimary, bannerState.length);
   bannerMesh.castShadow = false;
   bannerMesh.receiveShadow = false;
   group.add(bannerMesh);
@@ -2858,9 +2849,10 @@ function buildAmbientLife(theme, M) {
     { x: -8.65, y: 2.04, z:  0.05, ry:  0.34, minCount: 8 },
     { x: -2.42, y: 0.30, z:  3.05, ry:  0.22, minCount: 22 },
     { x:  2.42, y: 0.30, z:  3.05, ry: -0.22, minCount: 22 },
-    { x: -2.18, y: 0.36, z:  7.85, ry:  0.18, minCount: 40 },
-    { x:  2.18, y: 0.36, z:  7.85, ry: -0.18, minCount: 40 },
+    { x: -1.36, y: 0.38, z:  8.85, ry:  0.14, minCount: 40, keepX: -2.14, keepY: 0.36, keepZ: 7.42 },
+    { x:  1.36, y: 0.38, z:  8.85, ry: -0.14, minCount: 40, keepX:  2.14, keepY: 0.36, keepZ: 7.42 },
   ];
+  const guardLive = guardPosts.map((gp) => ({ x: gp.x, y: gp.y, z: gp.z, ry: gp.ry }));
   const guardMesh = new THREE.InstancedMesh(guardGeo, M.detailVC, guardPosts.length);
   guardMesh.castShadow = false;
   group.add(guardMesh);
@@ -3078,7 +3070,7 @@ function buildAmbientLife(theme, M) {
     birdMat,
     birdDefs,
     bannerMesh,
-    bannerAnchors,
+    bannerState,
     vaneMesh,
     vaneAnchors,
     vaneVisible: new Uint8Array(vaneAnchors.length),
@@ -3086,6 +3078,7 @@ function buildAmbientLife(theme, M) {
     riverSkiff,
     guardMesh,
     guardPosts,
+    guardLive,
     activeGuards: 0,
     buntingMesh,
     buntingItems,
@@ -4130,9 +4123,18 @@ export class TownScene3D {
       for (let i = 0; i < defs.length; i++) {
         const gd = defs[i];
         let show = true;
+        let gx = gd.x;
         let gy = gd.y;
+        let gz = gd.z;
         let gr = gd.r;
-        if (gd.need === 'fort') show = fortLv >= 1;
+        if (gd.need === 'fort') {
+          show = fortLv >= 1;
+          if (fortLv === 1 && (i === 8 || i === 9)) {
+            gx = i === 8 ? -1.98 : 1.98;
+            gy = 4.48;
+            gz = 6.71;
+          }
+        }
         else if (gd.need === 'tavern') show = !!b.tavern;
         else if (gd.need === 'blacksmith') show = !!b.blacksmith;
         else if (gd.need === 'grail_shrine') show = hasGrail;
@@ -4142,13 +4144,46 @@ export class TownScene3D {
           gy = mageLv >= 3 ? 14.35 : (mageLv === 2 ? 12.15 : 10.65);
           gr = mageLv >= 3 ? 3.20 : (mageLv === 2 ? 2.45 : 1.85);
         }
-        dummy.position.set(gd.x, show ? gy : -90, gd.z);
+        dummy.position.set(gx, show ? gy : -90, gz);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.setScalar(show ? gr : 0.001);
         dummy.updateMatrix();
         this._ambient.glowPoolMesh.setMatrixAt(i, dummy.matrix);
       }
       this._ambient.glowPoolMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // 同步皇家战旗动态挂点与显隐（严格贴合当前 fortLv / hallLv / elite 尖塔旗杆，Day 1 零悬空旗！）
+    if (this._ambient?.bannerMesh && this._ambient.bannerState) {
+      const hallLv = b.capitol ? 2 : (b.city_hall ? 1 : 0);
+      const elite = !!state?.barracksUpgraded;
+      const frontY = 10.07 + fortLv * 0.67;
+      const mainY = hallLv >= 2
+        ? (14.05 + fortLv * 1.0)
+        : (12.33 + fortLv * 1.48);
+      const specs = [
+        [-2.50, frontY, -3.60, 0.90, true],
+        [ 2.50, frontY, -3.60, 0.90, true],
+        [-4.40,   9.10, -4.45, 0.78, fortLv >= 1],
+        [ 4.40,   9.10, -4.45, 0.78, fortLv >= 1],
+        [-10.24,  7.12, -1.19, 0.84, elite],
+        [-2.42,   7.45,  6.35, 0.84, fortLv >= 2],
+        [ 2.42,   7.45,  6.35, 0.84, fortLv >= 2],
+        [ 0.00,  mainY, -5.55, 1.02, true],
+      ];
+      const bsArr = this._ambient.bannerState;
+      const dum = this._dummy;
+      for (let i = 0; i < specs.length; i++) {
+        const [bx, by, bz, bsc, vis] = specs[i];
+        const bs = bsArr[i];
+        bs.x = bx; bs.y = by; bs.z = bz; bs.sc = bsc; bs.vis = vis;
+        dum.position.set(vis ? bx : 0, vis ? by : -60, vis ? bz : 0);
+        dum.rotation.set(0, vis ? 0.18 : 0, 0);
+        dum.scale.setScalar(vis ? bsc : 0.001);
+        dum.updateMatrix();
+        this._ambient.bannerMesh.setMatrixAt(i, dum.matrix);
+      }
+      this._ambient.bannerMesh.instanceMatrix.needsUpdate = true;
     }
 
     // 同步驻城英雄仪仗与动态英雄纹章旗色
@@ -4188,10 +4223,16 @@ export class TownScene3D {
         let activeCount = 0;
         for (let i = 0; i < amb.guardPosts.length; i++) {
           const gp = amb.guardPosts[i];
+          const gl = amb.guardLive[i];
+          const useKeep = fortLv >= 2 && gp.keepX !== undefined;
+          gl.x = useKeep ? gp.keepX : gp.x;
+          gl.y = useKeep ? gp.keepY : gp.y;
+          gl.z = useKeep ? gp.keepZ : gp.z;
+          gl.ry = gp.ry;
           if (garrisonTotal >= gp.minCount) {
             activeCount++;
-            dummy.position.set(gp.x, gp.y, gp.z);
-            dummy.rotation.set(0, gp.ry, 0);
+            dummy.position.set(gl.x, gl.y, gl.z);
+            dummy.rotation.set(0, gl.ry, 0);
             dummy.scale.setScalar(1.0);
           } else {
             dummy.position.set(0, -60, 0);
@@ -4220,9 +4261,12 @@ export class TownScene3D {
       }
 
       if (amb.motePos && amb.moteSeed) {
-        const hasSmith = !!b.blacksmith;
-        const hasTavern = !!b.tavern;
-        const hasGrail = !!(b.grail_shrine || state?.grail);
+        this._hasSmith = !!b.blacksmith;
+        this._hasTavern = !!b.tavern;
+        this._hasGrail = !!(b.grail_shrine || state?.grail);
+        const hasSmith = this._hasSmith;
+        const hasTavern = this._hasTavern;
+        const hasGrail = this._hasGrail;
         const maskKey = `${hasSmith ? 1 : 0}${hasTavern ? 1 : 0}${hasGrail ? 1 : 0}`;
         if (amb.moteMaskKey !== maskKey) {
           amb.moteMaskKey = maskKey;
@@ -4238,6 +4282,12 @@ export class TownScene3D {
         }
       }
     }
+  }
+
+  playBuildEffect(buildingId) {
+    if (!this.active || !buildingId) return false;
+    this._triggerBuildAnimation(buildingId);
+    return !!this._buildAnim;
   }
 
   _triggerBuildAnimation(rawId) {
@@ -4621,9 +4671,10 @@ export class TownScene3D {
     const activeId = this.hoveredId || this._previewHighlightId;
     if (activeId && PLOT_LAYOUT[activeId]) {
       const cfg = PLOT_LAYOUT[activeId];
+      const slot = this._plots.get(activeId);
       const wasHidden = !(this._hoverRing && this._hoverRing.visible);
       this._hoverRingPosGoal.set(cfg.x, cfg.y + 0.34, cfg.z);
-      this._hoverBeaconBaseY = cfg.y + cfg.anchorY + 0.35;
+      this._hoverBeaconBaseY = cfg.y + (slot?.built ? cfg.anchorY : 2.35) + 0.35;
       this._hoverBeaconPosGoal.set(cfg.x, this._hoverBeaconBaseY, cfg.z);
       if (this._hoverRing) {
         if (wasHidden) this._hoverRing.position.copy(this._hoverRingPosGoal);
@@ -4708,10 +4759,22 @@ export class TownScene3D {
     this._raycaster.setFromCamera(this._ndc, this.camera);
     const hits = this._raycaster.intersectObject(this._hitMesh, false);
     if (!hits.length) return null;
-    const fi = hits[0].faceIndex;
-    for (let i = 0; i < this._hitRanges.length; i++) {
-      const r = this._hitRanges[i];
-      if (fi >= r.start && fi < r.end) return r.id;
+    for (let h = 0; h < hits.length; h++) {
+      const hit = hits[h];
+      const fi = hit.faceIndex;
+      let pid = null;
+      for (let i = 0; i < this._hitRanges.length; i++) {
+        const r = this._hitRanges[i];
+        if (fi >= r.start && fi < r.end) { pid = r.id; break; }
+      }
+      if (!pid) continue;
+      const cfg = PLOT_LAYOUT[pid];
+      const slot = this._plots.get(pid);
+      // 随实时建筑阶段动态裁剪拾取高度：未建地基仅保留 1.95 高度，绝不以空空气盒遮挡后排魔法塔或圣杯神殿！
+      const liveH = slot?.built
+        ? (pid === 'barracks' ? 3.45 : (pid === 'blacksmith' ? 3.35 : cfg.hitH))
+        : 1.95;
+      if (hit.point.y <= cfg.y + liveH) return pid;
     }
     return null;
   }
@@ -5053,20 +5116,22 @@ export class TownScene3D {
       }
       amb.birdMesh.instanceMatrix.needsUpdate = true;
 
-      // 迎风战旗（直接写 Y/Z 简化旋转缩放矩阵，免去 Euler->Quat 构阵！）
+      // 迎风战旗（直接写 Y/Z 简化旋转缩放矩阵，跳过当前阶段未显现的旗帜，零悬空旗！）
       const bnArr = amb.bannerMesh.instanceMatrix.array;
-      for (let i = 0; i < amb.bannerAnchors.length; i++) {
-        const ba = amb.bannerAnchors[i];
+      const bsArr = amb.bannerState;
+      for (let i = 0; i < bsArr.length; i++) {
+        const bs = bsArr[i];
+        if (!bs.vis) continue;
         const ry = Math.sin(t * 2.4 + i * 0.9) * 0.24 + 0.18;
         const cy = Math.cos(ry);
         const sy = Math.sin(ry);
-        const sc = ba[3];
+        const sc = bs.sc;
         const sx = sc * (0.95 + Math.sin(t * 3.8 + i) * 0.05);
         const off = i * 16;
         bnArr[off]      =  cy * sx; bnArr[off + 1]  = 0;  bnArr[off + 2]  = -sy * sx; bnArr[off + 3]  = 0;
         bnArr[off + 4]  =  0;       bnArr[off + 5]  = sc; bnArr[off + 6]  =  0;       bnArr[off + 7]  = 0;
         bnArr[off + 8]  =  sy * sc; bnArr[off + 9]  = 0;  bnArr[off + 10] =  cy * sc; bnArr[off + 11] = 0;
-        bnArr[off + 12] =  ba[0];   bnArr[off + 13] = ba[1]; bnArr[off + 14] = ba[2]; bnArr[off + 15] = 1;
+        bnArr[off + 12] =  bs.x;    bnArr[off + 13] = bs.y; bnArr[off + 14] = bs.z;   bnArr[off + 15] = 1;
       }
       amb.bannerMesh.instanceMatrix.needsUpdate = true;
 
@@ -5109,7 +5174,7 @@ export class TownScene3D {
         const gArr = amb.guardMesh.instanceMatrix.array;
         const gCount = amb.activeGuards;
         for (let i = 0; i < gCount; i++) {
-          const gp = amb.guardPosts[i];
+          const gp = amb.guardLive[i];
           const breathe = Math.sin(t * 2.1 + i * 1.3) * 0.025;
           const ry = gp.ry + Math.sin(t * 0.65 + i * 2.1) * 0.08;
           const cy = Math.cos(ry);
@@ -5137,17 +5202,17 @@ export class TownScene3D {
         amb.buntingMesh.instanceMatrix.needsUpdate = true;
       }
 
-      // 微粒（瀑布水雾 / 铁匠火星 / 酒馆炊烟 / 星界奇观 / 圣杯金尘 / 喷泉弧形水幕；跳过未建类别，零堆分配！）
-      const bMap = this._lastState?.buildings || {};
-      const hasSmith = !!bMap.blacksmith;
-      const hasTavern = !!bMap.tavern;
-      const hasGrail = !!(bMap.grail_shrine || this._lastState?.grail);
+      // 微粒（瀑布水雾 / 铁匠火星 / 酒馆炊烟 / 星界奇观 / 圣杯金尘 / 喷泉弧形水幕；交错双帧半步进兼顾 60Hz 丝滑与极致低 CPU！）
+      const hasSmith = this._hasSmith;
+      const hasTavern = this._hasTavern;
+      const hasGrail = this._hasGrail;
       const spec = this._weekSpectacle;
       const mp = amb.motePos;
       const ms = amb.moteSeed;
       const activeCount = this._isPerfLow ? Math.floor(amb.moteCount * 0.5) : amb.moteCount;
       const t048 = t * 0.48;
-      for (let i = 0; i < activeCount; i++) {
+      const startIdx = this._frameTick & 1;
+      for (let i = startIdx; i < activeCount; i += 2) {
         const s4 = i * 4;
         const kind = ms[s4];
         if ((kind === 1 && !hasSmith) || (kind === 2 && !hasTavern) || (kind === 4 && !hasGrail)) continue;
