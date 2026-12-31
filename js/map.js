@@ -4,7 +4,10 @@ import { UNITS, MAP, MINES, ARTIFACTS, SKILLS } from './config.js';
 import { DIFF } from './difficulty.js';
 import { makeNoise, fbm, rand, randInt, choice, clamp, Tweens, easeLinear, makeTextSprite, sfx, MinHeap, disposeObject3D, tiltNode } from './utils.js';
 import { createHero, createCastle, createMine, createUnit, createLandmark, makePickup, makeArtifact } from './assets/factory.js';
-import { makeDetailTexture, makeWaterTexture, makeCloudSprite, makeGlowSprite, makeMoonSprite, makeSkyMaterial, makeSoftParticleTexture } from './textures.js';
+import {
+  makeDetailTexture, makeWaterTexture, makeCloudSprite, makeGlowSprite, makeMoonSprite, makeSkyMaterial, makeSoftParticleTexture,
+  makeEnvBarkTextures, makeEnvFoliageTextures, makeEnvCliffTextures, makeEnvSnowTextures,
+} from './textures.js';
 import { makeOceanMaterial, makeAtmosphereSkyMaterial, bakeShoreDistanceTexture } from './shaders.js';
 import { playRigAnim, updateRigAnim } from './assets/rigging.js';
 import { LANDMARKS, MERCENARY_POOL, ARTIFACTS_FULL, ARTIFACT_SETS, SCENARIOS } from './content.js';
@@ -179,89 +182,524 @@ function wrapRad(a) {
   return m < 0 ? m + TWO_PI : m;
 }
 
-// ---------- Wave 5 风格化奇幻植被 / 驿道 / 飞鹰程序化雕塑几何辅助 ----------
-function makeGnarledTrunkGeo(rTop, rBot, height, radialSegs = 7, flareAmp = 0.28) {
-  const geo = new THREE.CylinderGeometry(rTop, rBot, height, radialSegs, 3);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const ny = (y + height * 0.5) / height; // 0=根部, 1=顶部
-    const ang = Math.atan2(z, x);
-    if (ny < 0.36) {
-      const rootK = Math.pow(1 - ny / 0.36, 1.75);
-      const flare = 1 + rootK * flareAmp * (0.62 + 0.52 * Math.cos(ang * 3 + 0.45));
-      x *= flare; z *= flare;
+// ---------- Wave 1 AAA 环境雕塑几何基础工具（零临时显存残留、无缝三平面/柱面 UV 与平滑/倒角法线） ----------
+function applyTriplanarUVs(geo, scale = 1.0) {
+  const out = geo.index ? geo.toNonIndexed() : geo;
+  if (out !== geo) geo.dispose();
+  const pos = out.attributes.position;
+  const count = pos.count;
+  const uvs = new Float32Array(count * 2);
+  for (let i = 0; i < count; i += 3) {
+    const x0 = pos.getX(i),     y0 = pos.getY(i),     z0 = pos.getZ(i);
+    const x1 = pos.getX(i + 1), y1 = pos.getY(i + 1), z1 = pos.getZ(i + 1);
+    const x2 = pos.getX(i + 2), y2 = pos.getY(i + 2), z2 = pos.getZ(i + 2);
+    const ax = x1 - x0, ay = y1 - y0, az = z1 - z0;
+    const bx = x2 - x0, by = y2 - y0, bz = z2 - z0;
+    const nx = Math.abs(ay * bz - az * by);
+    const ny = Math.abs(az * bx - ax * bz);
+    const nz = Math.abs(ax * by - ay * bx);
+    if (ny >= nx && ny >= nz) {
+      uvs[i * 2]     = x0 * scale; uvs[i * 2 + 1] = z0 * scale;
+      uvs[i * 2 + 2] = x1 * scale; uvs[i * 2 + 3] = z1 * scale;
+      uvs[i * 2 + 4] = x2 * scale; uvs[i * 2 + 5] = z2 * scale;
+    } else if (nx >= nz) {
+      uvs[i * 2]     = z0 * scale; uvs[i * 2 + 1] = y0 * scale;
+      uvs[i * 2 + 2] = z1 * scale; uvs[i * 2 + 3] = y1 * scale;
+      uvs[i * 2 + 4] = z2 * scale; uvs[i * 2 + 5] = y2 * scale;
+    } else {
+      uvs[i * 2]     = x0 * scale; uvs[i * 2 + 1] = y0 * scale;
+      uvs[i * 2 + 2] = x1 * scale; uvs[i * 2 + 3] = y1 * scale;
+      uvs[i * 2 + 4] = x2 * scale; uvs[i * 2 + 5] = y2 * scale;
     }
-    const bend = Math.sin(ny * Math.PI) * 0.032;
-    x += bend;
-    z -= bend * 0.6;
-    pos.setXYZ(i, x, y, z);
   }
+  out.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  return out;
+}
+
+function computeSmoothNormals(geo, blend = 1.0) {
   geo.computeVertexNormals();
+  const pos = geo.attributes.position;
+  const norm = geo.attributes.normal;
+  const count = pos.count;
+  const acc = new Map();
+  const keys = new Array(count);
+  for (let i = 0; i < count; i++) {
+    const k = `${Math.round(pos.getX(i) * 2000)},${Math.round(pos.getY(i) * 2000)},${Math.round(pos.getZ(i) * 2000)}`;
+    keys[i] = k;
+    let v = acc.get(k);
+    if (!v) { v = [0, 0, 0]; acc.set(k, v); }
+    v[0] += norm.getX(i);
+    v[1] += norm.getY(i);
+    v[2] += norm.getZ(i);
+  }
+  for (let i = 0; i < count; i++) {
+    const v = acc.get(keys[i]);
+    const len = Math.hypot(v[0], v[1], v[2]) || 1;
+    const sx = v[0] / len, sy = v[1] / len, sz = v[2] / len;
+    if (blend >= 0.999) {
+      norm.setXYZ(i, sx, sy, sz);
+    } else {
+      const fx = norm.getX(i), fy = norm.getY(i), fz = norm.getZ(i);
+      const bx = fx + (sx - fx) * blend;
+      const by = fy + (sy - fy) * blend;
+      const bz = fz + (sz - fz) * blend;
+      const bl = Math.hypot(bx, by, bz) || 1;
+      norm.setXYZ(i, bx / bl, by / bl, bz / bl);
+    }
+  }
+  norm.needsUpdate = true;
   return geo;
 }
 
-function makeSculptedPineTierGeo(radius, height, radialSegs = 7) {
-  const geo = new THREE.ConeGeometry(radius, height, radialSegs, 2, false);
-  const pos = geo.attributes.position;
+function scaleGeoUVs(geo, su = 1, sv = 1) {
+  const uv = geo.attributes.uv;
+  if (!uv) return geo;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv);
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
+function mergeStaticGeos(parts) {
+  const nonIdx = parts.map(g => {
+    const out = g.index ? g.toNonIndexed() : g;
+    if (!out.attributes.normal) out.computeVertexNormals();
+    if (!out.attributes.uv) applyTriplanarUVs(out, 0.85);
+    if (out !== g) g.dispose();
+    return out;
+  });
+  let totalVerts = 0;
+  for (const g of nonIdx) totalVerts += g.attributes.position.count;
+  const posArr = new Float32Array(totalVerts * 3);
+  const normArr = new Float32Array(totalVerts * 3);
+  const uvArr = new Float32Array(totalVerts * 2);
+  let off3 = 0;
+  let off2 = 0;
+  for (const g of nonIdx) {
+    const pos = g.attributes.position;
+    const norm = g.attributes.normal;
+    const uv = g.attributes.uv;
+    posArr.set(pos.array, off3);
+    normArr.set(norm.array, off3);
+    if (uv && uv.array.length === pos.count * 2) {
+      uvArr.set(uv.array, off2);
+    } else if (uv) {
+      for (let i = 0; i < pos.count; i++) {
+        uvArr[off2 + i * 2] = uv.getX(i);
+        uvArr[off2 + i * 2 + 1] = uv.getY(i);
+      }
+    }
+    off3 += pos.count * 3;
+    off2 += pos.count * 2;
+    g.dispose();
+  }
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
+  merged.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+  return merged;
+}
+
+function makeTaperedLimbGeo(pts, rStart, rEnd, radialSegs = 7, uvScaleV = 2.0, capTip = true) {
+  const M = pts.length;
+  const stride = radialSegs + 1;
+  const vCount = M * stride + (capTip ? 1 : 0);
+  const pos = new Float32Array(vCount * 3);
+  const uvs = new Float32Array(vCount * 2);
+  const indices = [];
+
+  let nx = 0, ny = 0, nz = 1;
+  let accDist = 0;
+  let lastT = [0, 1, 0];
+  for (let k = 0; k < M; k++) {
+    const p = pts[k];
+    if (k > 0) {
+      const pr = pts[k - 1];
+      accDist += Math.hypot(p[0] - pr[0], p[1] - pr[1], p[2] - pr[2]);
+    }
+    const pPrev = pts[Math.max(0, k - 1)];
+    const pNext = pts[Math.min(M - 1, k + 1)];
+    let tx = pNext[0] - pPrev[0], ty = pNext[1] - pPrev[1], tz = pNext[2] - pPrev[2];
+    const tLen = Math.hypot(tx, ty, tz) || 1;
+    tx /= tLen; ty /= tLen; tz /= tLen;
+    lastT = [tx, ty, tz];
+
+    if (k === 0) {
+      const rx = Math.abs(ty) < 0.9 ? 0 : 1, ry = Math.abs(ty) < 0.9 ? 1 : 0, rz = 0;
+      nx = ry * tz - rz * ty;
+      ny = rz * tx - rx * tz;
+      nz = rx * ty - ry * tx;
+      const nLen = Math.hypot(nx, ny, nz) || 1;
+      nx /= nLen; ny /= nLen; nz /= nLen;
+    } else {
+      const d = nx * tx + ny * ty + nz * tz;
+      nx -= tx * d; ny -= ty * d; nz -= tz * d;
+      const nLen = Math.hypot(nx, ny, nz);
+      if (nLen < 1e-4) {
+        const rx = Math.abs(ty) < 0.9 ? 0 : 1, ry = Math.abs(ty) < 0.9 ? 1 : 0, rz = 0;
+        nx = ry * tz - rz * ty; ny = rz * tx - rx * tz; nz = rx * ty - ry * tx;
+        const rl = Math.hypot(nx, ny, nz) || 1;
+        nx /= rl; ny /= rl; nz /= rl;
+      } else {
+        nx /= nLen; ny /= nLen; nz /= nLen;
+      }
+    }
+    const bx = ty * nz - tz * ny;
+    const by = tz * nx - tx * nz;
+    const bz = tx * ny - ty * nx;
+
+    const frac = M > 1 ? k / (M - 1) : 0;
+    const rBase = rStart + (rEnd - rStart) * frac;
+    for (let j = 0; j <= radialSegs; j++) {
+      const theta = (j / radialSegs) * TWO_PI;
+      const gnarl = 1.0 + 0.055 * Math.sin(theta * 3.0 + frac * 4.2);
+      const r = rBase * gnarl;
+      const ct = Math.cos(theta), st = Math.sin(theta);
+      const vi = k * stride + j;
+      pos[vi * 3]     = p[0] + r * (ct * nx + st * bx);
+      pos[vi * 3 + 1] = p[1] + r * (ct * ny + st * by);
+      pos[vi * 3 + 2] = p[2] + r * (ct * nz + st * bz);
+      uvs[vi * 2]     = j / radialSegs;
+      uvs[vi * 2 + 1] = accDist * uvScaleV;
+    }
+  }
+  for (let k = 0; k < M - 1; k++) {
+    for (let j = 0; j < radialSegs; j++) {
+      const a = k * stride + j;
+      const b = a + 1;
+      const c = (k + 1) * stride + j + 1;
+      const d = (k + 1) * stride + j;
+      indices.push(a, b, c, a, c, d);
+    }
+  }
+  if (capTip) {
+    const tipIdx = M * stride;
+    const pe = pts[M - 1];
+    pos[tipIdx * 3]     = pe[0] + lastT[0] * rEnd * 1.15;
+    pos[tipIdx * 3 + 1] = pe[1] + lastT[1] * rEnd * 1.15;
+    pos[tipIdx * 3 + 2] = pe[2] + lastT[2] * rEnd * 1.15;
+    uvs[tipIdx * 2]     = 0.5;
+    uvs[tipIdx * 2 + 1] = (accDist + rEnd) * uvScaleV;
+    const baseRow = (M - 1) * stride;
+    for (let j = 0; j < radialSegs; j++) {
+      indices.push(baseRow + j, baseRow + j + 1, tipIdx);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  return computeSmoothNormals(geo, 0.92);
+}
+
+// ---------- Wave 5 + AAA 高工艺奇幻植被 / 枯木 / 驿道 / 飞鹰程序化雕塑几何辅助 ----------
+function makeGnarledTrunkGeo(rTop, rBot, height, radialSegs = 12, flareAmp = 0.36, branchStyle = 'pine') {
+  const parts = [];
+  const segs = Math.max(12, radialSegs);
+  const trunk = new THREE.CylinderGeometry(rTop, rBot, height, segs, 4);
+  scaleGeoUVs(trunk, 2.0, height * 1.45);
+  const pos = trunk.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const ny = (y + height * 0.5) / height;
+    const ny = clamp((y + height * 0.5) / height, 0, 1);
+    const ang = Math.atan2(z, x);
+    // 5 条显著放射状板根扶壁（buttress roots）+ 细密树皮纵棱
+    if (ny < 0.44) {
+      const rootK = Math.pow(1 - ny / 0.44, 1.85);
+      const ridge5 = Math.pow(0.5 + 0.5 * Math.cos(ang * 5 + 0.35 + ny * 0.85), 1.55);
+      const flute = 0.055 * Math.sin(ang * 7 - ny * 2.4);
+      const flare = 1 + rootK * flareAmp * (0.42 + 1.18 * ridge5) + flute * rootK;
+      x *= flare; z *= flare;
+    }
+    // 树冠分叉下方树皮微膨领环（bark-flare collar）
+    if (ny > 0.74) {
+      const collarK = Math.pow((ny - 0.74) / 0.26, 1.35);
+      const collar = 1 + collarK * (branchStyle === 'oak' ? 0.20 : 0.12) * (0.85 + 0.3 * Math.cos(ang * 3 + 0.4));
+      x *= collar; z *= collar;
+    }
+    // 有机 S 形树干微扭与自然微弯
+    const twist = ny * 0.42;
+    const ct = Math.cos(twist), st = Math.sin(twist);
+    const rx = x * ct - z * st;
+    const rz = x * st + z * ct;
+    const bendX = Math.sin(ny * Math.PI * 1.15) * height * 0.044;
+    const bendZ = -Math.sin(ny * Math.PI * 0.92 + 0.38) * height * 0.032;
+    pos.setXYZ(i, rx + bendX, y, rz + bendZ);
+  }
+  computeSmoothNormals(trunk, 0.88);
+  parts.push(trunk);
+
+  // 5 条真实雕塑隆起地表盘根（贴合坡地扎入土层，杜绝悬浮感）
+  const rootCount = 5;
+  const rootReach = rBot * (branchStyle === 'oak' ? 1.92 : 1.72);
+  for (let k = 0; k < rootCount; k++) {
+    const a = (k / rootCount) * TWO_PI + 0.35 + (k % 2 ? 0.09 : -0.07);
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const rLen = rootReach * (0.88 + 0.22 * Math.sin(k * 2.1));
+    const rootPts = [
+      [ca * rBot * 0.52, -height * 0.26, sa * rBot * 0.52],
+      [ca * rLen * 0.72, -height * 0.42, sa * rLen * 0.72],
+      [ca * rLen,        -height * 0.53, sa * rLen],
+    ];
+    parts.push(makeTaperedLimbGeo(rootPts, rBot * 0.42, rBot * 0.14, 5, 2.2, true));
+  }
+
+  // 上部合并雕塑分叉主枝：橡树展现清晰粗壮分叉主干枝架；古松展现下部沧桑枝节与树梢主干
+  const topY = height * 0.46;
+  if (branchStyle === 'oak') {
+    const boughs = [
+      { ang: 0.15,  len: 0.46, lift: 0.36, r0: rTop * 0.72, r1: rTop * 0.24, y0: topY - 0.14, fork: 0.55 },
+      { ang: 2.28,  len: 0.44, lift: 0.32, r0: rTop * 0.66, r1: rTop * 0.22, y0: topY - 0.16, fork: -0.52 },
+      { ang: 4.32,  len: 0.38, lift: 0.38, r0: rTop * 0.60, r1: rTop * 0.20, y0: topY - 0.11, fork: 0.48 },
+    ];
+    for (const b of boughs) {
+      const ca = Math.cos(b.ang), sa = Math.sin(b.ang);
+      const midX = ca * b.len * 0.52, midY = b.y0 + b.lift * 0.58, midZ = sa * b.len * 0.52;
+      const endX = ca * b.len, endY = b.y0 + b.lift, endZ = sa * b.len;
+      parts.push(makeTaperedLimbGeo([
+        [ca * rTop * 0.35, b.y0, sa * rTop * 0.35],
+        [midX, midY, midZ],
+        [endX, endY, endZ],
+      ], b.r0, b.r1, 5, 2.4, true));
+      // 橡树二级分叉侧枝（冠底清晰可见的苍劲枝丫）
+      const fa = b.ang + b.fork;
+      parts.push(makeTaperedLimbGeo([
+        [midX, midY - 0.01, midZ],
+        [midX + Math.cos(fa) * 0.30, midY + 0.24, midZ + Math.sin(fa) * 0.30],
+      ], b.r0 * 0.52, b.r1 * 0.65, 4, 2.6, true));
+    }
+  } else {
+    // 针叶古松：冠裙下方 3 根微垂短枯侧枝 + 树冠内主干延长梢
+    for (let k = 0; k < 3; k++) {
+      const a = k * (TWO_PI / 3) + 0.55;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const y0 = topY - 0.20 + (k % 2) * 0.09;
+      const bLen = 0.26 + (k % 2) * 0.06;
+      parts.push(makeTaperedLimbGeo([
+        [ca * rTop * 0.5, y0, sa * rTop * 0.5],
+        [ca * bLen, y0 + 0.02, sa * bLen],
+      ], rTop * 0.44, rTop * 0.15, 4, 2.6, true));
+    }
+    parts.push(makeTaperedLimbGeo([
+      [0.02, topY - 0.06, -0.01],
+      [0.0, topY + 0.34, 0.0],
+    ], rTop * 0.85, rTop * 0.30, 5, 2.0, true));
+  }
+
+  return mergeStaticGeos(parts);
+}
+
+function makeSculptedPineTierGeo(radius, height, radialSegs = 14) {
+  const segs = Math.max(12, radialSegs);
+  const fronds = Math.max(6, Math.round(segs / 2));
+  const parts = [];
+
+  // 1) 主悬垂扇贝形松枝针叶裙（14 段 7 瓣深切分支叶舌 + 纵向棱槽 + 自然垂梢 + 苍劲内凹冷杉轮廓）
+  const skirt = new THREE.ConeGeometry(radius, height, segs, 4, false);
+  scaleGeoUVs(skirt, 2.6, 1.5);
+  const pos = skirt.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const ny = clamp((y + height * 0.5) / height, 0, 1);
     const r = Math.hypot(x, z);
     if (r > 0.001) {
       const ang = Math.atan2(z, x);
-      const bough = 0.095 * Math.sin(ang * 3 + 0.4) + 0.075 * Math.cos(ang * 4 - 0.8);
-      if (ny < 0.16) {
-        // 底层松枝星芒外展并自然微垂，打破呆板几何圆锥感
-        const s = 1 + bough;
-        x *= s; z *= s;
-        y -= Math.max(0, bough) * height * 0.22;
-      } else if (ny < 0.72) {
-        // 中段微内收，勾勒高耸苍劲的绘本松针弧度
-        const s = 0.88 + bough * 0.55;
-        x *= s; z *= s;
+      const frond = Math.cos(ang * fronds);
+      const asym = 0.062 * Math.sin(ang * 3 + 0.55) + 0.038 * Math.cos(ang * 2 - 0.85);
+      // 利落高山冷杉内凹轮廓（消除中段圆鼓，强化枝瓣棱线贯穿全冠）
+      const profile = 0.88 + 0.25 * Math.pow(1 - ny, 1.85) - 0.14 * Math.sin(ny * Math.PI);
+      const fluteK = Math.pow(1 - ny, 0.82);
+      const tipDroopK = Math.pow(1 - ny, 1.35);
+      const s = profile * (1.0 + fluteK * (0.24 * frond + asym));
+      x *= s; z *= s;
+      // 悬垂枝梢自然微垂，枝谷间隙轻收上提，勾勒清朗层次剪影
+      y -= tipDroopK * Math.max(0, frond) * height * 0.24;
+      y += tipDroopK * Math.max(0, -frond) * height * 0.065;
+      if (ny > 0.65) {
+        const tipK = (ny - 0.65) / 0.35;
+        x += tipK * radius * 0.045;
       }
       pos.setXYZ(i, x, y, z);
     }
   }
-  geo.computeVertexNormals();
-  return geo;
+  computeSmoothNormals(skirt, 0.62);
+  parts.push(skirt);
+
+  // 2) 错相合并内嵌上翘副针叶层（旋转半个枝瓣角，在主枝间隙挺拔探出新梢）
+  const inner = new THREE.ConeGeometry(radius * 0.85, height * 0.68, segs, 2, true);
+  scaleGeoUVs(inner, 2.2, 1.2);
+  const ipos = inner.attributes.position;
+  const halfPhase = Math.PI / fronds;
+  for (let i = 0; i < ipos.count; i++) {
+    let x = ipos.getX(i), y = ipos.getY(i), z = ipos.getZ(i);
+    const ny = clamp((y + height * 0.34) / (height * 0.68), 0, 1);
+    const r = Math.hypot(x, z);
+    if (r > 0.001) {
+      const ang = Math.atan2(z, x);
+      const frond2 = Math.cos((ang + halfPhase) * fronds);
+      const fluteK = Math.pow(1 - ny, 0.90);
+      const s = (0.94 + 0.14 * Math.pow(1 - ny, 1.6)) * (1.0 + fluteK * (0.22 * frond2 + 0.045 * Math.sin(ang * 3 - 0.6)));
+      x *= s; z *= s;
+      // 副针叶枝梢微向上扬，营造茂密饱满的多重针叶立体感
+      y += Math.pow(1 - ny, 1.3) * Math.max(0, frond2) * height * 0.095;
+      ipos.setXYZ(i, x, y + height * 0.16, z);
+    } else {
+      ipos.setXYZ(i, x, y + height * 0.16, z);
+    }
+  }
+  computeSmoothNormals(inner, 0.66);
+  parts.push(inner);
+
+  return mergeStaticGeos(parts);
 }
 
-function makeSculptedCanopyLobeGeo(radius) {
-  const geo = new THREE.DodecahedronGeometry(radius, 1);
+function _makeSculptedLeafPuff(radius, phase) {
+  const geo = new THREE.SphereGeometry(radius, 7, 5);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
     const len = Math.hypot(x, y, z) || 1;
     const nx = x / len, ny = y / len, nz = z / len;
-    const lump = 1 + 0.115 * Math.sin(nx * 4.4 + nz * 3.2) + 0.085 * Math.cos(ny * 5.0 - nx * 2.8);
+    const r1 = Math.sin(nx * 5.0 + nz * 3.6 + phase) * Math.cos(ny * 4.2 - nz * 2.8);
+    const r2 = Math.cos(nx * 3.2 - ny * 5.4 + phase * 1.6) * 0.55;
+    // 上半冠面雕出利落受光叶脊，下半阴面柔和压平托荫
+    const ridge = ny > 0.0 ? (0.145 * r1 + 0.085 * r2) : (0.065 * r1);
+    const lump = 1.0 + ridge;
     x *= lump; y *= lump; z *= lump;
-    if (ny < -0.22) y *= 0.80; // 冠底微压平，强化树冠垂荫层次
+    if (ny < -0.14) {
+      const fk = clamp((-ny - 0.14) / 0.86, 0, 1);
+      y *= (1.0 - 0.30 * fk);
+      x *= (1.0 + 0.07 * fk);
+      z *= (1.0 + 0.07 * fk);
+    } else if (ny > 0.34) {
+      y *= 1.06;
+    }
     pos.setXYZ(i, x, y, z);
   }
-  geo.computeVertexNormals();
-  return geo;
+  computeSmoothNormals(geo, 0.90);
+  return applyTriplanarUVs(geo, 1.32 / Math.max(0.24, radius));
+}
+
+function makeSculptedCanopyLobeGeo(radius) {
+  // 复合 3–4 簇叠合阔叶树冠云团（扁平阴底 + 受光清朗叶脊 + 无缝三平面叶簇 UV）
+  const puffs = radius >= 0.48
+    ? [
+        { r: radius * 0.76, ox: 0.0,            oy: radius * 0.06,  oz: 0.0,            ph: 0.25 },
+        { r: radius * 0.62, ox: radius * 0.37,  oy: -radius * 0.05, oz: radius * 0.22,  ph: 1.85 },
+        { r: radius * 0.60, ox: -radius * 0.36, oy: -radius * 0.06, oz: radius * 0.19,  ph: 3.55 },
+        { r: radius * 0.56, ox: -radius * 0.05, oy: radius * 0.22,  oz: -radius * 0.31, ph: 5.15 },
+      ]
+    : [
+        { r: radius * 0.78, ox: 0.0,            oy: radius * 0.08,  oz: 0.0,            ph: 0.45 },
+        { r: radius * 0.62, ox: radius * 0.35,  oy: -radius * 0.05, oz: radius * 0.20,  ph: 2.15 },
+        { r: radius * 0.58, ox: -radius * 0.33, oy: -radius * 0.04, oz: -radius * 0.22, ph: 4.10 },
+      ];
+  const parts = puffs.map(p => {
+    const g = _makeSculptedLeafPuff(p.r, p.ph);
+    g.translate(p.ox, p.oy, p.oz);
+    return g;
+  });
+  return mergeStaticGeos(parts);
 }
 
 function makeCharredDeadwoodGeo(rTop, rBot, height) {
-  const geo = new THREE.CylinderGeometry(rTop, rBot, height, 6, 4);
-  const pos = geo.attributes.position;
+  const parts = [];
+  // 10 棱螺旋扭曲焦枯树干（5 条爪状板根 + 纵裂炭槽 + 雷劈分叉残梢）
+  const trunk = new THREE.CylinderGeometry(rTop, rBot, height, 10, 7);
+  scaleGeoUVs(trunk, 1.8, height * 1.35);
+  const pos = trunk.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const ny = (y + height * 0.5) / height;
+    const ny = clamp((y + height * 0.5) / height, 0, 1);
     const ang = Math.atan2(z, x);
-    if (ny < 0.34) {
-      const f = 1 + Math.pow(1 - ny / 0.34, 1.7) * 0.42 * (0.6 + 0.55 * Math.cos(ang * 3 + 0.9));
+    if (ny < 0.38) {
+      const rootK = Math.pow(1 - ny / 0.38, 1.75);
+      const ridge5 = Math.pow(0.5 + 0.5 * Math.cos(ang * 5 + 0.8 + ny * 1.8), 1.5);
+      const f = 1 + rootK * 0.46 * (0.45 + 1.15 * ridge5);
       x *= f; z *= f;
     }
+    const split = 1.0 + 0.085 * Math.sin(ang * 4 - ny * 4.2);
+    x *= split; z *= split;
     // 扭曲焦枯 S 形躯干
-    x += Math.sin(ny * Math.PI * 1.45) * 0.14;
-    z += Math.cos(ny * Math.PI * 1.15 - 0.5) * 0.09 - 0.05;
+    x += Math.sin(ny * Math.PI * 1.55) * 0.16;
+    z += Math.cos(ny * Math.PI * 1.25 - 0.5) * 0.11 - 0.05;
     pos.setXYZ(i, x, y, z);
   }
-  geo.computeVertexNormals();
-  return geo;
+  computeSmoothNormals(trunk, 0.72);
+  parts.push(trunk);
+
+  // 4 条爪状焦黑盘根紧抓火山焦土
+  for (let k = 0; k < 4; k++) {
+    const a = k * (TWO_PI / 4) + 0.55;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const reach = rBot * (1.85 + 0.25 * (k % 2));
+    parts.push(makeTaperedLimbGeo([
+      [ca * rBot * 0.55, -height * 0.28, sa * rBot * 0.55],
+      [ca * reach * 0.68, -height * 0.40, sa * reach * 0.68],
+      [ca * reach, -height * 0.54, sa * reach],
+    ], rBot * 0.38, rBot * 0.10, 6, 2.2, true));
+  }
+
+  // 2 根顶部雷劈弯折焦黑冠杈
+  const topX = Math.sin(Math.PI * 1.55) * 0.16;
+  const topZ = Math.cos(Math.PI * 1.25 - 0.5) * 0.11 - 0.05;
+  parts.push(makeTaperedLimbGeo([
+    [topX * 0.6, height * 0.32, topZ * 0.6],
+    [topX + 0.14, height * 0.48, topZ + 0.12],
+    [topX + 0.26, height * 0.62, topZ + 0.06],
+  ], rTop * 1.15, rTop * 0.25, 6, 2.5, true));
+  parts.push(makeTaperedLimbGeo([
+    [topX * 0.5, height * 0.26, topZ * 0.5],
+    [topX - 0.15, height * 0.40, topZ - 0.11],
+    [topX - 0.24, height * 0.52, topZ - 0.18],
+  ], rTop * 1.05, rTop * 0.22, 6, 2.5, true));
+
+  return mergeStaticGeos(parts);
+}
+
+function makeCrookedBranchGeo(length = 0.84, rBase = 0.072, rTip = 0.014, bendSign = 1) {
+  // 多节弯折分叉焦枯残枝（主折枝 + 2 根撕裂尖刺小杈，彻底告别直圆柱棍）
+  const s = bendSign >= 0 ? 1 : -1;
+  const h = length;
+  const mainPts = [
+    [0.0,         -h * 0.44, 0.0],
+    [0.065 * s,   -h * 0.16, 0.035],
+    [-0.035 * s,   h * 0.12, -0.045 * s],
+    [0.085 * s,    h * 0.36, 0.055],
+    [0.025 * s,    h * 0.56, 0.015 * s],
+  ];
+  const parts = [makeTaperedLimbGeo(mainPts, rBase, rTip, 7, 2.6, true)];
+  // 分叉子枝 1（中下节斜挑）
+  parts.push(makeTaperedLimbGeo([
+    [0.052 * s, -h * 0.12, 0.03],
+    [0.19 * s,   h * 0.06, 0.12 * s],
+    [0.29 * s,   h * 0.20, 0.06 * s],
+  ], rBase * 0.56, rTip * 0.82, 6, 2.8, true));
+  // 分叉子枝 2（中上节反向勾爪）
+  parts.push(makeTaperedLimbGeo([
+    [-0.025 * s, h * 0.14, -0.038 * s],
+    [-0.16 * s,  h * 0.28, -0.14],
+    [-0.22 * s,  h * 0.42, -0.10],
+  ], rBase * 0.46, rTip * 0.78, 5, 2.8, true));
+  return mergeStaticGeos(parts);
+}
+
+function makeDeadwoodEmberFissureGeo() {
+  // 沿焦枯树干扭曲纵裂的炽热炭火裂脉（紧贴树干 S 弯，多段折裂余烬）
+  const parts = [];
+  parts.push(makeTaperedLimbGeo([
+    [0.04, -0.24, 0.06],
+    [0.09, -0.08, 0.05],
+    [0.07,  0.08, 0.02],
+    [0.01,  0.22, 0.01],
+  ], 0.036, 0.014, 5, 2.0, true));
+  parts.push(makeTaperedLimbGeo([
+    [0.08, -0.06, 0.04],
+    [0.12,  0.04, 0.09],
+    [0.11,  0.14, 0.07],
+  ], 0.022, 0.009, 5, 2.0, true));
+  return mergeStaticGeos(parts);
 }
 
 function makeCobblestoneGeo() {
@@ -331,94 +769,221 @@ function makeHawkBodyGeo() {
   return geo;
 }
 
-// ---------- Wave 6 雕塑分层峻峰 / 雪冠 / 碎石坡几何辅助 ----------
-function makeStratifiedCragGeo(radius, height, radialSegs = 7, heightSegs = 4, ridgeAmp = 0.24) {
-  const geo = new THREE.ConeGeometry(radius, height, radialSegs, heightSegs, false);
-  const pos = geo.attributes.position;
+// ---------- Wave 6 + AAA 雕塑分层峻峰 / 冰川指状雪冠 / 倒角碎石岩 / 六棱玄武岩柱几何辅助 ----------
+function makeBasaltColumnGeo(rTop, rBot, height, tiltCut = 0.22) {
+  const col = new THREE.CylinderGeometry(rTop, rBot, height, 6, 4);
+  const pos = col.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
     const ny = clamp((y + height * 0.5) / height, 0, 1);
     const r = Math.hypot(x, z);
     if (r > 0.001) {
-      const ang = Math.atan2(z, x);
-      // 岩层阶梯断崖 + 尖锐山脊棱线（打破光滑圆锥感）
-      const strata = 1 + 0.075 * Math.sin(ny * Math.PI * 5.0);
-      const ridge = 1 + (ridgeAmp * Math.cos(ang * 3 + 0.5) + 0.13 * Math.sin(ang * 5 - 0.85)) * (1 - ny * 0.32);
-      const s = strata * ridge;
-      x *= s; z *= s;
+      const step = 1.0 + 0.058 * Math.sin(ny * Math.PI * 5.0) + 0.025 * Math.sin(ny * Math.PI * 10.0);
+      const foot = ny < 0.22 ? (1.0 + 0.12 * Math.pow(1 - ny / 0.22, 1.6)) : 1.0;
+      x *= step * foot; z *= step * foot;
     }
-    // 峰顶轻微斜倾，雕琢不对称险峻断崖轮廓
-    x += ny * radius * 0.16;
-    z -= ny * radius * 0.10;
+    // 柱顶自然斜向解理断口（真实六棱玄武岩柱节理特征）
+    if (ny > 0.80) {
+      const topK = (ny - 0.80) / 0.20;
+      y += (x * tiltCut + z * tiltCut * 0.55) * topK;
+    }
     pos.setXYZ(i, x, y, z);
   }
-  geo.computeVertexNormals();
-  return geo;
+  computeSmoothNormals(col, 0.26);
+  return applyTriplanarUVs(col, 0.95);
 }
 
-function makeSnowCapGeo(radius, height, radialSegs = 7) {
-  const geo = new THREE.ConeGeometry(radius, height, radialSegs, 3, false);
-  const pos = geo.attributes.position;
+function makeLavaSeamVeinGeo(height = 0.58) {
+  const parts = [];
+  parts.push(makeTaperedLimbGeo([
+    [-0.03, -height * 0.45, 0.02],
+    [0.04,  -height * 0.12, 0.04],
+    [-0.02,  height * 0.18, 0.03],
+    [0.02,   height * 0.48, 0.0],
+  ], 0.044, 0.014, 5, 2.0, true));
+  parts.push(makeTaperedLimbGeo([
+    [0.03, -height * 0.14, 0.03],
+    [0.09,  height * 0.06, -0.02],
+    [0.07,  height * 0.24, -0.05],
+  ], 0.026, 0.010, 5, 2.0, true));
+  return mergeStaticGeos(parts);
+}
+
+function makeObsidianClusterGeo() {
+  const parts = [];
+  const main = makeBasaltColumnGeo(0.055, 0.21, 0.96, 0.85);
+  main.rotateZ(0.08);
+  main.translate(0, 0.04, 0);
+  parts.push(main);
+  const s1 = makeBasaltColumnGeo(0.045, 0.14, 0.66, -0.75);
+  s1.rotateZ(-0.34); s1.rotateX(0.16);
+  s1.translate(-0.18, -0.10, 0.10);
+  parts.push(s1);
+  const s2 = makeBasaltColumnGeo(0.040, 0.13, 0.54, 0.70);
+  s2.rotateZ(0.32); s2.rotateX(-0.22);
+  s2.translate(0.17, -0.16, -0.09);
+  parts.push(s2);
+  return mergeStaticGeos(parts);
+}
+
+function makeStratifiedCragGeo(radius, height, radialSegs = 14, heightSegs = 7, ridgeAmp = 0.26, volcanic = false) {
+  const segs = Math.max(12, radialSegs);
+  const hSegs = Math.max(6, heightSegs);
+  const parts = [];
+
+  // 1) 主峰多棱峻崖（14×7 阶梯岩层台坎 + 三条锐利刃脊 + 深切竖向冰蚀沟槽 couloir）
+  const peak = new THREE.ConeGeometry(radius, height, segs, hSegs, false);
+  const pos = peak.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
     const ny = clamp((y + height * 0.5) / height, 0, 1);
     const r = Math.hypot(x, z);
     if (r > 0.001) {
       const ang = Math.atan2(z, x);
-      const finger = 0.16 * Math.cos(ang * 3 + 0.5) + 0.10 * Math.sin(ang * 5 - 0.85);
-      const s = 1 + finger * (1 - ny * 0.35);
+      const r3 = Math.cos(ang * 3 + 0.5);
+      const r5 = Math.sin(ang * 5 - 0.85);
+      // 深切垂直蚀沟（couloir gullies）与阶梯状沉积/变质断崖台坎
+      const gully = -(volcanic ? 0.17 : 0.14) * Math.pow(Math.max(0, -r3), 1.75) * (1 - ny * 0.28);
+      const strataWave = Math.sin(ny * Math.PI * 6.0) + 0.38 * Math.sin(ny * Math.PI * 12.0);
+      const strata = 1.0 + (volcanic ? 0.095 : 0.085) * strataWave * (1 - ny * 0.34);
+      const ridge = 1.0 + (ridgeAmp * r3 + 0.13 * r5) * (1 - ny * 0.24) + gully;
+      const baseApron = ny < 0.22 ? (1.0 + 0.16 * Math.pow(1 - ny / 0.22, 1.8)) : 1.0;
+      const s = strata * ridge * baseApron;
       x *= s; z *= s;
-      // 底部雪线沿山谷锯齿状自然垂落
-      if (ny < 0.25) y -= Math.max(0, finger) * height * 0.30;
+      // 倾斜岩层台面微抬，强化真实山地地层错动感
+      y += 0.036 * height * r3 * (1 - ny);
     }
+    // 峰顶不对称险峻斜切（与 makeSnowCapGeo 精确同相咬合）
     x += ny * radius * 0.16;
     z -= ny * radius * 0.10;
     pos.setXYZ(i, x, y, z);
   }
-  geo.computeVertexNormals();
-  return geo;
+  computeSmoothNormals(peak, volcanic ? 0.24 : 0.40);
+  parts.push(applyTriplanarUVs(peak, 0.68));
+
+  // 2) 2–3 座环绕主峰的山肩岩壁扶壁（buttress shoulders / 火山六棱玄武岩柱）
+  const buttressCount = segs >= 14 ? 3 : 2;
+  const buttressSpecs = [
+    { offAng: 0.18,  dist: 0.46, rK: 0.44, hK: 0.54, yShift: -0.24, tilt: 0.14 },
+    { offAng: -0.22, dist: 0.48, rK: 0.38, hK: 0.46, yShift: -0.28, tilt: 0.16 },
+    { offAng: 0.12,  dist: 0.43, rK: 0.34, hK: 0.40, yShift: -0.31, tilt: 0.12 },
+  ];
+  for (let k = 0; k < buttressCount; k++) {
+    const sp = buttressSpecs[k];
+    const az = (k * TWO_PI - 0.5) / 3 + sp.offAng;
+    const bx = Math.cos(az) * radius * sp.dist;
+    const bz = Math.sin(az) * radius * sp.dist;
+    if (volcanic) {
+      const bCol = makeBasaltColumnGeo(radius * sp.rK * 0.36, radius * sp.rK * 0.88, height * sp.hK, 0.55);
+      bCol.rotateZ(-Math.cos(az) * sp.tilt);
+      bCol.rotateX(Math.sin(az) * sp.tilt);
+      bCol.translate(bx, height * sp.yShift, bz);
+      parts.push(bCol);
+    } else {
+      const bGeo = new THREE.ConeGeometry(radius * sp.rK, height * sp.hK, 6, 3, true);
+      const bPos = bGeo.attributes.position;
+      for (let i = 0; i < bPos.count; i++) {
+        let x = bPos.getX(i), y = bPos.getY(i), z = bPos.getZ(i);
+        const ny = clamp((y + height * sp.hK * 0.5) / (height * sp.hK), 0, 1);
+        const r = Math.hypot(x, z);
+        if (r > 0.001) {
+          const a = Math.atan2(z, x);
+          const s = (1 + 0.075 * Math.sin(ny * Math.PI * 5.0)) * (1 + 0.18 * Math.cos(a * 3 + k * 1.4));
+          x *= s; z *= s;
+        }
+        bPos.setXYZ(i, x, y, z);
+      }
+      bGeo.rotateZ(-Math.cos(az) * sp.tilt);
+      bGeo.rotateX(Math.sin(az) * sp.tilt);
+      bGeo.translate(bx, height * sp.yShift, bz);
+      computeSmoothNormals(bGeo, 0.36);
+      parts.push(applyTriplanarUVs(bGeo, 0.72));
+    }
+  }
+
+  return mergeStaticGeos(parts);
+}
+
+function makeSnowCapGeo(radius, height, radialSegs = 14) {
+  const segs = Math.max(12, radialSegs);
+  const geo = new THREE.ConeGeometry(radius, height, segs, 4, true);
+  const pos = geo.attributes.position;
+  const rScale = radius / 0.55;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const ny = clamp((y + height * 0.5) / height, 0, 1);
+    const r = Math.hypot(x, z);
+    if (r > 0.001) {
+      const ang = Math.atan2(z, x);
+      const r3 = Math.cos(ang * 3 + 0.5);
+      const r5 = Math.sin(ang * 5 - 0.85);
+      // 严格同步主峰刃脊相位与冰蚀沟槽，外浮 10% 彻底杜绝岩峰透穿与深度闪烁
+      const gully = -0.10 * Math.pow(Math.max(0, -r3), 1.75) * (1 - ny * 0.30);
+      const finger = 0.25 * r3 + 0.13 * r5;
+      const drift = 0.042 * Math.sin(ny * Math.PI * 4.0);
+      const s = 1.11 + (finger * (1 - ny * 0.24) + gully) * 0.92 + drift;
+      x *= s; z *= s;
+      // 下缘雪线沿山脊与沟槽自然垂落出冰川指状雪舌
+      if (ny < 0.46) {
+        const edgeK = Math.pow(1 - ny / 0.46, 1.32);
+        const ridgeTongue = Math.max(0, r3 * 0.60 + Math.cos(ang * 5 - 0.85) * 0.40);
+        const couloirTongue = Math.pow(Math.max(0, -r3), 1.40) * 0.65;
+        y -= edgeK * (ridgeTongue * 0.25 + couloirTongue * 0.32) * height;
+      }
+    }
+    // 严格沿主峰上半段（ny_peak = 0.56..1.00）轴线斜切对齐，零岩棱穿模
+    x += (0.092 + ny * 0.078) * rScale;
+    z -= (0.056 + ny * 0.048) * rScale;
+    y += ny * 0.06 * height;
+    pos.setXYZ(i, x, y, z);
+  }
+  computeSmoothNormals(geo, 0.82);
+  return applyTriplanarUVs(geo, 1.15);
 }
 
 function makeTalusBoulderGeo(radius) {
-  const geo = new THREE.DodecahedronGeometry(radius, 0);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const ang = Math.atan2(z, x);
-    const shear = 1 + 0.16 * Math.sin(ang * 2.0 + 0.7) + 0.10 * Math.cos(y * 6.0);
-    x *= shear;
-    z *= (2.0 - shear) * 0.52 + 0.48;
-    if (y < -radius * 0.25) y *= 0.65; // 底部微压平，稳重贴合山麓碎石坡
-    pos.setXYZ(i, x, y, z);
+  // 细分多面解理倒角花岗/玄武巨岩（取代 12 面正十二面体，附带贴地宽基与小型伴生碎砾）
+  const sculptRock = (r, seed) => {
+    const geo = new THREE.IcosahedronGeometry(r, 1);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const len = Math.hypot(x, y, z) || 1;
+      const nx = x / len, ny = y / len, nz = z / len;
+      // 多向地质解理平面切削，雕刻锋利而温润的倒角岩面
+      const f1 = Math.max(0, nx * 0.82 + ny * 0.52 + nz * 0.24 - 0.54);
+      const f2 = Math.max(0, -nx * 0.72 + ny * 0.44 - nz * 0.53 - 0.50);
+      const f3 = Math.max(0, nx * 0.26 + ny * 0.62 - nz * 0.74 - 0.52);
+      const f4 = Math.max(0, -nx * 0.35 + ny * 0.30 + nz * 0.89 - 0.56);
+      const cleave = 1.0 - (f1 * 0.42 + f2 * 0.38 + f3 * 0.36 + f4 * 0.34);
+      const ang = Math.atan2(z, x);
+      const strata = 1.0 + 0.075 * Math.sin(ny * 7.5 + nx * 2.2 + seed) + 0.088 * Math.cos(ang * 2.0 + 0.6 + seed);
+      x *= cleave * strata * 1.12;
+      y *= cleave * (0.94 + 0.06 * Math.cos(ang * 3.0 + seed));
+      z *= cleave * (1.06 - 0.075 * Math.sin(ang * 2.0 + 0.6 + seed));
+      // 底部宽稳压平，杜绝碎石滚球悬浮感
+      if (y < -r * 0.24) {
+        y = -r * 0.24 + (y + r * 0.24) * 0.36;
+      }
+      pos.setXYZ(i, x, y, z);
+    }
+    computeSmoothNormals(geo, 0.40);
+    return applyTriplanarUVs(geo, 1.15 / Math.max(0.20, r));
+  };
+
+  const parts = [sculptRock(radius, 0.0)];
+  if (radius >= 0.35) {
+    const scree = new THREE.IcosahedronGeometry(radius * 0.42, 0);
+    scree.scale(1.18, 0.68, 0.96);
+    scree.rotateY(0.85);
+    scree.translate(radius * 0.66, -radius * 0.16, radius * 0.26);
+    computeSmoothNormals(scree, 0.35);
+    parts.push(applyTriplanarUVs(scree, 1.25 / Math.max(0.20, radius)));
   }
-  geo.computeVertexNormals();
-  return geo;
+  return mergeStaticGeos(parts);
 }
 
 // ---------- Wave 8 海岸木制码头组合几何辅助（零临时显存残留） ----------
-function mergeStaticGeos(parts) {
-  const nonIdx = parts.map(g => {
-    const out = g.index ? g.toNonIndexed() : g;
-    if (!out.attributes.normal) out.computeVertexNormals();
-    if (out !== g) g.dispose();
-    return out;
-  });
-  let totalVerts = 0;
-  for (const g of nonIdx) totalVerts += g.attributes.position.count;
-  const posArr = new Float32Array(totalVerts * 3);
-  const normArr = new Float32Array(totalVerts * 3);
-  let off = 0;
-  for (const g of nonIdx) {
-    posArr.set(g.attributes.position.array, off);
-    normArr.set(g.attributes.normal.array, off);
-    off += g.attributes.position.array.length;
-    g.dispose();
-  }
-  const merged = new THREE.BufferGeometry();
-  merged.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
-  merged.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
-  return merged;
-}
 
 function makePierDeckGeo() {
   // 主栈道木板台面 + 两侧纵梁 + 岸边微倾登桥斜坡（local +Z 伸向海面）
@@ -1083,44 +1648,79 @@ function makeRuinedArchMossGeo() {
 }
 
 function makeVolcanicSpireRockGeo() {
-  // 龙域焦土锯齿玄武岩尖塔群（高耸斜倾主黑曜尖峰 + 两枚外展副尖刺 + 熔岩碎基）
+  // 龙域焦土雕塑六棱玄武岩柱状黑曜尖塔群（7 根阶梯斜切六棱柱簇 + 宽阔节理基台）
   const parts = [];
-  const main = new THREE.ConeGeometry(0.28, 1.68, 5, 2);
-  main.rotateZ(0.14);
-  main.rotateX(-0.08);
-  main.translate(0, 0.78, 0);
+  const main = makeBasaltColumnGeo(0.11, 0.27, 1.72, 0.68);
+  main.rotateZ(0.13);
+  main.rotateX(-0.07);
+  main.translate(0.0, 0.80, 0.0);
   parts.push(main);
-  const s1 = new THREE.ConeGeometry(0.19, 1.14, 5, 1);
-  s1.rotateZ(-0.32);
-  s1.rotateX(0.16);
-  s1.translate(-0.32, 0.48, 0.18);
+
+  const s1 = makeBasaltColumnGeo(0.09, 0.20, 1.24, -0.62);
+  s1.rotateZ(-0.26);
+  s1.rotateX(0.14);
+  s1.translate(-0.28, 0.54, 0.16);
   parts.push(s1);
-  const s2 = new THREE.ConeGeometry(0.17, 0.96, 5, 1);
-  s2.rotateZ(0.36);
-  s2.rotateX(-0.22);
-  s2.translate(0.30, 0.40, -0.16);
+
+  const s2 = makeBasaltColumnGeo(0.085, 0.185, 1.04, 0.58);
+  s2.rotateZ(0.28);
+  s2.rotateX(-0.18);
+  s2.translate(0.28, 0.44, -0.14);
   parts.push(s2);
-  const base = new THREE.CylinderGeometry(0.36, 0.48, 0.24, 6);
-  base.translate(0, 0.06, 0);
+
+  const midFront = makeBasaltColumnGeo(0.13, 0.165, 0.72, 0.34);
+  midFront.rotateY(0.52);
+  midFront.rotateX(0.10);
+  midFront.translate(0.12, 0.30, 0.25);
+  parts.push(midFront);
+
+  const midBack = makeBasaltColumnGeo(0.12, 0.16, 0.66, -0.32);
+  midBack.rotateY(1.05);
+  midBack.rotateX(-0.12);
+  midBack.translate(-0.18, 0.28, -0.24);
+  parts.push(midBack);
+
+  const lowOut = makeBasaltColumnGeo(0.11, 0.15, 0.44, 0.28);
+  lowOut.rotateY(0.25);
+  lowOut.translate(0.36, 0.16, 0.18);
+  parts.push(lowOut);
+
+  const base = makeBasaltColumnGeo(0.42, 0.54, 0.26, 0.10);
+  base.translate(0.0, 0.07, 0.0);
   parts.push(base);
   return mergeStaticGeos(parts);
 }
 
 function makeVolcanicSpireFissureGeo() {
-  // 嵌于玄武岩尖塔侧腹与基座的炽热熔岩裂脉（脉动余烬发光）
+  // 嵌于六棱玄武岩柱缝间的炽热熔岩裂脉（4 条环绕立面蜿蜒熔缝 + 基座熔岩裂隙，360°视角均见灼热余烬脉）
   const parts = [];
-  const v1 = new THREE.CylinderGeometry(0.022, 0.062, 1.12, 5);
-  v1.rotateZ(0.14);
-  v1.translate(0.06, 0.56, 0.12);
-  parts.push(v1);
-  const v2 = new THREE.CylinderGeometry(0.018, 0.048, 0.72, 5);
-  v2.rotateZ(-0.30);
-  v2.translate(-0.24, 0.34, 0.22);
-  parts.push(v2);
-  const crystal = new THREE.OctahedronGeometry(0.095, 0);
-  crystal.scale(1.1, 1.6, 0.85);
-  crystal.translate(0.16, 0.22, 0.18);
-  parts.push(crystal);
+  parts.push(makeTaperedLimbGeo([
+    [0.06, 0.10, 0.23],
+    [0.12, 0.46, 0.20],
+    [0.07, 0.86, 0.16],
+    [0.13, 1.24, 0.10],
+  ], 0.056, 0.016, 5, 2.0, true));
+  parts.push(makeTaperedLimbGeo([
+    [-0.18, 0.10, 0.24],
+    [-0.26, 0.40, 0.26],
+    [-0.31, 0.70, 0.25],
+    [-0.34, 0.90, 0.22],
+  ], 0.048, 0.014, 5, 2.0, true));
+  parts.push(makeTaperedLimbGeo([
+    [0.22, 0.10, -0.04],
+    [0.28, 0.36, -0.10],
+    [0.32, 0.66, -0.14],
+  ], 0.044, 0.014, 5, 2.0, true));
+  parts.push(makeTaperedLimbGeo([
+    [-0.10, 0.10, -0.24],
+    [-0.15, 0.44, -0.22],
+    [-0.08, 0.76, -0.18],
+  ], 0.042, 0.014, 5, 2.0, true));
+  parts.push(makeTaperedLimbGeo([
+    [-0.14, 0.18, 0.34],
+    [0.12,  0.24, 0.36],
+    [0.32,  0.19, 0.24],
+  ], 0.038, 0.018, 5, 2.0, true));
   return mergeStaticGeos(parts);
 }
 
@@ -6259,19 +6859,36 @@ export class WorldMap {
       return { x: px, y: gy, z: pz };
     };
 
-    // 1) 四层错角雕塑针叶古松（深松影底 #174024 -> 郁翠中层 #225c30 -> 暖阳松顶 #357a40 + 盘根锥干 #52351e）
+    // 1) 四层错角雕塑针叶古松（12棱5板根树皮干 + 14段悬垂扇贝松枝裙 + 内嵌上翘针叶层 + PBR树皮/松针凹凸贴图）
     if (pineSpots.length) {
       const nP = pineSpots.length;
-      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x52351e, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.35 });
-      const pineMat1 = applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.35 }), 0.018, 0.0);
-      const pineMat2 = applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.35 }), 0.030, 0.45);
-      const pineMat3 = applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.35 }), 0.044, 0.90);
-      const pineMat4 = applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.35 }), 0.058, 1.35);
-      const trunk  = new THREE.InstancedMesh(makeGnarledTrunkGeo(0.072, 0.178, 0.84, 7, 0.30), trunkMat, nP);
-      const crown1 = new THREE.InstancedMesh(makeSculptedPineTierGeo(0.75, 0.78, 7), pineMat1, nP);
-      const crown2 = new THREE.InstancedMesh(makeSculptedPineTierGeo(0.60, 0.74, 7), pineMat2, nP);
-      const crown3 = new THREE.InstancedMesh(makeSculptedPineTierGeo(0.45, 0.68, 7), pineMat3, nP);
-      const crown4 = new THREE.InstancedMesh(makeSculptedPineTierGeo(0.29, 0.64, 6), pineMat4, nP);
+      const pineBark = makeEnvBarkTextures('pine');
+      const pineFoliage = makeEnvFoliageTextures('pine');
+      const trunkMat = new THREE.MeshStandardMaterial({
+        color: 0xc29e80, map: pineBark.map, bumpMap: pineBark.bumpMap, bumpScale: 0.045,
+        roughness: 0.88, metalness: 0.02, envMapIntensity: 0.35,
+      });
+      const pineMat1 = applyFoliageWindSway(new THREE.MeshStandardMaterial({
+        color: 0xffffff, map: pineFoliage.map, bumpMap: pineFoliage.bumpMap, bumpScale: 0.035,
+        roughness: 0.86, metalness: 0.02, envMapIntensity: 0.35,
+      }), 0.018, 0.0);
+      const pineMat2 = applyFoliageWindSway(new THREE.MeshStandardMaterial({
+        color: 0xffffff, map: pineFoliage.map, bumpMap: pineFoliage.bumpMap, bumpScale: 0.035,
+        roughness: 0.86, metalness: 0.02, envMapIntensity: 0.35,
+      }), 0.030, 0.45);
+      const pineMat3 = applyFoliageWindSway(new THREE.MeshStandardMaterial({
+        color: 0xffffff, map: pineFoliage.map, bumpMap: pineFoliage.bumpMap, bumpScale: 0.035,
+        roughness: 0.85, metalness: 0.02, envMapIntensity: 0.35,
+      }), 0.044, 0.90);
+      const pineMat4 = applyFoliageWindSway(new THREE.MeshStandardMaterial({
+        color: 0xffffff, map: pineFoliage.map, bumpMap: pineFoliage.bumpMap, bumpScale: 0.035,
+        roughness: 0.84, metalness: 0.02, envMapIntensity: 0.35,
+      }), 0.058, 1.35);
+      const trunk  = new THREE.InstancedMesh(makeGnarledTrunkGeo(0.072, 0.178, 0.84, 12, 0.36, 'pine'), trunkMat, nP);
+      const crown1 = new THREE.InstancedMesh(makeSculptedPineTierGeo(0.75, 0.78, 14), pineMat1, nP);
+      const crown2 = new THREE.InstancedMesh(makeSculptedPineTierGeo(0.60, 0.74, 14), pineMat2, nP);
+      const crown3 = new THREE.InstancedMesh(makeSculptedPineTierGeo(0.45, 0.68, 14), pineMat3, nP);
+      const crown4 = new THREE.InstancedMesh(makeSculptedPineTierGeo(0.29, 0.64, 12), pineMat4, nP);
       trunk.castShadow = crown1.castShadow = crown2.castShadow = crown3.castShadow = crown4.castShadow = true;
       const lc1 = new THREE.Color(), lc2 = new THREE.Color(), lc3 = new THREE.Color(), lc4 = new THREE.Color();
       const tileOf = new Int32Array(nP * 2);
@@ -6313,19 +6930,18 @@ export class WorldMap {
         dummy.updateMatrix();
         crown4.setMatrixAt(idx, dummy.matrix);
 
-        // 垂直明暗渐变：郁翠松底 #225832 -> 翠林过渡 #266337 -> 浓郁翡翠中层 #2d703d -> 暖阳松冠 #3c8647
-        // 双王高地剧本中为青松覆以清冽蓝杉霜色与高坡顶层轻霜，凸显北方高地辨识度
+        // 垂直明暗渐变（适配高明度松针 PBR 贴图，严防夜色暗压并保留双王高地寒松霜冠）
         const hJit = (isHighland ? 0.048 : 0.0) + rand(-0.016, 0.016);
         const sJit = (isHighland ? -0.10 : 0.0) + rand(-0.04, 0.04);
         const lJit = (isHighland ? 0.018 : 0.0) + rand(-0.020, 0.024);
-        crown1.setColorAt(idx, lc1.setHex(0x225832).offsetHSL(hJit, sJit, lJit));
-        crown2.setColorAt(idx, lc2.setHex(0x266337).offsetHSL(hJit, sJit, lJit));
-        crown3.setColorAt(idx, lc3.setHex(0x2d703d).offsetHSL(hJit - 0.004, sJit, lJit + 0.008));
+        crown1.setColorAt(idx, lc1.setHex(0x2d7042).offsetHSL(hJit, sJit, lJit));
+        crown2.setColorAt(idx, lc2.setHex(0x347f4a).offsetHSL(hJit, sJit, lJit));
+        crown3.setColorAt(idx, lc3.setHex(0x3e9053).offsetHSL(hJit - 0.004, sJit, lJit + 0.008));
         if (isHighland && (oy > 0.42 || idx % 3 === 0)) {
           // 霜雪轻覆的北方高地寒松冠顶
-          crown4.setColorAt(idx, lc4.setHex(0xbcd4e4).offsetHSL(0, rand(-0.04, 0.04), rand(-0.03, 0.03)));
+          crown4.setColorAt(idx, lc4.setHex(0xcce2f0).offsetHSL(0, rand(-0.04, 0.04), rand(-0.03, 0.03)));
         } else {
-          crown4.setColorAt(idx, lc4.setHex(0x3c8647).offsetHSL(hJit - 0.012, sJit + 0.02, lJit + 0.012));
+          crown4.setColorAt(idx, lc4.setHex(0x4fa65e).offsetHSL(hJit - 0.012, sJit + 0.02, lJit + 0.012));
         }
         tileOf[idx * 2] = x; tileOf[idx * 2 + 1] = y;
       });
@@ -6352,28 +6968,45 @@ export class WorldMap {
       });
     }
 
-    // 2) 四簇不对称雕塑阔叶橡树（微倾深橡木盘根主干 + 荫影底簇 + 双不对称侧叶簇 + 暖阳顶冠 #2e6e31/#478c3d/#62a346）
+    // 2) 四簇不对称复合多团雕塑阔叶橡树（12棱5板根+冠下清晰分叉橡木主枝 + 4×4复合叶云团 + PBR树皮/中性叶簇凹凸贴图）
     if (oakSpots.length) {
       const nO = oakSpots.length;
+      const oakBark = makeEnvBarkTextures('oak');
+      const oakFoliage = makeEnvFoliageTextures('neutral');
       const oTrunk = new THREE.InstancedMesh(
-        makeGnarledTrunkGeo(0.105, 0.215, 0.88, 7, 0.34),
-        new THREE.MeshStandardMaterial({ color: 0x462f1b, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.35 }), nO
+        makeGnarledTrunkGeo(0.105, 0.215, 0.88, 12, 0.42, 'oak'),
+        new THREE.MeshStandardMaterial({
+          color: 0xb29274, map: oakBark.map, bumpMap: oakBark.bumpMap, bumpScale: 0.045,
+          roughness: 0.89, metalness: 0.02, envMapIntensity: 0.35,
+        }), nO
       );
       const oLobeShadow = new THREE.InstancedMesh(
         makeSculptedCanopyLobeGeo(0.54),
-        applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.34 }), 0.020, 0.20), nO
+        applyFoliageWindSway(new THREE.MeshStandardMaterial({
+          color: 0xffffff, map: oakFoliage.map, bumpMap: oakFoliage.bumpMap, bumpScale: 0.035,
+          roughness: 0.86, metalness: 0.02, envMapIntensity: 0.34,
+        }), 0.020, 0.20), nO
       );
       const oLobeMain = new THREE.InstancedMesh(
         makeSculptedCanopyLobeGeo(0.45),
-        applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.02, envMapIntensity: 0.35 }), 0.032, 0.65), nO
+        applyFoliageWindSway(new THREE.MeshStandardMaterial({
+          color: 0xffffff, map: oakFoliage.map, bumpMap: oakFoliage.bumpMap, bumpScale: 0.035,
+          roughness: 0.85, metalness: 0.02, envMapIntensity: 0.35,
+        }), 0.032, 0.65), nO
       );
       const oLobeSide = new THREE.InstancedMesh(
         makeSculptedCanopyLobeGeo(0.39),
-        applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.02, envMapIntensity: 0.35 }), 0.038, 1.15), nO
+        applyFoliageWindSway(new THREE.MeshStandardMaterial({
+          color: 0xffffff, map: oakFoliage.map, bumpMap: oakFoliage.bumpMap, bumpScale: 0.035,
+          roughness: 0.85, metalness: 0.02, envMapIntensity: 0.35,
+        }), 0.038, 1.15), nO
       );
       const oLobeSun = new THREE.InstancedMesh(
         makeSculptedCanopyLobeGeo(0.36),
-        applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.84, metalness: 0.02, envMapIntensity: 0.36 }), 0.052, 1.60), nO
+        applyFoliageWindSway(new THREE.MeshStandardMaterial({
+          color: 0xffffff, map: oakFoliage.map, bumpMap: oakFoliage.bumpMap, bumpScale: 0.035,
+          roughness: 0.83, metalness: 0.02, envMapIntensity: 0.36,
+        }), 0.052, 1.60), nO
       );
       oTrunk.castShadow = oLobeShadow.castShadow = oLobeMain.castShadow = oLobeSide.castShadow = oLobeSun.castShadow = true;
       const oc1 = new THREE.Color(), oc2 = new THREE.Color(), oc3 = new THREE.Color(), oc4 = new THREE.Color();
@@ -6432,15 +7065,15 @@ export class WorldMap {
         const lJit = rand(-0.022, 0.022);
         if (isSkirmish && idx % 3 === 0) {
           // 极速遭遇战点缀金秋暖琥珀阔叶冠，赋予明快盛会锦标赛氛围
-          oLobeShadow.setColorAt(idx, oc1.setHex(0x6e5523).offsetHSL(rand(-0.015, 0.015), sJit, lJit));
-          oLobeMain.setColorAt(idx,   oc2.setHex(0x9a732a).offsetHSL(rand(-0.015, 0.015), sJit, lJit + 0.01));
-          oLobeSide.setColorAt(idx,   oc3.setHex(0xbc8e32).offsetHSL(rand(-0.015, 0.015), sJit, lJit));
-          oLobeSun.setColorAt(idx,    oc4.setHex(0xd8b146).offsetHSL(rand(-0.015, 0.015), sJit, lJit + 0.015));
+          oLobeShadow.setColorAt(idx, oc1.setHex(0x80662b).offsetHSL(rand(-0.015, 0.015), sJit, lJit));
+          oLobeMain.setColorAt(idx,   oc2.setHex(0xb08634).offsetHSL(rand(-0.015, 0.015), sJit, lJit + 0.01));
+          oLobeSide.setColorAt(idx,   oc3.setHex(0xd2a13c).offsetHSL(rand(-0.015, 0.015), sJit, lJit));
+          oLobeSun.setColorAt(idx,    oc4.setHex(0xe8c256).offsetHSL(rand(-0.015, 0.015), sJit, lJit + 0.015));
         } else {
-          oLobeShadow.setColorAt(idx, oc1.setHex(0x2a662e).offsetHSL(hJit, sJit, lJit));
-          oLobeMain.setColorAt(idx,   oc2.setHex(0x2e6e31).offsetHSL(hJit, sJit, lJit + 0.008));
-          oLobeSide.setColorAt(idx,   oc3.setHex(0x478c3d).offsetHSL(hJit - 0.006, sJit, lJit));
-          oLobeSun.setColorAt(idx,    oc4.setHex(0x62a346).offsetHSL(hJit - 0.014, sJit + 0.02, lJit + 0.012));
+          oLobeShadow.setColorAt(idx, oc1.setHex(0x337838).offsetHSL(hJit, sJit, lJit));
+          oLobeMain.setColorAt(idx,   oc2.setHex(0x39843e).offsetHSL(hJit, sJit, lJit + 0.008));
+          oLobeSide.setColorAt(idx,   oc3.setHex(0x55a04a).offsetHSL(hJit - 0.006, sJit, lJit));
+          oLobeSun.setColorAt(idx,    oc4.setHex(0x72b855).offsetHSL(hJit - 0.014, sJit + 0.02, lJit + 0.012));
         }
         tileOf[idx * 2] = x; tileOf[idx * 2 + 1] = y;
       });
@@ -6467,18 +7100,24 @@ export class WorldMap {
       });
     }
 
-    // 2b) 火山/焦土/黑龙巢穴专属植被：焦枯扭曲枯木（无绿叶，带暗红余烬树洞，全注册进 _veg 迷雾联动）
+    // 2b) 火山/焦土/黑龙巢穴专属植被：10棱扭曲焦枯枯木 + 弯折多杈焦枝 + 灼热树干余烬裂隙（全注册进 _veg 迷雾联动）
     if (deadwoodSpots.length) {
       const nD = deadwoodSpots.length;
-      const charredMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90, metalness: 0.04, envMapIntensity: 0.36 });
-      const branchMat  = applyFoliageWindSway(new THREE.MeshStandardMaterial({ color: 0x5a4940, roughness: 0.89, metalness: 0.04, envMapIntensity: 0.36 }), 0.016, 1.15);
+      const charredBark = makeEnvBarkTextures('charred');
+      const charredMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff, map: charredBark.map, bumpMap: charredBark.bumpMap, bumpScale: 0.048,
+        roughness: 0.89, metalness: 0.04, envMapIntensity: 0.36,
+      });
+      const branchMat  = applyFoliageWindSway(new THREE.MeshStandardMaterial({
+        color: 0x948278, map: charredBark.map, bumpMap: charredBark.bumpMap, bumpScale: 0.045,
+        roughness: 0.88, metalness: 0.04, envMapIntensity: 0.36,
+      }), 0.016, 1.15);
       const cinderMat  = new THREE.MeshStandardMaterial({ color: 0xff7b24, emissive: 0xff3b08, emissiveIntensity: 0.95, roughness: 0.38, metalness: 0.05 });
       this._volcanicEmberMats.push(cinderMat);
       const dwTrunk   = new THREE.InstancedMesh(makeCharredDeadwoodGeo(0.055, 0.195, 1.38), charredMat, nD);
-      const dwBranch1 = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.018, 0.072, 0.78, 5), branchMat, nD);
-      const dwBranch2 = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.016, 0.064, 0.66, 5), branchMat, nD);
-      // 细长内嵌树皮炽热裂隙（紧贴焦木躯干轮廓内凹微露余烬，杜绝外凸三角尖刺）
-      const dwEmber   = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.022, 0.038, 0.34, 5), cinderMat, nD);
+      const dwBranch1 = new THREE.InstancedMesh(makeCrookedBranchGeo(0.82, 0.068, 0.014, 1), branchMat, nD);
+      const dwBranch2 = new THREE.InstancedMesh(makeCrookedBranchGeo(0.70, 0.060, 0.012, -1), branchMat, nD);
+      const dwEmber   = new THREE.InstancedMesh(makeDeadwoodEmberFissureGeo(), cinderMat, nD);
       dwTrunk.castShadow = dwBranch1.castShadow = dwBranch2.castShadow = true;
       const dc = new THREE.Color();
       const dTileOf = new Int32Array(nD * 2);
@@ -6497,26 +7136,26 @@ export class WorldMap {
         dummy.position.set(ox, oy + 0.64 * sc, oz);
         dummy.updateMatrix();
         dwTrunk.setMatrixAt(idx, dummy.matrix);
-        dwTrunk.setColorAt(idx, dc.setHex(0x5e4d43).offsetHSL(0, 0, rand(-0.025, 0.04)));
+        dwTrunk.setColorAt(idx, dc.setHex(0x9a887e).offsetHSL(0, 0, rand(-0.025, 0.04)));
 
-        // 枯枝 1（斜向苍穹撕裂状）
+        // 弯折焦枝 1（斜向苍穹撕裂状）
         dummy.rotation.set(leanX + 0.58, rotY + 0.6, leanZ - 0.42);
         dummy.position.set(ox + Math.cos(rotY) * 0.24 * sc, oy + 1.06 * sc, oz + Math.sin(rotY) * 0.24 * sc);
         dummy.scale.setScalar(sc);
         dummy.updateMatrix();
         dwBranch1.setMatrixAt(idx, dummy.matrix);
 
-        // 枯枝 2（反侧扭曲残枝）
+        // 弯折焦枝 2（反侧扭曲残枝）
         dummy.rotation.set(leanX - 0.52, rotY + 2.8, leanZ + 0.48);
         dummy.position.set(ox - Math.cos(rotY + 0.5) * 0.20 * sc, oy + 0.90 * sc, oz - Math.sin(rotY + 0.5) * 0.20 * sc);
         dummy.scale.setScalar(sc * 0.92);
         dummy.updateMatrix();
         dwBranch2.setMatrixAt(idx, dummy.matrix);
 
-        // 紧贴树干内凹的细长暗燃裂纹（与枯木倾角对齐，自然融入炭木纹理）
+        // 紧贴树干内凹的折裂暗燃余烬缝（与枯木 S 弯贴合）
         dummy.rotation.set(leanX, rotY, leanZ);
         dummy.position.set(ox + Math.cos(rotY) * 0.026 * sc, oy + 0.46 * sc, oz + Math.sin(rotY) * 0.026 * sc);
-        dummy.scale.set(sc * 0.82, sc * 0.95, sc * 1.12);
+        dummy.scale.set(sc * 0.92, sc * 1.02, sc * 1.05);
         dummy.updateMatrix();
         dwEmber.setMatrixAt(idx, dummy.matrix);
 
@@ -6535,17 +7174,21 @@ export class WorldMap {
       });
     }
 
-    // 2c) 火山/焦土/龙巢炽热熔岩脉玄武岩簇（六棱黑曜玄武岩柱 + 灼热熔岩晶脉，全注册进 _veg 迷雾联动）
+    // 2c) 火山/焦土/龙巢雕塑六棱玄武岩柱簇 + 蜿蜒熔岩裂缝（PBR玄武岩贴图，全注册进 _veg 迷雾联动）
+    const basaltCliff = makeEnvCliffTextures('basalt');
+    const graniteCliff = makeEnvCliffTextures('granite');
     if (basaltSpots.length) {
       const nBa = basaltSpots.length;
-      const basaltMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.76, metalness: 0.16, envMapIntensity: 0.38 });
+      const basaltMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff, map: basaltCliff.map, bumpMap: basaltCliff.bumpMap, bumpScale: 0.055,
+        roughness: 0.78, metalness: 0.14, envMapIntensity: 0.38,
+      });
       const veinMat   = new THREE.MeshStandardMaterial({ color: 0xff8a2b, emissive: 0xff3d0a, emissiveIntensity: 1.15, roughness: 0.32, metalness: 0.06 });
       this._volcanicEmberMats.push(veinMat);
-      const bCore   = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.21, 0.86, 6), basaltMat, nBa);
-      const bSpire1 = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.08, 0.15, 0.64, 6), basaltMat, nBa);
-      const bSpire2 = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.14, 0.52, 6), basaltMat, nBa);
-      // 细窄有机熔岩裂隙（嵌于玄武岩柱缝间，替代宽钝八面体）
-      const bVein   = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.024, 0.048, 0.54, 5), veinMat, nBa);
+      const bCore   = new THREE.InstancedMesh(makeBasaltColumnGeo(0.11, 0.21, 0.88, 0.52), basaltMat, nBa);
+      const bSpire1 = new THREE.InstancedMesh(makeBasaltColumnGeo(0.08, 0.155, 0.66, -0.45), basaltMat, nBa);
+      const bSpire2 = new THREE.InstancedMesh(makeBasaltColumnGeo(0.075, 0.145, 0.54, 0.40), basaltMat, nBa);
+      const bVein   = new THREE.InstancedMesh(makeLavaSeamVeinGeo(0.56), veinMat, nBa);
       bCore.castShadow = bSpire1.castShadow = true;
       const bc = new THREE.Color();
       const bTileOf = new Int32Array(nBa * 2);
@@ -6563,26 +7206,26 @@ export class WorldMap {
         dummy.scale.set(sc, sc * rand(0.9, 1.25), sc);
         dummy.updateMatrix();
         bCore.setMatrixAt(idx, dummy.matrix);
-        bCore.setColorAt(idx, bc.setHex(0x4e4555).offsetHSL(0, 0, rand(-0.02, 0.04)));
+        bCore.setColorAt(idx, bc.setHex(0x807288).offsetHSL(0, 0, rand(-0.02, 0.04)));
 
         dummy.rotation.set(0.28, ang + 1.1, -0.22);
         dummy.position.set(ox + Math.cos(ang) * 0.22 * sc, oy + 0.26 * sc, oz + Math.sin(ang) * 0.22 * sc);
         dummy.scale.setScalar(sc);
         dummy.updateMatrix();
         bSpire1.setMatrixAt(idx, dummy.matrix);
-        bSpire1.setColorAt(idx, bc.setHex(0x594e5f).offsetHSL(0, 0, rand(-0.02, 0.03)));
+        bSpire1.setColorAt(idx, bc.setHex(0x8c7e94).offsetHSL(0, 0, rand(-0.02, 0.03)));
 
         dummy.rotation.set(-0.26, ang + 3.4, 0.25);
         dummy.position.set(ox - Math.cos(ang + 0.4) * 0.20 * sc, oy + 0.22 * sc, oz - Math.sin(ang + 0.4) * 0.20 * sc);
         dummy.scale.setScalar(sc * 0.92);
         dummy.updateMatrix();
         bSpire2.setMatrixAt(idx, dummy.matrix);
-        bSpire2.setColorAt(idx, bc.setHex(0x473e4d).offsetHSL(0, 0, rand(-0.02, 0.03)));
+        bSpire2.setColorAt(idx, bc.setHex(0x75687d).offsetHSL(0, 0, rand(-0.02, 0.03)));
 
-        // 嵌入玄武岩柱间的细长有机熔岩裂隙
+        // 嵌入六棱玄武岩柱缝间的折裂熔岩脉
         dummy.rotation.set(rand(-0.18, 0.18), ang + 0.55, rand(-0.18, 0.18));
         dummy.position.set(ox + Math.cos(ang + 0.55) * 0.048 * sc, oy + 0.30 * sc, oz + Math.sin(ang + 0.55) * 0.048 * sc);
-        dummy.scale.set(sc * 0.55, sc * 1.05, sc * 1.18);
+        dummy.scale.set(sc * 0.85, sc * 1.05, sc * 1.05);
         dummy.updateMatrix();
         bVein.setMatrixAt(idx, dummy.matrix);
 
@@ -6603,7 +7246,7 @@ export class WorldMap {
       });
     }
 
-    // 3) Wave 6 雕塑分层峻峰山脉群（高山花岗板岩双峰+雪冠+碎石坡 / 焦土与黑龙周边熔岩黑曜岩尖峰，100% 注册进 _veg）
+    // 3) Wave 6 + AAA 14×7 雕塑分层峻峰山脉群（高山花岗板岩双峰+山肩扶壁+指状冰川雪冠+倒角碎石巨岩 / 焦土与黑龙六棱玄武岩火山尖峰）
     if (rockTiles.length) {
       const alpineMountains = [];
       const volcanicMountains = [];
@@ -6613,37 +7256,53 @@ export class WorldMap {
         else alpineMountains.push([x, y]);
       }
 
-      // 3a) 高山花岗/板岩分层双峰 + 皑雪帽 + 山麓碎石坡（envMapIntensity <= 0.36）
+      // 3a) 高山花岗/板岩 14×7 多脊双峰 + 冰川指状皑雪帽 + 倒角多面碎石坡（PBR花岗岩/积雪凹凸贴图）
       if (alpineMountains.length) {
         const nA = alpineMountains.length;
+        const snowTex = makeEnvSnowTextures();
         const mMainPeak = new THREE.InstancedMesh(
-          makeStratifiedCragGeo(1.06, 2.45, 7, 4, 0.24),
-          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90, metalness: 0.04, envMapIntensity: 0.34 }), nA
+          makeStratifiedCragGeo(1.06, 2.45, 14, 7, 0.26, false),
+          new THREE.MeshStandardMaterial({
+            color: 0xffffff, map: graniteCliff.map, bumpMap: graniteCliff.bumpMap, bumpScale: 0.055,
+            roughness: 0.89, metalness: 0.04, envMapIntensity: 0.34,
+          }), nA
         );
         const mSideCrag = new THREE.InstancedMesh(
-          makeStratifiedCragGeo(0.76, 1.68, 6, 3, 0.26),
-          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.91, metalness: 0.04, envMapIntensity: 0.32 }), nA
+          makeStratifiedCragGeo(0.76, 1.68, 12, 6, 0.26, false),
+          new THREE.MeshStandardMaterial({
+            color: 0xffffff, map: graniteCliff.map, bumpMap: graniteCliff.bumpMap, bumpScale: 0.055,
+            roughness: 0.90, metalness: 0.04, envMapIntensity: 0.32,
+          }), nA
         );
         const alpineSnowCapMat = new THREE.MeshStandardMaterial({
-          color: isHighland ? 0xe5eef8 : 0xdce6f0,
+          color: isHighland ? 0xf2f7fc : 0xebf2f8,
+          map: snowTex.map,
+          bumpMap: snowTex.bumpMap,
+          bumpScale: 0.032,
           emissive: 0x000000,
           emissiveIntensity: 0,
-          roughness: 0.78,
+          roughness: 0.76,
           metalness: 0.02,
           envMapIntensity: 0.34,
         });
         this._alpineSnowCapMat = alpineSnowCapMat;
         const mSnowCap = new THREE.InstancedMesh(
-          makeSnowCapGeo(0.55, 1.04, 7),
+          makeSnowCapGeo(0.55, 1.04, 14),
           alpineSnowCapMat, nA
         );
         const mTalus1 = new THREE.InstancedMesh(
           makeTalusBoulderGeo(0.42),
-          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90, metalness: 0.03, envMapIntensity: 0.32 }), nA
+          new THREE.MeshStandardMaterial({
+            color: 0xffffff, map: graniteCliff.map, bumpMap: graniteCliff.bumpMap, bumpScale: 0.055,
+            roughness: 0.89, metalness: 0.03, envMapIntensity: 0.32,
+          }), nA
         );
         const mTalus2 = new THREE.InstancedMesh(
           makeTalusBoulderGeo(0.30),
-          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.91, metalness: 0.03, envMapIntensity: 0.32 }), nA
+          new THREE.MeshStandardMaterial({
+            color: 0xffffff, map: graniteCliff.map, bumpMap: graniteCliff.bumpMap, bumpScale: 0.055,
+            roughness: 0.90, metalness: 0.03, envMapIntensity: 0.32,
+          }), nA
         );
         mMainPeak.castShadow = mSideCrag.castShadow = mTalus1.castShadow = true;
         const mc1 = new THREE.Color(), mc2 = new THREE.Color(), tc1 = new THREE.Color();
@@ -6656,13 +7315,15 @@ export class WorldMap {
           const ox = w.x + rand(-0.20, 0.20), oz = w.z + rand(-0.20, 0.20);
           const ry = rand(0, Math.PI * 2);
 
-          // 主峰（花岗岩灰 #6c737c 与冷板岩 #555c66 层次混色）
-          dummy.rotation.set(rand(-0.04, 0.04), ry, rand(-0.04, 0.04));
-          dummy.scale.set(sc, sy, sc * rand(0.92, 1.08));
+          // 主峰（适配高明度花岗岩 PBR 贴图，呈现清朗层次灰与冷板岩调）
+          const peakRx = rand(-0.04, 0.04), peakRz = rand(-0.04, 0.04);
+          const peakSz = sc * rand(0.92, 1.08);
+          dummy.rotation.set(peakRx, ry, peakRz);
+          dummy.scale.set(sc, sy, peakSz);
           dummy.position.set(ox, w.y + 0.56 * sy, oz);
           dummy.updateMatrix();
           mMainPeak.setMatrixAt(idx, dummy.matrix);
-          mMainPeak.setColorAt(idx, mc1.setHex(idx % 2 === 0 ? 0x6c737c : 0x5d656f).offsetHSL(0, 0, rand(-0.03, 0.04)));
+          mMainPeak.setColorAt(idx, mc1.setHex(idx % 2 === 0 ? 0x8e96a0 : 0x7d8692).offsetHSL(0, 0, rand(-0.03, 0.04)));
 
           // 侧翼副峰（错位紧贴主峰形成群峰剪影）
           const sideAng = ry + 1.85 + rand(-0.4, 0.4);
@@ -6675,13 +7336,13 @@ export class WorldMap {
           dummy.position.set(sx, w.y + 0.34 * sSy, sz);
           dummy.updateMatrix();
           mSideCrag.setMatrixAt(idx, dummy.matrix);
-          mSideCrag.setColorAt(idx, mc2.setHex(0x555c66).offsetHSL(0, 0, rand(-0.03, 0.035)));
+          mSideCrag.setColorAt(idx, mc2.setHex(0x747d89).offsetHSL(0, 0, rand(-0.03, 0.035)));
 
-          // 高峰向阳皑雪冠（匹配主峰偏心与高度）
+          // 高峰向阳指状冰川皑雪冠（与主峰共享精准倾角与比例，零岩棱透穿）
           if (sy > 0.88) {
-            dummy.rotation.set(0, ry, 0);
-            dummy.position.set(ox + Math.cos(ry) * 0.02 * sc, w.y + 1.24 * sy, oz - Math.sin(ry) * 0.02 * sc);
-            dummy.scale.set(sc * 0.98, sy * 0.96, sc * 0.98);
+            dummy.rotation.set(peakRx, ry, peakRz);
+            dummy.position.set(ox, w.y + 1.24 * sy, oz);
+            dummy.scale.set(sc * 1.0, sy * 1.0, peakSz);
             dummy.updateMatrix();
             mSnowCap.setMatrixAt(idx, dummy.matrix);
             this._snowPeakPositions.push({ tx: x, ty: y, wx: ox + Math.cos(ry) * 0.02 * sc, wy: w.y + 1.72 * sy, wz: oz - Math.sin(ry) * 0.02 * sc });
@@ -6699,7 +7360,7 @@ export class WorldMap {
           dummy.rotation.set(rand(-0.3, 0.3), rand(0, Math.PI * 2), rand(-0.3, 0.3));
           dummy.updateMatrix();
           mTalus1.setMatrixAt(idx, dummy.matrix);
-          mTalus1.setColorAt(idx, tc1.setHex(0x636a74).offsetHSL(0, 0, rand(-0.03, 0.04)));
+          mTalus1.setColorAt(idx, tc1.setHex(0x848d98).offsetHSL(0, 0, rand(-0.03, 0.04)));
 
           const tAng2 = ry + 5.2 + rand(-0.5, 0.5);
           const g2 = groundAt(x, y, ox + Math.cos(tAng2) * 0.66, oz + Math.sin(tAng2) * 0.66);
@@ -6708,7 +7369,7 @@ export class WorldMap {
           dummy.rotation.set(rand(-0.4, 0.4), rand(0, Math.PI * 2), rand(-0.4, 0.4));
           dummy.updateMatrix();
           mTalus2.setMatrixAt(idx, dummy.matrix);
-          mTalus2.setColorAt(idx, tc1.setHex(0x555c66).offsetHSL(0, 0, rand(-0.025, 0.04)));
+          mTalus2.setColorAt(idx, tc1.setHex(0x757e8a).offsetHSL(0, 0, rand(-0.025, 0.04)));
 
           aTileOf[idx * 2] = x; aTileOf[idx * 2 + 1] = y;
         });
@@ -6729,31 +7390,42 @@ export class WorldMap {
         });
       }
 
-      // 3b) 焦土剧本与黑龙巢穴周边：灼热熔岩裂脉黑曜岩尖峰 + 火山碎石坡（envMapIntensity <= 0.38）
+      // 3b) 焦土剧本与黑龙巢穴周边：14×7 六棱玄武岩柱扶壁黑曜岩尖峰 + 灼热熔岩裂脉 + 火山倒角碎石坡
       if (volcanicMountains.length) {
         const nV = volcanicMountains.length;
         const vMainSpire = new THREE.InstancedMesh(
-          makeStratifiedCragGeo(0.98, 2.55, 6, 4, 0.30),
-          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.14, envMapIntensity: 0.38 }), nV
+          makeStratifiedCragGeo(0.98, 2.55, 14, 7, 0.30, true),
+          new THREE.MeshStandardMaterial({
+            color: 0xffffff, map: basaltCliff.map, bumpMap: basaltCliff.bumpMap, bumpScale: 0.055,
+            roughness: 0.78, metalness: 0.14, envMapIntensity: 0.38,
+          }), nV
         );
         const vSideSpire = new THREE.InstancedMesh(
-          makeStratifiedCragGeo(0.70, 1.76, 6, 3, 0.28),
-          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.80, metalness: 0.12, envMapIntensity: 0.36 }), nV
+          makeStratifiedCragGeo(0.70, 1.76, 12, 6, 0.28, true),
+          new THREE.MeshStandardMaterial({
+            color: 0xffffff, map: basaltCliff.map, bumpMap: basaltCliff.bumpMap, bumpScale: 0.055,
+            roughness: 0.80, metalness: 0.12, envMapIntensity: 0.36,
+          }), nV
         );
         const vMagmaMat = new THREE.MeshStandardMaterial({
           color: 0xff822e, emissive: 0xff3b08, emissiveIntensity: 1.18,
           roughness: 0.32, metalness: 0.06, envMapIntensity: 0.35,
         });
         this._volcanicEmberMats.push(vMagmaMat);
-        // 纤细有机火山岩浆裂脉（紧贴黑曜岩坡面蜿蜒微露）
-        const vMagmaVein = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.024, 0.090, 1.78, 5), vMagmaMat, nV);
+        const vMagmaVein = new THREE.InstancedMesh(makeLavaSeamVeinGeo(1.78), vMagmaMat, nV);
         const vTalus1 = new THREE.InstancedMesh(
           makeTalusBoulderGeo(0.42),
-          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.08, envMapIntensity: 0.34 }), nV
+          new THREE.MeshStandardMaterial({
+            color: 0xffffff, map: basaltCliff.map, bumpMap: basaltCliff.bumpMap, bumpScale: 0.055,
+            roughness: 0.86, metalness: 0.08, envMapIntensity: 0.34,
+          }), nV
         );
         const vTalus2 = new THREE.InstancedMesh(
           makeTalusBoulderGeo(0.30),
-          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.06, envMapIntensity: 0.34 }), nV
+          new THREE.MeshStandardMaterial({
+            color: 0xffffff, map: basaltCliff.map, bumpMap: basaltCliff.bumpMap, bumpScale: 0.055,
+            roughness: 0.88, metalness: 0.06, envMapIntensity: 0.34,
+          }), nV
         );
         vMainSpire.castShadow = vSideSpire.castShadow = vTalus1.castShadow = true;
         const vc = new THREE.Color();
@@ -6770,7 +7442,7 @@ export class WorldMap {
           dummy.position.set(ox, w.y + 0.58 * sy, oz);
           dummy.updateMatrix();
           vMainSpire.setMatrixAt(idx, dummy.matrix);
-          vMainSpire.setColorAt(idx, vc.setHex(idx % 2 === 0 ? 0x453a48 : 0x3b313e).offsetHSL(0, 0, rand(-0.015, 0.035)));
+          vMainSpire.setColorAt(idx, vc.setHex(idx % 2 === 0 ? 0x76687a : 0x6a5d6e).offsetHSL(0, 0, rand(-0.015, 0.035)));
 
           const sideAng = ry + 2.0 + rand(-0.4, 0.4);
           const sSc = sc * rand(0.72, 0.95);
@@ -6780,7 +7452,7 @@ export class WorldMap {
           dummy.position.set(ox + Math.cos(sideAng) * 0.54 * sc, w.y + 0.36 * sSy, oz + Math.sin(sideAng) * 0.54 * sc);
           dummy.updateMatrix();
           vSideSpire.setMatrixAt(idx, dummy.matrix);
-          vSideSpire.setColorAt(idx, vc.setHex(0x3a303c).offsetHSL(0, 0, rand(-0.015, 0.035)));
+          vSideSpire.setColorAt(idx, vc.setHex(0x665a6a).offsetHSL(0, 0, rand(-0.015, 0.035)));
 
           // 纤细有机熔岩裂纹带（严格沿山脚至峰脊方向向量贴合黑曜岩锥面，绝不悬空外翘）
           const mAng = ry + 0.8;
@@ -6792,7 +7464,7 @@ export class WorldMap {
           const tyM = w.y + 1.54 * sy;
           _TMP_VEC.set(txM - bxM, tyM - byM, tzM - bzM).normalize();
           dummy.quaternion.setFromUnitVectors(_UP_AXIS, _TMP_VEC);
-          dummy.scale.set(sc * 0.45, sy * 0.84, sc * 0.45);
+          dummy.scale.set(sc * 0.72, sy * 0.84, sc * 0.72);
           dummy.position.set((bxM + txM) * 0.5, (byM + tyM) * 0.5, (bzM + tzM) * 0.5);
           dummy.updateMatrix();
           vMagmaVein.setMatrixAt(idx, dummy.matrix);
@@ -6803,7 +7475,7 @@ export class WorldMap {
           dummy.rotation.set(rand(-0.3, 0.3), rand(0, Math.PI * 2), rand(-0.3, 0.3));
           dummy.updateMatrix();
           vTalus1.setMatrixAt(idx, dummy.matrix);
-          vTalus1.setColorAt(idx, vc.setHex(0x3a2f34).offsetHSL(0, 0, rand(-0.02, 0.03)));
+          vTalus1.setColorAt(idx, vc.setHex(0x6c5e66).offsetHSL(0, 0, rand(-0.02, 0.03)));
 
           const g2 = groundAt(x, y, ox + Math.cos(ry + 5.1) * 0.65, oz + Math.sin(ry + 5.1) * 0.65);
           dummy.position.set(g2.x, g2.y + 0.09, g2.z);
@@ -6811,7 +7483,7 @@ export class WorldMap {
           dummy.rotation.set(rand(-0.4, 0.4), rand(0, Math.PI * 2), rand(-0.4, 0.4));
           dummy.updateMatrix();
           vTalus2.setMatrixAt(idx, dummy.matrix);
-          vTalus2.setColorAt(idx, vc.setHex(0x3e333a).offsetHSL(0, 0, rand(-0.015, 0.03)));
+          vTalus2.setColorAt(idx, vc.setHex(0x72646c).offsetHSL(0, 0, rand(-0.015, 0.03)));
 
           vTileOf[idx * 2] = x; vTileOf[idx * 2 + 1] = y;
         });
@@ -6833,7 +7505,7 @@ export class WorldMap {
       }
     }
 
-    // 4) 海岸风化礁石群（沿临海陆地边缘自然点缀，已纳入战争迷雾联动）
+    // 4) 海岸风化礁石群（细分倒角花岗岩礁石 + PBR岩壁凹凸贴图，已纳入战争迷雾联动）
     const shoreRocks = [];
     for (let x = 2; x < MW - 2; x++) for (let y = 2; y < MH - 2; y++) {
       if (this.type[x][y] !== 'grass') continue;
@@ -6844,7 +7516,13 @@ export class WorldMap {
     }
     if (shoreRocks.length) {
       const nS = shoreRocks.length;
-      const sRock = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.32, 0), new THREE.MeshLambertMaterial({ color: 0x7b7a72 }), nS);
+      const sRock = new THREE.InstancedMesh(
+        makeTalusBoulderGeo(0.32),
+        new THREE.MeshStandardMaterial({
+          color: 0xa2a49c, map: graniteCliff.map, bumpMap: graniteCliff.bumpMap, bumpScale: 0.052,
+          roughness: 0.88, metalness: 0.03, envMapIntensity: 0.34,
+        }), nS
+      );
       const sTileOf = new Int32Array(nS * 2);
       shoreRocks.forEach(([x, y], idx) => {
         const w = this.tileWorld(x, y);
@@ -6960,8 +7638,11 @@ export class WorldMap {
       if (obsSpots.length) {
         const nOb = obsSpots.length;
         const obsMesh = new THREE.InstancedMesh(
-          new THREE.ConeGeometry(0.24, 0.92, 5),
-          new THREE.MeshStandardMaterial({ color: 0x231d2b, roughness: 0.36, metalness: 0.34, envMapIntensity: 0.60 }), nOb
+          makeObsidianClusterGeo(),
+          new THREE.MeshStandardMaterial({
+            color: 0x625672, map: basaltCliff.map, bumpMap: basaltCliff.bumpMap, bumpScale: 0.048,
+            roughness: 0.42, metalness: 0.30, envMapIntensity: 0.56,
+          }), nOb
         );
         obsMesh.castShadow = true;
         const obTileOf = new Int32Array(nOb * 2);
@@ -7024,9 +7705,13 @@ export class WorldMap {
     }
     if (boulderSpots.length) {
       const nB = boulderSpots.length;
+      const roadBoulderTex = makeEnvCliffTextures(isAshen ? 'basalt' : 'mossy');
       const bMesh = new THREE.InstancedMesh(
-        new THREE.DodecahedronGeometry(0.21, 0),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.30 }), nB
+        makeTalusBoulderGeo(0.21),
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff, map: roadBoulderTex.map, bumpMap: roadBoulderTex.bumpMap, bumpScale: 0.050,
+          roughness: 0.89, metalness: 0.02, envMapIntensity: 0.30,
+        }), nB
       );
       const bc = new THREE.Color();
       const bTileOf = new Int32Array(nB * 2);
@@ -7038,7 +7723,7 @@ export class WorldMap {
         dummy.rotation.set(rand(0, 2), rand(0, 3), rand(0, 2));
         dummy.updateMatrix();
         bMesh.setMatrixAt(idx, dummy.matrix);
-        bMesh.setColorAt(idx, bc.setHSL(isAshen ? 0.08 : 0.25 + Math.random() * 0.07, isAshen ? 0.12 : 0.22, 0.36 + Math.random() * 0.14));
+        bMesh.setColorAt(idx, bc.setHSL(isAshen ? 0.08 : 0.25 + Math.random() * 0.07, isAshen ? 0.12 : 0.20, 0.48 + Math.random() * 0.14));
         bTileOf[idx * 2] = x; bTileOf[idx * 2 + 1] = y;
       });
       bMesh.instanceColor.needsUpdate = true;
@@ -10781,7 +11466,11 @@ export class WorldMap {
 
     if (spireSpots.length) {
       const nS = spireSpots.length;
-      const sRockMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.16, envMapIntensity: 0.36 });
+      const spireBasalt = makeEnvCliffTextures('basalt');
+      const sRockMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff, map: spireBasalt.map, bumpMap: spireBasalt.bumpMap, bumpScale: 0.055,
+        roughness: 0.78, metalness: 0.14, envMapIntensity: 0.36,
+      });
       const sFisMat  = new THREE.MeshStandardMaterial({
         color: 0xff8b38, emissive: 0xff420e, emissiveIntensity: 1.25,
         roughness: 0.32, metalness: 0.05, envMapIntensity: 0.34,
@@ -10801,7 +11490,7 @@ export class WorldMap {
         dummy.updateMatrix();
         spireRock.setMatrixAt(idx, dummy.matrix);
         spireFissure.setMatrixAt(idx, dummy.matrix);
-        spireRock.setColorAt(idx, colTmp.setHex(idx % 2 === 0 ? 0x443846 : 0x3a303e).offsetHSL(0, 0, rand(-0.015, 0.035)));
+        spireRock.setColorAt(idx, colTmp.setHex(idx % 2 === 0 ? 0x7a6a7e : 0x6c5e72).offsetHSL(0, 0, rand(-0.015, 0.035)));
         sTileOf[idx * 2] = s.x; sTileOf[idx * 2 + 1] = s.y;
       });
       spireRock.instanceColor.needsUpdate = true;
