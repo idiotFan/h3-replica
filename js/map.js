@@ -226,9 +226,11 @@ const _WILD_WING_MAT = new THREE.Matrix4();
 const _WILD_FINAL_MAT = new THREE.Matrix4();
 const _ZERO_MAT = new THREE.Matrix4().makeScale(0, 0, 0);
 const _ZERO_XZ = { x: 0, z: 0 };
+const round1 = (v) => Math.round(v * 10) * 0.1;
 const round2 = (v) => Math.round(v * 100) * 0.01;
 const round3 = (v) => Math.round(v * 1000) * 0.001;
 const round4 = (v) => Math.round(v * 10000) * 0.0001;
+const _HOVER_AMBUSH_SET = new Set();
 
 function _computeInstancedBounds(instMesh, baseArr, pad = 0.35) {
   if (!instMesh || !instMesh.geometry) return;
@@ -525,7 +527,8 @@ function makeTaperedLimbGeo(pts, rStart, rEnd, radialSegs = 7, uvScaleV = 2.0, c
 function makeGnarledTrunkGeo(rTop, rBot, height, radialSegs = 6, flareAmp = 0.36, branchStyle = 'pine') {
   const parts = [];
   const segs = 5;
-  const trunk = new THREE.CylinderGeometry(rTop, rBot, height, segs, 1);
+  // 上下端面分别埋入树冠内部与地表之下完全不可见，openEnded=true 每棵树直省 10 个不可见三角面
+  const trunk = new THREE.CylinderGeometry(rTop, rBot, height, segs, 1, true);
   scaleGeoUVs(trunk, 2.0, height * 1.45);
   const pos = trunk.attributes.position;
   for (let i = 0; i < pos.count; i++) {
@@ -554,7 +557,7 @@ function makeGnarledTrunkGeo(rTop, rBot, height, radialSegs = 6, flareAmp = 0.36
   computeSmoothNormals(trunk, 0.88);
   parts.push(trunk);
 
-  // 2 条地表盘根（3 棱精简低面数，稳贴地形零悬空）
+  // 2 条地表盘根（3 棱精简低面数，稳贴地形零悬空；橡树冠内被完全遮蔽的枝杈不再生成冗余三角面）
   const rootReach = rBot * (branchStyle === 'oak' ? 1.92 : 1.72);
   for (let k = 0; k < 2; k++) {
     const a = (k / 2) * TWO_PI + 0.45 + (k % 2 ? 0.25 : -0.15);
@@ -565,29 +568,40 @@ function makeGnarledTrunkGeo(rTop, rBot, height, radialSegs = 6, flareAmp = 0.36
       [ca * rLen,        -height * 0.53, sa * rLen],
     ], rBot * 0.44, rBot * 0.14, 3, 2.2, false));
   }
-
-  const topY = height * 0.46;
-  if (branchStyle === 'oak') {
-    const boughs = [
-      { ang: 0.25, len: 0.46, lift: 0.36, r0: rTop * 0.72, r1: rTop * 0.24, y0: topY - 0.14 },
-      { ang: 3.10, len: 0.44, lift: 0.34, r0: rTop * 0.66, r1: rTop * 0.22, y0: topY - 0.15 },
-    ];
-    for (const b of boughs) {
-      const ca = Math.cos(b.ang), sa = Math.sin(b.ang);
-      parts.push(makeTaperedLimbGeo([
-        [ca * rTop * 0.35, b.y0, sa * rTop * 0.35],
-        [ca * b.len, b.y0 + b.lift, sa * b.len],
-      ], b.r0, b.r1, 3, 2.4, false));
-    }
-  }
   return mergeStaticGeos(parts);
 }
 
 function makeSculptedPineTierGeo(radius, height, radialSegs = 6) {
   const segs = Math.max(5, Math.min(8, radialSegs));
   const fronds = Math.max(3, Math.round(segs / 2));
-  // 悬垂扇贝形松枝针叶裙（省去埋于下层的不可见底盘 openEnded=true，单棵省 21 tris 零视觉差异）
-  const skirt = new THREE.ConeGeometry(radius, height, segs, 1, true);
+  // 悬垂扇贝形松枝针叶裙（直接构建无退化三角面的顶点扇：省去 ConeGeometry 顶部零面积退化面 + 不可见底盘，面数减半且像素级一致）
+  const vCount = segs * 2 + 1;
+  const vPos = new Float32Array(vCount * 3);
+  const vUv = new Float32Array(vCount * 2);
+  const idx = [];
+  const halfH = height * 0.5;
+  for (let j = 0; j < segs; j++) {
+    vPos[j * 3] = 0;
+    vPos[j * 3 + 1] = halfH;
+    vPos[j * 3 + 2] = 0;
+    vUv[j * 2] = (j + 0.5) / segs;
+    vUv[j * 2 + 1] = 1.0;
+  }
+  for (let j = 0; j <= segs; j++) {
+    const u = j / segs;
+    const theta = u * TWO_PI;
+    const vi = segs + j;
+    vPos[vi * 3] = radius * Math.sin(theta);
+    vPos[vi * 3 + 1] = -halfH;
+    vPos[vi * 3 + 2] = radius * Math.cos(theta);
+    vUv[vi * 2] = u;
+    vUv[vi * 2 + 1] = 0.0;
+  }
+  for (let j = 0; j < segs; j++) idx.push(j, segs + j, segs + j + 1);
+  const skirt = new THREE.BufferGeometry();
+  skirt.setAttribute('position', new THREE.BufferAttribute(vPos, 3));
+  skirt.setAttribute('uv', new THREE.BufferAttribute(vUv, 2));
+  skirt.setIndex(idx);
   scaleGeoUVs(skirt, 2.6, 1.5);
   const pos = skirt.attributes.position;
   for (let i = 0; i < pos.count; i++) {
@@ -614,7 +628,7 @@ function makeSculptedPineTierGeo(radius, height, radialSegs = 6) {
 }
 
 function makeMergedPineCanopyGeo(isHighlandFrost = false) {
-  // 单批次四层错角雕塑针叶冠（烘焙逐层垂直明暗渐变顶点色，4 Draw Calls -> 1 Draw Call，58 tris）
+  // 单批次四层错角雕塑针叶冠（烘焙逐层垂直明暗渐变顶点色，4 Draw Calls -> 1 Draw Call，21 tris 无退化面）
   const tiers = [
     { r: 0.76, h: 0.78, oy: 0.00, ox:  0.03, oz:  0.01, ry: 0.00, s: 6, c: [0.52, 0.63, 0.67] },
     { r: 0.61, h: 0.74, oy: 0.42, ox: -0.03, oz: -0.02, ry: 0.52, s: 5, c: [0.64, 0.74, 0.78] },
@@ -1439,14 +1453,14 @@ function makeCausewayArchWallGeo() {
     const pier = makeBeveledBlockGeo(0.56, 1.06, 0.26, 0.018, 1.15);
     pier.translate(sx, -0.19, 0.0);
     parts.push(pier);
-    // 尖锐三角破浪分水墩（cutwater starling buttress）+ 斜坡石帽
-    const cutwater = new THREE.CylinderGeometry(0.11, 0.145, 0.84, 3);
+    // 尖锐三角破浪分水墩（cutwater starling buttress）+ 斜坡石帽（上下遮蔽端面 openEnded=true）
+    const cutwater = new THREE.CylinderGeometry(0.11, 0.145, 0.84, 3, 1, true);
     cutwater.rotateY(Math.PI);
     cutwater.scale(1.15, 1.0, 1.25);
     cutwater.translate(sx, -0.28, 0.17);
     computeSmoothNormals(cutwater, 0.26);
     parts.push(applyTriplanarUVs(cutwater, 1.2));
-    const cwCap = new THREE.ConeGeometry(0.13, 0.12, 3);
+    const cwCap = new THREE.ConeGeometry(0.13, 0.12, 3, 1, true);
     cwCap.rotateY(Math.PI);
     cwCap.scale(1.15, 1.0, 1.25);
     cwCap.translate(sx, 0.20, 0.17);
@@ -1480,18 +1494,16 @@ function makeCausewayArchWallGeo() {
 }
 
 function makeCausewayCopingGeo() {
-  // 连续倒角浅石灰岩压顶石板 + 金字塔端柱石帽
+  // 连续倒角浅石灰岩压顶石板 + 金字塔端柱石帽（合并无缝压顶梁并去除贴合底面，零视觉差异）
   const parts = [];
-  for (const [sx, jy] of [[-0.36, 0.002], [0.36, -0.002]]) {
-    const cap = makeBeveledBlockGeo(0.70, 0.068, 0.26, 0.014, 1.3);
-    cap.translate(sx, 0.382 + jy, 0.0);
-    parts.push(cap);
-  }
+  const cap = makeBeveledBlockGeo(1.42, 0.068, 0.26, 0.014, 1.3);
+  cap.translate(0, 0.382, 0.0);
+  parts.push(cap);
   for (const sx of [-0.88, 0.88]) {
     const topCap = makeBeveledBlockGeo(0.28, 0.062, 0.28, 0.014, 1.3);
     topCap.translate(sx, 0.482, 0.0);
     parts.push(topCap);
-    const pyr = new THREE.ConeGeometry(0.165, 0.075, 4);
+    const pyr = new THREE.ConeGeometry(0.165, 0.075, 4, 1, true);
     pyr.rotateY(Math.PI / 4);
     pyr.translate(sx, 0.545, 0.0);
     computeSmoothNormals(pyr, 0.25);
@@ -4167,12 +4179,12 @@ export class WorldMap {
       this.sky.material.uniforms.sunGlow.value = glowVal;
       if (this._atmoHarmony) {
         this._atmoHarmony.skyHorHex = this.sky.material.uniforms.horizonColor.value.getHex();
-        this._atmoHarmony.sunGlow = +glowVal.toFixed(3);
+        this._atmoHarmony.sunGlow = round3(glowVal);
         this._atmoHarmony.duskCoronaActive = coronaAmt > 0.35 && finalSunOp > 0.35;
-        this._atmoHarmony.sunSpriteOpacity = +finalSunOp.toFixed(3);
-        this._atmoHarmony.sunSpriteScale = +sunSpriteSc.toFixed(1);
-        this._atmoHarmony.coronaElevY = +visSunY.toFixed(1);
-        this._atmoHarmony.skySunDirZ = +this.sky.material.uniforms.sunDir.value.z.toFixed(3);
+        this._atmoHarmony.sunSpriteOpacity = round3(finalSunOp);
+        this._atmoHarmony.sunSpriteScale = round1(sunSpriteSc);
+        this._atmoHarmony.coronaElevY = round1(visSunY);
+        this._atmoHarmony.skySunDirZ = round3(this.sky.material.uniforms.sunDir.value.z);
       }
     }
     if (this.oceanMat) {
@@ -4224,14 +4236,14 @@ export class WorldMap {
     }
     if (!this._surfHarmony) this._surfHarmony = { phase: 'noon', duskAmt: 0, nightAmt: 0, surfTintHex: 0, surfAlphaMul: 1, boatRippleHex: null, pierFoamHex: null, seaStackFoamHex: null, seaStackAlphaMul: 1, syncedCount: 0 };
     this._surfHarmony.phase = surfNightAmt > 0.6 ? 'night' : (surfDuskAmt > 0.28 ? 'dusk' : 'noon');
-    this._surfHarmony.duskAmt = +surfDuskAmt.toFixed(3);
-    this._surfHarmony.nightAmt = +surfNightAmt.toFixed(3);
+    this._surfHarmony.duskAmt = round3(surfDuskAmt);
+    this._surfHarmony.nightAmt = round3(surfNightAmt);
     this._surfHarmony.surfTintHex = this._surfTintCol.getHex();
-    this._surfHarmony.surfAlphaMul = +surfAlphaMul.toFixed(3);
+    this._surfHarmony.surfAlphaMul = round3(surfAlphaMul);
     this._surfHarmony.boatRippleHex = this._boatRippleMat?.uniforms?.uSurfTint?.value?.getHex() ?? null;
     this._surfHarmony.pierFoamHex = this._pierFoamMat?.uniforms?.uSurfTint?.value?.getHex() ?? null;
     this._surfHarmony.seaStackFoamHex = this._seaStackFoamMat?.uniforms?.uSurfTint?.value?.getHex() ?? null;
-    this._surfHarmony.seaStackAlphaMul = +(this._seaStackFoamMat?.uniforms?.uAlphaMul?.value ?? surfAlphaMul).toFixed(3);
+    this._surfHarmony.seaStackAlphaMul = round3(this._seaStackFoamMat?.uniforms?.uAlphaMul?.value ?? surfAlphaMul);
     this._surfHarmony.syncedCount = surfSyncedCount;
     // Wave 55：同步潮汐拍岸湿沙水光镜面光泽遥测（与 1.85 rad/s 涌浪同频呼吸，零顶点改动与 +0/+0 GPU）
     if (this._surfFoamMat && this._surfFoamMesh) {
@@ -4284,10 +4296,10 @@ export class WorldMap {
     const ashenShadowSoften = isAshenBiome ? ((t > 0.68 && t < 0.92) ? 0.35 : 0.72) : 1.0;
     this._sunShadowStrength = clamp(shMul * ashenShadowSoften * (starK > 0.85 ? 0 : 1), 0, 1);
     if (!this._cloudPalette) this._cloudPalette = { cloudOp: 0, cloudHex: 0, shadowHex: 0, shadowStrength: 0 };
-    this._cloudPalette.cloudOp = +cloudOp.toFixed(3);
+    this._cloudPalette.cloudOp = round3(cloudOp);
     this._cloudPalette.cloudHex = cloudCol.getHex();
     this._cloudPalette.shadowHex = this._cloudShadowColor.getHex();
-    this._cloudPalette.shadowStrength = +this._sunShadowStrength.toFixed(3);
+    this._cloudPalette.shadowStrength = round3(this._sunShadowStrength);
     if (this._cloudShadows) this._updateCloudShadows(0);
     // Wave 28：高海拔雪山日照金山（黄昏瑰金余晖）与静夜月霜微调（零显存增量，严守 e2e9 _veg 迷雾对齐）
     cA.set(a.snowC ?? 0xe2ecf6); cB.set(b.snowC ?? 0xe2ecf6);
@@ -4310,7 +4322,7 @@ export class WorldMap {
     if (!this._alpineHarmony) this._alpineHarmony = { snowHex: 0, snowEmissiveHex: 0, snowEmissiveI: 0, flurryTintHex: 0 };
     this._alpineHarmony.snowHex = snowCol.getHex();
     this._alpineHarmony.snowEmissiveHex = this._alpineSnowEmCol.getHex();
-    this._alpineHarmony.snowEmissiveI = +snowEmI.toFixed(3);
+    this._alpineHarmony.snowEmissiveI = round3(snowEmI);
     this._alpineHarmony.flurryTintHex = this._alpineFlurryTint.getHex();
     if (this.animated) this._syncLighthouseBeams();
     if (this._flowerMats) {
@@ -4357,7 +4369,7 @@ export class WorldMap {
       this._milestoneHaloMat.uniforms.uOpacity.value = msOp;
       if (this._approachMilestones) {
         this._approachMilestones.haloActive = showMsH;
-        this._approachMilestones.haloOpacity = +msOp.toFixed(3);
+        this._approachMilestones.haloOpacity = round3(msOp);
         this._approachMilestones.phase = nightWarmK > 0.6 ? 'night' : (showMsH ? 'dusk' : 'noon');
       }
     }
@@ -4382,7 +4394,7 @@ export class WorldMap {
       if (!this._plazaHearthSync) this._plazaHearthSync = { count: 0, active: false, opacity: 0, phase: 'noon' };
       this._plazaHearthSync.count = this._plazaHearthMesh.count || 0;
       this._plazaHearthSync.active = showPlaza;
-      this._plazaHearthSync.opacity = +pOp.toFixed(3);
+      this._plazaHearthSync.opacity = round3(pOp);
       this._plazaHearthSync.phase = nightWarmK > 0.6 ? 'night' : (showPlaza ? 'dusk' : 'noon');
     }
     // Wave 58：同步临海石拱桥护栏灯柱黄昏/午夜暖琥珀微光（正午严守隐藏零过绘，入暮与午夜柔和摇曳，与广场炉火地光池无缝呼应，100% _veg +0/+0 GPU）
@@ -4394,7 +4406,7 @@ export class WorldMap {
       if (!this._bridgeLanternSync) this._bridgeLanternSync = { count: 0, active: false, opacity: 0, phase: 'noon' };
       this._bridgeLanternSync.count = this._bridgeLanternMesh.count || 0;
       this._bridgeLanternSync.active = showBrL;
-      this._bridgeLanternSync.opacity = +brOp.toFixed(3);
+      this._bridgeLanternSync.opacity = round3(brOp);
       this._bridgeLanternSync.phase = nightWarmK > 0.6 ? 'night' : (showBrL ? 'dusk' : 'noon');
     }
     // Wave 58：同步雪原/高寒雪岭全天候晶钻闪光（正午晴雪冰白晶钻 -> 黄昏玫瑰金霞辉 -> 午夜银月寒晶，火山焦土剧本严格静默，100% _veg +0/+0 GPU）
@@ -4414,7 +4426,7 @@ export class WorldMap {
       this._snowGlintMat.uniforms.uIntensity.value = glintI;
       if (this._snowGlintSync) {
         this._snowGlintSync.active = true;
-        this._snowGlintSync.intensity = +glintI.toFixed(3);
+        this._snowGlintSync.intensity = round3(glintI);
         this._snowGlintSync.mode = nightW > 0.55 ? 'moonlit' : (duskW > 0.28 ? 'alpenglow' : 'sunlit');
       }
     }
@@ -4427,7 +4439,7 @@ export class WorldMap {
       this._forestFireflyMat.uniforms.uNightMix.value = nightWarmK;
       if (this._forestFireflySync) {
         this._forestFireflySync.active = showFf;
-        this._forestFireflySync.opacity = +ffOp.toFixed(3);
+        this._forestFireflySync.opacity = round3(ffOp);
         this._forestFireflySync.phase = nightWarmK > 0.6 ? 'night' : (showFf ? 'dusk' : 'noon');
       }
     }
@@ -4440,9 +4452,9 @@ export class WorldMap {
       this._lighthouseWaterMat.uniforms.uNightMix.value = nightWarmK;
       if (this._lighthouseWaterSync) {
         this._lighthouseWaterSync.active = showLhW;
-        this._lighthouseWaterSync.opacity = +lhOp.toFixed(3);
+        this._lighthouseWaterSync.opacity = round3(lhOp);
         this._lighthouseWaterSync.phase = nightWarmK > 0.6 ? 'night' : (showLhW ? 'dusk' : 'noon');
-        this._lighthouseWaterSync.sweepAngle = +((this.time * 0.78) % (Math.PI * 2)).toFixed(3);
+        this._lighthouseWaterSync.sweepAngle = round3((this.time * 0.78) % (Math.PI * 2));
       }
     }
     // Wave 70：同步 4 剧本确定性生态微尘/余烬/海雾光粒（正午晴金花粉/海雾 -> 黄昏暖辉 -> 午夜萤火/火山缓升余烬，零过曝且严守 _veg 零显存泄漏）
@@ -4461,7 +4473,7 @@ export class WorldMap {
       this._biomeMotesMat.uniforms.uNightAmt.value = mNight;
       if (this._biomeMotesSync) {
         this._biomeMotesSync.active = true;
-        this._biomeMotesSync.opacity = +mOp.toFixed(3);
+        this._biomeMotesSync.opacity = round3(mOp);
         this._biomeMotesSync.phase = mNight > 0.6 ? 'night' : (mDusk > 0.25 ? 'dusk' : 'noon');
       }
     }
@@ -4494,8 +4506,8 @@ export class WorldMap {
       if (!this._caravelGlintSync) this._caravelGlintSync = { count: 0, active: false, opacity: 0, duskGlow: 0 };
       this._caravelGlintSync.count = this._horizonCaravels.length;
       this._caravelGlintSync.active = showCaravelHalo;
-      this._caravelGlintSync.opacity = +glintOp.toFixed(3);
-      this._caravelGlintSync.duskGlow = +duskGlow.toFixed(3);
+      this._caravelGlintSync.opacity = round3(glintOp);
+      this._caravelGlintSync.duskGlow = round3(duskGlow);
     }
     // Wave 35：同步五大疆域交界碑顶晶石黄昏/夜航省色柔光晕（白昼隐藏零过绘，入暮与静夜按行省主色微辉脉动）
     if (this._waystoneHaloMat?.uniforms?.uOpacity && this._waystoneHaloMesh) {
@@ -4519,9 +4531,9 @@ export class WorldMap {
       this._coveCausticMat.uniforms.uNight.value = nightW;
       if (!this._coveCausticHarmony) this._coveCausticHarmony = { hex: 0, alpha: 0, dusk: 0, night: 0 };
       this._coveCausticHarmony.hex = cCol.getHex();
-      this._coveCausticHarmony.alpha = +cAlpha.toFixed(3);
-      this._coveCausticHarmony.dusk = +duskW.toFixed(2);
-      this._coveCausticHarmony.night = +nightW.toFixed(2);
+      this._coveCausticHarmony.alpha = round3(cAlpha);
+      this._coveCausticHarmony.dusk = round2(duskW);
+      this._coveCausticHarmony.night = round2(nightW);
     }
     // Wave 43：同步浅海湾黄金时刻水光星芒闪烁昼夜色温（正午碧白水星 -> 黄昏暖琥珀金辉 -> 静夜清澈银月星芒，100% _veg 零显存分配）
     if (this._coveGlintMat?.uniforms) {
@@ -4542,8 +4554,8 @@ export class WorldMap {
       this._smokePoints.material.uniforms.uTint.value.copy(smCol);
       if (this._smokeHarmony) {
         this._smokeHarmony.hex = smCol.getHex();
-        this._smokeHarmony.dusk = +duskW.toFixed(2);
-        this._smokeHarmony.night = +nightW.toFixed(2);
+        this._smokeHarmony.dusk = round2(duskW);
+        this._smokeHarmony.night = round2(nightW);
       }
     }
     this._nightStarK = clamp(starK, 0, 1);
@@ -4561,9 +4573,9 @@ export class WorldMap {
       this._seaStackMistMat.opacity = mOp;
       if (!this._seaStackMistHarmony) this._seaStackMistHarmony = { hex: 0, opacity: 0, dusk: 0, night: 0 };
       this._seaStackMistHarmony.hex = mCol.getHex();
-      this._seaStackMistHarmony.opacity = +mOp.toFixed(3);
-      this._seaStackMistHarmony.dusk = +duskW.toFixed(2);
-      this._seaStackMistHarmony.night = +nightW.toFixed(2);
+      this._seaStackMistHarmony.opacity = round3(mOp);
+      this._seaStackMistHarmony.dusk = round2(duskW);
+      this._seaStackMistHarmony.night = round2(nightW);
     }
     // Wave 51：外海海蚀柱与临海石桥浪花飞沫微粒昼夜和谐（正午明朗象牙海沫 -> 黄昏暖琥珀霞雾 -> 静夜清澈月银薄雾，+0/+0 GPU）
     if (this._seaStackSprayMat || this._bridgeSprayMat) {
@@ -4588,7 +4600,7 @@ export class WorldMap {
       this._coastalSpraySync.bridgeSprayCount = this._bridgeSprayCount || 0;
       this._coastalSpraySync.phase = nightW > 0.6 ? 'night' : (duskW > 0.25 ? 'dusk' : 'noon');
       this._coastalSpraySync.tintHex = spCol.getHex();
-      this._coastalSpraySync.opacity = +spOp.toFixed(3);
+      this._coastalSpraySync.opacity = round3(spOp);
     }
     // Wave 60/66：远海天际礁岛黄昏/午夜逆光剪影轮廓与海平面水影反光和谐同步（正午清透日照零自发光，黄昏柔暮霞轮廓 -> 午夜银靛月辉轮廓 + 水面柔影，+0/+0 GPU）
     if (this._seaStackRimMats || this._seaStackReflMat) {
@@ -5225,6 +5237,7 @@ export class WorldMap {
     }
     // Wave 13：4 团大尺度极柔冷调晴空流云地影（复用共享 makeSoftParticleTexture -> +0 贴图；逐顶点贴合地形且严守低于迷雾层 +0.048 < +0.12 与 renderOrder=2 < 999，入夜平滑归零）
     this._cloudShadows = [];
+    this._cloudShadowsInit = false;
     const softShadowTex = makeSoftParticleTexture();
     const startW = this.startPos ? this.tileWorld(this.startPos.x, this.startPos.y) : { x: 0, z: 0 };
     const shadowPresets = [
@@ -7675,7 +7688,7 @@ export class WorldMap {
     ring.rotation.x = -Math.PI / 2;
 
     // 2) 错拍升腾内层星冠双环（错开 0.14 相位升得更高，层次丰盈）
-    const innerCol = new THREE.Color(dispCol).lerp(new THREE.Color(0xfff8d6), 0.45);
+    const innerCol = this._cA.setHex(dispCol).lerp(this._cB.setHex(0xfff8d6), 0.45);
     const ring2Mat = new THREE.MeshBasicMaterial({
       color: innerCol, transparent: true, opacity: 0, side: THREE.DoubleSide,
       depthWrite: false, blending: THREE.AdditiveBlending,
@@ -20757,45 +20770,46 @@ export class WorldMap {
       if (p && p.steps.length) {
         const rem = Math.max(0, this.hero.movePoints);
         const dayMax = Math.max(1, this.hero.moveMax);
-        const isMonsterKnown = g => g && (!this.explored || (this.explored[g.x] && this.explored[g.x][g.y]));
-        // 扫描全路径，找出首个会触发拦路伏击的野怪（排除直接点击攻击目标野怪本身时的贴身格）
-        const ambushSteps = new Set();
-        for (let si = 0; si < p.steps.length; si++) {
-          const st = p.steps[si];
+        const steps = p.steps;
+        const stepLen = steps.length;
+        // 扫描全路径，找出首个会触发拦路伏击的野怪（复用模块级 Set 零分配）
+        _HOVER_AMBUSH_SET.clear();
+        for (let si = 0; si < stepLen; si++) {
+          const st = steps[si];
           const g = this.guardAt(st.x, st.y);
-          if (g && isMonsterKnown(g) && !(obj && obj.kind === 'monster' && g === obj)) {
+          if (g && (!this.explored || (this.explored[g.x] && this.explored[g.x][g.y])) && !(obj && obj.kind === 'monster' && g === obj)) {
             if (!ambushGuard) ambushGuard = g;
-            if (g === ambushGuard) ambushSteps.add(si);
+            if (g === ambushGuard) _HOVER_AMBUSH_SET.add(si);
           }
         }
-        const shown = p.steps.slice(0, this.pathDots.length);
+        const shownLen = Math.min(stepLen, this.pathDots.length);
+        const hoverIntName = (obj && (obj.kind === 'castle' || obj.kind === 'mine' || obj.kind === 'landmark' || obj.kind === 'pickup' || obj.kind === 'artifact'))
+          ? 'interact' : 'walk';
         let acc = 0;
-        for (let i = 0; i < shown.length; i++) {
-          const st = shown[i];
+        for (let i = 0; i < shownLen; i++) {
+          const st = steps[i];
           acc += st.cost;
           const dot = this.pathDots[i];
           const sw = this.tileWorld(st.x, st.y);
           const baseY = this.getTileGroundY(st.x, st.y) + 0.26;
           dot.position.set(sw.x, baseY, sw.z);
           // 按行进方向朝向下一个路径格（末格指向交互目标或延续末段航向）
-          if (i + 1 < p.steps.length) {
-            const nxt = p.steps[i + 1];
+          if (i + 1 < stepLen) {
+            const nxt = steps[i + 1];
             const nw = this.tileWorld(nxt.x, nxt.y);
             dot.lookAt(nw.x, this.getTileGroundY(nxt.x, nxt.y) + 0.26, nw.z);
           } else if (obj && (x !== st.x || y !== st.y)) {
             dot.lookAt(w.x, hoverGy + 0.26, w.z);
           } else {
-            const prev = i > 0 ? shown[i - 1] : { x: this.hero.x, y: this.hero.y };
+            const prev = i > 0 ? steps[i - 1] : this.hero;
             const pw = this.tileWorld(prev.x, prev.y);
             dot.lookAt(sw.x + (sw.x - pw.x), baseY, sw.z + (sw.z - pw.z));
           }
-          const isAmbush = ambushSteps.has(i);
+          const isAmbush = _HOVER_AMBUSH_SET.has(i);
           const tier = isAmbush
             ? 'ambush'
             : (acc <= rem + 0.001 ? 'day1' : (acc <= rem + dayMax + 0.001 ? 'day2' : 'day3'));
-          const hoverIntName = (obj && (obj.kind === 'castle' || obj.kind === 'mine' || obj.kind === 'landmark' || obj.kind === 'pickup' || obj.kind === 'artifact'))
-            ? 'interact' : 'walk';
-          this._stylePathDot(dot, tier, hoverIntName, isAmbush ? 1.26 : (i === shown.length - 1 ? 1.15 : 1.0));
+          this._stylePathDot(dot, tier, hoverIntName, isAmbush ? 1.26 : (i === shownLen - 1 ? 1.15 : 1.0));
           dot.userData.baseY = baseY;
           dot.userData.stepIdx = i;
           dot.visible = true;
@@ -20809,7 +20823,7 @@ export class WorldMap {
             ? (agType ? unitName(agType) : localizeWorldName(ambushGuard.data?.name, 'Guard'))
             : (ambushGuard.data?.name || UNITS[agType]?.name || '野怪守军'))
           : null;
-        this.lastHoverPath = { cost: +totalCost.toFixed(1), days, ambush: guardName };
+        this.lastHoverPath = { cost: round1(totalCost), days, ambush: guardName };
         // Wave 12：同步目的地战旗信标（绿走 / 金拾与奇观 / 红迎战或伏击）及小地图金墨行军虚线
         const intentHex = (ambushGuard || (obj && (obj.kind === 'monster' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle')))
           ? 0xef4444
@@ -21045,6 +21059,18 @@ export class WorldMap {
     if (isLowPerf !== !!this._perfLowActive) this._applyPerfLowState(isLowPerf);
     this._updTick = ((this._updTick || 0) + 1) | 0;
     const runHalfRate = (this._updTick & 1) === 0;
+    const runHalfAlt = !runHalfRate;
+    this._halfAccDt = (this._halfAccDt || 0) + dt;
+    this._halfAltAccDt = (this._halfAltAccDt || 0) + dt;
+    let halfDt = dt;
+    let halfAltDt = dt;
+    if (runHalfRate) {
+      halfDt = this._halfAccDt;
+      this._halfAccDt = 0;
+    } else {
+      halfAltDt = this._halfAltAccDt;
+      this._halfAltAccDt = 0;
+    }
     let runLowSlow = true;
     let slowDt = dt;
     if (isLowPerf) {
@@ -21439,12 +21465,13 @@ export class WorldMap {
     if (this._caravelGlintMat?.uniforms?.uTime) {
       this._caravelGlintMat.uniforms.uTime.value = shaderTime;
     }
-    if (this._horizonCaravels && this._horizonCaravels.length && this._caravelInst && (!isLowPerf || runLowSlow)) {
+    if (this._horizonCaravels && this._horizonCaravels.length && this._caravelInst && ((!isLowPerf && (runHalfRate || !this._caravelInst._initDone)) || (isLowPerf && runLowSlow))) {
       const cvDusk = clamp(this._duskGlow ?? 0, 0, 1);
       const showCvGlint = !isLowPerf && cvDusk > 0.04;
       const ci = this._caravelInst;
+      ci._initDone = true;
       ci.glintInst.visible = showCvGlint;
-      const cvStepDt = isLowPerf ? slowDt : dt;
+      const cvStepDt = isLowPerf ? slowDt : halfDt;
       for (let hi = 0; hi < this._horizonCaravels.length; hi++) {
         const cv = this._horizonCaravels[hi];
         cv.ang = wrapRad(cv.ang + cv.speed * cvStepDt);
@@ -21861,7 +21888,10 @@ export class WorldMap {
         if (writeSky) scMesh.instanceMatrix.needsUpdate = true;
       }
     }
-    if (!isLowPerf && this._cloudShadows) this._updateCloudShadows(dt);
+    if (!isLowPerf && this._cloudShadows && (runHalfRate || !this._cloudShadowsInit)) {
+      this._cloudShadowsInit = true;
+      this._updateCloudShadows(halfDt);
+    }
     const camFX = this._camFocusX ?? 0;
     const camFZ = this._camFocusZ ?? 0;
     // 蝴蝶与高空盘旋雄鹰/白鸥/信鸽（单批次 InstancedMesh + 距离剔除 dist>36 + 严格迷雾门控 + perf-low 蝴蝶隐藏与鸟群降频，零每帧分配）
@@ -22547,7 +22577,9 @@ export class WorldMap {
       this._bridgeCurrentMat.uniforms.uTime.value = shaderTime;
       this._bridgeCurrentMat.uniforms.uNightAmt.value = nightAmt;
     }
-    if (!isLowPerf && this.weatherPoints) {
+    if (!isLowPerf && this.weatherPoints && (runHalfAlt || !this.weatherPoints._initDone)) {
+      this.weatherPoints._initDone = true;
+      const wDt = halfAltDt;
       const focus = (camera && camera.position)
         || (gRef?.getCamTarget?.())
         || this.heroMesh?.position
@@ -22564,7 +22596,7 @@ export class WorldMap {
         : this.weatherMode;
       this._activeParticleBiome = (nightAmt > 0.38 && activeMode === 'pollen') ? 'fireflies' : activeMode;
       const mat = this.weatherPoints.material;
-      const lerpK = Math.min(1, dt * 3.5);
+      const lerpK = Math.min(1, wDt * 3.5);
       const pollenNightScale = Math.max(0.05, 1 - nightAmt * 0.92);
       if (activeMode === 'embers') {
         _PARTICLE_COL_TARGET.setHex(nightAmt > 0.35 ? 0xff6222 : 0xff8232);
@@ -22585,7 +22617,7 @@ export class WorldMap {
         }
         mat.size = THREE.MathUtils.lerp(mat.size, 0.26, lerpK);
         const glintMul = clamp(0.92 + (parallaxGlint - 0.92) * 0.55, 0.88, 1.16);
-        mat.opacity = THREE.MathUtils.lerp(mat.opacity, 0.44 * pollenNightScale * glintMul, Math.min(1, dt * 6.5));
+        mat.opacity = THREE.MathUtils.lerp(mat.opacity, 0.44 * pollenNightScale * glintMul, Math.min(1, wDt * 6.5));
         mat.blending = THREE.AdditiveBlending;
       }
       mat.color.lerp(_PARTICLE_COL_TARGET, lerpK);
@@ -22603,20 +22635,20 @@ export class WorldMap {
         const ph = seeds[i];
         let ly = ys ? ys[i] : arr[i3 + 1];
         if (activeMode === 'embers') {
-          arr[i3] += Math.sin(this.time * 1.5 + ph) * dt * 0.72;
-          ly += dt * (1.20 + (i % 5) * 0.16);
-          arr[i3 + 2] += Math.cos(this.time * 1.2 + ph) * dt * 0.62;
+          arr[i3] += Math.sin(this.time * 1.5 + ph) * wDt * 0.72;
+          ly += wDt * (1.20 + (i % 5) * 0.16);
+          arr[i3 + 2] += Math.cos(this.time * 1.2 + ph) * wDt * 0.62;
           if (ly > 8.6) ly = 0.8;
         } else if (activeMode === 'snow') {
-          arr[i3] += (0.55 + Math.sin(this.time * 1.2 + ph) * 0.45) * dt;
-          ly -= dt * (0.95 + (i % 4) * 0.14);
-          arr[i3 + 2] += Math.cos(this.time * 0.9 + ph) * dt * 0.35;
+          arr[i3] += (0.55 + Math.sin(this.time * 1.2 + ph) * 0.45) * wDt;
+          ly -= wDt * (0.95 + (i % 4) * 0.14);
+          arr[i3 + 2] += Math.cos(this.time * 0.9 + ph) * wDt * 0.35;
           if (ly < 0.9) ly = 9.2;
         } else {
-          arr[i3] += (0.26 + Math.sin(this.time * 0.85 + ph) * 0.44) * dt;
-          ly += Math.sin(this.time * 1.35 + ph * 2.0) * dt * 0.24;
-          arr[i3 + 2] += Math.cos(this.time * 0.72 + ph) * dt * 0.42;
-          if (ly > 5.4) ly -= dt * 1.5;
+          arr[i3] += (0.26 + Math.sin(this.time * 0.85 + ph) * 0.44) * wDt;
+          ly += Math.sin(this.time * 1.35 + ph * 2.0) * wDt * 0.24;
+          arr[i3 + 2] += Math.cos(this.time * 0.72 + ph) * wDt * 0.42;
+          if (ly > 5.4) ly -= wDt * 1.5;
           if (ly < 0.9) ly = 4.6;
         }
         const dx = arr[i3] - focus.x;
@@ -22680,8 +22712,8 @@ export class WorldMap {
         fAlpha.needsUpdate = true;
       }
     }
-    // Wave 8：池化烟囱与矿炉升腾炊烟微粒更新（30Hz + 零可见跳过上传 + perf-low 隐藏跳过）
-    if (!isLowPerf && this._smokePoints && this._smokeEmitters && this._smokeEmitters.length && (runHalfRate || !this._smokePoints._initDone)) {
+    // Wave 8：池化烟囱与矿炉升腾炊烟微粒更新（奇帧 30Hz 错峰 + 零可见跳过上传 + perf-low 隐藏跳过）
+    if (!isLowPerf && this._smokePoints && this._smokeEmitters && this._smokeEmitters.length && (runHalfAlt || !this._smokePoints._initDone)) {
       this._smokePoints._initDone = true;
       const geo = this._smokePoints.geometry;
       const posAttr = geo.attributes.position;
@@ -22723,8 +22755,8 @@ export class WorldMap {
         alphaAttr.needsUpdate = true;
       }
     }
-    // Wave 9：池化高山云雾微粒更新（30Hz + 零可见跳过上传 + perf-low 隐藏跳过）
-    if (!isLowPerf && this._mountainMistPoints && (runHalfRate || !this._mountainMistPoints._initDone)) {
+    // Wave 9：池化高山云雾微粒更新（奇帧 30Hz 错峰 + 零可见跳过上传 + perf-low 隐藏跳过）
+    if (!isLowPerf && this._mountainMistPoints && (runHalfAlt || !this._mountainMistPoints._initDone)) {
       this._mountainMistPoints._initDone = true;
       const geo = this._mountainMistPoints.geometry;
       const posAttr = geo.attributes.position;
@@ -22764,8 +22796,8 @@ export class WorldMap {
         alphaAttr.needsUpdate = true;
       }
     }
-    // Wave 18：池化高山雪脊霜晶飘雪微粒更新（30Hz + 零可见跳过上传 + perf-low 隐藏跳过）
-    if (!isLowPerf && this._alpineSnowPoints && (runHalfRate || !this._alpineSnowPoints._initDone)) {
+    // Wave 18：池化高山雪脊霜晶飘雪微粒更新（奇帧 30Hz 错峰 + 零可见跳过上传 + perf-low 隐藏跳过）
+    if (!isLowPerf && this._alpineSnowPoints && (runHalfAlt || !this._alpineSnowPoints._initDone)) {
       this._alpineSnowPoints._initDone = true;
       const geo = this._alpineSnowPoints.geometry;
       const posAttr = geo.attributes.position;
@@ -22804,8 +22836,8 @@ export class WorldMap {
         alphaAttr.needsUpdate = true;
       }
     }
-    // Wave 14：池化东北火山龙域余烬喷口火花微粒更新（30Hz + 零可见跳过上传 + perf-low 隐藏跳过）
-    if (!isLowPerf && this._volcanicVentPoints && (runHalfRate || !this._volcanicVentPoints._initDone)) {
+    // Wave 14：池化东北火山龙域余烬喷口火花微粒更新（奇帧 30Hz 错峰 + 零可见跳过上传 + perf-low 隐藏跳过）
+    if (!isLowPerf && this._volcanicVentPoints && (runHalfAlt || !this._volcanicVentPoints._initDone)) {
       this._volcanicVentPoints._initDone = true;
       const geo = this._volcanicVentPoints.geometry;
       const posAttr = geo.attributes.position;
@@ -22844,8 +22876,8 @@ export class WorldMap {
         alphaAttr.needsUpdate = true;
       }
     }
-    // Wave 16：池化林荫落叶与日光微斑更新（30Hz + 零可见跳过上传 + perf-low 隐藏跳过）
-    if (!isLowPerf && this._woodlandLeafPoints && (runHalfRate || !this._woodlandLeafPoints._initDone)) {
+    // Wave 16：池化林荫落叶与日光微斑更新（奇帧 30Hz 错峰 + 零可见跳过上传 + perf-low 隐藏跳过）
+    if (!isLowPerf && this._woodlandLeafPoints && (runHalfAlt || !this._woodlandLeafPoints._initDone)) {
       this._woodlandLeafPoints._initDone = true;
       const geo = this._woodlandLeafPoints.geometry;
       const posAttr = geo.attributes.position;
