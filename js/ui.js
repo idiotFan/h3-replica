@@ -3729,6 +3729,7 @@ export class UI {
     let activeFocusBuildingId = null;
     let focusedUnitType = null;
     let lastRenderedTab = activeTab;
+    let lastDrawerOpenSent = null;
     const bld = state.buildings || (state.buildings = {});
     const wm = state.warMachines || (state.warMachines = {});
     const plotToTab = {
@@ -4884,6 +4885,12 @@ export class UI {
       this.els.townBpPanel.classList.toggle('is-open', blueprintOpen);
       this.els.townDrawer.innerHTML = drawerHtml;
       this.els.townDrawer.classList.toggle('is-collapsed', drawerCollapsed);
+      const drawerEffectivelyOpen = !drawerCollapsed && !showcaseMode;
+      if (lastDrawerOpenSent !== drawerEffectivelyOpen) {
+        lastDrawerOpenSent = drawerEffectivelyOpen;
+        if (typeof helpers.onDrawerToggle === 'function') helpers.onDrawerToggle(drawerEffectivelyOpen);
+        else helpers.townScene?.setDrawerOffset?.(drawerEffectivelyOpen);
+      }
       if (this.els.townQuickPills) {
         this.els.townQuickPills.setAttribute('aria-label', i18nT('town.qpill.aria', '3D 主城建筑快捷导览'));
         this.els.townQuickPills.innerHTML = quickPillsHtml;
@@ -5068,23 +5075,23 @@ export class UI {
       ts.querySelectorAll('.castle-bld-card[data-build-card]').forEach(card => {
         const bid = card.dataset.buildCard;
         const pillId = buildingToPillId(bid);
+        const notifyHover = (targetId) => {
+          helpers.onHighlightBuilding?.(targetId);
+          helpers.onHoverBuilding?.(targetId);
+          if (!helpers.onHighlightBuilding && !helpers.onHoverBuilding) {
+            if (typeof helpers.townScene?.highlightBuilding === 'function') helpers.townScene.highlightBuilding(targetId);
+            else helpers.townScene?.setHoverPlot?.(targetId);
+          }
+        };
         card.onmouseenter = () => {
           card.classList.add('is-card-hover-linked');
           if (pillId) ts.querySelector(`.town-qpill[data-quick-bld="${pillId}"]`)?.classList.add('is-hover-linked');
-          helpers.onHoverBuilding?.(bid);
-          if (!helpers.onHoverBuilding) {
-            if (typeof helpers.townScene?.highlightBuilding === 'function') helpers.townScene.highlightBuilding(bid);
-            else helpers.townScene?.setHoverPlot?.(bid);
-          }
+          notifyHover(bid);
         };
         card.onmouseleave = () => {
           card.classList.remove('is-card-hover-linked');
           if (pillId) ts.querySelector(`.town-qpill[data-quick-bld="${pillId}"]`)?.classList.remove('is-hover-linked');
-          helpers.onHoverBuilding?.(null);
-          if (!helpers.onHoverBuilding) {
-            if (typeof helpers.townScene?.highlightBuilding === 'function') helpers.townScene.highlightBuilding(null);
-            else helpers.townScene?.setHoverPlot?.(null);
-          }
+          notifyHover(null);
         };
       });
       ts.querySelectorAll('[data-quick-bld]').forEach(btn => {
