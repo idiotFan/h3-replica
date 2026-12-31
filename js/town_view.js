@@ -244,6 +244,17 @@ export function renderTownPanorama(state = {}) {
   const totalFacilities = 12;
   const isEn = getLang() === 'en';
   const isDreadTheme = st._townTheme === 'dread';
+  const rawSc = st.scenario === 'twin_crowns' ? 'highland' : (st.scenario || 'classic');
+  const bpScenario = (rawSc === 'highland' || rawSc === 'skirmish' || rawSc === 'ashen') ? rawSc : 'classic';
+  const hillPal = isDreadTheme
+    ? { h1: ['#4b2429', '#210e14'], h2: ['#5f2d2e', '#2a1216'], pine: '#3f151b' }
+    : bpScenario === 'highland'
+      ? { h1: ['#3d677a', '#18303e'], h2: ['#4e7d90', '#1d3948'], pine: '#254a56' }
+      : bpScenario === 'skirmish'
+        ? { h1: ['#7c6830', '#332914'], h2: ['#967836', '#3e3017'], pine: '#523c1b' }
+        : bpScenario === 'ashen'
+          ? { h1: ['#545848', '#252622'], h2: ['#646752', '#2d2d27'], pine: '#2e362c' }
+          : { h1: ['#487c40', '#1d381f'], h2: ['#5a914b', '#213f21'], pine: '#224621' };
   const wk = st.weekEvent || null;
   const wkId = wk?.id || '';
   const tod = (st.timeOfDay === 'day' || st.timeOfDay === 'dusk' || st.timeOfDay === 'night') ? st.timeOfDay : '';
@@ -468,7 +479,7 @@ export function renderTownPanorama(state = {}) {
   const buntingSvg = buildBuntingGarland(buntingColors);
 
   return `
-  <div class="town-pano-wrap${isDreadTheme ? ' theme-dread' : ''}" data-pano-scope="${pid}" data-town-theme="${isDreadTheme ? 'dread' : 'royal'}" data-week-event="${wkId || 'none'}" data-tod="${tod || 'default'}" aria-label="${escAttr(txt.wrapTitle)}">
+  <div class="town-pano-wrap${isDreadTheme ? ' theme-dread' : ''}" data-pano-scope="${pid}" data-town-theme="${isDreadTheme ? 'dread' : 'royal'}" data-scenario="${bpScenario}" data-week-event="${wkId || 'none'}" data-tod="${tod || 'default'}" aria-label="${escAttr(txt.wrapTitle)}">
     <svg viewBox="0 0 880 176" shape-rendering="geometricPrecision" class="town-pano-svg" data-week-event="${wkId || 'none'}" preserveAspectRatio="xMidYMid slice">
       <defs>
         <style>
@@ -631,12 +642,12 @@ export function renderTownPanorama(state = {}) {
           <stop offset="100%" stop-color="${theme.mtnNear[2]}"/>
         </linearGradient>
         <linearGradient id="${pid}-hill1" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="${isDreadTheme ? '#4b2429' : '#487c40'}"/>
-          <stop offset="100%" stop-color="${isDreadTheme ? '#210e14' : '#1d381f'}"/>
+          <stop offset="0%" stop-color="${hillPal.h1[0]}"/>
+          <stop offset="100%" stop-color="${hillPal.h1[1]}"/>
         </linearGradient>
         <linearGradient id="${pid}-hill2" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="${isDreadTheme ? '#5f2d2e' : '#5a914b'}"/>
-          <stop offset="100%" stop-color="${isDreadTheme ? '#2a1216' : '#213f21'}"/>
+          <stop offset="0%" stop-color="${hillPal.h2[0]}"/>
+          <stop offset="100%" stop-color="${hillPal.h2[1]}"/>
         </linearGradient>
         <linearGradient id="${pid}-river" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stop-color="${theme.river[0]}" stop-opacity="0.74"/>
@@ -827,7 +838,7 @@ export function renderTownPanorama(state = {}) {
       <!-- 中景翠绿山峦与银色山谷溪流 -->
       <path d="M0,128 Q160,90 340,117 T680,109 Q790,94 880,122 L880,176 L0,176 Z" fill="url(#${pid}-hill1)"/>
       <!-- 远坡苍翠针叶松林剪影 -->
-      <g fill="${isDreadTheme ? '#3f151b' : '#224621'}" opacity="0.78">
+      <g fill="${hillPal.pine}" opacity="0.78">
         <polygon points="22,132 29,112 36,132"/><polygon points="33,134 39,118 45,134"/>
         <polygon points="134,125 141,106 148,125"/><polygon points="234,120 241,102 248,120"/>
         <polygon points="530,116 537,100 544,116"/><polygon points="602,122 609,104 616,122"/>

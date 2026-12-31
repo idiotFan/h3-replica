@@ -138,8 +138,8 @@ const SKY_PALETTES = {
   arcane: {
     top: 0x140a3d, hor: 0x9c60c4, sun: 0xe2c4ff, fog: 0x543c7e,
     sunDir: [-0.42, 0.56, 0.48], sunInt: 1.70, sunCol: 0xdcc4fa,
-    hemiSky: 0x9874dc, hemiGnd: 0x382a56, hemiInt: 0.70,
-    fillCol: 0xb072ec, fillInt: 0.52,
+    hemiSky: 0x9c72ea, hemiGnd: 0x382a56, hemiInt: 0.70,
+    fillCol: 0xb870f6, fillInt: 0.56,
     sunGlow: 0.54, beamOp: 0.22, starOp: 0.95, winEmissive: 1.72,
     cloudCol: 0xc2b0d8, mistCol: 0x8e6ac4, mistOp: 0.22,
     waterShallow: 0x5478d2, waterDeep: 0x222c72,
@@ -2884,6 +2884,9 @@ function buildAmbientLife(theme, M) {
     // 16-17: 魔城河谷岩浆辉光反射（紧贴峡谷岸线，零 PointLight！）
     { x: -5.50, y: -1.10, z: 7.75, r: 3.30, col: 0xff5a1a, need: 'dread_only' },
     { x:  5.50, y: -1.10, z: 7.75, r: 3.30, col: 0xff5a1a, need: 'dread_only' },
+    // 18-19: 桥头双塔瓮城门洞内暖灯漫反射 & 铁匠铺熔炉前坪炽红火光外溢（复用同一 InstancedMesh，0 额外 Mesh！）
+    { x:  0.00, y:  2.35, z: 6.15, r: 2.35, col: isDread ? 0xff6220 : 0xffbe52, need: 'fort' },
+    { x: 10.65, y:  2.35, z: 0.85, r: 2.15, col: 0xff6e24, need: 'blacksmith' },
   ];
   const glowPoolMesh = new THREE.InstancedMesh(glowQuadGeo, glowPoolMat, glowPoolDefs.length);
   glowPoolMesh.castShadow = false;
