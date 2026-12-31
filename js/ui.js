@@ -65,7 +65,8 @@ export class UI {
       townScreen: $('town-screen'), townHeader: $('town-header'),
       townBuildBanner: $('town-build-banner'),
       townHoverPin: $('town-hover-pin'), townBpPanel: $('town-blueprint-panel'),
-      townDrawer: $('town-drawer'), townHotkeyStrip: $('town-hotkey-strip'),
+      townDrawer: $('town-drawer'), townQuickPills: $('town-quick-pills'),
+      townHotkeyStrip: $('town-hotkey-strip'),
       townShowcaseExit: $('town-showcase-exit'),
       townDock: $('town-dock'),
       startScreen: $('start-screen'), hint: $('hint'),
@@ -94,6 +95,20 @@ export class UI {
     this._modalRerender = null;
     this._isRerenderingModal = false;
     this._spellMenuRender = null;
+    this._hudMemo = Object.create(null);
+    this._domPerfStats = {
+      hudSkips: 0,
+      hudWrites: 0,
+      hoverPinHtmlSkips: 0,
+      hoverPinHtmlWrites: 0,
+      hoverPinFullSkips: 0,
+      tooltipHtmlSkips: 0,
+      tooltipHtmlWrites: 0,
+      tooltipFullSkips: 0,
+    };
+    this._townHoverMemo = null;
+    this._tooltipCache = { html: '', w: 280, h: 96, vw: 0, vh: 0, fx: null, fy: null, visible: false };
+    this._initPerfMode();
     if (typeof document !== 'undefined') {
       document.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'touch') {
@@ -805,15 +820,86 @@ export class UI {
     };
   }
 
+  /** Wave 5: 初始化与同步低画质/移动端 GPU 合成器极速直出模式 (body.perf-low) */
+  _initPerfMode() {
+    if (typeof document === 'undefined' || !document.body) return;
+    let saved = '';
+    try { saved = localStorage.getItem('homm_quality') || ''; } catch (e) {}
+    if (saved === 'low') document.body.classList.add('perf-low');
+  }
+  setPerfMode(qualityOrTier) {
+    if (typeof document === 'undefined' || !document.body) return false;
+    const low = String(qualityOrTier || '').toLowerCase() === 'low';
+    document.body.classList.toggle('perf-low', low);
+    return low;
+  }
+  /** Wave 5: 归一化 SVG 局部渐变 ID 后缀（剥离 icon/portraits 递增序号），确保脏指纹比对 100% 稳定 */
+  _htmlFingerprint(html) {
+    const s = String(html ?? '');
+    if (!s.includes('url(#')) return s;
+    return s.replace(/((?:id="|url\(#)(?:hp|ue|ic)-[a-z0-9-]+)-\d+/g, '$1');
+  }
+  /** Wave 5: 脏指纹 DOM 写入守卫（相同字符串零 .innerHTML 重建与零事件解绑开销） */
+  _setHtmlIfChanged(key, el, html) {
+    if (!el) return false;
+    const fp = this._htmlFingerprint(html);
+    if (this._hudMemo[key] === fp) {
+      this._domPerfStats.hudSkips++;
+      return false;
+    }
+    this._hudMemo[key] = fp;
+    el.innerHTML = html;
+    this._domPerfStats.hudWrites++;
+    return true;
+  }
+  _setTextIfChanged(key, el, text) {
+    if (!el) return false;
+    const val = String(text ?? '');
+    if (this._hudMemo[key] === val) {
+      this._domPerfStats.hudSkips++;
+      return false;
+    }
+    this._hudMemo[key] = val;
+    el.textContent = val;
+    this._domPerfStats.hudWrites++;
+    return true;
+  }
+  getDomPerfStats() {
+    return { ...this._domPerfStats };
+  }
+
   // ---------- 顶部资源栏 + H3 历法 + 周事件 ----------
   updateTopbar(state) {
     const d = state.day;
+    const lang = getLang();
+    const enTop = lang === 'en';
+    const inc = this.computeDailyIncome(state);
+    const bd = inc.breakdown || {};
+    const bld = state.buildings || {};
+    const heroes = state.heroes && state.heroes.length ? state.heroes : [state.hero];
+    const readyHeroes = heroes.filter(h => !h._sleeping && Math.floor(h.movePoints ?? 0) > 0);
+    const readyInfo = this.hasCastleReadyActions(state);
+    const topKey = [
+      lang, d, state.mode || '', state.res.gold, state.res.wood, state.res.ore,
+      inc.gold, inc.wood, inc.ore, state.weekEvent?.id || '',
+      bld.capitol ? 1 : 0, bld.city_hall ? 1 : 0, bld.grail_shrine ? 1 : 0,
+      state.capturedCastles || 0, state.mines?.gold || 0, state.mines?.sawmill || 0, state.mines?.ore || 0,
+      bd.estatesGold || 0, bd.artGold || 0, bd.heroSpecGold || 0, bd.bonusMat || 0, bd.weekMat || 0, bd.weekMult || 1,
+      readyHeroes.length, heroes.length, readyInfo.buildCount, readyInfo.garrisonCount,
+    ].join('|');
+    this._topWeekEvent = state.weekEvent;
+    this._topDay = d;
+    if (this._hudMemo.topbar === topKey) {
+      this._domPerfStats.hudSkips++;
+      return;
+    }
+    this._hudMemo.topbar = topKey;
     const month = Math.floor((d - 1) / 28) + 1;
     const week = Math.floor(((d - 1) % 28) / 7) + 1;
     const dayOfWeek = ((d - 1) % 7) + 1;
-    this.els.day.innerHTML = getLang() === 'en'
+    this._setHtmlIfChanged('topDay', this.els.day, enTop
       ? `Day ${d}<span class="tb-day-sub"> · M${month} W${week} D${dayOfWeek}</span>`
-      : `第 ${d} 天<span class="tb-day-sub"> · ${month}月${week}周${dayOfWeek}日</span>`;
+      : `第 ${d} 天<span class="tb-day-sub"> · ${month}月${week}周${dayOfWeek}日</span>`);
     if (this.els.weekBadge) {
       if (state.weekEvent) {
         const wNm = weekEventName(state.weekEvent);
@@ -827,7 +913,7 @@ export class UI {
         this.els.weekBadge.setAttribute('aria-label', `${wNm}: ${wDesc}`);
         this.els.weekBadge.classList.remove('hidden');
         this.els.weekBadge.style.cursor = 'pointer';
-        this.els.weekBadge.onclick = () => this.showWeekBanner(state.weekEvent, state.day);
+        this.els.weekBadge.onclick = () => this.showWeekBanner(this._topWeekEvent, this._topDay);
         if (!this.els.weekBadge.dataset.kbdBound) {
           this.els.weekBadge.dataset.kbdBound = '1';
           this.els.weekBadge.addEventListener('keydown', (e) => {
@@ -845,13 +931,9 @@ export class UI {
         this.els.weekBadge.onclick = null;
       }
     }
-    const inc = this.computeDailyIncome(state);
-    const bd = inc.breakdown || {};
-    this.els.rGold.innerHTML = `${state.res.gold}<small class="inc">+${inc.gold}</small>`;
-    this.els.rWood.innerHTML = `${state.res.wood}<small class="inc">+${inc.wood}</small>`;
-    this.els.rOre.innerHTML = `${state.res.ore}<small class="inc">+${inc.ore}</small>`;
-    const enTop = getLang() === 'en';
-    const bld = state.buildings || {};
+    this._setHtmlIfChanged('topGold', this.els.rGold, `${state.res.gold}<small class="inc">+${inc.gold}</small>`);
+    this._setHtmlIfChanged('topWood', this.els.rWood, `${state.res.wood}<small class="inc">+${inc.wood}</small>`);
+    this._setHtmlIfChanged('topOre', this.els.rOre, `${state.res.ore}<small class="inc">+${inc.ore}</small>`);
     const grailGold = bd.grailGold || 0;
     const civicGold = Math.max(0, (bd.bGold || 0) - grailGold);
     const civicLabel = (bld.capitol && bld.city_hall)
@@ -927,8 +1009,6 @@ export class UI {
     bindResPill(this.els.rWood, 'wood', enTop ? `Wood · ${state.res.wood} (+${inc.wood}/d)` : `木材 · ${state.res.wood} (+${inc.wood}/天)`, wTip, wAria);
     bindResPill(this.els.rOre, 'ore', enTop ? `Ore · ${state.res.ore} (+${inc.ore}/d)` : `矿石 · ${state.res.ore} (+${inc.ore}/天)`, oTip, oAria);
     // 经典 H3 体验细节：当全部未休整英雄移动力耗尽时，结束回合按钮温和闪耀翡翠金光提醒进入下一天
-    const heroes = state.heroes && state.heroes.length ? state.heroes : [state.hero];
-    const readyHeroes = heroes.filter(h => !h._sleeping && Math.floor(h.movePoints ?? 0) > 0);
     const allSpent = readyHeroes.length === 0;
     const endBtn = $('btn-endturn');
     if (endBtn) {
@@ -977,6 +1057,15 @@ export class UI {
   syncCastleReadyDot(state) {
     const castleBtn = $('btn-castle-quick') || $('btn-castle');
     if (!castleBtn) return;
+    const info = this.hasCastleReadyActions(state);
+    const show = info.ready && state?.mode === 'map';
+    const lang = getLang();
+    const dotKey = `${lang}|${show ? 1 : 0}|${info.buildCount}|${info.garrisonCount}`;
+    if (this._hudMemo.castleReadyDot === dotKey && castleBtn.querySelector('.btn-dot')) {
+      this._domPerfStats.hudSkips++;
+      return;
+    }
+    this._hudMemo.castleReadyDot = dotKey;
     let dot = castleBtn.querySelector('.btn-dot');
     if (!dot) {
       dot = document.createElement('span');
@@ -984,11 +1073,9 @@ export class UI {
       dot.setAttribute('aria-hidden', 'true');
       castleBtn.appendChild(dot);
     }
-    const info = this.hasCastleReadyActions(state);
-    const show = info.ready && state?.mode === 'map';
     dot.classList.toggle('hidden', !show);
     castleBtn.classList.toggle('has-ready-dot', show);
-    const en = getLang() === 'en';
+    const en = lang === 'en';
     const hints = [];
     if (info.canBuild) hints.push(en ? `${info.buildCount} buildable upgrade(s)` : `有 ${info.buildCount} 项建筑可立即兴建`);
     if (info.hasGarrison) hints.push(en ? `${info.garrisonCount} garrison troop(s) waiting` : `驻防待编入兵力 ${info.garrisonCount} 名`);
@@ -998,6 +1085,7 @@ export class UI {
     castleBtn.dataset.otipD = castleTip;
     castleBtn.setAttribute('aria-label', castleTip.replace(/\n/g, ' — '));
     castleBtn.removeAttribute('title');
+    this._domPerfStats.hudWrites++;
   }
 
   // ---------- 智能皇家军师建言（根据实时战局给出精准战略指引） ----------
@@ -1088,7 +1176,7 @@ export class UI {
       : '');
     const flyTip = i18nT('qt.flyTip', '点击平滑飞跃镜头定位目标');
     const castleTip = i18nT('qt.castleTip', '点击打开城堡建设与招募');
-    this.els.qtBody.innerHTML = regHtml + items.map(it => {
+    const qtHtml = regHtml + items.map(it => {
       const itTip = it.goIcon === 'castle' ? castleTip : flyTip;
       return `<button type="button" class="qt-item ${it.main ? 'main' : ''} ${it.done ? 'done' : ''}" data-qt-go="${it.key}" data-otip-t="${escAttr(it.text)}" data-otip-d="${escAttr(itTip)}" aria-label="${escAttr(`${it.text} — ${itTip}`)}">
          <span class="qt-check">${it.done ? '✔' : (it.main ? '⚔' : '◇')}</span>
@@ -1096,6 +1184,7 @@ export class UI {
          <span class="qt-go-ico" aria-hidden="true">${icon(it.goIcon || 'compass', 12)}</span>
        </button>`;
     }).join('');
+    if (!this._setHtmlIfChanged('questTracker', this.els.qtBody, qtHtml)) return;
     this.els.qtBody.querySelectorAll('[data-qt-go]').forEach(el => {
       el.onclick = () => { this.hideTooltip(); this.h.onQuestClick?.(el.dataset.qtGo); };
       this._attachOverworldTip(el, {
@@ -1120,32 +1209,41 @@ export class UI {
     const bar = this.els.heroTabs;
     const sleepBtn = $('btn-hero-sleep');
     if (onSwitch) this._onHeroSwitch = onSwitch;
+    this._heroTabsRef = { heroes, activeIdx };
     if (!bar) return;
     const multi = Array.isArray(heroes) && heroes.length > 1;
-    const en = getLang() === 'en';
-    if (this.els.herobar) this.els.herobar.classList.toggle('has-multi-hero', multi);
+    const lang = getLang();
+    const en = lang === 'en';
+    if (this.els.herobar && this.els.herobar.classList.contains('has-multi-hero') !== multi) {
+      this.els.herobar.classList.toggle('has-multi-hero', multi);
+    }
     if (sleepBtn) {
       const curH = Array.isArray(heroes) ? heroes[activeIdx] : null;
       const isSleep = !!(curH?._sleeping || curH?.sleeping);
-      sleepBtn.classList.toggle('hidden', !curH);
-      sleepBtn.textContent = isSleep ? i18nT('hero.wakeBtn', '☀ 唤醒 (Z)') : i18nT('hero.sleepBtn', '💤 休整 (Z)');
-      const sleepTip = en
-        ? 'Rest / Wake Hero (Key Z) — lights warm camp lantern ring and skips hero on Tab / N'
-        : '英雄营地休整 / 唤醒 (快捷键 Z) — 点亮暖琥珀营地灯环并在 Tab / N 切换时自动跳过';
-      sleepBtn.dataset.otipD = sleepTip;
-      sleepBtn.removeAttribute('title');
-      sleepBtn.setAttribute('aria-label', sleepTip);
-      sleepBtn.classList.toggle('q-on', isSleep);
+      const sleepKey = `${lang}|${curH ? 1 : 0}|${isSleep ? 1 : 0}`;
+      if (this._hudMemo.heroSleepBtn !== sleepKey) {
+        this._hudMemo.heroSleepBtn = sleepKey;
+        sleepBtn.classList.toggle('hidden', !curH);
+        sleepBtn.textContent = isSleep ? i18nT('hero.wakeBtn', '☀ 唤醒 (Z)') : i18nT('hero.sleepBtn', '💤 休整 (Z)');
+        const sleepTip = en
+          ? 'Rest / Wake Hero (Key Z) — lights warm camp lantern ring and skips hero on Tab / N'
+          : '英雄营地休整 / 唤醒 (快捷键 Z) — 点亮暖琥珀营地灯环并在 Tab / N 切换时自动跳过';
+        sleepBtn.dataset.otipD = sleepTip;
+        sleepBtn.removeAttribute('title');
+        sleepBtn.setAttribute('aria-label', sleepTip);
+        sleepBtn.classList.toggle('q-on', isSleep);
+        this._domPerfStats.hudWrites++;
+      }
     }
     if (!multi) {
-      bar.classList.add('hidden');
-      bar.innerHTML = '';
+      if (!bar.classList.contains('hidden')) bar.classList.add('hidden');
+      this._setHtmlIfChanged('heroTabs', bar, '');
       return;
     }
-    bar.classList.remove('hidden');
+    if (bar.classList.contains('hidden')) bar.classList.remove('hidden');
     const escAttr = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const rosterTip = i18nT('hero.rosterTabHint', '点击切换或按 Tab / N / 1–3 轮换英雄');
-    bar.innerHTML = heroes.map((h, i) => {
+    const tabsHtml = heroes.map((h, i) => {
       const mpMax = Math.max(1, Number(h.moveMax ?? 15));
       const mpLeft = Math.max(0, Math.floor(h.movePoints ?? 0));
       const mpPct = Math.max(0, Math.min(100, Math.round((mpLeft / mpMax) * 100)));
@@ -1175,10 +1273,10 @@ export class UI {
         </span>
       </button>`;
     }).join('') + `<button type="button" class="hb-roster-hk" id="btn-hero-tab-cycle" data-otip-t="${escAttr(en ? 'Cycle Active Hero' : '切换在编英雄')}" data-otip-d="${escAttr(rosterTip)}" aria-label="${escAttr(rosterTip)}">Tab</button>`;
-    const switchCb = onSwitch || this._onHeroSwitch || this.h.onSwitchHeroIdx;
+    if (!this._setHtmlIfChanged('heroTabs', bar, tabsHtml)) return;
     bar.querySelectorAll('.hero-tab').forEach(el => {
       const hi = Number(el.dataset.hi);
-      el.onclick = () => { this.hideTooltip(); switchCb?.(hi); };
+      el.onclick = () => { this.hideTooltip(); (this._onHeroSwitch || this.h.onSwitchHeroIdx)?.(hi); };
       this._attachOverworldTip(el, { id: `hero-tab-${hi}`, key: String(hi + 1), below: false });
     });
     const tabBtn = bar.querySelector('#btn-hero-tab-cycle');
@@ -1186,17 +1284,21 @@ export class UI {
       this._attachOverworldTip(tabBtn, { id: 'btn-hero-tab-cycle', key: 'Tab', below: false });
       tabBtn.onclick = () => {
         this.hideTooltip();
-        for (let off = 1; off < heroes.length; off++) {
-          const ni = (activeIdx + off) % heroes.length;
-          const nh = heroes[ni];
+        const curList = this._heroTabsRef?.heroes || [];
+        const curIdx = this._heroTabsRef?.activeIdx || 0;
+        const switchCb = this._onHeroSwitch || this.h.onSwitchHeroIdx;
+        if (curList.length < 2) return;
+        for (let off = 1; off < curList.length; off++) {
+          const ni = (curIdx + off) % curList.length;
+          const nh = curList[ni];
           if (!(nh?._sleeping || nh?.sleeping) && Math.floor(nh?.movePoints ?? 0) >= 1) { switchCb?.(ni); return; }
         }
-        for (let off = 1; off < heroes.length; off++) {
-          const ni = (activeIdx + off) % heroes.length;
-          const nh = heroes[ni];
+        for (let off = 1; off < curList.length; off++) {
+          const ni = (curIdx + off) % curList.length;
+          const nh = curList[ni];
           if (!(nh?._sleeping || nh?.sleeping)) { switchCb?.(ni); return; }
         }
-        switchCb?.((activeIdx + 1) % heroes.length);
+        switchCb?.((curIdx + 1) % curList.length);
       };
     }
   }
@@ -1225,7 +1327,7 @@ export class UI {
       ? `XP ${hero.xp}/${xpNeed} (${Math.max(0, xpNeed - hero.xp)} XP to Lv.${hero.level + 1})`
       : `当前经验 ${hero.xp}/${xpNeed}（还差 ${Math.max(0, xpNeed - hero.xp)} XP 晋升 Lv.${hero.level + 1} · 属性成长 + 技能点）`;
     const mpOverTip = hero.mp > hero.mpMax ? (en ? 'Astral Mana Overcharged (persists through dawn)' : '星界魔力超载中（次日破晓不衰减）') : '';
-    this.els.heroInfo.innerHTML =
+    const heroInfoHtml =
       `<div class="hero-bar-top">` +
         `<div class="hero-portrait-btn ${rankCls}" id="hb-portrait-btn" role="button" tabindex="0" data-otip-t="${escAttr(`${displayName} · ${hRankTitle}`)}" data-otip-d="${escAttr(portraitTip)}" aria-label="${escAttr(portraitTip)}">${heroPortrait(hero.classId, 42)}</div>` +
         `<div class="hero-bar-meta">` +
@@ -1248,23 +1350,25 @@ export class UI {
         }
       });
     };
-    const pBtn = $('hb-portrait-btn');
-    if (pBtn) { pBtn.onclick = () => { this.hideTooltip(); this.h.onOpenHeroSheet?.(); }; wireKbdClick(pBtn); this._attachOverworldTip(pBtn, { id: 'hb-portrait', key: 'H', below: false }); }
-    const nBtn = $('hb-name-btn');
-    if (nBtn) { nBtn.onclick = () => { this.hideTooltip(); this.h.onOpenHeroSheet?.(); }; wireKbdClick(nBtn); this._attachOverworldTip(nBtn, { id: 'hb-name', key: 'H', below: false }); }
-    const spBtn = $('hb-sp-btn');
-    if (spBtn) { spBtn.onclick = (e) => { e.stopPropagation(); this.hideTooltip(); this.h.onOpenSkillPicker?.(); }; wireKbdClick(spBtn); this._attachOverworldTip(spBtn, { id: 'hb-sp', below: false }); }
-    const mpStat = $('hb-mp-stat');
-    if (mpStat && mpOverTip) this._attachOverworldTip(mpStat, { id: 'hb-mp-over', below: false });
-    const xpBar = $('hb-xp-bar');
-    if (xpBar) {
-      this._setCompatTitleProp(xpBar, xpTip);
-      xpBar.dataset.otipT = en ? `Hero Experience · Lv.${hero.level}` : `英雄成长经验 · Lv.${hero.level}`;
-      xpBar.dataset.otipD = xpTip;
-      this._attachOverworldTip(xpBar, { id: 'hb-xp', below: false });
+    if (this._setHtmlIfChanged('heroInfo', this.els.heroInfo, heroInfoHtml)) {
+      const pBtn = $('hb-portrait-btn');
+      if (pBtn) { pBtn.onclick = () => { this.hideTooltip(); this.h.onOpenHeroSheet?.(); }; wireKbdClick(pBtn); this._attachOverworldTip(pBtn, { id: 'hb-portrait', key: 'H', below: false }); }
+      const nBtn = $('hb-name-btn');
+      if (nBtn) { nBtn.onclick = () => { this.hideTooltip(); this.h.onOpenHeroSheet?.(); }; wireKbdClick(nBtn); this._attachOverworldTip(nBtn, { id: 'hb-name', key: 'H', below: false }); }
+      const spBtn = $('hb-sp-btn');
+      if (spBtn) { spBtn.onclick = (e) => { e.stopPropagation(); this.hideTooltip(); this.h.onOpenSkillPicker?.(); }; wireKbdClick(spBtn); this._attachOverworldTip(spBtn, { id: 'hb-sp', below: false }); }
+      const mpStat = $('hb-mp-stat');
+      if (mpStat && mpOverTip) this._attachOverworldTip(mpStat, { id: 'hb-mp-over', below: false });
+      const xpBar = $('hb-xp-bar');
+      if (xpBar) {
+        this._setCompatTitleProp(xpBar, xpTip);
+        xpBar.dataset.otipT = en ? `Hero Experience · Lv.${hero.level}` : `英雄成长经验 · Lv.${hero.level}`;
+        xpBar.dataset.otipD = xpTip;
+        this._attachOverworldTip(xpBar, { id: 'hb-xp', below: false });
+      }
     }
 
-    this.els.army.innerHTML = hero.army.length
+    const armyHtml = hero.army.length
       ? hero.army.map(a => {
           const t = UNITS[a.type];
           const uNm = unitName(a.type, t.name);
@@ -1279,15 +1383,21 @@ export class UI {
             ${uNm} <b>${a.count}</b></div>`;
         }).join('')
       : `<div class="chip">${en ? 'No Troops' : '没有部队'}</div>`;
-    this.els.army.querySelectorAll('[data-unit-inspect]').forEach(el => {
-      el.onclick = () => { this.hideTooltip(); this.openUnitInspect(el.dataset.unitInspect, Number(el.dataset.unitCount) || 0); };
-      wireKbdClick(el);
-      this._attachOverworldTip(el, { id: `army-${el.dataset.unitInspect}`, below: false });
-    });
+    if (this._setHtmlIfChanged('heroArmy', this.els.army, armyHtml)) {
+      this.els.army.querySelectorAll('[data-unit-inspect]').forEach(el => {
+        el.onclick = () => { this.hideTooltip(); this.openUnitInspect(el.dataset.unitInspect, Number(el.dataset.unitCount) || 0); };
+        wireKbdClick(el);
+        this._attachOverworldTip(el, { id: `army-${el.dataset.unitInspect}`, below: false });
+      });
+    }
 
     const ratio = Math.max(0, hero.movePoints / Math.max(1, hero.moveMax));
-    this.els.mpFill.style.width = (ratio * 100).toFixed(1) + '%';
-    this.els.mpText.textContent = `${i18nT('hero.move')} ${Math.floor(hero.movePoints)}/${hero.moveMax}`;
+    const mpWidth = (ratio * 100).toFixed(1) + '%';
+    if (this._hudMemo.heroMpWidth !== mpWidth) {
+      this._hudMemo.heroMpWidth = mpWidth;
+      this.els.mpFill.style.width = mpWidth;
+    }
+    this._setTextIfChanged('heroMpText', this.els.mpText, `${i18nT('hero.move')} ${Math.floor(hero.movePoints)}/${hero.moveMax}`);
   }
 
   // ---------- 模式切换 ----------
@@ -1338,6 +1448,7 @@ export class UI {
       this.setEnemyTurnBanner(false);
       const cDot = ($('btn-castle-quick') || $('btn-castle'))?.querySelector('.btn-dot');
       if (cDot) cDot.classList.add('hidden');
+      this._hudMemo.castleReadyDot = null;
       if (mode === 'start') {
         clearTimeout(this.bannerTimer);
         this.bannerTimer = null;
@@ -1348,7 +1459,7 @@ export class UI {
         clearTimeout(this._importCloseTimer);
         this._importCloseTimer = null;
         if (this.els.weekBadge) this.els.weekBadge.classList.add('hidden');
-        if (this.els.heroTabs) this.els.heroTabs.innerHTML = '';
+        if (this.els.heroTabs) { this.els.heroTabs.innerHTML = ''; this._hudMemo.heroTabs = null; }
         if (this.els.floaters) this.els.floaters.innerHTML = '';
       }
     }
@@ -1410,7 +1521,7 @@ export class UI {
     while (this.els.achToasts.children.length > 3) this.els.achToasts.firstChild.remove();
     setTimeout(() => d.remove(), 4800);
   }
-  setHint(text) { this.els.battleHint.textContent = text; }
+  setHint(text) { this._setTextIfChanged('battleHint', this.els.battleHint, text); }
 
   /** 立即收起疆域发现横幅（摄影模式或弹窗打开时防遮挡） */
   hideRegionDiscovery() {
@@ -1462,6 +1573,9 @@ export class UI {
 
   // ---------- 战场 UI ----------
   updateQueue(queue, active, round, nextRoundPreview = []) {
+    const lang = getLang();
+    const ri = $('round-ind');
+    if (ri) this._setTextIfChanged('roundInd', ri, i18nT('bat.roundFmt', '第 {n} 回合').replace('{n}', String(round)));
     const items = [];
     const stackMap = new Map();
     const maxCur = (typeof window !== 'undefined' && window.innerWidth >= 1480) ? 6 : 4;
@@ -1469,13 +1583,25 @@ export class UI {
     for (const st of queue.slice(0, maxCur)) if (st.alive) { stackMap.set(st.id, st); items.push(this.queueChip(st, false)); }
     if (nextRoundPreview && nextRoundPreview.length) {
       const slotsLeft = (typeof window !== 'undefined' && window.innerWidth >= 1480) ? 3 : 2;
-      const nrTip = getLang() === 'en' ? 'Next-round initiative preview' : '下回合优先行动顺位预览';
+      const nrTip = lang === 'en' ? 'Next-round initiative preview' : '下回合优先行动顺位预览';
       items.push(`<span class="q-next-div" tabindex="0" style="font-size:10.5px;color:var(--gold);padding:2px 5px;border-left:1px solid rgba(255,215,107,.45);opacity:.88;white-space:nowrap;flex-shrink:0" aria-label="${nrTip}">R${round + 1} ▶</span>`);
       for (const ns of nextRoundPreview.slice(0, slotsLeft)) {
         if (ns.alive) { stackMap.set(ns.id, ns); items.push(this.queueChip(ns, false, true)); }
       }
     }
-    this.els.queue.innerHTML = items.join('');
+    const queueHtml = items.join('');
+    let ariaSig = `${round}|${lang}`;
+    for (const st of stackMap.values()) {
+      ariaSig += `;${st.id},${st.count},${st.topHP},${st.spdBonus || 0},${st.defending ? 1 : 0},${st.blessRounds || 0},${st.prayerRounds || 0},${st.shieldRounds || 0},${st.enraged ? 1 : 0},${st.bloodlustRounds || 0},${st.slowRounds || 0},${st.blindRounds || 0},${st.waited ? 1 : 0}`;
+    }
+    const queueKey = `${ariaSig}#${this._htmlFingerprint(queueHtml)}`;
+    if (this._hudMemo.battleQueue === queueKey) {
+      this._domPerfStats.hudSkips++;
+      return;
+    }
+    this._hudMemo.battleQueue = queueKey;
+    this.els.queue.innerHTML = queueHtml;
+    this._domPerfStats.hudWrites++;
     const nextDiv = this.els.queue.querySelector('.q-next-div');
     if (nextDiv) {
       const showNext = () => {
@@ -1553,8 +1679,6 @@ export class UI {
         }
       };
     });
-    const ri = $('round-ind');
-    if (ri) ri.textContent = i18nT('bat.roundFmt', '第 {n} 回合').replace('{n}', String(round));
   }
   queueChip(st, isActive, dim = false) {
     const statusIcon = st.blindRounds > 0 ? `<span class="q-st" style="color:#c084fc" aria-hidden="true">👁</span>`
@@ -1571,7 +1695,7 @@ export class UI {
       ${unitBadge(st.type, 15)}${statusIcon}<span class="q-name">${unitName(st.type, st.t.name)}</span><b class="q-cnt">${st.count}</b>${retalDot}</div>`;
   }
   updateActivePanel(st, heroMp) {
-    if (!st) { this.els.activeInfo.innerHTML = ''; return; }
+    if (!st) { this._setHtmlIfChanged('activeInfo', this.els.activeInfo, ''); return; }
     const t = st.t;
     const en = getLang() === 'en';
     const sideName = st.side === 0 ? i18nT('bat.ally', '我方') : i18nT('bat.enemy', '敌方');
@@ -1599,7 +1723,7 @@ export class UI {
       return `<span class="trait-pill" tabindex="0" data-ai-tip-t="✦ ${tn}" data-ai-tip-d="${td}">${tn}</span>`;
     });
     const pillsRow = [...statusItems, ...traitItems].join('');
-    this.els.activeInfo.innerHTML =
+    const activeHtml =
       `<div class="ai-wrap">` +
         `<span class="ai-unit-medallion ${st.side === 1 ? 'is-enemy' : 'is-ally'}" data-ai-unit="${st.type}">${unitBadge(st.type, 18)}</span>` +
         `<div class="ai-body">` +
@@ -1609,6 +1733,7 @@ export class UI {
           (pillsRow ? `<div class="ai-traits">${pillsRow}</div>` : '') +
         `</div>` +
       `</div>`;
+    if (!this._setHtmlIfChanged('activeInfo', this.els.activeInfo, activeHtml)) return;
     this.els.activeInfo.querySelectorAll('[data-ai-tip-t]').forEach(pill => {
       const show = (ev) => {
         if (document.body?.classList.contains('photo-mode') || this.isModalOpen()) return;
@@ -1629,18 +1754,26 @@ export class UI {
   updateBattlePower(allyPow, enemyPow) {
     const bar = $('battle-power-bar');
     if (!bar) return;
+    const lang = getLang();
     const tot = Math.max(1, allyPow + enemyPow);
     const pct = Math.max(0, Math.min(100, Math.round((allyPow / tot) * 100)));
+    const bpKey = `${lang}|${allyPow}|${enemyPow}|${pct}`;
+    if (this._hudMemo.battlePower === bpKey) {
+      this._domPerfStats.hudSkips++;
+      return;
+    }
+    this._hudMemo.battlePower = bpKey;
     const al = $('bp-ally-lbl'), el = $('bp-enemy-lbl'), fill = $('bp-fill-ally');
     if (al) al.textContent = `⚔ ${pct}%`;
     if (el) el.textContent = `${100 - pct}% ☠`;
     if (fill) fill.style.width = `${pct}%`;
-    const bpDesc = getLang() === 'en'
+    const bpDesc = lang === 'en'
       ? `Your Forces ${allyPow} (${pct}%) vs Enemy Forces ${enemyPow} (${100 - pct}%)`
       : `我军残存战力 ${allyPow} (${pct}%) vs 敌军残存战力 ${enemyPow} (${100 - pct}%)`;
     bar.dataset.bpTip = bpDesc;
-    bar.setAttribute('aria-label', getLang() === 'en' ? `Battle Balance of Power: ${bpDesc}` : `战场实时战力天平：${bpDesc}`);
+    bar.setAttribute('aria-label', lang === 'en' ? `Battle Balance of Power: ${bpDesc}` : `战场实时战力天平：${bpDesc}`);
     bar.removeAttribute('title');
+    this._domPerfStats.hudWrites++;
   }
   updateMuteButton(muted) {
     const m = !!muted;
@@ -1711,17 +1844,33 @@ export class UI {
       autoBattle, speedMult, warMachines, terrainTag, activeSets,
       canSwapFormation, formName, catapultModeLabel, enemyHero,
     };
+    const btLang = getLang();
     if (this.els.btnAuto) {
-      this.els.btnAuto.classList.toggle('btn-active', !!autoBattle);
-      this.els.btnAuto.setAttribute('aria-pressed', autoBattle ? 'true' : 'false');
-      this.els.btnAuto.textContent = autoBattle ? i18nT('bat.autoStop', '停止自动 (A)') : i18nT('bat.auto', '自动 (A)');
+      const autoKey = `${btLang}|${autoBattle ? 1 : 0}`;
+      if (this._hudMemo.btAuto !== autoKey) {
+        this._hudMemo.btAuto = autoKey;
+        this.els.btnAuto.classList.toggle('btn-active', !!autoBattle);
+        this.els.btnAuto.setAttribute('aria-pressed', autoBattle ? 'true' : 'false');
+        this.els.btnAuto.textContent = autoBattle ? i18nT('bat.autoStop', '停止自动 (A)') : i18nT('bat.auto', '自动 (A)');
+        this._domPerfStats.hudWrites++;
+      } else {
+        this._domPerfStats.hudSkips++;
+      }
     }
     if (this.els.btnSpeed) {
       const sp = speedMult || 1;
-      this.els.btnSpeed.textContent = `${sp}x (F)`;
-      this.els.btnSpeed.setAttribute('aria-pressed', sp > 1 ? 'true' : 'false');
-      this.els.btnSpeed.classList.toggle('btn-active', sp > 1);
+      const spdKey = String(sp);
+      if (this._hudMemo.btSpeed !== spdKey) {
+        this._hudMemo.btSpeed = spdKey;
+        this.els.btnSpeed.textContent = `${sp}x (F)`;
+        this.els.btnSpeed.setAttribute('aria-pressed', sp > 1 ? 'true' : 'false');
+        this.els.btnSpeed.classList.toggle('btn-active', sp > 1);
+        this._domPerfStats.hudWrites++;
+      } else {
+        this._domPerfStats.hudSkips++;
+      }
     }
+    this._lastCatapultModeLabel = catapultModeLabel;
     if (this.els.warMachinesBar) {
       const en = getLang() === 'en';
       const wm = warMachines || {};
@@ -1788,57 +1937,59 @@ export class UI {
           : '依托己方坚固城防，全体友军额外获得 +2 防御，并享王国守城箭塔齐射支援。';
         list.push(`<span class="wm-badge" tabindex="0" data-wm-tip="home_fortress" data-tip-t="${escAttr(`🏰 ${en ? 'Home Citadel Defense' : '主城防卫战加成'}`)}" data-tip-d="${escAttr(hDesc)}" style="border-color:#60a5fa;color:#93c5fd" aria-label="${escAttr(hNm)}">🏰 ${hNm}</span>`);
       }
-      this.els.warMachinesBar.innerHTML = list.join('');
-      const fBtn = $('btn-battle-form');
-      if (fBtn) fBtn.onclick = () => { this.hideTooltip(); this.h.onSwapBattleFormation?.(); };
-      const anchorBarTipY = (btnRect) => {
-        const barRect = $('battlebar')?.getBoundingClientRect();
-        return barRect && barRect.top > 0 ? Math.min(btnRect.top - 10, barRect.top - 10) : (btnRect.top - 12);
-      };
-      this.els.warMachinesBar.querySelectorAll('[data-wm-tip]').forEach(el => {
-        const k = el.dataset.wmTip;
-        const showWmTip = (ev) => {
-          if (document.body?.classList.contains('photo-mode') || this.isModalOpen()) return;
-          if (ev?.type === 'focus' && (performance.now() < (this._suppressFocusTipUntil || 0) || (el.matches && !el.matches(':focus-visible')))) return;
-          const rect = el.getBoundingClientRect();
-          if (!rect || rect.width <= 0) return;
-          const titleTxt = el.dataset.tipT || el.textContent?.trim() || k;
-          const descTxt = el.dataset.tipD || '';
-          const html = `<div class="tt-bat-act" data-btip="wm-${k}">` +
-            `<div class="tt-bat-act-head"><span class="tt-bat-act-title">${titleTxt}</span></div>` +
-            `<div class="tt-bat-act-desc">${descTxt}</div>` +
-          `</div>`;
-          this.showTooltip(rect.left + rect.width / 2 - 120, anchorBarTipY(rect), html, { allowTouch: true });
+      const wmHtml = list.join('');
+      if (this._setHtmlIfChanged('warMachinesBar', this.els.warMachinesBar, wmHtml)) {
+        const fBtn = $('btn-battle-form');
+        if (fBtn) fBtn.onclick = () => { this.hideTooltip(); this.h.onSwapBattleFormation?.(); };
+        const anchorBarTipY = (btnRect) => {
+          const barRect = $('battlebar')?.getBoundingClientRect();
+          return barRect && barRect.top > 0 ? Math.min(btnRect.top - 10, barRect.top - 10) : (btnRect.top - 12);
         };
-        el.onmouseenter = showWmTip;
-        el.onfocus = showWmTip;
-        el.onmouseleave = () => this.hideTooltip();
-        el.onblur = () => this.hideTooltip();
-      });
-      const cBtn = $('btn-catapult-aim');
-      if (cBtn) {
-        const anchorCatTipY = anchorBarTipY;
-        const showCatTip = (ev) => {
-          if (document.body?.classList.contains('photo-mode') || this.isModalOpen()) return;
-          if (ev?.type === 'focus' && (performance.now() < (this._suppressFocusTipUntil || 0) || (cBtn.matches && !cBtn.matches(':focus-visible')))) return;
-          const rect = cBtn.getBoundingClientRect();
-          if (!rect || rect.width <= 0) return;
-          this.showTooltip(rect.left + rect.width / 2 - 140, anchorCatTipY(rect), this._buildCatapultTooltipHtml(catapultModeLabel), { allowTouch: true });
-        };
-        const hideCatTip = () => this.hideTooltip();
-        cBtn.onmouseenter = showCatTip;
-        cBtn.onfocus = showCatTip;
-        cBtn.onmouseleave = hideCatTip;
-        cBtn.onblur = hideCatTip;
-        cBtn.onclick = () => {
-          this.h.onCycleCatapultAim?.();
-          const refreshed = $('btn-catapult-aim');
-          if (refreshed && refreshed.matches(':hover')) {
-            const rect = refreshed.getBoundingClientRect();
-            const liveLabel = refreshed.textContent?.replace(/^🎯\s*(?:Catapult:\s*|投石[：:])/, '').trim() || catapultModeLabel;
-            if (rect && rect.width > 0) this.showTooltip(rect.left + rect.width / 2 - 140, anchorCatTipY(rect), this._buildCatapultTooltipHtml(liveLabel), { allowTouch: true });
-          }
-        };
+        this.els.warMachinesBar.querySelectorAll('[data-wm-tip]').forEach(el => {
+          const k = el.dataset.wmTip;
+          const showWmTip = (ev) => {
+            if (document.body?.classList.contains('photo-mode') || this.isModalOpen()) return;
+            if (ev?.type === 'focus' && (performance.now() < (this._suppressFocusTipUntil || 0) || (el.matches && !el.matches(':focus-visible')))) return;
+            const rect = el.getBoundingClientRect();
+            if (!rect || rect.width <= 0) return;
+            const titleTxt = el.dataset.tipT || el.textContent?.trim() || k;
+            const descTxt = el.dataset.tipD || '';
+            const html = `<div class="tt-bat-act" data-btip="wm-${k}">` +
+              `<div class="tt-bat-act-head"><span class="tt-bat-act-title">${titleTxt}</span></div>` +
+              `<div class="tt-bat-act-desc">${descTxt}</div>` +
+            `</div>`;
+            this.showTooltip(rect.left + rect.width / 2 - 120, anchorBarTipY(rect), html, { allowTouch: true });
+          };
+          el.onmouseenter = showWmTip;
+          el.onfocus = showWmTip;
+          el.onmouseleave = () => this.hideTooltip();
+          el.onblur = () => this.hideTooltip();
+        });
+        const cBtn = $('btn-catapult-aim');
+        if (cBtn) {
+          const anchorCatTipY = anchorBarTipY;
+          const showCatTip = (ev) => {
+            if (document.body?.classList.contains('photo-mode') || this.isModalOpen()) return;
+            if (ev?.type === 'focus' && (performance.now() < (this._suppressFocusTipUntil || 0) || (cBtn.matches && !cBtn.matches(':focus-visible')))) return;
+            const rect = cBtn.getBoundingClientRect();
+            if (!rect || rect.width <= 0) return;
+            this.showTooltip(rect.left + rect.width / 2 - 140, anchorCatTipY(rect), this._buildCatapultTooltipHtml(this._lastCatapultModeLabel), { allowTouch: true });
+          };
+          const hideCatTip = () => this.hideTooltip();
+          cBtn.onmouseenter = showCatTip;
+          cBtn.onfocus = showCatTip;
+          cBtn.onmouseleave = hideCatTip;
+          cBtn.onblur = hideCatTip;
+          cBtn.onclick = () => {
+            this.h.onCycleCatapultAim?.();
+            const refreshed = $('btn-catapult-aim');
+            if (refreshed && refreshed.matches(':hover')) {
+              const rect = refreshed.getBoundingClientRect();
+              const liveLabel = refreshed.textContent?.replace(/^🎯\s*(?:Catapult:\s*|投石[：:])/, '').trim() || this._lastCatapultModeLabel;
+              if (rect && rect.width > 0) this.showTooltip(rect.left + rect.width / 2 - 140, anchorCatTipY(rect), this._buildCatapultTooltipHtml(liveLabel), { allowTouch: true });
+            }
+          };
+        }
       }
     }
     this._syncBattlebarClearance();
@@ -2323,7 +2474,15 @@ export class UI {
     return el;
   }
   setBattleButtons({ wait, defend, spell, spellText, ult, ultText, ultTitle }) {
-    const en = getLang() === 'en';
+    const lang = getLang();
+    const btnSig = `${lang}|${wait ? 1 : 0}|${defend ? 1 : 0}|${spell ? 1 : 0}|${spellText || ''}|${ult ? 1 : 0}|${ultText || ''}|${ultTitle || ''}`;
+    if (this._hudMemo.battleButtons === btnSig) {
+      this._domPerfStats.hudSkips++;
+      return;
+    }
+    this._hudMemo.battleButtons = btnSig;
+    this._domPerfStats.hudWrites++;
+    const en = lang === 'en';
     this.els.btnWait.disabled = !wait;
     this.els.btnDefend.disabled = !defend;
     this.els.btnSpell.disabled = !spell;
@@ -2750,12 +2909,12 @@ export class UI {
     }
   }
 
-  // ---------- 战术提示（4角 0px 视口防裁切 + 后置像素精校，精确补偿 transform: translate(16px, -100%)） ----------
+  // ---------- 战术提示（GPU translate3d 零布局回流 + 内容尺寸缓存 + 4角 0px 视口防裁切） ----------
   showTooltip(x, y, html, opts = {}) {
     const t = $('tooltip');
     if (!t) return;
     if (typeof document !== 'undefined' && document.body?.classList.contains('photo-mode')) {
-      t.classList.add('hidden');
+      this.hideTooltip();
       return;
     }
     if (!opts?.allowTouch && performance.now() - (this._lastTouchAt || 0) < 420) return;
@@ -2765,41 +2924,59 @@ export class UI {
     const sy = Number.isFinite(Number(y)) ? Number(y) : Math.round(vh * 0.5);
     const pad = 8;
     const tx = 16;
-    // 先复位坐标再显影量测，彻底杜绝上次靠边位置触发的 shrink-wrap 错位
-    t.style.left = '0px';
-    t.style.top = '0px';
-    t.innerHTML = html;
-    t.classList.remove('hidden');
-    const measured = t.getBoundingClientRect();
-    const w = measured.width || t.offsetWidth || 280;
-    const h = measured.height || t.offsetHeight || 96;
-    let leftPx = sx;
-    if (leftPx + tx + w > vw - pad) {
-      leftPx = sx - tx - w - tx;
+    const cache = this._tooltipCache || (this._tooltipCache = { html: '', w: 280, h: 96, vw: 0, vh: 0, fx: null, fy: null, visible: false });
+    const htmlStr = String(html ?? '');
+    const htmlFp = this._htmlFingerprint(htmlStr);
+    const contentChanged = cache.html !== htmlFp || cache.vw !== vw || cache.vh !== vh;
+
+    if (contentChanged) {
+      cache.html = htmlFp;
+      cache.vw = vw;
+      cache.vh = vh;
+      t.innerHTML = htmlStr;
+      this._domPerfStats.tooltipHtmlWrites++;
+      if (!cache.visible || t.classList.contains('hidden')) {
+        t.classList.remove('hidden');
+        cache.visible = true;
+      }
+      // 仅在内容或视口变更时量测一次渲染尺寸，后续 mousemove 零回流直接复用缓存尺寸
+      const measured = t.getBoundingClientRect();
+      cache.w = measured.width || t.offsetWidth || 280;
+      cache.h = measured.height || t.offsetHeight || 96;
+    } else {
+      this._domPerfStats.tooltipHtmlSkips++;
+      if (!cache.visible || t.classList.contains('hidden')) {
+        t.classList.remove('hidden');
+        cache.visible = true;
+      }
     }
-    const minX = pad - tx;
-    const maxX = Math.max(minX, vw - w - pad - tx);
-    leftPx = Math.max(minX, Math.min(maxX, leftPx));
-    let topPx = sy;
-    if (topPx - h < pad) {
-      topPx = sy + h + 16;
+
+    const w = cache.w;
+    const h = cache.h;
+    let finalX = sx + tx;
+    if (finalX + w > vw - pad) {
+      finalX = sx - w - tx;
     }
-    const minY = Math.min(vh - pad, h + pad);
-    const maxY = Math.max(minY, vh - pad);
-    topPx = Math.max(minY, Math.min(maxY, topPx));
-    t.style.left = `${Math.round(leftPx)}px`;
-    t.style.top = `${Math.round(topPx)}px`;
-    // 二次渲染盒实测精校：确保 4 角 × 多分辨率 × 90%/100%/110% 缩放均严格 0px 越界
-    const r = t.getBoundingClientRect();
-    let dx = 0, dy = 0;
-    if (r.right > vw - pad) dx = (vw - pad) - r.right;
-    if (r.left + dx < pad) dx += pad - (r.left + dx);
-    if (r.bottom > vh - pad) dy = (vh - pad) - r.bottom;
-    if (r.top + dy < pad) dy += pad - (r.top + dy);
-    if (Math.abs(dx) >= 0.5) t.style.left = `${Math.round(leftPx + dx)}px`;
-    if (Math.abs(dy) >= 0.5) t.style.top = `${Math.round(topPx + dy)}px`;
+    finalX = Math.round(Math.max(pad, Math.min(Math.max(pad, vw - w - pad), finalX)));
+    let finalY = sy - h;
+    if (finalY < pad) {
+      finalY = sy + 16;
+    }
+    finalY = Math.round(Math.max(pad, Math.min(Math.max(pad, vh - h - pad), finalY)));
+
+    if (!contentChanged && cache.fx === finalX && cache.fy === finalY) {
+      this._domPerfStats.tooltipFullSkips++;
+      return;
+    }
+    cache.fx = finalX;
+    cache.fy = finalY;
+    t.style.transform = `translate3d(${finalX}px, ${finalY}px, 0)`;
   }
-  hideTooltip() { $('tooltip')?.classList.add('hidden'); }
+  hideTooltip() {
+    const t = $('tooltip');
+    if (t && !t.classList.contains('hidden')) t.classList.add('hidden');
+    if (this._tooltipCache) this._tooltipCache.visible = false;
+  }
 
   /** 格式化战场攻击悬浮预览卡片（含斩杀徽章、反击安全/警示胶囊与双语战术修正芯片） */
   formatBattleAttackTooltip(attacker, target, p, { meleePick = null, breathTarget = null } = {}) {
@@ -2980,9 +3157,16 @@ export class UI {
     const pvHtml = (this._hoverPreviewStack === st && this._hoverPreviewHtml)
       ? `<div class="stk-preview">${this._hoverPreviewHtml}</div>`
       : '';
-    el.innerHTML = `${pvHtml}<div>${Math.max(0, st.count)}</div>` +
+    const nextHtml = `${pvHtml}<div>${Math.max(0, st.count)}</div>` +
       `<div class="stk-hp-mini"><div class="stk-hp-fill" style="width:${hpPct}%"></div></div>` +
       (flags.length ? `<div class="stk-buffs">${flags.join('')}</div>` : '');
+    if (el._lastLabelHtml === nextHtml) {
+      this._domPerfStats.hudSkips++;
+      return;
+    }
+    el._lastLabelHtml = nextHtml;
+    el.innerHTML = nextHtml;
+    this._domPerfStats.hudWrites++;
   }
   setStackHoverPreview(stack, preview) {
     if (!stack || !stack.label || !preview) { this.clearStackHoverPreview(); return; }
@@ -3016,11 +3200,13 @@ export class UI {
     }
     ribbon.className = pvCls;
     ribbon.innerHTML = html;
+    stack.label._lastLabelHtml = null;
   }
   clearStackHoverPreview() {
     if (this._hoverPreviewStack?.label) {
       this._hoverPreviewStack.label.classList.remove('stk-targeted');
       this._hoverPreviewStack.label.querySelector('.stk-preview')?.remove();
+      this._hoverPreviewStack.label._lastLabelHtml = null;
     }
     this._hoverPreviewStack = null;
     this._hoverPreviewHtml = '';
@@ -3042,8 +3228,18 @@ export class UI {
       : (st.type === 'champion' || st.type === 'champion2') ? 1.88
       : 1.56;
     const p = projectToScreen(this._lblV, camera, this._lblP);
-    st.label.style.display = p.behind ? 'none' : 'block';
-    st.label.style.transform = `translate(-50%,-100%) translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`;
+    const hidden = !!p.behind;
+    if (st._lblPosHidden !== hidden) {
+      st._lblPosHidden = hidden;
+      st.label.style.display = hidden ? 'none' : 'block';
+    }
+    if (hidden) return;
+    const rx = Math.round(p.x * 2) / 2;
+    const ry = Math.round(p.y * 2) / 2;
+    if (st._lblPosX === rx && st._lblPosY === ry) return;
+    st._lblPosX = rx;
+    st._lblPosY = ry;
+    st.label.style.transform = `translate3d(${rx}px,${ry}px,0) translate(-50%,-100%)`;
   }
 
   // ---------- 飘字（弹性弹出 + 错位防重叠） ----------
@@ -3266,6 +3462,7 @@ export class UI {
       this.els.townHoverPin.classList.add('hidden');
       this.els.townHoverPin.innerHTML = '';
     }
+    this._townHoverMemo = null;
     if (ts) {
       ts.classList.add('hidden');
       ts.classList.remove('theme-dread', 'is-standalone-fallback', 'is-showcase');
@@ -3281,6 +3478,7 @@ export class UI {
       this.els.townDrawer.classList.remove('is-collapsed');
       this.els.townDrawer.innerHTML = '';
     }
+    if (this.els.townQuickPills) this.els.townQuickPills.innerHTML = '';
     if (this.els.townHotkeyStrip) this.els.townHotkeyStrip.innerHTML = '';
     if (this.els.townDock) this.els.townDock.innerHTML = '';
     this._townController = null;
@@ -3329,26 +3527,34 @@ export class UI {
   }
   isModalOpen() { return !this.els.modal.classList.contains('hidden') || this.isTownOpen(); }
 
-  /** 更新全屏 3D 主城悬停建筑浮标（由 main.js 转发 TownScene3D.onPointerMove 结果） */
+  /** 更新全屏 3D 主城悬停建筑浮标（GPU translate3d 零布局回流 + 两级脏键记忆跳过重复 innerHTML） */
   setTownHoverInfo(info) {
     const pin = this.els.townHoverPin;
     if (!pin) return;
     if (!info || !this.isTownOpen()) {
-      pin.classList.add('hidden');
-      pin.setAttribute('aria-hidden', 'true');
+      if (this._townHoverMemo?.visible || !pin.classList.contains('hidden')) {
+        pin.classList.add('hidden');
+        pin.setAttribute('aria-hidden', 'true');
+      }
+      if (this._townHoverMemo) this._townHoverMemo.visible = false;
       return;
     }
-    const en = getLang() === 'en';
+    const lang = getLang();
+    const en = lang === 'en';
     const st = this._townState || {};
     const bld = st.buildings || {};
     const id = String(info.id || info.buildingId || info.plotId || '');
     const sp = info.screenPos || { x: info.x ?? 0.5, y: info.y ?? 0.44 };
+    const vw = Math.max(1, window.innerWidth || 1280);
+    const vh = Math.max(1, window.innerHeight || 720);
     let px = Number(sp.x);
     let py = Number(sp.y);
     if (!Number.isFinite(px)) px = 0.5;
     if (!Number.isFinite(py)) py = 0.44;
-    const xPct = Math.max(11, Math.min(89, (px <= 1.05 && px >= -0.05) ? px * 100 : (px / Math.max(1, window.innerWidth)) * 100));
-    const yPct = Math.max(13, Math.min(76, (py <= 1.05 && py >= -0.05) ? py * 100 : (py / Math.max(1, window.innerHeight)) * 100));
+    const normX = (px <= 1.05 && px >= -0.05) ? px : (px / vw);
+    const normY = (py <= 1.05 && py >= -0.05) ? py : (py / vh);
+    const xPx = Math.round(Math.max(0.11, Math.min(0.89, normX)) * vw);
+    const yPx = Math.round(Math.max(0.13, Math.min(0.76, normY)) * vh);
 
     const bDef = TOWN_BUILDINGS[id] || null;
     const defaultTitles = {
@@ -3378,40 +3584,63 @@ export class UI {
           ? (id === 'barracks' ? true : !!(bld.citadel || bld.castle_keep || bld.city_hall || bld.capitol || true))
           : !!bld[id]);
 
-    let detailHtml = '';
-    if (isBuilt) {
-      const desc = bDef
-        ? buildingDesc(id, bDef.desc)
-        : (id === 'barracks'
-            ? (en ? (st.barracksUpgraded ? 'Elite Guard recruitment & field promotion active' : 'Recruit kingdom units or upgrade to Elite Barracks')
-                  : (st.barracksUpgraded ? '可招募全部精锐禁卫军并原地进阶部队' : '招募基础兵种或升级为精锐禁卫军兵营'))
-            : (en ? 'Heart of the Realm — City Hall, Capitol & Fortifications' : '王国政务与城防中枢 · 市政大厅与城垣要塞'));
-      detailHtml = `<div class="thp-desc">${desc}</div>`;
-    } else if (bDef && bDef.cost) {
-      const entries = Object.entries(bDef.cost).filter(([, v]) => v > 0);
-      detailHtml = entries.length
-        ? `<div class="thp-costs">${entries.map(([k, v]) => {
-            const ok = (st.res?.[k] || 0) >= v;
-            return `<span class="castle-cost-pill ${ok ? 'is-afford' : 'is-short'}">${icon(k, 11)} <b>${v}</b></span>`;
-          }).join('')}</div>`
-        : `<div class="thp-desc">${buildingDesc(id, bDef.desc)}</div>`;
+    const themeKey = this.els.townScreen?.classList.contains('theme-dread') ? 'dread' : 'royal';
+    const costSig = (!isBuilt && bDef?.cost)
+      ? Object.entries(bDef.cost).filter(([, v]) => v > 0).map(([k, v]) => `${k}:${v}:${(st.res?.[k] || 0) >= v ? 1 : 0}`).join(',')
+      : `${st.barracksUpgraded ? 1 : 0}`;
+    const contentKey = `${id}|${isBuilt ? 1 : 0}|${themeKey}|${lang}|${safeTitle}|${costSig}`;
+    const posKey = `${xPx},${yPx}`;
+
+    const prev = this._townHoverMemo;
+    if (prev && prev.visible && prev.contentKey === contentKey && prev.posKey === posKey) {
+      this._domPerfStats.hoverPinFullSkips++;
+      return;
     }
 
-    const icoKey = bDef?.icon || (id === 'barracks' ? 'sword' : id === 'citadel' ? 'castle' : 'star');
-    pin.style.left = `${xPct.toFixed(1)}%`;
-    pin.style.top = `${yPct.toFixed(1)}%`;
-    pin.innerHTML = `
-      <div class="thp-card ${isBuilt ? 'is-built' : 'is-unbuilt'}">
-        <div class="thp-head">
-          <span class="thp-ico">${icon(icoKey, 15)}</span>
-          <span class="thp-title">${safeTitle}</span>
-          <span class="thp-badge ${isBuilt ? 'is-built' : 'is-unbuilt'}">${isBuilt ? i18nT('town.pin.built', '✔ 已建成') : i18nT('town.pin.unbuilt', '◇ 未建造')}</span>
-        </div>
-        ${detailHtml}
-        <div class="thp-hint">${isBuilt ? i18nT('town.pin.enter', '✦ 点击进入功能面板') : i18nT('town.pin.build', '⚒ 点击前往建造')}</div>
-      </div>`;
-    pin.classList.remove('hidden');
-    pin.setAttribute('aria-hidden', 'false');
+    if (!prev || prev.contentKey !== contentKey) {
+      let detailHtml = '';
+      if (isBuilt) {
+        const desc = bDef
+          ? buildingDesc(id, bDef.desc)
+          : (id === 'barracks'
+              ? (en ? (st.barracksUpgraded ? 'Elite Guard recruitment & field promotion active' : 'Recruit kingdom units or upgrade to Elite Barracks')
+                    : (st.barracksUpgraded ? '可招募全部精锐禁卫军并原地进阶部队' : '招募基础兵种或升级为精锐禁卫军兵营'))
+              : (en ? 'Heart of the Realm — City Hall, Capitol & Fortifications' : '王国政务与城防中枢 · 市政大厅与城垣要塞'));
+        detailHtml = `<div class="thp-desc">${desc}</div>`;
+      } else if (bDef && bDef.cost) {
+        const entries = Object.entries(bDef.cost).filter(([, v]) => v > 0);
+        detailHtml = entries.length
+          ? `<div class="thp-costs">${entries.map(([k, v]) => {
+              const ok = (st.res?.[k] || 0) >= v;
+              return `<span class="castle-cost-pill ${ok ? 'is-afford' : 'is-short'}">${icon(k, 11)} <b>${v}</b></span>`;
+            }).join('')}</div>`
+          : `<div class="thp-desc">${buildingDesc(id, bDef.desc)}</div>`;
+      }
+
+      const icoKey = bDef?.icon || (id === 'barracks' ? 'sword' : id === 'citadel' ? 'castle' : 'star');
+      pin.innerHTML = `
+        <div class="thp-card ${isBuilt ? 'is-built' : 'is-unbuilt'}">
+          <div class="thp-head">
+            <span class="thp-ico">${icon(icoKey, 15)}</span>
+            <span class="thp-title">${safeTitle}</span>
+            <span class="thp-badge ${isBuilt ? 'is-built' : 'is-unbuilt'}">${isBuilt ? i18nT('town.pin.built', '✔ 已建成') : i18nT('town.pin.unbuilt', '◇ 未建造')}</span>
+          </div>
+          ${detailHtml}
+          <div class="thp-hint">${isBuilt ? i18nT('town.pin.enter', '✦ 点击进入功能面板') : i18nT('town.pin.build', '⚒ 点击前往建造')}</div>
+        </div>`;
+      this._domPerfStats.hoverPinHtmlWrites++;
+    } else {
+      this._domPerfStats.hoverPinHtmlSkips++;
+    }
+
+    if (!prev || prev.posKey !== posKey) {
+      pin.style.transform = `translate3d(${xPx}px, ${yPx}px, 0)`;
+    }
+    if (!prev || !prev.visible || pin.classList.contains('hidden')) {
+      pin.classList.remove('hidden');
+      pin.setAttribute('aria-hidden', 'false');
+    }
+    this._townHoverMemo = { contentKey, posKey, visible: true };
   }
 
   /** 城镇竣工华丽鎏金横幅（伴随 3D 建筑拔地而起） */
@@ -4438,12 +4667,37 @@ export class UI {
           </div>`
         : '';
 
+      // ===== Wave 5: 计算可行动页签金点提醒 (build / recruit / mage) & 3D 建筑快捷导览胶囊 =====
+      const canAffordBld = (bid) => {
+        const b = TOWN_BUILDINGS[bid];
+        if (!b || bld[bid]) return false;
+        const reqOk = (b.req || []).every(r => r === '__grail__' ? !!state.grailFound : !!bld[r]);
+        return reqOk && Object.entries(b.cost || {}).every(([k, v]) => (state.res[k] || 0) >= v);
+      };
+      const dockBuildPrio = ['grail_shrine', 'city_hall', 'tavern', 'citadel', 'mage_guild_2', 'blacksmith', 'marketplace', 'stables_town', 'castle_keep', 'mage_guild_3', 'capitol'];
+      const dockRecBldId = dockBuildPrio.find(bid => {
+        const b = TOWN_BUILDINGS[bid];
+        return b && !bld[bid] && (b.req || []).every(r => r === '__grail__' ? !!state.grailFound : !!bld[r]);
+      }) || null;
+      const buildAdvisorReady = !!(dockRecBldId && canAffordBld(dockRecBldId));
+      const buildAnyReady = buildAdvisorReady || dockBuildPrio.some(canAffordBld);
+      const canUpgradeBarracksNow = !state.barracksUpgraded && Object.entries(BARRACKS_COST).every(([k, v]) => (state.res[k] || 0) >= v);
+      const recruitStockReady = canUpgradeBarracksNow || quickTypes.some(tp => {
+        const owned = hero.army.find(a => a.type === tp);
+        return (owned || hero.army.length < 7) && maxAffCost(effectiveUnitCost(tp)) > 0;
+      });
+      const nextMageDockId = !bld.mage_guild_2 ? 'mage_guild_2' : (!bld.mage_guild_3 ? 'mage_guild_3' : null);
+      const mageUpgradeReady = !!(nextMageDockId && canAffordBld(nextMageDockId));
+      const buildDotTip = buildAdvisorReady ? i18nT('town.dot.buildAdvisor', '军师推荐建筑已备齐资源，可立即建造！') : (buildAnyReady ? i18nT('town.dot.buildReady', '有新城镇建筑可立即兴建！') : '');
+      const recruitDotTip = recruitStockReady ? i18nT('town.dot.recruitReady', '兵营有可立即招募的兵力或精锐升级！') : '';
+      const mageDotTip = mageUpgradeReady ? i18nT('town.dot.mageReady', '魔法高塔可立即升级解锁更高阶奥术！') : '';
+
       const dockHtml = `
         <div class="town-dock-nav">
           <div class="town-nav-tabs" role="tablist" aria-label="${i18nT('tab.castleAria', '城堡功能页签')}">
-            <button type="button" role="tab" aria-selected="${activeTab === 'recruit' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'recruit' ? 'active' : ''}" data-tab="recruit">${icon('sword', 12)} <span>${i18nT('town.tab.recruit', '兵营')}</span></button>
-            <button type="button" role="tab" aria-selected="${activeTab === 'build' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'build' ? 'active' : ''}" data-tab="build">${icon('castle', 12)} <span>${i18nT('town.tab.build', '建设')}</span> <em class="tnav-cnt">${bldDoneCnt}</em></button>
-            <button type="button" role="tab" aria-selected="${activeTab === 'mage' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'mage' ? 'active' : ''}" data-tab="mage">${icon('book', 12)} <span>${i18nT('town.tab.mage', '魔法塔')}</span> <em class="tnav-cnt">L${mageLvDock}</em></button>
+            <button type="button" role="tab" aria-selected="${activeTab === 'recruit' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'recruit' ? 'active' : ''} ${recruitStockReady ? 'has-action' : ''}" data-tab="recruit"${recruitDotTip ? ` title="${recruitDotTip}"` : ''}>${icon('sword', 12)} <span>${i18nT('town.tab.recruit', '兵营')}</span>${recruitStockReady ? '<span class="town-tab-dot" data-tab-dot="recruit" aria-hidden="true"></span>' : ''}</button>
+            <button type="button" role="tab" aria-selected="${activeTab === 'build' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'build' ? 'active' : ''} ${buildAnyReady ? 'has-action' : ''}" data-tab="build"${buildDotTip ? ` title="${buildDotTip}"` : ''}>${icon('castle', 12)} <span>${i18nT('town.tab.build', '建设')}</span> <em class="tnav-cnt">${bldDoneCnt}</em>${buildAnyReady ? `<span class="town-tab-dot ${buildAdvisorReady ? 'is-advisor' : ''}" data-tab-dot="build" aria-hidden="true"></span>` : ''}</button>
+            <button type="button" role="tab" aria-selected="${activeTab === 'mage' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'mage' ? 'active' : ''} ${mageUpgradeReady ? 'has-action' : ''}" data-tab="mage"${mageDotTip ? ` title="${mageDotTip}"` : ''}>${icon('book', 12)} <span>${i18nT('town.tab.mage', '魔法塔')}</span> <em class="tnav-cnt">L${mageLvDock}</em>${mageUpgradeReady ? '<span class="town-tab-dot is-arcane" data-tab-dot="mage" aria-hidden="true"></span>' : ''}</button>
             <button type="button" role="tab" aria-selected="${activeTab === 'tavern' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'tavern' ? 'active' : ''}" data-tab="tavern">${icon('hero', 12)} <span>${i18nT('town.tab.tavern', '酒馆')}</span> <em class="tnav-cnt">${state.heroes?.length || 1}/3</em></button>
             <button type="button" role="tab" aria-selected="${activeTab === 'market' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'market' ? 'active' : ''}" data-tab="market">${icon('gold', 12)} <span>${i18nT('town.tab.market', '商行')}</span></button>
             <button type="button" role="tab" aria-selected="${activeTab === 'garrison' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'garrison' ? 'active' : ''}" data-tab="garrison">${icon('shield', 12)} <span>${i18nT('town.tab.garrison', '驻防')}</span></button>
@@ -4487,6 +4741,86 @@ export class UI {
           <div class="town-qr-strip">${quickStripHtml}</div>
         </div>`;
 
+      // ===== 5. 3D 建筑浮空快捷导览胶囊 (#town-quick-pills) =====
+      const fortLvPill = bld.castle_keep ? 3 : (bld.citadel ? 2 : 1);
+      const quickBldDefs = [
+        {
+          id: 'citadel',
+          ico: 'castle',
+          label: i18nT('town.qpill.citadel', '主堡'),
+          badge: `L${fortLvPill}`,
+          built: true,
+          tab: 'build',
+          action: canAffordBld('city_hall') || canAffordBld('capitol') || canAffordBld('citadel') || canAffordBld('castle_keep'),
+        },
+        {
+          id: 'barracks',
+          ico: 'sword',
+          label: i18nT('town.qpill.barracks', '兵营'),
+          badge: state.barracksUpgraded ? '★' : '',
+          built: true,
+          tab: 'recruit',
+          action: recruitStockReady,
+        },
+        {
+          id: 'mage_guild_2',
+          ico: 'book',
+          label: i18nT('town.qpill.mage', '魔法塔'),
+          badge: `L${mageLvDock}`,
+          built: true,
+          tab: 'mage',
+          action: mageUpgradeReady,
+          arcane: true,
+        },
+        {
+          id: 'tavern',
+          ico: 'hero',
+          label: i18nT('town.qpill.tavern', '酒馆'),
+          badge: bld.tavern ? `${state.heroes?.length || 1}/3` : '',
+          built: !!bld.tavern,
+          tab: bld.tavern ? 'tavern' : 'build',
+          action: !bld.tavern && canAffordBld('tavern'),
+        },
+        {
+          id: 'marketplace',
+          ico: 'gold',
+          label: i18nT('town.qpill.market', '商行'),
+          badge: '',
+          built: !!bld.marketplace,
+          tab: bld.marketplace ? 'market' : 'build',
+          action: !bld.marketplace && canAffordBld('marketplace'),
+        },
+        (state.grailFound || bld.grail_shrine)
+          ? {
+              id: 'grail_shrine',
+              ico: 'crown',
+              label: i18nT('town.qpill.grail', '圣杯'),
+              badge: bld.grail_shrine ? '👑' : '!',
+              built: !!bld.grail_shrine,
+              tab: bld.grail_shrine ? 'recruit' : 'build',
+              action: !bld.grail_shrine && !!state.grailFound,
+            }
+          : {
+              id: 'stables_town',
+              ico: 'move',
+              label: i18nT('town.qpill.stables', '马厩'),
+              badge: bld.stables_town ? '+2' : '',
+              built: !!bld.stables_town,
+              tab: bld.stables_town ? 'garrison' : 'build',
+              action: !bld.stables_town && canAffordBld('stables_town'),
+            },
+      ];
+      const quickPillsHtml = quickBldDefs.map(q => {
+        const isAct = activeTab === q.tab && !drawerCollapsed;
+        const tipTpl = q.action
+          ? i18nT('town.qpill.tipReady', '{name}（资源已备 · 可立即建造/升级）· 点击聚焦前往')
+          : (q.built
+              ? i18nT('town.qpill.tipBuilt', '{name}（已建成）· 点击聚焦 3D 镜头并打开面板')
+              : i18nT('town.qpill.tipGhost', '{name}（尚未建造）· 点击聚焦空地并查看需求'));
+        const tipTxt = tipTpl.replace('{name}', q.label);
+        return `<button type="button" class="town-qpill ${q.built ? 'is-built' : 'is-ghost'} ${isAct ? 'is-active' : ''} ${q.action ? 'has-action' : ''} ${q.arcane ? 'is-arcane' : ''}" data-quick-bld="${q.id}" data-quick-tab="${q.tab}" title="${tipTxt}" aria-label="${tipTxt}">${icon(q.ico, 12)}<span>${q.label}</span>${q.badge ? `<em class="town-qpill-badge">${q.badge}</em>` : ''}${q.action ? '<span class="town-qpill-dot" aria-hidden="true"></span>' : ''}</button>`;
+      }).join('');
+
       // 注入 DOM 并激活全屏主城状态
       ts.setAttribute('aria-label', i18nT('town.screenAria', '王国主城全景界面'));
       ts.classList.toggle('theme-dread', activeTheme === 'dread');
@@ -4497,6 +4831,10 @@ export class UI {
       this.els.townBpPanel.classList.toggle('is-open', blueprintOpen);
       this.els.townDrawer.innerHTML = drawerHtml;
       this.els.townDrawer.classList.toggle('is-collapsed', drawerCollapsed);
+      if (this.els.townQuickPills) {
+        this.els.townQuickPills.setAttribute('aria-label', i18nT('town.qpill.aria', '3D 主城建筑快捷导览'));
+        this.els.townQuickPills.innerHTML = quickPillsHtml;
+      }
       if (this.els.townHotkeyStrip) {
         this.els.townHotkeyStrip.textContent = i18nT('town.hotkeys', '⌨ 1–6 视角 · B 建设 · R 招募 · A 魔法塔 · T 酒馆 · M 商行 · O 环绕 · H 纯景 · Tab 切城 · ESC 离开');
       }
@@ -4647,7 +4985,7 @@ export class UI {
       const dockDrawerBtn = $('btn-town-dock-drawer');
       if (dockDrawerBtn) dockDrawerBtn.onclick = toggleDrawer;
 
-      // 3D 建筑卡片聚焦镜头按钮
+      // 3D 建筑卡片聚焦镜头按钮 + 浮空 3D 建筑快捷导览胶囊
       ts.querySelectorAll('[data-focus-bld]').forEach(btn => {
         btn.onclick = (e) => {
           e.stopPropagation();
@@ -4655,6 +4993,19 @@ export class UI {
           playRichSfx('ui_tab');
           helpers.onFocusBuilding?.(bid);
           if (!helpers.onFocusBuilding) helpers.townScene?.focusBuilding?.(bid);
+        };
+      });
+      ts.querySelectorAll('[data-quick-bld]').forEach(btn => {
+        btn.onclick = () => {
+          const bid = btn.dataset.quickBld;
+          const targetTab = btn.dataset.quickTab || plotToTab[bid] || 'build';
+          playRichSfx('ui_tab');
+          helpers.onFocusBuilding?.(bid);
+          if (!helpers.onFocusBuilding) helpers.townScene?.focusBuilding?.(bid);
+          activeTab = targetTab;
+          drawerCollapsed = false;
+          if (targetTab === 'build') focusedBuildingId = bid;
+          render();
         };
       });
 
@@ -9279,6 +9630,7 @@ export class UI {
     let curQ = quality;
     let curSc = sc;
     let curPerfHud = typeof getPerfHud === 'function' ? !!getPerfHud() : !!(perfHudEnabled ?? perfHud);
+    this.setPerfMode((opts.effectiveTier === 'low' || curQ === 'low') ? 'low' : curQ);
     const normalizeSlotDate = (raw) => {
       if (!raw) return '';
       const s = String(raw);
@@ -9494,6 +9846,7 @@ export class UI {
       btn.onclick = () => {
         playRichSfx('ui_tab');
         curQ = btn.dataset.q;
+        this.setPerfMode(curQ);
         onQuality(curQ);
         this.els.modalBox.querySelectorAll('button[data-q]').forEach(b => {
           b.classList.toggle('q-on', b === btn);
