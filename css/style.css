@@ -1664,7 +1664,7 @@ body:has(#modal:not(.hidden)) #week-banner { opacity: 0 !important; pointer-even
 
 /* ---------- 战术悬浮提示 ---------- */
 #tooltip {
-  position: fixed; z-index: 88; pointer-events: none; box-sizing: border-box;
+  position: fixed; left: 0; top: 0; z-index: 88; pointer-events: none; box-sizing: border-box;
   max-width: min(304px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto;
   background: linear-gradient(180deg, rgba(26, 20, 12, .93) 0%, rgba(13, 10, 6, .96) 100%);
   border: 1.5px solid var(--gold-dark); border-radius: 9px;
@@ -1672,7 +1672,9 @@ body:has(#modal:not(.hidden)) #week-banner { opacity: 0 !important; pointer-even
   backdrop-filter: blur(12px) saturate(1.18);
   -webkit-backdrop-filter: blur(12px) saturate(1.18);
   box-shadow: 0 12px 32px rgba(0,0,0,.74), 0 0 0 1px rgba(255,215,107,.12), inset 0 1px 0 rgba(255,238,180,.26);
-  transform: translate(16px, -100%);
+  will-change: transform;
+  contain: layout style;
+  transform: translate3d(-9999px, -9999px, 0);
 }
 .tt-warn, .tt-safe, .tt-trait, .tt-flank, .tt-ok { font-size: 11px; line-height: 1.45; }
 div.tt-warn, div.tt-safe, div.tt-trait, div.tt-flank {
@@ -5528,12 +5530,17 @@ body.photo-mode #town-hover-pin { display: none !important; }
 #town-screen.is-showcase .town-header,
 #town-screen.is-showcase .town-drawer,
 #town-screen.is-showcase .town-bp-panel,
-#town-screen.is-showcase .town-hover-pin,
+#town-screen.is-showcase .town-quick-pills,
 #town-screen.is-showcase .town-hotkey-strip {
   opacity: 0 !important;
   pointer-events: none !important;
   transform: translateY(-10px);
   transition: opacity .22s ease, transform .22s ease;
+}
+#town-screen.is-showcase .town-hover-pin {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
 }
 #town-screen.is-showcase .town-dock {
   opacity: 0 !important;
@@ -5777,13 +5784,17 @@ body.lang-en .town-cam-btn { padding: 3.5px 5px; font-size: 10.5px; }
   body.lang-en .town-week-pill { display: none; }
 }
 
-/* 3D 建筑悬停浮标名牌 (#town-hover-pin) */
+/* 3D 建筑悬停浮标名牌 (#town-hover-pin) — 纯 GPU translate3d 零布局回流定位 */
 .town-hover-pin {
   position: fixed;
+  left: 0;
+  top: 0;
   z-index: 73;
   pointer-events: none;
-  transform: translate(-50%, calc(-100% - 14px));
-  transition: left .08s linear, top .08s linear, opacity .14s ease;
+  will-change: transform;
+  contain: layout style;
+  transform: translate3d(-9999px, -9999px, 0);
+  transition: opacity .14s ease;
 }
 .thp-card {
   min-width: 208px;
@@ -5795,6 +5806,7 @@ body.lang-en .town-cam-btn { padding: 3.5px 5px; font-size: 10.5px; }
   box-shadow: 0 12px 30px rgba(0, 0, 0, .74), 0 0 18px rgba(255, 215, 107, .22), inset 0 1px 0 rgba(255, 245, 200, .28);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
+  transform: translate(-50%, calc(-100% - 14px));
 }
 .thp-card.is-unbuilt {
   border-color: rgba(212, 168, 68, .66);
@@ -6326,6 +6338,106 @@ body.town-open:has(#town-blueprint-panel.is-open):has(#town-build-banner:not(.hi
 .msc-name { font-size: 12px; font-weight: 700; color: var(--gold-bright); }
 .msc-desc { font-size: 10.5px; color: var(--text-mid); line-height: 1.35; }
 
+/* 3D 建筑浮空快捷导览胶囊栏 (#town-quick-pills) — 停泊于快捷键提示带上方 6px，永不与蓝图/抽屉重叠 */
+.town-quick-pills {
+  position: fixed;
+  left: 14px;
+  bottom: 148px;
+  z-index: 72;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+  max-width: calc(100vw - min(504px, 43vw) - 34px);
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 3px 4px;
+  transition: max-width .22s ease, opacity .2s ease;
+}
+.town-quick-pills::-webkit-scrollbar { display: none; }
+#town-screen:has(#town-drawer.is-collapsed) .town-quick-pills {
+  max-width: calc(100vw - 28px);
+}
+.town-qpill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(182, 146, 74, .52);
+  background: linear-gradient(180deg, rgba(28, 21, 12, .86), rgba(14, 10, 6, .90));
+  color: var(--text-hi);
+  font-size: 11px;
+  font-weight: 600;
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .52), inset 0 1px 0 rgba(255, 238, 180, .18);
+  transition: transform .14s ease, border-color .15s ease, background .15s ease, box-shadow .16s ease;
+}
+.town-qpill:hover {
+  transform: translateY(-1.5px);
+  border-color: var(--gold-bright);
+  background: linear-gradient(180deg, rgba(74, 54, 20, .92), rgba(32, 22, 9, .94));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .58), 0 0 12px rgba(255, 215, 107, .34);
+}
+.town-qpill.is-active {
+  border-color: var(--gold-bright);
+  background: linear-gradient(180deg, rgba(96, 68, 22, .92), rgba(44, 30, 10, .94));
+  color: #fffbeb;
+  box-shadow: 0 0 14px rgba(255, 215, 107, .42);
+}
+.town-qpill.is-ghost {
+  border-style: dashed;
+  border-color: rgba(182, 146, 74, .38);
+  color: var(--text-mid);
+  opacity: .84;
+}
+.town-qpill.is-ghost:hover { opacity: 1; }
+.town-qpill.has-action {
+  border-color: rgba(253, 224, 71, .78);
+}
+.town-qpill.is-arcane.has-action {
+  border-color: rgba(192, 132, 252, .82);
+}
+.town-qpill-badge {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 0 4.5px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .42);
+  color: #fde68a;
+  font-variant-numeric: tabular-nums;
+}
+.town-qpill.is-ghost .town-qpill-badge { color: var(--text-dim); }
+.town-qpill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fffbeb 0%, #fbbf24 55%, #b45309 100%);
+  box-shadow: 0 0 7px rgba(251, 191, 36, .95);
+  flex-shrink: 0;
+  animation: townDotPulse 1.5s ease-in-out infinite alternate;
+}
+.town-qpill.is-arcane .town-qpill-dot {
+  background: radial-gradient(circle at 35% 30%, #fdf4ff 0%, #c084fc 55%, #7e22ce 100%);
+  box-shadow: 0 0 8px rgba(192, 132, 252, .95);
+}
+#town-screen.theme-dread .town-qpill {
+  background: linear-gradient(180deg, rgba(36, 13, 18, .88), rgba(16, 7, 10, .92));
+  border-color: rgba(248, 113, 113, .45);
+}
+#town-screen.theme-dread .town-qpill.is-active {
+  background: linear-gradient(180deg, #7f1d1d, #450a0a);
+  border-color: #f87171;
+  color: #fee2e2;
+}
+
 /* 3D 城镇底部微光快捷键提示带 (#town-hotkey-strip) */
 .town-hotkey-strip {
   position: fixed;
@@ -6612,6 +6724,7 @@ body.town-open:has(#town-blueprint-panel.is-open):has(#town-build-banner:not(.hi
   gap: 4px;
 }
 .town-nav-tabs .tab-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -6621,6 +6734,34 @@ body.town-open:has(#town-blueprint-panel.is-open):has(#town-build-banner:not(.hi
   white-space: nowrap;
   min-width: 0;
   border-radius: 6px;
+}
+.town-nav-tabs .tab-btn.has-action:not(.active) {
+  border-color: rgba(251, 191, 36, .66);
+}
+.town-tab-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fffbeb 0%, #facc15 55%, #d97706 100%);
+  border: 1px solid rgba(20, 14, 6, .9);
+  box-shadow: 0 0 8px rgba(250, 204, 21, .92);
+  pointer-events: none;
+  animation: townDotPulse 1.45s ease-in-out infinite alternate;
+}
+.town-tab-dot.is-advisor {
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #fde047 50%, #ea580c 100%);
+  box-shadow: 0 0 10px rgba(253, 224, 71, 1);
+}
+.town-tab-dot.is-arcane {
+  background: radial-gradient(circle at 35% 30%, #fdf4ff 0%, #c084fc 55%, #7e22ce 100%);
+  box-shadow: 0 0 9px rgba(192, 132, 252, .96);
+}
+@keyframes townDotPulse {
+  from { transform: scale(.86); opacity: .78; }
+  to   { transform: scale(1.18); opacity: 1; }
 }
 .town-nav-tabs .tab-btn span {
   overflow: hidden;
@@ -6919,10 +7060,128 @@ body.cb-mode .town-army-slot.is-selected {
   .town-hover-pin,
   .town-build-banner,
   .town-army-slot.is-selected,
-  .town-army-slot.is-split-flash {
+  .town-army-slot.is-split-flash,
+  .town-tab-dot,
+  .town-qpill-dot {
     animation: none !important;
     transition: none !important;
   }
+  .town-header,
+  .town-drawer,
+  .town-dock,
+  .thp-card,
+  .town-bp-panel,
+  .town-build-banner,
+  .town-hotkey-strip,
+  .town-showcase-exit,
+  .town-qpill,
+  #topbar,
+  #herobar,
+  #battlebar,
+  #modal,
+  #modal-box,
+  #tooltip {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+/* ============================================================================
+   Wave 5: 低画质 / 移动端 GPU 合成器极速直出模式 (body.perf-low)
+   移除全量昂贵 backdrop-filter 模糊合成并暂停常驻辉光动画，以高对比黑曜鎏金实底保障极速帧率与清晰可读性
+   ============================================================================ */
+body.perf-low .ornate,
+body.perf-low #topbar,
+body.perf-low #herobar,
+body.perf-low #battlebar,
+body.perf-low #quest-tracker,
+body.perf-low #battle-log,
+body.perf-low #hint,
+body.perf-low #tooltip,
+body.perf-low #modal,
+body.perf-low #modal-box,
+body.perf-low #spell-menu,
+body.perf-low #tactics-ribbon,
+body.perf-low #spell-cast-bar,
+body.perf-low #auto-battle-pill,
+body.perf-low #week-banner,
+body.perf-low #dim-door-bar,
+body.perf-low #photo-exit-pill,
+body.perf-low .hero-tab,
+body.perf-low #town-header,
+body.perf-low #town-drawer,
+body.perf-low #town-dock,
+body.perf-low .thp-card,
+body.perf-low #town-blueprint-panel,
+body.perf-low #town-build-banner,
+body.perf-low #town-hotkey-strip,
+body.perf-low #town-showcase-exit,
+body.perf-low .town-qpill {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+body.perf-low #town-header {
+  background: linear-gradient(180deg, #1d150c 0%, #110d07 100%) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .72), inset 0 -1px 0 rgba(255, 215, 107, .32) !important;
+}
+body.perf-low #town-drawer {
+  background: linear-gradient(180deg, #1c150c 0%, #100c07 100%) !important;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .76), inset 0 1px 0 rgba(255, 236, 175, .24) !important;
+}
+body.perf-low #town-dock {
+  background: linear-gradient(180deg, #1e160c 0%, #0e0a06 100%) !important;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, .78), inset 0 1px 0 rgba(255, 236, 175, .26) !important;
+}
+body.perf-low .thp-card,
+body.perf-low #town-blueprint-panel,
+body.perf-low #tooltip {
+  background: linear-gradient(180deg, #21180e 0%, #110d08 100%) !important;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .82), 0 0 0 1px rgba(212, 168, 68, .28) !important;
+}
+body.perf-low #town-build-banner {
+  background: linear-gradient(180deg, #433012 0%, #1f1608 100%) !important;
+}
+body.perf-low #town-hotkey-strip,
+body.perf-low #town-showcase-exit,
+body.perf-low .town-qpill {
+  background: #17110a !important;
+}
+body.perf-low .town-qpill.is-active {
+  background: linear-gradient(180deg, #624618 0%, #31220a 100%) !important;
+}
+body.perf-low #town-screen.theme-dread #town-header,
+body.perf-low #town-screen.theme-dread #town-drawer,
+body.perf-low #town-screen.theme-dread #town-dock,
+body.perf-low #town-screen.theme-dread #town-blueprint-panel,
+body.perf-low #town-screen.theme-dread .thp-card {
+  background: linear-gradient(180deg, #260d12 0%, #120609 100%) !important;
+}
+body.perf-low #topbar,
+body.perf-low #herobar,
+body.perf-low #battlebar,
+body.perf-low #quest-tracker,
+body.perf-low #battle-log,
+body.perf-low #modal-box,
+body.perf-low #spell-menu {
+  background: linear-gradient(180deg, #1d160c 0%, #110d07 100%) !important;
+}
+body.perf-low #modal {
+  background: rgba(5, 4, 2, .86) !important;
+}
+body.perf-low .ornate::before,
+body.perf-low .ornate::after {
+  filter: none !important;
+}
+body.perf-low .btn-gold.pulse-ready,
+body.perf-low .btn-dot,
+body.perf-low .q-chip.q-active,
+body.perf-low .qt-item.qt-grail-pulse,
+body.perf-low #auto-battle-pill,
+body.perf-low #auto-battle-pill::before,
+body.perf-low .town-army-slot.is-selected,
+body.perf-low .town-tab-dot,
+body.perf-low .town-qpill-dot {
+  animation: none !important;
 }
 
 /* 中等宽度桌面适配（1024px–1260px） */
@@ -6992,7 +7251,8 @@ body.cb-mode .town-army-slot.is-selected {
     grid-template-columns: 1fr;
   }
   .mage-stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .town-hotkey-strip { display: none; }
+  .town-hotkey-strip,
+  .town-quick-pills { display: none; }
   .town-build-banner { top: 88px; max-width: calc(100vw - 16px); padding: 7px 12px; }
   .tbb-sub { max-width: 220px; }
 
@@ -7063,5 +7323,5 @@ body.cb-mode .town-army-slot.is-selected {
   .town-drawer { top: 44px; bottom: 84px; width: 48vw; }
   .town-dock { min-height: 78px; padding: 4px 8px; gap: 6px; }
   .town-army-slot { width: 34px; height: 30px; }
-  .town-army-hint, .town-dock-recruit, .town-hotkey-strip { display: none; }
+  .town-army-hint, .town-dock-recruit, .town-hotkey-strip, .town-quick-pills { display: none; }
 }
