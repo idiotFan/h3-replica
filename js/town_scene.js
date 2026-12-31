@@ -95,7 +95,9 @@ const CAMERA_PRESETS = {
   arcane:   { pos: [ 17.4, 12.6, 14.0], target: [ 10.8, 10.0, -6.6] },
   market:   { pos: [ 15.0,  7.2, 17.6], target: [  9.8,  2.8,  1.4] },
   orbit:    { pos: [  0.0, 10.2, 30.8], target: [  0.0,  5.0, -3.0] },
+  hero:     { pos: [ -1.8,  5.8, 15.6], target: [ -4.6,  2.2,  4.8] },
 };
+const PRESET_ALIASES = { mage: 'arcane', mage_guild: 'arcane', tavern: 'hero' };
 
 // 9 大星界周天象 + 昼/暮/夜 + 魔城天空光照配色（专为实机 UnrealBloomPass(0.86) + ACES(1.15) + PMREM envMap 精准校色！）
 const SKY_PALETTES = {
@@ -1147,10 +1149,10 @@ function makeWarmGlowPoolMaterial() {
           0.055 * sin(uTime * 7.9 + vPhase * 1.7) * cos(uTime * 2.3 - vPhase * 0.6) +
           0.030 * sin(uTime * 13.1 - vPhase * 2.4)
         );
-        float core = exp(-r * r * 5.4) * 0.62;
-        float halo = exp(-r * r * 1.85) * 0.34 * (1.0 - r * r);
-        float a = clamp((core + halo) * breath * uIntensity, 0.0, 0.92);
-        vec3 col = mix(vColor, vec3(1.0, 0.96, 0.86), clamp(core * 0.55 + uFlicker * max(0.0, breath - 1.0) * 1.4, 0.0, 0.72));
+        float core = exp(-r * r * 5.4) * 0.54;
+        float halo = exp(-r * r * 1.85) * 0.30 * (1.0 - r * r);
+        float a = clamp((core + halo) * breath * uIntensity, 0.0, 0.86);
+        vec3 col = mix(vColor, vec3(1.0, 0.95, 0.84), clamp(core * 0.38 + uFlicker * max(0.0, breath - 1.0) * 1.2, 0.0, 0.56));
         gl_FragColor = vec4(col, a);
       }
     `,
@@ -1988,15 +1990,20 @@ function buildCitadelPlot(stageKey, theme, M) {
     addCyl(staticG, 0.04, 0.06, 0.96, 6, M.gold, 0, keepTopY + 2.92 + fortLv * 0.48, -0.55);
   }
 
-  // City Hall (hallLv >= 1)：右侧白玉柱廊议政厅 + 雕花封檐板
+  // City Hall (hallLv >= 1)：右侧白玉柱廊议政偏殿（紧贴城垣与东角塔之间，水平檐口+圆顶小亭，零穿模！）
   if (hallLv >= 1) {
-    addBox(staticG, 2.45, 2.05, 2.35, M.marble, 3.65, 1.25, 0.25);
-    for (let c = 0; c < 4; c++) {
-      addGeo(staticG, townColumnGeo(0.09, 0.11, 1.78), M.marble, 2.72 + c * 0.62, 0.30, 1.46);
+    addBox(staticG, 2.04, 1.92, 1.96, M.marble, 3.46, 1.20, 0.20);
+    for (const cx of [3.30, 3.82]) {
+      addGeo(staticG, townColumnGeo(0.085, 0.105, 1.78), M.marble, cx, 0.28, 1.22);
     }
-    addGeo(staticG, curvedRoofGableGeo(2.65, 0.95, 2.45), hallLv >= 2 ? M.gold : roofMat, 3.65, 2.28, 0.25);
-    addGeo(staticG, sculptedBargeboardGeo(2.65, 0.95, 0.08), M.gold, 3.65, 2.28, 1.48);
-    addGothicWindow(staticG, M, 3.65, 1.46, 1.42, 0.46, 0.80, 0, M.windowGlow, M.marble, M.stone);
+    addBox(staticG, 2.08, 0.16, 2.00, M.marble, 3.46, 2.22, 0.20);
+    if (hallLv >= 2) {
+      addBox(staticG, 2.10, 0.08, 2.02, M.gold, 3.46, 2.32, 0.20);
+    }
+    addCyl(staticG, 0.44, 0.48, 0.46, 8, M.marble, 3.44, 2.54, -0.26);
+    addDome(staticG, 0.46, hallLv >= 2 ? M.gold : roofMat, 3.44, 2.76, -0.26, 0.98);
+    addCyl(staticG, 0.025, 0.04, 0.34, 6, M.gold, 3.44, 3.30, -0.26);
+    addGothicWindow(staticG, M, 3.56, 1.38, 1.20, 0.42, 0.76, 0, M.windowGlow, M.marble, M.stone);
   }
 
   // Citadel (fortLv >= 1)：外围带垛口防卫幕墙 + 侧翼角堡 + 前置门楼矮墙
@@ -2026,7 +2033,7 @@ function buildCitadelPlot(stageKey, theme, M) {
   applyUniformShadows(staticG, new Set([M.masonryVC, M.roofVC]));
   bakeStaticGroup(staticG, {
     minShadowRadius: 0,
-    cacheKey: `town_citadel_w4_${stageKey}_${theme}`,
+    cacheKey: `town_citadel_w15_${stageKey}_${theme}`,
     minMeshesToBake: 2,
   });
   group.add(staticG);
@@ -2114,9 +2121,9 @@ function buildTavernPlot(theme, M) {
   addBox(staticG, 0.68, 0.08, 0.08, M.timber, 1.68, 1.82, 1.20, 0, 0.45, 0);
   addBox(staticG, 0.46, 0.40, 0.08, M.gold, 1.94, 1.54, 1.08, 0, 0.45, 0);
   for (const [wx, wy] of [[0.76, 0.98], [-1.10, 2.08], [0.0, 2.08], [1.10, 2.08]]) {
-    addBox(staticG, 0.56, 0.56, 0.14, M.windowGlow, wx, wy, 1.34);
-    addBox(staticG, 0.05, 0.58, 0.18, M.timber, wx, wy, 1.36);
-    addBox(staticG, 0.58, 0.05, 0.18, M.timber, wx, wy, 1.36);
+    addBox(staticG, 0.54, 0.54, 0.14, M.windowGlow, wx, wy, 1.34);
+    addBox(staticG, 0.064, 0.58, 0.19, M.timber, wx, wy, 1.37);
+    addBox(staticG, 0.58, 0.064, 0.19, M.timber, wx, wy, 1.37);
   }
   for (const [bx, bz] of [[-1.50, 1.50], [-1.16, 1.60], [1.32, 1.52]]) {
     addCyl(staticG, 0.21, 0.21, 0.54, 8, M.timber, bx, 0.50, bz);
@@ -2127,7 +2134,7 @@ function buildTavernPlot(theme, M) {
   applyUniformShadows(staticG, new Set([M.roofVC]));
   bakeStaticGroup(staticG, {
     minShadowRadius: 0,
-    cacheKey: `town_tavern_w4_${theme}`,
+    cacheKey: `town_tavern_w15_${theme}`,
     minMeshesToBake: 2,
   });
   group.add(staticG);
@@ -2694,19 +2701,10 @@ function buildAmbientLife(theme, M) {
     });
   }
 
-  // C) 迎风招展的轻量燕尾皇家战旗（1 个 InstancedMesh，节省 2,200+ 三角！）
+  // C) 迎风招展的轻量燕尾皇家战旗（1 个 InstancedMesh，随建筑阶段动态挂载与显隐，Day 1 零悬空旗！）
   const bannerGeo = townBannerGeo(1.05, 0.48);
-  const bannerAnchors = [
-    [-2.50, 9.10, -3.60, 1.05],
-    [ 2.50, 9.10, -3.60, 1.05],
-    [-4.40, 8.05, -4.45, 0.85],
-    [ 4.40, 8.05, -4.45, 0.85],
-    [-10.2, 6.20, -1.10, 0.92],
-    [-1.70, 2.05,  4.10, 0.74],
-    [ 1.70, 2.05,  4.10, 0.74],
-    [ 0.00, 12.2, -5.55, 1.15],
-  ];
-  const bannerMesh = new THREE.InstancedMesh(bannerGeo, M.clothPrimary, bannerAnchors.length);
+  const bannerState = Array.from({ length: 8 }, () => ({ x: 0, y: -60, z: 0, sc: 0.001, vis: false }));
+  const bannerMesh = new THREE.InstancedMesh(bannerGeo, M.clothPrimary, bannerState.length);
   bannerMesh.castShadow = false;
   bannerMesh.receiveShadow = false;
   group.add(bannerMesh);
@@ -2851,9 +2849,10 @@ function buildAmbientLife(theme, M) {
     { x: -8.65, y: 2.04, z:  0.05, ry:  0.34, minCount: 8 },
     { x: -2.42, y: 0.30, z:  3.05, ry:  0.22, minCount: 22 },
     { x:  2.42, y: 0.30, z:  3.05, ry: -0.22, minCount: 22 },
-    { x: -2.18, y: 0.36, z:  7.85, ry:  0.18, minCount: 40 },
-    { x:  2.18, y: 0.36, z:  7.85, ry: -0.18, minCount: 40 },
+    { x: -1.36, y: 0.38, z:  8.85, ry:  0.14, minCount: 40, keepX: -2.14, keepY: 0.36, keepZ: 7.42 },
+    { x:  1.36, y: 0.38, z:  8.85, ry: -0.14, minCount: 40, keepX:  2.14, keepY: 0.36, keepZ: 7.42 },
   ];
+  const guardLive = guardPosts.map((gp) => ({ x: gp.x, y: gp.y, z: gp.z, ry: gp.ry }));
   const guardMesh = new THREE.InstancedMesh(guardGeo, M.detailVC, guardPosts.length);
   guardMesh.castShadow = false;
   group.add(guardMesh);
@@ -2909,33 +2908,33 @@ function buildAmbientLife(theme, M) {
     { x: -2.75, y: 2.24, z:  4.35, r: 1.85, col: isDread ? 0xff7832 : 0xffc65a, need: null },
     { x:  2.75, y: 2.24, z:  4.35, r: 1.85, col: isDread ? 0xff7832 : 0xffc65a, need: null },
     // 2-5: 白玉大阶梯四座圣火铜盆
-    { x: -1.98, y: 1.92, z:  2.72, r: 1.65, col: 0xff8c30, need: null },
-    { x:  1.98, y: 1.92, z:  2.72, r: 1.65, col: 0xff8c30, need: null },
-    { x: -1.98, y: 5.25, z: -0.32, r: 1.75, col: 0xff9036, need: null },
-    { x:  1.98, y: 5.25, z: -0.32, r: 1.75, col: 0xff9036, need: null },
+    { x: -1.98, y: 1.92, z:  2.72, r: 1.52, col: 0xeb802a, need: null },
+    { x:  1.98, y: 1.92, z:  2.72, r: 1.52, col: 0xeb802a, need: null },
+    { x: -1.98, y: 5.25, z: -0.32, r: 1.48, col: 0xeb7e2a, need: null },
+    { x:  1.98, y: 5.25, z: -0.32, r: 1.48, col: 0xeb7e2a, need: null },
     // 6-7: 主城门廊提灯
-    { x: -1.25, y: 5.60, z: -3.30, r: 1.60, col: isDread ? 0xff6e2a : 0xffd268, need: null },
-    { x:  1.25, y: 5.60, z: -3.30, r: 1.60, col: isDread ? 0xff6e2a : 0xffd268, need: null },
+    { x: -1.25, y: 5.60, z: -3.30, r: 1.42, col: isDread ? 0xe86424 : 0xf2c258, need: null },
+    { x:  1.25, y: 5.60, z: -3.30, r: 1.42, col: isDread ? 0xe86424 : 0xf2c258, need: null },
     // 8-9: 桥头瓮城烽火盆（fortLv >= 1 显示）
-    { x: -1.52, y: 5.10, z:  7.02, r: 1.85, col: 0xff7a26, need: 'fort' },
-    { x:  1.52, y: 5.10, z:  7.02, r: 1.85, col: 0xff7a26, need: 'fort' },
-    // 10-11: 酒馆暖光窗晕与门口提灯
-    { x: -7.00, y: 2.35, z:  6.15, r: 2.25, col: 0xffb84c, need: 'tavern' },
-    { x: -8.35, y: 2.30, z:  5.85, r: 1.85, col: 0xffa83c, need: 'tavern' },
+    { x: -1.52, y: 5.10, z:  7.02, r: 1.52, col: 0xe66820, need: 'fort' },
+    { x:  1.52, y: 5.10, z:  7.02, r: 1.52, col: 0xe66820, need: 'fort' },
+    // 10-11: 酒馆门口壁灯与前廊暖光晕（精准落于门廊与木桶台阶处，避免盖糊二楼木窗棂！）
+    { x: -6.82, y: 1.54, z:  6.24, r: 1.32, col: 0xd98628, need: 'tavern' },
+    { x: -8.08, y: 1.36, z:  6.42, r: 1.08, col: 0xc87422, need: 'tavern' },
     // 12: 铁匠铺炽热熔炉口红光池
-    { x: 11.12, y: 2.68, z:  0.22, r: 2.40, col: 0xff5a1a, need: 'blacksmith' },
+    { x: 11.12, y: 2.68, z:  0.22, r: 2.25, col: 0xf25418, need: 'blacksmith' },
     // 13: 魔法高塔悬浮奥术灵球光晕（高度随 Lv 1/2/3 动态调整）
     { x: 10.80, y: 14.35, z: -6.60, r: 3.10, col: isDread ? 0xf472b6 : 0x7dd3fc, need: 'mage' },
     // 14: 兵营门廊提灯
-    { x: -9.35, y: 3.92, z:  0.42, r: 1.60, col: isDread ? 0xff722c : 0xffca62, need: null },
+    { x: -9.35, y: 3.92, z:  0.42, r: 1.52, col: isDread ? 0xe86626 : 0xf2be54, need: null },
     // 15: 圣杯神殿心光（grail_shrine 建成时点亮）
-    { x: -10.2, y: 7.40, z: -7.20, r: 3.40, col: isDread ? 0xffa448 : 0xfff096, need: 'grail_shrine' },
+    { x: -10.2, y: 7.40, z: -7.20, r: 3.20, col: isDread ? 0xf2963c : 0xfae686, need: 'grail_shrine' },
     // 16-17: 魔城河谷岩浆辉光反射（紧贴峡谷岸线，零 PointLight！）
-    { x: -5.50, y: -1.10, z: 7.75, r: 3.30, col: 0xff5a1a, need: 'dread_only' },
-    { x:  5.50, y: -1.10, z: 7.75, r: 3.30, col: 0xff5a1a, need: 'dread_only' },
+    { x: -5.50, y: -1.68, z: 7.75, r: 1.50, col: 0xb0300a, need: 'dread_only' },
+    { x:  5.50, y: -1.68, z: 7.75, r: 1.50, col: 0xb0300a, need: 'dread_only' },
     // 18-19: 桥头双塔瓮城门洞内暖灯漫反射 & 铁匠铺熔炉前坪炽红火光外溢（复用同一 InstancedMesh，0 额外 Mesh！）
-    { x:  0.00, y:  2.35, z: 6.15, r: 2.35, col: isDread ? 0xff6220 : 0xffbe52, need: 'fort' },
-    { x: 10.65, y:  2.35, z: 0.85, r: 2.15, col: 0xff6e24, need: 'blacksmith' },
+    { x:  0.00, y:  2.35, z: 6.15, r: 2.10, col: isDread ? 0xe6581c : 0xeeb044, need: 'fort' },
+    { x: 10.65, y:  2.35, z: 0.85, r: 1.80, col: 0xe65a1c, need: 'blacksmith' },
   ];
   const glowPoolMesh = new THREE.InstancedMesh(glowQuadGeo, glowPoolMat, glowPoolDefs.length);
   glowPoolMesh.castShadow = false;
@@ -3071,7 +3070,7 @@ function buildAmbientLife(theme, M) {
     birdMat,
     birdDefs,
     bannerMesh,
-    bannerAnchors,
+    bannerState,
     vaneMesh,
     vaneAnchors,
     vaneVisible: new Uint8Array(vaneAnchors.length),
@@ -3079,6 +3078,7 @@ function buildAmbientLife(theme, M) {
     riverSkiff,
     guardMesh,
     guardPosts,
+    guardLive,
     activeGuards: 0,
     buntingMesh,
     buntingItems,
@@ -3088,6 +3088,7 @@ function buildAmbientLife(theme, M) {
     rippleMesh,
     rippleMat,
     motePoints,
+    motePosAttr: moteGeo.attributes.position,
     motePos,
     moteCol,
     moteSeed,
@@ -3212,7 +3213,10 @@ export class TownScene3D {
     const aspect = (typeof window !== 'undefined' && window.innerWidth && window.innerHeight)
       ? (window.innerWidth / Math.max(1, window.innerHeight))
       : (16 / 9);
+    this._aspectDistMul = 1.0;
+    this._aspectTgtYOff = 0.0;
     this.camera = new THREE.PerspectiveCamera(40, aspect, 0.3, 260);
+    this._syncAspectFraming(aspect);
     this.camera.position.set(1.4, 9.6, 31.8);
     this.camera.lookAt(0, 5.2, -3.6);
 
@@ -3233,9 +3237,12 @@ export class TownScene3D {
     this._domPollTimer = 0;
     this._frameTick = 0;
     this._orbitTime = 0;
-    this._lastCamX = 0;
-    this._lastCamY = 0;
-    this._lastCamZ = 0;
+    this._lastCamX = NaN;
+    this._lastCamY = NaN;
+    this._lastCamZ = NaN;
+    this._lastTgtX = NaN;
+    this._lastTgtY = NaN;
+    this._lastTgtZ = NaN;
     this._cScratch = new THREE.Color();
     this._baseBeamOp = 0.22;
     this._onSelect = null;
@@ -3738,7 +3745,7 @@ export class TownScene3D {
     const isGolden = palKey === 'harvest' || palKey === 'valor' || palKey === 'alchemy';
     this._candleFlickerAllowed = isWarmNight || palKey === 'valor';
     const biome = !isDread ? (SCENARIO_BIOMES[this.scenario] || SCENARIO_BIOMES.classic) : null;
-    let glowPoolInt = isWarmNight ? 1.10 : (isGolden ? 0.46 : 0.14);
+    let glowPoolInt = isWarmNight ? 0.92 : (isGolden ? 0.42 : 0.14);
     if (!isDread && this.scenario === 'ashen') glowPoolInt = Math.max(glowPoolInt, 0.34);
     const sunSpriteOp = isDread ? 0.85 : (palKey === 'night' ? 0.65 : 0.94);
 
@@ -4116,9 +4123,18 @@ export class TownScene3D {
       for (let i = 0; i < defs.length; i++) {
         const gd = defs[i];
         let show = true;
+        let gx = gd.x;
         let gy = gd.y;
+        let gz = gd.z;
         let gr = gd.r;
-        if (gd.need === 'fort') show = fortLv >= 1;
+        if (gd.need === 'fort') {
+          show = fortLv >= 1;
+          if (fortLv === 1 && (i === 8 || i === 9)) {
+            gx = i === 8 ? -1.98 : 1.98;
+            gy = 4.48;
+            gz = 6.71;
+          }
+        }
         else if (gd.need === 'tavern') show = !!b.tavern;
         else if (gd.need === 'blacksmith') show = !!b.blacksmith;
         else if (gd.need === 'grail_shrine') show = hasGrail;
@@ -4128,13 +4144,46 @@ export class TownScene3D {
           gy = mageLv >= 3 ? 14.35 : (mageLv === 2 ? 12.15 : 10.65);
           gr = mageLv >= 3 ? 3.20 : (mageLv === 2 ? 2.45 : 1.85);
         }
-        dummy.position.set(gd.x, show ? gy : -90, gd.z);
+        dummy.position.set(gx, show ? gy : -90, gz);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.setScalar(show ? gr : 0.001);
         dummy.updateMatrix();
         this._ambient.glowPoolMesh.setMatrixAt(i, dummy.matrix);
       }
       this._ambient.glowPoolMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // 同步皇家战旗动态挂点与显隐（严格贴合当前 fortLv / hallLv / elite 尖塔旗杆，Day 1 零悬空旗！）
+    if (this._ambient?.bannerMesh && this._ambient.bannerState) {
+      const hallLv = b.capitol ? 2 : (b.city_hall ? 1 : 0);
+      const elite = !!state?.barracksUpgraded;
+      const frontY = 10.07 + fortLv * 0.67;
+      const mainY = hallLv >= 2
+        ? (14.05 + fortLv * 1.0)
+        : (12.33 + fortLv * 1.48);
+      const specs = [
+        [-2.50, frontY, -3.60, 0.90, true],
+        [ 2.50, frontY, -3.60, 0.90, true],
+        [-4.40,   9.10, -4.45, 0.78, fortLv >= 1],
+        [ 4.40,   9.10, -4.45, 0.78, fortLv >= 1],
+        [-10.24,  7.12, -1.19, 0.84, elite],
+        [-2.42,   7.45,  6.35, 0.84, fortLv >= 2],
+        [ 2.42,   7.45,  6.35, 0.84, fortLv >= 2],
+        [ 0.00,  mainY, -5.55, 1.02, true],
+      ];
+      const bsArr = this._ambient.bannerState;
+      const dum = this._dummy;
+      for (let i = 0; i < specs.length; i++) {
+        const [bx, by, bz, bsc, vis] = specs[i];
+        const bs = bsArr[i];
+        bs.x = bx; bs.y = by; bs.z = bz; bs.sc = bsc; bs.vis = vis;
+        dum.position.set(vis ? bx : 0, vis ? by : -60, vis ? bz : 0);
+        dum.rotation.set(0, vis ? 0.18 : 0, 0);
+        dum.scale.setScalar(vis ? bsc : 0.001);
+        dum.updateMatrix();
+        this._ambient.bannerMesh.setMatrixAt(i, dum.matrix);
+      }
+      this._ambient.bannerMesh.instanceMatrix.needsUpdate = true;
     }
 
     // 同步驻城英雄仪仗与动态英雄纹章旗色
@@ -4174,10 +4223,16 @@ export class TownScene3D {
         let activeCount = 0;
         for (let i = 0; i < amb.guardPosts.length; i++) {
           const gp = amb.guardPosts[i];
+          const gl = amb.guardLive[i];
+          const useKeep = fortLv >= 2 && gp.keepX !== undefined;
+          gl.x = useKeep ? gp.keepX : gp.x;
+          gl.y = useKeep ? gp.keepY : gp.y;
+          gl.z = useKeep ? gp.keepZ : gp.z;
+          gl.ry = gp.ry;
           if (garrisonTotal >= gp.minCount) {
             activeCount++;
-            dummy.position.set(gp.x, gp.y, gp.z);
-            dummy.rotation.set(0, gp.ry, 0);
+            dummy.position.set(gl.x, gl.y, gl.z);
+            dummy.rotation.set(0, gl.ry, 0);
             dummy.scale.setScalar(1.0);
           } else {
             dummy.position.set(0, -60, 0);
@@ -4206,9 +4261,12 @@ export class TownScene3D {
       }
 
       if (amb.motePos && amb.moteSeed) {
-        const hasSmith = !!b.blacksmith;
-        const hasTavern = !!b.tavern;
-        const hasGrail = !!(b.grail_shrine || state?.grail);
+        this._hasSmith = !!b.blacksmith;
+        this._hasTavern = !!b.tavern;
+        this._hasGrail = !!(b.grail_shrine || state?.grail);
+        const hasSmith = this._hasSmith;
+        const hasTavern = this._hasTavern;
+        const hasGrail = this._hasGrail;
         const maskKey = `${hasSmith ? 1 : 0}${hasTavern ? 1 : 0}${hasGrail ? 1 : 0}`;
         if (amb.moteMaskKey !== maskKey) {
           amb.moteMaskKey = maskKey;
@@ -4220,10 +4278,16 @@ export class TownScene3D {
               mp[i * 3 + 1] = -60;
             }
           }
-          amb.motePoints.geometry.attributes.position.needsUpdate = true;
+          amb.motePosAttr.needsUpdate = true;
         }
       }
     }
+  }
+
+  playBuildEffect(buildingId) {
+    if (!this.active || !buildingId) return false;
+    this._triggerBuildAnimation(buildingId);
+    return !!this._buildAnim;
   }
 
   _triggerBuildAnimation(rawId) {
@@ -4431,6 +4495,7 @@ export class TownScene3D {
     }
     this.camera.position.copy(this._camPosCur);
     this.camera.lookAt(this._camTgtCur);
+    this._lastCamX = NaN;
     if (this._hoverRing) this._hoverRing.visible = false;
     if (this._hoverBeacon) this._hoverBeacon.visible = false;
     return this;
@@ -4481,8 +4546,15 @@ export class TownScene3D {
     return !dr.classList.contains('is-collapsed') && dr.offsetWidth > 80;
   }
 
-  // 在相机右向/上向空间平滑偏移视点与目标，使聚焦建筑精准落位开放左中 62% 画幅核心且高于底部停靠栏！（零堆分配！）
+  // 在相机空间应用竖屏/超宽屏自适应景深 + 右侧抽屉安全区平滑偏移（桌面 16:9 / 16:10 完全零变动、零堆分配！）
   _applyDrawerSafeOffset(posVec, tgtVec, factor) {
+    if (this._aspectDistMul !== 1.0) {
+      tgtVec.y += this._aspectTgtYOff;
+      const m = this._aspectDistMul;
+      posVec.x = tgtVec.x + (posVec.x - tgtVec.x) * m;
+      posVec.y = clamp(tgtVec.y + (posVec.y - tgtVec.y) * m, 4.2, 24.0);
+      posVec.z = tgtVec.z + (posVec.z - tgtVec.z) * m;
+    }
     if (factor <= 0.001) return;
     this._vFwd.subVectors(tgtVec, posVec);
     const dist = this._vFwd.length();
@@ -4493,7 +4565,7 @@ export class TownScene3D {
     if (rLen < 0.001) return;
     this._vRight.multiplyScalar(1 / rLen);
 
-    const halfH = dist * 0.36397; // tan(20 deg)
+    const halfH = dist * Math.tan((this.camera?.fov || 40) * 0.008726646);
     const halfW = halfH * (this.camera?.aspect || (16 / 9));
     const isClose = this._focusOverrideTimer > 0 || (this.camPreset !== 'overview' && this.camPreset !== 'orbit');
     const shiftX = halfW * (isClose ? 0.32 : 0.14) * factor;
@@ -4503,6 +4575,32 @@ export class TownScene3D {
     tgtVec.addScaledVector(this._vRight, shiftX);
     posVec.y += shiftY;
     tgtVec.y += shiftY;
+  }
+
+  _syncAspectFraming(aspect) {
+    const a = clamp(Number(aspect) || (16 / 9), 0.35, 3.2);
+    let fov = 40.0;
+    let distMul = 1.0;
+    let tgtYOff = 0.0;
+    if (a < 1.25) {
+      // 竖屏手机/窄屏（如 390×844 aspect=0.46）：平滑增广垂直视角并柔和拉远，使主城双塔门楼、中央喷泉与两翼建筑群完整入画！
+      const t = clamp((1.25 - a) / 0.80, 0, 1);
+      fov = 40.0 + 16.0 * t;
+      distMul = 1.0 + 0.40 * t;
+      tgtYOff = -2.20 * t;
+    } else if (a > 2.05) {
+      // 超宽/手机横屏矮视口（如 844×390 aspect=2.16）：微扩视角防主城金穹顶与魔法塔纵切！
+      const u = clamp((a - 2.05) / 0.60, 0, 1);
+      fov = 40.0 + 4.0 * u;
+      distMul = 1.0 + 0.06 * u;
+    }
+    this._aspectDistMul = distMul;
+    this._aspectTgtYOff = tgtYOff;
+    if (this.camera) {
+      this.camera.aspect = a;
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
   }
 
   // perf-low 超轻量疾速通道：粒子减半 + 关闭次要装饰树/非核心屋顶阴影（低画质 <= 6 阴影，保留全 8 建筑/英雄/水面/拾取！）
@@ -4573,9 +4671,10 @@ export class TownScene3D {
     const activeId = this.hoveredId || this._previewHighlightId;
     if (activeId && PLOT_LAYOUT[activeId]) {
       const cfg = PLOT_LAYOUT[activeId];
+      const slot = this._plots.get(activeId);
       const wasHidden = !(this._hoverRing && this._hoverRing.visible);
       this._hoverRingPosGoal.set(cfg.x, cfg.y + 0.34, cfg.z);
-      this._hoverBeaconBaseY = cfg.y + cfg.anchorY + 0.35;
+      this._hoverBeaconBaseY = cfg.y + (slot?.built ? cfg.anchorY : 2.35) + 0.35;
       this._hoverBeaconPosGoal.set(cfg.x, this._hoverBeaconBaseY, cfg.z);
       if (this._hoverRing) {
         if (wasHidden) this._hoverRing.position.copy(this._hoverRingPosGoal);
@@ -4598,7 +4697,8 @@ export class TownScene3D {
   }
 
   setCameraPreset(preset = 'overview') {
-    const key = CAMERA_PRESETS[preset] ? preset : 'overview';
+    const mapped = PRESET_ALIASES[preset] || preset;
+    const key = CAMERA_PRESETS[mapped] ? mapped : 'overview';
     this.camPreset = key;
     this._entrySweep = null;
     this._focusOverrideTimer = 0;
@@ -4659,10 +4759,22 @@ export class TownScene3D {
     this._raycaster.setFromCamera(this._ndc, this.camera);
     const hits = this._raycaster.intersectObject(this._hitMesh, false);
     if (!hits.length) return null;
-    const fi = hits[0].faceIndex;
-    for (let i = 0; i < this._hitRanges.length; i++) {
-      const r = this._hitRanges[i];
-      if (fi >= r.start && fi < r.end) return r.id;
+    for (let h = 0; h < hits.length; h++) {
+      const hit = hits[h];
+      const fi = hit.faceIndex;
+      let pid = null;
+      for (let i = 0; i < this._hitRanges.length; i++) {
+        const r = this._hitRanges[i];
+        if (fi >= r.start && fi < r.end) { pid = r.id; break; }
+      }
+      if (!pid) continue;
+      const cfg = PLOT_LAYOUT[pid];
+      const slot = this._plots.get(pid);
+      // 随实时建筑阶段动态裁剪拾取高度：未建地基仅保留 1.95 高度，绝不以空空气盒遮挡后排魔法塔或圣杯神殿！
+      const liveH = slot?.built
+        ? (pid === 'barracks' ? 3.45 : (pid === 'blacksmith' ? 3.35 : cfg.hitH))
+        : 1.95;
+      if (hit.point.y <= cfg.y + liveH) return pid;
     }
     return null;
   }
@@ -4720,8 +4832,11 @@ export class TownScene3D {
 
   onResize(w, h) {
     if (!w || !h) return;
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this._syncAspectFraming(w / h);
+  }
+
+  resize(w, h) {
+    return this.onResize(w, h);
   }
 
   update(dt) {
@@ -4821,14 +4936,22 @@ export class TownScene3D {
       this._camPosCur.lerp(this._vScratch, lerpAmt);
       this._camTgtCur.lerp(this._vScratch2, lerpAmt);
     }
-    const camMoved = Math.abs(this._camPosCur.x - this._lastCamX) > 0.001
-      || Math.abs(this._camPosCur.y - this._lastCamY) > 0.001
-      || Math.abs(this._camPosCur.z - this._lastCamZ) > 0.001;
-    this._lastCamX = this._camPosCur.x;
-    this._lastCamY = this._camPosCur.y;
-    this._lastCamZ = this._camPosCur.z;
-    this.camera.position.copy(this._camPosCur);
-    this.camera.lookAt(this._camTgtCur);
+    const camMoved = Math.abs(this._camPosCur.x - this._lastCamX) > 0.0008
+      || Math.abs(this._camPosCur.y - this._lastCamY) > 0.0008
+      || Math.abs(this._camPosCur.z - this._lastCamZ) > 0.0008
+      || Math.abs(this._camTgtCur.x - this._lastTgtX) > 0.0008
+      || Math.abs(this._camTgtCur.y - this._lastTgtY) > 0.0008
+      || Math.abs(this._camTgtCur.z - this._lastTgtZ) > 0.0008;
+    if (camMoved) {
+      this._lastCamX = this._camPosCur.x;
+      this._lastCamY = this._camPosCur.y;
+      this._lastCamZ = this._camPosCur.z;
+      this._lastTgtX = this._camTgtCur.x;
+      this._lastTgtY = this._camTgtCur.y;
+      this._lastTgtZ = this._camTgtCur.z;
+      this.camera.position.copy(this._camPosCur);
+      this.camera.lookAt(this._camTgtCur);
+    }
 
     // 2) 着色器时间推进（含奥术极光 / 圣光天幕柔和脉动）
     if (this._waterMat?.uniforms?.uTime) this._waterMat.uniforms.uTime.value = t;
@@ -4947,7 +5070,7 @@ export class TownScene3D {
     const amb = this._ambient;
     if (amb) {
       const dummy = this._dummy;
-      const runSlow = !this._isPerfLow || ((this._frameTick & 1) === 0);
+      const runSlow = (this._frameTick & 1) === 0;
 
       // 高空舒展流云：原地更新平移分量（0 次 updateMatrix！）
       if (runSlow) {
@@ -4993,20 +5116,22 @@ export class TownScene3D {
       }
       amb.birdMesh.instanceMatrix.needsUpdate = true;
 
-      // 迎风战旗（直接写 Y/Z 简化旋转缩放矩阵，免去 Euler->Quat 构阵！）
+      // 迎风战旗（直接写 Y/Z 简化旋转缩放矩阵，跳过当前阶段未显现的旗帜，零悬空旗！）
       const bnArr = amb.bannerMesh.instanceMatrix.array;
-      for (let i = 0; i < amb.bannerAnchors.length; i++) {
-        const ba = amb.bannerAnchors[i];
+      const bsArr = amb.bannerState;
+      for (let i = 0; i < bsArr.length; i++) {
+        const bs = bsArr[i];
+        if (!bs.vis) continue;
         const ry = Math.sin(t * 2.4 + i * 0.9) * 0.24 + 0.18;
         const cy = Math.cos(ry);
         const sy = Math.sin(ry);
-        const sc = ba[3];
+        const sc = bs.sc;
         const sx = sc * (0.95 + Math.sin(t * 3.8 + i) * 0.05);
         const off = i * 16;
         bnArr[off]      =  cy * sx; bnArr[off + 1]  = 0;  bnArr[off + 2]  = -sy * sx; bnArr[off + 3]  = 0;
         bnArr[off + 4]  =  0;       bnArr[off + 5]  = sc; bnArr[off + 6]  =  0;       bnArr[off + 7]  = 0;
         bnArr[off + 8]  =  sy * sc; bnArr[off + 9]  = 0;  bnArr[off + 10] =  cy * sc; bnArr[off + 11] = 0;
-        bnArr[off + 12] =  ba[0];   bnArr[off + 13] = ba[1]; bnArr[off + 14] = ba[2]; bnArr[off + 15] = 1;
+        bnArr[off + 12] =  bs.x;    bnArr[off + 13] = bs.y; bnArr[off + 14] = bs.z;   bnArr[off + 15] = 1;
       }
       amb.bannerMesh.instanceMatrix.needsUpdate = true;
 
@@ -5049,7 +5174,7 @@ export class TownScene3D {
         const gArr = amb.guardMesh.instanceMatrix.array;
         const gCount = amb.activeGuards;
         for (let i = 0; i < gCount; i++) {
-          const gp = amb.guardPosts[i];
+          const gp = amb.guardLive[i];
           const breathe = Math.sin(t * 2.1 + i * 1.3) * 0.025;
           const ry = gp.ry + Math.sin(t * 0.65 + i * 2.1) * 0.08;
           const cy = Math.cos(ry);
@@ -5077,17 +5202,17 @@ export class TownScene3D {
         amb.buntingMesh.instanceMatrix.needsUpdate = true;
       }
 
-      // 微粒（瀑布水雾 / 铁匠火星 / 酒馆炊烟 / 星界奇观 / 圣杯金尘 / 喷泉弧形水幕；跳过未建类别，零堆分配！）
-      const bMap = this._lastState?.buildings || {};
-      const hasSmith = !!bMap.blacksmith;
-      const hasTavern = !!bMap.tavern;
-      const hasGrail = !!(bMap.grail_shrine || this._lastState?.grail);
+      // 微粒（瀑布水雾 / 铁匠火星 / 酒馆炊烟 / 星界奇观 / 圣杯金尘 / 喷泉弧形水幕；交错双帧半步进兼顾 60Hz 丝滑与极致低 CPU！）
+      const hasSmith = this._hasSmith;
+      const hasTavern = this._hasTavern;
+      const hasGrail = this._hasGrail;
       const spec = this._weekSpectacle;
       const mp = amb.motePos;
       const ms = amb.moteSeed;
       const activeCount = this._isPerfLow ? Math.floor(amb.moteCount * 0.5) : amb.moteCount;
       const t048 = t * 0.48;
-      for (let i = 0; i < activeCount; i++) {
+      const startIdx = this._frameTick & 1;
+      for (let i = startIdx; i < activeCount; i += 2) {
         const s4 = i * 4;
         const kind = ms[s4];
         if ((kind === 1 && !hasSmith) || (kind === 2 && !hasTavern) || (kind === 4 && !hasGrail)) continue;
@@ -5179,7 +5304,7 @@ export class TownScene3D {
           mp[p3 + 2] = 2.2 + Math.cos(t * 0.26 * spd + ph * 1.7) * 6.4;
         }
       }
-      amb.motePoints.geometry.attributes.position.needsUpdate = true;
+      amb.motePosAttr.needsUpdate = true;
     }
   }
 
