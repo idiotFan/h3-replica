@@ -63,6 +63,7 @@ export class UI {
       toasts: $('toasts'), achToasts: $('ach-toasts'), floaters: $('floaters'), labels: $('labels'),
       modal: $('modal'), modalBox: $('modal-box'),
       townScreen: $('town-screen'), townHeader: $('town-header'),
+      townWhisper: $('town-whisper'),
       townBuildBanner: $('town-build-banner'),
       townHoverPin: $('town-hover-pin'), townBpPanel: $('town-blueprint-panel'),
       townDrawer: $('town-drawer'), townQuickPills: $('town-quick-pills'),
@@ -3473,9 +3474,15 @@ export class UI {
     this._townBannerTimer = null;
     clearTimeout(this._prereqFlashTimer);
     this._prereqFlashTimer = null;
+    clearTimeout(this._quickHireTimer);
+    this._quickHireTimer = null;
     if (this.els.townBuildBanner) {
       this.els.townBuildBanner.classList.add('hidden');
       this.els.townBuildBanner.innerHTML = '';
+    }
+    if (this.els.townWhisper) {
+      this.els.townWhisper.classList.add('hidden');
+      this.els.townWhisper.innerHTML = '';
     }
     if (this.els.townHoverPin) {
       this.els.townHoverPin.classList.add('hidden');
@@ -3790,12 +3797,28 @@ export class UI {
     let activeCastleIdx = Number.isInteger(helpers.activeCastleIdx) ? helpers.activeCastleIdx : 0;
     let selectedSlot = null; // { row: 'garrison'|'hero', idx: number }
     let splitFlashKeys = new Set();
+    let quickHireFlash = null; // { type: string, label: string }
     let focusedBuildingId = null;
     let activeFocusBuildingId = null;
     let focusedUnitType = null;
     let lastRenderedTab = activeTab;
     let lastRenderedLang = getLang();
     let lastDrawerOpenSent = null;
+    const isSmokeUrl = typeof window !== 'undefined' && /[?&]smoke=/i.test(window.location?.search || '');
+    const isTownTipSeen = () => {
+      if (isSmokeUrl) return true;
+      try { return localStorage.getItem('homm_town_tip_seen') === '1'; } catch (e) { return false; }
+    };
+    let whisperDismissed = isTownTipSeen();
+    const dismissTownWhisper = () => {
+      if (whisperDismissed) return;
+      whisperDismissed = true;
+      try { localStorage.setItem('homm_town_tip_seen', '1'); } catch (e) {}
+      if (this.els.townWhisper) {
+        this.els.townWhisper.classList.add('hidden');
+        this.els.townWhisper.innerHTML = '';
+      }
+    };
     const getBld = () => state.buildings || (state.buildings = {});
     const wm = state.warMachines || (state.warMachines = {});
     const plotToTab = {
@@ -4720,6 +4743,42 @@ export class UI {
       if (incBd.weekMat) oreBdParts.push(en ? `Alchemy Week +${incBd.weekMat}` : `炼金周 +${incBd.weekMat}`);
       const oreTipAttr = `${i18nT('town.inc.oreTitle', '每日矿石产出来源 (+{n}/天)').replace('{n}', String(inc.ore))}\n${oreBdParts.length ? oreBdParts.join(' · ') : i18nT('town.inc.noMat', '当前暂无矿脉日产 · 占领矿场或在商行兑换')}\n${clickMktHint}`.replace(/"/g, '&quot;');
 
+      // ===== 预计算可行动城务提醒（供顶栏离开按钮提示 + 底部页签金点 + 3D 快捷胶囊共用） =====
+      const quickTypes = [
+        ...(state.barracksUpgraded ? RECRUITABLE2 : RECRUITABLE),
+        ...(bld.grail_shrine ? ['angel'] : []),
+      ];
+      const canAffordBld = (bid) => {
+        const b = TOWN_BUILDINGS[bid];
+        if (!b || bld[bid]) return false;
+        const reqOk = (b.req || []).every(r => r === '__grail__' ? !!state.grailFound : !!bld[r]);
+        return reqOk && Object.entries(b.cost || {}).every(([k, v]) => (state.res[k] || 0) >= v);
+      };
+      const dockBuildPrio = ['grail_shrine', 'city_hall', 'tavern', 'citadel', 'mage_guild_2', 'blacksmith', 'marketplace', 'stables_town', 'castle_keep', 'mage_guild_3', 'capitol'];
+      const buildReadyCount = dockBuildPrio.filter(canAffordBld).length;
+      const dockRecBldId = dockBuildPrio.find(bid => {
+        const b = TOWN_BUILDINGS[bid];
+        return b && !bld[bid] && (b.req || []).every(r => r === '__grail__' ? !!state.grailFound : !!bld[r]);
+      }) || null;
+      const buildAdvisorReady = !!(dockRecBldId && canAffordBld(dockRecBldId));
+      const buildAnyReady = buildReadyCount > 0;
+      const canUpgradeBarracksNow = !state.barracksUpgraded && Object.entries(BARRACKS_COST).every(([k, v]) => (state.res[k] || 0) >= v);
+      const recruitStockReady = canUpgradeBarracksNow || quickTypes.some(tp => {
+        const owned = hero.army.find(a => a.type === tp);
+        return (owned || hero.army.length < 7) && maxAffCost(effectiveUnitCost(tp)) > 0;
+      });
+      const nextMageDockId = !bld.mage_guild_2 ? 'mage_guild_2' : (!bld.mage_guild_3 ? 'mage_guild_3' : null);
+      const mageUpgradeReady = !!(nextMageDockId && canAffordBld(nextMageDockId));
+      const leaveTodoParts = [];
+      if (buildReadyCount > 0) leaveTodoParts.push(i18nT('town.leave.todoBuild', '{n} 座建筑资源已备').replace('{n}', String(buildReadyCount)));
+      if (canUpgradeBarracksNow) leaveTodoParts.push(i18nT('town.leave.todoBarracks', '兵营可升级精锐'));
+      else if (recruitStockReady) leaveTodoParts.push(i18nT('town.leave.todoRecruit', '兵营有兵力可招募'));
+      const hasTownTodo = leaveTodoParts.length > 0;
+      const leaveTipAttr = (hasTownTodo
+        ? i18nT('town.leave.tipTodo', '离开主城返回大地图 (ESC)\n✦ 城内待办：{items}').replace('{items}', leaveTodoParts.join(' · '))
+        : i18nT('town.leave.tipClean', '离开主城返回大地图 (ESC)\n✔ 城务妥善，随时可率军出征！')
+      ).replace(/"/g, '&quot;');
+
       const camPresets = [
         ['overview', i18nT('town.cam.overview', '全景')],
         ['citadel',  i18nT('town.cam.citadel', '主堡')],
@@ -4742,7 +4801,7 @@ export class UI {
           <div class="town-title-stack">
             <div class="town-name-row">
               <span class="town-name">${activeCastle.dispName}</span>
-              <button type="button" class="town-built-pill" data-go-build="1" title="${en ? 'Click to open Town Hall Construction Grid' : '点击打开市政建设树'}">✦ ${builtTotal12}/12</button>
+              <button type="button" class="town-built-pill" data-go-build="1" title="${en ? 'Click to open Town Hall Construction Grid' : '点击打开市政建设树'}" aria-label="${en ? `Town structures built ${builtTotal12} of 12 — open Construction Grid` : `城镇竣工进度 ${builtTotal12}/12，点击打开市政建设树`}">✦ ${builtTotal12}/12</button>
               ${wkBadgeHtml}
             </div>
             ${switcherHtml}
@@ -4758,11 +4817,11 @@ export class UI {
         </div>
         <div class="town-hd-right">
           <div class="town-cam-bar" role="group" aria-label="${i18nT('town.camAria', '3D 主城镜头预设视角')}">
-            ${camPresets.map(([id, lbl]) => `<button type="button" class="town-cam-btn ${activeCamPreset === id ? 'active' : ''}" data-cam-preset="${id}" aria-pressed="${activeCamPreset === id ? 'true' : 'false'}">${lbl}</button>`).join('')}
+            ${camPresets.map(([id, lbl]) => `<button type="button" class="town-cam-btn ${activeCamPreset === id ? 'active' : ''}" data-cam-preset="${id}" aria-pressed="${activeCamPreset === id ? 'true' : 'false'}" title="${en ? `3D Camera Preset: ${lbl}` : `切换 3D 主城视角：${lbl}`}">${lbl}</button>`).join('')}
           </div>
           <button type="button" id="btn-town-showcase" class="btn-gold btn-sm town-showcase-btn ${showcaseMode ? 'btn-active' : ''}" aria-pressed="${showcaseMode ? 'true' : 'false'}" title="${i18nT('town.showcase.tip', '纯景观赏模式 (H) — 隐藏界面沉浸欣赏全屏 3D 主城')}" aria-label="${i18nT('town.showcase.tip', '纯景观赏模式 (H)')}">👁</button>
           <button type="button" id="btn-town-blueprint" data-town-view-toggle="1" class="btn-gold btn-sm town-bp-toggle ${blueprintOpen ? 'btn-active' : ''}" aria-pressed="${blueprintOpen ? 'true' : 'false'}" title="${i18nT('town.viewTip', '切换 3D 实景主城与 2D 交互式建筑蓝图全景')}">🗺 ${blueprintOpen ? i18nT('town.view.3d', '3D 全景') : i18nT('town.view.bp', '2D 蓝图')}</button>
-          <button type="button" id="btn-close-modal" data-town-leave-btn="1" class="btn-gold btn-primary town-leave-btn">${icon('castle', 14)} ${i18nT('town.leaveEsc', '离开主城 (ESC)')}</button>
+          <button type="button" id="btn-close-modal" data-town-leave-btn="1" class="btn-gold btn-primary town-leave-btn ${hasTownTodo ? 'has-town-todo' : ''}" title="${leaveTipAttr}">${icon('castle', 14)} ${i18nT('town.leaveEsc', '离开主城 (ESC)')}${hasTownTodo ? '<span class="town-leave-dot" aria-hidden="true"></span>' : ''}</button>
         </div>`;
 
       // ===== 2. 可折叠 2D 交互式建筑蓝图全景 (#town-blueprint-panel) — 始终常驻 DOM 保证 100% E2E 兼容 =====
@@ -4835,10 +4894,7 @@ export class UI {
         ? `<button type="button" id="btn-town-split-sel" class="town-split-pill" title="${i18nT('town.dock.splitTip', '将已选中的部队一分为二（快捷键：Shift+点击）')}">${i18nT('town.dock.splitBtn', '✂ 拆分')}</button>`
         : '';
 
-      const quickTypes = [
-        ...(state.barracksUpgraded ? RECRUITABLE2 : RECRUITABLE),
-        ...(bld.grail_shrine ? ['angel'] : []),
-      ];
+      const hadHirePop = !!quickHireFlash;
       const quickStripHtml = quickTypes.map(tp => {
         const u = UNITS[tp];
         if (!u) return '';
@@ -4854,7 +4910,9 @@ export class UI {
           : `${uNm} [T${tierNum}] · 可募 ${afford}${wkGrow ? ` · 周产 +${wkGrow}` : ''}\n攻${u.atk} 防${u.def} · 伤害${u.dmg[0]}-${u.dmg[1]} · 命${u.hp} 速${u.spd}\n造价：${costStr} · 点击直达兵营 · Shift+点击快募 +1`;
         const isMythic = tp === 'angel';
         const isElite = !!UPGRADE_BASE[tp];
-        return `<button type="button" class="town-qr-btn ${afford > 0 ? 'is-ready' : 'is-short'} ${isMythic ? 'is-mythic' : (isElite ? 'is-elite' : '')}" data-quick-unit="${tp}" title="${tip}" aria-label="${uNm} (${afford})">
+        const isHirePop = !!(quickHireFlash && quickHireFlash.type === tp);
+        return `<button type="button" class="town-qr-btn ${afford > 0 ? 'is-ready' : 'is-short'} ${isMythic ? 'is-mythic' : (isElite ? 'is-elite' : '')} ${isHirePop ? 'is-hire-pop' : ''}" data-quick-unit="${tp}" title="${tip}" aria-label="${uNm} (${afford})">
+          ${isHirePop ? `<span class="tqr-pop" aria-hidden="true">${quickHireFlash.label}</span>` : ''}
           ${unitBadge(tp, 24)}
           <span class="tqr-cnt">${afford > 99 ? '99+' : afford}</span>
         </button>`;
@@ -4874,27 +4932,6 @@ export class UI {
           </div>`
         : '';
 
-      // ===== Wave 5: 计算可行动页签金点提醒 (build / recruit / mage) & 3D 建筑快捷导览胶囊 =====
-      const canAffordBld = (bid) => {
-        const b = TOWN_BUILDINGS[bid];
-        if (!b || bld[bid]) return false;
-        const reqOk = (b.req || []).every(r => r === '__grail__' ? !!state.grailFound : !!bld[r]);
-        return reqOk && Object.entries(b.cost || {}).every(([k, v]) => (state.res[k] || 0) >= v);
-      };
-      const dockBuildPrio = ['grail_shrine', 'city_hall', 'tavern', 'citadel', 'mage_guild_2', 'blacksmith', 'marketplace', 'stables_town', 'castle_keep', 'mage_guild_3', 'capitol'];
-      const dockRecBldId = dockBuildPrio.find(bid => {
-        const b = TOWN_BUILDINGS[bid];
-        return b && !bld[bid] && (b.req || []).every(r => r === '__grail__' ? !!state.grailFound : !!bld[r]);
-      }) || null;
-      const buildAdvisorReady = !!(dockRecBldId && canAffordBld(dockRecBldId));
-      const buildAnyReady = buildAdvisorReady || dockBuildPrio.some(canAffordBld);
-      const canUpgradeBarracksNow = !state.barracksUpgraded && Object.entries(BARRACKS_COST).every(([k, v]) => (state.res[k] || 0) >= v);
-      const recruitStockReady = canUpgradeBarracksNow || quickTypes.some(tp => {
-        const owned = hero.army.find(a => a.type === tp);
-        return (owned || hero.army.length < 7) && maxAffCost(effectiveUnitCost(tp)) > 0;
-      });
-      const nextMageDockId = !bld.mage_guild_2 ? 'mage_guild_2' : (!bld.mage_guild_3 ? 'mage_guild_3' : null);
-      const mageUpgradeReady = !!(nextMageDockId && canAffordBld(nextMageDockId));
       const buildDotTip = buildAdvisorReady ? i18nT('town.dot.buildAdvisor', '军师推荐建筑已备齐资源，可立即建造！') : (buildAnyReady ? i18nT('town.dot.buildReady', '有新城镇建筑可立即兴建！') : '');
       const recruitDotTip = recruitStockReady ? i18nT('town.dot.recruitReady', '兵营有可立即招募的兵力或精锐升级！') : '';
       const mageDotTip = mageUpgradeReady ? i18nT('town.dot.mageReady', '魔法高塔可立即升级解锁更高阶奥术！') : '';
@@ -5061,6 +5098,19 @@ export class UI {
               }
             : null);
       this.els.townHeader.innerHTML = headerHtml;
+      if (this.els.townWhisper) {
+        const showWhisper = !whisperDismissed && !showcaseMode && !blueprintOpen;
+        if (showWhisper) {
+          const dismissLbl = i18nT('town.whisper.dismiss', '知道了，不再提示');
+          this.els.townWhisper.innerHTML = `<span class="tw-txt">${i18nT('town.whisper.text', '✦ 直接点击 3D 建筑进入功能 · 拖拽环绕 · 滚轮缩放 · 点击底部双排兵槽互换驻防')}</span><button type="button" id="btn-town-whisper-close" class="tw-close" title="${dismissLbl}" aria-label="${dismissLbl}">×</button>`;
+          this.els.townWhisper.classList.remove('hidden');
+          const twClose = $('btn-town-whisper-close');
+          if (twClose) twClose.onclick = () => { playRichSfx('ui_tab'); dismissTownWhisper(); };
+        } else {
+          this.els.townWhisper.classList.add('hidden');
+          this.els.townWhisper.innerHTML = '';
+        }
+      }
       this.els.townBpPanel.innerHTML = bpHtml;
       this.els.townBpPanel.classList.toggle('is-open', blueprintOpen);
       this.els.townDrawer.innerHTML = drawerHtml;
@@ -5089,6 +5139,14 @@ export class UI {
       }
       this.els.townDock.innerHTML = dockHtml;
       splitFlashKeys.clear();
+      quickHireFlash = null;
+      if (hadHirePop) {
+        clearTimeout(this._quickHireTimer);
+        this._quickHireTimer = setTimeout(() => {
+          this.els.townDock?.querySelectorAll('.town-qr-btn.is-hire-pop')?.forEach(el => el.classList.remove('is-hire-pop'));
+          this.els.townDock?.querySelectorAll('.tqr-pop')?.forEach(el => el.remove());
+        }, 1040);
+      }
       this._upgradeCustomTooltipsIn(ts);
       ts.classList.remove('hidden');
       if (typeof document !== 'undefined') document.body?.classList.add('town-open');
@@ -5110,7 +5168,7 @@ export class UI {
 
       // ===== 绑定交互事件 =====
       const closeBtn = $('btn-close-modal');
-      if (closeBtn) closeBtn.onclick = () => { this.closeModal(); onChange(); };
+      if (closeBtn) closeBtn.onclick = () => { playRichSfx('ui_tab'); this.closeModal(); onChange(); };
 
       // 页签切换 + 键盘 ←/→/↑/↓/Home/End 导航（3×2 网格全方向无障碍切页）
       const navTablist = ts.querySelector('.town-nav-tabs');
@@ -5227,6 +5285,7 @@ export class UI {
           const preset = btn.dataset.camPreset;
           if (!preset) return;
           activeCamPreset = preset;
+          dismissTownWhisper();
           playRichSfx('ui_tab');
           helpers.onSelectCameraPreset?.(preset);
           if (!helpers.onSelectCameraPreset) helpers.townScene?.setCameraPreset?.(preset);
@@ -5363,6 +5422,7 @@ export class UI {
         btn.onclick = () => {
           const bid = btn.dataset.quickBld;
           const targetTab = btn.dataset.quickTab || plotToTab[bid] || 'build';
+          dismissTownWhisper();
           playRichSfx('ui_tab');
           activeFocusBuildingId = bid;
           helpers.onFocusBuilding?.(bid);
@@ -5406,6 +5466,7 @@ export class UI {
         const { row: sRow, idx: sIdx } = selectedSlot;
         if (sRow === row && sIdx === idx) {
           selectedSlot = null;
+          playRichSfx('ui_tab');
           render();
           return;
         }
@@ -5549,6 +5610,7 @@ export class UI {
             }
             for (const [k, v] of Object.entries(cost)) state.res[k] -= v;
             if (owned) owned.count += 1; else hero.army.push({ type, count: 1 });
+            quickHireFlash = { type, label: `+1 ${unitName(type, t.name)}` };
             playUiSfx('recruit');
             this.toast(en ? `Recruited ${unitName(type, t.name)} ×1` : `快捷招募了 ${t.name} ×1`, 'good');
             helpers.onRecruit?.(type, 1);
@@ -6181,6 +6243,7 @@ export class UI {
       selectBuilding: (bid) => {
         const id = String(bid || '');
         if (!id) return false;
+        dismissTownWhisper();
         const bld = getBld();
         const isBuilt = id === 'barracks' || id === 'citadel' || id === 'mage_guild_2' ? true : !!bld[id];
         activeFocusBuildingId = id;
