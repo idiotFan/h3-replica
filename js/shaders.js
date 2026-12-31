@@ -223,8 +223,9 @@ export function makeOceanMaterial(shoreTex, mapWorldW = 80, mapWorldH = 80) {
         float ambient = 0.42 + 0.28 * clamp(uSunInt, 0.15, 1.4);
         vec3 lit = waterCol * (ambient + ndl * 0.52 * clamp(uSunInt, 0.15, 1.5)) * mix(vec3(0.7, 0.78, 0.95), uSunColor, clamp(uSunInt * 0.7, 0.0, 1.0));
 
-        // 菲涅耳天空倒影（黄昏海天一线融入柔润金瑰色霞光，与灯塔扫光与岸礁白沫浑然一体）
-        float fresnel = pow(max(1.0 - max(dot(N, V), 0.0), 0.0), 3.2);
+        // 菲涅耳天空倒影（零 pow 快速三阶拟合，黄昏海天一线融入柔润金瑰色霞光）
+        float f1 = max(1.0 - max(dot(N, V), 0.0), 0.0);
+        float fresnel = (f1 * f1 * f1) * (0.84 + 0.16 * f1);
         vec3 skyRefl = mix(uSkyColor * 0.92, mix(uSkyColor * 0.94, vec3(0.98, 0.58, 0.46), 0.34), duskWarm);
         lit = mix(lit, skyRefl, clamp(fresnel * (0.48 + 0.08 * duskWarm), 0.0, 0.56));
 
@@ -259,9 +260,10 @@ export function makeOceanMaterial(shoreTex, mapWorldW = 80, mapWorldH = 80) {
           lit += specAdd / (vec3(1.0) + specAdd * 0.38);
         }
 
-        // 6) 距离雾融合
-        float fogFactor = smoothstep(uFogNear, uFogFar, vFogDepth);
-        vec3 finalCol = mix(lit, uFogColor, fogFactor);
+        // 6) 快速距离雾融合（近景跳过 mix 计算）
+        vec3 finalCol = vFogDepth > uFogNear
+          ? mix(lit, uFogColor, smoothstep(uFogNear, uFogFar, vFogDepth))
+          : lit;
 
         gl_FragColor = vec4(finalCol, 1.0);
       }
@@ -327,9 +329,10 @@ export function makeAtmosphereSkyMaterial(top = 0x3b7fd0, horizon = 0xa8d4f0, su
         vec3 d = normalize(vDir);
         vec3 sDir = normalize(sunDir);
         float h = clamp(d.y, 0.0, 1.0);
-        // 柔和天顶大气瑞利散射渐变（中天通透、天顶沉润微深、地平线暖朗）
+        // 柔和天顶大气瑞利散射渐变（sqrt 快速拟合 pow(h, 0.54)，零 pow 超越指令）
         vec3 zenithCol = topColor * mix(1.0, 0.91, smoothstep(0.42, 0.98, h));
-        vec3 col = mix(horizonColor, zenithCol, pow(h, 0.54));
+        float hCurve = sqrt(h) * (0.94 + 0.06 * h);
+        vec3 col = mix(horizonColor, zenithCol, hCurve);
         // 地平线柔和薄雾带与大气暖边
         float horBand = exp(-abs(d.y) * 9.0) * 0.16;
         col = mix(col, horizonColor * 1.11, horBand);
@@ -536,9 +539,13 @@ export function makeLavaMaterial() {
         float baseN = fbm(p * 1.25 + flowB + vec2(warp * 1.35, -warp * 1.15));
         float fineN = fbm(p * 2.55 - flowA * 1.25 + vec2(baseN * 1.2, warp * 0.9));
 
-        // 冷却玄武岩板块与锐利熔岩裂脊（Wave 54：与火山灰云天空盒色调和谐，强化裂脊斜缘余烬反光）
-        float ridgeMain = pow(clamp(1.0 - abs(baseN * 2.0 - 1.0), 0.0, 1.0), 4.4);
-        float ridgeFine = pow(clamp(1.0 - abs(fineN * 2.0 - 1.0), 0.0, 1.0), 5.2);
+        // 冷却玄武岩板块与锐利熔岩裂脊（纯乘链 + sqrt 替代 pow(4.4)/pow(5.2)，零 pow 指令）
+        float rM1 = clamp(1.0 - abs(baseN * 2.0 - 1.0), 0.0, 1.0);
+        float rM2 = rM1 * rM1;
+        float ridgeMain = (rM2 * rM2) * sqrt(rM1);
+        float rF1 = clamp(1.0 - abs(fineN * 2.0 - 1.0), 0.0, 1.0);
+        float rF2 = rF1 * rF1;
+        float ridgeFine = (rF2 * rF2) * rF1;
         float vein = clamp(ridgeMain * 1.06 + ridgeFine * 0.64, 0.0, 1.0);
         float pulse = 0.87 + 0.13 * sin(tPulse + warp * 6.2 + fineN * 3.1);
 
@@ -700,8 +707,12 @@ export function makePortalVortexMaterial(colorHex = 0x38bdf8, accentHex = 0xc084
         float logR = log(r + 0.085);
         float swirl = sin(ang * 4.0 + r * 11.0 - mod(uTimeMod * 3.8, 6.2831853)) * 0.5 + 0.5;
         float ring = sin(r * 17.0 - mod(uTimeMod * 4.4, 6.2831853)) * 0.5 + 0.5;
-        float armA = pow(0.5 + 0.5 * sin(ang * 2.0 + logR * 7.6 - mod(uTimeMod * 3.1, 6.2831853)), 2.8);
-        float armB = pow(0.5 + 0.5 * sin(ang * 2.0 + 3.14159 + logR * 6.8 + r * 5.2 - mod(uTimeMod * 3.9, 6.2831853)), 3.6);
+        float aBase = 0.5 + 0.5 * sin(ang * 2.0 + logR * 7.6 - mod(uTimeMod * 3.1, 6.2831853));
+        float a2 = aBase * aBase;
+        float armA = a2 * (0.42 * sqrt(aBase) + 0.58 * aBase);
+        float bBase = 0.5 + 0.5 * sin(ang * 2.0 + 3.14159 + logR * 6.8 + r * 5.2 - mod(uTimeMod * 3.9, 6.2831853));
+        float b2 = bBase * bBase;
+        float armB = b2 * bBase * sqrt(bBase);
         float ohDist = (r - 0.72) * 7.5;
         float outerHalo = exp(-(ohDist * ohDist)) * (0.65 + 0.35 * sin(ang * 8.0 + mod(uTimeMod * 2.6, 6.2831853)));
         float spiralEnv = smoothstep(0.06, 0.30, r) * (1.0 - smoothstep(0.70, 0.96, r));
@@ -736,8 +747,9 @@ export function makePortalVortexMaterial(colorHex = 0x38bdf8, accentHex = 0xc084
         float cs2 = cs * cs;
         float crystalStar = (cs2 * cs2 * cs2) * core * 0.44;
         float corePulse = (core2 * core) * (0.64 + 0.18 * sin(mod(uTimeMod * 4.6, 6.2831853)));
-        // 丝滑径向 C1 边缘羽化（r=0.96 前完全归零，零硬切圆边与 3× 叠加色晕柔和保色）
-        float edge = pow(1.0 - smoothstep(0.46, 0.96, r), 1.65);
+        // 丝滑径向 C1 边缘羽化（零 pow 快速拟合，r=0.96 前完全归零）
+        float eBase = 1.0 - smoothstep(0.46, 0.96, r);
+        float edge = eBase * sqrt(eBase) * (0.85 + 0.15 * eBase);
         vec3 baseCol = mix(uColorA, uColorB, clamp(swirl * 0.54 + ring * 0.20 + armB * 0.36, 0.0, 1.0));
         vec3 coreTint = mix(mix(uColorA, uColorB, 0.45), vec3(0.92, 0.96, 1.0), 0.32);
         vec3 col = baseCol * 0.82

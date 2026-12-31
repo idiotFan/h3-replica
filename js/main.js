@@ -227,20 +227,46 @@ _envSky.material.dispose();
 pmrem.dispose();
 mapScene.environment = envMap;
 
-// ---------- 后期处理（电影级克制 Bloom：突出圣光、熔岩、法术与夜灯而不糊画面）----------
-const composer = new EffectComposer(renderer);
-const renderPass = new RenderPass(mapScene, camera);
-composer.addPass(renderPass);
-// 半分辨率 Bloom（泛光本身即柔和模糊，半分辨率观感无损且大幅提升帧率）
-const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(Math.max(1, Math.floor(window.innerWidth / 2)), Math.max(1, Math.floor(window.innerHeight / 2))),
-  0.42,  // strength：精致发光强度
-  0.45,  // radius：柔和扩散半径
-  0.86,  // threshold：只让亮度>0.86 的高光发光（圣光/法术/火盆/夜灯）
-);
-composer.addPass(bloomPass);
-composer.addPass(new OutputPass());
-let bloomEnabled = true; // 按画质动态开关
+// ---------- 懒加载后期处理（仅 bloomEnabled === true 时分配 FBO，切换 medium/low 自动释放 ~25MB 显存且零泄漏）----------
+let composer = null;
+let renderPass = null;
+let bloomPass = null;
+let outputPass = null;
+let bloomEnabled = false;
+
+function ensureComposer() {
+  if (composer) return composer;
+  const w = Math.max(1, window.innerWidth);
+  const h = Math.max(1, window.innerHeight);
+  composer = new EffectComposer(renderer);
+  composer.setPixelRatio?.(renderer.getPixelRatio());
+  composer.setSize(w, h);
+  renderPass = new RenderPass(mapScene, camera);
+  composer.addPass(renderPass);
+  // 半分辨率 Bloom（泛光本身即柔和模糊，半分辨率观感无损且大幅提升帧率）
+  bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2))),
+    0.42,  // strength：精致发光强度
+    0.45,  // radius：柔和扩散半径
+    0.86,  // threshold：只让亮度>0.86 的高光发光（圣光/法术/火盆/夜灯）
+  );
+  composer.addPass(bloomPass);
+  outputPass = new OutputPass();
+  composer.addPass(outputPass);
+  return composer;
+}
+
+function disposeComposer() {
+  if (!composer) return;
+  try { bloomPass?.dispose?.(); } catch (e) {}
+  try { outputPass?.dispose?.(); } catch (e) {}
+  try { renderPass?.dispose?.(); } catch (e) {}
+  try { composer.dispose?.(); } catch (e) {}
+  composer = null;
+  renderPass = null;
+  bloomPass = null;
+  outputPass = null;
+}
 
 // ---------- 启动就绪门禁 ----------
 // boot() 是异步的（预加载 glTF 后才建世界），但 loop() 会在首帧后立刻移除 #loading，
@@ -936,6 +962,22 @@ function switchTownCastle(idx) {
   return chosen;
 }
 
+function switchTownHero(heroIdx) {
+  const nextIdx = Number(heroIdx);
+  if (!Number.isInteger(nextIdx) || nextIdx < 0 || nextIdx >= state.heroes.length) return false;
+  if (nextIdx === state.activeHeroIdx) return true;
+  if (typeof world.selectHero === 'function') world.selectHero(nextIdx);
+  else if (typeof world.switchActiveHero === 'function') world.switchActiveHero(nextIdx);
+  state.activeHeroIdx = nextIdx;
+  state.hero = state.heroes[nextIdx];
+  world.forestCost = ((state.hero.skills?.logistics || 0) >= 2) ? 1.3 : 2;
+  if (world.hero) bindHeroMoveGetters(state.hero, world.hero);
+  playRichSfx('ui_tab');
+  refreshUI();
+  saveGame();
+  return true;
+}
+
 function handleTownSelectBuilding(info) {
   if (!info) return;
   _townSelectHandledInClick = true;
@@ -1044,6 +1086,7 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
     castleTheme,
     onCloseCastle: () => closeTownScreen({ fromUi: true }),
     onSwitchCastle: (idx) => switchTownCastle(idx),
+    onSwitchHero: (heroIdx) => switchTownHero(heroIdx),
     onSelectCameraPreset: (preset) => {
       ts.setCameraPreset?.(preset);
       markShadowDirty();
@@ -3563,10 +3606,12 @@ function syncShadowMapCadence(nowMs, activeCam) {
       keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD;
   }
 
+  const isStartMode = state.mode === 'start';
   const fullRateBattle = state.mode === 'battle' && (_effectiveTier === 'high' || !!battle?.busy);
   const fullRateMap = state.mode === 'map' && (state.quality === 'high' || mapMoved);
   const fullRateTown = state.mode === 'town' && (_townDragActive || nowMs < _townBuildAnimUntil);
-  const mustUpdate = _shadowDirty || camMoved || fullRateBattle || fullRateMap || fullRateTown;
+  // 标题页缓慢环绕镜头忽略 camMoved，改走稳态 ~20Hz 阴影节拍，确保首屏丝滑
+  const mustUpdate = _shadowDirty || (!isStartMode && camMoved) || fullRateBattle || fullRateMap || fullRateTown;
 
   let shouldRaster = mustUpdate;
   if (!shouldRaster) {
@@ -3719,11 +3764,9 @@ function applyQuality() {
   _effectiveTier = prof.effectiveTier;
 
   const nextDpr = Math.min(window.devicePixelRatio || 1, prof.dprCap);
-  if (Math.abs(renderer.getPixelRatio() - nextDpr) > 0.001) {
+  const dprChanged = Math.abs(renderer.getPixelRatio() - nextDpr) > 0.001;
+  if (dprChanged) {
     renderer.setPixelRatio(nextDpr);
-    composer.setPixelRatio?.(nextDpr);
-    composer.setSize(window.innerWidth, window.innerHeight);
-    bloomPass.setSize(Math.max(1, Math.floor(window.innerWidth / 2)), Math.max(1, Math.floor(window.innerHeight / 2)));
   }
 
   const shadowToggled = _lastAppliedShadowEnabled !== prof.shadows;
@@ -3736,8 +3779,18 @@ function applyQuality() {
   _lastAppliedShadowEnabled = prof.shadows;
   _lastAppliedShadowType = prof.shadowType;
 
-  // medium / low / high-nobloom 直接绕过 EffectComposer 零 FBO 拷贝渲染，high 启用半分辨率 Bloom
+  // medium / low / high-nobloom 彻底释放 EffectComposer / UnrealBloomPass FBO 显存，high 按需懒分配
   bloomEnabled = prof.bloom;
+  if (bloomEnabled) {
+    ensureComposer();
+    if (dprChanged && composer) {
+      composer.setPixelRatio?.(nextDpr);
+      composer.setSize(window.innerWidth, window.innerHeight);
+      bloomPass?.setSize(Math.max(1, Math.floor(window.innerWidth / 2)), Math.max(1, Math.floor(window.innerHeight / 2)));
+    }
+  } else {
+    disposeComposer();
+  }
 
   const seenMats = (shadowToggled || shadowTypeChanged) ? new Set() : null;
   for (const sc of [mapScene, battleScene, townScene?.scene]) {
@@ -3910,6 +3963,7 @@ function getPerfStats() {
     quality: state.quality,
     effectiveTier: _effectiveTier,
     bloomEnabled,
+    composerAllocated: !!composer,
     shadowsEnabled: !!renderer.shadowMap.enabled,
     pixelRatio: +renderer.getPixelRatio().toFixed(2),
     drsScale: DRS_LADDER[clamp(_drsStep, 0, DRS_LADDER.length - 1)],
@@ -6317,13 +6371,23 @@ window.addEventListener('blur', () => {
   cancelPointerTracking(); // 失焦时不会再收到 pointerup，必须主动清掉长按定时器
 });
 
+let _lastResizeW = window.innerWidth;
+let _lastResizeH = window.innerHeight;
 window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
+  const w = Math.max(1, window.innerWidth);
+  const h = Math.max(1, window.innerHeight);
+  if (w === _lastResizeW && h === _lastResizeH) return;
+  _lastResizeW = w;
+  _lastResizeH = h;
+  camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  composer.setSize(window.innerWidth, window.innerHeight);
-  bloomPass.setSize(Math.max(1, Math.floor(window.innerWidth / 2)), Math.max(1, Math.floor(window.innerHeight / 2)));
-  if (townScene) townScene.onResize(window.innerWidth, window.innerHeight);
+  renderer.setSize(w, h);
+  if (composer) {
+    composer.setPixelRatio?.(renderer.getPixelRatio());
+    composer.setSize(w, h);
+    bloomPass?.setSize(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));
+  }
+  if (townScene) townScene.onResize(w, h);
   requestAnimationFrame(() => ui?._syncBattlebarClearance?.());
 });
 
@@ -6417,12 +6481,13 @@ const _gamepadCtx = {
 function renderActiveScene(sceneObj, camObj, nowMs = performance.now()) {
   syncShadowMapCadence(nowMs, camObj);
   if (bloomEnabled) {
+    const comp = ensureComposer();
     renderPass.scene = sceneObj;
     renderPass.camera = camObj;
     renderer.info.autoReset = false;
     renderer.info.reset();
     try {
-      composer.render();
+      comp.render();
     } finally {
       renderer.info.autoReset = true;
     }
@@ -6647,7 +6712,7 @@ loop();
 // ---------- 调试句柄 ----------
 window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => minimap, getTownScene: () => townScene,
   getPerfStats, togglePerfHud, setPerfHud: (on) => togglePerfHud(!!on), isPerfHudVisible: () => _perfHudVisible,
-  setQuality: setQualityMode, getBattleLoadMetrics, closeTownScreen,
+  setQuality: setQualityMode, getBattleLoadMetrics, closeTownScreen, switchTownHero,
   startBattle, startArenaRun, startSkirmishBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
   castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, isPhotoMode: () => photoMode, armyPower,
   setLang: (l) => {
