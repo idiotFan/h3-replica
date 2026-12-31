@@ -1040,6 +1040,15 @@ function cycleTownCameraPreset(dir = 1) {
   return next;
 }
 
+function resolveTownScenarioKey(rawScenario = state.scenario) {
+  const s = rawScenario || 'classic';
+  if (s === 'twin_crowns') return 'highland';
+  if (s === 'highland' || s === 'ashen' || s === 'skirmish' || s === 'classic') return s;
+  const biome = SCENARIOS[s]?.biome;
+  if (biome === 'highland' || biome === 'ashen') return biome;
+  return 'classic';
+}
+
 function getWorldTimeOfDay() {
   if (state.dayLocked || world?.dayLocked) return 'day';
   const p = (((world?.dayTime || 0) / 240) % 1 + 1) % 1;
@@ -1058,6 +1067,7 @@ function switchTownCastle(idx) {
   ts.open(state, {
     castleTheme: chosen?.theme || 'royal',
     timeOfDay: getWorldTimeOfDay(),
+    scenario: resolveTownScenarioKey(state.scenario),
     onSelectBuilding: handleTownSelectBuilding,
     onHoverBuilding: handleTownHoverBuilding,
   });
@@ -1242,10 +1252,12 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
   const activeCastle = castles[_townActiveCastleIdx] || castles[0];
   const castleTheme = modalOpts?.castleTheme || activeCastle?.theme || 'royal';
   const timeOfDay = modalOpts?.timeOfDay || getWorldTimeOfDay();
+  const scenario = resolveTownScenarioKey(modalOpts?.scenario || state.scenario);
   const ts = ensureTownScene();
   ts.open(state, {
     castleTheme,
     timeOfDay,
+    scenario,
     onSelectBuilding: handleTownSelectBuilding,
     onHoverBuilding: handleTownHoverBuilding,
   });
@@ -1272,9 +1284,14 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
     activeCastleIdx: _townActiveCastleIdx,
     castleTheme,
     timeOfDay,
+    scenario,
     onCloseCastle: () => closeTownScreen({ fromUi: true }),
     onSwitchCastle: (idx) => switchTownCastle(idx),
     onSwitchHero: (heroIdx) => switchTownHero(heroIdx),
+    onOpenHeroSheet: () => {
+      closeTownScreen({ restoreMode: true });
+      openHeroSheetModal();
+    },
     onDrawerToggle: (isOpen) => {
       ts.setDrawerOffset?.(!!isOpen);
       markShadowDirty();
@@ -1653,7 +1670,7 @@ function checkRegionDiscovery() {
 function openHeroSheetModal() {
   if (state.mode !== 'map' || state.over) return;
   sfx('click');
-  ui.openHeroSheet(state, () => { refreshUI(); saveGame(); }, {
+  ui.openHeroSheet(state, () => { refreshUI(); scheduleAutoSave(); }, {
     onSwitchHero: () => {
       if (state.heroes.length > 1) switchHero((state.activeHeroIdx + 1) % state.heroes.length);
     },
@@ -3318,6 +3335,8 @@ let minimap = null;
 let _campaignDecreeTimer = null;
 let _worldSessionGen = 0;
 function disposeWorldSafe() {
+  cancelPendingHoverRaycast();
+  _sceneSunCache.delete(mapScene);
   const meshes = [];
   if (world?.heroMesh) meshes.push(world.heroMesh);
   for (const ph of (world?.playerHeroes || [])) if (ph?.mesh) meshes.push(ph.mesh);
@@ -4382,6 +4401,31 @@ function getEngineHealth() {
     minimapListeners: minimap?.activeListenerCount ?? 0,
     battleLoads: getBattleLoadMetrics(),
     textureCache: getTextureCacheStats(),
+  };
+}
+
+function getPerfReport() {
+  const perf = getPerfStats();
+  const health = getEngineHealth();
+  const textures = getTextureCacheStats();
+  const battleLoads = getBattleLoadMetrics();
+  const domPerf = typeof ui?.getDomPerfStats === 'function' ? ui.getDomPerfStats() : null;
+  const audio = getAudioSafetyStats();
+  const jsHeapMB = (typeof performance !== 'undefined' && performance.memory && Number.isFinite(performance.memory.usedJSHeapSize))
+    ? +(performance.memory.usedJSHeapSize / (1024 * 1024)).toFixed(2)
+    : null;
+  return {
+    timestamp: Date.now(),
+    mode: state.mode,
+    scenario: state.scenario,
+    townScenario: resolveTownScenarioKey(state.scenario),
+    perf,
+    health,
+    textures,
+    battleLoads,
+    domPerf,
+    audio,
+    jsHeapMB,
   };
 }
 function applyUiScale(sc) {
@@ -7467,7 +7511,7 @@ loop();
 
 // ---------- 调试句柄 ----------
 window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => minimap, getTownScene: () => townScene,
-  getPerfStats, getEngineHealth, getTextureCacheStats, getWorldTimeOfDay, benchmarkScene, togglePerfHud, setPerfHud: (on) => togglePerfHud(!!on), isPerfHudVisible: () => _perfHudVisible,
+  getPerfStats, getEngineHealth, getPerfReport, getTextureCacheStats, getWorldTimeOfDay, resolveTownScenarioKey, benchmarkScene, togglePerfHud, setPerfHud: (on) => togglePerfHud(!!on), isPerfHudVisible: () => _perfHudVisible,
   setQuality: setQualityMode, getBattleLoadMetrics, closeTownScreen, switchTownHero, isContextLost: () => _webglContextLost,
   startBattle, startArenaRun, startSkirmishBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
   castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, isPhotoMode: () => photoMode, armyPower,
