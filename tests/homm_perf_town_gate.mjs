@@ -4,11 +4,24 @@
 //   node tests/homm_perf_town_gate.mjs --baseline   # 基线采样 / 脚手架干跑模式（仅在 JS/WebGL 异常或脚本崩溃时失败）
 //   node tests/homm_perf_town_gate.mjs --url=http://localhost:8000 --shots-dir=<absDir> [--no-shots]
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { CHROME } from './_chrome.mjs';
+
+async function getFreePort() {
+  return new Promise((res, rej) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', rej);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close(() => res(port));
+    });
+  });
+}
 
 const args = process.argv.slice(2);
 const BASELINE = args.includes('--baseline');
@@ -20,8 +33,8 @@ const getArg = (prefix, fallback) => {
   return hit ? hit.slice(prefix.length) : fallback;
 };
 
-const BASE_URL = getArg('--url=', process.env.GAME_URL || 'http://localhost:8000').replace(/\/+$/, '');
-const PORT = Number(getArg('--port=', process.env.CDP_PORT || '9377'));
+const BASE_URL = getArg('--url=', process.env.GAME_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
+const PORT = Number(getArg('--port=', process.env.CDP_PORT || '0')) || await getFreePort();
 const DEFAULT_BRAIN_DIR = 'C:\\Users\\大梦&可能实验室\\.gemini\\antigravity\\brain\\ae1fbb8a-12d9-43e1-a112-9152a49538df';
 const SHOTS_DIR = getArg(
   '--shots-dir=',
@@ -438,9 +451,12 @@ try {
     s.barracksUpgraded = true;
     const tsObj = typeof __game.getTownScene === 'function' ? __game.getTownScene() : (__game.townScene || null);
     if (tsObj && typeof tsObj.syncState === 'function') tsObj.syncState(s, { justBuiltId: 'grail_shrine' });
-    // 若存在抽屉折叠按钮则暂时收起以展示无遮挡全景
-    const collapse = document.querySelector('#town-drawer-toggle, [data-town-collapse], .town-drawer-collapse');
-    if (collapse && !document.getElementById('town-drawer')?.classList.contains('collapsed')) collapse.click();
+    // 重绘抽屉与顶栏计数（12/12）并收起抽屉以展示无遮挡全景
+    const activeTab = document.querySelector('.tab-btn.active');
+    if (activeTab) activeTab.click();
+    const drawer = document.getElementById('town-drawer');
+    const collapse = document.querySelector('#btn-town-drawer-toggle, #town-drawer-toggle, [data-town-collapse], .town-drawer-collapse');
+    if (collapse && drawer && !drawer.classList.contains('is-collapsed') && !drawer.classList.contains('collapsed')) collapse.click();
     if (tsObj && typeof tsObj.setCameraPreset === 'function') tsObj.setCameraPreset('overview');
   })()`);
   await waitFrames(12);
@@ -451,12 +467,12 @@ try {
     const s = __game.state;
     const beforeG = (s.garrison || []).reduce((sum, x) => sum + (x?.count || 0), 0);
     const beforeH = (s.hero?.army || []).reduce((sum, x) => sum + (x?.count || 0), 0);
-    const gSlots = [...document.querySelectorAll('#town-dock [data-slot-side="garrison"], #town-screen [data-garrison-slot], #town-dock .garrison-slot')];
-    const hSlots = [...document.querySelectorAll('#town-dock [data-slot-side="hero"], #town-screen [data-hero-slot], #town-dock .hero-slot')];
+    const gSlots = [...document.querySelectorAll('#town-dock .town-army-slot[data-army-row="garrison"], #town-dock [data-slot-side="garrison"], #town-screen [data-garrison-slot]')];
+    const hSlots = [...document.querySelectorAll('#town-dock .town-army-slot[data-army-row="hero"], #town-dock [data-slot-side="hero"], #town-screen [data-hero-slot]')];
     let swapped = false;
     if (gSlots.length && hSlots.length) {
-      const filledG = gSlots.find(el => el.dataset.unitType || el.dataset.filled === '1' || /\\d+/.test(el.textContent || '')) || gSlots[0];
-      const emptyOrOtherH = hSlots.find(el => !el.dataset.unitType && el.dataset.filled !== '1') || hSlots[hSlots.length - 1];
+      const filledG = gSlots.find(el => el.classList.contains('is-filled') || el.dataset.unitType || el.dataset.filled === '1' || /\\d+/.test(el.textContent || '')) || gSlots[0];
+      const emptyOrOtherH = hSlots.find(el => el.classList.contains('is-empty') || (!el.dataset.unitType && el.dataset.filled !== '1')) || hSlots[hSlots.length - 1];
       filledG.click();
       emptyOrOtherH.click();
       const afterG = (s.garrison || []).reduce((sum, x) => sum + (x?.count || 0), 0);
@@ -539,8 +555,9 @@ try {
       tsObj.open(__game.state, { castleTheme: 'dread' });
       switched = tsObj.theme === 'dread';
     }
-    const collapse = document.querySelector('#town-drawer-toggle, [data-town-collapse], .town-drawer-collapse');
-    if (collapse && !document.getElementById('town-drawer')?.classList.contains('collapsed')) collapse.click();
+    const drawer = document.getElementById('town-drawer');
+    const collapse = document.querySelector('#btn-town-drawer-toggle, #town-drawer-toggle, [data-town-collapse], .town-drawer-collapse');
+    if (collapse && drawer && !drawer.classList.contains('is-collapsed') && !drawer.classList.contains('collapsed')) collapse.click();
     return { castles: ${dreadCheck.castles}, pillCount: pills.length, switched, theme: tsObj?.theme ?? null };
   })()`);
   await waitFrames(10);
@@ -611,8 +628,9 @@ try {
     await waitFor(`__game.state?.mode === 'battle' && !!__game.getBattle()?.active`, 15000);
     await waitFrames(4);
     const stats = await sampleSceneMetrics('battle', SAMPLE_FRAMES);
+    const loadMetrics = await evl(`__game.getBattleLoadMetrics?.() || null`);
     const deltaGeos = stats.geometries - mapBaseGeo;
-    return { theme, battleLoadMs: loadMs, deltaGeos, ...stats };
+    return { theme, battleLoadMs: loadMs, battleSyncMs: loadMetrics?.lastMs ?? null, deltaGeos, ...stats };
   };
 
   const grassBench = await runBattleBench('grass', { classId: 'paladin' });

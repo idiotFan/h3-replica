@@ -1054,14 +1054,26 @@ async function main() {
     }
 
     // 2) Upgraded 3D Grand Citadel (Mage Guild III Astrolabe + Grail Sunburst Crown + Barracks2 Banners)
+    const inspectSculpt = (root) => {
+      let draw = 0, bakedSrc = 0, recvShadow = 0, unshared = 0;
+      root.traverse(o => {
+        if (o.userData?.bakedSourceMeshes) bakedSrc += o.userData.bakedSourceMeshes;
+        if (o.isMesh) {
+          draw++;
+          if (o.receiveShadow) recvShadow++;
+          if (!o.geometry?.userData?.shared) unshared++;
+        }
+      });
+      return { draw, bakedSrc, eff: draw + bakedSrc, recvShadow, unshared };
+    };
     const upCastle = makeGrandCastle('player', { mage_guild_3: true, grail_shrine: true, castle_keep: true, barracks2: true });
-    let upMeshes = 0, upRecvShadow = 0;
-    upCastle.traverse(o => { if (o.isMesh) { upMeshes++; if (o.receiveShadow) upRecvShadow++; } });
+    const upStat = inspectSculpt(upCastle);
+    const upMeshes = upStat.eff, upDrawCalls = upStat.draw, upRecvShadow = upStat.recvShadow;
     const hasAstrolabe = !!upCastle.userData?.mageAstrolabe;
     const hasGrail = !!upCastle.userData?.grailHalo;
     const enemyCastle = makeGrandCastle('enemy', { castle_keep: true, mage_guild_3: true });
-    let enemyMeshes = 0, enemyRecvShadow = 0;
-    enemyCastle.traverse(o => { if (o.isMesh) { enemyMeshes++; if (o.receiveShadow) enemyRecvShadow++; } });
+    const enemyStat = inspectSculpt(enemyCastle);
+    const enemyMeshes = enemyStat.eff, enemyDrawCalls = enemyStat.draw, enemyRecvShadow = enemyStat.recvShadow;
 
     // 2a) All 51/51 Collector Enamel SVG Icons (35 icon + 16 unitBadge) + 4 Hero Portraits (dupIds=0, brokenRefs=0)
     const ALL_35_ICONS = ['gold','wood','ore','crystal','sword','shield','mp','move','castle','hero','book','skull','crown','trophy','gear','star','fire','water','air','earth','speed','wait','retreat','auto','grail','map','compass','calendar','undo','fly','bow','quest','dragon','magic','eye'];
@@ -1085,25 +1097,24 @@ async function main() {
     for (const u of ALL_16_UNITS) checkSvgBatch(unitBadge(u, 22));
     for (const h of ALL_4_HEROES) checkSvgBatch(heroPortrait(h, 48));
 
-    // 2b) Live World-Map Collector Resource Mines (Gold/Sawmill/Ore >= 50 meshes each, zero legacy 3-mesh GLB override)
+    // 2b) Live World-Map Collector Resource Mines (eff >= 50 sculpted components + batched draw <= 50)
     const mineMeshes = {};
     for (const o of (g.world?.objects?.values?.() || [])) {
       if (o.kind !== 'mine' || !o.mesh) continue;
-      let n = 0;
-      o.mesh.traverse(ch => { if (ch.isMesh) n++; });
+      const st = inspectSculpt(o.mesh);
       const mk = o.data?.mine || o.mineKind || 'mine';
-      mineMeshes[mk] = Math.max(mineMeshes[mk] || 0, n);
+      const prev = mineMeshes[mk];
+      if (!prev || st.eff > prev.eff) mineMeshes[mk] = { eff: st.eff, draw: st.draw };
     }
     const mineVals = Object.values(mineMeshes);
-    const allMinesSculpted = mineVals.length >= 3 && mineVals.every(n => n >= 50);
+    const allMinesSculpted = mineVals.length >= 3 && mineVals.every(v => v.eff >= 50 && v.draw <= 50);
 
-    // 3) Gothic Siege Keep/Gatehouse + War-Machine Quartet shared-geo counts
+    // 3) Gothic Siege Keep/Gatehouse + War-Machine Quartet (sculpted richness + batched draw <= 50 + 100% shared geo)
     const keepM = makeSiegeFortressKeepModel(), gateM = makeSiegeGateArchModel();
     const wmModels = [makeBallistaModel(), makeFirstAidTentModel(), makeAmmoCartModel(), makeSiegeCatapultModel()];
-    const countMeshes = (root) => { let n = 0, u = 0; root.traverse(o => { if (o.isMesh) { n++; if (!o.geometry?.userData?.shared) u++; } }); return { n, u }; };
-    const keepStat = countMeshes(keepM), gateStat = countMeshes(gateM);
-    let wmTotal = 0, wmUnshared = 0;
-    for (const m of wmModels) { const st = countMeshes(m); wmTotal += st.n; wmUnshared += st.u; }
+    const keepStat = inspectSculpt(keepM), gateStat = inspectSculpt(gateM);
+    let wmTotal = 0, wmDrawCalls = 0, wmUnshared = 0;
+    for (const m of wmModels) { const st = inspectSculpt(m); wmTotal += st.eff; wmDrawCalls += st.draw; wmUnshared += st.unshared; }
 
     // 4) EN Town Panorama 0-CJK & 0 dupIds check
     const prevLang = getLang();
@@ -1178,12 +1189,13 @@ async function main() {
 
     return {
       archetypeCount: archetypes.length, totalClips, maxWrapErr: +maxWrapErr.toFixed(4),
-      upMeshes, upRecvShadow, hasAstrolabe, hasGrail,
-      enemyMeshes, enemyRecvShadow,
+      upMeshes, upDrawCalls, upRecvShadow, hasAstrolabe, hasGrail,
+      enemyMeshes, enemyDrawCalls, enemyRecvShadow,
       svgPinCount, svgDupIds, svgBrokenRefs,
       mineMeshes, allMinesSculpted,
-      keepMeshes: keepStat.n, keepUnshared: keepStat.u, gateMeshes: gateStat.n, gateUnshared: gateStat.u,
-      wmTotal, wmUnshared,
+      keepMeshes: keepStat.eff, keepDrawCalls: keepStat.draw, keepUnshared: keepStat.unshared,
+      gateMeshes: gateStat.eff, gateDrawCalls: gateStat.draw, gateUnshared: gateStat.unshared,
+      wmTotal, wmDrawCalls, wmUnshared,
       panoEnCjk, panoDupIds, panoFlags, panoMullions, panoArches,
       enBuffCjk, enBuffText,
       atlasSingleSource: !!atlasRes.handlesRegionLabels,
@@ -1204,19 +1216,19 @@ async function main() {
     JSON.stringify({ archetypeCount: p4Audit.archetypeCount, totalClips: p4Audit.totalClips, maxWrapErr: p4Audit.maxWrapErr })
   );
   check(
-    `522 组件可成长 3D 主城星盘与圣杯冠饰就绪 (meshes=${p4Audit.upMeshes}, recvShadow=${p4Audit.upRecvShadow}, astrolabe=${p4Audit.hasAstrolabe}, grail=${p4Audit.hasGrail})`,
-    p4Audit.upMeshes >= 500 && p4Audit.upRecvShadow === 0 && p4Audit.hasAstrolabe && p4Audit.hasGrail,
-    JSON.stringify({ upMeshes: p4Audit.upMeshes, upRecvShadow: p4Audit.upRecvShadow, hasAstrolabe: p4Audit.hasAstrolabe, hasGrail: p4Audit.hasGrail })
+    `522 组件可成长 3D 主城星盘与圣杯冠饰就绪 (eff=${p4Audit.upMeshes}, draw=${p4Audit.upDrawCalls}, recvShadow=${p4Audit.upRecvShadow}, astrolabe=${p4Audit.hasAstrolabe}, grail=${p4Audit.hasGrail})`,
+    p4Audit.upMeshes >= 500 && p4Audit.upDrawCalls <= 50 && p4Audit.upRecvShadow === 0 && p4Audit.hasAstrolabe && p4Audit.hasGrail,
+    JSON.stringify({ upMeshes: p4Audit.upMeshes, upDrawCalls: p4Audit.upDrawCalls, upRecvShadow: p4Audit.upRecvShadow, hasAstrolabe: p4Audit.hasAstrolabe, hasGrail: p4Audit.hasGrail })
   );
   check(
-    `大地图实景 3 大收藏级矿场已解锁无旧 GLB 覆盖 (${JSON.stringify(p4Audit.mineMeshes)})`,
+    `大地图实景 3 大收藏级矿场已解锁并合批 (${JSON.stringify(p4Audit.mineMeshes)})`,
     p4Audit.allMinesSculpted === true,
     JSON.stringify(p4Audit.mineMeshes)
   );
   check(
-    `哥特要塞 (${p4Audit.keepMeshes}/${p4Audit.gateMeshes} 组件) 与战争器械四重奏 (${p4Audit.wmTotal} 组件) 100% 共享几何零泄漏`,
-    p4Audit.keepMeshes >= 200 && p4Audit.gateMeshes >= 110 && p4Audit.wmTotal >= 520 && p4Audit.keepUnshared === 0 && p4Audit.gateUnshared === 0 && p4Audit.wmUnshared === 0,
-    JSON.stringify({ keepMeshes: p4Audit.keepMeshes, gateMeshes: p4Audit.gateMeshes, wmTotal: p4Audit.wmTotal, unshared: [p4Audit.keepUnshared, p4Audit.gateUnshared, p4Audit.wmUnshared] })
+    `哥特要塞 (${p4Audit.keepMeshes}/${p4Audit.gateMeshes} 组件, draw=${p4Audit.keepDrawCalls}/${p4Audit.gateDrawCalls}) 与战争器械四重奏 (${p4Audit.wmTotal} 组件, draw=${p4Audit.wmDrawCalls}) 100% 共享几何零泄漏`,
+    p4Audit.keepMeshes >= 200 && p4Audit.keepDrawCalls <= 50 && p4Audit.gateMeshes >= 110 && p4Audit.gateDrawCalls <= 50 && p4Audit.wmTotal >= 520 && p4Audit.wmDrawCalls <= 50 && p4Audit.keepUnshared === 0 && p4Audit.gateUnshared === 0 && p4Audit.wmUnshared === 0,
+    JSON.stringify({ keep: [p4Audit.keepMeshes, p4Audit.keepDrawCalls], gate: [p4Audit.gateMeshes, p4Audit.gateDrawCalls], wm: [p4Audit.wmTotal, p4Audit.wmDrawCalls], unshared: [p4Audit.keepUnshared, p4Audit.gateUnshared, p4Audit.wmUnshared] })
   );
   check(
     `英文城镇全景 SVG 严格零中文残留且零重复 ID (enCjk=${p4Audit.panoEnCjk}, dupIds=${p4Audit.panoDupIds})`,
@@ -1234,9 +1246,9 @@ async function main() {
     JSON.stringify({ hasLethalPill: p4Audit.hasLethalPill, ribbonOverlapPx: p4Audit.ribbonOverlapPx })
   );
   check(
-    `598/579 旗舰双城堡 (player=${p4Audit.upMeshes}, enemy=${p4Audit.enemyMeshes}, recvShadow=0) 与 55 枚典藏 SVG (${p4Audit.svgPinCount}/55, dup=${p4Audit.svgDupIds}, broken=${p4Audit.svgBrokenRefs})`,
-    p4Audit.upMeshes >= 560 && p4Audit.enemyMeshes >= 540 && p4Audit.enemyRecvShadow === 0 && p4Audit.svgPinCount === 55 && p4Audit.svgDupIds === 0 && p4Audit.svgBrokenRefs === 0,
-    JSON.stringify({ upMeshes: p4Audit.upMeshes, enemyMeshes: p4Audit.enemyMeshes, svgPinCount: p4Audit.svgPinCount, svgDupIds: p4Audit.svgDupIds, svgBrokenRefs: p4Audit.svgBrokenRefs })
+    `598/579 旗舰双城堡 (player=${p4Audit.upMeshes}/${p4Audit.upDrawCalls}dc, enemy=${p4Audit.enemyMeshes}/${p4Audit.enemyDrawCalls}dc, recvShadow=0) 与 55 枚典藏 SVG (${p4Audit.svgPinCount}/55, dup=${p4Audit.svgDupIds}, broken=${p4Audit.svgBrokenRefs})`,
+    p4Audit.upMeshes >= 560 && p4Audit.upDrawCalls <= 50 && p4Audit.enemyMeshes >= 540 && p4Audit.enemyDrawCalls <= 50 && p4Audit.enemyRecvShadow === 0 && p4Audit.svgPinCount === 55 && p4Audit.svgDupIds === 0 && p4Audit.svgBrokenRefs === 0,
+    JSON.stringify({ up: [p4Audit.upMeshes, p4Audit.upDrawCalls], enemy: [p4Audit.enemyMeshes, p4Audit.enemyDrawCalls], svgPinCount: p4Audit.svgPinCount, svgDupIds: p4Audit.svgDupIds, svgBrokenRefs: p4Audit.svgBrokenRefs })
   );
   check(
     `主城全景飘动宫旗 (${p4Audit.panoFlags}) / 哥特窗棂 (${p4Audit.panoMullions}) / 拱廊栏杆 (${p4Audit.panoArches}) 完整激活`,
