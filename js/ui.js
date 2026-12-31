@@ -63,8 +63,10 @@ export class UI {
       toasts: $('toasts'), achToasts: $('ach-toasts'), floaters: $('floaters'), labels: $('labels'),
       modal: $('modal'), modalBox: $('modal-box'),
       townScreen: $('town-screen'), townHeader: $('town-header'),
+      townBuildBanner: $('town-build-banner'),
       townHoverPin: $('town-hover-pin'), townBpPanel: $('town-blueprint-panel'),
-      townDrawer: $('town-drawer'), townDock: $('town-dock'),
+      townDrawer: $('town-drawer'), townHotkeyStrip: $('town-hotkey-strip'),
+      townDock: $('town-dock'),
       startScreen: $('start-screen'), hint: $('hint'),
       questTracker: $('quest-tracker'), qtBody: $('qt-body'),
     };
@@ -3253,6 +3255,12 @@ export class UI {
     const ts = this.els.townScreen;
     const wasOpen = this.isTownOpen();
     this.hideTooltip();
+    clearTimeout(this._townBannerTimer);
+    this._townBannerTimer = null;
+    if (this.els.townBuildBanner) {
+      this.els.townBuildBanner.classList.add('hidden');
+      this.els.townBuildBanner.innerHTML = '';
+    }
     if (this.els.townHoverPin) {
       this.els.townHoverPin.classList.add('hidden');
       this.els.townHoverPin.innerHTML = '';
@@ -3271,6 +3279,7 @@ export class UI {
       this.els.townDrawer.classList.remove('is-collapsed');
       this.els.townDrawer.innerHTML = '';
     }
+    if (this.els.townHotkeyStrip) this.els.townHotkeyStrip.innerHTML = '';
     if (this.els.townDock) this.els.townDock.innerHTML = '';
     this._townController = null;
     this._townRerender = null;
@@ -3403,6 +3412,30 @@ export class UI {
     pin.setAttribute('aria-hidden', 'false');
   }
 
+  /** 城镇竣工华丽鎏金横幅（伴随 3D 建筑拔地而起） */
+  showTownBuildBanner(title, icoKey = 'castle', subtitle = '') {
+    const el = this.els.townBuildBanner;
+    if (!el || !this.isTownOpen()) return;
+    clearTimeout(this._townBannerTimer);
+    el.classList.remove('hidden', 'is-fading');
+    const heading = i18nT('town.buildBanner', '✦ 竣工落成：{name}').replace('{name}', String(title || ''));
+    el.innerHTML = `
+      <span class="tbb-crest">${icon(icoKey || 'castle', 18)}</span>
+      <div class="tbb-text">
+        <div class="tbb-title">${heading}</div>
+        ${subtitle ? `<div class="tbb-sub">${subtitle}</div>` : ''}
+      </div>`;
+    // 强制重排以重新触发落成流光入场动画
+    void el.offsetWidth;
+    this._townBannerTimer = setTimeout(() => {
+      el.classList.add('is-fading');
+      this._townBannerTimer = setTimeout(() => {
+        el.classList.add('hidden');
+        el.classList.remove('is-fading');
+      }, 320);
+    }, 2400);
+  }
+
   /** 响应 3D 主城建筑点击，切换抽屉页签并聚焦对应建筑卡片 */
   selectTownBuilding(buildingId) {
     return this._townController?.selectBuilding?.(buildingId) || false;
@@ -3440,6 +3473,7 @@ export class UI {
     let activeCamPreset = helpers.townScene?.camPreset || 'overview';
     let activeCastleIdx = Number.isInteger(helpers.activeCastleIdx) ? helpers.activeCastleIdx : 0;
     let selectedSlot = null; // { row: 'garrison'|'hero', idx: number }
+    let splitFlashKeys = new Set();
     let focusedBuildingId = null;
     let focusedUnitType = null;
     let lastRenderedTab = activeTab;
@@ -3447,7 +3481,8 @@ export class UI {
     const wm = state.warMachines || (state.warMachines = {});
     const plotToTab = {
       citadel: 'build', city_hall: 'build', capitol: 'build', castle_keep: 'build',
-      mage_guild_1: 'build', mage_guild_2: 'build', mage_guild_3: 'build', stables_town: 'build',
+      stables_town: 'build',
+      mage_guild_1: 'mage', mage_guild_2: 'mage', mage_guild_3: 'mage',
       barracks: 'recruit', grail_shrine: 'recruit',
       tavern: 'tavern',
       marketplace: 'market', blacksmith: 'market',
@@ -3527,6 +3562,8 @@ export class UI {
       this.hideRegionDiscovery();
       this.hideWeekBanner();
       this.els.toasts?.querySelectorAll?.('.toast.guide')?.forEach?.(el => el.remove());
+      if (this.els.labels) this.els.labels.innerHTML = '';
+      if (this.els.floaters) this.els.floaters.innerHTML = '';
       const en = getLang() === 'en';
       const hero = state.hero;
       const garrison = state.garrison || (state.garrison = []);
@@ -3775,7 +3812,7 @@ export class UI {
                 : `<div class="castle-cost-pills"><span class="castle-cost-pill ${state.grailFound ? 'is-afford' : 'is-short'}">👑 ${en ? 'Free (Grail Required)' : '免费（需圣杯）'}</span></div>`);
           const medCls = built ? 'is-built' : (isRec ? 'is-rec' : (buildableNow ? 'is-ready' : ''));
           const focusBtn = (helpers.townScene || helpers.onFocusBuilding)
-            ? `<button type="button" class="town-focus-btn" data-focus-bld="${b.id}" title="${en ? 'Focus 3D camera on this building' : '聚焦 3D 镜头查看此建筑地块'}" aria-label="${en ? `Focus camera on ${buildingName(b.id, b.name)}` : `聚焦镜头查看${b.name}`}">👁</button>`
+            ? `<button type="button" class="town-focus-btn" data-focus-bld="${b.id}" title="${i18nT('town.focusTip', '聚焦 3D 镜头近距离欣赏此建筑')}" aria-label="${en ? `Focus camera on ${buildingName(b.id, b.name)}` : `聚焦镜头查看${b.name}`}">👁 <span>${i18nT('town.focusBtn', '聚焦')}</span></button>`
             : '';
           return `<div class="card castle-bld-card ${built ? 'card-built' : ''} ${buildableNow ? 'is-buildable' : ''} ${isRec ? 'is-recommended' : ''} ${focusedBuildingId === b.id ? 'is-focused-pulse' : ''}" data-build-card="${b.id}" ${isRec ? 'data-rec-bld="1"' : ''}>
             <div>
@@ -4009,6 +4046,82 @@ export class UI {
           </div>` : '') : '';
 
         bodyHtml = marketSection + smithSection + artMerchantSection;
+      } else if (activeTab === 'mage') {
+        const mageLv = bld.mage_guild_3 ? 3 : (bld.mage_guild_2 ? 2 : 1);
+        const mpBonus = (bld.mage_guild_2 ? 3 : 0) + (bld.mage_guild_3 ? 4 : 0);
+        const spBonusPct = bld.mage_guild_3 ? 15 : 0;
+        const nextMageId = !bld.mage_guild_2 ? 'mage_guild_2' : (!bld.mage_guild_3 ? 'mage_guild_3' : null);
+        const nextMageDef = nextMageId ? TOWN_BUILDINGS[nextMageId] : null;
+        const canUpMage = !!(nextMageDef && Object.entries(nextMageDef.cost).every(([k, v]) => (state.res[k] || 0) >= v));
+        const upMageHtml = nextMageDef
+          ? `<div class="mage-upgrade-bar">
+              <div class="mage-up-meta">
+                <b>${buildingName(nextMageDef.id, nextMageDef.name)}</b>
+                ${renderCostPills(nextMageDef.cost)}
+              </div>
+              <button type="button" data-build="${nextMageDef.id}" class="btn-gold btn-sm ${canUpMage ? 'btn-primary' : ''}" ${canUpMage ? '' : 'disabled'}>${nextMageId === 'mage_guild_2' ? i18nT('town.mage.up2', '✦ 升级魔法塔 II') : i18nT('town.mage.up3', '✦ 升级魔法塔 III')}</button>
+            </div>`
+          : `<div class="mage-maxed-banner">${i18nT('town.mage.maxed', '👑 魔法高塔 III 级圆满 · 全系奥术与终极禁咒已开放研习')}</div>`;
+
+        const renderSpellShrineTier = (tierNum, heading) => {
+          const unlocked = mageLv >= tierNum;
+          const combatItems = Object.entries(SPELLS)
+            .filter(([k]) => (SPELL_META[k]?.tier || 1) === tierNum)
+            .map(([k, sp]) => ({
+              id: k,
+              name: spellName(k, sp.name),
+              desc: spellDesc(k, sp.desc),
+              cost: sp.cost,
+              school: SPELL_META[k]?.school || 'air',
+              isAdv: false,
+            }));
+          const advItems = Object.values(ADVENTURE_SPELLS)
+            .filter(sp => (sp.tier || 1) === tierNum)
+            .map(sp => ({
+              id: sp.id,
+              name: advSpellName(sp.id, sp.name),
+              desc: advSpellDesc(sp.id, sp.desc),
+              cost: sp.cost,
+              school: sp.school || 'air',
+              isAdv: true,
+            }));
+          const allItems = [...combatItems, ...advItems];
+          return `
+            <div class="mage-tier-sec ${unlocked ? 'is-unlocked' : 'is-locked'}">
+              <div class="mage-tier-head">
+                <span class="mage-tier-title">✦ ${heading}</span>
+                <span class="mage-tier-pill ${unlocked ? 'is-unlocked' : 'is-locked'}">${unlocked ? i18nT('town.mage.unlocked', '✔ 已研习') : i18nT('town.mage.locked', '🔒 需升级魔法塔')}</span>
+              </div>
+              <div class="mage-spell-grid">
+                ${allItems.map(it => {
+                  const scLbl = schoolLabel(it.school, SCHOOL_NAME[it.school] || it.school);
+                  return `<div class="mage-spell-card is-${it.school} ${unlocked ? 'is-unlocked' : 'is-locked'}">
+                    <div class="msc-top">
+                      <span class="msc-school is-${it.school}">${scLbl}</span>
+                      <span class="msc-kind ${it.isAdv ? 'is-adv' : ''}">${it.isAdv ? i18nT('town.mage.advTag', '冒险') : i18nT('town.mage.combatTag', '战斗')}</span>
+                      <span class="msc-cost">✨ ${it.cost} MP</span>
+                    </div>
+                    <div class="msc-name">${it.name}</div>
+                    <div class="msc-desc">${it.desc}</div>
+                  </div>`;
+                }).join('')}
+              </div>
+            </div>`;
+        };
+
+        bodyHtml = `
+          <div class="mage-guild-hero">
+            <div class="mage-stats-row">
+              <div class="mage-stat-chip"><small>${i18nT('town.mage.lv', '当前等级')}</small><b>Lv.${mageLv} / 3</b></div>
+              <div class="mage-stat-chip"><small>${i18nT('town.mage.mpBonus', '全英雄魔力上限')}</small><b>+${mpBonus} MP</b></div>
+              <div class="mage-stat-chip"><small>${i18nT('town.mage.spBonus', '法术威力增幅')}</small><b>+${spBonusPct}%</b></div>
+              <div class="mage-stat-chip"><small>${i18nT('town.mage.heroMp', '当前英雄魔力')}</small><b>${hero.mp}/${hero.mpMax}</b></div>
+            </div>
+            ${upMageHtml}
+          </div>
+          ${renderSpellShrineTier(1, i18nT('town.mage.tier1', '一阶奥术 · 基础法术与冒险魔法'))}
+          ${renderSpellShrineTier(2, i18nT('town.mage.tier2', '二阶秘法 · 需魔法塔 II 级'))}
+          ${renderSpellShrineTier(3, i18nT('town.mage.tier3', '三阶终极禁咒 · 需魔法塔 III 级'))}`;
       } else if (activeTab === 'garrison') {
         const gPower = calcArmyPower(garrison);
         const hPower = calcArmyPower(hero.army || []);
@@ -4110,6 +4223,7 @@ export class UI {
       const drawerMeta = {
         recruit:  { ico: 'sword',  title: i18nT('town.sub.recruit', '皇家兵营 · 招募与进阶') },
         build:    { ico: 'castle', title: i18nT('town.sub.build', '市政厅 · 城镇建设树') },
+        mage:     { ico: 'book',   title: i18nT('town.sub.mage', '魔法高塔 · 奥术法术神殿') },
         tavern:   { ico: 'hero',   title: i18nT('town.sub.tavern', '英雄酒馆 · 招募与密报') },
         market:   { ico: 'gold',   title: i18nT('town.sub.market', '王国商行 · 交易与铁匠铺') },
         garrison: { ico: 'shield', title: i18nT('town.sub.garrison', '城防驻军 · 编队与驿站') },
@@ -4127,38 +4241,45 @@ export class UI {
       // ===== 4. 经典 HoMM3 全宽底部指令坞 (#town-dock) =====
       const hPowerDock = calcArmyPower(hero.army || []);
       const gPowerDock = calcArmyPower(garrison);
+      const mageLvDock = bld.mage_guild_3 ? 3 : (bld.mage_guild_2 ? 2 : 1);
       const renderArmySlots = (rowKey, arr) => {
         let html = '';
         for (let i = 0; i < 7; i++) {
           const st = arr[i];
           const isSel = !!(selectedSlot && selectedSlot.row === rowKey && selectedSlot.idx === i);
+          const isSwapTarget = !!(selectedSlot && !isSel);
+          const isSplitFlash = splitFlashKeys.has(`${rowKey}:${i}`);
           if (st && UNITS[st.type]) {
             const u = UNITS[st.type];
             const uNm = unitName(st.type, u.name);
             const isElite = !!UPGRADE_BASE[st.type];
             const isMythic = st.type === 'angel';
             const tip = en
-              ? `${uNm} ×${st.count} (ATK ${u.atk} DEF ${u.def} HP ${u.hp} SPD ${u.spd})\nClick to select & swap/merge · Double-click quick move · Shift+Click split`
-              : `${uNm} ×${st.count}（攻${u.atk} 防${u.def} 命${u.hp} 速${u.spd}）\n点击选中互换/合并 · 双击快捷转移 · Shift+点击拆分`;
-            html += `<button type="button" class="town-army-slot is-filled ${isSel ? 'is-selected' : ''} ${isMythic ? 'is-mythic' : (isElite ? 'is-elite' : '')}" data-army-row="${rowKey}" data-slot-idx="${i}" title="${tip}" aria-label="${uNm} ×${st.count}">
+              ? `${uNm} ×${st.count} (ATK ${u.atk} DEF ${u.def} HP ${u.hp} SPD ${u.spd})\nClick to select & swap/merge · Double-click quick move · Shift+Click 50/50 split`
+              : `${uNm} ×${st.count}（攻${u.atk} 防${u.def} 命${u.hp} 速${u.spd}）\n点击选中互换/合并 · 双击快捷转移 · Shift+点击对半拆分`;
+            html += `<button type="button" class="town-army-slot is-filled ${isSel ? 'is-selected' : ''} ${isSwapTarget ? 'is-swap-target' : ''} ${isSplitFlash ? 'is-split-flash' : ''} ${isMythic ? 'is-mythic' : (isElite ? 'is-elite' : '')}" data-army-row="${rowKey}" data-slot-idx="${i}" title="${tip}" aria-label="${uNm} ×${st.count}">
+              ${isSel ? '<span class="tas-sel-mark" aria-hidden="true">⇄</span>' : ''}
               <span class="tas-ico">${unitBadge(st.type, 24)}</span>
               <span class="tas-cnt">${st.count}</span>
             </button>`;
           } else {
             const dropHint = selectedSlot ? (en ? 'Click to move selected stack here' : '点击将已选部队移入此栏') : (en ? 'Empty Army Slot' : '空部队栏');
-            html += `<button type="button" class="town-army-slot is-empty ${selectedSlot ? 'is-drop-ready' : ''}" data-army-row="${rowKey}" data-slot-idx="${i}" title="${dropHint}" aria-label="${dropHint}"></button>`;
+            html += `<button type="button" class="town-army-slot is-empty ${selectedSlot ? 'is-drop-ready' : ''} ${isSplitFlash ? 'is-split-flash' : ''}" data-army-row="${rowKey}" data-slot-idx="${i}" title="${dropHint}" aria-label="${dropHint}"></button>`;
           }
         }
         return html;
       };
-      const selStackObj = selectedSlot
-        ? ((selectedSlot.row === 'garrison' ? garrison : hero.army)[selectedSlot.idx] || null)
-        : null;
+      const selRowArr = selectedSlot ? (selectedSlot.row === 'garrison' ? garrison : hero.army) : null;
+      const selStackObj = selectedSlot && selRowArr ? (selRowArr[selectedSlot.idx] || null) : null;
+      const canSplitSel = !!(selStackObj && selStackObj.count >= 2 && selRowArr.length < 7);
       const armyHintText = selStackObj
         ? i18nT('town.dock.selected', '已选中【{name} ×{n}】— 点击另一格互换、合并或转移')
             .replace('{name}', unitName(selStackObj.type, UNITS[selStackObj.type]?.name || selStackObj.type))
             .replace('{n}', String(selStackObj.count))
         : i18nT('town.dock.swapHint', '左键点击两格互换 / 合并 / 转移 · 双击快转 · Shift+点击拆分');
+      const splitBtnHtml = canSplitSel
+        ? `<button type="button" id="btn-town-split-sel" class="town-split-pill" title="${i18nT('town.dock.splitTip', '将已选中的部队一分为二（快捷键：Shift+点击）')}">${i18nT('town.dock.splitBtn', '✂ 拆分')}</button>`
+        : '';
 
       const quickTypes = [
         ...(state.barracksUpgraded ? RECRUITABLE2 : RECRUITABLE),
@@ -4170,10 +4291,13 @@ export class UI {
         const cost = effectiveUnitCost(tp);
         const afford = maxAffCost(cost);
         const uNm = unitName(tp, u.name);
+        const tierNum = UNIT_TIER_MAP[tp] || 1;
+        const wkBase = BASE_GROWTH_MAP[tp] || 0;
+        const wkGrow = wkBase ? Math.round(wkBase * growthMult) : 0;
         const costStr = Object.entries(cost).filter(([, v]) => v > 0).map(([k, v]) => `${resName(k, RES_NAME[k])} ${v}`).join(' · ');
         const tip = en
-          ? `${uNm} (${costStr}) · Can hire ${afford}\nClick to focus in Barracks · Shift+Click to quick-hire +1`
-          : `${uNm}（${costStr}）· 当前可募 ${afford}\n点击跳转兵营招募 · Shift+点击快捷招募 +1`;
+          ? `${uNm} [T${tierNum}] · Can Hire ${afford}${wkGrow ? ` · +${wkGrow}/wk` : ''}\nATK ${u.atk} DEF ${u.def} · DMG ${u.dmg[0]}-${u.dmg[1]} · HP ${u.hp} SPD ${u.spd}\nCost: ${costStr} · Click to inspect · Shift+Click +1`
+          : `${uNm} [T${tierNum}] · 可募 ${afford}${wkGrow ? ` · 周产 +${wkGrow}` : ''}\n攻${u.atk} 防${u.def} · 伤害${u.dmg[0]}-${u.dmg[1]} · 命${u.hp} 速${u.spd}\n造价：${costStr} · 点击直达兵营 · Shift+点击快募 +1`;
         const isMythic = tp === 'angel';
         const isElite = !!UPGRADE_BASE[tp];
         return `<button type="button" class="town-qr-btn ${afford > 0 ? 'is-ready' : 'is-short'} ${isMythic ? 'is-mythic' : (isElite ? 'is-elite' : '')}" data-quick-unit="${tp}" title="${tip}" aria-label="${uNm} (${afford})">
@@ -4185,11 +4309,12 @@ export class UI {
       const dockHtml = `
         <div class="town-dock-nav">
           <div class="town-nav-tabs" role="tablist" aria-label="${i18nT('tab.castleAria', '城堡功能页签')}">
-            <button type="button" role="tab" aria-selected="${activeTab === 'recruit' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'recruit' ? 'active' : ''}" data-tab="recruit">${icon('sword', 13)} <span>${i18nT('town.tab.recruit', '皇家兵营')}</span></button>
-            <button type="button" role="tab" aria-selected="${activeTab === 'build' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'build' ? 'active' : ''}" data-tab="build">${icon('castle', 13)} <span>${i18nT('town.tab.build', '市政建设')}</span> <em class="tnav-cnt">${bldDoneCnt}</em></button>
-            <button type="button" role="tab" aria-selected="${activeTab === 'tavern' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'tavern' ? 'active' : ''}" data-tab="tavern">${icon('hero', 13)} <span>${i18nT('town.tab.tavern', '英雄酒馆')}</span> <em class="tnav-cnt">${state.heroes?.length || 1}/3</em></button>
-            <button type="button" role="tab" aria-selected="${activeTab === 'market' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'market' ? 'active' : ''}" data-tab="market">${icon('gold', 13)} <span>${i18nT('town.tab.market', '商行铁匠')}</span></button>
-            <button type="button" role="tab" aria-selected="${activeTab === 'garrison' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'garrison' ? 'active' : ''}" data-tab="garrison">${icon('shield', 13)} <span>${i18nT('town.tab.garrison', '驻防驿站')}</span></button>
+            <button type="button" role="tab" aria-selected="${activeTab === 'recruit' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'recruit' ? 'active' : ''}" data-tab="recruit">${icon('sword', 12)} <span>${i18nT('town.tab.recruit', '兵营')}</span></button>
+            <button type="button" role="tab" aria-selected="${activeTab === 'build' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'build' ? 'active' : ''}" data-tab="build">${icon('castle', 12)} <span>${i18nT('town.tab.build', '建设')}</span> <em class="tnav-cnt">${bldDoneCnt}</em></button>
+            <button type="button" role="tab" aria-selected="${activeTab === 'mage' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'mage' ? 'active' : ''}" data-tab="mage">${icon('book', 12)} <span>${i18nT('town.tab.mage', '魔法塔')}</span> <em class="tnav-cnt">L${mageLvDock}</em></button>
+            <button type="button" role="tab" aria-selected="${activeTab === 'tavern' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'tavern' ? 'active' : ''}" data-tab="tavern">${icon('hero', 12)} <span>${i18nT('town.tab.tavern', '酒馆')}</span> <em class="tnav-cnt">${state.heroes?.length || 1}/3</em></button>
+            <button type="button" role="tab" aria-selected="${activeTab === 'market' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'market' ? 'active' : ''}" data-tab="market">${icon('gold', 12)} <span>${i18nT('town.tab.market', '商行')}</span></button>
+            <button type="button" role="tab" aria-selected="${activeTab === 'garrison' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'garrison' ? 'active' : ''}" data-tab="garrison">${icon('shield', 12)} <span>${i18nT('town.tab.garrison', '驻防')}</span></button>
           </div>
           <button type="button" id="btn-town-dock-drawer" class="btn-gold btn-sm town-dock-drawer-btn ${drawerCollapsed ? '' : 'btn-active'}" aria-pressed="${drawerCollapsed ? 'false' : 'true'}" title="${drawerCollapsed ? i18nT('town.drawer.showTip', '展开当前主城功能面板') : i18nT('town.drawer.hideTip', '收起右侧功能抽屉，无遮挡纵览 3D 主城全景')}">
             ${drawerCollapsed ? `◧ ${i18nT('town.drawer.show', '展开面板')}` : `👁 ${i18nT('town.drawer.hide', '收起面板')}`}
@@ -4219,7 +4344,7 @@ export class UI {
             <div class="town-army-slots">${renderArmySlots('hero', hero.army || [])}</div>
             <button type="button" id="btn-castle-army-tidy" class="btn-gold btn-sm town-army-act" ${hero.army.length ? '' : 'disabled'} title="${en ? 'Merge duplicate stacks and sort by tier & power' : '合并重复兵种并按阶位战力一键整编'}">✦ ${i18nT('town.dock.sort', '整编')}</button>
           </div>
-          <div id="town-army-hint" class="town-army-hint ${selStackObj ? 'is-selecting' : ''}">${armyHintText}</div>
+          <div id="town-army-hint" class="town-army-hint ${selStackObj ? 'is-selecting' : ''}"><span>${armyHintText}</span>${splitBtnHtml}</div>
         </div>
 
         <div class="town-dock-recruit">
@@ -4236,7 +4361,11 @@ export class UI {
       this.els.townBpPanel.classList.toggle('is-open', blueprintOpen);
       this.els.townDrawer.innerHTML = drawerHtml;
       this.els.townDrawer.classList.toggle('is-collapsed', drawerCollapsed);
+      if (this.els.townHotkeyStrip) {
+        this.els.townHotkeyStrip.textContent = i18nT('town.hotkeys', '⌨ 1–6 镜头视角 · B 建设 · R 招募 · T 酒馆 · M 商行 · Tab 切城 · ESC 离开');
+      }
       this.els.townDock.innerHTML = dockHtml;
+      splitFlashKeys.clear();
       this._upgradeCustomTooltipsIn(ts);
       ts.classList.remove('hidden');
       if (typeof document !== 'undefined') document.body?.classList.add('town-open');
@@ -4368,7 +4497,9 @@ export class UI {
           }
           const half = Math.floor(cur.count / 2);
           cur.count -= half;
+          const newIdx = arr.length;
           arr.push({ type: cur.type, count: half });
+          splitFlashKeys = new Set([`${row}:${idx}`, `${row}:${newIdx}`]);
           selectedSlot = null;
           playRichSfx('formation');
           this.toast(i18nT('town.dock.splitOk', '已将【{name}】一分为二编队').replace('{name}', unitName(cur.type, UNITS[cur.type]?.name || cur.type)), 'good');
@@ -4478,6 +4609,10 @@ export class UI {
           render();
         };
       });
+      const splitBtn = $('btn-town-split-sel');
+      if (splitBtn && selectedSlot) {
+        splitBtn.onclick = () => handleSlotTransfer(selectedSlot.row, selectedSlot.idx, true);
+      }
 
       // 快捷征募条（点击跳招募高亮，Shift+点击直接快募 +1）
       ts.querySelectorAll('[data-quick-unit]').forEach(btn => {
@@ -4611,7 +4746,7 @@ export class UI {
         };
         const activateNode = () => {
           const panoId = node.dataset.panoId;
-          const targetTab = node.dataset.panoTab;
+          const targetTab = panoId === 'mage_guild_2' ? 'mage' : node.dataset.panoTab;
           if (panoId) {
             helpers.onFocusBuilding?.(panoId);
             if (!helpers.onFocusBuilding) helpers.townScene?.focusBuilding?.(panoId);
@@ -4699,6 +4834,7 @@ export class UI {
         for (const [k, v] of Object.entries(BARRACKS_COST)) state.res[k] = Math.max(0, Math.floor((Number(state.res[k]) || 0) - v));
         state.barracksUpgraded = true;
         playUiSfx('build');
+        this.showTownBuildBanner(en ? 'Elite Royal Barracks' : '皇家精锐禁卫军兵营', 'sword', en ? 'All 5 Elite Guards & field promotion unlocked!' : '全部 5 种精锐部队招募与原地进阶已解锁！');
         this.toast(en ? 'Barracks upgraded! Elite Guards unlocked for recruitment & promotion.' : '兵营升级完成！精锐禁卫军开放招募与进阶', 'good');
         helpers.onBarracksUpgraded?.();
         helpers.townScene?.syncState?.(state, { justBuiltId: 'barracks' });
@@ -4912,6 +5048,7 @@ export class UI {
           for (const [k, v] of Object.entries(b.cost)) state.res[k] = Math.max(0, Math.floor((Number(state.res[k]) || 0) - v));
           bld[id] = true;
           playUiSfx('build');
+          this.showTownBuildBanner(buildingName(id, b.name), b.icon, buildingDesc(id, b.desc));
           this.toast(en ? `[${buildingName(id, b.name)}] construction complete!` : `【${b.name}】建造完成！`, 'good');
           helpers.onBuild?.(id);
           if (helpers.townScene && helpers.townScene._justBuiltId !== id) {
@@ -5094,7 +5231,7 @@ export class UI {
     this._townOnClose = () => { helpers.onCloseCastle?.(); };
     this._townController = {
       setTab: (tab) => {
-        if (!['recruit', 'build', 'tavern', 'market', 'garrison'].includes(tab)) return false;
+        if (!['recruit', 'build', 'mage', 'tavern', 'market', 'garrison'].includes(tab)) return false;
         activeTab = tab;
         drawerCollapsed = false;
         render();
@@ -5103,7 +5240,7 @@ export class UI {
       selectBuilding: (bid) => {
         const id = String(bid || '');
         if (!id) return false;
-        const isBuilt = id === 'barracks' || id === 'citadel' ? true : !!bld[id];
+        const isBuilt = id === 'barracks' || id === 'citadel' || id === 'mage_guild_2' ? true : !!bld[id];
         activeTab = (!isBuilt && TOWN_BUILDINGS[id]) ? 'build' : (plotToTab[id] || 'build');
         drawerCollapsed = false;
         if (activeTab === 'build') focusedBuildingId = id;
