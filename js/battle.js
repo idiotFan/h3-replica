@@ -2015,6 +2015,57 @@ function _getCatapultCompassGeo() {
   });
 }
 
+// ---------- Wave 8：12芒星雕花符文状态光环 & 倒角六角奥术护盾格挡爆裂（100% 共享几何，零泄漏） ----------
+function _getSculptedAuraHaloGeo() {
+  return _sharedArenaGeo('arena_unit_runed_aura_halo', () => {
+    const parts = [];
+    // 内圈纤细倒角奥术环缘
+    const innerRing = new THREE.TorusGeometry(0.61, 0.016, 6, 24);
+    innerRing.rotateX(Math.PI / 2);
+    innerRing.scale(1.0, 0.58, 1.0);
+    innerRing.translate(0, 0.012, 0);
+    parts.push(innerRing);
+    // 12 段精雕微缝符文项圈弧片 + 12 枚朝外倒角星芒符文尖钉（总高 0.028m，零 Z-fighting）
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const seg = _makeBeveledBlock(0.28, 0.022, 0.078, 0.005, 1, 1);
+      seg.rotateY(-a + Math.PI / 2);
+      seg.translate(Math.cos(a) * 0.70, 0.012, Math.sin(a) * 0.70);
+      const prong = new THREE.ConeGeometry(0.038, 0.115, 4);
+      prong.scale(0.42, 1.0, 1.0);
+      prong.rotateZ(-Math.PI / 2);
+      prong.rotateY(-a);
+      prong.translate(Math.cos(a) * 0.785, 0.014, Math.sin(a) * 0.785);
+      parts.push(seg, prong);
+    }
+    return _mergeArenaGeos(parts);
+  });
+}
+
+function _getSculptedShieldSparkGeo() {
+  return _sharedArenaGeo('arena_hex_arcane_ward_burst', () => {
+    const parts = [];
+    // 面向 +Z 的立体倒角六边形奥术护盾格挡爆裂（六角晶棱边框 + 内接符文晶环 + 六角辐射尖刺）
+    for (let i = 0; i < 6; i++) {
+      const a0 = (i / 6) * Math.PI * 2;
+      const a1 = ((i + 1) / 6) * Math.PI * 2;
+      const am = (a0 + a1) * 0.5;
+      const bar = _makeBeveledBlock(0.50, 0.068, 0.044, 0.010, 1, 1);
+      bar.rotateZ(am + Math.PI / 2);
+      bar.translate(Math.cos(am) * 0.43, Math.sin(am) * 0.43, 0);
+      const inner = _makeBeveledBlock(0.28, 0.036, 0.032, 0.006, 1, 1);
+      inner.rotateZ(am + Math.PI / 2);
+      inner.translate(Math.cos(am) * 0.24, Math.sin(am) * 0.24, 0.012);
+      const spike = new THREE.ConeGeometry(0.048, 0.18, 4);
+      spike.scale(1.0, 1.0, 0.55);
+      spike.rotateZ(a0 - Math.PI / 2);
+      spike.translate(Math.cos(a0) * 0.56, Math.sin(a0) * 0.56, 0);
+      parts.push(bar, inner, spike);
+    }
+    return _mergeArenaGeos(parts);
+  });
+}
+
 // ---------- Wave 2：程序化地面接触环境光遮蔽（AO）羽化贴图（userData.shared = true，零泄漏） ----------
 let _sharedAoStripTex = null;
 let _sharedAoDiscTex = null;
@@ -2346,7 +2397,8 @@ function _getAllPrewarmArenaAssets() {
   }
   geos.push(
     _getHexCornerMarkerGeo(), _getAoPlaneGeo(), _getCourtCurbGeo(), _getCourtSkirtGeo(), _getHorizonHazeGeo(),
-    _getSculptedDefendShieldGeo(), _getCatapultCompassGeo()
+    _getSculptedDefendShieldGeo(), _getCatapultCompassGeo(),
+    _getSculptedAuraHaloGeo(), _getSculptedShieldSparkGeo()
   );
   for (const k of [
     'grass_tuft', 'grass_flower_stem', 'grass_flower_head', 'grass_pebble',
@@ -2488,8 +2540,23 @@ function getSharedDecalGeo() {
 }
 function getSharedSpellOrbGeo() {
   if (!_sharedSpellOrbGeo) {
-    _sharedSpellOrbGeo = new THREE.SphereGeometry(0.24, 10, 8);
-    _sharedSpellOrbGeo.userData.shared = true;
+    // 雕塑级多面奥术晶核 + 双交叉倾角符文轨道环 + 6 枚轨道晶粒（零泄漏共享几何）
+    _sharedSpellOrbGeo = _sharedArenaGeo('arena_sculpted_spell_orb', () => {
+      const core = new THREE.OctahedronGeometry(0.20, 1);
+      core.scale(1.0, 1.18, 1.0);
+      const r1 = new THREE.TorusGeometry(0.32, 0.024, 6, 18);
+      r1.rotateX(0.58); r1.rotateY(0.25); r1.rotateZ(0.42);
+      const r2 = new THREE.TorusGeometry(0.30, 0.022, 6, 18);
+      r2.rotateX(-0.62); r2.rotateY(-0.35); r2.rotateZ(1.05);
+      const parts = [core, r1, r2];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const node = new THREE.OctahedronGeometry(0.042, 0);
+        node.translate(Math.cos(a) * 0.31, Math.sin(a) * 0.16, Math.sin(a) * 0.24);
+        parts.push(node);
+      }
+      return _mergeArenaGeos(parts);
+    });
   }
   return _sharedSpellOrbGeo;
 }
@@ -3968,21 +4035,30 @@ export class Battle {
     }
   }
 
-  /** 重盾/石肤减伤格挡金色火花环 */
+  /** 重盾/石肤减伤格挡六角奥术晶盾爆裂（复用共享几何，零每击几何抖动） */
   _spawnShieldSpark(target) {
     const w = this.hexWorld(target.col, target.row);
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.32, 0.54, 16),
-      new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
-    );
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xbae6fd, emissive: 0x38bdf8, emissiveIntensity: 1.35,
+      roughness: 0.24, metalness: 0.52, transparent: true, opacity: 0.92, depthWrite: false,
+    });
+    const ring = new THREE.Mesh(_getSculptedShieldSparkGeo(), mat);
     ring.position.set(w.x, 0.85, w.z);
     ring.rotation.y = target.side === 0 ? Math.PI / 2 : -Math.PI / 2;
     this.root.add(ring);
     this.particles.burst(w.x, 0.85, w.z, { color: 0x93c5fd, n: 10, speed: 2.0, up: 1.5, life: 0.38 });
     Tweens.add({
       dur: this.dur(0.28), ease: easeOut,
-      onUpdate: k => { ring.scale.setScalar(0.8 + k * 0.85); ring.material.opacity = 0.9 * (1 - k); },
-      onDone: () => { disposeObject3D(ring); this.root.remove(ring); },
+      onUpdate: k => {
+        if (this._disposed) return;
+        ring.scale.setScalar(0.75 + k * 0.90);
+        ring.rotation.z = k * 0.48;
+        mat.opacity = 0.92 * (1 - k);
+      },
+      onDone: () => {
+        mat.dispose();
+        if (!this._disposed) this.root.remove(ring);
+      },
     });
   }
 
@@ -5771,18 +5847,19 @@ export class Battle {
       mesh.position.set(w.x, UNIT_Y + flyBase, w.z);
       mesh.rotation.y = side === 0 ? Math.PI / 2 : -Math.PI / 2;
       mesh.userData.stack = st;
-    // 3D 状态光环底座 + 防御六角盾徽（共享几何零显存增长）
+    // 3D 雕塑级 12 芒星符文状态光环底座 + 倒角中世纪鸢盾防御徽章（共享几何零显存增长）
       if (!Battle._sharedAuraGeo) {
-        Battle._sharedAuraGeo = new THREE.RingGeometry(0.56, 0.74, 24);
-        Battle._sharedAuraGeo.rotateX(-Math.PI / 2);
-        Battle._sharedAuraGeo.userData.shared = true;
+        Battle._sharedAuraGeo = _getSculptedAuraHaloGeo();
       }
       if (!Battle._sharedDefendGeo) {
         Battle._sharedDefendGeo = _getSculptedDefendShieldGeo();
       }
       const auraRing = new THREE.Mesh(
         Battle._sharedAuraGeo,
-        new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+        new THREE.MeshStandardMaterial({
+          color: 0xfde047, emissive: 0xfde047, emissiveIntensity: 0.95,
+          roughness: 0.28, metalness: 0.42, transparent: true, opacity: 0.78, depthWrite: false,
+        })
       );
       auraRing.position.y = 0.06 - flyBase;
       auraRing.visible = false;
@@ -7239,7 +7316,10 @@ export class Battle {
     const from = new THREE.Vector3(hv.dais.position.x, 1.85, hv.dais.position.z);
     const tw = this.hexWorld(target.col, target.row);
     const to = new THREE.Vector3(tw.x, 0.85, tw.z);
-    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xffffff, emissive: color, emissiveIntensity: 1.38,
+      roughness: 0.22, metalness: 0.46, transparent: true, opacity: 0.94, depthWrite: false,
+    });
     const orb = new THREE.Mesh(getSharedSpellOrbGeo(), mat);
     orb.position.copy(from);
     this.root.add(orb);
@@ -7250,6 +7330,8 @@ export class Battle {
         if (this._disposed) return;
         orb.position.lerpVectors(from, to, k);
         orb.position.y += Math.sin(k * Math.PI) * 2.1;
+        orb.rotation.y += 0.22;
+        orb.rotation.x += 0.14;
         orb.scale.setScalar(0.85 + Math.sin(k * Math.PI) * 0.65);
         if (k - lastSpark > 0.14) {
           lastSpark = k;
@@ -8901,9 +8983,11 @@ export class Battle {
       if (col !== null) {
         st.auraRing.visible = true;
         st.auraRing.material.color.setHex(col);
+        if (st.auraRing.material.emissive) st.auraRing.material.emissive.setHex(col);
+        st.auraRing.rotation.y += dt * 0.68;
         const pulse = Math.sin(this.time * 4.6 + st.id);
-        st.auraRing.scale.setScalar(1 + pulse * 0.06);
-        st.auraRing.material.opacity = 0.62 + pulse * 0.22;
+        st.auraRing.scale.setScalar(1 + pulse * 0.055);
+        st.auraRing.material.opacity = 0.66 + pulse * 0.20;
       } else {
         st.auraRing.visible = false;
       }
