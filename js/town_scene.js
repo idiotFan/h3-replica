@@ -1101,7 +1101,7 @@ function makeSunbeamMaterial() {
 
 // ---------- 零点光源温暖光晕池 Shader（1 个 InstancedMesh 赋予提灯/酒馆/熔炉/星塔/圣杯绘画级暖光！） ----------
 function makeWarmGlowPoolMaterial() {
-  return getSharedMaterial('town_warm_glow_pool_w4', () => new THREE.ShaderMaterial({
+  return getSharedMaterial('town_warm_glow_pool_w13', () => new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     depthTest: true,
@@ -1109,6 +1109,7 @@ function makeWarmGlowPoolMaterial() {
     uniforms: {
       uTime:      { value: 0 },
       uIntensity: { value: 0.55 },
+      uFlicker:   { value: 0.0 },
     },
     vertexShader: /* glsl */`
       varying vec2 vUv;
@@ -1133,17 +1134,23 @@ function makeWarmGlowPoolMaterial() {
     fragmentShader: /* glsl */`
       uniform float uTime;
       uniform float uIntensity;
+      uniform float uFlicker;
       varying vec2 vUv;
       varying vec3 vColor;
       varying float vPhase;
       void main() {
         float r = length(vUv * 2.0 - 1.0);
         if (r > 1.0) discard;
-        float flicker = 0.90 + 0.10 * sin(uTime * 5.2 + vPhase) * cos(uTime * 3.1 - vPhase * 0.7);
+        // 暮色/星夜/奥术/魔城多谐波温润烛火呼吸微闪（perf-low 与正午 uFlicker=0.0 零闪烁、零额外 CPU！）
+        float breath = 1.0 + uFlicker * (
+          0.085 * sin(uTime * 3.4 + vPhase) +
+          0.055 * sin(uTime * 7.9 + vPhase * 1.7) * cos(uTime * 2.3 - vPhase * 0.6) +
+          0.030 * sin(uTime * 13.1 - vPhase * 2.4)
+        );
         float core = exp(-r * r * 5.4) * 0.62;
         float halo = exp(-r * r * 1.85) * 0.34 * (1.0 - r * r);
-        float a = clamp((core + halo) * flicker * uIntensity, 0.0, 0.92);
-        vec3 col = mix(vColor, vec3(1.0, 0.97, 0.88), core * 0.55);
+        float a = clamp((core + halo) * breath * uIntensity, 0.0, 0.92);
+        vec3 col = mix(vColor, vec3(1.0, 0.96, 0.86), clamp(core * 0.55 + uFlicker * max(0.0, breath - 1.0) * 1.4, 0.0, 0.72));
         gl_FragColor = vec4(col, a);
       }
     `,
@@ -3222,6 +3229,7 @@ export class TownScene3D {
     this._overrideTimeOfDay = null;
     this._lastLang = getLang();
     this._isPerfLow = false;
+    this._candleFlickerAllowed = false;
     this._domPollTimer = 0;
     this._frameTick = 0;
     this._orbitTime = 0;
@@ -3328,6 +3336,7 @@ export class TownScene3D {
     this._fortLvBuilt = -1;
 
     this._plots = new Map();
+    this._animHooksList = [];
     this._hitMesh = null;
     this._hitRanges = null;
 
@@ -3556,6 +3565,7 @@ export class TownScene3D {
       this._worldGroup = null;
     }
     this._plots.clear();
+    this._animHooksList.length = 0;
     this._hitMesh = null;
     this._hitRanges = null;
     this._trees = null;
@@ -3726,6 +3736,7 @@ export class TownScene3D {
 
     const isWarmNight = isDread || palKey === 'dusk' || palKey === 'night' || palKey === 'arcane' || palKey === 'fortune';
     const isGolden = palKey === 'harvest' || palKey === 'valor' || palKey === 'alchemy';
+    this._candleFlickerAllowed = isWarmNight || palKey === 'valor';
     const biome = !isDread ? (SCENARIO_BIOMES[this.scenario] || SCENARIO_BIOMES.classic) : null;
     let glowPoolInt = isWarmNight ? 1.10 : (isGolden ? 0.46 : 0.14);
     if (!isDread && this.scenario === 'ashen') glowPoolInt = Math.max(glowPoolInt, 0.34);
@@ -3942,6 +3953,9 @@ export class TownScene3D {
     M.cloud.color.copy(a.cloudCol);
     if (this._ambient?.glowPoolMat) {
       this._ambient.glowPoolMat.uniforms.uIntensity.value = a.glowPoolInt;
+      if (this._ambient.glowPoolMat.uniforms.uFlicker) {
+        this._ambient.glowPoolMat.uniforms.uFlicker.value = (this._candleFlickerAllowed && !this._isPerfLow) ? 1.0 : 0.0;
+      }
     }
   }
 
@@ -4058,6 +4072,15 @@ export class TownScene3D {
       slot.visualSlot.scale.set(1, 1, 1);
       slot.animHooks = res.animHooks || {};
       slot.stageKey = stageKey;
+    }
+
+    // 预构建有动画槽位的稠密数组（消除 update(dt) 每帧 MapIterator 分配！）
+    this._animHooksList.length = 0;
+    for (const slot of this._plots.values()) {
+      const h = slot.animHooks;
+      if (h && (h.beacon || h.orb || h.rings || h.beamMat || h.halo || h.furnaceCore)) {
+        this._animHooksList.push(h);
+      }
     }
 
     // 同步外城防卫幕墙与桥头瓮城门楼演进（Base=0 -> Citadel=1 -> Castle Keep=2）
@@ -4492,6 +4515,9 @@ export class TownScene3D {
       const targetCount = isLow ? Math.floor(this._ambient.moteCount * 0.5) : this._ambient.moteCount;
       this._ambient.motePoints.geometry.setDrawRange(0, targetCount);
     }
+    if (this._ambient?.glowPoolMat?.uniforms?.uFlicker) {
+      this._ambient.glowPoolMat.uniforms.uFlicker.value = (this._candleFlickerAllowed && !isLow) ? 1.0 : 0.0;
+    }
 
     if (!this._worldGroup) return;
     const M = getTownMaterials(this.theme);
@@ -4840,10 +4866,10 @@ export class TownScene3D {
       }
     }
 
-    // 3) 建筑专属动态件
-    for (const slot of this._plots.values()) {
-      const h = slot.animHooks;
-      if (!h) continue;
+    // 3) 建筑专属动态件（遍历预构建稠密数组，零 MapIterator 分配！）
+    const animList = this._animHooksList;
+    for (let i = 0; i < animList.length; i++) {
+      const h = animList[i];
       if (h.beacon?.material?.uniforms?.uTime) h.beacon.material.uniforms.uTime.value = t;
       if (h.orb) {
         h.orb.position.y = h.orbBaseY + Math.sin(t * 2.2) * 0.16;
@@ -4944,7 +4970,8 @@ export class TownScene3D {
         amb.cloudMesh.instanceMatrix.needsUpdate = true;
       }
 
-      // 1-Mesh GPU 振翅狮鹫 / 魔鸦
+      // 1-Mesh GPU 振翅狮鹫 / 魔鸦（直接写 R_y*R_z*S 矩阵，零 Euler->Quat 构阵！）
+      const bdArr = amb.birdMesh.instanceMatrix.array;
       for (let i = 0; i < amb.birdDefs.length; i++) {
         const bd = amb.birdDefs[i];
         const a = t * bd.spd + bd.phase;
@@ -4953,12 +4980,16 @@ export class TownScene3D {
         const bx = bd.cx + ca * bd.rx;
         const bz = bd.cz + sa * bd.rz;
         const by = bd.y + Math.sin(a * 2.0) * 0.65;
-        const heading = Math.atan2(-sa * bd.rx, ca * bd.rz);
-        dummy.position.set(bx, by, bz);
-        dummy.rotation.set(0, heading, ca * 0.14);
-        dummy.scale.setScalar(bd.scale);
-        dummy.updateMatrix();
-        amb.birdMesh.setMatrixAt(i, dummy.matrix);
+        const h = Math.atan2(-sa * bd.rx, ca * bd.rz);
+        const bk = ca * 0.14;
+        const ch = Math.cos(h), sh = Math.sin(h);
+        const cb = Math.cos(bk), sb = Math.sin(bk);
+        const sc = bd.scale;
+        const off = i * 16;
+        bdArr[off]      =  ch * cb * sc; bdArr[off + 1]  = sb * sc; bdArr[off + 2]  = -sh * cb * sc; bdArr[off + 3]  = 0;
+        bdArr[off + 4]  = -ch * sb * sc; bdArr[off + 5]  = cb * sc; bdArr[off + 6]  =  sh * sb * sc; bdArr[off + 7]  = 0;
+        bdArr[off + 8]  =  sh * sc;      bdArr[off + 9]  = 0;       bdArr[off + 10] =  ch * sc;      bdArr[off + 11] = 0;
+        bdArr[off + 12] =  bx;           bdArr[off + 13] = by;      bdArr[off + 14] =  bz;           bdArr[off + 15] = 1;
       }
       amb.birdMesh.instanceMatrix.needsUpdate = true;
 
@@ -5222,6 +5253,7 @@ export class TownScene3D {
     }
     disposeObject3D(this._root);
     this._plots.clear();
+    this._animHooksList.length = 0;
     this._hitMesh = null;
     this._hitRanges = null;
     this._trees = null;
