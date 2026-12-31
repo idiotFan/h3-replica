@@ -7,7 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { MAP, BATTLE, UNITS, MINES, ARTIFACTS, SKILLS, SPELLS, UPGRADE_BASE } from './config.js';
 import { DIFF, setDifficulty, getDifficultyKey } from './difficulty.js';
-import { Tweens, easeOut, easeLinear, initAudio, sfx, clamp, setMuted, startBgm, stopBgm, preloadSfx, refreshBgmVolume } from './utils.js';
+import { Tweens, easeOut, easeLinear, initAudio, sfx, clamp, setMuted, startBgm, stopBgm, preloadSfx, refreshBgmVolume, suspendUtilsAudio, resumeUtilsAudio, getUtilsPerfStats } from './utils.js';
 import { WorldMap } from './map.js';
 import { Battle } from './battle.js';
 import { UI } from './ui.js';
@@ -2942,9 +2942,9 @@ function applySavedState(s) {
 window.addEventListener('beforeunload', () => saveGame());
 // pagehide 比 beforeunload 可靠（移动端 / bfcache 场景 beforeunload 常不触发），
 // 两个都挂：存档 + 停掉音频。BGM 一旦被浏览器完整缓冲，光关服务器是停不下来的，
-// 必须显式 stop 并挂起 AudioContext，否则切走标签页/关页面后音乐或 DSP 线程仍在消耗 CPU。
-window.addEventListener('pagehide', () => { saveGame(); stopBgm(); stopMapAmbience(); stopCastleMusic(); stopBattleMusic(); suspendAudioEngine(); });
-// 切到后台就静音、挂起 AudioContext 并暂停高耗悬停/键鼠状态，切回来再平滑唤醒恢复（后台标签页 0.0% WebAudio DSP 占用）
+// 必须显式 stop 并挂起双音频层 AudioContext，否则切走标签页/关页面后音乐或 DSP 线程仍在消耗 CPU。
+window.addEventListener('pagehide', () => { saveGame(); stopMapAmbience(); stopCastleMusic(); stopBattleMusic(); suspendUtilsAudio(); suspendAudioEngine(); });
+// 切到后台就静音、挂起双音频层 AudioContext 并暂停高耗悬停/键鼠状态，切回来再平滑唤醒恢复（后台标签页 0.0% WebAudio DSP 占用）
 const _visibilityGuard = { hiddenPauseCount: 0, visibleResumeCount: 0, isHiddenPaused: false };
 function handleVisibilityStateChange(isHidden) {
   if (isHidden) {
@@ -2958,10 +2958,10 @@ function handleVisibilityStateChange(isHidden) {
     _townDragMoved = false;
     keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = keys.KeyQ = keys.KeyE = false;
     camOrbitVel = 0;
-    stopBgm();
     stopMapAmbience();
     stopCastleMusic();
     stopBattleMusic();
+    suspendUtilsAudio();
     suspendAudioEngine();
   } else {
     _visibilityGuard.isHiddenPaused = false;
@@ -2976,12 +2976,10 @@ function handleVisibilityStateChange(isHidden) {
       else if (state.mode === 'town') { startCastleMusic(); }
       else if (state.mode === 'battle' && battle) { startBattleMusic(!!battle.isBoss || !!battle.isSiege); }
     };
-    const resumeP = resumeAudioEngine();
-    if (resumeP && typeof resumeP.then === 'function') {
-      resumeP.then(restartActiveAudio).catch(() => {});
-    } else {
-      restartActiveAudio();
-    }
+    Promise.all([
+      Promise.resolve(resumeUtilsAudio()).catch(() => {}),
+      Promise.resolve(resumeAudioEngine()).catch(() => {}),
+    ]).then(restartActiveAudio).catch(() => {});
   }
 }
 document.addEventListener('visibilitychange', () => {
@@ -4438,6 +4436,7 @@ function getPerfReport() {
   const battleLoads = getBattleLoadMetrics();
   const domPerf = typeof ui?.getDomPerfStats === 'function' ? ui.getDomPerfStats() : null;
   const audio = getAudioSafetyStats();
+  const utils = getUtilsPerfStats();
   const factory = getFactoryPoolStats();
   const rigging = getRigPerfStats();
   const loader = getLoaderCacheStats();
@@ -4457,6 +4456,7 @@ function getPerfReport() {
     battleLoads,
     domPerf,
     audio,
+    utils,
     factory,
     rigging,
     loader,
@@ -7565,7 +7565,7 @@ window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => m
   }, getLang, syncAllLanguageUI, syncWorldMapLabels, syncContinueSaveButton,
   setColorblind: (on) => applyColorblind(on, { rerenderModal: true }),
   setUiScale: (sc) => applyUiScale(sc),
-  cycleBattleCamera, getBattleCamPreset: () => battleCamPreset, playUiSfx, playRichSfx, playSpellSchoolSfx, playUnitAttackSfx, getAudioSafetyStats, suspendAudioEngine, resumeAudioEngine,
+  cycleBattleCamera, getBattleCamPreset: () => battleCamPreset, playUiSfx, playRichSfx, playSpellSchoolSfx, playUnitAttackSfx, getAudioSafetyStats, suspendAudioEngine, resumeAudioEngine, suspendUtilsAudio, resumeUtilsAudio, getUtilsPerfStats,
   sfx, setVolumes, getVolumes, toggleBattleAuto, cycleBattleSpeed, requestBattleRetreat,
   stopAllMusic: () => { stopBgm(); stopBattleMusic(); stopCastleMusic(); stopMapAmbience(); }, setMapBiomeFactor, worldFloater,
   getBattleHexFeature: (col, row) => getBattleHexFeature(battle, col, row),
