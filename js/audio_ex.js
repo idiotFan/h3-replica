@@ -305,6 +305,7 @@ let onendedCleanups = 0;
 let timeoutCleanups = 0;
 let voiceCapDrops = 0;
 let cooldownDrops = 0;
+let pendingFadeTimers = 0;
 const MAX_CONCURRENT_VOICES = 36;
 const _sfxCooldownAt = Object.create(null);
 
@@ -406,6 +407,7 @@ export function getAudioSafetyStats() {
     timeoutCleanups,
     voiceCapDrops,
     cooldownDrops,
+    pendingFadeTimers,
     noiseBufAllocations,
     noiseBufReuses,
     hasBurstNoiseBuf: !!noiseBufRef,
@@ -714,7 +716,8 @@ export function stopBattleMusic() {
       g.gain.cancelScheduledValues(t);
       g.gain.setValueAtTime(safeGain(g.gain.value, 0.0001, 1.0), t);
       g.gain.linearRampToValueAtTime(0.0005, t + 0.25);
-      setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 300);
+      pendingFadeTimers++;
+      setTimeout(() => { pendingFadeTimers = Math.max(0, pendingFadeTimers - 1); try { g.disconnect(); } catch (e) {} }, 300);
     } catch (e) {}
   }
 }
@@ -850,7 +853,8 @@ export function stopCastleMusic() {
       g.gain.cancelScheduledValues(t);
       g.gain.setValueAtTime(safeGain(g.gain.value, 0.0001, 1.0), t);
       g.gain.linearRampToValueAtTime(0.0004, t + 0.24);
-      setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 280);
+      pendingFadeTimers++;
+      setTimeout(() => { pendingFadeTimers = Math.max(0, pendingFadeTimers - 1); try { g.disconnect(); } catch (e) {} }, 280);
     } catch (e) {}
   }
 }
@@ -961,7 +965,8 @@ export function stopMapMusic() {
       g.gain.cancelScheduledValues(t);
       g.gain.setValueAtTime(safeGain(g.gain.value, 0.0001, 1.0), t);
       g.gain.linearRampToValueAtTime(0.0002, t + 0.30);
-      setTimeout(() => { try { g.disconnect(); } catch (e) {} }, 340);
+      pendingFadeTimers++;
+      setTimeout(() => { pendingFadeTimers = Math.max(0, pendingFadeTimers - 1); try { g.disconnect(); } catch (e) {} }, 340);
     } catch (e) {}
   }
 }
@@ -1114,7 +1119,9 @@ export function stopMapAmbience() {
         node.gain.linearRampToValueAtTime(0.0001, t + 0.3);
       }
     }
+    pendingFadeTimers++;
     setTimeout(() => {
+      pendingFadeTimers = Math.max(0, pendingFadeTimers - 1);
       try { src?.stop(); src?.disconnect(); } catch (e) {}
       try { lfo?.stop(); lfo?.disconnect(); } catch (e) {}
       try { vOsc?.stop(); vOsc?.disconnect(); } catch (e) {}
