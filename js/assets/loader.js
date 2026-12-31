@@ -10,7 +10,35 @@ const cache = new Map();
 const inflight = new Map();
 
 /**
- * 加载单个 glb（带缓存）
+ * 一次性预标记已加载 glTF 源场景中的共享几何体、贴图与默认阴影开关（幂等，零重复遍历）。
+ * 配合 cloneGltfScene(gltf, { cloneMaterials: false }) 使用，允许 factory.js 直接绑定按
+ * (unitType, side, tier) 池化的共享材质而完全避免分配后丢弃临时克隆材质。
+ */
+function prepareGltfSharedAssets(gltf) {
+  if (!gltf?.scene) return;
+  if (!gltf.userData) gltf.userData = {};
+  if (gltf.userData._assetsPrepared) return;
+  gltf.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = true;
+    o.receiveShadow = true;
+    if (o.geometry) {
+      if (!o.geometry.userData) o.geometry.userData = {};
+      o.geometry.userData.shared = true;
+    }
+    if (o.material) {
+      if (Array.isArray(o.material)) {
+        for (let i = 0; i < o.material.length; i++) markTexturesShared(o.material[i]);
+      } else {
+        markTexturesShared(o.material);
+      }
+    }
+  });
+  gltf.userData._assetsPrepared = true;
+}
+
+/**
+ * 加载单个 glb（带缓存，并发去重）
  * @param {string} path
  * @returns {Promise<object|null>}
  */
@@ -22,6 +50,7 @@ export function loadGlb(path) {
     loader.load(
       path,
       (gltf) => {
+        prepareGltfSharedAssets(gltf);
         cache.set(path, gltf);
         inflight.delete(path);
         resolve(gltf);
@@ -44,36 +73,55 @@ export function loadGlb(path) {
  *  每个仍带 3 张贴图（baseColor / metalRough / normal），只保护 .map
  *  远远不够，所以整槽位打 shared 标记。
  *  槽位清单与 utils.js 的 disposeObject3D 共用同一份 TEXTURE_SLOTS。 */
-function markTexturesShared(m) {
+export function markTexturesShared(m) {
   if (!m) return;
-  for (const slot of TEXTURE_SLOTS) {
-    const t = m[slot];
+  for (let i = 0; i < TEXTURE_SLOTS.length; i++) {
+    const t = m[TEXTURE_SLOTS[i]];
     if (t && t.userData) t.userData.shared = true;
   }
 }
 
-/** 克隆已加载场景（每次实例独立） */
-export function cloneGltfScene(gltf) {
+/**
+ * 克隆已加载场景（每次实例独立）
+ * @param {object} gltf
+ * @param {{ cloneMaterials?: boolean }} [opts] cloneMaterials=false 时跳过逐网格材质深克隆，供材质池直接绑定
+ */
+export function cloneGltfScene(gltf, opts) {
   if (!gltf?.scene) return null;
+  prepareGltfSharedAssets(gltf);
+  const cloneMaterials = opts?.cloneMaterials !== false;
   const root = gltf.scene.clone(true);
-  // 克隆骨骼绑定
-  root.traverse((o) => {
-    if (o.isMesh) {
+  if (cloneMaterials) {
+    root.traverse((o) => {
+      if (!o.isMesh) return;
       o.castShadow = true;
       o.receiveShadow = true;
       // 几何体与缓存原件共享，标记 shared 防止 dispose 误销毁
-      if (o.geometry) o.geometry.userData.shared = true;
-      if (o.material) {
-        const cloneMat = (m) => { markTexturesShared(m); return m.clone(); };
-        if (Array.isArray(o.material)) o.material = o.material.map(cloneMat);
-        else o.material = cloneMat(o.material);
+      if (o.geometry) {
+        if (!o.geometry.userData) o.geometry.userData = {};
+        o.geometry.userData.shared = true;
       }
-    }
-  });
+      if (o.material) {
+        if (Array.isArray(o.material)) {
+          const arr = new Array(o.material.length);
+          for (let i = 0; i < o.material.length; i++) {
+            const m = o.material[i];
+            if (m) markTexturesShared(m);
+            arr[i] = m ? m.clone() : m;
+          }
+          o.material = arr;
+        } else {
+          markTexturesShared(o.material);
+          o.material = o.material.clone();
+        }
+      }
+    });
+  }
   // 动画
   const clips = gltf.animations ? gltf.animations.slice() : [];
   root.userData.gltfClips = clips;
   root.userData.fromGltf = true;
+  root.userData.sharedSourceMaterials = !cloneMaterials;
   return root;
 }
 
@@ -157,4 +205,11 @@ export async function preloadGroup(groups, onProgress) {
 
 export function getCached(path) {
   return cache.get(path) || null;
+}
+
+export function getLoaderCacheStats() {
+  return {
+    cachedGlbs: cache.size,
+    inflight: inflight.size,
+  };
 }

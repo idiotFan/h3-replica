@@ -13,6 +13,50 @@ const SKINNED_GEO_CACHE = new WeakMap(); // BufferGeometry -> archetype key (已
 const CLIP_CACHE = new Map();            // archetype -> Record<animName, THREE.AnimationClip>
 let _rigInstanceSeq = 0;                 // 黄金分割实例相位种子（结合 Math.random 确保同屏千军绝不齐步呼吸）
 
+// Wave 11: 模块级零分配骨骼计算复用缓冲（单线程同步执行 enforceFloorContact，消除每实例 Matrix4[] / Float32Array 堆分配）
+const _IDENTITY_MAT4 = new THREE.Matrix4();
+const _SHARED_LOCAL_MATS = [];
+const _SHARED_SKIN_MAT = new THREE.Matrix4();
+let _SHARED_SKIN_ROW_Y = new Float32Array(64);
+const _isRigPerfLow = () => typeof document !== 'undefined' && !!document.body && document.body.classList.contains('perf-low');
+const _rigPerfStats = { updateCalls: 0, perfLowIdleSkips: 0 };
+
+function _ensureRigScratch(boneCount) {
+  while (_SHARED_LOCAL_MATS.length < boneCount) _SHARED_LOCAL_MATS.push(new THREE.Matrix4());
+  const need = boneCount * 4;
+  if (_SHARED_SKIN_ROW_Y.length < need) _SHARED_SKIN_ROW_Y = new Float32Array(need);
+  return _SHARED_SKIN_ROW_Y;
+}
+
+function _scanFloorProbesMinY(skinRowY, count, pos, idx, wgt) {
+  let minY = Infinity;
+  for (let k = 0; k < count; k++) {
+    const po = k * 3, io = k * 4;
+    const px = pos[po], py = pos[po + 1], pz = pos[po + 2];
+    let sy = 0;
+    for (let j = 0; j < 4; j++) {
+      const w = wgt[io + j];
+      if (w <= 0) continue;
+      const bo = idx[io + j] * 4;
+      sy += w * (skinRowY[bo] * px + skinRowY[bo + 1] * py + skinRowY[bo + 2] * pz + skinRowY[bo + 3]);
+    }
+    if (sy < minY) minY = sy;
+  }
+  return minY;
+}
+
+export function getRigPerfStats() {
+  return {
+    updateCalls: _rigPerfStats.updateCalls,
+    perfLowIdleSkips: _rigPerfStats.perfLowIdleSkips,
+  };
+}
+
+export function resetRigPerfStats() {
+  _rigPerfStats.updateCalls = 0;
+  _rigPerfStats.perfLowIdleSkips = 0;
+}
+
 export const ARCHETYPE_BY_KEY = {
   pikeman:     'spearman',
   pikeman2:    'spearman',
@@ -2104,9 +2148,13 @@ function resolveCrossfadeDuration(fromState, toState, archetype = '') {
 export function createRigController(rootBone, skeleton, clips, archetype, opts = {}) {
   const mixer = new THREE.AnimationMixer(rootBone);
   const actions = {};
+  const actionList = [];
+  const clipList = [];
   for (const [name, clip] of Object.entries(clips)) {
     const act = mixer.clipAction(clip);
     actions[name] = act;
+    actionList.push(act);
+    if (clip) clipList.push(clip);
   }
 
   // Wave 90：低差异黄金分割错峰相位与呼吸节律（±0.025 严格有界扰动，数学保证任意 4 同兵种出生及 AoE 恢复相位间距恒 >= 0.046，永不碰撞齐步！）
@@ -2123,6 +2171,10 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
   let baseLoop = 'idle';
   let dead = false;
   let lastFadeDuration = 0;
+  // Wave 11: perf-low 模式下奇偶实例错帧半频稳态待机（单帧负载均匀平摊，累计 dt 保持播放速度 100% 一致）
+  const _perfLowPhaseInit = (seq & 1) === 1;
+  let _perfLowSkip = _perfLowPhaseInit;
+  let _perfLowAccDt = 0;
 
   // Wave 71：预分配骨骼快照数组用于 1x/2x/3x 高倍速与连续打断时的零 GC 惯性姿态插值（消除 crossFadeTo 权重跳变）
   const _bones = [];
@@ -2141,50 +2193,32 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
   const _restBonePos = _bones.map((b) => b.position.clone());
   const _floorProbes = opts.floorProbes || null;
   const _parentIdx = _floorProbes ? _bones.map((b) => _bones.indexOf(b.parent)) : null;
-  const _localMats = _floorProbes ? _bones.map(() => new THREE.Matrix4()) : null;
-  const _tmpSkinMat = _floorProbes ? new THREE.Matrix4() : null;
-  const _skinRowY = _floorProbes ? new Float32Array(_bones.length * 4) : null;
-  const _scanMinY = (count, pos, idx, wgt) => {
-    let minY = Infinity;
-    for (let k = 0; k < count; k++) {
-      const po = k * 3, io = k * 4;
-      const px = pos[po], py = pos[po + 1], pz = pos[po + 2];
-      let sy = 0;
-      for (let j = 0; j < 4; j++) {
-        const w = wgt[io + j];
-        if (w <= 0) continue;
-        const bo = idx[io + j] * 4;
-        sy += w * (_skinRowY[bo] * px + _skinRowY[bo + 1] * py + _skinRowY[bo + 2] * pz + _skinRowY[bo + 3]);
-      }
-      if (sy < minY) minY = sy;
-    }
-    return minY;
-  };
   let disposed = false;
   const enforceFloorContact = () => {
     if (disposed || !_floorProbes || !rootBone || !skeleton?.boneInverses?.length) return;
     rootBone.position.y = _restRootY;
     const invs = skeleton.boneInverses;
     const bCount = _bones.length;
+    const skinRowY = _ensureRigScratch(bCount);
     for (let i = 0; i < bCount; i++) {
       const b = _bones[i];
       b.updateMatrix();
       const pIdx = _parentIdx[i];
-      if (pIdx < 0) _localMats[i].copy(b.matrix);
-      else _localMats[i].multiplyMatrices(_localMats[pIdx], b.matrix);
-      _tmpSkinMat.multiplyMatrices(_localMats[i], invs[i]);
-      const e = _tmpSkinMat.elements;
+      if (pIdx < 0) _SHARED_LOCAL_MATS[i].copy(b.matrix);
+      else _SHARED_LOCAL_MATS[i].multiplyMatrices(_SHARED_LOCAL_MATS[pIdx], b.matrix);
+      _SHARED_SKIN_MAT.multiplyMatrices(_SHARED_LOCAL_MATS[i], invs[i]);
+      const e = _SHARED_SKIN_MAT.elements;
       const o = i * 4;
-      _skinRowY[o] = e[1];
-      _skinRowY[o + 1] = e[5];
-      _skinRowY[o + 2] = e[9];
-      _skinRowY[o + 3] = e[13];
+      skinRowY[o] = e[1];
+      skinRowY[o + 1] = e[5];
+      skinRowY[o + 2] = e[9];
+      skinRowY[o + 3] = e[13];
     }
     const { count, pos, idx, wgt, floorY, maxLift, deathCount, deathPos, deathIdx, deathWgt, maxDrop } = _floorProbes;
-    let minY = _scanMinY(count, pos, idx, wgt);
+    let minY = _scanFloorProbesMinY(skinRowY, count, pos, idx, wgt);
     const isDeath = dead || current === 'death';
     if (isDeath && deathCount > 0) {
-      const bodyMinY = _scanMinY(deathCount, deathPos, deathIdx, deathWgt);
+      const bodyMinY = _scanFloorProbesMinY(skinRowY, deathCount, deathPos, deathIdx, deathWgt);
       if (bodyMinY < minY) minY = bodyMinY;
     }
     if (minY < floorY) {
@@ -2291,8 +2325,9 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
       }
 
       lastFadeDuration = Math.max(0.02, fadeSec);
-      // 柔和收束其余尚未淡尽的旧动作（防止连续打断 idle->walk->attack->hit 产生多轨残留权重污染）
-      for (const [aName, act] of Object.entries(actions)) {
+      // 柔和收束其余尚未淡尽的旧动作（防止连续打断 idle->walk->attack->hit 产生多轨残留权重污染；预缓存 actionList 零数组分配）
+      for (let i = 0; i < actionList.length; i++) {
+        const act = actionList[i];
         if (act !== next && act !== prev && act.isRunning() && act.getEffectiveWeight() > 0.001) {
           act.fadeOut(Math.min(lastFadeDuration, 0.08));
         }
@@ -2309,20 +2344,47 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
         next.play();
       }
       current = targetName;
+      _perfLowAccDt = 0;
+      _perfLowSkip = _perfLowPhaseInit;
     },
     update(dt) {
       if (disposed || !Number.isFinite(dt) || dt <= 0) return;
       const step = Math.min(dt, 0.1);
+      _rigPerfStats.updateCalls++;
+
+      // Wave 11: perf-low 模式下，稳态 idle 循环隔帧评估骨骼矩阵与贴地探测（累计 dt 保持播放速度 100% 一致）；
+      // walk / attack / hit / defend / cast / death / victory 以及交叉淡入/惯性收束期间始终保持 100% 全频。
+      const idleActRef = actions.idle;
+      const canStaggerIdle = current === 'idle' && !dead && _snapDur <= 0
+        && idleActRef && idleActRef.getEffectiveWeight() >= 0.99
+        && _isRigPerfLow();
+      if (canStaggerIdle) {
+        _perfLowSkip = !_perfLowSkip;
+        if (_perfLowSkip) {
+          _perfLowAccDt += step;
+          _rigPerfStats.perfLowIdleSkips++;
+          return;
+        }
+      } else {
+        _perfLowSkip = _perfLowPhaseInit;
+      }
+
+      const effStep = _perfLowAccDt > 0 ? Math.min(0.2, step + _perfLowAccDt) : step;
+      _perfLowAccDt = 0;
       if (!Number.isFinite(mixer.time)) mixer.time = 0;
-      mixer.update(step);
-      if (_snapDur > 0 && _snapElapsed < _snapDur) {
-        _snapElapsed += step;
-        const t = Math.min(1, _snapElapsed / _snapDur);
-        // C1 三次 Hermite 惯性收束，零 GC 四元数 slerp 平滑接管高倍速/打断首帧
-        const keep = 1 - t * t * (3 - 2 * t);
-        if (keep > 0.001) {
-          for (let i = 0; i < _bones.length; i++) {
-            _bones[i].quaternion.slerp(_snapQ[i], keep);
+      mixer.update(effStep);
+      if (_snapDur > 0) {
+        if (_snapElapsed < _snapDur) {
+          _snapElapsed += effStep;
+          const t = Math.min(1, _snapElapsed / _snapDur);
+          // C1 三次 Hermite 惯性收束，零 GC 四元数 slerp 平滑接管高倍速/打断首帧
+          const keep = 1 - t * t * (3 - 2 * t);
+          if (keep > 0.001) {
+            for (let i = 0; i < _bones.length; i++) {
+              _bones[i].quaternion.slerp(_snapQ[i], keep);
+            }
+          } else {
+            _snapDur = 0;
           }
         } else {
           _snapDur = 0;
@@ -2348,10 +2410,11 @@ export function createRigController(rootBone, skeleton, clips, archetype, opts =
       if (disposed) return;
       disposed = true;
       _snapDur = 0;
+      _perfLowAccDt = 0;
       mixer.removeEventListener('finished', onFinished);
       mixer.stopAllAction();
-      for (const c of Object.values(clips)) {
-        if (c) mixer.uncacheClip(c);
+      for (let i = 0; i < clipList.length; i++) {
+        mixer.uncacheClip(clipList[i]);
       }
       mixer.uncacheRoot(rootBone);
       if (skeleton && typeof skeleton.dispose === 'function') skeleton.dispose();
@@ -2540,7 +2603,7 @@ export function rigCharacterMesh(root, unitKey) {
     sm.userData = { ...oldMesh.userData, rigged: true, archetype: arch };
 
     sm.add(bones[0]);
-    sm.bind(skeleton, new THREE.Matrix4());
+    sm.bind(skeleton, _IDENTITY_MAT4);
 
     if (oldMesh.parent) {
       oldMesh.parent.add(sm);
