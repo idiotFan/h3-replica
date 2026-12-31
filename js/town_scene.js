@@ -95,7 +95,9 @@ const CAMERA_PRESETS = {
   arcane:   { pos: [ 17.4, 12.6, 14.0], target: [ 10.8, 10.0, -6.6] },
   market:   { pos: [ 15.0,  7.2, 17.6], target: [  9.8,  2.8,  1.4] },
   orbit:    { pos: [  0.0, 10.2, 30.8], target: [  0.0,  5.0, -3.0] },
+  hero:     { pos: [ -1.8,  5.8, 15.6], target: [ -4.6,  2.2,  4.8] },
 };
+const PRESET_ALIASES = { mage: 'arcane', mage_guild: 'arcane', tavern: 'hero' };
 
 // 9 大星界周天象 + 昼/暮/夜 + 魔城天空光照配色（专为实机 UnrealBloomPass(0.86) + ACES(1.15) + PMREM envMap 精准校色！）
 const SKY_PALETTES = {
@@ -3212,7 +3214,10 @@ export class TownScene3D {
     const aspect = (typeof window !== 'undefined' && window.innerWidth && window.innerHeight)
       ? (window.innerWidth / Math.max(1, window.innerHeight))
       : (16 / 9);
+    this._aspectDistMul = 1.0;
+    this._aspectTgtYOff = 0.0;
     this.camera = new THREE.PerspectiveCamera(40, aspect, 0.3, 260);
+    this._syncAspectFraming(aspect);
     this.camera.position.set(1.4, 9.6, 31.8);
     this.camera.lookAt(0, 5.2, -3.6);
 
@@ -3233,9 +3238,12 @@ export class TownScene3D {
     this._domPollTimer = 0;
     this._frameTick = 0;
     this._orbitTime = 0;
-    this._lastCamX = 0;
-    this._lastCamY = 0;
-    this._lastCamZ = 0;
+    this._lastCamX = NaN;
+    this._lastCamY = NaN;
+    this._lastCamZ = NaN;
+    this._lastTgtX = NaN;
+    this._lastTgtY = NaN;
+    this._lastTgtZ = NaN;
     this._cScratch = new THREE.Color();
     this._baseBeamOp = 0.22;
     this._onSelect = null;
@@ -4431,6 +4439,7 @@ export class TownScene3D {
     }
     this.camera.position.copy(this._camPosCur);
     this.camera.lookAt(this._camTgtCur);
+    this._lastCamX = NaN;
     if (this._hoverRing) this._hoverRing.visible = false;
     if (this._hoverBeacon) this._hoverBeacon.visible = false;
     return this;
@@ -4481,8 +4490,15 @@ export class TownScene3D {
     return !dr.classList.contains('is-collapsed') && dr.offsetWidth > 80;
   }
 
-  // 在相机右向/上向空间平滑偏移视点与目标，使聚焦建筑精准落位开放左中 62% 画幅核心且高于底部停靠栏！（零堆分配！）
+  // 在相机空间应用竖屏/超宽屏自适应景深 + 右侧抽屉安全区平滑偏移（桌面 16:9 / 16:10 完全零变动、零堆分配！）
   _applyDrawerSafeOffset(posVec, tgtVec, factor) {
+    if (this._aspectDistMul !== 1.0) {
+      tgtVec.y += this._aspectTgtYOff;
+      const m = this._aspectDistMul;
+      posVec.x = tgtVec.x + (posVec.x - tgtVec.x) * m;
+      posVec.y = clamp(tgtVec.y + (posVec.y - tgtVec.y) * m, 4.2, 24.0);
+      posVec.z = tgtVec.z + (posVec.z - tgtVec.z) * m;
+    }
     if (factor <= 0.001) return;
     this._vFwd.subVectors(tgtVec, posVec);
     const dist = this._vFwd.length();
@@ -4493,7 +4509,7 @@ export class TownScene3D {
     if (rLen < 0.001) return;
     this._vRight.multiplyScalar(1 / rLen);
 
-    const halfH = dist * 0.36397; // tan(20 deg)
+    const halfH = dist * Math.tan((this.camera?.fov || 40) * 0.008726646);
     const halfW = halfH * (this.camera?.aspect || (16 / 9));
     const isClose = this._focusOverrideTimer > 0 || (this.camPreset !== 'overview' && this.camPreset !== 'orbit');
     const shiftX = halfW * (isClose ? 0.32 : 0.14) * factor;
@@ -4503,6 +4519,32 @@ export class TownScene3D {
     tgtVec.addScaledVector(this._vRight, shiftX);
     posVec.y += shiftY;
     tgtVec.y += shiftY;
+  }
+
+  _syncAspectFraming(aspect) {
+    const a = clamp(Number(aspect) || (16 / 9), 0.35, 3.2);
+    let fov = 40.0;
+    let distMul = 1.0;
+    let tgtYOff = 0.0;
+    if (a < 1.25) {
+      // 竖屏手机/窄屏（如 390×844 aspect=0.46）：平滑增广垂直视角并柔和拉远，使主城双塔门楼、中央喷泉与两翼建筑群完整入画！
+      const t = clamp((1.25 - a) / 0.80, 0, 1);
+      fov = 40.0 + 16.0 * t;
+      distMul = 1.0 + 0.40 * t;
+      tgtYOff = -2.20 * t;
+    } else if (a > 2.05) {
+      // 超宽/手机横屏矮视口（如 844×390 aspect=2.16）：微扩视角防主城金穹顶与魔法塔纵切！
+      const u = clamp((a - 2.05) / 0.60, 0, 1);
+      fov = 40.0 + 4.0 * u;
+      distMul = 1.0 + 0.06 * u;
+    }
+    this._aspectDistMul = distMul;
+    this._aspectTgtYOff = tgtYOff;
+    if (this.camera) {
+      this.camera.aspect = a;
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
   }
 
   // perf-low 超轻量疾速通道：粒子减半 + 关闭次要装饰树/非核心屋顶阴影（低画质 <= 6 阴影，保留全 8 建筑/英雄/水面/拾取！）
@@ -4598,7 +4640,8 @@ export class TownScene3D {
   }
 
   setCameraPreset(preset = 'overview') {
-    const key = CAMERA_PRESETS[preset] ? preset : 'overview';
+    const mapped = PRESET_ALIASES[preset] || preset;
+    const key = CAMERA_PRESETS[mapped] ? mapped : 'overview';
     this.camPreset = key;
     this._entrySweep = null;
     this._focusOverrideTimer = 0;
@@ -4720,8 +4763,11 @@ export class TownScene3D {
 
   onResize(w, h) {
     if (!w || !h) return;
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this._syncAspectFraming(w / h);
+  }
+
+  resize(w, h) {
+    return this.onResize(w, h);
   }
 
   update(dt) {
@@ -4821,14 +4867,22 @@ export class TownScene3D {
       this._camPosCur.lerp(this._vScratch, lerpAmt);
       this._camTgtCur.lerp(this._vScratch2, lerpAmt);
     }
-    const camMoved = Math.abs(this._camPosCur.x - this._lastCamX) > 0.001
-      || Math.abs(this._camPosCur.y - this._lastCamY) > 0.001
-      || Math.abs(this._camPosCur.z - this._lastCamZ) > 0.001;
-    this._lastCamX = this._camPosCur.x;
-    this._lastCamY = this._camPosCur.y;
-    this._lastCamZ = this._camPosCur.z;
-    this.camera.position.copy(this._camPosCur);
-    this.camera.lookAt(this._camTgtCur);
+    const camMoved = Math.abs(this._camPosCur.x - this._lastCamX) > 0.0008
+      || Math.abs(this._camPosCur.y - this._lastCamY) > 0.0008
+      || Math.abs(this._camPosCur.z - this._lastCamZ) > 0.0008
+      || Math.abs(this._camTgtCur.x - this._lastTgtX) > 0.0008
+      || Math.abs(this._camTgtCur.y - this._lastTgtY) > 0.0008
+      || Math.abs(this._camTgtCur.z - this._lastTgtZ) > 0.0008;
+    if (camMoved) {
+      this._lastCamX = this._camPosCur.x;
+      this._lastCamY = this._camPosCur.y;
+      this._lastCamZ = this._camPosCur.z;
+      this._lastTgtX = this._camTgtCur.x;
+      this._lastTgtY = this._camTgtCur.y;
+      this._lastTgtZ = this._camTgtCur.z;
+      this.camera.position.copy(this._camPosCur);
+      this.camera.lookAt(this._camTgtCur);
+    }
 
     // 2) 着色器时间推进（含奥术极光 / 圣光天幕柔和脉动）
     if (this._waterMat?.uniforms?.uTime) this._waterMat.uniforms.uTime.value = t;

@@ -217,6 +217,27 @@ function buildBuntingGarland(colors) {
   return out;
 }
 
+const PANO_NODE_ALIAS = {
+  city_hall: 'citadel', capitol: 'citadel', castle_keep: 'citadel', citadel: 'citadel', grail_shrine: 'citadel', grail: 'citadel',
+  barracks: 'barracks', elite_barracks: 'barracks', barracksUpgraded: 'barracks',
+  tavern: 'tavern', stables_town: 'stables_town', stables: 'stables_town',
+  mage_guild: 'mage_guild_2', mage_guild_1: 'mage_guild_2', mage_guild_2: 'mage_guild_2', mage_guild_3: 'mage_guild_2', mage: 'mage_guild_2', arcane: 'mage_guild_2',
+  marketplace: 'marketplace', market: 'marketplace', blacksmith: 'blacksmith',
+};
+
+export function syncTownPanoramaFocus(rootEl, buildingId = null) {
+  if (!rootEl || typeof rootEl.querySelectorAll !== 'function') return null;
+  const activeId = buildingId ? (PANO_NODE_ALIAS[buildingId] || buildingId) : '';
+  const nodes = rootEl.querySelectorAll('.pano-node[data-pano-id]');
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    const match = !!activeId && n.getAttribute('data-pano-id') === activeId;
+    n.classList.toggle('is-active', match);
+    n.setAttribute('aria-pressed', match ? 'true' : 'false');
+  }
+  return activeId || null;
+}
+
 export function renderTownPanorama(state = {}) {
   const st = state && typeof state === 'object' ? state : {};
   const b = st.buildings || {};
@@ -235,6 +256,9 @@ export function renderTownPanorama(state = {}) {
   const hasSmith = !!b.blacksmith;
   const hasStables = !!b.stables_town;
   const hasGrail = !!(b.grail_shrine || st.grail);
+  const rawFocus = st._focusedBuildingId || st.focusedId || st.hoveredId || '';
+  const activeNodeId = rawFocus ? (PANO_NODE_ALIAS[rawFocus] || rawFocus) : '';
+  const activeCls = (id) => (activeNodeId === id ? ' is-active' : '');
 
   const builtCount = [
     hasHall, hasCapitol, hasCitadel, hasKeep,
@@ -521,12 +545,14 @@ export function renderTownPanorama(state = {}) {
           .town-pano-badge b { color: #fde68a; }
           .pano-grail .pano-grail-crest { paint-order: stroke; }
           .pano-node .pano-hover-ring { opacity: 0; transition: opacity .22s ease, stroke-width .22s ease; pointer-events: none; }
-          [data-pano-scope="${pid}"] .pano-node.built:hover, [data-pano-scope="${pid}"] .pano-node.built:focus-visible { transform: translateY(-2.2px); filter: brightness(1.16) drop-shadow(0 0 3.5px rgba(255,248,205,.88)) drop-shadow(0 0 9.5px ${theme.hoverGlow}); }
-          [data-pano-scope="${pid}"] .pano-node.ghost:hover, [data-pano-scope="${pid}"] .pano-node.ghost:focus-visible { transform: translateY(-1.8px); opacity: .90; filter: grayscale(.06) drop-shadow(0 0 3.5px rgba(255,244,186,.80)) drop-shadow(0 0 8.5px ${theme.hoverGlow}); }
+          [data-pano-scope="${pid}"] .pano-node.built:hover, [data-pano-scope="${pid}"] .pano-node.built:focus-visible, [data-pano-scope="${pid}"] .pano-node.built.is-active { transform: translateY(-2.2px); filter: brightness(1.16) drop-shadow(0 0 3.5px rgba(255,248,205,.88)) drop-shadow(0 0 9.5px ${theme.hoverGlow}); }
+          [data-pano-scope="${pid}"] .pano-node.ghost:hover, [data-pano-scope="${pid}"] .pano-node.ghost:focus-visible, [data-pano-scope="${pid}"] .pano-node.ghost.is-active { transform: translateY(-1.8px); opacity: .92; filter: grayscale(.06) drop-shadow(0 0 3.5px rgba(255,244,186,.80)) drop-shadow(0 0 8.5px ${theme.hoverGlow}); }
           .pano-node:focus-visible { outline: 2px solid #fde047; outline-offset: 2px; }
           [data-pano-scope="${pid}"] .pano-node:hover .pano-hover-ring { opacity: .96; stroke-width: 1.9; filter: drop-shadow(0 0 3.8px ${theme.hoverGlow}); animation: tpHoverRingPulse 1.5s ease-in-out infinite alternate; }
-          [data-pano-scope="${pid}"] .pano-node:focus-visible .pano-hover-ring { opacity: 1; stroke: #fffbeb; stroke-dasharray: none; stroke-width: 2.1; filter: drop-shadow(0 0 4.8px ${theme.hoverGlow}); animation: tpHoverRingPulse 1.5s ease-in-out infinite alternate; }
-          .pano-node:hover .pano-lbl, .pano-node:focus-visible .pano-lbl { fill: #fff8c9; filter: drop-shadow(0 0 3px rgba(251,191,36,.78)); }
+          [data-pano-scope="${pid}"] .pano-node:focus-visible .pano-hover-ring, [data-pano-scope="${pid}"] .pano-node.is-active .pano-hover-ring { opacity: 1; stroke: #fffbeb; stroke-dasharray: none; stroke-width: 2.2; filter: drop-shadow(0 0 5.2px ${theme.hoverGlow}); animation: tpHoverRingPulse 1.4s ease-in-out infinite alternate; }
+          .pano-node:hover .pano-lbl, .pano-node:focus-visible .pano-lbl, .pano-node.is-active .pano-lbl { fill: #fff8c9; filter: drop-shadow(0 0 3px rgba(251,191,36,.82)); }
+          .pano-grail-pulse { transform-box: fill-box; transform-origin: center; animation: tpGrailPulse 3.6s ease-in-out infinite alternate; }
+          body.perf-low .pano-grail-pulse, body.perf-low .pano-node.is-active .pano-hover-ring { animation: none !important; }
           body.cb-mode .town-pano-wrap { border-color: #56B4E9; }
           body.cb-mode .town-pano-week { background: rgba(7,14,28,.94); border-color: #F0E442; color: #fffef0; text-shadow: 0 1px 2px rgba(0,0,0,.92); }
           body.cb-mode .town-pano-week b { color: #F0E442; }
@@ -564,6 +590,7 @@ export function renderTownPanorama(state = {}) {
           @keyframes tpEmberRise { 0% { transform: translateY(3px); opacity: 0; } 35% { opacity: .95; } 100% { transform: translateY(-9px); opacity: 0; } }
           @keyframes tpChimneySpark { 0% { transform: translate(0px, 4px) scale(1); opacity: 0; } 22% { opacity: .95; } 72% { opacity: .65; } 100% { transform: translate(7px, -22px) scale(.45); opacity: 0; } }
           @keyframes tpGrailRays { from { transform: rotate(-6deg) scale(.96); opacity: .68; } to { transform: rotate(6deg) scale(1.05); opacity: .96; } }
+          @keyframes tpGrailPulse { from { transform: scale(.92); opacity: .34; } to { transform: scale(1.14); opacity: .68; } }
           @keyframes tpWaterShimmer { from { transform: translateX(-5px); opacity: .48; } to { transform: translateX(6px); opacity: .88; } }
           @keyframes tpWaterShimmerB { from { transform: translateX(5px); opacity: .34; } to { transform: translateX(-6px); opacity: .76; } }
           @keyframes tpReflRipple { from { transform: translateX(-2.5px) scaleY(.92); opacity: .34; } to { transform: translateX(2.8px) scaleY(1.06); opacity: .60; } }
@@ -764,6 +791,7 @@ export function renderTownPanorama(state = {}) {
         <g class="pano-grail" pointer-events="none">
           <rect x="412" y="0" width="56" height="128" fill="url(#${pid}-grail-beam)"/>
           <rect x="428" y="0" width="24" height="128" fill="#fffbeb" opacity="0.24"/>
+          <circle class="pano-grail-pulse" cx="440" cy="40" r="56" fill="url(#${pid}-grail-halo)" opacity="0.52"/>
           <circle cx="440" cy="40" r="36" fill="url(#${pid}-grail-halo)"/>
           <g class="pano-grail-rays" fill="#fef08a" opacity="0.42">
             <polygon points="440,40 434,15 446,15"/>
@@ -900,7 +928,7 @@ export function renderTownPanorama(state = {}) {
       <line x1="432" y1="153" x2="448" y2="153" stroke="#fffbeb" stroke-width="0.9" opacity="0.68" class="pano-water-shimmer" pointer-events="none"/>
 
       <!-- 1. 皇家马厩（左坡红瓦木棚、围栏干草堆、暖光马厩灯与飘扬骑兵三角旗） -->
-      <g class="pano-node ${hasStables ? 'built' : 'ghost'}" data-pano-tab="${hasStables ? 'recruit' : 'build'}" data-pano-id="stables_town" ${nodeA11y(txt.stablesTitle)}>
+      <g class="pano-node ${hasStables ? 'built' : 'ghost'}${activeCls('stables_town')}" data-pano-tab="${hasStables ? 'recruit' : 'build'}" data-pano-id="stables_town" ${nodeA11y(txt.stablesTitle)}>
         <ellipse cx="96" cy="151" rx="46" ry="5.5" fill="#0d1b0e" opacity="0.38"/>
         <ellipse class="pano-hover-ring" cx="96" cy="151" rx="49" ry="7" fill="none" stroke="#fde047" stroke-width="1.4" stroke-dasharray="4 3"/>
         <rect x="64" y="122" width="64" height="28" rx="2" fill="#8b6337" stroke="#452b11" stroke-width="1.2"/>
@@ -925,7 +953,7 @@ export function renderTownPanorama(state = {}) {
       </g>
 
       <!-- 2. 英雄酒馆（左前都铎木构暖窗、石砌壁炉烟囱、坡顶阁楼窗、鎏金酒杯挂牌与橡木酒桶） -->
-      <g class="pano-node ${hasTavern ? 'built' : 'ghost'}" data-pano-tab="tavern" data-pano-id="tavern" ${nodeA11y(txt.tavernTitle)}>
+      <g class="pano-node ${hasTavern ? 'built' : 'ghost'}${activeCls('tavern')}" data-pano-tab="tavern" data-pano-id="tavern" ${nodeA11y(txt.tavernTitle)}>
         <ellipse cx="193" cy="151" rx="42" ry="5.5" fill="#0d1b0e" opacity="0.38"/>
         <ellipse class="pano-hover-ring" cx="193" cy="151" rx="45" ry="7" fill="none" stroke="#fde047" stroke-width="1.4" stroke-dasharray="4 3"/>
         ${hasTavern ? `<rect x="213" y="85" width="9" height="20" rx="0.8" fill="#8b7d6b" stroke="#44403c" stroke-width="1"/>
@@ -968,7 +996,7 @@ export function renderTownPanorama(state = {}) {
       </g>
 
       <!-- 3. 皇家兵营（左侧城垣下 · 配皇家纹章旗帜、兵器架与光照层次） -->
-      <g class="pano-node built" data-pano-tab="recruit" data-pano-id="barracks" ${nodeA11y(txt.barracksTitle)}>
+      <g class="pano-node built${activeCls('barracks')}" data-pano-tab="recruit" data-pano-id="barracks" ${nodeA11y(txt.barracksTitle)}>
         <ellipse cx="296" cy="147" rx="46" ry="5.5" fill="#0d1b0e" opacity="0.38"/>
         <ellipse class="pano-hover-ring" cx="296" cy="147" rx="49" ry="7" fill="none" stroke="#fde047" stroke-width="1.4" stroke-dasharray="4 3"/>
         <g stroke="#cbd5e1" stroke-width="0.95" stroke-linecap="round" pointer-events="none">
@@ -996,7 +1024,7 @@ export function renderTownPanorama(state = {}) {
       </g>
 
       <!-- 4. 中央宏伟主城堡 + 议会大厅/皇家皇宫 + 内城/巨城进化（哥特拱门 + 皇家蓝金挂毯 + 鎏金穹顶棱肋） -->
-      <g class="pano-node built" data-pano-tab="build" data-pano-id="citadel" ${nodeA11y(txt.citadelTitle)}>
+      <g class="pano-node built${activeCls('citadel')}" data-pano-tab="build" data-pano-id="citadel" ${nodeA11y(txt.citadelTitle)}>
         <ellipse cx="440" cy="145" rx="100" ry="8.5" fill="#0d1b0e" opacity="0.40"/>
         <ellipse class="pano-hover-ring" cx="440" cy="145" rx="104" ry="10.5" fill="none" stroke="#fde047" stroke-width="1.6" stroke-dasharray="5 3.5"/>
         <!-- 外城墙基底与块石刻线 -->
@@ -1134,7 +1162,7 @@ export function renderTownPanorama(state = {}) {
       </g>
 
       <!-- 5. 魔法塔（右侧山崖蓝宝石水晶尖塔 · I / II / III 三阶星界观测台进化） -->
-      <g class="pano-node ${hasMage1 ? 'built' : 'ghost'}" data-pano-tab="build" data-pano-id="mage_guild_2" ${nodeA11y(txt.mageTitle)}>
+      <g class="pano-node ${hasMage1 ? 'built' : 'ghost'}${activeCls('mage_guild_2')}" data-pano-tab="build" data-pano-id="mage_guild_2" ${nodeA11y(txt.mageTitle)}>
         <ellipse cx="574" cy="147" rx="${hasMage3 ? 31 : 25}" ry="4.6" fill="#0d1b0e" opacity="0.38"/>
         <ellipse class="pano-hover-ring" cx="574" cy="147" rx="${hasMage3 ? 34 : 29}" ry="6.2" fill="none" stroke="#7dd3fc" stroke-width="1.4" stroke-dasharray="4 3"/>
         ${hasMage3 ? `
@@ -1163,7 +1191,7 @@ export function renderTownPanorama(state = {}) {
       </g>
 
       <!-- 6. 王国市场（右中彩帐商行 + 金币货摊） -->
-      <g class="pano-node ${hasMarket ? 'built' : 'ghost'}" data-pano-tab="market" data-pano-id="marketplace" ${nodeA11y(txt.marketTitle)}>
+      <g class="pano-node ${hasMarket ? 'built' : 'ghost'}${activeCls('marketplace')}" data-pano-tab="market" data-pano-id="marketplace" ${nodeA11y(txt.marketTitle)}>
         <ellipse cx="672" cy="149" rx="46" ry="5.5" fill="#0d1b0e" opacity="0.38"/>
         <ellipse class="pano-hover-ring" cx="672" cy="149" rx="49" ry="7" fill="none" stroke="#fde047" stroke-width="1.4" stroke-dasharray="4 3"/>
         <rect x="634" y="120" width="76" height="28" fill="#efe3c8" stroke="#78350f" stroke-width="1.2"/>
@@ -1182,7 +1210,7 @@ export function renderTownPanorama(state = {}) {
       </g>
 
       <!-- 7. 皇家铁匠铺（最右熔炉动态搏动暖光 + 锻砧炙剑 + 跃动锻火星屑 + 石烟囱袅袅青烟与跃升金火星） -->
-      <g class="pano-node ${hasSmith ? 'built' : 'ghost'}" data-pano-tab="market" data-pano-id="blacksmith" ${nodeA11y(txt.smithTitle)}>
+      <g class="pano-node ${hasSmith ? 'built' : 'ghost'}${activeCls('blacksmith')}" data-pano-tab="market" data-pano-id="blacksmith" ${nodeA11y(txt.smithTitle)}>
         <ellipse cx="781" cy="151" rx="42" ry="5.5" fill="#0d1b0e" opacity="0.40"/>
         <ellipse class="pano-hover-ring" cx="781" cy="151" rx="45" ry="7" fill="none" stroke="#fbbf24" stroke-width="1.4" stroke-dasharray="4 3"/>
         <rect x="748" y="114" width="66" height="36" fill="#6b635b" stroke="#292524" stroke-width="1.4"/>
