@@ -1772,6 +1772,293 @@ function sculptedVerticalGonfalonGeo(w = 0.24, h = 0.36, notch = 0.10, thick = 0
   });
 }
 
+// =========================================================================
+// Wave-4 有机生态常春藤、弓形蕨丛、多瓣雕塑灌木与倒角石板步道缓存几何
+// （100% 闭合水密流形 openEdges===0、精确落地 minY===0、世界比例 PBR UV）
+// =========================================================================
+
+/**
+ * 垂挂立体常春藤藤蔓与多叶集群（闭合 3D 菱形叶枕 + 弯藤枝，顶部挂点 y=0 向下垂展至 y=-h，沿 +Z 贴壁微凸，openEdges===0）
+ */
+export function sculptedIvyVineGeo(w = 0.28, h = 0.58, seed = 1) {
+  const k = `ivy_vine_${w.toFixed(3)}_${h.toFixed(3)}_${seed}`;
+  return geoOf(k, () => {
+    const rnd = seededRand(seed * 7919 + 41);
+    const phase = rnd() * Math.PI * 2;
+    const pos = [], uvs = [];
+    const pushTri = (a, b, c, ua, ub, uc) => {
+      pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+      uvs.push(ua[0], ua[1], ub[0], ub[1], uc[0], uc[1]);
+    };
+    const pushQuad = (a, b, c, d, ua, ub, uc, ud) => {
+      pushTri(a, b, c, ua, ub, uc);
+      pushTri(a, c, d, ua, uc, ud);
+    };
+    // 1) 闭合四棱弯曲攀援主藤（6 段 + 首尾封口）
+    const stemSegs = 6;
+    const stemRings = [];
+    for (let s = 0; s <= stemSegs; s++) {
+      const t = s / stemSegs;
+      const sx = Math.sin(t * Math.PI * 2.1 + phase) * w * 0.16;
+      const sy = -t * h;
+      const sz = 0.012 + Math.sin(t * Math.PI) * 0.016;
+      const r = 0.011 * (1 - t * 0.45);
+      // 绕 -Y 方向逆时针 4 点：(sx+r, sz), (sx, sz+r), (sx-r, sz), (sx, sz-r)
+      stemRings.push([
+        [sx + r, sy, sz],
+        [sx, sy, sz + r],
+        [sx - r, sy, sz],
+        [sx, sy, sz - r],
+      ]);
+    }
+    for (let s = 0; s < stemSegs; s++) {
+      const r0 = stemRings[s], r1 = stemRings[s + 1];
+      for (let i = 0; i < 4; i++) {
+        const ni = (i + 1) % 4;
+        // r0->r1 为 -Y，r0[i]->r0[ni] 为 CCW(俯视)，外法线 = (r0[i]->r0[ni]) x (r0->r1) 朝外！
+        pushQuad(r0[i], r0[ni], r1[ni], r1[i], [0, 0], [0.25, 0], [0.25, 1], [0, 1]);
+      }
+    }
+    // 顶部封口 (+Y) 与底部封口 (-Y)
+    const t0 = stemRings[0], b0 = stemRings[stemSegs];
+    pushQuad(t0[0], t0[3], t0[2], t0[1], [0, 0], [0.2, 0], [0.2, 0.2], [0, 0.2]);
+    pushQuad(b0[0], b0[1], b0[2], b0[3], [0, 0], [0.2, 0], [0.2, 0.2], [0, 0.2]);
+
+    // 2) 9 枚立体闭合 3D 菱形常春藤叶片（每片 8 闭合三角、自然错落偏转迎光）
+    const leafCount = 9;
+    for (let li = 0; li < leafCount; li++) {
+      const t = 0.06 + (li / (leafCount - 1)) * 0.88;
+      const side = li % 2 === 0 ? -1 : 1;
+      const ox = Math.sin(t * Math.PI * 2.1 + phase) * w * 0.16 + side * (w * (0.14 + rnd() * 0.22));
+      const oy = -t * h + (rnd() - 0.5) * 0.025;
+      const oz = 0.018 + Math.sin(t * Math.PI) * 0.022 + rnd() * 0.014;
+      const L = (0.10 + rnd() * 0.055) * (1.08 - t * 0.26);
+      const hw = L * (0.48 + rnd() * 0.12);
+      const lt = L * 0.14;
+      const rotZ = side * (0.28 + rnd() * 0.44);
+      const rotX = -(0.16 + rnd() * 0.26); // 微翘迎光
+      const cz = Math.cos(rotZ), sz2 = Math.sin(rotZ);
+      const cx = Math.cos(rotX), sx2 = Math.sin(rotX);
+      const xf = (lx, ly, lz) => {
+        // 先绕 X 再绕 Z，再平移至 (ox, oy, oz)
+        const y1 = ly * cx - lz * sx2;
+        const z1 = ly * sx2 + lz * cx;
+        return [ox + lx * cz - y1 * sz2, oy + lx * sz2 + y1 * cz, oz + z1];
+      };
+      const B = xf(0, 0, 0);
+      const T = xf(0, -L, 0);
+      const Lpt = xf(-hw, -L * 0.40, 0);
+      const Rpt = xf( hw, -L * 0.40, 0);
+      const F = xf(0, -L * 0.42,  lt);
+      const K = xf(0, -L * 0.42, -lt);
+      const uB = [0.5, 1.0], uT = [0.5, 0.0], uL = [0.0, 0.58], uR = [1.0, 0.58], uC = [0.5, 0.55];
+      // 正面 (+Z) 4 三角
+      pushTri(F, B, Lpt, uC, uB, uL);
+      pushTri(F, Lpt, T, uC, uL, uT);
+      pushTri(F, T, Rpt, uC, uT, uR);
+      pushTri(F, Rpt, B, uC, uR, uB);
+      // 背面 (-Z) 4 三角（严格反向绕序，完全闭合！）
+      pushTri(K, Lpt, B, uC, uL, uB);
+      pushTri(K, T, Lpt, uC, uT, uL);
+      pushTri(K, Rpt, T, uC, uR, uT);
+      pushTri(K, B, Rpt, uC, uB, uR);
+    }
+
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    g.computeVertexNormals();
+    return _ensureUnitNormals(g);
+  });
+}
+
+/**
+ * 雕塑弓形林地蕨丛莲座（闭合 3D 菱形截面羽叶 + 贴地根冠，严格 minY === 0.000，openEdges === 0）
+ */
+export function sculptedArchFernGeo(r = 0.26, h = 0.20, fronds = 6, seed = 1) {
+  const k = `arch_fern_${r.toFixed(3)}_${h.toFixed(3)}_${fronds}_${seed}`;
+  return geoOf(k, () => {
+    const rnd = seededRand(seed * 5381 + 19);
+    const pos = [], uvs = [];
+    const pushTri = (a, b, c, ua, ub, uc) => {
+      pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+      uvs.push(ua[0], ua[1], ub[0], ub[1], uc[0], uc[1]);
+    };
+    const pushQuad = (a, b, c, d, ua, ub, uc, ud) => {
+      pushTri(a, b, c, ua, ub, uc);
+      pushTri(a, c, d, ua, uc, ud);
+    };
+    // 1) 贴地闭合小根冠（确保 minY 精确等于 0.0000）
+    const cR = r * 0.20, cH = h * 0.22;
+    const cBot = [0, 0, 0], cTop = [0, cH, 0];
+    const cRing = [];
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      cRing.push([Math.cos(a) * cR, 0, Math.sin(a) * cR]);
+    }
+    for (let i = 0; i < 6; i++) {
+      const ni = (i + 1) % 6;
+      pushTri(cTop, cRing[ni], cRing[i], [0.5, 1], [1, 0], [0, 0]);
+      pushTri(cBot, cRing[i], cRing[ni], [0.5, 0.5], [0, 0], [1, 0]);
+    }
+    // 2) 多片放射状弓形立体蕨叶（严格 >= 0.004m，每片闭合 4 棱菱形截面）
+    for (let fi = 0; fi < fronds; fi++) {
+      const a = (fi / fronds) * Math.PI * 2 + (rnd() - 0.5) * 0.26;
+      const scR = r * (0.86 + rnd() * 0.28);
+      const scH = h * (0.82 + rnd() * 0.34);
+      const dx = Math.cos(a), dz = Math.sin(a);
+      const rx = -dz, rz = dx; // dir x up = right
+      const pt = (rad, y, lat) => [dx * rad + rx * lat, Math.max(0.004, y), dz * rad + rz * lat];
+      const basePt = pt(scR * 0.03, scH * 0.08, 0);
+      const tipPt  = pt(scR * 1.00, scH * 0.36, 0);
+      const makeRing = (rad, y, hw, ht) => [
+        pt(rad, y, hw),           // 0: right
+        pt(rad, y + ht, 0),       // 1: top
+        pt(rad, y, -hw),          // 2: left
+        pt(rad, Math.max(0.004, y - ht * 0.8), 0), // 3: bottom
+      ];
+      const r1 = makeRing(scR * 0.36, scH * 0.72, scR * 0.21, scH * 0.14);
+      const r2 = makeRing(scR * 0.72, scH * 0.94, scR * 0.15, scH * 0.10);
+      for (let k2 = 0; k2 < 4; k2++) {
+        const nk = (k2 + 1) % 4;
+        pushTri(basePt, r1[k2], r1[nk], [0.5, 0], [0, 0.38], [1, 0.38]);
+        pushQuad(r1[k2], r2[k2], r2[nk], r1[nk], [0, 0.38], [0, 0.74], [1, 0.74], [1, 0.38]);
+        pushTri(r2[k2], tipPt, r2[nk], [0, 0.74], [0.5, 1], [1, 0.74]);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    g.computeVertexNormals();
+    return _ensureUnitNormals(g);
+  });
+}
+
+/**
+ * 多瓣有机雕塑庭院灌木丛（5 瓣位错凸脊闭合叶冠，底面严平 minY === 0.000，openEdges === 0）
+ */
+export function sculptedShrubClusterGeo(r = 0.24, h = 0.22, seed = 1) {
+  const k = `shrub_cluster_${r.toFixed(3)}_${h.toFixed(3)}_${seed}`;
+  return geoOf(k, () => {
+    const rnd = seededRand(seed * 6143 + 73);
+    const lobes = [
+      { ox: 0, oz: 0, rx: r * 0.74, ry: h * 0.64, rz: r * 0.74, cy: h * 0.42 },
+      { ox:  r * 0.42, oz:  r * 0.22, rx: r * 0.56, ry: h * 0.48, rz: r * 0.56, cy: h * 0.32 },
+      { ox: -r * 0.42, oz:  r * 0.24, rx: r * 0.54, ry: h * 0.46, rz: r * 0.54, cy: h * 0.30 },
+      { ox:  r * 0.24, oz: -r * 0.40, rx: r * 0.52, ry: h * 0.44, rz: r * 0.52, cy: h * 0.30 },
+      { ox: -r * 0.26, oz: -r * 0.38, rx: r * 0.50, ry: h * 0.42, rz: r * 0.50, cy: h * 0.28 },
+    ];
+    const pos = [], uvs = [];
+    const baseIco = new THREE.IcosahedronGeometry(1, 1);
+    const bPos = baseIco.attributes.position;
+    const bIdx = baseIco.index;
+    const triCount = bIdx ? bIdx.count / 3 : bPos.count / 3;
+    for (let li = 0; li < lobes.length; li++) {
+      const lb = lobes[li];
+      const p1 = rnd() * 6.28, p2 = rnd() * 6.28;
+      const xform = (idx) => {
+        const vx = bPos.getX(idx), vy = bPos.getY(idx), vz = bPos.getZ(idx);
+        const ang = Math.atan2(vz, vx);
+        const ridge = 1 + 0.14 * Math.sin(ang * 3 + p1 + vy * 2.1) + 0.08 * Math.cos(ang * 5 + p2);
+        const wx = lb.ox + vx * lb.rx * ridge;
+        const wz = lb.oz + vz * lb.rz * ridge;
+        // 将下半半球平滑压平接地至 y >= 0，保持完整闭合拓扑零开口
+        const wy = Math.max(0, lb.cy + vy * lb.ry * (vy < 0 ? 0.72 : ridge));
+        const u = 0.5 + Math.atan2(vz, vx) / (Math.PI * 2);
+        const v = 0.5 + vy * 0.5;
+        return [wx, wy, wz, u * 1.4, v * 1.4];
+      };
+      for (let t = 0; t < triCount; t++) {
+        const i0 = bIdx ? bIdx.getX(t * 3) : t * 3;
+        const i1 = bIdx ? bIdx.getX(t * 3 + 1) : t * 3 + 1;
+        const i2 = bIdx ? bIdx.getX(t * 3 + 2) : t * 3 + 2;
+        const a = xform(i0), b = xform(i1), c = xform(i2);
+        pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+        uvs.push(a[3], a[4], b[3], b[4], c[3], c[4]);
+      }
+    }
+    baseIco.dispose();
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    g.computeVertexNormals();
+    return _ensureUnitNormals(g);
+  });
+}
+
+/**
+ * 雕塑风化倒角石板/条石入口踏步裙坪（多块错落七棱倒角踏石，严平落地 minY === 0.000，零共面，openEdges === 0）
+ */
+export function sculptedFlagstoneApronGeo(w = 0.86, d = 0.42, h = 0.042, stones = 5, seed = 1) {
+  const k = `flagstone_apron_${w.toFixed(3)}_${d.toFixed(3)}_${h.toFixed(3)}_${stones}_${seed}`;
+  return geoOf(k, () => {
+    const rnd = seededRand(seed * 3571 + 97);
+    const pos = [], uvs = [];
+    const pushTri = (a, b, c) => {
+      pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+      uvs.push(a[3], a[4], b[3], b[4], c[3], c[4]);
+    };
+    const pushQuad = (a, b, c, d2) => { pushTri(a, b, c); pushTri(a, c, d2); };
+
+    // 按错落棋盘排布生成不重叠的风化倒角踏石（确保零共面且自然有机）
+    const layouts = [];
+    if (stones <= 5) {
+      layouts.push(
+        [0.00, -d * 0.16, w * 0.24, d * 0.28, 1.00],
+        [-w * 0.30, -d * 0.08, w * 0.17, d * 0.23, 0.88],
+        [ w * 0.30, -d * 0.06, w * 0.17, d * 0.22, 0.92],
+        [-w * 0.16,  d * 0.24, w * 0.19, d * 0.20, 0.82],
+        [ w * 0.18,  d * 0.26, w * 0.18, d * 0.20, 0.78],
+      );
+    } else {
+      layouts.push(
+        [0.00, -d * 0.20, w * 0.20, d * 0.24, 1.00],
+        [-w * 0.28, -d * 0.16, w * 0.15, d * 0.21, 0.92],
+        [ w * 0.28, -d * 0.16, w * 0.15, d * 0.21, 0.88],
+        [-w * 0.14,  d * 0.12, w * 0.17, d * 0.20, 0.84],
+        [ w * 0.15,  d * 0.13, w * 0.16, d * 0.20, 0.86],
+        [-w * 0.36,  d * 0.22, w * 0.12, d * 0.17, 0.74],
+        [ w * 0.36,  d * 0.24, w * 0.12, d * 0.17, 0.76],
+      );
+    }
+    const sides = 7;
+    for (let si = 0; si < layouts.length; si++) {
+      const [cx, cz, rx0, rz0, hScale] = layouts[si];
+      const sh = h * hScale * (0.90 + rnd() * 0.20);
+      const rot = (rnd() - 0.5) * 0.45;
+      const cr = Math.cos(rot), sr = Math.sin(rot);
+      const botR = [], midR = [], topR = [];
+      for (let i = 0; i < sides; i++) {
+        const ang = (i / sides) * Math.PI * 2;
+        const jit = 0.88 + rnd() * 0.22;
+        const lx = Math.cos(ang) * rx0 * jit;
+        const lz = Math.sin(ang) * rz0 * jit;
+        const wx = cx + lx * cr - lz * sr;
+        const wz = cz + lx * sr + lz * cr;
+        const u = 0.5 + (wx / Math.max(0.4, w)) * 0.9;
+        const v = 0.5 + (wz / Math.max(0.4, d)) * 0.9;
+        botR.push([wx, 0, wz, u, v]);
+        midR.push([cx + (wx - cx) * 0.96, sh * 0.68, cz + (wz - cz) * 0.96, u, v]);
+        topR.push([cx + (wx - cx) * 0.82, sh, cz + (wz - cz) * 0.82, u, v]);
+      }
+      const botC = [cx, 0, cz, 0.5, 0.5];
+      const topC = [cx, sh, cz, 0.5, 0.5];
+      for (let i = 0; i < sides; i++) {
+        const ni = (i + 1) % sides;
+        pushQuad(botR[i], midR[i], midR[ni], botR[ni]);
+        pushQuad(midR[i], topR[i], topR[ni], midR[ni]);
+        pushTri(topC, topR[ni], topR[i]);
+        pushTri(botC, botR[i], botR[ni]);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    g.computeVertexNormals();
+    return _ensureUnitNormals(g);
+  });
+}
+
 /**
  * 构建 AAA 商业级大教堂级 6 阶进化奇幻王城（全共享 PBR 砌石/原木/织物纹理 + 雕塑哥特拱门/凹槽柱/微凹尖顶/穹肋 + 迎风飘动雕塑燕尾织物战旗！）
  * @param {'player'|'enemy'} faction
@@ -1788,6 +2075,7 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
   const timberOak = makeEnvTimberTextures('oak');
   const timberWeath = makeEnvTimberTextures('weathered');
   const fabricBanner = makeEnvFabricTextures('banner');
+  const foliageLeaf = makeEnvFoliageTextures('broadleaf');
   const stoneBump = getStoneBumpTexture();
   const roofBump = getRoofBumpTexture();
   const roofHex = enemy ? '#a83440' : '#2555a4';
@@ -1869,6 +2157,16 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     : matL(0xffe182, { emissive: 0xffaa2c, emissiveIntensity: 0.66, roughness: 0.35, envMapIntensity: 0.44 });
   const torchCoreMat = matL(enemy ? 0xffb468 : 0xffeb98, {
     emissive: enemy ? 0xf06e1e : 0xf5be38, emissiveIntensity: 1.14, roughness: 0.24, envMapIntensity: 0.45,
+  });
+  const castleFoliageMat = matL(enemy ? 0x6c5e56 : 0x76aa60, {
+    map: foliageLeaf.map, bumpMap: foliageLeaf.bumpMap, bumpScale: 0.032,
+    roughness: 0.80, metalness: 0.02,
+    emissive: enemy ? 0x2a1c1a : 0x1e3818, emissiveIntensity: 0.36, envMapIntensity: 0.38,
+  });
+  const castleIvyMat = matL(enemy ? 0x5c4e4a : 0x5d984c, {
+    map: foliageLeaf.map, bumpMap: foliageLeaf.bumpMap, bumpScale: 0.030,
+    roughness: 0.82, metalness: 0.02,
+    emissive: enemy ? 0x281818 : 0x1a3414, emissiveIntensity: 0.36, envMapIntensity: 0.38,
   });
   const shaderMats = [];
   const flags = [];
@@ -1958,6 +2256,15 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
   // 吊桥前暖色卵石前庭裙阶、迎宾石梯与侧边石路缘
   addMesh(g, boxG(1.52, 0.056, 0.86), cobbleMat, 0, 0.028, 1.97, false);
   addMesh(g, boxG(1.24, 0.040, 0.30), cobbleMat, 0, 0.020, 2.48, false);
+  // Wave-4 前庭风化倒角石板步道裙坪 + 双雕石花钵常春藤庭院绿化（严格 minY === 0.0000）
+  addMesh(g, sculptedFlagstoneApronGeo(1.40, 0.56, 0.040, 7, enemy ? 19 : 11), plinthMat, 0, 0, 2.74, false);
+  for (const px of [-1.06, 1.06]) {
+    addMesh(g, carvedBasinGeo(0.16, 0.20), enemy ? darkIronMat : marbleMat, px, 0, 1.66, false);
+    addMesh(g, sculptedShrubClusterGeo(0.18, 0.17, px < 0 ? 13 : 17), castleFoliageMat, px, 0.15, 1.66, false);
+    addMesh(g, sculptedArchFernGeo(0.22, 0.14, 6, px < 0 ? 21 : 27), castleIvyMat, px, 0.14, 1.66, false);
+    const bud = addMesh(g, octG(0.030), enemy ? winMat : goldMat, px + (px < 0 ? 0.05 : -0.05), 0.31, 1.69, false);
+    if (enemy) bud.userData.lamp = true;
+  }
   addMesh(g, boxG(0.84, 0.068, 0.18), trimMat, 0, 0.034, 2.38, false);
   addMesh(g, boxG(0.76, 0.054, 0.18), trimMat, 0, 0.092, 2.26, false);
   for (const sx of [-0.79, 0.79]) {
@@ -1974,6 +2281,18 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
   const wallH = hasKeep ? 1.46 : (hasCitadel ? 1.28 : 1.12);
   const wallTopY = 0.31 + wallH;
   addMesh(g, boxG(2.74, wallH, 2.74), wallMat, 0, 0.31 + wallH / 2, 0);
+  // 外城幕墙垂挂立体常春藤（玩家青翠常春藤 / 敌方荆棘黑曜藤，贴壁零穿模）
+  for (const [ix, iy, iz, iry, isd] of [
+    [-1.12, wallTopY - 0.08, 1.38, 0, 31],
+    [ 1.12, wallTopY - 0.08, 1.38, 0, 37],
+    [-1.38, wallTopY - 0.06,  0.30, -Math.PI / 2, 41],
+    [ 1.38, wallTopY - 0.06,  0.30,  Math.PI / 2, 43],
+    [-1.38, wallTopY - 0.08, -0.34, -Math.PI / 2, 47],
+    [ 1.38, wallTopY - 0.08, -0.34,  Math.PI / 2, 53],
+  ]) {
+    const iv = addMesh(g, sculptedIvyVineGeo(0.28, 0.60, isd), castleIvyMat, ix, iy, iz, false);
+    iv.rotation.y = iry;
+  }
   addMesh(g, boxG(2.82, 0.06, 2.82), trimMat, 0, 0.31 + wallH * 0.48, 0);
   for (let i = -3; i <= 3; i++) {
     const p = i * 0.36;
@@ -2456,6 +2775,7 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     addMesh(dorm, curvedRoofGableGeo(0.34, 0.20, 0.30), roofMat, 0, 0.11, 0, false);
     addMesh(dorm, boxG(0.035, 0.035, 0.32), rodMat, 0, 0.33, 0, false);
     if (enemy) addMesh(dorm, coneG(0.026, 0.16, 4), darkIronMat, 0, 0.40, 0.12, false);
+    else addMesh(dorm, octG(0.034), goldMat, 0, 0.39, 0.13, false);
     g.add(dorm);
 
     const la = a + Math.PI / 4;
@@ -2735,6 +3055,7 @@ export function makeLandmarkMesh(kind) {
   const barkMat = matL(0xc8aa8a, { map: barkOak.map, bumpMap: barkOak.bumpMap, bumpScale: 0.042, roughness: 0.88, metalness: 0.02, emissive: 0x322416, emissiveIntensity: 0.36, envMapIntensity: 0.38 });
   const snowCapMat = matL(0xf0f6fc, { map: snowCrust.map, bumpMap: snowCrust.bumpMap, bumpScale: 0.024, roughness: 0.72, metalness: 0.04, emissive: 0x263240, emissiveIntensity: 0.28, envMapIntensity: 0.42 });
   const foliageMat = matL(0x88b472, { map: foliageLeaf.map, bumpMap: foliageLeaf.bumpMap, bumpScale: 0.032, roughness: 0.82, metalness: 0.02, emissive: 0x1e3418, emissiveIntensity: 0.34, envMapIntensity: 0.38 });
+  const ivyMat = matL(0x66a254, { map: foliageLeaf.map, bumpMap: foliageLeaf.bumpMap, bumpScale: 0.030, roughness: 0.82, metalness: 0.02, emissive: 0x1a3414, emissiveIntensity: 0.36, envMapIntensity: 0.38 });
   const tudorMat = matL(0xffffff, { map: tudorTex, bumpMap: timberWeath.bumpMap, bumpScale: 0.020, roughness: 0.82, metalness: 0.03, emissive: 0x28221a, emissiveIntensity: 0.28, envMapIntensity: 0.40 });
   const goldMat = matL(0xf7ca48, { roughness: 0.26, metalness: 0.64, emissive: 0x745200, emissiveIntensity: 0.32, envMapIntensity: 0.45, side: THREE.DoubleSide });
   const ironMat = matL(0x78869a, { roughness: 0.34, metalness: 0.54, emissive: 0x263246, emissiveIntensity: 0.38, envMapIntensity: 0.45, side: THREE.DoubleSide });
@@ -2814,6 +3135,21 @@ export function makeLandmarkMesh(kind) {
     }
     parent.add(fGrp);
     return fGrp;
+  };
+  // Wave-4 有机林地灌木蕨丛、贴壁常春藤与风化倒角石板踏步裙坪助手（100% 闭合共享几何、严格 minY === 0.0000）
+  const addFoliageCluster = (parent, x, z, sc = 1.0, seed = 1, withShrub = true) => {
+    if (withShrub) addMesh(parent, sculptedShrubClusterGeo(0.20 * sc, 0.19 * sc, seed), foliageMat, x, 0, z, false);
+    addMesh(parent, sculptedArchFernGeo(0.25 * sc, 0.18 * sc, 6, seed + 5), ivyMat, x + (withShrub ? 0.06 * sc : 0), 0, z + (withShrub ? 0.06 * sc : 0), false);
+  };
+  const addIvyDrape = (parent, x, y, z, rotY = 0, w = 0.26, h = 0.54, seed = 1) => {
+    const iv = addMesh(parent, sculptedIvyVineGeo(w, h, seed), ivyMat, x, y, z, false);
+    iv.rotation.y = rotY;
+    return iv;
+  };
+  const addApproachApron = (parent, x, z, mat, w = 0.84, d = 0.40, rotY = 0, stones = 5, seed = 1) => {
+    const ap = addMesh(parent, sculptedFlagstoneApronGeo(w, d, 0.040, stones, seed), mat, x, 0, z, false);
+    ap.rotation.y = rotY;
+    return ap;
   };
 
   switch (kind) {
@@ -6220,6 +6556,186 @@ export function makeLandmarkMesh(kind) {
     default: {
       addMesh(g, octG(0.4), goldMat, 0, 0.7, 0);
     }
+  }
+
+  // Wave-4 全 29 座大地图地标有机常春藤/蕨灌木绿化、风化倒角踏石裙坪与微建筑叙事雕饰（严格 minY === 0、零共面）
+  switch (kind) {
+    case 'dwelling_archer':
+      addApproachApron(g, 0, 1.18, ruinAshlarMat, 0.86, 0.40, 0, 5, 101);
+      addIvyDrape(g, -0.66, 1.02, 0.18, -Math.PI / 2, 0.26, 0.52, 102);
+      addIvyDrape(g,  0.66, 1.02, -0.10, Math.PI / 2, 0.26, 0.52, 103);
+      addIvyDrape(g,  0.22, 1.04, -0.58, Math.PI, 0.24, 0.48, 104);
+      addFoliageCluster(g, -0.94, 0.74, 0.96, 105, true);
+      addFoliageCluster(g,  0.90, 0.68, 0.92, 106, true);
+      break;
+    case 'witch_hut':
+      addApproachApron(g, 0.16, 1.38, ruinAshlarMat, 0.74, 0.38, 0, 5, 111);
+      addIvyDrape(g, -0.46, 0.44, 0.76, 0, 0.24, 0.38, 112);
+      addIvyDrape(g,  0.66, 1.48, -0.30, Math.PI / 2, 0.22, 0.56, 113);
+      addIvyDrape(g, -0.50, 1.22, -0.06, -Math.PI / 2, 0.24, 0.50, 114);
+      addFoliageCluster(g, -0.96, 0.34, 0.92, 115, true);
+      addFoliageCluster(g,  0.88, 0.54, 0.88, 116, false);
+      break;
+    case 'seers_hut':
+    case 'seer_hut':
+      addApproachApron(g, 0, 1.40, ruinAshlarMat, 0.82, 0.40, 0, 5, 121);
+      addIvyDrape(g, -0.68, 1.48, -0.24, -Math.PI / 2, 0.22, 0.54, 122);
+      addIvyDrape(g,  0.48, 1.06, -0.58, Math.PI * 0.82, 0.26, 0.50, 123);
+      addFoliageCluster(g, -0.98, 0.86, 0.92, 124, true);
+      addFoliageCluster(g,  0.96, 0.78, 0.90, 125, true);
+      break;
+    case 'shrine':
+    case 'sanctuary':
+      addApproachApron(g, 0, 1.28, marbleMat, 0.86, 0.40, 0, 5, 131);
+      addIvyDrape(g, -0.68, 1.54, -0.38, -Math.PI * 0.72, 0.24, 0.58, 132);
+      addIvyDrape(g,  0.68, 1.54, -0.38,  Math.PI * 0.72, 0.24, 0.58, 133);
+      addFoliageCluster(g, -0.98, 0.72, 0.90, 134, true);
+      addFoliageCluster(g,  0.98, 0.72, 0.90, 135, true);
+      break;
+    case 'grail_site':
+      addApproachApron(g, 0, 1.42, marbleMat, 0.94, 0.42, 0, 7, 141);
+      addIvyDrape(g, -0.74, 1.60, -0.44, -Math.PI * 0.75, 0.24, 0.56, 142);
+      addIvyDrape(g,  0.74, 1.60, -0.44,  Math.PI * 0.75, 0.24, 0.56, 143);
+      addFoliageCluster(g, -0.98, 0.96, 0.94, 144, true);
+      addFoliageCluster(g,  0.98, 0.96, 0.94, 145, true);
+      break;
+    case 'fountain':
+    case 'well':
+    case 'magic_well':
+      addApproachApron(g, 0, 1.28, ruinAshlarMat, 0.80, 0.38, 0, 5, 151);
+      addIvyDrape(g, -0.52, 1.64,  0.26, -Math.PI / 2, 0.20, 0.52, 152);
+      addIvyDrape(g,  0.52, 1.64, -0.26,  Math.PI / 2, 0.20, 0.52, 153);
+      addFoliageCluster(g, -0.96, 0.64, 0.88, 154, true);
+      addFoliageCluster(g,  0.96, 0.66, 0.88, 155, true);
+      break;
+    case 'library':
+      addApproachApron(g, 0, 1.30, marbleMat, 0.94, 0.42, 0, 7, 161);
+      for (const ux of [-1.04, 1.04]) {
+        addMesh(g, carvedBasinGeo(0.11, 0.14), marbleMat, ux, 0, 0.72, false);
+        addMesh(g, sculptedShrubClusterGeo(0.14, 0.13, ux < 0 ? 162 : 163), foliageMat, ux, 0.10, 0.72, false);
+      }
+      addIvyDrape(g, -0.70, 1.36, -0.60, -Math.PI / 2, 0.24, 0.56, 164);
+      addIvyDrape(g,  0.70, 1.36, -0.60,  Math.PI / 2, 0.24, 0.56, 165);
+      // 藏书大门锻铁门环与双开中缝铁带
+      addMesh(g, boxG(0.022, 0.54, 0.022), ironMat, 0, 0.665, 0.39, false);
+      for (const kx of [-0.07, 0.07]) addMesh(g, torG(0.026, 0.007, 5, 10), goldMat, kx, 0.64, 0.395, false);
+      break;
+    case 'tavern':
+      addApproachApron(g, -0.16, 1.08, ashlarMat, 0.86, 0.40, 0, 5, 171);
+      addIvyDrape(g, -1.03, 1.86, -0.34, -Math.PI / 2, 0.26, 0.62, 172);
+      addIvyDrape(g,  0.80, 1.56,  0.18,  Math.PI / 2, 0.24, 0.52, 173);
+      addFoliageCluster(g, -1.06, 0.34, 0.90, 174, true);
+      addFoliageCluster(g,  0.98, 0.50, 0.86, 175, false);
+      // 二层双暖窗横向锻铁窗棂（防共面偏移 z=0.586）
+      for (const wx of [-0.38, 0.38]) {
+        addMesh(g, boxG(0.28, 0.022, 0.020), darkWoodMat, wx, 1.28, 0.586, false);
+      }
+      break;
+    case 'stables':
+      addApproachApron(g, -0.07, 1.12, weatheredWoodMat, 0.82, 0.40, 0, 5, 181);
+      addIvyDrape(g, -0.74, 0.96, -0.44, -Math.PI / 2, 0.24, 0.50, 182);
+      addIvyDrape(g,  0.74, 0.96, -0.44,  Math.PI / 2, 0.24, 0.50, 183);
+      addFoliageCluster(g, -1.04, 0.78, 0.90, 184, true);
+      addFoliageCluster(g,  1.04, 0.76, 0.86, 185, false);
+      break;
+    case 'windmill':
+      addApproachApron(g, 0, 1.20, ashlarMat, 0.78, 0.38, 0, 5, 191);
+      addFoliageCluster(g, -0.96, 0.34, 0.88, 192, true);
+      addFoliageCluster(g,  0.96, -0.52, 0.86, 193, false);
+      break;
+    case 'magic_academy':
+    case 'university':
+      addApproachApron(g, 0, 1.50, marbleMat, 0.88, 0.38, 0, 5, 201);
+      addFoliageCluster(g, -1.14, 0.32, 0.88, 202, true);
+      addFoliageCluster(g,  1.14, 0.32, 0.88, 203, true);
+      break;
+    case 'dwelling_pikeman':
+      addApproachApron(g, 0, 1.06, ashlarMat, 0.82, 0.38, 0, 5, 211);
+      addIvyDrape(g, -0.63, 0.82, -0.22, -Math.PI / 2, 0.22, 0.46, 212);
+      addFoliageCluster(g, -0.90, 0.66, 0.82, 213, false);
+      addFoliageCluster(g,  0.90, 0.66, 0.82, 214, false);
+      break;
+    case 'dwelling_swordsman':
+      addApproachApron(g, 0, 1.14, ashlarMat, 0.88, 0.40, 0, 5, 221);
+      addFoliageCluster(g, -1.04, 0.72, 0.84, 222, false);
+      addFoliageCluster(g,  1.04, 0.72, 0.84, 223, false);
+      break;
+    case 'dwelling_griffin':
+      addApproachApron(g, 0, 1.24, cliffMat, 0.84, 0.38, 0, 5, 231);
+      addFoliageCluster(g, -0.90, 0.64, 0.80, 232, false);
+      addFoliageCluster(g,  0.90, 0.56, 0.80, 233, false);
+      break;
+    case 'dwelling_champion':
+      addApproachApron(g, 0, 1.28, marbleMat, 0.92, 0.40, 0, 7, 241);
+      addFoliageCluster(g, -1.12, 0.76, 0.86, 242, true);
+      addFoliageCluster(g,  1.12, 0.76, 0.86, 243, true);
+      break;
+    case 'mine_gold':
+      addApproachApron(g, 0, 1.30, cliffMat, 0.86, 0.40, 0, 5, 251);
+      addFoliageCluster(g, -1.08, 0.72, 0.82, 252, false);
+      break;
+    case 'mine_ore':
+      addApproachApron(g, 0, 1.30, basaltCliffMat, 0.86, 0.40, 0, 5, 261);
+      break;
+    case 'mine_sawmill':
+      addApproachApron(g, 0, 1.28, weatheredWoodMat, 0.90, 0.40, 0, 5, 271);
+      addFoliageCluster(g, -1.08, 0.68, 0.86, 272, true);
+      addFoliageCluster(g,  1.08, 0.68, 0.84, 273, false);
+      break;
+    case 'arena':
+      addApproachApron(g, 0, 1.46, ashlarMat, 0.98, 0.42, 0, 7, 281);
+      addFoliageCluster(g, -1.18, 0.86, 0.84, 282, true);
+      addFoliageCluster(g,  1.18, 0.86, 0.84, 283, true);
+      break;
+    case 'watchtower':
+    case 'tower':
+      addApproachApron(g, -0.26, 1.04, ashlarMat, 0.76, 0.36, -0.35, 5, 291);
+      addIvyDrape(g, 0.56, 1.42, -0.18, Math.PI / 2, 0.24, 0.56, 292);
+      addFoliageCluster(g, -0.88, 0.56, 0.84, 293, false);
+      break;
+    case 'lighthouse':
+      addApproachApron(g, 0.14, 1.34, cliffMat, 0.90, 0.40, 0, 5, 301);
+      addFoliageCluster(g, -1.14, 0.72, 0.82, 302, false);
+      break;
+    case 'mercenary_camp':
+      addApproachApron(g, 0.14, 1.30, ashlarMat, 0.82, 0.38, 0, 5, 311);
+      addFoliageCluster(g, -1.04, 0.74, 0.84, 312, false);
+      addFoliageCluster(g,  1.04, 0.42, 0.82, 313, false);
+      break;
+    case 'rally_flag':
+      addApproachApron(g, 0, 1.36, marbleMat, 0.88, 0.38, 0, 5, 321);
+      addFoliageCluster(g, -1.00, 0.92, 0.82, 322, true);
+      addFoliageCluster(g,  1.00, 0.92, 0.82, 323, true);
+      break;
+    case 'campfire':
+      addApproachApron(g, 0, 0.84, cliffMat, 0.72, 0.34, 0, 5, 331);
+      addFoliageCluster(g, -0.86, 0.54, 0.84, 332, false);
+      addFoliageCluster(g,  0.86, -0.44, 0.84, 333, true);
+      break;
+    case 'treasure_vault':
+    case 'vault':
+      addApproachApron(g, 0, 1.34, ashlarMat, 0.94, 0.40, 0, 7, 341);
+      addFoliageCluster(g, -1.16, 0.36, 0.82, 342, false);
+      addFoliageCluster(g,  1.16, 0.36, 0.82, 343, false);
+      break;
+    case 'dragon_utopia':
+      addApproachApron(g, 0, 1.40, basaltCliffMat, 0.96, 0.42, 0, 7, 351);
+      break;
+    case 'obelisk':
+      addApproachApron(g, 0, 1.24, sandstoneMat, 0.86, 0.38, 0, 5, 361);
+      addFoliageCluster(g, -0.98, 0.92, 0.80, 362, false);
+      addFoliageCluster(g,  0.98, 0.92, 0.80, 363, false);
+      break;
+    case 'portal':
+    case 'portal_a':
+    case 'portal_b':
+      addApproachApron(g, 0, 1.18, ashlarMat, 0.92, 0.40, 0, 5, 371);
+      addFoliageCluster(g, -1.12, 0.56, 0.82, 372, false);
+      addFoliageCluster(g,  1.12, 0.56, 0.82, 373, false);
+      break;
+    case 'mana_vortex':
+      addApproachApron(g, 0, 1.44, obsAshlarMat, 0.92, 0.40, 0, 7, 381);
+      break;
   }
 
   g.userData.landmarkKind = kind;
