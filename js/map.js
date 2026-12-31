@@ -2962,21 +2962,80 @@ function makeVolcanicCraterGeo() {
     crag.translate(Math.cos(ang) * r, 0.10, Math.sin(ang) * r * 0.92);
     parts.push(crag);
   }
+  // Wave 5 (#714/#715)：熔岩池边缘 5 块半浮冷却玄武岩黑壳碎块，打破平涂感呈现龙巢级焦黑岩壳与熔岩明暗张力
+  for (const [ox, oz, rad, sx, sy, sz, ry] of [
+    [ 0.24,  0.17, 0.13, 1.28, 0.34, 0.92, 0.5],
+    [-0.27,  0.11, 0.12, 1.18, 0.32, 1.05, 1.9],
+    [ 0.08, -0.27, 0.14, 1.32, 0.36, 0.88, 3.2],
+    [-0.18, -0.20, 0.11, 1.15, 0.30, 0.96, 4.6],
+    [ 0.31, -0.09, 0.10, 1.20, 0.28, 0.86, 5.5],
+  ]) {
+    const crust = makeTalusBoulderGeo(rad);
+    crust.scale(sx, sy, sz);
+    crust.rotateY(ry);
+    crust.translate(ox, 0.165, oz * 0.92);
+    parts.push(crust);
+  }
   return mergeStaticGeos(parts);
 }
 
 function makeVolcanicCraterLavaGeo() {
-  // 火山熔岩坑内部微隆炙热熔岩池（带有机波纹起伏，联动 _volcanicEmberMats 呼吸脉冲）
-  const lava = new THREE.CylinderGeometry(0.46, 0.42, 0.08, 12, 2);
+  // 火山熔岩坑内部微隆炙热熔岩池（带中心径向 UV 供深红暗壳/琥珀熔芯着色器采样，彻底告别扁平粉橙）
+  const lava = new THREE.CylinderGeometry(0.47, 0.43, 0.08, 16, 2);
   const pos = lava.attributes.position;
+  const uvs = new Float32Array(pos.count * 2);
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
     const r = Math.hypot(x, z);
-    if (y > 0) y += (1 - clamp(r / 0.46, 0, 1)) * 0.055 + 0.014 * Math.sin(x * 11 + z * 9);
-    pos.setXYZ(i, x, y + 0.125, z * 0.92);
+    if (y > 0) y += (1 - clamp(r / 0.47, 0, 1)) * 0.055 + 0.012 * Math.sin(x * 11 + z * 9);
+    const zScaled = z * 0.92;
+    pos.setXYZ(i, x, y + 0.125, zScaled);
+    uvs[i * 2] = 0.5 + x / 0.94;
+    uvs[i * 2 + 1] = 0.5 + zScaled / 0.88;
   }
+  lava.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   lava.computeVertexNormals();
   return lava;
+}
+
+// ---------- Wave 5：大地图天际线风格化 3D 立体晴空积云团几何（烘焙日照顶冠与淡青云腹顶点色，零阴影穿帮，单批次实例化） ----------
+function makeOverworldSkyCloudGeo() {
+  const puffs = [
+    { r: 2.35, ox:  0.0, oy: 0.72, oz:  0.0, sx: 1.55, sy: 0.88, sz: 1.12 },
+    { r: 1.95, ox: -2.4, oy: 0.35, oz:  0.3, sx: 1.42, sy: 0.76, sz: 1.05 },
+    { r: 2.05, ox:  2.5, oy: 0.42, oz: -0.2, sx: 1.48, sy: 0.80, sz: 1.08 },
+    { r: 1.55, ox: -4.4, oy: 0.02, oz: -0.3, sx: 1.35, sy: 0.62, sz: 0.96 },
+    { r: 1.60, ox:  4.5, oy: 0.05, oz:  0.4, sx: 1.38, sy: 0.64, sz: 0.98 },
+    { r: 1.65, ox:  0.7, oy: 0.24, oz:  1.4, sx: 1.32, sy: 0.68, sz: 0.92 },
+    { r: 1.55, ox: -0.9, oy: 0.22, oz: -1.3, sx: 1.30, sy: 0.66, sz: 0.90 },
+  ];
+  const parts = [];
+  for (const p of puffs) {
+    const g = new THREE.IcosahedronGeometry(p.r, 1);
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i) * p.sx, y = pos.getY(i) * p.sy, z = pos.getZ(i) * p.sz;
+      // 柔和削平云底，呈现手绘绘本积云舒展平坦底缘与蓬松日照顶冠
+      if (y < 0) y *= 0.42;
+      pos.setXYZ(i, x + p.ox, y + p.oy, z + p.oz);
+    }
+    g.computeVertexNormals();
+    parts.push(g);
+  }
+  const merged = mergeStaticGeos(parts);
+  const pos = merged.attributes.position;
+  const cols = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    const ny = clamp((y + 0.95) / 3.75, 0, 1);
+    // 顶部暖象牙白 -> 底部淡天青冷影，保证 MeshBasicMaterial 亦具立体雕塑体量
+    const k = Math.pow(ny, 0.72);
+    cols[i * 3]     = 0.74 + 0.26 * k;
+    cols[i * 3 + 1] = 0.81 + 0.18 * k;
+    cols[i * 3 + 2] = 0.92 + 0.06 * k;
+  }
+  merged.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  return merged;
 }
 
 // ---------- Wave 4 生态奇观条石镶边广场、石拱桥头灯墩与岔口苔石草花微工艺雕塑几何 ----------
@@ -3887,6 +3946,48 @@ export class WorldMap {
     this.moonSprite = makeMoonSprite();
     this.moonSprite.scale.setScalar(34);
     s.add(this.moonSprite);
+
+    // Wave 5：18 团环绕外海天际线的风格化 3D 立体积云带（严格处于岛屿外环 rad=84..118、y=11.5..18.5，悬于海蚀柱与远山之上绝不遮挡任何棋盘格，常规机位天际线清晰可见，昼/暮/夜实时调色，零每帧分配）
+    const cloudRng = makeMulberry32(hashSeedStr(`${String(this.mapSeed || 'ISLE-1').trim()}::${this.scenario || 'classic'}::wave5_skyclouds`));
+    const crr = (a, b) => a + (b - a) * cloudRng();
+    const nC = 18;
+    const skyCloudGeo = makeOverworldSkyCloudGeo();
+    const skyCloudMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      fog: false,
+    });
+    const skyCloudMesh = new THREE.InstancedMesh(skyCloudGeo, skyCloudMat, nC);
+    skyCloudMesh.frustumCulled = false;
+    skyCloudMesh.castShadow = false;
+    skyCloudMesh.receiveShadow = false;
+    skyCloudMesh.renderOrder = -1;
+    const scDummy = new THREE.Object3D();
+    const items = [];
+    for (let i = 0; i < nC; i++) {
+      const ang = (i / nC) * TWO_PI + crr(-0.11, 0.11);
+      const rad = crr(84, 118);
+      const y = crr(11.5, 18.5);
+      const sx = crr(1.65, 2.45);
+      const sy = crr(1.05, 1.50);
+      const sz = crr(1.20, 1.70);
+      const speed = crr(0.0045, 0.0095) * (i % 3 === 0 ? 0.85 : 1.0);
+      const bobPh = crr(0, TWO_PI);
+      const x = Math.cos(ang) * rad;
+      const z = Math.sin(ang) * rad;
+      scDummy.position.set(x, y, z);
+      scDummy.rotation.set(0, -ang + Math.PI * 0.5, 0);
+      scDummy.scale.set(sx, sy, sz);
+      scDummy.updateMatrix();
+      skyCloudMesh.setMatrixAt(i, scDummy.matrix);
+      items.push({ ang, rad, y, sx, sy, sz, speed, bobPh });
+    }
+    skyCloudMesh.instanceMatrix.needsUpdate = true;
+    s.add(skyCloudMesh);
+    this._skyCloudsMeta = { mesh: skyCloudMesh, mat: skyCloudMat, items, dummy: scDummy };
   }
 
   // 便捷设定昼夜时刻（支持 0..1 归一化相位或 'dawn' / 'noon' / 'dusk' / 'night'，立即生效）
@@ -4105,6 +4206,23 @@ export class WorldMap {
     for (const c of this.clouds) {
       c.material.opacity = cloudOp;
       c.material.color.copy(cloudCol);
+    }
+    // Wave 5：同步天际线 3D 立体积云带的昼/暮/夜天光与生态调色（正午象牙暖白 -> 黄昏晚霞金红 -> 静夜冷月银靛，零过暗与零每帧分配）
+    if (this._skyCloudsMeta?.mat) {
+      const scMat = this._skyCloudsMeta.mat;
+      const duskAmtC = clamp(t > 0.68 && t < 0.90 ? Math.sin(((t - 0.68) / 0.22) * Math.PI) : (t > 0.16 && t < 0.30 ? Math.sin(((t - 0.16) / 0.14) * Math.PI) * 0.65 : 0), 0, 1);
+      const nightAmtC = clamp(starK, 0, 1);
+      scMat.color.copy(cloudCol);
+      if (isAshenBiome) {
+        // 焦土火山云带微泛暖灰与暮色红霞，呼应熔岩地貌
+        cA.setHex(duskAmtC > 0.2 ? 0xffa478 : (nightAmtC > 0.5 ? 0x625c7a : 0xe4d4c6));
+        scMat.color.lerp(cA, 0.36);
+      } else if (nightAmtC > 0.35) {
+        // 静夜银靛月照云层保持柔和通透绝不死黑
+        cA.setHex(0x6c84b0);
+        scMat.color.lerp(cA, nightAmtC * 0.45);
+      }
+      scMat.opacity = clamp(0.86 - nightAmtC * 0.38 + duskAmtC * 0.08, 0.42, 0.92);
     }
     if (!this._cloudShadowColor) this._cloudShadowColor = new THREE.Color(0x1a345a);
     cA.set(a.shadowC ?? 0x1a345a); cB.set(b.shadowC ?? 0x1a345a);
@@ -5159,11 +5277,14 @@ export class WorldMap {
     this._flowerMats = this._flowerMats || [];
     this._flowerMats.push(flowerMat);
     const fColor = new THREE.Color();
+    const isSkirmish = this.scenario === 'skirmish';
     const palette = isAshen
       ? [0xd68c5c, 0xc8a46e, 0xb8765e, 0xd8a87c, 0xc29874]
       : isHighland
         ? [0xd4dae4, 0xd8cc8c, 0xb6a8d4, 0xc6d4e0, 0xd8d6c8]
-        : [0xd8c8ce, 0xd8be74, 0xb394cf, 0xd4968c, 0xd6d0bc];
+        : isSkirmish
+          ? [0xe2be66, 0xd8966e, 0xdcc886, 0xc890b4, 0xded4b4]
+          : [0xd8c8ce, 0xd8be74, 0xb394cf, 0xd4968c, 0xd6d0bc];
     flowerSpots.forEach(([x, y], idx) => {
       const w = this.tileWorld(x, y);
       dummy.position.set(w.x + rand(-0.8, 0.8), w.y + 0.12, w.z + rand(-0.8, 0.8));
@@ -8988,8 +9109,9 @@ export class WorldMap {
       paverMesh.receiveShadow = true;
       const pc = new THREE.Color();
       const pvTileOf = new Int32Array(nPv * 2);
-      const emeraldCobble = [0xd4c3a4, 0xc4b79c, 0xa2ac8c, 0xe0d0ae, 0xb5ac96];
-      const ashenCobble   = [0x928276, 0x7b6f66, 0x9c8676, 0x6f6460];
+      const emeraldCobble  = [0xd4c3a4, 0xc4b79c, 0xa2ac8c, 0xe0d0ae, 0xb5ac96];
+      const highlandCobble = [0xc2ccd6, 0xb2beca, 0xd0d8e2, 0xa8b6c4, 0xbac4d0];
+      const ashenCobble    = [0x928276, 0x7b6f66, 0x9c8676, 0x6f6460];
       paverItems.forEach(([x, y, pi, tot], idx) => {
         const w = this.tileWorld(x, y);
         const ang = (pi / tot) * Math.PI * 2 + rand(-0.45, 0.45);
@@ -9004,7 +9126,7 @@ export class WorldMap {
         dummy.updateMatrix();
         paverMesh.setMatrixAt(idx, dummy.matrix);
         const dBoss = Math.hypot(x - bx, y - by);
-        const pal = (isAshen || (this.bossPos && dBoss <= 5.2)) ? ashenCobble : emeraldCobble;
+        const pal = (isAshen || (this.bossPos && dBoss <= 5.2)) ? ashenCobble : (isHighland ? highlandCobble : emeraldCobble);
         paverMesh.setColorAt(idx, pc.setHex(pal[idx % pal.length]).offsetHSL(0, 0, rand(-0.03, 0.03)));
         pvTileOf[idx * 2] = x; pvTileOf[idx * 2 + 1] = y;
       });
@@ -13095,12 +13217,66 @@ export class WorldMap {
         color: 0xffffff, map: craterTex.map, bumpMap: craterTex.bumpMap, bumpScale: 0.056,
         roughness: 0.84, metalness: 0.12, envMapIntensity: 0.34,
       });
-      const craterLavaMat = new THREE.MeshStandardMaterial({
-        color: 0xff822e, emissive: 0xff3c0a, emissiveIntensity: 1.22,
-        roughness: 0.34, metalness: 0.04, envMapIntensity: 0.32,
+      // Wave 5 (#714/#715)：程序化火山熔岩池着色器（外缘焦黑冷却玄武岩壳 -> 深绯红翻涌岩浆 -> 中心金橙熔芯裂纹，零额外贴图且严格支持 _veg 迷雾隐匿）
+      const craterLavaMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 },
+          uEmberGlow: { value: 1.0 },
+        },
+        vertexShader: /* glsl */`
+          varying vec2 vUv;
+          varying float vAlive;
+          varying float vPhase;
+          void main() {
+            vUv = uv;
+            #ifdef USE_INSTANCING
+              float sc = length(instanceMatrix[0].xyz);
+              vAlive = step(0.001, sc);
+              vec3 wc = instanceMatrix[3].xyz;
+              vPhase = fract(sin(dot(wc.xz, vec2(17.3, 63.7))) * 43758.5453) * 6.28318;
+              gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+            #else
+              vAlive = 1.0;
+              vPhase = 0.0;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            #endif
+          }
+        `,
+        fragmentShader: /* glsl */`
+          uniform float uTime;
+          uniform float uEmberGlow;
+          varying vec2 vUv;
+          varying float vAlive;
+          varying float vPhase;
+          void main() {
+            if (vAlive < 0.5) discard;
+            vec2 p = (vUv - 0.5) * 2.0;
+            float r = length(p);
+            float ang = atan(p.y, p.x);
+            // 多频对流熔岩纹与半浮暗色玄武岩冷却壳斑块
+            float w1 = sin(p.x * 7.5 + sin(p.y * 6.0 + uTime * 0.65 + vPhase) * 1.4);
+            float w2 = cos(p.y * 8.2 - cos(p.x * 5.8 - uTime * 0.52 + vPhase * 1.3) * 1.3);
+            float swirl = sin(ang * 3.0 + r * 7.5 - uTime * 0.72 + vPhase) * 0.5 + 0.5;
+            float crack = smoothstep(0.32, 0.88, 0.5 + 0.30 * w1 + 0.25 * w2);
+            // 外缘急剧冷却变暗（衔接深黑玄武岩坑壁），中环深猩红翻涌，中心裂隙熔金耀亮
+            float crustMask = smoothstep(0.56, 0.94, r + (1.0 - crack) * 0.22);
+            float coreMask = (1.0 - smoothstep(0.08, 0.58, r)) * (0.62 + 0.38 * crack);
+            float veinMask = smoothstep(0.58, 0.92, crack * 0.65 + swirl * 0.45) * (1.0 - smoothstep(0.68, 0.98, r));
+            float heat = clamp(coreMask * 1.05 + veinMask * 0.62 - crustMask * 0.78, 0.0, 1.0);
+            float pulse = (0.90 + 0.10 * sin(uTime * 2.8 + vPhase)) * uEmberGlow;
+            vec3 basaltCrust = vec3(0.15, 0.09, 0.11);
+            vec3 deepCrimson = vec3(0.68, 0.11, 0.04);
+            vec3 moltenOrange = vec3(0.95, 0.34, 0.06);
+            vec3 goldCore = vec3(1.00, 0.76, 0.24);
+            vec3 col = mix(basaltCrust, deepCrimson, smoothstep(0.06, 0.34, heat));
+            col = mix(col, moltenOrange, smoothstep(0.30, 0.66, heat));
+            col = mix(col, goldCore, smoothstep(0.64, 0.96, heat));
+            col *= mix(0.92, 1.16, clamp((pulse - 0.85) * 1.2, 0.0, 1.0));
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `,
       });
-      this._volcanicEmberMats = this._volcanicEmberMats || [];
-      this._volcanicEmberMats.push(craterLavaMat);
+      this._craterLavaMat = craterLavaMat;
       const craterRock = new THREE.InstancedMesh(makeVolcanicCraterGeo(), craterRockMat, nC);
       const craterLava = new THREE.InstancedMesh(makeVolcanicCraterLavaGeo(), craterLavaMat, nC);
       craterRock.castShadow = true;
@@ -13206,7 +13382,7 @@ export class WorldMap {
     }
     if (shrubSpots.length) {
       const nSh = shrubSpots.length;
-      const shrubTex = makeEnvFoliageTextures(isAshen ? 'autumn' : isHighland ? 'frost' : 'broadleaf');
+      const shrubTex = makeEnvFoliageTextures((isAshen || isSkirmish) ? 'autumn' : isHighland ? 'frost' : 'broadleaf');
       const shrubMat = this._applyFoliageWindSway(new THREE.MeshStandardMaterial({
         color: 0xffffff, map: shrubTex.map, bumpMap: shrubTex.bumpMap, bumpScale: 0.036,
         roughness: 0.87, metalness: 0.01, envMapIntensity: 0.28,
@@ -13264,7 +13440,7 @@ export class WorldMap {
       const fnPalette = isAshen
         ? [0x7e7280, 0x706674, 0x8a7c88]
         : isHighland
-          ? [0x72aa84, 0x86b896, 0x649a78]
+          ? [0x74b0a0, 0x8cc2b4, 0x6ca294]
           : [0x58a446, 0x6eb650, 0x4e9642, 0x7cbe58];
       fernSpots.forEach((f, idx) => {
         const sc = isAshen ? rr(0.86, 1.28) : rr(1.08, 1.54);
@@ -17546,7 +17722,9 @@ export class WorldMap {
     this._windSwayMeshes = null;
     this._flowerMats = null;
     this._lavaEmberMat = null;
+    this._craterLavaMat = null;
     this._volcanicEmberMats = null;
+    this._skyCloudsMeta = null;
     this._surfFoamMat = null;
     this._surfFoamMesh = null;
     this._roadLampMat = null;
@@ -19759,7 +19937,7 @@ export class WorldMap {
         this._queuedGoalMesh.visible = false;
       }
     }
-    if (this._lavaEmberMat || (this._volcanicEmberMats && this._volcanicEmberMats.length)) {
+    if (this._lavaEmberMat || this._craterLavaMat || (this._volcanicEmberMats && this._volcanicEmberMats.length)) {
       const ph = ((this.dayTime || 0) / DAY_LEN) % 1;
       const nightGlow = (ph < 0.22 || ph > 0.80) ? 1 : (ph < 0.30 ? (0.30 - ph) / 0.08 : (ph > 0.72 ? (ph - 0.72) / 0.08 : 0));
       const emInt = 1.18 + nightGlow * 0.68 + Math.sin(this.time * 3.4) * 0.36;
@@ -19768,6 +19946,10 @@ export class WorldMap {
         for (let ei = 0; ei < this._volcanicEmberMats.length; ei++) {
           this._volcanicEmberMats[ei].emissiveIntensity = emInt + Math.sin(this.time * 4.1 + ei * 1.9) * 0.22;
         }
+      }
+      if (this._craterLavaMat?.uniforms) {
+        this._craterLavaMat.uniforms.uTime.value = shaderTime;
+        this._craterLavaMat.uniforms.uEmberGlow.value = 0.92 + nightGlow * 0.28;
       }
     }
     if (this._surfFoamMat) {
@@ -20311,6 +20493,22 @@ export class WorldMap {
       } else {
         c.visible = true;
       }
+    }
+    if (this._skyCloudsMeta?.mesh && this._skyCloudsMeta.items) {
+      const { mesh: scMesh, items: scItems, dummy: scDummy } = this._skyCloudsMeta;
+      for (let i = 0; i < scItems.length; i++) {
+        const it = scItems[i];
+        it.ang = wrapRad(it.ang + it.speed * dt);
+        const cx = Math.cos(it.ang) * it.rad;
+        const cz = Math.sin(it.ang) * it.rad;
+        const cy = it.y + Math.sin(this.time * 0.28 + it.bobPh) * 0.45;
+        scDummy.position.set(cx, cy, cz);
+        scDummy.rotation.set(0, -it.ang + Math.PI * 0.5, 0);
+        scDummy.scale.set(it.sx, it.sy, it.sz);
+        scDummy.updateMatrix();
+        scMesh.setMatrixAt(i, scDummy.matrix);
+      }
+      scMesh.instanceMatrix.needsUpdate = true;
     }
     if (this._cloudShadows) this._updateCloudShadows(dt);
     // 蝴蝶与高空盘旋雄鹰（严格受战争迷雾遮蔽：飞越未探索迷雾上空自动隐匿）
