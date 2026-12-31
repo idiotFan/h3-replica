@@ -805,6 +805,22 @@ export class Minimap {
     this._activePing = null;
     this._lastPingActive = false;
     this._disposed = false;
+    this._dirty = true;
+    this._drawCount = 0;
+    this._fogHash = -1;
+    this._fogPath = null;
+    this._exploredClipPath = null;
+    this._snapHeroX = -999;
+    this._snapHeroY = -999;
+    this._snapHeroYaw = NaN;
+    this._snapViewX = NaN;
+    this._snapViewY = NaN;
+    this._snapViewDist = NaN;
+    this._snapObjSize = -1;
+    this._snapBmSize = -1;
+    this._snapTrailLen = -1;
+    this._snapPlayerLen = -1;
+    this._snapEnemyLen = -1;
     this._langActive = getLang();
     this._compactLangSynced = true;
     this._compactHotToggleReady = true;
@@ -1055,6 +1071,88 @@ export class Minimap {
     this._cachedTrailPts = null;
     this._activePing = null;
     this._coastEdges = null;
+    this._fogPath = null;
+    this._exploredClipPath = null;
+  }
+
+  /** 标记小地图需要立即重绘（供外部状态变更或从全屏主城切回地图时调用） */
+  markDirty() {
+    this._dirty = true;
+    this.t = 1;
+  }
+
+  /** 返回小地图 2D 画布累计重绘次数（供性能遥测与回归测试验证节流生效） */
+  getDrawCount() {
+    return this._drawCount || 0;
+  }
+
+  _computeFogHash(exp, ty) {
+    if (!exp) return 0;
+    let h = 2166136261 >>> 0;
+    for (let x = 0; x < MAP.W; x++) {
+      const col = exp[x];
+      const tcol = ty?.[x];
+      let lo = 0, hi = 0;
+      for (let y = 0; y < MAP.H; y++) {
+        const bit = (col && col[y]) ? 1 : 0;
+        const wat = (tcol && tcol[y] === 'water') ? 1 : 0;
+        if (y < 30) lo |= (bit << y);
+        else hi |= (bit << (y - 30));
+        if (wat) hi ^= (1 << (y & 31));
+      }
+      h = Math.imul(h ^ lo, 16777619) >>> 0;
+      h = Math.imul(h ^ hi, 16777619) >>> 0;
+    }
+    return h;
+  }
+
+  _syncFogPathCache(exp, ty, s, fogHash) {
+    if (!exp) {
+      this._fogHash = 0;
+      this._fogPath = null;
+      this._exploredClipPath = null;
+      return;
+    }
+    if (this._fogHash === fogHash && this._fogPath && this._exploredClipPath) return;
+    this._fogHash = fogHash;
+    if (typeof Path2D === 'undefined') {
+      this._fogPath = null;
+      this._exploredClipPath = null;
+      return;
+    }
+    const fogPath = new Path2D();
+    const expPath = new Path2D();
+    const tileCeil = Math.ceil(s);
+    for (let y = 0; y < MAP.H; y++) {
+      const py = Math.floor(y * s);
+      let fogStart = -1;
+      let expStart = -1;
+      for (let x = 0; x <= MAP.W; x++) {
+        const inBounds = x < MAP.W;
+        const isWater = inBounds && !!(ty?.[x] && ty[x][y] === 'water');
+        const isExpl = inBounds && !!(exp[x] && exp[x][y]);
+        const isFog = inBounds && !isExpl && !isWater;
+        const isClip = inBounds && (isExpl || isWater);
+
+        if (isFog && fogStart < 0) fogStart = x;
+        else if (!isFog && fogStart >= 0) {
+          const x0 = Math.floor(fogStart * s);
+          const x1 = Math.floor((x - 1) * s) + tileCeil;
+          fogPath.rect(x0, py, x1 - x0, tileCeil);
+          fogStart = -1;
+        }
+
+        if (isClip && expStart < 0) expStart = x;
+        else if (!isClip && expStart >= 0) {
+          const x0 = Math.floor(expStart * s);
+          const x1 = Math.floor((x - 1) * s) + tileCeil;
+          expPath.rect(x0, py, x1 - x0, tileCeil);
+          expStart = -1;
+        }
+      }
+    }
+    this._fogPath = fogPath;
+    this._exploredClipPath = expPath;
   }
 
   destroy() {
@@ -1403,39 +1501,119 @@ export class Minimap {
     const terrainSig = `${this.world.scenario || ''}|${this.world.mapSeed ?? ''}|${this.world._disposeCount || 0}`;
     if (this._lastTerrainSig !== terrainSig) {
       this.renderTerrain();
+      this._fogHash = -1;
+      this._dirty = true;
       this.t = 1;
     }
     const cbModeLive = isMinimapColorblind();
     const langLive = getLang();
     const revLive = this.world._worldStateRev || 0;
-    const hotSwitch = (this._cbModeActive !== cbModeLive) || (this._langActive !== langLive) || (this._lastWorldRev !== revLive);
+    const exp = this.world.explored;
+    const ty = this.world.type;
+    const fogHash = this._computeFogHash(exp, ty);
+    const fogChanged = fogHash !== this._fogHash;
+    const hotSwitch = this._dirty || fogChanged || (this._cbModeActive !== cbModeLive) || (this._langActive !== langLive) || (this._lastWorldRev !== revLive);
     this.t += dt;
-    if (this.t < 0.10 && !hotSwitch) return; // 10Hz 丝滑刷新；cb-mode / ZH<->EN / 探索占领状态变化时 1 帧零延迟即时重绘
+
+    // 脏标记驱动节流：状态变更（英雄移动/镜头平移/寻路/悬停/声呐）最高 ~8Hz；完全静止空闲降至 ~2Hz 仅保留轻柔脉冲，热切换 1 帧零延迟！
+    if (dt > 0 && !hotSwitch) {
+      const hChk = this.world.hero;
+      const hxChk = hChk ? hChk.x : -999;
+      const hyChk = hChk ? hChk.y : -999;
+      const hm = this.world.heroMesh;
+      let hyawChk = 0;
+      if (hm?.quaternion) {
+        const q = hm.quaternion;
+        hyawChk = Math.round(Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)) * 12);
+      } else if (hm?.rotation && Number.isFinite(hm.rotation.y)) {
+        hyawChk = Math.round(hm.rotation.y * 12);
+      }
+      const vtChk = this.getViewTile ? this.getViewTile() : null;
+      const vxChk = vtChk && Number.isFinite(vtChk.x) ? vtChk.x : NaN;
+      const vyChk = vtChk && Number.isFinite(vtChk.y) ? vtChk.y : NaN;
+      const vdChk = (vtChk && Number.isFinite(vtChk.dist)) ? vtChk.dist : (Number.isFinite(this.world._lastCamDist) ? this.world._lastCamDist : 22);
+      const viewChanged = Number.isFinite(vxChk) && (
+        !Number.isFinite(this._snapViewX) ||
+        Math.abs(vxChk - this._snapViewX) >= 0.06 ||
+        Math.abs(vyChk - this._snapViewY) >= 0.06 ||
+        Math.abs(vdChk - this._snapViewDist) >= 0.25
+      );
+      const objSize = this.world.objects ? this.world.objects.size : 0;
+      const bmSize = this.world.bookmarks ? this.world.bookmarks.size : 0;
+      const trailLen = (this.world._activeWalkSteps?.length || 0) + (this.world._previewPathSteps?.length || 0);
+      const pLen = this.world.playerHeroes ? this.world.playerHeroes.length : 0;
+      const eLen = this.world.enemyHeroes ? this.world.enemyHeroes.length : 0;
+      const stateDirty =
+        hxChk !== this._snapHeroX ||
+        hyChk !== this._snapHeroY ||
+        hyawChk !== this._snapHeroYaw ||
+        viewChanged ||
+        objSize !== this._snapObjSize ||
+        bmSize !== this._snapBmSize ||
+        trailLen !== this._snapTrailLen ||
+        pLen !== this._snapPlayerLen ||
+        eLen !== this._snapEnemyLen ||
+        !!this.world.moving ||
+        !!this.world.enemyTurn ||
+        !!this._dragging ||
+        !!this._activePing ||
+        !!this._hoverObj ||
+        (this._hoverAlpha > 0.01 && this._hoverAlpha < 0.99) ||
+        (this._pathInkAlpha > 0.01 && this._pathInkAlpha < 0.99);
+      const minInterval = stateDirty ? 0.125 : 0.50;
+      if (this.t < minInterval) return;
+    }
+
+    this._dirty = false;
+    this._drawCount++;
     this._lastWorldRev = revLive;
+    {
+      const hSnap = this.world.hero;
+      this._snapHeroX = hSnap ? hSnap.x : -999;
+      this._snapHeroY = hSnap ? hSnap.y : -999;
+      const hm = this.world.heroMesh;
+      if (hm?.quaternion) {
+        const q = hm.quaternion;
+        this._snapHeroYaw = Math.round(Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)) * 12);
+      } else if (hm?.rotation && Number.isFinite(hm.rotation.y)) {
+        this._snapHeroYaw = Math.round(hm.rotation.y * 12);
+      } else {
+        this._snapHeroYaw = 0;
+      }
+      const vtSnap = this.getViewTile ? this.getViewTile() : null;
+      this._snapViewX = vtSnap && Number.isFinite(vtSnap.x) ? vtSnap.x : NaN;
+      this._snapViewY = vtSnap && Number.isFinite(vtSnap.y) ? vtSnap.y : NaN;
+      this._snapViewDist = (vtSnap && Number.isFinite(vtSnap.dist)) ? vtSnap.dist : (Number.isFinite(this.world._lastCamDist) ? this.world._lastCamDist : 22);
+      this._snapObjSize = this.world.objects ? this.world.objects.size : 0;
+      this._snapBmSize = this.world.bookmarks ? this.world.bookmarks.size : 0;
+      this._snapTrailLen = (this.world._activeWalkSteps?.length || 0) + (this.world._previewPathSteps?.length || 0);
+      this._snapPlayerLen = this.world.playerHeroes ? this.world.playerHeroes.length : 0;
+      this._snapEnemyLen = this.world.enemyHeroes ? this.world.enemyHeroes.length : 0;
+    }
     if (this._langActive !== langLive) {
       this._langActive = langLive;
       this._syncLocaleTitle?.();
       if (this._hoverTile && this.hoverTip && !this.hoverTip.classList.contains('hidden')) {
-        const { tx, ty } = this._hoverTile;
+        const { tx, ty: hty } = this._hoverTile;
         const expH = this.world.explored;
-        const isW = this.world.type?.[tx]?.[ty] === 'water';
-        const isE = !expH || !!(expH[tx] && expH[tx][ty]);
-        this.hoverTip.textContent = formatMinimapHoverLabel(this.world, tx, ty, this._hoverObj, isW, isE);
+        const isW = this.world.type?.[tx]?.[hty] === 'water';
+        const isE = !expH || !!(expH[tx] && expH[tx][hty]);
+        this.hoverTip.textContent = formatMinimapHoverLabel(this.world, tx, hty, this._hoverObj, isW, isE);
       }
     }
     this._compactLangSynced = true;
     this._compactHotToggleReady = true;
-    const stepDt = dt > 0 ? Math.min(this.t, 0.20) : 0.10;
+    const stepDt = dt > 0 ? Math.min(this.t, 0.25) : 0.125;
     this.t = 0;
     const c = this.ctx, s = SIZE / MAP.W;
     const dpr = this._dpr || 1;
+    this._syncFogPathCache(exp, ty, s, fogHash);
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     const now = performance.now();
     const radarWave1 = (now % 1800) / 1800;
     const radarWave2 = ((now + 900) % 1800) / 1800;
     c.drawImage(this.terrainCache, 0, 0, SIZE, SIZE);
     // Wave 13：已探明我方皇家蓝与敌方赤红城堡领土柔光晕（绘制于战争迷雾掩膜之前，确保任何外晕自动被未探索迷雾严密裁剪、零透雾！）
-    const exp = this.world.explored;
     let playerTerritory = 0, enemyTerritory = 0;
     const fpLive = getMinimapFactionPalette(cbModeLive);
     this._cbModeActive = cbModeLive;
@@ -1479,15 +1657,18 @@ export class Minimap {
       c.restore();
     }
     this._lastTerritoryHalos = { player: playerTerritory, enemy: enemyTerritory };
-    // 战争迷雾：未探索区域涂黑。
+    // 战争迷雾：未探索区域涂黑（复用水平跨度合并 Path2D 缓存，单次 fill 替代千次 fillRect）。
     // 水格跳过，与主视图口径一致——没有船，远海永远探索不到，涂黑只会让
     // 小地图常年一片黑（水格占全图 43%），完全失去导航价值。
     if (exp) {
       c.fillStyle = '#0a0e1a';
-      const ty = this.world.type;
-      for (let x = 0; x < MAP.W; x++) for (let y = 0; y < MAP.H; y++)
-        if (!exp[x][y] && !(ty[x] && ty[x][y] === 'water'))
-          c.fillRect(Math.floor(x * s), Math.floor(y * s), Math.ceil(s), Math.ceil(s));
+      if (this._fogPath) {
+        c.fill(this._fogPath);
+      } else {
+        for (let x = 0; x < MAP.W; x++) for (let y = 0; y < MAP.H; y++)
+          if (!exp[x][y] && !(ty[x] && ty[x][y] === 'water'))
+            c.fillRect(Math.floor(x * s), Math.floor(y * s), Math.ceil(s), Math.ceil(s));
+      }
     }
     // Wave 11：古羊皮纸海图双层贴岸水纹等深波线（严格仅绘制在已探索海岸线外侧海面，绝不透雾！）
     if (this._coastEdges && this._coastEdges.length) {
@@ -1532,14 +1713,18 @@ export class Minimap {
     // 1) 敌方势力警戒光晕（已探索可见野怪 3×3 警戒圈 / 敌堡 / 当前可见敌方英雄；半雾态严守裁切于已探索格与水域，零透雾！）
     c.save();
     if (exp) {
-      const tyLive = this.world.type;
-      c.beginPath();
-      for (let x = 0; x < MAP.W; x++) for (let y = 0; y < MAP.H; y++) {
-        if ((tyLive[x] && tyLive[x][y] === 'water') || (exp[x] && exp[x][y])) {
-          c.rect(Math.floor(x * s), Math.floor(y * s), Math.ceil(s), Math.ceil(s));
+      if (this._exploredClipPath) {
+        c.clip(this._exploredClipPath);
+      } else {
+        const tyLive = this.world.type;
+        c.beginPath();
+        for (let x = 0; x < MAP.W; x++) for (let y = 0; y < MAP.H; y++) {
+          if ((tyLive[x] && tyLive[x][y] === 'water') || (exp[x] && exp[x][y])) {
+            c.rect(Math.floor(x * s), Math.floor(y * s), Math.ceil(s), Math.ceil(s));
+          }
         }
+        c.clip();
       }
-      c.clip();
     }
     for (const o of this.world.objects.values()) {
       const expl = exp && exp[o.x] && exp[o.x][o.y];
@@ -1979,9 +2164,13 @@ export class Minimap {
     this._lastHeroStates = { active: this.world.hero ? 1 : 0, ready: readyHeroCnt, resting: restingHeroCnt };
     const h = this.world.hero;
     const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
-    // Wave 69：紧凑小地图迷雾安全裁切辅助（用于活跃英雄视野圈与跨日远征虚线轨迹，保证 unexplLeakPx === 0）
+    // Wave 69：紧凑小地图迷雾安全裁切辅助（复用水平合并 Path2D 缓存，1 次 native clip 替代千次 rect 循环）
     const clipCompactExplored = () => {
       if (!exp) return;
+      if (this._exploredClipPath) {
+        c.clip(this._exploredClipPath);
+        return;
+      }
       c.beginPath();
       for (let fx = 0; fx < MAP.W; fx++) for (let fy = 0; fy < MAP.H; fy++) {
         if ((exp[fx] && exp[fx][fy]) || this.world.type?.[fx]?.[fy] === 'water') {

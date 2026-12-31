@@ -32,6 +32,8 @@ import { CAMPAIGN_CHAPTERS, CAMPAIGN_DISPATCHES, loadCampaign, saveCampaign, rec
 import { createArenaStartingArmy, getArenaWave, rollArenaDraftChoices, recordArenaWave, loadArenaRecord, saveArenaRun, loadArenaRun, clearArenaRun, SKIRMISH_PRESETS } from './arena.js';
 import { getRegionAt } from './regions.js';
 import { initGamepad, pollGamepad, isGamepadConnected } from './gamepad.js';
+import { TownScene3D } from './town_scene.js';
+import { createFrameMonitor, getSceneStats } from './perf_utils.js';
 
 // ---------- 冒烟测试参数（?smoke=map|battle） ----------
 const SMOKE = new URLSearchParams(location.search).get('smoke');
@@ -46,7 +48,7 @@ function safeWriteStorage(key, val) {
   try { localStorage.setItem(key, String(val)); return true; } catch (e) { return false; }
 }
 const rawQuality = safeReadStorage('homm_quality');
-const savedQuality = ['high', 'medium', 'low'].includes(rawQuality) ? rawQuality : null;
+const savedQuality = ['auto', 'high', 'medium', 'low'].includes(rawQuality) ? rawQuality : null;
 const savedMute = safeReadStorage('homm_mute');
 const rawUiScale = safeReadStorage('homm_uiscale');
 const savedUiScale = ['0.9', '1', '1.1'].includes(rawUiScale) ? rawUiScale : '1';
@@ -56,13 +58,20 @@ setMuted(savedMute === '1');
 const container = document.getElementById('game');
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer = new THREE.WebGLRenderer({ antialias: !IS_MOBILE, powerPreference: 'high-performance' });
 } catch (e) {
   document.body.innerHTML = '<div style="color:#fff;padding:40px;font-size:20px">当前环境不支持 WebGL，无法运行游戏。</div>';
   throw e;
 }
+let _isSoftwareGpu = false;
+try {
+  const gl = renderer.getContext();
+  const dbg = gl?.getExtension?.('WEBGL_debug_renderer_info');
+  const rStr = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : String(gl?.getParameter?.(gl.RENDERER) || '');
+  _isSoftwareGpu = /swiftshader|llvmpipe|software|mesa offscreen|basic render/i.test(rStr);
+} catch (e) {}
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, IS_MOBILE ? 1.5 : 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.25 : 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -98,12 +107,12 @@ function createBaseHero(opts = {}) {
 }
 
 const state = {
-  quality: savedQuality || (IS_MOBILE ? 'low' : 'high'),
+  quality: savedQuality || 'auto',
   muted: savedMute === '1',
   dayLocked: safeReadStorage('homm_daylock') === '1',
   uiScale: savedUiScale,
   colorblind: safeReadStorage('homm_colorblind') === '1',
-  mode: 'start', // start | map | battle
+  mode: 'start', // start | map | town | battle
   scenario: 'classic',
   heroClass: 'paladin',
   campaignChapter: null,
@@ -141,6 +150,13 @@ state.heroes = [state.hero];
 const mapScene = new THREE.Scene();
 let battleScene = null;
 let battle = null;
+let townScene = null;
+let _townPrevMode = 'map';
+let _townActiveCastleIdx = 0;
+let _closingTown = false;
+let _townSelectHandledInClick = false;
+let _townPointerUpClickTs = 0;
+let _lastTownMoveTs = 0;
 
 // ---------- 商业级三点布光 PMREM 奇幻天穹环境贴图（赋予盔甲/金饰/龙鳞冷暖高光反射）----------
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -384,6 +400,7 @@ const ui = new UI({
     ui.updateMuteButton(m);
     if (m) { stopBgm(); stopMapAmbience(); stopCastleMusic(); stopBattleMusic(); }
     else if (state.mode === 'map') { startBgm(); startMapAmbience(); }
+    else if (state.mode === 'town') { startCastleMusic(); }
     else if (state.mode === 'battle' && battle) { startBattleMusic(!!battle.isBoss || !!battle.isSiege); }
     const enM = getLang() === 'en';
     ui.toast(m ? (enM ? '🔇 Audio Muted' : '🔇 已静音') : (enM ? '🔊 Audio Restored' : '🔊 声音已恢复'), '');
@@ -543,6 +560,15 @@ const ui = new UI({
   getCamera: () => camera,
 });
 setAchievementListener(def => ui.showAchievementToast(def));
+// 统一包装 ui.closeModal：无论通过按钮、ESC、还是 E2E 直接调用 ui.closeModal()，离开主城必同步恢复 state.mode === 'map'
+const _origUiCloseModal = ui.closeModal.bind(ui);
+ui.closeModal = function (...args) {
+  const res = _origUiCloseModal(...args);
+  if (state.mode === 'town' && !_closingTown) {
+    closeTownScreen({ fromCloseModal: true });
+  }
+  return res;
+};
 
 // ---------- 拾取账本（供 undoMove 回滚 main.js 侧的资源 / 宝物属性） ----------
 // map.js 的 undoMove 会对每一件本次移动中拾取的东西回调 events.onUndoPickup(kind, data)。
@@ -794,17 +820,185 @@ function buildTavernRumors() {
   return list;
 }
 
-function openCastleModal(initialTab = 'recruit') {
-  if (state.mode !== 'map' || state.over) return;
-  playRichSfx('castle_enter');
-  if (!state.muted) startCastleMusic();
+function ensureTownScene() {
+  if (!townScene) {
+    townScene = new TownScene3D({ envMap, renderer });
+    townScene.onResize(window.innerWidth, window.innerHeight);
+  }
+  return townScene;
+}
+
+function getOwnedCastles() {
+  const en = getLang() === 'en';
+  const list = [];
+  if (world?.objects) {
+    for (const o of world.objects.values()) {
+      if (o.kind !== 'castle') continue;
+      const captured = !!o.data?.captured;
+      list.push({
+        id: captured ? `captured_${o.x}_${o.y}` : 'capital',
+        name: captured
+          ? (en ? enemyNameLabel(o.data?.name, 'Liberated Bastion') : (o.data?.name || '光复要塞'))
+          : (en ? 'Royal Capital' : '王国主城'),
+        theme: captured ? 'dread' : 'royal',
+        x: o.x,
+        y: o.y,
+        captured,
+      });
+    }
+  }
+  if (!list.length) {
+    list.push({
+      id: 'capital',
+      name: en ? 'Royal Capital' : '王国主城',
+      theme: 'royal',
+      x: world?.castlePos?.x ?? 0,
+      y: world?.castlePos?.y ?? 0,
+      captured: false,
+    });
+  }
+  list.sort((a, b) => (a.captured ? 1 : 0) - (b.captured ? 1 : 0));
+  return list;
+}
+
+function handleTownHoverBuilding(info) {
+  ui.setTownHoverInfo?.(info || null);
+  renderer.domElement.style.cursor = info ? 'pointer' : 'default';
+}
+
+function handleTownSelectBuilding(info) {
+  if (!info) return;
+  _townSelectHandledInClick = true;
+  if (townScene && info.id) townScene.focusBuilding?.(info.id);
+  playRichSfx('ui_tab');
+  if (typeof ui.selectTownTab === 'function' && info.tab) {
+    ui.selectTownTab(info.tab, info);
+  } else if (info.tab) {
+    const tabBtn = document.querySelector(`#town-screen .tab-btn[data-tab="${info.tab}"], #modal-box .tab-btn[data-tab="${info.tab}"]`);
+    tabBtn?.click?.();
+  }
+}
+
+function closeTownScreen({ fromCloseModal = false, fromUi = false, restoreMode = true } = {}) {
+  if (_closingTown) return;
+  if (state.mode !== 'town' && !(townScene && townScene.active)) return;
+  _closingTown = true;
+  try {
+    ui.setTownHoverInfo?.(null);
+    if (townScene) townScene.close();
+    stopCastleMusic();
+    renderer.domElement.style.cursor = 'default';
+    if (!fromCloseModal && !fromUi && ui.isModalOpen()) {
+      _origUiCloseModal();
+    }
+    if (restoreMode) {
+      const targetMode = _townPrevMode || 'map';
+      state.mode = targetMode;
+      if (targetMode === 'map') {
+        ui.setMode('map');
+        controls.enabled = true;
+        refreshUI();
+        if (!state.muted) { startBgm(); startMapAmbience(); }
+        minimap?.markDirty?.();
+      }
+      _autoGraceUntil = performance.now() + 2000;
+    }
+  } finally {
+    _closingTown = false;
+  }
+}
+
+function syncTownSceneShadows() {
+  if (!townScene?.scene) return;
+  const prof = resolveQualityProfile();
+  townScene.scene.traverse(o => {
+    if (o.isDirectionalLight) {
+      const wantsShadow = o.userData._isPrimarySun ?? (o.castShadow || ((o.shadow?.mapSize?.width || 512) >= 1024));
+      if (wantsShadow) {
+        o.userData._isPrimarySun = true;
+        o.castShadow = prof.shadows;
+        if (prof.shadows && o.shadow?.mapSize && o.shadow.mapSize.width !== prof.shadowSize) {
+          o.shadow.mapSize.set(prof.shadowSize, prof.shadowSize);
+          o.shadow.map?.dispose();
+          o.shadow.map = null;
+        }
+      }
+    }
+  });
+}
+
+function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
+  if ((state.mode !== 'map' && state.mode !== 'town') || state.over) return;
+  const enteringTown = state.mode !== 'town';
+  if (enteringTown) {
+    _townPrevMode = state.mode;
+    cancelMapCamGlide();
+    if (world?.dimDoorActive) cancelDimensionDoorTargeting(false);
+    world?.setHoverTile?.(null);
+    world?.hidePath?.();
+    ui.hideTooltip();
+    keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = keys.KeyQ = keys.KeyE = false;
+    camOrbitVel = 0;
+    controls.enabled = false;
+    state.mode = 'town';
+    ui.setMode('town');
+    stopMapAmbience();
+    playRichSfx('castle_enter');
+    if (!state.muted) startCastleMusic();
+    _autoGraceUntil = performance.now() + 2500;
+  }
+  const castles = getOwnedCastles();
+  const reqIdx = Number.isInteger(modalOpts?.castleIdx) ? modalOpts.castleIdx : _townActiveCastleIdx;
+  _townActiveCastleIdx = clamp(reqIdx, 0, Math.max(0, castles.length - 1));
+  const activeCastle = castles[_townActiveCastleIdx] || castles[0];
+  const castleTheme = modalOpts?.castleTheme || activeCastle?.theme || 'royal';
+  const ts = ensureTownScene();
+  ts.open(state, {
+    castleTheme,
+    onSelectBuilding: handleTownSelectBuilding,
+    onHoverBuilding: handleTownHoverBuilding,
+  });
+  syncTownSceneShadows();
+
   ui.openCastle(state, () => { refreshUI(); saveGame(); }, {
     initialTab,
+    townScene: ts,
+    castles,
+    activeCastleIdx: _townActiveCastleIdx,
+    castleTheme,
+    onCloseCastle: () => closeTownScreen({ fromUi: true }),
+    onSwitchCastle: (idx) => {
+      const latestCastles = getOwnedCastles();
+      const nextIdx = clamp(Number(idx) || 0, 0, Math.max(0, latestCastles.length - 1));
+      _townActiveCastleIdx = nextIdx;
+      const chosen = latestCastles[nextIdx] || latestCastles[0];
+      ts.open(state, {
+        castleTheme: chosen?.theme || 'royal',
+        onSelectBuilding: handleTownSelectBuilding,
+        onHoverBuilding: handleTownHoverBuilding,
+      });
+      syncTownSceneShadows();
+      playRichSfx('ui_tab');
+      return chosen;
+    },
+    onSelectCameraPreset: (preset) => {
+      ts.setCameraPreset?.(preset);
+      playRichSfx('ui_tab');
+    },
+    onFocusBuilding: (buildingId) => {
+      ts.focusBuilding?.(buildingId);
+    },
     getRumors: () => buildTavernRumors(),
-    onBarracksUpgraded: () => { playUiSfx('build'); addChronicle('完成皇家兵营升级，解锁精锐禁卫军'); saveGame(); },
+    onBarracksUpgraded: () => {
+      playUiSfx('build');
+      addChronicle('完成皇家兵营升级，解锁精锐禁卫军');
+      ts.syncState(state, { justBuiltId: 'barracks' });
+      saveGame();
+    },
     onRecruit: (type) => {
       playUiSfx('recruit');
       if (UPGRADE_BASE[type]) unlockAchievement('elite_army');
+      ts.syncState(state);
       saveGame();
     },
     onBuild: (id) => {
@@ -827,6 +1021,7 @@ function openCastleModal(initialTab = 'recruit') {
       if (id === 'mage_guild_3') unlockAchievement('archmage_tower');
       world.rebuildCastleVisual(state.buildings);
       world.spawnCastleBurst(id === 'grail_shrine' ? 0xfde047 : id === 'mage_guild_3' ? 0xc084fc : 0x60a5fa);
+      ts.syncState(state, { justBuiltId: id });
       refreshUI();
       saveGame();
     },
@@ -871,18 +1066,21 @@ function openCastleModal(initialTab = 'recruit') {
       ui.toast(enHire
         ? `Recruited Hero [${heroShortName(nh)}]! Press Tab to switch heroes`
         : `招募了新英雄【${nh.name}】！按 Tab 切换操控`, 'good');
+      ts.syncState(state);
       refreshUI();
       saveGame();
       return true;
     },
     onBuyWarMachine: () => {
       unlockAchievement('war_engineer');
+      ts.syncState(state);
       saveGame();
     },
     onBuyArtifact: (ak) => {
       applyArtifactEffect(state.hero, world.hero, ak);
       playUiSfx('equip');
       addChronicle(`在皇家宝物商行购入【${ARTIFACTS_FULL[ak]?.name || ak}】`);
+      ts.syncState(state);
       saveGame();
     },
     onForgeArtifact: (ak) => {
@@ -890,11 +1088,13 @@ function openCastleModal(initialTab = 'recruit') {
       playUiSfx('equip');
       addChronicle(`在皇家神器锻造炉亲手锻造【${ARTIFACTS_FULL[ak]?.name || ak}】`);
       unlockAchievement('relic_forger');
+      ts.syncState(state);
       saveGame();
     },
     onSellArtifact: (ak, val) => {
       revertArtifact(ak, state.hero, world.hero);
       state.res.gold += val;
+      ts.syncState(state);
       saveGame();
     },
   });
@@ -1778,6 +1978,7 @@ function syncContinueSaveButton(saved = null) {
 
 function returnToTitleScreen() {
   if (!state.arena?.active && !state.skirmish) saveGame();
+  closeTownScreen({ restoreMode: false, fromCloseModal: true });
   state.arena = null;
   state.skirmish = null;
   preBattleSnapshot = null;
@@ -2160,7 +2361,7 @@ function buildSavePayload() {
   };
 }
 function saveGame(keyName = SAVE_KEY) {
-  if (state.mode !== 'map' || state.over || state.arena?.active || state.skirmish) return false;
+  if ((state.mode !== 'map' && state.mode !== 'town') || state.over || state.arena?.active || state.skirmish) return false;
   try {
     localStorage.setItem(keyName, JSON.stringify(buildSavePayload()));
     return true;
@@ -2347,10 +2548,11 @@ window.addEventListener('beforeunload', () => saveGame());
 // 两个都挂：存档 + 停掉音频。BGM 一旦被浏览器完整缓冲，光关服务器是停不下来的，
 // 必须显式 stop，否则切走标签页/关页面后音乐还在响。
 window.addEventListener('pagehide', () => { saveGame(); stopBgm(); stopMapAmbience(); stopCastleMusic(); stopBattleMusic(); });
-// 切到后台就静音，切回来再恢复（同时覆盖大地图与战斗 BGM，切走标签页绝不残留背景音）
+// 切到后台就静音，切回来再恢复（同时覆盖大地图、主城与战斗 BGM，切走标签页绝不残留背景音）
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { stopBgm(); stopMapAmbience(); stopCastleMusic(); stopBattleMusic(); }
   else if (!state.muted && state.mode === 'map') { startBgm(); startMapAmbience(); }
+  else if (!state.muted && state.mode === 'town') { startCastleMusic(); }
   else if (!state.muted && state.mode === 'battle' && battle) { startBattleMusic(!!battle.isBoss || !!battle.isSiege); }
 });
 
@@ -3186,33 +3388,243 @@ function undoMove() {
   }
 }
 
-// ---------- 设置（静音 / 画质） ----------
+// ---------- 设置（静音 / 商业级 4 档自适应画质与性能引擎） ----------
+const frameMonitor = createFrameMonitor(45);
+let _effectiveTier = IS_MOBILE ? 'medium' : 'high';
+let _autoLevel = IS_MOBILE ? 2 : 0; // 0: high, 1: high-nobloom, 2: medium, 3: low
+let _autoGraceUntil = performance.now() + 3500;
+let _autoLastCheckAt = 0;
+let _autoLastStepAt = 0;
+let _autoSlowStrikes = 0;
+let _autoFastStrikes = 0;
+let _perfHudVisible = false;
+let _perfHudEl = null;
+let _lastPerfHudTs = 0;
+let _lastLoopNow = 0;
+let _modalThrottleFrame = 0;
+let _lastAppliedShadowEnabled = renderer.shadowMap.enabled;
+let _lastAppliedShadowType = renderer.shadowMap.type;
+
+function resolveQualityProfile() {
+  let tier = state.quality;
+  if (tier === 'auto') {
+    tier = _autoLevel === 0 ? 'high'
+      : (_autoLevel === 1 ? 'high-nobloom'
+      : (_autoLevel === 2 ? 'medium' : 'low'));
+  }
+  if (tier === 'high') {
+    return {
+      effectiveTier: 'high',
+      dprCap: IS_MOBILE ? 1.25 : 1.5,
+      shadows: true,
+      shadowSize: IS_MOBILE ? 1024 : 1536,
+      shadowType: THREE.PCFSoftShadowMap,
+      bloom: true,
+    };
+  }
+  if (tier === 'high-nobloom') {
+    return {
+      effectiveTier: 'high-nobloom',
+      dprCap: IS_MOBILE ? 1.25 : 1.5,
+      shadows: true,
+      shadowSize: 1024,
+      shadowType: THREE.PCFSoftShadowMap,
+      bloom: false,
+    };
+  }
+  if (tier === 'medium') {
+    return {
+      effectiveTier: 'medium',
+      dprCap: 1.25,
+      shadows: true,
+      shadowSize: 1024,
+      shadowType: THREE.PCFShadowMap,
+      bloom: false,
+    };
+  }
+  return {
+    effectiveTier: 'low',
+    dprCap: 1.0,
+    shadows: false,
+    shadowSize: 0,
+    shadowType: THREE.PCFShadowMap,
+    bloom: false,
+  };
+}
+
 function applyQuality() {
-  const q = state.quality;
-  const low = q === 'low';
-  renderer.setPixelRatio(low ? 1 : Math.min(window.devicePixelRatio, IS_MOBILE ? 1.5 : 2));
-  renderer.shadowMap.enabled = !low;
-  // 阴影贴图按画质分级：low 关闭 / medium 1024 / high 2048
-  const shadowSize = low ? 0 : (q === 'medium' ? 1024 : 2048);
-  // Bloom 后期处理：low 关闭省 GPU / medium+ 开启
-  bloomEnabled = !low;
-  for (const sc of [mapScene, battleScene]) {
+  const prof = resolveQualityProfile();
+  _effectiveTier = prof.effectiveTier;
+
+  const nextDpr = Math.min(window.devicePixelRatio || 1, prof.dprCap);
+  if (Math.abs(renderer.getPixelRatio() - nextDpr) > 0.001) {
+    renderer.setPixelRatio(nextDpr);
+    composer.setPixelRatio?.(nextDpr);
+    composer.setSize(window.innerWidth, window.innerHeight);
+    bloomPass.setSize(Math.max(1, Math.floor(window.innerWidth / 2)), Math.max(1, Math.floor(window.innerHeight / 2)));
+  }
+
+  const shadowToggled = _lastAppliedShadowEnabled !== prof.shadows;
+  const shadowTypeChanged = prof.shadows && (_lastAppliedShadowType !== prof.shadowType);
+  renderer.shadowMap.enabled = prof.shadows;
+  renderer.shadowMap.type = prof.shadowType;
+  if (shadowToggled || shadowTypeChanged) {
+    renderer.shadowMap.needsUpdate = true;
+  }
+  _lastAppliedShadowEnabled = prof.shadows;
+  _lastAppliedShadowType = prof.shadowType;
+
+  // medium / low / high-nobloom 直接绕过 EffectComposer 零 FBO 拷贝渲染，high 启用半分辨率 Bloom
+  bloomEnabled = prof.bloom;
+
+  const seenMats = (shadowToggled || shadowTypeChanged) ? new Set() : null;
+  for (const sc of [mapScene, battleScene, townScene?.scene]) {
     if (!sc) continue;
     sc.traverse(o => {
-      if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.needsUpdate = true;
+      // 仅当阴影总开关或阴影滤波类型真实切换时才标记材质重编译（彻底根除切换画质时的全场景着色器风暴！）
+      if (seenMats && o.material) {
+        const arr = Array.isArray(o.material) ? o.material : [o.material];
+        for (let i = 0; i < arr.length; i++) {
+          const m = arr[i];
+          if (m && !seenMats.has(m)) {
+            seenMats.add(m);
+            m.needsUpdate = true;
+          }
+        }
+      }
       if (o.isDirectionalLight) {
-        o.castShadow = !low;
-        if (!low && o.shadow && o.shadow.mapSize) {
-          const need = o.shadow.mapSize.width !== shadowSize;
-          if (need) {
-            o.shadow.mapSize.set(shadowSize, shadowSize);
-            o.shadow.map?.dispose();
-            o.shadow.map = null;
+        // 严防将辅助补光/轮廓背光误设为 castShadow=true（避免双份 Shadow Map Pass！）
+        const wantsShadow = o.userData._isPrimarySun ?? (o.castShadow || ((o.shadow?.mapSize?.width || 512) >= 1024));
+        if (wantsShadow) {
+          o.userData._isPrimarySun = true;
+          o.castShadow = prof.shadows;
+          if (prof.shadows && o.shadow && o.shadow.mapSize) {
+            if (o.shadow.mapSize.width !== prof.shadowSize) {
+              o.shadow.mapSize.set(prof.shadowSize, prof.shadowSize);
+              o.shadow.map?.dispose();
+              o.shadow.map = null;
+            }
           }
         }
       }
     });
   }
+}
+
+function setQualityMode(q) {
+  const valid = ['auto', 'high', 'medium', 'low'].includes(q) ? q : 'auto';
+  state.quality = valid;
+  safeWriteStorage('homm_quality', valid);
+  if (valid === 'auto') {
+    _autoLevel = IS_MOBILE ? 2 : 0;
+    _autoSlowStrikes = 0;
+    _autoFastStrikes = 0;
+    _autoGraceUntil = performance.now() + 3000;
+    frameMonitor.reset();
+  }
+  applyQuality();
+  return _effectiveTier;
+}
+
+function maybeStepAdaptiveQuality(nowMs) {
+  if (state.quality !== 'auto' || _isSoftwareGpu) return;
+  if (nowMs < _autoGraceUntil || (nowMs - _autoLastCheckAt) < 1500) return;
+  _autoLastCheckAt = nowMs;
+  const stats = frameMonitor.getStats();
+  if (stats.samples < 45) return;
+
+  const minLevel = IS_MOBILE ? 2 : 0;
+  if (stats.p95Ms > 42) {
+    _autoFastStrikes = 0;
+    _autoSlowStrikes++;
+    if (_autoSlowStrikes >= 2 && _autoLevel < 3 && (nowMs - _autoLastStepAt) >= 6000) {
+      _autoLevel++;
+      _autoSlowStrikes = 0;
+      _autoLastStepAt = nowMs;
+      _autoGraceUntil = nowMs + 3000;
+      frameMonitor.reset();
+      applyQuality();
+    }
+  } else if (stats.p95Ms < 20 && stats.avgMs < 15) {
+    _autoSlowStrikes = 0;
+    _autoFastStrikes++;
+    if (_autoFastStrikes >= 4 && _autoLevel > minLevel && (nowMs - _autoLastStepAt) >= 15000) {
+      _autoLevel--;
+      _autoFastStrikes = 0;
+      _autoLastStepAt = nowMs;
+      _autoGraceUntil = nowMs + 4000;
+      frameMonitor.reset();
+      applyQuality();
+    }
+  } else {
+    _autoSlowStrikes = 0;
+    _autoFastStrikes = 0;
+  }
+}
+
+function ensurePerfHudEl() {
+  if (_perfHudEl && _perfHudEl.isConnected) return _perfHudEl;
+  let el = document.getElementById('perf-hud-pill');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'perf-hud-pill';
+    el.setAttribute('aria-live', 'off');
+    el.style.cssText = 'position:fixed;top:48px;left:10px;z-index:9999;pointer-events:none;' +
+      'padding:4px 9px;border-radius:6px;background:rgba(10,13,20,0.82);' +
+      'border:1px solid rgba(212,175,90,0.50);color:#f7e8c4;' +
+      'font:600 11px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;' +
+      'letter-spacing:0.2px;text-shadow:0 1px 2px #000;backdrop-filter:blur(4px);display:none;';
+    document.body.appendChild(el);
+  }
+  _perfHudEl = el;
+  return el;
+}
+
+function updatePerfHud(nowMs, force = false) {
+  if (!_perfHudVisible) return;
+  if (!force && (nowMs - _lastPerfHudTs) < 250) return;
+  _lastPerfHudTs = nowMs;
+  const el = ensurePerfHudEl();
+  const fm = frameMonitor.getStats();
+  const calls = renderer?.info?.render?.calls ?? 0;
+  const tris = renderer?.info?.render?.triangles ?? 0;
+  const geos = renderer?.info?.memory?.geometries ?? 0;
+  const texs = renderer?.info?.memory?.textures ?? 0;
+  const triStr = tris >= 1000 ? `${(tris / 1000).toFixed(1)}k` : String(tris);
+  el.textContent = `${fm.fps} FPS | ${fm.avgMs.toFixed(1)}ms | ${calls} DC | ${triStr} tris | G:${geos} T:${texs} | ${_effectiveTier.toUpperCase()}`;
+}
+
+function togglePerfHud(force) {
+  _perfHudVisible = (typeof force === 'boolean') ? force : !_perfHudVisible;
+  const el = ensurePerfHudEl();
+  el.style.display = _perfHudVisible ? 'block' : 'none';
+  if (_perfHudVisible) updatePerfHud(performance.now(), true);
+  return _perfHudVisible;
+}
+
+function getPerfStats() {
+  const fm = frameMonitor.getStats();
+  const activeScene = state.mode === 'town'
+    ? (townScene?.scene || null)
+    : (state.mode === 'battle' ? battleScene : mapScene);
+  const scStats = getSceneStats(activeScene, renderer);
+  return {
+    mode: state.mode,
+    quality: state.quality,
+    effectiveTier: _effectiveTier,
+    bloomEnabled,
+    shadowsEnabled: !!renderer.shadowMap.enabled,
+    pixelRatio: +renderer.getPixelRatio().toFixed(2),
+    isSoftwareGpu: _isSoftwareGpu,
+    perfHud: _perfHudVisible,
+    minimapDraws: minimap?.getDrawCount?.() ?? 0,
+    fps: fm.fps,
+    avgMs: fm.avgMs,
+    p50Ms: fm.p50Ms,
+    p95Ms: fm.p95Ms,
+    samples: fm.samples,
+    ...scStats,
+  };
 }
 function applyUiScale(sc) {
   const val = ['0.9', '1', '1.1'].includes(String(sc)) ? String(sc) : '1';
@@ -3248,7 +3660,7 @@ function exportSaveJson() {
     const stored = localStorage.getItem(SAVE_KEY);
     if (stored) return stored;
   } catch (e) {}
-  if (state.mode === 'map' && !state.over && !state.arena?.active && !state.skirmish) {
+  if ((state.mode === 'map' || state.mode === 'town') && !state.over && !state.arena?.active && !state.skirmish) {
     try { return JSON.stringify(buildSavePayload()); } catch (e) {}
   }
   return null;
@@ -3283,6 +3695,9 @@ function openSettings() {
     muted: state.muted,
     getMuted: () => !!state.muted,
     quality: state.quality,
+    effectiveTier: _effectiveTier,
+    perfHud: _perfHudVisible,
+    onTogglePerfHud: on => togglePerfHud(on),
     volumes: getVolumes(),
     getVolumes: () => getVolumes(),
     dayLocked: state.dayLocked,
@@ -3300,6 +3715,7 @@ function openSettings() {
       ui.updateMuteButton(m);
       if (m) { stopBgm(); stopMapAmbience(); stopCastleMusic(); stopBattleMusic(); }
       else if (state.mode === 'map') { startBgm(); startMapAmbience(); }
+      else if (state.mode === 'town') { startCastleMusic(); }
       else if (state.mode === 'battle' && battle) { startBattleMusic(!!battle.isBoss || !!battle.isSiege); }
     },
     onLangChange: () => syncAllLanguageUI(),
@@ -3307,11 +3723,7 @@ function openSettings() {
       setVolumes(v);
       refreshBgmVolume();
     },
-    onQuality: q => {
-      state.quality = q;
-      safeWriteStorage('homm_quality', q);
-      applyQuality();
-    },
+    onQuality: q => setQualityMode(q),
     onDayLock: locked => {
       state.dayLocked = locked;
       world.setDayLocked(locked);
@@ -3474,7 +3886,7 @@ function launchArenaWave() {
     buildings: {},
     warMachines: { tent: ar.wave >= 3, ballista: ar.wave >= 5, ammo_cart: ar.wave >= 4 },
     weekEvent: null,
-    shadows: state.quality !== 'low',
+    shadows: resolveQualityProfile().shadows,
     ui,
     onSpellCast: (spKey) => {
       _spellHoverInfo = null;
@@ -3655,7 +4067,7 @@ function startSkirmishBattle(cfg = {}) {
     buildings: {},
     warMachines: wmCfg,
     weekEvent: null,
-    shadows: state.quality !== 'low',
+    shadows: resolveQualityProfile().shadows,
     startAutoBattle: !!cfg.spectator,
     ui,
     onSpellCast: (spKey) => {
@@ -3711,6 +4123,7 @@ let preBattleSnapshot = null;
 
 function startBattle(encounterObj) {
   if (battle) { battle.dispose(); battle = null; }
+  closeTownScreen({ restoreMode: false, fromCloseModal: true });
   togglePhotoMode(false, { silent: true });
   world?.setDimensionDoorMode?.(false);
   ui.hideDimensionDoorBar();
@@ -3790,7 +4203,7 @@ function startBattle(encounterObj) {
     warMachines: wmPass,
     weekEvent: state.weekEvent || null,
     mutators: state.mutators || [],
-    shadows: state.quality !== 'low',
+    shadows: resolveQualityProfile().shadows,
     ui,
     onSpellCast: (spKey) => {
       _spellHoverInfo = null;
@@ -4350,7 +4763,11 @@ function refreshUI() {
   ui.updateHeroBar(state.hero);
   ui.updateQuestTracker(state, world);
   ui.updateMuteButton(state.muted);
-  ui.updateHeroTabs(state.heroes, state.activeHeroIdx, idx => switchHero(idx));
+  if (state.mode === 'map') {
+    ui.updateHeroTabs(state.heroes, state.activeHeroIdx, idx => switchHero(idx));
+  } else if (ui.els?.heroTabs) {
+    ui.els.heroTabs.classList.add('hidden');
+  }
   const repBtn = document.getElementById('btn-last-report');
   if (repBtn) repBtn.classList.toggle('hidden', !(state.battleHistory && state.battleHistory.length > 0));
   const contBtn = document.getElementById('btn-continue-route');
@@ -4645,6 +5062,15 @@ renderer.domElement.addEventListener('pointerup', e => {
   }
   if (btnCode !== 0) return;
   setPointer(e);
+  if (state.mode === 'town' && townScene && townScene.active) {
+    if (isTownCanvasInteractive(e)) {
+      _townPointerUpClickTs = performance.now();
+      _townSelectHandledInClick = false;
+      const hit = townScene.onPointerClick(pointer.x, pointer.y);
+      if (hit && !_townSelectHandledInClick) handleTownSelectBuilding(hit);
+    }
+    return;
+  }
   raycaster.setFromCamera(pointer, camera);
   if (state.mode === 'map' && !world.moving && !world.enemyTurn && !state.over) {
     cameraFree = false; // 点击大地图恢复跟随英雄
@@ -4708,7 +5134,55 @@ renderer.domElement.addEventListener('pointerup', e => {
   }
 });
 
+function isTownCanvasInteractive(e) {
+  if (!e || e.target !== renderer.domElement) return false;
+  const modalEl = document.getElementById('modal');
+  if (modalEl && !modalEl.classList.contains('hidden')) {
+    const box = document.getElementById('modal-box');
+    if (box) {
+      const r = box.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return false;
+    }
+  }
+  return true;
+}
+
+function forwardTownPointerMove(e) {
+  if (state.mode !== 'town' || !townScene || !townScene.active) return;
+  const now = performance.now();
+  if (now - _lastTownMoveTs < 32) return;
+  _lastTownMoveTs = now;
+  if (!isTownCanvasInteractive(e)) {
+    ui.setTownHoverInfo?.(null);
+    renderer.domElement.style.cursor = 'default';
+    return;
+  }
+  setPointer(e);
+  const info = townScene.onPointerMove(pointer.x, pointer.y);
+  ui.setTownHoverInfo?.(info || null);
+  renderer.domElement.style.cursor = info ? 'pointer' : 'default';
+}
+
+renderer.domElement.addEventListener('mousemove', e => {
+  if (state.mode === 'town') forwardTownPointerMove(e);
+});
+
+renderer.domElement.addEventListener('click', e => {
+  if (state.mode !== 'town' || !townScene || !townScene.active) return;
+  // 避免与真实 pointerup 重复触发，同时兼容脚本直接派发 synthetic click 事件
+  if ((performance.now() - _townPointerUpClickTs) < 80) return;
+  if (!isTownCanvasInteractive(e)) return;
+  setPointer(e);
+  _townSelectHandledInClick = false;
+  const hit = townScene.onPointerClick(pointer.x, pointer.y);
+  if (hit && !_townSelectHandledInClick) handleTownSelectBuilding(hit);
+});
+
 renderer.domElement.addEventListener('pointermove', e => {
+  if (state.mode === 'town') {
+    forwardTownPointerMove(e);
+    return;
+  }
   // 长按过程中移动超过 5px 则取消书签触发
   if (longPressTimer && downPos) {
     if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 5) {
@@ -5022,6 +5496,12 @@ function getBattleHexFeature(bat, col, row) {
   return null;
 }
 renderer.domElement.addEventListener('pointerleave', () => {
+  if (state.mode === 'town') {
+    townScene?.onPointerMove?.(99, 99);
+    ui.setTownHoverInfo?.(null);
+    renderer.domElement.style.cursor = 'default';
+    return;
+  }
   ui.clearStackHoverPreview();
   world?.setHoverTile?.(null);
   if (state.mode === 'map' && !world.moving) world?.hidePath?.();
@@ -5079,6 +5559,11 @@ function mapKey(e) {
 }
 // capture 阶段监听，避免被其它元素抢走
 document.addEventListener('keydown', e => {
+  if (e.code === 'F9') {
+    e.preventDefault();
+    if (!e.repeat) togglePerfHud();
+    return;
+  }
   if (e.code === 'F1') {
     e.preventDefault();
     ui.hideTooltip();
@@ -5100,7 +5585,7 @@ document.addEventListener('keydown', e => {
       togglePhotoMode(false);
       return;
     }
-    // 严格按顶层 z-index 栈关闭：#modal (z:50) -> #spell-menu / 战场施法瞄准 (z:32) -> 次元之门瞄准 -> 战斗日志抽屉 -> 打开设置
+    // 严格按顶层 z-index 栈关闭：#modal / #town-screen -> #spell-menu / 战场施法瞄准 -> 次元之门瞄准 -> 战斗日志抽屉 -> 打开设置
     if (ui.isModalOpen()) {
       e.preventDefault();
       e.stopPropagation();
@@ -5112,6 +5597,14 @@ document.addEventListener('keydown', e => {
       } else {
         ui.closeModal();
       }
+      if (state.mode === 'town') closeTownScreen({ fromCloseModal: true });
+      return;
+    }
+    if (state.mode === 'town') {
+      e.preventDefault();
+      e.stopPropagation();
+      armEndTurnKeyGuard(360);
+      closeTownScreen();
       return;
     }
     if (ui.isSpellMenuOpen() || battle?.activeSpell) {
@@ -5412,10 +5905,11 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
   bloomPass.setSize(Math.max(1, Math.floor(window.innerWidth / 2)), Math.max(1, Math.floor(window.innerHeight / 2)));
+  if (townScene) townScene.onResize(window.innerWidth, window.innerHeight);
   requestAnimationFrame(() => ui?._syncBattlebarClearance?.());
 });
 
-// ---------- 主循环 ----------
+// ---------- 主循环（零每帧堆分配 · 全屏主城隔离渲染 · 标签隐藏与阻塞弹窗功耗节流） ----------
 const clock = new THREE.Clock();
 const _gpOffset = new THREE.Vector3();
 const _gpUpAxis = new THREE.Vector3(0, 1, 0);
@@ -5423,7 +5917,95 @@ let smokeFrames = 0;
 let _lastBiomeAudioAt = 0;
 let _lastBattleRef = null;
 let _lastBattleFlankHits = 0;
-let _lastBattleActiveTurnKey = '';
+let _lastBattleRound = -1;
+let _lastBattleActiveId = null;
+let _frameDt = 0.016;
+
+const _gamepadCtx = {
+  mode: 'start',
+  modalOpen: false,
+  onPan: (ax, ay) => {
+    cancelMapCamGlide();
+    const speed = 18 * _frameDt;
+    camera.getWorldDirection(_panDir);
+    _panDir.y = 0;
+    if (_panDir.lengthSq() < 1e-6) _panDir.set(0, 0, -1);
+    else _panDir.normalize();
+    _panDelta.set(_panDir.z, 0, -_panDir.x).multiplyScalar(-ax * speed);
+    _panDir.multiplyScalar(-ay * speed);
+    _panDelta.add(_panDir);
+    controls.target.add(_panDelta);
+    camera.position.add(_panDelta);
+    cameraFree = true;
+    camFreeGoal.copy(controls.target);
+  },
+  onRightStick: (rx, ry) => {
+    cancelMapCamGlide();
+    _gpOffset.copy(camera.position).sub(controls.target);
+    if (rx !== 0) {
+      _gpOffset.applyAxisAngle(_gpUpAxis, -rx * _frameDt * 1.9);
+    }
+    if (ry !== 0) {
+      const len = _gpOffset.length();
+      const nextLen = clamp(len * (1 + ry * _frameDt * 1.15), controls.minDistance || 9, controls.maxDistance || 38);
+      _gpOffset.setLength(nextLen);
+    }
+    camera.position.copy(controls.target).add(_gpOffset);
+  },
+  onButton: btn => {
+    if (btn === 'B') {
+      if (photoMode) { togglePhotoMode(false); return; }
+      if (world.dimDoorActive) {
+        cancelDimensionDoorTargeting(true);
+        return;
+      }
+      if (ui.isSpellMenuOpen() || battle?.activeSpell) { _spellHoverInfo = null; battle?.cancelSpell(); ui.hideSpellCastBar(); return; }
+      if (ui.isModalOpen()) { ui.closeModal(); return; }
+      if (state.mode === 'town') { closeTownScreen(); return; }
+      if (state.mode === 'map' || state.mode === 'battle') openSettings();
+      return;
+    }
+    if (ui.isModalOpen()) return;
+    if (state.mode === 'map') {
+      if (btn === 'X') openCastleModal();
+      else if (btn === 'Y') endTurn();
+      else if (btn === 'START') openWorldMapModal();
+      else if (btn === 'SELECT') openHeroSheetModal();
+      else if (btn === 'LT') openAdventureSpellModal();
+      else if (btn === 'RT' && world.heroMesh) { focusHeroSmooth(0.32); }
+      else if (btn === 'UP') ui.openKingdom(state, world, hi => switchHero(hi));
+      else if (btn === 'DOWN') ui.openCodex();
+      else if ((btn === 'LB' || btn === 'RB') && state.heroes.length > 1) {
+        switchHero((state.activeHeroIdx + (btn === 'RB' ? 1 : state.heroes.length - 1)) % state.heroes.length);
+      }
+    } else if (state.mode === 'battle' && battle) {
+      if (btn === 'Y') battle.waitAction();
+      else if (btn === 'X') battle.defendAction();
+      else if (btn === 'LT') battle.spellAction();
+      else if (btn === 'RT') triggerHeroUltimate();
+      else if (btn === 'START') toggleBattleAuto();
+      else if (btn === 'SELECT' && battle.active) ui.openBattleStackInspect(battle.active, battle);
+      else if (btn === 'RB') cycleBattleSpeed();
+      else if (btn === 'LB') cycleBattleCamera();
+    }
+  },
+};
+
+function renderActiveScene(sceneObj, camObj) {
+  if (bloomEnabled) {
+    renderPass.scene = sceneObj;
+    renderPass.camera = camObj;
+    renderer.info.autoReset = false;
+    renderer.info.reset();
+    try {
+      composer.render();
+    } finally {
+      renderer.info.autoReset = true;
+    }
+  } else {
+    renderer.render(sceneObj, camObj);
+  }
+}
 
 /** 根据大地图镜头焦点坐标平滑计算东北火山焦域与海岸水域声场权重（零每帧分配） */
 function syncMapBiomeAudio() {
@@ -5465,160 +6047,129 @@ function syncMapBiomeAudio() {
 }
 function loop() {
   requestAnimationFrame(loop);
-    const dt = clamp(clock.getDelta(), 0, 0.05);
+  // 标签页后台隐藏：彻底跳过 GPU 渲染与逻辑更新，零能耗空转
+  if (document.hidden) {
+    _lastLoopNow = 0;
+    clock.getDelta();
+    return;
+  }
+  const nowMs = performance.now();
+  const frameMs = _lastLoopNow > 0 ? (nowMs - _lastLoopNow) : 16.7;
+  _lastLoopNow = nowMs;
+  const dt = clamp(clock.getDelta(), 0, 0.05);
+  _frameDt = dt;
   Tweens.update(dt);
-  pollGamepad(dt, {
-    mode: state.mode,
-    modalOpen: ui.isModalOpen(),
-    onPan: (ax, ay) => {
-      cancelMapCamGlide();
-      const speed = 18 * dt;
-      camera.getWorldDirection(_panDir);
-      _panDir.y = 0;
-      if (_panDir.lengthSq() < 1e-6) _panDir.set(0, 0, -1);
-      else _panDir.normalize();
-      _panDelta.set(_panDir.z, 0, -_panDir.x).multiplyScalar(-ax * speed);
-      _panDir.multiplyScalar(-ay * speed);
-      _panDelta.add(_panDir);
-      controls.target.add(_panDelta);
-      camera.position.add(_panDelta);
-      cameraFree = true;
-      camFreeGoal.copy(controls.target);
-    },
-    onRightStick: (rx, ry) => {
-      cancelMapCamGlide();
-      _gpOffset.copy(camera.position).sub(controls.target);
-      if (rx !== 0) {
-        _gpOffset.applyAxisAngle(_gpUpAxis, -rx * dt * 1.9);
-      }
-      if (ry !== 0) {
-        const len = _gpOffset.length();
-        const nextLen = clamp(len * (1 + ry * dt * 1.15), controls.minDistance || 9, controls.maxDistance || 38);
-        _gpOffset.setLength(nextLen);
-      }
-      camera.position.copy(controls.target).add(_gpOffset);
-    },
-    onButton: btn => {
-      if (btn === 'B') {
-        if (photoMode) { togglePhotoMode(false); return; }
-        if (world.dimDoorActive) {
-          cancelDimensionDoorTargeting(true);
-          return;
-        }
-        if (ui.isSpellMenuOpen() || battle?.activeSpell) { _spellHoverInfo = null; battle?.cancelSpell(); ui.hideSpellCastBar(); return; }
-        if (ui.isModalOpen()) { ui.closeModal(); return; }
-        if (state.mode === 'map' || state.mode === 'battle') openSettings();
-        return;
-      }
-      if (ui.isModalOpen()) return;
-      if (state.mode === 'map') {
-        if (btn === 'X') openCastleModal();
-        else if (btn === 'Y') endTurn();
-        else if (btn === 'START') openWorldMapModal();
-        else if (btn === 'SELECT') openHeroSheetModal();
-        else if (btn === 'LT') openAdventureSpellModal();
-        else if (btn === 'RT' && world.heroMesh) { focusHeroSmooth(0.32); }
-        else if (btn === 'UP') ui.openKingdom(state, world, hi => switchHero(hi));
-        else if (btn === 'DOWN') ui.openCodex();
-        else if ((btn === 'LB' || btn === 'RB') && state.heroes.length > 1) {
-          switchHero((state.activeHeroIdx + (btn === 'RB' ? 1 : state.heroes.length - 1)) % state.heroes.length);
-        }
-      } else if (state.mode === 'battle' && battle) {
-        if (btn === 'Y') battle.waitAction();
-        else if (btn === 'X') battle.defendAction();
-        else if (btn === 'LT') battle.spellAction();
-        else if (btn === 'RT') triggerHeroUltimate();
-        else if (btn === 'START') toggleBattleAuto();
-        else if (btn === 'SELECT' && battle.active) ui.openBattleStackInspect(battle.active, battle);
-        else if (btn === 'RB') cycleBattleSpeed();
-        else if (btn === 'LB') cycleBattleCamera();
-      }
-    },
-  });
+  _gamepadCtx.mode = state.mode;
+  _gamepadCtx.modalOpen = ui.isModalOpen();
+  pollGamepad(dt, _gamepadCtx);
+
+  let didRender = false;
+  let isThrottled = false;
+
   if (state.mode === 'start') {
     // 开始画面：金色阳光下低空环绕展示奇幻群岛与城堡（无黑雾）
     if (world.built) {
       world.update(dt, camera);
-      const t = performance.now() * 0.000075;
+      const t = nowMs * 0.000075;
       const cx = world.castlePos ? (world.castlePos.x - MAP.W / 2 + 0.5) * MAP.TILE * 0.35 : 0;
       const cz = world.castlePos ? (world.castlePos.y - MAP.H / 2 + 0.5) * MAP.TILE * 0.35 : 0;
       camera.position.set(cx + Math.cos(t) * 44, 24 + Math.sin(t * 2) * 3, cz + Math.sin(t) * 44);
       camera.lookAt(cx, 1.2, cz);
     }
-    if (bloomEnabled) composer.render(); else renderer.render(mapScene, camera);
+    renderActiveScene(mapScene, camera);
+    didRender = true;
+  } else if (state.mode === 'town' && townScene) {
+    // 全屏 3D 主城模式：彻底隔离渲染，严禁更新或绘制大地图 mapScene 与 minimap！
+    townScene.update(dt);
+    renderActiveScene(townScene.scene, townScene.camera);
+    didRender = true;
   } else if (state.mode === 'map') {
-    world.update(dt, camera);
-    // 同步昼夜节律至大地图生态音频（白昼鸟鸣 / 夜晚虫鸣枭啼）与顶栏日晷
-    const dayPhase = ((world.dayTime || 0) / 240) % 1;
-    const nightAmt = (dayPhase < 0.22 || dayPhase > 0.80) ? 1 : (dayPhase < 0.30 ? (0.30 - dayPhase) / 0.08 : (dayPhase > 0.72 ? (dayPhase - 0.72) / 0.08 : 0));
-    setMapNightFactor(nightAmt);
-    syncMapBiomeAudio();
-    syncDayPhasePill();
     const modalOpen = ui.isModalOpen();
-    // Q / E 键丝滑环绕旋转镜头（绕 controls.target 绕 Y 轴，经典 PC 策略手感，模态框打开时静默停转）
-    const rotTarget = (!modalOpen ? ((keys.KeyQ ? 1 : 0) - (keys.KeyE ? 1 : 0)) : 0) * 1.55;
-    camOrbitVel += (rotTarget - camOrbitVel) * Math.min(1, dt * 11);
-    if (Math.abs(camOrbitVel) > 0.002) {
-      cancelMapCamGlide();
-      _gpOffset.copy(camera.position).sub(controls.target);
-      _gpOffset.applyAxisAngle(_gpUpAxis, camOrbitVel * dt);
-      camera.position.copy(controls.target).add(_gpOffset);
+    let skipRender = false;
+    if (modalOpen) {
+      // 阻塞模态框打开期间将大地图后台渲染节流至 ~15 FPS（每 4 帧渲染 1 帧），UI 点击丝滑零风扇噪音
+      isThrottled = true;
+      _modalThrottleFrame = (_modalThrottleFrame + 1) & 3;
+      skipRender = (_modalThrottleFrame !== 0);
     } else {
-      camOrbitVel = 0;
+      _modalThrottleFrame = 0;
     }
-    // WASD / 方向键平移：target 与 camera 同步平移，避免 OrbitControls 抵消
-    let panX = 0, panZ = 0;
-    if (!modalOpen) {
-      if (keys.KeyW) panZ -= 1;
-      if (keys.KeyS) panZ += 1;
-      if (keys.KeyA) panX -= 1;
-      if (keys.KeyD) panX += 1;
+    if (!skipRender) {
+      const worldDt = modalOpen ? Math.min(dt * 4, 0.08) : dt;
+      world.update(worldDt, camera);
+      // 同步昼夜节律至大地图生态音频（白昼鸟鸣 / 夜晚虫鸣枭啼）与顶栏日晷
+      const dayPhase = ((world.dayTime || 0) / 240) % 1;
+      const nightAmt = (dayPhase < 0.22 || dayPhase > 0.80) ? 1 : (dayPhase < 0.30 ? (0.30 - dayPhase) / 0.08 : (dayPhase > 0.72 ? (dayPhase - 0.72) / 0.08 : 0));
+      setMapNightFactor(nightAmt);
+      syncMapBiomeAudio();
+      syncDayPhasePill();
+      // Q / E 键丝滑环绕旋转镜头（绕 controls.target 绕 Y 轴，经典 PC 策略手感，模态框打开时静默停转）
+      const rotTarget = (!modalOpen ? ((keys.KeyQ ? 1 : 0) - (keys.KeyE ? 1 : 0)) : 0) * 1.55;
+      camOrbitVel += (rotTarget - camOrbitVel) * Math.min(1, worldDt * 11);
+      if (Math.abs(camOrbitVel) > 0.002) {
+        cancelMapCamGlide();
+        _gpOffset.copy(camera.position).sub(controls.target);
+        _gpOffset.applyAxisAngle(_gpUpAxis, camOrbitVel * worldDt);
+        camera.position.copy(controls.target).add(_gpOffset);
+      } else {
+        camOrbitVel = 0;
+      }
+      // WASD / 方向键平移：target 与 camera 同步平移，避免 OrbitControls 抵消
+      let panX = 0, panZ = 0;
+      if (!modalOpen) {
+        if (keys.KeyW) panZ -= 1;
+        if (keys.KeyS) panZ += 1;
+        if (keys.KeyA) panX -= 1;
+        if (keys.KeyD) panX += 1;
+      }
+      const panning = panX !== 0 || panZ !== 0;
+      if (panning) {
+        cancelMapCamGlide();
+        const speed = 18 * worldDt; // 适中速度
+        camera.getWorldDirection(_panDir);
+        _panDir.y = 0;
+        if (_panDir.lengthSq() < 1e-6) _panDir.set(0, 0, -1);
+        else _panDir.normalize();
+        // 右 = forward × up；WASD 方向按手感校正
+        _panDelta.set(_panDir.z, 0, -_panDir.x).multiplyScalar(-panX * speed);
+        _panDir.multiplyScalar(-panZ * speed);
+        _panDelta.add(_panDir);
+        controls.target.add(_panDelta);
+        camera.position.add(_panDelta);
+        cameraFree = true;
+        camFreeGoal.copy(controls.target);
+      } else if (!_mapCamTween && !cameraFree) {
+        // 仅非自由观察且无飞跃补间时跟随英雄
+        const goal = world.heroMesh.position;
+        _camBefore.copy(controls.target);
+        controls.target.lerp(goal, 1 - Math.pow(0.001, worldDt));
+        camera.position.add(_camDelta.copy(controls.target).sub(_camBefore));
+      } else if (!_mapCamTween) {
+        // 自由观察静止时保持 target，防止阻尼把视角拽走
+        camFreeGoal.copy(controls.target);
+      }
+      if (minimap && !modalOpen) minimap.update(dt);
+      controls.update();
+      renderActiveScene(mapScene, camera);
+      didRender = true;
     }
-    const panning = panX !== 0 || panZ !== 0;
-    if (panning) {
-      cancelMapCamGlide();
-      const speed = 18 * dt; // 适中速度
-      camera.getWorldDirection(_panDir);
-      _panDir.y = 0;
-      if (_panDir.lengthSq() < 1e-6) _panDir.set(0, 0, -1);
-      else _panDir.normalize();
-      // 右 = forward × up；WASD 方向按手感校正
-      _panDelta.set(_panDir.z, 0, -_panDir.x).multiplyScalar(-panX * speed);
-      _panDir.multiplyScalar(-panZ * speed);
-      _panDelta.add(_panDir);
-      controls.target.add(_panDelta);
-      camera.position.add(_panDelta);
-      cameraFree = true;
-      camFreeGoal.copy(controls.target);
-    } else if (!_mapCamTween && !cameraFree) {
-      // 仅非自由观察且无飞跃补间时跟随英雄
-      const goal = world.heroMesh.position;
-      _camBefore.copy(controls.target);
-      controls.target.lerp(goal, 1 - Math.pow(0.001, dt));
-      camera.position.add(_camDelta.copy(controls.target).sub(_camBefore));
-    } else if (!_mapCamTween) {
-      // 自由观察静止时保持 target，防止阻尼把视角拽走
-      camFreeGoal.copy(controls.target);
-    }
-    if (minimap) minimap.update(dt);
-    controls.update();
-    renderPass.scene = mapScene; // 确保后期处理在大地图场景
-    if (bloomEnabled) composer.render(); else renderer.render(mapScene, camera);
   } else if (state.mode === 'battle' && battle) {
     battle.update(dt, camera);
+    const curActiveId = battle.active?.id ?? null;
     if (battle !== _lastBattleRef) {
       _lastBattleRef = battle;
       _lastBattleFlankHits = battle.tacticsStats?.flankHits || 0;
-      _lastBattleActiveTurnKey = `${battle.round}:${battle.active?.id ?? ''}`;
+      _lastBattleRound = battle.round;
+      _lastBattleActiveId = curActiveId;
     } else {
       const curFlanks = battle.tacticsStats?.flankHits || 0;
       if (curFlanks > _lastBattleFlankHits) {
         _lastBattleFlankHits = curFlanks;
         playUiSfx('flank');
       }
-      const curTurnKey = `${battle.round}:${battle.active?.id ?? ''}`;
-      if (curTurnKey !== _lastBattleActiveTurnKey) {
-        _lastBattleActiveTurnKey = curTurnKey;
+      if (battle.round !== _lastBattleRound || curActiveId !== _lastBattleActiveId) {
+        _lastBattleRound = battle.round;
+        _lastBattleActiveId = curActiveId;
         if (!battle.over && !battle.autoBattle && battle.active?.side === 0) {
           playUiSfx('turn_ding');
         }
@@ -5632,9 +6183,16 @@ function loop() {
     ui.setAutoBattleIndicator(!photoMode && !!battle.autoBattle && !battle.over);
     syncSpellCastBar();
     controls.update();
-    renderPass.scene = battleScene; // 切换后期处理到战场场景
-    if (bloomEnabled) composer.render(); else renderer.render(battleScene, camera);
+    renderActiveScene(battleScene, camera);
+    didRender = true;
   }
+
+  if (didRender && !isThrottled) {
+    frameMonitor.push(frameMs);
+    maybeStepAdaptiveQuality(nowMs);
+  }
+  updatePerfHud(nowMs);
+
   if (SMOKE && ++smokeFrames === 45) {
     const d = document.getElementById('smoke');
     if (d && !d.textContent) d.textContent = 'OK';
@@ -5649,7 +6207,9 @@ function loop() {
 loop();
 
 // ---------- 调试句柄 ----------
-window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => minimap, startBattle, startArenaRun, startSkirmishBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
+window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => minimap, getTownScene: () => townScene,
+  getPerfStats, togglePerfHud, isPerfHudVisible: () => _perfHudVisible, setQuality: setQualityMode, closeTownScreen,
+  startBattle, startArenaRun, startSkirmishBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
   castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, isPhotoMode: () => photoMode, armyPower,
   setLang: (l) => {
     const r = setLang(l);
