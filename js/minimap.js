@@ -779,9 +779,15 @@ export class Minimap {
     this.hoverTip.className = 'mm-hover-tip hidden';
     container.appendChild(this.hoverTip);
     this.ctx = this.cv.getContext('2d');
-    // 地形静态缓存
+    // 地形静态缓存 + 合成底图静态缓存（地形/领土晕/战争迷雾/海岸线/静态地标仅在地图/迷雾/色盲/物件变更时重建）
     this.terrainCache = document.createElement('canvas');
     this.terrainCache.width = phys; this.terrainCache.height = phys;
+    this.staticBaseCache = document.createElement('canvas');
+    this.staticBaseCache.width = phys; this.staticBaseCache.height = phys;
+    this._lastStaticBaseSig = '';
+    this._staticBaseRebuilds = 0;
+    this._dynamicPulseAnchors = [];
+    this._lastRedrawMs = 0;
     this.renderTerrain();
     this.t = 1;
     this.getViewTile = getViewTile || null;
@@ -1057,12 +1063,17 @@ export class Minimap {
       this.terrainCache.width = 0;
       this.terrainCache.height = 0;
     }
+    if (this.staticBaseCache) {
+      this.staticBaseCache.width = 0;
+      this.staticBaseCache.height = 0;
+    }
     if (this.hoverTip) {
       this.hoverTip.remove?.();
     }
     this.cv = null;
     this.ctx = null;
     this.terrainCache = null;
+    this.staticBaseCache = null;
     this.hoverTip = null;
     this.world = null;
     this.getViewTile = null;
@@ -1074,6 +1085,7 @@ export class Minimap {
     this._coastEdges = null;
     this._fogPath = null;
     this._exploredClipPath = null;
+    this._dynamicPulseAnchors = [];
   }
 
   /** 标记小地图需要立即重绘（供外部状态变更或从全屏主城切回地图时调用） */
@@ -1085,6 +1097,309 @@ export class Minimap {
   /** 返回小地图 2D 画布累计重绘次数（供性能遥测与回归测试验证节流生效） */
   getDrawCount() {
     return this._drawCount || 0;
+  }
+
+  /** 返回最近一次小地图重绘耗时（毫秒，供性能遥测与回归测试验证 <0.3ms 缓存命中） */
+  getLastRedrawMs() {
+    return this._lastRedrawMs || 0;
+  }
+
+  /** 返回静态合成底图缓存重建次数 */
+  getStaticBaseRebuildCount() {
+    return this._staticBaseRebuilds || 0;
+  }
+
+  _rebuildStaticBaseCache(exp, ty, s, fpLive, cbModeLive, dpr) {
+    if (!this.staticBaseCache) return;
+    const phys = Math.round(SIZE * dpr);
+    if (this.staticBaseCache.width !== phys || this.staticBaseCache.height !== phys) {
+      this.staticBaseCache.width = phys;
+      this.staticBaseCache.height = phys;
+    }
+    const c = this.staticBaseCache.getContext('2d');
+    if (!c) return;
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, SIZE, SIZE);
+    c.drawImage(this.terrainCache, 0, 0, SIZE, SIZE);
+
+    // 1) 已探明我方皇家蓝与敌方赤红城堡领土柔光晕（绘制于战争迷雾掩膜之前，严格零透雾！）
+    let playerTerritory = 0, enemyTerritory = 0;
+    if (this.world.objects) {
+      c.save();
+      for (const o of this.world.objects.values()) {
+        if (o.kind !== 'castle' && o.kind !== 'enemyCastle') continue;
+        const expl = !exp || !!(exp[o.x] && exp[o.x][o.y]);
+        if (!expl) continue;
+        const cx = (o.x + 0.5) * s, cy = (o.y + 0.5) * s;
+        const isPlayer = o.kind === 'castle';
+        if (isPlayer) playerTerritory++; else enemyTerritory++;
+        const haloR = s * 3.38;
+        const g = c.createRadialGradient(cx, cy, s * 0.35, cx, cy, haloR);
+        if (isPlayer) {
+          g.addColorStop(0, `rgba(${fpLive.playerGlowRgb}, 0.28)`);
+          g.addColorStop(0.58, `rgba(${fpLive.playerRingRgb}, 0.12)`);
+          g.addColorStop(1, `rgba(${fpLive.playerGlowRgb}, 0)`);
+        } else {
+          g.addColorStop(0, `rgba(${fpLive.enemyGlowRgb}, 0.30)`);
+          g.addColorStop(0.58, `rgba(${fpLive.enemyThreatRgb}, 0.13)`);
+          g.addColorStop(1, `rgba(${fpLive.enemyGlowRgb}, 0)`);
+        }
+        c.fillStyle = g;
+        c.beginPath();
+        c.arc(cx, cy, haloR, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = isPlayer
+          ? `rgba(${fpLive.terrDashPlayerRgb}, 0.30)`
+          : `rgba(${fpLive.terrDashEnemyRgb}, 0.32)`;
+        c.lineWidth = 0.85;
+        c.setLineDash([2.3, 2.5]);
+        c.beginPath();
+        c.arc(cx, cy, s * 2.45, 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+      }
+      c.restore();
+    }
+    this._lastTerritoryHalos = { player: playerTerritory, enemy: enemyTerritory };
+
+    // 2) 战争迷雾（复用水平跨度合并 Path2D，单次 native fill）
+    if (exp) {
+      c.fillStyle = '#0a0e1a';
+      if (this._fogPath) {
+        c.fill(this._fogPath);
+      } else {
+        for (let x = 0; x < MAP.W; x++) for (let y = 0; y < MAP.H; y++)
+          if (!exp[x][y] && !(ty[x] && ty[x][y] === 'water'))
+            c.fillRect(Math.floor(x * s), Math.floor(y * s), Math.ceil(s), Math.ceil(s));
+      }
+    }
+
+    // 3) 古羊皮纸海图双层贴岸水纹等深波线（仅绘于已探索海岸外侧海面，零透雾，静态预烘焙！）
+    if (this._coastEdges && this._coastEdges.length) {
+      c.save();
+      c.lineCap = 'round';
+      c.strokeStyle = 'rgba(218, 242, 255, 0.27)';
+      c.lineWidth = 0.85;
+      c.beginPath();
+      for (let i = 0; i < this._coastEdges.length; i++) {
+        const e = this._coastEdges[i];
+        if (exp && !(exp[e.x] && exp[e.x][e.y])) continue;
+        const x0 = e.x * s, y0 = e.y * s, x1 = (e.x + 1) * s, y1 = (e.y + 1) * s;
+        const off = 1.82;
+        if (e.dy === -1) { c.moveTo(x0, y0 - off); c.lineTo(x1, y0 - off); }
+        else if (e.dy === 1) { c.moveTo(x0, y1 + off); c.lineTo(x1, y1 + off); }
+        else if (e.dx === -1) { c.moveTo(x0 - off, y0); c.lineTo(x0 - off, y1); }
+        else if (e.dx === 1) { c.moveTo(x1 + off, y0); c.lineTo(x1 + off, y1); }
+      }
+      c.stroke();
+      c.strokeStyle = 'rgba(186, 226, 248, 0.16)';
+      c.lineWidth = 0.65;
+      c.setLineDash([2.2, 2.2]);
+      c.beginPath();
+      for (let i = 0; i < this._coastEdges.length; i++) {
+        const e = this._coastEdges[i];
+        if (exp && !(exp[e.x] && exp[e.x][e.y])) continue;
+        const x0 = e.x * s, y0 = e.y * s, x1 = (e.x + 1) * s, y1 = (e.y + 1) * s;
+        const off2 = 3.40;
+        if (e.dy === -1) { c.moveTo(x0, y0 - off2); c.lineTo(x1, y0 - off2); }
+        else if (e.dy === 1) { c.moveTo(x0, y1 + off2); c.lineTo(x1, y1 + off2); }
+        else if (e.dx === -1) { c.moveTo(x0 - off2, y0); c.lineTo(x0 - off2, y1); }
+        else if (e.dx === 1) { c.moveTo(x1 + off2, y0); c.lineTo(x1 + off2, y1); }
+      }
+      c.stroke();
+      c.setLineDash([]);
+      c.restore();
+    }
+
+    // 4) 静态敌方警戒圈（野怪 / 敌堡，严守已探索裁切）
+    c.save();
+    if (exp) {
+      if (this._exploredClipPath) {
+        c.clip(this._exploredClipPath);
+      } else {
+        c.beginPath();
+        for (let x = 0; x < MAP.W; x++) for (let y = 0; y < MAP.H; y++) {
+          if ((ty?.[x] && ty[x][y] === 'water') || (exp[x] && exp[x][y])) {
+            c.rect(Math.floor(x * s), Math.floor(y * s), Math.ceil(s), Math.ceil(s));
+          }
+        }
+        c.clip();
+      }
+    }
+    if (this.world.objects) {
+      for (const o of this.world.objects.values()) {
+        const expl = exp && exp[o.x] && exp[o.x][o.y];
+        if (expl === false) continue;
+        if (o.kind !== 'monster' && o.kind !== 'enemyCastle') continue;
+        const ox = (o.x + 0.5) * s, oy = (o.y + 0.5) * s;
+        const rad = o.data?.boss ? s * 2.15 : (o.kind === 'enemyCastle' ? s * 2.0 : s * 1.55);
+        c.fillStyle = o.data?.boss ? `rgba(${fpLive.enemyGlowRgb},0.34)`
+          : o.kind === 'enemyCastle' ? `rgba(${fpLive.enemyGlowRgb},0.28)`
+          : `rgba(${fpLive.enemyGlowRgb},0.20)`;
+        c.beginPath();
+        c.arc(ox, oy, rad, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+    c.restore();
+
+    // 5) 静态战略图标层 + 收集少量动态脉动锚点（enemyCastle / boss / unvisited obelisk / unfound grail）
+    const minePips = { gold: 0, sawmill: 0, ore: 0, owned: 0, enemy: 0 };
+    const obStats = { visited: 0, unvisited: 0 };
+    let bossCrownCount = 0;
+    const anchors = [];
+    if (this.world.objects) {
+      for (const o of this.world.objects.values()) {
+        if (o.kind === 'enemyHero') continue;
+        const expl = exp && exp[o.x] && exp[o.x][o.y];
+        if (expl === false) continue;
+        const cx = (o.x + 0.5) * s, cy = (o.y + 0.5) * s;
+        if (o.kind === 'castle') {
+          drawDiamond(c, cx, cy, 4.1);
+          c.fillStyle = fpLive.playerFill;
+          c.fill();
+          c.strokeStyle = fpLive.playerRim;
+          c.lineWidth = 1.15;
+          c.stroke();
+          c.fillStyle = fpLive.playerCore;
+          c.fillRect(cx - 0.9, cy - 0.9, 1.8, 1.8);
+        } else if (o.kind === 'enemyCastle') {
+          anchors.push({ kind: 'enemyCastle', cx, cy });
+          drawDiamond(c, cx, cy, 4.1);
+          c.fillStyle = fpLive.enemyFill;
+          c.fill();
+          c.strokeStyle = fpLive.enemyRim;
+          c.lineWidth = 1.05;
+          c.stroke();
+          c.fillStyle = fpLive.enemyCore;
+          c.fillRect(cx - 0.85, cy - 0.85, 1.7, 1.7);
+        } else if (o.kind === 'monster' && o.data.boss) {
+          bossCrownCount++;
+          anchors.push({ kind: 'boss', cx, cy });
+          drawDiamond(c, cx, cy, 4.2);
+          c.fillStyle = fpLive.bossFill;
+          c.fill();
+          c.strokeStyle = fpLive.bossSpikeCol;
+          c.lineWidth = 1.15;
+          c.stroke();
+          c.fillStyle = fpLive.bossCore;
+          c.fillRect(cx - 0.85, cy - 0.85, 1.7, 1.7);
+        } else if (o.kind === 'landmark') {
+          const lk = o.data.landmark;
+          const done = !!(o.data.visited || o.data.cleared || o.data.claimed);
+          if (lk === 'grail_site') {
+            if (!done) anchors.push({ kind: 'grail', cx, cy });
+            drawDiamond(c, cx, cy, 4.0);
+            c.fillStyle = cbModeLive ? '#F0E442' : '#fde047';
+            c.fill();
+            c.strokeStyle = cbModeLive ? '#0c2340' : 'rgba(0,0,0,0.85)';
+            c.lineWidth = 0.95;
+            c.stroke();
+          } else if (lk === 'obelisk') {
+            if (done) {
+              obStats.visited++;
+              c.save();
+              c.fillStyle = 'rgba(14, 116, 144, 0.88)';
+              c.beginPath(); c.arc(cx, cy, 3.2, 0, Math.PI * 2); c.fill();
+              c.strokeStyle = '#67e8f9';
+              c.lineWidth = 0.95;
+              c.stroke();
+              c.strokeStyle = '#fef08a';
+              c.lineWidth = 1.05;
+              c.lineCap = 'round'; c.lineJoin = 'round';
+              c.beginPath();
+              c.moveTo(cx - 1.4, cy + 0.1);
+              c.lineTo(cx - 0.3, cy + 1.2);
+              c.lineTo(cx + 1.6, cy - 1.2);
+              c.stroke();
+              c.restore();
+            } else {
+              obStats.unvisited++;
+              anchors.push({ kind: 'obelisk', cx, cy });
+              drawDiamond(c, cx, cy, 3.35);
+              c.fillStyle = '#f59e0b';
+              c.fill();
+              c.strokeStyle = '#fef08a';
+              c.lineWidth = 0.9;
+              c.stroke();
+            }
+          } else if (done) {
+            c.fillStyle = 'rgba(148,163,184,0.68)';
+            c.beginPath();
+            c.arc(cx, cy, 1.55, 0, Math.PI * 2);
+            c.fill();
+          } else {
+            const isMajorPoi = lk === 'shrine' || lk === 'dragon_utopia' ||
+              lk === 'vault' || lk === 'library' || lk === 'university' || lk === 'seer_hut' || lk === 'mana_vortex';
+            drawStar4(c, cx, cy, isMajorPoi ? 3.4 : 2.7, isMajorPoi ? 1.3 : 1.05);
+            c.fillStyle = lk === 'dragon_utopia' ? '#fbbf24' : (isMajorPoi ? '#22d3ee' : '#34d399');
+            c.fill();
+            c.strokeStyle = 'rgba(10,14,26,0.75)';
+            c.lineWidth = 0.7;
+            c.stroke();
+          }
+        } else if (o.kind === 'artifact') {
+          drawDiamond(c, cx, cy, 2.5);
+          c.fillStyle = '#c084fc';
+          c.fill();
+        } else if (o.kind === 'mine') {
+          const mk = o.data?.mine || 'gold';
+          if (mk === 'gold') minePips.gold++;
+          else if (mk === 'sawmill') minePips.sawmill++;
+          else minePips.ore++;
+          const mOwn = o.data?.owner === 'enemy' ? 'enemy' : ((o.data?.owned || o.data?.owner === 'player') ? 'player' : null);
+          if (mOwn === 'player') minePips.owned++;
+          else if (mOwn === 'enemy') minePips.enemy = (minePips.enemy || 0) + 1;
+          const fillCol = mk === 'sawmill' ? fpLive.mineSawmill : (mk === 'ore' ? fpLive.mineOre : fpLive.mineGold);
+          const coreCol = mk === 'sawmill' ? fpLive.mineSawmillCore : (mk === 'ore' ? fpLive.mineOreCore : fpLive.mineGoldCore);
+          if (mOwn === 'player') {
+            c.strokeStyle = `rgba(${fpLive.playerRingRgb}, 0.96)`;
+            c.lineWidth = 1.2;
+            c.beginPath();
+            c.arc(cx, cy, 4.0, 0, Math.PI * 2);
+            c.stroke();
+          } else if (mOwn === 'enemy') {
+            c.strokeStyle = fpLive.mineRingEnemy;
+            c.lineWidth = 1.25;
+            if (cbModeLive) c.setLineDash([2.0, 1.4]);
+            c.beginPath();
+            c.arc(cx, cy, 4.05, 0, Math.PI * 2);
+            c.stroke();
+            c.setLineDash([]);
+          } else {
+            c.strokeStyle = 'rgba(243, 203, 104, 0.42)';
+            c.lineWidth = 0.75;
+            c.beginPath();
+            c.arc(cx, cy, 3.65, 0, Math.PI * 2);
+            c.stroke();
+          }
+          drawDiamond(c, cx, cy, 2.85);
+          c.fillStyle = fillCol;
+          c.fill();
+          c.strokeStyle = 'rgba(10, 12, 18, 0.85)';
+          c.lineWidth = 0.8;
+          c.stroke();
+          c.fillStyle = coreCol;
+          c.fillRect(cx - 0.65, cy - 0.65, 1.3, 1.3);
+        } else {
+          c.fillStyle = o.kind === 'monster' ? fpLive.monsterFill : '#ffe9b0';
+          c.fillRect(cx - 1.5, cy - 1.5, 3, 3);
+        }
+      }
+    }
+    this._dynamicPulseAnchors = anchors;
+    this._lastMinePips = minePips;
+    this._lastTerritoryCounts = {
+      player: playerTerritory + minePips.owned,
+      enemy: enemyTerritory + (minePips.enemy || 0),
+      playerCastles: playerTerritory,
+      playerMines: minePips.owned,
+      enemyCastles: enemyTerritory,
+      enemyMines: minePips.enemy || 0,
+    };
+    this._lastObeliskStats = obStats;
+    this._lastBossCrownCount = bossCrownCount;
+    this._staticBaseRebuilds++;
   }
 
   _computeFogHash(exp, ty) {
@@ -1194,6 +1509,11 @@ export class Minimap {
     this.cv.style.height = `${SIZE}px`;
     this.terrainCache.width = phys;
     this.terrainCache.height = phys;
+    if (this.staticBaseCache) {
+      this.staticBaseCache.width = phys;
+      this.staticBaseCache.height = phys;
+      this._lastStaticBaseSig = '';
+    }
     this.renderTerrain();
     this.t = 1;
     this.update(0);
@@ -1567,10 +1887,12 @@ export class Minimap {
       if (wallElapsed < minIntervalMs && this.t < (minIntervalMs * 0.001)) return;
     }
 
+    const _tDraw0 = performance.now();
     this._dirty = false;
     this._drawCount++;
     this._lastDrawMs = nowWall;
     this._lastWorldRev = revLive;
+    const objSizeLive = this.world.objects ? this.world.objects.size : 0;
     {
       const hSnap = this.world.hero;
       this._snapHeroX = hSnap ? hSnap.x : -999;
@@ -1588,7 +1910,7 @@ export class Minimap {
       this._snapViewX = vtSnap && Number.isFinite(vtSnap.x) ? vtSnap.x : NaN;
       this._snapViewY = vtSnap && Number.isFinite(vtSnap.y) ? vtSnap.y : NaN;
       this._snapViewDist = (vtSnap && Number.isFinite(vtSnap.dist)) ? vtSnap.dist : (Number.isFinite(this.world._lastCamDist) ? this.world._lastCamDist : 22);
-      this._snapObjSize = this.world.objects ? this.world.objects.size : 0;
+      this._snapObjSize = objSizeLive;
       this._snapBmSize = this.world.bookmarks ? this.world.bookmarks.size : 0;
       this._snapTrailLen = (this.world._activeWalkSteps?.length || 0) + (this.world._previewPathSteps?.length || 0);
       this._snapPlayerLen = this.world.playerHeroes ? this.world.playerHeroes.length : 0;
@@ -1612,354 +1934,86 @@ export class Minimap {
     const c = this.ctx, s = SIZE / MAP.W;
     const dpr = this._dpr || 1;
     this._syncFogPathCache(exp, ty, s, fogHash);
-    c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const now = performance.now();
-    const radarWave1 = (now % 1800) / 1800;
-    const radarWave2 = ((now + 900) % 1800) / 1800;
-    c.drawImage(this.terrainCache, 0, 0, SIZE, SIZE);
-    // Wave 13：已探明我方皇家蓝与敌方赤红城堡领土柔光晕（绘制于战争迷雾掩膜之前，确保任何外晕自动被未探索迷雾严密裁剪、零透雾！）
-    let playerTerritory = 0, enemyTerritory = 0;
     const fpLive = getMinimapFactionPalette(cbModeLive);
     this._cbModeActive = cbModeLive;
     this._compactCbModeSynced = true;
-    if (this.world.objects) {
-      c.save();
-      for (const o of this.world.objects.values()) {
-        if (o.kind !== 'castle' && o.kind !== 'enemyCastle') continue;
-        const expl = !exp || !!(exp[o.x] && exp[o.x][o.y]);
-        if (!expl) continue;
-        const cx = (o.x + 0.5) * s, cy = (o.y + 0.5) * s;
-        const shimmer = 0.5 + 0.5 * Math.sin(now / 1350 + o.x * 0.7 + o.y * 0.5);
-        const isPlayer = o.kind === 'castle';
-        if (isPlayer) playerTerritory++; else enemyTerritory++;
-        const haloR = s * (3.25 + shimmer * 0.28);
-        const g = c.createRadialGradient(cx, cy, s * 0.35, cx, cy, haloR);
-        if (isPlayer) {
-          g.addColorStop(0, `rgba(${fpLive.playerGlowRgb}, ${(0.24 + shimmer * 0.08).toFixed(2)})`);
-          g.addColorStop(0.58, `rgba(${fpLive.playerRingRgb}, ${(0.10 + shimmer * 0.04).toFixed(2)})`);
-          g.addColorStop(1, `rgba(${fpLive.playerGlowRgb}, 0)`);
-        } else {
-          g.addColorStop(0, `rgba(${fpLive.enemyGlowRgb}, ${(0.26 + shimmer * 0.08).toFixed(2)})`);
-          g.addColorStop(0.58, `rgba(${fpLive.enemyThreatRgb}, ${(0.11 + shimmer * 0.04).toFixed(2)})`);
-          g.addColorStop(1, `rgba(${fpLive.enemyGlowRgb}, 0)`);
-        }
-        c.fillStyle = g;
-        c.beginPath();
-        c.arc(cx, cy, haloR, 0, Math.PI * 2);
-        c.fill();
-        // 古海图虚线领土疆界环
-        c.strokeStyle = isPlayer
-          ? `rgba(${fpLive.terrDashPlayerRgb}, ${(0.24 + shimmer * 0.12).toFixed(2)})`
-          : `rgba(${fpLive.terrDashEnemyRgb}, ${(0.26 + shimmer * 0.12).toFixed(2)})`;
-        c.lineWidth = 0.85;
-        c.setLineDash([2.3, 2.5]);
-        c.beginPath();
-        c.arc(cx, cy, s * 2.45, 0, Math.PI * 2);
-        c.stroke();
-        c.setLineDash([]);
-      }
-      c.restore();
+
+    // 静态合成层缓存（地形 + 城堡领土晕 + 战争迷雾 + 贴岸等深线 + 静态敌警圈 + 静态地标/矿场/城堡）：单次 drawImage 极速拷贝！
+    const staticBaseSig = `${this._lastTerrainSig}|${fogHash}|${revLive}|${cbModeLive ? 1 : 0}|${dpr}|${objSizeLive}`;
+    if (this._lastStaticBaseSig !== staticBaseSig) {
+      this._rebuildStaticBaseCache(exp, ty, s, fpLive, cbModeLive, dpr);
+      this._lastStaticBaseSig = staticBaseSig;
     }
-    this._lastTerritoryHalos = { player: playerTerritory, enemy: enemyTerritory };
-    // 战争迷雾：未探索区域涂黑（复用水平跨度合并 Path2D 缓存，单次 fill 替代千次 fillRect）。
-    // 水格跳过，与主视图口径一致——没有船，远海永远探索不到，涂黑只会让
-    // 小地图常年一片黑（水格占全图 43%），完全失去导航价值。
-    if (exp) {
-      c.fillStyle = '#0a0e1a';
-      if (this._fogPath) {
-        c.fill(this._fogPath);
-      } else {
-        for (let x = 0; x < MAP.W; x++) for (let y = 0; y < MAP.H; y++)
-          if (!exp[x][y] && !(ty[x] && ty[x][y] === 'water'))
-            c.fillRect(Math.floor(x * s), Math.floor(y * s), Math.ceil(s), Math.ceil(s));
-      }
-    }
-    // Wave 11：古羊皮纸海图双层贴岸水纹等深波线（严格仅绘制在已探索海岸线外侧海面，绝不透雾！）
-    if (this._coastEdges && this._coastEdges.length) {
-      const ripBreath = 0.5 + 0.5 * Math.sin(now / 1100);
-      c.save();
-      c.lineCap = 'round';
-      // 内环柔和近岸等深线
-      c.strokeStyle = `rgba(218, 242, 255, ${(0.22 + ripBreath * 0.10).toFixed(2)})`;
-      c.lineWidth = 0.85;
-      c.beginPath();
-      for (let i = 0; i < this._coastEdges.length; i++) {
-        const e = this._coastEdges[i];
-        if (exp && !(exp[e.x] && exp[e.x][e.y])) continue;
-        const x0 = e.x * s, y0 = e.y * s, x1 = (e.x + 1) * s, y1 = (e.y + 1) * s;
-        const off = 1.65 + ripBreath * 0.35;
-        if (e.dy === -1) { c.moveTo(x0, y0 - off); c.lineTo(x1, y0 - off); }
-        else if (e.dy === 1) { c.moveTo(x0, y1 + off); c.lineTo(x1, y1 + off); }
-        else if (e.dx === -1) { c.moveTo(x0 - off, y0); c.lineTo(x0 - off, y1); }
-        else if (e.dx === 1) { c.moveTo(x1 + off, y0); c.lineTo(x1 + off, y1); }
-      }
-      c.stroke();
-      // 外环淡雅海图虚线波纹
-      c.strokeStyle = `rgba(186, 226, 248, ${(0.12 + (1 - ripBreath) * 0.08).toFixed(2)})`;
-      c.lineWidth = 0.65;
-      c.setLineDash([2.2, 2.2]);
-      c.beginPath();
-      for (let i = 0; i < this._coastEdges.length; i++) {
-        const e = this._coastEdges[i];
-        if (exp && !(exp[e.x] && exp[e.x][e.y])) continue;
-        const x0 = e.x * s, y0 = e.y * s, x1 = (e.x + 1) * s, y1 = (e.y + 1) * s;
-        const off2 = 3.55 - ripBreath * 0.30;
-        if (e.dy === -1) { c.moveTo(x0, y0 - off2); c.lineTo(x1, y0 - off2); }
-        else if (e.dy === 1) { c.moveTo(x0, y1 + off2); c.lineTo(x1, y1 + off2); }
-        else if (e.dx === -1) { c.moveTo(x0 - off2, y0); c.lineTo(x0 - off2, y1); }
-        else if (e.dx === 1) { c.moveTo(x1 + off2, y0); c.lineTo(x1 + off2, y1); }
-      }
-      c.stroke();
-      c.setLineDash([]);
-      c.restore();
-    }
+
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const now = nowWall;
+    const radarWave1 = (now % 1800) / 1800;
+    const radarWave2 = ((now + 900) % 1800) / 1800;
+    c.drawImage(this.staticBaseCache, 0, 0, SIZE, SIZE);
+
+    // 动态层 1：仅绘制缓存锚点（敌堡/黑龙/圣杯/未参悟方尖碑）的轻柔脉动信标 + 当前可见敌方领主
     const vis = this.world.visible;
-    // 1) 敌方势力警戒光晕（已探索可见野怪 3×3 警戒圈 / 敌堡 / 当前可见敌方英雄；半雾态严守裁切于已探索格与水域，零透雾！）
-    c.save();
-    if (exp) {
-      if (this._exploredClipPath) {
-        c.clip(this._exploredClipPath);
-      } else {
-        const tyLive = this.world.type;
-        c.beginPath();
-        for (let x = 0; x < MAP.W; x++) for (let y = 0; y < MAP.H; y++) {
-          if ((tyLive[x] && tyLive[x][y] === 'water') || (exp[x] && exp[x][y])) {
-            c.rect(Math.floor(x * s), Math.floor(y * s), Math.ceil(s), Math.ceil(s));
-          }
-        }
-        c.clip();
-      }
-    }
-    for (const o of this.world.objects.values()) {
-      const expl = exp && exp[o.x] && exp[o.x][o.y];
-      if (expl === false) continue;
-      if (o.kind === 'enemyHero' && vis && !(vis[o.x] && vis[o.x][o.y])) continue;
-      if (o.kind !== 'monster' && o.kind !== 'enemyCastle' && o.kind !== 'enemyHero') continue;
-      const ox = (o.x + 0.5) * s, oy = (o.y + 0.5) * s;
-      const rad = o.data?.boss ? s * 2.15 : (o.kind === 'enemyCastle' ? s * 2.0 : (o.kind === 'enemyHero' ? s * 1.75 : s * 1.55));
-      c.fillStyle = o.data?.boss ? `rgba(${fpLive.enemyGlowRgb},0.34)`
-        : o.kind === 'enemyHero' ? `rgba(${fpLive.enemyThreatRgb},0.38)`
-        : o.kind === 'enemyCastle' ? `rgba(${fpLive.enemyGlowRgb},0.28)`
-        : `rgba(${fpLive.enemyGlowRgb},0.20)`;
-      c.beginPath();
-      c.arc(ox, oy, rad, 0, Math.PI * 2);
-      c.fill();
-    }
-    c.restore();
-    // 2) Wave 17：战术图标层级（黑龙熔岩赤金王冠光环、城堡皇家蓝/暗影赤金菱盾、方尖碑未参悟琥珀菱 vs 已参悟青金勾选环、矿场占领/中立彩色宝石点）
-    const minePips = { gold: 0, sawmill: 0, ore: 0, owned: 0, enemy: 0 };
-    const obStats = { visited: 0, unvisited: 0 };
-    let bossCrownCount = 0;
-    for (const o of this.world.objects.values()) {
-      const expl = exp && exp[o.x] && exp[o.x][o.y];
-      if (expl === false) continue; // 未探索不显示
-      // 敌方英雄仅当前可见时显示
-      if (o.kind === 'enemyHero' && vis && !(vis[o.x] && vis[o.x][o.y])) continue;
-      const cx = (o.x + 0.5) * s, cy = (o.y + 0.5) * s;
-      if (o.kind === 'castle') {
-        drawDiamond(c, cx, cy, 4.1);
-        c.fillStyle = fpLive.playerFill;
-        c.fill();
-        c.strokeStyle = fpLive.playerRim;
-        c.lineWidth = 1.15;
-        c.stroke();
-        c.fillStyle = fpLive.playerCore;
-        c.fillRect(cx - 0.9, cy - 0.9, 1.8, 1.8);
-      } else if (o.kind === 'enemyCastle') {
-        // Wave 11/17/62：已探明敌方城堡任务目标脉动信标环 + 敌方菱盾（支持 Okabe-Ito cb-mode 朱橙高对比，严格不透雾）
-        c.save();
-        c.lineWidth = 1.0;
-        c.strokeStyle = `rgba(${fpLive.enemyThreatRgb}, ${((1 - radarWave2) * 0.62).toFixed(2)})`;
-        c.beginPath();
-        c.arc(cx, cy, 4.0 + radarWave2 * 5.8, 0, Math.PI * 2);
-        c.stroke();
-        c.restore();
-        drawDiamond(c, cx, cy, 4.1);
-        c.fillStyle = fpLive.enemyFill;
-        c.fill();
-        c.strokeStyle = fpLive.enemyRim;
-        c.lineWidth = 1.05;
-        c.stroke();
-        c.fillStyle = fpLive.enemyCore;
-        c.fillRect(cx - 0.85, cy - 0.85, 1.7, 1.7);
-      } else if (o.kind === 'monster' && o.data.boss) {
-        // Wave 17/62：黑龙终局巢穴脉动熔岩赤金王冠光环 + 双频警示波（cb-mode 切 Okabe-Ito 朱橙 #D55E00 + 虚线告警波，仅已探索可见，绝不透雾）
-        bossCrownCount++;
-        const crownPulse = 0.5 + 0.5 * Math.sin(now / 360);
-        c.save();
-        const bg = c.createRadialGradient(cx, cy, 1.5, cx, cy, 9.2 + crownPulse * 2.0);
-        bg.addColorStop(0, `rgba(${fpLive.bossRgb}, ${(0.42 + crownPulse * 0.16).toFixed(2)})`);
-        bg.addColorStop(0.55, `rgba(${fpLive.enemyGlowRgb}, ${(0.20 + crownPulse * 0.10).toFixed(2)})`);
-        bg.addColorStop(1, `rgba(${fpLive.enemyGlowRgb}, 0)`);
-        c.fillStyle = bg;
-        c.beginPath(); c.arc(cx, cy, 9.2 + crownPulse * 2.0, 0, Math.PI * 2); c.fill();
-        // 熔岩赤金六芒王冠锯齿环
-        const crR = 5.4 + crownPulse * 0.75;
-        c.strokeStyle = `rgba(${fpLive.bossCrownRingRgb}, ${(0.68 + crownPulse * 0.28).toFixed(2)})`;
-        c.lineWidth = 1.05;
-        if (cbModeLive) c.setLineDash([2.4, 1.6]);
-        c.beginPath();
-        c.arc(cx, cy, crR, 0, Math.PI * 2);
-        c.stroke();
-        c.setLineDash([]);
-        c.strokeStyle = fpLive.bossSpikeCol;
-        c.lineWidth = 0.9;
-        c.beginPath();
-        for (let ci = 0; ci < 6; ci++) {
-          const ca = (ci / 6) * Math.PI * 2 - Math.PI / 2;
-          c.moveTo(cx + Math.cos(ca) * (crR - 0.3), cy + Math.sin(ca) * (crR - 0.3));
-          c.lineTo(cx + Math.cos(ca) * (crR + 2.0), cy + Math.sin(ca) * (crR + 2.0));
-        }
-        c.stroke();
-        // 扩散雷达警示波
-        c.lineWidth = 1.1;
-        c.strokeStyle = `rgba(${fpLive.enemyThreatRgb}, ${((1 - radarWave1) * 0.76).toFixed(2)})`;
-        if (cbModeLive) c.setLineDash([2.6, 2.0]);
-        c.beginPath();
-        c.arc(cx, cy, 4.4 + radarWave1 * 8.0, 0, Math.PI * 2);
-        c.stroke();
-        c.setLineDash([]);
-        c.restore();
-        drawDiamond(c, cx, cy, 4.2);
-        c.fillStyle = fpLive.bossFill;
-        c.fill();
-        c.strokeStyle = fpLive.bossSpikeCol;
-        c.lineWidth = 1.15;
-        c.stroke();
-        c.fillStyle = fpLive.bossCore;
-        c.fillRect(cx - 0.85, cy - 0.85, 1.7, 1.7);
-      } else if (o.kind === 'landmark') {
-        const lk = o.data.landmark;
-        const done = !!(o.data.visited || o.data.cleared || o.data.claimed);
-        if (lk === 'grail_site') {
-          // Wave 75：传说圣杯埋藏点脉动雷达指引环（Normal 圣金 / cb-mode Okabe-Ito 亮黄 #F0E442 + 天蓝 #56B4E9 双波，未掘出前柔和脉冲提示）
-          if (!done) {
-            c.save();
-            c.lineWidth = 1.2;
-            c.strokeStyle = cbModeLive
-              ? `rgba(240, 228, 66, ${((1 - radarWave1) * 0.92).toFixed(2)})`
-              : `rgba(253, 224, 71, ${((1 - radarWave1) * 0.88).toFixed(2)})`;
-            c.beginPath();
-            c.arc(cx, cy, 4.2 + radarWave1 * 8.4, 0, Math.PI * 2);
-            c.stroke();
-            c.lineWidth = 0.85;
-            c.strokeStyle = cbModeLive
-              ? `rgba(86, 180, 233, ${((1 - radarWave2) * 0.72).toFixed(2)})`
-              : `rgba(254, 249, 195, ${((1 - radarWave2) * 0.56).toFixed(2)})`;
-            c.beginPath();
-            c.arc(cx, cy, 4.0 + radarWave2 * 6.8, 0, Math.PI * 2);
-            c.stroke();
-            c.restore();
-          }
-          drawDiamond(c, cx, cy, 4.0);
-          c.fillStyle = cbModeLive ? '#F0E442' : '#fde047';
-          c.fill();
-          c.strokeStyle = cbModeLive ? '#0c2340' : 'rgba(0,0,0,0.85)';
-          c.lineWidth = 0.95;
-          c.stroke();
-        } else if (lk === 'obelisk') {
-          // Wave 17：远古方尖碑清晰双态区分——已参悟（静谧青金光环 + 精致勾选 ✓）vs 未参悟（脉动琥珀金菱徽 + 琥珀信标环）
-          if (done) {
-            obStats.visited++;
-            c.save();
-            c.fillStyle = 'rgba(14, 116, 144, 0.88)';
-            c.beginPath(); c.arc(cx, cy, 3.2, 0, Math.PI * 2); c.fill();
-            c.strokeStyle = '#67e8f9';
-            c.lineWidth = 0.95;
-            c.stroke();
-            c.strokeStyle = '#fef08a';
-            c.lineWidth = 1.05;
-            c.lineCap = 'round'; c.lineJoin = 'round';
-            c.beginPath();
-            c.moveTo(cx - 1.4, cy + 0.1);
-            c.lineTo(cx - 0.3, cy + 1.2);
-            c.lineTo(cx + 1.6, cy - 1.2);
-            c.stroke();
-            c.restore();
-          } else {
-            obStats.unvisited++;
-            c.save();
-            c.lineWidth = 1.0;
-            c.strokeStyle = `rgba(251, 191, 36, ${((1 - radarWave1) * 0.72).toFixed(2)})`;
-            c.beginPath();
-            c.arc(cx, cy, 3.3 + radarWave1 * 5.0, 0, Math.PI * 2);
-            c.stroke();
-            c.restore();
-            drawDiamond(c, cx, cy, 3.35);
-            c.fillStyle = '#f59e0b';
-            c.fill();
-            c.strokeStyle = '#fef08a';
-            c.lineWidth = 0.9;
-            c.stroke();
-          }
-        } else if (done) {
-          c.fillStyle = 'rgba(148,163,184,0.68)';
+    const anchors = this._dynamicPulseAnchors;
+    if (anchors && anchors.length) {
+      c.save();
+      for (let ai = 0; ai < anchors.length; ai++) {
+        const a = anchors[ai];
+        if (a.kind === 'enemyCastle') {
+          c.lineWidth = 1.0;
+          c.strokeStyle = `rgba(${fpLive.enemyThreatRgb}, ${((1 - radarWave2) * 0.62).toFixed(2)})`;
           c.beginPath();
-          c.arc(cx, cy, 1.55, 0, Math.PI * 2);
-          c.fill();
-        } else {
-          const isMajorPoi = lk === 'shrine' || lk === 'dragon_utopia' ||
-            lk === 'vault' || lk === 'library' || lk === 'university' || lk === 'seer_hut' || lk === 'mana_vortex';
-          drawStar4(c, cx, cy, isMajorPoi ? 3.4 : 2.7, isMajorPoi ? 1.3 : 1.05);
-          c.fillStyle = lk === 'dragon_utopia' ? '#fbbf24' : (isMajorPoi ? '#22d3ee' : '#34d399');
-          c.fill();
-          c.strokeStyle = 'rgba(10,14,26,0.75)';
-          c.lineWidth = 0.7;
+          c.arc(a.cx, a.cy, 4.0 + radarWave2 * 5.8, 0, Math.PI * 2);
           c.stroke();
-        }
-      } else if (o.kind === 'artifact') {
-        drawDiamond(c, cx, cy, 2.5);
-        c.fillStyle = '#c084fc';
-        c.fill();
-      } else if (o.kind === 'mine') {
-        // Wave 14/17/72：已探索矿场分类彩色宝石标点（同步我方皇家蓝 / 敌方绯红或 cb-mode 朱橙 / 中立暗金三态控权外环）
-        const mk = o.data?.mine || 'gold';
-        if (mk === 'gold') minePips.gold++;
-        else if (mk === 'sawmill') minePips.sawmill++;
-        else minePips.ore++;
-        const mOwn = o.data?.owner === 'enemy' ? 'enemy' : ((o.data?.owned || o.data?.owner === 'player') ? 'player' : null);
-        if (mOwn === 'player') minePips.owned++;
-        else if (mOwn === 'enemy') minePips.enemy = (minePips.enemy || 0) + 1;
-        const fillCol = mk === 'sawmill' ? fpLive.mineSawmill : (mk === 'ore' ? fpLive.mineOre : fpLive.mineGold);
-        const coreCol = mk === 'sawmill' ? fpLive.mineSawmillCore : (mk === 'ore' ? fpLive.mineOreCore : fpLive.mineGoldCore);
-        if (mOwn === 'player') {
-          c.strokeStyle = `rgba(${fpLive.playerRingRgb}, 0.96)`;
-          c.lineWidth = 1.2;
-          c.beginPath();
-          c.arc(cx, cy, 4.0, 0, Math.PI * 2);
-          c.stroke();
-        } else if (mOwn === 'enemy') {
-          c.strokeStyle = fpLive.mineRingEnemy;
-          c.lineWidth = 1.25;
-          if (cbModeLive) c.setLineDash([2.0, 1.4]);
-          c.beginPath();
-          c.arc(cx, cy, 4.05, 0, Math.PI * 2);
-          c.stroke();
+        } else if (a.kind === 'boss') {
+          const crownPulse = 0.5 + 0.5 * Math.sin(now / 360);
+          const crR = 5.4 + crownPulse * 0.75;
+          c.strokeStyle = `rgba(${fpLive.bossCrownRingRgb}, ${(0.68 + crownPulse * 0.28).toFixed(2)})`;
+          c.lineWidth = 1.05;
+          if (cbModeLive) c.setLineDash([2.4, 1.6]);
+          c.beginPath(); c.arc(a.cx, a.cy, crR, 0, Math.PI * 2); c.stroke();
           c.setLineDash([]);
-        } else {
-          c.strokeStyle = 'rgba(243, 203, 104, 0.42)';
-          c.lineWidth = 0.75;
-          c.beginPath();
-          c.arc(cx, cy, 3.65, 0, Math.PI * 2);
-          c.stroke();
+          c.lineWidth = 1.1;
+          c.strokeStyle = `rgba(${fpLive.enemyThreatRgb}, ${((1 - radarWave1) * 0.76).toFixed(2)})`;
+          if (cbModeLive) c.setLineDash([2.6, 2.0]);
+          c.beginPath(); c.arc(a.cx, a.cy, 4.4 + radarWave1 * 8.0, 0, Math.PI * 2); c.stroke();
+          c.setLineDash([]);
+        } else if (a.kind === 'grail') {
+          c.lineWidth = 1.2;
+          c.strokeStyle = cbModeLive
+            ? `rgba(240, 228, 66, ${((1 - radarWave1) * 0.92).toFixed(2)})`
+            : `rgba(253, 224, 71, ${((1 - radarWave1) * 0.88).toFixed(2)})`;
+          c.beginPath(); c.arc(a.cx, a.cy, 4.2 + radarWave1 * 8.4, 0, Math.PI * 2); c.stroke();
+          c.lineWidth = 0.85;
+          c.strokeStyle = cbModeLive
+            ? `rgba(86, 180, 233, ${((1 - radarWave2) * 0.72).toFixed(2)})`
+            : `rgba(254, 249, 195, ${((1 - radarWave2) * 0.56).toFixed(2)})`;
+          c.beginPath(); c.arc(a.cx, a.cy, 4.0 + radarWave2 * 6.8, 0, Math.PI * 2); c.stroke();
+        } else if (a.kind === 'obelisk') {
+          c.lineWidth = 1.0;
+          c.strokeStyle = `rgba(251, 191, 36, ${((1 - radarWave1) * 0.72).toFixed(2)})`;
+          c.beginPath(); c.arc(a.cx, a.cy, 3.3 + radarWave1 * 5.0, 0, Math.PI * 2); c.stroke();
         }
-        drawDiamond(c, cx, cy, 2.85);
-        c.fillStyle = fillCol;
-        c.fill();
-        c.strokeStyle = 'rgba(10, 12, 18, 0.85)';
-        c.lineWidth = 0.8;
-        c.stroke();
-        c.fillStyle = coreCol;
-        c.fillRect(cx - 0.65, cy - 0.65, 1.3, 1.3);
-      } else if (o.kind === 'enemyHero') {
-        // Wave 61/62：紧凑小地图敌方领主威慑菱徽（暗墨描边 + 脉冲告警环 + 星芯，cb-mode 切朱橙 #D55E00）
-        c.save();
+      }
+      c.restore();
+    }
+
+    // 动态层 2：当前可见敌方领主（实时位置 + 警戒圈 + 菱徽）
+    const enemyHeroes = this.world.enemyHeroes;
+    if (enemyHeroes && enemyHeroes.length) {
+      c.save();
+      if (exp && this._exploredClipPath) c.clip(this._exploredClipPath);
+      for (let ei = 0; ei < enemyHeroes.length; ei++) {
+        const eh = enemyHeroes[ei];
+        if (!eh) continue;
+        if (exp && !(exp[eh.x] && exp[eh.x][eh.y])) continue;
+        if (vis && !(vis[eh.x] && vis[eh.x][eh.y])) continue;
+        const cx = (eh.x + 0.5) * s, cy = (eh.y + 0.5) * s;
+        c.fillStyle = `rgba(${fpLive.enemyThreatRgb},0.38)`;
+        c.beginPath(); c.arc(cx, cy, s * 1.75, 0, Math.PI * 2); c.fill();
         c.strokeStyle = `rgba(${fpLive.enemyThreatRgb}, ${(0.55 + radarWave1 * 0.35).toFixed(2)})`;
         c.lineWidth = 1.0;
         if (cbModeLive) c.setLineDash([2.2, 1.8]);
-        c.beginPath();
-        c.arc(cx, cy, 4.1 + (1 - radarWave1) * 1.4, 0, Math.PI * 2);
-        c.stroke();
+        c.beginPath(); c.arc(cx, cy, 4.1 + (1 - radarWave1) * 1.4, 0, Math.PI * 2); c.stroke();
         c.setLineDash([]);
         drawDiamond(c, cx, cy, 3.15);
         c.fillStyle = fpLive.enemyHeroFill;
@@ -1969,25 +2023,9 @@ export class Minimap {
         c.stroke();
         c.fillStyle = fpLive.enemyHeroCore;
         c.fillRect(cx - 0.7, cy - 0.7, 1.4, 1.4);
-        c.restore();
-      } else {
-        if (o.kind === 'monster') c.fillStyle = fpLive.monsterFill;
-        else c.fillStyle = '#ffe9b0';
-        const sz = 3;
-        c.fillRect(cx - sz / 2, cy - sz / 2, sz, sz);
       }
+      c.restore();
     }
-    this._lastMinePips = minePips;
-    this._lastTerritoryCounts = {
-      player: playerTerritory + minePips.owned,
-      enemy: enemyTerritory + (minePips.enemy || 0),
-      playerCastles: playerTerritory,
-      playerMines: minePips.owned,
-      enemyCastles: enemyTerritory,
-      enemyMines: minePips.enemy || 0,
-    };
-    this._lastObeliskStats = obStats;
-    this._lastBossCrownCount = bossCrownCount;
     // Wave 9/13：小地图战略地标/城堡/黑龙巢穴悬停柔光聚焦环（平滑渐显渐隐过渡，清晰交互反馈且不阻断点击/拖拽平移）
     let activeHoverTag = null;
     let validHoverNow = false;
@@ -2566,6 +2604,7 @@ export class Minimap {
     } else {
       this._hoverTagRect = null;
     }
+    this._lastRedrawMs = +(performance.now() - _tDraw0).toFixed(3);
   }
 }
 

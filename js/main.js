@@ -38,6 +38,9 @@ import {
   makeDetailTexture, makeHexTileTexture, makeSiegeCobbleTexture, makeBattleDecalTexture,
   makeEnvBarkTextures, makeEnvFoliageTextures, makeEnvCliffTextures, makeEnvAshlarTextures, makeEnvTimberTextures,
 } from './textures.js';
+import {
+  makeLavaMaterial, makeMoatWaterMaterial, makeGrailBeamMaterial, makePortalVortexMaterial, makeAtmosphereSkyMaterial,
+} from './shaders.js';
 
 // ---------- 冒烟测试参数（?smoke=map|battle） ----------
 const SMOKE = new URLSearchParams(location.search).get('smoke');
@@ -168,7 +171,26 @@ let _townDragMoved = false;
 let _townLastX = 0;
 let _townLastY = 0;
 let _townBuildAnimUntil = 0;
+let _townFadeTimer = null;
 const TOWN_CAM_PRESETS = ['overview', 'citadel', 'barracks', 'arcane', 'market', 'orbit'];
+
+function flashTownFade() {
+  if (SMOKE) return;
+  const el = document.getElementById('scene-fade');
+  if (!el) return;
+  clearTimeout(_townFadeTimer);
+  el.style.transition = 'none';
+  el.style.opacity = '0.52';
+  requestAnimationFrame(() => {
+    el.style.transition = 'opacity 160ms ease-out';
+    el.style.opacity = '0';
+  });
+  _townFadeTimer = setTimeout(() => {
+    el.style.transition = '';
+    el.style.opacity = '';
+    _townFadeTimer = null;
+  }, 190);
+}
 
 // ---------- 商业级三点布光 PMREM 奇幻天穹环境贴图（赋予盔甲/金饰/龙鳞冷暖高光反射）----------
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -945,6 +967,7 @@ function closeTownScreen({ fromCloseModal = false, fromUi = false, restoreMode =
       const targetMode = _townPrevMode || 'map';
       state.mode = targetMode;
       if (targetMode === 'map') {
+        flashTownFade();
         ui.setMode('map');
         controls.enabled = true;
         refreshUI();
@@ -992,6 +1015,7 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
     camOrbitVel = 0;
     controls.enabled = false;
     state.mode = 'town';
+    flashTownFade();
     ui.setMode('town');
     stopMapAmbience();
     playRichSfx('castle_enter');
@@ -3095,6 +3119,8 @@ function enterMap() {
   mmWrap.appendChild(wmBtn);
   ui.hideStart();
   state.mode = 'map';
+  _lastBiomeTgtX = NaN;
+  _lastBiomeTgtZ = NaN;
   ui.setMode('map');
   controls.enabled = true;
   setCameraMap(true);
@@ -3435,8 +3461,10 @@ function undoMove() {
 
 // ---------- 设置（静音 / 商业级 4 档自适应画质与性能引擎） ----------
 const frameMonitor = createFrameMonitor(45);
+const DRS_LADDER = [1.5, 1.25, 1.0, 0.85];
 let _effectiveTier = IS_MOBILE ? 'medium' : 'high';
 let _autoLevel = IS_MOBILE ? 2 : 0; // 0: high, 1: high-nobloom, 2: medium, 3: low
+let _drsStep = IS_MOBILE ? 1 : 0;   // 0: 1.5, 1: 1.25, 2: 1.0, 3: 0.85
 let _autoGraceUntil = performance.now() + 3500;
 let _autoLastCheckAt = 0;
 let _autoLastStepAt = 0;
@@ -3445,6 +3473,7 @@ let _autoFastStrikes = 0;
 let _perfHudVisible = false;
 let _perfHudEl = null;
 let _lastPerfHudTs = 0;
+let _lastPerfHudTxt = '';
 let _lastLoopNow = 0;
 let _modalThrottleFrame = 0;
 let _lastAppliedShadowEnabled = renderer.shadowMap.enabled;
@@ -3474,8 +3503,9 @@ const _prewarmState = {
   scheduled: false,
   done: false,
   slicesRun: 0,
-  totalSlices: 6,
+  totalSlices: 7,
   totalMs: 0,
+  shadersCompiled: 0,
 };
 
 function markShadowDirty() {
@@ -3562,7 +3592,7 @@ function syncShadowMapCadence(nowMs, activeCam) {
   }
 }
 
-/** 分片异步空闲预热：在标题页/大地图空闲间隙逐步预烘焙共享战棋纹理与主城场景缓存，消除首战/首进主城冷启动卡顿 */
+/** 分片异步空闲预热：在标题页/大地图空闲间隙逐步预烘焙共享战棋纹理、主城场景缓存与自定义 GLSL 着色器程序，彻底消除首战/首法术/首进主城卡顿且严格 GPU +0/+0 */
 function scheduleIdlePrewarm() {
   if (_prewarmState.scheduled || SMOKE) return;
   _prewarmState.scheduled = true;
@@ -3578,6 +3608,32 @@ function scheduleIdlePrewarm() {
     () => {
       const ts = ensureTownScene();
       if (typeof ts.prewarm === 'function') ts.prewarm();
+      if (ts?.scene && ts?.camera) renderer.compile(ts.scene, ts.camera);
+    },
+    () => {
+      // 离屏 1-三角形哑网格预编译 5 个核心自定义 GLSL ShaderMaterial（编译完立刻释放几何与材质，GPU 显存严格 +0/+0！）
+      const dummyScene = new THREE.Scene();
+      const dummyCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+      dummyCam.position.z = 1;
+      const triGeo = new THREE.BufferGeometry();
+      triGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0, 0.5, 0]), 3));
+      triGeo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), 3));
+      triGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0.5, 1]), 2));
+      const mats = [
+        makeLavaMaterial(),
+        makeMoatWaterMaterial(),
+        makeGrailBeamMaterial(),
+        makePortalVortexMaterial(),
+        makeAtmosphereSkyMaterial(),
+      ];
+      for (let i = 0; i < mats.length; i++) {
+        dummyScene.add(new THREE.Mesh(triGeo, mats[i]));
+      }
+      renderer.compile(dummyScene, dummyCam);
+      triGeo.dispose();
+      for (let i = 0; i < mats.length; i++) mats[i].dispose();
+      dummyScene.clear();
+      _prewarmState.shadersCompiled = mats.length;
     },
   ];
   _prewarmState.totalSlices = tasks.length;
@@ -3610,16 +3666,18 @@ function scheduleIdlePrewarm() {
 }
 
 function resolveQualityProfile() {
+  const isAuto = state.quality === 'auto';
   let tier = state.quality;
-  if (tier === 'auto') {
+  if (isAuto) {
     tier = _autoLevel === 0 ? 'high'
       : (_autoLevel === 1 ? 'high-nobloom'
       : (_autoLevel === 2 ? 'medium' : 'low'));
   }
+  const drsCap = DRS_LADDER[clamp(_drsStep, 0, DRS_LADDER.length - 1)];
   if (tier === 'high') {
     return {
       effectiveTier: 'high',
-      dprCap: IS_MOBILE ? 1.25 : 1.5,
+      dprCap: isAuto ? drsCap : (IS_MOBILE ? 1.25 : 1.5),
       shadows: true,
       shadowSize: IS_MOBILE ? 1024 : 1536,
       shadowType: THREE.PCFSoftShadowMap,
@@ -3629,7 +3687,7 @@ function resolveQualityProfile() {
   if (tier === 'high-nobloom') {
     return {
       effectiveTier: 'high-nobloom',
-      dprCap: IS_MOBILE ? 1.25 : 1.5,
+      dprCap: isAuto ? drsCap : (IS_MOBILE ? 1.25 : 1.5),
       shadows: true,
       shadowSize: 1024,
       shadowType: THREE.PCFSoftShadowMap,
@@ -3639,7 +3697,7 @@ function resolveQualityProfile() {
   if (tier === 'medium') {
     return {
       effectiveTier: 'medium',
-      dprCap: 1.25,
+      dprCap: isAuto ? Math.min(1.25, drsCap) : 1.25,
       shadows: true,
       shadowSize: 1024,
       shadowType: THREE.PCFShadowMap,
@@ -3648,7 +3706,7 @@ function resolveQualityProfile() {
   }
   return {
     effectiveTier: 'low',
-    dprCap: 1.0,
+    dprCap: isAuto ? Math.min(1.0, drsCap) : 1.0,
     shadows: false,
     shadowSize: 0,
     shadowType: THREE.PCFShadowMap,
@@ -3721,6 +3779,7 @@ function setQualityMode(q) {
   safeWriteStorage('homm_quality', valid);
   if (valid === 'auto') {
     _autoLevel = IS_MOBILE ? 2 : 0;
+    _drsStep = IS_MOBILE ? 1 : 0;
     _autoSlowStrikes = 0;
     _autoFastStrikes = 0;
     _autoGraceUntil = performance.now() + 3000;
@@ -3738,27 +3797,56 @@ function maybeStepAdaptiveQuality(nowMs) {
   if (stats.samples < 45) return;
 
   const minLevel = IS_MOBILE ? 2 : 0;
-  if (stats.p95Ms > 42) {
+  const minDrs = IS_MOBILE ? 1 : 0;
+  // 动态分辨率缩放（DRS 1.5 -> 1.25 -> 1.0 -> 0.85）+ 分级特效自适应降档/回升（带冷却与迟滞防抖）
+  if (stats.p95Ms > 38) {
     _autoFastStrikes = 0;
     _autoSlowStrikes++;
-    if (_autoSlowStrikes >= 2 && _autoLevel < 3 && (nowMs - _autoLastStepAt) >= 6000) {
-      _autoLevel++;
-      _autoSlowStrikes = 0;
-      _autoLastStepAt = nowMs;
-      _autoGraceUntil = nowMs + 3000;
-      frameMonitor.reset();
-      applyQuality();
+    if (_autoSlowStrikes >= 2 && (nowMs - _autoLastStepAt) >= 4500) {
+      let changed = false;
+      if (_autoLevel === 0) {
+        _autoLevel = 1; // 优先关闭 Bloom 零清晰度损失降负载
+        changed = true;
+      } else if (_drsStep < DRS_LADDER.length - 1) {
+        _drsStep++;
+        if (_drsStep >= 2 && _autoLevel < 2) _autoLevel = 2;
+        changed = true;
+      } else if (_autoLevel < 3 && stats.p95Ms > 42) {
+        _autoLevel = 3; // 最终档关闭实时阴影
+        changed = true;
+      }
+      if (changed) {
+        _autoSlowStrikes = 0;
+        _autoLastStepAt = nowMs;
+        _autoGraceUntil = nowMs + 2500;
+        frameMonitor.reset();
+        applyQuality();
+      }
     }
-  } else if (stats.p95Ms < 20 && stats.avgMs < 15) {
+  } else if (stats.p95Ms < 18 && stats.avgMs < 14) {
     _autoSlowStrikes = 0;
     _autoFastStrikes++;
-    if (_autoFastStrikes >= 4 && _autoLevel > minLevel && (nowMs - _autoLastStepAt) >= 15000) {
-      _autoLevel--;
-      _autoFastStrikes = 0;
-      _autoLastStepAt = nowMs;
-      _autoGraceUntil = nowMs + 4000;
-      frameMonitor.reset();
-      applyQuality();
+    // 连续 6 秒（4 × 1.5s）稳定流畅才逐级回升 DRS 与特效，彻底杜绝抖动振荡
+    if (_autoFastStrikes >= 4 && (nowMs - _autoLastStepAt) >= 6000) {
+      let changed = false;
+      if (_autoLevel > 2) {
+        _autoLevel = 2;
+        changed = true;
+      } else if (_drsStep > minDrs) {
+        _drsStep--;
+        if (_drsStep <= 1 && _autoLevel > 1 && minLevel < 2) _autoLevel = 1;
+        changed = true;
+      } else if (_autoLevel > minLevel) {
+        _autoLevel--;
+        changed = true;
+      }
+      if (changed) {
+        _autoFastStrikes = 0;
+        _autoLastStepAt = nowMs;
+        _autoGraceUntil = nowMs + 3500;
+        frameMonitor.reset();
+        applyQuality();
+      }
     }
   } else {
     _autoSlowStrikes = 0;
@@ -3794,8 +3882,13 @@ function updatePerfHud(nowMs, force = false) {
   const tris = renderer?.info?.render?.triangles ?? 0;
   const geos = renderer?.info?.memory?.geometries ?? 0;
   const texs = renderer?.info?.memory?.textures ?? 0;
-  const triStr = tris >= 1000 ? `${(tris / 1000).toFixed(1)}k` : String(tris);
-  el.textContent = `${fm.fps} FPS | ${fm.avgMs.toFixed(1)}ms | ${calls} DC | ${triStr} tris | G:${geos} T:${texs} | ${_effectiveTier.toUpperCase()}`;
+  const triK = (tris / 1000).toFixed(1);
+  const shdw = renderer.shadowMap.enabled ? (renderer.shadowMap.needsUpdate ? 'ON' : 'HOLD') : 'OFF';
+  const txt = `${fm.fps} FPS | ${fm.avgMs.toFixed(1)}ms | ${calls} Calls | ${triK}k Tris | Shdw:${shdw} | ${geos}/${texs} | ${_effectiveTier.toUpperCase()}`;
+  if (txt !== _lastPerfHudTxt) {
+    _lastPerfHudTxt = txt;
+    el.textContent = txt;
+  }
 }
 
 function togglePerfHud(force) {
@@ -3819,12 +3912,15 @@ function getPerfStats() {
     bloomEnabled,
     shadowsEnabled: !!renderer.shadowMap.enabled,
     pixelRatio: +renderer.getPixelRatio().toFixed(2),
+    drsScale: DRS_LADDER[clamp(_drsStep, 0, DRS_LADDER.length - 1)],
     isSoftwareGpu: _isSoftwareGpu,
     perfHud: _perfHudVisible,
     minimapDraws: minimap?.getDrawCount?.() ?? 0,
+    minimapLastRedrawMs: minimap?.getLastRedrawMs?.() ?? 0,
     shadowPasses: _shadowPassesCount,
     shadowSkipped: _shadowSkippedCount,
     prewarmDone: _prewarmState.done,
+    shadersPrecompiled: _prewarmState.shadersCompiled,
     fps: fm.fps,
     avgMs: fm.avgMs,
     p50Ms: fm.p50Ms,
@@ -5037,13 +5133,17 @@ document.getElementById('btn-last-report')?.addEventListener('click', () => {
 });
 
 // ---------- 顶栏昼夜天时日晷 & 纯净摄影模式（P 键） ----------
+let _dayPhaseEl = null;
 let _lastPhaseText = '';
+let _lastDayLockedFlag = null;
 function syncDayPhasePill() {
-  const el = document.getElementById('btn-day-phase');
+  if (!_dayPhaseEl || !_dayPhaseEl.isConnected) _dayPhaseEl = document.getElementById('btn-day-phase');
+  const el = _dayPhaseEl;
   if (!el || !world) return;
+  const locked = !!(state.dayLocked || world.dayLocked);
   const en = getLang() === 'en';
   let txt;
-  if (state.dayLocked || world.dayLocked) {
+  if (locked) {
     txt = en ? '☀ Always Day' : '☀ 常昼';
   } else {
     const p = ((world.dayTime || 0) / 240) % 1;
@@ -5056,7 +5156,10 @@ function syncDayPhasePill() {
     _lastPhaseText = txt;
     el.textContent = txt;
   }
-  el.classList.toggle('locked', !!(state.dayLocked || world.dayLocked));
+  if (locked !== _lastDayLockedFlag) {
+    _lastDayLockedFlag = locked;
+    el.classList.toggle('locked', locked);
+  }
 }
 document.getElementById('btn-day-phase')?.addEventListener('click', () => {
   state.dayLocked = !state.dayLocked;
@@ -5929,7 +6032,17 @@ document.addEventListener('keydown', e => {
           return;
         }
       }
-      const townTabMap = { KeyB: 'build', KeyR: 'recruit', KeyT: 'tavern', KeyM: 'market', KeyG: 'garrison' };
+      if (e.code === 'KeyO') {
+        e.preventDefault();
+        e.stopPropagation();
+        const nextPreset = townScene?.camPreset === 'orbit' ? 'overview' : 'orbit';
+        townScene?.setCameraPreset?.(nextPreset);
+        ui.setTownCameraPreset?.(nextPreset);
+        markShadowDirty();
+        playRichSfx('ui_tab');
+        return;
+      }
+      const townTabMap = { KeyB: 'build', KeyR: 'recruit', KeyT: 'tavern', KeyM: 'market', KeyG: 'garrison', KeyA: 'mage' };
       const targetTownTab = townTabMap[e.code];
       if (targetTownTab) {
         e.preventDefault();
@@ -6220,10 +6333,15 @@ const _gpOffset = new THREE.Vector3();
 const _gpUpAxis = new THREE.Vector3(0, 1, 0);
 let smokeFrames = 0;
 let _lastBiomeAudioAt = 0;
+let _lastBiomeTgtX = NaN;
+let _lastBiomeTgtZ = NaN;
 let _lastBattleRef = null;
 let _lastBattleFlankHits = 0;
 let _lastBattleRound = -1;
 let _lastBattleActiveId = null;
+let _lastTacticsShow = null;
+let _lastTacticsSel = null;
+let _lastAutoInd = null;
 let _frameDt = 0.016;
 
 const _gamepadCtx = {
@@ -6313,17 +6431,19 @@ function renderActiveScene(sceneObj, camObj, nowMs = performance.now()) {
   }
 }
 
-/** 根据大地图镜头焦点坐标平滑计算东北火山焦域与海岸水域声场权重（零每帧分配） */
-function syncMapBiomeAudio() {
-  const now = performance.now();
-  if (now - _lastBiomeAudioAt < 120) return;
-  _lastBiomeAudioAt = now;
+/** 根据大地图镜头焦点坐标平滑计算东北火山焦域与海岸水域声场权重（零每帧堆分配） */
+function syncMapBiomeAudio(nowMs = performance.now()) {
+  if (nowMs - _lastBiomeAudioAt < 120) return;
+  _lastBiomeAudioAt = nowMs;
   if (!world?.built || !world.type?.length) return;
-  const t = world.worldToTile(controls.target.x, controls.target.z);
+  const cx = controls.target.x, cz = controls.target.z;
+  if (Math.abs(cx - _lastBiomeTgtX) < 0.15 && Math.abs(cz - _lastBiomeTgtZ) < 0.15) return;
+  _lastBiomeTgtX = cx;
+  _lastBiomeTgtZ = cz;
   const wLen = world.type.length || MAP.W;
   const hLen = world.type[0]?.length || MAP.H;
-  const tx = clamp(Math.round(t.x), 0, wLen - 1);
-  const ty = clamp(Math.round(t.y), 0, hLen - 1);
+  const tx = clamp(Math.floor(cx / MAP.TILE + MAP.W / 2), 0, wLen - 1);
+  const ty = clamp(Math.floor(cz / MAP.TILE + MAP.H / 2), 0, hLen - 1);
 
   // 东北黑龙火山焦域权重（结合距龙巢距离、东北象限与灰烬剧本基线）
   let volcanic = state.scenario === 'ashen' ? 0.38 : 0;
@@ -6407,7 +6527,7 @@ function loop() {
       const dayPhase = ((world.dayTime || 0) / 240) % 1;
       const nightAmt = (dayPhase < 0.22 || dayPhase > 0.80) ? 1 : (dayPhase < 0.30 ? (0.30 - dayPhase) / 0.08 : (dayPhase > 0.72 ? (dayPhase - 0.72) / 0.08 : 0));
       setMapNightFactor(nightAmt);
-      syncMapBiomeAudio();
+      syncMapBiomeAudio(nowMs);
       syncDayPhasePill();
       // Q / E 键丝滑环绕旋转镜头（绕 controls.target 绕 Y 轴，经典 PC 策略手感，模态框打开时静默停转）
       const rotTarget = (!modalOpen ? ((keys.KeyQ ? 1 : 0) - (keys.KeyE ? 1 : 0)) : 0) * 1.55;
@@ -6467,6 +6587,9 @@ function loop() {
       _lastBattleFlankHits = battle.tacticsStats?.flankHits || 0;
       _lastBattleRound = battle.round;
       _lastBattleActiveId = curActiveId;
+      _lastTacticsShow = null;
+      _lastTacticsSel = null;
+      _lastAutoInd = null;
     } else {
       const curFlanks = battle.tacticsStats?.flankHits || 0;
       if (curFlanks > _lastBattleFlankHits) {
@@ -6485,8 +6608,17 @@ function loop() {
       battle.refreshUI?.();
     }
     const showTactics = !photoMode && !battle.activeSpell && battle.round === 1 && !battle.anyActionTaken && !battle.over && !battle.autoBattle && !battle.busy && battle.active?.side === 0;
-    ui.setTacticsRibbonVisible(showTactics, !!battle.tacticsSelected);
-    ui.setAutoBattleIndicator(!photoMode && !!battle.autoBattle && !battle.over);
+    const tacticsSel = !!battle.tacticsSelected;
+    if (showTactics !== _lastTacticsShow || tacticsSel !== _lastTacticsSel) {
+      _lastTacticsShow = showTactics;
+      _lastTacticsSel = tacticsSel;
+      ui.setTacticsRibbonVisible(showTactics, tacticsSel);
+    }
+    const autoInd = !photoMode && !!battle.autoBattle && !battle.over;
+    if (autoInd !== _lastAutoInd) {
+      _lastAutoInd = autoInd;
+      ui.setAutoBattleIndicator(autoInd);
+    }
     syncSpellCastBar();
     controls.update();
     renderActiveScene(battleScene, camera, nowMs);
