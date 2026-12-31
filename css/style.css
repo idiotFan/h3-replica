@@ -5490,9 +5490,86 @@ body.photo-mode #town-hover-pin { display: none !important; }
   -webkit-backdrop-filter: blur(14px) saturate(1.18);
 }
 #town-screen.theme-dread .town-header {
-  background: linear-gradient(180deg, rgba(28, 12, 16, .95) 0%, rgba(14, 7, 10, .86) 100%);
-  border-bottom-color: #b45309;
-  box-shadow: 0 6px 26px rgba(0, 0, 0, .7), inset 0 -1px 0 rgba(248, 113, 113, .36);
+  background: linear-gradient(180deg, rgba(34, 11, 16, .96) 0%, rgba(15, 6, 9, .88) 100%);
+  border-bottom-color: #c2410c;
+  box-shadow: 0 6px 28px rgba(0, 0, 0, .74), inset 0 -1px 0 rgba(248, 113, 113, .44);
+}
+#town-screen.theme-dread .town-cam-btn.active,
+#town-screen.theme-dread .town-nav-tabs .tab-btn.active {
+  background: linear-gradient(180deg, #7f1d1d, #450a0a);
+  border-color: #f87171;
+  color: #fee2e2;
+  box-shadow: 0 0 12px rgba(239, 68, 68, .38);
+}
+#town-screen.theme-dread .town-drawer-head {
+  background: linear-gradient(180deg, rgba(64, 18, 24, .56), rgba(22, 8, 11, .28));
+  border-bottom-color: rgba(248, 113, 113, .36);
+}
+#town-screen.theme-dread .thp-card,
+#town-screen.theme-dread .town-bp-panel,
+#town-screen.theme-dread .town-build-banner {
+  border-color: #f97316;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .78), 0 0 22px rgba(239, 68, 68, .28);
+}
+#town-screen.theme-dread .town-army-lead.is-hero {
+  border-color: rgba(248, 113, 113, .64);
+  background: linear-gradient(90deg, rgba(84, 20, 26, .68), rgba(18, 10, 12, .88));
+}
+#town-screen.theme-dread .town-build-prog {
+  background: linear-gradient(135deg, rgba(58, 16, 22, .78), rgba(18, 9, 11, .88));
+  border-color: rgba(248, 113, 113, .46);
+}
+#town-screen.theme-dread .town-hotkey-strip {
+  background: rgba(20, 8, 11, .74);
+  border-color: rgba(248, 113, 113, .38);
+}
+
+/* 纯景观赏模式 (.is-showcase / H 键)：隐藏全部浮层沉浸纵览 3D 王城 */
+#town-screen.is-showcase .town-header,
+#town-screen.is-showcase .town-drawer,
+#town-screen.is-showcase .town-bp-panel,
+#town-screen.is-showcase .town-hover-pin,
+#town-screen.is-showcase .town-hotkey-strip {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translateY(-10px);
+  transition: opacity .22s ease, transform .22s ease;
+}
+#town-screen.is-showcase .town-dock {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translateY(100%);
+  transition: opacity .22s ease, transform .24s ease;
+}
+.town-showcase-btn {
+  padding: 4px 7px;
+  font-size: 12px;
+  min-width: 28px;
+}
+.town-showcase-exit {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 78;
+  pointer-events: auto;
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 1.5px solid var(--gold);
+  background: linear-gradient(180deg, rgba(44, 32, 14, .92), rgba(16, 11, 6, .92));
+  color: #fef3c7;
+  font-size: 12px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, .66), 0 0 18px rgba(255, 215, 107, .32);
+  transition: transform .15s ease, background .15s ease, border-color .15s ease;
+}
+.town-showcase-exit:hover {
+  transform: translateX(-50%) translateY(-1.5px);
+  border-color: var(--gold-bright);
+  background: linear-gradient(180deg, rgba(84, 60, 20, .96), rgba(32, 22, 9, .95));
 }
 .town-hd-left,
 .town-hd-center,
@@ -5928,6 +6005,91 @@ body.lang-en .town-cam-btn { padding: 3.5px 5px; font-size: 10.5px; }
   grid-template-columns: 1fr;
   gap: 8px;
 }
+.town-drawer-body .castle-unit-card.is-affordable {
+  border-color: rgba(212, 168, 68, .54);
+}
+.town-qty-row {
+  margin: 5px 0 6px;
+  padding: 5px 6px;
+  border-radius: 7px;
+  background: rgba(12, 9, 6, .72);
+  border: 1px solid rgba(182, 146, 74, .34);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.town-qty-slider {
+  width: 100%;
+  height: 5px;
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+.town-qty-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.tqm-cost { display: inline-flex; align-items: center; gap: 2px; color: var(--gold-bright); }
+.tqm-pwr { color: #86efac; font-weight: 700; white-space: nowrap; }
+.town-qty-go {
+  padding: 2px 7px !important;
+  font-size: 10px !important;
+  border-radius: 5px !important;
+}
+.tavern-stat-chips {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--text-mid);
+  font-variant-numeric: tabular-nums;
+}
+.tavern-stat-chips .tsc-pwr { color: #fde68a; }
+.tavern-spec-badge.is-rich {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin: 5px 0 4px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: rgba(54, 38, 14, .46);
+  border: 1px solid rgba(255, 215, 107, .32);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+.tsb-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--gold-bright);
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.mkt-autobal-bar.is-spotlight {
+  margin-bottom: 8px;
+  border-color: var(--gold);
+  background: linear-gradient(135deg, rgba(66, 48, 16, .66), rgba(20, 14, 8, .86));
+  align-items: center;
+  gap: 8px;
+}
+.mkt-ab-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--gold-bright);
+  margin-bottom: 2px;
+}
+.mkt-ab-sub { font-size: 11px; color: var(--text-mid); }
+.mkt-ab-sub b { color: var(--gold-bright); }
+
 /* 抽屉内兵种招募卡片按钮：4 列紧凑横向 + 进阶按钮独占整行，避免窄列拉高 */
 .town-drawer-body .castle-unit-card .card-btns {
   display: grid;
@@ -6010,6 +6172,10 @@ body.lang-en .town-cam-btn { padding: 3.5px 5px; font-size: 10.5px; }
   left: 50%;
   max-width: min(560px, 84vw);
 }
+/* 当左侧 2D 蓝图面板展开时，自动将竣工横幅与通知下移至蓝图下方，确保 0px 重叠！ */
+#town-screen:has(#town-blueprint-panel.is-open) .town-build-banner {
+  top: 266px;
+}
 body.town-open #toasts {
   top: 66px;
   left: calc((100vw - min(504px, 43vw) - 12px) / 2);
@@ -6020,6 +6186,12 @@ body.town-open:has(#town-drawer.is-collapsed) #toasts {
 }
 body.town-open:has(#town-build-banner:not(.hidden)) #toasts {
   top: 126px;
+}
+body.town-open:has(#town-blueprint-panel.is-open) #toasts {
+  top: 266px;
+}
+body.town-open:has(#town-blueprint-panel.is-open):has(#town-build-banner:not(.hidden)) #toasts {
+  top: 326px;
 }
 .town-build-banner.is-fading {
   opacity: 0;
