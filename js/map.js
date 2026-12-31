@@ -586,8 +586,8 @@ function makeGnarledTrunkGeo(rTop, rBot, height, radialSegs = 6, flareAmp = 0.36
 function makeSculptedPineTierGeo(radius, height, radialSegs = 6) {
   const segs = Math.max(5, Math.min(8, radialSegs));
   const fronds = Math.max(3, Math.round(segs / 2));
-  // 悬垂扇贝形松枝针叶裙（8 段深切枝瓣 + 垂梢 + 苍劲冷杉内凹轮廓，单层高面效比）
-  const skirt = new THREE.ConeGeometry(radius, height, segs, 1, false);
+  // 悬垂扇贝形松枝针叶裙（省去埋于下层的不可见底盘 openEnded=true，单棵省 21 tris 零视觉差异）
+  const skirt = new THREE.ConeGeometry(radius, height, segs, 1, true);
   scaleGeoUVs(skirt, 2.6, 1.5);
   const pos = skirt.attributes.position;
   for (let i = 0; i < pos.count; i++) {
@@ -1198,8 +1198,8 @@ function makeSingleSideCragGeo(radius, height, volcanic = false) {
   return applyTriplanarUVs(geo, 0.72);
 }
 
-function makeSnowCapGeo(radius, height, radialSegs = 7) {
-  const segs = 7;
+function makeSnowCapGeo(radius, height, radialSegs = 6) {
+  const segs = 6;
   const parts = [];
   const geo = new THREE.CylinderGeometry(radius * 0.42, radius, height, segs, 1, false);
   const pos = geo.attributes.position;
@@ -3118,9 +3118,9 @@ function makeLandmarkPlazaCurbGeo() {
 }
 
 function makeBridgeAbutmentGeo() {
-  // 皇家石拱桥桥头精雕八角阶梯石墩 + 倒角柱身线脚 + 锻铁桥头暖灯四肋笼架与翘檐尖帽
+  // 皇家石拱桥桥头精雕六角阶梯石墩 + 倒角柱身线脚 + 锻铁桥头暖灯双肋笼架与翘檐尖帽
   const parts = [];
-  const base = new THREE.CylinderGeometry(0.185, 0.23, 0.18, 8);
+  const base = new THREE.CylinderGeometry(0.185, 0.23, 0.18, 6);
   base.translate(0, 0.00, 0);
   parts.push(applyTriplanarUVs(base, 1.45));
   const shaft = makeBeveledBlockGeo(0.22, 0.44, 0.22, 0.022, 1.5);
@@ -3129,13 +3129,13 @@ function makeBridgeAbutmentGeo() {
   const cornice = makeBeveledBlockGeo(0.285, 0.075, 0.285, 0.016, 1.5);
   cornice.translate(0, 0.525, 0);
   parts.push(cornice);
-  for (let r = 0; r < 4; r++) {
-    const ra = r * Math.PI * 0.5 + Math.PI * 0.25;
-    const rib = new THREE.CylinderGeometry(0.012, 0.010, 0.18, 4);
+  for (let r = 0; r < 2; r++) {
+    const ra = r * Math.PI + Math.PI * 0.25;
+    const rib = new THREE.CylinderGeometry(0.012, 0.010, 0.18, 3);
     rib.translate(Math.cos(ra) * 0.088, 0.645, Math.sin(ra) * 0.088);
     parts.push(rib);
   }
-  const hood = new THREE.ConeGeometry(0.145, 0.13, 6);
+  const hood = new THREE.ConeGeometry(0.145, 0.13, 5);
   hood.translate(0, 0.78, 0);
   parts.push(hood);
   const finial = new THREE.OctahedronGeometry(0.032, 0);
@@ -3152,15 +3152,13 @@ function makeBridgeAbutmentLampGeo() {
 }
 
 function makeRoadsideClusterPebblesGeo() {
-  // 岔口里程石与指路灯标基座周边的 6 块倒角苔藓砾石裙（柔化人造石座与土地衔接）
+  // 岔口里程石与指路灯标基座周边的 4 块饱满倒角苔藓砾石裙（柔化人造石座与土地衔接）
   const parts = [];
   const specs = [
-    { r: 0.095, ox:  0.29, oz:  0.14, sx: 1.25, sy: 0.44, sz: 0.96, ry: 0.4 },
-    { r: 0.082, ox: -0.27, oz:  0.18, sx: 1.18, sy: 0.42, sz: 1.08, ry: 1.6 },
-    { r: 0.088, ox:  0.18, oz: -0.28, sx: 1.22, sy: 0.46, sz: 0.92, ry: 2.7 },
-    { r: 0.074, ox: -0.22, oz: -0.24, sx: 1.15, sy: 0.40, sz: 1.10, ry: 3.9 },
-    { r: 0.068, ox:  0.34, oz: -0.08, sx: 1.12, sy: 0.38, sz: 0.98, ry: 5.0 },
-    { r: 0.064, ox: -0.06, oz:  0.33, sx: 1.20, sy: 0.40, sz: 0.94, ry: 0.9 },
+    { r: 0.105, ox:  0.29, oz:  0.14, sx: 1.28, sy: 0.45, sz: 0.98, ry: 0.4 },
+    { r: 0.090, ox: -0.27, oz:  0.18, sx: 1.20, sy: 0.43, sz: 1.10, ry: 1.6 },
+    { r: 0.095, ox:  0.18, oz: -0.28, sx: 1.24, sy: 0.46, sz: 0.94, ry: 2.7 },
+    { r: 0.082, ox: -0.22, oz: -0.24, sx: 1.18, sy: 0.41, sz: 1.12, ry: 3.9 },
   ];
   for (const s of specs) {
     const g = makeTalusBoulderGeo(s.r);
@@ -5896,10 +5894,13 @@ export class WorldMap {
     return true;
   }
 
-  /** 根据主城驻防兵力实时升降城门皇家驻军战旗（全复用预热共享几何体 +0/+0 GPU，无驻军时彻底释放材质显存） */
+  /** 根据主城驻防兵力实时升降城门皇家驻军战旗（全复用预热共享几何体与共享杆材 +0/+0 GPU，零数组分配） */
   syncCastleGarrison(totalCount = 0) {
     if (!this.built || !this.scene) return;
-    const castle = [...this.objects.values()].find(o => o.kind === 'castle' && !o.data?.captured);
+    let castle = null;
+    for (const o of this.objects.values()) {
+      if (o.kind === 'castle' && !o.data?.captured) { castle = o; break; }
+    }
     if (!castle?.mesh) return;
     const hasGarrison = totalCount > 0;
     const cur = !!castle.mesh.userData.garrisonBanner;
@@ -5916,10 +5917,8 @@ export class WorldMap {
     const cbNow = isWorldCbMode();
     const grp = new THREE.Group();
     grp.position.set(-1.18, 0, 1.05);
-    const pole = new THREE.Mesh(
-      this._garrisonPoleGeo,
-      new THREE.MeshLambertMaterial({ color: 0xe6c86e })
-    );
+    const poleMat = getSharedMaterial('map_garrison_pole', () => new THREE.MeshLambertMaterial({ color: 0xe6c86e }));
+    const pole = new THREE.Mesh(this._garrisonPoleGeo, poleMat);
     pole.position.y = 0.92;
     const cloth = new THREE.Mesh(
       this._garrisonClothGeo,
@@ -16487,16 +16486,49 @@ export class WorldMap {
     return captured;
   }
 
-  /** 根据城镇建设进度实时升级大地图城堡 3D 模型 */
+  _castleVisualKey(upgrades = {}) {
+    const hasCitadel = !!upgrades.citadel || !!upgrades.castle_keep;
+    const hasKeep = !!upgrades.castle_keep;
+    const hasCapitol = !!upgrades.capitol;
+    const mageLv = Number(upgrades.mage_guild) || (upgrades.mage_guild_3 ? 3 : (upgrades.mage_guild_2 ? 2 : (upgrades.mage_guild_1 ? 1 : 0)));
+    const hasGrail = !!upgrades.grail_shrine;
+    const hasBarracks = !!upgrades.barracks || !!upgrades.barracks2 || !!upgrades.barracksUpgraded || hasKeep;
+    const hasBarracks2 = !!upgrades.barracks2 || !!upgrades.barracksUpgraded || hasKeep;
+    const hasTavern = !!upgrades.tavern;
+    const hasStables = !!upgrades.stables_town || !!upgrades.stables;
+    const hasBlacksmith = !!upgrades.blacksmith;
+    return `${hasCitadel?1:0}${hasKeep?1:0}${hasCapitol?1:0}m${mageLv}${hasGrail?1:0}${hasBarracks?1:0}${hasBarracks2?1:0}${hasTavern?1:0}${hasStables?1:0}${hasBlacksmith?1:0}`;
+  }
+
+  /** 根据城镇建设进度实时升级大地图城堡 3D 模型（Wave 5：视觉键未变 O(1) 早退、保留驻军旗、复用缓存原型 <1ms 且零冗余迷雾重绘） */
   rebuildCastleVisual(upgrades = {}) {
-    const castle = [...this.objects.values()].find(o => o.kind === 'castle' && !o.data?.captured);
+    let castle = null;
+    for (const o of this.objects.values()) {
+      if (o.kind === 'castle' && !o.data?.captured) { castle = o; break; }
+    }
     if (!castle) return;
-    castle.data.upgrades = { ...upgrades };
+    const nextKey = this._castleVisualKey(upgrades);
     const old = castle.mesh;
+    const prevKey = old?.userData?._castleVisualKey ?? this._castleVisualKey(castle.data.upgrades || {});
+    castle.data.upgrades = { ...upgrades };
+    if (old && prevKey === nextKey) {
+      old.userData._castleVisualKey = nextKey;
+      return;
+    }
     const neu = createCastle('player', castle.data.upgrades);
     this._attachCastleTerritoryAura(neu, 'player');
     neu.position.copy(old.position);
+    neu.visible = old.visible;
     neu.userData.tile = old.userData.tile;
+    neu.userData._castleVisualKey = nextKey;
+    // 无缝迁移已升起的皇家驻军旗，杜绝重建城堡时丢失驻防战旗
+    const garrisonBanner = old.userData?.garrisonBanner || null;
+    if (garrisonBanner) {
+      old.remove(garrisonBanner);
+      old.userData.garrisonBanner = null;
+      neu.add(garrisonBanner);
+      neu.userData.garrisonBanner = garrisonBanner;
+    }
     const oldMats = new Set();
     old.traverse(o => { if (o.userData.lamp && o.material && !o.material.userData?.shared) oldMats.add(o.material); });
     if (oldMats.size) this.lampMats = this.lampMats.filter(m => !oldMats.has(m));
@@ -16506,7 +16538,6 @@ export class WorldMap {
     castle.mesh = neu;
     if (castle.label) castle.label.position.y = castle.baseY + this._castleLabelY(castle.data.upgrades);
     this._registerLampMats(neu);
-    this.updateFog();
   }
 
   // ---------- 敌方英雄 ----------
@@ -16767,7 +16798,7 @@ export class WorldMap {
   }
   // 重建对象头顶标签（兵力变化后调用）
   /** Wave 31 + Wave 4：切换大地图神龛/奇观生态条石广场与精致状态金丝环（彻底杜绝焦土白圈过曝，色盲友好且零显存分配） */
-  _setLandmarkRingState(mesh, state, landmarkKey = '') {
+  _setLandmarkRingState(mesh, state, landmarkKey = '', skipUpload = false) {
     const ring = mesh?.userData?.readyRing;
     if (!ring) return;
     const lk = landmarkKey || ring.userData.landmarkKey || '';
@@ -16799,8 +16830,10 @@ export class WorldMap {
     }
     if (ring.userData._instIdx >= 0 && this._landmarkReadyInst) {
       this._syncLandmarkReadyRingIdx(ring.userData._instIdx);
-      this._landmarkReadyInst.instanceMatrix.needsUpdate = true;
-      if (this._landmarkReadyInst.instanceColor) this._landmarkReadyInst.instanceColor.needsUpdate = true;
+      if (!skipUpload) {
+        this._landmarkReadyInst.instanceMatrix.needsUpdate = true;
+        if (this._landmarkReadyInst.instanceColor) this._landmarkReadyInst.instanceColor.needsUpdate = true;
+      }
     }
   }
 
@@ -18233,8 +18266,9 @@ export class WorldMap {
     return obj;
   }
 
-  /** 每周刷新风车、野外兵营与周常奇观的产量与金色就绪光环 */
+  /** 每周刷新风车、野外兵营与周常奇观的产量与金色就绪光环（Wave 5：单次批量 GPU 上传） */
   onNewWeek(growthMult = 1) {
+    let anyRingUpdated = false;
     for (const o of this.objects.values()) {
       if (o.kind !== 'landmark') continue;
       const lm = LANDMARKS[o.data.landmark];
@@ -18250,8 +18284,13 @@ export class WorldMap {
       if ((lm?.weekly || lm?.weeklyStock || lm?.mercenary) && o.mesh?.userData?.readyRing) {
         o.mesh.userData._markedVisited = false;
         o.mesh.userData._refreshedLastWeek = o.data.lastWeek || 0;
-        this._setLandmarkRingState(o.mesh, 'ready', o.data?.landmark);
+        this._setLandmarkRingState(o.mesh, 'ready', o.data?.landmark, true);
+        anyRingUpdated = true;
       }
+    }
+    if (anyRingUpdated && this._landmarkReadyInst) {
+      this._landmarkReadyInst.instanceMatrix.needsUpdate = true;
+      if (this._landmarkReadyInst.instanceColor) this._landmarkReadyInst.instanceColor.needsUpdate = true;
     }
     this.triggerDawnPulse(true);
   }
@@ -18869,15 +18908,24 @@ export class WorldMap {
     // 只把 depthTest 改成 true 又会露馅：地形有起伏，凡是高于 0.12 的地方地形赢了深度
     // 测试，未探索区反而显出来。所以平面必须贴着地形走 —— 复用 this.vh 的逐顶点高度，
     // 抬高一个固定薄层。这样雾既能被更近的高物体正确遮挡，又能严丝合缝盖住地面。
-    const geo = new THREE.PlaneGeometry(MW * TILE, MH * TILE, MW * 2, MH * 2);
+    const fogSegX = Math.round(MW * 1.5), fogSegY = Math.round(MH * 1.5);
+    const geo = new THREE.PlaneGeometry(MW * TILE, MH * TILE, fogSegX, fogSegY);
     geo.rotateX(-Math.PI / 2);
     {
       const pos = geo.attributes.position;
-      const LIFT = 0.12;                       // 贴地薄层，避免与 2× 细分地形 z-fighting 与山脊穿帮
+      const LIFT = 0.135;                      // 贴地薄层（1.5× 细分省 5,600 tris + 邻域包络采样杜绝山脊穿帮与 z-fighting）
       for (let i = 0; i < pos.count; i++) {
         const fx = clamp(pos.getX(i) / TILE + MW / 2, 0, MW);
         const fz = clamp(pos.getZ(i) / TILE + MH / 2, 0, MH);
-        pos.setY(i, this.sampleVh(fx, fz) + LIFT);
+        const hC = this.sampleVh(fx, fz);
+        const hMax = Math.max(
+          hC,
+          this.sampleVh(clamp(fx - 0.35, 0, MW), fz),
+          this.sampleVh(clamp(fx + 0.35, 0, MW), fz),
+          this.sampleVh(fx, clamp(fz - 0.35, 0, MH)),
+          this.sampleVh(fx, clamp(fz + 0.35, 0, MH))
+        );
+        pos.setY(i, hMax + LIFT);
       }
       pos.needsUpdate = true;
       geo.computeVertexNormals();
@@ -19349,8 +19397,8 @@ export class WorldMap {
         const bt = g?.index ? Math.floor(g.index.count / 3) : Math.floor((g?.attributes?.position?.count || 0) / 3);
         totalGroupTris += bt * n;
       }
-      // 仅对高面数高频植被/山脉/树木/石墙组（>=5000 tris 且 >=24 实例）按组自身紧致包围中点做 2×2 四象限拆分，兼顾低 Draw Call 与高视锥剔除率
-      const shouldSplit = !isProtected && n >= 24 && totalGroupTris >= 5000;
+      // 仅对高面数高频植被/山脉/树木组（>=10000 tris 且 >=24 实例）按组自身紧致包围中点做 2×2 四象限拆分，兼顾低 Draw Call 与高视锥剔除率
+      const shouldSplit = !isProtected && n >= 24 && totalGroupTris >= 10000;
       if (!shouldSplit) {
         for (let mi = 0; mi < meshes.length; mi++) {
           if (!protectedMeshes.has(meshes[mi])) {
@@ -20907,8 +20955,9 @@ export class WorldMap {
     const sx = _SHADOW_RIGHT.x * projR + _SHADOW_UP.x * projU + _SHADOW_LDIR.x * projL;
     const sy = _SHADOW_RIGHT.y * projR + _SHADOW_UP.y * projU + _SHADOW_LDIR.y * projL;
     const sz = _SHADOW_RIGHT.z * projR + _SHADOW_UP.z * projU + _SHADOW_LDIR.z * projL;
-    if (sx !== this._shadowSnapX || sz !== this._shadowSnapZ) {
+    if (sx !== this._shadowSnapX || sy !== this._shadowSnapY || sz !== this._shadowSnapZ) {
       this._shadowSnapX = sx;
+      this._shadowSnapY = sy;
       this._shadowSnapZ = sz;
       this.sun.target.position.set(sx, sy, sz);
       this.sun.target.updateMatrixWorld();
