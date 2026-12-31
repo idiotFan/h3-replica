@@ -32,25 +32,117 @@ export const easeLinear = k => k;
 export const easeInOut = k => k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
 export const easeOut = k => 1 - Math.pow(1 - k, 3);
 
-// ---------- 补间动画管理器 ----------
+// ---------- 补间动画管理器（零 splice/filter 分配 · 原地压缩 · 可重入安全） ----------
 const tweenList = [];
+const _tweenStats = { created: 0, completed: 0, cancelled: 0, peakActive: 0 };
+let _tweensUpdating = false;
+
+function _releaseTween(tw) {
+  tw.onUpdate = null;
+  tw.onDone = null;
+  tw.ease = null;
+}
+
 export const Tweens = {
-  add({ dur = 0.5, ease = easeInOut, onUpdate, onDone }) {
-    const t = { t: 0, dur, ease, onUpdate, onDone, dead: false };
+  add({ dur = 0.5, ease = easeInOut, onUpdate = null, onDone = null } = {}) {
+    const safeDur = (typeof dur === 'number' && Number.isFinite(dur) && dur > 0) ? dur : 0;
+    const t = { t: 0, dur: safeDur, ease, onUpdate, onDone, dead: false };
     tweenList.push(t);
+    _tweenStats.created++;
+    if (tweenList.length > _tweenStats.peakActive) _tweenStats.peakActive = tweenList.length;
     return t;
   },
-  delay(sec, fn) { return this.add({ dur: sec, ease: easeLinear, onUpdate: () => {}, onDone: fn }); },
-  update(dt) {
-    for (const t of tweenList) {
-      if (t.dead) continue;
-      t.t += dt;
-      const k = clamp(t.t / t.dur, 0, 1);
-      t.onUpdate && t.onUpdate(t.ease(k));
-      if (k >= 1) { t.dead = true; t.onDone && t.onDone(); }
+  delay(sec, fn) {
+    return this.add({ dur: sec, ease: easeLinear, onUpdate: null, onDone: fn });
+  },
+  cancel(tw) {
+    if (!tw || tw.dead) return false;
+    tw.dead = true;
+    _releaseTween(tw);
+    _tweenStats.cancelled++;
+    return true;
+  },
+  clear() {
+    for (let i = 0; i < tweenList.length; i++) {
+      const tw = tweenList[i];
+      if (tw && !tw.dead) {
+        tw.dead = true;
+        _releaseTween(tw);
+        _tweenStats.cancelled++;
+      }
+      if (!_tweensUpdating) tweenList[i] = null;
     }
-    for (let i = tweenList.length - 1; i >= 0; i--) if (tweenList[i].dead) tweenList.splice(i, 1);
-  }
+    if (!_tweensUpdating) tweenList.length = 0;
+  },
+  get count() {
+    let n = 0;
+    for (let i = 0; i < tweenList.length; i++) {
+      if (tweenList[i] && !tweenList[i].dead) n++;
+    }
+    return n;
+  },
+  getStats() {
+    return {
+      active: this.count,
+      arrayLen: tweenList.length,
+      created: _tweenStats.created,
+      completed: _tweenStats.completed,
+      cancelled: _tweenStats.cancelled,
+      peakActive: _tweenStats.peakActive,
+    };
+  },
+  update(dt) {
+    if (!Number.isFinite(dt) || dt <= 0) return;
+    const len = tweenList.length;
+    if (len === 0) return;
+    _tweensUpdating = true;
+    let write = 0;
+    try {
+      for (let i = 0; i < len; i++) {
+        const tw = tweenList[i];
+        if (!tw || tw.dead) {
+          if (tw) _releaseTween(tw);
+          continue;
+        }
+        tw.t += dt;
+        const k = tw.dur > 0 ? (tw.t >= tw.dur ? 1 : tw.t / tw.dur) : 1;
+        if (tw.onUpdate) {
+          try { tw.onUpdate(tw.ease ? tw.ease(k) : k); } catch (e) { console.error('[Tweens] onUpdate err', e); }
+        }
+        if (tw.dead) {
+          _releaseTween(tw);
+          continue;
+        }
+        if (k >= 1) {
+          tw.dead = true;
+          _tweenStats.completed++;
+          const doneFn = tw.onDone;
+          _releaseTween(tw);
+          if (doneFn) {
+            try { doneFn(); } catch (e) { console.error('[Tweens] onDone err', e); }
+          }
+          continue;
+        }
+        if (write !== i) tweenList[write] = tw;
+        write++;
+      }
+      // 保留 onUpdate/onDone 期间重入新增的补间（不在本帧提前推进，顺延至下一帧）
+      const afterLen = tweenList.length;
+      for (let i = len; i < afterLen; i++) {
+        const tw = tweenList[i];
+        if (!tw || tw.dead) {
+          if (tw) _releaseTween(tw);
+          continue;
+        }
+        if (write !== i) tweenList[write] = tw;
+        write++;
+      }
+      for (let i = write; i < afterLen; i++) tweenList[i] = null;
+      tweenList.length = write;
+    } finally {
+      _tweensUpdating = false;
+    }
+  },
 };
 
 // ---------- 六边形网格（odd-q 偏移，平顶六边形） ----------
@@ -189,55 +281,210 @@ export function projectToScreen(v3, camera, out = {}) {
   return out;
 }
 
-// ---------- 简易合成音效 ----------
+// ---------- 简易合成音效（零节点泄漏 · 共享噪波缓冲 · 频率限流 · 标签页真挂起） ----------
 let AC = null;
 let MUTED = false;
+let utilsAudioSuspended = false;
+let _utilsNoiseBuf = null;
+let _utilsNoiseBufAc = null;
+let _utilsNoiseAllocs = 0;
+let _utilsNoiseReuses = 0;
+let _utilsActiveVoices = 0;
+let _utilsPeakVoices = 0;
+let _utilsVoicesCreated = 0;
+let _utilsVoicesCleaned = 0;
+let _utilsOnendedCleanups = 0;
+let _utilsTimeoutCleanups = 0;
+let _utilsCooldownDrops = 0;
+let _utilsVoiceCapDrops = 0;
+let _utilsSuspendCalls = 0;
+let _utilsResumeCalls = 0;
+let _utilsSuspendGen = 0;
+let _utilsSuspendTimer = null;
+const MAX_UTILS_VOICES = 24;
+const _utilsSfxLastAt = Object.create(null);
+
+function _getUtilsNoiseBuffer(ac) {
+  if (_utilsNoiseBuf && _utilsNoiseBufAc === ac) {
+    _utilsNoiseReuses++;
+    return _utilsNoiseBuf;
+  }
+  const len = Math.max(1, Math.floor(ac.sampleRate * 1.0));
+  const buf = ac.createBuffer(1, len, ac.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+  _utilsNoiseBuf = buf;
+  _utilsNoiseBufAc = ac;
+  _utilsNoiseAllocs++;
+  return buf;
+}
+
+function _canSpawnUtilsVoice() {
+  if (_utilsActiveVoices >= MAX_UTILS_VOICES) {
+    _utilsVoiceCapDrops++;
+    return false;
+  }
+  return true;
+}
+
+function _registerUtilsVoice(srcNode, extraNodes = [], maxMs = 1800) {
+  _utilsActiveVoices++;
+  if (_utilsActiveVoices > _utilsPeakVoices) _utilsPeakVoices = _utilsActiveVoices;
+  _utilsVoicesCreated++;
+  let done = false;
+  const safeMs = Number.isFinite(maxMs) ? Math.max(120, Math.min(6000, Math.round(maxMs))) : 1800;
+  let tid = null;
+  const cleanup = (fromEnded = false) => {
+    if (done) return;
+    done = true;
+    if (tid !== null) { clearTimeout(tid); tid = null; }
+    _utilsActiveVoices = Math.max(0, _utilsActiveVoices - 1);
+    _utilsVoicesCleaned++;
+    if (fromEnded === true) _utilsOnendedCleanups++;
+    else _utilsTimeoutCleanups++;
+    if (srcNode && 'onended' in srcNode) srcNode.onended = null;
+    try { srcNode?.disconnect?.(); } catch (e) {}
+    for (let i = 0; i < extraNodes.length; i++) {
+      const n = extraNodes[i];
+      if (n) { try { n.disconnect(); } catch (e) {} }
+    }
+  };
+  if (srcNode && 'onended' in srcNode) {
+    srcNode.onended = () => cleanup(true);
+  }
+  tid = setTimeout(() => cleanup(false), safeMs);
+  return () => cleanup(false);
+}
+
 export function setMuted(m) { MUTED = m; setExMuted(m); }
 export function isMuted() { return MUTED; }
 export function initAudio() {
+  if (utilsAudioSuspended) return;
   if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); bindAudioContext(AC); } catch (e) { /* 无音频环境 */ } }
-  if (AC && AC.state === 'suspended') AC.resume();
+  if (AC && AC.state === 'suspended') AC.resume().catch(() => {});
 }
+
+export function suspendUtilsAudio() {
+  utilsAudioSuspended = true;
+  _utilsSuspendCalls++;
+  const gen = ++_utilsSuspendGen;
+  if (_utilsSuspendTimer !== null) { clearTimeout(_utilsSuspendTimer); _utilsSuspendTimer = null; }
+  stopBgm(0.018);
+  if (!AC || AC.state === 'closed') return Promise.resolve(AC?.state || 'none');
+  if (AC.state === 'suspended') return Promise.resolve('suspended');
+  const ac = AC;
+  return new Promise((resolve) => {
+    _utilsSuspendTimer = setTimeout(() => {
+      _utilsSuspendTimer = null;
+      if (gen !== _utilsSuspendGen || !utilsAudioSuspended || AC !== ac || ac.state !== 'running') {
+        resolve(AC?.state || 'none');
+        return;
+      }
+      try {
+        Promise.resolve(ac.suspend()).then(() => resolve(ac.state)).catch(() => resolve(ac.state));
+      } catch (e) {
+        resolve(ac.state);
+      }
+    }, 22);
+  });
+}
+
+export function resumeUtilsAudio() {
+  ++_utilsSuspendGen;
+  if (_utilsSuspendTimer !== null) { clearTimeout(_utilsSuspendTimer); _utilsSuspendTimer = null; }
+  utilsAudioSuspended = false;
+  _utilsResumeCalls++;
+  if (!AC || AC.state === 'closed') return Promise.resolve(AC?.state || 'none');
+  if (AC.state === 'suspended') {
+    try {
+      return Promise.resolve(AC.resume()).then(() => AC.state).catch(() => AC.state);
+    } catch (e) {
+      return Promise.resolve(AC.state);
+    }
+  }
+  return Promise.resolve(AC.state);
+}
+
+export function getUtilsPerfStats() {
+  return {
+    tweens: Tweens.getStats(),
+    audio: {
+      acState: AC?.state || 'none',
+      tabSuspended: utilsAudioSuspended,
+      activeVoices: _utilsActiveVoices,
+      peakActiveVoices: _utilsPeakVoices,
+      totalVoicesCreated: _utilsVoicesCreated,
+      totalVoicesCleaned: _utilsVoicesCleaned,
+      onendedCleanups: _utilsOnendedCleanups,
+      timeoutCleanups: _utilsTimeoutCleanups,
+      cooldownDrops: _utilsCooldownDrops,
+      voiceCapDrops: _utilsVoiceCapDrops,
+      noiseBufAllocations: _utilsNoiseAllocs,
+      noiseBufReuses: _utilsNoiseReuses,
+      suspendCalls: _utilsSuspendCalls,
+      resumeCalls: _utilsResumeCalls,
+      bgmPlaying: !!bgmPlaying,
+    },
+  };
+}
+
 export function refreshBgmVolume() {
-  if (AC && bgmGainNode) {
+  if (AC && bgmGainNode && AC.state !== 'closed') {
     bgmGainNode.gain.setTargetAtTime(effectiveBgmGain(BGM_VOL), AC.currentTime, 0.08);
   }
 }
 function tone(f0, f1, dur, type = 'square', vol = 0.15, delay = 0) {
-  if (!AC) return;
-  const t = AC.currentTime + delay;
+  if (!AC || utilsAudioSuspended || AC.state !== 'running' || !_canSpawnUtilsVoice()) return;
+  const scaledVol = effectiveSfxGain(vol);
+  if (!(scaledVol > 0.001)) return;
+  const safeDur = Math.max(0.02, Number.isFinite(dur) ? dur : 0.1);
+  const safeDelay = Math.max(0, Number.isFinite(delay) ? delay : 0);
+  const t = AC.currentTime + safeDelay;
   const o = AC.createOscillator(), g = AC.createGain();
   o.type = type;
-  o.frequency.setValueAtTime(Math.max(1, f0), t);
-  o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur);
-  g.gain.setValueAtTime(vol, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.frequency.setValueAtTime(Math.max(20, f0), t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + safeDur);
+  g.gain.setValueAtTime(Math.max(0.001, scaledVol), t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + safeDur);
   o.connect(g); g.connect(AC.destination);
-  o.start(t); o.stop(t + dur + 0.05);
+  const cleanup = _registerUtilsVoice(o, [g], Math.round((safeDelay + safeDur + 0.35) * 1000));
+  try {
+    o.start(t); o.stop(t + safeDur + 0.04);
+  } catch (e) {
+    cleanup();
+  }
 }
 function noiseBurst(dur, vol = 0.15, delay = 0, { type = 'lowpass', freq = 0, freq2 = 0, q = 1 } = {}) {
-  if (!AC) return;
-  const t = AC.currentTime + delay;
-  const sr = AC.sampleRate;
-  const buf = AC.createBuffer(1, Math.max(1, Math.floor(sr * dur)), sr);
-  const data = buf.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  if (!AC || utilsAudioSuspended || AC.state !== 'running' || !_canSpawnUtilsVoice()) return;
+  const scaledVol = effectiveSfxGain(vol);
+  if (!(scaledVol > 0.001)) return;
+  const safeDur = Math.max(0.02, Math.min(0.95, Number.isFinite(dur) ? dur : 0.1));
+  const safeDelay = Math.max(0, Number.isFinite(delay) ? delay : 0);
+  const t = AC.currentTime + safeDelay;
   const src = AC.createBufferSource();
-  src.buffer = buf;
+  src.buffer = _getUtilsNoiseBuffer(AC);
   const g = AC.createGain();
-  g.gain.setValueAtTime(vol, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  g.gain.setValueAtTime(Math.max(0.001, scaledVol), t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + safeDur);
   let last = src;
+  let filt = null;
   if (freq > 0) {
-    const f = AC.createBiquadFilter();
-    f.type = type;
-    f.Q.value = q;
-    f.frequency.setValueAtTime(Math.max(1, freq), t);
-    if (freq2 > 0) f.frequency.exponentialRampToValueAtTime(Math.max(1, freq2), t + dur);
-    src.connect(f); last = f;
+    filt = AC.createBiquadFilter();
+    filt.type = type;
+    filt.Q.value = q;
+    filt.frequency.setValueAtTime(Math.max(20, freq), t);
+    if (freq2 > 0) filt.frequency.exponentialRampToValueAtTime(Math.max(20, freq2), t + safeDur);
+    src.connect(filt); last = filt;
   }
   last.connect(g); g.connect(AC.destination);
-  src.start(t); src.stop(t + dur + 0.05);
+  const cleanup = _registerUtilsVoice(src, filt ? [filt, g] : [g], Math.round((safeDelay + safeDur + 0.35) * 1000));
+  try {
+    const maxOff = Math.max(0, src.buffer.duration - safeDur - 0.04);
+    src.start(t, maxOff > 0 ? Math.random() * maxOff : 0, safeDur + 0.03);
+    src.stop(t + safeDur + 0.04);
+  } catch (e) {
+    cleanup();
+  }
 }
 // ---------- 音效文件（AudioGen 生成）----------
 // 优先播放真实音效文件；文件缺失/解码失败时自动回退到下面的程序化合成音，
@@ -269,13 +516,19 @@ export function preloadSfx() {
 }
 
 function playSfxBuffer(buf) {
+  if (!AC || utilsAudioSuspended || AC.state !== 'running' || !_canSpawnUtilsVoice()) return;
   const src = AC.createBufferSource();
   src.buffer = buf;
   const g = AC.createGain();
   g.gain.value = effectiveSfxGain(SFX_VOL);
   src.connect(g); g.connect(AC.destination);
-  src.start();
-  src.onended = () => { src.disconnect(); g.disconnect(); };
+  const durMs = Math.round(((buf?.duration || 1.2) + 0.4) * 1000);
+  const cleanup = _registerUtilsVoice(src, [g], durMs);
+  try {
+    src.start();
+  } catch (e) {
+    cleanup();
+  }
 }
 
 /** 有音效文件的种类。不在此列的（如无）直接走合成音。 */
@@ -284,7 +537,13 @@ const SFX_FILES = ['hit', 'attack', 'hurt', 'block', 'death', 'arrow', 'shoot',
                    'click', 'turn', 'level', 'win', 'lose'];
 
 export function sfx(kind) {
-  if (!AC || MUTED) return;
+  if (!AC || MUTED || utilsAudioSuspended || !kind) return;
+  const nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  if (nowMs - (_utilsSfxLastAt[kind] || 0) < 45) {
+    _utilsCooldownDrops++;
+    return;
+  }
+  _utilsSfxLastAt[kind] = nowMs;
   // 已加载好的文件：直接播
   const buf = sfxBuffers.get(kind);
   if (buf) { playSfxBuffer(buf); return; }
@@ -429,13 +688,13 @@ function teardownBgmNodes() {
 }
 
 export function startBgm() {
-  if (MUTED || bgmPlaying) return;
+  if (MUTED || utilsAudioSuspended || bgmPlaying) return;
   initAudio();                         // 确保 AudioContext 存在且已 resume
-  if (!AC) return;                     // 无音频环境
+  if (!AC || utilsAudioSuspended) return; // 无音频环境或标签页挂起
   const gen = ++bgmGen;
   bgmPlaying = true;
   loadBgmBuffer().then(buf => {
-    if (gen !== bgmGen || !bgmPlaying) return;   // 期间已被 stop/再 start 取代
+    if (gen !== bgmGen || !bgmPlaying || utilsAudioSuspended) return;   // 期间已被 stop/挂起/再 start 取代
     if (!buf) { bgmPlaying = false; return; }
     // AudioContext 仍被自动播放策略挂起：解锁状态并等下次用户手势重试
     if (AC.state === 'suspended') {
@@ -457,23 +716,32 @@ export function startBgm() {
   });
 }
 
-export function stopBgm() {
+export function stopBgm(fadeSec = BGM_FADE_OUT) {
   bgmPlaying = false;
   const gen = ++bgmGen;
   if (!AC || !bgmSrcNode || !bgmGainNode) { teardownBgmNodes(); return; }
   const src = bgmSrcNode, g = bgmGainNode;
+  const fade = Number.isFinite(fadeSec) ? Math.max(0.01, fadeSec) : BGM_FADE_OUT;
   const t = AC.currentTime;
   // 快速淡出后停止，避免咔哒声
   g.gain.cancelScheduledValues(t);
-  g.gain.setValueAtTime(g.gain.value, t);
-  g.gain.linearRampToValueAtTime(0, t + BGM_FADE_OUT);
-  try { src.stop(t + BGM_FADE_OUT); } catch (e) { /* 已停 */ }
-  src.onended = () => {
-    if (gen !== bgmGen) return;        // 期间又 start 了：新节点已接管，别动它
-    if (bgmSrcNode === src) { bgmSrcNode = null; }
-    if (bgmGainNode === g) { bgmGainNode = null; }
-    src.disconnect(); g.disconnect();
+  g.gain.setValueAtTime(Math.max(0, g.gain.value), t);
+  g.gain.linearRampToValueAtTime(0, t + fade);
+  try { src.stop(t + fade); } catch (e) { /* 已停 */ }
+  let cleaned = false;
+  const finishStop = () => {
+    if (cleaned) return;
+    cleaned = true;
+    src.onended = null;
+    if (gen === bgmGen) {
+      if (bgmSrcNode === src) bgmSrcNode = null;
+      if (bgmGainNode === g) bgmGainNode = null;
+    }
+    try { src.disconnect(); } catch (e) {}
+    try { g.disconnect(); } catch (e) {}
   };
+  src.onended = finishStop;
+  setTimeout(finishStop, Math.round((fade + 0.12) * 1000));
 }
 
 // ---------- 二叉堆（A* 用） ----------
