@@ -1105,3 +1105,453 @@ export function makeNaturalRockTexture(baseHex = '#7c827b', darkHex = '#484e48')
   _SHARED_TEX_CACHE.set(key, tex);
   return tex;
 }
+
+// =========================================================================
+// AAA 环境物件程序化无缝 PBR 材质贴图 + 凹凸法线高度图库（全部 256² POT、3×3 环面零接缝、
+// 高明度乘法友好色彩校准杜绝压黑、全局缓存 + userData.shared = true 保证 GPU +0/+0）
+// =========================================================================
+function _makeSeededRng(seedInit) {
+  let s = (seedInit >>> 0) || 1337;
+  return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+}
+
+function _drawTorus3x3(S, x, y, pad, fn) {
+  const xs = [x];
+  if (x < pad) xs.push(x + S);
+  if (x > S - pad) xs.push(x - S);
+  const ys = [y];
+  if (y < pad) ys.push(y + S);
+  if (y > S - pad) ys.push(y - S);
+  for (let i = 0; i < xs.length; i++) {
+    for (let j = 0; j < ys.length; j++) fn(xs[i], ys[j]);
+  }
+}
+
+function _finalizePbrPair(key, albedoCv, bumpCv, repeatX = 1, repeatY = 1) {
+  const map = new THREE.CanvasTexture(albedoCv);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(repeatX, repeatY);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  map.userData.shared = true;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCv);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(repeatX, repeatY);
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  bumpMap.anisotropy = 4;
+  bumpMap.userData.shared = true;
+
+  const pair = { map, bumpMap };
+  _SHARED_TEX_CACHE.set(key, pair);
+  return pair;
+}
+
+/** 树皮 PBR 贴图 + 纵沟凹凸图（oak / pine / charred / acacia / neutral） */
+export function makeEnvBarkTextures(variant = 'oak') {
+  const key = `env_bark_${variant}`;
+  if (_SHARED_TEX_CACHE.has(key)) return _SHARED_TEX_CACHE.get(key);
+  const S = 256;
+  const palettes = {
+    oak:     { base: '#b89470', ridge: '#d2b08a', groove: '#705036', moss: '#6c8d56', seed: 1103 },
+    pine:    { base: '#b6845e', ridge: '#d4a27c', groove: '#6e472d', moss: '#5d7c4a', seed: 2207 },
+    charred: { base: '#9e8e86', ridge: '#bab0a8', groove: '#584a46', moss: '#b86842', seed: 3313 },
+    acacia:  { base: '#c8a67e', ridge: '#e0c098', groove: '#846444', moss: '#9ea86a', seed: 4421 },
+    neutral: { base: '#d6d2cc', ridge: '#ece8e2', groove: '#8e8a84', moss: '#bab8b0', seed: 5501 },
+  };
+  const pal = palettes[variant] || palettes.oak;
+  const rnd = _makeSeededRng(pal.seed);
+
+  const cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const ctx = cv.getContext('2d');
+  const bv = document.createElement('canvas'); bv.width = bv.height = S;
+  const bctx = bv.getContext('2d');
+
+  ctx.fillStyle = pal.base; ctx.fillRect(0, 0, S, S);
+  bctx.fillStyle = '#808080'; bctx.fillRect(0, 0, S, S);
+
+  // 纵向树皮脊与沟壑（环面无缝拼接）
+  for (let i = 0; i < 42; i++) {
+    const x0 = rnd() * S;
+    const w = 4 + rnd() * 9;
+    const pts = [];
+    let cx = 0;
+    const segs = 8;
+    for (let s = 0; s <= segs; s++) {
+      const y = (s / segs) * S;
+      const sway = Math.sin((s / segs) * Math.PI * 2 + i * 0.9) * (2.5 + rnd() * 2.5);
+      pts.push([cx + sway, y]);
+    }
+    const isRidge = i % 2 === 0;
+    for (const dx of [-S, 0, S]) {
+      ctx.beginPath(); bctx.beginPath();
+      for (let k = 0; k < pts.length; k++) {
+        const px = x0 + dx + pts[k][0], py = pts[k][1];
+        if (k === 0) { ctx.moveTo(px, py); bctx.moveTo(px, py); }
+        else { ctx.lineTo(px, py); bctx.lineTo(px, py); }
+      }
+      ctx.strokeStyle = isRidge ? pal.ridge : pal.groove;
+      ctx.globalAlpha = isRidge ? 0.42 : 0.48;
+      ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.stroke();
+
+      bctx.strokeStyle = isRidge ? '#d6d6d6' : '#323232';
+      bctx.globalAlpha = 0.56;
+      bctx.lineWidth = w * 0.92; bctx.lineCap = 'round'; bctx.stroke();
+    }
+  }
+  // 横向树皮裂纹与零星节疤/地衣斑
+  for (let i = 0; i < 95; i++) {
+    const x = rnd() * S, y = rnd() * S, rw = 6 + rnd() * 14, rh = 1.5 + rnd() * 3;
+    _drawTorus3x3(S, x, y, rw + 4, (px, py) => {
+      ctx.globalAlpha = 0.24; ctx.fillStyle = pal.groove;
+      ctx.fillRect(px, py, rw, rh);
+      bctx.globalAlpha = 0.34; bctx.fillStyle = '#262626';
+      bctx.fillRect(px, py, rw, rh);
+    });
+  }
+  for (let i = 0; i < 14; i++) {
+    const x = rnd() * S, y = rnd() * S, r = 5 + rnd() * 10;
+    _drawTorus3x3(S, x, y, r + 2, (px, py) => {
+      const gr = ctx.createRadialGradient(px, py, 1, px, py, r);
+      gr.addColorStop(0, pal.moss); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = 0.24; ctx.fillStyle = gr;
+      ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+    });
+  }
+  ctx.globalAlpha = 1; bctx.globalAlpha = 1;
+  return _finalizePbrPair(key, cv, bv, 1, 1);
+}
+
+/** 树冠叶簇/针叶 PBR 贴图 + 叶丛凹凸图（broadleaf / pine / autumn / frost / neutral，高明度适配 instanceColor） */
+export function makeEnvFoliageTextures(variant = 'neutral') {
+  const key = `env_foliage_${variant}`;
+  if (_SHARED_TEX_CACHE.has(key)) return _SHARED_TEX_CACHE.get(key);
+  const S = 256;
+  const palettes = {
+    neutral:   { base: '#d8dcd4', hi: '#f4f7f0', mid: '#c6ccc2', lo: '#9aa498', needle: false, seed: 6101 },
+    broadleaf: { base: '#cadcc2', hi: '#e8f4dc', mid: '#b0caaa', lo: '#7e9c7a', needle: false, seed: 6203 },
+    pine:      { base: '#c4d8cc', hi: '#e4f2e8', mid: '#a8c2b2', lo: '#789886', needle: true,  seed: 6307 },
+    autumn:    { base: '#e2d0b4', hi: '#f8ead0', mid: '#cca87c', lo: '#9e7c52', needle: false, seed: 6421 },
+    frost:     { base: '#dae6ee', hi: '#f4f9fc', mid: '#bed0dc', lo: '#92aab8', needle: true,  seed: 6529 },
+  };
+  const pal = palettes[variant] || palettes.neutral;
+  const rnd = _makeSeededRng(pal.seed);
+
+  const cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const ctx = cv.getContext('2d');
+  const bv = document.createElement('canvas'); bv.width = bv.height = S;
+  const bctx = bv.getContext('2d');
+
+  ctx.fillStyle = pal.base; ctx.fillRect(0, 0, S, S);
+  bctx.fillStyle = '#707070'; bctx.fillRect(0, 0, S, S);
+
+  const count = pal.needle ? 340 : 240;
+  for (let i = 0; i < count; i++) {
+    const x = rnd() * S, y = rnd() * S;
+    const ang = rnd() * Math.PI * 2;
+    const rx = pal.needle ? (9 + rnd() * 11) : (7 + rnd() * 11);
+    const ry = pal.needle ? (2.2 + rnd() * 2.4) : (4.5 + rnd() * 7.5);
+    const layer = i / count;
+    const col = layer < 0.34 ? pal.lo : (layer < 0.72 ? pal.mid : pal.hi);
+    const bCol = layer < 0.34 ? '#383838' : (layer < 0.72 ? '#9a9a9a' : '#ebebeb');
+    _drawTorus3x3(S, x, y, rx + 4, (px, py) => {
+      ctx.save(); ctx.translate(px, py); ctx.rotate(ang);
+      ctx.fillStyle = col; ctx.globalAlpha = 0.56;
+      ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+      // 叶脉中心微亮筋
+      ctx.strokeStyle = pal.hi; ctx.globalAlpha = 0.24; ctx.lineWidth = 1.0;
+      ctx.beginPath(); ctx.moveTo(-rx * 0.75, 0); ctx.lineTo(rx * 0.75, 0); ctx.stroke();
+      ctx.restore();
+
+      bctx.save(); bctx.translate(px, py); bctx.rotate(ang);
+      bctx.fillStyle = bCol; bctx.globalAlpha = 0.55;
+      bctx.beginPath(); bctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); bctx.fill();
+      bctx.restore();
+    });
+  }
+  ctx.globalAlpha = 1; bctx.globalAlpha = 1;
+  return _finalizePbrPair(key, cv, bv, 1, 1);
+}
+
+/** 分层山岩/玄武岩/砂岩/苔石 PBR 贴图 + 岩层节理凹凸图（granite / basalt / sandstone / mossy / neutral） */
+export function makeEnvCliffTextures(variant = 'granite') {
+  const key = `env_cliff_${variant}`;
+  if (_SHARED_TEX_CACHE.has(key)) return _SHARED_TEX_CACHE.get(key);
+  const S = 256;
+  const palettes = {
+    granite:   { base: '#c4c8ca', hi: '#e4e8ea', lo: '#7e848a', accent: '#98a496', seed: 7103 },
+    basalt:    { base: '#a89ca2', hi: '#cabec4', lo: '#645860', accent: '#c27b56', seed: 7211 },
+    sandstone: { base: '#dcc49e', hi: '#f2dec0', lo: '#a48660', accent: '#c49d68', seed: 7321 },
+    mossy:     { base: '#b8c0b4', hi: '#dce2d6', lo: '#747e72', accent: '#7aa466', seed: 7433 },
+    neutral:   { base: '#d2d4d6', hi: '#eef0f2', lo: '#8c9094', accent: '#b8bcc0', seed: 7541 },
+  };
+  const pal = palettes[variant] || palettes.granite;
+  const rnd = _makeSeededRng(pal.seed);
+
+  const cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const ctx = cv.getContext('2d');
+  const bv = document.createElement('canvas'); bv.width = bv.height = S;
+  const bctx = bv.getContext('2d');
+
+  ctx.fillStyle = pal.base; ctx.fillRect(0, 0, S, S);
+  bctx.fillStyle = '#808080'; bctx.fillRect(0, 0, S, S);
+
+  // 水平沉积岩层色带与明暗阶梯
+  for (let i = 0; i < 24; i++) {
+    const y0 = rnd() * S;
+    const h = 4 + rnd() * 14;
+    const isHi = i % 2 === 0;
+    for (const dy of [-S, 0, S]) {
+      ctx.globalAlpha = 0.24; ctx.fillStyle = isHi ? pal.hi : pal.lo;
+      ctx.fillRect(0, y0 + dy, S, h);
+      bctx.globalAlpha = 0.32; bctx.fillStyle = isHi ? '#c8c8c8' : '#404040';
+      bctx.fillRect(0, y0 + dy, S, h);
+    }
+  }
+  // 块状风化岩面斑块与苔藓/矿脉
+  for (let i = 0; i < 120; i++) {
+    const x = rnd() * S, y = rnd() * S, r = 10 + rnd() * 28;
+    const roll = rnd();
+    const col = roll < 0.42 ? pal.lo : (roll < 0.80 ? pal.hi : pal.accent);
+    const bCol = roll < 0.42 ? '#444444' : '#cccccc';
+    _drawTorus3x3(S, x, y, r + 2, (px, py) => {
+      const gr = ctx.createRadialGradient(px, py, 2, px, py, r);
+      gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = 0.28; ctx.fillStyle = gr;
+      ctx.fillRect(px - r, py - r, r * 2, r * 2);
+
+      const bgr = bctx.createRadialGradient(px, py, 2, px, py, r);
+      bgr.addColorStop(0, bCol); bgr.addColorStop(1, 'rgba(128,128,128,0)');
+      bctx.globalAlpha = 0.30; bctx.fillStyle = bgr;
+      bctx.fillRect(px - r, py - r, r * 2, r * 2);
+    });
+  }
+  // 清晰折线岩石裂缝与上沿高光脊（严格 3×3 无缝）
+  ctx.lineCap = 'round'; bctx.lineCap = 'round';
+  for (let i = 0; i < 24; i++) {
+    const x0 = rnd() * S, y0 = rnd() * S;
+    const pts = [[0, 0]];
+    let ox = 0, oy = 0;
+    for (let s = 0; s < 5; s++) { ox += 9 + rnd() * 14; oy += (rnd() - 0.5) * 16; pts.push([ox, oy]); }
+    for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) {
+      ctx.beginPath(); bctx.beginPath();
+      for (let k = 0; k < pts.length; k++) {
+        const px = x0 + dx + pts[k][0], py = y0 + dy + pts[k][1];
+        if (k === 0) { ctx.moveTo(px, py); bctx.moveTo(px, py); }
+        else { ctx.lineTo(px, py); bctx.lineTo(px, py); }
+      }
+      ctx.strokeStyle = pal.lo; ctx.globalAlpha = 0.38; ctx.lineWidth = 2.0; ctx.stroke();
+      bctx.strokeStyle = '#1c1c1c'; bctx.globalAlpha = 0.65; bctx.lineWidth = 2.4; bctx.stroke();
+
+      ctx.beginPath();
+      for (let k = 0; k < pts.length; k++) {
+        const px = x0 + dx + pts[k][0], py = y0 + dy + pts[k][1] - 1.8;
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = pal.hi; ctx.globalAlpha = 0.28; ctx.lineWidth = 1.2; ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1; bctx.globalAlpha = 1;
+  return _finalizePbrPair(key, cv, bv, 1, 1);
+}
+
+/** 建筑条石/城堡石砖/神庙砂岩/黑曜砌石 PBR 贴图 + 砖缝浮雕凹凸图 */
+export function makeEnvAshlarTextures(variant = 'castle') {
+  const key = `env_ashlar_${variant}`;
+  if (_SHARED_TEX_CACHE.has(key)) return _SHARED_TEX_CACHE.get(key);
+  const S = 256;
+  const palettes = {
+    castle:    { base: '#d2ccc2', hi: '#eae4da', lo: '#9c9488', mortar: '#726a5e', seed: 8101 },
+    ruin:      { base: '#c4c2b8', hi: '#dedcd0', lo: '#8c8c80', mortar: '#666a5c', seed: 8209 },
+    sandstone: { base: '#e2cba4', hi: '#f4e2c2', lo: '#b69870', mortar: '#886e4c', seed: 8317 },
+    obsidian:  { base: '#a0949c', hi: '#c2b6be', lo: '#6a5e66', mortar: '#443a42', seed: 8423 },
+    neutral:   { base: '#dad8d4', hi: '#f0eee8', lo: '#a6a4a0', mortar: '#787672', seed: 8527 },
+  };
+  const pal = palettes[variant] || palettes.castle;
+  const rnd = _makeSeededRng(pal.seed);
+
+  const cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const ctx = cv.getContext('2d');
+  const bv = document.createElement('canvas'); bv.width = bv.height = S;
+  const bctx = bv.getContext('2d');
+
+  ctx.fillStyle = pal.mortar; ctx.fillRect(0, 0, S, S);
+  bctx.fillStyle = '#242424'; bctx.fillRect(0, 0, S, S);
+
+  const rows = 8, cols = 4;
+  const rh = S / rows, cw = S / cols;
+  for (let r = 0; r < rows; r++) {
+    const offX = (r % 2) * (cw * 0.5);
+    for (let c = -1; c <= cols; c++) {
+      const bx = c * cw + offX;
+      const by = r * rh;
+      const pad = 2.2;
+      const shade = rnd();
+      ctx.fillStyle = shade < 0.33 ? pal.lo : (shade < 0.68 ? pal.base : pal.hi);
+      ctx.fillRect(bx + pad, by + pad, cw - pad * 2, rh - pad * 2);
+      // 砖块上/左微倒角受光边
+      ctx.fillStyle = pal.hi; ctx.globalAlpha = 0.42;
+      ctx.fillRect(bx + pad, by + pad, cw - pad * 2, 2.2);
+      ctx.fillRect(bx + pad, by + pad, 2.0, rh - pad * 2);
+      ctx.fillStyle = pal.lo; ctx.globalAlpha = 0.34;
+      ctx.fillRect(bx + pad, by + rh - pad - 2.2, cw - pad * 2, 2.2);
+      ctx.globalAlpha = 1;
+
+      const bVal = 175 + Math.floor(shade * 55);
+      bctx.fillStyle = `rgb(${bVal},${bVal},${bVal})`;
+      bctx.fillRect(bx + pad, by + pad, cw - pad * 2, rh - pad * 2);
+      bctx.strokeStyle = '#ffffff'; bctx.lineWidth = 1.2; bctx.globalAlpha = 0.35;
+      bctx.strokeRect(bx + pad + 1, by + pad + 1, cw - pad * 2 - 2, rh - pad * 2 - 2);
+      bctx.globalAlpha = 1;
+    }
+  }
+  // 细石砾与风化蚀痕
+  for (let i = 0; i < 480; i++) {
+    const x = rnd() * S, y = rnd() * S, sz = 1 + rnd() * 2;
+    ctx.globalAlpha = 0.16; ctx.fillStyle = rnd() < 0.5 ? pal.lo : pal.hi;
+    ctx.fillRect(x, y, sz, sz);
+    bctx.globalAlpha = 0.20; bctx.fillStyle = rnd() < 0.5 ? '#555555' : '#e0e0e0';
+    bctx.fillRect(x, y, sz, sz);
+  }
+  ctx.globalAlpha = 1; bctx.globalAlpha = 1;
+  return _finalizePbrPair(key, cv, bv, 1, 1);
+}
+
+/** 风化木板/船壳/码头橡木 PBR 贴图 + 板缝木纹铆钉凹凸图 */
+export function makeEnvTimberTextures(variant = 'weathered') {
+  const key = `env_timber_${variant}`;
+  if (_SHARED_TEX_CACHE.has(key)) return _SHARED_TEX_CACHE.get(key);
+  const S = 256;
+  const palettes = {
+    weathered: { base: '#c4a47e', hi: '#ddc09c', lo: '#8c6e4e', seam: '#5e462e', seed: 9103 },
+    oak:       { base: '#b8885a', hi: '#d4a678', lo: '#7e5834', seam: '#50341c', seed: 9209 },
+    hull:      { base: '#a8784e', hi: '#c6986c', lo: '#724c2c', seam: '#462a16', seed: 9311 },
+    neutral:   { base: '#d6d0c8', hi: '#ece6de', lo: '#9e9890', seam: '#6e6860', seed: 9419 },
+  };
+  const pal = palettes[variant] || palettes.weathered;
+  const rnd = _makeSeededRng(pal.seed);
+
+  const cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const ctx = cv.getContext('2d');
+  const bv = document.createElement('canvas'); bv.width = bv.height = S;
+  const bctx = bv.getContext('2d');
+
+  const planks = 6;
+  const ph = S / planks;
+  for (let p = 0; p < planks; p++) {
+    const py = p * ph;
+    const tone = rnd();
+    ctx.fillStyle = tone < 0.35 ? pal.lo : (tone < 0.72 ? pal.base : pal.hi);
+    ctx.fillRect(0, py, S, ph);
+    const bvShade = 168 + Math.floor(tone * 48);
+    bctx.fillStyle = `rgb(${bvShade},${bvShade},${bvShade})`;
+    bctx.fillRect(0, py, S, ph);
+
+    // 纵向木纹纤维
+    for (let g = 0; g < 18; g++) {
+      const gy = py + 2 + rnd() * (ph - 4);
+      ctx.strokeStyle = g % 2 ? pal.hi : pal.lo; ctx.globalAlpha = 0.22; ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (let x = 0; x <= S; x += 16) {
+        const wy = gy + Math.sin((x / S) * Math.PI * 2 + g) * 1.4;
+        if (x === 0) ctx.moveTo(x, wy); else ctx.lineTo(x, wy);
+      }
+      ctx.stroke();
+
+      bctx.strokeStyle = g % 2 ? '#e0e0e0' : '#707070'; bctx.globalAlpha = 0.26; bctx.lineWidth = 1.2;
+      bctx.beginPath();
+      for (let x = 0; x <= S; x += 16) {
+        const wy = gy + Math.sin((x / S) * Math.PI * 2 + g) * 1.4;
+        if (x === 0) bctx.moveTo(x, wy); else bctx.lineTo(x, wy);
+      }
+      bctx.stroke();
+    }
+    // 水平板缝与铁钉头
+    ctx.globalAlpha = 0.85; ctx.fillStyle = pal.seam; ctx.fillRect(0, py, S, 2.5);
+    bctx.globalAlpha = 0.90; bctx.fillStyle = '#1e1e1e'; bctx.fillRect(0, py, S, 2.8);
+    const jointX = ((p * 97 + 40) % (S - 32)) + 16;
+    ctx.fillRect(jointX, py, 2.2, ph);
+    bctx.fillRect(jointX, py, 2.4, ph);
+    for (const nx of [jointX - 7, jointX + 9]) {
+      for (const ny of [py + 8, py + ph - 8]) {
+        ctx.fillStyle = pal.seam; ctx.beginPath(); ctx.arc(nx, ny, 2.2, 0, Math.PI * 2); ctx.fill();
+        bctx.fillStyle = '#f2f2f2'; bctx.beginPath(); bctx.arc(nx, ny, 2.4, 0, Math.PI * 2); bctx.fill();
+      }
+    }
+  }
+  ctx.globalAlpha = 1; bctx.globalAlpha = 1;
+  return _finalizePbrPair(key, cv, bv, 1, 1);
+}
+
+/** 帆布/军旗/锦标赛大帐织物 PBR 贴图 + 经纬织纹与缝线凹凸图 */
+export function makeEnvFabricTextures(variant = 'sail') {
+  const key = `env_fabric_${variant}`;
+  if (_SHARED_TEX_CACHE.has(key)) return _SHARED_TEX_CACHE.get(key);
+  const S = 256;
+  const palettes = {
+    sail:   { base: '#ece4d2', hi: '#f8f2e4', lo: '#cfc2a8', seam: '#b0a084', seed: 10103 },
+    banner: { base: '#e2e2e2', hi: '#f6f6f6', lo: '#bebebe', seam: '#9e9e9e', seed: 10211 },
+    tent:   { base: '#e8e2d6', hi: '#f8f4ec', lo: '#c8bfb0', seam: '#a89c8a', seed: 10313 },
+  };
+  const pal = palettes[variant] || palettes.sail;
+  const cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const ctx = cv.getContext('2d');
+  const bv = document.createElement('canvas'); bv.width = bv.height = S;
+  const bctx = bv.getContext('2d');
+
+  ctx.fillStyle = pal.base; ctx.fillRect(0, 0, S, S);
+  bctx.fillStyle = '#808080'; bctx.fillRect(0, 0, S, S);
+
+  // 细腻经纬亚麻织纹
+  for (let i = 0; i < S; i += 4) {
+    ctx.globalAlpha = 0.14; ctx.fillStyle = (i % 8 === 0) ? pal.hi : pal.lo;
+    ctx.fillRect(i, 0, 2, S); ctx.fillRect(0, i, S, 2);
+    bctx.globalAlpha = 0.22; bctx.fillStyle = (i % 8 === 0) ? '#b8b8b8' : '#585858';
+    bctx.fillRect(i, 0, 2, S); bctx.fillRect(0, i, S, 2);
+  }
+  // 缝制拼幅线与褶皱微影
+  for (let p = 0; p < 4; p++) {
+    const sy = p * (S / 4);
+    ctx.globalAlpha = 0.35; ctx.fillStyle = pal.seam; ctx.fillRect(0, sy, S, 2);
+    bctx.globalAlpha = 0.55; bctx.fillStyle = '#363636'; bctx.fillRect(0, sy, S, 2.5);
+    ctx.globalAlpha = 0.20; ctx.fillStyle = pal.hi; ctx.fillRect(0, sy + 2.5, S, 3);
+    bctx.globalAlpha = 0.45; bctx.fillStyle = '#dcdcdc'; bctx.fillRect(0, sy + 2.5, S, 3);
+  }
+  ctx.globalAlpha = 1; bctx.globalAlpha = 1;
+  return _finalizePbrPair(key, cv, bv, 1, 1);
+}
+
+/** 高山积雪风蚀波纹 PBR 贴图 + 霜雪起伏凹凸图 */
+export function makeEnvSnowTextures() {
+  const key = 'env_snow_crust';
+  if (_SHARED_TEX_CACHE.has(key)) return _SHARED_TEX_CACHE.get(key);
+  const S = 256;
+  const rnd = _makeSeededRng(11213);
+  const cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const ctx = cv.getContext('2d');
+  const bv = document.createElement('canvas'); bv.width = bv.height = S;
+  const bctx = bv.getContext('2d');
+
+  ctx.fillStyle = '#e8f1f8'; ctx.fillRect(0, 0, S, S);
+  bctx.fillStyle = '#888888'; bctx.fillRect(0, 0, S, S);
+
+  for (let i = 0; i < 65; i++) {
+    const x = rnd() * S, y = rnd() * S, rx = 18 + rnd() * 34, ry = 5 + rnd() * 10;
+    const isHi = i % 2 === 0;
+    _drawTorus3x3(S, x, y, rx + 4, (px, py) => {
+      ctx.fillStyle = isHi ? '#ffffff' : '#c8dceb';
+      ctx.globalAlpha = 0.28;
+      ctx.beginPath(); ctx.ellipse(px, py, rx, ry, -0.18, 0, Math.PI * 2); ctx.fill();
+      bctx.fillStyle = isHi ? '#d4d4d4' : '#585858';
+      bctx.globalAlpha = 0.34;
+      bctx.beginPath(); bctx.ellipse(px, py, rx, ry, -0.18, 0, Math.PI * 2); bctx.fill();
+    });
+  }
+  for (let i = 0; i < 240; i++) {
+    const x = rnd() * S, y = rnd() * S;
+    ctx.globalAlpha = 0.45; ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y, 1.5, 1.5);
+    bctx.globalAlpha = 0.45; bctx.fillStyle = '#f8f8f8'; bctx.fillRect(x, y, 1.5, 1.5);
+  }
+  ctx.globalAlpha = 1; bctx.globalAlpha = 1;
+  return _finalizePbrPair(key, cv, bv, 1, 1);
+}
