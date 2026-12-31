@@ -1516,6 +1516,193 @@ function _getMicroMotionKit() {
   };
 }
 
+// ---------- Wave 5：战场战术符文六角倒角底座（stoneRim + bronzeTrim，高 <=0.042m 零遮挡） ----------
+function _getRuneSocketKit() {
+  return {
+    stoneRim: _sharedArenaGeo('arena_rune_socket_stone', () => {
+      const parts = [];
+      const rMid = 0.715;
+      for (let i = 0; i < 6; i++) {
+        const a0 = (Math.PI / 3) * i;
+        const a1 = (Math.PI / 3) * (i + 1);
+        const am = (a0 + a1) * 0.5;
+        // 六角边框倒角石缘条（紧贴六角边，外顶点 0.89、内开口对边距 0.650）
+        const bar = _makeTaperedBlock(0.84, 0.76, 0.028, 0.135, 0.095, 0, 0, 2.2, 2.2);
+        bar.rotateY(-am + Math.PI / 2);
+        bar.translate(Math.cos(am) * rMid, 0.014, Math.sin(am) * rMid);
+        parts.push(bar);
+        // 六角顶点斜面石角托，无缝咬合转角
+        const corner = new THREE.CylinderGeometry(0.056, 0.076, 0.032, 6);
+        corner.rotateY(a0);
+        corner.translate(Math.cos(a0) * 0.822, 0.016, Math.sin(a0) * 0.822);
+        _applyBoxUV(corner, 2.4, 2.4);
+        parts.push(corner);
+      }
+      return _mergeArenaGeos(parts);
+    }),
+    bronzeTrim: _sharedArenaGeo('arena_rune_socket_bronze', () => {
+      const parts = [];
+      for (let i = 0; i < 6; i++) {
+        const a0 = (Math.PI / 3) * i;
+        const a1 = (Math.PI / 3) * (i + 1);
+        const am = (a0 + a1) * 0.5;
+        // 内镶嵌古铜六角环边
+        const bezel = _makeBeveledBlock(0.76, 0.012, 0.028, 0.003, 2.0, 2.0);
+        bezel.rotateY(-am + Math.PI / 2);
+        bezel.translate(Math.cos(am) * 0.660, 0.027, Math.sin(am) * 0.660);
+        parts.push(bezel);
+        // 六角顶角符文铆钉（顶高严格 0.041m <= 0.042m）
+        const studBase = new THREE.CylinderGeometry(0.028, 0.036, 0.010, 6);
+        studBase.translate(Math.cos(a0) * 0.818, 0.032, Math.sin(a0) * 0.818);
+        const studTip = new THREE.ConeGeometry(0.026, 0.010, 6);
+        studTip.translate(Math.cos(a0) * 0.818, 0.038, Math.sin(a0) * 0.818);
+        parts.push(studBase, studTip);
+        // 边中向内抓握符文光环的小巧铜扣
+        const clasp = _makeTaperedBlock(0.085, 0.042, 0.011, 0.068, 0.038, 0, -0.012, 2.0, 2.0);
+        clasp.rotateY(-am + Math.PI / 2);
+        clasp.translate(Math.cos(am) * 0.642, 0.029, Math.sin(am) * 0.642);
+        parts.push(clasp);
+      }
+      return _mergeArenaGeos(parts);
+    }),
+  };
+}
+
+// ---------- Wave 5：5 大地貌英雄侧翼雕饰角灯/火炬柱共享几何套件 ----------
+function _getCornerLanternKit() {
+  return {
+    grassStone: _sharedArenaGeo('lantern_grass_stone', () => {
+      const parts = [];
+      const foot = new THREE.CylinderGeometry(0.24, 0.30, 0.16, 8);
+      foot.translate(0, 0.08, 0);
+      const shaft = new THREE.CylinderGeometry(0.17, 0.21, 0.38, 8);
+      shaft.translate(0, 0.35, 0);
+      const cap = new THREE.CylinderGeometry(0.23, 0.18, 0.09, 8);
+      cap.translate(0, 0.585, 0);
+      for (const g of [foot, shaft, cap]) { _applyBoxUV(g, 1.8, 1.8); parts.push(g); }
+      return _mergeArenaGeos(parts);
+    }),
+    grassIron: _sharedArenaGeo('lantern_grass_iron', () => {
+      const parts = [];
+      const post = new THREE.CylinderGeometry(0.038, 0.052, 0.72, 8);
+      post.translate(0, 0.96, 0);
+      const collar = new THREE.TorusGeometry(0.072, 0.016, 6, 10);
+      collar.rotateX(Math.PI / 2); collar.translate(0, 0.68, 0);
+      const cup = new THREE.CylinderGeometry(0.16, 0.058, 0.12, 8);
+      cup.translate(0, 1.32, 0);
+      const topRing = new THREE.TorusGeometry(0.175, 0.016, 6, 12);
+      topRing.rotateX(Math.PI / 2); topRing.translate(0, 1.48, 0);
+      parts.push(post, collar, cup, topRing);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        const rib = _makeBeveledBlock(0.024, 0.22, 0.024, 0.004, 1, 1);
+        rib.rotateZ(0.24); rib.rotateY(a);
+        rib.translate(Math.cos(a) * 0.145, 1.41, Math.sin(a) * 0.145);
+        parts.push(rib);
+      }
+      return _mergeArenaGeos(parts);
+    }),
+    grassFlame: _sharedArenaGeo('lantern_grass_flame', () => {
+      const c1 = new THREE.ConeGeometry(0.105, 0.26, 7);
+      c1.translate(0, 1.50, 0);
+      const c2 = new THREE.ConeGeometry(0.068, 0.19, 6);
+      c2.rotateZ(0.14); c2.translate(0.035, 1.48, -0.02);
+      return _mergeArenaGeos([c1, c2]);
+    }),
+    forestStone: _sharedArenaGeo('lantern_forest_stone', () => {
+      const parts = [];
+      const base = new THREE.CylinderGeometry(0.24, 0.32, 0.20, 7);
+      base.translate(0, 0.10, 0);
+      const pillar = new THREE.CylinderGeometry(0.135, 0.195, 0.68, 7);
+      pillar.translate(0, 0.54, 0);
+      const shelf = new THREE.CylinderGeometry(0.24, 0.16, 0.09, 6);
+      shelf.translate(0, 0.915, 0);
+      for (const g of [base, pillar, shelf]) { _applyBoxUV(g, 1.6, 1.6); parts.push(g); }
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        const mul = _makeBeveledBlock(0.044, 0.26, 0.044, 0.006, 1.6, 1.6);
+        mul.translate(Math.cos(a) * 0.16, 1.08, Math.sin(a) * 0.16);
+        parts.push(mul);
+      }
+      const roof = new THREE.ConeGeometry(0.32, 0.24, 6);
+      roof.translate(0, 1.32, 0);
+      _applyBoxUV(roof, 1.6, 1.6);
+      const finial = new THREE.OctahedronGeometry(0.055, 0);
+      finial.translate(0, 1.46, 0);
+      parts.push(roof, finial);
+      return _mergeArenaGeos(parts);
+    }),
+    forestGlow: _sharedArenaGeo('lantern_forest_glow', () => {
+      const g = new THREE.OctahedronGeometry(0.115, 0);
+      g.scale(0.85, 1.32, 0.85);
+      g.translate(0, 1.08, 0);
+      return g;
+    }),
+    wasteUrn: _sharedArenaGeo('lantern_waste_urn', () => {
+      const parts = [];
+      const plinth = _makeTaperedBlock(0.56, 0.44, 0.22, 0.56, 0.44, 0, 0, 1.6, 1.6);
+      plinth.translate(0, 0.11, 0);
+      const step = _makeBeveledBlock(0.42, 0.14, 0.42, 0.016, 1.6, 1.6);
+      step.translate(0, 0.28, 0);
+      const pts = [
+        new THREE.Vector2(0.01, 0.34), new THREE.Vector2(0.19, 0.34),
+        new THREE.Vector2(0.13, 0.48), new THREE.Vector2(0.16, 0.62),
+        new THREE.Vector2(0.28, 0.82), new THREE.Vector2(0.32, 0.96),
+        new THREE.Vector2(0.26, 1.02), new THREE.Vector2(0.21, 0.94),
+        new THREE.Vector2(0.01, 0.86),
+      ];
+      const bowl = new THREE.LatheGeometry(pts, 12);
+      _applyBoxUV(bowl, 1.6, 1.6);
+      parts.push(plinth, step, bowl);
+      return _mergeArenaGeos(parts);
+    }),
+    wasteGold: _sharedArenaGeo('lantern_waste_gold', () => {
+      const r1 = new THREE.TorusGeometry(0.295, 0.024, 6, 14);
+      r1.rotateX(Math.PI / 2); r1.translate(0, 0.95, 0);
+      const r2 = new THREE.TorusGeometry(0.158, 0.020, 6, 12);
+      r2.rotateX(Math.PI / 2); r2.translate(0, 0.52, 0);
+      return _mergeArenaGeos([r1, r2]);
+    }),
+    wasteFlame: _sharedArenaGeo('lantern_waste_flame', () => {
+      const c1 = new THREE.ConeGeometry(0.145, 0.28, 8);
+      c1.translate(0, 1.08, 0);
+      const c2 = new THREE.ConeGeometry(0.09, 0.20, 6);
+      c2.rotateZ(-0.16); c2.translate(-0.05, 1.06, 0.03);
+      return _mergeArenaGeos([c1, c2]);
+    }),
+    dragonPylon: _sharedArenaGeo('lantern_dragon_pylon', () => {
+      const parts = [];
+      const base = new THREE.CylinderGeometry(0.26, 0.36, 0.24, 6);
+      base.translate(0, 0.12, 0);
+      const shaft = new THREE.CylinderGeometry(0.19, 0.26, 0.66, 6);
+      shaft.translate(0, 0.56, 0);
+      const crown = new THREE.CylinderGeometry(0.25, 0.18, 0.14, 6);
+      crown.translate(0, 0.95, 0);
+      for (const g of [base, shaft, crown]) { _applyBoxUV(g, 1.6, 1.6); parts.push(g); }
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        const fang = new THREE.ConeGeometry(0.068, 0.42, 5);
+        fang.rotateZ(-0.32); fang.rotateY(a);
+        fang.translate(Math.cos(a) * 0.20, 1.16, Math.sin(a) * 0.20);
+        _applyBoxUV(fang, 1.6, 1.6);
+        parts.push(fang);
+      }
+      return _mergeArenaGeos(parts);
+    }),
+    dragonIron: _sharedArenaGeo('lantern_dragon_iron', () => {
+      const band = new THREE.CylinderGeometry(0.235, 0.255, 0.10, 6);
+      band.translate(0, 0.86, 0);
+      return band;
+    }),
+    dragonEmber: _sharedArenaGeo('lantern_dragon_ember', () => {
+      const core = new THREE.OctahedronGeometry(0.15, 0);
+      core.scale(1.05, 1.28, 1.05);
+      core.translate(0, 1.12, 0);
+      return core;
+    }),
+  };
+}
+
 // ---------- Wave 2：程序化地面接触环境光遮蔽（AO）羽化贴图（userData.shared = true，零泄漏） ----------
 let _sharedAoStripTex = null;
 let _sharedAoDiscTex = null;
@@ -1713,6 +1900,7 @@ function _getClutterGeo(kind) {
         const s = new THREE.CylinderGeometry(r * 0.28, r, h, 6);
         s.translate(0, h * 0.45, 0);
         s.rotateX(rx); s.rotateZ(rz); s.translate(x, 0, z);
+        _applyBoxUV(s, 1.35, 1.35);
         parts.push(s);
       }
       return _mergeArenaGeos(parts);
@@ -1737,9 +1925,18 @@ function _getClutterGeo(kind) {
     if (kind === 'dragon_rock') {
       const main = new THREE.DodecahedronGeometry(0.30, 0);
       main.scale(1.22, 0.65, 0.94); main.translate(0, 0.14, 0);
+      _applyBoxUV(main, 1.35, 1.35);
       const s2 = new THREE.DodecahedronGeometry(0.18, 0);
       s2.scale(0.95, 0.80, 1.15); s2.translate(-0.24, 0.10, 0.16);
+      _applyBoxUV(s2, 1.35, 1.35);
       return _mergeArenaGeos([main, s2]);
+    }
+    if (kind === 'dragon_rock_vein') {
+      const v1 = new THREE.BoxGeometry(0.46, 0.036, 0.042);
+      v1.rotateY(0.48); v1.translate(-0.04, 0.175, 0.04);
+      const v2 = new THREE.BoxGeometry(0.30, 0.034, 0.036);
+      v2.rotateY(-0.92); v2.translate(-0.18, 0.135, 0.14);
+      return _mergeArenaGeos([v1, v2]);
     }
     if (kind === 'siege_barrel_wood') {
       const pts = [
@@ -1827,6 +2024,7 @@ function _getAllPrewarmArenaAssets() {
     _getMidgroundKit('grass'), _getMidgroundKit('waste'), _getMidgroundKit('dragon'),
     _getSiegeCampKit(), _getStorytellingKit(),
     _getDragonLavaShoreKit(), _getDeploymentApronKit(), _getMicroMotionKit(),
+    _getRuneSocketKit(), _getCornerLanternKit(),
   ]) {
     for (const g of Object.values(kit)) geos.push(g);
   }
@@ -1835,7 +2033,7 @@ function _getAllPrewarmArenaAssets() {
     'grass_tuft', 'grass_flower_stem', 'grass_flower_head', 'grass_pebble',
     'forest_fern', 'forest_boulder', 'forest_shroom_stem', 'forest_shroom_cap',
     'waste_agave', 'waste_shale', 'waste_ruin',
-    'dragon_shard', 'dragon_crack_rock', 'dragon_crack_lava', 'dragon_rock',
+    'dragon_shard', 'dragon_crack_rock', 'dragon_crack_lava', 'dragon_rock', 'dragon_rock_vein',
     'siege_barrel_wood', 'siege_barrel_iron', 'siege_stake_wood', 'siege_stake_iron', 'siege_rubble',
   ]) {
     geos.push(_getClutterGeo(k));
@@ -2232,6 +2430,8 @@ export class Battle {
     const s = this.root;
     this._arenaInstancedMeshes = [];
     this._volcanicVentMats = [];
+    this._lanternGlowMats = [];
+    this._lanternZones = [];
     this.shakeAmt = 0;
     this.particles = new Particles(s);
 
@@ -2380,6 +2580,7 @@ export class Battle {
     this.buildArenaDeco(s);
     this._buildBiomeBackdrop(s);
     this._buildDeploymentAprons(s);
+    this._buildHeroFlankLanterns(s);
     this.buildHeroPedestals(s);
     this.buildWarMachines(s);
     this._initAmbientMotes(s);
@@ -2411,6 +2612,16 @@ export class Battle {
       if (this.isBoss || this.isArena) {
         runeDefs.push({ kind: 'mana', name: '星界涌泉符文', desc: '我方部队驻足此格，每回合初为英雄回复 +3 魔法值！', color: 0xa855f7, inner: 0x93c5fd });
       }
+      const runeKit = _getRuneSocketKit();
+      const runeBiome = this.theme.lava ? 'dragon' : this.themeKey;
+      const runeAshTex = makeEnvAshlarTextures(
+        runeBiome === 'dragon' ? 'obsidian' : (runeBiome === 'waste' ? 'sandstone' : (runeBiome === 'forest' ? 'ruin' : 'castle'))
+      );
+      const runeStoneMat = new THREE.MeshStandardMaterial({
+        map: runeAshTex.map, bumpMap: runeAshTex.bumpMap, bumpScale: 0.055,
+        color: runeBiome === 'dragon' ? 0x907c84 : (runeBiome === 'waste' ? 0xe8d0a4 : (runeBiome === 'forest' ? 0xb8c2ae : 0xd4cdc0)),
+        roughness: 0.80, metalness: runeBiome === 'dragon' ? 0.18 : 0.06, envMapIntensity: 0.44,
+      });
       for (let ri = 0; ri < runeDefs.length; ri++) {
         const rd = runeDefs[ri];
         let rc = -1, rr = -1, guard = 0;
@@ -2424,13 +2635,24 @@ export class Battle {
         const w = this.hexWorld(rc, rr);
         const grp = new THREE.Group();
         grp.position.set(w.x, UNIT_Y + 0.025, w.z);
+        // 低矮倒角六边形石雕与古铜铆钉符文槽座（最高 0.041m <= 0.042m，绝不遮挡兵种双足）
+        const stoneSocket = new THREE.Mesh(runeKit.stoneRim, runeStoneMat);
+        stoneSocket.position.y = -0.023;
+        stoneSocket.receiveShadow = true;
+        const bronzeMat = new THREE.MeshStandardMaterial({
+          color: 0xc89a56, roughness: 0.34, metalness: 0.72,
+          emissive: rd.color, emissiveIntensity: 0.22, envMapIntensity: 0.58,
+        });
+        const bronzeSocket = new THREE.Mesh(runeKit.bronzeTrim, bronzeMat);
+        bronzeSocket.position.y = -0.023;
         const darkHalo = new THREE.Mesh(
-          new THREE.RingGeometry(0.48, 0.76, 6),
-          new THREE.MeshBasicMaterial({ color: 0x0b0e16, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false })
+          new THREE.RingGeometry(0.42, 0.65, 6),
+          new THREE.MeshBasicMaterial({ color: 0x0b0e16, transparent: true, opacity: 0.48, side: THREE.DoubleSide, depthWrite: false })
         );
         darkHalo.rotation.x = -Math.PI / 2;
+        darkHalo.position.y = -0.004;
         const outer = new THREE.Mesh(
-          new THREE.RingGeometry(0.54, 0.72, 6),
+          new THREE.RingGeometry(0.46, 0.63, 6),
           new THREE.MeshBasicMaterial({ color: rd.color, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false })
         );
         outer.rotation.x = -Math.PI / 2;
@@ -2450,14 +2672,14 @@ export class Battle {
         const crystal = makeBattleRuneCrystalModel(rd.inner);
         crystal.scale.setScalar(0.88);
         crystal.position.y = 0.48;
-        grp.add(darkHalo, outer, inner, core, crystal);
+        grp.add(stoneSocket, bronzeSocket, darkHalo, outer, inner, core, crystal);
         s.add(grp);
         this.runeHexes.set(key(rc, rr), { ...rd, col: rc, row: rr, grp, outer, inner, core, crystal });
       }
     }
 
     // 周围生态雕塑级景观树 / 巨柱玄武岩尖峰（严格避开外景营帐/符文石/神庙柱廊/熔岩峭壁/战场战旗与四角火盆，绝不穿模！）
-    const zones = [...(this._backdropZones || []), ...(this._arenaZones || [])];
+    const zones = [...(this._backdropZones || []), ...(this._arenaZones || []), ...(this._lanternZones || [])];
     const treeBiome = this.themeKey === 'forest' ? 'forest' : (this.themeKey === 'waste' ? 'waste' : 'grass');
     for (let i = 0; i < th.trees; i++) {
       const ang = (i / th.trees) * Math.PI * 2;
@@ -4056,6 +4278,120 @@ export class Battle {
     }
   }
 
+  // ---------- Wave 5：5 大地貌英雄侧翼雕饰角灯/火炬柱（严格避让 _arenaZones / 六角棋盘 / 战争器械 / 攻城营地） ----------
+  _buildHeroFlankLanterns(s) {
+    const biome = this.theme.lava ? 'dragon' : this.themeKey;
+    const kit = _getCornerLanternKit();
+    const spots = [
+      [-10.55, -3.35,  0.35],
+      [ 10.55, -3.35, -0.35],
+      this.isSiege ? [-10.48, 2.02, 0.25] : [-10.42, 6.25, -0.30],
+      [ 10.42,  6.25,  0.30],
+    ];
+    this._lanternZones = spots.map(([x, z]) => ({ x, z, r: 1.55 }));
+
+    const dum = new THREE.Object3D();
+    const addLayer = (geo, mat, cast = false) => {
+      const im = new THREE.InstancedMesh(geo, mat, spots.length);
+      im.castShadow = cast;
+      im.receiveShadow = true;
+      for (let i = 0; i < spots.length; i++) {
+        dum.position.set(spots[i][0], -0.02, spots[i][1]);
+        dum.rotation.set(0, spots[i][2], 0);
+        dum.scale.setScalar(1.0);
+        dum.updateMatrix();
+        im.setMatrixAt(i, dum.matrix);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      s.add(im);
+      this._arenaInstancedMeshes.push(im);
+    };
+
+    // 底座接触羽化 AO 软影
+    const aoMat = new THREE.MeshBasicMaterial({
+      map: _getArenaAoDiscTex(), transparent: true, opacity: biome === 'dragon' ? 0.56 : 0.44,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    });
+    const aoIm = new THREE.InstancedMesh(_getAoPlaneGeo(), aoMat, spots.length);
+    for (let i = 0; i < spots.length; i++) {
+      dum.position.set(spots[i][0], -0.006, spots[i][1]);
+      dum.rotation.set(0, 0, 0);
+      dum.scale.set(1.28, 1.0, 1.28);
+      dum.updateMatrix();
+      aoIm.setMatrixAt(i, dum.matrix);
+    }
+    aoIm.instanceMatrix.needsUpdate = true;
+    s.add(aoIm);
+    this._arenaInstancedMeshes.push(aoIm);
+
+    if (biome === 'forest') {
+      const ruinTex = makeEnvAshlarTextures('ruin');
+      const stoneMat = new THREE.MeshStandardMaterial({
+        map: ruinTex.map, bumpMap: ruinTex.bumpMap, bumpScale: 0.065,
+        color: 0xb2bea6, roughness: 0.86, metalness: 0.03, envMapIntensity: 0.36,
+      });
+      const glowMat = new THREE.MeshStandardMaterial({
+        color: 0x6ee7b7, emissive: 0x10b981, emissiveIntensity: 1.25,
+        roughness: 0.24, metalness: 0.05, envMapIntensity: 0.42,
+      });
+      this._lanternGlowMats.push(glowMat);
+      addLayer(kit.forestStone, stoneMat, true);
+      addLayer(kit.forestGlow, glowMat, false);
+    } else if (biome === 'waste') {
+      const sandTex = makeEnvAshlarTextures('sandstone');
+      const urnMat = new THREE.MeshStandardMaterial({
+        map: sandTex.map, bumpMap: sandTex.bumpMap, bumpScale: 0.06,
+        color: 0xebd3a6, roughness: 0.84, metalness: 0.03, envMapIntensity: 0.38,
+      });
+      const goldMat = new THREE.MeshStandardMaterial({
+        color: 0xd9a94e, roughness: 0.32, metalness: 0.74, envMapIntensity: 0.62,
+      });
+      const flameMat = new THREE.MeshStandardMaterial({
+        color: 0xffc864, emissive: 0xff8818, emissiveIntensity: 1.38,
+        roughness: 0.26, metalness: 0.02, envMapIntensity: 0.34,
+      });
+      this._lanternGlowMats.push(flameMat);
+      addLayer(kit.wasteUrn, urnMat, true);
+      addLayer(kit.wasteGold, goldMat, false);
+      addLayer(kit.wasteFlame, flameMat, false);
+    } else if (biome === 'dragon') {
+      const obsTex = makeEnvAshlarTextures('obsidian');
+      const pylonMat = new THREE.MeshStandardMaterial({
+        map: obsTex.map, bumpMap: obsTex.bumpMap, bumpScale: 0.075,
+        color: 0x8e7c84, roughness: 0.72, metalness: 0.22,
+        emissive: 0x2e100a, emissiveIntensity: 0.28, envMapIntensity: 0.56,
+      });
+      const ironMat = new THREE.MeshStandardMaterial({
+        color: 0x738194, roughness: 0.36, metalness: 0.72, envMapIntensity: 0.54,
+      });
+      const emberMat = new THREE.MeshStandardMaterial({
+        color: 0xff8528, emissive: 0xff4608, emissiveIntensity: 1.42,
+        roughness: 0.26, metalness: 0.04, envMapIntensity: 0.34,
+      });
+      this._volcanicVentMats.push(emberMat);
+      addLayer(kit.dragonPylon, pylonMat, true);
+      addLayer(kit.dragonIron, ironMat, false);
+      addLayer(kit.dragonEmber, emberMat, false);
+    } else {
+      const ashTex = makeEnvAshlarTextures('castle');
+      const stoneMat = new THREE.MeshStandardMaterial({
+        map: ashTex.map, bumpMap: ashTex.bumpMap, bumpScale: 0.06,
+        color: biome === 'siege' ? 0xc8c0b4 : 0xd4cec2, roughness: 0.84, metalness: 0.04, envMapIntensity: 0.38,
+      });
+      const ironMat = new THREE.MeshStandardMaterial({
+        color: 0x4b5563, roughness: 0.38, metalness: 0.74, envMapIntensity: 0.54,
+      });
+      const flameMat = new THREE.MeshStandardMaterial({
+        color: 0xffcc68, emissive: 0xff7e1a, emissiveIntensity: 1.36,
+        roughness: 0.28, metalness: 0.02, envMapIntensity: 0.34,
+      });
+      this._lanternGlowMats.push(flameMat);
+      addLayer(kit.grassStone, stoneMat, true);
+      addLayer(kit.grassIron, ironMat, true);
+      addLayer(kit.grassFlame, flameMat, false);
+    }
+  }
+
   // ---------- Wave 2：六角棋盘外框接地 AO 阴影 + 四角精雕石界墩 ----------
   _buildHexFieldBorder(s) {
     const biome = this.theme.lava ? 'dragon' : this.themeKey;
@@ -4554,7 +4890,7 @@ export class Battle {
     const rnd = _arenaRng(biome === 'forest' ? 9127 : biome === 'waste' ? 9241 : biome === 'dragon' ? 9377 : biome === 'siege' ? 9491 : 9013);
     const FW = OX + 4.1, FD = OZ + 1.8;
     const LW = OX + 4.4, LD = OZ + 2.5;
-    const zones = [...(this._backdropZones || []), ...(this._arenaZones || [])];
+    const zones = [...(this._backdropZones || []), ...(this._arenaZones || []), ...(this._lanternZones || [])];
     // 避让英雄指挥高台 + 西侧战争机器/投石车/盾墙区 + 攻城东侧哥特主堡
     zones.push({ x: -OX - 2.35, z: -OZ + 1.8, r: 2.6 });
     zones.push({ x:  OX + 2.35, z: -OZ + 1.8, r: 2.6 });
@@ -4702,26 +5038,29 @@ export class Battle {
       spawnBatch(_getClutterGeo('waste_ruin'), ruinMat, samplePoints(26), [0xe4c89c, 0xd4b486, 0xedd5ad], true);
     } else if (biome === 'dragon') {
       const basTex = makeEnvCliffTextures('basalt');
+      // Wave 5：修正实例化材质与实例色双重叠加过暗问题，提亮风化火山板岩受光轮廓并嵌饰暖熔岩裂纹微光
       const shardMat = new THREE.MeshStandardMaterial({
-        map: basTex.map, bumpMap: basTex.bumpMap, bumpScale: 0.08,
-        color: 0x6c585e, roughness: 0.74, metalness: 0.22,
-        emissive: 0x240c08, emissiveIntensity: 0.30, envMapIntensity: 0.45,
+        map: basTex.map, bumpMap: basTex.bumpMap, bumpScale: 0.085,
+        color: 0xffffff, roughness: 0.64, metalness: 0.26,
+        emissive: 0x3b150c, emissiveIntensity: 0.34, envMapIntensity: 0.64,
       });
       const rockMat = new THREE.MeshStandardMaterial({
-        map: basTex.map, bumpMap: basTex.bumpMap, bumpScale: 0.08,
-        color: 0x5c494e, roughness: 0.88, metalness: 0.12,
-        emissive: 0x1c0806, emissiveIntensity: 0.24, envMapIntensity: 0.36,
+        map: basTex.map, bumpMap: basTex.bumpMap, bumpScale: 0.085,
+        color: 0xffffff, roughness: 0.74, metalness: 0.16,
+        emissive: 0x34120a, emissiveIntensity: 0.32, envMapIntensity: 0.56,
       });
       const crackLavaMat = new THREE.MeshStandardMaterial({
-        color: 0xff7b22, emissive: 0xff4608, emissiveIntensity: 1.45,
-        roughness: 0.30, metalness: 0.04, envMapIntensity: 0.32,
+        color: 0xff8226, emissive: 0xff4608, emissiveIntensity: 1.48,
+        roughness: 0.28, metalness: 0.04, envMapIntensity: 0.34,
       });
       this._volcanicVentMats.push(crackLavaMat);
-      spawnBatch(_getClutterGeo('dragon_shard'), shardMat, samplePoints(56), [0x6e5a60, 0x5c4a50, 0x7e666c], true);
+      spawnBatch(_getClutterGeo('dragon_shard'), shardMat, samplePoints(56), [0xa897a0, 0x988690, 0xb8a4ae], true);
       const cPts = samplePoints(28);
-      spawnBatch(_getClutterGeo('dragon_crack_rock'), rockMat, cPts, null);
+      spawnBatch(_getClutterGeo('dragon_crack_rock'), rockMat, cPts, [0xa4929a, 0x96858d, 0xb29ea6]);
       spawnBatch(_getClutterGeo('dragon_crack_lava'), crackLavaMat, cPts, null);
-      spawnBatch(_getClutterGeo('dragon_rock'), rockMat, samplePoints(42), [0x5e4a4f, 0x6c565a, 0x4f3e42]);
+      const rPts = samplePoints(42);
+      spawnBatch(_getClutterGeo('dragon_rock'), rockMat, rPts, [0xa29098, 0xb09ca4, 0x918088]);
+      spawnBatch(_getClutterGeo('dragon_rock_vein'), crackLavaMat, rPts.filter((_, i) => i % 2 === 0), null);
     } else {
       // siege：军需橡木补给桶群 + 交叉削尖木拒马桩 + 散落城墙碎石瓦砾
       const oakTex = makeEnvTimberTextures('oak');
@@ -7901,6 +8240,10 @@ export class Battle {
     if (this._volcanicVentMats && this._volcanicVentMats.length) {
       const vp = 1.28 + Math.sin(this.time * 2.9) * 0.24;
       for (const vm of this._volcanicVentMats) vm.emissiveIntensity = vp;
+    }
+    if (this._lanternGlowMats && this._lanternGlowMats.length) {
+      const lp = 1.28 + Math.sin(this.time * 4.6) * 0.20;
+      for (const lm of this._lanternGlowMats) lm.emissiveIntensity = lp;
     }
     if (this.lavaMat) {
       if (this.lavaMat.uniforms?.uTime) this.lavaMat.uniforms.uTime.value = this.time;
