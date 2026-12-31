@@ -509,7 +509,7 @@ const ui = new UI({
   onOpenCastle: () => openCastleModal(),
   onOpenHeroSheet: () => openHeroSheetModal(),
   onOpenSkillPicker: () => offerSkillChoices(),
-  onOpenKingdom: () => ui.openKingdom(state, world, hi => switchHero(hi)),
+  onOpenKingdom: () => openKingdomModal(),
   onGlideToTile: (tx, ty) => {
     if (state.mode !== 'map' || !world?.built) return;
     const w = world.tileWorld(tx, ty);
@@ -1224,7 +1224,20 @@ function syncTownSceneShadows() {
   }
 }
 
+function openKingdomModal() {
+  if (state.over) return;
+  ui.openKingdom(state, world, hi => switchHero(hi), {
+    onEnterCastle: (idx = 0) => {
+      ui.closeModal();
+      openCastleModal('build', idx);
+    },
+  });
+}
+
 function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
+  const opts = (typeof modalOpts === 'number')
+    ? { castleIdx: modalOpts }
+    : (modalOpts && typeof modalOpts === 'object' ? modalOpts : {});
   if ((state.mode !== 'map' && state.mode !== 'town') || state.over) return;
   const enteringTown = state.mode !== 'town';
   if (enteringTown) {
@@ -1250,12 +1263,12 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
   }
   _townActiveTab = TOWN_TABS_ORDER.includes(initialTab) ? initialTab : 'recruit';
   const castles = getOwnedCastles();
-  const reqIdx = Number.isInteger(modalOpts?.castleIdx) ? modalOpts.castleIdx : _townActiveCastleIdx;
+  const reqIdx = Number.isInteger(opts.castleIdx) ? opts.castleIdx : _townActiveCastleIdx;
   _townActiveCastleIdx = clamp(reqIdx, 0, Math.max(0, castles.length - 1));
   const activeCastle = castles[_townActiveCastleIdx] || castles[0];
-  const castleTheme = modalOpts?.castleTheme || activeCastle?.theme || 'royal';
-  const timeOfDay = modalOpts?.timeOfDay || getWorldTimeOfDay();
-  const scenario = resolveTownScenarioKey(modalOpts?.scenario || state.scenario);
+  const castleTheme = opts.castleTheme || activeCastle?.theme || 'royal';
+  const timeOfDay = opts.timeOfDay || getWorldTimeOfDay();
+  const scenario = resolveTownScenarioKey(opts.scenario || state.scenario);
   const ts = ensureTownScene();
   ts.open(state, {
     castleTheme,
@@ -2943,7 +2956,7 @@ window.addEventListener('beforeunload', () => saveGame());
 // pagehide 比 beforeunload 可靠（移动端 / bfcache 场景 beforeunload 常不触发），
 // 两个都挂：存档 + 停掉音频。BGM 一旦被浏览器完整缓冲，光关服务器是停不下来的，
 // 必须显式 stop 并挂起双音频层 AudioContext，否则切走标签页/关页面后音乐或 DSP 线程仍在消耗 CPU。
-window.addEventListener('pagehide', () => { saveGame(); stopMapAmbience(); stopCastleMusic(); stopBattleMusic(); suspendUtilsAudio(); suspendAudioEngine(); });
+window.addEventListener('pagehide', () => { saveGame(); stopMapAmbience(); stopCastleMusic(); stopBattleMusic(); suspendUtilsAudio(); });
 // 切到后台就静音、挂起双音频层 AudioContext 并暂停高耗悬停/键鼠状态，切回来再平滑唤醒恢复（后台标签页 0.0% WebAudio DSP 占用）
 const _visibilityGuard = { hiddenPauseCount: 0, visibleResumeCount: 0, isHiddenPaused: false };
 function handleVisibilityStateChange(isHidden) {
@@ -2962,7 +2975,6 @@ function handleVisibilityStateChange(isHidden) {
     stopCastleMusic();
     stopBattleMusic();
     suspendUtilsAudio();
-    suspendAudioEngine();
   } else {
     _visibilityGuard.isHiddenPaused = false;
     _visibilityGuard.visibleResumeCount++;
@@ -2976,10 +2988,7 @@ function handleVisibilityStateChange(isHidden) {
       else if (state.mode === 'town') { startCastleMusic(); }
       else if (state.mode === 'battle' && battle) { startBattleMusic(!!battle.isBoss || !!battle.isSiege); }
     };
-    Promise.all([
-      Promise.resolve(resumeUtilsAudio()).catch(() => {}),
-      Promise.resolve(resumeAudioEngine()).catch(() => {}),
-    ]).then(restartActiveAudio).catch(() => {});
+    Promise.resolve(resumeUtilsAudio()).then(restartActiveAudio).catch(() => {});
   }
 }
 document.addEventListener('visibilitychange', () => {
@@ -4203,8 +4212,8 @@ function setQualityMode(q) {
   return _effectiveTier;
 }
 
-function maybeStepAdaptiveQuality(nowMs) {
-  if (state.quality !== 'auto' || _isSoftwareGpu) return;
+function maybeStepAdaptiveQuality(nowMs, opts = null) {
+  if (state.quality !== 'auto' || (_isSoftwareGpu && !opts?.bypassSoftwareGpu)) return;
   if (nowMs < _autoGraceUntil || (nowMs - _autoLastCheckAt) < 1500) return;
   _autoLastCheckAt = nowMs;
   const stats = frameMonitor.getStats();
@@ -7100,7 +7109,7 @@ document.addEventListener('keydown', e => {
     if (e.code === 'KeyH') { openHeroSheetModal(); return; }
     if (e.code === 'KeyM') { openAdventureSpellModal(); return; }
     if (e.code === 'KeyT') { openWorldMapModal(); return; }
-    if (e.code === 'KeyK') { ui.openKingdom(state, world, hi => switchHero(hi)); return; }
+    if (e.code === 'KeyK') { openKingdomModal(); return; }
     if (e.code === 'KeyB') { playUiSfx('page'); ui.openCodex(); return; }
     if (e.code === 'KeyG') { world?.continueQueuedRoute?.(); refreshUI(); return; }
     if (e.code === 'KeyZ') {
@@ -7300,7 +7309,7 @@ const _gamepadCtx = {
       else if (btn === 'SELECT') openHeroSheetModal();
       else if (btn === 'LT') openAdventureSpellModal();
       else if (btn === 'RT' && world.heroMesh) { focusHeroSmooth(0.32); }
-      else if (btn === 'UP') ui.openKingdom(state, world, hi => switchHero(hi));
+      else if (btn === 'UP') openKingdomModal();
       else if (btn === 'DOWN') ui.openCodex();
       else if ((btn === 'LB' || btn === 'RB') && state.heroes.length > 1) {
         switchHero((state.activeHeroIdx + (btn === 'RB' ? 1 : state.heroes.length - 1)) % state.heroes.length);
@@ -7571,7 +7580,12 @@ window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => m
   getBattleHexFeature: (col, row) => getBattleHexFeature(battle, col, row),
   focusHeroSmooth, focusWorldPos, glideCameraTo, cancelMapCamGlide, isMapCamGliding: () => !!_mapCamTween,
   syncSpellCastBar, syncDimensionDoorBar, cancelDimensionDoorTargeting, syncWeekEventWorldTint,
-  setHeroSleeping, toggleHeroSleep, cycleHeroSmartTab, switchHero, openWorldMapModal, openCastleModal, openAdventureSpellModal, offerSkillChoices,
+  setHeroSleeping, toggleHeroSleep, cycleHeroSmartTab, switchHero, openWorldMapModal, openKingdomModal, openCastleModal, openAdventureSpellModal, offerSkillChoices,
+  simulateAutoDrsStep: (frameMs, nowMs, opts = { bypassSoftwareGpu: true }) => {
+    if (Number.isFinite(frameMs) && frameMs > 0) frameMonitor.push(frameMs);
+    maybeStepAdaptiveQuality(Number.isFinite(nowMs) ? nowMs : performance.now(), opts);
+    return { tier: _effectiveTier, autoLevel: _autoLevel, drsStep: _drsStep, drsScale: DRS_LADDER[clamp(_drsStep, 0, DRS_LADDER.length - 1)], bloomEnabled, perfLow: document.body.classList.contains('perf-low') };
+  },
   cancelBattleSpellTargeting, armEndTurnKeyGuard, getEndTurnKeyGuardUntil: () => _endTurnKeyGuardUntil,
   getGpuMemory: () => ({ ...renderer.info.memory }),
   getCamTarget: () => controls.target, getCamPos: () => camera.position, triggerBattleCameraPunch,
