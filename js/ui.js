@@ -4971,8 +4971,8 @@ export class UI {
               return `<button type="button" class="town-cam-btn ${activeCamPreset === id ? 'active' : ''}" data-cam-preset="${id}" aria-pressed="${activeCamPreset === id ? 'true' : 'false'}" aria-keyshortcuts="${ariaHk}" title="${cTip}" aria-label="${cTip}">${lbl}</button>`;
             }).join('')}
           </div>
-          <button type="button" id="btn-town-showcase" class="btn-gold btn-sm town-showcase-btn ${showcaseMode ? 'btn-active' : ''}" aria-pressed="${showcaseMode ? 'true' : 'false'}" aria-keyshortcuts="h" title="${i18nT('town.showcase.tip', '纯景观赏模式 (H) — 隐藏界面沉浸欣赏全屏 3D 主城')}" aria-label="${i18nT('town.showcase.tip', '纯景观赏模式 (H)')}">👁</button>
-          <button type="button" id="btn-town-blueprint" data-town-view-toggle="1" class="btn-gold btn-sm town-bp-toggle ${blueprintOpen ? 'btn-active' : ''}" aria-pressed="${blueprintOpen ? 'true' : 'false'}" title="${i18nT('town.viewTip', '切换 3D 实景主城与 2D 交互式建筑蓝图全景（手柄 Start）')}" aria-label="${i18nT('town.viewTip', '切换 3D 实景主城与 2D 交互式建筑蓝图全景（手柄 Start）')}">🗺 ${blueprintOpen ? i18nT('town.view.3d', '3D 全景') : i18nT('town.view.bp', '2D 蓝图')}</button>
+          <button type="button" id="btn-town-showcase" class="btn-gold btn-sm town-showcase-btn ${showcaseMode ? 'btn-active' : ''}" aria-pressed="${showcaseMode ? 'true' : 'false'}" aria-keyshortcuts="H" title="${i18nT('town.showcase.tip', '纯景观赏模式 (H) — 隐藏界面沉浸欣赏全屏 3D 主城')}" aria-label="${i18nT('town.showcase.tip', '纯景观赏模式 (H)')}">👁</button>
+          <button type="button" id="btn-town-blueprint" data-town-view-toggle="1" class="btn-gold btn-sm town-bp-toggle ${blueprintOpen ? 'btn-active' : ''}" aria-pressed="${blueprintOpen ? 'true' : 'false'}" aria-keyshortcuts="B" title="${i18nT('town.viewTip', '切换 3D 实景主城与 2D 交互式建筑蓝图全景 (B / 手柄 Start)')}" aria-label="${i18nT('town.viewTip', '切换 3D 实景主城与 2D 交互式建筑蓝图全景 (B / 手柄 Start)')}">🗺 ${blueprintOpen ? i18nT('town.view.3d', '3D 全景') : i18nT('town.view.bp', '2D 蓝图')}</button>
           <button type="button" id="btn-close-modal" data-town-leave-btn="1" class="btn-gold btn-primary town-leave-btn ${hasTownTodo ? 'has-town-todo' : ''}" aria-keyshortcuts="Escape" title="${leaveTipAttr}">${icon('castle', 14)} ${i18nT('town.leaveEsc', '离开主城 (ESC)')}${hasTownTodo ? '<span class="town-leave-dot" aria-hidden="true"></span>' : ''}</button>
         </div>`;
 
@@ -5095,7 +5095,7 @@ export class UI {
         : '';
 
       const tabTip = (lbl, key, readyTip = '') => {
-        const base = `${lbl} (${key})`;
+        const base = key ? `${lbl} (${key})` : lbl;
         return readyTip ? `${base}\n✦ ${readyTip}` : base;
       };
       const takeAllTip = garrison.length
@@ -5107,12 +5107,12 @@ export class UI {
       const dockHtml = `
         <div class="town-dock-nav">
           <div class="town-nav-tabs" role="tablist" aria-label="${i18nT('tab.castleAria', '城堡功能页签')}">
-            <button type="button" role="tab" aria-selected="${activeTab === 'recruit' ? 'true' : 'false'}" aria-keyshortcuts="r" class="tab-btn ${activeTab === 'recruit' ? 'active' : ''} ${recruitStockReady ? 'has-action' : ''}" data-tab="recruit" title="${tabTip(i18nT('town.sub.recruit', '皇家兵营 · 招募与进阶'), 'R', recruitDotTip)}">${icon('sword', 12)} <span>${i18nT('town.tab.recruit', '兵营')}</span>${recruitStockReady ? '<span class="town-tab-dot" data-tab-dot="recruit" aria-hidden="true"></span>' : ''}</button>
-            <button type="button" role="tab" aria-selected="${activeTab === 'build' ? 'true' : 'false'}" aria-keyshortcuts="b" class="tab-btn ${activeTab === 'build' ? 'active' : ''} ${buildAnyReady ? 'has-action' : ''}" data-tab="build" title="${tabTip(i18nT('town.sub.build', '市政厅 · 城镇建设树'), 'B', buildDotTip)}">${icon('castle', 12)} <span>${i18nT('town.tab.build', '建设')}</span> <em class="tnav-cnt">${builtTotal12}/12</em>${buildAnyReady ? `<span class="town-tab-dot ${buildAdvisorReady ? 'is-advisor' : ''}" data-tab-dot="build" aria-hidden="true"></span>` : ''}</button>
-            <button type="button" role="tab" aria-selected="${activeTab === 'mage' ? 'true' : 'false'}" aria-keyshortcuts="a" class="tab-btn ${activeTab === 'mage' ? 'active' : ''} ${mageUpgradeReady ? 'has-action' : ''}" data-tab="mage" title="${tabTip(i18nT('town.sub.mage', '魔法高塔 · 奥术法术神殿'), 'A', mageDotTip)}">${icon('book', 12)} <span>${i18nT('town.tab.mage', '魔法塔')}</span> <em class="tnav-cnt">L${mageLvDock}</em>${mageUpgradeReady ? '<span class="town-tab-dot is-arcane" data-tab-dot="mage" aria-hidden="true"></span>' : ''}</button>
-            <button type="button" role="tab" aria-selected="${activeTab === 'tavern' ? 'true' : 'false'}" aria-keyshortcuts="t" class="tab-btn ${activeTab === 'tavern' ? 'active' : ''}" data-tab="tavern" title="${tabTip(i18nT('town.sub.tavern', '英雄酒馆 · 招募与密报'), 'T')}">${icon('hero', 12)} <span>${i18nT('town.tab.tavern', '酒馆')}</span> <em class="tnav-cnt">${state.heroes?.length || 1}/3</em></button>
-            <button type="button" role="tab" aria-selected="${activeTab === 'market' ? 'true' : 'false'}" aria-keyshortcuts="m" class="tab-btn ${activeTab === 'market' ? 'active' : ''}" data-tab="market" title="${tabTip(i18nT('town.sub.market', '王国商行 · 交易与铁匠铺'), 'M')}">${icon('gold', 12)} <span>${i18nT('town.tab.market', '商行')}</span></button>
-            <button type="button" role="tab" aria-selected="${activeTab === 'garrison' ? 'true' : 'false'}" aria-keyshortcuts="g" class="tab-btn ${activeTab === 'garrison' ? 'active' : ''}" data-tab="garrison" title="${tabTip(i18nT('town.sub.garrison', '城防驻军 · 编队与驿站'), 'G')}">${icon('shield', 12)} <span>${i18nT('town.tab.garrison', '驻防')}</span></button>
+            <button type="button" role="tab" aria-selected="${activeTab === 'recruit' ? 'true' : 'false'}" aria-keyshortcuts="R" class="tab-btn ${activeTab === 'recruit' ? 'active' : ''} ${recruitStockReady ? 'has-action' : ''}" data-tab="recruit" title="${tabTip(i18nT('town.sub.recruit', '皇家兵营 · 招募与进阶'), 'R', recruitDotTip)}">${icon('sword', 12)} <span>${i18nT('town.tab.recruit', '兵营')}</span>${recruitStockReady ? '<span class="town-tab-dot" data-tab-dot="recruit" aria-hidden="true"></span>' : ''}</button>
+            <button type="button" role="tab" aria-selected="${activeTab === 'build' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'build' ? 'active' : ''} ${buildAnyReady ? 'has-action' : ''}" data-tab="build" title="${tabTip(i18nT('town.sub.build', '市政厅 · 城镇建设树'), '', buildDotTip)}">${icon('castle', 12)} <span>${i18nT('town.tab.build', '建设')}</span> <em class="tnav-cnt">${builtTotal12}/12</em>${buildAnyReady ? `<span class="town-tab-dot ${buildAdvisorReady ? 'is-advisor' : ''}" data-tab-dot="build" aria-hidden="true"></span>` : ''}</button>
+            <button type="button" role="tab" aria-selected="${activeTab === 'mage' ? 'true' : 'false'}" aria-keyshortcuts="A" class="tab-btn ${activeTab === 'mage' ? 'active' : ''} ${mageUpgradeReady ? 'has-action' : ''}" data-tab="mage" title="${tabTip(i18nT('town.sub.mage', '魔法高塔 · 奥术法术神殿'), 'A', mageDotTip)}">${icon('book', 12)} <span>${i18nT('town.tab.mage', '魔法塔')}</span> <em class="tnav-cnt">L${mageLvDock}</em>${mageUpgradeReady ? '<span class="town-tab-dot is-arcane" data-tab-dot="mage" aria-hidden="true"></span>' : ''}</button>
+            <button type="button" role="tab" aria-selected="${activeTab === 'tavern' ? 'true' : 'false'}" aria-keyshortcuts="T" class="tab-btn ${activeTab === 'tavern' ? 'active' : ''}" data-tab="tavern" title="${tabTip(i18nT('town.sub.tavern', '英雄酒馆 · 招募与密报'), 'T')}">${icon('hero', 12)} <span>${i18nT('town.tab.tavern', '酒馆')}</span> <em class="tnav-cnt">${state.heroes?.length || 1}/3</em></button>
+            <button type="button" role="tab" aria-selected="${activeTab === 'market' ? 'true' : 'false'}" aria-keyshortcuts="M" class="tab-btn ${activeTab === 'market' ? 'active' : ''}" data-tab="market" title="${tabTip(i18nT('town.sub.market', '王国商行 · 交易与铁匠铺'), 'M')}">${icon('gold', 12)} <span>${i18nT('town.tab.market', '商行')}</span></button>
+            <button type="button" role="tab" aria-selected="${activeTab === 'garrison' ? 'true' : 'false'}" aria-keyshortcuts="G" class="tab-btn ${activeTab === 'garrison' ? 'active' : ''}" data-tab="garrison" title="${tabTip(i18nT('town.sub.garrison', '城防驻军 · 编队与驿站'), 'G')}">${icon('shield', 12)} <span>${i18nT('town.tab.garrison', '驻防')}</span></button>
           </div>
           <button type="button" id="btn-town-dock-drawer" class="btn-gold btn-sm town-dock-drawer-btn ${drawerCollapsed ? '' : 'btn-active'}" aria-pressed="${drawerCollapsed ? 'false' : 'true'}" title="${drawerCollapsed ? i18nT('town.drawer.showTip', '展开当前主城功能面板') : i18nT('town.drawer.hideTip', '收起右侧功能抽屉，无遮挡纵览 3D 主城全景')}">
             ${drawerCollapsed ? `◧ ${i18nT('town.drawer.show', '展开面板')}` : `👁 ${i18nT('town.drawer.hide', '收起面板')}`}
@@ -5288,7 +5288,7 @@ export class UI {
         this.els.townQuickPills.innerHTML = quickPillsHtml;
       }
       if (this.els.townHotkeyStrip) {
-        this.els.townHotkeyStrip.textContent = i18nT('town.hotkeys', '⌨ 1–6 视角 · B 建设 · R 招募 · A 魔法塔 · T 酒馆 · M 商行 · O 环绕 · H 纯景 · Tab 切城 · ESC 离开');
+        this.els.townHotkeyStrip.textContent = i18nT('town.hotkeys', '⌨ 1–6 视角 · B 2D蓝图 · R 招募 · A 魔法塔 · T 酒馆 · M 商行 · G 驻防 · O 环绕 · H 纯景 · Tab 切城 · ESC 逐级返回');
       }
       if (this.els.townShowcaseExit) {
         this.els.townShowcaseExit.textContent = i18nT('town.showcase.exit', '👁 纯景观赏模式 · 按 H 或点击恢复主城界面');
@@ -8794,8 +8794,8 @@ export class UI {
              <h3>Full-Screen 3D Town Screen &amp; Performance Controls</h3>
              <div class="card-stats" style="font-size:12.5px;line-height:1.8">
                • <b>Enter 3D Town</b>: Press <b>C</b> or double-click any owned Castle to enter the full-bleed 3D Citadel (live biome valley harmonized to Classic / Highland / Skirmish / Ashen / Dread Fortress).<br>
-               • <b>3D Camera &amp; Showcase</b>: Click any 3D building to open its panel · Drag to orbit · Wheel to zoom · <b>1–6</b> Camera Presets · <b>O</b> Valley Orbit Tour · <b>H</b> Pure Showcase · <b>Tab</b> Switch Castles · <b>2D Map</b> Blueprint toggle.<br>
-               • <b>Command Dock &amp; Garrison</b>: <b>B</b> Build · <b>R</b> Recruit · <b>A</b> Mage Guild · <b>T</b> Tavern · <b>M</b> Market · <b>G</b> Garrison · Dual 7-Slot Army Bar (Click swap/merge · Double-click move · <b>Shift+Click</b> 50/50 split) · Quick-Hire <b>Shift+Click</b> +1 · <b>⚔ Relics</b> shortcut.<br>
+               • <b>3D Camera, Blueprint &amp; Showcase</b>: Click any 3D building to open its panel · Drag to orbit · Wheel to zoom · <b>1–6</b> Camera Presets · <b>O</b> Valley Orbit · <b>B</b> 2D Blueprint toggle · <b>H</b> Pure Showcase · <b>Tab</b> Switch Castles · <b>ESC</b> Cascading Back (Modal → Showcase → Blueprint → Leave).<br>
+               • <b>Command Dock &amp; Garrison</b>: <b>R</b> Recruit · <b>A</b> Mage Guild · <b>T</b> Tavern · <b>M</b> Market · <b>G</b> Garrison · Dual 7-Slot Army Bar (Click swap/merge · Double-click move · <b>Shift+Click</b> 50/50 split) · Quick-Hire <b>Shift+Click</b> +1 · <b>⚔ Relics</b> shortcut.<br>
                • <b>Performance &amp; Quality</b>: Press <b>F9</b> anytime to toggle the live FPS / Draw-Call / Tris Perf HUD; open Settings for <b>Auto / High / Medium / Low</b> adaptive quality (Low enables zero-blur Compositor Turbo).
              </div>
            </div>`
@@ -8803,8 +8803,8 @@ export class UI {
              <h3>全屏 3D 主城与性能画质操控</h3>
              <div class="card-stats" style="font-size:12.5px;line-height:1.8">
                • <b>进入 3D 主城</b>：按 <b>C</b> 或双击己方城堡直达无边框全屏 3D 王城圣殿（实时联动翡翠/高地/秋原/灰烬/暗影要塞生态谷地）。<br>
-               • <b>3D 镜头与纯景</b>：直接点击 3D 建筑进入对应面板 · 拖拽环绕 · 滚轮缩放 · <b>1–6</b> 镜头预设 · <b>O</b> 峡谷巡游环绕 · <b>H</b> 纯景观赏模式 · <b>Tab</b> 多城堡秒切 · 支持随时切回 <b>2D 蓝图</b>。<br>
-               • <b>指令坞与双排驻军</b>：<b>B</b> 建设 · <b>R</b> 招募 · <b>A</b> 魔法塔 · <b>T</b> 酒馆 · <b>M</b> 商行 · <b>G</b> 驻防 · 底部双排 7 格驻军栏（点击互换/合并 · 双击快转 · <b>Shift+点击</b>对半拆分）· 快捷征募 <b>Shift+点击</b>+1 · <b>⚔ 装备</b>一键直达神器。<br>
+               • <b>3D 镜头、蓝图与纯景</b>：直接点击 3D 建筑进入对应面板 · 拖拽环绕 · 滚轮缩放 · <b>1–6</b> 镜头预设 · <b>O</b> 峡谷环绕 · <b>B</b> 切换 2D 蓝图 · <b>H</b> 纯景观赏 · <b>Tab</b> 多城堡秒切 · <b>ESC</b> 逐级返回（浮层 → 纯景 → 蓝图 → 离城）。<br>
+               • <b>指令坞与双排驻军</b>：<b>R</b> 招募 · <b>A</b> 魔法塔 · <b>T</b> 酒馆 · <b>M</b> 商行 · <b>G</b> 驻防 · 底部双排 7 格驻军栏（点击互换/合并 · 双击快转 · <b>Shift+点击</b>对半拆分）· 快捷征募 <b>Shift+点击</b>+1 · <b>⚔ 装备</b>一键直达神器。<br>
                • <b>性能监控与画质</b>：随时按 <b>F9</b> 开关实时 FPS / Draw-Call / 面数监控 HUD；在系统设置中可切换 <b>自动 / 高 / 中 / 低</b> 智能画质（低档自动开启零模糊极速直出）。
              </div>
            </div>`;
@@ -10329,11 +10329,11 @@ export class UI {
            <h3>${icon('castle', 14)} ${en ? 'Full-Screen 3D Town Screen (C) & Perf HUD (F9)' : '全屏 3D 主城操控 (C) 与性能监控 (F9)'}</h3>
            <div class="hk-pad-grid">
              <div>${en
-               ? '<b style="color:var(--gold)">3D Town Views:</b> <kbd class="hk-key">1–6</kbd> Presets · <kbd class="hk-key">O</kbd> Orbit · <kbd class="hk-key">H</kbd> Clean Showcase · <kbd class="hk-key">Tab</kbd> Switch Castles · <kbd class="hk-key">ESC</kbd> Leave'
-               : '<b style="color:var(--gold)">3D 主城视角：</b><kbd class="hk-key">1–6</kbd> 预设镜头 · <kbd class="hk-key">O</kbd> 环绕 · <kbd class="hk-key">H</kbd> 纯景模式 · <kbd class="hk-key">Tab</kbd> 切多城 · <kbd class="hk-key">ESC</kbd> 离开'}</div>
+               ? '<b style="color:var(--gold)">3D Town Views:</b> <kbd class="hk-key">1–6</kbd> Presets · <kbd class="hk-key">O</kbd> Orbit · <kbd class="hk-key">B</kbd> 2D Blueprint · <kbd class="hk-key">H</kbd> Pure Showcase · <kbd class="hk-key">Tab</kbd> Castles'
+               : '<b style="color:var(--gold)">3D 主城视角：</b><kbd class="hk-key">1–6</kbd> 预设镜头 · <kbd class="hk-key">O</kbd> 环绕 · <kbd class="hk-key">B</kbd> 2D 蓝图 · <kbd class="hk-key">H</kbd> 纯景模式 · <kbd class="hk-key">Tab</kbd> 切多城'}</div>
              <div>${en
-               ? '<b style="color:var(--gold)">Town Tabs &amp; Perf:</b> <kbd class="hk-key">B</kbd> Build · <kbd class="hk-key">R</kbd> Recruit · <kbd class="hk-key">A</kbd> Mage · <kbd class="hk-key">T</kbd> Tavern · <kbd class="hk-key">M</kbd> Market · <kbd class="hk-key">G</kbd> Garrison · <kbd class="hk-key">F9</kbd> Perf HUD'
-               : '<b style="color:var(--gold)">功能与监控：</b><kbd class="hk-key">B</kbd> 建设 · <kbd class="hk-key">R</kbd> 招募 · <kbd class="hk-key">A</kbd> 魔法塔 · <kbd class="hk-key">T</kbd> 酒馆 · <kbd class="hk-key">M</kbd> 商行 · <kbd class="hk-key">G</kbd> 驻防 · <kbd class="hk-key">F9</kbd> 帧率监控'}</div>
+               ? '<b style="color:var(--gold)">Tabs, Back &amp; Perf:</b> <kbd class="hk-key">R</kbd> Recruit · <kbd class="hk-key">A</kbd> Mage · <kbd class="hk-key">T</kbd> Tavern · <kbd class="hk-key">M</kbd> Market · <kbd class="hk-key">G</kbd> Garrison · <kbd class="hk-key">ESC</kbd> Cascade Back · <kbd class="hk-key">F9</kbd> Perf HUD'
+               : '<b style="color:var(--gold)">页签、返回与监控：</b><kbd class="hk-key">R</kbd> 招募 · <kbd class="hk-key">A</kbd> 魔法塔 · <kbd class="hk-key">T</kbd> 酒馆 · <kbd class="hk-key">M</kbd> 商行 · <kbd class="hk-key">G</kbd> 驻防 · <kbd class="hk-key">ESC</kbd> 逐级返回 · <kbd class="hk-key">F9</kbd> 帧率监控'}</div>
            </div>
          </div>
          <div class="panel-box hk-pad-panel" style="margin-top:10px">
