@@ -392,6 +392,11 @@ const DICT = {
   'kw.activeHero':        { zh: '★ 当前', en: '★ Active' },
   'kw.focus':             { zh: '📍 定位', en: '📍 Focus' },
   'kw.switch':            { zh: '⚔ 切换', en: '⚔ Switch' },
+  'kw.castlesTitle':      { zh: '王国城池总览', en: 'Castles & Strongholds' },
+  'kw.enterTown':         { zh: '进入 3D 主城', en: 'Enter 3D Town' },
+  'kw.taxLabel':          { zh: '日税', en: 'Tax' },
+  'kw.tributeLabel':      { zh: '进贡', en: 'Tribute' },
+  'kw.recruitDisc':       { zh: '征兵 -5%', en: '-5% Recruit' },
 
   // 第十五轮 Wave 12 元素魔典、典藏图鉴与 36 成就名人堂蜡封/进度徽章
   'ach.seal.done':        { zh: '✦ 已授勋', en: '✦ EARNED' },
