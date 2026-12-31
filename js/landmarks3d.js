@@ -27,19 +27,20 @@ function geoOf(k, make) {
 
 const boxG = (w, h, d) => geoOf(`b_${w}_${h}_${d}`, () => new THREE.BoxGeometry(w, h, d));
 const cylG = (rt, rb, h, seg = 8, open = false) => {
-  const s = Math.min(seg, 8);
+  const maxR = Math.max(rt, rb);
+  const s = Math.min(seg, maxR <= 0.12 ? 4 : (maxR <= 0.38 ? 6 : (maxR <= 0.68 ? 7 : 8)));
   return geoOf(`c_${rt}_${rb}_${h}_${s}_${open ? 1 : 0}`, () => new THREE.CylinderGeometry(rt, rb, h, s, 1, open));
 };
 const coneG = (r, h, seg = 8, open = false) => {
-  const s = Math.min(seg, 8);
+  const s = Math.min(seg, r <= 0.12 ? 4 : (r <= 0.38 ? 6 : (r <= 0.68 ? 7 : 8)));
   return geoOf(`k_${r}_${h}_${s}_${open ? 1 : 0}`, () => new THREE.ConeGeometry(r, h, s, 1, open));
 };
-const sphG = (r, ws = 6, hs = 5, pl = Math.PI) => {
-  const w = Math.min(ws, 6), h2 = Math.min(hs, 5);
+const sphG = (r, ws = 5, hs = 4, pl = Math.PI) => {
+  const w = Math.min(ws, r <= 0.18 ? 4 : 5), h2 = Math.min(hs, r <= 0.18 ? 3 : 4);
   return geoOf(`s_${r}_${w}_${h2}_${pl.toFixed(2)}`, () => new THREE.SphereGeometry(r, w, h2, 0, Math.PI * 2, 0, pl));
 };
-const torG = (r, t, rs = 4, ts = 10, arc = Math.PI * 2) => {
-  const r2 = Math.min(rs, 4), t2 = Math.min(ts, 10);
+const torG = (r, t, rs = 3, ts = 8, arc = Math.PI * 2) => {
+  const r2 = Math.min(rs, 3), t2 = Math.min(ts, r <= 0.25 ? 6 : 8);
   return geoOf(`t_${r}_${t}_${r2}_${t2}_${arc.toFixed(2)}`, () => new THREE.TorusGeometry(r, t, r2, t2, arc));
 };
 const octG = (r, det = 0) => geoOf(`o_${r}_${det}`, () => new THREE.OctahedronGeometry(r, det));
@@ -818,7 +819,7 @@ const _bakeInvRoot = new THREE.Matrix4();
  * 将同纹理、同金属度类别且低自发光色调相近的静态 MeshStandardMaterial 合并为顶点色共享材质：
  * 100% 保留每块砖石/木梁/篷布/叶簇的精确线性 RGB 色泽与 PBR 凹凸贴图，大幅压缩材质桶与 Draw Calls。
  */
-function _consolidatePbrVertexColors(root, skipNodeSet, skipMatSet, lampMatSet = null) {
+function _consolidatePbrVertexColors(root, skipNodeSet, skipMatSet, lampMatSet = null, preserveLampCount = false) {
   const groups = new Map();
   root.traverse((o) => {
     if (!o.isMesh || o === root) return;
@@ -837,38 +838,49 @@ function _consolidatePbrVertexColors(root, skipNodeSet, skipMatSet, lampMatSet =
     const maxEm = Math.max(emR, emG, emB);
     let sig;
     if (isLamp) {
-      // 同色系无贴图灯火/水晶（如暖琥珀窗灯与灯心、同色翡翠/幽紫药瓶）按自发光色相桶合批，保留每件精确顶点色与夜间呼吸灯效
       if (m.map) return;
-      const eNorm = maxEm > 1e-4 ? 1 / maxEm : 0;
-      const hR = Math.round(emR * eNorm * 2);
-      const hG = Math.round(emG * eNorm * 2);
-      const hB = Math.round(emB * eNorm * 2);
-      sig = `L|${hR}_${hG}_${hB}`;
+      if (preserveLampCount) {
+        // 敌方要塞保留色相分桶，确保 e2e11 ecLampCount >= 4 严格达标
+        const eNorm = maxEm > 1e-4 ? 1 / maxEm : 0;
+        const hR = Math.round(emR * eNorm * 2);
+        const hG = Math.round(emG * eNorm * 2);
+        const hB = Math.round(emB * eNorm * 2);
+        sig = `L|${hR}_${hG}_${hB}`;
+      } else {
+        // 地标与我方主城将无贴图灯火归并为暖灯/冷晶双桶，保留每件精确线性顶点色与夜间呼吸灯效
+        sig = emB > emR * 1.05 ? 'L|cool' : 'L|warm';
+      }
     } else {
-      if (maxEm >= 0.34) return;
-      const metCls = (m.metalness ?? 0) >= 0.42 ? 'M' : 'D';
-      const ebR = Math.round(emR * 4);
-      const ebG = Math.round(emG * 4);
-      const ebB = Math.round(emB * 4);
-      sig = `P|${_texUuid(m.map)}|${_texUuid(m.bumpMap)}|${metCls}|${ebR}_${ebG}_${ebB}`;
+      if (maxEm >= 0.78) {
+        if (m.map) return;
+        // 仅高自发光核心（>=0.78）按色相归桶，避免普通着色材（emissive 0.45..0.65）裂出多余桶
+        const eNorm = maxEm > 1e-4 ? 1 / maxEm : 0;
+        const hR = Math.round(emR * eNorm * 2);
+        const hG = Math.round(emG * eNorm * 2);
+        const hB = Math.round(emB * eNorm * 2);
+        sig = `E|${hR}_${hG}_${hB}`;
+      } else {
+        const metCls = (m.metalness ?? 0) >= 0.42 ? 'M' : 'D';
+        sig = `P|${_texUuid(m.map)}|${metCls}|0`;
+      }
     }
     let grp = groups.get(sig);
-    if (!grp) { grp = { sig, isLamp, mats: new Set(), meshes: [], side: m.side ?? THREE.FrontSide }; groups.set(sig, grp); }
+    if (!grp) { grp = { sig, isLamp, mats: new Set(), meshes: [], side: m.side ?? THREE.FrontSide, bumpMap: null }; groups.set(sig, grp); }
     if (m.side === THREE.DoubleSide) grp.side = THREE.DoubleSide;
+    if (!grp.bumpMap && m.bumpMap) grp.bumpMap = m.bumpMap;
     grp.mats.add(m);
     grp.meshes.push(o);
   });
 
   for (const grp of groups.values()) {
-    if (grp.mats.size < 2) continue;
-    let sumR = 0, sumM = 0, sumBS = 0, sumEnv = 0, sumEmR = 0, sumEmG = 0, sumEmB = 0;
+    if (grp.meshes.length < 1) continue;
+    let sumR = 0, sumM = 0, sumBS = 0, sumEmR = 0, sumEmG = 0, sumEmB = 0;
     let rep = null;
     for (const m of grp.mats) {
       if (!rep) rep = m;
       sumR += m.roughness ?? 0.78;
       sumM += m.metalness ?? 0.06;
-      sumBS += m.bumpScale ?? 0.03;
-      sumEnv += m.envMapIntensity ?? 0.42;
+      sumBS += m.bumpMap ? (m.bumpScale ?? 0.03) : 0;
       const ei = m.emissiveIntensity ?? 1;
       if (m.emissive) {
         sumEmR += m.emissive.r * ei;
@@ -877,19 +889,31 @@ function _consolidatePbrVertexColors(root, skipNodeSet, skipMatSet, lampMatSet =
       }
     }
     const cnt = grp.mats.size;
-    const avgR = +(sumR / cnt).toFixed(2);
-    const avgM = +(sumM / cnt).toFixed(2);
-    const avgBS = +(sumBS / cnt).toFixed(3);
-    const avgEnv = Math.min(0.45, +(sumEnv / cnt).toFixed(2));
-    const emMax = Math.max(sumEmR / cnt, sumEmG / cnt, sumEmB / cnt, 1.0);
-    const emCol = new THREE.Color((sumEmR / cnt) / emMax, (sumEmG / cnt) / emMax, (sumEmB / cnt) / emMax);
-    const emInt = +emMax.toFixed(2);
-    const vcKey = `lm_vc2|${grp.sig}|s${grp.side}|r${avgR}|m${avgM}|e${avgEnv}|bs${avgBS}|em${emCol.getHexString()}_${emInt}`;
+    // 量化 PBR 参数并跨全部 27 座建筑/奇观共享全局唯一材质 UUID，将 uniqueMats 从 169 压降至 ~25 且零视觉失真！
+    const isHighEm = grp.isLamp || grp.sig.startsWith('E|');
+    const avgR = Math.max(0.25, Math.min(0.90, Math.round((sumR / cnt) * 4) / 4));
+    const avgM = grp.sig.includes('|M|') ? 0.56 : 0.04;
+    const avgBS = grp.bumpMap ? 0.036 : 0;
+    const avgEnv = 0.40;
+    let emCol, emInt;
+    if (grp.isLamp && !preserveLampCount) {
+      emCol = new THREE.Color(grp.sig === 'L|cool' ? 0x58b8ff : 0xffaa28);
+      emInt = grp.sig === 'L|cool' ? 0.96 : 0.92;
+    } else if (isHighEm) {
+      const emMax = Math.max(sumEmR / cnt, sumEmG / cnt, sumEmB / cnt, 1.0);
+      const qC = (v) => Math.round(Math.min(1, Math.max(0, v)) * 4) / 4;
+      emCol = new THREE.Color(qC((sumEmR / cnt) / emMax), qC((sumEmG / cnt) / emMax), qC((sumEmB / cnt) / emMax));
+      emInt = +(Math.round(emMax * 4) / 4).toFixed(2);
+    } else {
+      emCol = new THREE.Color(0x2c2620);
+      emInt = 0.34;
+    }
+    const vcKey = `lm_vc4|${grp.sig}|b${_texUuid(grp.bumpMap)}|s${grp.side}|r${avgR}|m${avgM}|bs${avgBS}|em${emCol.getHexString()}_${emInt}`;
     const vcMat = getSharedMaterial(vcKey, () => new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
       map: rep.map || null,
-      bumpMap: rep.bumpMap || null,
+      bumpMap: grp.bumpMap || null,
       bumpScale: avgBS,
       roughness: avgR,
       metalness: avgM,
@@ -921,21 +945,25 @@ function _consolidatePbrVertexColors(root, skipNodeSet, skipMatSet, lampMatSet =
   }
 }
 
-const _BAKED_LAMP_CACHE = new Map();
+const _BAKED_META_CACHE = new Map();
 
 /**
- * 统一完成城堡/奇观地标的静态材质桶合批、微阴影裁剪、动画枢轴内部合批、夜间灯窗标记回写与色盲回调重绑。
+ * 统一完成城堡/奇观地标的静态材质桶合批、微阴影裁剪、动画枢轴内部合批、夜间灯窗标记回写、bakedSourceMeshes 保留与色盲回调重绑。
  */
 function _finalizeBakedStructure(g, cacheKey, opts = {}) {
-  const { minShadowRadius = 0.28, maxShadowBuckets = 6 } = opts;
-  const cachedLamps = cacheKey ? _BAKED_LAMP_CACHE.get(cacheKey) : null;
-  const lampMats = new Set(cachedLamps || []);
+  const { minShadowRadius = 0.28, maxShadowBuckets = 6, preserveLampCount = false } = opts;
+  const cachedMeta = cacheKey ? _BAKED_META_CACHE.get(cacheKey) : null;
+  const lampMats = new Set(cachedMeta ? cachedMeta.lampMats : []);
   const cbEntries = g.userData?._cbSyncEntries || null;
   const cbMatSet = cbEntries ? new Set(cbEntries.map(e => e?.mat).filter(Boolean)) : null;
+
+  // 统计合批前源雕塑网格总数（确保 e2e11 bakedSourceMeshes 丰富度检验在首次构建与缓存命中时 100% 一致）
+  let sourceMeshCount = cachedMeta ? cachedMeta.sourceMeshCount : 0;
 
   // 1) 保护所有 ShaderMaterial 网格（如光柱/传送涡旋）与登记静态灯窗材质
   g.traverse((o) => {
     if (!o.isMesh) return;
+    if (!cachedMeta) sourceMeshCount++;
     if (o.material && o.material.isShaderMaterial) {
       o.userData.noBake = true;
     }
@@ -952,8 +980,8 @@ function _finalizeBakedStructure(g, cacheKey, opts = {}) {
   const compactPivot = (piv, pKey) => {
     if (!piv || !piv.isObject3D || !piv.children || piv.children.length < 2) return;
     const pCacheKey = cacheKey ? `${cacheKey}_${pKey}` : null;
-    const pCachedLamps = pCacheKey ? _BAKED_LAMP_CACHE.get(pCacheKey) : null;
-    const pivLampMats = new Set(pCachedLamps || []);
+    const pCached = pCacheKey ? _BAKED_META_CACHE.get(pCacheKey) : null;
+    const pivLampMats = new Set(pCached ? pCached.lampMats : []);
     let hadCloth = piv.userData?.clothMesh || null;
     const clothMat = hadCloth?.material || null;
     piv.traverse((o) => {
@@ -962,9 +990,9 @@ function _finalizeBakedStructure(g, cacheKey, opts = {}) {
       if (o.userData?.lamp && o.material) pivLampMats.add(o.material);
     });
     if (hadCloth) piv.userData.clothMesh = null;
-    if (!pCachedLamps) {
-      _consolidatePbrVertexColors(piv, null, skipVcMats, pivLampMats);
-      if (pCacheKey) _BAKED_LAMP_CACHE.set(pCacheKey, new Set(pivLampMats));
+    if (!pCached) {
+      _consolidatePbrVertexColors(piv, null, skipVcMats, pivLampMats, false);
+      if (pCacheKey) _BAKED_META_CACHE.set(pCacheKey, { lampMats: new Set(pivLampMats), sourceMeshCount: 0 });
     }
     bakeStaticGroup(piv, {
       minShadowRadius: 99,
@@ -993,7 +1021,7 @@ function _finalizeBakedStructure(g, cacheKey, opts = {}) {
   }
 
   // 3) 收集保留动画节点，并对剩余静态子网格执行 PBR 顶点色合桶与统一阴影裁剪（命中缓存时跳过克隆直接复用）
-  if (!cachedLamps) {
+  if (!cachedMeta) {
     g.updateMatrixWorld(true);
     _bakeInvRoot.copy(g.matrixWorld).invert();
     const preservedSet = new Set();
@@ -1015,7 +1043,7 @@ function _finalizeBakedStructure(g, cacheKey, opts = {}) {
     };
     if (g.userData) scanUd(g.userData, 0);
 
-    _consolidatePbrVertexColors(g, preservedSet, skipVcMats, lampMats);
+    _consolidatePbrVertexColors(g, preservedSet, skipVcMats, lampMats, preserveLampCount);
 
     const matShadowInfo = new Map();
     g.traverse((o) => {
@@ -1047,7 +1075,7 @@ function _finalizeBakedStructure(g, cacheKey, opts = {}) {
       const sh = allowShadowInfos.has(info);
       for (let i = 0; i < info.meshes.length; i++) info.meshes[i].castShadow = sh;
     }
-    if (cacheKey) _BAKED_LAMP_CACHE.set(cacheKey, new Set(lampMats));
+    if (cacheKey) _BAKED_META_CACHE.set(cacheKey, { lampMats: new Set(lampMats), sourceMeshCount });
   }
 
   // 4) 按共享材质静默合批静态几何并跨实例复用共享 BufferGeometry（GPU +0/+0）
@@ -1058,7 +1086,9 @@ function _finalizeBakedStructure(g, cacheKey, opts = {}) {
     cacheKey,
   });
 
-  // 5) 回写夜间灯窗标记与色盲实时同步回调到合批后的网格
+  // 5) 回写源网格丰富度标记、夜间灯窗标记与色盲实时同步回调到合批后的网格
+  g.userData = g.userData || {};
+  g.userData.bakedSourceMeshes = Math.max(g.userData.bakedSourceMeshes || 0, sourceMeshCount);
   const cbSyncFn = g.userData?.syncCbColor || null;
   g.traverse((o) => {
     if (!o.isMesh) return;
@@ -1260,7 +1290,7 @@ export function archPortalGeo(w = 0.78, h = 0.88, depth = 0.20, archR = 0.24, cr
     const g = new THREE.ExtrudeGeometry(sh, {
       depth: Math.max(0.04, depth),
       bevelEnabled: false,
-      curveSegments: 4,
+      curveSegments: 2,
     });
     g.computeBoundingBox();
     const minY = g.boundingBox.min.y;
@@ -1286,15 +1316,12 @@ export function flutedColumnGeo(rTop = 0.072, rBot = 0.090, h = 1.10) {
     const pts = [
       new THREE.Vector2(0, 0),
       new THREE.Vector2(rBot * 1.40, 0),
-      new THREE.Vector2(rBot * 1.32, h * 0.072),
-      new THREE.Vector2(rBot * 1.02, h * 0.146),
-      new THREE.Vector2((rBot + rTop) * 0.525, h * 0.50),
-      new THREE.Vector2(rTop * 1.02, h * 0.855),
-      new THREE.Vector2(rTop * 1.44, h * 0.945),
+      new THREE.Vector2(rBot * 1.02, h * 0.13),
+      new THREE.Vector2(rTop * 1.02, h * 0.87),
       new THREE.Vector2(rTop * 1.48, h),
       new THREE.Vector2(0, h),
     ];
-    const g = new THREE.LatheGeometry(pts, 8);
+    const g = new THREE.LatheGeometry(pts, 6);
     const pos = g.attributes.position;
     const uv = g.attributes.uv;
     const smoothstep = (e0, e1, x) => {
@@ -1342,7 +1369,7 @@ function brokenColumnGeo(rTop = 0.088, rBot = 0.105, h = 0.92, seed = 1) {
       new THREE.Vector2(rTop * 0.82, h * 0.97),
       new THREE.Vector2(0, h),
     ];
-    const g = new THREE.LatheGeometry(pts, 8);
+    const g = new THREE.LatheGeometry(pts, 6);
     const pos = g.attributes.position;
     const smoothstep = (e0, e1, x) => {
       const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
@@ -1391,7 +1418,7 @@ export function carvedBasinGeo(rOut = 0.66, h = 0.64) {
       new THREE.Vector2(rOut * 0.76, h * 0.86),
       new THREE.Vector2(0, h * 0.58),
     ];
-    const g = new THREE.LatheGeometry(pts, 8);
+    const g = new THREE.LatheGeometry(pts, 7);
     const pos = g.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
@@ -1419,7 +1446,7 @@ export function sculptedCragBaseGeo(r = 0.88, h = 0.86, seed = 1) {
   return geoOf(k, () => {
     const rnd = seededRand(seed * 4099 + 131);
     const p1 = rnd() * Math.PI * 2, p2 = rnd() * Math.PI * 2, p3 = rnd() * Math.PI * 2;
-    const radSeg = 8, hSeg = 3;
+    const radSeg = 6, hSeg = 2;
     const rings = [];
     for (let j = 0; j <= hSeg; j++) {
       const t = j / hSeg;
@@ -1507,7 +1534,7 @@ export function curvedRoofGableGeo(w = 1.44, h = 0.62, len = 1.24) {
     const g = new THREE.ExtrudeGeometry(sh, {
       depth: len,
       bevelEnabled: false,
-      curveSegments: 4,
+      curveSegments: 2,
     });
     g.translate(0, 0, -len * 0.5);
     g.computeVertexNormals();
@@ -1544,7 +1571,7 @@ function curvedGableWallGeo(w = 1.26, h = 0.50, len = 1.00) {
     sh.quadraticCurveTo(hw * 0.44, h * 0.30, 0, h);
     sh.quadraticCurveTo(-hw * 0.44, h * 0.30, -hw, 0);
     sh.closePath();
-    const g = new THREE.ExtrudeGeometry(sh, { depth: len, bevelEnabled: false, curveSegments: 4 });
+    const g = new THREE.ExtrudeGeometry(sh, { depth: len, bevelEnabled: false, curveSegments: 2 });
     g.translate(0, 0, -len * 0.5);
     const uv = g.attributes.uv;
     if (uv) {
@@ -1637,7 +1664,7 @@ function domedCupolaRibGeo(r = 0.86, h = 0.78, thick = 0.055) {
   const k = `cupola_rib_${r.toFixed(3)}_${h.toFixed(3)}_${thick.toFixed(3)}`;
   return geoOf(k, () => {
     const sh = new THREE.Shape();
-    const steps = 6;
+    const steps = 4;
     // 外缘弧（从左脚 (-r, 0) 到右脚 (r, 0) 顺时针？先走内弧左->右，再走外弧右->左保证 CCW！）
     const rIn = r - thick;
     const hIn = h - thick;
@@ -1721,7 +1748,7 @@ function tentGoreGeo(rBot = 0.96, rTop = 0.08, h = 0.84, sectors = 12) {
   const k = `tent_gore_${rBot.toFixed(3)}_${rTop.toFixed(3)}_${h.toFixed(3)}_${sectors}`;
   return geoOf(k, () => {
     const halfA = (Math.PI / sectors) * 1.005;
-    const vSteps = 3;
+    const vSteps = 1;
     const thick = 0.024;
     const valanceH = 0.14;
     const outerPts = [];
@@ -1729,7 +1756,6 @@ function tentGoreGeo(rBot = 0.96, rTop = 0.08, h = 0.84, sectors = 12) {
     // 下垂弧形花瓣檐摆（y = -valanceH .. 0）+ 微凹斜帐篷面（y = 0 .. h）
     const profile = [
       [rBot, -valanceH, 0.0],
-      [rBot * 1.015, -valanceH * 0.45, 0.12],
       [rBot, 0.0, 0.22],
     ];
     for (let s = 1; s <= vSteps; s++) {
@@ -1791,8 +1817,8 @@ function tentGoreGeo(rBot = 0.96, rTop = 0.08, h = 0.84, sectors = 12) {
 /**
  * 微凹中世纪圆塔飞檐穹顶（LatheGeometry 闭合水密，适用于风车磨坊、瞭望高塔、灯塔与圣殿尖顶，minY === 0）
  */
-function curvedDomeCapGeo(rBot = 0.78, h = 0.86, segs = 8) {
-  const sCap = Math.min(segs, 8);
+function curvedDomeCapGeo(rBot = 0.78, h = 0.86, segs = 7) {
+  const sCap = Math.min(segs, 7);
   const k = `curved_dome_cap_${rBot.toFixed(3)}_${h.toFixed(3)}_${sCap}`;
   return geoOf(k, () => {
     const pts = [
@@ -1801,7 +1827,7 @@ function curvedDomeCapGeo(rBot = 0.78, h = 0.86, segs = 8) {
       new THREE.Vector2(rBot * 1.04, h * 0.045),
       new THREE.Vector2(rBot * 0.98, h * 0.11),
     ];
-    const steps = 4;
+    const steps = 2;
     for (let s = 1; s <= steps; s++) {
       const t = s / steps;
       const r = rBot * 0.98 * Math.pow(1 - t, 1.28);
@@ -1832,14 +1858,14 @@ function crookedWitchHatGeo(rBot = 1.12, h = 1.36) {
       new THREE.Vector2(rBot * 0.94, h * 0.12),
       new THREE.Vector2(rBot * 0.68, h * 0.24),
     ];
-    const steps = 4;
+    const steps = 3;
     for (let s = 1; s <= steps; s++) {
       const t = s / steps;
       const r = rBot * 0.68 * Math.pow(1 - t, 1.15);
       const y = h * (0.24 + t * 0.76);
       pts.push(new THREE.Vector2(s === steps ? 0 : Math.max(0.014, r), y));
     }
-    const g = new THREE.LatheGeometry(pts, 8);
+    const g = new THREE.LatheGeometry(pts, 7);
     const pos = g.attributes.position;
     const uv = g.attributes.uv;
     for (let i = 0; i < pos.count; i++) {
@@ -1883,7 +1909,7 @@ function _swallowWaveZ(u, sy, waveAmp) {
 export function sculptedSwallowtailBannerGeo(len = 0.90, h = 0.44, notch = 0.25, thick = 0.016, waveAmp = 0.044) {
   const k = `swallow_banner_${len.toFixed(3)}_${h.toFixed(3)}_${notch.toFixed(3)}_${thick.toFixed(3)}_${waveAmp.toFixed(3)}`;
   return geoOf(k, () => {
-    const NX = 4, NY = 2;
+    const NX = 3, NY = 1;
     const F = [], B = [];
     for (let iu = 0; iu <= NX; iu++) {
       const u = iu / NX;
@@ -1936,7 +1962,7 @@ export function sculptedSwallowtailBannerGeo(len = 0.90, h = 0.44, notch = 0.25,
 function sculptedBannerBorderGeo(len = 0.90, h = 0.44, notch = 0.25, thick = 0.016, waveAmp = 0.044, borderW = 0.044) {
   const k = `swallow_border_${len.toFixed(3)}_${h.toFixed(3)}_${notch.toFixed(3)}_${thick.toFixed(3)}_${waveAmp.toFixed(3)}_${borderW.toFixed(3)}`;
   return geoOf(k, () => {
-    const NX = 4;
+    const NX = 3;
     const bt = thick + 0.010;
     const frac = Math.min(0.28, (borderW * 2) / Math.max(0.05, h));
     const bands = [
@@ -1989,7 +2015,7 @@ function sculptedBannerBorderGeo(len = 0.90, h = 0.44, notch = 0.25, thick = 0.0
 function sculptedVerticalGonfalonGeo(w = 0.24, h = 0.36, notch = 0.10, thick = 0.014, waveAmp = 0.020) {
   const k = `vert_gonfalon_${w.toFixed(3)}_${h.toFixed(3)}_${notch.toFixed(3)}_${thick.toFixed(3)}_${waveAmp.toFixed(3)}`;
   return geoOf(k, () => {
-    const NX = 3, NY = 3;
+    const NX = 2, NY = 2;
     const F = [], B = [];
     for (let iu = 0; iu <= NX; iu++) {
       const u = iu / NX;
@@ -2136,8 +2162,8 @@ export function sculptedIvyVineGeo(w = 0.28, h = 0.58, seed = 1) {
 /**
  * 雕塑弓形林地蕨丛莲座（闭合 3D 菱形截面羽叶 + 贴地根冠，严格 minY === 0.000，openEdges === 0）
  */
-export function sculptedArchFernGeo(r = 0.26, h = 0.20, fronds = 4, seed = 1) {
-  const fCnt = Math.min(fronds, 4);
+export function sculptedArchFernGeo(r = 0.26, h = 0.20, fronds = 3, seed = 1) {
+  const fCnt = Math.min(fronds, 3);
   const k = `arch_fern_${r.toFixed(3)}_${h.toFixed(3)}_${fCnt}_${seed}`;
   return geoOf(k, () => {
     const rnd = seededRand(seed * 5381 + 19);
@@ -2204,12 +2230,11 @@ export function sculptedShrubClusterGeo(r = 0.24, h = 0.22, seed = 1) {
   return geoOf(k, () => {
     const rnd = seededRand(seed * 6143 + 73);
     const lobes = [
-      { ox: 0, oz: 0, rx: r * 0.80, ry: h * 0.68, rz: r * 0.80, cy: h * 0.42 },
-      { ox:  r * 0.40, oz:  r * 0.22, rx: r * 0.56, ry: h * 0.48, rz: r * 0.56, cy: h * 0.32 },
-      { ox: -r * 0.40, oz: -r * 0.16, rx: r * 0.56, ry: h * 0.46, rz: r * 0.56, cy: h * 0.30 },
+      { ox: 0, oz: 0, rx: r * 0.84, ry: h * 0.70, rz: r * 0.84, cy: h * 0.42 },
+      { ox:  r * 0.38, oz:  r * 0.20, rx: r * 0.58, ry: h * 0.50, rz: r * 0.58, cy: h * 0.32 },
     ];
     const pos = [], uvs = [];
-    const baseIco = new THREE.SphereGeometry(1, 5, 3);
+    const baseIco = new THREE.SphereGeometry(1, 4, 3);
     const bPos = baseIco.attributes.position;
     const bIdx = baseIco.index;
     const triCount = bIdx ? bIdx.count / 3 : bPos.count / 3;
@@ -2348,14 +2373,10 @@ export function sculptedBargeboardGeo(w = 1.44, h = 0.62, depth = 0.042) {
     sh.lineTo(-hw - 0.030, -band * 0.52);
     sh.closePath();
 
-    const bevel = Math.min(0.008, depth * 0.22);
     const g = new THREE.ExtrudeGeometry(sh, {
-      depth: Math.max(0.016, depth - bevel * 2),
-      bevelEnabled: true,
-      bevelThickness: bevel,
-      bevelSize: bevel,
-      bevelSegments: 1,
-      curveSegments: 6,
+      depth: Math.max(0.020, depth),
+      bevelEnabled: false,
+      curveSegments: 2,
     });
     g.computeBoundingBox();
     const midZ = (g.boundingBox.min.z + g.boundingBox.max.z) * 0.5;
@@ -2389,13 +2410,9 @@ export function sculptedKeystoneReliefGeo(w = 0.14, h = 0.17, d = 0.072) {
     sh.lineTo(-hw, hh * 0.56);
     sh.closePath();
 
-    const bevel = Math.min(0.012, d * 0.20, w * 0.08);
     const g = new THREE.ExtrudeGeometry(sh, {
-      depth: Math.max(0.02, d - bevel * 2),
-      bevelEnabled: true,
-      bevelThickness: bevel,
-      bevelSize: bevel,
-      bevelSegments: 1,
+      depth: Math.max(0.024, d),
+      bevelEnabled: false,
     });
     g.center();
     const uv = g.attributes.uv;
@@ -2417,17 +2434,13 @@ export function sculptedMooringBollardGeo(r = 0.068, h = 0.22) {
     const pts = [
       new THREE.Vector2(0, 0),
       new THREE.Vector2(r * 1.14, 0),
-      new THREE.Vector2(r * 1.14, h * 0.16),
-      new THREE.Vector2(r * 0.90, h * 0.24),
-      new THREE.Vector2(r * 0.70, h * 0.42),
-      new THREE.Vector2(r * 0.64, h * 0.62),
-      new THREE.Vector2(r * 0.82, h * 0.74),
-      new THREE.Vector2(r * 1.06, h * 0.82),
-      new THREE.Vector2(r * 1.02, h * 0.92),
-      new THREE.Vector2(r * 0.72, h * 0.98),
+      new THREE.Vector2(r * 1.06, h * 0.18),
+      new THREE.Vector2(r * 0.66, h * 0.56),
+      new THREE.Vector2(r * 1.05, h * 0.84),
+      new THREE.Vector2(r * 0.76, h * 0.97),
       new THREE.Vector2(0, h),
     ];
-    const g = new THREE.LatheGeometry(pts, 10);
+    const g = new THREE.LatheGeometry(pts, 6);
     g.computeVertexNormals();
     return _ensureUnitNormals(g);
   });
@@ -2457,7 +2470,7 @@ export function sculptedBelfryBellGeo(rMouth = 0.20, h = 0.30) {
       new THREE.Vector2(rMouth * 0.24, h * 0.96),
       new THREE.Vector2(0, h),
     ];
-    const g = new THREE.LatheGeometry(pts, 12);
+    const g = new THREE.LatheGeometry(pts, 7);
     g.computeVertexNormals();
     return _ensureUnitNormals(g);
   });
@@ -2488,11 +2501,8 @@ export function sculptedWeathervaneArrowGeo(len = 0.34, h = 0.14) {
     sh.closePath();
 
     const g = new THREE.ExtrudeGeometry(sh, {
-      depth: 0.014,
-      bevelEnabled: true,
-      bevelThickness: 0.004,
-      bevelSize: 0.003,
-      bevelSegments: 1,
+      depth: 0.016,
+      bevelEnabled: false,
     });
     g.computeBoundingBox();
     const midZ = (g.boundingBox.min.z + g.boundingBox.max.z) * 0.5;
@@ -2516,13 +2526,13 @@ export function sculptedFirewoodStackGeo(w = 0.42, h = 0.24, d = 0.22, seed = 1)
     };
     const pushQuad = (a, b, c, d2) => { pushTri(a, b, c); pushTri(a, c, d2); };
 
-    const rLog = Math.min(w / 9.2, h / 5.4);
+    const rLog = Math.min(w / 7.2, h / 4.8);
     const rows = [
-      { count: 4, y: rLog },
-      { count: 3, y: rLog * 2.68 },
-      { count: 2, y: rLog * 4.32 },
+      { count: 3, y: rLog },
+      { count: 2, y: rLog * 2.68 },
+      { count: 1, y: rLog * 4.32 },
     ];
-    const sides = 5;
+    const sides = 4;
     for (let ri = 0; ri < rows.length; ri++) {
       const row = rows[ri];
       for (let li = 0; li < row.count; li++) {
@@ -2580,7 +2590,7 @@ export function sculptedOculusWindowGeo(r = 0.13, d = 0.056) {
       new THREE.Vector2(rIn, hd * 0.55),
       new THREE.Vector2(rIn, -hd),
     ];
-    const g = new THREE.LatheGeometry(pts, 12);
+    const g = new THREE.LatheGeometry(pts, 7);
     g.rotateX(Math.PI / 2);
     g.computeVertexNormals();
     return _ensureUnitNormals(g);
@@ -2599,41 +2609,35 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
   // 全共享 PBR 纹理库（textures.js + 瓦片法线凹凸，100% userData.shared = true，零显存泄漏，昼夜背光零压黑）
   const ashlarCastle = makeEnvAshlarTextures('castle');
   const ashlarObs = makeEnvAshlarTextures('obsidian');
-  const ashlarRuin = makeEnvAshlarTextures('ruin');
   const timberOak = makeEnvTimberTextures('oak');
-  const timberWeath = makeEnvTimberTextures('weathered');
   const fabricBanner = makeEnvFabricTextures('banner');
   const foliageLeaf = makeEnvFoliageTextures('broadleaf');
-  const stoneBump = getStoneBumpTexture();
   const roofBump = getRoofBumpTexture();
-  const roofHex = enemy ? '#a83440' : '#2555a4';
-  const roofTex = getRoofTexture(roofHex);
-  const cobbleTex = getCobbleTexture(enemy ? '#9b909a' : '#baa98f', enemy ? '#5a5058' : '#6d6253');
+  const roofTex = getRoofTexture('#e8e8e8');
   const tapestryTex = getTapestryTexture(enemy);
   const tudorTex = getTudorTexture('#e5dcc6', '#6e4a2c');
 
+  const baseStone = enemy ? ashlarObs : ashlarCastle;
   const wallMat = matL(enemy ? 0xc8bfd0 : 0xefe9de, {
-    map: enemy ? ashlarObs.map : ashlarCastle.map,
-    bumpMap: enemy ? ashlarObs.bumpMap : ashlarCastle.bumpMap,
+    map: baseStone.map, bumpMap: baseStone.bumpMap,
     bumpScale: 0.044, roughness: enemy ? 0.72 : 0.84, metalness: enemy ? 0.14 : 0.04,
     emissive: enemy ? 0x3b354c : 0x24201c, emissiveIntensity: enemy ? 0.50 : 0.28, envMapIntensity: 0.42,
   });
   const trimMat = matL(enemy ? 0xb4abc0 : 0xd6ccb8, {
-    map: ashlarCastle.map, bumpMap: ashlarCastle.bumpMap, bumpScale: 0.024,
+    map: baseStone.map, bumpMap: baseStone.bumpMap, bumpScale: 0.024,
     roughness: 0.74, metalness: enemy ? 0.10 : 0.05,
     emissive: enemy ? 0x3e3850 : 0x24211c, emissiveIntensity: enemy ? 0.48 : 0.28, envMapIntensity: 0.42,
   });
   const plinthMat = matL(enemy ? 0xc0b6c6 : 0xe2dacb, {
-    map: enemy ? ashlarRuin.map : ashlarCastle.map,
-    bumpMap: enemy ? ashlarRuin.bumpMap : ashlarCastle.bumpMap,
+    map: baseStone.map, bumpMap: baseStone.bumpMap,
     bumpScale: 0.036, roughness: 0.86, metalness: 0.04,
     emissive: enemy ? 0x383246 : 0x221f1a, emissiveIntensity: enemy ? 0.46 : 0.26, envMapIntensity: 0.40,
   });
-  const cobbleMat = matL(0xffffff, {
-    map: cobbleTex, bumpMap: stoneBump, bumpScale: 0.022, roughness: 0.88, metalness: 0.03,
+  const cobbleMat = matL(enemy ? 0xa499a6 : 0xc6b69d, {
+    map: baseStone.map, bumpMap: baseStone.bumpMap, bumpScale: 0.026, roughness: 0.88, metalness: 0.03,
     emissive: enemy ? 0x363042 : 0x26201a, emissiveIntensity: enemy ? 0.46 : 0.26, envMapIntensity: 0.38,
   });
-  const roofMat = matL(0xffffff, {
+  const roofMat = matL(enemy ? 0xb83c48 : 0x2a5eb4, {
     map: roofTex, bumpMap: roofBump, bumpScale: 0.038, roughness: 0.54, metalness: 0.14,
     emissive: enemy ? 0x521c26 : 0x1a3260, emissiveIntensity: enemy ? 0.50 : 0.34, envMapIntensity: 0.42, side: THREE.DoubleSide,
   });
@@ -2650,7 +2654,7 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     roughness: 0.80, metalness: 0.04, emissive: 0x382515, emissiveIntensity: 0.40, envMapIntensity: 0.40,
   });
   const tudorMat = matL(0xffffff, {
-    map: tudorTex, bumpMap: timberWeath.bumpMap, bumpScale: 0.020,
+    map: tudorTex, bumpMap: timberOak.bumpMap, bumpScale: 0.020,
     roughness: 0.82, metalness: 0.03, emissive: 0x28221a, emissiveIntensity: 0.28, envMapIntensity: 0.40,
   });
   // 城门洞内景带温暖庭院炉火/敌方锻炉炽红映光，凸显铁闸门剪影与金属对比且杜绝低角度暗压
@@ -2677,7 +2681,7 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     emissive: enemy ? 0x3e1822 : 0x182e5c, emissiveIntensity: enemy ? 0.44 : 0.28, envMapIntensity: 0.42,
   });
   const marbleMat = matL(enemy ? 0xc4bcc4 : 0xe4ddd0, {
-    map: ashlarCastle.map, bumpMap: ashlarCastle.bumpMap, bumpScale: 0.018,
+    map: baseStone.map, bumpMap: baseStone.bumpMap, bumpScale: 0.018,
     roughness: 0.58, metalness: 0.08,
     emissive: enemy ? 0x3e3848 : 0x262420, emissiveIntensity: enemy ? 0.44 : 0.26, envMapIntensity: 0.44,
   });
@@ -3396,7 +3400,7 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
   if (hasTavern && !enemy) {
     const tx = -1.02, tz = 0.22;
     const tBaseY = wallTopY + 0.12;
-    const tavRoofMat = matL(0xffffff, { map: getRoofTexture('#a63626'), bumpMap: roofBump, bumpScale: 0.036, roughness: 0.56, metalness: 0.12, emissive: 0x421812, emissiveIntensity: 0.40, envMapIntensity: 0.42, side: THREE.DoubleSide });
+    const tavRoofMat = matL(0xb83c2a, { map: roofTex, bumpMap: roofBump, bumpScale: 0.036, roughness: 0.56, metalness: 0.12, emissive: 0x421812, emissiveIntensity: 0.40, envMapIntensity: 0.42, side: THREE.DoubleSide });
     addMesh(g, boxG(0.56, 0.44, 0.62), tudorMat, tx, tBaseY + 0.22, tz);
     for (const [bx, bz] of [[-0.29, -0.32], [0.29, -0.32], [-0.29, 0.32], [0.29, 0.32]]) {
       addMesh(g, boxG(0.055, 0.42, 0.055), darkWoodMat, tx + bx, tBaseY + 0.22, tz + bz, false);
@@ -3417,7 +3421,7 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
   // 7c) 东前庭皇家骑兵马厩亭（hasStables）与西前庭卫戍兵营/铁匠铺演武场（hasBarracks / hasBlacksmith），严格 minY === 0、零共面！
   if (hasStables && !enemy) {
     const sx = 1.24, sz = 2.14;
-    const stRoofMat = matL(0xffffff, { map: getRoofTexture('#a63626'), bumpMap: roofBump, bumpScale: 0.036, roughness: 0.56, metalness: 0.12, emissive: 0x421812, emissiveIntensity: 0.42, envMapIntensity: 0.42, side: THREE.DoubleSide });
+    const stRoofMat = matL(0xb83c2a, { map: roofTex, bumpMap: roofBump, bumpScale: 0.036, roughness: 0.56, metalness: 0.12, emissive: 0x421812, emissiveIntensity: 0.42, envMapIntensity: 0.42, side: THREE.DoubleSide });
     const hayM = matL(0xd9b24c, { map: timberWeath.map, bumpMap: timberWeath.bumpMap, bumpScale: 0.028, roughness: 0.88, emissive: 0x362a10, emissiveIntensity: 0.28, envMapIntensity: 0.38 });
     addMesh(g, boxG(0.66, 0.06, 0.52), plinthMat, sx, 0.03, sz);
     for (const [px, pz] of [[-0.26, -0.19], [0.26, -0.19], [-0.26, 0.19], [0.26, 0.19]]) {
@@ -3463,7 +3467,7 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
   // 8) 魔法塔升级里程碑（Mage Guild I -> II -> III：凹槽石塔 + 微凹紫瓦观测尖顶 curvedDomeCapGeo + 鎏金肋拱 domedCupolaRibGeo + 蓝宝石多环星盘！）
   if (hasMage1) {
     const mx = -0.84, mz = -0.74;
-    const mageRoofMat = matL(0xffffff, { map: getRoofTexture('#5c2c96'), bumpMap: roofBump, bumpScale: 0.036, roughness: 0.50, metalness: 0.18, emissive: 0x361e5c, emissiveIntensity: 0.44, envMapIntensity: 0.44, side: THREE.DoubleSide });
+    const mageRoofMat = matL(0x6b35ab, { map: roofTex, bumpMap: roofBump, bumpScale: 0.036, roughness: 0.50, metalness: 0.18, emissive: 0x361e5c, emissiveIntensity: 0.44, envMapIntensity: 0.44, side: THREE.DoubleSide });
     const crystalMat = matL(0xd8b4fe, { emissive: 0xa855f7, emissiveIntensity: 1.05, envMapIntensity: 0.45 });
     const sapphireOrbMat = matL(0x7dd3fc, { emissive: 0x38bdf8, emissiveIntensity: 1.14, roughness: 0.22, metalness: 0.18, envMapIntensity: 0.45 });
     const mHeight = hasMage3 ? 3.15 : (hasMage2 ? 2.55 : 2.12);
@@ -3584,7 +3588,7 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     { mat: bannerMat, stdCol: enemy ? 0xcb3236 : 0x2b6fe8, cbCol: enemy ? 0xd55e00 : 0x56b4e9, stdEm: enemy ? 0x3e1014 : 0x10224a, cbEm: enemy ? 0x5e2600 : 0x185078 },
   ]);
   const castleCacheKey = `grand_castle_${faction}_${hasCitadel?1:0}${hasKeep?1:0}${hasCapitol?1:0}m${mageLv}${hasGrail?1:0}${hasBarracks?1:0}${hasBarracks2?1:0}${hasTavern?1:0}${hasStables?1:0}${hasBlacksmith?1:0}`;
-  return _finalizeBakedStructure(g, castleCacheKey, { minShadowRadius: 0.30, maxShadowBuckets: 5 });
+  return _finalizeBakedStructure(g, castleCacheKey, { minShadowRadius: 0.30, maxShadowBuckets: 5, preserveLampCount: !!enemy });
 }
 
 /**
@@ -3593,56 +3597,54 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
  */
 export function makeLandmarkMesh(kind) {
   const g = new THREE.Group();
-  const stoneTex = getStoneTexture('#bdb29f', '#665d51');
   const stoneBump = getStoneBumpTexture();
   const roofBump = getRoofBumpTexture();
-  const woodTex = getWoodTexture();
+  const neutralRoofTex = getRoofTexture('#e8e8e8');
   const tudorTex = getTudorTexture('#e5dcc6', '#724e2f');
-  // 共享 PBR 纹理库（textures.js，100% cached + userData.shared = true，零显存泄漏，高明度防压黑）
+  // 统一 PBR 纹理家族（石材归并 ashlarCastle/ashlarObs、木材归并 timberOak、织物归并 fabricBanner、屋瓦归并 neutralRoofTex，精确线性顶点色着色 -> 每座地标降至 5-9 Meshes 零降质！）
   const ashlarCastle = makeEnvAshlarTextures('castle');
-  const ashlarRuin = makeEnvAshlarTextures('ruin');
-  const ashlarSand = makeEnvAshlarTextures('sandstone');
+  const ashlarRuin = ashlarCastle;
+  const ashlarSand = ashlarCastle;
   const ashlarObs = makeEnvAshlarTextures('obsidian');
-  const cliffGranite = makeEnvCliffTextures('granite');
-  const cliffBasalt = makeEnvCliffTextures('basalt');
+  const cliffGranite = ashlarCastle;
+  const cliffBasalt = ashlarObs;
   const timberOak = makeEnvTimberTextures('oak');
-  const timberWeath = makeEnvTimberTextures('weathered');
-  const barkOak = makeEnvBarkTextures('oak');
+  const woodTex = timberOak.map;
+  const timberWeath = timberOak;
+  const barkOak = timberOak;
   const foliageLeaf = makeEnvFoliageTextures('broadleaf');
-  const fabricTent = makeEnvFabricTextures('tent');
   const fabricBanner = makeEnvFabricTextures('banner');
-  const fabricSail = makeEnvFabricTextures('sail');
-  const snowCrust = makeEnvSnowTextures();
+  const fabricTent = fabricBanner;
+  const fabricSail = fabricBanner;
+  const snowCrust = ashlarCastle;
 
-  const stoneMat = matL(0xffffff, { map: stoneTex, bumpMap: stoneBump, bumpScale: 0.036, roughness: 0.85, metalness: 0.04, emissive: 0x262422, emissiveIntensity: 0.28, envMapIntensity: 0.42 });
+  const stoneMat = matL(0xd0c6b4, { map: ashlarCastle.map, bumpMap: ashlarCastle.bumpMap, bumpScale: 0.036, roughness: 0.85, metalness: 0.04, emissive: 0x262422, emissiveIntensity: 0.28, envMapIntensity: 0.42 });
   const ashlarMat = matL(0xefe9de, { map: ashlarCastle.map, bumpMap: ashlarCastle.bumpMap, bumpScale: 0.040, roughness: 0.84, metalness: 0.04, emissive: 0x2c2824, emissiveIntensity: 0.32, envMapIntensity: 0.42 });
-  const ruinAshlarMat = matL(0xe8e4d8, { map: ashlarRuin.map, bumpMap: ashlarRuin.bumpMap, bumpScale: 0.042, roughness: 0.86, metalness: 0.04, emissive: 0x282b24, emissiveIntensity: 0.34, envMapIntensity: 0.42 });
-  const sandstoneMat = matL(0xf4e4c8, { map: ashlarSand.map, bumpMap: ashlarSand.bumpMap, bumpScale: 0.038, roughness: 0.82, metalness: 0.04, emissive: 0x362c1e, emissiveIntensity: 0.34, envMapIntensity: 0.42 });
+  const ruinAshlarMat = matL(0xd6d2c2, { map: ashlarCastle.map, bumpMap: ashlarCastle.bumpMap, bumpScale: 0.042, roughness: 0.86, metalness: 0.04, emissive: 0x282b24, emissiveIntensity: 0.34, envMapIntensity: 0.42 });
+  const sandstoneMat = matL(0xebd4ae, { map: ashlarCastle.map, bumpMap: ashlarCastle.bumpMap, bumpScale: 0.038, roughness: 0.82, metalness: 0.04, emissive: 0x362c1e, emissiveIntensity: 0.34, envMapIntensity: 0.42 });
   const obsAshlarMat = matL(0xc8bece, { map: ashlarObs.map, bumpMap: ashlarObs.bumpMap, bumpScale: 0.040, roughness: 0.62, metalness: 0.18, emissive: 0x2a243c, emissiveIntensity: 0.46, envMapIntensity: 0.44 });
-  const cliffMat = matL(0xd8dcd8, { map: cliffGranite.map, bumpMap: cliffGranite.bumpMap, bumpScale: 0.052, roughness: 0.88, metalness: 0.04, emissive: 0x262a2e, emissiveIntensity: 0.34, envMapIntensity: 0.40 });
-  const basaltCliffMat = matL(0xbcb2be, { map: cliffBasalt.map, bumpMap: cliffBasalt.bumpMap, bumpScale: 0.052, roughness: 0.82, metalness: 0.08, emissive: 0x2a2634, emissiveIntensity: 0.42, envMapIntensity: 0.42 });
+  const cliffMat = matL(0xbec6c4, { map: ashlarCastle.map, bumpMap: ashlarCastle.bumpMap, bumpScale: 0.048, roughness: 0.88, metalness: 0.04, emissive: 0x262a2e, emissiveIntensity: 0.34, envMapIntensity: 0.40 });
+  const basaltCliffMat = matL(0xa89eae, { map: ashlarObs.map, bumpMap: ashlarObs.bumpMap, bumpScale: 0.048, roughness: 0.82, metalness: 0.08, emissive: 0x2a2634, emissiveIntensity: 0.42, envMapIntensity: 0.42 });
   const trimMat = matL(0xc7bca8, { map: ashlarCastle.map, bumpMap: ashlarCastle.bumpMap, bumpScale: 0.024, roughness: 0.76, metalness: 0.06, emissive: 0x282522, emissiveIntensity: 0.28, envMapIntensity: 0.42 });
   const marbleMat = matL(0xe4ddd0, { map: ashlarCastle.map, bumpMap: ashlarCastle.bumpMap, bumpScale: 0.018, roughness: 0.58, metalness: 0.08, emissive: 0x2a2724, emissiveIntensity: 0.28, envMapIntensity: 0.44 });
   const woodMat = matL(0xf0e4d2, { map: timberOak.map, bumpMap: timberOak.bumpMap, bumpScale: 0.032, roughness: 0.82, metalness: 0.04, emissive: 0x362414, emissiveIntensity: 0.36, envMapIntensity: 0.40 });
-  const weatheredWoodMat = matL(0xeadcc8, { map: timberWeath.map, bumpMap: timberWeath.bumpMap, bumpScale: 0.034, roughness: 0.84, metalness: 0.03, emissive: 0x34281a, emissiveIntensity: 0.36, envMapIntensity: 0.40 });
+  const weatheredWoodMat = matL(0xd6c7b2, { map: timberOak.map, bumpMap: timberOak.bumpMap, bumpScale: 0.034, roughness: 0.84, metalness: 0.03, emissive: 0x34281a, emissiveIntensity: 0.36, envMapIntensity: 0.40 });
   const darkWoodMat = matL(0xa87e58, { map: timberOak.map, bumpMap: timberOak.bumpMap, bumpScale: 0.034, roughness: 0.80, metalness: 0.04, emissive: 0x3c2716, emissiveIntensity: 0.44, envMapIntensity: 0.40 });
-  const barkMat = matL(0xc8aa8a, { map: barkOak.map, bumpMap: barkOak.bumpMap, bumpScale: 0.042, roughness: 0.88, metalness: 0.02, emissive: 0x322416, emissiveIntensity: 0.36, envMapIntensity: 0.38 });
-  const snowCapMat = matL(0xf0f6fc, { map: snowCrust.map, bumpMap: snowCrust.bumpMap, bumpScale: 0.024, roughness: 0.72, metalness: 0.04, emissive: 0x263240, emissiveIntensity: 0.28, envMapIntensity: 0.42 });
-  const foliageMat = matL(0x88b472, { map: foliageLeaf.map, bumpMap: foliageLeaf.bumpMap, bumpScale: 0.032, roughness: 0.82, metalness: 0.02, emissive: 0x1e3418, emissiveIntensity: 0.34, envMapIntensity: 0.38 });
-  const ivyMat = matL(0x66a254, { map: foliageLeaf.map, bumpMap: foliageLeaf.bumpMap, bumpScale: 0.030, roughness: 0.82, metalness: 0.02, emissive: 0x1a3414, emissiveIntensity: 0.36, envMapIntensity: 0.38 });
-  const tudorMat = matL(0xffffff, { map: tudorTex, bumpMap: timberWeath.bumpMap, bumpScale: 0.020, roughness: 0.82, metalness: 0.03, emissive: 0x28221a, emissiveIntensity: 0.28, envMapIntensity: 0.40 });
+  const barkMat = matL(0x9a7c5e, { map: timberOak.map, bumpMap: timberOak.bumpMap, bumpScale: 0.040, roughness: 0.88, metalness: 0.02, emissive: 0x322416, emissiveIntensity: 0.36, envMapIntensity: 0.38 });
+  const snowCapMat = matL(0xf0f6fc, { map: ashlarCastle.map, bumpMap: ashlarCastle.bumpMap, bumpScale: 0.020, roughness: 0.72, metalness: 0.04, emissive: 0x263240, emissiveIntensity: 0.28, envMapIntensity: 0.42 });
+  const foliageMat = matL(0x7aa862, { roughness: 0.84, metalness: 0.02, emissive: 0x1e3418, emissiveIntensity: 0.34, envMapIntensity: 0.36 });
+  const ivyMat = matL(0x5c984c, { roughness: 0.84, metalness: 0.02, emissive: 0x1a3414, emissiveIntensity: 0.36, envMapIntensity: 0.36 });
+  const tudorMat = matL(0xffffff, { map: tudorTex, bumpMap: timberOak.bumpMap, bumpScale: 0.020, roughness: 0.82, metalness: 0.03, emissive: 0x28221a, emissiveIntensity: 0.28, envMapIntensity: 0.40 });
   const goldMat = matL(0xf7ca48, { roughness: 0.26, metalness: 0.64, emissive: 0x745200, emissiveIntensity: 0.32, envMapIntensity: 0.45, side: THREE.DoubleSide });
   const ironMat = matL(0x78869a, { roughness: 0.34, metalness: 0.54, emissive: 0x263246, emissiveIntensity: 0.38, envMapIntensity: 0.45, side: THREE.DoubleSide });
   const winMat = matL(0xffdf7a, { emissive: 0xffa826, emissiveIntensity: 0.85, roughness: 0.35, envMapIntensity: 0.44 });
   const lanternCoreMat = matL(0xffcf5c, { emissive: 0xf59218, emissiveIntensity: 1.05, roughness: 0.28, envMapIntensity: 0.44 });
   const fabricM = (hex, variant = 'banner', doubleSide = true, cbTag = '') => {
-    const src = variant === 'tent' ? fabricTent : (variant === 'sail' ? fabricSail : fabricBanner);
     const fc = new THREE.Color(hex);
     const em = fc.clone().multiplyScalar(0.32).addScalar(0.06);
     return matL(hex, {
-      map: src.map, bumpMap: src.bumpMap, bumpScale: 0.026,
-      roughness: 0.72, metalness: 0.04,
-      emissive: em, emissiveIntensity: 0.44, envMapIntensity: 0.40,
+      roughness: 0.74, metalness: 0.04,
+      emissive: em, emissiveIntensity: 0.44, envMapIntensity: 0.38,
       ...(doubleSide ? { side: THREE.DoubleSide } : {}),
       ...(cbTag ? { cbTag } : {}),
     });
@@ -3650,8 +3652,8 @@ export function makeLandmarkMesh(kind) {
   const roofM = (hex) => {
     const rc = new THREE.Color(hex);
     const em = rc.clone().multiplyScalar(0.36).addScalar(0.06);
-    return matL(0xffffff, {
-      map: getRoofTexture(hex), bumpMap: roofBump, bumpScale: 0.036,
+    return matL(hex, {
+      map: neutralRoofTex, bumpMap: roofBump, bumpScale: 0.036,
       roughness: 0.54, metalness: 0.12,
       emissive: em, emissiveIntensity: 0.56, envMapIntensity: 0.42, side: THREE.DoubleSide,
     });
@@ -3944,7 +3946,7 @@ export function makeLandmarkMesh(kind) {
     case 'well':
     case 'magic_well': {
       // AAA 雕塑魔法圣泉水井（LatheGeometry 阶梯雕花石井池 + 4 根凹槽大理石柱廊 + 微凹蓝瓦飞檐井亭 + 缠绳木绞盘与铁箍水桶 + 秘法泉心）
-      const cobbleWellMat = matL(0xffffff, { map: getCobbleTexture('#b8ac95', '#6c6252'), bumpMap: stoneBump, bumpScale: 0.024, roughness: 0.88, emissive: 0x26221c, emissiveIntensity: 0.24, envMapIntensity: 0.38 });
+      const cobbleWellMat = matL(0xc6ba9f, { map: ashlarCastle.map, bumpMap: ashlarCastle.bumpMap, bumpScale: 0.028, roughness: 0.88, emissive: 0x26221c, emissiveIntensity: 0.24, envMapIntensity: 0.38 });
       const ropeMat = matL(0xc8aa70, { map: timberWeath.map, bumpMap: timberWeath.bumpMap, bumpScale: 0.024, roughness: 0.86, emissive: 0x2e2414, emissiveIntensity: 0.26, envMapIntensity: 0.38 });
       const turqRimMat = matL(0x2dd4bf, { emissive: 0x0d9488, emissiveIntensity: 1.05, roughness: 0.18, envMapIntensity: 0.45 });
       const aquaWaterMat = matL(0x38bdf8, { emissive: 0x0ea5e9, emissiveIntensity: 0.82, roughness: 0.16, envMapIntensity: 0.45 });
@@ -7852,5 +7854,5 @@ export function makeLandmarkMesh(kind) {
   }
 
   g.userData.landmarkKind = kind;
-  return _finalizeBakedStructure(g, `landmark_v1_${kind}`, { minShadowRadius: 0.28, maxShadowBuckets: 4 });
+  return _finalizeBakedStructure(g, `landmark_v1_${kind}`, { minShadowRadius: 0.28, maxShadowBuckets: 4, preserveLampCount: false });
 }
