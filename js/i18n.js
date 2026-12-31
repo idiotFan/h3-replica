@@ -745,9 +745,11 @@ const DICT = {
   'town.cam.market':      { zh: '商行', en: 'Market' },
   'town.cam.orbit':       { zh: '环绕', en: 'Orbit' },
   'town.camAria':         { zh: '3D 主城镜头预设视角', en: '3D Town Camera Presets' },
+  'town.screenAria':      { zh: '王国主城全景', en: 'Full-Screen 3D Royal Town' },
+  'town.drawerAria':      { zh: '主城功能面板', en: 'Town Building Panel' },
   'town.view.bp':         { zh: '2D 蓝图', en: '2D Map' },
   'town.view.3d':         { zh: '3D 全景', en: '3D View' },
-  'town.viewTip':         { zh: '切换 3D 实景主城与 2D 交互式建筑蓝图全景', en: 'Toggle between 3D Town Panorama and 2D Interactive Blueprint' },
+  'town.viewTip':         { zh: '切换 3D 实景主城与 2D 交互式建筑蓝图全景 (B / 手柄 Start)', en: 'Toggle between 3D Town Panorama and 2D Interactive Blueprint (B / Gamepad Start)' },
   'town.drawer.hide':     { zh: '收起面板', en: 'Hide Panel' },
   'town.drawer.show':     { zh: '展开面板', en: 'Open Panel' },
   'town.drawer.hideTip':  { zh: '收起右侧功能抽屉，无遮挡纵览 3D 主城全景', en: 'Collapse drawer for an unobstructed 3D Town Panorama view' },
@@ -783,7 +785,7 @@ const DICT = {
   'town.focusTip':        { zh: '聚焦 3D 镜头近距离欣赏此建筑', en: 'Focus 3D camera up close on this building' },
   'town.dock.splitBtn':   { zh: '✂ 拆分', en: '✂ Split' },
   'town.dock.splitTip':   { zh: '将已选中的部队一分为二（快捷键：Shift+点击）', en: 'Split selected stack 50/50 (Shortcut: Shift+Click)' },
-  'town.hotkeys':         { zh: '⌨ 1–6 视角 · B 建设 · R 招募 · A 魔法塔 · T 酒馆 · M 商行 · O 环绕 · H 纯景 · Tab 切城 · ESC 离开', en: '⌨ 1–6 Views · B Build · R Recruit · A Mage · T Tavern · M Market · O Orbit · H Clean · Tab Castle · ESC Leave' },
+  'town.hotkeys':         { zh: '⌨ 1–6 视角 · B 2D蓝图 · R 招募 · A 魔法塔 · T 酒馆 · M 商行 · G 驻防 · O 环绕 · H 纯景 · Tab 切城 · ESC 逐级返回', en: '⌨ 1–6 Views · B Blueprint · R Recruit · A Mage · T Tavern · M Market · G Garrison · O Orbit · H Clean · Tab Castle · ESC Back' },
   'town.showcase.btn':    { zh: '纯景', en: 'Clean' },
   'town.showcase.tip':    { zh: '纯景观赏模式 (H) — 隐藏界面沉浸欣赏全屏 3D 主城', en: 'Clean Showcase Mode (H) — Hide UI to admire full-screen 3D Citadel' },
   'town.showcase.exit':   { zh: '👁 纯景观赏模式 · 按 H 或点击恢复主城界面', en: '👁 Clean Showcase Mode · Press H or Click to Restore Town UI' },
@@ -912,7 +914,7 @@ const UNIT_EN = {
   swordsman: 'Swordsman', swordsman2: 'Crusader',
   champion: 'Champion', champion2: 'Paladin',
   angel: 'Archangel',
-  wolf: 'Dire Wolf', skeleton: 'Skeleton', orc: 'Orc', ghost: 'Wraith', dragon: 'Black Dragon',
+  wolf: 'Dire Wolf', skeleton: 'Skeleton', orc: 'Orc', ghost: 'Wraith', dragon: 'Black Dragon', black_dragon: 'Black Dragon',
 };
 
 const SPELL_EN = {
@@ -1314,6 +1316,8 @@ export function battleTerrainLabel(tag) {
   if (s.includes('圣光主场')) return '🛡 Radiant Home (+1 DEF · +5% Morale)';
   if (s.includes('焦土战意')) return '🔥 Ashen Fury (+1 ATK · +8% DMG)';
   if (s.includes('星界共鸣')) return '✦ Astral Resonance (+15% Spell)';
+  if (s.includes('翡翠故土')) return '🌿 Emerald Homeland (+1 Morale)';
+  if (/[\u4e00-\u9fff]/.test(s)) return '✦ Native Terrain Bonus';
   return s;
 }
 export function battleSetTagLabel(tag) {
@@ -2516,6 +2520,34 @@ export function applyStaticI18n() {
   }
   setText('#photo-exit-pill', 'photo.exit');
   setText('#town-showcase-exit', 'town.showcase.exit');
+  const dayPhaseBtn = document.getElementById('btn-day-phase');
+  if (dayPhaseBtn) {
+    const rawDp = dayPhaseBtn.textContent || '';
+    const dpPairs = [
+      ['破晓', 'Dawn'], ['正午', 'Noon'], ['黄昏', 'Dusk'], ['星夜', 'Night'],
+      ['常昼晴空', 'Clear Day'], ['常昼', 'Clear Day'],
+    ];
+    let nextDp = rawDp;
+    if (currentLang === 'en') {
+      for (const [zhLbl, enLbl] of dpPairs) nextDp = nextDp.replace(zhLbl, enLbl);
+    } else {
+      for (const [zhLbl, enLbl] of dpPairs) nextDp = nextDp.replace(enLbl, zhLbl);
+    }
+    if (nextDp !== rawDp) dayPhaseBtn.textContent = nextDp;
+  }
+  const roundIndEl = document.getElementById('round-ind');
+  if (roundIndEl) {
+    const rm = (roundIndEl.textContent || '').match(/(\d+)/);
+    if (rm) roundIndEl.textContent = t('bat.roundFmt', '第 {n} 回合').replace('{n}', rm[1]);
+  }
+  const battleHintEl = document.getElementById('battle-hint');
+  if (battleHintEl && currentLang === 'en' && /[\u4e00-\u9fff]/.test(battleHintEl.textContent || '')) {
+    battleHintEl.textContent = localizeRuntimeText(battleHintEl.textContent);
+  }
+  document.getElementById('town-screen')?.setAttribute('aria-label', t('town.screenAria', '王国主城全景'));
+  document.getElementById('town-blueprint-panel')?.setAttribute('aria-label', t('town.bp.title', '2D 交互式建筑蓝图全景'));
+  document.getElementById('town-drawer')?.setAttribute('aria-label', t('town.drawerAria', '主城功能面板'));
+  document.getElementById('town-quick-pills')?.setAttribute('aria-label', t('town.qpill.aria', '3D 主城建筑快捷导览'));
   // 切换语言时同步清零全屏主城瞬态浮标与竣工横幅，严防旧语种残留在 DOM 中
   const townPin = document.getElementById('town-hover-pin');
   if (townPin && (!townPin.classList.contains('hidden') || townPin.innerHTML)) {
