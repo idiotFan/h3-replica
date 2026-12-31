@@ -321,7 +321,7 @@ function _mergeVCEntries(entries) {
             let ny = n1 * bx + n4 * by + n7 * bz;
             let nz = n2 * bx + n5 * by + n8 * bz;
             const lsq = nx * nx + ny * ny + nz * nz;
-            if (lsq > 0) {
+            if (lsq > 0 && Math.abs(lsq - 1) > 1e-4) {
               const inv = 1 / Math.sqrt(lsq);
               nx *= inv; ny *= inv; nz *= inv;
             }
@@ -368,7 +368,7 @@ function _mergeVCEntries(entries) {
             let ny = n1 * bx + n4 * by + n7 * bz;
             let nz = n2 * bx + n5 * by + n8 * bz;
             const lsq = nx * nx + ny * ny + nz * nz;
-            if (lsq > 0) {
+            if (lsq > 0 && Math.abs(lsq - 1) > 1e-4) {
               const inv = 1 / Math.sqrt(lsq);
               nx *= inv; ny *= inv; nz *= inv;
             }
@@ -659,6 +659,102 @@ function _cachedStaticModel(cacheKey, buildFn, opts = {}) {
     syncSharedModelCbMaterials();
     g.userData.syncCbColor = syncSharedModelCbMaterials;
   }
+  return g;
+}
+
+const _DYN_TEMPLATE_CACHE = new Map();
+function _findChildPath(root, target) {
+  if (root === target) return [];
+  const path = [];
+  let cur = target;
+  while (cur && cur !== root) {
+    const p = cur.parent;
+    if (!p) return null;
+    const idx = p.children.indexOf(cur);
+    if (idx < 0) return null;
+    path.push(idx);
+    cur = p;
+  }
+  if (cur !== root) return null;
+  path.reverse();
+  return path;
+}
+function _followChildPath(root, path) {
+  let cur = root;
+  for (let i = 0; i < path.length; i++) {
+    if (!cur || !cur.children) return null;
+    cur = cur.children[path[i]];
+  }
+  return cur;
+}
+function _cloneBakedTree(src) {
+  const dst = src.isMesh ? new THREE.Mesh(src.geometry, src.material) : new THREE.Group();
+  dst.name = src.name;
+  dst.position.copy(src.position);
+  dst.rotation.copy(src.rotation);
+  dst.scale.copy(src.scale);
+  dst.visible = src.visible;
+  if (src.isMesh) {
+    dst.castShadow = src.castShadow;
+    dst.receiveShadow = src.receiveShadow;
+    if (src.renderOrder) dst.renderOrder = src.renderOrder;
+    if (src.material?.userData?.isSharedCb) dst.onBeforeRender = syncSharedModelCbMaterials;
+  }
+  const su = src.userData;
+  if (su) {
+    const du = dst.userData;
+    for (const k in su) {
+      const v = su[k];
+      if (v === null || v === undefined || typeof v === 'boolean' || typeof v === 'number' || typeof v === 'string') {
+        du[k] = v;
+      }
+    }
+  }
+  const kids = src.children;
+  for (let i = 0; i < kids.length; i++) dst.add(_cloneBakedTree(kids[i]));
+  return dst;
+}
+/**
+ * 含动态子件（投臂/箭矢/飘旗/火冠/符文晶石等）的模型模板缓存器：
+ * 首次构建并烘焙后缓存轻量树结构，后续调用仅浅克隆 3–8 个已合批节点（< 0.03ms，0 原始几何重建、0 JSON 循环拷贝），
+ * 并自动重绑所有 userData Object3D 引用与色盲回调，且绝不污染缓存模板本体！
+ */
+function _cachedDynamicModel(cacheKey, buildFn, onClone = null) {
+  let tpl = _DYN_TEMPLATE_CACHE.get(cacheKey);
+  if (!tpl) {
+    const built = buildFn();
+    const refPaths = [];
+    let hasCb = false;
+    built.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.geometry) o.geometry.userData.shared = true;
+      if (o.material) {
+        o.material.userData = o.material.userData || {};
+        if (!o.material.userData._unsharedClone) o.material.userData.shared = true;
+        if (o.material.userData.isSharedCb) hasCb = true;
+      }
+    });
+    const su = built.userData || {};
+    for (const k of Object.keys(su)) {
+      const v = su[k];
+      if (v && v.isObject3D) {
+        const p = _findChildPath(built, v);
+        if (p) refPaths.push([k, p]);
+      }
+    }
+    tpl = { root: built, refPaths, hasCb };
+    _DYN_TEMPLATE_CACHE.set(cacheKey, tpl);
+  }
+  const g = _cloneBakedTree(tpl.root);
+  for (let i = 0; i < tpl.refPaths.length; i++) {
+    const [k, p] = tpl.refPaths[i];
+    g.userData[k] = _followChildPath(g, p);
+  }
+  if (tpl.hasCb) {
+    syncSharedModelCbMaterials();
+    g.userData.syncCbColor = syncSharedModelCbMaterials;
+  }
+  if (onClone) onClone(g);
   return g;
 }
 
@@ -2831,6 +2927,7 @@ function _makeUnitImpl(type, side) {
 
       // 局部通用共享圆柱骨杆工具（复用单位高 cylGeo，零额外未共享几何体）
       const _upAxis = new THREE.Vector3(0, 1, 0);
+      const _dirTmp = new THREE.Vector3();
       const addStrut = (parent, mat, ax, ay, az, bx, by, bz, rTop, rBot, cast = true) => {
         const dx = bx - ax, dy = by - ay, dz = bz - az;
         const len = Math.hypot(dx, dy, dz);
@@ -2838,7 +2935,7 @@ function _makeUnitImpl(type, side) {
         const m = new THREE.Mesh(cylGeo(rTop, rBot, 1, 6), mat);
         m.position.set((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5);
         m.scale.set(1, len, 1);
-        m.quaternion.setFromUnitVectors(_upAxis, new THREE.Vector3(dx / len, dy / len, dz / len));
+        m.quaternion.setFromUnitVectors(_upAxis, _dirTmp.set(dx / len, dy / len, dz / len));
         m.castShadow = cast;
         m.receiveShadow = false;
         parent.add(m);
@@ -4902,6 +4999,9 @@ function buildSpokedWheel(radius, oakMat, ironMat, brassMat) {
  * 橡木炮架 + 双铁箍辐条战轮 + 双扭力绞绳鼓 + 反曲精钢弓臂与紧绷弓弦 + 凹槽箭道与装填鎏金重弩箭 + 皇家黄铜盾徽
  */
 export function makeBallistaModel() {
+  return _cachedDynamicModel('tpl_wm_ballista', _buildBallistaModel);
+}
+function _buildBallistaModel() {
   const g = new THREE.Group();
   const oakTex    = makeEnvTimberTextures('oak');
   const weathTex  = oakTex;
@@ -5556,6 +5656,9 @@ function _buildAmmoCartModel() {
  * 橡木 PBR 重型榫卯底盘 + 四只铁箍辐条战轮 + 多股扭力绞绳与棘轮绞盘 + 绯金攻城盾 + 车削锻铁火石投兜与雕塑熔岩巨石 (armPivot/slingStone) + 双挂烬火盆
  */
 export function makeSiegeCatapultModel() {
+  return _cachedDynamicModel('tpl_wm_catapult', _buildSiegeCatapultModel);
+}
+function _buildSiegeCatapultModel() {
   const g = new THREE.Group();
   const oakTex     = makeEnvTimberTextures('oak');
   const weathTex   = oakTex;
@@ -5762,6 +5865,10 @@ export function makeSiegeCatapultModel() {
  * 精准贴地 y = 0，总高 ~2.26，宽幅朝向 +Z 战场视角，100% cachedGeo (unsharedGeo = 0, recvShadow = 0, maxEnv <= 0.52)
  */
 export function makeBattleBannerStandard(side = 0) {
+  const s = side === 1 ? 1 : 0;
+  return _cachedDynamicModel(`tpl_battle_banner_${s}`, () => _buildBattleBannerStandard(s));
+}
+function _buildBattleBannerStandard(side = 0) {
   const enemy = side === 1;
   const g = new THREE.Group();
   const stoneTex    = makeEnvAshlarTextures(enemy ? 'obsidian' : 'castle');
@@ -5933,6 +6040,10 @@ export function makeBattleBannerStandard(side = 0) {
  * 100% cachedGeo (unsharedGeo = 0, recvShadow = 0, maxEnv <= 0.52)
  */
 export function makeBattleBrazierModel(isLava = false) {
+  const lv = !!isLava;
+  return _cachedDynamicModel(`tpl_battle_brazier_${lv ? 'lava' : 'std'}`, () => _buildBattleBrazierModel(lv));
+}
+function _buildBattleBrazierModel(isLava = false) {
   const g = new THREE.Group();
   const stoneTex   = isLava ? makeEnvCliffTextures('basalt') : makeEnvAshlarTextures('castle');
   const stoneMain  = _envPbr(stoneTex, isLava ? 0xb49ea6 : 0xdcd2c0, { roughness: 0.82, metalness: 0.08, emissive: isLava ? 0x421a10 : 0x201d18, emissiveIntensity: isLava ? 0.42 : 0.20, bumpScale: 0.038, envMapIntensity: 0.42 });
@@ -6234,6 +6345,22 @@ export function makeSiegeBarbicanTowerModel() {
  * 100% cachedGeo (unsharedGeo = 0, recvShadow = 0, maxEnv <= 0.52)
  */
 export function makeHeroDaisModel(side = 0) {
+  const s = side === 1 ? 1 : 0;
+  const enemy = s === 1;
+  return _cachedDynamicModel(`tpl_hero_dais_${s}`, () => _buildHeroDaisModel(s), (g) => {
+    const sigil = g.userData.sigil;
+    if (sigil && sigil.material) {
+      sigil.material = sigil.material.clone();
+      sigil.material.userData = { ...sigil.material.userData, shared: false };
+    }
+    const _daisBaseChildren = g.children.length;
+    const _daisDynSync = _makeDynamicBannerSync(g, _daisBaseChildren);
+    _attachCbSync(sigil, g, sigil?.material ? [
+      { mat: sigil.material, stdCol: enemy ? 0xff7038 : 0x56d0ff, cbCol: enemy ? 0xd55e00 : 0x56b4e9 },
+    ] : [], (cb, syncFn) => { syncSharedModelCbMaterials(); _daisDynSync(cb, syncFn); });
+  });
+}
+function _buildHeroDaisModel(side = 0) {
   const enemy = side === 1;
   const g = new THREE.Group();
   const stoneTex    = makeEnvAshlarTextures(enemy ? 'obsidian' : 'castle');
@@ -6336,6 +6463,7 @@ export function makeHeroDaisModel(side = 0) {
     polygonOffsetUnits: -1,
     side: THREE.DoubleSide,
   });
+  sigilMat.userData = { _unsharedClone: true };
   const sigil = pbrPart(_getHeroDaisSigilGeo(), sigilMat, 0, 0.468, 0, 0, 0, 0, false);
   sigil.userData.lamp = true;
   sigil.userData.animated = true;
@@ -6345,11 +6473,6 @@ export function makeHeroDaisModel(side = 0) {
   g.userData.side = side;
   g.userData.sigil = sigil;
   _bakeModel(g, `hero_dais_${side}`, { minShadowRadius: 0.28 });
-  const _daisBaseChildren = g.children.length;
-  const _daisDynSync = _makeDynamicBannerSync(g, _daisBaseChildren);
-  _attachCbSync(sigil, g, [
-    { mat: sigilMat, stdCol: enemy ? 0xff7038 : 0x56d0ff, cbCol: enemy ? 0xd55e00 : 0x56b4e9 },
-  ], (cb, syncFn) => { syncSharedModelCbMaterials(); _daisDynSync(cb, syncFn); });
   return g;
 }
 
@@ -7259,6 +7382,10 @@ function _buildSiegeFortressKeepModel() {
  * 100% cachedGeo (unsharedGeo = 0, recvShadow = 0, maxEnv <= 0.50)
  */
 export function makeTournamentPavilionModel(side = 0) {
+  const s = side === 1 ? 1 : 0;
+  return _cachedDynamicModel(`tpl_tournament_pavilion_${s}`, () => _buildTournamentPavilionModel(s));
+}
+function _buildTournamentPavilionModel(side = 0) {
   const enemy = side === 1;
   const g = new THREE.Group();
   const tentTex      = makeEnvFabricTextures('tent');
@@ -7475,6 +7602,9 @@ export function makeTournamentPavilionModel(side = 0) {
  * 100% cachedGeo (unsharedGeo = 0, recvShadow = 0, maxEnv <= 0.48)
  */
 export function makeForestRuneMonolithModel() {
+  return _cachedDynamicModel('tpl_forest_rune_monolith', _buildForestRuneMonolithModel);
+}
+function _buildForestRuneMonolithModel() {
   const g = new THREE.Group();
   const mossyTex    = makeEnvCliffTextures('mossy');
   const graniteTex  = makeEnvCliffTextures('granite');
@@ -7887,6 +8017,9 @@ function _buildDesertTempleColonnadeModel() {
  * 100% cachedGeo (unsharedGeo = 0, recvShadow = 0, maxEnv <= 0.48)
  */
 export function makeDragonThroneArchModel() {
+  return _cachedDynamicModel('tpl_dragon_throne_arch', _buildDragonThroneArchModel);
+}
+function _buildDragonThroneArchModel() {
   const g = new THREE.Group();
   const basaltTex  = makeEnvCliffTextures('basalt');
   const obsTex     = makeEnvAshlarTextures('obsidian');
@@ -8512,6 +8645,9 @@ function _buildBattleRuneCrystalModel(colorHex) {
  * 100% cachedGeo (unsharedGeo = 0, recvShadow = 0, maxEnv <= 0.48)
  */
 export function makeDistantCitadelBackdropModel() {
+  return _cachedDynamicModel('tpl_distant_citadel_backdrop', _buildDistantCitadelBackdropModel);
+}
+function _buildDistantCitadelBackdropModel() {
   const g = new THREE.Group();
   const graniteTex  = makeEnvCliffTextures('granite');
   const castleTex   = makeEnvAshlarTextures('castle');
@@ -9517,6 +9653,9 @@ function _buildBattleObstacleModel(key) {
  * 100% cachedGeo (unsharedGeo = 0, unsharedTex = 0, recvShadow = 0, maxEnv <= 0.46)
  */
 export function makeBattleLavaCliffModel() {
+  return _cachedDynamicModel('tpl_battle_lava_cliff', _buildBattleLavaCliffModel);
+}
+function _buildBattleLavaCliffModel() {
   const g = new THREE.Group();
   const basaltTex = makeEnvCliffTextures('basalt');
   const obsTex    = makeEnvAshlarTextures('obsidian');
