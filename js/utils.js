@@ -1,6 +1,6 @@
 // ================= 工具库 =================
 import * as THREE from 'three';
-import { bindAudioContext, setExMuted, effectiveBgmGain, effectiveSfxGain } from './audio_ex.js';
+import { bindAudioContext, setExMuted, effectiveBgmGain, effectiveSfxGain, suspendAudioEngine, resumeAudioEngine } from './audio_ex.js';
 
 export const rand = (a, b) => a + Math.random() * (b - a);
 export const randInt = (a, b) => Math.floor(rand(a, b + 1));
@@ -367,26 +367,10 @@ export function initAudio() {
 export function suspendUtilsAudio() {
   utilsAudioSuspended = true;
   _utilsSuspendCalls++;
-  const gen = ++_utilsSuspendGen;
+  ++_utilsSuspendGen;
   if (_utilsSuspendTimer !== null) { clearTimeout(_utilsSuspendTimer); _utilsSuspendTimer = null; }
   stopBgm(0.018);
-  if (!AC || AC.state === 'closed') return Promise.resolve(AC?.state || 'none');
-  if (AC.state === 'suspended') return Promise.resolve('suspended');
-  const ac = AC;
-  return new Promise((resolve) => {
-    _utilsSuspendTimer = setTimeout(() => {
-      _utilsSuspendTimer = null;
-      if (gen !== _utilsSuspendGen || !utilsAudioSuspended || AC !== ac || ac.state !== 'running') {
-        resolve(AC?.state || 'none');
-        return;
-      }
-      try {
-        Promise.resolve(ac.suspend()).then(() => resolve(ac.state)).catch(() => resolve(ac.state));
-      } catch (e) {
-        resolve(ac.state);
-      }
-    }, 22);
-  });
+  return suspendAudioEngine();
 }
 
 export function resumeUtilsAudio() {
@@ -394,15 +378,7 @@ export function resumeUtilsAudio() {
   if (_utilsSuspendTimer !== null) { clearTimeout(_utilsSuspendTimer); _utilsSuspendTimer = null; }
   utilsAudioSuspended = false;
   _utilsResumeCalls++;
-  if (!AC || AC.state === 'closed') return Promise.resolve(AC?.state || 'none');
-  if (AC.state === 'suspended') {
-    try {
-      return Promise.resolve(AC.resume()).then(() => AC.state).catch(() => AC.state);
-    } catch (e) {
-      return Promise.resolve(AC.state);
-    }
-  }
-  return Promise.resolve(AC.state);
+  return resumeAudioEngine();
 }
 
 export function getUtilsPerfStats() {
