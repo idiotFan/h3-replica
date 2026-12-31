@@ -1040,6 +1040,15 @@ function cycleTownCameraPreset(dir = 1) {
   return next;
 }
 
+function getWorldTimeOfDay() {
+  if (state.dayLocked || world?.dayLocked) return 'day';
+  const p = (((world?.dayTime || 0) / 240) % 1 + 1) % 1;
+  if (p >= 0.22 && p < 0.36) return 'dawn';
+  if (p >= 0.36 && p < 0.68) return 'day';
+  if (p >= 0.68 && p < 0.84) return 'dusk';
+  return 'night';
+}
+
 function switchTownCastle(idx) {
   const latestCastles = getOwnedCastles();
   const nextIdx = clamp(Number(idx) || 0, 0, Math.max(0, latestCastles.length - 1));
@@ -1048,6 +1057,7 @@ function switchTownCastle(idx) {
   const ts = ensureTownScene();
   ts.open(state, {
     castleTheme: chosen?.theme || 'royal',
+    timeOfDay: getWorldTimeOfDay(),
     onSelectBuilding: handleTownSelectBuilding,
     onHoverBuilding: handleTownHoverBuilding,
   });
@@ -1074,7 +1084,7 @@ function switchTownHero(heroIdx) {
   }
   playRichSfx('ui_tab');
   refreshUI();
-  saveGame();
+  scheduleAutoSave();
   return true;
 }
 
@@ -1231,9 +1241,11 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
   _townActiveCastleIdx = clamp(reqIdx, 0, Math.max(0, castles.length - 1));
   const activeCastle = castles[_townActiveCastleIdx] || castles[0];
   const castleTheme = modalOpts?.castleTheme || activeCastle?.theme || 'royal';
+  const timeOfDay = modalOpts?.timeOfDay || getWorldTimeOfDay();
   const ts = ensureTownScene();
   ts.open(state, {
     castleTheme,
+    timeOfDay,
     onSelectBuilding: handleTownSelectBuilding,
     onHoverBuilding: handleTownHoverBuilding,
   });
@@ -1252,16 +1264,21 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
       townScene.syncState(state);
       markShadowDirty();
     }
-    saveGame();
+    scheduleAutoSave();
   }, {
     initialTab,
     townScene: ts,
     castles,
     activeCastleIdx: _townActiveCastleIdx,
     castleTheme,
+    timeOfDay,
     onCloseCastle: () => closeTownScreen({ fromUi: true }),
     onSwitchCastle: (idx) => switchTownCastle(idx),
     onSwitchHero: (heroIdx) => switchTownHero(heroIdx),
+    onDrawerToggle: (isOpen) => {
+      ts.setDrawerOffset?.(!!isOpen);
+      markShadowDirty();
+    },
     onSelectCameraPreset: (preset) => {
       ts.setCameraPreset?.(preset);
       markShadowDirty();
@@ -1285,7 +1302,7 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
         markTownSyncedExplicitly();
         ts.syncState(state, { justBuiltId: 'barracks' });
       }
-      saveGame();
+      scheduleAutoSave();
     },
     onRecruit: (type) => {
       playUiSfx('recruit');
@@ -1295,7 +1312,7 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
         ts.syncState(state);
         markShadowDirty();
       }
-      saveGame();
+      scheduleAutoSave();
     },
     onBuild: (id) => {
       const b = TOWN_BUILDINGS[id];
@@ -1324,7 +1341,7 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
         ts.syncState(state, { justBuiltId: id });
       }
       refreshUI();
-      saveGame();
+      scheduleAutoSave();
     },
     onHireHero: (th) => {
       if (state.heroes.length >= 3 || state.res.gold < th.cost) return false;
@@ -1373,7 +1390,7 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
         markShadowDirty();
       }
       refreshUI();
-      saveGame();
+      scheduleAutoSave();
       return true;
     },
     onBuyWarMachine: () => {
@@ -1384,7 +1401,7 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
         markTownSyncedExplicitly();
         ts.syncState(state);
       }
-      saveGame();
+      scheduleAutoSave();
     },
     onBuyArtifact: (ak) => {
       applyArtifactEffect(state.hero, world.hero, ak);
@@ -1395,7 +1412,7 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
         ts.syncState(state);
         markShadowDirty();
       }
-      saveGame();
+      scheduleAutoSave();
     },
     onForgeArtifact: (ak) => {
       applyArtifactEffect(state.hero, world.hero, ak);
@@ -1407,7 +1424,7 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
         ts.syncState(state);
         markShadowDirty();
       }
-      saveGame();
+      scheduleAutoSave();
     },
     onSellArtifact: (ak, val) => {
       revertArtifact(ak, state.hero, world.hero);
@@ -1417,7 +1434,7 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
         ts.syncState(state);
         markShadowDirty();
       }
-      saveGame();
+      scheduleAutoSave();
     },
   });
   if (guideFlag('castle')) ui.guide('城堡中可招募部队、修建经济/魔法建筑、在酒馆招募第 2 名英雄！');
@@ -2614,7 +2631,19 @@ world.clickTile = (x, y) => {
 // ---------- 存档（自动存档 + 3 个手动槽位） ----------
 const SAVE_KEY = 'homm3d_save';
 const SLOT_PREFIX = 'homm3d_slot_';
+let _autoSaveTimer = null;
+const _saveMetrics = { writes: 0, coalesced: 0, lastMs: 0, maxMs: 0 };
+function cancelPendingAutoSave() {
+  if (_autoSaveTimer !== null) {
+    clearTimeout(_autoSaveTimer);
+    _autoSaveTimer = null;
+  }
+}
 function readSave(keyName = SAVE_KEY) {
+  // 若存在待刷盘的防抖自动存档，读取前立即同步落盘，保证 readSave() 永远拿到最新状态（100% E2E 兼容）
+  if (keyName === SAVE_KEY && _autoSaveTimer !== null) {
+    saveGame(SAVE_KEY);
+  }
   try {
     const s = localStorage.getItem(keyName);
     return s ? JSON.parse(s) : null;
@@ -2686,11 +2715,32 @@ function buildSavePayload() {
   };
 }
 function saveGame(keyName = SAVE_KEY) {
+  if (keyName === SAVE_KEY) cancelPendingAutoSave();
   if ((state.mode !== 'map' && state.mode !== 'town') || state.over || state.arena?.active || state.skirmish) return false;
+  const t0 = performance.now();
   try {
     localStorage.setItem(keyName, JSON.stringify(buildSavePayload()));
+    const dtMs = +(performance.now() - t0).toFixed(2);
+    _saveMetrics.writes++;
+    _saveMetrics.lastMs = dtMs;
+    if (dtMs > _saveMetrics.maxMs) _saveMetrics.maxMs = dtMs;
     return true;
   } catch (e) { return false; }
+}
+
+function scheduleAutoSave(delayMs = 150) {
+  if ((state.mode !== 'map' && state.mode !== 'town') || state.over || state.arena?.active || state.skirmish) return false;
+  if (_autoSaveTimer !== null) {
+    _saveMetrics.coalesced++;
+    clearTimeout(_autoSaveTimer);
+  }
+  const gen = _worldSessionGen;
+  _autoSaveTimer = setTimeout(() => {
+    _autoSaveTimer = null;
+    if (gen !== _worldSessionGen) return;
+    saveGame(SAVE_KEY);
+  }, Math.max(16, delayMs));
+  return true;
 }
 function listSaveSlots() {
   return [1, 2, 3].map(slot => {
@@ -2723,6 +2773,7 @@ function loadFromSlot(slot) {
   if (!data || validateSave(data)) { ui.toast(en ? 'Save slot data is invalid or corrupted' : '槽位存档无效或已损坏', 'warn'); return false; }
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) {}
   togglePhotoMode(false, { silent: true });
+  cancelPendingAutoSave();
   clearTimeout(_campaignDecreeTimer);
   _campaignDecreeTimer = null;
   _worldSessionGen++;
@@ -3450,6 +3501,7 @@ function guideStep() {
 }
 
 function startNewGame(opts = null) {
+  cancelPendingAutoSave();
   disposeBattleSafe();
   closeTownScreen({ restoreMode: false, fromCloseModal: true });
   clearTimeout(_campaignDecreeTimer);
@@ -3594,6 +3646,7 @@ function syncWeekEventWorldTint() {
   world?.setWeekEventTint?.(state.weekEvent?.id || 'default');
 }
 function continueGame() {
+  cancelPendingAutoSave();
   disposeBattleSafe();
   closeTownScreen({ restoreMode: false, fromCloseModal: true });
   clearTimeout(_campaignDecreeTimer);
@@ -3730,12 +3783,12 @@ function endTurn() {
             ? `⚠ Border Alert: Enemy commander [${enemyNameLabel(nearFoe.data?.name, 'Shadow Lord')}] approaching!`
             : `⚠ 边防警报：敌将【${nearFoe.data?.name || '暗影领主'}】已逼近我方防线！`, 'warn');
         }
-        saveGame();
+        scheduleAutoSave(120);
         if (!SMOKE && state.day >= 4 && (state.day - 4) % 5 === 0) triggerRandomEvent();
       }
     }).catch(() => { ui.setEnemyTurnBanner(false); });
   } else {
-    saveGame();
+    scheduleAutoSave(120);
     if (!SMOKE && state.day >= 4 && (state.day - 4) % 5 === 0) triggerRandomEvent();
   }
 }
@@ -4324,6 +4377,7 @@ function getEngineHealth() {
     raycastThrottle: { ..._raycastThrottleStats },
     visibilityGuard: { ..._visibilityGuard },
     qualitySwitch: { ..._qualitySwitchMetrics },
+    saveMetrics: { ..._saveMetrics, pendingAutoSave: _autoSaveTimer !== null },
     minimapLastRedrawMs: minimap?.getLastRedrawMs?.() ?? 0,
     minimapListeners: minimap?.activeListenerCount ?? 0,
     battleLoads: getBattleLoadMetrics(),
@@ -4435,6 +4489,10 @@ function openSettings() {
       world.setDayLocked(locked);
       safeWriteStorage('homm_daylock', locked ? '1' : '0');
       syncDayPhasePill();
+      if (state.mode === 'town' && townScene?.active) {
+        townScene.syncState(state, { timeOfDay: getWorldTimeOfDay() });
+        markShadowDirty();
+      }
     },
     onSaveSlot: slot => {
       const en = getLang() === 'en';
@@ -4480,6 +4538,7 @@ function maybeSpawnEnemy() {
 }
 
 function startArenaRun(classId = 'paladin', opts = null) {
+  cancelPendingAutoSave();
   disposeBattleSafe();
   closeTownScreen({ restoreMode: false, fromCloseModal: true });
   clearTimeout(_campaignDecreeTimer);
@@ -4704,6 +4763,7 @@ function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
 }
 
 function startSkirmishBattle(cfg = {}) {
+  cancelPendingAutoSave();
   disposeBattleSafe();
   clearTimeout(_campaignDecreeTimer);
   _campaignDecreeTimer = null;
@@ -7407,7 +7467,7 @@ loop();
 
 // ---------- 调试句柄 ----------
 window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => minimap, getTownScene: () => townScene,
-  getPerfStats, getEngineHealth, getTextureCacheStats, benchmarkScene, togglePerfHud, setPerfHud: (on) => togglePerfHud(!!on), isPerfHudVisible: () => _perfHudVisible,
+  getPerfStats, getEngineHealth, getTextureCacheStats, getWorldTimeOfDay, benchmarkScene, togglePerfHud, setPerfHud: (on) => togglePerfHud(!!on), isPerfHudVisible: () => _perfHudVisible,
   setQuality: setQualityMode, getBattleLoadMetrics, closeTownScreen, switchTownHero, isContextLost: () => _webglContextLost,
   startBattle, startArenaRun, startSkirmishBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
   castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, isPhotoMode: () => photoMode, armyPower,

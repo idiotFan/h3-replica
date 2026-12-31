@@ -9,6 +9,9 @@ function isMinimapColorblind(opts = null) {
   if (opts && typeof opts.cbMode === 'boolean') return opts.cbMode;
   return typeof document !== 'undefined' && !!document.body?.classList?.contains('cb-mode');
 }
+function isMinimapPerfLow() {
+  return typeof document !== 'undefined' && !!document.body?.classList?.contains('perf-low');
+}
 function mapMinimapPingColor(color, cbMode) {
   const c = color || '#fde047';
   if (!cbMode || typeof c !== 'string') return c;
@@ -1827,17 +1830,18 @@ export class Minimap {
       this.t = 1;
     }
     const cbModeLive = isMinimapColorblind();
+    const perfLowLive = isMinimapPerfLow();
     const langLive = getLang();
     const revLive = this.world._worldStateRev || 0;
     const exp = this.world.explored;
     const ty = this.world.type;
     const fogHash = this._computeFogHash(exp, ty);
     const fogChanged = fogHash !== this._fogHash;
-    const hotSwitch = this._dirty || fogChanged || (this._cbModeActive !== cbModeLive) || (this._langActive !== langLive) || (this._lastWorldRev !== revLive);
+    const hotSwitch = this._dirty || fogChanged || (this._cbModeActive !== cbModeLive) || (this._perfLowActive !== perfLowLive) || (this._langActive !== langLive) || (this._lastWorldRev !== revLive);
     this.t += dt;
     const nowWall = performance.now();
 
-    // 脏标记驱动节流（按真实时钟毫秒节流，避免低帧率 dt 钳位导致空闲脉冲停滞）：状态变更最高 ~8Hz（125ms），完全静止空闲 ~2Hz（500ms），热切换 1 帧零延迟！
+    // 脏标记驱动节流（按真实时钟毫秒节流，避免低帧率 dt 钳位导致空闲脉冲停滞）：状态变更最高 ~8Hz（125ms），静止空闲 ~2Hz（500ms）；perf-low 静止态跳过纯闪烁重绘（0Hz 零开销）！
     if (dt > 0 && !hotSwitch) {
       const hChk = this.world.hero;
       const hxChk = hChk ? hChk.x : -999;
@@ -1882,6 +1886,7 @@ export class Minimap {
         !!this._hoverObj ||
         (this._hoverAlpha > 0.01 && this._hoverAlpha < 0.99) ||
         (this._pathInkAlpha > 0.01 && this._pathInkAlpha < 0.99);
+      if (perfLowLive && !stateDirty && this._drawCount > 0) return;
       const minIntervalMs = stateDirty ? 125 : 500;
       const wallElapsed = this._lastDrawMs > 0 ? (nowWall - this._lastDrawMs) : 9999;
       if (wallElapsed < minIntervalMs && this.t < (minIntervalMs * 0.001)) return;
@@ -1936,6 +1941,7 @@ export class Minimap {
     this._syncFogPathCache(exp, ty, s, fogHash);
     const fpLive = getMinimapFactionPalette(cbModeLive);
     this._cbModeActive = cbModeLive;
+    this._perfLowActive = perfLowLive;
     this._compactCbModeSynced = true;
 
     // 静态合成层缓存（地形 + 城堡领土晕 + 战争迷雾 + 贴岸等深线 + 静态敌警圈 + 静态地标/矿场/城堡）：单次 drawImage 极速拷贝！
@@ -1951,10 +1957,10 @@ export class Minimap {
     const radarWave2 = ((now + 900) % 1800) / 1800;
     c.drawImage(this.staticBaseCache, 0, 0, SIZE, SIZE);
 
-    // 动态层 1：仅绘制缓存锚点（敌堡/黑龙/圣杯/未参悟方尖碑）的轻柔脉动信标 + 当前可见敌方领主
+    // 动态层 1：仅绘制缓存锚点（敌堡/黑龙/圣杯/未参悟方尖碑）的轻柔脉动信标（perf-low 极速模式跳过纯装饰扩散波纹）
     const vis = this.world.visible;
     const anchors = this._dynamicPulseAnchors;
-    if (anchors && anchors.length) {
+    if (!perfLowLive && anchors && anchors.length) {
       c.save();
       for (let ai = 0; ai < anchors.length; ai++) {
         const a = anchors[ai];
