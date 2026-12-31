@@ -1,9 +1,9 @@
-// ================= 商业级全屏交互式 3D 主城全景引擎（TownScene3D） =================
+// ================= 商业级全屏交互式 3D 主城全景引擎（TownScene3D · Wave 2 AAA 精雕版） =================
 // 英雄无敌 3D 典藏级全屏交互式王城 / 魔城山谷主城：
-// - 阶梯石灰岩王城（Royal）与火山黑曜魔城（Dread）双主题全景地形、三孔石拱高架桥、悬崖飞瀑与流动河谷
-// - 完整支持 9 大星界周天象与昼/暮/夜动态天空穹顶、圣光柱、星穹、流云、翱翔狮鹫、迎风战旗
-// - 8 大建筑地基/多阶段演进 3D 建筑群（涵盖全部 12 项主城设施）+ 实时 3D 拔地而起建造动效与粒子爆发
-// - 商业级合批性能预算（< 80 Meshes / < 25 阴影投射器 / < 120K Tris / 零帧分配 / GPU +0/+0 零泄漏）
+// - 多层锯齿阿尔卑斯雪峰山脉 / 火山黑曜裂谷山群 + 谷底薄雾 + 阶梯石灰岩卫城 + 12 级白玉阶梯 + 三孔高架石桥 + 悬崖飞瀑与水车栈桥
+// - 雕塑垂枝雪松林 + 金翠河谷橡树林 + 垂壁常春藤 + 林地蕨丛/灌木 + 溪岸苔岩 + 庭院石墩与铁艺提灯
+// - 哥特尖拱彩窗 + 玫瑰窗棂 + 飞檐曲面尖塔 + 雕花山墙封檐板 + 迎风燕尾旗 + 旋转鎏金风向标 + 实时 3D 拔地而起建造动效
+// - 商业级合批性能预算（< 90 Meshes / < 25 阴影投射器 / < 140K Tris / 零帧分配 / GPU +0/+0 零泄漏）
 import * as THREE from 'three';
 import { bakeStaticGroup, getSharedMaterial } from './perf_utils.js';
 import { disposeObject3D, clamp } from './utils.js';
@@ -37,21 +37,28 @@ import {
   sculptedSwallowtailBannerGeo,
   sculptedCragBaseGeo,
   sculptedOculusWindowGeo,
+  sculptedBargeboardGeo,
+  sculptedKeystoneReliefGeo,
+  sculptedMooringBollardGeo,
+  sculptedWeathervaneArrowGeo,
+  sculptedFirewoodStackGeo,
+  sculptedIvyVineGeo,
+  sculptedArchFernGeo,
+  sculptedShrubClusterGeo,
 } from './landmarks3d.js';
 
-// ---------- Step-0 锁定交互建筑地基映射表 ----------
+// ---------- 交互建筑地基映射表（同步 town-ui Wave 2 专属魔法塔页签 'mage'） ----------
 export const TOWN_BUILDING_PLOT_MAP = {
   citadel:      { tab: 'build',   labelZh: '王国主城 / 市政厅', labelEn: 'Royal Citadel & Hall' },
   barracks:     { tab: 'recruit', labelZh: '皇家兵营',          labelEn: 'Royal Barracks' },
   tavern:       { tab: 'tavern',  labelZh: '英雄酒馆',          labelEn: 'Hero Tavern' },
-  mage_guild_2: { tab: 'build',   labelZh: '魔法高塔',          labelEn: 'Mage Guild' },
+  mage_guild_2: { tab: 'mage',    labelZh: '魔法高塔',          labelEn: 'Mage Guild' },
   marketplace:  { tab: 'market',  labelZh: '王国商行',          labelEn: 'Marketplace' },
   blacksmith:   { tab: 'market',  labelZh: '皇家铁匠铺',        labelEn: 'Blacksmith' },
   stables_town: { tab: 'build',   labelZh: '皇家马厩',          labelEn: 'Royal Stables' },
   grail_shrine: { tab: 'recruit', labelZh: '圣杯神殿',          labelEn: 'Grail Sanctuary' },
 };
 
-// 将 12 项设施 ID 归并映射到 8 大可视化建筑地基
 const PLOT_ALIAS_MAP = {
   citadel: 'citadel',
   castle_keep: 'citadel',
@@ -72,11 +79,11 @@ const PLOT_ALIAS_MAP = {
   grail: 'grail_shrine',
 };
 
-// 8 大精选错落山谷建筑坐标（互不遮挡、高差层次分明、8/8 屏幕轮廓完全独立无拾取遮挡！）
+// 8 大精选错落山谷建筑坐标（8/8 屏幕轮廓完全独立、零遮挡、层次分明）
 const PLOT_LAYOUT = {
-  citadel:      { x:   0.0, y: 3.80, z: -5.0, rotY:  0.00, hitR: 4.5, hitH: 8.8, anchorY: 7.5, ringR: 4.8 },
-  grail_shrine: { x: -10.2, y: 5.20, z: -7.2, rotY:  0.40, hitR: 2.8, hitH: 7.2, anchorY: 6.0, ringR: 2.9 },
-  mage_guild_2: { x:  10.8, y: 4.20, z: -6.6, rotY: -0.44, hitR: 2.8, hitH: 8.2, anchorY: 6.9, ringR: 2.9 },
+  citadel:      { x:   0.0, y: 3.80, z: -5.0, rotY:  0.00, hitR: 4.5, hitH: 8.8, anchorY: 7.6, ringR: 4.9 },
+  grail_shrine: { x: -10.2, y: 5.20, z: -7.2, rotY:  0.40, hitR: 2.8, hitH: 7.2, anchorY: 6.1, ringR: 2.9 },
+  mage_guild_2: { x:  10.8, y: 4.20, z: -6.6, rotY: -0.44, hitR: 2.8, hitH: 8.2, anchorY: 7.0, ringR: 2.9 },
   barracks:     { x: -10.2, y: 2.00, z: -1.1, rotY:  0.38, hitR: 2.8, hitH: 4.4, anchorY: 4.3, ringR: 2.9 },
   blacksmith:   { x:  11.6, y: 1.90, z: -0.7, rotY: -0.42, hitR: 2.6, hitH: 4.2, anchorY: 3.8, ringR: 2.7 },
   stables_town: { x: -14.8, y: 0.45, z:  3.4, rotY:  0.54, hitR: 2.6, hitH: 3.5, anchorY: 3.1, ringR: 2.6 },
@@ -84,121 +91,133 @@ const PLOT_LAYOUT = {
   marketplace:  { x:   7.6, y: 0.28, z:  4.8, rotY: -0.32, hitR: 2.5, hitH: 3.5, anchorY: 3.4, ringR: 2.7 },
 };
 
-// 6 大经典镜头预设（宏伟低仰视角：上方敞开 38% 绚丽天穹与远景雪峰，下方收拢河谷石拱桥！）
 const CAMERA_PRESETS = {
-  overview: { pos: [ 1.6,  9.8, 31.6], target: [ 0.0, 5.1, -3.6] },
-  citadel:  { pos: [ 0.8,  9.6, 10.6], target: [ 0.0, 6.4, -5.0] },
+  overview: { pos: [ 1.4,  9.6, 31.8], target: [ 0.0, 5.2, -3.6] },
+  citadel:  { pos: [ 0.8,  9.5, 10.5], target: [ 0.0, 6.5, -5.0] },
   barracks: { pos: [-13.2, 6.6, 12.2], target: [-10.0, 3.0, -0.4] },
   arcane:   { pos: [14.8, 10.0,  7.8], target: [10.4, 6.2, -6.0] },
   market:   { pos: [14.4,  6.4, 15.8], target: [ 9.2, 2.2,  1.8] },
-  orbit:    { pos: [ 0.0, 10.4, 30.8], target: [ 0.0, 4.9, -3.0] },
+  orbit:    { pos: [ 0.0, 10.2, 30.8], target: [ 0.0, 5.0, -3.0] },
 };
 
 // 9 大星界周天象 + 昼/暮/夜 + 魔城天空光照配色
 const SKY_PALETTES = {
   default: {
-    top: 0x1e60c4, hor: 0xc2e2fa, sun: 0xfff4d4, fog: 0xa2cce8,
-    sunDir: [0.56, 0.56, 0.44], sunInt: 2.40, sunCol: 0xfff2d2,
-    hemiSky: 0xa4d6ff, hemiGnd: 0x56724a, hemiInt: 0.96,
-    fillCol: 0xffe4b8, fillInt: 0.52,
-    sunGlow: 0.62, beamOp: 0.22, starOp: 0.0, winEmissive: 0.78,
-    cloudCol: 0xfffdf8, waterShallow: 0x4ae0db, waterDeep: 0x1a6ea8,
+    top: 0x1d5ec2, hor: 0xc5e4fb, sun: 0xfff5d8, fog: 0xa6d0ec,
+    sunDir: [0.56, 0.56, 0.44], sunInt: 2.42, sunCol: 0xfff3d4,
+    hemiSky: 0xa6d8ff, hemiGnd: 0x547248, hemiInt: 0.98,
+    fillCol: 0xffe4b8, fillInt: 0.54,
+    sunGlow: 0.64, beamOp: 0.22, starOp: 0.0, winEmissive: 0.82,
+    cloudCol: 0xfffdf8, mistCol: 0xdaf0ff, mistOp: 0.34,
+    waterShallow: 0x4ae0db, waterDeep: 0x1a6ea8,
   },
   archangel: {
-    top: 0x1a4ea8, hor: 0xffeab8, sun: 0xfffbe0, fog: 0xe0cda2,
-    sunDir: [0.34, 0.66, 0.48], sunInt: 2.65, sunCol: 0xfff8dc,
-    hemiSky: 0xb8e0ff, hemiGnd: 0x70764c, hemiInt: 1.06,
-    fillCol: 0xffe8a6, fillInt: 0.62,
-    sunGlow: 0.82, beamOp: 0.36, starOp: 0.42, winEmissive: 0.90,
-    cloudCol: 0xfff8e6, waterShallow: 0x5ae2ea, waterDeep: 0x1f76b8,
+    top: 0x1a4da8, hor: 0xffecc0, sun: 0xfffce4, fog: 0xe2cfa8,
+    sunDir: [0.34, 0.64, 0.48], sunInt: 2.65, sunCol: 0xfff8de,
+    hemiSky: 0xbce2ff, hemiGnd: 0x70764c, hemiInt: 1.06,
+    fillCol: 0xffe8a6, fillInt: 0.64,
+    sunGlow: 0.84, beamOp: 0.36, starOp: 0.42, winEmissive: 0.92,
+    cloudCol: 0xfff9ea, mistCol: 0xfff0cc, mistOp: 0.38,
+    waterShallow: 0x5ae2ea, waterDeep: 0x1f76b8,
   },
   harvest: {
-    top: 0x263a72, hor: 0xf6c67c, sun: 0xffdf80, fog: 0xdcb67e,
-    sunDir: [0.68, 0.44, 0.42], sunInt: 2.45, sunCol: 0xffde98,
-    hemiSky: 0xc6cce8, hemiGnd: 0x70623f, hemiInt: 0.96,
+    top: 0x263a72, hor: 0xf6c880, sun: 0xffe084, fog: 0xdeb984,
+    sunDir: [0.68, 0.44, 0.42], sunInt: 2.45, sunCol: 0xffdf9a,
+    hemiSky: 0xc8cee8, hemiGnd: 0x70623f, hemiInt: 0.96,
     fillCol: 0xffca7a, fillInt: 0.58,
-    sunGlow: 0.72, beamOp: 0.28, starOp: 0.26, winEmissive: 0.98,
-    cloudCol: 0xfff0d4, waterShallow: 0x58c2c8, waterDeep: 0x266588,
+    sunGlow: 0.72, beamOp: 0.28, starOp: 0.26, winEmissive: 1.02,
+    cloudCol: 0xfff1d8, mistCol: 0xffe4b8, mistOp: 0.36,
+    waterShallow: 0x58c2c8, waterDeep: 0x266588,
   },
   fortune: {
     top: 0x142662, hor: 0xeab970, sun: 0xffe890, fog: 0x8694bc,
     sunDir: [0.54, 0.50, 0.46], sunInt: 2.20, sunCol: 0xffe7a8,
     hemiSky: 0x92acee, hemiGnd: 0x4f5e4c, hemiInt: 0.88,
     fillCol: 0xfcd378, fillInt: 0.56,
-    sunGlow: 0.66, beamOp: 0.25, starOp: 0.82, winEmissive: 1.18,
-    cloudCol: 0xfcead0, waterShallow: 0x48b4dc, waterDeep: 0x1c548c,
+    sunGlow: 0.66, beamOp: 0.25, starOp: 0.82, winEmissive: 1.24,
+    cloudCol: 0xfcead0, mistCol: 0xc6cde8, mistOp: 0.30,
+    waterShallow: 0x48b4dc, waterDeep: 0x1c548c,
   },
   arcane: {
-    top: 0x180e46, hor: 0xb678d8, sun: 0xecd2ff, fog: 0x62488e,
-    sunDir: [-0.42, 0.58, 0.48], sunInt: 1.95, sunCol: 0xe6d0ff,
-    hemiSky: 0xb08cf0, hemiGnd: 0x423264, hemiInt: 0.92,
-    fillCol: 0xc084fc, fillInt: 0.68,
-    sunGlow: 0.62, beamOp: 0.24, starOp: 0.95, winEmissive: 1.65,
-    cloudCol: 0xe8d8fc, waterShallow: 0x6c90e8, waterDeep: 0x2b388a,
+    top: 0x170d44, hor: 0xb676d8, sun: 0xecd2ff, fog: 0x62488e,
+    sunDir: [-0.42, 0.56, 0.48], sunInt: 1.98, sunCol: 0xe6d0ff,
+    hemiSky: 0xb28ef2, hemiGnd: 0x443466, hemiInt: 0.94,
+    fillCol: 0xc084fc, fillInt: 0.70,
+    sunGlow: 0.64, beamOp: 0.24, starOp: 0.95, winEmissive: 1.85,
+    cloudCol: 0xe8d8fc, mistCol: 0xa682dc, mistOp: 0.34,
+    waterShallow: 0x6c90e8, waterDeep: 0x2b388a,
   },
   griffin: {
     top: 0x1552a4, hor: 0xd4eafc, sun: 0xfff5d4, fog: 0xa4d0ee,
     sunDir: [0.56, 0.62, 0.42], sunInt: 2.48, sunCol: 0xfff5d8,
     hemiSky: 0xa8daff, hemiGnd: 0x547448, hemiInt: 1.00,
     fillCol: 0xffe9c2, fillInt: 0.52,
-    sunGlow: 0.60, beamOp: 0.22, starOp: 0.10, winEmissive: 0.72,
-    cloudCol: 0xffffff, waterShallow: 0x4ae0e8, waterDeep: 0x1a68a8,
+    sunGlow: 0.60, beamOp: 0.22, starOp: 0.10, winEmissive: 0.74,
+    cloudCol: 0xffffff, mistCol: 0xd8f0ff, mistOp: 0.32,
+    waterShallow: 0x4ae0e8, waterDeep: 0x1a68a8,
   },
   valor: {
     top: 0x361b40, hor: 0xee945a, sun: 0xffc66e, fog: 0xa66660,
     sunDir: [0.74, 0.34, 0.40], sunInt: 2.35, sunCol: 0xffbe7a,
     hemiSky: 0xdc9c9e, hemiGnd: 0x60403c, hemiInt: 0.90,
     fillCol: 0xff8f52, fillInt: 0.64,
-    sunGlow: 0.76, beamOp: 0.26, starOp: 0.40, winEmissive: 1.32,
-    cloudCol: 0xffd8bc, waterShallow: 0x7098b8, waterDeep: 0x324672,
+    sunGlow: 0.76, beamOp: 0.26, starOp: 0.40, winEmissive: 1.42,
+    cloudCol: 0xffd8bc, mistCol: 0xf4b28a, mistOp: 0.34,
+    waterShallow: 0x7098b8, waterDeep: 0x324672,
   },
   conscript: {
     top: 0x1a4082, hor: 0xeac486, sun: 0xffeb9e, fog: 0x9eb6d2,
     sunDir: [0.60, 0.54, 0.44], sunInt: 2.38, sunCol: 0xffedc0,
     hemiSky: 0xa2c6f0, hemiGnd: 0x56684c, hemiInt: 0.94,
     fillCol: 0xffd996, fillInt: 0.54,
-    sunGlow: 0.62, beamOp: 0.22, starOp: 0.20, winEmissive: 0.86,
-    cloudCol: 0xfef3dc, waterShallow: 0x4cc2dc, waterDeep: 0x1d5f96,
+    sunGlow: 0.62, beamOp: 0.22, starOp: 0.20, winEmissive: 0.88,
+    cloudCol: 0xfef3dc, mistCol: 0xe6dac4, mistOp: 0.32,
+    waterShallow: 0x4cc2dc, waterDeep: 0x1d5f96,
   },
   march: {
     top: 0x164d6e, hor: 0xcce8ea, sun: 0xfff5cc, fog: 0x94c4cc,
     sunDir: [0.54, 0.60, 0.46], sunInt: 2.40, sunCol: 0xfff5d4,
     hemiSky: 0xa2e0ea, hemiGnd: 0x4e7258, hemiInt: 0.96,
     fillCol: 0xffe8ba, fillInt: 0.50,
-    sunGlow: 0.58, beamOp: 0.22, starOp: 0.12, winEmissive: 0.76,
-    cloudCol: 0xfcfcf4, waterShallow: 0x46ded8, waterDeep: 0x1c708a,
+    sunGlow: 0.58, beamOp: 0.22, starOp: 0.12, winEmissive: 0.78,
+    cloudCol: 0xfcfcf4, mistCol: 0xd4f0f0, mistOp: 0.32,
+    waterShallow: 0x46ded8, waterDeep: 0x1c708a,
   },
   alchemy: {
     top: 0x11404c, hor: 0xdcce88, sun: 0xd8fae0, fog: 0x74a89e,
     sunDir: [0.46, 0.58, 0.48], sunInt: 2.20, sunCol: 0xe8f9d2,
     hemiSky: 0x8ee4ce, hemiGnd: 0x446452, hemiInt: 0.92,
     fillCol: 0x6ee7b7, fillInt: 0.56,
-    sunGlow: 0.62, beamOp: 0.26, starOp: 0.70, winEmissive: 1.18,
-    cloudCol: 0xe0f8ea, waterShallow: 0x42dec2, waterDeep: 0x186c72,
+    sunGlow: 0.62, beamOp: 0.26, starOp: 0.70, winEmissive: 1.24,
+    cloudCol: 0xe0f8ea, mistCol: 0xb0e8d4, mistOp: 0.34,
+    waterShallow: 0x42dec2, waterDeep: 0x186c72,
   },
   dusk: {
-    top: 0x241d4e, hor: 0xf09662, sun: 0xffc070, fog: 0x9c686e,
-    sunDir: [0.76, 0.28, 0.36], sunInt: 2.20, sunCol: 0xffb36c,
-    hemiSky: 0xc894ac, hemiGnd: 0x503c46, hemiInt: 0.88,
-    fillCol: 0xff9454, fillInt: 0.62,
-    sunGlow: 0.78, beamOp: 0.27, starOp: 0.64, winEmissive: 1.56,
-    cloudCol: 0xffcfb0, waterShallow: 0x6c8eb4, waterDeep: 0x2c406c,
+    top: 0x221b4c, hor: 0xf29660, sun: 0xffc272, fog: 0x9c6870,
+    sunDir: [0.76, 0.28, 0.36], sunInt: 2.22, sunCol: 0xffb66e,
+    hemiSky: 0xc894ac, hemiGnd: 0x523c48, hemiInt: 0.90,
+    fillCol: 0xff9454, fillInt: 0.64,
+    sunGlow: 0.80, beamOp: 0.28, starOp: 0.64, winEmissive: 1.75,
+    cloudCol: 0xffcfb0, mistCol: 0xf4a882, mistOp: 0.36,
+    waterShallow: 0x6c8eb4, waterDeep: 0x2c406c,
   },
   night: {
     top: 0x081232, hor: 0x2c5292, sun: 0xc8e8ff, fog: 0x1e3868,
-    sunDir: [-0.46, 0.60, 0.46], sunInt: 1.52, sunCol: 0xc4e0ff,
-    hemiSky: 0x6488cc, hemiGnd: 0x24344c, hemiInt: 0.82,
-    fillCol: 0x82baff, fillInt: 0.52,
-    sunGlow: 0.34, beamOp: 0.10, starOp: 0.98, winEmissive: 1.95,
-    cloudCol: 0x86a6d0, waterShallow: 0x3278b0, waterDeep: 0x123262,
+    sunDir: [-0.46, 0.60, 0.46], sunInt: 1.54, sunCol: 0xc4e0ff,
+    hemiSky: 0x6488cc, hemiGnd: 0x24344c, hemiInt: 0.84,
+    fillCol: 0x82baff, fillInt: 0.54,
+    sunGlow: 0.34, beamOp: 0.10, starOp: 0.98, winEmissive: 2.15,
+    cloudCol: 0x86a6d0, mistCol: 0x446aa8, mistOp: 0.28,
+    waterShallow: 0x3278b0, waterDeep: 0x123262,
   },
   dread: {
-    top: 0x260d1e, hor: 0xc94a24, sun: 0xffaa48, fog: 0x5c2422,
-    sunDir: [0.56, 0.42, 0.46], sunInt: 2.48, sunCol: 0xffb88c,
-    hemiSky: 0xc87478, hemiGnd: 0xa83814, hemiInt: 1.25,
-    fillCol: 0xff7b3c, fillInt: 1.25,
-    sunGlow: 0.78, beamOp: 0.20, starOp: 0.55, winEmissive: 2.10,
-    cloudCol: 0x8a4842, waterShallow: 0xff621e, waterDeep: 0x8c1808,
+    top: 0x240c1d, hor: 0xc84c26, sun: 0xffac4c, fog: 0x5a2322,
+    sunDir: [0.56, 0.40, 0.46], sunInt: 2.52, sunCol: 0xffbc90,
+    hemiSky: 0xcc767a, hemiGnd: 0xb03c16, hemiInt: 1.28,
+    fillCol: 0xff7e3e, fillInt: 1.28,
+    sunGlow: 0.80, beamOp: 0.20, starOp: 0.55, winEmissive: 2.20,
+    cloudCol: 0x904b44, mistCol: 0xdf5826, mistOp: 0.36,
+    waterShallow: 0xff621e, waterDeep: 0x8c1808,
   },
 };
 
@@ -223,7 +242,7 @@ function seededRnd(seed) {
   };
 }
 
-// 统一按材质分配 castShadow（确保同一材质在 bakeStaticGroup 中永不分裂成 2 个桶，严控 Mesh 与 Shadow 预算！）
+// 统一按材质分配 castShadow（确保同一材质永不分裂成 2 个桶，严控 Mesh 与 Shadow 预算！）
 function applyUniformShadows(group, shadowMatSet) {
   group.traverse((o) => {
     if (!o.isMesh) return;
@@ -232,24 +251,146 @@ function applyUniformShadows(group, shadowMatSet) {
   });
 }
 
-// 平滑地形高度场：严格对齐 8 大建筑台地、中央王道阶梯与前景河谷，并敞开远景山口迎接天穹！
+// ---------- 微凹飞檐中世纪童话尖塔顶（LatheGeometry 替换生硬圆锥！） ----------
+function flaredSpireRoofGeo(r = 1.0, h = 2.0, seg = 10) {
+  const key = `town_flared_spire_${r.toFixed(2)}_${h.toFixed(2)}_${seg}`;
+  return sharedGeo(key, () => {
+    const pts = [
+      new THREE.Vector2(r * 1.08, 0.0),
+      new THREE.Vector2(r * 0.94, h * 0.07),
+      new THREE.Vector2(r * 0.72, h * 0.22),
+      new THREE.Vector2(r * 0.50, h * 0.44),
+      new THREE.Vector2(r * 0.30, h * 0.68),
+      new THREE.Vector2(r * 0.13, h * 0.88),
+      new THREE.Vector2(0.025,    h * 0.98),
+      new THREE.Vector2(0.0,      h),
+    ];
+    const g = new THREE.LatheGeometry(pts, seg);
+    g.computeVertexNormals();
+    return g;
+  });
+}
+
+// ---------- 雕塑垂枝雪松树冠（5 层星形下垂针叶枝层 + 饱满顶梢，彻底告别单调圆锥松！） ----------
+function buildSculptedPineCanopyGeo() {
+  return sharedGeo('town_sculpted_pine_canopy_w2', () => {
+    const pos = [];
+    const uvs = [];
+    const tiers = [
+      { y0: 0.78, y1: 1.56, rOut: 0.88, rIn: 0.56, droop: 0.14, lobes: 7, phase: 0.0 },
+      { y0: 1.24, y1: 2.02, rOut: 0.76, rIn: 0.48, droop: 0.12, lobes: 7, phase: 0.45 },
+      { y0: 1.72, y1: 2.46, rOut: 0.62, rIn: 0.38, droop: 0.09, lobes: 6, phase: 0.92 },
+      { y0: 2.18, y1: 2.86, rOut: 0.45, rIn: 0.28, droop: 0.06, lobes: 6, phase: 1.40 },
+      { y0: 2.60, y1: 3.32, rOut: 0.27, rIn: 0.18, droop: 0.03, lobes: 5, phase: 0.20 },
+    ];
+    const pushTri = (a, b, c, ua, ub, uc) => {
+      pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+      uvs.push(ua[0], ua[1], ub[0], ub[1], uc[0], uc[1]);
+    };
+    for (const tr of tiers) {
+      const segs = tr.lobes * 2;
+      const apex = [0, tr.y1, 0];
+      const botC = [0, tr.y0 + 0.08, 0];
+      const ring = [];
+      for (let i = 0; i < segs; i++) {
+        const a = (i / segs) * Math.PI * 2 + tr.phase;
+        const isTip = (i % 2 === 0);
+        const rad = isTip ? tr.rOut : tr.rIn;
+        const yy = tr.y0 - (isTip ? tr.droop : 0.0);
+        ring.push([Math.cos(a) * rad, yy, Math.sin(a) * rad, i / segs]);
+      }
+      for (let i = 0; i < segs; i++) {
+        const ni = (i + 1) % segs;
+        // 外法线朝外朝上（CCW）
+        pushTri(apex, ring[ni], ring[i], [0.5, 1.0], [ring[ni][3], 0.0], [ring[i][3], 0.0]);
+        // 底部闭合暗面
+        pushTri(botC, ring[i], ring[ni], [0.5, 0.5], [ring[i][3], 0.0], [ring[ni][3], 0.0]);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    g.computeVertexNormals();
+    return g;
+  });
+}
+
+// ---------- 雕塑河谷阔叶橡树冠（7 瓣错落有机叶冠团，与雪松错落辉映！） ----------
+function buildSculptedOakCanopyGeo() {
+  return sharedGeo('town_sculpted_oak_canopy_w2', () => {
+    const tmp = new THREE.Group();
+    const dummyM = new THREE.MeshBasicMaterial();
+    const lobes = [
+      [ 0.00, 2.35,  0.00, 0.92, 0.72, 0.90],
+      [-0.62, 1.98,  0.24, 0.68, 0.56, 0.66],
+      [ 0.64, 2.02, -0.18, 0.70, 0.58, 0.66],
+      [ 0.14, 1.96,  0.58, 0.64, 0.52, 0.62],
+      [-0.22, 2.08, -0.56, 0.66, 0.54, 0.64],
+      [ 0.28, 2.72,  0.14, 0.58, 0.48, 0.56],
+      [-0.34, 2.58, -0.22, 0.54, 0.44, 0.52],
+    ];
+    for (let i = 0; i < lobes.length; i++) {
+      const [x, y, z, sx, sy, sz] = lobes[i];
+      const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1.0, 1), dummyM);
+      m.position.set(x, y, z);
+      m.scale.set(sx, sy, sz);
+      m.rotation.set(i * 0.4, i * 0.9, i * 0.2);
+      tmp.add(m);
+    }
+    bakeStaticGroup(tmp, { keepShadows: false, minMeshesToBake: 2 });
+    const g = tmp.children[0].geometry;
+    dummyM.dispose();
+    return g;
+  });
+}
+
+// ---------- 盘根错节树干（底根外扩 + 微微弯曲） ----------
+function buildGnarledTrunkGeo(key, rTop, rBot, h, fork = false) {
+  return sharedGeo(key, () => {
+    const tmp = new THREE.Group();
+    const dummyM = new THREE.MeshBasicMaterial();
+    const main = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, 7, 3), dummyM);
+    const p = main.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i) + h * 0.5;
+      const t = clamp(y / h, 0, 1);
+      const flare = t < 0.24 ? (1 + Math.pow(1 - t / 0.24, 2) * 0.55) : 1.0;
+      const bend = Math.sin(t * Math.PI) * 0.08;
+      p.setXYZ(i, p.getX(i) * flare + bend, y, p.getZ(i) * flare);
+    }
+    main.geometry.computeVertexNormals();
+    tmp.add(main);
+    if (fork) {
+      const b1 = new THREE.Mesh(new THREE.CylinderGeometry(rTop * 0.48, rTop * 0.85, h * 0.55, 5), dummyM);
+      b1.position.set(0.24, h * 0.86, 0.08);
+      b1.rotation.z = -0.52;
+      const b2 = new THREE.Mesh(new THREE.CylinderGeometry(rTop * 0.44, rTop * 0.80, h * 0.50, 5), dummyM);
+      b2.position.set(-0.22, h * 0.84, -0.10);
+      b2.rotation.z = 0.48;
+      tmp.add(b1, b2);
+    }
+    bakeStaticGroup(tmp, { keepShadows: false, minMeshesToBake: 1 });
+    const g = tmp.children[0].geometry;
+    dummyM.dispose();
+    return g;
+  });
+}
+
+// 平滑地形高度场：严格对齐 8 大建筑台地、中央大阶梯与前景河谷
 function townTerrainHeight(x, z) {
   const riverZ = 7.6 + Math.sin(x * 0.16) * 1.1;
   const dRiver = Math.abs(z - riverZ);
   let h = 0.28;
 
-  // 缓坡抬升至卫城后缘，再平稳向远山山口过渡（绝不遮挡蓝天！）
   if (z < -4.0 && z > -16.0) {
-    h += clamp((-4.0 - z) * 0.22, 0, 2.6);
+    h += clamp((-4.0 - z) * 0.22, 0, 2.5);
   } else if (z <= -16.0) {
-    h += 2.6 - clamp((-16.0 - z) * 0.08, 0, 1.4);
+    h += 2.5 - clamp((-16.0 - z) * 0.08, 0, 1.4);
   }
 
-  // 两侧峡谷山坡围合（外扩至 |x| > 16.5，保证马厩与铁匠铺 100% 舒展！）
   const edgeX = Math.max(0, Math.abs(x) - 16.5);
-  h += Math.min(8.5, edgeX * edgeX * 0.042);
+  h += Math.min(8.2, edgeX * edgeX * 0.040);
 
-  // 有机草坡微起伏
   h += Math.sin(x * 0.19 + 0.5) * Math.cos(z * 0.21) * 0.26
      + Math.sin(x * 0.41 - z * 0.33) * 0.12;
 
@@ -262,7 +403,6 @@ function townTerrainHeight(x, z) {
     }
   };
 
-  // 中央广场与各台地平整托座
   flatten(  0.0,  2.8, 3.4, 6.6, 0.24);
   flatten( -7.4,  4.8, 2.5, 4.8, 0.24);
   flatten(  7.6,  4.8, 2.6, 5.0, 0.24);
@@ -273,7 +413,6 @@ function townTerrainHeight(x, z) {
   flatten( 10.8, -6.6, 2.7, 5.8, 4.12);
   flatten(-10.2, -7.2, 2.8, 6.0, 5.12);
 
-  // 中央大阶梯下方平滑坡道（确保宏伟白玉阶梯完整挺立于山坡之上，零埋没！）
   if (Math.abs(x) < 3.4 && z > -1.4 && z < 3.0) {
     const st = clamp((2.6 - z) / 3.4, 0, 1);
     const rampH = 0.18 + st * 2.95;
@@ -281,13 +420,11 @@ function townTerrainHeight(x, z) {
     h = h * (1 - xw) + Math.min(h, rampH) * xw;
   }
 
-  // 前景蜿蜒河谷深切
   if (dRiver < 4.2) {
     const t = clamp(dRiver / 4.2, 0, 1);
     const carve = 1 - t * t * (3 - 2 * t);
     h = h * (1 - carve) + (-3.15) * carve;
   }
-  // 南岸收低，完整显露三孔石拱高架桥！
   if (z > 10.4) {
     const southT = clamp((z - 10.4) / 5.5, 0, 1);
     h = h * (1 - southT * 0.78) + (-0.95 + Math.sin(x * 0.24) * 0.32) * (southT * 0.78);
@@ -298,20 +435,21 @@ function townTerrainHeight(x, z) {
 // ---------- 主题共享 PBR 材质调色盘 ----------
 function getTownMaterials(theme = 'royal') {
   const isDread = theme === 'dread';
-  const p = isDread ? 'town_dread2_' : 'town_royal2_';
+  const p = isDread ? 'town_dread_w2_' : 'town_royal_w2_';
   const stoneTex = getStoneTexture(isDread ? '#6d6272' : '#dfd6c5', isDread ? '#332938' : '#8f8574');
   const stoneBump = getStoneBumpTexture();
-  const roofTex = getRoofTexture(isDread ? '#98242e' : '#2a62b8');
+  const roofTex = getRoofTexture(isDread ? '#9c2630' : '#2a64bc');
   const roofBump = getRoofBumpTexture();
-  const accentRoofTex = getRoofTexture(isDread ? '#6e3440' : '#b24b30');
+  const accentRoofTex = getRoofTexture(isDread ? '#703440' : '#b44c30');
   const woodTex = getWoodTexture();
   const cliffPair = makeEnvCliffTextures(isDread ? 'basalt' : 'granite');
   const ashlarPair = makeEnvAshlarTextures(isDread ? 'obsidian' : 'castle');
   const cobbleTex = makeSiegeCobbleTexture(4);
   const detailTex = makeDetailTexture(18);
   const fabricPair = makeEnvFabricTextures('banner');
-  const foliagePair = makeEnvFoliageTextures(isDread ? 'autumn' : 'pine');
-  const barkPair = makeEnvBarkTextures(isDread ? 'charred' : 'pine');
+  const pinePair = makeEnvFoliageTextures(isDread ? 'autumn' : 'pine');
+  const oakPair = makeEnvFoliageTextures(isDread ? 'autumn' : 'broadleaf');
+  const barkPair = makeEnvBarkTextures(isDread ? 'charred' : 'oak');
 
   return {
     stone: getSharedMaterial(p + 'stone', () => new THREE.MeshStandardMaterial({
@@ -331,10 +469,10 @@ function getTownMaterials(theme = 'royal') {
       metalness: isDread ? 0.24 : 0.06,
     })),
     cliff: getSharedMaterial(p + 'cliff', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0x76646e : 0xb8bec2,
+      color: isDread ? 0x76646e : 0xb4babf,
       map: cliffPair.map,
       bumpMap: cliffPair.bumpMap,
-      bumpScale: 0.075,
+      bumpScale: 0.08,
       roughness: 0.88,
       metalness: isDread ? 0.14 : 0.03,
     })),
@@ -345,6 +483,14 @@ function getTownMaterials(theme = 'royal') {
       roughness: 0.90,
       metalness: 0.02,
     })),
+    massif: getSharedMaterial(p + 'massif', () => new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      bumpMap: cliffPair.bumpMap,
+      bumpScale: 0.06,
+      roughness: 0.92,
+      metalness: 0.03,
+    })),
     cobble: getSharedMaterial(p + 'cobble', () => new THREE.MeshStandardMaterial({
       color: isDread ? 0x84727c : 0xe6decb,
       map: cobbleTex,
@@ -354,7 +500,7 @@ function getTownMaterials(theme = 'royal') {
       metalness: 0.04,
     })),
     roofPrimary: getSharedMaterial(p + 'roofPrimary', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0xd23842 : 0x4684e2,
+      color: isDread ? 0xd43844 : 0x4482e0,
       map: roofTex,
       bumpMap: roofBump,
       bumpScale: 0.05,
@@ -362,7 +508,7 @@ function getTownMaterials(theme = 'royal') {
       metalness: isDread ? 0.26 : 0.16,
     })),
     roofAccent: getSharedMaterial(p + 'roofAccent', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0x8e424e : 0xd0623e,
+      color: isDread ? 0x90424e : 0xd2643e,
       map: accentRoofTex,
       bumpMap: roofBump,
       bumpScale: 0.045,
@@ -370,7 +516,7 @@ function getTownMaterials(theme = 'royal') {
       metalness: 0.08,
     })),
     roofArcane: getSharedMaterial(p + 'roofArcane', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0xa42c72 : 0x5d44d2,
+      color: isDread ? 0xa62c72 : 0x5c42d2,
       map: roofTex,
       bumpMap: roofBump,
       bumpScale: 0.045,
@@ -378,7 +524,7 @@ function getTownMaterials(theme = 'royal') {
       metalness: 0.28,
     })),
     timber: getSharedMaterial(p + 'timber', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0x846458 : 0xb88656,
+      color: isDread ? 0x846458 : 0xb68452,
       map: woodTex,
       roughness: 0.82,
       metalness: 0.04,
@@ -389,19 +535,19 @@ function getTownMaterials(theme = 'royal') {
       metalness: 0.02,
     })),
     gold: getSharedMaterial(p + 'gold', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0xf0a43c : 0xf8ce4e,
+      color: isDread ? 0xf2a63e : 0xf8ce4e,
       emissive: isDread ? 0x621e06 : 0x3b2202,
       emissiveIntensity: isDread ? 0.36 : 0.24,
       roughness: 0.24,
       metalness: 0.86,
     })),
     iron: getSharedMaterial(p + 'iron', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0x4c3f4c : 0x505966,
+      color: isDread ? 0x423642 : 0x434c58,
       roughness: 0.44,
       metalness: 0.72,
     })),
     clothPrimary: getSharedMaterial(p + 'clothPrimary', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0xd82834 : 0x2866d2,
+      color: isDread ? 0xd82834 : 0x2664d2,
       map: fabricPair.map,
       roughness: 0.76,
       metalness: 0.04,
@@ -426,7 +572,7 @@ function getTownMaterials(theme = 'royal') {
     windowGlow: getSharedMaterial(p + 'windowGlow', () => new THREE.MeshStandardMaterial({
       color: isDread ? 0xff8244 : 0xffe288,
       emissive: isDread ? 0xff4c18 : 0xffbc3c,
-      emissiveIntensity: isDread ? 2.1 : 0.85,
+      emissiveIntensity: isDread ? 2.2 : 0.85,
       roughness: 0.22,
       metalness: 0.1,
     })),
@@ -445,15 +591,21 @@ function getTownMaterials(theme = 'royal') {
       metalness: 0.05,
     })),
     trunk: getSharedMaterial(p + 'trunk', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0x6c5854 : 0x8e6644,
+      color: isDread ? 0x6c5854 : 0x88603e,
       map: barkPair.map,
       roughness: 0.92,
       metalness: 0.02,
     })),
     foliage: getSharedMaterial(p + 'foliage', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0x723e34 : 0x3f8248,
-      map: foliagePair.map,
+      color: isDread ? 0x763f34 : 0x3b7e44,
+      map: pinePair.map,
       roughness: 0.84,
+      metalness: 0.02,
+    })),
+    oakFoliage: getSharedMaterial(p + 'oakFoliage', () => new THREE.MeshStandardMaterial({
+      color: isDread ? 0x8f442c : 0x5c9640,
+      map: oakPair.map,
+      roughness: 0.82,
       metalness: 0.02,
     })),
     horse: getSharedMaterial(p + 'horse', () => new THREE.MeshStandardMaterial({
@@ -462,11 +614,11 @@ function getTownMaterials(theme = 'royal') {
       metalness: 0.08,
     })),
     cloud: getSharedMaterial(p + 'cloud', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0x8a4842 : 0xfffdf8,
-      roughness: 0.95,
+      color: isDread ? 0x904b44 : 0xfffdf8,
+      roughness: 0.96,
       metalness: 0.0,
       transparent: true,
-      opacity: isDread ? 0.78 : 0.92,
+      opacity: isDread ? 0.68 : 0.82,
     })),
     bird: getSharedMaterial(p + 'bird', () => new THREE.MeshStandardMaterial({
       color: isDread ? 0x38202a : 0xd4a450,
@@ -491,7 +643,7 @@ function getTownMaterials(theme = 'royal') {
   };
 }
 
-// ---------- 河谷流动水体 Shader（澄澈翡翠碧蓝河水 + 流动白沫条纹 + 碎钻波光） ----------
+// ---------- 河谷流动水体 Shader ----------
 function makeTownRiverMaterial() {
   return getSharedMaterial('town_river_shader_v2', () => new THREE.ShaderMaterial({
     transparent: false,
@@ -500,10 +652,10 @@ function makeTownRiverMaterial() {
       uTime:        { value: 0 },
       uSunDir:      { value: new THREE.Vector3(0.56, 0.56, 0.44).normalize() },
       uSunColor:    { value: new THREE.Color(0xfff2d2) },
-      uSkyColor:    { value: new THREE.Color(0xc2e2fa) },
-      uFogColor:    { value: new THREE.Color(0xa2cce8) },
-      uFogNear:     { value: 46.0 },
-      uFogFar:      { value: 145.0 },
+      uSkyColor:    { value: new THREE.Color(0xc5e4fb) },
+      uFogColor:    { value: new THREE.Color(0xa6d0ec) },
+      uFogNear:     { value: 52.0 },
+      uFogFar:      { value: 160.0 },
       uShallowCol:  { value: new THREE.Color(0x4ae0db) },
       uDeepCol:     { value: new THREE.Color(0x1a6ea8) },
     },
@@ -556,7 +708,6 @@ function makeTownRiverMaterial() {
         float bankDist = abs(xz.y - riverCenter);
         float shallow = smoothstep(0.9, 3.2, bankDist);
 
-        // 双频下游水纹 + 流光细纹
         vec2 uv1 = vec2(xz.x * 0.52 - t * 0.72, xz.y * 1.05 + sin(xz.x * 0.40) * 0.45);
         vec2 uv2 = vec2(xz.x * 1.15 - t * 1.10, xz.y * 1.65 - t * 0.20);
         float n1 = vnoise(uv1);
@@ -571,14 +722,12 @@ function makeTownRiverMaterial() {
 
         vec3 col = mix(uDeepCol, uShallowCol, clamp(shallow * 0.76 + wave * 0.32, 0.0, 1.0));
         col += vec3(0.24, 0.46, 0.52) * streamStreak;
-        // 菲涅耳天空倒影 + 碎金波光
         float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.6);
         col = mix(col, uSkyColor * 0.98, clamp(fresnel * 0.52, 0.0, 0.54));
         float spec = pow(max(dot(N, H), 0.0), 56.0) * (0.45 + 0.55 * n2);
         float glint = pow(max(dot(N, H), 0.0), 120.0) * smoothstep(0.56, 0.88, n1 * n2 * 1.6) * 1.6;
         col += uSunColor * (spec * 0.85 + glint);
 
-        // 河岸细浪 + 左侧瀑布潭（x≈-16.2, z≈6.4）激浪白环 + 桥墩流水白纹
         float bankFoam = smoothstep(1.9, 3.2, bankDist) * smoothstep(0.38, 0.78, wave) * 0.65;
         float poolD = length(xz - vec2(-16.2, 6.4));
         float poolRing = exp(-poolD * 0.52) * (0.58 + 0.42 * sin(poolD * 4.8 - t * 5.2));
@@ -633,6 +782,34 @@ function makeTownWaterfallMaterial(isDread = false) {
   }));
 }
 
+// ---------- 谷底薄雾柔和大气分层 Shader（营造远景雪峰与近景主城空气透视！） ----------
+function makeValleyMistMaterial() {
+  return getSharedMaterial('town_valley_mist_shader', () => new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uTime:    { value: 0 },
+      uColor:   { value: new THREE.Color(0xdaf0ff) },
+      uOpacity: { value: 0.34 },
+    },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */`
+      uniform float uTime;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      void main() {
+        float t = mod(uTime, 512.0);
+        float xFade = smoothstep(0.0, 0.16, vUv.x) * (1.0 - smoothstep(0.84, 1.0, vUv.x));
+        float yFade = smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.45, 1.0, vUv.y));
+        float wisp = 0.72 + 0.28 * sin(vUv.x * 16.0 - t * 0.25 + sin(vUv.y * 5.0) * 1.2);
+        gl_FragColor = vec4(uColor, xFade * yFade * wisp * uOpacity);
+      }
+    `,
+  }));
+}
+
 // ---------- 交互金环 / 蓝图信标 Shader ----------
 function makeSelectionRingMaterial(key, colorHex = 0xfde047, opacity = 0.88, dashed = false) {
   return getSharedMaterial(key, () => new THREE.ShaderMaterial({
@@ -646,13 +823,7 @@ function makeSelectionRingMaterial(key, colorHex = 0xfde047, opacity = 0.88, das
       uOpacity: { value: opacity },
       uDashed:  { value: dashed ? 1.0 : 0.0 },
     },
-    vertexShader: /* glsl */`
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */`
       uniform float uTime;
       uniform vec3 uColor;
@@ -691,13 +862,7 @@ function makeSunbeamMaterial() {
       uColor:   { value: new THREE.Color(0xfff1c4) },
       uOpacity: { value: 0.22 },
     },
-    vertexShader: /* glsl */`
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */`
       uniform float uTime;
       uniform vec3 uColor;
@@ -715,7 +880,7 @@ function makeSunbeamMaterial() {
   }));
 }
 
-// ---------- 简易塑形辅助（临时几何交由 bakeStaticGroup 按材质合批并立即释放！） ----------
+// ---------- 简易塑形辅助（临时几何交由 bakeStaticGroup 合并释放！） ----------
 function addBox(parent, w, h, d, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   m.position.set(x, y, z);
@@ -756,112 +921,199 @@ function addDome(parent, r, mat, x, y, z, sy = 1) {
   return m;
 }
 
+// 哥特尖拱彩绘亮窗（石框尖拱 + 窗台石檐 + 十字竖棂 + 内嵌暖光彩窗，彻底取代平板黄方块！）
+function addGothicWindow(parent, M, x, y, z, w, h, ry = 0, glassMat = null, frameMat = null, mullionMat = null) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  if (ry) g.rotation.y = ry;
+  const fm = frameMat || M.stone;
+  const gm = glassMat || M.windowGlow;
+  const mm = mullionMat || M.iron;
+  addGeo(g, archPortalGeo(w * 1.38, h * 1.18, 0.18, w * 0.44, 'gothic'), fm, 0, -h * 0.55, 0.04);
+  addBox(g, w * 0.78, h * 0.76, 0.06, gm, 0, -h * 0.08, 0.02);
+  addCone(g, w * 0.40, h * 0.36, 4, gm, 0, h * 0.42, 0.02);
+  addBox(g, 0.045, h * 0.94, 0.08, mm, 0, 0.0, 0.06);
+  addBox(g, w * 0.84, 0.045, 0.08, mm, 0, 0.04, 0.06);
+  addBox(g, w * 1.52, 0.09, 0.22, fm, 0, -h * 0.56, 0.07);
+  parent.add(g);
+}
+
+// 中世纪铁艺壁灯 / 庭院路灯（挂架 + 发光暖灯笼，黄昏/奥术/魔城尤为璀璨！）
+function addLanternBracket(parent, M, x, y, z, ry = 0, bracketMat = null, glowMat = null) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  if (ry) g.rotation.y = ry;
+  const bm = bracketMat || M.iron;
+  const gm = glowMat || M.windowGlow;
+  addBox(g, 0.06, 0.06, 0.32, bm, 0, 0.16, 0.14);
+  addCyl(g, 0.10, 0.07, 0.24, 6, gm, 0, 0.0, 0.26);
+  addCone(g, 0.13, 0.12, 6, bm, 0, 0.16, 0.26);
+  parent.add(g);
+}
+
+// 大教堂级城垛圆塔（挑檐牛腿斗拱 + 齿垛 + 哥特尖窗 + 飞檐微凹尖塔顶 + 贴合鎏金塔环！）
 function addCastleTower(parent, M, x, y, z, r, h, roofH, roofMat, opts = {}) {
   const { gilded = false, merlons = 6, dread = false } = opts;
-  addCyl(parent, r * 1.12, r * 1.24, 0.52, 10, M.stone, x, y + 0.26, z);
+  addCyl(parent, r * 1.12, r * 1.26, 0.52, 10, M.stone, x, y + 0.26, z);
   addCyl(parent, r * 0.96, r * 1.04, h, 10, M.stone, x, y + 0.52 + h * 0.5, z);
   const topY = y + 0.52 + h;
-  addCyl(parent, r * 1.16, r * 1.02, 0.34, 10, M.stone, x, topY + 0.14, z);
+  addCyl(parent, r * 1.18, r * 1.00, 0.36, 10, M.stone, x, topY + 0.14, z);
   for (let i = 0; i < merlons; i++) {
     const a = (i / merlons) * Math.PI * 2;
-    addBox(parent, r * 0.38, 0.34, 0.22, M.stone, x + Math.cos(a) * r * 1.04, topY + 0.44, z + Math.sin(a) * r * 1.04, 0, -a, 0);
+    addBox(parent, r * 0.36, 0.34, 0.22, M.stone, x + Math.cos(a) * r * 1.06, topY + 0.44, z + Math.sin(a) * r * 1.06, 0, -a, 0);
+    addBox(parent, 0.12, 0.24, 0.20, M.stone, x + Math.cos(a) * r * 1.02, topY - 0.06, z + Math.sin(a) * r * 1.02, 0, -a, 0);
   }
   if (gilded) {
-    addCyl(parent, r * 1.18, r * 1.18, 0.10, 10, M.gold, x, topY + 0.28, z);
+    addCyl(parent, r * 1.20, r * 1.20, 0.10, 10, M.gold, x, topY + 0.28, z);
   }
-  addBox(parent, r * 0.34, h * 0.28, 0.16, M.windowGlow, x, y + 0.52 + h * 0.62, z + r * 0.95);
+  addGothicWindow(parent, M, x, y + 0.52 + h * 0.62, z + r * 0.94, r * 0.44, Math.min(1.1, h * 0.34), 0, M.windowGlow, M.marble, M.stone);
   if (roofH > 0) {
-    addCone(parent, r * 1.28, roofH, 10, roofMat, x, topY + 0.32 + roofH * 0.5, z);
-    addCyl(parent, 0.03, 0.05, 0.72, 6, M.gold, x, topY + 0.32 + roofH + 0.34, z);
+    addGeo(parent, flaredSpireRoofGeo(r * 1.24, roofH, 10), roofMat, x, topY + 0.30, z);
+    addCyl(parent, 0.03, 0.05, 0.78, 6, M.gold, x, topY + 0.30 + roofH + 0.36, z);
+    if (gilded) {
+      // 严丝合缝贴合微凹飞檐尖塔的鎏金双束环与宝顶金球（绝无穿模！）
+      addCyl(parent, r * 0.76, r * 0.86, 0.10, 10, M.gold, x, topY + 0.30 + roofH * 0.24, z);
+      addCyl(parent, r * 0.36, r * 0.44, 0.08, 10, M.gold, x, topY + 0.30 + roofH * 0.60, z);
+      addDome(parent, 0.14, M.gold, x, topY + 0.30 + roofH + 0.12, z, 1.4);
+    }
     if (dread) {
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * Math.PI * 2 + 0.4;
-        addCone(parent, 0.11, 0.62, 5, M.stone, x + Math.cos(a) * r * 1.12, topY + 0.58, z + Math.sin(a) * r * 1.12);
+        addCone(parent, 0.11, 0.66, 5, M.stone, x + Math.cos(a) * r * 1.14, topY + 0.58, z + Math.sin(a) * r * 1.14);
       }
     }
   }
-}
-
-// 有机雕塑阿尔卑斯山峰（自然棱脊起伏 + 岩石到皑皑雪峰/火山炽脊平滑顶点色渐变，零石砖纹、零额外 Draw Call！）
-function addSculptedAlpinePeak(parent, x, z, r, h, seed, isDread, mat) {
-  const rnd = seededRnd(seed * 7919 + 31);
-  const p1 = rnd() * 6.283, p2 = rnd() * 6.283, p3 = rnd() * 6.283;
-  const g = new THREE.ConeGeometry(r, h, 14, 7, false);
-  const pos = g.attributes.position;
-  const cols = new Float32Array(pos.count * 3);
-  const cTmp = new THREE.Color();
-  const cBase = new THREE.Color(isDread ? 0x3b262e : 0x5c6e7e);
-  const cMid  = new THREE.Color(isDread ? 0x58363c : 0x8694a4);
-  const cPeak = new THREE.Color(isDread ? 0xa83a22 : 0xf2f7fc);
-  const cHot  = new THREE.Color(0xff7e30);
-
-  for (let i = 0; i < pos.count; i++) {
-    let vx = pos.getX(i);
-    let vy = pos.getY(i);
-    let vz = pos.getZ(i);
-    const t = clamp((vy + h * 0.5) / h, 0, 1); // 0=山脚, 1=峰顶
-    const ang = Math.atan2(vz, vx);
-    const ridge = 1.0
-      + 0.22 * Math.sin(ang * 3 + p1 + t * 1.4)
-      + 0.13 * Math.cos(ang * 5 + p2 - t * 2.1)
-      + 0.08 * Math.sin(ang * 7 + p3 + t * 1.8);
-    // 峰顶略偏心扭转，打造绘画感不对称雪山剪影
-    const shiftX = Math.sin(p1) * t * t * r * 0.18;
-    const shiftZ = Math.cos(p2) * t * t * r * 0.12;
-    vx = vx * ridge + shiftX;
-    vz = vz * ridge + shiftZ;
-    pos.setXYZ(i, vx, vy, vz);
-
-    const snowNoise = 0.08 * Math.sin(ang * 4 + p2) + 0.05 * Math.cos(ang * 7 + p1);
-    if (!isDread) {
-      const snowLine = 0.56 + snowNoise;
-      if (t < snowLine - 0.12) {
-        cTmp.copy(cBase).lerp(cMid, clamp(t / (snowLine - 0.12), 0, 1));
-      } else {
-        const st = clamp((t - (snowLine - 0.12)) / 0.24, 0, 1);
-        cTmp.copy(cMid).lerp(cPeak, st * st * (3 - 2 * st));
-      }
-    } else {
-      cTmp.copy(cBase).lerp(cMid, clamp(t * 1.1, 0, 1));
-      if (t > 0.72 + snowNoise) {
-        cTmp.lerp(cPeak, clamp((t - 0.72) / 0.24, 0, 0.85));
-      }
-      if (t > 0.88 && seed % 2 === 1) {
-        cTmp.lerp(cHot, clamp((t - 0.88) / 0.12, 0, 0.65));
-      }
-    }
-    cols[i * 3]     = cTmp.r;
-    cols[i * 3 + 1] = cTmp.g;
-    cols[i * 3 + 2] = cTmp.b;
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-  g.computeVertexNormals();
-  const m = new THREE.Mesh(g, mat);
-  m.position.set(x, -2.4 + h * 0.5, z);
-  parent.add(m);
-  return m;
 }
 
 // =========================================================================
-// 1. 阶梯王城 / 魔城全景地形、三孔高架桥、宏伟白玉阶梯与远景雪峰群
+// 0. 多层锯齿阿尔卑斯雪峰山脉 / 火山黑曜裂谷山群（彻底取代锥形金字塔！）
+// =========================================================================
+function buildLayeredMountainMassif(isDread, mat) {
+  const group = new THREE.Group();
+
+  // 辅助：确定性多频脊状山脉噪声（1 - |sin| 塑造锐利阿尔卑斯冰川山脊与不对称山垭！）
+  const ridged = (u, v, seed) => {
+    const a = 1.0 - Math.abs(Math.sin(u * 1.15 + seed + Math.cos(v * 1.4) * 0.7));
+    const b = 1.0 - Math.abs(Math.sin(u * 2.55 - v * 1.9 + seed * 1.7));
+    const c = 1.0 - Math.abs(Math.cos(u * 5.20 + v * 3.8 - seed * 0.9));
+    return a * a * 0.58 + b * b * 0.30 + c * 0.12;
+  };
+
+  const makeRangeLayer = ({
+    width, depth, segX, segZ, zCenter, maxH, baseY, seed,
+    valleyPassWidth, valleyPassDepth, farLayer,
+  }) => {
+    const g = new THREE.PlaneGeometry(width, depth, segX, segZ);
+    g.rotateX(-Math.PI / 2);
+    const pos = g.attributes.position;
+    // 先计算三维脊状高度场
+    for (let i = 0; i < pos.count; i++) {
+      const lx = pos.getX(i);
+      const lz = pos.getZ(i);
+      // 横向弧形环抱山谷（两侧略向前抱合，构图更具史诗纵深！）
+      const nx = lx / (width * 0.5); // -1..1
+      const nz = lz / (depth * 0.5); // -1..1 (-1=远背, +1=近麓)
+      const curveZ = zCenter + nx * nx * (farLayer ? 12.0 : 10.5) + lz;
+
+      // 前后山脊剖面：中心主脊高耸、向前后缓斜落脚
+      const ridgeEnv = Math.pow(Math.max(0, 1.0 - Math.abs(nz + 0.08) * 1.06), 1.32);
+      // 中央主城正后方留出优雅山口低鞍，两侧群峰雄踞（绝不压死主城金穹顶！）
+      const passDip = 1.0 - valleyPassDepth * Math.exp(-Math.pow(lx / valleyPassWidth, 2.0));
+      const asym = 0.86 + 0.28 * Math.sin(nx * 2.7 + seed) + 0.18 * Math.cos(nx * 5.1 - seed * 0.6);
+      const rn = ridged(lx * 0.055, lz * 0.085, seed);
+      const cragDetail = Math.sin(lx * 0.22 + lz * 0.19) * 0.65 + Math.cos(lx * 0.37 - lz * 0.28) * 0.35;
+
+      const y = baseY + ridgeEnv * maxH * passDip * asym * (0.42 + 0.78 * rn) + ridgeEnv * cragDetail;
+      pos.setXYZ(i, lx, y, curveZ);
+    }
+    g.computeVertexNormals();
+
+    // 基于真实坡度法线 (N.y) + 斜向冰川沟壑染色：陡峭岩壁裸露深花岗岩/黑曜岩，山脊与斜槽覆盖皑皑积雪 / 炽烈熔岩裂纹！
+    const nrm = g.attributes.normal;
+    const cols = new Float32Array(pos.count * 3);
+    const cTmp = new THREE.Color();
+
+    // Royal：远层偏空气透视蓝灰岩、近层深花岗岩 + 锐利冰川雪槽；Dread：焦黑玄武岩 + 火山余烬裂脉
+    const cFoot  = new THREE.Color(isDread ? (farLayer ? 0x3b1b22 : 0x321a22) : (farLayer ? 0x526b8d : 0x3e5244));
+    const cCliff = new THREE.Color(isDread ? (farLayer ? 0x4c242c : 0x3e262e) : (farLayer ? 0x627c9e : 0x465264));
+    const cSnow  = new THREE.Color(isDread ? (farLayer ? 0x9c3624 : 0xc44822) : (farLayer ? 0xdfeafa : 0xf4f8fc));
+    const cLava  = new THREE.Color(0xff842c);
+
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const ny = nrm.getY(i); // 1=平缓, 0=垂直绝壁
+      const hNorm = clamp((y - baseY) / Math.max(1, maxH), 0, 1);
+      // 斜向冰川雪槽 / 熔岩裂隙走向 + 岩层条纹
+      const couloir = Math.sin(x * 0.19 + y * 0.28 + seed) * 0.5 + 0.5;
+      const strata = 0.88 + 0.12 * Math.sin(y * 1.25 + x * 0.14);
+      const steepRock = 1.0 - smoothstep(0.42, 0.78, ny);
+
+      cTmp.copy(cFoot).lerp(cCliff, clamp(hNorm * 1.45, 0, 1)).multiplyScalar(strata);
+      if (!isDread) {
+        const snowLine = 0.44 - couloir * 0.16 + steepRock * 0.34;
+        const snowMask = smoothstep(snowLine, snowLine + 0.18, hNorm);
+        cTmp.lerp(cSnow, snowMask * (farLayer ? 0.86 : 0.96));
+      } else {
+        const ridgeGlow = smoothstep(0.48, 0.86, hNorm) * (0.45 + 0.55 * couloir);
+        cTmp.lerp(cSnow, ridgeGlow * 0.82);
+        const fissure = smoothstep(0.84, 0.97, couloir) * smoothstep(0.28, 0.65, hNorm) * (1.0 - farLayer * 0.5);
+        cTmp.lerp(cLava, fissure * 0.88);
+      }
+      cols[i * 3]     = cTmp.r;
+      cols[i * 3 + 1] = cTmp.g;
+      cols[i * 3 + 2] = cTmp.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    return new THREE.Mesh(g, mat);
+  };
+
+  function smoothstep(e0, e1, x) {
+    const t = clamp((x - e0) / Math.max(0.0001, e1 - e0), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+
+  // 远景缥缈阿尔卑斯主山脉（宽 165、高 34，环抱整个天际线！）
+  group.add(makeRangeLayer({
+    width: 165, depth: 32, segX: 72, segZ: 14,
+    zCenter: -66, maxH: 34.0, baseY: -4.0, seed: 1.4,
+    valleyPassWidth: 16, valleyPassDepth: 0.26, farLayer: true,
+  }));
+
+  // 中景锯齿花岗岩 / 黑曜岩副山脊（左/右两翼强纵深剪影，中央山口柔和敞开衬托主城金穹顶！）
+  group.add(makeRangeLayer({
+    width: 118, depth: 24, segX: 56, segZ: 12,
+    zCenter: -39, maxH: 22.5, baseY: -3.2, seed: 4.1,
+    valleyPassWidth: 18, valleyPassDepth: 0.42, farLayer: false,
+  }));
+
+  return group;
+}
+
+// =========================================================================
+// 1. 阶梯王城 / 魔城全景地形、高架桥、白玉阶梯、溪岸苔岩、常春藤、蕨丛与水车栈桥
 // =========================================================================
 function buildTerrainGroup(theme, M) {
   const isDread = theme === 'dread';
   const root = new THREE.Group();
   root.name = 'town_terrain_static';
 
-  // 1) 雕塑山谷高度场网格（带程序化顶点色）
+  // 0) 远景与中景多层锯齿阿尔卑斯/火山山脉（仅 1 个合批 M.massif Mesh！）
+  root.add(buildLayeredMountainMassif(isDread, M.massif));
+
+  // 1) 雕塑山谷高度场网格
   const W = 94, D = 78, segX = 54, segZ = 44;
   const terrGeo = new THREE.PlaneGeometry(W, D, segX, segZ);
   terrGeo.rotateX(-Math.PI / 2);
   const pos = terrGeo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
   const cTmp = new THREE.Color();
-  const cGrass = new THREE.Color(isDread ? 0x523438 : 0x528a46);
-  const cGrassHi = new THREE.Color(isDread ? 0x6c4240 : 0x74a856);
-  const cRock = new THREE.Color(isDread ? 0x483640 : 0x959892);
+  const cGrass = new THREE.Color(isDread ? 0x503236 : 0x4c8642);
+  const cGrassHi = new THREE.Color(isDread ? 0x6c4240 : 0x76aa52);
+  const cMeadowGold = new THREE.Color(isDread ? 0x864430 : 0x94b252);
+  const cRock = new THREE.Color(isDread ? 0x46343e : 0x8e938c);
   const cBed = new THREE.Color(isDread ? 0x682012 : 0x3b6270);
-  const cRoad = new THREE.Color(isDread ? 0x624e56 : 0xc4b08e);
+  const cRoad = new THREE.Color(isDread ? 0x624e56 : 0xc6b28e);
 
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -871,15 +1123,16 @@ function buildTerrainGroup(theme, M) {
 
     if (y < -1.1) {
       cTmp.copy(cBed);
-    } else if (y > 3.6) {
-      const t = clamp((y - 3.6) / 3.8, 0, 1);
+    } else if (y > 3.5) {
+      const t = clamp((y - 3.5) / 3.8, 0, 1);
       cTmp.copy(cGrass).lerp(cRock, clamp(t * 1.15, 0, 1));
     } else {
       const m = 0.5 + 0.5 * Math.sin(x * 0.24 + z * 0.19);
-      cTmp.copy(cGrass).lerp(cGrassHi, m);
+      const g2 = 0.5 + 0.5 * Math.cos(x * 0.15 - z * 0.28);
+      cTmp.copy(cGrass).lerp(cGrassHi, m).lerp(cMeadowGold, g2 * 0.28);
       const riverZ = 7.6 + Math.sin(x * 0.16) * 1.1;
       if (Math.abs(z - riverZ) < 4.5) {
-        cTmp.lerp(cRock, clamp((4.5 - Math.abs(z - riverZ)) / 3.2, 0, 0.70));
+        cTmp.lerp(cRock, clamp((4.5 - Math.abs(z - riverZ)) / 3.0, 0, 0.72));
       }
       if (Math.abs(x) < 4.8 && z > -2.5 && z < 6.5) {
         cTmp.lerp(cRoad, 0.52);
@@ -893,7 +1146,7 @@ function buildTerrainGroup(theme, M) {
   terrGeo.computeVertexNormals();
   root.add(new THREE.Mesh(terrGeo, M.terrain));
 
-  // 2) 中央卫城八角阶梯石灰岩高台 + 挡土扶壁 + 完整显露的 12 级白玉大阶梯
+  // 2) 中央卫城八角阶梯石灰岩高台 + 挡土扶壁 + 垂壁常春藤 + 12 级白玉大阶梯
   addCyl(root, 5.9, 7.2, 3.88, 8, M.stone, 0, 1.88, -5.0, 0, Math.PI / 8, 0);
   addCyl(root, 6.12, 6.04, 0.26, 8, M.cobble, 0, 3.74, -5.0, 0, Math.PI / 8, 0);
   for (const bx of [-4.4, -2.4, 2.4, 4.4]) {
@@ -903,8 +1156,20 @@ function buildTerrainGroup(theme, M) {
     if (Math.abs(i) <= 1) continue;
     addBox(root, 0.58, 0.40, 0.32, M.marble, i * 1.02, 4.02, -0.22);
   }
+  // 垂挂在卫城挡土石墙与兵营台地上的常春藤蔓（Royal = 翠绿藤蔓，Dread = 暗红荆藤）
+  const ivySpots = [
+    [-3.45, 2.55,  0.22, 0.0, 1.55, 1],
+    [ 3.45, 2.65,  0.22, 0.0, 1.45, 2],
+    [-5.45, 2.35, -1.60, 0.65, 1.50, 3],
+    [ 5.45, 2.40, -1.60, -0.65, 1.40, 4],
+    [-8.40, 1.25,  1.95, 0.42, 1.15, 5],
+    [ 9.90, 1.18,  2.10, -0.38, 1.15, 6],
+  ];
+  for (const [ix, iy, iz, iry, isc, seed] of ivySpots) {
+    addGeo(root, sculptedIvyVineGeo(0.55, 1.25, seed), M.foliage, ix, iy, iz, isc, isc, isc, iry);
+  }
 
-  // 宏伟 12 级白玉大阶梯（实体基座直抵地面，100% 傲立山坡之上，绝不被地形遮盖！）
+  // 宏伟 12 级白玉大阶梯 + 四座圣火铜盆柱 + 铁艺阶梯提灯
   const steps = 12;
   for (let s = 0; s < steps; s++) {
     const t = s / (steps - 1);
@@ -914,13 +1179,15 @@ function buildTerrainGroup(theme, M) {
     addBox(root, sw, topY + 0.30, 0.42, M.marble, 0, (topY - 0.30) * 0.5, sz);
   }
   for (const side of [-1, 1]) {
-    // 阶梯双侧斜坡石护墙 + 上下四座圣火铜盆柱
     addBox(root, 0.42, 0.86, 4.35, M.stone, side * 1.88, 2.38, 0.92, 0.82, 0, 0);
     for (const [py, pz] of [[0.85, 2.72], [4.18, -0.32]]) {
       addBox(root, 0.64, 1.24, 0.64, M.marble, side * 1.98, py, pz);
       addCyl(root, 0.24, 0.16, 0.32, 8, M.gold, side * 1.98, py + 0.74, pz);
       addCone(root, 0.16, 0.34, 6, M.emberGlow, side * 1.98, py + 1.02, pz);
     }
+    // 庭院铁艺路灯（照亮喷泉广场与大道！）
+    addCyl(root, 0.06, 0.09, 2.15, 6, M.iron, side * 2.75, 1.32, 4.35);
+    addLanternBracket(root, M, side * 2.75, 2.22, 4.35, side > 0 ? -Math.PI / 2 : Math.PI / 2);
   }
 
   // 3) 兵营、铁匠铺、魔法高塔、圣杯峰台地底座
@@ -929,28 +1196,29 @@ function buildTerrainGroup(theme, M) {
   addCyl(root, 3.65, 4.4, 2.00, 8, M.stone,  11.6, 0.88, -0.7, 0, 0.2, 0);
   addCyl(root, 3.82, 3.74, 0.20, 8, M.cobble,  11.6, 1.86, -0.7, 0, 0.2, 0);
 
-  // 魔法高塔悬崖孤峰 + 空中石拱栈桥
   addGeo(root, sculptedCragBaseGeo(3.6, 4.3, 19), M.cliff, 10.8, -0.10, -6.6, 1.10, 1.0, 1.04, 0.4);
   addCyl(root, 3.25, 3.45, 0.32, 12, M.cobble, 10.8, 4.10, -6.6);
   addBox(root, 5.2, 0.38, 1.30, M.stone, 6.2, 3.86, -5.8, 0, 0.26, 0.08);
 
-  // 圣杯神殿最高圣峰
   addGeo(root, sculptedCragBaseGeo(3.9, 5.3, 31), M.cliff, -10.2, -0.10, -7.2, 1.12, 1.0, 1.06, -0.35);
   addCyl(root, 3.4, 3.7, 0.36, 12, M.marble, -10.2, 5.08, -7.2);
 
-  // 4) 中庭鹅卵石皇家广场、主大道与中央喷泉纪念碑
+  // 4) 中庭鹅卵石皇家广场、主大道、系缆雕石墩与中央喷泉纪念碑
   addCyl(root, 4.1, 4.3, 0.16, 16, M.cobble, 0.0, 0.22, 3.9);
   addBox(root, 3.2, 0.16, 5.4, M.cobble, 0.0, 0.22, 4.6);
   addBox(root, 14.8, 0.15, 2.1, M.cobble, 0.0, 0.22, 4.7);
   addBox(root, 6.6, 0.15, 1.75, M.cobble, -11.4, 0.34, 4.0, 0, 0.24, 0.03);
-  // 中庭皇家石雕喷泉
+  // 广场两侧古典雕石立柱墩
+  for (const [bx, bz] of [[-4.2, 3.8], [4.2, 3.8], [-4.4, 5.6], [4.4, 5.6]]) {
+    addGeo(root, sculptedMooringBollardGeo(0.22, 0.68), M.marble, bx, 0.30, bz);
+  }
   addCyl(root, 1.28, 1.42, 0.34, 12, M.marble, 0.0, 0.44, 4.2);
   addCyl(root, 1.08, 1.08, 0.08, 12, isDread ? M.emberGlow : M.arcaneGlow, 0.0, 0.62, 4.2);
   addCyl(root, 0.24, 0.34, 1.18, 8, M.marble, 0.0, 1.04, 4.2);
   addCyl(root, 0.58, 0.28, 0.22, 10, M.marble, 0.0, 1.62, 4.2);
   addCone(root, 0.18, 0.58, 6, M.gold, 0.0, 2.02, 4.2);
 
-  // 5) 前景三孔宏伟石拱高架桥（横跨河谷，桥拱完整清晰可见！）
+  // 5) 前景三孔宏伟石拱高架桥 + 拱心石浮雕 + 桥头提灯
   const bridgeZ = 7.6;
   addBox(root, 3.4, 0.42, 7.8, M.cobble, 0.0, 0.16, bridgeZ);
   for (const side of [-1, 1]) {
@@ -962,146 +1230,190 @@ function buildTerrainGroup(theme, M) {
     addGeo(root, archPortalGeo(3.2, 2.6, 0.44, 1.05, 'flat'), M.stone, side * 1.48, -2.55, bridgeZ, 1, 1, 1, Math.PI / 2);
     addGeo(root, archPortalGeo(2.4, 2.4, 0.44, 0.78, 'flat'), M.stone, side * 1.48, -2.40, bridgeZ - 2.45, 1, 1, 1, Math.PI / 2);
     addGeo(root, archPortalGeo(2.4, 2.4, 0.44, 0.78, 'flat'), M.stone, side * 1.48, -2.40, bridgeZ + 2.45, 1, 1, 1, Math.PI / 2);
+    addGeo(root, sculptedKeystoneReliefGeo(0.28, 0.34, 0.16), M.marble, side * 1.74, -0.35, bridgeZ, 1, 1, 1, Math.PI / 2);
   }
   for (const pz of [bridgeZ - 1.55, bridgeZ + 1.55]) {
     addBox(root, 3.6, 3.1, 0.84, M.stone, 0.0, -1.65, pz);
   }
 
-  // 6) 瀑布悬崖岩壁（设于左侧外缘 X=-19.4，绝不遮挡皇家马厩，同时令飞瀑一览无余！）
+  // 6) 瀑布悬崖岩壁 + 河畔木质水车栈桥与磨坊石墩（位于左侧瀑布入潭处！）
   addGeo(root, sculptedCragBaseGeo(4.2, 7.6, 41), M.cliff, -20.2, -1.8, 0.8, 1.12, 1.0, 1.25, 0.35);
-  addGeo(root, sculptedCragBaseGeo(3.6, 6.2, 47), M.cliff, -19.2, -2.2, 4.8, 1.05, 0.9, 0.95, -0.25);
+  addGeo(root, sculptedCragBaseGeo(3.6, 5.8, 47), M.cliff, -19.4, -2.2, 4.8, 1.05, 0.9, 0.95, -0.25);
+  // 瀑布水潭旁古朴木栈桥与磨坊引水槽
+  addBox(root, 2.6, 0.18, 1.45, M.timber, -13.6, -1.12, 6.25, 0, 0.22, 0);
+  for (const [px, pz] of [[-14.6, 5.7], [-14.4, 6.8], [-12.6, 5.6], [-12.4, 6.6]]) {
+    addCyl(root, 0.10, 0.12, 1.55, 6, M.timber, px, -1.75, pz);
+  }
+  addBox(root, 1.25, 1.45, 1.15, M.stone, -15.4, -1.05, 5.65, 0, 0.30, 0);
+  addGeo(root, curvedRoofGableGeo(1.65, 0.65, 1.40), M.timber, -15.4, -0.32, 5.65, 1, 1, 1, 0.30);
 
-  // 7) 远景壮阔有机雕塑阿尔卑斯雪峰群（不对称山脊 + 平滑雪线渐变，合批入 M.terrain 零额外 Draw Call！）
-  const distantPeaks = [
-    [-38, -36, 13.5, 22.5, 11],
-    [-23, -42, 15.0, 26.8, 17],
-    [ -9, -47, 13.2, 21.6, 23],
-    [  8, -48, 14.8, 25.4, 29],
-    [ 25, -42, 14.2, 24.0, 37],
-    [ 40, -35, 13.0, 21.2, 43],
-    // 副肩峰，营造连绵纵深感
-    [-30, -31, 10.2, 15.2, 53],
-    [ 17, -38, 10.8, 17.4, 59],
-    [ 32, -31, 10.0, 15.6, 67],
-    // 两侧中景护谷山坡（绝不遮挡任何建筑）
-    [-28, -14,  8.2, 14.5, 71],
-    [ 28, -13,  8.6, 15.2, 79],
-    [ 25,   2,  6.2,  9.2, 83],
+  // 7) 阶梯溪岸苔岩巨石群 + 庭院蕨丛与野花灌木（合批至 M.foliage，零额外桶！）
+  const boulders = [
+    [-16.2, 7.8, 1.25, 0.82, 11], [-12.4, 8.6, 1.10, 0.72, 13], [-5.2, 6.4, 0.95, 0.62, 17],
+    [  5.4, 6.5, 1.05, 0.66, 19], [ 11.8, 7.2, 1.35, 0.88, 23], [15.8, 6.8, 1.45, 0.95, 29],
+    [ -4.8, 10.2, 1.15, 0.68, 31], [ 5.8, 10.4, 1.22, 0.74, 37], [13.2, 10.6, 1.30, 0.80, 41],
+    [-13.0, -4.6, 1.40, 1.05, 43], [ 14.2, -4.2, 1.55, 1.12, 47],
   ];
-  for (let i = 0; i < distantPeaks.length; i++) {
-    const [px, pz, pr, ph, seed] = distantPeaks[i];
-    addSculptedAlpinePeak(root, px, pz, pr, ph, seed, isDread, M.terrain);
+  for (const [rx, rz, rr, rh, seed] of boulders) {
+    const ry = townTerrainHeight(rx, rz) - 0.25;
+    addGeo(root, sculptedCragBaseGeo(rr, rh, seed), M.cliff, rx, ry, rz, 1.1, 0.9, 1.0, seed * 0.7);
   }
 
-  // 地形层仅 M.stone（卫城基座 + 高架桥）投射阴影，其余仅接收阴影 -> 全地形仅 1 个阴影投射器、仅 6 个合批 Mesh！
+  const floraSpots = [
+    [-4.8, 2.4, 1.35, 1], [ 4.8, 2.4, 1.30, 2], [-5.2, 5.2, 1.15, 3], [ 5.2, 5.2, 1.20, 4],
+    [-11.8, 4.8, 1.25, 5], [10.6, 4.2, 1.25, 6], [-7.2, 1.2, 1.15, 7], [ 7.6, 1.1, 1.15, 8],
+    [-3.2, 6.0, 1.05, 9], [ 3.2, 6.0, 1.05, 10], [-14.2, 6.6, 1.20, 11], [13.4, 5.6, 1.30, 12],
+    [-6.6, -3.2, 1.45, 13], [ 6.8, -3.0, 1.45, 14],
+  ];
+  for (const [fx, fz, fsc, seed] of floraSpots) {
+    const fy = townTerrainHeight(fx, fz) - 0.05;
+    addGeo(root, sculptedShrubClusterGeo(0.42 * fsc, 0.36 * fsc, seed), M.foliage, fx, fy, fz, 1, 1, 1, seed * 0.9);
+    addGeo(root, sculptedArchFernGeo(0.38 * fsc, 0.28 * fsc, 6, seed + 20), M.foliage, fx + 0.42, fy, fz + 0.28, 1, 1, 1, seed * 1.2);
+  }
+
   applyUniformShadows(root, new Set([M.stone]));
   bakeStaticGroup(root, {
     minShadowRadius: 0,
-    cacheKey: `town_terrain_baked_v3_${theme}`,
+    cacheKey: `town_terrain_baked_w2b_${theme}`,
     minMeshesToBake: 2,
   });
   return root;
 }
 
 // =========================================================================
-// 2. 森林松柏（2 个 InstancedMesh 绘制 60+ 棵立体松柏）
+// 2. 垂枝雕塑雪松林 + 金翠河谷橡树林（4 个 InstancedMesh，零散乱 Draw Call！）
 // =========================================================================
 function buildInstancedTrees(theme, M) {
   const isDread = theme === 'dread';
   const group = new THREE.Group();
   group.name = 'town_trees';
 
-  const canopyGeo = sharedGeo('town_pine_canopy_v1', () => {
-    const tmp = new THREE.Group();
-    const matDummy = new THREE.MeshBasicMaterial();
-    const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.72, 1.45, 7), matDummy);
-    c1.position.y = 1.18;
-    const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.56, 1.25, 7), matDummy);
-    c2.position.y = 1.88;
-    const c3 = new THREE.Mesh(new THREE.ConeGeometry(0.36, 1.05, 7), matDummy);
-    c3.position.y = 2.52;
-    tmp.add(c1, c2, c3);
-    bakeStaticGroup(tmp, { keepShadows: false, minMeshesToBake: 2 });
-    const merged = tmp.children[0].geometry;
-    matDummy.dispose();
-    return merged;
-  });
+  const pineCanopyGeo = buildSculptedPineCanopyGeo();
+  const pineTrunkGeo = buildGnarledTrunkGeo('town_gnarled_pine_trunk_w2', 0.09, 0.16, 1.15, false);
+  const oakCanopyGeo = buildSculptedOakCanopyGeo();
+  const oakTrunkGeo = buildGnarledTrunkGeo('town_gnarled_oak_trunk_w2', 0.13, 0.22, 1.55, true);
 
-  const trunkGeo = sharedGeo('town_pine_trunk_v1', () => {
-    const g = new THREE.CylinderGeometry(0.08, 0.14, 1.05, 6);
-    g.translate(0, 0.52, 0);
-    return g;
-  });
+  const rnd = seededRnd(isDread ? 9199 : 4157);
+  const pines = [];
+  const oaks = [];
 
-  const rnd = seededRnd(isDread ? 9091 : 4049);
-  const placements = [];
-  const zones = [
-    [-20.5, -14.2, -9.0, -0.5, 14],
-    [-19.5, -12.6,  6.2, 11.8, 8],
-    [ 14.4,  21.0, -11.5, 2.2, 16],
-    [ 12.6,  19.8,  4.0, 11.6, 10],
-    [ -6.8,  -4.0, -12.0, -8.2, 6],
-    [  4.0,   7.4, -12.0, -8.2, 6],
-    [ -5.8,  -3.2, 10.6, 12.6, 3],
-    [  3.2,   6.0, 10.6, 12.6, 3],
-  ];
-
-  const isClearOfPlots = (x, z) => {
+  const isClear = (x, z, pad = 1.25) => {
     const riverZ = 7.6 + Math.sin(x * 0.16) * 1.1;
     if (Math.abs(z - riverZ) < 3.4) return false;
-    if (Math.abs(x) < 3.2 && z > -2.0 && z < 11.5) return false;
+    if (Math.abs(x) < 3.3 && z > -2.0 && z < 11.6) return false;
     for (const key in PLOT_LAYOUT) {
       const pl = PLOT_LAYOUT[key];
-      if (Math.hypot(x - pl.x, z - pl.z) < pl.hitR + 1.25) return false;
+      if (Math.hypot(x - pl.x, z - pl.z) < pl.hitR + pad) return false;
     }
     return true;
   };
 
-  for (const [x0, x1, z0, z1, count] of zones) {
+  // 高山垂枝松林带（悬崖、山坡与护城林带）
+  const pineZones = [
+    [-21.5, -14.0, -10.5, -0.5, 16],
+    [ 14.5,  22.0, -11.8,  2.5, 18],
+    [ -7.2,  -4.2, -13.0, -8.2, 7],
+    [  4.2,   7.6, -13.0, -8.2, 7],
+    [-19.2, -12.8,   6.2, 11.6, 6],
+    [ 13.0,  20.0,   4.5, 11.5, 7],
+  ];
+  for (const [x0, x1, z0, z1, count] of pineZones) {
     for (let i = 0; i < count; i++) {
       const x = x0 + rnd() * (x1 - x0);
       const z = z0 + rnd() * (z1 - z0);
-      if (!isClearOfPlots(x, z)) continue;
-      const y = townTerrainHeight(x, z) - 0.12;
-      const sc = 0.72 + rnd() * 0.68;
-      const rot = rnd() * Math.PI * 2;
-      placements.push({ x, y, z, sc, rot, shade: 0.82 + rnd() * 0.34 });
+      if (!isClear(x, z, 1.2)) continue;
+      pines.push({
+        x, y: townTerrainHeight(x, z) - 0.12, z,
+        sc: 0.72 + rnd() * 0.65,
+        rot: rnd() * Math.PI * 2,
+        tilt: (rnd() - 0.5) * 0.08,
+        shade: 0.80 + rnd() * 0.36,
+      });
     }
   }
 
-  const n = placements.length;
-  const trunks = new THREE.InstancedMesh(trunkGeo, M.trunk, n);
-  const canopies = new THREE.InstancedMesh(canopyGeo, M.foliage, n);
-  trunks.castShadow = false;
-  trunks.receiveShadow = true;
-  canopies.castShadow = true;
-  canopies.receiveShadow = true;
+  // 金翠河谷阔叶橡树（环抱酒馆、商行、高架桥头与中庭草坡！）
+  const oakSpots = [
+    [-4.8, 10.8, 0.92], [ 4.8, 10.9, 0.98], [-9.2, 10.4, 0.88], [ 9.6, 10.5, 0.95],
+    [-11.8, 5.4, 0.84], [11.6, 4.9, 0.88], [-6.2, 1.0, 0.76], [ 6.4, 0.8, 0.78],
+    [-14.6, -3.4, 0.96], [14.8, -3.6, 0.94], [-5.2, -9.2, 0.90], [ 5.5, -9.4, 0.92],
+    [-16.8, 8.6, 0.95], [16.2, 8.2, 1.02], [-3.8, 5.8, 0.66], [ 4.0, 5.9, 0.68],
+  ];
+  for (let i = 0; i < oakSpots.length; i++) {
+    const [x, z, sc] = oakSpots[i];
+    if (!isClear(x, z, 0.75)) continue;
+    oaks.push({
+      x, y: townTerrainHeight(x, z) - 0.12, z,
+      sc: sc * (0.9 + rnd() * 0.22),
+      rot: rnd() * Math.PI * 2,
+      warm: rnd(),
+    });
+  }
 
   const dummy = new THREE.Object3D();
   const col = new THREE.Color();
-  for (let i = 0; i < n; i++) {
-    const p = placements[i];
+
+  // Pine InstancedMeshes
+  const pTrunks = new THREE.InstancedMesh(pineTrunkGeo, M.trunk, pines.length);
+  const pCanopies = new THREE.InstancedMesh(pineCanopyGeo, M.foliage, pines.length);
+  pTrunks.castShadow = false; pTrunks.receiveShadow = true;
+  pCanopies.castShadow = true; pCanopies.receiveShadow = true;
+  for (let i = 0; i < pines.length; i++) {
+    const p = pines[i];
     dummy.position.set(p.x, p.y, p.z);
-    dummy.rotation.set(0, p.rot, 0);
+    dummy.rotation.set(p.tilt, p.rot, p.tilt * 0.6);
     dummy.scale.set(p.sc, p.sc * (0.95 + (i % 3) * 0.08), p.sc);
     dummy.updateMatrix();
-    trunks.setMatrixAt(i, dummy.matrix);
-    canopies.setMatrixAt(i, dummy.matrix);
-    col.setRGB(p.shade, p.shade * (isDread ? 0.86 : 1.04), p.shade * (isDread ? 0.80 : 0.94));
-    canopies.setColorAt(i, col);
+    pTrunks.setMatrixAt(i, dummy.matrix);
+    pCanopies.setMatrixAt(i, dummy.matrix);
+    col.setRGB(
+      p.shade * (isDread ? 1.05 : 0.92),
+      p.shade * (isDread ? 0.82 : 1.06),
+      p.shade * (isDread ? 0.76 : 0.94)
+    );
+    pCanopies.setColorAt(i, col);
   }
-  trunks.instanceMatrix.needsUpdate = true;
-  canopies.instanceMatrix.needsUpdate = true;
-  if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true;
-  group.add(trunks, canopies);
+  pTrunks.instanceMatrix.needsUpdate = true;
+  pCanopies.instanceMatrix.needsUpdate = true;
+  if (pCanopies.instanceColor) pCanopies.instanceColor.needsUpdate = true;
+  group.add(pTrunks, pCanopies);
+
+  // Oak InstancedMeshes
+  if (oaks.length > 0) {
+    const oTrunks = new THREE.InstancedMesh(oakTrunkGeo, M.trunk, oaks.length);
+    const oCanopies = new THREE.InstancedMesh(oakCanopyGeo, M.oakFoliage, oaks.length);
+    oTrunks.castShadow = false; oTrunks.receiveShadow = true;
+    oCanopies.castShadow = true; oCanopies.receiveShadow = true;
+    for (let i = 0; i < oaks.length; i++) {
+      const o = oaks[i];
+      dummy.position.set(o.x, o.y, o.z);
+      dummy.rotation.set(0, o.rot, 0);
+      dummy.scale.set(o.sc, o.sc * 0.96, o.sc);
+      dummy.updateMatrix();
+      oTrunks.setMatrixAt(i, dummy.matrix);
+      oCanopies.setMatrixAt(i, dummy.matrix);
+      // 翡翠绿与暖阳金叶交错过渡（Dread 则呈现炽红与焦橙）
+      if (!isDread) {
+        col.setRGB(0.86 + o.warm * 0.34, 0.96 + o.warm * 0.14, 0.72 - o.warm * 0.12);
+      } else {
+        col.setRGB(1.06 + o.warm * 0.22, 0.76 + o.warm * 0.18, 0.62);
+      }
+      oCanopies.setColorAt(i, col);
+    }
+    oTrunks.instanceMatrix.needsUpdate = true;
+    oCanopies.instanceMatrix.needsUpdate = true;
+    if (oCanopies.instanceColor) oCanopies.instanceColor.needsUpdate = true;
+    group.add(oTrunks, oCanopies);
+  }
+
   return group;
 }
 
 // =========================================================================
-// 3. 8 大交互建筑多阶段 3D 雕塑工厂（严格单材质单桶，极致省 Mesh 与 Shadow！）
+// 3. 8 大大教堂级交互建筑多阶段 3D 雕塑工厂（严格按材质合批 + cacheKey）
 // =========================================================================
 
-// 未建地基：仅 2 个静态合批 Mesh（stone + timber）+ 1 个脉冲蓝图环
+// 未建地基：石砌倒角台座 + 木质脚手架桩 + 脉冲蓝图环
 function buildUnbuiltPlot(plotId, theme, M) {
   const isDread = theme === 'dread';
   const r = PLOT_LAYOUT[plotId].ringR * 0.78;
@@ -1127,14 +1439,14 @@ function buildUnbuiltPlot(plotId, theme, M) {
     }
     addBox(staticG, r * 1.05, 0.08, 0.08, M.timber, 0, 1.46, -r * 0.48);
     addBox(staticG, 0.08, 0.08, r * 1.05, M.timber, -r * 0.48, 1.22, 0);
-    addBox(staticG, 0.72, 0.24, 0.32, M.timber, 0.35, 0.42, 0.28, 0, 0.32, 0);
+    addGeo(staticG, sculptedFirewoodStackGeo(0.76, 0.32, 0.38, 11), M.timber, 0.35, 0.30, 0.28, 1, 1, 1, 0.32);
     addBox(staticG, 0.56, 0.34, 0.42, M.stone, -0.40, 0.46, -0.18, 0, -0.22, 0);
   }
 
   applyUniformShadows(staticG, null);
   bakeStaticGroup(staticG, {
     minShadowRadius: 0,
-    cacheKey: `town_unbuilt_v2_${plotId}_${theme}`,
+    cacheKey: `town_unbuilt_w2_${plotId}_${theme}`,
     minMeshesToBake: 2,
   });
   group.add(staticG);
@@ -1157,7 +1469,7 @@ function buildUnbuiltPlot(plotId, theme, M) {
   return { group, animHooks: { beacon } };
 }
 
-// 建筑 1：王国主城 / 市政厅 / 内城 / 皇家巨城 / 皇家皇宫（仅 6 个合批 Mesh、2 个阴影投射器！）
+// 建筑 1：大教堂级王国主城 / 市政厅 / 内城堡垒 / 皇家巨城 / 皇家皇宫
 function buildCitadelPlot(stageKey, theme, M) {
   const isDread = theme === 'dread';
   const fortLv = Number(stageKey[1]) || 0;
@@ -1166,60 +1478,74 @@ function buildCitadelPlot(stageKey, theme, M) {
   const group = new THREE.Group();
   const staticG = new THREE.Group();
 
-  // 核心石基与正门拱廊
+  // 核心石基、大教堂正门哥特拱廊与雕石拱心石浮雕
   addBox(staticG, 5.2, 0.52, 4.2, M.stone, 0, 0.26, 0);
   addBox(staticG, 4.3, 2.75, 3.5, M.stone, 0, 1.88, -0.2);
-  addGeo(staticG, archPortalGeo(2.2, 2.45, 0.68, 0.72, isDread ? 'gothic' : 'round'), M.marble, 0, 0.50, 1.66);
+  addGeo(staticG, archPortalGeo(2.26, 2.52, 0.70, 0.74, 'gothic'), M.marble, 0, 0.50, 1.66);
+  addGeo(staticG, sculptedKeystoneReliefGeo(0.32, 0.38, 0.18), M.gold, 0, 2.48, 2.02);
   addBox(staticG, 1.28, 1.65, 0.14, M.timber, 0, 1.35, 1.50);
-  addBox(staticG, 1.32, 0.14, 0.18, M.gold, 0, 1.55, 1.58);
-  addBox(staticG, 1.32, 0.14, 0.18, M.gold, 0, 1.05, 1.58);
-
-  // 双前翼护卫圆塔
-  addCastleTower(staticG, M, -2.50, 0, 1.40, 0.78, 3.0 + fortLv * 0.45, 1.75 + fortLv * 0.2, roofMat, { gilded: fortLv >= 2 || hallLv >= 2, dread: isDread });
-  addCastleTower(staticG, M,  2.50, 0, 1.40, 0.78, 3.0 + fortLv * 0.45, 1.75 + fortLv * 0.2, roofMat, { gilded: fortLv >= 2 || hallLv >= 2, dread: isDread });
-
-  // 中央主塔楼
-  const keepH = 3.2 + fortLv * 1.0 + (hallLv >= 2 ? 0.50 : 0);
-  const keepW = 2.6 + fortLv * 0.26;
-  addBox(staticG, keepW, keepH, keepW * 0.92, M.marble, 0, 2.2 + keepH * 0.5, -0.55);
-  addGeo(staticG, sculptedOculusWindowGeo(0.52, 0.22), M.gold, 0, 3.5 + fortLv * 0.4, -0.55 + keepW * 0.48);
-  addCyl(staticG, 0.40, 0.40, 0.10, 12, M.windowGlow, 0, 3.5 + fortLv * 0.4, -0.55 + keepW * 0.47, Math.PI / 2, 0, 0);
-  for (const wx of [-1.22, 1.22]) {
-    addBox(staticG, 0.36, 0.76, 0.16, M.windowGlow, wx, 2.25, 1.58);
+  addBox(staticG, 1.32, 0.12, 0.18, M.gold, 0, 1.55, 1.58);
+  addBox(staticG, 1.32, 0.12, 0.18, M.gold, 0, 1.05, 1.58);
+  // 城门两侧皇家提灯与哥特尖拱亮窗
+  for (const sx of [-1.25, 1.25]) {
+    addLanternBracket(staticG, M, sx, 1.72, 1.64, 0, M.gold, M.windowGlow);
+    addGothicWindow(staticG, M, sx * 1.02, 2.38, 1.56, 0.44, 0.86, 0, M.windowGlow, M.marble, M.stone);
   }
 
+  // 双前翼飞檐圆塔
+  addCastleTower(staticG, M, -2.50, 0, 1.40, 0.78, 3.0 + fortLv * 0.45, 1.95 + fortLv * 0.22, roofMat, { gilded: fortLv >= 2 || hallLv >= 2, dread: isDread });
+  addCastleTower(staticG, M,  2.50, 0, 1.40, 0.78, 3.0 + fortLv * 0.45, 1.95 + fortLv * 0.22, roofMat, { gilded: fortLv >= 2 || hallLv >= 2, dread: isDread });
+
+  // 中央主塔楼（带哥特牛腿檐口、雕花玫瑰花窗与 8 辐窗棂！）
+  const keepH = 3.25 + fortLv * 1.0 + (hallLv >= 2 ? 0.50 : 0);
+  const keepW = 2.6 + fortLv * 0.26;
+  addBox(staticG, keepW, keepH, keepW * 0.92, M.marble, 0, 2.2 + keepH * 0.5, -0.55);
+  const roseY = 3.6 + fortLv * 0.42;
+  const roseZ = -0.55 + keepW * 0.48;
+  addGeo(staticG, sculptedOculusWindowGeo(0.56, 0.24), M.gold, 0, roseY, roseZ);
+  addCyl(staticG, 0.46, 0.46, 0.08, 14, M.windowGlow, 0, roseY, roseZ - 0.02, Math.PI / 2, 0, 0);
+  for (let i = 0; i < 4; i++) {
+    addBox(staticG, 0.045, 0.92, 0.12, M.stone, 0, roseY, roseZ + 0.04, 0, 0, (i * Math.PI) / 4);
+  }
+  addGothicWindow(staticG, M, -0.78, 2.2 + keepH * 0.72, roseZ - 0.02, 0.36, 0.78, 0, M.windowGlow, M.stone, M.stone);
+  addGothicWindow(staticG, M,  0.78, 2.2 + keepH * 0.72, roseZ - 0.02, 0.36, 0.78, 0, M.windowGlow, M.stone, M.stone);
+  // 主堡顶部牛腿挑檐
   const keepTopY = 2.2 + keepH;
+  addBox(staticG, keepW + 0.28, 0.22, keepW * 0.92 + 0.28, M.stone, 0, keepTopY - 0.06, -0.55);
+
   if (hallLv >= 2) {
-    // Capitol：辉煌鎏金皇家大教堂穹顶 + 8 柱穹顶鼓座 + 金星尖塔
+    // Capitol：8 柱柱廊鼓座 + 鎏金肋拱大教堂穹顶 + 冲天金星尖塔
     addCyl(staticG, 1.48, 1.56, 1.05, 12, M.marble, 0, keepTopY + 0.52, -0.55);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       addGeo(staticG, flutedColumnGeo(0.09, 0.11, 1.0), M.marble, Math.cos(a) * 1.46, keepTopY, -0.55 + Math.sin(a) * 1.46);
     }
-    addCyl(staticG, 1.54, 1.54, 0.18, 12, M.gold, 0, keepTopY + 1.06, -0.55);
-    addDome(staticG, 1.44, M.gold, 0, keepTopY + 1.08, -0.55, 1.15);
-    addCyl(staticG, 0.24, 0.32, 0.62, 8, M.marble, 0, keepTopY + 2.75, -0.55);
-    addCone(staticG, 0.28, 1.35, 8, M.gold, 0, keepTopY + 3.62, -0.55);
+    addCyl(staticG, 1.56, 1.56, 0.18, 12, M.gold, 0, keepTopY + 1.06, -0.55);
+    addDome(staticG, 1.44, M.gold, 0, keepTopY + 1.08, -0.55, 1.18);
+    addCyl(staticG, 0.24, 0.32, 0.62, 8, M.marble, 0, keepTopY + 2.78, -0.55);
+    addGeo(staticG, flaredSpireRoofGeo(0.32, 1.48, 8), M.gold, 0, keepTopY + 3.06, -0.55);
     for (const sx of [-2.22, 2.22]) {
       addCyl(staticG, 0.62, 0.70, 1.8, 10, M.marble, sx, 2.9, -0.5);
-      addDome(staticG, 0.66, M.gold, sx, 3.82, -0.5, 1.1);
+      addDome(staticG, 0.66, M.gold, sx, 3.82, -0.5, 1.12);
     }
   } else {
-    addCone(staticG, keepW * 0.74, 2.55 + fortLv * 0.45, 8, roofMat, 0, keepTopY + 1.25 + fortLv * 0.2, -0.55);
-    addCyl(staticG, 0.04, 0.06, 0.95, 6, M.gold, 0, keepTopY + 2.65 + fortLv * 0.45, -0.55);
+    // 飞檐微凹皇家高塔尖顶（告别笔直圆锥！）
+    addGeo(staticG, flaredSpireRoofGeo(keepW * 0.74, 2.85 + fortLv * 0.48, 8), roofMat, 0, keepTopY + 0.02, -0.55);
+    addCyl(staticG, 0.04, 0.06, 0.96, 6, M.gold, 0, keepTopY + 2.92 + fortLv * 0.48, -0.55);
   }
 
-  // City Hall (hallLv >= 1)：清晰可见的右侧白玉柱廊议政殿翼
+  // City Hall (hallLv >= 1)：右侧白玉柱廊议政厅 + 雕花封檐板
   if (hallLv >= 1) {
     addBox(staticG, 2.45, 2.05, 2.35, M.marble, 3.65, 1.25, 0.25);
     for (let c = 0; c < 4; c++) {
       addGeo(staticG, flutedColumnGeo(0.09, 0.11, 1.78), M.marble, 2.72 + c * 0.62, 0.30, 1.46);
     }
     addGeo(staticG, curvedRoofGableGeo(2.65, 0.95, 2.45), hallLv >= 2 ? M.gold : roofMat, 3.65, 2.28, 0.25);
-    addBox(staticG, 0.46, 0.76, 0.12, M.windowGlow, 3.65, 1.45, 1.44);
+    addGeo(staticG, sculptedBargeboardGeo(2.65, 0.95, 0.08), M.gold, 3.65, 2.28, 1.48);
+    addGothicWindow(staticG, M, 3.65, 1.46, 1.42, 0.46, 0.80, 0, M.windowGlow, M.marble, M.stone);
   }
 
-  // Citadel (fortLv >= 1)：外围带垛口防卫幕墙 + 侧翼角堡
+  // Citadel (fortLv >= 1)：外围带垛口防卫幕墙 + 侧翼角堡 + 前置门楼矮墙
   if (fortLv >= 1) {
     addBox(staticG, 1.85, 1.95, 0.62, M.stone, -3.50, 1.05, 0.85, 0, 0.22, 0);
     addBox(staticG, 1.85, 1.95, 0.62, M.stone,  3.50, 1.05, 0.85, 0, -0.22, 0);
@@ -1227,31 +1553,33 @@ function buildCitadelPlot(stageKey, theme, M) {
       addBox(staticG, 0.34, 0.34, 0.34, M.stone, -2.92 - i * 0.42, 2.15, 0.96 - i * 0.08);
       addBox(staticG, 0.34, 0.34, 0.34, M.stone,  2.92 + i * 0.42, 2.15, 0.96 - i * 0.08);
     }
-    addCastleTower(staticG, M, -4.40, 0, 0.55, 0.66, 2.45, 1.45, roofMat, { gilded: fortLv >= 2, dread: isDread });
-    addCastleTower(staticG, M,  4.40, 0, 0.55, 0.66, 2.45, 1.45, roofMat, { gilded: fortLv >= 2, dread: isDread });
+    addCastleTower(staticG, M, -4.40, 0, 0.55, 0.66, 2.45, 1.58, roofMat, { gilded: fortLv >= 2, dread: isDread });
+    addCastleTower(staticG, M,  4.40, 0, 0.55, 0.66, 2.45, 1.58, roofMat, { gilded: fortLv >= 2, dread: isDread });
   }
 
-  // Castle Keep (fortLv >= 2)：后方双高耸皇家护卫箭塔 + 飞扶壁
+  // Castle Keep (fortLv >= 2)：后方双高耸皇家护卫箭塔 + 飞扶壁 + 门楼双垂挂锦旗
   if (fortLv >= 2) {
-    addCastleTower(staticG, M, -2.72, 0, -2.20, 0.84, 4.65, 2.25, roofMat, { gilded: true, dread: isDread });
-    addCastleTower(staticG, M,  2.72, 0, -2.20, 0.84, 4.65, 2.25, roofMat, { gilded: true, dread: isDread });
+    addCastleTower(staticG, M, -2.72, 0, -2.20, 0.84, 4.65, 2.45, roofMat, { gilded: true, dread: isDread });
+    addCastleTower(staticG, M,  2.72, 0, -2.20, 0.84, 4.65, 2.45, roofMat, { gilded: true, dread: isDread });
     for (const sx of [-1, 1]) {
       addBox(staticG, 0.36, 2.4, 0.88, M.marble, sx * 1.85, 3.1, -1.25, 0, 0, sx * 0.35);
       addBox(staticG, 0.42, 0.16, 2.6, M.gold, sx * 1.60, keepTopY + 0.05, -0.55);
+      // 外卫城门垛护墙
+      addBox(staticG, 1.65, 0.95, 0.38, M.stone, sx * 2.45, 0.52, 2.95, 0, -sx * 0.25, 0);
     }
   }
 
   applyUniformShadows(staticG, new Set([M.stone, M.marble, roofMat]));
   bakeStaticGroup(staticG, {
     minShadowRadius: 0,
-    cacheKey: `town_citadel_v2_${stageKey}_${theme}`,
+    cacheKey: `town_citadel_w2b_${stageKey}_${theme}`,
     minMeshesToBake: 2,
   });
   group.add(staticG);
   return { group, animHooks: {} };
 }
 
-// 建筑 2：皇家兵营 / 精锐禁卫军兵营（仅 5 个合批 Mesh、2 个阴影投射器！）
+// 建筑 2：皇家兵营 / 精锐禁卫军兵营（哥特窗 + 雕花封檐板 + 飞檐箭塔 + 铁艺灯笼）
 function buildBarracksPlot(elite, theme, M) {
   const isDread = theme === 'dread';
   const group = new THREE.Group();
@@ -1260,16 +1588,18 @@ function buildBarracksPlot(elite, theme, M) {
   const wallMat = elite ? M.marble : M.stone;
   addBox(staticG, 4.2, 0.40, 3.25, wallMat, 0, 0.20, 0);
   addBox(staticG, 3.7, 2.10, 2.75, wallMat, 0, 1.44, -0.1);
-  addGeo(staticG, archPortalGeo(1.72, 1.92, 0.54, 0.56, isDread ? 'gothic' : 'round'), wallMat, 0, 0.40, 1.44);
+  addGeo(staticG, archPortalGeo(1.72, 1.92, 0.54, 0.56, 'gothic'), wallMat, 0, 0.40, 1.44);
+  addGeo(staticG, sculptedKeystoneReliefGeo(0.24, 0.28, 0.14), M.gold, 0, 2.02, 1.72);
   addBox(staticG, 1.02, 1.36, 0.12, M.timber, 0, 1.10, 1.32);
   for (const sx of [-1.20, 1.20]) {
     addGeo(staticG, flutedColumnGeo(0.11, 0.14, 1.92), wallMat, sx, 0.40, 1.52);
+    addGothicWindow(staticG, M, sx * 1.06, 1.54, 1.30, 0.40, 0.72, 0, M.windowGlow, wallMat, M.timber);
   }
   addGeo(staticG, curvedRoofGableGeo(4.2, 1.35, 3.15), M.roofPrimary, 0, 2.50, -0.1);
-  addCyl(staticG, 0.42, 0.34, 0.12, 6, M.gold, 0, 2.64, 1.52, Math.PI / 2, 0, 0);
-  for (const wx of [-1.26, 1.26]) {
-    addBox(staticG, 0.42, 0.66, 0.14, M.windowGlow, wx, 1.52, 1.32);
-  }
+  addGeo(staticG, sculptedBargeboardGeo(4.2, 1.35, 0.08), elite ? M.gold : M.timber, 0, 2.50, 1.49);
+  addCyl(staticG, 0.42, 0.34, 0.12, 6, M.gold, 0, 2.66, 1.56, Math.PI / 2, 0, 0);
+  addLanternBracket(staticG, M, 0.92, 1.82, 1.46, 0, M.gold, M.windowGlow);
+
   // 院前武器架
   addBox(staticG, 1.10, 0.08, 0.24, M.timber, -1.72, 0.92, 1.60, 0, 0.2, 0);
   addBox(staticG, 0.10, 1.02, 0.10, M.timber, -2.18, 0.60, 1.60);
@@ -1281,8 +1611,8 @@ function buildBarracksPlot(elite, theme, M) {
   if (elite) {
     addBox(staticG, 4.05, 0.14, 0.16, M.gold, 0, 2.54, 1.48);
     addBox(staticG, 0.18, 0.18, 3.18, M.gold, 0, 3.86, -0.1);
-    addCone(staticG, 0.36, 1.35, 8, M.gold, 0, 4.48, -0.1);
-    addCastleTower(staticG, M, 2.08, 0, -0.72, 0.66, 2.75, 1.60, M.roofPrimary, { gilded: true, dread: isDread });
+    addGeo(staticG, flaredSpireRoofGeo(0.38, 1.45, 8), M.gold, 0, 3.88, -0.1);
+    addCastleTower(staticG, M, 2.08, 0, -0.72, 0.66, 2.75, 1.72, M.roofPrimary, { gilded: true, dread: isDread });
     for (const sx of [-1.72, 1.72]) {
       addBox(staticG, 0.44, 0.66, 0.44, wallMat, sx, 0.70, 1.82);
       addCyl(staticG, 0.16, 0.22, 0.92, 8, M.gold, sx, 1.50, 1.82);
@@ -1290,20 +1620,20 @@ function buildBarracksPlot(elite, theme, M) {
     }
   } else {
     addBox(staticG, 1.12, 2.60, 1.12, wallMat, 1.98, 1.50, -0.62);
-    addCone(staticG, 0.84, 1.12, 4, M.roofPrimary, 1.98, 3.36, -0.62);
+    addGeo(staticG, flaredSpireRoofGeo(0.84, 1.28, 6), M.roofPrimary, 1.98, 2.80, -0.62);
   }
 
   applyUniformShadows(staticG, new Set([wallMat, M.roofPrimary]));
   bakeStaticGroup(staticG, {
     minShadowRadius: 0,
-    cacheKey: `town_barracks_v2_${elite ? 'elite' : 'base'}_${theme}`,
+    cacheKey: `town_barracks_w2b_${elite ? 'elite' : 'base'}_${theme}`,
     minMeshesToBake: 2,
   });
   group.add(staticG);
   return { group, animHooks: {} };
 }
 
-// 建筑 3：英雄酒馆（仅 5 个合批 Mesh、2 个阴影投射器！）
+// 建筑 3：英雄酒馆（都铎半木构架 + 雕花封檐板 + 铁艺灯笼 + 格子暖窗 + 柴薪垛与啤酒桶）
 function buildTavernPlot(theme, M) {
   const group = new THREE.Group();
   const staticG = new THREE.Group();
@@ -1316,32 +1646,41 @@ function buildTavernPlot(theme, M) {
   }
   addBox(staticG, 3.48, 0.15, 2.78, M.timber, 0, 1.52, 0);
   addBox(staticG, 3.48, 0.15, 2.78, M.timber, 0, 2.64, 0);
-  addGeo(staticG, curvedRoofGableGeo(3.85, 1.45, 3.05), M.roofAccent, 0, 2.66, 0);
+  // 曲线瓦顶 + 雕花山墙封檐板 + 脊顶金饰
+  addGeo(staticG, curvedRoofGableGeo(3.85, 1.48, 3.05), M.roofAccent, 0, 2.66, 0);
+  addGeo(staticG, sculptedBargeboardGeo(3.85, 1.48, 0.08), M.timber, 0, 2.66, 1.53);
   addGeo(staticG, curvedRoofGableGeo(1.40, 0.62, 1.48), M.roofAccent, -0.52, 3.02, 0.80, 1, 1, 1, Math.PI / 2);
+  addGeo(staticG, sculptedBargeboardGeo(1.40, 0.62, 0.06), M.timber, -0.52, 3.02, 1.55);
+  addBox(staticG, 0.12, 0.12, 3.08, M.gold, 0, 4.16, 0);
+
   addBox(staticG, 0.60, 2.38, 0.60, M.stone, 1.10, 3.35, -0.54);
   addBox(staticG, 0.74, 0.18, 0.74, M.stone, 1.10, 4.58, -0.54);
   addBox(staticG, 0.82, 1.14, 0.16, M.timber, -0.44, 0.88, 1.24);
-  addBox(staticG, 0.22, 0.28, 0.22, M.windowGlow, 0.16, 1.30, 1.38);
+  addLanternBracket(staticG, M, 0.18, 1.38, 1.28, 0, M.timber, M.windowGlow);
   addBox(staticG, 0.68, 0.08, 0.08, M.timber, 1.68, 1.82, 1.20, 0, 0.45, 0);
   addBox(staticG, 0.46, 0.40, 0.08, M.gold, 1.94, 1.54, 1.08, 0, 0.45, 0);
+  // 格子窗框（细木十字窗棂，更有质感！）
   for (const [wx, wy] of [[0.76, 0.98], [-1.10, 2.08], [0.0, 2.08], [1.10, 2.08]]) {
-    addBox(staticG, 0.54, 0.54, 0.16, M.windowGlow, wx, wy, 1.35);
+    addBox(staticG, 0.56, 0.56, 0.14, M.windowGlow, wx, wy, 1.34);
+    addBox(staticG, 0.05, 0.58, 0.18, M.timber, wx, wy, 1.36);
+    addBox(staticG, 0.58, 0.05, 0.18, M.timber, wx, wy, 1.36);
   }
   for (const [bx, bz] of [[-1.50, 1.50], [-1.16, 1.60], [1.32, 1.52]]) {
     addCyl(staticG, 0.21, 0.21, 0.54, 8, M.timber, bx, 0.50, bz);
   }
+  addGeo(staticG, sculptedFirewoodStackGeo(0.70, 0.34, 0.36, 7), M.timber, 1.72, 0.32, 0.45, 1, 1, 1, 0.2);
 
   applyUniformShadows(staticG, new Set([M.stone, M.roofAccent]));
   bakeStaticGroup(staticG, {
     minShadowRadius: 0,
-    cacheKey: `town_tavern_v2_${theme}`,
+    cacheKey: `town_tavern_w2b_${theme}`,
     minMeshesToBake: 2,
   });
   group.add(staticG);
   return { group, animHooks: {} };
 }
 
-// 建筑 4：魔法高塔（仅 4 个静态合批 Mesh + 旋转星盘与悬浮晶核！）
+// 建筑 4：魔法高塔（哥特奥术尖窗 + 飞檐曲面紫晶尖顶 + 悬浮晶核 + 双旋转星盘环！）
 function buildMageGuildPlot(level, theme, M) {
   const isDread = theme === 'dread';
   const group = new THREE.Group();
@@ -1359,7 +1698,7 @@ function buildMageGuildPlot(level, theme, M) {
   addGeo(staticG, archPortalGeo(1.16, 1.48, 0.40, 0.38, 'gothic'), M.marble, 0, 0.46, baseR * 0.96);
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
-    addBox(staticG, 0.24, towerH * 0.34, 0.14, M.arcaneGlow, Math.sin(a) * baseR * 0.92, 0.50 + towerH * 0.62, Math.cos(a) * baseR * 0.92, 0, a, 0);
+    addGothicWindow(staticG, M, Math.sin(a) * baseR * 0.90, 0.50 + towerH * 0.62, Math.cos(a) * baseR * 0.90, 0.30, towerH * 0.28, a, M.arcaneGlow, M.marble, M.gold);
   }
 
   const topY = 0.50 + towerH;
@@ -1371,24 +1710,24 @@ function buildMageGuildPlot(level, theme, M) {
       const a = (i / 6) * Math.PI * 2;
       addGeo(staticG, flutedColumnGeo(0.08, 0.10, 1.32), M.marble, Math.cos(a) * baseR * 0.96, topY + 0.40, Math.sin(a) * baseR * 0.96);
     }
-    addCone(staticG, baseR * 1.26, 2.30, 10, M.roofArcane, 0, topY + 2.80, 0);
+    addGeo(staticG, flaredSpireRoofGeo(baseR * 1.28, 2.55, 10), M.roofArcane, 0, topY + 1.65, 0);
     for (const sx of [-1.66, 1.66]) {
       addCyl(staticG, 0.40, 0.50, 2.70, 8, M.marble, sx, 1.82, 0.24);
-      addCone(staticG, 0.54, 1.22, 8, M.roofArcane, sx, 3.74, 0.24);
+      addGeo(staticG, flaredSpireRoofGeo(0.56, 1.35, 8), M.roofArcane, sx, 3.16, 0.24);
     }
   } else {
-    addCone(staticG, baseR * 1.24, 2.00 + (level - 1) * 0.45, 10, M.roofArcane, 0, topY + 1.40 + (level - 1) * 0.22, 0);
+    addGeo(staticG, flaredSpireRoofGeo(baseR * 1.26, 2.15 + (level - 1) * 0.45, 10), M.roofArcane, 0, topY + 0.40, 0);
   }
 
   applyUniformShadows(staticG, new Set([M.marble, M.roofArcane]));
   bakeStaticGroup(staticG, {
     minShadowRadius: 0,
-    cacheKey: `town_mage_v2_lv${level}_${theme}`,
+    cacheKey: `town_mage_w2b_lv${level}_${theme}`,
     minMeshesToBake: 2,
   });
   group.add(staticG);
 
-  const orbY = level >= 3 ? (topY + 4.38) : (topY + 2.82 + (level - 1) * 0.45);
+  const orbY = level >= 3 ? (topY + 4.48) : (topY + 2.86 + (level - 1) * 0.45);
   const orb = new THREE.Mesh(
     sharedGeo('town_arcane_orb', () => new THREE.OctahedronGeometry(0.42, 1)),
     M.arcaneGlow
@@ -1425,7 +1764,7 @@ function buildMageGuildPlot(level, theme, M) {
   return { group, animHooks: { orb, orbBaseY: orbY, rings, isDread } };
 }
 
-// 建筑 5：王国商行（仅 5 个合批 Mesh、1 个阴影投射器！）
+// 建筑 5：王国商行（飞檐条纹彩帐 + 货摊木箱 + 鎏金贸易天平柱 + 集市暖灯）
 function buildMarketplacePlot(theme, M) {
   const group = new THREE.Group();
   const staticG = new THREE.Group();
@@ -1444,33 +1783,33 @@ function buildMarketplacePlot(theme, M) {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       addCyl(g, 0.06, 0.07, pv.h, 6, M.timber, sx * (pv.w * 0.44), pv.h * 0.5, sz * (pv.d * 0.42));
     }
-    addCone(g, Math.max(pv.w, pv.d) * 0.72, 1.04, 4, pv.roof, 0, pv.h + 0.50, 0);
+    addGeo(g, flaredSpireRoofGeo(Math.max(pv.w, pv.d) * 0.72, 1.08, 4), pv.roof, 0, pv.h, 0, 1, 1, 1, Math.PI / 4);
     addBox(g, pv.w * 1.02, 0.16, pv.d * 1.02, pv.trim, 0, pv.h, 0);
-    addCone(g, 0.10, 0.26, 6, M.gold, 0, pv.h + 1.14, 0);
+    addCone(g, 0.10, 0.28, 6, M.gold, 0, pv.h + 1.16, 0);
     addBox(g, pv.w * 0.80, 0.54, 0.46, M.timber, 0, 0.27, pv.d * 0.20);
     addBox(g, 0.34, 0.30, 0.30, M.gold, -0.30, 0.70, pv.d * 0.18, 0, 0.2, 0);
     addCyl(g, 0.13, 0.13, 0.40, 7, pv.trim, 0.30, 0.68, pv.d * 0.18, 0, 0, Math.PI / 2);
     staticG.add(g);
   }
 
-  // 中央鎏金商业天平纪念碑
   addCyl(staticG, 0.32, 0.42, 0.34, 8, M.marble, 0.04, 0.38, -0.16);
   addGeo(staticG, flutedColumnGeo(0.10, 0.13, 1.72), M.marble, 0.04, 0.54, -0.16);
   addBox(staticG, 1.14, 0.09, 0.09, M.gold, 0.04, 2.34, -0.16, 0, 0, 0.06);
   addCyl(staticG, 0.22, 0.10, 0.12, 8, M.gold, -0.46, 1.98, -0.16);
   addCyl(staticG, 0.22, 0.10, 0.12, 8, M.gold,  0.54, 2.08, -0.16);
+  addLanternBracket(staticG, M, -1.78, 1.56, 0.35, 0.4, M.timber, M.gold);
 
   applyUniformShadows(staticG, new Set([M.clothPrimary, M.clothAccent]));
   bakeStaticGroup(staticG, {
     minShadowRadius: 0,
-    cacheKey: `town_marketplace_v2_${theme}`,
+    cacheKey: `town_marketplace_w2b_${theme}`,
     minMeshesToBake: 2,
   });
   group.add(staticG);
   return { group, animHooks: {} };
 }
 
-// 建筑 6：皇家铁匠铺（仅 4 个静态合批 Mesh + 1 动态熔炉核心 + 停放 3D 重型弩车！）
+// 建筑 6：皇家铁匠铺（雕花封檐板 + 炽红熔炉 + 铁砧 + 柴堆 + 3D 重型弩车！）
 function buildBlacksmithPlot(theme, M) {
   const group = new THREE.Group();
   const staticG = new THREE.Group();
@@ -1478,14 +1817,16 @@ function buildBlacksmithPlot(theme, M) {
   addBox(staticG, 3.9, 0.30, 3.05, M.stone, 0, 0.15, 0);
   addBox(staticG, 2.55, 1.82, 2.15, M.stone, -0.56, 1.20, -0.24);
   addGeo(staticG, curvedRoofGableGeo(3.15, 1.24, 2.65), M.roofAccent, -0.56, 2.12, -0.24);
+  addGeo(staticG, sculptedBargeboardGeo(3.15, 1.24, 0.08), M.timber, -0.56, 2.12, 1.09);
   addBox(staticG, 0.84, 3.45, 0.84, M.stone, -1.30, 2.00, -0.62);
   addBox(staticG, 0.98, 0.18, 0.98, M.iron, -1.30, 3.78, -0.62);
   addGeo(staticG, archPortalGeo(1.14, 1.14, 0.42, 0.40, 'round'), M.stone, -0.56, 0.30, 0.88);
+  addLanternBracket(staticG, M, 0.45, 1.56, 0.88, 0, M.iron, M.emberGlow);
   addBox(staticG, 0.54, 0.34, 0.36, M.timber, -0.54, 0.48, 1.48);
   addBox(staticG, 0.62, 0.24, 0.24, M.iron, -0.54, 0.74, 1.48, 0, 0.15, 0);
   addBox(staticG, 0.70, 0.32, 0.42, M.timber, -1.42, 0.46, 1.42, 0, -0.2, 0);
+  addGeo(staticG, sculptedFirewoodStackGeo(0.68, 0.32, 0.36, 19), M.timber, -1.96, 0.30, 0.45, 1, 1, 1, 0.3);
 
-  // 标志性 3D 攻城重型弩车（Ballista）
   const bal = new THREE.Group();
   bal.position.set(1.32, 0.30, 0.46);
   bal.rotation.y = -0.52;
@@ -1504,7 +1845,7 @@ function buildBlacksmithPlot(theme, M) {
   applyUniformShadows(staticG, new Set([M.stone, M.roofAccent]));
   bakeStaticGroup(staticG, {
     minShadowRadius: 0,
-    cacheKey: `town_blacksmith_v2_${theme}`,
+    cacheKey: `town_blacksmith_w2b_${theme}`,
     minMeshesToBake: 2,
   });
   group.add(staticG);
@@ -1521,7 +1862,7 @@ function buildBlacksmithPlot(theme, M) {
   return { group, animHooks: { furnaceCore } };
 }
 
-// 建筑 7：皇家马厩（仅 4 个静态合批 Mesh、1 个阴影投射器！）
+// 建筑 7：皇家马厩（雕花封檐板 + 牧场围栏 + 干草垛 + 风格化皇家战马！）
 function buildStablesPlot(theme, M) {
   const group = new THREE.Group();
   const staticG = new THREE.Group();
@@ -1529,6 +1870,8 @@ function buildStablesPlot(theme, M) {
   addBox(staticG, 3.65, 0.26, 2.45, M.stone, 0, 0.13, -0.52);
   addBox(staticG, 3.38, 1.58, 2.08, M.timber, 0, 1.04, -0.52);
   addGeo(staticG, curvedRoofGableGeo(3.95, 1.28, 2.45), M.roofAccent, 0, 1.84, -0.52);
+  addGeo(staticG, sculptedBargeboardGeo(3.95, 1.28, 0.08), M.timber, 0, 1.84, 0.71);
+  addLanternBracket(staticG, M, 1.42, 1.48, 0.56, 0, M.timber, M.hay);
   for (const sx of [-1.00, 0, 1.00]) {
     addBox(staticG, 0.68, 1.08, 0.16, M.stone, sx, 0.78, 0.52);
     addBox(staticG, 0.60, 0.46, 0.18, M.timber, sx, 0.50, 0.56);
@@ -1549,7 +1892,6 @@ function buildStablesPlot(theme, M) {
     }
   }
 
-  // 风格化皇家战马雕塑（完整显露于前景牧场！）
   const horse = new THREE.Group();
   horse.position.set(0.64, 0.14, 1.14);
   horse.rotation.y = 0.78;
@@ -1565,14 +1907,14 @@ function buildStablesPlot(theme, M) {
   applyUniformShadows(staticG, new Set([M.roofAccent]));
   bakeStaticGroup(staticG, {
     minShadowRadius: 0,
-    cacheKey: `town_stables_v2_${theme}`,
+    cacheKey: `town_stables_w2b_${theme}`,
     minMeshesToBake: 2,
   });
   group.add(staticG);
   return { group, animHooks: {} };
 }
 
-// 建筑 8：圣杯神殿（仅 2 个静态合批 Mesh + 冲天圣光柱 + 旋转圣殿金环！）
+// 建筑 8：圣杯神殿（白玉八柱圆殿 + 鎏金穹顶 + 圣杯金爵 + 冲天圣光柱 + 天界金环！）
 function buildGrailShrinePlot(theme, M) {
   const isDread = theme === 'dread';
   const group = new THREE.Group();
@@ -1589,8 +1931,8 @@ function buildGrailShrinePlot(theme, M) {
   }
   addCyl(staticG, 2.00, 1.94, 0.34, 16, M.marble, 0, 3.34, 0);
   addCyl(staticG, 2.04, 2.04, 0.14, 16, M.gold, 0, 3.54, 0);
-  addDome(staticG, 1.84, M.gold, 0, 3.56, 0, 1.02);
-  addCone(staticG, 0.28, 1.12, 8, M.gold, 0, 5.82, 0);
+  addDome(staticG, 1.84, M.gold, 0, 3.56, 0, 1.04);
+  addGeo(staticG, flaredSpireRoofGeo(0.32, 1.25, 8), M.gold, 0, 5.42, 0);
 
   addCyl(staticG, 0.54, 0.70, 0.70, 10, M.marble, 0, 1.02, 0);
   addCyl(staticG, 0.14, 0.22, 0.50, 8, M.gold, 0, 1.60, 0);
@@ -1599,7 +1941,7 @@ function buildGrailShrinePlot(theme, M) {
   applyUniformShadows(staticG, new Set([M.marble]));
   bakeStaticGroup(staticG, {
     minShadowRadius: 0,
-    cacheKey: `town_grail_v2_${theme}`,
+    cacheKey: `town_grail_w2_${theme}`,
     minMeshesToBake: 2,
   });
   group.add(staticG);
@@ -1629,36 +1971,38 @@ function buildGrailShrinePlot(theme, M) {
 }
 
 // =========================================================================
-// 4. 鲜活世界环境层：3D 雕塑流云 / 翱翔狮鹫 / 迎风战旗 / 环境尘雾火星
+// 4. 鲜活世界环境层：高空舒展流云 / 翱翔狮鹫 / 迎风战旗 / 旋转风向标 / 瀑布水车 / 微粒
 // =========================================================================
 function buildAmbientLife(theme, M) {
   const isDread = theme === 'dread';
   const group = new THREE.Group();
   group.name = 'town_ambient_life';
 
-  // A) 雕塑 3D 体积积云（1 个 InstancedMesh 容纳 7 朵共 28 团蓬松云团，自由飘过蓝天！）
+  // A) 舒展轻盈的高空卷云/积云带（推远至 Z=-38..-56、扁长平底多蓬松廓形，柔和烘托雪山天际！）
   const cloudPuffGeo = sharedGeo('town_cloud_puff', () => new THREE.IcosahedronGeometry(1.0, 1));
   const cloudDefs = [
-    { cx: -24, y: 15.8, z: -26, spd: 0.42, sc: 1.35 },
-    { cx:  -8, y: 17.6, z: -30, spd: 0.34, sc: 1.55 },
-    { cx:  10, y: 16.4, z: -28, spd: 0.38, sc: 1.45 },
-    { cx:  26, y: 15.2, z: -22, spd: 0.48, sc: 1.22 },
-    { cx: -16, y: 14.8, z: -18, spd: 0.52, sc: 1.02 },
-    { cx:  19, y: 15.6, z: -17, spd: 0.44, sc: 1.08 },
-    { cx:   0, y: 18.8, z: -34, spd: 0.28, sc: 1.65 },
+    { cx: -32, y: 21.5, z: -42, spd: 0.36, sc: 1.55 },
+    { cx: -10, y: 24.2, z: -50, spd: 0.28, sc: 1.85 },
+    { cx:  14, y: 22.8, z: -46, spd: 0.32, sc: 1.70 },
+    { cx:  36, y: 20.6, z: -38, spd: 0.40, sc: 1.45 },
+    { cx: -22, y: 23.0, z: -54, spd: 0.24, sc: 1.95 },
+    { cx:  26, y: 24.8, z: -56, spd: 0.26, sc: 1.80 },
   ];
+  // 舒展水平拉伸云团轮廓（宽平云底 + 柔和蓬松云顶，彻底告别紧凑圆球！）
   const puffOffsets = [
-    [ 0.0,  0.22,  0.0, 1.55, 0.82, 1.10],
-    [-1.4, -0.05,  0.1, 1.18, 0.65, 0.92],
-    [ 1.4, -0.08, -0.1, 1.22, 0.66, 0.94],
-    [ 0.3, -0.18,  0.5, 1.05, 0.54, 0.85],
+    [ 0.0,  0.22,  0.0, 2.55, 0.72, 1.05],
+    [-2.2, -0.06,  0.2, 2.05, 0.56, 0.92],
+    [ 2.3, -0.08, -0.1, 2.10, 0.58, 0.94],
+    [-3.9, -0.16,  0.1, 1.42, 0.42, 0.78],
+    [ 4.1, -0.18, -0.2, 1.38, 0.40, 0.76],
+    [ 0.6,  0.42, -0.2, 1.45, 0.62, 0.88],
   ];
   const cloudMesh = new THREE.InstancedMesh(cloudPuffGeo, M.cloud, cloudDefs.length * puffOffsets.length);
   cloudMesh.castShadow = false;
   cloudMesh.receiveShadow = false;
   group.add(cloudMesh);
 
-  // B) 盘旋翱翔的 3D 狮鹫/雄鹰（3 个 InstancedMesh）
+  // B) 盘旋翱翔的 3D 狮鹫 / 魔鸦
   const birdCount = 6;
   const bodyGeo = sharedGeo('town_bird_body', () => {
     const g = new THREE.ConeGeometry(0.14, 0.72, 5);
@@ -1667,10 +2011,7 @@ function buildAmbientLife(theme, M) {
   });
   const wingLGeo = sharedGeo('town_bird_wingL', () => {
     const sh = new THREE.Shape();
-    sh.moveTo(0, 0.14);
-    sh.lineTo(-0.92, 0.02);
-    sh.lineTo(-0.62, -0.22);
-    sh.lineTo(0, -0.14);
+    sh.moveTo(0, 0.14); sh.lineTo(-0.92, 0.02); sh.lineTo(-0.62, -0.22); sh.lineTo(0, -0.14);
     sh.closePath();
     const g = new THREE.ShapeGeometry(sh);
     g.rotateX(-Math.PI / 2);
@@ -1678,10 +2019,7 @@ function buildAmbientLife(theme, M) {
   });
   const wingRGeo = sharedGeo('town_bird_wingR', () => {
     const sh = new THREE.Shape();
-    sh.moveTo(0, 0.14);
-    sh.lineTo(0.92, 0.02);
-    sh.lineTo(0.62, -0.22);
-    sh.lineTo(0, -0.14);
+    sh.moveTo(0, 0.14); sh.lineTo(0.92, 0.02); sh.lineTo(0.62, -0.22); sh.lineTo(0, -0.14);
     sh.closePath();
     const g = new THREE.ShapeGeometry(sh);
     g.rotateX(-Math.PI / 2);
@@ -1697,9 +2035,9 @@ function buildAmbientLife(theme, M) {
     birdDefs.push({
       cx: (i % 2 === 0 ? -2.2 : 2.8) + (i - 2.5) * 1.6,
       cz: -5.5 - (i % 3) * 2.6,
-      rx: 7.2 + (i % 3) * 3.4,
+      rx: 7.4 + (i % 3) * 3.4,
       rz: 4.5 + ((i + 1) % 3) * 2.0,
-      y: 11.4 + (i % 4) * 1.25,
+      y: 12.0 + (i % 4) * 1.25,
       spd: 0.24 + (i % 3) * 0.07,
       phase: i * 1.15,
       scale: 0.78 + (i % 3) * 0.16,
@@ -1709,21 +2047,64 @@ function buildAmbientLife(theme, M) {
   // C) 迎风招展的雕塑燕尾皇家战旗（1 个 InstancedMesh）
   const bannerGeo = sculptedSwallowtailBannerGeo(1.05, 0.48, 0.28, 0.024, 0.055);
   const bannerAnchors = [
-    [-2.50, 8.95, -3.60, 1.05],
-    [ 2.50, 8.95, -3.60, 1.05],
-    [-4.40, 7.95, -4.45, 0.85],
-    [ 4.40, 7.95, -4.45, 0.85],
+    [-2.50, 9.10, -3.60, 1.05],
+    [ 2.50, 9.10, -3.60, 1.05],
+    [-4.40, 8.05, -4.45, 0.85],
+    [ 4.40, 8.05, -4.45, 0.85],
     [-10.2, 6.20, -1.10, 0.92],
     [-1.70, 2.05,  4.10, 0.74],
     [ 1.70, 2.05,  4.10, 0.74],
-    [ 0.00, 12.0, -5.55, 1.15],
+    [ 0.00, 12.2, -5.55, 1.15],
   ];
   const bannerMesh = new THREE.InstancedMesh(bannerGeo, M.clothPrimary, bannerAnchors.length);
   bannerMesh.castShadow = false;
   bannerMesh.receiveShadow = false;
   group.add(bannerMesh);
 
-  // D) 环境微粒系统（瀑布水雾 + 铁匠火星 + 酒馆炊烟 + 谷中金色流萤）
+  // D) 屋顶轻旋鎏金风向标（1 个 InstancedMesh：酒馆、马厩、铁匠铺与桥亭！）
+  const vaneGeo = sculptedWeathervaneArrowGeo(0.82, 0.34);
+  const vaneAnchors = [
+    { x:  -7.4, y: 4.78, z:  4.8, need: 'tavern' },
+    { x: -14.8, y: 3.92, z:  3.0, need: 'stables_town' },
+    { x:  11.2, y: 5.55, z: -0.9, need: 'blacksmith' },
+    { x: -15.4, y: 0.65, z:  5.65, need: null },
+  ];
+  const vaneMesh = new THREE.InstancedMesh(vaneGeo, M.gold, vaneAnchors.length);
+  vaneMesh.castShadow = false;
+  group.add(vaneMesh);
+
+  // E) 瀑布水潭旁缓缓转动的木质水车（仅 1 个合批动态 Mesh！）
+  const wheelGeo = sharedGeo('town_waterwheel_w2', () => {
+    const tmp = new THREE.Group();
+    const dm = new THREE.MeshBasicMaterial();
+    const r = 1.05;
+    tmp.add(new THREE.Mesh(new THREE.TorusGeometry(r, 0.075, 6, 16), dm));
+    const rim2 = new THREE.Mesh(new THREE.TorusGeometry(r, 0.075, 6, 16), dm);
+    rim2.position.z = 0.28;
+    tmp.add(rim2);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.08, r * 2.0, 0.08), dm);
+      spoke.position.z = 0.14;
+      spoke.rotation.z = a;
+      tmp.add(spoke);
+      const paddle = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.28, 0.38), dm);
+      paddle.position.set(Math.cos(a) * r, Math.sin(a) * r, 0.14);
+      paddle.rotation.z = a;
+      tmp.add(paddle);
+    }
+    bakeStaticGroup(tmp, { keepShadows: false, minMeshesToBake: 2 });
+    const g = tmp.children[0].geometry;
+    dm.dispose();
+    return g;
+  });
+  const waterwheel = new THREE.Mesh(wheelGeo, M.timber);
+  waterwheel.position.set(-14.6, -1.18, 6.15);
+  waterwheel.rotation.y = 0.30;
+  waterwheel.castShadow = false;
+  group.add(waterwheel);
+
+  // F) 环境微粒系统（瀑布水雾 + 铁匠铺炽热火星 + 酒馆青烟 + 山谷流萤/火山余烬）
   const moteCount = 96;
   const motePos = new Float32Array(moteCount * 3);
   const moteCol = new Float32Array(moteCount * 3);
@@ -1732,8 +2113,8 @@ function buildAmbientLife(theme, M) {
   for (let i = 0; i < moteCount; i++) {
     let kind = 0;
     if (i < 30) kind = 0;
-    else if (i < 52) kind = 1;
-    else if (i < 70) kind = 2;
+    else if (i < 54) kind = 1;
+    else if (i < 72) kind = 2;
     else kind = 3;
     moteSeed[i * 4 + 0] = kind;
     moteSeed[i * 4 + 1] = rnd() * 6.283;
@@ -1785,6 +2166,9 @@ function buildAmbientLife(theme, M) {
     birdDefs,
     bannerMesh,
     bannerAnchors,
+    vaneMesh,
+    vaneAnchors,
+    waterwheel,
     motePoints,
     motePos,
     moteSeed,
@@ -1800,15 +2184,15 @@ export class TownScene3D {
     this.renderer = renderer;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x5a8ec7);
-    this.scene.fog = new THREE.Fog(0xa2cce8, 46, 145);
+    this.scene.fog = new THREE.Fog(0xa6d0ec, 52, 160);
     if (envMap) this.scene.environment = envMap;
 
     const aspect = (typeof window !== 'undefined' && window.innerWidth && window.innerHeight)
       ? (window.innerWidth / Math.max(1, window.innerHeight))
       : (16 / 9);
-    this.camera = new THREE.PerspectiveCamera(40, aspect, 0.3, 240);
-    this.camera.position.set(1.6, 9.8, 31.6);
-    this.camera.lookAt(0, 5.1, -3.6);
+    this.camera = new THREE.PerspectiveCamera(40, aspect, 0.3, 260);
+    this.camera.position.set(1.4, 9.6, 31.8);
+    this.camera.lookAt(0, 5.2, -3.6);
 
     this.active = false;
     this.theme = 'royal';
@@ -1821,13 +2205,13 @@ export class TownScene3D {
     this._justBuiltId = null;
     this._time = 0;
 
-    // 预分配复用临时对象（确保 update() 与拾取 100% 零堆内存分配！）
+    // 预分配复用临时对象（确保 update() 与拾取 100% 零堆分配！）
     this._raycaster = new THREE.Raycaster();
     this._ndc = new THREE.Vector2();
-    this._camPosCur = new THREE.Vector3(1.6, 9.8, 31.6);
-    this._camPosGoal = new THREE.Vector3(1.6, 9.8, 31.6);
-    this._camTgtCur = new THREE.Vector3(0, 5.1, -3.6);
-    this._camTgtGoal = new THREE.Vector3(0, 5.1, -3.6);
+    this._camPosCur = new THREE.Vector3(1.4, 9.6, 31.8);
+    this._camPosGoal = new THREE.Vector3(1.4, 9.6, 31.8);
+    this._camTgtCur = new THREE.Vector3(0, 5.2, -3.6);
+    this._camTgtGoal = new THREE.Vector3(0, 5.2, -3.6);
     this._parallaxTargetX = 0;
     this._parallaxTargetY = 0;
     this._parallaxX = 0;
@@ -1867,6 +2251,7 @@ export class TownScene3D {
     this._sunSprite = null;
     this._sunbeamMat = null;
     this._sunbeamMesh = null;
+    this._mistMat = null;
     this._starPoints = null;
     this._starMat = null;
     this._waterMat = null;
@@ -1895,10 +2280,10 @@ export class TownScene3D {
   }
 
   _initLightsAndSky() {
-    this._hemiLight = new THREE.HemisphereLight(0xa4d6ff, 0x56724a, 0.96);
+    this._hemiLight = new THREE.HemisphereLight(0xa6d8ff, 0x547248, 0.98);
     this.scene.add(this._hemiLight);
 
-    this._sunLight = new THREE.DirectionalLight(0xfff2d2, 2.40);
+    this._sunLight = new THREE.DirectionalLight(0xfff3d4, 2.42);
     this._sunLight.position.set(22, 24, 17);
     this._sunLight.castShadow = true;
     this._sunLight.shadow.mapSize.set(1024, 1024);
@@ -1912,7 +2297,7 @@ export class TownScene3D {
     this._sunLight.shadow.normalBias = 0.035;
     this.scene.add(this._sunLight);
 
-    this._fillLight = new THREE.DirectionalLight(0xffe4b8, 0.52);
+    this._fillLight = new THREE.DirectionalLight(0xffe4b8, 0.54);
     this._fillLight.position.set(-18, 13, 18);
     this._fillLight.castShadow = false;
     this.scene.add(this._fillLight);
@@ -1921,17 +2306,17 @@ export class TownScene3D {
     this._magmaLight.position.set(0, 2.6, 7.4);
     this.scene.add(this._magmaLight);
 
-    this._skyMat = makeAtmosphereSkyMaterial(0x1e60c4, 0xc2e2fa, 0xfff4d4);
+    this._skyMat = makeAtmosphereSkyMaterial(0x1d5ec2, 0xc5e4fb, 0xfff5d8);
     const sky = new THREE.Mesh(
-      sharedGeo('town_sky_dome', () => new THREE.SphereGeometry(145, 24, 16)),
+      sharedGeo('town_sky_dome', () => new THREE.SphereGeometry(165, 24, 16)),
       this._skyMat
     );
     sky.frustumCulled = false;
     this._root.add(sky);
 
     this._sunSprite = makeGlowSprite('rgba(255,250,224,0.96)', 'rgba(255,212,110,0)', 128);
-    this._sunSprite.scale.set(26, 26, 1);
-    this._sunSprite.position.set(36, 24, -68);
+    this._sunSprite.scale.set(28, 28, 1);
+    this._sunSprite.position.set(36, 26, -78);
     this._root.add(this._sunSprite);
 
     this._sunbeamMat = makeSunbeamMaterial();
@@ -1958,6 +2343,16 @@ export class TownScene3D {
     this._sunbeamMesh.renderOrder = 2;
     this._root.add(this._sunbeamMesh);
 
+    // 谷底大气轻雾丝带（柔和分隔前景主城与远景雪峰，增强绘画层次！）
+    this._mistMat = makeValleyMistMaterial();
+    const mistMesh = new THREE.Mesh(
+      sharedGeo('town_valley_mist_plane', () => new THREE.PlaneGeometry(118, 16)),
+      this._mistMat
+    );
+    mistMesh.position.set(0, 6.2, -26.5);
+    mistMesh.renderOrder = 1;
+    this._root.add(mistMesh);
+
     const starCount = 150;
     const starGeo = sharedGeo('town_starfield_v2', () => {
       const rnd = seededRnd(5563);
@@ -1965,7 +2360,7 @@ export class TownScene3D {
       for (let i = 0; i < starCount; i++) {
         const theta = (rnd() - 0.5) * Math.PI * 1.15;
         const phi = 0.08 + rnd() * 0.45;
-        const R = 112;
+        const R = 122;
         pts[i * 3]     = Math.sin(theta) * Math.cos(phi) * R;
         pts[i * 3 + 1] = Math.sin(phi) * R + 4;
         pts[i * 3 + 2] = -Math.cos(theta) * Math.cos(phi) * R;
@@ -1976,7 +2371,7 @@ export class TownScene3D {
     });
     this._starMat = new THREE.PointsMaterial({
       color: 0xfff8dc,
-      size: 1.65,
+      size: 1.75,
       map: makeSoftParticleTexture(),
       transparent: true,
       opacity: 0.0,
@@ -2074,13 +2469,13 @@ export class TownScene3D {
     const wg = new THREE.Group();
     wg.name = `town_world_${theme}`;
 
-    // 1) 烘焙地形 + 台地 + 三孔高架桥 + 宏伟白玉阶梯 + 远景雪山
+    // 1) 烘焙地形 + 多层锯齿山脉 + 高架桥 + 白玉阶梯 + 苔岩/常春藤/蕨丛/栈桥
     wg.add(buildTerrainGroup(theme, M));
 
-    // 2) 实例化松柏森林（仅 2 meshes）
+    // 2) 实例化垂枝雪松林 + 金翠橡树林
     wg.add(buildInstancedTrees(theme, M));
 
-    // 3) 前景流动河谷水面（Royal = 翡翠碧蓝河水, Dread = 炽热动态熔岩谷）
+    // 3) 前景流动河谷水面 / 火山熔岩谷
     this._waterMat = isDread
       ? getSharedMaterial('town_dread_lava_mat', () => makeLavaMaterial())
       : makeTownRiverMaterial();
@@ -2093,7 +2488,7 @@ export class TownScene3D {
     waterMesh.position.set(0, -1.85, 7.6);
     wg.add(waterMesh);
 
-    // 4) 左侧悬崖飞瀑（严格 clamp t ∈ [0,1] 杜绝任何 Float32 NaN，银链飞瀑直泻入潭！）
+    // 4) 左侧悬崖飞瀑（严格 clamp 零 NaN）
     this._waterfallMat = makeTownWaterfallMaterial(isDread);
     const wfGeo = sharedGeo('town_waterfall_ribbon_v2', () => {
       const g = new THREE.PlaneGeometry(2.65, 6.8, 4, 12);
@@ -2113,7 +2508,7 @@ export class TownScene3D {
     wfMesh.renderOrder = 1;
     wg.add(wfMesh);
 
-    // 5) 鲜活环境层（流云、翱翔狮鹫、迎风战旗、环境微粒）
+    // 5) 鲜活环境层（舒展流云、翱翔狮鹫、迎风战旗、旋转风向标、转动水车、环境微粒）
     this._ambient = buildAmbientLife(theme, M);
     wg.add(this._ambient.group);
 
@@ -2209,7 +2604,7 @@ export class TownScene3D {
       this._magmaLight.intensity = isDread ? 5.2 : 0.0;
     }
     if (this._sunSprite) {
-      this._sunSprite.position.set(this._vScratch.x * 64, Math.max(18, this._vScratch.y * 42), -68);
+      this._sunSprite.position.set(this._vScratch.x * 68, Math.max(20, this._vScratch.y * 46), -78);
       this._sunSprite.material.color.setHex(pal.sun);
       this._sunSprite.material.opacity = isDread ? 0.85 : (palKey === 'night' ? 0.65 : 0.94);
     }
@@ -2217,6 +2612,10 @@ export class TownScene3D {
       this._sunbeamMat.uniforms.uColor.value.setHex(pal.sun);
       this._sunbeamMat.uniforms.uOpacity.value = pal.beamOp;
       if (this._sunbeamMesh) this._sunbeamMesh.visible = pal.beamOp > 0.02;
+    }
+    if (this._mistMat) {
+      this._mistMat.uniforms.uColor.value.setHex(pal.mistCol);
+      this._mistMat.uniforms.uOpacity.value = pal.mistOp;
     }
     if (this._starMat) {
       this._starMat.opacity = pal.starOp;
@@ -2404,7 +2803,7 @@ export class TownScene3D {
           ? `Build for ${cost?.gold || 1500}G / ${cost?.wood || 6}W / ${cost?.ore || 6}O`
           : `造价：${cost?.gold || 1500}金 ${cost?.wood || 6}木 ${cost?.ore || 6}矿`;
       }
-      hint = lv >= 2 ? (isEn ? 'Click to Inspect / Upgrade' : '点击查看 / 升级') : (isEn ? 'Click to Build' : '点击建造');
+      hint = lv >= 2 ? (isEn ? 'Click to Open Spell Shrine' : '点击进入魔法圣殿') : (isEn ? 'Click to Build' : '点击建造');
     } else if (plotId === 'grail_shrine') {
       if (slot.built) {
         name = isEn ? 'Grail Sanctuary ✦' : '圣杯神殿 ✦';
@@ -2527,20 +2926,19 @@ export class TownScene3D {
     this._camTgtGoal.set(cfg.x, cfg.y + 2.3, cfg.z);
   }
 
-  // 鼠标拖拽微旋与滚轮缩放（平滑阻尼限幅，永不穿模或背离峡谷正面！）
+  // 丝滑阻尼鼠标拖拽微旋与滚轮缩放（严密安全限幅：绝不穿入地底或绕至山脉背面！）
   onPointerDrag(dx = 0, dy = 0) {
     if (!this.active) return;
     if (this.camPreset === 'orbit') this.setCameraPreset('overview');
-    this._dragYawGoal = clamp(this._dragYawGoal - dx * 0.0042, -0.58, 0.58);
-    this._dragPitchGoal = clamp(this._dragPitchGoal + dy * 0.0026, -0.18, 0.28);
+    this._dragYawGoal = clamp(this._dragYawGoal - dx * 0.0040, -0.52, 0.52);
+    this._dragPitchGoal = clamp(this._dragPitchGoal + dy * 0.0024, -0.14, 0.26);
   }
 
   onWheel(deltaY = 0) {
     if (!this.active) return;
-    this._zoomGoal = clamp(this._zoomGoal + Math.sign(deltaY) * 0.08, 0.68, 1.30);
+    this._zoomGoal = clamp(this._zoomGoal + Math.sign(deltaY) * 0.075, 0.68, 1.24);
   }
 
-  // 供 perf-engine 空闲分片预热共享材质与烘焙地形缓存，消除首次进城卡顿！
   prewarm(theme = 'royal') {
     if (this._builtTheme) return;
     this._buildWorldForTheme(theme === 'dread' ? 'dread' : 'royal');
@@ -2628,7 +3026,7 @@ export class TownScene3D {
     const t = this._time;
     const lerpAmt = 1 - Math.exp(-d * 4.8);
 
-    // 1) 镜头平滑插值（含拖拽轨道偏转与滚轮缩放，100% 零分配！）
+    // 1) 镜头平滑阻尼插值（含拖拽轨道偏转与滚轮缩放，安全高度钳制，零堆分配！）
     this._parallaxX += (this._parallaxTargetX - this._parallaxX) * lerpAmt;
     this._parallaxY += (this._parallaxTargetY - this._parallaxY) * lerpAmt;
     this._dragYawCur += (this._dragYawGoal - this._dragYawCur) * lerpAmt;
@@ -2640,10 +3038,10 @@ export class TownScene3D {
       this._vScratch.copy(this._focusPos);
       this._vScratch2.copy(this._focusTgt);
     } else if (this.camPreset === 'orbit') {
-      const ang = Math.sin(t * 0.24) * 0.56;
+      const ang = Math.sin(t * 0.24) * 0.52;
       const rad = 30.8 * this._zoomCur;
-      this._vScratch.set(Math.sin(ang) * rad, 10.4 + Math.sin(t * 0.36) * 1.0, Math.cos(ang) * rad - 3.0);
-      this._vScratch2.set(0.0, 4.9, -3.0);
+      this._vScratch.set(Math.sin(ang) * rad, 10.2 + Math.sin(t * 0.36) * 0.9, Math.cos(ang) * rad - 3.0);
+      this._vScratch2.set(0.0, 5.0, -3.0);
     } else {
       const tx = this._camTgtGoal.x + this._parallaxX * 0.35;
       const ty = this._camTgtGoal.y - this._parallaxY * 0.16;
@@ -2655,8 +3053,9 @@ export class TownScene3D {
       const sy = Math.sin(this._dragYawCur);
       const rx = ox * cy + oz * sy;
       const rz = -ox * sy + oz * cy;
-      const ry = Math.max(1.8, oy + this._dragPitchCur * 14.0);
-      this._vScratch.set(tx + rx, ty + ry, tz + rz);
+      const camY = clamp(ty + oy + this._dragPitchCur * 13.5, 3.2, 22.0);
+      const camZ = Math.max(3.5, tz + rz);
+      this._vScratch.set(tx + rx, camY, camZ);
       this._vScratch2.set(tx, ty, tz);
     }
     this._camPosCur.lerp(this._vScratch, lerpAmt);
@@ -2668,6 +3067,7 @@ export class TownScene3D {
     if (this._waterMat?.uniforms?.uTime) this._waterMat.uniforms.uTime.value = t;
     if (this._waterfallMat?.uniforms?.uTime) this._waterfallMat.uniforms.uTime.value = t;
     if (this._sunbeamMat?.uniforms?.uTime) this._sunbeamMat.uniforms.uTime.value = t;
+    if (this._mistMat?.uniforms?.uTime) this._mistMat.uniforms.uTime.value = t;
     if (this._hoverRingMat?.uniforms?.uTime) this._hoverRingMat.uniforms.uTime.value = t;
 
     if (this._hoverRing && this._hoverRing.visible) {
@@ -2684,9 +3084,7 @@ export class TownScene3D {
     for (const slot of this._plots.values()) {
       const h = slot.animHooks;
       if (!h) continue;
-      if (h.beacon?.material?.uniforms?.uTime) {
-        h.beacon.material.uniforms.uTime.value = t;
-      }
+      if (h.beacon?.material?.uniforms?.uTime) h.beacon.material.uniforms.uTime.value = t;
       if (h.orb) {
         h.orb.position.y = h.orbBaseY + Math.sin(t * 2.2) * 0.16;
         h.orb.rotation.y = t * 1.1;
@@ -2701,9 +3099,7 @@ export class TownScene3D {
           h.rings[1].rotation.x = 0.65 + Math.sin(t * 0.7) * 0.25;
         }
       }
-      if (h.beamMat?.uniforms?.uTime) {
-        h.beamMat.uniforms.uTime.value = t;
-      }
+      if (h.beamMat?.uniforms?.uTime) h.beamMat.uniforms.uTime.value = t;
       if (h.halo) {
         h.halo.rotation.z = t * 0.85;
         h.halo.position.y = 5.10 + Math.sin(t * 1.8) * 0.12;
@@ -2760,19 +3156,20 @@ export class TownScene3D {
       }
     }
 
-    // 5) 鲜活环境生态动画
+    // 5) 鲜活环境生态动画（流云、振翅狮鹫、飘动战旗、轻旋风向标、转动水车、微粒）
     const amb = this._ambient;
     if (amb) {
       const dummy = this._dummy;
+      // 高空舒展流云
       let cIdx = 0;
       for (let i = 0; i < amb.cloudDefs.length; i++) {
         const c = amb.cloudDefs[i];
-        const wx = ((c.cx + t * c.spd + 40) % 80) - 40;
-        const wy = c.y + Math.sin(t * 0.35 + i) * 0.25;
+        const wx = ((c.cx + t * c.spd + 52) % 104) - 52;
+        const wy = c.y + Math.sin(t * 0.30 + i) * 0.25;
         for (let j = 0; j < amb.puffOffsets.length; j++) {
           const pf = amb.puffOffsets[j];
           dummy.position.set(wx + pf[0] * c.sc, wy + pf[1] * c.sc, c.z + pf[2] * c.sc);
-          dummy.rotation.set(0, i * 0.4, 0);
+          dummy.rotation.set(0, i * 0.25, 0);
           dummy.scale.set(pf[3] * c.sc, pf[4] * c.sc, pf[5] * c.sc);
           dummy.updateMatrix();
           amb.cloudMesh.setMatrixAt(cIdx++, dummy.matrix);
@@ -2780,6 +3177,7 @@ export class TownScene3D {
       }
       amb.cloudMesh.instanceMatrix.needsUpdate = true;
 
+      // 翱翔狮鹫 / 魔鸦
       for (let i = 0; i < amb.birdDefs.length; i++) {
         const bd = amb.birdDefs[i];
         const a = t * bd.spd + bd.phase;
@@ -2809,6 +3207,7 @@ export class TownScene3D {
       amb.birdWingsL.instanceMatrix.needsUpdate = true;
       amb.birdWingsR.instanceMatrix.needsUpdate = true;
 
+      // 迎风战旗
       for (let i = 0; i < amb.bannerAnchors.length; i++) {
         const ba = amb.bannerAnchors[i];
         dummy.position.set(ba[0], ba[1], ba[2]);
@@ -2819,8 +3218,27 @@ export class TownScene3D {
       }
       amb.bannerMesh.instanceMatrix.needsUpdate = true;
 
-      const hasSmith = !!this._lastState?.buildings?.blacksmith;
-      const hasTavern = !!this._lastState?.buildings?.tavern;
+      // 屋顶轻旋鎏金风向标（仅在对应建筑建成后显现）
+      const bMap = this._lastState?.buildings || {};
+      for (let i = 0; i < amb.vaneAnchors.length; i++) {
+        const va = amb.vaneAnchors[i];
+        const show = !va.need || !!bMap[va.need];
+        dummy.position.set(va.x, show ? va.y : -60, va.z);
+        dummy.rotation.set(0, Math.sin(t * 0.65 + i * 1.4) * 0.72 + i * 0.8, 0);
+        dummy.scale.setScalar(show ? 1.0 : 0.001);
+        dummy.updateMatrix();
+        amb.vaneMesh.setMatrixAt(i, dummy.matrix);
+      }
+      amb.vaneMesh.instanceMatrix.needsUpdate = true;
+
+      // 瀑布旁木质水车匀速转动
+      if (amb.waterwheel) {
+        amb.waterwheel.rotation.z = -t * 1.15;
+      }
+
+      // 微粒（水雾 / 铁匠火星 / 酒馆炊烟 / 谷中流萤）
+      const hasSmith = !!bMap.blacksmith;
+      const hasTavern = !!bMap.tavern;
       const mp = amb.motePos;
       const ms = amb.moteSeed;
       for (let i = 0; i < amb.moteCount; i++) {
