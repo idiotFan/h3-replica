@@ -2979,6 +2979,123 @@ function makeVolcanicCraterLavaGeo() {
   return lava;
 }
 
+// ---------- Wave 4 生态奇观条石镶边广场、石拱桥头灯墩与岔口苔石草花微工艺雕塑几何 ----------
+function makeLandmarkPlazaCurbGeo() {
+  // 16 棱倒角风化石砌环形广场地台（底裙下探 -0.06 防斜坡悬空）+ 8 块略凸径向压顶界石（彻底取代刺眼平面纯白圆环）
+  const parts = [];
+  const segs = 16;
+  const rIn = 0.68, rOut = 0.93;
+  const yBot = -0.06, yTop = 0.044;
+  const pos = [];
+  const idx = [];
+  for (let s = 0; s <= segs; s++) {
+    const ang = (s / segs) * TWO_PI;
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    const jOut = 1.0 + 0.018 * Math.sin(ang * 8);
+    const rO = rOut * jOut;
+    pos.push(ca * rIn,  yBot,        sa * rIn);
+    pos.push(ca * (rIn + 0.02), yTop, sa * (rIn + 0.02));
+    pos.push(ca * (rO - 0.025), yTop, sa * (rO - 0.025));
+    pos.push(ca * rO,   yBot,        sa * rO);
+  }
+  for (let s = 0; s < segs; s++) {
+    const b0 = s * 4, b1 = (s + 1) * 4;
+    // 内侧斜面（朝内上）、顶面（朝 +Y）、外侧斜面（朝外上）严格外向绕序
+    idx.push(b0 + 0, b1 + 0, b1 + 1, b0 + 0, b1 + 1, b0 + 1);
+    idx.push(b0 + 1, b1 + 1, b1 + 2, b0 + 1, b1 + 2, b0 + 2);
+    idx.push(b0 + 2, b1 + 2, b1 + 3, b0 + 2, b1 + 3, b0 + 3);
+  }
+  const ringGeo = new THREE.BufferGeometry();
+  ringGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  ringGeo.setIndex(idx);
+  ringGeo.computeVertexNormals();
+  parts.push(applyTriplanarUVs(ringGeo, 1.55));
+
+  for (let k = 0; k < 8; k++) {
+    const ang = (k / 8) * TWO_PI + Math.PI / 8;
+    const lug = makeBeveledBlockGeo(0.20, 0.102, 0.15, 0.016, 1.5);
+    lug.rotateY(-ang);
+    lug.translate(Math.cos(ang) * 0.855, 0.008, Math.sin(ang) * 0.855);
+    parts.push(lug);
+  }
+  return mergeStaticGeos(parts);
+}
+
+function makeBridgeAbutmentGeo() {
+  // 皇家石拱桥桥头精雕八角阶梯石墩 + 倒角柱身线脚 + 锻铁桥头暖灯四肋笼架与翘檐尖帽
+  const parts = [];
+  const base = new THREE.CylinderGeometry(0.185, 0.23, 0.18, 8);
+  base.translate(0, 0.00, 0);
+  parts.push(applyTriplanarUVs(base, 1.45));
+  const shaft = makeBeveledBlockGeo(0.22, 0.44, 0.22, 0.022, 1.5);
+  shaft.translate(0, 0.28, 0);
+  parts.push(shaft);
+  const cornice = makeBeveledBlockGeo(0.285, 0.075, 0.285, 0.016, 1.5);
+  cornice.translate(0, 0.525, 0);
+  parts.push(cornice);
+  for (let r = 0; r < 4; r++) {
+    const ra = r * Math.PI * 0.5 + Math.PI * 0.25;
+    const rib = new THREE.CylinderGeometry(0.012, 0.010, 0.18, 4);
+    rib.translate(Math.cos(ra) * 0.088, 0.645, Math.sin(ra) * 0.088);
+    parts.push(rib);
+  }
+  const hood = new THREE.ConeGeometry(0.145, 0.13, 6);
+  hood.translate(0, 0.78, 0);
+  parts.push(hood);
+  const finial = new THREE.OctahedronGeometry(0.032, 0);
+  finial.translate(0, 0.86, 0);
+  parts.push(finial);
+  return mergeStaticGeos(parts);
+}
+
+function makeBridgeAbutmentLampGeo() {
+  // 嵌套于桥头石墩锻铁灯笼内的六角暖琥珀玻璃灯芯（y=0.645）
+  const glass = new THREE.CylinderGeometry(0.074, 0.058, 0.165, 6);
+  glass.translate(0, 0.645, 0);
+  return glass;
+}
+
+function makeRoadsideClusterPebblesGeo() {
+  // 岔口里程石与指路灯标基座周边的 6 块倒角苔藓砾石裙（柔化人造石座与土地衔接）
+  const parts = [];
+  const specs = [
+    { r: 0.095, ox:  0.29, oz:  0.14, sx: 1.25, sy: 0.44, sz: 0.96, ry: 0.4 },
+    { r: 0.082, ox: -0.27, oz:  0.18, sx: 1.18, sy: 0.42, sz: 1.08, ry: 1.6 },
+    { r: 0.088, ox:  0.18, oz: -0.28, sx: 1.22, sy: 0.46, sz: 0.92, ry: 2.7 },
+    { r: 0.074, ox: -0.22, oz: -0.24, sx: 1.15, sy: 0.40, sz: 1.10, ry: 3.9 },
+    { r: 0.068, ox:  0.34, oz: -0.08, sx: 1.12, sy: 0.38, sz: 0.98, ry: 5.0 },
+    { r: 0.064, ox: -0.06, oz:  0.33, sx: 1.20, sy: 0.40, sz: 0.94, ry: 0.9 },
+  ];
+  for (const s of specs) {
+    const g = makeTalusBoulderGeo(s.r);
+    g.scale(s.sx, s.sy, s.sz);
+    g.rotateY(s.ry);
+    g.translate(s.ox, 0.015, s.oz);
+    parts.push(g);
+  }
+  return mergeStaticGeos(parts);
+}
+
+function makeRoadsideClusterFloraGeo() {
+  // 嵌入岔口石座缝隙的 3 簇微型外弯路边蕨叶与细茎小花（各生态差异化着色，根部深嵌 -0.03）
+  const parts = [];
+  for (const [ang, ox, oz, len] of [
+    [0.55,  0.26,  0.22, 0.24],
+    [2.65, -0.28,  0.12, 0.22],
+    [4.70,  0.04, -0.30, 0.23],
+  ]) {
+    const f1 = _makeCurvedFernFrond(0.092, len, 0.14, -0.03);
+    f1.rotateY(ang);
+    f1.translate(ox, 0, oz);
+    parts.push(f1);
+    const f2 = _makeCurvedFernFrond(0.076, len * 0.80, 0.16, -0.03);
+    f2.rotateY(ang + 0.65);
+    f2.translate(ox, 0, oz);
+    parts.push(f2);
+  }
+  return mergeStaticGeos(parts);
+}
+
 // ---------- Wave 21 + Wave 2 皇家驿道岔口倒角石座木质指路灯标雕塑几何 ----------
 function makeCrossroadSignpostStoneGeo() {
   // 八角双层倒角条石座 + 锻铁柱靴 + 曲线卷涡锻铁挑灯臂与八角灯檐
@@ -5729,6 +5846,15 @@ export class WorldMap {
       this._readyRingGeo.rotateX(-Math.PI / 2);
       this._readyRingGeo.userData.shared = true;
     }
+    if (!this._landmarkPlazaGeo) {
+      this._landmarkPlazaGeo = makeLandmarkPlazaCurbGeo();
+      this._landmarkPlazaGeo.userData.shared = true;
+    }
+    if (!this._landmarkReadyGeo) {
+      this._landmarkReadyGeo = new THREE.RingGeometry(0.84, 0.908, 32);
+      this._landmarkReadyGeo.rotateX(-Math.PI / 2);
+      this._landmarkReadyGeo.userData.shared = true;
+    }
     if (!this._stepRingGeo) {
       this._stepRingGeo = new THREE.RingGeometry(0.18, 0.33, 24);
       this._stepRingGeo.rotateX(-Math.PI / 2);
@@ -6061,7 +6187,7 @@ export class WorldMap {
       this._heroBurstRingGeo, this._heroBurstRingInnerGeo, this._heroBurstBeamGeo, this._heroBurstSparkGeo,
       this._auraRingGeo, this._auraGemGeo, this._castleBurstRingGeo, this._castleBurstBeamGeo,
       this._rippleOuterGeo, this._rippleInnerGeo, this._sparkleGeo, this._sparkleRingGeo,
-      this._sparkleDiscGeo, this._readyRingGeo, this._stepRingGeo,
+      this._sparkleDiscGeo, this._readyRingGeo, this._landmarkPlazaGeo, this._landmarkReadyGeo, this._stepRingGeo,
       this._seagullBodyGeo, this._seagullWingGeo, this._seagullTipGeo,
       this._doveBodyGeo, this._doveWingGeo,
       this._obeliskAuraShellGeo, this._obeliskRuneMoteGeo, this._boatRippleGeo,
@@ -9528,18 +9654,31 @@ export class WorldMap {
     const isAshen = biome === 'ashen';
     const isHighland = biome === 'highland';
 
-    const sampleDryShore = (c, backMin, backMax, jitter) => {
-      for (const extraBack of [0, 0.28, 0.56]) {
+    const isDryLandPt = (px, pz, minY = -0.02) => {
+      const gx = Math.floor(px / TILE + MW / 2);
+      const gz = Math.floor(pz / TILE + MH / 2);
+      if (!this.inBounds(gx, gz) || this.type[gx][gz] === 'water') return false;
+      return this.getGroundHeightAt(px, pz) >= minY;
+    };
+
+    const sampleDryShore = (c, backMin, backMax, jitter, spanHalf = 0, spanYaw = 0, minY = -0.02) => {
+      for (const extraBack of [0, 0.24, 0.48]) {
         const back = rr(backMin, backMax) + extraBack;
         const sx = c.w.x - c.sdx * back + rr(-jitter, jitter);
         const sz = c.w.z - c.sdz * back + rr(-jitter, jitter);
+        if (!isDryLandPt(sx, sz, minY)) continue;
+        if (spanHalf > 0) {
+          const ex = Math.cos(spanYaw) * spanHalf;
+          const ez = -Math.sin(spanYaw) * spanHalf;
+          if (!isDryLandPt(sx + ex, sz + ez, minY) || !isDryLandPt(sx - ex, sz - ez, minY)) continue;
+        }
         const gy = this.getGroundHeightAt(sx, sz);
-        if (gy >= -0.05) return { sx, sy: gy, sz };
+        return { sx, sy: gy, sz };
       }
       return null;
     };
 
-    // 1) 3~5 艘搁浅木渔舟（优先落在渔港码头 2..7 格旁的开阔温柔沙滩，避让海角与码头，严守干陆 gy >= -0.05）
+    // 1) 3~5 艘搁浅木渔舟（内收 >=0.46m 干沙坡 + 双端着陆校验，严守干陆绝不悬空入水）
     const skiffPool = coastCands
       .filter(c => c.seaCount === 1 && c.nearPierDist >= 1.8)
       .sort((a, b) => a.nearPierDist - b.nearPierDist);
@@ -9547,13 +9686,14 @@ export class WorldMap {
     for (const c of skiffPool) {
       if (skiffs.length >= 5) break;
       if (skiffs.some(s => Math.hypot(s.x - c.x, s.y - c.y) < 4.5)) continue;
-      const dry = sampleDryShore(c, 0.22, 0.42, 0.16);
+      const yaw = Math.atan2(c.sdx, c.sdz) + rr(-0.48, 0.48);
+      const dry = sampleDryShore(c, 0.46, 0.68, 0.14, 0.56, yaw - Math.PI * 0.5, -0.02);
       if (!dry) continue;
-      skiffs.push({ ...c, ...dry });
+      skiffs.push({ ...c, ...dry, yaw });
       used.add(key(c.x, c.y));
     }
 
-    // 2) 14~18 根风化海岸漂木（均匀点缀开阔沙滩，严守干陆 gy >= -0.05）
+    // 2) 14~18 根风化海岸漂木（严格沿海岸线切向 atan2(-sdx, -sdz) 排布，内收干滩 + 双端干陆校验，零悬空探海）
     const driftPool = coastCands.filter(c => !used.has(key(c.x, c.y)));
     const drifts = [];
     for (let i = 0; i < driftPool.length && drifts.length < 18; i++) {
@@ -9561,13 +9701,14 @@ export class WorldMap {
       const c = driftPool.splice(idx, 1)[0];
       if (!c) break;
       if (drifts.some(d => Math.hypot(d.x - c.x, d.y - c.y) < 2.2)) continue;
-      const dry = sampleDryShore(c, 0.06, 0.30, 0.30);
+      const shoreYaw = Math.atan2(-c.sdx, -c.sdz) + rr(-0.22, 0.22);
+      const dry = sampleDryShore(c, 0.34, 0.58, 0.18, 0.58, shoreYaw, -0.01);
       if (!dry) continue;
-      drifts.push({ ...c, ...dry });
+      drifts.push({ ...c, ...dry, shoreYaw });
       used.add(key(c.x, c.y));
     }
 
-    // 3) 16~20 处圆润潮池叠岩簇（沿滩坡岩石线自然排布，避让防波堤与渔舟，严守干陆 gy >= -0.05）
+    // 3) 16~20 处圆润潮池叠岩簇（内收干湿滩坡线自然排布，避让防波堤与渔舟，严守干陆 gy >= -0.02）
     const tidePool = coastCands.filter(c => !used.has(key(c.x, c.y)));
     const tideRocks = [];
     for (let i = 0; i < tidePool.length && tideRocks.length < 20; i++) {
@@ -9575,7 +9716,7 @@ export class WorldMap {
       const c = tidePool.splice(idx, 1)[0];
       if (!c) break;
       if (tideRocks.some(t => Math.hypot(t.x - c.x, t.y - c.y) < 2.0)) continue;
-      const dry = sampleDryShore(c, 0.02, 0.26, 0.28);
+      const dry = sampleDryShore(c, 0.26, 0.48, 0.22, 0.34, 0, -0.02);
       if (!dry) continue;
       tideRocks.push({ ...c, ...dry });
     }
@@ -9600,7 +9741,7 @@ export class WorldMap {
       hullMesh.castShadow = trimMesh.castShadow = true;
       const sTileOf = new Int32Array(nS * 2);
       skiffs.forEach((s, idx) => {
-        const yaw = Math.atan2(s.sdx, s.sdz) + rr(-0.55, 0.55);
+        const yaw = s.yaw;
         const sc = rr(0.92, 1.12);
         dummy.position.set(s.sx, s.sy - 0.02, s.sz);
         dummy.rotation.set(rr(-0.04, 0.04), yaw, rr(-0.05, 0.05));
@@ -9631,7 +9772,7 @@ export class WorldMap {
       const dTileOf = new Int32Array(nD * 2);
       const baseHex = isAshen ? 0x8e7f74 : isHighland ? 0xc2bcb2 : 0xd8cab2;
       drifts.forEach((d, idx) => {
-        const shoreYaw = Math.atan2(d.sdz, -d.sdx) + rr(-0.52, 0.52);
+        const shoreYaw = d.shoreYaw;
         dummy.position.set(d.sx, d.sy - 0.015, d.sz);
         dummy.rotation.set(rr(-0.05, 0.05), shoreYaw, rr(-0.05, 0.05));
         dummy.scale.set(rr(0.84, 1.24), rr(0.86, 1.15), rr(0.86, 1.20));
@@ -11297,6 +11438,48 @@ export class WorldMap {
           tileOf: brLTileOf,
           base: [brLMesh.instanceMatrix.array.slice()],
         });
+
+        // Wave 4：皇家石拱桥端头精雕石墩与矮暖铁艺灯笼（实体化桥头入口界墩，白昼呈石工建筑美感，入暮同步 lampMats 暖金点亮）
+        const abutPosts = [];
+        for (const lp of lanternPosts) {
+          if (abutPosts.length >= 28) break;
+          if (abutPosts.every(ap => Math.hypot(ap.wx - lp.wx, ap.wz - lp.wz) >= 1.55)) {
+            abutPosts.push(lp);
+          }
+        }
+        if (abutPosts.length) {
+          const nA = abutPosts.length;
+          const abutTex = makeEnvAshlarTextures(biome === 'ashen' ? 'obsidian' : 'castle');
+          const abutMat = new THREE.MeshStandardMaterial({
+            color: biome === 'ashen' ? 0x8a7e84 : (biome === 'highland' ? 0xb4beca : 0xc8bea8),
+            map: abutTex.map, bumpMap: abutTex.bumpMap, bumpScale: 0.042,
+            roughness: 0.87, metalness: 0.06, envMapIntensity: 0.34,
+          });
+          const abutLampMat = new THREE.MeshStandardMaterial({
+            color: 0xffdf88, emissive: 0xff9f28, emissiveIntensity: 0.48,
+            roughness: 0.34, metalness: 0.06, envMapIntensity: 0.36,
+          });
+          this.lampMats.push(abutLampMat);
+          const abutMesh = new THREE.InstancedMesh(makeBridgeAbutmentGeo(), abutMat, nA);
+          const abutLamp = new THREE.InstancedMesh(makeBridgeAbutmentLampGeo(), abutLampMat, nA);
+          abutMesh.castShadow = true;
+          const abTileOf = new Int32Array(nA * 2);
+          abutPosts.forEach((ap, idx) => {
+            dummy.position.set(ap.wx, ap.wy - 0.14, ap.wz);
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.setScalar(0.92);
+            dummy.updateMatrix();
+            abutMesh.setMatrixAt(idx, dummy.matrix);
+            abutLamp.setMatrixAt(idx, dummy.matrix);
+            abTileOf[idx * 2] = ap.tx; abTileOf[idx * 2 + 1] = ap.ty;
+          });
+          this.scene.add(abutMesh, abutLamp);
+          this._veg.push({
+            meshes: [abutMesh, abutLamp],
+            tileOf: abTileOf,
+            base: [abutMesh.instanceMatrix.array.slice(), abutLamp.instanceMatrix.array.slice()],
+          });
+        }
       }
 
       // Wave 48：低洼临海石拱桥格铺设干燥风化石灰岩桥面（严格位于陆地路格内 ±0.83 与 100% 注册进 _veg，防止海峡石桥路面浸水导致英雄沉蹄）
@@ -11874,6 +12057,19 @@ export class WorldMap {
 
     const crStone = new THREE.InstancedMesh(makeCrossroadsBoulderGeo(), stoneMat, nC);
     const crMoss = new THREE.InstancedMesh(makeCrossroadsMossGeo(), mossMat, nC);
+    const crPebTex = makeEnvCliffTextures(biome === 'ashen' ? 'basalt' : 'mossy');
+    const crPebMat = new THREE.MeshStandardMaterial({
+      color: biome === 'ashen' ? 0x82767e : (biome === 'highland' ? 0xaab4c0 : 0xb2b6a6),
+      map: crPebTex.map, bumpMap: crPebTex.bumpMap, bumpScale: 0.046,
+      roughness: 0.90, metalness: 0.03, envMapIntensity: 0.28,
+    });
+    const crFloraMat = this._applyFoliageWindSway(new THREE.MeshStandardMaterial({
+      color: biome === 'ashen' ? 0x9c8266 : (biome === 'highland' ? 0x82b296 : 0x6cb454),
+      map: crMossTex.map, bumpMap: crMossTex.bumpMap, bumpScale: 0.026,
+      roughness: 0.87, metalness: 0.01, envMapIntensity: 0.26, side: THREE.DoubleSide,
+    }), 0.026, 0.55);
+    const crPebbles = new THREE.InstancedMesh(makeRoadsideClusterPebblesGeo(), crPebMat, nC);
+    const crFlora = new THREE.InstancedMesh(makeRoadsideClusterFloraGeo(), crFloraMat, nC);
     crStone.castShadow = true;
 
     const dummy = new THREE.Object3D();
@@ -11891,17 +12087,24 @@ export class WorldMap {
       dummy.updateMatrix();
       crStone.setMatrixAt(idx, dummy.matrix);
       crMoss.setMatrixAt(idx, dummy.matrix);
+      crPebbles.setMatrixAt(idx, dummy.matrix);
+      crFlora.setMatrixAt(idx, dummy.matrix);
       crStone.setColorAt(idx, colTmp.setHex(stoneHex).offsetHSL(0, rand(-0.02, 0.02), rand(-0.04, 0.04)));
       crMoss.setColorAt(idx, colTmp.setHex(mossHex).offsetHSL(rand(-0.02, 0.02), 0, rand(-0.03, 0.04)));
       crTileOf[idx * 2] = s.x; crTileOf[idx * 2 + 1] = s.y;
     });
     crStone.instanceColor.needsUpdate = true;
     crMoss.instanceColor.needsUpdate = true;
-    this.scene.add(crStone, crMoss);
+    this.scene.add(crStone, crMoss, crPebbles, crFlora);
     this._veg.push({
-      meshes: [crStone, crMoss],
+      meshes: [crStone, crMoss, crPebbles, crFlora],
       tileOf: crTileOf,
-      base: [crStone.instanceMatrix.array.slice(), crMoss.instanceMatrix.array.slice()],
+      base: [
+        crStone.instanceMatrix.array.slice(),
+        crMoss.instanceMatrix.array.slice(),
+        crPebbles.instanceMatrix.array.slice(),
+        crFlora.instanceMatrix.array.slice(),
+      ],
     });
     this._crossroadsMilestones = chosen;
   }
@@ -12081,6 +12284,20 @@ export class WorldMap {
     const spLantern = new THREE.InstancedMesh(this._signpostLanternGeo, lanternMat, nS);
     const spHalo = new THREE.InstancedMesh(this._sparkleDiscGeo, haloMat, nS);
     const spBanner = new THREE.InstancedMesh(this._mineFlagClothGeo, bannerMat, nS);
+    const spPebTex = makeEnvCliffTextures(isAshen ? 'basalt' : 'mossy');
+    const spFloraTex = makeEnvFoliageTextures('neutral');
+    const spPebMat = new THREE.MeshStandardMaterial({
+      color: isAshen ? 0x82767e : (isHighland ? 0xaab4c0 : 0xb2b6a6),
+      map: spPebTex.map, bumpMap: spPebTex.bumpMap, bumpScale: 0.046,
+      roughness: 0.90, metalness: 0.03, envMapIntensity: 0.28,
+    });
+    const spFloraMat = this._applyFoliageWindSway(new THREE.MeshStandardMaterial({
+      color: isAshen ? 0x9c8266 : (isHighland ? 0x82b296 : 0x6cb454),
+      map: spFloraTex.map, bumpMap: spFloraTex.bumpMap, bumpScale: 0.026,
+      roughness: 0.87, metalness: 0.01, envMapIntensity: 0.26, side: THREE.DoubleSide,
+    }), 0.026, 0.55);
+    const spPebbles = new THREE.InstancedMesh(makeRoadsideClusterPebblesGeo(), spPebMat, nS);
+    const spFlora = new THREE.InstancedMesh(makeRoadsideClusterFloraGeo(), spFloraMat, nS);
     spStone.castShadow = true;
     spWood.castShadow = true;
     spStone.receiveShadow = false;
@@ -12113,6 +12330,8 @@ export class WorldMap {
       spStone.setMatrixAt(idx, dummy.matrix);
       spWood.setMatrixAt(idx, dummy.matrix);
       spLantern.setMatrixAt(idx, dummy.matrix);
+      spPebbles.setMatrixAt(idx, dummy.matrix);
+      spFlora.setMatrixAt(idx, dummy.matrix);
 
       haloDummy.position.set(wx - s.dx * 0.18, wy + 0.07, wz - s.dy * 0.18);
       haloDummy.rotation.set(0, 0, 0);
@@ -12137,9 +12356,11 @@ export class WorldMap {
     spLantern.instanceMatrix.needsUpdate = true;
     spHalo.instanceMatrix.needsUpdate = true;
     spBanner.instanceMatrix.needsUpdate = true;
-    this.scene.add(spStone, spWood, spLantern, spHalo, spBanner);
+    spPebbles.instanceMatrix.needsUpdate = true;
+    spFlora.instanceMatrix.needsUpdate = true;
+    this.scene.add(spStone, spWood, spLantern, spHalo, spBanner, spPebbles, spFlora);
     const vegGroup = {
-      meshes: [spStone, spWood, spLantern, spHalo, spBanner],
+      meshes: [spStone, spWood, spLantern, spHalo, spBanner, spPebbles, spFlora],
       tileOf: spTileOf,
       base: [
         spStone.instanceMatrix.array.slice(),
@@ -12147,6 +12368,8 @@ export class WorldMap {
         spLantern.instanceMatrix.array.slice(),
         spHalo.instanceMatrix.array.slice(),
         spBanner.instanceMatrix.array.slice(),
+        spPebbles.instanceMatrix.array.slice(),
+        spFlora.instanceMatrix.array.slice(),
       ],
     };
     this._veg.push(vegGroup);
@@ -16526,13 +16749,16 @@ export class WorldMap {
     this.heroMesh.add(tag);
   }
   // 重建对象头顶标签（兵力变化后调用）
-  /** Wave 31：切换大地图神龛/奇观地面光环状态（未访问：柔金白邀约光环；已访问：静谧翡翠青完成态环；方尖碑保留专属青金共鸣隐匿通用环；零显存分配） */
+  /** Wave 31 + Wave 4：切换大地图神龛/奇观生态条石广场与精致状态金丝环（彻底杜绝焦土白圈过曝，色盲友好且零显存分配） */
   _setLandmarkRingState(mesh, state, landmarkKey = '') {
     const ring = mesh?.userData?.readyRing;
     if (!ring) return;
     const lk = landmarkKey || ring.userData.landmarkKey || '';
     if (lk) ring.userData.landmarkKey = lk;
     const bs = ring.userData.baseScale || 1.28;
+    const biome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
+    const isAshen = biome === 'ashen';
+    const cbNow = isWorldCbMode();
     if (state === 'visited') {
       if (lk === 'obelisk') {
         ring.visible = false;
@@ -16540,9 +16766,9 @@ export class WorldMap {
       } else {
         ring.visible = true;
         ring.userData.state = 'visited';
-        ring.material.color.setHex(0x1cd4c2);
+        ring.material.color.setHex(cbNow ? 0x009e73 : 0x269a8c);
         ring.material.opacity = 0.28;
-        ring.scale.setScalar(bs * 0.93);
+        ring.scale.setScalar(bs * 0.96);
       }
     } else if (state === 'hidden') {
       ring.visible = false;
@@ -16550,21 +16776,20 @@ export class WorldMap {
     } else {
       ring.visible = true;
       ring.userData.state = 'ready';
-      ring.material.color.setHex(0xffe484);
-      ring.material.opacity = 0.56;
+      ring.material.color.setHex(cbNow ? 0xe69f00 : (isAshen ? 0xd8882c : 0xdca834));
+      ring.material.opacity = isAshen ? 0.50 : 0.46;
       ring.scale.setScalar(bs);
     }
   }
 
-  /** 给交互式奇观挂载共享几何体就绪/已访双态地面光环（按建筑基座尺寸自适应外廓缩放，复用 _readyRingGeo 零显存增长，随对象迷雾自动隐藏） */
+  /** Wave 4：为交互式奇观挂载生态协调风化石砌广场镶边 + 精致古铜金可交互细环（复用预热共享几何体与单份生态材质 -> +0/+0 GPU） */
   _attachLandmarkReadyRing(mesh, ready = true, landmarkKey = '') {
     if (!mesh || mesh.userData.readyRing) return;
-    if (!this._readyRingGeo) {
-      this._readyRingGeo = new THREE.RingGeometry(0.74, 0.90, 32);
-      this._readyRingGeo.rotateX(-Math.PI / 2);
-      this._readyRingGeo.userData.shared = true;
-    }
-    // 根据神龛建筑底座水平轮廓自适应计算光环半径，确保永不被底座石台遮掩且优雅收束于格内
+    if (!this._landmarkPlazaGeo || !this._landmarkReadyGeo) this._prewarmSharedEffectGeos();
+    const biome = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome || 'emerald';
+    const isAshen = biome === 'ashen';
+    const isHighland = biome === 'highland';
+    // 根据神龛建筑底座水平轮廓自适应计算广场半径，确保永不被底座石台遮掩且优雅收束于格内
     let baseScale = 1.32;
     try {
       const box = new THREE.Box3().setFromObject(mesh);
@@ -16575,19 +16800,45 @@ export class WorldMap {
         baseScale = clamp((footR + 0.16) / 0.82, 1.22, 1.62);
       }
     } catch {}
+    // 1) 生态和谐条石镶边广场基环（火山焦土为暗玄武岩、高地为寒霜花岗岩、翡翠草原为暖砂石条石，全奇观共享单一材质零开销）
+    if (!this._landmarkPlazaMat || this._landmarkPlazaBiome !== biome) {
+      if (this._landmarkPlazaMat) this._landmarkPlazaMat.dispose();
+      const plazaTex = makeEnvAshlarTextures(isAshen ? 'obsidian' : 'ruin');
+      this._landmarkPlazaMat = new THREE.MeshStandardMaterial({
+        color: isAshen ? 0x7c7278 : (isHighland ? 0xb4beca : 0xc0b49c),
+        map: plazaTex.map,
+        bumpMap: plazaTex.bumpMap,
+        bumpScale: 0.040,
+        roughness: 0.90,
+        metalness: isAshen ? 0.06 : 0.03,
+        envMapIntensity: 0.30,
+      });
+      this._landmarkPlazaMat.userData.shared = true;
+      this._landmarkPlazaBiome = biome;
+    }
+    const plaza = new THREE.Mesh(this._landmarkPlazaGeo, this._landmarkPlazaMat);
+    plaza.position.y = 0.008;
+    plaza.scale.setScalar(baseScale);
+    plaza.castShadow = false;
+    plaza.receiveShadow = false;
+    plaza.userData.landmarkPlaza = true;
+    mesh.add(plaza);
+    mesh.userData.landmarkPlaza = plaza;
+
+    // 2) 精致古铜金/翡翠青细边状态丝环（NormalBlending 杜绝日光叠加过曝刺眼白圈，清晰易读且支持色盲配色）
     const mat = new THREE.MeshBasicMaterial({
-      color: 0xfff0aa,
+      color: isAshen ? 0xd8882c : 0xdca834,
       transparent: true,
-      opacity: 0.56,
+      opacity: 0.48,
       side: THREE.DoubleSide,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
-    const ring = new THREE.Mesh(this._readyRingGeo, mat);
-    ring.position.y = 0.11;
+    const ring = new THREE.Mesh(this._landmarkReadyGeo, mat);
+    ring.position.y = 0.060;
     ring.renderOrder = 3;
     ring.receiveShadow = false;
     ring.userData.landmarkKey = landmarkKey || '';
@@ -17180,12 +17431,14 @@ export class WorldMap {
     this.bookmarks.clear();
     this.bookmarkMeshes.clear();
     if (this._bookmarkMat) { this._bookmarkMat.dispose(); this._bookmarkMat = null; }
+    if (this._landmarkPlazaMat) { this._landmarkPlazaMat.dispose(); this._landmarkPlazaMat = null; }
+    this._landmarkPlazaBiome = null;
     for (const k of [
       '_heroBurstRingGeo', '_heroBurstRingInnerGeo', '_heroBurstBeamGeo', '_heroBurstSparkGeo',
       '_auraRingGeo', '_auraGemGeo',
       '_castleBurstRingGeo', '_castleBurstBeamGeo',
       '_rippleOuterGeo', '_rippleInnerGeo', '_sparkleGeo', '_sparkleRingGeo', '_sparkleDiscGeo',
-      '_pathChevronGeo', '_readyRingGeo', '_stepRingGeo', '_butterflyWingGeo',
+      '_pathChevronGeo', '_readyRingGeo', '_landmarkPlazaGeo', '_landmarkReadyGeo', '_stepRingGeo', '_butterflyWingGeo',
       '_hawkBodyGeo', '_hawkWingGeo', '_seagullBodyGeo', '_seagullWingGeo', '_seagullTipGeo',
       '_doveBodyGeo', '_doveWingGeo',
       '_obeliskAuraShellGeo', '_obeliskRuneMoteGeo', '_boatRippleGeo',
@@ -21124,22 +21377,35 @@ export class WorldMap {
           }
           if (rr.visible && o.mesh.visible) {
             const bs = rr.userData.baseScale || 1.28;
+            const isAshenLm = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome === 'ashen';
+            const cbLm = isWorldCbMode();
             if (rr.userData.state === 'visited') {
               const vs = 0.5 + 0.5 * Math.sin(this.time * 1.15 + o.x * 0.9 + o.y * 0.7);
-              rr.scale.setScalar(bs * (0.93 + vs * 0.03));
-              rr.material.opacity = 0.24 + vs * 0.10;
-              rr.material.color.setRGB(0.10 + vs * 0.04, 0.80 + vs * 0.08, 0.78 + vs * 0.06);
+              rr.scale.setScalar(bs * (0.96 + vs * 0.02));
+              rr.material.opacity = 0.22 + vs * 0.10;
+              if (cbLm) rr.material.color.setRGB(0.0, 0.58 + vs * 0.06, 0.44 + vs * 0.04);
+              else rr.material.color.setRGB(0.14 + vs * 0.04, 0.60 + vs * 0.08, 0.54 + vs * 0.06);
             } else {
               const rs = 0.5 + 0.5 * Math.sin(this.time * 2.5 + o.x * 0.9 + o.y * 0.7);
               const dp = this._dawnPulse || 0;
               const imp = this._dawnPulseNewWeek ? 1.0 : 0.0;
-              rr.scale.setScalar(bs * (0.98 + rs * 0.06 + dp * (0.09 + imp * 0.06)));
-              rr.material.opacity = clamp(0.44 + rs * 0.26 + dp * (0.24 + imp * 0.12), 0, 0.94);
-              rr.material.color.setRGB(
-                1.0,
-                clamp(0.85 + rs * 0.09 + dp * (0.08 + imp * 0.05), 0, 1),
-                clamp(0.38 + rs * 0.22 + dp * (0.22 + imp * 0.18), 0, 1)
-              );
+              rr.scale.setScalar(bs * (0.99 + rs * 0.03 + dp * (0.06 + imp * 0.04)));
+              rr.material.opacity = clamp(0.38 + rs * 0.18 + dp * (0.20 + imp * 0.10), 0, 0.78);
+              if (cbLm) {
+                rr.material.color.setRGB(0.90, clamp(0.62 + rs * 0.08, 0, 1), 0.02);
+              } else if (isAshenLm) {
+                rr.material.color.setRGB(
+                  clamp(0.84 + rs * 0.08 + dp * 0.08, 0, 1),
+                  clamp(0.52 + rs * 0.08 + dp * 0.10, 0, 1),
+                  clamp(0.16 + rs * 0.06 + dp * 0.08, 0, 1)
+                );
+              } else {
+                rr.material.color.setRGB(
+                  clamp(0.86 + rs * 0.08 + dp * 0.08, 0, 1),
+                  clamp(0.66 + rs * 0.09 + dp * 0.10, 0, 1),
+                  clamp(0.20 + rs * 0.08 + dp * 0.12, 0, 1)
+                );
+              }
             }
           }
         }
