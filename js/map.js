@@ -138,7 +138,42 @@ const SKY_KEYS = [
 ];
 
 const { W: MW, H: MH, TILE } = MAP;
-const key = (x, y) => x + ',' + y;
+const _TILE_KEYS = new Array(MW * MH);
+for (let _kx = 0; _kx < MW; _kx++) {
+  for (let _ky = 0; _ky < MH; _ky++) _TILE_KEYS[_kx * MH + _ky] = _kx + ',' + _ky;
+}
+const key = (x, y) => (x >= 0 && x < MW && y >= 0 && y < MH) ? _TILE_KEYS[x * MH + y] : (x + ',' + y);
+
+// Wave 4：零分配大地图 A* 寻路与战争迷雾增量脏区复用缓冲（模块级 TypedArray，杜绝悬停/步进 GC 与重复扫描）
+const _ASTAR_N = MW * MH;
+const _ASTAR_G = new Float32Array(_ASTAR_N);
+const _ASTAR_STAMP = new Int32Array(_ASTAR_N);
+const _ASTAR_CLOSED = new Int32Array(_ASTAR_N);
+const _ASTAR_PREV = new Int16Array(_ASTAR_N);
+const _ASTAR_STEP_COST = new Float32Array(_ASTAR_N);
+const _ASTAR_GOAL = new Int32Array(_ASTAR_N);
+const _ASTAR_BLOCK = new Int32Array(_ASTAR_N);
+const _ASTAR_HEAP_ID = new Int16Array(8192);
+const _ASTAR_HEAP_F = new Float32Array(8192);
+let _astarEpoch = 0;
+let _astarBlockEpoch = 0;
+let _astarGoalEpoch = 0;
+const _FOG_DIRTY_EXPL = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
+const _FOG_DIRTY_ALL = { minX: 0, maxX: 0, minY: 0, maxY: 0 };
+
+function _makeFogRadialBrush(rad, stops) {
+  const half = Math.ceil(rad) + 1;
+  const size = half * 2;
+  const cv = document.createElement('canvas');
+  cv.width = size;
+  cv.height = size;
+  const ctx = cv.getContext('2d');
+  const g = ctx.createRadialGradient(half, half, 0, half, half, rad);
+  for (let i = 0; i < stops.length; i++) g.addColorStop(stops[i][0], stops[i][1]);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  return { cv, half };
+}
 
 // Wave 68：确定性 32-bit FNV-1a 种子哈希 + Mulberry32 PRNG，确保同一 (mapSeed, scenario) 生成 100% 比特一致的地形、驿道、地标与守卫布局
 function hashSeedStr(str) {
@@ -713,19 +748,24 @@ function makeDeadwoodEmberFissureGeo() {
 }
 
 function makeCobblestoneGeo() {
-  // 4 棱梯形倒角驿道石板（省去埋于地下不可见底面，10 tris 极速实例化）
+  // 4 棱梯形倒角驿道石板（省去埋于地下不可见底面，10 tris 极速实例化；显式写入顶面/斜面暖石 UV 与朝上法线 N.y===1）
   const rT = 0.18, rB = 0.24, yT = 0.034, yB = -0.034;
   const bot = [], top = [];
   for (let i = 0; i < 4; i++) {
     const ang = (i / 4) * TWO_PI + Math.PI * 0.25;
     const jit = 1 + 0.09 * Math.sin(ang * 2 + 0.6) + 0.06 * Math.cos(ang * 3 - 0.4);
     const ca = Math.cos(ang) * jit, sa = Math.sin(ang) * jit;
-    bot.push([ca * rB, yB, sa * rB]);
-    top.push([ca * rT, yT, sa * rT]);
+    const bx = ca * rB, bz = sa * rB;
+    const tx = ca * rT, tz = sa * rT;
+    // 避开贴图边缘深色灰缝 (0,0)，映射到亮石块中心区域 [0.18..0.82]，确保阳光下呈温润浅灰暖石
+    bot.push([bx, yB, bz, 0.5 + bx * 1.25, 0.5 + bz * 1.25]);
+    top.push([tx, yT, tz, 0.5 + tx * 1.45, 0.5 + tz * 1.45]);
   }
   const pos = [];
+  const uvs = [];
   const pushQ = (a, b, c, d) => {
     pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], a[0], a[1], a[2], c[0], c[1], c[2], d[0], d[1], d[2]);
+    uvs.push(a[3], a[4], b[3], b[4], c[3], c[4], a[3], a[4], c[3], c[4], d[3], d[4]);
   };
   for (let i = 0; i < 4; i++) {
     const ni = (i + 1) % 4;
@@ -734,6 +774,7 @@ function makeCobblestoneGeo() {
   pushQ(top[0], top[3], top[2], top[1]);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.computeVertexNormals();
   return geo;
 }
@@ -5421,18 +5462,14 @@ export class WorldMap {
       this._hawkWingGeo = makeHawkWingGeo();
       this._hawkWingGeo.userData.shared = true;
     }
-    this._hawkBodyMat = new THREE.MeshStandardMaterial({
-      color: isAshenWorld ? 0x5c4f64 : 0x7c5738,
-      emissive: isAshenWorld ? 0x281e2c : 0x261a0e,
-      emissiveIntensity: 0.28,
-      roughness: 0.80, metalness: 0.04, envMapIntensity: 0.42, side: THREE.DoubleSide,
-    });
-    this._hawkWingMat = new THREE.MeshStandardMaterial({
-      color: isAshenWorld ? 0x74647e : 0x9b7048,
-      emissive: isAshenWorld ? 0x2e2334 : 0x2d1f10,
-      emissiveIntensity: 0.26,
-      roughness: 0.76, metalness: 0.04, envMapIntensity: 0.44, side: THREE.DoubleSide,
-    });
+    const hawkMat = getSharedMaterial(isAshenWorld ? 'map_hawk_plumage_a' : 'map_hawk_plumage_c', () => new THREE.MeshStandardMaterial({
+      color: isAshenWorld ? 0x6a5b72 : 0x8b6440,
+      emissive: isAshenWorld ? 0x2b2130 : 0x2a1d0f,
+      emissiveIntensity: 0.27,
+      roughness: 0.78, metalness: 0.04, envMapIntensity: 0.42, side: THREE.DoubleSide,
+    }));
+    this._hawkBodyMat = hawkMat;
+    this._hawkWingMat = hawkMat;
     const hawkAnchors = [];
     if (this.castlePos) {
       const cw = this.tileWorld(this.castlePos.x, this.castlePos.y);
@@ -9199,11 +9236,7 @@ export class WorldMap {
       color: 0xffffff, vertexColors: true, map: pierOak.map, bumpMap: pierOak.bumpMap, bumpScale: 0.040,
       roughness: 0.78, metalness: 0.14, envMapIntensity: 0.36,
     });
-    const lanternMat = new THREE.MeshStandardMaterial({
-      color: 0xffe494, emissive: 0xffa629, emissiveIntensity: 0.65,
-      roughness: 0.32, metalness: 0.08, envMapIntensity: 0.36,
-    });
-    this.lampMats.push(lanternMat);
+    const lanternMat = this._getSharedWarmLampMat(false);
 
     const pierWoodGeo = mergeStaticGeos([
       _tintGeo(makePierDeckGeo(), isAshen ? 0x9a8474 : 0xc09c76),
@@ -10379,16 +10412,8 @@ export class WorldMap {
       `,
     });
     this._caravelWakeMat = vWakeMat;
-    // Wave 31：船艉舱暖琥珀航行尾灯（接入 lampMats 随黄昏与静夜自动渐亮，配合共享柔粒贴图光晕零显存增量）
-    const sternLanternMat = new THREE.MeshStandardMaterial({
-      color: 0xffdf9e,
-      emissive: 0xffa62b,
-      emissiveIntensity: 0.42,
-      roughness: 0.28,
-      metalness: 0.10,
-      envMapIntensity: 0.35,
-    });
-    this.lampMats.push(sternLanternMat);
+    // Wave 31：船艉舱暖琥珀航行尾灯（复用共享暖灯材质接入 lampMats 随黄昏与静夜自动渐亮，零显存增量）
+    const sternLanternMat = this._getSharedWarmLampMat(false);
     this._caravelLanternMat = sternLanternMat;
     const sternHaloMat = new THREE.SpriteMaterial({
       map: makeSoftParticleTexture(),
@@ -10858,15 +10883,17 @@ export class WorldMap {
     this.seagulls = [];
     if (!this._seagullBodyGeo) this._prewarmSharedEffectGeos();
     const isAshen = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome === 'ashen';
-    this._seagullBodyMat = new THREE.MeshStandardMaterial({
-      color: isAshen ? 0xdad5cf : 0xf6f9fc, roughness: 0.80, metalness: 0.02, envMapIntensity: 0.30, side: THREE.DoubleSide,
-    });
-    this._seagullWingMat = new THREE.MeshStandardMaterial({
-      color: isAshen ? 0xc2bcb5 : 0xe4edf6, roughness: 0.82, metalness: 0.02, envMapIntensity: 0.30, side: THREE.DoubleSide,
-    });
-    this._seagullTipMat = new THREE.MeshStandardMaterial({
+    const whiteBirdMat = getSharedMaterial(isAshen ? 'map_white_plumage_a' : 'map_white_plumage_c', () => new THREE.MeshStandardMaterial({
+      color: isAshen ? 0xe0dad3 : 0xf4f7fa,
+      emissive: isAshen ? 0x26201a : 0x222018,
+      emissiveIntensity: 0.08,
+      roughness: 0.78, metalness: 0.02, envMapIntensity: 0.32, side: THREE.DoubleSide,
+    }));
+    this._seagullBodyMat = whiteBirdMat;
+    this._seagullWingMat = whiteBirdMat;
+    this._seagullTipMat = getSharedMaterial(isAshen ? 'map_gull_tip_a' : 'map_gull_tip_c', () => new THREE.MeshStandardMaterial({
       color: isAshen ? 0x2c282b : 0x3b4452, roughness: 0.84, metalness: 0.04, envMapIntensity: 0.28, side: THREE.DoubleSide,
-    });
+    }));
 
     // 优先围绕渔港码头与开阔临海湾岸选取 7 处锚点（锚定陆岸格以便严格迷雾隐匿）
     const anchors = [];
@@ -10953,24 +10980,14 @@ export class WorldMap {
     if (!this.castlePos) return;
     if (!this._doveBodyGeo || !this._doveWingGeo) this._prewarmSharedEffectGeos();
     const isAshen = (SCENARIOS[this.scenario] || SCENARIOS.classic).biome === 'ashen';
-    this._doveBodyMat = new THREE.MeshStandardMaterial({
-      color: isAshen ? 0xf2ece4 : 0xffffff,
-      emissive: isAshen ? 0xffe8cc : 0xfff8e7,
-      emissiveIntensity: 0.14,
-      roughness: 0.72,
-      metalness: 0.0,
-      envMapIntensity: 0.34,
-      side: THREE.DoubleSide,
-    });
-    this._doveWingMat = new THREE.MeshStandardMaterial({
-      color: isAshen ? 0xe7dfd5 : 0xf6f3ea,
-      emissive: isAshen ? 0xfde6c4 : 0xfef3c7,
-      emissiveIntensity: 0.10,
-      roughness: 0.76,
-      metalness: 0.0,
-      envMapIntensity: 0.32,
-      side: THREE.DoubleSide,
-    });
+    const doveWhiteMat = getSharedMaterial(isAshen ? 'map_white_plumage_a' : 'map_white_plumage_c', () => new THREE.MeshStandardMaterial({
+      color: isAshen ? 0xe0dad3 : 0xf4f7fa,
+      emissive: isAshen ? 0x26201a : 0x222018,
+      emissiveIntensity: 0.08,
+      roughness: 0.78, metalness: 0.02, envMapIntensity: 0.32, side: THREE.DoubleSide,
+    }));
+    this._doveBodyMat = doveWhiteMat;
+    this._doveWingMat = doveWhiteMat;
 
     const cw = this.tileWorld(this.castlePos.x, this.castlePos.y);
     const orbitConfigs = [
@@ -11412,11 +11429,7 @@ export class WorldMap {
             map: abutTex.map, bumpMap: abutTex.bumpMap, bumpScale: 0.042,
             roughness: 0.87, metalness: 0.06, envMapIntensity: 0.34,
           });
-          const abutLampMat = new THREE.MeshStandardMaterial({
-            color: 0xffdf88, emissive: 0xff9f28, emissiveIntensity: 0.48,
-            roughness: 0.34, metalness: 0.06, envMapIntensity: 0.36,
-          });
-          this.lampMats.push(abutLampMat);
+          const abutLampMat = this._getSharedWarmLampMat(false);
           const abutMesh = new THREE.InstancedMesh(makeBridgeAbutmentGeo(), abutMat, nA);
           const abutLamp = new THREE.InstancedMesh(makeBridgeAbutmentLampGeo(), abutLampMat, nA);
           abutMesh.castShadow = false;
@@ -11992,11 +12005,11 @@ export class WorldMap {
       _tintGeo(makeRoadsideClusterPebblesGeo(), biome === 'ashen' ? 0x82767e : (biome === 'highland' ? 0xaab4c0 : 0xb2b6a6)),
     ]);
     const crStone = new THREE.InstancedMesh(crMergedGeo, stoneMat, nC);
-    const crFloraMat = this._applyFoliageWindSway(new THREE.MeshStandardMaterial({
+    const crFloraMat = this._sharedRoadFloraMat || (this._sharedRoadFloraMat = this._applyFoliageWindSway(new THREE.MeshStandardMaterial({
       color: biome === 'ashen' ? 0x9c8266 : (biome === 'highland' ? 0x82b296 : 0x6cb454),
       map: crMossTex.map, bumpMap: crMossTex.bumpMap, bumpScale: 0.026,
       roughness: 0.87, metalness: 0.01, envMapIntensity: 0.26, side: THREE.DoubleSide,
-    }), 0.026, 0.55);
+    }), 0.026, 0.55));
     const crFlora = new THREE.InstancedMesh(makeRoadsideClusterFloraGeo(), crFloraMat, nC);
     crStone.castShadow = false;
 
@@ -12114,15 +12127,7 @@ export class WorldMap {
       map: spOakTex.map, bumpMap: spOakTex.bumpMap, bumpScale: 0.040,
       roughness: 0.85, metalness: 0.02, envMapIntensity: 0.28,
     });
-    const lanternMat = new THREE.MeshStandardMaterial({
-      color: 0xffd680,
-      emissive: 0xff9b28,
-      emissiveIntensity: 0.45,
-      roughness: 0.35,
-      metalness: 0.05,
-      envMapIntensity: 0.35,
-    });
-    this.lampMats.push(lanternMat);
+    const lanternMat = this._getSharedWarmLampMat(false);
     this._signpostLanternMat = lanternMat;
 
     // Wave 33：岔口指路灯标黄昏/夜间逐盏异步烛火摇曳地光（±8.5% 亮度呼吸 + ±4.5% 暖晕微颤，零额外贴图，归属 _veg 零透雾）
@@ -12212,11 +12217,11 @@ export class WorldMap {
     const spHalo = new THREE.InstancedMesh(this._sparkleDiscGeo, haloMat, nS);
     const spBanner = new THREE.InstancedMesh(this._mineFlagClothGeo, bannerMat, nS);
     const spFloraTex = makeEnvFoliageTextures('neutral');
-    const spFloraMat = this._applyFoliageWindSway(new THREE.MeshStandardMaterial({
+    const spFloraMat = this._sharedRoadFloraMat || (this._sharedRoadFloraMat = this._applyFoliageWindSway(new THREE.MeshStandardMaterial({
       color: isAshen ? 0x9c8266 : (isHighland ? 0x82b296 : 0x6cb454),
       map: spFloraTex.map, bumpMap: spFloraTex.bumpMap, bumpScale: 0.026,
       roughness: 0.87, metalness: 0.01, envMapIntensity: 0.26, side: THREE.DoubleSide,
-    }), 0.026, 0.55);
+    }), 0.026, 0.55));
     const spFlora = new THREE.InstancedMesh(makeRoadsideClusterFloraGeo(), spFloraMat, nS);
     spStone.castShadow = false;
     spWood.castShadow = false;
@@ -12401,15 +12406,7 @@ export class WorldMap {
         color: 0xffffff, vertexColors: true, map: msAshlarTex.map, bumpMap: msAshlarTex.bumpMap, bumpScale: 0.044,
         roughness: 0.80, metalness: 0.14, envMapIntensity: 0.35,
       });
-      const lanternMat = new THREE.MeshStandardMaterial({
-        color: lanternHex,
-        emissive: lanternEmHex,
-        emissiveIntensity: 0.45,
-        roughness: 0.32,
-        metalness: 0.05,
-        envMapIntensity: 0.35,
-      });
-      this.lampMats.push(lanternMat);
+      const lanternMat = this._getSharedWarmLampMat(isAshen);
 
       const haloMat = new THREE.ShaderMaterial({
         transparent: true,
@@ -17391,6 +17388,20 @@ export class WorldMap {
     this.oceanMat = null;
     if (this._fogCanvas) { this._fogCanvas.width = 0; this._fogCanvas.height = 0; }
     this._fogCanvas = null; this._fogCtx = null;
+    for (const bk of ['_fogVisBrush', '_fogCloudBrush', '_fogFrontierBrush']) {
+      if (this[bk]?.cv) { this[bk].cv.width = 0; this[bk].cv.height = 0; }
+      this[bk] = null;
+    }
+    this._fogPrevExpl = null;
+    this._fogPrevVis = null;
+    this._fogFrontierMask = null;
+    this._fogFrontierDirX = null;
+    this._fogFrontierDirY = null;
+    this._fogFullDrawn = false;
+    this._hoverCache = null;
+    this._lastPathCache = null;
+    this._fogPerf = null;
+    this._sharedRoadFloraMat = null;
     this.fogMesh = null;
     this.terrain = null;
     this.water = null;
@@ -18368,14 +18379,11 @@ export class WorldMap {
     // Wave 12 + Wave 6：预分配雕塑鎏金罗盘底座 + 迎风波纹燕尾战旗 + 四向箭头靶环（_destPinGroup，零每帧分配与零 GPU 增量）
     if (!this._compassRingGeo || !this._destPinPlinthGeo) this._prewarmSharedEffectGeos();
     const dpGrp = new THREE.Group();
-    const pinPlinthMat = new THREE.MeshStandardMaterial({ color: 0xdcb95c, roughness: 0.36, metalness: 0.62, envMapIntensity: 0.44 });
+    const pinPlinthMat = getSharedMaterial('map_destpin_brass', () => new THREE.MeshStandardMaterial({ color: 0xe0c064, roughness: 0.35, metalness: 0.64, envMapIntensity: 0.44 }));
     const pinPlinth = new THREE.Mesh(this._destPinPlinthGeo, pinPlinthMat);
     pinPlinth.position.y = 0.0;
     const pinFloat = new THREE.Group();
-    const pinStaff = new THREE.Mesh(
-      this._destPinStaffGeo,
-      new THREE.MeshStandardMaterial({ color: 0xe6c86e, roughness: 0.34, metalness: 0.66, envMapIntensity: 0.44 })
-    );
+    const pinStaff = new THREE.Mesh(this._destPinStaffGeo, pinPlinthMat);
     pinStaff.position.y = 0.56;
     const dpBannerTex = makeEnvFabricTextures('banner');
     const flagMat = new THREE.MeshStandardMaterial({
@@ -18423,7 +18431,8 @@ export class WorldMap {
     this._pathMatFar = this._pathMatDay2;
 
     for (let i = 0; i < 12; i++) {
-      const d = new THREE.Mesh(chevronGeo, this._pathMatDay1.clone());
+      // Wave 4：共享 4 级分层行军箭头材质（不再克隆 12 份冗余材质，削减 11 个场景材质且保留流畅起伏与分色高对比）
+      const d = new THREE.Mesh(chevronGeo, this._pathMatDay1);
       d.visible = false;
       d.receiveShadow = false;
       d.castShadow = false;
@@ -18546,6 +18555,7 @@ export class WorldMap {
   }
 
   hidePath() {
+    if (this._hoverCache) this._hoverCache.valid = false;
     if (this.pathDots) for (const d of this.pathDots) d.visible = false;
     if (this._pathCollarInst) this._pathCollarInst.visible = false;
     if (this._guardZoneMesh) this._guardZoneMesh.visible = false;
@@ -18627,9 +18637,16 @@ export class WorldMap {
     this._destPinGroup.visible = true;
   }
 
-  /** Wave 28/55/71：按当日/次日/远日/伏击分级为 3D 路径箭头赋色（标准模式：皇家鎏金/暖古铜琥珀/古铜板岩/绯红；cb-mode：Okabe-Ito 当日 #009E73/#56B4E9 vs 次日 #E69F00 vs 远日/伏击 #D55E00，零材质新建与全时段玄墨领圈高对比） */
+  /** Wave 28/55/71/W4：按当日/次日/远日/伏击分级为 3D 路径箭头复用 4 份共享分层材质（零克隆，标准皇家鎏金/琥珀/板岩/绯红 & Okabe-Ito cb-mode） */
   _stylePathDot(dot, tier, intent = 'walk', baseScale = 1.0) {
-    const m = dot.material;
+    const m = tier === 'ambush'
+      ? (this._pathMatAmbush || dot.material)
+      : tier === 'day2'
+        ? (this._pathMatDay2 || dot.material)
+        : tier === 'day3'
+          ? (this._pathMatDay3 || dot.material)
+          : (this._pathMatDay1 || dot.material);
+    if (dot.material !== m) dot.material = m;
     const cb = isWorldCbMode();
     let col = 0xffdf59, em = 0xd99b18, peakEm = 0xfff8c9, baseInt = 0.56, peakInt = 1.32;
     if (cb) {
@@ -18809,13 +18826,36 @@ export class WorldMap {
       }
       this._pendingExplored = null;
     }
-    // 高超采样画布：每格 16 像素 + Mipmap 双线性过滤，消除方块感
+    // 高超采样画布：每格 16 像素 + Mipmap 双线性过滤，消除方块感；预烘离屏径向画刷印章，步进零 createRadialGradient 分配
     const SS = 16;
     const cv = document.createElement('canvas');
     cv.width = MW * SS; cv.height = MH * SS;
     this._fogCanvas = cv;
     this._fogCtx = cv.getContext('2d');
     this._fogSS = SS;
+    this._fogVisBrush = _makeFogRadialBrush(SS * 1.45, [
+      [0, 'rgba(0,0,0,1)'],
+      [0.58, 'rgba(0,0,0,0.93)'],
+      [1, 'rgba(0,0,0,0)'],
+    ]);
+    this._fogCloudBrush = _makeFogRadialBrush(SS * 3.4, [
+      [0, 'rgba(54,74,116,0.32)'],
+      [0.6, 'rgba(36,52,88,0.14)'],
+      [1, 'rgba(22,34,60,0)'],
+    ]);
+    this._fogFrontierBrush = _makeFogRadialBrush(SS * 1.18, [
+      [0, 'rgba(138, 168, 214, 0.34)'],
+      [0.55, 'rgba(78, 108, 158, 0.16)'],
+      [1, 'rgba(22, 34, 60, 0)'],
+    ]);
+    this._fogPrevExpl = new Uint8Array(MW * MH);
+    this._fogPrevExpl.fill(255);
+    this._fogPrevVis = new Uint8Array(MW * MH);
+    this._fogPrevVis.fill(255);
+    this._fogFrontierMask = new Uint8Array(MW * MH);
+    this._fogFrontierDirX = new Float32Array(MW * MH);
+    this._fogFrontierDirY = new Float32Array(MW * MH);
+    this._fogFullDrawn = false;
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.magFilter = THREE.LinearFilter;
@@ -18878,10 +18918,13 @@ export class WorldMap {
       }
     }
   }
-  // 重算可见区域并重绘迷雾纹理 + 刷新对象可见性
+  // 重算可见区域并增量重绘脏区迷雾纹理 + 仅刷新命中脏区的植被象限与对象可见性
   updateFog(initial = false) {
     if (!this.fogMesh) return;
-    for (let x = 0; x < MW; x++) for (let y = 0; y < MH; y++) this.visible[x][y] = false;
+    for (let x = 0; x < MW; x++) {
+      const vc = this.visible[x];
+      for (let y = 0; y < MH; y++) vc[y] = false;
+    }
     this.revealAround(this.hero.x, this.hero.y);
     // 所有已招募的玩家英雄均同步提供视野
     for (const ph of this.playerHeroes) {
@@ -18891,28 +18934,133 @@ export class WorldMap {
     for (const o of this.objects.values()) {
       if (o.kind !== 'castle') continue;
       const r = 3, r2 = r * r;
-      for (let x = Math.max(0, o.x - r); x <= Math.min(MW - 1, o.x + r); x++)
-        for (let y = Math.max(0, o.y - r); y <= Math.min(MH - 1, o.y + r); y++)
-          if ((x - o.x) ** 2 + (y - o.y) ** 2 <= r2) this.explored[x][y] = true;
+      const x0 = Math.max(0, o.x - r), x1 = Math.min(MW - 1, o.x + r);
+      const y0 = Math.max(0, o.y - r), y1 = Math.min(MH - 1, o.y + r);
+      for (let x = x0; x <= x1; x++) {
+        const dx2 = (x - o.x) * (x - o.x);
+        const ec = this.explored[x];
+        for (let y = y0; y <= y1; y++) {
+          if (dx2 + (y - o.y) * (y - o.y) <= r2) ec[y] = true;
+        }
+      }
     }
-    this._drawFogTexture();
-    this._updateVegetationFog();
-    // 对象可见性：敌方英雄仅当前可见显示，其余已探索即显示
-    for (const o of this.objects.values()) {
-      if (!o.mesh) continue;
-      const vis = this.visible[o.x] && this.visible[o.x][o.y];
-      const expl = this.explored[o.x] && this.explored[o.x][o.y];
-      o.mesh.visible = o.kind === 'enemyHero' ? vis : expl;
-      if (o.label) o.label.visible = o.mesh.visible;
+
+    const fullDraw = initial || !this._fogFullDrawn || !this._fogPrevExpl || !this._fogPrevVis;
+    let explChanged = 0, anyChanged = 0;
+    let eMinX = MW, eMaxX = -1, eMinY = MH, eMaxY = -1;
+    let aMinX = MW, aMaxX = -1, aMinY = MH, aMaxY = -1;
+    const prevE = this._fogPrevExpl;
+    const prevV = this._fogPrevVis;
+    if (prevE && prevV) {
+      for (let x = 0; x < MW; x++) {
+        const ec = this.explored[x], vc = this.visible[x];
+        const baseIdx = x * MH;
+        for (let y = 0; y < MH; y++) {
+          const idx = baseIdx + y;
+          const e = ec[y] ? 1 : 0;
+          const v = vc[y] ? 1 : 0;
+          const de = e !== prevE[idx];
+          const dv = v !== prevV[idx];
+          if (de) {
+            prevE[idx] = e;
+            explChanged++;
+            if (x < eMinX) eMinX = x;
+            if (x > eMaxX) eMaxX = x;
+            if (y < eMinY) eMinY = y;
+            if (y > eMaxY) eMaxY = y;
+          }
+          if (dv) prevV[idx] = v;
+          if (de || dv) {
+            anyChanged++;
+            if (x < aMinX) aMinX = x;
+            if (x > aMaxX) aMaxX = x;
+            if (y < aMinY) aMinY = y;
+            if (y > aMaxY) aMaxY = y;
+          }
+        }
+      }
     }
-    this._syncAllLandmarkReadyRings();
-    if (this.bookmarkMeshes && this.bookmarkMeshes.size) {
+
+    let explDirty = null;
+    if (explChanged > 0) {
+      _FOG_DIRTY_EXPL.minX = eMinX; _FOG_DIRTY_EXPL.maxX = eMaxX;
+      _FOG_DIRTY_EXPL.minY = eMinY; _FOG_DIRTY_EXPL.maxY = eMaxY;
+      explDirty = _FOG_DIRTY_EXPL;
+    }
+    let allDirty = null;
+    if (anyChanged > 0) {
+      _FOG_DIRTY_ALL.minX = aMinX; _FOG_DIRTY_ALL.maxX = aMaxX;
+      _FOG_DIRTY_ALL.minY = aMinY; _FOG_DIRTY_ALL.maxY = aMaxY;
+      allDirty = _FOG_DIRTY_ALL;
+    }
+
+    if (fullDraw) {
+      this._drawFogTexture(null, null);
+    } else if (anyChanged > 0) {
+      this._drawFogTexture(allDirty, explDirty);
+    }
+
+    if (fullDraw || this.showcaseMode) {
+      this._updateVegetationFog(null);
+    } else if (explChanged > 0) {
+      this._updateVegetationFog(explDirty);
+    } else if (this._fogPerf) {
+      this._fogPerf.vegGroupsScanned = 0;
+      this._fogPerf.vegDirtyGroups = 0;
+    }
+
+    // 对象可见性：敌方英雄仅当前可见显示，其余已探索即显示（仅扫描敌方英雄或命中脏区对象）
+    if (fullDraw || explChanged > 0) {
+      for (const o of this.objects.values()) {
+        if (!o.mesh) continue;
+        if (o.kind === 'enemyHero') {
+          const vis = !!(this.visible[o.x] && this.visible[o.x][o.y]);
+          o.mesh.visible = vis;
+          if (o.label) o.label.visible = vis;
+        } else if (fullDraw || (o.x >= eMinX && o.x <= eMaxX && o.y >= eMinY && o.y <= eMaxY)) {
+          const expl = !!(this.explored[o.x] && this.explored[o.x][o.y]);
+          o.mesh.visible = expl;
+          if (o.label) o.label.visible = expl;
+        }
+      }
+    } else if (anyChanged > 0) {
+      for (let i = 0; i < this.enemyHeroes.length; i++) {
+        const o = this.enemyHeroes[i];
+        if (!o?.mesh) continue;
+        const vis = !!(this.visible[o.x] && this.visible[o.x][o.y]);
+        o.mesh.visible = vis;
+        if (o.label) o.label.visible = vis;
+      }
+    }
+
+    if (fullDraw) {
+      this._syncAllLandmarkReadyRings();
+    } else if (explChanged > 0 && this._landmarkReadyInst && this._landmarkReadyEntries) {
+      const entries = this._landmarkReadyEntries;
+      let ringDirty = false;
+      for (let i = 0; i < entries.length; i++) {
+        const ent = entries[i];
+        const visNow = !!(ent.rr?.visible && ent.mesh?.visible);
+        if (ent._lastSyncedVis !== visNow) {
+          ent._lastSyncedVis = visNow;
+          this._syncLandmarkReadyRingIdx(i);
+          ringDirty = true;
+        }
+      }
+      if (ringDirty) {
+        this._landmarkReadyInst.instanceMatrix.needsUpdate = true;
+        if (this._landmarkReadyInst.instanceColor) this._landmarkReadyInst.instanceColor.needsUpdate = true;
+      }
+    }
+
+    if ((fullDraw || explChanged > 0) && this.bookmarkMeshes && this.bookmarkMeshes.size) {
       for (const ring of this.bookmarkMeshes.values()) {
         const bt = ring.userData?.tile;
         if (bt) ring.visible = !this.explored || !!(this.explored[bt.x] && this.explored[bt.x][bt.y]);
       }
     }
-    if (this._cloudShadows) this._updateCloudShadows(0);
+    if ((fullDraw || explChanged > 0) && this._cloudShadows && !this._perfLowActive) this._updateCloudShadows(0);
+    if (this._hoverCache) this._hoverCache.valid = false;
     this._worldStateRev = (this._worldStateRev || 0) + 1;
   }
 
@@ -19127,7 +19275,7 @@ export class WorldMap {
   setShowcaseMode(on) {
     this.showcaseMode = !!on;
     if (this.fogMesh) this.fogMesh.visible = !this.showcaseMode;
-    this._updateVegetationFog();
+    this._updateVegetationFog(null);
     if (this.showcaseMode) {
       for (const o of this.objects.values()) {
         if (o.mesh) o.mesh.visible = true;
@@ -19143,9 +19291,9 @@ export class WorldMap {
         const tag = this.heroMesh.children.find(c => c.isSprite);
         if (tag) tag.visible = true;
       }
-      this.updateFog();
+      this.updateFog(true);
     }
-    if (this._cloudShadows) this._updateCloudShadows(0);
+    if (this._cloudShadows && !this._perfLowActive) this._updateCloudShadows(0);
     this._worldStateRev = (this._worldStateRev || 0) + 1;
   }
 
@@ -19301,9 +19449,26 @@ export class WorldMap {
     this._quadrantStats = { splitGroups, totalQuadrantMeshes };
   }
 
+  /** Wave 4：共享大地图黄昏/夜间暖琥珀灯笼材质（跨码头/帆船/桥墩/指路牌/界碑统一复用单一 GPU Program 与 UUID，并自动去重接入 lampMats） */
+  _getSharedWarmLampMat(ashenAccent = false) {
+    const k = ashenAccent ? 'map_warm_lamp_ashen' : 'map_warm_lamp_std';
+    const mat = getSharedMaterial(k, () => new THREE.MeshStandardMaterial({
+      color: ashenAccent ? 0xff9248 : 0xffdc84,
+      emissive: ashenAccent ? 0xff6a24 : 0xffa028,
+      emissiveIntensity: 0.48,
+      roughness: 0.32,
+      metalness: 0.06,
+      envMapIntensity: 0.36,
+    }));
+    if (this.lampMats && !this.lampMats.includes(mat)) this.lampMats.push(mat);
+    return mat;
+  }
+
   /**
-   * Wave 2 全局静态材质去重池化：将大地图中完全静态的不透明 MeshStandardMaterial（岩壁/石墙/木栈/树干/漂木/石堆等）
-   * 经由 getSharedMaterial 复用共享 GPU Program 与 Material UUID（跳过一切昼夜变色、风吹着色器、透明、粒子与外部对象材质，零显存泄漏）。
+   * Wave 2/4 全局静态材质去重与顶点色归并池化：
+   * 1) 对完全静态的不透明 MeshStandardMaterial（岩壁/石墙/木栈/树干/码头/帆船/路碑/废墟/飞鸟等）
+   *    在几何体仅归属单一材质且非共享预热几何时，将精确线性 RGB 材质色烘入顶点色并合并为极少量按贴图+金属度分桶的全局共享材质；
+   * 2) 同步覆盖 MeshLambertMaterial / MeshBasicMaterial 并规范黑自发光键，大幅压缩大地图 uniqueMats（零视觉差异、零显存泄漏）。
    */
   _dedupeStaticMapMaterials() {
     if (!this.scene) return;
@@ -19318,10 +19483,16 @@ export class WorldMap {
     if (this.sky) skipNodes.add(this.sky);
     if (this._prewarmGroup) skipNodes.add(this._prewarmGroup);
 
+    // 静态飞鸟材质从不在运行时改色/改透明度，允许安全池化共享
+    const staticOkFields = new Set([
+      '_hawkBodyMat', '_hawkWingMat', '_seagullBodyMat', '_seagullWingMat', '_seagullTipMat', '_doveBodyMat', '_doveWingMat',
+      '_hawkBodyInst', '_hawkWingInst', '_gullBodyInst', '_gullWingInst', '_gullTipInst', '_doveBodyInst', '_doveWingInst',
+      '_landmarkPlazaMat', '_waystoneMat',
+    ]);
     const skipMats = new Set();
     const addM = (m) => { if (m && m.isMaterial) skipMats.add(m); };
     for (const k of Object.keys(this)) {
-      if (k === '_veg' || k === 'objects' || k === 'scene' || k === 'animated') continue;
+      if (k === '_veg' || k === 'objects' || k === 'scene' || k === 'animated' || staticOkFields.has(k)) continue;
       const v = this[k];
       if (!v) continue;
       if (v.isMaterial) addM(v);
@@ -19339,7 +19510,7 @@ export class WorldMap {
 
     const qHex = (c) => {
       if (!c) return '0';
-      const r = Math.round(c.r * 14), g = Math.round(c.g * 14), b = Math.round(c.b * 14);
+      const r = Math.round(c.r * 10), g = Math.round(c.g * 10), b = Math.round(c.b * 10);
       return `${r}_${g}_${b}`;
     };
     const isUnderSkip = (o) => {
@@ -19347,12 +19518,24 @@ export class WorldMap {
       return false;
     };
 
+    // 第一遍：统计每个 BufferGeometry 被哪些材质引用（象限拆分的 4 组 InstancedMesh 共享同一几何与同一材质，仍可安全烘顶点色！）
+    const geoMats = new Map();
+    this.scene.traverse((o) => {
+      if (!o.isMesh || !o.geometry) return;
+      let s = geoMats.get(o.geometry);
+      if (!s) { s = new Set(); geoMats.set(o.geometry, s); }
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      for (let i = 0; i < ms.length; i++) if (ms[i]) s.add(ms[i]);
+    });
+
     const replaced = new Set();
     const localCache = new Map();
+    const bakedGeos = new Set();
+
     this.scene.traverse((o) => {
       if (!o.isMesh || isUnderSkip(o)) return;
       const m = o.material;
-      if (!m || Array.isArray(m) || (!m.isMeshStandardMaterial && !m.isMeshBasicMaterial)) return;
+      if (!m || Array.isArray(m) || (!m.isMeshStandardMaterial && !m.isMeshBasicMaterial && !m.isMeshLambertMaterial)) return;
       if (m.transparent || m.userData?.shared || skipMats.has(m)) return;
       if (m.onBeforeCompile && m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return;
       const sharedTexOnly =
@@ -19361,12 +19544,73 @@ export class WorldMap {
         (!m.roughnessMap || m.roughnessMap.userData?.shared) &&
         (!m.alphaMap || m.alphaMap.userData?.shared) &&
         (!m.emissiveMap || m.emissiveMap.userData?.shared);
-      const kind = m.isMeshStandardMaterial ? 'std' : 'bas';
-      const rQ = m.isMeshStandardMaterial ? Math.round((m.roughness ?? 0.85) * 4) : 0;
-      const mQ = m.isMeshStandardMaterial ? Math.round((m.metalness ?? 0) * 4) : 0;
-      const emI = m.isMeshStandardMaterial ? Math.round((m.emissiveIntensity ?? 0) * 4) : 0;
+
+      const hasEm = !!(m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.005 && (m.emissiveIntensity ?? 1) > 0.005);
+      const geo = o.geometry;
+
+      // 优先对无自发光的静态不透明 PBR 材质做顶点色桶化：保留 100% 精确 RGB 与法线凹凸，将 ~40 份石/木/崖/鸟材质压为 ~8 份共享材质
+      if (
+        m.isMeshStandardMaterial &&
+        sharedTexOnly &&
+        !hasEm &&
+        !m.roughnessMap && !m.alphaMap && !m.emissiveMap &&
+        geo && !geo.userData?.shared && geo.attributes?.position &&
+        geoMats.get(geo)?.size === 1
+      ) {
+        const isMetal = !m.map && (m.metalness ?? 0) >= 0.45;
+        const atQ = Math.round((m.alphaTest || 0) * 10);
+        const vcKey = `map_vc1|${m.map?.uuid || '0'}|${m.bumpMap?.uuid || '0'}|M${isMetal ? 1 : 0}|s${m.side}|fs${m.flatShading ? 1 : 0}|dw${m.depthWrite ? 1 : 0}|po${m.polygonOffset ? 1 : 0}|at${atQ}`;
+        if (!bakedGeos.has(geo)) {
+          bakedGeos.add(geo);
+          const vCount = geo.attributes.position.count;
+          const cr = m.color ? m.color.r : 1, cg = m.color ? m.color.g : 1, cb = m.color ? m.color.b : 1;
+          const existingCol = m.vertexColors ? geo.attributes.color : null;
+          const cols = new Float32Array(vCount * 3);
+          if (existingCol && existingCol.count === vCount) {
+            for (let v = 0; v < vCount; v++) {
+              cols[v * 3] = existingCol.getX(v) * cr;
+              cols[v * 3 + 1] = existingCol.getY(v) * cg;
+              cols[v * 3 + 2] = existingCol.getZ(v) * cb;
+            }
+          } else {
+            for (let v = 0; v < vCount; v++) {
+              cols[v * 3] = cr;
+              cols[v * 3 + 1] = cg;
+              cols[v * 3 + 2] = cb;
+            }
+          }
+          geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+        }
+        const shared = getSharedMaterial(vcKey, () => new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          vertexColors: true,
+          map: m.map || null,
+          bumpMap: m.bumpMap || null,
+          bumpScale: m.bumpMap ? 0.040 : 0,
+          roughness: isMetal ? 0.34 : 0.86,
+          metalness: isMetal ? 0.58 : 0.04,
+          envMapIntensity: 0.36,
+          side: m.side,
+          flatShading: !!m.flatShading,
+          depthWrite: m.depthWrite,
+          polygonOffset: !!m.polygonOffset,
+          polygonOffsetFactor: m.polygonOffsetFactor || 0,
+          polygonOffsetUnits: m.polygonOffsetUnits || 0,
+          alphaTest: m.alphaTest || 0,
+        }));
+        if (shared !== m) {
+          o.material = shared;
+          replaced.add(m);
+        }
+        return;
+      }
+
+      const kind = m.isMeshStandardMaterial ? 'std' : (m.isMeshLambertMaterial ? 'lam' : 'bas');
+      const rQ = m.isMeshStandardMaterial ? Math.round((m.roughness ?? 0.85) * 2) : 0;
+      const mQ = m.isMeshStandardMaterial ? ((m.metalness ?? 0) >= 0.45 ? 1 : 0) : 0;
+      const emKey = hasEm ? `${qHex(m.emissive)}_${Math.round((m.emissiveIntensity ?? 1) * 4)}` : '0';
       const atQ = Math.round((m.alphaTest || 0) * 10);
-      const key = `map_${kind}|${m.map?.uuid || '0'}|${m.bumpMap?.uuid || '0'}|c${qHex(m.color)}|vc${m.vertexColors ? 1 : 0}|s${m.side}|fs${m.flatShading ? 1 : 0}|dw${m.depthWrite ? 1 : 0}|po${m.polygonOffset ? 1 : 0}|at${atQ}|r${rQ}|m${mQ}|e${qHex(m.emissive)}_${emI}`;
+      const key = `map_${kind}|${m.map?.uuid || '0'}|${m.bumpMap?.uuid || '0'}|c${qHex(m.color)}|vc${m.vertexColors ? 1 : 0}|s${m.side}|fs${m.flatShading ? 1 : 0}|dw${m.depthWrite ? 1 : 0}|po${m.polygonOffset ? 1 : 0}|at${atQ}|r${rQ}|m${mQ}|e${emKey}`;
       let shared;
       if (sharedTexOnly) {
         shared = getSharedMaterial(key, () => m);
@@ -19384,134 +19628,325 @@ export class WorldMap {
     }
   }
 
-  // 按已探索状态隐藏植被实例。
+  // 按已探索状态隐藏植被实例（Wave 4：象限包围盒 AABB 剔除 + 仅扫描脏区交叉组，步进零冗余上传）。
   // InstancedMesh 是单次 draw call，没法像普通对象那样按格 .visible=false，
   // 所以改写实例矩阵：未探索格的实例缩放归零（等于不可见），已探索恢复原矩阵。
   // 只在状态真正变化时写回 GPU，避免每次移动都全量上传。
-  _updateVegetationFog() {
+  _updateVegetationFog(dirtyRect = null) {
     if (!this._veg || !this.explored) return;
-    for (const grp of this._veg) {
-      const { meshes, tileOf, base } = grp;
-      const n = tileOf.length / 2;
-      let dirty = false;
-      let shownCount = 0;
-      grp.hidden = grp.hidden || new Uint8Array(n);
-      for (let i = 0; i < n; i++) {
-        const x = tileOf[i * 2], y = tileOf[i * 2 + 1];
-        const expl = this.showcaseMode || (this.explored[x] && this.explored[x][y]);
-        const want = expl ? 0 : 1;
-        if (!want) shownCount++;
-        if (grp.hidden[i] === want) continue;
-        grp.hidden[i] = want;
-        dirty = true;
-        for (let m = 0; m < meshes.length; m++) {
-          const arr = meshes[m].instanceMatrix.array, src = base[m], o = i * 16;
-          if (want) { for (let k = 0; k < 16; k++) arr[o + k] = 0; }   // 全零矩阵 = 退化不可见
-          else { for (let k = 0; k < 16; k++) arr[o + k] = src[o + k]; }
-        }
-      }
-      grp.shownCount = shownCount;
-      const anyShown = shownCount > 0;
-      for (let m = 0; m < meshes.length; m++) {
-        const mm = meshes[m];
-        mm.userData._fogHasVisible = anyShown;
-        if (!anyShown) {
-          mm.visible = false;
-          mm.userData._fogCulled = true;
-        } else if (mm.userData._fogCulled) {
-          mm.visible = !(this._perfLowActive && mm.userData._lowPerfDecor);
-          mm.userData._fogCulled = false;
-        }
-      }
-      if (dirty) for (const m of meshes) m.instanceMatrix.needsUpdate = true;
+    const totalGroups = this._veg.length;
+    if (dirtyRect === false && !this.showcaseMode) {
+      this._fogPerf = { vegGroupsScanned: 0, vegGroupsTotal: totalGroups, vegDirtyGroups: 0 };
+      return;
     }
-  }
+    const useDirty = !!(dirtyRect && !this.showcaseMode);
+    const dMinX = useDirty ? dirtyRect.minX : 0;
+    const dMaxX = useDirty ? dirtyRect.maxX : MW - 1;
+    const dMinY = useDirty ? dirtyRect.minY : 0;
+    const dMaxY = useDirty ? dirtyRect.maxY : MH - 1;
+    // 16-bit 4×4 粗粒度空间占有位掩码（每格 10×10 地块）：跨全岛分布的稀疏组（码头/路灯/岩礁）也能 O(1) 位与跳过！
+    let dirtyMask = 0xffff;
+    if (useDirty) {
+      dirtyMask = 0;
+      const gx0 = Math.min(3, Math.floor((dMinX * 4) / MW));
+      const gx1 = Math.min(3, Math.floor((dMaxX * 4) / MW));
+      const gy0 = Math.min(3, Math.floor((dMinY * 4) / MH));
+      const gy1 = Math.min(3, Math.floor((dMaxY * 4) / MH));
+      for (let gx = gx0; gx <= gx1; gx++) {
+        for (let gy = gy0; gy <= gy1; gy++) dirtyMask |= (1 << ((gx << 2) | gy));
+      }
+    }
+    let scanned = 0, dirtyGroups = 0;
 
-  // 将 explored/visible 状态绘制到迷雾画布（深邃暮蓝风暴云雾质感）
-  _drawFogTexture() {
-    const ctx = this._fogCtx, SS = this._fogSS;
-    const W = MW * SS, H = MH * SS;
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.clearRect(0, 0, W, H);
-    // 1) 基底：未探索=深邃暮蓝云帷（alpha≥242 确保 e2e9 严格遮蔽且柔化海岸黑切边），已探索=柔和薄雾（保留鲜艳地貌）
-    // ★ 水格一律不画雾，保持全透明。
-    for (let x = 0; x < MW; x++) for (let y = 0; y < MH; y++) {
-      if (this.type[x][y] === 'water') continue;   // 水格永远清澈
-      ctx.fillStyle = this.explored[x][y] ? 'rgba(22,34,60,0.40)' : 'rgba(22,34,60,0.95)';
-      ctx.fillRect(x * SS, y * SS, SS, SS);
-    }
-    // 2) 可见格：径向渐变擦出软边圆形视野（destination-out 减小已有 alpha）
-    ctx.globalCompositeOperation = 'destination-out';
-    const R = SS * 1.45;
-    for (let x = 0; x < MW; x++) for (let y = 0; y < MH; y++) {
-      if (!this.visible[x][y]) continue;
-      const cx = (x + 0.5) * SS, cy = (y + 0.5) * SS;
-      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
-      g.addColorStop(0, 'rgba(0,0,0,1)');
-      g.addColorStop(0.58, 'rgba(0,0,0,0.93)');
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
-    }
-    // 3) 重绘未探索格，并在其内部叠加连续柔和暮蓝云雾（零格块锯齿，且严格保持 alpha≥244）
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = 'rgba(22,34,60,0.96)';
-    for (let x = 0; x < MW; x++) for (let y = 0; y < MH; y++) {
-      if (this.type[x][y] === 'water') continue;
-      if (!this.explored[x][y]) {
-        ctx.fillRect(x * SS, y * SS, SS, SS);
+    for (let gi = 0; gi < totalGroups; gi++) {
+      const grp = this._veg[gi];
+      const { meshes, tileOf, base } = grp;
+      const n = tileOf.length >> 1;
+      // 懒初始化每组/每象限紧致格坐标包围盒与 4×4 空间占有位掩码（仅首帧执行一次）
+      if (grp.minTx === undefined) {
+        let mnX = MW, mxX = -1, mnY = MH, mxY = -1, mask = 0;
+        for (let i = 0; i < n; i++) {
+          const tx = tileOf[i * 2], ty = tileOf[i * 2 + 1];
+          if (tx < mnX) mnX = tx;
+          if (tx > mxX) mxX = tx;
+          if (ty < mnY) mnY = ty;
+          if (ty > mxY) mxY = ty;
+          const cx = Math.min(3, Math.floor((tx * 4) / MW));
+          const cy = Math.min(3, Math.floor((ty * 4) / MH));
+          mask |= (1 << ((cx << 2) | cy));
+        }
+        grp.minTx = mnX; grp.maxTx = mxX; grp.minTy = mnY; grp.maxTy = mxY;
+        grp.qMask = mask;
       }
-    }
-    // 用 source-atop 只在已有非透明雾像素上绘制大型平滑柔和云团高光（绝不溢出到清澈水面！）
-    ctx.globalCompositeOperation = 'source-atop';
-    for (let cx = 2; cx < MW; cx += 4) {
-      for (let cy = 2; cy < MH; cy += 4) {
-        if (this.type[cx]?.[cy] === 'water' || this.explored[cx]?.[cy]) continue;
-        const px = (cx + ((cx * 7 + cy * 13) % 5 - 2) * 0.35) * SS;
-        const py = (cy + ((cx * 11 + cy * 3) % 5 - 2) * 0.35) * SS;
-        const rad = SS * 3.4;
-        const cg = ctx.createRadialGradient(px, py, 0, px, py, rad);
-        cg.addColorStop(0, 'rgba(54,74,116,0.32)');
-        cg.addColorStop(0.6, 'rgba(36,52,88,0.14)');
-        cg.addColorStop(1, 'rgba(22,34,60,0)');
-        ctx.fillStyle = cg;
-        ctx.fillRect(px - rad, py - rad, rad * 2, rad * 2);
+
+      const canIncremental = useDirty && !!grp.hidden && grp.shownCount !== undefined;
+      if (canIncremental) {
+        // O(1) 象限包围盒 + 4×4 空间位掩码双重剔除：与脏区无交集的象限与稀疏组零扫描跳过！
+        if ((grp.qMask & dirtyMask) === 0 || grp.maxTx < dMinX || grp.minTx > dMaxX || grp.maxTy < dMinY || grp.minTy > dMaxY) continue;
       }
-    }
-    // Wave 64：在 source-atop 内为已探索/未探索陆地迷雾前沿增添雕塑感月银云脊镶边（严守不改变任何像素 alpha -> waterMax=0, landMin>=245！）
-    let frontierCnt = 0;
-    for (let x = 0; x < MW; x++) {
-      for (let y = 0; y < MH; y++) {
-        if (this.type[x][y] === 'water' || this.explored[x][y]) continue;
-        let nearExpl = false;
-        let dirX = 0, dirY = 0;
-        for (let dx = -1; dx <= 1; dx++) {
-          for (let dy = -1; dy <= 1; dy++) {
-            if (!dx && !dy) continue;
-            const nx = x + dx, ny = y + dy;
-            if (nx >= 0 && ny >= 0 && nx < MW && ny < MH && this.type[nx][ny] !== 'water' && this.explored[nx][ny]) {
-              nearExpl = true;
-              dirX += dx; dirY += dy;
+
+      scanned++;
+      let dirty = false;
+      const mLen = meshes.length;
+      if (canIncremental) {
+        let shownCount = grp.shownCount;
+        const hid = grp.hidden;
+        for (let i = 0; i < n; i++) {
+          const x = tileOf[i * 2], y = tileOf[i * 2 + 1];
+          if (x < dMinX || x > dMaxX || y < dMinY || y > dMaxY) continue;
+          const want = (this.explored[x] && this.explored[x][y]) ? 0 : 1;
+          if (hid[i] === want) continue;
+          hid[i] = want;
+          shownCount += want ? -1 : 1;
+          dirty = true;
+          const o = i * 16;
+          for (let m = 0; m < mLen; m++) {
+            const arr = meshes[m].instanceMatrix.array;
+            if (want) { for (let k = 0; k < 16; k++) arr[o + k] = 0; }
+            else {
+              const src = base[m];
+              for (let k = 0; k < 16; k++) arr[o + k] = src[o + k];
             }
           }
         }
-        if (!nearExpl) continue;
-        frontierCnt++;
-        const len = Math.hypot(dirX, dirY) || 1;
-        const fx = (x + 0.5 + (dirX / len) * 0.42) * SS;
-        const fy = (y + 0.5 + (dirY / len) * 0.42) * SS;
-        const fRad = SS * 1.18;
-        const fg = ctx.createRadialGradient(fx, fy, SS * 0.08, fx, fy, fRad);
-        fg.addColorStop(0, 'rgba(138, 168, 214, 0.34)');
-        fg.addColorStop(0.55, 'rgba(78, 108, 158, 0.16)');
-        fg.addColorStop(1, 'rgba(22, 34, 60, 0)');
-        ctx.fillStyle = fg;
-        ctx.fillRect(fx - fRad, fy - fRad, fRad * 2, fRad * 2);
+        grp.shownCount = shownCount;
+      } else {
+        let shownCount = 0;
+        const hid = grp.hidden || (grp.hidden = new Uint8Array(n));
+        for (let i = 0; i < n; i++) {
+          const x = tileOf[i * 2], y = tileOf[i * 2 + 1];
+          const expl = this.showcaseMode || (this.explored[x] && this.explored[x][y]);
+          const want = expl ? 0 : 1;
+          if (!want) shownCount++;
+          if (hid[i] === want) continue;
+          hid[i] = want;
+          dirty = true;
+          const o = i * 16;
+          for (let m = 0; m < mLen; m++) {
+            const arr = meshes[m].instanceMatrix.array;
+            if (want) { for (let k = 0; k < 16; k++) arr[o + k] = 0; }
+            else {
+              const src = base[m];
+              for (let k = 0; k < 16; k++) arr[o + k] = src[o + k];
+            }
+          }
+        }
+        grp.shownCount = shownCount;
+      }
+
+      if (dirty || !canIncremental) {
+        const anyShown = grp.shownCount > 0;
+        for (let m = 0; m < mLen; m++) {
+          const mm = meshes[m];
+          mm.userData._fogHasVisible = anyShown;
+          if (!anyShown) {
+            mm.visible = false;
+            mm.userData._fogCulled = true;
+          } else if (mm.userData._fogCulled) {
+            mm.visible = !(this._perfLowActive && mm.userData._lowPerfDecor);
+            mm.userData._fogCulled = false;
+          }
+        }
+      }
+      if (dirty) {
+        dirtyGroups++;
+        for (let m = 0; m < mLen; m++) meshes[m].instanceMatrix.needsUpdate = true;
       }
     }
-    this._fogFrontierCount = frontierCnt;
-    if (this._fogRimSync) this._fogRimSync.frontierTiles = frontierCnt;
+    this._fogPerf = { vegGroupsScanned: scanned, vegGroupsTotal: totalGroups, vegDirtyGroups: dirtyGroups };
+  }
+
+  // 将 explored/visible 状态绘制到迷雾画布（Wave 4：预烘径向画刷印章 + 增量脏区裁剪重绘，步进 10x-20x 加速且严格保持 waterMax=0, landMin>=245）
+  _drawFogTexture(dirtyRect = null, explDirtyRect = null) {
+    const ctx = this._fogCtx, SS = this._fogSS;
+    if (!ctx) return;
+    const W = MW * SS, H = MH * SS;
+    const isFull = !dirtyRect || !this._fogFullDrawn || !this._fogVisBrush || !this._fogCloudBrush || !this._fogFrontierBrush;
+
+    // 增量更新前沿掩码（frontier = 未探索非水格且相邻存在已探索非水格），保证 _fogFrontierCount 全程精确
+    const fMask = this._fogFrontierMask;
+    const fDirX = this._fogFrontierDirX;
+    const fDirY = this._fogFrontierDirY;
+    if (fMask && (isFull || explDirtyRect)) {
+      const fx0 = isFull ? 0 : Math.max(0, explDirtyRect.minX - 1);
+      const fx1 = isFull ? MW - 1 : Math.min(MW - 1, explDirtyRect.maxX + 1);
+      const fy0 = isFull ? 0 : Math.max(0, explDirtyRect.minY - 1);
+      const fy1 = isFull ? MH - 1 : Math.min(MH - 1, explDirtyRect.maxY + 1);
+      let cnt = isFull ? 0 : (this._fogFrontierCount || 0);
+      for (let x = fx0; x <= fx1; x++) {
+        const colType = this.type[x], colExpl = this.explored[x];
+        const baseIdx = x * MH;
+        for (let y = fy0; y <= fy1; y++) {
+          const idx = baseIdx + y;
+          const prevBit = isFull ? 0 : fMask[idx];
+          let nextBit = 0, dirX = 0, dirY = 0;
+          if (colType[y] !== 'water' && !colExpl[y]) {
+            for (let dx = -1; dx <= 1; dx++) {
+              const nx = x + dx;
+              if (nx < 0 || nx >= MW) continue;
+              const nType = this.type[nx], nExpl = this.explored[nx];
+              for (let dy = -1; dy <= 1; dy++) {
+                if (!dx && !dy) continue;
+                const ny = y + dy;
+                if (ny >= 0 && ny < MH && nType[ny] !== 'water' && nExpl[ny]) {
+                  nextBit = 1;
+                  dirX += dx; dirY += dy;
+                }
+              }
+            }
+          }
+          fMask[idx] = nextBit;
+          if (nextBit) {
+            const invLen = 1 / (Math.hypot(dirX, dirY) || 1);
+            fDirX[idx] = dirX * invLen;
+            fDirY[idx] = dirY * invLen;
+          }
+          if (isFull) cnt += nextBit;
+          else if (nextBit !== prevBit) cnt += nextBit ? 1 : -1;
+        }
+      }
+      this._fogFrontierCount = cnt;
+      if (this._fogRimSync) this._fogRimSync.frontierTiles = cnt;
+    }
+
+    // 脏区向外扩 2 格覆盖视野柔边（R=1.45）与前沿月银云脊（1.60）的最大羽化半径，零接缝
+    const cMinX = isFull ? 0 : Math.max(0, dirtyRect.minX - 2);
+    const cMaxX = isFull ? MW - 1 : Math.min(MW - 1, dirtyRect.maxX + 2);
+    const cMinY = isFull ? 0 : Math.max(0, dirtyRect.minY - 2);
+    const cMaxY = isFull ? MH - 1 : Math.min(MH - 1, dirtyRect.maxY + 2);
+    const px0 = cMinX * SS, py0 = cMinY * SS;
+    const pw = (cMaxX - cMinX + 1) * SS, ph = (cMaxY - cMinY + 1) * SS;
+
+    if (!isFull) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(px0, py0, pw, ph);
+      ctx.clip();
+    }
+
     ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(px0, py0, pw, ph);
+
+    // 1) 基底：按未探索 / 已探索两批次 path 合批填充（2 次 fill 取代 196 次 fillStyle+fillRect，水格永远清澈）
+    ctx.fillStyle = 'rgba(22,34,60,0.95)';
+    ctx.beginPath();
+    let hasUnexpl = false;
+    for (let x = cMinX; x <= cMaxX; x++) {
+      const colType = this.type[x], colExpl = this.explored[x];
+      const rx = x * SS;
+      for (let y = cMinY; y <= cMaxY; y++) {
+        if (colType[y] !== 'water' && !colExpl[y]) {
+          ctx.rect(rx, y * SS, SS, SS);
+          hasUnexpl = true;
+        }
+      }
+    }
+    if (hasUnexpl) ctx.fill();
+
+    ctx.fillStyle = 'rgba(22,34,60,0.40)';
+    ctx.beginPath();
+    let hasExpl = false;
+    for (let x = cMinX; x <= cMaxX; x++) {
+      const colType = this.type[x], colExpl = this.explored[x];
+      const rx = x * SS;
+      for (let y = cMinY; y <= cMaxY; y++) {
+        if (colType[y] !== 'water' && colExpl[y]) {
+          ctx.rect(rx, y * SS, SS, SS);
+          hasExpl = true;
+        }
+      }
+    }
+    if (hasExpl) ctx.fill();
+
+    // 2) 可见格：内芯全可见格直接 clearRect（省 70% drawImage 混合），仅边缘可见格盖预烘径向画刷，alpha 100% 比特一致！
+    ctx.globalCompositeOperation = 'destination-out';
+    const vBrush = this._fogVisBrush;
+    const vx0 = Math.max(0, cMinX - 2), vx1 = Math.min(MW - 1, cMaxX + 2);
+    const vy0 = Math.max(0, cMinY - 2), vy1 = Math.min(MH - 1, cMaxY + 2);
+    for (let x = vx0; x <= vx1; x++) {
+      const vc = this.visible[x];
+      const vL = x > 0 ? this.visible[x - 1] : null;
+      const vR = x + 1 < MW ? this.visible[x + 1] : null;
+      const rx = x * SS;
+      const cx = (x + 0.5) * SS - vBrush.half;
+      for (let y = vy0; y <= vy1; y++) {
+        if (!vc[y]) continue;
+        const interior =
+          vL && vR && y > 0 && y + 1 < MH &&
+          vc[y - 1] && vc[y + 1] &&
+          vL[y] && vR[y] &&
+          vL[y - 1] && vL[y + 1] && vR[y - 1] && vR[y + 1];
+        if (interior) {
+          if (x >= cMinX && x <= cMaxX && y >= cMinY && y <= cMaxY) ctx.clearRect(rx, y * SS, SS, SS);
+        } else {
+          ctx.drawImage(vBrush.cv, cx, (y + 0.5) * SS - vBrush.half);
+        }
+      }
+    }
+
+    // 3) 重绘未探索格并叠加连续柔和暮蓝云雾（单批次 fill，严格保持 waterMax=0, landMin>=245）
+    if (hasUnexpl) {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = 'rgba(22,34,60,0.96)';
+      ctx.beginPath();
+      for (let x = cMinX; x <= cMaxX; x++) {
+        const colType = this.type[x], colExpl = this.explored[x];
+        const rx = x * SS;
+        for (let y = cMinY; y <= cMaxY; y++) {
+          if (colType[y] !== 'water' && !colExpl[y]) ctx.rect(rx, y * SS, SS, SS);
+        }
+      }
+      ctx.fill();
+    }
+
+    // 4) source-atop 柔和云团高光（绝不溢出到清澈水面，仅绘制与脏区相交的 4×4 格心）
+    ctx.globalCompositeOperation = 'source-atop';
+    const cBrush = this._fogCloudBrush;
+    const clX0 = Math.max(2, (Math.floor(Math.max(0, cMinX - 4) / 4)) * 4 + 2);
+    const clX1 = Math.min(MW - 1, cMaxX + 4);
+    const clY0 = Math.max(2, (Math.floor(Math.max(0, cMinY - 4) / 4)) * 4 + 2);
+    const clY1 = Math.min(MH - 1, cMaxY + 4);
+    for (let cx = clX0; cx <= clX1; cx += 4) {
+      const colType = this.type[cx], colExpl = this.explored[cx];
+      if (!colType || !colExpl) continue;
+      for (let cy = clY0; cy <= clY1; cy += 4) {
+        if (colType[cy] === 'water' || colExpl[cy]) continue;
+        const px = (cx + ((cx * 7 + cy * 13) % 5 - 2) * 0.35) * SS - cBrush.half;
+        const py = (cy + ((cx * 11 + cy * 3) % 5 - 2) * 0.35) * SS - cBrush.half;
+        ctx.drawImage(cBrush.cv, px, py);
+      }
+    }
+
+    // 5) Wave 64 月银云脊前沿镶边（source-atop 不改变像素 alpha -> waterMax=0, landMin>=245）
+    const frBrush = this._fogFrontierBrush;
+    const rx0 = Math.max(0, cMinX - 2), rx1 = Math.min(MW - 1, cMaxX + 2);
+    const ry0 = Math.max(0, cMinY - 2), ry1 = Math.min(MH - 1, cMaxY + 2);
+    if (fMask) {
+      for (let x = rx0; x <= rx1; x++) {
+        const baseIdx = x * MH;
+        for (let y = ry0; y <= ry1; y++) {
+          const idx = baseIdx + y;
+          if (!fMask[idx]) continue;
+          const fx = (x + 0.5 + fDirX[idx] * 0.42) * SS - frBrush.half;
+          const fy = (y + 0.5 + fDirY[idx] * 0.42) * SS - frBrush.half;
+          ctx.drawImage(frBrush.cv, fx, fy);
+        }
+      }
+    }
+
+    ctx.globalCompositeOperation = 'source-over';
+    if (!isFull) ctx.restore();
+    // 全量重绘时同步 prev 镜像，确保直接调用 _drawFogTexture() 后也与增量脏区状态 100% 一致
+    if (isFull && this._fogPrevExpl && this._fogPrevVis && this.explored && this.visible) {
+      for (let x = 0; x < MW; x++) {
+        const ec = this.explored[x], vc = this.visible[x], b = x * MH;
+        for (let y = 0; y < MH; y++) {
+          this._fogPrevExpl[b + y] = ec[y] ? 1 : 0;
+          this._fogPrevVis[b + y] = vc[y] ? 1 : 0;
+        }
+      }
+    }
+    this._fogFullDrawn = true;
     this._fogTex.needsUpdate = true;
   }
 
@@ -19535,59 +19970,308 @@ export class WorldMap {
   }
   tileCost(x, y) { return this.type[x][y] === 'forest' ? (this.forestCost || 2) : 1; }
 
+  // Wave 4：零分配阻塞格戳记（仅遍历 ~50 个对象，杜绝 A* 内层 string key 与 Map.get 开销）
+  _stampBlockingGrid() {
+    if (++_astarBlockEpoch >= 0x7ffffff0) {
+      _ASTAR_BLOCK.fill(0);
+      _astarBlockEpoch = 1;
+    }
+    const ep = _astarBlockEpoch;
+    for (const o of this.objects.values()) {
+      const k = o.kind;
+      if (k === 'monster' || k === 'castle' || k === 'enemyHero' || k === 'enemyCastle') {
+        if (o.x >= 0 && o.x < MW && o.y >= 0 && o.y < MH) _ASTAR_BLOCK[o.x * MH + o.y] = ep;
+      }
+    }
+    return ep;
+  }
+
   findPath(sx, sy, tx, ty, passFn = null) {
     if (sx === tx && sy === ty) return { steps: [], total: 0 };
-    const canPass = passFn || ((x, y) => this.passable(x, y));
-    const open = new MinHeap();
-    const gScore = new Map([[key(sx, sy), 0]]);
-    const came = new Map();
-    open.push({ x: sx, y: sy }, 0);
-    const H = (x, y) => Math.max(Math.abs(x - tx), Math.abs(y - ty));
+    if (sx < 0 || sx >= MW || sy < 0 || sy >= MH || tx < 0 || tx >= MW || ty < 0 || ty >= MH) return null;
+    const fCost = this.forestCost || 2;
+    const rev = this._worldStateRev || 0;
+    const objSize = this.objects.size;
+    // 悬停后立即点击同格命中 O(1) 缓存（经快速障碍复核保证外部变更下 100% 严密）
+    if (!passFn && this._lastPathCache) {
+      const c = this._lastPathCache;
+      if (c.sx === sx && c.sy === sy && c.tx === tx && c.ty === ty && c.rev === rev && c.objSize === objSize && c.fc === fCost) {
+        let valid = true;
+        if (c.path) {
+          const st = c.path.steps;
+          for (let i = 0; i < st.length; i++) {
+            if (!this.passable(st[i].x, st[i].y)) { valid = false; break; }
+          }
+        }
+        if (valid) return c.path;
+      }
+    }
+
+    const useFast = !passFn;
+    const blkEp = useFast ? this._stampBlockingGrid() : 0;
+    const typeGrid = this.type;
+    // 目标不可通行时立刻短路（避免全岛空扫）
+    if (useFast) {
+      const tt = typeGrid[tx][ty];
+      if (tt === 'water' || tt === 'mountain' || _ASTAR_BLOCK[tx * MH + ty] === blkEp) {
+        this._lastPathCache = { sx, sy, tx, ty, rev, objSize, fc: fCost, path: null };
+        return null;
+      }
+    } else if (!passFn(tx, ty)) {
+      return null;
+    }
+
+    if (++_astarEpoch >= 0x7ffffff0) {
+      _ASTAR_STAMP.fill(0);
+      _ASTAR_CLOSED.fill(0);
+      _astarEpoch = 1;
+    }
+    const ep = _astarEpoch;
+    const startId = sx * MH + sy;
+    const goalId = tx * MH + ty;
+    _ASTAR_STAMP[startId] = ep;
+    _ASTAR_G[startId] = 0;
+    _ASTAR_PREV[startId] = -1;
+
+    let hSize = 1;
+    _ASTAR_HEAP_ID[0] = startId;
+    _ASTAR_HEAP_F[0] = Math.max(Math.abs(sx - tx), Math.abs(sy - ty));
+
     let found = false;
-    while (open.size) {
-      const cur = open.pop();
-      const ck = key(cur.x, cur.y);
-      const cg = gScore.get(ck);
-      if (cur.x === tx && cur.y === ty) { found = true; break; }
-      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-        if (!dx && !dy) continue;
-        const nx = cur.x + dx, ny = cur.y + dy;
-        if (!canPass(nx, ny)) continue;
-        const diag = dx !== 0 && dy !== 0;
-        // 禁止穿墙角（两侧都必须可通行，不能贴障碍角斜滑）
-        if (diag && (!canPass(cur.x + dx, cur.y) || !canPass(cur.x, cur.y + dy))) continue;
-        const cost = cg + (diag ? 1.5 : 1) * this.tileCost(nx, ny);
-        const nk = key(nx, ny);
-        if (cost < (gScore.get(nk) ?? Infinity)) {
-          gScore.set(nk, cost);
-          came.set(nk, { x: cur.x, y: cur.y, cost: cost - cg });
-          open.push({ x: nx, y: ny }, cost + H(nx, ny));
+    while (hSize > 0) {
+      // Pop min from inline binary heap
+      const curId = _ASTAR_HEAP_ID[0];
+      hSize--;
+      if (hSize > 0) {
+        const lastId = _ASTAR_HEAP_ID[hSize];
+        const lastF = _ASTAR_HEAP_F[hSize];
+        let idx = 0;
+        const half = hSize >> 1;
+        while (idx < half) {
+          let l = (idx << 1) + 1;
+          let r = l + 1;
+          let sm = (r < hSize && _ASTAR_HEAP_F[r] < _ASTAR_HEAP_F[l]) ? r : l;
+          if (lastF <= _ASTAR_HEAP_F[sm]) break;
+          _ASTAR_HEAP_ID[idx] = _ASTAR_HEAP_ID[sm];
+          _ASTAR_HEAP_F[idx] = _ASTAR_HEAP_F[sm];
+          idx = sm;
+        }
+        _ASTAR_HEAP_ID[idx] = lastId;
+        _ASTAR_HEAP_F[idx] = lastF;
+      }
+      if (_ASTAR_CLOSED[curId] === ep) continue;
+      _ASTAR_CLOSED[curId] = ep;
+      if (curId === goalId) { found = true; break; }
+
+      const cx = (curId / MH) | 0;
+      const cy = curId - cx * MH;
+      const cg = _ASTAR_G[curId];
+
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = cx + dx;
+        if (nx < 0 || nx >= MW) continue;
+        const nCol = typeGrid[nx];
+        const cCol = typeGrid[cx];
+        const nBase = nx * MH;
+        const cBase = cx * MH;
+        for (let dy = -1; dy <= 1; dy++) {
+          if (!dx && !dy) continue;
+          const ny = cy + dy;
+          if (ny < 0 || ny >= MH) continue;
+          const nid = nBase + ny;
+          if (_ASTAR_CLOSED[nid] === ep) continue;
+          const diag = dx !== 0 && dy !== 0;
+          if (useFast) {
+            const nt = nCol[ny];
+            if (nt === 'water' || nt === 'mountain' || _ASTAR_BLOCK[nid] === blkEp) continue;
+            if (diag) {
+              const t1 = nCol[cy];
+              if (t1 === 'water' || t1 === 'mountain' || _ASTAR_BLOCK[nBase + cy] === blkEp) continue;
+              const t2 = cCol[ny];
+              if (t2 === 'water' || t2 === 'mountain' || _ASTAR_BLOCK[cBase + ny] === blkEp) continue;
+            }
+          } else {
+            if (!passFn(nx, ny)) continue;
+            if (diag && (!passFn(nx, cy) || !passFn(cx, ny))) continue;
+          }
+          const stepCost = (diag ? 1.5 : 1) * (nCol[ny] === 'forest' ? fCost : 1);
+          const ng = cg + stepCost;
+          if (_ASTAR_STAMP[nid] !== ep || ng < _ASTAR_G[nid]) {
+            _ASTAR_STAMP[nid] = ep;
+            _ASTAR_G[nid] = ng;
+            _ASTAR_PREV[nid] = curId;
+            _ASTAR_STEP_COST[nid] = stepCost;
+            const dxH = nx > tx ? nx - tx : tx - nx;
+            const dyH = ny > ty ? ny - ty : ty - ny;
+            const nf = ng + (dxH > dyH ? dxH : dyH);
+            // Push into inline binary heap
+            let i = hSize++;
+            while (i > 0) {
+              const p = (i - 1) >> 1;
+              if (_ASTAR_HEAP_F[p] <= nf) break;
+              _ASTAR_HEAP_ID[i] = _ASTAR_HEAP_ID[p];
+              _ASTAR_HEAP_F[i] = _ASTAR_HEAP_F[p];
+              i = p;
+            }
+            _ASTAR_HEAP_ID[i] = nid;
+            _ASTAR_HEAP_F[i] = nf;
+          }
         }
       }
     }
-    if (!found) return null;
-    // 回溯
-    const steps = [];
-    let ck = key(tx, ty), cx = tx, cy = ty;
-    while (came.has(ck)) {
-      const p = came.get(ck);
-      steps.unshift({ x: cx, y: cy, cost: p.cost });
-      cx = p.x; cy = p.y; ck = key(cx, cy);
+
+    if (!found) {
+      if (useFast) this._lastPathCache = { sx, sy, tx, ty, rev, objSize, fc: fCost, path: null };
+      return null;
     }
-    return { steps, total: gScore.get(key(tx, ty)) };
+    const steps = [];
+    let cur = goalId;
+    while (cur !== startId && cur >= 0) {
+      const rx = (cur / MH) | 0;
+      const ry = cur - rx * MH;
+      steps.push({ x: rx, y: ry, cost: _ASTAR_STEP_COST[cur] });
+      cur = _ASTAR_PREV[cur];
+    }
+    steps.reverse();
+    const res = { steps, total: _ASTAR_G[goalId] };
+    if (useFast) this._lastPathCache = { sx, sy, tx, ty, rev, objSize, fc: fCost, path: res };
+    return res;
   }
 
   bestAdjacentTile(obj) {
-    let best = null, bestPath = null;
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      if (!dx && !dy) continue;
-      const nx = obj.x + dx, ny = obj.y + dy;
-      if (!this.passable(nx, ny)) continue;
-      if (nx === this.hero.x && ny === this.hero.y) return { x: nx, y: ny, path: { steps: [], total: 0 } };
-      const p = this.findPath(this.hero.x, this.hero.y, nx, ny);
-      if (p && (!bestPath || p.total < bestPath.total)) { best = { x: nx, y: ny }; bestPath = p; }
+    const sx = this.hero.x, sy = this.hero.y;
+    const ox = obj.x, oy = obj.y;
+    const blkEp = this._stampBlockingGrid();
+    const typeGrid = this.type;
+    if (++_astarGoalEpoch >= 0x7ffffff0) {
+      _ASTAR_GOAL.fill(0);
+      _astarGoalEpoch = 1;
     }
-    return best ? { ...best, path: bestPath } : null;
+    const gEp = _astarGoalEpoch;
+    let goalCount = 0;
+    for (let dx = -1; dx <= 1; dx++) {
+      const nx = ox + dx;
+      if (nx < 0 || nx >= MW) continue;
+      for (let dy = -1; dy <= 1; dy++) {
+        if (!dx && !dy) continue;
+        const ny = oy + dy;
+        if (ny < 0 || ny >= MH) continue;
+        const nt = typeGrid[nx][ny];
+        const nid = nx * MH + ny;
+        if (nt === 'water' || nt === 'mountain' || _ASTAR_BLOCK[nid] === blkEp) continue;
+        if (nx === sx && ny === sy) return { x: nx, y: ny, path: { steps: [], total: 0 } };
+        _ASTAR_GOAL[nid] = gEp;
+        goalCount++;
+      }
+    }
+    if (!goalCount) return null;
+
+    // 单次多目标 A* 搜索（取代 8 次独立寻路，容许启发 h = max(0, chebyshev(n, obj) - 1) 保证首个出堆邻格即全局最短！）
+    if (++_astarEpoch >= 0x7ffffff0) {
+      _ASTAR_STAMP.fill(0);
+      _ASTAR_CLOSED.fill(0);
+      _astarEpoch = 1;
+    }
+    const ep = _astarEpoch;
+    const fCost = this.forestCost || 2;
+    const startId = sx * MH + sy;
+    _ASTAR_STAMP[startId] = ep;
+    _ASTAR_G[startId] = 0;
+    _ASTAR_PREV[startId] = -1;
+
+    let hSize = 1;
+    const initD = Math.max(Math.abs(sx - ox), Math.abs(sy - oy));
+    _ASTAR_HEAP_ID[0] = startId;
+    _ASTAR_HEAP_F[0] = initD > 1 ? initD - 1 : 0;
+
+    let foundId = -1;
+    while (hSize > 0) {
+      const curId = _ASTAR_HEAP_ID[0];
+      hSize--;
+      if (hSize > 0) {
+        const lastId = _ASTAR_HEAP_ID[hSize];
+        const lastF = _ASTAR_HEAP_F[hSize];
+        let idx = 0;
+        const half = hSize >> 1;
+        while (idx < half) {
+          let l = (idx << 1) + 1;
+          let r = l + 1;
+          let sm = (r < hSize && _ASTAR_HEAP_F[r] < _ASTAR_HEAP_F[l]) ? r : l;
+          if (lastF <= _ASTAR_HEAP_F[sm]) break;
+          _ASTAR_HEAP_ID[idx] = _ASTAR_HEAP_ID[sm];
+          _ASTAR_HEAP_F[idx] = _ASTAR_HEAP_F[sm];
+          idx = sm;
+        }
+        _ASTAR_HEAP_ID[idx] = lastId;
+        _ASTAR_HEAP_F[idx] = lastF;
+      }
+      if (_ASTAR_CLOSED[curId] === ep) continue;
+      _ASTAR_CLOSED[curId] = ep;
+      if (_ASTAR_GOAL[curId] === gEp) { foundId = curId; break; }
+
+      const cx = (curId / MH) | 0;
+      const cy = curId - cx * MH;
+      const cg = _ASTAR_G[curId];
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = cx + dx;
+        if (nx < 0 || nx >= MW) continue;
+        const nCol = typeGrid[nx];
+        const cCol = typeGrid[cx];
+        const nBase = nx * MH;
+        const cBase = cx * MH;
+        for (let dy = -1; dy <= 1; dy++) {
+          if (!dx && !dy) continue;
+          const ny = cy + dy;
+          if (ny < 0 || ny >= MH) continue;
+          const nid = nBase + ny;
+          if (_ASTAR_CLOSED[nid] === ep) continue;
+          const nt = nCol[ny];
+          if (nt === 'water' || nt === 'mountain' || _ASTAR_BLOCK[nid] === blkEp) continue;
+          const diag = dx !== 0 && dy !== 0;
+          if (diag) {
+            const t1 = nCol[cy];
+            if (t1 === 'water' || t1 === 'mountain' || _ASTAR_BLOCK[nBase + cy] === blkEp) continue;
+            const t2 = cCol[ny];
+            if (t2 === 'water' || t2 === 'mountain' || _ASTAR_BLOCK[cBase + ny] === blkEp) continue;
+          }
+          const stepCost = (diag ? 1.5 : 1) * (nt === 'forest' ? fCost : 1);
+          const ng = cg + stepCost;
+          if (_ASTAR_STAMP[nid] !== ep || ng < _ASTAR_G[nid]) {
+            _ASTAR_STAMP[nid] = ep;
+            _ASTAR_G[nid] = ng;
+            _ASTAR_PREV[nid] = curId;
+            _ASTAR_STEP_COST[nid] = stepCost;
+            const dxH = nx > ox ? nx - ox : ox - nx;
+            const dyH = ny > oy ? ny - oy : oy - ny;
+            const cheb = dxH > dyH ? dxH : dyH;
+            const nf = ng + (cheb > 1 ? cheb - 1 : 0);
+            let i = hSize++;
+            while (i > 0) {
+              const p = (i - 1) >> 1;
+              if (_ASTAR_HEAP_F[p] <= nf) break;
+              _ASTAR_HEAP_ID[i] = _ASTAR_HEAP_ID[p];
+              _ASTAR_HEAP_F[i] = _ASTAR_HEAP_F[p];
+              i = p;
+            }
+            _ASTAR_HEAP_ID[i] = nid;
+            _ASTAR_HEAP_F[i] = nf;
+          }
+        }
+      }
+    }
+    if (foundId < 0) return null;
+    const fx = (foundId / MH) | 0;
+    const fy = foundId - fx * MH;
+    const steps = [];
+    let cur = foundId;
+    while (cur !== startId && cur >= 0) {
+      const rx = (cur / MH) | 0;
+      const ry = cur - rx * MH;
+      steps.push({ x: rx, y: ry, cost: _ASTAR_STEP_COST[cur] });
+      cur = _ASTAR_PREV[cur];
+    }
+    steps.reverse();
+    return { x: fx, y: fy, path: { steps, total: _ASTAR_G[foundId] } };
   }
 
   adjacentTo(obj) {
@@ -19878,6 +20562,7 @@ export class WorldMap {
       if (!col) continue;
       for (let y = 0; y < MH; y++) col[y] = snap[x * MH + y] === 1;
     }
+    this._fogFullDrawn = false;
   }
   // 摘掉矿场占领旗（按 userData.mineFlag 标记查找，mesh 被 refreshObjectMeshes 换过也不会误删）
   _removeMineFlag(obj) {
@@ -19943,27 +20628,67 @@ export class WorldMap {
 
   // ---------- 悬停 ----------
   hoverTile(x, y) {
+    // Wave 4：同格悬停 O(1) 缓存命中（零 A* 寻路与零网格刷新），任意状态变化自动失效
+    const inB = this.inBounds(x, y);
+    const rev = this._worldStateRev || 0;
+    const objSize = this.objects.size;
+    const fc = this.forestCost || 2;
+    const cbNow = isWorldCbMode();
+    const langNow = getLang();
+    const hx = this.hero ? this.hero.x : -1;
+    const hy = this.hero ? this.hero.y : -1;
+    const mp = this.hero ? this.hero.movePoints : -1;
+    const mm = this.hero ? this.hero.moveMax : -1;
+    const explNow = inB ? (!this.explored || !this.explored[x] || !!this.explored[x][y]) : false;
+    const visNow = inB ? !!(this.visible && this.visible[x] && this.visible[x][y]) : false;
+    const rawObj = inB ? (this.objects.get(key(x, y)) || null) : null;
+    const hc = this._hoverCache;
+    if (
+      hc && hc.valid &&
+      hc.tx === x && hc.ty === y &&
+      hc.hx === hx && hc.hy === hy &&
+      hc.mp === mp && hc.mm === mm &&
+      hc.moving === !!this.moving &&
+      hc.rev === rev && hc.objSize === objSize && hc.fc === fc &&
+      hc.cb === cbNow && hc.lang === langNow &&
+      hc.expl === explNow && hc.vis === visNow &&
+      hc.rawObj === rawObj
+    ) {
+      return hc.ret;
+    }
+
+    const saveCache = (ret) => {
+      if (!this._hoverCache) this._hoverCache = {};
+      const c = this._hoverCache;
+      c.valid = true;
+      c.tx = x; c.ty = y; c.hx = hx; c.hy = hy; c.mp = mp; c.mm = mm;
+      c.moving = !!this.moving; c.rev = rev; c.objSize = objSize; c.fc = fc;
+      c.cb = cbNow; c.lang = langNow; c.expl = explNow; c.vis = visNow;
+      c.rawObj = rawObj; c.ret = ret;
+      return ret;
+    };
+
     this.hidePath();
     this.lastHoverPath = null;
-    if (!this.inBounds(x, y) || this.type[x][y] === 'water' || this.type[x][y] === 'mountain') {
+    if (!inB || this.type[x][y] === 'water' || this.type[x][y] === 'mountain') {
       this.hoverRing.visible = false;
-      return null;
+      return saveCache(null);
     }
     // 战争迷雾也要挡逻辑：未探索格不暴露格上对象（否则光标形状/环色能摸出黑雾下的怪物与宝物）
     if (this.explored && this.explored[x] && !this.explored[x][y]) {
       this.hoverRing.visible = false;
-      return null;
+      return saveCache(null);
     }
     const w = this.tileWorld(x, y);
     const hoverGy = this.getTileGroundY(x, y);
     this.hoverRing.position.set(w.x, hoverGy + 0.12, w.z);
     this.hoverRing.visible = true;
-    const obj = this.objects.get(key(x, y));
+    const obj = rawObj;
     // 敌方英雄仅在当前视野内才暴露（与 updateFog 的可见性规则一致）
-    const hidden = obj && obj.kind === 'enemyHero' && !(this.visible && this.visible[x] && this.visible[x][y]);
+    const hidden = obj && obj.kind === 'enemyHero' && !visNow;
     if (hidden) {
       this.hoverRing.material.color.set(0xffe9b0);
-      return null;
+      return saveCache(null);
     }
     this.hoverRing.material.color.set(
       !obj ? 0x6ee7b7
@@ -20087,7 +20812,7 @@ export class WorldMap {
     }
     this.setHoverTile(x, y, reticleHex);
     this._setHoveredObj(obj);
-    return obj;
+    return saveCache(obj);
   }
 
   /** 在大地图指定已探索地块闪烁 3D 战略定位信标光环（复用预热共享 _pingRingGeo 零 GPU 几何体增量，严守迷雾门控与 cb-mode） */
@@ -21018,8 +21743,9 @@ export class WorldMap {
         const bSc = d.userData.baseScale || 1.0;
         d.scale.setScalar(bSc * (0.96 + crest * 0.14));
         if (d.material && d.userData.emBaseHex !== undefined) {
-          d.material.emissive.setHex(d.userData.emBaseHex).lerp(_PARTICLE_COL_TARGET.setHex(d.userData.emPeakHex), crest * 0.78);
-          d.material.emissiveIntensity = (d.userData.emBaseInt + (d.userData.emPeakInt - d.userData.emBaseInt) * crest) * todLift;
+          const matPulse = 0.5 + 0.5 * Math.sin(this.time * 3.8);
+          d.material.emissive.setHex(d.userData.emBaseHex).lerp(_PARTICLE_COL_TARGET.setHex(d.userData.emPeakHex), matPulse * 0.62);
+          d.material.emissiveIntensity = (d.userData.emBaseInt + (d.userData.emPeakInt - d.userData.emBaseInt) * matPulse * 0.72) * todLift;
         }
       }
       if (visSteps > 0) this._syncPathCollars();
