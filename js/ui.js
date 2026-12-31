@@ -62,6 +62,9 @@ export class UI {
       battleHint: $('battle-hint'),
       toasts: $('toasts'), achToasts: $('ach-toasts'), floaters: $('floaters'), labels: $('labels'),
       modal: $('modal'), modalBox: $('modal-box'),
+      townScreen: $('town-screen'), townHeader: $('town-header'),
+      townHoverPin: $('town-hover-pin'), townBpPanel: $('town-blueprint-panel'),
+      townDrawer: $('town-drawer'), townDock: $('town-dock'),
       startScreen: $('start-screen'), hint: $('hint'),
       questTracker: $('quest-tracker'), qtBody: $('qt-body'),
     };
@@ -305,6 +308,7 @@ export class UI {
     };
     wireRoot(this.els.startScreen, 'start');
     wireRoot(this.els.modalBox, 'modal');
+    wireRoot(this.els.townScreen, 'town');
   }
 
   /** Wave 63: 安全剪贴板复制（兼容 NotAllowedError 拒绝与非 HTTPS 环境，含焦点保留 textarea/execCommand 回退与微任务诚实回滚，零未捕获 Promise 拒绝） */
@@ -1285,7 +1289,10 @@ export class UI {
 
   // ---------- 模式切换 ----------
   setMode(mode) {
-    this.els.topbar.classList.toggle('hidden', mode === 'start');
+    if (mode !== 'town' && mode !== 'map' && this.isTownOpen()) {
+      this.closeTownScreen({ silent: true });
+    }
+    this.els.topbar.classList.toggle('hidden', mode === 'start' || mode === 'town');
     this.els.herobar.classList.toggle('hidden', mode !== 'map');
     this.els.battlebar.classList.toggle('hidden', mode !== 'battle');
     this.els.hint.classList.toggle('hidden', mode !== 'map');
@@ -3130,7 +3137,12 @@ export class UI {
       this._modalRerender = null;
       this._modalOnEsc = null;
     }
-    const wasOpen = this.isModalOpen();
+    // 若全屏主城正开启且上方叠加二级弹窗，临时卸下主城离开按钮的 btn-close-modal ID，避免全文档 ID 冲突
+    if (this.isTownOpen()) {
+      const townLeave = this.els.townScreen?.querySelector('[data-town-leave-btn="1"]');
+      if (townLeave && townLeave.id === 'btn-close-modal') townLeave.removeAttribute('id');
+    }
+    const wasOpen = !this.els.modal.classList.contains('hidden');
     let rerenderFocusKey = null;
     if (!wasOpen) {
       const act = document.activeElement;
@@ -3175,11 +3187,11 @@ export class UI {
       try { this.els.modalBox.focus({ preventScroll: true }); } catch (e) {}
     }
   }
-  /** 零泄漏弹窗/魔法书键盘焦点陷阱（Tab / Shift+Tab 严禁焦点逃逸至遮罩背后） */
+  /** 零泄漏弹窗/全屏主城/魔法书键盘焦点陷阱（Tab / Shift+Tab 严禁焦点逃逸至遮罩背后） */
   handleOverlayFocusTrap(e) {
-    const container = this.isModalOpen()
+    const container = !this.els.modal.classList.contains('hidden')
       ? this.els.modalBox
-      : (this.isSpellMenuOpen() ? $('spell-menu') : null);
+      : (this.isTownOpen() ? this.els.townScreen : (this.isSpellMenuOpen() ? $('spell-menu') : null));
     if (!container) return false;
     const sel = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
     const focusables = [...container.querySelectorAll(sel)].filter(el => {
@@ -3215,47 +3227,232 @@ export class UI {
     }
     return false;
   }
+  _restoreReturnFocus(overlayEl, returnElProp = '_modalReturnFocusEl') {
+    const retEl = this[returnElProp];
+    this[returnElProp] = null;
+    const isVisibleEl = (el) => {
+      if (!el || !el.isConnected || el.disabled) return false;
+      if (el.closest?.('.hidden')) return false;
+      const st = getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden') return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    };
+    if (isVisibleEl(retEl)) {
+      this._suppressFocusTipUntil = performance.now() + 250;
+      try { retEl.focus({ preventScroll: true }); } catch (e) {}
+      this.hideTooltip();
+    } else if (document.activeElement && overlayEl?.contains?.(document.activeElement)) {
+      try { document.activeElement.blur(); } catch (e) {}
+    }
+  }
+  isTownOpen() {
+    return !!(this.els.townScreen && !this.els.townScreen.classList.contains('hidden'));
+  }
+  closeTownScreen({ silent = false } = {}) {
+    const ts = this.els.townScreen;
+    const wasOpen = this.isTownOpen();
+    this.hideTooltip();
+    if (this.els.townHoverPin) {
+      this.els.townHoverPin.classList.add('hidden');
+      this.els.townHoverPin.innerHTML = '';
+    }
+    if (ts) {
+      ts.classList.add('hidden');
+      ts.classList.remove('theme-dread', 'is-standalone-fallback');
+    }
+    if (typeof document !== 'undefined') document.body?.classList.remove('town-open');
+    if (this.els.townHeader) this.els.townHeader.innerHTML = '';
+    if (this.els.townBpPanel) {
+      this.els.townBpPanel.classList.remove('is-open');
+      this.els.townBpPanel.innerHTML = '';
+    }
+    if (this.els.townDrawer) {
+      this.els.townDrawer.classList.remove('is-collapsed');
+      this.els.townDrawer.innerHTML = '';
+    }
+    if (this.els.townDock) this.els.townDock.innerHTML = '';
+    this._townController = null;
+    this._townRerender = null;
+    this._townState = null;
+    this._townHelpers = null;
+    if (this._modalRerender && this.els.modal.classList.contains('hidden')) {
+      this._modalRerender = null;
+    }
+    this._modalOnEsc = null;
+    const onClose = this._townOnClose;
+    this._townOnClose = null;
+    if (wasOpen) {
+      this._lastModalCloseAt = performance.now();
+      stopCastleMusic();
+      if (!silent) onClose?.();
+      this._restoreReturnFocus(ts, '_townReturnFocusEl');
+    }
+  }
   closeModal() {
     clearTimeout(this._importCloseTimer);
     this._importCloseTimer = null;
-    this._modalRerender = null;
-    this._modalOnEsc = null;
     this.hideTooltip();
     this.stopConfetti();
-    const wasOpen = !this.els.modal.classList.contains('hidden');
-    if (wasOpen) {
+    const modalWasOpen = !this.els.modal.classList.contains('hidden');
+    const townWasOpen = this.isTownOpen();
+    if (modalWasOpen) {
+      this._modalRerender = null;
+      this._modalOnEsc = null;
       this._lastModalCloseAt = performance.now();
-    }
-    this.els.modal.classList.add('hidden');
-    stopCastleMusic();
-    if (wasOpen) {
-      const retEl = this._modalReturnFocusEl;
-      this._modalReturnFocusEl = null;
-      const isVisibleEl = (el) => {
-        if (!el || !el.isConnected || el.disabled) return false;
-        if (el.closest?.('.hidden')) return false;
-        const st = getComputedStyle(el);
-        if (st.display === 'none' || st.visibility === 'hidden') return false;
-        const r = el.getBoundingClientRect();
-        return r.width > 0 && r.height > 0;
-      };
-      if (isVisibleEl(retEl)) {
-        this._suppressFocusTipUntil = performance.now() + 250;
-        try { retEl.focus({ preventScroll: true }); } catch (e) {}
-        this.hideTooltip();
-      } else if (document.activeElement && this.els.modal.contains(document.activeElement)) {
-        try { document.activeElement.blur(); } catch (e) {}
+      this.els.modal.classList.add('hidden');
+      this.els.modalBox.innerHTML = '';
+      if (townWasOpen) {
+        const townLeave = this.els.townScreen?.querySelector('[data-town-leave-btn="1"]');
+        if (townLeave) townLeave.id = 'btn-close-modal';
+        if (typeof this._townRerender === 'function') this._modalRerender = this._townRerender;
+      } else {
+        stopCastleMusic();
       }
+      this._restoreReturnFocus(this.els.modal, '_modalReturnFocusEl');
+      return;
+    }
+    if (townWasOpen) {
+      this.closeTownScreen();
     }
   }
-  isModalOpen() { return !this.els.modal.classList.contains('hidden'); }
+  isModalOpen() { return !this.els.modal.classList.contains('hidden') || this.isTownOpen(); }
 
-  // ---------- 宏大城堡系统（招募 / 城镇建设树 / 酒馆招将 / 市场与铁匠铺） ----------
+  /** 更新全屏 3D 主城悬停建筑浮标（由 main.js 转发 TownScene3D.onPointerMove 结果） */
+  setTownHoverInfo(info) {
+    const pin = this.els.townHoverPin;
+    if (!pin) return;
+    if (!info || !this.isTownOpen()) {
+      pin.classList.add('hidden');
+      pin.setAttribute('aria-hidden', 'true');
+      return;
+    }
+    const en = getLang() === 'en';
+    const st = this._townState || {};
+    const bld = st.buildings || {};
+    const id = String(info.id || info.buildingId || info.plotId || '');
+    const sp = info.screenPos || { x: info.x ?? 0.5, y: info.y ?? 0.44 };
+    let px = Number(sp.x);
+    let py = Number(sp.y);
+    if (!Number.isFinite(px)) px = 0.5;
+    if (!Number.isFinite(py)) py = 0.44;
+    const xPct = Math.max(11, Math.min(89, (px <= 1.05 && px >= -0.05) ? px * 100 : (px / Math.max(1, window.innerWidth)) * 100));
+    const yPct = Math.max(13, Math.min(76, (py <= 1.05 && py >= -0.05) ? py * 100 : (py / Math.max(1, window.innerHeight)) * 100));
+
+    const bDef = TOWN_BUILDINGS[id] || null;
+    const defaultTitles = {
+      citadel:      { zh: bld.castle_keep ? '皇家巨城' : bld.citadel ? '内城堡垒' : '王国主城', en: bld.castle_keep ? 'Grand Castle Keep' : bld.citadel ? 'Citadel Fortress' : 'Royal Citadel' },
+      barracks:     { zh: st.barracksUpgraded ? '精锐禁卫军兵营 ★' : '皇家兵营', en: st.barracksUpgraded ? 'Elite Royal Barracks ★' : 'Royal Barracks' },
+      tavern:       { zh: '英雄酒馆', en: 'Hero Tavern' },
+      mage_guild_2: { zh: bld.mage_guild_3 ? '魔法高塔 III' : bld.mage_guild_2 ? '魔法高塔 II' : '魔法高塔', en: bld.mage_guild_3 ? 'Mage Guild III' : bld.mage_guild_2 ? 'Mage Guild II' : 'Mage Guild' },
+      marketplace:  { zh: '王国商行', en: 'Royal Marketplace' },
+      blacksmith:   { zh: '皇家铁匠铺', en: 'Royal Blacksmith' },
+      stables_town: { zh: '皇家马厩', en: 'Royal Stables' },
+      grail_shrine: { zh: '圣杯神殿', en: 'Grail Sanctuary' },
+    };
+    const safeTitle = (() => {
+      if (en) {
+        if (info.labelEn && !/[\u4e00-\u9fff]/.test(info.labelEn)) return info.labelEn;
+        if (bDef) return buildingName(id, bDef.name);
+        if (defaultTitles[id]) return defaultTitles[id].en;
+        if (info.name && !/[\u4e00-\u9fff]/.test(info.name)) return info.name;
+        return 'Town Structure';
+      }
+      return info.labelZh || (bDef ? bDef.name : null) || defaultTitles[id]?.zh || info.name || '城镇建筑';
+    })();
+
+    const isBuilt = typeof info.built === 'boolean'
+      ? info.built
+      : (id === 'citadel' || id === 'barracks'
+          ? (id === 'barracks' ? true : !!(bld.citadel || bld.castle_keep || bld.city_hall || bld.capitol || true))
+          : !!bld[id]);
+
+    let detailHtml = '';
+    if (isBuilt) {
+      const desc = bDef
+        ? buildingDesc(id, bDef.desc)
+        : (id === 'barracks'
+            ? (en ? (st.barracksUpgraded ? 'Elite Guard recruitment & field promotion active' : 'Recruit kingdom units or upgrade to Elite Barracks')
+                  : (st.barracksUpgraded ? '可招募全部精锐禁卫军并原地进阶部队' : '招募基础兵种或升级为精锐禁卫军兵营'))
+            : (en ? 'Heart of the Realm — City Hall, Capitol & Fortifications' : '王国政务与城防中枢 · 市政大厅与城垣要塞'));
+      detailHtml = `<div class="thp-desc">${desc}</div>`;
+    } else if (bDef && bDef.cost) {
+      const entries = Object.entries(bDef.cost).filter(([, v]) => v > 0);
+      detailHtml = entries.length
+        ? `<div class="thp-costs">${entries.map(([k, v]) => {
+            const ok = (st.res?.[k] || 0) >= v;
+            return `<span class="castle-cost-pill ${ok ? 'is-afford' : 'is-short'}">${icon(k, 11)} <b>${v}</b></span>`;
+          }).join('')}</div>`
+        : `<div class="thp-desc">${buildingDesc(id, bDef.desc)}</div>`;
+    }
+
+    const icoKey = bDef?.icon || (id === 'barracks' ? 'sword' : id === 'citadel' ? 'castle' : 'star');
+    pin.style.left = `${xPct.toFixed(1)}%`;
+    pin.style.top = `${yPct.toFixed(1)}%`;
+    pin.innerHTML = `
+      <div class="thp-card ${isBuilt ? 'is-built' : 'is-unbuilt'}">
+        <div class="thp-head">
+          <span class="thp-ico">${icon(icoKey, 15)}</span>
+          <span class="thp-title">${safeTitle}</span>
+          <span class="thp-badge ${isBuilt ? 'is-built' : 'is-unbuilt'}">${isBuilt ? i18nT('town.pin.built', '✔ 已建成') : i18nT('town.pin.unbuilt', '◇ 未建造')}</span>
+        </div>
+        ${detailHtml}
+        <div class="thp-hint">${isBuilt ? i18nT('town.pin.enter', '✦ 点击进入功能面板') : i18nT('town.pin.build', '⚒ 点击前往建造')}</div>
+      </div>`;
+    pin.classList.remove('hidden');
+    pin.setAttribute('aria-hidden', 'false');
+  }
+
+  /** 响应 3D 主城建筑点击，切换抽屉页签并聚焦对应建筑卡片 */
+  selectTownBuilding(buildingId) {
+    return this._townController?.selectBuilding?.(buildingId) || false;
+  }
+  setTownTab(tab) {
+    return this._townController?.setTab?.(tab) || false;
+  }
+  setTownDrawerCollapsed(collapsed) {
+    return this._townController?.setDrawerCollapsed?.(!!collapsed) || false;
+  }
+  setTownCameraPreset(preset) {
+    return this._townController?.setCamPreset?.(preset) || false;
+  }
+  setTownActiveCastle(idx) {
+    return this._townController?.setCastleIdx?.(idx) || false;
+  }
+
+  // ---------- 商业级全屏 3D 主城界面（招募 / 城镇建设 / 酒馆 / 商行铁匠 / 驻防驿站 + HoMM3 双行7格驻军栏） ----------
   openCastle(state, onChange, helpers = {}) {
+    const ts = this.els.townScreen;
+    if (!ts) return;
+    // 确保开启全屏主城时关闭任何阻塞旧弹窗并清理其 DOM（保证全文档仅存在一个 #btn-close-modal）
+    if (!this.els.modal.classList.contains('hidden') || this.els.modalBox.innerHTML) {
+      this.els.modal.classList.add('hidden');
+      this.els.modalBox.innerHTML = '';
+    }
+    if (!this.isTownOpen()) {
+      const act = document.activeElement;
+      this._townReturnFocusEl = (act && act !== document.body && act !== document.documentElement && !ts.contains(act)) ? act : null;
+    }
     let activeTab = helpers.initialTab || 'recruit';
     let rumorIdx = 0;
+    let drawerCollapsed = false;
+    let blueprintOpen = !helpers.townScene;
+    let activeCamPreset = helpers.townScene?.camPreset || 'overview';
+    let activeCastleIdx = Number.isInteger(helpers.activeCastleIdx) ? helpers.activeCastleIdx : 0;
+    let selectedSlot = null; // { row: 'garrison'|'hero', idx: number }
+    let focusedBuildingId = null;
+    let focusedUnitType = null;
+    let lastRenderedTab = activeTab;
     const bld = state.buildings || (state.buildings = {});
     const wm = state.warMachines || (state.warMachines = {});
+    const plotToTab = {
+      citadel: 'build', city_hall: 'build', capitol: 'build', castle_keep: 'build',
+      mage_guild_1: 'build', mage_guild_2: 'build', mage_guild_3: 'build', stables_town: 'build',
+      barracks: 'recruit', grail_shrine: 'recruit',
+      tavern: 'tavern',
+      marketplace: 'market', blacksmith: 'market',
+      garrison: 'garrison',
+    };
 
     const effectiveUnitCost = (type) => {
       const base = UNITS[type].cost;
@@ -3281,14 +3478,71 @@ export class UI {
       return m === Infinity ? 0 : m;
     };
 
+    const localizeCastleName = (c, idx, en) => {
+      const raw = String(c?.name || '').trim();
+      if (!en) return raw || (c?.theme === 'dread' || c?.captured ? `光复暗影要塞 #${idx}` : '翡翠王都圣城');
+      if (raw && !/[\u4e00-\u9fff]/.test(raw)) return raw;
+      if (c?.theme === 'dread' || c?.captured) {
+        const suffix = idx > 0 ? ` #${idx}` : '';
+        return `${i18nT('town.fortDread', 'Liberated Dread Keep')}${suffix}`;
+      }
+      return i18nT('town.capitalRoyal', 'Emerald Royal Capital');
+    };
+
+    const getCastlesList = (en) => {
+      if (Array.isArray(helpers.castles) && helpers.castles.length) {
+        return helpers.castles.map((c, idx) => ({
+          ...c,
+          theme: c.theme || (c.captured ? 'dread' : 'royal'),
+          dispName: localizeCastleName(c, idx, en),
+        }));
+      }
+      const list = [{
+        id: 'capital',
+        name: i18nT('town.capitalRoyal', '翡翠王都圣城'),
+        dispName: i18nT('town.capitalRoyal', '翡翠王都圣城'),
+        theme: helpers.castleTheme || helpers.townScene?.theme || 'royal',
+        captured: false,
+      }];
+      const capCnt = Math.max(0, Number(state.capturedCastles) || 0);
+      for (let i = 1; i <= capCnt; i++) {
+        list.push({
+          id: `dread_${i}`,
+          name: en ? `Liberated Dread Keep #${i}` : `光复暗影要塞 #${i}`,
+          dispName: en ? `Liberated Dread Keep #${i}` : `光复暗影要塞 #${i}`,
+          theme: 'dread',
+          captured: true,
+        });
+      }
+      return list;
+    };
+
     const render = () => {
+      const prevBodyEl = $('town-drawer-body');
+      const savedScrollTop = (prevBodyEl && lastRenderedTab === activeTab) ? prevBodyEl.scrollTop : 0;
+      lastRenderedTab = activeTab;
       this.hideTooltip();
+      this.stopConfetti();
+      this.clearStackHoverPreview();
+      this.hideRegionDiscovery();
+      this.hideWeekBanner();
+      this.els.toasts?.querySelectorAll?.('.toast.guide')?.forEach?.(el => el.remove());
       const en = getLang() === 'en';
       const hero = state.hero;
+      const garrison = state.garrison || (state.garrison = []);
       const inc = this.computeDailyIncome(state);
       const growthMult = (1 + (bld.citadel ? 0.35 : 0) + (bld.castle_keep ? 0.50 : 0) + (bld.grail_shrine ? 1.0 : 0));
-      const armyText = hero.army.length
-        ? hero.army.map(a => `${unitName(a.type, UNITS[a.type].name)}${en ? ' ×' : 'x'}${a.count}`).join(' · ') : (en ? 'None' : '无');
+      const castles = getCastlesList(en);
+      if (activeCastleIdx >= castles.length) activeCastleIdx = 0;
+      const activeCastle = castles[activeCastleIdx] || castles[0];
+      const activeTheme = activeCastle?.theme === 'dread' ? 'dread' : 'royal';
+      const bldDoneCnt = Object.keys(TOWN_BUILDINGS).filter(k => !!bld[k]).length;
+      const bldTotalCnt = Object.keys(TOWN_BUILDINGS).length;
+      const builtTotal12 = bldDoneCnt + (state.barracksUpgraded ? 1 : 0);
+      const fortLabel = bld.castle_keep
+        ? i18nT('town.fortLv3', '城防 Lv.3 · 巨城')
+        : (bld.citadel ? i18nT('town.fortLv2', '城防 Lv.2 · 内城') : i18nT('town.fortLv1', '城防 Lv.1 · 城堡'));
+
       const renderCostPills = (costObj) => {
         const entries = Object.entries(costObj || {}).filter(([, v]) => v > 0);
         if (!entries.length) return '';
@@ -3302,14 +3556,6 @@ export class UI {
         swordsman: 4, swordsman2: 4, champion: 5, champion2: 5, angel: 6,
       };
       const BASE_GROWTH_MAP = { pikeman: 6, archer: 4 };
-
-      const tabsHtml = `
-        <div class="tab-bar" role="tablist" aria-label="${i18nT('tab.castleAria', '城堡功能页签')}">
-          <button type="button" role="tab" aria-selected="${activeTab === 'recruit' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'recruit' ? 'active' : ''}" data-tab="recruit" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}">${icon('sword', 13)} ${i18nT('castle.tab.recruit', '招募与升级')}</button>
-          <button type="button" role="tab" aria-selected="${activeTab === 'build' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'build' ? 'active' : ''}" data-tab="build" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}">${icon('castle', 13)} ${i18nT('castle.tab.build', '城镇建设')} (${Object.values(bld).filter(Boolean).length})</button>
-          <button type="button" role="tab" aria-selected="${activeTab === 'tavern' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'tavern' ? 'active' : ''}" data-tab="tavern" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}">${icon('hero', 13)} ${i18nT('castle.tab.tavern', '酒馆招将')} (${(state.heroes?.length || 1)}/3)</button>
-          <button type="button" role="tab" aria-selected="${activeTab === 'market' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'market' ? 'active' : ''}" data-tab="market" title="${i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签')}">${icon('gold', 13)} ${i18nT('castle.tab.market', '市场与铁匠铺')}</button>
-        </div>`;
 
       let bodyHtml = '';
 
@@ -3355,7 +3601,7 @@ export class UI {
             : (afford > 0
                 ? `<span class="castle-stock-pill is-ready" title="${i18nT('castle.stockReadyTip', '当前国库资源最多可立即招募 {n} 名该兵种').replace('{n}', String(afford))}">${i18nT('castle.stockReady', '可募 {n}').replace('{n}', String(afford))}</span>`
                 : `<span class="castle-stock-pill is-short" title="${i18nT('castle.stockShortTip', '当前资源不足以招募 1 名该兵种')}">${i18nT('castle.stockShort', '资源不足')}</span>`);
-          return `<div class="card castle-unit-card ${upgraded ? 'card-up' : ''} ${isMythic ? 'is-mythic' : ''} ${dis ? 'is-unaffordable' : ''}">
+          return `<div class="card castle-unit-card ${upgraded ? 'card-up' : ''} ${isMythic ? 'is-mythic' : ''} ${dis ? 'is-unaffordable' : ''} ${focusedUnitType === type ? 'is-focused-pulse' : ''}" data-unit-card="${type}">
             <div>
               <div class="castle-unit-head">
                 <span class="castle-unit-medallion ${isMythic ? 'is-mythic' : (upgraded ? 'is-elite' : '')}">${unitBadge(type, 32)}</span>
@@ -3390,6 +3636,15 @@ export class UI {
         const autoRecruitBtn = reinforceTargets.length
           ? `<button type="button" id="btn-auto-recruit" class="btn-gold btn-sm" ${state.res.gold >= 200 ? '' : 'disabled'} title="${en ? 'Spend up to 50% Gold to reinforce all current army stacks evenly' : '按当前军团配比消耗最多 50% 金币一键均衡补充麾下各兵种兵力'}" aria-label="${en ? 'Auto-reinforce all current army stacks evenly' : '一键均衡补充当前军团兵力'}">${en ? '⚡ Auto-Reinforce' : '⚡ 一键均衡补兵'}</button>`
           : '';
+        const recruitAllPool = [
+          ...(bld.grail_shrine ? ['angel'] : []),
+          ...(state.barracksUpgraded ? [...RECRUITABLE2].reverse() : [...RECRUITABLE].reverse()),
+        ];
+        const canRecruitAny = recruitAllPool.some(tp => {
+          const owned = hero.army.find(a => a.type === tp);
+          return (owned || hero.army.length < 7) && maxAffCost(effectiveUnitCost(tp)) > 0;
+        });
+        const recruitAllBtn = `<button type="button" id="btn-recruit-all" class="btn-gold btn-sm btn-primary" ${canRecruitAny ? '' : 'disabled'} title="${i18nT('town.recruitAllTip', '优先招募高阶精锐与当前主力兵种，尽可能补满兵力')}">${i18nT('town.recruitAll', '⚔ 一键满募')}</button>`;
         if (state.barracksUpgraded) {
           // 计算一键进阶全部基础部队的差价
           const upPairs = [];
@@ -3411,7 +3666,7 @@ export class UI {
           const upAllBtn = upPairs.length
             ? `<button type="button" id="btn-upgrade-all" class="btn-gold btn-sm btn-primary" ${canUpAllNow ? '' : 'disabled'} title="${en ? 'Upgrade all base troops in your army to elite tiers at once' : '补差价一次性将麾下全部基础部队进阶为精锐禁卫军'}" aria-label="${en ? `Upgrade all base troops (${diffLabel})` : `一键全部进阶 (${diffLabel})`}">${en ? `Upgrade All (${diffLabel})` : `一键全部进阶 (${diffLabel})`}</button>`
             : '';
-          barracksHtml = `<div class="barracks done"><span>${en ? '★ Elite Barracks Active · Recruit & Upgrade Royal Guard' : '★ 兵营已升级 · 可招募精锐禁卫军并原地进阶基础部队'}</span><div style="display:flex;gap:6px;flex-wrap:wrap">${autoRecruitBtn}${upAllBtn}</div></div>
+          barracksHtml = `<div class="barracks done"><span>${en ? '★ Elite Barracks Active · Recruit & Upgrade Royal Guard' : '★ 兵营已升级 · 可招募精锐禁卫军并原地进阶基础部队'}</span><div style="display:flex;gap:6px;flex-wrap:wrap">${recruitAllBtn}${autoRecruitBtn}${upAllBtn}</div></div>
             <div class="cards">${RECRUITABLE2.map(unitCard).join('')}</div>
             <div class="sec-title">${en ? 'Core Kingdom Troops' : '基础部队'}</div>`;
         } else {
@@ -3419,40 +3674,12 @@ export class UI {
           const can = Object.entries(BARRACKS_COST).every(([k, v]) => state.res[k] >= v);
           barracksHtml = `<div class="barracks">
               <span>${en ? `Upgrade Barracks to unlock all 5 Elite tiers & field promotion (${costText})` : `升级兵营解锁全部 5 种精锐部队与进阶功能（${costText}）`}</span>
-              <div style="display:flex;gap:6px;flex-wrap:wrap">${autoRecruitBtn}<button type="button" id="btn-up-barracks" class="btn-gold btn-primary" ${can ? '' : 'disabled'} aria-label="${en ? `Upgrade Barracks (${costText})` : `升级兵营 (${costText})`}">${en ? 'Upgrade Barracks' : '升级兵营'}</button></div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">${recruitAllBtn}${autoRecruitBtn}<button type="button" id="btn-up-barracks" class="btn-gold btn-primary" ${can ? '' : 'disabled'} aria-label="${en ? `Upgrade Barracks (${costText})` : `升级兵营 (${costText})`}">${en ? 'Upgrade Barracks' : '升级兵营'}</button></div>
             </div>`;
         }
-        const garrison = state.garrison || (state.garrison = []);
-        const gPower = calcArmyPower(garrison);
-        const hPower = calcArmyPower(hero.army || []);
         const stablesExpressHtml = bld.stables_town
           ? `<div id="castle-stables-strip" class="castle-stables-strip"><span>${i18nT('castle.stablesExpress', '🐎 皇家马厩特快：圣骑士征募 -10% 金 · 全英雄移 +2 · 野外驻防驿递就绪')}</span></div>`
           : '';
-        const garrisonHtml = `
-          ${stablesExpressHtml}
-          <div class="castle-garrison-head">
-            <div class="sec-title">${en ? 'Castle Garrison & Army Organization' : '城堡驻防与军团整编'}</div>
-            <div class="castle-garrison-badges">
-              <span id="castle-hero-power" class="army-power-pill">⚔ ${i18nT('army.power', '总战力')} <b>${hPower}</b></span>
-              ${gPower > 0 ? `<span id="castle-garrison-power" class="army-power-pill is-garrison">🏰 ${i18nT('army.garrisonPower', '驻防战力')} <b>${gPower}</b></span>` : ''}
-              <button id="btn-castle-army-tidy" class="btn-gold btn-sm" type="button" ${hero.army.length ? '' : 'disabled'} title="${en ? 'Merge duplicate unit stacks and sort by tier & power' : '合并重复兵种并按阶位战力一键整编'}" aria-label="${en ? 'Merge duplicate stacks and sort hero army by tier and power' : '合并重复兵种并按阶位战力整编军团'}">✦ ${i18nT('hero.btn.tidy', '一键整编')}</button>
-            </div>
-          </div>
-          <div class="barracks" style="border-style:solid;border-color:var(--gold-border)">
-            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-              <span style="color:var(--gold)">${en ? 'Garrison:' : '驻防：'}</span>
-              ${garrison.length ? garrison.map((g, gi) => {
-                const gn = unitName(g.type, UNITS[g.type].name);
-                return `<button type="button" class="btn-gold btn-sm" data-g-take="${gi}" title="${en ? 'Transfer to active hero' : '点击编入当前英雄'}" aria-label="${en ? `Take ${gn} ×${g.count} from garrison` : `从驻防取出 ${gn} x${g.count}`}">${gn} x${g.count} ${en ? '↑Take' : '↑取出'}</button>`;
-              }).join('') + (garrison.length >= 1 ? `<button type="button" class="btn-gold btn-sm btn-primary" id="btn-g-take-all" title="${en ? 'Transfer all garrison troops to active hero' : '一次性将驻防部队全部编入当前英雄'}" aria-label="${en ? 'Transfer all garrison troops to active hero' : '将全部驻防部队编入当前英雄'}">${en ? '↑ Take All' : '↑ 全部取出'}</button>` : '') : `<span style="color:var(--text-dim)">${en ? 'Empty' : '空'}</span>`}
-            </div>
-            <div style="display:flex;gap:4px;flex-wrap:wrap">
-              ${hero.army.length > 1 ? hero.army.map((a, ai) => {
-                const an = unitName(a.type, UNITS[a.type].name);
-                return `<button type="button" class="btn-gold btn-sm" data-g-put="${ai}" title="${en ? 'Store in Castle Garrison' : '存入城堡驻防'}" aria-label="${en ? `Store ${an} in Castle Garrison` : `将${an}存入城堡驻防`}">${en ? 'Store' : '存'} ${an}</button>`;
-              }).join('') : `<small style="color:var(--text-dim)">${en ? 'Keep at least 1 stack with hero' : '至少保留 1 队护卫英雄'}</small>`}
-            </div>
-          </div>`;
         const grailAngelHtml = bld.grail_shrine
           ? `<div class="barracks done" style="border-color:#fde047;margin-bottom:6px"><span>${en ? '👑 <b>Grail Shrine Mythic Unit Unlocked</b>: Recruit T6 [Archangels] (+25% DMG vs Undead/Dragons, Holy Revival on R1)!' : '👑 <b>圣杯神殿奇迹兵种已解锁</b>：可招募 6 阶天界传奇【圣殿天使】（对亡灵/黑龙 +25% 伤害，每战首回合圣光复苏友军）！'}</span></div>
              <div class="castle-angel-feature" style="margin-bottom:10px">${unitCard('angel')}</div>`
@@ -3461,7 +3688,7 @@ export class UI {
         const forwardBanner = capCnt > 0
           ? `<div class="barracks done" style="border-color:#60a5fa;margin-bottom:8px;font-size:12px"><span>${en ? `🏰 <b>Forward Bastion Supply</b>: <b>${capCnt}</b> liberated fortress(es) grant +${capCnt * 500} Gold/day and <b style="color:#93c5fd">-${Math.min(10, capCnt * 5)}%</b> recruit cost!` : `🏰 <b>前线要塞联合军需</b>：已光复 <b>${capCnt}</b> 座敌方城堡，每日额外进贡 +${capCnt * 500} 金，全军征兵金币享 <b style="color:#93c5fd">-${Math.min(10, capCnt * 5)}%</b> 军需折扣！`}</span></div>`
           : '';
-        bodyHtml = `${forwardBanner}${grailAngelHtml}${barracksHtml}<div class="cards">${RECRUITABLE.map(unitCard).join('')}</div>${garrisonHtml}`;
+        bodyHtml = `${forwardBanner}${grailAngelHtml}${barracksHtml}<div class="cards">${RECRUITABLE.map(unitCard).join('')}</div>${stablesExpressHtml}`;
       } else if (activeTab === 'build') {
         const growthTags = [
           bld.citadel && (en ? 'Citadel +35%' : '内城+35%'),
@@ -3547,12 +3774,15 @@ export class UI {
                 ? renderCostPills(b.cost)
                 : `<div class="castle-cost-pills"><span class="castle-cost-pill ${state.grailFound ? 'is-afford' : 'is-short'}">👑 ${en ? 'Free (Grail Required)' : '免费（需圣杯）'}</span></div>`);
           const medCls = built ? 'is-built' : (isRec ? 'is-rec' : (buildableNow ? 'is-ready' : ''));
-          return `<div class="card castle-bld-card ${built ? 'card-built' : ''} ${buildableNow ? 'is-buildable' : ''} ${isRec ? 'is-recommended' : ''}" ${isRec ? 'data-rec-bld="1"' : ''}>
+          const focusBtn = (helpers.townScene || helpers.onFocusBuilding)
+            ? `<button type="button" class="town-focus-btn" data-focus-bld="${b.id}" title="${en ? 'Focus 3D camera on this building' : '聚焦 3D 镜头查看此建筑地块'}" aria-label="${en ? `Focus camera on ${buildingName(b.id, b.name)}` : `聚焦镜头查看${b.name}`}">👁</button>`
+            : '';
+          return `<div class="card castle-bld-card ${built ? 'card-built' : ''} ${buildableNow ? 'is-buildable' : ''} ${isRec ? 'is-recommended' : ''} ${focusedBuildingId === b.id ? 'is-focused-pulse' : ''}" data-build-card="${b.id}" ${isRec ? 'data-rec-bld="1"' : ''}>
             <div>
               <div class="castle-bld-head">
                 <span class="castle-bld-medallion ${medCls}">${icon(b.icon, 20)}</span>
                 <div class="castle-bld-meta">
-                  <div class="card-title">${buildingName(b.id, b.name)}</div>
+                  <div class="card-title"><span>${buildingName(b.id, b.name)}</span>${focusBtn}</div>
                   ${statusRibbon}
                 </div>
               </div>
@@ -3779,36 +4009,526 @@ export class UI {
           </div>` : '') : '';
 
         bodyHtml = marketSection + smithSection + artMerchantSection;
+      } else if (activeTab === 'garrison') {
+        const gPower = calcArmyPower(garrison);
+        const hPower = calcArmyPower(hero.army || []);
+        const caravanHtml = bld.stables_town
+          ? `<div class="barracks done town-caravan-box">
+              <div>
+                <div class="town-caravan-title">${icon('move', 15)} <b>${i18nT('town.caravan.title', '皇家马厩 · 驻防驿车调度')}</b></div>
+                <div class="town-caravan-desc">${i18nT('town.caravan.ready', '🐎 皇家马厩已竣工：全军英雄每日移动力 +2，骑士征募 -10%，驻防兵团可随时一键增援在阵英雄！')}</div>
+              </div>
+              ${garrison.length ? `<button type="button" class="btn-gold btn-primary btn-sm" data-g-take-all="1">↑ ${i18nT('town.dock.takeAll', '移入英雄')}</button>` : ''}
+            </div>`
+          : `<div class="barracks town-caravan-box">
+              <span>${i18nT('town.caravan.locked', '尚未修建【皇家马厩】。建成后所有英雄每日移速 +2，骑士招募九折，并开启驿车远程补给！')}</span>
+              <button type="button" data-go-build="1" class="btn-gold btn-sm">${en ? 'Go to Town Hall' : '前往建设'}</button>
+            </div>`;
+        bodyHtml = `
+          ${caravanHtml}
+          <div class="castle-garrison-head">
+            <div class="sec-title">${en ? 'Castle Garrison & Visiting Hero Roster' : '城防驻军与拜访英雄编队'}</div>
+            <div class="castle-garrison-badges">
+              <span class="army-power-pill">⚔ ${i18nT('army.power', '总战力')} <b>${hPower}</b></span>
+              <span class="army-power-pill is-garrison">🏰 ${i18nT('army.garrisonPower', '驻防战力')} <b>${gPower}</b></span>
+              <button type="button" class="btn-gold btn-sm" data-army-tidy="1" ${hero.army.length ? '' : 'disabled'}>✦ ${i18nT('hero.btn.tidy', '一键整编')}</button>
+            </div>
+          </div>
+          <div class="barracks town-gar-transfer-box">
+            <div class="town-gar-line">
+              <span class="town-gar-lbl">${en ? 'Garrison:' : '城防驻军：'}</span>
+              ${garrison.length ? garrison.map((g, gi) => {
+                const gn = unitName(g.type, UNITS[g.type].name);
+                return `<button type="button" class="btn-gold btn-sm" data-g-take="${gi}" title="${en ? 'Transfer to visiting hero' : '点击编入当前英雄'}">${unitBadge(g.type, 16)} ${gn} ×${g.count} ↑</button>`;
+              }).join('') + `<button type="button" class="btn-gold btn-sm btn-primary" data-g-take-all="1">↑ ${i18nT('town.dock.takeAll', '移入英雄')}</button>` : `<span style="color:var(--text-dim)">${en ? 'Empty — click any Visiting Hero stack below or in the bottom bar to garrison' : '暂无驻军 · 点击下方或底部英雄部队槽位即可驻防'}</span>`}
+            </div>
+            <div class="town-gar-line">
+              <span class="town-gar-lbl">${en ? 'Visiting:' : '拜访英雄：'}</span>
+              ${hero.army.length > 1 ? hero.army.map((a, ai) => {
+                const an = unitName(a.type, UNITS[a.type].name);
+                return `<button type="button" class="btn-gold btn-sm" data-g-put="${ai}" title="${en ? 'Store in Castle Garrison' : '存入城堡驻防'}">${unitBadge(a.type, 16)} ${en ? 'Store' : '存'} ${an} ×${a.count}</button>`;
+              }).join('') : `<small style="color:var(--text-dim)">${i18nT('town.dock.keepOne', '拜访英雄至少保留 1 支护卫部队')}</small>`}
+            </div>
+          </div>
+          <div class="town-gar-tip">${i18nT('town.dock.swapHint', '左键点击两格互换 / 合并 / 转移 · 双击快转 · Shift+点击拆分')}</div>`;
       }
 
-      this.openModal(
-        `<div class="modal-title">${icon('castle', 22)} ${i18nT('castle.title', '王国城堡')}</div>
-         <div class="modal-res">${resName('gold', '金币')} <b>${state.res.gold}</b>(+${inc.gold}${i18nT('kw.daily', '/天')}) · ${resName('wood', '木材')} <b>${state.res.wood}</b>(+${inc.wood}) · ${resName('ore', '矿石')} <b>${state.res.ore}</b>(+${inc.ore})</div>
-         <div class="modal-army">${en ? 'Active Hero Army: ' : '当前英雄部队：'}${armyText}</div>
-         ${renderTownPanorama(state)}
-         ${tabsHtml}
-         ${bodyHtml}
-         <div class="modal-btns"><button type="button" id="btn-close-modal" class="btn-gold">${i18nT('castle.leave', '离开城堡')}</button></div>`
-      );
+      // ===== 1. 顶部皇家指挥栏 (#town-header) =====
+      const camPresets = [
+        ['overview', i18nT('town.cam.overview', '全景')],
+        ['citadel',  i18nT('town.cam.citadel', '主堡')],
+        ['barracks', i18nT('town.cam.barracks', '兵营')],
+        ['arcane',   i18nT('town.cam.arcane', '魔法塔')],
+        ['market',   i18nT('town.cam.market', '商行')],
+        ['orbit',    i18nT('town.cam.orbit', '环绕')],
+      ];
+      const switcherHtml = castles.length > 1
+        ? `<div class="town-switcher" role="group" aria-label="${i18nT('town.switchCastle', '切换城堡')}">
+            ${castles.map((c, idx) => `<button type="button" class="town-sw-pill ${idx === activeCastleIdx ? 'active' : ''} is-${c.theme}" data-castle-idx="${idx}" aria-pressed="${idx === activeCastleIdx ? 'true' : 'false'}" title="${c.dispName}">${c.theme === 'dread' ? '☠' : '🏰'} ${c.dispName}</button>`).join('')}
+          </div>`
+        : '';
+      const wkBadgeHtml = state.weekEvent
+        ? `<span class="town-week-pill" title="${weekEventName(state.weekEvent)}: ${weekEventDesc(state.weekEvent)}">✦ ${weekEventName(state.weekEvent)}</span>`
+        : '';
+      const headerHtml = `
+        <div class="town-hd-left">
+          <div class="town-crest is-${activeTheme}">${icon(activeTheme === 'dread' ? 'skull' : 'castle', 20)}</div>
+          <div class="town-title-stack">
+            <div class="town-name-row">
+              <span class="town-name">${activeCastle.dispName}</span>
+              <button type="button" class="town-built-pill" data-go-build="1" title="${en ? 'Click to open Town Hall Construction Grid' : '点击打开市政建设树'}">✦ ${builtTotal12}/12</button>
+              ${wkBadgeHtml}
+            </div>
+            ${switcherHtml}
+          </div>
+        </div>
+        <div class="town-hd-center">
+          <div class="town-res-strip">
+            <span class="town-res-pill is-gold" title="${resName('gold', '金币')} ${state.res.gold} (+${inc.gold}${i18nT('kw.daily', '/天')})">${icon('gold', 14)} <b>${state.res.gold}</b> <span class="th-inc">+${inc.gold}${i18nT('kw.daily', '/天')}</span></span>
+            <span class="town-res-pill is-wood" title="${resName('wood', '木材')} ${state.res.wood} (+${inc.wood})">${icon('wood', 14)} <b>${state.res.wood}</b> <span class="th-inc">+${inc.wood}</span></span>
+            <span class="town-res-pill is-ore" title="${resName('ore', '矿石')} ${state.res.ore} (+${inc.ore})">${icon('ore', 14)} <b>${state.res.ore}</b> <span class="th-inc">+${inc.ore}</span></span>
+          </div>
+          <span class="town-fort-pill" title="${en ? 'Castle Fortification Level' : '城堡城防等级'}">🛡 ${fortLabel}</span>
+        </div>
+        <div class="town-hd-right">
+          <div class="town-cam-bar" role="group" aria-label="${i18nT('town.camAria', '3D 主城镜头预设视角')}">
+            ${camPresets.map(([id, lbl]) => `<button type="button" class="town-cam-btn ${activeCamPreset === id ? 'active' : ''}" data-cam-preset="${id}" aria-pressed="${activeCamPreset === id ? 'true' : 'false'}">${lbl}</button>`).join('')}
+          </div>
+          <button type="button" id="btn-town-blueprint" data-town-view-toggle="1" class="btn-gold btn-sm town-bp-toggle ${blueprintOpen ? 'btn-active' : ''}" aria-pressed="${blueprintOpen ? 'true' : 'false'}" title="${i18nT('town.viewTip', '切换 3D 实景主城与 2D 交互式建筑蓝图全景')}">🗺 ${blueprintOpen ? i18nT('town.view.3d', '3D 全景') : i18nT('town.view.bp', '2D 蓝图')}</button>
+          <button type="button" id="btn-close-modal" data-town-leave-btn="1" class="btn-gold btn-primary town-leave-btn">${icon('castle', 14)} ${i18nT('town.leaveEsc', '离开主城 (ESC)')}</button>
+        </div>`;
 
-      $('btn-close-modal').onclick = () => { this.closeModal(); onChange(); };
-      this.els.modalBox.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.onclick = () => { activeTab = btn.dataset.tab; playRichSfx('parchment'); render(); };
+      // ===== 2. 可折叠 2D 交互式建筑蓝图全景 (#town-blueprint-panel) — 始终常驻 DOM 保证 100% E2E 兼容 =====
+      const bpHtml = `
+        <div class="town-bp-head">
+          <span class="town-bp-title">🗺 ${i18nT('town.bp.title', '2D 交互式建筑蓝图全景')}</span>
+          <button type="button" id="btn-town-bp-close" class="btn-gold btn-sm">${i18nT('town.bp.close', '返回 3D')}</button>
+        </div>
+        ${renderTownPanorama(state)}`;
+
+      // ===== 3. 右侧半透明毛玻璃功能抽屉 (#town-drawer) =====
+      const drawerMeta = {
+        recruit:  { ico: 'sword',  title: i18nT('town.sub.recruit', '皇家兵营 · 招募与进阶') },
+        build:    { ico: 'castle', title: i18nT('town.sub.build', '市政厅 · 城镇建设树') },
+        tavern:   { ico: 'hero',   title: i18nT('town.sub.tavern', '英雄酒馆 · 招募与密报') },
+        market:   { ico: 'gold',   title: i18nT('town.sub.market', '王国商行 · 交易与铁匠铺') },
+        garrison: { ico: 'shield', title: i18nT('town.sub.garrison', '城防驻军 · 编队与驿站') },
+      }[activeTab] || { ico: 'castle', title: i18nT('castle.title', '王国城堡') };
+      const drawerHtml = `
+        <button type="button" id="btn-town-drawer-expand" class="town-drawer-edge-handle" title="${i18nT('town.drawer.showTip', '展开当前主城功能面板')}" aria-label="${i18nT('town.drawer.show', '展开面板')}">◀ ${i18nT('town.drawer.show', '展开面板')}</button>
+        <div class="town-drawer-head">
+          <div class="town-drawer-title">${icon(drawerMeta.ico, 17)} <span>${drawerMeta.title}</span></div>
+          <div class="town-drawer-tools">
+            <button type="button" id="btn-town-drawer-toggle" class="town-drawer-min-btn" title="${i18nT('town.drawer.hideTip', '收起右侧功能抽屉，无遮挡纵览 3D 主城全景')}" aria-label="${i18nT('town.drawer.hide', '收起面板')}">−</button>
+          </div>
+        </div>
+        <div id="town-drawer-body" class="town-drawer-body">${bodyHtml}</div>`;
+
+      // ===== 4. 经典 HoMM3 全宽底部指令坞 (#town-dock) =====
+      const hPowerDock = calcArmyPower(hero.army || []);
+      const gPowerDock = calcArmyPower(garrison);
+      const renderArmySlots = (rowKey, arr) => {
+        let html = '';
+        for (let i = 0; i < 7; i++) {
+          const st = arr[i];
+          const isSel = !!(selectedSlot && selectedSlot.row === rowKey && selectedSlot.idx === i);
+          if (st && UNITS[st.type]) {
+            const u = UNITS[st.type];
+            const uNm = unitName(st.type, u.name);
+            const isElite = !!UPGRADE_BASE[st.type];
+            const isMythic = st.type === 'angel';
+            const tip = en
+              ? `${uNm} ×${st.count} (ATK ${u.atk} DEF ${u.def} HP ${u.hp} SPD ${u.spd})\nClick to select & swap/merge · Double-click quick move · Shift+Click split`
+              : `${uNm} ×${st.count}（攻${u.atk} 防${u.def} 命${u.hp} 速${u.spd}）\n点击选中互换/合并 · 双击快捷转移 · Shift+点击拆分`;
+            html += `<button type="button" class="town-army-slot is-filled ${isSel ? 'is-selected' : ''} ${isMythic ? 'is-mythic' : (isElite ? 'is-elite' : '')}" data-army-row="${rowKey}" data-slot-idx="${i}" title="${tip}" aria-label="${uNm} ×${st.count}">
+              <span class="tas-ico">${unitBadge(st.type, 24)}</span>
+              <span class="tas-cnt">${st.count}</span>
+            </button>`;
+          } else {
+            const dropHint = selectedSlot ? (en ? 'Click to move selected stack here' : '点击将已选部队移入此栏') : (en ? 'Empty Army Slot' : '空部队栏');
+            html += `<button type="button" class="town-army-slot is-empty ${selectedSlot ? 'is-drop-ready' : ''}" data-army-row="${rowKey}" data-slot-idx="${i}" title="${dropHint}" aria-label="${dropHint}"></button>`;
+          }
+        }
+        return html;
+      };
+      const selStackObj = selectedSlot
+        ? ((selectedSlot.row === 'garrison' ? garrison : hero.army)[selectedSlot.idx] || null)
+        : null;
+      const armyHintText = selStackObj
+        ? i18nT('town.dock.selected', '已选中【{name} ×{n}】— 点击另一格互换、合并或转移')
+            .replace('{name}', unitName(selStackObj.type, UNITS[selStackObj.type]?.name || selStackObj.type))
+            .replace('{n}', String(selStackObj.count))
+        : i18nT('town.dock.swapHint', '左键点击两格互换 / 合并 / 转移 · 双击快转 · Shift+点击拆分');
+
+      const quickTypes = [
+        ...(state.barracksUpgraded ? RECRUITABLE2 : RECRUITABLE),
+        ...(bld.grail_shrine ? ['angel'] : []),
+      ];
+      const quickStripHtml = quickTypes.map(tp => {
+        const u = UNITS[tp];
+        if (!u) return '';
+        const cost = effectiveUnitCost(tp);
+        const afford = maxAffCost(cost);
+        const uNm = unitName(tp, u.name);
+        const costStr = Object.entries(cost).filter(([, v]) => v > 0).map(([k, v]) => `${resName(k, RES_NAME[k])} ${v}`).join(' · ');
+        const tip = en
+          ? `${uNm} (${costStr}) · Can hire ${afford}\nClick to focus in Barracks · Shift+Click to quick-hire +1`
+          : `${uNm}（${costStr}）· 当前可募 ${afford}\n点击跳转兵营招募 · Shift+点击快捷招募 +1`;
+        const isMythic = tp === 'angel';
+        const isElite = !!UPGRADE_BASE[tp];
+        return `<button type="button" class="town-qr-btn ${afford > 0 ? 'is-ready' : 'is-short'} ${isMythic ? 'is-mythic' : (isElite ? 'is-elite' : '')}" data-quick-unit="${tp}" title="${tip}" aria-label="${uNm} (${afford})">
+          ${unitBadge(tp, 24)}
+          <span class="tqr-cnt">${afford > 99 ? '99+' : afford}</span>
+        </button>`;
+      }).join('');
+
+      const dockHtml = `
+        <div class="town-dock-nav">
+          <div class="town-nav-tabs" role="tablist" aria-label="${i18nT('tab.castleAria', '城堡功能页签')}">
+            <button type="button" role="tab" aria-selected="${activeTab === 'recruit' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'recruit' ? 'active' : ''}" data-tab="recruit">${icon('sword', 13)} <span>${i18nT('town.tab.recruit', '皇家兵营')}</span></button>
+            <button type="button" role="tab" aria-selected="${activeTab === 'build' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'build' ? 'active' : ''}" data-tab="build">${icon('castle', 13)} <span>${i18nT('town.tab.build', '市政建设')}</span> <em class="tnav-cnt">${bldDoneCnt}</em></button>
+            <button type="button" role="tab" aria-selected="${activeTab === 'tavern' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'tavern' ? 'active' : ''}" data-tab="tavern">${icon('hero', 13)} <span>${i18nT('town.tab.tavern', '英雄酒馆')}</span> <em class="tnav-cnt">${state.heroes?.length || 1}/3</em></button>
+            <button type="button" role="tab" aria-selected="${activeTab === 'market' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'market' ? 'active' : ''}" data-tab="market">${icon('gold', 13)} <span>${i18nT('town.tab.market', '商行铁匠')}</span></button>
+            <button type="button" role="tab" aria-selected="${activeTab === 'garrison' ? 'true' : 'false'}" class="tab-btn ${activeTab === 'garrison' ? 'active' : ''}" data-tab="garrison">${icon('shield', 13)} <span>${i18nT('town.tab.garrison', '驻防驿站')}</span></button>
+          </div>
+          <button type="button" id="btn-town-dock-drawer" class="btn-gold btn-sm town-dock-drawer-btn ${drawerCollapsed ? '' : 'btn-active'}" aria-pressed="${drawerCollapsed ? 'false' : 'true'}" title="${drawerCollapsed ? i18nT('town.drawer.showTip', '展开当前主城功能面板') : i18nT('town.drawer.hideTip', '收起右侧功能抽屉，无遮挡纵览 3D 主城全景')}">
+            ${drawerCollapsed ? `◧ ${i18nT('town.drawer.show', '展开面板')}` : `👁 ${i18nT('town.drawer.hide', '收起面板')}`}
+          </button>
+        </div>
+
+        <div class="town-dock-army">
+          <div class="town-army-row" data-row-kind="garrison">
+            <div class="town-army-lead" title="${i18nT('town.dock.garrison', '城防驻军')}">
+              <span class="tal-crest">${icon('castle', 16)}</span>
+              <div class="tal-meta">
+                <span class="tal-name">${i18nT('town.dock.garrison', '城防驻军')}</span>
+                <span id="castle-garrison-power" class="tal-pow">⚔ ${gPowerDock}</span>
+              </div>
+            </div>
+            <div class="town-army-slots">${renderArmySlots('garrison', garrison)}</div>
+            <button type="button" id="btn-g-take-all" class="btn-gold btn-sm town-army-act" ${garrison.length ? '' : 'disabled'} title="${en ? 'Transfer all garrison troops to visiting hero' : '一键将全部驻防部队编入拜访英雄'}">↑ ${i18nT('town.dock.takeAll', '移入英雄')}</button>
+          </div>
+          <div class="town-army-row" data-row-kind="hero">
+            <div class="town-army-lead is-hero" title="${heroShortName(hero)}">
+              <span class="tal-ava">${heroPortrait(hero.classId, 26)}</span>
+              <div class="tal-meta">
+                <span class="tal-name">${heroShortName(hero)}</span>
+                <span id="castle-hero-power" class="tal-pow">⚔ ${hPowerDock}</span>
+              </div>
+            </div>
+            <div class="town-army-slots">${renderArmySlots('hero', hero.army || [])}</div>
+            <button type="button" id="btn-castle-army-tidy" class="btn-gold btn-sm town-army-act" ${hero.army.length ? '' : 'disabled'} title="${en ? 'Merge duplicate stacks and sort by tier & power' : '合并重复兵种并按阶位战力一键整编'}">✦ ${i18nT('town.dock.sort', '整编')}</button>
+          </div>
+          <div id="town-army-hint" class="town-army-hint ${selStackObj ? 'is-selecting' : ''}">${armyHintText}</div>
+        </div>
+
+        <div class="town-dock-recruit">
+          <div class="town-qr-title">${i18nT('town.dock.quickGrow', '快捷征募')}</div>
+          <div class="town-qr-strip">${quickStripHtml}</div>
+        </div>`;
+
+      // 注入 DOM 并激活全屏主城状态
+      ts.setAttribute('aria-label', i18nT('town.screenAria', '王国主城全景界面'));
+      ts.classList.toggle('theme-dread', activeTheme === 'dread');
+      ts.classList.toggle('is-standalone-fallback', !helpers.townScene);
+      this.els.townHeader.innerHTML = headerHtml;
+      this.els.townBpPanel.innerHTML = bpHtml;
+      this.els.townBpPanel.classList.toggle('is-open', blueprintOpen);
+      this.els.townDrawer.innerHTML = drawerHtml;
+      this.els.townDrawer.classList.toggle('is-collapsed', drawerCollapsed);
+      this.els.townDock.innerHTML = dockHtml;
+      this._upgradeCustomTooltipsIn(ts);
+      ts.classList.remove('hidden');
+      if (typeof document !== 'undefined') document.body?.classList.add('town-open');
+
+      const newBodyEl = $('town-drawer-body');
+      if (newBodyEl && savedScrollTop > 0) newBodyEl.scrollTop = savedScrollTop;
+
+      // 若有 3D 建筑或快速征募目标聚焦，平滑滚入视野
+      if (focusedBuildingId && activeTab === 'build') {
+        const cardEl = ts.querySelector(`[data-build-card="${focusedBuildingId}"]`);
+        cardEl?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+        focusedBuildingId = null;
+      }
+      if (focusedUnitType && activeTab === 'recruit') {
+        const cardEl = ts.querySelector(`[data-unit-card="${focusedUnitType}"]`);
+        cardEl?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+        focusedUnitType = null;
+      }
+
+      // ===== 绑定交互事件 =====
+      const closeBtn = $('btn-close-modal');
+      if (closeBtn) closeBtn.onclick = () => { this.closeModal(); onChange(); };
+
+      // 页签切换 + 键盘 ←/→ 导航
+      const navTablist = ts.querySelector('.town-nav-tabs');
+      ts.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.onclick = () => {
+          const nextTab = btn.dataset.tab;
+          if (!nextTab) return;
+          activeTab = nextTab;
+          drawerCollapsed = false;
+          playRichSfx('parchment');
+          render();
+        };
       });
-      const casTidy = $('btn-castle-army-tidy');
-      if (casTidy) casTidy.onclick = () => {
+      if (navTablist) {
+        navTablist.onkeydown = (e) => {
+          if (e.code !== 'ArrowLeft' && e.code !== 'ArrowRight' && e.code !== 'Home' && e.code !== 'End') return;
+          const tabs = [...navTablist.querySelectorAll('.tab-btn')];
+          if (tabs.length < 2) return;
+          const curIdx = Math.max(0, tabs.findIndex(t => t.classList.contains('active')));
+          let nextIdx = curIdx;
+          if (e.code === 'ArrowRight') nextIdx = (curIdx + 1) % tabs.length;
+          else if (e.code === 'ArrowLeft') nextIdx = (curIdx - 1 + tabs.length) % tabs.length;
+          else if (e.code === 'Home') nextIdx = 0;
+          else if (e.code === 'End') nextIdx = tabs.length - 1;
+          e.preventDefault();
+          e.stopPropagation();
+          tabs[nextIdx].click();
+          queueMicrotask(() => ts.querySelector(`.tab-btn[data-tab="${activeTab}"]`)?.focus?.({ preventScroll: true }));
+        };
+      }
+
+      // 多城堡切换（翡翠王都 / 光复暗影要塞）
+      ts.querySelectorAll('[data-castle-idx]').forEach(btn => {
+        btn.onclick = () => {
+          const idx = Number(btn.dataset.castleIdx);
+          if (!Number.isInteger(idx) || idx === activeCastleIdx || !castles[idx]) return;
+          activeCastleIdx = idx;
+          playRichSfx('ui_tab');
+          helpers.onSwitchCastle?.(idx, castles[idx]);
+          if (!helpers.onSwitchCastle && helpers.townScene) {
+            helpers.townScene.open?.(state, { castleTheme: castles[idx].theme });
+          }
+          render();
+        };
+      });
+
+      // 3D 镜头预设
+      ts.querySelectorAll('[data-cam-preset]').forEach(btn => {
+        btn.onclick = () => {
+          const preset = btn.dataset.camPreset;
+          if (!preset) return;
+          activeCamPreset = preset;
+          playRichSfx('ui_tab');
+          helpers.onSelectCameraPreset?.(preset);
+          if (!helpers.onSelectCameraPreset) helpers.townScene?.setCameraPreset?.(preset);
+          render();
+        };
+      });
+
+      // 3D 全景 / 2D 建筑蓝图切换
+      const bpToggleBtn = $('btn-town-blueprint');
+      if (bpToggleBtn) bpToggleBtn.onclick = () => {
+        blueprintOpen = !blueprintOpen;
+        playRichSfx('parchment');
+        render();
+      };
+      const bpCloseBtn = $('btn-town-bp-close');
+      if (bpCloseBtn) bpCloseBtn.onclick = () => {
+        blueprintOpen = false;
+        playRichSfx('ui_tab');
+        render();
+      };
+
+      // 抽屉折叠 / 展开
+      const toggleDrawer = () => {
+        drawerCollapsed = !drawerCollapsed;
+        playRichSfx('ui_tab');
+        render();
+      };
+      const minBtn = $('btn-town-drawer-toggle');
+      if (minBtn) minBtn.onclick = toggleDrawer;
+      const expBtn = $('btn-town-drawer-expand');
+      if (expBtn) expBtn.onclick = () => { drawerCollapsed = false; playRichSfx('ui_tab'); render(); };
+      const dockDrawerBtn = $('btn-town-dock-drawer');
+      if (dockDrawerBtn) dockDrawerBtn.onclick = toggleDrawer;
+
+      // 3D 建筑卡片聚焦镜头按钮
+      ts.querySelectorAll('[data-focus-bld]').forEach(btn => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const bid = btn.dataset.focusBld;
+          playRichSfx('ui_tab');
+          helpers.onFocusBuilding?.(bid);
+          if (!helpers.onFocusBuilding) helpers.townScene?.focusBuilding?.(bid);
+        };
+      });
+
+      // 经典 HoMM3 双行 7 格部队栏交互（单击选中换位/合并/转移，双击快转，Shift+单击拆分）
+      const handleSlotTransfer = (row, idx, shiftKey) => {
+        const getArr = (r) => (r === 'garrison' ? garrison : (hero.army || (hero.army = [])));
+        const arr = getArr(row);
+        const cur = arr[idx] || null;
+        if (shiftKey && cur && cur.count >= 2) {
+          if (arr.length >= 7) {
+            this.toast(i18nT('town.dock.splitFull', '该军团 7 格已满，无法继续拆分'), 'warn');
+            return;
+          }
+          const half = Math.floor(cur.count / 2);
+          cur.count -= half;
+          arr.push({ type: cur.type, count: half });
+          selectedSlot = null;
+          playRichSfx('formation');
+          this.toast(i18nT('town.dock.splitOk', '已将【{name}】一分为二编队').replace('{name}', unitName(cur.type, UNITS[cur.type]?.name || cur.type)), 'good');
+          onChange();
+          render();
+          return;
+        }
+        if (!selectedSlot) {
+          if (!cur) return;
+          selectedSlot = { row, idx };
+          playRichSfx('ui_tab');
+          render();
+          return;
+        }
+        const { row: sRow, idx: sIdx } = selectedSlot;
+        if (sRow === row && sIdx === idx) {
+          selectedSlot = null;
+          render();
+          return;
+        }
+        const srcArr = getArr(sRow);
+        const dstArr = getArr(row);
+        const src = srcArr[sIdx];
+        if (!src) { selectedSlot = null; render(); return; }
+        const dst = dstArr[idx] || null;
+
+        if (!dst) {
+          if (sRow === row) {
+            srcArr.splice(sIdx, 1);
+            srcArr.push(src);
+            playRichSfx('formation');
+          } else {
+            if (sRow === 'hero' && srcArr.length <= 1) {
+              this.toast(i18nT('town.dock.keepOne', '拜访英雄至少保留 1 支护卫部队'), 'warn');
+              selectedSlot = null;
+              render();
+              return;
+            }
+            if (dstArr.length >= 7) {
+              this.toast(en ? 'Target army slots full (max 7 stacks).' : '目标部队栏位已满（上限 7 队）', 'warn');
+              selectedSlot = null;
+              render();
+              return;
+            }
+            srcArr.splice(sIdx, 1);
+            dstArr.push(src);
+            playRichSfx('horn');
+            this.toast(i18nT('town.dock.moved', '已调遣【{name} ×{n}】')
+              .replace('{name}', unitName(src.type, UNITS[src.type]?.name || src.type))
+              .replace('{n}', String(src.count)), 'good');
+          }
+          selectedSlot = null;
+          onChange();
+          render();
+          return;
+        }
+        if (dst.type === src.type) {
+          if (sRow === 'hero' && row === 'garrison' && srcArr.length <= 1) {
+            this.toast(i18nT('town.dock.keepOne', '拜访英雄至少保留 1 支护卫部队'), 'warn');
+            selectedSlot = null;
+            render();
+            return;
+          }
+          dst.count += src.count;
+          srcArr.splice(sIdx, 1);
+          selectedSlot = null;
+          playRichSfx('formation');
+          this.toast(i18nT('town.dock.merged', '已合并同系【{name}】部队').replace('{name}', unitName(dst.type, UNITS[dst.type]?.name || dst.type)), 'good');
+          onChange();
+          render();
+          return;
+        }
+        // 不同兵种：原地无缝互换（支持跨驻防/英雄互换且绝不破坏 1 队护卫规则）
+        srcArr[sIdx] = dst;
+        dstArr[idx] = src;
+        selectedSlot = null;
+        playRichSfx('formation');
+        this.toast(i18nT('town.dock.swapped', '已完成部队换位编排'), 'good');
+        onChange();
+        render();
+      };
+
+      ts.querySelectorAll('.town-army-slot').forEach(btn => {
+        const row = btn.dataset.armyRow;
+        const idx = Number(btn.dataset.slotIdx);
+        btn.onclick = (e) => handleSlotTransfer(row, idx, !!e.shiftKey);
+        btn.ondblclick = (e) => {
+          e.preventDefault();
+          selectedSlot = null;
+          const srcArr = row === 'garrison' ? garrison : hero.army;
+          const dstArr = row === 'garrison' ? hero.army : garrison;
+          const st = srcArr[idx];
+          if (!st) return;
+          if (row === 'hero' && srcArr.length <= 1) {
+            this.toast(i18nT('town.dock.keepOne', '拜访英雄至少保留 1 支护卫部队'), 'warn');
+            return;
+          }
+          const ex = dstArr.find(x => x.type === st.type);
+          if (!ex && dstArr.length >= 7) {
+            this.toast(en ? 'Target army slots full (max 7 stacks).' : '目标部队栏位已满（上限 7 队）', 'warn');
+            return;
+          }
+          srcArr.splice(idx, 1);
+          if (ex) ex.count += st.count; else dstArr.push(st);
+          playRichSfx('horn');
+          onChange();
+          render();
+        };
+      });
+
+      // 快捷征募条（点击跳招募高亮，Shift+点击直接快募 +1）
+      ts.querySelectorAll('[data-quick-unit]').forEach(btn => {
+        btn.onclick = (e) => {
+          const type = btn.dataset.quickUnit;
+          const t = UNITS[type];
+          if (!t) return;
+          if (e.shiftKey) {
+            const cost = effectiveUnitCost(type);
+            const owned = hero.army.find(a => a.type === type);
+            if ((!owned && hero.army.length >= 7) || maxAffCost(cost) < 1) {
+              this.toast(en ? 'Cannot quick-hire right now.' : '当前资源不足或英雄满编 7 格', 'warn');
+              return;
+            }
+            for (const [k, v] of Object.entries(cost)) state.res[k] -= v;
+            if (owned) owned.count += 1; else hero.army.push({ type, count: 1 });
+            playUiSfx('recruit');
+            this.toast(en ? `Recruited ${unitName(type, t.name)} ×1` : `快捷招募了 ${t.name} ×1`, 'good');
+            helpers.onRecruit?.(type, 1);
+            onChange();
+            render();
+            return;
+          }
+          activeTab = 'recruit';
+          drawerCollapsed = false;
+          focusedUnitType = type;
+          playRichSfx('ui_tab');
+          render();
+        };
+      });
+
+      // 一键整编（支持底部坞 #btn-castle-army-tidy 与驻防页 [data-army-tidy]）
+      const doTidyArmy = () => {
         hero.army = this._consolidateAndSortArmy(hero.army);
         if (state.garrison?.length) state.garrison = this._consolidateAndSortArmy(state.garrison);
+        selectedSlot = null;
         playRichSfx('formation');
         this.toast(i18nT('army.sortedToast', '军团已合并同系兵种并按阶位战力整编完成'), 'good');
         onChange();
         render();
       };
+      const casTidy = $('btn-castle-army-tidy');
+      if (casTidy) casTidy.onclick = doTidyArmy;
+      ts.querySelectorAll('[data-army-tidy]').forEach(b => { b.onclick = doTidyArmy; });
+
+      // 2D 建筑蓝图全景交互与 EN 双语净化
       const liveTip = $('pano-live-tip');
       if (en) {
         const b = state.buildings || {};
         const hasCjk = s => /[\u4e00-\u9fff]/.test(String(s || ''));
-        const panoWrap = this.els.modalBox.querySelector('.town-pano-wrap');
+        const panoWrap = ts.querySelector('.town-pano-wrap');
         if (panoWrap && hasCjk(panoWrap.title || panoWrap.dataset.ctip)) {
           panoWrap.dataset.ctip = 'Click any structure in the town panorama to jump to its tab';
           panoWrap.removeAttribute('title');
@@ -3843,7 +4563,7 @@ export class UI {
             tip: b.blacksmith ? 'Royal Blacksmith (Click to purchase War Machines)' : 'Empty Plot: Build [Blacksmith] to buy Ballista & First Aid Tent',
           },
         };
-        this.els.modalBox.querySelectorAll('.pano-node').forEach(node => {
+        ts.querySelectorAll('.pano-node').forEach(node => {
           const info = panoEn[node.dataset.panoId];
           if (!info) return;
           const tEl = node.querySelector('title');
@@ -3853,7 +4573,7 @@ export class UI {
           const lEl = node.querySelector('.pano-lbl');
           if (lEl && hasCjk(lEl.textContent)) lEl.textContent = info.lbl;
         });
-        const wkEl = this.els.modalBox.querySelector('.town-pano-week');
+        const wkEl = ts.querySelector('.town-pano-week');
         if (wkEl && hasCjk(wkEl.textContent)) {
           const wk = state.weekEvent;
           wkEl.innerHTML = wk
@@ -3867,12 +4587,12 @@ export class UI {
           liveTip.innerHTML = defHtml;
         }
       }
-      const panoSvg = this.els.modalBox.querySelector('.town-pano-svg');
+      const panoSvg = ts.querySelector('.town-pano-svg');
       if (panoSvg) {
         panoSvg.setAttribute('role', 'group');
         panoSvg.setAttribute('aria-label', i18nT('castle.panoAria', '城镇全景交互建筑导航'));
       }
-      this.els.modalBox.querySelectorAll('.pano-node').forEach(node => {
+      ts.querySelectorAll('.pano-node').forEach(node => {
         const tEl = node.querySelector('title');
         const tipTxt = tEl?.textContent?.trim() || node.dataset.ctip || node.dataset.panoId || '';
         if (tEl) tEl.remove();
@@ -3890,13 +4610,19 @@ export class UI {
           if (liveTip && liveTip.dataset.default) liveTip.innerHTML = liveTip.dataset.default;
         };
         const activateNode = () => {
+          const panoId = node.dataset.panoId;
           const targetTab = node.dataset.panoTab;
-          if (targetTab && targetTab !== activeTab) {
+          if (panoId) {
+            helpers.onFocusBuilding?.(panoId);
+            if (!helpers.onFocusBuilding) helpers.townScene?.focusBuilding?.(panoId);
+          }
+          if (targetTab && (targetTab !== activeTab || drawerCollapsed)) {
             activeTab = targetTab;
+            drawerCollapsed = false;
             playRichSfx('ui_tab');
             render();
             queueMicrotask(() => {
-              this.els.modalBox.querySelector(`.tab-btn[data-tab="${targetTab}"]`)?.focus?.({ preventScroll: true });
+              ts.querySelector(`.tab-btn[data-tab="${targetTab}"]`)?.focus?.({ preventScroll: true });
             });
           } else {
             playRichSfx('ui_tab');
@@ -3916,7 +4642,7 @@ export class UI {
           }
         };
       });
-      const grailEl = this.els.modalBox.querySelector('.pano-grail');
+      const grailEl = ts.querySelector('.pano-grail');
       if (grailEl) {
         const gTip = en
           ? 'Grail Shrine of Sanctuary (Built · Click to recruit Archangels)'
@@ -3929,12 +4655,14 @@ export class UI {
         const showGTip = () => { if (liveTip) liveTip.innerHTML = `🏆 <b>${gTip}</b>`; };
         const resetGTip = () => { if (liveTip && liveTip.dataset.default) liveTip.innerHTML = liveTip.dataset.default; };
         const activateGrail = () => {
-          if (activeTab !== 'recruit') {
+          helpers.onFocusBuilding?.('grail_shrine');
+          if (activeTab !== 'recruit' || drawerCollapsed) {
             activeTab = 'recruit';
+            drawerCollapsed = false;
             playRichSfx('ui_tab');
             render();
             queueMicrotask(() => {
-              this.els.modalBox.querySelector('.tab-btn[data-tab="recruit"]')?.focus?.({ preventScroll: true });
+              ts.querySelector('.tab-btn[data-tab="recruit"]')?.focus?.({ preventScroll: true });
             });
           } else {
             playRichSfx('ui_tab');
@@ -3955,12 +4683,12 @@ export class UI {
         };
       }
       const goTav = $('btn-go-build-tavern');
-      if (goTav) goTav.onclick = () => { activeTab = 'build'; playRichSfx('ui_tab'); render(); };
-      this.els.modalBox.querySelectorAll('button[data-go-build]').forEach(btn => {
-        btn.onclick = () => { activeTab = 'build'; playRichSfx('ui_tab'); render(); };
+      if (goTav) goTav.onclick = () => { activeTab = 'build'; drawerCollapsed = false; playRichSfx('ui_tab'); render(); };
+      ts.querySelectorAll('button[data-go-build]').forEach(btn => {
+        btn.onclick = () => { activeTab = 'build'; drawerCollapsed = false; playRichSfx('ui_tab'); render(); };
       });
-      this.els.modalBox.querySelectorAll('button[data-go-market]').forEach(btn => {
-        btn.onclick = () => { activeTab = 'market'; playRichSfx('ui_tab'); render(); };
+      ts.querySelectorAll('button[data-go-market]').forEach(btn => {
+        btn.onclick = () => { activeTab = 'market'; drawerCollapsed = false; playRichSfx('ui_tab'); render(); };
       });
 
       // 兵营升级
@@ -3973,12 +4701,13 @@ export class UI {
         playUiSfx('build');
         this.toast(en ? 'Barracks upgraded! Elite Guards unlocked for recruitment & promotion.' : '兵营升级完成！精锐禁卫军开放招募与进阶', 'good');
         helpers.onBarracksUpgraded?.();
+        helpers.townScene?.syncState?.(state, { justBuiltId: 'barracks' });
         onChange();
         render();
       };
 
       // 招募部队
-      this.els.modalBox.querySelectorAll('button[data-type]').forEach(btn => {
+      ts.querySelectorAll('button[data-type]').forEach(btn => {
         btn.onclick = () => {
           const type = btn.dataset.type;
           const t = UNITS[type];
@@ -3997,6 +4726,36 @@ export class UI {
           render();
         };
       });
+
+      // 一键满募（优先高阶精锐与天使，快速将可用国库转化为战力）
+      const recAllBtn = $('btn-recruit-all');
+      if (recAllBtn) recAllBtn.onclick = () => {
+        const order = [
+          ...(bld.grail_shrine ? ['angel'] : []),
+          ...(state.barracksUpgraded ? [...RECRUITABLE2].reverse() : [...RECRUITABLE].reverse()),
+        ];
+        const hired = [];
+        for (const tp of order) {
+          const owned = hero.army.find(a => a.type === tp);
+          if (!owned && hero.army.length >= 7) continue;
+          const cost = effectiveUnitCost(tp);
+          const n = Math.min(maxAffCost(cost), 20);
+          if (n <= 0) continue;
+          for (const [k, v] of Object.entries(cost)) state.res[k] -= v * n;
+          if (owned) owned.count += n;
+          else hero.army.push({ type: tp, count: n });
+          hired.push(`${unitName(tp, UNITS[tp].name)}+${n}`);
+          helpers.onRecruit?.(tp, n);
+        }
+        if (!hired.length) {
+          this.toast(en ? 'Insufficient resources or army full.' : '当前资源不足或英雄满编 7 格', 'warn');
+          return;
+        }
+        playUiSfx('recruit');
+        this.toast(en ? `⚔ Recruited All: ${hired.join(' · ')}` : `⚔ 一键满募完成：${hired.join(' · ')}`, 'good');
+        onChange();
+        render();
+      };
 
       // 一键均衡补兵（消耗最多 50% 金币按当前军团现有可招募兵种均衡扩编）
       const autoRecEl = $('btn-auto-recruit');
@@ -4069,7 +4828,7 @@ export class UI {
       };
 
       // 基础兵原地进阶为精锐兵
-      this.els.modalBox.querySelectorAll('button[data-upgrade-from]').forEach(btn => {
+      ts.querySelectorAll('button[data-upgrade-from]').forEach(btn => {
         btn.onclick = () => {
           const from = btn.dataset.upgradeFrom, to = btn.dataset.upgradeTo;
           const idx = hero.army.findIndex(a => a.type === from);
@@ -4095,8 +4854,8 @@ export class UI {
         };
       });
 
-      // 城堡驻防存入 / 取出
-      this.els.modalBox.querySelectorAll('[data-g-put]').forEach(btn => {
+      // 城堡驻防存入 / 取出 / 全部移入英雄
+      ts.querySelectorAll('[data-g-put]').forEach(btn => {
         btn.onclick = () => {
           const ai = Number(btn.dataset.gPut);
           if (hero.army.length <= 1 || !hero.army[ai]) return;
@@ -4104,10 +4863,12 @@ export class UI {
           const g = state.garrison || (state.garrison = []);
           const ex = g.find(x => x.type === st.type);
           if (ex) ex.count += st.count; else g.push(st);
+          selectedSlot = null;
+          playRichSfx('formation');
           onChange(); render();
         };
       });
-      this.els.modalBox.querySelectorAll('[data-g-take]').forEach(btn => {
+      ts.querySelectorAll('[data-g-take]').forEach(btn => {
         btn.onclick = () => {
           const gi = Number(btn.dataset.gTake);
           const g = state.garrison || [];
@@ -4117,11 +4878,12 @@ export class UI {
           if (!ex && hero.army.length >= 7) { this.toast(en ? 'Hero army slots full (max 7 stacks).' : '英雄部队栏位已满（上限 7 队）', 'warn'); return; }
           g.splice(gi, 1);
           if (ex) ex.count += st.count; else hero.army.push(st);
+          selectedSlot = null;
+          playRichSfx('horn');
           onChange(); render();
         };
       });
-      const gTakeAll = $('btn-g-take-all');
-      if (gTakeAll) gTakeAll.onclick = () => {
+      const doTakeAllGarrison = () => {
         const g = state.garrison || [];
         let moved = 0;
         for (let gi = g.length - 1; gi >= 0; gi--) {
@@ -4130,12 +4892,16 @@ export class UI {
           if (ex) { ex.count += st.count; g.splice(gi, 1); moved++; }
           else if (hero.army.length < 7) { hero.army.push(st); g.splice(gi, 1); moved++; }
         }
+        selectedSlot = null;
         if (moved) { playRichSfx('horn'); this.toast(en ? `Transferred ${moved} garrison stack(s) into hero's army!` : `已将 ${moved} 支驻防部队全部编入英雄军团！`, 'good'); onChange(); render(); }
         else this.toast(en ? 'Hero army slots full (max 7 stacks).' : '英雄部队栏位已满（上限 7 队）', 'warn');
       };
+      const gTakeAll = $('btn-g-take-all');
+      if (gTakeAll) gTakeAll.onclick = doTakeAllGarrison;
+      ts.querySelectorAll('[data-g-take-all]').forEach(b => { b.onclick = doTakeAllGarrison; });
 
-      // 建造城镇建筑
-      this.els.modalBox.querySelectorAll('button[data-build]').forEach(btn => {
+      // 建造城镇建筑（同步触发 TownScene3D 实时 3D 建筑拔地而起！）
+      ts.querySelectorAll('button[data-build]').forEach(btn => {
         btn.onclick = () => {
           const id = btn.dataset.build;
           const b = TOWN_BUILDINGS[id];
@@ -4148,6 +4914,9 @@ export class UI {
           playUiSfx('build');
           this.toast(en ? `[${buildingName(id, b.name)}] construction complete!` : `【${b.name}】建造完成！`, 'good');
           helpers.onBuild?.(id);
+          if (helpers.townScene && helpers.townScene._justBuiltId !== id) {
+            helpers.townScene.syncState?.(state, { justBuiltId: id });
+          }
           onChange();
           render();
         };
@@ -4156,7 +4925,7 @@ export class UI {
       // 酒馆招将 & 吟游诗人传闻
       const rmBtn = $('btn-tavern-rumor');
       if (rmBtn) rmBtn.onclick = () => { rumorIdx++; playRichSfx('ui_tab'); render(); };
-      this.els.modalBox.querySelectorAll('button[data-hire]').forEach(btn => {
+      ts.querySelectorAll('button[data-hire]').forEach(btn => {
         btn.onclick = () => {
           const th = TAVERN_HEROES.find(x => x.id === btn.dataset.hire);
           if (!th || state.res.gold < th.cost) return;
@@ -4203,7 +4972,7 @@ export class UI {
         onChange();
         render();
       };
-      this.els.modalBox.querySelectorAll('button[data-trade]').forEach(btn => {
+      ts.querySelectorAll('button[data-trade]').forEach(btn => {
         btn.onclick = () => {
           sanitizeRes();
           const act = btn.dataset.trade;
@@ -4224,7 +4993,7 @@ export class UI {
       });
 
       // 购置战争器械
-      this.els.modalBox.querySelectorAll('button[data-wm]').forEach(btn => {
+      ts.querySelectorAll('button[data-wm]').forEach(btn => {
         btn.onclick = () => {
           sanitizeRes();
           const m = WAR_MACHINES[btn.dataset.wm];
@@ -4282,7 +5051,7 @@ export class UI {
 
       // 宝物商行购入与出售
       const ART_PRICE_BIND = { common: 900, rare: 1800, epic: 3200, legendary: 4800 };
-      this.els.modalBox.querySelectorAll('button[data-buy-art]').forEach(btn => {
+      ts.querySelectorAll('button[data-buy-art]').forEach(btn => {
         btn.onclick = () => {
           const idx = Number(btn.dataset.buyArt);
           const mStock = state.marketArtifacts || ['ring_haste', 'crown_kings', 'dragon_blade'];
@@ -4302,7 +5071,7 @@ export class UI {
           render();
         };
       });
-      this.els.modalBox.querySelectorAll('button[data-sell-art]').forEach(btn => {
+      ts.querySelectorAll('button[data-sell-art]').forEach(btn => {
         btn.onclick = () => {
           const ai = Number(btn.dataset.sellArt);
           const ak = (hero.artifacts || [])[ai];
@@ -4315,7 +5084,55 @@ export class UI {
           render();
         };
       });
+
+      this._townRerender = render;
       this._modalRerender = render;
+    };
+
+    this._townState = state;
+    this._townHelpers = helpers;
+    this._townOnClose = () => { helpers.onCloseCastle?.(); };
+    this._townController = {
+      setTab: (tab) => {
+        if (!['recruit', 'build', 'tavern', 'market', 'garrison'].includes(tab)) return false;
+        activeTab = tab;
+        drawerCollapsed = false;
+        render();
+        return true;
+      },
+      selectBuilding: (bid) => {
+        const id = String(bid || '');
+        if (!id) return false;
+        const isBuilt = id === 'barracks' || id === 'citadel' ? true : !!bld[id];
+        activeTab = (!isBuilt && TOWN_BUILDINGS[id]) ? 'build' : (plotToTab[id] || 'build');
+        drawerCollapsed = false;
+        if (activeTab === 'build') focusedBuildingId = id;
+        playRichSfx('ui_tab');
+        render();
+        return true;
+      },
+      setDrawerCollapsed: (collapsed) => {
+        drawerCollapsed = !!collapsed;
+        render();
+        return true;
+      },
+      setBlueprintOpen: (open) => {
+        blueprintOpen = !!open;
+        render();
+        return true;
+      },
+      setCamPreset: (preset) => {
+        if (!preset) return false;
+        activeCamPreset = String(preset);
+        render();
+        return true;
+      },
+      setCastleIdx: (idx) => {
+        if (!Number.isInteger(idx) || idx < 0) return false;
+        activeCastleIdx = idx;
+        render();
+        return true;
+      },
     };
     render();
   }
@@ -8109,9 +8926,9 @@ export class UI {
     render();
   }
 
-  // ---------- 设置与多槽位存档（典藏版分组面板 + 全量中英双语即时热切换） ----------
+  // ---------- 设置与多槽位存档（典藏版分组面板 + 全量中英双语即时热切换 + 智能画质与性能 HUD） ----------
   openSettings(opts) {
-    const { muted, getMuted, quality, volumes, getVolumes: getLiveVolumes, dayLocked, uiScale, colorblind, ironman, slots, getSlots, flashSlot, onMute, onVolume, onQuality, onDayLock, onUiScale, onColorblind, onSaveSlot, onLoadSlot, onReturnTitle, onExport, onImport, onLangChange } = opts;
+    const { muted, getMuted, quality, volumes, getVolumes: getLiveVolumes, dayLocked, uiScale, colorblind, ironman, perfHud, perfHudEnabled, getPerfHud, slots, getSlots, flashSlot, onMute, onVolume, onQuality, onDayLock, onUiScale, onColorblind, onTogglePerfHud, onSaveSlot, onLoadSlot, onReturnTitle, onExport, onImport, onLangChange } = opts;
     const en = getLang() === 'en';
     const curMuted = typeof getMuted === 'function'
       ? !!getMuted()
@@ -8125,6 +8942,7 @@ export class UI {
     const sc = uiScale || '1';
     let curQ = quality;
     let curSc = sc;
+    let curPerfHud = typeof getPerfHud === 'function' ? !!getPerfHud() : !!(perfHudEnabled ?? perfHud);
     const normalizeSlotDate = (raw) => {
       if (!raw) return '';
       const s = String(raw);
@@ -8190,11 +9008,16 @@ export class UI {
            <h3>🎨 ${i18nT('set.grp.display', '画面、语言与无障碍')}</h3>
            <div class="set-row">
              <span>${i18nT('set.quality', '画面品质')}</span>
-             <div class="set-q">
+             <div class="set-q set-q-perf">
+               <button type="button" data-q="auto" class="btn-gold ${quality === 'auto' ? 'q-on' : ''}" aria-pressed="${quality === 'auto' ? 'true' : 'false'}">${i18nT('set.q.auto', '自动（智能稳帧）')}</button>
                <button type="button" data-q="high" class="btn-gold ${quality === 'high' ? 'q-on' : ''}" aria-pressed="${quality === 'high' ? 'true' : 'false'}">${en ? 'High (Shadows+Bloom)' : '高（阴影+泛光）'}</button>
                <button type="button" data-q="medium" class="btn-gold ${quality === 'medium' ? 'q-on' : ''}" aria-pressed="${quality === 'medium' ? 'true' : 'false'}">${en ? 'Medium' : '中（均衡）'}</button>
                <button type="button" data-q="low" class="btn-gold ${quality === 'low' ? 'q-on' : ''}" aria-pressed="${quality === 'low' ? 'true' : 'false'}">${en ? 'Low (Eco)' : '低（省电流畅）'}</button>
              </div>
+           </div>
+           <div class="set-row">
+             <span>${i18nT('set.perfHud', '显示帧率 / 性能监控 HUD (F9)')}</span>
+             <button type="button" id="set-perf-hud" class="btn-gold ${curPerfHud ? 'q-on' : ''}" aria-pressed="${curPerfHud ? 'true' : 'false'}">${curPerfHud ? i18nT('set.perfHudOn', '已开启 (F9)') : i18nT('set.perfHudOff', '已关闭 (F9)')}</button>
            </div>
            <div class="set-row">
              <span>${i18nT('set.daylock', '昼夜循环')}</span>
@@ -8279,6 +9102,20 @@ export class UI {
       cbBtn.setAttribute('aria-pressed', cb ? 'true' : 'false');
     };
 
+    const perfHudBtn = $('set-perf-hud');
+    if (perfHudBtn) perfHudBtn.onclick = () => {
+      playRichSfx('ui_tab');
+      const nextState = typeof onTogglePerfHud === 'function'
+        ? onTogglePerfHud(!curPerfHud)
+        : (typeof window !== 'undefined' && typeof window.__game?.togglePerfHud === 'function'
+            ? window.__game.togglePerfHud()
+            : !curPerfHud);
+      curPerfHud = typeof nextState === 'boolean' ? nextState : !curPerfHud;
+      perfHudBtn.textContent = curPerfHud ? i18nT('set.perfHudOn', '已开启 (F9)') : i18nT('set.perfHudOff', '已关闭 (F9)');
+      perfHudBtn.classList.toggle('q-on', curPerfHud);
+      perfHudBtn.setAttribute('aria-pressed', curPerfHud ? 'true' : 'false');
+    };
+
     let dl = !!dayLocked;
     $('set-daylock').onclick = () => {
       dl = !dl;
@@ -8318,7 +9155,7 @@ export class UI {
         this.syncStartProgressTooltips();
         this.renderStartPickers();
         if (onLangChange) onLangChange();
-        else this.openSettings({ ...opts, muted: readMuted(), volumes: typeof getLiveVolumes === 'function' ? getLiveVolumes() : { ...v }, dayLocked: dl, colorblind: cb, quality: curQ, uiScale: curSc, flashSlot: null });
+        else this.openSettings({ ...opts, muted: readMuted(), volumes: typeof getLiveVolumes === 'function' ? getLiveVolumes() : { ...v }, dayLocked: dl, colorblind: cb, quality: curQ, uiScale: curSc, perfHud: curPerfHud, flashSlot: null });
       };
     });
     this._modalRerender = () => this.openSettings({
@@ -8329,6 +9166,7 @@ export class UI {
       colorblind: typeof document !== 'undefined' ? document.body.classList.contains('cb-mode') : cb,
       quality: curQ,
       uiScale: (typeof document !== 'undefined' && document.documentElement?.dataset?.uiScale) || curSc,
+      perfHud: curPerfHud,
       flashSlot: null,
     });
     this.els.modalBox.querySelectorAll('[data-slot-save]').forEach(btn => {
