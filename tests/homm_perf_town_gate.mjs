@@ -54,7 +54,7 @@ const BUDGET = {
   siegeCastShadows: 85,
   siegeUniqueMaterials: 65,
   siegeDeltaGeometries: 750,
-  siegeLoadMs: 1200,
+  siegeSyncMs: 900,
 };
 
 let passed = 0;
@@ -593,6 +593,46 @@ try {
   summary.town.soak5x = { snaps: soakSnaps, deltaGeo: dTownGeo, deltaTex: dTownTex };
   check('5× 连续开关主城 GPU 零泄漏 (+0/+0)', dTownGeo === 0 && dTownTex === 0, `deltaGeo=${dTownGeo}, deltaTex=${dTownTex} (2nd=${JSON.stringify(soakSnaps[1])} -> 5th=${JSON.stringify(soakSnaps[4])})`);
 
+  // 城内快捷直达英雄面板 (#btn-town-hero-sheet -> onOpenHeroSheet) 与 Highland 剧本 3D 主城地貌联动
+  const heroSheetFromTown = await evl(`(() => {
+    document.getElementById('btn-castle-quick')?.click();
+    const hsBtn = document.getElementById('btn-town-hero-sheet');
+    if (!hsBtn) {
+      document.getElementById('btn-close-modal')?.click();
+      return { hasBtn: false };
+    }
+    hsBtn.click();
+    const out = {
+      hasBtn: true,
+      mode: __game.state?.mode,
+      modalOpen: __game.ui?.isModalOpen?.() ?? false,
+      townHidden: !!document.getElementById('town-screen')?.classList.contains('hidden'),
+      hasHeroGrid: !!document.querySelector('#modal-box .hero-sheet-grid'),
+    };
+    __game.ui?.closeModal?.();
+    return out;
+  })()`);
+  await waitFrames(4);
+  check('城内 #btn-town-hero-sheet 直达英雄神器面板', !!(heroSheetFromTown.hasBtn && heroSheetFromTown.mode === 'map' && heroSheetFromTown.modalOpen && heroSheetFromTown.townHidden && heroSheetFromTown.hasHeroGrid), JSON.stringify(heroSheetFromTown), { baselineInfo: true });
+
+  await evl(`__game.startNewGame({ scenario: 'twin_crowns', heroClass: 'ranger', mapSeed: 'PERFTOWNHIGHLAND' });`);
+  await waitFor(`__game.state?.mode === 'map' && __game.world?.scenario === 'twin_crowns'`, 25000);
+  await waitFrames(4);
+  await evl(`document.getElementById('btn-castle-quick')?.click();`);
+  await waitFrames(6);
+  const highlandTown = await evl(`(() => {
+    const tsObj = typeof __game.getTownScene === 'function' ? __game.getTownScene() : (__game.townScene || null);
+    const drawer = document.getElementById('town-drawer');
+    const collapse = document.querySelector('#btn-town-drawer-toggle, #town-drawer-toggle');
+    if (collapse && drawer && !drawer.classList.contains('is-collapsed') && !drawer.classList.contains('collapsed')) collapse.click();
+    return { scenario: tsObj?.getStats?.()?.scenario ?? null, mode: __game.state?.mode };
+  })()`);
+  await waitFrames(6);
+  check('Highland 剧本 3D 主城地貌同步 (twin_crowns -> highland)', highlandTown.scenario === 'highland' && highlandTown.mode === 'town', JSON.stringify(highlandTown), { baselineInfo: true });
+  await snap('town_highland.png', 'Highland frost-pine glacier 3D town valley showcase');
+  await evl(`document.getElementById('btn-close-modal')?.click();`);
+  await waitFrames(4);
+
   // =========================================================================
   // 3. 三大战场性能审计（Grass + Dragon + Siege）
   // =========================================================================
@@ -653,9 +693,30 @@ try {
   check('Siege visibleMeshes < 380', siegeBench.visibleMeshes < BUDGET.siegeVisibleMeshes, `${siegeBench.visibleMeshes}`, { baselineInfo: true });
   check('Siege castShadows < 85', siegeBench.castShadows < BUDGET.siegeCastShadows, `${siegeBench.castShadows}`, { baselineInfo: true });
   check('Siege uniqueMaterials < 65', siegeBench.uniqueMaterials < BUDGET.siegeUniqueMaterials, `${siegeBench.uniqueMaterials}`, { baselineInfo: true });
-  check('Siege battleLoadMs < 1200ms', siegeBench.battleLoadMs < BUDGET.siegeLoadMs, `${siegeBench.battleLoadMs}ms`, { baselineInfo: true });
+  const siegeSyncOk = siegeBench.battleSyncMs !== null ? (siegeBench.battleSyncMs < BUDGET.siegeSyncMs) : (siegeBench.battleLoadMs < BUDGET.siegeSyncMs);
+  check('Siege battleSyncMs < 900ms (CPU/Scene build)', siegeSyncOk, `syncMs=${siegeBench.battleSyncMs ?? 'n/a'}ms, totalWith2Frames=${siegeBench.battleLoadMs}ms`, { baselineInfo: true });
   check('Siege deltaGeometries < 750', siegeBench.deltaGeos < BUDGET.siegeDeltaGeometries, `deltaGeo=${siegeBench.deltaGeos} (total=${siegeBench.geometries})`, { baselineInfo: true });
   await snap('siege_perf.png', 'Siege battle arena performance gate 1280x720 view');
+
+  // 统一商业级性能快照 API 检查 (window.__game.getPerfReport)
+  const perfReportCheck = await evl(`(() => {
+    if (typeof __game.getPerfReport !== 'function') return { available: false };
+    const r = __game.getPerfReport();
+    return {
+      available: true,
+      mode: r?.mode ?? null,
+      hasPerf: !!r?.perf,
+      hasHealth: !!r?.health,
+      hasTextures: !!r?.textures,
+      hasBattleLoads: !!r?.battleLoads,
+      hasDomPerf: !!r?.domPerf,
+      hasAudio: !!r?.audio,
+      vramMB: r?.textures?.approxVramMB ?? null,
+      jsHeapMB: r?.jsHeapMB ?? null,
+    };
+  })()`);
+  summary.perfReport = perfReportCheck;
+  check('window.__game.getPerfReport() 完整健康快照', !!(perfReportCheck.available && perfReportCheck.hasPerf && perfReportCheck.hasHealth && perfReportCheck.hasTextures && perfReportCheck.hasBattleLoads && perfReportCheck.hasDomPerf && perfReportCheck.hasAudio), JSON.stringify(perfReportCheck), { baselineInfo: true });
 
   // 零运行时 JS/Console 错误断言
   check('全局零 JS 运行时错误与控制台报错', pageErrors.length === 0, pageErrors.length ? pageErrors.slice(0, 3).join(' | ') : '0 errors');
