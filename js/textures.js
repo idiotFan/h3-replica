@@ -2,11 +2,33 @@
 import * as THREE from 'three';
 
 const _SHARED_TEX_CACHE = new Map();
+const _IS_MOBILE_TEX = typeof navigator !== 'undefined' && (
+  /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+  (typeof window !== 'undefined' && ('ontouchstart' in window) && Math.min(window.innerWidth, window.innerHeight) < 820)
+);
+const MAX_TEX_ANISOTROPY = _IS_MOBILE_TEX ? 1 : 4;
 
-// 地面细节噪点纹理（512² 手绘笔触有机草叶/砂石微纹，共享缓存零显存增长）
-export function makeDetailTexture(repeat = 48) {
-  const key = `detail_${repeat}`;
-  if (_SHARED_TEX_CACHE.has(key)) return _SHARED_TEX_CACHE.get(key);
+function _configureCanvasTex(tex, {
+  tiled = false,
+  srgb = true,
+  repeatX = 1,
+  repeatY = 1,
+  anisotropy = MAX_TEX_ANISOTROPY,
+} = {}) {
+  tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.wrapS = tex.wrapT = tiled ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+  if (tiled) tex.repeat.set(repeatX, repeatY);
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = Math.max(1, Math.min(anisotropy, MAX_TEX_ANISOTROPY));
+  tex.userData.shared = true;
+  return tex;
+}
+
+let _DETAIL_BASE_CANVAS = null;
+function _getDetailBaseCanvas() {
+  if (_DETAIL_BASE_CANVAS) return _DETAIL_BASE_CANVAS;
   const S = 512;
   const cv = document.createElement('canvas');
   cv.width = cv.height = S;
@@ -89,12 +111,16 @@ export function makeDetailTexture(repeat = 48) {
       ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
     }, x, y, r + 2);
   }
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeat, repeat);
-  tex.anisotropy = 4;
-  tex.userData.shared = true;
+  _DETAIL_BASE_CANVAS = cv;
+  return cv;
+}
+
+// 地面细节噪点纹理（512² 手绘笔触有机草叶/砂石微纹，底图 Canvas 单次绘制 + 共享缓存零显存增长）
+export function makeDetailTexture(repeat = 48) {
+  const key = `detail_${repeat}`;
+  if (_SHARED_TEX_CACHE.has(key)) return _SHARED_TEX_CACHE.get(key);
+  const tex = new THREE.CanvasTexture(_getDetailBaseCanvas());
+  _configureCanvasTex(tex, { tiled: true, srgb: true, repeatX: repeat, repeatY: repeat });
   _SHARED_TEX_CACHE.set(key, tex);
   return tex;
 }
@@ -286,20 +312,16 @@ export function makeHexTileTexture(biome = null) {
   ctx.fillRect(0, 0, S, S);
 
   const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  _configureCanvasTex(tex, { tiled: false, srgb: true });
   tex.repeat.set(0.5, 0.5);
   tex.offset.set(0.5, 0.5);
-  tex.anisotropy = 4;
-  tex.userData.shared = true;
   _SHARED_TEX_CACHE.set(cacheKey, tex);
   return tex;
 }
 
-// 攻城方石广场无缝手绘纹理（512² 倒角石砖微浮雕 + 暖阳石沿高光 + 柔砂灰缝，共享缓存零泄漏）
-export function makeSiegeCobbleTexture(repeat = 6) {
-  const key = `siege_cobble_${repeat}`;
-  if (_SHARED_TEX_CACHE.has(key)) return _SHARED_TEX_CACHE.get(key);
+let _SIEGE_COBBLE_BASE_CANVAS = null;
+function _getSiegeCobbleBaseCanvas() {
+  if (_SIEGE_COBBLE_BASE_CANVAS) return _SIEGE_COBBLE_BASE_CANVAS;
   const S = 512;
   const cv = document.createElement('canvas');
   cv.width = cv.height = S;
@@ -372,13 +394,16 @@ export function makeSiegeCobbleTexture(repeat = 6) {
       }
     }
   }
+  _SIEGE_COBBLE_BASE_CANVAS = cv;
+  return cv;
+}
 
-  const tex = new THREE.CanvasTexture(cv);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeat, repeat);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  tex.userData.shared = true;
+// 攻城方石广场无缝手绘纹理（512² 倒角石砖微浮雕 + 暖阳石沿高光 + 柔砂灰缝，底图单次绘制 + 共享缓存零泄漏）
+export function makeSiegeCobbleTexture(repeat = 6) {
+  const key = `siege_cobble_${repeat}`;
+  if (_SHARED_TEX_CACHE.has(key)) return _SHARED_TEX_CACHE.get(key);
+  const tex = new THREE.CanvasTexture(_getSiegeCobbleBaseCanvas());
+  _configureCanvasTex(tex, { tiled: true, srgb: true, repeatX: repeat, repeatY: repeat });
   _SHARED_TEX_CACHE.set(key, tex);
   return tex;
 }
@@ -422,9 +447,7 @@ export function makeSoftParticleTexture() {
   }
   ctx.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.userData.shared = true;
+  _configureCanvasTex(tex, { tiled: false, srgb: true, anisotropy: 1 });
   _SHARED_TEX_CACHE.set('soft_particle', tex);
   return tex;
 }
@@ -451,11 +474,7 @@ export function makeWaterTexture() {
     ctx.stroke();
   }
   const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(10, 10);
-  tex.anisotropy = 4;
-  tex.userData.shared = true;
+  _configureCanvasTex(tex, { tiled: true, srgb: true, repeatX: 10, repeatY: 10 });
   _SHARED_TEX_CACHE.set('water_tex', tex);
   return tex;
 }
@@ -486,7 +505,9 @@ export function makeSkyMaterial(top = 0x4a8fd8, horizon = 0x9fc8e8) {
 // 发光球精灵（Wave 71：像素级 C1 Cubic-Hermite Smoothstep + 三角分布蓝噪微抖动，彻底消除暗夜径向色带，100% 四边 alpha === 0，共享缓存零泄漏）
 export function makeGlowSprite(inner = 'rgba(255,240,200,1)', outer = 'rgba(255,200,80,0)', size = 128) {
   const S = (size >= 16 && (size & (size - 1)) === 0) ? size : 128;
-  const key = `glow_${inner}_${outer}_${S}`;
+  const normIn = String(inner).replace(/\s+/g, '').toLowerCase();
+  const normOut = String(outer).replace(/\s+/g, '').toLowerCase();
+  const key = `glow_${normIn}_${normOut}_${S}`;
   let tex = _SHARED_TEX_CACHE.get(key);
   if (!tex) {
     const parseRgba = (str, fallback) => {
@@ -529,9 +550,7 @@ export function makeGlowSprite(inner = 'rgba(255,240,200,1)', outer = 'rgba(255,
     }
     ctx.putImageData(img, 0, 0);
     tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-    tex.userData.shared = true;
+    _configureCanvasTex(tex, { tiled: false, srgb: true, anisotropy: 1 });
     _SHARED_TEX_CACHE.set(key, tex);
   }
   return new THREE.Sprite(new THREE.SpriteMaterial({
@@ -566,9 +585,7 @@ export function makeMoonSprite() {
     ctx.beginPath(); ctx.arc(70, 70, 3.6, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(69, 57, 2.5, 0, Math.PI * 2); ctx.fill();
     tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-    tex.userData.shared = true;
+    _configureCanvasTex(tex, { tiled: false, srgb: true, anisotropy: 1 });
     _SHARED_TEX_CACHE.set('moon_sprite', tex);
   }
   return new THREE.Sprite(new THREE.SpriteMaterial({
@@ -656,9 +673,7 @@ export function makeCloudSprite() {
     ctx.restore();
 
     tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-    tex.userData.shared = true;
+    _configureCanvasTex(tex, { tiled: false, srgb: true, anisotropy: 1 });
     _SHARED_TEX_CACHE.set('cloud_sprite', tex);
   }
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -668,9 +683,9 @@ export function makeCloudSprite() {
 }
 
 // 收藏级战场地面法术印记纹理（512² 手绘焦土余烬星裂 / 六芒冰晶蕨曼陀罗 / 八芒炽金圣殿符印，丝滑径向羽化零方边，全局缓存共享零显存增长）
-const _battleDecalCache = new Map();
 export function makeBattleDecalTexture(kind = 'scorch') {
-  if (_battleDecalCache.has(kind)) return _battleDecalCache.get(kind);
+  const key = `battle_decal_${kind}`;
+  if (_SHARED_TEX_CACHE.has(key)) return _SHARED_TEX_CACHE.get(key);
   const S = 512;
   const cv = document.createElement('canvas');
   cv.width = cv.height = S;
@@ -1007,17 +1022,14 @@ export function makeBattleDecalTexture(kind = 'scorch') {
   ctx.restore();
 
   const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.anisotropy = 4;
-  tex.userData.shared = true;
-  _battleDecalCache.set(kind, tex);
+  _configureCanvasTex(tex, { tiled: false, srgb: true });
+  _SHARED_TEX_CACHE.set(key, tex);
   return tex;
 }
 
 // 自然风化花岗岩/玄武岩微肌理无缝贴图（256² 无接缝平铺矿物晶粒 + 风化岩脉节理 + 柔光石面，全局缓存共享）
 export function makeNaturalRockTexture(baseHex = '#7c827b', darkHex = '#484e48') {
-  const key = `natrock_${baseHex}_${darkHex}`;
+  const key = `natrock_${String(baseHex).toLowerCase()}_${String(darkHex).toLowerCase()}`;
   if (_SHARED_TEX_CACHE.has(key)) return _SHARED_TEX_CACHE.get(key);
   const S = 256;
   const cv = document.createElement('canvas');
@@ -1098,10 +1110,7 @@ export function makeNaturalRockTexture(baseHex = '#7c827b', darkHex = '#484e48')
   }
   ctx.globalAlpha = 1;
   const tex = new THREE.CanvasTexture(cv);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  tex.userData.shared = true;
+  _configureCanvasTex(tex, { tiled: true, srgb: true, repeatX: 1, repeatY: 1 });
   _SHARED_TEX_CACHE.set(key, tex);
   return tex;
 }
@@ -1129,22 +1138,18 @@ function _drawTorus3x3(S, x, y, pad, fn) {
 
 function _finalizePbrPair(key, albedoCv, bumpCv, repeatX = 1, repeatY = 1) {
   const map = new THREE.CanvasTexture(albedoCv);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(repeatX, repeatY);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
-  map.userData.shared = true;
+  _configureCanvasTex(map, { tiled: true, srgb: true, repeatX, repeatY });
 
   const bumpMap = new THREE.CanvasTexture(bumpCv);
-  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(repeatX, repeatY);
-  bumpMap.colorSpace = THREE.NoColorSpace;
-  bumpMap.anisotropy = 4;
-  bumpMap.userData.shared = true;
+  _configureCanvasTex(bumpMap, { tiled: true, srgb: false, repeatX, repeatY });
 
   const pair = { map, bumpMap };
   _SHARED_TEX_CACHE.set(key, pair);
   return pair;
+}
+
+export function getTextureCacheStats() {
+  return { cachedEntries: _SHARED_TEX_CACHE.size, maxAnisotropy: MAX_TEX_ANISOTROPY, isMobile: _IS_MOBILE_TEX };
 }
 
 /** 树皮 PBR 贴图 + 纵沟凹凸图（oak / pine / charred / acacia / neutral） */
