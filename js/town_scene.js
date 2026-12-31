@@ -2613,6 +2613,59 @@ function buildAmbientLife(theme, M) {
   waterwheel.castShadow = false;
   group.add(waterwheel);
 
+  // E2) 水车栈桥旁系泊雕塑木舟 / 魔城黑曜铁驳船（1 个顶点色合批 Mesh、0 阴影，随河波轻柔起伏摇曳！）
+  const skiffGeo = sharedGeo(isDread ? 'town_river_skiff_dread_w9' : 'town_river_skiff_royal_w9', () => {
+    const tmp = new THREE.Group();
+    const hullCol = isDread ? 0x322630 : 0x7c4c28;
+    const trimCol = isDread ? 0x5c424c : 0x9e6a3a;
+    const plankCol = isDread ? 0x42303a : 0x623b20;
+    const accentCol = isDread ? 0xb4242c : 0xd8cdb2;
+    const metalCol = isDread ? 0xff7b28 : 0xe5b842;
+    const addT = (geo, hex, x, y, z, rx = 0, ry = 0, rz = 0) => {
+      const c = new THREE.Color(hex);
+      const n = geo.attributes.position.count;
+      const arr = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
+      geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+      const m = new THREE.Mesh(geo, M.detailVC);
+      m.position.set(x, y, z);
+      if (rx || ry || rz) m.rotation.set(rx, ry, rz);
+      tmp.add(m);
+    };
+    // 船底龙骨、船舱底板、外倾左/右舷帮与尖翘船艏/船艉
+    addT(new THREE.BoxGeometry(1.56, 0.14, 0.72), plankCol, 0, 0.04, 0);
+    addT(new THREE.BoxGeometry(1.66, 0.34, 0.09), hullCol, 0, 0.22, -0.38, -0.22, 0, 0);
+    addT(new THREE.BoxGeometry(1.66, 0.34, 0.09), hullCol, 0, 0.22,  0.38,  0.22, 0, 0);
+    addT(new THREE.BoxGeometry(1.72, 0.07, 0.12), trimCol, 0, 0.40, -0.42);
+    addT(new THREE.BoxGeometry(1.72, 0.07, 0.12), trimCol, 0, 0.40,  0.42);
+    // 尖翘船艏（朝西衔接水车栈桥）与收窄船艉
+    addT(new THREE.ConeGeometry(0.42, 0.78, 4), hullCol, -1.04, 0.24, 0, 0, Math.PI / 4, Math.PI / 2 - 0.18);
+    addT(new THREE.ConeGeometry(0.38, 0.62, 4), hullCol,  0.98, 0.22, 0, 0, Math.PI / 4, -Math.PI / 2 + 0.16);
+    // 两条横坐板 + 船舷双桨 + 系泊揽绳（朝向码头木桩）
+    addT(new THREE.BoxGeometry(0.24, 0.06, 0.74), trimCol, -0.32, 0.28, 0);
+    addT(new THREE.BoxGeometry(0.24, 0.06, 0.74), trimCol,  0.36, 0.28, 0);
+    addT(new THREE.CylinderGeometry(0.024, 0.024, 1.38, 5), trimCol, 0.08, 0.41, 0.36, 0, 0.10, Math.PI / 2);
+    addT(new THREE.BoxGeometry(0.32, 0.03, 0.11), trimCol, 0.74, 0.41, 0.29, 0, 0.10, 0);
+    // 系泊缆绳精准衔接船首系缆柱与右侧码头木桩边角！
+    addT(new THREE.CylinderGeometry(0.022, 0.022, 0.76, 5), accentCol, -1.24, 0.52, -0.16, -0.36, 0.30, 1.06);
+    // 船舱货物（王城：橡木酒桶 + 亚麻布包 + 船首黄铜小提灯；魔城：尖刺船艏 + 猩红军火箱 + 余烬火盆）
+    addT(new THREE.CylinderGeometry(0.18, 0.18, 0.42, 7), trimCol, 0.16, 0.28, -0.10);
+    addT(new THREE.BoxGeometry(0.38, 0.24, 0.32), accentCol, -0.18, 0.22, 0.10, 0, 0.22, 0);
+    addT(new THREE.CylinderGeometry(0.05, 0.07, 0.22, 6), metalCol, -1.14, 0.50, 0);
+    if (isDread) {
+      addT(new THREE.ConeGeometry(0.07, 0.36, 5), trimCol, -1.46, 0.38, 0, 0, 0, Math.PI / 2 - 0.15);
+    }
+    bakeStaticGroup(tmp, { keepShadows: false, minMeshesToBake: 2 });
+    return tmp.children[0].geometry;
+  });
+  const riverSkiff = new THREE.Mesh(skiffGeo, M.detailVC);
+  riverSkiff.name = 'town_river_skiff';
+  riverSkiff.position.set(-10.95, -1.76, 6.95);
+  riverSkiff.rotation.y = -0.12;
+  riverSkiff.castShadow = false;
+  riverSkiff.receiveShadow = true;
+  group.add(riverSkiff);
+
   // F) 1-Mesh 皇家重甲卫兵 / 魔城黑曜哨兵（合并盔甲鸢盾与镀金战戟为 1 个顶点色 InstancedMesh！）
   const guardGeo = sharedGeo(isDread ? 'town_dread_guard_merged_w4' : 'town_royal_guard_merged_w4', () => {
     const tmp = new THREE.Group();
@@ -2816,13 +2869,22 @@ function buildAmbientLife(theme, M) {
       moteCol[i * 3 + 1] = isDread ? 0.56 : 0.97;
       moteCol[i * 3 + 2] = isDread ? 0.24 : 1.0;
     } else if (kind === 1) {
-      moteCol[i * 3] = 1.0;
-      moteCol[i * 3 + 1] = 0.65 + rnd() * 0.28;
-      moteCol[i * 3 + 2] = 0.16;
+      if ((i & 1) === 0) {
+        // 铁匠铺跃动熔炉火星
+        moteCol[i * 3] = 1.0;
+        moteCol[i * 3 + 1] = 0.65 + rnd() * 0.28;
+        moteCol[i * 3 + 2] = 0.16;
+      } else {
+        // 铁匠铺烟囱升腾半透明袅袅暖灰烟柱
+        moteCol[i * 3] = isDread ? 0.66 : 0.72;
+        moteCol[i * 3 + 1] = isDread ? 0.44 : 0.70;
+        moteCol[i * 3 + 2] = isDread ? 0.42 : 0.72;
+      }
     } else if (kind === 2) {
-      moteCol[i * 3] = isDread ? 0.78 : 0.94;
-      moteCol[i * 3 + 1] = isDread ? 0.58 : 0.92;
-      moteCol[i * 3 + 2] = isDread ? 0.56 : 0.86;
+      // 酒馆烟囱轻盈暖白袅袅炊烟
+      moteCol[i * 3] = isDread ? 0.76 : 0.90;
+      moteCol[i * 3 + 1] = isDread ? 0.56 : 0.88;
+      moteCol[i * 3 + 2] = isDread ? 0.54 : 0.84;
     } else if (kind === 4) {
       moteCol[i * 3] = 1.0;
       moteCol[i * 3 + 1] = isDread ? 0.74 : 0.95;
@@ -2870,6 +2932,7 @@ function buildAmbientLife(theme, M) {
     vaneAnchors,
     vaneVisible: new Uint8Array(vaneAnchors.length),
     waterwheel,
+    riverSkiff,
     guardMesh,
     guardPosts,
     activeGuards: 0,
@@ -3024,6 +3087,7 @@ export class TownScene3D {
     this._isPerfLow = false;
     this._domPollTimer = 0;
     this._frameTick = 0;
+    this._orbitTime = 0;
     this._lastCamX = 0;
     this._lastCamY = 0;
     this._lastCamZ = 0;
@@ -4171,6 +4235,7 @@ export class TownScene3D {
     this._focusOverrideTimer = 0;
     this._domPollTimer = 0;
     this._frameTick = 0;
+    this._orbitTime = 0;
 
     this._buildWorldForTheme(this.theme);
     this.syncState(state || {}, { instant: true, scenario: this.scenario });
@@ -4368,6 +4433,7 @@ export class TownScene3D {
     this._dragYawGoal = 0;
     this._dragPitchGoal = 0;
     this._zoomGoal = 1.0;
+    if (key === 'orbit') this._orbitTime = 0;
     const p = CAMERA_PRESETS[key];
     this._camPosGoal.set(p.pos[0], p.pos[1], p.pos[2]);
     this._camTgtGoal.set(p.target[0], p.target[1], p.target[2]);
@@ -4545,10 +4611,22 @@ export class TownScene3D {
       this._camPosCur.lerp(this._vScratch, lerpAmt);
       this._camTgtCur.lerp(this._vScratch2, lerpAmt);
     } else if (this.camPreset === 'orbit') {
-      const ang = Math.sin(t * 0.24) * 0.52;
-      const rad = 30.8 * this._zoomCur;
-      this._vScratch.set(Math.sin(ang) * rad, 10.2 + Math.sin(t * 0.36) * 0.9, Math.cos(ang) * rad - 3.0);
-      this._vScratch2.set(0.0, 5.0, -3.0);
+      // 电影级 8 字起伏山谷环游巡礼（全程完整留出金穹顶与魔法塔天空余量，依次拂过瀑布木舟、酒馆仪仗、瓮城喷泉、皇家主堡、魔法塔、铁匠铺与圣杯峰！）
+      this._orbitTime += d;
+      const u = this._orbitTime * 0.165;
+      const su = Math.sin(u);
+      const cu = Math.cos(u);
+      const s2u = Math.sin(u * 2.0);
+      const ang = su * 0.56 + s2u * 0.05;
+      const rad = (31.4 - cu * 1.5 + Math.cos(u * 2.0) * 0.7) * this._zoomCur;
+      const camX = Math.sin(ang) * rad;
+      const camY = clamp(10.8 + s2u * 1.45 - cu * 0.65, 8.6, 13.8);
+      const camZ = Math.max(19.0, Math.cos(ang) * rad - 2.4);
+      const tgtX = su * 5.0;
+      const tgtY = 5.45 + s2u * 0.85 - cu * 0.35;
+      const tgtZ = -2.8 - cu * 1.6;
+      this._vScratch.set(camX, camY, camZ);
+      this._vScratch2.set(tgtX, tgtY, tgtZ);
       this._applyDrawerSafeOffset(this._vScratch, this._vScratch2, this._drawerOffsetCur);
       this._camPosCur.lerp(this._vScratch, lerpAmt);
       this._camTgtCur.lerp(this._vScratch2, lerpAmt);
@@ -4779,9 +4857,14 @@ export class TownScene3D {
         if (anyVane) amb.vaneMesh.instanceMatrix.needsUpdate = true;
       }
 
-      // 瀑布旁木质水车匀速转动
+      // 瀑布旁木质水车匀速转动 & 河畔系泊木舟/魔城驳船随波轻摇
       if (amb.waterwheel) {
         amb.waterwheel.rotation.z = -t * 1.15;
+      }
+      if (amb.riverSkiff) {
+        amb.riverSkiff.position.y = -1.76 + Math.sin(t * 1.85) * 0.055;
+        amb.riverSkiff.rotation.z = Math.sin(t * 1.45 + 0.6) * 0.048;
+        amb.riverSkiff.rotation.x = Math.cos(t * 1.25) * 0.032;
       }
 
       // 1-Mesh 皇家重甲卫兵 / 魔城哨兵呼吸律动（仅遍历已激活哨位，直接写 Y 轴矩阵，0 次 garrison 求和！）
@@ -4862,13 +4945,24 @@ export class TownScene3D {
           mp[p3 + 1] = -1.55 + cyc * 2.55;
           mp[p3 + 2] =  5.85 + Math.sin(ph * 2.3 + t * 0.6) * (0.9 + cyc * 1.1);
         } else if (kind === 1) {
-          mp[p3]     = 10.4 + Math.cos(ph + t * 1.8) * (0.18 + cyc * 0.85);
-          mp[p3 + 1] =  5.70 + cyc * 3.4;
-          mp[p3 + 2] = -1.40 + Math.sin(ph + t * 1.4) * (0.18 + cyc * 0.75);
+          if ((i & 1) === 0) {
+            // 铁匠铺熔炉火星（精准对齐铁顶烟囱口 10.58, 5.72, -1.72）
+            mp[p3]     = 10.58 + Math.cos(ph + t * 1.8) * (0.14 + cyc * 0.72);
+            mp[p3 + 1] =  5.72 + cyc * 3.10;
+            mp[p3 + 2] = -1.72 + Math.sin(ph + t * 1.4) * (0.14 + cyc * 0.62);
+          } else {
+            // 铁匠铺烟囱袅袅升腾 S 型卷曲烟缕
+            const curl = cyc * 4.4 + t * 1.1 + ph;
+            mp[p3]     = 10.58 + cyc * 1.75 + Math.sin(curl) * (0.20 + cyc * 0.58);
+            mp[p3 + 1] =  5.76 + cyc * 3.85;
+            mp[p3 + 2] = -1.72 + Math.cos(curl * 0.85) * (0.16 + cyc * 0.42);
+          }
         } else if (kind === 2) {
-          mp[p3]     = -6.30 + cyc * 1.2 + Math.sin(t + ph) * 0.25;
-          mp[p3 + 1] =  5.00 + cyc * 3.1;
-          mp[p3 + 2] =  4.25 + Math.cos(t * 0.8 + ph) * 0.25;
+          // 酒馆都铎石烟囱袅袅暖白炊烟（精准对齐 -6.48, 4.94, 4.00）
+          const curl = cyc * 4.8 + t * 1.15 + ph;
+          mp[p3]     = -6.48 + cyc * 1.65 + Math.sin(curl) * (0.18 + cyc * 0.48);
+          mp[p3 + 1] =  4.94 + cyc * 3.65;
+          mp[p3 + 2] =  4.00 + Math.cos(curl * 0.80) * (0.14 + cyc * 0.34);
         } else if (kind === 4) {
           const ang = ph + t * 0.75 + cyc * 2.2;
           const gr = 0.75 + rad * 1.65;
