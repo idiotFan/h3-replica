@@ -97,123 +97,123 @@ const CAMERA_PRESETS = {
   orbit:    { pos: [  0.0, 10.2, 30.8], target: [  0.0,  5.0, -3.0] },
 };
 
-// 9 大星界周天象 + 昼/暮/夜 + 魔城天空光照配色
+// 9 大星界周天象 + 昼/暮/夜 + 魔城天空光照配色（专为实机 UnrealBloomPass(0.86) + ACES(1.15) + PMREM envMap 精准校色！）
 const SKY_PALETTES = {
   default: {
-    top: 0x1d5ec2, hor: 0xc5e4fb, sun: 0xfff5d8, fog: 0xa6d0ec,
-    sunDir: [0.56, 0.56, 0.44], sunInt: 2.42, sunCol: 0xfff3d4,
-    hemiSky: 0xa6d8ff, hemiGnd: 0x547248, hemiInt: 0.98,
-    fillCol: 0xffe4b8, fillInt: 0.54,
-    sunGlow: 0.64, beamOp: 0.22, starOp: 0.0, winEmissive: 0.82,
-    cloudCol: 0xfffdf8, mistCol: 0xdaf0ff, mistOp: 0.34,
-    waterShallow: 0x4ae0db, waterDeep: 0x1a6ea8,
+    top: 0x0e3b94, hor: 0x6ea6dc, sun: 0xffe9b4, fog: 0x76a8d4,
+    sunDir: [0.56, 0.56, 0.44], sunInt: 1.78, sunCol: 0xffecc8,
+    hemiSky: 0x82bae8, hemiGnd: 0x3c5834, hemiInt: 0.62,
+    fillCol: 0xf2cfa0, fillInt: 0.34,
+    sunGlow: 0.42, beamOp: 0.16, starOp: 0.0, winEmissive: 0.65,
+    cloudCol: 0xd2dce8, mistCol: 0x9ec8e8, mistOp: 0.16,
+    waterShallow: 0x2ec0c4, waterDeep: 0x12548a,
   },
   archangel: {
-    top: 0x1a4da8, hor: 0xffecc0, sun: 0xfffce4, fog: 0xe2cfa8,
-    sunDir: [0.34, 0.64, 0.48], sunInt: 2.65, sunCol: 0xfff8de,
-    hemiSky: 0xbce2ff, hemiGnd: 0x70764c, hemiInt: 1.06,
-    fillCol: 0xffe8a6, fillInt: 0.64,
-    sunGlow: 0.84, beamOp: 0.36, starOp: 0.42, winEmissive: 0.92,
-    cloudCol: 0xfff9ea, mistCol: 0xfff0cc, mistOp: 0.38,
-    waterShallow: 0x5ae2ea, waterDeep: 0x1f76b8,
+    top: 0x0f3c96, hor: 0x8ab8de, sun: 0xffefb4, fog: 0x84aed2,
+    sunDir: [0.34, 0.64, 0.48], sunInt: 1.86, sunCol: 0xfff0c8,
+    hemiSky: 0x90c0ec, hemiGnd: 0x4a5e38, hemiInt: 0.64,
+    fillCol: 0xefd090, fillInt: 0.36,
+    sunGlow: 0.50, beamOp: 0.24, starOp: 0.24, winEmissive: 0.72,
+    cloudCol: 0xd8dce4, mistCol: 0xc8d4e0, mistOp: 0.16,
+    waterShallow: 0x38c2cc, waterDeep: 0x165a96,
   },
   harvest: {
-    top: 0x263a72, hor: 0xf6c880, sun: 0xffe084, fog: 0xdeb984,
-    sunDir: [0.68, 0.44, 0.42], sunInt: 2.45, sunCol: 0xffdf9a,
-    hemiSky: 0xc8cee8, hemiGnd: 0x70623f, hemiInt: 0.96,
-    fillCol: 0xffca7a, fillInt: 0.58,
-    sunGlow: 0.72, beamOp: 0.28, starOp: 0.26, winEmissive: 1.02,
-    cloudCol: 0xfff1d8, mistCol: 0xffe4b8, mistOp: 0.36,
-    waterShallow: 0x58c2c8, waterDeep: 0x266588,
+    top: 0x1b2d62, hor: 0xd49a58, sun: 0xffd274, fog: 0xb08a60,
+    sunDir: [0.68, 0.44, 0.42], sunInt: 1.82, sunCol: 0xffd48a,
+    hemiSky: 0xa6b2d4, hemiGnd: 0x584a2f, hemiInt: 0.62,
+    fillCol: 0xebb668, fillInt: 0.36,
+    sunGlow: 0.50, beamOp: 0.20, starOp: 0.22, winEmissive: 0.88,
+    cloudCol: 0xd8cab4, mistCol: 0xdcb88a, mistOp: 0.18,
+    waterShallow: 0x42a4ac, waterDeep: 0x1e5070,
   },
   fortune: {
-    top: 0x142662, hor: 0xeab970, sun: 0xffe890, fog: 0x8694bc,
-    sunDir: [0.54, 0.50, 0.46], sunInt: 2.20, sunCol: 0xffe7a8,
-    hemiSky: 0x92acee, hemiGnd: 0x4f5e4c, hemiInt: 0.88,
-    fillCol: 0xfcd378, fillInt: 0.56,
-    sunGlow: 0.66, beamOp: 0.25, starOp: 0.82, winEmissive: 1.24,
-    cloudCol: 0xfcead0, mistCol: 0xc6cde8, mistOp: 0.30,
-    waterShallow: 0x48b4dc, waterDeep: 0x1c548c,
+    top: 0x122258, hor: 0xcc9a58, sun: 0xffdc80, fog: 0x7282aa,
+    sunDir: [0.54, 0.50, 0.46], sunInt: 1.74, sunCol: 0xffdf9a,
+    hemiSky: 0x7e98dc, hemiGnd: 0x3e4c3d, hemiInt: 0.62,
+    fillCol: 0xeec268, fillInt: 0.38,
+    sunGlow: 0.50, beamOp: 0.20, starOp: 0.78, winEmissive: 1.15,
+    cloudCol: 0xd2c4ae, mistCol: 0xa8b2d2, mistOp: 0.20,
+    waterShallow: 0x3898c0, waterDeep: 0x164476,
   },
   arcane: {
-    top: 0x170d44, hor: 0xb676d8, sun: 0xecd2ff, fog: 0x62488e,
-    sunDir: [-0.42, 0.56, 0.48], sunInt: 1.98, sunCol: 0xe6d0ff,
-    hemiSky: 0xb28ef2, hemiGnd: 0x443466, hemiInt: 0.94,
-    fillCol: 0xc084fc, fillInt: 0.70,
-    sunGlow: 0.64, beamOp: 0.24, starOp: 0.95, winEmissive: 1.85,
-    cloudCol: 0xe8d8fc, mistCol: 0xa682dc, mistOp: 0.34,
-    waterShallow: 0x6c90e8, waterDeep: 0x2b388a,
+    top: 0x140a3d, hor: 0x9c60c4, sun: 0xe2c4ff, fog: 0x543c7e,
+    sunDir: [-0.42, 0.56, 0.48], sunInt: 1.70, sunCol: 0xdcc4fa,
+    hemiSky: 0x9874dc, hemiGnd: 0x382a56, hemiInt: 0.70,
+    fillCol: 0xb072ec, fillInt: 0.52,
+    sunGlow: 0.54, beamOp: 0.22, starOp: 0.95, winEmissive: 1.72,
+    cloudCol: 0xc2b0d8, mistCol: 0x8e6ac4, mistOp: 0.22,
+    waterShallow: 0x5478d2, waterDeep: 0x222c72,
   },
   griffin: {
-    top: 0x1552a4, hor: 0xd4eafc, sun: 0xfff5d4, fog: 0xa4d0ee,
-    sunDir: [0.56, 0.62, 0.42], sunInt: 2.48, sunCol: 0xfff5d8,
-    hemiSky: 0xa8daff, hemiGnd: 0x547448, hemiInt: 1.00,
-    fillCol: 0xffe9c2, fillInt: 0.52,
-    sunGlow: 0.60, beamOp: 0.22, starOp: 0.10, winEmissive: 0.74,
-    cloudCol: 0xffffff, mistCol: 0xd8f0ff, mistOp: 0.32,
-    waterShallow: 0x4ae0e8, waterDeep: 0x1a68a8,
+    top: 0x0f4092, hor: 0x76aee0, sun: 0xffeab8, fog: 0x74a6d0,
+    sunDir: [0.56, 0.62, 0.42], sunInt: 1.82, sunCol: 0xffedc4,
+    hemiSky: 0x86bce8, hemiGnd: 0x3e5c36, hemiInt: 0.64,
+    fillCol: 0xf0d2a4, fillInt: 0.34,
+    sunGlow: 0.42, beamOp: 0.16, starOp: 0.08, winEmissive: 0.62,
+    cloudCol: 0xd4dfe8, mistCol: 0xa2cae8, mistOp: 0.16,
+    waterShallow: 0x30c2cc, waterDeep: 0x14528c,
   },
   valor: {
-    top: 0x361b40, hor: 0xee945a, sun: 0xffc66e, fog: 0xa66660,
-    sunDir: [0.74, 0.34, 0.40], sunInt: 2.35, sunCol: 0xffbe7a,
-    hemiSky: 0xdc9c9e, hemiGnd: 0x60403c, hemiInt: 0.90,
-    fillCol: 0xff8f52, fillInt: 0.64,
-    sunGlow: 0.76, beamOp: 0.26, starOp: 0.40, winEmissive: 1.42,
-    cloudCol: 0xffd8bc, mistCol: 0xf4b28a, mistOp: 0.34,
-    waterShallow: 0x7098b8, waterDeep: 0x324672,
+    top: 0x2e1638, hor: 0xd87c46, sun: 0xffb85e, fog: 0x925652,
+    sunDir: [0.74, 0.34, 0.40], sunInt: 1.92, sunCol: 0xffb46e,
+    hemiSky: 0xc48286, hemiGnd: 0x503430, hemiInt: 0.68,
+    fillCol: 0xf07e44, fillInt: 0.46,
+    sunGlow: 0.62, beamOp: 0.22, starOp: 0.40, winEmissive: 1.35,
+    cloudCol: 0xd8b49a, mistCol: 0xdc9a72, mistOp: 0.22,
+    waterShallow: 0x5c82a2, waterDeep: 0x283a62,
   },
   conscript: {
-    top: 0x1a4082, hor: 0xeac486, sun: 0xffeb9e, fog: 0x9eb6d2,
-    sunDir: [0.60, 0.54, 0.44], sunInt: 2.38, sunCol: 0xffedc0,
-    hemiSky: 0xa2c6f0, hemiGnd: 0x56684c, hemiInt: 0.94,
-    fillCol: 0xffd996, fillInt: 0.54,
-    sunGlow: 0.62, beamOp: 0.22, starOp: 0.20, winEmissive: 0.88,
-    cloudCol: 0xfef3dc, mistCol: 0xe6dac4, mistOp: 0.32,
-    waterShallow: 0x4cc2dc, waterDeep: 0x1d5f96,
+    top: 0x123474, hor: 0xc29e70, sun: 0xffe092, fog: 0x7c96b4,
+    sunDir: [0.60, 0.54, 0.44], sunInt: 1.78, sunCol: 0xffe2b2,
+    hemiSky: 0x86ace0, hemiGnd: 0x42523a, hemiInt: 0.62,
+    fillCol: 0xedc682, fillInt: 0.34,
+    sunGlow: 0.44, beamOp: 0.16, starOp: 0.16, winEmissive: 0.72,
+    cloudCol: 0xd6ccb8, mistCol: 0xc0b49e, mistOp: 0.16,
+    waterShallow: 0x36a6c0, waterDeep: 0x164c7c,
   },
   march: {
-    top: 0x164d6e, hor: 0xcce8ea, sun: 0xfff5cc, fog: 0x94c4cc,
-    sunDir: [0.54, 0.60, 0.46], sunInt: 2.40, sunCol: 0xfff5d4,
-    hemiSky: 0xa2e0ea, hemiGnd: 0x4e7258, hemiInt: 0.96,
-    fillCol: 0xffe8ba, fillInt: 0.50,
-    sunGlow: 0.58, beamOp: 0.22, starOp: 0.12, winEmissive: 0.78,
-    cloudCol: 0xfcfcf4, mistCol: 0xd4f0f0, mistOp: 0.32,
-    waterShallow: 0x46ded8, waterDeep: 0x1c708a,
+    top: 0x103e5e, hor: 0x78b4be, sun: 0xffeab8, fog: 0x72a2ae,
+    sunDir: [0.54, 0.60, 0.46], sunInt: 1.78, sunCol: 0xffebc2,
+    hemiSky: 0x82c4d2, hemiGnd: 0x3a5a44, hemiInt: 0.62,
+    fillCol: 0xefd09e, fillInt: 0.32,
+    sunGlow: 0.42, beamOp: 0.16, starOp: 0.10, winEmissive: 0.64,
+    cloudCol: 0xd4dcda, mistCol: 0xa2c8ca, mistOp: 0.16,
+    waterShallow: 0x30c0ba, waterDeep: 0x145870,
   },
   alchemy: {
-    top: 0x11404c, hor: 0xdcce88, sun: 0xd8fae0, fog: 0x74a89e,
-    sunDir: [0.46, 0.58, 0.48], sunInt: 2.20, sunCol: 0xe8f9d2,
-    hemiSky: 0x8ee4ce, hemiGnd: 0x446452, hemiInt: 0.92,
-    fillCol: 0x6ee7b7, fillInt: 0.56,
-    sunGlow: 0.62, beamOp: 0.26, starOp: 0.70, winEmissive: 1.24,
-    cloudCol: 0xe0f8ea, mistCol: 0xb0e8d4, mistOp: 0.34,
-    waterShallow: 0x42dec2, waterDeep: 0x186c72,
+    top: 0x0d3240, hor: 0x98b478, sun: 0xc6eed0, fog: 0x5c8c84,
+    sunDir: [0.46, 0.58, 0.48], sunInt: 1.72, sunCol: 0xd8f0c0,
+    hemiSky: 0x72c8b2, hemiGnd: 0x365242, hemiInt: 0.64,
+    fillCol: 0x58ce9e, fillInt: 0.38,
+    sunGlow: 0.46, beamOp: 0.20, starOp: 0.65, winEmissive: 1.15,
+    cloudCol: 0xbcd4c4, mistCol: 0x8cc4b0, mistOp: 0.18,
+    waterShallow: 0x2ec0a8, waterDeep: 0x12565c,
   },
   dusk: {
-    top: 0x221b4c, hor: 0xf29660, sun: 0xffc272, fog: 0x9c6870,
-    sunDir: [0.76, 0.28, 0.36], sunInt: 2.22, sunCol: 0xffb66e,
-    hemiSky: 0xc894ac, hemiGnd: 0x523c48, hemiInt: 0.90,
-    fillCol: 0xff9454, fillInt: 0.64,
-    sunGlow: 0.80, beamOp: 0.28, starOp: 0.64, winEmissive: 1.75,
-    cloudCol: 0xffcfb0, mistCol: 0xf4a882, mistOp: 0.36,
-    waterShallow: 0x6c8eb4, waterDeep: 0x2c406c,
+    top: 0x1c1540, hor: 0xda7e4c, sun: 0xffb662, fog: 0x845460,
+    sunDir: [0.76, 0.28, 0.36], sunInt: 1.88, sunCol: 0xffaa60,
+    hemiSky: 0xb27e96, hemiGnd: 0x44303c, hemiInt: 0.68,
+    fillCol: 0xf08446, fillInt: 0.48,
+    sunGlow: 0.66, beamOp: 0.22, starOp: 0.64, winEmissive: 1.65,
+    cloudCol: 0xd8aa8e, mistCol: 0xd8906c, mistOp: 0.24,
+    waterShallow: 0x58789e, waterDeep: 0x223258,
   },
   night: {
-    top: 0x081232, hor: 0x2c5292, sun: 0xc8e8ff, fog: 0x1e3868,
-    sunDir: [-0.46, 0.60, 0.46], sunInt: 1.54, sunCol: 0xc4e0ff,
-    hemiSky: 0x6488cc, hemiGnd: 0x24344c, hemiInt: 0.84,
-    fillCol: 0x82baff, fillInt: 0.54,
-    sunGlow: 0.34, beamOp: 0.10, starOp: 0.98, winEmissive: 2.15,
-    cloudCol: 0x86a6d0, mistCol: 0x446aa8, mistOp: 0.28,
-    waterShallow: 0x3278b0, waterDeep: 0x123262,
+    top: 0x060e2a, hor: 0x22447e, sun: 0xb6daf8, fog: 0x182e58,
+    sunDir: [-0.46, 0.60, 0.46], sunInt: 1.32, sunCol: 0xb6d4f8,
+    hemiSky: 0x5474b4, hemiGnd: 0x1e2c42, hemiInt: 0.64,
+    fillCol: 0x6ea6ec, fillInt: 0.40,
+    sunGlow: 0.30, beamOp: 0.10, starOp: 0.98, winEmissive: 2.05,
+    cloudCol: 0x6e8cb4, mistCol: 0x36588e, mistOp: 0.20,
+    waterShallow: 0x286496, waterDeep: 0x0e2850,
   },
   dread: {
     top: 0x240c1d, hor: 0xc84c26, sun: 0xffac4c, fog: 0x5a2322,
-    sunDir: [0.56, 0.40, 0.46], sunInt: 2.58, sunCol: 0xffbc90,
-    hemiSky: 0xd07a7e, hemiGnd: 0xc4481c, hemiInt: 1.42,
-    fillCol: 0xff8240, fillInt: 1.36,
-    sunGlow: 0.80, beamOp: 0.20, starOp: 0.55, winEmissive: 2.20,
-    cloudCol: 0x904b44, mistCol: 0xdf5826, mistOp: 0.36,
+    sunDir: [0.56, 0.40, 0.46], sunInt: 2.18, sunCol: 0xffb888,
+    hemiSky: 0xbc6c72, hemiGnd: 0xb23e18, hemiInt: 1.06,
+    fillCol: 0xf47638, fillInt: 0.98,
+    sunGlow: 0.72, beamOp: 0.18, starOp: 0.55, winEmissive: 2.10,
+    cloudCol: 0x84443e, mistCol: 0xc84c20, mistOp: 0.28,
     waterShallow: 0xff621e, waterDeep: 0x8c1808,
   },
 };
@@ -558,7 +558,7 @@ function townTerrainHeight(x, z) {
 // ---------- 主题共享 PBR 材质调色盘 ----------
 function getTownMaterials(theme = 'royal') {
   const isDread = theme === 'dread';
-  const p = isDread ? 'town_dread_w4_' : 'town_royal_w4_';
+  const p = isDread ? 'town_dread_w7_' : 'town_royal_w7_';
   const stoneTex = getStoneTexture('#eae6de', '#9b9589');
   const stoneBump = getStoneBumpTexture();
   const roofNeutralTex = getRoofTexture('#d4d8e0');
@@ -574,166 +574,188 @@ function getTownMaterials(theme = 'royal') {
   const barkPair = makeEnvBarkTextures(isDread ? 'charred' : 'oak');
 
   return {
-    // 顶点色合批主表面桶（大幅减少 Draw Call 同时 100% 保留真实凹凸与贴图细节！）
+    // 顶点色合批主表面桶（精准控制 envMapIntensity：防实机 Bloom/PMREM 泛白，同时保留 100% 砖石/瓦片质感！）
     masonryVC: getSharedMaterial(p + 'masonryVC', () => new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
       map: stoneTex,
       bumpMap: stoneBump,
-      bumpScale: 0.042,
-      roughness: isDread ? 0.64 : 0.72,
-      metalness: isDread ? 0.20 : 0.05,
+      bumpScale: 0.045,
+      roughness: isDread ? 0.66 : 0.76,
+      metalness: isDread ? 0.18 : 0.04,
+      envMapIntensity: isDread ? 0.36 : 0.28,
     })),
     roofVC: getSharedMaterial(p + 'roofVC', () => new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
       map: roofNeutralTex,
       bumpMap: roofBump,
-      bumpScale: 0.048,
+      bumpScale: 0.05,
       roughness: 0.48,
       metalness: isDread ? 0.24 : 0.16,
+      envMapIntensity: 0.44,
     })),
     detailVC: getSharedMaterial(p + 'detailVC', () => new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
       map: detailTex,
-      roughness: 0.76,
-      metalness: 0.10,
+      roughness: 0.78,
+      metalness: 0.08,
+      envMapIntensity: 0.30,
     })),
     glowVC: getSharedMaterial(p + 'glowVC', () => new THREE.MeshBasicMaterial({
       color: 0xffffff,
       vertexColors: true,
     })),
     stone: getSharedMaterial(p + 'stone', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0x867a92 : 0xefe7d8,
+      color: isDread ? 0x7e728a : 0xc8baa2,
       map: stoneTex,
       bumpMap: stoneBump,
       bumpScale: 0.045,
       roughness: isDread ? 0.68 : 0.78,
       metalness: isDread ? 0.20 : 0.04,
+      envMapIntensity: 0.28,
     })),
     marble: getSharedMaterial(p + 'marble', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0x7a6a7c : 0xfcf8ef,
+      color: isDread ? 0x726276 : 0xd8cebc,
       map: ashlarPair.map,
       bumpMap: ashlarPair.bumpMap,
       bumpScale: 0.025,
-      roughness: isDread ? 0.52 : 0.44,
-      metalness: isDread ? 0.24 : 0.06,
+      roughness: isDread ? 0.54 : 0.50,
+      metalness: isDread ? 0.22 : 0.06,
+      envMapIntensity: 0.30,
     })),
     cliff: getSharedMaterial(p + 'cliff', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0x5c4c56 : 0x9aa4ab,
+      color: isDread ? 0x564650 : 0x7d8890,
       map: cliffPair.map,
       bumpMap: cliffPair.bumpMap,
       bumpScale: 0.08,
-      roughness: 0.88,
+      roughness: 0.90,
       metalness: isDread ? 0.14 : 0.03,
+      envMapIntensity: 0.26,
     })),
     terrain: getSharedMaterial(p + 'terrain', () => new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
       map: detailTex,
-      roughness: 0.90,
+      roughness: 0.92,
       metalness: 0.02,
+      envMapIntensity: 0.26,
     })),
     massif: getSharedMaterial(p + 'massif', () => new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
       bumpMap: cliffPair.bumpMap,
       bumpScale: 0.06,
-      roughness: 0.92,
-      metalness: 0.03,
+      roughness: 0.94,
+      metalness: 0.02,
+      envMapIntensity: 0.24,
     })),
     cobble: getSharedMaterial(p + 'cobble', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0x74646e : 0xe4dac4,
+      color: isDread ? 0x6e5e68 : 0xb4a68d,
       map: cobbleTex,
       bumpMap: stoneBump,
       bumpScale: 0.028,
-      roughness: 0.82,
+      roughness: 0.84,
       metalness: 0.04,
+      envMapIntensity: 0.28,
     })),
     roofPrimary: getSharedMaterial(p + 'roofPrimary', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0xd8323e : 0x3574df,
+      color: isDread ? 0xd22c38 : 0x2056c8,
       map: roofNeutralTex,
       bumpMap: roofBump,
       bumpScale: 0.05,
       roughness: 0.48,
       metalness: isDread ? 0.26 : 0.16,
+      envMapIntensity: 0.44,
     })),
     roofAccent: getSharedMaterial(p + 'roofAccent', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0x8e3844 : 0xd05c38,
+      color: isDread ? 0x863440 : 0xb64424,
       map: roofNeutralTex,
       bumpMap: roofBump,
       bumpScale: 0.045,
       roughness: 0.62,
       metalness: 0.08,
+      envMapIntensity: 0.40,
     })),
     roofArcane: getSharedMaterial(p + 'roofArcane', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0xa82874 : 0x5c42d4,
+      color: isDread ? 0xa0226c : 0x4830be,
       map: roofNeutralTex,
       bumpMap: roofBump,
       bumpScale: 0.045,
       roughness: 0.40,
       metalness: 0.28,
+      envMapIntensity: 0.48,
     })),
     timber: getSharedMaterial(p + 'timber', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0x846458 : 0xb68452,
+      color: isDread ? 0x7c5c50 : 0x9c6c3e,
       map: woodTex,
-      roughness: 0.82,
+      roughness: 0.84,
       metalness: 0.04,
+      envMapIntensity: 0.28,
     })),
     plaster: getSharedMaterial(p + 'plaster', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0x8e7a80 : 0xf4e8d0,
-      roughness: 0.86,
+      color: isDread ? 0x847076 : 0xd4c4a8,
+      roughness: 0.88,
       metalness: 0.02,
+      envMapIntensity: 0.26,
     })),
     gold: getSharedMaterial(p + 'gold', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0xf2a63e : 0xf8ce4e,
+      color: isDread ? 0xf2a63e : 0xf6c844,
       emissive: isDread ? 0x621e06 : 0x3b2202,
       emissiveIntensity: isDread ? 0.36 : 0.24,
-      roughness: 0.24,
-      metalness: 0.86,
+      roughness: 0.22,
+      metalness: 0.88,
+      envMapIntensity: 1.18,
     })),
     iron: getSharedMaterial(p + 'iron', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0x423642 : 0x434c58,
+      color: isDread ? 0x3e323e : 0x3b4450,
       roughness: 0.44,
       metalness: 0.72,
+      envMapIntensity: 0.55,
     })),
     clothPrimary: getSharedMaterial(p + 'clothPrimary', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0xd82834 : 0x2664d2,
+      color: isDread ? 0xd2222e : 0x1e56c2,
+      map: fabricPair.map,
+      roughness: 0.78,
+      metalness: 0.04,
+      envMapIntensity: 0.28,
+    })),
+    clothAccent: getSharedMaterial(p + 'clothAccent', () => new THREE.MeshStandardMaterial({
+      color: isDread ? 0xe67c22 : 0xc62c30,
       map: fabricPair.map,
       roughness: 0.76,
       metalness: 0.04,
-    })),
-    clothAccent: getSharedMaterial(p + 'clothAccent', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0xee8428 : 0xdc383a,
-      map: fabricPair.map,
-      roughness: 0.74,
-      metalness: 0.04,
+      envMapIntensity: 0.28,
     })),
     clothCream: getSharedMaterial(p + 'clothCream', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0xc2a08c : 0xfbf2dc,
+      color: isDread ? 0xb49480 : 0xdad0ba,
       map: fabricPair.map,
-      roughness: 0.80,
+      roughness: 0.82,
       metalness: 0.02,
+      envMapIntensity: 0.26,
     })),
     hay: getSharedMaterial(p + 'hay', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0xb48452 : 0xe8c45e,
+      color: isDread ? 0xa67848 : 0xcfa848,
       roughness: 0.90,
       metalness: 0.0,
+      envMapIntensity: 0.24,
     })),
     windowGlow: getSharedMaterial(p + 'windowGlow', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0xff8244 : 0xffe288,
-      emissive: isDread ? 0xff4c18 : 0xffbc3c,
-      emissiveIntensity: isDread ? 2.2 : 0.85,
+      color: isDread ? 0xff8244 : 0xffd872,
+      emissive: isDread ? 0xff4c18 : 0xffb230,
+      emissiveIntensity: isDread ? 2.1 : 0.72,
       roughness: 0.22,
       metalness: 0.1,
+      envMapIntensity: 0.30,
     })),
     arcaneGlow: getSharedMaterial(p + 'arcaneGlow', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0xff6cb4 : 0x8ae0ff,
-      emissive: isDread ? 0xf43f5e : 0x60a5fa,
+      color: isDread ? 0xff6cb4 : 0x7ad8ff,
+      emissive: isDread ? 0xf43f5e : 0x529cf8,
       emissiveIntensity: 1.55,
       roughness: 0.18,
       metalness: 0.18,
+      envMapIntensity: 0.40,
     })),
     emberGlow: getSharedMaterial(p + 'emberGlow', () => new THREE.MeshStandardMaterial({
       color: 0xffaa3c,
@@ -741,36 +763,42 @@ function getTownMaterials(theme = 'royal') {
       emissiveIntensity: 2.0,
       roughness: 0.3,
       metalness: 0.05,
+      envMapIntensity: 0.30,
     })),
     trunk: getSharedMaterial(p + 'trunk', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0x6c5854 : 0x88603e,
+      color: isDread ? 0x624e4a : 0x724e30,
       map: barkPair.map,
       roughness: 0.92,
       metalness: 0.02,
+      envMapIntensity: 0.24,
     })),
     foliage: getSharedMaterial(p + 'foliage', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0x763f34 : 0x3b7e44,
+      color: isDread ? 0x723b30 : 0x2c6c36,
       map: pinePair.map,
-      roughness: 0.84,
+      roughness: 0.86,
       metalness: 0.02,
+      envMapIntensity: 0.26,
     })),
     oakFoliage: getSharedMaterial(p + 'oakFoliage', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0x8f442c : 0x5c9640,
+      color: isDread ? 0x863e28 : 0x488032,
       map: oakPair.map,
-      roughness: 0.82,
+      roughness: 0.84,
       metalness: 0.02,
+      envMapIntensity: 0.26,
     })),
     horse: getSharedMaterial(p + 'horse', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0x523c44 : 0x945c34,
-      roughness: 0.70,
+      color: isDread ? 0x4a343c : 0x804c28,
+      roughness: 0.72,
       metalness: 0.08,
+      envMapIntensity: 0.30,
     })),
     cloud: getSharedMaterial(p + 'cloud', () => new THREE.MeshStandardMaterial({
-      color: isDread ? 0x904b44 : 0xfffdf8,
+      color: isDread ? 0x84443e : 0xd2dce8,
       roughness: 0.96,
       metalness: 0.0,
       transparent: true,
-      opacity: isDread ? 0.68 : 0.82,
+      opacity: isDread ? 0.68 : 0.76,
+      envMapIntensity: 0.22,
     })),
     bird: getSharedMaterial(p + 'bird', () => new THREE.MeshStandardMaterial({
       color: isDread ? 0x38202a : 0xd4a450,
@@ -805,9 +833,9 @@ function makeTownRiverMaterial() {
       uSunDir:      { value: new THREE.Vector3(0.56, 0.56, 0.44).normalize() },
       uSunColor:    { value: new THREE.Color(0xfff2d2) },
       uSkyColor:    { value: new THREE.Color(0xc5e4fb) },
-      uFogColor:    { value: new THREE.Color(0xa6d0ec) },
-      uFogNear:     { value: 52.0 },
-      uFogFar:      { value: 160.0 },
+      uFogColor:    { value: new THREE.Color(0x76a8d4) },
+      uFogNear:     { value: 64.0 },
+      uFogFar:      { value: 185.0 },
       uShallowCol:  { value: new THREE.Color(0x4ae0db) },
       uDeepCol:     { value: new THREE.Color(0x1a6ea8) },
     },
@@ -1320,10 +1348,10 @@ function buildLayeredMountainMassif(isDread, mat) {
     const cols = new Float32Array(pos.count * 3);
     const cTmp = new THREE.Color();
 
-    // Royal：远层偏空气透视蓝灰岩、近层深花岗岩 + 锐利冰川雪槽；Dread：焦黑玄武岩 + 火山余烬裂脉
-    const cFoot  = new THREE.Color(isDread ? (farLayer ? 0x3b1b22 : 0x321a22) : (farLayer ? 0x526b8d : 0x3e5244));
-    const cCliff = new THREE.Color(isDread ? (farLayer ? 0x4c242c : 0x3e262e) : (farLayer ? 0x627c9e : 0x465264));
-    const cSnow  = new THREE.Color(isDread ? (farLayer ? 0x9c3624 : 0xc44822) : (farLayer ? 0xdfeafa : 0xf4f8fc));
+    // Royal：远层偏空气透视蓝灰岩、近层深花岗岩 + 防泛白冷银雪槽；Dread：焦黑玄武岩 + 火山余烬裂脉
+    const cFoot  = new THREE.Color(isDread ? (farLayer ? 0x3b1b22 : 0x321a22) : (farLayer ? 0x3b5274 : 0x2c4034));
+    const cCliff = new THREE.Color(isDread ? (farLayer ? 0x4c242c : 0x3e262e) : (farLayer ? 0x4b6486 : 0x344254));
+    const cSnow  = new THREE.Color(isDread ? (farLayer ? 0x9c3624 : 0xc44822) : (farLayer ? 0xb6cadf : 0xcad8e6));
     const cLava  = new THREE.Color(0xff842c);
 
     for (let i = 0; i < pos.count; i++) {
@@ -1395,12 +1423,12 @@ function buildTerrainGroup(theme, M) {
   const pos = terrGeo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
   const cTmp = new THREE.Color();
-  const cGrass = new THREE.Color(isDread ? 0x503236 : 0x4c8642);
-  const cGrassHi = new THREE.Color(isDread ? 0x6c4240 : 0x76aa52);
-  const cMeadowGold = new THREE.Color(isDread ? 0x864430 : 0x94b252);
-  const cRock = new THREE.Color(isDread ? 0x46343e : 0x8e938c);
-  const cBed = new THREE.Color(isDread ? 0x682012 : 0x3b6270);
-  const cRoad = new THREE.Color(isDread ? 0x624e56 : 0xc6b28e);
+  const cGrass = new THREE.Color(isDread ? 0x482c30 : 0x34662c);
+  const cGrassHi = new THREE.Color(isDread ? 0x623b3a : 0x508036);
+  const cMeadowGold = new THREE.Color(isDread ? 0x7a3e2c : 0x6c8636);
+  const cRock = new THREE.Color(isDread ? 0x42303a : 0x6d746f);
+  const cBed = new THREE.Color(isDread ? 0x601c10 : 0x2c4e5c);
+  const cRoad = new THREE.Color(isDread ? 0x58464e : 0x9c8664);
 
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -2890,8 +2918,8 @@ export class TownScene3D {
   constructor({ envMap = null, renderer = null } = {}) {
     this.renderer = renderer;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x5a8ec7);
-    this.scene.fog = new THREE.Fog(0xa6d0ec, 52, 160);
+    this.scene.background = new THREE.Color(0x4a7eb8);
+    this.scene.fog = new THREE.Fog(0x76a8d4, 64, 185);
     if (envMap) this.scene.environment = envMap;
 
     const aspect = (typeof window !== 'undefined' && window.innerWidth && window.innerHeight)
@@ -2909,6 +2937,7 @@ export class TownScene3D {
     this._previewHighlightId = null;
     this._weekSpectacle = 'default';
     this._overrideTimeOfDay = null;
+    this._lastLang = getLang();
     this._isPerfLow = false;
     this._baseBeamOp = 0.22;
     this._onSelect = null;
@@ -2979,6 +3008,7 @@ export class TownScene3D {
       tab: 'build',
       built: false,
       stage: '',
+      lang: 'zh',
       name: '',
       subtitle: '',
       hint: '',
@@ -3401,8 +3431,8 @@ export class TownScene3D {
     this._baseBeamOp = beamOp;
 
     const isWarmNight = isDread || palKey === 'dusk' || palKey === 'night' || palKey === 'arcane' || palKey === 'fortune';
-    const isGolden = palKey === 'archangel' || palKey === 'harvest' || palKey === 'valor' || palKey === 'alchemy';
-    const glowPoolInt = isWarmNight ? 1.12 : (isGolden ? 0.62 : 0.38);
+    const isGolden = palKey === 'harvest' || palKey === 'valor' || palKey === 'alchemy';
+    const glowPoolInt = isWarmNight ? 1.10 : (isGolden ? 0.46 : 0.14);
     const sunSpriteOp = isDread ? 0.85 : (palKey === 'night' ? 0.65 : 0.94);
 
     // 写入预分配目标大气状态（零 new Color / new Vector3 分配！）
@@ -3532,7 +3562,7 @@ export class TownScene3D {
     }
     const M = getTownMaterials(this.theme);
     M.windowGlow.emissiveIntensity = a.winEmissive;
-    if (M.glowVC) M.glowVC.color.setScalar(clamp(0.84 + a.winEmissive * 0.14, 0.90, 1.24));
+    if (M.glowVC) M.glowVC.color.setScalar(clamp(0.70 + a.winEmissive * 0.16, 0.74, 1.18));
     M.cloud.color.copy(a.cloudCol);
     if (this._ambient?.glowPoolMat) {
       this._ambient.glowPoolMat.uniforms.uIntensity.value = a.glowPoolInt;
@@ -3871,11 +3901,13 @@ export class TownScene3D {
     out.tab = meta.tab;
     out.built = slot.built;
     out.stage = slot.stageKey || '';
+    out.lang = isEn ? 'en' : 'zh';
     out.name = name;
     out.subtitle = subtitle;
     out.hint = hint;
     out.screenPos.x = sx;
     out.screenPos.y = sy;
+    this._lastLang = out.lang;
     return out;
   }
 
@@ -4182,6 +4214,7 @@ export class TownScene3D {
       tab: info.tab,
       built: info.built,
       stage: info.stage,
+      lang: info.lang,
       name: info.name,
       subtitle: info.subtitle,
       hint: info.hint,
@@ -4208,6 +4241,14 @@ export class TownScene3D {
   update(dt) {
     if (!this.active) return;
     this._syncPerfLowMode(false);
+    const curLang = getLang();
+    if (curLang !== this._lastLang) {
+      this._lastLang = curLang;
+      if (this.hoveredId && this._onHover && !this._hoverRing?.visible) {
+        const refreshed = this._buildPlotPayload(this.hoveredId);
+        if (refreshed) this._onHover(refreshed);
+      }
+    }
     const d = Math.min(Math.max(dt || 0.016, 0.001), 0.05);
     this._time += d;
     const t = this._time;
