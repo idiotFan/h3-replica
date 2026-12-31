@@ -1149,10 +1149,10 @@ function makeWarmGlowPoolMaterial() {
           0.055 * sin(uTime * 7.9 + vPhase * 1.7) * cos(uTime * 2.3 - vPhase * 0.6) +
           0.030 * sin(uTime * 13.1 - vPhase * 2.4)
         );
-        float core = exp(-r * r * 5.4) * 0.62;
-        float halo = exp(-r * r * 1.85) * 0.34 * (1.0 - r * r);
-        float a = clamp((core + halo) * breath * uIntensity, 0.0, 0.92);
-        vec3 col = mix(vColor, vec3(1.0, 0.96, 0.86), clamp(core * 0.55 + uFlicker * max(0.0, breath - 1.0) * 1.4, 0.0, 0.72));
+        float core = exp(-r * r * 5.4) * 0.54;
+        float halo = exp(-r * r * 1.85) * 0.30 * (1.0 - r * r);
+        float a = clamp((core + halo) * breath * uIntensity, 0.0, 0.86);
+        vec3 col = mix(vColor, vec3(1.0, 0.95, 0.84), clamp(core * 0.38 + uFlicker * max(0.0, breath - 1.0) * 1.2, 0.0, 0.56));
         gl_FragColor = vec4(col, a);
       }
     `,
@@ -1990,15 +1990,20 @@ function buildCitadelPlot(stageKey, theme, M) {
     addCyl(staticG, 0.04, 0.06, 0.96, 6, M.gold, 0, keepTopY + 2.92 + fortLv * 0.48, -0.55);
   }
 
-  // City Hall (hallLv >= 1)：右侧白玉柱廊议政厅 + 雕花封檐板
+  // City Hall (hallLv >= 1)：右侧白玉柱廊议政偏殿（紧贴城垣与东角塔之间，水平檐口+圆顶小亭，零穿模！）
   if (hallLv >= 1) {
-    addBox(staticG, 2.45, 2.05, 2.35, M.marble, 3.65, 1.25, 0.25);
-    for (let c = 0; c < 4; c++) {
-      addGeo(staticG, townColumnGeo(0.09, 0.11, 1.78), M.marble, 2.72 + c * 0.62, 0.30, 1.46);
+    addBox(staticG, 2.04, 1.92, 1.96, M.marble, 3.46, 1.20, 0.20);
+    for (const cx of [3.30, 3.82]) {
+      addGeo(staticG, townColumnGeo(0.085, 0.105, 1.78), M.marble, cx, 0.28, 1.22);
     }
-    addGeo(staticG, curvedRoofGableGeo(2.65, 0.95, 2.45), hallLv >= 2 ? M.gold : roofMat, 3.65, 2.28, 0.25);
-    addGeo(staticG, sculptedBargeboardGeo(2.65, 0.95, 0.08), M.gold, 3.65, 2.28, 1.48);
-    addGothicWindow(staticG, M, 3.65, 1.46, 1.42, 0.46, 0.80, 0, M.windowGlow, M.marble, M.stone);
+    addBox(staticG, 2.08, 0.16, 2.00, M.marble, 3.46, 2.22, 0.20);
+    if (hallLv >= 2) {
+      addBox(staticG, 2.10, 0.08, 2.02, M.gold, 3.46, 2.32, 0.20);
+    }
+    addCyl(staticG, 0.44, 0.48, 0.46, 8, M.marble, 3.44, 2.54, -0.26);
+    addDome(staticG, 0.46, hallLv >= 2 ? M.gold : roofMat, 3.44, 2.76, -0.26, 0.98);
+    addCyl(staticG, 0.025, 0.04, 0.34, 6, M.gold, 3.44, 3.30, -0.26);
+    addGothicWindow(staticG, M, 3.56, 1.38, 1.20, 0.42, 0.76, 0, M.windowGlow, M.marble, M.stone);
   }
 
   // Citadel (fortLv >= 1)：外围带垛口防卫幕墙 + 侧翼角堡 + 前置门楼矮墙
@@ -2028,7 +2033,7 @@ function buildCitadelPlot(stageKey, theme, M) {
   applyUniformShadows(staticG, new Set([M.masonryVC, M.roofVC]));
   bakeStaticGroup(staticG, {
     minShadowRadius: 0,
-    cacheKey: `town_citadel_w4_${stageKey}_${theme}`,
+    cacheKey: `town_citadel_w15_${stageKey}_${theme}`,
     minMeshesToBake: 2,
   });
   group.add(staticG);
@@ -2116,9 +2121,9 @@ function buildTavernPlot(theme, M) {
   addBox(staticG, 0.68, 0.08, 0.08, M.timber, 1.68, 1.82, 1.20, 0, 0.45, 0);
   addBox(staticG, 0.46, 0.40, 0.08, M.gold, 1.94, 1.54, 1.08, 0, 0.45, 0);
   for (const [wx, wy] of [[0.76, 0.98], [-1.10, 2.08], [0.0, 2.08], [1.10, 2.08]]) {
-    addBox(staticG, 0.56, 0.56, 0.14, M.windowGlow, wx, wy, 1.34);
-    addBox(staticG, 0.05, 0.58, 0.18, M.timber, wx, wy, 1.36);
-    addBox(staticG, 0.58, 0.05, 0.18, M.timber, wx, wy, 1.36);
+    addBox(staticG, 0.54, 0.54, 0.14, M.windowGlow, wx, wy, 1.34);
+    addBox(staticG, 0.064, 0.58, 0.19, M.timber, wx, wy, 1.37);
+    addBox(staticG, 0.58, 0.064, 0.19, M.timber, wx, wy, 1.37);
   }
   for (const [bx, bz] of [[-1.50, 1.50], [-1.16, 1.60], [1.32, 1.52]]) {
     addCyl(staticG, 0.21, 0.21, 0.54, 8, M.timber, bx, 0.50, bz);
@@ -2129,7 +2134,7 @@ function buildTavernPlot(theme, M) {
   applyUniformShadows(staticG, new Set([M.roofVC]));
   bakeStaticGroup(staticG, {
     minShadowRadius: 0,
-    cacheKey: `town_tavern_w4_${theme}`,
+    cacheKey: `town_tavern_w15_${theme}`,
     minMeshesToBake: 2,
   });
   group.add(staticG);
@@ -2911,33 +2916,33 @@ function buildAmbientLife(theme, M) {
     { x: -2.75, y: 2.24, z:  4.35, r: 1.85, col: isDread ? 0xff7832 : 0xffc65a, need: null },
     { x:  2.75, y: 2.24, z:  4.35, r: 1.85, col: isDread ? 0xff7832 : 0xffc65a, need: null },
     // 2-5: 白玉大阶梯四座圣火铜盆
-    { x: -1.98, y: 1.92, z:  2.72, r: 1.65, col: 0xff8c30, need: null },
-    { x:  1.98, y: 1.92, z:  2.72, r: 1.65, col: 0xff8c30, need: null },
-    { x: -1.98, y: 5.25, z: -0.32, r: 1.75, col: 0xff9036, need: null },
-    { x:  1.98, y: 5.25, z: -0.32, r: 1.75, col: 0xff9036, need: null },
+    { x: -1.98, y: 1.92, z:  2.72, r: 1.52, col: 0xeb802a, need: null },
+    { x:  1.98, y: 1.92, z:  2.72, r: 1.52, col: 0xeb802a, need: null },
+    { x: -1.98, y: 5.25, z: -0.32, r: 1.48, col: 0xeb7e2a, need: null },
+    { x:  1.98, y: 5.25, z: -0.32, r: 1.48, col: 0xeb7e2a, need: null },
     // 6-7: 主城门廊提灯
-    { x: -1.25, y: 5.60, z: -3.30, r: 1.60, col: isDread ? 0xff6e2a : 0xffd268, need: null },
-    { x:  1.25, y: 5.60, z: -3.30, r: 1.60, col: isDread ? 0xff6e2a : 0xffd268, need: null },
+    { x: -1.25, y: 5.60, z: -3.30, r: 1.42, col: isDread ? 0xe86424 : 0xf2c258, need: null },
+    { x:  1.25, y: 5.60, z: -3.30, r: 1.42, col: isDread ? 0xe86424 : 0xf2c258, need: null },
     // 8-9: 桥头瓮城烽火盆（fortLv >= 1 显示）
-    { x: -1.52, y: 5.10, z:  7.02, r: 1.85, col: 0xff7a26, need: 'fort' },
-    { x:  1.52, y: 5.10, z:  7.02, r: 1.85, col: 0xff7a26, need: 'fort' },
-    // 10-11: 酒馆暖光窗晕与门口提灯
-    { x: -7.00, y: 2.35, z:  6.15, r: 2.25, col: 0xffb84c, need: 'tavern' },
-    { x: -8.35, y: 2.30, z:  5.85, r: 1.85, col: 0xffa83c, need: 'tavern' },
+    { x: -1.52, y: 5.10, z:  7.02, r: 1.52, col: 0xe66820, need: 'fort' },
+    { x:  1.52, y: 5.10, z:  7.02, r: 1.52, col: 0xe66820, need: 'fort' },
+    // 10-11: 酒馆门口壁灯与前廊暖光晕（精准落于门廊与木桶台阶处，避免盖糊二楼木窗棂！）
+    { x: -6.82, y: 1.54, z:  6.24, r: 1.32, col: 0xd98628, need: 'tavern' },
+    { x: -8.08, y: 1.36, z:  6.42, r: 1.08, col: 0xc87422, need: 'tavern' },
     // 12: 铁匠铺炽热熔炉口红光池
-    { x: 11.12, y: 2.68, z:  0.22, r: 2.40, col: 0xff5a1a, need: 'blacksmith' },
+    { x: 11.12, y: 2.68, z:  0.22, r: 2.25, col: 0xf25418, need: 'blacksmith' },
     // 13: 魔法高塔悬浮奥术灵球光晕（高度随 Lv 1/2/3 动态调整）
     { x: 10.80, y: 14.35, z: -6.60, r: 3.10, col: isDread ? 0xf472b6 : 0x7dd3fc, need: 'mage' },
     // 14: 兵营门廊提灯
-    { x: -9.35, y: 3.92, z:  0.42, r: 1.60, col: isDread ? 0xff722c : 0xffca62, need: null },
+    { x: -9.35, y: 3.92, z:  0.42, r: 1.52, col: isDread ? 0xe86626 : 0xf2be54, need: null },
     // 15: 圣杯神殿心光（grail_shrine 建成时点亮）
-    { x: -10.2, y: 7.40, z: -7.20, r: 3.40, col: isDread ? 0xffa448 : 0xfff096, need: 'grail_shrine' },
+    { x: -10.2, y: 7.40, z: -7.20, r: 3.20, col: isDread ? 0xf2963c : 0xfae686, need: 'grail_shrine' },
     // 16-17: 魔城河谷岩浆辉光反射（紧贴峡谷岸线，零 PointLight！）
-    { x: -5.50, y: -1.10, z: 7.75, r: 3.30, col: 0xff5a1a, need: 'dread_only' },
-    { x:  5.50, y: -1.10, z: 7.75, r: 3.30, col: 0xff5a1a, need: 'dread_only' },
+    { x: -5.50, y: -1.68, z: 7.75, r: 1.50, col: 0xb0300a, need: 'dread_only' },
+    { x:  5.50, y: -1.68, z: 7.75, r: 1.50, col: 0xb0300a, need: 'dread_only' },
     // 18-19: 桥头双塔瓮城门洞内暖灯漫反射 & 铁匠铺熔炉前坪炽红火光外溢（复用同一 InstancedMesh，0 额外 Mesh！）
-    { x:  0.00, y:  2.35, z: 6.15, r: 2.35, col: isDread ? 0xff6220 : 0xffbe52, need: 'fort' },
-    { x: 10.65, y:  2.35, z: 0.85, r: 2.15, col: 0xff6e24, need: 'blacksmith' },
+    { x:  0.00, y:  2.35, z: 6.15, r: 2.10, col: isDread ? 0xe6581c : 0xeeb044, need: 'fort' },
+    { x: 10.65, y:  2.35, z: 0.85, r: 1.80, col: 0xe65a1c, need: 'blacksmith' },
   ];
   const glowPoolMesh = new THREE.InstancedMesh(glowQuadGeo, glowPoolMat, glowPoolDefs.length);
   glowPoolMesh.castShadow = false;
@@ -3090,6 +3095,7 @@ function buildAmbientLife(theme, M) {
     rippleMesh,
     rippleMat,
     motePoints,
+    motePosAttr: moteGeo.attributes.position,
     motePos,
     moteCol,
     moteSeed,
@@ -3746,7 +3752,7 @@ export class TownScene3D {
     const isGolden = palKey === 'harvest' || palKey === 'valor' || palKey === 'alchemy';
     this._candleFlickerAllowed = isWarmNight || palKey === 'valor';
     const biome = !isDread ? (SCENARIO_BIOMES[this.scenario] || SCENARIO_BIOMES.classic) : null;
-    let glowPoolInt = isWarmNight ? 1.10 : (isGolden ? 0.46 : 0.14);
+    let glowPoolInt = isWarmNight ? 0.92 : (isGolden ? 0.42 : 0.14);
     if (!isDread && this.scenario === 'ashen') glowPoolInt = Math.max(glowPoolInt, 0.34);
     const sunSpriteOp = isDread ? 0.85 : (palKey === 'night' ? 0.65 : 0.94);
 
@@ -4228,7 +4234,7 @@ export class TownScene3D {
               mp[i * 3 + 1] = -60;
             }
           }
-          amb.motePoints.geometry.attributes.position.needsUpdate = true;
+          amb.motePosAttr.needsUpdate = true;
         }
       }
     }
@@ -5001,7 +5007,7 @@ export class TownScene3D {
     const amb = this._ambient;
     if (amb) {
       const dummy = this._dummy;
-      const runSlow = !this._isPerfLow || ((this._frameTick & 1) === 0);
+      const runSlow = (this._frameTick & 1) === 0;
 
       // 高空舒展流云：原地更新平移分量（0 次 updateMatrix！）
       if (runSlow) {
@@ -5233,7 +5239,7 @@ export class TownScene3D {
           mp[p3 + 2] = 2.2 + Math.cos(t * 0.26 * spd + ph * 1.7) * 6.4;
         }
       }
-      amb.motePoints.geometry.attributes.position.needsUpdate = true;
+      amb.motePosAttr.needsUpdate = true;
     }
   }
 
