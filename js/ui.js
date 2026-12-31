@@ -66,6 +66,7 @@ export class UI {
       townBuildBanner: $('town-build-banner'),
       townHoverPin: $('town-hover-pin'), townBpPanel: $('town-blueprint-panel'),
       townDrawer: $('town-drawer'), townHotkeyStrip: $('town-hotkey-strip'),
+      townShowcaseExit: $('town-showcase-exit'),
       townDock: $('town-dock'),
       startScreen: $('start-screen'), hint: $('hint'),
       questTracker: $('quest-tracker'), qtBody: $('qt-body'),
@@ -3267,8 +3268,9 @@ export class UI {
     }
     if (ts) {
       ts.classList.add('hidden');
-      ts.classList.remove('theme-dread', 'is-standalone-fallback');
+      ts.classList.remove('theme-dread', 'is-standalone-fallback', 'is-showcase');
     }
+    if (this.els.townShowcaseExit) this.els.townShowcaseExit.classList.add('hidden');
     if (typeof document !== 'undefined') document.body?.classList.remove('town-open');
     if (this.els.townHeader) this.els.townHeader.innerHTML = '';
     if (this.els.townBpPanel) {
@@ -3452,6 +3454,9 @@ export class UI {
   setTownActiveCastle(idx) {
     return this._townController?.setCastleIdx?.(idx) || false;
   }
+  toggleTownShowcase(forceState) {
+    return this._townController?.toggleShowcase?.(forceState) ?? false;
+  }
 
   // ---------- 商业级全屏 3D 主城界面（招募 / 城镇建设 / 酒馆 / 商行铁匠 / 驻防驿站 + HoMM3 双行7格驻军栏） ----------
   openCastle(state, onChange, helpers = {}) {
@@ -3469,6 +3474,7 @@ export class UI {
     let activeTab = helpers.initialTab || 'recruit';
     let rumorIdx = 0;
     let drawerCollapsed = false;
+    let showcaseMode = false;
     let blueprintOpen = !helpers.townScene;
     let activeCamPreset = helpers.townScene?.camPreset || 'overview';
     let activeCastleIdx = Number.isInteger(helpers.activeCastleIdx) ? helpers.activeCastleIdx : 0;
@@ -3638,7 +3644,21 @@ export class UI {
             : (afford > 0
                 ? `<span class="castle-stock-pill is-ready" title="${i18nT('castle.stockReadyTip', '当前国库资源最多可立即招募 {n} 名该兵种').replace('{n}', String(afford))}">${i18nT('castle.stockReady', '可募 {n}').replace('{n}', String(afford))}</span>`
                 : `<span class="castle-stock-pill is-short" title="${i18nT('castle.stockShortTip', '当前资源不足以招募 1 名该兵种')}">${i18nT('castle.stockShort', '资源不足')}</span>`);
-          return `<div class="card castle-unit-card ${upgraded ? 'card-up' : ''} ${isMythic ? 'is-mythic' : ''} ${dis ? 'is-unaffordable' : ''} ${focusedUnitType === type ? 'is-focused-pulse' : ''}" data-unit-card="${type}">
+          const sliderMax = Math.min(afford, 99);
+          const sliderDefault = Math.min(sliderMax, Math.max(1, Math.min(5, Math.ceil(sliderMax / 2))));
+          const sliderGold = (cost.gold || 0) * sliderDefault;
+          const sliderPwr = calcArmyPower([{ type, count: sliderDefault }]);
+          const qtySliderHtml = (!dis && sliderMax >= 2)
+            ? `<div class="town-qty-row" data-qty-wrap="${type}" data-unit-gold="${cost.gold || 0}" data-unit-wood="${cost.wood || 0}" data-unit-ore="${cost.ore || 0}" data-unit-pwr="${calcArmyPower([{ type, count: 1 }])}">
+                <input type="range" class="town-qty-slider" min="1" max="${sliderMax}" value="${sliderDefault}" data-qty-slider="${type}" aria-label="${en ? `Recruit quantity for ${uDisp}` : `${uDisp} 招募数量滑杆`}">
+                <div class="town-qty-meta">
+                  <span class="tqm-cost" data-qty-cost="${type}">${icon('gold', 11)} <b>${sliderGold}</b></span>
+                  <span class="tqm-pwr" data-qty-pwr="${type}">${i18nT('town.qty.pwr', '+{n} 战力').replace('{n}', String(sliderPwr))}</span>
+                  <button type="button" class="btn-gold btn-primary town-qty-go" data-type="${type}" data-n="${sliderDefault}" data-qty-btn="${type}">${i18nT('town.qty.hire', '募 ×{n}').replace('{n}', String(sliderDefault))}</button>
+                </div>
+              </div>`
+            : '';
+          return `<div class="card castle-unit-card ${upgraded ? 'card-up' : ''} ${isMythic ? 'is-mythic' : ''} ${dis ? 'is-unaffordable' : 'is-affordable'} ${focusedUnitType === type ? 'is-focused-pulse' : ''}" data-unit-card="${type}">
             <div>
               <div class="castle-unit-head">
                 <span class="castle-unit-medallion ${isMythic ? 'is-mythic' : (upgraded ? 'is-elite' : '')}">${unitBadge(type, 32)}</span>
@@ -3656,6 +3676,7 @@ export class UI {
             </div>
             <div>
               ${renderCostPills(cost)}
+              ${qtySliderHtml}
               <div class="card-btns">
                 ${[1, 5, 10].map(n => `<button type="button" data-type="${type}" data-n="${n}" ${dis || afford < n ? 'disabled' : ''} aria-label="${en ? `Recruit ${n} ${uDisp}` : `招募 ${n} 名${uDisp}`}">+${n}</button>`).join('')}
                 <button type="button" data-type="${type}" data-n="max" ${dis ? 'disabled' : ''} aria-label="${en ? `Recruit Max (${Math.max(0, afford)}) ${uDisp}` : `最大招募 ${Math.max(0, afford)} 名${uDisp}`}">${en ? `Max(${Math.max(0, afford)})` : `最大(${Math.max(0, afford)})`}</button>
@@ -3915,18 +3936,27 @@ export class UI {
                 : goldDeficit > 0
                   ? (en ? `Cannot hire ${heroDisp}: need ${goldDeficit} more Gold` : `无法招募${heroDisp}：还差 ${goldDeficit} 金`)
                   : (en ? `Recruit ${heroDisp} for ${th.cost} Gold` : `花费 ${th.cost} 金招募${heroDisp}`);
-            return `<div class="card tavern-hero-card ${hired ? 'card-built' : (can ? '' : 'is-unaffordable')}">
+            const clsIco = ({ paladin: 'shield', archmage: 'book', ranger: 'bow', warlord: 'sword' }[th.classId]) || 'hero';
+            const startPwr = calcArmyPower(th.army || []);
+            const baseAtk = 2 + (cls?.bonus?.atk || 0) + (th.bonusAtk || 0);
+            const baseDef = 2 + (cls?.bonus?.def || 0) + (th.bonusDef || 0);
+            const baseMp = 10 + (cls?.bonus?.mp || 0) + (th.bonusMp || 0);
+            return `<div class="card tavern-hero-card ${hired ? 'card-built' : (can ? 'is-affordable' : 'is-unaffordable')}">
               <div class="tavern-hero-top">
                 <span class="tavern-portrait-frame">${heroPortrait(th.classId, 44)}</span>
                 <div class="tavern-hero-meta">
                   <div class="card-title" style="margin-bottom:2px">${heroDisp}</div>
                   <div class="tavern-meta-badges">
-                    <span class="tavern-cls-pill">${icon('hero', 11)} ${i18nT('clstag.' + th.classId, cls?.title || '')}</span>
+                    <span class="tavern-cls-pill is-${th.classId}">${icon(clsIco, 11)} ${i18nT('clstag.' + th.classId, cls?.title || '')}</span>
                     ${statusPill}
                   </div>
-                  ${specDisp ? `<div class="tavern-spec-badge">${icon('star', 11)} ${specDisp}</div>` : ''}
+                  <div class="tavern-stat-chips">
+                    <span>⚔ ${baseAtk}</span><span>🛡 ${baseDef}</span><span>✨ ${baseMp}</span>
+                    <span class="tsc-pwr">${i18nT('town.tav.power', '初始军力')} <b>${startPwr}</b></span>
+                  </div>
                 </div>
               </div>
+              ${specDisp ? `<div class="tavern-spec-badge is-rich"><span class="tsb-tag">${icon('star', 11)} ${i18nT('town.tav.spec', '个人专长')}</span><span>${specDisp}</span></div>` : ''}
               <div class="tavern-army-row">${armyChips}</div>
               <div class="tavern-hero-foot">
                 <div class="castle-cost-pills" style="margin:0">${hired ? `<span class="castle-cost-pill is-afford">✔ ${en ? 'Recruited' : '已在麾下'}</span>` : `<span class="castle-cost-pill ${goldDeficit === 0 ? 'is-afford' : 'is-short'}">${icon('gold', 12)} <b>${th.cost}</b> ${resName('gold', '金币')}</span>`}</div>
@@ -3952,14 +3982,23 @@ export class UI {
         const wPacks = Math.ceil(needW / 2), oPacks = Math.ceil(needO / 2);
         const autoGold = (wPacks + oPacks) * buyRate;
         const autoBalHtml = (bld.marketplace && nextBld && (needW > 0 || needO > 0))
-          ? `<div class="barracks mkt-autobal-bar" style="margin-top:8px">
-               <span>⚖ ${en
-                 ? `<b>Auto-Balance Materials</b>: Buy missing mats for [${buildingName(nextBld.id, nextBld.name)}] (${wPacks ? `+${wPacks * 2} Wood ` : ''}${oPacks ? `+${oPacks * 2} Ore` : ''}, total <b>${autoGold}</b> Gold)`
-                 : `<b>军师配平建材</b>：为修建【${nextBld.name}】一键购齐缺口（${wPacks ? `+${wPacks * 2}木 ` : ''}${oPacks ? `+${oPacks * 2}矿` : ''}，共耗 <b>${autoGold}</b> 金）`}</span>
-               <button type="button" id="btn-market-autobal" class="btn-gold btn-primary btn-sm" ${state.res.gold >= autoGold ? '' : 'disabled'} aria-label="${en ? `Auto-balance materials for ${buildingName(nextBld.id, nextBld.name)} (${autoGold} Gold)` : `为${nextBld.name}一键补齐建材 (${autoGold} 金)`}">⚖ ${en ? 'Auto-Balance' : '一键补齐建材'}</button>
+          ? `<div class="barracks mkt-autobal-bar is-spotlight">
+               <div class="mkt-ab-info">
+                 <div class="mkt-ab-head"><span class="castle-rec-ribbon">${i18nT('town.mkt.targetTag', '⚡ 军师目标建筑缺口配平')}</span><b>${icon(nextBld.icon, 14)} ${buildingName(nextBld.id, nextBld.name)}</b></div>
+                 <div class="mkt-ab-sub">${en
+                   ? `Missing ${needW ? `${needW} Wood ` : ''}${needO ? `${needO} Ore` : ''} → Buy ${wPacks ? `+${wPacks * 2} Wood ` : ''}${oPacks ? `+${oPacks * 2} Ore` : ''} for <b>${autoGold} Gold</b>`
+                   : `缺口 ${needW ? `木材 ${needW} ` : ''}${needO ? `矿石 ${needO}` : ''} → 一键采购 ${wPacks ? `+${wPacks * 2}木 ` : ''}${oPacks ? `+${oPacks * 2}矿` : ''}（共耗 <b>${autoGold} 金</b>）`}</div>
+               </div>
+               <button type="button" id="btn-market-autobal" class="btn-gold btn-primary btn-sm" ${state.res.gold >= autoGold ? '' : 'disabled'} aria-label="${en ? `Auto-balance materials for ${buildingName(nextBld.id, nextBld.name)} (${autoGold} Gold)` : `为${nextBld.name}一键补齐建材 (${autoGold} 金)`}">⚡ ${en ? 'Auto-Balance' : '一键补齐建材'}</button>
              </div>`
-          : '';
+          : ((bld.marketplace && nextBld)
+              ? `<div class="barracks done mkt-autobal-bar">
+                   <span>✦ ${en ? `Materials ready for [${buildingName(nextBld.id, nextBld.name)}]!` : `【${nextBld.name}】所需木矿已齐备！`}</span>
+                   <button type="button" data-go-build="1" class="btn-gold btn-sm">${i18nT('town.mkt.readyGo', '✦ 建材已齐 · 前往建造')}</button>
+                 </div>`
+              : '');
         const marketSection = bld.marketplace ? `
+          ${autoBalHtml}
           <div class="sec-title">${icon('gold', 14)} ${en ? 'Royal Resource Marketplace' : '王国资源市场'}${capMkt ? ` <small style="color:#4ade80">🏰 ${en ? `Multi-Castle Trade Rate (Buy ${buyRate}g / Sell ${sellRate}g)` : `多城商贸优待（购${buyRate}金 / 售${sellRate}金）`}</small>` : ''}</div>
           <div class="market-grid">
             <div class="card mkt-exchange-card is-buy">
@@ -3994,7 +4033,7 @@ export class UI {
                 <button type="button" data-trade="sell_ore_bulk" ${state.res.ore >= 9 ? '' : 'disabled'} title="${en ? `Sell 9 Ore for ${sellRate * 3} Gold` : `批量出售 9 矿石换取 ${sellRate * 3} 金币`}" aria-label="${en ? `Sell 9 Ore for ${sellRate * 3} Gold` : `出售 9 矿石换 ${sellRate * 3} 金`}">${en ? `9 Ore → ${sellRate * 3}g` : `9矿 → ${sellRate * 3}金`}</button>
               </div>
             </div>
-          </div>${autoBalHtml}` : `<div class="barracks"><span>${en ? 'Royal Marketplace not built yet. Construct it in Town Hall to trade resources and unlock the Relic Merchant.' : '尚未修建【王国市场】，建成后可自由兑换金币、木材与矿石并开放皇家宝物商行。'}</span><button type="button" data-go-build="1" class="btn-gold btn-sm" aria-label="${en ? 'Go to Town Hall to construct Marketplace' : '前往城镇建设修建王国市场'}">${en ? 'Go to Town Hall' : '前往建设'}</button></div>`;
+          </div>` : `<div class="barracks"><span>${en ? 'Royal Marketplace not built yet. Construct it in Town Hall to trade resources and unlock the Relic Merchant.' : '尚未修建【王国市场】，建成后可自由兑换金币、木材与矿石并开放皇家宝物商行。'}</span><button type="button" data-go-build="1" class="btn-gold btn-sm" aria-label="${en ? 'Go to Town Hall to construct Marketplace' : '前往城镇建设修建王国市场'}">${en ? 'Go to Town Hall' : '前往建设'}</button></div>`;
 
         const wmIconMap = { ballista: 'bow', tent: 'shield', ammo_cart: 'ore' };
         const smithSection = bld.blacksmith ? `
@@ -4285,6 +4324,7 @@ export class UI {
           <div class="town-cam-bar" role="group" aria-label="${i18nT('town.camAria', '3D 主城镜头预设视角')}">
             ${camPresets.map(([id, lbl]) => `<button type="button" class="town-cam-btn ${activeCamPreset === id ? 'active' : ''}" data-cam-preset="${id}" aria-pressed="${activeCamPreset === id ? 'true' : 'false'}">${lbl}</button>`).join('')}
           </div>
+          <button type="button" id="btn-town-showcase" class="btn-gold btn-sm town-showcase-btn ${showcaseMode ? 'btn-active' : ''}" aria-pressed="${showcaseMode ? 'true' : 'false'}" title="${i18nT('town.showcase.tip', '纯景观赏模式 (H) — 隐藏界面沉浸欣赏全屏 3D 主城')}" aria-label="${i18nT('town.showcase.tip', '纯景观赏模式 (H)')}">👁</button>
           <button type="button" id="btn-town-blueprint" data-town-view-toggle="1" class="btn-gold btn-sm town-bp-toggle ${blueprintOpen ? 'btn-active' : ''}" aria-pressed="${blueprintOpen ? 'true' : 'false'}" title="${i18nT('town.viewTip', '切换 3D 实景主城与 2D 交互式建筑蓝图全景')}">🗺 ${blueprintOpen ? i18nT('town.view.3d', '3D 全景') : i18nT('town.view.bp', '2D 蓝图')}</button>
           <button type="button" id="btn-close-modal" data-town-leave-btn="1" class="btn-gold btn-primary town-leave-btn">${icon('castle', 14)} ${i18nT('town.leaveEsc', '离开主城 (ESC)')}</button>
         </div>`;
@@ -4295,7 +4335,7 @@ export class UI {
           <span class="town-bp-title">🗺 ${i18nT('town.bp.title', '2D 交互式建筑蓝图全景')}</span>
           <button type="button" id="btn-town-bp-close" class="btn-gold btn-sm">${i18nT('town.bp.close', '返回 3D')}</button>
         </div>
-        ${renderTownPanorama(state)}`;
+        ${renderTownPanorama({ ...state, _townTheme: activeTheme })}`;
 
       // ===== 3. 右侧半透明毛玻璃功能抽屉 (#town-drawer) =====
       const drawerMeta = {
@@ -4451,13 +4491,23 @@ export class UI {
       ts.setAttribute('aria-label', i18nT('town.screenAria', '王国主城全景界面'));
       ts.classList.toggle('theme-dread', activeTheme === 'dread');
       ts.classList.toggle('is-standalone-fallback', !helpers.townScene);
+      ts.classList.toggle('is-showcase', showcaseMode);
       this.els.townHeader.innerHTML = headerHtml;
       this.els.townBpPanel.innerHTML = bpHtml;
       this.els.townBpPanel.classList.toggle('is-open', blueprintOpen);
       this.els.townDrawer.innerHTML = drawerHtml;
       this.els.townDrawer.classList.toggle('is-collapsed', drawerCollapsed);
       if (this.els.townHotkeyStrip) {
-        this.els.townHotkeyStrip.textContent = i18nT('town.hotkeys', '⌨ 1–6 镜头视角 · B 建设 · R 招募 · T 酒馆 · M 商行 · Tab 切城 · ESC 离开');
+        this.els.townHotkeyStrip.textContent = i18nT('town.hotkeys', '⌨ 1–6 视角 · B 建设 · R 招募 · A 魔法塔 · T 酒馆 · M 商行 · O 环绕 · H 纯景 · Tab 切城 · ESC 离开');
+      }
+      if (this.els.townShowcaseExit) {
+        this.els.townShowcaseExit.textContent = i18nT('town.showcase.exit', '👁 纯景观赏模式 · 按 H 或点击恢复主城界面');
+        this.els.townShowcaseExit.classList.toggle('hidden', !showcaseMode);
+        this.els.townShowcaseExit.onclick = () => {
+          showcaseMode = false;
+          playRichSfx('ui_tab');
+          render();
+        };
       }
       this.els.townDock.innerHTML = dockHtml;
       splitFlashKeys.clear();
@@ -4564,7 +4614,13 @@ export class UI {
         };
       });
 
-      // 3D 全景 / 2D 建筑蓝图切换
+      // 3D 全景 / 2D 建筑蓝图切换 & 纯景观赏模式切换 (H)
+      const scBtn = $('btn-town-showcase');
+      if (scBtn) scBtn.onclick = () => {
+        showcaseMode = !showcaseMode;
+        playRichSfx('ui_tab');
+        render();
+      };
       const bpToggleBtn = $('btn-town-blueprint');
       if (bpToggleBtn) bpToggleBtn.onclick = () => {
         blueprintOpen = !blueprintOpen;
@@ -4958,6 +5014,26 @@ export class UI {
         onChange();
         render();
       };
+
+      // 招募数量滑杆实时联动费用与战力增量（零闪烁流畅 60fps 更新）
+      ts.querySelectorAll('input[data-qty-slider]').forEach(inp => {
+        inp.oninput = () => {
+          const tp = inp.dataset.qtySlider;
+          const n = Math.max(1, parseInt(inp.value, 10) || 1);
+          const wrap = inp.closest('[data-qty-wrap]');
+          const unitGold = Number(wrap?.dataset?.unitGold) || 0;
+          const unitPwr = Number(wrap?.dataset?.unitPwr) || 0;
+          const costEl = wrap?.querySelector(`[data-qty-cost="${tp}"]`);
+          const pwrEl = wrap?.querySelector(`[data-qty-pwr="${tp}"]`);
+          const goBtn = wrap?.querySelector(`[data-qty-btn="${tp}"]`);
+          if (costEl) costEl.innerHTML = `${icon('gold', 11)} <b>${unitGold * n}</b>`;
+          if (pwrEl) pwrEl.textContent = i18nT('town.qty.pwr', '+{n} 战力').replace('{n}', String(unitPwr * n));
+          if (goBtn) {
+            goBtn.dataset.n = String(n);
+            goBtn.textContent = i18nT('town.qty.hire', '募 ×{n}').replace('{n}', String(n));
+          }
+        };
+      });
 
       // 招募部队
       ts.querySelectorAll('button[data-type]').forEach(btn => {
@@ -5386,6 +5462,12 @@ export class UI {
         activeCastleIdx = idx;
         render();
         return true;
+      },
+      toggleShowcase: (force) => {
+        showcaseMode = typeof force === 'boolean' ? force : !showcaseMode;
+        playRichSfx('ui_tab');
+        render();
+        return showcaseMode;
       },
     };
     render();
