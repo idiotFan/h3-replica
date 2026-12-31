@@ -178,6 +178,12 @@ function _optimizeBattleUnitMesh(root, side, maxShadows = 2) {
   const angelNode = root.name === 'SculptedArchangel' ? root : (root.getObjectByName ? root.getObjectByName('SculptedArchangel') : null);
   if (angelNode && !angelNode.userData._angelOptimized) {
     angelNode.userData._angelOptimized = true;
+    let angelSashMat = null;
+    angelNode.traverse((o) => {
+      if (!o.isMesh || !o.material || o.material.map) return;
+      const hx = o.material.color ? o.material.color.getHex() : -1;
+      if (hx === 0x1d4ed8 || hx === 0xb82428) angelSashMat = o.material;
+    });
     angelNode.traverse((o) => {
       if (!o.isMesh || !o.material) return;
       const m = o.material;
@@ -199,6 +205,11 @@ function _optimizeBattleUnitMesh(root, side, maxShadows = 2) {
           m.userData = m.userData || {};
           m.userData.keepMat = true;
         }
+      } else if (angelSashMat && m !== angelSashMat && (hex === 0x2563eb || hex === 0xb91c1c)) {
+        // accentMat 与 sashMat 为同阵营布料色且 cb-mode 目标完全一致，合并至 sashMat（再省 1 材质 + 4 Draw Calls！）
+        o.material = angelSashMat;
+        angelSashMat.userData = angelSashMat.userData || {};
+        angelSashMat.userData.keepMat = true;
       } else if (_ANGEL_CB_SOLID_HEXES.has(hex)) {
         m.userData = m.userData || {};
         m.userData.keepMat = true;
@@ -3534,13 +3545,11 @@ export class Battle {
         emissive: 0x5c4200, emissiveIntensity: 0.24, envMapIntensity: 0.66,
       }));
       const runeRingInstMat = _batMat('rune_ring_inst', () => new THREE.MeshBasicMaterial({
-        color: 0xffffff, transparent: true, opacity: 0.86, side: THREE.DoubleSide, depthWrite: false,
-      }));
-      const runeCoreInstMat = _batMat('rune_core_inst', () => new THREE.MeshBasicMaterial({
-        color: 0xffffff, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false,
+        color: 0xffffff, transparent: true, opacity: 0.86, side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending, depthWrite: false,
       }));
       this._runeRingVcMat = runeRingInstMat;
-      this._runeCoreVcMat = runeCoreInstMat;
+      this._runeCoreVcMat = null;
       const placedRunes = [];
       for (let ri = 0; ri < runeDefs.length; ri++) {
         const rd = runeDefs[ri];
@@ -3575,7 +3584,7 @@ export class Battle {
         const rnN = placedRunes.length;
         const outerIm = new THREE.InstancedMesh(runeRingGeos.outer, runeRingInstMat, rnN);
         const innerIm = new THREE.InstancedMesh(runeRingGeos.inner, runeRingInstMat, rnN);
-        const coreIm = new THREE.InstancedMesh(runeRingGeos.core, runeCoreInstMat, rnN);
+        const coreIm = new THREE.InstancedMesh(runeRingGeos.core, runeRingInstMat, rnN);
         outerIm.frustumCulled = innerIm.frustumCulled = coreIm.frustumCulled = false;
         const rDum = this._microDummy || (this._microDummy = new THREE.Object3D());
         const rCol = new THREE.Color();
@@ -3594,7 +3603,7 @@ export class Battle {
           rDum.position.set(rn.wx, UNIT_Y + 0.037, rn.wz);
           rDum.updateMatrix();
           coreIm.setMatrixAt(i, rDum.matrix);
-          coreIm.setColorAt(i, rCol.setHex(rn.inner));
+          coreIm.setColorAt(i, rCol.setHex(rn.inner).multiplyScalar(0.38));
         }
         outerIm.instanceMatrix.needsUpdate = innerIm.instanceMatrix.needsUpdate = coreIm.instanceMatrix.needsUpdate = true;
         if (outerIm.instanceColor) outerIm.instanceColor.needsUpdate = true;
@@ -3604,6 +3613,7 @@ export class Battle {
         this._arenaInstancedMeshes.push(outerIm, innerIm, coreIm);
         this._runeOuterInst = outerIm;
         this._runeInnerInst = innerIm;
+        this._runeList = placedRunes;
       }
     }
 
@@ -3910,15 +3920,15 @@ export class Battle {
     for (let bi = 0; bi < this._siegeWallInsts.length; bi++) {
       this._siegeWallInsts[bi].instanceMatrix.needsUpdate = true;
     }
-    // 经典 H3 城堡护城河（动态流动水流 GLSL 着色器单合并网格 + 2 InstancedMesh 取代 18 独立 Mesh + 条石内衬/尖桩入 staticEnvGroup！）
+    // 经典 H3 城堡护城河（动态流动水流 GLSL 着色器单合并网格 + 2 InstancedMesh 共享 1 浪花材质取代 18 独立 Mesh！）
     this.moatWaterMat = makeMoatWaterMaterial();
-    this.moatRimMat = _batMat('moat_rim', () => new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.48, side: THREE.DoubleSide, depthWrite: false }));
-    this.moatFoamMat = _batMat('moat_foam', () => new THREE.MeshBasicMaterial({ color: 0xe0f6ff, transparent: true, opacity: 0.56, side: THREE.DoubleSide, depthWrite: false }));
+    this.moatFoamMat = _batMat('moat_foam', () => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.54, side: THREE.DoubleSide, depthWrite: false }));
+    this.moatRimMat = this.moatFoamMat;
     const moatKit = _getSiegeMoatKit();
     const moatPoolMesh = new THREE.Mesh(moatKit.waterPoolAll6, this.moatWaterMat);
     moatPoolMesh.position.set(0, UNIT_Y + 0.022, 0);
     moatPoolMesh.frustumCulled = false;
-    const moatRimInst = new THREE.InstancedMesh(moatKit.waterRim, this.moatRimMat, wallRows.length);
+    const moatRimInst = new THREE.InstancedMesh(moatKit.waterRim, this.moatFoamMat, wallRows.length);
     const moatFoamInst = new THREE.InstancedMesh(moatKit.foamRing, this.moatFoamMat, wallRows.length);
     moatRimInst.frustumCulled = moatFoamInst.frustumCulled = false;
     s.add(moatPoolMesh, moatRimInst, moatFoamInst);
@@ -3965,9 +3975,11 @@ export class Battle {
       wallDum.position.set(mw.x, UNIT_Y + 0.034, mw.z);
       wallDum.updateMatrix();
       moatRimInst.setMatrixAt(wi, wallDum.matrix);
+      moatRimInst.setColorAt(wi, _TMP_COL_A.setHex(0x7dd3fc));
       wallDum.position.set(mw.x, UNIT_Y + 0.041, mw.z);
       wallDum.updateMatrix();
       moatFoamInst.setMatrixAt(wi, wallDum.matrix);
+      moatFoamInst.setColorAt(wi, _TMP_COL_A.setHex(0xe0f6ff));
       this.moatMeshes.push({ idx: wi, x: mw.x, z: mw.z, row: r });
 
       // 六角条石护城河岸沿 + 深邃内壁衬石 + 底座接触 AO 阴影（直接归入 staticEnvGroup 合批！）
@@ -4000,6 +4012,8 @@ export class Battle {
     }
     moatRimInst.instanceMatrix.needsUpdate = true;
     moatFoamInst.instanceMatrix.needsUpdate = true;
+    if (moatRimInst.instanceColor) moatRimInst.instanceColor.needsUpdate = true;
+    if (moatFoamInst.instanceColor) moatFoamInst.instanceColor.needsUpdate = true;
 
     // 攻城战右侧 183 组件博物馆级宏伟哥特主城要塞远景（入 staticEnvGroup 合批，保留主轮廓投影！）
     const keepBg = makeSiegeFortressKeepModel();
@@ -4062,10 +4076,9 @@ export class Battle {
     this.catapultPos = new THREE.Vector3(-OX - 2.0, 1.38, OZ - 1.85);
     // 攻方投石车与战争器械侧翼后勤营地集群（归入 staticEnvGroup 合批！）
     this._buildSiegeLogisticsCamp(envG);
-    // 攻城投石车实时锁定雕塑级分段烈焰罗盘准星（带四向倒角瞄准箭头，池化共享材质）
-    const retMat = _batMat('catapult_reticle', () => new THREE.MeshStandardMaterial({
-      color: 0xffbe55, emissive: 0xf97316, emissiveIntensity: 1.15,
-      roughness: 0.30, metalness: 0.36, transparent: true, opacity: 0.90, depthWrite: false,
+    // 攻城投石车实时锁定雕塑级分段烈焰罗盘准星（复用共享 ui_gold_basic 池化材质，零额外材质开销！）
+    const retMat = _batMat('ui_gold_basic', () => new THREE.MeshBasicMaterial({
+      color: 0xffd76b, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false,
     }));
     this.catapultTargetRing = new THREE.Mesh(_getCatapultCompassGeo(), retMat);
     this.catapultTargetRing.visible = false;
@@ -4286,15 +4299,20 @@ export class Battle {
     const pts = new THREE.Points(geo, mat);
     pts.frustumCulled = false;
     s.add(pts);
-    this._ambientMotes = { pts, pos, phase, N };
+    this._ambientMotes = { pts, pos, phase, N, fullN: N, curN: N };
   }
 
-  _updateAmbientMotes(dt) {
+  _updateAmbientMotes(dt, perfLow = false) {
     const am = this._ambientMotes;
     if (!am) return;
+    const activeN = perfLow ? Math.max(1, am.fullN >> 1) : am.fullN;
+    if (am.curN !== activeN) {
+      am.curN = activeN;
+      am.pts.geometry.setDrawRange(0, activeN);
+    }
     const rise = this.themeKey === 'dragon' ? 1.15 : (this.themeKey === 'siege' ? 0.65 : 0.12);
     const driftX = this.themeKey === 'waste' ? 1.6 : 0.35;
-    for (let i = 0; i < am.N; i++) {
+    for (let i = 0; i < activeN; i++) {
       const ix = i * 3;
       am.pos[ix] += (driftX + Math.sin(this.time * 1.1 + am.phase[i]) * 0.25) * dt;
       am.pos[ix + 1] += (rise + Math.cos(this.time * 1.6 + am.phase[i]) * 0.22) * dt;
@@ -4386,18 +4404,23 @@ export class Battle {
     s.add(im);
     this._arenaInstancedMeshes.push(im);
     this._microDummy = dum;
-    this._microMotion = { im, biome, N, px, py, pz, vx, vy, vz, phase, sc };
+    this._microMotion = { im, biome, N, fullN: N, curN: N, px, py, pz, vx, vy, vz, phase, sc };
   }
 
-  _updateBiomeMicroMotion(dt) {
+  _updateBiomeMicroMotion(dt, perfLow = false) {
     const mm = this._microMotion;
     if (!mm) return;
+    const activeN = perfLow ? Math.max(1, mm.fullN >> 1) : mm.fullN;
+    if (mm.curN !== activeN) {
+      mm.curN = activeN;
+      mm.im.count = activeN;
+    }
     const dum = this._microDummy;
     const t = this.time;
-    const { im, biome, N, px, py, pz, vx, vy, vz, phase, sc } = mm;
+    const { im, biome, px, py, pz, vx, vy, vz, phase, sc } = mm;
     const isRising = biome === 'dragon' || biome === 'siege';
     const isWisp = biome === 'waste';
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < activeN; i++) {
       const ph = phase[i];
       px[i] += (vx[i] + Math.sin(t * 1.3 + ph) * 0.22) * dt;
       py[i] += (vy[i] + Math.cos(t * 1.8 + ph) * (isWisp ? 0.08 : 0.14)) * dt;
@@ -4616,7 +4639,10 @@ export class Battle {
       _poolFactionRingMats(hm, side);
       if (hm.userData?.contactShadow?.material && !hm.userData.contactShadow.material.userData?.shared) {
         const oldCsMat = hm.userData.contactShadow.material;
-        const sharedCsMat = _batMat('unit_contact_shadow', () => oldCsMat);
+        const sharedCsMat = _batMat('ao_disc_lo', () => new THREE.MeshBasicMaterial({
+          map: _getArenaAoDiscTex(), transparent: true, opacity: 0.54, depthWrite: false,
+          polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+        }));
         if (sharedCsMat !== oldCsMat) {
           hm.userData.contactShadow.material = sharedCsMat;
           oldCsMat.dispose();
@@ -5025,20 +5051,33 @@ export class Battle {
     };
 
     if (isPineBiome) {
-      const barkTex = makeEnvBarkTextures('pine');
-      const folTex = makeEnvFoliageTextures('pine');
-      const woodMat = _batMat('bark_pine', () => new THREE.MeshStandardMaterial({
+      const useOakShared = biome === 'siege' || biome === 'grass';
+      const barkTex = makeEnvBarkTextures(useOakShared ? 'oak' : 'pine');
+      const folTex = makeEnvFoliageTextures(useOakShared ? 'broadleaf' : 'pine');
+      const woodMat = _batMat(useOakShared ? 'bark_oak' : 'bark_pine', () => new THREE.MeshStandardMaterial({
         map: barkTex.map, bumpMap: barkTex.bumpMap, bumpScale: 0.04,
         color: 0x8d6c52, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.24,
       }));
-      const folMat = _batMat('fol_pine_vc', () => new THREE.MeshStandardMaterial({
+      const folMat = _batMat(useOakShared ? 'fol_broadleaf_vc' : 'fol_pine_vc', () => new THREE.MeshStandardMaterial({
         map: folTex.map, bumpMap: folTex.bumpMap, bumpScale: 0.05,
         color: 0xffffff, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.26,
       }));
       const pal = biome === 'forest'
         ? [0x2d5a3b, 0x386c48, 0x264b34, 0x457c54]
         : (biome === 'siege' ? [0x3d5c48, 0x4a6b54, 0x355042, 0x55755c] : [0x3c6b40, 0x4b7f48, 0x335c3a, 0x5b8e52]);
-      addMidInst(kit.wood, woodMat);
+      if (useOakShared && this.staticEnvGroup) {
+        // 攻城/草原远景树干并入 staticEnvGroup 与橡树共享树皮 VC 桶（省 1 独立材质 + 1 Draw Call！）
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          const tr = new THREE.Mesh(kit.wood, woodMat);
+          tr.position.set(p.x, p.y, p.z);
+          tr.rotation.set(0, p.ry, 0);
+          tr.scale.setScalar(p.sc);
+          this.staticEnvGroup.add(tr);
+        }
+      } else {
+        addMidInst(kit.wood, woodMat);
+      }
       addMidInst(kit.foliage, folMat, pal);
     } else if (biome === 'waste') {
       const sandTex = makeEnvCliffTextures('sandstone');
@@ -6215,17 +6254,36 @@ export class Battle {
         map: ashTex.map, bumpMap: ashTex.bumpMap, bumpScale: 0.055,
         color: 0xffffff, roughness: 0.85, metalness: 0.04, envMapIntensity: 0.38,
       }));
+      const envG = this.staticEnvGroup || s;
       const bPts = samplePoints(18, 900, 1.45, true).map((p, i) => (i % 4 === 0 ? { ...p, rx: Math.PI / 2, y: p.y + 0.22 * p.sc } : p));
-      spawnBatch(_getClutterGeo('siege_barrel_wood'), woodMat, bPts, [0xd4ae82, 0xc2986e, 0xdcb88e], false);
-      spawnBatch(_getClutterGeo('siege_barrel_iron'), ironMat, bPts, null);
-      // 升级正宗中世纪交叉 X 型拒马障碍：严格置于围墙外侧沿切向布防
+      const bWoodGeo = _getClutterGeo('siege_barrel_wood');
+      const bIronGeo = _getClutterGeo('siege_barrel_iron');
+      for (let i = 0; i < bPts.length; i++) {
+        const p = bPts[i];
+        const mw = new THREE.Mesh(bWoodGeo, woodMat);
+        mw.position.set(p.x, p.y, p.z); mw.rotation.set(p.rx || 0, p.ry || 0, p.rz || 0); mw.scale.setScalar(p.sc || 1);
+        mw.receiveShadow = true;
+        const mi = new THREE.Mesh(bIronGeo, ironMat);
+        mi.position.copy(mw.position); mi.rotation.copy(mw.rotation); mi.scale.copy(mw.scale);
+        envG.add(mw, mi);
+      }
+      // 升级正宗中世纪交叉 X 型拒马障碍：直接归入 staticEnvGroup 与城寨共享橡木/锻铁 VC 桶（零 oak_std/iron_std 材质膨胀，-4 Draw Calls！）
       const stPts = samplePoints(16, 950, 2.2, true).map(p => ({
         ...p,
         ry: Math.atan2(p.x, p.z) + (rnd() - 0.5) * 0.35,
         sc: 0.88 + rnd() * 0.24,
       }));
-      spawnBatch(_getClutterGeo('siege_stake_wood'), woodMat, stPts, [0xc9a378, 0xbca07a, 0xd4b084], false);
-      spawnBatch(_getClutterGeo('siege_stake_iron'), ironMat, stPts, null);
+      const sWoodGeo = _getClutterGeo('siege_stake_wood');
+      const sIronGeo = _getClutterGeo('siege_stake_iron');
+      for (let i = 0; i < stPts.length; i++) {
+        const p = stPts[i];
+        const mw = new THREE.Mesh(sWoodGeo, woodMat);
+        mw.position.set(p.x, p.y, p.z); mw.rotation.set(p.rx || 0, p.ry || 0, p.rz || 0); mw.scale.setScalar(p.sc || 1);
+        mw.receiveShadow = true;
+        const mi = new THREE.Mesh(sIronGeo, ironMat);
+        mi.position.copy(mw.position); mi.rotation.copy(mw.rotation); mi.scale.copy(mw.scale);
+        envG.add(mw, mi);
+      }
       spawnBatch(_getClutterGeo('siege_rubble'), rubbleMat, samplePoints(44), [0xd0c8bc, 0xbcb4a8, 0xc4bcb0]);
     }
 
@@ -6390,10 +6448,13 @@ export class Battle {
       const mesh = createUnit(src.type, side);
       _poolFactionRingMats(mesh, side);
       _optimizeBattleUnitMesh(mesh, side, 2);
-      // 全体兵种接地投影共用 1 个共享材质（飞行兵种改为随升空高度柔和缩放尺寸，再省 4 个独立材质！）
+      // 全体兵种接地投影直接复用战场共享软影材质 ao_disc_lo（零额外材质与贴图开销！）
       if (mesh.userData?.contactShadow?.material && !mesh.userData.contactShadow.material.userData?.shared) {
         const oldCsMat = mesh.userData.contactShadow.material;
-        const sharedCsMat = _batMat('unit_contact_shadow', () => oldCsMat);
+        const sharedCsMat = _batMat('ao_disc_lo', () => new THREE.MeshBasicMaterial({
+          map: _getArenaAoDiscTex(), transparent: true, opacity: 0.54, depthWrite: false,
+          polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+        }));
         if (sharedCsMat !== oldCsMat) {
           mesh.userData.contactShadow.material = sharedCsMat;
           oldCsMat.dispose();
@@ -9485,13 +9546,19 @@ export class Battle {
       this.shakeAmt = 0;
       this.root.position.set(0, 0, 0);
     }
+    const perfLow = typeof document !== 'undefined' && document.body.classList.contains('perf-low');
+    const tick = (this._frameTick = ((this._frameTick || 0) + 1) | 0);
+    const updateDistant = !perfLow || ((tick & 1) === 0);
+    const distantDt = perfLow ? dt * 2 : dt;
     this.particles.update(dt);
-    this._updateAmbientMotes(dt);
-    this._updateBiomeMicroMotion(dt);
-    this._updateSkyClouds(dt);
-    this._updateValleyHawks(dt);
-    // 黑龙巢穴冷却浮岩岛微幅起伏（零分配复用 _microDummy）
-    if (this._lavaIslands && this._microDummy) {
+    this._updateAmbientMotes(dt, perfLow);
+    this._updateBiomeMicroMotion(dt, perfLow);
+    if (updateDistant) {
+      this._updateSkyClouds(distantDt);
+      this._updateValleyHawks(distantDt);
+    }
+    // 黑龙巢穴冷却浮岩岛微幅起伏（零分配复用 _microDummy，perf-low 隔帧更新）
+    if (updateDistant && this._lavaIslands && this._microDummy) {
       const { im, specs } = this._lavaIslands;
       const dum = this._microDummy;
       for (let i = 0; i < specs.length; i++) {
@@ -9507,15 +9574,16 @@ export class Battle {
     // 黑龙巢穴熔岩动态流动与上升火星 + 火山山脊/熔岩堤防呼吸微光
     if (this._volcanicVentMats && this._volcanicVentMats.length) {
       const vp = 1.28 + Math.sin(this.time * 2.9) * 0.24;
-      for (const vm of this._volcanicVentMats) vm.emissiveIntensity = vp;
+      for (let i = 0; i < this._volcanicVentMats.length; i++) this._volcanicVentMats[i].emissiveIntensity = vp;
     }
     if (this._lanternGlowMats && this._lanternGlowMats.length) {
       const lp = 1.28 + Math.sin(this.time * 4.6) * 0.20;
-      for (const lm of this._lanternGlowMats) lm.emissiveIntensity = lp;
+      for (let i = 0; i < this._lanternGlowMats.length; i++) this._lanternGlowMats[i].emissiveIntensity = lp;
     }
+    const sparkRate = perfLow ? 0.5 : 1.0;
     if (this.lavaMat) {
       if (this.lavaMat.uniforms?.uTime) this.lavaMat.uniforms.uTime.value = this.time;
-      if (Math.random() < dt * 9) {
+      if (Math.random() < dt * 9 * sparkRate) {
         const a = Math.random() * Math.PI * 2;
         this.particles.burst(Math.cos(a) * 14, 0.25, Math.sin(a) * 10, { color: 0xff7824, n: 1, speed: 0.55, up: 3.6, life: 1.35 });
       }
@@ -9525,7 +9593,7 @@ export class Battle {
         const f = this.fireBalls[i];
         const s = 1 + Math.sin(this.time * 9 + i * 1.7) * 0.18;
         f.scale.set(s, s * (1 + Math.sin(this.time * 13 + i) * 0.12), s);
-        if (Math.random() < dt * 2.2) {
+        if (Math.random() < dt * 2.2 * sparkRate) {
           const wp = f.userData?.worldPos || f.position;
           this.particles.burst(wp.x, wp.y + 0.12, wp.z, { color: 0xff9a34, n: 1, speed: 0.35, up: 1.8, life: 0.72 });
         }
@@ -9560,7 +9628,6 @@ export class Battle {
     if (this.moatWaterMat?.uniforms?.uTime) {
       this.moatWaterMat.uniforms.uTime.value = this.time;
     }
-    if (this.moatRimMat) this.moatRimMat.opacity = 0.42 + Math.sin(this.time * 2.8) * 0.14;
     if (this.moatFoamMat) this.moatFoamMat.opacity = 0.44 + Math.sin(this.time * 3.4 + 0.8) * 0.18;
     if (this._moatFoamInst && this.moatMeshes && this.moatMeshes.length) {
       const dum = this._microDummy || (this._microDummy = new THREE.Object3D());
@@ -9584,14 +9651,14 @@ export class Battle {
       this.tacticsRing.scale.setScalar(0.96 + tp * 0.09);
       this.tacticsRing.material.opacity = 0.70 + tp * 0.24;
     }
-    // 战场战术秘法符文六角格水平绕 Y 轴脉动旋转（空置时上方浮现微光晶石，部队进驻后晶石隐匿不穿模）
-    if (this.runeHexes && this.runeHexes.size) {
+    // 战场战术秘法符文六角格水平绕 Y 轴脉动旋转（缓存数组零每帧 MapIterator 分配！）
+    if (this._runeList && this._runeList.length) {
       const rp = Math.sin(this.time * 3.4);
       if (this._runeRingVcMat) this._runeRingVcMat.opacity = 0.78 + rp * 0.16;
-      if (this._runeCoreVcMat) this._runeCoreVcMat.opacity = 0.28 + rp * 0.10;
       const dum = this._microDummy || (this._microDummy = new THREE.Object3D());
       dum.scale.set(1, 1, 1);
-      for (const rn of this.runeHexes.values()) {
+      for (let ri = 0; ri < this._runeList.length; ri++) {
+        const rn = this._runeList[ri];
         if (this._runeOuterInst) {
           dum.position.set(rn.wx, UNIT_Y + 0.033, rn.wz);
           dum.rotation.set(0, this.time * 0.55, 0);
@@ -9834,6 +9901,7 @@ class Particles {
     this.points.frustumCulled = false;
     root.add(this.points);
     this.cursor = 0;
+    this._aliveCount = 0;
     this.tmp = new THREE.Color();
   }
   burst(x, y, z, { color = 0xffd76b, n = 12, speed = 1.6, up = 2.0, life = 0.6 } = {}) {
@@ -9841,6 +9909,7 @@ class Particles {
     for (let i = 0; i < n; i++) {
       const idx = this.cursor;
       this.cursor = (this.cursor + 1) % this.N;
+      if (this.life[idx] <= 0) this._aliveCount++;
       this.pos[idx * 3] = x; this.pos[idx * 3 + 1] = y; this.pos[idx * 3 + 2] = z;
       const a = Math.random() * Math.PI * 2, e = Math.random() * Math.PI - Math.PI / 2;
       const sp = speed * (0.4 + Math.random() * 0.8);
@@ -9857,12 +9926,17 @@ class Particles {
     this.geo.attributes.color.needsUpdate = true;
   }
   update(dt) {
+    if (this._aliveCount <= 0) return;
     let any = false;
     for (let i = 0; i < this.N; i++) {
       if (this.life[i] <= 0) continue;
       any = true;
       this.life[i] -= dt;
-      if (this.life[i] <= 0) { this.pos[i * 3 + 1] = -999; continue; }
+      if (this.life[i] <= 0) {
+        this.pos[i * 3 + 1] = -999;
+        this._aliveCount = Math.max(0, this._aliveCount - 1);
+        continue;
+      }
       this.pos[i * 3] += this.vel[i * 3] * dt;
       this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
       this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
