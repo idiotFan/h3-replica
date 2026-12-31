@@ -89,12 +89,12 @@ const PLOT_LAYOUT = {
 };
 
 const CAMERA_PRESETS = {
-  overview: { pos: [ 1.4,  9.6, 31.8], target: [ 0.0, 5.2, -3.6] },
-  citadel:  { pos: [ 0.8,  9.5, 10.5], target: [ 0.0, 6.5, -5.0] },
-  barracks: { pos: [-13.2, 6.6, 12.2], target: [-10.0, 3.0, -0.4] },
-  arcane:   { pos: [14.8, 10.0,  7.8], target: [10.4, 6.2, -6.0] },
-  market:   { pos: [14.4,  6.4, 15.8], target: [ 9.2, 2.2,  1.8] },
-  orbit:    { pos: [ 0.0, 10.2, 30.8], target: [ 0.0, 5.0, -3.0] },
+  overview: { pos: [  1.4,  9.6, 31.8], target: [  0.0,  5.2, -3.6] },
+  citadel:  { pos: [  1.2, 12.2, 18.2], target: [  0.0,  8.6, -5.0] },
+  barracks: { pos: [-13.8,  7.4, 14.4], target: [-10.2,  4.4, -1.1] },
+  arcane:   { pos: [ 17.4, 12.6, 14.0], target: [ 10.8, 10.0, -6.6] },
+  market:   { pos: [ 15.0,  7.2, 17.6], target: [  9.8,  2.8,  1.4] },
+  orbit:    { pos: [  0.0, 10.2, 30.8], target: [  0.0,  5.0, -3.0] },
 };
 
 // 9 大星界周天象 + 昼/暮/夜 + 魔城天空光照配色
@@ -2908,6 +2908,7 @@ export class TownScene3D {
     this.hoveredId = null;
     this._previewHighlightId = null;
     this._weekSpectacle = 'default';
+    this._overrideTimeOfDay = null;
     this._isPerfLow = false;
     this._baseBeamOp = 0.22;
     this._onSelect = null;
@@ -2939,9 +2940,40 @@ export class TownScene3D {
     this._entrySweep = null;
     this._entryStartPos = new THREE.Vector3(3.2, 13.6, 38.4);
     this._entryStartTgt = new THREE.Vector3(0.0, 4.4, -4.6);
+    this._drawerOffsetOverride = null;
+    this._drawerOffsetCur = 0;
+    this._drawerOffsetGoal = 0;
     this._vScratch = new THREE.Vector3();
     this._vScratch2 = new THREE.Vector3();
+    this._vFwd = new THREE.Vector3();
+    this._vRight = new THREE.Vector3();
+    this._vWorldUp = new THREE.Vector3(0, 1, 0);
     this._dummy = new THREE.Object3D();
+
+    // 预分配大气/昼夜平滑过渡状态（syncState 切换昼夜/天数/周天象零跳变、零分配！）
+    const makeAtmoSlot = () => ({
+      fog: new THREE.Color(0xa6d0ec),
+      skyTop: new THREE.Color(0x1d5ec2),
+      skyHor: new THREE.Color(0xc5e4fb),
+      skySun: new THREE.Color(0xfff5d8),
+      sunCol: new THREE.Color(0xfff3d4),
+      hemiSky: new THREE.Color(0xa6d8ff),
+      hemiGnd: new THREE.Color(0x547248),
+      fillCol: new THREE.Color(0xffe4b8),
+      beamCol: new THREE.Color(0xfff5d8),
+      mistCol: new THREE.Color(0xdaf0ff),
+      cloudCol: new THREE.Color(0xfffdf8),
+      waterShallow: new THREE.Color(0x4ae0db),
+      waterDeep: new THREE.Color(0x1a6ea8),
+      sunDir: new THREE.Vector3(0.56, 0.56, 0.44).normalize(),
+      sunInt: 2.42, hemiInt: 0.98, fillInt: 0.54,
+      sunGlow: 0.64, beamOp: 0.22, mistOp: 0.34, starOp: 0.0,
+      winEmissive: 0.82, glowPoolInt: 0.38, sunSpriteOp: 0.94,
+    });
+    this._atmoCur = makeAtmoSlot();
+    this._atmoGoal = makeAtmoSlot();
+    this._atmoInitialized = false;
+    this._atmoLerping = false;
     this._hoverInfoOut = {
       id: '',
       tab: 'build',
@@ -3343,10 +3375,10 @@ export class TownScene3D {
     this._builtTheme = theme;
   }
 
-  _applyAtmosphere(state = {}) {
+  _applyAtmosphere(state = {}, snap = false) {
     const isDread = this.theme === 'dread';
     const wkId = state?.weekEvent?.id || '';
-    const tod = state?.timeOfDay || '';
+    const tod = state?.timeOfDay || this._overrideTimeOfDay || '';
     const palKey = isDread
       ? 'dread'
       : (SKY_PALETTES[wkId] ? wkId : (SKY_PALETTES[tod] ? tod : 'default'));
@@ -3354,37 +3386,7 @@ export class TownScene3D {
 
     const dayPhase = (((Number(state?.day) || 1) - 1) % 7) / 7;
     const azShift = (dayPhase - 0.5) * 0.20;
-    this._vScratch.set(pal.sunDir[0] + azShift, pal.sunDir[1], pal.sunDir[2]).normalize();
 
-    this.scene.background.setHex(pal.fog);
-    if (this.scene.fog) this.scene.fog.color.setHex(pal.fog);
-
-    if (this._skyMat) {
-      this._skyMat.uniforms.topColor.value.setHex(pal.top);
-      this._skyMat.uniforms.horizonColor.value.setHex(pal.hor);
-      this._skyMat.uniforms.sunColor.value.setHex(pal.sun);
-      this._skyMat.uniforms.sunDir.value.copy(this._vScratch);
-      this._skyMat.uniforms.sunGlow.value = pal.sunGlow;
-    }
-    if (this._sunLight) {
-      this._sunLight.position.set(this._vScratch.x * 38, Math.max(15, this._vScratch.y * 38), this._vScratch.z * 32);
-      this._sunLight.color.setHex(pal.sunCol);
-      this._sunLight.intensity = pal.sunInt;
-    }
-    if (this._hemiLight) {
-      this._hemiLight.color.setHex(pal.hemiSky);
-      this._hemiLight.groundColor.setHex(pal.hemiGnd);
-      this._hemiLight.intensity = pal.hemiInt;
-    }
-    if (this._fillLight) {
-      this._fillLight.color.setHex(pal.fillCol);
-      this._fillLight.intensity = pal.fillInt;
-    }
-    if (this._sunSprite) {
-      this._sunSprite.position.set(this._vScratch.x * 68, Math.max(20, this._vScratch.y * 46), -78);
-      this._sunSprite.material.color.setHex(pal.sun);
-      this._sunSprite.material.opacity = isDread ? 0.85 : (palKey === 'night' ? 0.65 : 0.94);
-    }
     // 星界周天象专属奇观判定（0 额外 Mesh：动态驱动微粒色板、飞行轨迹与极光/圣光束辉光！）
     let weekSpec = 'default';
     if (isDread || wkId === 'valor') weekSpec = 'ember';
@@ -3393,14 +3395,51 @@ export class TownScene3D {
     else if (wkId === 'harvest') weekSpec = 'harvest';
     this._weekSpectacle = weekSpec;
 
-    if (this._sunbeamMat) {
-      const beamHex = weekSpec === 'arcane' ? 0xc084fc : (weekSpec === 'celestial' ? 0xfff3a8 : pal.sun);
-      const beamOp = weekSpec === 'celestial' ? Math.min(0.46, pal.beamOp + 0.08)
-        : (weekSpec === 'arcane' ? 0.34 : pal.beamOp);
-      this._baseBeamOp = beamOp;
-      this._sunbeamMat.uniforms.uColor.value.setHex(beamHex);
-      this._sunbeamMat.uniforms.uOpacity.value = beamOp;
-      if (this._sunbeamMesh) this._sunbeamMesh.visible = beamOp > 0.02;
+    const beamHex = weekSpec === 'arcane' ? 0xc084fc : (weekSpec === 'celestial' ? 0xfff3a8 : pal.sun);
+    const beamOp = weekSpec === 'celestial' ? Math.min(0.46, pal.beamOp + 0.08)
+      : (weekSpec === 'arcane' ? 0.34 : pal.beamOp);
+    this._baseBeamOp = beamOp;
+
+    const isWarmNight = isDread || palKey === 'dusk' || palKey === 'night' || palKey === 'arcane' || palKey === 'fortune';
+    const isGolden = palKey === 'archangel' || palKey === 'harvest' || palKey === 'valor' || palKey === 'alchemy';
+    const glowPoolInt = isWarmNight ? 1.12 : (isGolden ? 0.62 : 0.38);
+    const sunSpriteOp = isDread ? 0.85 : (palKey === 'night' ? 0.65 : 0.94);
+
+    // 写入预分配目标大气状态（零 new Color / new Vector3 分配！）
+    const g = this._atmoGoal;
+    g.fog.setHex(pal.fog);
+    g.skyTop.setHex(pal.top);
+    g.skyHor.setHex(pal.hor);
+    g.skySun.setHex(pal.sun);
+    g.sunCol.setHex(pal.sunCol);
+    g.hemiSky.setHex(pal.hemiSky);
+    g.hemiGnd.setHex(pal.hemiGnd);
+    g.fillCol.setHex(pal.fillCol);
+    g.beamCol.setHex(beamHex);
+    g.mistCol.setHex(pal.mistCol);
+    g.cloudCol.setHex(pal.cloudCol);
+    g.waterShallow.setHex(pal.waterShallow);
+    g.waterDeep.setHex(pal.waterDeep);
+    g.sunDir.set(pal.sunDir[0] + azShift, pal.sunDir[1], pal.sunDir[2]).normalize();
+    g.sunInt = pal.sunInt;
+    g.hemiInt = pal.hemiInt;
+    g.fillInt = pal.fillInt;
+    g.sunGlow = pal.sunGlow;
+    g.beamOp = beamOp;
+    g.mistOp = pal.mistOp;
+    g.starOp = pal.starOp;
+    g.winEmissive = pal.winEmissive;
+    g.glowPoolInt = glowPoolInt;
+    g.sunSpriteOp = sunSpriteOp;
+
+    // 首次或显式 snap 时立即同步，否则平滑过渡昼夜/天象色彩与光照！
+    if (snap || !this._atmoInitialized) {
+      this._copyAtmo(this._atmoCur, g);
+      this._atmoInitialized = true;
+      this._atmoLerping = false;
+      this._commitAtmoToScene(this._atmoCur);
+    } else {
+      this._atmoLerping = true;
     }
 
     // 动态更新星界周专属微粒色板（仅在奇观类型变化时更新一次，零每帧分配！）
@@ -3425,34 +3464,113 @@ export class TownScene3D {
       this._ambient.motePoints.geometry.attributes.color.needsUpdate = true;
       this._ambient.spectacleApplied = weekSpec;
     }
+  }
+
+  _copyAtmo(dst, src) {
+    dst.fog.copy(src.fog); dst.skyTop.copy(src.skyTop); dst.skyHor.copy(src.skyHor);
+    dst.skySun.copy(src.skySun); dst.sunCol.copy(src.sunCol); dst.hemiSky.copy(src.hemiSky);
+    dst.hemiGnd.copy(src.hemiGnd); dst.fillCol.copy(src.fillCol); dst.beamCol.copy(src.beamCol);
+    dst.mistCol.copy(src.mistCol); dst.cloudCol.copy(src.cloudCol);
+    dst.waterShallow.copy(src.waterShallow); dst.waterDeep.copy(src.waterDeep);
+    dst.sunDir.copy(src.sunDir);
+    dst.sunInt = src.sunInt; dst.hemiInt = src.hemiInt; dst.fillInt = src.fillInt;
+    dst.sunGlow = src.sunGlow; dst.beamOp = src.beamOp; dst.mistOp = src.mistOp;
+    dst.starOp = src.starOp; dst.winEmissive = src.winEmissive;
+    dst.glowPoolInt = src.glowPoolInt; dst.sunSpriteOp = src.sunSpriteOp;
+  }
+
+  _commitAtmoToScene(a) {
+    this.scene.background.copy(a.fog);
+    if (this.scene.fog) this.scene.fog.color.copy(a.fog);
+
+    if (this._skyMat) {
+      this._skyMat.uniforms.topColor.value.copy(a.skyTop);
+      this._skyMat.uniforms.horizonColor.value.copy(a.skyHor);
+      this._skyMat.uniforms.sunColor.value.copy(a.skySun);
+      this._skyMat.uniforms.sunDir.value.copy(a.sunDir);
+      this._skyMat.uniforms.sunGlow.value = a.sunGlow;
+    }
+    if (this._sunLight) {
+      this._sunLight.position.set(a.sunDir.x * 38, Math.max(15, a.sunDir.y * 38), a.sunDir.z * 32);
+      this._sunLight.color.copy(a.sunCol);
+      this._sunLight.intensity = a.sunInt;
+    }
+    if (this._hemiLight) {
+      this._hemiLight.color.copy(a.hemiSky);
+      this._hemiLight.groundColor.copy(a.hemiGnd);
+      this._hemiLight.intensity = a.hemiInt;
+    }
+    if (this._fillLight) {
+      this._fillLight.color.copy(a.fillCol);
+      this._fillLight.intensity = a.fillInt;
+    }
+    if (this._sunSprite) {
+      this._sunSprite.position.set(a.sunDir.x * 68, Math.max(20, a.sunDir.y * 46), -78);
+      this._sunSprite.material.color.copy(a.skySun);
+      this._sunSprite.material.opacity = a.sunSpriteOp;
+    }
+    if (this._sunbeamMat) {
+      this._sunbeamMat.uniforms.uColor.value.copy(a.beamCol);
+      this._sunbeamMat.uniforms.uOpacity.value = a.beamOp;
+      if (this._sunbeamMesh) this._sunbeamMesh.visible = a.beamOp > 0.02;
+    }
     if (this._mistMat) {
-      this._mistMat.uniforms.uColor.value.setHex(pal.mistCol);
-      this._mistMat.uniforms.uOpacity.value = pal.mistOp;
+      this._mistMat.uniforms.uColor.value.copy(a.mistCol);
+      this._mistMat.uniforms.uOpacity.value = a.mistOp;
     }
     if (this._starMat) {
-      this._starMat.opacity = pal.starOp;
-      if (this._starPoints) this._starPoints.visible = pal.starOp > 0.02;
+      this._starMat.opacity = a.starOp;
+      if (this._starPoints) this._starPoints.visible = a.starOp > 0.02;
     }
     if (this._waterMat && this._waterMat.uniforms?.uFogColor) {
-      this._waterMat.uniforms.uSunDir.value.copy(this._vScratch);
-      this._waterMat.uniforms.uSunColor.value.setHex(pal.sunCol);
-      this._waterMat.uniforms.uSkyColor.value.setHex(pal.hor);
-      this._waterMat.uniforms.uFogColor.value.setHex(pal.fog);
-      this._waterMat.uniforms.uShallowCol.value.setHex(pal.waterShallow);
-      this._waterMat.uniforms.uDeepCol.value.setHex(pal.waterDeep);
+      this._waterMat.uniforms.uSunDir.value.copy(a.sunDir);
+      this._waterMat.uniforms.uSunColor.value.copy(a.sunCol);
+      this._waterMat.uniforms.uSkyColor.value.copy(a.skyHor);
+      this._waterMat.uniforms.uFogColor.value.copy(a.fog);
+      this._waterMat.uniforms.uShallowCol.value.copy(a.waterShallow);
+      this._waterMat.uniforms.uDeepCol.value.copy(a.waterDeep);
     }
-
     const M = getTownMaterials(this.theme);
-    M.windowGlow.emissiveIntensity = pal.winEmissive;
-    if (M.glowVC) M.glowVC.color.setScalar(clamp(0.84 + pal.winEmissive * 0.14, 0.90, 1.24));
-    M.cloud.color.setHex(pal.cloudCol);
-
-    // 动态调控零点光源温暖光晕池亮度（昼间柔和点缀，黄昏/黑夜/奥术/魔城璀璨温暖！）
+    M.windowGlow.emissiveIntensity = a.winEmissive;
+    if (M.glowVC) M.glowVC.color.setScalar(clamp(0.84 + a.winEmissive * 0.14, 0.90, 1.24));
+    M.cloud.color.copy(a.cloudCol);
     if (this._ambient?.glowPoolMat) {
-      const isWarmNight = isDread || palKey === 'dusk' || palKey === 'night' || palKey === 'arcane' || palKey === 'fortune';
-      const isGolden = palKey === 'archangel' || palKey === 'harvest' || palKey === 'valor' || palKey === 'alchemy';
-      this._ambient.glowPoolMat.uniforms.uIntensity.value = isWarmNight ? 1.12 : (isGolden ? 0.62 : 0.38);
+      this._ambient.glowPoolMat.uniforms.uIntensity.value = a.glowPoolInt;
     }
+  }
+
+  _stepAtmosphere(d) {
+    if (!this._atmoLerping) return;
+    const k = 1 - Math.exp(-d * 7.5);
+    const c = this._atmoCur;
+    const g = this._atmoGoal;
+    c.fog.lerp(g.fog, k); c.skyTop.lerp(g.skyTop, k); c.skyHor.lerp(g.skyHor, k);
+    c.skySun.lerp(g.skySun, k); c.sunCol.lerp(g.sunCol, k); c.hemiSky.lerp(g.hemiSky, k);
+    c.hemiGnd.lerp(g.hemiGnd, k); c.fillCol.lerp(g.fillCol, k); c.beamCol.lerp(g.beamCol, k);
+    c.mistCol.lerp(g.mistCol, k); c.cloudCol.lerp(g.cloudCol, k);
+    c.waterShallow.lerp(g.waterShallow, k); c.waterDeep.lerp(g.waterDeep, k);
+    c.sunDir.lerp(g.sunDir, k).normalize();
+    c.sunInt += (g.sunInt - c.sunInt) * k;
+    c.hemiInt += (g.hemiInt - c.hemiInt) * k;
+    c.fillInt += (g.fillInt - c.fillInt) * k;
+    c.sunGlow += (g.sunGlow - c.sunGlow) * k;
+    c.beamOp += (g.beamOp - c.beamOp) * k;
+    c.mistOp += (g.mistOp - c.mistOp) * k;
+    c.starOp += (g.starOp - c.starOp) * k;
+    c.winEmissive += (g.winEmissive - c.winEmissive) * k;
+    c.glowPoolInt += (g.glowPoolInt - c.glowPoolInt) * k;
+    c.sunSpriteOp += (g.sunSpriteOp - c.sunSpriteOp) * k;
+
+    const diff =
+      Math.abs(c.skyTop.r - g.skyTop.r) + Math.abs(c.skyHor.r - g.skyHor.r) +
+      Math.abs(c.beamCol.r - g.beamCol.r) + Math.abs(c.beamCol.b - g.beamCol.b) +
+      Math.abs(c.sunInt - g.sunInt) + Math.abs(c.glowPoolInt - g.glowPoolInt) +
+      Math.abs(c.starOp - g.starOp) + Math.abs(c.sunDir.x - g.sunDir.x);
+    if (diff < 0.004) {
+      this._copyAtmo(c, g);
+      this._atmoLerping = false;
+    }
+    this._commitAtmoToScene(c);
   }
 
   _computePlotStage(plotId, state) {
@@ -3659,8 +3777,9 @@ export class TownScene3D {
       this._burstLife = 1.15;
     }
 
-    this._focusPos.set(cfg.x * 0.62, cfg.y + 5.8, cfg.z + 13.6);
-    this._focusTgt.set(cfg.x, cfg.y + 2.4, cfg.z);
+    const bDist = Math.max(13.6, cfg.anchorY * 2.45);
+    this._focusPos.set(cfg.x * 0.72 + (cfg.x >= 0 ? 1.5 : -1.5), cfg.y + cfg.anchorY * 0.88 + 2.2, cfg.z + bDist);
+    this._focusTgt.set(cfg.x, cfg.y + cfg.anchorY * 0.54, cfg.z);
     this._focusOverrideTimer = 1.85;
   }
 
@@ -3763,6 +3882,7 @@ export class TownScene3D {
   open(state, opts = {}) {
     this.active = true;
     this.theme = opts.castleTheme === 'dread' ? 'dread' : 'royal';
+    this._overrideTimeOfDay = opts.timeOfDay || null;
     this._onSelect = typeof opts.onSelectBuilding === 'function' ? opts.onSelectBuilding : null;
     this._onHover = typeof opts.onHoverBuilding === 'function' ? opts.onHoverBuilding : null;
     this.hoveredId = null;
@@ -3780,10 +3900,16 @@ export class TownScene3D {
     this._focusOverrideTimer = 0;
 
     this._buildWorldForTheme(this.theme);
-    this.syncState(state || {});
+    this.syncState(state || {}, { instant: true });
 
     const preset = opts.cameraPreset || 'overview';
     this.setCameraPreset(preset);
+    if (typeof opts.drawerOpen === 'boolean') {
+      this._drawerOffsetOverride = opts.drawerOpen;
+    }
+    this._drawerOffsetGoal = this._detectDrawerOpen() ? 1.0 : 0.0;
+    this._drawerOffsetCur = this._drawerOffsetGoal;
+
     const isSmokeUrl = typeof location !== 'undefined' && /[?&]smoke=/.test(location.search || '');
     const runSweep = !opts.instant && !isSmokeUrl && preset === 'overview';
     if (runSweep) {
@@ -3794,6 +3920,7 @@ export class TownScene3D {
       this._entrySweep = null;
       this._camPosCur.copy(this._camPosGoal);
       this._camTgtCur.copy(this._camTgtGoal);
+      this._applyDrawerSafeOffset(this._camPosCur, this._camTgtCur, this._drawerOffsetCur);
     }
     this.camera.position.copy(this._camPosCur);
     this.camera.lookAt(this._camTgtCur);
@@ -3805,17 +3932,63 @@ export class TownScene3D {
   syncState(state, opts = {}) {
     this._lastState = state || {};
     this._justBuiltId = opts?.justBuiltId || null;
+    const prevTheme = this.theme;
     if (opts?.castleTheme && (opts.castleTheme === 'royal' || opts.castleTheme === 'dread') && opts.castleTheme !== this.theme) {
       this.theme = opts.castleTheme;
     }
+    if (opts && 'timeOfDay' in opts) {
+      this._overrideTimeOfDay = opts.timeOfDay || null;
+    }
     this._buildWorldForTheme(this.theme);
-    this._applyAtmosphere(this._lastState);
+    const snapAtmo = !!opts?.instant || prevTheme !== this.theme;
+    this._applyAtmosphere(this._lastState, snapAtmo);
     this._syncPlots(this._lastState);
     this._syncPerfLowMode(true);
 
     if (this._justBuiltId) {
       this._triggerBuildAnimation(this._justBuiltId);
     }
+  }
+
+  // 右侧抽屉安全区构图控制（传 true/false 强制指定，传 null/undefined 自动侦测 #town-drawer 与视口宽度！）
+  setDrawerOffset(isDrawerOpen = null) {
+    this._drawerOffsetOverride = (typeof isDrawerOpen === 'boolean') ? isDrawerOpen : null;
+    this._drawerOffsetGoal = this._detectDrawerOpen() ? 1.0 : 0.0;
+    return this._drawerOffsetGoal > 0.5;
+  }
+
+  _detectDrawerOpen() {
+    if (this._drawerOffsetOverride !== null) return this._drawerOffsetOverride;
+    if (typeof document === 'undefined' || typeof window === 'undefined') return false;
+    if (window.innerWidth < 900) return false;
+    if (document.body?.classList?.contains('town-showcase')) return false;
+    const dr = document.getElementById('town-drawer');
+    if (!dr || dr.style?.display === 'none') return false;
+    return !dr.classList.contains('is-collapsed') && dr.offsetWidth > 80;
+  }
+
+  // 在相机右向/上向空间平滑偏移视点与目标，使聚焦建筑精准落位开放左中 62% 画幅核心且高于底部停靠栏！（零堆分配！）
+  _applyDrawerSafeOffset(posVec, tgtVec, factor) {
+    if (factor <= 0.001) return;
+    this._vFwd.subVectors(tgtVec, posVec);
+    const dist = this._vFwd.length();
+    if (dist < 0.1) return;
+    this._vFwd.multiplyScalar(1 / dist);
+    this._vRight.crossVectors(this._vFwd, this._vWorldUp);
+    const rLen = this._vRight.length();
+    if (rLen < 0.001) return;
+    this._vRight.multiplyScalar(1 / rLen);
+
+    const halfH = dist * 0.36397; // tan(20 deg)
+    const halfW = halfH * (this.camera?.aspect || (16 / 9));
+    const isClose = this._focusOverrideTimer > 0 || (this.camPreset !== 'overview' && this.camPreset !== 'orbit');
+    const shiftX = halfW * (isClose ? 0.32 : 0.14) * factor;
+    const shiftY = -halfH * (isClose ? 0.07 : 0.04) * factor;
+
+    posVec.addScaledVector(this._vRight, shiftX);
+    tgtVec.addScaledVector(this._vRight, shiftX);
+    posVec.y += shiftY;
+    tgtVec.y += shiftY;
   }
 
   // perf-low 超轻量疾速通道：粒子减半 + 关闭次要装饰树/非核心屋顶阴影（低画质 <= 6 阴影，保留全 8 建筑/英雄/水面/拾取！）
@@ -3933,8 +4106,12 @@ export class TownScene3D {
     this._dragYawGoal = 0;
     this._dragPitchGoal = 0;
     this._zoomGoal = 1.0;
-    this._camPosGoal.set(cfg.x * 0.65, cfg.y + 5.6, cfg.z + 12.6);
-    this._camTgtGoal.set(cfg.x, cfg.y + 2.3, cfg.z);
+    const dist = Math.max(13.6, cfg.anchorY * 2.55);
+    const tgtY = cfg.y + cfg.anchorY * 0.56;
+    const posY = cfg.y + cfg.anchorY * 0.90 + 2.2;
+    const posX = cfg.x * 0.72 + (cfg.x >= 0 ? 1.6 : -1.6);
+    this._camPosGoal.set(posX, posY, cfg.z + dist);
+    this._camTgtGoal.set(cfg.x, tgtY, cfg.z);
   }
 
   // 丝滑阻尼鼠标拖拽微旋与滚轮缩放（严密安全限幅：绝不穿入地底或绕至山脉背面！）
@@ -4035,26 +4212,33 @@ export class TownScene3D {
     this._time += d;
     const t = this._time;
     const lerpAmt = 1 - Math.exp(-d * 4.8);
+    this._stepAtmosphere(d);
 
-    // 1) 镜头平滑阻尼插值（含拖拽轨道偏转与滚轮缩放，安全高度钳制，零堆分配！）
+    // 1) 镜头平滑阻尼插值（含右侧抽屉安全区偏移、拖拽轨道偏转与滚轮缩放，零堆分配！）
     this._parallaxX += (this._parallaxTargetX - this._parallaxX) * lerpAmt;
     this._parallaxY += (this._parallaxTargetY - this._parallaxY) * lerpAmt;
     this._dragYawCur += (this._dragYawGoal - this._dragYawCur) * lerpAmt;
     this._dragPitchCur += (this._dragPitchGoal - this._dragPitchCur) * lerpAmt;
     this._zoomCur += (this._zoomGoal - this._zoomCur) * lerpAmt;
+    this._drawerOffsetGoal = this._detectDrawerOpen() ? 1.0 : 0.0;
+    this._drawerOffsetCur += (this._drawerOffsetGoal - this._drawerOffsetCur) * (1 - Math.exp(-d * 6.5));
 
     if (this._entrySweep) {
       this._entrySweep.t += d;
       const k = clamp(this._entrySweep.t / this._entrySweep.dur, 0, 1);
       const inv = 1 - k;
       const ease = 1 - inv * inv * inv;
-      this._camPosCur.lerpVectors(this._entryStartPos, this._camPosGoal, ease);
-      this._camTgtCur.lerpVectors(this._entryStartTgt, this._camTgtGoal, ease);
+      this._vScratch.copy(this._camPosGoal);
+      this._vScratch2.copy(this._camTgtGoal);
+      this._applyDrawerSafeOffset(this._vScratch, this._vScratch2, this._drawerOffsetCur);
+      this._camPosCur.lerpVectors(this._entryStartPos, this._vScratch, ease);
+      this._camTgtCur.lerpVectors(this._entryStartTgt, this._vScratch2, ease);
       if (k >= 1) this._entrySweep = null;
     } else if (this._focusOverrideTimer > 0) {
       this._focusOverrideTimer = Math.max(0, this._focusOverrideTimer - d);
       this._vScratch.copy(this._focusPos);
       this._vScratch2.copy(this._focusTgt);
+      this._applyDrawerSafeOffset(this._vScratch, this._vScratch2, this._drawerOffsetCur);
       this._camPosCur.lerp(this._vScratch, lerpAmt);
       this._camTgtCur.lerp(this._vScratch2, lerpAmt);
     } else if (this.camPreset === 'orbit') {
@@ -4062,6 +4246,7 @@ export class TownScene3D {
       const rad = 30.8 * this._zoomCur;
       this._vScratch.set(Math.sin(ang) * rad, 10.2 + Math.sin(t * 0.36) * 0.9, Math.cos(ang) * rad - 3.0);
       this._vScratch2.set(0.0, 5.0, -3.0);
+      this._applyDrawerSafeOffset(this._vScratch, this._vScratch2, this._drawerOffsetCur);
       this._camPosCur.lerp(this._vScratch, lerpAmt);
       this._camTgtCur.lerp(this._vScratch2, lerpAmt);
     } else {
@@ -4079,6 +4264,7 @@ export class TownScene3D {
       const camZ = Math.max(3.5, tz + rz);
       this._vScratch.set(tx + rx, camY, camZ);
       this._vScratch2.set(tx, ty, tz);
+      this._applyDrawerSafeOffset(this._vScratch, this._vScratch2, this._drawerOffsetCur);
       this._camPosCur.lerp(this._vScratch, lerpAmt);
       this._camTgtCur.lerp(this._vScratch2, lerpAmt);
     }
@@ -4442,6 +4628,8 @@ export class TownScene3D {
       highlightId: this.hoveredId || this._previewHighlightId,
       weekSpectacle: this._weekSpectacle,
       perfLow: this._isPerfLow,
+      drawerOffset: +this._drawerOffsetCur.toFixed(2),
+      atmoLerping: this._atmoLerping,
       activeMotes,
       active: this.active,
       builtCount,
