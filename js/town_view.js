@@ -174,6 +174,20 @@ const TIME_OF_DAY_THEMES = {
     cloudLit: '#bae6fd', cloudLitOp: 0.24, cloudSh: '#1e3a6e',
     bunting: null,
   },
+  dread: {
+    sky: ['#16060f', '#38101c', '#74221d', '#b84222', '#e86f34'],
+    sun: ['#fff1c8', '#ff9b42', '#e04818', '#b82414'],
+    haze: ['#ff9c66', '#d94d26', '#7c1d18'],
+    mtnFar: ['#4c242e', '#321620', '#1c0c14'],
+    mtnNear: ['#3c1d26', '#251118', '#14090e'],
+    snowLit: '#ff8a4c',
+    river: ['#c83010', '#ffb844', '#8c1c08'],
+    birdStroke: '#fda4af',
+    hoverGlow: 'rgba(251,146,60,.94)',
+    rayColor: '#ff9c66', rayOp: 0.24, starOp: 0.62, starColor: '#fed7aa',
+    cloudLit: '#c25a44', cloudLitOp: 0.30, cloudSh: '#3a141c',
+    bunting: ['#dc2626', '#f59e0b', '#fbbf24'],
+  },
 };
 
 function buildBuntingGarland(colors) {
@@ -229,14 +243,15 @@ export function renderTownPanorama(state = {}) {
   ].filter(Boolean).length;
   const totalFacilities = 12;
   const isEn = getLang() === 'en';
+  const isDreadTheme = st._townTheme === 'dread';
   const wk = st.weekEvent || null;
   const wkId = wk?.id || '';
   const tod = (st.timeOfDay === 'day' || st.timeOfDay === 'dusk' || st.timeOfDay === 'night') ? st.timeOfDay : '';
   const wkLabel = wk ? (isEn ? (WEEK_EN_NAMES[wkId] || 'Astrological Week') : String(wk.name || '')) : '';
   const escHtml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const wkLabelSafe = escHtml(wkLabel);
-  const pid = `tp-${wkId || tod || 'std'}-${++_panoScopeSeq}`;
-  const isDarkSky = tod === 'night' || wkId === 'arcane' || wkId === 'fortune' || wkId === 'alchemy';
+  const pid = `tp-${isDreadTheme ? 'dread' : (wkId || tod || 'std')}-${++_panoScopeSeq}`;
+  const isDarkSky = isDreadTheme || tod === 'night' || wkId === 'arcane' || wkId === 'fortune' || wkId === 'alchemy';
 
   const txt = {
     wrapTitle: isEn
@@ -297,7 +312,7 @@ export function renderTownPanorama(state = {}) {
       ? `Built <b>${builtCount}</b>/${totalFacilities}${hasGrail ? ' · ✦ Grail' : ''} · Hover or click buildings to jump`
       : `已建成设施 <b>${builtCount}</b>/${totalFacilities}${hasGrail ? ' · ✦ 圣杯' : ''} · 悬停或点击全景建筑快捷直达`,
   };
-  const theme = WEEK_SKY_THEMES[wkId] || TIME_OF_DAY_THEMES[tod] || {
+  const theme = isDreadTheme ? TIME_OF_DAY_THEMES.dread : (WEEK_SKY_THEMES[wkId] || TIME_OF_DAY_THEMES[tod] || {
     sky: [hasGrail ? '#142f68' : '#112242', hasGrail ? '#2e5d9c' : '#254778', hasGrail ? '#7ca0c9' : '#5e7da6', '#d89d66', '#f2ca8c'],
     sun: ['#fffce6', '#ffde7d', '#f5a64a', '#ffd97a'],
     haze: ['#ffe7b3', '#ffda9e', '#f5b869'],
@@ -310,7 +325,7 @@ export function renderTownPanorama(state = {}) {
     rayColor: '#fff4c8', rayOp: hasGrail ? 0.26 : 0.15, starOp: hasGrail ? 0.68 : 0.42, starColor: '#fff8dc',
     cloudLit: '#fde9c2', cloudLitOp: 0.28, cloudSh: '#7e8cb8',
     bunting: null,
-  };
+  });
 
   let festivalSvg = '';
   if (wkId === 'griffin') {
@@ -453,7 +468,7 @@ export function renderTownPanorama(state = {}) {
   const buntingSvg = buildBuntingGarland(buntingColors);
 
   return `
-  <div class="town-pano-wrap" data-pano-scope="${pid}" data-week-event="${wkId || 'none'}" data-tod="${tod || 'default'}" aria-label="${escAttr(txt.wrapTitle)}">
+  <div class="town-pano-wrap${isDreadTheme ? ' theme-dread' : ''}" data-pano-scope="${pid}" data-town-theme="${isDreadTheme ? 'dread' : 'royal'}" data-week-event="${wkId || 'none'}" data-tod="${tod || 'default'}" aria-label="${escAttr(txt.wrapTitle)}">
     <svg viewBox="0 0 880 176" shape-rendering="geometricPrecision" class="town-pano-svg" data-week-event="${wkId || 'none'}" preserveAspectRatio="xMidYMid slice">
       <defs>
         <style>
@@ -616,12 +631,12 @@ export function renderTownPanorama(state = {}) {
           <stop offset="100%" stop-color="${theme.mtnNear[2]}"/>
         </linearGradient>
         <linearGradient id="${pid}-hill1" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#487c40"/>
-          <stop offset="100%" stop-color="#1d381f"/>
+          <stop offset="0%" stop-color="${isDreadTheme ? '#4b2429' : '#487c40'}"/>
+          <stop offset="100%" stop-color="${isDreadTheme ? '#210e14' : '#1d381f'}"/>
         </linearGradient>
         <linearGradient id="${pid}-hill2" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#5a914b"/>
-          <stop offset="100%" stop-color="#213f21"/>
+          <stop offset="0%" stop-color="${isDreadTheme ? '#5f2d2e' : '#5a914b'}"/>
+          <stop offset="100%" stop-color="${isDreadTheme ? '#2a1216' : '#213f21'}"/>
         </linearGradient>
         <linearGradient id="${pid}-river" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stop-color="${theme.river[0]}" stop-opacity="0.74"/>
@@ -629,18 +644,18 @@ export function renderTownPanorama(state = {}) {
           <stop offset="100%" stop-color="${theme.river[2]}" stop-opacity="0.68"/>
         </linearGradient>
         <linearGradient id="${pid}-stone" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stop-color="#f2e9d8"/>
-          <stop offset="52%" stop-color="#d4c7b0"/>
-          <stop offset="100%" stop-color="#968975"/>
+          <stop offset="0%" stop-color="${isDreadTheme ? '#6b5e73' : '#f2e9d8'}"/>
+          <stop offset="52%" stop-color="${isDreadTheme ? '#493e52' : '#d4c7b0'}"/>
+          <stop offset="100%" stop-color="${isDreadTheme ? '#282030' : '#968975'}"/>
         </linearGradient>
         <linearGradient id="${pid}-stone-shade" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#cfc3ac"/>
-          <stop offset="100%" stop-color="#8c7f6c"/>
+          <stop offset="0%" stop-color="${isDreadTheme ? '#473c4f' : '#cfc3ac'}"/>
+          <stop offset="100%" stop-color="${isDreadTheme ? '#221a28' : '#8c7f6c'}"/>
         </linearGradient>
         <linearGradient id="${pid}-roof-blue" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#589bff"/>
-          <stop offset="52%" stop-color="#2b61bd"/>
-          <stop offset="100%" stop-color="#173274"/>
+          <stop offset="0%" stop-color="${isDreadTheme ? '#ef4444' : '#589bff'}"/>
+          <stop offset="52%" stop-color="${isDreadTheme ? '#a31c24' : '#2b61bd'}"/>
+          <stop offset="100%" stop-color="${isDreadTheme ? '#450a0a' : '#173274'}"/>
         </linearGradient>
         <linearGradient id="${pid}-roof-gold" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="#fff4ad"/>
@@ -812,7 +827,7 @@ export function renderTownPanorama(state = {}) {
       <!-- 中景翠绿山峦与银色山谷溪流 -->
       <path d="M0,128 Q160,90 340,117 T680,109 Q790,94 880,122 L880,176 L0,176 Z" fill="url(#${pid}-hill1)"/>
       <!-- 远坡苍翠针叶松林剪影 -->
-      <g fill="#224621" opacity="0.78">
+      <g fill="${isDreadTheme ? '#3f151b' : '#224621'}" opacity="0.78">
         <polygon points="22,132 29,112 36,132"/><polygon points="33,134 39,118 45,134"/>
         <polygon points="134,125 141,106 148,125"/><polygon points="234,120 241,102 248,120"/>
         <polygon points="530,116 537,100 544,116"/><polygon points="602,122 609,104 616,122"/>
@@ -986,8 +1001,8 @@ export function renderTownPanorama(state = {}) {
           <rect x="486" y="88" width="14" height="8"/><rect x="508" y="88" width="14" height="8"/>
         </g>
         <!-- 外城双侧皇家蓝金垂挂挂毯 -->
-        <path class="pano-royal-banner" d="M388,104 h13 v24 l-6.5,5 l-6.5,-5 Z" fill="#1d4ed8" stroke="#f5c542" stroke-width="0.9"/>
-        <path class="pano-royal-banner" d="M479,104 h13 v24 l-6.5,5 l-6.5,-5 Z" fill="#1d4ed8" stroke="#f5c542" stroke-width="0.9"/>
+        <path class="pano-royal-banner" d="M388,104 h13 v24 l-6.5,5 l-6.5,-5 Z" fill="${isDreadTheme ? '#991b1b' : '#1d4ed8'}" stroke="#f5c542" stroke-width="0.9"/>
+        <path class="pano-royal-banner" d="M479,104 h13 v24 l-6.5,5 l-6.5,-5 Z" fill="${isDreadTheme ? '#991b1b' : '#1d4ed8'}" stroke="#f5c542" stroke-width="0.9"/>
         <!-- 中央主楼（议会大厅/皇宫升级） -->
         <rect x="400" y="${hasCapitol ? 56 : hasHall ? 66 : 74}" width="80" height="${hasCapitol ? 68 : hasHall ? 58 : 50}" fill="url(#${pid}-stone)" stroke="${hasCapitol ? '#b45309' : '#5c5346'}" stroke-width="1.4"/>
         ${hasCapitol
@@ -997,7 +1012,7 @@ export function renderTownPanorama(state = {}) {
              <line x1="400" y1="57" x2="480" y2="57" stroke="#fef08a" stroke-width="2.2"/>
              <line x1="440" y1="33" x2="440" y2="20" stroke="#fef08a" stroke-width="2.4" filter="url(#${pid}-glow)"/>
              <g class="pano-flag pano-flag-wave" style="animation-delay:.35s">
-               <polygon class="pano-royal-banner" points="440,20 459,25 440,30" fill="#2563eb" stroke="#fde047" stroke-width="0.65"/>
+               <polygon class="pano-royal-banner" points="440,20 459,25 440,30" fill="${isDreadTheme ? '#dc2626' : '#2563eb'}" stroke="#fde047" stroke-width="0.65"/>
                <line x1="441" y1="21.8" x2="455.5" y2="25" stroke="#fffbeb" stroke-width="0.65" opacity="0.82"/>
              </g>
              <circle cx="440" cy="20" r="3.4" fill="#fffbeb" stroke="#f59e0b" stroke-width="1" filter="url(#${pid}-glow)"/>
