@@ -3,14 +3,78 @@
 // 搭载完整 13 骨骼 THREE.Bone 骨骼树与 AnimationMixer，支持 idle/walk/attack/hit/defend/cast/death/victory 全套骨骼动作。
 import * as THREE from 'three';
 import { createRigController, getClipsForArchetype } from './rigging.js';
+import { getSharedMaterial } from '../perf_utils.js';
 
 const SHARED_GEO = new Map();
 const SHARED_TEX = new Map();
+const _ANGEL_MAT_KEYS = new Set();
+const _ANGEL_CB_SIDES = new Set();
+const _ANGEL_CB_ENTRIES = [];
+let _lastAngelCbState = null;
+
+const _isAngelCbNow = () => typeof document !== 'undefined' && !!document.body?.classList?.contains('cb-mode');
+const _getAngelAniso = () => (typeof window !== 'undefined' && (window.innerWidth <= 900 || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || ''))) ? 1 : 4;
+
+function _lockAngelFlashBase(m) {
+  if (!m) return m;
+  if (!m.userData) m.userData = {};
+  m.userData.shared = true;
+  if (m.emissive) {
+    if (m.userData._origEmissiveHex === undefined) {
+      m.userData._origEmissiveHex = m.emissive.getHex();
+    }
+    if (m.userData._origEmissiveIntensity === undefined && typeof m.emissiveIntensity === 'number') {
+      m.userData._origEmissiveIntensity = m.emissiveIntensity;
+    }
+    m.userData._flashBaseLocked = true;
+  }
+  return m;
+}
+
+function angelMat(key, factoryFn) {
+  const fullKey = 'angel_' + key;
+  _ANGEL_MAT_KEYS.add(fullKey);
+  return getSharedMaterial(fullKey, () => _lockAngelFlashBase(factoryFn()));
+}
+
+function _applyAngelCbEntry(e, cb) {
+  if (e.mat.color) e.mat.color.setHex(cb ? e.cbCol : e.stdCol);
+  if (e.mat.emissive && e.stdEm !== undefined) {
+    const emHex = cb ? e.cbEm : e.stdEm;
+    e.mat.emissive.setHex(emHex);
+    if (e.mat.userData) e.mat.userData._origEmissiveHex = emHex;
+  }
+  if (typeof e.mat.emissiveIntensity === 'number' && e.stdEmInt !== undefined) {
+    const emInt = cb ? e.cbEmInt : e.stdEmInt;
+    e.mat.emissiveIntensity = emInt;
+    if (e.mat.userData) e.mat.userData._origEmissiveIntensity = emInt;
+  }
+}
+
+function _syncAllAngelCbMaterials() {
+  const cb = _isAngelCbNow();
+  if (cb === _lastAngelCbState) return;
+  _lastAngelCbState = cb;
+  for (let i = 0; i < _ANGEL_CB_ENTRIES.length; i++) {
+    _applyAngelCbEntry(_ANGEL_CB_ENTRIES[i], cb);
+  }
+}
+
+export function getAngelPoolStats() {
+  return {
+    sharedGeos: SHARED_GEO.size,
+    sharedTextures: SHARED_TEX.size,
+    sharedMaterials: _ANGEL_MAT_KEYS.size,
+    cbEntries: _ANGEL_CB_ENTRIES.length,
+  };
+}
 
 function geoOf(k, make) {
   if (!SHARED_GEO.has(k)) {
     const g = make();
+    if (!g.userData) g.userData = {};
     g.userData.shared = true;
+    g.userData._normalsSanitized = true;
     SHARED_GEO.set(k, g);
   }
   return SHARED_GEO.get(k);
@@ -64,7 +128,7 @@ function getArmorTexture() {
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
+  tex.anisotropy = _getAngelAniso();
   tex.userData.shared = true;
   SHARED_TEX.set('angel_gold', tex);
   return tex;
@@ -100,7 +164,7 @@ function getFeatherTexture() {
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.anisotropy = 4;
+  tex.anisotropy = _getAngelAniso();
   tex.userData.shared = true;
   SHARED_TEX.set('angel_feather_v2', tex);
   return tex;
@@ -147,7 +211,7 @@ function getCapeTexture(side = 0) {
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.anisotropy = 4;
+  tex.anisotropy = _getAngelAniso();
   tex.userData.shared = true;
   SHARED_TEX.set(k, tex);
   return tex;
@@ -199,7 +263,7 @@ function getRuneBladeTexture() {
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.anisotropy = 4;
+  tex.anisotropy = _getAngelAniso();
   tex.userData.shared = true;
   SHARED_TEX.set('angel_rune_blade', tex);
   return tex;
@@ -246,7 +310,7 @@ function getCelestialSashTexture(side = 0) {
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.anisotropy = 4;
+  tex.anisotropy = _getAngelAniso();
   tex.userData.shared = true;
   SHARED_TEX.set(k, tex);
   return tex;
@@ -270,109 +334,108 @@ export function createSculptedAngel(side = 0) {
   const root = new THREE.Group();
   root.name = 'SculptedArchangel';
 
+  const isEnemy = side === 1;
+  const sideKey = isEnemy ? 'e' : 'p';
   const goldTex = getArmorTexture();
   const featherTex = getFeatherTexture();
   const capeTex = getCapeTexture(side);
   const hipSashTex = getCelestialSashTexture(side);
   const runeTex = getRuneBladeTexture();
-  const accentHex = side === 1 ? 0xb91c1c : 0x2563eb;
 
-  // Wave 65/84 工作室级 PBR 材质微调：严格校准 envMapIntensity <= 0.48、dark <= 0.12%，金甲与象牙甲开启 DoubleSide 消除敞口头盔穹顶/多层护肩反面镂空
-  const goldMat = new THREE.MeshStandardMaterial({
+  // Wave 65/84/Wave-12：全系 22 组雕塑级 PBR 材质通过 getSharedMaterial 全局池化共享（userData.shared = true + 出生即锁定 flashHit 基线，
+  // 零重复 Shader 编译、零材质内存增长；accentMat 合并至同 cb-mode 阵营 sashMat 减少 1 组材质）
+  const goldMat = angelMat('gold', () => new THREE.MeshStandardMaterial({
     map: goldTex, color: 0xf7d678, roughness: 0.27, metalness: 0.70,
     emissive: 0x6b4208, emissiveIntensity: 0.20, envMapIntensity: 0.48, side: THREE.DoubleSide,
-  });
-  const ivoryMat = new THREE.MeshStandardMaterial({
+  }));
+  const ivoryMat = angelMat('ivory', () => new THREE.MeshStandardMaterial({
     color: 0xe5ddc9, roughness: 0.40, metalness: 0.16,
     emissive: 0x2a2214, emissiveIntensity: 0.08, envMapIntensity: 0.45, side: THREE.DoubleSide,
-  });
-  const silverMat = new THREE.MeshStandardMaterial({
+  }));
+  const silverMat = angelMat('silver', () => new THREE.MeshStandardMaterial({
     color: 0xd4dde8, roughness: 0.26, metalness: 0.64,
     emissive: 0x1a2230, emissiveIntensity: 0.10, envMapIntensity: 0.46,
-  });
-  const visorMat = new THREE.MeshStandardMaterial({
+  }));
+  const visorMat = angelMat('visor', () => new THREE.MeshStandardMaterial({
     color: 0x34435c, roughness: 0.34, metalness: 0.60,
     emissive: 0x182438, emissiveIntensity: 0.30, envMapIntensity: 0.44,
-  });
+  }));
   // 面甲缝内苍蓝金辉神圣双目（小面积高清晰度，零泛光过曝）
-  const eyeGlowMat = new THREE.MeshStandardMaterial({
+  const eyeGlowMat = angelMat('eye_glow', () => new THREE.MeshStandardMaterial({
     color: 0xbae6fd, roughness: 0.16, metalness: 0.10,
     emissive: 0x38bdf8, emissiveIntensity: 1.05, envMapIntensity: 0.44,
-  });
-  const eyePupilMat = new THREE.MeshStandardMaterial({
+  }));
+  const eyePupilMat = angelMat('eye_pupil', () => new THREE.MeshStandardMaterial({
     color: 0xfff3b0, roughness: 0.14, metalness: 0.10,
     emissive: 0xfbbf24, emissiveIntensity: 0.92, envMapIntensity: 0.44,
-  });
-  const robeMat = new THREE.MeshStandardMaterial({
+  }));
+  const robeMat = angelMat('robe', () => new THREE.MeshStandardMaterial({
     color: 0xd6ccb9, roughness: 0.76, metalness: 0.04, envMapIntensity: 0.42, side: THREE.DoubleSide,
-  });
-  const sashMat = new THREE.MeshStandardMaterial({
-    color: side === 1 ? 0xb82428 : 0x1d4ed8, roughness: 0.56, metalness: 0.08,
-    emissive: side === 1 ? 0x3e0e12 : 0x0e2458, emissiveIntensity: 0.32, envMapIntensity: 0.45, side: THREE.DoubleSide,
-  });
-  const hipBannerMat = new THREE.MeshStandardMaterial({
+  }));
+  const sashMat = angelMat('sash_' + sideKey, () => new THREE.MeshStandardMaterial({
+    color: isEnemy ? 0xb82428 : 0x1d4ed8, roughness: 0.54, metalness: 0.10,
+    emissive: isEnemy ? 0x3e0e12 : 0x0e2458, emissiveIntensity: 0.32, envMapIntensity: 0.45, side: THREE.DoubleSide,
+  }));
+  const accentMat = sashMat;
+  const hipBannerMat = angelMat('hip_banner_' + sideKey, () => new THREE.MeshStandardMaterial({
     map: hipSashTex, color: 0xffffff, roughness: 0.56, metalness: 0.12, envMapIntensity: 0.45, side: THREE.DoubleSide,
-  });
-  const accentMat = new THREE.MeshStandardMaterial({
-    color: accentHex, roughness: 0.52, metalness: 0.14,
-    emissive: side === 1 ? 0x420e12 : 0x0e2458, emissiveIntensity: 0.30, envMapIntensity: 0.45, side: THREE.DoubleSide,
-  });
-  const capeOuterMat = new THREE.MeshStandardMaterial({
+  }));
+  const capeOuterMat = angelMat('cape_outer_' + sideKey, () => new THREE.MeshStandardMaterial({
     map: capeTex, color: 0xffffff, roughness: 0.62, metalness: 0.12, envMapIntensity: 0.44, side: THREE.DoubleSide,
-  });
-  const capeInnerMat = new THREE.MeshStandardMaterial({
-    color: side === 1 ? 0xd9a74a : 0xc72834, roughness: 0.64, metalness: 0.14, envMapIntensity: 0.44, side: THREE.DoubleSide,
-  });
-  const skinMat = new THREE.MeshStandardMaterial({
+  }));
+  const capeInnerMat = angelMat('cape_inner_' + sideKey, () => new THREE.MeshStandardMaterial({
+    color: isEnemy ? 0xd9a74a : 0xc72834, roughness: 0.64, metalness: 0.14, envMapIntensity: 0.44, side: THREE.DoubleSide,
+  }));
+  const skinMat = angelMat('skin', () => new THREE.MeshStandardMaterial({
     color: 0xe2b896, roughness: 0.68, metalness: 0.02, envMapIntensity: 0.42,
-  });
+  }));
   // Wave 65：校准圣翼主飞羽/中层覆羽/淡金羽梢的暖象牙金丝渐变，暮光与火山暗光下依然层次分明、绝不过曝白雾
-  const featherMat = new THREE.MeshStandardMaterial({
+  const featherMat = angelMat('feather', () => new THREE.MeshStandardMaterial({
     map: featherTex, color: 0xeae1cc, roughness: 0.52, metalness: 0.08,
     emissive: 0xffeec0, emissiveIntensity: 0.065, envMapIntensity: 0.46, side: THREE.DoubleSide,
-  });
+  }));
   // 金尖中层覆羽材质（温润香槟金丝质感）
-  const covertMat = new THREE.MeshStandardMaterial({
+  const covertMat = angelMat('covert', () => new THREE.MeshStandardMaterial({
     map: featherTex, color: 0xf0d99e, roughness: 0.38, metalness: 0.36,
     emissive: 0x7c5508, emissiveIntensity: 0.11, envMapIntensity: 0.47, side: THREE.DoubleSide,
-  });
+  }));
   // 外翼羽梢清朗淡金高光饰羽（克制自发光，HDR 下闪耀淡金丝边而绝不过曝）
-  const paleGoldTipMat = new THREE.MeshStandardMaterial({
+  const paleGoldTipMat = angelMat('pale_gold_tip', () => new THREE.MeshStandardMaterial({
     color: 0xf7e4a4, roughness: 0.33, metalness: 0.46,
     emissive: 0x78560a, emissiveIntensity: 0.15, envMapIntensity: 0.47, side: THREE.DoubleSide,
-  });
+  }));
   // Wave 44/65 象牙鎏金羽尖精锻刃饰与圣光背晕丝纹材质（严格防过曝、100% flashHit 还原）
-  const gildedIvoryTipMat = new THREE.MeshStandardMaterial({
+  const gildedIvoryTipMat = angelMat('gilded_ivory_tip', () => new THREE.MeshStandardMaterial({
     color: 0xfcf0c6, roughness: 0.26, metalness: 0.56,
     emissive: 0x8a6410, emissiveIntensity: 0.20, envMapIntensity: 0.47, side: THREE.DoubleSide,
-  });
-  const bladeMat = new THREE.MeshStandardMaterial({
+  }));
+  const bladeMat = angelMat('blade', () => new THREE.MeshStandardMaterial({
     color: 0xfff0b8, roughness: 0.18, metalness: 0.48,
     emissive: 0xf7a418, emissiveIntensity: 0.78, envMapIntensity: 0.48,
-  });
+  }));
   // 圣剑护手/剑首镶嵌蓝宝石/红宝石弧面主晶、暖金剑槽烈焰脊与白金太阳剑心脊材质（envMapIntensity <= 0.48）
-  const hiltCabochonMat = new THREE.MeshStandardMaterial({
-    color: side === 1 ? 0xfb7185 : 0x60a5fa,
+  const hiltCabochonMat = angelMat('hilt_cab_' + sideKey, () => new THREE.MeshStandardMaterial({
+    color: isEnemy ? 0xfb7185 : 0x60a5fa,
     roughness: 0.14, metalness: 0.22,
-    emissive: side === 1 ? 0xc81e3a : 0x1d6ff2,
+    emissive: isEnemy ? 0xc81e3a : 0x1d6ff2,
     emissiveIntensity: 0.72, envMapIntensity: 0.48,
-  });
-  const fullerFlameMat = new THREE.MeshStandardMaterial({
+  }));
+  const fullerFlameMat = angelMat('fuller_flame', () => new THREE.MeshStandardMaterial({
     color: 0xffe48e, roughness: 0.16, metalness: 0.40,
     emissive: 0xff8c1a, emissiveIntensity: 0.86, envMapIntensity: 0.48,
-  });
-  const fullerCoreMat = new THREE.MeshStandardMaterial({
+  }));
+  const fullerCoreMat = angelMat('fuller_core', () => new THREE.MeshStandardMaterial({
     color: 0xfff9e2, roughness: 0.14, metalness: 0.24,
     emissive: 0xffdc68, emissiveIntensity: 0.94, envMapIntensity: 0.48,
-  });
-  const bladeAuraMat = new THREE.MeshBasicMaterial({
+  }));
+  const bladeAuraMat = angelMat('blade_aura', () => new THREE.MeshBasicMaterial({
     map: runeTex, color: 0xffd868, transparent: true, opacity: 0.38,
     blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
-  });
-  const haloMat = new THREE.MeshStandardMaterial({
+  }));
+  const haloMat = angelMat('halo', () => new THREE.MeshStandardMaterial({
     color: 0xfcd048, roughness: 0.20, metalness: 0.50,
     emissive: 0xf59e0b, emissiveIntensity: 0.94, envMapIntensity: 0.47,
-  });
+  }));
 
   // 1) 分层 13 骨骼树（节点名与 rigging.js buildAngelClips 严格对齐，boneCount === 13）
   const bRoot = new THREE.Bone(); bRoot.name = 'Root';
@@ -949,62 +1012,29 @@ export function createSculptedAngel(side = 0) {
   const clips = getClipsForArchetype('angel');
   const rig = createRigController(bRoot, skeleton, clips, 'angel');
 
-  // Wave 72 出生时刻幂等锁定全部 22 组神圣材质的自发光基线（_origEmissiveHex / _origEmissiveIntensity），
-  // 保障 1×/2×/3× 高频连击 flashHit 重入时 288 网格圣翼/圣剑/光环 0 漂移 100% 精确还原
-  root.traverse((o) => {
-    if (!o.isMesh || !o.material) return;
-    const mats = Array.isArray(o.material) ? o.material : [o.material];
-    for (const m of mats) {
-      if (!m || !m.emissive) continue;
-      if (!m.userData) m.userData = {};
-      if (m.userData._origEmissiveHex === undefined) {
-        m.userData._origEmissiveHex = m.emissive.getHex();
-      }
-      if (m.userData._origEmissiveIntensity === undefined && typeof m.emissiveIntensity === 'number') {
-        m.userData._origEmissiveIntensity = m.emissiveIntensity;
-      }
-      m.userData._flashBaseLocked = true;
+  // Wave 84/Wave-12：全局零 GC 实时 body.cb-mode 色盲模式阵营斗篷/腰幡/剑晶同步（按阵营仅注册一次，关闭时 100% 比特精确还原并同步 flashHit 基线）
+  if (!_ANGEL_CB_SIDES.has(sideKey)) {
+    _ANGEL_CB_SIDES.add(sideKey);
+    const curCb = _isAngelCbNow();
+    const newEntries = [
+      { mat: sashMat,         stdCol: isEnemy ? 0xb82428 : 0x1d4ed8, cbCol: isEnemy ? 0xd55e00 : 0x56b4e9, stdEm: isEnemy ? 0x3e0e12 : 0x0e2458, cbEm: isEnemy ? 0x622600 : 0x185078, stdEmInt: 0.32, cbEmInt: 0.42 },
+      { mat: hiltCabochonMat, stdCol: isEnemy ? 0xfb7185 : 0x60a5fa, cbCol: isEnemy ? 0xf97316 : 0x56b4e9, stdEm: isEnemy ? 0xc81e3a : 0x1d6ff2, cbEm: isEnemy ? 0xd55e00 : 0x2898d8, stdEmInt: 0.72, cbEmInt: 0.76 },
+      { mat: capeInnerMat,    stdCol: isEnemy ? 0xd9a74a : 0xc72834, cbCol: isEnemy ? 0xe69f00 : 0x56b4e9 },
+      { mat: capeOuterMat,    stdCol: 0xffffff,                      cbCol: isEnemy ? 0xffc070 : 0xb8ecff, stdEm: 0x000000, cbEm: isEnemy ? 0x6e2a00 : 0x185078, stdEmInt: 1.0, cbEmInt: 0.44 },
+      { mat: hipBannerMat,    stdCol: 0xffffff,                      cbCol: isEnemy ? 0xffc070 : 0xb8ecff, stdEm: 0x000000, cbEm: isEnemy ? 0x6e2a00 : 0x185078, stdEmInt: 1.0, cbEmInt: 0.44 },
+    ];
+    for (let i = 0; i < newEntries.length; i++) {
+      _ANGEL_CB_ENTRIES.push(newEntries[i]);
+      _applyAngelCbEntry(newEntries[i], curCb);
     }
-  });
+    if (_lastAngelCbState !== curCb) _syncAllAngelCbMaterials();
+  } else {
+    _syncAllAngelCbMaterials();
+  }
+  skirt.onBeforeRender = _syncAllAngelCbMaterials;
 
-  // Wave 84 零分配 1 帧实时 body.cb-mode 色盲模式阵营斗篷/腰幡/剑晶同步（友方天青 #56B4E9 <-> 敌方橘橙 #D55E00，关闭时 100% 比特精确还原并同步 flashHit 基线）
-  const isEnemy = side === 1;
-  const _angelCbEntries = [
-    { mat: sashMat,         stdCol: isEnemy ? 0xb82428 : 0x1d4ed8, cbCol: isEnemy ? 0xd55e00 : 0x56b4e9, stdEm: isEnemy ? 0x3e0e12 : 0x0e2458, cbEm: isEnemy ? 0x622600 : 0x185078, stdEmInt: 0.32, cbEmInt: 0.42 },
-    { mat: accentMat,       stdCol: accentHex,                     cbCol: isEnemy ? 0xd55e00 : 0x56b4e9, stdEm: isEnemy ? 0x420e12 : 0x0e2458, cbEm: isEnemy ? 0x662800 : 0x185078, stdEmInt: 0.30, cbEmInt: 0.42 },
-    { mat: hiltCabochonMat, stdCol: isEnemy ? 0xfb7185 : 0x60a5fa, cbCol: isEnemy ? 0xf97316 : 0x56b4e9, stdEm: isEnemy ? 0xc81e3a : 0x1d6ff2, cbEm: isEnemy ? 0xd55e00 : 0x2898d8, stdEmInt: 0.72, cbEmInt: 0.76 },
-    { mat: capeInnerMat,    stdCol: isEnemy ? 0xd9a74a : 0xc72834, cbCol: isEnemy ? 0xe69f00 : 0x56b4e9 },
-    { mat: capeOuterMat,    stdCol: 0xffffff,                      cbCol: isEnemy ? 0xffc070 : 0xb8ecff, stdEm: 0x000000, cbEm: isEnemy ? 0x6e2a00 : 0x185078, stdEmInt: 1.0, cbEmInt: 0.44 },
-    { mat: hipBannerMat,    stdCol: 0xffffff,                      cbCol: isEnemy ? 0xffc070 : 0xb8ecff, stdEm: 0x000000, cbEm: isEnemy ? 0x6e2a00 : 0x185078, stdEmInt: 1.0, cbEmInt: 0.44 },
-  ];
-  let _lastAngelCb = null;
-  const syncAngelCb = () => {
-    const cb = typeof document !== 'undefined' && !!document.body?.classList?.contains('cb-mode');
-    if (cb === _lastAngelCb) return;
-    _lastAngelCb = cb;
-    for (let i = 0; i < _angelCbEntries.length; i++) {
-      const e = _angelCbEntries[i];
-      if (e.mat.color) e.mat.color.setHex(cb ? e.cbCol : e.stdCol);
-      if (e.mat.emissive && e.stdEm !== undefined) {
-        const emHex = cb ? e.cbEm : e.stdEm;
-        e.mat.emissive.setHex(emHex);
-        if (e.mat.userData) e.mat.userData._origEmissiveHex = emHex;
-      }
-      if (typeof e.mat.emissiveIntensity === 'number' && e.stdEmInt !== undefined) {
-        const emInt = cb ? e.cbEmInt : e.stdEmInt;
-        e.mat.emissiveIntensity = emInt;
-        if (e.mat.userData) e.mat.userData._origEmissiveIntensity = emInt;
-      }
-    }
-  };
-  syncAngelCb();
-  const _prevSkirtObg = skirt.onBeforeRender;
-  skirt.onBeforeRender = function (...args) {
-    syncAngelCb();
-    if (typeof _prevSkirtObg === 'function') _prevSkirtObg.apply(this, args);
-  };
-
-  root.userData.syncCbColor = syncAngelCb;
+  root.userData.syncCbColor = _syncAllAngelCbMaterials;
+  root.userData._matsPreCalibrated = true;
   root.userData.type = 'angel';
   root.userData.side = side;
   root.userData.fromGltf = true;
