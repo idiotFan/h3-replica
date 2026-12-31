@@ -8533,7 +8533,7 @@ export class UI {
              <h3>Hex Tactics &amp; Essential Hotkeys</h3>
              <div class="card-stats" style="font-size:12.5px;line-height:1.8">
                • World Map: <b>WASD/Arrows</b> Pan · <b>Q/E &amp; RMB Drag</b> Orbit · <b>Wheel</b> Zoom · <b>F/Home</b> Focus Hero/Castle · <b>G</b> Resume Route · <b>Ctrl+Z</b> Undo · <b>P</b> Photo Mode<br>
-               • Quick Panels: <b>C</b> Castle · <b>H</b> Hero · <b>M (1–6)</b> Adv. Magic · <b>T</b> World Atlas · <b>K</b> Kingdom · <b>B</b> Codex · <b>Tab/1–3/N</b> Cycle Hero · <b>Z</b> Rest/Wake · <b>Space</b> End Turn · <b>F1</b> Hotkeys<br>
+               • Quick Panels: <b>C</b> 3D Town · <b>H</b> Hero · <b>M (1–6)</b> Adv. Magic · <b>T</b> World Atlas · <b>K</b> Kingdom · <b>B</b> Codex · <b>Tab/1–3/N</b> Cycle Hero · <b>Z</b> Rest/Wake · <b>Space</b> End Turn · <b>F9</b> Perf HUD · <b>F1</b> Guide<br>
                • Hex Battle: <b>W</b> Wait · <b>D</b> Defend · <b>S (1–6)</b> Spells · <b>E</b> Hero Ultimate · <b>I/RMB</b> Inspect · <b>T</b> Threat · <b>L</b> Log · <b>V</b> Camera · <b>A</b> Auto · <b>Q</b> Quick · <b>F</b> Speed · <b>R</b> Retreat · <b>1–3 / ←→</b> Modal Nav<br>
                • Unit Traits: Archangel Celestial Smite + Holy Revival, Marksman Double Shot, Royal Griffin Unlimited Retaliation, Crusader Double Strike, Champion Joust, Black Dragon Magic Immune + Breath!
              </div>
@@ -8542,22 +8542,44 @@ export class UI {
              <h3>六角棋战术与全套快捷键</h3>
              <div class="card-stats" style="font-size:12.5px;line-height:1.8">
                • 大地图：<b>WASD/方向键</b>平移 · <b>Q/E 与右键拖拽</b>旋转 · <b>滚轮</b>缩放 · <b>F/Home</b> 定位英雄/回城 · <b>G</b> 跨日续行 · <b>Ctrl+Z</b> 撤销 · <b>P</b> 纯净摄影<br>
-               • 快捷面板：<b>C</b> 城堡 · <b>H</b> 英雄 · <b>M (1–6)</b> 冒险法术 · <b>T</b> 世界沙盘 · <b>K</b> 王国 · <b>B</b> 图鉴 · <b>Tab/1–3/N</b> 切英雄 · <b>Z</b> 休整/唤醒 · <b>空格</b>结束回合 · <b>F1</b> 完整键位<br>
+               • 快捷面板：<b>C</b> 3D主城 · <b>H</b> 英雄 · <b>M (1–6)</b> 冒险法术 · <b>T</b> 世界沙盘 · <b>K</b> 王国 · <b>B</b> 图鉴 · <b>Tab/1–3/N</b> 切英雄 · <b>Z</b> 休整/唤醒 · <b>空格</b>结束回合 · <b>F9</b> 性能监控 · <b>F1</b> 指南<br>
                • 战场：<b>W</b> 等待 · <b>D</b> 防御 · <b>S (1–6)</b> 魔法书 · <b>E</b> 绝技 · <b>I/右键</b> 档案 · <b>T</b> 危险域 · <b>L</b> 日志 · <b>V</b> 视角 · <b>A</b> 自动 · <b>Q</b> 速战 · <b>F</b> 变速 · <b>R</b> 撤退 · <b>1–3 / ←→</b> 弹窗导航<br>
                • 兵种特技：圣殿天使天界裁决+圣光复苏、神射手连射、皇家狮鹫无限反击、十字军连斩、骑士冲锋、黑龙魔免+龙息穿透！
              </div>
            </div>`;
+      const townPerfBox = en
+        ? `<div id="help-town-perf-box" class="panel-box help-town-perf-box">
+             <h3>Full-Screen 3D Town Screen &amp; Performance Controls</h3>
+             <div class="card-stats" style="font-size:12.5px;line-height:1.8">
+               • <b>Enter 3D Town</b>: Press <b>C</b> or double-click any owned Castle to enter the full-bleed 3D Citadel (live biome valley harmonized to Classic / Highland / Skirmish / Ashen / Dread Fortress).<br>
+               • <b>3D Camera &amp; Showcase</b>: Click any 3D building to open its panel · Drag to orbit · Wheel to zoom · <b>1–6</b> Camera Presets · <b>O</b> Valley Orbit Tour · <b>H</b> Pure Showcase · <b>Tab</b> Switch Castles · <b>2D Map</b> Blueprint toggle.<br>
+               • <b>Command Dock &amp; Garrison</b>: <b>B</b> Build · <b>R</b> Recruit · <b>A</b> Mage Guild · <b>T</b> Tavern · <b>M</b> Market · <b>G</b> Garrison · Dual 7-Slot Army Bar (Click swap/merge · Double-click move · <b>Shift+Click</b> 50/50 split) · Quick-Hire <b>Shift+Click</b> +1 · <b>⚔ Relics</b> shortcut.<br>
+               • <b>Performance &amp; Quality</b>: Press <b>F9</b> anytime to toggle the live FPS / Draw-Call / Tris Perf HUD; open Settings for <b>Auto / High / Medium / Low</b> adaptive quality (Low enables zero-blur Compositor Turbo).
+             </div>
+           </div>`
+        : `<div id="help-town-perf-box" class="panel-box help-town-perf-box">
+             <h3>全屏 3D 主城与性能画质操控</h3>
+             <div class="card-stats" style="font-size:12.5px;line-height:1.8">
+               • <b>进入 3D 主城</b>：按 <b>C</b> 或双击己方城堡直达无边框全屏 3D 王城圣殿（实时联动翡翠/高地/秋原/灰烬/暗影要塞生态谷地）。<br>
+               • <b>3D 镜头与纯景</b>：直接点击 3D 建筑进入对应面板 · 拖拽环绕 · 滚轮缩放 · <b>1–6</b> 镜头预设 · <b>O</b> 峡谷巡游环绕 · <b>H</b> 纯景观赏模式 · <b>Tab</b> 多城堡秒切 · 支持随时切回 <b>2D 蓝图</b>。<br>
+               • <b>指令坞与双排驻军</b>：<b>B</b> 建设 · <b>R</b> 招募 · <b>A</b> 魔法塔 · <b>T</b> 酒馆 · <b>M</b> 商行 · <b>G</b> 驻防 · 底部双排 7 格驻军栏（点击互换/合并 · 双击快转 · <b>Shift+点击</b>对半拆分）· 快捷征募 <b>Shift+点击</b>+1 · <b>⚔ 装备</b>一键直达神器。<br>
+               • <b>性能监控与画质</b>：随时按 <b>F9</b> 开关实时 FPS / Draw-Call / 面数监控 HUD；在系统设置中可切换 <b>自动 / 高 / 中 / 低</b> 智能画质（低档自动开启零模糊极速直出）。
+             </div>
+           </div>`;
       const bodyHtml = guideTab === 'strategy'
         ? `<div class="help-single-pane">${stratBox}</div>`
-        : guideTab === 'combat'
-          ? `<div class="help-single-pane">${combatBox}</div>`
-          : `<div class="hero-sheet-grid">${stratBox}${combatBox}</div>`;
+        : guideTab === 'town'
+          ? `<div class="help-single-pane">${townPerfBox}</div>`
+          : guideTab === 'combat'
+            ? `<div class="help-single-pane">${combatBox}</div>`
+            : `<div class="hero-sheet-grid">${stratBox}${combatBox}</div><div class="help-town-perf-wrap">${townPerfBox}</div>`;
       const kbdTip = i18nT('tab.kbdHint', '使用 ← / → 方向键快捷切换页签');
       this.openModal(
         `<div class="modal-title">${icon('compass', 20)} ${en ? "Field Guide · Age of Thrones Collector's Edition" : '征战指南 · 王座纪元典藏版'}</div>
          <div class="tab-bar" role="tablist" aria-label="${i18nT('tab.helpAria', '征战指南章节页签')}">
            <button type="button" role="tab" aria-selected="${guideTab === 'all' ? 'true' : 'false'}" class="tab-btn ${guideTab === 'all' ? 'active' : ''}" data-help-tab="all" title="${kbdTip}">${i18nT('help.tab.all', '✦ 全景总览')}</button>
            <button type="button" role="tab" aria-selected="${guideTab === 'strategy' ? 'true' : 'false'}" class="tab-btn ${guideTab === 'strategy' ? 'active' : ''}" data-help-tab="strategy" title="${kbdTip}">${i18nT('help.tab.strategy', '🏰 模式与大地图')}</button>
+           <button type="button" role="tab" aria-selected="${guideTab === 'town' ? 'true' : 'false'}" class="tab-btn ${guideTab === 'town' ? 'active' : ''}" data-help-tab="town" title="${kbdTip}">${i18nT('help.tab.town', '🏛 3D主城与性能')}</button>
            <button type="button" role="tab" aria-selected="${guideTab === 'combat' ? 'true' : 'false'}" class="tab-btn ${guideTab === 'combat' ? 'active' : ''}" data-help-tab="combat" title="${kbdTip}">${i18nT('help.tab.combat', '⚔ 战术与快捷键')}</button>
          </div>
          ${bodyHtml}

@@ -7837,14 +7837,83 @@ body.perf-low .castle-bld-card.is-focused-pulse {
   .town-dock-recruit { display: none; }
 }
 
-/* 移动端横屏超紧凑适配（844×390） */
+.help-town-perf-wrap {
+  margin-top: 10px;
+}
+.help-town-perf-box {
+  border-color: rgba(250, 204, 21, .52);
+  background: linear-gradient(160deg, rgba(46, 34, 14, .72), rgba(20, 15, 9, .88));
+}
+
+/* 移动端横屏超紧凑适配（844×390）— 居中 3D 主城高可视率、零重叠、零溢出 */
 @media (max-height: 460px) and (orientation: landscape) {
-  .town-header { min-height: 40px; padding: 3px 8px; gap: 6px; }
-  .town-crest { width: 24px; height: 24px; }
-  .town-name { font-size: 14px; }
+  .town-header {
+    min-height: 36px;
+    padding: 3px 8px;
+    gap: 5px;
+  }
+  .town-hd-left { flex: 0 1 215px; gap: 5px; }
+  .town-crest { width: 22px; height: 22px; }
+  .town-name { font-size: 13px; max-width: 118px; }
+  body.lang-en .town-name { font-size: 11.5px; max-width: 136px; }
+  .town-built-pill { font-size: 9px; padding: 1px 4px; }
+  .town-switcher { gap: 3px; }
+  .town-sw-pill { font-size: 8.5px; padding: 0.5px 4px; max-width: 88px; }
+  .town-res-pill { padding: 1.5px 5px; font-size: 10px; }
+  .town-res-pill .th-inc { display: none; }
   .town-cam-bar, .town-fort-pill, .town-week-pill { display: none; }
-  .town-drawer { top: 44px; bottom: 84px; width: 48vw; }
-  .town-dock { min-height: 78px; padding: 4px 8px; gap: 6px; }
-  .town-army-slot { width: 34px; height: 30px; }
+  .town-showcase-btn { padding: 2.5px 5px; min-width: 22px; font-size: 10px; }
+  .town-bp-toggle { padding: 2.5px 6px; font-size: 9.5px; }
+  .town-leave-btn { padding: 2.5px 7px; font-size: 9.5px; letter-spacing: 0; }
+
+  .town-bp-panel {
+    top: 46px;
+    left: 6px;
+    width: calc(100vw - min(378px, 46vw) - 18px);
+    padding: 6px 8px 3px;
+  }
+  .town-bp-panel .town-pano-wrap { height: 104px; margin-bottom: 4px; }
+  .town-build-banner { top: 48px; padding: 4px 10px; font-size: 11px; }
+
+  .town-drawer {
+    top: 46px;
+    right: 6px;
+    bottom: 92px;
+    width: min(378px, 46vw);
+  }
+  .town-drawer-head { padding: 4px 8px; }
+  .town-drawer-title { font-size: 12px; }
+  .town-drawer-min-btn { width: 22px; height: 22px; font-size: 13px; }
+  .town-drawer-body { padding: 6px 8px 8px; }
+  .town-drawer-body .cards,
+  .town-drawer-body .cards-wide,
+  .mage-spell-grid { grid-template-columns: 1fr; gap: 6px; }
+  .mage-stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  .town-dock {
+    min-height: 76px;
+    padding: 3px 6px 4px;
+    gap: 5px;
+  }
+  .town-dock-nav { flex: 0 0 226px; min-width: 214px; gap: 3px; }
+  .town-nav-tabs { gap: 2.5px; }
+  .town-nav-tabs .tab-btn { padding: 2.5px 2px; font-size: 9.5px; gap: 2px; }
+  body.lang-en .town-nav-tabs .tab-btn { font-size: 9px; }
+  .tnav-cnt { font-size: 8.5px; padding: 0 3px; }
+  .town-dock-drawer-btn { padding: 2px 5px; font-size: 9.5px; }
+  .town-dock-army { gap: 2.5px; }
+  .town-army-row { gap: 3px; }
+  .town-army-lead { width: 76px; padding: 1.5px 4px; gap: 3px; }
+  .tal-crest, .tal-ava { width: 18px; height: 18px; }
+  .tal-name { font-size: 9px; }
+  .tal-pow { font-size: 8.5px; }
+  .town-army-slots { gap: 2.5px; }
+  .town-army-slot { width: 32px; height: 26px; }
+  .tas-ico svg { width: 17px; height: 17px; }
+  .tas-cnt { font-size: 8.5px; padding: 0 2.5px; }
+  .town-army-act { width: 68px; padding: 2px 4px; font-size: 9px; }
+  .town-dock-foot-row { gap: 5px; }
+  .town-hs-pill { font-size: 9px; padding: 1px 5px 1px 2px; }
+  .town-hero-sheet-btn { font-size: 9px; padding: 1px 6px; }
   .town-army-hint, .town-dock-recruit, .town-hotkey-strip, .town-quick-pills, .town-whisper { display: none; }
 }
