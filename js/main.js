@@ -85,6 +85,21 @@ renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
+let _webglContextLost = false;
+const _bootMetrics = { startedAt: performance.now(), doneAt: null, elapsedMs: null };
+renderer.domElement.addEventListener('webglcontextlost', e => {
+  e.preventDefault();
+  _webglContextLost = true;
+  _lastLoopNow = 0;
+  disposeComposer();
+}, false);
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  _webglContextLost = false;
+  _lastAppliedShadowEnabled = !renderer.shadowMap.enabled;
+  applyQuality();
+  markShadowDirty();
+  if (townScene?.active) townScene.syncState?.(state);
+}, false);
 container.appendChild(renderer.domElement);
 
 const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 500);
@@ -170,6 +185,10 @@ let _townDragActive = false;
 let _townDragMoved = false;
 let _townLastX = 0;
 let _townLastY = 0;
+let _townTouchMode = null;
+let _townTouchX = 0;
+let _townTouchY = 0;
+let _townPinchDist = 0;
 let _townBuildAnimUntil = 0;
 let _townFadeTimer = null;
 const TOWN_CAM_PRESETS = ['overview', 'citadel', 'barracks', 'arcane', 'market', 'orbit'];
@@ -235,6 +254,7 @@ let outputPass = null;
 let bloomEnabled = false;
 
 function ensureComposer() {
+  if (_webglContextLost) return null;
   if (composer) return composer;
   const w = Math.max(1, window.innerWidth);
   const h = Math.max(1, window.innerHeight);
@@ -629,6 +649,47 @@ ui.closeModal = function (...args) {
   }
   return res;
 };
+// 战场单位血条 DOM 投影脏坐标缓存（偏移 <0.5px 且可见性不变时跳过 style 写入，消除 60Hz 样式重算）
+const _lblProjV = new THREE.Vector3();
+const _refreshUiStats = { calls: 0, topbarSkips: 0, heroBarSkips: 0, questSkips: 0, heroTabSkips: 0, labelSkips: 0, labelProjSkips: 0 };
+const _origPosStackLabel = typeof ui.positionStackLabel === 'function' ? ui.positionStackLabel.bind(ui) : null;
+if (_origPosStackLabel) {
+  ui.positionStackLabel = function (st, cam) {
+    if (!st?.label || !st?.mesh || !cam) return;
+    const retalSpent = !!(st.alive && (st.retaliated || st.retaliationsLeft <= 0));
+    if (st._lblRetalSpent !== retalSpent) {
+      if (typeof ui._renderStackLabelInner === 'function') {
+        ui._renderStackLabelInner(st.label, st);
+      } else {
+        st._lblLastX = NaN;
+        st._lblLastVis = null;
+        return _origPosStackLabel(st, cam);
+      }
+    }
+    _lblProjV.copy(st.mesh.position);
+    _lblProjV.y += st.type === 'dragon' ? 2.25
+      : st.type === 'angel' ? 2.15
+      : (st.type === 'champion' || st.type === 'champion2') ? 1.88
+      : 1.56;
+    _lblProjV.project(cam);
+    const behind = _lblProjV.z > 1;
+    const sx = (_lblProjV.x * 0.5 + 0.5) * window.innerWidth;
+    const sy = (-_lblProjV.y * 0.5 + 0.5) * window.innerHeight;
+    if (st._lblLastVis === !behind && (behind || (Math.abs(sx - st._lblLastX) < 0.5 && Math.abs(sy - st._lblLastY) < 0.5))) {
+      _refreshUiStats.labelProjSkips++;
+      return;
+    }
+    st._lblLastVis = !behind;
+    st._lblLastX = sx;
+    st._lblLastY = sy;
+    if (behind) {
+      st.label.style.display = 'none';
+    } else {
+      if (st.label.style.display !== 'block') st.label.style.display = 'block';
+      st.label.style.transform = `translate(-50%,-100%) translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px)`;
+    }
+  };
+}
 
 // ---------- 拾取账本（供 undoMove 回滚 main.js 侧的资源 / 宝物属性） ----------
 // map.js 的 undoMove 会对每一件本次移动中拾取的东西回调 events.onUndoPickup(kind, data)。
@@ -998,6 +1059,8 @@ function closeTownScreen({ fromCloseModal = false, fromUi = false, restoreMode =
   try {
     _townDragActive = false;
     _townDragMoved = false;
+    _townTouchMode = null;
+    _townPinchDist = 0;
     ui.setTownHoverInfo?.(null);
     if (townScene) townScene.close();
     stopCastleMusic();
@@ -3164,10 +3227,11 @@ function enterMap() {
   state.mode = 'map';
   _lastBiomeTgtX = NaN;
   _lastBiomeTgtZ = NaN;
+  invalidateUiMemo();
   ui.setMode('map');
   controls.enabled = true;
   setCameraMap(true);
-  refreshUI();
+  refreshUI(true);
   // 确保画布可聚焦，WASD 才能稳定收到按键
   renderer.domElement.tabIndex = 0;
   renderer.domElement.style.outline = 'none';
@@ -3968,6 +4032,9 @@ function getPerfStats() {
     pixelRatio: +renderer.getPixelRatio().toFixed(2),
     drsScale: DRS_LADDER[clamp(_drsStep, 0, DRS_LADDER.length - 1)],
     isSoftwareGpu: _isSoftwareGpu,
+    contextLost: _webglContextLost,
+    hasContextLostGuard: true,
+    bootMs: _bootMetrics.elapsedMs,
     perfHud: _perfHudVisible,
     minimapDraws: minimap?.getDrawCount?.() ?? 0,
     minimapLastRedrawMs: minimap?.getLastRedrawMs?.() ?? 0,
@@ -3975,6 +4042,7 @@ function getPerfStats() {
     shadowSkipped: _shadowSkippedCount,
     prewarmDone: _prewarmState.done,
     shadersPrecompiled: _prewarmState.shadersCompiled,
+    uiMemoStats: { ..._refreshUiStats },
     fps: fm.fps,
     avgMs: fm.avgMs,
     p50Ms: fm.p50Ms,
@@ -3982,6 +4050,56 @@ function getPerfStats() {
     samples: fm.samples,
     ...scStats,
   };
+}
+
+function benchmarkScene(frames = 15) {
+  const n = clamp(Math.round(Number(frames) || 15), 3, 180);
+  return new Promise((resolve) => {
+    const samples = [];
+    let lastTs = 0;
+    let count = 0;
+    const tick = (ts) => {
+      if (lastTs > 0) {
+        samples.push(Math.max(0.5, ts - lastTs));
+        count++;
+      }
+      lastTs = ts;
+      if (count < n) {
+        requestAnimationFrame(tick);
+        return;
+      }
+      samples.sort((a, b) => a - b);
+      let sum = 0;
+      for (let i = 0; i < samples.length; i++) sum += samples[i];
+      const avgMs = +(sum / samples.length).toFixed(1);
+      const p50Ms = +samples[Math.floor(samples.length * 0.5)].toFixed(1);
+      const p95Ms = +samples[Math.min(samples.length - 1, Math.floor(samples.length * 0.95))].toFixed(1);
+      const activeScene = state.mode === 'town'
+        ? (townScene?.scene || null)
+        : (state.mode === 'battle' ? battleScene : mapScene);
+      const scStats = getSceneStats(activeScene, renderer);
+      resolve({
+        frames: samples.length,
+        mode: state.mode,
+        quality: state.quality,
+        effectiveTier: _effectiveTier,
+        drsScale: DRS_LADDER[clamp(_drsStep, 0, DRS_LADDER.length - 1)],
+        fps: Math.round(1000 / Math.max(1, avgMs)),
+        avgMs,
+        p50Ms,
+        p95Ms,
+        calls: scStats.calls,
+        triangles: scStats.triangles,
+        meshes: scStats.meshes,
+        visibleMeshes: scStats.visibleMeshes,
+        castShadows: scStats.castShadows,
+        geometries: scStats.geometries,
+        textures: scStats.textures,
+        programs: scStats.programs,
+      });
+    };
+    requestAnimationFrame(tick);
+  });
 }
 function applyUiScale(sc) {
   const val = ['0.9', '1', '1.1'].includes(String(sc)) ? String(sc) : '1';
@@ -5050,9 +5168,31 @@ function redrawTextSpriteInPlace(sprite, text, { size = 40, color = '#fff4d6', b
   return true;
 }
 
-/** 同步全部 3D 大地图实体（英雄、城堡、矿场、拾取物、宝物、奇观、野怪、敌将）浮标为当前语言 */
-function syncWorldMapLabels() {
+/** 同步全部 3D 大地图实体（英雄、城堡、矿场、拾取物、宝物、奇观、野怪、敌将）浮标为当前语言（脏签名记忆化，零冗余遍历） */
+let _lastWorldLabelsSig = '';
+let _lastTopbarSig = '';
+let _lastHeroBarSig = '';
+let _lastQuestSig = '';
+let _lastHeroTabsSig = '';
+let _lastMuteSig = null;
+
+function invalidateUiMemo() {
+  _lastWorldLabelsSig = '';
+  _lastTopbarSig = '';
+  _lastHeroBarSig = '';
+  _lastQuestSig = '';
+  _lastHeroTabsSig = '';
+  _lastMuteSig = null;
+}
+
+function syncWorldMapLabels(force = false) {
   if (!world || !world.built) return;
+  const sig = `${getLang()}|${world._worldStateRev || 0}|${world.objects?.size || 0}|${world.playerHeroes?.length || 0}|${world.enemyHeroes?.length || 0}|${state.heroes?.length || 0}`;
+  if (!force && sig === _lastWorldLabelsSig) {
+    _refreshUiStats.labelSkips++;
+    return;
+  }
+  _lastWorldLabelsSig = sig;
   const objStyle = (obj) => {
     const d = obj.data || {};
     if (obj.kind === 'castle') return { scale: 0.85, color: '#a8d4ff', border: 'rgba(79,159,255,0.9)' };
@@ -5093,16 +5233,17 @@ function syncWorldMapLabels() {
 
 /** 统一中/英双语热切换同步器：即时重绘全量 HUD、3D 浮标、战斗日志、魔法书、瞄准条与当前打开弹窗（0 残留） */
 function syncAllLanguageUI() {
+  invalidateUiMemo();
   ui.renderStartPickers?.();
   ui.syncStartProgressTooltips?.();
   syncContinueSaveButton();
-  syncWorldMapLabels();
+  syncWorldMapLabels(true);
   syncDayPhasePill();
   ui.syncGuideToasts?.();
   ui.syncBattleLogI18n?.();
   ui.updateMuteButton(state.muted);
   if (state.mode === 'map') {
-    refreshUI();
+    refreshUI(true);
     syncDimensionDoorBar();
   } else if (state.mode === 'battle' && battle) {
     ui.updateTopbar?.(state);
@@ -5119,20 +5260,76 @@ function syncAllLanguageUI() {
   ui.refreshOpenModalI18n?.();
 }
 
-function refreshUI() {
+function refreshUI(force = false) {
+  _refreshUiStats.calls++;
   if ((state.res?.gold || 0) >= 10000) unlockAchievement('emperor_rich');
   if ((state.hero?.mp || 0) >= (state.hero?.mpMax || 10) * 2) unlockAchievement('mana_overlord');
   world?.syncHeroAuras?.(state.heroes);
   world?.syncCastleGarrison?.((state.garrison || []).reduce((s, g) => s + (g.count || 0), 0));
-  if (state.mode !== 'town') syncWorldMapLabels();
+  if (state.mode !== 'town') syncWorldMapLabels(force);
   syncDayPhasePill();
-  ui.updateTopbar(state);
-  ui.updateHeroBar(state.hero);
-  ui.updateQuestTracker(state, world);
-  ui.updateMuteButton(state.muted);
+
+  const lang = getLang();
+  const bldObj = state.buildings || {};
+  let bldSig = '';
+  for (const k in bldObj) if (bldObj[k]) bldSig += k + ',';
+  let hGoldSig = '';
+  if (state.heroes) {
+    for (let i = 0; i < state.heroes.length; i++) {
+      const hh = state.heroes[i];
+      hGoldSig += `${hh?.goldDay || 0}:${hh?.woodDay || 0}:${hh?.oreDay || 0}:${hh?.skills?.estates || 0}:${hh?.artifacts?.length || 0},`;
+    }
+  }
+  const topbarSig = `${lang}|${state.mode}|${state.day}|${state.res?.gold}|${state.res?.wood}|${state.res?.ore}|${state.mines?.sawmill}|${state.mines?.ore}|${state.mines?.gold}|${state.capturedCastles}|${state.weekEvent?.id || ''}|${bldSig}|${hGoldSig}`;
+  if (force || topbarSig !== _lastTopbarSig) {
+    _lastTopbarSig = topbarSig;
+    ui.updateTopbar(state);
+  } else {
+    _refreshUiStats.topbarSkips++;
+  }
+
+  const h = state.hero;
+  let armySig = '';
+  if (h?.army) {
+    for (let i = 0; i < h.army.length; i++) armySig += `${h.army[i].type}:${h.army[i].count},`;
+  }
+  const mpCur10 = Math.floor((world?.hero?.movePoints ?? h?.movePoints ?? 0) * 10);
+  const mpMax10 = Math.floor((world?.hero?.moveMax ?? h?.moveMax ?? 0) * 10);
+  const heroSig = `${lang}|${state.activeHeroIdx}|${h?.id}|${h?.name}|${h?.level}|${h?.xp}|${h?.atk}|${h?.def}|${h?.mp}|${h?.mpMax}|${h?.skillPoints}|${mpCur10}|${mpMax10}|${h?.artifacts?.length || 0}|${armySig}|${h?.formation || ''}|${h?._sleeping ? 1 : 0}`;
+  if (force || heroSig !== _lastHeroBarSig) {
+    _lastHeroBarSig = heroSig;
+    ui.updateHeroBar(state.hero);
+  } else {
+    _refreshUiStats.heroBarSkips++;
+  }
+
+  const questSig = `${lang}|${state.scenario}|${state.day}|${state.barracksUpgraded ? 1 : 0}|${state.obelisksVisited}|${state.grailFound ? 1 : 0}|${bldObj.grail_shrine ? 1 : 0}|${state.capturedCastles}|${world?._worldStateRev || 0}|${world?.objects?.size || 0}|${world?.enemyHeroes?.length || 0}`;
+  if (force || questSig !== _lastQuestSig) {
+    _lastQuestSig = questSig;
+    ui.updateQuestTracker(state, world);
+  } else {
+    _refreshUiStats.questSkips++;
+  }
+
+  if (force || _lastMuteSig !== state.muted) {
+    _lastMuteSig = state.muted;
+    ui.updateMuteButton(state.muted);
+  }
+
   if (state.mode === 'map') {
-    ui.updateHeroTabs(state.heroes, state.activeHeroIdx, idx => switchHero(idx));
+    let tabsSig = `${lang}|${state.activeHeroIdx}|`;
+    for (let i = 0; i < (state.heroes?.length || 0); i++) {
+      const hh = state.heroes[i];
+      tabsSig += `${hh?.id}:${hh?._sleeping ? 1 : 0}:${Math.floor((world?.playerHeroes?.[i]?.movePoints ?? 0) * 10)}|`;
+    }
+    if (force || tabsSig !== _lastHeroTabsSig) {
+      _lastHeroTabsSig = tabsSig;
+      ui.updateHeroTabs(state.heroes, state.activeHeroIdx, idx => switchHero(idx));
+    } else {
+      _refreshUiStats.heroTabSkips++;
+    }
   } else if (ui.els?.heroTabs) {
+    _lastHeroTabsSig = '';
     ui.els.heroTabs.classList.add('hidden');
   }
   const repBtn = document.getElementById('btn-last-report');
@@ -5569,6 +5766,83 @@ renderer.domElement.addEventListener('click', e => {
   const hit = townScene.onPointerClick(pointer.x, pointer.y);
   if (hit && !_townSelectHandledInClick) handleTownSelectBuilding(hit);
 });
+
+function isTownTouchInteractive(e) {
+  if (!e || e.target !== renderer.domElement) return false;
+  if (e.target?.closest?.('#town-drawer, #town-dock, #town-header, #town-blueprint-panel, #modal-box')) return false;
+  const modalEl = document.getElementById('modal');
+  if (modalEl && !modalEl.classList.contains('hidden')) {
+    const box = document.getElementById('modal-box');
+    const t0 = e.touches?.[0];
+    if (box && t0) {
+      const r = box.getBoundingClientRect();
+      if (t0.clientX >= r.left && t0.clientX <= r.right && t0.clientY >= r.top && t0.clientY <= r.bottom) return false;
+    }
+  }
+  return true;
+}
+
+renderer.domElement.addEventListener('touchstart', e => {
+  if (state.mode !== 'town' || !townScene || !townScene.active) return;
+  if (!isTownTouchInteractive(e)) return;
+  if (e.touches.length === 1) {
+    _townTouchMode = 'orbit';
+    _townTouchX = e.touches[0].clientX;
+    _townTouchY = e.touches[0].clientY;
+  } else if (e.touches.length >= 2) {
+    if (e.cancelable) e.preventDefault();
+    _townTouchMode = 'pinch';
+    _townPinchDist = Math.hypot(
+      e.touches[1].clientX - e.touches[0].clientX,
+      e.touches[1].clientY - e.touches[0].clientY,
+    );
+  }
+}, { passive: false });
+
+renderer.domElement.addEventListener('touchmove', e => {
+  if (state.mode !== 'town' || !townScene || !townScene.active || !_townTouchMode) return;
+  if (e.touches.length >= 2) {
+    if (e.cancelable) e.preventDefault();
+    const dist = Math.hypot(
+      e.touches[1].clientX - e.touches[0].clientX,
+      e.touches[1].clientY - e.touches[0].clientY,
+    );
+    if (_townTouchMode === 'pinch' && _townPinchDist > 0) {
+      const pinchDelta = (_townPinchDist - dist) * 2.2;
+      if (Math.abs(pinchDelta) > 0.5) {
+        townScene.onWheel?.(pinchDelta);
+        markShadowDirty();
+      }
+    }
+    _townTouchMode = 'pinch';
+    _townPinchDist = dist;
+  } else if (e.touches.length === 1 && _townTouchMode === 'orbit') {
+    const dx = e.touches[0].clientX - _townTouchX;
+    const dy = e.touches[0].clientY - _townTouchY;
+    if (Math.abs(dx) + Math.abs(dy) > 1.5) {
+      if (e.cancelable) e.preventDefault();
+      _townTouchX = e.touches[0].clientX;
+      _townTouchY = e.touches[0].clientY;
+      townScene.onPointerDrag?.(dx, dy);
+      markShadowDirty();
+    }
+  }
+}, { passive: false });
+
+const _endTownTouch = e => {
+  if (state.mode !== 'town') { _townTouchMode = null; _townPinchDist = 0; return; }
+  if (!e.touches || e.touches.length === 0) {
+    _townTouchMode = null;
+    _townPinchDist = 0;
+  } else if (e.touches.length === 1) {
+    _townTouchMode = 'orbit';
+    _townTouchX = e.touches[0].clientX;
+    _townTouchY = e.touches[0].clientY;
+    _townPinchDist = 0;
+  }
+};
+renderer.domElement.addEventListener('touchend', _endTownTouch);
+renderer.domElement.addEventListener('touchcancel', _endTownTouch);
 
 renderer.domElement.addEventListener('wheel', e => {
   if (state.mode !== 'town' || !townScene || !townScene.active) return;
@@ -6096,6 +6370,14 @@ document.addEventListener('keydown', e => {
         playRichSfx('ui_tab');
         return;
       }
+      if (e.code === 'KeyH') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof ui.toggleTownShowcase === 'function') ui.toggleTownShowcase();
+        else document.getElementById('btn-town-showcase')?.click?.();
+        playRichSfx('ui_tab');
+        return;
+      }
       const townTabMap = { KeyB: 'build', KeyR: 'recruit', KeyT: 'tavern', KeyM: 'market', KeyG: 'garrison', KeyA: 'mage' };
       const targetTownTab = townTabMap[e.code];
       if (targetTownTab) {
@@ -6480,20 +6762,22 @@ const _gamepadCtx = {
 
 function renderActiveScene(sceneObj, camObj, nowMs = performance.now()) {
   syncShadowMapCadence(nowMs, camObj);
-  if (bloomEnabled) {
+  if (bloomEnabled && !_webglContextLost) {
     const comp = ensureComposer();
-    renderPass.scene = sceneObj;
-    renderPass.camera = camObj;
-    renderer.info.autoReset = false;
-    renderer.info.reset();
-    try {
-      comp.render();
-    } finally {
-      renderer.info.autoReset = true;
+    if (comp) {
+      renderPass.scene = sceneObj;
+      renderPass.camera = camObj;
+      renderer.info.autoReset = false;
+      renderer.info.reset();
+      try {
+        comp.render();
+      } finally {
+        renderer.info.autoReset = true;
+      }
+      return;
     }
-  } else {
-    renderer.render(sceneObj, camObj);
   }
+  renderer.render(sceneObj, camObj);
 }
 
 /** 根据大地图镜头焦点坐标平滑计算东北火山焦域与海岸水域声场权重（零每帧堆分配） */
@@ -6538,8 +6822,8 @@ function syncMapBiomeAudio(nowMs = performance.now()) {
 }
 function loop() {
   requestAnimationFrame(loop);
-  // 标签页后台隐藏：彻底跳过 GPU 渲染与逻辑更新，零能耗空转
-  if (document.hidden) {
+  // 标签页后台隐藏或 WebGL 上下文丢失：彻底跳过 GPU 渲染与逻辑更新，零能耗空转
+  if (document.hidden || _webglContextLost) {
     _lastLoopNow = 0;
     clock.getDelta();
     return;
@@ -6711,8 +6995,8 @@ loop();
 
 // ---------- 调试句柄 ----------
 window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => minimap, getTownScene: () => townScene,
-  getPerfStats, togglePerfHud, setPerfHud: (on) => togglePerfHud(!!on), isPerfHudVisible: () => _perfHudVisible,
-  setQuality: setQualityMode, getBattleLoadMetrics, closeTownScreen, switchTownHero,
+  getPerfStats, benchmarkScene, togglePerfHud, setPerfHud: (on) => togglePerfHud(!!on), isPerfHudVisible: () => _perfHudVisible,
+  setQuality: setQualityMode, getBattleLoadMetrics, closeTownScreen, switchTownHero, isContextLost: () => _webglContextLost,
   startBattle, startArenaRun, startSkirmishBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
   castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, isPhotoMode: () => photoMode, armyPower,
   setLang: (l) => {
@@ -6761,15 +7045,6 @@ async function boot() {
     console.warn('[boot] 资源预加载异常，使用原语回退', e);
     if (tip) tip.textContent = '使用程序化模型';
   }
-  // 后台预加载剩余资产（不阻塞启动；加载完成后刷新地图上仍用原语的对象模型为 glb）
-  let bgAssetsReady = false;
-  const bgPromise = preloadGroup(getBackgroundAssets()).then(() => {
-    bgAssetsReady = true;
-    if (world && world.built) {
-      try { world.refreshObjectMeshes(); } catch (e) { console.warn('[boot] 刷新对象模型异常', e); }
-    }
-  }).catch(e => console.warn('[boot] 后台资产加载异常', e));
-
   const rawBootSave = SMOKE ? null : readSave();
   const bootSave = (rawBootSave && !validateSave(rawBootSave)) ? rawBootSave : null;
   if (rawBootSave && !bootSave) {
@@ -6806,11 +7081,6 @@ async function boot() {
       world.fromSave = false;
     }
   }
-  // 若后台资产已先于 build 完成，上面的 then 会因 !built 跳过刷新，这里补一次
-  if (bgAssetsReady && world.built) {
-    try { world.refreshObjectMeshes(); } catch (e) { console.warn('[boot] 补刷新对象模型异常', e); }
-  }
-  void bgPromise;
   if (bootSave && state.mode === 'start') {
     syncContinueSaveButton(bootSave);
   }
@@ -6822,10 +7092,24 @@ async function boot() {
   if (state.colorblind) document.body.classList.add('cb-mode');
   initGamepad(msg => ui.toast(msg, 'good'));
 
-  // 世界就绪：放开开始按钮并排期非阻塞空闲预热
+  // 世界就绪：立刻放开开始按钮，随后在空闲切片中流式加载后台 GLB 资产与预热着色器，绝不阻塞首屏交互！
+  _bootMetrics.doneAt = performance.now();
+  _bootMetrics.elapsedMs = +(_bootMetrics.doneAt - _bootMetrics.startedAt).toFixed(1);
   bootDone = true;
   setStartButtonsEnabled(true);
   scheduleIdlePrewarm();
+  const kickBgAssets = () => {
+    preloadGroup(getBackgroundAssets()).then(() => {
+      if (world && world.built) {
+        try { world.refreshObjectMeshes(); } catch (e) { console.warn('[boot] 刷新对象模型异常', e); }
+      }
+    }).catch(e => console.warn('[boot] 后台资产加载异常', e));
+  };
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(kickBgAssets, { timeout: 1200 });
+  } else {
+    setTimeout(kickBgAssets, 300);
+  }
 
   // 冒烟测试钩子
   if (SMOKE) {
