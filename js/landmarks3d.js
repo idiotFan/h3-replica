@@ -1,6 +1,7 @@
 // ================= 商业级 PBR 风格化 3D 建筑与大地图奇观地标 =================
 import * as THREE from 'three';
 import { makeGrailBeamMaterial, makePortalVortexMaterial } from './shaders.js';
+import { bakeStaticGroup, getSharedMaterial } from './perf_utils.js';
 import {
   makeEnvBarkTextures,
   makeEnvFoliageTextures,
@@ -25,10 +26,22 @@ function geoOf(k, make) {
 }
 
 const boxG = (w, h, d) => geoOf(`b_${w}_${h}_${d}`, () => new THREE.BoxGeometry(w, h, d));
-const cylG = (rt, rb, h, seg = 8, open = false) => geoOf(`c_${rt}_${rb}_${h}_${seg}_${open ? 1 : 0}`, () => new THREE.CylinderGeometry(rt, rb, h, seg, 1, open));
-const coneG = (r, h, seg = 8, open = false) => geoOf(`k_${r}_${h}_${seg}_${open ? 1 : 0}`, () => new THREE.ConeGeometry(r, h, seg, 1, open));
-const sphG = (r, ws = 10, hs = 8, pl = Math.PI) => geoOf(`s_${r}_${ws}_${hs}_${pl.toFixed(2)}`, () => new THREE.SphereGeometry(r, ws, hs, 0, Math.PI * 2, 0, pl));
-const torG = (r, t, rs = 6, ts = 16, arc = Math.PI * 2) => geoOf(`t_${r}_${t}_${rs}_${ts}_${arc.toFixed(2)}`, () => new THREE.TorusGeometry(r, t, rs, ts, arc));
+const cylG = (rt, rb, h, seg = 8, open = false) => {
+  const s = Math.min(seg, 8);
+  return geoOf(`c_${rt}_${rb}_${h}_${s}_${open ? 1 : 0}`, () => new THREE.CylinderGeometry(rt, rb, h, s, 1, open));
+};
+const coneG = (r, h, seg = 8, open = false) => {
+  const s = Math.min(seg, 8);
+  return geoOf(`k_${r}_${h}_${s}_${open ? 1 : 0}`, () => new THREE.ConeGeometry(r, h, s, 1, open));
+};
+const sphG = (r, ws = 6, hs = 5, pl = Math.PI) => {
+  const w = Math.min(ws, 6), h2 = Math.min(hs, 5);
+  return geoOf(`s_${r}_${w}_${h2}_${pl.toFixed(2)}`, () => new THREE.SphereGeometry(r, w, h2, 0, Math.PI * 2, 0, pl));
+};
+const torG = (r, t, rs = 4, ts = 10, arc = Math.PI * 2) => {
+  const r2 = Math.min(rs, 4), t2 = Math.min(ts, 10);
+  return geoOf(`t_${r}_${t}_${r2}_${t2}_${arc.toFixed(2)}`, () => new THREE.TorusGeometry(r, t, r2, t2, arc));
+};
 const octG = (r, det = 0) => geoOf(`o_${r}_${det}`, () => new THREE.OctahedronGeometry(r, det));
 const plnG = (w, h) => geoOf(`p_${w}_${h}`, () => new THREE.PlaneGeometry(w, h));
 
@@ -747,19 +760,319 @@ function _attachLandmarkCbSync(hostMesh, rootGroup, entries) {
         }
       }
     });
-    if (rootGroup.userData) rootGroup.userData.syncCbColor = syncCbColor;
+    if (rootGroup.userData) {
+      rootGroup.userData.syncCbColor = syncCbColor;
+      rootGroup.userData._cbSyncEntries = entries;
+    }
   }
   return syncCbColor;
 }
 
-const matL = (color, extra = {}) => new THREE.MeshStandardMaterial({
-  color,
-  roughness: extra.roughness ?? 0.78,
-  metalness: extra.metalness ?? 0.06,
-  envMapIntensity: Math.min(0.45, extra.envMapIntensity ?? 0.42),
-  ...extra,
-  ...(extra.envMapIntensity !== undefined ? { envMapIntensity: Math.min(0.45, extra.envMapIntensity) } : {}),
-});
+function _texUuid(t) {
+  return t ? (t.uuid || '1') : '0';
+}
+function _colKey(c) {
+  if (c === undefined || c === null) return 'x';
+  if (typeof c === 'number') return c.toString(16);
+  if (c.isColor) return c.getHexString();
+  return String(c);
+}
+
+const matL = (color, extra = {}) => {
+  const envI = Math.min(0.45, extra.envMapIntensity ?? 0.42);
+  const r = extra.roughness ?? 0.78;
+  const m = extra.metalness ?? 0.06;
+  if (extra.unique) {
+    const opts = { ...extra };
+    delete opts.unique;
+    delete opts.cbTag;
+    return new THREE.MeshStandardMaterial({
+      color, roughness: r, metalness: m, ...opts, envMapIntensity: envI,
+    });
+  }
+  const em = _colKey(extra.emissive);
+  const emI = extra.emissiveIntensity ?? 1;
+  const mapK = _texUuid(extra.map);
+  const bumpK = _texUuid(extra.bumpMap);
+  const bumpS = extra.bumpScale ?? 1;
+  const side = extra.side ?? THREE.FrontSide;
+  const tr = extra.transparent ? 1 : 0;
+  const op = extra.opacity ?? 1;
+  const dw = extra.depthWrite === false ? 0 : 1;
+  const cbTag = extra.cbTag || '';
+  const k = `lm_std|${_colKey(color)}|r${r}|m${m}|e${envI}|em${em}_${emI}|t${mapK}_${bumpK}_${bumpS}|s${side}|a${tr}_${op}_${dw}|${cbTag}`;
+  return getSharedMaterial(k, () => {
+    const opts = { ...extra };
+    delete opts.cbTag;
+    return new THREE.MeshStandardMaterial({
+      color, roughness: r, metalness: m, ...opts, envMapIntensity: envI,
+    });
+  });
+};
+
+const _bakeSphereTmp = new THREE.Sphere();
+const _bakeMatTmp = new THREE.Matrix4();
+const _bakeInvRoot = new THREE.Matrix4();
+
+/**
+ * 将同纹理、同金属度类别且低自发光色调相近的静态 MeshStandardMaterial 合并为顶点色共享材质：
+ * 100% 保留每块砖石/木梁/篷布/叶簇的精确线性 RGB 色泽与 PBR 凹凸贴图，大幅压缩材质桶与 Draw Calls。
+ */
+function _consolidatePbrVertexColors(root, skipNodeSet, skipMatSet, lampMatSet = null) {
+  const groups = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh || o === root) return;
+    if (skipNodeSet && skipNodeSet.has(o)) return;
+    if (o.userData?.noBake || o.userData?.animated || o.visible === false) return;
+    const m = o.material;
+    if (!m || Array.isArray(m) || !m.isMeshStandardMaterial) return;
+    if (m.transparent || m.vertexColors) return;
+    if (skipMatSet && skipMatSet.has(m)) return;
+    if (!o.geometry || !o.geometry.attributes?.position) return;
+    const isLamp = !!(lampMatSet && lampMatSet.has(m));
+    const emI = m.emissiveIntensity ?? 1;
+    const emR = (m.emissive ? m.emissive.r : 0) * emI;
+    const emG = (m.emissive ? m.emissive.g : 0) * emI;
+    const emB = (m.emissive ? m.emissive.b : 0) * emI;
+    const maxEm = Math.max(emR, emG, emB);
+    let sig;
+    if (isLamp) {
+      // 同色系无贴图灯火/水晶（如暖琥珀窗灯与灯心、同色翡翠/幽紫药瓶）按自发光色相桶合批，保留每件精确顶点色与夜间呼吸灯效
+      if (m.map) return;
+      const eNorm = maxEm > 1e-4 ? 1 / maxEm : 0;
+      const hR = Math.round(emR * eNorm * 2);
+      const hG = Math.round(emG * eNorm * 2);
+      const hB = Math.round(emB * eNorm * 2);
+      sig = `L|${hR}_${hG}_${hB}`;
+    } else {
+      if (maxEm >= 0.34) return;
+      const metCls = (m.metalness ?? 0) >= 0.42 ? 'M' : 'D';
+      const ebR = Math.round(emR * 4);
+      const ebG = Math.round(emG * 4);
+      const ebB = Math.round(emB * 4);
+      sig = `P|${_texUuid(m.map)}|${_texUuid(m.bumpMap)}|${metCls}|${ebR}_${ebG}_${ebB}`;
+    }
+    let grp = groups.get(sig);
+    if (!grp) { grp = { sig, isLamp, mats: new Set(), meshes: [], side: m.side ?? THREE.FrontSide }; groups.set(sig, grp); }
+    if (m.side === THREE.DoubleSide) grp.side = THREE.DoubleSide;
+    grp.mats.add(m);
+    grp.meshes.push(o);
+  });
+
+  for (const grp of groups.values()) {
+    if (grp.mats.size < 2) continue;
+    let sumR = 0, sumM = 0, sumBS = 0, sumEnv = 0, sumEmR = 0, sumEmG = 0, sumEmB = 0;
+    let rep = null;
+    for (const m of grp.mats) {
+      if (!rep) rep = m;
+      sumR += m.roughness ?? 0.78;
+      sumM += m.metalness ?? 0.06;
+      sumBS += m.bumpScale ?? 0.03;
+      sumEnv += m.envMapIntensity ?? 0.42;
+      const ei = m.emissiveIntensity ?? 1;
+      if (m.emissive) {
+        sumEmR += m.emissive.r * ei;
+        sumEmG += m.emissive.g * ei;
+        sumEmB += m.emissive.b * ei;
+      }
+    }
+    const cnt = grp.mats.size;
+    const avgR = +(sumR / cnt).toFixed(2);
+    const avgM = +(sumM / cnt).toFixed(2);
+    const avgBS = +(sumBS / cnt).toFixed(3);
+    const avgEnv = Math.min(0.45, +(sumEnv / cnt).toFixed(2));
+    const emMax = Math.max(sumEmR / cnt, sumEmG / cnt, sumEmB / cnt, 1.0);
+    const emCol = new THREE.Color((sumEmR / cnt) / emMax, (sumEmG / cnt) / emMax, (sumEmB / cnt) / emMax);
+    const emInt = +emMax.toFixed(2);
+    const vcKey = `lm_vc2|${grp.sig}|s${grp.side}|r${avgR}|m${avgM}|e${avgEnv}|bs${avgBS}|em${emCol.getHexString()}_${emInt}`;
+    const vcMat = getSharedMaterial(vcKey, () => new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      map: rep.map || null,
+      bumpMap: rep.bumpMap || null,
+      bumpScale: avgBS,
+      roughness: avgR,
+      metalness: avgM,
+      emissive: emCol,
+      emissiveIntensity: emInt,
+      envMapIntensity: avgEnv,
+      side: grp.side,
+    }));
+    if (grp.isLamp && lampMatSet) lampMatSet.add(vcMat);
+    for (let i = 0; i < grp.meshes.length; i++) {
+      const mesh = grp.meshes[i];
+      const srcMat = mesh.material;
+      const col = srcMat.color;
+      // 克隆轻量临时几何并写入精确线性 RGB 顶点色（稍后由 bakeStaticGroup 合并并立即 dispose，零显存残留）
+      const cloned = mesh.geometry.clone();
+      cloned.userData = {};
+      const vCount = cloned.attributes.position.count;
+      const cols = new Float32Array(vCount * 3);
+      const r = col.r, gv = col.g, b = col.b;
+      for (let v = 0; v < vCount; v++) {
+        cols[v * 3] = r;
+        cols[v * 3 + 1] = gv;
+        cols[v * 3 + 2] = b;
+      }
+      cloned.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      mesh.geometry = cloned;
+      mesh.material = vcMat;
+    }
+  }
+}
+
+const _BAKED_LAMP_CACHE = new Map();
+
+/**
+ * 统一完成城堡/奇观地标的静态材质桶合批、微阴影裁剪、动画枢轴内部合批、夜间灯窗标记回写与色盲回调重绑。
+ */
+function _finalizeBakedStructure(g, cacheKey, opts = {}) {
+  const { minShadowRadius = 0.28, maxShadowBuckets = 6 } = opts;
+  const cachedLamps = cacheKey ? _BAKED_LAMP_CACHE.get(cacheKey) : null;
+  const lampMats = new Set(cachedLamps || []);
+  const cbEntries = g.userData?._cbSyncEntries || null;
+  const cbMatSet = cbEntries ? new Set(cbEntries.map(e => e?.mat).filter(Boolean)) : null;
+
+  // 1) 保护所有 ShaderMaterial 网格（如光柱/传送涡旋）与登记静态灯窗材质
+  g.traverse((o) => {
+    if (!o.isMesh) return;
+    if (o.material && o.material.isShaderMaterial) {
+      o.userData.noBake = true;
+    }
+    if (o.userData?.lamp && o.material) {
+      lampMats.add(o.material);
+    }
+  });
+
+  const skipVcMats = new Set();
+  if (cbMatSet) for (const cm of cbMatSet) skipVcMats.add(cm);
+
+  // 2) 对动画枢轴子节点（含 Group 与带子网格的 Mesh，如风车叶片/主旗/星盘/圣杯光环/旋转灯塔）做内部静态合批
+  const pivotKeys = ['flag', 'spinner', 'beaconSpin', 'grailHalo', 'mageAstrolabe', 'floatGem'];
+  const compactPivot = (piv, pKey) => {
+    if (!piv || !piv.isObject3D || !piv.children || piv.children.length < 2) return;
+    const pCacheKey = cacheKey ? `${cacheKey}_${pKey}` : null;
+    const pCachedLamps = pCacheKey ? _BAKED_LAMP_CACHE.get(pCacheKey) : null;
+    const pivLampMats = new Set(pCachedLamps || []);
+    let hadCloth = piv.userData?.clothMesh || null;
+    const clothMat = hadCloth?.material || null;
+    piv.traverse((o) => {
+      if (!o.isMesh || o === piv) return;
+      if (o.material?.isShaderMaterial) o.userData.noBake = true;
+      if (o.userData?.lamp && o.material) pivLampMats.add(o.material);
+    });
+    if (hadCloth) piv.userData.clothMesh = null;
+    if (!pCachedLamps) {
+      _consolidatePbrVertexColors(piv, null, skipVcMats, pivLampMats);
+      if (pCacheKey) _BAKED_LAMP_CACHE.set(pCacheKey, new Set(pivLampMats));
+    }
+    bakeStaticGroup(piv, {
+      minShadowRadius: 99,
+      keepShadows: false,
+      minMeshesToBake: 2,
+      cacheKey: pCacheKey,
+    });
+    piv.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.userData?.baked && pivLampMats.has(o.material)) o.userData.lamp = true;
+      if (hadCloth && clothMat && o.material === clothMat && !piv.userData.clothMesh) {
+        piv.userData.clothMesh = o;
+      }
+    });
+    if (hadCloth && !piv.userData.clothMesh) piv.userData.clothMesh = hadCloth;
+  };
+  for (let i = 0; i < pivotKeys.length; i++) {
+    const pk = pivotKeys[i];
+    if (g.userData?.[pk]?.isObject3D) compactPivot(g.userData[pk], pk);
+  }
+  if (Array.isArray(g.userData?.extraFlags)) {
+    for (let i = 0; i < g.userData.extraFlags.length; i++) {
+      const ef = g.userData.extraFlags[i];
+      if (ef && ef.isObject3D) compactPivot(ef, `ef${i}`);
+    }
+  }
+
+  // 3) 收集保留动画节点，并对剩余静态子网格执行 PBR 顶点色合桶与统一阴影裁剪（命中缓存时跳过克隆直接复用）
+  if (!cachedLamps) {
+    g.updateMatrixWorld(true);
+    _bakeInvRoot.copy(g.matrixWorld).invert();
+    const preservedSet = new Set();
+    const markTree = (n) => {
+      if (!n || !n.isObject3D || preservedSet.has(n)) return;
+      preservedSet.add(n);
+      if (n.children) for (let i = 0; i < n.children.length; i++) markTree(n.children[i]);
+    };
+    const scanUd = (val, d = 0) => {
+      if (!val || d > 3) return;
+      if (val.isObject3D) { markTree(val); return; }
+      if (Array.isArray(val)) { for (let i = 0; i < val.length; i++) scanUd(val[i], d + 1); return; }
+      if (typeof val === 'object') {
+        for (const k in val) {
+          if (k === 'parent' || k === 'scene' || k === '_cbSyncEntries') continue;
+          scanUd(val[k], d + 1);
+        }
+      }
+    };
+    if (g.userData) scanUd(g.userData, 0);
+
+    _consolidatePbrVertexColors(g, preservedSet, skipVcMats, lampMats);
+
+    const matShadowInfo = new Map();
+    g.traverse((o) => {
+      if (!o.isMesh || o === g || preservedSet.has(o) || o.userData?.noBake || o.userData?.animated) return;
+      if (!o.geometry || !o.material || Array.isArray(o.material)) return;
+      const mid = o.material.uuid;
+      let info = matShadowInfo.get(mid);
+      if (!info) { info = { maxR: 0, meshes: [], hasShadow: false }; matShadowInfo.set(mid, info); }
+      info.meshes.push(o);
+      if (o.castShadow) {
+        if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+        if (o.geometry.boundingSphere) {
+          _bakeMatTmp.multiplyMatrices(_bakeInvRoot, o.matrixWorld);
+          _bakeSphereTmp.copy(o.geometry.boundingSphere).applyMatrix4(_bakeMatTmp);
+          if (_bakeSphereTmp.radius >= minShadowRadius) {
+            info.hasShadow = true;
+            if (_bakeSphereTmp.radius > info.maxR) info.maxR = _bakeSphereTmp.radius;
+          } else {
+            o.castShadow = false;
+          }
+        }
+      }
+    });
+
+    // 仅保留最具投影轮廓贡献的前 maxShadowBuckets 个主结构材质投射阴影，并且同一材质内统一 castShadow 标记（彻底杜绝单材质裂成 2 桶！）
+    const shadowRanked = [...matShadowInfo.values()].filter(x => x.hasShadow).sort((a, b) => b.maxR - a.maxR);
+    const allowShadowInfos = new Set(shadowRanked.slice(0, maxShadowBuckets));
+    for (const info of matShadowInfo.values()) {
+      const sh = allowShadowInfos.has(info);
+      for (let i = 0; i < info.meshes.length; i++) info.meshes[i].castShadow = sh;
+    }
+    if (cacheKey) _BAKED_LAMP_CACHE.set(cacheKey, new Set(lampMats));
+  }
+
+  // 4) 按共享材质静默合批静态几何并跨实例复用共享 BufferGeometry（GPU +0/+0）
+  bakeStaticGroup(g, {
+    minShadowRadius: 0, // 已在步骤 3 精准归一化，避免同材质再次分裂成双桶
+    keepShadows: true,
+    minMeshesToBake: 2,
+    cacheKey,
+  });
+
+  // 5) 回写夜间灯窗标记与色盲实时同步回调到合批后的网格
+  const cbSyncFn = g.userData?.syncCbColor || null;
+  g.traverse((o) => {
+    if (!o.isMesh) return;
+    if (o.userData?.baked && lampMats.has(o.material)) {
+      o.userData.lamp = true;
+    }
+    if (cbSyncFn && cbMatSet && cbMatSet.has(o.material)) {
+      if (!o.onBeforeRender || o.onBeforeRender === THREE.Object3D.prototype.onBeforeRender) {
+        o.onBeforeRender = cbSyncFn;
+      }
+    }
+  });
+  return g;
+}
 function addMesh(parent, geo, mat, x = 0, y = 0, z = 0, shadow = true) {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
@@ -780,7 +1093,7 @@ function getShieldCrestGeo() {
     sh.quadraticCurveTo(0.10, -0.11, 0.11, -0.02);
     sh.lineTo(0.11, 0.13);
     sh.closePath();
-    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.01, bevelSegments: 2 });
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.044, bevelEnabled: false, curveSegments: 4 });
     g.center();
     g.computeVertexNormals();
     return g;
@@ -803,7 +1116,7 @@ function getDreadCrestGeo() {
     sh.lineTo(0.13, 0.17);
     sh.lineTo(0.055, 0.12);
     sh.closePath();
-    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.045, bevelEnabled: true, bevelThickness: 0.014, bevelSize: 0.01, bevelSegments: 1 });
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.050, bevelEnabled: false });
     g.center();
     g.computeVertexNormals();
     return g;
@@ -821,7 +1134,7 @@ function getLancetGeo(w = 0.20, h = 0.36, d = 0.06) {
     sh.quadraticCurveTo(hw * 0.92, hh * 0.78, 0, hh);
     sh.quadraticCurveTo(-hw * 0.92, hh * 0.78, -hw, archY);
     sh.closePath();
-    const g = new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false });
+    const g = new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false, curveSegments: 3 });
     g.translate(0, 0, -d * 0.5);
     return g;
   });
@@ -835,7 +1148,7 @@ function getGableRoofGeo(w = 0.28, h = 0.20, d = 0.24) {
     sh.lineTo(w * 0.5, 0);
     sh.lineTo(0, h);
     sh.closePath();
-    const g = new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false });
+    const g = new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false, curveSegments: 3 });
     g.translate(0, 0, -d * 0.5);
     g.computeVertexNormals();
     return g;
@@ -855,8 +1168,8 @@ function getDragonWingObeliskGeo() {
     sh.lineTo(-0.08, 1.48);
     sh.lineTo(-0.16, 0.85);
     sh.closePath();
-    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.14, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.02, bevelSegments: 1 });
-    g.translate(0, 0, -0.07);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.16, bevelEnabled: false });
+    g.translate(0, 0, -0.08);
     return g;
   });
 }
@@ -869,7 +1182,7 @@ function getPedimentGeo(w = 1.42, h = 0.42, d = 0.22) {
     sh.lineTo(w * 0.5, 0);
     sh.lineTo(0, h);
     sh.closePath();
-    const g = new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 1 });
+    const g = new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false });
     g.translate(0, 0, -d * 0.5);
     g.computeVertexNormals();
     return g;
@@ -944,14 +1257,10 @@ export function archPortalGeo(w = 0.78, h = 0.88, depth = 0.20, archR = 0.24, cr
     }
     sh.closePath();
 
-    const bevel = Math.min(0.022, depth * 0.16, (hw - r) * 0.18);
     const g = new THREE.ExtrudeGeometry(sh, {
-      depth: Math.max(0.04, depth - bevel * 2),
-      bevelEnabled: true,
-      bevelThickness: bevel,
-      bevelSize: bevel,
-      bevelSegments: 2,
-      curveSegments: 14,
+      depth: Math.max(0.04, depth),
+      bevelEnabled: false,
+      curveSegments: 4,
     });
     g.computeBoundingBox();
     const minY = g.boundingBox.min.y;
@@ -977,32 +1286,15 @@ export function flutedColumnGeo(rTop = 0.072, rBot = 0.090, h = 1.10) {
     const pts = [
       new THREE.Vector2(0, 0),
       new THREE.Vector2(rBot * 1.40, 0),
-      new THREE.Vector2(rBot * 1.40, h * 0.048),
-      new THREE.Vector2(rBot * 1.24, h * 0.056),
-      new THREE.Vector2(rBot * 1.30, h * 0.076),
-      new THREE.Vector2(rBot * 1.20, h * 0.096),
-      new THREE.Vector2(rBot * 1.08, h * 0.114),
-      new THREE.Vector2(rBot * 1.18, h * 0.132),
-      new THREE.Vector2(rBot * 1.02, h * 0.150),
-    ];
-    const shaftSteps = 8;
-    for (let s = 0; s <= shaftSteps; s++) {
-      const t = s / shaftSteps;
-      const y = h * (0.156 + t * 0.684);
-      const entasis = Math.sin(t * Math.PI) * rBot * 0.048;
-      const r = rBot * (1 - t) + rTop * t + entasis;
-      pts.push(new THREE.Vector2(r, y));
-    }
-    pts.push(
-      new THREE.Vector2(rTop * 1.14, h * 0.858),
-      new THREE.Vector2(rTop * 1.03, h * 0.874),
-      new THREE.Vector2(rTop * 1.18, h * 0.908),
-      new THREE.Vector2(rTop * 1.38, h * 0.946),
-      new THREE.Vector2(rTop * 1.48, h * 0.958),
+      new THREE.Vector2(rBot * 1.32, h * 0.072),
+      new THREE.Vector2(rBot * 1.02, h * 0.146),
+      new THREE.Vector2((rBot + rTop) * 0.525, h * 0.50),
+      new THREE.Vector2(rTop * 1.02, h * 0.855),
+      new THREE.Vector2(rTop * 1.44, h * 0.945),
       new THREE.Vector2(rTop * 1.48, h),
       new THREE.Vector2(0, h),
-    );
-    const g = new THREE.LatheGeometry(pts, 24);
+    ];
+    const g = new THREE.LatheGeometry(pts, 8);
     const pos = g.attributes.position;
     const uv = g.attributes.uv;
     const smoothstep = (e0, e1, x) => {
@@ -1043,24 +1335,14 @@ function brokenColumnGeo(rTop = 0.088, rBot = 0.105, h = 0.92, seed = 1) {
     const pts = [
       new THREE.Vector2(0, 0),
       new THREE.Vector2(rBot * 1.42, 0),
-      new THREE.Vector2(rBot * 1.42, h * 0.06),
-      new THREE.Vector2(rBot * 1.24, h * 0.075),
-      new THREE.Vector2(rBot * 1.28, h * 0.105),
-      new THREE.Vector2(rBot * 1.12, h * 0.135),
+      new THREE.Vector2(rBot * 1.24, h * 0.095),
       new THREE.Vector2(rBot * 1.02, h * 0.165),
-    ];
-    for (let s = 0; s <= 7; s++) {
-      const t = s / 7;
-      const y = h * (0.17 + t * 0.77);
-      const r = rBot * (1 - t) + rTop * t;
-      pts.push(new THREE.Vector2(r, y));
-    }
-    pts.push(
-      new THREE.Vector2(rTop * 0.86, h * 0.965),
-      new THREE.Vector2(rTop * 0.42, h * 0.985),
+      new THREE.Vector2((rBot + rTop) * 0.5, h * 0.56),
+      new THREE.Vector2(rTop * 1.0, h * 0.93),
+      new THREE.Vector2(rTop * 0.82, h * 0.97),
       new THREE.Vector2(0, h),
-    );
-    const g = new THREE.LatheGeometry(pts, 20);
+    ];
+    const g = new THREE.LatheGeometry(pts, 8);
     const pos = g.attributes.position;
     const smoothstep = (e0, e1, x) => {
       const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
@@ -1101,22 +1383,15 @@ export function carvedBasinGeo(rOut = 0.66, h = 0.64) {
   return geoOf(k, () => {
     const pts = [
       new THREE.Vector2(0, 0),
-      new THREE.Vector2(rOut * 0.94, 0),
-      new THREE.Vector2(rOut * 0.98, h * 0.09),
-      new THREE.Vector2(rOut * 0.86, h * 0.16),
-      new THREE.Vector2(rOut * 0.84, h * 0.26),
-      new THREE.Vector2(rOut * 0.91, h * 0.34),
-      new THREE.Vector2(rOut * 0.86, h * 0.66),
-      new THREE.Vector2(rOut * 0.97, h * 0.78),
-      new THREE.Vector2(rOut * 1.04, h * 0.88),
-      new THREE.Vector2(rOut * 1.01, h * 0.97),
+      new THREE.Vector2(rOut * 0.95, 0),
+      new THREE.Vector2(rOut * 0.87, h * 0.24),
+      new THREE.Vector2(rOut * 0.86, h * 0.68),
+      new THREE.Vector2(rOut * 1.03, h * 0.88),
       new THREE.Vector2(rOut * 0.91, h),
-      new THREE.Vector2(rOut * 0.81, h * 0.97),
-      new THREE.Vector2(rOut * 0.77, h * 0.86),
-      new THREE.Vector2(rOut * 0.74, h * 0.60),
+      new THREE.Vector2(rOut * 0.76, h * 0.86),
       new THREE.Vector2(0, h * 0.58),
     ];
-    const g = new THREE.LatheGeometry(pts, 24);
+    const g = new THREE.LatheGeometry(pts, 8);
     const pos = g.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
@@ -1144,7 +1419,7 @@ export function sculptedCragBaseGeo(r = 0.88, h = 0.86, seed = 1) {
   return geoOf(k, () => {
     const rnd = seededRand(seed * 4099 + 131);
     const p1 = rnd() * Math.PI * 2, p2 = rnd() * Math.PI * 2, p3 = rnd() * Math.PI * 2;
-    const radSeg = 16, hSeg = 7;
+    const radSeg = 8, hSeg = 3;
     const rings = [];
     for (let j = 0; j <= hSeg; j++) {
       const t = j / hSeg;
@@ -1231,11 +1506,8 @@ export function curvedRoofGableGeo(w = 1.44, h = 0.62, len = 1.24) {
 
     const g = new THREE.ExtrudeGeometry(sh, {
       depth: len,
-      bevelEnabled: true,
-      bevelThickness: 0.014,
-      bevelSize: 0.012,
-      bevelSegments: 1,
-      curveSegments: 12,
+      bevelEnabled: false,
+      curveSegments: 4,
     });
     g.translate(0, 0, -len * 0.5);
     g.computeVertexNormals();
@@ -1272,7 +1544,7 @@ function curvedGableWallGeo(w = 1.26, h = 0.50, len = 1.00) {
     sh.quadraticCurveTo(hw * 0.44, h * 0.30, 0, h);
     sh.quadraticCurveTo(-hw * 0.44, h * 0.30, -hw, 0);
     sh.closePath();
-    const g = new THREE.ExtrudeGeometry(sh, { depth: len, bevelEnabled: false, curveSegments: 10 });
+    const g = new THREE.ExtrudeGeometry(sh, { depth: len, bevelEnabled: false, curveSegments: 4 });
     g.translate(0, 0, -len * 0.5);
     const uv = g.attributes.uv;
     if (uv) {
@@ -1341,23 +1613,17 @@ function sculptedChaliceGeo(rBowl = 0.25, h = 0.62) {
     const pts = [
       new THREE.Vector2(0, 0),
       new THREE.Vector2(rBowl * 0.76, 0),
-      new THREE.Vector2(rBowl * 0.78, h * 0.055),
-      new THREE.Vector2(rBowl * 0.58, h * 0.11),
-      new THREE.Vector2(rBowl * 0.26, h * 0.19),
-      new THREE.Vector2(rBowl * 0.21, h * 0.30),
-      new THREE.Vector2(rBowl * 0.38, h * 0.38), // 圣杯雕花节球
-      new THREE.Vector2(rBowl * 0.21, h * 0.46),
-      new THREE.Vector2(rBowl * 0.28, h * 0.55),
-      new THREE.Vector2(rBowl * 0.72, h * 0.66),
-      new THREE.Vector2(rBowl * 0.96, h * 0.80),
-      new THREE.Vector2(rBowl * 1.05, h * 0.94),
-      new THREE.Vector2(rBowl * 1.02, h),
-      new THREE.Vector2(rBowl * 0.91, h),
-      new THREE.Vector2(rBowl * 0.82, h * 0.84),
-      new THREE.Vector2(rBowl * 0.58, h * 0.68),
+      new THREE.Vector2(rBowl * 0.56, h * 0.11),
+      new THREE.Vector2(rBowl * 0.22, h * 0.26),
+      new THREE.Vector2(rBowl * 0.38, h * 0.38),
+      new THREE.Vector2(rBowl * 0.24, h * 0.52),
+      new THREE.Vector2(rBowl * 0.80, h * 0.70),
+      new THREE.Vector2(rBowl * 1.04, h * 0.94),
+      new THREE.Vector2(rBowl * 0.92, h),
+      new THREE.Vector2(rBowl * 0.76, h * 0.78),
       new THREE.Vector2(0, h * 0.62),
     ];
-    const g = new THREE.LatheGeometry(pts, 20);
+    const g = new THREE.LatheGeometry(pts, 8);
     g.translate(0, -h * 0.5, 0);
     g.computeVertexNormals();
     return _ensureUnitNormals(g);
@@ -1371,7 +1637,7 @@ function domedCupolaRibGeo(r = 0.86, h = 0.78, thick = 0.055) {
   const k = `cupola_rib_${r.toFixed(3)}_${h.toFixed(3)}_${thick.toFixed(3)}`;
   return geoOf(k, () => {
     const sh = new THREE.Shape();
-    const steps = 14;
+    const steps = 6;
     // 外缘弧（从左脚 (-r, 0) 到右脚 (r, 0) 顺时针？先走内弧左->右，再走外弧右->左保证 CCW！）
     const rIn = r - thick;
     const hIn = h - thick;
@@ -1390,10 +1656,7 @@ function domedCupolaRibGeo(r = 0.86, h = 0.78, thick = 0.055) {
     sh.closePath();
     const g = new THREE.ExtrudeGeometry(sh, {
       depth: thick * 0.85,
-      bevelEnabled: true,
-      bevelThickness: 0.010,
-      bevelSize: 0.008,
-      bevelSegments: 1,
+      bevelEnabled: false,
     });
     g.translate(0, 0, -thick * 0.425);
     g.computeVertexNormals();
@@ -1408,7 +1671,7 @@ function concaveSpireRibGeo(rBot = 0.80, h = 1.24, thick = 0.036) {
   const k = `concave_rib_${rBot.toFixed(3)}_${h.toFixed(3)}_${thick.toFixed(3)}`;
   return geoOf(k, () => {
     const sh = new THREE.Shape();
-    const steps = 10;
+    const steps = 4;
     const radAt = (t) => rBot * 0.98 * Math.pow(Math.max(0, 1 - t), 1.28);
     const yAt = (t) => h * (0.11 + t * 0.89);
     const rOffOut = thick * 0.52;
@@ -1443,10 +1706,7 @@ function concaveSpireRibGeo(rBot = 0.80, h = 1.24, thick = 0.036) {
     sh.closePath();
     const g = new THREE.ExtrudeGeometry(sh, {
       depth: thick * 0.80,
-      bevelEnabled: true,
-      bevelThickness: 0.007,
-      bevelSize: 0.006,
-      bevelSegments: 1,
+      bevelEnabled: false,
     });
     g.translate(0, 0, -thick * 0.40);
     g.computeVertexNormals();
@@ -1461,7 +1721,7 @@ function tentGoreGeo(rBot = 0.96, rTop = 0.08, h = 0.84, sectors = 12) {
   const k = `tent_gore_${rBot.toFixed(3)}_${rTop.toFixed(3)}_${h.toFixed(3)}_${sectors}`;
   return geoOf(k, () => {
     const halfA = (Math.PI / sectors) * 1.005;
-    const vSteps = 7;
+    const vSteps = 3;
     const thick = 0.024;
     const valanceH = 0.14;
     const outerPts = [];
@@ -1531,8 +1791,9 @@ function tentGoreGeo(rBot = 0.96, rTop = 0.08, h = 0.84, sectors = 12) {
 /**
  * 微凹中世纪圆塔飞檐穹顶（LatheGeometry 闭合水密，适用于风车磨坊、瞭望高塔、灯塔与圣殿尖顶，minY === 0）
  */
-function curvedDomeCapGeo(rBot = 0.78, h = 0.86, segs = 12) {
-  const k = `curved_dome_cap_${rBot.toFixed(3)}_${h.toFixed(3)}_${segs}`;
+function curvedDomeCapGeo(rBot = 0.78, h = 0.86, segs = 8) {
+  const sCap = Math.min(segs, 8);
+  const k = `curved_dome_cap_${rBot.toFixed(3)}_${h.toFixed(3)}_${sCap}`;
   return geoOf(k, () => {
     const pts = [
       new THREE.Vector2(0, 0),
@@ -1540,14 +1801,14 @@ function curvedDomeCapGeo(rBot = 0.78, h = 0.86, segs = 12) {
       new THREE.Vector2(rBot * 1.04, h * 0.045),
       new THREE.Vector2(rBot * 0.98, h * 0.11),
     ];
-    const steps = 8;
+    const steps = 4;
     for (let s = 1; s <= steps; s++) {
       const t = s / steps;
       const r = rBot * 0.98 * Math.pow(1 - t, 1.28);
       const y = h * (0.11 + t * 0.89);
       pts.push(new THREE.Vector2(s === steps ? 0 : Math.max(0.012, r), y));
     }
-    const g = new THREE.LatheGeometry(pts, segs);
+    const g = new THREE.LatheGeometry(pts, sCap);
     const uv = g.attributes.uv;
     if (uv) {
       for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2.0, uv.getY(i) * 1.35);
@@ -1571,14 +1832,14 @@ function crookedWitchHatGeo(rBot = 1.12, h = 1.36) {
       new THREE.Vector2(rBot * 0.94, h * 0.12),
       new THREE.Vector2(rBot * 0.68, h * 0.24),
     ];
-    const steps = 10;
+    const steps = 4;
     for (let s = 1; s <= steps; s++) {
       const t = s / steps;
       const r = rBot * 0.68 * Math.pow(1 - t, 1.15);
       const y = h * (0.24 + t * 0.76);
       pts.push(new THREE.Vector2(s === steps ? 0 : Math.max(0.014, r), y));
     }
-    const g = new THREE.LatheGeometry(pts, 18);
+    const g = new THREE.LatheGeometry(pts, 8);
     const pos = g.attributes.position;
     const uv = g.attributes.uv;
     for (let i = 0; i < pos.count; i++) {
@@ -1622,7 +1883,7 @@ function _swallowWaveZ(u, sy, waveAmp) {
 export function sculptedSwallowtailBannerGeo(len = 0.90, h = 0.44, notch = 0.25, thick = 0.016, waveAmp = 0.044) {
   const k = `swallow_banner_${len.toFixed(3)}_${h.toFixed(3)}_${notch.toFixed(3)}_${thick.toFixed(3)}_${waveAmp.toFixed(3)}`;
   return geoOf(k, () => {
-    const NX = 12, NY = 6;
+    const NX = 4, NY = 2;
     const F = [], B = [];
     for (let iu = 0; iu <= NX; iu++) {
       const u = iu / NX;
@@ -1675,7 +1936,7 @@ export function sculptedSwallowtailBannerGeo(len = 0.90, h = 0.44, notch = 0.25,
 function sculptedBannerBorderGeo(len = 0.90, h = 0.44, notch = 0.25, thick = 0.016, waveAmp = 0.044, borderW = 0.044) {
   const k = `swallow_border_${len.toFixed(3)}_${h.toFixed(3)}_${notch.toFixed(3)}_${thick.toFixed(3)}_${waveAmp.toFixed(3)}_${borderW.toFixed(3)}`;
   return geoOf(k, () => {
-    const NX = 12;
+    const NX = 4;
     const bt = thick + 0.010;
     const frac = Math.min(0.28, (borderW * 2) / Math.max(0.05, h));
     const bands = [
@@ -1728,7 +1989,7 @@ function sculptedBannerBorderGeo(len = 0.90, h = 0.44, notch = 0.25, thick = 0.0
 function sculptedVerticalGonfalonGeo(w = 0.24, h = 0.36, notch = 0.10, thick = 0.014, waveAmp = 0.020) {
   const k = `vert_gonfalon_${w.toFixed(3)}_${h.toFixed(3)}_${notch.toFixed(3)}_${thick.toFixed(3)}_${waveAmp.toFixed(3)}`;
   return geoOf(k, () => {
-    const NX = 6, NY = 10;
+    const NX = 3, NY = 3;
     const F = [], B = [];
     for (let iu = 0; iu <= NX; iu++) {
       const u = iu / NX;
@@ -1794,8 +2055,8 @@ export function sculptedIvyVineGeo(w = 0.28, h = 0.58, seed = 1) {
       pushTri(a, b, c, ua, ub, uc);
       pushTri(a, c, d, ua, uc, ud);
     };
-    // 1) 闭合四棱弯曲攀援主藤（6 段 + 首尾封口）
-    const stemSegs = 6;
+    // 1) 闭合四棱弯曲攀援主藤（4 段 + 首尾封口）
+    const stemSegs = 3;
     const stemRings = [];
     for (let s = 0; s <= stemSegs; s++) {
       const t = s / stemSegs;
@@ -1824,8 +2085,8 @@ export function sculptedIvyVineGeo(w = 0.28, h = 0.58, seed = 1) {
     pushQuad(t0[0], t0[3], t0[2], t0[1], [0, 0], [0.2, 0], [0.2, 0.2], [0, 0.2]);
     pushQuad(b0[0], b0[1], b0[2], b0[3], [0, 0], [0.2, 0], [0.2, 0.2], [0, 0.2]);
 
-    // 2) 9 枚立体闭合 3D 菱形常春藤叶片（每片 8 闭合三角、自然错落偏转迎光）
-    const leafCount = 9;
+    // 2) 4 枚立体闭合 3D 菱形常春藤叶片（每片 8 闭合三角、自然错落偏转迎光）
+    const leafCount = 4;
     for (let li = 0; li < leafCount; li++) {
       const t = 0.06 + (li / (leafCount - 1)) * 0.88;
       const side = li % 2 === 0 ? -1 : 1;
@@ -1875,8 +2136,9 @@ export function sculptedIvyVineGeo(w = 0.28, h = 0.58, seed = 1) {
 /**
  * 雕塑弓形林地蕨丛莲座（闭合 3D 菱形截面羽叶 + 贴地根冠，严格 minY === 0.000，openEdges === 0）
  */
-export function sculptedArchFernGeo(r = 0.26, h = 0.20, fronds = 6, seed = 1) {
-  const k = `arch_fern_${r.toFixed(3)}_${h.toFixed(3)}_${fronds}_${seed}`;
+export function sculptedArchFernGeo(r = 0.26, h = 0.20, fronds = 4, seed = 1) {
+  const fCnt = Math.min(fronds, 4);
+  const k = `arch_fern_${r.toFixed(3)}_${h.toFixed(3)}_${fCnt}_${seed}`;
   return geoOf(k, () => {
     const rnd = seededRand(seed * 5381 + 19);
     const pos = [], uvs = [];
@@ -1902,8 +2164,8 @@ export function sculptedArchFernGeo(r = 0.26, h = 0.20, fronds = 6, seed = 1) {
       pushTri(cBot, cRing[i], cRing[ni], [0.5, 0.5], [0, 0], [1, 0]);
     }
     // 2) 多片放射状弓形立体蕨叶（严格 >= 0.004m，每片闭合 4 棱菱形截面）
-    for (let fi = 0; fi < fronds; fi++) {
-      const a = (fi / fronds) * Math.PI * 2 + (rnd() - 0.5) * 0.26;
+    for (let fi = 0; fi < fCnt; fi++) {
+      const a = (fi / fCnt) * Math.PI * 2 + (rnd() - 0.5) * 0.26;
       const scR = r * (0.86 + rnd() * 0.28);
       const scH = h * (0.82 + rnd() * 0.34);
       const dx = Math.cos(a), dz = Math.sin(a);
@@ -1942,14 +2204,12 @@ export function sculptedShrubClusterGeo(r = 0.24, h = 0.22, seed = 1) {
   return geoOf(k, () => {
     const rnd = seededRand(seed * 6143 + 73);
     const lobes = [
-      { ox: 0, oz: 0, rx: r * 0.74, ry: h * 0.64, rz: r * 0.74, cy: h * 0.42 },
-      { ox:  r * 0.42, oz:  r * 0.22, rx: r * 0.56, ry: h * 0.48, rz: r * 0.56, cy: h * 0.32 },
-      { ox: -r * 0.42, oz:  r * 0.24, rx: r * 0.54, ry: h * 0.46, rz: r * 0.54, cy: h * 0.30 },
-      { ox:  r * 0.24, oz: -r * 0.40, rx: r * 0.52, ry: h * 0.44, rz: r * 0.52, cy: h * 0.30 },
-      { ox: -r * 0.26, oz: -r * 0.38, rx: r * 0.50, ry: h * 0.42, rz: r * 0.50, cy: h * 0.28 },
+      { ox: 0, oz: 0, rx: r * 0.80, ry: h * 0.68, rz: r * 0.80, cy: h * 0.42 },
+      { ox:  r * 0.40, oz:  r * 0.22, rx: r * 0.56, ry: h * 0.48, rz: r * 0.56, cy: h * 0.32 },
+      { ox: -r * 0.40, oz: -r * 0.16, rx: r * 0.56, ry: h * 0.46, rz: r * 0.56, cy: h * 0.30 },
     ];
     const pos = [], uvs = [];
-    const baseIco = new THREE.IcosahedronGeometry(1, 1);
+    const baseIco = new THREE.SphereGeometry(1, 5, 3);
     const bPos = baseIco.attributes.position;
     const bIdx = baseIco.index;
     const triCount = bIdx ? bIdx.count / 3 : bPos.count / 3;
@@ -2021,7 +2281,7 @@ export function sculptedFlagstoneApronGeo(w = 0.86, d = 0.42, h = 0.042, stones 
         [ w * 0.36,  d * 0.24, w * 0.12, d * 0.17, 0.76],
       );
     }
-    const sides = 7;
+    const sides = 5;
     for (let si = 0; si < layouts.length; si++) {
       const [cx, cz, rx0, rz0, hScale] = layouts[si];
       const sh = h * hScale * (0.90 + rnd() * 0.20);
@@ -2095,7 +2355,7 @@ export function sculptedBargeboardGeo(w = 1.44, h = 0.62, depth = 0.042) {
       bevelThickness: bevel,
       bevelSize: bevel,
       bevelSegments: 1,
-      curveSegments: 10,
+      curveSegments: 6,
     });
     g.computeBoundingBox();
     const midZ = (g.boundingBox.min.z + g.boundingBox.max.z) * 0.5;
@@ -2135,7 +2395,7 @@ export function sculptedKeystoneReliefGeo(w = 0.14, h = 0.17, d = 0.072) {
       bevelEnabled: true,
       bevelThickness: bevel,
       bevelSize: bevel,
-      bevelSegments: 2,
+      bevelSegments: 1,
     });
     g.center();
     const uv = g.attributes.uv;
@@ -2167,7 +2427,7 @@ export function sculptedMooringBollardGeo(r = 0.068, h = 0.22) {
       new THREE.Vector2(r * 0.72, h * 0.98),
       new THREE.Vector2(0, h),
     ];
-    const g = new THREE.LatheGeometry(pts, 14);
+    const g = new THREE.LatheGeometry(pts, 10);
     g.computeVertexNormals();
     return _ensureUnitNormals(g);
   });
@@ -2197,7 +2457,7 @@ export function sculptedBelfryBellGeo(rMouth = 0.20, h = 0.30) {
       new THREE.Vector2(rMouth * 0.24, h * 0.96),
       new THREE.Vector2(0, h),
     ];
-    const g = new THREE.LatheGeometry(pts, 18);
+    const g = new THREE.LatheGeometry(pts, 12);
     g.computeVertexNormals();
     return _ensureUnitNormals(g);
   });
@@ -2262,7 +2522,7 @@ export function sculptedFirewoodStackGeo(w = 0.42, h = 0.24, d = 0.22, seed = 1)
       { count: 3, y: rLog * 2.68 },
       { count: 2, y: rLog * 4.32 },
     ];
-    const sides = 7;
+    const sides = 5;
     for (let ri = 0; ri < rows.length; ri++) {
       const row = rows[ri];
       for (let li = 0; li < row.count; li++) {
@@ -2320,7 +2580,7 @@ export function sculptedOculusWindowGeo(r = 0.13, d = 0.056) {
       new THREE.Vector2(rIn, hd * 0.55),
       new THREE.Vector2(rIn, -hd),
     ];
-    const g = new THREE.LatheGeometry(pts, 18);
+    const g = new THREE.LatheGeometry(pts, 12);
     g.rotateX(Math.PI / 2);
     g.computeVertexNormals();
     return _ensureUnitNormals(g);
@@ -2409,6 +2669,7 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     map: fabricBanner.map, bumpMap: fabricBanner.bumpMap, bumpScale: 0.028,
     side: THREE.DoubleSide, roughness: 0.66, metalness: 0.04,
     emissive: enemy ? 0x3e1014 : 0x10224a, emissiveIntensity: enemy ? 0.38 : 0.28, envMapIntensity: 0.42,
+    cbTag: enemy ? 'cb_castle_e' : 'cb_castle_p',
   });
   const tapestryMat = matL(0xffffff, {
     map: tapestryTex, bumpMap: fabricBanner.bumpMap, bumpScale: 0.024,
@@ -2764,7 +3025,6 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     const gPen = makeSwallowFlagPivot(0.30, 0.16, 0.09, 0.018, 0.020, false, sx < 0);
     gPen.position.set(sx, 0.88, 2.04);
     g.add(gPen);
-    flags.push(gPen);
   }
 
   // 门前双雕石火盆（carvedBasinGeo）+ 城垣四角与门楼跃动壁挂火把
@@ -2781,7 +3041,7 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     fl.userData.lamp = true;
     braziers.push(fl);
   }
-  const addLivingTorch = (parent, x, y, z, tiltX = 0, tiltZ = 0) => {
+  const addLivingTorch = (parent, x, y, z, tiltX = 0, tiltZ = 0, animateScale = false) => {
     const holder = new THREE.Group();
     holder.position.set(x, y, z);
     holder.rotation.set(tiltX, 0, tiltZ);
@@ -2796,16 +3056,16 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     outerFlame.userData.lamp = coreFlame.userData.lamp = true;
     holder.add(flamePivot);
     parent.add(holder);
-    braziers.push(flamePivot);
+    if (animateScale) braziers.push(flamePivot);
   };
   for (const [rx, rz] of [[-0.84, 1.41], [0.84, 1.41], [-0.84, -1.41], [0.84, -1.41]]) {
-    addLivingTorch(g, rx, wallTopY + 0.10, rz, 0, 0);
+    addLivingTorch(g, rx, wallTopY + 0.10, rz, 0, 0, false);
   }
   for (const sx of [-0.32, 0.32]) {
     addMesh(g, boxG(0.045, 0.045, 0.10), enemy ? darkIronMat : ironMat, sx, gateTopY - 0.28, 1.66, false);
-    addLivingTorch(g, sx, gateTopY - 0.28, 1.69, 0.30, sx > 0 ? -0.10 : 0.10);
+    addLivingTorch(g, sx, gateTopY - 0.28, 1.69, 0.30, sx > 0 ? -0.10 : 0.10, true);
   }
-  for (const cx of [-0.44, 0.44]) addLivingTorch(g, cx, gateTopY + 0.10, 1.08, 0, 0);
+  for (const cx of [-0.44, 0.44]) addLivingTorch(g, cx, gateTopY + 0.10, 1.08, 0, 0, false);
 
   // 4) 雕塑波浪垂挂阵营纹章壁毯（sculptedVerticalGonfalonGeo，外城前墙/后墙双挂毯 + 前角塔双竖幡 + 后墙哥特突围石门！）
   for (const tx of [-0.88, 0.88]) {
@@ -2875,7 +3135,6 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
       const twinPivot = makeSwallowFlagPivot(0.46, 0.23, 0.14, 0.026, 0.024, true, sx < 0);
       twinPivot.position.set(fx, fBaseY + 0.90, fz);
       g.add(twinPivot);
-      flags.push(twinPivot);
     }
   }
   for (const [tx, tz] of [[-1.34, -1.34], [1.34, -1.34], [-1.34, 1.34], [1.34, 1.34]]) {
@@ -2932,7 +3191,6 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
         const tf = makeSwallowFlagPivot(0.42, 0.21, 0.13, 0.024, 0.022, false, false);
         tf.position.set(tx, tipY + 0.36, tz);
         g.add(tf);
-        flags.push(tf);
       }
     } else {
       addMesh(g, sphG(0.075, 8, 6), goldMat, tx, tipY + 0.03, tz, false);
@@ -2941,10 +3199,8 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
         const tf = makeSwallowFlagPivot(0.42, 0.21, 0.13, 0.024, 0.022, false, false);
         tf.position.set(tx, tipY + 0.48, tz);
         g.add(tf);
-        flags.push(tf);
       } else {
-        const vane = addMesh(g, sculptedSwallowtailBannerGeo(0.22, 0.10, 0.06, 0.010, 0.010), goldMat, tx, tipY + 0.28, tz, false);
-        flags.push(vane);
+        addMesh(g, sculptedSwallowtailBannerGeo(0.22, 0.10, 0.06, 0.010, 0.010), goldMat, tx, tipY + 0.28, tz, false);
       }
     }
   }
@@ -3179,7 +3435,6 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     const stPen = makeSwallowFlagPivot(0.26, 0.13, 0.08, 0.016, 0.016, false, false);
     stPen.position.set(sx + 0.28, 0.90, sz - 0.18);
     g.add(stPen);
-    flags.push(stPen);
   }
   if (hasBarracks && !enemy) {
     const bx = -1.24, bz = 2.14;
@@ -3328,7 +3583,8 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
   _attachLandmarkCbSync(mainFlag.userData.clothMesh, g, [
     { mat: bannerMat, stdCol: enemy ? 0xcb3236 : 0x2b6fe8, cbCol: enemy ? 0xd55e00 : 0x56b4e9, stdEm: enemy ? 0x3e1014 : 0x10224a, cbEm: enemy ? 0x5e2600 : 0x185078 },
   ]);
-  return g;
+  const castleCacheKey = `grand_castle_${faction}_${hasCitadel?1:0}${hasKeep?1:0}${hasCapitol?1:0}m${mageLv}${hasGrail?1:0}${hasBarracks?1:0}${hasBarracks2?1:0}${hasTavern?1:0}${hasStables?1:0}${hasBlacksmith?1:0}`;
+  return _finalizeBakedStructure(g, castleCacheKey, { minShadowRadius: 0.30, maxShadowBuckets: 5 });
 }
 
 /**
@@ -3379,7 +3635,7 @@ export function makeLandmarkMesh(kind) {
   const ironMat = matL(0x78869a, { roughness: 0.34, metalness: 0.54, emissive: 0x263246, emissiveIntensity: 0.38, envMapIntensity: 0.45, side: THREE.DoubleSide });
   const winMat = matL(0xffdf7a, { emissive: 0xffa826, emissiveIntensity: 0.85, roughness: 0.35, envMapIntensity: 0.44 });
   const lanternCoreMat = matL(0xffcf5c, { emissive: 0xf59218, emissiveIntensity: 1.05, roughness: 0.28, envMapIntensity: 0.44 });
-  const fabricM = (hex, variant = 'banner', doubleSide = true) => {
+  const fabricM = (hex, variant = 'banner', doubleSide = true, cbTag = '') => {
     const src = variant === 'tent' ? fabricTent : (variant === 'sail' ? fabricSail : fabricBanner);
     const fc = new THREE.Color(hex);
     const em = fc.clone().multiplyScalar(0.32).addScalar(0.06);
@@ -3388,6 +3644,7 @@ export function makeLandmarkMesh(kind) {
       roughness: 0.72, metalness: 0.04,
       emissive: em, emissiveIntensity: 0.44, envMapIntensity: 0.40,
       ...(doubleSide ? { side: THREE.DoubleSide } : {}),
+      ...(cbTag ? { cbTag } : {}),
     });
   };
   const roofM = (hex) => {
@@ -3401,7 +3658,7 @@ export function makeLandmarkMesh(kind) {
   };
 
   // 地标通用中世纪纹章盾牌 & 暖光铁艺挂灯/柱灯助手（全共享几何、零自阴影、严格 envMapIntensity <= 0.45）
-  const addHeraldicShield = (parent, x, y, z, rotY = 0, fieldHex = 0x1d4ed8, sc = 1.0) => {
+  const addHeraldicShield = (parent, x, y, z, rotY = 0, fieldHex = 0x1d4ed8, sc = 1.0, cbTag = '') => {
     const shGrp = new THREE.Group();
     shGrp.position.set(x, y, z);
     shGrp.rotation.y = rotY;
@@ -3410,7 +3667,7 @@ export function makeLandmarkMesh(kind) {
     rim.scale.set(1.18, 1.18, 0.82);
     const fc = new THREE.Color(fieldHex);
     const fEm = fc.clone().multiplyScalar(0.32).addScalar(0.05);
-    const field = addMesh(shGrp, getShieldCrestGeo(), matL(fieldHex, { roughness: 0.52, metalness: 0.14, emissive: fEm, emissiveIntensity: 0.46, envMapIntensity: 0.42 }), 0, 0, 0.014, false);
+    const field = addMesh(shGrp, getShieldCrestGeo(), matL(fieldHex, { roughness: 0.52, metalness: 0.14, emissive: fEm, emissiveIntensity: 0.46, envMapIntensity: 0.42, ...(cbTag ? { cbTag } : {}) }), 0, 0, 0.014, false);
     field.scale.set(0.88, 0.88, 0.85);
     shGrp.userData.fieldMat = field.material;
     addMesh(shGrp, octG(0.042), goldMat, 0, 0.01, 0.040, false);
@@ -5877,9 +6134,9 @@ export function makeLandmarkMesh(kind) {
       // AAA 雕塑皇家誓师凯旋军旗纪念碑（条石白玉双阶圆坛 + 四角凹槽火盆柱 flutedColumnGeo + 织物誓师大旗与副旗 + 战鼓战戟 + 色盲实时同步）
       const rallyRuneMat = matL(0xfef08a, { emissive: 0xf59e0b, emissiveIntensity: 1.08, envMapIntensity: 0.45 });
       const rallyCoreMat = matL(0xfff4b0, { emissive: 0xffd240, emissiveIntensity: 1.24, envMapIntensity: 0.45 });
-      const rallyDrumMat = matL(0xb82828, { roughness: 0.66, emissive: 0x360a0a, emissiveIntensity: 0.36, envMapIntensity: 0.40 });
-      const rallySubFlagMat = fabricM(0x3470f2, 'banner', true);
-      const rallyFlagMat = fabricM(0xdc2626, 'banner', true);
+      const rallyDrumMat = matL(0xb82828, { roughness: 0.66, emissive: 0x360a0a, emissiveIntensity: 0.36, envMapIntensity: 0.40, cbTag: 'cb_rally_drum' });
+      const rallySubFlagMat = fabricM(0x3470f2, 'banner', true, 'cb_rally_sub');
+      const rallyFlagMat = fabricM(0xdc2626, 'banner', true, 'cb_rally_main');
 
       // 1) 阶梯圆坛、四向凯旋石阶与四角凹槽白玉火柱（严格 minY === 0.000）
       addMesh(g, cylG(1.00, 1.12, 0.16, 12), ashlarMat, 0, 0.08, 0);
@@ -5907,10 +6164,10 @@ export function makeLandmarkMesh(kind) {
         const strip = addMesh(g, boxG(0.040, 0.58, 0.040), rallyRuneMat, rx, 0.66, rz, false);
         strip.userData.lamp = true;
       }
-      const rallySh1 = addHeraldicShield(g, 0, 0.68,  0.30, 0, 0xb91c1c, 0.90);
-      const rallySh2 = addHeraldicShield(g, 0, 0.68, -0.30, Math.PI, 0xb91c1c, 0.90);
-      const rallySh3 = addHeraldicShield(g,  0.30, 0.68, 0,  Math.PI / 2, 0x1d4ed8, 0.78);
-      const rallySh4 = addHeraldicShield(g, -0.30, 0.68, 0, -Math.PI / 2, 0x1d4ed8, 0.78);
+      const rallySh1 = addHeraldicShield(g, 0, 0.68,  0.30, 0, 0xb91c1c, 0.90, 'cb_rally_sh_red');
+      const rallySh2 = addHeraldicShield(g, 0, 0.68, -0.30, Math.PI, 0xb91c1c, 0.90, 'cb_rally_sh_red');
+      const rallySh3 = addHeraldicShield(g,  0.30, 0.68, 0,  Math.PI / 2, 0x1d4ed8, 0.78, 'cb_rally_sh_blue');
+      const rallySh4 = addHeraldicShield(g, -0.30, 0.68, 0, -Math.PI / 2, 0x1d4ed8, 0.78, 'cb_rally_sh_blue');
       addMesh(g, cylG(0.14, 0.14, 0.20, 12), rallyDrumMat, -0.44, 0.42, 0.44, false);
       addMesh(g, cylG(0.142, 0.142, 0.02, 12), matL(0xf3e8d0, { roughness: 0.82, envMapIntensity: 0.38 }), -0.44, 0.525, 0.44, false);
       addMesh(g, torG(0.145, 0.015, 5, 14), goldMat, -0.44, 0.51, 0.44, false).rotation.x = Math.PI / 2;
@@ -7595,5 +7852,5 @@ export function makeLandmarkMesh(kind) {
   }
 
   g.userData.landmarkKind = kind;
-  return g;
+  return _finalizeBakedStructure(g, `landmark_v1_${kind}`, { minShadowRadius: 0.28, maxShadowBuckets: 4 });
 }
