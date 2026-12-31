@@ -3484,7 +3484,7 @@ export class UI {
       ts.classList.remove('theme-dread', 'is-standalone-fallback', 'is-showcase');
     }
     if (this.els.townShowcaseExit) this.els.townShowcaseExit.classList.add('hidden');
-    if (typeof document !== 'undefined') document.body?.classList.remove('town-open');
+    if (typeof document !== 'undefined') document.body?.classList.remove('town-open', 'town-showcase');
     if (this.els.townHeader) this.els.townHeader.innerHTML = '';
     if (this.els.townBpPanel) {
       this.els.townBpPanel.classList.remove('is-open');
@@ -3953,10 +3953,46 @@ export class UI {
           ...(bld.grail_shrine ? ['angel'] : []),
           ...(state.barracksUpgraded ? [...RECRUITABLE2].reverse() : [...RECRUITABLE].reverse()),
         ];
-        const canRecruitAny = recruitAllPool.some(tp => {
-          const owned = hero.army.find(a => a.type === tp);
-          return (owned || hero.army.length < 7) && maxAffCost(effectiveUnitCost(tp)) > 0;
-        });
+        // Wave 7: 精准演算【一键满募】可招募总兵力、预计战力增量与所需金币/建材
+        const simRes = { gold: state.res.gold || 0, wood: state.res.wood || 0, ore: state.res.ore || 0 };
+        const simTypes = new Set((hero.army || []).map(a => a.type));
+        let simSlots = (hero.army || []).length;
+        let simPlanPower = 0, simPlanCount = 0, simGold = 0, simWood = 0, simOre = 0;
+        for (const tp of recruitAllPool) {
+          const hasSlot = simTypes.has(tp) || simSlots < 7;
+          if (!hasSlot) continue;
+          const cost = effectiveUnitCost(tp);
+          let maxN = 20;
+          for (const [k, v] of Object.entries(cost)) {
+            if (v > 0) maxN = Math.min(maxN, Math.floor((simRes[k] || 0) / v));
+          }
+          if (maxN <= 0) continue;
+          simRes.gold -= (cost.gold || 0) * maxN;
+          simRes.wood -= (cost.wood || 0) * maxN;
+          simRes.ore -= (cost.ore || 0) * maxN;
+          simGold += (cost.gold || 0) * maxN;
+          simWood += (cost.wood || 0) * maxN;
+          simOre += (cost.ore || 0) * maxN;
+          if (!simTypes.has(tp)) { simTypes.add(tp); simSlots++; }
+          simPlanCount += maxN;
+          simPlanPower += calcArmyPower([{ type: tp, count: maxN }]);
+        }
+        const canRecruitAny = simPlanCount > 0;
+        const planCostParts = [];
+        if (simGold > 0) planCostParts.push(en ? `${simGold}g` : `${simGold} 金`);
+        if (simWood > 0) planCostParts.push(en ? `${simWood}W` : `${simWood} 木`);
+        if (simOre > 0) planCostParts.push(en ? `${simOre}O` : `${simOre} 矿`);
+        const wkPike = Math.round(6 * growthMult);
+        const wkArch = Math.round(4 * growthMult);
+        const recruitTelemetryHtml = `
+          <div id="town-recruit-telemetry" class="town-rec-telemetry">
+            <span class="trt-plan ${canRecruitAny ? '' : 'is-empty'}">⚔ ${canRecruitAny
+              ? i18nT('town.rec.summary', '满募预估 +{pwr} 战力 · 需 {cost}')
+                  .replace('{pwr}', String(simPlanPower))
+                  .replace('{cost}', planCostParts.join(' '))
+              : i18nT('town.rec.summaryEmpty', '军团满编 7/7 或国库暂不足以继续征募')}</span>
+            <span class="trt-wk">🌱 ${i18nT('town.rec.weeklyLine', '每周免费增援：枪兵×{p} · 弓手×{a}').replace('{p}', String(wkPike)).replace('{a}', String(wkArch))}</span>
+          </div>`;
         const recruitAllBtn = `<button type="button" id="btn-recruit-all" class="btn-gold btn-sm btn-primary" ${canRecruitAny ? '' : 'disabled'} title="${i18nT('town.recruitAllTip', '优先招募高阶精锐与当前主力兵种，尽可能补满兵力')}">${i18nT('town.recruitAll', '⚔ 一键满募')}</button>`;
         if (state.barracksUpgraded) {
           // 计算一键进阶全部基础部队的差价
@@ -3979,7 +4015,7 @@ export class UI {
           const upAllBtn = upPairs.length
             ? `<button type="button" id="btn-upgrade-all" class="btn-gold btn-sm btn-primary" ${canUpAllNow ? '' : 'disabled'} title="${en ? 'Upgrade all base troops in your army to elite tiers at once' : '补差价一次性将麾下全部基础部队进阶为精锐禁卫军'}" aria-label="${en ? `Upgrade all base troops (${diffLabel})` : `一键全部进阶 (${diffLabel})`}">${en ? `Upgrade All (${diffLabel})` : `一键全部进阶 (${diffLabel})`}</button>`
             : '';
-          barracksHtml = `<div class="barracks done"><span>${en ? '★ Elite Barracks Active · Recruit & Upgrade Royal Guard' : '★ 兵营已升级 · 可招募精锐禁卫军并原地进阶基础部队'}</span><div style="display:flex;gap:6px;flex-wrap:wrap">${recruitAllBtn}${autoRecruitBtn}${upAllBtn}</div></div>
+          barracksHtml = `<div class="barracks done"><span>${en ? '★ Elite Barracks Active · Recruit & Upgrade Royal Guard' : '★ 兵营已升级 · 可招募精锐禁卫军并原地进阶基础部队'}</span><div style="display:flex;gap:6px;flex-wrap:wrap">${recruitAllBtn}${autoRecruitBtn}${upAllBtn}</div>${recruitTelemetryHtml}</div>
             <div class="cards">${RECRUITABLE2.map(unitCard).join('')}</div>
             <div class="sec-title">${en ? 'Core Kingdom Troops' : '基础部队'}</div>`;
         } else {
@@ -3988,6 +4024,7 @@ export class UI {
           barracksHtml = `<div class="barracks">
               <span>${en ? `Upgrade Barracks to unlock all 5 Elite tiers & field promotion (${costText})` : `升级兵营解锁全部 5 种精锐部队与进阶功能（${costText}）`}</span>
               <div style="display:flex;gap:6px;flex-wrap:wrap">${recruitAllBtn}${autoRecruitBtn}<button type="button" id="btn-up-barracks" class="btn-gold btn-primary" ${can ? '' : 'disabled'} aria-label="${en ? `Upgrade Barracks (${costText})` : `升级兵营 (${costText})`}">${en ? 'Upgrade Barracks' : '升级兵营'}</button></div>
+              ${recruitTelemetryHtml}
             </div>`;
         }
         const stablesExpressHtml = bld.stables_town
@@ -4564,7 +4601,37 @@ export class UI {
           <div id="town-gar-touch-hint" class="town-gar-touch-hint">${i18nT('town.gar.touchHint', '📱 触屏 / 鼠标快操：轻点槽位 A → 轻点槽位 B 即刻互换、合并或移入驻防！')}</div>`;
       }
 
-      // ===== 1. 顶部皇家指挥栏 (#town-header) =====
+      // ===== 1. 顶部皇家指挥栏 (#town-header) + 每日经济收支明细悬浮卡 =====
+      const incBd = inc.breakdown || {};
+      const grailGoldHd = incBd.grailGold || 0;
+      const civicGoldHd = Math.max(0, (incBd.bGold || 0) - grailGoldHd);
+      const civicLblHd = (bld.capitol && bld.city_hall)
+        ? (en ? 'Capitol + City Hall' : '皇家皇宫 + 议会大厅')
+        : (bld.capitol ? (en ? 'Capitol' : '皇家皇宫') : (bld.city_hall ? (en ? 'City Hall' : '议会大厅') : (en ? 'Town Hall' : '城镇建筑')));
+      const goldBdParts = [en ? `Royal Base +${incBd.base || 0}` : `王城基础 +${incBd.base || 0}`];
+      if (civicGoldHd > 0) goldBdParts.push(`${civicLblHd} +${civicGoldHd}`);
+      if (grailGoldHd > 0) goldBdParts.push(en ? `Grail Shrine +${grailGoldHd}` : `圣杯神殿 +${grailGoldHd}`);
+      if (incBd.castleCapGold) goldBdParts.push(en ? `Captured Forts +${incBd.castleCapGold}` : `光复要塞 +${incBd.castleCapGold}`);
+      if (incBd.minesGold) goldBdParts.push(en ? `Gold Mines +${incBd.minesGold}` : `金矿 +${incBd.minesGold}`);
+      if (incBd.estatesGold) goldBdParts.push(en ? `Estates +${incBd.estatesGold}` : `理财术 +${incBd.estatesGold}`);
+      if (incBd.heroSpecGold) goldBdParts.push(en ? `Hero Specialty +${incBd.heroSpecGold}` : `英雄专长 +${incBd.heroSpecGold}`);
+      if (incBd.artGold) goldBdParts.push(en ? `Relics +${incBd.artGold}` : `传奇宝物 +${incBd.artGold}`);
+      if (incBd.weekMult && incBd.weekMult !== 1) goldBdParts.push(en ? `Astral Week ×${incBd.weekMult}` : `周天象 ×${incBd.weekMult}`);
+      const clickMktHint = i18nT('town.inc.clickMarket', '点击直达王国商行调配建材或市政厅升级');
+      const goldTipAttr = `${i18nT('town.inc.goldTitle', '每日金币收入明细 (+{n}/天)').replace('{n}', String(inc.gold))}\n${goldBdParts.join(' · ')}\n${clickMktHint}`.replace(/"/g, '&quot;');
+
+      const woodBdParts = [];
+      if (incBd.minesWood) woodBdParts.push(en ? `Sawmills +${incBd.minesWood}` : `伐木场 +${incBd.minesWood}`);
+      if (incBd.bonusMat) woodBdParts.push(en ? `Master Estates +${incBd.bonusMat}` : `宗师理财 +${incBd.bonusMat}`);
+      if (incBd.weekMat) woodBdParts.push(en ? `Alchemy Week +${incBd.weekMat}` : `炼金周 +${incBd.weekMat}`);
+      const woodTipAttr = `${i18nT('town.inc.woodTitle', '每日木材产出来源 (+{n}/天)').replace('{n}', String(inc.wood))}\n${woodBdParts.length ? woodBdParts.join(' · ') : i18nT('town.inc.noMat', '当前暂无矿脉日产 · 占领矿场或在商行兑换')}\n${clickMktHint}`.replace(/"/g, '&quot;');
+
+      const oreBdParts = [];
+      if (incBd.minesOre) oreBdParts.push(en ? `Ore Pits +${incBd.minesOre}` : `矿石场 +${incBd.minesOre}`);
+      if (incBd.bonusMat) oreBdParts.push(en ? `Master Estates +${incBd.bonusMat}` : `宗师理财 +${incBd.bonusMat}`);
+      if (incBd.weekMat) oreBdParts.push(en ? `Alchemy Week +${incBd.weekMat}` : `炼金周 +${incBd.weekMat}`);
+      const oreTipAttr = `${i18nT('town.inc.oreTitle', '每日矿石产出来源 (+{n}/天)').replace('{n}', String(inc.ore))}\n${oreBdParts.length ? oreBdParts.join(' · ') : i18nT('town.inc.noMat', '当前暂无矿脉日产 · 占领矿场或在商行兑换')}\n${clickMktHint}`.replace(/"/g, '&quot;');
+
       const camPresets = [
         ['overview', i18nT('town.cam.overview', '全景')],
         ['citadel',  i18nT('town.cam.citadel', '主堡')],
@@ -4595,9 +4662,9 @@ export class UI {
         </div>
         <div class="town-hd-center">
           <div class="town-res-strip">
-            <span class="town-res-pill is-gold" title="${resName('gold', '金币')} ${state.res.gold} (+${inc.gold}${i18nT('kw.daily', '/天')})">${icon('gold', 14)} <b>${state.res.gold}</b> <span class="th-inc">+${inc.gold}${i18nT('kw.daily', '/天')}</span></span>
-            <span class="town-res-pill is-wood" title="${resName('wood', '木材')} ${state.res.wood} (+${inc.wood})">${icon('wood', 14)} <b>${state.res.wood}</b> <span class="th-inc">+${inc.wood}</span></span>
-            <span class="town-res-pill is-ore" title="${resName('ore', '矿石')} ${state.res.ore} (+${inc.ore})">${icon('ore', 14)} <b>${state.res.ore}</b> <span class="th-inc">+${inc.ore}</span></span>
+            <span class="town-res-pill is-gold" role="button" tabindex="0" data-res-pill="gold" data-ctip="${goldTipAttr}" aria-label="${goldTipAttr.replace(/\n/g, ' · ')}">${icon('gold', 14)} <b>${state.res.gold}</b> <span class="th-inc">+${inc.gold}${i18nT('kw.daily', '/天')}</span></span>
+            <span class="town-res-pill is-wood" role="button" tabindex="0" data-res-pill="wood" data-ctip="${woodTipAttr}" aria-label="${woodTipAttr.replace(/\n/g, ' · ')}">${icon('wood', 14)} <b>${state.res.wood}</b> <span class="th-inc">+${inc.wood}</span></span>
+            <span class="town-res-pill is-ore" role="button" tabindex="0" data-res-pill="ore" data-ctip="${oreTipAttr}" aria-label="${oreTipAttr.replace(/\n/g, ' · ')}">${icon('ore', 14)} <b>${state.res.ore}</b> <span class="th-inc">+${inc.ore}</span></span>
           </div>
           <span class="town-fort-pill" title="${en ? 'Castle Fortification Level' : '城堡城防等级'}">🛡 ${fortLabel}</span>
         </div>
@@ -4880,6 +4947,24 @@ export class UI {
       ts.classList.toggle('theme-dread', activeTheme === 'dread');
       ts.classList.toggle('is-standalone-fallback', !helpers.townScene);
       ts.classList.toggle('is-showcase', showcaseMode);
+      if (typeof document !== 'undefined') document.body?.classList.toggle('town-showcase', showcaseMode);
+      this._modalOnEsc = selectedSlot
+        ? () => {
+            const prevRow = selectedSlot.row;
+            const prevIdx = selectedSlot.idx;
+            selectedSlot = null;
+            render();
+            queueMicrotask(() => {
+              ts.querySelector(`.town-army-slot[data-army-row="${prevRow}"][data-slot-idx="${prevIdx}"]`)?.focus?.({ preventScroll: true });
+            });
+          }
+        : (showcaseMode
+            ? () => {
+                showcaseMode = false;
+                playRichSfx('ui_tab');
+                render();
+              }
+            : null);
       this.els.townHeader.innerHTML = headerHtml;
       this.els.townBpPanel.innerHTML = bpHtml;
       this.els.townBpPanel.classList.toggle('is-open', blueprintOpen);
@@ -4932,7 +5017,7 @@ export class UI {
       const closeBtn = $('btn-close-modal');
       if (closeBtn) closeBtn.onclick = () => { this.closeModal(); onChange(); };
 
-      // 页签切换 + 键盘 ←/→ 导航
+      // 页签切换 + 键盘 ←/→/↑/↓/Home/End 导航（3×2 网格全方向无障碍切页）
       const navTablist = ts.querySelector('.town-nav-tabs');
       ts.querySelectorAll('.tab-btn').forEach(btn => {
         btn.onclick = () => {
@@ -4946,13 +5031,16 @@ export class UI {
       });
       if (navTablist) {
         navTablist.onkeydown = (e) => {
-          if (e.code !== 'ArrowLeft' && e.code !== 'ArrowRight' && e.code !== 'Home' && e.code !== 'End') return;
+          if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.code)) return;
           const tabs = [...navTablist.querySelectorAll('.tab-btn')];
           if (tabs.length < 2) return;
-          const curIdx = Math.max(0, tabs.findIndex(t => t.classList.contains('active')));
+          const focusIdx = tabs.indexOf(document.activeElement);
+          const curIdx = focusIdx >= 0 ? focusIdx : Math.max(0, tabs.findIndex(t => t.classList.contains('active')));
           let nextIdx = curIdx;
           if (e.code === 'ArrowRight') nextIdx = (curIdx + 1) % tabs.length;
           else if (e.code === 'ArrowLeft') nextIdx = (curIdx - 1 + tabs.length) % tabs.length;
+          else if (e.code === 'ArrowDown') nextIdx = (curIdx + 3) % tabs.length;
+          else if (e.code === 'ArrowUp') nextIdx = (curIdx - 3 + tabs.length) % tabs.length;
           else if (e.code === 'Home') nextIdx = 0;
           else if (e.code === 'End') nextIdx = tabs.length - 1;
           e.preventDefault();
@@ -4961,6 +5049,43 @@ export class UI {
           queueMicrotask(() => ts.querySelector(`.tab-btn[data-tab="${activeTab}"]`)?.focus?.({ preventScroll: true }));
         };
       }
+      // 顶部资源栏点击/回车快捷跳商行（或市政厅建设）
+      ts.querySelectorAll('[data-res-pill]').forEach(pill => {
+        const goEconomy = () => {
+          activeTab = bld.marketplace ? 'market' : 'build';
+          drawerCollapsed = false;
+          playRichSfx('ui_tab');
+          render();
+        };
+        pill.onclick = goEconomy;
+        pill.onkeydown = (e) => {
+          if (e.code === 'Enter' || e.code === 'Space') {
+            e.preventDefault();
+            e.stopPropagation();
+            goEconomy();
+          }
+        };
+      });
+      // 镜头预设条 & 浮空 3D 快捷胶囊键盘左右切换
+      const wireHorizontalArrowNav = (container, selector) => {
+        if (!container) return;
+        container.onkeydown = (e) => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.code)) return;
+          const items = [...container.querySelectorAll(selector)];
+          if (items.length < 2) return;
+          const curIdx = Math.max(0, items.indexOf(document.activeElement));
+          let nextIdx = curIdx;
+          if (e.code === 'ArrowRight') nextIdx = (curIdx + 1) % items.length;
+          else if (e.code === 'ArrowLeft') nextIdx = (curIdx - 1 + items.length) % items.length;
+          else if (e.code === 'Home') nextIdx = 0;
+          else if (e.code === 'End') nextIdx = items.length - 1;
+          e.preventDefault();
+          e.stopPropagation();
+          items[nextIdx]?.focus?.({ preventScroll: true });
+        };
+      };
+      wireHorizontalArrowNav(ts.querySelector('.town-cam-bar'), '.town-cam-btn');
+      wireHorizontalArrowNav(this.els.townQuickPills, '.town-qpill');
 
       // 多城堡切换（翡翠王都 / 光复暗影要塞）
       ts.querySelectorAll('[data-castle-idx]').forEach(btn => {
@@ -5210,6 +5335,37 @@ export class UI {
         const row = btn.dataset.armyRow;
         const idx = Number(btn.dataset.slotIdx);
         btn.onclick = (e) => handleSlotTransfer(row, idx, !!e.shiftKey);
+        btn.onkeydown = (e) => {
+          if (e.code === 'Enter' || e.code === 'Space') {
+            e.preventDefault();
+            e.stopPropagation();
+            handleSlotTransfer(row, idx, !!e.shiftKey);
+            queueMicrotask(() => {
+              ts.querySelector(`.town-army-slot[data-army-row="${row}"][data-slot-idx="${idx}"]`)?.focus?.({ preventScroll: true });
+            });
+            return;
+          }
+          if (e.code === 'Escape' && selectedSlot) {
+            e.preventDefault();
+            e.stopPropagation();
+            selectedSlot = null;
+            render();
+            queueMicrotask(() => {
+              ts.querySelector(`.town-army-slot[data-army-row="${row}"][data-slot-idx="${idx}"]`)?.focus?.({ preventScroll: true });
+            });
+            return;
+          }
+          if (e.code === 'ArrowRight' || e.code === 'ArrowLeft' || e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+            e.preventDefault();
+            e.stopPropagation();
+            const targetRow = (e.code === 'ArrowUp' || e.code === 'ArrowDown')
+              ? (row === 'garrison' ? 'hero' : 'garrison')
+              : row;
+            const targetIdx = e.code === 'ArrowRight' ? (idx + 1) % 7
+              : (e.code === 'ArrowLeft' ? (idx + 6) % 7 : idx);
+            ts.querySelector(`.town-army-slot[data-army-row="${targetRow}"][data-slot-idx="${targetIdx}"]`)?.focus?.({ preventScroll: true });
+          }
+        };
         btn.ondblclick = (e) => {
           e.preventDefault();
           selectedSlot = null;

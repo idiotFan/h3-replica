@@ -810,6 +810,14 @@ const DICT = {
   'town.threat.even':     { zh: '⚔ 势均力敌', en: '⚔ Evenly Matched' },
   'town.threat.warn':     { zh: '⚠ 城防告急', en: '⚠ Vulnerable' },
   'town.gar.touchHint':   { zh: '📱 触屏 / 鼠标快操：轻点槽位 A → 轻点槽位 B 即刻互换、合并或移入驻防！', en: '📱 Touch / Click: Tap Slot A → Tap Slot B to swap, merge, or transfer instantly!' },
+  'town.rec.summary':     { zh: '满募预估 +{pwr} 战力 · 需 {cost}', en: 'Recruit All: +{pwr} PWR · {cost}' },
+  'town.rec.summaryEmpty':{ zh: '军团满编 7/7 或国库暂不足以继续征募', en: 'Army full (7/7) or insufficient treasury' },
+  'town.rec.weeklyLine':  { zh: '每周免费增援：枪兵×{p} · 弓手×{a}', en: 'Weekly Free Growth: Pike×{p} · Arch×{a}' },
+  'town.inc.goldTitle':   { zh: '每日金币收入明细 (+{n}/天)', en: 'Daily Gold Income Breakdown (+{n}/day)' },
+  'town.inc.woodTitle':   { zh: '每日木材产出来源 (+{n}/天)', en: 'Daily Wood Income Breakdown (+{n}/day)' },
+  'town.inc.oreTitle':    { zh: '每日矿石产出来源 (+{n}/天)', en: 'Daily Ore Income Breakdown (+{n}/day)' },
+  'town.inc.noMat':       { zh: '当前暂无矿脉日产 · 占领矿场或在商行兑换', en: 'No daily mine income yet · Flag mines or trade in Marketplace' },
+  'town.inc.clickMarket': { zh: '点击直达王国商行调配建材或市政厅升级', en: 'Click to open Marketplace exchange or Town Hall' },
   'town.dock.garrison':   { zh: '城防驻军', en: 'Garrison' },
   'town.dock.visiting':   { zh: '拜访英雄', en: 'Visiting' },
   'town.dock.takeAll':    { zh: '移入英雄', en: 'Take All' },
@@ -2480,6 +2488,7 @@ export function applyStaticI18n() {
     seedIn.setAttribute('aria-label', t('start.seedAria', '自定义地图种子'));
   }
   setText('#photo-exit-pill', 'photo.exit');
+  setText('#town-showcase-exit', 'town.showcase.exit');
 
   setText('#btn-castle-quick', 'top.castle');
   setText('#btn-hero-sheet', 'top.hero');

@@ -5741,6 +5741,12 @@ body.lang-en .town-sw-pill { max-width: 162px; }
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  cursor: pointer;
+  transition: border-color .14s ease, background .14s ease;
+}
+.town-res-pill:hover {
+  border-color: var(--gold);
+  background: rgba(48, 34, 14, .88);
 }
 .town-res-pill b { color: var(--gold-bright); font-weight: 700; }
 .town-res-pill .th-inc { font-size: 10px; color: #86efac; font-weight: 600; }
@@ -6110,6 +6116,29 @@ body.lang-en .town-cam-btn { padding: 3.5px 5px; font-size: 10.5px; }
 }
 .mkt-ab-sub { font-size: 11px; color: var(--text-mid); }
 .mkt-ab-sub b { color: var(--gold-bright); }
+/* 招募页签经济汇总胶囊 (#town-recruit-telemetry) */
+.town-rec-telemetry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  width: 100%;
+  margin-top: 5px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(12, 10, 6, .74);
+  border: 1px solid rgba(182, 146, 74, .36);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+.trt-plan { color: #fde68a; font-weight: 700; }
+.trt-plan.is-empty { color: var(--text-dim); font-weight: 500; }
+.trt-wk { color: #86efac; font-weight: 600; white-space: nowrap; }
+#town-screen.theme-dread .town-rec-telemetry {
+  border-color: rgba(248, 113, 113, .42);
+  background: rgba(22, 8, 11, .78);
+}
 
 /* 抽屉内兵种招募卡片按钮：4 列紧凑横向 + 进阶按钮独占整行，避免窄列拉高 */
 .town-drawer-body .castle-unit-card .card-btns {
@@ -7138,11 +7167,27 @@ body.cb-mode .ttc-bar-def { background: linear-gradient(90deg, #0072B2, #56B4E9)
   color: var(--text-dim);
 }
 
-/* 键盘焦点可见环与色盲高对比适配 */
+/* 键盘焦点可见环（皇家鎏金 / 暗影猩红 / Okabe-Ito 色盲高对比全适配） */
 #town-screen button:focus-visible,
-#town-screen [role="button"]:focus-visible {
+#town-screen [role="button"]:focus-visible,
+#town-screen [role="tab"]:focus-visible {
   outline: 2px solid var(--gold-bright);
   outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(255, 215, 107, .32);
+}
+#town-screen.theme-dread button:focus-visible,
+#town-screen.theme-dread [role="button"]:focus-visible,
+#town-screen.theme-dread [role="tab"]:focus-visible {
+  outline: 2px solid #fca5a5;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(248, 113, 113, .38);
+}
+body.cb-mode #town-screen button:focus-visible,
+body.cb-mode #town-screen [role="button"]:focus-visible,
+body.cb-mode #town-screen [role="tab"]:focus-visible {
+  outline: 2px solid #F0E442 !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(86, 180, 233, .48) !important;
 }
 body.cb-mode .town-res-pill .th-inc,
 body.cb-mode .tqr-cnt {
@@ -7157,6 +7202,22 @@ body.cb-mode .town-army-slot.is-selected {
   border-color: #F0E442 !important;
   box-shadow: 0 0 0 2px #56B4E9, 0 0 18px rgba(86, 180, 233, .88) !important;
 }
+body.cb-mode .town-tab-dot,
+body.cb-mode .town-qpill-dot {
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #56B4E9 55%, #0072B2 100%);
+  box-shadow: 0 0 8px rgba(86, 180, 233, .95);
+}
+body.cb-mode .town-tab-dot.is-advisor {
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #F0E442 55%, #E69F00 100%);
+  box-shadow: 0 0 9px rgba(240, 228, 66, .95);
+}
+body.cb-mode .town-qpill.is-focused {
+  border-color: #F0E442 !important;
+  box-shadow: 0 0 0 1.5px #56B4E9, 0 0 16px rgba(86, 180, 233, .72) !important;
+}
+body.cb-mode .trt-wk,
+body.cb-mode .tqm-pwr { color: #7dd3fc; }
+body.cb-mode .tbp-fill { background: linear-gradient(90deg, #0072B2 0%, #56B4E9 55%, #F0E442 100%); }
 
 @media (prefers-reduced-motion: reduce) {
   #town-screen,
