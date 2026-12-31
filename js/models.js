@@ -78,7 +78,11 @@ export function registerSharedCbMaterial(tag, factoryFn, cbSpec) {
 }
 
 export function bakeStaticGroupVC(root, opts = {}) {
-  return _bakeModel(root, null, opts);
+  return _bakeModel(root, opts.cacheKey || null, opts);
+}
+
+export function cachedStaticGroupVC(cacheKey, buildFn, opts = {}) {
+  return _cachedStaticModel(cacheKey, buildFn, opts);
 }
 
 function _sharedCbMat(tag, factoryFn, cbSpec) {
@@ -269,8 +273,132 @@ function _mergeVCEntries(entries) {
     const colAttr = geo.attributes.color;
     const idx = geo.index;
     const count = idx ? idx.count : posAttr.count;
-    const flipWinding = mat.determinant() < 0;
+    const me = mat.elements;
+    const m0 = me[0], m1 = me[1], m2 = me[2];
+    const m4 = me[4], m5 = me[5], m6 = me[6];
+    const m8 = me[8], m9 = me[9], m10 = me[10];
+    const m12 = me[12], m13 = me[13], m14 = me[14];
+    const det = m0 * (m5 * m10 - m6 * m9) - m4 * (m1 * m10 - m2 * m9) + m8 * (m1 * m6 - m2 * m5);
+    const flipWinding = det < 0;
     _VC_NRM_MAT.getNormalMatrix(mat);
+    const ne = _VC_NRM_MAT.elements;
+    const n0 = ne[0], n1 = ne[1], n2 = ne[2];
+    const n3 = ne[3], n4 = ne[4], n5 = ne[5];
+    const n6 = ne[6], n7 = ne[7], n8 = ne[8];
+
+    const isAffine = me[3] === 0 && me[7] === 0 && me[11] === 0 && me[15] === 1;
+    const fastPath = isAffine &&
+      !posAttr.isInterleavedBufferAttribute && !posAttr.normalized &&
+      (!nrmAttr || (!nrmAttr.isInterleavedBufferAttribute && !nrmAttr.normalized)) &&
+      (!uvAttr || (!uvAttr.isInterleavedBufferAttribute && !uvAttr.normalized)) &&
+      (!colAttr || (!colAttr.isInterleavedBufferAttribute && !colAttr.normalized));
+
+    if (fastPath) {
+      const pa = posAttr.array;
+      const pStr = posAttr.itemSize;
+      const na = nrmAttr ? nrmAttr.array : null;
+      const nStr = nrmAttr ? nrmAttr.itemSize : 0;
+      const ua = uvAttr ? uvAttr.array : null;
+      const uStr = uvAttr ? uvAttr.itemSize : 0;
+      const ca = colAttr ? colAttr.array : null;
+      const cStr = colAttr ? colAttr.itemSize : 0;
+      const idxArr = idx ? idx.array : null;
+
+      if (!flipWinding) {
+        for (let k = 0; k < count; k++) {
+          const s = idxArr ? idxArr[k] : k;
+          const d3 = vOff * 3;
+          const sp = s * pStr;
+          const x = pa[sp], y = pa[sp + 1], z = pa[sp + 2];
+          positions[d3]     = m0 * x + m4 * y + m8  * z + m12;
+          positions[d3 + 1] = m1 * x + m5 * y + m9  * z + m13;
+          positions[d3 + 2] = m2 * x + m6 * y + m10 * z + m14;
+
+          if (na) {
+            const sn = s * nStr;
+            const bx = na[sn], by = na[sn + 1], bz = na[sn + 2];
+            let nx = n0 * bx + n3 * by + n6 * bz;
+            let ny = n1 * bx + n4 * by + n7 * bz;
+            let nz = n2 * bx + n5 * by + n8 * bz;
+            const lsq = nx * nx + ny * ny + nz * nz;
+            if (lsq > 0) {
+              const inv = 1 / Math.sqrt(lsq);
+              nx *= inv; ny *= inv; nz *= inv;
+            }
+            normals[d3] = nx; normals[d3 + 1] = ny; normals[d3 + 2] = nz;
+          } else {
+            normals[d3] = 0; normals[d3 + 1] = 1; normals[d3 + 2] = 0;
+          }
+
+          if (uvs) {
+            const d2 = vOff * 2;
+            if (ua) {
+              const su = s * uStr;
+              uvs[d2] = ua[su]; uvs[d2 + 1] = ua[su + 1];
+            } else {
+              uvs[d2] = 0; uvs[d2 + 1] = 0;
+            }
+          }
+          if (colors) {
+            if (ca) {
+              const sc = s * cStr;
+              colors[d3] = ca[sc] * r; colors[d3 + 1] = ca[sc + 1] * cg; colors[d3 + 2] = ca[sc + 2] * b;
+            } else {
+              colors[d3] = r; colors[d3 + 1] = cg; colors[d3 + 2] = b;
+            }
+          }
+          vOff++;
+        }
+      } else {
+        const triEnd = count - (count % 3);
+        for (let t = 0; t < count; t++) {
+          const k = t < triEnd ? ((t % 3 === 1) ? t + 1 : ((t % 3 === 2) ? t - 1 : t)) : t;
+          const s = idxArr ? idxArr[k] : k;
+          const d3 = vOff * 3;
+          const sp = s * pStr;
+          const x = pa[sp], y = pa[sp + 1], z = pa[sp + 2];
+          positions[d3]     = m0 * x + m4 * y + m8  * z + m12;
+          positions[d3 + 1] = m1 * x + m5 * y + m9  * z + m13;
+          positions[d3 + 2] = m2 * x + m6 * y + m10 * z + m14;
+
+          if (na) {
+            const sn = s * nStr;
+            const bx = na[sn], by = na[sn + 1], bz = na[sn + 2];
+            let nx = n0 * bx + n3 * by + n6 * bz;
+            let ny = n1 * bx + n4 * by + n7 * bz;
+            let nz = n2 * bx + n5 * by + n8 * bz;
+            const lsq = nx * nx + ny * ny + nz * nz;
+            if (lsq > 0) {
+              const inv = 1 / Math.sqrt(lsq);
+              nx *= inv; ny *= inv; nz *= inv;
+            }
+            normals[d3] = nx; normals[d3 + 1] = ny; normals[d3 + 2] = nz;
+          } else {
+            normals[d3] = 0; normals[d3 + 1] = 1; normals[d3 + 2] = 0;
+          }
+
+          if (uvs) {
+            const d2 = vOff * 2;
+            if (ua) {
+              const su = s * uStr;
+              uvs[d2] = ua[su]; uvs[d2 + 1] = ua[su + 1];
+            } else {
+              uvs[d2] = 0; uvs[d2 + 1] = 0;
+            }
+          }
+          if (colors) {
+            if (ca) {
+              const sc = s * cStr;
+              colors[d3] = ca[sc] * r; colors[d3 + 1] = ca[sc + 1] * cg; colors[d3 + 2] = ca[sc + 2] * b;
+            } else {
+              colors[d3] = r; colors[d3 + 1] = cg; colors[d3 + 2] = b;
+            }
+          }
+          vOff++;
+        }
+      }
+      continue;
+    }
 
     const writeVertex = (dstIdx, srcIdx) => {
       _VC_VPOS.fromBufferAttribute(posAttr, srcIdx).applyMatrix4(mat);
