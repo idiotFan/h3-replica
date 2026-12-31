@@ -119,20 +119,18 @@ function _classifyMaterialForVC(mat, isLamp, singleVcMat = false) {
     mat.userData?.keepMat ||
     mat.transparent ||
     mat.alphaMap ||
-    mat.isShaderMaterial ||
-    mat.vertexColors
+    mat.isShaderMaterial
   ) {
     return { mat, useVC: false, r: 1, g: 1, b: 1, isGlow: false };
   }
   const c = mat.color;
   const cr = c ? c.r : 1, cg = c ? c.g : 1, cb = c ? c.b : 1;
-  const side = mat.side || THREE.FrontSide;
   const em = mat.emissive;
   const emI = em ? (mat.emissiveIntensity ?? 1) : 0;
 
   if (mat.map) {
     const mapId = mat.map.uuid.slice(0, 8);
-    const tag = `mdl_vc_tex_${mapId}_s${side}`;
+    const tag = `mdl_vc_tex_${mapId}`;
     const canon = getSharedMaterial(tag, () => new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
@@ -144,7 +142,7 @@ function _classifyMaterialForVC(mat, isLamp, singleVcMat = false) {
       emissive: 0x32261e,
       emissiveIntensity: 0.32,
       envMapIntensity: 0.44,
-      side,
+      side: THREE.DoubleSide,
     }));
     if (!canon.bumpMap && mat.bumpMap) {
       canon.bumpMap = mat.bumpMap;
@@ -159,16 +157,16 @@ function _classifyMaterialForVC(mat, isLamp, singleVcMat = false) {
     const gr = Math.min(1, cr * 0.45 + er * 0.75);
     const gg = Math.min(1, cg * 0.45 + eg * 0.75);
     const gb = Math.min(1, cb * 0.45 + eb * 0.75);
-    const canon = getSharedMaterial(`mdl_vc_glow_s${side}`, () => new THREE.MeshBasicMaterial({
+    const canon = getSharedMaterial('mdl_vc_glow', () => new THREE.MeshBasicMaterial({
       color: 0xffffff,
       vertexColors: true,
-      side,
+      side: THREE.DoubleSide,
     }));
     return { mat: canon, useVC: true, r: gr, g: gg, b: gb, isGlow: true };
   }
 
   if (!singleVcMat && (mat.metalness ?? 0) >= 0.35) {
-    const canon = getSharedMaterial(`mdl_vc_metal_s${side}`, () => new THREE.MeshStandardMaterial({
+    const canon = getSharedMaterial('mdl_vc_metal', () => new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
       roughness: 0.30,
@@ -176,12 +174,12 @@ function _classifyMaterialForVC(mat, isLamp, singleVcMat = false) {
       emissive: 0x282a34,
       emissiveIntensity: 0.28,
       envMapIntensity: 0.46,
-      side,
+      side: THREE.DoubleSide,
     }));
     return { mat: canon, useVC: true, r: cr, g: cg, b: cb, isGlow: false };
   }
 
-  const canon = getSharedMaterial(`mdl_vc_matte_s${side}`, () => new THREE.MeshStandardMaterial({
+  const canon = getSharedMaterial('mdl_vc_matte', () => new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
     roughness: 0.66,
@@ -189,7 +187,7 @@ function _classifyMaterialForVC(mat, isLamp, singleVcMat = false) {
     emissive: 0x282422,
     emissiveIntensity: 0.28,
     envMapIntensity: 0.42,
-    side,
+    side: THREE.DoubleSide,
   }));
   return { mat: canon, useVC: true, r: cr, g: cg, b: cb, isGlow: false };
 }
@@ -3433,7 +3431,7 @@ export function makeCastle(faction = 'player') {
   flag.onBeforeRender = syncSharedModelCbMaterials;
   g.add(flag);
   g.userData.flag = flag;
-  _bakeModel(g, `castle_${enemy ? 'enemy' : 'player'}`, { minShadowRadius: 0.24 });
+  _bakeModel(g, `castle_${enemy ? 'enemy' : 'player'}`, { minShadowRadius: 0.24, mergeShadowBuckets: true, mergeReceiveShadow: true });
   g.userData.syncCbColor = syncSharedModelCbMaterials;
   return g;
 }
@@ -3570,7 +3568,7 @@ export function makeMine(kind) {
       const pa = (pi / 8) * Math.PI * 2;
       wheel.add(pbrPart(boxGeo(0.11, 0.028, 0.072), oakMat, 0, Math.sin(pa) * 0.31, Math.cos(pa) * 0.31, pa, 0, 0, false));
     }
-    _bakeModel(wheel, 'mine_sawmill_wheel', { minShadowRadius: 0.22 });
+    _bakeModel(wheel, 'mine_sawmill_wheel', { minShadowRadius: 0.22, mergeShadowBuckets: true, mergeReceiveShadow: true });
     g.add(wheel);
     g.userData.wheel = wheel;
 
@@ -3835,8 +3833,8 @@ export function makeMine(kind) {
       );
     }
   }
-  // 静态建筑合批（保留 sawmill 水车 wheel 与全部 userData.lamp 发光材质）
-  _bakeModel(g, `mine_${kind === 'sawmill' || kind === 'wood' ? 'sawmill' : (kind === 'gold' ? 'gold' : 'ore')}`, { minShadowRadius: 0.24 });
+  // 静态建筑合批（保留 sawmill 水车 wheel 与全部 userData.lamp 发光材质，mergeShadowBuckets 将矿场压至 <= 8 Draw Calls！）
+  _bakeModel(g, `mine_${kind === 'sawmill' || kind === 'wood' ? 'sawmill' : (kind === 'gold' ? 'gold' : 'ore')}`, { minShadowRadius: 0.24, mergeShadowBuckets: true, mergeReceiveShadow: true });
   // Wave 77/84：零 GC 实时同步已占领矿场阵营旗（尊重 g.userData.flagOwner：player 蓝/天蓝 <-> enemy 红/橘橙，兼容 body.cb-mode 一帧切换！）
   let _lastMineCb = null;
   let _lastMineFlag = null;
@@ -3871,7 +3869,7 @@ export function makeMine(kind) {
 
 // ---------- 博物馆级木材原木垛拾取物（树皮松木 + 浅奶油年轮端面 + 锻铁绑链 + 斜倚伐木手斧 + 劈木铁楔与木屑） ----------
 export function makeWood() {
-  return _cachedStaticModel('pickup_wood', _buildWoodModel, { minShadowRadius: 0.24 });
+  return _cachedStaticModel('pickup_wood', _buildWoodModel, { minShadowRadius: 0.24, mergeShadowBuckets: true, mergeReceiveShadow: true });
 }
 function _buildWoodModel() {
   const g = new THREE.Group();
@@ -4024,7 +4022,7 @@ function _buildWoodModel() {
 export function makePickup(kind) {
   if (kind === 'wood') return makeWood();
   const k = kind === 'gold' ? 'gold' : (kind === 'ore' ? 'ore' : 'chest');
-  return _cachedStaticModel(`pickup_${k}`, () => _buildPickupModel(k), { minShadowRadius: 0.24 });
+  return _cachedStaticModel(`pickup_${k}`, () => _buildPickupModel(k), { minShadowRadius: 0.24, mergeShadowBuckets: true, mergeReceiveShadow: true });
 }
 function _buildPickupModel(kind) {
   const g = new THREE.Group();
@@ -4457,18 +4455,18 @@ export function makeArtifact(color) {
   outerRing.add(rIn);
   g.add(outerRing);
 
-  _bakeModel(gem, `artifact_gem_${baseCol.toString(16)}`, { minShadowRadius: 99 });
-  _bakeModel(outerRing, `artifact_ring_${baseCol.toString(16)}`, { minShadowRadius: 99 });
+  _bakeModel(gem, `artifact_gem_${baseCol.toString(16)}`, { minShadowRadius: 99, mergeShadowBuckets: true, mergeReceiveShadow: true, singleVcMat: true });
+  _bakeModel(outerRing, `artifact_ring_${baseCol.toString(16)}`, { minShadowRadius: 99, mergeShadowBuckets: true, mergeReceiveShadow: true, singleVcMat: true });
   g.userData.gem = gem;
   g.userData.spinRing = outerRing;
-  _bakeModel(g, `artifact_base_${baseCol.toString(16)}`, { minShadowRadius: 0.24 });
+  _bakeModel(g, `artifact_base_${baseCol.toString(16)}`, { minShadowRadius: 0.24, mergeShadowBuckets: true, mergeReceiveShadow: true });
   return g;
 }
 
 // ---------- 通用战场障碍物（AAA 雕塑苔藓花岗岩晶簇 / 盘根空心古树桩，全 PBR map+bumpMap、100% cachedGeo、minY=0） ----------
 export function makeObstacle(variant = null) {
   const isRock = variant === 'rock' ? true : (variant === 'stump' ? false : Math.random() < 0.5);
-  return _cachedStaticModel(`obs_${isRock ? 'rock' : 'stump'}`, () => _buildObstacleModel(isRock), { minShadowRadius: 0.24 });
+  return _cachedStaticModel(`obs_${isRock ? 'rock' : 'stump'}`, () => _buildObstacleModel(isRock), { minShadowRadius: 0.24, mergeShadowBuckets: true, mergeReceiveShadow: true });
 }
 function _buildObstacleModel(isRock) {
   const g = new THREE.Group();
@@ -4674,7 +4672,7 @@ const scallopedPineGeo = (r, h, segs = 12, jag = 0.25) => cachedGeo(`spine2_${r.
 
 // ---------- 装饰树（AAA 盘根十边扭曲松干 + 五阶垂枝锯齿针叶冠 + 苔石与拱形蕨叶，全 PBR map+bumpMap、100% cachedGeo、minY=0） ----------
 export function makeTree() {
-  return _cachedStaticModel('overworld_tree', _buildTreeModel, { minShadowRadius: 0.26 });
+  return _cachedStaticModel('overworld_tree', _buildTreeModel, { minShadowRadius: 0.26, mergeShadowBuckets: true, mergeReceiveShadow: true });
 }
 function _buildTreeModel() {
   const g = new THREE.Group();
@@ -6114,13 +6112,11 @@ export function makeHeroDaisModel(side = 0) {
   const stoneBase   = _envPbr(stoneTex, enemy ? 0xbaa8b4 : 0xd6ccb8, { roughness: 0.80, metalness: 0.08, emissive: enemy ? 0x322230 : 0x1e1b16, emissiveIntensity: enemy ? 0.38 : 0.22, bumpScale: 0.040, envMapIntensity: 0.42 });
   const stoneDeck   = _envPbr(stoneTex, enemy ? 0xcab8c4 : 0xeee6d6, { roughness: 0.76, metalness: 0.08, emissive: enemy ? 0x30202e : 0x1c1a16, emissiveIntensity: enemy ? 0.34 : 0.16, bumpScale: 0.034, envMapIntensity: 0.44 });
   const stonePillar = _envPbr(stoneTex, enemy ? 0xc2b0bc : 0xe4dac6, { roughness: 0.78, metalness: 0.08, emissive: enemy ? 0x30202e : 0x1c1a16, emissiveIntensity: enemy ? 0.34 : 0.18, bumpScale: 0.036, envMapIntensity: 0.44 });
-  const inlayWell   = _cbP(enemy ? 'red_well' : 'blue_well', enemy ? 0x462432 : 0x22488a, { roughness: 0.56, metalness: 0.20, emissive: enemy ? 0x360e18 : 0x10285c, emissiveIntensity: 0.44, envMapIntensity: 0.46 }, { stdCol: enemy ? 0x462432 : 0x22488a, cbCol: enemy ? 0x4a2410 : 0x16446b, stdEm: enemy ? 0x360e18 : 0x10285c, cbEm: enemy ? 0x381606 : 0x0c2c4a });
+  const inlayWell   = P(enemy ? 0x462432 : 0x22488a, { roughness: 0.56, metalness: 0.20, emissive: enemy ? 0x360e18 : 0x10285c, emissiveIntensity: 0.44, envMapIntensity: 0.46 });
   const trimMetal   = P(enemy ? 0x6e788c : 0xf2c144, { roughness: 0.30, metalness: 0.62, emissive: enemy ? 0x202838 : 0x664400, emissiveIntensity: enemy ? 0.32 : 0.22, envMapIntensity: 0.48 });
   const goldStud    = P(enemy ? 0xe5a432 : 0xf7cb48, { roughness: 0.26, metalness: 0.72, emissive: 0x684600, emissiveIntensity: 0.24, envMapIntensity: 0.48 });
   const factionMat  = _cbP(enemy ? 'red_enamel' : 'blue_enamel', enemy ? 0xc2252c : 0x2563eb, { roughness: 0.46, metalness: 0.24, emissive: enemy ? 0x7f1419 : 0x1d4ed8, emissiveIntensity: 0.34, envMapIntensity: 0.46 }, { stdCol: enemy ? 0xc2252c : 0x2563eb, cbCol: enemy ? 0xd55e00 : 0x56b4e9, stdEm: enemy ? 0x7f1419 : 0x1d4ed8, cbEm: enemy ? 0x8a3800 : 0x1b6ea0 });
-  const urnFinial   = enemy
-    ? _cbP('enemy_finial', 0xff7038, { roughness: 0.24, metalness: 0.35, emissive: 0xd93814, emissiveIntensity: 0.68, envMapIntensity: 0.46 }, { stdCol: 0xff7038, cbCol: 0xd56e08, stdEm: 0xd93814, cbEm: 0xb85808 })
-    : P(0xfde68a, { roughness: 0.24, metalness: 0.35, emissive: 0xd97706, emissiveIntensity: 0.68, envMapIntensity: 0.46 });
+  const urnFinial   = P(enemy ? 0xff7038 : 0xfde68a, { roughness: 0.24, metalness: 0.35, emissive: enemy ? 0xd93814 : 0xd97706, emissiveIntensity: 0.68, envMapIntensity: 0.46 });
 
   // 1) 双层雕石八角统帅底座（下层外径 1.44，上层台面严齐 y = 0.46，底缘严密贴地 y = 0）
   //    外缘采用 8 边同相八角包边（rz = PI/8 与八角石座棱角 100% 严丝合缝）
