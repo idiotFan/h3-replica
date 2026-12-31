@@ -147,6 +147,7 @@ export function disposeObject3D(obj) {
     if (o.material) {
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
         if (!m) continue;
+        if (m.userData && m.userData.shared) continue;
         for (const slot of TEXTURE_SLOTS) {
           const t = m[slot];
           // 共享贴图（与 loader 缓存原件共用）必须跳过，否则一个实例销毁会让
