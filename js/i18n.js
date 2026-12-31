@@ -858,6 +858,8 @@ const DICT = {
   'town.leave.todoRecruit':  { zh: '兵营有兵力可招募', en: 'Troops ready to hire' },
   'town.leave.tipTodo':      { zh: '离开主城返回大地图 (ESC)\n✦ 城内待办：{items}', en: 'Leave Town to World Map (ESC)\n✦ Ready in Town: {items}' },
   'town.leave.tipClean':     { zh: '离开主城返回大地图 (ESC)\n✔ 城务妥善，随时可率军出征！', en: 'Leave Town to World Map (ESC)\n✔ Town affairs are in order — ready to march!' },
+  'town.whisper.text':       { zh: '✦ 直接点击 3D 建筑进入功能 · 拖拽环绕 · 滚轮缩放 · 点击底部双排兵槽互换驻防', en: '✦ Click 3D buildings to open panels · Drag to orbit · Scroll to zoom · Click army slots to swap garrison' },
+  'town.whisper.dismiss':    { zh: '知道了，不再提示', en: 'Dismiss tip' },
   'town.impact.city_hall':    { zh: '+500 金/天', en: '+500g/day' },
   'town.impact.capitol':      { zh: '+1000 金/天', en: '+1000g/day' },
   'town.impact.citadel':      { zh: '+35% 兵力 · 城防 Lv.2', en: '+35% Growth · Fort Lv.2' },

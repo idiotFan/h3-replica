@@ -5842,6 +5842,68 @@ body.lang-en .town-cam-btn { padding: 3.5px 5px; font-size: 10.5px; }
   body.lang-en .town-week-pill { display: none; }
 }
 
+/* 首次进入 3D 主城轻量化引导提示胶囊 (#town-whisper) */
+.town-whisper {
+  position: fixed;
+  top: 66px;
+  left: 14px;
+  z-index: 72;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(580px, calc(100vw - min(504px, 43vw) - 36px));
+  padding: 5.5px 9px 5.5px 12px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(26, 20, 11, .90) 0%, rgba(14, 10, 6, .92) 100%);
+  border: 1px solid rgba(212, 168, 68, .66);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .58), inset 0 1px 0 rgba(255, 240, 188, .22);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--gold-bright);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  contain: layout style;
+  transition: opacity .18s ease, transform .18s ease;
+}
+#town-screen.theme-dread .town-whisper {
+  background: linear-gradient(135deg, rgba(38, 14, 18, .92) 0%, rgba(18, 8, 10, .94) 100%);
+  border-color: rgba(248, 113, 113, .64);
+  color: #fee2e2;
+}
+#town-screen.is-showcase .town-whisper,
+#town-screen:has(#town-build-banner:not(.hidden)) .town-whisper {
+  opacity: 0;
+  pointer-events: none;
+}
+.tw-txt {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.tw-close {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid rgba(212, 168, 68, .55);
+  background: rgba(46, 33, 14, .82);
+  color: var(--gold-bright);
+  font-size: 13px;
+  line-height: 1;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background .14s ease, border-color .14s ease, color .14s ease;
+}
+.tw-close:hover {
+  background: rgba(112, 82, 22, .94);
+  border-color: #fffbeb;
+  color: #fffbeb;
+}
+
 /* 3D 建筑悬停浮标名牌 (#town-hover-pin) — 纯 GPU translate3d 零布局回流定位 */
 .town-hover-pin {
   position: fixed;
@@ -7346,13 +7408,16 @@ body.cb-mode .ttc-bar-def { background: linear-gradient(90deg, #0072B2, #56B4E9)
 
 /* 键盘焦点可见环（皇家鎏金 / 暗影猩红 / Okabe-Ito 色盲高对比全适配） */
 #town-screen button:focus-visible,
+#town-screen input:focus-visible,
 #town-screen [role="button"]:focus-visible,
-#town-screen [role="tab"]:focus-visible {
+#town-screen [role="tab"]:focus-visible,
+#battlebar :is(button, [tabindex]):focus-visible {
   outline: 2px solid var(--gold-bright);
   outline-offset: 2px;
   box-shadow: 0 0 0 3px rgba(255, 215, 107, .32);
 }
 #town-screen.theme-dread button:focus-visible,
+#town-screen.theme-dread input:focus-visible,
 #town-screen.theme-dread [role="button"]:focus-visible,
 #town-screen.theme-dread [role="tab"]:focus-visible {
   outline: 2px solid #fca5a5;
@@ -7360,8 +7425,10 @@ body.cb-mode .ttc-bar-def { background: linear-gradient(90deg, #0072B2, #56B4E9)
   box-shadow: 0 0 0 3px rgba(248, 113, 113, .38);
 }
 body.cb-mode #town-screen button:focus-visible,
+body.cb-mode #town-screen input:focus-visible,
 body.cb-mode #town-screen [role="button"]:focus-visible,
-body.cb-mode #town-screen [role="tab"]:focus-visible {
+body.cb-mode #town-screen [role="tab"]:focus-visible,
+body.cb-mode #battlebar :is(button, [tabindex]):focus-visible {
   outline: 2px solid #F0E442 !important;
   outline-offset: 2px;
   box-shadow: 0 0 0 3px rgba(86, 180, 233, .48) !important;
@@ -7459,6 +7526,7 @@ body.perf-low #town-blueprint-panel,
 body.perf-low #town-build-banner,
 body.perf-low #town-hotkey-strip,
 body.perf-low #town-showcase-exit,
+body.perf-low #town-whisper,
 body.perf-low .town-qpill,
 body.perf-low .start-badge,
 body.perf-low .region-banner,
@@ -7490,6 +7558,7 @@ body.perf-low #town-build-banner {
 }
 body.perf-low #town-hotkey-strip,
 body.perf-low #town-showcase-exit,
+body.perf-low #town-whisper,
 body.perf-low .town-qpill {
   background: #17110a !important;
 }
@@ -7606,6 +7675,13 @@ body.perf-low .castle-bld-card.is-focused-pulse {
     max-width: calc(100vw - min(442px, 44vw) - 24px);
     gap: 4px;
   }
+  .town-whisper {
+    top: 56px;
+    left: 8px;
+    max-width: calc(100vw - min(442px, 44vw) - 24px);
+    font-size: 10px;
+    padding: 4.5px 8px 4.5px 10px;
+  }
   .town-qpill { padding: 3px 7px; font-size: 10px; gap: 3px; }
   .town-hotkey-strip {
     left: 8px;
@@ -7700,6 +7776,7 @@ body.perf-low .castle-bld-card.is-focused-pulse {
   .town-hotkey-strip,
   .town-quick-pills { display: none; }
   .town-build-banner { top: 88px; max-width: calc(100vw - 16px); padding: 7px 12px; }
+  .town-whisper { top: 100px; left: 8px; right: 8px; max-width: none; font-size: 10px; padding: 4.5px 8px 4.5px 10px; border-radius: 10px; }
   .tbb-sub { max-width: 220px; }
 
   .town-dock {
@@ -7769,5 +7846,5 @@ body.perf-low .castle-bld-card.is-focused-pulse {
   .town-drawer { top: 44px; bottom: 84px; width: 48vw; }
   .town-dock { min-height: 78px; padding: 4px 8px; gap: 6px; }
   .town-army-slot { width: 34px; height: 30px; }
-  .town-army-hint, .town-dock-recruit, .town-hotkey-strip, .town-quick-pills { display: none; }
+  .town-army-hint, .town-dock-recruit, .town-hotkey-strip, .town-quick-pills, .town-whisper { display: none; }
 }

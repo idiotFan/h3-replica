@@ -63,6 +63,7 @@ export class UI {
       toasts: $('toasts'), achToasts: $('ach-toasts'), floaters: $('floaters'), labels: $('labels'),
       modal: $('modal'), modalBox: $('modal-box'),
       townScreen: $('town-screen'), townHeader: $('town-header'),
+      townWhisper: $('town-whisper'),
       townBuildBanner: $('town-build-banner'),
       townHoverPin: $('town-hover-pin'), townBpPanel: $('town-blueprint-panel'),
       townDrawer: $('town-drawer'), townQuickPills: $('town-quick-pills'),
@@ -3479,6 +3480,10 @@ export class UI {
       this.els.townBuildBanner.classList.add('hidden');
       this.els.townBuildBanner.innerHTML = '';
     }
+    if (this.els.townWhisper) {
+      this.els.townWhisper.classList.add('hidden');
+      this.els.townWhisper.innerHTML = '';
+    }
     if (this.els.townHoverPin) {
       this.els.townHoverPin.classList.add('hidden');
       this.els.townHoverPin.setAttribute('aria-hidden', 'true');
@@ -3799,6 +3804,21 @@ export class UI {
     let lastRenderedTab = activeTab;
     let lastRenderedLang = getLang();
     let lastDrawerOpenSent = null;
+    const isSmokeUrl = typeof window !== 'undefined' && /[?&]smoke=/i.test(window.location?.search || '');
+    const isTownTipSeen = () => {
+      if (isSmokeUrl) return true;
+      try { return localStorage.getItem('homm_town_tip_seen') === '1'; } catch (e) { return false; }
+    };
+    let whisperDismissed = isTownTipSeen();
+    const dismissTownWhisper = () => {
+      if (whisperDismissed) return;
+      whisperDismissed = true;
+      try { localStorage.setItem('homm_town_tip_seen', '1'); } catch (e) {}
+      if (this.els.townWhisper) {
+        this.els.townWhisper.classList.add('hidden');
+        this.els.townWhisper.innerHTML = '';
+      }
+    };
     const getBld = () => state.buildings || (state.buildings = {});
     const wm = state.warMachines || (state.warMachines = {});
     const plotToTab = {
@@ -4781,7 +4801,7 @@ export class UI {
           <div class="town-title-stack">
             <div class="town-name-row">
               <span class="town-name">${activeCastle.dispName}</span>
-              <button type="button" class="town-built-pill" data-go-build="1" title="${en ? 'Click to open Town Hall Construction Grid' : '点击打开市政建设树'}">✦ ${builtTotal12}/12</button>
+              <button type="button" class="town-built-pill" data-go-build="1" title="${en ? 'Click to open Town Hall Construction Grid' : '点击打开市政建设树'}" aria-label="${en ? `Town structures built ${builtTotal12} of 12 — open Construction Grid` : `城镇竣工进度 ${builtTotal12}/12，点击打开市政建设树`}">✦ ${builtTotal12}/12</button>
               ${wkBadgeHtml}
             </div>
             ${switcherHtml}
@@ -4797,7 +4817,7 @@ export class UI {
         </div>
         <div class="town-hd-right">
           <div class="town-cam-bar" role="group" aria-label="${i18nT('town.camAria', '3D 主城镜头预设视角')}">
-            ${camPresets.map(([id, lbl]) => `<button type="button" class="town-cam-btn ${activeCamPreset === id ? 'active' : ''}" data-cam-preset="${id}" aria-pressed="${activeCamPreset === id ? 'true' : 'false'}">${lbl}</button>`).join('')}
+            ${camPresets.map(([id, lbl]) => `<button type="button" class="town-cam-btn ${activeCamPreset === id ? 'active' : ''}" data-cam-preset="${id}" aria-pressed="${activeCamPreset === id ? 'true' : 'false'}" title="${en ? `3D Camera Preset: ${lbl}` : `切换 3D 主城视角：${lbl}`}">${lbl}</button>`).join('')}
           </div>
           <button type="button" id="btn-town-showcase" class="btn-gold btn-sm town-showcase-btn ${showcaseMode ? 'btn-active' : ''}" aria-pressed="${showcaseMode ? 'true' : 'false'}" title="${i18nT('town.showcase.tip', '纯景观赏模式 (H) — 隐藏界面沉浸欣赏全屏 3D 主城')}" aria-label="${i18nT('town.showcase.tip', '纯景观赏模式 (H)')}">👁</button>
           <button type="button" id="btn-town-blueprint" data-town-view-toggle="1" class="btn-gold btn-sm town-bp-toggle ${blueprintOpen ? 'btn-active' : ''}" aria-pressed="${blueprintOpen ? 'true' : 'false'}" title="${i18nT('town.viewTip', '切换 3D 实景主城与 2D 交互式建筑蓝图全景')}">🗺 ${blueprintOpen ? i18nT('town.view.3d', '3D 全景') : i18nT('town.view.bp', '2D 蓝图')}</button>
@@ -5078,6 +5098,19 @@ export class UI {
               }
             : null);
       this.els.townHeader.innerHTML = headerHtml;
+      if (this.els.townWhisper) {
+        const showWhisper = !whisperDismissed && !showcaseMode && !blueprintOpen;
+        if (showWhisper) {
+          const dismissLbl = i18nT('town.whisper.dismiss', '知道了，不再提示');
+          this.els.townWhisper.innerHTML = `<span class="tw-txt">${i18nT('town.whisper.text', '✦ 直接点击 3D 建筑进入功能 · 拖拽环绕 · 滚轮缩放 · 点击底部双排兵槽互换驻防')}</span><button type="button" id="btn-town-whisper-close" class="tw-close" title="${dismissLbl}" aria-label="${dismissLbl}">×</button>`;
+          this.els.townWhisper.classList.remove('hidden');
+          const twClose = $('btn-town-whisper-close');
+          if (twClose) twClose.onclick = () => { playRichSfx('ui_tab'); dismissTownWhisper(); };
+        } else {
+          this.els.townWhisper.classList.add('hidden');
+          this.els.townWhisper.innerHTML = '';
+        }
+      }
       this.els.townBpPanel.innerHTML = bpHtml;
       this.els.townBpPanel.classList.toggle('is-open', blueprintOpen);
       this.els.townDrawer.innerHTML = drawerHtml;
@@ -5135,7 +5168,7 @@ export class UI {
 
       // ===== 绑定交互事件 =====
       const closeBtn = $('btn-close-modal');
-      if (closeBtn) closeBtn.onclick = () => { this.closeModal(); onChange(); };
+      if (closeBtn) closeBtn.onclick = () => { playRichSfx('ui_tab'); this.closeModal(); onChange(); };
 
       // 页签切换 + 键盘 ←/→/↑/↓/Home/End 导航（3×2 网格全方向无障碍切页）
       const navTablist = ts.querySelector('.town-nav-tabs');
@@ -5252,6 +5285,7 @@ export class UI {
           const preset = btn.dataset.camPreset;
           if (!preset) return;
           activeCamPreset = preset;
+          dismissTownWhisper();
           playRichSfx('ui_tab');
           helpers.onSelectCameraPreset?.(preset);
           if (!helpers.onSelectCameraPreset) helpers.townScene?.setCameraPreset?.(preset);
@@ -5388,6 +5422,7 @@ export class UI {
         btn.onclick = () => {
           const bid = btn.dataset.quickBld;
           const targetTab = btn.dataset.quickTab || plotToTab[bid] || 'build';
+          dismissTownWhisper();
           playRichSfx('ui_tab');
           activeFocusBuildingId = bid;
           helpers.onFocusBuilding?.(bid);
@@ -5431,6 +5466,7 @@ export class UI {
         const { row: sRow, idx: sIdx } = selectedSlot;
         if (sRow === row && sIdx === idx) {
           selectedSlot = null;
+          playRichSfx('ui_tab');
           render();
           return;
         }
@@ -6207,6 +6243,7 @@ export class UI {
       selectBuilding: (bid) => {
         const id = String(bid || '');
         if (!id) return false;
+        dismissTownWhisper();
         const bld = getBld();
         const isBuilt = id === 'barracks' || id === 'citadel' || id === 'mage_guild_2' ? true : !!bld[id];
         activeFocusBuildingId = id;
