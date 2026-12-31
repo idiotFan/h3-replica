@@ -1936,6 +1936,85 @@ function _getValleyHawkKit() {
   };
 }
 
+// ---------- Wave 7：雕塑级中世纪倒角鸢盾防御徽章 & 攻城投石车分段罗盘准星（100% 共享几何，零泄漏） ----------
+function _getSculptedDefendShieldGeo() {
+  return _sharedArenaGeo('arena_defend_heater_shield', () => {
+    // 经典中世纪倒角鸢/纹章盾轮廓（平微拱盾顶 + 弧收盾腰 + 哥特盾尖）
+    const sh = new THREE.Shape();
+    sh.moveTo(0, -0.38);
+    sh.quadraticCurveTo(0.24, -0.22, 0.28, 0.06);
+    sh.lineTo(0.29, 0.29);
+    sh.quadraticCurveTo(0.14, 0.35, 0, 0.35);
+    sh.quadraticCurveTo(-0.14, 0.35, -0.29, 0.29);
+    sh.lineTo(-0.28, 0.06);
+    sh.quadraticCurveTo(-0.24, -0.22, 0, -0.38);
+    sh.closePath();
+    const plate = new THREE.ExtrudeGeometry(sh, {
+      depth: 0.045, bevelEnabled: true, bevelThickness: 0.026, bevelSize: 0.024, bevelSegments: 2, curveSegments: 8,
+    });
+    plate.translate(0, 0, -0.022);
+    // 盾面中央十字隆起加强筋 + 八面中盾脐 + 上角防卫铆钉
+    const ribV = _makeBeveledBlock(0.056, 0.62, 0.036, 0.008, 1, 1);
+    ribV.translate(0, -0.01, 0.038);
+    const ribH = _makeBeveledBlock(0.46, 0.056, 0.036, 0.008, 1, 1);
+    ribH.translate(0, 0.09, 0.038);
+    const boss = new THREE.CylinderGeometry(0.055, 0.115, 0.058, 8);
+    boss.rotateX(Math.PI / 2);
+    boss.translate(0, 0.09, 0.062);
+    const parts = [plate, ribV, ribH, boss];
+    for (const [rx, ry] of [[-0.21, 0.24], [0.21, 0.24], [-0.18, -0.08], [0.18, -0.08]]) {
+      const riv = new THREE.CylinderGeometry(0.018, 0.024, 0.024, 6);
+      riv.rotateX(Math.PI / 2);
+      riv.translate(rx, ry, 0.052);
+      parts.push(riv);
+    }
+    return _mergeArenaGeos(parts);
+  });
+}
+
+function _getCatapultCompassGeo() {
+  return _sharedArenaGeo('arena_catapult_compass_reticle', () => {
+    const parts = [];
+    // 4 段倒角分段罗盘外弧（四向留出准星缺口）
+    const arcSegs = 6;
+    for (let q = 0; q < 4; q++) {
+      const aStart = q * (Math.PI / 2) + 0.22;
+      const aEnd = (q + 1) * (Math.PI / 2) - 0.22;
+      for (let i = 0; i < arcSegs; i++) {
+        const a0 = aStart + (aEnd - aStart) * (i / arcSegs);
+        const a1 = aStart + (aEnd - aStart) * ((i + 1) / arcSegs);
+        const am = (a0 + a1) * 0.5;
+        const rMid = 0.80;
+        const chord = 2 * rMid * Math.sin((a1 - a0) * 0.5) + 0.025;
+        const seg = _makeBeveledBlock(chord, 0.036, 0.13, 0.007, 1, 1);
+        seg.rotateY(-am + Math.PI / 2);
+        seg.translate(Math.cos(am) * rMid, 0.018, Math.sin(am) * rMid);
+        parts.push(seg);
+      }
+      // 内圈精巧瞄准刻度短弧
+      const midQ = (aStart + aEnd) * 0.5;
+      const innerTick = _makeBeveledBlock(0.32, 0.026, 0.052, 0.005, 1, 1);
+      innerTick.rotateY(-midQ + Math.PI / 2);
+      innerTick.translate(Math.cos(midQ) * 0.48, 0.013, Math.sin(midQ) * 0.48);
+      parts.push(innerTick);
+    }
+    // 四向朝内倒角尖锐瞄准箭头（十字准星）
+    for (let c = 0; c < 4; c++) {
+      const ang = c * (Math.PI / 2);
+      const headCone = new THREE.ConeGeometry(0.115, 0.28, 4);
+      headCone.scale(0.36, 1.0, 1.0);
+      headCone.rotateZ(Math.PI / 2);
+      headCone.rotateY(-ang);
+      headCone.translate(Math.cos(ang) * 0.72, 0.022, Math.sin(ang) * 0.72);
+      const tailStem = _makeBeveledBlock(0.18, 0.032, 0.068, 0.006, 1, 1);
+      tailStem.rotateY(-ang);
+      tailStem.translate(Math.cos(ang) * 0.90, 0.018, Math.sin(ang) * 0.90);
+      parts.push(headCone, tailStem);
+    }
+    return _mergeArenaGeos(parts);
+  });
+}
+
 // ---------- Wave 2：程序化地面接触环境光遮蔽（AO）羽化贴图（userData.shared = true，零泄漏） ----------
 let _sharedAoStripTex = null;
 let _sharedAoDiscTex = null;
@@ -2265,7 +2344,10 @@ function _getAllPrewarmArenaAssets() {
   for (const b of ['grass', 'forest', 'waste', 'dragon']) {
     geos.push(_getSkyCloudGeo(b));
   }
-  geos.push(_getHexCornerMarkerGeo(), _getAoPlaneGeo(), _getCourtCurbGeo(), _getCourtSkirtGeo(), _getHorizonHazeGeo());
+  geos.push(
+    _getHexCornerMarkerGeo(), _getAoPlaneGeo(), _getCourtCurbGeo(), _getCourtSkirtGeo(), _getHorizonHazeGeo(),
+    _getSculptedDefendShieldGeo(), _getCatapultCompassGeo()
+  );
   for (const k of [
     'grass_tuft', 'grass_flower_stem', 'grass_flower_head', 'grass_pebble',
     'forest_fern', 'forest_boulder', 'forest_shroom_stem', 'forest_shroom_cap',
@@ -2358,7 +2440,7 @@ function createBattlePrewarmGroup() {
   for (const g of [
     getSharedDecalGeo(), getSharedSpellOrbGeo(), getSharedImpactRingGeo(),
     getSharedHaloTorusGeo(), getSharedBeamGeo(),
-    arrowGeos.shaft, arrowGeos.tip, arrowGeos.trail, arrowGeos.fletch,
+    arrowGeos.shaft, arrowGeos.tip, arrowGeos.trail, arrowGeos.fletch, arrowGeos.boltRings,
   ]) {
     const m = new THREE.Mesh(g, fxMat);
     m.frustumCulled = false;
@@ -2436,18 +2518,62 @@ function getSharedBeamGeo() {
 }
 function getSharedArrowGeos() {
   if (!_sharedArrowGeos) {
-    const shaft = new THREE.CylinderGeometry(0.028, 0.028, 0.72, 6);
-    shaft.rotateX(Math.PI / 2);
-    shaft.userData.shared = true;
-    const tip = new THREE.ConeGeometry(0.065, 0.2, 6);
-    tip.rotateX(Math.PI / 2);
-    tip.userData.shared = true;
-    const trail = new THREE.ConeGeometry(0.068, 0.68, 5);
+    // 雕塑级渐细橡木战箭箭杆（带尾端箭扣缠丝环与前段套箍）
+    const shaft = _sharedArenaGeo('arrow_sculpted_shaft', () => {
+      const rod = new THREE.CylinderGeometry(0.022, 0.032, 0.84, 8);
+      rod.rotateX(Math.PI / 2);
+      _applyBoxUV(rod, 2.0, 2.0);
+      const nock = new THREE.CylinderGeometry(0.034, 0.026, 0.065, 8);
+      nock.rotateX(Math.PI / 2); nock.translate(0, 0, -0.41);
+      const collar = new THREE.CylinderGeometry(0.032, 0.028, 0.07, 8);
+      collar.rotateX(Math.PI / 2); collar.translate(0, 0, 0.37);
+      return _mergeArenaGeos([rod, nock, collar]);
+    });
+    // 倒角锻钢双翼倒钩宽刃箭头（真 3D 菱形刃脊）
+    const tip = _sharedArenaGeo('arrow_sculpted_broadhead', () => {
+      const blade = new THREE.ConeGeometry(0.088, 0.25, 4);
+      blade.scale(1.15, 1.0, 0.38);
+      blade.rotateX(Math.PI / 2);
+      blade.translate(0, 0, 0.04);
+      const ridge = new THREE.ConeGeometry(0.042, 0.24, 4);
+      ridge.scale(0.42, 1.0, 1.10);
+      ridge.rotateX(Math.PI / 2);
+      ridge.translate(0, 0, 0.03);
+      const sock = new THREE.CylinderGeometry(0.026, 0.036, 0.09, 6);
+      sock.rotateX(Math.PI / 2);
+      sock.translate(0, 0, -0.09);
+      return _mergeArenaGeos([blade, ridge, sock]);
+    });
+    // 三片 120° 夹角斜掠立体 3D 羽毛箭尾（非单面纸片）
+    const fletch = _sharedArenaGeo('arrow_sculpted_fletching_3vane', () => {
+      const parts = [];
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        const vane = _makeTaperedBlock(0.012, 0.006, 0.095, 0.24, 0.14, 0, -0.04, 1, 1);
+        vane.rotateY(0.08); // 微微螺旋迎角
+        vane.translate(0, 0.056, 0);
+        vane.rotateZ(a);
+        parts.push(vane);
+      }
+      return _mergeArenaGeos(parts);
+    });
+    // 重型攻城弩车箭专用黄铜加强套环与双青铜尾翼
+    const boltRings = _sharedArenaGeo('arrow_ballista_brass_rings', () => {
+      const parts = [];
+      for (const rz of [-0.14, 0.08, 0.28]) {
+        const ring = new THREE.TorusGeometry(0.036, 0.010, 6, 10);
+        ring.translate(0, 0, rz);
+        parts.push(ring);
+      }
+      const fin = _makeBeveledBlock(0.19, 0.014, 0.16, 0.003, 1, 1);
+      fin.translate(0, 0, -0.26);
+      parts.push(fin);
+      return _mergeArenaGeos(parts);
+    });
+    const trail = new THREE.ConeGeometry(0.068, 0.72, 6);
     trail.rotateX(-Math.PI / 2);
     trail.userData.shared = true;
-    const fletch = new THREE.PlaneGeometry(0.14, 0.22);
-    fletch.userData.shared = true;
-    _sharedArrowGeos = { shaft, tip, trail, fletch };
+    _sharedArrowGeos = { shaft, tip, trail, fletch, boltRings };
   }
   return _sharedArrowGeos;
 }
@@ -2705,16 +2831,23 @@ export class Battle {
     this._buildSkyClouds(s);
     this._buildValleyHawks(s);
 
-    sc.add(new THREE.HemisphereLight(th.lava ? 0xffb080 : 0xdff0ff, th.lava ? 0x3b120e : 0x304c2c, 1.05));
+    // Wave 7：5 大生态专属天光/地反光/轮廓背光与无阴影粉刺 shadow.normalBias 精细标定
+    const bLight = this.theme.lava ? 'dragon' : this.themeKey;
+    const hemiSky = bLight === 'dragon' ? 0xffb482 : (bLight === 'waste' ? 0xffefd0 : (bLight === 'forest' ? 0xd6efe8 : 0xdff0ff));
+    const hemiGnd = bLight === 'dragon' ? 0x4c1a14 : (bLight === 'waste' ? 0x6b4c30 : (bLight === 'forest' ? 0x2d4b34 : (bLight === 'siege' ? 0x484d46 : 0x3b5c34)));
+    sc.add(new THREE.HemisphereLight(hemiSky, hemiGnd, bLight === 'dragon' ? 1.12 : 1.06));
     const sun = new THREE.DirectionalLight(th.sunCol || 0xfff2d8, th.sunI || 1.65);
     sun.position.set(18, 30, 12);
     sun.castShadow = this.shadows;
     sun.shadow.mapSize.set(1024, 1024);
     Object.assign(sun.shadow.camera, { left: -21, right: 21, top: 21, bottom: -21, far: 85 });
-    sun.shadow.bias = -0.0005;
+    sun.shadow.bias = -0.00035;
+    sun.shadow.normalBias = 0.035;
     sc.add(sun);
-    // 商业级轮廓背光 Rim Light（不投阴影零开销，勾勒黑龙/重甲骑士金属边光）
-    const rim = new THREE.DirectionalLight(th.lava ? 0xff7b42 : 0x9ecaff, th.lava ? 0.85 : 0.65);
+    // 商业级轮廓背光 Rim Light（按生态调校冷暖边缘高光，雕琢浮雕石砌与兵种金属轮廓）
+    const rimCol = bLight === 'dragon' ? 0xff7d44 : (bLight === 'waste' ? 0xffd28a : (bLight === 'forest' ? 0x8be4c2 : (bLight === 'siege' ? 0xb2d4ff : 0x9ecaff)));
+    const rimInt = bLight === 'dragon' ? 0.95 : (bLight === 'forest' || bLight === 'siege' ? 0.72 : 0.68);
+    const rim = new THREE.DirectionalLight(rimCol, rimInt);
     rim.position.set(-20, 16, -22);
     sc.add(rim);
 
@@ -3370,13 +3503,12 @@ export class Battle {
     this.catapultPos = new THREE.Vector3(-OX - 2.0, 1.38, OZ - 1.85);
     // 攻方投石车与战争器械侧翼后勤营地集群（炽燃巨石弹堆/铁箍军需弹药箱/长矛盾牌架/止轮木楔）
     this._buildSiegeLogisticsCamp(s);
-    // 攻城投石车实时锁定准星环（清晰标注下一发巨石轰击的城墙段）
-    const retGeo = new THREE.RingGeometry(0.68, 0.88, 24);
-    retGeo.rotateX(-Math.PI / 2);
-    const retMat = new THREE.MeshBasicMaterial({
-      color: 0xfb923c, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false,
+    // 攻城投石车实时锁定雕塑级分段烈焰罗盘准星（带四向倒角瞄准箭头，柔和旋转）
+    const retMat = new THREE.MeshStandardMaterial({
+      color: 0xffbe55, emissive: 0xf97316, emissiveIntensity: 1.15,
+      roughness: 0.30, metalness: 0.36, transparent: true, opacity: 0.90, depthWrite: false,
     });
-    this.catapultTargetRing = new THREE.Mesh(retGeo, retMat);
+    this.catapultTargetRing = new THREE.Mesh(_getCatapultCompassGeo(), retMat);
     this.catapultTargetRing.visible = false;
     s.add(this.catapultTargetRing);
     this._syncCatapultReticle();
@@ -5646,9 +5778,7 @@ export class Battle {
         Battle._sharedAuraGeo.userData.shared = true;
       }
       if (!Battle._sharedDefendGeo) {
-        Battle._sharedDefendGeo = new THREE.CylinderGeometry(0.38, 0.30, 0.06, 6);
-        Battle._sharedDefendGeo.rotateX(Math.PI / 2);
-        Battle._sharedDefendGeo.userData.shared = true;
+        Battle._sharedDefendGeo = _getSculptedDefendShieldGeo();
       }
       const auraRing = new THREE.Mesh(
         Battle._sharedAuraGeo,
@@ -5660,9 +5790,12 @@ export class Battle {
       st.auraRing = auraRing;
       const defCrest = new THREE.Mesh(
         Battle._sharedDefendGeo,
-        new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.52, side: THREE.DoubleSide, depthWrite: false })
+        new THREE.MeshStandardMaterial({
+          color: 0x56b4e9, emissive: 0x2563eb, emissiveIntensity: 0.56,
+          roughness: 0.28, metalness: 0.62, transparent: true, opacity: 0.78, depthWrite: false,
+        })
       );
-      defCrest.position.set(0, 0.85, 0.52);
+      defCrest.position.set(0, 0.90, 0.54);
       defCrest.visible = false;
       mesh.add(defCrest);
       st.defCrest = defCrest;
@@ -5772,7 +5905,7 @@ export class Battle {
         const kills = this.applyDamage(target, dmg);
         this.ui.battleLog(`【重型弩车】齐射命中 ${target.t.name}，造成 ${dmg} 伤害${kills ? `，击杀 ${kills}` : ''}`, 'ally');
         this.checkEnd();
-      }, { scale: 1.38, flaming: true });
+      }, { scale: 1.38, flaming: true, heavyBolt: true });
     }
     // 2) 战地急救帐篷：从 3D 急救帐篷位涌出翡翠圣光脉冲，治疗最受伤的我方单位
     if (this.warMachines.tent && allies.length) {
@@ -7201,25 +7334,58 @@ export class Battle {
     });
   }
 
-  /** 真实 3D 羽箭弹道（共享几何零泄漏 + 随速度切线朝向 + 发光/炽焰尾迹粒子） */
-  _spawnArrowProjectile(from, to, color = 0xffe9a0, baseDur = 0.28, onHit, { scale = 1.0, flaming = false } = {}) {
+  /** 真实 3D 雕塑羽箭与重型黄铜箍攻城弩箭弹道（共享几何零泄漏 + 随速度切线朝向 + 发光/炽焰尾迹粒子） */
+  _spawnArrowProjectile(from, to, color = 0xffe9a0, baseDur = 0.28, onHit, { scale = 1.0, flaming = false, heavyBolt = false } = {}) {
     const geos = getSharedArrowGeos();
+    const oakTex = makeEnvTimberTextures('oak');
+    const isHeavy = heavyBolt || (scale >= 1.25 && flaming);
     const grp = new THREE.Group();
-    const shaft = new THREE.Mesh(geos.shaft, new THREE.MeshBasicMaterial({ color }));
-    const tip = new THREE.Mesh(geos.tip, new THREE.MeshBasicMaterial({ color: flaming ? 0xffd180 : 0xffffff }));
-    tip.position.z = 0.42;
+    const shaft = new THREE.Mesh(
+      geos.shaft,
+      new THREE.MeshStandardMaterial({
+        map: oakTex.map, bumpMap: oakTex.bumpMap, bumpScale: 0.03,
+        color: isHeavy ? 0x9c7246 : 0xb88c5c,
+        emissive: color, emissiveIntensity: flaming ? 0.36 : 0.22,
+        roughness: 0.72, metalness: 0.08,
+      })
+    );
+    const tip = new THREE.Mesh(
+      geos.tip,
+      new THREE.MeshStandardMaterial({
+        color: flaming ? 0xffe29a : 0xe2e8f0,
+        emissive: flaming ? 0xff7820 : 0x94a3b8,
+        emissiveIntensity: flaming ? 0.92 : 0.32,
+        roughness: 0.24, metalness: 0.82,
+      })
+    );
+    tip.position.z = 0.45;
     const trail = new THREE.Mesh(
       geos.trail,
-      new THREE.MeshBasicMaterial({ color: flaming ? 0xff6b20 : color, transparent: true, opacity: flaming ? 0.82 : 0.66, blending: THREE.AdditiveBlending, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color: flaming ? 0xff6b20 : color, transparent: true, opacity: flaming ? 0.82 : 0.62, blending: THREE.AdditiveBlending, depthWrite: false })
     );
-    trail.position.z = -0.60;
-    // 十字立体箭羽（提升远程射击/箭雨/弩车飞行辨识度）
-    const fletchMat = new THREE.MeshBasicMaterial({ color: flaming ? 0xffe4a0 : 0xfff8e1, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
-    const fl1 = new THREE.Mesh(geos.fletch, fletchMat);
-    fl1.position.set(0, 0, -0.32); fl1.rotation.x = Math.PI / 2;
-    const fl2 = new THREE.Mesh(geos.fletch, fletchMat);
-    fl2.position.set(0, 0, -0.32); fl2.rotation.y = Math.PI / 2; fl2.rotation.x = Math.PI / 2;
-    grp.add(shaft, tip, trail, fl1, fl2);
+    trail.position.z = -0.62;
+    // 3 片 120° 夹角立体羽毛箭羽
+    const fletchMesh = new THREE.Mesh(
+      geos.fletch,
+      new THREE.MeshStandardMaterial({
+        color: flaming ? 0xffe8a6 : 0xfff8e6,
+        emissive: flaming ? 0xff8c28 : color,
+        emissiveIntensity: flaming ? 0.68 : 0.38,
+        roughness: 0.56, metalness: 0.04,
+      })
+    );
+    fletchMesh.position.set(0, 0, -0.32);
+    grp.add(shaft, tip, trail, fletchMesh);
+    if (isHeavy) {
+      const brass = new THREE.Mesh(
+        geos.boltRings,
+        new THREE.MeshStandardMaterial({
+          color: 0xe6b64c, emissive: 0x7c4a08, emissiveIntensity: 0.34,
+          roughness: 0.28, metalness: 0.82,
+        })
+      );
+      grp.add(brass);
+    }
     if (scale !== 1.0) grp.scale.setScalar(scale);
     grp.position.copy(from);
     this.root.add(grp);
@@ -8743,8 +8909,9 @@ export class Battle {
       }
     }
     if (this.catapultTargetRing && this.catapultTargetRing.visible) {
-      this.catapultTargetRing.scale.setScalar(0.92 + Math.sin(this.time * 5.4) * 0.11);
-      this.catapultTargetRing.material.opacity = 0.62 + Math.sin(this.time * 5.4) * 0.28;
+      this.catapultTargetRing.rotation.y += dt * 0.72;
+      this.catapultTargetRing.scale.setScalar(0.94 + Math.sin(this.time * 5.2) * 0.08);
+      this.catapultTargetRing.material.opacity = 0.70 + Math.sin(this.time * 5.2) * 0.24;
     }
     if (this.aoeRing && this.aoeRing.visible) {
       this.aoeRing.rotation.z += dt * 0.9;
@@ -8817,7 +8984,10 @@ export class Battle {
       updateRigAnim(st.mesh, dt);
       if (st.defCrest) {
         st.defCrest.visible = !!st.defending;
-        if (st.defending) st.defCrest.material.opacity = 0.42 + Math.sin(this.time * 4.2 + st.id) * 0.16;
+        if (st.defending) {
+          st.defCrest.position.y = 0.90 + Math.sin(this.time * 3.6 + st.id) * 0.032;
+          st.defCrest.material.opacity = 0.62 + Math.sin(this.time * 4.2 + st.id) * 0.16;
+        }
       }
       // 狂怒黑龙二阶段持续周身升腾龙炎火星
       if (st.enraged && Math.random() < dt * 7) {
