@@ -5375,7 +5375,7 @@ html[data-ui-scale="0.9"] #modal-box { max-width: calc(95vw / 0.9); }
    AAA 全屏 3D 主城界面（#town-screen）· HoMM3 典藏版浮层架构 + 性能设置样式
    ============================================================================ */
 
-/* 主城开启时自动隐藏地图 HUD 杂项，确保全屏 3D WebGL 王城无遮挡沉浸呈现 */
+/* 主城开启时彻底隐藏全部大地图/战场浮层与标签，确保全屏 3D WebGL 王城纯净无穿帮 */
 body.town-open #topbar,
 body.town-open #herobar,
 body.town-open #hero-tabs,
@@ -5383,7 +5383,19 @@ body.town-open #quest-tracker,
 body.town-open #minimap,
 body.town-open #hint,
 body.town-open #labels,
-body.town-open #dim-door-bar {
+body.town-open #battlebar,
+body.town-open #battle-log,
+body.town-open #floaters,
+body.town-open #dim-door-bar,
+body.town-open #tactics-ribbon,
+body.town-open #auto-battle-pill,
+body.town-open #spell-cast-bar,
+body.town-open #spell-menu,
+body.town-open #turn-banner,
+body.town-open #week-banner,
+body.town-open #region-banner,
+body.town-open #enemy-turn-banner {
+  display: none !important;
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;
@@ -5448,7 +5460,7 @@ body.photo-mode #town-hover-pin { display: none !important; }
   gap: 6px;
   min-width: 0;
 }
-.town-hd-left { flex: 0 1 320px; overflow: hidden; }
+.town-hd-left { flex: 0 1 395px; overflow: hidden; }
 .town-hd-center { flex: 0 1 auto; justify-content: center; overflow: hidden; }
 .town-hd-right { flex: 0 0 auto; justify-content: flex-end; gap: 6px; }
 
@@ -5495,14 +5507,14 @@ body.photo-mode #town-hover-pin { display: none !important; }
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 175px;
+  max-width: 195px;
 }
 body.lang-en .town-name {
   font-family: "Noto Sans SC", Georgia, serif;
   font-size: 13.5px;
   font-weight: 700;
-  letter-spacing: .2px;
-  max-width: 158px;
+  letter-spacing: .15px;
+  max-width: 245px;
 }
 .town-built-pill {
   font-size: 10.5px;
@@ -5560,10 +5572,10 @@ body.lang-en .town-week-pill { max-width: 96px; }
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 132px;
+  max-width: 145px;
   transition: all .15s;
 }
-body.lang-en .town-sw-pill { max-width: 118px; }
+body.lang-en .town-sw-pill { max-width: 162px; }
 .town-sw-pill:hover { border-color: var(--gold); color: var(--text-hi); }
 .town-sw-pill.active {
   background: linear-gradient(180deg, #6e501b, #3d2a0b);
@@ -5911,16 +5923,212 @@ body.lang-en .town-cam-btn { padding: 3.5px 5px; font-size: 10.5px; }
 }
 .town-focus-btn {
   margin-left: auto;
-  padding: 1px 5px;
-  border-radius: 5px;
-  border: 1px solid rgba(182, 146, 74, .48);
-  background: rgba(24, 18, 10, .75);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1.5px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 168, 68, .55);
+  background: rgba(34, 24, 12, .84);
   color: var(--gold);
-  font-size: 11px;
+  font-size: 10px;
+  font-weight: 600;
+  font-family: inherit;
   cursor: pointer;
+  white-space: nowrap;
   transition: all .14s;
 }
-.town-focus-btn:hover { border-color: var(--gold); background: rgba(96, 70, 22, .85); color: #fffbeb; }
+.town-focus-btn:hover { border-color: var(--gold-bright); background: rgba(112, 82, 24, .92); color: #fffbeb; box-shadow: 0 0 8px rgba(255, 215, 107, .35); }
+
+/* 城镇竣工鎏金庆典横幅 (#town-build-banner) — 抽屉展开时自动居中于左侧 3D 敞开视口，绝不压盖抽屉或通知 */
+.town-build-banner {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 76;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(480px, calc(100vw - 548px));
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(64, 46, 16, .96) 0%, rgba(28, 19, 8, .94) 100%);
+  border: 1.5px solid var(--gold-bright);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .72), 0 0 28px rgba(255, 215, 107, .48), inset 0 1px 0 rgba(255, 250, 215, .52);
+  backdrop-filter: blur(10px);
+  animation: townBannerIn .32s cubic-bezier(.22, 1, .36, 1);
+  transition: left .22s ease, opacity .28s ease, transform .28s ease;
+}
+#town-screen:has(#town-drawer:not(.is-collapsed)) .town-build-banner {
+  left: calc((100vw - min(504px, 43vw) - 12px) / 2);
+}
+#town-screen:has(#town-drawer.is-collapsed) .town-build-banner {
+  left: 50%;
+  max-width: min(560px, 84vw);
+}
+body.town-open #toasts {
+  top: 66px;
+  left: calc((100vw - min(504px, 43vw) - 12px) / 2);
+  transition: top .2s ease, left .2s ease;
+}
+body.town-open:has(#town-drawer.is-collapsed) #toasts {
+  left: 50%;
+}
+body.town-open:has(#town-build-banner:not(.hidden)) #toasts {
+  top: 126px;
+}
+.town-build-banner.is-fading {
+  opacity: 0;
+  transform: translate(-50%, -8px) scale(.96);
+}
+@keyframes townBannerIn {
+  from { opacity: 0; transform: translate(-50%, -14px) scale(.92); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+.tbb-crest {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 35% 30%, #f5c84c, #8a5a12);
+  color: #1f1406;
+  box-shadow: 0 0 14px rgba(255, 215, 107, .65);
+  flex-shrink: 0;
+}
+.tbb-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #fff8d6;
+  letter-spacing: .6px;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .75);
+  white-space: nowrap;
+}
+.tbb-sub {
+  font-size: 11px;
+  color: #fde68a;
+  opacity: .92;
+  max-width: 360px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 魔法高塔 · 奥术法术神殿页签 (data-tab="mage") */
+.mage-guild-hero {
+  padding: 9px 10px;
+  margin-bottom: 10px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, rgba(46, 22, 82, .52) 0%, rgba(20, 14, 34, .82) 100%);
+  border: 1px solid rgba(192, 132, 252, .48);
+  box-shadow: inset 0 1px 0 rgba(233, 213, 255, .2);
+}
+.mage-stats-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.mage-stat-chip {
+  padding: 5px 6px;
+  border-radius: 7px;
+  background: rgba(14, 10, 22, .72);
+  border: 1px solid rgba(192, 132, 252, .28);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.mage-stat-chip small { font-size: 9.5px; color: #d8b4fe; opacity: .88; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mage-stat-chip b { font-size: 12.5px; color: #fffbeb; font-variant-numeric: tabular-nums; }
+.mage-upgrade-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 7px;
+  border-top: 1px dashed rgba(192, 132, 252, .34);
+}
+.mage-up-meta { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 12px; color: var(--gold-bright); }
+.mage-maxed-banner {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #fde68a;
+  text-align: center;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(253, 224, 71, .35);
+}
+.mage-tier-sec { margin-bottom: 10px; }
+.mage-tier-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.mage-tier-title { font-size: 12px; font-weight: 700; color: var(--gold-bright); letter-spacing: .4px; }
+.mage-tier-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1.5px 7px;
+  border-radius: 999px;
+}
+.mage-tier-pill.is-unlocked { background: rgba(22, 101, 52, .62); border: 1px solid #4ade80; color: #dcfce7; }
+.mage-tier-pill.is-locked { background: rgba(58, 34, 24, .72); border: 1px solid rgba(251, 191, 36, .45); color: #fde68a; }
+.mage-spell-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.mage-spell-card {
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: rgba(18, 14, 22, .84);
+  border: 1px solid rgba(168, 132, 62, .35);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: transform .13s ease, border-color .15s;
+}
+.mage-spell-card.is-unlocked:hover { transform: translateY(-1px); border-color: var(--gold); }
+.mage-spell-card.is-locked { opacity: .54; filter: grayscale(.35); }
+.mage-spell-card.is-fire.is-unlocked { border-color: rgba(248, 113, 113, .52); }
+.mage-spell-card.is-water.is-unlocked { border-color: rgba(96, 165, 250, .52); }
+.mage-spell-card.is-air.is-unlocked { border-color: rgba(56, 189, 248, .52); }
+.mage-spell-card.is-earth.is-unlocked { border-color: rgba(74, 222, 128, .48); }
+.msc-top { display: flex; align-items: center; gap: 4px; font-size: 9.5px; }
+.msc-school { padding: 1px 5px; border-radius: 4px; font-weight: 700; }
+.msc-school.is-fire { background: rgba(185, 28, 28, .55); color: #fecaca; }
+.msc-school.is-water { background: rgba(29, 78, 216, .55); color: #dbeafe; }
+.msc-school.is-air { background: rgba(3, 105, 161, .55); color: #e0f2fe; }
+.msc-school.is-earth { background: rgba(21, 128, 61, .55); color: #dcfce7; }
+.msc-kind { padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, .08); color: var(--text-mid); }
+.msc-kind.is-adv { background: rgba(126, 34, 206, .48); color: #f3e8ff; font-weight: 700; }
+.msc-cost { margin-left: auto; font-weight: 700; color: #93c5fd; font-variant-numeric: tabular-nums; }
+.msc-name { font-size: 12px; font-weight: 700; color: var(--gold-bright); }
+.msc-desc { font-size: 10.5px; color: var(--text-mid); line-height: 1.35; }
+
+/* 3D 城镇底部微光快捷键提示带 (#town-hotkey-strip) */
+.town-hotkey-strip {
+  position: fixed;
+  left: 14px;
+  bottom: 120px;
+  z-index: 71;
+  pointer-events: none;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(12, 9, 6, .66);
+  border: 1px solid rgba(182, 146, 74, .34);
+  color: rgba(235, 220, 185, .86);
+  font-size: 10.5px;
+  letter-spacing: .25px;
+  backdrop-filter: blur(6px);
+  white-space: nowrap;
+}
 
 /* 驻防与驿站页签补充样式 */
 .town-caravan-box { align-items: center; gap: 10px; margin-bottom: 10px; }
@@ -6102,9 +6310,38 @@ body.lang-en .town-cam-btn { padding: 3.5px 5px; font-size: 10.5px; }
 }
 .town-army-slot.is-selected {
   border-color: #fffbeb !important;
-  box-shadow: 0 0 0 2px var(--gold), 0 0 18px rgba(255, 215, 107, .82) !important;
-  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 0 0 2px var(--gold), 0 0 18px rgba(255, 215, 107, .86) !important;
+  transform: translateY(-2px) scale(1.05);
   z-index: 2;
+  animation: townSlotBeacon 1.15s ease-in-out infinite alternate;
+}
+@keyframes townSlotBeacon {
+  from { box-shadow: 0 0 0 2px var(--gold), 0 0 12px rgba(255, 215, 107, .65); }
+  to { box-shadow: 0 0 0 2px #fffbeb, 0 0 22px rgba(255, 215, 107, .98); }
+}
+.town-army-slot.is-swap-target {
+  border-color: rgba(253, 224, 71, .64);
+  box-shadow: inset 0 0 8px rgba(255, 215, 107, .18);
+}
+.town-army-slot.is-split-flash {
+  animation: townSplitFlash .55s ease-out;
+}
+@keyframes townSplitFlash {
+  0% { box-shadow: 0 0 0 2px #60a5fa, 0 0 22px rgba(96, 165, 250, .95); transform: scale(1.08); }
+  100% { box-shadow: none; transform: scale(1); }
+}
+.tas-sel-mark {
+  position: absolute;
+  top: -5px;
+  left: -4px;
+  font-size: 9px;
+  font-weight: 900;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #1f1406;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .7);
+  line-height: 1.3;
 }
 .tas-ico { display: inline-flex; align-items: center; justify-content: center; }
 .tas-cnt {
@@ -6128,6 +6365,10 @@ body.lang-en .town-cam-btn { padding: 3.5px 5px; font-size: 10.5px; }
   font-size: 11px;
 }
 .town-army-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   font-size: 10px;
   color: var(--text-dim);
   letter-spacing: .25px;
@@ -6136,6 +6377,20 @@ body.lang-en .town-cam-btn { padding: 3.5px 5px; font-size: 10.5px; }
   text-overflow: ellipsis;
   max-width: 100%;
 }
+.town-split-pill {
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid #60a5fa;
+  background: linear-gradient(180deg, #1d4ed8, #1e3a8a);
+  color: #eff6ff;
+  font-size: 10px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform .12s, background .14s;
+}
+.town-split-pill:hover { transform: translateY(-1px); background: linear-gradient(180deg, #2563eb, #1d4ed8); }
 .town-army-hint.is-selecting {
   color: #fde047;
   font-weight: 700;
@@ -6229,7 +6484,10 @@ body.cb-mode .town-army-slot.is-selected {
   #town-screen,
   .town-drawer,
   .town-bp-panel,
-  .town-hover-pin {
+  .town-hover-pin,
+  .town-build-banner,
+  .town-army-slot.is-selected,
+  .town-army-slot.is-split-flash {
     animation: none !important;
     transition: none !important;
   }
@@ -6297,9 +6555,14 @@ body.cb-mode .town-army-slot.is-selected {
   }
   .town-drawer-edge-handle { display: none; }
   .town-drawer-body .cards,
-  .town-drawer-body .cards-wide {
+  .town-drawer-body .cards-wide,
+  .mage-spell-grid {
     grid-template-columns: 1fr;
   }
+  .mage-stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .town-hotkey-strip { display: none; }
+  .town-build-banner { top: 88px; max-width: calc(100vw - 16px); padding: 7px 12px; }
+  .tbb-sub { max-width: 220px; }
 
   .town-dock {
     flex-direction: column;
@@ -6364,5 +6627,5 @@ body.cb-mode .town-army-slot.is-selected {
   .town-drawer { top: 44px; bottom: 84px; width: 48vw; }
   .town-dock { min-height: 78px; padding: 4px 8px; gap: 6px; }
   .town-army-slot { width: 34px; height: 30px; }
-  .town-army-hint, .town-dock-recruit { display: none; }
+  .town-army-hint, .town-dock-recruit, .town-hotkey-strip { display: none; }
 }
