@@ -7064,7 +7064,7 @@ export class UI {
   }
 
   // ---------- 王国作战室总览面板（K） ----------
-  openKingdom(state, world, onSelectHero = null) {
+  openKingdom(state, world, onSelectHero = null, opts = {}) {
     playUiSfx('scroll_open');
     const en = getLang() === 'en';
     const inc = this.computeDailyIncome(state);
@@ -7075,7 +7075,11 @@ export class UI {
     const scKey = state.scenario || 'classic';
     const sc = SCENARIOS[scKey] || SCENARIOS.classic;
     const scName = i18nT('scen.' + scKey, sc.name);
-    const bList = Object.entries(state.buildings || {}).filter(([, v]) => v).map(([k]) => buildingName(k, TOWN_BUILDINGS[k]?.name || k));
+    const bldObj = state.buildings || {};
+    const bList = Object.entries(bldObj).filter(([, v]) => v).map(([k]) => buildingName(k, TOWN_BUILDINGS[k]?.name || k));
+    const kwBuilt12 = Object.keys(TOWN_BUILDINGS).filter(k => !!bldObj[k]).length + (state.barracksUpgraded ? 1 : 0);
+    const kwFortLv = bldObj.castle_keep ? 'Lv.3' : (bldObj.citadel ? 'Lv.2' : 'Lv.1');
+    const capDailyTax = 500 + (bldObj.city_hall ? 500 : 0) + (bldObj.capitol ? 1000 : 0) + (bldObj.grail_shrine ? 2500 : 0);
     const chronicle = (state.chronicle || []).slice().reverse();
     const chronHtml = chronicle.length
       ? `<div class="chronicle-list">${chronicle.slice(0, 20).map(c => `<div class="chronicle-item"><b>${en ? `Day ${c.day}` : `第${c.day}天`}</b>${en ? localizeRuntimeText(c.text) : c.text}</div>`).join('')}</div>`
@@ -7193,6 +7197,36 @@ export class UI {
         <div class="kw-army-strip">${armyBadges}</div>
       </div>`;
     }).join('');
+    const capCount = Math.max(0, Number(state.capturedCastles) || 0);
+    const castleEntries = [
+      {
+        idx: 0,
+        theme: 'royal',
+        name: i18nT('town.capitalRoyal', '翡翠王都圣城'),
+        meta: `${i18nT('kw.taxLabel', '日税')} +${capDailyTax}${daySuffix} · 🛡 ${kwFortLv} · ✦ ${kwBuilt12}/12`,
+      },
+      ...Array.from({ length: capCount }, (_, i) => ({
+        idx: i + 1,
+        theme: 'dread',
+        name: en ? `${i18nT('town.fortDread', 'Liberated Dread Keep')} #${i + 1}` : `光复暗影要塞 #${i + 1}`,
+        meta: `${i18nT('kw.tributeLabel', '进贡')} +500${daySuffix} · ${i18nT('kw.recruitDisc', '征兵 -5%')} · ✦ ${kwBuilt12}/12`,
+      })),
+    ];
+    const castlesStripHtml = `<div id="kw-castles-strip" class="kw-castles-list">
+      ${castleEntries.map(c => {
+        const enterLbl = i18nT('kw.enterTown', '进入 3D 主城');
+        const btnAria = en ? `Enter 3D Town: ${c.name}` : `进入 3D 主城：${c.name}`;
+        return `<div class="kw-castle-row ${c.theme === 'dread' ? 'is-dread' : 'is-royal'}">
+          <span class="kw-c-crest">${icon(c.theme === 'dread' ? 'skull' : 'castle', 16)}</span>
+          <div class="kw-c-meta">
+            <div class="kw-c-name">${c.name}</div>
+            <div class="kw-c-sub">${c.meta}</div>
+          </div>
+          <button type="button" class="btn-gold btn-sm kw-enter-town-btn ${c.theme === 'dread' ? 'is-dread' : ''}" data-kw-enter-castle="${c.idx}" aria-label="${btnAria}">🏛 ${enterLbl}</button>
+        </div>`;
+      }).join('')}
+    </div>`;
+
     const history = (state.battleHistory && state.battleHistory.length)
       ? state.battleHistory
       : (state.lastBattleReport ? [state.lastBattleReport] : []);
@@ -7233,8 +7267,6 @@ export class UI {
              ${resLedgerHtml}
              <h3 style="margin-top:12px">${i18nT('kingdom.roster', '在编英雄军团总览')}</h3>
              <div class="kw-roster-list" role="tablist" data-kbd-mode="focus" aria-label="${i18nT('tab.kwRosterAria', '在编英雄军团快速切换')}">${heroRosterHtml}</div>
-             <h3 style="margin-top:12px">${en ? `Constructed Buildings (${fortsHeld} Citadel${fortsHeld > 1 ? 's' : ''})` : `已建成城镇设施（控制要塞 ${fortsHeld} 座）`}</h3>
-             <div style="font-size:12.5px;color:var(--text-mid);line-height:1.7">${bList.length ? bList.join(' · ') : (en ? 'Base Keep (prioritize City Hall & Heroes Tavern)' : '基础城堡（建议优先建造议会大厅与酒馆）')}</div>
              <h3 style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:8px">
                <span>${en ? 'Imperial Chronicle' : '帝国编年史'}</span>
                ${chronicle.length ? `<button id="btn-copy-chronicles" class="btn-gold btn-sm" type="button" style="font-size:10.5px;padding:2px 7px" title="${en ? 'Copy Imperial Chronicle to clipboard' : '复制本局帝国编年史与战绩摘要到剪贴板'}" aria-label="${en ? 'Copy Imperial Chronicle to clipboard' : '复制本局帝国编年史到剪贴板'}">${en ? '📜 Copy Chronicle' : '📜 复制编年史'}</button>` : ''}
@@ -7310,6 +7342,9 @@ export class UI {
                  ${mutLine}${stashLine}
                </div>`;
              })()}
+             <h3 style="margin-top:12px">${i18nT('kw.castlesTitle', '王国城池总览')} (${fortsHeld})</h3>
+             ${castlesStripHtml}
+             <div style="font-size:11px;color:var(--text-dim);line-height:1.55;margin-top:5px">${bList.length ? bList.join(' · ') : (en ? 'Base Keep (prioritize City Hall & Heroes Tavern)' : '基础城堡（建议优先建造议会大厅与酒馆）')}</div>
              ${reportHtml}
            </div>
          </div>
@@ -7330,6 +7365,22 @@ export class UI {
             el.click();
           }
         });
+      });
+      this.els.modalBox.querySelectorAll('[data-kw-enter-castle]').forEach(btn => {
+        btn.onclick = () => {
+          const cIdx = Number(btn.dataset.kwEnterCastle) || 0;
+          playRichSfx('parchment');
+          if (typeof opts?.onEnterCastle === 'function') {
+            opts.onEnterCastle(cIdx);
+            return;
+          }
+          this.closeModal();
+          const quickBtn = $('btn-castle-quick');
+          if (quickBtn) {
+            quickBtn.click();
+            if (cIdx > 0) queueMicrotask(() => this.setTownCastleIdx?.(cIdx));
+          }
+        };
       });
       this.els.modalBox.querySelectorAll('[data-kw-region][data-kw-tx]').forEach(btn => {
         btn.onclick = () => {
@@ -7380,7 +7431,7 @@ export class UI {
       const prev = $('kh-prev'), next = $('kh-next');
       if (prev) prev.onclick = () => { if (histIdx < history.length - 1) { histIdx++; renderKingdom(); } };
       if (next) next.onclick = () => { if (histIdx > 0) { histIdx--; renderKingdom(); } };
-      this._modalRerender = renderKingdom;
+      this._modalRerender = () => this.openKingdom(state, world, onSelectHero, opts);
     };
     renderKingdom();
   }
@@ -11229,15 +11280,19 @@ export class UI {
   }
   runConfetti() {
     this.stopConfetti();
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
     const cv = $('cg-canvas');
     if (!cv) return;
+    const lowPerf = typeof document !== 'undefined' && document.body?.classList?.contains('perf-low');
     const box = this.els.modalBox;
     cv.width = box.clientWidth; cv.height = box.clientHeight;
     const ctx = cv.getContext('2d');
     const colors = ['#ffd76b', '#ff8a5a', '#c26bff', '#7db3ff', '#7dff6a', '#ffe9b0'];
     const parts = [];
+    const spawnBatch = lowPerf ? 2 : 4;
+    const maxFrames = lowPerf ? 140 : 240;
     const spawn = () => {
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < spawnBatch; i++) {
         parts.push({
           x: Math.random() * cv.width, y: -10,
           vx: (Math.random() - 0.5) * 1.6, vy: 1 + Math.random() * 2.2,
@@ -11249,7 +11304,7 @@ export class UI {
     let frames = 0;
     const tick = () => {
       if (!$('cg-canvas')) { this.confettiTimer = 0; return; }
-      if (frames++ < 240) spawn();
+      if (frames++ < maxFrames) spawn();
       ctx.clearRect(0, 0, cv.width, cv.height);
       for (let i = parts.length - 1; i >= 0; i--) {
         const p = parts[i];
@@ -11262,7 +11317,7 @@ export class UI {
         ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2);
         ctx.restore();
       }
-      if (frames >= 240 && parts.length === 0) {
+      if (frames >= maxFrames && parts.length === 0) {
         this.confettiTimer = 0;
         return;
       }
