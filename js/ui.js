@@ -3496,7 +3496,10 @@ export class UI {
       ts.classList.add('hidden');
       ts.classList.remove('theme-dread', 'is-standalone-fallback', 'is-showcase');
     }
-    if (this.els.townShowcaseExit) this.els.townShowcaseExit.classList.add('hidden');
+    if (this.els.townShowcaseExit) {
+      this.els.townShowcaseExit.classList.add('hidden');
+      this.els.townShowcaseExit.onclick = null;
+    }
     if (typeof document !== 'undefined') document.body?.classList.remove('town-open', 'town-showcase');
     if (this.els.townHeader) this.els.townHeader.innerHTML = '';
     if (this.els.townBpPanel) {
@@ -3507,7 +3510,10 @@ export class UI {
       this.els.townDrawer.classList.remove('is-collapsed');
       this.els.townDrawer.innerHTML = '';
     }
-    if (this.els.townQuickPills) this.els.townQuickPills.innerHTML = '';
+    if (this.els.townQuickPills) {
+      this.els.townQuickPills.innerHTML = '';
+      this.els.townQuickPills.onkeydown = null;
+    }
     if (this.els.townHotkeyStrip) this.els.townHotkeyStrip.innerHTML = '';
     if (this.els.townDock) this.els.townDock.innerHTML = '';
     this._townController = null;
@@ -3778,6 +3784,10 @@ export class UI {
   openCastle(state, onChange, helpers = {}) {
     const ts = this.els.townScreen;
     if (!ts) return;
+    clearTimeout(this._prereqFlashTimer);
+    this._prereqFlashTimer = null;
+    clearTimeout(this._quickHireTimer);
+    this._quickHireTimer = null;
     // 确保开启全屏主城时关闭任何阻塞旧弹窗并清理其 DOM（保证全文档仅存在一个 #btn-close-modal）
     this.setTownHoverInfo(null);
     if (!this.els.modal.classList.contains('hidden') || this.els.modalBox.innerHTML) {
@@ -5709,6 +5719,15 @@ export class UI {
         panoSvg.setAttribute('role', 'group');
         panoSvg.setAttribute('aria-label', i18nT('castle.panoAria', '城镇全景交互建筑导航'));
       }
+      const notifyBlueprintHover = (targetId) => {
+        if (!this.isTownOpen()) return;
+        helpers.onHighlightBuilding?.(targetId);
+        helpers.onHoverBuilding?.(targetId);
+        if (!helpers.onHighlightBuilding && !helpers.onHoverBuilding) {
+          if (typeof helpers.townScene?.highlightBuilding === 'function') helpers.townScene.highlightBuilding(targetId);
+          else helpers.townScene?.setHoverPlot?.(targetId);
+        }
+      };
       ts.querySelectorAll('.pano-node').forEach(node => {
         const tEl = node.querySelector('title');
         const tipTxt = tEl?.textContent?.trim() || node.dataset.ctip || node.dataset.panoId || '';
@@ -5719,29 +5738,42 @@ export class UI {
           node.dataset.ctip = tipTxt;
           node.setAttribute('aria-label', tipTxt);
         }
+        const panoId = node.dataset.panoId || '';
         const showNodeTip = () => {
+          if (panoId) notifyBlueprintHover(panoId);
           if (!liveTip) return;
           if (tipTxt) liveTip.innerHTML = `✦ <b>${tipTxt}</b>`;
         };
         const resetNodeTip = () => {
+          notifyBlueprintHover(null);
           if (liveTip && liveTip.dataset.default) liveTip.innerHTML = liveTip.dataset.default;
         };
         const activateNode = () => {
-          const panoId = node.dataset.panoId;
           const targetTab = panoId === 'mage_guild_2' ? 'mage' : node.dataset.panoTab;
+          dismissTownWhisper();
+          this.setTownHoverInfo(null);
           if (panoId) {
+            activeFocusBuildingId = panoId;
+            if (targetTab === 'build') focusedBuildingId = panoId;
             helpers.onFocusBuilding?.(panoId);
             if (!helpers.onFocusBuilding) helpers.townScene?.focusBuilding?.(panoId);
           }
-          if (targetTab && (targetTab !== activeTab || drawerCollapsed)) {
-            activeTab = targetTab;
-            drawerCollapsed = false;
+          const shouldCollapseBp = blueprintOpen && (typeof window !== 'undefined' && (window.innerWidth || 1280) < 960);
+          if (shouldCollapseBp) blueprintOpen = false;
+          if ((targetTab && (targetTab !== activeTab || drawerCollapsed)) || shouldCollapseBp) {
+            if (targetTab) {
+              activeTab = targetTab;
+              drawerCollapsed = false;
+            }
             playRichSfx('ui_tab');
             render();
-            queueMicrotask(() => {
-              ts.querySelector(`.tab-btn[data-tab="${targetTab}"]`)?.focus?.({ preventScroll: true });
-            });
+            if (targetTab) {
+              queueMicrotask(() => {
+                ts.querySelector(`.tab-btn[data-tab="${targetTab}"]`)?.focus?.({ preventScroll: true });
+              });
+            }
           } else {
+            if (panoId) syncFocusedPillVisuals(panoId);
             playRichSfx('ui_tab');
             showNodeTip();
           }
@@ -5769,11 +5801,17 @@ export class UI {
         grailEl.setAttribute('role', 'button');
         grailEl.dataset.ctip = gTip;
         grailEl.setAttribute('aria-label', gTip);
-        const showGTip = () => { if (liveTip) liveTip.innerHTML = `🏆 <b>${gTip}</b>`; };
-        const resetGTip = () => { if (liveTip && liveTip.dataset.default) liveTip.innerHTML = liveTip.dataset.default; };
+        const showGTip = () => { notifyBlueprintHover('grail_shrine'); if (liveTip) liveTip.innerHTML = `🏆 <b>${gTip}</b>`; };
+        const resetGTip = () => { notifyBlueprintHover(null); if (liveTip && liveTip.dataset.default) liveTip.innerHTML = liveTip.dataset.default; };
         const activateGrail = () => {
+          dismissTownWhisper();
+          this.setTownHoverInfo(null);
+          activeFocusBuildingId = 'grail_shrine';
           helpers.onFocusBuilding?.('grail_shrine');
-          if (activeTab !== 'recruit' || drawerCollapsed) {
+          if (!helpers.onFocusBuilding) helpers.townScene?.focusBuilding?.('grail_shrine');
+          const shouldCollapseBp = blueprintOpen && (typeof window !== 'undefined' && (window.innerWidth || 1280) < 960);
+          if (shouldCollapseBp) blueprintOpen = false;
+          if (activeTab !== 'recruit' || drawerCollapsed || shouldCollapseBp) {
             activeTab = 'recruit';
             drawerCollapsed = false;
             playRichSfx('ui_tab');
@@ -5782,6 +5820,7 @@ export class UI {
               ts.querySelector('.tab-btn[data-tab="recruit"]')?.focus?.({ preventScroll: true });
             });
           } else {
+            syncFocusedPillVisuals('grail_shrine');
             playRichSfx('ui_tab');
             showGTip();
           }
