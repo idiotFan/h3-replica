@@ -3205,16 +3205,13 @@ function createBattlePrewarmGroup() {
     m.frustumCulled = false;
     prewarm.add(m);
   }
-  // 预热 6 根可复用闪电动态线几何 + 棋盘网格线框，保证连环闪电与多波次切换 GPU +0/+0
+  // 预热 6 根可复用闪电动态线几何，保证连环闪电首战 GPU +0/+0（hexEdges 已于首战第 1 帧由真实棋盘 LineSegments 原生渲染，无需重复挂入 prewarm）
   const lnPreMat = _batMat('prewarm_line', () => new THREE.LineBasicMaterial({ color: 0xffffff }));
   for (let li = 0; li < 6; li++) {
     const lg = _acquireLightningGeo();
     prewarm.add(new THREE.Line(lg, lnPreMat));
     _releaseLightningGeo(lg);
   }
-  const edgeLinePre = new THREE.LineSegments(_getArenaFieldConstGeos().hexEdges, lnPreMat);
-  edgeLinePre.frustumCulled = false;
-  prewarm.add(edgeLinePre);
   // 仅 CPU 预热跨生态大型静态建筑模板缓存（不挂载至 GPU prewarm 组，零 GPU Geometry 增量，多波次试炼塔切换耗时骤降 4×！）
   for (const cpuWarm of [
     () => makeSiegeFortressKeepModel(),
