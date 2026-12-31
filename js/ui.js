@@ -2715,10 +2715,11 @@ export class UI {
     document.body.appendChild(d);
   }
 
-  /** 首领/攻城/敌方英雄开战史诗战吼浮条（非阻塞，6.2秒优雅渐隐） */
+  /** 首领/攻城/敌方英雄开战史诗战吼浮条（非阻塞，首帧渲染完成后 6.2 秒优雅渐隐，防止慢速 GPU 首帧编译吞掉战吼） */
   showBattleQuote(speaker, quote, accent = '#ef4444') {
     $('battle-quote')?.remove();
     clearTimeout(this._quoteTimer);
+    if (this._quoteRaf) { cancelAnimationFrame(this._quoteRaf); this._quoteRaf = 0; }
     this._syncBattlebarClearance();
     const { speaker: spkDisp, quote: qDisp } = battleQuoteLabel(speaker, quote);
     const d = document.createElement('div');
@@ -2726,7 +2727,17 @@ export class UI {
     d.style.borderColor = accent;
     d.innerHTML = `<span class="bq-spk" style="color:${accent}">⚔ ${spkDisp}</span><span class="bq-txt">${qDisp}</span>`;
     document.body.appendChild(d);
-    this._quoteTimer = setTimeout(() => d.remove(), 6200);
+    const startDismiss = () => {
+      this._quoteRaf = 0;
+      if (d.isConnected) this._quoteTimer = setTimeout(() => d.remove(), 6200);
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      this._quoteRaf = requestAnimationFrame(() => {
+        this._quoteRaf = requestAnimationFrame(startDismiss);
+      });
+    } else {
+      this._quoteTimer = setTimeout(() => d.remove(), 6200);
+    }
   }
 
   // ---------- 战术提示（4角 0px 视口防裁切 + 后置像素精校，精确补偿 transform: translate(16px, -100%)） ----------
