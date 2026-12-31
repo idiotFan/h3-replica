@@ -28,19 +28,19 @@ function geoOf(k, make) {
 const boxG = (w, h, d) => geoOf(`b_${w}_${h}_${d}`, () => new THREE.BoxGeometry(w, h, d));
 const cylG = (rt, rb, h, seg = 8, open = false) => {
   const maxR = Math.max(rt, rb);
-  const s = Math.min(seg, maxR <= 0.12 ? 4 : (maxR <= 0.38 ? 6 : (maxR <= 0.68 ? 7 : 8)));
+  const s = Math.min(seg, maxR <= 0.16 ? 4 : (maxR <= 0.44 ? 5 : 6));
   return geoOf(`c_${rt}_${rb}_${h}_${s}_${open ? 1 : 0}`, () => new THREE.CylinderGeometry(rt, rb, h, s, 1, open));
 };
 const coneG = (r, h, seg = 8, open = false) => {
-  const s = Math.min(seg, r <= 0.12 ? 4 : (r <= 0.38 ? 6 : (r <= 0.68 ? 7 : 8)));
+  const s = Math.min(seg, r <= 0.16 ? 4 : (r <= 0.44 ? 5 : 6));
   return geoOf(`k_${r}_${h}_${s}_${open ? 1 : 0}`, () => new THREE.ConeGeometry(r, h, s, 1, open));
 };
 const sphG = (r, ws = 5, hs = 4, pl = Math.PI) => {
-  const w = Math.min(ws, r <= 0.18 ? 4 : 5), h2 = Math.min(hs, r <= 0.18 ? 3 : 4);
+  const w = Math.min(ws, r <= 0.22 ? 4 : 5), h2 = Math.min(hs, r <= 0.22 ? 3 : 4);
   return geoOf(`s_${r}_${w}_${h2}_${pl.toFixed(2)}`, () => new THREE.SphereGeometry(r, w, h2, 0, Math.PI * 2, 0, pl));
 };
 const torG = (r, t, rs = 3, ts = 8, arc = Math.PI * 2) => {
-  const r2 = Math.min(rs, 3), t2 = Math.min(ts, r <= 0.25 ? 6 : 8);
+  const r2 = Math.min(rs, 3), t2 = Math.min(ts, r <= 0.30 ? 5 : 6);
   return geoOf(`t_${r}_${t}_${r2}_${t2}_${arc.toFixed(2)}`, () => new THREE.TorusGeometry(r, t, r2, t2, arc));
 };
 const octG = (r, det = 0) => geoOf(`o_${r}_${det}`, () => new THREE.OctahedronGeometry(r, det));
@@ -827,7 +827,7 @@ function _consolidatePbrVertexColors(root, skipNodeSet, skipMatSet, lampMatSet =
     if (o.userData?.noBake || o.userData?.animated || o.visible === false) return;
     const m = o.material;
     if (!m || Array.isArray(m) || !m.isMeshStandardMaterial) return;
-    if (m.transparent || m.vertexColors) return;
+    if (m.transparent) return;
     if (skipMatSet && skipMatSet.has(m)) return;
     if (!o.geometry || !o.geometry.attributes?.position) return;
     const isLamp = !!(lampMatSet && lampMatSet.has(m));
@@ -853,14 +853,10 @@ function _consolidatePbrVertexColors(root, skipNodeSet, skipMatSet, lampMatSet =
     } else {
       if (maxEm >= 0.78) {
         if (m.map) return;
-        // 仅高自发光核心（>=0.78）按色相归桶，避免普通着色材（emissive 0.45..0.65）裂出多余桶
-        const eNorm = maxEm > 1e-4 ? 1 / maxEm : 0;
-        const hR = Math.round(emR * eNorm * 2);
-        const hG = Math.round(emG * eNorm * 2);
-        const hB = Math.round(emB * eNorm * 2);
-        sig = `E|${hR}_${hG}_${hB}`;
+        // 高自发光静态符文/火晶归并为暖/冷双桶（保留每件精确线性顶点色与柔和自发光，彻底消除多色相裂桶）
+        sig = emB > emR * 1.05 ? 'E|cool' : 'E|warm';
       } else {
-        const metCls = (m.metalness ?? 0) >= 0.42 ? 'M' : 'D';
+        const metCls = (!m.map && (m.metalness ?? 0) >= 0.42) ? 'M' : 'D';
         sig = `P|${_texUuid(m.map)}|${metCls}|0`;
       }
     }
@@ -896,9 +892,10 @@ function _consolidatePbrVertexColors(root, skipNodeSet, skipMatSet, lampMatSet =
     const avgBS = grp.bumpMap ? 0.036 : 0;
     const avgEnv = 0.40;
     let emCol, emInt;
-    if (grp.isLamp && !preserveLampCount) {
-      emCol = new THREE.Color(grp.sig === 'L|cool' ? 0x58b8ff : 0xffaa28);
-      emInt = grp.sig === 'L|cool' ? 0.96 : 0.92;
+    if ((grp.isLamp && !preserveLampCount) || grp.sig.startsWith('E|')) {
+      const isCool = grp.sig.endsWith('cool');
+      emCol = new THREE.Color(isCool ? 0x58b8ff : 0xffaa28);
+      emInt = isCool ? 0.96 : 0.92;
     } else if (isHighEm) {
       const emMax = Math.max(sumEmR / cnt, sumEmG / cnt, sumEmB / cnt, 1.0);
       const qC = (v) => Math.round(Math.min(1, Math.max(0, v)) * 4) / 4;
@@ -933,10 +930,19 @@ function _consolidatePbrVertexColors(root, skipNodeSet, skipMatSet, lampMatSet =
       const vCount = cloned.attributes.position.count;
       const cols = new Float32Array(vCount * 3);
       const r = col.r, gv = col.g, b = col.b;
-      for (let v = 0; v < vCount; v++) {
-        cols[v * 3] = r;
-        cols[v * 3 + 1] = gv;
-        cols[v * 3 + 2] = b;
+      const existingCol = srcMat.vertexColors ? cloned.attributes.color : null;
+      if (existingCol && existingCol.count === vCount) {
+        for (let v = 0; v < vCount; v++) {
+          cols[v * 3] = existingCol.getX(v) * r;
+          cols[v * 3 + 1] = existingCol.getY(v) * gv;
+          cols[v * 3 + 2] = existingCol.getZ(v) * b;
+        }
+      } else {
+        for (let v = 0; v < vCount; v++) {
+          cols[v * 3] = r;
+          cols[v * 3 + 1] = gv;
+          cols[v * 3 + 2] = b;
+        }
       }
       cloned.setAttribute('color', new THREE.BufferAttribute(cols, 3));
       mesh.geometry = cloned;
@@ -1321,7 +1327,7 @@ export function flutedColumnGeo(rTop = 0.072, rBot = 0.090, h = 1.10) {
       new THREE.Vector2(rTop * 1.48, h),
       new THREE.Vector2(0, h),
     ];
-    const g = new THREE.LatheGeometry(pts, 6);
+    const g = new THREE.LatheGeometry(pts, 5);
     const pos = g.attributes.position;
     const uv = g.attributes.uv;
     const smoothstep = (e0, e1, x) => {
@@ -1369,7 +1375,7 @@ function brokenColumnGeo(rTop = 0.088, rBot = 0.105, h = 0.92, seed = 1) {
       new THREE.Vector2(rTop * 0.82, h * 0.97),
       new THREE.Vector2(0, h),
     ];
-    const g = new THREE.LatheGeometry(pts, 6);
+    const g = new THREE.LatheGeometry(pts, 5);
     const pos = g.attributes.position;
     const smoothstep = (e0, e1, x) => {
       const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
@@ -1418,7 +1424,7 @@ export function carvedBasinGeo(rOut = 0.66, h = 0.64) {
       new THREE.Vector2(rOut * 0.76, h * 0.86),
       new THREE.Vector2(0, h * 0.58),
     ];
-    const g = new THREE.LatheGeometry(pts, 7);
+    const g = new THREE.LatheGeometry(pts, 6);
     const pos = g.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
@@ -1446,7 +1452,7 @@ export function sculptedCragBaseGeo(r = 0.88, h = 0.86, seed = 1) {
   return geoOf(k, () => {
     const rnd = seededRand(seed * 4099 + 131);
     const p1 = rnd() * Math.PI * 2, p2 = rnd() * Math.PI * 2, p3 = rnd() * Math.PI * 2;
-    const radSeg = 6, hSeg = 2;
+    const radSeg = 5, hSeg = 2;
     const rings = [];
     for (let j = 0; j <= hSeg; j++) {
       const t = j / hSeg;
@@ -1817,8 +1823,8 @@ function tentGoreGeo(rBot = 0.96, rTop = 0.08, h = 0.84, sectors = 12) {
 /**
  * 微凹中世纪圆塔飞檐穹顶（LatheGeometry 闭合水密，适用于风车磨坊、瞭望高塔、灯塔与圣殿尖顶，minY === 0）
  */
-function curvedDomeCapGeo(rBot = 0.78, h = 0.86, segs = 7) {
-  const sCap = Math.min(segs, 7);
+function curvedDomeCapGeo(rBot = 0.78, h = 0.86, segs = 6) {
+  const sCap = Math.min(segs, 6);
   const k = `curved_dome_cap_${rBot.toFixed(3)}_${h.toFixed(3)}_${sCap}`;
   return geoOf(k, () => {
     const pts = [
@@ -1865,7 +1871,7 @@ function crookedWitchHatGeo(rBot = 1.12, h = 1.36) {
       const y = h * (0.24 + t * 0.76);
       pts.push(new THREE.Vector2(s === steps ? 0 : Math.max(0.014, r), y));
     }
-    const g = new THREE.LatheGeometry(pts, 7);
+    const g = new THREE.LatheGeometry(pts, 6);
     const pos = g.attributes.position;
     const uv = g.attributes.uv;
     for (let i = 0; i < pos.count; i++) {
@@ -2176,42 +2182,39 @@ export function sculptedArchFernGeo(r = 0.26, h = 0.20, fronds = 3, seed = 1) {
       pushTri(a, b, c, ua, ub, uc);
       pushTri(a, c, d, ua, uc, ud);
     };
-    // 1) 贴地闭合小根冠（确保 minY 精确等于 0.0000）
+    // 1) 贴地闭合小根冠（4 棱高面效比，确保 minY === 0.0000）
     const cR = r * 0.20, cH = h * 0.22;
     const cBot = [0, 0, 0], cTop = [0, cH, 0];
     const cRing = [];
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
       cRing.push([Math.cos(a) * cR, 0, Math.sin(a) * cR]);
     }
-    for (let i = 0; i < 6; i++) {
-      const ni = (i + 1) % 6;
+    for (let i = 0; i < 4; i++) {
+      const ni = (i + 1) % 4;
       pushTri(cTop, cRing[ni], cRing[i], [0.5, 1], [1, 0], [0, 0]);
       pushTri(cBot, cRing[i], cRing[ni], [0.5, 0.5], [0, 0], [1, 0]);
     }
-    // 2) 多片放射状弓形立体蕨叶（严格 >= 0.004m，每片闭合 4 棱菱形截面）
+    // 2) 多片放射状弓形立体蕨叶（单中环闭合 4 棱截面，高面效比）
     for (let fi = 0; fi < fCnt; fi++) {
       const a = (fi / fCnt) * Math.PI * 2 + (rnd() - 0.5) * 0.26;
       const scR = r * (0.86 + rnd() * 0.28);
       const scH = h * (0.82 + rnd() * 0.34);
       const dx = Math.cos(a), dz = Math.sin(a);
-      const rx = -dz, rz = dx; // dir x up = right
+      const rx = -dz, rz = dx;
       const pt = (rad, y, lat) => [dx * rad + rx * lat, Math.max(0.004, y), dz * rad + rz * lat];
       const basePt = pt(scR * 0.03, scH * 0.08, 0);
       const tipPt  = pt(scR * 1.00, scH * 0.36, 0);
-      const makeRing = (rad, y, hw, ht) => [
-        pt(rad, y, hw),           // 0: right
-        pt(rad, y + ht, 0),       // 1: top
-        pt(rad, y, -hw),          // 2: left
-        pt(rad, Math.max(0.004, y - ht * 0.8), 0), // 3: bottom
+      const r1 = [
+        pt(scR * 0.52, scH * 0.86, scR * 0.20),
+        pt(scR * 0.52, scH * 0.98, 0),
+        pt(scR * 0.52, scH * 0.86, -scR * 0.20),
+        pt(scR * 0.52, Math.max(0.004, scH * 0.74), 0),
       ];
-      const r1 = makeRing(scR * 0.36, scH * 0.72, scR * 0.21, scH * 0.14);
-      const r2 = makeRing(scR * 0.72, scH * 0.94, scR * 0.15, scH * 0.10);
       for (let k2 = 0; k2 < 4; k2++) {
         const nk = (k2 + 1) % 4;
-        pushTri(basePt, r1[k2], r1[nk], [0.5, 0], [0, 0.38], [1, 0.38]);
-        pushQuad(r1[k2], r2[k2], r2[nk], r1[nk], [0, 0.38], [0, 0.74], [1, 0.74], [1, 0.38]);
-        pushTri(r2[k2], tipPt, r2[nk], [0, 0.74], [0.5, 1], [1, 0.74]);
+        pushTri(basePt, r1[k2], r1[nk], [0.5, 0], [0, 0.50], [1, 0.50]);
+        pushTri(r1[k2], tipPt, r1[nk], [0, 0.50], [0.5, 1], [1, 0.50]);
       }
     }
     const g = new THREE.BufferGeometry();
@@ -2285,36 +2288,22 @@ export function sculptedFlagstoneApronGeo(w = 0.86, d = 0.42, h = 0.042, stones 
     };
     const pushQuad = (a, b, c, d2) => { pushTri(a, b, c); pushTri(a, c, d2); };
 
-    // 按错落棋盘排布生成不重叠的风化倒角踏石（确保零共面且自然有机）
-    const layouts = [];
-    if (stones <= 5) {
-      layouts.push(
-        [0.00, -d * 0.16, w * 0.24, d * 0.28, 1.00],
-        [-w * 0.30, -d * 0.08, w * 0.17, d * 0.23, 0.88],
-        [ w * 0.30, -d * 0.06, w * 0.17, d * 0.22, 0.92],
-        [-w * 0.16,  d * 0.24, w * 0.19, d * 0.20, 0.82],
-        [ w * 0.18,  d * 0.26, w * 0.18, d * 0.20, 0.78],
-      );
-    } else {
-      layouts.push(
-        [0.00, -d * 0.20, w * 0.20, d * 0.24, 1.00],
-        [-w * 0.28, -d * 0.16, w * 0.15, d * 0.21, 0.92],
-        [ w * 0.28, -d * 0.16, w * 0.15, d * 0.21, 0.88],
-        [-w * 0.14,  d * 0.12, w * 0.17, d * 0.20, 0.84],
-        [ w * 0.15,  d * 0.13, w * 0.16, d * 0.20, 0.86],
-        [-w * 0.36,  d * 0.22, w * 0.12, d * 0.17, 0.74],
-        [ w * 0.36,  d * 0.24, w * 0.12, d * 0.17, 0.76],
-      );
-    }
-    const sides = 5;
+    // 按错落棋盘排布生成 4 块饱满风化倒角踏石（闭合水密、minY === 0、高面效比）
+    const layouts = [
+      [ 0.00, -d * 0.16, w * 0.26, d * 0.30, 1.00],
+      [-w * 0.30, -d * 0.06, w * 0.19, d * 0.25, 0.88],
+      [ w * 0.30, -d * 0.04, w * 0.19, d * 0.24, 0.92],
+      [ 0.00,  d * 0.24, w * 0.28, d * 0.22, 0.82],
+    ];
+    const sides = 4;
     for (let si = 0; si < layouts.length; si++) {
       const [cx, cz, rx0, rz0, hScale] = layouts[si];
       const sh = h * hScale * (0.90 + rnd() * 0.20);
       const rot = (rnd() - 0.5) * 0.45;
       const cr = Math.cos(rot), sr = Math.sin(rot);
-      const botR = [], midR = [], topR = [];
+      const botR = [], topR = [];
       for (let i = 0; i < sides; i++) {
-        const ang = (i / sides) * Math.PI * 2;
+        const ang = (i / sides) * Math.PI * 2 + Math.PI * 0.25;
         const jit = 0.88 + rnd() * 0.22;
         const lx = Math.cos(ang) * rx0 * jit;
         const lz = Math.sin(ang) * rz0 * jit;
@@ -2323,18 +2312,14 @@ export function sculptedFlagstoneApronGeo(w = 0.86, d = 0.42, h = 0.042, stones 
         const u = 0.5 + (wx / Math.max(0.4, w)) * 0.9;
         const v = 0.5 + (wz / Math.max(0.4, d)) * 0.9;
         botR.push([wx, 0, wz, u, v]);
-        midR.push([cx + (wx - cx) * 0.96, sh * 0.68, cz + (wz - cz) * 0.96, u, v]);
-        topR.push([cx + (wx - cx) * 0.82, sh, cz + (wz - cz) * 0.82, u, v]);
+        topR.push([cx + (wx - cx) * 0.84, sh, cz + (wz - cz) * 0.84, u, v]);
       }
-      const botC = [cx, 0, cz, 0.5, 0.5];
-      const topC = [cx, sh, cz, 0.5, 0.5];
       for (let i = 0; i < sides; i++) {
         const ni = (i + 1) % sides;
-        pushQuad(botR[i], midR[i], midR[ni], botR[ni]);
-        pushQuad(midR[i], topR[i], topR[ni], midR[ni]);
-        pushTri(topC, topR[ni], topR[i]);
-        pushTri(botC, botR[i], botR[ni]);
+        pushQuad(botR[i], topR[i], topR[ni], botR[ni]);
       }
+      pushQuad(topR[0], topR[3], topR[2], topR[1]);
+      pushQuad(botR[0], botR[1], botR[2], botR[3]);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -2440,7 +2425,7 @@ export function sculptedMooringBollardGeo(r = 0.068, h = 0.22) {
       new THREE.Vector2(r * 0.76, h * 0.97),
       new THREE.Vector2(0, h),
     ];
-    const g = new THREE.LatheGeometry(pts, 6);
+    const g = new THREE.LatheGeometry(pts, 5);
     g.computeVertexNormals();
     return _ensureUnitNormals(g);
   });
@@ -2709,11 +2694,11 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     const piv = new THREE.Group();
     const sgn = flipX ? -1 : 1;
     const cloth = addMesh(piv, sculptedSwallowtailBannerGeo(len, h, notch, Math.max(0.010, h * 0.036), waveAmp), bannerMat, 0, 0, 0, false);
-    const border = addMesh(piv, sculptedBannerBorderGeo(len, h, notch, Math.max(0.010, h * 0.036), waveAmp, borderW), goldMat, 0, 0, 0, false);
+    const border = withCrest ? addMesh(piv, sculptedBannerBorderGeo(len, h, notch, Math.max(0.010, h * 0.036), waveAmp, borderW), goldMat, 0, 0, 0, false) : null;
     piv.userData.clothMesh = cloth;
     if (flipX) {
       cloth.rotation.y = Math.PI;
-      border.rotation.y = Math.PI;
+      if (border) border.rotation.y = Math.PI;
     }
     if (withCrest) {
       const uC = 0.34;
@@ -3566,14 +3551,14 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
     addMesh(g, cylG(0.044, 0.056, 0.13, 8), enemy ? darkIronMat : roofMat, 0.75 + cxOff, wallTopY + 0.85, -0.78, false);
   }
   const smokePuffs = [];
-  const smokeGeo = sphG(0.14, 7, 6);
-  for (let si = 0; si < 3; si++) {
+  const smokeGeo = sphG(0.14, 6, 5);
+  for (let si = 0; si < 2; si++) {
     const smMat = new THREE.MeshBasicMaterial({ color: enemy ? 0x6b6060 : 0xf4efe6, transparent: true, opacity: 0.42, depthWrite: false });
     const puff = new THREE.Mesh(smokeGeo, smMat);
     puff.castShadow = false;
     puff.receiveShadow = false;
-    puff.position.set(0.75, wallTopY + 0.80 + si * 0.48, -0.78);
-    puff.userData.phase = si / 3;
+    puff.position.set(0.75, wallTopY + 0.80 + si * 0.62, -0.78);
+    puff.userData.phase = si / 2;
     puff.userData.baseY = wallTopY + 0.78;
     g.add(puff);
     smokePuffs.push(puff);
@@ -3681,39 +3666,18 @@ export function makeLandmarkMesh(kind) {
     lanGrp.position.set(x, y, z);
     lanGrp.rotation.y = rotY;
     if (postH > 0) {
-      // 雕塑锻铁街灯柱（石雕基座 + 黄铜装饰箍 + 卷涡斜撑铁臂 + 六角攒尖笼灯与琥珀烛心，精确 minY === 0）
-      addMesh(lanGrp, cylG(0.056, 0.072, 0.06, 8), trimMat, 0, 0.03, 0, false);
-      addMesh(lanGrp, torG(0.044, 0.009, 5, 10), goldMat, 0, 0.066, 0, false).rotation.x = Math.PI / 2;
-      addMesh(lanGrp, cylG(0.025, 0.034, postH, 8), ironMat, 0, postH * 0.5, 0, false);
-      addMesh(lanGrp, torG(0.036, 0.008, 5, 10), goldMat, 0, postH * 0.54, 0, false).rotation.x = Math.PI / 2;
-      addMesh(lanGrp, octG(0.028), goldMat, 0, postH + 0.022, 0, false);
+      addMesh(lanGrp, cylG(0.056, 0.072, 0.06, 4), trimMat, 0, 0.03, 0, false);
+      addMesh(lanGrp, cylG(0.025, 0.034, postH, 4), ironMat, 0, postH * 0.5, 0, false);
       addMesh(lanGrp, boxG(0.030, 0.030, 0.16), ironMat, 0, postH - 0.02, 0.07, false);
-      const brace = addMesh(lanGrp, boxG(0.020, 0.020, 0.12), ironMat, 0, postH - 0.068, 0.046, false);
-      brace.rotation.x = 0.72;
-      addMesh(lanGrp, torG(0.017, 0.005, 5, 10), goldMat, 0, postH - 0.046, 0.13, false);
-      addMesh(lanGrp, coneG(0.072, 0.056, 6), ironMat, 0, postH - 0.076, 0.13, false);
-      addMesh(lanGrp, torG(0.054, 0.008, 5, 12), goldMat, 0, postH - 0.104, 0.13, false).rotation.x = Math.PI / 2;
+      addMesh(lanGrp, coneG(0.072, 0.056, 4), ironMat, 0, postH - 0.076, 0.13, false);
       const core = addMesh(lanGrp, octG(0.062), winMat, 0, postH - 0.144, 0.13, false);
-      const heart = addMesh(lanGrp, octG(0.036), lanternCoreMat, 0, postH - 0.144, 0.13, false);
-      core.userData.lamp = heart.userData.lamp = true;
-      addMesh(lanGrp, torG(0.044, 0.008, 5, 12), goldMat, 0, postH - 0.184, 0.13, false).rotation.x = Math.PI / 2;
-      addMesh(lanGrp, coneG(0.038, 0.040, 6), ironMat, 0, postH - 0.214, 0.13, false).rotation.x = Math.PI;
+      core.userData.lamp = true;
     } else {
-      // 雕塑锻铁壁挂笼灯（壁板铆钉 + 悬臂与斜撑 + 吊环 + 六角攒尖笼罩 + 琥珀外灯与暖金内烛心）
-      addMesh(lanGrp, boxG(0.054, 0.165, 0.020), ironMat, 0, 0.040, 0.002, false);
-      addMesh(lanGrp, octG(0.013), goldMat, 0,  0.104, 0.014, false);
-      addMesh(lanGrp, octG(0.013), goldMat, 0, -0.024, 0.014, false);
+      addMesh(lanGrp, boxG(0.052, 0.15, 0.020), ironMat, 0, 0.040, 0.002, false);
       addMesh(lanGrp, boxG(0.030, 0.030, 0.13), ironMat, 0, 0.080, 0.068, false);
-      const brace = addMesh(lanGrp, boxG(0.020, 0.020, 0.11), ironMat, 0, 0.035, 0.046, false);
-      brace.rotation.x = 0.72;
-      addMesh(lanGrp, torG(0.016, 0.005, 5, 10), goldMat, 0, 0.056, 0.116, false);
-      addMesh(lanGrp, coneG(0.068, 0.052, 6), ironMat, 0, 0.028, 0.116, false);
-      addMesh(lanGrp, torG(0.052, 0.007, 5, 12), goldMat, 0, 0.002, 0.116, false).rotation.x = Math.PI / 2;
+      addMesh(lanGrp, coneG(0.068, 0.052, 4), ironMat, 0, 0.028, 0.116, false);
       const core = addMesh(lanGrp, octG(0.060), winMat, 0, -0.036, 0.116, false);
-      const heart = addMesh(lanGrp, octG(0.035), lanternCoreMat, 0, -0.036, 0.116, false);
-      core.userData.lamp = heart.userData.lamp = true;
-      addMesh(lanGrp, torG(0.042, 0.007, 5, 12), goldMat, 0, -0.074, 0.116, false).rotation.x = Math.PI / 2;
-      addMesh(lanGrp, coneG(0.036, 0.038, 6), ironMat, 0, -0.102, 0.116, false).rotation.x = Math.PI;
+      core.userData.lamp = true;
     }
     parent.add(lanGrp);
     return lanGrp;
@@ -7215,11 +7179,9 @@ export function makeLandmarkMesh(kind) {
     parent.add(cg);
   };
   const addSmallBrazier = (parent, x, y, z, bowlMat = ironMat, sc = 1.0) => {
-    addMesh(parent, carvedBasinGeo(0.084 * sc, 0.078 * sc), bowlMat, x, y, z, false);
-    addMesh(parent, torG(0.084 * sc, 0.012 * sc, 5, 12), goldMat, x, y + 0.078 * sc, z, false).rotation.x = Math.PI / 2;
-    const fl = addMesh(parent, octG(0.056 * sc), winMat, x, y + 0.115 * sc, z, false);
-    const cr = addMesh(parent, octG(0.032 * sc), lanternCoreMat, x, y + 0.112 * sc, z, false);
-    fl.userData.lamp = cr.userData.lamp = true;
+    addMesh(parent, cylG(0.088 * sc, 0.052 * sc, 0.078 * sc, 5), bowlMat, x, y + 0.039 * sc, z, false);
+    const fl = addMesh(parent, octG(0.058 * sc), winMat, x, y + 0.112 * sc, z, false);
+    fl.userData.lamp = true;
   };
   const addWeathervane = (parent, x, y, z, scale = 1.0, rotY = 0.42) => {
     const wv = new THREE.Group();
