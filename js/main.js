@@ -1040,6 +1040,15 @@ function cycleTownCameraPreset(dir = 1) {
   return next;
 }
 
+function getWorldTimeOfDay() {
+  if (state.dayLocked || world?.dayLocked) return 'day';
+  const p = (((world?.dayTime || 0) / 240) % 1 + 1) % 1;
+  if (p >= 0.22 && p < 0.36) return 'dawn';
+  if (p >= 0.36 && p < 0.68) return 'day';
+  if (p >= 0.68 && p < 0.84) return 'dusk';
+  return 'night';
+}
+
 function switchTownCastle(idx) {
   const latestCastles = getOwnedCastles();
   const nextIdx = clamp(Number(idx) || 0, 0, Math.max(0, latestCastles.length - 1));
@@ -1048,6 +1057,7 @@ function switchTownCastle(idx) {
   const ts = ensureTownScene();
   ts.open(state, {
     castleTheme: chosen?.theme || 'royal',
+    timeOfDay: getWorldTimeOfDay(),
     onSelectBuilding: handleTownSelectBuilding,
     onHoverBuilding: handleTownHoverBuilding,
   });
@@ -1074,7 +1084,7 @@ function switchTownHero(heroIdx) {
   }
   playRichSfx('ui_tab');
   refreshUI();
-  saveGame();
+  scheduleAutoSave();
   return true;
 }
 
@@ -1096,6 +1106,7 @@ function closeTownScreen({ fromCloseModal = false, fromUi = false, restoreMode =
   if (state.mode !== 'town' && !(townScene && townScene.active)) return;
   _closingTown = true;
   try {
+    cancelPendingHoverRaycast();
     _townDragActive = false;
     _townDragMoved = false;
     _townTouchMode = null;
@@ -1128,24 +1139,47 @@ function closeTownScreen({ fromCloseModal = false, fromUi = false, restoreMode =
 }
 
 let _mapShadowsPaused = false;
+const _sceneSunCache = new WeakMap();
+const _qualitySwitchMetrics = { count: 0, lastMs: 0, maxMs: 0 };
+
+function getScenePrimarySuns(sc, forceRefresh = false) {
+  if (!sc) return [];
+  const cached = !forceRefresh ? _sceneSunCache.get(sc) : null;
+  if (cached && cached.childLen === sc.children.length) {
+    let alive = cached.lights.length > 0;
+    for (let i = 0; i < cached.lights.length; i++) {
+      if (!cached.lights[i].parent) { alive = false; break; }
+    }
+    if (alive) return cached.lights;
+  }
+  const lights = [];
+  sc.traverse(o => {
+    if (o.isDirectionalLight) {
+      const wantsShadow = o.userData._isPrimarySun ?? (o.castShadow || ((o.shadow?.mapSize?.width || 512) >= 1024));
+      if (wantsShadow) {
+        o.userData._isPrimarySun = true;
+        lights.push(o);
+      }
+    }
+  });
+  _sceneSunCache.set(sc, { childLen: sc.children.length, lights });
+  return lights;
+}
+
 function syncMapSceneShadowPause() {
   const prof = resolveQualityProfile();
   const pauseMapShadow = state.mode === 'battle' || state.mode === 'town';
   _mapShadowsPaused = pauseMapShadow;
   const mapShadowsOn = prof.shadows && !pauseMapShadow;
-  mapScene.traverse(o => {
-    if (o.isDirectionalLight) {
-      const wantsShadow = o.userData._isPrimarySun ?? (o.castShadow || ((o.shadow?.mapSize?.width || 512) >= 1024));
-      if (wantsShadow) {
-        o.userData._isPrimarySun = true;
-        o.castShadow = mapShadowsOn;
-      }
-    }
-  });
+  const suns = getScenePrimarySuns(mapScene);
+  for (let i = 0; i < suns.length; i++) {
+    suns[i].castShadow = mapShadowsOn;
+  }
   if (!pauseMapShadow) markShadowDirty();
 }
 
 function disposeBattleSafe() {
+  cancelPendingHoverRaycast();
   cancelBattleIntroCam();
   resetBattleCameraPunch();
   _spellHoverInfo = null;
@@ -1165,20 +1199,16 @@ function disposeBattleSafe() {
 function syncTownSceneShadows() {
   if (!townScene?.scene) return;
   const prof = resolveQualityProfile();
-  townScene.scene.traverse(o => {
-    if (o.isDirectionalLight) {
-      const wantsShadow = o.userData._isPrimarySun ?? (o.castShadow || ((o.shadow?.mapSize?.width || 512) >= 1024));
-      if (wantsShadow) {
-        o.userData._isPrimarySun = true;
-        o.castShadow = prof.shadows;
-        if (prof.shadows && o.shadow?.mapSize && o.shadow.mapSize.width !== prof.shadowSize) {
-          o.shadow.mapSize.set(prof.shadowSize, prof.shadowSize);
-          o.shadow.map?.dispose();
-          o.shadow.map = null;
-        }
-      }
+  const suns = getScenePrimarySuns(townScene.scene);
+  for (let i = 0; i < suns.length; i++) {
+    const o = suns[i];
+    o.castShadow = prof.shadows;
+    if (prof.shadows && o.shadow?.mapSize && o.shadow.mapSize.width !== prof.shadowSize) {
+      o.shadow.mapSize.set(prof.shadowSize, prof.shadowSize);
+      o.shadow.map?.dispose();
+      o.shadow.map = null;
     }
-  });
+  }
 }
 
 function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
@@ -1211,9 +1241,11 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
   _townActiveCastleIdx = clamp(reqIdx, 0, Math.max(0, castles.length - 1));
   const activeCastle = castles[_townActiveCastleIdx] || castles[0];
   const castleTheme = modalOpts?.castleTheme || activeCastle?.theme || 'royal';
+  const timeOfDay = modalOpts?.timeOfDay || getWorldTimeOfDay();
   const ts = ensureTownScene();
   ts.open(state, {
     castleTheme,
+    timeOfDay,
     onSelectBuilding: handleTownSelectBuilding,
     onHoverBuilding: handleTownHoverBuilding,
   });
@@ -1232,16 +1264,21 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
       townScene.syncState(state);
       markShadowDirty();
     }
-    saveGame();
+    scheduleAutoSave();
   }, {
     initialTab,
     townScene: ts,
     castles,
     activeCastleIdx: _townActiveCastleIdx,
     castleTheme,
+    timeOfDay,
     onCloseCastle: () => closeTownScreen({ fromUi: true }),
     onSwitchCastle: (idx) => switchTownCastle(idx),
     onSwitchHero: (heroIdx) => switchTownHero(heroIdx),
+    onDrawerToggle: (isOpen) => {
+      ts.setDrawerOffset?.(!!isOpen);
+      markShadowDirty();
+    },
     onSelectCameraPreset: (preset) => {
       ts.setCameraPreset?.(preset);
       markShadowDirty();
@@ -1249,6 +1286,10 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
     },
     onFocusBuilding: (buildingId) => {
       ts.focusBuilding?.(buildingId);
+      markShadowDirty();
+    },
+    onHighlightBuilding: (buildingId) => {
+      ts.highlightBuilding?.(buildingId);
       markShadowDirty();
     },
     getRumors: () => buildTavernRumors(),
@@ -1261,7 +1302,7 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
         markTownSyncedExplicitly();
         ts.syncState(state, { justBuiltId: 'barracks' });
       }
-      saveGame();
+      scheduleAutoSave();
     },
     onRecruit: (type) => {
       playUiSfx('recruit');
@@ -1271,7 +1312,7 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
         ts.syncState(state);
         markShadowDirty();
       }
-      saveGame();
+      scheduleAutoSave();
     },
     onBuild: (id) => {
       const b = TOWN_BUILDINGS[id];
@@ -1300,7 +1341,7 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
         ts.syncState(state, { justBuiltId: id });
       }
       refreshUI();
-      saveGame();
+      scheduleAutoSave();
     },
     onHireHero: (th) => {
       if (state.heroes.length >= 3 || state.res.gold < th.cost) return false;
@@ -1349,7 +1390,7 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
         markShadowDirty();
       }
       refreshUI();
-      saveGame();
+      scheduleAutoSave();
       return true;
     },
     onBuyWarMachine: () => {
@@ -1360,7 +1401,7 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
         markTownSyncedExplicitly();
         ts.syncState(state);
       }
-      saveGame();
+      scheduleAutoSave();
     },
     onBuyArtifact: (ak) => {
       applyArtifactEffect(state.hero, world.hero, ak);
@@ -1371,7 +1412,7 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
         ts.syncState(state);
         markShadowDirty();
       }
-      saveGame();
+      scheduleAutoSave();
     },
     onForgeArtifact: (ak) => {
       applyArtifactEffect(state.hero, world.hero, ak);
@@ -1383,7 +1424,7 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
         ts.syncState(state);
         markShadowDirty();
       }
-      saveGame();
+      scheduleAutoSave();
     },
     onSellArtifact: (ak, val) => {
       revertArtifact(ak, state.hero, world.hero);
@@ -1393,7 +1434,7 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
         ts.syncState(state);
         markShadowDirty();
       }
-      saveGame();
+      scheduleAutoSave();
     },
   });
   if (guideFlag('castle')) ui.guide('城堡中可招募部队、修建经济/魔法建筑、在酒馆招募第 2 名英雄！');
@@ -2590,7 +2631,19 @@ world.clickTile = (x, y) => {
 // ---------- 存档（自动存档 + 3 个手动槽位） ----------
 const SAVE_KEY = 'homm3d_save';
 const SLOT_PREFIX = 'homm3d_slot_';
+let _autoSaveTimer = null;
+const _saveMetrics = { writes: 0, coalesced: 0, lastMs: 0, maxMs: 0 };
+function cancelPendingAutoSave() {
+  if (_autoSaveTimer !== null) {
+    clearTimeout(_autoSaveTimer);
+    _autoSaveTimer = null;
+  }
+}
 function readSave(keyName = SAVE_KEY) {
+  // 若存在待刷盘的防抖自动存档，读取前立即同步落盘，保证 readSave() 永远拿到最新状态（100% E2E 兼容）
+  if (keyName === SAVE_KEY && _autoSaveTimer !== null) {
+    saveGame(SAVE_KEY);
+  }
   try {
     const s = localStorage.getItem(keyName);
     return s ? JSON.parse(s) : null;
@@ -2662,11 +2715,32 @@ function buildSavePayload() {
   };
 }
 function saveGame(keyName = SAVE_KEY) {
+  if (keyName === SAVE_KEY) cancelPendingAutoSave();
   if ((state.mode !== 'map' && state.mode !== 'town') || state.over || state.arena?.active || state.skirmish) return false;
+  const t0 = performance.now();
   try {
     localStorage.setItem(keyName, JSON.stringify(buildSavePayload()));
+    const dtMs = +(performance.now() - t0).toFixed(2);
+    _saveMetrics.writes++;
+    _saveMetrics.lastMs = dtMs;
+    if (dtMs > _saveMetrics.maxMs) _saveMetrics.maxMs = dtMs;
     return true;
   } catch (e) { return false; }
+}
+
+function scheduleAutoSave(delayMs = 150) {
+  if ((state.mode !== 'map' && state.mode !== 'town') || state.over || state.arena?.active || state.skirmish) return false;
+  if (_autoSaveTimer !== null) {
+    _saveMetrics.coalesced++;
+    clearTimeout(_autoSaveTimer);
+  }
+  const gen = _worldSessionGen;
+  _autoSaveTimer = setTimeout(() => {
+    _autoSaveTimer = null;
+    if (gen !== _worldSessionGen) return;
+    saveGame(SAVE_KEY);
+  }, Math.max(16, delayMs));
+  return true;
 }
 function listSaveSlots() {
   return [1, 2, 3].map(slot => {
@@ -2699,6 +2773,7 @@ function loadFromSlot(slot) {
   if (!data || validateSave(data)) { ui.toast(en ? 'Save slot data is invalid or corrupted' : '槽位存档无效或已损坏', 'warn'); return false; }
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) {}
   togglePhotoMode(false, { silent: true });
+  cancelPendingAutoSave();
   clearTimeout(_campaignDecreeTimer);
   _campaignDecreeTimer = null;
   _worldSessionGen++;
@@ -2849,12 +2924,40 @@ window.addEventListener('beforeunload', () => saveGame());
 // 两个都挂：存档 + 停掉音频。BGM 一旦被浏览器完整缓冲，光关服务器是停不下来的，
 // 必须显式 stop，否则切走标签页/关页面后音乐还在响。
 window.addEventListener('pagehide', () => { saveGame(); stopBgm(); stopMapAmbience(); stopCastleMusic(); stopBattleMusic(); });
-// 切到后台就静音，切回来再恢复（同时覆盖大地图、主城与战斗 BGM，切走标签页绝不残留背景音）
+// 切到后台就静音并暂停高耗悬停/键鼠状态，切回来再平滑恢复（后台标签页接近 0% CPU 占用）
+const _visibilityGuard = { hiddenPauseCount: 0, visibleResumeCount: 0, isHiddenPaused: false };
+function handleVisibilityStateChange(isHidden) {
+  if (isHidden) {
+    _visibilityGuard.isHiddenPaused = true;
+    _visibilityGuard.hiddenPauseCount++;
+    _lastLoopNow = 0;
+    cancelPendingHoverRaycast();
+    cancelPointerTracking();
+    _controlsDragging = false;
+    _townDragActive = false;
+    _townDragMoved = false;
+    keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = keys.KeyQ = keys.KeyE = false;
+    camOrbitVel = 0;
+    stopBgm();
+    stopMapAmbience();
+    stopCastleMusic();
+    stopBattleMusic();
+  } else {
+    _visibilityGuard.isHiddenPaused = false;
+    _visibilityGuard.visibleResumeCount++;
+    _lastLoopNow = 0;
+    clock.getDelta();
+    markShadowDirty();
+    minimap?.markDirty?.();
+    if (!state.muted) {
+      if (state.mode === 'map') { startBgm(); startMapAmbience(); }
+      else if (state.mode === 'town') { startCastleMusic(); }
+      else if (state.mode === 'battle' && battle) { startBattleMusic(!!battle.isBoss || !!battle.isSiege); }
+    }
+  }
+}
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { stopBgm(); stopMapAmbience(); stopCastleMusic(); stopBattleMusic(); }
-  else if (!state.muted && state.mode === 'map') { startBgm(); startMapAmbience(); }
-  else if (!state.muted && state.mode === 'town') { startCastleMusic(); }
-  else if (!state.muted && state.mode === 'battle' && battle) { startBattleMusic(!!battle.isBoss || !!battle.isSiege); }
+  handleVisibilityStateChange(document.hidden || document.visibilityState === 'hidden');
 });
 
 // ---------- 相机模式与电影级丝滑镜头运镜 ----------
@@ -3087,8 +3190,13 @@ function cancelBattleIntroCam() {
   }
 }
 controls.addEventListener('start', () => {
+  _controlsDragging = true;
+  cancelPendingHoverRaycast();
   cancelBattleIntroCam();
   cancelMapCamGlide();
+});
+controls.addEventListener('end', () => {
+  _controlsDragging = false;
 });
 
 function cycleBattleCamera() {
@@ -3393,6 +3501,7 @@ function guideStep() {
 }
 
 function startNewGame(opts = null) {
+  cancelPendingAutoSave();
   disposeBattleSafe();
   closeTownScreen({ restoreMode: false, fromCloseModal: true });
   clearTimeout(_campaignDecreeTimer);
@@ -3537,6 +3646,7 @@ function syncWeekEventWorldTint() {
   world?.setWeekEventTint?.(state.weekEvent?.id || 'default');
 }
 function continueGame() {
+  cancelPendingAutoSave();
   disposeBattleSafe();
   closeTownScreen({ restoreMode: false, fromCloseModal: true });
   clearTimeout(_campaignDecreeTimer);
@@ -3673,12 +3783,12 @@ function endTurn() {
             ? `⚠ Border Alert: Enemy commander [${enemyNameLabel(nearFoe.data?.name, 'Shadow Lord')}] approaching!`
             : `⚠ 边防警报：敌将【${nearFoe.data?.name || '暗影领主'}】已逼近我方防线！`, 'warn');
         }
-        saveGame();
+        scheduleAutoSave(120);
         if (!SMOKE && state.day >= 4 && (state.day - 4) % 5 === 0) triggerRandomEvent();
       }
     }).catch(() => { ui.setEnemyTurnBanner(false); });
   } else {
-    saveGame();
+    scheduleAutoSave(120);
     if (!SMOKE && state.day >= 4 && (state.day - 4) % 5 === 0) triggerRandomEvent();
   }
 }
@@ -3957,6 +4067,7 @@ function resolveQualityProfile() {
 }
 
 function applyQuality() {
+  const _qT0 = performance.now();
   const prof = resolveQualityProfile();
   _effectiveTier = prof.effectiveTier;
   // 同步 body.perf-low 合成器极速类（low 画质或 auto 降档至 low 自动关闭高耗 backdrop-filter 模糊）
@@ -3991,40 +4102,45 @@ function applyQuality() {
     disposeComposer();
   }
 
-  const seenMats = (shadowToggled || shadowTypeChanged) ? new Set() : null;
+  const needMatRefresh = shadowToggled || shadowTypeChanged;
+  const seenMats = needMatRefresh ? new Set() : null;
   for (const sc of [mapScene, battleScene, townScene?.scene]) {
     if (!sc) continue;
-    sc.traverse(o => {
-      // 仅当阴影总开关或阴影滤波类型真实切换时才标记材质重编译（彻底根除切换画质时的全场景着色器风暴！）
-      if (seenMats && o.material) {
-        const arr = Array.isArray(o.material) ? o.material : [o.material];
-        for (let i = 0; i < arr.length; i++) {
-          const m = arr[i];
-          if (m && !seenMats.has(m)) {
-            seenMats.add(m);
-            m.needsUpdate = true;
-          }
+    // O(1) 缓存主光更新：高/中画质切换或 DRS 动态调档彻底免除 10,000+ 节点全场景遍历！
+    const suns = getScenePrimarySuns(sc);
+    const pauseMapShadow = sc === mapScene && (state.mode === 'battle' || state.mode === 'town');
+    if (sc === mapScene) _mapShadowsPaused = pauseMapShadow;
+    for (let i = 0; i < suns.length; i++) {
+      const o = suns[i];
+      o.castShadow = pauseMapShadow ? false : prof.shadows;
+      if (prof.shadows && o.shadow && o.shadow.mapSize) {
+        if (o.shadow.mapSize.width !== prof.shadowSize) {
+          o.shadow.mapSize.set(prof.shadowSize, prof.shadowSize);
+          o.shadow.map?.dispose();
+          o.shadow.map = null;
         }
       }
-      if (o.isDirectionalLight) {
-        // 严防将辅助补光/轮廓背光误设为 castShadow=true（避免双份 Shadow Map Pass！）；切入战场/主城时暂停大地图主光阴影
-        const wantsShadow = o.userData._isPrimarySun ?? (o.castShadow || ((o.shadow?.mapSize?.width || 512) >= 1024));
-        if (wantsShadow) {
-          o.userData._isPrimarySun = true;
-          const pauseMapShadow = sc === mapScene && (state.mode === 'battle' || state.mode === 'town');
-          if (sc === mapScene) _mapShadowsPaused = pauseMapShadow;
-          o.castShadow = pauseMapShadow ? false : prof.shadows;
-          if (prof.shadows && o.shadow && o.shadow.mapSize) {
-            if (o.shadow.mapSize.width !== prof.shadowSize) {
-              o.shadow.mapSize.set(prof.shadowSize, prof.shadowSize);
-              o.shadow.map?.dispose();
-              o.shadow.map = null;
+    }
+    // 仅当阴影总开关或阴影滤波类型真实切换时才标记材质重编译（彻底根除切换画质时的全场景着色器风暴！）
+    if (seenMats) {
+      sc.traverse(o => {
+        if (o.material) {
+          const arr = Array.isArray(o.material) ? o.material : [o.material];
+          for (let i = 0; i < arr.length; i++) {
+            const m = arr[i];
+            if (m && !seenMats.has(m)) {
+              seenMats.add(m);
+              m.needsUpdate = true;
             }
           }
         }
-      }
-    });
+      });
+    }
   }
+  const qElapsed = +(performance.now() - _qT0).toFixed(2);
+  _qualitySwitchMetrics.count++;
+  _qualitySwitchMetrics.lastMs = qElapsed;
+  if (qElapsed > _qualitySwitchMetrics.maxMs) _qualitySwitchMetrics.maxMs = qElapsed;
 }
 
 function setQualityMode(q) {
@@ -4182,6 +4298,7 @@ function getPerfStats() {
     prewarmDone: _prewarmState.done,
     shadersPrecompiled: _prewarmState.shadersCompiled,
     uiMemoStats: { ..._refreshUiStats },
+    raycastThrottle: { ..._raycastThrottleStats },
     fps: fm.fps,
     avgMs: fm.avgMs,
     p50Ms: fm.p50Ms,
@@ -4257,6 +4374,10 @@ function getEngineHealth() {
     contextLost: _webglContextLost,
     mapShadowsPaused: _mapShadowsPaused,
     uiMemoStats: { ..._refreshUiStats },
+    raycastThrottle: { ..._raycastThrottleStats },
+    visibilityGuard: { ..._visibilityGuard },
+    qualitySwitch: { ..._qualitySwitchMetrics },
+    saveMetrics: { ..._saveMetrics, pendingAutoSave: _autoSaveTimer !== null },
     minimapLastRedrawMs: minimap?.getLastRedrawMs?.() ?? 0,
     minimapListeners: minimap?.activeListenerCount ?? 0,
     battleLoads: getBattleLoadMetrics(),
@@ -4368,6 +4489,10 @@ function openSettings() {
       world.setDayLocked(locked);
       safeWriteStorage('homm_daylock', locked ? '1' : '0');
       syncDayPhasePill();
+      if (state.mode === 'town' && townScene?.active) {
+        townScene.syncState(state, { timeOfDay: getWorldTimeOfDay() });
+        markShadowDirty();
+      }
     },
     onSaveSlot: slot => {
       const en = getLang() === 'en';
@@ -4413,6 +4538,7 @@ function maybeSpawnEnemy() {
 }
 
 function startArenaRun(classId = 'paladin', opts = null) {
+  cancelPendingAutoSave();
   disposeBattleSafe();
   closeTownScreen({ restoreMode: false, fromCloseModal: true });
   clearTimeout(_campaignDecreeTimer);
@@ -4637,6 +4763,7 @@ function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
 }
 
 function startSkirmishBattle(cfg = {}) {
+  cancelPendingAutoSave();
   disposeBattleSafe();
   clearTimeout(_campaignDecreeTimer);
   _campaignDecreeTimer = null;
@@ -5957,11 +6084,37 @@ function isTownCanvasInteractive(e) {
   return true;
 }
 
+let _hoverRafId = 0;
+let _pendingHoverDirty = false;
+let _lastHoverRaycastAt = 0;
+let _lastRaycastClientX = NaN;
+let _lastRaycastClientY = NaN;
+let _lastRaycastMode = '';
+let _controlsDragging = false;
+const _pendingHoverPos = { clientX: 0, clientY: 0, target: null };
+const _hoverUnitMeshes = [];
+const _hoverWallMeshes = [];
+const _raycastThrottleStats = {
+  eventsReceived: 0,
+  coalescedSkips: 0,
+  deadzoneSkips: 0,
+  dragSkips: 0,
+  raycastsExecuted: 0,
+};
+
+function cancelPendingHoverRaycast() {
+  if (_hoverRafId) {
+    cancelAnimationFrame(_hoverRafId);
+    _hoverRafId = 0;
+  }
+  _pendingHoverDirty = false;
+  _lastRaycastClientX = NaN;
+  _lastRaycastClientY = NaN;
+  _lastRaycastMode = '';
+}
+
 function forwardTownPointerMove(e) {
   if (state.mode !== 'town' || !townScene || !townScene.active) return;
-  const now = performance.now();
-  if (now - _lastTownMoveTs < 32) return;
-  _lastTownMoveTs = now;
   if (!isTownCanvasInteractive(e)) {
     ui.setTownHoverInfo?.(null);
     renderer.domElement.style.cursor = 'default';
@@ -5973,8 +6126,333 @@ function forwardTownPointerMove(e) {
   renderer.domElement.style.cursor = info ? 'pointer' : 'default';
 }
 
+function runHoverRaycast(clientX, clientY, target) {
+  _lastRaycastClientX = clientX;
+  _lastRaycastClientY = clientY;
+  _lastRaycastMode = state.mode;
+  _lastHoverRaycastAt = performance.now();
+  _raycastThrottleStats.raycastsExecuted++;
+  const evLike = { clientX, clientY, target: target || renderer.domElement };
+  if (state.mode === 'town') {
+    forwardTownPointerMove(evLike);
+    return;
+  }
+  setPointer(evLike);
+  if (state.mode === 'map' && !world.moving) {
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObject(world.terrain);
+    if (hits.length) {
+      const t = world.worldToTile(hits[0].point.x, hits[0].point.z);
+      if (world.dimDoorActive) {
+        world.hidePath();
+        world?.setHoverTile?.(t.x, t.y, 0xc084fc);
+        renderer.domElement.style.cursor = 'crosshair';
+        ui.hideTooltip();
+        return;
+      }
+      const obj = world.hoverTile(t.x, t.y);
+      const hpNow = world.lastHoverPath;
+      const isCombatTarget = !!(hpNow?.ambush || (obj && (obj.kind === 'monster' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle')));
+      const isInteractTarget = !!(obj && (obj.kind === 'castle' || obj.kind === 'mine' || obj.kind === 'landmark' || obj.kind === 'pickup' || obj.kind === 'artifact'));
+      const hoverIntent = isCombatTarget ? 'combat' : (isInteractTarget ? 'interact' : 'walk');
+      const hoverTint = isCombatTarget ? 0xef4444 : (isInteractTarget ? 0xfde047 : (hpNow?.days > 1 ? 0xfbbf24 : 0x4ade80));
+      world?.setHoverTile?.(t.x, t.y, hoverTint);
+      if (world?._previewPathSteps?.length && typeof world.showPath === 'function' && !world._destPinGroup?.visible) {
+        world.showPath(world._previewPathSteps, hoverIntent);
+      }
+      renderer.domElement.style.cursor = obj ? 'pointer' : 'default';
+      if (!ui.isModalOpen() && !photoMode) {
+        const hp = hpNow;
+        const en = getLang() === 'en';
+        const eta = hp
+          ? `<div style="color:${hp.days === 1 ? '#4ade80' : '#fbbf24'};font-size:11px;margin-top:3px">🥾 ${
+              en
+                ? (hp.days === 1 ? `Reachable this turn (${hp.cost} Move)` : `ETA ${hp.days} days (${hp.cost} Move total)`)
+                : (hp.days === 1 ? `本回合直达（耗 ${hp.cost} 移动力）` : `预计 ${hp.days} 天抵达（共 ${hp.cost} 移动力）`)
+            }</div>`
+          : '';
+        const ambushWarn = hp && hp.ambush
+          ? `<div class="tt-warn tt-ambush">${i18nT('map.ambushWarn', '⚔ 埋伏预警：路线途经【{name}】警戒圈，将被拦截开战！').replace('{name}', hp.ambush)}</div>`
+          : '';
+        if (obj) {
+          const html = buildMapHoverHtml(obj);
+          if (html) ui.showTooltip(clientX, clientY, html + eta + ambushWarn);
+          else if (ambushWarn) ui.showTooltip(clientX, clientY, ambushWarn + eta);
+          else ui.hideTooltip();
+        } else if (hp && hp.ambush) {
+          const warnTitle = `<b style="color:#fca5a5">${i18nT('map.ambushTitle', '⚠ 警戒行军路线')}</b>`;
+          ui.showTooltip(clientX, clientY, warnTitle + ambushWarn + eta);
+        } else {
+          ui.hideTooltip();
+        }
+      } else {
+        ui.hideTooltip();
+      }
+    } else {
+      world.hoverRing.visible = false;
+      world?.setHoverTile?.(null);
+      world.hidePath();
+      ui.hideTooltip();
+    }
+  } else if (state.mode === 'battle' && battle) {
+    const st = battle.active;
+    let shown = false;
+    let pointerCursor = false;
+    raycaster.setFromCamera(pointer, camera);
+    let hoverHex = null;
+    const hHits = raycaster.intersectObject(battle.hexInst);
+    if (hHits.length && hHits[0].instanceId !== undefined) {
+      const id = hHits[0].instanceId;
+      hoverHex = { col: Math.floor(id / battle.hexBC), row: id % battle.hexBC };
+    }
+    let hoveredStack = null;
+    _hoverUnitMeshes.length = 0;
+    for (let i = 0; i < battle.stacks.length; i++) {
+      const bs = battle.stacks[i];
+      if (bs.alive && bs.mesh) _hoverUnitMeshes.push(bs.mesh);
+    }
+    const uHits = raycaster.intersectObjects(_hoverUnitMeshes, true);
+    if (uHits.length) {
+      let g = uHits[0].object;
+      while (g && !g.userData.stack) g = g.parent;
+      hoveredStack = (g && g.userData.stack) || null;
+    } else {
+      // 攻城战悬停高耸 3D 城墙体时精准归属至城墙所在六角格（不穿透误指后方空格）
+      if (battle.isSiege && battle.siegeWalls?.length) {
+        _hoverWallMeshes.length = 0;
+        for (let i = 0; i < battle.siegeWalls.length; i++) {
+          const w = battle.siegeWalls[i];
+          if (!w.breached && w.mesh) _hoverWallMeshes.push(w.mesh);
+        }
+        if (_hoverWallMeshes.length) {
+          const wHits = raycaster.intersectObjects(_hoverWallMeshes, true);
+          if (wHits.length && (!hHits.length || wHits[0].distance <= hHits[0].distance + 0.05)) {
+            const wg = wHits[0].object;
+            const hitWall = battle.siegeWalls.find(w => w.mesh && (wg === w.mesh || wg.parent === w.mesh || wg.parent?.parent === w.mesh));
+            if (hitWall) hoverHex = { col: hitWall.col, row: hitWall.row };
+          }
+        }
+      }
+      if (hoverHex) hoveredStack = battle.stackAt(hoverHex.col, hoverHex.row);
+    }
+
+    if (st && st.side === 0 && !battle.busy && battle.activeSpell) {
+      ui.clearStackHoverPreview();
+      battle.hideHoverPath();
+      const spKey = battle.activeSpell;
+      const pv = battle.getSpellPreview?.(spKey);
+      const targetHex = hoveredStack ? { col: hoveredStack.col, row: hoveredStack.row } : hoverHex;
+      if (targetHex && ['fireball', 'meteor', 'frost', 'inferno'].includes(spKey)) {
+        const aoe = battle.previewSpellHex(targetHex.col, targetHex.row);
+        if (aoe) {
+          _spellHoverInfo = {
+            kind: 'aoe',
+            hitEnemies: aoe.hitEnemies.length,
+            hitAllies: aoe.hitAllies.length,
+            immuneCount: aoe.hitEnemies.filter(x => x.type === 'dragon').length,
+          };
+          const spName = { fireball: '烈火火球', meteor: '陨石风暴', frost: '寒冰之环', inferno: '地狱火海' }[spKey];
+          const foeTxt = aoe.hitEnemies.length
+            ? aoe.hitEnemies.map(x => x.type === 'dragon' ? `${x.t.name}(🛡魔免)` : x.t.name).join('、')
+            : '无敌军';
+          const allyWarn = aoe.hitAllies.length ? `<div class="tt-warn">⚠ 误伤警告：波及我方 ${aoe.hitAllies.map(x => x.t.name).join('、')}！</div>` : '<div class="tt-safe">✓ 无友军误伤</div>';
+          const exactLine = pv?.exact ? `<div class="tt-trait">${pv.exact}</div>` : '';
+          ui.showTooltip(clientX, clientY, `<b>${spName} 范围预览</b><br>命中敌军：${foeTxt}${exactLine}${allyWarn}`);
+          shown = true;
+        } else {
+          _spellHoverInfo = null;
+        }
+      } else {
+        battle.clearSpellPreview();
+        _spellHoverInfo = null;
+        if (spKey === 'prayer') {
+          _spellHoverInfo = { kind: 'all_allies', allyCount: battle.aliveStacks(0).length };
+        }
+        if (hoveredStack) {
+          const spDef = SPELLS[spKey];
+          const isHostile = ['arrow', 'chain', 'slow', 'blind'].includes(spKey);
+          const isSupport = ['heal', 'resurrect', 'haste', 'bless', 'shield', 'bloodlust'].includes(spKey);
+          if (isHostile && hoveredStack.side === 1) {
+            const immuneDragon = hoveredStack.type === 'dragon';
+            const immuneUndead = spKey === 'blind' && (hoveredStack.type === 'skeleton' || hoveredStack.type === 'ghost');
+            if (spKey === 'chain') {
+              _spellHoverInfo = {
+                kind: 'chain',
+                chainCount: Math.min(3, battle.aliveStacks(1).length),
+                targetName: unitName(hoveredStack.type, hoveredStack.t.name),
+                immuneDragon,
+              };
+            } else {
+              _spellHoverInfo = {
+                kind: 'single',
+                targetName: unitName(hoveredStack.type, hoveredStack.t.name),
+                immuneDragon,
+                immuneUndead,
+              };
+            }
+            const enSp = getLang() === 'en';
+            const spTitle = spellName(spKey, spDef?.name || spKey);
+            const tgtTitle = unitName(hoveredStack.type, hoveredStack.t.name);
+            const immuneWarn = immuneDragon
+              ? `<div class="tt-warn">${enSp ? '🛡 Black Dragon [Magic Immune]: Hostile spells completely blocked!' : '🛡 黑龙【魔法免疫】：敌对法术将被完全抵挡！'}</div>`
+              : immuneUndead
+                ? `<div class="tt-warn">${enSp ? '💀 [Undead]: Immune to mind-affecting Blind!' : '💀 【亡灵之躯】：免疫心智失明法术！'}</div>`
+                : (pv?.exact ? `<div class="tt-safe">✦ ${pv.exact}</div>` : `<div class="tt-safe">${enSp ? `✓ Ready to cast [${spTitle}]` : `✓ 可施放【${spTitle}】`}</div>`);
+            ui.showTooltip(clientX, clientY, `<b>${enSp ? 'Cast' : '施放'} ${spTitle} → ${tgtTitle}</b>${immuneWarn}`);
+            shown = true;
+          } else if (isSupport && hoveredStack.side === 0) {
+            const enSp = getLang() === 'en';
+            const spTitle = spellName(spKey, spDef?.name || spKey);
+            const tgtTitle = unitName(hoveredStack.type, hoveredStack.t.name);
+            _spellHoverInfo = { kind: 'single', targetName: tgtTitle };
+            const infoLine = pv?.exact ? `<div class="tt-safe">✦ ${pv.exact}</div>` : `<div class="tt-safe">${enSp ? `✓ Buff [${tgtTitle}]` : `✓ 为【${tgtTitle}】施加增益`}</div>`;
+            ui.showTooltip(clientX, clientY, `<b>${enSp ? 'Cast' : '施放'} ${spTitle} → ${tgtTitle}</b>${infoLine}`);
+            shown = true;
+          }
+        }
+      }
+      syncSpellCastBar();
+    } else if (st && st.side === 0 && !battle.busy) {
+      battle.clearSpellPreview();
+      if (hoveredStack && hoveredStack.side === 1 && battle.attackable.has(hoveredStack.id)) {
+        battle.clearEnemyThreat();
+        const hitPt = uHits.length ? uHits[0].point : (hHits.length ? hHits[0].point : null);
+        const meleePick = !battle.canShoot(st) ? battle.previewMeleeAttack(hoveredStack, hitPt) : null;
+        if (!meleePick) { battle.clearAttackPreview(); battle.hideHoverPath(); }
+        const p = battle.previewDamage(st, hoveredStack, meleePick ? meleePick.steps : null, meleePick ? meleePick.node : null);
+        let breathTarget = null;
+        if (st.type === 'dragon' && !p.shoot) {
+          const fc = meleePick?.node ? meleePick.node.c : st.col;
+          const fr = meleePick?.node ? meleePick.node.r : st.row;
+          breathTarget = battle.findBreathBehind?.(fc, fr, hoveredStack, st) || null;
+        }
+        ui.setStackHoverPreview(hoveredStack, p);
+        ui.showTooltip(clientX, clientY, ui.formatBattleAttackTooltip(st, hoveredStack, p, { meleePick, breathTarget }));
+        shown = true;
+        pointerCursor = true;
+      } else if (hoveredStack) {
+        ui.clearStackHoverPreview();
+        battle.clearAttackPreview();
+        battle.hideHoverPath();
+        const en = getLang() === 'en';
+        let threatHtml = '';
+        if (hoveredStack.side === 1) {
+          const reachCnt = battle.previewEnemyThreat(hoveredStack);
+          threatHtml = battle.canShoot(hoveredStack)
+            ? `<div class="tt-warn">${en ? '🏹 Ranged Fire: Full-arena threat' : '🏹 远程火力：全图射程威胁'}</div>`
+            : `<div class="tt-warn">${en ? `⚔ Threat Zone: ${reachCnt} reachable hexes next turn` : `⚔ 威胁范围：棋盘红格显示其下回合可达 ${reachCnt} 格`}</div>`;
+        } else {
+          battle.clearEnemyThreat();
+          const isUnd = hoveredStack.type === 'skeleton' || hoveredStack.type === 'ghost';
+          const mPct = isUnd ? 0 : Math.round(((DIFF.morale?.player || 0.12) + 0.05 * battle.skill('leadership') + (battle.heroBonus.moralePct || 0)) * 100);
+          const lPct = Math.round(((DIFF.luckChance || 0.06) * battle.skill('luck') + (battle.heroBonus.luckPct || 0)) * 100);
+          const rn = battle.runeAt(hoveredStack.col, hoveredStack.row);
+          const rnDisp = rn ? (en ? localizeRuntimeText(rn.name) : rn.name) : '';
+          threatHtml = `<div class="tt-safe">${en ? `✦ Morale ${mPct}% · Luck ${lPct}%` : `✦ 实时士气 ${mPct}% · 幸运 ${lPct}%`}${rn ? (en ? ` · On [${rnDisp}]` : ` · 驻足【${rnDisp}】`) : ''}</div>`;
+          if (battle.round === 1 && !battle.anyActionTaken && !battle.activeSpell) {
+            const tacText = battle.tacticsSelected === hoveredStack
+              ? i18nT('tt.tacticsSelected', '🛡 战前战术布阵（已选中）：点前两列空位调位，或点另一友军互换')
+              : i18nT('tt.tacticsTip', '🛡 战前战术布阵：左键点击可自由换位或调整至前两列');
+            threatHtml += `<div class="tt-flank">${tacText}</div>`;
+          }
+        }
+        const t = hoveredStack.t;
+        const tr = (UNIT_TRAITS[hoveredStack.type] || []).map(x => traitName(x.id, x.name)).join(' · ');
+        const retalStr = hoveredStack.retaliationsLeft > 50 ? (en ? 'Unlimited' : '无限') : hoveredStack.retaliationsLeft;
+        ui.showTooltip(clientX, clientY,
+          `<b style="color:${hoveredStack.side === 0 ? '#93c5fd' : '#fca5a5'}">${hoveredStack.side === 0 ? (en ? 'Ally' : '我方') : (en ? 'Enemy' : '敌方')} · ${unitName(hoveredStack.type, t.name)} x${hoveredStack.count}</b><br>` +
+          `${en ? 'HP' : '生命'} ${hoveredStack.topHP}/${t.hp} · ${en ? 'ATK' : '攻'}${t.atk} ${en ? 'DEF' : '防'}${t.def} · ${en ? 'DMG' : '伤'}${t.dmg[0]}-${t.dmg[1]} · ${en ? 'SPD' : '速'}${battle.effSpd(hoveredStack)}<br>` +
+          `${en ? 'Retaliations Left: ' : '剩余反击：'}${retalStr}${threatHtml}` +
+          (tr ? `<div class="tt-trait">✦ ${tr}</div>` : ''));
+        shown = true;
+        pointerCursor = true;
+      } else if (hoverHex) {
+        ui.clearStackHoverPreview();
+        battle.clearAttackPreview();
+        battle.clearEnemyThreat();
+        const canStep = battle.showHoverPath(hoverHex.col, hoverHex.row);
+        const canTacticsDrop = battle.tacticsSelected && battle.round === 1 && !battle.anyActionTaken && !battle.activeSpell
+          && hoverHex.col <= 1 && !battle.obstacles?.has(`${hoverHex.col},${hoverHex.row}`) && !battle.stackAt(hoverHex.col, hoverHex.row);
+        if (canTacticsDrop) {
+          ui.showTooltip(clientX, clientY,
+            `<b style="color:#fde047">${i18nT('tt.tacticsDrop', '🛡 战术布阵落位点')}</b>` +
+            `<div class="tt-flank">${i18nT('tt.tacticsDropDesc', '✔ 点击将【{name}】调整至此格（不消耗行动）').replace('{name}', unitName(battle.tacticsSelected.type, battle.tacticsSelected.t.name))}</div>`);
+          shown = true;
+          pointerCursor = true;
+        } else {
+          const feat = getBattleHexFeature(battle, hoverHex.col, hoverHex.row);
+          if (feat) {
+            const tone = String(feat.tone || '').toLowerCase();
+            const isClaimable = canStep && feat.claimable !== false && !['wall', 'siege', 'moat', 'water'].includes(tone);
+            ui.showTooltip(clientX, clientY, ui.formatHexFeatureTooltip(feat, { canStep: isClaimable }));
+            shown = true;
+          }
+          pointerCursor = canStep;
+        }
+      } else {
+        ui.clearStackHoverPreview();
+        battle.clearAttackPreview();
+        battle.clearEnemyThreat();
+        battle.hideHoverPath();
+      }
+    } else {
+      ui.clearStackHoverPreview();
+    }
+    if (battle.activeSpell) renderer.domElement.style.cursor = 'crosshair';
+    else if (pointerCursor) renderer.domElement.style.cursor = 'pointer';
+    else renderer.domElement.style.cursor = 'default';
+    if (!shown) ui.hideTooltip();
+  }
+}
+
+function flushHoverRaycast() {
+  _hoverRafId = 0;
+  if (!_pendingHoverDirty || document.hidden || _webglContextLost || _controlsDragging || _townDragActive) {
+    _pendingHoverDirty = false;
+    return;
+  }
+  _pendingHoverDirty = false;
+  if (state.mode === _lastRaycastMode &&
+      Math.hypot(_pendingHoverPos.clientX - _lastRaycastClientX, _pendingHoverPos.clientY - _lastRaycastClientY) < 2) {
+    _raycastThrottleStats.deadzoneSkips++;
+    return;
+  }
+  runHoverRaycast(_pendingHoverPos.clientX, _pendingHoverPos.clientY, _pendingHoverPos.target);
+}
+
+function scheduleHoverRaycast(e) {
+  if (!e || document.hidden || _webglContextLost) return;
+  if (state.mode !== 'map' && state.mode !== 'town' && state.mode !== 'battle') return;
+  _raycastThrottleStats.eventsReceived++;
+  if (_controlsDragging || _townDragActive || (e.buttons && e.buttons !== 0)) {
+    _raycastThrottleStats.dragSkips++;
+    return;
+  }
+  if (state.mode === _lastRaycastMode &&
+      Math.hypot(e.clientX - _lastRaycastClientX, e.clientY - _lastRaycastClientY) < 2) {
+    _raycastThrottleStats.deadzoneSkips++;
+    return;
+  }
+  const now = performance.now();
+  // 首帧零延迟触发（0ms 响应且兼容单次合成事件），同帧高频 500–1000Hz 指针事件自动合批至下一 rAF 仅执行 1 次射线检测！
+  if (!_hoverRafId && (now - _lastHoverRaycastAt) >= 16) {
+    runHoverRaycast(e.clientX, e.clientY, e.target);
+    _pendingHoverDirty = false;
+    _hoverRafId = requestAnimationFrame(flushHoverRaycast);
+    return;
+  }
+  _pendingHoverPos.clientX = e.clientX;
+  _pendingHoverPos.clientY = e.clientY;
+  _pendingHoverPos.target = e.target;
+  _pendingHoverDirty = true;
+  _raycastThrottleStats.coalescedSkips++;
+  if (!_hoverRafId) {
+    _hoverRafId = requestAnimationFrame(flushHoverRaycast);
+  }
+}
+
 renderer.domElement.addEventListener('mousemove', e => {
-  if (state.mode === 'town') forwardTownPointerMove(e);
+  scheduleHoverRaycast(e);
 });
 
 renderer.domElement.addEventListener('click', e => {
@@ -6088,9 +6566,10 @@ renderer.domElement.addEventListener('pointermove', e => {
         renderer.domElement.style.cursor = 'grabbing';
         ui.setTownHoverInfo?.(null);
       }
+      _raycastThrottleStats.dragSkips++;
       return;
     }
-    forwardTownPointerMove(e);
+    scheduleHoverRaycast(e);
     return;
   }
   // 长按过程中移动超过 5px 则取消书签触发
@@ -6100,268 +6579,7 @@ renderer.domElement.addEventListener('pointermove', e => {
       longPressTimer = null;
     }
   }
-  setPointer(e);
-  const now = performance.now();
-  if (now - lastMoveTs < 55) return; // 节流 ~18Hz，减少移动端开销
-  lastMoveTs = now;
-  if (state.mode === 'map' && !world.moving) {
-    raycaster.setFromCamera(pointer, camera);
-    const hits = raycaster.intersectObject(world.terrain);
-    if (hits.length) {
-      const t = world.worldToTile(hits[0].point.x, hits[0].point.z);
-      if (world.dimDoorActive) {
-        world.hidePath();
-        world?.setHoverTile?.(t.x, t.y, 0xc084fc);
-        renderer.domElement.style.cursor = 'crosshair';
-        ui.hideTooltip();
-        return;
-      }
-      const obj = world.hoverTile(t.x, t.y);
-      const hpNow = world.lastHoverPath;
-      const isCombatTarget = !!(hpNow?.ambush || (obj && (obj.kind === 'monster' || obj.kind === 'enemyHero' || obj.kind === 'enemyCastle')));
-      const isInteractTarget = !!(obj && (obj.kind === 'castle' || obj.kind === 'mine' || obj.kind === 'landmark' || obj.kind === 'pickup' || obj.kind === 'artifact'));
-      const hoverIntent = isCombatTarget ? 'combat' : (isInteractTarget ? 'interact' : 'walk');
-      const hoverTint = isCombatTarget ? 0xef4444 : (isInteractTarget ? 0xfde047 : (hpNow?.days > 1 ? 0xfbbf24 : 0x4ade80));
-      world?.setHoverTile?.(t.x, t.y, hoverTint);
-      if (world?._previewPathSteps?.length && typeof world.showPath === 'function' && !world._destPinGroup?.visible) {
-        world.showPath(world._previewPathSteps, hoverIntent);
-      }
-      renderer.domElement.style.cursor = obj ? 'pointer' : 'default';
-      if (!ui.isModalOpen() && !photoMode) {
-        const hp = hpNow;
-        const en = getLang() === 'en';
-        const eta = hp
-          ? `<div style="color:${hp.days === 1 ? '#4ade80' : '#fbbf24'};font-size:11px;margin-top:3px">🥾 ${
-              en
-                ? (hp.days === 1 ? `Reachable this turn (${hp.cost} Move)` : `ETA ${hp.days} days (${hp.cost} Move total)`)
-                : (hp.days === 1 ? `本回合直达（耗 ${hp.cost} 移动力）` : `预计 ${hp.days} 天抵达（共 ${hp.cost} 移动力）`)
-            }</div>`
-          : '';
-        const ambushWarn = hp && hp.ambush
-          ? `<div class="tt-warn tt-ambush">${i18nT('map.ambushWarn', '⚔ 埋伏预警：路线途经【{name}】警戒圈，将被拦截开战！').replace('{name}', hp.ambush)}</div>`
-          : '';
-        if (obj) {
-          const html = buildMapHoverHtml(obj);
-          if (html) ui.showTooltip(e.clientX, e.clientY, html + eta + ambushWarn);
-          else if (ambushWarn) ui.showTooltip(e.clientX, e.clientY, ambushWarn + eta);
-          else ui.hideTooltip();
-        } else if (hp && hp.ambush) {
-          const warnTitle = `<b style="color:#fca5a5">${i18nT('map.ambushTitle', '⚠ 警戒行军路线')}</b>`;
-          ui.showTooltip(e.clientX, e.clientY, warnTitle + ambushWarn + eta);
-        } else {
-          ui.hideTooltip();
-        }
-      } else {
-        ui.hideTooltip();
-      }
-    } else {
-      world.hoverRing.visible = false;
-      world?.setHoverTile?.(null);
-      world.hidePath();
-      ui.hideTooltip();
-    }
-  } else if (state.mode === 'battle' && battle) {
-    const st = battle.active;
-    let shown = false;
-    let pointerCursor = false;
-    raycaster.setFromCamera(pointer, camera);
-    let hoverHex = null;
-    const hHits = raycaster.intersectObject(battle.hexInst);
-    if (hHits.length && hHits[0].instanceId !== undefined) {
-      const id = hHits[0].instanceId;
-      hoverHex = { col: Math.floor(id / battle.hexBC), row: id % battle.hexBC };
-    }
-    let hoveredStack = null;
-    const allUnitMeshes = battle.stacks.filter(s => s.alive).map(s => s.mesh);
-    const uHits = raycaster.intersectObjects(allUnitMeshes, true);
-    if (uHits.length) {
-      let g = uHits[0].object;
-      while (g && !g.userData.stack) g = g.parent;
-      hoveredStack = (g && g.userData.stack) || null;
-    } else {
-      // 攻城战悬停高耸 3D 城墙体时精准归属至城墙所在六角格（不穿透误指后方空格）
-      if (battle.isSiege && battle.siegeWalls?.length) {
-        const wallMeshes = [];
-        for (const w of battle.siegeWalls) { if (!w.breached && w.mesh) wallMeshes.push(w.mesh); }
-        if (wallMeshes.length) {
-          const wHits = raycaster.intersectObjects(wallMeshes, true);
-          if (wHits.length && (!hHits.length || wHits[0].distance <= hHits[0].distance + 0.05)) {
-            let wg = wHits[0].object;
-            const hitWall = battle.siegeWalls.find(w => w.mesh && (wg === w.mesh || wg.parent === w.mesh || wg.parent?.parent === w.mesh));
-            if (hitWall) hoverHex = { col: hitWall.col, row: hitWall.row };
-          }
-        }
-      }
-      if (hoverHex) hoveredStack = battle.stackAt(hoverHex.col, hoverHex.row);
-    }
-
-    if (st && st.side === 0 && !battle.busy && battle.activeSpell) {
-      ui.clearStackHoverPreview();
-      battle.hideHoverPath();
-      const spKey = battle.activeSpell;
-      const pv = battle.getSpellPreview?.(spKey);
-      const targetHex = hoveredStack ? { col: hoveredStack.col, row: hoveredStack.row } : hoverHex;
-      if (targetHex && ['fireball', 'meteor', 'frost', 'inferno'].includes(spKey)) {
-        const aoe = battle.previewSpellHex(targetHex.col, targetHex.row);
-        if (aoe) {
-          _spellHoverInfo = {
-            kind: 'aoe',
-            hitEnemies: aoe.hitEnemies.length,
-            hitAllies: aoe.hitAllies.length,
-            immuneCount: aoe.hitEnemies.filter(x => x.type === 'dragon').length,
-          };
-          const spName = { fireball: '烈火火球', meteor: '陨石风暴', frost: '寒冰之环', inferno: '地狱火海' }[spKey];
-          const foeTxt = aoe.hitEnemies.length
-            ? aoe.hitEnemies.map(x => x.type === 'dragon' ? `${x.t.name}(🛡魔免)` : x.t.name).join('、')
-            : '无敌军';
-          const allyWarn = aoe.hitAllies.length ? `<div class="tt-warn">⚠ 误伤警告：波及我方 ${aoe.hitAllies.map(x => x.t.name).join('、')}！</div>` : '<div class="tt-safe">✓ 无友军误伤</div>';
-          const exactLine = pv?.exact ? `<div class="tt-trait">${pv.exact}</div>` : '';
-          ui.showTooltip(e.clientX, e.clientY, `<b>${spName} 范围预览</b><br>命中敌军：${foeTxt}${exactLine}${allyWarn}`);
-          shown = true;
-        } else {
-          _spellHoverInfo = null;
-        }
-      } else {
-        battle.clearSpellPreview();
-        _spellHoverInfo = null;
-        if (spKey === 'prayer') {
-          _spellHoverInfo = { kind: 'all_allies', allyCount: battle.aliveStacks(0).length };
-        }
-        if (hoveredStack) {
-          const spDef = SPELLS[spKey];
-          const isHostile = ['arrow', 'chain', 'slow', 'blind'].includes(spKey);
-          const isSupport = ['heal', 'resurrect', 'haste', 'bless', 'shield', 'bloodlust'].includes(spKey);
-          if (isHostile && hoveredStack.side === 1) {
-            const immuneDragon = hoveredStack.type === 'dragon';
-            const immuneUndead = spKey === 'blind' && (hoveredStack.type === 'skeleton' || hoveredStack.type === 'ghost');
-            if (spKey === 'chain') {
-              _spellHoverInfo = {
-                kind: 'chain',
-                chainCount: Math.min(3, battle.aliveStacks(1).length),
-                targetName: unitName(hoveredStack.type, hoveredStack.t.name),
-                immuneDragon,
-              };
-            } else {
-              _spellHoverInfo = {
-                kind: 'single',
-                targetName: unitName(hoveredStack.type, hoveredStack.t.name),
-                immuneDragon,
-                immuneUndead,
-              };
-            }
-            const enSp = getLang() === 'en';
-            const spTitle = spellName(spKey, spDef?.name || spKey);
-            const tgtTitle = unitName(hoveredStack.type, hoveredStack.t.name);
-            const immuneWarn = immuneDragon
-              ? `<div class="tt-warn">${enSp ? '🛡 Black Dragon [Magic Immune]: Hostile spells completely blocked!' : '🛡 黑龙【魔法免疫】：敌对法术将被完全抵挡！'}</div>`
-              : immuneUndead
-                ? `<div class="tt-warn">${enSp ? '💀 [Undead]: Immune to mind-affecting Blind!' : '💀 【亡灵之躯】：免疫心智失明法术！'}</div>`
-                : (pv?.exact ? `<div class="tt-safe">✦ ${pv.exact}</div>` : `<div class="tt-safe">${enSp ? `✓ Ready to cast [${spTitle}]` : `✓ 可施放【${spTitle}】`}</div>`);
-            ui.showTooltip(e.clientX, e.clientY, `<b>${enSp ? 'Cast' : '施放'} ${spTitle} → ${tgtTitle}</b>${immuneWarn}`);
-            shown = true;
-          } else if (isSupport && hoveredStack.side === 0) {
-            const enSp = getLang() === 'en';
-            const spTitle = spellName(spKey, spDef?.name || spKey);
-            const tgtTitle = unitName(hoveredStack.type, hoveredStack.t.name);
-            _spellHoverInfo = { kind: 'single', targetName: tgtTitle };
-            const infoLine = pv?.exact ? `<div class="tt-safe">✦ ${pv.exact}</div>` : `<div class="tt-safe">${enSp ? `✓ Buff [${tgtTitle}]` : `✓ 为【${tgtTitle}】施加增益`}</div>`;
-            ui.showTooltip(e.clientX, e.clientY, `<b>${enSp ? 'Cast' : '施放'} ${spTitle} → ${tgtTitle}</b>${infoLine}`);
-            shown = true;
-          }
-        }
-      }
-      syncSpellCastBar();
-    } else if (st && st.side === 0 && !battle.busy) {
-      battle.clearSpellPreview();
-      if (hoveredStack && hoveredStack.side === 1 && battle.attackable.has(hoveredStack.id)) {
-        battle.clearEnemyThreat();
-        const hitPt = uHits.length ? uHits[0].point : (hHits.length ? hHits[0].point : null);
-        const meleePick = !battle.canShoot(st) ? battle.previewMeleeAttack(hoveredStack, hitPt) : null;
-        if (!meleePick) { battle.clearAttackPreview(); battle.hideHoverPath(); }
-        const p = battle.previewDamage(st, hoveredStack, meleePick ? meleePick.steps : null, meleePick ? meleePick.node : null);
-        let breathTarget = null;
-        if (st.type === 'dragon' && !p.shoot) {
-          const fc = meleePick?.node ? meleePick.node.c : st.col;
-          const fr = meleePick?.node ? meleePick.node.r : st.row;
-          breathTarget = battle.findBreathBehind?.(fc, fr, hoveredStack, st) || null;
-        }
-        ui.setStackHoverPreview(hoveredStack, p);
-        ui.showTooltip(e.clientX, e.clientY, ui.formatBattleAttackTooltip(st, hoveredStack, p, { meleePick, breathTarget }));
-        shown = true;
-        pointerCursor = true;
-      } else if (hoveredStack) {
-        ui.clearStackHoverPreview();
-        battle.clearAttackPreview();
-        battle.hideHoverPath();
-        const en = getLang() === 'en';
-        let threatHtml = '';
-        if (hoveredStack.side === 1) {
-          const reachCnt = battle.previewEnemyThreat(hoveredStack);
-          threatHtml = battle.canShoot(hoveredStack)
-            ? `<div class="tt-warn">${en ? '🏹 Ranged Fire: Full-arena threat' : '🏹 远程火力：全图射程威胁'}</div>`
-            : `<div class="tt-warn">${en ? `⚔ Threat Zone: ${reachCnt} reachable hexes next turn` : `⚔ 威胁范围：棋盘红格显示其下回合可达 ${reachCnt} 格`}</div>`;
-        } else {
-          battle.clearEnemyThreat();
-          const isUnd = hoveredStack.type === 'skeleton' || hoveredStack.type === 'ghost';
-          const mPct = isUnd ? 0 : Math.round(((DIFF.morale?.player || 0.12) + 0.05 * battle.skill('leadership') + (battle.heroBonus.moralePct || 0)) * 100);
-          const lPct = Math.round(((DIFF.luckChance || 0.06) * battle.skill('luck') + (battle.heroBonus.luckPct || 0)) * 100);
-          const rn = battle.runeAt(hoveredStack.col, hoveredStack.row);
-          const rnDisp = rn ? (en ? localizeRuntimeText(rn.name) : rn.name) : '';
-          threatHtml = `<div class="tt-safe">${en ? `✦ Morale ${mPct}% · Luck ${lPct}%` : `✦ 实时士气 ${mPct}% · 幸运 ${lPct}%`}${rn ? (en ? ` · On [${rnDisp}]` : ` · 驻足【${rnDisp}】`) : ''}</div>`;
-          if (battle.round === 1 && !battle.anyActionTaken && !battle.activeSpell) {
-            const tacText = battle.tacticsSelected === hoveredStack
-              ? i18nT('tt.tacticsSelected', '🛡 战前战术布阵（已选中）：点前两列空位调位，或点另一友军互换')
-              : i18nT('tt.tacticsTip', '🛡 战前战术布阵：左键点击可自由换位或调整至前两列');
-            threatHtml += `<div class="tt-flank">${tacText}</div>`;
-          }
-        }
-        const t = hoveredStack.t;
-        const tr = (UNIT_TRAITS[hoveredStack.type] || []).map(x => traitName(x.id, x.name)).join(' · ');
-        const retalStr = hoveredStack.retaliationsLeft > 50 ? (en ? 'Unlimited' : '无限') : hoveredStack.retaliationsLeft;
-        ui.showTooltip(e.clientX, e.clientY,
-          `<b style="color:${hoveredStack.side === 0 ? '#93c5fd' : '#fca5a5'}">${hoveredStack.side === 0 ? (en ? 'Ally' : '我方') : (en ? 'Enemy' : '敌方')} · ${unitName(hoveredStack.type, t.name)} x${hoveredStack.count}</b><br>` +
-          `${en ? 'HP' : '生命'} ${hoveredStack.topHP}/${t.hp} · ${en ? 'ATK' : '攻'}${t.atk} ${en ? 'DEF' : '防'}${t.def} · ${en ? 'DMG' : '伤'}${t.dmg[0]}-${t.dmg[1]} · ${en ? 'SPD' : '速'}${battle.effSpd(hoveredStack)}<br>` +
-          `${en ? 'Retaliations Left: ' : '剩余反击：'}${retalStr}${threatHtml}` +
-          (tr ? `<div class="tt-trait">✦ ${tr}</div>` : ''));
-        shown = true;
-        pointerCursor = true;
-      } else if (hoverHex) {
-        ui.clearStackHoverPreview();
-        battle.clearAttackPreview();
-        battle.clearEnemyThreat();
-        const canStep = battle.showHoverPath(hoverHex.col, hoverHex.row);
-        const canTacticsDrop = battle.tacticsSelected && battle.round === 1 && !battle.anyActionTaken && !battle.activeSpell
-          && hoverHex.col <= 1 && !battle.obstacles?.has(`${hoverHex.col},${hoverHex.row}`) && !battle.stackAt(hoverHex.col, hoverHex.row);
-        if (canTacticsDrop) {
-          ui.showTooltip(e.clientX, e.clientY,
-            `<b style="color:#fde047">${i18nT('tt.tacticsDrop', '🛡 战术布阵落位点')}</b>` +
-            `<div class="tt-flank">${i18nT('tt.tacticsDropDesc', '✔ 点击将【{name}】调整至此格（不消耗行动）').replace('{name}', unitName(battle.tacticsSelected.type, battle.tacticsSelected.t.name))}</div>`);
-          shown = true;
-          pointerCursor = true;
-        } else {
-          const feat = getBattleHexFeature(battle, hoverHex.col, hoverHex.row);
-          if (feat) {
-            const tone = String(feat.tone || '').toLowerCase();
-            const isClaimable = canStep && feat.claimable !== false && !['wall', 'siege', 'moat', 'water'].includes(tone);
-            ui.showTooltip(e.clientX, e.clientY, ui.formatHexFeatureTooltip(feat, { canStep: isClaimable }));
-            shown = true;
-          }
-          pointerCursor = canStep;
-        }
-      } else {
-        ui.clearStackHoverPreview();
-        battle.clearAttackPreview();
-        battle.clearEnemyThreat();
-        battle.hideHoverPath();
-      }
-    } else {
-      ui.clearStackHoverPreview();
-    }
-    if (battle.activeSpell) renderer.domElement.style.cursor = 'crosshair';
-    else if (pointerCursor) renderer.domElement.style.cursor = 'pointer';
-    else renderer.domElement.style.cursor = 'default';
-    if (!shown) ui.hideTooltip();
-  }
+  scheduleHoverRaycast(e);
 });
 
 /** 查询战场空六角格地形特征（优先调用 battle.describeHexFeature，并兼容符文/护城河/城墙兜底） */
@@ -6406,6 +6624,7 @@ function getBattleHexFeature(bat, col, row) {
   return null;
 }
 renderer.domElement.addEventListener('pointerleave', () => {
+  cancelPendingHoverRaycast();
   if (state.mode === 'town') {
     townScene?.onPointerMove?.(99, 99);
     ui.setTownHoverInfo?.(null);
@@ -6428,6 +6647,7 @@ renderer.domElement.addEventListener('pointerleave', () => {
 // 那会在我们的 pointerup 之前把 downPos 清掉，导致所有点击失效。
 renderer.domElement.addEventListener('pointercancel', cancelPointerTracking);
 window.addEventListener('pointerup', () => {
+  _controlsDragging = false;
   if (_townDragActive) {
     _townDragActive = false;
     _townDragMoved = false;
@@ -6435,6 +6655,10 @@ window.addEventListener('pointerup', () => {
     activePointerId = null;
     renderer.domElement.style.cursor = 'default';
   }
+});
+window.addEventListener('blur', () => {
+  _controlsDragging = false;
+  cancelPendingHoverRaycast();
 });
 
 let _endTurnKeyGuardUntil = 0;
@@ -7243,7 +7467,7 @@ loop();
 
 // ---------- 调试句柄 ----------
 window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => minimap, getTownScene: () => townScene,
-  getPerfStats, getEngineHealth, getTextureCacheStats, benchmarkScene, togglePerfHud, setPerfHud: (on) => togglePerfHud(!!on), isPerfHudVisible: () => _perfHudVisible,
+  getPerfStats, getEngineHealth, getTextureCacheStats, getWorldTimeOfDay, benchmarkScene, togglePerfHud, setPerfHud: (on) => togglePerfHud(!!on), isPerfHudVisible: () => _perfHudVisible,
   setQuality: setQualityMode, getBattleLoadMetrics, closeTownScreen, switchTownHero, isContextLost: () => _webglContextLost,
   startBattle, startArenaRun, startSkirmishBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
   castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, isPhotoMode: () => photoMode, armyPower,

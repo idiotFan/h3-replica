@@ -1169,9 +1169,15 @@ export function getTextureCacheStats() {
   const seenTex = new Set();
   const seenCanvas = new Set();
   let totalBytes = 0;
-  const visit = (tex) => {
+  let albedoCount = 0;
+  let bumpCount = 0;
+  let fxAndUiCount = 0;
+  const visit = (tex, cat) => {
     if (!tex || !tex.isTexture || seenTex.has(tex)) return;
     seenTex.add(tex);
+    if (cat === 'bump') bumpCount++;
+    else if (cat === 'albedo') albedoCount++;
+    else fxAndUiCount++;
     const img = tex.image;
     if (img) seenCanvas.add(img);
     const w = img?.width || 0;
@@ -1179,17 +1185,22 @@ export function getTextureCacheStats() {
     const mipFactor = tex.generateMipmaps !== false ? 1.3333 : 1.0;
     totalBytes += w * h * 4 * mipFactor;
   };
-  for (const v of _SHARED_TEX_CACHE.values()) {
+  for (const [k, v] of _SHARED_TEX_CACHE.entries()) {
     if (!v) continue;
-    if (v.isTexture) visit(v);
-    else {
-      if (v.map) visit(v.map);
-      if (v.bumpMap) visit(v.bumpMap);
+    if (v.isTexture) {
+      const isFx = k.startsWith('glow_') || k.startsWith('soft_') || k.startsWith('moon_') || k.startsWith('cloud_') || k.startsWith('battle_decal');
+      visit(v, isFx ? 'fx' : 'albedo');
+    } else {
+      if (v.map) visit(v.map, 'albedo');
+      if (v.bumpMap) visit(v.bumpMap, 'bump');
     }
   }
   return {
     count: seenTex.size,
     approxVramMB: +(totalBytes / (1024 * 1024)).toFixed(2),
+    desktopBudgetMB: 48,
+    mobileBudgetMB: 18,
+    byCategory: { albedoCount, bumpCount, fxAndUiCount },
     cachedEntries: _SHARED_TEX_CACHE.size,
     uniqueCanvases: seenCanvas.size,
     maxAnisotropy: MAX_TEX_ANISOTROPY,
