@@ -19107,7 +19107,7 @@ export class WorldMap {
         if (bt) ring.visible = !this.explored || !!(this.explored[bt.x] && this.explored[bt.x][bt.y]);
       }
     }
-    if ((fullDraw || explChanged > 0) && this._cloudShadows && !this._perfLowActive) this._updateCloudShadows(0);
+    if (fullDraw && this._cloudShadows && !this._perfLowActive) this._updateCloudShadows(0);
     if (this._hoverCache) this._hoverCache.valid = false;
     this._worldStateRev = (this._worldStateRev || 0) + 1;
   }
