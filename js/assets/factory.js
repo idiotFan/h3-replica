@@ -42,9 +42,10 @@ const _CB_TEAM_ENEMY = new THREE.Color(0xe66100);
 const _BOX3_TMP = new THREE.Box3();
 const _isFactoryCbNow = () => typeof document !== 'undefined' && !!document.body?.classList?.contains('cb-mode');
 
-// Wave 11: GLB 单位/英雄躯干材质池、静息态归一化缓存、接触阴影材质池、FactionRing 静态镶边材质池
+// Wave 11/12: GLB 单位/英雄躯干材质池、静息态归一化缓存（含程序化大天使）、接触阴影材质池、FactionRing 静态镶边材质池
 const _UNIT_BODY_MAT_POOL = new Map();
 const _GLB_NORM_CACHE = new WeakMap(); // gltf.scene -> Map<normKey, { single, scaleFactor, minY }>
+const _STATIC_NORM_CACHE = new Map();  // normCacheKey (e.g. 'angel_1.72') -> { single, scaleFactor, minY }
 const _CONTACT_SHADOW_MAT_POOL = new Map(); // quantized opacity (int 0..100) -> MeshBasicMaterial (shared)
 let _ringBezelMats = null;
 const _POOLED_CB_ENTRIES = [];
@@ -978,9 +979,12 @@ function _bindPooledGlbBodyMaterials(root, def, side, eliteKey, isElite, single)
 function finalize(root, def, side = undefined, rigKey = null, gltf = null) {
   if (!root) return null;
   const gltfScene = gltf?.scene || null;
-  const normKey = gltfScene ? `${def?.targetH || 0}|${def?.scale || 1}|${def?.rotY || 0}|${rigKey || ''}` : null;
+  const staticNormKey = !gltfScene ? (root.userData?.normCacheKey || null) : null;
+  const normKey = gltfScene ? `${def?.targetH || 0}|${def?.scale || 1}|${def?.rotY || 0}|${rigKey || ''}` : staticNormKey;
   let normMap = gltfScene ? _GLB_NORM_CACHE.get(gltfScene) : null;
-  const cachedNorm = normMap ? normMap.get(normKey) : null;
+  const cachedNorm = gltfScene
+    ? (normMap ? normMap.get(normKey) : null)
+    : (staticNormKey ? _STATIC_NORM_CACHE.get(staticNormKey) : null);
 
   // manifest 标记优先，名字探测兜底（命中缓存后免去重复整树遍历）
   const single = cachedNorm ? cachedNorm.single : (isSingleMesh(def) || detectSingleMesh(root));
@@ -989,7 +993,7 @@ function finalize(root, def, side = undefined, rigKey = null, gltf = null) {
     rigCharacterMesh(root, rigKey);
   }
 
-  // 一次性按 GLB 源预规整法线与贴图各向异性（几何与贴图全局共享，重复实例零遍历）
+  // 一次性按 GLB 源预规整法线与贴图各向异性（几何与贴图全局共享，重复实例零遍历；预校准雕塑模型如 Angel 同步跳过）
   if (gltf) {
     if (!gltf.userData) gltf.userData = {};
     if (!gltf.userData._factoryPrepped) {
@@ -997,12 +1001,12 @@ function finalize(root, def, side = undefined, rigKey = null, gltf = null) {
       ensureTextureAnisotropy(root);
       gltf.userData._factoryPrepped = true;
     }
-  } else {
+  } else if (!root.userData._matsPreCalibrated) {
     sanitizeGeometryNormals(root);
     ensureTextureAnisotropy(root);
   }
 
-  // 目标高度归一化 + 确定性静息贴地高度：按 GLB 原件缓存一次，后续同模实例跳过两次全顶点 SkinnedMesh Box3 扫描！
+  // 目标高度归一化 + 确定性静息贴地高度：按原件缓存一次，后续同模实例跳过两次全顶点 Box3 扫描！
   let minY = 0;
   if (cachedNorm) {
     _factoryStats.normCacheHits++;
@@ -1010,7 +1014,7 @@ function finalize(root, def, side = undefined, rigKey = null, gltf = null) {
     if (def?.rotY) root.rotation.y += def.rotY;
     minY = cachedNorm.minY;
   } else {
-    if (gltfScene) _factoryStats.normCacheMisses++;
+    if (gltfScene || staticNormKey) _factoryStats.normCacheMisses++;
     let scaleFactor = 1;
     if (def?.targetH) {
       const h0 = withDeterministicRestPose(root, () => {
@@ -1038,13 +1042,15 @@ function finalize(root, def, side = undefined, rigKey = null, gltf = null) {
         _GLB_NORM_CACHE.set(gltfScene, normMap);
       }
       normMap.set(normKey, { single, scaleFactor, minY });
+    } else if (staticNormKey) {
+      _STATIC_NORM_CACHE.set(staticNormKey, { single, scaleFactor, minY });
     }
   }
 
   const eliteKey = rigKey || root.userData.type;
   const isElite = UPGRADED_ELITE_KEYS.has(eliteKey);
   const usedPooledMats = !!(gltf && def?.path) && _bindPooledGlbBodyMaterials(root, def, side, eliteKey, isElite, single);
-  if (!usedPooledMats) {
+  if (!usedPooledMats && !root.userData._matsPreCalibrated) {
     // 兜底：若来源带有 sharedSourceMaterials 但未能入池，先隔离材质再原地校准
     if (root.userData.sharedSourceMaterials) {
       root.traverse((o) => {
@@ -1073,10 +1079,8 @@ function finalize(root, def, side = undefined, rigKey = null, gltf = null) {
   // 兼容旧动画系统
   if (!root.userData.anim) root.userData.anim = {};
   root.userData.singleMesh = single;
-  // 尝试绑定翅膀/旗帜节点供待机动画。
-  // singleMesh 资产的 node 名全是 null，这里必然一个都匹配不到，直接跳过；
-  // 它们的待机由 battle.js / map.js 中 userData.fromGltf 的整体呼吸起伏覆盖。
-  if (!single) {
+  // 尝试绑定翅膀/旗帜节点供待机动画（雕塑级预校准骨骼模型已自带完整骨骼动画，跳过无意义的 240 节点名称扫描）
+  if (!single && !root.userData._matsPreCalibrated) {
     root.traverse((o) => {
       const n = o.name || '';
       if (/wingl/i.test(n)) {
@@ -1138,6 +1142,7 @@ export function createUnit(type, side) {
     angelRoot.userData.type = 'angel';
     angelRoot.userData.skipSingleNorm = true;
     angelRoot.userData.skipTeamTint = true;
+    angelRoot.userData.normCacheKey = 'angel_1.72';
     return finalize(angelRoot, { targetH: 1.72 }, side, null, null);
   }
   const def = UNIT_ASSETS[type];

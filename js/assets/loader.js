@@ -8,6 +8,8 @@ const loader = new GLTFLoader();
 const cache = new Map();
 /** @type {Map<string, Promise<object>>} */
 const inflight = new Map();
+const _loaderStats = { cacheHits: 0, loaded: 0, failed: 0, timeouts: 0 };
+const DEFAULT_LOAD_TIMEOUT_MS = 45000;
 
 /**
  * 一次性预标记已加载 glTF 源场景中的共享几何体、贴图与默认阴影开关（幂等，零重复遍历）。
@@ -38,30 +40,54 @@ function prepareGltfSharedAssets(gltf) {
 }
 
 /**
- * 加载单个 glb（带缓存，并发去重）
+ * 加载单个 glb（带缓存、并发去重与 PWA 离线/弱网超时保护，永不 reject）
  * @param {string} path
+ * @param {{ timeoutMs?: number }} [opts]
  * @returns {Promise<object|null>}
  */
-export function loadGlb(path) {
+export function loadGlb(path, opts) {
   if (!path) return Promise.resolve(null);
-  if (cache.has(path)) return Promise.resolve(cache.get(path));
+  if (cache.has(path)) {
+    _loaderStats.cacheHits++;
+    return Promise.resolve(cache.get(path));
+  }
   if (inflight.has(path)) return inflight.get(path);
+  const timeoutMs = (opts && typeof opts.timeoutMs === 'number') ? opts.timeoutMs : DEFAULT_LOAD_TIMEOUT_MS;
   const p = new Promise((resolve) => {
-    loader.load(
-      path,
-      (gltf) => {
-        prepareGltfSharedAssets(gltf);
-        cache.set(path, gltf);
-        inflight.delete(path);
-        resolve(gltf);
-      },
-      undefined,
-      (err) => {
-        console.warn('[assets] 加载失败，将回退原语:', path, err?.message || err);
-        inflight.delete(path);
-        resolve(null);
-      }
-    );
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      inflight.delete(path);
+      resolve(val);
+    };
+    const timer = timeoutMs > 0 ? setTimeout(() => {
+      _loaderStats.timeouts++;
+      console.warn('[assets] 加载超时，将回退原语:', path);
+      finish(null);
+    }, timeoutMs) : null;
+    try {
+      loader.load(
+        path,
+        (gltf) => {
+          prepareGltfSharedAssets(gltf);
+          cache.set(path, gltf);
+          _loaderStats.loaded++;
+          finish(gltf);
+        },
+        undefined,
+        (err) => {
+          _loaderStats.failed++;
+          console.warn('[assets] 加载失败，将回退原语:', path, err?.message || err);
+          finish(null);
+        }
+      );
+    } catch (err) {
+      _loaderStats.failed++;
+      console.warn('[assets] 加载异常，将回退原语:', path, err?.message || err);
+      finish(null);
+    }
   });
   inflight.set(path, p);
   return p;
@@ -126,25 +152,39 @@ export function cloneGltfScene(gltf, opts) {
 }
 
 /**
- * 预加载指定资源定义列表（按需加载）
+ * 预加载指定资源定义列表（按需加载，支持并发限流防主线程卡顿）
  * @param {Array<{path:string}>} defs 资产定义数组
  * @param {(ratio:number, label:string)=>void} [onProgress]
+ * @param {{ concurrency?: number, timeoutMs?: number }} [opts]
  */
-export async function preloadAssets(defs, onProgress) {
+export async function preloadAssets(defs, onProgress, opts) {
   const paths = new Set();
   for (const def of defs) if (def && hasGlb(def)) paths.add(def.path);
   const list = [...paths];
   if (!list.length) {
-    onProgress?.(1, '使用程序化模型');
+    try { onProgress?.(1, '使用程序化模型'); } catch (e) {}
     return { total: 0, ok: 0 };
   }
   let ok = 0, done = 0;
-  onProgress?.(0.04, `加载模型 0/${list.length}`);
-  await Promise.all(list.map(path => loadGlb(path).then(g => {
-    if (g) ok++;
-    done++;
-    onProgress?.(done / list.length, `加载模型 ${done}/${list.length}`);
-  })));
+  try { onProgress?.(0.04, `加载模型 0/${list.length}`); } catch (e) {}
+  const maxConc = Math.max(1, Math.min(list.length, opts?.concurrency || list.length));
+  const loadOpts = opts?.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : undefined;
+  let nextIdx = 0;
+  const worker = async () => {
+    while (nextIdx < list.length) {
+      const idx = nextIdx++;
+      const path = list[idx];
+      try {
+        const g = await loadGlb(path, loadOpts);
+        if (g) ok++;
+      } catch (e) {}
+      done++;
+      try { onProgress?.(done / list.length, `加载模型 ${done}/${list.length}`); } catch (e) {}
+    }
+  };
+  const workers = [];
+  for (let i = 0; i < maxConc; i++) workers.push(worker());
+  await Promise.all(workers);
   return { total: list.length, ok };
 }
 
@@ -195,12 +235,12 @@ export function getBackgroundAssets() {
  * @param {{units?:string[], heroes?:string[], buildings?:string[]}} groups
  * @param {(ratio:number, label:string)=>void} [onProgress]
  */
-export async function preloadGroup(groups, onProgress) {
+export async function preloadGroup(groups, onProgress, opts) {
   const defs = [];
   if (groups.units) for (const t of groups.units) if (UNIT_ASSETS[t]) defs.push(UNIT_ASSETS[t]);
   if (groups.heroes) for (const h of groups.heroes) if (HERO_ASSETS[h]) defs.push(HERO_ASSETS[h]);
   if (groups.buildings) for (const b of groups.buildings) if (BUILDING_ASSETS[b]) defs.push(BUILDING_ASSETS[b]);
-  return preloadAssets(defs, onProgress);
+  return preloadAssets(defs, onProgress, opts);
 }
 
 export function getCached(path) {
@@ -211,5 +251,9 @@ export function getLoaderCacheStats() {
   return {
     cachedGlbs: cache.size,
     inflight: inflight.size,
+    cacheHits: _loaderStats.cacheHits,
+    loaded: _loaderStats.loaded,
+    failed: _loaderStats.failed,
+    timeouts: _loaderStats.timeouts,
   };
 }

@@ -12,7 +12,10 @@ import { WorldMap } from './map.js';
 import { Battle } from './battle.js';
 import { UI } from './ui.js';
 import { Minimap } from './minimap.js';
-import { preloadAllAssets, preloadGroup, getBootAssets, getBackgroundAssets } from './assets/loader.js';
+import { preloadAllAssets, preloadGroup, getBootAssets, getBackgroundAssets, getLoaderCacheStats } from './assets/loader.js';
+import { getFactoryPoolStats } from './assets/factory.js';
+import { getRigPerfStats } from './assets/rigging.js';
+import { getAngelPoolStats } from './assets/angel_model.js';
 import {
   HERO_CLASSES, TAVERN_HEROES, TOWN_BUILDINGS, ADVENTURE_SPELLS, ARTIFACTS_FULL, ARTIFACT_SETS,
   LANDMARKS, SCENARIOS, MUTATORS, WEEK_EVENTS, UNIT_TRAITS,
@@ -33,7 +36,7 @@ import { createArenaStartingArmy, getArenaWave, rollArenaDraftChoices, recordAre
 import { getRegionAt } from './regions.js';
 import { initGamepad, pollGamepad, isGamepadConnected } from './gamepad.js';
 import { TownScene3D } from './town_scene.js';
-import { createFrameMonitor, getSceneStats } from './perf_utils.js';
+import { createFrameMonitor, getSceneStats, getSharedMaterialCacheSize } from './perf_utils.js';
 import {
   makeDetailTexture, makeHexTileTexture, makeSiegeCobbleTexture, makeBattleDecalTexture,
   makeEnvBarkTextures, makeEnvFoliageTextures, makeEnvCliffTextures, makeEnvAshlarTextures, makeEnvTimberTextures,
@@ -87,7 +90,7 @@ renderer.shadowMap.needsUpdate = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
 let _webglContextLost = false;
-const _bootMetrics = { startedAt: performance.now(), doneAt: null, elapsedMs: null };
+const _bootMetrics = { startedAt: performance.now(), doneAt: null, elapsedMs: null, bgAssetsDone: false, bgAssetsOk: 0, bgAssetsTotal: 0, bgAssetsFailed: 0 };
 renderer.domElement.addEventListener('webglcontextlost', e => {
   e.preventDefault();
   _webglContextLost = true;
@@ -3979,9 +3982,14 @@ function scheduleIdlePrewarm() {
     () => {
       const ts = ensureTownScene();
       if (typeof ts.prewarm === 'function') ts.prewarm();
+    },
+    () => {
+      if (_webglContextLost) return;
+      const ts = townScene;
       if (ts?.scene && ts?.camera) renderer.compile(ts.scene, ts.camera);
     },
     () => {
+      if (_webglContextLost) return;
       // 离屏 1-三角形哑网格预编译 5 个核心自定义 GLSL ShaderMaterial（编译完立刻释放几何与材质，GPU 显存严格 +0/+0！）
       const dummyScene = new THREE.Scene();
       const dummyCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
@@ -3997,34 +4005,45 @@ function scheduleIdlePrewarm() {
         makePortalVortexMaterial(),
         makeAtmosphereSkyMaterial(),
       ];
-      for (let i = 0; i < mats.length; i++) {
-        dummyScene.add(new THREE.Mesh(triGeo, mats[i]));
+      try {
+        for (let i = 0; i < mats.length; i++) {
+          dummyScene.add(new THREE.Mesh(triGeo, mats[i]));
+        }
+        renderer.compile(dummyScene, dummyCam);
+        _prewarmState.shadersCompiled = mats.length;
+      } finally {
+        triGeo.dispose();
+        for (let i = 0; i < mats.length; i++) mats[i].dispose();
+        dummyScene.clear();
       }
-      renderer.compile(dummyScene, dummyCam);
-      triGeo.dispose();
-      for (let i = 0; i < mats.length; i++) mats[i].dispose();
-      dummyScene.clear();
-      _prewarmState.shadersCompiled = mats.length;
     },
   ];
   _prewarmState.totalSlices = tasks.length;
   let idx = 0;
+  let yieldedForSlice = false;
   const sched = (fn) => {
     if (typeof window.requestIdleCallback === 'function') {
-      window.requestIdleCallback(fn, { timeout: 900 });
+      window.requestIdleCallback(fn, { timeout: 550 });
     } else {
       setTimeout(fn, 140);
     }
   };
-  const step = () => {
+  const step = (deadline) => {
     if (idx >= tasks.length) {
       _prewarmState.done = true;
       return;
     }
-    if (document.hidden || state.mode === 'battle' || world?.moving) {
+    if (document.hidden || _webglContextLost || state.mode === 'battle' || world?.moving) {
       setTimeout(() => sched(step), 400);
       return;
     }
+    // 遵循浏览器空闲预算：若当前帧剩余空闲不足 2ms 且未超时，最多礼让 1 次给下一空闲片以防掉帧同时永不饿死
+    if (!yieldedForSlice && deadline && !deadline.didTimeout && typeof deadline.timeRemaining === 'function' && deadline.timeRemaining() < 2) {
+      yieldedForSlice = true;
+      sched(step);
+      return;
+    }
+    yieldedForSlice = false;
     const t0 = performance.now();
     try { tasks[idx](); } catch (e) { /* 静默回退，不影响主流程 */ }
     _prewarmState.totalMs = +(_prewarmState.totalMs + (performance.now() - t0)).toFixed(1);
@@ -4411,6 +4430,11 @@ function getPerfReport() {
   const battleLoads = getBattleLoadMetrics();
   const domPerf = typeof ui?.getDomPerfStats === 'function' ? ui.getDomPerfStats() : null;
   const audio = getAudioSafetyStats();
+  const factory = getFactoryPoolStats();
+  const rigging = getRigPerfStats();
+  const loader = getLoaderCacheStats();
+  const angel = getAngelPoolStats();
+  const sharedMaterials = getSharedMaterialCacheSize();
   const jsHeapMB = (typeof performance !== 'undefined' && performance.memory && Number.isFinite(performance.memory.usedJSHeapSize))
     ? +(performance.memory.usedJSHeapSize / (1024 * 1024)).toFixed(2)
     : null;
@@ -4425,6 +4449,17 @@ function getPerfReport() {
     battleLoads,
     domPerf,
     audio,
+    factory,
+    rigging,
+    loader,
+    angel,
+    sharedMaterials,
+    bgAssets: {
+      done: _bootMetrics.bgAssetsDone,
+      ok: _bootMetrics.bgAssetsOk,
+      total: _bootMetrics.bgAssetsTotal,
+      failed: _bootMetrics.bgAssetsFailed,
+    },
     jsHeapMB,
   };
 }
@@ -7615,11 +7650,21 @@ async function boot() {
   setStartButtonsEnabled(true);
   scheduleIdlePrewarm();
   const kickBgAssets = () => {
-    preloadGroup(getBackgroundAssets()).then(() => {
-      if (world && world.built) {
+    // 后台流式预加载限制并发为 4，消除 12 个 GLB 同时反序列化造成的主线程顿挫与弱网超时
+    Promise.resolve().then(() => preloadGroup(getBackgroundAssets(), undefined, { concurrency: 4 })).then((bgRes) => {
+      const ok = bgRes?.ok || 0;
+      const total = bgRes?.total || 0;
+      _bootMetrics.bgAssetsDone = true;
+      _bootMetrics.bgAssetsOk = ok;
+      _bootMetrics.bgAssetsTotal = total;
+      _bootMetrics.bgAssetsFailed = Math.max(0, total - ok);
+      if (ok > 0 && world && world.built && state.mode !== 'battle') {
         try { world.refreshObjectMeshes(); } catch (e) { console.warn('[boot] 刷新对象模型异常', e); }
       }
-    }).catch(e => console.warn('[boot] 后台资产加载异常', e));
+    }).catch((e) => {
+      _bootMetrics.bgAssetsDone = true;
+      console.warn('[boot] 后台资产加载异常，已安全保持原语回退', e);
+    });
   };
   if (typeof window.requestIdleCallback === 'function') {
     window.requestIdleCallback(kickBgAssets, { timeout: 1200 });
