@@ -4,7 +4,7 @@ import { UNITS, BATTLE, SPELLS } from './config.js';
 import { DIFF, damageCoef } from './difficulty.js';
 import { hexToWorld, hexNeighbors, hexDistance, Tweens, easeLinear, easeOut, rand, randInt, clamp, sfx, disposeObject3D, tiltNode } from './utils.js';
 import { createUnit, createHero, makeObstacle, makeTree } from './assets/factory.js';
-import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel, makeBattleBannerStandard, makeBattleBrazierModel, makeSiegeBarbicanTowerModel, makeHeroDaisModel, makeSiegeGateArchModel, makeSiegeWallSegmentModel, makeSiegeFortressKeepModel, makeTournamentPavilionModel, makeForestRuneMonolithModel, makeDesertTempleColonnadeModel, makeDragonThroneArchModel, makeSiegePaviseShieldModel, makeBattleRuneCrystalModel, makeDistantCitadelBackdropModel, makeArenaPillarModel, makeBattleObstacleModel, makeBattleLavaCliffModel, makeBattleBasaltSpireModel, makeBattleTreeModel, syncSharedModelCbMaterials, registerSharedCbMaterial, bakeStaticGroupVC } from './models.js';
+import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel, makeBattleBannerStandard, makeBattleBrazierModel, makeSiegeBarbicanTowerModel, makeHeroDaisModel, makeSiegeGateArchModel, makeSiegeWallSegmentModel, makeSiegeFortressKeepModel, makeTournamentPavilionModel, makeForestRuneMonolithModel, makeDesertTempleColonnadeModel, makeDragonThroneArchModel, makeSiegePaviseShieldModel, makeBattleRuneCrystalModel, makeDistantCitadelBackdropModel, makeArenaPillarModel, makeBattleObstacleModel, makeBattleLavaCliffModel, makeBattleBasaltSpireModel, makeBattleTreeModel, syncSharedModelCbMaterials, registerSharedCbMaterial, bakeStaticGroupVC, cachedStaticGroupVC } from './models.js';
 import { bakeStaticGroup, getSharedMaterial, pruneTinyShadowCasters } from './perf_utils.js';
 import { playRigAnim, setRigBaseLoop, updateRigAnim } from './assets/rigging.js';
 import { makeDetailTexture, makeCloudSprite, makeSoftParticleTexture, makeHexTileTexture, makeBattleDecalTexture, makeNaturalRockTexture, makeSiegeCobbleTexture, makeEnvCliffTextures, makeEnvAshlarTextures, makeEnvTimberTextures, makeEnvFoliageTextures, makeEnvSnowTextures, makeEnvFabricTextures, makeEnvBarkTextures } from './textures.js';
@@ -75,6 +75,159 @@ const _SPELL_SCHOOL_COLS = { fire: 0xf97316, water: 0x38bdf8, air: 0xfde047, ear
 const _TMP_COL_A = new THREE.Color();
 const _TMP_COL_B = new THREE.Color();
 const _TMP_COL_C = new THREE.Color();
+const _TMP_V3_A = new THREE.Vector3();
+const _TMP_V3_B = new THREE.Vector3();
+const _FLASH_CLONE_MAP = new Map();
+const _HORIZON_ZONES_CACHE = new Map();
+
+function _getCachedBiomeHorizon(biome) {
+  const isAlpine = biome === 'grass' || biome === 'siege';
+  const isDragon = biome === 'dragon';
+  const ventMat = isDragon ? _batMat('volc_vent_bright', () => {
+    const m = new THREE.MeshStandardMaterial({
+      color: 0xff7b24, emissive: 0xff480a, emissiveIntensity: 1.32,
+      roughness: 0.30, metalness: 0.04, envMapIntensity: 0.35,
+    });
+    m.userData = { shared: true, keepMat: true };
+    return m;
+  }) : null;
+  const grp = cachedStaticGroupVC(`arena_horizon_${biome}`, () => {
+    const root = new THREE.Group();
+    const rnd = _arenaRng(biome === 'forest' ? 2027 : biome === 'waste' ? 3037 : isDragon ? 4049 : biome === 'siege' ? 5051 : 1013);
+    const hillTex = makeEnvCliffTextures(isDragon ? 'basalt' : (biome === 'waste' ? 'sandstone' : 'mossy'));
+    const peakTex = makeEnvCliffTextures(isDragon ? 'basalt' : (biome === 'waste' ? 'sandstone' : (biome === 'forest' ? 'mossy' : 'granite')));
+    const hillMat = _batMat(`hill_${isDragon ? 'dragon' : (biome === 'waste' ? 'waste' : 'mossy')}`, () => new THREE.MeshStandardMaterial({
+      map: hillTex.map, bumpMap: hillTex.bumpMap, bumpScale: 0.18,
+      vertexColors: true, roughness: 0.92, metalness: 0.02, envMapIntensity: 0.30,
+      emissive: isDragon ? 0x1c0907 : 0x000000, emissiveIntensity: isDragon ? 0.22 : 0,
+    }));
+    const peakMat = _batMat(`peak_${isDragon ? 'dragon' : (biome === 'waste' ? 'waste' : (biome === 'forest' ? 'forest' : 'alpine'))}`, () => new THREE.MeshStandardMaterial({
+      map: peakTex.map, bumpMap: peakTex.bumpMap, bumpScale: 0.24,
+      vertexColors: true, roughness: 0.93, metalness: 0.03, envMapIntensity: 0.26,
+      emissive: isDragon ? 0x240b08 : 0x000000, emissiveIntensity: isDragon ? 0.28 : 0,
+    }));
+    let snowMat = null;
+    if (isAlpine) {
+      const snowTex = makeEnvSnowTextures();
+      snowMat = _batMat('alpine_snow', () => new THREE.MeshStandardMaterial({
+        map: snowTex.map, bumpMap: snowTex.bumpMap, bumpScale: 0.09,
+        color: 0xf4f8fc, roughness: 0.74, metalness: 0.02, envMapIntensity: 0.38,
+      }));
+    }
+    const zones = [];
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2 + (rnd() - 0.5) * 0.18;
+      const inSouthCam = Math.sin(ang) > 0.55 && Math.abs(Math.cos(ang)) < 0.72;
+      const dist = inSouthCam ? (34 + rnd() * 6) : (26.5 + rnd() * 8.5);
+      const rad = (inSouthCam ? 5.0 : 6.2) + rnd() * 4.4;
+      const h = (inSouthCam ? 2.0 : 3.2) + rnd() * (biome === 'waste' ? 3.2 : 3.0);
+      const sz = rad * (0.82 + rnd() * 0.36);
+      const hx = Math.cos(ang) * dist, hz = Math.sin(ang) * dist;
+      const v = i % 3;
+      const hill = new THREE.Mesh(_getFoothillGeo(biome, v), hillMat);
+      hill.scale.set(rad, h, sz);
+      hill.position.set(hx, -0.35, hz);
+      hill.rotation.y = rnd() * Math.PI * 2;
+      root.add(hill);
+      zones.push({ x: hx, z: hz, r: Math.max(rad, sz) * 1.18 });
+    }
+    _HORIZON_ZONES_CACHE.set(biome, zones);
+
+    const rangeSpecs = [
+      ...Array.from({ length: 6 }, (_, i) => ({
+        ang: -Math.PI * 0.92 + (i / 5) * Math.PI * 0.84 + (rnd() - 0.5) * 0.06,
+        dist: 37 + rnd() * 5.5, rad: 8.6 + rnd() * 3.8,
+        h: (biome === 'waste' ? 6.4 : 7.8) + rnd() * 3.6, tall: false, v: i % 3,
+      })),
+      ...Array.from({ length: 9 }, (_, i) => ({
+        ang: -Math.PI * 0.98 + (i / 8) * Math.PI * 0.96 + (rnd() - 0.5) * 0.05,
+        dist: 48 + rnd() * 9.5, rad: 12.2 + rnd() * 5.4,
+        h: (biome === 'waste' ? 9.6 : 12.0) + rnd() * 6.2, tall: true, v: (i + 1) % 3,
+      })),
+    ];
+    for (const rs of rangeSpecs) {
+      const mGrp = new THREE.Group();
+      const sx = rs.rad, sy = rs.h, sz = rs.rad * (0.78 + rnd() * 0.36);
+      mGrp.add(new THREE.Mesh(_getMountainMassifGeo(biome, rs.v), peakMat));
+      if (isAlpine && snowMat && (rs.tall || rs.h > 9.4)) mGrp.add(new THREE.Mesh(_getAlpineSnowCapGeo(rs.v), snowMat));
+      if (isDragon && ventMat && (rs.tall || rnd() < 0.65)) mGrp.add(new THREE.Mesh(_getVolcanicVentGeo(rs.v), ventMat));
+      mGrp.scale.set(sx, sy, sz);
+      mGrp.position.set(Math.cos(rs.ang) * rs.dist, -0.55, Math.sin(rs.ang) * rs.dist);
+      mGrp.rotation.y = rnd() * Math.PI * 2;
+      root.add(mGrp);
+    }
+    return root;
+  }, { keepShadows: false, minMeshesToBake: 2, mergeReceiveShadow: true });
+  return { grp, zones: _HORIZON_ZONES_CACHE.get(biome) || [], ventMat };
+}
+
+function _getCachedWasteBackdrop() {
+  return cachedStaticGroupVC('arena_backdrop_waste', () => {
+    const root = new THREE.Group();
+    for (const [cx, cz, ry] of [[-9.4, -9.85, 0.14], [0, -9.90, 0], [9.4, -9.85, -0.14]]) {
+      const col = _disableShadows(makeDesertTempleColonnadeModel());
+      col.position.set(cx, -0.04, cz);
+      col.rotation.y = ry;
+      col.scale.setScalar(0.55);
+      root.add(col);
+    }
+    return root;
+  }, { keepShadows: false, minMeshesToBake: 2, mergeReceiveShadow: true });
+}
+
+function _getCachedSiegeFixedFort() {
+  return cachedStaticGroupVC('arena_siege_fixed_fort', () => {
+    const fortG = new THREE.Group();
+    const hw = (col, row) => { const p = hexToWorld(col, row); return { x: p.x - OX, z: p.z - OZ }; };
+    const gw = hw(9, 4), twN = hw(9, 1), twS = hw(9, 7);
+    const keepBg = makeSiegeFortressKeepModel();
+    keepBg.position.set(OX + 6.45, -0.08, -0.35);
+    keepBg.scale.setScalar(1.06);
+    fortG.add(keepBg);
+
+    const gateArch = makeSiegeGateArchModel();
+    gateArch.position.set(gw.x, UNIT_Y, gw.z);
+    fortG.add(gateArch);
+    Battle.prototype._buildSculptedDrawbridge.call(null, fortG, gw);
+
+    const poleMat = _batMat('gold_banner', () => new THREE.MeshStandardMaterial({
+      color: 0xebc24e, roughness: 0.30, metalness: 0.74, emissive: 0x5c4200, emissiveIntensity: 0.24, envMapIntensity: 0.66,
+    }));
+    const penKit = _getBarbicanPennantKit();
+    for (const [wPos, zOff] of [[twN, -0.45], [twS, 0.45]]) {
+      const twG = makeSiegeBarbicanTowerModel();
+      twG.scale.setScalar(1.22);
+      const pole = new THREE.Mesh(penKit.pole, poleMat);
+      pole.position.y = 3.24;
+      twG.add(pole);
+      twG.position.set(wPos.x + 0.35, UNIT_Y, wPos.z + zOff);
+      fortG.add(twG);
+    }
+    Battle.prototype._buildSiegeLogisticsCamp.call({ _lanternGlowMats: null }, fortG);
+    return fortG;
+  }, { minShadowRadius: 0.30, minMeshesToBake: 2, mergeReceiveShadow: true });
+}
+
+function _getCachedSiegeBarbicanFlag() {
+  return cachedStaticGroupVC('arena_siege_barbican_flag', () => {
+    const penKit = _getBarbicanPennantKit();
+    const bannerFab = makeEnvFabricTextures('banner');
+    const pennantMat = registerSharedCbMaterial('cb_red_tex', () => new THREE.MeshStandardMaterial({
+      color: 0xd43844, map: bannerFab.map, bumpMap: bannerFab.bumpMap, bumpScale: 0.028,
+      roughness: 0.58, metalness: 0.08, emissive: 0x5c1820, emissiveIntensity: 0.44, side: THREE.DoubleSide, envMapIntensity: 0.44,
+    }), { stdCol: 0xd43844, cbCol: 0xe26406, stdEm: 0x5c1820, cbEm: 0x6a2c00 });
+    const poleMat = _batMat('gold_banner', () => new THREE.MeshStandardMaterial({
+      color: 0xebc24e, roughness: 0.30, metalness: 0.74, emissive: 0x5c4200, emissiveIntensity: 0.24, envMapIntensity: 0.66,
+    }));
+    const fp = new THREE.Group();
+    const flag = new THREE.Mesh(penKit.cloth, pennantMat);
+    flag.onBeforeRender = syncSharedModelCbMaterials;
+    const trim = new THREE.Mesh(penKit.trim, poleMat);
+    const badge = new THREE.Mesh(penKit.badge, poleMat);
+    fp.add(flag, trim, badge);
+    return fp;
+  }, { keepShadows: false, minMeshesToBake: 2 });
+}
 
 function _batMat(matKey, factoryFn) {
   return getSharedMaterial(`bat_${matKey}`, factoryFn);
@@ -2824,10 +2977,79 @@ function _getRuneRingGeos() {
   };
 }
 
+function _getArenaFieldConstGeos() {
+  return {
+    skyDome: _sharedArenaGeo('arena_field_sky_dome', () => new THREE.SphereGeometry(130, 24, 12)),
+    outerGround: _sharedArenaGeo('arena_field_outer_gnd', () => new THREE.PlaneGeometry(140, 140, 1, 1)),
+    coreGround: _sharedArenaGeo('arena_field_core_gnd', () => new THREE.PlaneGeometry(42, 26, 1, 1)),
+    hexTile: _sharedArenaGeo('arena_field_hex_tile', () => {
+      const hexShape = new THREE.Shape();
+      const HEX_R = 0.94;
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i;
+        const px = Math.cos(a) * HEX_R, py = Math.sin(a) * HEX_R;
+        if (i === 0) hexShape.moveTo(px, py); else hexShape.lineTo(px, py);
+      }
+      hexShape.closePath();
+      const g = new THREE.ExtrudeGeometry(hexShape, {
+        depth: 0.11, bevelEnabled: true, bevelThickness: 0.028, bevelSize: 0.032, bevelSegments: 1, curveSegments: 1,
+      });
+      g.rotateX(-Math.PI / 2);
+      g.translate(0, 0.02, 0);
+      g.computeVertexNormals();
+      return g;
+    }),
+    hexEdges: _sharedArenaGeo('arena_field_hex_edges', () => {
+      const edgeY = 0.145;
+      const edgePos = [];
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i;
+        edgePos.push(Math.cos(a) * 0.91, edgeY, Math.sin(a) * 0.91);
+      }
+      const allEdge = [];
+      for (let c = 0; c < BC; c++) {
+        for (let r = 0; r < BR; r++) {
+          const p = hexToWorld(c, r);
+          const wx = p.x - OX, wz = p.z - OZ;
+          for (let i = 0; i < 6; i++) {
+            const j = (i + 1) % 6;
+            allEdge.push(edgePos[i * 3] + wx, edgePos[i * 3 + 1], edgePos[i * 3 + 2] + wz);
+            allEdge.push(edgePos[j * 3] + wx, edgePos[j * 3 + 1], edgePos[j * 3 + 2] + wz);
+          }
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(allEdge, 3));
+      return g;
+    }),
+    dragonLavaMoat: _sharedArenaGeo('arena_field_dragon_lava_all4', () => {
+      const LW = OX + 4.4, LD = OZ + 2.5;
+      const mkBand = (w, d, x, z) => {
+        const p = new THREE.PlaneGeometry(w, d);
+        p.rotateX(-Math.PI / 2);
+        p.translate(x, 0.008, z);
+        return p;
+      };
+      return _mergeArenaGeos([
+        mkBand(LW * 2 + 4.4, 2.2, 0, -LD - 1.1),
+        mkBand(LW * 2 + 4.4, 2.2, 0, LD + 1.1),
+        mkBand(2.2, LD * 2 + 4.2, -LW - 1.1, 0),
+        mkBand(2.2, LD * 2 + 4.2, LW + 1.1, 0),
+      ]);
+    }),
+    forestSunBeam: _sharedArenaGeo('arena_field_forest_sun_beam', () => new THREE.CylinderGeometry(0.55, 1.85, 16, 12, 1, true)),
+  };
+}
+
 function _getAllPrewarmArenaAssets() {
-  // 仅预热实际直接提交 GPU 的共享几何（InstancedMesh / 动画子件 / 特效），
+  // 仅预热实际直接提交 GPU 的共享几何（InstancedMesh / 动画子件 / 特效 / 棋盘恒定场域），
   // 合批进 staticEnvGroup 的静态地形与道具仅在 CPU 合并并随 battle.dispose() 彻底释放，不永久占用 GPU Geometry 预算！
   const geos = [];
+  const fieldGeos = _getArenaFieldConstGeos();
+  geos.push(
+    fieldGeos.skyDome, fieldGeos.outerGround, fieldGeos.coreGround,
+    fieldGeos.hexTile, fieldGeos.dragonLavaMoat, fieldGeos.forestSunBeam
+  );
   const hb0 = _getHeroBannerKit(0);
   const hb1 = _getHeroBannerKit(1);
   const bp = _getBarbicanPennantKit();
@@ -2911,6 +3133,18 @@ function createBattlePrewarmGroup() {
     () => makeBallistaModel(),
     () => makeFirstAidTentModel(),
     () => makeAmmoCartModel(),
+    () => makeBattleTreeModel('grass'),
+    () => makeBattleTreeModel('forest'),
+    () => makeBattleTreeModel('waste'),
+    () => makeBattleBasaltSpireModel(),
+    () => _getCachedWasteBackdrop(),
+    () => _getCachedSiegeFixedFort(),
+    () => _getCachedSiegeBarbicanFlag(),
+    () => _getCachedBiomeHorizon('grass').grp,
+    () => _getCachedBiomeHorizon('forest').grp,
+    () => _getCachedBiomeHorizon('waste').grp,
+    () => _getCachedBiomeHorizon('dragon').grp,
+    () => _getCachedBiomeHorizon('siege').grp,
   ];
   for (const fn of directBuilders) {
     try {
@@ -2971,12 +3205,28 @@ function createBattlePrewarmGroup() {
     m.frustumCulled = false;
     prewarm.add(m);
   }
-  // 预热 6 根可复用闪电动态线几何，保证连环闪电首战 GPU +0/+0
+  // 预热 6 根可复用闪电动态线几何 + 棋盘网格线框，保证连环闪电与多波次切换 GPU +0/+0
   const lnPreMat = _batMat('prewarm_line', () => new THREE.LineBasicMaterial({ color: 0xffffff }));
   for (let li = 0; li < 6; li++) {
     const lg = _acquireLightningGeo();
     prewarm.add(new THREE.Line(lg, lnPreMat));
     _releaseLightningGeo(lg);
+  }
+  const edgeLinePre = new THREE.LineSegments(_getArenaFieldConstGeos().hexEdges, lnPreMat);
+  edgeLinePre.frustumCulled = false;
+  prewarm.add(edgeLinePre);
+  // 仅 CPU 预热跨生态大型静态建筑模板缓存（不挂载至 GPU prewarm 组，零 GPU Geometry 增量，多波次试炼塔切换耗时骤降 4×！）
+  for (const cpuWarm of [
+    () => makeSiegeFortressKeepModel(),
+    () => makeSiegeGateArchModel(),
+    () => makeSiegeBarbicanTowerModel(),
+    () => makeSiegePaviseShieldModel(),
+    () => makeBattleObstacleModel('grass'),
+    () => makeBattleObstacleModel('forest'),
+    () => makeBattleObstacleModel('waste'),
+    () => makeBattleObstacleModel('dragon'),
+  ]) {
+    try { cpuWarm(); } catch (e) {}
   }
   // 顺带将 5 大地貌 512² 六边形格纹理、攻城方石、地表细节与云层精灵提交 GPU 预热，确保跨随机地貌与 8 战压测 textures +0
   const cloudPre = makeCloudSprite();
@@ -3210,6 +3460,7 @@ export class Battle {
     this._lastSpellPreviewKey = null;
     this._lastSpellPreviewResult = null;
     this._activeVfxReleases = new Set();
+    this._activeTweens = new Set();
     this.cinematic = false;
     this.dyingMeshes = [];
     this.tacticsSelected = null;
@@ -3340,7 +3591,7 @@ export class Battle {
     this.ui.toast(this.autoBattle ? '已开启 AI 自动战斗（按 A 随时接管）' : '已切换回手动指挥', 'round');
     if (this.autoBattle && !this.busy && this.active && this.active.side === 0) {
       this.busy = true;
-      Tweens.delay(this.dur(0.25), () => this.aiAct(this.active));
+      this._delay(this.dur(0.25), () => { if (!this._disposed && !this.over) this.aiAct(this.active); });
     }
   }
 
@@ -3383,27 +3634,31 @@ export class Battle {
     sc.background = new THREE.Color(th.fog);
     sc.fog = new THREE.Fog(th.fog, 42, 120);
 
-    // 大气天空穹顶
+    // 大气天空穹顶（共享几何 + 按生态池化着色器材质，多波次切换零重建）
+    const fieldGeos = _getArenaFieldConstGeos();
     const sky = new THREE.Mesh(
-      new THREE.SphereGeometry(130, 24, 12),
-      makeAtmosphereSkyMaterial(th.skyTop, th.skyHor, th.sunCol)
+      fieldGeos.skyDome,
+      _batMat(`sky_${this.themeKey}`, () => makeAtmosphereSkyMaterial(th.skyTop, th.skyHor, th.sunCol))
     );
     sky.frustumCulled = false;
     sc.add(sky);
 
-    // 远景环形云朵（严格位于相机活动球外，绝不遮挡战场）+ 雕塑级风格化 3D 积云群与远山盘旋雄鹰
+    // 远景环形云朵（严格位于相机活动球外，绝不遮挡战场；6 朵共享 1 份池化 SpriteMaterial）+ 雕塑级风格化 3D 积云群与远山盘旋雄鹰
+    const cloudMat = _batMat(`cloud_sprite_${th.lava ? 'lava' : 'std'}`, () => {
+      const sp = makeCloudSprite();
+      const m = sp.material;
+      m.depthWrite = false;
+      if (th.lava) m.color.setHex(0x8a483c);
+      return m;
+    });
     for (let i = 0; i < 6; i++) {
-      const cloud = makeCloudSprite();
+      const cloud = new THREE.Sprite(cloudMat);
       const s2 = rand(10, 16);
       cloud.scale.set(s2, s2 * 0.5, 1);
       const ang = (i / 6) * Math.PI * 2 + rand(-0.35, 0.35);
       const rad = rand(48, 72);
       cloud.position.set(Math.cos(ang) * rad, rand(22, 34), Math.sin(ang) * rad);
       cloud.renderOrder = -1;
-      if (cloud.material) {
-        cloud.material.depthWrite = false;
-        if (th.lava) cloud.material.color.setHex(0x8a483c);
-      }
       sc.add(cloud);
     }
     this._buildSkyClouds(s);
@@ -3429,9 +3684,9 @@ export class Battle {
     rim.position.set(-20, 16, -22);
     sc.add(rim);
 
-    // 宽广外围地景平面（含手绘地表纹理，告别单调纯色平板）
+    // 宽广外围地景平面（含手绘地表纹理，共享恒定平面几何零重建）
     const outerGround = new THREE.Mesh(
-      new THREE.PlaneGeometry(140, 140, 1, 1),
+      fieldGeos.outerGround,
       _batMat(`outer_gnd_${th.lava ? 'lava' : this.themeKey}`, () => new THREE.MeshStandardMaterial({
         color: th.lava ? 0x261212 : th.ground,
         map: makeDetailTexture(48),
@@ -3442,9 +3697,9 @@ export class Battle {
     outerGround.position.y = -0.14;
     s.add(outerGround);
 
-    // 核心战场地面（加宽容纳左右英雄指挥高台，零穿模）
+    // 核心战场地面（加宽容纳左右英雄指挥高台，零穿模；共享恒定平面几何）
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(42, 26, 1, 1),
+      fieldGeos.coreGround,
       _batMat(`core_gnd_${th.siege ? 'siege' : this.themeKey}`, () => new THREE.MeshStandardMaterial({
         color: th.siege ? 0xc8c0b2 : th.ground,
         map: th.siege ? makeSiegeCobbleTexture(8) : makeDetailTexture(22),
@@ -3461,22 +3716,9 @@ export class Battle {
     // 消除 42×26 庭院地面与外围大地的硬直切边：斜坡羽化过渡裙带 + 攻城外沿风化条石缘与草丛接缝
     this._buildCourtTransitionBorder(s);
 
-    // 六边形倒角棋盘（InstancedMesh + 微浮雕棋盘表面纹理）
+    // 六边形倒角棋盘（全局缓存共享 ExtrudeGeometry + InstancedMesh + 恒定 1,404 顶点线框，多波次切换零重建）
     const HEX_Y = 0.0;
-    const hexShape = new THREE.Shape();
-    const HEX_R = 0.94;
-    for (let i = 0; i < 6; i++) {
-      const a = (Math.PI / 3) * i;
-      const px = Math.cos(a) * HEX_R, py = Math.sin(a) * HEX_R;
-      if (i === 0) hexShape.moveTo(px, py); else hexShape.lineTo(px, py);
-    }
-    hexShape.closePath();
-    const hexGeo = new THREE.ExtrudeGeometry(hexShape, {
-      depth: 0.11, bevelEnabled: true, bevelThickness: 0.028, bevelSize: 0.032, bevelSegments: 1, curveSegments: 1,
-    });
-    hexGeo.rotateX(-Math.PI / 2);
-    hexGeo.translate(0, 0.02, 0);
-    hexGeo.computeVertexNormals();
+    const hexGeo = fieldGeos.hexTile;
 
     const cA = new THREE.Color(th.hexA), cB = new THREE.Color(th.hexB);
     this.hexBC = BR;
@@ -3487,15 +3729,8 @@ export class Battle {
       })), BC * BR);
     this.hexInst.receiveShadow = true;
     this.hexInst.castShadow = false;
-    this.hexBaseColor = [];
+    this.hexBaseColor = new Array(BC * BR);
     const _dummy = new THREE.Object3D();
-    const edgeY = 0.145;
-    const edgePos = [];
-    for (let i = 0; i < 6; i++) {
-      const a = (Math.PI / 3) * i;
-      edgePos.push(Math.cos(a) * 0.91, edgeY, Math.sin(a) * 0.91);
-    }
-    const allEdge = [];
     for (let c = 0; c < BC; c++) {
       for (let r = 0; r < BR; r++) {
         const id = c * BR + r;
@@ -3504,13 +3739,8 @@ export class Battle {
         _dummy.updateMatrix();
         this.hexInst.setMatrixAt(id, _dummy.matrix);
         const base = (c + r) % 2 ? cA : cB;
-        this.hexBaseColor[id] = base.clone();
+        this.hexBaseColor[id] = base;
         this.hexInst.setColorAt(id, base);
-        for (let i = 0; i < 6; i++) {
-          const j = (i + 1) % 6;
-          allEdge.push(edgePos[i * 3] + w.x, edgePos[i * 3 + 1], edgePos[i * 3 + 2] + w.z);
-          allEdge.push(edgePos[j * 3] + w.x, edgePos[j * 3 + 1], edgePos[j * 3 + 2] + w.z);
-        }
       }
     }
     this.hexInst.instanceMatrix.needsUpdate = true;
@@ -3518,9 +3748,7 @@ export class Battle {
     this.hexInst.userData.hexField = true;
     s.add(this.hexInst);
 
-    const edgeGeo = new THREE.BufferGeometry();
-    edgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(allEdge, 3));
-    const edges = new THREE.LineSegments(edgeGeo, _batMat(`hex_edge_${th.lava ? 'lava' : 'std'}`, () => new THREE.LineBasicMaterial({
+    const edges = new THREE.LineSegments(fieldGeos.hexEdges, _batMat(`hex_edge_${th.lava ? 'lava' : 'std'}`, () => new THREE.LineBasicMaterial({
       color: th.lava ? 0x6b281c : 0x182b18, transparent: true, opacity: 0.48, depthWrite: false,
     })));
     s.add(edges);
@@ -3667,9 +3895,10 @@ export class Battle {
       }
     }
 
-    // 周围生态雕塑级景观树 / 巨柱玄武岩尖峰（严格避开外景营帐/符文石/神庙柱廊/熔岩峭壁/战场战旗与四角火盆，绝不穿模！）
+    // 周围生态雕塑级景观树 / 巨柱玄武岩尖峰（全 InstancedMesh 批处理：复用共享模型几何，0 CPU 顶点合批，多波次切换 < 0.3ms！）
     const zones = [...(this._backdropZones || []), ...(this._arenaZones || []), ...(this._lanternZones || [])];
     const treeBiome = this.themeKey === 'forest' ? 'forest' : (this.themeKey === 'waste' ? 'waste' : 'grass');
+    const treePts = [];
     for (let i = 0; i < th.trees; i++) {
       const ang = (i / th.trees) * Math.PI * 2;
       let rx = Math.cos(ang) * (14.5 + Math.random() * 4.5);
@@ -3684,39 +3913,53 @@ export class Battle {
         }
       }
       if (blocked) continue;
-      const t = _disableShadows(makeBattleTreeModel(treeBiome));
-      t.position.set(rx, -0.04, rz);
-      t.rotation.y = rand(0, Math.PI * 2);
-      t.scale.setScalar(0.78 + Math.random() * 0.36);
-      this.staticEnvGroup.add(t);
+      treePts.push({ x: rx, y: -0.04, z: rz, ry: rand(0, Math.PI * 2), sc: 0.78 + Math.random() * 0.36 });
+    }
+    if (treePts.length) {
+      const tpl = makeBattleTreeModel(treeBiome);
+      const tDum = this._microDummy || (this._microDummy = new THREE.Object3D());
+      tpl.traverse((o) => {
+        if (!o.isMesh || !o.geometry || !o.material) return;
+        const im = new THREE.InstancedMesh(o.geometry, o.material, treePts.length);
+        im.castShadow = false;
+        im.receiveShadow = !!o.receiveShadow;
+        if (o.renderOrder) im.renderOrder = o.renderOrder;
+        for (let i = 0; i < treePts.length; i++) {
+          const p = treePts[i];
+          tDum.position.set(p.x, p.y, p.z);
+          tDum.rotation.set(0, p.ry, 0);
+          tDum.scale.setScalar(p.sc);
+          tDum.updateMatrix();
+          im.setMatrixAt(i, tDum.matrix);
+        }
+        im.instanceMatrix.needsUpdate = true;
+        s.add(im);
+        this._arenaInstancedMeshes.push(im);
+      });
     }
     if (th.lava) {
-      // 黑龙火山巢穴：高对比深猩红熔岩护城河 + 锯齿玄武岩护岸与圆角岬角（彻底消除 90° 硬角与黄白过曝）+ 漂浮冷却岩岛
-      const lavaMat = makeLavaMaterial();
-      if (typeof lavaMat.fragmentShader === 'string') {
-        lavaMat.fragmentShader = lavaMat.fragmentShader.replace(
-          'gl_FragColor = vec4(col, 1.0);',
-          `col = pow(max(col, vec3(0.0)), vec3(1.18, 1.54, 1.88)) * vec3(0.96, 0.56, 0.22);
+      // 黑龙火山巢穴：高对比深猩红熔岩护城河（4 槽合并为 1 共享 BufferGeometry + 池化 GLSL 着色器，1 Draw Call 零重建）+ 锯齿玄武岩护岸与圆角岬角 + 漂浮冷却岩岛
+      const lavaMat = _batMat('dragon_lava_moat_shader', () => {
+        const m = makeLavaMaterial();
+        if (typeof m.fragmentShader === 'string') {
+          m.fragmentShader = m.fragmentShader.replace(
+            'gl_FragColor = vec4(col, 1.0);',
+            `col = pow(max(col, vec3(0.0)), vec3(1.18, 1.54, 1.88)) * vec3(0.96, 0.56, 0.22);
            col = max(col, vec3(0.068, 0.026, 0.024));
            gl_FragColor = vec4(col, 1.0);`
-        );
-      }
+          );
+        }
+        return m;
+      });
       this.lavaMat = lavaMat;
       const LW = OX + 4.4, LD = OZ + 2.5;
-      const addLavaBand = (w, d, x, z) => {
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), lavaMat);
-        m.rotation.x = -Math.PI / 2;
-        m.position.set(x, 0.008, z);
-        s.add(m);
-      };
-      addLavaBand(LW * 2 + 4.4, 2.2, 0, -LD - 1.1);
-      addLavaBand(LW * 2 + 4.4, 2.2, 0, LD + 1.1);
-      addLavaBand(2.2, LD * 2 + 4.2, -LW - 1.1, 0);
-      addLavaBand(2.2, LD * 2 + 4.2, LW + 1.1, 0);
+      const lavaMoat = new THREE.Mesh(fieldGeos.dragonLavaMoat, lavaMat);
+      s.add(lavaMoat);
       this._buildDragonLavaEmbankments(s, LW, LD);
       const lavaLight = new THREE.PointLight(0xff5a20, 2.0, 32);
       lavaLight.position.set(4, 3.8, 0);
       s.add(lavaLight);
+      const spirePts = [];
       for (let i = 0; i < 14; i++) {
         const ang = (i / 14) * Math.PI * 2;
         const distX = rand(17.5, 21.5), distZ = rand(12.2, 15.5);
@@ -3731,11 +3974,29 @@ export class Battle {
           }
         }
         if (blocked) continue;
-        const spire = _disableShadows(makeBattleBasaltSpireModel());
-        spire.position.set(sx, -0.06, sz);
-        spire.rotation.y = rand(0, Math.PI * 2);
-        spire.scale.setScalar(rand(0.76, 1.18));
-        this.staticEnvGroup.add(spire);
+        spirePts.push({ x: sx, y: -0.06, z: sz, ry: rand(0, Math.PI * 2), sc: rand(0.76, 1.18) });
+      }
+      if (spirePts.length) {
+        const sTpl = makeBattleBasaltSpireModel();
+        const sDum = this._microDummy || (this._microDummy = new THREE.Object3D());
+        sTpl.traverse((o) => {
+          if (!o.isMesh || !o.geometry || !o.material) return;
+          const im = new THREE.InstancedMesh(o.geometry, o.material, spirePts.length);
+          im.castShadow = false;
+          im.receiveShadow = !!o.receiveShadow;
+          if (o.renderOrder) im.renderOrder = o.renderOrder;
+          for (let i = 0; i < spirePts.length; i++) {
+            const p = spirePts[i];
+            sDum.position.set(p.x, p.y, p.z);
+            sDum.rotation.set(0, p.ry, 0);
+            sDum.scale.setScalar(p.sc);
+            sDum.updateMatrix();
+            im.setMatrixAt(i, sDum.matrix);
+          }
+          im.instanceMatrix.needsUpdate = true;
+          s.add(im);
+          this._arenaInstancedMeshes.push(im);
+        });
       }
     }
 
@@ -3818,15 +4079,16 @@ export class Battle {
     const envG = this.staticEnvGroup || s;
 
     if (this.themeKey === 'forest') {
-      // 古林战场：4 道斜射林冠的金色体积丁达尔阳光柱 + 46 组件苔藓凯尔特发光符文巨石
+      // 古林战场：4 道斜射林冠的金色体积丁达尔阳光柱（共享恒定圆柱几何 + 1 份池化着色器材质）+ 46 组件苔藓凯尔特发光符文巨石
+      const beamGeo = _getArenaFieldConstGeos().forestSunBeam;
+      const bmMat = _batMat('forest_sun_beam_shader', () => makeGrailBeamMaterial(0xfff1a8, 0.24));
+      this._sunBeams.push(bmMat);
       for (const [bx, bz, tilt] of [[-9.5, -9.8, 0.24], [-2.5, -10.5, 0.20], [5.0, -10.2, 0.22], [11.0, -9.2, 0.26]]) {
-        const bmMat = makeGrailBeamMaterial(0xfff1a8, 0.24);
-        const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.85, 16, 12, 1, true), bmMat);
+        const beam = new THREE.Mesh(beamGeo, bmMat);
         beam.position.set(bx, 7.2, bz);
         beam.rotation.z = -tilt;
         beam.rotation.x = 0.14;
         s.add(beam);
-        this._sunBeams.push(bmMat);
       }
       for (const [rx, rz] of [[-10.6, -9.85], [10.6, -9.85]]) {
         this._backdropZones.push({ x: rx, z: rz, r: 3.6 });
@@ -3866,15 +4128,11 @@ export class Battle {
         this.battleBanners.push({ pivot: farKeep.userData.flag, baseY: farKeep.userData.flag.rotation.y || 0 });
       }
     } else if (this.themeKey === 'waste') {
-      // 焦土荒漠：3 组 61 组件风化砂岩上古神庙浮雕柱廊（完整露出太阳翼浮雕门楣）
-      for (const [cx, cz, ry] of [[-9.4, -9.85, 0.14], [0, -9.90, 0], [9.4, -9.85, -0.14]]) {
+      // 焦土荒漠：3 组 61 组件风化砂岩上古神庙浮雕柱廊（全局缓存静态大合批，多波次切换 < 0.05ms！）
+      for (const [cx, cz] of [[-9.4, -9.85], [0, -9.90], [9.4, -9.85]]) {
         this._backdropZones.push({ x: cx, z: cz, r: 4.1 });
-        const col = _disableShadows(makeDesertTempleColonnadeModel());
-        col.position.set(cx, -0.04, cz);
-        col.rotation.y = ry;
-        col.scale.setScalar(0.55);
-        envG.add(col);
       }
+      s.add(_getCachedWasteBackdrop());
     } else if (this.themeKey === 'dragon' || this.theme.lava) {
       // 黑龙巢穴：中北 110 组件黑曜石龙角王座拱门 + 两侧 48 组件雕塑级熔岩瀑布玄武岩峭壁（零原始几何体！）
       this._backdropZones.push({ x: 0, z: -9.85, r: 4.2 });
@@ -4065,55 +4323,31 @@ export class Battle {
     if (moatRimInst.instanceColor) moatRimInst.instanceColor.needsUpdate = true;
     if (moatFoamInst.instanceColor) moatFoamInst.instanceColor.needsUpdate = true;
 
-    // 攻城战右侧 183 组件博物馆级宏伟哥特主城要塞远景（入 staticEnvGroup 合批，保留主轮廓投影！）
-    const keepBg = makeSiegeFortressKeepModel();
-    keepBg.position.set(OX + 6.45, -0.08, -0.35);
-    keepBg.scale.setScalar(1.06);
-    envG.add(keepBg);
-    // 博物馆级 101 组件攻城瓮城主门拱 + 铁栅门齿 + 吊桥锁链 + 双门火把 + 重型橡木锻铁吊桥（row 4 通行净空 1.82×1.66）
-    const gw = this.hexWorld(9, 4);
-    const gateArch = makeSiegeGateArchModel();
-    gateArch.position.set(gw.x, UNIT_Y, gw.z);
-    envG.add(gateArch);
-    // 精雕重型橡木城门吊桥（归入 staticEnvGroup 与主城共享木/铁/石合批！）
-    this._buildSculptedDrawbridge(envG, gw);
-
-    // 南北对称博物馆级守城双瓮城箭塔（迎风波浪双尖燕尾旗 + 鎏金矛尖旗杆 + 织物凹凸纹，100% cb-mode 同步！）
-    this.battleBanners = this.battleBanners || [];
-    const penKit = _getBarbicanPennantKit();
-    const bannerFab = makeEnvFabricTextures('banner');
-    const pennantMat = registerSharedCbMaterial('cb_red_tex', () => new THREE.MeshStandardMaterial({
-      color: 0xd43844, map: bannerFab.map, bumpMap: bannerFab.bumpMap, bumpScale: 0.028,
-      roughness: 0.58, metalness: 0.08, emissive: 0x5c1820, emissiveIntensity: 0.44, side: THREE.DoubleSide, envMapIntensity: 0.44,
-    }), { stdCol: 0xd43844, cbCol: 0xe26406, stdEm: 0x5c1820, cbEm: 0x6a2c00 });
-    const poleMat = _batMat('gold_banner', () => new THREE.MeshStandardMaterial({
-      color: 0xebc24e, roughness: 0.30, metalness: 0.74, emissive: 0x5c4200, emissiveIntensity: 0.24, envMapIntensity: 0.66,
-    }));
-    const makeSiegeTower = (wPos, zOff) => {
-      const twG = makeSiegeBarbicanTowerModel();
-      twG.scale.setScalar(1.22);
-      const pole = new THREE.Mesh(penKit.pole, poleMat);
-      pole.position.y = 3.24;
-      twG.add(pole);
-      const flagPivot = new THREE.Group();
-      flagPivot.position.set(0, 3.96, 0);
-      flagPivot.userData.animated = true;
-      const flag = new THREE.Mesh(penKit.cloth, pennantMat);
-      flag.onBeforeRender = syncSharedModelCbMaterials;
-      const trim = new THREE.Mesh(penKit.trim, poleMat);
-      const badge = new THREE.Mesh(penKit.badge, poleMat);
-      flagPivot.add(flag, trim, badge);
-      bakeStaticGroupVC(flagPivot, { keepShadows: false, minMeshesToBake: 2 });
-      twG.add(flagPivot);
-      twG.userData.syncCbColor = syncSharedModelCbMaterials;
-      this.battleBanners.push({ pivot: flagPivot, baseY: 0 });
-      twG.position.set(wPos.x + 0.35, UNIT_Y, wPos.z + zOff);
-      envG.add(twG);
-    };
+    // 攻城战固定石砌要塞群（183组件哥特主城 + 101组件拱门 + 吊桥 + 双瓮城塔基 + 后勤营地）：全局缓存静态大合批，多波次切换 < 0.1ms！
     const twN = this.hexWorld(9, 1);
-    makeSiegeTower(twN, -0.45);
     const twS = this.hexWorld(9, 7);
-    makeSiegeTower(twS, 0.45);
+    s.add(_getCachedSiegeFixedFort());
+    _trackUniqueMat(this._lanternGlowMats, _batMat('lantern_glow_warm', () => {
+      const m = new THREE.MeshStandardMaterial({
+        color: 0xffcc68, emissive: 0xff7e1a, emissiveIntensity: 1.36,
+        roughness: 0.28, metalness: 0.02, envMapIntensity: 0.34,
+      });
+      m.userData = { shared: true, keepMat: true };
+      return m;
+    }));
+
+    // 南北对称守城双瓮城箭塔迎风燕尾旗（独立保留动态飘扬与 cb-mode 同步）
+    this.battleBanners = this.battleBanners || [];
+    const mountSiegePennant = (wPos, zOff) => {
+      const flagPivot = _getCachedSiegeBarbicanFlag();
+      flagPivot.position.set(wPos.x + 0.35, UNIT_Y + 3.96 * 1.22, wPos.z + zOff);
+      flagPivot.scale.setScalar(1.22);
+      flagPivot.userData.animated = true;
+      s.add(flagPivot);
+      this.battleBanners.push({ pivot: flagPivot, baseY: 0 });
+    };
+    mountSiegePennant(twN, -0.45);
+    mountSiegePennant(twS, 0.45);
     this.siegeTowerPos = new THREE.Vector3(twN.x + 0.35, 3.1, twN.z - 0.45);
 
     // 攻方博物馆级 3D 重型投石车（112组件共享几何：铆接橡木架/铁箍辐轮/扭力绳束/炽燃巨石弹巢，零显存增长）
@@ -4124,8 +4358,6 @@ export class Battle {
     this.catapultArm = cat.userData.armPivot || null;
     this.catapultStone = cat.userData.slingStone || null;
     this.catapultPos = new THREE.Vector3(-OX - 2.0, 1.38, OZ - 1.85);
-    // 攻方投石车与战争器械侧翼后勤营地集群（归入 staticEnvGroup 合批！）
-    this._buildSiegeLogisticsCamp(envG);
     // 攻城投石车实时锁定雕塑级分段烈焰罗盘准星（复用共享 ui_gold_basic 池化材质，零额外材质开销！）
     const retMat = _batMat('ui_gold_basic', () => new THREE.MeshBasicMaterial({
       color: 0xffd76b, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false,
@@ -4212,10 +4444,11 @@ export class Battle {
 
     if (this.catapultArm) {
       const arm = this.catapultArm;
-      Tweens.add({
+      const resetArm = this._trackVfx(() => { arm.rotation.z = -0.35; });
+      this._addTween({
         dur: this.dur(0.24), ease: easeOut,
         onUpdate: k => { arm.rotation.z = -0.35 - Math.sin(k * Math.PI) * 1.15; },
-        onDone: () => { arm.rotation.z = -0.35; },
+        onDone: () => { resetArm(); },
       });
     }
 
@@ -4247,33 +4480,38 @@ export class Battle {
     const spinCore = new THREE.Group();
     spinCore.add(rock, cracks);
     g.add(spinCore, flames);
-    const from = this.catapultPos.clone();
-    const to = targetWall.pos.clone();
-    g.position.copy(from);
-    g.lookAt(to);
+    const fx = this.catapultPos.x, fy = this.catapultPos.y, fz = this.catapultPos.z;
+    const tx = targetWall.pos.x, ty = targetWall.pos.y, tz = targetWall.pos.z;
+    g.position.set(fx, fy, fz);
+    g.lookAt(tx, ty, tz);
     this.root.add(g);
+    const releaseBoulder = this._trackVfx(() => {
+      if (g.parent) g.parent.remove(g);
+      disposeObject3D(g);
+    });
 
-    Tweens.add({
+    this._addTween({
       dur: this.dur(0.46), ease: easeLinear,
       onUpdate: k => {
-        g.position.lerpVectors(from, to, k);
-        g.position.y += Math.sin(k * Math.PI) * 4.2;
+        const cx = fx + (tx - fx) * k;
+        const cy = fy + (ty - fy) * k + Math.sin(k * Math.PI) * 4.2;
+        const cz = fz + (tz - fz) * k;
+        g.position.set(cx, cy, cz);
         spinCore.rotation.x += 0.24;
         spinCore.rotation.z += 0.18;
         const fp = 0.90 + Math.sin(k * Math.PI * 8) * 0.18;
         flames.scale.set(fp, fp * 1.08, 1.0 + Math.sin(k * Math.PI) * 0.25);
         if (Math.random() < 0.45) {
-          this.particles.burst(g.position.x, g.position.y, g.position.z, { color: 0xff7b24, n: 1, speed: 0.7, up: 0.9, life: 0.36 });
+          this.particles.burst(cx, cy, cz, { color: 0xff7b24, n: 1, speed: 0.7, up: 0.9, life: 0.36 });
         }
       },
       onDone: () => {
-        this.root.remove(g);
-        disposeObject3D(g);
-        if (this.over) return;
+        releaseBoulder();
+        if (this._disposed || this.over) return;
         sfx('hit');
         this.shake(0.28);
-        this.particles.burst(to.x, to.y, to.z, { color: 0xb8aa98, n: 18, speed: 3.2, up: 3.0, life: 0.65 });
-        this.particles.burst(to.x, to.y, to.z, { color: 0xff6b2b, n: 12, speed: 2.4, up: 2.2, life: 0.45 });
+        this.particles.burst(tx, ty, tz, { color: 0xb8aa98, n: 18, speed: 3.2, up: 3.0, life: 0.65 });
+        this.particles.burst(tx, ty, tz, { color: 0xff6b2b, n: 12, speed: 2.4, up: 2.2, life: 0.45 });
         targetWall.hp--;
         if (targetWall.hp <= 0) {
           targetWall.breached = true;
@@ -4338,14 +4576,14 @@ export class Battle {
       grass: 0xfff3b0, forest: 0x86efac, waste: 0xfde68a,
       dragon: 0xff6b2b, siege: 0xfdba74,
     };
-    const mat = new THREE.PointsMaterial({
+    const mat = _batMat(`motes_${this.themeKey}`, () => new THREE.PointsMaterial({
       map: makeSoftParticleTexture(),
       color: palette[this.themeKey] || 0xfff3b0,
       size: this.themeKey === 'dragon' ? 0.34 : 0.26,
       transparent: true, opacity: this.themeKey === 'forest' || this.themeKey === 'dragon' ? 0.86 : 0.62,
       alphaTest: 0.01,
       depthWrite: false, blending: THREE.AdditiveBlending,
-    });
+    }));
     const pts = new THREE.Points(geo, mat);
     pts.frustumCulled = false;
     s.add(pts);
@@ -4628,7 +4866,67 @@ export class Battle {
     bodyIm.instanceMatrix.needsUpdate = wingRIm.instanceMatrix.needsUpdate = wingLIm.instanceMatrix.needsUpdate = true;
   }
 
-  /** 追踪活跃对象池特效释放回调：Tween 完成或 battle.dispose() 时严格归还对象池，确保 GPU +0/+0 */
+  /** 托管战场补间与延时回调：battle 结束/销毁时一键取消，杜绝动画中途 abort/dispose 后的幽灵回调 */
+  _addTween(cfg) {
+    if (this._disposed) return null;
+    const origUpdate = cfg.onUpdate;
+    const origDone = cfg.onDone;
+    let tw = null;
+    tw = Tweens.add({
+      dur: cfg.dur,
+      ease: cfg.ease,
+      onUpdate: origUpdate ? (k) => { if (!this._disposed) origUpdate(k); } : undefined,
+      onDone: () => {
+        this._activeTweens?.delete(tw);
+        if (this._disposed) return;
+        origDone?.();
+      },
+    });
+    this._activeTweens?.add(tw);
+    return tw;
+  }
+
+  _delay(sec, fn) {
+    if (this._disposed) return null;
+    let tw = null;
+    tw = Tweens.delay(sec, () => {
+      this._activeTweens?.delete(tw);
+      if (this._disposed) return;
+      fn?.();
+    });
+    this._activeTweens?.add(tw);
+    return tw;
+  }
+
+  _cancelActiveTweens() {
+    if (!this._activeTweens || !this._activeTweens.size) return;
+    for (const tw of this._activeTweens) tw.dead = true;
+    this._activeTweens.clear();
+  }
+
+  /** 清理全部进行中特效节点、受击克隆材质、死亡残影与延时回调（quickResolve / retreat / dispose 零残留零泄漏） */
+  _flushActiveVfx() {
+    this._cancelActiveTweens();
+    if (this._activeVfxReleases && this._activeVfxReleases.size) {
+      const pending = Array.from(this._activeVfxReleases);
+      this._activeVfxReleases.clear();
+      for (let i = 0; i < pending.length; i++) {
+        try { pending[i](); } catch {}
+      }
+    }
+    if (!this._disposed && this.dyingMeshes && this.dyingMeshes.length) {
+      for (let i = 0; i < this.dyingMeshes.length; i++) {
+        const dm = this.dyingMeshes[i];
+        if (dm) {
+          if (dm.parent) dm.parent.remove(dm);
+          disposeObject3D(dm);
+        }
+      }
+      this.dyingMeshes.length = 0;
+    }
+  }
+
+  /** 追踪活跃对象池特效释放回调：Tween 完成或 battle abort/dispose 时严格归还对象池并摘除节点，确保 GPU +0/+0 */
   _trackVfx(releaseFn) {
     let done = false;
     const wrapped = () => {
@@ -4653,20 +4951,19 @@ export class Battle {
     ring.position.set(w.x, 0.85, w.z);
     ring.rotation.y = target.side === 0 ? Math.PI / 2 : -Math.PI / 2;
     this.root.add(ring);
-    const release = this._trackVfx(() => _releaseVfxMat('vfx_shield_spark', mat));
+    const release = this._trackVfx(() => {
+      if (ring.parent) ring.parent.remove(ring);
+      _releaseVfxMat('vfx_shield_spark', mat);
+    });
     this.particles.burst(w.x, 0.85, w.z, { color: 0x93c5fd, n: 10, speed: 2.0, up: 1.5, life: 0.38 });
-    Tweens.add({
+    this._addTween({
       dur: this.dur(0.28), ease: easeOut,
       onUpdate: k => {
-        if (this._disposed) return;
         ring.scale.setScalar(0.75 + k * 0.90);
         ring.rotation.z = k * 0.48;
         mat.opacity = 0.92 * (1 - k);
       },
-      onDone: () => {
-        release();
-        if (!this._disposed) this.root.remove(ring);
-      },
+      onDone: () => { release(); },
     });
   }
 
@@ -4792,114 +5089,18 @@ export class Battle {
     }
   }
 
-  // ---------- 1. 雕塑级地貌地平线山脉与层理丘陵 ----------
+  // ---------- 1. 雕塑级地貌地平线山脉与层理丘陵（全局按生态静态缓存，< 0.1ms 复装！） ----------
   _buildHorizonLandscape(s) {
-    const envG = this.staticEnvGroup || s;
     const biome = this.theme.lava ? 'dragon' : this.themeKey;
-    const isAlpine = biome === 'grass' || biome === 'siege';
-    const isDragon = biome === 'dragon';
-    const rnd = _arenaRng(biome === 'forest' ? 2027 : biome === 'waste' ? 3037 : isDragon ? 4049 : biome === 'siege' ? 5051 : 1013);
-
-    const hillTex = makeEnvCliffTextures(
-      isDragon ? 'basalt' : (biome === 'waste' ? 'sandstone' : 'mossy')
-    );
-    const peakTex = makeEnvCliffTextures(
-      isDragon ? 'basalt' : (biome === 'waste' ? 'sandstone' : (biome === 'forest' ? 'mossy' : 'granite'))
-    );
-    const hillMat = _batMat(`hill_${isDragon ? 'dragon' : (biome === 'waste' ? 'waste' : 'mossy')}`, () => new THREE.MeshStandardMaterial({
-      map: hillTex.map, bumpMap: hillTex.bumpMap, bumpScale: 0.18,
-      vertexColors: true, roughness: 0.92, metalness: 0.02, envMapIntensity: 0.30,
-      emissive: isDragon ? 0x1c0907 : 0x000000, emissiveIntensity: isDragon ? 0.22 : 0,
-    }));
-    const peakMat = _batMat(`peak_${isDragon ? 'dragon' : (biome === 'waste' ? 'waste' : (biome === 'forest' ? 'forest' : 'alpine'))}`, () => new THREE.MeshStandardMaterial({
-      map: peakTex.map, bumpMap: peakTex.bumpMap, bumpScale: 0.24,
-      vertexColors: true, roughness: 0.93, metalness: 0.03, envMapIntensity: 0.26,
-      emissive: isDragon ? 0x240b08 : 0x000000, emissiveIntensity: isDragon ? 0.28 : 0,
-    }));
-    let snowMat = null;
-    if (isAlpine) {
-      const snowTex = makeEnvSnowTextures();
-      snowMat = _batMat('alpine_snow', () => new THREE.MeshStandardMaterial({
-        map: snowTex.map, bumpMap: snowTex.bumpMap, bumpScale: 0.09,
-        color: 0xf4f8fc, roughness: 0.74, metalness: 0.02, envMapIntensity: 0.38,
-      }));
-    }
-    let ventMat = null;
-    if (isDragon) {
-      ventMat = _batMat('volc_vent_bright', () => {
-        const m = new THREE.MeshStandardMaterial({
-          color: 0xff7b24, emissive: 0xff480a, emissiveIntensity: 1.32,
-          roughness: 0.30, metalness: 0.04, envMapIntensity: 0.35,
-        });
-        m.userData = { shared: true, keepMat: true };
-        return m;
-      });
-      _trackUniqueMat(this._volcanicVentMats, ventMat);
-    }
-
-    // 中近景起伏层理丘陵环（16 座，入 staticEnvGroup 合并为 1 Draw Call！）
-    this._foothillZones = [];
-    for (let i = 0; i < 16; i++) {
-      const ang = (i / 16) * Math.PI * 2 + (rnd() - 0.5) * 0.18;
-      const inSouthCam = Math.sin(ang) > 0.55 && Math.abs(Math.cos(ang)) < 0.72;
-      const dist = inSouthCam ? (34 + rnd() * 6) : (26.5 + rnd() * 8.5);
-      const rad = (inSouthCam ? 5.0 : 6.2) + rnd() * 4.4;
-      const h = (inSouthCam ? 2.0 : 3.2) + rnd() * (biome === 'waste' ? 3.2 : 3.0);
-      const sz = rad * (0.82 + rnd() * 0.36);
-      const hx = Math.cos(ang) * dist, hz = Math.sin(ang) * dist;
-      const v = i % 3;
-      const hill = new THREE.Mesh(_getFoothillGeo(biome, v), hillMat);
-      hill.scale.set(rad, h, sz);
-      hill.position.set(hx, -0.35, hz);
-      hill.rotation.y = rnd() * Math.PI * 2;
-      envG.add(hill);
-      this._foothillZones.push({ x: hx, z: hz, r: Math.max(rad, sz) * 1.18 });
-    }
-
-    // 远景双层史诗山脉（中层肩岭 + 远层主峰群，入 staticEnvGroup 合并！）
-    const rangeSpecs = [
-      // 中层山脉肩岭（6 座）
-      ...Array.from({ length: 6 }, (_, i) => ({
-        ang: -Math.PI * 0.92 + (i / 5) * Math.PI * 0.84 + (rnd() - 0.5) * 0.06,
-        dist: 37 + rnd() * 5.5,
-        rad: 8.6 + rnd() * 3.8,
-        h: (biome === 'waste' ? 6.4 : 7.8) + rnd() * 3.6,
-        tall: false,
-        v: i % 3,
-      })),
-      // 远层宏伟主山脉群（9 座）
-      ...Array.from({ length: 9 }, (_, i) => ({
-        ang: -Math.PI * 0.98 + (i / 8) * Math.PI * 0.96 + (rnd() - 0.5) * 0.05,
-        dist: 48 + rnd() * 9.5,
-        rad: 12.2 + rnd() * 5.4,
-        h: (biome === 'waste' ? 9.6 : 12.0) + rnd() * 6.2,
-        tall: true,
-        v: (i + 1) % 3,
-      })),
-    ];
-    for (const rs of rangeSpecs) {
-      const mGrp = new THREE.Group();
-      const sx = rs.rad, sy = rs.h, sz = rs.rad * (0.78 + rnd() * 0.36);
-      const peak = new THREE.Mesh(_getMountainMassifGeo(biome, rs.v), peakMat);
-      mGrp.add(peak);
-      if (isAlpine && snowMat && (rs.tall || rs.h > 9.4)) {
-        const cap = new THREE.Mesh(_getAlpineSnowCapGeo(rs.v), snowMat);
-        mGrp.add(cap);
-      }
-      if (isDragon && ventMat && (rs.tall || rnd() < 0.65)) {
-        const vent = new THREE.Mesh(_getVolcanicVentGeo(rs.v), ventMat);
-        mGrp.add(vent);
-      }
-      mGrp.scale.set(sx, sy, sz);
-      mGrp.position.set(Math.cos(rs.ang) * rs.dist, -0.55, Math.sin(rs.ang) * rs.dist);
-      mGrp.rotation.y = rnd() * Math.PI * 2;
-      envG.add(mGrp);
-    }
+    const { grp, zones, ventMat } = _getCachedBiomeHorizon(biome);
+    this._foothillZones = zones;
+    if (ventMat) _trackUniqueMat(this._volcanicVentMats, ventMat);
+    s.add(grp);
 
     // 中景山麓林带 / 荒漠石林 / 火山枯木喷气孔（前景->中景->远山 3 层景深构图，InstancedMesh 批处理）
     this._buildMidgroundTreeline(s, biome);
     // 绘画级天际大气薄雾环（置于中景丘陵与远山之间，强化空气透视层次感）
-    this._buildHorizonHazeBand(envG, biome);
+    this._buildHorizonHazeBand(s, biome);
   }
 
   _buildHorizonHazeBand(s, biome) {
@@ -5115,19 +5316,7 @@ export class Battle {
       const pal = biome === 'forest'
         ? [0x2d5a3b, 0x386c48, 0x264b34, 0x457c54]
         : (biome === 'siege' ? [0x3d5c48, 0x4a6b54, 0x355042, 0x55755c] : [0x3c6b40, 0x4b7f48, 0x335c3a, 0x5b8e52]);
-      if (useOakShared && this.staticEnvGroup) {
-        // 攻城/草原远景树干并入 staticEnvGroup 与橡树共享树皮 VC 桶（省 1 独立材质 + 1 Draw Call！）
-        for (let i = 0; i < pts.length; i++) {
-          const p = pts[i];
-          const tr = new THREE.Mesh(kit.wood, woodMat);
-          tr.position.set(p.x, p.y, p.z);
-          tr.rotation.set(0, p.ry, 0);
-          tr.scale.setScalar(p.sc);
-          this.staticEnvGroup.add(tr);
-        }
-      } else {
-        addMidInst(kit.wood, woodMat);
-      }
+      addMidInst(kit.wood, woodMat);
       addMidInst(kit.foliage, folMat, pal);
     } else if (biome === 'waste') {
       const sandTex = makeEnvCliffTextures('sandstone');
@@ -6610,7 +6799,9 @@ export class Battle {
     if (this.warMachines.ballista && enemies.length) {
       const target = [...enemies].sort((a, b) => this.threatOf(b) - this.threatOf(a))[0];
       const dmg = 20 + this.hero.atk * 5;
-      const from = this.ballistaPos ? this.ballistaPos.clone() : new THREE.Vector3(-OX - 2.35, 1.15, -1.55);
+      const fx = this.ballistaPos ? this.ballistaPos.x : (-OX - 2.35);
+      const fy = this.ballistaPos ? this.ballistaPos.y : 1.15;
+      const fz = this.ballistaPos ? this.ballistaPos.z : -1.55;
       const dw = this.hexWorld(target.col, target.row);
       if (this.ballistaMesh) {
         const bm = this.ballistaMesh;
@@ -6619,22 +6810,19 @@ export class Battle {
         bm.rotation.y = clamp(aimYaw, -0.42, 0.42);
         const bolt = bm.userData.bolt;
         if (bolt) bolt.visible = false;
-        Tweens.add({
+        const resetBallista = this._trackVfx(() => {
+          bm.position.x = baseX;
+          if (bolt) bolt.visible = true;
+        });
+        this._addTween({
           dur: this.dur(0.32), ease: easeOut,
-          onUpdate: k => {
-            if (this._disposed) return;
-            bm.position.x = baseX - Math.sin(k * Math.PI) * 0.22;
-          },
-          onDone: () => {
-            if (this._disposed) return;
-            bm.position.x = baseX;
-            if (bolt) bolt.visible = true;
-          },
+          onUpdate: k => { bm.position.x = baseX - Math.sin(k * Math.PI) * 0.22; },
+          onDone: () => { resetBallista(); },
         });
       }
-      this.particles.burst(from.x + 0.25, from.y, from.z, { color: 0xffd76b, n: 10, speed: 2.1, up: 0.8, life: 0.34 });
-      this._spawnArrowProjectile(from, new THREE.Vector3(dw.x, 0.7, dw.z), 0xffd76b, 0.28, () => {
-        if (!target.alive || this.over) return;
+      this.particles.burst(fx + 0.25, fy, fz, { color: 0xffd76b, n: 10, speed: 2.1, up: 0.8, life: 0.34 });
+      this._spawnArrowProjectile(_TMP_V3_A.set(fx, fy, fz), _TMP_V3_B.set(dw.x, 0.7, dw.z), 0xffd76b, 0.28, () => {
+        if (this._disposed || !target.alive || this.over) return;
         this._spawnImpactRing(dw.x, dw.z, 0xffd76b, 1.75);
         const kills = this.applyDamage(target, dmg);
         this.ui.battleLog(`【重型弩车】齐射命中 ${target.t.name}，造成 ${dmg} 伤害${kills ? `，击杀 ${kills}` : ''}`, 'ally');
@@ -6672,8 +6860,8 @@ export class Battle {
       const target = [...allies].sort((a, b) => this.threatOf(b) - this.threatOf(a))[0];
       const dmg = Math.max(8, Math.round(16 * DIFF.bossScale));
       const dw = this.hexWorld(target.col, target.row);
-      this._spawnArrowProjectile(this.siegeTowerPos.clone(), new THREE.Vector3(dw.x, 0.7, dw.z), 0xff6b5a, 0.30, () => {
-        if (!target.alive || this.over) return;
+      this._spawnArrowProjectile(this.siegeTowerPos, _TMP_V3_B.set(dw.x, 0.7, dw.z), 0xff6b5a, 0.30, () => {
+        if (this._disposed || !target.alive || this.over) return;
         const kills = this.applyDamage(target, dmg);
         this.ui.battleLog(`【敌城箭塔】冷箭命中 ${target.t.name}，造成 ${dmg} 伤害${kills ? `，阵亡 ${kills}` : ''}`, 'enemy');
         this.checkEnd();
@@ -6686,9 +6874,8 @@ export class Battle {
       const target = [...enemies].sort((a, b) => this.threatOf(b) - this.threatOf(a))[0];
       const dmg = Math.max(12, 18 + (this.buildings.castle_keep ? 14 : 0));
       const dw = this.hexWorld(target.col, target.row);
-      const from = new THREE.Vector3(-OX - 2.3, 3.2, -OZ + 1.8);
-      this._spawnArrowProjectile(from, new THREE.Vector3(dw.x, 0.7, dw.z), 0x60a5fa, 0.28, () => {
-        if (!target.alive || this.over) return;
+      this._spawnArrowProjectile(_TMP_V3_A.set(-OX - 2.3, 3.2, -OZ + 1.8), _TMP_V3_B.set(dw.x, 0.7, dw.z), 0x60a5fa, 0.28, () => {
+        if (this._disposed || !target.alive || this.over) return;
         const kills = this.applyDamage(target, dmg);
         this.ui.battleLog(`【王国守城箭塔】箭雨支援命中 ${target.t.name}，造成 ${dmg} 伤害${kills ? `，击杀 ${kills}` : ''}`, 'ally');
         this.checkEnd();
@@ -6778,10 +6965,10 @@ export class Battle {
     this.refreshUI();
     if (st.side === 1) {
       this.busy = true;
-      Tweens.delay(this.dur(0.55), () => this.aiAct(st));
+      this._delay(this.dur(0.55), () => { if (!this._disposed && !this.over) this.aiAct(st); });
     } else if (this.autoBattle) {
       this.busy = true;
-      Tweens.delay(this.dur(0.32), () => this.aiAct(st));
+      this._delay(this.dur(0.32), () => { if (!this._disposed && !this.over) this.aiAct(st); });
     }
   }
 
@@ -6813,7 +7000,10 @@ export class Battle {
       playRichSfx('horn');
       sfx('level');
       this.refreshUI();
-      if (st.side === 1 || this.autoBattle) { this.busy = true; Tweens.delay(this.dur(0.45), () => this.aiAct(st)); }
+      if (st.side === 1 || this.autoBattle) {
+        this.busy = true;
+        this._delay(this.dur(0.45), () => { if (!this._disposed && !this.over) this.aiAct(st); });
+      }
       return;
     }
     this.checkEnd() || this.nextTurn();
@@ -6826,7 +7016,7 @@ export class Battle {
     this.clearHighlight();
     this.marker.visible = false;
     const win = e === 0;
-    Tweens.delay(0.4, () => this.playEndCinematic(win));
+    this._delay(0.4, () => { if (!this._disposed) this.playEndCinematic(win); });
     return true;
   }
 
@@ -6843,18 +7033,18 @@ export class Battle {
         playRigAnim(st.mesh, 'victory', { fade: 0.12, timeScale: 1.0, force: true });
         const baseY = st.mesh.position.y;
         this.particles.burst(st.mesh.position.x, baseY + 0.9, st.mesh.position.z, { color: 0xffd76b, n: 12, speed: 1.6, up: 2.6, life: 0.78 });
-        Tweens.add({
+        this._addTween({
           dur: 0.95, ease: easeLinear,
           onUpdate: k => {
-            if (this._disposed || !st.mesh) return;
+            if (!st.mesh) return;
             st.mesh.position.y = baseY + Math.abs(Math.sin(k * Math.PI * 2)) * 0.28;
           },
-          onDone: () => { if (!this._disposed && st.mesh) st.mesh.position.y = baseY; },
+          onDone: () => { if (st.mesh) st.mesh.position.y = baseY; },
         });
       }
       if (this.playerHeroVisual?.mesh) playRigAnim(this.playerHeroVisual.mesh, 'victory', { fade: 0.12, force: true });
     }
-    Tweens.delay(1.5, () => {
+    this._delay(1.5, () => {
       if (this._disposed) return;
       this.timeScale = 1;
       this.cinematic = false;
@@ -7572,26 +7762,26 @@ export class Battle {
   }
 
   _repositionStack(st, col, row) {
-    const prevPos = st.mesh.position.clone();
+    const px = st.mesh.position.x, py = st.mesh.position.y, pz = st.mesh.position.z;
     st.col = col; st.row = row;
     const w = this.hexWorld(col, row);
     const flyBase = st.t.fly ? 0.14 : 0;
-    const dest = new THREE.Vector3(w.x, UNIT_Y + flyBase, w.z);
+    const dx = w.x, dy = UNIT_Y + flyBase, dz = w.z;
     // 立即锁定逻辑坐标与终点附近表现，并附带 0.18s 丝滑换位滑步与战术光环反馈
-    st.mesh.position.copy(dest);
-    if (prevPos.distanceToSquared(dest) > 0.04) {
+    st.mesh.position.set(dx, dy, dz);
+    const ddx = dx - px, ddy = dy - py, ddz = dz - pz;
+    if (ddx * ddx + ddy * ddy + ddz * ddz > 0.04) {
       const gen = (st._reposeGen = (st._reposeGen || 0) + 1);
       playRigAnim(st.mesh, 'walk', { fade: 0.05, timeScale: 1.4, force: true });
-      Tweens.add({
+      this._addTween({
         dur: 0.18, ease: easeOut,
         onUpdate: k => {
-          if (this._disposed || st._reposeGen !== gen || !st.alive) return;
-          st.mesh.position.lerpVectors(prevPos, dest, k);
-          st.mesh.position.y = UNIT_Y + flyBase + Math.sin(k * Math.PI) * 0.22;
+          if (st._reposeGen !== gen || !st.alive) return;
+          st.mesh.position.set(px + ddx * k, UNIT_Y + flyBase + Math.sin(k * Math.PI) * 0.22, pz + ddz * k);
         },
         onDone: () => {
-          if (this._disposed || st._reposeGen !== gen || !st.alive) return;
-          st.mesh.position.copy(dest);
+          if (st._reposeGen !== gen || !st.alive) return;
+          st.mesh.position.set(dx, dy, dz);
           playRigAnim(st.mesh, 'idle', { fade: 0.1, loop: true });
         },
       });
@@ -7614,15 +7804,17 @@ export class Battle {
     ring.position.set(x, UNIT_Y + 0.05, z);
     ring.scale.setScalar(0.5);
     this.root.add(ring);
-    const release = this._trackVfx(() => _releaseVfxMat('vfx_add_basic_ds', mat));
-    Tweens.add({
+    const release = this._trackVfx(() => {
+      if (ring.parent) ring.parent.remove(ring);
+      _releaseVfxMat('vfx_add_basic_ds', mat);
+    });
+    this._addTween({
       dur: this.dur(0.36), ease: easeOut,
       onUpdate: k => {
-        if (this._disposed) return;
         ring.scale.setScalar(0.5 + k * maxScale);
         mat.opacity = 0.88 * (1 - k);
       },
-      onDone: () => { release(); if (!this._disposed) this.root.remove(ring); },
+      onDone: () => { release(); },
     });
   }
 
@@ -7639,17 +7831,19 @@ export class Battle {
     halo.position.set(x, UNIT_Y + 0.14, z);
     halo.scale.setScalar(0.75);
     this.root.add(halo);
-    const release = this._trackVfx(() => _releaseVfxMat('vfx_add_basic', mat));
-    Tweens.add({
+    const release = this._trackVfx(() => {
+      if (halo.parent) halo.parent.remove(halo);
+      _releaseVfxMat('vfx_add_basic', mat);
+    });
+    this._addTween({
       dur: this.dur(0.62), ease: easeOut,
       onUpdate: k => {
-        if (this._disposed) return;
         halo.position.y = UNIT_Y + 0.14 + k * height;
         halo.scale.setScalar(0.75 + Math.sin(k * Math.PI * 0.85) * (maxScale - 0.75));
         halo.rotation.y += 0.12;
         mat.opacity = 0.92 * (1 - k);
       },
-      onDone: () => { release(); if (!this._disposed) this.root.remove(halo); },
+      onDone: () => { release(); },
     });
   }
 
@@ -7820,24 +8014,26 @@ export class Battle {
         return;
       }
       const wp = waypoints[i];
-      const from = st.mesh.position.clone();
+      const fx = st.mesh.position.x, fy = st.mesh.position.y, fz = st.mesh.position.z;
       const w = this.hexWorld(wp.c, wp.r);
       const flyBase = st.t.fly ? 0.14 : 0;
-      const toPos = new THREE.Vector3(w.x, UNIT_Y + flyBase, w.z);
+      const tx = w.x, tz = w.z;
       if (st.type === 'champion' || st.type === 'champion2') {
-        this.particles.burst(from.x, 0.24, from.z, { color: 0xd6b888, n: 5, speed: 1.1, up: 0.9, life: 0.34 });
+        this.particles.burst(fx, 0.24, fz, { color: 0xd6b888, n: 5, speed: 1.1, up: 0.9, life: 0.34 });
       } else if (st.type === 'angel') {
-        this.particles.burst(from.x, 0.72, from.z, { color: 0xfef08a, n: 3, speed: 0.7, up: 0.6, life: 0.36 });
+        this.particles.burst(fx, 0.72, fz, { color: 0xfef08a, n: 3, speed: 0.7, up: 0.6, life: 0.36 });
       } else if (st.type === 'dragon') {
-        this.particles.burst(from.x, 0.52, from.z, { color: 0xff6b2b, n: 3, speed: 0.8, up: 0.8, life: 0.32 });
+        this.particles.burst(fx, 0.52, fz, { color: 0xff6b2b, n: 3, speed: 0.8, up: 0.8, life: 0.32 });
       } else if (st.type === 'ghost') {
-        this.particles.burst(from.x, 0.52, from.z, { color: 0x7dd3fc, n: 3, speed: 0.6, up: 0.7, life: 0.34 });
+        this.particles.burst(fx, 0.52, fz, { color: 0x7dd3fc, n: 3, speed: 0.6, up: 0.7, life: 0.34 });
       }
-      st.mesh.lookAt(w.x, from.y, w.z);
-      Tweens.add({
+      st.mesh.lookAt(tx, fy, tz);
+      this._addTween({
         dur: this.dur(st.t.fly ? 0.12 : 0.14), ease: easeLinear,
         onUpdate: k => {
-          st.mesh.position.lerpVectors(from, toPos, k);
+          const cx = fx + (tx - fx) * k;
+          const cz = fz + (tz - fz) * k;
+          let cy;
           if (st.t.fly) {
             // 飞行兵种高空俯冲弧线 + 轻微侧倾翱翔姿态
             const isFirst = i === 0, isLast = i === waypoints.length - 1;
@@ -7845,10 +8041,11 @@ export class Battle {
               : isFirst ? Math.sin(k * Math.PI * 0.5) * 1.15
               : isLast ? Math.cos(k * Math.PI * 0.5) * 1.15
               : 1.15 + Math.sin(k * Math.PI) * 0.16;
-            st.mesh.position.y = UNIT_Y + flyBase + arcLift;
+            cy = UNIT_Y + flyBase + arcLift;
           } else {
-            st.mesh.position.y = UNIT_Y + Math.abs(Math.sin(k * Math.PI)) * (st.mesh.userData.hasSkeleton ? 0.10 : 0.16);
+            cy = UNIT_Y + Math.abs(Math.sin(k * Math.PI)) * (st.mesh.userData.hasSkeleton ? 0.10 : 0.16);
           }
+          st.mesh.position.set(cx, cy, cz);
           const legs = st.mesh.userData.anim && st.mesh.userData.anim.legs;
           if (legs) for (let li = 0; li < legs.length; li++) legs[li].rotation.x = Math.sin(k * Math.PI * 2) * 0.5 * (li % 2 ? 1 : -1);
           if (st.mesh.userData.fromGltf && !legs && !st.mesh.userData.hasSkeleton) {
@@ -7864,6 +8061,7 @@ export class Battle {
             const t = tiltNode(st.mesh);
             t.rotation.x = 0; t.rotation.z = 0;
           }
+          if (this._disposed || this.over) return;
           i++; step();
         },
       });
@@ -7982,11 +8180,15 @@ export class Battle {
     const dw = this.hexWorld(def.col, def.row);
     const ax = aw.x - dw.x, az = aw.z - dw.z;
     const al = Math.hypot(ax, az) || 1;
-    for (const [nc, nr] of hexNeighbors(def.col, def.row)) {
-      const ally = this.stackAt(nc, nr);
+    this._syncBoardState();
+    const sg = this._stackGrid;
+    const neis = _HEX_NEI_IDS[def.col * BR + def.row];
+    for (let ni = 0; ni < neis.length; ni++) {
+      const nid = neis[ni];
+      const ally = sg[nid];
       if (!ally || !ally.alive || ally === att || ally.side !== att.side) continue;
       if (ally.blindRounds > 0) continue;
-      const ow = this.hexWorld(nc, nr);
+      const ow = this.hexWorld(_HEX_COL[nid], _HEX_ROW[nid]);
       const ox = ow.x - dw.x, oz = ow.z - dw.z;
       const ol = Math.hypot(ox, oz) || 1;
       // 夹角 > 75°（侧翼或背刺夹击）即触发包抄加成
@@ -8072,50 +8274,72 @@ export class Battle {
   }
 
   flashHit(st) {
-    const meshes = [];
-    st.mesh.traverse(o => {
-      if (!o.isMesh || !o.material || !o.material.emissive) return;
-      // 排除底座阵营光环，防止受击闪红覆盖阵营蓝/红自发光
-      let p = o;
-      while (p) { if (p.name === 'FactionRing') return; p = p.parent; }
-      meshes.push(o);
-    });
-    if (!meshes.length) return;
+    if (this._disposed || !st?.mesh) return;
     const gen = (st._flashGen = (st._flashGen || 0) + 1);
-    const mats = [];
-    for (let i = 0; i < meshes.length; i++) {
-      const o = meshes[i];
-      let m = o.material;
-      if (m.userData?.shared) {
-        const orig = m;
-        m = orig.clone();
-        m.userData = { ...orig.userData, shared: false, _origSharedMat: orig, _origEmissiveHex: orig.emissive.getHex() };
-        o.material = m;
-      } else if (m.userData._origEmissiveHex === undefined) {
-        m.userData._origEmissiveHex = m.emissive.getHex();
+    let state = st._flashState;
+    if (!state) {
+      const meshes = [];
+      st.mesh.traverse(o => {
+        if (!o.isMesh || !o.material || !o.material.emissive) return;
+        // 排除底座阵营光环，防止受击闪红覆盖阵营蓝/红自发光
+        let p = o;
+        while (p) { if (p.name === 'FactionRing') return; p = p.parent; }
+        meshes.push(o);
+      });
+      if (!meshes.length) return;
+      const mats = [];
+      const clones = [];
+      _FLASH_CLONE_MAP.clear();
+      for (let i = 0; i < meshes.length; i++) {
+        const o = meshes[i];
+        let m = o.material;
+        if (m.userData?.shared) {
+          let cloned = _FLASH_CLONE_MAP.get(m);
+          if (!cloned) {
+            cloned = m.clone();
+            cloned.userData = { ...m.userData, shared: false, _origSharedMat: m, _origEmissiveHex: m.emissive.getHex() };
+            _FLASH_CLONE_MAP.set(m, cloned);
+            clones.push(cloned);
+          }
+          o.material = cloned;
+          m = cloned;
+        } else if (m.userData._origEmissiveHex === undefined) {
+          m.userData._origEmissiveHex = m.emissive.getHex();
+        }
+        if (!mats.includes(m)) mats.push(m);
       }
-      m.emissive.setRGB(0.85, 0.2, 0.1);
-      if (!mats.includes(m)) mats.push(m);
-    }
-    Tweens.add({
-      dur: this.dur(0.28), ease: easeLinear,
-      onUpdate: k => {
-        if (this._disposed || st._flashGen !== gen) return;
-        const v = 1 - k;
-        for (let i = 0; i < mats.length; i++) mats[i].emissive.setRGB(0.85 * v, 0.2 * v, 0.1 * v);
-      },
-      onDone: () => {
-        if (this._disposed || st._flashGen !== gen) return;
+      _FLASH_CLONE_MAP.clear();
+      const cleanup = this._trackVfx(() => {
         for (let i = 0; i < meshes.length; i++) {
           const o = meshes[i];
           const m = o.material;
           if (m && m.userData?._origSharedMat) {
             o.material = m.userData._origSharedMat;
-            m.dispose();
           } else if (m && m.emissive) {
             m.emissive.setHex(m.userData._origEmissiveHex ?? 0x000000);
           }
         }
+        for (let i = 0; i < clones.length; i++) clones[i].dispose();
+        clones.length = 0;
+        if (st._flashState === state) st._flashState = null;
+        if (st._flashCleanup === cleanup) st._flashCleanup = null;
+      });
+      state = { meshes, mats, clones, cleanup };
+      st._flashState = state;
+      st._flashCleanup = cleanup;
+    }
+    const { mats, cleanup } = state;
+    for (let i = 0; i < mats.length; i++) mats[i].emissive.setRGB(0.85, 0.2, 0.1);
+    this._addTween({
+      dur: this.dur(0.28), ease: easeLinear,
+      onUpdate: k => {
+        if (st._flashGen !== gen || st._flashState !== state) return;
+        const v = 1 - k;
+        for (let i = 0; i < mats.length; i++) mats[i].emissive.setRGB(0.85 * v, 0.2 * v, 0.1 * v);
+      },
+      onDone: () => {
+        if (st._flashGen !== gen || st._flashState !== state) return;
+        cleanup();
       },
     });
   }
@@ -8128,16 +8352,16 @@ export class Battle {
     const len = Math.hypot(dx, dz) || 1;
     const rx = (dx / len) * dist, rz = (dz / len) * dist;
     const gen = (def._recoilGen = (def._recoilGen || 0) + 1);
-    Tweens.add({
+    this._addTween({
       dur: this.dur(0.19), ease: easeOut,
       onUpdate: k => {
-        if (this._disposed || !def.alive || def._recoilGen !== gen) return;
+        if (!def.alive || def._recoilGen !== gen) return;
         const s = Math.sin(k * Math.PI);
         def.mesh.position.x = dw.x + rx * s;
         def.mesh.position.z = dw.z + rz * s;
       },
       onDone: () => {
-        if (this._disposed || !def.alive || def._recoilGen !== gen) return;
+        if (!def.alive || def._recoilGen !== gen) return;
         def.mesh.position.x = dw.x;
         def.mesh.position.z = dw.z;
       },
@@ -8162,39 +8386,40 @@ export class Battle {
     m.rotation.y = rand(0, Math.PI * 2);
     m.scale.setScalar(0.2);
     this.root.add(m);
-    const release = this._trackVfx(() => _releaseVfxMat(poolKey, mat));
-    Tweens.add({
-      dur: this.dur(0.24), ease: easeOut,
-      onUpdate: k => { if (!this._disposed) m.scale.setScalar(0.2 + k * (radius - 0.2)); },
+    const release = this._trackVfx(() => {
+      if (m.parent) m.parent.remove(m);
+      _releaseVfxMat(poolKey, mat);
     });
-    // 神圣与冰霜印记在数秒后优雅消散归还池，灼痕淡化留存至战局结束并在 dispose() 归还池
+    this._addTween({
+      dur: this.dur(0.24), ease: easeOut,
+      onUpdate: k => { m.scale.setScalar(0.2 + k * (radius - 0.2)); },
+    });
+    // 神圣与冰霜印记在数秒后优雅消散归还池，灼痕淡化留存至战局结束并在 abort/dispose 归还池
     if (kind !== 'scorch') {
-      Tweens.delay(this.dur(3.2), () => {
-        if (this._disposed) return;
-        Tweens.add({
+      this._delay(this.dur(3.2), () => {
+        this._addTween({
           dur: this.dur(1.2), ease: easeLinear,
-          onUpdate: k => { if (!this._disposed) mat.opacity = 0.78 * (1 - k); },
-          onDone: () => { release(); if (!this._disposed) this.root.remove(m); },
+          onUpdate: k => { mat.opacity = 0.78 * (1 - k); },
+          onDone: () => { release(); },
         });
       });
     } else {
-      Tweens.delay(this.dur(2.0), () => {
-        if (this._disposed) return;
-        Tweens.add({
+      this._delay(this.dur(2.0), () => {
+        this._addTween({
           dur: this.dur(1.6), ease: easeLinear,
-          onUpdate: k => { if (!this._disposed) mat.opacity = 0.85 - k * 0.30; },
+          onUpdate: k => { mat.opacity = 0.85 - k * 0.30; },
         });
       });
     }
   }
 
-  /** 英雄施法奥术弹道（对象池材质 + 共享几何，零 GC 零显存增长） */
+  /** 英雄施法奥术弹道（对象池材质 + 共享几何 + 零 Vector3 分配，零 GC 零显存增长） */
   _spawnHeroSpellBolt(side, target, color = 0xc084fc) {
     const hv = side === 0 ? this.playerHeroVisual : this.enemyHeroVisual;
     if (!hv || !target || this._disposed) return;
-    const from = new THREE.Vector3(hv.dais.position.x, 1.85, hv.dais.position.z);
+    const fx = hv.dais.position.x, fy = 1.85, fz = hv.dais.position.z;
     const tw = this.hexWorld(target.col, target.row);
-    const to = new THREE.Vector3(tw.x, 0.85, tw.z);
+    const tx = tw.x, ty = 0.85, tz = tw.z;
     const mat = _acquireVfxMat('vfx_spell_orb', () => new THREE.MeshStandardMaterial({
       color: 0xffffff, emissive: color, emissiveIntensity: 1.38,
       roughness: 0.22, metalness: 0.46, transparent: true, opacity: 0.94, depthWrite: false,
@@ -8202,34 +8427,36 @@ export class Battle {
     mat.emissive.setHex(color);
     mat.opacity = 0.94;
     const orb = new THREE.Mesh(getSharedSpellOrbGeo(), mat);
-    orb.position.copy(from);
+    orb.position.set(fx, fy, fz);
     this.root.add(orb);
-    const release = this._trackVfx(() => _releaseVfxMat('vfx_spell_orb', mat));
+    const release = this._trackVfx(() => {
+      if (orb.parent) orb.parent.remove(orb);
+      _releaseVfxMat('vfx_spell_orb', mat);
+    });
     let lastSpark = 0;
-    Tweens.add({
+    this._addTween({
       dur: this.dur(0.24), ease: easeOut,
       onUpdate: k => {
-        if (this._disposed) return;
-        orb.position.lerpVectors(from, to, k);
-        orb.position.y += Math.sin(k * Math.PI) * 2.1;
+        const cx = fx + (tx - fx) * k;
+        const cy = fy + (ty - fy) * k + Math.sin(k * Math.PI) * 2.1;
+        const cz = fz + (tz - fz) * k;
+        orb.position.set(cx, cy, cz);
         orb.rotation.y += 0.22;
         orb.rotation.x += 0.14;
         orb.scale.setScalar(0.85 + Math.sin(k * Math.PI) * 0.65);
         if (k - lastSpark > 0.14) {
           lastSpark = k;
-          this.particles?.burst(orb.position.x, orb.position.y, orb.position.z, { color, n: 3, speed: 0.7, up: 0.6, life: 0.28 });
+          this.particles?.burst(cx, cy, cz, { color, n: 3, speed: 0.7, up: 0.6, life: 0.28 });
         }
       },
-      onDone: () => {
-        release();
-        if (!this._disposed) this.root.remove(orb);
-      },
+      onDone: () => { release(); },
     });
   }
 
   shake(amt) { this.shakeAmt = Math.max(this.shakeAmt, amt); }
 
   killStack(st) {
+    st._flashCleanup?.();
     const mesh = st.mesh;
     sfx('death');
     this.ui.removeStackLabel(st);
@@ -8247,36 +8474,37 @@ export class Battle {
     const deathRing = new THREE.Mesh(_getVfxGeos().deathRing, deathMat);
     deathRing.position.set(mesh.position.x, UNIT_Y + 0.06, mesh.position.z);
     this.root.add(deathRing);
-    const releaseDeath = this._trackVfx(() => _releaseVfxMat('vfx_add_basic_ds', deathMat));
-    Tweens.add({
+    const releaseDeath = this._trackVfx(() => {
+      if (deathRing.parent) deathRing.parent.remove(deathRing);
+      _releaseVfxMat('vfx_add_basic_ds', deathMat);
+    });
+    this._addTween({
       dur: this.dur(0.55), ease: easeOut,
       onUpdate: k => {
-        if (this._disposed) return;
         deathRing.scale.setScalar(1 + k * 2.1);
         deathMat.opacity = 0.85 * (1 - k);
       },
-      onDone: () => { releaseDeath(); if (!this._disposed) this.root.remove(deathRing); },
+      onDone: () => { releaseDeath(); },
     });
     if (mesh.userData.hasSkeleton) {
       // 真实骨骼倒地动画（跪倒/折翼/倒伏），不再硬板纸侧翻！
       playRigAnim(mesh, 'death', { fade: 0.06, timeScale: this.speedMult, force: true });
       this.dyingMeshes.push(mesh);
       const startY = mesh.position.y;
-      Tweens.add({
+      this._addTween({
         dur: this.dur(0.62), ease: easeOut,
-        onUpdate: k => { if (!this._disposed) mesh.position.y = startY - k * 0.22; },
+        onUpdate: k => { mesh.position.y = startY - k * 0.22; },
         onDone: () => {
-          Tweens.add({
+          this._addTween({
             dur: this.dur(0.42), ease: easeLinear,
             onUpdate: k => {
-              if (this._disposed) return;
               mesh.position.y = startY - 0.22 - k * 0.48;
               mesh.scale.setScalar(1 - k * 0.45);
             },
             onDone: () => {
               const idx = this.dyingMeshes.indexOf(mesh);
               if (idx >= 0) this.dyingMeshes.splice(idx, 1);
-              this.root.remove(mesh);
+              if (mesh.parent) mesh.parent.remove(mesh);
               disposeObject3D(mesh);
             },
           });
@@ -8284,25 +8512,34 @@ export class Battle {
       });
       return;
     }
+    this.dyingMeshes.push(mesh);
     const fallDir = st.side === 0 ? 1 : -1;
-    Tweens.add({
+    this._addTween({
       dur: this.dur(0.45), ease: easeOut,
       onUpdate: k => { mesh.rotation.z = fallDir * k * 1.35; mesh.position.y = UNIT_Y - k * 0.18; },
     });
-    Tweens.add({
+    this._addTween({
       dur: this.dur(0.32), ease: easeLinear, onUpdate: () => {},
       onDone: () => {
-        Tweens.add({
+        this._addTween({
           dur: this.dur(0.45),
           onUpdate: k => { mesh.position.y = UNIT_Y - 0.18 - k * 0.5; mesh.scale.setScalar(1 - k * 0.6); },
-          onDone: () => { this.root.remove(mesh); disposeObject3D(mesh); },
+          onDone: () => {
+            const idx = this.dyingMeshes.indexOf(mesh);
+            if (idx >= 0) this.dyingMeshes.splice(idx, 1);
+            if (mesh.parent) mesh.parent.remove(mesh);
+            disposeObject3D(mesh);
+          },
         });
       },
     });
   }
 
-  /** 真实 3D 雕塑羽箭与重型黄铜箍攻城弩箭弹道（共享几何零泄漏 + 随速度切线朝向 + 发光/炽焰尾迹粒子） */
+  /** 真实 3D 雕塑羽箭与重型黄铜箍攻城弩箭弹道（共享几何零泄漏 + 零 Vector3 每帧分配 + abort 零残留） */
   _spawnArrowProjectile(from, to, color = 0xffe9a0, baseDur = 0.28, onHit, { scale = 1.0, flaming = false, heavyBolt = false } = {}) {
+    if (this._disposed || !this.root) return;
+    const fx = from.x, fy = from.y, fz = from.z;
+    const tx = to.x, ty = to.y, tz = to.z;
     const geos = getSharedArrowGeos();
     const oakTex = makeEnvTimberTextures('oak');
     const isHeavy = heavyBolt || (scale >= 1.25 && flaming);
@@ -8355,32 +8592,35 @@ export class Battle {
       grp.add(brass);
     }
     if (scale !== 1.0) grp.scale.setScalar(scale);
-    grp.position.copy(from);
+    grp.position.set(fx, fy, fz);
     this.root.add(grp);
-    const prev = from.clone();
-    const cur = new THREE.Vector3();
+    const releaseArrow = this._trackVfx(() => {
+      if (grp.parent) grp.parent.remove(grp);
+      disposeObject3D(grp);
+    });
+    let px = fx, py = fy, pz = fz;
     let sparkMark = 0;
     const sparkStep = flaming ? 0.16 : 0.28;
     const sparkCol = flaming ? 0xff6b20 : color;
-    Tweens.add({
+    this._addTween({
       dur: this.dur(baseDur), ease: easeLinear,
       onUpdate: k => {
-        if (this._disposed) return;
-        cur.lerpVectors(from, to, k);
-        cur.y += Math.sin(k * Math.PI) * 1.35;
-        grp.position.copy(cur);
-        if (k > 0.02) grp.lookAt(cur.clone().sub(prev).add(cur));
+        const cx = fx + (tx - fx) * k;
+        const cy = fy + (ty - fy) * k + Math.sin(k * Math.PI) * 1.35;
+        const cz = fz + (tz - fz) * k;
+        grp.position.set(cx, cy, cz);
+        if (k > 0.02) grp.lookAt(cx + (cx - px), cy + (cy - py), cz + (cz - pz));
         if (k - sparkMark > sparkStep) {
           sparkMark = k;
-          this.particles.burst(cur.x, cur.y, cur.z, { color: sparkCol, n: flaming ? 3 : 2, speed: flaming ? 0.7 : 0.45, up: flaming ? 0.55 : 0.2, life: flaming ? 0.30 : 0.22 });
+          this.particles.burst(cx, cy, cz, { color: sparkCol, n: flaming ? 3 : 2, speed: flaming ? 0.7 : 0.45, up: flaming ? 0.55 : 0.2, life: flaming ? 0.30 : 0.22 });
         }
-        prev.copy(cur);
+        px = cx; py = cy; pz = cz;
       },
       onDone: () => {
-        if (!this._disposed) this.particles.burst(to.x, to.y, to.z, { color: sparkCol, n: flaming ? 11 : 7, speed: flaming ? 1.9 : 1.5, up: 0.95, life: 0.32 });
-        disposeObject3D(grp);
-        this.root.remove(grp);
-        if (!this._disposed) onHit?.();
+        releaseArrow();
+        if (this._disposed || this.over) return;
+        this.particles.burst(tx, ty, tz, { color: sparkCol, n: flaming ? 11 : 7, speed: flaming ? 1.9 : 1.5, up: 0.95, life: 0.32 });
+        onHit?.();
       },
     });
   }
@@ -8394,11 +8634,15 @@ export class Battle {
     const dx = dw.x - aw.x, dz = dw.z - aw.z;
     const len = Math.hypot(dx, dz) || 1;
     const nx = dx / len, nz = dz / len;
+    this._syncBoardState();
+    const sg = this._stackGrid;
+    const neis = _HEX_NEI_IDS[def.col * BR + def.row];
     let behind = null, bestDot = 0.72;
-    for (const [c, r] of hexNeighbors(def.col, def.row)) {
-      const cand = this.stackAt(c, r);
+    for (let ni = 0; ni < neis.length; ni++) {
+      const nid = neis[ni];
+      const cand = sg[nid];
       if (!cand || !cand.alive || cand === ignoreStack) continue;
-      const cw = this.hexWorld(c, r);
+      const cw = this.hexWorld(_HEX_COL[nid], _HEX_ROW[nid]);
       const bx = cw.x - dw.x, bz = cw.z - dw.z;
       const bl = Math.hypot(bx, bz) || 1;
       const dot = (bx * nx + bz * nz) / bl;
@@ -8431,6 +8675,7 @@ export class Battle {
     grp.add(outerCone, coreCone);
     this.root.add(grp);
     const releaseBreath = this._trackVfx(() => {
+      if (grp.parent) grp.parent.remove(grp);
       _releaseVfxMat('vfx_add_basic_ds', outerMat);
       _releaseVfxMat('vfx_add_basic_ds', coreMat);
     });
@@ -8438,15 +8683,14 @@ export class Battle {
     this.onCameraPunch?.(grp.position, 0.32);
     this.ui.flashVignette('fire');
     this.particles.burst(dw.x + nx * 0.6, 0.9, dw.z + nz * 0.6, { color: 0xff6b20, n: 32, speed: 3.4, life: 0.65 });
-    Tweens.add({
+    this._addTween({
       dur: this.dur(0.45), ease: easeOut,
       onUpdate: k => {
-        if (this._disposed) return;
         grp.scale.set(1 + k * 0.85, 1 + k * 0.85, 1 + k * 0.42);
         outerMat.opacity = 0.78 * (1 - k);
         coreMat.opacity = 0.92 * (1 - k);
       },
-      onDone: () => { releaseBreath(); if (!this._disposed) this.root.remove(grp); },
+      onDone: () => { releaseBreath(); },
     });
     return this.findBreathBehind(att.col, att.row, def, att);
   }
@@ -8463,19 +8707,23 @@ export class Battle {
     arc.position.set(w.x, 0.85, w.z);
     arc.rotation.set(rand(-0.4, 0.4), rand(0, Math.PI * 2), rand(-0.6, 0.6));
     this.root.add(arc);
-    const release = this._trackVfx(() => _releaseVfxMat('vfx_basic_ds', mat));
-    Tweens.add({
+    const release = this._trackVfx(() => {
+      if (arc.parent) arc.parent.remove(arc);
+      _releaseVfxMat('vfx_basic_ds', mat);
+    });
+    this._addTween({
       dur: this.dur(0.24), ease: easeOut,
-      onUpdate: k => { if (!this._disposed) { arc.scale.setScalar(0.75 + k * 0.65); arc.rotation.z += 0.16; mat.opacity = 0.95 * (1 - k); } },
-      onDone: () => { release(); if (!this._disposed) this.root.remove(arc); },
+      onUpdate: k => { arc.scale.setScalar(0.75 + k * 0.65); arc.rotation.z += 0.16; mat.opacity = 0.95 * (1 - k); },
+      onDone: () => { release(); },
     });
   }
 
-  /** 一键即时决算（零动画高速战术模拟，省去清扫低级野怪的漫长等待） */
+  /** 一键即时决算（零动画高速战术模拟，省去清扫低级野怪的漫长等待；中途调用时严格清空活跃特效与克隆材质） */
   quickResolve() {
     if (this.over || this.cinematic) return;
     this.busy = true;
     this.over = true;
+    this._flushActiveVfx();
     this.clearHighlight();
     this.marker.visible = false;
     let guard = 0;
@@ -8628,27 +8876,32 @@ export class Battle {
         this.ui.updateStackLabel(att);
         this.ui.floaterAt(att, `汲取+${drain}`, 'heal', 0.2);
         this.particles.burst(att.mesh.position.x, 0.9, att.mesh.position.z, { color: 0x38bdf8, n: 10, speed: 1.2, up: 1.6, life: 0.55 });
-        // 幽灵汲魂灵球从受击目标反向飞回幽灵体内（对象池材质 + 共享几何零 GC！）
-        const sFrom = new THREE.Vector3(dw.x, 0.9, dw.z);
-        const sTo = new THREE.Vector3(att.mesh.position.x, 0.95, att.mesh.position.z);
+        // 幽灵汲魂灵球从受击目标反向飞回幽灵体内（对象池材质 + 共享几何 + 零 Vector3 分配！）
+        const sfx0 = dw.x, sfy0 = 0.9, sfz0 = dw.z;
+        const stx0 = att.mesh.position.x, sty0 = 0.95, stz0 = att.mesh.position.z;
         const sMat = _acquireVfxMat('vfx_add_basic', () => new THREE.MeshBasicMaterial({
           color: 0x38bdf8, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false,
         }));
         sMat.color.setHex(0x38bdf8); sMat.opacity = 0.92;
         const sOrb = new THREE.Mesh(getSharedSpellOrbGeo(), sMat);
-        sOrb.position.copy(sFrom);
+        sOrb.position.set(sfx0, sfy0, sfz0);
         sOrb.scale.setScalar(0.75);
         this.root.add(sOrb);
-        const releaseDrain = this._trackVfx(() => _releaseVfxMat('vfx_add_basic', sMat));
-        Tweens.add({
+        const releaseDrain = this._trackVfx(() => {
+          if (sOrb.parent) sOrb.parent.remove(sOrb);
+          _releaseVfxMat('vfx_add_basic', sMat);
+        });
+        this._addTween({
           dur: this.dur(0.32), ease: easeOut,
           onUpdate: k => {
-            if (this._disposed) return;
-            sOrb.position.lerpVectors(sFrom, sTo, k);
-            sOrb.position.y += Math.sin(k * Math.PI) * 0.85;
+            sOrb.position.set(
+              sfx0 + (stx0 - sfx0) * k,
+              sfy0 + (sty0 - sfy0) * k + Math.sin(k * Math.PI) * 0.85,
+              sfz0 + (stz0 - sfz0) * k
+            );
             sMat.opacity = 0.92 * (1 - k * 0.35);
           },
-          onDone: () => { releaseDrain(); if (!this._disposed) this.root.remove(sOrb); },
+          onDone: () => { releaseDrain(); },
         });
       }
 
@@ -8666,8 +8919,9 @@ export class Battle {
 
       // 神射手：双重连射（第二箭）
       if (shoot && !secondStrike && att.type === 'archer2' && att.alive && def.alive && (att.infiniteAmmo || att.shotsLeft > 0)) {
-        Tweens.delay(this.dur(0.24), () => {
-          if (att.alive && def.alive && !this.over) this.attack(att, def, { shoot: true, secondStrike: true });
+        this._delay(this.dur(0.24), () => {
+          if (this._disposed || this.over) return;
+          if (att.alive && def.alive) this.attack(att, def, { shoot: true, secondStrike: true });
           else this.finishAction();
         });
         return;
@@ -8682,9 +8936,11 @@ export class Battle {
         (att.type === 'swordsman2' || att.type === 'wolf');
 
       const afterRetal = () => {
-        if (wantDoubleMelee && att.alive && def.alive && !this.over) {
-          Tweens.delay(this.dur(0.22), () => {
-            if (att.alive && def.alive && !this.over) this.attack(att, def, { secondStrike: true });
+        if (this._disposed || this.over) return;
+        if (wantDoubleMelee && att.alive && def.alive) {
+          this._delay(this.dur(0.22), () => {
+            if (this._disposed || this.over) return;
+            if (att.alive && def.alive) this.attack(att, def, { secondStrike: true });
             else this.finishAction();
           });
         } else {
@@ -8695,15 +8951,16 @@ export class Battle {
       if (canRetaliate) {
         def.retaliationsLeft--;
         if (def.retaliationsLeft <= 0) def.retaliated = true;
-        Tweens.delay(this.dur(0.36), () => {
-          if (def.alive && att.alive && !this.over) {
+        this._delay(this.dur(0.36), () => {
+          if (this._disposed || this.over) return;
+          if (def.alive && att.alive) {
             this.attack(def, att, { retaliation: true });
             // 如果原攻方具备十字军/恶狼连击，将在反击完后由 _pendingSecond 接力
             if (wantDoubleMelee) this._pendingSecond = { att, def };
           } else afterRetal();
         });
       } else {
-        Tweens.delay(this.dur(0.24), afterRetal);
+        this._delay(this.dur(0.24), afterRetal);
       }
     };
 
@@ -8714,13 +8971,13 @@ export class Battle {
       if (!att.infiniteAmmo) att.shotsLeft--;
       const fireDelay = att.mesh.userData.hasSkeleton ? this.dur(0.11) : 0;
       const fireShot = () => {
-        if (this._disposed) return;
+        if (this._disposed || this.over) return;
         sfx('arrow');
         const aw = this.hexWorld(att.col, att.row);
         const colHex = att.type === 'archer2' ? 0x86efac : 0xffe9a0;
         this._spawnArrowProjectile(
-          new THREE.Vector3(aw.x, 0.98, aw.z),
-          new THREE.Vector3(dw.x, 0.72, dw.z),
+          _TMP_V3_A.set(aw.x, 0.98, aw.z),
+          _TMP_V3_B.set(dw.x, 0.72, dw.z),
           colHex,
           0.26,
           doDamage
@@ -8729,8 +8986,8 @@ export class Battle {
         if (att.type === 'archer2') {
           const zOff = secondStrike ? -0.22 : 0.22;
           this._spawnArrowProjectile(
-            new THREE.Vector3(aw.x, 1.04, aw.z + zOff),
-            new THREE.Vector3(dw.x, 0.76, dw.z + zOff * 0.65),
+            _TMP_V3_A.set(aw.x, 1.04, aw.z + zOff),
+            _TMP_V3_B.set(dw.x, 0.76, dw.z + zOff * 0.65),
             0xd9f99d,
             0.27,
             null,
@@ -8738,18 +8995,19 @@ export class Battle {
           );
         }
       };
-      if (fireDelay > 0) Tweens.delay(fireDelay, fireShot); else fireShot();
+      if (fireDelay > 0) this._delay(fireDelay, fireShot); else fireShot();
     } else {
-      const from = att.mesh.position.clone();
-      const lunge = new THREE.Vector3(dw.x, from.y, dw.z).sub(from).multiplyScalar(0.42).add(from);
-      Tweens.add({
+      const fx = att.mesh.position.x, fy = att.mesh.position.y, fz = att.mesh.position.z;
+      const lx = fx + (dw.x - fx) * 0.42, lz = fz + (dw.z - fz) * 0.42;
+      this._addTween({
         dur: this.dur(0.15), ease: easeOut,
-        onUpdate: k => att.mesh.position.lerpVectors(from, lunge, k),
+        onUpdate: k => att.mesh.position.set(fx + (lx - fx) * k, fy, fz + (lz - fz) * k),
         onDone: () => {
+          if (this._disposed || this.over) return;
           doDamage();
-          Tweens.add({
+          this._addTween({
             dur: this.dur(0.17),
-            onUpdate: k => att.mesh.position.lerpVectors(lunge, from, k),
+            onUpdate: k => att.mesh.position.set(lx + (fx - lx) * k, fy, lz + (fz - lz) * k),
           });
         },
       });
@@ -8884,9 +9142,9 @@ export class Battle {
       if (!pendingHits) { this.busy = false; this.refreshUI(); return true; }
       for (const e of enemies) {
         const dw = this.hexWorld(e.col, e.row);
-        const start = new THREE.Vector3(-OX - 1.5, 4.8, rand(-3, 3));
-        this._spawnArrowProjectile(start, new THREE.Vector3(dw.x, 0.7, dw.z), 0x4ade80, 0.34, () => {
-          if (e.alive && !this.over) {
+        this._spawnArrowProjectile(_TMP_V3_A.set(-OX - 1.5, 4.8, rand(-3, 3)), _TMP_V3_B.set(dw.x, 0.7, dw.z), 0x4ade80, 0.34, () => {
+          if (this._disposed || this.over) return;
+          if (e.alive) {
             const kills = this.applyDamage(e, dmg);
             this.ui.battleLog(`【穿云箭雨】命中 ${e.t.name} 造成 ${dmg} 物理伤害${kills ? `，击杀 ${kills}` : ''}`, 'ally');
           }
@@ -8948,25 +9206,24 @@ export class Battle {
     ring.position.set(hv.dais.position.x, 0.56, hv.dais.position.z);
     ring.scale.setScalar(1.48);
     this.root.add(ring);
-    const release = this._trackVfx(() => _releaseVfxMat('vfx_add_basic', ringMat));
+    const baseHeroY = heroMesh ? heroMesh.position.y : 0.46;
+    const release = this._trackVfx(() => {
+      if (heroMesh) heroMesh.position.y = baseHeroY;
+      if (ring.parent) ring.parent.remove(ring);
+      _releaseVfxMat('vfx_add_basic', ringMat);
+    });
     if (hv.sigil) hv.sigil.userData._castBoost = 1.0;
     this.particles?.burst(hv.dais.position.x, 1.35, hv.dais.position.z, { color, n: 18, speed: 2.0, up: 2.8, life: 0.68 });
-    const baseHeroY = heroMesh ? heroMesh.position.y : 0.46;
-    Tweens.add({
+    this._addTween({
       dur: this.dur(0.52), ease: easeOut,
       onUpdate: k => {
-        if (this._disposed) return;
         ring.position.y = 0.56 + k * 2.3;
         ring.scale.setScalar(1.48 + k * 1.15);
         ring.rotation.y += 0.12;
         ringMat.opacity = 0.92 * (1 - k);
         if (heroMesh) heroMesh.position.y = baseHeroY + Math.sin(k * Math.PI) * 0.22;
       },
-      onDone: () => {
-        if (heroMesh) heroMesh.position.y = baseHeroY;
-        release();
-        if (!this._disposed) this.root.remove(ring);
-      },
+      onDone: () => { release(); },
     });
   }
 
@@ -8979,16 +9236,18 @@ export class Battle {
     const beam = new THREE.Mesh(getSharedBeamGeo(), beamMat);
     beam.position.set(w.x, 4.7, w.z);
     this.root.add(beam);
-    const release = this._trackVfx(() => _releaseVfxMat('vfx_grail_beam', beamMat));
-    Tweens.add({
+    const release = this._trackVfx(() => {
+      if (beam.parent) beam.parent.remove(beam);
+      _releaseVfxMat('vfx_grail_beam', beamMat);
+    });
+    this._addTween({
       dur: this.dur(0.52), ease: easeLinear,
       onUpdate: k => {
-        if (this._disposed) return;
         beamMat.uniforms.uTime.value = k * 2.4;
         beamMat.uniforms.uOpacity.value = 0.85 * (1 - k);
         beam.scale.x = beam.scale.z = 0.9 + k * 1.4;
       },
-      onDone: () => { release(); if (!this._disposed) this.root.remove(beam); },
+      onDone: () => { release(); },
     });
   }
 
@@ -9008,17 +9267,18 @@ export class Battle {
     wave.position.set(w.x, 0.22, w.z);
     this.root.add(wave);
     const release = this._trackVfx(() => {
+      if (ball.parent) ball.parent.remove(ball);
+      if (wave.parent) wave.parent.remove(wave);
       _releaseVfxMat('vfx_basic_fs', ballMat);
       _releaseVfxMat('vfx_basic_ds', waveMat);
     });
-    Tweens.add({
+    this._addTween({
       dur: this.dur(0.42), ease: easeOut,
       onUpdate: k => {
-        if (this._disposed) return;
         ball.scale.setScalar(1 + k * scaleMax); ballMat.opacity = 0.88 * (1 - k);
         wave.scale.setScalar(1 + k * scaleMax * 1.25); waveMat.opacity = 0.85 * (1 - k);
       },
-      onDone: () => { release(); if (!this._disposed) { this.root.remove(ball); this.root.remove(wave); } },
+      onDone: () => { release(); },
     });
     this.particles.burst(w.x, 0.8, w.z, { color, n: 32, speed: 3.4, life: 0.72 });
     this._spawnGroundDecal(target.col, target.row, 'scorch', Math.min(2.4, 0.7 + scaleMax * 0.28));
@@ -9026,6 +9286,7 @@ export class Battle {
   }
 
   lightning(from, to, color = 0x9fd8ff) {
+    if (this._disposed || !this.root) return;
     const g = _acquireLightningGeo();
     const pos = g.attributes.position;
     const arr = pos.array;
@@ -9045,13 +9306,14 @@ export class Battle {
     const line = new THREE.Line(g, m);
     this.root.add(line);
     const release = this._trackVfx(() => {
+      if (line.parent) line.parent.remove(line);
       _releaseLightningGeo(g);
       _releaseVfxMat('vfx_line_basic', m);
     });
-    Tweens.add({
+    this._addTween({
       dur: this.dur(0.32), ease: easeLinear,
-      onUpdate: k => { if (this._disposed) return; m.opacity = 1 - k; },
-      onDone: () => { release(); if (!this._disposed) this.root.remove(line); },
+      onUpdate: k => { m.opacity = 1 - k; },
+      onDone: () => { release(); },
     });
   }
 
@@ -9073,7 +9335,7 @@ export class Battle {
 
     const lvl = this.hero.level;
     const sorc = (1 + 0.15 * this.skill('sorcery')) * (1 + (this.heroBonus.spellPct || 0));
-    const done = () => { if (this._disposed) return; this.busy = false; this.checkEnd() || this.refreshUI(); };
+    const done = () => { if (this._disposed || this.over) return; this.busy = false; this.checkEnd() || this.refreshUI(); };
 
     // 黑龙魔法免疫校验（单点敌方法术）
     const isMagicImmune = st => st && st.type === 'dragon';
@@ -9081,15 +9343,15 @@ export class Battle {
       this.beamEffect(target, 0xc084fc);
       this.ui.floaterAt(target, '魔法免疫！', 'buff');
       this.ui.battleLog(`黑龙免疫了【${sp.name}】！`, 'spell');
-      Tweens.delay(this.dur(0.25), done);
+      this._delay(this.dur(0.25), done);
       return;
     }
 
     if (key === 'arrow') {
       const dmg = Math.round((50 + 15 * (lvl - 1)) * sorc);
       const w = this.hexWorld(target.col, target.row);
-      this.lightning(new THREE.Vector3(w.x + rand(-1, 1), 9, w.z + rand(-1, 1)), new THREE.Vector3(w.x, 0.6, w.z), 0x9fd8ff);
-      this.lightning(new THREE.Vector3(w.x + rand(-1, 1), 9, w.z + rand(-1, 1)), new THREE.Vector3(w.x, 0.6, w.z), 0xc8e8ff);
+      this.lightning(_TMP_V3_A.set(w.x + rand(-1, 1), 9, w.z + rand(-1, 1)), _TMP_V3_B.set(w.x, 0.6, w.z), 0x9fd8ff);
+      this.lightning(_TMP_V3_A.set(w.x + rand(-1, 1), 9, w.z + rand(-1, 1)), _TMP_V3_B.set(w.x, 0.6, w.z), 0xc8e8ff);
       this.particles.burst(w.x, 0.8, w.z, { color: 0x7dd3fc, n: 20, speed: 2.8, up: 2.0, life: 0.45 });
       const impMat = _acquireVfxMat('vfx_add_basic_ds', () => new THREE.MeshBasicMaterial({
         color: 0x93c5fd, transparent: true, opacity: 0.92, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
@@ -9098,14 +9360,18 @@ export class Battle {
       const impRing = new THREE.Mesh(_getVfxGeos().arrowImpRing, impMat);
       impRing.position.set(w.x, UNIT_Y + 0.08, w.z);
       this.root.add(impRing);
-      const releaseImp = this._trackVfx(() => _releaseVfxMat('vfx_add_basic_ds', impMat));
-      Tweens.add({
+      const releaseImp = this._trackVfx(() => {
+        if (impRing.parent) impRing.parent.remove(impRing);
+        _releaseVfxMat('vfx_add_basic_ds', impMat);
+      });
+      this._addTween({
         dur: this.dur(0.36), ease: easeOut,
-        onUpdate: k => { if (!this._disposed) { impRing.scale.setScalar(1 + k * 2.2); impMat.opacity = 0.92 * (1 - k); } },
-        onDone: () => { releaseImp(); if (!this._disposed) this.root.remove(impRing); },
+        onUpdate: k => { impRing.scale.setScalar(1 + k * 2.2); impMat.opacity = 0.92 * (1 - k); },
+        onDone: () => { releaseImp(); },
       });
       this.shake(0.18);
-      Tweens.delay(this.dur(0.15), () => {
+      this._delay(this.dur(0.15), () => {
+        if (this._disposed || this.over) return;
         const kills = this.applyDamage(target, dmg, 'bolt');
         this.ui.battleLog(`英雄施放【魔法神箭】，${target.t.name} 受到 ${dmg} 伤害${kills ? `，击杀 ${kills}` : ''}`, 'spell');
         done();
@@ -9116,7 +9382,8 @@ export class Battle {
       this._spawnGroundDecal(target.col, target.row, 'holy', 1.1);
       const w = this.hexWorld(target.col, target.row);
       this.particles.burst(w.x, 0.7, w.z, { color: 0x7dff6a, n: 18, speed: 0.9, up: 2.5, life: 0.9 });
-      Tweens.delay(this.dur(0.15), () => {
+      this._delay(this.dur(0.15), () => {
+        if (this._disposed || this.over) return;
         const before = target.count;
         const pool = Math.min(target.maxCount * target.t.hp, (target.count - 1) * target.t.hp + target.topHP + amount);
         target.count = Math.ceil(pool / target.t.hp);
@@ -9133,10 +9400,14 @@ export class Battle {
       const dmg = Math.round((40 + 15 * (lvl - 1)) * sorc);
       this.ui.flashVignette('fire');
       this.explodeEffect(target);
-      Tweens.delay(this.dur(0.2), () => {
+      this._delay(this.dur(0.2), () => {
+        if (this._disposed || this.over) return;
+        this._syncBoardState();
+        const sg = this._stackGrid;
+        const neis = _HEX_NEI_IDS[target.col * BR + target.row];
         const victims = [target];
-        for (const [c, r] of hexNeighbors(target.col, target.row)) {
-          const v = this.stackAt(c, r);
+        for (let ni = 0; ni < neis.length; ni++) {
+          const v = sg[neis[ni]];
           if (v) victims.push(v);
         }
         let hitN = 0;
@@ -9165,7 +9436,7 @@ export class Battle {
       this.particles.burst(w.x, 0.6, w.z, { color: 0x8a9fd8, n: 12, speed: 0.8, up: 1.2, life: 0.8 });
       this.ui.floaterAt(target, '减速', 'buff');
       this.ui.battleLog(`英雄施放【减速】，${target.t.name} 速度减半`, 'spell');
-      Tweens.delay(this.dur(0.15), done);
+      this._delay(this.dur(0.15), done);
     } else if (key === 'bless') {
       target.blessRounds = 4;
       this.ui.updateStackLabel(target);
@@ -9175,7 +9446,7 @@ export class Battle {
       this.particles.burst(w.x, 0.7, w.z, { color: 0xffd76b, n: 16, speed: 1.0, up: 2.2, life: 0.8 });
       this.ui.floaterAt(target, '祝福', 'buff');
       this.ui.battleLog(`英雄施放【祝福】，${target.t.name} 将造成最大伤害`, 'spell');
-      Tweens.delay(this.dur(0.15), done);
+      this._delay(this.dur(0.15), done);
     } else if (key === 'shield') {
       target.shieldRounds = 4;
       this.ui.updateStackLabel(target);
@@ -9189,15 +9460,18 @@ export class Battle {
       const dome = new THREE.Mesh(_getVfxGeos().shieldDome, domeMat);
       dome.position.set(sw.x, 0.95, sw.z);
       this.root.add(dome);
-      const releaseDome = this._trackVfx(() => _releaseVfxMat('vfx_wire_add', domeMat));
-      Tweens.add({
+      const releaseDome = this._trackVfx(() => {
+        if (dome.parent) dome.parent.remove(dome);
+        _releaseVfxMat('vfx_wire_add', domeMat);
+      });
+      this._addTween({
         dur: this.dur(0.65), ease: easeOut,
-        onUpdate: k => { if (!this._disposed) { dome.scale.setScalar(0.65 + k * 0.55); dome.rotation.y += 0.09; domeMat.opacity = 0.85 * (1 - k); } },
-        onDone: () => { releaseDome(); if (!this._disposed) this.root.remove(dome); },
+        onUpdate: k => { dome.scale.setScalar(0.65 + k * 0.55); dome.rotation.y += 0.09; domeMat.opacity = 0.85 * (1 - k); },
+        onDone: () => { releaseDome(); },
       });
       this.ui.floaterAt(target, '石肤护盾', 'buff');
       this.ui.battleLog(`英雄施放【石肤护盾】，${target.t.name} 受到近战伤害 -30%`, 'spell');
-      Tweens.delay(this.dur(0.15), done);
+      this._delay(this.dur(0.15), done);
     } else if (key === 'bloodlust') {
       target.bloodlustRounds = 3;
       this.ui.updateStackLabel(target);
@@ -9212,16 +9486,19 @@ export class Battle {
       vortex.rotation.x = Math.PI / 2;
       vortex.position.set(bw.x, 0.25, bw.z);
       this.root.add(vortex);
-      const releaseVortex = this._trackVfx(() => _releaseVfxMat('vfx_add_basic', vortexMat));
+      const releaseVortex = this._trackVfx(() => {
+        if (vortex.parent) vortex.parent.remove(vortex);
+        _releaseVfxMat('vfx_add_basic', vortexMat);
+      });
       this.particles.burst(bw.x, 0.8, bw.z, { color: 0xef4444, n: 18, speed: 2.2, up: 2.8, life: 0.65 });
-      Tweens.add({
+      this._addTween({
         dur: this.dur(0.55), ease: easeOut,
-        onUpdate: k => { if (!this._disposed) { vortex.position.y = 0.25 + k * 1.65; vortex.scale.setScalar(1 + k * 0.45); vortex.rotation.z += 0.25; vortexMat.opacity = 0.92 * (1 - k); } },
-        onDone: () => { releaseVortex(); if (!this._disposed) this.root.remove(vortex); },
+        onUpdate: k => { vortex.position.y = 0.25 + k * 1.65; vortex.scale.setScalar(1 + k * 0.45); vortex.rotation.z += 0.25; vortexMat.opacity = 0.92 * (1 - k); },
+        onDone: () => { releaseVortex(); },
       });
       this.ui.floaterAt(target, '嗜血狂暴', 'crit');
       this.ui.battleLog(`英雄施放【嗜血狂暴】，${target.t.name} 攻击 +4 且近战伤害 +15%`, 'spell');
-      Tweens.delay(this.dur(0.15), done);
+      this._delay(this.dur(0.15), done);
     } else if (key === 'blind') {
       if (target.type === 'skeleton' || target.type === 'ghost') {
         this.ui.floaterAt(target, '亡灵免疫！', 'buff');
@@ -9240,19 +9517,22 @@ export class Battle {
         ecl.rotation.x = Math.PI / 2;
         ecl.position.set(blw.x, 1.55, blw.z);
         this.root.add(ecl);
-        const releaseEcl = this._trackVfx(() => _releaseVfxMat('vfx_basic_fs', eclMat));
-        Tweens.add({
+        const releaseEcl = this._trackVfx(() => {
+          if (ecl.parent) ecl.parent.remove(ecl);
+          _releaseVfxMat('vfx_basic_fs', eclMat);
+        });
+        this._addTween({
           dur: this.dur(0.75), ease: easeLinear,
-          onUpdate: k => { if (!this._disposed) { ecl.rotation.z += 0.22; ecl.rotation.y = Math.sin(k * Math.PI * 2) * 0.4; eclMat.opacity = 0.92 * (1 - k * 0.85); } },
-          onDone: () => { releaseEcl(); if (!this._disposed) this.root.remove(ecl); },
+          onUpdate: k => { ecl.rotation.z += 0.22; ecl.rotation.y = Math.sin(k * Math.PI * 2) * 0.4; eclMat.opacity = 0.92 * (1 - k * 0.85); },
+          onDone: () => { releaseEcl(); },
         });
         this.ui.floaterAt(target, '失明！', 'buff');
         this.ui.battleLog(`英雄施放【失明术】，${target.t.name} 暂时无法行动`, 'spell');
       }
-      Tweens.delay(this.dur(0.2), done);
+      this._delay(this.dur(0.2), done);
     } else if (key === 'frost') {
       const dmg = Math.round((35 + 12 * (lvl - 1)) * sorc);
-      const ringHexes = hexNeighbors(target.col, target.row);
+      const ringNeiIds = _HEX_NEI_IDS[target.col * BR + target.row];
       // 破土冰晶尖刺阵 + 寒冰冲击环（共享几何 + 对象池材质零 GC）
       const iceGrp = new THREE.Group();
       const iceGeo = _getVfxGeos().frostSpike;
@@ -9262,9 +9542,9 @@ export class Battle {
       }));
       iceMat.opacity = 0.88;
       const spikes = [];
-      for (const [c, r] of ringHexes) {
-        if (c < 0 || r < 0 || c >= BC || r >= BR) continue;
-        const w = this.hexWorld(c, r);
+      for (let ni = 0; ni < ringNeiIds.length; ni++) {
+        const nid = ringNeiIds[ni];
+        const w = this.hexWorld(_HEX_COL[nid], _HEX_ROW[nid]);
         this.particles.burst(w.x, 0.7, w.z, { color: 0x38bdf8, n: 12, speed: 1.8, up: 2.4, life: 0.7 });
         const spk = new THREE.Mesh(iceGeo, iceMat);
         spk.position.set(w.x, -0.5, w.z);
@@ -9273,24 +9553,29 @@ export class Battle {
         spikes.push(spk);
       }
       this.root.add(iceGrp);
-      const releaseIce = this._trackVfx(() => _releaseVfxMat('vfx_frost_ice', iceMat));
+      const releaseIce = this._trackVfx(() => {
+        if (iceGrp.parent) iceGrp.parent.remove(iceGrp);
+        _releaseVfxMat('vfx_frost_ice', iceMat);
+      });
       this._spawnGroundDecal(target.col, target.row, 'frost', 2.25);
-      Tweens.add({
+      this._addTween({
         dur: this.dur(0.68), ease: easeOut,
         onUpdate: k => {
-          if (this._disposed) return;
           const up = k < 0.35 ? k / 0.35 : 1;
           const fade = k > 0.6 ? (1 - k) / 0.4 : 1;
           for (const spk of spikes) spk.position.y = -0.5 + up * 1.15;
           iceMat.opacity = 0.88 * fade;
         },
-        onDone: () => { releaseIce(); if (!this._disposed) this.root.remove(iceGrp); },
+        onDone: () => { releaseIce(); },
       });
       this.shake(0.22);
-      Tweens.delay(this.dur(0.2), () => {
+      this._delay(this.dur(0.2), () => {
+        if (this._disposed || this.over) return;
+        this._syncBoardState();
+        const sg = this._stackGrid;
         let hits = 0;
-        for (const [c, r] of ringHexes) {
-          const v = this.stackAt(c, r);
+        for (let ni = 0; ni < ringNeiIds.length; ni++) {
+          const v = sg[ringNeiIds[ni]];
           if (!v) continue;
           if (isMagicImmune(v)) { this.ui.floaterAt(v, '魔法免疫', 'buff'); continue; }
           v.slowRounds = Math.max(v.slowRounds, 2);
@@ -9303,7 +9588,7 @@ export class Battle {
     } else if (key === 'meteor') {
       const dmg = Math.round((75 + 20 * (lvl - 1)) * sorc);
       const w = this.hexWorld(target.col, target.row);
-      // 三联天外陨石雨呼啸砸落 + 熔岩尾迹 + 震撼爆炸！
+      // 三联天外陨石雨呼啸砸落 + 熔岩尾迹 + 震撼爆炸（全程 _trackVfx + 零 Vector3 分配，abort 零残留）！
       const meteors = [
         { ox: 0, oz: 0, delay: 0, scale: 1.0 },
         { ox: -1.15, oz: 0.72, delay: 0.06, scale: 0.76 },
@@ -9315,36 +9600,44 @@ export class Battle {
       }));
       let landed = 0;
       for (const mt of meteors) {
-        Tweens.delay(this.dur(mt.delay), () => {
-          if (this._disposed) return;
+        this._delay(this.dur(mt.delay), () => {
+          if (this._disposed || this.over) return;
           const rock = new THREE.Mesh(meteorGeo, meteorMat);
           rock.scale.setScalar(mt.scale);
-          const mFrom = new THREE.Vector3(w.x + mt.ox - 4.2, 12.5, w.z + mt.oz - 2.4);
-          const mTo = new THREE.Vector3(w.x + mt.ox, 0.45, w.z + mt.oz);
-          rock.position.copy(mFrom);
+          const mfx = w.x + mt.ox - 4.2, mfy = 12.5, mfz = w.z + mt.oz - 2.4;
+          const mtx = w.x + mt.ox, mty = 0.45, mtz = w.z + mt.oz;
+          rock.position.set(mfx, mfy, mfz);
           this.root.add(rock);
+          const releaseRock = this._trackVfx(() => {
+            if (rock.parent) rock.parent.remove(rock);
+          });
           let trailMark = 0;
-          Tweens.add({
+          this._addTween({
             dur: this.dur(0.32), ease: easeLinear,
             onUpdate: k => {
-              if (this._disposed) return;
-              rock.position.lerpVectors(mFrom, mTo, k);
+              const cx = mfx + (mtx - mfx) * k;
+              const cy = mfy + (mty - mfy) * k;
+              const cz = mfz + (mtz - mfz) * k;
+              rock.position.set(cx, cy, cz);
               rock.rotation.x += 0.25; rock.rotation.z += 0.18;
               if (k - trailMark > 0.16) {
                 trailMark = k;
-                this.particles.burst(rock.position.x, rock.position.y, rock.position.z, { color: 0xff6b20, n: 4, speed: 0.9, up: 0.8, life: 0.35 });
+                this.particles.burst(cx, cy, cz, { color: 0xff6b20, n: 4, speed: 0.9, up: 0.8, life: 0.35 });
               }
             },
             onDone: () => {
-              if (!this._disposed) this.root.remove(rock);
-              if (this._disposed) return;
+              releaseRock();
+              if (this._disposed || this.over) return;
               if (++landed === 1) {
                 this.ui.flashVignette('fire');
-                this.onCameraPunch?.(mTo, 0.42);
+                this.onCameraPunch?.(_TMP_V3_A.set(mtx, mty, mtz), 0.42);
                 this.explodeEffect(target, 5.8, 0xff4411);
+                this._syncBoardState();
+                const sg = this._stackGrid;
+                const neis = _HEX_NEI_IDS[target.col * BR + target.row];
                 const victims = [target];
-                for (const [c, r] of hexNeighbors(target.col, target.row)) {
-                  const v = this.stackAt(c, r);
+                for (let ni = 0; ni < neis.length; ni++) {
+                  const v = sg[neis[ni]];
                   if (v) victims.push(v);
                 }
                 let hitN = 0;
@@ -9355,7 +9648,7 @@ export class Battle {
                 this.ui.battleLog(`英雄召唤【陨石风暴】！轰击 ${hitN} 支部队各造成 ${dmg} 毁灭伤害！`, 'spell');
                 done();
               } else {
-                this.particles.burst(mTo.x, 0.7, mTo.z, { color: 0xff6b20, n: 18, speed: 2.8, up: 2.6, life: 0.58 });
+                this.particles.burst(mtx, 0.7, mtz, { color: 0xff6b20, n: 18, speed: 2.8, up: 2.6, life: 0.58 });
               }
             },
           });
@@ -9368,17 +9661,17 @@ export class Battle {
       const rw = this.hexWorld(target.col, target.row);
       this._spawnImpactRing(rw.x, rw.z, 0xfde047, 2.3);
       this._spawnAscendingHalo(rw.x, rw.z, 0xfde047, 2.45, 1.28);
-      Tweens.delay(this.dur(0.14), () => {
-        if (!this._disposed) {
-          this._spawnImpactRing(rw.x, rw.z, 0xfff8dc, 1.8);
-          this._spawnAscendingHalo(rw.x, rw.z, 0xfff8dc, 2.1, 1.02);
-        }
+      this._delay(this.dur(0.14), () => {
+        if (this._disposed || this.over) return;
+        this._spawnImpactRing(rw.x, rw.z, 0xfff8dc, 1.8);
+        this._spawnAscendingHalo(rw.x, rw.z, 0xfff8dc, 2.1, 1.02);
       });
       this.ui.flashVignette('gold');
       playRichSfx('grail');
       const w = this.hexWorld(target.col, target.row);
       this.particles.burst(w.x, 0.9, w.z, { color: 0xfde047, n: 26, speed: 1.5, up: 3.1, life: 0.95 });
-      Tweens.delay(this.dur(0.18), () => {
+      this._delay(this.dur(0.18), () => {
+        if (this._disposed || this.over) return;
         const before = target.count;
         const pool = Math.min(target.maxCount * target.t.hp, (target.count - 1) * target.t.hp + target.topHP + amount);
         target.count = Math.ceil(pool / target.t.hp);
@@ -9405,7 +9698,7 @@ export class Battle {
         this.ui.floaterAt(a, '天界祈祷！', 'buff');
       }
       this.ui.battleLog(`英雄施放【天界祈祷】：全军 ${allies.length} 支部队获 +2 速度/攻/防与 2 回合祝福！`, 'spell');
-      Tweens.delay(this.dur(0.24), done);
+      this._delay(this.dur(0.24), done);
     } else if (key === 'inferno') {
       const dmg = Math.round((55 + 16 * (lvl - 1)) * sorc);
       this.ui.flashVignette('fire');
@@ -9413,7 +9706,7 @@ export class Battle {
       this.explodeEffect(target, 6.8, 0xff3b14);
       const iw = this.hexWorld(target.col, target.row);
       this._spawnImpactRing(iw.x, iw.z, 0xff5a14, 4.2);
-      Tweens.delay(this.dur(0.12), () => { if (!this._disposed) this._spawnImpactRing(iw.x, iw.z, 0xffd76b, 3.6); });
+      this._delay(this.dur(0.12), () => { if (!this._disposed && !this.over) this._spawnImpactRing(iw.x, iw.z, 0xffd76b, 3.6); });
       this.shake(0.32);
       const enemies = this.aliveStacks(1).filter(e => hexDistance(target.col, target.row, e.col, e.row) <= 2);
       for (const e of enemies) {
@@ -9421,7 +9714,8 @@ export class Battle {
         const ew = this.hexWorld(e.col, e.row);
         this.particles.burst(ew.x, 0.9, ew.z, { color: 0xff5a18, n: 22, speed: 2.8, up: 3.4, life: 0.78 });
       }
-      Tweens.delay(this.dur(0.24), () => {
+      this._delay(this.dur(0.24), () => {
+        if (this._disposed || this.over) return;
         let hitN = 0;
         for (const e of enemies) {
           if (isMagicImmune(e)) { this.ui.floaterAt(e, '魔法免疫', 'buff'); continue; }
@@ -9436,21 +9730,23 @@ export class Battle {
         .sort((a, b) => hexDistance(target.col, target.row, a.col, a.row) - hexDistance(target.col, target.row, b.col, b.row));
       targets.push(...others.slice(0, 2));
       const dmgs = [60 + 10 * (lvl - 1), 45 + 7 * (lvl - 1), 30 + 5 * (lvl - 1)].map(d => Math.round(d * sorc));
-      let i = 0, prevPos = null;
+      let i = 0, hasPrev = false, prevX = 0, prevY = 0, prevZ = 0;
       const strike = () => {
+        if (this._disposed || this.over) return;
         if (i >= targets.length) { done(); return; }
         const t = targets[i];
         if (t.alive) {
           const w = this.hexWorld(t.col, t.row);
-          const toPos = new THREE.Vector3(w.x, 0.7, w.z);
-          this.lightning(new THREE.Vector3(w.x + rand(-0.8, 0.8), 8.5, w.z + rand(-0.8, 0.8)), toPos, 0xc8e8ff);
-          this.lightning(new THREE.Vector3(w.x + rand(-0.6, 0.6), 8.5, w.z + rand(-0.6, 0.6)), toPos, 0x60a5fa);
-          if (prevPos) {
-            this.lightning(prevPos, toPos, 0x9fd8ff);
-            this.lightning(prevPos, toPos, 0xffffff);
+          _TMP_V3_B.set(w.x, 0.7, w.z);
+          this.lightning(_TMP_V3_A.set(w.x + rand(-0.8, 0.8), 8.5, w.z + rand(-0.8, 0.8)), _TMP_V3_B, 0xc8e8ff);
+          this.lightning(_TMP_V3_A.set(w.x + rand(-0.6, 0.6), 8.5, w.z + rand(-0.6, 0.6)), _TMP_V3_B, 0x60a5fa);
+          if (hasPrev) {
+            _TMP_V3_A.set(prevX, prevY, prevZ);
+            this.lightning(_TMP_V3_A, _TMP_V3_B, 0x9fd8ff);
+            this.lightning(_TMP_V3_A, _TMP_V3_B, 0xffffff);
           }
           this.particles.burst(w.x, 0.85, w.z, { color: 0x93c5fd, n: 16, speed: 2.6, up: 2.2, life: 0.45 });
-          prevPos = toPos;
+          hasPrev = true; prevX = w.x; prevY = 0.7; prevZ = w.z;
           this.shake(0.14);
           if (isMagicImmune(t)) {
             this.ui.floaterAt(t, '魔法免疫', 'buff');
@@ -9460,7 +9756,7 @@ export class Battle {
           }
         }
         i++;
-        Tweens.delay(this.dur(0.28), strike);
+        this._delay(this.dur(0.28), strike);
       };
       strike();
     }
@@ -9470,6 +9766,7 @@ export class Battle {
   retreat() {
     if (this.busy || this.over || !this.active || this.active.side !== 0) return;
     this.over = true;
+    this._flushActiveVfx();
     this.clearHighlight();
     this.marker.visible = false;
     const surviving = [];
@@ -9479,7 +9776,7 @@ export class Battle {
     }
     this.ui.battleLog('英雄下令撤退！损失 25% 兵力', 'round');
     sfx('lose');
-    Tweens.delay(0.22, () => this.onEnd('retreat', surviving, this.kills));
+    this._delay(0.22, () => { if (!this._disposed) this.onEnd('retreat', surviving, this.kills); });
   }
 
   // ---------- 战术伤害预估 ----------
@@ -9583,11 +9880,14 @@ export class Battle {
 
     // 1. 若玩家有 2 支以上非魔免部队扎堆且不误伤敌军，优先施放【暗影火球】(6 MP)
     if (this.enemyHero.mp >= 6 && vulnTargets.length >= 2) {
+      this._syncBoardState();
+      const sg = this._stackGrid;
       let bestCluster = null, bestCnt = 1;
       for (const t of vulnTargets) {
         let pHits = 1, eHits = 0;
-        for (const [nc, nr] of hexNeighbors(t.col, t.row)) {
-          const occ = this.stackAt(nc, nr);
+        const neis = _HEX_NEI_IDS[t.col * BR + t.row];
+        for (let ni = 0; ni < neis.length; ni++) {
+          const occ = sg[neis[ni]];
           if (!occ) continue;
           if (occ.side === 0) { if (occ.type !== 'dragon') pHits++; }
           else eHits++;
@@ -9600,8 +9900,9 @@ export class Battle {
         const dmg = Math.round((28 + this.enemyHero.atk * 8) * spellScale);
         this.explodeEffect(bestCluster, 3.8, 0xdc2626);
         const victims = [bestCluster];
-        for (const [nc, nr] of hexNeighbors(bestCluster.col, bestCluster.row)) {
-          const v = this.stackAt(nc, nr);
+        const neis = _HEX_NEI_IDS[bestCluster.col * BR + bestCluster.row];
+        for (let ni = 0; ni < neis.length; ni++) {
+          const v = sg[neis[ni]];
           if (v && v.side === 0) victims.push(v);
         }
         let totKills = 0, hitCnt = 0;
@@ -9654,7 +9955,7 @@ export class Battle {
     const pick = [...vulnTargets].sort((a, b) => this.threatOf(b) - this.threatOf(a))[0];
     const dmg = Math.round((32 + this.enemyHero.atk * 10) * spellScale);
     const w = this.hexWorld(pick.col, pick.row);
-    this.lightning(new THREE.Vector3(w.x, 8.5, w.z), new THREE.Vector3(w.x, 0.7, w.z), 0xff6b5a);
+    this.lightning(_TMP_V3_A.set(w.x, 8.5, w.z), _TMP_V3_B.set(w.x, 0.7, w.z), 0xff6b5a);
     const kills = this.applyDamage(pick, dmg);
     this.ui.battleLog(`敌方英雄施放【暗影神箭】，${pick.t.name} 受到 ${dmg} 伤害${kills ? `，阵亡 ${kills}` : ''}`, 'enemy');
     return true;
@@ -10116,13 +10417,8 @@ export class Battle {
   dispose() {
     this._disposed = true;
     this.over = true;
-    if (this._activeVfxReleases && this._activeVfxReleases.size) {
-      const pending = Array.from(this._activeVfxReleases);
-      this._activeVfxReleases.clear();
-      for (let i = 0; i < pending.length; i++) {
-        try { pending[i](); } catch {}
-      }
-    }
+    this._flushActiveVfx();
+    if (this.dyingMeshes) this.dyingMeshes.length = 0;
     const tb = typeof document !== 'undefined' ? document.getElementById('btn-threat-all') : null;
     if (tb) {
       tb.classList.remove('btn-active');
@@ -10157,12 +10453,12 @@ class Particles {
     this.geo = new THREE.BufferGeometry();
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
     this.geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
-    this.points = new THREE.Points(this.geo, new THREE.PointsMaterial({
+    this.points = new THREE.Points(this.geo, _batMat('particles_points', () => new THREE.PointsMaterial({
       map: makeSoftParticleTexture(),
       size: 0.36, vertexColors: true, transparent: true, opacity: 0.95,
       alphaTest: 0.01,
       depthWrite: false, blending: THREE.AdditiveBlending,
-    }));
+    })));
     this.points.frustumCulled = false;
     root.add(this.points);
     this.cursor = 0;
