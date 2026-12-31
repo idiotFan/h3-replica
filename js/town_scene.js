@@ -2693,19 +2693,20 @@ function buildAmbientLife(theme, M) {
   rippleMesh.instanceMatrix.needsUpdate = true;
   group.add(rippleMesh);
 
-  // J) 环境微粒系统（瀑布水雾 + 铁匠铺炽热火星 + 酒馆青烟 + 山谷流萤 + 圣杯神殿升腾金尘！）
-  const moteCount = 96;
+  // J) 环境微粒系统（前后两半均衡交错排布 104 粒：perf-low 时 setDrawRange 零分配减半且保留全品类特效！）
+  const moteCount = 104;
   const motePos = new Float32Array(moteCount * 3);
   const moteCol = new Float32Array(moteCount * 3);
   const moteSeed = new Float32Array(moteCount * 4);
   const rnd = seededRnd(isDread ? 7771 : 3319);
   for (let i = 0; i < moteCount; i++) {
+    const slot = i % 52;
     let kind = 0;
-    if (i < 26) kind = 0;       // 瀑布水雾
-    else if (i < 46) kind = 1;  // 铁匠铺火星
-    else if (i < 60) kind = 2;  // 酒馆青烟
-    else if (i < 78) kind = 3;  // 山谷流萤 / 火山余烬
-    else kind = 4;              // 圣杯神殿升腾星尘金粒（18 粒，0 额外 Mesh！）
+    if (slot < 12) kind = 0;      // 瀑布水雾 (24)
+    else if (slot < 20) kind = 1; // 铁匠铺火星 (16)
+    else if (slot < 26) kind = 2; // 酒馆青烟 (12)
+    else if (slot < 44) kind = 3; // 星界周天象专属奇观微粒 (36! 圣光花瓣 / 奥术紫电 / 丰收秋叶 / 战火余烬)
+    else kind = 4;                // 圣杯神殿升腾金尘 (16)
     moteSeed[i * 4 + 0] = kind;
     moteSeed[i * 4 + 1] = rnd() * 6.283;
     moteSeed[i * 4 + 2] = 0.35 + rnd() * 1.15;
@@ -2737,11 +2738,11 @@ function buildAmbientLife(theme, M) {
   moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
   moteGeo.setAttribute('color', new THREE.BufferAttribute(moteCol, 3));
   const moteMat = new THREE.PointsMaterial({
-    size: 0.72,
+    size: 0.76,
     map: makeSoftParticleTexture(),
     vertexColors: true,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.84,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
@@ -2774,8 +2775,10 @@ function buildAmbientLife(theme, M) {
     rippleMat,
     motePoints,
     motePos,
+    moteCol,
     moteSeed,
     moteCount,
+    spectacleApplied: '',
   };
 }
 
@@ -2903,6 +2906,10 @@ export class TownScene3D {
     this._builtTheme = null;
     this.camPreset = 'overview';
     this.hoveredId = null;
+    this._previewHighlightId = null;
+    this._weekSpectacle = 'default';
+    this._isPerfLow = false;
+    this._baseBeamOp = 0.22;
     this._onSelect = null;
     this._onHover = null;
     this._lastState = null;
@@ -2976,6 +2983,8 @@ export class TownScene3D {
     this._hoverRingMat = null;
     this._hoverBeacon = null;
     this._hoverBeaconBaseY = 0;
+    this._hoverRingPosGoal = new THREE.Vector3();
+    this._hoverBeaconPosGoal = new THREE.Vector3();
     this._hoverRingScale = 1;
     this._hoverRingGoalScale = 1;
     this._buildAnim = null;
@@ -3157,21 +3166,22 @@ export class TownScene3D {
     this._shockwave.renderOrder = 5;
     this._root.add(this._shockwave);
 
-    const N = 64;
+    const N = 80;
     this._burstPos = new Float32Array(N * 3);
     this._burstVel = new Float32Array(N * 3);
     const cols = new Float32Array(N * 3);
     for (let i = 0; i < N; i++) {
-      const isGold = i % 2 === 0;
-      cols[i * 3]     = isGold ? 1.0 : 0.96;
-      cols[i * 3 + 1] = isGold ? 0.88 : 0.88;
-      cols[i * 3 + 2] = isGold ? 0.36 : 0.72;
+      const isPillar = i >= 44;
+      const isGold = isPillar || (i % 2 === 0);
+      cols[i * 3]     = isPillar ? 1.0 : (isGold ? 1.0 : 0.96);
+      cols[i * 3 + 1] = isPillar ? 0.94 : (isGold ? 0.88 : 0.88);
+      cols[i * 3 + 2] = isPillar ? 0.52 : (isGold ? 0.36 : 0.72);
     }
     const burstGeo = new THREE.BufferGeometry();
     burstGeo.setAttribute('position', new THREE.BufferAttribute(this._burstPos, 3));
     burstGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     this._burstMat = new THREE.PointsMaterial({
-      size: 0.92,
+      size: 0.98,
       map: makeSoftParticleTexture(),
       vertexColors: true,
       transparent: true,
@@ -3375,10 +3385,45 @@ export class TownScene3D {
       this._sunSprite.material.color.setHex(pal.sun);
       this._sunSprite.material.opacity = isDread ? 0.85 : (palKey === 'night' ? 0.65 : 0.94);
     }
+    // 星界周天象专属奇观判定（0 额外 Mesh：动态驱动微粒色板、飞行轨迹与极光/圣光束辉光！）
+    let weekSpec = 'default';
+    if (isDread || wkId === 'valor') weekSpec = 'ember';
+    else if (wkId === 'archangel' || wkId === 'fortune') weekSpec = 'celestial';
+    else if (wkId === 'arcane' || wkId === 'alchemy') weekSpec = 'arcane';
+    else if (wkId === 'harvest') weekSpec = 'harvest';
+    this._weekSpectacle = weekSpec;
+
     if (this._sunbeamMat) {
-      this._sunbeamMat.uniforms.uColor.value.setHex(pal.sun);
-      this._sunbeamMat.uniforms.uOpacity.value = pal.beamOp;
-      if (this._sunbeamMesh) this._sunbeamMesh.visible = pal.beamOp > 0.02;
+      const beamHex = weekSpec === 'arcane' ? 0xc084fc : (weekSpec === 'celestial' ? 0xfff3a8 : pal.sun);
+      const beamOp = weekSpec === 'celestial' ? Math.min(0.46, pal.beamOp + 0.08)
+        : (weekSpec === 'arcane' ? 0.34 : pal.beamOp);
+      this._baseBeamOp = beamOp;
+      this._sunbeamMat.uniforms.uColor.value.setHex(beamHex);
+      this._sunbeamMat.uniforms.uOpacity.value = beamOp;
+      if (this._sunbeamMesh) this._sunbeamMesh.visible = beamOp > 0.02;
+    }
+
+    // 动态更新星界周专属微粒色板（仅在奇观类型变化时更新一次，零每帧分配！）
+    if (this._ambient?.moteCol && this._ambient.spectacleApplied !== weekSpec) {
+      const mc = this._ambient.moteCol;
+      const ms = this._ambient.moteSeed;
+      for (let i = 0; i < this._ambient.moteCount; i++) {
+        if (ms[i * 4] !== 3) continue;
+        const v = (i % 3);
+        if (weekSpec === 'celestial') {
+          mc[i * 3] = 1.0; mc[i * 3 + 1] = v === 0 ? 0.96 : 0.88; mc[i * 3 + 2] = v === 0 ? 0.62 : 0.34;
+        } else if (weekSpec === 'arcane') {
+          mc[i * 3] = v === 1 ? 0.58 : 0.86; mc[i * 3 + 1] = v === 1 ? 0.78 : 0.52; mc[i * 3 + 2] = 1.0;
+        } else if (weekSpec === 'harvest') {
+          mc[i * 3] = 1.0; mc[i * 3 + 1] = v === 0 ? 0.74 : (v === 1 ? 0.52 : 0.84); mc[i * 3 + 2] = v === 2 ? 0.20 : 0.08;
+        } else if (weekSpec === 'ember') {
+          mc[i * 3] = 1.0; mc[i * 3 + 1] = v === 0 ? 0.56 : (v === 1 ? 0.34 : 0.74); mc[i * 3 + 2] = 0.12;
+        } else {
+          mc[i * 3] = 1.0; mc[i * 3 + 1] = 0.92; mc[i * 3 + 2] = 0.50;
+        }
+      }
+      this._ambient.motePoints.geometry.attributes.color.needsUpdate = true;
+      this._ambient.spectacleApplied = weekSpec;
     }
     if (this._mistMat) {
       this._mistMat.uniforms.uColor.value.setHex(pal.mistCol);
@@ -3574,11 +3619,11 @@ export class TownScene3D {
 
     if (this._shockwave && this._shockwaveMat) {
       this._shockwave.position.set(cfg.x, cfg.y + 0.36, cfg.z);
-      this._shockwave.scale.setScalar(0.8);
+      this._shockwave.scale.setScalar(0.85);
       this._shockwaveMat.uniforms.uColor.value.setHex(
         plotId === 'grail_shrine' ? 0xfff3a8 : (plotId === 'mage_guild_2' ? 0x93c5fd : 0xfde047)
       );
-      this._shockwaveMat.uniforms.uOpacity.value = 0.95;
+      this._shockwaveMat.uniforms.uOpacity.value = 1.0;
       this._shockwave.visible = true;
     }
 
@@ -3587,19 +3632,31 @@ export class TownScene3D {
       const rnd = seededRnd(Math.floor(this._time * 1000) + 73);
       for (let i = 0; i < N; i++) {
         const a = rnd() * Math.PI * 2;
-        const rad = cfg.ringR * (0.25 + rnd() * 0.65);
-        this._burstPos[i * 3]     = cfg.x + Math.cos(a) * rad;
-        this._burstPos[i * 3 + 1] = cfg.y + 0.3 + rnd() * 1.4;
-        this._burstPos[i * 3 + 2] = cfg.z + Math.sin(a) * rad;
-        const spd = 1.6 + rnd() * 2.8;
-        this._burstVel[i * 3]     = Math.cos(a) * spd;
-        this._burstVel[i * 3 + 1] = 3.2 + rnd() * 4.4;
-        this._burstVel[i * 3 + 2] = Math.sin(a) * spd;
+        if (i < 44) {
+          // 径向金尘冲击波爆发
+          const rad = cfg.ringR * (0.25 + rnd() * 0.65);
+          this._burstPos[i * 3]     = cfg.x + Math.cos(a) * rad;
+          this._burstPos[i * 3 + 1] = cfg.y + 0.3 + rnd() * 1.4;
+          this._burstPos[i * 3 + 2] = cfg.z + Math.sin(a) * rad;
+          const spd = 1.8 + rnd() * 2.9;
+          this._burstVel[i * 3]     = Math.cos(a) * spd;
+          this._burstVel[i * 3 + 1] = 3.2 + rnd() * 4.4;
+          this._burstVel[i * 3 + 2] = Math.sin(a) * spd;
+        } else {
+          // 1.0s 螺旋升腾鎏金光柱星芒（环绕新建建筑扶摇直上！）
+          const rad = cfg.ringR * (0.20 + rnd() * 0.45);
+          this._burstPos[i * 3]     = cfg.x + Math.cos(a) * rad;
+          this._burstPos[i * 3 + 1] = cfg.y + 0.25 + rnd() * 2.4;
+          this._burstPos[i * 3 + 2] = cfg.z + Math.sin(a) * rad;
+          this._burstVel[i * 3]     = -Math.sin(a) * (0.9 + rnd() * 0.8);
+          this._burstVel[i * 3 + 1] = 4.2 + rnd() * 3.2;
+          this._burstVel[i * 3 + 2] =  Math.cos(a) * (0.9 + rnd() * 0.8);
+        }
       }
       this._burstPoints.geometry.attributes.position.needsUpdate = true;
-      this._burstMat.opacity = 0.95;
+      this._burstMat.opacity = 0.98;
       this._burstPoints.visible = true;
-      this._burstLife = 1.25;
+      this._burstLife = 1.15;
     }
 
     this._focusPos.set(cfg.x * 0.62, cfg.y + 5.8, cfg.z + 13.6);
@@ -3709,6 +3766,7 @@ export class TownScene3D {
     this._onSelect = typeof opts.onSelectBuilding === 'function' ? opts.onSelectBuilding : null;
     this._onHover = typeof opts.onHoverBuilding === 'function' ? opts.onHoverBuilding : null;
     this.hoveredId = null;
+    this._previewHighlightId = null;
     this._parallaxTargetX = 0;
     this._parallaxTargetY = 0;
     this._parallaxX = 0;
@@ -3753,10 +3811,100 @@ export class TownScene3D {
     this._buildWorldForTheme(this.theme);
     this._applyAtmosphere(this._lastState);
     this._syncPlots(this._lastState);
+    this._syncPerfLowMode(true);
 
     if (this._justBuiltId) {
       this._triggerBuildAnimation(this._justBuiltId);
     }
+  }
+
+  // perf-low 超轻量疾速通道：粒子减半 + 关闭次要装饰树/非核心屋顶阴影（低画质 <= 6 阴影，保留全 8 建筑/英雄/水面/拾取！）
+  _syncPerfLowMode(force = false) {
+    const isLow = typeof document !== 'undefined' && !!document.body?.classList?.contains('perf-low');
+    if (!force && isLow === this._isPerfLow) return;
+    this._isPerfLow = isLow;
+
+    if (this._ambient?.motePoints?.geometry) {
+      const targetCount = isLow ? Math.floor(this._ambient.moteCount * 0.5) : this._ambient.moteCount;
+      this._ambient.motePoints.geometry.setDrawRange(0, targetCount);
+    }
+
+    if (!this._worldGroup) return;
+    const M = getTownMaterials(this.theme);
+    const keepPlots = new Set(['citadel', 'barracks', 'mage_guild_2', 'grail_shrine']);
+    this._worldGroup.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.userData._baseCastShadow === undefined) {
+        o.userData._baseCastShadow = !!o.castShadow;
+      }
+      if (!isLow) {
+        o.castShadow = o.userData._baseCastShadow;
+        return;
+      }
+      if (!o.userData._baseCastShadow) {
+        o.castShadow = false;
+        return;
+      }
+      // 仅保留主山谷底座 + 桥头堡主石体 + 4 座核心标志建筑主体阴影（总计 <= 6 Shadows！）
+      let p = o;
+      let groupTag = '';
+      while (p && p !== this._worldGroup) {
+        if (p.name === 'town_trees' || p.name === 'town_terrain_static' || p.name === 'town_outer_fort_slot' || p.name.startsWith('plot_')) {
+          groupTag = p.name;
+          break;
+        }
+        p = p.parent;
+      }
+      if (groupTag === 'town_trees') {
+        o.castShadow = false;
+      } else if (groupTag === 'town_terrain_static' || groupTag === 'town_outer_fort_slot') {
+        o.castShadow = (o.material === M.masonryVC);
+      } else if (groupTag.startsWith('plot_')) {
+        const pid = groupTag.slice(5);
+        o.castShadow = keepPlots.has(pid) && (o.material === M.masonryVC);
+      } else {
+        o.castShadow = false;
+      }
+    });
+  }
+
+  // 悬停右侧建造卡片联动预览接口：平滑高亮对应建筑金环与顶冠信标，绝不抢夺玩家镜头！
+  highlightBuilding(buildingId = null) {
+    if (!this.active) return null;
+    const plotId = buildingId ? (PLOT_ALIAS_MAP[buildingId] || buildingId) : null;
+    const nextId = (plotId && PLOT_LAYOUT[plotId]) ? plotId : null;
+    const changed = nextId !== this._previewHighlightId;
+    this._previewHighlightId = nextId;
+    this._syncActiveHighlight(changed);
+    return nextId;
+  }
+
+  _syncActiveHighlight(changed = false) {
+    const activeId = this.hoveredId || this._previewHighlightId;
+    if (activeId && PLOT_LAYOUT[activeId]) {
+      const cfg = PLOT_LAYOUT[activeId];
+      const wasHidden = !(this._hoverRing && this._hoverRing.visible);
+      this._hoverRingPosGoal.set(cfg.x, cfg.y + 0.34, cfg.z);
+      this._hoverBeaconBaseY = cfg.y + cfg.anchorY + 0.35;
+      this._hoverBeaconPosGoal.set(cfg.x, this._hoverBeaconBaseY, cfg.z);
+      if (this._hoverRing) {
+        if (wasHidden) this._hoverRing.position.copy(this._hoverRingPosGoal);
+        this._hoverRingGoalScale = cfg.ringR;
+        if (wasHidden || changed) {
+          this._hoverRingScale = cfg.ringR * 0.86;
+          this._hoverRing.scale.setScalar(this._hoverRingScale);
+        }
+        this._hoverRing.visible = true;
+      }
+      if (this._hoverBeacon) {
+        if (wasHidden) this._hoverBeacon.position.copy(this._hoverBeaconPosGoal);
+        this._hoverBeacon.visible = true;
+      }
+      return activeId;
+    }
+    if (this._hoverRing) this._hoverRing.visible = false;
+    if (this._hoverBeacon) this._hoverBeacon.visible = false;
+    return null;
   }
 
   setCameraPreset(preset = 'overview') {
@@ -3832,30 +3980,14 @@ export class TownScene3D {
     const hitId = this._pickPlot(ndcX, ndcY);
     const changed = hitId !== this.hoveredId;
     this.hoveredId = hitId;
+    this._syncActiveHighlight(changed);
 
     if (hitId) {
-      const cfg = PLOT_LAYOUT[hitId];
-      if (this._hoverRing) {
-        this._hoverRing.position.set(cfg.x, cfg.y + 0.34, cfg.z);
-        this._hoverRingGoalScale = cfg.ringR;
-        if (!this._hoverRing.visible || changed) {
-          this._hoverRingScale = cfg.ringR * 0.86;
-          this._hoverRing.scale.setScalar(this._hoverRingScale);
-        }
-        this._hoverRing.visible = true;
-      }
-      if (this._hoverBeacon) {
-        this._hoverBeaconBaseY = cfg.y + cfg.anchorY + 0.35;
-        this._hoverBeacon.position.set(cfg.x, this._hoverBeaconBaseY, cfg.z);
-        this._hoverBeacon.visible = true;
-      }
       const info = this._buildPlotPayload(hitId);
       if (this._onHover) this._onHover(info);
       return info;
     }
 
-    if (this._hoverRing) this._hoverRing.visible = false;
-    if (this._hoverBeacon) this._hoverBeacon.visible = false;
     if (changed && this._onHover) this._onHover(null);
     return null;
   }
@@ -3898,6 +4030,7 @@ export class TownScene3D {
 
   update(dt) {
     if (!this.active) return;
+    this._syncPerfLowMode(false);
     const d = Math.min(Math.max(dt || 0.016, 0.001), 0.05);
     this._time += d;
     const t = this._time;
@@ -3952,10 +4085,17 @@ export class TownScene3D {
     this.camera.position.copy(this._camPosCur);
     this.camera.lookAt(this._camTgtCur);
 
-    // 2) 着色器时间推进
+    // 2) 着色器时间推进（含奥术极光 / 圣光天幕柔和脉动）
     if (this._waterMat?.uniforms?.uTime) this._waterMat.uniforms.uTime.value = t;
     if (this._waterfallMat?.uniforms?.uTime) this._waterfallMat.uniforms.uTime.value = t;
-    if (this._sunbeamMat?.uniforms?.uTime) this._sunbeamMat.uniforms.uTime.value = t;
+    if (this._sunbeamMat?.uniforms?.uTime) {
+      this._sunbeamMat.uniforms.uTime.value = t;
+      if (this._weekSpectacle === 'arcane') {
+        this._sunbeamMat.uniforms.uOpacity.value = this._baseBeamOp * (0.82 + 0.24 * Math.sin(t * 1.45));
+      } else if (this._weekSpectacle === 'celestial') {
+        this._sunbeamMat.uniforms.uOpacity.value = this._baseBeamOp * (0.90 + 0.14 * Math.sin(t * 1.10));
+      }
+    }
     if (this._mistMat?.uniforms?.uTime) this._mistMat.uniforms.uTime.value = t;
     if (this._hoverRingMat?.uniforms?.uTime) this._hoverRingMat.uniforms.uTime.value = t;
     if (this._ambient?.glowPoolMat?.uniforms?.uTime) this._ambient.glowPoolMat.uniforms.uTime.value = t;
@@ -3963,11 +4103,16 @@ export class TownScene3D {
     if (this._ambient?.birdMat?.uniforms?.uTime) this._ambient.birdMat.uniforms.uTime.value = t;
 
     if (this._hoverRing && this._hoverRing.visible) {
-      this._hoverRingScale += (this._hoverRingGoalScale - this._hoverRingScale) * (1 - Math.exp(-d * 10));
+      const hLerp = 1 - Math.exp(-d * 12);
+      this._hoverRing.position.lerp(this._hoverRingPosGoal, hLerp);
+      this._hoverRingScale += (this._hoverRingGoalScale - this._hoverRingScale) * hLerp;
       const pulse = 1 + Math.sin(t * 4.2) * 0.025;
       this._hoverRing.scale.setScalar(this._hoverRingScale * pulse);
       if (this._hoverBeacon && this._hoverBeacon.visible) {
-        this._hoverBeacon.position.y = this._hoverBeaconBaseY + Math.sin(t * 3.8) * 0.24;
+        this._hoverBeacon.position.x += (this._hoverBeaconPosGoal.x - this._hoverBeacon.position.x) * hLerp;
+        this._hoverBeacon.position.z += (this._hoverBeaconPosGoal.z - this._hoverBeacon.position.z) * hLerp;
+        const targetBy = this._hoverBeaconPosGoal.y + Math.sin(t * 3.8) * 0.24;
+        this._hoverBeacon.position.y += (targetBy - this._hoverBeacon.position.y) * hLerp;
         this._hoverBeacon.rotation.y = t * 2.1;
       }
       if (this.hoveredId && this._onHover) {
@@ -4042,13 +4187,14 @@ export class TownScene3D {
       } else {
         const N = this._burstPos.length / 3;
         for (let i = 0; i < N; i++) {
-          this._burstVel[i * 3 + 1] -= 5.8 * d;
+          const grav = i >= 44 ? 1.6 : 5.8;
+          this._burstVel[i * 3 + 1] -= grav * d;
           this._burstPos[i * 3]     += this._burstVel[i * 3] * d;
           this._burstPos[i * 3 + 1] += this._burstVel[i * 3 + 1] * d;
           this._burstPos[i * 3 + 2] += this._burstVel[i * 3 + 2] * d;
         }
         this._burstPoints.geometry.attributes.position.needsUpdate = true;
-        this._burstMat.opacity = clamp(this._burstLife / 1.25, 0, 1) * 0.92;
+        this._burstMat.opacity = clamp(this._burstLife / 1.15, 0, 1) * 0.96;
       }
     }
 
@@ -4180,13 +4326,15 @@ export class TownScene3D {
         amb.buntingMesh.instanceMatrix.needsUpdate = true;
       }
 
-      // 微粒（水雾 / 铁匠火星 / 酒馆炊烟 / 谷中流萤 / 圣杯升腾金尘！）
+      // 微粒（水雾 / 铁匠火星 / 酒馆炊烟 / 星界周专属奇观 / 圣杯金尘；perf-low 仅更新前一半省 50% CPU！）
       const hasSmith = !!bMap.blacksmith;
       const hasTavern = !!bMap.tavern;
       const hasGrail = !!(bMap.grail_shrine || this._lastState?.grail);
+      const spec = this._weekSpectacle;
       const mp = amb.motePos;
       const ms = amb.moteSeed;
-      for (let i = 0; i < amb.moteCount; i++) {
+      const activeCount = this._isPerfLow ? Math.floor(amb.moteCount * 0.5) : amb.moteCount;
+      for (let i = 0; i < activeCount; i++) {
         const kind = ms[i * 4];
         const ph = ms[i * 4 + 1];
         const rad = ms[i * 4 + 2];
@@ -4223,6 +4371,27 @@ export class TownScene3D {
           } else {
             mp[i * 3 + 1] = -60;
           }
+        } else if (spec === 'celestial') {
+          // 圣光降临/幸运周：飘洒的鎏金光瓣缓慢滑翔并闪烁
+          mp[i * 3]     = Math.sin(ph * 2.7 + t * 0.24 * spd) * 16.5 + Math.cos(t * 1.1 + ph) * 0.8;
+          mp[i * 3 + 1] = 14.2 - cyc * 12.6;
+          mp[i * 3 + 2] = -1.2 + Math.cos(ph * 1.9 + t * 0.18 * spd) * 8.2;
+        } else if (spec === 'arcane') {
+          // 奥术涌动/炼金周：悬浮升腾的紫蓝奥术电芒螺旋漂浮
+          const a = ph * 2.0 + t * 0.55 * spd;
+          mp[i * 3]     = Math.cos(a) * (4.5 + rad * 10.5);
+          mp[i * 3 + 1] = 1.4 + cyc * 12.4 + Math.sin(t * 2.4 + ph) * 0.45;
+          mp[i * 3 + 2] = -2.0 + Math.sin(a) * (3.5 + rad * 6.0);
+        } else if (spec === 'harvest') {
+          // 丰收周：温暖秋金落叶乘着山风横向掠过庭院与高架桥
+          mp[i * 3]     = -18.0 + cyc * 36.0;
+          mp[i * 3 + 1] = 9.5 - cyc * 7.8 + Math.sin(t * 2.6 + ph * 3.0) * 0.85;
+          mp[i * 3 + 2] = 0.8 + Math.sin(ph * 2.3 + cyc * 4.0) * 7.6;
+        } else if (spec === 'ember') {
+          // 尚武周 / 魔城：炽热余烬火星自谷底与熔岩河升腾翻涌
+          mp[i * 3]     = Math.sin(ph * 2.5 + t * 0.35 * spd) * 15.5 + Math.sin(t * 3.2 + ph) * 0.7;
+          mp[i * 3 + 1] = -0.8 + cyc * 14.2;
+          mp[i * 3 + 2] = 2.2 + Math.cos(ph * 1.8 - t * 0.28 * spd) * 7.4;
         } else {
           mp[i * 3]     = Math.sin(t * 0.28 * spd + ph * 2.0) * 14.5;
           mp[i * 3 + 1] = 1.6 + rad * 4.2 + Math.sin(t * 1.3 + ph) * 0.65;
@@ -4256,6 +4425,9 @@ export class TownScene3D {
       if (slot.built) builtCount++;
     }
     const mem = this.renderer?.info?.memory;
+    const activeMotes = this._ambient?.motePoints?.geometry
+      ? Math.min(this._ambient.moteCount, this._ambient.motePoints.geometry.drawRange.count)
+      : 0;
     return {
       meshes,
       visibleMeshes,
@@ -4267,6 +4439,10 @@ export class TownScene3D {
       theme: this.theme,
       camPreset: this.camPreset,
       hoveredId: this.hoveredId,
+      highlightId: this.hoveredId || this._previewHighlightId,
+      weekSpectacle: this._weekSpectacle,
+      perfLow: this._isPerfLow,
+      activeMotes,
       active: this.active,
       builtCount,
     };
@@ -4275,6 +4451,7 @@ export class TownScene3D {
   close() {
     this.active = false;
     this.hoveredId = null;
+    this._previewHighlightId = null;
     this._buildAnim = null;
     this._entrySweep = null;
     this._focusOverrideTimer = 0;
