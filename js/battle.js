@@ -6,7 +6,7 @@ import { hexToWorld, hexNeighbors, hexDistance, Tweens, easeLinear, easeOut, ran
 import { createUnit, createHero, makeObstacle, makeTree } from './assets/factory.js';
 import { makeBallistaModel, makeFirstAidTentModel, makeAmmoCartModel, makeSiegeCatapultModel, makeBattleBannerStandard, makeBattleBrazierModel, makeSiegeBarbicanTowerModel, makeHeroDaisModel, makeSiegeGateArchModel, makeSiegeWallSegmentModel, makeSiegeFortressKeepModel, makeTournamentPavilionModel, makeForestRuneMonolithModel, makeDesertTempleColonnadeModel, makeDragonThroneArchModel, makeSiegePaviseShieldModel, makeBattleRuneCrystalModel, makeDistantCitadelBackdropModel, makeArenaPillarModel, makeBattleObstacleModel, makeBattleLavaCliffModel, makeBattleBasaltSpireModel, makeBattleTreeModel } from './models.js';
 import { playRigAnim, setRigBaseLoop, updateRigAnim } from './assets/rigging.js';
-import { makeDetailTexture, makeCloudSprite, makeSoftParticleTexture, makeHexTileTexture, makeBattleDecalTexture, makeNaturalRockTexture, makeSiegeCobbleTexture } from './textures.js';
+import { makeDetailTexture, makeCloudSprite, makeSoftParticleTexture, makeHexTileTexture, makeBattleDecalTexture, makeNaturalRockTexture, makeSiegeCobbleTexture, makeEnvCliffTextures, makeEnvAshlarTextures, makeEnvTimberTextures, makeEnvFoliageTextures, makeEnvSnowTextures } from './textures.js';
 import { makeAtmosphereSkyMaterial, makeLavaMaterial, makeGrailBeamMaterial, makeMoatWaterMaterial } from './shaders.js';
 import { getStoneTexture, getStoneBumpTexture, getRoofTexture, getWoodTexture } from './landmarks3d.js';
 import { HERO_CLASSES, FORMATIONS, ARTIFACTS_FULL, ARTIFACT_SETS, SPELL_META } from './content.js';
@@ -40,6 +40,875 @@ let _sharedHaloTorusGeo = null;
 let _sharedBeamGeo = null;
 let _sharedArrowGeos = null;
 let _battleGeosPrewarmed = false;
+
+// ================= AAA 战场雕塑环境共享几何工厂（100% 共享缓存 + 盒投影 UV + 预热，保证 GPU +0/+0） =================
+const _ARENA_GEO_CACHE = new Map();
+function _sharedArenaGeo(cacheKey, buildFn) {
+  if (!_ARENA_GEO_CACHE.has(cacheKey)) {
+    const g = buildFn();
+    g.userData.shared = true;
+    _ARENA_GEO_CACHE.set(cacheKey, g);
+  }
+  return _ARENA_GEO_CACHE.get(cacheKey);
+}
+
+function _arenaRng(seedInit) {
+  let s = (seedInit >>> 0) || 1337;
+  return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+}
+
+function _applyBoxUV(geo, scaleU = 0.85, scaleV = 0.85) {
+  if (!geo.attributes.normal) geo.computeVertexNormals();
+  const pos = geo.attributes.position;
+  const nrm = geo.attributes.normal;
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const ax = Math.abs(nrm.getX(i)), ay = Math.abs(nrm.getY(i)), az = Math.abs(nrm.getZ(i));
+    if (ay >= ax && ay >= az) {
+      uv[i * 2] = x * scaleU;
+      uv[i * 2 + 1] = z * scaleV;
+    } else if (az >= ax) {
+      uv[i * 2] = x * scaleU;
+      uv[i * 2 + 1] = y * scaleV;
+    } else {
+      uv[i * 2] = z * scaleU;
+      uv[i * 2 + 1] = y * scaleV;
+    }
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return geo;
+}
+
+function _scaleGeoUV(geo, su = 1, sv = 1) {
+  const uv = geo.attributes.uv;
+  if (!uv) return geo;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv);
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
+function _mergeArenaGeos(geoms, includeColor = false) {
+  const parts = [];
+  let totalVerts = 0;
+  for (const raw of geoms) {
+    if (!raw) continue;
+    const g = raw.index ? raw.toNonIndexed() : raw.clone();
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const n = g.attributes.position.count;
+    if (!g.attributes.uv) {
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+    }
+    if (includeColor && !g.attributes.color) {
+      const c = new Float32Array(n * 3);
+      c.fill(1);
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    }
+    parts.push(g);
+    totalVerts += n;
+    if (raw !== g && !(raw.userData && raw.userData.shared)) raw.dispose();
+  }
+  const pos = new Float32Array(totalVerts * 3);
+  const nrm = new Float32Array(totalVerts * 3);
+  const uv = new Float32Array(totalVerts * 2);
+  const col = includeColor ? new Float32Array(totalVerts * 3) : null;
+  let off = 0;
+  for (const g of parts) {
+    const n = g.attributes.position.count;
+    pos.set(g.attributes.position.array, off * 3);
+    nrm.set(g.attributes.normal.array, off * 3);
+    uv.set(g.attributes.uv.array, off * 2);
+    if (includeColor) col.set(g.attributes.color.array, off * 3);
+    off += n;
+    g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  if (includeColor) out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return out;
+}
+
+function _makeBeveledBlock(w, h, d, bev = 0.024, uS = 0.9, vS = 0.9) {
+  const bw = Math.max(0.01, w - bev * 2);
+  const bh = Math.max(0.01, h - bev * 2);
+  const bd = Math.max(0.01, d - bev * 2);
+  const hw = bw * 0.5, hh = bh * 0.5;
+  const sh = new THREE.Shape();
+  sh.moveTo(-hw, -hh); sh.lineTo(hw, -hh); sh.lineTo(hw, hh); sh.lineTo(-hw, hh); sh.closePath();
+  const raw = new THREE.ExtrudeGeometry(sh, {
+    depth: bd, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 1, curveSegments: 1,
+  });
+  raw.translate(0, 0, -bd * 0.5);
+  const g = raw.index ? raw.toNonIndexed() : raw;
+  if (g !== raw) raw.dispose();
+  g.computeVertexNormals();
+  return _applyBoxUV(g, uS, vS);
+}
+
+function _makeTaperedBlock(wBot, wTop, h, dBot, dTop, ox = 0, oz = 0, uS = 0.9, vS = 0.9) {
+  const raw = new THREE.BoxGeometry(1, 1, 1);
+  const g = raw.toNonIndexed();
+  raw.dispose();
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const isTop = y > 0;
+    pos.setXYZ(
+      i,
+      x * (isTop ? wTop : wBot) + (isTop ? ox : 0),
+      y * h,
+      z * (isTop ? dTop : dBot) + (isTop ? oz : 0)
+    );
+  }
+  g.computeVertexNormals();
+  return _applyBoxUV(g, uS, vS);
+}
+
+function _evalPeakProfile(biome, ang, t, rad, isFoothill, p) {
+  const edgeMask = Math.min(1, rad * 4.5);
+  const dAng = Math.abs(((ang - p.shoulderAng + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+  const shoulder = Math.exp(-dAng * dAng * 1.45) * (isFoothill ? 0.22 : 0.26);
+  const hHarm = Math.cos(ang * 2 + p.p1) * 0.14 + Math.cos(ang * 3 + p.p2) * 0.11 + Math.cos(ang * 5 + p.p3) * 0.055;
+  const ridgeFreq = biome === 'dragon' ? 3 : (biome === 'waste' ? 6 : 3);
+  const sharpRidge = 1.0 - Math.abs(Math.sin(ang * ridgeFreq * 0.5 + p.p1));
+
+  let rMult = 1.0;
+  let yOut = t;
+  if (biome === 'waste') {
+    const flute = Math.cos(ang * 7 + p.p2) * 0.065 + Math.cos(ang * 3 + p.p1) * 0.12;
+    if (t < 0.36) {
+      const k = t / 0.36;
+      rMult = (1.16 - 0.32 * k) * (1 + flute * 0.65 + shoulder * 0.65);
+    } else if (t < 0.86) {
+      const strata = Math.sin(t * Math.PI * 9) * 0.032;
+      rMult = (0.84 - (t - 0.36) * 0.22 + strata) * (1 + flute + shoulder * 0.45);
+    } else {
+      const rimOverhang = t < 0.94 ? 0.045 : 0.0;
+      rMult = (0.74 + rimOverhang) * (1 + flute * 0.8 + shoulder * 0.35);
+    }
+    yOut = t > 0.90 ? (0.92 + (t - 0.90) * 0.25) : t * 1.02;
+    if (rad < 1e-4 && t > 0.9) yOut = 0.945;
+    else if (t > 0.88) yOut += Math.cos(ang * 4 + p.p3) * 0.015 * edgeMask;
+  } else if (biome === 'dragon') {
+    const crag = 0.74 + sharpRidge * 0.34 + hHarm * 0.80 + shoulder * 0.62;
+    const step = Math.sin(t * Math.PI * 5 + p.p3) * 0.048 * t * (1 - t);
+    rMult = crag * (1.06 - 0.16 * Math.pow(t, 0.75)) + step;
+    if (!isFoothill && t > 0.88) {
+      if (rad < 1e-4) yOut = 0.84;
+      else yOut = 0.94 + Math.cos(ang * 3 + p.p1) * 0.085 + Math.sin(ang * 5 + p.p2) * 0.04;
+    } else {
+      yOut = t + Math.sin(ang * 3 + p.p2) * 0.032 * t * edgeMask;
+    }
+  } else {
+    // 阿尔卑斯主峰 & 雕塑岩阶丘陵：单调收束零蘑菇倒扣 + 清晰刃脊与水平地质岩层台阶
+    const arete = isFoothill
+      ? (0.76 + sharpRidge * 0.30 + hHarm * 0.75 + shoulder * 0.85)
+      : (0.74 + sharpRidge * 0.36 + hHarm * 0.78 + shoulder * 0.92);
+    const strata = Math.sin(t * Math.PI * (isFoothill ? 4.5 : 6.0) + p.p2) * (isFoothill ? 0.052 : 0.058) * Math.sin(t * Math.PI);
+    rMult = arete * (isFoothill ? (1.04 - 0.14 * t) : (1.0 + 0.14 * Math.sin(t * Math.PI))) + strata;
+    if (t > 0.96 && rad < 1e-4) {
+      yOut = isFoothill ? 1.02 : 1.06;
+    } else {
+      yOut = t + (isFoothill ? 0.045 : 0.062) * Math.sin(t * Math.PI) * sharpRidge * edgeMask;
+    }
+  }
+  if (t <= 0.001) yOut = 0;
+  return { rMult, yOut, edgeMask, sharpRidge };
+}
+
+function _peakSeedParams(biome, seed, isFoothill) {
+  const rnd = _arenaRng(seed);
+  return {
+    p1: rnd() * Math.PI * 2,
+    p2: rnd() * Math.PI * 2,
+    p3: rnd() * Math.PI * 2,
+    shoulderAng: rnd() * Math.PI * 2,
+    leanX: isFoothill ? 0 : (rnd() - 0.5) * (biome === 'dragon' ? 0.24 : 0.12),
+    leanZ: isFoothill ? 0 : (rnd() - 0.5) * (biome === 'dragon' ? 0.22 : 0.10),
+  };
+}
+
+function _sculptPeakVolume({
+  biome, seed, radSeg = 18, hSeg = 6, topR = 0.08, heightScale = 1.0, radiusScale = 1.0,
+  offsetX = 0, offsetZ = 0, isFoothill = false,
+}) {
+  const sp = _peakSeedParams(biome, seed, isFoothill);
+  const g0 = new THREE.CylinderGeometry(topR, 1.0, 1.0, radSeg, hSeg, false);
+  g0.translate(0, 0.5, 0);
+  _scaleGeoUV(g0, isFoothill ? 2.8 : 3.4, isFoothill ? 1.6 : 2.1);
+
+  const pos = g0.attributes.position;
+  const cols = new Float32Array(pos.count * 3);
+  const cBot = new THREE.Color(), cMid = new THREE.Color(), cTop = new THREE.Color(), cTmp = new THREE.Color();
+  if (biome === 'waste') {
+    cBot.setHex(isFoothill ? 0x825e3e : 0x6f4d32);
+    cMid.setHex(isFoothill ? 0xbe8856 : 0xba7a4b);
+    cTop.setHex(isFoothill ? 0xe0c092 : 0xe4c79a);
+  } else if (biome === 'dragon') {
+    cBot.setHex(0x52241d);
+    cMid.setHex(0x64464b);
+    cTop.setHex(0x8a6058);
+  } else if (biome === 'forest') {
+    cBot.setHex(isFoothill ? 0x3b5d38 : 0x36504b);
+    cMid.setHex(isFoothill ? 0x587a52 : 0x5b7874);
+    cTop.setHex(isFoothill ? 0x7e9a76 : 0x93aea8);
+  } else {
+    cBot.setHex(isFoothill ? 0x4f7442 : 0x4c6270);
+    cMid.setHex(isFoothill ? 0x749060 : 0x8496a4);
+    cTop.setHex(isFoothill ? 0xa3b396 : 0xcad6e2);
+  }
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const t = clamp(y, 0, 1);
+    const rad = Math.hypot(x, z);
+    const ang = Math.atan2(z, x);
+    const { rMult, yOut, edgeMask, sharpRidge } = _evalPeakProfile(biome, ang, t, rad, isFoothill, sp);
+
+    const fx = (x * rMult + t * t * sp.leanX * edgeMask) * radiusScale + offsetX;
+    const fz = (z * rMult + t * t * sp.leanZ * edgeMask) * radiusScale + offsetZ;
+    const fy = yOut * heightScale;
+    pos.setXYZ(i, fx, fy, fz);
+
+    // 顶点色彩：底部自然环境遮蔽 + 地质层理色带 + 山脊受光岩露提亮
+    const strataBand = biome === 'waste'
+      ? Math.sin(t * 22 + sp.p1) * 0.10
+      : Math.sin(t * 14 + ang * 2 + sp.p2) * 0.055 + (isFoothill ? (sharpRidge - 0.5) * 0.09 : 0);
+    if (t < 0.48) cTmp.copy(cBot).lerp(cMid, clamp(t / 0.48 + strataBand, 0, 1));
+    else cTmp.copy(cMid).lerp(cTop, clamp((t - 0.48) / 0.52 + strataBand, 0, 1));
+    const footAO = 0.78 + 0.22 * clamp(t * 2.8, 0, 1);
+    cols[i * 3] = clamp(cTmp.r * footAO, 0, 1);
+    cols[i * 3 + 1] = clamp(cTmp.g * footAO, 0, 1);
+    cols[i * 3 + 2] = clamp(cTmp.b * footAO, 0, 1);
+  }
+  g0.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  g0.computeVertexNormals();
+  return g0;
+}
+
+function _getFoothillGeo(biome, variant = 0) {
+  const b = biome === 'siege' ? 'grass' : biome;
+  return _sharedArenaGeo(`arena_foothill_${b}_${variant}`, () => {
+    const seed = 4100 + variant * 137 + (b === 'forest' ? 19 : b === 'waste' ? 43 : b === 'dragon' ? 79 : 7);
+    const main = _sculptPeakVolume({
+      biome: b, seed, radSeg: 20, hSeg: 6, topR: b === 'waste' ? 0.56 : 0.09,
+      heightScale: 1.0, radiusScale: 1.0, isFoothill: true,
+    });
+    const rnd = _arenaRng(seed + 91);
+    const sa = rnd() * Math.PI * 2;
+    const sub = _sculptPeakVolume({
+      biome: b, seed: seed + 53, radSeg: 16, hSeg: 5, topR: b === 'waste' ? 0.44 : 0.11,
+      heightScale: 0.64 + rnd() * 0.14, radiusScale: 0.68 + rnd() * 0.10,
+      offsetX: Math.cos(sa) * 0.48, offsetZ: Math.sin(sa) * 0.48, isFoothill: true,
+    });
+    return _mergeArenaGeos([main, sub], true);
+  });
+}
+
+function _getMountainMassifGeo(biome, variant = 0) {
+  const b = biome === 'siege' ? 'grass' : biome;
+  return _sharedArenaGeo(`arena_massif_${b}_${variant}`, () => {
+    const seed = 7200 + variant * 251 + (b === 'forest' ? 29 : b === 'waste' ? 67 : b === 'dragon' ? 113 : 11);
+    const rnd = _arenaRng(seed + 17);
+    const parts = [];
+    parts.push(_sculptPeakVolume({
+      biome: b, seed, radSeg: 20, hSeg: 7,
+      topR: b === 'waste' ? 0.56 : (b === 'dragon' ? 0.24 : 0.045),
+      heightScale: 1.0, radiusScale: 1.0, isFoothill: false,
+    }));
+    const a1 = rnd() * Math.PI * 2;
+    parts.push(_sculptPeakVolume({
+      biome: b, seed: seed + 71, radSeg: 16, hSeg: 6,
+      topR: b === 'waste' ? 0.42 : (b === 'dragon' ? 0.18 : 0.06),
+      heightScale: 0.66 + rnd() * 0.14, radiusScale: 0.68 + rnd() * 0.10,
+      offsetX: Math.cos(a1) * 0.56, offsetZ: Math.sin(a1) * 0.48, isFoothill: false,
+    }));
+    const a2 = a1 + Math.PI * (0.75 + rnd() * 0.55);
+    parts.push(_sculptPeakVolume({
+      biome: b, seed: seed + 139, radSeg: 14, hSeg: 5,
+      topR: b === 'waste' ? 0.36 : (b === 'dragon' ? 0.16 : 0.07),
+      heightScale: 0.48 + rnd() * 0.16, radiusScale: 0.56 + rnd() * 0.10,
+      offsetX: Math.cos(a2) * 0.62, offsetZ: Math.sin(a2) * 0.52, isFoothill: false,
+    }));
+    return _mergeArenaGeos(parts, true);
+  });
+}
+
+function _getAlpineSnowCapGeo(variant = 0) {
+  return _sharedArenaGeo(`arena_snowcap_${variant}`, () => {
+    const seed = 7200 + variant * 251 + 11;
+    const sp = _peakSeedParams('grass', seed, false);
+    const g = new THREE.CylinderGeometry(0.045, 0.52, 0.48, 20, 5, false);
+    g.translate(0, 0.76, 0);
+    _scaleGeoUV(g, 2.4, 1.4);
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const t = clamp(y, 0.52, 1.0);
+      const rad = Math.hypot(x, z);
+      const ang = Math.atan2(z, x);
+      const { rMult, yOut, edgeMask } = _evalPeakProfile('grass', ang, t, rad, false, sp);
+      // 严丝合缝包裹阿尔卑斯主峰上部雪线（仅外偏 +1.8% 零浮空，波浪雪舌自然垂入山谷）
+      const snowTongue = (t < 0.58) ? (-0.055 - 0.055 * Math.sin(ang * 4 + sp.p2)) * edgeMask : 0;
+      const surfR = (1.0 - t) + t * 0.045;
+      const cx = rad > 1e-4 ? Math.cos(ang) * surfR * rMult * 1.018 : 0;
+      const cz = rad > 1e-4 ? Math.sin(ang) * surfR * rMult * 1.018 : 0;
+      pos.setXYZ(i, cx + t * t * sp.leanX * edgeMask, yOut + snowTongue + 0.012, cz + t * t * sp.leanZ * edgeMask);
+    }
+    g.computeVertexNormals();
+    return g;
+  });
+}
+
+function _getVolcanicVentGeo(variant = 0) {
+  return _sharedArenaGeo(`arena_volcvent_${variant}`, () => {
+    const seed = 7200 + variant * 251 + 113;
+    const sp = _peakSeedParams('dragon', seed, false);
+    const rnd = _arenaRng(seed + 31);
+    const parts = [];
+    // 1) 严密嵌于破口火山口凹陷内的岩浆池核心（低于锯齿火山口缘 y=0.94..1.02，绝不穿出天际轮廓！）
+    const craterX = sp.leanX * 0.72, craterZ = sp.leanZ * 0.72;
+    const caldera = new THREE.CylinderGeometry(0.15, 0.08, 0.04, 12);
+    caldera.translate(craterX, 0.855, craterZ);
+    parts.push(caldera);
+
+    // 2) 2 道贴地低中坡深嵌熔岩裂纹（限定 t=0.16..0.54 与山体贴合，细窄自然零浮空棒感！）
+    const evalSurf = (ang, t, bias = 0.998) => {
+      const baseR = (1.0 - t) * 1.0 + t * 0.24;
+      const { rMult, yOut, edgeMask } = _evalPeakProfile('dragon', ang, t, baseR, false, sp);
+      return new THREE.Vector3(
+        Math.cos(ang) * baseR * rMult * bias + t * t * sp.leanX * edgeMask,
+        yOut,
+        Math.sin(ang) * baseR * rMult * bias + t * t * sp.leanZ * edgeMask
+      );
+    };
+    const up = new THREE.Vector3(0, 1, 0);
+    for (let k = 0; k < 2; k++) {
+      let ang = k * Math.PI + 0.55 + rnd() * 0.6;
+      const steps = 5;
+      for (let seg = 0; seg < steps; seg++) {
+        const t0 = 0.54 - (seg / steps) * 0.36;
+        const t1 = 0.54 - ((seg + 1) / steps) * 0.36;
+        const angNext = ang + (rnd() - 0.5) * 0.06;
+        const p0 = evalSurf(ang, t0);
+        const p1 = evalSurf(angNext, t1);
+        const diff = new THREE.Vector3().subVectors(p1, p0);
+        const len = diff.length();
+        if (len < 0.01) { ang = angNext; continue; }
+        const width = 0.011 * (1 - (seg / steps) * 0.35);
+        const vein = new THREE.CylinderGeometry(width * 0.8, width, len * 1.02, 5);
+        const q = new THREE.Quaternion().setFromUnitVectors(up, diff.clone().normalize());
+        const m = new THREE.Matrix4().compose(p0.clone().add(p1).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1));
+        vein.applyMatrix4(m);
+        parts.push(vein);
+        ang = angNext;
+      }
+    }
+    return _mergeArenaGeos(parts, false);
+  });
+}
+
+// ---------- 5 大地貌专属雕塑围墙模块（单节标准宽 1.0，沿 X 延伸、+Z 为外侧，InstancedMesh 批处理） ----------
+function _getCastleWallKit() {
+  return {
+    plinth: _sharedArenaGeo('wall_castle_plinth', () => {
+      const base = _makeTaperedBlock(1.02, 0.98, 0.20, 0.62, 0.50, 0, 0, 1.35, 1.35);
+      base.translate(0, 0.09, 0);
+      const lip = _makeBeveledBlock(1.02, 0.06, 0.54, 0.015, 1.35, 1.35);
+      lip.translate(0, 0.21, 0);
+      return _mergeArenaGeos([base, lip]);
+    }),
+    wall: _sharedArenaGeo('wall_castle_body', () => {
+      const body = _makeBeveledBlock(1.00, 0.30, 0.42, 0.018, 1.25, 1.25);
+      body.translate(0, 0.37, 0);
+      const cornice = _makeTaperedBlock(0.98, 1.02, 0.075, 0.44, 0.52, 0, 0, 1.25, 1.25);
+      cornice.translate(0, 0.545, 0);
+      return _mergeArenaGeos([body, cornice]);
+    }),
+    merlon: _sharedArenaGeo('wall_castle_merlon', () => {
+      const parts = [];
+      for (const mx of [-0.25, 0.25]) {
+        const m = _makeTaperedBlock(0.32, 0.28, 0.20, 0.46, 0.40, 0, 0, 1.35, 1.35);
+        m.translate(mx, 0.67, 0);
+        const cap = _makeBeveledBlock(0.33, 0.055, 0.44, 0.014, 1.35, 1.35);
+        cap.translate(mx, 0.785, 0);
+        parts.push(m, cap);
+      }
+      return _mergeArenaGeos(parts);
+    }),
+    buttress: _sharedArenaGeo('wall_castle_buttress', () => {
+      const foot = _makeTaperedBlock(0.24, 0.20, 0.26, 0.26, 0.18, 0, -0.04, 1.2, 1.2);
+      foot.translate(0, 0.12, 0.28);
+      const rib = _makeTaperedBlock(0.18, 0.14, 0.34, 0.18, 0.08, 0, -0.05, 1.2, 1.2);
+      rib.translate(0, 0.40, 0.24);
+      const inRib = _makeTaperedBlock(0.16, 0.12, 0.44, 0.14, 0.06, 0, 0.04, 1.2, 1.2);
+      inRib.translate(0, 0.22, -0.22);
+      return _mergeArenaGeos([foot, rib, inRib]);
+    }),
+  };
+}
+
+function _getForestWallKit() {
+  return {
+    wall: _sharedArenaGeo('wall_forest_body', () => {
+      const plinth = _makeTaperedBlock(1.02, 0.98, 0.18, 0.64, 0.54, 0, 0, 1.25, 1.25);
+      plinth.translate(0, 0.08, 0);
+      const b1 = _makeBeveledBlock(0.50, 0.28, 0.46, 0.026, 1.25, 1.25);
+      b1.translate(-0.24, 0.30, 0.01);
+      const b2 = _makeBeveledBlock(0.50, 0.30, 0.44, 0.026, 1.25, 1.25);
+      b2.translate(0.25, 0.31, -0.01);
+      // 凯尔特刻槽竖向石饰肋
+      const notch = _makeTaperedBlock(0.12, 0.10, 0.34, 0.52, 0.48, 0, 0, 1.2, 1.2);
+      notch.translate(0, 0.32, 0);
+      return _mergeArenaGeos([plinth, b1, b2, notch]);
+    }),
+    cap: _sharedArenaGeo('wall_forest_cap', () => {
+      const s1 = _makeBeveledBlock(0.52, 0.10, 0.58, 0.022, 1.2, 1.2);
+      s1.rotateZ(0.03); s1.translate(-0.25, 0.49, 0.015);
+      const s2 = _makeBeveledBlock(0.50, 0.11, 0.56, 0.022, 1.2, 1.2);
+      s2.rotateZ(-0.025); s2.translate(0.25, 0.50, -0.015);
+      return _mergeArenaGeos([s1, s2]);
+    }),
+    mossStone: _sharedArenaGeo('wall_forest_moss', () => {
+      const parts = [];
+      // 凯尔特肩石界碑 + 墙脚苔藓鹅卵巨石
+      const stele = _makeTaperedBlock(0.26, 0.18, 0.66, 0.34, 0.24, 0, 0, 1.15, 1.15);
+      stele.translate(0, 0.32, 0.10);
+      const m1 = new THREE.DodecahedronGeometry(0.18, 0);
+      m1.scale(1.2, 0.72, 0.95); m1.translate(-0.26, 0.10, 0.28);
+      const m2 = new THREE.DodecahedronGeometry(0.15, 0);
+      m2.scale(1.1, 0.68, 0.9); m2.translate(0.28, 0.09, -0.25);
+      parts.push(stele, m1, m2);
+      return _mergeArenaGeos(parts);
+    }),
+  };
+}
+
+function _getWasteWallKit() {
+  return {
+    wall: _sharedArenaGeo('wall_waste_body', () => {
+      const plinth = _makeTaperedBlock(1.02, 0.98, 0.18, 0.64, 0.52, 0, 0, 1.2, 1.2);
+      plinth.translate(0, 0.08, 0);
+      // 退进式象形文字浮雕壁龛墙体 + 两侧神庙壁柱
+      const recess = _makeBeveledBlock(0.76, 0.32, 0.36, 0.014, 1.2, 1.2);
+      recess.translate(0, 0.33, 0);
+      const pL = _makeTaperedBlock(0.18, 0.16, 0.36, 0.48, 0.44, 0, 0, 1.2, 1.2);
+      pL.translate(-0.42, 0.34, 0);
+      const pR = _makeTaperedBlock(0.18, 0.16, 0.36, 0.48, 0.44, 0, 0, 1.2, 1.2);
+      pR.translate(0.42, 0.34, 0);
+      // 壁龛内横向浮雕饰带
+      const band = _makeBeveledBlock(0.68, 0.06, 0.42, 0.01, 1.3, 1.3);
+      band.translate(0, 0.35, 0);
+      return _mergeArenaGeos([plinth, recess, pL, pR, band]);
+    }),
+    cornice: _sharedArenaGeo('wall_waste_cornice', () => {
+      // 阶梯状埃及凹槽飞檐（Cavetto cornice）+ 阶梯砂岩垛冠
+      const cav = _makeTaperedBlock(0.98, 1.04, 0.10, 0.44, 0.58, 0, 0, 1.2, 1.2);
+      cav.translate(0, 0.55, 0);
+      const cap = _makeBeveledBlock(1.03, 0.055, 0.60, 0.014, 1.2, 1.2);
+      cap.translate(0, 0.62, 0);
+      const step1 = _makeBeveledBlock(0.44, 0.08, 0.38, 0.012, 1.2, 1.2);
+      step1.translate(0, 0.685, 0);
+      const step2 = _makeBeveledBlock(0.26, 0.075, 0.34, 0.012, 1.2, 1.2);
+      step2.translate(0, 0.755, 0);
+      return _mergeArenaGeos([cav, cap, step1, step2]);
+    }),
+    sandBerm: _sharedArenaGeo('wall_waste_berm', () => {
+      // 风吹堆积沙坡楔体（贴合矮墙内外墙脚）
+      const w1 = _makeTaperedBlock(0.88, 0.52, 0.20, 0.52, 0.10, 0, -0.18, 0.9, 0.9);
+      w1.translate(0.06, 0.08, 0.42);
+      const w2 = _makeTaperedBlock(0.70, 0.40, 0.14, 0.38, 0.08, 0, 0.14, 0.9, 0.9);
+      w2.translate(-0.10, 0.05, -0.36);
+      return _mergeArenaGeos([w1, w2]);
+    }),
+  };
+}
+
+function _getDragonWallKit() {
+  return {
+    dike: _sharedArenaGeo('wall_dragon_dike', () => {
+      // 倾斜防熔岩玄武岩堤防主体 + 锯齿状护墙压顶
+      const glacis = _makeTaperedBlock(1.02, 0.98, 0.36, 0.72, 0.46, 0, 0, 1.25, 1.25);
+      glacis.translate(0, 0.17, 0);
+      const parapet = _makeTaperedBlock(1.00, 0.94, 0.20, 0.48, 0.38, 0, 0, 1.25, 1.25);
+      parapet.translate(0, 0.44, 0);
+      return _mergeArenaGeos([glacis, parapet]);
+    }),
+    fang: _sharedArenaGeo('wall_dragon_fang', () => {
+      // 向外斜刺的锯齿黑曜岩龙牙扶壁
+      const f1 = _makeTaperedBlock(0.24, 0.06, 0.74, 0.34, 0.08, 0, 0.14, 1.1, 1.1);
+      f1.translate(-0.26, 0.36, 0.12);
+      const f2 = _makeTaperedBlock(0.20, 0.05, 0.58, 0.28, 0.07, 0, 0.11, 1.1, 1.1);
+      f2.translate(0.28, 0.28, 0.14);
+      const spine = _makeTaperedBlock(0.20, 0.07, 0.30, 0.24, 0.08, 0, 0.04, 1.1, 1.1);
+      spine.translate(0.02, 0.64, 0.02);
+      return _mergeArenaGeos([f1, f2, spine]);
+    }),
+    ironStrap: _sharedArenaGeo('wall_dragon_iron', () => {
+      const parts = [];
+      for (const sx of [-0.46, 0.46]) {
+        const band = _makeTaperedBlock(0.075, 0.075, 0.50, 0.64, 0.46, 0, 0, 1, 1);
+        band.translate(sx, 0.26, 0);
+        parts.push(band);
+      }
+      const rail = _makeBeveledBlock(1.00, 0.05, 0.44, 0.01, 1, 1);
+      rail.translate(0, 0.54, 0);
+      parts.push(rail);
+      return _mergeArenaGeos(parts);
+    }),
+    magmaVent: _sharedArenaGeo('wall_dragon_vent', () => {
+      const parts = [];
+      for (const vz of [-0.30, 0.30]) {
+        const slit = new THREE.BoxGeometry(0.46, 0.065, 0.04);
+        slit.translate(0, 0.10, vz);
+        parts.push(slit);
+      }
+      return _mergeArenaGeos(parts);
+    }),
+  };
+}
+
+// ---------- 攻城战：精雕橡木吊桥 + 六角石砌护城河驳岸与8面铁箍尖木桩 ----------
+function _getSiegeDrawbridgeKit() {
+  return {
+    plank: _sharedArenaGeo('siege_db_plank', () => _makeBeveledBlock(0.132, 0.042, 1.36, 0.010, 1.2, 1.1)),
+    stringer: _sharedArenaGeo('siege_db_stringer', () => _makeBeveledBlock(1.66, 0.036, 0.09, 0.008, 1.0, 1.0)),
+    curbRail: _sharedArenaGeo('siege_db_curb', () => _makeBeveledBlock(1.64, 0.088, 0.095, 0.014, 1.1, 1.1)),
+    stoneSill: _sharedArenaGeo('siege_db_sill', () => {
+      const g = _makeTaperedBlock(0.20, 0.14, 0.055, 1.56, 1.48, 0.02, 0, 1.2, 1.2);
+      return g;
+    }),
+    ironStrap: _sharedArenaGeo('siege_db_strap', () => _makeBeveledBlock(1.58, 0.018, 0.072, 0.004, 1, 1)),
+    boltHead: _sharedArenaGeo('siege_db_bolt', () => {
+      const g = new THREE.CylinderGeometry(0.018, 0.022, 0.018, 6);
+      return g;
+    }),
+    stanchion: _sharedArenaGeo('siege_db_stanchion', () => {
+      const post = new THREE.CylinderGeometry(0.038, 0.046, 0.34, 8);
+      post.translate(0, 0.17, 0);
+      const cap = new THREE.CylinderGeometry(0.024, 0.042, 0.05, 8);
+      cap.translate(0, 0.365, 0);
+      return _mergeArenaGeos([post, cap]);
+    }),
+    ironRing: _sharedArenaGeo('siege_db_ring', () => new THREE.TorusGeometry(0.046, 0.012, 6, 12)),
+    chainLink: _sharedArenaGeo('siege_db_chainlink', () => {
+      const g = new THREE.TorusGeometry(0.044, 0.012, 6, 10);
+      g.scale(1.0, 1.42, 1.0);
+      return g;
+    }),
+    ropeSeg: _sharedArenaGeo('siege_db_rope', () => new THREE.CylinderGeometry(0.014, 0.014, 0.62, 6)),
+  };
+}
+
+function _getSiegeMoatKit() {
+  return {
+    curbCollar: _sharedArenaGeo('siege_moat_curb', () => {
+      const parts = [];
+      // 6 段斜坡倒角条石护城河岸沿（严丝合缝贴合平顶六角格 a = i * PI / 3）
+      const rIn = 0.77, rOut = 0.945;
+      for (let i = 0; i < 6; i++) {
+        const a0 = (Math.PI / 3) * i;
+        const a1 = (Math.PI / 3) * (i + 1);
+        const am = (a0 + a1) * 0.5;
+        const cx = Math.cos(am) * ((rIn + rOut) * 0.5) * 0.866;
+        const cz = -Math.sin(am) * ((rIn + rOut) * 0.5) * 0.866;
+        const seg = _makeTaperedBlock(0.86, 0.76, 0.115, 0.18, 0.125, 0, 0, 1.4, 1.4);
+        seg.rotateY(am - Math.PI / 2);
+        seg.translate(cx, 0.038, cz);
+        parts.push(seg);
+        // 6 枚六角转角切角压顶石块
+        const kx = Math.cos(a0) * 0.855;
+        const kz = -Math.sin(a0) * 0.855;
+        const corner = _makeBeveledBlock(0.18, 0.14, 0.18, 0.018, 1.4, 1.4);
+        corner.rotateY(a0);
+        corner.translate(kx, 0.052, kz);
+        parts.push(corner);
+      }
+      return _mergeArenaGeos(parts);
+    }),
+    stakeWood: _sharedArenaGeo('siege_moat_stake_wood', () => {
+      const shaft = new THREE.CylinderGeometry(0.044, 0.062, 0.34, 8);
+      shaft.translate(0, 0.17, 0);
+      const tip = new THREE.ConeGeometry(0.044, 0.17, 8);
+      tip.translate(0, 0.425, 0);
+      return _mergeArenaGeos([shaft, tip]);
+    }),
+    stakeIron: _sharedArenaGeo('siege_moat_stake_iron', () => {
+      const collar = new THREE.CylinderGeometry(0.052, 0.055, 0.048, 8);
+      collar.translate(0, 0.32, 0);
+      const ring = new THREE.TorusGeometry(0.053, 0.010, 6, 10);
+      ring.rotateX(Math.PI / 2);
+      ring.translate(0, 0.32, 0);
+      const ferrule = new THREE.ConeGeometry(0.026, 0.095, 8);
+      ferrule.translate(0, 0.47, 0);
+      return _mergeArenaGeos([collar, ring, ferrule]);
+    }),
+  };
+}
+
+// ---------- 5 大地貌外围生态地面点缀（InstancedMesh 批处理共享几何） ----------
+function _getClutterGeo(kind) {
+  return _sharedArenaGeo(`arena_clutter_${kind}`, () => {
+    if (kind === 'grass_tuft') {
+      const parts = [];
+      for (let i = 0; i < 7; i++) {
+        const ang = (i / 7) * Math.PI * 2 + (i % 2) * 0.22;
+        const h = 0.28 + (i % 3) * 0.09;
+        const bend = 0.26 + (i % 2) * 0.18;
+        const b1 = _makeTaperedBlock(0.085, 0.052, h * 0.55, 0.018, 0.014, 0, bend * 0.35, 1, 1);
+        b1.translate(0, h * 0.275, 0);
+        const b2 = _makeTaperedBlock(0.052, 0.008, h * 0.50, 0.014, 0.006, 0, bend * 0.65, 1, 1);
+        b2.translate(0, h * 0.78, bend * 0.35);
+        const blade = _mergeArenaGeos([b1, b2]);
+        blade.rotateY(ang);
+        blade.translate(Math.cos(ang) * 0.04, 0, Math.sin(ang) * 0.04);
+        parts.push(blade);
+      }
+      return _mergeArenaGeos(parts);
+    }
+    if (kind === 'grass_flower_stem') {
+      const parts = [];
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.3;
+        const leaf = _makeTaperedBlock(0.09, 0.02, 0.03, 0.22, 0.06, 0, 0.10, 1, 1);
+        leaf.rotateY(a);
+        leaf.translate(Math.cos(a) * 0.06, 0.03, Math.sin(a) * 0.06);
+        const stem = new THREE.CylinderGeometry(0.012, 0.016, 0.26 + (i % 2) * 0.07, 5);
+        stem.rotateZ(0.18); stem.rotateY(a);
+        stem.translate(Math.cos(a) * 0.07, 0.14, Math.sin(a) * 0.07);
+        parts.push(leaf, stem);
+      }
+      return _mergeArenaGeos(parts);
+    }
+    if (kind === 'grass_flower_head') {
+      const parts = [];
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.3;
+        const y = 0.28 + (i % 2) * 0.07;
+        const blossom = new THREE.CylinderGeometry(0.075, 0.028, 0.048, 6);
+        blossom.translate(Math.cos(a) * 0.10, y, Math.sin(a) * 0.10);
+        parts.push(blossom);
+      }
+      return _mergeArenaGeos(parts);
+    }
+    if (kind === 'grass_pebble') {
+      const parts = [];
+      const specs = [[0, 0, 0.22, 0.55, 0.85], [0.22, 0.12, 0.15, 0.48, 1.0], [-0.18, 0.16, 0.13, 0.58, 0.8], [0.06, -0.20, 0.12, 0.52, 0.9]];
+      for (const [px, pz, r, sy, sz] of specs) {
+        const g = new THREE.DodecahedronGeometry(r, 0);
+        g.scale(1.15, sy, sz);
+        g.translate(px, r * sy * 0.55, pz);
+        parts.push(g);
+      }
+      return _mergeArenaGeos(parts);
+    }
+    if (kind === 'forest_fern') {
+      const parts = [];
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2 + (i % 2) * 0.18;
+        const frond1 = _makeTaperedBlock(0.11, 0.16, 0.025, 0.28, 0.28, 0, 0, 1, 1);
+        frond1.rotateX(-0.55); frond1.translate(0, 0.14, 0.14);
+        const frond2 = _makeTaperedBlock(0.16, 0.03, 0.022, 0.30, 0.26, 0, 0, 1, 1);
+        frond2.rotateX(0.24); frond2.translate(0, 0.22, 0.38);
+        const f = _mergeArenaGeos([frond1, frond2]);
+        f.rotateY(ang);
+        parts.push(f);
+      }
+      return _mergeArenaGeos(parts);
+    }
+    if (kind === 'forest_boulder') {
+      const main = new THREE.DodecahedronGeometry(0.36, 1);
+      const pos = main.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        const n = 0.88 + 0.16 * Math.sin(x * 7 + z * 5) + 0.10 * Math.cos(y * 9);
+        pos.setXYZ(i, x * 1.18 * n, Math.max(-0.12, y * 0.72 * n), z * 0.96 * n);
+      }
+      main.translate(0, 0.16, 0);
+      main.computeVertexNormals();
+      _applyBoxUV(main, 1.4, 1.4);
+      const sub = new THREE.DodecahedronGeometry(0.18, 0);
+      sub.scale(1.1, 0.68, 0.95); sub.translate(0.32, 0.09, 0.18);
+      return _mergeArenaGeos([main, sub]);
+    }
+    if (kind === 'forest_shroom_stem') {
+      const parts = [];
+      for (const [x, z, h, r, tilt] of [[0, 0, 0.24, 0.042, 0.08], [0.16, 0.09, 0.17, 0.032, -0.22], [-0.14, 0.12, 0.14, 0.028, 0.24]]) {
+        const s = new THREE.CylinderGeometry(r * 0.72, r * 1.15, h, 7);
+        s.rotateZ(tilt); s.translate(x, h * 0.48, z);
+        parts.push(s);
+      }
+      return _mergeArenaGeos(parts);
+    }
+    if (kind === 'forest_shroom_cap') {
+      const pts = [
+        new THREE.Vector2(0.01, 0.11), new THREE.Vector2(0.09, 0.095),
+        new THREE.Vector2(0.16, 0.045), new THREE.Vector2(0.175, 0.0), new THREE.Vector2(0.04, 0.015),
+      ];
+      const parts = [];
+      for (const [x, z, y, sc, tilt] of [[0, 0, 0.22, 1.0, 0.08], [0.18, 0.09, 0.15, 0.72, -0.22], [-0.16, 0.12, 0.125, 0.60, 0.24]]) {
+        const c = new THREE.LatheGeometry(pts, 10);
+        c.scale(sc, sc, sc); c.rotateZ(tilt); c.translate(x, y, z);
+        parts.push(c);
+      }
+      return _mergeArenaGeos(parts);
+    }
+    if (kind === 'waste_agave') {
+      const parts = [];
+      for (let i = 0; i < 9; i++) {
+        const ang = (i / 9) * Math.PI * 2;
+        const inner = i % 3 === 0;
+        const h = inner ? 0.42 : 0.34;
+        const lean = inner ? 0.18 : 0.42;
+        const leaf = _makeTaperedBlock(0.10, 0.012, h, 0.045, 0.010, 0, lean, 1, 1);
+        leaf.translate(0, h * 0.48, 0.05);
+        leaf.rotateY(ang);
+        parts.push(leaf);
+      }
+      return _mergeArenaGeos(parts);
+    }
+    if (kind === 'waste_shale') {
+      const parts = [];
+      const s1 = _makeTaperedBlock(0.56, 0.44, 0.09, 0.42, 0.34, 0.03, 0, 1.2, 1.2);
+      s1.rotateZ(0.14); s1.translate(0, 0.05, 0);
+      const s2 = _makeTaperedBlock(0.38, 0.28, 0.075, 0.30, 0.24, -0.02, 0, 1.2, 1.2);
+      s2.rotateZ(-0.18); s2.rotateY(0.9); s2.translate(0.18, 0.11, 0.12);
+      parts.push(s1, s2);
+      return _mergeArenaGeos(parts);
+    }
+    if (kind === 'waste_ruin') {
+      const blk = _makeBeveledBlock(0.54, 0.26, 0.36, 0.024, 1.2, 1.2);
+      blk.rotateZ(0.24); blk.rotateX(0.12); blk.translate(0, 0.09, 0);
+      const drum = new THREE.CylinderGeometry(0.18, 0.19, 0.30, 10);
+      drum.rotateZ(Math.PI / 2 - 0.18); drum.rotateY(0.6); drum.translate(0.26, 0.12, 0.22);
+      return _mergeArenaGeos([blk, drum]);
+    }
+    if (kind === 'dragon_shard') {
+      const parts = [];
+      for (const [x, z, r, h, rx, rz] of [[0, 0, 0.16, 0.62, 0.18, 0.22], [0.20, 0.10, 0.12, 0.44, -0.24, 0.30], [-0.16, 0.14, 0.11, 0.38, 0.26, -0.22]]) {
+        const s = new THREE.CylinderGeometry(r * 0.28, r, h, 6);
+        s.translate(0, h * 0.45, 0);
+        s.rotateX(rx); s.rotateZ(rz); s.translate(x, 0, z);
+        parts.push(s);
+      }
+      return _mergeArenaGeos(parts);
+    }
+    if (kind === 'dragon_crack_rock') {
+      const parts = [];
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.4;
+        const p = _makeTaperedBlock(0.32, 0.22, 0.12, 0.28, 0.20, 0, 0, 1.2, 1.2);
+        p.rotateY(a); p.translate(Math.cos(a) * 0.20, 0.055, Math.sin(a) * 0.20);
+        parts.push(p);
+      }
+      return _mergeArenaGeos(parts);
+    }
+    if (kind === 'dragon_crack_lava') {
+      const c1 = new THREE.BoxGeometry(0.62, 0.032, 0.075);
+      c1.rotateY(0.35); c1.translate(0, 0.035, 0);
+      const c2 = new THREE.BoxGeometry(0.48, 0.032, 0.065);
+      c2.rotateY(-0.85); c2.translate(0.04, 0.035, -0.02);
+      return _mergeArenaGeos([c1, c2]);
+    }
+    if (kind === 'dragon_rock') {
+      const main = new THREE.DodecahedronGeometry(0.30, 0);
+      main.scale(1.22, 0.65, 0.94); main.translate(0, 0.14, 0);
+      const s2 = new THREE.DodecahedronGeometry(0.18, 0);
+      s2.scale(0.95, 0.80, 1.15); s2.translate(-0.24, 0.10, 0.16);
+      return _mergeArenaGeos([main, s2]);
+    }
+    if (kind === 'siege_barrel_wood') {
+      const pts = [
+        new THREE.Vector2(0.01, 0.0), new THREE.Vector2(0.20, 0.0),
+        new THREE.Vector2(0.245, 0.14), new THREE.Vector2(0.26, 0.29),
+        new THREE.Vector2(0.245, 0.44), new THREE.Vector2(0.20, 0.56),
+        new THREE.Vector2(0.175, 0.56), new THREE.Vector2(0.175, 0.52), new THREE.Vector2(0.01, 0.52),
+      ];
+      return new THREE.LatheGeometry(pts, 12);
+    }
+    if (kind === 'siege_barrel_iron') {
+      const parts = [];
+      for (const [y, r] of [[0.10, 0.236], [0.46, 0.236], [0.28, 0.262]]) {
+        const hoop = new THREE.CylinderGeometry(r, r, 0.036, 12, 1, true);
+        hoop.translate(0, y, 0);
+        parts.push(hoop);
+      }
+      return _mergeArenaGeos(parts);
+    }
+    if (kind === 'siege_stake_wood') {
+      const parts = [];
+      for (const [x, rz, rx] of [[-0.06, 0.38, 0.12], [0.06, -0.34, -0.14], [0, 0.08, 0.42]]) {
+        const sh = new THREE.CylinderGeometry(0.036, 0.052, 0.56, 8);
+        sh.translate(0, 0.28, 0);
+        const tp = new THREE.ConeGeometry(0.036, 0.18, 8);
+        tp.translate(0, 0.65, 0);
+        const g = _mergeArenaGeos([sh, tp]);
+        g.rotateZ(rz); g.rotateX(rx); g.translate(x, 0, 0);
+        parts.push(g);
+      }
+      return _mergeArenaGeos(parts);
+    }
+    if (kind === 'siege_stake_iron') {
+      const ring = new THREE.TorusGeometry(0.105, 0.018, 6, 10);
+      ring.rotateX(Math.PI / 2); ring.translate(0, 0.24, 0);
+      return ring;
+    }
+    // siege_rubble
+    const parts = [];
+    const b1 = _makeBeveledBlock(0.36, 0.20, 0.28, 0.022, 1.3, 1.3);
+    b1.rotateZ(0.28); b1.rotateY(0.4); b1.translate(0, 0.10, 0);
+    const b2 = _makeBeveledBlock(0.24, 0.16, 0.22, 0.018, 1.3, 1.3);
+    b2.rotateX(-0.32); b2.rotateY(1.2); b2.translate(0.24, 0.08, 0.14);
+    const chip = new THREE.DodecahedronGeometry(0.13, 0);
+    chip.scale(1.1, 0.62, 0.9); chip.translate(-0.22, 0.06, 0.16);
+    parts.push(b1, b2, chip);
+    return _mergeArenaGeos(parts);
+  });
+}
+
+function _getAllPrewarmArenaAssets() {
+  const geos = [];
+  for (const b of ['grass', 'forest', 'waste', 'dragon']) {
+    for (let v = 0; v < 3; v++) {
+      geos.push(_getFoothillGeo(b, v), _getMountainMassifGeo(b, v));
+    }
+  }
+  for (let v = 0; v < 3; v++) {
+    geos.push(_getAlpineSnowCapGeo(v), _getVolcanicVentGeo(v));
+  }
+  for (const kit of [_getCastleWallKit(), _getForestWallKit(), _getWasteWallKit(), _getDragonWallKit(), _getSiegeDrawbridgeKit(), _getSiegeMoatKit()]) {
+    for (const g of Object.values(kit)) geos.push(g);
+  }
+  for (const k of [
+    'grass_tuft', 'grass_flower_stem', 'grass_flower_head', 'grass_pebble',
+    'forest_fern', 'forest_boulder', 'forest_shroom_stem', 'forest_shroom_cap',
+    'waste_agave', 'waste_shale', 'waste_ruin',
+    'dragon_shard', 'dragon_crack_rock', 'dragon_crack_lava', 'dragon_rock',
+    'siege_barrel_wood', 'siege_barrel_iron', 'siege_stake_wood', 'siege_stake_iron', 'siege_rubble',
+  ]) {
+    geos.push(_getClutterGeo(k));
+  }
+  const pbrPairs = [
+    makeEnvCliffTextures('granite'),
+    makeEnvCliffTextures('mossy'),
+    makeEnvCliffTextures('sandstone'),
+    makeEnvCliffTextures('basalt'),
+    makeEnvAshlarTextures('castle'),
+    makeEnvAshlarTextures('ruin'),
+    makeEnvAshlarTextures('sandstone'),
+    makeEnvAshlarTextures('obsidian'),
+    makeEnvTimberTextures('oak'),
+    makeEnvFoliageTextures('broadleaf'),
+    makeEnvFoliageTextures('autumn'),
+    makeEnvSnowTextures(),
+  ];
+  return { geos, pbrPairs };
+}
+
 function createBattlePrewarmGroup() {
   if (_battleGeosPrewarmed) return null;
   _battleGeosPrewarmed = true;
@@ -114,6 +983,19 @@ function createBattlePrewarmGroup() {
   ]) {
     const tm = new THREE.MeshBasicMaterial({ map: tex });
     const m = new THREE.Mesh(getSharedDecalGeo(), tm);
+    m.frustumCulled = false;
+    prewarm.add(m);
+  }
+  // 预热全 5 大战场雕塑地平线山脉、生态围墙、攻城吊桥护城河与外围地表点缀几何及 PBR 双贴图（map + bumpMap）
+  const arenaAssets = _getAllPrewarmArenaAssets();
+  for (const g of arenaAssets.geos) {
+    const m = new THREE.Mesh(g, fxMat);
+    m.frustumCulled = false;
+    prewarm.add(m);
+  }
+  for (const pair of arenaAssets.pbrPairs) {
+    const pm = new THREE.MeshStandardMaterial({ map: pair.map, bumpMap: pair.bumpMap, bumpScale: 0.04 });
+    const m = new THREE.Mesh(getSharedDecalGeo(), pm);
     m.frustumCulled = false;
     prewarm.add(m);
   }
@@ -388,6 +1270,8 @@ export class Battle {
     this.root = new THREE.Group();
     this.scene.add(this.root);
     const s = this.root;
+    this._arenaInstancedMeshes = [];
+    this._volcanicVentMats = [];
     this.shakeAmt = 0;
     this.particles = new Particles(s);
 
@@ -460,32 +1344,8 @@ export class Battle {
     ground.receiveShadow = true;
     s.add(ground);
 
-    // 远景丘陵环带 + 地貌远景轮廓山脉（大幅增强战场史诗纵深感）
-    const hillMat = new THREE.MeshStandardMaterial({ color: th.lava ? 0x3b1d1d : th.ground, roughness: 0.92, metalness: 0.02, envMapIntensity: 0.35 });
-    const farPeakMat = new THREE.MeshStandardMaterial({
-      color: th.lava ? 0x2c1418 : (this.themeKey === 'waste' ? 0x7a5c3c : 0x35505e),
-      roughness: 0.95, metalness: 0.0, envMapIntensity: 0.28,
-    });
-    for (let i = 0; i < 14; i++) {
-      const ang = (i / 14) * Math.PI * 2;
-      const dist = rand(26, 36);
-      const r = rand(4.5, 9.5);
-      const h = rand(2.2, 5.2);
-      const hill = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), hillMat);
-      hill.position.set(Math.cos(ang) * dist, h * 0.35 - 0.5, Math.sin(ang) * dist);
-      s.add(hill);
-    }
-    // 远方山脊剪影环（仅在后景与两侧，绝不挡镜头）
-    for (let i = 0; i < 12; i++) {
-      const ang = -Math.PI * 0.95 + (i / 11) * Math.PI * 0.9; // 集中在战场北侧/东西两侧背景
-      const dist = rand(42, 54);
-      const r = rand(9, 15);
-      const h = rand(7.5, 13.5);
-      const peak = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6), farPeakMat);
-      peak.position.set(Math.cos(ang) * dist, h * 0.42 - 1.0, Math.sin(ang) * dist);
-      peak.rotation.y = rand(0, Math.PI);
-      s.add(peak);
-    }
+    // 雕塑级地貌远景山脉群与层理起伏丘陵（全面取代原始圆锥体，含雪线山脊/荒漠平顶台地/火山口裂隙）
+    this._buildHorizonLandscape(s);
 
     // 六边形倒角棋盘（InstancedMesh + 微浮雕棋盘表面纹理）
     const HEX_Y = 0.0;
@@ -681,6 +1541,9 @@ export class Battle {
         s.add(spire);
       }
     }
+
+    // 批处理外围生态地表自然点缀（草丛/野花/蕨类/荧光蘑菇/龙舌兰/黑曜岩刃/攻城木桶与拒马，严格避让棋盘与建筑）
+    this._buildPerimeterGroundClutter(s);
 
     // 主动单位旋转菱形金标 + 脚下呼吸金光环（精巧克制且随高大兵种自动抬高，绝不遮挡天使光环/黑龙龙角）
     this.marker = new THREE.Mesh(
@@ -901,48 +1764,95 @@ export class Battle {
       s.add(seg);
       this.siegeWalls.push({ col: 9, row: r, mesh: seg, body: intact, intact, rubble, hp: 2, breached: false, pos: new THREE.Vector3(w.x, UNIT_Y + 0.9, w.z) });
     }
-    // 经典 H3 城堡护城河（动态流动水流 GLSL 着色器 + 寒铁暗桩，中路吊桥安全通行！）
+    // 经典 H3 城堡护城河（动态流动水流 GLSL 着色器 + 倒角六角条石护岸 + 8面铁箍斜刺木桩，中路吊桥安全通行！）
     this.moatWaterMat = makeMoatWaterMaterial();
-    const moatRimMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false });
-    const stakeMat = new THREE.MeshStandardMaterial({ color: 0xb8c4d4, roughness: 0.45, metalness: 0.55, envMapIntensity: 0.5 });
-    for (const r of wallRows) {
+    const moatRimMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.56, side: THREE.DoubleSide, depthWrite: false });
+    const moatKit = _getSiegeMoatKit();
+    const moatStoneTex = makeEnvAshlarTextures('castle');
+    const moatCurbMat = new THREE.MeshStandardMaterial({
+      map: moatStoneTex.map, bumpMap: moatStoneTex.bumpMap, bumpScale: 0.06,
+      color: 0xaab0b6, roughness: 0.86, metalness: 0.05, envMapIntensity: 0.36,
+    });
+    const oakTex = makeEnvTimberTextures('oak');
+    const stakeWoodMat = new THREE.MeshStandardMaterial({
+      map: oakTex.map, bumpMap: oakTex.bumpMap, bumpScale: 0.045,
+      color: 0xc8a074, roughness: 0.84, metalness: 0.04, envMapIntensity: 0.36,
+    });
+    const stakeIronMat = new THREE.MeshStandardMaterial({
+      color: 0x8a99ad, roughness: 0.34, metalness: 0.72, envMapIntensity: 0.55,
+    });
+    const curbInst = new THREE.InstancedMesh(moatKit.curbCollar, moatCurbMat, wallRows.length);
+    curbInst.castShadow = true;
+    curbInst.receiveShadow = true;
+    const stakesPerHex = 5;
+    const totalStakes = wallRows.length * stakesPerHex;
+    const stakeWoodInst = new THREE.InstancedMesh(moatKit.stakeWood, stakeWoodMat, totalStakes);
+    const stakeIronInst = new THREE.InstancedMesh(moatKit.stakeIron, stakeIronMat, totalStakes);
+    stakeWoodInst.castShadow = true;
+    stakeIronInst.castShadow = true;
+    const _moatDum = new THREE.Object3D();
+    let stakeIdx = 0;
+
+    for (let wi = 0; wi < wallRows.length; wi++) {
+      const r = wallRows[wi];
       const mk = key(8, r);
       this.moatHexes.add(mk);
       const mw = this.hexWorld(8, r);
       const mg = new THREE.Group();
-      mg.position.set(mw.x, UNIT_Y + 0.03, mw.z);
-      const pool = new THREE.Mesh(new THREE.CircleGeometry(0.86, 6), this.moatWaterMat);
+      mg.position.set(mw.x, UNIT_Y + 0.025, mw.z);
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(0.80, 6), this.moatWaterMat);
       pool.rotation.x = -Math.PI / 2;
-      pool.rotation.z = Math.PI / 6;
       mg.add(pool);
-      const rim = new THREE.Mesh(new THREE.RingGeometry(0.76, 0.87, 6), moatRimMat.clone());
+      const rim = new THREE.Mesh(new THREE.RingGeometry(0.68, 0.79, 6), moatRimMat.clone());
       rim.rotation.x = -Math.PI / 2;
-      rim.rotation.z = Math.PI / 6;
       rim.position.y = 0.015;
       mg.add(rim);
-      for (let si = 0; si < 3; si++) {
-        const ang = (si / 3) * Math.PI * 2 + 0.5;
-        const st = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.25, 4), stakeMat);
-        st.position.set(Math.cos(ang) * 0.42, 0.12, Math.sin(ang) * 0.42);
-        mg.add(st);
-      }
       s.add(mg);
       this.moatMeshes.push({ pool, rim, row: r });
+
+      // 六角条石护城河岸沿（严密扣合六角格）
+      _moatDum.position.set(mw.x, UNIT_Y + 0.01, mw.z);
+      _moatDum.rotation.set(0, 0, 0);
+      _moatDum.scale.setScalar(1);
+      _moatDum.updateMatrix();
+      curbInst.setMatrixAt(wi, _moatDum.matrix);
+
+      // 5 根 8 面削尖铁箍橡木防御尖桩，朝向攻城方（-X）错落外斜布防
+      const stakeSpecs = [
+        [-0.44, -0.28, 0.42,  0.14, 1.04],
+        [-0.50,  0.02, 0.48, -0.04, 1.12],
+        [-0.42,  0.30, 0.40, -0.18, 0.98],
+        [-0.08, -0.44, 0.34,  0.22, 0.92],
+        [-0.06,  0.42, 0.32, -0.24, 0.95],
+      ];
+      for (const [sx, sz, tiltZ, tiltX, sc] of stakeSpecs) {
+        _moatDum.position.set(mw.x + sx, UNIT_Y + 0.01, mw.z + sz);
+        _moatDum.rotation.set(tiltX, (r * 0.7 + stakeIdx * 0.9) % (Math.PI * 2), tiltZ);
+        _moatDum.scale.set(sc, sc, sc);
+        _moatDum.updateMatrix();
+        stakeWoodInst.setMatrixAt(stakeIdx, _moatDum.matrix);
+        stakeIronInst.setMatrixAt(stakeIdx, _moatDum.matrix);
+        stakeIdx++;
+      }
     }
+    curbInst.instanceMatrix.needsUpdate = true;
+    stakeWoodInst.instanceMatrix.needsUpdate = true;
+    stakeIronInst.instanceMatrix.needsUpdate = true;
+    s.add(curbInst, stakeWoodInst, stakeIronInst);
+    this._arenaInstancedMeshes.push(curbInst, stakeWoodInst, stakeIronInst);
+
     // 攻城战右侧 183 组件博物馆级宏伟哥特主城要塞远景（紧贴东侧围墙外拔地而起，零显存增长）
     const keepBg = makeSiegeFortressKeepModel();
     keepBg.position.set(OX + 6.45, -0.08, -0.35);
     keepBg.scale.setScalar(1.06);
     s.add(keepBg);
-    // 博物馆级 101 组件攻城瓮城主门拱 + 铁栅门齿 + 吊桥锁链 + 双门火把 + 木质吊桥（row 4 通行净空 1.82×1.66）
+    // 博物馆级 101 组件攻城瓮城主门拱 + 铁栅门齿 + 吊桥锁链 + 双门火把 + 重型橡木锻铁吊桥（row 4 通行净空 1.82×1.66）
     const gw = this.hexWorld(9, 4);
     const gateArch = makeSiegeGateArchModel();
     gateArch.position.set(gw.x, UNIT_Y, gw.z);
     s.add(gateArch);
-    // 木质城门吊桥（平铺地面不阻挡通行）
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.06, 1.32), woodMat);
-    bridge.position.set(gw.x - 0.15, UNIT_Y + 0.04, gw.z);
-    s.add(bridge);
+    // 精雕重型橡木城门吊桥（逐根倒角橡木板/双排铆钉铁铰链带/两侧防滑护轮木栏/带环拴绳木桩/双斜拉锻铁吊链，零重叠）
+    this._buildSculptedDrawbridge(s, gw);
 
     // 南北对称博物馆级守城双瓮城箭塔（81组件共享几何：堞口突堞/十字箭孔/纹章盾/双壁灯/迎风战旗，北塔每回合自动支援守军）
     this.battleBanners = this.battleBanners || [];
@@ -1276,25 +2186,699 @@ export class Battle {
     }
   }
 
-  // 战场边缘装饰：石砌矮墙 + 垛口石柱 + 炽焰四角火盆（克制 envMapIntensity 突出砌石质感）
-  buildArenaDeco(s) {
-    const wallTex = getStoneTexture(this.theme.lava ? '#493436' : '#7b7366', this.theme.lava ? '#24181a' : '#4a433b');
-    const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, color: 0xffffff, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.42 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: this.theme.lava ? 0x583834 : 0x938a7c, roughness: 0.86, metalness: 0.04, envMapIntensity: 0.42 });
-    const FW = OX + 4.1, FD = OZ + 1.8;
-    const mkWall = (w, d, x, z) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.50, d), wallMat);
-      m.position.set(x, 0.17, z);
-      m.castShadow = m.receiveShadow = true;
-      s.add(m);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.09, d + 0.08), trimMat);
-      cap.position.set(x, 0.45, z);
-      s.add(cap);
+  // ---------- 1. 雕塑级地貌地平线山脉与层理丘陵 ----------
+  _buildHorizonLandscape(s) {
+    const biome = this.theme.lava ? 'dragon' : this.themeKey;
+    const isAlpine = biome === 'grass' || biome === 'siege';
+    const isDragon = biome === 'dragon';
+    const rnd = _arenaRng(biome === 'forest' ? 2027 : biome === 'waste' ? 3037 : isDragon ? 4049 : biome === 'siege' ? 5051 : 1013);
+
+    const hillTex = makeEnvCliffTextures(
+      isDragon ? 'basalt' : (biome === 'waste' ? 'sandstone' : 'mossy')
+    );
+    const peakTex = makeEnvCliffTextures(
+      isDragon ? 'basalt' : (biome === 'waste' ? 'sandstone' : (biome === 'forest' ? 'mossy' : 'granite'))
+    );
+    const hillMat = new THREE.MeshStandardMaterial({
+      map: hillTex.map, bumpMap: hillTex.bumpMap, bumpScale: 0.18,
+      vertexColors: true, roughness: 0.92, metalness: 0.02, envMapIntensity: 0.30,
+      emissive: isDragon ? 0x1c0907 : 0x000000, emissiveIntensity: isDragon ? 0.22 : 0,
+    });
+    const peakMat = new THREE.MeshStandardMaterial({
+      map: peakTex.map, bumpMap: peakTex.bumpMap, bumpScale: 0.24,
+      vertexColors: true, roughness: 0.93, metalness: 0.03, envMapIntensity: 0.26,
+      emissive: isDragon ? 0x240b08 : 0x000000, emissiveIntensity: isDragon ? 0.28 : 0,
+    });
+    let snowMat = null;
+    if (isAlpine) {
+      const snowTex = makeEnvSnowTextures();
+      snowMat = new THREE.MeshStandardMaterial({
+        map: snowTex.map, bumpMap: snowTex.bumpMap, bumpScale: 0.09,
+        color: 0xf4f8fc, roughness: 0.74, metalness: 0.02, envMapIntensity: 0.38,
+      });
+    }
+    let ventMat = null;
+    if (isDragon) {
+      ventMat = new THREE.MeshStandardMaterial({
+        color: 0xe64c14, emissive: 0xd93800, emissiveIntensity: 1.05,
+        roughness: 0.36, metalness: 0.05, envMapIntensity: 0.30,
+      });
+      this._volcanicVentMats.push(ventMat);
+    }
+
+    // 中近景起伏层理丘陵环（16 座，南侧相机走廊压低远置确保零遮挡）
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2 + (rnd() - 0.5) * 0.18;
+      const inSouthCam = Math.sin(ang) > 0.55 && Math.abs(Math.cos(ang)) < 0.72;
+      const dist = inSouthCam ? (34 + rnd() * 6) : (26.5 + rnd() * 8.5);
+      const rad = (inSouthCam ? 5.0 : 6.2) + rnd() * 4.4;
+      const h = (inSouthCam ? 2.0 : 3.2) + rnd() * (biome === 'waste' ? 3.2 : 3.0);
+      const v = i % 3;
+      const hill = new THREE.Mesh(_getFoothillGeo(biome, v), hillMat);
+      hill.scale.set(rad, h, rad * (0.82 + rnd() * 0.36));
+      hill.position.set(Math.cos(ang) * dist, -0.35, Math.sin(ang) * dist);
+      hill.rotation.y = rnd() * Math.PI * 2;
+      s.add(hill);
+    }
+
+    // 远景双层史诗山脉（中层肩岭 + 远层主峰群，北侧与东西两翼环抱，形成雄浑大气透视）
+    const rangeSpecs = [
+      // 中层山脉肩岭（6 座）
+      ...Array.from({ length: 6 }, (_, i) => ({
+        ang: -Math.PI * 0.92 + (i / 5) * Math.PI * 0.84 + (rnd() - 0.5) * 0.06,
+        dist: 37 + rnd() * 5.5,
+        rad: 8.6 + rnd() * 3.8,
+        h: (biome === 'waste' ? 6.4 : 7.8) + rnd() * 3.6,
+        tall: false,
+        v: i % 3,
+      })),
+      // 远层宏伟主山脉群（9 座）
+      ...Array.from({ length: 9 }, (_, i) => ({
+        ang: -Math.PI * 0.98 + (i / 8) * Math.PI * 0.96 + (rnd() - 0.5) * 0.05,
+        dist: 48 + rnd() * 9.5,
+        rad: 12.2 + rnd() * 5.4,
+        h: (biome === 'waste' ? 9.6 : 12.0) + rnd() * 6.2,
+        tall: true,
+        v: (i + 1) % 3,
+      })),
+    ];
+    for (const rs of rangeSpecs) {
+      const mGrp = new THREE.Group();
+      const sx = rs.rad, sy = rs.h, sz = rs.rad * (0.78 + rnd() * 0.36);
+      const peak = new THREE.Mesh(_getMountainMassifGeo(biome, rs.v), peakMat);
+      mGrp.add(peak);
+      if (isAlpine && snowMat && (rs.tall || rs.h > 9.4)) {
+        const cap = new THREE.Mesh(_getAlpineSnowCapGeo(rs.v), snowMat);
+        mGrp.add(cap);
+      }
+      if (isDragon && ventMat && (rs.tall || rnd() < 0.65)) {
+        const vent = new THREE.Mesh(_getVolcanicVentGeo(rs.v), ventMat);
+        mGrp.add(vent);
+      }
+      mGrp.scale.set(sx, sy, sz);
+      mGrp.position.set(Math.cos(rs.ang) * rs.dist, -0.55, Math.sin(rs.ang) * rs.dist);
+      mGrp.rotation.y = rnd() * Math.PI * 2;
+      s.add(mGrp);
+    }
+  }
+
+  // ---------- 2. 雕塑级 5 大地貌专属战场围墙（InstancedMesh 批处理，零平板方块） ----------
+  _buildSculptedPerimeterWalls(s, FW, FD) {
+    const biome = this.theme.lava ? 'dragon' : this.themeKey;
+    const rnd = _arenaRng(biome === 'forest' ? 611 : biome === 'waste' ? 727 : biome === 'dragon' ? 839 : 503);
+
+    // 生成四边模块化墙节列表（严格避让四角火盆，南墙上沿适度压低确保前排六角格完全无遮挡）
+    const bays = [];
+    const pushSide = (count, x0, z0, x1, z1, rotY, isSouth) => {
+      const totalLen = Math.hypot(x1 - x0, z1 - z0);
+      const pitch = totalLen / count;
+      for (let i = 0; i < count; i++) {
+        const f = (i + 0.5) / count;
+        bays.push({
+          x: x0 + (x1 - x0) * f,
+          z: z0 + (z1 - z0) * f,
+          rotY,
+          pitch,
+          isSouth,
+          idx: i,
+        });
+      }
     };
-    mkWall(FW * 2 + 1, 0.40, 0, -FD);
-    mkWall(FW * 2 + 1, 0.40, 0, FD);
-    mkWall(0.40, FD * 2, -FW, 0);
-    mkWall(0.40, FD * 2, FW, 0);
+    const cOff = 0.48;
+    // 北墙（外侧朝 -Z -> rotY = Math.PI）
+    pushSide(15, -FW + cOff, -FD, FW - cOff, -FD, Math.PI, false);
+    // 南墙（外侧朝 +Z -> rotY = 0）
+    pushSide(15, -FW + cOff,  FD, FW - cOff,  FD, 0, true);
+    // 西墙（外侧朝 -X -> rotY = -Math.PI / 2）
+    pushSide(10, -FW, -FD + cOff, -FW, FD - cOff, -Math.PI / 2, false);
+    // 东墙（外侧朝 +X -> rotY = Math.PI / 2）
+    pushSide(10,  FW, -FD + cOff,  FW, FD - cOff,  Math.PI / 2, false);
+
+    const N = bays.length;
+    const dum = new THREE.Object3D();
+    const cTmp = new THREE.Color();
+    const addInst = (geo, mat, count, cast = true, recv = true) => {
+      const im = new THREE.InstancedMesh(geo, mat, count);
+      im.castShadow = cast;
+      im.receiveShadow = recv;
+      s.add(im);
+      this._arenaInstancedMeshes.push(im);
+      return im;
+    };
+
+    if (biome === 'forest') {
+      // 古林战场：苔藓凯尔特古老矮石墙 + 错落青石压顶板 + 符文肩石与苔藓墙脚石
+      const ruinTex = makeEnvAshlarTextures('ruin');
+      const mossTex = makeEnvCliffTextures('mossy');
+      const wallMat = new THREE.MeshStandardMaterial({
+        map: ruinTex.map, bumpMap: ruinTex.bumpMap, bumpScale: 0.065,
+        color: 0xd0d4c4, roughness: 0.89, metalness: 0.03, envMapIntensity: 0.36,
+      });
+      const capMat = new THREE.MeshStandardMaterial({
+        map: mossTex.map, bumpMap: mossTex.bumpMap, bumpScale: 0.07,
+        color: 0xc2ccb8, roughness: 0.86, metalness: 0.02, envMapIntensity: 0.36,
+      });
+      const mossMat = new THREE.MeshStandardMaterial({
+        map: mossTex.map, bumpMap: mossTex.bumpMap, bumpScale: 0.08,
+        color: 0x9eb88c, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.34,
+      });
+      const kit = _getForestWallKit();
+      const wallIm = addInst(kit.wall, wallMat, N);
+      const capIm = addInst(kit.cap, capMat, N);
+      const shoulderBays = bays.filter((_, i) => i % 2 === 0);
+      const mossIm = addInst(kit.mossStone, mossMat, shoulderBays.length);
+      for (let i = 0; i < N; i++) {
+        const b = bays[i];
+        const hy = (b.isSouth ? 0.86 : 1.0) * (0.94 + rnd() * 0.12);
+        dum.position.set(b.x, -0.02, b.z);
+        dum.rotation.set(0, b.rotY, (rnd() - 0.5) * 0.025);
+        dum.scale.set(b.pitch * 1.01, hy, 1.0);
+        dum.updateMatrix();
+        wallIm.setMatrixAt(i, dum.matrix);
+        capIm.setMatrixAt(i, dum.matrix);
+        const shade = 0.88 + rnd() * 0.20;
+        cTmp.setRGB(shade * 0.96, shade, shade * 0.92);
+        wallIm.setColorAt(i, cTmp);
+        cTmp.setRGB(shade * 0.90, shade * 1.02, shade * 0.86);
+        capIm.setColorAt(i, cTmp);
+      }
+      for (let i = 0; i < shoulderBays.length; i++) {
+        const b = shoulderBays[i];
+        dum.position.set(b.x, -0.02, b.z);
+        dum.rotation.set(0, b.rotY, (rnd() - 0.5) * 0.06);
+        dum.scale.set(1.0 + rnd() * 0.18, b.isSouth ? 0.74 : (0.92 + rnd() * 0.22), 1.0);
+        dum.updateMatrix();
+        mossIm.setMatrixAt(i, dum.matrix);
+      }
+      wallIm.instanceMatrix.needsUpdate = true;
+      capIm.instanceMatrix.needsUpdate = true;
+      mossIm.instanceMatrix.needsUpdate = true;
+      if (wallIm.instanceColor) wallIm.instanceColor.needsUpdate = true;
+      if (capIm.instanceColor) capIm.instanceColor.needsUpdate = true;
+    } else if (biome === 'waste') {
+      // 焦土荒漠：烈日风蚀砂岩神庙浮雕胸墙 + 阶梯凹槽飞檐 + 墙脚风积沙坡楔体
+      const sandAsh = makeEnvAshlarTextures('sandstone');
+      const sandClf = makeEnvCliffTextures('sandstone');
+      const wallMat = new THREE.MeshStandardMaterial({
+        map: sandAsh.map, bumpMap: sandAsh.bumpMap, bumpScale: 0.06,
+        color: 0xf2dfc0, roughness: 0.85, metalness: 0.03, envMapIntensity: 0.38,
+      });
+      const corniceMat = new THREE.MeshStandardMaterial({
+        map: sandAsh.map, bumpMap: sandAsh.bumpMap, bumpScale: 0.05,
+        color: 0xfaebd0, roughness: 0.80, metalness: 0.04, envMapIntensity: 0.40,
+      });
+      const bermMat = new THREE.MeshStandardMaterial({
+        map: sandClf.map, bumpMap: sandClf.bumpMap, bumpScale: 0.05,
+        color: 0xdab882, roughness: 0.94, metalness: 0.0, envMapIntensity: 0.28,
+      });
+      const kit = _getWasteWallKit();
+      const wallIm = addInst(kit.wall, wallMat, N);
+      const cornIm = addInst(kit.cornice, corniceMat, N);
+      const bermBays = bays.filter((_, i) => i % 2 === 1);
+      const bermIm = addInst(kit.sandBerm, bermMat, bermBays.length, false, true);
+      for (let i = 0; i < N; i++) {
+        const b = bays[i];
+        dum.position.set(b.x, -0.02, b.z);
+        dum.rotation.set(0, b.rotY, 0);
+        dum.scale.set(b.pitch * 1.01, b.isSouth ? 0.82 : 1.0, 1.0);
+        dum.updateMatrix();
+        wallIm.setMatrixAt(i, dum.matrix);
+        dum.scale.set(b.pitch * 1.01, b.isSouth ? 0.74 : 1.0, 1.0);
+        dum.updateMatrix();
+        cornIm.setMatrixAt(i, dum.matrix);
+        const shade = 0.91 + rnd() * 0.14;
+        cTmp.setRGB(shade, shade * 0.97, shade * 0.90);
+        wallIm.setColorAt(i, cTmp);
+      }
+      for (let i = 0; i < bermBays.length; i++) {
+        const b = bermBays[i];
+        dum.position.set(b.x, -0.02, b.z);
+        dum.rotation.set(0, b.rotY, 0);
+        dum.scale.set(b.pitch * (0.95 + rnd() * 0.2), 0.85 + rnd() * 0.35, 1.0 + rnd() * 0.25);
+        dum.updateMatrix();
+        bermIm.setMatrixAt(i, dum.matrix);
+      }
+      wallIm.instanceMatrix.needsUpdate = true;
+      cornIm.instanceMatrix.needsUpdate = true;
+      bermIm.instanceMatrix.needsUpdate = true;
+      if (wallIm.instanceColor) wallIm.instanceColor.needsUpdate = true;
+    } else if (biome === 'dragon') {
+      // 黑龙火山巢穴：黑曜玄武岩要塞斜堤 + 外倾锯齿龙牙扶壁 + 锻铁箍筋 + 墙脚炽燃熔岩通气孔
+      const obsTex = makeEnvAshlarTextures('obsidian');
+      const basTex = makeEnvCliffTextures('basalt');
+      const dikeMat = new THREE.MeshStandardMaterial({
+        map: obsTex.map, bumpMap: obsTex.bumpMap, bumpScale: 0.075,
+        color: 0x7e686e, roughness: 0.82, metalness: 0.16,
+        emissive: 0x2c110d, emissiveIntensity: 0.34, envMapIntensity: 0.42,
+      });
+      const fangMat = new THREE.MeshStandardMaterial({
+        map: basTex.map, bumpMap: basTex.bumpMap, bumpScale: 0.085,
+        color: 0x6e595f, roughness: 0.78, metalness: 0.20,
+        emissive: 0x260e0a, emissiveIntensity: 0.32, envMapIntensity: 0.45,
+      });
+      const ironMat = new THREE.MeshStandardMaterial({
+        color: 0x6b788b, roughness: 0.36, metalness: 0.70,
+        emissive: 0x1a202c, emissiveIntensity: 0.22, envMapIntensity: 0.52,
+      });
+      const ventMat = new THREE.MeshStandardMaterial({
+        color: 0xff7b24, emissive: 0xff4c0a, emissiveIntensity: 1.35,
+        roughness: 0.30, metalness: 0.05, envMapIntensity: 0.36,
+      });
+      this._volcanicVentMats.push(ventMat);
+      const kit = _getDragonWallKit();
+      const dikeIm = addInst(kit.dike, dikeMat, N);
+      const fangIm = addInst(kit.fang, fangMat, N);
+      const ironIm = addInst(kit.ironStrap, ironMat, N);
+      const ventBays = bays.filter((_, i) => i % 2 === 0);
+      const ventIm = addInst(kit.magmaVent, ventMat, ventBays.length, false, false);
+      for (let i = 0; i < N; i++) {
+        const b = bays[i];
+        dum.position.set(b.x, -0.02, b.z);
+        dum.rotation.set(0, b.rotY, 0);
+        dum.scale.set(b.pitch * 1.01, b.isSouth ? 0.84 : 1.0, 1.0);
+        dum.updateMatrix();
+        dikeIm.setMatrixAt(i, dum.matrix);
+        ironIm.setMatrixAt(i, dum.matrix);
+        dum.scale.set(b.pitch * 0.96, b.isSouth ? 0.68 : (0.94 + rnd() * 0.22), 1.0);
+        dum.updateMatrix();
+        fangIm.setMatrixAt(i, dum.matrix);
+      }
+      for (let i = 0; i < ventBays.length; i++) {
+        const b = ventBays[i];
+        dum.position.set(b.x, -0.02, b.z);
+        dum.rotation.set(0, b.rotY, 0);
+        dum.scale.set(b.pitch * 0.92, 1.0, 1.0);
+        dum.updateMatrix();
+        ventIm.setMatrixAt(i, dum.matrix);
+      }
+      dikeIm.instanceMatrix.needsUpdate = true;
+      fangIm.instanceMatrix.needsUpdate = true;
+      ironIm.instanceMatrix.needsUpdate = true;
+      ventIm.instanceMatrix.needsUpdate = true;
+    } else {
+      // 草原平原 / 攻城要塞：阶梯条石基座 + 倒角砌石城墙 + 韵律切角城垛堞口 + 阶梯石扶壁肋
+      const ashTex = makeEnvAshlarTextures('castle');
+      const plinthMat = new THREE.MeshStandardMaterial({
+        map: ashTex.map, bumpMap: ashTex.bumpMap, bumpScale: 0.065,
+        color: 0xc2b9aa, roughness: 0.88, metalness: 0.04, envMapIntensity: 0.36,
+      });
+      const wallMat = new THREE.MeshStandardMaterial({
+        map: ashTex.map, bumpMap: ashTex.bumpMap, bumpScale: 0.055,
+        color: 0xe2dbd0, roughness: 0.84, metalness: 0.04, envMapIntensity: 0.40,
+      });
+      const trimMat = new THREE.MeshStandardMaterial({
+        map: ashTex.map, bumpMap: ashTex.bumpMap, bumpScale: 0.045,
+        color: 0xf0eae0, roughness: 0.78, metalness: 0.05, envMapIntensity: 0.42,
+      });
+      const kit = _getCastleWallKit();
+      const plinthIm = addInst(kit.plinth, plinthMat, N);
+      const wallIm = addInst(kit.wall, wallMat, N);
+      const merlonIm = addInst(kit.merlon, trimMat, N);
+      const buttressBays = bays.filter((_, i) => i % 2 === 1);
+      const buttressIm = addInst(kit.buttress, plinthMat, buttressBays.length);
+      for (let i = 0; i < N; i++) {
+        const b = bays[i];
+        dum.position.set(b.x, -0.02, b.z);
+        dum.rotation.set(0, b.rotY, 0);
+        dum.scale.set(b.pitch * 1.01, b.isSouth ? 0.84 : 1.0, 1.0);
+        dum.updateMatrix();
+        plinthIm.setMatrixAt(i, dum.matrix);
+        wallIm.setMatrixAt(i, dum.matrix);
+        // 南侧城垛略矮保前排棋盘视野，北/东西三面城垛厚重挺拔
+        dum.scale.set(b.pitch * 1.01, b.isSouth ? 0.76 : 1.0, 1.0);
+        dum.updateMatrix();
+        merlonIm.setMatrixAt(i, dum.matrix);
+        const shade = 0.92 + rnd() * 0.12;
+        cTmp.setRGB(shade, shade * 0.99, shade * 0.97);
+        wallIm.setColorAt(i, cTmp);
+      }
+      for (let i = 0; i < buttressBays.length; i++) {
+        const b = buttressBays[i];
+        dum.position.set(b.x, -0.02, b.z);
+        dum.rotation.set(0, b.rotY, 0);
+        dum.scale.set(1.0, b.isSouth ? 0.80 : 1.0, 1.0);
+        dum.updateMatrix();
+        buttressIm.setMatrixAt(i, dum.matrix);
+      }
+      plinthIm.instanceMatrix.needsUpdate = true;
+      wallIm.instanceMatrix.needsUpdate = true;
+      merlonIm.instanceMatrix.needsUpdate = true;
+      buttressIm.instanceMatrix.needsUpdate = true;
+      if (wallIm.instanceColor) wallIm.instanceColor.needsUpdate = true;
+    }
+  }
+
+  // ---------- 3. 攻城战精雕重型橡木锻铁吊桥（零穿模、保留通行净空、100% 共享几何） ----------
+  _buildSculptedDrawbridge(s, gw) {
+    const kit = _getSiegeDrawbridgeKit();
+    const oakTex = makeEnvTimberTextures('oak');
+    const ashTex = makeEnvAshlarTextures('castle');
+    const oakMat = new THREE.MeshStandardMaterial({
+      map: oakTex.map, bumpMap: oakTex.bumpMap, bumpScale: 0.048,
+      color: 0xdab88c, roughness: 0.82, metalness: 0.04, envMapIntensity: 0.38,
+    });
+    const darkOakMat = new THREE.MeshStandardMaterial({
+      map: oakTex.map, bumpMap: oakTex.bumpMap, bumpScale: 0.052,
+      color: 0x9c7650, roughness: 0.86, metalness: 0.04, envMapIntensity: 0.34,
+    });
+    const sillMat = new THREE.MeshStandardMaterial({
+      map: ashTex.map, bumpMap: ashTex.bumpMap, bumpScale: 0.055,
+      color: 0xc2bab0, roughness: 0.84, metalness: 0.05, envMapIntensity: 0.38,
+    });
+    const ironMat = new THREE.MeshStandardMaterial({
+      color: 0x5c6a7e, roughness: 0.34, metalness: 0.72,
+      emissive: 0x161e2b, emissiveIntensity: 0.22, envMapIntensity: 0.52,
+    });
+    const ropeMat = new THREE.MeshStandardMaterial({
+      color: 0xb69564, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.28,
+    });
+
+    const grp = new THREE.Group();
+    grp.position.set(gw.x, UNIT_Y, gw.z);
+
+    // 1) 桥底 3 根纵梁 + 前后斜坡条石门槛（平稳衔接地面）
+    for (const sz of [-0.50, 0, 0.50]) {
+      const str = new THREE.Mesh(kit.stringer, darkOakMat);
+      str.position.set(-0.22, 0.018, sz);
+      grp.add(str);
+    }
+    const sillFront = new THREE.Mesh(kit.stoneSill, sillMat);
+    sillFront.position.set(-1.12, 0.026, 0);
+    sillFront.receiveShadow = true;
+    const sillRear = new THREE.Mesh(kit.stoneSill, sillMat);
+    sillRear.rotation.y = Math.PI;
+    sillRear.position.set(0.62, 0.026, 0);
+    sillRear.receiveShadow = true;
+    grp.add(sillFront, sillRear);
+
+    // 2) 11 根独立倒角重型橡木桥板（|z| <= 0.68 严守门洞 ±0.91 净空，带微缝与木色层次）
+    const plankCount = 11;
+    const plankIm = new THREE.InstancedMesh(kit.plank, oakMat, plankCount);
+    plankIm.castShadow = true;
+    plankIm.receiveShadow = true;
+    const dum = new THREE.Object3D();
+    const col = new THREE.Color();
+    for (let i = 0; i < plankCount; i++) {
+      const px = -1.00 + i * 0.152;
+      const py = 0.044 + (i % 2 === 0 ? 0.002 : -0.002);
+      dum.position.set(px, py, 0);
+      dum.rotation.set(0, 0, 0);
+      dum.scale.set(1, 1, 1);
+      dum.updateMatrix();
+      plankIm.setMatrixAt(i, dum.matrix);
+      const tone = i % 3 === 0 ? 0.90 : (i % 3 === 1 ? 1.0 : 0.95);
+      col.setRGB(tone, tone * 0.98, tone * 0.94);
+      plankIm.setColorAt(i, col);
+    }
+    plankIm.instanceMatrix.needsUpdate = true;
+    if (plankIm.instanceColor) plankIm.instanceColor.needsUpdate = true;
+    grp.add(plankIm);
+    this._arenaInstancedMeshes.push(plankIm);
+
+    // 3) 双排锻铁铰链加固长带 + 22 枚铆钉螺栓头
+    const boltIm = new THREE.InstancedMesh(kit.boltHead, ironMat, plankCount * 2);
+    let bi = 0;
+    for (const hz of [-0.46, 0.46]) {
+      const strap = new THREE.Mesh(kit.ironStrap, ironMat);
+      strap.position.set(-0.24, 0.068, hz);
+      grp.add(strap);
+      // 城门门槛锻铁铰链转轴环
+      const hinge = new THREE.Mesh(kit.ironRing, ironMat);
+      hinge.position.set(0.52, 0.072, hz);
+      grp.add(hinge);
+      for (let i = 0; i < plankCount; i++) {
+        dum.position.set(-1.00 + i * 0.152, 0.080, hz);
+        dum.rotation.set(0, 0, 0);
+        dum.scale.set(1, 1, 1);
+        dum.updateMatrix();
+        boltIm.setMatrixAt(bi++, dum.matrix);
+      }
+    }
+    boltIm.instanceMatrix.needsUpdate = true;
+    grp.add(boltIm);
+    this._arenaInstancedMeshes.push(boltIm);
+
+    // 4) 两侧重型橡木护轮边栏 + 低矮锻铁环拴绳木桩 + 麻绳护索 + 双斜拉锻铁吊桥链（严控 z ∈ [±0.72..±0.84]，绝不碰门柱 ±0.91 与外侧门链 ±0.98！）
+    const linkPerChain = 10;
+    const chainIm = new THREE.InstancedMesh(kit.chainLink, ironMat, linkPerChain * 2);
+    let ci = 0;
+    const pStart = new THREE.Vector3(), pEnd = new THREE.Vector3(), pCur = new THREE.Vector3();
+    const dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), qAlign = new THREE.Quaternion(), qTwist = new THREE.Quaternion();
+    for (const side of [-1, 1]) {
+      const cz = side * 0.68;
+      const curb = new THREE.Mesh(kit.curbRail, darkOakMat);
+      curb.position.set(-0.24, 0.095, cz);
+      curb.castShadow = true;
+      grp.add(curb);
+
+      // 2 根低矮护绳木桩（外沿 z = ±0.73，高仅 0.36，丝毫不遮部队）
+      for (const sx of [-1.00, -0.40]) {
+        const post = new THREE.Mesh(kit.stanchion, darkOakMat);
+        post.position.set(sx, 0.04, side * 0.73);
+        post.castShadow = true;
+        grp.add(post);
+        const ring = new THREE.Mesh(kit.ironRing, ironMat);
+        ring.position.set(sx, 0.28, side * 0.73);
+        ring.rotation.y = Math.PI / 2;
+        grp.add(ring);
+      }
+      // 桩间麻绳护索
+      const rope = new THREE.Mesh(kit.ropeSeg, ropeMat);
+      rope.rotation.z = Math.PI / 2;
+      rope.position.set(-0.70, 0.27, side * 0.73);
+      grp.add(rope);
+
+      // 桥头锻铁吊环与斜拉向城门拱壁的互扣锻铁吊链
+      const anchorRing = new THREE.Mesh(kit.ironRing, ironMat);
+      anchorRing.position.set(-0.98, 0.145, side * 0.73);
+      anchorRing.rotation.y = Math.PI / 2;
+      grp.add(anchorRing);
+      const wallRing = new THREE.Mesh(kit.ironRing, ironMat);
+      wallRing.position.set(-0.46, 1.56, side * 0.84);
+      wallRing.rotation.y = Math.PI / 2;
+      grp.add(wallRing);
+
+      pStart.set(-0.98, 0.16, side * 0.73);
+      pEnd.set(-0.46, 1.56, side * 0.84);
+      dir.subVectors(pEnd, pStart).normalize();
+      qAlign.setFromUnitVectors(up, dir);
+      for (let li = 0; li < linkPerChain; li++) {
+        const f = (li + 0.5) / linkPerChain;
+        pCur.lerpVectors(pStart, pEnd, f);
+        // 轻微自然悬垂弧度
+        pCur.y -= Math.sin(f * Math.PI) * 0.035;
+        qTwist.setFromAxisAngle(up, (li % 2) * (Math.PI / 2));
+        dum.position.copy(pCur);
+        dum.quaternion.copy(qAlign).multiply(qTwist);
+        dum.scale.setScalar(1.0);
+        dum.updateMatrix();
+        chainIm.setMatrixAt(ci++, dum.matrix);
+      }
+    }
+    chainIm.instanceMatrix.needsUpdate = true;
+    grp.add(chainIm);
+    this._arenaInstancedMeshes.push(chainIm);
+    s.add(grp);
+  }
+
+  // ---------- 4. 批处理外围生态地表点缀（严格避让六角棋盘/建筑/战争机器/熔岩沟/围墙走廊） ----------
+  _buildPerimeterGroundClutter(s) {
+    const biome = this.theme.lava ? 'dragon' : this.themeKey;
+    const rnd = _arenaRng(biome === 'forest' ? 9127 : biome === 'waste' ? 9241 : biome === 'dragon' ? 9377 : biome === 'siege' ? 9491 : 9013);
+    const FW = OX + 4.1, FD = OZ + 1.8;
+    const LW = OX + 4.4, LD = OZ + 2.5;
+    const zones = [...(this._backdropZones || []), ...(this._arenaZones || [])];
+    // 避让英雄指挥高台 + 西侧战争机器/投石车/盾墙区 + 攻城东侧哥特主堡
+    zones.push({ x: -OX - 2.35, z: -OZ + 1.8, r: 2.6 });
+    zones.push({ x:  OX + 2.35, z: -OZ + 1.8, r: 2.6 });
+    if (this.isSiege) {
+      zones.push({ x: OX + 6.45, z: -0.35, r: 5.8 });
+    }
+
+    const isBlocked = (x, z) => {
+      // 严禁落入战斗六角棋盘及其周边净空
+      if (Math.abs(x) < OX + 1.45 && Math.abs(z) < OZ + 1.15) return true;
+      // 避开核心地面(42×26)与外围大地面的台阶接缝带，杜绝悬空
+      if ((Math.abs(x) > 20.3 && Math.abs(x) < 21.5) || (Math.abs(z) > 12.3 && Math.abs(z) < 13.5)) return true;
+      // 避开围墙本体与八角柱走廊
+      if (Math.abs(x) <= FW + 0.95 && Math.abs(Math.abs(z) - FD) < 0.92) return true;
+      if (Math.abs(z) <= FD + 0.95 && Math.abs(Math.abs(x) - FW) < 0.92) return true;
+      // 避开西侧战争器械/投石车/攻城盾阵位
+      if (x > -OX - 4.0 && x < -OX - 0.8 && z > -3.6 && z < 6.8) return true;
+      // 黑龙火山巢穴避开熔岩沟槽液面
+      if (this.theme.lava) {
+        const inNorthSouthLava = Math.abs(x) <= LW + 2.5 && Math.abs(z) >= LD - 0.2 && Math.abs(z) <= LD + 2.5;
+        const inEastWestLava = Math.abs(z) <= LD + 2.5 && Math.abs(x) >= LW - 0.2 && Math.abs(x) <= LW + 2.5;
+        if (inNorthSouthLava || inEastWestLava) return true;
+      }
+      for (const zc of zones) {
+        if (Math.hypot(x - zc.x, z - zc.z) < (zc.r || 3.4)) return true;
+      }
+      return false;
+    };
+
+    const samplePoints = (count, maxTries = 900) => {
+      const pts = [];
+      let tries = 0;
+      while (pts.length < count && tries++ < maxTries) {
+        const x = (rnd() * 2 - 1) * 23.5;
+        const z = (rnd() * 2 - 1) * 16.0;
+        if (isBlocked(x, z)) continue;
+        // 避免相互叠压过密
+        let tooClose = false;
+        for (let j = 0; j < pts.length; j++) {
+          if (Math.hypot(x - pts[j].x, z - pts[j].z) < 0.95) { tooClose = true; break; }
+        }
+        if (tooClose) continue;
+        const y = (Math.abs(x) <= 20.4 && Math.abs(z) <= 12.4) ? -0.02 : -0.25;
+        pts.push({ x, y, z, ry: rnd() * Math.PI * 2, sc: 0.78 + rnd() * 0.56 });
+      }
+      return pts;
+    };
+
+    const dum = new THREE.Object3D();
+    const col = new THREE.Color();
+    const spawnBatch = (geo, mat, pts, palette, cast = false) => {
+      if (!pts.length) return null;
+      const im = new THREE.InstancedMesh(geo, mat, pts.length);
+      im.castShadow = cast;
+      im.receiveShadow = true;
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        dum.position.set(p.x, p.y, p.z);
+        dum.rotation.set(p.rx || 0, p.ry, p.rz || 0);
+        dum.scale.setScalar(p.sc);
+        dum.updateMatrix();
+        im.setMatrixAt(i, dum.matrix);
+        if (palette && palette.length) {
+          col.setHex(palette[i % palette.length]);
+          col.offsetHSL(0, 0, (rnd() - 0.5) * 0.06);
+          im.setColorAt(i, col);
+        }
+      }
+      im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      s.add(im);
+      this._arenaInstancedMeshes.push(im);
+      return im;
+    };
+
+    if (biome === 'grass') {
+      const folTex = makeEnvFoliageTextures('broadleaf');
+      const pebTex = makeEnvCliffTextures('mossy');
+      const tuftMat = new THREE.MeshStandardMaterial({
+        map: folTex.map, bumpMap: folTex.bumpMap, bumpScale: 0.04,
+        color: 0xffffff, roughness: 0.84, metalness: 0.0, envMapIntensity: 0.30,
+      });
+      const stemMat = new THREE.MeshStandardMaterial({
+        map: folTex.map, color: 0x4c823e, roughness: 0.85, metalness: 0.0, envMapIntensity: 0.28,
+      });
+      const petalMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff, roughness: 0.65, metalness: 0.02, envMapIntensity: 0.36,
+      });
+      const pebMat = new THREE.MeshStandardMaterial({
+        map: pebTex.map, bumpMap: pebTex.bumpMap, bumpScale: 0.06,
+        color: 0xc5cbbd, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.34,
+      });
+      const gTuftPts = samplePoints(78).map(p => ({ ...p, sc: p.sc * 1.18 }));
+      spawnBatch(_getClutterGeo('grass_tuft'), tuftMat, gTuftPts, [0x68a546, 0x78b850, 0x58903c, 0x86c45a]);
+      const fPts = samplePoints(38);
+      spawnBatch(_getClutterGeo('grass_flower_stem'), stemMat, fPts, null);
+      spawnBatch(_getClutterGeo('grass_flower_head'), petalMat, fPts, [0xfde047, 0xf8fafc, 0x93c5fd, 0xf9a8d4, 0xfdba74]);
+      spawnBatch(_getClutterGeo('grass_pebble'), pebMat, samplePoints(40), [0xc4cabd, 0xaeb8a8, 0xd0d4c8]);
+    } else if (biome === 'forest') {
+      const folTex = makeEnvFoliageTextures('broadleaf');
+      const mossTex = makeEnvCliffTextures('mossy');
+      const fernMat = new THREE.MeshStandardMaterial({
+        map: folTex.map, bumpMap: folTex.bumpMap, bumpScale: 0.045,
+        color: 0xffffff, roughness: 0.82, metalness: 0.0, envMapIntensity: 0.30,
+      });
+      const boulderMat = new THREE.MeshStandardMaterial({
+        map: mossTex.map, bumpMap: mossTex.bumpMap, bumpScale: 0.08,
+        color: 0x96ab8d, roughness: 0.88, metalness: 0.02, envMapIntensity: 0.34,
+      });
+      const shStemMat = new THREE.MeshStandardMaterial({
+        color: 0xc8bfae, roughness: 0.86, metalness: 0.0, envMapIntensity: 0.28,
+      });
+      const shCapMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff, emissive: 0x16a34a, emissiveIntensity: 0.20,
+        roughness: 0.62, metalness: 0.04, envMapIntensity: 0.34,
+      });
+      spawnBatch(_getClutterGeo('forest_fern'), fernMat, samplePoints(72).map(p => ({ ...p, sc: p.sc * 1.12 })), [0x44803e, 0x56964c, 0x366a34, 0x6aaa58]);
+      spawnBatch(_getClutterGeo('forest_boulder'), boulderMat, samplePoints(38), [0x92a88a, 0x7e9478, 0xa2b498], true);
+      const sPts = samplePoints(32).map(p => ({ ...p, sc: p.sc * 0.76 }));
+      spawnBatch(_getClutterGeo('forest_shroom_stem'), shStemMat, sPts, null);
+      spawnBatch(_getClutterGeo('forest_shroom_cap'), shCapMat, sPts, [0xd97706, 0x10b981, 0xeab308, 0x14b8a6]);
+    } else if (biome === 'waste') {
+      const autTex = makeEnvFoliageTextures('autumn');
+      const shlTex = makeEnvCliffTextures('sandstone');
+      const ruinTex = makeEnvAshlarTextures('sandstone');
+      const agaveMat = new THREE.MeshStandardMaterial({
+        map: autTex.map, bumpMap: autTex.bumpMap, bumpScale: 0.04,
+        color: 0xffffff, roughness: 0.84, metalness: 0.0, envMapIntensity: 0.28,
+      });
+      const shaleMat = new THREE.MeshStandardMaterial({
+        map: shlTex.map, bumpMap: shlTex.bumpMap, bumpScale: 0.075,
+        color: 0xd4b082, roughness: 0.90, metalness: 0.02, envMapIntensity: 0.30,
+      });
+      const ruinMat = new THREE.MeshStandardMaterial({
+        map: ruinTex.map, bumpMap: ruinTex.bumpMap, bumpScale: 0.06,
+        color: 0xe8cfa6, roughness: 0.85, metalness: 0.03, envMapIntensity: 0.36,
+      });
+      spawnBatch(_getClutterGeo('waste_agave'), agaveMat, samplePoints(50), [0x8a9a5b, 0x9aa464, 0x7b8952, 0xb29a62]);
+      spawnBatch(_getClutterGeo('waste_shale'), shaleMat, samplePoints(44), [0xcda574, 0xbe9464, 0xdcb98a]);
+      spawnBatch(_getClutterGeo('waste_ruin'), ruinMat, samplePoints(26), [0xe4c89c, 0xd4b486, 0xedd5ad], true);
+    } else if (biome === 'dragon') {
+      const basTex = makeEnvCliffTextures('basalt');
+      const shardMat = new THREE.MeshStandardMaterial({
+        map: basTex.map, bumpMap: basTex.bumpMap, bumpScale: 0.08,
+        color: 0x6c585e, roughness: 0.74, metalness: 0.22,
+        emissive: 0x240c08, emissiveIntensity: 0.30, envMapIntensity: 0.45,
+      });
+      const rockMat = new THREE.MeshStandardMaterial({
+        map: basTex.map, bumpMap: basTex.bumpMap, bumpScale: 0.08,
+        color: 0x5c494e, roughness: 0.88, metalness: 0.12,
+        emissive: 0x1c0806, emissiveIntensity: 0.24, envMapIntensity: 0.36,
+      });
+      const crackLavaMat = new THREE.MeshStandardMaterial({
+        color: 0xff7b22, emissive: 0xff4608, emissiveIntensity: 1.45,
+        roughness: 0.30, metalness: 0.04, envMapIntensity: 0.32,
+      });
+      this._volcanicVentMats.push(crackLavaMat);
+      spawnBatch(_getClutterGeo('dragon_shard'), shardMat, samplePoints(56), [0x6e5a60, 0x5c4a50, 0x7e666c], true);
+      const cPts = samplePoints(28);
+      spawnBatch(_getClutterGeo('dragon_crack_rock'), rockMat, cPts, null);
+      spawnBatch(_getClutterGeo('dragon_crack_lava'), crackLavaMat, cPts, null);
+      spawnBatch(_getClutterGeo('dragon_rock'), rockMat, samplePoints(42), [0x5e4a4f, 0x6c565a, 0x4f3e42]);
+    } else {
+      // siege：军需橡木补给桶群 + 交叉削尖木拒马桩 + 散落城墙碎石瓦砾
+      const oakTex = makeEnvTimberTextures('oak');
+      const ashTex = makeEnvAshlarTextures('castle');
+      const woodMat = new THREE.MeshStandardMaterial({
+        map: oakTex.map, bumpMap: oakTex.bumpMap, bumpScale: 0.048,
+        color: 0xd4ad82, roughness: 0.84, metalness: 0.04, envMapIntensity: 0.36,
+      });
+      const ironMat = new THREE.MeshStandardMaterial({
+        color: 0x6a788b, roughness: 0.36, metalness: 0.70, envMapIntensity: 0.50,
+      });
+      const rubbleMat = new THREE.MeshStandardMaterial({
+        map: ashTex.map, bumpMap: ashTex.bumpMap, bumpScale: 0.065,
+        color: 0xcac2b6, roughness: 0.88, metalness: 0.04, envMapIntensity: 0.36,
+      });
+      const bPts = samplePoints(22).map((p, i) => (i % 4 === 0 ? { ...p, rx: Math.PI / 2, y: p.y + 0.22 * p.sc } : p));
+      spawnBatch(_getClutterGeo('siege_barrel_wood'), woodMat, bPts, [0xd4ae82, 0xc2986e, 0xdcb88e], true);
+      spawnBatch(_getClutterGeo('siege_barrel_iron'), ironMat, bPts, null);
+      const stPts = samplePoints(28);
+      spawnBatch(_getClutterGeo('siege_stake_wood'), woodMat, stPts, [0xc89e72, 0xb88f64, 0xd2aa7e], true);
+      spawnBatch(_getClutterGeo('siege_stake_iron'), ironMat, stPts, null);
+      spawnBatch(_getClutterGeo('siege_rubble'), rubbleMat, samplePoints(48), [0xd0c8bc, 0xbcb4a8, 0xc4bcb0]);
+    }
+  }
+
+  // 战场边缘装饰：5 大生态专属雕塑石墙 + 垛口石柱 + 炽焰四角火盆（克制 envMapIntensity 突出砌石质感）
+  buildArenaDeco(s) {
+    const FW = OX + 4.1, FD = OZ + 1.8;
+    this._buildSculptedPerimeterWalls(s, FW, FD);
     // 沿南北矮墙点缀 17 组件雕塑级八角石墩（带黄铜狮首浮雕与壁炬铁环）+ 左右阵营史诗雕塑战旗架
     for (let px = -FW + 4; px <= FW - 4; px += 6.5) {
       for (const pz of [-FD, FD]) {
@@ -4340,7 +5924,11 @@ export class Battle {
     }
     this.particles.update(dt);
     this._updateAmbientMotes(dt);
-    // 黑龙巢穴熔岩动态流动与上升火星
+    // 黑龙巢穴熔岩动态流动与上升火星 + 火山山脊/熔岩堤防呼吸微光
+    if (this._volcanicVentMats && this._volcanicVentMats.length) {
+      const vp = 1.28 + Math.sin(this.time * 2.9) * 0.24;
+      for (const vm of this._volcanicVentMats) vm.emissiveIntensity = vp;
+    }
     if (this.lavaMat) {
       if (this.lavaMat.uniforms?.uTime) this.lavaMat.uniforms.uTime.value = this.time;
       if (Math.random() < dt * 9) {
@@ -4573,6 +6161,10 @@ export class Battle {
       this.scene.remove(this._prewarmGroup);
       disposeObject3D(this._prewarmGroup);
       this._prewarmGroup = null;
+    }
+    if (this._arenaInstancedMeshes && this._arenaInstancedMeshes.length) {
+      for (const im of this._arenaInstancedMeshes) im.dispose?.();
+      this._arenaInstancedMeshes = [];
     }
     for (const st of this.stacks) this.ui.removeStackLabel(st);
     this.scene.environment = null;
