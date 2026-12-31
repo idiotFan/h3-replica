@@ -184,6 +184,9 @@ let _townActiveCastleIdx = 0;
 let _closingTown = false;
 let _townSelectHandledInClick = false;
 let _townPointerUpClickTs = 0;
+let _lastTownPointerWasTouch = false;
+let _lastTownTouchUpX = -9999;
+let _lastTownTouchUpY = -9999;
 let _lastTownMoveTs = 0;
 let _townDragActive = false;
 let _townDragMoved = false;
@@ -192,23 +195,39 @@ let _townLastY = 0;
 let _townTouchMode = null;
 let _townTouchX = 0;
 let _townTouchY = 0;
+let _townTouchStartX = 0;
+let _townTouchStartY = 0;
+let _townTouchDragged = false;
 let _townPinchDist = 0;
 let _townBuildAnimUntil = 0;
 let _townFadeTimer = null;
+let _townFadeRaf = 0;
 let _townActiveTab = 'recruit';
 let _lastCastleClickTs = 0;
 let _lastCastleClickKey = '';
 const TOWN_CAM_PRESETS = ['overview', 'citadel', 'barracks', 'arcane', 'market', 'orbit'];
 const TOWN_TABS_ORDER = ['recruit', 'build', 'mage', 'tavern', 'market', 'garrison'];
 
+function clearTownFade() {
+  if (_townFadeRaf) { cancelAnimationFrame(_townFadeRaf); _townFadeRaf = 0; }
+  if (_townFadeTimer) { clearTimeout(_townFadeTimer); _townFadeTimer = null; }
+  const el = document.getElementById('scene-fade');
+  if (el) {
+    el.style.transition = '';
+    el.style.opacity = '';
+  }
+}
+
 function flashTownFade() {
   if (SMOKE) return;
   const el = document.getElementById('scene-fade');
   if (!el) return;
-  clearTimeout(_townFadeTimer);
+  if (_townFadeRaf) { cancelAnimationFrame(_townFadeRaf); _townFadeRaf = 0; }
+  if (_townFadeTimer) { clearTimeout(_townFadeTimer); _townFadeTimer = null; }
   el.style.transition = 'none';
   el.style.opacity = '0.52';
-  requestAnimationFrame(() => {
+  _townFadeRaf = requestAnimationFrame(() => {
+    _townFadeRaf = 0;
     el.style.transition = 'opacity 160ms ease-out';
     el.style.opacity = '0';
   });
@@ -217,6 +236,12 @@ function flashTownFade() {
     el.style.opacity = '';
     _townFadeTimer = null;
   }, 190);
+}
+
+function clearTownHoverState() {
+  cancelPendingHoverRaycast();
+  townScene?.onPointerMove?.(99, 99);
+  ui.setTownHoverInfo?.(null);
 }
 
 // ---------- 商业级三点布光 PMREM 奇幻天穹环境贴图（赋予盔甲/金饰/龙鳞冷暖高光反射）----------
@@ -1123,6 +1148,7 @@ function closeTownScreen({ fromCloseModal = false, fromUi = false, restoreMode =
     _townDragActive = false;
     _townDragMoved = false;
     _townTouchMode = null;
+    _townTouchDragged = false;
     _townPinchDist = 0;
     ui.setTownHoverInfo?.(null);
     if (townScene) townScene.close();
@@ -2367,8 +2393,7 @@ function returnToTitleScreen() {
   ui.setUndoAvailable(false);
   clearTimeout(_campaignDecreeTimer);
   _campaignDecreeTimer = null;
-  clearTimeout(_townFadeTimer);
-  _townFadeTimer = null;
+  clearTownFade();
   _worldSessionGen++;
   cancelPointerTracking();
   if (ui.els?.toasts) ui.els.toasts.innerHTML = '';
@@ -3543,8 +3568,7 @@ function startNewGame(opts = null) {
   closeTownScreen({ restoreMode: false, fromCloseModal: true });
   clearTimeout(_campaignDecreeTimer);
   _campaignDecreeTimer = null;
-  clearTimeout(_townFadeTimer);
-  _townFadeTimer = null;
+  clearTownFade();
   _worldSessionGen++;
   togglePhotoMode(false, { silent: true });
   state.arena = null;
@@ -3688,8 +3712,7 @@ function continueGame() {
   closeTownScreen({ restoreMode: false, fromCloseModal: true });
   clearTimeout(_campaignDecreeTimer);
   _campaignDecreeTimer = null;
-  clearTimeout(_townFadeTimer);
-  _townFadeTimer = null;
+  clearTownFade();
   _worldSessionGen++;
   togglePhotoMode(false, { silent: true });
   state.arena = null;
@@ -4433,6 +4456,7 @@ function getEngineHealth() {
     saveMetrics: { ..._saveMetrics, pendingAutoSave: _autoSaveTimer !== null },
     minimapLastRedrawMs: minimap?.getLastRedrawMs?.() ?? 0,
     minimapListeners: minimap?.activeListenerCount ?? 0,
+    pendingTownFadeTimers: (_townFadeTimer ? 1 : 0) + (_townFadeRaf ? 1 : 0),
     battleLoads: getBattleLoadMetrics(),
     textureCache: getTextureCacheStats(),
   };
@@ -4639,8 +4663,7 @@ function startArenaRun(classId = 'paladin', opts = null) {
   closeTownScreen({ restoreMode: false, fromCloseModal: true });
   clearTimeout(_campaignDecreeTimer);
   _campaignDecreeTimer = null;
-  clearTimeout(_townFadeTimer);
-  _townFadeTimer = null;
+  clearTownFade();
   _worldSessionGen++;
   state.skirmish = null;
   togglePhotoMode(false, { silent: true });
@@ -4863,8 +4886,7 @@ function startSkirmishBattle(cfg = {}) {
   disposeBattleSafe();
   clearTimeout(_campaignDecreeTimer);
   _campaignDecreeTimer = null;
-  clearTimeout(_townFadeTimer);
-  _townFadeTimer = null;
+  clearTownFade();
   _worldSessionGen++;
   state.arena = null;
   togglePhotoMode(false, { silent: true });
@@ -5896,6 +5918,15 @@ function visibleObjMeshes() {
 }
 
 // 取消当前指针交互（多指、pointercancel、失焦时调用）
+// Three.js r160 OrbitControls 在 pointercancel / 合成 pointerup 时会无条件调用 releasePointerCapture，先守卫 hasPointerCapture 防止抛 NotFoundError
+if (typeof renderer.domElement.releasePointerCapture === 'function' && typeof renderer.domElement.hasPointerCapture === 'function') {
+  const _origReleaseCap = renderer.domElement.releasePointerCapture.bind(renderer.domElement);
+  renderer.domElement.releasePointerCapture = (pid) => {
+    try {
+      if (renderer.domElement.hasPointerCapture(pid)) _origReleaseCap(pid);
+    } catch (e) {}
+  };
+}
 function cancelPointerTracking() {
   if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
   longPressFired = false;
@@ -5903,6 +5934,11 @@ function cancelPointerTracking() {
   activePointerId = null;
   _townDragActive = false;
   _townDragMoved = false;
+  _townTouchMode = null;
+  _townTouchDragged = false;
+  _townPinchDist = 0;
+  renderer.domElement.style.cursor = 'default';
+  if (state.mode === 'town') clearTownHoverState();
 }
 
 renderer.domElement.addEventListener('pointerdown', e => {
@@ -5914,12 +5950,20 @@ renderer.domElement.addEventListener('pointerdown', e => {
     downPos = null;
     longPressFired = false;
     _townDragActive = false;
+    if (state.mode === 'town') clearTownHoverState();
     return;
   }
   if (e.isPrimary === false) { downPos = null; return; }
   activePointerId = e.pointerId;
-  downPos = { x: e.clientX, y: e.clientY, b: e.button };
+  downPos = { x: e.clientX, y: e.clientY, b: e.button, touch: e.pointerType === 'touch' };
   if (state.mode === 'town' && townScene && townScene.active && e.button === 0 && isTownCanvasInteractive(e)) {
+    if (e.pointerType === 'touch') {
+      // 移动端触摸轨道由 touchstart/touchmove 独占驱动，杜绝与 pointermove 双倍旋转并抑制幽灵悬停钉
+      _townDragActive = false;
+      _townDragMoved = false;
+      clearTownHoverState();
+      return;
+    }
     _townDragActive = true;
     _townDragMoved = false;
     _townLastX = e.clientX;
@@ -5972,20 +6016,26 @@ renderer.domElement.addEventListener('pointerup', e => {
   if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
   const wasLongPress = longPressFired;
   longPressFired = false;
-  const wasTownDragged = _townDragMoved;
+  const wasTownDragged = _townDragMoved || _townTouchDragged;
+  const isTouchPtr = e.pointerType === 'touch' || !!downPos?.touch;
   _townDragActive = false;
   _townDragMoved = false;
+  _townTouchDragged = false;
+  if (isTouchPtr && state.mode === 'town') clearTownHoverState();
   if (wasLongPress) { downPos = null; return; }
   if (!downPos) return;
   const btnCode = downPos.b;
   const moved = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
   downPos = null;
-  if (state.mode === 'town' && (wasTownDragged || moved > 5)) {
+  if (state.mode === 'town' && (wasTownDragged || moved > (isTouchPtr ? 10 : 5))) {
     _townPointerUpClickTs = performance.now();
+    _lastTownPointerWasTouch = isTouchPtr;
+    _lastTownTouchUpX = e.clientX;
+    _lastTownTouchUpY = e.clientY;
     renderer.domElement.style.cursor = 'default';
-    return; // 拖拽旋转主城镜头后抑制误点建筑
+    return; // 拖拽旋转/双指捏合主城镜头后抑制误点建筑及后续延迟 synthetic click
   }
-  if (moved > (IS_MOBILE ? 14 : 6)) return; // 拖拽视角不算点击
+  if (moved > (IS_MOBILE || isTouchPtr ? 14 : 6)) return; // 拖拽视角不算点击
   // 经典 H3 右键短按侦察：大地图右键点击可见对象弹出即时情报卡片（不消耗移动力，不影响右键拖拽旋转！）
   if (btnCode === 2) {
     if (state.mode === 'map' && !world.moving && !world.enemyTurn && !state.over && !ui.isModalOpen()) {
@@ -6050,9 +6100,13 @@ renderer.domElement.addEventListener('pointerup', e => {
   if (state.mode === 'town' && townScene && townScene.active) {
     if (isTownCanvasInteractive(e)) {
       _townPointerUpClickTs = performance.now();
+      _lastTownPointerWasTouch = isTouchPtr;
+      _lastTownTouchUpX = e.clientX;
+      _lastTownTouchUpY = e.clientY;
       _townSelectHandledInClick = false;
       const hit = townScene.onPointerClick(pointer.x, pointer.y);
       if (hit && !_townSelectHandledInClick) handleTownSelectBuilding(hit);
+      if (isTouchPtr) clearTownHoverState();
     }
     return;
   }
@@ -6518,6 +6572,10 @@ function flushHoverRaycast() {
 
 function scheduleHoverRaycast(e) {
   if (!e || document.hidden || _webglContextLost) return;
+  if (e.pointerType === 'touch') {
+    _raycastThrottleStats.touchSkips = (_raycastThrottleStats.touchSkips || 0) + 1;
+    return;
+  }
   if (state.mode !== 'map' && state.mode !== 'town' && state.mode !== 'battle') return;
   _raycastThrottleStats.eventsReceived++;
   if (_controlsDragging || _townDragActive || (e.buttons && e.buttons !== 0)) {
@@ -6553,8 +6611,17 @@ renderer.domElement.addEventListener('mousemove', e => {
 
 renderer.domElement.addEventListener('click', e => {
   if (state.mode !== 'town' || !townScene || !townScene.active) return;
-  // 避免与真实 pointerup 重复触发，同时兼容脚本直接派发 synthetic click 事件
-  if ((performance.now() - _townPointerUpClickTs) < 80) return;
+  // 避免与真实 pointerup/touchend 重复触发（触屏浏览器合成 click 在弱机/高负载下延迟可达 ~500ms，同点 28px 内采用 750ms 防双击窗），同时兼容脚本直接派发 synthetic click
+  const elapsed = performance.now() - _townPointerUpClickTs;
+  if (_lastTownPointerWasTouch) {
+    const nearTouch = Math.hypot(e.clientX - _lastTownTouchUpX, e.clientY - _lastTownTouchUpY) < 28;
+    if (elapsed < 900 && nearTouch) {
+      _lastTownPointerWasTouch = false;
+      return;
+    }
+  } else if (elapsed < 100) {
+    return;
+  }
   if (!isTownCanvasInteractive(e)) return;
   setPointer(e);
   _townSelectHandledInClick = false;
@@ -6580,13 +6647,16 @@ function isTownTouchInteractive(e) {
 renderer.domElement.addEventListener('touchstart', e => {
   if (state.mode !== 'town' || !townScene || !townScene.active) return;
   if (!isTownTouchInteractive(e)) return;
+  clearTownHoverState();
   if (e.touches.length === 1) {
     _townTouchMode = 'orbit';
-    _townTouchX = e.touches[0].clientX;
-    _townTouchY = e.touches[0].clientY;
+    _townTouchStartX = _townTouchX = e.touches[0].clientX;
+    _townTouchStartY = _townTouchY = e.touches[0].clientY;
+    _townTouchDragged = false;
   } else if (e.touches.length >= 2) {
     if (e.cancelable) e.preventDefault();
     _townTouchMode = 'pinch';
+    _townTouchDragged = true;
     _townPinchDist = Math.hypot(
       e.touches[1].clientX - e.touches[0].clientX,
       e.touches[1].clientY - e.touches[0].clientY,
@@ -6598,6 +6668,7 @@ renderer.domElement.addEventListener('touchmove', e => {
   if (state.mode !== 'town' || !townScene || !townScene.active || !_townTouchMode) return;
   if (e.touches.length >= 2) {
     if (e.cancelable) e.preventDefault();
+    _townTouchDragged = true;
     const dist = Math.hypot(
       e.touches[1].clientX - e.touches[0].clientX,
       e.touches[1].clientY - e.touches[0].clientY,
@@ -6614,6 +6685,8 @@ renderer.domElement.addEventListener('touchmove', e => {
   } else if (e.touches.length === 1 && _townTouchMode === 'orbit') {
     const dx = e.touches[0].clientX - _townTouchX;
     const dy = e.touches[0].clientY - _townTouchY;
+    const totalMoved = Math.hypot(e.touches[0].clientX - _townTouchStartX, e.touches[0].clientY - _townTouchStartY);
+    if (totalMoved > 6) _townTouchDragged = true;
     if (Math.abs(dx) + Math.abs(dy) > 1.5) {
       if (e.cancelable) e.preventDefault();
       _townTouchX = e.touches[0].clientX;
@@ -6625,8 +6698,15 @@ renderer.domElement.addEventListener('touchmove', e => {
 }, { passive: false });
 
 const _endTownTouch = e => {
-  if (state.mode !== 'town') { _townTouchMode = null; _townPinchDist = 0; return; }
+  if (state.mode !== 'town') { _townTouchMode = null; _townPinchDist = 0; _townTouchDragged = false; return; }
+  clearTownHoverState();
   if (!e.touches || e.touches.length === 0) {
+    if (_townTouchDragged) {
+      _townPointerUpClickTs = performance.now();
+      _lastTownPointerWasTouch = true;
+      _lastTownTouchUpX = _townTouchX;
+      _lastTownTouchUpY = _townTouchY;
+    }
     _townTouchMode = null;
     _townPinchDist = 0;
   } else if (e.touches.length === 1) {
@@ -6649,6 +6729,10 @@ renderer.domElement.addEventListener('wheel', e => {
 
 renderer.domElement.addEventListener('pointermove', e => {
   if (state.mode === 'town') {
+    if (e.pointerType === 'touch') {
+      _raycastThrottleStats.touchSkips = (_raycastThrottleStats.touchSkips || 0) + 1;
+      return;
+    }
     if (_townDragActive && townScene && townScene.active) {
       const totalMoved = downPos ? Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) : 0;
       if (totalMoved > 5) {
