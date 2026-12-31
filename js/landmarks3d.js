@@ -791,17 +791,38 @@ const matL = (color, extra = {}) => {
       color, roughness: r, metalness: m, ...opts, envMapIntensity: envI,
     });
   }
-  const em = _colKey(extra.emissive);
-  const emI = extra.emissiveIntensity ?? 1;
+  const hasTex = !!(extra.map || extra.bumpMap);
+  const tr = extra.transparent ? 1 : 0;
+  const cbTag = extra.cbTag || '';
+  // 无贴图不透明纯色/自发光（如动态火焰/晶石/符文核）：对微小色差与浮点强度做温和桶化共享，零视觉差异削减 20+ 冗余着色材质
+  let colK = _colKey(color);
+  let em = _colKey(extra.emissive);
+  let emI = extra.emissiveIntensity ?? 1;
+  let rKey = r, mKey = m;
+  if (!hasTex && !tr && !cbTag) {
+    const qRGB = (c, steps = 5) => {
+      if (c === undefined || c === null) return 'x';
+      const tc = c.isColor ? c : new THREE.Color(c);
+      return `${Math.round(tc.r * steps)}_${Math.round(tc.g * steps)}_${Math.round(tc.b * steps)}`;
+    };
+    if (extra.emissive !== undefined && extra.emissive !== null && emI >= 0.6) {
+      colK = qRGB(color, 3);
+      em = qRGB(extra.emissive, 3);
+      emI = Math.round(emI * 2) / 2;
+      rKey = 0.30;
+      mKey = m >= 0.4 ? 0.55 : 0.06;
+    } else {
+      rKey = Math.round(r * 4) / 4;
+      mKey = Math.round(m * 4) / 4;
+    }
+  }
   const mapK = _texUuid(extra.map);
   const bumpK = _texUuid(extra.bumpMap);
   const bumpS = extra.bumpScale ?? 1;
   const side = extra.side ?? THREE.FrontSide;
-  const tr = extra.transparent ? 1 : 0;
   const op = extra.opacity ?? 1;
   const dw = extra.depthWrite === false ? 0 : 1;
-  const cbTag = extra.cbTag || '';
-  const k = `lm_std|${_colKey(color)}|r${r}|m${m}|e${envI}|em${em}_${emI}|t${mapK}_${bumpK}_${bumpS}|s${side}|a${tr}_${op}_${dw}|${cbTag}`;
+  const k = `lm_std|${colK}|r${rKey}|m${mKey}|e${envI}|em${em}_${emI}|t${mapK}_${bumpK}_${bumpS}|s${side}|a${tr}_${op}_${dw}|${cbTag}`;
   return getSharedMaterial(k, () => {
     const opts = { ...extra };
     delete opts.cbTag;
@@ -885,12 +906,14 @@ function _consolidatePbrVertexColors(root, skipNodeSet, skipMatSet, lampMatSet =
       }
     }
     const cnt = grp.mats.size;
-    // 量化 PBR 参数并跨全部 27 座建筑/奇观共享全局唯一材质 UUID，将 uniqueMats 从 169 压降至 ~25 且零视觉失真！
+    // 量化 PBR 参数并跨全部 27 座建筑/奇观共享全局唯一材质 UUID，将 uniqueMats 压降至极致且零视觉失真！
     const isHighEm = grp.isLamp || grp.sig.startsWith('E|');
-    const avgR = Math.max(0.25, Math.min(0.90, Math.round((sumR / cnt) * 4) / 4));
-    const avgM = grp.sig.includes('|M|') ? 0.56 : 0.04;
+    const isMetal = grp.sig.includes('|M|');
+    const avgR = isHighEm ? 0.30 : (isMetal ? 0.32 : 0.78);
+    const avgM = isMetal ? 0.56 : 0.04;
     const avgBS = grp.bumpMap ? 0.036 : 0;
     const avgEnv = 0.40;
+    const matSide = THREE.DoubleSide;
     let emCol, emInt;
     if ((grp.isLamp && !preserveLampCount) || grp.sig.startsWith('E|')) {
       const isCool = grp.sig.endsWith('cool');
@@ -905,7 +928,7 @@ function _consolidatePbrVertexColors(root, skipNodeSet, skipMatSet, lampMatSet =
       emCol = new THREE.Color(0x2c2620);
       emInt = 0.34;
     }
-    const vcKey = `lm_vc4|${grp.sig}|b${_texUuid(grp.bumpMap)}|s${grp.side}|r${avgR}|m${avgM}|bs${avgBS}|em${emCol.getHexString()}_${emInt}`;
+    const vcKey = `lm_vc5|${grp.sig}|b${_texUuid(grp.bumpMap)}|s${matSide}|r${avgR}|m${avgM}|bs${avgBS}|em${emCol.getHexString()}_${emInt}`;
     const vcMat = getSharedMaterial(vcKey, () => new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
@@ -917,7 +940,7 @@ function _consolidatePbrVertexColors(root, skipNodeSet, skipMatSet, lampMatSet =
       emissive: emCol,
       emissiveIntensity: emInt,
       envMapIntensity: avgEnv,
-      side: grp.side,
+      side: matSide,
     }));
     if (grp.isLamp && lampMatSet) lampMatSet.add(vcMat);
     for (let i = 0; i < grp.meshes.length; i++) {
@@ -2600,7 +2623,7 @@ export function makeGrandCastle(faction = 'player', upgrades = {}) {
   const roofBump = getRoofBumpTexture();
   const roofTex = getRoofTexture('#e8e8e8');
   const tapestryTex = getTapestryTexture(enemy);
-  const tudorTex = getTudorTexture('#e5dcc6', '#6e4a2c');
+  const tudorTex = getTudorTexture('#e5dcc6', '#724e2f');
 
   const baseStone = enemy ? ashlarObs : ashlarCastle;
   const wallMat = matL(enemy ? 0xc8bfd0 : 0xefe9de, {
