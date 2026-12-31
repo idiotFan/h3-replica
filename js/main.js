@@ -37,6 +37,7 @@ import { createFrameMonitor, getSceneStats } from './perf_utils.js';
 import {
   makeDetailTexture, makeHexTileTexture, makeSiegeCobbleTexture, makeBattleDecalTexture,
   makeEnvBarkTextures, makeEnvFoliageTextures, makeEnvCliffTextures, makeEnvAshlarTextures, makeEnvTimberTextures,
+  getTextureCacheStats,
 } from './textures.js';
 import {
   makeLavaMaterial, makeMoatWaterMaterial, makeGrailBeamMaterial, makePortalVortexMaterial, makeAtmosphereSkyMaterial,
@@ -1071,6 +1072,7 @@ function closeTownScreen({ fromCloseModal = false, fromUi = false, restoreMode =
     if (restoreMode) {
       const targetMode = _townPrevMode || 'map';
       state.mode = targetMode;
+      syncMapSceneShadowPause();
       if (targetMode === 'map') {
         flashTownFade();
         ui.setMode('map');
@@ -1084,6 +1086,41 @@ function closeTownScreen({ fromCloseModal = false, fromUi = false, restoreMode =
     }
   } finally {
     _closingTown = false;
+  }
+}
+
+let _mapShadowsPaused = false;
+function syncMapSceneShadowPause() {
+  const prof = resolveQualityProfile();
+  const pauseMapShadow = state.mode === 'battle' || state.mode === 'town';
+  _mapShadowsPaused = pauseMapShadow;
+  const mapShadowsOn = prof.shadows && !pauseMapShadow;
+  mapScene.traverse(o => {
+    if (o.isDirectionalLight) {
+      const wantsShadow = o.userData._isPrimarySun ?? (o.castShadow || ((o.shadow?.mapSize?.width || 512) >= 1024));
+      if (wantsShadow) {
+        o.userData._isPrimarySun = true;
+        o.castShadow = mapShadowsOn;
+      }
+    }
+  });
+  if (!pauseMapShadow) markShadowDirty();
+}
+
+function disposeBattleSafe() {
+  cancelBattleIntroCam();
+  resetBattleCameraPunch();
+  _spellHoverInfo = null;
+  ui?.hideSpellCastBar?.();
+  if (battle) {
+    clearTimeout(battle._ultBufTimer);
+    battle.dispose();
+    battle = null;
+  }
+  if (battleScene) {
+    battleScene.environment = null;
+    battleScene.clear();
+    battleScene = null;
   }
 }
 
@@ -1120,6 +1157,7 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
     camOrbitVel = 0;
     controls.enabled = false;
     state.mode = 'town';
+    syncMapSceneShadowPause();
     flashTownFade();
     ui.setMode('town');
     stopMapAmbience();
@@ -1141,7 +1179,20 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
   syncTownSceneShadows();
   markShadowDirty();
 
-  ui.openCastle(state, () => { refreshUI(); saveGame(); }, {
+  let _townSyncedExplicitly = false;
+  const markTownSyncedExplicitly = () => {
+    _townSyncedExplicitly = true;
+    queueMicrotask(() => { _townSyncedExplicitly = false; });
+  };
+
+  ui.openCastle(state, () => {
+    refreshUI();
+    if (!_townSyncedExplicitly && state.mode === 'town' && townScene?.active) {
+      townScene.syncState(state);
+      markShadowDirty();
+    }
+    saveGame();
+  }, {
     initialTab,
     townScene: ts,
     castles,
@@ -1165,13 +1216,20 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
       addChronicle('完成皇家兵营升级，解锁精锐禁卫军');
       _townBuildAnimUntil = performance.now() + 1400;
       markShadowDirty();
-      ts.syncState(state, { justBuiltId: 'barracks' });
+      if (state.mode === 'town' && ts?.active) {
+        markTownSyncedExplicitly();
+        ts.syncState(state, { justBuiltId: 'barracks' });
+      }
       saveGame();
     },
     onRecruit: (type) => {
       playUiSfx('recruit');
       if (UPGRADE_BASE[type]) unlockAchievement('elite_army');
-      ts.syncState(state);
+      if (state.mode === 'town' && ts?.active) {
+        markTownSyncedExplicitly();
+        ts.syncState(state);
+        markShadowDirty();
+      }
       saveGame();
     },
     onBuild: (id) => {
@@ -1196,7 +1254,10 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
       world.spawnCastleBurst(id === 'grail_shrine' ? 0xfde047 : id === 'mage_guild_3' ? 0xc084fc : 0x60a5fa);
       _townBuildAnimUntil = performance.now() + 1400;
       markShadowDirty();
-      ts.syncState(state, { justBuiltId: id });
+      if (state.mode === 'town' && ts?.active) {
+        markTownSyncedExplicitly();
+        ts.syncState(state, { justBuiltId: id });
+      }
       refreshUI();
       saveGame();
     },
@@ -1241,21 +1302,34 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
       ui.toast(enHire
         ? `Recruited Hero [${heroShortName(nh)}]! Press Tab to switch heroes`
         : `招募了新英雄【${nh.name}】！按 Tab 切换操控`, 'good');
-      ts.syncState(state);
+      if (state.mode === 'town' && ts?.active) {
+        markTownSyncedExplicitly();
+        ts.syncState(state);
+        markShadowDirty();
+      }
       refreshUI();
       saveGame();
       return true;
     },
     onBuyWarMachine: () => {
       unlockAchievement('war_engineer');
-      ts.syncState(state);
+      _townBuildAnimUntil = performance.now() + 1000;
+      markShadowDirty();
+      if (state.mode === 'town' && ts?.active) {
+        markTownSyncedExplicitly();
+        ts.syncState(state);
+      }
       saveGame();
     },
     onBuyArtifact: (ak) => {
       applyArtifactEffect(state.hero, world.hero, ak);
       playUiSfx('equip');
       addChronicle(`在皇家宝物商行购入【${ARTIFACTS_FULL[ak]?.name || ak}】`);
-      ts.syncState(state);
+      if (state.mode === 'town' && ts?.active) {
+        markTownSyncedExplicitly();
+        ts.syncState(state);
+        markShadowDirty();
+      }
       saveGame();
     },
     onForgeArtifact: (ak) => {
@@ -1263,13 +1337,21 @@ function openCastleModal(initialTab = 'recruit', modalOpts = {}) {
       playUiSfx('equip');
       addChronicle(`在皇家神器锻造炉亲手锻造【${ARTIFACTS_FULL[ak]?.name || ak}】`);
       unlockAchievement('relic_forger');
-      ts.syncState(state);
+      if (state.mode === 'town' && ts?.active) {
+        markTownSyncedExplicitly();
+        ts.syncState(state);
+        markShadowDirty();
+      }
       saveGame();
     },
     onSellArtifact: (ak, val) => {
       revertArtifact(ak, state.hero, world.hero);
       state.res.gold += val;
-      ts.syncState(state);
+      if (state.mode === 'town' && ts?.active) {
+        markTownSyncedExplicitly();
+        ts.syncState(state);
+        markShadowDirty();
+      }
       saveGame();
     },
   });
@@ -2170,6 +2252,8 @@ function returnToTitleScreen() {
   ui.setUndoAvailable(false);
   clearTimeout(_campaignDecreeTimer);
   _campaignDecreeTimer = null;
+  clearTimeout(_townFadeTimer);
+  _townFadeTimer = null;
   _worldSessionGen++;
   cancelPointerTracking();
   if (ui.els?.toasts) ui.els.toasts.innerHTML = '';
@@ -2178,15 +2262,16 @@ function returnToTitleScreen() {
   stopMapAmbience();
   stopCastleMusic();
   stopBattleMusic();
-  if (battle) { clearTimeout(battle._ultBufTimer); battle.dispose(); battle = null; }
+  disposeBattleSafe();
   if (minimap) { minimap.dispose?.(); minimap = null; }
   const mmWrap = document.getElementById('minimap');
   if (mmWrap) mmWrap.innerHTML = '';
-  resetBattleCameraPunch();
   cancelMapCamGlide();
   keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = keys.KeyQ = keys.KeyE = false;
   camOrbitVel = 0;
   state.mode = 'start';
+  invalidateUiMemo();
+  syncMapSceneShadowPause();
   ui.setMode('start');
   ui.closeModal();
   const ss = document.getElementById('start-screen');
@@ -3228,6 +3313,7 @@ function enterMap() {
   _lastBiomeTgtX = NaN;
   _lastBiomeTgtZ = NaN;
   invalidateUiMemo();
+  syncMapSceneShadowPause();
   ui.setMode('map');
   controls.enabled = true;
   setCameraMap(true);
@@ -3266,9 +3352,12 @@ function guideStep() {
 }
 
 function startNewGame(opts = null) {
-  if (battle) { clearTimeout(battle._ultBufTimer); battle.dispose(); battle = null; }
+  disposeBattleSafe();
+  closeTownScreen({ restoreMode: false, fromCloseModal: true });
   clearTimeout(_campaignDecreeTimer);
   _campaignDecreeTimer = null;
+  clearTimeout(_townFadeTimer);
+  _townFadeTimer = null;
   _worldSessionGen++;
   togglePhotoMode(false, { silent: true });
   state.arena = null;
@@ -3407,9 +3496,12 @@ function syncWeekEventWorldTint() {
   world?.setWeekEventTint?.(state.weekEvent?.id || 'default');
 }
 function continueGame() {
-  if (battle) { clearTimeout(battle._ultBufTimer); battle.dispose(); battle = null; }
+  disposeBattleSafe();
+  closeTownScreen({ restoreMode: false, fromCloseModal: true });
   clearTimeout(_campaignDecreeTimer);
   _campaignDecreeTimer = null;
+  clearTimeout(_townFadeTimer);
+  _townFadeTimer = null;
   _worldSessionGen++;
   togglePhotoMode(false, { silent: true });
   state.arena = null;
@@ -3826,6 +3918,8 @@ function resolveQualityProfile() {
 function applyQuality() {
   const prof = resolveQualityProfile();
   _effectiveTier = prof.effectiveTier;
+  // 同步 body.perf-low 合成器极速类（low 画质或 auto 降档至 low 自动关闭高耗 backdrop-filter 模糊）
+  document.body?.classList?.toggle('perf-low', _effectiveTier === 'low');
 
   const nextDpr = Math.min(window.devicePixelRatio || 1, prof.dprCap);
   const dprChanged = Math.abs(renderer.getPixelRatio() - nextDpr) > 0.001;
@@ -3872,11 +3966,13 @@ function applyQuality() {
         }
       }
       if (o.isDirectionalLight) {
-        // 严防将辅助补光/轮廓背光误设为 castShadow=true（避免双份 Shadow Map Pass！）
+        // 严防将辅助补光/轮廓背光误设为 castShadow=true（避免双份 Shadow Map Pass！）；切入战场/主城时暂停大地图主光阴影
         const wantsShadow = o.userData._isPrimarySun ?? (o.castShadow || ((o.shadow?.mapSize?.width || 512) >= 1024));
         if (wantsShadow) {
           o.userData._isPrimarySun = true;
-          o.castShadow = prof.shadows;
+          const pauseMapShadow = sc === mapScene && (state.mode === 'battle' || state.mode === 'town');
+          if (sc === mapScene) _mapShadowsPaused = pauseMapShadow;
+          o.castShadow = pauseMapShadow ? false : prof.shadows;
           if (prof.shadows && o.shadow && o.shadow.mapSize) {
             if (o.shadow.mapSize.width !== prof.shadowSize) {
               o.shadow.mapSize.set(prof.shadowSize, prof.shadowSize);
@@ -4026,9 +4122,11 @@ function getPerfStats() {
     mode: state.mode,
     quality: state.quality,
     effectiveTier: _effectiveTier,
+    perfLowClass: !!document.body?.classList?.contains('perf-low'),
     bloomEnabled,
     composerAllocated: !!composer,
     shadowsEnabled: !!renderer.shadowMap.enabled,
+    mapShadowsPaused: _mapShadowsPaused,
     pixelRatio: +renderer.getPixelRatio().toFixed(2),
     drsScale: DRS_LADDER[clamp(_drsStep, 0, DRS_LADDER.length - 1)],
     isSoftwareGpu: _isSoftwareGpu,
@@ -4100,6 +4198,29 @@ function benchmarkScene(frames = 15) {
     };
     requestAnimationFrame(tick);
   });
+}
+
+function getEngineHealth() {
+  return {
+    bootMs: _bootMetrics.elapsedMs,
+    prewarmSlices: _prewarmState.slicesRun,
+    prewarmTotalSlices: _prewarmState.totalSlices,
+    prewarmDone: _prewarmState.done,
+    prewarmTotalMs: _prewarmState.totalMs,
+    shadersPrecompiled: _prewarmState.shadersCompiled,
+    drsScale: DRS_LADDER[clamp(_drsStep, 0, DRS_LADDER.length - 1)],
+    effectiveTier: _effectiveTier,
+    perfLowClass: !!document.body?.classList?.contains('perf-low'),
+    composerAllocated: !!composer,
+    hasContextLostGuard: true,
+    contextLost: _webglContextLost,
+    mapShadowsPaused: _mapShadowsPaused,
+    uiMemoStats: { ..._refreshUiStats },
+    minimapLastRedrawMs: minimap?.getLastRedrawMs?.() ?? 0,
+    minimapListeners: minimap?.activeListenerCount ?? 0,
+    battleLoads: getBattleLoadMetrics(),
+    textureCache: getTextureCacheStats(),
+  };
 }
 function applyUiScale(sc) {
   const val = ['0.9', '1', '1.1'].includes(String(sc)) ? String(sc) : '1';
@@ -4251,9 +4372,12 @@ function maybeSpawnEnemy() {
 }
 
 function startArenaRun(classId = 'paladin', opts = null) {
-  if (battle) { clearTimeout(battle._ultBufTimer); battle.dispose(); battle = null; }
+  disposeBattleSafe();
+  closeTownScreen({ restoreMode: false, fromCloseModal: true });
   clearTimeout(_campaignDecreeTimer);
   _campaignDecreeTimer = null;
+  clearTimeout(_townFadeTimer);
+  _townFadeTimer = null;
   _worldSessionGen++;
   state.skirmish = null;
   togglePhotoMode(false, { silent: true });
@@ -4322,7 +4446,7 @@ function launchArenaWave() {
   if (!ar || !ar.active) return;
   if (ar.wave >= 2) saveArenaRun(ar);
   closeTownScreen({ restoreMode: false, fromCloseModal: true });
-  if (battle) { battle.dispose(); battle = null; }
+  disposeBattleSafe();
   const _arenaLoadT0 = performance.now();
   battleScene = new THREE.Scene();
   battleScene.environment = envMap;
@@ -4334,6 +4458,7 @@ function launchArenaWave() {
   const battleEnemyArmy = wDef.stacks.map(s => ({ type: s.type, count: Math.max(1, Math.round(s.count * titanMult)) }));
   flashSceneFade();
   state.mode = 'battle';
+  syncMapSceneShadowPause();
   ui.setMode('battle');
   setCameraBattle();
   stopBgm();
@@ -4388,7 +4513,7 @@ function launchArenaWave() {
 }
 
 function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
-  if (battle) { battle.dispose(); battle = null; }
+  disposeBattleSafe();
   togglePhotoMode(false, { silent: true });
   stopBattleMusic();
   const ar = state.arena;
@@ -4471,9 +4596,11 @@ function onArenaWaveEnd(win, surviving, kills, startArmy, report) {
 }
 
 function startSkirmishBattle(cfg = {}) {
-  if (battle) { clearTimeout(battle._ultBufTimer); battle.dispose(); battle = null; }
+  disposeBattleSafe();
   clearTimeout(_campaignDecreeTimer);
   _campaignDecreeTimer = null;
+  clearTimeout(_townFadeTimer);
+  _townFadeTimer = null;
   _worldSessionGen++;
   state.arena = null;
   togglePhotoMode(false, { silent: true });
@@ -4514,12 +4641,13 @@ function startSkirmishBattle(cfg = {}) {
   world.setShowcaseMode(false);
   controls.enabled = true;
   closeTownScreen({ restoreMode: false, fromCloseModal: true });
-  if (battle) { battle.dispose(); battle = null; }
+  disposeBattleSafe();
   const _skirmLoadT0 = performance.now();
   battleScene = new THREE.Scene();
   battleScene.environment = envMap;
   flashSceneFade();
   state.mode = 'battle';
+  syncMapSceneShadowPause();
   ui.setMode('battle');
   setCameraBattle();
   stopBgm();
@@ -4576,7 +4704,7 @@ function startSkirmishBattle(cfg = {}) {
 }
 
 function onSkirmishEnd(win, surviving, kills, report, cfg) {
-  if (battle) { battle.dispose(); battle = null; }
+  disposeBattleSafe();
   togglePhotoMode(false, { silent: true });
   stopBattleMusic();
   playUiSfx(win === true ? 'royal_victory' : 'defeat');
@@ -4606,7 +4734,7 @@ let preBattleSnapshot = null;
 
 function startBattle(encounterObj) {
   const _battleLoadT0 = performance.now();
-  if (battle) { battle.dispose(); battle = null; }
+  disposeBattleSafe();
   closeTownScreen({ restoreMode: false, fromCloseModal: true });
   togglePhotoMode(false, { silent: true });
   world?.setDimensionDoorMode?.(false);
@@ -4624,6 +4752,7 @@ function startBattle(encounterObj) {
     preBattleSnapshot = null;
   }
   state.mode = 'battle';
+  syncMapSceneShadowPause();
   world.pending = null;
   world._undoState = null;
   world?.setHoverTile?.(null);
@@ -4772,9 +4901,7 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
   if (h.rallyBuff) h.rallyBuff = false;
   state.totalKills += kills;
   if (kills > 0) addCareerStat('totalKills', kills);
-  clearTimeout(battle._ultBufTimer);
-  battle.dispose();
-  battle = null;
+  disposeBattleSafe();
 
   // 撤退：损失 25% 兵力逃回地图（严格保留英雄等级、神器与技能；铁人模式遵守永久删档/覆盖存档规则）
   if (result === 'retreat') {
@@ -4782,6 +4909,7 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
       playUiSfx('defeat');
       state.over = true;
       state.mode = 'map';
+      syncMapSceneShadowPause();
       cameraFree = false;
       armEndTurnKeyGuard(420);
       ui.setMode('map');
@@ -4805,6 +4933,7 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
     h.army = surviving;
     h.mp = 0;
     state.mode = 'map';
+    syncMapSceneShadowPause();
     cameraFree = false;
     armEndTurnKeyGuard(360);
     ui.setMode('map');
@@ -4893,6 +5022,7 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
       playUiSfx('royal_victory');
       state.won = true;
       state.mode = 'map';
+      syncMapSceneShadowPause();
       ui.setMode('map');
       if (!state.muted) startBgm();
       setCameraMap();
@@ -5049,6 +5179,7 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
       ? 'Press C to build & recruit in Castle · Flag mines & landmarks · Visit 3 Obelisks to uncover the Grail!'
       : '按 C 打开城堡建城招兵 · 占领矿场与奇观 · 集齐 3 座方尖碑寻获圣杯！');
     state.mode = 'map';
+    syncMapSceneShadowPause();
     armEndTurnKeyGuard(420);
     ui.setMode('map');
     if (!state.muted) { startBgm(); startMapAmbience(); }
@@ -5061,6 +5192,7 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
     state.over = true;
     saveRecord('lose');
     state.mode = 'map';
+    syncMapSceneShadowPause();
     armEndTurnKeyGuard(420);
     ui.setMode('map');
     setCameraMap();
@@ -6995,7 +7127,7 @@ loop();
 
 // ---------- 调试句柄 ----------
 window.__game = { state, world, ui, getBattle: () => battle, getMinimap: () => minimap, getTownScene: () => townScene,
-  getPerfStats, benchmarkScene, togglePerfHud, setPerfHud: (on) => togglePerfHud(!!on), isPerfHudVisible: () => _perfHudVisible,
+  getPerfStats, getEngineHealth, benchmarkScene, togglePerfHud, setPerfHud: (on) => togglePerfHud(!!on), isPerfHudVisible: () => _perfHudVisible,
   setQuality: setQualityMode, getBattleLoadMetrics, closeTownScreen, switchTownHero, isContextLost: () => _webglContextLost,
   startBattle, startArenaRun, startSkirmishBattle, endTurn, saveGame, readSave, maybeSpawnEnemy,
   castAdventureSpell, executeDimensionDoor, checkRegionDiscovery, triggerRandomEvent, togglePhotoMode, isPhotoMode: () => photoMode, armyPower,
