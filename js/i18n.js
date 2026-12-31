@@ -674,6 +674,7 @@ const DICT = {
   'tab.campDecreeAria':   { zh: '皇室战前诏令选择', en: 'Royal Pre-Battle Decrees' },
   'help.tab.all':         { zh: '✦ 全景总览', en: '✦ Full Overview' },
   'help.tab.strategy':    { zh: '🏰 模式与大地图', en: '🏰 Modes & World' },
+  'help.tab.town':        { zh: '🏛 3D主城与性能', en: '🏛 3D Town & Perf' },
   'help.tab.combat':      { zh: '⚔ 战术与快捷键', en: '⚔ Combat & Keys' },
   'wm.activeRouteDays':   { zh: '🧭 远征路线 · {n} 格 · {d} 天', en: '🧭 Active Route · {n} steps · {d}d' },
   'wm.activeRouteSame':   { zh: '🧭 远征路线 · {n} 格 · 当日', en: '🧭 Active Route · {n} steps · Same day' },
