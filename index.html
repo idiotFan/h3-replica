@@ -43,10 +43,10 @@
 <div id="topbar" class="hidden">
   <div class="tb-left">
     <span id="day" class="tb-day">第 1 天</span>
-    <button id="btn-day-phase" class="day-phase-pill map-only" type="button" title="当前昼夜天时 · 点击切换「动态昼夜 / 常昼晴空」">☀ 正午</button>
+    <button id="btn-day-phase" class="day-phase-pill map-only tb-compact-hide" type="button" title="当前昼夜天时 · 点击切换「动态昼夜 / 常昼晴空」">☀ 正午</button>
     <span id="week-badge" class="week-badge hidden" title="本周天象事件"></span>
   </div>
-  <div class="tb-res">
+  <div class="tb-res map-only">
     <span class="res res-gold"><span class="res-ico" data-ico="gold"></span><span class="res-lbl" data-i18n="res.gold">金币</span> <b id="r-gold">0</b></span>
     <span class="res res-wood"><span class="res-ico" data-ico="wood"></span><span class="res-lbl" data-i18n="res.wood">木材</span> <b id="r-wood">0</b></span>
     <span class="res res-ore"><span class="res-ico" data-ico="ore"></span><span class="res-lbl" data-i18n="res.ore">矿石</span> <b id="r-ore">0</b></span>
@@ -61,13 +61,13 @@
   </div>
   <div class="tb-right">
     <button id="btn-castle-quick" class="btn-gold btn-icon map-only" title="打开城堡建设与招募 (C)">城堡</button>
-    <button id="btn-hero-sheet" class="btn-gold btn-icon map-only" title="英雄属性、宝物装备与部队编排 (H)">英雄</button>
-    <button id="btn-kingdom" class="btn-gold btn-icon map-only" title="王国经济、矿脉与圣杯线索 (K)">王国</button>
-    <button id="btn-codex" class="btn-gold btn-icon" title="兵种特技、法术与奇观图鉴 (B)">图鉴</button>
-    <button id="btn-achievements" class="btn-gold btn-icon" title="生涯战绩与 Steam 成就">成就</button>
-    <button id="btn-mute-quick" class="btn-gold btn-icon" title="一键切换静音 / 恢复声音">🔊</button>
+    <button id="btn-hero-sheet" class="btn-gold btn-icon map-only tb-compact-hide" title="英雄属性、宝物装备与部队编排 (H)">英雄</button>
+    <button id="btn-kingdom" class="btn-gold btn-icon map-only tb-compact-hide" title="王国经济、矿脉与圣杯线索 (K)">王国</button>
+    <button id="btn-codex" class="btn-gold btn-icon tb-compact-hide" title="兵种特技、法术与奇观图鉴 (B)">图鉴</button>
+    <button id="btn-achievements" class="btn-gold btn-icon tb-compact-hide" title="生涯战绩与 Steam 成就">成就</button>
+    <button id="btn-mute-quick" class="btn-gold btn-icon tb-compact-hide" title="一键切换静音 / 恢复声音">🔊</button>
     <button id="btn-settings" class="btn-gold btn-icon" title="音量、画质与多槽位存档 (Esc)">设置</button>
-    <button id="btn-endturn" class="btn-gold btn-primary map-only">结束回合 (空格)</button>
+    <button id="btn-endturn" class="btn-gold map-only">结束回合 (空格)</button>
   </div>
 </div>
 
@@ -75,9 +75,9 @@
 <div id="quest-tracker" class="hidden ornate">
   <div class="qt-head">
     <span class="qt-title">战役目标</span>
-    <button id="qt-toggle" class="qt-btn" title="折叠/展开">−</button>
+    <button id="qt-toggle" class="qt-btn" title="折叠/展开" aria-expanded="false" aria-controls="qt-body">+</button>
   </div>
-  <div id="qt-body"></div>
+  <div id="qt-body" class="hidden"></div>
 </div>
 
 <!-- 多英雄快速切换栏（地图模式） -->
@@ -89,6 +89,7 @@
   <div id="army"></div>
   <div id="mp-bar"><div id="mp-fill"></div><span id="mp-text"></span></div>
   <div class="hero-bar-actions">
+    <button id="btn-primary-action" type="button" class="btn-gold btn-primary-action hidden"></button>
     <button id="btn-undo" class="btn-gold hidden">撤销移动</button>
     <button id="btn-adv-spell" class="btn-gold btn-sm" title="施放大地图战略魔法：回城术 / 苍鹰视野 / 疾风行军 (M)">冒险法术 (M)</button>
     <button id="btn-hero-center" class="btn-gold btn-sm" title="镜头定位到当前英雄">定位英雄</button>
@@ -103,12 +104,13 @@
 <div id="battlebar" class="hidden">
   <div class="bb-top">
     <div id="round-ind">第 1 回合</div>
-    <button id="btn-log-toggle" class="btn-gold btn-sm" title="显示/隐藏详细战斗日志 (L)">日志(L)</button>
-    <button id="btn-cam-preset" class="btn-gold btn-sm" title="切换战场镜头视角：标准 / 电影低空 / 高空棋盘 (V)">视角(V)</button>
-    <button id="btn-threat-all" class="btn-gold btn-sm" title="一键显示/隐藏全体敌军可达危险区域（安全站位神器）(T)">威胁(T)</button>
+    <button id="btn-log-toggle" class="btn-gold btn-sm b-aux-btn" title="显示/隐藏详细战斗日志 (L)">日志(L)</button>
+    <button id="btn-cam-preset" class="btn-gold btn-sm b-aux-btn" title="切换战场镜头视角：标准 / 电影低空 / 高空棋盘 (V)">视角(V)</button>
+    <button id="btn-threat-all" class="btn-gold btn-sm b-aux-btn" title="一键显示/隐藏全体敌军可达危险区域（安全站位神器）(T)">威胁(T)</button>
     <div id="queue"></div>
     <div id="active-info"></div>
   </div>
+  <div id="battle-hint"></div>
   <div class="bb-bottom">
     <div id="war-machines-bar"></div>
     <div class="b-actions">
@@ -116,13 +118,15 @@
       <button id="btn-defend" class="btn-gold">防御 (D)</button>
       <button id="btn-spell" class="btn-gold">魔法书 (S)</button>
       <button id="btn-hero-ult" class="btn-gold btn-ult" title="释放英雄专属战场绝技（每场战斗一次）(E)">绝技 (E)</button>
-      <button id="btn-auto" class="btn-gold" title="AI 自动接管我方部队战斗 (A)">自动 (A)</button>
-      <button id="btn-quick-resolve" class="btn-gold" title="立即结算本场战斗胜负与战损 (Q)">速战 (Q)</button>
-      <button id="btn-speed" class="btn-gold" title="切换战斗动画速度 (F)">1x (F)</button>
-      <button id="btn-retreat" class="btn-gold btn-danger">撤退 (R)</button>
+      <button id="btn-battle-aux-toggle" type="button" class="btn-gold b-aux-toggle" aria-expanded="false" aria-controls="battle-aux-group">辅助</button>
+      <span id="battle-aux-group" class="b-aux-group" role="group">
+        <button id="btn-auto" class="btn-gold b-aux-btn" title="AI 自动接管我方部队战斗 (A)">自动 (A)</button>
+        <button id="btn-quick-resolve" class="btn-gold b-aux-btn" title="立即结算本场战斗胜负与战损 (Q)">速战 (Q)</button>
+        <button id="btn-speed" class="btn-gold b-aux-btn" title="切换战斗动画速度 (F)">1x (F)</button>
+        <button id="btn-retreat" class="btn-gold btn-danger b-aux-btn">撤退 (R)</button>
+      </span>
     </div>
   </div>
-  <div id="battle-hint"></div>
 </div>
 
 <div id="hint" class="hidden">左键移动 · WASD平移 · 右键旋转 · C城堡 H英雄 M魔法 T沙盘 K王国 · 空格结束回合 · F1帮助</div>
@@ -156,47 +160,62 @@
 <div id="start-screen">
   <div class="start-shell">
     <div class="start-hero-header">
-      <div class="start-badge">HEROES OF MIGHT &amp; MAGIC 3D · 王座纪元</div>
       <h1>英雄无敌 <span>3D</span></h1>
-      <p class="sub">奇幻大地图探索 · 城镇建设 · 多英雄史诗 · 六边形回合制战术</p>
+      <p id="start-rec-sub" class="start-rec-sub">翡翠龙岛 · 普通 · 圣殿骑士</p>
     </div>
 
     <div class="start-card ornate">
-      <div class="setup-section">
-        <div class="setup-label">选择战役剧本</div>
-        <div id="scenario-picker" class="picker-grid picker-4"></div>
-        <div id="scenario-desc" class="setup-desc"></div>
+      <div class="start-primary-row">
+        <button id="btn-start-recommended" type="button" class="btn-gold btn-primary big">开始征程</button>
+        <button id="btn-continue-save" type="button" class="btn-gold btn-primary big hidden">继续征程</button>
       </div>
 
-      <div class="setup-section">
-        <div class="setup-label">选择起始英雄</div>
-        <div id="class-picker" class="picker-grid picker-4"></div>
-        <div id="class-desc" class="setup-desc"></div>
+      <div class="start-secondary-row">
+        <button id="btn-start-custom" type="button" class="btn-gold" aria-expanded="false" aria-controls="start-custom-panel">自定义</button>
+        <button id="btn-start-more" type="button" class="btn-gold" aria-expanded="false" aria-controls="start-more-panel">其他玩法</button>
+        <button id="btn-lang-toggle" class="btn-gold" type="button" title="切换简体中文 / English">EN</button>
       </div>
 
-      <div class="diff-row">
-        <span class="diff-tip">选择难度 · 启程征战</span>
-        <div class="start-btns">
-          <button data-diff="easy" class="btn-gold big diff-btn"><b>简单</b><small>轻松探索</small></button>
-          <button data-diff="normal" class="btn-gold big diff-btn diff-rec"><b>普通</b><small>标准体验</small></button>
-          <button data-diff="hard" class="btn-gold big diff-btn"><b>困难</b><small>硬核策略</small></button>
+      <div id="start-custom-panel" class="start-expand-panel hidden">
+        <div class="setup-section">
+          <div class="setup-label">选择战役剧本</div>
+          <div id="scenario-picker" class="picker-grid picker-4"></div>
+          <div id="scenario-desc" class="setup-desc"></div>
         </div>
-        <div id="mutator-picker" class="mutator-row"></div>
+
+        <div class="setup-section">
+          <div class="setup-label">选择起始英雄</div>
+          <div id="class-picker" class="picker-grid picker-4"></div>
+          <div id="class-desc" class="setup-desc"></div>
+        </div>
+
+        <div class="diff-row">
+          <span class="diff-tip">选择难度 · 启程征战</span>
+          <div class="start-btns">
+            <button data-diff="easy" class="btn-gold big diff-btn"><b>简单</b><small>轻松探索</small></button>
+            <button data-diff="normal" class="btn-gold big diff-btn diff-rec"><b>普通</b><small>标准体验</small></button>
+            <button data-diff="hard" class="btn-gold big diff-btn"><b>困难</b><small>硬核策略</small></button>
+          </div>
+          <div id="mutator-picker" class="mutator-row"></div>
+        </div>
+
+        <div class="start-custom-foot">
+          <span class="seed-row" title="留空为每次随机生成新大陆；输入相同种子可复现同款地形">
+            <label for="map-seed">地图种子</label>
+            <input id="map-seed" class="seed-input" type="text" maxlength="16" placeholder="随机">
+            <button id="btn-rand-seed" class="btn-gold btn-sm" type="button" title="生成随机种子">🎲</button>
+          </span>
+        </div>
       </div>
 
-      <div class="start-footer-btns">
-        <button id="btn-continue-save" class="btn-gold btn-primary hidden">继续上次征程</button>
-        <button id="btn-start-campaign" class="btn-gold btn-primary">⚔ 剧情战役</button>
-        <button id="btn-start-arena" class="btn-gold">🗼 无尽试炼塔</button>
-        <button id="btn-start-codex" class="btn-gold">图鉴百科</button>
-        <button id="btn-start-ach" class="btn-gold">生涯成就</button>
-        <button id="btn-start-help" class="btn-gold">玩法指南</button>
-        <button id="btn-lang-toggle" class="btn-gold" type="button" title="切换简体中文 / English">🌐 EN</button>
-        <span class="seed-row" title="留空为每次随机生成新大陆；输入相同种子可复现同款地形">
-          <label for="map-seed">地图种子</label>
-          <input id="map-seed" class="seed-input" type="text" maxlength="16" placeholder="随机">
-          <button id="btn-rand-seed" class="btn-gold btn-sm" type="button" title="生成随机种子">🎲</button>
-        </span>
+      <div id="start-more-panel" class="start-expand-panel hidden">
+        <div class="start-footer-btns">
+          <button id="btn-start-campaign" class="btn-gold">⚔ 剧情战役</button>
+          <button id="btn-start-arena" class="btn-gold">🗼 无尽试炼塔</button>
+          <button id="btn-start-codex" class="btn-gold">图鉴百科</button>
+          <button id="btn-start-ach" class="btn-gold">生涯成就</button>
+          <button id="btn-start-help" class="btn-gold">玩法指南</button>
+        </div>
       </div>
     </div>
   </div>

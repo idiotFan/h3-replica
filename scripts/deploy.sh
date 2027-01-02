@@ -13,6 +13,14 @@ REMOTE="tap-vps"
 DEST="/var/www/h3"
 SITE="https://h3.idiotfan.wang"
 LOCAL="$(cd "$(dirname "$0")/.." && pwd)"
+# 某些环境里 ssh 按 passwd 的 home 找配置、读不到 $HOME/.ssh/config，
+# 存在该文件时显式 -F 指定，保证 tap-vps 别名可用（普通机器上也无害）。
+SSH="ssh"
+SCP="scp"
+if [ -f "${HOME}/.ssh/config" ]; then
+  SSH="ssh -F ${HOME}/.ssh/config"
+  SCP="scp -F ${HOME}/.ssh/config"
+fi
 
 # ---------- 1. 构建版本号 ----------
 # sw.js 里的 __BUILD_VERSION__ 会被替换成它，保证每次发布 sw.js 字节都变化，
@@ -30,7 +38,7 @@ fi
 
 # ---------- 2. 同步站点文件 ----------
 echo "==> 同步文件到 ${REMOTE}:${DEST} ..."
-rsync -avz --delete \
+rsync -avz --delete --chmod=D755,F644 \
   --exclude 'node_modules' \
   --exclude '.git' \
   --exclude '*.DS_Store' \
@@ -54,7 +62,7 @@ rsync -avz --delete \
   --exclude 'package-lock.json' \
   --exclude '.gitignore' \
   --exclude 'sw.js' \
-  -e ssh \
+  -e "$SSH" \
   "${LOCAL}/" \
   "${REMOTE}:${DEST}/"
 
@@ -63,7 +71,7 @@ rsync -avz --delete \
 # （ART_SPEC.md、scripts/ 里的 blender 脚本和 deploy.sh、art/preview 预览图等）
 # 会一直留在公网上，必须显式清掉。
 echo "==> 清理远端历史遗留文件 ..."
-ssh "${REMOTE}" 'bash -s' <<'REMOTE_CLEAN'
+${SSH} "${REMOTE}" 'bash -s' <<'REMOTE_CLEAN'
 set -u
 DEST="/var/www/h3"
 
@@ -130,7 +138,7 @@ if grep -q '__BUILD_VERSION__' "${TMP_SW}"; then
 fi
 echo "  注入自检通过：版本号写入 $(grep -c "${BUILD_VERSION}" "${TMP_SW}") 行，字节已变化"
 
-scp -q "${TMP_SW}" "${REMOTE}:${DEST}/sw.js"
+${SCP} -q "${TMP_SW}" "${REMOTE}:${DEST}/sw.js"
 
 # ---------- 5. 验证 ----------
 # 注意：这里刻意不用 `curl ... | grep -q` —— 配合 set -o pipefail，grep -q 命中后提前退出会让

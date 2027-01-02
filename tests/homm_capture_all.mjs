@@ -42,6 +42,26 @@ async function waitFor(expr, timeoutMs = 30000) {
   return false;
 }
 
+// 展开标题页折叠面板（custom 与 more 互斥，仅在折叠时点击）
+async function ensureStartPanel(panel) {
+  const isCustom = panel === 'custom';
+  const panelId = isCustom ? 'start-custom-panel' : 'start-more-panel';
+  const btnId = isCustom ? 'btn-start-custom' : 'btn-start-more';
+  await evl(`(() => {
+    const p = document.getElementById('${panelId}');
+    if (p && p.classList.contains('hidden')) document.getElementById('${btnId}').click();
+  })()`);
+}
+
+// 展开战斗栏辅助按钮组（仅在折叠时点击）
+async function ensureBattleAux() {
+  await evl(`(() => {
+    const bb = document.getElementById('battlebar');
+    const g = document.getElementById('battle-aux-group');
+    if (bb && g && !bb.classList.contains('aux-open')) document.getElementById('btn-battle-aux-toggle').click();
+  })()`);
+}
+
 async function shot(name) {
   await sleep(600);
   const r = await send('Page.captureScreenshot', { format: 'png' });
@@ -76,17 +96,20 @@ async function main() {
   await shot('01_title');
 
   // 1.5 Story Campaign 3-Chapter Modal
+  await ensureStartPanel('more');
   await evl(`document.getElementById('btn-start-campaign')?.click()`);
   await sleep(350);
   await shot('09_campaign');
   await evl(`__game.ui.closeModal()`);
 
   // 1.6 Codex Unit Duel Simulator & Custom Skirmish Modal
+  await ensureStartPanel('more');
   await evl(`document.getElementById('btn-start-codex')?.click()`);
   await sleep(320);
   await shot('12_codex_duel');
   await evl(`__game.ui.closeModal()`);
 
+  await ensureStartPanel('more');
   await evl(`document.getElementById('btn-start-arena')?.click()`);
   await sleep(220);
   await evl(`document.getElementById('btn-open-skirmish')?.click()`);
@@ -95,6 +118,7 @@ async function main() {
   await evl(`__game.ui.closeModal()`);
 
   // 2. Start normal game -> World Map
+  await ensureStartPanel('custom');
   await evl(`document.querySelector('button[data-diff="normal"]')?.click()`);
   await waitFor(`__game.state.mode === 'map'`, 15000);
   await sleep(1000);
@@ -161,6 +185,7 @@ async function main() {
   // 8. Endless Arena Gauntlet Roguelite 3-Pick Draft Screen
   await evl(`__game.startArenaRun('warlord')`);
   await waitFor(`__game.state.arena?.active && __game.getBattle()?.active`, 15000);
+  await ensureBattleAux();
   await evl(`document.getElementById('btn-quick-resolve')?.click()`);
   await waitFor(`document.querySelectorAll('[data-arena-pick]').length === 3`, 12000);
   await sleep(300);

@@ -67,6 +67,11 @@ async function captureProfile(name, w, h, mobile = false) {
     await sleep(700);
     await shot('01_title');
 
+    // 难度按钮收纳于 #start-custom-panel，仅在折叠时点击 #btn-start-custom 展开
+    await evl(`(() => {
+      const p = document.getElementById('start-custom-panel');
+      if (p && p.classList.contains('hidden')) document.getElementById('btn-start-custom').click();
+    })()`);
     await evl(`document.querySelector('button[data-diff="normal"]')?.click()`);
     await waitFor(`__game.state.mode === 'map'`, 15000);
     await sleep(700);

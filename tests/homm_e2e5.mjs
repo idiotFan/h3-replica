@@ -65,6 +65,12 @@ async function main() {
   check("战场有天空穹顶", await evl(`(() => { const b=__game.getBattle(); return b.scene.children.some(o => o.material && o.material.uniforms && o.material.uniforms.topColor); })()`));
 
   console.log("== 5. 撤退确认弹窗 ==");
+  // #btn-retreat 现收纳于 #battle-aux-group，仅在折叠时点击 #btn-battle-aux-toggle 展开
+  await evl(`(() => {
+    const bb = document.getElementById('battlebar');
+    const g = document.getElementById('battle-aux-group');
+    if (bb && g && !bb.classList.contains('aux-open')) document.getElementById('btn-battle-aux-toggle').click();
+  })()`);
   await evl(`(() => { const b=__game.getBattle(); for(let i=0;i<20;i++){ if(b.active&&b.active.side===0) break; } document.getElementById('btn-retreat').click(); })()`);
   await sleep(400);
   check("撤退确认弹窗出现", await evl(`document.body.textContent.includes('确认撤退')`));

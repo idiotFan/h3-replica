@@ -1,0 +1,2421 @@
+// Node 24 静态/单元/跨工种契约与真实 js/map.js ISLE-673 验证套件
+// 当真实 Chrome CDP 受环境策略阻塞时，此套件如实覆盖全部非浏览器可验证项（绝不伪造浏览器 PASS）。
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import { registerHooks } from 'node:module';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const ROOT = process.cwd();
+let passed = 0, failed = 0;
+const bugs = [];
+
+function check(group, label, cond, detail = '') {
+  if (cond) {
+    passed++;
+    console.log(`  PASS  [${group}] ${label}${detail ? ` — ${detail}` : ''}`);
+  } else {
+    failed++;
+    const line = `[${group}] ${label}${detail ? ` — ${detail}` : ''}`;
+    bugs.push(line);
+    console.log(`  FAIL  ${line}`);
+  }
+}
+
+function read(rel) {
+  return fs.readFileSync(path.join(ROOT, rel), 'utf8');
+}
+
+function runCmd(cmd, args) {
+  return spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8' });
+}
+
+// ---------- (a) Syntax & hygiene ----------
+console.log('\n=== (a) Syntax, Hygiene & Frozen Files ===');
+for (const f of ['js/main.js', 'js/ui.js', 'js/i18n.js', 'tests/homm_firstday.mjs', 'tests/homm_firstday_unit.mjs']) {
+  const r = runCmd(process.execPath, ['--check', f]);
+  check('hygiene', `node --check ${f}`, r.status === 0, (r.stderr || '').trim());
+}
+const diffCheck = runCmd('git', ['diff', '--check']);
+check('hygiene', 'git diff --check clean', diffCheck.status === 0, (diffCheck.stdout + diffCheck.stderr).trim());
+
+const artDiff = runCmd('git', ['diff', '--exit-code', '--', 'art/export/']);
+check('hygiene', 'art/export/ untouched', artDiff.status === 0);
+
+const allowedDirty = new Set([
+  'js/main.js', 'js/ui.js', 'js/i18n.js', 'index.html', 'css/style.css', 'README.md',
+  'tests/homm_firstday.mjs', 'tests/homm_firstday_unit.mjs',
+  'tests/homm_e2e10_steam.mjs', 'tests/homm_capture_all.mjs',
+  'tests/homm_e2e3.mjs', 'tests/homm_e2e5.mjs', 'tests/homm_responsive_audit.mjs',
+  'scripts/deploy.sh', // Roro 2027-01-02 ssh -F 发布通道修复，有意改动
+]);
+const frozenPrefixes = [
+  'js/map.js', 'js/battle.js', 'js/arena.js', 'js/events.js', 'js/content.js',
+  'js/config.js', 'js/difficulty.js', 'js/assets/', 'art/', 'sw.js', 'scripts/',
+];
+const gs = runCmd('git', ['status', '--short']);
+const dirtyFiles = gs.stdout.split(/\r?\n/).filter(Boolean).map(l => l.slice(3).trim());
+const badFrozen = dirtyFiles.filter(f => f !== 'scripts/deploy.sh' && frozenPrefixes.some(p => f === p || f.startsWith(p)));
+const unexpected = dirtyFiles.filter(f => !allowedDirty.has(f));
+check('hygiene', 'zero frozen files modified', badFrozen.length === 0, badFrozen.join(', '));
+check('hygiene', 'only owned/test files modified', unexpected.length === 0, unexpected.join(', '));
+
+// ---------- Setup minimal DOM globals + module stub hook for real imports ----------
+function makeClassList(initial = []) {
+  const s = new Set(initial);
+  return {
+    add(...ks) { ks.forEach(k => k && s.add(k)); },
+    remove(...ks) { ks.forEach(k => s.delete(k)); },
+    toggle(k, force) {
+      const next = force === undefined ? !s.has(k) : !!force;
+      if (next) s.add(k); else s.delete(k);
+      return next;
+    },
+    contains(k) { return s.has(k); },
+    toArray() { return [...s]; },
+  };
+}
+
+function makeMockEl(id = '', { classes = [], text = '', dataset = {} } = {}) {
+  const attrs = new Map();
+  const children = [];
+  const el = {
+    id,
+    tagName: 'DIV',
+    classList: makeClassList(classes),
+    dataset: { ...dataset },
+    style: {},
+    disabled: false,
+    _text: text,
+    _innerHTML: '',
+    children,
+    set textContent(v) { this._text = String(v ?? ''); this.children.length = 0; },
+    get textContent() { return this._text; },
+    set innerHTML(v) { this._innerHTML = String(v ?? ''); },
+    get innerHTML() { return this._innerHTML; },
+    setAttribute(k, v) { attrs.set(k, String(v)); },
+    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+    removeAttribute(k) { attrs.delete(k); },
+    appendChild(ch) { children.push(ch); if (ch._text) this._text += ch._text; return ch; },
+    querySelector(sel) {
+      if (sel.startsWith('.')) return children.find(c => c.classList?.contains(sel.slice(1))) || null;
+      return null;
+    },
+    querySelectorAll() { return []; },
+    addEventListener() {},
+    removeEventListener() {},
+    focus() {},
+    getBoundingClientRect() { return { left: 0, top: 0, right: 100, bottom: 32, width: 100, height: 32 }; },
+  };
+  return el;
+}
+
+const mockStore = new Map();
+globalThis.localStorage = {
+  getItem: k => mockStore.has(k) ? mockStore.get(k) : null,
+  setItem: (k, v) => mockStore.set(k, String(v)),
+  removeItem: k => mockStore.delete(k),
+  clear: () => mockStore.clear(),
+};
+
+const mockElements = new Map();
+const mockSelectors = new Map();
+const ctxProxy = new Proxy({}, {
+  get(_, p) {
+    if (p === 'measureText') return () => ({ width: 20 });
+    if (p === 'createRadialGradient' || p === 'createLinearGradient') return () => ({ addColorStop() {} });
+    if (p === 'getImageData') return () => ({ data: new Uint8ClampedArray(64 * 64 * 4) });
+    return () => {};
+  },
+  set() { return true; },
+});
+globalThis.document = {
+  documentElement: makeMockEl('html'),
+  body: makeMockEl('body'),
+  createElement: tag => {
+    const el = makeMockEl('', {});
+    el.tagName = String(tag || 'div').toUpperCase();
+    el.width = 64; el.height = 64;
+    el.getContext = () => ctxProxy;
+    return el;
+  },
+  getElementById: id => mockElements.get(id) || null,
+  querySelector: sel => {
+    if (sel.startsWith('#') && !sel.includes(' ')) return mockElements.get(sel.slice(1)) || null;
+    return mockSelectors.get(sel) || null;
+  },
+  querySelectorAll: () => [],
+};
+globalThis.window = {
+  addEventListener() {}, removeEventListener() {},
+  devicePixelRatio: 1, innerWidth: 1280, innerHeight: 800,
+};
+globalThis.requestAnimationFrame = fn => fn();
+
+const stubUrls = new Set([
+  'three',
+  pathToFileURL(path.join(ROOT, 'js/assets/factory.js')).href,
+  pathToFileURL(path.join(ROOT, 'js/assets/rigging.js')).href,
+  pathToFileURL(path.join(ROOT, 'js/textures.js')).href,
+  pathToFileURL(path.join(ROOT, 'js/shaders.js')).href,
+  pathToFileURL(path.join(ROOT, 'js/perf_utils.js')).href,
+]);
+const noopStub = `
+  const handler = {
+    get(t, p) {
+      if (p === '__esModule') return true;
+      if (p === Symbol.toPrimitive) return () => 0;
+      if (p === 'prototype') return {};
+      if (p === 'then') return undefined;
+      return t[p] ?? makeProxy();
+    },
+    set(t, p, v) { t[p] = v; return true; },
+    apply() { return makeProxy(); },
+    construct() { return makeProxy(); },
+  };
+  function makeProxy() {
+    const fn = function() {};
+    fn.position = { x:0, y:0, z:0, set(x,y,z){ this.x=x; this.y=y; this.z=z; return this; }, copy(v){ this.x=v.x; this.y=v.y; this.z=v.z; return this; }, clone(){ return { x:this.x, y:this.y, z:this.z }; } };
+    fn.rotation = { x:0, y:0, z:0, set(){ return this; } };
+    fn.scale = { x:1, y:1, z:1, set(){ return this; }, setScalar(){ return this; } };
+    fn.quaternion = { setFromAxisAngle(){ return this; }, setFromUnitVectors(){ return this; }, copy(){ return this; }, invert(){ return this; } };
+    fn.userData = {}; fn.children = [];
+    fn.add = () => fn; fn.remove = () => fn; fn.traverse = () => {};
+    fn.makeScale = () => fn; fn.makeTranslation = () => fn; fn.set = () => fn; fn.setHex = () => fn; fn.clone = () => makeProxy();
+    return new Proxy(fn, handler);
+  }
+  export const P = makeProxy(); export default P;
+  export const Vector2=P, Vector3=P, Vector4=P, Quaternion=P, Color=P, Object3D=P, Group=P, Mesh=P, InstancedMesh=P, Matrix4=P, Box3=P;
+  export const BufferGeometry=P, PlaneGeometry=P, BoxGeometry=P, CylinderGeometry=P, ConeGeometry=P, SphereGeometry=P, RingGeometry=P, CircleGeometry=P, TorusGeometry=P, LatheGeometry=P, ExtrudeGeometry=P, Shape=P, ShapeGeometry=P, OctahedronGeometry=P, DodecahedronGeometry=P, IcosahedronGeometry=P, CapsuleGeometry=P, BufferAttribute=P, Float32BufferAttribute=P, Uint16BufferAttribute=P, Uint32BufferAttribute=P;
+  export const MeshStandardMaterial=P, MeshBasicMaterial=P, MeshPhongMaterial=P, MeshLambertMaterial=P, MeshPhysicalMaterial=P, ShaderMaterial=P, LineBasicMaterial=P, LineDashedMaterial=P, PointsMaterial=P, SpriteMaterial=P, CanvasTexture=P, DataTexture=P, Texture=P, Sprite=P, Line=P, LineLoop=P, LineSegments=P, Points=P;
+  export const DoubleSide=2, FrontSide=0, BackSide=1, AdditiveBlending=2, NormalBlending=1, MultiplyBlending=4, RepeatWrapping=1000, ClampToEdgeWrapping=1001, LinearFilter=1006, NearestFilter=1003, LinearMipmapLinearFilter=1008, SRGBColorSpace='srgb', NoColorSpace='', RGBAFormat=1023, RedFormat=1028, UnsignedByteType=1009, FloatType=1015, HalfFloatType=1016, ACESFilmicToneMapping=4, PCFSoftShadowMap=2;
+  export const PointLight=P, DirectionalLight=P, AmbientLight=P, HemisphereLight=P, SpotLight=P, Fog=P, FogExp2=P;
+  export const MathUtils = { clamp:(v,a,b)=>Math.max(a,Math.min(b,v)), lerp:(a,b,t)=>a+(b-a)*t };
+  export const createHero=P, createCastle=P, createMine=P, createUnit=P, createLandmark=P, makePickup=P, makeArtifact=P;
+  export const playRigAnim=()=>{}, updateRigAnim=()=>{};
+  export const makeDetailTexture=P, makeWaterTexture=P, makeCloudSprite=P, makeGlowSprite=P, makeMoonSprite=P, makeSkyMaterial=P, makeSoftParticleTexture=P;
+  export const makeEnvBarkTextures=P, makeEnvFoliageTextures=P, makeEnvCliffTextures=P, makeEnvSnowTextures=P, makeEnvAshlarTextures=P, makeEnvTimberTextures=P, makeEnvFabricTextures=P;
+  export const makeOceanMaterial=P, makeAtmosphereSkyMaterial=P, bakeShoreDistanceTexture=P;
+  export const bakeStaticGroup=()=>{}, getSharedMaterial=P, pruneTinyShadowCasters=()=>{};
+`;
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === 'three') return { url: 'data:text/javascript,' + encodeURIComponent(noopStub), shortCircuit: true };
+    const resolved = nextResolve(specifier, context);
+    if (stubUrls.has(resolved.url)) return { url: 'data:text/javascript,' + encodeURIComponent(noopStub), shortCircuit: true };
+    return resolved;
+  },
+});
+
+// ---------- (b) js/i18n.js real module import & applyStaticI18n mock DOM ----------
+console.log('\n=== (b) i18n Keys & applyStaticI18n() ===');
+const i18n = await import(pathToFileURL(path.join(ROOT, 'js/i18n.js')).href);
+const newKeys = [
+  'start.recSub', 'start.startRec', 'start.continueShort', 'start.custom', 'start.more', 'start.langShort',
+  'pa.fight', 'pa.capture', 'pa.loot', 'pa.march', 'pa.marchNoTarget', 'pa.continue', 'pa.nextHero', 'pa.endTurn',
+  'pa.mineSub', 'pa.chestSub', 'pa.marchSub', 'pa.shortFmt', 'pa.moveFmt', 'pa.heroesLeft', 'pa.incomeFmt',
+  'bat.firstTip', 'bat.aux', 'bat.auxAuto', 'bat.auxTip',
+  'town.pillsToggle', 'town.pillsToggleTip',
+  'set.grp.quick', 'set.quick.hero', 'set.quick.kingdom', 'set.quick.codex', 'set.quick.ach',
+  'chest.levelUp', 'adv.recommended', 'br.shareMeta', 'br.challengeIsle673',
+  'growth.tomorrow', 'growth.upcoming', 'growth.tierUp', 'growth.atCap',
+  'invest.title', 'invest.sub', 'invest.cityHall', 'invest.cityHallMeta',
+  'invest.barracks', 'invest.barracksMeta', 'invest.buildNow', 'invest.upgradeNow',
+];
+const CJK_RE = /[\u4e00-\u9fff]/;
+i18n.setLang('zh');
+const missingZh = newKeys.filter(k => i18n.t(k) === k || !i18n.t(k));
+i18n.setLang('en');
+const missingEn = newKeys.filter(k => i18n.t(k) === k || !i18n.t(k));
+// Note: start.langShort in EN intentionally renders '中文' so players can switch back to Chinese!
+const cjkInEn = newKeys.filter(k => k !== 'start.langShort' && CJK_RE.test(i18n.t(k)));
+check('i18n', `all ${newKeys.length} new ZH keys present`, missingZh.length === 0, missingZh.join(', '));
+check('i18n', `all ${newKeys.length} new EN keys present`, missingEn.length === 0, missingEn.join(', '));
+check('i18n', 'zero CJK leak in EN keys (except start.langShort)', cjkInEn.length === 0, cjkInEn.join(', '));
+check('i18n', 'start.langShort is EN in zh and 中文 in en', (() => {
+  i18n.setLang('zh'); const zh = i18n.t('start.langShort');
+  i18n.setLang('en'); const en = i18n.t('start.langShort');
+  return zh === 'EN' && en === '中文';
+})());
+check('i18n', 'hint.map is blank in both zh & en', (() => {
+  i18n.setLang('zh'); const zh = i18n.t('hint.map');
+  i18n.setLang('en'); const en = i18n.t('hint.map');
+  return zh === '' && en === '';
+})());
+check('i18n', 'start.codex exact contract (图鉴百科 / Codex)', (() => {
+  i18n.setLang('zh'); const zh = i18n.t('start.codex');
+  i18n.setLang('en'); const en = i18n.t('start.codex');
+  return zh === '图鉴百科' && en === 'Codex';
+})());
+check('i18n', 'pa.march / pa.marchNoTarget honest Wind March copy', (() => {
+  i18n.setLang('zh');
+  const mZh = i18n.t('pa.march'), ntZh = i18n.t('pa.marchNoTarget');
+  i18n.setLang('en');
+  const mEn = i18n.t('pa.march'), ntEn = i18n.t('pa.marchNoTarget');
+  return mZh === '疾风行军 · {name}' && ntZh === '疾风行军' && mEn === 'Wind March · {name}' && ntEn === 'Wind March';
+})());
+check('i18n', 'growth.tomorrow / growth.upcoming template params exact', (() => {
+  i18n.setLang('zh');
+  const tZh = i18n.t('growth.tomorrow'), uZh = i18n.t('growth.upcoming');
+  i18n.setLang('en');
+  const tEn = i18n.t('growth.tomorrow'), uEn = i18n.t('growth.upcoming');
+  const hasAll = (s, toks) => toks.every(tk => s.includes(tk));
+  return hasAll(tZh, ['{n}', '{now}', '{next}', '{pct}']) && hasAll(tEn, ['{n}', '{now}', '{next}', '{pct}']) &&
+    hasAll(uZh, ['{days}', '{n}', '{now}', '{next}']) && hasAll(uEn, ['{days}', '{n}', '{now}', '{next}']);
+})());
+
+// Mock DOM applyStaticI18n()
+const hintEl = makeMockEl('hint', { classes: ['hidden'], text: '左键移动' });
+const recSubEl = makeMockEl('start-rec-sub');
+const recBtnEl = makeMockEl('btn-start-recommended');
+const customBtnEl = makeMockEl('btn-start-custom');
+const moreBtnEl = makeMockEl('btn-start-more');
+const codexBtnEl = makeMockEl('btn-start-codex');
+const langBtnEl = makeMockEl('btn-lang-toggle');
+const endBtnEl = makeMockEl('btn-endturn', { classes: ['btn-gold', 'map-only', 'btn-primary', 'pulse-ready'] });
+const contBtnEl = makeMockEl('btn-continue-save');
+const pillEl = makeMockEl('', { classes: ['save-meta-pill'], dataset: { day: '3', lv: '4' }, text: '第3天 · Lv.4' });
+contBtnEl.children.push(pillEl);
+const bhEl = makeMockEl('battle-hint', { text: '圣光号令每战免费一次 · 留 4 魔力可疾风行军' });
+const bbEl = makeMockEl('battlebar', { classes: ['is-auto-active'] });
+const auxBtnMock = makeMockEl('btn-battle-aux-toggle', { classes: ['btn-gold', 'b-aux-toggle'] });
+const pillsToggleMock = makeMockEl('btn-town-pills-toggle', { classes: ['btn-gold', 'btn-sm', 'town-pills-toggle'] });
+pillsToggleMock.dataset.ctip = 'old';
+[
+  hintEl, recSubEl, recBtnEl, customBtnEl, moreBtnEl, codexBtnEl,
+  langBtnEl, endBtnEl, contBtnEl, bhEl, bbEl, auxBtnMock, pillsToggleMock,
+].forEach(el => mockElements.set(el.id, el));
+
+i18n.setLang('en');
+i18n.applyStaticI18n();
+check('i18n', 'applyStaticI18n EN localizes start controls & preserves codex', recSubEl.textContent === 'Emerald Isle · Normal · Paladin' && recBtnEl.textContent === 'Start Campaign' && customBtnEl.textContent === 'Custom' && moreBtnEl.textContent === 'More Modes' && codexBtnEl.textContent === 'Codex' && langBtnEl.textContent === '中文');
+check('i18n', 'applyStaticI18n EN keeps #hint empty', hintEl.textContent === '');
+check('i18n', 'applyStaticI18n EN preserves #btn-endturn dynamic classes', endBtnEl.classList.contains('btn-primary') && endBtnEl.classList.contains('pulse-ready'));
+check('i18n', 'applyStaticI18n EN preserves #btn-continue-save .save-meta-pill data-day/data-lv', contBtnEl.children.some(c => c.classList?.contains('save-meta-pill') && c.dataset.day === '3' && c.dataset.lv === '4'));
+// Verify .save-resume-lbl + .save-meta-pill preserved in-place across ZH <-> EN
+const contInPlace = makeMockEl('btn-continue-save');
+const lblInPlace = makeMockEl('', { classes: ['save-resume-lbl'], text: '继续征程' });
+const pillInPlace = makeMockEl('', { classes: ['save-meta-pill'], dataset: { day: '5', lv: '6' }, text: '第5天 · Lv.6' });
+contInPlace.children.push(lblInPlace, pillInPlace);
+mockElements.set('btn-continue-save', contInPlace);
+i18n.setLang('en');
+i18n.applyStaticI18n();
+const ipEnOk = contInPlace.children[0] === lblInPlace && contInPlace.children[1] === pillInPlace && lblInPlace.textContent === 'Continue' && pillInPlace.dataset.day === '5' && pillInPlace.dataset.lv === '6';
+i18n.setLang('zh');
+i18n.applyStaticI18n();
+const ipZhOk = contInPlace.children[0] === lblInPlace && contInPlace.children[1] === pillInPlace && lblInPlace.textContent === '继续征程' && pillInPlace.dataset.day === '5' && pillInPlace.dataset.lv === '6';
+mockElements.set('btn-continue-save', contBtnEl);
+i18n.setLang('en');
+i18n.applyStaticI18n();
+check('i18n', 'applyStaticI18n preserves .save-resume-lbl and .save-meta-pill in-place across ZH<->EN', ipEnOk && ipZhOk, `${ipEnOk}/${ipZhOk}`);
+check('i18n', 'applyStaticI18n EN translates #battle-hint bat.firstTip', bhEl.textContent === 'Light Command is free once/battle · Save 4 MP for Wind March', bhEl.textContent);
+check('i18n', 'applyStaticI18n EN preserves bat.auxAuto when is-auto-active', auxBtnMock.textContent === 'AI Active', auxBtnMock.textContent);
+check('i18n', 'applyStaticI18n EN localizes #btn-town-pills-toggle & updates data-ctip without title dup', pillsToggleMock.textContent === 'Buildings' && !CJK_RE.test(pillsToggleMock.dataset.ctip) && !pillsToggleMock.title, `${pillsToggleMock.textContent} | ${pillsToggleMock.dataset.ctip}`);
+
+i18n.setLang('zh');
+i18n.applyStaticI18n();
+check('i18n', 'applyStaticI18n ZH restores #battle-hint bat.firstTip & codex', bhEl.textContent === '圣光号令每战免费一次 · 留 4 魔力可疾风行军' && codexBtnEl.textContent === '图鉴百科' && langBtnEl.textContent === 'EN');
+check('i18n', 'applyStaticI18n ZH restores bat.auxAuto & town.pillsToggle', auxBtnMock.textContent === '自动接管中' && pillsToggleMock.textContent === '建筑导览');
+check('i18n', 'applyStaticI18n ZH keeps #hint empty', hintEl.textContent === '');
+// Re-dirty #hint with CJK and confirm EN clears it cleanly
+hintEl.textContent = '左键移动';
+i18n.setLang('en');
+i18n.applyStaticI18n();
+check('i18n', 'applyStaticI18n EN clears pre-existing CJK #hint text', hintEl.textContent === '');
+
+// ---------- (c) index.html & css/style.css audit ----------
+console.log('\n=== (c) index.html & css/style.css Audit ===');
+const html = read('index.html');
+const css = read('css/style.css');
+
+// Unique IDs
+const allIds = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
+const dupIds = allIds.filter((id, i) => allIds.indexOf(id) !== i);
+check('html', 'all IDs unique', dupIds.length === 0, dupIds.join(', '));
+
+// Required E2E IDs/selectors preserved
+const requiredIds = [
+  'scenario-picker', 'class-picker', 'mutator-picker', 'map-seed', 'btn-rand-seed',
+  'btn-start-recommended', 'btn-start-custom', 'btn-start-more', 'start-custom-panel', 'start-more-panel',
+  'btn-start-campaign', 'btn-start-arena', 'btn-start-codex', 'btn-start-ach', 'btn-start-help', 'btn-continue-save',
+  'btn-castle-quick', 'btn-settings', 'btn-endturn', 'btn-hero-sheet', 'btn-kingdom', 'btn-codex',
+  'btn-achievements', 'btn-mute-quick', 'btn-day-phase', 'btn-continue-route', 'btn-primary-action',
+  'btn-threat-all', 'btn-wait', 'btn-defend', 'btn-spell', 'btn-hero-ult', 'btn-battle-aux-toggle',
+  'battle-aux-group', 'btn-auto', 'btn-quick-resolve', 'btn-speed', 'btn-retreat', 'battle-hint', 'hint', 'qt-toggle', 'qt-body',
+];
+const missingIds = requiredIds.filter(id => !allIds.includes(id));
+check('html', 'all required E2E IDs preserved', missingIds.length === 0, missingIds.join(', '));
+check('html', 'button[data-diff="normal"] preserved', /data-diff="normal"/.test(html));
+check('html', '#btn-start-codex exact text 图鉴百科', /id="btn-start-codex"[^>]*>图鉴百科</.test(html));
+check('html', '#btn-start-campaign has no btn-primary', !/id="btn-start-campaign"[^>]*btn-primary/.test(html));
+check('html', '#btn-endturn has no hardcoded btn-primary', !/id="btn-endturn"[^>]*btn-primary/.test(html));
+check('html', '.tb-res has .map-only', /class="tb-res\s+map-only"/.test(html));
+check('html', '#qt-body starts hidden & #qt-toggle starts + aria-expanded=false', /id="qt-body"\s+class="hidden"/.test(html) && /id="qt-toggle"[^>]*aria-expanded="false"[^>]*>\+</.test(html));
+check('html', '#btn-primary-action is first child of .hero-bar-actions', /<div class="hero-bar-actions">\s*<button id="btn-primary-action"/.test(html));
+
+// Battle auxiliary grouping structure
+const auxGroupMatch = html.match(/<span id="battle-aux-group"[^>]*>([\s\S]*?)<\/span>/);
+const auxIds = auxGroupMatch ? [...auxGroupMatch[1].matchAll(/id="([^"]+)"/g)].map(m => m[1]) : [];
+const bActionsMatch = html.match(/<div class="b-actions">([\s\S]*?)<span id="battle-aux-group"/);
+const coreIds = bActionsMatch ? [...bActionsMatch[1].matchAll(/id="([^"]+)"/g)].map(m => m[1]) : [];
+check('html', 'battle aux group wraps exact 4 aux buttons in order', JSON.stringify(auxIds) === JSON.stringify(['btn-auto', 'btn-quick-resolve', 'btn-speed', 'btn-retreat']), JSON.stringify(auxIds));
+check('html', 'battle 4 core buttons + toggle stay outside #battle-aux-group', JSON.stringify(coreIds) === JSON.stringify(['btn-wait', 'btn-defend', 'btn-spell', 'btn-hero-ult', 'btn-battle-aux-toggle']), JSON.stringify(coreIds));
+check('html', '#btn-battle-aux-toggle starts aria-expanded=false & controls battle-aux-group', /id="btn-battle-aux-toggle"[^>]*aria-expanded="false"[^>]*aria-controls="battle-aux-group"/.test(html));
+
+// Start screen default visible controls <= 4 & single .btn-primary
+const startCardMatch = html.match(/<div class="start-card[\s\S]*?<div id="start-custom-panel"/);
+const startDefaultButtons = startCardMatch ? [...startCardMatch[0].matchAll(/<button\b[^>]*id="([^"]+)"[^>]*>/g)].map(m => m[1]) : [];
+check('html', 'start collapsed section has <=4 visible non-hidden buttons (rec XOR continue + custom + more + lang)', startDefaultButtons.length === 5 && startDefaultButtons.includes('btn-start-recommended') && startDefaultButtons.includes('btn-continue-save') && startDefaultButtons.includes('btn-start-custom') && startDefaultButtons.includes('btn-start-more') && startDefaultButtons.includes('btn-lang-toggle'), JSON.stringify(startDefaultButtons));
+check('html', 'start #btn-continue-save starts hidden', /id="btn-continue-save"[^>]*class="[^"]*\bhidden\b/.test(html));
+check('html', 'CSS hides #btn-start-recommended when #btn-continue-save is visible', /#start-screen:has\(#btn-continue-save:not\(\.hidden\)\)\s+#btn-start-recommended\s*\{\s*display:\s*none;?\s*\}/.test(css));
+
+// Topbar right: exactly 3 non-.tb-compact-hide buttons
+const tbRightMatch = html.match(/<div class="tb-right">([\s\S]*?)<\/div>/);
+const tbRightBtns = tbRightMatch ? [...tbRightMatch[1].matchAll(/<button\b([^>]*)>/g)].map(m => {
+  const attrs = m[1];
+  return { id: attrs.match(/id="([^"]+)"/)?.[1], hidden: /tb-compact-hide/.test(attrs) };
+}) : [];
+const tbRightVisible = tbRightBtns.filter(b => !b.hidden).map(b => b.id);
+check('html', 'topbar .tb-right has exactly 3 permanent buttons', tbRightVisible.length === 3 && ['btn-castle-quick', 'btn-settings', 'btn-endturn'].every(id => tbRightVisible.includes(id)), JSON.stringify(tbRightVisible));
+
+// CSS brace balance
+let depth = 0, minDepth = 0, inStr = null, inComment = false;
+for (let i = 0; i < css.length; i++) {
+  const ch = css[i], nx = css[i + 1];
+  if (inComment) { if (ch === '*' && nx === '/') { inComment = false; i++; } continue; }
+  if (inStr) { if (ch === '\\') { i++; continue; } if (ch === inStr) inStr = null; continue; }
+  if (ch === '/' && nx === '*') { inComment = true; i++; continue; }
+  if (ch === '"' || ch === "'") { inStr = ch; continue; }
+  if (ch === '{') depth++;
+  else if (ch === '}') { depth--; if (depth < minDepth) minDepth = depth; }
+}
+check('css', 'balanced braces & closed strings', depth === 0 && minDepth === 0 && !inStr && !inComment, `depth=${depth} min=${minDepth} str=${inStr}`);
+check('css', '#hint globally display:none !important', /#hint\s*\{\s*display:\s*none\s*!important;?\s*\}/.test(css));
+
+// #battle-hint must NOT be display:none anywhere except :empty and photo-mode
+const bhBlocks = [...css.matchAll(/([^{}]*#battle-hint[^{}]*)\{([^}]*)\}/g)];
+const badBhHide = bhBlocks.filter(m => {
+  const sel = m[1].trim(), body = m[2];
+  return /display\s*:\s*none/.test(body) && !sel.includes(':empty') && !sel.includes('photo-mode');
+});
+check('css', '#battle-hint never display:none outside :empty / photo-mode', badBhHide.length === 0, badBhHide.map(m => m[1].trim()).join(' | '));
+check('css', '#battle-hint has :empty { display:none }', /#battle-hint:empty\s*\{\s*display:\s*none/.test(css));
+check('css', '#battle-hint single-line ellipsis', /#battle-hint\s*\{[^}]*white-space:\s*nowrap;[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;/s.test(css));
+
+// No hardcoded ZH/EN in added CSS content:
+const cssDiff = runCmd('git', ['diff', '--', 'css/style.css']).stdout;
+const addedContent = cssDiff.split('\n').filter(l => l.startsWith('+') && !l.startsWith('+++') && /(?<![-\w])content\s*:/.test(l));
+const badContent = addedContent.filter(l => !/content\s*:\s*""/.test(l) && /[A-Za-z\u4e00-\u9fff]/.test(l.replace(/content\s*:/, '')));
+check('css', 'zero hardcoded ZH/EN copy in added CSS content:', badContent.length === 0, badContent.join(' | '));
+check('css', 'has focus-visible, cb-mode, photo-mode, 110% scale & mobile rules',
+  /#btn-primary-action:focus-visible/.test(css) &&
+  /body\.cb-mode\s+#btn-primary-action/.test(css) &&
+  /body\.photo-mode\s+#battle-hint/.test(css) &&
+  /html\[data-ui-scale="1\.1"\][^\{]*btn-primary-action/.test(css) &&
+  css.includes('820px') && css.includes('460px'));
+check('css', 'battle aux group hidden by default, shown on .aux-open, styled on .is-auto-active + cb-mode',
+  /\.b-aux-group\s*\{[^}]*display:\s*none;/s.test(css) &&
+  /#battlebar\.aux-open\s+\.b-aux-group\s*\{[^}]*display:\s*inline-flex;/s.test(css) &&
+  /#battlebar\.is-auto-active\s+#btn-battle-aux-toggle/.test(css) &&
+  /body\.cb-mode\s+#battlebar\.is-auto-active\s+#btn-battle-aux-toggle/.test(css));
+check('css', 'town hotkey strip collapsed, quick pills collapsed until .town-pills-open, toggle hidden on <=820px & landscape',
+  /#town-hotkey-strip,\s*\.town-hotkey-strip\s*\{[^}]*display:\s*none\s*!important;/s.test(css) &&
+  /#town-screen:not\(\.town-pills-open\)\s+#town-quick-pills\s*\{\s*display:\s*none\s*!important;\s*\}/.test(css) &&
+  /@media\s*\(max-width:\s*820px\)[\s\S]*?#btn-town-pills-toggle[\s\S]*?display:\s*none\s*!important;/s.test(css) &&
+  /@media\s*\(max-height:\s*460px\)[\s\S]*?#btn-town-pills-toggle[\s\S]*?display:\s*none\s*!important;/s.test(css));
+// Wave 6 CSS fixes: prefers-reduced-motion, 1360px/1280px town header, symmetric #battle-hint margin
+const prmBlock = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*?)\n\}/)?.[1] || '';
+check('css', 'prefers-reduced-motion covers start-shell, btn-endturn-ready, pulse-ready, btn-dot, town-leave-dot',
+  ['.start-shell', '.btn-endturn-ready', '.pulse-ready', '.btn-dot', '.town-leave-dot'].every(tok => prmBlock.includes(tok)));
+check('css', 'max-width:1360px tightens town header & max-width:1280px hides EN town-res-pill .th-inc',
+  /@media\s*\(max-width:\s*1360px\)[\s\S]*?town-pills-toggle/.test(css) &&
+  /@media\s*\(max-width:\s*1280px\)\s*and\s*\(min-width:\s*821px\)\s*\{[\s\S]*?body\.lang-en\s+\.town-res-pill\s+\.th-inc\s*\{\s*display:\s*none;?\s*\}/.test(css));
+const bhMarginBad = [...css.matchAll(/#battle-hint\s*\{([^}]*)\}/g)].filter(m => /margin\s*:\s*0\s+auto\s+[1-9]/.test(m[1]));
+check('css', '#battle-hint uses symmetric margin: 0 auto (no asymmetric bottom margin)', bhMarginBad.length === 0 && /#battle-hint\s*\{[^}]*margin:\s*0\s+auto;/s.test(css));
+
+// Round 2 Wave 1 & Wave 2 CSS coverage checks
+check('css', 'has-save hides #start-rec-sub and #btn-start-recommended fallback',
+  /#start-screen\.has-save\s+#start-rec-sub/.test(css) &&
+  /#start-screen:has\(#btn-continue-save:not\(\.hidden\)\)\s+#start-rec-sub\s*\{\s*display:\s*none;?\s*\}/.test(css));
+check('css', '#btn-primary-action:disabled uses legible opacity (.64) and march has emerald/cb-mode variants',
+  /#btn-primary-action:disabled[\s\S]*?opacity:\s*\.64/.test(css) &&
+  /#btn-primary-action\[data-action-kind="march"\]\.is-primary/.test(css) &&
+  /body\.cb-mode\s+#btn-primary-action\[data-action-kind="march"\]\.is-primary/.test(css));
+check('css', 'Wave 2 .tt-growth & .scout-growth-line styles cover is-urgent/is-upcoming/is-cap + cb-mode',
+  /\.tt-growth/.test(css) && /\.scout-growth-line/.test(css) &&
+  ['is-urgent', 'is-upcoming', 'is-cap'].every(st =>
+    new RegExp(`\\.tt-growth\\.${st}`).test(css) &&
+    new RegExp(`\\.scout-growth-line\\.${st}`).test(css) &&
+    new RegExp(`body\\.cb-mode[\\s\\S]*?\\.${st}`).test(css)));
+check('css', 'Wave 2 #castle-advisor-bar.is-first-invest 2-col grid + narrow 1-col collapse',
+  /#castle-advisor-bar\.is-first-invest/.test(css) &&
+  /\.invest-choices\s*\{[^}]*repeat\(2,\s*minmax\(0,\s*1fr\)\)/s.test(css) &&
+  /@media\s*\(max-width:\s*820px\)[\s\S]*?\.invest-choices[\s\S]*?grid-template-columns:\s*1fr/.test(css));
+check('css', 'Wave 1 & 2 :focus-visible additions cover town/aux/invest controls',
+  ['#btn-town-pills-toggle:focus-visible', '.town-cam-btn:focus-visible', '.town-built-pill:focus-visible',
+    '.town-res-pill:focus-visible', '#btn-battle-aux-toggle:focus-visible', '[data-invest-barracks]:focus-visible',
+    '#btn-invest-city-hall:focus-visible', '#btn-advisor-invest-barracks:focus-visible']
+    .every(tok => css.includes(tok)));
+check('css', 'prefers-reduced-motion covers Wave 1 & 2 elements',
+  ['.btn-primary-action', '.start-expand-panel', '.b-aux-group', '#battle-hint', '.invest-opt', '.tt-growth', '.scout-growth-line']
+    .every(tok => prmBlock.includes(tok)));
+
+// ---------- (d) Cross-worker contract audit ----------
+console.log('\n=== (d) Cross-Worker Contract Audit ===');
+const uiSrc = read('js/ui.js');
+const mainSrc = read('js/main.js');
+const uiClasses = [
+  'choice-levelup-pill', 'adv-rec-badge', 'is-recommended-spell',
+  'set-quick-links', 'set-quick-grid', 'pa-main', 'pa-sub', 'is-primary', 'b-aux-btn',
+  'b-aux-toggle', 'b-aux-group', 'is-auto-active', 'aux-open', 'town-pills-toggle', 'town-pills-open',
+];
+const missingCssClasses = uiClasses.filter(c => !new RegExp(`\\.${c}\\b`).test(css));
+check('contract', 'all new js/ui.js classes exist in css/style.css', missingCssClasses.length === 0, missingCssClasses.join(', '));
+// Check Settings quick-links outer box isn't display:grid squeezing h3 next to buttons
+const sqlOuter = css.match(/\.set-quick-links\s*\{([^}]*)\}/)?.[1] || '';
+check('contract', '.set-quick-links outer wrapper does not force display:grid over h3', !/display\s*:\s*grid/.test(sqlOuter), sqlOuter.trim().replace(/\s+/g, ' '));
+// Check main.js getPrimaryAction fields vs ui.js updatePrimaryAction consumers
+const mainPaFields = ['kind', 'target', 'cost', 'deficit', 'enabled', 'targetName', 'incomeGold', 'readyHeroesCount', 'spellCost', 'subText'];
+const uiPaFn = uiSrc.slice(uiSrc.indexOf('updatePrimaryAction(action)'), uiSrc.indexOf('// ---------- 模式切换 ----------'));
+const mainSendsReady = /readyHeroesCount/.test(mainSrc.slice(mainSrc.indexOf('function getPrimaryAction()'), mainSrc.indexOf('function executePrimaryAction()')));
+const uiReadsReady = /action\.readyHeroesCount/.test(uiPaFn);
+const uiReadsHeroesLeft = /action\.heroesLeft/.test(uiPaFn);
+check('contract', 'updatePrimaryAction reads readyHeroesCount (matches main.js)', mainSendsReady && uiReadsReady, `mainSendsReady=${mainSendsReady} uiReadsReady=${uiReadsReady} uiReadsHeroesLeft=${uiReadsHeroesLeft}`);
+const mainSendsSubText = /subText\s*:/.test(mainSrc.slice(mainSrc.indexOf('function makePrimaryAction('), mainSrc.indexOf('function getPrimaryAction()')));
+const uiReadsSubText = /action\.subText/.test(uiPaFn);
+check('contract', 'updatePrimaryAction reads subText (matches main.js)', mainSendsSubText && uiReadsSubText, `mainSendsSubText=${mainSendsSubText} uiReadsSubText=${uiReadsSubText}`);
+const nextHeroTemplate = (() => { i18n.setLang('en'); return i18n.t('pa.nextHero'); })();
+const mainNextHeroHasTargetName = (() => {
+  const blk = mainSrc.slice(mainSrc.indexOf("kind: 'nextHero'"), mainSrc.indexOf("kind: 'nextHero'") + 180);
+  return /targetName\s*:/.test(blk);
+})();
+check('contract', 'nextHero action supplies targetName or ui handles empty {name} cleanly',
+  mainNextHeroHasTargetName || !nextHeroTemplate.includes('{name}') || /kind === 'nextHero'/.test(uiPaFn),
+  `template="${nextHeroTemplate}" mainHasTargetName=${mainNextHeroHasTargetName}`);
+check('contract', 'main.js passes 4th arg opts to ui.openAdventureSpells', /ui\.openAdventureSpells\(state,\s*key\s*=>\s*castAdventureSpell\(key\),\s*world\.getPlayerCastles\(\),\s*opts\)/.test(mainSrc));
+check('contract', 'main.js passes 4th arg xpPreview to ui.openChestChoice', /,\s*xpPreview\);\s*\n\s*return;/.test(mainSrc));
+check('contract', 'main.js attaches scenario/diff/mapSeed to battleHistory rec', /scenario:\s*state\.scenario,\s*\n\s*diff:\s*getDifficultyKey\(\),\s*\n\s*mapSeed:\s*world\?\.mapSeed/.test(mainSrc));
+check('contract', 'ui.js openBattleReportModal reads lr.scenario/diff/mapSeed', /lr\.scenario\s*\|\||lr\.scenario\s*\?/.test(uiSrc) && /lr\.diff/.test(uiSrc) && /lr\.mapSeed/.test(uiSrc));
+check('contract', 'all new handlers/opts wired between main.js and ui.js',
+  ['onStartRecommended', 'onPrimaryAction', 'getBattleHintOverride', 'onOpenHeroSheet', 'onOpenKingdom', 'onOpenCodex', 'onOpenAchievements']
+    .every(k => mainSrc.includes(k) && uiSrc.includes(k)));
+check('contract', 'main.js exposes all required __game hooks', ['getPrimaryAction', 'executePrimaryAction', 'isRecommendedDay1', 'isRecommendedFirstRun', 'startRecommendedGame'].every(k => new RegExp(`\\b${k}\\b`).test(mainSrc.slice(mainSrc.indexOf('window.__game =')))));
+
+// ---------- (e) Deep logic audit ----------
+console.log('\n=== (e) Deep Logic Audit (main.js & ui.js) ===');
+// fmtMove test (exact copy check against ui.js source)
+const fmtMoveMatch = uiSrc.match(/const fmtMove = \(v\) => \{[\s\S]*?\};/);
+check('logic', 'ui.js fmtMove found', !!fmtMoveMatch);
+if (fmtMoveMatch) {
+  const fmtMove = new Function(`${fmtMoveMatch[0]} return fmtMove;`)();
+  check('logic', 'fmtMove handles 0, 15, 10.5, 1.49, 1.54', fmtMove(0) === '0' && fmtMove(15) === '15' && fmtMove(10.5) === '10.5' && fmtMove(1.49) === '1.5' && fmtMove(1.54) === '1.5' && fmtMove(1.04) === '1');
+}
+
+// previewHeroXpGain exact parity with grantHeroXp
+const diffMod = await import(pathToFileURL(path.join(ROOT, 'js/difficulty.js')).href);
+const { setDifficulty } = diffMod;
+const getLiveDiff = () => diffMod.DIFF;
+setDifficulty('normal');
+const previewMatch = mainSrc.match(/function previewHeroXpGain\(h, xpGain\) \{[\s\S]*?\n\}/);
+check('logic', 'previewHeroXpGain extracted', !!previewMatch);
+if (previewMatch) {
+  const previewHeroXpGain = new Function('DIFF', `${previewMatch[0]} return previewHeroXpGain;`)(getLiveDiff());
+  const simGrant = (h, gain) => {
+    let lv = h.level || 1, xp = (h.xp || 0) + gain, sp = 0;
+    while (xp >= lv * getLiveDiff().xpThreshold) { xp -= lv * getLiveDiff().xpThreshold; lv++; sp++; }
+    return { fromLv: h.level || 1, toLv: lv, spGain: sp };
+  };
+  const cases = [
+    [{ level: 1, xp: 0 }, 300],
+    [{ level: 1, xp: 50 }, 300],
+    [{ level: 2, xp: 0 }, 150],
+    [{ level: 3, xp: 100 }, 500],
+  ];
+  const allMatch = cases.every(([h, g]) => {
+    const a = previewHeroXpGain(h, g), b = simGrant(h, g);
+    return a.fromLv === b.fromLv && a.toLv === b.toLv && a.spGain === b.spGain;
+  });
+  check('logic', 'previewHeroXpGain matches grantHeroXp loop', allMatch, JSON.stringify(previewHeroXpGain({ level: 1, xp: 0 }, 300)));
+}
+
+// Behavioral test of REAL UI.prototype.updatePrimaryAction
+const { UI } = await import(pathToFileURL(path.join(ROOT, 'js/ui.js')).href);
+const paBtn = makeMockEl('btn-primary-action', { classes: ['btn-gold', 'btn-primary-action', 'hidden'] });
+const endBtn2 = makeMockEl('btn-endturn', { classes: ['btn-gold', 'map-only'] });
+mockElements.set('btn-primary-action', paBtn);
+mockElements.set('btn-endturn', endBtn2);
+const fakeUi = Object.create(UI.prototype);
+fakeUi._hudMemo = {};
+fakeUi._domPerfStats = { hudSkips: 0, hudWrites: 0 };
+i18n.setLang('en');
+
+fakeUi.updatePrimaryAction({ kind: 'fight', target: { x: 9, y: 35 }, cost: 4.5, enabled: true, targetName: 'Ghost' });
+check('logic', 'updatePrimaryAction(fight): #btn-primary-action is sole primary', !paBtn.classList.contains('hidden') && paBtn.classList.contains('btn-primary') && paBtn.classList.contains('is-primary') && !endBtn2.classList.contains('btn-primary') && !endBtn2.classList.contains('pulse-ready'));
+
+fakeUi.updatePrimaryAction({ kind: 'endTurn', incomeGold: 800, enabled: true });
+check('logic', 'updatePrimaryAction(endTurn): #btn-endturn is sole primary, #btn-primary-action quiet', endBtn2.classList.contains('btn-primary') && endBtn2.classList.contains('pulse-ready') && !paBtn.classList.contains('hidden') && !paBtn.classList.contains('btn-primary') && !paBtn.classList.contains('is-primary'));
+
+fakeUi.updatePrimaryAction({ kind: 'fight', target: { x: 9, y: 35 }, cost: 4.5, enabled: false, targetName: 'Ghost' });
+const wasDisabled = paBtn.disabled === true && !!paBtn.getAttribute('aria-label');
+fakeUi.updatePrimaryAction(null);
+check('logic', 'updatePrimaryAction(null): both unemphasized, hidden, clears disabled & aria-label',
+  wasDisabled && paBtn.classList.contains('hidden') && !paBtn.classList.contains('btn-primary') && !endBtn2.classList.contains('btn-primary') && !endBtn2.classList.contains('pulse-ready') && paBtn.disabled === false && paBtn.getAttribute('aria-label') === null);
+
+// Wave 4 behavioral test: setAutoBattleIndicator + setMode reset
+const bbTest = makeMockEl('battlebar');
+const auxTest = makeMockEl('btn-battle-aux-toggle');
+mockElements.set('battlebar', bbTest);
+mockElements.set('btn-battle-aux-toggle', auxTest);
+fakeUi.h = {};
+fakeUi.els = {
+  battlebar: bbTest, startScreen: makeMockEl('start-screen'), topbar: makeMockEl('topbar'),
+  herobar: makeMockEl('herobar'), hint: makeMockEl('hint'), questTracker: makeMockEl('quest-tracker'),
+  heroTabs: makeMockEl('hero-tabs'), labels: makeMockEl('labels'), battleHint: makeMockEl('battle-hint'),
+  toasts: { querySelectorAll: () => [] },
+};
+fakeUi.syncBattleToggleAria = () => {};
+fakeUi.setTacticsRibbonVisible = () => {};
+fakeUi.hideSpellCastBar = () => {};
+fakeUi.clearStackHoverPreview = () => {};
+fakeUi.closeSpellMenu = () => {};
+fakeUi.hideTooltip = () => {};
+fakeUi.setEnemyTurnBanner = () => {};
+i18n.setLang('en');
+fakeUi.setAutoBattleIndicator(true);
+const autoOnOk = bbTest.classList.contains('is-auto-active') && auxTest.textContent === 'AI Active';
+i18n.setLang('zh');
+fakeUi.setAutoBattleIndicator(true);
+const autoZhOk = auxTest.textContent === '自动接管中';
+fakeUi.setAutoBattleIndicator(false);
+const autoOffOk = !bbTest.classList.contains('is-auto-active') && auxTest.textContent === '辅助';
+bbTest.classList.add('aux-open', 'is-auto-active');
+auxTest.setAttribute('aria-expanded', 'true');
+fakeUi.setMode('map');
+const modeResetOk = !bbTest.classList.contains('aux-open') && !bbTest.classList.contains('is-auto-active') && auxTest.getAttribute('aria-expanded') === 'false' && auxTest.textContent === '辅助';
+check('logic', 'setAutoBattleIndicator & setMode reset aux-open / is-auto-active / aria-expanded cleanly', autoOnOk && autoZhOk && autoOffOk && modeResetOk, `${autoOnOk}/${autoZhOk}/${autoOffOk}/${modeResetOk}`);
+
+// Wave 4 behavioral test: openBattleReportModal copy text (legacy vs ISLE-673 Day 1 vs Day 2 / other seed)
+let copiedText = '';
+fakeUi.toast = () => {};
+fakeUi.copyTextSafe = (txt) => { copiedText = txt; };
+fakeUi.openModal = () => {};
+const copyBtnMock = makeMockEl('btn-copy-report');
+const closeBtnMock = makeMockEl('btn-close-modal');
+mockElements.set('btn-copy-report', copyBtnMock);
+mockElements.set('btn-close-modal', closeBtnMock);
+i18n.setLang('en');
+fakeUi.openBattleReportModal([{ day: 1, title: 'Ghost', rounds: 2, kills: 14, squads: [] }]);
+copyBtnMock.onclick();
+const legacyOk = !copiedText.includes('ISLE-673') && !copiedText.includes('Same seed challenge') && !copiedText.includes('Seed ');
+fakeUi.openBattleReportModal([{ day: 1, title: 'Ghost', rounds: 2, kills: 14, squads: [], scenario: 'classic', diff: 'normal', mapSeed: 'ISLE-673' }]);
+copyBtnMock.onclick();
+const isleEnOk = copiedText.includes('ISLE-673') && copiedText.includes('Emerald Isle') && copiedText.includes('Normal') && copiedText.includes('Same seed challenge:');
+i18n.setLang('zh');
+fakeUi.openBattleReportModal([{ day: 1, title: '幽灵', rounds: 2, kills: 14, squads: [], scenario: 'classic', diff: 'normal', mapSeed: 'ISLE-673' }]);
+copyBtnMock.onclick();
+const isleZhOk = copiedText.includes('ISLE-673') && copiedText.includes('挑战同款种子：');
+fakeUi.openBattleReportModal([{ day: 2, title: '幽灵', rounds: 2, kills: 14, squads: [], scenario: 'classic', diff: 'normal', mapSeed: 'ISLE-673' }]);
+copyBtnMock.onclick();
+const day2NoChallenge = copiedText.includes('ISLE-673') && !copiedText.includes('挑战同款种子：');
+fakeUi.openBattleReportModal([{ day: 1, title: '幽灵', rounds: 2, kills: 14, squads: [], scenario: 'classic', diff: 'normal', mapSeed: 'ISLE-42' }]);
+copyBtnMock.onclick();
+const otherSeedNoChallenge = copiedText.includes('ISLE-42') && !copiedText.includes('挑战同款种子：');
+check('logic', 'openBattleReportModal share copy: legacy omits meta/challenge, ISLE-673 D1 includes both ZH/EN, D2 & other seed omit challenge',
+  legacyOk && isleEnOk && isleZhOk && day2NoChallenge && otherSeedNoChallenge,
+  `${legacyOk}/${isleEnOk}/${isleZhOk}/${day2NoChallenge}/${otherSeedNoChallenge}`);
+
+// Wave 4 town pills closure/reset check
+check('logic', 'closeTownScreen removes town-pills-open & openCastle preserves pillsOpen across render()',
+  /ts\.classList\.remove\([^)]*'town-pills-open'/.test(uiSrc) &&
+  /let pillsOpen = false;/.test(uiSrc) &&
+  /ts\.classList\.toggle\('town-pills-open', pillsOpen\);/.test(uiSrc));
+
+// Wave 3/4 main.js checks
+const loadSlotBody = mainSrc.slice(mainSrc.indexOf('function loadFromSlot('), mainSrc.indexOf('function validateSave('));
+check('logic', 'loadFromSlot() resets & syncs _day1DoubleHaulFired',
+  /_day1DoubleHaulFired = false;/.test(loadSlotBody) && /if \(mine && mine\.data\?\.owned && !chest\) _day1DoubleHaulFired = true;/.test(loadSlotBody));
+const endTurnBody = mainSrc.slice(mainSrc.indexOf('function endTurn()'), mainSrc.indexOf('function endTurn()') + 500);
+check('logic', 'endTurn() captures wasRecDay1 before state.day++ and gates recommendedDone',
+  endTurnBody.indexOf('const wasRecDay1 = isRecommendedDay1();') > 0 &&
+  endTurnBody.indexOf('const wasRecDay1 = isRecommendedDay1();') < endTurnBody.indexOf('state.day++;') &&
+  /if \(wasRecDay1\) guideFlag\('recommendedDone'\);/.test(endTurnBody));
+const gpaNextHero = mainSrc.slice(mainSrc.indexOf('function getPrimaryAction()'), mainSrc.indexOf('function executePrimaryAction()'));
+check('logic', 'getPrimaryAction() nextHero clockwise scan populates targetName matching executePrimaryAction()',
+  /for \(let off = 0; off < hLen; off\+\+\)/.test(gpaNextHero) &&
+  /targetName:\s*firstReadyIdx >= 0 \? heroShortName\(state\.heroes\[firstReadyIdx\]\) : null/.test(gpaNextHero));
+const chestPickBody = mainSrc.slice(mainSrc.indexOf('ui.openChestChoice(goldAmt, xpAmt'), mainSrc.indexOf('}, xpPreview);'));
+check('logic', 'onPickup chest calls maybeTriggerDay1DoubleHaul, refreshUI, saveGame strictly before offerSkillChoices',
+  chestPickBody.indexOf('maybeTriggerDay1DoubleHaul();') > 0 &&
+  chestPickBody.indexOf('refreshUI();') > chestPickBody.indexOf('maybeTriggerDay1DoubleHaul();') &&
+  chestPickBody.indexOf('saveGame();') > chestPickBody.indexOf('refreshUI();') &&
+  chestPickBody.indexOf('offerSkillChoices();') > chestPickBody.indexOf('saveGame();'));
+check('logic', 'window.__game Day-1 helpers guard !world?.built and mode !== map',
+  /function isRecommendedDay1\(\)\s*\{\s*return state\.mode === 'map' && isRecommendedDay1Context\(\);/.test(mainSrc) &&
+  /function isRecommendedFirstRun\(\)\s*\{\s*return !isGuideDone\('recommendedDone'\);/.test(mainSrc) &&
+  /!world\?\.built \|\| !world\?\.hero\)/.test(gpaNextHero));
+// Wave 6 main.js / ui.js fixes
+check('logic', 'main.js getPrimaryAction() guards isStaleOwnedMine', /const isStaleOwnedMine = !!\(qgTargetObj && qgTargetObj\.kind === 'mine' && qgTargetObj\.data\?\.owned\);/.test(gpaNextHero) && /if \(!isStaleOwnedMine\)/.test(gpaNextHero));
+check('logic', 'main.js guards photoMode in executePrimaryAction() and _gamepadCtx.onButton',
+  /function executePrimaryAction\(\)\s*\{\s*if \(photoMode \|\| state\.mode !== 'map'/.test(mainSrc) &&
+  /if \(ui\.isModalOpen\(\) \|\| photoMode\) return;/.test(mainSrc));
+const clearedNullCount = (mainSrc.match(/_cachedPrimaryAction = null;/g) || []).length;
+check('logic', 'main.js clears _cachedPrimaryAction = null in returnToTitleScreen, startNewGame, continueGame, loadFromSlot',
+  clearedNullCount >= 5 &&
+  /state\.mode = 'start';\s*\n\s*_day1DoubleHaulFired = false;\s*\n\s*_cachedPrimaryAction = null;/.test(mainSrc) &&
+  /function startNewGame\(opts = null\)\s*\{\s*\n\s*_day1DoubleHaulFired = false;\s*\n\s*_cachedPrimaryAction = null;/.test(mainSrc) &&
+  /function continueGame\(\)\s*\{\s*\n\s*_day1DoubleHaulFired = false;\s*\n\s*_cachedPrimaryAction = null;/.test(mainSrc) &&
+  /_day1DoubleHaulFired = false;\s*\n\s*_cachedPrimaryAction = null;\s*\n\s*enterMap\(\);/.test(mainSrc),
+  `assignments=${clearedNullCount}`);
+check('logic', 'ui.js openAdventureSpells() gates activeHighlight on isAdvCastable(sp)',
+  /const isAdvCastable = \(sp\) =>/.test(uiSrc) &&
+  /const activeHighlight = \(highlightSpell && allAdv\.some\(sp => sp\.id === highlightSpell && isAdvCastable\(sp\)\)\)/.test(uiSrc) &&
+  /const isRec = !!\(activeHighlight && sp\.id === activeHighlight\);/.test(uiSrc));
+check('logic', 'ui.js openChestChoice() uses exact Skill Pt pluralization (spGain === 1)',
+  /Skill Pt\$\{spGain === 1 \? '' : 's'\}/.test(uiSrc));
+
+i18n.setLang('en');
+fakeUi.updatePrimaryAction({ kind: 'nextHero', enabled: true, readyHeroesCount: 2, targetName: null });
+check('logic', 'updatePrimaryAction(nextHero) renders meaningful label (not bare "Next:")', !/Next:\s*<\/span>/.test(paBtn.innerHTML) && /2/.test(paBtn.innerHTML) && !CJK_RE.test(paBtn.innerHTML), paBtn.innerHTML);
+
+fakeUi.updatePrimaryAction({ kind: 'nextHero', enabled: true, readyHeroesCount: 2, targetName: 'Lyra' });
+check('logic', 'updatePrimaryAction(nextHero with targetName) renders hero name + count', /Next:\s*Lyra/.test(paBtn.innerHTML) && /2/.test(paBtn.innerHTML), paBtn.innerHTML);
+
+fakeUi.updatePrimaryAction({ kind: 'march', enabled: true, targetName: 'Gold Mine', cost: 8.5, deficit: 1.5, spellCost: 4 });
+check('logic', 'updatePrimaryAction(march) renders deficit + spellCost (1.5 short · 4 MP)', /1\.5/.test(paBtn.innerHTML) && /4 MP/.test(paBtn.innerHTML), paBtn.innerHTML);
+
+fakeUi.updatePrimaryAction({ kind: 'capture', enabled: true, targetName: 'Gold Mine', subText: '+300g/day' });
+check('logic', 'updatePrimaryAction(subText) honors main.js subText', /\+300g\/day/.test(paBtn.innerHTML), paBtn.innerHTML);
+
+i18n.setLang('en');
+const heroNextEn = i18n.t('hero.next');
+check('i18n', 'hero.next fallback key exists in EN without CJK leak', heroNextEn !== 'hero.next' && !CJK_RE.test(heroNextEn), heroNextEn);
+
+// onBattleEnd saveGame timing check (normal map victory branch, after boss/arena/skirmish returns)
+const obStart = mainSrc.indexOf('function onBattleEnd(');
+const obBody = mainSrc.slice(obStart, mainSrc.indexOf('function invalidateUiMemo('));
+const idxUnshift = obBody.indexOf('state.battleHistory.unshift(rec)');
+const idxModeMap = obBody.indexOf("state.mode = 'map'", idxUnshift);
+const idxRefresh = obBody.indexOf('refreshUI();', idxModeMap);
+const idxSave = obBody.indexOf('saveGame();', idxRefresh);
+const idxSkill = obBody.indexOf('offerSkillChoices();', idxRefresh);
+check('logic', 'onBattleEnd saveGame() strictly after battleHistory.unshift, mode=map, refreshUI, before offerSkillChoices',
+  idxUnshift > 0 && idxModeMap > idxUnshift && idxRefresh > idxModeMap && idxSave > idxRefresh && idxSkill > idxSave,
+  `unshift=${idxUnshift} mode=${idxModeMap} refresh=${idxRefresh} save=${idxSave} skill=${idxSkill}`);
+const bossIdx = obBody.indexOf('if (encounterObj.data.boss)');
+const preBossChunk = obBody.slice(0, bossIdx);
+check('logic', 'onBattleEnd removed premature saveGame() before boss branch', !/saveGame\(\);/.test(preBossChunk.slice(Math.max(0, bossIdx - 200))));
+
+// Round 2 Wave 1 & Wave 2b bug-fix checks (main.js & ui.js)
+{
+  const recCtxFn = new Function('RECOMMENDED_RUN', 'state', 'world', 'getDifficultyKey', `
+    const REC_SEED_RE = /(?:^|[^A-Z0-9-])ISLE-673(?=$|[^A-Z0-9-])/;
+    ${mainSrc.match(/function isRecommendedDay1Context\(\) \{[\s\S]*?\n\}/)?.[0] || ''}
+    return isRecommendedDay1Context;
+  `);
+  const runRec = (seed, chron0, muts = [], cls = 'paladin', diff = 'normal') => {
+    const st = { over: false, arena: null, skirmish: null, campaignChapter: null, mutators: muts, day: 1, scenario: 'classic', hero: { classId: cls }, chronicle: chron0 ? [chron0] : [] };
+    const wd = { built: true, mapSeed: seed };
+    return recCtxFn({ mapSeed: 'ISLE-673' }, st, wd, () => diff)();
+  };
+  check('logic', 'isRecommendedDay1Context() exact seed, rejects ISLE-6730/ISLE-673-2/XISLE-673 & mutators',
+    runRec('ISLE-673', '') === true &&
+    runRec('ISLE-6730', '') === false &&
+    runRec('ISLE-673-2', '') === false &&
+    runRec('XISLE-673', '') === false &&
+    runRec('ISLE-673', '', ['blitz_wealth']) === false &&
+    runRec('', '开启（种子 ISLE-673）') === true &&
+    runRec('', '开启（种子 ISLE-6730）') === false &&
+    runRec('', '开启（种子 ISLE-673-2）') === false &&
+    runRec('', '开启（种子 XISLE-673）') === false);
+
+  const hintOverrideSrc = mainSrc.match(/getBattleHintOverride:\s*\(\) => \{[\s\S]*?\n  \},/)?.[0];
+  check('logic', 'getBattleHintOverride() requires paladin class & yields on round>1 or friendly totalDmgDealt>0', !!hintOverrideSrc && (() => {
+    const fn = new Function('battle', 'isRecommendedDay1Context', 'state', 'i18nT', 'getLang', `return (${hintOverrideSrc.replace(/^getBattleHintOverride:\s*/, '').replace(/,\s*$/, '')});`);
+    const b = { round: 1, over: false, activeSpell: null, anyActionTaken: false, autoBattle: false, active: { side: 0 }, stacks: [{ side: 0, totalDmgDealt: 0 }] };
+    const pal = fn(b, () => true, { battlesWon: 0, hero: { classId: 'paladin' } }, (_k, d) => d, () => 'en')();
+    const othersNull = ['archmage', 'ranger', 'warlord'].every(cid => fn(b, () => true, { battlesWon: 0, hero: { classId: cid } }, (_k, d) => d, () => 'en')() === null);
+    const round2Null = fn({ ...b, round: 2 }, () => true, { battlesWon: 0, hero: { classId: 'paladin' } }, (_k, d) => d, () => 'en')() === null;
+    const rangedHitNull = fn({ ...b, stacks: [{ side: 0, totalDmgDealt: 18 }] }, () => true, { battlesWon: 0, hero: { classId: 'paladin' } }, (_k, d) => d, () => 'en')() === null;
+    return typeof pal === 'string' && pal.includes('Light Command') && othersNull && round2Null && rangedHitNull;
+  })());
+
+  const gpaCheck = mainSrc.slice(mainSrc.indexOf('function getPrimaryAction()'), mainSrc.indexOf('function executePrimaryAction()'));
+  check('logic', 'getPrimaryAction() gates queuedGoal on !isSleep and requires path.steps.length > 0',
+    /if \(!isSleep && qg &&/.test(gpaCheck) &&
+    (gpaCheck.match(/if \(path\?\.steps\?\.length > 0\)/g) || []).length >= 3);
+
+  const refBody = mainSrc.slice(mainSrc.indexOf('function refreshUI('), mainSrc.indexOf('function refreshUI(') + 4200);
+  const idxPaUpd = refBody.indexOf('ui.updatePrimaryAction?.(');
+  const idxTbUpd = refBody.indexOf('ui.updateTopbar(state)');
+  check('logic', 'refreshUI() updates primary action strictly before topbar & tracks all sig fields',
+    idxPaUpd > 0 && idxTbUpd > idxPaUpd &&
+    ['world?.mapSeed', 'state.mutators?.length', 'state.hero?.classId'].every(tok => refBody.slice(0, idxPaUpd).includes(tok)) &&
+    ['state.barracksUpgraded', 'garCount', 'paTopActive'].every(tok => refBody.slice(idxPaUpd, idxTbUpd).includes(tok)) &&
+    /if \(state\.mode !== 'map' \|\| state\.over \|\| state\.arena\?\.active \|\| state\.skirmish\)\s*_cachedPrimaryAction = null;/.test(refBody));
+
+  const syncContBody = mainSrc.slice(mainSrc.indexOf('function syncContinueSaveButton('), mainSrc.indexOf('function returnToTitleScreen('));
+  check('logic', 'syncContinueSaveButton() uses start.continueShort when #btn-start-recommended exists',
+    /document\.getElementById\('btn-start-recommended'\)/.test(syncContBody) && /start\.continueShort/.test(syncContBody));
+
+  const onMineBody = mainSrc.slice(mainSrc.indexOf('onMine(obj) {'), mainSrc.indexOf('onCastle(obj) {'));
+  const onUndoBody = mainSrc.slice(mainSrc.indexOf('onUndoPickup(kind, data) {'), mainSrc.indexOf('onPickup(obj) {'));
+  check('logic', 'onMine() saves immediately on double haul else debounces; onUndoPickup resets _day1DoubleHaulFired',
+    /if \(triggeredDoubleHaul\) saveGame\(\);\s*\n\s*else scheduleAutoSave\(120\);/.test(onMineBody) &&
+    /if \(_day1DoubleHaulFired\)/.test(onUndoBody) && /_day1DoubleHaulFired = false;/.test(onUndoBody));
+
+  const sngArcIdx = mainSrc.lastIndexOf("state.mutators.includes('arcane_surge')");
+  const sngBody = mainSrc.slice(sngArcIdx, mainSrc.indexOf("state.mutators.includes('elite_vanguard')", sngArcIdx));
+  check('logic', 'startNewGame() arcane_surge syncs o.data.baseCounts',
+    /if \(Array\.isArray\(o\.data\.baseCounts\)\) o\.data\.baseCounts = o\.data\.stacks\.map\(s => s\.count\);/.test(sngBody));
+
+  const openSetBody = mainSrc.slice(mainSrc.indexOf('onOpenHeroSheet: state.mode === '), mainSrc.indexOf('function maybeSpawnEnemy()'));
+  check('logic', 'openSettings() quick links have no duplicate ui.closeModal()', openSetBody.length > 0 && !/ui\.closeModal\(/.test(openSetBody));
+
+  // updatePrimaryAction march empty target & aria-disabled transitions
+  const getPaMain = (html) => html.match(/<span class="pa-main">([\s\S]*?)<\/span>/)?.[1] || '';
+  i18n.setLang('en');
+  fakeUi.updatePrimaryAction({ kind: 'march', enabled: true, targetName: '', cost: 8.5, deficit: 1.5, spellCost: 4 });
+  const marchMainEn = getPaMain(paBtn.innerHTML);
+  const marchNoTgtEn = marchMainEn === 'Wind March' && !marchMainEn.includes('·') && paBtn.getAttribute('aria-disabled') === 'false';
+  i18n.setLang('zh');
+  fakeUi.updatePrimaryAction({ kind: 'march', enabled: false, targetName: '', cost: 8.5, deficit: 1.5, spellCost: 4 });
+  const marchMainZh = getPaMain(paBtn.innerHTML);
+  const marchNoTgtZhDis = marchMainZh === '疾风行军' && !marchMainZh.includes('·') && paBtn.getAttribute('aria-disabled') === 'true' && paBtn.disabled === true;
+  fakeUi.updatePrimaryAction(null);
+  const nullClearsAria = paBtn.getAttribute('aria-disabled') === null;
+  check('logic', 'updatePrimaryAction(march) empty target has no trailing · & syncs/clears aria-disabled',
+    marchNoTgtEn && marchNoTgtZhDis && nullClearsAria, `${marchNoTgtEn}/${marchNoTgtZhDis}/${nullClearsAria}`);
+
+  // updateHeroTabs() exhausted threshold < 1
+  const htBar = makeMockEl('hero-tabs', { classes: ['hidden'] });
+  mockElements.set('hero-tabs', htBar);
+  fakeUi.els.heroTabs = htBar;
+  fakeUi._setHtmlIfChanged = (_k, el, h) => { el.innerHTML = h; return true; };
+  fakeUi.updateHeroTabs([
+    { name: 'Roland', classId: 'paladin', level: 1, atk: 2, def: 2, mp: 10, mpMax: 10, movePoints: 0.5, moveMax: 15, army: [] },
+    { name: 'Sandro', classId: 'warlord', level: 1, atk: 2, def: 2, mp: 10, mpMax: 10, movePoints: 1.0, moveMax: 15, army: [] },
+  ], 0);
+  const htParts = htBar.innerHTML.split('<button type="button" class="hero-tab');
+  const h0Chunk = htParts[1] || '';
+  const h1Chunk = htParts[2] || '';
+  const h0Exhausted = /data-hi="0"/.test(h0Chunk) && /data-mp-state="exhausted"/.test(h0Chunk) && /is-exhausted/.test(h0Chunk) && /is-empty/.test(h0Chunk);
+  const h1NotExhausted = /data-hi="1"/.test(h1Chunk) && /data-mp-state="low"/.test(h1Chunk) && !/is-exhausted/.test(h1Chunk) && !/is-empty/.test(h1Chunk);
+  check('logic', 'updateHeroTabs() treats mpLeftRaw=0.5 as exhausted and 1.0 as ready',
+    h0Exhausted && h1NotExhausted, `h0Ex=${h0Exhausted} h1Ready=${h1NotExhausted}`);
+
+  // Start screen Escape handler behavioral test via real UI constructor listener
+  const keyListeners = [];
+  const origDocAdd = globalThis.document.addEventListener;
+  globalThis.document.addEventListener = (ev, fn) => { if (ev === 'keydown') keyListeners.push(fn); };
+  const ssEl = makeMockEl('start-screen', { classes: [] });
+  const cPanel = makeMockEl('start-custom-panel', { classes: [] });
+  const mPanel = makeMockEl('start-more-panel', { classes: ['hidden'] });
+  const cBtn = makeMockEl('btn-start-custom');
+  const mBtn = makeMockEl('btn-start-more');
+  let focusedId = null;
+  cBtn.focus = () => { focusedId = 'btn-start-custom'; };
+  mBtn.focus = () => { focusedId = 'btn-start-more'; };
+  cBtn.setAttribute('aria-expanded', 'true');
+  mBtn.setAttribute('aria-expanded', 'false');
+  [ssEl, cPanel, mPanel, cBtn, mBtn].forEach(el => mockElements.set(el.id, el));
+  try {
+    // Provide dummy required click elements used in constructor
+    for (const id of ['btn-endturn', 'btn-wait', 'btn-defend', 'btn-spell', 'btn-continue-save', 'btn-retreat', 'btn-settings']) {
+      if (!mockElements.has(id)) mockElements.set(id, makeMockEl(id));
+    }
+    const uiInst = new UI({});
+    uiInst.isModalOpen = () => false;
+    uiInst.hideTooltip = () => {};
+    const escFn = keyListeners[keyListeners.length - 1];
+    let prevented = false, stopped = false;
+    escFn?.({ code: 'Escape', key: 'Escape', preventDefault() { prevented = true; }, stopPropagation() { stopped = true; } });
+    const customClosedOk = cPanel.classList.contains('hidden') && cBtn.getAttribute('aria-expanded') === 'false' && focusedId === 'btn-start-custom' && prevented && stopped;
+    focusedId = null;
+    mPanel.classList.remove('hidden'); mBtn.setAttribute('aria-expanded', 'true');
+    escFn?.({ code: 'Escape', key: 'Escape', preventDefault() {}, stopPropagation() {} });
+    const moreClosedOk = mPanel.classList.contains('hidden') && mBtn.getAttribute('aria-expanded') === 'false' && focusedId === 'btn-start-more';
+    check('logic', 'start-screen Escape closes open custom/more panel, syncs aria-expanded & restores focus',
+      customClosedOk && moreClosedOk, `${customClosedOk}/${moreClosedOk}`);
+  } finally {
+    globalThis.document.addEventListener = origDocAdd;
+  }
+}
+
+// #btn-continue-route never gets btn-primary
+check('logic', '#btn-continue-route never toggled with btn-primary', !/contBtn\.classList\.toggle\('btn-primary'/.test(mainSrc));
+
+// No A* during moving/enemyTurn/dimDoorActive + 7 Wind March anti-false-positive checks
+const gpaSrc = mainSrc.slice(mainSrc.indexOf('function getPrimaryAction()'), mainSrc.indexOf('function executePrimaryAction()'));
+const movingGuardIdx = gpaSrc.indexOf('if (world.moving || world.enemyTurn || world.dimDoorActive)');
+const firstFindPathIdx = gpaSrc.indexOf('world.findPath(');
+const firstBestAdjIdx = gpaSrc.indexOf('world.bestAdjacentTile(');
+check('logic', 'getPrimaryAction guards moving/enemyTurn/dimDoorActive before any A*', movingGuardIdx > 0 && movingGuardIdx < firstFindPathIdx && movingGuardIdx < firstBestAdjIdx);
+check('logic', 'getPrimaryAction checks all Wind March guards (hasteCost single-source, _hasteDay!==day, deficit>0.001 && <=5.001, isPathUnguarded, ordinary target, explored, steps>0)',
+  /const hasteCost = ADVENTURE_SPELLS\.haste_march\?\.cost \|\| 4;/.test(gpaSrc) &&
+  /heroMp >= hasteCost && state\.hero\?\._hasteDay !== state\.day/.test(gpaSrc) &&
+  /deficit > 0\.001 && deficit <= 5\.001 && canCastHaste/.test(gpaSrc) &&
+  /isPathUnguarded\(path\)/.test(gpaSrc) &&
+  /getOrdinaryTargetInfo/.test(gpaSrc) &&
+  /path\?\.steps\?\.length > 0/.test(gpaSrc));
+check('logic', 'getBattleHintOverride yields to activeSpell, anyActionTaken, autoBattle, active.side!==0, over, battlesWon>0',
+  /!battle \|\| battle\.over \|\| battle\.activeSpell \|\| battle\.anyActionTaken \|\| battle\.autoBattle \|\| battle\.active\?\.side !== 0/.test(mainSrc) &&
+  /isRecommendedDay1Context\(\) && state\.battlesWon === 0/.test(mainSrc));
+
+// Real WorldMap ISLE-673 probe check
+console.log('\n=== (f) Real js/map.js ISLE-673 Verification (Node, NOT browser) ===');
+const { MAP } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+const { WorldMap } = await import(pathToFileURL(path.join(ROOT, 'js/map.js')).href);
+setDifficulty('normal');
+const w = new WorldMap({ add() {}, remove() {} }, {});
+w.scenario = 'classic'; w.mapSeed = 'ISLE-673'; w.objects = new Map(); w.pathTiles = new Set(); w.day = 1; w.spawnCount = 0;
+w.addObject = function (kind, x, y, data = {}) { const o = { kind, x, y, data: { ...data }, mesh: null }; this.objects.set(`${x},${y}`, o); return o; };
+w.genTerrainTypes();
+w.tileH = Array.from({ length: MAP.W }, () => Array(MAP.H).fill(0));
+w.placeObjects();
+w.hero = { x: w.startPos.x, y: w.startPos.y, movePoints: getLiveDiff().moveMax, moveMax: getLiveDiff().moveMax };
+w.playerHeroes = [w.hero];
+const ghost = w.objects.get('9,35'), mine = w.objects.get('10,35'), chest = w.objects.get('8,29');
+const adj = w.bestAdjacentTile(ghost);
+const rawMine = w.findPath(w.hero.x, w.hero.y, 10, 35);
+const gi = rawMine.steps.findIndex(st => !!w.guardAt(st.x, st.y));
+const costToInt = rawMine.steps.slice(0, gi + 1).reduce((s, st) => s + st.cost, 0);
+const toChest = w.findPath(w.hero.x, w.hero.y, 8, 29);
+const chestToMine = w.findPath(8, 29, 10, 35);
+w.objects.delete('9,35'); w._worldStateRev = (w._worldStateRev || 0) + 1;
+const adjToMine = w.findPath(adj.x, adj.y, 10, 35);
+const intToMine = w.findPath(rawMine.steps[gi].x, rawMine.steps[gi].y, 10, 35);
+const mineToChest = w.findPath(10, 35, 8, 29);
+check('map', 'ISLE-673 spawn (4,34) / castle (8,34) / ghost (9,35) / mine (10,35) / chest (8,29)',
+  w.startPos.x === 4 && w.startPos.y === 34 && w.castlePos.x === 8 && w.castlePos.y === 34 &&
+  ghost?.kind === 'monster' && mine?.data?.mine === 'gold' && chest?.data?.res === 'chest' && chest?.data?.amount === 1200);
+check('map', 'Route 1 = 4.5 + 2 + 8.5 = 15.0', adj.path.total === 4.5 && adjToMine.total === 2 && mineToChest.total === 8.5);
+check('map', 'Route 2 = 7 (intercept 10,34) + 1 + 8.5 = 16.5', costToInt === 7 && rawMine.steps[gi].x === 10 && rawMine.steps[gi].y === 34 && intToMine.total === 1 && mineToChest.total === 8.5);
+check('map', 'Route 3 = 12.5 + 9 = 21.5', toChest.total === 12.5 && chestToMine.total === 9);
+
+// ---------- (g) Step-by-step real js/map.js 3-route simulation + serialize() JSON round-trip ----------
+console.log('\n=== (g) Step-by-Step ISLE-673 Route Sim & Serialize Round-Trip ===');
+function makeIsle673(diffKey = 'normal') {
+  setDifficulty(diffKey);
+  const m = new WorldMap({ add() {}, remove() {} }, {});
+  m.scenario = 'classic'; m.mapSeed = 'ISLE-673'; m.objects = new Map(); m.pathTiles = new Set();
+  m.bookmarks = []; m.day = 1; m.spawnCount = 0;
+  m.addObject = function (kind, x, y, data = {}) { const o = { kind, x, y, data: { ...data }, mesh: null }; this.objects.set(`${x},${y}`, o); return o; };
+  m.genTerrainTypes();
+  m.tileH = Array.from({ length: MAP.W }, () => Array(MAP.H).fill(0));
+  m.placeObjects();
+  m.hero = { id: 'hero_0', name: 'Roland', x: m.startPos.x, y: m.startPos.y, movePoints: getLiveDiff().moveMax, moveMax: getLiveDiff().moveMax, sleeping: false, queuedGoal: null };
+  m.playerHeroes = [m.hero];
+  m.explored = Array.from({ length: MAP.W }, () => Array(MAP.H).fill(false));
+  m.visible = Array.from({ length: MAP.W }, () => Array(MAP.H).fill(false));
+  m.revealAround(m.hero.x, m.hero.y);
+  return m;
+}
+
+// Route 1: (4,34) -> bestAdjacentTile(9,35)=(8,35) [4.5] -> Ghost removed -> (10,35) [2.0] -> (8,29) [8.5] -> income 800g
+{
+  const m = makeIsle673();
+  const s = { day: 1, res: { gold: 3000, wood: 10, ore: 10 }, mines: { gold: 0, sawmill: 0, ore: 0 }, buildings: {}, heroes: [{ mp: 10, _hasteDay: 0, artifacts: [], skills: {} }], capturedCastles: 0 };
+  const s1 = m.bestAdjacentTile(m.objects.get('9,35'));
+  m.hero.x = s1.x; m.hero.y = s1.y; m.hero.movePoints -= s1.path.total;
+  const mpAfterS1 = m.hero.movePoints;
+  m.objects.delete('9,35'); m._worldStateRev = (m._worldStateRev || 0) + 1;
+  const pMine = m.findPath(m.hero.x, m.hero.y, 10, 35);
+  const gMine = pMine.steps.some(st => !!m.guardAt(st.x, st.y));
+  m.hero.x = 10; m.hero.y = 35; m.hero.movePoints -= pMine.total;
+  m.objects.get('10,35').data.owned = true; s.mines.gold = 1;
+  const mpAfterS2 = m.hero.movePoints;
+  const pChest = m.findPath(m.hero.x, m.hero.y, 8, 29);
+  const gChest = pChest.steps.some(st => !!m.guardAt(st.x, st.y));
+  m.hero.x = 8; m.hero.y = 29; m.hero.movePoints -= pChest.total;
+  m.objects.delete('8,29'); m._worldStateRev++;
+  const mpAfterS3 = m.hero.movePoints;
+  const inc = fakeUi.computeDailyIncome(s);
+  const doubleHaul = m.objects.get('10,35')?.data?.owned === true && !m.objects.get('8,29');
+  check('sim', 'Route 1: (4,34)->(8,35)[4.5]->(10,35)[2.0]->(8,29)[8.5], 0.0 MP left, unguarded, Double Haul, Day 2 income 800g',
+    s1.x === 8 && s1.y === 35 && mpAfterS1 === 10.5 && !gMine && mpAfterS2 === 8.5 && !gChest && mpAfterS3 === 0 && doubleHaul && inc.gold === 800,
+    `mp=[${mpAfterS1},${mpAfterS2},${mpAfterS3}] inc=${inc.gold}`);
+}
+
+// Route 2: (4,34) -> direct (10,35) intercepted at (10,34)[7.0] -> (10,35)[1.0] -> chest needs 8.5 (deficit 1.5) -> Wind March (+5, -4 MP) -> reject 2nd cast -> arrive (8,29) with 3.5 MP left
+{
+  const m = makeIsle673();
+  const h = { mp: 10, _hasteDay: 0 };
+  const pDirect = m.findPath(m.hero.x, m.hero.y, 10, 35);
+  const gIdx = pDirect.steps.findIndex(st => !!m.guardAt(st.x, st.y));
+  const intStep = pDirect.steps[gIdx];
+  const spent1 = pDirect.steps.slice(0, gIdx + 1).reduce((a, b) => a + b.cost, 0);
+  m.hero.x = intStep.x; m.hero.y = intStep.y; m.hero.movePoints -= spent1;
+  const mpAfterInt = m.hero.movePoints;
+  m.objects.delete('9,35'); m._worldStateRev = (m._worldStateRev || 0) + 1;
+  const pMine = m.findPath(m.hero.x, m.hero.y, 10, 35);
+  m.hero.x = 10; m.hero.y = 35; m.hero.movePoints -= pMine.total;
+  m.objects.get('10,35').data.owned = true;
+  const mpAfterMine = m.hero.movePoints;
+  const pChest = m.findPath(m.hero.x, m.hero.y, 8, 29);
+  const chestUnguarded = pChest.steps.every(st => !m.guardAt(st.x, st.y));
+  const deficit = pChest.total - m.hero.movePoints;
+  const eligible = chestUnguarded && deficit > 0.001 && deficit <= 5.001 && h.mp >= 4 && h._hasteDay !== m.day;
+  // Cast Wind March once
+  h.mp -= 4; m.hero.movePoints += 5; h._hasteDay = m.day;
+  const secondCastRejected = h._hasteDay === m.day;
+  const mpAfterHaste = m.hero.movePoints;
+  m.hero.x = 8; m.hero.y = 29; m.hero.movePoints -= pChest.total;
+  m.objects.delete('8,29'); m._worldStateRev++;
+  const doubleHaul = m.objects.get('10,35')?.data?.owned === true && !m.objects.get('8,29');
+  check('sim', 'Route 2: intercept (10,34)[7.0] -> mine [1.0] (7.0 left) -> deficit 1.5 -> Wind March (12.0 MP, 6 mana) -> 2nd cast rejected -> chest (3.5 left) & Double Haul',
+    intStep.x === 10 && intStep.y === 34 && mpAfterInt === 8 && mpAfterMine === 7 && deficit === 1.5 && eligible && mpAfterHaste === 12 && h.mp === 6 && secondCastRejected && m.hero.movePoints === 3.5 && doubleHaul,
+    `mp=[${mpAfterInt},${mpAfterMine},${mpAfterHaste},${m.hero.movePoints}] mana=${h.mp} def=${deficit}`);
+
+  // Serialize / JSON round-trip check (mid-route queuedGoal + owned mine + removed chest + mapSeed)
+  m.hero.queuedGoal = { x: 8, y: 29, targetX: 8, targetY: 29 };
+  const payload = JSON.parse(JSON.stringify(m.serialize()));
+  check('sim', 'WorldMap.serialize() JSON round-trip preserves mapSeed, queuedGoal, owned mine & claimed chest',
+    payload.mapSeed === 'ISLE-673' &&
+    payload.hero?.queuedGoal?.x === 8 && payload.hero?.queuedGoal?.y === 29 &&
+    payload.objects.some(o => o.x === 10 && o.y === 35 && o.kind === 'mine' && o.data?.owned === true) &&
+    !payload.objects.some(o => o.x === 8 && o.y === 29 && o.kind === 'pickup'),
+    `seed=${payload.mapSeed} objs=${payload.objects.length}`);
+}
+
+// Route 3: (4,34) -> chest (8,29) [12.5, 2.5 left] -> mine (10,35) [9.0, intercepted at (10,34)] -> even +5 Wind March = 7.5 < 9.0
+{
+  const m = makeIsle673();
+  const pC = m.findPath(m.hero.x, m.hero.y, 8, 29);
+  const gC = pC.steps.some(st => !!m.guardAt(st.x, st.y));
+  m.hero.x = 8; m.hero.y = 29; m.hero.movePoints -= pC.total;
+  const mpAfterC = m.hero.movePoints;
+  m.objects.delete('8,29'); m._worldStateRev = (m._worldStateRev || 0) + 1;
+  const pM = m.findPath(m.hero.x, m.hero.y, 10, 35);
+  const intStep = pM.steps.find(st => !!m.guardAt(st.x, st.y));
+  check('sim', 'Route 3: chest first (2.5 left, unguarded) -> mine needs 9.0 (intercept 10,34), even +5 Wind March (7.5 < 9.0) cannot finish Day 1',
+    !gC && mpAfterC === 2.5 && pM.total === 9 && intStep?.x === 10 && intStep?.y === 34 && (mpAfterC + 5) < pM.total,
+    `mpAfterC=${mpAfterC} pM=${pM.total} withHaste=${mpAfterC + 5} int=${intStep?.x},${intStep?.y}`);
+}
+
+// ---------- (h) Wave 2: ⑤ 「趁夜突袭」 parity vs real WorldMap.prototype.growMonsters() ----------
+console.log('\n=== (h) Night Raid Predictor Parity (⑤) ===');
+{
+  const { UNITS } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  const { MINES } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  const armyPowerSrc = mainSrc.match(/function armyPower\(stacks = \[\]\) \{[\s\S]*?\n\}/)?.[0];
+  const gpSrc = mainSrc.match(/function getMonsterGrowthPreview\(obj, st = state, diff = DIFF\) \{[\s\S]*?\n\}/)?.[0];
+  const hoverSrc = mainSrc.match(/function buildMapHoverHtml\(obj\) \{[\s\S]*?\n\}/)?.[0];
+  check('night-raid', 'extracted armyPower, getMonsterGrowthPreview, buildMapHoverHtml', !!(armyPowerSrc && gpSrc && hoverSrc));
+
+  const runGp = new Function('UNITS', 'DIFF', `${armyPowerSrc}\n${gpSrc}\nreturn getMonsterGrowthPreview;`);
+  const makeFakeWorldForGrow = (obj) => {
+    const fw = Object.create(WorldMap.prototype);
+    fw.objects = new Map([[`${obj.x},${obj.y}`, obj]]);
+    fw.refreshLabel = () => {};
+    return fw;
+  };
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+
+  // Schedule & small-stack Math.ceil across easy/normal/hard + dragon_fury
+  let parityOk = true;
+  const parityDetails = [];
+  for (const diffKey of ['easy', 'normal', 'hard']) {
+    setDifficulty(diffKey);
+    const liveD = getLiveDiff();
+    const gpFn = runGp(UNITS, liveD);
+    const orig = { kind: 'monster', x: 5, y: 5, data: { stacks: [{ type: 'ghost', count: 7 }, { type: 'dragon', count: 2 }], reward: 500 } };
+    const beforeStr = JSON.stringify(orig);
+    const st = { day: 1, mutators: [], hero: { army: [{ type: 'pikeman', count: 20 }] } };
+    const p1 = gpFn(orig, st, liveD);
+    if (JSON.stringify(orig) !== beforeStr) { parityOk = false; parityDetails.push(`${diffKey}:mutated`); }
+    const mObj = clone(orig);
+    makeFakeWorldForGrow(mObj).growMonsters();
+    const actualCount = mObj.data.stacks.reduce((a, s) => a + s.count, 0);
+    if (p1.nextCount !== actualCount || p1.growStep !== 3 || p1.growsTomorrow !== false || p1.daysUntilGrowth !== 2) {
+      parityOk = false;
+      parityDetails.push(`${diffKey}:d1 pred=${p1.nextCount} act=${actualCount}`);
+    }
+    // Day 2 & Day 3 schedule
+    const p2 = gpFn(mObj, { ...st, day: 2 }, liveD);
+    const p3 = gpFn(mObj, { ...st, day: 3 }, liveD);
+    if (!p2.growsTomorrow || p2.daysUntilGrowth !== 1 || p3.growsTomorrow || p3.daysUntilGrowth !== 3) {
+      parityOk = false; parityDetails.push(`${diffKey}:sched`);
+    }
+    // Step 2 prediction matches actual second growMonsters()
+    makeFakeWorldForGrow(mObj).growMonsters();
+    const actualCount2 = mObj.data.stacks.reduce((a, s) => a + s.count, 0);
+    if (p2.nextCount !== actualCount2) {
+      parityOk = false; parityDetails.push(`${diffKey}:step2 pred=${p2.nextCount} act=${actualCount2}`);
+    }
+  }
+  setDifficulty('normal');
+  const normD = getLiveDiff();
+  const gpNormal = runGp(UNITS, normD);
+  // dragon_fury schedule (growStep=2, Day 1 -> growsTomorrow=true)
+  const dfObj = { kind: 'monster', x: 1, y: 1, data: { stacks: [{ type: 'ghost', count: 7 }, { type: 'dragon', count: 2 }], reward: 500 } };
+  const pDf = gpNormal(dfObj, { day: 1, mutators: ['dragon_fury'], hero: { army: [{ type: 'pikeman', count: 20 }] } }, normD);
+  const ghost7To8 = gpNormal({ kind: 'monster', x: 1, y: 1, data: { stacks: [{ type: 'ghost', count: 7 }], reward: 100 } }, { day: 1, mutators: [], hero: { army: [{ type: 'pikeman', count: 10 }] } }, normD);
+  const dragon2To3 = gpNormal({ kind: 'monster', x: 1, y: 1, data: { stacks: [{ type: 'dragon', count: 2 }], reward: 100 } }, { day: 1, mutators: [], hero: { army: [{ type: 'pikeman', count: 10 }] } }, normD);
+  check('night-raid', 'parity across easy/normal/hard, Day 1/2/3, dragon_fury & small-stack Math.ceil (7->8, 2->3) + immutable',
+    parityOk && pDf.growStep === 2 && pDf.growsTomorrow === true && pDf.daysUntilGrowth === 1 && ghost7To8.nextCount === 8 && dragon2To3.nextCount === 3,
+    parityDetails.join('; ') || `g=${ghost7To8.nextCount} d=${dragon2To3.nextCount} dfStep=${pDf.growStep}`);
+
+  // Missing baseCounts with stale growCount matches lazy init in growMonsters()
+  const staleObj = { kind: 'monster', x: 2, y: 2, data: { stacks: [{ type: 'ghost', count: 14 }], growCount: 5, reward: 200 } };
+  const pStale = gpNormal(staleObj, { day: 2, mutators: [], hero: { army: [{ type: 'pikeman', count: 20 }] } }, normD);
+  const staleClone = clone(staleObj);
+  makeFakeWorldForGrow(staleClone).growMonsters();
+  // Cap test
+  const capObj = { kind: 'monster', x: 2, y: 2, data: { stacks: [{ type: 'ghost', count: 20 }], baseCounts: [10], growCount: Math.ceil(normD.monsterGrowMax / normD.monsterGrowRate), reward: 200 } };
+  const pCap = gpNormal(capObj, { day: 30, mutators: [], hero: { army: [{ type: 'pikeman', count: 20 }] } }, normD);
+  // Non-monster returns null
+  const nonMonster = gpNormal({ kind: 'mine', x: 1, y: 1, data: {} }, { day: 1 }, normD);
+  // 0.92 tier escalation test
+  const armyPowFn = new Function('UNITS', `${armyPowerSrc}\nreturn armyPower;`)(UNITS);
+  const foeNowPow = armyPowFn([{ type: 'ghost', count: 10 }]);
+  // Set player power so foeNow/myPow = 0.88 (< 0.92, tier 1) and foeNext (11 ghosts, 1.1x) / myPow = 0.968 (>= 0.92, tier 2)
+  const unitPickPow = armyPowFn([{ type: 'pikeman', count: 1 }]);
+  const myCount = Math.round((foeNowPow / 0.88) / unitPickPow);
+  const pTier = gpNormal({ kind: 'monster', x: 3, y: 3, data: { stacks: [{ type: 'ghost', count: 10 }], baseCounts: [10], growCount: 0, reward: 100 } }, { day: 2, mutators: [], hero: { army: [{ type: 'pikeman', count: myCount }] } }, normD);
+  check('night-raid', 'stale growCount without baseCounts matches growMonsters(), cap detection, non-monster null, 0.92 tierWorsens',
+    pStale.nextCount === staleClone.data.stacks[0].count && pCap.atCap === true && pCap.deltaTroops === 0 &&
+    nonMonster === null && pTier.tierNow === 1 && pTier.tierNext === 2 && pTier.tierWorsens === true,
+    `stale=${pStale.nextCount}/${staleClone.data.stacks[0].count} cap=${pCap.atCap}/${pCap.deltaTroops} tier=${pTier.tierNow}->${pTier.tierNext}`);
+
+  // buildMapHoverHtml emits at most 1 .tt-growth line, omits atCap, zero CJK in EN
+  const buildHover = new Function('UNITS', 'MINES', 'DIFF', 'state', 'getLang', 'i18nT', 'unitName', 'enemyNameLabel', 'battleTitleLabel', 'mineName', 'resName', 'artifactName', 'artifactDesc', 'landmarkName', 'landmarkDesc', 'ARTIFACTS_FULL', 'ARTIFACTS', 'ARTIFACT_SETS', 'LANDMARKS',
+    `${armyPowerSrc}\n${gpSrc}\n${hoverSrc}\nreturn buildMapHoverHtml;`);
+  const hoverRun = (obj, day, lang) => {
+    i18n.setLang(lang);
+    const st = { day, mutators: [], hero: { army: [{ type: 'pikeman', count: myCount }], artifacts: [] }, relicStash: [] };
+    return buildHover(UNITS, MINES, normD, st, () => lang, (k, d) => i18n.t(k) === k ? d : i18n.t(k), (_t, d) => d, (_t, d) => d, (_t, d) => d, (_t, d) => d, (_t, d) => d, (_t, d) => d, (_t, d) => d, (_t, d) => d, (_t, d) => d, {}, {}, {}, {})(obj);
+  };
+  const hUrgentEn = hoverRun({ kind: 'monster', x: 3, y: 3, data: { stacks: [{ type: 'ghost', count: 10 }], baseCounts: [10], growCount: 0, reward: 100 } }, 2, 'en');
+  const hUpZh = hoverRun({ kind: 'monster', x: 3, y: 3, data: { stacks: [{ type: 'ghost', count: 10 }], baseCounts: [10], growCount: 0, reward: 100 } }, 1, 'zh');
+  const hCapEn = hoverRun(capObj, 30, 'en');
+  const countGrowthDiv = (s) => (s.match(/class="tt-growth /g) || []).length;
+  const hUrgLine = hUrgentEn.match(/<div class="tt-growth is-urgent">[\s\S]*?<\/div>/)?.[0] || '';
+  check('night-raid', 'buildMapHoverHtml emits 1 .tt-growth (is-urgent / is-upcoming), omits atCap, zero CJK in EN',
+    countGrowthDiv(hUrgentEn) === 1 && /class="tt-growth is-urgent"/.test(hUrgentEn) && !CJK_RE.test(hUrgLine) &&
+    countGrowthDiv(hUpZh) === 1 && /class="tt-growth is-upcoming"/.test(hUpZh) &&
+    countGrowthDiv(hCapEn) === 0);
+
+  // UI.prototype.openMapObjectInspect behavioral tests
+  let lastModalBody = '';
+  const inspUi = Object.create(UI.prototype);
+  inspUi._isRerenderingModal = true;
+  inspUi.openModal = (b) => { lastModalBody = String(b ?? ''); };
+  inspUi.attachTooltips = () => {};
+  const mObjTest = { kind: 'monster', x: 9, y: 35, data: { stacks: [{ type: 'ghost', count: 10 }], reward: 100 } };
+  const baseSt = { hero: { skills: {} } };
+  i18n.setLang('en');
+  inspUi.openMapObjectInspect(mObjTest, baseSt, 100, 90);
+  const legNoLine = !lastModalBody.includes('scout-growth-line');
+  inspUi.openMapObjectInspect(mObjTest, baseSt, 100, 90, { growthPreview: { atCap: false, growsTomorrow: true, deltaTroops: 1, todayPower: 100, nextPower: 110, deltaPct: 10, daysUntilGrowth: 1, tierWorsens: true } });
+  const urgEnLine = lastModalBody.match(/<div class="scout-growth-line is-urgent">[\s\S]*?<\/div>/)?.[0] || '';
+  const urgOk = !!urgEnLine && urgEnLine.includes('Tier Up') && !CJK_RE.test(urgEnLine);
+  inspUi.openMapObjectInspect(mObjTest, baseSt, 100, 90, { growthPreview: { atCap: false, growsTomorrow: false, deltaTroops: 1, todayPower: 100, nextPower: 110, deltaPct: 10, daysUntilGrowth: 2, tierWorsens: false } });
+  const upOk = /<div class="scout-growth-line is-upcoming">/.test(lastModalBody) && !CJK_RE.test(lastModalBody.match(/<div class="scout-growth-line is-upcoming">[\s\S]*?<\/div>/)?.[0] || '');
+  inspUi.openMapObjectInspect(mObjTest, baseSt, 100, 90, { growthPreview: { atCap: true, growsTomorrow: false, deltaTroops: 0 } });
+  const capOk = /<div class="scout-growth-line is-cap">/.test(lastModalBody);
+  inspUi.openMapObjectInspect(mObjTest, baseSt, 100, 90, { growthPreview: { atCap: false, growsTomorrow: true, deltaTroops: 0 } });
+  const zeroDeltaOmitted = !lastModalBody.includes('scout-growth-line');
+  inspUi.openMapObjectInspect({ kind: 'mine', x: 10, y: 35, data: { mine: 'gold' } }, baseSt, 100, 0, { growthPreview: { atCap: false, growsTomorrow: true, deltaTroops: 2 } });
+  const nonMonsterOmitted = !lastModalBody.includes('scout-growth-line');
+  check('night-raid', 'UI.openMapObjectInspect() handles legacy, urgent+tierUp, upcoming, cap, zero-delta, non-monster, EN zero CJK',
+    legNoLine && urgOk && upOk && capOk && zeroDeltaOmitted && nonMonsterOmitted,
+    `${legNoLine}/${urgOk}/${upOk}/${capOk}/${zeroDeltaOmitted}/${nonMonsterOmitted}`);
+}
+
+// ---------- (i) Wave 2: ④ 「第一笔王国投资」 behavioral tests (real UI.prototype.openCastle) ----------
+console.log('\n=== (i) First Kingdom Investment Behavioral Tests (④) ===');
+{
+  const { TOWN_BUILDINGS } = await import(pathToFileURL(path.join(ROOT, 'js/content.js')).href);
+  const { BARRACKS_COST } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  check('invest', 'city_hall payback math matches js/content.js (2000 / 500 = 4 days)',
+    TOWN_BUILDINGS.city_hall.cost.gold === 2000 && TOWN_BUILDINGS.city_hall.incomeGold === 500);
+
+  // Interactive HTML-backed mock town-screen element to execute REAL UI.prototype.openCastle()
+  const makeHtmlContainer = (id) => {
+    let htmlStr = '';
+    const elsById = new Map();
+    const elList = [];
+    const parseAttrs = (raw) => {
+      const attrs = {};
+      for (const m of raw.matchAll(/([\w-]+)="([^"]*)"/g)) attrs[m[1]] = m[2];
+      return attrs;
+    };
+    const makeBtnNode = (attrs, tag = 'BUTTON') => {
+      const node = makeMockEl(attrs.id || '', { classes: (attrs.class || '').split(/\s+/).filter(Boolean) });
+      node.tagName = tag;
+      node.disabled = /\bdisabled\b/.test(attrs.__raw || '');
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k === '__raw') continue;
+        if (k.startsWith('data-')) {
+          const camel = k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+          node.dataset[camel] = v;
+        }
+        node.setAttribute(k, v);
+      }
+      return node;
+    };
+    const el = makeMockEl(id, { classes: id === 'town-screen' ? ['hidden'] : [] });
+    Object.defineProperty(el, 'innerHTML', {
+      get() { return htmlStr; },
+      set(v) {
+        htmlStr = String(v ?? '');
+        elsById.clear();
+        elList.length = 0;
+        for (const m of htmlStr.matchAll(/<button\b([^>]*)>/g)) {
+          const attrs = parseAttrs(m[1]);
+          attrs.__raw = m[1];
+          const n = makeBtnNode(attrs, 'BUTTON');
+          elList.push(n);
+          if (attrs.id) elsById.set(attrs.id, n);
+        }
+      },
+    });
+    el.querySelector = (sel) => {
+      if (sel.startsWith('#')) return elsById.get(sel.slice(1)) || null;
+      return null;
+    };
+    el.querySelectorAll = (sel) => {
+      if (sel === 'button[data-build]') return elList.filter(e => e.getAttribute('data-build') !== null);
+      if (sel === 'button[data-invest-barracks]') return elList.filter(e => e.getAttribute('data-invest-barracks') !== null);
+      if (sel === '.tab-btn' || sel === '.tab-btn[data-tab]') return elList.filter(e => e.classList.contains('tab-btn') && e.getAttribute('data-tab') !== null);
+      return [];
+    };
+    el.getButton = (bid) => elsById.get(bid) || null;
+    el.getRawHtml = () => htmlStr;
+    return el;
+  };
+
+  const runCastleScenario = (state, lang = 'zh') => {
+    i18n.setLang(lang);
+    const ts = makeMockEl('town-screen', { classes: ['hidden'] });
+    const townBpPanel = makeHtmlContainer('town-bp-panel');
+    const townDrawer = makeHtmlContainer('town-drawer');
+    const townDock = makeHtmlContainer('town-dock');
+    const townHeader = makeHtmlContainer('town-header');
+    const townQuickPills = makeHtmlContainer('town-quick-pills');
+    const townHotkeyStrip = makeMockEl('town-hotkey-strip');
+    const townShowcaseExit = makeMockEl('town-showcase-exit');
+    const townWhisper = makeMockEl('town-whisper');
+    const modal = makeMockEl('modal', { classes: ['hidden'] });
+    const modalBox = makeMockEl('modal-box');
+    const allContainers = [townBpPanel, townDrawer, townDock, townHeader, townQuickPills];
+    ts.querySelector = (sel) => {
+      for (const c of allContainers) { const r = c.querySelector(sel); if (r) return r; }
+      return null;
+    };
+    ts.querySelectorAll = (sel) => allContainers.flatMap(c => c.querySelectorAll(sel));
+    ts.getButton = (bid) => {
+      for (const c of allContainers) { const b = c.getButton(bid); if (b) return b; }
+      return null;
+    };
+    ts.getRawHtml = () => townDrawer.getRawHtml();
+    ts.contains = () => false;
+
+    const prevTs = mockElements.get('town-screen');
+    const prevModal = mockElements.get('modal');
+    const prevUp = mockElements.get('btn-up-barracks');
+    mockElements.set('town-screen', ts);
+    mockElements.set('modal', modal);
+    const origGetById = globalThis.document.getElementById;
+    globalThis.document.getElementById = (id) => ts.getButton(id) || origGetById(id);
+    const castleUi = Object.create(UI.prototype);
+    castleUi.els = {
+      townScreen: ts, townBpPanel, townDrawer, townDock, townHeader, townQuickPills,
+      townHotkeyStrip, townShowcaseExit, townWhisper, modal, modalBox,
+      toasts: { querySelectorAll: () => [] }, labels: null, floaters: null,
+    };
+    castleUi.hideTooltip = () => {};
+    castleUi.stopConfetti = () => {};
+    castleUi.clearStackHoverPreview = () => {};
+    castleUi.hideRegionDiscovery = () => {};
+    castleUi.hideWeekBanner = () => {};
+    castleUi.setTownHoverInfo = () => {};
+    castleUi.showTownBuildBanner = () => {};
+    castleUi.attachTooltips = () => {};
+    castleUi.toast = () => {};
+    castleUi.isTownOpen = () => !ts.classList.contains('hidden');
+    castleUi.openCastle(state, () => {}, { castleTheme: 'royal' });
+    const cleanup = () => {
+      globalThis.document.getElementById = origGetById;
+      if (prevTs) mockElements.set('town-screen', prevTs); else mockElements.delete('town-screen');
+      if (prevModal) mockElements.set('modal', prevModal); else mockElements.delete('modal');
+      if (prevUp) mockElements.set('btn-up-barracks', prevUp); else mockElements.delete('btn-up-barracks');
+    };
+    return { ts, castleUi, cleanup };
+  };
+
+  const mkState = (gold = 3000, wood = 10, ore = 10, extra = {}) => ({
+    day: 1, res: { gold, wood, ore }, mines: { gold: 0, sawmill: 0, ore: 0 },
+    buildings: {}, barracksUpgraded: false, capturedCastles: 0, garrison: [],
+    hero: { id: 'h0', name: 'Roland', classId: 'paladin', level: 1, atk: 2, def: 2, mp: 10, mpMax: 10, army: [{ type: 'pikeman', count: 10 }] },
+    ...extra,
+  });
+
+  // 1) Pristine castle on recruit & build tabs (ZH & EN), unique #btn-up-barracks (Wave 6b: inside advisor bar on recruit, 0 on build)
+  const s1 = mkState(3000, 10, 10);
+  const c1 = runCastleScenario(s1, 'zh');
+  try {
+    const recHtml = c1.ts.getRawHtml();
+    const hasInvestRec = /id="castle-advisor-bar"[^>]*is-first-invest/.test(recHtml) &&
+      recHtml.includes('data-invest-opt="city_hall"') && recHtml.includes('data-invest-opt="barracks"');
+    const upBrkCountRec = (recHtml.match(/id="btn-up-barracks"/g) || []).length;
+    const upBrkIsInvest = /id="btn-up-barracks"[^>]*data-invest-barracks="1"/.test(recHtml);
+    const noDupRecruitCta = !recHtml.includes('id="btn-advisor-invest-barracks"');
+    c1.ts.querySelectorAll('.tab-btn[data-tab]').find(b => b.getAttribute('data-tab') === 'build')?.onclick?.();
+    const buildHtml = c1.ts.getRawHtml();
+    const hasInvestBuild = /id="castle-advisor-bar"[^>]*is-first-invest/.test(buildHtml) &&
+      buildHtml.includes('id="btn-advisor-smart-build"') &&
+      /id="btn-advisor-invest-barracks"[^>]*data-invest-barracks="1"/.test(buildHtml);
+    const upBrkCountBuild = (buildHtml.match(/id="btn-up-barracks"/g) || []).length;
+    check('invest', 'pristine castle renders is-first-invest on BOTH tabs; #btn-up-barracks unique on recruit (inside advisor) & 0 on build',
+      hasInvestRec && upBrkCountRec === 1 && upBrkIsInvest && noDupRecruitCta && hasInvestBuild && upBrkCountBuild === 0,
+      `rec=${hasInvestRec}(up=${upBrkCountRec},inv=${upBrkIsInvest}) build=${hasInvestBuild}(up=${upBrkCountBuild})`);
+
+    // Building City Hall deducts 2000/5/5, closes is-first-invest, restores focus & restores #btn-up-barracks in normal .barracks on recruit
+    let focusTargetId = null;
+    const prevActive = globalThis.document.activeElement;
+    globalThis.document.activeElement = globalThis.document.body;
+    const origGetBtn = c1.ts.getButton.bind(c1.ts);
+    const origQuerySel = c1.ts.querySelector.bind(c1.ts);
+    c1.ts.querySelector = (sel) => {
+      const el = sel.includes('btn-advisor-smart-build')
+        ? origGetBtn('btn-advisor-smart-build')
+        : (sel === '.tab-btn.active' ? c1.ts.querySelectorAll('.tab-btn').find(b => b.classList.contains('active')) : origQuerySel(sel));
+      if (el) el.focus = () => { focusTargetId = el.id || el.getAttribute('data-tab') || 'active-tab'; };
+      return el;
+    };
+    c1.ts.getButton('btn-advisor-smart-build').onclick();
+    globalThis.document.activeElement = prevActive;
+    const chBuiltOk = s1.buildings.city_hall === true && s1.res.gold === 1000 && s1.res.wood === 5 && s1.res.ore === 5 &&
+      !c1.ts.getRawHtml().includes('is-first-invest');
+    c1.ts.querySelectorAll('.tab-btn[data-tab]').find(b => b.getAttribute('data-tab') === 'recruit')?.onclick?.();
+    const postChRec = c1.ts.getRawHtml();
+    const restoredUpBrk = (postChRec.match(/id="btn-up-barracks"/g) || []).length === 1 &&
+      !/id="btn-up-barracks"[^>]*data-invest-barracks/.test(postChRec);
+    check('invest', 'clicking City Hall deducts 2000/5/5, closes is-first-invest, restores focus & normal #btn-up-barracks on recruit',
+      chBuiltOk && !!focusTargetId && restoredUpBrk, `res=${JSON.stringify(s1.res)} focus=${focusTargetId} restoredUp=${restoredUpBrk}`);
+  } finally { c1.cleanup(); }
+
+  // 2) Upgrading Barracks via #btn-up-barracks on pristine recruit deducts BARRACKS_COST ONCE, sets barracksUpgraded, closes is-first-invest & restores focus
+  const s2 = mkState(3000, 10, 10);
+  const c2 = runCastleScenario(s2, 'en');
+  try {
+    const enAdvisor = c2.ts.getRawHtml().match(/<div id="castle-advisor-bar"[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/)?.[0] || '';
+    const enClean = !!enAdvisor && !CJK_RE.test(enAdvisor);
+    let brkFocus = null;
+    const prevActive2 = globalThis.document.activeElement;
+    globalThis.document.activeElement = globalThis.document.body;
+    const origQuerySel2 = c2.ts.querySelector.bind(c2.ts);
+    c2.ts.querySelector = (sel) => {
+      const el = sel.startsWith('.tab-btn.active')
+        ? c2.ts.querySelectorAll('.tab-btn').find(b => b.classList.contains('active'))
+        : origQuerySel2(sel);
+      if (el) el.focus = () => { brkFocus = el.id || el.getAttribute('data-tab') || 'tab'; };
+      return el;
+    };
+    c2.ts.getButton('btn-up-barracks').onclick();
+    globalThis.document.activeElement = prevActive2;
+    const brkOk = s2.barracksUpgraded === true &&
+      s2.res.gold === 3000 - BARRACKS_COST.gold &&
+      s2.res.wood === 10 - BARRACKS_COST.wood &&
+      s2.res.ore === 10 - BARRACKS_COST.ore &&
+      !c2.ts.getRawHtml().includes('is-first-invest');
+    check('invest', 'EN is-first-invest zero CJK leak & pristine #btn-up-barracks deducts cost ONCE, closes bar & restores focus',
+      enClean && brkOk && !!brkFocus, `enClean=${enClean} brk=${s2.barracksUpgraded} res=${JSON.stringify(s2.res)} focus=${brkFocus}`);
+  } finally { c2.cleanup(); }
+
+  // 3) Unaffordable state disables both CTAs with shortfall text; any built building suppresses is-first-invest on recruit tab
+  const s3 = mkState(500, 1, 1);
+  const c3 = runCastleScenario(s3, 'en');
+  try {
+    const chBtn = c3.ts.getButton('btn-invest-city-hall');
+    const brkBtn = c3.ts.getButton('btn-up-barracks');
+    const disOk = chBtn?.disabled === true && brkBtn?.disabled === true &&
+      /Need/.test(c3.ts.getRawHtml().match(/id="btn-invest-city-hall"[^>]*>([^<]+)</)?.[1] || '') &&
+      /Need/.test(c3.ts.getRawHtml().match(/id="btn-up-barracks"[^>]*>([^<]+)</)?.[1] || '');
+    check('invest', 'unaffordable pristine castle disables both invest CTAs with shortfall text', disOk);
+  } finally { c3.cleanup(); }
+
+  const s4 = mkState(3000, 10, 10, { buildings: { tavern: true } });
+  const c4 = runCastleScenario(s4, 'zh');
+  try {
+    const recNoInvest = !c4.ts.getRawHtml().includes('is-first-invest') && !c4.ts.getRawHtml().includes('castle-advisor-bar');
+    check('invest', 'any existing building closes is-first-invest (no advisor bar on recruit tab)', recNoInvest);
+  } finally { c4.cleanup(); }
+}
+
+// ---------- (j) E2E collapsed-panel adaptation checks ----------
+console.log('\n=== (j) E2E Collapsed-Panel Adaptation Checks ===');
+const e2eAdapted = [
+  ['tests/homm_e2e10_steam.mjs', ['ensureStartPanel', 'ensureBattleAux', 'btn-start-custom', 'btn-start-more', 'btn-battle-aux-toggle']],
+  ['tests/homm_capture_all.mjs', ['ensureStartPanel', 'ensureBattleAux', 'btn-start-custom', 'btn-start-more', 'btn-battle-aux-toggle']],
+  ['tests/homm_e2e3.mjs', ['ensureStartPanel', 'btn-start-custom', 'start-custom-panel']],
+  ['tests/homm_e2e5.mjs', ['btn-battle-aux-toggle', 'battle-aux-group']],
+  ['tests/homm_responsive_audit.mjs', ['btn-start-custom', 'start-custom-panel']],
+];
+for (const [rel, toks] of e2eAdapted) {
+  const src = read(rel);
+  const ok = toks.every(tk => src.includes(tk));
+  check('e2e-adapt', `${rel} expands collapsed panel before interacting`, ok, toks.filter(tk => !src.includes(tk)).join(', '));
+}
+
+// ---------- (k) Wave 4 Regression Checks (gameplay #33, ui-i18n #32, layout-css #30) ----------
+console.log('\n=== (k) Wave 4 Regression Checks ===');
+// gameplay (#33)
+const cancelDdBody = mainSrc.slice(mainSrc.indexOf('function cancelDimensionDoorTargeting('), mainSrc.indexOf('function cancelDimensionDoorTargeting(') + 700);
+check('wave4', 'cancelDimensionDoorTargeting() refreshes UI on cancel with feedback',
+  /if \(state\.mode === 'map' && !state\.over && world\?\.built\) refreshUI\(\);/.test(cancelDdBody));
+const etCatchIdx = mainSrc.indexOf('}).catch(() => {', mainSrc.indexOf('world.runEnemyTurn'));
+const etCatchBody = etCatchIdx > 0 ? mainSrc.slice(etCatchIdx, etCatchIdx + 320) : '';
+check('wave4', 'endTurn() .catch() resets world.enemyTurn = false and calls refreshUI()',
+  /if \(world\) world\.enemyTurn = false;/.test(etCatchBody) && /refreshUI\(\);/.test(etCatchBody));
+const battleEntryClears = (mainSrc.match(/_cachedPrimaryAction = null;\s*\n\s*_lastPrimaryActionSig = '';\s*\n\s*ui\.updatePrimaryAction\?\.\(null\);/g) || []).length;
+check('wave4', 'all 3 battle entries (arena, skirmish, startBattle) clear primary action state',
+  battleEntryClears === 3, `count=${battleEntryClears}`);
+
+// ui-i18n (#32)
+const i18nSrc = read('js/i18n.js');
+check('wave4', 'applyStaticI18n() uses setTipAria for #btn-lang-toggle',
+  /setTipAria\('#btn-lang-toggle',\s*'tip\.langToggle'\)/.test(i18nSrc));
+// Behavioral check: #btn-lang-toggle aria-label switches ZH <-> EN with zero duplicate title
+const langAriaMock = makeMockEl('btn-lang-toggle', { text: 'EN', dataset: { btipBound: '1' } });
+langAriaMock.setAttribute('title', '切换简体中文 / English');
+mockElements.set('btn-lang-toggle', langAriaMock);
+i18n.setLang('en');
+i18n.applyStaticI18n();
+const langEnAria = langAriaMock.getAttribute('aria-label') || '';
+const langNoDupTitle = langAriaMock.getAttribute('title') === null && langAriaMock.dataset.ctip === langEnAria;
+i18n.setLang('zh');
+i18n.applyStaticI18n();
+const langZhAria = langAriaMock.getAttribute('aria-label') || '';
+check('wave4', '#btn-lang-toggle aria-label switches cleanly ZH<->EN with zero CJK in EN & no dup title',
+  !!langEnAria && !CJK_RE.test(langEnAria) && langNoDupTitle && !!langZhAria && CJK_RE.test(langZhAria),
+  `en="${langEnAria}" zh="${langZhAria}" title=${String(langAriaMock.getAttribute('title'))}`);
+
+// openCastle restoreInvestFocus guards + non-first-invest no-steal
+check('wave4', 'openCastle() restoreInvestFocus guards wasFirstInvest & connected activeElement',
+  /const restoreInvestFocus = \(selectors\) => \{/.test(uiSrc) &&
+  /if \(act && act !== document\.body && act !== document\.documentElement && act\.isConnected\) return;/.test(uiSrc) &&
+  (uiSrc.match(/if \(wasFirstInvest\) restoreInvestFocus\(/g) || []).length === 2);
+
+// openAdventureSpells autoFocusPending & rerenderFocusKey data-adv-school
+check('wave4', 'openModal rerenderFocusKey tracks data-adv-school & openAdventureSpells gates autoFocusPending',
+  /act\.dataset\?\.advSchool/.test(uiSrc) &&
+  /attr:\s*'data-adv-school'/.test(uiSrc) &&
+  /let autoFocusPending = !!highlightSpell;/.test(uiSrc) &&
+  /btn\.onclick = \(\) => \{ autoFocusPending = false;/.test(uiSrc) &&
+  /const shouldAutoFocus = autoFocusPending && !this\._isRerenderingModal;/.test(uiSrc));
+
+// layout-css (#30)
+check('wave4', 'CSS focus-visible halo on #battlebar.is-auto-active #btn-battle-aux-toggle:focus-visible',
+  /#battlebar\.is-auto-active\s+#btn-battle-aux-toggle:focus-visible\s*\{[^}]*box-shadow:/s.test(css));
+check('wave4', 'CSS focus-visible glow on #herobar #btn-primary-action:focus-visible (+ cb-mode)',
+  /#herobar\s+#btn-primary-action:focus-visible/.test(css) &&
+  /body\.cb-mode\s+#herobar\s+#btn-primary-action:focus-visible/.test(css));
+check('wave4', 'CSS Dread town pills toggle parity (+ cb-mode)',
+  /#town-screen\.theme-dread\.town-pills-open\s+#btn-town-pills-toggle/.test(css) &&
+  /body\.cb-mode[\s\S]*?#town-screen\.theme-dread\.town-pills-open\s+#btn-town-pills-toggle/.test(css));
+
+// ---------- (l) Wave 5b Regression Checks (gameplay #43, layout-css #44, ui-i18n #45) ----------
+console.log('\n=== (l) Wave 5b Regression Checks ===');
+const switchHeroBody = mainSrc.slice(mainSrc.indexOf('function switchHero(idx)'), mainSrc.indexOf('function switchHero(idx)') + 520);
+check('wave5b', 'switchHero(idx) cancels Dimension Door and refreshes UI on active-tab click',
+  /const cancelledDimDoor = world\?\.dimDoorActive \? cancelDimensionDoorTargeting\(false\) : false;/.test(switchHeroBody) &&
+  /if \(cancelledDimDoor\) refreshUI\(\);/.test(switchHeroBody) &&
+  switchHeroBody.indexOf('if (cancelledDimDoor) refreshUI();') < switchHeroBody.indexOf('return;\n  }'));
+
+const battleRecChunk = mainSrc.slice(mainSrc.indexOf('state.lastBattleReport = rec;') - 500, mainSrc.indexOf('state.lastBattleReport = rec;'));
+check('wave5b', 'onBattleEnd() rec includes optional campaignChapter & mutators fields',
+  /campaignChapter:\s*state\.campaignChapter \|\| null/.test(battleRecChunk) &&
+  /mutators:\s*state\.mutators\?\.length \? \[\.\.\.state\.mutators\] : null/.test(battleRecChunk));
+
+// openBattleReportModal br.challengeIsle673 gating (legacy vs mutators vs campaignChapter)
+{
+  let brCopied = '';
+  const brUi = Object.create(UI.prototype);
+  brUi.toast = () => {};
+  brUi.copyTextSafe = (txt) => { brCopied = txt; };
+  brUi.openModal = () => {};
+  const brCopyBtn = makeMockEl('btn-copy-report');
+  const brCloseBtn = makeMockEl('btn-close-modal');
+  mockElements.set('btn-copy-report', brCopyBtn);
+  mockElements.set('btn-close-modal', brCloseBtn);
+  i18n.setLang('en');
+  brUi.openBattleReportModal([{ day: 1, title: 'Ghost', rounds: 2, kills: 14, squads: [], scenario: 'classic', diff: 'normal', mapSeed: 'ISLE-673' }]);
+  brCopyBtn.onclick();
+  const legOk = brCopied.includes('Same seed challenge:');
+  brUi.openBattleReportModal([{ day: 1, title: 'Ghost', rounds: 2, kills: 14, squads: [], scenario: 'classic', diff: 'normal', mapSeed: 'ISLE-673', mutators: ['dragon_fury'] }]);
+  brCopyBtn.onclick();
+  const mutSuppressed = !brCopied.includes('Same seed challenge:');
+  brUi.openBattleReportModal([{ day: 1, title: 'Ghost', rounds: 2, kills: 14, squads: [], scenario: 'classic', diff: 'normal', mapSeed: 'ISLE-673', campaignChapter: 1 }]);
+  brCopyBtn.onclick();
+  const campSuppressed = !brCopied.includes('Same seed challenge:');
+  check('wave5b', 'openBattleReportModal gates br.challengeIsle673 on !mutators && !campaignChapter (legacy preserved)',
+    legOk && mutSuppressed && campSuppressed, `${legOk}/${mutSuppressed}/${campSuppressed}`);
+}
+
+// localizeRuntimeText() for all 9 Round 1/2 Chinese runtime strings (+ variants)
+{
+  i18n.setLang('en');
+  const cases = [
+    ['首日双收 · 金矿 +300/天，明日预计 +800 金', ['Day 1 Double Haul!', '+300/d', '+800g']],
+    ['首日目标：击败金矿守卫，今日内带回金矿与宝箱！', ['Day 1 Goal:', 'Gold Mine', 'Chest']],
+    ['道路已打开 · 占领金矿 (+300/天)', ['Path cleared', 'Gold Mine', '+300/d']],
+    ['胜利 · +150 金 · +120 经验', ['Victory', '+150 Gold', '+120 XP']],
+    ['胜利 · +150 金 · +120 经验 · 升到 Lv.2，获得技能点！', ['+150 Gold', '+120 XP', 'Lv.2', '+1 Skill Pt']],
+    ['胜利 · +150 金 · +120 经验（升至 Lv.3！）', ['+150 Gold', '+120 XP', 'Level 3!']],
+    ['研读宝箱兵书：经验 +500', ['Tome of War:', '+500 XP']],
+    ['研读宝箱兵书：经验 +500 · 升到 Lv.3，获得技能点！', ['Tome of War:', '+500 XP', 'Lv.3', '+1 Skill Pt']],
+    ['研读宝箱兵书：经验 +500（升至 Lv.2！）', ['Tome of War:', '+500 XP', 'Level 2!']],
+    ['施放【疾风行军】：当前英雄今日移动力 +5！', ['Cast [Wind March]', '+5 Move Points']],
+    ['🌙 趁夜突袭：明日成长 +3 兵（战力 80→104，+30%）', ['Night Raid', '+3 troops', '80→104', '+30%']],
+    ['🌙 趁夜突袭：明日成长 +3 兵（战力 80→104，+30%） · 威胁升级', ['Night Raid', '+3 troops', 'Tier Up']],
+    ['⏳ 2 天后成长：+3 兵（战力 80→104）', ['Grows in 2d', '+3 troops', '80→104']],
+    ['⏳ 2 天后成长：+3 兵（战力 80→104） · 威胁升级', ['Grows in 2d', 'Tier Up']],
+    ['✔ 守军已达成长上限', ['Garrison at growth cap']],
+  ];
+  const bad = [];
+  for (const [input, expects] of cases) {
+    const out = i18n.localizeRuntimeText(input);
+    if (CJK_RE.test(out) || out.includes('Imperial milestone') || !expects.every(tok => out.includes(tok))) {
+      bad.push(`${input} => ${out}`);
+    }
+  }
+  check('wave5b', `localizeRuntimeText() translates all ${cases.length} Round 1/2 ZH runtime strings cleanly to EN`,
+    bad.length === 0, bad.join(' | '));
+}
+
+// openChestChoice() #chest-xp aria-label includes level-up preview when present
+{
+  let chestHtml = '';
+  const chUi = Object.create(UI.prototype);
+  chUi.openModal = (h) => { chestHtml = String(h ?? ''); };
+  chUi.els = { modalBox: makeMockEl('modal-box') };
+  const prevGold = mockElements.get('chest-gold');
+  const prevXp = mockElements.get('chest-xp');
+  mockElements.set('chest-gold', makeMockEl('chest-gold'));
+  mockElements.set('chest-xp', makeMockEl('chest-xp'));
+  const getXpAria = (h) => h.match(/id="chest-xp"[^>]*aria-label="([^"]*)"/)?.[1] || '';
+  i18n.setLang('en');
+  chUi.openChestChoice(1200, 300, () => {}, { fromLv: 1, toLv: 3, spGain: 2 });
+  const enLvAria = getXpAria(chestHtml);
+  chUi.openChestChoice(1200, 100, () => {}, { fromLv: 2, toLv: 2, spGain: 0 });
+  const enNoLvAria = getXpAria(chestHtml);
+  i18n.setLang('zh');
+  chUi.openChestChoice(1200, 300, () => {}, { fromLv: 1, toLv: 3, spGain: 2 });
+  const zhLvAria = getXpAria(chestHtml);
+  if (prevGold) mockElements.set('chest-gold', prevGold); else mockElements.delete('chest-gold');
+  if (prevXp) mockElements.set('chest-xp', prevXp); else mockElements.delete('chest-xp');
+  check('wave5b', 'openChestChoice() #chest-xp aria-label includes lvText on level-up & omits otherwise (ZH/EN)',
+    enLvAria.includes('Lv.1 → Lv.3') && enLvAria.includes('2 Skill Pts') && !CJK_RE.test(enLvAria) &&
+    !enNoLvAria.includes('→') && zhLvAria.includes('Lv.1 → Lv.3'),
+    `en="${enLvAria}" noLv="${enNoLvAria}" zh="${zhLvAria}"`);
+}
+
+// index.html #qt-toggle aria-controls + Round 1 buttons type="button"
+const round1TypedBtns = [
+  'btn-primary-action', 'btn-battle-aux-toggle', 'btn-start-recommended', 'btn-continue-save',
+  'btn-start-custom', 'btn-start-more', 'btn-lang-toggle', 'btn-rand-seed',
+];
+const missingTypeBtn = round1TypedBtns.filter(id => {
+  const m = html.match(new RegExp(`<button\\b[^>]*id="${id}"[^>]*>`));
+  return !m || !/\btype="button"/.test(m[0]);
+});
+check('wave5b', 'index.html #qt-toggle has aria-controls="qt-body" & Round 1 buttons have type="button"',
+  /id="qt-toggle"[^>]*aria-controls="qt-body"/.test(html) && missingTypeBtn.length === 0,
+  missingTypeBtn.join(', '));
+
+// ---------- (m) Wave 7: Exhaustive 35-Day Parity, Live getPrimaryAction() State Machine & Wave 6a/6b Regressions ----------
+console.log('\n=== (m) 35-Day Parity, Live State Machine & Wave 6a/6b Regressions ===');
+{
+  const { UNITS, MINES } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  const { ADVENTURE_SPELLS } = await import(pathToFileURL(path.join(ROOT, 'js/content.js')).href);
+  const armyPowerSrc = mainSrc.match(/function armyPower\(stacks = \[\]\) \{[\s\S]*?\n\}/)?.[0];
+  const gpSrc = mainSrc.match(/function getMonsterGrowthPreview\(obj, st = state, diff = DIFF\) \{[\s\S]*?\n\}/)?.[0];
+  const hoverSrc = mainSrc.match(/function buildMapHoverHtml\(obj\) \{[\s\S]*?\n\}/)?.[0];
+  const makeAp = new Function('UNITS', `${armyPowerSrc}\nreturn armyPower;`)(UNITS);
+  const makeGp = new Function('UNITS', 'DIFF', `${armyPowerSrc}\n${gpSrc}\nreturn getMonsterGrowthPreview;`);
+
+  // 1) 35-day exhaustive growMonsters() parity across 3 diffs × 3 modes = 9 combos
+  let totalPairs = 0;
+  let mismatches = 0;
+  const mismatchSamples = [];
+  for (const diffKey of ['easy', 'normal', 'hard']) {
+    for (const modeKey of ['standard', 'dragon_fury', 'arcane_surge']) {
+      setDifficulty(diffKey);
+      const liveD = getLiveDiff();
+      const gpFn = makeGp(UNITS, liveD);
+      const m = makeIsle673(diffKey);
+      m.refreshLabel = () => {};
+      const muts = modeKey === 'standard' ? [] : [modeKey];
+      // Apply exact startNewGame() scaling
+      if (modeKey === 'dragon_fury') {
+        const boss = [...m.objects.values()].find(o => o.kind === 'monster' && o.data.boss);
+        if (boss) boss.data.stacks.forEach(s => { s.count = Math.max(1, Math.round(s.count * 1.4)); });
+      } else if (modeKey === 'arcane_surge') {
+        for (const o of m.objects.values()) {
+          if (o.kind === 'monster' && !o.data.boss && Array.isArray(o.data.stacks)) {
+            o.data.stacks.forEach(s => { s.count = Math.max(1, Math.round(s.count * 1.2)); });
+            if (Array.isArray(o.data.baseCounts)) o.data.baseCounts = o.data.stacks.map(s => s.count);
+          }
+        }
+      }
+      const growStep = modeKey === 'dragon_fury' ? 2 : 3;
+      const heroArmy = [{ type: 'pikeman', count: 25 }, { type: 'archer', count: 12 }];
+      for (let day = 1; day <= 35; day++) {
+        m.day = day;
+        if (day % growStep === 0) {
+          const st = { day, mutators: muts, hero: { army: heroArmy } };
+          const snaps = [];
+          for (const o of m.objects.values()) {
+            if (o.kind !== 'monster') continue;
+            const p = gpFn(o, st, liveD);
+            snaps.push([o, p]);
+          }
+          m.growMonsters();
+          for (const [o, p] of snaps) {
+            totalPairs++;
+            const actualCount = o.data.stacks.reduce((a, s) => a + s.count, 0);
+            const actualPower = Math.round(makeAp(o.data.stacks));
+            if (p.nextCount !== actualCount || p.nextPower !== actualPower || (p.atCap && p.deltaTroops !== 0)) {
+              mismatches++;
+              if (mismatchSamples.length < 5) {
+                mismatchSamples.push(`${diffKey}/${modeKey}/d${day}@${o.x},${o.y}: pred=${p.nextCount}/${p.nextPower} act=${actualCount}/${actualPower}`);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  setDifficulty('normal');
+  check('wave7', `35-day growMonsters() parity across 9 diff×mode combos (0 mismatches across ${totalPairs} monster-day pairs)`,
+    totalPairs > 500 && mismatches === 0, mismatchSamples.join(' | ') || `pairs=${totalPairs}`);
+
+  // 2) Live getPrimaryAction() state-machine simulation on real ISLE-673 WorldMap
+  const helperFns = [
+    mainSrc.match(/function round1\(v\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/const REC_SEED_RE = [^;]+;/)?.[0],
+    mainSrc.match(/function isRecommendedDay1Context\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isRecommendedDay1\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isTileExplored\(x, y\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getDay1TargetObjects\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isPathUnguarded\(path\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getOrdinaryTargetInfo\(tx, ty\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function makePrimaryAction\(fields\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getPrimaryAction\(\) \{[\s\S]*?\n\}/)?.[0],
+  ];
+  const makeSm = (m, st, opts = {}) => {
+    m.built = true;
+    const fn = new Function(
+      'RECOMMENDED_RUN', 'REC_DAY1_COORDS', 'MINES', 'UNITS', 'ADVENTURE_SPELLS',
+      'state', 'world', 'ui', 'getLang', 'getDifficultyKey',
+      'unitName', 'mineName', 'resName', 'heroShortName', '_cachedPrimaryAction',
+      `${helperFns.join('\n')}\nreturn getPrimaryAction;`
+    );
+    return fn(
+      { mapSeed: 'ISLE-673' },
+      { guard: { x: 9, y: 35 }, mine: { x: 10, y: 35 }, chest: { x: 8, y: 29 } },
+      MINES, UNITS, ADVENTURE_SPELLS, st, m,
+      { isModalOpen: () => false, computeDailyIncome: (s) => fakeUi.computeDailyIncome(s) },
+      () => 'en', () => 'normal',
+      (_t, d) => d, (_k, d) => d, (_k, d) => d, (h) => h?.name || 'Hero',
+      opts.cached || null
+    );
+  };
+  const baseHero = (extra = {}) => ({ id: 'h0', name: 'Roland', classId: 'paladin', mp: 10, _hasteDay: 0, _sleeping: false, artifacts: [], skills: {}, ...extra });
+  const baseSmState = (heroes = [baseHero()], extra = {}) => ({
+    mode: 'map', over: false, arena: null, skirmish: null, campaignChapter: null,
+    mutators: [], day: 1, scenario: 'classic', activeHeroIdx: 0,
+    hero: heroes[0], heroes,
+    res: { gold: 3000, wood: 10, ore: 10 }, mines: { gold: 0, sawmill: 0, ore: 0 },
+    buildings: {}, capturedCastles: 0, chronicle: [], ...extra,
+  });
+
+  // Route 1 state machine
+  const r1m = makeIsle673();
+  const r1s = baseSmState();
+  const r1a0 = makeSm(r1m, r1s)();
+  r1m.objects.delete('9,35'); r1m._worldStateRev = (r1m._worldStateRev || 0) + 1;
+  r1m.hero.x = 8; r1m.hero.y = 35; r1m.hero.movePoints = 10.5;
+  r1m.revealAround(8, 35);
+  const r1a1 = makeSm(r1m, r1s)();
+  r1m.objects.get('10,35').data.owned = true; r1s.mines.gold = 1;
+  r1m.hero.x = 10; r1m.hero.y = 35; r1m.hero.movePoints = 8.5;
+  r1m.revealAround(10, 35);
+  const r1a2 = makeSm(r1m, r1s)();
+  r1m.objects.delete('8,29'); r1m._worldStateRev++;
+  r1m.hero.x = 8; r1m.hero.y = 29; r1m.hero.movePoints = 0;
+  const r1a3 = makeSm(r1m, r1s)();
+  check('wave7', 'Live getPrimaryAction() Route 1: fight(9,35) -> capture(10,35) -> loot(8,29) -> endTurn(800g)',
+    r1a0?.kind === 'fight' && r1a0.target.x === 9 && r1a0.target.y === 35 &&
+    r1a1?.kind === 'capture' && r1a1.target.x === 10 && r1a1.target.y === 35 &&
+    r1a2?.kind === 'loot' && r1a2.target.x === 8 && r1a2.target.y === 29 &&
+    r1a3?.kind === 'endTurn' && r1a3.incomeGold === 800,
+    `${r1a0?.kind}->${r1a1?.kind}->${r1a2?.kind}->${r1a3?.kind}(${r1a3?.incomeGold})`);
+
+  // Route 2 state machine (intercept 10,34 -> capture -> march -> cast Wind March -> loot)
+  const r2m = makeIsle673();
+  const r2s = baseSmState();
+  r2m.objects.delete('9,35'); r2m._worldStateRev = (r2m._worldStateRev || 0) + 1;
+  r2m.hero.x = 10; r2m.hero.y = 34; r2m.hero.movePoints = 8;
+  const r2a1 = makeSm(r2m, r2s)();
+  r2m.objects.get('10,35').data.owned = true; r2s.mines.gold = 1;
+  r2m.hero.x = 10; r2m.hero.y = 35; r2m.hero.movePoints = 7;
+  const r2a2 = makeSm(r2m, r2s)();
+  r2s.hero._hasteDay = 1; r2s.hero.mp = 6; r2m.hero.movePoints = 12;
+  const r2a3 = makeSm(r2m, r2s)();
+  r2m.hero.x = 8; r2m.hero.y = 29; r2m.hero.movePoints = 3.5; r2m.objects.delete('8,29'); r2m._worldStateRev++;
+  check('wave7', 'Live getPrimaryAction() Route 2: capture(10,35) -> march(8,29, def=1.5, 4MP) -> loot(8,29) w/ 3.5 MP left',
+    r2a1?.kind === 'capture' &&
+    r2a2?.kind === 'march' && r2a2.target.x === 8 && r2a2.target.y === 29 && r2a2.deficit === 1.5 && r2a2.spellCost === 4 &&
+    r2a3?.kind === 'loot' && r2a3.target.x === 8 && r2a3.target.y === 29 && r2m.hero.movePoints === 3.5,
+    `${r2a1?.kind}->${r2a2?.kind}(d=${r2a2?.deficit})->${r2a3?.kind}`);
+
+  // Route 3 state machine (chest first -> 2.5 MP left -> guard still alive -> fight(9,35), never march)
+  const r3m = makeIsle673();
+  const r3s = baseSmState();
+  r3m.objects.delete('8,29'); r3m._worldStateRev = (r3m._worldStateRev || 0) + 1;
+  r3m.hero.x = 8; r3m.hero.y = 29; r3m.hero.movePoints = 2.5;
+  r3m.revealAround(8, 29);
+  const r3a = makeSm(r3m, r3s)();
+  check('wave7', 'Live getPrimaryAction() Route 3: chest first (2.5 MP left) returns fight(9,35), never march',
+    r3a?.kind === 'fight' && r3a.target.x === 9 && r3a.target.y === 35, JSON.stringify(r3a));
+
+  // Sleeping hero with queuedGoal skips queuedGoal -> nextHero when hero 1 ready, endTurn when all done
+  const slm = makeIsle673();
+  slm.hero.queuedGoal = { x: 10, y: 35, targetX: 10, targetY: 35 };
+  slm.hero.movePoints = 10;
+  const h0Sleep = baseHero({ _sleeping: true });
+  const h1Ready = { id: 'h1', name: 'Sandro', classId: 'warlord', mp: 10, _hasteDay: 0, _sleeping: false, artifacts: [], skills: {} };
+  slm.playerHeroes = [slm.hero, { x: 5, y: 34, movePoints: 8, moveMax: 15, sleeping: false }];
+  const slNext = makeSm(slm, baseSmState([h0Sleep, h1Ready]))();
+  slm.playerHeroes[1].movePoints = 0;
+  const slEnd = makeSm(slm, baseSmState([h0Sleep, h1Ready]))();
+  check('wave7', 'Sleeping hero skips queuedGoal -> nextHero (when peer ready) / endTurn (when all spent)',
+    slNext?.kind === 'nextHero' && slNext.readyHeroesCount === 1 && slEnd?.kind === 'endTurn',
+    `next=${slNext?.kind}(${slNext?.readyHeroesCount}) end=${slEnd?.kind}`);
+
+  // 3) Multi-day serialize() -> JSON -> restore round-trip preserves baseCounts & growCount identically
+  setDifficulty('normal');
+  const normLive = getLiveDiff();
+  const gpNormLive = makeGp(UNITS, normLive);
+  const serM = makeIsle673();
+  serM.refreshLabel = () => {};
+  serM.day = 3; serM.growMonsters();
+  serM.day = 6; serM.growMonsters();
+  const preSnaps = [...serM.objects.values()]
+    .filter(o => o.kind === 'monster')
+    .map(o => ({ k: `${o.x},${o.y}`, baseCounts: o.data.baseCounts, growCount: o.data.growCount, prev: gpNormLive(o, { day: 6, mutators: [], hero: { army: [{ type: 'pikeman', count: 25 }] } }, normLive) }));
+  const roundTripped = JSON.parse(JSON.stringify(serM.serialize()));
+  const rebuilt = makeIsle673();
+  rebuilt.objects = new Map();
+  for (const o of roundTripped.objects) rebuilt.objects.set(`${o.x},${o.y}`, { kind: o.kind, x: o.x, y: o.y, data: JSON.parse(JSON.stringify(o.data || {})), mesh: null });
+  const serMatch = preSnaps.length > 0 && preSnaps.every(sn => {
+    const ro = rebuilt.objects.get(sn.k);
+    if (!ro) return false;
+    const postPrev = gpNormLive(ro, { day: 6, mutators: [], hero: { army: [{ type: 'pikeman', count: 25 }] } }, normLive);
+    return JSON.stringify(ro.data.baseCounts) === JSON.stringify(sn.baseCounts) &&
+      ro.data.growCount === sn.growCount &&
+      JSON.stringify(postPrev) === JSON.stringify(sn.prev);
+  });
+  check('wave7', `Multi-day serialize()->JSON->restore preserves baseCounts, growCount & identical preview (${preSnaps.length} monsters)`, serMatch);
+
+  // 4) Wave 6a/6b regressions
+  const badLenObj = { kind: 'monster', x: 1, y: 1, data: { stacks: [{ type: 'ghost', count: 7 }, { type: 'dragon', count: 2 }], baseCounts: [7], growCount: 3, reward: 100 } };
+  const badLenPrev = gpNormLive(badLenObj, { day: 2, mutators: [], hero: { army: [{ type: 'pikeman', count: 10 }] } }, normLive);
+  check('wave7', 'getMonsterGrowthPreview() guards mismatched baseCounts.length (does not zero extra stacks)',
+    badLenPrev.curGrowCount === 0 && badLenPrev.nextCount === 11 && badLenPrev.deltaTroops === 2,
+    JSON.stringify(badLenPrev));
+
+  const buildHoverEn = new Function('UNITS', 'MINES', 'DIFF', 'state', 'getLang', 'i18nT', 'unitName', 'enemyNameLabel', 'battleTitleLabel', 'mineName', 'resName', 'artifactName', 'artifactDesc', 'landmarkName', 'landmarkDesc', 'ARTIFACTS_FULL', 'ARTIFACTS', 'ARTIFACT_SETS', 'LANDMARKS',
+    `${armyPowerSrc}\n${gpSrc}\n${hoverSrc}\nreturn buildMapHoverHtml;`);
+  const fbHover = buildHoverEn(UNITS, MINES, normLive, { day: 2, mutators: [], hero: { army: [{ type: 'pikeman', count: 10 }], artifacts: [] }, relicStash: [] }, () => 'en', (_k, d) => d, (_t, d) => d, (_t, d) => d, (_t, d) => d, (_t, d) => d, (_t, d) => d, (_t, d) => d, (_t, d) => d, (_t, d) => d, (_t, d) => d, {}, {}, {}, {})(
+    { kind: 'monster', x: 1, y: 1, data: { stacks: [{ type: 'ghost', count: 10 }], baseCounts: [10], growCount: 0, reward: 100 } }
+  );
+  check('wave7', 'buildMapHoverHtml() EN fallback matches i18n.js ("Night Raid: Tomorrow" / "Tier Up")',
+    fbHover.includes('Night Raid: Tomorrow') && !fbHover.includes('Overnight surge'));
+
+  check('wave7', 'Wave 6a/6b CSS polish rules present (quiet .pa-sub #e5d5b3/.98, invest hover, .is-recruit-actions-only, #btn-up-barracks:focus-visible)',
+    /\.btn-primary-action:not\(\.is-primary\):not\(\.btn-primary\)\s+\.pa-sub\s*\{[^}]*#e5d5b3[^}]*opacity:\s*\.98/s.test(css) &&
+    /\.invest-opt\s*>\s*button\.btn-primary:hover:not\(:disabled\)/.test(css) &&
+    /\.barracks\.is-recruit-actions-only/.test(css) &&
+    /#btn-up-barracks:focus-visible/.test(css));
+}
+
+// ---------- (n) Wave 8: validateSave(), Dread/EN/Multi-Hero openCastle() & Full i18n EN CJK Scan ----------
+console.log('\n=== (n) validateSave(), Dread Multi-Hero Town & Full i18n EN Scan ===');
+{
+  const { MAP, UNITS } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  const validateSrc = mainSrc.match(/function validateSave\(data\) \{[\s\S]*?\n\}/)?.[0];
+  const validateSave = new Function('UNITS', 'MAP', `${validateSrc}\nreturn validateSave;`)(UNITS, MAP);
+
+  setDifficulty('normal');
+  const vm = makeIsle673('normal');
+  vm.refreshLabel = () => {};
+  vm.day = 3; vm.growMonsters();
+  vm.day = 6; vm.growMonsters();
+  const mkValidSave = () => ({
+    v: 2,
+    diff: 'normal',
+    state: {
+      day: 6,
+      res: { gold: 4500, wood: 20, ore: 20 },
+      mines: { sawmill: 1, ore: 0, gold: 1 },
+      hero: {
+        level: 3, xp: 40, atk: 3, def: 2, mp: 10, mpMax: 12,
+        army: [{ type: 'pikeman', count: 25 }, { type: 'archer', count: 12 }],
+      },
+    },
+    world: JSON.parse(JSON.stringify(vm.serialize())),
+  });
+  const okSave = validateSave(mkValidSave());
+  const badHeroX = mkValidSave(); badHeroX.world.hero.x = 99;
+  const badUnit = mkValidSave(); badUnit.state.hero.army[0].type = 'bogus';
+  const badRes = mkValidSave(); delete badRes.state.res;
+  const badDay = mkValidSave(); badDay.state.day = 0;
+  const badTypes = mkValidSave(); badTypes.world.types[0] = badTypes.world.types[0].slice(0, -1);
+  const errs = [validateSave(badHeroX), validateSave(badUnit), validateSave(badRes), validateSave(badDay), validateSave(badTypes)];
+  check('wave8', 'validateSave() accepts valid Day-6 ISLE-673 v:2 save and rejects all 5 corruptions with error strings',
+    okSave === null && errs.every(e => typeof e === 'string' && e.length > 0),
+    `ok=${String(okSave)} errs=${JSON.stringify(errs)}`);
+
+  // Real UI.prototype.openCastle() in EN + theme-dread + multi-hero + liberated fortress (activeCastleIdx = 1)
+  const makeDreadHtml = (id) => {
+    let htmlStr = '';
+    const elsById = new Map();
+    const elList = [];
+    const el = makeMockEl(id, { classes: id === 'town-screen' ? ['hidden'] : [] });
+    Object.defineProperty(el, 'innerHTML', {
+      get() { return htmlStr; },
+      set(v) {
+        htmlStr = String(v ?? '');
+        elsById.clear();
+        elList.length = 0;
+        for (const m of htmlStr.matchAll(/<button\b([^>]*)>/g)) {
+          const raw = m[1];
+          const attrs = {};
+          for (const am of raw.matchAll(/([\w-]+)="([^"]*)"/g)) attrs[am[1]] = am[2];
+          const n = makeMockEl(attrs.id || '', { classes: (attrs.class || '').split(/\s+/).filter(Boolean) });
+          n.disabled = /\bdisabled\b/.test(raw);
+          for (const [k, val] of Object.entries(attrs)) n.setAttribute(k, val);
+          elList.push(n);
+          if (attrs.id) elsById.set(attrs.id, n);
+        }
+      },
+    });
+    el.querySelector = (sel) => sel.startsWith('#') ? (elsById.get(sel.slice(1)) || null) : null;
+    el.querySelectorAll = (sel) => {
+      if (sel === 'button[data-build]') return elList.filter(e => e.getAttribute('data-build') !== null);
+      if (sel === 'button[data-invest-barracks]') return elList.filter(e => e.getAttribute('data-invest-barracks') !== null);
+      if (sel === '.tab-btn' || sel === '.tab-btn[data-tab]') return elList.filter(e => e.classList.contains('tab-btn'));
+      return [];
+    };
+    el.getButton = (bid) => elsById.get(bid) || null;
+    el.getRawHtml = () => htmlStr;
+    return el;
+  };
+  const runDreadTown = (st) => {
+    i18n.setLang('en');
+    const ts = makeMockEl('town-screen', { classes: ['hidden'] });
+    const townBpPanel = makeDreadHtml('town-bp-panel');
+    const townDrawer = makeDreadHtml('town-drawer');
+    const townDock = makeDreadHtml('town-dock');
+    const townHeader = makeDreadHtml('town-header');
+    const townQuickPills = makeDreadHtml('town-quick-pills');
+    const cs = [townBpPanel, townDrawer, townDock, townHeader, townQuickPills];
+    ts.querySelector = (sel) => { for (const c of cs) { const r = c.querySelector(sel); if (r) return r; } return null; };
+    ts.querySelectorAll = (sel) => cs.flatMap(c => c.querySelectorAll(sel));
+    ts.contains = () => false;
+    const origGetById = globalThis.document.getElementById;
+    globalThis.document.getElementById = (id) => {
+      for (const c of cs) { const b = c.getButton(id); if (b) return b; }
+      return origGetById(id);
+    };
+    const u = Object.create(UI.prototype);
+    u.els = {
+      townScreen: ts, townBpPanel, townDrawer, townDock, townHeader, townQuickPills,
+      townHotkeyStrip: makeMockEl('town-hotkey-strip'),
+      townShowcaseExit: makeMockEl('town-showcase-exit'),
+      townWhisper: makeMockEl('town-whisper'),
+      modal: makeMockEl('modal', { classes: ['hidden'] }),
+      modalBox: makeMockEl('modal-box'),
+      toasts: { querySelectorAll: () => [] }, labels: null, floaters: null,
+    };
+    u.hideTooltip = () => {}; u.stopConfetti = () => {}; u.clearStackHoverPreview = () => {};
+    u.hideRegionDiscovery = () => {}; u.hideWeekBanner = () => {}; u.setTownHoverInfo = () => {};
+    u.showTownBuildBanner = () => {}; u.attachTooltips = () => {}; u.toast = () => {};
+    u.isTownOpen = () => !ts.classList.contains('hidden');
+    u.openCastle(st, () => {}, {
+      activeCastleIdx: 1,
+      castles: [
+        { id: 'capital', name: 'Emerald Royal Capital', theme: 'royal', captured: false },
+        { id: 'dread_1', name: 'Liberated Dread Keep #1', theme: 'dread', captured: true },
+      ],
+    });
+    const drawerHtml = townDrawer.getRawHtml();
+    const headerCls = ts.classList.contains('theme-dread');
+    globalThis.document.getElementById = origGetById;
+    return { drawerHtml, headerCls };
+  };
+  const h0 = { id: 'h0', name: 'Roland', classId: 'paladin', level: 2, atk: 2, def: 2, mp: 10, mpMax: 10, army: [{ type: 'pikeman', count: 10 }] };
+  const h1 = { id: 'h1', name: 'Sandro', classId: 'warlord', level: 1, atk: 2, def: 2, mp: 8, mpMax: 8, army: [{ type: 'archer', count: 6 }] };
+  const dreadPristine = runDreadTown({
+    day: 2, res: { gold: 3000, wood: 10, ore: 10 }, mines: { gold: 1, sawmill: 0, ore: 0 },
+    buildings: {}, barracksUpgraded: false, capturedCastles: 1, garrison: [],
+    hero: h0, heroes: [h0, h1], activeHeroIdx: 0,
+  });
+  const dreadAdvisor = dreadPristine.drawerHtml.match(/<div id="castle-advisor-bar"[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/)?.[0] || '';
+  const dreadUpCnt = (dreadPristine.drawerHtml.match(/id="btn-up-barracks"/g) || []).length;
+  const dreadBuilt = runDreadTown({
+    day: 2, res: { gold: 1000, wood: 5, ore: 5 }, mines: { gold: 1, sawmill: 0, ore: 0 },
+    buildings: { city_hall: true }, barracksUpgraded: false, capturedCastles: 1, garrison: [],
+    hero: h0, heroes: [h0, h1], activeHeroIdx: 0,
+  });
+  check('wave8', 'EN theme-dread multi-hero fortress (activeCastleIdx=1): zero CJK in advisor, unique #btn-up-barracks, kingdom-wide state parity',
+    dreadPristine.headerCls && !!dreadAdvisor && !CJK_RE.test(dreadAdvisor) && dreadUpCnt === 1 && !dreadBuilt.drawerHtml.includes('is-first-invest'),
+    `dread=${dreadPristine.headerCls} up=${dreadUpCnt} builtHasInvest=${dreadBuilt.drawerHtml.includes('is-first-invest')}`);
+
+  // Full js/i18n.js EN DICT leak scan
+  const i18nFull = read('js/i18n.js');
+  const dictMatch = i18nFull.match(/const DICT = \{([\s\S]*?)\n\};/);
+  const dictKeys = dictMatch ? [...dictMatch[1].matchAll(/^\s*'([^']+)'\s*:\s*\{/gm)].map(m => m[1]) : [];
+  i18n.setLang('en');
+  const cjkLeaks = dictKeys.filter(k => k !== 'start.langShort' && CJK_RE.test(i18n.t(k)));
+  check('wave8', `Full i18n EN DICT scan: 0 unexpected CJK leaks across ${dictKeys.length} keys (excluding start.langShort)`,
+    dictKeys.length > 200 && cjkLeaks.length === 0,
+    cjkLeaks.join(', ') || `scanned=${dictKeys.length}`);
+}
+
+// ---------- (o) Wave 9b Regressions & Permanent 40-Map Multi-Seed Sanity Sweep ----------
+console.log('\n=== (o) Wave 9b Regressions & 40-Map Sanity Sweep ===');
+{
+  // 1) updatePrimaryAction() EN pluralization (1 hero left / 2 heroes left) & ZH (1 位英雄可动)
+  i18n.setLang('en');
+  fakeUi.updatePrimaryAction({ kind: 'nextHero', enabled: true, readyHeroesCount: 1, targetName: 'Lyra' });
+  const en1 = paBtn.innerHTML;
+  fakeUi.updatePrimaryAction({ kind: 'nextHero', enabled: true, readyHeroesCount: 2, targetName: 'Lyra' });
+  const en2 = paBtn.innerHTML;
+  i18n.setLang('zh');
+  fakeUi.updatePrimaryAction({ kind: 'nextHero', enabled: true, readyHeroesCount: 1, targetName: '莱拉' });
+  const zh1 = paBtn.innerHTML;
+  check('wave9b', 'updatePrimaryAction() pluralizes EN "1 hero left" / "2 heroes left" & preserves ZH "1 位英雄可动"',
+    en1.includes('1 hero left') && en2.includes('2 heroes left') && zh1.includes('1 位英雄可动'),
+    `en1="${en1}" en2="${en2}" zh1="${zh1}"`);
+
+  // 2) CSS body.perf-low .start-rec-sub & .diff-btn.diff-rec:hover:not(:disabled)
+  check('wave9b', 'CSS body.perf-low .start-rec-sub disables backdrop-filter & .diff-btn.diff-rec:hover uses #614312/#4b330d',
+    /body\.perf-low\s+\.start-rec-sub\s*\{[^}]*backdrop-filter:\s*none/s.test(css) &&
+    /\.diff-btn\.diff-rec:hover:not\(:disabled\)\s*\{[^}]*#614312[^}]*#4b330d/s.test(css));
+
+  // 3) returnToTitleScreen() resets _day1DoubleHaulFired = false
+  const rttBody = mainSrc.slice(mainSrc.indexOf('function returnToTitleScreen('), mainSrc.indexOf('// ---------- 地图事件 ----------'));
+  check('wave9b', 'returnToTitleScreen() resets _day1DoubleHaulFired = false alongside _cachedPrimaryAction = null',
+    /_cachedPrimaryAction = null;/.test(rttBody) && /_day1DoubleHaulFired = false;/.test(rttBody));
+
+  // 4) EN singular "+1 troop" vs plural "+3 troops" across buildMapHoverHtml, openMapObjectInspect, localizeRuntimeText
+  const { MAP, UNITS, MINES } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  const { ADVENTURE_SPELLS, ARTIFACTS_FULL, ARTIFACTS, ARTIFACT_SETS, LANDMARKS } = await import(pathToFileURL(path.join(ROOT, 'js/content.js')).href);
+  const armyPowerSrc = mainSrc.match(/function armyPower\(stacks = \[\]\) \{[\s\S]*?\n\}/)?.[0];
+  const gpSrc = mainSrc.match(/function getMonsterGrowthPreview\(obj, st = state, diff = DIFF\) \{[\s\S]*?\n\}/)?.[0];
+  const hoverSrc = mainSrc.match(/function buildMapHoverHtml\(obj\) \{[\s\S]*?\n\}/)?.[0];
+  const makeHover = new Function(
+    'UNITS', 'MINES', 'DIFF', 'state', 'getLang', 'i18nT', 'unitName', 'enemyNameLabel', 'battleTitleLabel', 'mineName', 'resName', 'artifactName', 'artifactDesc', 'landmarkName', 'landmarkDesc', 'ARTIFACTS_FULL', 'ARTIFACTS', 'ARTIFACT_SETS', 'LANDMARKS',
+    `${armyPowerSrc}\n${gpSrc}\n${hoverSrc}\nreturn buildMapHoverHtml;`
+  );
+  setDifficulty('normal');
+  const nDiff = getLiveDiff();
+  i18n.setLang('en');
+  const mkH = (count, day) => makeHover(
+    UNITS, MINES, nDiff,
+    { day, mutators: [], hero: { army: [{ type: 'pikeman', count: 10 }], artifacts: [] }, relicStash: [] },
+    () => 'en', (k, d) => i18n.t(k) === k ? d : i18n.t(k),
+    (_t, d) => d, (_t, d) => d, (_t, d) => d, (_k, d) => d, (_k, d) => d, (_k, d) => d, (_k, d) => d, (_k, d) => d, (_k, d) => d,
+    ARTIFACTS_FULL, ARTIFACTS, ARTIFACT_SETS, LANDMARKS
+  )({ kind: 'monster', x: 1, y: 1, data: { stacks: [{ type: 'ghost', count }], baseCounts: [count], growCount: 0, reward: 100 } });
+  const hvSing = mkH(10, 2); // +1 troop
+  const hvPlur = mkH(25, 2); // +3 troops
+  let insHtml = '';
+  const insUi = Object.create(UI.prototype);
+  insUi._isRerenderingModal = true;
+  insUi.openModal = (h) => { insHtml = String(h ?? ''); };
+  insUi.attachTooltips = () => {};
+  insUi.openMapObjectInspect({ kind: 'monster', x: 1, y: 1, data: { stacks: [{ type: 'ghost', count: 10 }], reward: 100 } }, { hero: { skills: {} } }, 100, 90, { growthPreview: { atCap: false, growsTomorrow: true, deltaTroops: 1, todayPower: 100, nextPower: 110, deltaPct: 10, daysUntilGrowth: 1, tierWorsens: false } });
+  const insSing = insHtml;
+  insUi.openMapObjectInspect({ kind: 'monster', x: 1, y: 1, data: { stacks: [{ type: 'ghost', count: 25 }], reward: 100 } }, { hero: { skills: {} } }, 100, 90, { growthPreview: { atCap: false, growsTomorrow: false, deltaTroops: 3, todayPower: 100, nextPower: 112, deltaPct: 12, daysUntilGrowth: 2, tierWorsens: false } });
+  const insPlur = insHtml;
+  const lrSing1 = i18n.localizeRuntimeText('🌙 趁夜突袭：明日成长 +1 兵（战力 80→88，+10%）');
+  const lrPlur1 = i18n.localizeRuntimeText('🌙 趁夜突袭：明日成长 +3 兵（战力 80→104，+30%）');
+  const lrSing2 = i18n.localizeRuntimeText('⏳ 2 天后成长：+1 兵（战力 80→88）');
+  const lrPlur2 = i18n.localizeRuntimeText('⏳ 2 天后成长：+3 兵（战力 80→104）');
+  check('wave9b', 'EN singular "+1 troop" vs plural "+3 troops" consistent in hover, scout & localizeRuntimeText',
+    /\+1 troop\b/.test(hvSing) && /\+3 troops\b/.test(hvPlur) &&
+    /\+1 troop\b/.test(insSing) && /\+3 troops\b/.test(insPlur) &&
+    /\+1 troop\b/.test(lrSing1) && /\+3 troops\b/.test(lrPlur1) &&
+    /\+1 troop\b/.test(lrSing2) && /\+3 troops\b/.test(lrPlur2),
+    `hv=${/\+1 troop\b/.test(hvSing)}/${/\+3 troops\b/.test(hvPlur)} ins=${/\+1 troop\b/.test(insSing)}/${/\+3 troops\b/.test(insPlur)}`);
+
+  // 5) Fast permanent 40-map multi-seed sanity sweep
+  const gpFn = new Function('UNITS', 'DIFF', `${armyPowerSrc}\n${gpSrc}\nreturn getMonsterGrowthPreview;`)(UNITS, nDiff);
+  const helperFns = [
+    mainSrc.match(/function round1\(v\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/const REC_SEED_RE = [^;]+;/)?.[0],
+    mainSrc.match(/function isRecommendedDay1Context\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isRecommendedDay1\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isTileExplored\(x, y\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getDay1TargetObjects\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isPathUnguarded\(path\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getOrdinaryTargetInfo\(tx, ty\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function makePrimaryAction\(fields\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getPrimaryAction\(\) \{[\s\S]*?\n\}/)?.[0],
+  ];
+  const smFactory = new Function(
+    'RECOMMENDED_RUN', 'REC_DAY1_COORDS', 'MINES', 'UNITS', 'ADVENTURE_SPELLS', 'state', 'world', 'ui', 'getLang', 'getDifficultyKey', 'unitName', 'mineName', 'resName', 'heroShortName', '_cachedPrimaryAction',
+    `${helperFns.join('\n')}\nreturn { isRecommendedDay1Context, getPrimaryAction };`
+  );
+  const specs = [];
+  for (let i = 1; i <= 20; i++) specs.push({ scenario: 'classic', seed: `ISLE-${i}`, mutators: [] });
+  for (const sc of ['twin_crowns', 'ashen', 'skirmish']) {
+    for (let i = 1; i <= 5; i++) specs.push({ scenario: sc, seed: `ISLE-${i}`, mutators: [] });
+  }
+  specs.push(
+    { scenario: 'classic', seed: 'ISLE-673', mutators: [] },
+    { scenario: 'classic', seed: 'ISLE-6730', mutators: [] },
+    { scenario: 'classic', seed: 'ISLE-673-2', mutators: [] },
+    { scenario: 'classic', seed: 'XISLE-673', mutators: [] },
+    { scenario: 'classic', seed: 'ISLE-673', mutators: ['dragon_fury'] },
+  );
+  const recTrue = [];
+  let sweepMonsters = 0, sweepBad = 0;
+  for (const sp of specs) {
+    const m = new WorldMap({ add() {}, remove() {} }, {});
+    m.scenario = sp.scenario; m.mapSeed = sp.seed; m.objects = new Map(); m.pathTiles = new Set();
+    m.bookmarks = []; m.day = 1; m.spawnCount = 0; m.built = true; m.enemyHeroes = [];
+    m.addObject = function (kind, x, y, data = {}) { const o = { kind, x, y, data: { ...data }, mesh: null }; this.objects.set(`${x},${y}`, o); return o; };
+    m.refreshLabel = () => {};
+    m.genTerrainTypes();
+    m.tileH = Array.from({ length: MAP.W }, () => Array(MAP.H).fill(0));
+    m.placeObjects();
+    m.hero = { id: 'h0', name: 'Roland', x: m.startPos.x, y: m.startPos.y, movePoints: nDiff.moveMax, moveMax: nDiff.moveMax, sleeping: false, queuedGoal: null };
+    m.playerHeroes = [m.hero];
+    m.explored = Array.from({ length: MAP.W }, () => Array(MAP.H).fill(false));
+    m.visible = Array.from({ length: MAP.W }, () => Array(MAP.H).fill(false));
+    m.revealAround(m.hero.x, m.hero.y);
+    const st = {
+      mode: 'map', over: false, arena: null, skirmish: null, campaignChapter: null,
+      mutators: sp.mutators, day: 1, scenario: sp.scenario, activeHeroIdx: 0,
+      hero: { id: 'h0', name: 'Roland', classId: 'paladin', mp: 10, _hasteDay: 0, _sleeping: false, artifacts: [], skills: {}, army: [{ type: 'pikeman', count: 25 }] },
+      heroes: [], res: { gold: 3000, wood: 10, ore: 10 }, mines: { gold: 0, sawmill: 0, ore: 0 },
+      buildings: {}, capturedCastles: 0, relicStash: [], chronicle: [],
+    };
+    st.heroes = [st.hero];
+    const sm = smFactory(
+      { mapSeed: 'ISLE-673' }, { guard: { x: 9, y: 35 }, mine: { x: 10, y: 35 }, chest: { x: 8, y: 29 } },
+      MINES, UNITS, ADVENTURE_SPELLS, st, m, { isModalOpen: () => false, computeDailyIncome: () => ({ gold: 500 }) },
+      () => 'en', () => 'normal', (_t, d) => d, (_k, d) => d, (_k, d) => d, (h) => h?.name || 'Hero', null
+    );
+    if (sm.isRecommendedDay1Context()) recTrue.push(`${sp.scenario}/${sp.seed}/${sp.mutators.join(',')}`);
+    i18n.setLang('en');
+    const hvFn = makeHover(
+      UNITS, MINES, nDiff, st, () => 'en', (k, d) => i18n.t(k) === k ? d : i18n.t(k),
+      (t) => t, () => 'Enemy', () => 'Guard', (k) => k, (k) => k, (k) => k, (k) => k, (k) => k, (k) => k,
+      ARTIFACTS_FULL, ARTIFACTS, ARTIFACT_SETS, LANDMARKS
+    );
+    for (const mo of m.objects.values()) {
+      if (mo.kind !== 'monster') continue;
+      sweepMonsters++;
+      const p = gpFn(mo, st, nDiff);
+      const hv = hvFn(mo);
+      const gLine = hv.match(/<div class="tt-growth [^"]*">[\s\S]*?<\/div>/)?.[0] || '';
+      if (!p || !Number.isFinite(p.deltaTroops) || p.deltaTroops < 0 || !Number.isFinite(p.deltaPower) || (gLine && CJK_RE.test(gLine))) {
+        sweepBad++;
+      }
+    }
+    const pa = sm.getPrimaryAction();
+    if (pa && ['continue', 'capture', 'loot', 'march'].includes(pa.kind)) {
+      if (!m.findPath(m.hero.x, m.hero.y, pa.target.x, pa.target.y)?.steps?.length) sweepBad++;
+    }
+  }
+  check('wave9b', `40-map multi-seed sanity sweep (${specs.length} maps, ${sweepMonsters} monsters): only classic/ISLE-673 triggers rec, 0 anomalies`,
+    recTrue.length === 1 && recTrue[0] === 'classic/ISLE-673/' && sweepBad === 0,
+    `rec=${JSON.stringify(recTrue)} bad=${sweepBad}`);
+}
+
+// ---------- (p) Wave 12: Behavioral getBattleHintOverride() & maybeTriggerDay1DoubleHaul() ----------
+console.log('\n=== (p) Behavioral getBattleHintOverride() & maybeTriggerDay1DoubleHaul() ===');
+{
+  // 1) getBattleHintOverride() — all 9 behavioral cases
+  const hSrc = mainSrc.match(/getBattleHintOverride:\s*\(\) => \{[\s\S]*?\n  \},/)?.[0];
+  const evalHint = (battle, state, lang = 'zh', recDay1 = true) => {
+    const fn = new Function('battle', 'isRecommendedDay1Context', 'state', 'i18nT', 'getLang',
+      `return (${hSrc.replace(/^getBattleHintOverride:\s*/, '').replace(/,\s*$/, '')});`);
+    i18n.setLang(lang);
+    return fn(battle, () => recDay1, state, (k, d) => i18n.t(k) === k ? d : i18n.t(k), () => lang)();
+  };
+  const freshB = { round: 1, over: false, activeSpell: null, anyActionTaken: false, autoBattle: false, active: { side: 0 }, stacks: [{ side: 0, totalDmgDealt: 0 }, { side: 1, totalDmgDealt: 0 }] };
+  const palSt = { battlesWon: 0, hero: { classId: 'paladin' } };
+  const hCases = [
+    ['paladin-zh', evalHint(freshB, palSt, 'zh'), v => v === '圣光号令每战免费一次 · 留 4 魔力可疾风行军'],
+    ['paladin-en', evalHint(freshB, palSt, 'en'), v => v === 'Light Command is free once/battle · Save 4 MP for Wind March'],
+    ['archmage', evalHint(freshB, { battlesWon: 0, hero: { classId: 'archmage' } }, 'en'), v => v === null],
+    ['activeSpell', evalHint({ ...freshB, activeSpell: 'arrow' }, palSt, 'en'), v => v === null],
+    ['anyActionTaken', evalHint({ ...freshB, anyActionTaken: true }, palSt, 'en'), v => v === null],
+    ['autoBattle', evalHint({ ...freshB, autoBattle: true }, palSt, 'en'), v => v === null],
+    ['round-2', evalHint({ ...freshB, round: 2 }, palSt, 'en'), v => v === null],
+    ['side0-dmg-no-flag', evalHint({ ...freshB, stacks: [{ side: 0, totalDmgDealt: 12 }, { side: 1, totalDmgDealt: 0 }] }, palSt, 'en'), v => v === null],
+    ['side1-dmg-only', evalHint({ ...freshB, stacks: [{ side: 0, totalDmgDealt: 0 }, { side: 1, totalDmgDealt: 12 }] }, palSt, 'en'), v => v === 'Light Command is free once/battle · Save 4 MP for Wind March'],
+  ];
+  const badH = hCases.filter(([, val, pred]) => !pred(val)).map(([k, val]) => `${k}=${JSON.stringify(val)}`);
+  check('wave12', `getBattleHintOverride() passes all ${hCases.length} behavioral cases`, badH.length === 0, badH.join(' | '));
+
+  // 2) maybeTriggerDay1DoubleHaul() — all 7 behavioral cases
+  const dhSrc = mainSrc.match(/function maybeTriggerDay1DoubleHaul\(\) \{[\s\S]*?\n\}/)?.[0];
+  const recCtxSrc = [
+    mainSrc.match(/const REC_SEED_RE = [^;]+;/)?.[0],
+    mainSrc.match(/function isRecommendedDay1Context\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isRecommendedDay1\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getDay1TargetObjects\(\) \{[\s\S]*?\n\}/)?.[0],
+  ].join('\n');
+  const makeDhHarness = (initWorld, initState, lang = 'en') => {
+    const calls = { flags: [], toasts: [], bursts: 0, trails: 0, sfx: [] };
+    const fn = new Function(
+      'RECOMMENDED_RUN', 'REC_DAY1_COORDS', 'state', 'world', 'ui', 'getLang', 'getDifficultyKey', 'guideFlag', 'playUiSfx',
+      `let _day1DoubleHaulFired = false;\n${recCtxSrc}\n${dhSrc}\nreturn { run: maybeTriggerDay1DoubleHaul, getFired: () => _day1DoubleHaulFired, setFired: (v) => { _day1DoubleHaulFired = v; } };`
+    );
+    return {
+      calls,
+      api: fn(
+        { mapSeed: 'ISLE-673' },
+        { guard: { x: 9, y: 35 }, mine: { x: 10, y: 35 }, chest: { x: 8, y: 29 } },
+        initState, initWorld,
+        { computeDailyIncome: () => ({ gold: 800 }), toast: (m, c) => calls.toasts.push({ m, c }) },
+        () => lang, () => 'normal',
+        (step) => { calls.flags.push(step); return true; },
+        (s) => calls.sfx.push(s)
+      ),
+    };
+  };
+  const mkDhWorld = (seed, mineOwned, chestPresent) => {
+    const objects = new Map();
+    objects.set('10,35', { kind: 'mine', x: 10, y: 35, data: { mine: 'gold', owned: mineOwned } });
+    if (chestPresent) objects.set('8,29', { kind: 'pickup', x: 8, y: 29, data: { res: 'chest', amount: 1200 } });
+    return { built: true, mapSeed: seed, objects };
+  };
+  const mkDhState = (day = 1) => ({ mode: 'map', over: false, arena: null, skirmish: null, campaignChapter: null, mutators: [], day, scenario: 'classic', chronicle: [] });
+
+  const cUnowned = makeDhHarness(mkDhWorld('ISLE-673', false, false), mkDhState(1));
+  const rUnowned = cUnowned.api.run();
+  const cChestLeft = makeDhHarness(mkDhWorld('ISLE-673', true, true), mkDhState(1));
+  const rChestLeft = cChestLeft.api.run();
+
+  const wLive = mkDhWorld('ISLE-673', true, false);
+  const cLive = makeDhHarness(wLive, mkDhState(1), 'en');
+  wLive.spawnHeroBurst = () => { cLive.calls.bursts++; };
+  wLive.boostHeroTrail = () => { cLive.calls.trails++; };
+  const rFirst = cLive.api.run();
+  const firedAfterFirst = cLive.api.getFired();
+  const rSecond = cLive.api.run();
+  // Simulate undo resetting _day1DoubleHaulFired = false, then recapture
+  cLive.api.setFired(false);
+  const rAfterUndo = cLive.api.run();
+
+  const cDay2 = makeDhHarness(mkDhWorld('ISLE-673', true, false), mkDhState(2));
+  const rDay2 = cDay2.api.run();
+  const cOtherSeed = makeDhHarness(mkDhWorld('ISLE-99', true, false), mkDhState(1));
+  const rOtherSeed = cOtherSeed.api.run();
+
+  check('wave12', 'maybeTriggerDay1DoubleHaul() passes all 7 behavioral cases (once, guards, side effects, undo re-fire)',
+    rUnowned === false && rChestLeft === false &&
+    rFirst === true && firedAfterFirst === true &&
+    cLive.calls.flags[0] === 'recommendedDone' &&
+    cLive.calls.toasts.length === 2 && cLive.calls.toasts[0].m.includes('Day 1 Double Haul!') &&
+    cLive.calls.bursts === 2 && cLive.calls.trails === 2 && cLive.calls.sfx[0] === 'victory' &&
+    rSecond === false && rAfterUndo === true && rDay2 === false && rOtherSeed === false,
+    JSON.stringify({ rUnowned, rChestLeft, rFirst, rSecond, rAfterUndo, rDay2, rOtherSeed, toasts: cLive.calls.toasts.length }));
+}
+
+// ---------- (q) Wave 13: Behavioral executePrimaryAction(), 3-Diff previewHeroXpGain() & Partial-Resource Town ----------
+console.log('\n=== (q) Behavioral executePrimaryAction(), 3-Diff XP Preview & Partial-Resource Town ===');
+{
+  // 1) executePrimaryAction() across all 7 kinds + 4 safety guards
+  const execSrc = mainSrc.match(/function executePrimaryAction\(\) \{[\s\S]*?\n\}/)?.[0];
+  const makeExec = (action, overrides = {}) => {
+    const calls = { click: [], adv: [], cont: 0, refresh: 0, sw: [], end: 0 };
+    const st = {
+      mode: 'map', over: false, arena: null, skirmish: null, activeHeroIdx: 0,
+      heroes: [
+        { _sleeping: false },
+        { _sleeping: true },
+        { _sleeping: false },
+      ],
+      ...(overrides.state || {}),
+    };
+    const wd = {
+      built: true, moving: false, enemyTurn: false, dimDoorActive: false,
+      playerHeroes: [{ movePoints: 0 }, { movePoints: 10 }, { movePoints: 5 }],
+      clickTile: (x, y) => calls.click.push([x, y]),
+      continueQueuedRoute: () => calls.cont++,
+      ...(overrides.world || {}),
+    };
+    const uiMock = { isModalOpen: () => !!overrides.modalOpen };
+    const fn = new Function(
+      'photoMode', 'state', 'world', 'ui', 'getPrimaryAction', 'openAdventureSpellModal', 'refreshUI', 'switchHero', 'endTurn',
+      `${execSrc}\nreturn executePrimaryAction;`
+    );
+    const ok = fn(
+      !!overrides.photoMode, st, wd, uiMock,
+      () => action,
+      (opts) => calls.adv.push(opts),
+      () => calls.refresh++,
+      (idx) => calls.sw.push(idx),
+      () => calls.end++
+    )();
+    return { ok, calls };
+  };
+  const rFight = makeExec({ kind: 'fight', enabled: true, target: { x: 9, y: 35 } });
+  const rCap = makeExec({ kind: 'capture', enabled: true, target: { x: 10, y: 35 } });
+  const rLoot = makeExec({ kind: 'loot', enabled: true, target: { x: 8, y: 29 } });
+  const rMarch = makeExec({ kind: 'march', enabled: true, target: { x: 8, y: 29 } });
+  const rCont = makeExec({ kind: 'continue', enabled: true, target: { x: 10, y: 35 } });
+  const rNext = makeExec({ kind: 'nextHero', enabled: true, readyHeroesCount: 1 });
+  const rEnd = makeExec({ kind: 'endTurn', enabled: true, incomeGold: 800 });
+  const gPhoto = makeExec({ kind: 'fight', enabled: true, target: { x: 9, y: 35 } }, { photoMode: true });
+  const gMoving = makeExec({ kind: 'fight', enabled: true, target: { x: 9, y: 35 } }, { world: { moving: true } });
+  const gDim = makeExec({ kind: 'fight', enabled: true, target: { x: 9, y: 35 } }, { world: { dimDoorActive: true } });
+  const gModal = makeExec({ kind: 'fight', enabled: true, target: { x: 9, y: 35 } }, { modalOpen: true });
+  const noSideEffects = (r) => r.ok === false && !r.calls.click.length && !r.calls.adv.length && !r.calls.cont && !r.calls.refresh && !r.calls.sw.length && !r.calls.end;
+  check('wave13', 'executePrimaryAction() dispatches all 7 kinds & blocks all 4 guards with zero side effects',
+    rFight.ok && JSON.stringify(rFight.calls.click) === '[[9,35]]' &&
+    rCap.ok && JSON.stringify(rCap.calls.click) === '[[10,35]]' &&
+    rLoot.ok && JSON.stringify(rLoot.calls.click) === '[[8,29]]' &&
+    rMarch.ok && rMarch.calls.adv[0]?.highlightSpell === 'haste_march' &&
+    rCont.ok && rCont.calls.cont === 1 && rCont.calls.refresh === 1 &&
+    rNext.ok && JSON.stringify(rNext.calls.sw) === '[2]' &&
+    rEnd.ok && rEnd.calls.end === 1 &&
+    noSideEffects(gPhoto) && noSideEffects(gMoving) && noSideEffects(gDim) && noSideEffects(gModal),
+    `next=${JSON.stringify(rNext.calls.sw)} guards=[${gPhoto.ok},${gMoving.ok},${gDim.ok},${gModal.ok}]`);
+
+  // 2) previewHeroXpGain() exact parity across easy (80) / normal (100) / hard (120) for 300 XP chest
+  const xpSrc = mainSrc.match(/function previewHeroXpGain\(h, xpGain\) \{[\s\S]*?\n\}/)?.[0];
+  const xpDetails = [];
+  let xpAllOk = true;
+  for (const [dk, expectLv, expectSp] of [['easy', 3, 2], ['normal', 3, 2], ['hard', 2, 1]]) {
+    setDifficulty(dk);
+    const liveD = getLiveDiff();
+    const fn = new Function('DIFF', `${xpSrc}\nreturn previewHeroXpGain;`)(liveD);
+    const res = fn({ level: 1, xp: 0 }, 300);
+    // Exact loop simulation
+    let lv = 1, xp = 300, sp = 0;
+    while (xp >= lv * liveD.xpThreshold) { xp -= lv * liveD.xpThreshold; lv++; sp++; }
+    if (res.toLv !== lv || res.spGain !== sp || lv !== expectLv || sp !== expectSp) {
+      xpAllOk = false;
+      xpDetails.push(`${dk}: got=${res.toLv}/${res.spGain} sim=${lv}/${sp}`);
+    }
+  }
+  setDifficulty('normal');
+  check('wave13', 'previewHeroXpGain() matches grantHeroXp() loop across easy(80->Lv3)/normal(100->Lv3)/hard(120->Lv2) for 300 XP',
+    xpAllOk, xpDetails.join('; ') || 'easy=3/2 normal=3/2 hard=2/1');
+
+  // 3) Partial resources (gold:3000, wood:2, ore:2) in EN + tavern built suppresses is-first-invest on both tabs
+  const makeMiniContainer = (id) => {
+    let htmlStr = '';
+    const elsById = new Map();
+    const elList = [];
+    const el = makeMockEl(id, { classes: id === 'town-screen' ? ['hidden'] : [] });
+    Object.defineProperty(el, 'innerHTML', {
+      get() { return htmlStr; },
+      set(v) {
+        htmlStr = String(v ?? '');
+        elsById.clear();
+        elList.length = 0;
+        for (const m of htmlStr.matchAll(/<button\b([^>]*)>/g)) {
+          const raw = m[1];
+          const attrs = {};
+          for (const am of raw.matchAll(/([\w-]+)="([^"]*)"/g)) attrs[am[1]] = am[2];
+          const n = makeMockEl(attrs.id || '', { classes: (attrs.class || '').split(/\s+/).filter(Boolean) });
+          n.disabled = /\bdisabled\b/.test(raw);
+          for (const [k, val] of Object.entries(attrs)) n.setAttribute(k, val);
+          elList.push(n);
+          if (attrs.id) elsById.set(attrs.id, n);
+        }
+      },
+    });
+    el.querySelector = (sel) => sel.startsWith('#') ? (elsById.get(sel.slice(1)) || null) : null;
+    el.querySelectorAll = (sel) => {
+      if (sel === 'button[data-build]') return elList.filter(e => e.getAttribute('data-build') !== null);
+      if (sel === 'button[data-invest-barracks]') return elList.filter(e => e.getAttribute('data-invest-barracks') !== null);
+      if (sel === '.tab-btn' || sel === '.tab-btn[data-tab]') return elList.filter(e => e.classList.contains('tab-btn'));
+      return [];
+    };
+    el.getButton = (bid) => elsById.get(bid) || null;
+    el.getRawHtml = () => htmlStr;
+    return el;
+  };
+  const openTownMini = (st, lang = 'en') => {
+    i18n.setLang(lang);
+    const ts = makeMockEl('town-screen', { classes: ['hidden'] });
+    const townBpPanel = makeMiniContainer('town-bp-panel');
+    const townDrawer = makeMiniContainer('town-drawer');
+    const townDock = makeMiniContainer('town-dock');
+    const townHeader = makeMiniContainer('town-header');
+    const townQuickPills = makeMiniContainer('town-quick-pills');
+    const cs = [townBpPanel, townDrawer, townDock, townHeader, townQuickPills];
+    ts.querySelector = (sel) => { for (const c of cs) { const r = c.querySelector(sel); if (r) return r; } return null; };
+    ts.querySelectorAll = (sel) => cs.flatMap(c => c.querySelectorAll(sel));
+    ts.contains = () => false;
+    const origGetById = globalThis.document.getElementById;
+    globalThis.document.getElementById = (id) => { for (const c of cs) { const b = c.getButton(id); if (b) return b; } return origGetById(id); };
+    const u = Object.create(UI.prototype);
+    u.els = {
+      townScreen: ts, townBpPanel, townDrawer, townDock, townHeader, townQuickPills,
+      townHotkeyStrip: makeMockEl('town-hotkey-strip'), townShowcaseExit: makeMockEl('town-showcase-exit'),
+      townWhisper: makeMockEl('town-whisper'), modal: makeMockEl('modal', { classes: ['hidden'] }),
+      modalBox: makeMockEl('modal-box'), toasts: { querySelectorAll: () => [] }, labels: null, floaters: null,
+    };
+    u.hideTooltip = () => {}; u.stopConfetti = () => {}; u.clearStackHoverPreview = () => {};
+    u.hideRegionDiscovery = () => {}; u.hideWeekBanner = () => {}; u.setTownHoverInfo = () => {};
+    u.showTownBuildBanner = () => {}; u.attachTooltips = () => {}; u.toast = () => {};
+    u.isTownOpen = () => !ts.classList.contains('hidden');
+    u.openCastle(st, () => {}, { castleTheme: 'royal' });
+    const recHtml = townDrawer.getRawHtml();
+    const chBtn = townDrawer.getButton('btn-invest-city-hall');
+    const brkBtn = townDrawer.getButton('btn-up-barracks');
+    townDrawer.querySelectorAll('.tab-btn').find(b => b.getAttribute('data-tab') === 'build')?.onclick?.();
+    const buildHtml = townDrawer.getRawHtml();
+    globalThis.document.getElementById = origGetById;
+    return { recHtml, buildHtml, chBtn, brkBtn };
+  };
+  const part = openTownMini({
+    day: 1, res: { gold: 3000, wood: 2, ore: 2 }, mines: { gold: 0, sawmill: 0, ore: 0 },
+    buildings: {}, barracksUpgraded: false, capturedCastles: 0, garrison: [],
+    hero: { id: 'h0', name: 'Roland', classId: 'paladin', level: 1, atk: 2, def: 2, mp: 10, mpMax: 10, army: [{ type: 'pikeman', count: 10 }] },
+  }, 'en');
+  const chTxt = part.recHtml.match(/id="btn-invest-city-hall"[^>]*>([^<]+)</)?.[1] || '';
+  const brkTxt = part.recHtml.match(/id="btn-up-barracks"[^>]*>([^<]+)</)?.[1] || '';
+  const tavBuilt = openTownMini({
+    day: 1, res: { gold: 3000, wood: 10, ore: 10 }, mines: { gold: 0, sawmill: 0, ore: 0 },
+    buildings: { tavern: true }, barracksUpgraded: false, capturedCastles: 0, garrison: [],
+    hero: { id: 'h0', name: 'Roland', classId: 'paladin', level: 1, atk: 2, def: 2, mp: 10, mpMax: 10, army: [{ type: 'pikeman', count: 10 }] },
+  }, 'en');
+  check('wave13', 'Partial-resource EN invest CTAs disable with exact Wood 3 / Ore 3 shortfall (zero CJK); tavern suppresses is-first-invest on both tabs',
+    part.chBtn?.disabled === true && part.brkBtn?.disabled === true &&
+    chTxt.includes('Wood 3') && chTxt.includes('Ore 3') && !chTxt.includes('Gold') && !CJK_RE.test(chTxt) &&
+    brkTxt.includes('Wood 3') && brkTxt.includes('Ore 3') && !brkTxt.includes('Gold') && !CJK_RE.test(brkTxt) &&
+    !tavBuilt.recHtml.includes('is-first-invest') && !tavBuilt.buildHtml.includes('is-first-invest'),
+    `ch="${chTxt}" brk="${brkTxt}"`);
+}
+
+// ---------- (r) Wave 14: Boss Scout Line, Non-Monster Hover Scan & syncContinueSaveButton() ----------
+console.log('\n=== (r) Boss Scout, Non-Monster Hover Scan & syncContinueSaveButton() ===');
+{
+  const { UNITS, MINES } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  const { SCENARIOS, ARTIFACTS_FULL, ARTIFACTS, ARTIFACT_SETS, LANDMARKS } = await import(pathToFileURL(path.join(ROOT, 'js/content.js')).href);
+
+  // 1) openMapObjectInspect() on Black Dragon Boss with growthPreview (ZH & EN)
+  let bossHtml = '';
+  const bUi = Object.create(UI.prototype);
+  bUi._isRerenderingModal = true;
+  bUi.openModal = (h) => { bossHtml = String(h ?? ''); };
+  bUi.attachTooltips = () => {};
+  const bossObj = { kind: 'monster', x: 35, y: 5, data: { boss: true, name: '黑龙巢穴', stacks: [{ type: 'dragon', count: 2 }], reward: 5000 } };
+  const bossGp = { atCap: false, growsTomorrow: true, deltaTroops: 1, todayPower: 1000, nextPower: 1500, deltaPct: 50, daysUntilGrowth: 1, tierWorsens: true };
+  i18n.setLang('zh');
+  bUi.openMapObjectInspect(bossObj, { hero: { skills: {} } }, 900, 1000, { growthPreview: bossGp });
+  const bossZh = bossHtml;
+  i18n.setLang('en');
+  bUi.openMapObjectInspect(bossObj, { hero: { skills: {} } }, 900, 1000, { growthPreview: bossGp });
+  const bossEn = bossHtml;
+  check('wave14', 'openMapObjectInspect() Boss renders .scout-growth-line alongside volcanic/magic-immune rules (ZH & EN zero CJK)',
+    bossZh.includes('scout-growth-line is-urgent') && bossZh.includes('熔岩战场 · 魔法免疫') &&
+    bossEn.includes('scout-growth-line is-urgent') && bossEn.includes('Volcanic Arena · Magic Immune Boss') &&
+    !CJK_RE.test(bossEn),
+    `zh=${bossZh.includes('scout-growth-line')} enCjk=${CJK_RE.test(bossEn)}`);
+
+  // 2) buildMapHoverHtml() across all non-monster kinds in ZH & EN (zero throws, zero .tt-growth, zero EN CJK)
+  const armyPowerSrc = mainSrc.match(/function armyPower\(stacks = \[\]\) \{[\s\S]*?\n\}/)?.[0];
+  const gpSrc = mainSrc.match(/function getMonsterGrowthPreview\(obj, st = state, diff = DIFF\) \{[\s\S]*?\n\}/)?.[0];
+  const hoverSrc = mainSrc.match(/function buildMapHoverHtml\(obj\) \{[\s\S]*?\n\}/)?.[0];
+  const hoverMaker = new Function(
+    'UNITS', 'MINES', 'DIFF', 'state', 'getLang', 'i18nT', 'unitName', 'enemyNameLabel', 'battleTitleLabel', 'mineName', 'resName', 'artifactName', 'artifactDesc', 'artifactSetName', 'landmarkName', 'landmarkDesc', 'ARTIFACTS_FULL', 'ARTIFACTS', 'ARTIFACT_SETS', 'LANDMARKS',
+    `${armyPowerSrc}\n${gpSrc}\n${hoverSrc}\nreturn buildMapHoverHtml;`
+  );
+  setDifficulty('normal');
+  const nD = getLiveDiff();
+  const nonMonsters = [
+    { kind: 'mine', x: 1, y: 1, data: { mine: 'gold', owned: false } },
+    { kind: 'mine', x: 1, y: 2, data: { mine: 'gold', owned: true } },
+    { kind: 'artifact', x: 2, y: 2, data: { art: 'dragon_blade' } },
+    { kind: 'pickup', x: 3, y: 3, data: { res: 'chest', amount: 1200 } },
+    { kind: 'pickup', x: 3, y: 4, data: { res: 'gold', amount: 500 } },
+    { kind: 'castle', x: 8, y: 34, data: { captured: false } },
+    { kind: 'enemyHero', x: 15, y: 15, data: { name: '暗影骑士', stacks: [{ type: 'orc', count: 10 }], reward: 400 } },
+    { kind: 'enemyCastle', x: 30, y: 8, data: { name: '暗影堡垒', stacks: [{ type: 'skeleton', count: 20 }], reward: 1500 } },
+  ];
+  const nmBad = [];
+  for (const obj of nonMonsters) {
+    for (const lang of ['zh', 'en']) {
+      i18n.setLang(lang);
+      const hv = hoverMaker(
+        UNITS, MINES, nD,
+        { day: 2, mutators: [], hero: { army: [{ type: 'pikeman', count: 20 }], artifacts: [] }, relicStash: [] },
+        () => lang, (k, d) => i18n.t(k) === k ? d : i18n.t(k),
+        i18n.unitName, i18n.enemyNameLabel, i18n.battleTitleLabel,
+        i18n.mineName, i18n.resName, i18n.artifactName, i18n.artifactDesc, i18n.artifactSetName,
+        i18n.landmarkName, i18n.landmarkDesc,
+        ARTIFACTS_FULL, ARTIFACTS, ARTIFACT_SETS, LANDMARKS
+      )(obj);
+      if (!hv || hv.includes('tt-growth')) nmBad.push(`${obj.kind}/${lang}:growth-or-empty`);
+      if (lang === 'en' && CJK_RE.test(hv)) nmBad.push(`${obj.kind}/en:CJK=${hv.match(CJK_RE)?.[0]}`);
+    }
+  }
+  check('wave14', `buildMapHoverHtml() clean across all ${nonMonsters.length} non-monster objects in ZH & EN (no .tt-growth, no EN CJK)`,
+    nmBad.length === 0, nmBad.join(' | '));
+
+  // 3) syncContinueSaveButton() behavioral test (valid ZH/EN, invalid, missing)
+  const scbSrc = mainSrc.match(/function syncContinueSaveButton\(saved = null\) \{[\s\S]*?\n\}/)?.[0];
+  const runScb = (savedArg, readVal, invalidErr, lang) => {
+    i18n.setLang(lang);
+    const bc = makeMockEl('btn-continue-save', { classes: ['hidden'] });
+    const rec = makeMockEl('btn-start-recommended');
+    const prevBc = mockElements.get('btn-continue-save');
+    const prevRec = mockElements.get('btn-start-recommended');
+    mockElements.set('btn-continue-save', bc);
+    mockElements.set('btn-start-recommended', rec);
+    let hasSaveFlag = null;
+    const fn = new Function(
+      'readSave', 'validateSave', 'ui', 'getLang', 'i18nT', 'SCENARIOS', 'heroShortName',
+      `${scbSrc}\nreturn syncContinueSaveButton;`
+    );
+    fn(
+      () => readVal,
+      () => invalidErr,
+      { setStartHasSave: (v) => { hasSaveFlag = v; } },
+      () => lang,
+      (k, d) => i18n.t(k) === k ? d : i18n.t(k),
+      SCENARIOS,
+      (h) => h?.name || 'Hero'
+    )(savedArg);
+    if (prevBc) mockElements.set('btn-continue-save', prevBc); else mockElements.delete('btn-continue-save');
+    if (prevRec) mockElements.set('btn-start-recommended', prevRec); else mockElements.delete('btn-start-recommended');
+    return { hidden: bc.classList.contains('hidden'), html: bc.innerHTML, hasSaveFlag };
+  };
+  const validSv = { v: 2, state: { day: 3, scenario: 'classic', hero: { name: 'Roland', level: 4 } } };
+  const scbZh = runScb(validSv, null, null, 'zh');
+  const scbEn = runScb(validSv, null, null, 'en');
+  const scbBad = runScb(validSv, null, 'corrupt', 'en');
+  const scbNull = runScb(null, null, null, 'en');
+  check('wave14', 'syncContinueSaveButton() renders short Continue + meta pill on valid save (ZH/EN) & hides on invalid/missing',
+    !scbZh.hidden && scbZh.hasSaveFlag === true && scbZh.html.includes('继续征程') && scbZh.html.includes('data-day="3"') && scbZh.html.includes('data-lv="4"') &&
+    !scbEn.hidden && scbEn.hasSaveFlag === true && scbEn.html.includes('Continue') && !CJK_RE.test(scbEn.html) &&
+    scbBad.hidden && scbBad.hasSaveFlag === false &&
+    scbNull.hidden && scbNull.hasSaveFlag === false,
+    JSON.stringify({ zh: scbZh.hasSaveFlag, en: scbEn.hasSaveFlag, bad: scbBad.hasSaveFlag, nul: scbNull.hasSaveFlag }));
+}
+
+console.log(`\nINFO  Adapted 5 legacy E2E scripts (homm_e2e10_steam, homm_capture_all, homm_e2e3, homm_e2e5, homm_responsive_audit) with idempotent collapsed-panel expanders.`);
+
+console.log(`\n=== UNIT SUMMARY: ${passed} passed, ${failed} failed ===`);
+if (bugs.length) {
+  console.log('FAILURES:\n' + bugs.map(b => '  - ' + b).join('\n'));
+}
+process.exit(failed > 0 ? 1 : 0);

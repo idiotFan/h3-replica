@@ -43,6 +43,26 @@ async function waitFor(expr, timeoutMs = 30000) {
   return false;
 }
 
+// 展开标题页折叠面板（custom 与 more 互斥，仅在折叠时点击）
+async function ensureStartPanel(panel) {
+  const isCustom = panel === 'custom';
+  const panelId = isCustom ? 'start-custom-panel' : 'start-more-panel';
+  const btnId = isCustom ? 'btn-start-custom' : 'btn-start-more';
+  await evl(`(() => {
+    const p = document.getElementById('${panelId}');
+    if (p && p.classList.contains('hidden')) document.getElementById('${btnId}').click();
+  })()`);
+}
+
+// 展开战斗栏辅助按钮组（仅在折叠时点击）
+async function ensureBattleAux() {
+  await evl(`(() => {
+    const bb = document.getElementById('battlebar');
+    const g = document.getElementById('battle-aux-group');
+    if (bb && g && !bb.classList.contains('aux-open')) document.getElementById('btn-battle-aux-toggle').click();
+  })()`);
+}
+
 async function main() {
   let wsUrl = null;
   for (let i = 0; i < 30 && !wsUrl; i++) {
@@ -68,10 +88,12 @@ async function main() {
 
   console.log('== 1. 开始画面剧本/英雄选择与全景展示 ==');
   check('标题画面展示模式关闭迷雾', await evl(`__game.world.showcaseMode === true && __game.world.fogMesh.visible === false`));
+  await ensureStartPanel('custom');
   check('4 大剧本选择器存在', await evl(`document.querySelectorAll('#scenario-picker .pick-card').length === 4`));
   check('4 大英雄职业选择器存在', await evl(`document.querySelectorAll('#class-picker .pick-card').length === 4`));
   check('6 大 Steam 挑战词条选择器存在', await evl(`document.querySelectorAll('#mutator-picker .mut-pill').length === 6`));
   // 测试 Steam 全球双语热切换（中文 -> English -> 中文）
+  await ensureStartPanel('more');
   await evl(`document.getElementById('btn-lang-toggle').click()`);
   await sleep(100);
   check('中/英双语一键热切换至 English 生效', await evl(`__game.getLang() === 'en' && document.getElementById('btn-start-codex').textContent === 'Codex'`));
@@ -80,6 +102,7 @@ async function main() {
   check('双语切换回简体中文无残留', await evl(`__game.getLang() === 'zh' && document.getElementById('btn-start-codex').textContent === '图鉴百科'`));
 
   // 测试 3 章节联动剧情战役弹窗 + 层级不被标题页遮挡
+  await ensureStartPanel('more');
   await evl(`document.getElementById('btn-start-campaign').click()`);
   await sleep(160);
   check('3 章节联动剧情战役《王座纪元三部曲》弹窗正常展示且含王座编年殿堂', await evl(`(() => {
@@ -95,6 +118,7 @@ async function main() {
   await evl(`__game.ui.closeModal()`);
 
   // 测试百科图鉴 5 大页签（含兵种六维条/21法术含冒险魔法/14宝物/17奇观/10传奇英雄）+ 实时搜索过滤
+  await ensureStartPanel('more');
   await evl(`document.getElementById('btn-start-codex').click()`);
   await sleep(140);
   check('百科图鉴支持 6 大分类（含兵种沙盘/21法术/18宝物/22奇观/12英雄/技能宗师）与搜索', await evl(`(() => {
@@ -116,6 +140,7 @@ async function main() {
   await evl(`__game.ui.closeModal()`);
 
   // 测试无尽试炼塔入口弹窗（含 4 职业独立最高层数战绩榜 + 狂暴试炼契约开关）
+  await ensureStartPanel('more');
   await evl(`document.getElementById('btn-start-arena').click()`);
   await sleep(140);
   const arenaHcOk = await evl(`(() => {
@@ -155,6 +180,7 @@ async function main() {
   check('自定义战术演武场支持 6 大史诗预设（含铁骑闪电/双龙围城）直入 3D 决战与战后重开/回主页', skModalOk && skBattleOk && skResOk);
 
   // 测试 Steam 36 项生涯成就陈列馆 + 分类筛选页签 + 跨模式战绩总览
+  await ensureStartPanel('more');
   await evl(`document.getElementById('btn-start-ach').click()`);
   await sleep(140);
   check('Steam 36 项生涯成就名人堂支持分类筛选与跨模式进度总览', await evl(`(() => {
@@ -167,6 +193,7 @@ async function main() {
   await evl(`__game.ui.closeModal()`);
 
   // 选择双王争霸 + 奥术大法师 + 黄金时代词条 + 自定义种子 + 普通难度开局
+  await ensureStartPanel('custom');
   await evl(`document.getElementById('map-seed').value = 'STEAM-98'`);
   await evl(`document.querySelector('[data-scen="twin_crowns"]').click()`);
   await evl(`document.querySelector('[data-cls="archmage"]').click()`);
@@ -867,6 +894,7 @@ async function main() {
     __game.startBattle(mob);
   })()`);
   await waitFor(`__game.state.mode === 'battle' && __game.getBattle()?.active`, 12000);
+  await ensureBattleAux();
   await evl(`document.getElementById('btn-quick-resolve').click()`);
   await waitFor(`__game.state.mode === 'map'`, 10000);
   check('【速战】即时决算战斗并安全返回大地图', await evl(`__game.state.mode === 'map' && __game.state.battlesWon >= 1`));
@@ -902,6 +930,7 @@ async function main() {
   await evl(`__game.startArenaRun('warlord')`);
   await waitFor(`__game.state.arena?.active && __game.state.arena.wave === 1 && __game.getBattle()?.active`, 12000);
   check('无尽试炼塔成功开启第 1 层实战', await evl(`__game.state.arena?.active === true && __game.state.arena.wave === 1`));
+  await ensureBattleAux();
   await evl(`document.getElementById('btn-quick-resolve').click()`);
   await waitFor(`document.querySelectorAll('[data-arena-pick]').length === 3`, 10000);
   check('试炼通关后自动弹出 3 选 1 肉鸽赏赐、10 层里程碑阶梯与阵型切换面板', await evl(`document.querySelectorAll('[data-arena-pick]').length === 3 && document.querySelectorAll('[data-arena-form]').length === 3 && !!document.getElementById('arena-ladder')`));
@@ -909,6 +938,7 @@ async function main() {
   await waitFor(`__game.state.arena?.wave === 2 && __game.getBattle()?.active`, 12000);
   check('选取肉鸽赏赐后顺利进军无尽试炼塔第 2 层', await evl(`__game.state.arena?.wave === 2 && __game.getBattle()?.themeKey === 'forest'`));
   // 校验第 3 层里程碑天赋突破肉鸽卡正常生成
+  await ensureBattleAux();
   await evl(`(() => { __game.state.arena.wave = 3; document.getElementById('btn-quick-resolve').click(); })()`);
   await waitFor(`document.querySelectorAll('[data-arena-pick]').length === 3`, 10000);
   check('无尽试炼塔第 3 层通关解锁【里程碑天赋突破】肉鸽强化卡', await evl(`document.getElementById('modal-box').textContent.includes('里程碑天赋') && document.getElementById('modal-box').textContent.includes('天赋突破')`));

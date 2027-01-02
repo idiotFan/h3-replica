@@ -46,7 +46,7 @@ const DICT = {
   'hero.adv':       { zh: '冒险法术 (M)', en: 'Adv. Magic (M)' },
   'hero.center':    { zh: '定位英雄', en: 'Focus Hero' },
   'hero.undo':      { zh: '撤销移动', en: 'Undo Move' },
-  'hint.map':       { zh: '左键移动 · WASD平移 · Q/E旋转 · C城堡 H英雄 M魔法 T沙盘 K王国 · 空格结束回合 · F1帮助', en: 'Click Move · WASD Pan · Q/E Orbit · C Castle H Hero M Magic T Map K Kingdom · Space End Turn · F1 Help' },
+  'hint.map':       { zh: '', en: '' },
 
   // 战场 HUD
   'bat.wait':       { zh: '等待 (W)', en: 'Wait (W)' },
@@ -905,6 +905,58 @@ const DICT = {
   'set.perfHud':          { zh: '显示帧率 / 性能监控 HUD (F9)', en: 'Show FPS / Performance HUD (F9)' },
   'set.perfHudOn':        { zh: '已开启 (F9)', en: 'Shown (F9)' },
   'set.perfHudOff':       { zh: '已关闭 (F9)', en: 'Hidden (F9)' },
+
+  // 首日双丰收（①+②）& 极简 HUD / 开始页双语词条
+  'start.recSub':         { zh: '翡翠龙岛 · 普通 · 圣殿骑士', en: 'Emerald Isle · Normal · Paladin' },
+  'start.startRec':       { zh: '开始征程', en: 'Start Campaign' },
+  'start.continueShort':  { zh: '继续征程', en: 'Continue' },
+  'start.custom':         { zh: '自定义', en: 'Custom' },
+  'start.more':           { zh: '其他玩法', en: 'More Modes' },
+  'start.langShort':      { zh: 'EN', en: '中文' },
+  'pa.fight':             { zh: '迎战 {name}', en: 'Fight {name}' },
+  'pa.capture':           { zh: '占领 {name}', en: 'Capture {name}' },
+  'pa.loot':              { zh: '拾取 {name}', en: 'Loot {name}' },
+  'pa.march':             { zh: '疾风行军 · {name}', en: 'Wind March · {name}' },
+  'pa.marchNoTarget':     { zh: '疾风行军', en: 'Wind March' },
+  'pa.continue':          { zh: '续行', en: 'Resume' },
+  'pa.nextHero':          { zh: '切换 {name}', en: 'Next: {name}' },
+  'pa.endTurn':           { zh: '结束回合', en: 'End Turn' },
+  'pa.mineSub':           { zh: '+{n} 金/天', en: '+{n}g/day' },
+  'pa.chestSub':          { zh: '金币或经验', en: 'Gold or XP' },
+  'pa.marchSub':          { zh: '移动 {cost}', en: 'Cost {cost}' },
+  'pa.shortFmt':          { zh: '还差 {n}', en: '{n} short' },
+  'pa.moveFmt':           { zh: '移动 {mp}/{max}', en: 'Move {mp}/{max}' },
+  'pa.heroesLeft':        { zh: '{n} 位英雄可动', en: '{n} hero(es) left' },
+  'pa.incomeFmt':         { zh: '+{n}g', en: '+{n}g' },
+  'bat.firstTip':         { zh: '圣光号令每战免费一次 · 留 4 魔力可疾风行军', en: 'Light Command is free once/battle · Save 4 MP for Wind March' },
+  'set.grp.quick':        { zh: '快捷入口', en: 'Quick Access' },
+  'set.quick.hero':       { zh: '英雄', en: 'Hero' },
+  'set.quick.kingdom':    { zh: '王国', en: 'Kingdom' },
+  'set.quick.codex':      { zh: '图鉴', en: 'Codex' },
+  'set.quick.ach':        { zh: '成就', en: 'Awards' },
+  'chest.levelUp':        { zh: 'Lv.{from} → Lv.{to} (+{sp} 技能点)', en: 'Lv.{from} → Lv.{to} (+{sp} Skill Pt)' },
+  'adv.recommended':      { zh: '推荐补救', en: 'Recommended' },
+  'br.shareMeta':         { zh: '剧本 {scen} · {diff} · 种子 {seed}', en: '{scen} · {diff} · Seed {seed}' },
+  'br.challengeIsle673':  { zh: '挑战同款种子：你能不靠疾风行军双收金矿与宝箱吗？', en: 'Same seed challenge: Can you take both Gold Mine & Chest without Wind March?' },
+  'bat.aux':              { zh: '辅助', en: 'More' },
+  'bat.auxAuto':          { zh: '自动接管中', en: 'AI Active' },
+  'bat.auxTip':           { zh: '展开/收起辅助战斗操作（自动/速战/倍速/撤退）', en: 'Toggle auxiliary combat actions (Auto / Quick / Speed / Retreat)' },
+  'town.pillsToggle':     { zh: '建筑导览', en: 'Buildings' },
+  'town.pillsToggleTip':  { zh: '展开/收起 3D 建筑快捷导览', en: 'Toggle 3D building quick-jump pills' },
+
+  // Wave 2: ⑤ 趁夜突袭成长预警 & ④ 第一笔王国投资
+  'growth.tomorrow':      { zh: '🌙 趁夜突袭：明日成长 +{n} 兵（战力 {now}→{next}，+{pct}%）', en: '🌙 Night Raid: Tomorrow +{n} troops (Power {now}→{next}, +{pct}%)' },
+  'growth.upcoming':      { zh: '⏳ {days} 天后成长：+{n} 兵（战力 {now}→{next}）', en: '⏳ Grows in {days}d: +{n} troops (Power {now}→{next})' },
+  'growth.tierUp':        { zh: ' · 威胁升级', en: ' · Tier Up' },
+  'growth.atCap':         { zh: '✔ 守军已达成长上限', en: '✔ Garrison at growth cap' },
+  'invest.title':         { zh: '第一笔王国投资', en: 'First Kingdom Investment' },
+  'invest.sub':           { zh: '开局二选一：长线经济 vs 即时战力', en: 'Opening Choice: Economy vs Instant Power' },
+  'invest.cityHall':      { zh: '议会大厅', en: 'City Hall' },
+  'invest.cityHallMeta':  { zh: '+500 金/天 · 4 天回本', en: '+500g/d · 4d payback' },
+  'invest.barracks':      { zh: '升级兵营', en: 'Upgrade Barracks' },
+  'invest.barracksMeta':  { zh: '解锁精锐 · 即时战力', en: 'Unlock Elites · Instant Power' },
+  'invest.buildNow':      { zh: '立即建造', en: 'Build Now' },
+  'invest.upgradeNow':    { zh: '立即升级', en: 'Upgrade Now' },
 };
 
 const UNIT_EN = {
@@ -1542,6 +1594,24 @@ export function localizeRuntimeText(msg) {
   if (s === '野外的怪物势力壮大了…') return 'Neutral creatures across the realm have grown stronger…';
   if (s === '撤退成功，损失 25% 兵力，魔法值耗尽') return 'Retreated safely — lost 25% troops and all remaining Mana.';
   if (s.includes('已取消【次元之门】瞄准')) return 'Dimension Door targeting cancelled';
+  const firstTip = DICT['bat.firstTip'];
+  if (firstTip && s === firstTip.zh) return firstTip.en;
+  const fmtLvSuffix = (tail) => {
+    if (!tail) return '';
+    const lm = tail.match(/Lv\.(\d+)/i);
+    if (!lm) return '';
+    if (tail.includes('技能点')) return ` · Reached Lv.${lm[1]} (+1 Skill Pt)!`;
+    return ` (Level ${lm[1]}!)`;
+  };
+  if ((m = s.match(/^首日双收\s*·\s*金矿\s*\+(\d+)\/天[，,]\s*明日预计\s*\+(\d+)\s*金$/))) return `Day 1 Double Haul! Gold Mine +${m[1]}/d (Tomorrow +${m[2]}g)`;
+  if (s === '首日目标：击败金矿守卫，今日内带回金矿与宝箱！') return 'Day 1 Goal: Defeat the mine guard and claim both Gold Mine & Chest today!';
+  if ((m = s.match(/^道路已打开\s*·\s*占领金矿\s*\(\+(\d+)\/天\)$/))) return `Path cleared · Capture Gold Mine (+${m[1]}/d)`;
+  if ((m = s.match(/^胜利\s*·\s*\+(\d+)\s*金\s*·\s*\+(\d+)\s*经验(.*)$/))) return `Victory · +${m[1]} Gold · +${m[2]} XP${fmtLvSuffix(m[3])}`;
+  if ((m = s.match(/^研读宝箱兵书[：:]\s*经验\s*\+(\d+)(.*)$/))) return `Tome of War: +${m[1]} XP${fmtLvSuffix(m[2])}`;
+  if (s === '施放【疾风行军】：当前英雄今日移动力 +5！') return 'Cast [Wind March]: +5 Move Points today!';
+  if ((m = s.match(/^🌙\s*趁夜突袭[：:]\s*明日成长\s*\+(\d+)\s*兵（战力\s*(\d+)→(\d+)[，,]\+(\d+)%）(\s*·\s*威胁升级)?$/))) return `🌙 Night Raid: Tomorrow +${m[1]} ${m[1] === '1' ? 'troop' : 'troops'} (Power ${m[2]}→${m[3]}, +${m[4]}%)${m[5] ? ' · Tier Up' : ''}`;
+  if ((m = s.match(/^⏳\s*(\d+)\s*天后成长[：:]\s*\+(\d+)\s*兵（战力\s*(\d+)→(\d+)）(\s*·\s*威胁升级)?$/))) return `⏳ Grows in ${m[1]}d: +${m[2]} ${m[2] === '1' ? 'troop' : 'troops'} (Power ${m[3]}→${m[4]})${m[5] ? ' · Tier Up' : ''}`;
+  if (s === '✔ 守军已达成长上限') return '✔ Garrison at growth cap';
   if (s.includes('已锁定晴朗常昼光照')) return '☀ Clear Daytime Locked';
   if (s.includes('已恢复动态昼夜天时流转')) return '🌓 Dynamic Day/Night Cycle Restored';
   // 兜底：将常见中文词段替换，确保无生硬残留
@@ -2482,10 +2552,12 @@ export function applyStaticI18n() {
     el.textContent = t(key);
     if (dot) el.appendChild(dot);
   };
-  setText('.start-badge', 'start.badge');
   const h1 = document.querySelector('#start-screen h1');
   if (h1) h1.innerHTML = currentLang === 'en' ? 'Heroes of Might &amp; Magic <span>3D</span>' : '英雄无敌 <span>3D</span>';
-  setText('.start-hero-header .sub', 'start.sub');
+  setText('#start-rec-sub', 'start.recSub');
+  setText('#btn-start-recommended', 'start.startRec');
+  setText('#btn-start-custom', 'start.custom');
+  setText('#btn-start-more', 'start.more');
   const labels = document.querySelectorAll('#start-screen .setup-label');
   if (labels[0]) labels[0].textContent = t('start.scen');
   if (labels[1]) labels[1].textContent = t('start.hero');
@@ -2498,13 +2570,20 @@ export function applyStaticI18n() {
   setText('button[data-diff="hard"] small', 'start.hardSub');
   const contBtn = document.querySelector('#btn-continue-save');
   if (contBtn) {
+    const lblSpan = contBtn.querySelector('.save-resume-lbl');
     const pill = contBtn.querySelector('.save-meta-pill');
-    contBtn.textContent = t('start.continue');
+    const useShort = !!document.getElementById('btn-start-recommended');
+    const lblTxt = t(useShort ? 'start.continueShort' : 'start.continue');
+    if (lblSpan) {
+      lblSpan.textContent = lblTxt;
+    } else {
+      contBtn.textContent = lblTxt;
+      if (pill) contBtn.appendChild(pill);
+    }
     if (pill) {
       const day = pill.dataset.day || '1';
       const lv = pill.dataset.lv || '1';
       pill.textContent = currentLang === 'en' ? `Day ${day} · Lv.${lv}` : `第${day}天 · Lv.${lv}`;
-      contBtn.appendChild(pill);
     }
   }
   setText('#btn-start-campaign', 'start.campaign');
@@ -2541,8 +2620,17 @@ export function applyStaticI18n() {
     if (rm) roundIndEl.textContent = t('bat.roundFmt', '第 {n} 回合').replace('{n}', rm[1]);
   }
   const battleHintEl = document.getElementById('battle-hint');
-  if (battleHintEl && currentLang === 'en' && /[\u4e00-\u9fff]/.test(battleHintEl.textContent || '')) {
-    battleHintEl.textContent = localizeRuntimeText(battleHintEl.textContent);
+  if (battleHintEl) {
+    const curBh = (battleHintEl.textContent || '').trim();
+    const firstZh = DICT['bat.firstTip']?.zh;
+    const firstEn = DICT['bat.firstTip']?.en;
+    if (currentLang === 'en' && curBh === firstZh) {
+      battleHintEl.textContent = firstEn;
+    } else if (currentLang === 'zh' && curBh === firstEn) {
+      battleHintEl.textContent = firstZh;
+    } else if (currentLang === 'en' && /[\u4e00-\u9fff]/.test(battleHintEl.textContent || '')) {
+      battleHintEl.textContent = localizeRuntimeText(battleHintEl.textContent);
+    }
   }
   document.getElementById('town-screen')?.setAttribute('aria-label', t('town.screenAria', '王国主城全景'));
   document.getElementById('town-blueprint-panel')?.setAttribute('aria-label', t('town.bp.title', '2D 交互式建筑蓝图全景'));
@@ -2587,6 +2675,21 @@ export function applyStaticI18n() {
   setText('#btn-defend', 'bat.defend');
   setText('#btn-spell', 'bat.spell');
   setText('#btn-hero-ult', 'bat.ult');
+  const auxBtnEl = document.getElementById('btn-battle-aux-toggle');
+  if (auxBtnEl) {
+    const isAuto = !!document.getElementById('battlebar')?.classList.contains('is-auto-active');
+    auxBtnEl.textContent = t(isAuto ? 'bat.auxAuto' : 'bat.aux');
+  }
+  const pillsToggleEl = document.getElementById('btn-town-pills-toggle');
+  if (pillsToggleEl) {
+    pillsToggleEl.textContent = t('town.pillsToggle');
+    const pTip = t('town.pillsToggleTip');
+    if (pillsToggleEl.dataset.ctip !== undefined) {
+      pillsToggleEl.dataset.ctip = pTip;
+      pillsToggleEl.removeAttribute('title');
+    } else pillsToggleEl.title = pTip;
+    pillsToggleEl.setAttribute('aria-label', pTip);
+  }
   setText('#btn-auto', 'bat.auto');
   setText('#btn-quick-resolve', 'bat.quick');
   setText('#btn-retreat', 'bat.retreat');
@@ -2632,7 +2735,7 @@ export function applyStaticI18n() {
   setTipAria('#btn-last-report', 'tip.lastReport');
   setTipAria('#btn-hero-sleep', 'tip.heroSleep');
   setTipAria('#btn-undo', 'tip.undo');
-  setTip('#btn-lang-toggle', 'tip.langToggle');
+  setTipAria('#btn-lang-toggle', 'tip.langToggle');
   setTip('.seed-row', 'tip.seedRow');
   setTipAria('#btn-rand-seed', 'tip.randSeed');
   setTipAria('#btn-worldmap', 'map.worldmapTip');
@@ -2651,6 +2754,7 @@ export function applyStaticI18n() {
   setBattleTip('#btn-defend', 'bat.tip.defend');
   setBattleTip('#btn-spell', 'bat.tip.spell');
   setBattleTip('#btn-hero-ult', 'bat.tip.ult');
+  setBattleTip('#btn-battle-aux-toggle', 'bat.auxTip');
   setBattleTip('#btn-auto', 'bat.tip.auto');
   setBattleTip('#btn-quick-resolve', 'bat.tip.quick');
   setBattleTip('#btn-speed', 'bat.tip.speed');
@@ -2664,5 +2768,5 @@ export function applyStaticI18n() {
   });
 
   const langBtn = document.getElementById('btn-lang-toggle');
-  if (langBtn) langBtn.textContent = currentLang === 'zh' ? '🌐 EN' : '🌐 中文';
+  if (langBtn) langBtn.textContent = t('start.langShort');
 }

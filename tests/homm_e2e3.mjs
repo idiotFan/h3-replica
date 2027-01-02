@@ -30,9 +30,20 @@ async function waitStartReady(timeoutMs = 40000) {
   }
   return false;
 }
-// 点难度按钮开局（旧版是 #btn-start，改版后是 3 档难度按钮）
+// 展开标题页折叠面板（custom 与 more 互斥，仅在折叠时点击）
+async function ensureStartPanel(panel) {
+  const isCustom = panel === 'custom';
+  const panelId = isCustom ? 'start-custom-panel' : 'start-more-panel';
+  const btnId = isCustom ? 'btn-start-custom' : 'btn-start-more';
+  await evl(`(() => {
+    const p = document.getElementById('${panelId}');
+    if (p && p.classList.contains('hidden')) document.getElementById('${btnId}').click();
+  })()`);
+}
+// 点难度按钮开局（旧版是 #btn-start，改版后是 3 档难度按钮，现收纳于 #start-custom-panel）
 async function clickStart(diff = 'normal') {
   await waitStartReady();
+  await ensureStartPanel('custom');
   await evl(`document.querySelector('button[data-diff="${diff}"]').click()`);
   const t0 = Date.now();
   while (Date.now() - t0 < 20000) {
