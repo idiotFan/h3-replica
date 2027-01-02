@@ -54,7 +54,7 @@ const DICT = {
   'bat.spell':      { zh: '魔法书 (S)', en: 'Spellbook (S)' },
   'bat.ult':        { zh: '绝技 (E)', en: 'Ultimate (E)' },
   'bat.auto':       { zh: '自动 (A)', en: 'Auto (A)' },
-  'bat.quick':      { zh: '速战 (Q)', en: 'Quick (Q)' },
+  'bat.quick':      { zh: '快速演算 (Q)', en: 'Quick Resolve (Q)' },
   'bat.retreat':    { zh: '撤退 (R)', en: 'Retreat (R)' },
   'bat.log':        { zh: '日志(L)', en: 'Log(L)' },
   'bat.cam':        { zh: '视角(V)', en: 'Cam(V)' },
@@ -302,7 +302,11 @@ const DICT = {
   'sp.scope.chain3':    { zh: '3目标连锁', en: '3-Target Chain' },
   'sp.scope.all':       { zh: '全军', en: 'All Allies' },
   'sp.shortfall':       { zh: '还差 {n} 魔力', en: 'Need +{n} MP' },
-  'bat.autoBanner':     { zh: '🤖 AI 自动指挥中 · 按 A 接管', en: '🤖 Auto-Battle Active · Press A to Take Over' },
+  'bat.autoBanner':     { zh: '自动 {sp}× · A 接管', en: 'Auto {sp}× · A to take over' },
+  'bat.autoBannerTip':  { zh: '点击或按 A 在当前行动后接管手动指挥。', en: 'Click or press A to take over after the current action.' },
+  'bat.autoTakeoverPending': { zh: '当前行动后接管', en: 'Take over after this action' },
+  'bat.autoTakeoverPendingTip': { zh: '正在等待当前行动结束，随后自动恢复手动指挥。', en: 'Waiting for the current action to finish before restoring manual control.' },
+  'bat.autoPending':    { zh: '接管中…', en: 'Taking over…' },
   'week.kicker':        { zh: '星象宣谕 · 第 {m} 月 第 {w} 周', en: 'ASTROLOGERS PROCLAIM · MONTH {m} WEEK {w}' },
 
   // 第十轮 Wave 7 战场右键部队战术档案、传奇套装共鸣与交响音画
@@ -495,7 +499,7 @@ const DICT = {
   'btip.defend.t':        { zh: '坚盾防御', en: 'Defend Stance' },
   'btip.defend.d':        { zh: '结束本回合行动，防御力临时 +20% 直到下次行动。', en: "End turn with +20% DEF until this stack's next action." },
   'btip.auto.t':          { zh: 'AI 自动指挥', en: 'Auto-Battle AI' },
-  'btip.auto.d':          { zh: '切换 AI 自动接管战术指挥，随时按 A 键无缝收回手动控制。', en: 'Toggle AI tactical autopilot; press A anytime to resume manual control.' },
+  'btip.auto.d':          { zh: '开启 AI 自动战斗（默认 2×），按 A 在当前行动后接管手动指挥。', en: 'Toggle AI auto-battle (2× default); press A to take over after the current action.' },
   'btip.speed.t':         { zh: '战斗动画倍速', en: 'Combat Speed' },
   'btip.speed.d':         { zh: '在 1x / 2x / 3x 战斗动画倍速间循环切换。', en: 'Cycle battle animation speed between 1x, 2x, and 3x.' },
   'btip.cam.t':           { zh: '战场镜头视角', en: 'Battle Camera' },
@@ -506,8 +510,8 @@ const DICT = {
   'btip.log.d':           { zh: '展开或收起战场交锋记录，支持按全部/交锋/法术快速筛选。', en: 'Toggle the categorized combat log (All / Combat / Magic).' },
   'btip.spell.t':         { zh: '元素魔法书', en: 'Spellbook' },
   'btip.spell.d':         { zh: '展开四系元素法术书（1–6 键快速施放，ESC 或右键取消瞄准）。', en: 'Open the 4-school grimoire (Keys 1–6 quick-cast, ESC or RMB to cancel).' },
-  'btip.quick.t':         { zh: '一键速战决算', en: 'Quick Resolve' },
-  'btip.quick.d':         { zh: '立即自动演算本场剩余交锋并直接生成详尽战果与伤亡报告。', en: 'Instantly simulate the remaining battle and open the full outcome report.' },
+  'btip.quick.t':         { zh: '快速演算', en: 'Quick Resolve' },
+  'btip.quick.d':         { zh: '简化模拟，战损可能不同（最多模拟 80 轮，跳过走位）。', en: 'Simplified simulation. Losses may differ (up to 80 rounds, skips positioning).' },
   'btip.retreat.t':       { zh: '战术撤退', en: 'Tactical Retreat' },
   'btip.retreat.d':       { zh: '损失 25% 兵力安全撤回己方主城，完整保留英雄、技能与宝物。', en: 'Withdraw to your castle (-25% troops) while keeping your Hero, skills, and relics.' },
   'otip.dayPhase.t':      { zh: '昼夜天时日晷', en: 'Day / Night Sundial' },
@@ -610,8 +614,8 @@ const DICT = {
   'bat.tip.defend':       { zh: '防御 (D)：结束本回合行动，防御力 +20% 直至下次行动', en: 'Defend (D): End turn early and gain +20% DEF until next action' },
   'bat.tip.spell':        { zh: '魔法书 (S)：展开四系元素法术书（1–6 键快速施放）', en: 'Spells (S): Open 4-school spellbook (Keys 1–6 quick-cast)' },
   'bat.tip.ult':          { zh: '英雄绝技 (E)：释放当前职业专属战场王牌（每战一次）', en: 'Hero Ultimate (E): Unleash class signature trump card (1/battle)' },
-  'bat.tip.auto':         { zh: '自动战斗 (A)：切换 AI 接管战术指挥，随时按 A 接管', en: 'Auto (A): Toggle AI tactical autopilot (press A to take over)' },
-  'bat.tip.quick':        { zh: '一键速战 (Q)：立即演算并结算本场剩余战局', en: 'Quick (Q): Instantly resolve remaining battle outcome' },
+  'bat.tip.auto':         { zh: '自动战斗 (A)：切换 AI 自动战斗，按 A 在当前行动后接管', en: 'Auto (A): Toggle AI auto-battle (press A to take over after this action)' },
+  'bat.tip.quick':        { zh: '快速演算 (Q)：简化模拟，战损可能不同', en: 'Quick Resolve (Q): Simplified simulation. Losses may differ.' },
   'bat.tip.speed':        { zh: '战斗倍速 (F)：在 1x / 2x / 3x 动画速度间循环切换', en: 'Speed (F): Cycle 1x / 2x / 3x combat animation speed' },
   'bat.tip.retreat':      { zh: '战术撤退 (R)：损失 25% 兵力撤回城堡（保留英雄与宝物）', en: 'Retreat (R): Withdraw to castle (-25% troops, keeps Hero & relics)' },
   'bat.tip.log':          { zh: '战斗日志 (L)：展开或收起分类战术交锋记录', en: 'Combat Log (L): Toggle categorized battle log' },
@@ -940,7 +944,8 @@ const DICT = {
   'pa.moveFmt':           { zh: '移动 {mp}/{max}', en: 'Move {mp}/{max}' },
   'pa.heroesLeft':        { zh: '{n} 位英雄可动', en: '{n} hero(es) left' },
   'pa.incomeFmt':         { zh: '+{n}g', en: '+{n}g' },
-  'bat.firstTip':         { zh: '圣光号令每战免费一次 · 留 4 魔力可疾风行军', en: 'Light Command is free once/battle · Save 4 MP for Wind March' },
+  'bat.firstTip':         { zh: '圣光号令 E · 全军祝福 2 回合，留 4 魔力', en: 'Light Command E · Bless for 2 rounds, save 4 MP' },
+  'bat.firstAttackTip':   { zh: '点击敌人攻击', en: 'Click an enemy to attack' },
   'set.grp.quick':        { zh: '快捷入口', en: 'Quick Access' },
   'set.quick.hero':       { zh: '英雄', en: 'Hero' },
   'set.quick.kingdom':    { zh: '王国', en: 'Kingdom' },
@@ -952,7 +957,8 @@ const DICT = {
   'br.challengeIsle673':  { zh: '挑战同款种子：你能不靠疾风行军双收金矿与宝箱吗？', en: 'Same seed challenge: Can you take both Gold Mine & Chest without Wind March?' },
   'bat.aux':              { zh: '辅助', en: 'More' },
   'bat.auxAuto':          { zh: '自动接管中', en: 'AI Active' },
-  'bat.auxTip':           { zh: '展开/收起辅助战斗操作（自动/速战/倍速/撤退）', en: 'Toggle auxiliary combat actions (Auto / Quick / Speed / Retreat)' },
+  'bat.auxPending':       { zh: '接管中', en: 'Taking over' },
+  'bat.auxTip':           { zh: '展开/收起辅助战斗操作（自动/快速演算/倍速/撤退）', en: 'Toggle auxiliary combat actions (Auto / Quick Resolve / Speed / Retreat)' },
   'town.pillsToggle':     { zh: '建筑导览', en: 'Buildings' },
   'town.pillsToggleTip':  { zh: '展开/收起 3D 建筑快捷导览', en: 'Toggle 3D building quick-jump pills' },
 
@@ -1606,8 +1612,12 @@ export function localizeRuntimeText(msg) {
   if (s === '野外的怪物势力壮大了…') return 'Neutral creatures across the realm have grown stronger…';
   if (s === '撤退成功，损失 25% 兵力，魔法值耗尽') return 'Retreated safely — lost 25% troops and all remaining Mana.';
   if (s.includes('已取消【次元之门】瞄准')) return 'Dimension Door targeting cancelled';
+  if (s === '将在当前行动后接管手动指挥') return 'Will take over after this action';
+  if (s === '已恢复手动指挥') return 'Manual command restored';
   const firstTip = DICT['bat.firstTip'];
   if (firstTip && s === firstTip.zh) return firstTip.en;
+  const firstAttackTip = DICT['bat.firstAttackTip'];
+  if (firstAttackTip && s === firstAttackTip.zh) return firstAttackTip.en;
   const fmtLvSuffix = (tail) => {
     if (!tail) return '';
     const lm = tail.match(/Lv\.(\d+)/i);
@@ -1618,6 +1628,7 @@ export function localizeRuntimeText(msg) {
   if ((m = s.match(/^首日双收\s*·\s*金矿\s*\+(\d+)\/天[，,]\s*明日预计\s*\+(\d+)\s*金$/))) return `Day 1 Double Haul! Gold Mine +${m[1]}/d (Tomorrow +${m[2]}g)`;
   if (s === '首日目标：击败金矿守卫，今日内带回金矿与宝箱！') return 'Day 1 Goal: Defeat the mine guard and claim both Gold Mine & Chest today!';
   if ((m = s.match(/^道路已打开\s*·\s*占领金矿\s*\(\+(\d+)\/天\)$/))) return `Path cleared · Capture Gold Mine (+${m[1]}/d)`;
+  if ((m = s.match(/^胜利\s*·\s*(零战损|损失\s*(\d+)\s*兵)\s*·\s*\+(\d+)\s*金\s*·\s*\+(\d+)\s*经验(.*)$/))) return `Victory · ${m[2] ? `${m[2]} lost` : 'No losses'} · +${m[3]} Gold · +${m[4]} XP${fmtLvSuffix(m[5])}`;
   if ((m = s.match(/^胜利\s*·\s*\+(\d+)\s*金\s*·\s*\+(\d+)\s*经验(.*)$/))) return `Victory · +${m[1]} Gold · +${m[2]} XP${fmtLvSuffix(m[3])}`;
   if ((m = s.match(/^研读宝箱兵书[：:]\s*经验\s*\+(\d+)(.*)$/))) return `Tome of War: +${m[1]} XP${fmtLvSuffix(m[2])}`;
   if ((m = s.match(/^获得金币\s*\+(\d+)$/))) return `Collected +${m[1]} Gold`;
@@ -2646,10 +2657,16 @@ export function applyStaticI18n() {
     const curBh = (battleHintEl.textContent || '').trim();
     const firstZh = DICT['bat.firstTip']?.zh;
     const firstEn = DICT['bat.firstTip']?.en;
+    const attackZh = DICT['bat.firstAttackTip']?.zh;
+    const attackEn = DICT['bat.firstAttackTip']?.en;
     if (currentLang === 'en' && curBh === firstZh) {
       battleHintEl.textContent = firstEn;
     } else if (currentLang === 'zh' && curBh === firstEn) {
       battleHintEl.textContent = firstZh;
+    } else if (currentLang === 'en' && curBh === attackZh) {
+      battleHintEl.textContent = attackEn;
+    } else if (currentLang === 'zh' && curBh === attackEn) {
+      battleHintEl.textContent = attackZh;
     } else if (currentLang === 'en' && /[\u4e00-\u9fff]/.test(battleHintEl.textContent || '')) {
       battleHintEl.textContent = localizeRuntimeText(battleHintEl.textContent);
     }
@@ -2699,8 +2716,22 @@ export function applyStaticI18n() {
   setText('#btn-hero-ult', 'bat.ult');
   const auxBtnEl = document.getElementById('btn-battle-aux-toggle');
   if (auxBtnEl) {
-    const isAuto = !!document.getElementById('battlebar')?.classList.contains('is-auto-active');
-    auxBtnEl.textContent = t(isAuto ? 'bat.auxAuto' : 'bat.aux');
+    const bbEl = document.getElementById('battlebar');
+    const isPending = !!bbEl?.classList.contains('is-takeover-pending');
+    const isAuto = !!bbEl?.classList.contains('is-auto-active');
+    auxBtnEl.textContent = t(isPending ? 'bat.auxPending' : (isAuto ? 'bat.auxAuto' : 'bat.aux'));
+  }
+  const autoPillEl = document.getElementById('auto-battle-pill');
+  if (autoPillEl) {
+    const pillMode = autoPillEl.dataset.pillMode;
+    if (pillMode === 'pending') {
+      autoPillEl.textContent = t('bat.autoTakeoverPending');
+      autoPillEl.setAttribute('aria-label', t('bat.autoTakeoverPendingTip'));
+    } else if (pillMode === 'auto') {
+      const sp = autoPillEl.dataset.speed || '2';
+      autoPillEl.textContent = t('bat.autoBanner').replace('{sp}', sp);
+      autoPillEl.setAttribute('aria-label', t('bat.autoBannerTip'));
+    }
   }
   const pillsToggleEl = document.getElementById('btn-town-pills-toggle');
   if (pillsToggleEl) {

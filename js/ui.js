@@ -1604,7 +1604,9 @@ export class UI {
     if (mode === 'battle') {
       // 进战清理大地图操作引导条，避免遮挡战场与首领战吼横幅
       this._lastBattleTools = null;
-      this.els.battlebar?.classList.remove('aux-open', 'is-auto-active');
+      this._battleEmphasisMode = null;
+      this.els.battlebar?.classList.remove('aux-open', 'is-auto-active', 'is-takeover-pending');
+      if (this.els.btnAuto) this.els.btnAuto.disabled = false;
       const auxBtn = $('btn-battle-aux-toggle');
       if (auxBtn) {
         auxBtn.setAttribute('aria-expanded', 'false');
@@ -1615,7 +1617,9 @@ export class UI {
     }
     if (mode !== 'battle') {
       this._lastBattleTools = null;
-      this.els.battlebar?.classList.remove('aux-open', 'is-auto-active');
+      this._battleEmphasisMode = null;
+      this.els.battlebar?.classList.remove('aux-open', 'is-auto-active', 'is-takeover-pending');
+      if (this.els.btnAuto) this.els.btnAuto.disabled = false;
       const auxBtn = $('btn-battle-aux-toggle');
       if (auxBtn) {
         auxBtn.setAttribute('aria-expanded', 'false');
@@ -1627,6 +1631,7 @@ export class UI {
       $('battle-quote')?.remove();
       this.setTacticsRibbonVisible(false);
       this.setAutoBattleIndicator(false);
+      this.setBattleEmphasis('none');
       this.hideSpellCastBar();
       this.clearStackHoverPreview();
       this.els.labels.innerHTML = '';
@@ -2046,14 +2051,17 @@ export class UI {
   }
   updateBattleTools(rawTools = {}) {
     const prev = this._lastBattleTools || {};
+    const liveAuto = this.h.getBattleAutoState?.() || null;
     const autoBattle = rawTools.autoBattle !== undefined ? !!rawTools.autoBattle : !!prev.autoBattle;
+    const takeoverPending = rawTools.takeoverPending !== undefined ? !!rawTools.takeoverPending : !!liveAuto?.takeoverPending;
+    const effAuto = autoBattle && !takeoverPending;
     const speedMult = rawTools.speedMult !== undefined ? rawTools.speedMult : (prev.speedMult || 1);
     const warMachines = rawTools.warMachines !== undefined ? rawTools.warMachines : prev.warMachines;
     const terrainTag = rawTools.terrainTag !== undefined ? rawTools.terrainTag : prev.terrainTag;
     const activeSets = rawTools.activeSets !== undefined ? rawTools.activeSets : prev.activeSets;
     const canSwapFormation = rawTools.canSwapFormation !== undefined
-      ? (!!rawTools.canSwapFormation && !autoBattle)
-      : (!!prev.canSwapFormation && !autoBattle);
+      ? (!!rawTools.canSwapFormation && !autoBattle && !takeoverPending)
+      : (!!prev.canSwapFormation && !autoBattle && !takeoverPending);
     const formName = rawTools.formName !== undefined ? rawTools.formName : prev.formName;
     const catapultModeLabel = rawTools.catapultModeLabel !== undefined ? rawTools.catapultModeLabel : prev.catapultModeLabel;
     const enemyHero = rawTools.enemyHero !== undefined ? rawTools.enemyHero : prev.enemyHero;
@@ -2063,12 +2071,15 @@ export class UI {
     };
     const btLang = getLang();
     if (this.els.btnAuto) {
-      const autoKey = `${btLang}|${autoBattle ? 1 : 0}`;
+      const autoKey = `${btLang}|${takeoverPending ? 'p' : (effAuto ? '1' : '0')}`;
       if (this._hudMemo.btAuto !== autoKey) {
         this._hudMemo.btAuto = autoKey;
-        this.els.btnAuto.classList.toggle('btn-active', !!autoBattle);
-        this.els.btnAuto.setAttribute('aria-pressed', autoBattle ? 'true' : 'false');
-        this.els.btnAuto.textContent = autoBattle ? i18nT('bat.autoStop', '停止自动 (A)') : i18nT('bat.auto', '自动 (A)');
+        this.els.btnAuto.disabled = takeoverPending;
+        this.els.btnAuto.classList.toggle('btn-active', effAuto || takeoverPending);
+        this.els.btnAuto.setAttribute('aria-pressed', (effAuto || takeoverPending) ? 'true' : 'false');
+        this.els.btnAuto.textContent = takeoverPending
+          ? i18nT('bat.autoPending', '接管中…')
+          : (effAuto ? i18nT('bat.autoStop', '停止自动 (A)') : i18nT('bat.auto', '自动 (A)'));
         this._domPerfStats.hudWrites++;
       } else {
         this._domPerfStats.hudSkips++;
@@ -2211,7 +2222,7 @@ export class UI {
     }
     this._syncBattlebarClearance();
     this.setTacticsRibbonVisible(!!canSwapFormation);
-    this.setAutoBattleIndicator(!!autoBattle);
+    this.setAutoBattleIndicator(takeoverPending ? 'pending' : (effAuto ? 'auto' : 'off'), { speedMult });
   }
 
   /** Wave 21: 构建攻城投石车双语战术悬停卡（含当前轰击模式详解与城墙/城门实时完整度刻度） */
@@ -2274,45 +2285,73 @@ export class UI {
     `</div>`;
   }
 
-  /** 自动战斗实时状态脉冲胶囊（按 A 或点击立即接管，摄影模式自动隐藏，零每帧 DOM 抖动） */
-  setAutoBattleIndicator(visible) {
+  /** 自动战斗实时状态脉冲胶囊（按 A 或点击在当前行动后接管，摄影模式自动隐藏，零每帧 DOM 抖动） */
+  setAutoBattleIndicator(modeOrBool, opts = {}) {
     if (typeof document === 'undefined') return;
-    const isAuto = !!visible;
+    const mode = modeOrBool === 'pending'
+      ? 'pending'
+      : (modeOrBool === 'auto' || modeOrBool === true ? 'auto' : 'off');
+    const rawSp = Number(opts?.speedMult);
+    const fallbackSp = Number(this.h.getBattleAutoState?.()?.speedMult || this._lastBattleTools?.speedMult || 1);
+    const speedMult = [1, 2, 3].includes(rawSp) ? rawSp : ([1, 2, 3].includes(fallbackSp) ? fallbackSp : 1);
     const bb = this.els.battlebar || $('battlebar');
-    if (bb) bb.classList.toggle('is-auto-active', isAuto);
+    if (bb) {
+      bb.classList.toggle('is-auto-active', mode === 'auto');
+      bb.classList.toggle('is-takeover-pending', mode === 'pending');
+    }
     const auxBtn = $('btn-battle-aux-toggle');
     if (auxBtn) {
-      const auxTxt = i18nT(isAuto ? 'bat.auxAuto' : 'bat.aux', isAuto ? '自动接管中' : '辅助');
+      const auxTxt = mode === 'pending'
+        ? i18nT('bat.auxPending', '接管中')
+        : (mode === 'auto' ? i18nT('bat.auxAuto', '自动接管中') : i18nT('bat.aux', '辅助'));
       if (auxBtn.textContent !== auxTxt) auxBtn.textContent = auxTxt;
     }
     const isPhoto = !!document.body?.classList.contains('photo-mode');
-    const show = isAuto && !isPhoto;
-    const key = `${show ? 1 : 0}:${getLang()}`;
+    const show = (mode === 'auto' || mode === 'pending') && !isPhoto;
+    const key = `${show ? mode : 'off'}:${speedMult}:${getLang()}`;
     let el = $('auto-battle-pill');
-    if (this._autoPillKey === key && (show ? !!el : true)) return;
+    const needsClear = !show && el && !el.classList.contains('auto-pill-out');
+    if (!needsClear && this._autoPillKey === key && (show ? !!el : true)) return;
     this._autoPillKey = key;
     if (show) {
-      const text = i18nT('bat.autoBanner', '🤖 AI 自动指挥中 · 按 A 接管');
-      const tipDesc = getLang() === 'en' ? 'Click or press A to resume manual control immediately.' : '点击此处或按 A 键立即接管手动指挥。';
+      const isPending = mode === 'pending';
+      const text = isPending
+        ? i18nT('bat.autoTakeoverPending', '当前行动后接管')
+        : i18nT('bat.autoBanner', '自动 {sp}× · A 接管').replace('{sp}', String(speedMult));
+      const tipDesc = isPending
+        ? i18nT('bat.autoTakeoverPendingTip', '正在等待当前行动结束，随后自动恢复手动指挥。')
+        : i18nT('bat.autoBannerTip', '点击或按 A 在当前行动后接管手动指挥。');
       if (!el) {
         el = document.createElement('button');
         el.id = 'auto-battle-pill';
         el.type = 'button';
         el.className = 'auto-pill-out';
-        el.dataset.i18n = 'bat.autoBanner';
+        el.dataset.pillMode = mode;
+        el.dataset.speed = String(speedMult);
         el.setAttribute('aria-live', 'polite');
         el.setAttribute('aria-label', tipDesc);
         el.removeAttribute('title');
+        el.classList.toggle('is-takeover-pending', isPending);
+        el.disabled = isPending;
+        if (isPending) el.setAttribute('aria-disabled', 'true');
+        else el.removeAttribute('aria-disabled');
         el.textContent = text;
-        el.onclick = () => { this.hideTooltip(); this.h.onAutoBattle?.(); };
+        el.onclick = () => {
+          if (el.dataset.pillMode === 'pending' || el.disabled) return;
+          this.hideTooltip();
+          this.h.onAutoBattle?.();
+        };
         const showAutoTip = () => {
           if (document.body?.classList.contains('photo-mode') || this.isModalOpen()) return;
           const r = el.getBoundingClientRect();
           if (!r || r.width <= 0) return;
-          const enNow = getLang() === 'en';
+          const pillPending = el.dataset.pillMode === 'pending';
+          const desc = pillPending
+            ? i18nT('bat.autoTakeoverPendingTip', '正在等待当前行动结束，随后自动恢复手动指挥。')
+            : i18nT('bat.autoBannerTip', '点击或按 A 在当前行动后接管手动指挥。');
           const html = `<div class="tt-bat-act" data-btip="auto-battle-pill">` +
             `<div class="tt-bat-act-head"><span class="tt-bat-act-title">${i18nT('btip.auto.t', 'AI 自动指挥')}</span><kbd class="tt-bat-act-key">A</kbd></div>` +
-            `<div class="tt-bat-act-desc">${enNow ? 'Click or press A to resume manual control immediately.' : '点击此处或按 A 键立即接管手动指挥。'}</div>` +
+            `<div class="tt-bat-act-desc">${desc}</div>` +
           `</div>`;
           this.showTooltip(r.left + r.width / 2 - 120, r.bottom + 96, html, { allowTouch: true });
         };
@@ -2322,9 +2361,18 @@ export class UI {
         el.onblur = () => this.hideTooltip();
         document.body.appendChild(el);
         requestAnimationFrame(() => {
-          if (this._autoPillKey?.startsWith('1:')) el.classList.remove('auto-pill-out');
+          if (this._autoPillKey?.startsWith('auto:') || this._autoPillKey?.startsWith('pending:')) {
+            el.classList.remove('auto-pill-out');
+          }
         });
       } else {
+        delete el.dataset.i18n;
+        el.dataset.pillMode = mode;
+        el.dataset.speed = String(speedMult);
+        el.classList.toggle('is-takeover-pending', isPending);
+        el.disabled = isPending;
+        if (isPending) el.setAttribute('aria-disabled', 'true');
+        else el.removeAttribute('aria-disabled');
         if (el.textContent !== text) el.textContent = text;
         el.setAttribute('aria-label', tipDesc);
         el.removeAttribute('title');
@@ -2332,7 +2380,22 @@ export class UI {
       }
     } else if (el) {
       el.classList.add('auto-pill-out');
+      el.classList.remove('is-takeover-pending');
+      el.dataset.pillMode = 'off';
+      el.disabled = false;
+      el.removeAttribute('aria-disabled');
     }
+  }
+
+  /** 战场单一强视觉强调互斥控制器（none | ult | target | auto） */
+  setBattleEmphasis(mode = 'none') {
+    if (typeof document === 'undefined') return;
+    const m = (mode === 'ult' || mode === 'target' || mode === 'auto') ? mode : 'none';
+    if (this._battleEmphasisMode === m) return;
+    this._battleEmphasisMode = m;
+    const bb = this.els.battlebar || $('battlebar');
+    if (bb) bb.dataset.battleEmphasis = m;
+    if (this.els.btnUlt) this.els.btnUlt.classList.toggle('is-battle-emphasis', m === 'ult');
   }
 
   /** 新周星象宣谕仪式感横幅（经典 H3 星象播报 + 元素天象纹章与色彩主题，非阻塞，3.8s 优雅淡出） */
@@ -2725,8 +2788,8 @@ export class UI {
       ? `Defend (D): End turn early and gain +${defPct}% DEF until next action`
       : `防御 (D)：结束本回合行动，防御力 +${defPct}% 直至下次行动`);
     setBtnTip(this.els.btnSpell, i18nT('bat.tip.spell', '魔法书 (S)：展开四系元素法术书（1–6 键快速施放）'));
-    setBtnTip(this.els.btnAuto, i18nT('bat.tip.auto', '自动战斗 (A)：切换 AI 接管战术指挥，随时按 A 接管'));
-    setBtnTip(this.els.btnQuick, i18nT('bat.tip.quick', '一键速战 (Q)：立即演算并结算本场剩余战局'));
+    setBtnTip(this.els.btnAuto, i18nT('bat.tip.auto', '自动战斗 (A)：切换 AI 自动战斗，按 A 在当前行动后接管'));
+    setBtnTip(this.els.btnQuick, i18nT('bat.tip.quick', '快速演算 (Q)：简化模拟，战损可能不同'));
     setBtnTip(this.els.btnSpeed, i18nT('bat.tip.speed', '战斗倍速 (F)：在 1x / 2x / 3x 动画速度间循环切换'));
     setBtnTip($('btn-retreat'), i18nT('bat.tip.retreat', '战术撤退 (R)：损失 25% 兵力撤回城堡（保留英雄与宝物）'));
     setBtnTip($('btn-log-toggle'), i18nT('bat.tip.log', '战斗日志 (L)：展开或收起分类战术交锋记录'));
@@ -9128,7 +9191,7 @@ export class UI {
              <div class="card-stats" style="font-size:12.5px;line-height:1.8">
                • World Map: <b>WASD/Arrows</b> Pan · <b>Q/E &amp; RMB Drag</b> Orbit · <b>Wheel</b> Zoom · <b>F/Home</b> Focus Hero/Castle · <b>G</b> Resume Route · <b>Ctrl+Z</b> Undo · <b>P</b> Photo Mode<br>
                • Quick Panels: <b>C</b> 3D Town · <b>H</b> Hero · <b>M (1–6)</b> Adv. Magic · <b>T</b> World Atlas · <b>K</b> Kingdom · <b>B</b> Codex · <b>Tab/1–3/N</b> Cycle Hero · <b>Z</b> Rest/Wake · <b>Space</b> End Turn · <b>F9</b> Perf HUD · <b>F1</b> Guide<br>
-               • Hex Battle: <b>W</b> Wait · <b>D</b> Defend · <b>S (1–6)</b> Spells · <b>E</b> Hero Ultimate · <b>I/RMB</b> Inspect · <b>T</b> Threat · <b>L</b> Log · <b>V</b> Camera · <b>A</b> Auto · <b>Q</b> Quick · <b>F</b> Speed · <b>R</b> Retreat · <b>1–3 / ←→</b> Modal Nav<br>
+               • Hex Battle: <b>W</b> Wait · <b>D</b> Defend · <b>S (1–6)</b> Spells · <b>E</b> Hero Ultimate · <b>I/RMB</b> Inspect · <b>T</b> Threat · <b>L</b> Log · <b>V</b> Camera · <b>A</b> Auto · <b>Q</b> Quick Resolve · <b>F</b> Speed · <b>R</b> Retreat · <b>1–3 / ←→</b> Modal Nav<br>
                • Unit Traits: Archangel Celestial Smite + Holy Revival, Marksman Double Shot, Royal Griffin Unlimited Retaliation, Crusader Double Strike, Champion Joust, Black Dragon Magic Immune + Breath!
              </div>
            </div>`
@@ -9137,7 +9200,7 @@ export class UI {
              <div class="card-stats" style="font-size:12.5px;line-height:1.8">
                • 大地图：<b>WASD/方向键</b>平移 · <b>Q/E 与右键拖拽</b>旋转 · <b>滚轮</b>缩放 · <b>F/Home</b> 定位英雄/回城 · <b>G</b> 跨日续行 · <b>Ctrl+Z</b> 撤销 · <b>P</b> 纯净摄影<br>
                • 快捷面板：<b>C</b> 3D主城 · <b>H</b> 英雄 · <b>M (1–6)</b> 冒险法术 · <b>T</b> 世界沙盘 · <b>K</b> 王国 · <b>B</b> 图鉴 · <b>Tab/1–3/N</b> 切英雄 · <b>Z</b> 休整/唤醒 · <b>空格</b>结束回合 · <b>F9</b> 性能监控 · <b>F1</b> 指南<br>
-               • 战场：<b>W</b> 等待 · <b>D</b> 防御 · <b>S (1–6)</b> 魔法书 · <b>E</b> 绝技 · <b>I/右键</b> 档案 · <b>T</b> 危险域 · <b>L</b> 日志 · <b>V</b> 视角 · <b>A</b> 自动 · <b>Q</b> 速战 · <b>F</b> 变速 · <b>R</b> 撤退 · <b>1–3 / ←→</b> 弹窗导航<br>
+               • 战场：<b>W</b> 等待 · <b>D</b> 防御 · <b>S (1–6)</b> 魔法书 · <b>E</b> 绝技 · <b>I/右键</b> 档案 · <b>T</b> 危险域 · <b>L</b> 日志 · <b>V</b> 视角 · <b>A</b> 自动 · <b>Q</b> 快速演算 · <b>F</b> 变速 · <b>R</b> 撤退 · <b>1–3 / ←→</b> 弹窗导航<br>
                • 兵种特技：圣殿天使天界裁决+圣光复苏、神射手连射、皇家狮鹫无限反击、十字军连斩、骑士冲锋、黑龙魔免+龙息穿透！
              </div>
            </div>`;
@@ -10690,7 +10753,7 @@ export class UI {
         [['W', 'D'], `Wait (Act Later) / Defend (+${Math.round(((DIFF?.defendBonus || 1.20) - 1) * 100)}% DEF)`],
         [['S', '1–6'], 'Open Combat Spellbook & Quick-Cast Spells (Keys 1–6)'],
         [['E'], 'Cast Hero Class Signature Ultimate (1/Battle)'],
-        [['A', 'Q'], 'Toggle AI Auto-Battle / Instant Quick Resolve'],
+        [['A', 'Q'], 'Toggle AI Auto-Battle / Quick Resolve'],
         [['I', 'RMB'], 'Inspect Live Stack Stats, Sets & Damage Totals'],
         [['V', 'L', 'T'], 'Cycle 3 Camera Angles / Combat Log / Danger Zone'],
         [['F', 'R'], 'Cycle 1x–3x Battle Speed / Tactical Retreat'],
@@ -10701,7 +10764,7 @@ export class UI {
         [['W', 'D'], `等待后置行动 / 磐石防御 (+${Math.round(((DIFF?.defendBonus || 1.20) - 1) * 100)}% 防)`],
         [['S', '1–6'], '打开战斗魔法书 · 1–6 键快速施放元素法术'],
         [['E'], '发动当前职业专属战场绝技（每战一次）'],
-        [['A', 'Q'], '切换 AI 自动战斗 / 一键即时速战'],
+        [['A', 'Q'], '切换 AI 自动战斗 / 快速演算'],
         [['I', '右键'], '查看部队实时战术档案、套装与输出统计'],
         [['V', 'L', 'T'], '切换 3 档镜头 / 战斗日志 / 全局敌军危险域'],
         [['F', 'R'], '循环切换 1x–3x 战斗倍速 / 战术撤退'],

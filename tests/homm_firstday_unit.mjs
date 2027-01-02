@@ -214,7 +214,9 @@ const newKeys = [
   'start.recSub', 'start.startRec', 'start.continueShort', 'start.custom', 'start.more', 'start.langShort',
   'pa.fight', 'pa.capture', 'pa.loot', 'pa.march', 'pa.marchNoTarget', 'pa.continue', 'pa.nextHero', 'pa.endTurn',
   'pa.mineSub', 'pa.chestSub', 'pa.marchSub', 'pa.shortFmt', 'pa.moveFmt', 'pa.heroesLeft', 'pa.incomeFmt',
-  'bat.firstTip', 'bat.aux', 'bat.auxAuto', 'bat.auxTip',
+  'bat.firstTip', 'bat.firstAttackTip', 'bat.aux', 'bat.auxAuto', 'bat.auxPending', 'bat.auxTip',
+  'bat.autoBanner', 'bat.autoBannerTip', 'bat.autoTakeoverPending', 'bat.autoTakeoverPendingTip', 'bat.autoPending',
+  'bat.quick', 'btip.quick.t', 'btip.quick.d', 'bat.tip.quick', 'btip.auto.d', 'bat.tip.auto',
   'town.pillsToggle', 'town.pillsToggleTip',
   'set.grp.quick', 'set.quick.hero', 'set.quick.kingdom', 'set.quick.codex', 'set.quick.ach',
   'chest.levelUp', 'adv.recommended', 'br.shareMeta', 'br.challengeIsle673',
@@ -276,7 +278,7 @@ const endBtnEl = makeMockEl('btn-endturn', { classes: ['btn-gold', 'map-only', '
 const contBtnEl = makeMockEl('btn-continue-save');
 const pillEl = makeMockEl('', { classes: ['save-meta-pill'], dataset: { day: '3', lv: '4' }, text: '第3天 · Lv.4' });
 contBtnEl.children.push(pillEl);
-const bhEl = makeMockEl('battle-hint', { text: '圣光号令每战免费一次 · 留 4 魔力可疾风行军' });
+const bhEl = makeMockEl('battle-hint', { text: '圣光号令 E · 全军祝福 2 回合，留 4 魔力' });
 const bbEl = makeMockEl('battlebar', { classes: ['is-auto-active'] });
 const auxBtnMock = makeMockEl('btn-battle-aux-toggle', { classes: ['btn-gold', 'b-aux-toggle'] });
 const pillsToggleMock = makeMockEl('btn-town-pills-toggle', { classes: ['btn-gold', 'btn-sm', 'town-pills-toggle'] });
@@ -308,15 +310,44 @@ mockElements.set('btn-continue-save', contBtnEl);
 i18n.setLang('en');
 i18n.applyStaticI18n();
 check('i18n', 'applyStaticI18n preserves .save-resume-lbl and .save-meta-pill in-place across ZH<->EN', ipEnOk && ipZhOk, `${ipEnOk}/${ipZhOk}`);
-check('i18n', 'applyStaticI18n EN translates #battle-hint bat.firstTip', bhEl.textContent === 'Light Command is free once/battle · Save 4 MP for Wind March', bhEl.textContent);
+check('i18n', 'applyStaticI18n EN translates #battle-hint bat.firstTip', bhEl.textContent === 'Light Command E · Bless for 2 rounds, save 4 MP', bhEl.textContent);
 check('i18n', 'applyStaticI18n EN preserves bat.auxAuto when is-auto-active', auxBtnMock.textContent === 'AI Active', auxBtnMock.textContent);
 check('i18n', 'applyStaticI18n EN localizes #btn-town-pills-toggle & updates data-ctip without title dup', pillsToggleMock.textContent === 'Buildings' && !CJK_RE.test(pillsToggleMock.dataset.ctip) && !pillsToggleMock.title, `${pillsToggleMock.textContent} | ${pillsToggleMock.dataset.ctip}`);
 
 i18n.setLang('zh');
 i18n.applyStaticI18n();
-check('i18n', 'applyStaticI18n ZH restores #battle-hint bat.firstTip & codex', bhEl.textContent === '圣光号令每战免费一次 · 留 4 魔力可疾风行军' && codexBtnEl.textContent === '图鉴百科' && langBtnEl.textContent === 'EN');
+check('i18n', 'applyStaticI18n ZH restores #battle-hint bat.firstTip & codex', bhEl.textContent === '圣光号令 E · 全军祝福 2 回合，留 4 魔力' && codexBtnEl.textContent === '图鉴百科' && langBtnEl.textContent === 'EN');
 check('i18n', 'applyStaticI18n ZH restores bat.auxAuto & town.pillsToggle', auxBtnMock.textContent === '自动接管中' && pillsToggleMock.textContent === '建筑导览');
 check('i18n', 'applyStaticI18n ZH keeps #hint empty', hintEl.textContent === '');
+// Phase 3: bat.firstAttackTip, is-takeover-pending aux label, and #auto-battle-pill mode/speed hot-switch (no raw {sp})
+{
+  const pillStatic = makeMockEl('auto-battle-pill', { dataset: { pillMode: 'auto', speed: '3' } });
+  mockElements.set('auto-battle-pill', pillStatic);
+  bhEl.textContent = '点击敌人攻击';
+  bbEl.classList.add('is-takeover-pending');
+  i18n.setLang('en');
+  i18n.applyStaticI18n();
+  const enAtkOk = bhEl.textContent === 'Click an enemy to attack';
+  const enAuxPendOk = auxBtnMock.textContent === 'Taking over';
+  const enPillAutoOk = pillStatic.textContent === 'Auto 3× · A to take over' && !pillStatic.textContent.includes('{sp}') && !CJK_RE.test(pillStatic.getAttribute('aria-label') || '');
+  i18n.setLang('zh');
+  i18n.applyStaticI18n();
+  const zhAtkOk = bhEl.textContent === '点击敌人攻击';
+  const zhAuxPendOk = auxBtnMock.textContent === '接管中';
+  const zhPillAutoOk = pillStatic.textContent === '自动 3× · A 接管' && !pillStatic.textContent.includes('{sp}');
+  pillStatic.dataset.pillMode = 'pending';
+  i18n.setLang('en');
+  i18n.applyStaticI18n();
+  const enPillPendOk = pillStatic.textContent === 'Take over after this action' && !CJK_RE.test(pillStatic.getAttribute('aria-label') || '');
+  i18n.setLang('zh');
+  i18n.applyStaticI18n();
+  const zhPillPendOk = pillStatic.textContent === '当前行动后接管';
+  check('i18n', 'applyStaticI18n Phase 3 toggles bat.firstAttackTip, is-takeover-pending & #auto-battle-pill (no {sp})',
+    enAtkOk && zhAtkOk && enAuxPendOk && zhAuxPendOk && enPillAutoOk && zhPillAutoOk && enPillPendOk && zhPillPendOk,
+    JSON.stringify({ enAtkOk, zhAtkOk, enAuxPendOk, zhAuxPendOk, enPillAutoOk, zhPillAutoOk, enPillPendOk, zhPillPendOk }));
+  bbEl.classList.remove('is-takeover-pending');
+  mockElements.delete('auto-battle-pill');
+}
 // Re-dirty #hint with CJK and confirm EN clears it cleanly
 hintEl.textContent = '左键移动';
 i18n.setLang('en');
@@ -361,6 +392,9 @@ const coreIds = bActionsMatch ? [...bActionsMatch[1].matchAll(/id="([^"]+)"/g)].
 check('html', 'battle aux group wraps exact 4 aux buttons in order', JSON.stringify(auxIds) === JSON.stringify(['btn-auto', 'btn-quick-resolve', 'btn-speed', 'btn-retreat']), JSON.stringify(auxIds));
 check('html', 'battle 4 core buttons + toggle stay outside #battle-aux-group', JSON.stringify(coreIds) === JSON.stringify(['btn-wait', 'btn-defend', 'btn-spell', 'btn-hero-ult', 'btn-battle-aux-toggle']), JSON.stringify(coreIds));
 check('html', '#btn-battle-aux-toggle starts aria-expanded=false & controls battle-aux-group', /id="btn-battle-aux-toggle"[^>]*aria-expanded="false"[^>]*aria-controls="battle-aux-group"/.test(html));
+check('html', 'Phase 3 honest #btn-auto & #btn-quick-resolve labels/titles',
+  /id="btn-auto"[^>]*title="AI 自动战斗，按 A 在当前行动后接管 \(A\)"/.test(html) &&
+  /id="btn-quick-resolve"[^>]*title="快速演算：简化模拟，战损可能不同 \(Q\)"[^>]*>快速演算 \(Q\)</.test(html));
 
 // Start screen default visible controls <= 4 & single .btn-primary
 const startCardMatch = html.match(/<div class="start-card[\s\S]*?<div id="start-custom-panel"/);
@@ -561,14 +595,19 @@ fakeUi.updatePrimaryAction(null);
 check('logic', 'updatePrimaryAction(null): both unemphasized, hidden, clears disabled & aria-label',
   wasDisabled && paBtn.classList.contains('hidden') && !paBtn.classList.contains('btn-primary') && !endBtn2.classList.contains('btn-primary') && !endBtn2.classList.contains('pulse-ready') && paBtn.disabled === false && paBtn.getAttribute('aria-label') === null);
 
-// Wave 4 behavioral test: setAutoBattleIndicator + setMode reset
+// Wave 4 + Phase 3 behavioral test: setAutoBattleIndicator + setBattleEmphasis + setMode reset
 const bbTest = makeMockEl('battlebar');
 const auxTest = makeMockEl('btn-battle-aux-toggle');
+const btnAutoTest = makeMockEl('btn-auto');
+const btnUltTest = makeMockEl('btn-hero-ult', { classes: ['btn-gold', 'btn-ult'] });
 mockElements.set('battlebar', bbTest);
 mockElements.set('btn-battle-aux-toggle', auxTest);
+mockElements.set('btn-auto', btnAutoTest);
+mockElements.set('btn-hero-ult', btnUltTest);
 fakeUi.h = {};
 fakeUi.els = {
-  battlebar: bbTest, startScreen: makeMockEl('start-screen'), topbar: makeMockEl('topbar'),
+  battlebar: bbTest, btnAuto: btnAutoTest, btnUlt: btnUltTest,
+  startScreen: makeMockEl('start-screen'), topbar: makeMockEl('topbar'),
   herobar: makeMockEl('herobar'), hint: makeMockEl('hint'), questTracker: makeMockEl('quest-tracker'),
   heroTabs: makeMockEl('hero-tabs'), labels: makeMockEl('labels'), battleHint: makeMockEl('battle-hint'),
   toasts: { querySelectorAll: () => [] },
@@ -582,17 +621,24 @@ fakeUi.hideTooltip = () => {};
 fakeUi.setEnemyTurnBanner = () => {};
 i18n.setLang('en');
 fakeUi.setAutoBattleIndicator(true);
-const autoOnOk = bbTest.classList.contains('is-auto-active') && auxTest.textContent === 'AI Active';
+const autoOnOk = bbTest.classList.contains('is-auto-active') && !bbTest.classList.contains('is-takeover-pending') && auxTest.textContent === 'AI Active';
 i18n.setLang('zh');
 fakeUi.setAutoBattleIndicator(true);
 const autoZhOk = auxTest.textContent === '自动接管中';
 fakeUi.setAutoBattleIndicator(false);
-const autoOffOk = !bbTest.classList.contains('is-auto-active') && auxTest.textContent === '辅助';
-bbTest.classList.add('aux-open', 'is-auto-active');
+const autoOffOk = !bbTest.classList.contains('is-auto-active') && !bbTest.classList.contains('is-takeover-pending') && auxTest.textContent === '辅助';
+bbTest.classList.add('aux-open', 'is-auto-active', 'is-takeover-pending');
+btnAutoTest.disabled = true;
 auxTest.setAttribute('aria-expanded', 'true');
+fakeUi.setBattleEmphasis('ult');
+const emUltOk = bbTest.dataset.battleEmphasis === 'ult' && btnUltTest.classList.contains('is-battle-emphasis');
 fakeUi.setMode('map');
-const modeResetOk = !bbTest.classList.contains('aux-open') && !bbTest.classList.contains('is-auto-active') && auxTest.getAttribute('aria-expanded') === 'false' && auxTest.textContent === '辅助';
-check('logic', 'setAutoBattleIndicator & setMode reset aux-open / is-auto-active / aria-expanded cleanly', autoOnOk && autoZhOk && autoOffOk && modeResetOk, `${autoOnOk}/${autoZhOk}/${autoOffOk}/${modeResetOk}`);
+const modeResetOk = !bbTest.classList.contains('aux-open') && !bbTest.classList.contains('is-auto-active') &&
+  !bbTest.classList.contains('is-takeover-pending') && btnAutoTest.disabled === false &&
+  bbTest.dataset.battleEmphasis === 'none' && !btnUltTest.classList.contains('is-battle-emphasis') &&
+  auxTest.getAttribute('aria-expanded') === 'false' && auxTest.textContent === '辅助';
+check('logic', 'setAutoBattleIndicator, setBattleEmphasis & setMode reset aux-open / is-auto-active / is-takeover-pending / aria-expanded cleanly',
+  autoOnOk && autoZhOk && autoOffOk && emUltOk && modeResetOk, `${autoOnOk}/${autoZhOk}/${autoOffOk}/${emUltOk}/${modeResetOk}`);
 
 // Wave 4 behavioral test: openBattleReportModal copy text (legacy vs ISLE-673 Day 1 vs Day 2 / other seed)
 let copiedText = '';
@@ -729,15 +775,17 @@ check('logic', 'onBattleEnd removed premature saveGame() before boss branch', !/
     runRec('', '开启（种子 ISLE-673-2）') === false &&
     runRec('', '开启（种子 XISLE-673）') === false);
 
+  const tutStageSrc = mainSrc.match(/function getFirstBattleTutorialStage\([\s\S]*?\n\}/)?.[0];
   const hintOverrideSrc = mainSrc.match(/getBattleHintOverride:\s*\(\) => \{[\s\S]*?\n  \},/)?.[0];
-  check('logic', 'getBattleHintOverride() requires paladin class & yields on round>1 or friendly totalDmgDealt>0', !!hintOverrideSrc && (() => {
-    const fn = new Function('battle', 'isRecommendedDay1Context', 'state', 'i18nT', 'getLang', `return (${hintOverrideSrc.replace(/^getBattleHintOverride:\s*/, '').replace(/,\s*$/, '')});`);
-    const b = { round: 1, over: false, activeSpell: null, anyActionTaken: false, autoBattle: false, active: { side: 0 }, stacks: [{ side: 0, totalDmgDealt: 0 }] };
+  check('logic', 'getBattleHintOverride() delegates to getFirstBattleTutorialStage (paladin ult -> attack, yields on round>1 or friendly totalDmgDealt>0)', !!tutStageSrc && !!hintOverrideSrc && (() => {
+    const fn = new Function('battle', 'isRecommendedDay1Context', 'state', 'i18nT', 'getLang', `${tutStageSrc}\nreturn (${hintOverrideSrc.replace(/^getBattleHintOverride:\s*/, '').replace(/,\s*$/, '')});`);
+    const b = { round: 1, over: false, _disposed: false, _takeoverPending: false, activeSpell: null, anyActionTaken: false, ultimateUsed: false, autoBattle: false, active: { id: 's0', side: 0 }, attackable: new Set(['1,1']), stacks: [{ side: 0, totalDmgDealt: 0 }] };
     const pal = fn(b, () => true, { battlesWon: 0, hero: { classId: 'paladin' } }, (_k, d) => d, () => 'en')();
-    const othersNull = ['archmage', 'ranger', 'warlord'].every(cid => fn(b, () => true, { battlesWon: 0, hero: { classId: cid } }, (_k, d) => d, () => 'en')() === null);
+    const atk = fn({ ...b, ultimateUsed: true, anyActionTaken: true }, () => true, { battlesWon: 0, hero: { classId: 'paladin' } }, (_k, d) => d, () => 'en')();
+    const othersNull = ['archmage', 'ranger', 'warlord'].every(cid => fn({ ...b }, () => true, { battlesWon: 0, hero: { classId: cid } }, (_k, d) => d, () => 'en')() === null);
     const round2Null = fn({ ...b, round: 2 }, () => true, { battlesWon: 0, hero: { classId: 'paladin' } }, (_k, d) => d, () => 'en')() === null;
     const rangedHitNull = fn({ ...b, stacks: [{ side: 0, totalDmgDealt: 18 }] }, () => true, { battlesWon: 0, hero: { classId: 'paladin' } }, (_k, d) => d, () => 'en')() === null;
-    return typeof pal === 'string' && pal.includes('Light Command') && othersNull && round2Null && rangedHitNull;
+    return pal === 'Light Command E · Bless for 2 rounds, save 4 MP' && atk === 'Click an enemy to attack' && othersNull && round2Null && rangedHitNull;
   })());
 
   const gpaCheck = mainSrc.slice(mainSrc.indexOf('function getPrimaryAction()'), mainSrc.indexOf('function executePrimaryAction()'));
@@ -858,9 +906,11 @@ check('logic', 'getPrimaryAction checks all Wind March guards (hasteCost single-
   /isPathUnguarded\(path\)/.test(gpaSrc) &&
   /getOrdinaryTargetInfo/.test(gpaSrc) &&
   /path\?\.steps\?\.length > 0/.test(gpaSrc));
-check('logic', 'getBattleHintOverride yields to activeSpell, anyActionTaken, autoBattle, active.side!==0, over, battlesWon>0',
-  /!battle \|\| battle\.over \|\| battle\.activeSpell \|\| battle\.anyActionTaken \|\| battle\.autoBattle \|\| battle\.active\?\.side !== 0/.test(mainSrc) &&
-  /isRecommendedDay1Context\(\) && state\.battlesWon === 0/.test(mainSrc));
+check('logic', 'getFirstBattleTutorialStage guards disposed, takeoverPending, activeSpell, non-ult anyActionTaken, autoBattle, active.side!==0, over, battlesWon>0',
+  /!b \|\| b\.over \|\| b\._disposed \|\| b\.activeSpell \|\| b\.autoBattle \|\| b\._takeoverPending/.test(mainSrc) &&
+  /\(b\.anyActionTaken && !b\.ultimateUsed\)/.test(mainSrc) &&
+  /!isRecommendedDay1Context\(\) \|\| !st \|\| st\.battlesWon !== 0/.test(mainSrc) &&
+  /const stage = getFirstBattleTutorialStage\(battle, state\);/.test(mainSrc));
 
 // Real WorldMap ISLE-673 probe check
 console.log('\n=== (f) Real js/map.js ISLE-673 Verification (Node, NOT browser) ===');
@@ -1409,7 +1459,7 @@ check('wave4', 'openModal rerenderFocusKey tracks data-adv-school & openAdventur
 
 // layout-css (#30)
 check('wave4', 'CSS focus-visible halo on #battlebar.is-auto-active #btn-battle-aux-toggle:focus-visible',
-  /#battlebar\.is-auto-active\s+#btn-battle-aux-toggle:focus-visible\s*\{[^}]*box-shadow:/s.test(css));
+  /#battlebar\.is-auto-active\s+#btn-battle-aux-toggle:focus-visible[^{]*\{[^}]*box-shadow:/s.test(css));
 check('wave4', 'CSS focus-visible glow on #herobar #btn-primary-action:focus-visible (+ cb-mode)',
   /#herobar\s+#btn-primary-action:focus-visible/.test(css) &&
   /body\.cb-mode\s+#herobar\s+#btn-primary-action:focus-visible/.test(css));
@@ -1462,6 +1512,13 @@ check('wave5b', 'onBattleEnd() rec includes optional campaignChapter & mutators 
     ['首日双收 · 金矿 +300/天，明日预计 +800 金', ['Day 1 Double Haul!', '+300/d', '+800g']],
     ['首日目标：击败金矿守卫，今日内带回金矿与宝箱！', ['Day 1 Goal:', 'Gold Mine', 'Chest']],
     ['道路已打开 · 占领金矿 (+300/天)', ['Path cleared', 'Gold Mine', '+300/d']],
+    ['胜利 · 零战损 · +150金 · +120经验', ['Victory', 'No losses', '+150 Gold', '+120 XP']],
+    ['胜利 · 损失4兵 · +150金 · +120经验 · 升到 Lv.2，获得技能点！', ['Victory', '4 lost', '+150 Gold', '+120 XP', 'Lv.2', '+1 Skill Pt']],
+    ['胜利 · 损失 12 兵 · +300 金 · +240 经验（升至 Lv.4！）', ['Victory', '12 lost', '+300 Gold', '+240 XP', 'Level 4!']],
+    ['将在当前行动后接管手动指挥', ['Will take over after this action']],
+    ['已恢复手动指挥', ['Manual command restored']],
+    ['圣光号令 E · 全军祝福 2 回合，留 4 魔力', ['Light Command E', 'Bless for 2 rounds', '4 MP']],
+    ['点击敌人攻击', ['Click an enemy to attack']],
     ['胜利 · +150 金 · +120 经验', ['Victory', '+150 Gold', '+120 XP']],
     ['胜利 · +150 金 · +120 经验 · 升到 Lv.2，获得技能点！', ['+150 Gold', '+120 XP', 'Lv.2', '+1 Skill Pt']],
     ['胜利 · +150 金 · +120 经验（升至 Lv.3！）', ['+150 Gold', '+120 XP', 'Level 3!']],
@@ -2073,26 +2130,29 @@ console.log('\n=== (o) Wave 9b Regressions & 40-Map Sanity Sweep ===');
 // ---------- (p) Wave 12: Behavioral getBattleHintOverride() & maybeTriggerDay1DoubleHaul() ----------
 console.log('\n=== (p) Behavioral getBattleHintOverride() & maybeTriggerDay1DoubleHaul() ===');
 {
-  // 1) getBattleHintOverride() — all 9 behavioral cases
+  // 1) getBattleHintOverride() — all 11 behavioral cases (via getFirstBattleTutorialStage)
+  const tutSrc12 = mainSrc.match(/function getFirstBattleTutorialStage\([\s\S]*?\n\}/)?.[0];
   const hSrc = mainSrc.match(/getBattleHintOverride:\s*\(\) => \{[\s\S]*?\n  \},/)?.[0];
   const evalHint = (battle, state, lang = 'zh', recDay1 = true) => {
     const fn = new Function('battle', 'isRecommendedDay1Context', 'state', 'i18nT', 'getLang',
-      `return (${hSrc.replace(/^getBattleHintOverride:\s*/, '').replace(/,\s*$/, '')});`);
+      `${tutSrc12}\nreturn (${hSrc.replace(/^getBattleHintOverride:\s*/, '').replace(/,\s*$/, '')});`);
     i18n.setLang(lang);
-    return fn(battle, () => recDay1, state, (k, d) => i18n.t(k) === k ? d : i18n.t(k), () => lang)();
+    return fn({ ...battle }, () => recDay1, state, (k, d) => i18n.t(k) === k ? d : i18n.t(k), () => lang)();
   };
-  const freshB = { round: 1, over: false, activeSpell: null, anyActionTaken: false, autoBattle: false, active: { side: 0 }, stacks: [{ side: 0, totalDmgDealt: 0 }, { side: 1, totalDmgDealt: 0 }] };
+  const freshB = { round: 1, over: false, _disposed: false, _takeoverPending: false, activeSpell: null, anyActionTaken: false, ultimateUsed: false, autoBattle: false, active: { id: 'p0', side: 0 }, attackable: new Set(['2,2']), stacks: [{ side: 0, totalDmgDealt: 0 }, { side: 1, totalDmgDealt: 0 }] };
   const palSt = { battlesWon: 0, hero: { classId: 'paladin' } };
   const hCases = [
-    ['paladin-zh', evalHint(freshB, palSt, 'zh'), v => v === '圣光号令每战免费一次 · 留 4 魔力可疾风行军'],
-    ['paladin-en', evalHint(freshB, palSt, 'en'), v => v === 'Light Command is free once/battle · Save 4 MP for Wind March'],
+    ['paladin-zh', evalHint(freshB, palSt, 'zh'), v => v === '圣光号令 E · 全军祝福 2 回合，留 4 魔力'],
+    ['paladin-en', evalHint(freshB, palSt, 'en'), v => v === 'Light Command E · Bless for 2 rounds, save 4 MP'],
+    ['after-ult-zh', evalHint({ ...freshB, ultimateUsed: true, anyActionTaken: true }, palSt, 'zh'), v => v === '点击敌人攻击'],
+    ['after-ult-en', evalHint({ ...freshB, ultimateUsed: true, anyActionTaken: true }, palSt, 'en'), v => v === 'Click an enemy to attack'],
     ['archmage', evalHint(freshB, { battlesWon: 0, hero: { classId: 'archmage' } }, 'en'), v => v === null],
     ['activeSpell', evalHint({ ...freshB, activeSpell: 'arrow' }, palSt, 'en'), v => v === null],
     ['anyActionTaken', evalHint({ ...freshB, anyActionTaken: true }, palSt, 'en'), v => v === null],
     ['autoBattle', evalHint({ ...freshB, autoBattle: true }, palSt, 'en'), v => v === null],
     ['round-2', evalHint({ ...freshB, round: 2 }, palSt, 'en'), v => v === null],
     ['side0-dmg-no-flag', evalHint({ ...freshB, stacks: [{ side: 0, totalDmgDealt: 12 }, { side: 1, totalDmgDealt: 0 }] }, palSt, 'en'), v => v === null],
-    ['side1-dmg-only', evalHint({ ...freshB, stacks: [{ side: 0, totalDmgDealt: 0 }, { side: 1, totalDmgDealt: 12 }] }, palSt, 'en'), v => v === 'Light Command is free once/battle · Save 4 MP for Wind March'],
+    ['side1-dmg-only', evalHint({ ...freshB, stacks: [{ side: 0, totalDmgDealt: 0 }, { side: 1, totalDmgDealt: 12 }] }, palSt, 'en'), v => v === 'Light Command E · Bless for 2 rounds, save 4 MP'],
   ];
   const badH = hCases.filter(([, val, pred]) => !pred(val)).map(([k, val]) => `${k}=${JSON.stringify(val)}`);
   check('wave12', `getBattleHintOverride() passes all ${hCases.length} behavioral cases`, badH.length === 0, badH.join(' | '));
@@ -3326,6 +3386,353 @@ console.log('\n=== (w) Phase 2 Day 2 i18n & CSS Verification ===');
   check('p2-css', 'CSS invest/raid/invest-alt-cta(1px border)/cb-mode/theme-dread/focus-visible/reduced-motion present & brace-balanced',
     p2CssOk && altCtaBorderOk && prmP2Ok && bDepth === 0 && bMin === 0,
     `p2Css=${p2CssOk} altBorder1px=${altCtaBorderOk} prm=${prmP2Ok} depth=${bDepth} min=${bMin}`);
+}
+
+// ---------- (q) Phase 3 "战斗手感": Astra 1-4, Emphasis Mutual Exclusion, Temp Speed, Takeover, Victory Toast, CSS & i18n ----------
+console.log('\n=== (q) Phase 3 "战斗手感" (Astra 1-4 & UI/CSS/i18n Contracts) ===');
+{
+  const extractFn = (name) => mainSrc.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}`))?.[0] || '';
+  const p3HelpersSrc = [
+    extractFn('getFirstBattleTutorialStage'),
+    extractFn('getSavedBattleSpeedPref'),
+    extractFn('applyAutoTempSpeed'),
+    extractFn('restoreAutoTempSpeed'),
+    extractFn('getBattleAutoUiState'),
+    extractFn('disableManualBattleButtonsForAuto'),
+    extractFn('syncBattleTakeoverState'),
+    extractFn('computeBattleEmphasis'),
+    extractFn('formatBattleVictoryToast'),
+    extractFn('toggleBattleAuto'),
+    extractFn('cycleBattleSpeed'),
+  ].join('\n');
+
+  // Astra 1: getFirstBattleTutorialStage full transition matrix
+  {
+    const mkTut = (rec = true) => new Function('isRecommendedDay1Context', 'battle', 'state', `${extractFn('getFirstBattleTutorialStage')}\nreturn getFirstBattleTutorialStage;`)(() => rec, null, null);
+    const tut = mkTut(true);
+    const tutNoRec = mkTut(false);
+    const stPal = { battlesWon: 0, hero: { classId: 'paladin' } };
+    const base = () => ({ round: 1, over: false, _disposed: false, activeSpell: null, autoBattle: false, _takeoverPending: false, anyActionTaken: false, ultimateUsed: false, moved: false, active: { id: 'p0', side: 0 }, attackable: new Set(['3,4']), stacks: [{ side: 0, totalDmgDealt: 0 }] });
+
+    const b1 = base();
+    const s1 = tut(b1, stPal); // 'ult'
+    b1.ultimateUsed = true; b1.anyActionTaken = true;
+    const s2 = tut(b1, stPal); // 'attack' (useHeroUltimate sets both!)
+    const bArr = { ...base(), ultimateUsed: true, anyActionTaken: true, attackable: ['3,4'] };
+    const sArr = tut(bArr, stPal); // 'attack' with Array attackable
+    const bNoAtk = { ...base(), ultimateUsed: true, anyActionTaken: true, attackable: new Set() };
+    const sNoAtk = tut(bNoAtk, stPal); // 'none'
+    const bMoved = { ...base(), moved: true };
+    const sMoved = tut(bMoved, stPal); // latches _firstTutDone
+    bMoved.moved = false;
+    const sMovedSticky = tut(bMoved, stPal); // stays 'none'
+    const bHex = { ...base(), stacks: [{ side: 0, hexesMoved: 1 }] };
+    const bDef = { ...base(), stacks: [{ side: 0, defending: true }] };
+    const bMor = { ...base(), stacks: [{ side: 0, moraleTriggered: true }] };
+    const bNext = base(); tut(bNext, stPal); bNext.active = { id: 'p1', side: 0 };
+    const bDisposed = { ...base(), _disposed: true };
+    const bPending = { ...base(), _takeoverPending: true };
+    const bNonUltAct = { ...base(), anyActionTaken: true, ultimateUsed: false };
+    check('p3-astra1', 'getFirstBattleTutorialStage handles ult -> attack -> sticky troopActed & all guards',
+      s1 === 'ult' && b1._firstTutInitialActiveId === 'p0' &&
+      s2 === 'attack' && sArr === 'attack' && sNoAtk === 'none' &&
+      sMoved === 'none' && bMoved._firstTutDone === true && sMovedSticky === 'none' &&
+      tut(bHex, stPal) === 'none' && tut(bDef, stPal) === 'none' && tut(bMor, stPal) === 'none' &&
+      tut(bNext, stPal) === 'none' && bNext._firstTutDone === true &&
+      tut(bDisposed, stPal) === 'none' && tut(bPending, stPal) === 'none' &&
+      tut(bNonUltAct, stPal) === 'none' && tutNoRec(base(), stPal) === 'none' &&
+      tut(base(), { battlesWon: 1, hero: { classId: 'paladin' } }) === 'none',
+      JSON.stringify({ s1, s2, sArr, sNoAtk, sMoved, sMovedSticky }));
+  }
+
+  // Astra 1 wiring: constructor refresh, skip actions, triggerHeroUltimate emphasis sync
+  {
+    const hasPostCtor = (fnName) => {
+      const i = mainSrc.indexOf(`function ${fnName}(`);
+      const body = i >= 0 ? mainSrc.slice(i, i + 7500) : '';
+      return /new Battle\(/.test(body) && /battle\.refreshUI\?\.\(\);\s*\n\s*syncBattleEmphasisState\(\);/.test(body);
+    };
+    const skirmBody = mainSrc.slice(mainSrc.indexOf('function startSkirmishBattle('), mainSrc.indexOf('function startBattle('));
+    const trigBody = mainSrc.slice(mainSrc.indexOf('function triggerHeroUltimate()'), mainSrc.indexOf('function triggerHeroUltimate()') + 1000);
+    const keyAIdx = mainSrc.indexOf("if (e.code === 'KeyA')");
+    const keyBody = keyAIdx >= 0 ? mainSrc.slice(keyAIdx - 1000, keyAIdx + 400) : '';
+    const gpBody = mainSrc.slice(mainSrc.indexOf("else if (state.mode === 'battle' && battle)"), mainSrc.indexOf("else if (btn === 'START') toggleBattleAuto()") + 60);
+    const waitDefBody = mainSrc.slice(mainSrc.indexOf('onWait: () => {'), mainSrc.indexOf('onSpell: () => {'));
+    check('p3-astra1', 'main.js wires post-constructor refresh, spectator 2× speed, triggerHeroUltimate & explicit skip _firstTutDone',
+      hasPostCtor('launchArenaWave') && hasPostCtor('startSkirmishBattle') && hasPostCtor('startBattle') &&
+      /if \(cfg\.spectator && battle\.autoBattle\)[\s\S]*?applyAutoTempSpeed\(battle\)/.test(skirmBody) &&
+      (trigBody.match(/syncBattleEmphasisState\(\);/g) || []).length >= 2 &&
+      (waitDefBody.match(/battle\._firstTutDone = true;/g) || []).length >= 2 &&
+      /KeyW[\s\S]*?_firstTutDone = true;/.test(keyBody) &&
+      /KeyD[\s\S]*?_firstTutDone = true;/.test(keyBody) &&
+      /if \(e\.code === 'KeyA'\) \{ if \(e\.repeat\) return; toggleBattleAuto\(\); \}/.test(keyBody) &&
+      /if \(e\.code === 'KeyF'\) \{ if \(e\.repeat\) return; cycleBattleSpeed\(\); \}/.test(keyBody) &&
+      /btn === 'Y'[\s\S]*?battle\._firstTutDone = true;/.test(gpBody) &&
+      /btn === 'X'[\s\S]*?battle\._firstTutDone = true;/.test(gpBody));
+  }
+
+  // Astra 2: temp 2× speed + honest takeover state machine + KeyA/KeyF repeat + retreat + dispose cleanup
+  {
+    const makeP3Harness = ({ savedSpeed = null, lang = 'en', photo = false, battleInit = {} } = {}) => {
+      const store = new Map();
+      if (savedSpeed !== null) store.set('homm_battle_speed', String(savedSpeed));
+      const log = { toasts: [], indicators: [], tools: [], aria: [], emphasis: [], refreshes: 0, toggleCalls: 0, cycleCalls: 0 };
+      const b = {
+        round: 1, over: false, _disposed: false, busy: false, autoBattle: false, _takeoverPending: false,
+        speedMult: 1, heroMp: 10, hero: { classId: 'paladin' }, activeSpell: null, anyActionTaken: false,
+        ultimateUsed: false, active: { id: 'p0', side: 0 }, attackable: new Set(['1,1']),
+        stacks: [{ side: 0, totalDmgDealt: 0 }],
+        refreshUI() { log.refreshes++; },
+        toggleAutoBattle() { log.toggleCalls++; this.autoBattle = !this.autoBattle; },
+        cycleSpeed() { log.cycleCalls++; this.speedMult = this.speedMult === 1 ? 2 : (this.speedMult === 2 ? 3 : 1); },
+        ...battleInit,
+      };
+      const uiMock = {
+        setBattleButtons() {},
+        updateBattleTools(o) { log.tools.push(o); },
+        syncBattleToggleAria(o) { log.aria.push(o); },
+        setAutoBattleIndicator(m, o) { log.indicators.push({ m, o }); },
+        setBattleEmphasis(m) { log.emphasis.push(m); },
+        toast(msg, cls) { log.toasts.push({ msg, cls }); },
+      };
+      const api = new Function(
+        'safeReadStorage', 'HERO_CLASSES', 'i18nT', 'getLang', 'sfx', 'cancelBattleSpellTargeting',
+        'isRecommendedDay1Context', 'ui', 'state', 'battle', 'photoMode',
+        `let _lastBattleEmphasis = null;\n${p3HelpersSrc}\nfunction syncBattleEmphasisState(){ const em = computeBattleEmphasis(battle, state, photoMode); if (em !== _lastBattleEmphasis) { _lastBattleEmphasis = em; ui?.setBattleEmphasis?.(em); } return em; }\nreturn { getSavedBattleSpeedPref, applyAutoTempSpeed, restoreAutoTempSpeed, getBattleAutoUiState, syncBattleTakeoverState, computeBattleEmphasis, formatBattleVictoryToast, toggleBattleAuto, cycleBattleSpeed, syncBattleEmphasisState, getBattle: () => battle };`
+      )(
+        k => store.has(k) ? store.get(k) : null,
+        { paladin: { ultimate: { id: 'light_command', name: '圣光号令', desc: '' } } },
+        (_k, d) => d, () => lang, () => {}, () => {}, () => true,
+        uiMock, { battlesWon: 0, hero: { classId: 'paladin' } }, b, photo
+      );
+      return { api, b, log };
+    };
+
+    // Speed pref parsing
+    const hPref = makeP3Harness({ savedSpeed: '' });
+    const hPrefBad = makeP3Harness({ savedSpeed: '4' });
+    const hPref3 = makeP3Harness({ savedSpeed: '3' });
+    const prefOk = hPref.api.getSavedBattleSpeedPref() === null && hPrefBad.api.getSavedBattleSpeedPref() === null && hPref3.api.getSavedBattleSpeedPref() === 3;
+
+    // No saved pref -> temp 2x -> stop idle restores 1x
+    const h1 = makeP3Harness({ savedSpeed: null, lang: 'en', battleInit: { speedMult: 1 } });
+    const onRet = h1.api.toggleBattleAuto();
+    const afterOnOk = onRet === true && h1.b.autoBattle === true && h1.b.speedMult === 2 && h1.b._firstTutDone === true &&
+      h1.b._autoTempSpeedPrev === 1 && h1.log.indicators.at(-1)?.m === 'auto' && h1.log.indicators.at(-1)?.o?.speedMult === 2 &&
+      h1.log.emphasis.at(-1) === 'auto';
+    const offIdleRet = h1.api.toggleBattleAuto();
+    const afterOffIdleOk = offIdleRet === false && h1.b.autoBattle === false && h1.b._takeoverPending === false &&
+      h1.b.speedMult === 1 && h1.log.indicators.at(-1)?.m === 'off' && h1.log.toasts.at(-1)?.msg === 'Manual command restored';
+
+    // Saved pref -> does NOT override speed
+    const h2 = makeP3Harness({ savedSpeed: '3', battleInit: { speedMult: 3 } });
+    h2.api.toggleBattleAuto();
+    const savedKeptOk = h2.b.speedMult === 3 && h2.b._autoTempSpeedPrev === null;
+
+    // User cycles speed during auto -> stop does NOT revert user speed
+    const h3 = makeP3Harness({ savedSpeed: null, battleInit: { speedMult: 1 } });
+    h3.api.toggleBattleAuto(); // -> 2x temp
+    const cycledSp = h3.api.cycleBattleSpeed(); // -> 3x user override
+    h3.api.toggleBattleAuto(); // stop idle
+    const overrideKeptOk = cycledSp === 3 && h3.b.speedMult === 3 && h3.b._autoSpeedOverriddenByUser === true && h3.b._autoTempSpeedPrev === null;
+
+    // Honest takeover pending while busy / enemy turn + repeat guard + completion
+    const h4 = makeP3Harness({ savedSpeed: null, lang: 'zh', battleInit: { speedMult: 1 } });
+    h4.api.toggleBattleAuto(); // ON (toggleCalls=1, speed=2)
+    h4.b.busy = true;
+    h4.b.active = { id: 'e0', side: 1 };
+    const pendRet = h4.api.toggleBattleAuto();
+    const pendOk = pendRet === false && h4.b.autoBattle === false && h4.b._takeoverPending === true &&
+      h4.log.toggleCalls === 1 && h4.log.tools.at(-1)?.takeoverPending === true &&
+      h4.log.indicators.at(-1)?.m === 'pending' && h4.log.toasts.at(-1)?.msg === '将在当前行动后接管手动指挥' &&
+      h4.api.getBattleAutoUiState().mode === 'pending' && h4.api.getBattleAutoUiState().auto === false;
+    const toastCnt = h4.log.toasts.length;
+    const repeatRet = h4.api.toggleBattleAuto(); // ignored while pending
+    const repeatOk = repeatRet === false && h4.log.toasts.length === toastCnt && h4.log.toggleCalls === 1;
+    const stillPend = h4.api.syncBattleTakeoverState();
+    h4.b.busy = false;
+    const enemyStillPend = h4.api.syncBattleTakeoverState();
+    h4.b.active = { id: 'p0', side: 0 };
+    const completed = h4.api.syncBattleTakeoverState();
+    const compOk = stillPend === 'pending' && enemyStillPend === 'pending' && completed === 'completed' &&
+      h4.b._takeoverPending === false && h4.b.speedMult === 1 && h4.log.refreshes >= 1 &&
+      h4.log.indicators.at(-1)?.m === 'off' && h4.log.toasts.at(-1)?.msg === '已恢复手动指挥';
+
+    // Pending ended when battle.over & ignored when _disposed
+    const h5 = makeP3Harness({ battleInit: { _takeoverPending: true, over: true, _autoTempSpeedPrev: 1 } });
+    const h6 = makeP3Harness({ battleInit: { _takeoverPending: true, _disposed: true } });
+    const endDispOk = h5.api.syncBattleTakeoverState() === 'ended' && h5.b._takeoverPending === false && h5.b._autoTempSpeedPrev === null &&
+      h6.api.syncBattleTakeoverState() === 'none' &&
+      h6.api.getBattleAutoUiState().mode === 'off';
+
+    // Source checks for requestBattleRetreat & disposeBattleSafe & RAF loop
+    const retBody = mainSrc.slice(mainSrc.indexOf('function requestBattleRetreat()'), mainSrc.indexOf('function requestBattleRetreat()') + 900);
+    const dispBody = mainSrc.slice(mainSrc.indexOf('function disposeBattleSafe()'), mainSrc.indexOf('function disposeBattleSafe()') + 800);
+    const loopBody = mainSrc.slice(mainSrc.lastIndexOf('syncBattleTakeoverState(battle);'), mainSrc.lastIndexOf('syncBattleTakeoverState(battle);') + 1200);
+    const hygieneOk = /battle\.busy \|\| battle\._takeoverPending \|\| !battle\.active/.test(retBody) &&
+      /restoreAutoTempSpeed\(battle\)/.test(retBody) &&
+      /battle\._takeoverPending = false;/.test(dispBody) &&
+      /battle\._autoTempSpeedPrev = null;/.test(dispBody) &&
+      /_lastBattleEmphasis = null;/.test(dispBody) &&
+      /ui\?\.setBattleEmphasis\?\.\('none'\);/.test(dispBody) &&
+      /!battle\._takeoverPending && battle\.active\?\.side === 0/.test(loopBody) &&
+      /syncBattleEmphasisState\(\);/.test(loopBody);
+
+    check('p3-astra2', 'temp 2× speed, saved pref, manual override, honest pending takeover & cleanup pass',
+      prefOk && afterOnOk && afterOffIdleOk && savedKeptOk && overrideKeptOk && pendOk && repeatOk && compOk && endDispOk && hygieneOk,
+      JSON.stringify({ prefOk, afterOnOk, afterOffIdleOk, savedKeptOk, overrideKeptOk, pendOk, repeatOk, compOk, endDispOk, hygieneOk }));
+  }
+
+  // Astra 2 UI behavioral check: updateBattleTools + setAutoBattleIndicator pill lifecycle (no {sp}, no 'immediately')
+  {
+    const pillMock = makeMockEl('auto-battle-pill', { classes: ['auto-pill-out'] });
+    const prevBb = mockElements.get('battlebar');
+    const prevAux = mockElements.get('btn-battle-aux-toggle');
+    const prevPill = mockElements.get('auto-battle-pill');
+    const bbP3 = makeMockEl('battlebar');
+    const auxP3 = makeMockEl('btn-battle-aux-toggle');
+    const btnAutoP3 = makeMockEl('btn-auto');
+    mockElements.set('battlebar', bbP3);
+    mockElements.set('btn-battle-aux-toggle', auxP3);
+    mockElements.set('auto-battle-pill', pillMock);
+    const origAppend = globalThis.document.body.appendChild;
+    globalThis.document.body.appendChild = (el) => { if (el?.id) mockElements.set(el.id, el); return el; };
+    const origEls = fakeUi.els;
+    const origH = fakeUi.h;
+    const origAutoPillKey = fakeUi._autoPillKey;
+    const origHudMemo = fakeUi._hudMemo;
+    const origLastTools = fakeUi._lastBattleTools;
+    const origPerf = fakeUi._domPerfStats;
+    const origSyncClear = fakeUi._syncBattlebarClearance;
+    try {
+      fakeUi.els = { ...origEls, battlebar: bbP3, btnAuto: btnAutoP3 };
+      fakeUi.h = { getBattleAutoState: () => ({ mode: 'pending', auto: false, takeoverPending: true, speedMult: 2 }), onAutoBattle: () => { pillMock._clicked = true; } };
+      fakeUi._hudMemo = {};
+      fakeUi._autoPillKey = null;
+      fakeUi._lastBattleTools = {};
+      fakeUi._domPerfStats = { hudWrites: 0, hudSkips: 0 };
+      fakeUi._syncBattlebarClearance = () => {};
+      fakeUi.setTacticsRibbonVisible = () => {};
+      i18n.setLang('en');
+      fakeUi.updateBattleTools({ autoBattle: true, speedMult: 2 });
+      const pendToolOk = btnAutoP3.disabled === true && btnAutoP3.textContent === 'Taking over…' &&
+        bbP3.classList.contains('is-takeover-pending') && !bbP3.classList.contains('is-auto-active') &&
+        auxP3.textContent === 'Taking over' && pillMock.classList.contains('is-takeover-pending') &&
+        pillMock.disabled === true && pillMock.getAttribute('aria-disabled') === 'true' &&
+        pillMock.textContent === 'Take over after this action' && !pillMock.dataset.i18n;
+      fakeUi.h = { getBattleAutoState: () => ({ mode: 'auto', auto: true, takeoverPending: false, speedMult: 3 }) };
+      fakeUi.updateBattleTools({ autoBattle: true, takeoverPending: false, speedMult: 3 });
+      const autoToolOk = btnAutoP3.disabled === false && bbP3.classList.contains('is-auto-active') &&
+        pillMock.disabled === false && !pillMock.classList.contains('is-takeover-pending') &&
+        pillMock.textContent === 'Auto 3× · A to take over' && !pillMock.textContent.includes('{sp}');
+      fakeUi.updateBattleTools({ autoBattle: false, takeoverPending: false, speedMult: 1 });
+      const offToolOk = pillMock.classList.contains('auto-pill-out') && pillMock.dataset.pillMode === 'off' &&
+        pillMock.disabled === false && pillMock.getAttribute('aria-disabled') === null;
+      const autoTipSection = uiSrc.slice(uiSrc.indexOf('setAutoBattleIndicator(modeOrBool'), uiSrc.indexOf('setBattleEmphasis(mode'));
+      const noDishonestCopy = !/immediately|立即接管/.test(autoTipSection) &&
+        /startsWith\('auto:'\)\s*\|\|\s*this\._autoPillKey\?\.startsWith\('pending:'\)/.test(autoTipSection);
+      check('p3-astra2', 'UI.updateBattleTools & setAutoBattleIndicator handle pending/auto(3×)/off without {sp} or dishonest copy',
+        pendToolOk && autoToolOk && offToolOk && noDishonestCopy,
+        JSON.stringify({ pendToolOk, autoToolOk, offToolOk, noDishonestCopy }));
+    } finally {
+      globalThis.document.body.appendChild = origAppend;
+      fakeUi.els = origEls;
+      fakeUi.h = origH;
+      fakeUi._autoPillKey = origAutoPillKey;
+      fakeUi._hudMemo = origHudMemo;
+      fakeUi._lastBattleTools = origLastTools;
+      fakeUi._domPerfStats = origPerf;
+      fakeUi._syncBattlebarClearance = origSyncClear;
+      if (prevBb) mockElements.set('battlebar', prevBb); else mockElements.delete('battlebar');
+      if (prevAux) mockElements.set('btn-battle-aux-toggle', prevAux); else mockElements.delete('btn-battle-aux-toggle');
+      if (prevPill) mockElements.set('auto-battle-pill', prevPill); else mockElements.delete('auto-battle-pill');
+    }
+  }
+
+  // Astra 3: computeBattleEmphasis mutual exclusion + CSS glow stripping / hierarchy / reduced-motion / cb-mode
+  {
+    const emFn = new Function('isRecommendedDay1Context', `${extractFn('getFirstBattleTutorialStage')}\n${extractFn('computeBattleEmphasis')}\nreturn computeBattleEmphasis;`)(() => true);
+    const stPal = { battlesWon: 0, hero: { classId: 'paladin' } };
+    const mkB = (o = {}) => ({ round: 1, over: false, _disposed: false, busy: false, autoBattle: false, _takeoverPending: false, activeSpell: null, anyActionTaken: false, ultimateUsed: false, active: { id: 'p0', side: 0 }, attackable: new Set(['1,1']), stacks: [{ side: 0, totalDmgDealt: 0 }], ...o });
+    const emOk =
+      emFn(null, stPal, false) === 'none' &&
+      emFn(mkB({ over: true }), stPal, false) === 'none' &&
+      emFn(mkB({ _disposed: true }), stPal, false) === 'none' &&
+      emFn(mkB(), stPal, true) === 'none' &&
+      emFn(mkB({ autoBattle: true }), stPal, false) === 'auto' &&
+      emFn(mkB({ _takeoverPending: true }), stPal, false) === 'auto' &&
+      emFn(mkB(), stPal, false) === 'ult' &&
+      emFn(mkB({ busy: true }), stPal, false) === 'none' &&
+      emFn(mkB({ ultimateUsed: true, anyActionTaken: true }), stPal, false) === 'target' &&
+      emFn(mkB({ ultimateUsed: true, anyActionTaken: true, activeSpell: 'arrow' }), stPal, false) === 'none' &&
+      emFn(mkB({ ultimateUsed: true, anyActionTaken: true, attackable: new Set() }), stPal, false) === 'none';
+
+    const spellReadyBlock = css.match(/\.btn-gold\.btn-spell-ready\s*\{([^}]*)\}/)?.[1] || '';
+    const ultBaseBlock = css.match(/\.btn-ult\s*\{([^}]*)\}/)?.[1] || '';
+    const ultEmphBlock = css.match(/\.btn-ult\.is-battle-emphasis:not\(:disabled\)[\s\S]*?\{([^}]*)\}/)?.[1] || '';
+    const pendPillBlock = css.match(/^#auto-battle-pill\.is-takeover-pending\s*\{([^}]*)\}/m)?.[1] || '';
+    const pendDotBlock = css.match(/^#auto-battle-pill\.is-takeover-pending::before\s*\{([^}]*)\}/m)?.[1] || '';
+    const auxAutoBlock = css.match(/^#battlebar\.is-auto-active #btn-battle-aux-toggle\s*\{([^}]*)\}/m)?.[1] || '';
+    const auxPendBlock = css.match(/^#battlebar\.is-takeover-pending #btn-battle-aux-toggle\s*\{([^}]*)\}/m)?.[1] || '';
+    const wmTacBlock = css.match(/\.wm-tactics-btn\s*\{([^}]*)\}/)?.[1] || '';
+    const wmBadgeBlock = css.match(/\.wm-badge\s*\{([^}]*)\}/)?.[1] || '';
+    const tacRibBlock = css.match(/^#tactics-ribbon\s*\{([^}]*)\}/m)?.[1] || '';
+    const bbAuxBlock = css.match(/#battlebar \.bb-top \.btn-gold\.b-aux-btn\s*\{([^}]*)\}/)?.[1] || '';
+    const prmP3 = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*?)\n\}/)?.[1] || '';
+    const cssP3Ok =
+      /box-shadow:\s*none/.test(spellReadyBlock) && !/animation/.test(spellReadyBlock) &&
+      /box-shadow:\s*none/.test(ultBaseBlock) && !/\.btn-ult:not\(:disabled\)\s*\{/.test(css) &&
+      /animation:\s*ultPulse\b/.test(ultEmphBlock) &&
+      /body\.cb-mode \.btn-ult\.is-battle-emphasis:not\(:disabled\)/.test(css) &&
+      /animation:\s*none/.test(pendPillBlock) && /animation:\s*none/.test(pendDotBlock) &&
+      /body\.cb-mode #auto-battle-pill\.is-takeover-pending/.test(css) &&
+      /box-shadow:\s*none/.test(auxAutoBlock) && /box-shadow:\s*none/.test(auxPendBlock) &&
+      !/tacticsGlow/.test(css) && /opacity:\s*\.80/.test(wmTacBlock) && (!/animation/.test(wmTacBlock) || /animation:\s*none/.test(wmTacBlock)) &&
+      /opacity:\s*\.78/.test(wmBadgeBlock) && !/0 0 18px/.test(tacRibBlock) && /opacity:\s*\.72/.test(bbAuxBlock) &&
+      ['.btn-ult.is-battle-emphasis', '#battlebar[data-battle-emphasis="ult"] #btn-hero-ult', '#auto-battle-pill', '#auto-battle-pill::before'].every(tok => prmP3.includes(tok));
+
+    check('p3-astra3', 'computeBattleEmphasis mutual exclusion (<=1) & CSS glow stripping / cb-mode / reduced-motion pass',
+      emOk && cssP3Ok, JSON.stringify({ emOk, cssP3Ok }));
+  }
+
+  // Astra 4: formatBattleVictoryToast + no duplicate 道路已打开 toast in onBattleEnd
+  {
+    const fmtWin = new Function('getLang', `${extractFn('formatBattleVictoryToast')}\nreturn formatBattleVictoryToast;`)(() => 'zh');
+    const en0 = fmtWin({ reward: 150, xpGain: 120, startPlayerTotal: 10, endTotal: 10, levelText: '', lang: 'en' });
+    const en4 = fmtWin({ reward: 150, xpGain: 120, startPlayerTotal: 10, endTotal: 6, levelText: ' · Lv.2', lang: 'en' });
+    const zh0 = fmtWin({ reward: 150, xpGain: 120, startPlayerTotal: 10, endTotal: 10, levelText: '', lang: 'zh' });
+    const zh4 = fmtWin({ reward: 150, xpGain: 120, startPlayerTotal: 10, endTotal: 6, levelText: '（升至 Lv.2！）', lang: 'zh' });
+    const clamped = fmtWin({ reward: 50, xpGain: 80, startPlayerTotal: 5, endTotal: 8, levelText: '', lang: 'en' });
+    const onEndBody = mainSrc.slice(mainSrc.indexOf('const mineGuardCleared ='), mainSrc.indexOf('const mineGuardCleared =') + 900);
+    const toastBodyOk =
+      en0 === 'Victory · No losses · +150 Gold · +120 XP' &&
+      en4 === 'Victory · 4 lost · +150 Gold · +120 XP · Lv.2' &&
+      zh0 === '胜利 · 零战损 · +150金 · +120经验' &&
+      zh4 === '胜利 · 损失4兵 · +150金 · +120经验（升至 Lv.2！）' &&
+      clamped.includes('No losses') &&
+      /formatBattleVictoryToast\(/.test(onEndBody) &&
+      !/道路已打开|Path cleared/.test(onEndBody) &&
+      /if \(!mineGuardCleared && guideFlag\('firstWin'\)\)/.test(onEndBody);
+    check('p3-astra4', 'formatBattleVictoryToast (ZH/EN, loss/0/clamped) & no duplicate 道路已打开 toast in onBattleEnd',
+      toastBodyOk, JSON.stringify({ en0, zh0, zh4, clamped }));
+  }
+
+  // Zero leftover dishonest Phase 3 copy in i18n keys & UI help legends
+  {
+    const p3CopyKeys = ['bat.autoBanner', 'bat.autoBannerTip', 'bat.autoTakeoverPending', 'bat.autoTakeoverPendingTip', 'bat.quick', 'btip.quick.t', 'btip.quick.d', 'bat.tip.quick', 'btip.auto.d', 'bat.tip.auto'];
+    const badCopy = [];
+    for (const lg of ['zh', 'en']) {
+      i18n.setLang(lg);
+      for (const k of p3CopyKeys) {
+        const v = i18n.t(k);
+        if (/immediately|立即接管|Instant Quick|速战/.test(v)) badCopy.push(`${lg}:${k}=${v}`);
+        if (lg === 'en' && CJK_RE.test(v)) badCopy.push(`cjk:${k}=${v}`);
+      }
+    }
+    const noHelpOld = !/Instant Quick Resolve|一键即时速战|<b>Q<\/b> 速战/.test(uiSrc);
+    check('p3-i18n', 'zero dishonest immediately/立即接管/速战/Instant Quick copy in Phase 3 keys & UI help legends',
+      badCopy.length === 0 && noHelpOld, badCopy.join(' | '));
+  }
 }
 
 console.log(`\nINFO  Adapted 5 legacy E2E scripts (homm_e2e10_steam, homm_capture_all, homm_e2e3, homm_e2e5, homm_responsive_audit) with idempotent collapsed-panel expanders.`);

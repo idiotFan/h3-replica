@@ -179,6 +179,152 @@ state.heroes = [state.hero];
 const mapScene = new THREE.Scene();
 let battleScene = null;
 let battle = null;
+let _lastBattleEmphasis = null;
+
+function getFirstBattleTutorialStage(b = battle, st = state) {
+  if (!b || b.over || b._disposed || b.activeSpell || b.autoBattle || b._takeoverPending) return 'none';
+  if (b.active?.side !== 0) return 'none';
+  if ((b.round || 1) > 1) return 'none';
+  if (!isRecommendedDay1Context() || !st || st.battlesWon !== 0 || (st.hero?.classId || st.heroClass) !== 'paladin') {
+    return 'none';
+  }
+  const troopActed = !!(
+    b._firstTutDone ||
+    b.moved ||
+    (b.anyActionTaken && !b.ultimateUsed) ||
+    (b.stacks || []).some(s => s.side === 0 && (
+      (s.totalDmgDealt || 0) > 0 ||
+      !!s.defending ||
+      (s.hexesMoved || 0) > 0 ||
+      !!s.moraleTriggered
+    )) ||
+    (b._firstTutInitialActiveId != null && b.active?.id != null && b.active.id !== b._firstTutInitialActiveId)
+  );
+  if (troopActed) {
+    b._firstTutDone = true;
+    return 'none';
+  }
+  if (b._firstTutInitialActiveId == null && b.active?.id != null) {
+    b._firstTutInitialActiveId = b.active.id;
+  }
+  if (!b.ultimateUsed) return 'ult';
+  const hasAttackable = typeof b.attackable?.size === 'number'
+    ? b.attackable.size > 0
+    : (Array.isArray(b.attackable) ? b.attackable.length > 0 : false);
+  return hasAttackable ? 'attack' : 'none';
+}
+
+function getSavedBattleSpeedPref() {
+  const raw = safeReadStorage('homm_battle_speed');
+  if (raw === null || raw === undefined || String(raw).trim() === '') return null;
+  const n = Number(raw);
+  return [1, 2, 3].includes(n) ? n : null;
+}
+
+function applyAutoTempSpeed(b = battle) {
+  if (!b) return false;
+  if (getSavedBattleSpeedPref() !== null) {
+    b._autoTempSpeedPrev = null;
+    b._autoSpeedOverriddenByUser = false;
+    return false;
+  }
+  if (b._autoTempSpeedPrev == null) {
+    const cur = Number(b.speedMult);
+    b._autoTempSpeedPrev = [1, 2, 3].includes(cur) ? cur : 1;
+  }
+  b._autoSpeedOverriddenByUser = false;
+  b.speedMult = 2;
+  return true;
+}
+
+function restoreAutoTempSpeed(b = battle) {
+  if (!b) return false;
+  if (b._autoTempSpeedPrev != null && !b._autoSpeedOverriddenByUser) {
+    b.speedMult = b._autoTempSpeedPrev;
+    b._autoTempSpeedPrev = null;
+    return true;
+  }
+  b._autoTempSpeedPrev = null;
+  return false;
+}
+
+function getBattleAutoUiState(b = battle) {
+  if (!b || b.over || b._disposed) {
+    return { mode: 'off', auto: false, takeoverPending: false, speedMult: 1 };
+  }
+  const takeoverPending = !!b._takeoverPending;
+  const auto = !takeoverPending && !!b.autoBattle;
+  const mode = takeoverPending ? 'pending' : (auto ? 'auto' : 'off');
+  const speedMult = [1, 2, 3].includes(Number(b.speedMult)) ? Number(b.speedMult) : 1;
+  return { mode, auto, takeoverPending, speedMult };
+}
+
+function disableManualBattleButtonsForAuto(b = battle) {
+  if (!b) return;
+  const cls = HERO_CLASSES[b.hero?.classId] || HERO_CLASSES.paladin;
+  const ultDef = cls.ultimate || { name: '英雄绝技' };
+  ui.setBattleButtons({
+    wait: false,
+    defend: false,
+    spell: false,
+    spellText: `${i18nT('bat.spellShort', '魔法书(S)')} MP:${b.heroMp ?? 0}`,
+    ult: false,
+    ultText: b.ultimateUsed
+      ? `${i18nT('ult.' + ultDef.id, ultDef.name)}(${i18nT('bat.used', '已用')})`
+      : `${i18nT('ult.' + ultDef.id, ultDef.name)}(E)`,
+    ultTitle: ultDef.desc,
+  });
+}
+
+function syncBattleTakeoverState(b = battle) {
+  if (!b || b._disposed || !b._takeoverPending) return 'none';
+  if (b.over) {
+    b._takeoverPending = false;
+    b._autoTempSpeedPrev = null;
+    ui?.setAutoBattleIndicator?.('off');
+    return 'ended';
+  }
+  if (!b.busy && b.active?.side === 0) {
+    b._takeoverPending = false;
+    restoreAutoTempSpeed(b);
+    b.refreshUI?.();
+    ui?.syncBattleToggleAria?.({ auto: false, speed: b.speedMult || 1 });
+    ui?.setAutoBattleIndicator?.('off', { speedMult: b.speedMult || 1 });
+    ui?.toast?.(getLang() === 'en' ? 'Manual command restored' : '已恢复手动指挥', 'round');
+    return 'completed';
+  }
+  return 'pending';
+}
+
+function computeBattleEmphasis(b = battle, st = state, isPhoto = photoMode) {
+  if (!b || b.over || b._disposed || isPhoto) return 'none';
+  if (b.autoBattle || b._takeoverPending) return 'auto';
+  if (getFirstBattleTutorialStage(b, st) === 'ult' && !b.busy) return 'ult';
+  if (!b.activeSpell && !b.busy && b.active?.side === 0) {
+    const hasAttackable = typeof b.attackable?.size === 'number'
+      ? b.attackable.size > 0
+      : (Array.isArray(b.attackable) ? b.attackable.length > 0 : false);
+    if (hasAttackable) return 'target';
+  }
+  return 'none';
+}
+
+function syncBattleEmphasisState() {
+  const em = computeBattleEmphasis(battle, state, photoMode);
+  if (em !== _lastBattleEmphasis) {
+    _lastBattleEmphasis = em;
+    ui?.setBattleEmphasis?.(em);
+  }
+  return em;
+}
+
+function formatBattleVictoryToast({ reward = 0, xpGain = 0, startPlayerTotal = 0, endTotal = 0, levelText = '', lang = getLang() } = {}) {
+  const losses = Math.max(0, (Number(startPlayerTotal) || 0) - (Number(endTotal) || 0));
+  if (lang === 'en') {
+    return `Victory · ${losses === 0 ? 'No losses' : `${losses} lost`} · +${reward} Gold · +${xpGain} XP${levelText}`;
+  }
+  return `胜利 · ${losses === 0 ? '零战损' : `损失${losses}兵`} · +${reward}金 · +${xpGain}经验${levelText}`;
+}
 let townScene = null;
 let _townPrevMode = 'map';
 let _townActiveCastleIdx = 0;
@@ -340,6 +486,7 @@ function triggerHeroUltimate() {
   if (!battle) return false;
   if (battle.useHeroUltimate?.()) {
     if (battle.busy && battle.ultimateUsed) battle.refreshUI?.();
+    syncBattleEmphasisState();
     return true;
   }
   if (!battle.over && !battle.ultimateUsed && !battle.autoBattle && battle.active?.side === 0 && battle.busy) {
@@ -348,7 +495,10 @@ function triggerHeroUltimate() {
     const retry = (left) => {
       if (battle !== bRef || bRef._disposed || bRef.over || bRef.ultimateUsed || bRef.autoBattle) return;
       if (!bRef.busy) {
-        if (bRef.useHeroUltimate?.() && bRef.busy && bRef.ultimateUsed) bRef.refreshUI?.();
+        if (bRef.useHeroUltimate?.()) {
+          if (bRef.busy && bRef.ultimateUsed) bRef.refreshUI?.();
+          syncBattleEmphasisState();
+        }
         return;
       }
       if (left > 0) bRef._ultBufTimer = setTimeout(() => retry(left - 1), 25);
@@ -399,27 +549,32 @@ const ui = new UI({
   onContinueSave: () => beginGame(() => { initAudio(); continueGame(); }),
   onEndTurn: () => endTurn(),
   onPrimaryAction: () => executePrimaryAction(),
+  getBattleAutoState: () => getBattleAutoUiState(),
   getBattleHintOverride: () => {
-    if (!battle || battle.over || battle.activeSpell || battle.anyActionTaken || battle.autoBattle || battle.active?.side !== 0) {
-      return null;
-    }
-    if (battle.round > 1 || (battle.stacks || []).some(s => s.side === 0 && (s.totalDmgDealt || 0) > 0)) {
-      return null;
-    }
-    if (isRecommendedDay1Context() && state.battlesWon === 0 && (state.hero?.classId || state.heroClass) === 'paladin') {
+    const stage = getFirstBattleTutorialStage(battle, state);
+    if (stage === 'ult') {
       return i18nT('bat.firstTip', getLang() === 'en'
-        ? 'Light Command is free once/battle · Save 4 MP for Wind March'
-        : '圣光号令每战免费一次 · 留 4 魔力可疾风行军');
+        ? 'Light Command E · Bless for 2 rounds, save 4 MP'
+        : '圣光号令 E · 全军祝福 2 回合，留 4 魔力');
+    }
+    if (stage === 'attack') {
+      return i18nT('bat.firstAttackTip', getLang() === 'en'
+        ? 'Click an enemy to attack'
+        : '点击敌人攻击');
     }
     return null;
   },
   onWait: () => {
     if (!battle || battle.over || battle.busy || battle.autoBattle || battle.active?.side !== 0) return;
+    battle._firstTutDone = true;
     battle.waitAction();
+    syncBattleEmphasisState();
   },
   onDefend: () => {
     if (!battle || battle.over || battle.busy || battle.autoBattle || battle.active?.side !== 0) return;
+    battle._firstTutDone = true;
     battle.defendAction();
+    syncBattleEmphasisState();
   },
   onSpell: () => {
     if (!battle || battle.over || battle.busy || battle.autoBattle || battle.active?.side !== 0) return;
@@ -1253,9 +1408,16 @@ function disposeBattleSafe() {
   ui?.hideSpellCastBar?.();
   if (battle) {
     clearTimeout(battle._ultBufTimer);
+    battle._takeoverPending = false;
+    battle._autoTempSpeedPrev = null;
+    battle._autoSpeedOverriddenByUser = false;
     battle.dispose();
     battle = null;
   }
+  _lastAutoInd = null;
+  _lastBattleEmphasis = null;
+  ui?.setAutoBattleIndicator?.('off');
+  ui?.setBattleEmphasis?.('none');
   if (battleScene) {
     battleScene.environment = null;
     battleScene.clear();
@@ -3318,62 +3480,80 @@ function cancelDimensionDoorTargeting(withFeedback = true) {
   return wasActive;
 }
 
-/** 统一战场自动战斗切换（同步禁用/恢复手动按钮、清理法术瞄准并杜绝输入锁死或双回合竞争） */
+/** 统一战场自动战斗切换（同步禁用/恢复手动按钮、清理法术瞄准并诚实处理当前行动后接管） */
 function toggleBattleAuto() {
-  if (!battle || battle.over) return false;
-  const turningOn = !battle.autoBattle;
-  if (turningOn) cancelBattleSpellTargeting(false);
-  battle.toggleAutoBattle?.();
-  const isAuto = !!battle.autoBattle;
-  ui.syncBattleToggleAria?.({ auto: isAuto, speed: battle.speedMult || 1 });
-  ui.setAutoBattleIndicator(!photoMode && isAuto && !battle.over);
-  if (!battle.over) {
-    if (!battle.busy && battle.active?.side === 0) {
-      battle.refreshUI?.();
-    } else if (isAuto) {
-      const cls = HERO_CLASSES[battle.hero?.classId] || HERO_CLASSES.paladin;
-      const ultDef = cls.ultimate || { name: '英雄绝技' };
-      ui.setBattleButtons({
-        wait: false,
-        defend: false,
-        spell: false,
-        spellText: `${i18nT('bat.spellShort', '魔法书(S)')} MP:${battle.heroMp ?? 0}`,
-        ult: false,
-        ultText: battle.ultimateUsed
-          ? `${i18nT('ult.' + ultDef.id, ultDef.name)}(${i18nT('bat.used', '已用')})`
-          : `${i18nT('ult.' + ultDef.id, ultDef.name)}(E)`,
-        ultTitle: ultDef.desc,
-      });
+  if (!battle || battle.over || battle._disposed) return false;
+  if (battle._takeoverPending) return false;
+  if (!battle.autoBattle) {
+    battle._firstTutDone = true;
+    cancelBattleSpellTargeting(false);
+    applyAutoTempSpeed(battle);
+    battle.toggleAutoBattle?.();
+    const isAuto = !!battle.autoBattle;
+    ui.updateBattleTools?.({ autoBattle: isAuto, speedMult: battle.speedMult || 1, takeoverPending: false });
+    ui.syncBattleToggleAria?.({ auto: isAuto, speed: battle.speedMult || 1 });
+    ui.setAutoBattleIndicator(!photoMode && isAuto && !battle.over ? 'auto' : 'off', { speedMult: battle.speedMult || 1 });
+    if (!battle.over && isAuto) {
+      disableManualBattleButtonsForAuto(battle);
     }
+    syncBattleEmphasisState();
+    return isAuto;
   }
-  return isAuto;
+  battle.autoBattle = false;
+  sfx('click');
+  if (!battle.busy && battle.active?.side === 0) {
+    battle._takeoverPending = false;
+    restoreAutoTempSpeed(battle);
+    battle.refreshUI?.();
+    ui.syncBattleToggleAria?.({ auto: false, speed: battle.speedMult || 1 });
+    ui.setAutoBattleIndicator('off', { speedMult: battle.speedMult || 1 });
+    syncBattleEmphasisState();
+    ui.toast(getLang() === 'en' ? 'Manual command restored' : '已切换回手动指挥', 'round');
+  } else {
+    battle._takeoverPending = true;
+    disableManualBattleButtonsForAuto(battle);
+    ui.updateBattleTools?.({ autoBattle: false, speedMult: battle.speedMult || 1, takeoverPending: true });
+    ui.syncBattleToggleAria?.({ auto: false, speed: battle.speedMult || 1 });
+    ui.setAutoBattleIndicator(!photoMode ? 'pending' : 'off', { speedMult: battle.speedMult || 1 });
+    syncBattleEmphasisState();
+    ui.toast(getLang() === 'en' ? 'Will take over after this action' : '将在当前行动后接管手动指挥', 'round');
+  }
+  return false;
 }
 
 /** 统一战场动画倍速切换（1x/2x/3x，同步按钮 ARIA 状态且保留攻城/布阵徽章） */
 function cycleBattleSpeed() {
-  if (!battle || battle.over) return 1;
+  if (!battle || battle.over || battle._disposed) return 1;
   battle.cycleSpeed?.();
+  battle._autoSpeedOverriddenByUser = true;
+  battle._autoTempSpeedPrev = null;
   ui.syncBattleToggleAria?.({ speed: battle.speedMult || 1 });
+  if (battle.autoBattle && !battle.over && !photoMode) {
+    ui.setAutoBattleIndicator('auto', { speedMult: battle.speedMult || 1 });
+  }
   return battle.speedMult || 1;
 }
 
 /** 统一战场撤退请求（敌方行动或动画中拦截并提示，避免弹出无效确认窗） */
 function requestBattleRetreat() {
-  if (!battle || battle.over) return false;
-  if (battle.busy || !battle.active || battle.active.side !== 0) {
+  if (!battle || battle.over || battle._disposed) return false;
+  if (battle.busy || battle._takeoverPending || !battle.active || battle.active.side !== 0) {
     ui.toast(getLang() === 'en'
       ? 'Wait for your unit\'s turn to retreat'
       : '请等待我方单位行动回合再执行撤退', 'warn');
     return false;
   }
   if (battle.autoBattle) {
+    restoreAutoTempSpeed(battle);
     battle.autoBattle = false;
-    ui.setAutoBattleIndicator(false);
+    battle._takeoverPending = false;
+    ui.setAutoBattleIndicator('off', { speedMult: battle.speedMult || 1 });
     battle.refreshUI?.();
+    syncBattleEmphasisState();
   }
   cancelBattleSpellTargeting(false);
   ui.confirmRetreat(() => {
-    if (!battle || battle.over || battle.busy || !battle.active || battle.active.side !== 0) return;
+    if (!battle || battle.over || battle.busy || battle._takeoverPending || !battle.active || battle.active.side !== 0) return;
     battle.retreat();
   }, { ironman: !!state.mutators?.includes('ironman') });
   return true;
@@ -5594,6 +5774,10 @@ function launchArenaWave() {
       onArenaWaveEnd(win, surviving, kills || 0, startArmy, report);
     },
   });
+  if (!battle.over && !battle.busy && !battle.autoBattle && battle.active?.side === 0) {
+    battle.refreshUI?.();
+    syncBattleEmphasisState();
+  }
   recordBattleLoad(performance.now() - _arenaLoadT0, { theme: wDef.theme || 'grass', isSiege: !!wDef.isSiege, isBoss: !!wDef.isBoss });
   ui.toast(getLang() === 'en'
     ? `🗼 Endless Arena Tower · ${arenaWaveTitle(wDef)}`
@@ -5783,6 +5967,15 @@ function startSkirmishBattle(cfg = {}) {
       onSkirmishEnd(win, surviving, kills || 0, report, finalCfg);
     },
   });
+  if (cfg.spectator && battle.autoBattle) {
+    applyAutoTempSpeed(battle);
+    ui.updateBattleTools?.({ autoBattle: true, speedMult: battle.speedMult || 1, takeoverPending: false });
+    ui.setAutoBattleIndicator(!photoMode ? 'auto' : 'off', { speedMult: battle.speedMult || 1 });
+    syncBattleEmphasisState();
+  } else if (!battle.over && !battle.busy && !battle.autoBattle && battle.active?.side === 0) {
+    battle.refreshUI?.();
+    syncBattleEmphasisState();
+  }
   recordBattleLoad(performance.now() - _skirmLoadT0, { theme, isSiege, isBoss });
   const enSk = getLang() === 'en';
   const skTitle = enSk ? (skirmishPresetLabel(preset)?.title || 'Custom Skirmish') : finalCfg.title;
@@ -5926,6 +6119,10 @@ function startBattle(encounterObj) {
       onBattleEnd(win, surviving, encounterObj, kills || 0, startPlayerTotal, report);
     },
   });
+  if (!battle.over && !battle.busy && !battle.autoBattle && battle.active?.side === 0) {
+    battle.refreshUI?.();
+    syncBattleEmphasisState();
+  }
   recordBattleLoad(performance.now() - _battleLoadT0, { theme, isSiege: encounterObj.kind === 'enemyCastle', isBoss: !!encounterObj.data.boss });
   const enStart = getLang() === 'en';
   const title = encounterObj.data.boss
@@ -6269,14 +6466,15 @@ function onBattleEnd(result, surviving, encounterObj, kills, startPlayerTotal = 
     const d1Objs = recDay1 ? getDay1TargetObjects() : null;
     const mineGuardCleared = !!(recDay1 && !d1Objs.guard && d1Objs.mine && !d1Objs.mine.data?.owned);
     playUiSfx('victory');
-    ui.toast(enWin
-      ? `Victory · +${reward} Gold · +${xpGain} XP${levelText}`
-      : `胜利 · +${reward} 金 · +${xpGain} 经验${levelText}`, 'good');
-    if (mineGuardCleared) {
-      ui.toast(enWin
-        ? 'Path cleared · Capture Gold Mine (+300/d)'
-        : '道路已打开 · 占领金矿 (+300/天)', 'good');
-    } else if (guideFlag('firstWin')) {
+    ui.toast(formatBattleVictoryToast({
+      reward,
+      xpGain,
+      startPlayerTotal,
+      endTotal,
+      levelText,
+      lang: enWin ? 'en' : 'zh',
+    }), 'good');
+    if (!mineGuardCleared && guideFlag('firstWin')) {
       ui.guide(enWin
         ? 'Press C to build & recruit in Castle · Flag mines & landmarks · Visit 3 Obelisks to uncover the Grail!'
         : '按 C 打开城堡建城招兵 · 占领矿场与奇观 · 集齐 3 座方尖碑寻获圣杯！');
@@ -6483,12 +6681,17 @@ function syncAllLanguageUI() {
     refreshUI(true);
     syncDimensionDoorBar();
   } else if (state.mode === 'battle' && battle) {
+    syncBattleTakeoverState(battle);
     ui.updateTopbar?.(state);
     if (battle.stacks) battle.stacks.forEach(s => ui.updateStackLabel(s));
     ui._preserveSpellMenuDuringLangSync = true;
     try { battle.refreshUI?.(); } finally { ui._preserveSpellMenuDuringLangSync = false; }
-    const showTacNow = !photoMode && !battle.activeSpell && battle.round === 1 && !battle.anyActionTaken && !battle.over && !battle.autoBattle && !battle.busy && battle.active?.side === 0;
+    const showTacNow = !photoMode && !battle.activeSpell && battle.round === 1 && !battle.anyActionTaken && !battle.over && !battle.autoBattle && !battle._takeoverPending && !battle.busy && battle.active?.side === 0;
     ui.setTacticsRibbonVisible(showTacNow, !!battle.tacticsSelected);
+    const autoState = getBattleAutoUiState(battle);
+    _lastAutoInd = photoMode ? 'off:1' : `${autoState.mode}:${autoState.speedMult}`;
+    ui.setAutoBattleIndicator(photoMode ? 'off' : autoState.mode, { speedMult: autoState.speedMult });
+    syncBattleEmphasisState();
     ui.refreshSpellMenuI18n?.();
     syncSpellCastBar();
   } else {
@@ -6731,7 +6934,9 @@ function togglePhotoMode(force = null, opts = {}) {
   if (photoMode) {
     battle?.highlightStackFromQueue?.(null);
     ui.setTacticsRibbonVisible(false);
-    ui.setAutoBattleIndicator(false);
+    _lastAutoInd = 'off:1';
+    ui.setAutoBattleIndicator('off');
+    syncBattleEmphasisState();
     ui.hideSpellCastBar();
     ui.hideDimensionDoorBar();
     ui.hideRegionDiscovery();
@@ -6741,9 +6946,13 @@ function togglePhotoMode(force = null, opts = {}) {
     world?.setHoverTile?.(null);
     world?.hidePath?.();
   } else if (state.mode === 'battle' && battle && !battle.over && !battle._disposed) {
-    const showTac = !battle.activeSpell && battle.round === 1 && !battle.anyActionTaken && !battle.over && !battle.autoBattle && !battle.busy && battle.active?.side === 0;
+    syncBattleTakeoverState(battle);
+    const showTac = !battle.activeSpell && battle.round === 1 && !battle.anyActionTaken && !battle.over && !battle.autoBattle && !battle._takeoverPending && !battle.busy && battle.active?.side === 0;
     ui.setTacticsRibbonVisible(showTac, !!battle.tacticsSelected);
-    ui.setAutoBattleIndicator(!!battle.autoBattle && !battle.over);
+    const autoState = getBattleAutoUiState(battle);
+    _lastAutoInd = `${autoState.mode}:${autoState.speedMult}`;
+    ui.setAutoBattleIndicator(autoState.mode, { speedMult: autoState.speedMult });
+    syncBattleEmphasisState();
     syncSpellCastBar();
   } else if (state.mode === 'map') {
     syncDimensionDoorBar();
@@ -8163,20 +8372,32 @@ document.addEventListener('keydown', e => {
     }
     if (e.code === 'Space') {
       e.preventDefault();
-      if (!battle.autoBattle && !battle.busy && !battle.over && battle.active?.side === 0) battle.defendAction();
+      if (!battle.autoBattle && !battle.busy && !battle.over && battle.active?.side === 0) {
+        battle._firstTutDone = true;
+        battle.defendAction();
+        syncBattleEmphasisState();
+      }
       return;
     }
-    if (e.code === 'KeyW' && !battle.autoBattle && !battle.busy && !battle.over && battle.active?.side === 0) battle.waitAction();
-    if (e.code === 'KeyD' && !battle.autoBattle && !battle.busy && !battle.over && battle.active?.side === 0) battle.defendAction();
+    if (e.code === 'KeyW' && !battle.autoBattle && !battle.busy && !battle.over && battle.active?.side === 0) {
+      battle._firstTutDone = true;
+      battle.waitAction();
+      syncBattleEmphasisState();
+    }
+    if (e.code === 'KeyD' && !battle.autoBattle && !battle.busy && !battle.over && battle.active?.side === 0) {
+      battle._firstTutDone = true;
+      battle.defendAction();
+      syncBattleEmphasisState();
+    }
     if (e.code === 'KeyS' && !battle.autoBattle && !battle.busy && !battle.over && battle.active?.side === 0) {
       const wasOpen = ui.isSpellMenuOpen();
       battle.spellAction();
       if (!wasOpen && ui.isSpellMenuOpen()) playUiSfx('page');
     }
     if (e.code === 'KeyE') triggerHeroUltimate();
-    if (e.code === 'KeyA') toggleBattleAuto();
+    if (e.code === 'KeyA') { if (e.repeat) return; toggleBattleAuto(); }
     if (e.code === 'KeyQ') battle.quickResolve?.();
-    if (e.code === 'KeyF') cycleBattleSpeed();
+    if (e.code === 'KeyF') { if (e.repeat) return; cycleBattleSpeed(); }
     if (e.code === 'KeyL') ui.toggleBattleLog();
     if (e.code === 'KeyV') cycleBattleCamera();
     if (e.code === 'KeyT') toggleBattleThreatOverlay();
@@ -8316,8 +8537,15 @@ const _gamepadCtx = {
         switchHero((state.activeHeroIdx + (btn === 'RB' ? 1 : state.heroes.length - 1)) % state.heroes.length);
       }
     } else if (state.mode === 'battle' && battle) {
-      if (btn === 'Y') battle.waitAction();
-      else if (btn === 'X') battle.defendAction();
+      if (btn === 'Y') {
+        if (!battle.autoBattle && !battle.busy && !battle.over && battle.active?.side === 0) battle._firstTutDone = true;
+        battle.waitAction();
+        syncBattleEmphasisState();
+      } else if (btn === 'X') {
+        if (!battle.autoBattle && !battle.busy && !battle.over && battle.active?.side === 0) battle._firstTutDone = true;
+        battle.defendAction();
+        syncBattleEmphasisState();
+      }
       else if (btn === 'LT') battle.spellAction();
       else if (btn === 'RT') triggerHeroUltimate();
       else if (btn === 'START') toggleBattleAuto();
@@ -8508,6 +8736,7 @@ function loop() {
       _lastTacticsShow = null;
       _lastTacticsSel = null;
       _lastAutoInd = null;
+      _lastBattleEmphasis = null;
     } else {
       const curFlanks = battle.tacticsStats?.flankHits || 0;
       if (curFlanks > _lastBattleFlankHits) {
@@ -8522,21 +8751,24 @@ function loop() {
         }
       }
     }
-    if (!battle.over && !battle.busy && !battle.autoBattle && battle.active?.side === 0 && ui.els.btnDefend?.disabled) {
+    syncBattleTakeoverState(battle);
+    if (!battle.over && !battle.busy && !battle.autoBattle && !battle._takeoverPending && battle.active?.side === 0 && ui.els.btnDefend?.disabled) {
       battle.refreshUI?.();
     }
-    const showTactics = !photoMode && !battle.activeSpell && battle.round === 1 && !battle.anyActionTaken && !battle.over && !battle.autoBattle && !battle.busy && battle.active?.side === 0;
+    const showTactics = !photoMode && !battle.activeSpell && battle.round === 1 && !battle.anyActionTaken && !battle.over && !battle.autoBattle && !battle._takeoverPending && !battle.busy && battle.active?.side === 0;
     const tacticsSel = !!battle.tacticsSelected;
     if (showTactics !== _lastTacticsShow || tacticsSel !== _lastTacticsSel) {
       _lastTacticsShow = showTactics;
       _lastTacticsSel = tacticsSel;
       ui.setTacticsRibbonVisible(showTactics, tacticsSel);
     }
-    const autoInd = !photoMode && !!battle.autoBattle && !battle.over;
-    if (autoInd !== _lastAutoInd) {
-      _lastAutoInd = autoInd;
-      ui.setAutoBattleIndicator(autoInd);
+    const autoState = getBattleAutoUiState(battle);
+    const autoIndSig = photoMode ? 'off:1' : `${autoState.mode}:${autoState.speedMult}`;
+    if (autoIndSig !== _lastAutoInd) {
+      _lastAutoInd = autoIndSig;
+      ui.setAutoBattleIndicator(photoMode ? 'off' : autoState.mode, { speedMult: autoState.speedMult });
     }
+    syncBattleEmphasisState();
     syncSpellCastBar();
     controls.update();
     renderActiveScene(battleScene, camera, nowMs);
