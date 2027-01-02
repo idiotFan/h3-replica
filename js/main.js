@@ -5,7 +5,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { MAP, BATTLE, UNITS, MINES, ARTIFACTS, SKILLS, SPELLS, UPGRADE_BASE } from './config.js';
+import { MAP, BATTLE, UNITS, MINES, ARTIFACTS, SKILLS, SPELLS, UPGRADE_BASE, BARRACKS_COST } from './config.js';
 import { DIFF, setDifficulty, getDifficultyKey } from './difficulty.js';
 import { Tweens, easeOut, easeLinear, initAudio, sfx, clamp, setMuted, startBgm, stopBgm, preloadSfx, refreshBgmVolume, suspendUtilsAudio, resumeUtilsAudio, getUtilsPerfStats } from './utils.js';
 import { WorldMap } from './map.js';
@@ -169,6 +169,7 @@ const state = {
   battlesWon: 0,
   totalKills: 0,
   barracksUpgraded: false,
+  _day2InvestHandled: false,
   won: false,
   over: false,
 };
@@ -1184,6 +1185,8 @@ function closeTownScreen({ fromCloseModal = false, fromUi = false, restoreMode =
     if (restoreMode) {
       const targetMode = _townPrevMode || 'map';
       state.mode = targetMode;
+      const markedDay2Invest = isRecommendedDay2Context() && !state._day2InvestHandled;
+      if (markedDay2Invest) state._day2InvestHandled = true;
       syncMapSceneShadowPause();
       if (targetMode === 'map') {
         flashTownFade();
@@ -1193,6 +1196,7 @@ function closeTownScreen({ fromCloseModal = false, fromUi = false, restoreMode =
         if (!state.muted) { startBgm(); startMapAmbience(); }
         minimap?.markDirty?.();
       }
+      if (markedDay2Invest) scheduleAutoSave(120);
       markShadowDirty();
       _autoGraceUntil = performance.now() + 2000;
     }
@@ -2506,6 +2510,7 @@ function returnToTitleScreen() {
   camOrbitVel = 0;
   state.mode = 'start';
   _day1DoubleHaulFired = false;
+  state._day2InvestHandled = false;
   _cachedPrimaryAction = null;
   invalidateUiMemo();
   syncMapSceneShadowPause();
@@ -2666,8 +2671,9 @@ const world = new WorldMap(mapScene, {
     });
   },
   onEncounter(obj) {
-    // 经典 H3 外交机制：非 Boss 野怪在实力悬殊时有概率闻风丧胆，提议归顺或逃散（冒烟模式跳过保持测试确定性）
-    if (!SMOKE && obj.kind === 'monster' && !obj.data.boss && !obj.data.diplomacyAsked) {
+    // 经典 H3 外交机制：非 Boss 野怪在实力悬殊时有概率闻风丧胆，提议归顺或逃散（冒烟模式与推荐第二天兽人教学战跳过保持确定性）
+    const skipDay2RecDiplomacy = isRecommendedDay2Context() && obj.x === REC_DAY2_COORDS.orc.x && obj.y === REC_DAY2_COORDS.orc.y;
+    if (!SMOKE && !skipDay2RecDiplomacy && obj.kind === 'monster' && !obj.data.boss && !obj.data.diplomacyAsked) {
       obj.data.diplomacyAsked = true;
       const myPow = armyPower(state.hero.army);
       const foePow = Math.max(1, armyPower(obj.data.stacks || []));
@@ -2876,7 +2882,9 @@ function buildSavePayload() {
       _summonWeek: state._summonWeek || 0,
       _seenEvents: (state._seenEvents || []).slice(-30),
       battlesWon: state.battlesWon, totalKills: state.totalKills,
-      barracksUpgraded: state.barracksUpgraded, won: state.won,
+      barracksUpgraded: state.barracksUpgraded,
+      _day2InvestHandled: !!state._day2InvestHandled,
+      won: state.won,
     },
   };
 }
@@ -3103,6 +3111,7 @@ function applySavedState(s) {
   state.battlesWon = s.battlesWon || 0; state.won = s.won;
   state.totalKills = s.totalKills || 0;
   state.barracksUpgraded = !!s.barracksUpgraded;
+  state._day2InvestHandled = !!s._day2InvestHandled;
 }
 window.addEventListener('beforeunload', () => saveGame());
 // pagehide 比 beforeunload 可靠（移动端 / bfcache 场景 beforeunload 常不触发），
@@ -3587,6 +3596,7 @@ function resetState(opts = null) {
   state.lastBattleReport = null;
   state.battleHistory = [];
   state.battlesWon = 0; state.totalKills = 0; state.barracksUpgraded = state.mutators.includes('elite_vanguard');
+  state._day2InvestHandled = false;
   state.won = false; state.over = false;
   clearGrantLog();
 }
@@ -3686,6 +3696,13 @@ const REC_DAY1_COORDS = {
   mine: { x: 10, y: 35 },
   chest: { x: 8, y: 29 },
 };
+const REC_DAY2_COORDS = {
+  gold: { x: 11, y: 29 },
+  tower: { x: 14, y: 27 },
+  orc: { x: 17, y: 29 },
+  boots: { x: 16, y: 30 },
+  windmill: { x: 17, y: 24 },
+};
 let _day1DoubleHaulFired = false;
 let _lastPrimaryActionSig = '';
 let _cachedPrimaryAction = null;
@@ -3722,25 +3739,61 @@ function isRecommendedFirstRun() {
   return !isGuideDone('recommendedDone');
 }
 const REC_SEED_RE = /(?:^|[^A-Z0-9-])ISLE-673(?=$|[^A-Z0-9-])/;
-function isRecommendedDay1Context() {
+function isRecommendedRunBaseContext() {
   const seedMatch = world?.mapSeed
     ? world.mapSeed === RECOMMENDED_RUN.mapSeed
-    : REC_SEED_RE.test(state.chronicle?.[0] || '');
+    : REC_SEED_RE.test(typeof state.chronicle?.[0] === 'string' ? state.chronicle[0] : (state.chronicle?.[0]?.text || ''));
   return !!(
     !state.over &&
     !state.arena?.active &&
     !state.skirmish &&
     !state.campaignChapter &&
     !(state.mutators?.length) &&
-    state.day === 1 &&
     state.scenario === 'classic' &&
     getDifficultyKey() === 'normal' &&
     world?.built &&
     seedMatch
   );
 }
+function isRecommendedDay1Context() {
+  return isRecommendedRunBaseContext() && state.day === 1;
+}
 function isRecommendedDay1() {
   return state.mode === 'map' && isRecommendedDay1Context();
+}
+function isRecommendedDay2Context() {
+  return isRecommendedRunBaseContext() && state.day === 2;
+}
+function isRecommendedDay2() {
+  return state.mode === 'map' && isRecommendedDay2Context();
+}
+function isFirstKingdomInvestmentOpen(st = state) {
+  return !st?.barracksUpgraded && Object.keys(TOWN_BUILDINGS).every(k => !st?.buildings?.[k]);
+}
+function canAffordCost(res, cost) {
+  if (!res || !cost) return false;
+  for (const k in cost) {
+    if ((res[k] || 0) < (cost[k] || 0)) return false;
+  }
+  return true;
+}
+function canAffordFirstKingdomInvestment(st = state) {
+  return canAffordCost(st?.res, TOWN_BUILDINGS.city_hall?.cost) || canAffordCost(st?.res, BARRACKS_COST);
+}
+function getDay2TargetObjects() {
+  if (!world?.objects) return { gold: null, tower: null, orc: null, boots: null, windmill: null };
+  const curWeek = Math.floor((Math.max(1, Number(state.day) || 1) - 1) / 7) + 1;
+  const exactGold = world.objects.get(`${REC_DAY2_COORDS.gold.x},${REC_DAY2_COORDS.gold.y}`);
+  const gold = (exactGold && exactGold.kind === 'pickup' && exactGold.data?.res === 'gold') ? exactGold : null;
+  const exactTower = world.objects.get(`${REC_DAY2_COORDS.tower.x},${REC_DAY2_COORDS.tower.y}`);
+  const tower = (exactTower && exactTower.kind === 'landmark' && exactTower.data?.landmark === 'tower' && !exactTower.data?.visited) ? exactTower : null;
+  const exactOrc = world.objects.get(`${REC_DAY2_COORDS.orc.x},${REC_DAY2_COORDS.orc.y}`);
+  const orc = (exactOrc && exactOrc.kind === 'monster' && !exactOrc.data?.boss) ? exactOrc : null;
+  const exactBoots = world.objects.get(`${REC_DAY2_COORDS.boots.x},${REC_DAY2_COORDS.boots.y}`);
+  const boots = (exactBoots && exactBoots.kind === 'artifact' && exactBoots.data?.art === 'boots') ? exactBoots : null;
+  const exactWindmill = world.objects.get(`${REC_DAY2_COORDS.windmill.x},${REC_DAY2_COORDS.windmill.y}`);
+  const windmill = (exactWindmill && exactWindmill.kind === 'landmark' && exactWindmill.data?.landmark === 'windmill' && exactWindmill.data?.lastWeek !== curWeek) ? exactWindmill : null;
+  return { gold, tower, orc, boots, windmill };
 }
 function startRecommendedGame() {
   setDifficulty(RECOMMENDED_RUN.diff);
@@ -3791,6 +3844,27 @@ function getOrdinaryTargetInfo(tx, ty) {
     const m = MINES[obj.data?.mine];
     const name = mineName(obj.data?.mine, m?.name || (getLang() === 'en' ? 'Mine' : '矿场'));
     return { name, kind: 'mine', obj };
+  }
+  if (obj.kind === 'artifact') {
+    const ak = obj.data?.art;
+    const name = artifactName(ak, ARTIFACTS_FULL[ak]?.name || (getLang() === 'en' ? 'Artifact' : '宝物'));
+    return { name, kind: 'artifact', obj };
+  }
+  if (obj.kind === 'landmark') {
+    const lk = obj.data?.landmark;
+    const def = LANDMARKS[lk];
+    if (!def) return null;
+    if (lk === 'vault' || lk === 'dragon_utopia') return null;
+    const curWeek = Math.floor((Math.max(1, Number(state.day) || 1) - 1) / 7) + 1;
+    if (def.once && obj.data?.visited) return null;
+    if (def.weekly && obj.data?.lastWeek === curWeek) return null;
+    if (lk === 'well' && obj.data?.lastDay === state.day) return null;
+    if (lk === 'library' && (state.hero?.level || 1) < 4) return null;
+    if (lk === 'rally_flag' && obj.data?.usedDays?.[state.hero?.id] === state.day) return null;
+    if (lk === 'mana_vortex' && (state.hero?.mp || 0) >= (state.hero?.mpMax || 0) * 2) return null;
+    if (Array.isArray(obj.data?.visitedHeroes) && obj.data.visitedHeroes.includes(state.hero?.id)) return null;
+    const name = landmarkName(lk, def.name || (getLang() === 'en' ? 'Landmark' : '奇观'));
+    return { name, kind: 'landmark', obj };
   }
   return null;
 }
@@ -3939,6 +4013,180 @@ function getPrimaryAction() {
         }
       }
     }
+  } else if (isRecommendedDay2() && (state.activeHeroIdx || 0) === 0) {
+    const canMove = mp >= 1 && !isSleep;
+    if (!isSleep && !state._day2InvestHandled && isFirstKingdomInvestmentOpen(state) && canAffordFirstKingdomInvestment(state)) {
+      return makePrimaryAction({
+        kind: 'invest',
+        cost: 0,
+        enabled: true,
+        subText: i18nT('pa.investSub', en ? '0 MP · Build & Recruit' : '0 步 · 建议会/升兵营'),
+      });
+    }
+    const { gold, tower, orc, boots, windmill } = getDay2TargetObjects();
+    if (gold && tower && isTileExplored(gold.x, gold.y)) {
+      const path = world.findPath(hero.x, hero.y, gold.x, gold.y);
+      if (path?.steps?.length > 0) {
+        if (isPathUnguarded(path)) {
+          const deficit = path.total - mp;
+          if (deficit > 0.001 && deficit <= 5.001 && canCastHaste) {
+            return makePrimaryAction({
+              kind: 'march',
+              target: { x: gold.x, y: gold.y },
+              cost: path.total,
+              deficit,
+              enabled: true,
+              targetName: en ? 'Gold Pile' : '金堆',
+              spellCost: hasteCost,
+            });
+          }
+        }
+        if (canMove) {
+          return makePrimaryAction({
+            kind: 'loot',
+            target: { x: gold.x, y: gold.y },
+            cost: path.total,
+            enabled: true,
+            targetName: en ? 'Gold Pile' : '金堆',
+            subText: i18nT('pa.goldSub', en ? 'Cost {cost} · +{n}g' : '移动 {cost} · +{n} 金')
+              .replace('{cost}', fmtMove1(path.total))
+              .replace('{n}', String(gold.data?.amount || 700)),
+          });
+        }
+      }
+    } else if (tower && isTileExplored(tower.x, tower.y)) {
+      const tName = landmarkName('tower', LANDMARKS.tower?.name || (en ? 'Watchtower' : '瞭望高塔'));
+      if (!isSleep && hero.x === tower.x && hero.y === tower.y) {
+        return makePrimaryAction({
+          kind: 'visit',
+          target: { x: tower.x, y: tower.y },
+          cost: 0,
+          enabled: true,
+          targetName: tName,
+          subText: i18nT('pa.towerSubNow', en ? 'Ascend · Clear Fog' : '立即登塔 · 驱散迷雾'),
+        });
+      }
+      const path = world.findPath(hero.x, hero.y, tower.x, tower.y);
+      if (path?.steps?.length > 0) {
+        if (isPathUnguarded(path)) {
+          const deficit = path.total - mp;
+          if (deficit > 0.001 && deficit <= 5.001 && canCastHaste) {
+            return makePrimaryAction({
+              kind: 'march',
+              target: { x: tower.x, y: tower.y },
+              cost: path.total,
+              deficit,
+              enabled: true,
+              targetName: tName,
+              spellCost: hasteCost,
+            });
+          }
+        }
+        if (canMove) {
+          return makePrimaryAction({
+            kind: 'visit',
+            target: { x: tower.x, y: tower.y },
+            cost: path.total,
+            enabled: true,
+            targetName: tName,
+            subText: i18nT('pa.towerSub', en ? 'Cost {cost} · Clear Fog' : '移动 {cost} · 驱散迷雾')
+              .replace('{cost}', fmtMove1(path.total)),
+          });
+        }
+      }
+    } else if (orc && isTileExplored(orc.x, orc.y)) {
+      const adj = world.bestAdjacentTile(orc);
+      if (adj && !isSleep && (adj.path?.total === 0 || canMove)) {
+        const st0 = orc.data?.stacks?.[0];
+        const oName = st0?.type ? unitName(st0.type, UNITS[st0.type]?.name || (en ? 'Orc' : '兽人')) : (en ? 'Orc' : '兽人');
+        const gp = getMonsterGrowthPreview(orc);
+        const costVal = adj.path?.total ?? 0;
+        const subText = (gp && !gp.atCap && gp.growsTomorrow && gp.deltaPct > 0)
+          ? (costVal > 0
+              ? i18nT('pa.raidSub', en ? 'Cost {cost} · +{pct}% tmrw' : '移动 {cost} · 明日 +{pct}%')
+                  .replace('{cost}', fmtMove1(costVal))
+                  .replace('{pct}', String(gp.deltaPct))
+              : i18nT('pa.raidSubNow', en ? 'Engage · +{pct}% tmrw' : '立即开战 · 明日 +{pct}%')
+                  .replace('{pct}', String(gp.deltaPct)))
+          : null;
+        return makePrimaryAction({
+          kind: 'raid',
+          target: { x: orc.x, y: orc.y },
+          cost: costVal,
+          enabled: true,
+          targetName: oName,
+          subText,
+        });
+      }
+    } else if (boots && isTileExplored(boots.x, boots.y)) {
+      const path = world.findPath(hero.x, hero.y, boots.x, boots.y);
+      if (path?.steps?.length > 0) {
+        const bName = artifactName('boots', ARTIFACTS_FULL.boots?.name || (en ? 'Boots of Speed' : '速度之靴'));
+        if (isPathUnguarded(path)) {
+          const deficit = path.total - mp;
+          if (deficit > 0.001 && deficit <= 5.001 && canCastHaste) {
+            return makePrimaryAction({
+              kind: 'march',
+              target: { x: boots.x, y: boots.y },
+              cost: path.total,
+              deficit,
+              enabled: true,
+              targetName: bName,
+              spellCost: hasteCost,
+            });
+          }
+        }
+        if (canMove) {
+          return makePrimaryAction({
+            kind: 'loot',
+            target: { x: boots.x, y: boots.y },
+            cost: path.total,
+            enabled: true,
+            targetName: bName,
+            subText: i18nT('pa.bootsSub', en ? 'Cost {cost} · +3 Move/d' : '移动 {cost} · 每日 +3 步')
+              .replace('{cost}', fmtMove1(path.total)),
+          });
+        }
+      }
+    } else if (windmill && isTileExplored(windmill.x, windmill.y)) {
+      const wName = landmarkName('windmill', LANDMARKS.windmill?.name || (en ? 'Windmill' : '风车磨坊'));
+      if (!isSleep && hero.x === windmill.x && hero.y === windmill.y) {
+        return makePrimaryAction({
+          kind: 'visit',
+          target: { x: windmill.x, y: windmill.y },
+          cost: 0,
+          enabled: true,
+          targetName: wName,
+          subText: i18nT('pa.windmillSubNow', en ? 'Claim Weekly Loot' : '立即领取每周补给'),
+        });
+      }
+      const path = world.findPath(hero.x, hero.y, windmill.x, windmill.y);
+      if (path?.steps?.length > 0) {
+        const deficit = path.total - mp;
+        if (isPathUnguarded(path) && deficit > 0.001 && deficit <= 5.001 && canCastHaste) {
+          return makePrimaryAction({
+            kind: 'march',
+            target: { x: windmill.x, y: windmill.y },
+            cost: path.total,
+            deficit,
+            enabled: true,
+            targetName: wName,
+            spellCost: hasteCost,
+          });
+        }
+        if (canMove && deficit <= 0.001) {
+          return makePrimaryAction({
+            kind: 'visit',
+            target: { x: windmill.x, y: windmill.y },
+            cost: path.total,
+            enabled: true,
+            targetName: wName,
+            subText: i18nT('pa.windmillSub', en ? 'Cost {cost} · Weekly Loot' : '移动 {cost} · 周常补给')
+              .replace('{cost}', fmtMove1(path.total)),
+          });
+        }
+      }
+    }
   }
 
   // c) 通用行动收束：切换就绪英雄 / 结束回合
@@ -3983,7 +4231,11 @@ function executePrimaryAction() {
   if (!world?.built || world.moving || world.enemyTurn || world.dimDoorActive) return false;
   const action = getPrimaryAction();
   if (!action || !action.enabled) return false;
-  if (action.kind === 'fight' || action.kind === 'capture' || action.kind === 'loot') {
+  if (action.kind === 'invest') {
+    openCastleModal('recruit');
+    return true;
+  }
+  if (action.kind === 'fight' || action.kind === 'capture' || action.kind === 'loot' || action.kind === 'raid' || action.kind === 'visit') {
     if (!action.target) return false;
     world.clickTile(action.target.x, action.target.y);
     return true;
@@ -4053,6 +4305,7 @@ function guideStep() {
 
 function startNewGame(opts = null) {
   _day1DoubleHaulFired = false;
+  state._day2InvestHandled = false;
   _cachedPrimaryAction = null;
   cancelPendingAutoSave();
   disposeBattleSafe();
@@ -6269,6 +6522,8 @@ function refreshUI(force = false) {
     state.activeHeroIdx, world?.hero?.x ?? -1, world?.hero?.y ?? -1,
     Math.floor((world?.hero?.movePoints ?? 0) * 10),
     Math.floor((state.hero?.mp ?? 0) * 10),
+    Math.floor((state.hero?.mpMax ?? 0) * 10),
+    state.hero?.level || 1,
     state.hero?._hasteDay || 0,
     state.hero?._sleeping ? 1 : 0,
     paQg ? `${paQg.x},${paQg.y},${paQg.targetX ?? paQg.x},${paQg.targetY ?? paQg.y}` : '',
@@ -6280,6 +6535,9 @@ function refreshUI(force = false) {
     ui.isModalOpen?.() ? 1 : 0,
     paHeroesSig,
     state.mines?.gold || 0, state.mines?.sawmill || 0, state.mines?.ore || 0,
+    state.res?.gold || 0, state.res?.wood || 0, state.res?.ore || 0,
+    state.landmarksVisited || 0,
+    state.barracksUpgraded ? 1 : 0, state._day2InvestHandled ? 1 : 0,
     state.capturedCastles || 0, bldSig,
   ].join('|');
   if (force || paSig !== _lastPrimaryActionSig) {

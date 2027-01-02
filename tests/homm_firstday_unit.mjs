@@ -661,8 +661,8 @@ check('logic', 'main.js guards photoMode in executePrimaryAction() and _gamepadC
 const clearedNullCount = (mainSrc.match(/_cachedPrimaryAction = null;/g) || []).length;
 check('logic', 'main.js clears _cachedPrimaryAction = null in returnToTitleScreen, startNewGame, continueGame, loadFromSlot',
   clearedNullCount >= 5 &&
-  /state\.mode = 'start';\s*\n\s*_day1DoubleHaulFired = false;\s*\n\s*_cachedPrimaryAction = null;/.test(mainSrc) &&
-  /function startNewGame\(opts = null\)\s*\{\s*\n\s*_day1DoubleHaulFired = false;\s*\n\s*_cachedPrimaryAction = null;/.test(mainSrc) &&
+  /state\.mode = 'start';\s*\n\s*_day1DoubleHaulFired = false;\s*\n\s*state\._day2InvestHandled = false;\s*\n\s*_cachedPrimaryAction = null;/.test(mainSrc) &&
+  /function startNewGame\(opts = null\)\s*\{\s*\n\s*_day1DoubleHaulFired = false;\s*\n\s*state\._day2InvestHandled = false;\s*\n\s*_cachedPrimaryAction = null;/.test(mainSrc) &&
   /function continueGame\(\)\s*\{\s*\n\s*_day1DoubleHaulFired = false;\s*\n\s*_cachedPrimaryAction = null;/.test(mainSrc) &&
   /_day1DoubleHaulFired = false;\s*\n\s*_cachedPrimaryAction = null;\s*\n\s*enterMap\(\);/.test(mainSrc),
   `assignments=${clearedNullCount}`);
@@ -709,6 +709,7 @@ check('logic', 'onBattleEnd removed premature saveGame() before boss branch', !/
 {
   const recCtxFn = new Function('RECOMMENDED_RUN', 'state', 'world', 'getDifficultyKey', `
     const REC_SEED_RE = /(?:^|[^A-Z0-9-])ISLE-673(?=$|[^A-Z0-9-])/;
+    ${mainSrc.match(/function isRecommendedRunBaseContext\(\) \{[\s\S]*?\n\}/)?.[0] || ''}
     ${mainSrc.match(/function isRecommendedDay1Context\(\) \{[\s\S]*?\n\}/)?.[0] || ''}
     return isRecommendedDay1Context;
   `);
@@ -1595,11 +1596,19 @@ console.log('\n=== (m) 35-Day Parity, Live State Machine & Wave 6a/6b Regression
   // 2) Live getPrimaryAction() state-machine simulation on real ISLE-673 WorldMap
   const helperFns = [
     mainSrc.match(/function round1\(v\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function fmtMove1\(v\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/const REC_SEED_RE = [^;]+;/)?.[0],
+    mainSrc.match(/function isRecommendedRunBaseContext\(\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function isRecommendedDay1Context\(\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function isRecommendedDay1\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isRecommendedDay2Context\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isRecommendedDay2\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isFirstKingdomInvestmentOpen\(st = state\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function canAffordCost\(res, cost\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function canAffordFirstKingdomInvestment\(st = state\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function isTileExplored\(x, y\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function getDay1TargetObjects\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getDay2TargetObjects\(\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function isPathUnguarded\(path\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function getOrdinaryTargetInfo\(tx, ty\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function makePrimaryAction\(fields\) \{[\s\S]*?\n\}/)?.[0],
@@ -1608,19 +1617,22 @@ console.log('\n=== (m) 35-Day Parity, Live State Machine & Wave 6a/6b Regression
   const makeSm = (m, st, opts = {}) => {
     m.built = true;
     const fn = new Function(
-      'RECOMMENDED_RUN', 'REC_DAY1_COORDS', 'MINES', 'UNITS', 'ADVENTURE_SPELLS',
-      'state', 'world', 'ui', 'getLang', 'getDifficultyKey',
-      'unitName', 'mineName', 'resName', 'heroShortName', '_cachedPrimaryAction',
+      'RECOMMENDED_RUN', 'REC_DAY1_COORDS', 'REC_DAY2_COORDS', 'MINES', 'UNITS', 'ADVENTURE_SPELLS',
+      'TOWN_BUILDINGS', 'BARRACKS_COST', 'ARTIFACTS_FULL', 'LANDMARKS',
+      'state', 'world', 'ui', 'getLang', 'getDifficultyKey', 'i18nT',
+      'unitName', 'mineName', 'resName', 'artifactName', 'landmarkName', 'heroShortName',
+      'getMonsterGrowthPreview', '_cachedPrimaryAction',
       `${helperFns.join('\n')}\nreturn getPrimaryAction;`
     );
     return fn(
       { mapSeed: 'ISLE-673' },
       { guard: { x: 9, y: 35 }, mine: { x: 10, y: 35 }, chest: { x: 8, y: 29 } },
-      MINES, UNITS, ADVENTURE_SPELLS, st, m,
+      { gold: { x: 11, y: 29 }, tower: { x: 14, y: 27 }, orc: { x: 17, y: 29 }, boots: { x: 16, y: 30 }, windmill: { x: 17, y: 24 } },
+      MINES, UNITS, ADVENTURE_SPELLS, {}, { gold: 1500, wood: 5, ore: 5 }, {}, {}, st, m,
       { isModalOpen: () => false, computeDailyIncome: (s) => fakeUi.computeDailyIncome(s) },
-      () => 'en', () => 'normal',
-      (_t, d) => d, (_k, d) => d, (_k, d) => d, (h) => h?.name || 'Hero',
-      opts.cached || null
+      () => 'en', () => 'normal', (_k, d) => d,
+      (_t, d) => d, (_k, d) => d, (_k, d) => d, (_k, d) => d, (_k, d) => d, (h) => h?.name || 'Hero',
+      () => null, opts.cached || null
     );
   };
   const baseHero = (extra = {}) => ({ id: 'h0', name: 'Roland', classId: 'paladin', mp: 10, _hasteDay: 0, _sleeping: false, artifacts: [], skills: {}, ...extra });
@@ -1959,18 +1971,30 @@ console.log('\n=== (o) Wave 9b Regressions & 40-Map Sanity Sweep ===');
   const gpFn = new Function('UNITS', 'DIFF', `${armyPowerSrc}\n${gpSrc}\nreturn getMonsterGrowthPreview;`)(UNITS, nDiff);
   const helperFns = [
     mainSrc.match(/function round1\(v\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function fmtMove1\(v\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/const REC_SEED_RE = [^;]+;/)?.[0],
+    mainSrc.match(/function isRecommendedRunBaseContext\(\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function isRecommendedDay1Context\(\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function isRecommendedDay1\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isRecommendedDay2Context\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isRecommendedDay2\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isFirstKingdomInvestmentOpen\(st = state\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function canAffordCost\(res, cost\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function canAffordFirstKingdomInvestment\(st = state\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function isTileExplored\(x, y\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function getDay1TargetObjects\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getDay2TargetObjects\(\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function isPathUnguarded\(path\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function getOrdinaryTargetInfo\(tx, ty\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function makePrimaryAction\(fields\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function getPrimaryAction\(\) \{[\s\S]*?\n\}/)?.[0],
   ];
   const smFactory = new Function(
-    'RECOMMENDED_RUN', 'REC_DAY1_COORDS', 'MINES', 'UNITS', 'ADVENTURE_SPELLS', 'state', 'world', 'ui', 'getLang', 'getDifficultyKey', 'unitName', 'mineName', 'resName', 'heroShortName', '_cachedPrimaryAction',
+    'RECOMMENDED_RUN', 'REC_DAY1_COORDS', 'REC_DAY2_COORDS', 'MINES', 'UNITS', 'ADVENTURE_SPELLS',
+    'TOWN_BUILDINGS', 'BARRACKS_COST', 'ARTIFACTS_FULL', 'LANDMARKS',
+    'state', 'world', 'ui', 'getLang', 'getDifficultyKey', 'i18nT',
+    'unitName', 'mineName', 'resName', 'artifactName', 'landmarkName', 'heroShortName',
+    'getMonsterGrowthPreview', '_cachedPrimaryAction',
     `${helperFns.join('\n')}\nreturn { isRecommendedDay1Context, getPrimaryAction };`
   );
   const specs = [];
@@ -2010,9 +2034,14 @@ console.log('\n=== (o) Wave 9b Regressions & 40-Map Sanity Sweep ===');
     };
     st.heroes = [st.hero];
     const sm = smFactory(
-      { mapSeed: 'ISLE-673' }, { guard: { x: 9, y: 35 }, mine: { x: 10, y: 35 }, chest: { x: 8, y: 29 } },
-      MINES, UNITS, ADVENTURE_SPELLS, st, m, { isModalOpen: () => false, computeDailyIncome: () => ({ gold: 500 }) },
-      () => 'en', () => 'normal', (_t, d) => d, (_k, d) => d, (_k, d) => d, (h) => h?.name || 'Hero', null
+      { mapSeed: 'ISLE-673' },
+      { guard: { x: 9, y: 35 }, mine: { x: 10, y: 35 }, chest: { x: 8, y: 29 } },
+      { gold: { x: 11, y: 29 }, tower: { x: 14, y: 27 }, orc: { x: 17, y: 29 }, boots: { x: 16, y: 30 }, windmill: { x: 17, y: 24 } },
+      MINES, UNITS, ADVENTURE_SPELLS, {}, { gold: 1500, wood: 5, ore: 5 }, ARTIFACTS_FULL, LANDMARKS,
+      st, m, { isModalOpen: () => false, computeDailyIncome: () => ({ gold: 500 }) },
+      () => 'en', () => 'normal', (_k, d) => d,
+      (_t, d) => d, (_k, d) => d, (_k, d) => d, (_k, d) => d, (_k, d) => d, (h) => h?.name || 'Hero',
+      () => null, null
     );
     if (sm.isRecommendedDay1Context()) recTrue.push(`${sp.scenario}/${sp.seed}/${sp.mutators.join(',')}`);
     i18n.setLang('en');
@@ -2072,6 +2101,7 @@ console.log('\n=== (p) Behavioral getBattleHintOverride() & maybeTriggerDay1Doub
   const dhSrc = mainSrc.match(/function maybeTriggerDay1DoubleHaul\(\) \{[\s\S]*?\n\}/)?.[0];
   const recCtxSrc = [
     mainSrc.match(/const REC_SEED_RE = [^;]+;/)?.[0],
+    mainSrc.match(/function isRecommendedRunBaseContext\(\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function isRecommendedDay1Context\(\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function isRecommendedDay1\(\) \{[\s\S]*?\n\}/)?.[0],
     mainSrc.match(/function getDay1TargetObjects\(\) \{[\s\S]*?\n\}/)?.[0],
@@ -2410,6 +2440,892 @@ console.log('\n=== (r) Boss Scout, Non-Monster Hover Scan & syncContinueSaveButt
     scbBad.hidden && scbBad.hasSaveFlag === false &&
     scbNull.hidden && scbNull.hasSaveFlag === false,
     JSON.stringify({ zh: scbZh.hasSaveFlag, en: scbEn.hasSaveFlag, bad: scbBad.hasSaveFlag, nul: scbNull.hasSaveFlag }));
+}
+
+// ---------- (s) Phase 2: Real js/map.js ISLE-673 Day 2 Probe & Economy/Power Math ----------
+console.log('\n=== (s) Phase 2 ISLE-673 Day 2 Probe & Economy/Power Math ===');
+{
+  const { MAP, UNITS, RECRUITABLE, RECRUITABLE2, UPGRADE_BASE, BARRACKS_COST } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  const { TOWN_BUILDINGS, ARTIFACTS_FULL, LANDMARKS } = await import(pathToFileURL(path.join(ROOT, 'js/content.js')).href);
+  const armyPowerSrc = mainSrc.match(/function armyPower\(stacks = \[\]\) \{[\s\S]*?\n\}/)?.[0];
+  const armyPow = new Function('UNITS', `${armyPowerSrc}\nreturn armyPower;`)(UNITS);
+  const createBaseHeroSrc = mainSrc.match(/function createBaseHero\(opts = \{\}\) \{[\s\S]*?\n\}/)?.[0];
+  setDifficulty('normal');
+  const nD = getLiveDiff();
+  const baseHeroObj = new Function('DIFF', `${createBaseHeroSrc}\nreturn createBaseHero;`)(nD)();
+  const baseArmy = baseHeroObj.army;
+  const basePow = Math.round(armyPow(baseArmy));
+  const loss2Army = baseArmy.map(s => s.type === 'pikeman' ? { ...s, count: s.count - 2 } : { ...s });
+  const loss2Pow = Math.round(armyPow(loss2Army));
+  check('p2-map', 'Day 2 base Paladin army power = 1898 (2 pikeman lost = 1854)',
+    basePow === 1898 && loss2Pow === 1854, `base=${basePow} loss2=${loss2Pow}`);
+
+  const simRecruitAll = (gold, wood, ore, army) => {
+    const res = { gold, wood, ore };
+    const a = army.map(x => ({ ...x }));
+    const order = [...RECRUITABLE].reverse();
+    const hired = [];
+    for (const tp of order) {
+      const owned = a.find(x => x.type === tp);
+      if (!owned && a.length >= 7) continue;
+      const cost = UNITS[tp].cost;
+      let n = 20;
+      for (const [k, v] of Object.entries(cost)) n = Math.min(n, Math.floor((res[k] || 0) / v));
+      if (n <= 0) continue;
+      for (const [k, v] of Object.entries(cost)) res[k] -= v * n;
+      if (owned) owned.count += n; else a.push({ type: tp, count: n });
+      hired.push(`${tp}+${n}`);
+    }
+    return { order, hired, res, power: Math.round(armyPow(a)), delta: Math.round(armyPow(a) - armyPow(army)) };
+  };
+  const chCost = TOWN_BUILDINGS.city_hall.cost;
+  const ch4530 = simRecruitAll(4530 - chCost.gold, 15 - chCost.wood, 15 - chCost.ore, baseArmy);
+  const ch5730 = simRecruitAll(5730 - chCost.gold, 15 - chCost.wood, 15 - chCost.ore, baseArmy);
+  const chIncome = fakeUi.computeDailyIncome({
+    day: 2, mines: { gold: 1, sawmill: 0, ore: 0 }, buildings: { city_hall: true }, capturedCastles: 0,
+    hero: { skills: {}, artifacts: [] }, heroes: [{ skills: {}, artifacts: [] }],
+  }).gold;
+  check('p2-econ', 'City Hall (-2000g/-5w/-5o, 800->1300g/d) + real btn-recruit-all order [champion,swordsman,griffin,archer,pikeman] exact for 4530g & 5730g',
+    chCost.gold === 2000 && chCost.wood === 5 && chCost.ore === 5 && chIncome === 1300 &&
+    JSON.stringify(ch4530.order) === JSON.stringify(['champion', 'swordsman', 'griffin', 'archer', 'pikeman']) &&
+    JSON.stringify(ch4530.hired) === JSON.stringify(['champion+2', 'swordsman+2', 'archer+1']) &&
+    ch4530.res.gold === 30 && ch4530.res.wood === 6 && ch4530.res.ore === 4 &&
+    ch4530.delta === 686 && ch4530.power === 2583 && ch4530.power >= 2400 &&
+    JSON.stringify(ch5730.hired) === JSON.stringify(['champion+4', 'archer+1']) &&
+    ch5730.res.gold === 30 && ch5730.res.wood === 2 && ch5730.res.ore === 2 &&
+    ch5730.power === 2845 && ch5730.power >= 2400,
+    `4530=${JSON.stringify(ch4530)} 5730=${JSON.stringify(ch5730)} inc=${chIncome}`);
+
+  const simUpgradeAll = (gold, wood, ore, army) => {
+    const res = { gold, wood, ore };
+    const spent = {};
+    for (const toType of RECRUITABLE2) {
+      const fromType = UPGRADE_BASE[toType];
+      const owned = army.find(x => x.type === fromType);
+      if (!owned || owned.count <= 0) continue;
+      const toCost = UNITS[toType].cost, fromCost = UNITS[fromType].cost;
+      for (const [k, v] of Object.entries(toCost)) {
+        const d = Math.max(0, v - (fromCost[k] || 0)) * owned.count;
+        if (d > 0) spent[k] = (spent[k] || 0) + d;
+      }
+    }
+    for (const [k, v] of Object.entries(spent)) res[k] -= v;
+    const up = army.map(x => ({ ...x, type: `${x.type}2` }));
+    return { spent, res, power: Math.round(armyPow(up)), delta: Math.round(armyPow(up) - armyPow(army)) };
+  };
+  const brk4530 = simUpgradeAll(4530 - BARRACKS_COST.gold, 15 - BARRACKS_COST.wood, 15 - BARRACKS_COST.ore, baseArmy);
+  const brk5730 = simUpgradeAll(5730 - BARRACKS_COST.gold, 15 - BARRACKS_COST.wood, 15 - BARRACKS_COST.ore, baseArmy);
+  check('p2-econ', 'Barracks Upgrade (-1500g/-5w/-5o) + btn-upgrade-all (-2390g/-4w/-6o, +592 -> 2490 >= 2400) for 4530g & 5730g',
+    BARRACKS_COST.gold === 1500 && BARRACKS_COST.wood === 5 && BARRACKS_COST.ore === 5 &&
+    brk4530.spent.gold === 2390 && brk4530.spent.wood === 4 && brk4530.spent.ore === 6 &&
+    brk4530.delta === 592 && brk4530.power === 2490 && brk4530.power >= 2400 &&
+    brk4530.res.gold === 640 && brk4530.res.wood === 6 && brk4530.res.ore === 4 &&
+    brk5730.res.gold === 1840 && brk5730.res.wood === 6 && brk5730.res.ore === 4,
+    `4530=${JSON.stringify(brk4530)} 5730=${JSON.stringify(brk5730)}`);
+
+  // Real js/map.js ISLE-673 Day 2 topology probe
+  const m = makeIsle673('normal');
+  m.refreshLabel = () => {};
+  m.objects.delete('9,35');
+  m.objects.delete('8,29');
+  m.objects.get('10,35').data.owned = true;
+  m._worldStateRev = (m._worldStateRev || 0) + 1;
+  m.day = 2;
+  m.hero.x = 8; m.hero.y = 29; m.hero.movePoints = 15; m.hero.moveMax = 15;
+  const goldObj = m.objects.get('11,29');
+  const towerObj = m.objects.get('14,27');
+  const orcObj = m.objects.get('17,29');
+  const bootsObj = m.objects.get('16,30');
+  const millObj = m.objects.get('17,24');
+  const pGold = m.findPath(8, 29, 11, 29);
+  const gGold = pGold.steps.some(st => !!m.guardAt(st.x, st.y));
+  const pTower = m.findPath(11, 29, 14, 27);
+  const pTowerDirect = m.findPath(8, 29, 14, 27);
+  const orcD2Pow = Math.round(armyPow(orcObj.data.stacks));
+  const orcGrowCopy = JSON.parse(JSON.stringify(orcObj));
+  const fwGrow = Object.create(WorldMap.prototype);
+  fwGrow.objects = new Map([['17,29', orcGrowCopy]]);
+  fwGrow.refreshLabel = () => {};
+  fwGrow.growMonsters();
+  const orcD3Pow = Math.round(armyPow(orcGrowCopy.data.stacks));
+  const orcD3Troops = orcGrowCopy.data.stacks.reduce((a, s) => a + s.count, 0);
+  m.hero.x = 14; m.hero.y = 27;
+  const adjOrc = m.bestAdjacentTile(orcObj);
+  m.objects.delete('17,29');
+  m._worldStateRev++;
+  const pBoots = m.findPath(adjOrc.x, adjOrc.y, 16, 30);
+  const gBoots = pBoots.steps.some(st => !!m.guardAt(st.x, st.y));
+  const pMill = m.findPath(16, 30, 17, 24);
+  const gMill = pMill.steps.some(st => !!m.guardAt(st.x, st.y));
+  const totalDay2 = pGold.total + pTower.total + adjOrc.path.total + pBoots.total;
+  const mpLeftAfterBoots = 15 - totalDay2 + (ARTIFACTS_FULL.boots?.eff?.move || 0);
+  const millDeficit = pMill.total - mpLeftAfterBoots;
+  const hasRevealRadius10 = /else if \(lk === 'tower'\)[\s\S]{0,220}world\.revealRadius\(obj\.x,\s*obj\.y,\s*10\)/.test(mainSrc);
+  check('p2-map', 'ISLE-673 Day 2 topology: Gold(11,29 +700g 4MP), Watchtower(14,27 4/7MP r=10), Orcs(17,29 988->1087 +1100g 2.5MP), Boots(16,30 2MP -> 5.5/18), Windmill(17,24 6.5MP def=1.0)',
+    goldObj?.kind === 'pickup' && goldObj.data?.res === 'gold' && goldObj.data?.amount === 700 && pGold.total === 4 && !gGold &&
+    towerObj?.kind === 'landmark' && towerObj.data?.landmark === 'tower' && pTower.total === 4 && pTowerDirect.total === 7 && hasRevealRadius10 &&
+    orcObj?.kind === 'monster' && orcObj.data?.stacks?.length === 2 && orcD2Pow === 988 && orcD3Pow === 1087 && orcD3Troops === 22 && orcObj.data?.reward === 1100 &&
+    adjOrc?.x === 16 && adjOrc?.y === 28 && adjOrc.path.total === 2.5 &&
+    bootsObj?.kind === 'artifact' && bootsObj.data?.art === 'boots' && ARTIFACTS_FULL.boots?.eff?.move === 3 && pBoots.total === 2 && !gBoots &&
+    totalDay2 === 12.5 && mpLeftAfterBoots === 5.5 &&
+    millObj?.kind === 'landmark' && millObj.data?.landmark === 'windmill' && pMill.total === 6.5 && !gMill && millDeficit === 1 &&
+    LANDMARKS.tower?.once === true && LANDMARKS.windmill?.weekly === true,
+    JSON.stringify({ pGold: pGold.total, pTower: pTower.total, pTowerDirect: pTowerDirect.total, orc: [orcD2Pow, orcD3Pow, orcD3Troops], adjOrc: [adjOrc?.x, adjOrc?.y, adjOrc?.path?.total], pBoots: pBoots.total, totalDay2, mpLeftAfterBoots, pMill: pMill.total, millDeficit, hasRevealRadius10 }));
+}
+
+// ---------- (t) Phase 2: Day 2 State Machine, Diplomacy Guard & Save/Load Round-Trip ----------
+console.log('\n=== (t) Phase 2 Day 2 State Machine, Diplomacy Guard & Save/Load ===');
+{
+  const { MAP, UNITS, MINES, BARRACKS_COST } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  const { TOWN_BUILDINGS, ADVENTURE_SPELLS, ARTIFACTS_FULL, LANDMARKS } = await import(pathToFileURL(path.join(ROOT, 'js/content.js')).href);
+  const armyPowerSrc = mainSrc.match(/function armyPower\(stacks = \[\]\) \{[\s\S]*?\n\}/)?.[0];
+  const gpSrc = mainSrc.match(/function getMonsterGrowthPreview\(obj, st = state, diff = DIFF\) \{[\s\S]*?\n\}/)?.[0];
+  setDifficulty('normal');
+  const normD = getLiveDiff();
+  const armyPow = new Function('UNITS', `${armyPowerSrc}\nreturn armyPower;`)(UNITS);
+  const gpFn = new Function('UNITS', 'DIFF', `${armyPowerSrc}\n${gpSrc}\nreturn getMonsterGrowthPreview;`)(UNITS, normD);
+  const d2Fns = [
+    mainSrc.match(/function round1\(v\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function fmtMove1\(v\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/const REC_SEED_RE = [^;]+;/)?.[0],
+    mainSrc.match(/function isRecommendedRunBaseContext\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isRecommendedDay1Context\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isRecommendedDay1\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isRecommendedDay2Context\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isRecommendedDay2\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isFirstKingdomInvestmentOpen\(st = state\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function canAffordCost\(res, cost\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function canAffordFirstKingdomInvestment\(st = state\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isTileExplored\(x, y\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getDay1TargetObjects\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getDay2TargetObjects\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isPathUnguarded\(path\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getOrdinaryTargetInfo\(tx, ty\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function makePrimaryAction\(fields\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getPrimaryAction\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function executePrimaryAction\(\) \{[\s\S]*?\n\}/)?.[0],
+  ];
+  const makeD2Env = (m, st, opts = {}) => {
+    m.built = true;
+    const calls = { castle: [], click: [], adv: [], cont: 0, refresh: 0, sw: [], end: 0 };
+    m.clickTile = (x, y) => calls.click.push([x, y]);
+    m.continueQueuedRoute = () => calls.cont++;
+    const lang = opts.lang || 'en';
+    i18n.setLang(lang);
+    const fn = new Function(
+      'RECOMMENDED_RUN', 'REC_DAY1_COORDS', 'REC_DAY2_COORDS', 'MINES', 'UNITS', 'ADVENTURE_SPELLS',
+      'TOWN_BUILDINGS', 'BARRACKS_COST', 'ARTIFACTS_FULL', 'LANDMARKS',
+      'photoMode', 'state', 'world', 'ui', 'getLang', 'getDifficultyKey', 'i18nT',
+      'unitName', 'mineName', 'resName', 'artifactName', 'landmarkName', 'heroShortName',
+      'getMonsterGrowthPreview', 'openCastleModal', 'openAdventureSpellModal', 'refreshUI', 'switchHero', 'endTurn', '_cachedPrimaryAction',
+      `${d2Fns.join('\n')}\nreturn { getPrimaryAction, executePrimaryAction, isRecommendedDay2Context, isRecommendedDay2, getOrdinaryTargetInfo };`
+    );
+    const api = fn(
+      { mapSeed: 'ISLE-673' },
+      { guard: { x: 9, y: 35 }, mine: { x: 10, y: 35 }, chest: { x: 8, y: 29 } },
+      { gold: { x: 11, y: 29 }, tower: { x: 14, y: 27 }, orc: { x: 17, y: 29 }, boots: { x: 16, y: 30 }, windmill: { x: 17, y: 24 } },
+      MINES, UNITS, ADVENTURE_SPELLS, TOWN_BUILDINGS, BARRACKS_COST, ARTIFACTS_FULL, LANDMARKS,
+      false, st, m,
+      { isModalOpen: () => false, computeDailyIncome: (s) => fakeUi.computeDailyIncome(s) },
+      () => lang, () => opts.diff || 'normal', (k, d) => i18n.t(k) === k ? d : i18n.t(k),
+      i18n.unitName, i18n.mineName, i18n.resName, i18n.artifactName, i18n.landmarkName, (h) => h?.name || 'Roland',
+      (o) => gpFn(o, st, normD),
+      (tab) => calls.castle.push(tab),
+      (o) => calls.adv.push(o),
+      () => calls.refresh++,
+      (idx) => calls.sw.push(idx),
+      () => calls.end++,
+      null
+    );
+    return { api, calls };
+  };
+  const makeD2World = () => {
+    const m = makeIsle673('normal');
+    m.objects.delete('9,35'); m.objects.delete('8,29');
+    m.objects.get('10,35').data.owned = true;
+    m._worldStateRev = (m._worldStateRev || 0) + 1;
+    m.day = 2; m.hero.x = 8; m.hero.y = 29; m.hero.movePoints = 15; m.hero.moveMax = 15;
+    m.revealAround(8, 29);
+    return m;
+  };
+  const makeD2State = (extra = {}) => {
+    const h0 = { id: 'h0', name: 'Roland', classId: 'paladin', level: 3, xp: 0, atk: 2, def: 2, mp: 10, mpMax: 10, _hasteDay: 0, _sleeping: false, artifacts: [], skills: { leadership: 1 }, army: [{ type: 'pikeman', count: 25 }, { type: 'archer', count: 12 }, { type: 'griffin', count: 4 }, { type: 'swordsman', count: 6 }], ...(extra.hero || {}) };
+    return {
+      mode: 'map', over: false, arena: null, skirmish: null, campaignChapter: null,
+      mutators: [], day: 2, scenario: 'classic', activeHeroIdx: 0,
+      hero: h0, heroes: [h0],
+      res: { gold: 4530, wood: 15, ore: 15 }, mines: { gold: 1, sawmill: 0, ore: 0 },
+      buildings: {}, barracksUpgraded: false, _day2InvestHandled: false,
+      capturedCastles: 0, chronicle: [], ...extra, hero: h0, heroes: [h0],
+    };
+  };
+
+  // 1) Pristine Day 2 dawn -> invest -> openCastleModal('recruit')
+  {
+    const m = makeD2World();
+    const s = makeD2State();
+    const env = makeD2Env(m, s);
+    const a0 = env.api.getPrimaryAction();
+    const okExec = env.api.executePrimaryAction();
+    check('p2-sm', 'Day 2 dawn pristine -> kind=invest & executePrimaryAction() opens Castle recruit tab',
+      a0?.kind === 'invest' && a0.cost === 0 && a0.enabled === true && okExec === true &&
+      JSON.stringify(env.calls.castle) === '["recruit"]',
+      `action=${JSON.stringify(a0)} castle=${JSON.stringify(env.calls.castle)}`);
+  }
+
+  // 2) After City Hall / Barracks Upgrade / closing Castle without investing / Day 1 pre-built -> never repeats invest
+  {
+    const m = makeD2World();
+    const sCh = makeD2State({ buildings: { city_hall: true }, _day2InvestHandled: true });
+    const aCh = makeD2Env(m, sCh).api.getPrimaryAction();
+    const sBrk = makeD2State({ barracksUpgraded: true, _day2InvestHandled: false });
+    const aBrk = makeD2Env(m, sBrk).api.getPrimaryAction();
+    const sClose = makeD2State({ _day2InvestHandled: true });
+    const aClose = makeD2Env(m, sClose).api.getPrimaryAction();
+    const sD1Pre = makeD2State({ buildings: { tavern: true }, _day2InvestHandled: false });
+    const aD1Pre = makeD2Env(m, sD1Pre).api.getPrimaryAction();
+    check('p2-sm', 'After City Hall, Barracks Upgrade, close-without-invest, or Day 1 pre-built -> skips invest straight to Step 2a loot(11,29)',
+      [aCh, aBrk, aClose, aD1Pre].every(a => a?.kind === 'loot' && a.target?.x === 11 && a.target?.y === 29),
+      JSON.stringify([aCh?.kind, aBrk?.kind, aClose?.kind, aD1Pre?.kind]));
+  }
+
+  // 2b) Real closeTownScreen() sets _day2InvestHandled = true and calls scheduleAutoSave(120) when restoreMode=true
+  {
+    const ctsSrc = mainSrc.match(/function closeTownScreen\([\s\S]*?\n\}/)?.[0];
+    const runCts = (restoreMode, day2Ctx, initHandled) => {
+      const st = { mode: 'town', _day2InvestHandled: initHandled, muted: true };
+      const autosaves = [];
+      const fn = new Function(
+        'ui', 'state', '_townPrevMode', 'isRecommendedDay2Context', 'scheduleAutoSave',
+        'syncMapSceneShadowPause', 'flashTownFade', 'stopCastleMusic', 'stopBgm', 'startBgm', 'startMapAmbience', 'minimap', 'markShadowDirty', 'performance',
+        'cancelPendingHoverRaycast', '_origUiCloseModal', 'controls', 'refreshUI', 'townScene', 'renderer',
+        `let _closingTown=false,_townDragActive=false,_townDragMoved=false,_townTouchMode=null,_townTouchDragged=false,_townPinchDist=0,_autoGraceUntil=0;\n${ctsSrc}\nreturn closeTownScreen;`
+      );
+      const prevFn = fn(
+        { isTownOpen: () => true, isModalOpen: () => false, setTownHoverInfo: () => {}, setMode: () => {} },
+        st, 'map', () => day2Ctx, (d) => autosaves.push(d),
+        () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, null, () => {}, { now: () => 0 },
+        () => {}, () => {}, { enabled: false }, () => {}, null, { domElement: { style: {} } }
+      );
+      prevFn({ restoreMode });
+      return { handled: st._day2InvestHandled, autosaves };
+    };
+    const rSet = runCts(true, true, false);
+    const rAlready = runCts(true, true, true);
+    const rNoRestore = runCts(false, true, false);
+    const rNonD2 = runCts(true, false, false);
+    check('p2-sm', 'closeTownScreen() marks _day2InvestHandled=true & schedules autosave(120) ONLY on restoreMode && Day 2 && first close',
+      !!ctsSrc && rSet.handled === true && JSON.stringify(rSet.autosaves) === '[120]' &&
+      rAlready.handled === true && rAlready.autosaves.length === 0 &&
+      rNoRestore.handled === false && rNoRestore.autosaves.length === 0 &&
+      rNonD2.handled === false && rNonD2.autosaves.length === 0,
+      JSON.stringify({ rSet, rAlready, rNoRestore, rNonD2 }));
+  }
+
+  // 3) Full Day 2 walk from (8,29) (15.0 MP, mana 10)
+  {
+    const m = makeD2World();
+    const s = makeD2State({ buildings: { city_hall: true }, _day2InvestHandled: true });
+    const e1 = makeD2Env(m, s);
+    const step2a = e1.api.getPrimaryAction(); // loot (11,29)
+    const ex2a = e1.api.executePrimaryAction();
+    m.objects.delete('11,29'); m._worldStateRev++;
+    m.hero.x = 11; m.hero.y = 29; m.hero.movePoints = 11; m.revealAround(11, 29);
+    const e2 = makeD2Env(m, s);
+    const step2b = e2.api.getPrimaryAction(); // visit (14,27)
+    const ex2b = e2.api.executePrimaryAction();
+    m.objects.get('14,27').data.visited = true;
+    m.hero.x = 14; m.hero.y = 27; m.hero.movePoints = 7; m.revealRadius(14, 27, 10);
+    const e3 = makeD2Env(m, s);
+    const step3 = e3.api.getPrimaryAction(); // raid (17,29)
+    const ex3 = e3.api.executePrimaryAction();
+    m.objects.delete('17,29'); m._worldStateRev++;
+    m.hero.x = 16; m.hero.y = 28; m.hero.movePoints = 4.5;
+    const e4 = makeD2Env(m, s);
+    const step4 = e4.api.getPrimaryAction(); // loot (16,30)
+    // Boots adds +3 to both moveMax and movePoints (2.5 -> 5.5 / 18.0)
+    m.objects.delete('16,30'); m._worldStateRev++;
+    m.hero.x = 16; m.hero.y = 30; m.hero.moveMax = 18; m.hero.movePoints = 5.5;
+    const e5 = makeD2Env(m, s);
+    const step5March = e5.api.getPrimaryAction(); // march (17,24) deficit 1.0
+    // After Wind March (+5 MP -> 10.5, mana 6, _hasteDay = 2)
+    s.hero.mp = 6; s.hero._hasteDay = 2; m.hero.movePoints = 10.5;
+    const e6 = makeD2Env(m, s);
+    const step5Visit = e6.api.getPrimaryAction(); // visit (17,24)
+    // After Windmill, MP < 1 -> endTurn (+1300g with City Hall)
+    m.objects.get('17,24').data.lastWeek = 1;
+    m.hero.x = 17; m.hero.y = 24; m.hero.movePoints = 0.5;
+    const stepEndCH = makeD2Env(m, s).api.getPrimaryAction();
+    const sNoCH = makeD2State({ barracksUpgraded: true, _day2InvestHandled: true });
+    const stepEndNoCH = makeD2Env(m, sNoCH).api.getPrimaryAction();
+    check('p2-sm', 'Full Day 2 walk: loot(11,29)->visit(14,27)->raid(17,29 +10%)->loot(16,30)->march(17,24 def=1)->visit(17,24)->endTurn(+1300g/+800g)',
+      step2a?.kind === 'loot' && step2a.target.x === 11 && step2a.target.y === 29 && ex2a && JSON.stringify(e1.calls.click) === '[[11,29]]' &&
+      step2b?.kind === 'visit' && step2b.target.x === 14 && step2b.target.y === 27 && ex2b && JSON.stringify(e2.calls.click) === '[[14,27]]' &&
+      step3?.kind === 'raid' && step3.target.x === 17 && step3.target.y === 29 && step3.cost === 2.5 && /\+10%/.test(step3.subText || '') && ex3 && JSON.stringify(e3.calls.click) === '[[17,29]]' &&
+      step4?.kind === 'loot' && step4.target.x === 16 && step4.target.y === 30 && step4.cost === 2 &&
+      step5March?.kind === 'march' && step5March.target.x === 17 && step5March.target.y === 24 && step5March.deficit === 1 && step5March.spellCost === 4 &&
+      step5Visit?.kind === 'visit' && step5Visit.target.x === 17 && step5Visit.target.y === 24 && step5Visit.cost === 6.5 &&
+      stepEndCH?.kind === 'endTurn' && stepEndCH.incomeGold === 1300 &&
+      stepEndNoCH?.kind === 'endTurn' && stepEndNoCH.incomeGold === 800,
+      JSON.stringify({ s2a: step2a?.kind, s2b: step2b?.kind, s3: [step3?.kind, step3?.subText], s4: step4?.kind, s5m: [step5March?.kind, step5March?.deficit], s5v: [step5Visit?.kind, step5Visit?.cost], end: [stepEndCH?.incomeGold, stepEndNoCH?.incomeGold] }));
+  }
+
+  // 4) Direct-to-tower shortcut skips (11,29) backtrack straight to (17,29) Orc
+  {
+    const m = makeD2World();
+    m.objects.get('14,27').data.visited = true;
+    m.hero.x = 14; m.hero.y = 27; m.hero.movePoints = 8; m.revealRadius(14, 27, 10);
+    const s = makeD2State({ _day2InvestHandled: true });
+    const a = makeD2Env(m, s).api.getPrimaryAction();
+    check('p2-sm', 'Direct-to-tower shortcut: once (14,27) visited, skips (11,29) backtrack straight to raid(17,29)',
+      a?.kind === 'raid' && a.target?.x === 17 && a.target?.y === 29, JSON.stringify(a));
+  }
+
+  // 5) Mana-dry (mp<4) or already-hasted (_hasteDay===2) at (16,30) never returns march
+  {
+    const m = makeD2World();
+    m.objects.delete('11,29'); m.objects.get('14,27').data.visited = true;
+    m.objects.delete('17,29'); m.objects.delete('16,30'); m._worldStateRev++;
+    m.hero.x = 16; m.hero.y = 30; m.hero.moveMax = 18; m.hero.movePoints = 5.5;
+    m.revealRadius(14, 27, 10);
+    const sDry = makeD2State({ _day2InvestHandled: true, hero: { mp: 3, _hasteDay: 0 } });
+    const sHasted = makeD2State({ _day2InvestHandled: true, hero: { mp: 10, _hasteDay: 2 } });
+    const aDry = makeD2Env(m, sDry).api.getPrimaryAction();
+    const aHasted = makeD2Env(m, sHasted).api.getPrimaryAction();
+    m.hero.movePoints = 0.5;
+    const aSpent = makeD2Env(m, sDry).api.getPrimaryAction();
+    check('p2-sm', 'At (16,30) with mp<4 or _hasteDay===2, does NOT emit march and hands off cleanly (null to free-explore at 5.5 MP, endTurn at 0.5 MP)',
+      aDry === null && aHasted === null && aSpent?.kind === 'endTurn',
+      `dry=${aDry?.kind ?? 'null'} hasted=${aHasted?.kind ?? 'null'} spent=${aSpent?.kind}`);
+  }
+
+  // 6) Manual queuedGoal (landmark & artifact) ALWAYS beats Day 2 chain
+  {
+    const m = makeD2World();
+    m.revealRadius(14, 27, 10);
+    const s = makeD2State(); // pristine invest state!
+    m.hero.queuedGoal = { x: 17, y: 24, targetX: 17, targetY: 24 };
+    const envL = makeD2Env(m, s);
+    const aLand = envL.api.getPrimaryAction();
+    const infoLand = envL.api.getOrdinaryTargetInfo(17, 24);
+    m.hero.queuedGoal = { x: 16, y: 30, targetX: 16, targetY: 30 };
+    const envA = makeD2Env(m, s);
+    const aArt = envA.api.getPrimaryAction();
+    const infoArt = envA.api.getOrdinaryTargetInfo(16, 30);
+    check('p2-sm', 'Manual queuedGoal (landmark & artifact) ALWAYS beats pristine Day 2 invest & chain',
+      aLand?.kind === 'continue' && aLand.target?.x === 17 && aLand.target?.y === 24 && infoLand?.kind === 'landmark' && infoLand?.name === 'Windmill' &&
+      aArt?.kind === 'continue' && aArt.target?.x === 16 && aArt.target?.y === 30 && infoArt?.kind === 'artifact' && infoArt?.name === 'Boots of Speed',
+      JSON.stringify({ aLand, infoLand, aArt, infoArt }));
+  }
+
+  // 7) Diplomacy guard: skips random diplomacy on Day 2 (17,29) Orc, keeps it on other monsters / non-recommended maps
+  {
+    const encStart = mainSrc.indexOf('onEncounter(obj) {');
+    const encBrace = mainSrc.indexOf('{', encStart);
+    let eDepth = 0, encEnd = encBrace;
+    for (let i = encBrace; i < mainSrc.length; i++) {
+      if (mainSrc[i] === '{') eDepth++;
+      else if (mainSrc[i] === '}') { eDepth--; if (eDepth === 0) { encEnd = i; break; } }
+    }
+    const encFnSrc = mainSrc.slice(encStart, encEnd + 1);
+    const runEnc = (obj, day2Ctx, myArmy) => {
+      let dipCalls = 0, battleCalls = 0;
+      const origRand = Math.random;
+      Math.random = () => 0;
+      try {
+        const fn = new Function(
+          'SMOKE', 'REC_DAY2_COORDS', 'isRecommendedDay2Context', 'armyPower', 'state', 'ui', 'startBattle', 'UNITS', 'getLang', 'unitName', 'playRichSfx', 'addChronicle', 'world', 'refreshUI', 'saveGame',
+          `const _o = { ${encFnSrc} }; return _o.onEncounter;`
+        );
+        fn(
+          false, { orc: { x: 17, y: 29 } }, () => day2Ctx, armyPow,
+          { hero: { army: myArmy, skills: { leadership: 1 } }, res: { gold: 0 } },
+          { openDiplomacyOffer: () => { dipCalls++; }, toast: () => {} },
+          () => { battleCalls++; },
+          UNITS, () => 'en', (_t, d) => d, () => {}, () => {},
+          { removeObject: () => {} }, () => {}, () => {}
+        )(obj);
+      } finally {
+        Math.random = origRand;
+      }
+      return { dipCalls, battleCalls };
+    };
+    const strongArmy = [{ type: 'pikeman', count: 25 }, { type: 'archer', count: 13 }, { type: 'griffin', count: 4 }, { type: 'swordsman', count: 8 }, { type: 'champion', count: 2 }];
+    const d2Orc = { kind: 'monster', x: 17, y: 29, data: { stacks: [{ type: 'orc', count: 10 }, { type: 'orc', count: 10 }], reward: 1100 } };
+    const otherOrc = { kind: 'monster', x: 20, y: 20, data: { stacks: [{ type: 'orc', count: 10 }, { type: 'orc', count: 10 }], reward: 1100 } };
+    const rSkip = runEnc(JSON.parse(JSON.stringify(d2Orc)), true, strongArmy);
+    const rOther = runEnc(JSON.parse(JSON.stringify(otherOrc)), true, strongArmy);
+    const rNonRec = runEnc(JSON.parse(JSON.stringify(d2Orc)), false, strongArmy);
+    check('p2-sm', 'Diplomacy guard skips random diplomacy on Day 2 (17,29) Orc (myPow=2583 > 988*2.2), triggers on other monster / non-rec',
+      Math.round(armyPow(strongArmy)) === 2583 &&
+      rSkip.dipCalls === 0 && rSkip.battleCalls === 1 &&
+      rOther.dipCalls === 1 && rOther.battleCalls === 0 &&
+      rNonRec.dipCalls === 1 && rNonRec.battleCalls === 0,
+      JSON.stringify({ pow: Math.round(armyPow(strongArmy)), rSkip, rOther, rNonRec }));
+  }
+
+  // 8) Save/load round-trip: buildSavePayload() keeps v:2, passes validateSave(), restores _day2InvestHandled (legacy defaults false)
+  {
+    const bspSrc = mainSrc.match(/function buildSavePayload\(\) \{[\s\S]*?\n\}/)?.[0];
+    const valSrc = mainSrc.match(/function validateSave\(data\) \{[\s\S]*?\n\}/)?.[0];
+    const apsSrc = mainSrc.match(/function applySavedState\(s\) \{[\s\S]*?\n\}/)?.[0];
+    const m = makeD2World();
+    const s = makeD2State({ _day2InvestHandled: true });
+    s.warMachines = {}; s.garrison = []; s.relicStash = []; s.weekEvent = null;
+    s.obelisksVisited = 0; s.obeliskTotal = 3; s.grailFound = false; s.landmarksVisited = 0;
+    s.unlockedSpells = []; s.discoveredRegions = ['royal_heartland']; s.battleHistory = [];
+    s.marketArtifacts = null; s.marketSold = {}; s._marketRerollDay = 0; s._summonWeek = 0;
+    s._seenEvents = []; s.battlesWon = 1; s.totalKills = 14; s.won = false;
+    const bspFn = new Function('world', 'state', 'getDifficultyKey', `${bspSrc}\nreturn buildSavePayload;`)(m, s, () => 'normal');
+    const payload = JSON.parse(JSON.stringify(bspFn()));
+    const valFn = new Function('UNITS', 'MAP', `${valSrc}\nreturn validateSave;`)(UNITS, MAP);
+    const valErr = valFn(payload);
+    const applyState = (savedState) => {
+      const target = { hero: {}, heroes: [], activeHeroIdx: 0 };
+      const fn = new Function(
+        'state', 'setDifficulty', 'createBaseHero', 'TAVERN_HEROES', 'clamp',
+        `${apsSrc}\nreturn applySavedState;`
+      );
+      fn(target, () => {}, () => ({ skills: {}, artifacts: [] }), [], (v, lo, hi) => Math.max(lo, Math.min(hi, v)))(savedState);
+      return target._day2InvestHandled;
+    };
+    const restTrue = applyState(payload.state);
+    const legacy = JSON.parse(JSON.stringify(payload.state));
+    delete legacy._day2InvestHandled;
+    const restLegacy = applyState(legacy);
+    const paSigOk = ['state.res?.gold', 'state.res?.wood', 'state.res?.ore', 'state.landmarksVisited', 'state.barracksUpgraded', 'state._day2InvestHandled', 'state.hero?.mpMax', 'state.hero?.level']
+      .every(tok => mainSrc.slice(mainSrc.indexOf('function refreshUI('), mainSrc.indexOf('if (force || paSig !== _lastPrimaryActionSig)')).includes(tok));
+    check('p2-sm', 'buildSavePayload() keeps v:2, passes validateSave(), restores _day2InvestHandled (legacy defaults false) & paSig tracks Day 2 + mpMax/level state',
+      payload.v === 2 && valErr === null && payload.state._day2InvestHandled === true &&
+      restTrue === true && restLegacy === false && paSigOk,
+      JSON.stringify({ v: payload.v, valErr, saved: payload.state._day2InvestHandled, restTrue, restLegacy, paSigOk }));
+  }
+
+  // 9) Wave 2 regression: getOrdinaryTargetInfo() excludes combat/unready landmarks while keeping ready tower/windmill/boots
+  {
+    const m = makeD2World();
+    m.revealRadius(14, 27, 10);
+    m.objects.set('2,2', { kind: 'landmark', x: 2, y: 2, data: { landmark: 'vault' } });
+    m.objects.set('2,3', { kind: 'landmark', x: 2, y: 3, data: { landmark: 'dragon_utopia' } });
+    m.objects.set('2,4', { kind: 'landmark', x: 2, y: 4, data: { landmark: 'library' } });
+    m.objects.set('2,5', { kind: 'landmark', x: 2, y: 5, data: { landmark: 'rally_flag', usedDays: { h0: 2 } } });
+    m.objects.set('2,6', { kind: 'landmark', x: 2, y: 6, data: { landmark: 'mana_vortex' } });
+    m.revealRadius(2, 4, 4);
+    const sLow = makeD2State({ hero: { level: 3, mp: 20, mpMax: 10 } });
+    const envLow = makeD2Env(m, sLow);
+    const blocked = ['2,2', '2,3', '2,4', '2,5', '2,6'].map(k => {
+      const [x, y] = k.split(',').map(Number);
+      return envLow.api.getOrdinaryTargetInfo(x, y);
+    });
+    const readyTower = envLow.api.getOrdinaryTargetInfo(14, 27);
+    const readyMill = envLow.api.getOrdinaryTargetInfo(17, 24);
+    const readyBoots = envLow.api.getOrdinaryTargetInfo(16, 30);
+    const sReady = makeD2State({ hero: { level: 4, mp: 10, mpMax: 10 } });
+    m.objects.set('2,5', { kind: 'landmark', x: 2, y: 5, data: { landmark: 'rally_flag', usedDays: { h0: 1 } } });
+    const envReady = makeD2Env(m, sReady);
+    const unblocked = [
+      envReady.api.getOrdinaryTargetInfo(2, 4),
+      envReady.api.getOrdinaryTargetInfo(2, 5),
+      envReady.api.getOrdinaryTargetInfo(2, 6),
+    ];
+    check('p2-sm', 'getOrdinaryTargetInfo() excludes vault/dragon_utopia & unready library/rally_flag/mana_vortex, recognizes ready tower/windmill/boots',
+      blocked.every(x => x === null) &&
+      readyTower?.kind === 'landmark' && readyMill?.kind === 'landmark' && readyBoots?.kind === 'artifact' &&
+      unblocked.every(x => x?.kind === 'landmark'),
+      JSON.stringify({ blocked, ready: [readyTower?.name, readyMill?.name, readyBoots?.name], unblocked: unblocked.map(x => x?.kind) }));
+  }
+
+  // 10) Wave 2 regression: Day 2 getPrimaryAction() skips Day 2 chain when activeHeroIdx !== 0
+  {
+    const m = makeD2World();
+    const h0 = { id: 'h0', name: 'Roland', classId: 'paladin', level: 3, xp: 0, atk: 2, def: 2, mp: 10, mpMax: 10, _hasteDay: 0, _sleeping: false, artifacts: [], skills: { leadership: 1 }, army: [{ type: 'pikeman', count: 25 }] };
+    const h1 = { id: 'elena', name: 'Elena', classId: 'archmage', level: 1, xp: 0, atk: 1, def: 1, mp: 10, mpMax: 10, _hasteDay: 0, _sleeping: false, artifacts: [], skills: {}, army: [{ type: 'archer', count: 8 }] };
+    m.playerHeroes = [m.hero, { id: 'elena', x: 8, y: 34, movePoints: 15, moveMax: 15, sleeping: false, queuedGoal: null }];
+    m.hero = m.playerHeroes[1];
+    const s = {
+      mode: 'map', over: false, arena: null, skirmish: null, campaignChapter: null,
+      mutators: [], day: 2, scenario: 'classic', activeHeroIdx: 1,
+      hero: h1, heroes: [h0, h1],
+      res: { gold: 4530, wood: 15, ore: 15 }, mines: { gold: 1, sawmill: 0, ore: 0 },
+      buildings: {}, barracksUpgraded: false, _day2InvestHandled: false,
+      capturedCastles: 0, chronicle: [],
+    };
+    const env = makeD2Env(m, s);
+    const aSec = env.api.getPrimaryAction();
+    const ctxTrue = env.api.isRecommendedDay2Context();
+    check('p2-sm', 'Day 2 activeHeroIdx!==0 skips Day 2 chain (does not return invest/raid/loot) while isRecommendedDay2Context() stays true for closeTownScreen()',
+      aSec === null && ctxTrue === true,
+      JSON.stringify({ aSec, ctxTrue }));
+  }
+}
+
+// ---------- (u) Phase 2: Non-Recommended Day 2 Isolation Sweep (40+ real maps) ----------
+console.log('\n=== (u) Phase 2 Non-Recommended Day 2 Isolation Sweep ===');
+{
+  const { MAP, UNITS, MINES, BARRACKS_COST } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  const { TOWN_BUILDINGS, ADVENTURE_SPELLS, ARTIFACTS_FULL, LANDMARKS } = await import(pathToFileURL(path.join(ROOT, 'js/content.js')).href);
+  const d2Fns = [
+    mainSrc.match(/function round1\(v\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function fmtMove1\(v\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/const REC_SEED_RE = [^;]+;/)?.[0],
+    mainSrc.match(/function isRecommendedRunBaseContext\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isRecommendedDay1Context\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isRecommendedDay1\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isRecommendedDay2Context\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isRecommendedDay2\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isFirstKingdomInvestmentOpen\(st = state\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function canAffordCost\(res, cost\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function canAffordFirstKingdomInvestment\(st = state\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isTileExplored\(x, y\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getDay1TargetObjects\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getDay2TargetObjects\(\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function isPathUnguarded\(path\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getOrdinaryTargetInfo\(tx, ty\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function makePrimaryAction\(fields\) \{[\s\S]*?\n\}/)?.[0],
+    mainSrc.match(/function getPrimaryAction\(\) \{[\s\S]*?\n\}/)?.[0],
+  ];
+  const makeIsoSm = new Function(
+    'RECOMMENDED_RUN', 'REC_DAY1_COORDS', 'REC_DAY2_COORDS', 'MINES', 'UNITS', 'ADVENTURE_SPELLS',
+    'TOWN_BUILDINGS', 'BARRACKS_COST', 'ARTIFACTS_FULL', 'LANDMARKS',
+    'state', 'world', 'ui', 'getLang', 'getDifficultyKey', 'i18nT',
+    'unitName', 'mineName', 'resName', 'artifactName', 'landmarkName', 'heroShortName',
+    'getMonsterGrowthPreview', '_cachedPrimaryAction',
+    `${d2Fns.join('\n')}\nreturn { isRecommendedDay2Context, getPrimaryAction };`
+  );
+  const specs = [];
+  for (let i = 1; i <= 20; i++) specs.push({ scenario: 'classic', seed: `ISLE-${i}`, diff: 'normal', day: 2, mutators: [], campaignChapter: null });
+  for (const sc of ['twin_crowns', 'ashen', 'skirmish']) {
+    for (let i = 1; i <= 5; i++) specs.push({ scenario: sc, seed: `ISLE-${i}`, diff: 'normal', day: 2, mutators: [], campaignChapter: null });
+  }
+  specs.push(
+    { scenario: 'classic', seed: 'ISLE-6730', diff: 'normal', day: 2, mutators: [], campaignChapter: null },
+    { scenario: 'classic', seed: 'ISLE-673-2', diff: 'normal', day: 2, mutators: [], campaignChapter: null },
+    { scenario: 'classic', seed: 'XISLE-673', diff: 'normal', day: 2, mutators: [], campaignChapter: null },
+    { scenario: 'classic', seed: 'ISLE-673', diff: 'easy', day: 2, mutators: [], campaignChapter: null },
+    { scenario: 'classic', seed: 'ISLE-673', diff: 'hard', day: 2, mutators: [], campaignChapter: null },
+    { scenario: 'classic', seed: 'ISLE-673', diff: 'normal', day: 2, mutators: ['dragon_fury'], campaignChapter: null },
+    { scenario: 'classic', seed: 'ISLE-673', diff: 'normal', day: 2, mutators: ['elite_vanguard'], campaignChapter: null },
+    { scenario: 'classic', seed: 'ISLE-673', diff: 'normal', day: 2, mutators: [], campaignChapter: 1 },
+    { scenario: 'classic', seed: 'ISLE-673', diff: 'normal', day: 3, mutators: [], campaignChapter: null },
+  );
+  let falseTriggers = 0;
+  const badList = [];
+  for (const sp of specs) {
+    setDifficulty(sp.diff);
+    const liveD = getLiveDiff();
+    const m = new WorldMap({ add() {}, remove() {} }, {});
+    m.scenario = sp.scenario; m.mapSeed = sp.seed; m.objects = new Map(); m.pathTiles = new Set();
+    m.bookmarks = []; m.day = sp.day; m.spawnCount = 0; m.built = true; m.enemyHeroes = [];
+    m.addObject = function (kind, x, y, data = {}) { const o = { kind, x, y, data: { ...data }, mesh: null }; this.objects.set(`${x},${y}`, o); return o; };
+    m.refreshLabel = () => {};
+    m.genTerrainTypes();
+    m.tileH = Array.from({ length: MAP.W }, () => Array(MAP.H).fill(0));
+    m.placeObjects();
+    m.hero = { id: 'h0', name: 'Roland', x: m.startPos.x, y: m.startPos.y, movePoints: liveD.moveMax, moveMax: liveD.moveMax, sleeping: false, queuedGoal: null };
+    m.playerHeroes = [m.hero];
+    m.explored = Array.from({ length: MAP.W }, () => Array(MAP.H).fill(false));
+    m.visible = Array.from({ length: MAP.W }, () => Array(MAP.H).fill(false));
+    m.revealAround(m.hero.x, m.hero.y);
+    const h0 = { id: 'h0', name: 'Roland', classId: 'paladin', mp: 10, _hasteDay: 0, _sleeping: false, artifacts: [], skills: {}, army: [{ type: 'pikeman', count: 25 }] };
+    const st = {
+      mode: 'map', over: false, arena: null, skirmish: null, campaignChapter: sp.campaignChapter,
+      mutators: sp.mutators, day: sp.day, scenario: sp.scenario, activeHeroIdx: 0,
+      hero: h0, heroes: [h0],
+      res: { gold: 4530, wood: 15, ore: 15 }, mines: { gold: 1, sawmill: 0, ore: 0 },
+      buildings: {}, barracksUpgraded: false, _day2InvestHandled: false,
+      capturedCastles: 0, chronicle: [],
+    };
+    const api = makeIsoSm(
+      { mapSeed: 'ISLE-673' },
+      { guard: { x: 9, y: 35 }, mine: { x: 10, y: 35 }, chest: { x: 8, y: 29 } },
+      { gold: { x: 11, y: 29 }, tower: { x: 14, y: 27 }, orc: { x: 17, y: 29 }, boots: { x: 16, y: 30 }, windmill: { x: 17, y: 24 } },
+      MINES, UNITS, ADVENTURE_SPELLS, TOWN_BUILDINGS, BARRACKS_COST, ARTIFACTS_FULL, LANDMARKS,
+      st, m, { isModalOpen: () => false, computeDailyIncome: () => ({ gold: 800 }) },
+      () => 'en', () => sp.diff, (_k, d) => d,
+      (_t, d) => d, (_k, d) => d, (_k, d) => d, (_k, d) => d, (_k, d) => d, (h) => h?.name || 'Hero',
+      () => null, null
+    );
+    const pa = api.getPrimaryAction();
+    if (api.isRecommendedDay2Context() || pa?.kind === 'invest' || pa?.kind === 'raid') {
+      falseTriggers++;
+      badList.push(`${sp.scenario}/${sp.seed}/${sp.diff}/d${sp.day}/${sp.mutators.join(',')}/c${sp.campaignChapter}:${pa?.kind}`);
+    }
+  }
+  setDifficulty('normal');
+  check('p2-iso', `Non-recommended Day 2 isolation sweep (${specs.length} real maps incl. easy/hard/mutators/campaign/day3): 0 false triggers`,
+    specs.length >= 40 && falseTriggers === 0, badList.join(', '));
+}
+
+// ---------- (v) Phase 2: Town .btn-primary <= 1 & Focus Handoff Behavioral Tests ----------
+console.log('\n=== (v) Phase 2 Town .btn-primary <= 1 & Focus Handoff ===');
+{
+  const { UNITS } = await import(pathToFileURL(path.join(ROOT, 'js/config.js')).href);
+  const armyPowerSrc = mainSrc.match(/function armyPower\(stacks = \[\]\) \{[\s\S]*?\n\}/)?.[0];
+  const armyPow = new Function('UNITS', `${armyPowerSrc}\nreturn armyPower;`)(UNITS);
+  const mkBtnContainer = (id) => {
+    let htmlStr = '';
+    const elsById = new Map();
+    const elList = [];
+    const el = makeMockEl(id, { classes: id === 'town-screen' ? ['hidden'] : [] });
+    Object.defineProperty(el, 'innerHTML', {
+      get() { return htmlStr; },
+      set(v) {
+        htmlStr = String(v ?? '');
+        elsById.clear();
+        elList.length = 0;
+        for (const m of htmlStr.matchAll(/<button\b([^>]*)>/g)) {
+          const raw = m[1];
+          const attrs = {};
+          for (const am of raw.matchAll(/([\w-]+)="([^"]*)"/g)) attrs[am[1]] = am[2];
+          const n = makeMockEl(attrs.id || '', { classes: (attrs.class || '').split(/\s+/).filter(Boolean) });
+          n.tagName = 'BUTTON';
+          n.disabled = /\bdisabled\b/.test(raw);
+          for (const [k, val] of Object.entries(attrs)) {
+            if (k.startsWith('data-')) {
+              const camel = k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+              n.dataset[camel] = val;
+            }
+            n.setAttribute(k, val);
+          }
+          elList.push(n);
+          if (attrs.id) elsById.set(attrs.id, n);
+        }
+      },
+    });
+    el.querySelector = (sel) => {
+      if (sel.startsWith('#')) {
+        const clean = sel.slice(1).split(':')[0];
+        const b = elsById.get(clean);
+        if (!b) return null;
+        if (sel.includes(':not([disabled])') && b.disabled) return null;
+        return b;
+      }
+      if (sel === '.tab-btn.active') return elList.find(e => e.classList.contains('tab-btn') && e.classList.contains('active')) || null;
+      if (sel.startsWith('button[data-type]')) return elList.find(e => e.getAttribute('data-type') !== null && (!sel.includes(':not([disabled])') || !e.disabled)) || null;
+      return null;
+    };
+    el.querySelectorAll = (sel) => {
+      if (sel === 'button[data-build]') return elList.filter(e => e.getAttribute('data-build') !== null);
+      if (sel === 'button[data-invest-barracks]') return elList.filter(e => e.getAttribute('data-invest-barracks') !== null);
+      if (sel === '.tab-btn' || sel === '.tab-btn[data-tab]') return elList.filter(e => e.classList.contains('tab-btn') && e.getAttribute('data-tab') !== null);
+      if (sel === 'button') return [...elList];
+      return [];
+    };
+    el.getButton = (bid) => elsById.get(bid) || null;
+    el.getRawHtml = () => htmlStr;
+    return el;
+  };
+  const openRealTown = (st, lang = 'zh') => {
+    i18n.setLang(lang);
+    const ts = makeMockEl('town-screen', { classes: ['hidden'] });
+    const townHeader = mkBtnContainer('town-header');
+    const townBpPanel = mkBtnContainer('town-bp-panel');
+    const townDrawer = mkBtnContainer('town-drawer');
+    const townDock = mkBtnContainer('town-dock');
+    const townQuickPills = mkBtnContainer('town-quick-pills');
+    const cs = [townHeader, townBpPanel, townDrawer, townDock, townQuickPills];
+    let focusedId = null;
+    const wireFocus = (node) => {
+      if (node && !node._fWired) {
+        node._fWired = true;
+        node.focus = () => { focusedId = node.id || node.getAttribute('data-tab') || node.getAttribute('data-type') || 'btn'; };
+      }
+      return node;
+    };
+    ts.querySelector = (sel) => { for (const c of cs) { const r = c.querySelector(sel); if (r) return wireFocus(r); } return null; };
+    ts.querySelectorAll = (sel) => cs.flatMap(c => c.querySelectorAll(sel));
+    ts.contains = () => false;
+    const origGetById = globalThis.document.getElementById;
+    globalThis.document.getElementById = (id) => {
+      for (const c of cs) { const b = c.getButton(id); if (b) return wireFocus(b); }
+      return origGetById(id);
+    };
+    const u = Object.create(UI.prototype);
+    u.els = {
+      townScreen: ts, townBpPanel, townDrawer, townDock, townHeader, townQuickPills,
+      townHotkeyStrip: makeMockEl('town-hotkey-strip'), townShowcaseExit: makeMockEl('town-showcase-exit'),
+      townWhisper: makeMockEl('town-whisper'), modal: makeMockEl('modal', { classes: ['hidden'] }),
+      modalBox: makeMockEl('modal-box'), toasts: { querySelectorAll: () => [] }, labels: null, floaters: null,
+    };
+    u.hideTooltip = () => {}; u.stopConfetti = () => {}; u.clearStackHoverPreview = () => {};
+    u.hideRegionDiscovery = () => {}; u.hideWeekBanner = () => {}; u.setTownHoverInfo = () => {};
+    u.showTownBuildBanner = () => {}; u.attachTooltips = () => {}; u.toast = () => {};
+    u.isTownOpen = () => !ts.classList.contains('hidden');
+    u.openCastle(st, () => {}, { castleTheme: 'royal' });
+    const getEnabledPrimaries = () => cs.flatMap(c => c.querySelectorAll('button')).filter(b => b.classList.contains('btn-primary') && !b.disabled);
+    const clickTab = (tab) => {
+      const btn = cs.flatMap(c => c.querySelectorAll('.tab-btn[data-tab]')).find(b => b.getAttribute('data-tab') === tab);
+      btn?.onclick?.();
+      return !!btn;
+    };
+    const clickBtn = (id) => {
+      const prevAct = globalThis.document.activeElement;
+      globalThis.document.activeElement = globalThis.document.body;
+      focusedId = null;
+      const btn = cs.map(c => c.getButton(id)).find(Boolean);
+      btn?.onclick?.();
+      globalThis.document.activeElement = prevAct;
+      return { found: !!btn, focusedId };
+    };
+    const cleanup = () => { globalThis.document.getElementById = origGetById; };
+    return { ts, cs, townDrawer, getEnabledPrimaries, clickTab, clickBtn, cleanup };
+  };
+  const mkD2TownState = (gold, extra = {}) => ({
+    day: 2, res: { gold, wood: 15, ore: 15 }, mines: { gold: 1, sawmill: 0, ore: 0 },
+    buildings: {}, barracksUpgraded: false, capturedCastles: 0, garrison: [],
+    hero: { id: 'h0', name: 'Roland', classId: 'paladin', level: 3, atk: 2, def: 2, mp: 10, mpMax: 10, army: [{ type: 'pikeman', count: 25 }, { type: 'archer', count: 12 }, { type: 'griffin', count: 4 }, { type: 'swordsman', count: 6 }] },
+    ...extra,
+  });
+
+  // 1) Pristine ZH & EN (recruit & build) + City Hall focus handoff + btn-recruit-all (4530g & 5730g)
+  for (const [gold, expPow, expRes] of [[4530, 2583, { gold: 30, wood: 6, ore: 4 }], [5730, 2845, { gold: 30, wood: 2, ore: 2 }]]) {
+    const st = mkD2TownState(gold);
+    const tZh = openRealTown(st, 'zh');
+    try {
+      const pRecZh = tZh.getEnabledPrimaries();
+      const altOk = tZh.townDrawer.getButton('btn-up-barracks')?.classList.contains('invest-alt-cta') &&
+        !tZh.townDrawer.getButton('btn-up-barracks')?.classList.contains('btn-primary');
+      tZh.clickTab('build');
+      const pBldZh = tZh.getEnabledPrimaries();
+      tZh.clickTab('recruit');
+      const afterCh = tZh.clickBtn('btn-invest-city-hall');
+      const pAfterCh = tZh.getEnabledPrimaries();
+      const afterRecAll = tZh.clickBtn('btn-recruit-all');
+      const pAfterRecAll = tZh.getEnabledPrimaries();
+      const finalPow = Math.round(armyPow(st.hero.army));
+      check('p2-town', `City Hall flow (${gold}g): <=1 .btn-primary at every step, focuses #btn-recruit-all, hits power ${expPow}, shifts sole primary to #btn-close-modal`,
+        pRecZh.length === 1 && pRecZh[0].id === 'btn-invest-city-hall' && altOk &&
+        pBldZh.length === 1 && pBldZh[0].id === 'btn-advisor-smart-build' &&
+        afterCh.focusedId === 'btn-recruit-all' && pAfterCh.length === 1 && pAfterCh[0].id === 'btn-recruit-all' &&
+        afterRecAll.found && finalPow === expPow &&
+        st.res.gold === expRes.gold && st.res.wood === expRes.wood && st.res.ore === expRes.ore &&
+        pAfterRecAll.length === 1 && pAfterRecAll[0].id === 'btn-close-modal',
+        JSON.stringify({ pRec: pRecZh.map(b => b.id), pBld: pBldZh.map(b => b.id), focusCh: afterCh.focusedId, pAfterCh: pAfterCh.map(b => b.id), pow: finalPow, res: st.res, pEnd: pAfterRecAll.map(b => b.id) }));
+    } finally { tZh.cleanup(); }
+  }
+
+  // 2) Pristine EN + Barracks Upgrade focus handoff + btn-upgrade-all (4530g & 5730g)
+  for (const [gold, expGoldLeft] of [[4530, 640], [5730, 1840]]) {
+    const st = mkD2TownState(gold);
+    const tEn = openRealTown(st, 'en');
+    try {
+      const pRecEn = tEn.getEnabledPrimaries();
+      tEn.clickTab('build');
+      const pBldEn = tEn.getEnabledPrimaries();
+      tEn.clickTab('recruit');
+      const afterBrk = tEn.clickBtn('btn-up-barracks');
+      const pAfterBrk = tEn.getEnabledPrimaries();
+      const afterUpAll = tEn.clickBtn('btn-upgrade-all');
+      const pAfterUpAll = tEn.getEnabledPrimaries();
+      const finalPow = Math.round(armyPow(st.hero.army));
+      check('p2-town', `Barracks flow EN (${gold}g): <=1 .btn-primary at every step, focuses #btn-upgrade-all, hits power 2490`,
+        pRecEn.length === 1 && pRecEn[0].id === 'btn-invest-city-hall' &&
+        pBldEn.length === 1 && pBldEn[0].id === 'btn-advisor-smart-build' &&
+        afterBrk.focusedId === 'btn-upgrade-all' && pAfterBrk.length === 1 && pAfterBrk[0].id === 'btn-upgrade-all' &&
+        afterUpAll.found && finalPow === 2490 && st.res.gold === expGoldLeft && pAfterUpAll.length <= 1,
+        JSON.stringify({ focusBrk: afterBrk.focusedId, pAfterBrk: pAfterBrk.map(b => b.id), pow: finalPow, gold: st.res.gold, pEnd: pAfterUpAll.map(b => b.id) }));
+    } finally { tEn.cleanup(); }
+  }
+
+  // 3) All other tabs (tavern, market, mage, garrison) strictly <= 1 enabled .btn-primary with all features active
+  {
+    const stRich = mkD2TownState(9000, {
+      buildings: { tavern: true, marketplace: true, blacksmith: true, stables_town: true, mage_guild_2: false, citadel: false },
+      garrison: [{ type: 'pikeman', count: 10 }],
+    });
+    const tAll = openRealTown(stRich, 'en');
+    const tabCounts = {};
+    try {
+      for (const tab of ['tavern', 'market', 'mage', 'garrison']) {
+        tAll.clickTab(tab);
+        tabCounts[tab] = tAll.getEnabledPrimaries().map(b => b.id || b.getAttribute('data-hire') || b.getAttribute('data-build') || b.getAttribute('data-wm') || b.getAttribute('data-g-take-all') || 'btn');
+      }
+      const allLe1 = Object.values(tabCounts).every(arr => arr.length <= 1);
+      check('p2-town', 'All other tabs (tavern, market, mage, garrison) strictly <= 1 enabled .btn-primary',
+        allLe1, JSON.stringify(tabCounts));
+    } finally { tAll.cleanup(); }
+  }
+}
+
+// ---------- (w) Phase 2: Day 2 i18n, updatePrimaryAction() & CSS Rules ----------
+console.log('\n=== (w) Phase 2 Day 2 i18n & CSS Verification ===');
+{
+  const p2Keys = [
+    'pa.invest', 'pa.investSub', 'pa.visit', 'pa.raid',
+    'pa.goldSub', 'pa.towerSub', 'pa.towerSubNow',
+    'pa.raidSub', 'pa.raidSubNow', 'pa.bootsSub',
+    'pa.windmillSub', 'pa.windmillSubNow',
+  ];
+  i18n.setLang('zh');
+  const missZh = p2Keys.filter(k => !i18n.t(k) || i18n.t(k) === k);
+  const cjkLen = (s) => (String(s).replace(/\{[^}]+\}/g, '').match(/[\u4e00-\u9fff]/g) || []).length;
+  const longZh = ['pa.invest', 'pa.visit', 'pa.raid'].filter(k => cjkLen(i18n.t(k)) > 8);
+  i18n.setLang('en');
+  const missEn = p2Keys.filter(k => !i18n.t(k) || i18n.t(k) === k);
+  const cjkEn = p2Keys.filter(k => CJK_RE.test(i18n.t(k)));
+  const lmTowerEn = i18n.landmarkName('tower', '瞭望高塔');
+  const lmMillEn = i18n.landmarkName('windmill', '风车磨坊');
+  const p2Toasts = [
+    '获得金币 +700', '风车磨坊赠予金币 +500', '风车磨坊赠予木材 +4', '风车磨坊赠予矿石 +3',
+    '风车本周的物资已经领取过了', '登上瞭望高塔，周围大片战争迷雾被驱散！', '此瞭望高塔的视野已全部探索',
+    '拾取宝物【速度之靴】：每日移动力 +3', '【议会大厅】建造完成！', '兵营升级完成！精锐禁卫军开放招募与进阶',
+  ];
+  const badToasts = p2Toasts.filter(s => CJK_RE.test(i18n.localizeRuntimeText(s)));
+  check('p2-i18n', `All ${p2Keys.length} Day 2 pa.* keys present ZH/EN, zero CJK in EN, concise ZH main labels (<=8 CJK), landmarks & 10 toasts clean`,
+    !missZh.length && !missEn.length && !cjkEn.length && !longZh.length &&
+    lmTowerEn === 'Watchtower' && lmMillEn === 'Windmill' && !badToasts.length,
+    JSON.stringify({ missZh, missEn, cjkEn, longZh, lmTowerEn, lmMillEn, badToasts }));
+
+  // Behavioral updatePrimaryAction() for invest, raid, visit (cost=0 omits Move 0)
+  i18n.setLang('en');
+  fakeUi.updatePrimaryAction({ kind: 'invest', cost: 0, enabled: true });
+  const invEn = paBtn.innerHTML;
+  const invKind = paBtn.dataset.actionKind;
+  fakeUi.updatePrimaryAction({ kind: 'visit', cost: 0, enabled: true, targetName: 'Watchtower' });
+  const vis0En = paBtn.innerHTML;
+  fakeUi.updatePrimaryAction({ kind: 'raid', cost: 2.5, enabled: true, targetName: 'Orc', subText: 'Cost 2.5 · +10% tmrw' });
+  const raidEn = paBtn.innerHTML;
+  i18n.setLang('zh');
+  fakeUi.updatePrimaryAction({ kind: 'invest', cost: 0, enabled: true });
+  const invZh = paBtn.innerHTML;
+  check('p2-i18n', 'UI.updatePrimaryAction() renders invest/visit(cost=0 omits Move 0)/raid cleanly (ZH & EN)',
+    invKind === 'invest' && invEn.includes('First Invest · Castle') && invEn.includes('0 MP') && !CJK_RE.test(invEn) &&
+    vis0En.includes('Visit Watchtower') && !vis0En.includes('pa-sub') && !vis0En.includes('Cost 0') &&
+    raidEn.includes('Night Raid · Orc') && raidEn.includes('+10% tmrw') && !CJK_RE.test(raidEn) &&
+    invZh.includes('王国首投 · 建城募兵'),
+    JSON.stringify({ invKind, invEn, vis0En, raidEn, invZh }));
+
+  // Day 2 CSS rules (invest, raid, invest-alt-cta, cb-mode, theme-dread, focus-visible, prefers-reduced-motion, brace balance)
+  const p2CssOk = [
+    /#btn-primary-action\[data-action-kind="invest"\]\.is-primary/,
+    /#btn-primary-action\[data-action-kind="raid"\]\.is-primary/,
+    /body\.cb-mode\s+#btn-primary-action\[data-action-kind="invest"\]\.is-primary/,
+    /body\.cb-mode\s+#btn-primary-action\[data-action-kind="raid"\]\.is-primary/,
+    /#herobar\s+#btn-primary-action\[data-action-kind="invest"\]\.is-primary:focus-visible/,
+    /#herobar\s+#btn-primary-action\[data-action-kind="raid"\]\.is-primary:focus-visible/,
+    /\.invest-opt\s*>\s*button\.invest-alt-cta\s*\{/,
+    /\.invest-opt\s*>\s*button\.invest-alt-cta:hover:not\(:disabled\)/,
+    /\.invest-opt\s*>\s*button\.invest-alt-cta:focus-visible/,
+    /#town-screen\.theme-dread\s+\.invest-opt\s*>\s*button\.invest-alt-cta/,
+    /body\.cb-mode\s+\.invest-opt\s*>\s*button\.invest-alt-cta/,
+  ].every(re => re.test(css));
+  const prmP2 = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*?)\n\}/)?.[1] || '';
+  const prmP2Ok = ['data-action-kind="invest"', 'data-action-kind="raid"', '.invest-opt > button.invest-alt-cta'].every(tk => prmP2.includes(tk));
+  let bDepth = 0, bMin = 0, bStr = null, bCmt = false;
+  for (let i = 0; i < css.length; i++) {
+    const ch = css[i], nx = css[i + 1];
+    if (bCmt) { if (ch === '*' && nx === '/') { bCmt = false; i++; } continue; }
+    if (bStr) { if (ch === '\\') { i++; continue; } if (ch === bStr) bStr = null; continue; }
+    if (ch === '/' && nx === '*') { bCmt = true; i++; continue; }
+    if (ch === '"' || ch === "'") { bStr = ch; continue; }
+    if (ch === '{') bDepth++;
+    else if (ch === '}') { bDepth--; if (bDepth < bMin) bMin = bDepth; }
+  }
+  const altCtaBlock = css.match(/\.invest-opt\s*>\s*button\.invest-alt-cta\s*\{([^}]*)\}/)?.[1] || '';
+  const altCtaBorderOk = /border:\s*1px\s+solid\s+#d4a844\b/i.test(altCtaBlock) && !/1\.5px/.test(altCtaBlock);
+  check('p2-css', 'CSS invest/raid/invest-alt-cta(1px border)/cb-mode/theme-dread/focus-visible/reduced-motion present & brace-balanced',
+    p2CssOk && altCtaBorderOk && prmP2Ok && bDepth === 0 && bMin === 0,
+    `p2Css=${p2CssOk} altBorder1px=${altCtaBorderOk} prm=${prmP2Ok} depth=${bDepth} min=${bMin}`);
 }
 
 console.log(`\nINFO  Adapted 5 legacy E2E scripts (homm_e2e10_steam, homm_capture_all, homm_e2e3, homm_e2e5, homm_responsive_audit) with idempotent collapsed-panel expanders.`);

@@ -916,6 +916,10 @@ const DICT = {
   'pa.fight':             { zh: '迎战 {name}', en: 'Fight {name}' },
   'pa.capture':           { zh: '占领 {name}', en: 'Capture {name}' },
   'pa.loot':              { zh: '拾取 {name}', en: 'Loot {name}' },
+  'pa.visit':             { zh: '探索 {name}', en: 'Visit {name}' },
+  'pa.raid':              { zh: '趁夜突袭 · {name}', en: 'Night Raid · {name}' },
+  'pa.invest':            { zh: '王国首投 · 建城募兵', en: 'First Invest · Castle' },
+  'pa.investSub':         { zh: '0 步 · 建议会/升兵营', en: '0 MP · Build & Recruit' },
   'pa.march':             { zh: '疾风行军 · {name}', en: 'Wind March · {name}' },
   'pa.marchNoTarget':     { zh: '疾风行军', en: 'Wind March' },
   'pa.continue':          { zh: '续行', en: 'Resume' },
@@ -923,6 +927,14 @@ const DICT = {
   'pa.endTurn':           { zh: '结束回合', en: 'End Turn' },
   'pa.mineSub':           { zh: '+{n} 金/天', en: '+{n}g/day' },
   'pa.chestSub':          { zh: '金币或经验', en: 'Gold or XP' },
+  'pa.goldSub':           { zh: '移动 {cost} · +{n} 金', en: 'Cost {cost} · +{n}g' },
+  'pa.towerSub':          { zh: '移动 {cost} · 驱散迷雾', en: 'Cost {cost} · Clear Fog' },
+  'pa.towerSubNow':       { zh: '立即登塔 · 驱散迷雾', en: 'Ascend · Clear Fog' },
+  'pa.raidSub':           { zh: '移动 {cost} · 明日 +{pct}%', en: 'Cost {cost} · +{pct}% tmrw' },
+  'pa.raidSubNow':        { zh: '立即开战 · 明日 +{pct}%', en: 'Engage · +{pct}% tmrw' },
+  'pa.bootsSub':          { zh: '移动 {cost} · 每日 +3 步', en: 'Cost {cost} · +3 Move/d' },
+  'pa.windmillSub':       { zh: '移动 {cost} · 周常补给', en: 'Cost {cost} · Weekly Loot' },
+  'pa.windmillSubNow':    { zh: '立即领取每周补给', en: 'Claim Weekly Loot' },
   'pa.marchSub':          { zh: '移动 {cost}', en: 'Cost {cost}' },
   'pa.shortFmt':          { zh: '还差 {n}', en: '{n} short' },
   'pa.moveFmt':           { zh: '移动 {mp}/{max}', en: 'Move {mp}/{max}' },
@@ -1608,6 +1620,16 @@ export function localizeRuntimeText(msg) {
   if ((m = s.match(/^道路已打开\s*·\s*占领金矿\s*\(\+(\d+)\/天\)$/))) return `Path cleared · Capture Gold Mine (+${m[1]}/d)`;
   if ((m = s.match(/^胜利\s*·\s*\+(\d+)\s*金\s*·\s*\+(\d+)\s*经验(.*)$/))) return `Victory · +${m[1]} Gold · +${m[2]} XP${fmtLvSuffix(m[3])}`;
   if ((m = s.match(/^研读宝箱兵书[：:]\s*经验\s*\+(\d+)(.*)$/))) return `Tome of War: +${m[1]} XP${fmtLvSuffix(m[2])}`;
+  if ((m = s.match(/^获得金币\s*\+(\d+)$/))) return `Collected +${m[1]} Gold`;
+  if ((m = s.match(/^风车磨坊赠予金币\s*\+(\d+)$/))) return `Windmill granted +${m[1]} Gold`;
+  if ((m = s.match(/^风车磨坊赠予木材\s*\+(\d+)$/))) return `Windmill granted +${m[1]} Wood`;
+  if ((m = s.match(/^风车磨坊赠予矿石\s*\+(\d+)$/))) return `Windmill granted +${m[1]} Ore`;
+  if (s === '风车本周的物资已经领取过了') return 'Windmill supplies already collected this week';
+  if (s === '登上瞭望高塔，周围大片战争迷雾被驱散！') return 'Ascended the Observatory — vast surrounding fog cleared!';
+  if (s === '此瞭望高塔的视野已全部探索') return 'This Observatory view is already fully scouted';
+  if (s.includes('拾取宝物【速度之靴】')) return 'Equipped Relic [Boots of Speed]: Daily Movement +3';
+  if (s === '【议会大厅】建造完成！') return '[City Hall] construction complete!';
+  if (s === '兵营升级完成！精锐禁卫军开放招募与进阶') return 'Barracks upgraded! Elite Guards unlocked for recruitment & promotion.';
   if (s === '施放【疾风行军】：当前英雄今日移动力 +5！') return 'Cast [Wind March]: +5 Move Points today!';
   if ((m = s.match(/^🌙\s*趁夜突袭[：:]\s*明日成长\s*\+(\d+)\s*兵（战力\s*(\d+)→(\d+)[，,]\+(\d+)%）(\s*·\s*威胁升级)?$/))) return `🌙 Night Raid: Tomorrow +${m[1]} ${m[1] === '1' ? 'troop' : 'troops'} (Power ${m[2]}→${m[3]}, +${m[4]}%)${m[5] ? ' · Tier Up' : ''}`;
   if ((m = s.match(/^⏳\s*(\d+)\s*天后成长[：:]\s*\+(\d+)\s*兵（战力\s*(\d+)→(\d+)）(\s*·\s*威胁升级)?$/))) return `⏳ Grows in ${m[1]}d: +${m[2]} ${m[2] === '1' ? 'troop' : 'troops'} (Power ${m[3]}→${m[4]})${m[5] ? ' · Tier Up' : ''}`;

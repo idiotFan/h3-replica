@@ -1530,6 +1530,9 @@ export class UI {
         ? i18nT('pa.nextHero', '切换 {name}').replace('{name}', tgt).trim()
         : i18nT('hero.next', '切换下一位英雄'));
       subText = rawSubInput || (readyCount > 0 ? heroesLeftText(readyCount) : '');
+    } else if (kind === 'invest') {
+      mainLabel = pickTxt(action.label) || i18nT('pa.invest', '王国首投 · 建城募兵');
+      subText = rawSubInput || i18nT('pa.investSub', '0 步 · 建议会/升兵营');
     } else {
       const rawLbl = pickTxt(action.label);
       const tgt = pickTxt(action.targetName || action.name).trim();
@@ -4201,6 +4204,15 @@ export class UI {
       };
       const BASE_GROWTH_MAP = { pikeman: 6, archer: 4 };
 
+      let townPrimaryAssigned = false;
+      const takePrimary = (cond) => {
+        if (cond && !townPrimaryAssigned) {
+          townPrimaryAssigned = true;
+          return 'btn-primary';
+        }
+        return '';
+      };
+
       const isFirstInvestmentOpen = !state.barracksUpgraded && Object.keys(TOWN_BUILDINGS).every(k => !bld[k]);
       const renderFirstInvestmentBar = () => {
         const ch = TOWN_BUILDINGS.city_hall;
@@ -4210,8 +4222,9 @@ export class UI {
         const chTip = chAfford
           ? `${i18nT('invest.cityHall', '议会大厅')} · ${i18nT('invest.cityHallMeta', '+500 金/天 · 4 天回本')}`
           : (en ? `Cannot build City Hall: Missing ${chShort}` : `无法建造议会大厅：还差 ${chShort}`);
+        const chPrimaryCls = takePrimary(chAfford);
         const chCta = chAfford
-          ? `<button type="button" id="${chBtnId}" data-build="city_hall" class="btn-gold btn-primary btn-sm" title="${escHtmlUi(chTip)}" aria-label="${escHtmlUi(chTip)}">${i18nT('invest.buildNow', '立即建造')}</button>`
+          ? `<button type="button" id="${chBtnId}" data-build="city_hall" class="btn-gold ${chPrimaryCls ? `${chPrimaryCls} ` : ''}btn-sm" title="${escHtmlUi(chTip)}" aria-label="${escHtmlUi(chTip)}">${i18nT('invest.buildNow', '立即建造')}</button>`
           : `<button type="button" id="${chBtnId}" class="btn-gold btn-sm" disabled title="${escHtmlUi(chTip)}" aria-label="${escHtmlUi(chTip)}">${en ? `Need ${chShort}` : `缺 ${chShort}`}</button>`;
 
         const brkAfford = Object.entries(BARRACKS_COST).every(([k, v]) => (Number(state.res[k]) || 0) >= v);
@@ -4220,8 +4233,10 @@ export class UI {
           ? `${i18nT('invest.barracks', '升级兵营')} · ${i18nT('invest.barracksMeta', '解锁精锐 · 即时战力')}`
           : (en ? `Cannot Upgrade Barracks: Missing ${brkShort}` : `无法升级兵营：还差 ${brkShort}`);
         const brkBtnId = activeTab === 'recruit' ? 'btn-up-barracks' : 'btn-advisor-invest-barracks';
+        const brkPrimaryCls = takePrimary(brkAfford);
+        const brkBtnCls = brkPrimaryCls ? `btn-gold ${brkPrimaryCls} btn-sm` : 'btn-gold btn-sm invest-alt-cta';
         const brkCta = brkAfford
-          ? `<button type="button" id="${brkBtnId}" data-invest-barracks="1" class="btn-gold btn-primary btn-sm" title="${escHtmlUi(brkTip)}" aria-label="${escHtmlUi(brkTip)}">${i18nT('invest.upgradeNow', '立即升级')}</button>`
+          ? `<button type="button" id="${brkBtnId}" data-invest-barracks="1" class="${brkBtnCls}" title="${escHtmlUi(brkTip)}" aria-label="${escHtmlUi(brkTip)}">${i18nT('invest.upgradeNow', '立即升级')}</button>`
           : `<button type="button" id="${brkBtnId}" data-invest-barracks="1" class="btn-gold btn-sm" disabled title="${escHtmlUi(brkTip)}" aria-label="${escHtmlUi(brkTip)}">${en ? `Need ${brkShort}` : `缺 ${brkShort}`}</button>`;
 
         return `<div id="castle-advisor-bar" class="barracks castle-advisor-bar is-first-invest">
@@ -4305,7 +4320,7 @@ export class UI {
                 <div class="town-qty-meta">
                   <span class="tqm-cost" data-qty-cost="${type}">${icon('gold', 11)} <b>${sliderGold}</b></span>
                   <span class="tqm-pwr" data-qty-pwr="${type}">${i18nT('town.qty.pwr', '+{n} 战力').replace('{n}', String(sliderPwr))}</span>
-                  <button type="button" class="btn-gold btn-primary town-qty-go" data-type="${type}" data-n="${sliderDefault}" data-qty-btn="${type}">${i18nT('town.qty.hire', '募 ×{n}').replace('{n}', String(sliderDefault))}</button>
+                  <button type="button" class="btn-gold town-qty-go" data-type="${type}" data-n="${sliderDefault}" data-qty-btn="${type}">${i18nT('town.qty.hire', '募 ×{n}').replace('{n}', String(sliderDefault))}</button>
                 </div>
               </div>`
             : '';
@@ -4410,10 +4425,10 @@ export class UI {
               : i18nT('town.rec.summaryEmpty', '军团满编 7/7 或国库暂不足以继续征募')}</span>
             <span class="trt-wk">🌱 ${i18nT('town.rec.weeklyLine', '每周免费增援：枪兵×{p} · 弓手×{a}').replace('{p}', String(wkPike)).replace('{a}', String(wkArch))}</span>
           </div>`;
+        const firstInvestBarHtml = isFirstInvestmentOpen ? renderFirstInvestmentBar() : '';
         const recruitAllTip = canRecruitAny
           ? i18nT('town.recruitAllTip', '优先招募高阶精锐与当前主力兵种，尽可能补满兵力')
           : i18nT('town.rec.summaryEmpty', '军团满编 7/7 或国库暂不足以继续征募');
-        const recruitAllBtn = `<button type="button" id="btn-recruit-all" class="btn-gold btn-sm btn-primary" ${canRecruitAny ? '' : 'disabled'} title="${recruitAllTip}" aria-label="${recruitAllTip}">${i18nT('town.recruitAll', '⚔ 一键满募')}</button>`;
         if (state.barracksUpgraded) {
           // 计算一键进阶全部基础部队的差价
           const upPairs = [];
@@ -4431,18 +4446,23 @@ export class UI {
             upPairs.push({ fromType, toType, count: ownedBase.count, dCost });
           }
           const canUpAllNow = upPairs.length > 0 && Object.entries(totalDiff).every(([k, v]) => (state.res[k] || 0) >= v);
+          const upAllPrimaryCls = takePrimary(canUpAllNow);
+          const recAllPrimaryCls = takePrimary(canRecruitAny);
+          const recruitAllBtn = `<button type="button" id="btn-recruit-all" class="btn-gold btn-sm${recAllPrimaryCls ? ` ${recAllPrimaryCls}` : ''}" ${canRecruitAny ? '' : 'disabled'} title="${recruitAllTip}" aria-label="${recruitAllTip}">${i18nT('town.recruitAll', '⚔ 一键满募')}</button>`;
           const diffLabel = Object.entries(totalDiff).map(([k, v]) => `${resName(k, RES_NAME[k])}${en ? ' ' : ''}${v}`).join(' ');
           const upAllShort = !canUpAllNow ? formatCostShortfall(totalDiff) : '';
           const upAllTip = !canUpAllNow && upAllShort
             ? (en ? `Cannot Upgrade All: Missing ${upAllShort}` : `无法一键全部进阶：还差 ${upAllShort}`)
             : (en ? `Upgrade all base troops in your army to elite tiers (${diffLabel})` : `补差价一次性将麾下全部基础部队进阶为精锐禁卫军（${diffLabel}）`);
           const upAllBtn = upPairs.length
-            ? `<button type="button" id="btn-upgrade-all" class="btn-gold btn-sm btn-primary" ${canUpAllNow ? '' : 'disabled'} title="${upAllTip}" aria-label="${upAllTip}">${en ? `Upgrade All (${diffLabel})` : `一键全部进阶 (${diffLabel})`}</button>`
+            ? `<button type="button" id="btn-upgrade-all" class="btn-gold btn-sm${upAllPrimaryCls ? ` ${upAllPrimaryCls}` : ''}" ${canUpAllNow ? '' : 'disabled'} title="${upAllTip}" aria-label="${upAllTip}">${en ? `Upgrade All (${diffLabel})` : `一键全部进阶 (${diffLabel})`}</button>`
             : '';
           barracksHtml = `<div class="barracks done"><span>${en ? '★ Elite Barracks Active · Recruit & Upgrade Royal Guard' : '★ 兵营已升级 · 可招募精锐禁卫军并原地进阶基础部队'}</span><div style="display:flex;gap:6px;flex-wrap:wrap">${recruitAllBtn}${autoRecruitBtn}${upAllBtn}</div>${recruitTelemetryHtml}</div>
             <div class="cards">${RECRUITABLE2.map(unitCard).join('')}</div>
             <div class="sec-title">${en ? 'Core Kingdom Troops' : '基础部队'}</div>`;
         } else if (isFirstInvestmentOpen) {
+          const recAllPrimaryCls = takePrimary(canRecruitAny);
+          const recruitAllBtn = `<button type="button" id="btn-recruit-all" class="btn-gold btn-sm${recAllPrimaryCls ? ` ${recAllPrimaryCls}` : ''}" ${canRecruitAny ? '' : 'disabled'} title="${recruitAllTip}" aria-label="${recruitAllTip}">${i18nT('town.recruitAll', '⚔ 一键满募')}</button>`;
           barracksHtml = (recruitAllBtn || autoRecruitBtn || recruitTelemetryHtml)
             ? `<div class="barracks is-recruit-actions-only">
                 <div style="display:flex;gap:6px;flex-wrap:wrap">${recruitAllBtn}${autoRecruitBtn}</div>
@@ -4452,13 +4472,16 @@ export class UI {
         } else {
           const costText = Object.entries(BARRACKS_COST).map(([k, v]) => `${resName(k, RES_NAME[k])}${en ? ' ' : ''}${v}`).join(' ');
           const can = Object.entries(BARRACKS_COST).every(([k, v]) => state.res[k] >= v);
+          const recAllPrimaryCls = takePrimary(canRecruitAny);
+          const upBrkPrimaryCls = takePrimary(can);
+          const recruitAllBtn = `<button type="button" id="btn-recruit-all" class="btn-gold btn-sm${recAllPrimaryCls ? ` ${recAllPrimaryCls}` : ''}" ${canRecruitAny ? '' : 'disabled'} title="${recruitAllTip}" aria-label="${recruitAllTip}">${i18nT('town.recruitAll', '⚔ 一键满募')}</button>`;
           const brkShort = !can ? formatCostShortfall(BARRACKS_COST) : '';
           const brkTip = !can && brkShort
             ? (en ? `Cannot Upgrade Barracks: Missing ${brkShort}` : `无法升级兵营：还差 ${brkShort}`)
             : (en ? `Upgrade Barracks (${costText}) to unlock all 5 Elite tiers` : `升级兵营（${costText}）解锁全部 5 种精锐部队`);
           barracksHtml = `<div class="barracks">
               <span>${en ? `Upgrade Barracks to unlock all 5 Elite tiers & field promotion (${costText})` : `升级兵营解锁全部 5 种精锐部队与进阶功能（${costText}）`}</span>
-              <div style="display:flex;gap:6px;flex-wrap:wrap">${recruitAllBtn}${autoRecruitBtn}<button type="button" id="btn-up-barracks" class="btn-gold btn-primary" ${can ? '' : 'disabled'} title="${brkTip}" aria-label="${brkTip}">${en ? 'Upgrade Barracks' : '升级兵营'}</button></div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">${recruitAllBtn}${autoRecruitBtn}<button type="button" id="btn-up-barracks" class="btn-gold${upBrkPrimaryCls ? ` ${upBrkPrimaryCls}` : ''}" ${can ? '' : 'disabled'} title="${brkTip}" aria-label="${brkTip}">${en ? 'Upgrade Barracks' : '升级兵营'}</button></div>
               ${recruitTelemetryHtml}
             </div>`;
         }
@@ -4473,7 +4496,7 @@ export class UI {
         const forwardBanner = capCnt > 0
           ? `<div class="barracks done" style="border-color:#60a5fa;margin-bottom:8px;font-size:12px"><span>${en ? `🏰 <b>Forward Bastion Supply</b>: <b>${capCnt}</b> liberated fortress(es) grant +${capCnt * 500} Gold/day and <b style="color:#93c5fd">-${Math.min(10, capCnt * 5)}%</b> recruit cost!` : `🏰 <b>前线要塞联合军需</b>：已光复 <b>${capCnt}</b> 座敌方城堡，每日额外进贡 +${capCnt * 500} 金，全军征兵金币享 <b style="color:#93c5fd">-${Math.min(10, capCnt * 5)}%</b> 军需折扣！`}</span></div>`
           : '';
-        bodyHtml = `${forwardBanner}${grailAngelHtml}${isFirstInvestmentOpen ? renderFirstInvestmentBar() : ''}${barracksHtml}<div class="cards">${RECRUITABLE.map(unitCard).join('')}</div>${stablesExpressHtml}`;
+        bodyHtml = `${forwardBanner}${grailAngelHtml}${firstInvestBarHtml}${barracksHtml}<div class="cards">${RECRUITABLE.map(unitCard).join('')}</div>${stablesExpressHtml}`;
       } else if (activeTab === 'build') {
         const growthTags = [
           bld.citadel && (en ? 'Citadel +35%' : '内城+35%'),
@@ -4521,7 +4544,7 @@ export class UI {
             .filter(([k, v]) => v > (state.res[k] || 0))
             .map(([k, v]) => `${resName(k, RES_NAME[k])} ${v - (state.res[k] || 0)}`).join(' · ');
           const ctaHtml = rbAfford
-            ? `<button type="button" id="btn-advisor-smart-build" data-build="${rb.id}" class="btn-gold btn-primary btn-sm" title="${en ? `Advisor Smart-Build: construct ${rbName}` : `军师一键建造：${rb.name}`}" aria-label="${en ? `Advisor Smart-Build: construct ${rbName}` : `军师一键建造：${rb.name}`}">${i18nT('castle.advisorBuild', '✦ 一键建造')}</button>`
+            ? `<button type="button" id="btn-advisor-smart-build" data-build="${rb.id}" class="btn-gold ${takePrimary(true)} btn-sm" title="${en ? `Advisor Smart-Build: construct ${rbName}` : `军师一键建造：${rb.name}`}" aria-label="${en ? `Advisor Smart-Build: construct ${rbName}` : `军师一键建造：${rb.name}`}">${i18nT('castle.advisorBuild', '✦ 一键建造')}</button>`
             : rbCanBal
               ? `<button type="button" id="btn-advisor-smart-build" data-go-market="1" class="btn-gold btn-sm" title="${en ? `Go to Marketplace to balance materials for ${rbName}` : `前往市场为${rb.name}配平建材`}" aria-label="${en ? `Go to Marketplace to balance materials for ${rbName}` : `前往市场为${rb.name}配平建材`}">${i18nT('castle.advisorBalance', '⚖ 市场配平')}</button>`
               : `<button type="button" id="btn-advisor-smart-build" class="btn-gold btn-sm" disabled title="${en ? `Cannot build ${rbName}: Missing ${rbShortTxt}` : `无法建造${rb.name}：还差 ${rbShortTxt}`}" aria-label="${en ? `Cannot build ${rbName}: Missing ${rbShortTxt}` : `无法建造${rb.name}：还差 ${rbShortTxt}`}">${en ? `Need ${rbShortTxt}` : `缺 ${rbShortTxt}`}</button>`;
@@ -4614,7 +4637,7 @@ export class UI {
                   const bldTip = buildActionReason(b, built, missingReq, canAfford);
                   return built
                     ? `<button type="button" disabled title="${bldTip}" aria-label="${bldTip}">${i18nT('castle.doneBtn', '已竣工')}</button>`
-                    : `${goMktBtn}<button type="button" data-build="${b.id}" class="${buildableNow ? 'btn-primary' : ''}" ${missingReq.length || !canAfford ? 'disabled' : ''} title="${bldTip}" aria-label="${bldTip}">${i18nT('castle.buildBtn', '建造')}</button>`;
+                    : `${goMktBtn}<button type="button" data-build="${b.id}" class="${buildableNow ? (takePrimary(true) || 'btn-gold btn-sm') : ''}" ${missingReq.length || !canAfford ? 'disabled' : ''} title="${bldTip}" aria-label="${bldTip}">${i18nT('castle.buildBtn', '建造')}</button>`;
                 })()}
               </div>
             </div>
@@ -4709,7 +4732,7 @@ export class UI {
               <div class="tavern-hero-foot">
                 <div class="castle-cost-pills" style="margin:0">${hired ? `<span class="castle-cost-pill is-afford">✔ ${en ? 'Recruited' : '已在麾下'}</span>` : `<span class="castle-cost-pill ${goldDeficit === 0 ? 'is-afford' : 'is-short'}">${icon('gold', 12)} <b>${th.cost}</b> ${resName('gold', '金币')}</span>`}</div>
                 <div class="card-btns" style="margin:0">
-                  <button type="button" data-hire="${th.id}" class="${can ? 'btn-primary' : ''}" ${can ? '' : 'disabled'} title="${hireAria}" aria-label="${hireAria}">${hired ? (en ? 'Hired' : '已招募') : (rosterFull ? (en ? 'Roster Full' : '已达上限') : (en ? '⚔ Recruit' : '⚔ 招募出征'))}</button>
+                  <button type="button" data-hire="${th.id}" class="${takePrimary(can)}" ${can ? '' : 'disabled'} title="${hireAria}" aria-label="${hireAria}">${hired ? (en ? 'Hired' : '已招募') : (rosterFull ? (en ? 'Roster Full' : '已达上限') : (en ? '⚔ Recruit' : '⚔ 招募出征'))}</button>
                 </div>
               </div>
             </div>`;
@@ -4737,7 +4760,7 @@ export class UI {
                    ? `Missing ${needW ? `${needW} Wood ` : ''}${needO ? `${needO} Ore` : ''} → Buy ${wPacks ? `+${wPacks * 2} Wood ` : ''}${oPacks ? `+${oPacks * 2} Ore` : ''} for <b>${autoGold} Gold</b>`
                    : `缺口 ${needW ? `木材 ${needW} ` : ''}${needO ? `矿石 ${needO}` : ''} → 一键采购 ${wPacks ? `+${wPacks * 2}木 ` : ''}${oPacks ? `+${oPacks * 2}矿` : ''}（共耗 <b>${autoGold} 金</b>）`}</div>
                </div>
-               <button type="button" id="btn-market-autobal" class="btn-gold btn-primary btn-sm" ${state.res.gold >= autoGold ? '' : 'disabled'} title="${state.res.gold >= autoGold ? (en ? `Auto-balance materials for ${buildingName(nextBld.id, nextBld.name)} (${autoGold} Gold)` : `为${nextBld.name}一键补齐建材（${autoGold} 金）`) : (en ? `Cannot auto-balance: Missing Gold ${autoGold - Math.floor(state.res.gold || 0)}` : `无法配平建材：还差 金币${autoGold - Math.floor(state.res.gold || 0)}`)}" aria-label="${state.res.gold >= autoGold ? (en ? `Auto-balance materials for ${buildingName(nextBld.id, nextBld.name)} (${autoGold} Gold)` : `为${nextBld.name}一键补齐建材 (${autoGold} 金)`) : (en ? `Cannot auto-balance: Missing Gold ${autoGold - Math.floor(state.res.gold || 0)}` : `无法配平建材：还差 金币${autoGold - Math.floor(state.res.gold || 0)}`)}">⚡ ${en ? 'Auto-Balance' : '一键补齐建材'}</button>
+               <button type="button" id="btn-market-autobal" class="btn-gold${takePrimary(state.res.gold >= autoGold) ? ' btn-primary' : ''} btn-sm" ${state.res.gold >= autoGold ? '' : 'disabled'} title="${state.res.gold >= autoGold ? (en ? `Auto-balance materials for ${buildingName(nextBld.id, nextBld.name)} (${autoGold} Gold)` : `为${nextBld.name}一键补齐建材（${autoGold} 金）`) : (en ? `Cannot auto-balance: Missing Gold ${autoGold - Math.floor(state.res.gold || 0)}` : `无法配平建材：还差 金币${autoGold - Math.floor(state.res.gold || 0)}`)}" aria-label="${state.res.gold >= autoGold ? (en ? `Auto-balance materials for ${buildingName(nextBld.id, nextBld.name)} (${autoGold} Gold)` : `为${nextBld.name}一键补齐建材 (${autoGold} 金)`) : (en ? `Cannot auto-balance: Missing Gold ${autoGold - Math.floor(state.res.gold || 0)}` : `无法配平建材：还差 金币${autoGold - Math.floor(state.res.gold || 0)}`)}">⚡ ${en ? 'Auto-Balance' : '一键补齐建材'}</button>
              </div>`
           : ((bld.marketplace && nextBld)
               ? `<div class="barracks done mkt-autobal-bar">
@@ -4838,7 +4861,7 @@ export class UI {
                     : (!can && wmShort
                         ? (en ? `Cannot forge ${wmDisp}: Missing ${wmShort}` : `无法锻造${wmDisp}：还差 ${wmShort}`)
                         : (en ? `Forge ${wmDisp} (${formatCostInline(m.cost)})` : `锻造购置${wmDisp}（${formatCostInline(m.cost)}）`));
-                  return `<div class="card-btns" style="margin:0"><button type="button" data-wm="${m.id}" class="${can ? 'btn-primary' : ''}" ${can ? '' : 'disabled'} title="${wmTip}" aria-label="${wmTip}">${owned ? (en ? 'Owned' : '已购置') : (en ? '⚒ Forge' : '⚒ 锻造购置')}</button></div>`;
+                  return `<div class="card-btns" style="margin:0"><button type="button" data-wm="${m.id}" class="${takePrimary(can)}" ${can ? '' : 'disabled'} title="${wmTip}" aria-label="${wmTip}">${owned ? (en ? 'Owned' : '已购置') : (en ? '⚒ Forge' : '⚒ 锻造购置')}</button></div>`;
                 })()}
               </div>
             </div>`;
@@ -4860,7 +4883,7 @@ export class UI {
               const forgeTip = !canForge && forgeShort
                 ? (en ? `Cannot forge Relic: Missing ${forgeShort}` : `无法锻造上古神器：还差 ${forgeShort}`)
                 : (en ? 'Forge 1 unowned high-tier relic for 2000 Gold, 6 Wood, and 6 Ore' : '消耗 2000 金币、6 木材与 6 矿石锻造 1 件上古神器');
-              return `<button type="button" id="btn-forge-relic" class="btn-gold btn-primary forge-go-btn" ${canForge ? '' : 'disabled'} title="${forgeTip}" aria-label="${forgeTip}">🔥 ${en ? 'Forge Relic' : '锻造上古神器'}</button>`;
+              return `<button type="button" id="btn-forge-relic" class="btn-gold${takePrimary(canForge) ? ' btn-primary' : ''} forge-go-btn" ${canForge ? '' : 'disabled'} title="${forgeTip}" aria-label="${forgeTip}">🔥 ${en ? 'Forge Relic' : '锻造上古神器'}</button>`;
             })()}
           </div>` : `<div class="barracks"><span>${en ? 'Royal Blacksmith not built yet. Construct it to acquire Ballista, First Aid Tent, Ammo Cart, and the Relic Forge.' : '尚未修建【皇家铁匠铺】，建成后可购置重型弩车、急救帐篷与军需弹药车，并开启神器锻造炉。'}</span><button type="button" data-go-build="1" class="btn-gold btn-sm" aria-label="${en ? 'Go to Town Hall to construct Blacksmith' : '前往城镇建设修建皇家铁匠铺'}">${en ? 'Go to Town Hall' : '前往建设'}</button></div>`;
 
@@ -4939,7 +4962,7 @@ export class UI {
                 <b>${buildingName(nextMageDef.id, nextMageDef.name)}</b>
                 ${renderCostPills(nextMageDef.cost)}
               </div>
-              <button type="button" data-build="${nextMageDef.id}" class="btn-gold btn-sm ${canUpMage ? 'btn-primary' : ''}" ${canUpMage ? '' : 'disabled'} title="${mageUpTip}" aria-label="${mageUpTip}">${nextMageId === 'mage_guild_2' ? i18nT('town.mage.up2', '✦ 升级魔法塔 II') : i18nT('town.mage.up3', '✦ 升级魔法塔 III')}</button>
+              <button type="button" data-build="${nextMageDef.id}" class="btn-gold btn-sm${takePrimary(canUpMage) ? ' btn-primary' : ''}" ${canUpMage ? '' : 'disabled'} title="${mageUpTip}" aria-label="${mageUpTip}">${nextMageId === 'mage_guild_2' ? i18nT('town.mage.up2', '✦ 升级魔法塔 II') : i18nT('town.mage.up3', '✦ 升级魔法塔 III')}</button>
             </div>`
           : `<div class="mage-maxed-banner">${i18nT('town.mage.maxed', '👑 魔法高塔 III 级圆满 · 全系奥术与终极禁咒已开放研习')}</div>`;
 
@@ -5047,7 +5070,7 @@ export class UI {
                 <b>${buildingName(nextFortDef.id, nextFortDef.name)}</b>
                 ${renderCostPills(nextFortDef.cost)}
               </div>
-              <button type="button" data-build="${nextFortDef.id}" class="btn-gold btn-sm ${canUpFort ? 'btn-primary' : ''}" ${canUpFort ? '' : 'disabled'} title="${fortUpTip}" aria-label="${fortUpTip}">${nextFortId === 'citadel' ? i18nT('town.siege.upCitadel', '🏰 建造内城堡垒') : i18nT('town.siege.upKeep', '👑 升级皇家巨城')}</button>
+              <button type="button" data-build="${nextFortDef.id}" class="btn-gold btn-sm${takePrimary(canUpFort) ? ' btn-primary' : ''}" ${canUpFort ? '' : 'disabled'} title="${fortUpTip}" aria-label="${fortUpTip}">${nextFortId === 'citadel' ? i18nT('town.siege.upCitadel', '🏰 建造内城堡垒') : i18nT('town.siege.upKeep', '👑 升级皇家巨城')}</button>
             </div>`
           : `<div class="tsc-maxed">${i18nT('town.siege.maxed', '👑 终极雄城防线已圆满竣工 · 护城河与双箭塔严阵以待')}</div>`;
         const siegeReadinessHtml = `
@@ -5078,7 +5101,7 @@ export class UI {
                 <div class="town-caravan-title">${icon('move', 15)} <b>${i18nT('town.caravan.title', '皇家马厩 · 驻防驿车调度')}</b></div>
                 <div class="town-caravan-desc">${i18nT('town.caravan.ready', '🐎 皇家马厩已竣工：全军英雄每日移动力 +2，骑士征募 -10%，驻防兵团可随时一键增援在阵英雄！')}</div>
               </div>
-              ${garrison.length ? `<button type="button" class="btn-gold btn-primary btn-sm" data-g-take-all="1">↑ ${i18nT('town.dock.takeAll', '移入英雄')}</button>` : ''}
+              ${garrison.length ? `<button type="button" class="btn-gold${takePrimary(true) ? ' btn-primary' : ''} btn-sm" data-g-take-all="1">↑ ${i18nT('town.dock.takeAll', '移入英雄')}</button>` : ''}
             </div>`
           : `<div class="barracks town-caravan-box">
               <span>${i18nT('town.caravan.locked', '尚未修建【皇家马厩】。建成后所有英雄每日移速 +2，骑士招募九折，并开启驿车远程补给！')}</span>
@@ -5101,7 +5124,7 @@ export class UI {
               ${garrison.length ? garrison.map((g, gi) => {
                 const gn = unitName(g.type, UNITS[g.type].name);
                 return `<button type="button" class="btn-gold btn-sm" data-g-take="${gi}" title="${en ? 'Transfer to visiting hero' : '点击编入当前英雄'}">${unitBadge(g.type, 16)} ${gn} ×${g.count} ↑</button>`;
-              }).join('') + `<button type="button" class="btn-gold btn-sm btn-primary" data-g-take-all="1">↑ ${i18nT('town.dock.takeAll', '移入英雄')}</button>` : `<span style="color:var(--text-dim)">${en ? 'Empty — click any Visiting Hero stack below or in the bottom bar to garrison' : '暂无驻军 · 点击下方或底部英雄部队槽位即可驻防'}</span>`}
+              }).join('') + `<button type="button" class="btn-gold btn-sm${takePrimary(true) ? ' btn-primary' : ''}" data-g-take-all="1">↑ ${i18nT('town.dock.takeAll', '移入英雄')}</button>` : `<span style="color:var(--text-dim)">${en ? 'Empty — click any Visiting Hero stack below or in the bottom bar to garrison' : '暂无驻军 · 点击下方或底部英雄部队槽位即可驻防'}</span>`}
             </div>
             <div class="town-gar-line">
               <span class="town-gar-lbl">${en ? 'Visiting:' : '拜访英雄：'}</span>
@@ -5230,7 +5253,7 @@ export class UI {
           <button type="button" id="btn-town-showcase" class="btn-gold btn-sm town-showcase-btn ${showcaseMode ? 'btn-active' : ''}" aria-pressed="${showcaseMode ? 'true' : 'false'}" aria-keyshortcuts="H" title="${i18nT('town.showcase.tip', '纯景观赏模式 (H) — 隐藏界面沉浸欣赏全屏 3D 主城')}" aria-label="${i18nT('town.showcase.tip', '纯景观赏模式 (H)')}">👁</button>
           <button type="button" id="btn-town-blueprint" data-town-view-toggle="1" class="btn-gold btn-sm town-bp-toggle ${blueprintOpen ? 'btn-active' : ''}" aria-pressed="${blueprintOpen ? 'true' : 'false'}" aria-keyshortcuts="B" title="${i18nT('town.viewTip', '切换 3D 实景主城与 2D 交互式建筑蓝图全景 (B / 手柄 Start)')}" aria-label="${i18nT('town.viewTip', '切换 3D 实景主城与 2D 交互式建筑蓝图全景 (B / 手柄 Start)')}">🗺 ${blueprintOpen ? i18nT('town.view.3d', '3D 全景') : i18nT('town.view.bp', '2D 蓝图')}</button>
           <button type="button" id="btn-town-pills-toggle" class="btn-gold btn-sm town-pills-toggle ${pillsOpen ? 'btn-active' : ''}" aria-expanded="${pillsOpen ? 'true' : 'false'}" aria-controls="town-quick-pills" title="${i18nT('town.pillsToggleTip', '展开/收起 3D 建筑快捷导览')}" aria-label="${i18nT('town.pillsToggleTip', '展开/收起 3D 建筑快捷导览')}">${i18nT('town.pillsToggle', '建筑导览')}</button>
-          <button type="button" id="btn-close-modal" data-town-leave-btn="1" class="btn-gold btn-primary town-leave-btn ${hasTownTodo ? 'has-town-todo' : ''}" aria-keyshortcuts="Escape" title="${leaveTipAttr}">${icon('castle', 14)} ${i18nT('town.leaveEsc', '离开主城 (ESC)')}${hasTownTodo ? '<span class="town-leave-dot" aria-hidden="true"></span>' : ''}</button>
+          <button type="button" id="btn-close-modal" data-town-leave-btn="1" class="btn-gold${!townPrimaryAssigned ? ' btn-primary' : ''} town-leave-btn ${hasTownTodo ? 'has-town-todo' : ''}" aria-keyshortcuts="Escape" title="${leaveTipAttr}">${icon('castle', 14)} ${i18nT('town.leaveEsc', '离开主城 (ESC)')}${hasTownTodo ? '<span class="town-leave-dot" aria-hidden="true"></span>' : ''}</button>
         </div>`;
 
       // ===== 2. 可折叠 2D 交互式建筑蓝图全景 (#town-blueprint-panel) — 始终常驻 DOM 保证 100% E2E 兼容 =====
@@ -6310,7 +6333,9 @@ export class UI {
         }
         onChange();
         render();
-        if (wasFirstInvest) restoreInvestFocus(['#btn-advisor-smart-build:not([disabled])', '.tab-btn.active', '#btn-close-modal']);
+        if (wasFirstInvest) restoreInvestFocus(activeTab === 'recruit'
+          ? ['#btn-recruit-all:not([disabled])', '#btn-up-barracks:not([disabled])', '.tab-btn.active', '#btn-close-modal']
+          : ['#btn-advisor-smart-build:not([disabled])', '.tab-btn.active', '#btn-close-modal']);
       };
 
       // 兵营升级（单点去重：当 #btn-up-barracks 同时带 data-invest-barracks 时仅绑定一次 onclick）
